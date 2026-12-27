@@ -95,7 +95,7 @@ const colour = /* glsl */ `
     if (kind == 1 && tired > 0.2) {
       // Scratches that show the light ground under the paint
       float line = abs(fract(vSpot.y * 2.3 + vSpot.x * 0.35 + 0.35 * blotch(vSpot * 1.6)) - 0.5);
-      float scratch = step(line, 0.012) * step(1.06 - 0.6 * tired, blotch(vSpot * vec3(1.7, 6.0, 1.7) + 3.0) + 0.12);
+      float scratch = (1.0 - smoothstep(0.008, 0.014 + fwidth(line), line)) * step(1.06 - 0.6 * tired, blotch(vSpot * vec3(1.7, 6.0, 1.7) + 3.0) + 0.12);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.52, 0.54), scratch * 0.8);
     }
     float edge = mix(1.02, 0.47, tired) - 0.09 * low + 0.2 * (1.0 - vSurface.w);

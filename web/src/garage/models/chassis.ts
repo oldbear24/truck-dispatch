@@ -24,9 +24,9 @@ export function addChassis(job: Job, { front, rear, steer, drive, room, outer = 
   for (const z of [0.42, -0.42]) b.box([front - rear, 0.24, 0.12], [(front + rear) / 2, 0.74, z], iron, steel);
   b.fine(() => { for (const x of [rear + 0.07, drive[0]! + 0.75, room[1]]) b.box([0.12, 0.18, 0.8], [x, 0.76, 0], iron, steel); });
   b.part('suspension', () => {
-    b.rod(0.15, 2, [steer, height, 0], 'z', '#30363d', steel, 8);
+    b.rod(0.15, 1.9, [steer, height, 0], 'z', '#30363d', steel, 8);
     for (const x of drive) {
-      b.rod(0.17, 2, [x, height, 0], 'z', '#30363d', steel, 10);
+      b.rod(0.17, 1.9, [x, height, 0], 'z', '#30363d', steel, 10);
       b.fine(() => {
         b.ball([0.5, 0.46, 0.46], [x, height, 0], '#30363d', steel);
         b.mirrored(() => { for (const at of [x - 0.36, x + 0.36]) b.rod(0.12, 0.26, [at, 0.86, 0.56], 'y', '#1b1f23', plastic, 8); });
@@ -52,14 +52,16 @@ export function addRearEnd({ b, fitted, vehicle, damage }: Job, { rear, drive }:
   const steps = b.isSmall ? 4 : 8;
   b.mirrored(() => {
     if (!isLow) for (const x of drive) b.profile([...arc([x, axle], r, 18, 162, steps), ...arc([x, axle], r - 0.045, 162, 18, steps)], 0.68, dark, plastic, 0, 0.9);
-    addFlap(b, [last - r - 0.01 + top, 0.24, 0.9], fitted.mudguards === 'flaps-sign' ? (vehicle.sign || 'TD') : null);
+    addFlap(b, [last - r - 0.01 + top, 0.24, 0.9], fitted.mudguards === 'flaps-sign' ? (vehicle.sign || 'TD') : null, 0.72);
     addTailLamp(b, [rear - 0.02, 0.74, 0.72], damage > 1);
   });
-  b.box([0.1, 0.2, 1.9], [rear, 0.74, 0], iron, steel);
+  b.box([0.1, 0.17, 1.9], [rear, 0.755, 0], iron, steel);
 }
 
-/** A rubber flap behind a wheel, with a small sign if there is a text for it. */
-export function addFlap(b: Kit, [x, y, z]: Vec, sign: string | null): void {
+/** A rubber flap behind a wheel, with a small sign if there is a text for it. It hangs on the frame, whose height is `from`. */
+export function addFlap(b: Kit, [x, y, z]: Vec, sign: string | null, from: number): void {
+  b.box([0.05, 0.05, 0.8], [x, from, z - 0.1], iron, steel);
+  if (from > y + 0.55) b.box([0.04, from - y - 0.45, 0.3], [x, y + 0.47, z], iron, steel);
   b.box([0.03, 0.5, 0.56], [x, y, z], '#15181b', { gloss: 0.15 });
   if (sign) b.picture({ kind: 'text', text: sign, style: 'rubber' }, [0.46, 0.17], [x - 0.019, y + 0.17, z], [0, 0, 1], [0, 1, 0]);
 }
@@ -99,10 +101,10 @@ export function addSides({ b, fitted }: Job, { room: [rear, front] }: Frame): vo
   const long = front - rear;
   const middle = (front + rear) / 2;
   const hasSkirts = fitted.skirts === 'skirts-truck';
-  b.box([long, 0.04, 1.5], [middle, 1.0, 0], '#59626b', steel);
+  b.box([long, 0.04, 1.5], [middle, 0.975, 0], '#59626b', steel);
   const isLong = fitted.tank !== 'tank-standard';
   const isRound = fitted.tank === 'tank-chrome';
-  const [low, high] = [0.36, 0.6];
+  const [low, high] = [0.41, 0.6];
   const tankLong = isLong ? Math.min(1.15, long - 0.42) : 0.78;
   const at = front - tankLong / 2 - 0.02;
   if (!hasSkirts) {
@@ -110,19 +112,19 @@ export function addSides({ b, fitted }: Job, { room: [rear, front] }: Frame): vo
   }
   const free = rear + (long - tankLong) / 2 - 0.02;
   b.part('battery', () => {
-    b.block([0.4, 0.44, 0.42], [hasSkirts ? middle : free, 0.44, 0.9], '#20262c', plastic, 0.04);
-    b.fine(() => { for (const x of [-0.1, 0, 0.1]) b.box([0.04, 0.26, 0.02], [(hasSkirts ? middle : free) + x, 0.53, 1.112], '#363e46', plastic); });
+    b.block([0.4, 0.5, 0.42], [hasSkirts ? middle : free, 0.51, 0.9], '#20262c', plastic, 0.04);
+    b.fine(() => { for (const x of [-0.1, 0, 0.1]) b.box([0.04, 0.3, 0.02], [(hasSkirts ? middle : free) + x, 0.61, 1.112], '#363e46', plastic); });
   }).anchor('battery', [hasSkirts ? middle : free, 0.7, 1.12]);
   if (!hasSkirts) {
     if (isLong) b.place([at, 0, 0], { y: 180 }, () => addTank(b, [0, low, 0.86], tankLong, high, isRound));
     else {
-      b.block([0.7, 0.5, 0.5], [front - 0.4, 0.42, -0.88], '#39424b', plastic, 0.05);
+      b.block([0.7, 0.5, 0.5], [front - 0.4, 0.51, -0.88], '#39424b', plastic, 0.05);
       b.rod(0.13, 0.62, [rear + 0.4, 0.86, -0.92], 'x', '#59626b', steel, 10);
     }
   }
   b.part('oil', () => {
-    b.rod(0.1, 0.34, [free, 0.6, -0.98], 'y', '#d8902b', { gloss: 0.5, rust: 0.4 }, 10);
-    b.fine(() => b.rod(0.108, 0.05, [free, 0.8, -0.98], 'y', '#1b1f24', plastic, 10));
+    b.rod(0.1, 0.34, [free, 0.82, -0.84], 'y', '#d8902b', { gloss: 0.5, rust: 0.4 }, 10);
+    b.fine(() => b.rod(0.108, 0.05, [free, 0.72, -0.84], 'y', '#1b1f24', plastic, 10));
   });
   if (hasSkirts) {
     const [paint, look] = b.paint(0.04);
@@ -130,6 +132,7 @@ export function addSides({ b, fitted }: Job, { room: [rear, front] }: Frame): vo
       b.block([long - 0.02, 0.72, 0.07], [middle, 0.32, 1.17], paint, look, 0.025);
       b.box([long - 0.1, 0.05, 0.02], [middle, 0.9, 1.205], b.coat.second, { gloss: 0.6 });
       b.box([long - 0.06, 0.08, 0.03], [middle, 0.25, 1.17], dark, plastic);
+      for (const x of [rear + 0.2, front - 0.2]) b.box([0.05, 0.05, 0.5], [x, 0.93, 0.93], iron, steel);
     });
   }
 }
@@ -138,7 +141,7 @@ export function addSides({ b, fitted }: Job, { room: [rear, front] }: Frame): vo
 export function addLines(b: Kit, x: number): void {
   b.fine(() => {
     for (const [z, colour] of [[0.26, '#d8362c'], [0.1, '#e8b92e'], [-0.08, '#23282d']] as const) {
-      b.pipe([[x + 0.01, 1.8, z], [x - 0.16, 1.62, z], [x - 0.2, 1.3, z], [x - 0.1, 1.0, z]] as Vec[], 0.022, colour, { gloss: 0.4 }, 5);
+      b.pipe([[x + 0.01, 1.78, z], [x - 0.1, 1.62, z], [x - 0.12, 1.3, z], [x - 0.08, 1.0, z]] as Vec[], 0.022, colour, { gloss: 0.4 }, 5);
     }
   });
 }
@@ -161,10 +164,11 @@ export function addExhaust({ b, fitted }: Job, cabBack: number, top: number, [re
       case 'exhaust-stacks': return void b.mirrored(stack);
       case 'exhaust-side': return void b.mirrored(() => {
         for (const y of [0.24, 0.33]) b.pipe([[front + 0.02, y + 0.05, 0.95], [front - 0.1, y, 1.12], [rear + 0.12, y, 1.12], [rear + 0.02, y, 1.24]] as Vec[], 0.048, bright, chrome, 8);
+        for (const x of [rear + 0.35, front - 0.35]) b.box([0.05, 0.68, 0.04], [x, 0.3, 0.73], iron, steel).box([0.05, 0.05, 0.4], [x, 0.28, 0.92], iron, steel);
       });
       default:
-        b.rod(0.2, 0.62, [front - 0.5, 0.5, 0.25], 'x', '#59626b', steel, 10);
-        b.pipe([[front - 0.8, 0.48, 0.25], [rear + 0.2, 0.42, 0.3], [rear + 0.1, 0.4, 0.62]] as Vec[], 0.05, '#4a525a', steel, 6);
+        b.rod(0.2, 0.62, [front - 0.5, 0.57, 0.25], 'x', '#59626b', steel, 10);
+        b.pipe([[front - 0.8, 0.52, 0.25], [rear + 0.2, 0.42, 0.3], [rear + 0.1, 0.4, 0.62]] as Vec[], 0.05, '#4a525a', steel, 6);
     }
   });
 }

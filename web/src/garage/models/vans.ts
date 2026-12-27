@@ -1,4 +1,4 @@
-import { addDoor, addFloorOfCab, addIndicator, addInside, addLower, addWipers, belt, type Cab, type Job } from './cab';
+import { addDoor, addFloorOfCab, addIndicator, addInside, addLower, addWipers, type Cab, type Job } from './cab';
 import { addExtras } from './extras';
 import { arc, blend, type Kit, type Look, type Point } from './kit';
 import { bright, chrome, dark, iron, plastic, red, steel, tail, white } from './looks';
@@ -107,7 +107,7 @@ export function addVan(job: Job): void {
     const start = (Math.asin(Math.min(1, (sill - axle) / arch)) * 180) / Math.PI;
     const steps = b.isSmall ? 5 : 9;
     b.profile([[middle, sill], [middle, top], [back, top], [back, sill], ...arc([-base, axle], arch, 180 - start, start, steps)], half * 2, paint, look);
-    b.box([arch * 2 + 0.1, top - 0.42, half * 1.3], [-base, 0.42, 0], '#14181c', plastic);
+    b.box([arch * 2 + 0.1, top - 0.45, half * 1.3], [-base, 0.42, 0], '#14181c', plastic);
     b.fine(() => b.profile([...arc([-base, axle], arch + 0.03, 6, 174, steps), ...arc([-base, axle], arch - 0.025, 174, 6, steps)], half * 2 + 0.05, dark, plastic));
     b.box([base, 0.06, half * 1.7], [-base / 2, sill - 0.03, 0], '#14181c', plastic);
     addFloorOfCab(b, { ...cab, shell: new Shell(cab.shell.rings.slice(0, 2).map((r) => ({ ...r, back: cab.window.back - 0.25 }))) });
@@ -147,7 +147,7 @@ function addTail({ b, fitted, vehicle, damage }: Job, { cab: { shell, window }, 
     b.box([0.02, high - sill - 0.1, 0.022], [back - 0.006, sill + 0.08, 0], seam);
     b.mirrored(() => {
       b.box([0.02, high - sill - 0.1, 0.02], [back - 0.004, sill + 0.08, half * 0.86], seam);
-      for (const y of [sill + 0.25, high - 0.3]) b.box([0.04, 0.09, 0.05], [back - 0.01, y, half * 0.9], ...metal);
+      for (const y of [sill + 0.25, high - 0.3]) b.box([0.04, 0.09, 0.05], [back - 0.014, y, half * 0.9], ...metal);
     });
     b.box([0.04, 0.05, 0.18], [back - 0.02, top - 0.04, 0.16], ...metal);
   });
@@ -156,7 +156,7 @@ function addTail({ b, fitted, vehicle, damage }: Job, { cab: { shell, window }, 
     const [y0, y1] = [window.low + 0.03, (isOld ? 1.7 : 2.0)];
     const x = shell.at(y0).back;
     const slope = (Math.atan2(shell.at(y1).back - x, y1 - y0) * 180) / Math.PI;
-    b.place([x - 0.006, y0, half * 0.42], { z: -slope }, () => {
+    b.place([x - 0.012, y0, half * 0.42], { z: -slope }, () => {
       b.block([0.02, y1 - y0, half * 0.6], [0, 0, 0], '#1c2127', { gloss: 0.4 }, 0.008);
       b.box([0.02, y1 - y0 - 0.08, half * 0.6 - 0.08], [-0.004, 0.04, 0], '#1b2a39', { gloss: 1, metal: 0.1 });
     });
@@ -173,7 +173,7 @@ function addTail({ b, fitted, vehicle, damage }: Job, { cab: { shell, window }, 
 
 /** Two big eyes and a small beak that looks like a smile. One door comes from another van. */
 function addFleaFace({ b, damage }: Job, { front, bumper, half }: Van): void {
-  belt(b, flea.cab.shell, 1.105, 1.135, 0.014, bright, chrome, true);
+  flea.cab.shell.trim(b, [1.105, 1.135], 0.014, bright, chrome, true);
   const mended = '#d98a3a';
   b.box([0.88, 0.55, 0.012], [-0.29, 0.45, half + 0.001], mended, { gloss: 0.5, rust: 0.7 });
   for (const [low, high] of [[1.0, 1.1], [1.14, 1.2]] as const) flea.cab.shell.patch(b, [[-0.73, low], [0.15, low], [0.15, high], [-0.73, high]], mended, { gloss: 0.5, rust: 0.7 }, 0.005);
@@ -205,8 +205,8 @@ function addLargoFace({ b }: Job, { front, bumper, cab }: Van): void {
       b.facing(small, 0.05, [0.062, 0, 0], '#f4f9fc', white, 0.01);
       b.fine(() => b.box([0.012, 0.035, 0.42], [0.066, 0.045, 0.02], '#ff9620', { gloss: 1, glow: '#ff8a14', glowPower: 0.4 }, { x: 5 }));
     });
-    b.lamp([front + 0.12, 0.86, 0.74], 0.95, '#eef4ff');
-    b.fine(() => b.box([4.0, 0.1, 0.03], [-1.7, 0.62, 1.03], dark, plastic));
+    b.lamp([front + 0.12, 0.86, 0.74], 0.6, '#eef4ff');
+    b.fine(() => b.box([4.0, 0.1, 0.03], [-1.7, 0.62, 1.032], dark, plastic));
   });
   b.part('cooling', () => {
     b.facing([[-0.34, 0.36], [0.34, 0.36], [0.24, 0.1], [0, 0], [-0.24, 0.1]], 0.08, [front + 0.035, 0.6, 0], '#151a1f', plastic, 0.02);
@@ -233,7 +233,7 @@ function addRack(b: Kit, { cab: { roof }, radius }: Van, isOld: boolean): void {
   const y = roof.y;
   b.mirrored(() => {
     b.box([long, 0.045, 0.05], [middle, y + 0.1, roof.half * 0.95], '#59626b', steel);
-    for (const part of [-0.42, 0, 0.42]) b.box([0.05, 0.2, 0.05], [middle + part * long, y - 0.08, roof.half * 0.95], iron, steel);
+    for (const part of [-0.42, 0, 0.42]) b.box([0.045, 0.18, 0.04], [middle + part * long, y - 0.07, roof.half * 0.95], iron, steel);
   });
   for (let i = 0; i < 6; i++) b.box([0.1, 0.035, roof.half * 1.95], [middle + ((i - 2.5) / 5) * (long - 0.12), y + 0.14, 0], isOld ? '#a3703f' : '#8d979f', { gloss: 0.15 });
   const top = y + 0.178;
@@ -244,7 +244,7 @@ function addRack(b: Kit, { cab: { roof }, radius }: Van, isOld: boolean): void {
     });
     b.block([0.46, 0.22, 0.68], [middle + 0.42, top, 0.06], '#8a4b34', { gloss: 0.35 }, 0.04);
     b.fine(() => {
-      for (const z of [-0.14, 0.26]) b.box([0.475, 0.232, 0.05], [middle + 0.42, top, z], '#d9b98a', { gloss: 0.3 });
+      for (const z of [-0.14, 0.26]) b.box([0.475, 0.236, 0.05], [middle + 0.42, top - 0.008, z], '#d9b98a', { gloss: 0.3 });
       b.box([0.03, 0.03, 0.16], [middle + 0.66, top + 0.1, 0.06], '#5a3222', { gloss: 0.3 });
     });
   } else {

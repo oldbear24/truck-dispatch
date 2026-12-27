@@ -34,7 +34,7 @@ export function light(css: string): Vec {
 }
 
 /** Mixes two colours. */
-export const blend = (a: string, b: string, t: number) => `#${new Color(a).lerp(new Color(b), t).getHexString()}`;
+export const blend = (a: string, b: string, t: number) => (t === 0 ? a : `#${new Color(a).lerp(new Color(b), t).getHexString()}`);
 
 /** Joined triangles with everything that the material needs to know about them. */
 class Buffers {
@@ -46,6 +46,8 @@ class Buffers {
   care: number[] = [];
   uv: number[] = [];
   index: number[] = [];
+  /** The first corner of each piece, so that a test can find pieces that touch nothing. */
+  pieces: number[] = [];
 
   build(): BufferGeometry {
     const geometry = new BufferGeometry();
@@ -201,6 +203,7 @@ export class Kit {
     const given = look.kind === 'tread' ? geometry.getAttribute('care') : undefined; // values that differ from corner to corner
     const { position: positions, normal: normals, color, surface, glow, care, index } = target;
     const start = positions.length / 3;
+    target.pieces.push(start);
     const byte = (v: number) => Math.round(v * 255);
     const surfaces = [look.gloss ?? 0.15, look.metal ?? 0, look.dirt ?? 1, look.rust ?? 0].map(byte);
     const glows = [...light(look.glow ?? '#000000'), look.glow ? (look.glowPower ?? 1) : 0].map(byte);
@@ -210,17 +213,18 @@ export class Kit {
     const corners = geometry.getIndex();
     const count = corners?.count ?? position.count;
     const c = light(colour);
+    const [places, directions] = [position.array, normal.array];
     for (let i = 0; i < position.count; i++) {
-      positions.push(position.getX(i), position.getY(i), position.getZ(i));
-      normals.push(normal.getX(i), normal.getY(i), normal.getZ(i));
-      color.push(...c);
-      surface.push(...surfaces);
-      glow.push(...glows);
+      positions.push(places[i * 3]!, places[i * 3 + 1]!, places[i * 3 + 2]!);
+      normals.push(directions[i * 3]!, directions[i * 3 + 1]!, directions[i * 3 + 2]!);
+      color.push(c[0], c[1], c[2]);
+      surface.push(surfaces[0]!, surfaces[1]!, surfaces[2]!, surfaces[3]!);
+      glow.push(glows[0]!, glows[1]!, glows[2]!, glows[3]!);
       care.push(this.care, kind, given ? byte(given.getX(i)) : extra[0]!, given ? byte(given.getY(i)) : extra[1]!);
     }
     for (let i = 0; i < count; i += 3) {
-      const triangle = [0, 1, 2].map((k) => start + (corners ? corners.getX(i + k) : i + k)) as [number, number, number];
-      index.push(triangle[0], ...(isFlipped ? [triangle[2], triangle[1]] : [triangle[1], triangle[2]]));
+      const triangle: [number, number, number] = corners ? [start + corners.getX(i), start + corners.getX(i + 1), start + corners.getX(i + 2)] : [start + i, start + i + 1, start + i + 2];
+      index.push(triangle[0], triangle[isFlipped ? 2 : 1], triangle[isFlipped ? 1 : 2]);
       if (this.isSmall && look.kind === 'paint') this.painted.push({ corners: triangle, shade: extra[0]! / 255, coat: this.coat });
     }
     geometry.dispose();
@@ -305,7 +309,8 @@ export class Kit {
   }
 
   /** Flat faces with four corners each, seen from outside against the clock. */
-  faces(quads: [Vec, Vec, Vec, Vec][], colour: string, look?: Look, target?: Buffers): this {
+  faces(all: [Vec, Vec, Vec, Vec][], colour: string, look?: Look, target?: Buffers): this {
+    const quads = all.filter(([a, b, c, d]) => Math.hypot(...cross(sub(c, a), sub(d, b))) > 1e-7); // some are only a line
     if (!quads.length) return this;
     const geometry = new BufferGeometry();
     const normals = quads.flatMap((quad) => {
@@ -407,8 +412,10 @@ const sub = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const mix = (a: Vec, b: Vec, t: number): Vec => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 export { mix as between };
 
+const cross = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
 function normalOf([a, b, c, d]: [Vec, Vec, Vec, Vec]): Vector3 {
-  return new Vector3(...sub(c, a)).cross(new Vector3(...sub(d, b))).normalize();
+  return new Vector3(...cross(sub(c, a), sub(d, b))).normalize();
 }
 
 /** The same face seen from behind. */
