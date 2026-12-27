@@ -13,6 +13,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -76,6 +77,19 @@ func newSiteAt(t *testing.T, now func() time.Time) (*httptest.Server, *pgxpool.P
 	t.Cleanup(site.Close)
 	return site, db, g
 }
+
+// testClock moves only when a test says so. Live connections read it at any
+// time, so a plain variable would not do.
+type testClock struct{ at atomic.Int64 }
+
+func newClock(at time.Time) *testClock {
+	c := new(testClock)
+	c.at.Store(at.UnixNano())
+	return c
+}
+
+func (c *testClock) now() time.Time          { return time.Unix(0, c.at.Load()).UTC() }
+func (c *testClock) advance(d time.Duration) { c.at.Add(int64(d)) }
 
 // browser keeps cookies like a real one. Each has its own address.
 type browser struct {

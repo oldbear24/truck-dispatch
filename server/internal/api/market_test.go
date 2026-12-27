@@ -81,8 +81,8 @@ const day = 24 * time.Hour
 // Marks the characters and then looks for the marks in everything that players
 // and server owners can read.
 func TestCharactersNeverLeaveTheServer(t *testing.T) {
-	now := time.Date(2027, 1, 4, 12, 0, 0, 0, time.UTC)
-	site, db, g := newSiteAt(t, func() time.Time { return now })
+	clock := newClock(time.Date(2027, 1, 4, 12, 0, 0, 0, time.UTC))
+	site, db, g := newSiteAt(t, clock.now)
 	if _, err := db.Exec(t.Context(), `UPDATE city_character SET needs = needs || '{xyzzy}', pay = 0.7654321`); err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestCharactersNeverLeaveTheServer(t *testing.T) {
 	call(200, "GET", "/api/world", nil)
 	call(422, "POST", "/api/signup", signUp("anna", "Anna Trans", "atlantis"))
 	call(200, "POST", "/api/signup", signUp("anna", "Anna Trans", "prague"))
-	if _, err := db.Exec(t.Context(), `INSERT INTO game_event (run_at, kind, payload) VALUES ($1, 'market_tick', '{"city": "atlantis"}')`, now); err != nil {
+	if _, err := db.Exec(t.Context(), `INSERT INTO game_event (run_at, kind, payload) VALUES ($1, 'market_tick', '{"city": "atlantis"}')`, clock.now()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := g.ProcessDue(t.Context()); err != nil { // opens all markets, and one tick fails
@@ -110,7 +110,7 @@ func TestCharactersNeverLeaveTheServer(t *testing.T) {
 	call(409, "POST", "/api/quotes", map[string]any{"truckId": 1, "freightId": 999_999})
 	call(200, "POST", "/api/trips", map[string]any{"truckId": 1, "to": "kiel", "key": "00000000-0000-4000-8000-000000000001"})
 	call(409, "POST", "/api/bookings", map[string]any{"truckId": 1, "freightId": 999_999, "key": "00000000-0000-4000-8000-000000000002"})
-	now = now.Add(day)
+	clock.advance(day)
 	if _, err := g.ProcessDue(t.Context()); err != nil {
 		t.Fatal(err)
 	}

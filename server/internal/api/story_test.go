@@ -14,14 +14,14 @@ import (
 // The first minutes of a new player: the letter, the training trip that it
 // leads to, and a trip with the van. In this test every road takes an hour.
 func TestStartOfTheStory(t *testing.T) {
-	now := time.Date(2027, 1, 4, 12, 0, 0, 0, time.UTC)
-	site, _, g := newSiteAt(t, func() time.Time { return now })
+	clock := newClock(time.Date(2027, 1, 4, 12, 0, 0, 0, time.UTC))
+	site, _, g := newSiteAt(t, clock.now)
 	anna, bob := newBrowser(t, site, "10.0.0.1"), newBrowser(t, site, "10.0.0.2")
 	anna.want(200, "", "POST", "/api/signup", signUp("anna", "Anna Trans", "prague"))
 	bob.want(200, "", "POST", "/api/signup", signUp("bob", "Bob Trans", "prague"))
 	wait := func(d time.Duration) {
 		t.Helper()
-		now = now.Add(d)
+		clock.advance(d)
 		if _, err := g.ProcessDue(t.Context()); err != nil {
 			t.Fatal(err)
 		}
@@ -60,7 +60,7 @@ func TestStartOfTheStory(t *testing.T) {
 		text, _ := json.Marshal(l.Text)
 		return fmt.Sprintf(`{"id":"%s","at":%d,"title":%s,"text":%s,"read":%v}`, l.ID, at.UnixMilli(), title, text, read)
 	}
-	wantJSON(t, letters, "["+letter(first, now, false)+"]")
+	wantJSON(t, letters, "["+letter(first, clock.now(), false)+"]")
 	annaHears, phoneHears, bobHears := anna.listen(), anna.listen(), bob.listen()
 	if a, b := annaHears(), bobHears(); a.UnreadLetters != 1 || b.UnreadLetters != 1 {
 		t.Errorf("%d and %d unread letters, want 1 for both", a.UnreadLetters, b.UnreadLetters)
@@ -141,7 +141,7 @@ func TestStartOfTheStory(t *testing.T) {
 	}
 	wait(time.Hour)
 	for m := annaHears(); m.UnreadLetters != 2; m = annaHears() {
-		if m.UnreadLetters != 0 || m.Now >= now.UnixMilli() && len(m.Trucks) > 0 && m.Trucks[0].ID == trucks[1].ID && m.Trucks[0].Trip == nil {
+		if m.UnreadLetters != 0 || m.Now >= clock.now().UnixMilli() && len(m.Trucks) > 0 && m.Trucks[0].ID == trucks[1].ID && m.Trucks[0].Trip == nil {
 			t.Fatalf("message = %+v, want two unread letters with the arrival", m)
 		}
 	}
