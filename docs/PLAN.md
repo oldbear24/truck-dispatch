@@ -133,6 +133,8 @@ bank and never loses everything.
   route profile for vans, places to deliver to around each city, and a van for companies that already exist.
 - **Truck memories:** each truck has a name and a diary with its first trip, longest trip and best month. After a
   sale the player keeps a picture.
+- **Make it yours:** a name, extra lamps, stickers, curtains and a small mascot behind the window. They show in the yard
+  and on the card that other players see.
 - **Upgrades:** trucks can be upgraded, and a 3D view of the truck shows every upgrade.
 
 #### Maintenance
@@ -161,6 +163,8 @@ bank and never loses everything.
   unrealistic schedules. Unhappy drivers resign or get poached.
 - **Life:** holidays, sick days, a favourite truck and time at home. Drivers send short messages, such as "Traffic
   jam near Dresden, I will be 20 minutes late". A message never tells more than the driver can know at that moment.
+- **Job interviews:** two or three people apply for a job, each with a face, a story and one weak point, such as "never
+  late, but hates night trips". The player chooses and lives with it.
 - **Labour market:** supply and wages differ by city and country, so depot location matters.
 - **Staff:** dispatchers, mechanics, warehouse workers, sales, accountants, branch managers.
 
@@ -359,6 +363,13 @@ password again. Passwords are never shown.
   caught pays a fine and stands blocked for 2 to 12 game hours *(tune)*. The planner shows the risk, the fine and
   the blocked time before sending. Repeated cases cost more and lose customers' trust. Careless drivers sometimes do
   it on their own, careful ones refuse. Roads where the truck does not fit, such as low bridges, are never offered.
+- **Ride along:** a click on a truck shows it driving in 3D, in the low-poly style. The kind of road, the time of day
+  and the weather are right, and a motorway sign shows the next city. It is not the real landscape.
+- **A small story:** the player's grandfather leaves an old truck, an old van and a box of letters. Letters tell about
+  an old friend, a lost truck in a barn or a customer who still owes a favour. The story teaches the game instead of a
+  tutorial, and starts with the training trip.
+- **Postcards:** the first time a truck reaches a city, its driver sends a low-poly postcard of it. The Notebook keeps
+  the collection.
 - **Own road map:** every road that the company's trucks have driven lights up, with a percentage per region.
 - **Driver calls:** a driver asks for a decision with a risk, such as skipping a break for extra money.
 - **Special jobs:** rare, difficult and well paid, such as a band's stage, a wind turbine blade with an escort, or
@@ -489,8 +500,8 @@ Each one ends with something playable or visible.
 | # | Name | Contents | Done when |
 |---|---|---|---|
 | 0 | Technical proof | Repo, map, Valhalla, segments, event worker | A truck drives Prague to Hamburg on real roads with legal breaks, and survives a server restart |
-| 1 | Core loop | Accounts, company, ledger, about 60 cities, spot loads, city characters, notebook, a van from the start, buy or lease a truck with a first 3D view and company colours, hire driver, dispatch, get paid, trip report, installable app, notifications, summary, first goals, one panel at a time, record book, admin panel for players, money and freight | A stranger can play for a week without help |
-| 2 | Real dispatching | Timeline board, 12-tonne trucks, trailers, cargo classes, multi-stop, route options, incidents that the admin can also start, service trucks, simple wear and service, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, forbidden shortcuts, own road map, special jobs, mail, calendar, widgets on Home, time of the year, first season with titles, shared goal and company milestones, achievements | Planning well clearly beats accepting the first offer |
+| 1 | Core loop | Accounts, company, ledger, about 60 cities, spot loads, city characters, notebook, a van from the start, places to load and unload, training trip, story, buy or lease a truck with a first 3D view and company colours, hire driver, dispatch, get paid, trip report, installable app, notifications, summary, first goals, one panel at a time, record book, admin panel for players, money and freight | A stranger can play for a week without help |
+| 2 | Real dispatching | Timeline board, 12-tonne trucks, trailers, cargo classes, multi-stop, route options, incidents that the admin can also start, service trucks, simple wear and service, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, forbidden shortcuts, own road map, special jobs, postcards, ride along, mail, calendar, widgets on Home, time of the year, first season with titles, shared goal and company milestones, achievements | Planning well clearly beats accepting the first offer |
 | 3 | Fleet and people | Wear and maintenance part by part, service book, maintenance rules, used truck ads with haggling, truck memories, help for other companies, weather on the map, driver skills, morale and life, parking for the night, rest-stop meetings, stolen truck hunt, barn finds, truck show, photo mode, weekly challenge, several players in one company, dispatcher automation | 20 trucks take no more time than 5 did |
 | 4 | Buildings | Plots, depots, workshops, warehouses, groupage, upgrades, the dog, drivers in 3D, sounds and radio | Depot location changes strategy |
 | 5 | Deep economy | Industry supply chains, tenders, contracts, regular customers, green transport, haulier of the month, insurance, credit, tax, NPC carriers and rivals with character, newspaper, shared events, big building projects, trade bans, strikes, fuel crises | Harness shows several viable strategies |
@@ -547,8 +558,8 @@ with apps in windows, map `central-europe-2`).
 3. Loads: booking one next load for a truck that is still on the road: done, v0.4.0.
 4. City characters, hidden markets and the notebook (4.5).
 5. Places to load and unload in every city (4.1), and the van with short trips between them and around the city (4.2).
-   With the van also the training trip and the recovery code (4.9).
-6. Trucks and drivers: trucks can be bought or leased, so that a second truck is possible within about two days.
+   With the van also the training trip, the recovery code (4.9) and the start of the story (4.12).
+6. Trucks and drivers, with job interviews and own decoration: trucks can be bought or leased, so that a second truck is possible within about two days.
    Drivers are hired separately and the player chooses who drives which truck. A driver has a name, a wage and a
    home city. Skills and morale come in milestone 3.
 7. Trip report, installable app, phone notifications, the summary after an absence, and first goals for new players.
