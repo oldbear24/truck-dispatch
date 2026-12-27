@@ -20,6 +20,7 @@ import (
 
 	"github.com/oldbear24/truck-dispatch/server/internal/account"
 	"github.com/oldbear24/truck-dispatch/server/internal/admin"
+	"github.com/oldbear24/truck-dispatch/server/internal/catalogue"
 	"github.com/oldbear24/truck-dispatch/server/internal/game"
 )
 
@@ -409,8 +410,8 @@ func TestMoney(t *testing.T) {
 	if m := hears(); m.Balance != 1_025_050 {
 		t.Errorf("live message = %+v, want the new balance", m)
 	}
-	p.anna.want(200, `"kind":"correction","from":null,"to":null,"amount":25050,"balance":1025050,"parts":{"correction":25050},"reason":"The truck was stuck"}`, "GET", "/api/finance", nil)
-	p.anna.want(200, `"kind":"capital","from":null,"to":null,"amount":1000000,"balance":1000000,"parts":{"capital":1000000},"reason":null}`, "GET", "/api/finance", nil)
+	p.anna.want(200, `"kind":"correction","from":null,"to":null,"amount":25050,"balance":1025050,"parts":{"correction":25050},"reason":"The truck was stuck","vehicle":null}`, "GET", "/api/finance", nil)
+	p.anna.want(200, `"kind":"capital","from":null,"to":null,"amount":1000000,"balance":1000000,"parts":{"capital":1000000},"reason":null,"vehicle":null}`, "GET", "/api/finance", nil)
 
 	for _, tc := range [][2]any{{25_051, "The truck was stuck"}, {25_050, "Something else"}} {
 		if status, text := give(tc[0].(int), tc[1].(string), keyA); status != 409 || !strings.Contains(text, "used for something else") {
@@ -471,11 +472,13 @@ func TestPlayers(t *testing.T) {
 	anna := func() admin.Player { return get[admin.Players](p, "/api/admin/players?search=anna").Players[0] }
 	main := p.anna.trucks()[2].Trip.Legs[0].ToPlace
 	arrives := p.game.Now().Add(15 * time.Minute).UnixMilli()
+	plain, helper := catalogue.Look{}.Whole(), p.anna.trucks()[3].Driver.Name
 	want := admin.Player{ID: 2, Username: "anna", SignedUpAt: visited - 2*3_600_000, LastVisitAt: &visited, HasRecoveryCode: true,
 		Company: game.Company{ID: 2, Name: "Anna Trans", HomeCity: "prague"}, Balance: 1_000_000,
 		Trucks: []admin.Truck{
-			{ID: 3, Number: 1, Type: "truck", Name: "Božena", Trip: &admin.Trip{From: "prague", To: "kiel", FromPlace: home, ToPlace: main, ArrivesAt: arrives}, HasNext: true},
-			{ID: 4, Number: 2, Type: "van", Name: "Flea", City: new("prague"), Place: home}}}
+			{ID: 3, Number: 1, Type: "truck", Name: "Božena", Trip: &admin.Trip{From: "prague", To: "kiel", FromPlace: home, ToPlace: main, ArrivesAt: arrives}, HasNext: true,
+				Model: "bozena", Look: plain, Driver: new("You")},
+			{ID: 4, Number: 2, Type: "van", Name: "Flea", City: new("prague"), Place: home, Model: "flea", Look: plain, Driver: &helper}}}
 	if got := anna(); !reflect.DeepEqual(got, want) {
 		t.Errorf("anna = %+v, want %+v", got, want)
 	}
@@ -747,6 +750,7 @@ func TestLogPages(t *testing.T) {
 func TestSecretsStaySecret(t *testing.T) {
 	p := newPanel(t)
 	p.exec(`UPDATE city_character SET needs = needs || '{xyzzy}', pay = 0.7654321`)
+	p.exec(`UPDATE truck SET look = '{"sign": "Bad words"}'`)
 	p.game.LearnRoads(t.Context()) // fills the markets
 	code := p.anna.code("/api/recovery-code", fields{"password": secret})
 	read := map[string]string{}
@@ -771,6 +775,7 @@ func TestSecretsStaySecret(t *testing.T) {
 	do("POST", "/api/admin/companies/2/name", fields{"name": "Anna and Sons"})
 	do("POST", "/api/admin/companies/2/money", fields{"adminPassword": secret, "amount": 100, "reason": "because", "key": keyA})
 	do("POST", "/api/admin/trucks/3/move", fields{"city": "berlin"})
+	do("POST", "/api/admin/trucks/3/reset", fields{"sign": true})
 	do("POST", "/api/admin/freight", fields{"from": "berlin", "to": "kiel", "cargo": "steel", "key": keyB})
 	do("POST", fmt.Sprintf("/api/admin/freight/%d/remove", p.count(`SELECT max(id) FROM freight`)), fields{})
 	do("POST", "/api/admin/prices", fields{"changes": fields{"freightPay": 120}})
@@ -783,8 +788,9 @@ func TestSecretsStaySecret(t *testing.T) {
 	for _, path := range []string{"server", "log", "players", "prices", "news", "events"} {
 		do("GET", "/api/admin/"+path, nil)
 	}
-	if n := p.count(`SELECT count(DISTINCT action) FROM admin_log`); n != 14 {
-		t.Errorf("%d kinds of actions in the log, want all 14", n)
+	// 11 from before, 3 about events and 1 about the look of a vehicle
+	if n := p.count(`SELECT count(DISTINCT action) FROM admin_log`); n != 15 {
+		t.Errorf("%d kinds of actions in the log, want all 15", n)
 	}
 
 	var stored string

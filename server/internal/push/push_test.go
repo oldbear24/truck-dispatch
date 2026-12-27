@@ -230,8 +230,10 @@ func (p *player) change(change func(*Settings)) {
 // another adds a truck in the same place.
 func (p *player) another() int64 {
 	p.w.t.Helper()
-	return p.w.number(`INSERT INTO truck (company_id, number, type, name, city_id, place_id, hours, hours_at)
-		SELECT company_id, n, type, 'Truck ' || n, city_id, place_id, hours, hours_at FROM truck, (SELECT max(number) + 1 AS n FROM truck WHERE company_id = $2) WHERE id = $1 RETURNING id`, p.truck, p.company)
+	driver := p.w.number(`INSERT INTO driver (company_id, name, age, face, home_city, is_owner, can_leave, wage, traits, hours, hours_at, ready_at)
+		SELECT company_id, 'Another', 40, 1, home_city, false, true, 100, '{}', hours, hours_at, ready_at FROM driver WHERE id = (SELECT driver_id FROM truck WHERE id = $1) RETURNING id`, p.truck)
+	return p.w.number(`INSERT INTO truck (company_id, number, type, model, name, city_id, place_id, driver_id, is_inherited, since)
+		SELECT company_id, n, type, model, 'Truck ' || n, city_id, place_id, $3, false, since FROM truck, (SELECT max(number) + 1 AS n FROM truck WHERE company_id = $2) WHERE id = $1 RETURNING id`, p.truck, p.company, driver)
 }
 
 func (w *world) newKey() string {
@@ -387,6 +389,33 @@ func TestPlayersChoose(t *testing.T) {
 	p.carry(p.truck, w.offer("berlin", "prague", 100, time.Hour))
 	w.arrive()
 	w.want("Božena waits in Prague | It has no next load. | " + p.freightPanel("prague"))
+}
+
+// A leased truck goes back to the dealer when it arrives. Then it neither waits
+// nor moves, and the message about the lease is enough.
+func TestVehicleThatIsGone(t *testing.T) {
+	w := newWorld(t)
+	p := w.player("anna")
+	p.device(p.token)
+	p.change(func(o *Settings) { o.Moving = true })
+	truck := p.another()
+	lease := func(truck int64) {
+		w.exec(`INSERT INTO lease (truck_id, deposit, payment, days, next_at, missed) VALUES ($1, 1000000, 60000, 7, $2, 2)`, truck, w.clock.now().Add(1000*time.Hour))
+	}
+	p.drive(truck, "berlin")
+	lease(truck)
+	w.arrive()
+	w.want("A message for your company | Open the game to read it. | /")
+
+	// Trouble is still trouble.
+	late := p.another()
+	p.carry(late, w.offer("prague", "berlin", 200_000, time.Minute))
+	lease(late)
+	w.arrive()
+	w.want("News from the road | 1 delivery was late. There is news from the game. | /")
+	if n := w.number(`SELECT count(*) FROM truck WHERE gone_at IS NOT NULL`); n != 2 {
+		t.Errorf("%d vehicles went back", n)
+	}
 }
 
 func TestNewsFromTheAdmin(t *testing.T) {

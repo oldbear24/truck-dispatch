@@ -9,6 +9,7 @@ import (
 
 	"github.com/oldbear24/truck-dispatch/server/internal/account"
 	"github.com/oldbear24/truck-dispatch/server/internal/admin"
+	"github.com/oldbear24/truck-dispatch/server/internal/game"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
@@ -32,6 +33,7 @@ func (s *server) adminSite() http.Handler {
 	handle("POST /api/admin/companies/{id}/name", s.adminRename)
 	handle("POST /api/admin/companies/{id}/money", s.adminMoney)
 	handle("POST /api/admin/trucks/{id}/move", s.adminMove)
+	handle("POST /api/admin/trucks/{id}/reset", s.adminResetVehicle)
 	handle("GET /api/admin/freight", s.adminMarket)
 	handle("POST /api/admin/freight", s.adminAddFreight)
 	handle("POST /api/admin/freight/{id}/remove", s.adminRemoveFreight)
@@ -159,6 +161,17 @@ func (s *server) adminMove(w http.ResponseWriter, r *http.Request, me account.Me
 	}
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) {
 		p, err := s.cfg.Admin.MoveTruck(r.Context(), me, id, in.Spot, in.Reason)
+		reply(w, r, p, err)
+	}
+}
+
+func (s *server) adminResetVehicle(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		game.ResetLook
+		Reason string `json:"reason"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) {
+		p, err := s.cfg.Admin.ResetVehicle(r.Context(), me, id, in.ResetLook, in.Reason)
 		reply(w, r, p, err)
 	}
 }

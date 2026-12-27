@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/account"
+	"github.com/oldbear24/truck-dispatch/server/internal/catalogue"
 	"github.com/oldbear24/truck-dispatch/server/internal/game"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
@@ -41,6 +42,11 @@ type Truck struct {
 	Trip    *Trip   `json:"trip"`
 	HasNext bool    `json:"hasNext"` // has booked a load after the trip
 	Trouble *string `json:"trouble"` // why it is stuck, null if all is well
+
+	Model    string         `json:"model"`
+	Look     catalogue.Look `json:"look"`
+	Driver   *string        `json:"driver"` // name, null when nobody drives it
+	IsLeased bool           `json:"isLeased"`
 }
 
 type Trip struct {
@@ -91,7 +97,7 @@ func (a *Admin) players(ctx context.Context, where string, arg any, offset int) 
 		return list, err
 	}
 	rows, err := a.db.Query(ctx, `SELECT a.id, a.username, a.created_at, a.last_visit_at, a.recovery_hash IS NOT NULL, a.locked_at, a.lock_reason,
-			c.id, c.name, c.home_city, ARRAY(SELECT k.id FROM truck k WHERE k.company_id = c.id ORDER BY k.id)`+from+`
+			c.id, c.name, c.home_city, ARRAY(SELECT k.id FROM truck k WHERE k.company_id = c.id AND k.gone_at IS NULL ORDER BY k.id)`+from+`
 		ORDER BY lower(a.username) LIMIT $2 OFFSET $3`, arg, playersPage, max(offset, 0))
 	if err != nil {
 		return list, err
@@ -136,8 +142,13 @@ func (a *Admin) players(ctx context.Context, where string, arg any, offset int) 
 	if err != nil {
 		return list, err
 	}
+	drivers, leased, err := a.driversAndLeases(ctx, trucks)
+	if err != nil {
+		return list, err
+	}
 	for _, v := range views {
-		k := Truck{ID: v.ID, Number: v.Number, Type: v.Type, Name: v.Name, City: v.CityID, Place: v.PlaceID, HasNext: booked[v.ID]}
+		k := Truck{ID: v.ID, Number: v.Number, Type: v.Type, Name: v.Name, City: v.CityID, Place: v.PlaceID, HasNext: booked[v.ID],
+			Model: v.Model, Look: v.Look, Driver: drivers[v.ID], IsLeased: leased[v.ID]}
 		switch {
 		case v.Trip != nil:
 			first, last := v.Trip.Legs[0], v.Trip.Legs[len(v.Trip.Legs)-1]

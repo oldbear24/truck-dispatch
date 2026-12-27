@@ -62,6 +62,9 @@ func aboutArrival(o Settings, a arrival) message {
 	if a.goesTo != "" {
 		next = "It goes on to " + a.goesTo + "."
 	}
+	if a.isGone {
+		next = ""
+	}
 	report := "/trips/" + strconv.FormatInt(a.trip, 10)
 	switch {
 	case a.isWaiting() && o.Waiting:
@@ -92,7 +95,7 @@ func summary(o Settings, r report) message {
 	for _, a := range byVehicle {
 		if a.isWaiting() && o.Waiting {
 			waiting, city = append(waiting, a.name), a.where
-		} else if !a.isWaiting() && o.Moving {
+		} else if a.isMoving() && o.Moving {
 			moving++
 		}
 		if a.late && o.Trouble {

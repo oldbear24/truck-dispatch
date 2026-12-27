@@ -1,0 +1,134 @@
+package api
+
+import (
+	"net/http"
+	"slices"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/account"
+	"github.com/oldbear24/truck-dispatch/server/internal/game"
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+)
+
+// addFleet adds what a player can do with vehicles and the people who drive them.
+func (s *server) addFleet(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/dealer", s.signedIn(s.dealer))
+	mux.HandleFunc("POST /api/vehicles", s.signedIn(s.acquire))
+	mux.HandleFunc("POST /api/vehicles/{id}/sell", s.signedIn(s.sell))
+	mux.HandleFunc("POST /api/vehicles/{id}/return", s.signedIn(s.giveBack))
+	mux.HandleFunc("PUT /api/vehicles/{id}/look", s.signedIn(s.decorate))
+	mux.HandleFunc("POST /api/vehicles/{id}/look/price", s.signedIn(s.priceLook))
+	mux.HandleFunc("PUT /api/vehicles/{id}/driver", s.signedIn(s.setDriver))
+	mux.HandleFunc("GET /api/people", s.signedIn(s.people))
+	mux.HandleFunc("POST /api/adverts", s.signedIn(s.advertise))
+	mux.HandleFunc("POST /api/applicants/{id}/hire", s.signedIn(s.hire))
+	mux.HandleFunc("POST /api/drivers/{id}/dismiss", s.signedIn(s.dismiss))
+}
+
+// created is the answer to a command that makes something new.
+type created struct {
+	ID int64 `json:"id"`
+}
+
+func (s *server) dealer(w http.ResponseWriter, r *http.Request, _ account.Me) {
+	reply(w, r, s.game.Dealer(), nil)
+}
+
+func (s *server) acquire(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		game.Purchase
+		Key string `json:"key"`
+	}
+	if read(w, r, &in) && validKey(w, in.Key) {
+		id, err := s.game.Acquire(r.Context(), me.Company.ID, in.Purchase, in.Key)
+		reply(w, r, created{id}, err)
+	}
+}
+
+// keyed reads the id from the address and the key from the body, for commands
+// that need nothing else.
+func keyed(w http.ResponseWriter, r *http.Request) (id int64, key string, ok bool) {
+	var in struct {
+		Key string `json:"key"`
+	}
+	id, ok = pathID(w, r, "id")
+	ok = ok && read(w, r, &in) && validKey(w, in.Key)
+	return id, in.Key, ok
+}
+
+func (s *server) sell(w http.ResponseWriter, r *http.Request, me account.Me) {
+	if id, key, ok := keyed(w, r); ok {
+		reply(w, r, struct{}{}, s.game.Sell(r.Context(), me.Company.ID, id, key))
+	}
+}
+
+func (s *server) giveBack(w http.ResponseWriter, r *http.Request, me account.Me) {
+	if id, key, ok := keyed(w, r); ok {
+		reply(w, r, struct{}{}, s.game.Return(r.Context(), me.Company.ID, id, key))
+	}
+}
+
+func (s *server) decorate(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		game.NewLook
+		Key string `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.Decorate(r.Context(), me.Company.ID, id, in.NewLook, in.Key))
+	}
+}
+
+func (s *server) priceLook(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in game.NewLook
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) {
+		price, err := s.game.PriceLook(r.Context(), me.Company.ID, id, in)
+		reply(w, r, map[string]sim.Money{"price": price}, err)
+	}
+}
+
+// setDriver needs no key: asking twice for the same driver changes nothing.
+func (s *server) setDriver(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		DriverID *int64 `json:"driverId"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) {
+		reply(w, r, struct{}{}, s.game.SetDriver(r.Context(), me.Company.ID, id, in.DriverID))
+	}
+}
+
+func (s *server) people(w http.ResponseWriter, r *http.Request, me account.Me) {
+	people, err := s.game.People(r.Context(), me.Company.ID)
+	reply(w, r, people, err)
+}
+
+func (s *server) advertise(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Key string `json:"key"`
+	}
+	if read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.Advertise(r.Context(), me.Company.ID, in.Key))
+	}
+}
+
+func (s *server) hire(w http.ResponseWriter, r *http.Request, me account.Me) {
+	if id, key, ok := keyed(w, r); ok {
+		driver, err := s.game.Hire(r.Context(), me.Company.ID, id, key)
+		reply(w, r, created{driver}, err)
+	}
+}
+
+func (s *server) dismiss(w http.ResponseWriter, r *http.Request, me account.Me) {
+	if id, key, ok := keyed(w, r); ok {
+		reply(w, r, struct{}{}, s.game.Dismiss(r.Context(), me.Company.ID, id, key))
+	}
+}
+
+// goneOf returns those of the changed vehicles that do not exist any more.
+func goneOf(changed []int64, found []game.TruckView) []int64 {
+	gone := []int64{}
+	for _, id := range changed {
+		if id != noTruck && !slices.ContainsFunc(found, func(k game.TruckView) bool { return k.ID == id }) {
+			gone = append(gone, id)
+		}
+	}
+	return gone
+}

@@ -219,7 +219,7 @@ func TestTripSurvivesRestart(t *testing.T) {
 	w.wantIn("hamburg")
 
 	var hoursAt time.Time
-	if err := w.db.QueryRow(t.Context(), `SELECT hours_at FROM truck WHERE id = 1`).Scan(&hoursAt); err != nil {
+	if err := w.db.QueryRow(t.Context(), `SELECT d.hours_at FROM truck k JOIN driver d ON d.id = k.driver_id WHERE k.id = 1`).Scan(&hoursAt); err != nil {
 		t.Fatal(err)
 	}
 	if want := departed.Add(tripTime); !hoursAt.Equal(want) {

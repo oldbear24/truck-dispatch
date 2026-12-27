@@ -97,6 +97,7 @@ func (g *Game) ProcessDue(ctx context.Context) (int, error) {
 // meantime should not find empty cities.
 func (g *Game) processOne(ctx context.Context) (bool, error) {
 	var id, changed int64
+	var owner int64 // of the changed truck, if nobody else may know about the change
 	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
 		var kind string
 		var payload json.RawMessage
@@ -127,6 +128,12 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 				return err
 			}
 			changed, err = g.welcomeLater(ctx, tx, p)
+		case leaseDue:
+			var p leaseDuePayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			changed, owner, err = g.payLease(ctx, tx, p)
 		default:
 			err = fmt.Errorf("unknown event kind %q", kind)
 		}
@@ -149,7 +156,9 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 			id, err.Error(), g.now().Add(retryDelay))
 		return err == nil, err
 	}
-	if changed != 0 {
+	if owner != 0 {
+		g.OnNextChange(owner, changed)
+	} else if changed != 0 {
 		g.OnTruckChange(changed)
 	}
 	return true, nil
@@ -189,8 +198,14 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 	}
 	// Arrival counts from the planned time, not from when the server got to it.
 	// This also locks the truck, so a booking under way is finished first.
-	if _, err := tx.Exec(ctx, `UPDATE truck SET city_id = t.to_city, place_id = t.to_place, hours = t.hours_after, hours_at = t.arrives_at
-		FROM trip t WHERE t.id = $1 AND truck.id = t.truck_id`, p.TripID); err != nil {
+	var arrived time.Time
+	if err := tx.QueryRow(ctx, `UPDATE truck SET city_id = t.to_city, place_id = t.to_place,
+			meters = truck.meters + (SELECT coalesce(sum(r.meters), 0) FROM trip_leg l JOIN route_cache r ON r.id = l.route_id WHERE l.trip_id = t.id)
+		FROM trip t WHERE t.id = $1 AND truck.id = t.truck_id RETURNING t.arrives_at`, p.TripID).Scan(&arrived); err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE driver SET hours = t.hours_after, hours_at = t.arrives_at, trips = trips + 1
+		FROM trip t WHERE t.id = $1 AND driver.id = t.driver_id`, p.TripID); err != nil {
 		return 0, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE trip SET state = 'done' WHERE id = $1`, p.TripID); err != nil {
@@ -206,6 +221,9 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 		return 0, err
 	}
 	if err := g.startNext(ctx, tx, truckID); err != nil {
+		return 0, err
+	}
+	if err := sendBack(ctx, tx, truckID, arrived); err != nil {
 		return 0, err
 	}
 	return truckID, endTraining(ctx, tx, companyID)

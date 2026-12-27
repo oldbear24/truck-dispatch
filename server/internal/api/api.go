@@ -72,6 +72,7 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/news", s.signedIn(s.news))
 	mux.HandleFunc("POST /api/here", s.signedIn(s.here))
 	mux.HandleFunc("DELETE /api/away/{until}", s.signedIn(s.putAway))
+	s.addFleet(mux)
 	s.addPush(mux, g)
 	// Also without the slash, where the redirect would show that there is a panel.
 	mux.Handle("/api/admin", s.adminSite())
@@ -194,6 +195,7 @@ type liveMessage struct {
 	Balance       sim.Money        `json:"balance"`       // of the player's own company
 	UnreadLetters int              `json:"unreadLetters"` // the same
 	Trucks        []game.TruckView `json:"trucks"`        // empty if only something else has changed
+	Gone          []int64          `json:"gone"`          // vehicles of any company that were sold or given back
 }
 
 // live sends all trucks once, then each truck again whenever it changes. It
@@ -254,7 +256,7 @@ func (s *server) sendTrucks(ctx context.Context, conn *websocket.Conn, companyID
 	if err != nil {
 		return err
 	}
-	return wsjson.Write(ctx, conn, liveMessage{Now: s.game.Now().UnixMilli(), Balance: balance, UnreadLetters: unread, Trucks: trucks})
+	return wsjson.Write(ctx, conn, liveMessage{Now: s.game.Now().UnixMilli(), Balance: balance, UnreadLetters: unread, Trucks: trucks, Gone: goneOf(ids, trucks)})
 }
 
 func pingWithin(ctx context.Context, conn *websocket.Conn, d time.Duration) error {
@@ -316,6 +318,17 @@ var statusOf = []struct {
 	{game.ErrNotOnTrip, http.StatusConflict},
 	{game.ErrNextBooked, http.StatusConflict},
 	{game.ErrNoNext, http.StatusConflict},
+	{game.ErrTooExpensive, http.StatusConflict},
+	{game.ErrInherited, http.StatusConflict},
+	{game.ErrLeased, http.StatusConflict},
+	{game.ErrNotLeased, http.StatusConflict},
+	{game.ErrLeaves, http.StatusConflict},
+	{game.ErrNoDriver, http.StatusConflict},
+	{game.ErrDriverBusy, http.StatusConflict},
+	{game.ErrDriverStays, http.StatusConflict},
+	{game.ErrManyDrivers, http.StatusConflict},
+	{game.ErrStillWaiting, http.StatusConflict},
+	{game.ErrApplicant, http.StatusConflict},
 	{routing.ErrNoRoute, http.StatusUnprocessableEntity},
 	{routing.ErrUnavailable, http.StatusServiceUnavailable},
 }

@@ -129,20 +129,21 @@ func (g *Game) startNext(ctx context.Context, tx pgx.Tx, truckID int64) error {
 	var f freightOrder
 	var legs []leg
 	var w whereabouts
-	var vehicle string
+	var model string
 	var booked time.Time
 	var rates sim.Rates
 	var reward, handling int64
-	err := tx.QueryRow(ctx, `UPDATE booking b SET state = 'started' FROM truck k, freight f
-		WHERE b.truck_id = $1 AND b.state = 'waiting' AND k.id = b.truck_id AND f.id = b.freight_id
-		RETURNING b.booked_at, b.rates, k.type, k.hours, k.hours_at, f.id, f.from_city, f.to_city, f.from_place, f.to_place, f.reward, f.due_at, f.handling_ms, `+bookedLegs, truckID).
-		Scan(&booked, &rates, &vehicle, &w.hours, &w.since, &f.id, &f.from, &f.to, &f.fromPlace, &f.toPlace, &reward, &f.dueAt, &handling, &legs)
+	err := tx.QueryRow(ctx, `UPDATE booking b SET state = 'started' FROM truck k, driver d, freight f
+		WHERE b.truck_id = $1 AND b.state = 'waiting' AND k.id = b.truck_id AND d.id = k.driver_id AND f.id = b.freight_id
+		RETURNING b.booked_at, b.rates, k.model, d.id, `+driverRules+`, d.hours, d.hours_at, f.id, f.from_city, f.to_city, f.from_place, f.to_place, f.reward, f.due_at, f.handling_ms, `+bookedLegs, truckID).
+		Scan(&booked, &rates, &model, &w.driverID, &w.crew.Driver.Wage, &w.crew.Driver.Traits, &w.hours, &w.since, &f.id, &f.from, &f.to, &f.fromPlace, &f.toPlace, &reward, &f.dueAt, &handling, &legs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	} else if err != nil {
 		return err
 	}
-	w.vehicle = sim.VehicleTypeByID(vehicle)
+	w.crew.Model = sim.ModelByID(model)
+	w.vehicle = w.crew.Model.Type
 	f.reward, f.handling = sim.Money(reward), time.Duration(handling)*time.Millisecond
 	return g.depart(ctx, tx, truckID, g.workOut(plan{from: f.from, to: f.to, legs: legs, freight: &f, rates: &rates}, w, booked), nil)
 }
@@ -169,12 +170,14 @@ type NextView struct {
 const bookedLegs = `(SELECT json_agg(` + legJSON + `r.id = b.route_id) ORDER BY r.id = b.route_id)
 	FROM route_cache r WHERE r.id IN (b.approach_id, b.route_id))`
 
-// nextLoad is a subquery for the next load of truck k on trip t, which only
-// the company in $2 may see.
+// nextLoad is a subquery for the next load of truck k with driver d on trip t,
+// which only the company in $2 may see. It has the secret of the driver, so it
+// never leaves the server like this.
 const nextLoad = `(SELECT json_build_object(
 		'freightId', nf.id, 'from', nf.from_city, 'to', nf.to_city, 'cargo', nf.cargo, 'tonnes', nf.tonnes,
 		'reward', nf.reward, 'due', nf.due_at, 'handlingMs', nf.handling_ms, 'legs', ` + bookedLegs + `,
-		'booked', b.booked_at, 'rates', b.rates, 'vehicle', k.type, 'arrival', t.arrives_at, 'hours', t.hours_after)
+		'booked', b.booked_at, 'rates', b.rates, 'model', k.model, 'wage', d.wage, 'traits', array_remove(d.traits || d.hidden, NULL),
+		'arrival', t.arrives_at, 'hours', t.hours_after)
 	FROM booking b JOIN freight nf ON nf.id = b.freight_id
 	WHERE b.truck_id = k.id AND b.state = 'waiting' AND k.company_id = $2)`
 
@@ -190,7 +193,9 @@ func (g *Game) nextView(data []byte) (*NextView, error) {
 		HandlingMs int64           `json:"handlingMs"`
 		Booked     time.Time       `json:"booked"`
 		Rates      sim.Rates       `json:"rates"`
-		Vehicle    string          `json:"vehicle"`
+		Model      string          `json:"model"`
+		Wage       int             `json:"wage"`
+		Traits     []string        `json:"traits"`
 		Arrival    time.Time       `json:"arrival"`
 		Hours      sim.DriverHours `json:"hours"`
 	}
@@ -199,7 +204,8 @@ func (g *Game) nextView(data []byte) (*NextView, error) {
 	}
 	v := in.NextView
 	f := &freightOrder{reward: v.Reward, dueAt: in.Due, handling: time.Duration(in.HandlingMs) * time.Millisecond}
-	w := whereabouts{vehicle: sim.VehicleTypeByID(in.Vehicle), since: in.Arrival, hours: in.Hours}
+	model := sim.ModelByID(in.Model)
+	w := whereabouts{vehicle: model.Type, crew: sim.Crew{Model: model, Driver: sim.Driver{Wage: in.Wage, Traits: in.Traits}}, since: in.Arrival, hours: in.Hours}
 	p := g.workOut(plan{legs: in.Legs, freight: f, rates: &in.Rates}, w, in.Booked)
 	for _, l := range p.legs {
 		v.Legs = append(v.Legs, l.LegView)

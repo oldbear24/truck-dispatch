@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/oldbear24/truck-dispatch/server/internal/catalogue"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
@@ -39,6 +40,34 @@ type TruckView struct {
 	PlaceID     *string   `json:"placeId"` // both are null while it is on a trip
 	Trip        *TripView `json:"trip"`
 	Next        *NextView `json:"next"` // null when there is none, and for other companies
+
+	Model  string         `json:"model"`
+	Look   catalogue.Look `json:"look"`
+	Driver *DriverName    `json:"driver"` // null when nobody drives it, and for other companies
+	Own    *OwnView       `json:"own"`    // null for other companies
+}
+
+// DriverName is the driver of a vehicle, as far as its card shows it.
+type DriverName struct {
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	ReadyAt int64  `json:"readyAt"` // when the driver is there. Often in the past.
+}
+
+// OwnView is how a company has a vehicle.
+type OwnView struct {
+	IsInherited bool       `json:"isInherited"`
+	Value       *sim.Money `json:"value"` // what selling pays now, also for one on the road. Null if it can never be sold.
+	Lease       *LeaseNow  `json:"lease"` // null if it is not leased
+}
+
+// LeaseNow is a lease that is running.
+type LeaseNow struct {
+	Payment   sim.Money `json:"payment"`
+	EveryDays int       `json:"everyDays"`
+	NextAt    int64     `json:"nextAt"`
+	Deposit   sim.Money `json:"deposit"`
+	Missed    int       `json:"missed"` // payments in a row. After two, the vehicle goes back as soon as it stands still.
 }
 
 // TripView is a list of legs that follow each other without a pause, and a list
@@ -121,12 +150,14 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 	rows, err := g.db.Query(ctx, `
 		SELECT k.id, k.number, k.type, k.name, k.company_id, o.name, k.city_id, k.place_id, t.id, t.from_city, t.to_city, t.departed_at, t.arrives_at,
 			f.cargo, f.tonnes, CASE WHEN k.company_id = $2 THEN f.reward END, CASE WHEN k.company_id = $2 THEN f.due_at END,
-			`+tripLegs+`, `+tripSegments+`, `+nextLoad+`
+			`+tripLegs+`, `+tripSegments+`, `+nextLoad+`, k.look, d.id, d.name, d.ready_at, `+propertyColumns+`
 		FROM truck k
 		JOIN company o ON o.id = k.company_id
 		LEFT JOIN trip t ON t.truck_id = k.id AND t.state = 'active'
 		LEFT JOIN freight f ON f.id = t.freight_id
-		WHERE $1::bigint[] IS NULL OR k.id = ANY ($1)
+		LEFT JOIN driver d ON d.id = k.driver_id AND k.company_id = $2
+		LEFT JOIN lease l ON l.truck_id = k.id AND k.company_id = $2
+		WHERE ($1::bigint[] IS NULL OR k.id = ANY ($1)) AND k.gone_at IS NULL
 		ORDER BY k.id`, ids, viewer)
 	if err != nil {
 		return nil, err
@@ -142,9 +173,23 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		var legs []LegView
 		var segments []SegmentView
 		var nextData []byte
-		if err := row.Scan(&v.ID, &v.Number, &v.Type, &v.Name, &v.CompanyID, &v.CompanyName, &v.CityID, &v.PlaceID, &tripID, &from, &to, &departed, &arrives,
-			&cargo, &tonnes, &reward, &due, &legs, &segments, &nextData); err != nil {
+		var driverID *int64
+		var driverName *string
+		var ready *time.Time
+		var p property
+		if err := p.scanLast(row, &v.ID, &v.Number, &v.Type, &v.Name, &v.CompanyID, &v.CompanyName, &v.CityID, &v.PlaceID, &tripID, &from, &to, &departed, &arrives,
+			&cargo, &tonnes, &reward, &due, &legs, &segments, &nextData, &v.Look, &driverID, &driverName, &ready); err != nil {
 			return v, err
+		}
+		v.Model, v.Look = p.model.ID, v.Look.Whole()
+		if v.CompanyID == viewer {
+			v.Own = &OwnView{IsInherited: p.isInherited, Value: g.value(p)}
+			if l := p.lease; l != nil {
+				v.Own.Lease = &LeaseNow{l.payment, l.days, l.nextAt.UnixMilli(), l.deposit, l.missed}
+			}
+		}
+		if driverID != nil {
+			v.Driver = &DriverName{*driverID, *driverName, ready.UnixMilli()}
 		}
 		if tripID == nil {
 			return v, nil

@@ -324,7 +324,7 @@ func (g *Game) welcomeCompany(ctx context.Context, tx pgx.Tx, companyID int64) (
 		if err := g.publish(ctx, tx, city, now, []invention{o}); err != nil {
 			return 0, err
 		}
-		err := tx.QueryRow(ctx, `UPDATE truck k SET place_id = $3 WHERE company_id = $1 AND type = 'truck' AND city_id = $2 AND place_id <> $3
+		err := tx.QueryRow(ctx, `UPDATE truck k SET place_id = $3 WHERE company_id = $1 AND type = 'truck' AND is_inherited AND city_id = $2 AND place_id <> $3
 			AND NOT EXISTS (SELECT FROM trip t WHERE t.truck_id = k.id) RETURNING id`, companyID, city, o.road.FromPlace).Scan(&moved)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return 0, err

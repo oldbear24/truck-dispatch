@@ -190,7 +190,7 @@ func (w *world) wantBooks(first, second time.Time) {
 		w.t.Errorf("bank statement = %v, want %v", got, want)
 	}
 	var hoursAt time.Time
-	if err := w.db.QueryRow(w.t.Context(), `SELECT hours_at FROM truck WHERE id = 1`).Scan(&hoursAt); err != nil {
+	if err := w.db.QueryRow(w.t.Context(), `SELECT d.hours_at FROM truck k JOIN driver d ON d.id = k.driver_id WHERE k.id = 1`).Scan(&hoursAt); err != nil {
 		w.t.Fatal(err)
 	}
 	if !hoursAt.Equal(second) {

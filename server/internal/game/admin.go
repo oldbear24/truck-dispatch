@@ -28,7 +28,7 @@ func missing(what string, err error) error {
 }
 
 func lockCompany(ctx context.Context, tx pgx.Tx, id int64) (c Company, trucks []int64, err error) {
-	err = tx.QueryRow(ctx, `SELECT id, name, home_city, ARRAY(SELECT k.id FROM truck k WHERE k.company_id = c.id ORDER BY k.id)
+	err = tx.QueryRow(ctx, `SELECT id, name, home_city, ARRAY(SELECT k.id FROM truck k WHERE k.company_id = c.id AND k.gone_at IS NULL ORDER BY k.id)
 		FROM company c WHERE id = $1 FOR NO KEY UPDATE`, id).Scan(&c.ID, &c.Name, &c.HomeCity, &trucks)
 	return c, trucks, missing("company", err)
 }
@@ -162,6 +162,9 @@ func (g *Game) MoveTruck(ctx context.Context, truckID int64, city, place string,
 			if err := park(ctx, tx, truckID, city, to); err != nil {
 				return err
 			}
+			if err := sendBack(ctx, tx, truckID, g.now()); err != nil {
+				return err
+			}
 			// If it is a van, a load has to wait where it stands now.
 			if err := lockMarket(ctx, tx, city); err != nil {
 				return err
@@ -176,6 +179,7 @@ func (g *Game) MoveTruck(ctx context.Context, truckID int64, city, place string,
 		}
 		if err == nil {
 			g.OnTruckChange(truckID)
+			g.wakeWorker()
 		}
 		return err
 	}
@@ -204,7 +208,7 @@ func (g *Game) pullOut(ctx context.Context, tx pgx.Tx, truckID int64) (TruckMove
 		return was, err
 	}
 	if err := tx.QueryRow(ctx, `SELECT k.number, k.type, k.name, c.id, c.name, c.home_city FROM truck k JOIN company c ON c.id = k.company_id
-		WHERE k.id = $1`, truckID).Scan(&was.Number, &was.Type, &was.Name, &was.Company.ID, &was.Company.Name, &was.Company.HomeCity); err != nil {
+		WHERE k.id = $1 AND k.gone_at IS NULL`, truckID).Scan(&was.Number, &was.Type, &was.Name, &was.Company.ID, &was.Company.Name, &was.Company.HomeCity); err != nil {
 		return was, missing("truck", err)
 	}
 	w, err := locate(ctx, tx, was.Company.ID, truckID)

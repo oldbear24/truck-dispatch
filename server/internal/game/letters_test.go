@@ -117,7 +117,7 @@ func TestLettersOnTheRoad(t *testing.T) {
 
 func TestLetterForATiredDriverWhoRestsAtOnce(t *testing.T) {
 	w := newWorld(t)
-	w.exec(`UPDATE truck SET hours = $1, hours_at = $2 WHERE id = 1`,
+	w.exec(`UPDATE driver SET hours = $1, hours_at = $2 WHERE id = (SELECT driver_id FROM truck WHERE id = 1)`,
 		sim.DriverHours{SinceBreak: time.Hour, DrivenToday: 9 * time.Hour, OnShift: 12*time.Hour + 30*time.Minute}, w.clock.now())
 	order := Order{TruckID: 1, FreightID: w.offer("prague", "hamburg", 2_000*sim.Euro, day, 5*day)}
 	if q := w.quote(order); q.Segments[0].Kind != "rest" {

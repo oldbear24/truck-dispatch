@@ -30,11 +30,9 @@ type Company struct {
 }
 
 // inheritance is what every company starts with. Grandfather gave the names.
-// Companies from before there were vans got theirs in a migration.
-var inheritance = []struct {
-	vehicle sim.VehicleType
-	name    string
-}{{sim.Truck, "Božena"}, {sim.Van, "Flea"}}
+// Companies from before there were vans got theirs in a migration. The player
+// drives the first one, and a helper the other.
+var inheritance = []struct{ model, name string }{{"bozena", "Božena"}, {"flea", "Flea"}}
 
 // FoundCompany creates a company with its start capital, its first truck and an
 // old van, parked in the home city, where a few loads wait. The also function
@@ -72,11 +70,16 @@ func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also fun
 		if err != nil {
 			return err
 		}
-		rested := sim.DriverHours{ExtensionsLeft: sim.EURules.WeeklyExtensions}
 		for i, v := range inheritance {
+			model := sim.ModelByID(v.model)
+			driverID, err := g.firstDriver(ctx, tx, id, homeCity, i == 0)
+			if err != nil {
+				return err
+			}
 			var vehicleID int64
-			if err := tx.QueryRow(ctx, `INSERT INTO truck (company_id, number, type, name, city_id, place_id, hours, hours_at)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`, id, i+1, v.vehicle.ID, v.name, homeCity, home.places[0].ID, rested, now).Scan(&vehicleID); err != nil {
+			if err := tx.QueryRow(ctx, `INSERT INTO truck (company_id, number, type, model, name, city_id, place_id, driver_id, is_inherited, since)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, $9) RETURNING id`,
+				id, i+1, model.Type.ID, model.ID, v.name, homeCity, home.places[0].ID, driverID, now).Scan(&vehicleID); err != nil {
 				return err
 			}
 			vehicles = append(vehicles, vehicleID)

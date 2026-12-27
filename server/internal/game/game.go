@@ -111,13 +111,17 @@ type Order struct {
 // whereabouts says where a truck can start its next trip: where it stands, or
 // where its current trip ends.
 type whereabouts struct {
-	vehicle sim.VehicleType
-	city    string
-	place   string
-	since   time.Time       // the arrival there
-	hours   sim.DriverHours // on arrival
-	onTrip  bool
-	booked  bool // has a next load already
+	vehicle  sim.VehicleType
+	crew     sim.Crew
+	driverID *int64 // nil if nobody drives it
+	city     string
+	place    string
+	since    time.Time       // the arrival there, or the last one of the driver
+	hours    sim.DriverHours // of the driver, at that moment
+	ready    time.Time       // when the driver is there, who may still sit in a train
+	onTrip   bool
+	booked   bool // has a next load already
+	leaves   bool // goes back to the dealer as soon as it stands still
 }
 
 // plan is a trip from one city to another. The legs follow each other without a
@@ -125,6 +129,7 @@ type whereabouts struct {
 // waits at another place than the truck.
 type plan struct {
 	vehicle    sim.VehicleType
+	driverID   *int64
 	from       string
 	to         string
 	start      string // the place
@@ -167,22 +172,32 @@ func lateness(c sim.Clock, arrives, due time.Time) time.Duration {
 // commands cannot both send it. Another company's truck counts as not found.
 func locate(ctx context.Context, tx pgx.Tx, companyID, truckID int64) (whereabouts, error) {
 	var w whereabouts
-	var vehicle string
+	var model string
 	var city, place *string
-	err := tx.QueryRow(ctx, `SELECT type, city_id, place_id, hours, hours_at FROM truck WHERE id = $1 AND company_id = $2 FOR UPDATE`,
-		truckID, companyID).Scan(&vehicle, &city, &place, &w.hours, &w.since)
+	err := tx.QueryRow(ctx, `SELECT model, city_id, place_id, driver_id FROM truck WHERE id = $1 AND company_id = $2 AND gone_at IS NULL FOR UPDATE`,
+		truckID, companyID).Scan(&model, &city, &place, &w.driverID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return w, fmt.Errorf("truck: %w", ErrNotFound)
 	} else if err != nil {
 		return w, err
 	}
-	w.vehicle = sim.VehicleTypeByID(vehicle)
+	w.crew = sim.Crew{Model: sim.ModelByID(model), Driver: sim.Usual}
+	w.vehicle = w.crew.Model.Type
+	// Not joined above: after waiting for the lock, a single statement would
+	// still see the driver, the lease and the trip as they were before.
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM lease WHERE truck_id = $1 AND missed >= $2)`, truckID, sim.MissedPayments).Scan(&w.leaves); err != nil {
+		return w, err
+	}
+	if w.driverID != nil {
+		if err := tx.QueryRow(ctx, `SELECT `+driverRules+`, hours, hours_at, ready_at FROM driver d WHERE id = $1`, *w.driverID).
+			Scan(&w.crew.Driver.Wage, &w.crew.Driver.Traits, &w.hours, &w.since, &w.ready); err != nil {
+			return w, err
+		}
+	}
 	if city != nil {
 		w.city, w.place = *city, *place
 		return w, nil
 	}
-	// Not joined above: after waiting for the lock, a single statement would
-	// still see the trip as it was before.
 	w.onTrip = true
 	err = tx.QueryRow(ctx, `SELECT t.to_city, t.to_place, t.hours_after, t.arrives_at,
 			EXISTS (SELECT FROM booking b WHERE b.truck_id = t.truck_id AND b.state = 'waiting')
@@ -201,6 +216,10 @@ func available(ctx context.Context, tx pgx.Tx, companyID int64, o Order) (wherea
 		return w, ErrBusy
 	case o.Next && w.booked:
 		return w, ErrNextBooked
+	case w.leaves:
+		return w, ErrLeaves
+	case w.driverID == nil:
+		return w, ErrNoDriver
 	}
 	return w, nil
 }
@@ -267,11 +286,13 @@ func (g *Game) complete(ctx context.Context, tx pgx.Tx, companyID int64, o Order
 }
 
 // workOut fills in the stages, times and costs of a trip. It starts when it is
-// ordered or when the truck is there, whichever comes later.
+// ordered, when the truck is there or when the driver is, whichever comes last.
 func (g *Game) workOut(p plan, w whereabouts, ordered time.Time) plan {
-	p.vehicle, p.onTrip, p.ordered, p.departs = w.vehicle, w.onTrip, ordered, ordered
-	if w.since.After(ordered) {
-		p.departs = w.since
+	p.vehicle, p.driverID, p.onTrip, p.ordered, p.departs = w.vehicle, w.driverID, w.onTrip, ordered, ordered
+	for _, t := range []time.Time{w.since, w.ready} {
+		if t.After(p.departs) {
+			p.departs = t
+		}
 	}
 	hours := w.hours.AfterIdle(sim.EURules, g.clock.Game(w.since), g.clock.Game(p.departs))
 	work := make([]sim.Leg, len(p.legs))
@@ -282,7 +303,7 @@ func (g *Game) workOut(p plan, w whereabouts, ordered time.Time) plan {
 	if p.rates == nil {
 		p.rates = g.rates()
 	}
-	p.costs = sim.CostOf(p.vehicle.Rates(*p.rates), p.meters(), p.segments)
+	p.costs = w.crew.CostOf(*p.rates, p.meters(), p.segments)
 	return p
 }
 
@@ -366,12 +387,34 @@ func (g *Game) start(ctx context.Context, tx pgx.Tx, companyID int64, o Order, p
 		if err := g.take(ctx, tx, companyID, p); err != nil {
 			return err
 		}
-	} else if cash, err := balance(ctx, tx, companyID); err != nil {
+		return g.depart(ctx, tx, o.TruckID, p, &key)
+	}
+	if err := g.depart(ctx, tx, o.TruckID, p, &key); err != nil {
 		return err
-	} else if cash-p.costs.Total() < -sim.Overdraft {
+	}
+	return canAffordEmptyTrips(ctx, tx, companyID)
+}
+
+// canAffordEmptyTrips looks at all empty trips of a company together, with the
+// one that has just begun. Nobody has paid for them yet. The company stays
+// locked, so that two trucks cannot leave at the same moment for the same money.
+func canAffordEmptyTrips(ctx context.Context, tx pgx.Tx, companyID int64) error {
+	if err := holdCompany(ctx, tx, companyID); err != nil {
+		return err
+	}
+	cash, err := balance(ctx, tx, companyID)
+	if err != nil {
+		return err
+	}
+	var cents int64
+	if err := tx.QueryRow(ctx, `SELECT coalesce(sum(t.fuel + t.tolls + t.wages + t.upkeep), 0)::bigint FROM trip t JOIN truck k ON k.id = t.truck_id
+		WHERE k.company_id = $1 AND t.state = 'active' AND t.freight_id IS NULL`, companyID).Scan(&cents); err != nil {
+		return err
+	}
+	if cash-sim.Money(cents) < -sim.Overdraft {
 		return ErrNoMoney
 	}
-	return g.depart(ctx, tx, o.TruckID, p, &key)
+	return nil
 }
 
 // depart starts a trip that has been worked out. The key is nil for a trip
@@ -393,10 +436,10 @@ func (g *Game) depart(ctx context.Context, tx pgx.Tx, truckID int64, p plan, key
 	}
 	var tripID int64
 	if err := tx.QueryRow(ctx, `INSERT INTO trip (truck_id, from_city, to_city, to_place, idempotency_key, departed_at, arrives_at, hours_after,
-			freight_id, fuel, tolls, wages, upkeep)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
+			freight_id, fuel, tolls, wages, upkeep, driver_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
 		truckID, p.from, p.to, to, key, p.departs, p.arrives(g.clock), p.hoursAfter, freightID,
-		int64(p.costs.Fuel), int64(p.costs.Tolls), int64(p.costs.Wages), int64(p.costs.Upkeep)).Scan(&tripID); err != nil {
+		int64(p.costs.Fuel), int64(p.costs.Tolls), int64(p.costs.Wages), int64(p.costs.Upkeep), p.driverID).Scan(&tripID); err != nil {
 		return err
 	}
 	for i, l := range p.legs {

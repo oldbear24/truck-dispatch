@@ -46,7 +46,7 @@ func (w *world) wantAt(place string) {
 
 func (w *world) hours() (h sim.DriverHours, at time.Time) {
 	w.t.Helper()
-	if err := w.db.QueryRow(w.t.Context(), `SELECT hours, hours_at FROM truck WHERE id = 1`).Scan(&h, &at); err != nil {
+	if err := w.db.QueryRow(w.t.Context(), `SELECT d.hours, d.hours_at FROM truck k JOIN driver d ON d.id = k.driver_id WHERE k.id = 1`).Scan(&h, &at); err != nil {
 		w.t.Fatal(err)
 	}
 	return h, at

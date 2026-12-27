@@ -31,16 +31,18 @@ type arrival struct {
 	stands  string // city id, where the truck waits now. Empty if it does not.
 	where   string // the name of that city
 	goesTo  string // the city of the trip that it is on now. Empty if it stays in this one.
+	isGone  bool   // the company does not have it any more, for example because a lease has ended
 	late    bool
 	hasLoss bool // for a trip with freight. Empty ones always cost something, and the player knew.
 }
 
 func (a arrival) isWaiting() bool { return a.stands != "" }
+func (a arrival) isMoving() bool  { return a.stands == "" && !a.isGone }
 func (a arrival) isTrouble() bool { return a.late || a.hasLoss }
 
 // wants reports whether a player wants to hear about an arrival.
 func (o Settings) wants(a arrival) bool {
-	return a.isWaiting() && o.Waiting || !a.isWaiting() && o.Moving || a.isTrouble() && o.Trouble
+	return a.isWaiting() && o.Waiting || a.isMoving() && o.Moving || a.isTrouble() && o.Trouble
 }
 
 // report is what is new for one player.
@@ -211,6 +213,7 @@ func addArrivals(ctx context.Context, tx pgx.Tx, all map[int64]report, which str
 	rows, err := tx.Query(ctx, `WITH chosen (account, trip) AS (`+which+`)
 		SELECT x.account, t.id, t.arrives_at, k.id, k.name, c.name, coalesce(h.id, ''), coalesce(h.name, ''),
 			coalesce((SELECT g.name FROM trip n JOIN city g ON g.id = n.to_city WHERE n.truck_id = k.id AND n.state = 'active' AND n.to_city <> t.to_city), ''),
+			k.gone_at IS NOT NULL,
 			coalesce(t.arrives_at > f.due_at, false),
 			f.id IS NOT NULL AND (SELECT coalesce(sum(e.amount), 0) < 0 FROM money_transaction m
 				JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.trip_id = t.id)
@@ -224,7 +227,7 @@ func addArrivals(ctx context.Context, tx pgx.Tx, all map[int64]report, which str
 	}
 	var account int64
 	var a arrival
-	_, err = pgx.ForEachRow(rows, []any{&account, &a.trip, &a.at, &a.truck, &a.name, &a.to, &a.stands, &a.where, &a.goesTo, &a.late, &a.hasLoss}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&account, &a.trip, &a.at, &a.truck, &a.name, &a.to, &a.stands, &a.where, &a.goesTo, &a.isGone, &a.late, &a.hasLoss}, func() error {
 		r := all[account]
 		r.arrivals = append(r.arrivals, a)
 		all[account] = r

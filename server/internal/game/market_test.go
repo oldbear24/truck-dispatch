@@ -369,7 +369,7 @@ func TestMarketIsHidden(t *testing.T) {
 	w.wantIn("kiel")
 	w.wantSees(w.ours, "kiel")
 
-	w.exec(`INSERT INTO truck (company_id, number, type, name, city_id, place_id, hours, hours_at) VALUES ($1, 2, 'truck', 'Second', 'berlin', $2, '{}', $3)`, w.ours, w.main("berlin"), w.clock.now())
+	w.anotherTruck("berlin")
 	w.wantSees(w.ours, "berlin", "kiel")
 	w.wantSees(w.rival, "hamburg")
 	w.exec(`DELETE FROM truck WHERE id = 2`)
@@ -413,7 +413,7 @@ func TestHiddenOffersLookGone(t *testing.T) {
 	}
 
 	// With a truck in Berlin the company knows the offer, so it gets a hint.
-	w.exec(`INSERT INTO truck (company_id, number, type, name, city_id, place_id, hours, hours_at) VALUES ($1, 2, 'truck', 'Second', 'berlin', $2, '{}', $3)`, w.ours, w.main("berlin"), w.clock.now())
+	w.anotherTruck("berlin")
 	if err := quoteNext(hidden); !errors.Is(err, ErrFreightElsewhere) {
 		t.Errorf("quote for the wrong truck: %v, want ErrFreightElsewhere", err)
 	}
