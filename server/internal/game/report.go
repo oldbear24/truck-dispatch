@@ -1,0 +1,105 @@
+package game
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+)
+
+// TripSummary is one line in the list of finished trips.
+type TripSummary struct {
+	ID          int64     `json:"id"`
+	TruckNumber int       `json:"truckNumber"`
+	From        string    `json:"from"`
+	To          string    `json:"to"`
+	Cargo       *string   `json:"cargo"` // null when empty
+	Tonnes      *int      `json:"tonnes"`
+	Meters      int64     `json:"meters"`
+	DepartedAt  int64     `json:"departedAt"`
+	ArrivedAt   int64     `json:"arrivedAt"`
+	Income      sim.Money `json:"income"` // after the penalty
+	Profit      sim.Money `json:"profit"`
+	Late        bool      `json:"late"`
+}
+
+// TripReport explains the result of a finished trip.
+type TripReport struct {
+	TripSummary
+	Segments []SegmentView `json:"segments"`
+	Reward   *sim.Money    `json:"reward"` // null when empty
+	DueAt    *int64        `json:"dueAt"`  // the same
+	LateBy   int64         `json:"lateBy"` // in game milliseconds, because the penalty counts game hours
+	Penalty  sim.Money     `json:"penalty"`
+	Costs    sim.TripCosts `json:"costs"`
+}
+
+const tripListLength = 50
+
+// The money comes from the ledger and is not worked out again, so a report
+// always matches the bank statement. Trips from before version 0.3.0 have none.
+const finishedTrips = `SELECT t.id, k.number, r.from_city, r.to_city, f.cargo, f.tonnes, r.meters, t.departed_at, t.arrives_at,
+		f.reward, f.due_at, (SELECT json_object_agg(e.account, -e.amount) FROM money_transaction m
+			JOIN ledger_entry e ON e.transaction_id = m.id WHERE m.trip_id = t.id AND e.account <> 'cash')
+	FROM trip t JOIN truck k ON k.id = t.truck_id JOIN route_cache r ON r.id = t.route_id LEFT JOIN freight f ON f.id = t.freight_id
+	WHERE k.company_id = $1 AND t.state = 'done'`
+
+// FinishedTrips returns a company's latest finished trips, newest first.
+func (g *Game) FinishedTrips(ctx context.Context, companyID int64) ([]TripSummary, error) {
+	rows, err := g.db.Query(ctx, finishedTrips+` ORDER BY t.arrives_at DESC, t.id DESC LIMIT $2`, companyID, tripListLength)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (TripSummary, error) {
+		r, err := g.scanReport(row)
+		return r.TripSummary, err
+	})
+}
+
+// TripReport returns one finished trip. Another company's trip counts as not
+// found, and so does one that is still on the road.
+func (g *Game) TripReport(ctx context.Context, companyID, tripID int64) (TripReport, error) {
+	r, err := g.scanReport(g.db.QueryRow(ctx, finishedTrips+` AND t.id = $2`, companyID, tripID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return r, fmt.Errorf("trip: %w", ErrNotFound)
+	} else if err != nil {
+		return r, err
+	}
+	var segments []byte
+	if err := g.db.QueryRow(ctx, `SELECT `+tripSegments+` FROM trip t WHERE t.id = $1`, tripID).Scan(&segments); err != nil {
+		return r, err
+	}
+	return r, json.Unmarshal(segments, &r.Segments)
+}
+
+func (g *Game) scanReport(row pgx.Row) (TripReport, error) {
+	var r TripReport
+	var departed, arrived time.Time
+	var reward *int64
+	var due *time.Time
+	var money map[string]sim.Money
+	if err := row.Scan(&r.ID, &r.TruckNumber, &r.From, &r.To, &r.Cargo, &r.Tonnes, &r.Meters, &departed, &arrived,
+		&reward, &due, &money); err != nil {
+		return r, err
+	}
+	r.DepartedAt, r.ArrivedAt = departed.UnixMilli(), arrived.UnixMilli()
+	r.Income = money["freight"]
+	r.Costs = sim.TripCosts{Fuel: -money["fuel"], Tolls: -money["tolls"], Wages: -money["wages"], Upkeep: -money["upkeep"]}
+	r.Profit = r.Income - r.Costs.Total()
+	if reward != nil {
+		r.Reward, r.DueAt = new(sim.Money(*reward)), new(due.UnixMilli())
+		r.Penalty = *r.Reward - r.Income
+		if late := lateness(g.clock, arrived, *due); late > 0 {
+			r.Late, r.LateBy = true, ceilMillis(late)
+		}
+	}
+	return r, nil
+}
+
+// ceilMillis never turns a late delivery into one that is late by nothing.
+func ceilMillis(d time.Duration) int64 { return int64((d + time.Millisecond - 1) / time.Millisecond) }
