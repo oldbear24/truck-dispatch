@@ -372,12 +372,21 @@ opens in Magdeburg and many good loads start there. So there is always something
   weeks. A truck inside can always drive out. Aid loads pay a normal price and count for the title "best neighbour",
   and the whole world sees the progress. Good money comes with the rebuilding, so that nobody gets rich because others
   suffer. If enough companies help, the region recovers faster, and a sign on the map names them. No pictures of hurt
-  people. The admin can start, move and stop each one.
+  people. The admin can start, move and stop each one. The drought comes first, together with weather, because no road
+  has to close for it.
 - **Small troubles on the road** happen all the time and at a real place that everybody sees on the map: a burning car,
   a lost load, a fallen tree, animals on the motorway, a burst water pipe, a broken bridge joint, night roadworks, a
   demonstration, a film team, a very slow special transport. They last 1 to 6 game hours and cost the trucks that come
   by 10 to 60 game minutes *(tune)*. The plan of a trip shows those that are known already. A driver can wait or take
   another road, and radio warnings tell the others. They belong to the incidents in 4.1.
+- **Road maintenance** is planned and known before, so players can prepare:
+  - **Condition of roads:** motorways wear out slowly, faster with many trucks, frost and heat. A bad road wears tyres
+    and suspension and is a little slower. The map can show it.
+  - **Building sites** are announced some game days ahead and last from a few game days to some game weeks, mostly from
+    spring to autumn. Trucks lose 5 to 30 game minutes there *(tune)*, or the road is closed at night or completely
+    and needs a detour. The plan of a trip counts it before the player sends the truck.
+  - **They need freight:** asphalt, gravel, barriers and machines, with loads that go exactly to the site. If enough
+    trucks deliver, it is finished earlier, and afterwards the road is fast and good for a long time.
 - **World events:** trade bans, closed borders, wars, strikes, fuel crises and new tolls change prices, freight and
   routes for everyone.
 
@@ -550,7 +559,7 @@ Each one ends with something playable or visible.
 |---|---|---|---|
 | 0 | Technical proof | Repo, map, Valhalla, segments, event worker | A truck drives Prague to Hamburg on real roads with legal breaks, and survives a server restart |
 | 1 | Core loop | Accounts, company, ledger, about 60 cities, spot loads, city characters, notebook, a van from the start, places to load and unload, training trip, story, buy or lease a truck with a first 3D view and company colours, hire driver, dispatch, get paid, trip report, installable app, notifications, summary, first goals, one panel at a time, record book, the week as a film, a yard that lives through the year, admin panel for players, money and freight | A stranger can play for a week without help |
-| 2 | Real dispatching | Timeline board, 12-tonne trucks, trailers, cargo classes, multi-stop, route options, incidents and small troubles on the road that the admin can also start, service trucks, simple wear and service, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, radio warnings, convoys, forbidden shortcuts, own road map, special jobs, postcards, ride along, the ghost truck, mail, calendar, widgets on Home, time of the year, first chapter with titles, shared goal and company milestones, achievements | Planning well clearly beats accepting the first offer |
+| 2 | Real dispatching | Timeline board, 12-tonne trucks, trailers, cargo classes, multi-stop, route options, incidents, small troubles on the road and building sites that the admin can also start, service trucks, simple wear and service, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, radio warnings, convoys, forbidden shortcuts, own road map, special jobs, postcards, ride along, the ghost truck, mail, calendar, widgets on Home, time of the year, first chapter with titles, shared goal and company milestones, achievements | Planning well clearly beats accepting the first offer |
 | 3 | Fleet and people | Wear and maintenance part by part, service book, maintenance rules, used truck ads with haggling, truck memories, help for other companies, weather on the map, driver skills, morale and life, parking for the night, rest-stop meetings, stolen truck hunt, barn finds, truck show, photo mode, weekly challenge, several players in one company, dispatcher automation | 20 trucks take no more time than 5 did |
 | 4 | Buildings | Plots, depots, workshops, warehouses, groupage, upgrades, the dog, drivers in 3D, sounds and radio | Depot location changes strategy |
 | 5 | Deep economy | Industry supply chains, tenders, contracts, regular customers, green transport, haulier of the month, insurance, credit, tax, NPC carriers and rivals with character, newspaper, disasters, shared events, big building projects, trade bans, strikes, fuel crises | Harness shows several viable strategies |
