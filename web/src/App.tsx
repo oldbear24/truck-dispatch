@@ -71,7 +71,7 @@ function Game({ world }: { world: World }) {
       <main className="panel">
         <header className="masthead">
           <h1>Truck Dispatch</h1>
-          <p>{gameClock(world.epoch + (tick - world.epoch) * world.speed)}</p>
+          <p>Game time: {gameClock(world.epoch + (tick - world.epoch) * world.speed)}</p>
         </header>
         {!online && <p className="notice" role="status">Connection lost. Trucks keep driving while the page reconnects.</p>}
 
@@ -88,14 +88,14 @@ function Game({ world }: { world: World }) {
           <section aria-label={`${truck.name}'s trip`}>
             <Sign city={name(truck.trip.to)} meters={truck.trip.meters}
               detail={tick < truck.trip.arrivesAt ? `Done ${clock(truck.trip.arrivesAt)}, in ${duration(truck.trip.arrivesAt - tick)}` : 'Finishing the delivery'} />
-            <Tachograph segments={truck.trip.segments} now={tick} />
+            <Tachograph segments={truck.trip.segments} speed={world.speed} now={tick} />
           </section>
         )}
         {truck && !truck.trip && !destination && (
           <Destinations from={name(truck.cityId)} cities={world.cities.filter((c) => c.id !== truck.cityId)} onChoose={choose} />
         )}
         {truck && !truck.trip && destination && (
-          <Planner key={`${truck.id}/${truck.cityId}/${destination}`} truck={truck} to={destination} city={name(destination)}
+          <Planner key={`${truck.id}/${truck.cityId}/${destination}`} speed={world.speed} truck={truck} to={destination} city={name(destination)}
             plan={plan} onPlan={setPlan} onBack={() => choose(null)} onSent={() => { setDestination(null); setPlan(null); }} />
         )}
       </main>
@@ -125,6 +125,7 @@ function Destinations({ from, cities, onChoose }: { from: string; cities: City[]
 }
 
 interface PlannerProps {
+  speed: number;
   truck: Truck;
   to: string;
   city: string;
@@ -134,7 +135,7 @@ interface PlannerProps {
   onSent: () => void;
 }
 
-function Planner({ truck, to, city, plan, onPlan, onBack, onSent }: PlannerProps) {
+function Planner({ speed, truck, to, city, plan, onPlan, onBack, onSent }: PlannerProps) {
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -164,7 +165,7 @@ function Planner({ truck, to, city, plan, onPlan, onBack, onSent }: PlannerProps
     <section aria-label={`Trip to ${city}`}>
       <Sign city={city} meters={plan?.quote.meters}
         detail={took ? `${duration(took)} with loading, breaks and unloading` : error ? '' : 'Planning the route…'} />
-      {plan && <Tachograph segments={plan.quote.segments} />}
+      {plan && <Tachograph segments={plan.quote.segments} speed={speed} />}
       {error && <p className="notice" role="alert">{error}</p>}
       <div className="actions">
         {plan || !error

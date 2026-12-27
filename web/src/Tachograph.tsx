@@ -17,12 +17,14 @@ const top = 64;
 
 interface Props {
   segments: Segment[];
+  /** Game hours per real hour. */
+  speed: number;
   /** Omit for a trip that has not started. */
   now?: number;
 }
 
 /** The trip drawn like a tachograph strip, with the same stages as a list. */
-export function Tachograph({ segments, now }: Props) {
+export function Tachograph({ segments, speed, now }: Props) {
   const start = segments[0]!.startsAt;
   const end = segments.at(-1)!.endsAt;
   const x = (t: number) => ((t - start) / (end - start)) * width;
@@ -52,6 +54,7 @@ export function Tachograph({ segments, now }: Props) {
           </li>
         ))}
       </ol>
+      <p className="caption">These are your local times. One hour for you is {speed} hours in the game.</p>
     </div>
   );
 }
