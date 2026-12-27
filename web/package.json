@@ -6,7 +6,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "icons": "node scripts/icons.mjs"
+    "icons": "node scripts/icons.mjs",
+    "catalogue": "node scripts/catalogue.mjs"
   },
   "dependencies": {
     "@fontsource-variable/sofia-sans": "^6.0.0",
