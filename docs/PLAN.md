@@ -370,7 +370,8 @@ password again. Passwords are never shown.
   tutorial, and starts with the training trip. Grandfather is warm and a bit funny, loved his trucks and laughs about
   his mistakes. His letters are short and in simple English. Together they lead to one small secret, which the plan does
   not tell. The style and the first letter are in [STORY.md](STORY.md).
-- **Postcards:** the first time a truck reaches a city, its driver sends a low-poly postcard of it. The Notebook keeps
+- **Postcards:** the first time a truck reaches a city, its driver sends a postcard with the own truck in front of a
+  famous building, and a few words, see [STORY.md](STORY.md). The Notebook keeps
   the collection.
 - **Own road map:** every road that the company's trucks have driven lights up, with a percentage per region.
 - **Driver calls:** a driver asks for a decision with a risk, such as skipping a break for extra money.

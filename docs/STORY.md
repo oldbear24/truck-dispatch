@@ -1,3 +1,7 @@
+# Story, letters and postcards
+
+Texts and rules for everything that people in the game write.
+
 # Grandfather's letters
 
 A new player inherits an old truck, an old van and a box of letters. The letters teach the game, bring small surprises
@@ -81,3 +85,20 @@ It leads to the training trip, and the key begins the secret.
 > And please be tired sometimes. The load can wait. You can't.
 >
 > Your grandfather
+
+# Postcards
+
+The first time a truck reaches a city, its driver sends a postcard. The front shows the player's own truck, in its real
+colours and with its decoration, in front of a famous building of the city, in the low-poly style. Old landmarks are
+the safe choice, because pictures of new buildings can be protected. The back has one or two sentences in the words of
+that driver, funny and short:
+
+> Hamburg. Everything here is made of water and cranes. I asked for coffee and got fish. It was good fish.
+
+> Leipzig. I turned right where I should have turned left, and found the best bakery of my life. We are late because of
+> traffic. Please believe the part with the traffic.
+
+A grumpy driver writes: "Kiel. Wind."
+
+The cards hang on a wall in the Notebook, with empty places for cities that nobody has seen yet. A complete country
+brings something for the yard.
