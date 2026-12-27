@@ -72,6 +72,9 @@ services:
       - EXTRACTS=${MAP_EXTRACTS:-czech-republic germany/sachsen germany/brandenburg germany/sachsen-anhalt germany/mecklenburg-vorpommern germany/niedersachsen germany/schleswig-holstein germany/hamburg}
       - use_tiles_ignore_pbf=False # rebuild when the map data changes
       - build_time_zones=False
+      # Would download a file in the middle of the build, and start the whole
+      # build over if that fails.
+      - use_default_speeds_config=False
     volumes:
       - roads:/custom_files
     healthcheck:
