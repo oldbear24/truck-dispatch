@@ -280,9 +280,22 @@ something goes wrong. The game must be fun for a small group, and also for one p
 - **The last week is special:** a final report, all titles, pictures of the best trucks, and a new page in the story
   of every company that can be read years later.
 
-Proposed: every company also has its own milestones for the season, small, medium and big ones that fit its size.
-With each new season a few cities change their character, and the news announces it, so there is something to discover
-again.
+**Every company has its own milestones in each season**, which fit its size *(tune)*:
+
+| Size | For example |
+|---|---|
+| Small | 20 punctual deliveries, or visit 3 new cities |
+| Medium | Build the first workshop, or earn 50,000 EUR |
+| Big | Open a yard in a second country, or restore a barn find |
+
+The reward is something that everybody can see, such as a badge on the trucks, a special paint or a sign in the yard.
+It is not much money, so that rich companies do not get even further ahead.
+
+**New regions keep the world fresh.** When a country opens, nobody knows its cities, so new and old companies start
+there side by side.
+
+Proposed: with each new season a few cities change their character, and the news announces it, so there is something
+to discover again.
 
 ### 4.9 Coming back, goals and looks
 
@@ -446,7 +459,7 @@ Each one ends with something playable or visible.
 |---|---|---|---|
 | 0 | Technical proof | Repo, map, Valhalla, segments, event worker | A truck drives Prague to Hamburg on real roads with legal breaks, and survives a server restart |
 | 1 | Core loop | Accounts, company, ledger, about 60 cities, spot loads, city characters, notebook, a van from the start, buy or lease a truck with a first 3D view and company colours, hire driver, dispatch, get paid, trip report, installable app, notifications, summary, first goals, apps in windows, record book, admin panel for players, money and freight | A stranger can play for a week without help |
-| 2 | Real dispatching | Timeline board, 12-tonne trucks, trailers, cargo classes, multi-stop, route options, incidents that the admin can also start, service trucks, simple wear and service, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, forbidden shortcuts, own road map, special jobs, mail, calendar, own desktop, time of the year, achievements | Planning well clearly beats accepting the first offer |
+| 2 | Real dispatching | Timeline board, 12-tonne trucks, trailers, cargo classes, multi-stop, route options, incidents that the admin can also start, service trucks, simple wear and service, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, forbidden shortcuts, own road map, special jobs, mail, calendar, own desktop, time of the year, first season with titles, shared goal and company milestones, achievements | Planning well clearly beats accepting the first offer |
 | 3 | Fleet and people | Wear and maintenance part by part, service book, maintenance rules, used truck ads with haggling, truck memories, help for other companies, weather on the map, driver skills, morale and life, parking for the night, rest-stop meetings, stolen truck hunt, barn finds, truck show, photo mode, weekly challenge, several players in one company, dispatcher automation | 20 trucks take no more time than 5 did |
 | 4 | Buildings | Plots, depots, workshops, warehouses, groupage, upgrades, the dog, drivers in 3D, sounds and radio | Depot location changes strategy |
 | 5 | Deep economy | Industry supply chains, tenders, contracts, regular customers, green transport, haulier of the month, insurance, credit, tax, NPC carriers and rivals with character, newspaper, shared events, big building projects, trade bans, strikes, fuel crises | Harness shows several viable strategies |
