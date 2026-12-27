@@ -375,9 +375,13 @@ password again. Passwords are never shown.
 
 ### 4.13 Apps
 
-The map is the desktop, a bar holds the apps, and each app opens in its own window. On a phone the same apps open as
-sheets over the map. The approved sample is on branch `sample-desktop` in `samples/desktop`. Apps that do not work yet
-are not shown.
+The game looks like a laptop: a desktop with a background, a bar with the apps, and each app in its own window. On a
+phone the same apps open full screen. Apps that do not work yet are not shown.
+
+**The map is an app like the others** and not always visible (decided after the owner tried v0.4.0, where the map is
+the background). It can be opened, resized, put beside other windows, made full screen and closed. Everything has to
+work without it: a load can be dragged onto a truck in the Trucks window, and a plan shows its own small map.
+Proposed: a calm dark picture as the background, and later the company's own yard in 3D.
 
 - **Mail:** customers, the bank, the police and drivers write, and the player answers with a click, such as "Accept",
   "Ask for more money" or "Say sorry". Driver calls, regular customers and events all use it.
