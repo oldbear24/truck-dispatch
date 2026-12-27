@@ -1,0 +1,142 @@
+import type { Fitted } from '../catalogue/rules';
+import type { Vehicle } from '../catalogue/vehicles';
+import { arc, type Kit, type Look, type Point, type Vec } from './kit';
+import { amber, bright, chrome, dark, iron, orange, plastic, steel } from './looks';
+import { type Ring, Shell, type Skin } from './shell';
+
+/** What a builder needs to know about one vehicle. */
+export interface Job {
+  b: Kit;
+  vehicle: Vehicle;
+  fitted: Fitted;
+  /** What a bad body looks like: 0 for good, 1 with a dent and tape, 2 with parts that hang down. */
+  damage: 0 | 1 | 2;
+}
+
+/** Where things are on a finished cab, so that accessories find their place. X is measured from the front axle. */
+export interface Cab {
+  shell: Shell;
+  /** Lower and upper edge of the windscreen, and half of its width. */
+  windscreen: { low: number; high: number; half: number };
+  /** Back and front edge of the side window. */
+  window: { back: number; front: number; low: number; high: number };
+  /** Lower edge and back of the door. */
+  door: { back: number; low: number };
+  /** The flat part of the roof. */
+  roof: { y: number; front: number; back: number; half: number };
+  bumper: { x: number; low: number; high: number; half: number };
+  /** Free place for a name plate below the windscreen. */
+  plate: { y: number; width: number };
+  /** Floor of the cab inside. */
+  floor: number;
+  /** Lower edge of the lower part behind the front wheel. */
+  sill: number;
+  /** The second colour begins here: below, and around the windows. */
+  waist: [low: number, belt: number];
+}
+
+/** The wall of a cab in its paint, seen from outside. */
+export const skinOf = (b: Kit, shade = 0, look: Look = {}): Skin => b.paint(shade, look);
+
+/** Rings between two heights of a shell, a bit larger, for belts and trims. */
+export function belt(b: Kit, shell: Shell, low: number, high: number, out: number, colour: string, look: Look, hasBack = false): void {
+  if (b.isSmall) return;
+  const ring = (y: number): Ring => {
+    const { front, back, half, round } = shell.at(y);
+    return { y, front: front + out, back: back - (hasBack ? out : 0), half: half + out, round };
+  };
+  new Shell([ring(low), ring(high)]).build(b, (_, column) => (column === 'back' && !hasBack ? null : [colour, look]), { steps: 4, top: [colour, look], bottom: [colour, look] });
+}
+
+interface Lower {
+  /** Front end above the bumper, back end, half of the width and lower edge. */
+  front: number;
+  back: number;
+  half: number;
+  sill: number;
+  top: number;
+  round: Point;
+  arch: number;
+  axle: number;
+  shade?: number;
+  bumper: { out: number; low: number; high: number; colour: string; look: Look };
+  isHanging?: boolean;
+}
+
+/** The part of a truck cab around the front wheels: arches, steps and bumper. */
+export function addLower(b: Kit, { front, back, half, sill, top, round, arch, axle, shade = 0.1, bumper, isHanging }: Lower): void {
+  const [paint, look] = b.paint(shade);
+  const steps = b.isSmall ? 5 : 9;
+  const start = Math.asin(Math.min(1, (sill - axle) / arch));
+  const [from, to] = [(start * 180) / Math.PI, 180 - (start * 180) / Math.PI];
+  const hole = arc([0, axle], arch, from, to, steps);
+  const edge = hole[0]![0];
+  b.profile([[edge + 0.02, top], [back, top], [back, sill], ...hole.toReversed(), [edge + 0.02, sill]], half * 2, paint, look, 0.03);
+  if (!b.isSmall) {
+    b.profile([...arc([0, axle], arch + 0.035, 6, 174, steps), ...arc([0, axle], arch - 0.03, 174, 6, steps)], half * 2 + 0.05, dark, plastic);
+    b.mirrored(() => {
+      for (const y of [sill + 0.06, (sill + top) / 2 + 0.02]) b.box([Math.max(0.12, -edge - back - 0.1), 0.05, 0.05], [(back - edge) / 2, y, half + 0.01], bright, chrome);
+    });
+  }
+  new Shell([sill, top].map((y) => ({ y, front, back: edge, half, round }))).build(b, (_, column) => (column === 'back' ? null : [paint, look]), { bottom: [dark, plastic] });
+  b.box([arch * 2 + 0.1, top - 0.45, half * 1.24], [0, 0.45, 0], '#14181c', plastic);
+  const { out, low, high, colour, look: shine } = bumper;
+  b.place([front, high, 0], { x: isHanging ? 3.5 : 0, z: isHanging ? -3 : 0 }, () => {
+    const cut = Math.min(0.06, (high - low) / 3);
+    const ring = (y: number, less: number): Ring => ({ y: y - high, front: out - less, back: edge + 0.03 - front, half: half + 0.03 - less, round: [round[0] + 0.05, round[1] + 0.05] });
+    new Shell([ring(low, cut), ring(low + cut, 0), ring(high - cut, 0), ring(high, cut)]).build(b, () => [colour, shine], { top: [colour, shine], bottom: [colour, shine] });
+  });
+}
+
+/** Seats, dashboard and steering wheel, which one sees through the windows. */
+export function addInside(b: Kit, { shell, floor, windscreen, window }: Cab, isLeftHand = true): void {
+  if (b.isSmall) return;
+  const front = shell.at(windscreen.low).front;
+  const { half } = shell.at(windscreen.low);
+  const seat = '#2c3947';
+  const back = Math.max(window.back - 0.15, shell.at(windscreen.low).back + 0.12);
+  b.box([0.42, 0.34, half * 2 - 0.24], [front - 0.42, windscreen.low - 0.36, 0], '#1a1f25', plastic);
+  b.box([front - back - 0.3, 0.05, half * 2 - 0.2], [(front + back) / 2 - 0.1, floor, 0], '#15191e');
+  for (const side of [1, -1]) {
+    const z = side * half * 0.5;
+    b.block([0.5, 0.16, 0.52], [back + 0.42, windscreen.low - 0.42, z], seat, { gloss: 0.1 }, 0.05);
+    b.block([0.14, 0.72, 0.5], [back + 0.18, windscreen.low - 0.34, z], seat, { gloss: 0.1 }, 0.05, { z: 8 });
+    b.block([0.1, 0.18, 0.28], [back + 0.1, windscreen.low + 0.4, z], seat, { gloss: 0.1 }, 0.03, { z: 8 });
+  }
+  const z = (isLeftHand ? -1 : 1) * half * 0.5;
+  b.place([front - 0.72, windscreen.low + 0.02, z], { z: 65 }, () => {
+    const points = arc([0, 0], 0.23, 0, 360, 10).map(([x, y]): Vec => [x, 0, y]);
+    b.pipe(points, 0.022, '#0e1114', plastic, 5);
+    b.box([0.42, 0.03, 0.05], [0, -0.02, 0], '#0e1114', plastic);
+  });
+}
+
+/** Lines around a door, and its handle. */
+export function addDoor(b: Kit, { shell, door, window }: Cab, colour: string, handle: [string, Look] = [dark, plastic]): void {
+  // The line stays on the flat part of the side.
+  const flat = [door.low, window.low - 0.08].map((y) => shell.at(y)).map((r) => r.front - r.round[0] - 0.02);
+  const front = Math.min(window.front + 0.1, ...flat);
+  b.mirrored(() => {
+    shell.seam(b, [[door.back, window.high], [door.back, door.low], [front, door.low], [front, window.low - 0.08]], colour, 0.022);
+    b.box([0.17, 0.04, 0.03], shell.side(door.back + 0.17, window.low - 0.18, 0.012), ...handle);
+  });
+}
+
+/** Two wipers on a flat windscreen. */
+export function addWipers(b: Kit, { shell, windscreen: { low, high, half } }: Cab): void {
+  if (b.isSmall) return;
+  for (const z of [-half * 0.62, half * 0.12]) {
+    b.bar(shell.front(low + 0.03, z, 0.03), shell.front(low + (high - low) * 0.22, z + half * 0.55, 0.03), 0.025, '#0d1013');
+  }
+}
+
+/** A small orange lamp at the corner. */
+export function addIndicator(b: Kit, at: Vec, size: Vec): void {
+  b.block(size, at, orange, amber, 0.02);
+}
+
+export function addFloorOfCab(b: Kit, cab: Cab): void {
+  const { back, front, half, round } = cab.shell.at(cab.floor);
+  const end = front - round[0] - 0.02;
+  b.box([end - back - 0.06, 0.06, half * 2 - 0.06], [(end + back) / 2, cab.floor - 0.03, 0], iron, steel);
+}
