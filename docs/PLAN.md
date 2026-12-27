@@ -17,7 +17,7 @@ Numbers marked *(tune)* are starting values for balancing, not final design.
 | First region | Central Europe, then all Europe, then other continents | Decided |
 | Project type | Hobby, non-commercial | Decided |
 | Backend | Game server in Go, PostgreSQL database | Decided |
-| World lifetime | Seasons of three real months, which is one game year. See 4.8 | Decided |
+| World lifetime | One world that is never wiped. Seasons of three real months are milestones on the way. See 4.8 | Decided |
 | Language | English only for now | Decided |
 | 3D style | Low-poly for depots and trucks, with the game Motor Town as the example. Own models only | Decided |
 | Truck brands | Fictional brands (real names and logos are trademarks) | **Proposed** |
@@ -65,7 +65,7 @@ both day and night. The speed is one server constant, set before launch and hard
 
 **Growing must change the work, not multiply it:** alone with a truck and a van, then drivers, then a yard, then a
 dispatcher who takes the easy trips. Goals for an average player *(tune)*: second truck after 2 days, third after a
-week, first yard after 2 weeks, ten trucks after about 6 weeks, which is half a season. The test companies check this.
+week, first yard after 2 weeks, ten trucks after about 6 weeks. The test companies check this.
 
 **Companies become good at what they do.** Many punctual deliveries of one kind, such as cooled food, heavy steel,
 city freight, dangerous goods or special transports, bring better customers, better pay and special equipment for it.
@@ -199,7 +199,7 @@ A yard can grow by buying the land next to it, if it is free. A company can own 
   imbalances between them, so prices follow supply and demand per lane instead of being random.
 - **Choosing a load is the most frequent decision, so it must be a real one.** What matters most is where the truck
   ends up and what it can take from there. Risk (deadlines, weather) and moving prices come on top later.
-- **Every city has a character** that stays the same for a whole season: what it sends out, what it needs, how many
+- **Every city has a character** that stays the same for at least a whole season: what it sends out, what it needs, how many
   loads it has and how well they pay. For example, many loads go to Berlin and few come out, so loads to Berlin pay
   more. The game does not explain this, players find out by driving there.
 - **A city's market is visible only to companies with a truck there or on its way there**, later also with a yard, a
@@ -266,21 +266,23 @@ something goes wrong. The game must be fun for a small group, and also for one p
 - Protection: no direct sabotage, a sheltered new-player freight pool, and limits on transfers between
   companies to deter multi-accounting.
 
-### 4.8 Seasons
+### 4.8 Seasons are milestones
 
-- A season lasts three real months. At 4x that is one game year with every time of the year in it.
-- Players keep their account, their company name and a results page of each season.
-- Money, trucks, drivers and loads start again from zero.
-- **Several titles instead of one winner:** biggest company, most punctual (with a minimum number of trips), best
-  neighbour, best specialist of each kind of freight, explorer with the most roads, best newcomer in the first four
-  weeks after starting, and the most beautiful truck, chosen by all players.
+- **Nothing is wiped.** Companies keep their money, trucks, drivers, yards and knowledge for good.
+- A season lasts three real months. At 4x that is one game year with every time of the year in it. It is a chapter
+  with goals and an end, and then the next one begins.
+- **Several titles instead of one winner:** biggest growth, most punctual (with a minimum number of trips), best
+  neighbour, best specialist of each kind of freight, explorer with the most new roads, best newcomer in the first
+  four weeks after starting, and the most beautiful truck, chosen by all players. Titles count only what happened in
+  this season, so an old and rich company does not win by itself.
 - **One shared goal:** the whole world works on a huge project for the season, such as a port or a railway terminal.
-  If it is finished in time, everybody gets a reward, and it stays on the map in the next season with the names of
-  the companies.
-- **The last week is special:** a final report, all titles, pictures of the best trucks, and a page with the story of
-  every company that can be read years later.
-- The world before the end of milestone 1 is a test world. Season 1 starts after it.
-- A restart deletes player data, so the owner of the project approves each one.
+  If it is finished in time, everybody gets a reward, and it stays on the map with the names of the companies.
+- **The last week is special:** a final report, all titles, pictures of the best trucks, and a new page in the story
+  of every company that can be read years later.
+
+Proposed: every company also has its own milestones for the season, small, medium and big ones that fit its size.
+With each new season a few cities change their character, and the news announces it, so there is something to discover
+again.
 
 ### 4.9 Coming back, goals and looks
 
@@ -461,7 +463,7 @@ The balance harness starts in milestone 1 and grows with each system.
 |---|---|
 | Scope: four deep systems plus multiplayer | Basic version of the loop first, one system deepened per milestone |
 | Empty world at launch | NPC carriers and freight that does not depend on player count |
-| Early players become unbeatable | Seasons, saturation, overhead, regional openings as fresh starts |
+| Early players become unbeatable, because nothing is wiped | Titles count only the current season, rising overhead for big companies, saturated routes pay less, a protected start for new players, new regions as fresh starts |
 | Tedium at scale | Automation is a core feature (milestone 3), not an extra |
 | Routing data size and build memory for Europe | Start with a few countries. Measure before renting a server |
 | Bots and multi-accounts | No click races, transfer limits, server-side rate limits |
@@ -504,7 +506,8 @@ apps in windows on branch `sample-desktop`. The 3D sample of a truck and three y
 8. Admin panel, first part: players, money, freight, news and server state. Each later feature adds its own controls.
 9. About 60 cities, and automated test companies that check the balance.
 
-**How to release:** the owner allows pre-releases without asking, but not anything that deletes player data.
+**How to release:** the owner allows pre-releases without asking, but not anything that deletes player data. The
+world is never wiped.
 
 1. Wait for CI. After changes to the map tools or routes, also run the workflow "Map data" on the branch, and wait
    until its images are published.
