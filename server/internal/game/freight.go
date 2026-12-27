@@ -89,7 +89,7 @@ type Freight struct {
 // Market returns the open offers that a company may know about.
 func (g *Game) Market(ctx context.Context, companyID int64) ([]Freight, error) {
 	rows, err := g.db.Query(ctx, `SELECT id, from_city, to_city, cargo, tonnes, reward, meters,
-			(SELECT r.id FROM route_cache r WHERE r.from_city = freight.from_city AND r.to_city = freight.to_city AND r.vehicle_class = $3),
+			(SELECT r.id FROM route_cache r WHERE r.from_city = freight.from_city AND r.to_city = freight.to_city AND r.vehicle_class = $3) AS route_id,
 			expires_at, due_at
 		FROM freight WHERE `+inSight+` AND company_id IS NULL AND expires_at > $2 ORDER BY from_city, reward DESC, id`,
 		companyID, g.now(), routing.Artic40)

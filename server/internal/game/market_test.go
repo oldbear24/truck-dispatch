@@ -108,6 +108,15 @@ func TestMarketFollowsTheCharacters(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM freight WHERE from_city = to_city OR due_at <= expires_at OR meters <> 650000 OR tonnes < 1`); n != 0 {
 		t.Errorf("%d bad offers", n)
 	}
+	market, err := w.Market(t.Context(), w.ours)
+	if err != nil || len(market) == 0 {
+		t.Fatalf("market = %v, %v", market, err)
+	}
+	for _, f := range market {
+		if f.RouteID == nil {
+			t.Errorf("offer without a route for the map: %+v", f)
+		}
+	}
 }
 
 func joined(list []string) (s string) {
