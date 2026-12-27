@@ -227,6 +227,8 @@ Leasing should make the second truck reachable within the first two days.
 
 - **Phone notifications** for arrivals, breakdowns and decisions. Players choose which ones they get. The server
   makes its own keys and keeps them in the database, so Coolify needs no new setting.
+- **Install like an app:** the game can be put on the phone's home screen and opens full screen. iPhones allow web
+  notifications only then.
 - **While you were away:** the game opens with a short summary of finished trips, money and waiting decisions.
 - **First goals** teach a new player the game: deliver a first freight, earn 2,000 EUR, get a second truck.
 - **Company colours and logo** show on trucks in 3D, in the depot and on the map.
@@ -238,6 +240,8 @@ Leasing should make the second truck reachable within the first two days.
   parcels before Christmas and snow in winter.
 - **Shared events:** all companies work on one goal, for example sand for a flooded region. Everyone who helps gets
   a reward.
+- **Big building projects:** for example a bridge that needs 200 loads over several weeks. Everyone can deliver, and
+  the finished work stays on the map with the names of the best companies.
 - **World events:** trade bans, closed borders, wars, strikes, fuel crises and new tolls change prices, freight and
   routes for everyone.
 
@@ -275,6 +279,10 @@ password again. Passwords are never shown.
 - **Truck show:** players vote for the best-looking truck of the week.
 - **Haulier of the month:** the company that brings most to a city gets its name on the city's sign on the map.
 - **A dog** with a name lives in the yard.
+- **Drivers in 3D:** low-poly people in company colours walk around the yard, drink coffee and wash their trucks.
+- **Rest-stop meetings:** players whose trucks rest at the same place can wave or send ready-made messages. No free
+  text, so nothing has to be moderated.
+- **Stolen truck hunt:** the player follows the last positions of a stolen truck and decides where to send the police.
 - **Game newspaper:** weekly news about what really happened, such as the biggest company, the worst breakdown and
   new world events. It never tells what only the owner may know, such as rewards.
 - **Photo mode:** take a picture of a truck or depot in 3D and share it.
@@ -362,11 +370,11 @@ Each one ends with something playable or visible.
 | # | Name | Contents | Done when |
 |---|---|---|---|
 | 0 | Technical proof | Repo, map, Valhalla, segments, event worker | A truck drives Prague to Hamburg on real roads with legal breaks, and survives a server restart |
-| 1 | Core loop | Accounts, company, ledger, about 60 cities, spot loads, buy or lease a truck with a first 3D view and company colours, hire driver, dispatch, get paid, trip report, notifications, summary, first goals, admin panel for players, money and freight | A stranger can play for a week without help |
+| 1 | Core loop | Accounts, company, ledger, about 60 cities, spot loads, buy or lease a truck with a first 3D view and company colours, hire driver, dispatch, get paid, trip report, installable app, notifications, summary, first goals, admin panel for players, money and freight | A stranger can play for a week without help |
 | 2 | Real dispatching | Timeline board, vans and small trucks, trailers, cargo classes, multi-stop, route options, incidents that the admin can also start, service trucks, simple wear and service, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, forbidden shortcuts, own road map, special jobs, inbox, time of the year, achievements | Planning well clearly beats accepting the first offer |
-| 3 | Fleet and people | Wear and maintenance part by part, service book, maintenance rules, used market, truck memories, help for other companies, weather on the map, driver skills, morale and life, parking for the night, barn finds, truck show, photo mode, weekly challenge, several players in one company, dispatcher automation | 20 trucks take no more time than 5 did |
-| 4 | Buildings | Plots, depots, workshops, warehouses, groupage, upgrades, the dog, sounds and radio | Depot location changes strategy |
-| 5 | Deep economy | Industry supply chains, tenders, contracts, regular customers, green transport, haulier of the month, insurance, credit, tax, NPC carriers and rivals with character, newspaper, shared events, trade bans, strikes, fuel crises | Harness shows several viable strategies |
+| 3 | Fleet and people | Wear and maintenance part by part, service book, maintenance rules, used market, truck memories, help for other companies, weather on the map, driver skills, morale and life, parking for the night, rest-stop meetings, stolen truck hunt, barn finds, truck show, photo mode, weekly challenge, several players in one company, dispatcher automation | 20 trucks take no more time than 5 did |
+| 4 | Buildings | Plots, depots, workshops, warehouses, groupage, upgrades, the dog, drivers in 3D, sounds and radio | Depot location changes strategy |
+| 5 | Deep economy | Industry supply chains, tenders, contracts, regular customers, green transport, haulier of the month, insurance, credit, tax, NPC carriers and rivals with character, newspaper, shared events, big building projects, trade bans, strikes, fuel crises | Harness shows several viable strategies |
 | 6 | Public beta | All Europe, ferries, closed borders and wars, rankings, alliances, onboarding, moderation, monitoring | Stable with real players |
 | 7 | World | Ports, container legs, North America, then further regions | A container travels door to door across an ocean |
 
@@ -412,7 +420,7 @@ take over.
 4. Trucks and drivers: trucks can be bought or leased, so that a second truck is possible within about two days.
    Drivers are hired separately and the player chooses who drives which truck. A driver has a name, a wage and a
    home city. Skills and morale come in milestone 3.
-5. Trip report, phone notifications, the summary after an absence, and first goals for new players.
+5. Trip report, installable app, phone notifications, the summary after an absence, and first goals for new players.
 6. Admin panel, first part: players, money, freight, news and server state. Each later feature adds its own controls.
 7. About 60 cities, and automated test companies that check the balance.
 
