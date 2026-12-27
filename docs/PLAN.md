@@ -63,6 +63,14 @@ both day and night. The speed is one server constant, set before launch and hard
 | International | 61-250 | Branches in several countries, contracts, fuel hedging |
 | Global group | 250+ | Subsidiaries per continent, ports, acquisitions |
 
+**Growing must change the work, not multiply it:** alone with a truck and a van, then drivers, then a yard, then a
+dispatcher who takes the easy trips. Goals for an average player *(tune)*: second truck after 2 days, third after a
+week, first yard after 2 weeks, ten trucks after about 6 weeks, which is half a season. The test companies check this.
+
+**Companies become good at what they do.** Many punctual deliveries of one kind, such as cooled food, heavy steel,
+city freight, dangerous goods or special transports, bring better customers, better pay and special equipment for it.
+Nobody has to choose at the start, and changing direction is possible but takes time.
+
 ## 4. Systems
 
 ### 4.1 Dispatch and logistics
