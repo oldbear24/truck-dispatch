@@ -255,8 +255,9 @@ function addPlate({ b, fitted, vehicle }: Job, { shell, plate, windscreen }: Cab
   if (fitted.plate === 'plate-window') {
     // Behind the glass, a bit above the dashboard
     const y = windscreen.low + 0.15;
-    const x = shell.at(y).front - 0.07;
     const wide = Math.min(0.95, windscreen.half * 1.1);
+    // The glass leans back, so its upper corners are the narrowest places.
+    const x = Math.min(shell.at(y).front - 0.07, shell.frontAt(y + 0.1, wide / 2 + 0.02) - 0.025);
     b.box([0.03, 0.2, wide + 0.04], [x - 0.02, y - 0.1, 0], '#2a1a14', plastic);
     b.faces([[[x, y - 0.085, wide / 2], [x, y - 0.085, -wide / 2], [x, y + 0.085, -wide / 2], [x, y + 0.085, wide / 2]]], '#fff6d8', { gloss: 0.2, dirt: 0, glow: '#ffdf9a', glowPower: 0.5 });
     b.picture({ kind: 'text', text, style: 'lit' }, [wide, 0.17], [x + 0.008, y, 0], [0, 0, -1], [0, 1, 0]);
@@ -306,8 +307,16 @@ function addCurtains({ b, fitted }: Job, { shell, window, windscreen }: Cab): vo
   }
 }
 
-function addMascot({ b, fitted }: Job, { shell, windscreen: { low, high, half } }: Cab): void {
-  if (!fitted.mascot || b.isSmall) return;
+/** How much air is between a mascot and the glass. */
+const air = 0.03;
+
+function addMascot(job: Job, cab: Cab): void {
+  if (!job.fitted.mascot || job.b.isSmall) return;
+  // A windscreen leans back and has round corners, so a tall mascot has to stand further behind than a small one.
+  job.b.behind((y, z) => cab.shell.frontAt(y, z) - air, () => buildMascot(job, cab));
+}
+
+function buildMascot({ b, fitted }: Job, { shell, windscreen: { low, high, half } }: Cab): void {
   const x = shell.at(low).front - 0.24;
   const spot: Vec = [x, low - 0.02, half * 0.52];
   switch (fitted.mascot) {
@@ -348,7 +357,7 @@ function addMascot({ b, fitted }: Job, { shell, windscreen: { low, high, half } 
         const z = (part: number) => (part * 2 - 1) * half * 0.78;
         const at = (part: number, up: number): Vec => {
           const h = y + up - 0.09 * Math.sin(part * Math.PI);
-          return [shell.at(h).front - 0.055, h, z(part)];
+          return [shell.frontAt(h, z(part)) - 0.055, h, z(part)];
         };
         const quad: [Vec, Vec, Vec, Vec] = [at((i + 1) / count, 0), at(i / count, 0), at(i / count, 0.12), at((i + 1) / count, 0.12)];
         b.faces([quad, turnOver(quad)], colours[i % 2]!, cloth);
@@ -356,7 +365,7 @@ function addMascot({ b, fitted }: Job, { shell, windscreen: { low, high, half } 
       b.mirrored(() => {
         for (let i = 0; i < 5; i++) {
           const z = half * 0.78 - i * 0.03;
-          b.box([0.008, 0.07, 0.014], [shell.at(y - 0.05).front - 0.06, y - 0.07, z], colours[i % 2]!, cloth);
+          b.box([0.008, 0.07, 0.014], [shell.frontAt(y - 0.05, z) - 0.06, y - 0.07, z], colours[i % 2]!, cloth);
         }
       });
     }

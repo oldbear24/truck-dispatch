@@ -58,6 +58,13 @@ export class Shell {
     return [this.at(y).front + out, y, z];
   }
 
+  /** The X of the front at any height and Z, also where the corners are rounded. */
+  frontAt(y: number, z: number): number {
+    const { front, half, round: [along, across] } = this.at(y);
+    const bent = Math.min(1, Math.max(0, (Math.abs(z) - (half - across)) / across));
+    return front - along * (1 - Math.sqrt(1 - bent * bent));
+  }
+
   /** How far the front leans back between two heights, in degrees. */
   lean(from: number, to: number): number {
     return (Math.atan2(this.at(from).front - this.at(to).front, to - from) * 180) / Math.PI;

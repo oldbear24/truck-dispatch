@@ -183,6 +183,23 @@ export class Kit {
     return this;
   }
 
+  /** Moves what is built inside back, until all of it is behind a surface. `front` tells the X of that surface for a height and a Z. */
+  behind(front: (y: number, z: number) => number, build: () => void): this {
+    const { position } = this.target;
+    const from = position.length;
+    build();
+    const toHere = this.matrix.clone().invert();
+    const p = new Vector3();
+    let out = 0;
+    for (let i = from; i < position.length; i += 3) {
+      p.fromArray(position, i).applyMatrix4(toHere);
+      out = Math.max(out, p.x - front(p.y, p.z));
+    }
+    const move = new Vector3(-out, 0, 0).applyMatrix4(this.matrix).sub(p.set(0, 0, 0).applyMatrix4(this.matrix));
+    for (let i = from; i < position.length; i++) position[i] = position[i]! + move.getComponent((i - from) % 3);
+    return this;
+  }
+
   /** The paint of the vehicle, which follows its paint scheme. `shade` makes it darker. */
   paint(shade = 0, look: Look = {}): [string, Look] {
     return [blend(this.coat.main, '#0c1118', shade), { gloss: 0.75, rust: 0.75, kind: 'paint', extra: [shade, 0], ...look }];
