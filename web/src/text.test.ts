@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import type { Freight, Segment, Trip, Truck } from './api';
-import { approachText, fitText, stageText, standsText, truckState, whereNext } from './text';
+import type { Freight, NextLoad, Place, Segment, Trip, Truck } from './api';
+import type { Names } from './names';
+import { approachText, findText, fitText, loadText, stageText, standsText, truckState, whereNext } from './text';
 
 const cityName = (id: string) => ({ hamburg: 'Hamburg', kiel: 'Kiel' })[id]!;
-const placeName = (id: string | null) => ({ port: 'Altenwerder container port', rail: 'Billwerder rail terminal', yard: 'Wellsee industrial area' })[id ?? ''] ?? null;
+const places = [
+  { id: 'port', name: 'Altenwerder container port', kind: 'port' }, { id: 'rail', name: 'Billwerder rail terminal', kind: 'rail' },
+  { id: 'yard', name: 'Wellsee industrial area', kind: 'industrial' }, { id: 'stade', name: 'Stade town centre', kind: 'town' },
+] as Place[];
+const names: Names = { city: cityName, place: (id) => places.find((p) => p.id === id) };
+const placeName = (id: string | null) => names.place(id)?.name ?? null;
 
 const short = { fromPlace: 'rail', toPlace: 'port', routeId: 'a', meters: 14_300, loaded: false };
 const main = { fromPlace: 'port', toPlace: 'yard', routeId: 'b', meters: 102_000, loaded: true };
@@ -33,21 +39,49 @@ it('explains the short drive to a load', () => {
 
 describe('what a truck does', () => {
   it('names the destination also while the truck fetches its load', () => {
-    expect([5, 15, 25].map((t) => truckState(onTrip, t, cityName))).toEqual(['Fetching a load, to Kiel', 'Loading, to Kiel', 'Driving, to Kiel']);
+    expect([5, 15, 25].map((t) => truckState(onTrip, t, names))).toEqual(['Fetching a load, to Kiel', 'Loading, to Kiel', 'Driving, to Kiel']);
   });
 
   it('says at which place it stands or arrives, if that is known', () => {
     expect(standsText(parked('rail'), placeName)).toBe('At Billwerder rail terminal');
     expect(standsText(parked(null), placeName)).toBe('No load');
-    expect(whereNext(parked('rail'), cityName, placeName)).toBe('Ready in Hamburg, at Billwerder rail terminal');
-    expect(whereNext(parked(null), cityName, placeName)).toBe('Ready in Hamburg');
-    expect(whereNext(onTrip, cityName, placeName)).toMatch(/^Arrives in Kiel, .* at Wellsee industrial area$/);
+    expect(whereNext(parked('rail'), names)).toBe('Ready in Hamburg, at Billwerder rail terminal');
+    expect(whereNext(parked(null), names)).toBe('Ready in Hamburg');
+    expect(whereNext(onTrip, names)).toMatch(/^Arrives in Kiel, .* at Wellsee industrial area$/);
   });
 
   it('tells whether a truck stands at the load', () => {
     const order = { freight: { fromPlace: 'port' } as Freight };
-    expect(fitText({ kind: 'now' }, parked('port'), order, cityName)).toBe('Ready in Hamburg, at the load');
-    expect(fitText({ kind: 'now' }, parked('rail'), order, cityName)).toBe('Ready in Hamburg, but not at the load');
-    expect(fitText({ kind: 'now' }, parked('rail'), { to: 'kiel' }, cityName)).toBe('Ready in Hamburg');
+    expect(fitText({ kind: 'now' }, parked('port'), order, names)).toBe('Ready in Hamburg, at the load');
+    expect(fitText({ kind: 'now' }, parked('rail'), order, names)).toBe('Ready in Hamburg, but not at the load');
+    expect(fitText({ kind: 'now' }, parked('rail'), { to: 'kiel' }, names)).toBe('Ready in Hamburg');
+  });
+});
+
+describe('a van', () => {
+  const legs = [{ ...main, fromPlace: 'port', toPlace: 'stade' }];
+  const trip = { from: 'hamburg', to: 'hamburg', cargo: 'bread', tonnes: 0.35, legs, segments: [stage('drive', 0, 0)], arrivesAt: 50 } as unknown as Trip;
+  const van = { type: 'van', cityId: null, placeId: null, trip, next: null } as unknown as Truck;
+  const inTown = { type: 'van', cityId: 'hamburg', placeId: 'stade', trip: null } as Truck;
+
+  it('drives between places of one city, so their names count', () => {
+    expect(truckState(van, 5, names)).toBe('Driving, to Stade');
+    expect(whereNext(van, names)).toMatch(/^Arrives in Stade, [^,]*$/);
+    expect(whereNext({ ...van, next: { from: 'hamburg', to: 'hamburg', legs: [{ ...main, fromPlace: 'stade', toPlace: 'rail' }] } as NextLoad }, names)).toMatch(/, and goes on to Billwerder$/);
+    expect(loadText(trip)).toBe('Bread, 350 kg');
+  });
+
+  it('waits in a town and not in the city that the town belongs to', () => {
+    expect(truckState(inTown, 0, names)).toBe('Waits in Stade');
+    expect(whereNext(inTown, names)).toBe('Ready in Stade');
+    expect(fitText({ kind: 'there' }, inTown, { to: 'hamburg' }, names)).toBe('Is already in Hamburg');
+  });
+
+  it('cannot take a load for a truck', () => {
+    expect(fitText({ kind: 'wrongType', needs: 'truck' }, inTown, { freight: {} as Freight }, names)).toBe('Van, but the load is for a truck');
+  });
+
+  it('has its own loads to find', () => {
+    expect([findText(5, 'van', 'Kiel'), findText(1, 'truck', 'Kiel'), findText(0, 'van', 'Kiel')]).toEqual(['Choose from 5 van loads in Kiel', 'Choose from 1 truck load in Kiel', 'Find van loads in Kiel']);
   });
 });

@@ -5,10 +5,9 @@ import { type Me, type Order, Refused, type Truck, type World, cancelNext, getTr
 import type { Arrival } from './arrivals';
 import { Balance } from './Balance';
 import { Bar } from './Bar';
-import { useCityName, usePlaceName } from './cities';
-import { isAtLoad, placeOf } from './fleet';
-import { money, roundChange } from './format';
+import { useNames } from './cities';
 import { GameClock } from './GameClock';
+import { arrivedText, cancelledText, orderedText } from './happenings';
 import { useKeys } from './hooks/useKeys';
 import { useLive } from './hooks/useLive';
 import { useMarket } from './hooks/useMarket';
@@ -34,8 +33,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The company: a bar with switches, and one panel at a time. */
 export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (how: 'signedOut' | 'ended') => void }) {
-  const cityName = useCityName();
-  const placeName = usePlaceName();
+  const names = useNames();
   const isPhone = useMedia('(max-width: 45rem)');
   const wanted = useAddress();
   // An old link can lead to a city that this world does not have.
@@ -54,26 +52,13 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const { news, add } = useNews(panel);
   const onArrival = async ({ trip, truck }: Arrival) => {
     const isPaid = trip.cargo !== null;
-    const isNew = notebook.notes !== null && isFirstVisit(notebook.notes, trip);
-    if (isNew) add('notebook', 1);
+    const isFirst = notebook.notes !== null && isFirstVisit(notebook.notes, trip);
+    if (isFirst) add('notebook', 1);
     add('trips', 1);
     add('bank', isPaid ? 2 : 1); // the pay and the costs are two lines
-    // Without a report the player still learns that the truck is there.
-    const result = await getTrip(trip.id).catch(() => null);
-    const city = cityName(trip.to);
-    const place = placeName(placeOf(truck));
-    say({
-      truck: truck.id, title: isPaid ? `Delivered to ${city}` : `Arrived in ${city}`, ...(result && { amount: roundChange(result.profit) }),
-      detail: [
-        result?.late && `It was late, so the customer paid ${money(result.penalty)} less.`,
-        isNew && `First visit to ${city}. It is in your notebook now.`,
-        truck.trip ? `Truck ${truck.number} goes on to ${cityName(truck.trip.to)}.` : `Truck ${truck.number} is ready for the next load${place === null ? '' : `, at ${place}`}.`,
-      ].filter(Boolean).join(' '),
-      links: [
-        ...(truck.trip ? [] : [{ text: `Find freight in ${city}`, to: { panel: 'freight', from: trip.to } as const }]),
-        { text: 'Trip report', to: { panel: 'trips', trip: trip.id } },
-      ],
-    });
+    // Without a report the player still learns that the vehicle is there.
+    const report = await getTrip(trip.id).catch(() => null);
+    say(arrivedText({ trip, truck, report, isFirst }, names));
   };
   const { trucks, fleet, balance, isOnline, now, tick } = useLive({ world, companyId: me.company.id, onArrival, onSignedOut: () => onLeave('ended') });
   const market = useMarket(fleet, tick);
@@ -81,28 +66,22 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const serverNews = useServerNews(me.company.id, fleet);
 
   const onDone = (order: Order, truck: Truck, isNext: boolean) => {
-    const { id, number } = truck;
-    const elsewhere = 'freight' in order && !isAtLoad(truck, order) ? placeName(order.freight.fromPlace) : null;
-    const first = elsewhere === null ? '' : ` It fetches the load at ${elsewhere} first.`;
     const choice = 'to' in order ? `city-${order.to}` : `offer-${order.freight.id}`;
     // The player may have gone elsewhere while the server was thinking.
-    if (currentAddress().panel === 'freight' && choiceOf(currentAddress()) === choice) leave({ panel: 'freight' });
+    if (currentAddress().panel === 'freight' && choiceOf(currentAddress()) === choice) leave({ panel: 'freight', vehicle: truck.type });
     // A truck that sets out changes the visible cities, and useMarket follows it. Asking before
     // the page knows that would show the city that it has just left as empty.
     if (isNext) market.reload();
-    const links = [{ text: `Show truck ${number}`, to: { panel: 'trucks', truck: id } as const }];
-    if (!('freight' in order)) say({ truck: id, title: `Truck ${number} drives to ${cityName(order.to)}`, detail: 'It is empty, so nobody pays for this trip.', links });
-    else if (isNext) say({ truck: id, title: `Truck ${number} has a next load`, detail: `It goes on to ${cityName(order.freight.to)} by itself, right after this trip.${first}`, links });
-    else say({ truck: id, title: `Truck ${number} is off to ${cityName(order.freight.to)}`, detail: `The freight pays ${money(order.freight.reward)} on delivery.${first}`, links });
+    say(orderedText(order, truck, isNext, names));
   };
-  const cancel = async ({ id, number, next }: Truck) => {
+  const cancel = async (truck: Truck) => {
     try {
-      await cancelNext(id);
+      await cancelNext(truck.id);
       market.reload();
-      say({ truck: id, title: `Truck ${number} has no next load now`, detail: `The load to ${cityName(next!.to)} is back on the market if its offer is still open.` });
+      say(cancelledText(truck, names));
       return true;
     } catch (e) {
-      say({ truck: id, title: e instanceof Refused ? 'Too late to cancel' : 'The load is not cancelled', detail: message(e), isBad: true });
+      say({ truck: truck.id, title: e instanceof Refused ? 'Too late to cancel' : 'The load is not cancelled', detail: message(e), isBad: true });
       return false;
     }
   };
@@ -147,7 +126,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
         )}
         {all.map((id) => id in content && <Resting key={id} isShown={id === panel}>{content[id]}</Resting>)}
         <div className="strip">
-          <div role="status">{!isOnline && <p className="notice">Connection lost. Trucks keep driving while the page reconnects.</p>}</div>
+          <div role="status">{!isOnline && <p className="notice">Connection lost. Your vehicles keep driving while the page reconnects.</p>}</div>
           <Messages list={messages} onDone={drop} />
         </div>
       </main>

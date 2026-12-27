@@ -7,6 +7,7 @@ import { rowsOf } from '../fleet';
 import { isCalm } from '../motion';
 import { type Roads, lineOf, positionAt, splitRoute, splitTrip, stageAt } from '../progress';
 import { TruckSign } from '../TruckSign';
+import { typeName } from '../vehicles';
 import { type View, middle } from './MapView';
 import { isNear } from './near';
 import { Pin } from './Pin';
@@ -35,7 +36,7 @@ export function standOf({ cityId, placeId, trip }: Truck, row: number, isNear: b
   // While the road of a trip is not loaded, the truck stays where it was.
   const place = isNear ? places.get((trip ? trip.legs[0]?.fromPlace : placeId) ?? '') : undefined;
   const spot = place ?? cities.get((trip ? trip.from : cityId) ?? '');
-  return spot && { at: [spot.lon, spot.lat] as LngLat, shift: [row * 30, place ? -31 : -26] as [x: number, y: number] };
+  return spot && { at: [spot.lon, spot.lat] as LngLat, shift: [row * 38, place ? -31 : -26] as [x: number, y: number] };
 }
 
 /** On the road, a truck covers its position. While it loads or unloads, it stands below the sign of the place, because parked trucks stand above it. */
@@ -131,9 +132,9 @@ export function Traffic(props: Props) {
         const isMine = t.companyId === companyId;
         return (
           <Pin key={t.id} map={map} at={[0, 0]} layer={isMine ? 4 : 2} onReady={(m) => { if (m) pins.current.set(t.id, m); else pins.current.delete(t.id); }}>
-            <button type="button" data-choice={`truck-${t.id}`} aria-label={isMine ? `Truck ${t.number}` : `${t.companyName}, truck ${t.number}`} aria-pressed={t.id === selected}
+            <button type="button" data-choice={`truck-${t.id}`} aria-label={isMine ? `${typeName[t.type]} ${t.name}` : `${t.companyName}, ${t.type} ${t.name}`} title={isMine ? t.name : `${t.name}, ${t.companyName}`} aria-pressed={t.id === selected}
               className="truck-pin" onClick={() => onSelect(t.id)}>
-              <TruckSign number={t.number} isForeign={!isMine} />
+              <TruckSign number={t.number} type={t.type} isForeign={!isMine} />
             </button>
           </Pin>
         );

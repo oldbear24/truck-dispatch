@@ -5,7 +5,7 @@ import { exactMoney, past } from '../format';
 import { useLoaded } from '../hooks/useLoaded';
 import { Icon } from '../Icon';
 import { Trouble } from '../panels/Trouble';
-import { TruckSign } from '../TruckSign';
+import { TruckSign, VehicleName } from '../TruckSign';
 import { type PlayerTruck, getPlayer, placesOf } from './api';
 import { useOutcome } from './Outcome';
 import { type Act, PlayerAction } from './PlayerAction';
@@ -65,21 +65,21 @@ export function PlayerDetails({ id, username, me, world, onChange }: Props) {
         <button type="button" className="plain" onClick={() => start({ kind: 'rename' })}>Rename the company</button>
       </div>
       <section>
-        <h3>Trucks</h3>
+        <h3>Vehicles</h3>
         <ul className="rows">
           {p.trucks.map((t) => (
             <li key={t.id} className="truck-row">
-              <TruckSign number={t.number} />
+              <TruckSign number={t.number} type={t.type} />
               <div>
-                <p><span className="sr-only">Truck {t.number}: </span>{truckText(t, cityName)}{spot(t) && `, at ${spot(t)}`}</p>
+                <p><b><VehicleName vehicle={t} /></b>: {truckText(t, cityName)}{spot(t) && `, at ${spot(t)}`}</p>
                 {t.hasNext && <p className="hint">Has booked a next load.</p>}
                 {t.trouble !== null && <p className="is-bad">Stuck: {t.trouble}</p>}
               </div>
-              <Danger onClick={() => start({ kind: 'move', truck: t })}>Move<span className="sr-only"> truck {t.number}</span></Danger>
+              <Danger onClick={() => start({ kind: 'move', truck: t })}>Move<span className="sr-only"> {t.name}</span></Danger>
             </li>
           ))}
         </ul>
-        {p.trucks.length === 0 && <p className="hint">This company has no trucks.</p>}
+        {p.trucks.length === 0 && <p className="hint">This company has no vehicles.</p>}
       </section>
       <section>
         <h3>Account</h3>

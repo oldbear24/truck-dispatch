@@ -13,9 +13,9 @@ export interface City {
 }
 
 /** What a place is made for. There is a symbol for each kind, see Icon.tsx. */
-export type PlaceKind = 'port' | 'rail' | 'industrial' | 'warehouse' | 'market';
+export type PlaceKind = 'port' | 'rail' | 'industrial' | 'warehouse' | 'market' | 'town';
 
-/** Where trucks load and unload. */
+/** Where vehicles load and unload. */
 export interface Place {
   id: string;
   name: string;
@@ -75,10 +75,17 @@ export interface Trip {
   income: number | null;
 }
 
+/** Says what a vehicle can carry. Every load is for one type. */
+export type VehicleType = 'truck' | 'van';
+
+/** A vehicle of any type. */
 export interface Truck {
   id: number;
   /** Counts up within the company. */
   number: number;
+  type: VehicleType;
+  /** Such as Božena or Flea. */
+  name: string;
   companyId: number;
   companyName: string;
   /** Both are null while it is on a trip. */
@@ -131,6 +138,8 @@ export type Costs = Record<Cost, number>;
 /** An offer on the market. */
 export interface Freight {
   id: number;
+  /** No other type can take it. */
+  vehicle: VehicleType;
   from: string;
   to: string;
   fromPlace: string;
@@ -167,8 +176,13 @@ export interface CityNotes {
 export interface TripSummary {
   id: number;
   truckNumber: number;
+  truckType: VehicleType;
+  truckName: string;
   from: string;
   to: string;
+  /** Not sent yet. Without them, a trip in one city can only be named after the city. */
+  fromPlace?: string | null;
+  toPlace?: string | null;
   /** Null when the truck drove empty. */
   cargo: string | null;
   tonnes: number | null;

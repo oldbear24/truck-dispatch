@@ -1,9 +1,10 @@
 import { useRef } from 'react';
 import { type Cost, type Transaction, getFinance } from '../api';
-import { useCityName } from '../cities';
+import { useNames } from '../cities';
 import { exactMoney, moneyChange, past } from '../format';
 import { costName } from '../freight';
 import { useLoaded } from '../hooks/useLoaded';
+import { laneText } from '../names';
 import { Trouble } from './Trouble';
 
 const kindName: Record<Transaction['kind'], string> = { capital: 'Start capital', freight: 'Paid freight', trip_costs: 'Trip costs', correction: 'Correction by an admin' };
@@ -40,12 +41,12 @@ export function Bank({ balance }: { balance: number | null }) {
 }
 
 function Line({ transaction: t, isNew }: { transaction: Transaction; isNew: boolean }) {
-  const cityName = useCityName();
+  const names = useNames();
   return (
     <li className={isNew ? 'is-new' : undefined}>
       <span className="what">{kindName[t.kind]}</span>
       <span className="amount">{moneyChange(t.amount)}</span>
-      {t.from && t.to && <span className="lane">{cityName(t.from)} to {cityName(t.to)}</span>}
+      {t.from && t.to && <span className="lane">{laneText(names, { from: t.from, to: t.to })}</span>}
       {t.reason && <span className="lane">Reason: {t.reason}</span>}
       {t.kind === 'trip_costs' && (
         <ul>{(Object.keys(costName) as Cost[]).map((c) => <li key={c}>{costName[c]} {exactMoney(-(t.parts[c] ?? 0))}</li>)}</ul>

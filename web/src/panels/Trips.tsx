@@ -1,13 +1,14 @@
 import { useRef } from 'react';
 import { type TripReport, type TripSummary, getTrip, getTrips } from '../api';
-import { useCityName } from '../cities';
+import { useNames } from '../cities';
 import { duration, exactMoney, kilometres, past, roundChange } from '../format';
 import { whyLoss } from '../freight';
 import { useLoaded } from '../hooks/useLoaded';
 import { mainMeters } from '../legs';
 import { Link } from '../Link';
+import { laneText, tripEnds } from '../names';
 import { loadText } from '../text';
-import { TruckSign } from '../TruckSign';
+import { TruckSign, VehicleName } from '../TruckSign';
 import { Breakdown, resultName } from './Money';
 import { Approach, Ends } from './Places';
 import { Split } from './Split';
@@ -50,13 +51,13 @@ export function Trips({ chosen, isPhone, balance, speed }: Props) {
 }
 
 export function TripLine({ trip: t, isChosen = false }: { trip: TripSummary; isChosen?: boolean }) {
-  const cityName = useCityName();
+  const names = useNames();
   return (
     <Link to={{ panel: 'trips', trip: t.id }} data-choice={`trip-${t.id}`} aria-current={isChosen || undefined}>
-      <TruckSign number={t.truckNumber} />
-      <span className="lane"><span className="sr-only">Truck {t.truckNumber}, </span>{cityName(t.from)} to {cityName(t.to)}</span>
+      <TruckSign number={t.truckNumber} type={t.truckType} />
+      <span className="lane">{laneText(names, t)}</span>
       <span className={t.profit < 0 ? 'amount is-bad' : 'amount'}>{roundChange(t.profit)}</span>
-      <span className="more"><span>{loadText(t)}</span> <span>{t.late && <b className="late">Late</b>} {past(t.arrivedAt)}</span></span>
+      <span className="more"><span><VehicleName vehicle={{ type: t.truckType, name: t.truckName }} />: {loadText(t)}</span> <span>{t.late && <b className="late">Late</b>} {past(t.arrivedAt)}</span></span>
     </Link>
   );
 }
@@ -74,15 +75,15 @@ function Report({ id, speed }: { id: number; speed: number }) {
 
 /** What happened on a trip, and why it made or lost money. */
 function Result({ trip: t, speed }: { trip: TripReport; speed: number }) {
-  const cityName = useCityName();
+  const ends = tripEnds(useNames(), t);
   const loss = whyLoss(t);
   return (
     <div className="plan">
       <div className="plan-head">
         <div className="sign">
-          <h2>{cityName(t.to)}</h2>
+          <h2>{ends.to.name}</h2>
           <p className="distance">{kilometres(mainMeters(t.legs))}</p>
-          <p className="detail">from {cityName(t.from)}, truck {t.truckNumber}</p>
+          <p className="detail">from {ends.from.name}, with {t.truckName}, {t.truckType} {t.truckNumber}</p>
         </div>
         <p className={t.profit < 0 ? 'total is-bad' : 'total'}><small>{resultName(t.profit)}</small>{exactMoney(t.profit)}</p>
         {loss && <p className="notice">{loss}</p>}

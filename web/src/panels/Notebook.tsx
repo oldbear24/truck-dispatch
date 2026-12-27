@@ -22,7 +22,7 @@ interface Props {
   fleet: Truck[];
 }
 
-/** What the player's own trucks have seen. Cities that nobody has visited are only counted. */
+/** What the player's own vehicles have seen. Cities that nobody has visited are only counted. */
 export function Notebook({ notebook: { notes, error, reload }, chosen, isPhone, cities, market, fleet }: Props) {
   const cityName = useCityName();
   const [sorting, setSorting] = useState<NoteSorting>('lastVisit');
@@ -48,10 +48,10 @@ export function Notebook({ notebook: { notes, error, reload }, chosen, isPhone, 
           )}
         </div>
       )}
-      {notes?.size === 0 && <p className="hint">Your notebook is empty. When a truck arrives in a city, it writes down what freight it finds there. Earlier trips are not in it.</p>}
+      {notes?.size === 0 && <p className="hint">Your notebook is empty. When a truck or a van arrives in another city, it writes down which truck loads it finds there. Earlier trips are not in it.</p>}
       {sorted.length > 0 && (
         <>
-          <p className="hint">This is what your trucks found when they arrived. By now it can be different.</p>
+          <p className="hint">These are the truck loads that you found on arrival. By now it can be different. Van loads are alike in every city.</p>
           <ul className="notebook">
             {sorted.map((n) => (
               <li key={n.city}>
@@ -88,7 +88,7 @@ function Page({ note: n, market, fleet }: { note: CityNotes } & Pick<Props, 'mar
         </div>
       </div>
       <div className="plan-facts">
-        <h3>What your trucks found there</h3>
+        <h3>Truck loads that you found there</h3>
         <dl className="load">
           <dt>Loads</dt><dd>{loadsSeen(n)}</dd>
           {n.averagePay !== null && <><dt>Average pay</dt><dd>about {perKm(n.averagePay)}</dd></>}
@@ -100,7 +100,7 @@ function Page({ note: n, market, fleet }: { note: CityNotes } & Pick<Props, 'mar
         <h3>And now?</h3>
         {market.visible.has(n.city) ? (
           <>
-            <p>One of your trucks is there or on its way, so you can see the freight.</p>
+            <p>One of your vehicles is there or on its way, so you can see the freight.</p>
             <Link to={{ panel: 'freight', from: n.city }} className="plain">Show the freight in {cityName(n.city)}</Link>
           </>
         ) : <SendTruck city={n.city} fleet={fleet} />}
@@ -119,7 +119,7 @@ export function Seen({ city, notes }: { city: string; notes: Notes }) {
       <Icon name="notebook" />
       {n ? (
         <>
-          <h3>What your trucks found in {name}</h3>
+          <h3>Truck loads that you found in {name}</h3>
           <p>{longNote(n)}</p>
           <p className="more">
             Last visit: {past(n.lastVisitAt)}.{n.bestPay !== null && n.topCargo !== null && ` Best pay ${perKm(n.bestPay)}, most often ${cargoName(n.topCargo).toLowerCase()}.`}

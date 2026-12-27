@@ -1,5 +1,5 @@
 import { exactMoney, plural } from '../format';
-import { cargoName } from '../freight';
+import { cargoName, goodsText } from '../freight';
 import type { LogEntry } from './api';
 import { nameOf, priceWith } from './prices';
 import { when } from './when';
@@ -31,8 +31,8 @@ export function lineOf(entry: LogEntry, names: Names): Line {
   const spot = (d: Data) => [typeof d.city === 'string' && names.city(d.city), typeof d.place === 'string' && names.place(d.place)].filter(Boolean).join(', ');
   const line = (what: string, more: (string | false)[] = [], spoilers: string[] = []): Line => ({ what, more: more.filter((m) => m !== false), spoilers });
   const offer = (o: Data) => [
-    `${names.city(word(o.from))} to ${names.city(word(o.to))}`,
-    typeof o.cargo === 'string' && `${cargoName(o.cargo)}${typeof o.tonnes === 'number' ? `, ${o.tonnes} t` : ''}`,
+    o.from === o.to ? `in and around ${names.city(word(o.from))}` : `${names.city(word(o.from))} to ${names.city(word(o.to))}`,
+    typeof o.cargo === 'string' && (typeof o.tonnes === 'number' ? goodsText(o.cargo, o.tonnes) : cargoName(o.cargo)),
     typeof o.reward === 'number' && `pays ${exactMoney(o.reward)}`,
   ].filter(Boolean).join(', ');
 

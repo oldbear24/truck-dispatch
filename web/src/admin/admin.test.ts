@@ -60,7 +60,7 @@ describe('the state of the server', () => {
 
   it('says what a failure means', () => {
     const name = (id: string) => id.toUpperCase();
-    expect(failureText(failed, name)).toBe('A truck cannot go on with trip 45');
+    expect(failureText(failed, name)).toBe('A vehicle cannot go on with trip 45');
     expect(failureText({ ...failed, kind: 'market_tick', about: { city: 'kiel' } }, name)).toBe('KIEL gets no new freight');
     expect(failureText({ ...failed, kind: 'storm', about: null }, name)).toContain('"storm"');
   });

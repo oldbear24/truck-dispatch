@@ -1,5 +1,5 @@
 import type { Cost, Freight, Quote, TripReport } from './api';
-import { money } from './format';
+import { money, weight } from './format';
 
 export const costName: Record<Cost, string> = { fuel: 'Fuel', tolls: 'Tolls', wages: 'Wages', upkeep: 'Maintenance' };
 
@@ -9,18 +9,21 @@ export function cargoName(id: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/** "Bread, 350 kg" */
+export const goodsText = (cargo: string, tonnes: number) => `${cargoName(cargo)}, ${weight(tonnes)}`;
+
 /** Pay per kilometre in cents. */
 export const payPerKm = (f: Freight) => f.reward / (f.meters / 1000);
 
 export type Sorting = 'perKm' | 'pay' | 'distance' | 'destination';
 
 /** Best offers first. Equal ones are ordered by what they pay per kilometre. */
-export function sortFreight(offers: Freight[], by: Sorting, cityName: (id: string) => string): Freight[] {
+export function sortFreight(offers: Freight[], by: Sorting, goalOf: (f: Freight) => string): Freight[] {
   const compare: Record<Sorting, (a: Freight, b: Freight) => number> = {
     perKm: () => 0,
     pay: (a, b) => b.reward - a.reward,
     distance: (a, b) => a.meters - b.meters,
-    destination: (a, b) => cityName(a.to).localeCompare(cityName(b.to)),
+    destination: (a, b) => goalOf(a).localeCompare(goalOf(b)),
   };
   return offers.toSorted((a, b) => compare[by](a, b) || payPerKm(b) - payPerKm(a) || a.id - b.id);
 }

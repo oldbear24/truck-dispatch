@@ -127,7 +127,7 @@ function Lock({ player: { id, username, lock }, me, onClose, onChange, onDone }:
       }}
       effect={(reason) => (
         <>
-          <p>{lock ? `${username} stays locked.` : `${username} is signed out everywhere at once and cannot come back until you unlock the account. The trucks finish their trips.`} At sign-in, {username} reads:</p>
+          <p>{lock ? `${username} stays locked.` : `${username} is signed out everywhere at once and cannot come back until you unlock the account. The vehicles finish their trips.`} At sign-in, {username} reads:</p>
           <Reads>{lockedText(reason)}</Reads>
         </>
       )} />
@@ -153,17 +153,17 @@ function Move({ player: { username }, truck, world, onClose, onChange, onDone }:
   const places = placesOf(world, city);
   const goal = places.find((p) => p.id === place) ?? places[0];
   return (
-    <ActionDialog title={`Move truck ${truck.number} of ${username}`} submit="Move the truck" isDangerous reason="optional" reasonHint="The player reads it in the news." onClose={onClose}
+    <ActionDialog title={`Move ${truck.name} of ${username}`} submit={`Move the ${truck.type}`} isDangerous reason="optional" reasonHint="The player reads it in the news." onClose={onClose}
       action={async ({ reason }) => {
         await moveTruck(truck.id, city, goal?.id ?? '', reason);
         onChange();
-        onDone(`Truck ${truck.number} stands in ${cityName(city)} now${goal ? `, at ${goal.name}` : ''}.`);
+        onDone(`${truck.name} stands in ${cityName(city)} now${goal ? `, at ${goal.name}` : ''}.`);
       }}
       effect={(reason) => (
         <>
           <p>
-            {truck.trip ? <>The truck <b>leaves its trip to {cityName(truck.trip.to)}</b>{truck.trip.cargo !== null && ', and the load is gone'}. {username} neither gets nor pays anything for it. </>
-              : 'The truck stands there at once, and nobody pays for the way. '}
+            {truck.trip ? <>The {truck.type} <b>leaves its trip {truck.trip.from === truck.trip.to ? 'in and around' : 'to'} {cityName(truck.trip.to)}</b>{truck.trip.cargo !== null && ', and the load is gone'}. {username} neither gets nor pays anything for it. </>
+              : `The ${truck.type} stands there at once, and nobody pays for the way. `}
             {truck.hasNext && 'The next load goes back to the market. '}
             This cannot be undone. {username} finds this in the news:
           </p>

@@ -76,7 +76,7 @@ export function Tags({ player: { isAdmin, lock, trucks } }: { player: Player }) 
     <span className="tags">
       {isAdmin && <span className="tag">Admin</span>}
       {lock && <span className="tag is-bad">Locked</span>}
-      {isStuck && <span className="tag is-bad"><Icon name="warning" />Truck is stuck</span>}
+      {isStuck && <span className="tag is-bad"><Icon name="warning" />A vehicle is stuck</span>}
     </span>
   );
 }

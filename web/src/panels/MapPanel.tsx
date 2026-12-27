@@ -2,7 +2,7 @@ import { type ComponentProps, type CSSProperties, memo, useContext, useEffect, u
 import type { Address } from '../address';
 import type { City, Truck } from '../api';
 import { Cities, Places } from '../cities';
-import { rowsOf, trucksOnMap } from '../fleet';
+import { cityOf, rowsOf, trucksOnMap } from '../fleet';
 import { plural } from '../format';
 import type { Market } from '../hooks/useMarket';
 import { useRoads } from '../hooks/useRoads';
@@ -17,9 +17,11 @@ import { PlaceSigns } from '../map/PlaceSigns';
 import type { LngLat } from '../map/style';
 import { Traffic, standOf } from '../map/Traffic';
 import { TruckCard } from '../map/TruckCard';
+import { isLocal } from '../names';
 import { go, leave } from '../navigation';
 import type { Notes } from '../notebook';
 import { lineOf, positionAt } from '../progress';
+import { typeName, vehicleTypes } from '../vehicles';
 import { CityLoads, SendTruck, useHeld } from './Freight';
 import { Seen } from './Notebook';
 
@@ -42,6 +44,9 @@ interface Props {
 /** What stands beside the map covers this much of it: a part of the width, or of the height on a phone. See .beside. */
 const besideWidth = 400;
 const besideShare = 0.6;
+
+/** With the space above it. See .truck-card. */
+const cardHeight = 420;
 
 /** The mouse can run over a long list. Only where it stays, the road is loaded and the map moves. */
 const settlesIn = { road: 150, camera: 400 };
@@ -72,7 +77,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
   useEffect(() => {
     if (!stays) return;
     const road = stays.routeId !== null && roads.get(stays.routeId);
-    camera?.reveal(road ? lineOf(road) : placesOf([stays.from, stays.to]));
+    camera?.reveal(road ? lineOf(road) : placesOf([stays.from, stays.to]), road && stays.from !== null ? isLocal({ from: stays.from, to: stays.to }) : false);
   }, [stays, camera]);
 
   // Where the map looks
@@ -96,10 +101,13 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
     }
     if (!camera || !isPlaced || seen.current === truck.id) return;
     seen.current = truck.id;
-    const isNear = camera.isNear();
+    const isShort = truck.trip !== null && isLocal(truck.trip);
+    const isNear = isShort || camera.isNear();
     const parked = standOf(truck, rowsOf(onMap, companyId, isNear).get(truck.id) ?? 0, isNear, byId, places);
-    if (onRoad) camera.goTo(onRoad);
-    else if (parked) camera.goTo(parked.at, parked.shift);
+    // The card hangs below the truck, so on a small screen the truck stands a little higher than the middle.
+    const up = Math.max(0, cardHeight - (size?.height ?? 0) / 2);
+    if (onRoad) camera.goTo(onRoad, [0, up], isShort);
+    else if (parked) camera.goTo(parked.at, [parked.shift[0], parked.shift[1] + up], isShort);
   }, [camera, truck?.id, isPlaced]);
   const select = (id: number) => {
     // On a phone the truck moves to the middle, because its card needs the room.
@@ -111,9 +119,9 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
     left: city && !isPhone ? besideWidth : 0, top: 0, right: size?.width ?? 0, bottom: (size?.height ?? 0) * (city && isPhone ? 1 - besideShare : 1),
   }), [size, city, isPhone]);
   const marks = useMemo(() => new Map([...market.visible].map((c): [string, CityMark] => {
-    const offers = market.byCity.get(c)?.length;
-    return [c, offers ? { offers, label: plural(offers, 'offer') } : { label: 'one of your trucks is here or on its way' }];
-  })), [market.visible, market.byCity]);
+    const offers = market.usable.get(c)?.length;
+    return [c, offers ? { offers, label: `${plural(offers, 'offer')} for your vehicles there` } : { label: 'one of your vehicles is here or on its way' }];
+  })), [market.visible, market.usable]);
   const [held, hold] = useHeld(market.byCity);
 
   return (
@@ -122,12 +130,12 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
       {size && (
         <MapView ref={setCamera} cities={cities} free={free} className={pointed ? 'has-lit-road' : ''} onMoved={() => setFollowed(null)}
           tools={(
-            <button type="button" className="tool map-switch" aria-label="Trucks of other companies" aria-pressed={hasRivals}
-              title={`Trucks of other companies: ${hasRivals ? 'shown' : 'hidden'}`} onClick={toggleRivals}><Icon name={hasRivals ? 'trucks' : 'noRivals'} /></button>
+            <button type="button" className="tool map-switch" aria-label="Vehicles of other companies" aria-pressed={hasRivals}
+              title={`Vehicles of other companies: ${hasRivals ? 'shown' : 'hidden'}`} onClick={toggleRivals}><Icon name={hasRivals ? 'trucks' : 'noRivals'} /></button>
           )}>
           {(map) => (
             <>
-              <Signs map={map} cities={cities} marks={marks} offers={market.byCity} lit={pointed} chosen={city?.id} onSelect={(id) => go({ panel: 'map', city: id })} />
+              <Signs map={map} cities={cities} marks={marks} offers={market.usable} lit={pointed} chosen={city?.id} onSelect={(id) => go({ panel: 'map', city: id })} />
               <Traffic map={map} isShown={isShown} trucks={onMap} companyId={companyId} roads={roads} lit={pointed?.routeId ?? null} selected={truck?.id ?? null}
                 isFollowing={followed !== null && followed === truck?.id} free={free} now={now} onSelect={select}
                 card={truck && (
@@ -143,7 +151,11 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
           <button type="button" className="tool" aria-label={`Close ${city.name}`} title="Close (Escape)" onClick={() => leave()}><Icon name="close" /></button>
           <div className="scroll">
             {market.visible.has(city.id) ? (
-              <div {...hold}><CityLoads city={city.id} market={market} held={held} sorting="perKm" notes={notes} fleet={fleet} onLight={setPointed} /></div>
+              <div {...hold}>
+                {vehicleTypes.filter((v) => fleet.some((t) => t.type === v && cityOf(t) === city.id)).map((v, i) => (
+                  <CityLoads key={v} city={city.id} vehicle={v} title={i === 0 ? `${city.name}: ${v} loads` : `${typeName[v]} loads`} market={market} held={held} sorting="perKm" notes={notes} fleet={fleet} onLight={setPointed} />
+                ))}
+              </div>
             ) : (
               <section className="market">
                 <header><h3>{city.name}</h3></header>

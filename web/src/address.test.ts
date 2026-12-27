@@ -8,6 +8,7 @@ const known: [string, Address][] = [
   ['/freight/12', { panel: 'freight', offer: 12 }],
   ['/freight/12?truck=3&from=kiel', { panel: 'freight', offer: 12, truck: 3, from: 'kiel' }],
   ['/freight/empty', { panel: 'freight', isEmpty: true }],
+  ['/freight?from=kiel&vehicle=van', { panel: 'freight', from: 'kiel', vehicle: 'van' }],
   ['/freight/empty/brno?truck=3', { panel: 'freight', isEmpty: true, city: 'brno', truck: 3 }],
   ['/trucks/3', { panel: 'trucks', truck: 3 }],
   ['/map', { panel: 'map' }],
@@ -31,7 +32,7 @@ describe('the address of a panel', () => {
 
   it('leaves out what makes no sense', () => {
     expect(parseAddress('/nowhere/12')).toEqual({ panel: 'home' });
-    expect(parseAddress('/freight/abc?truck=x')).toEqual({ panel: 'freight' });
+    expect(parseAddress('/freight/abc?truck=x&vehicle=ship')).toEqual({ panel: 'freight' });
     expect(parseAddress('/trips/-1/')).toEqual({ panel: 'trips' });
     expect(parseAddress('/bank/12?from=kiel')).toEqual({ panel: 'bank' });
     expect(parseAddress('/admin/server')).toEqual({ panel: 'admin' });
@@ -43,13 +44,13 @@ describe('going back', () => {
   const at = parseAddress;
 
   it('leads from the details to their list', () => {
-    const steps = ['/freight/12?truck=3&from=kiel', '/freight/empty/brno', '/freight/empty', '/map?truck=3', '/notebook/kiel', '/trips', '/admin/players/5'];
-    expect(steps.map((s) => formatAddress(above(at(s))))).toEqual(['/freight?from=kiel', '/freight/empty', '/freight', '/map', '/notebook', '/trips', '/admin/players']);
+    const steps = ['/freight/12?truck=3&from=kiel', '/freight/12?vehicle=van', '/freight/empty/brno', '/freight/empty', '/map?truck=3', '/notebook/kiel', '/trips', '/admin/players/5'];
+    expect(steps.map((s) => formatAddress(above(at(s))))).toEqual(['/freight?from=kiel', '/freight?vehicle=van', '/freight/empty', '/freight', '/map', '/notebook', '/trips', '/admin/players']);
   });
 
   it('knows what was chosen, but not the truck of a plan', () => {
     expect(known.map(([s]) => choiceOf(at(s)))).toEqual(
-      [null, null, null, 'offer-12', 'offer-12', 'empty', 'city-brno', 'truck-3', null, 'city-kiel', 'truck-3', 'trip-45', null, 'city-kiel', null, null, 'player-5']);
+      [null, null, null, 'offer-12', 'offer-12', 'empty', null, 'city-brno', 'truck-3', null, 'city-kiel', 'truck-3', 'trip-45', null, 'city-kiel', null, null, 'player-5']);
   });
 
   it('does not go through everything that the player looked at in one list', () => {
@@ -57,6 +58,8 @@ describe('going back', () => {
     expect(step('/freight/12', '/freight/13?from=kiel')).toBe(false);
     expect(step('/freight/12', '/freight/12?truck=3')).toBe(false);
     expect(step('/freight', '/freight?from=kiel')).toBe(false);
+    expect(step('/freight?vehicle=truck', '/freight?vehicle=van')).toBe(false);
+    expect(step('/freight/12?vehicle=truck', '/freight/13?vehicle=van')).toBe(false);
     expect(step('/map/kiel', '/map?truck=3')).toBe(false);
     expect(step('/freight/empty/brno', '/freight/empty/kiel')).toBe(false);
   });

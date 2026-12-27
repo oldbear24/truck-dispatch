@@ -1,6 +1,6 @@
 // Mirrors the package admin and the admin files of the package game on the
 // server. Money is in euro cents, and times are Unix milliseconds.
-import { type City, type News, type World, request } from '../api';
+import { type City, type News, type VehicleType, type World, request } from '../api';
 
 export interface Place { id: string; name: string; kind: string }
 
@@ -58,6 +58,8 @@ export interface Player {
 export interface PlayerTruck {
   id: number;
   number: number;
+  type: VehicleType;
+  name: string;
   /** Null while on a trip, like the place. */
   city: string | null;
   place: string | null;
@@ -77,6 +79,7 @@ export interface PlayerPage {
 /** An open offer. How many a city has, and how well they pay, tells something about it. */
 export interface Offer {
   id: number;
+  vehicle: VehicleType;
   from: string;
   to: string;
   fromPlace: string;
