@@ -41,6 +41,7 @@ type Accounts struct {
 	now  func() time.Time
 
 	loginsByName, loginsByIP, signupsByIP *limiter
+	recoveriesByName, confirmations       *limiter
 }
 
 func New(db *pgxpool.Pool, g *game.Game) *Accounts {
@@ -49,13 +50,19 @@ func New(db *pgxpool.Pool, g *game.Game) *Accounts {
 		loginsByName: newLimiter(10, 30*time.Second, g.Now),
 		loginsByIP:   newLimiter(30, 10*time.Second, g.Now),
 		signupsByIP:  newLimiter(5, 10*time.Minute, g.Now),
+		// Apart from sign-in, because players who need the code have just tried
+		// many passwords.
+		recoveriesByName: newLimiter(10, 30*time.Second, g.Now),
+		confirmations:    newLimiter(10, 30*time.Second, g.Now),
 	}
 }
 
 // Me is what a signed-in player knows about themselves.
 type Me struct {
-	Username string       `json:"username"`
-	Company  game.Company `json:"company"`
+	AccountID       int64        `json:"-"`
+	Username        string       `json:"username"`
+	Company         game.Company `json:"company"`
+	HasRecoveryCode bool         `json:"hasRecoveryCode"`
 }
 
 type SignUp struct {
@@ -67,26 +74,34 @@ type SignUp struct {
 
 var usernamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{3,20}$`)
 
-// SignUp creates an account with its company and returns a session token.
-func (a *Accounts) SignUp(ctx context.Context, in SignUp, ip string) (string, error) {
+func checkNewPassword(username, password string) error {
+	if n := utf8.RuneCountInString(password); n < minPassword || n > maxPassword {
+		return game.Invalid(fmt.Sprintf("the password needs at least %d characters", minPassword))
+	}
+	if strings.EqualFold(password, username) {
+		return game.Invalid("the password must differ from the username")
+	}
+	return nil
+}
+
+// SignUp creates an account with its company. It returns a session token and
+// the recovery code, which nobody can read again.
+func (a *Accounts) SignUp(ctx context.Context, in SignUp, ip string) (token, code string, err error) {
 	if !usernamePattern.MatchString(in.Username) {
-		return "", game.Invalid("the username needs 3 to 20 letters, digits, hyphens or underscores")
+		return "", "", game.Invalid("the username needs 3 to 20 letters, digits, hyphens or underscores")
 	}
-	if n := utf8.RuneCountInString(in.Password); n < minPassword || n > maxPassword {
-		return "", game.Invalid(fmt.Sprintf("the password needs at least %d characters", minPassword))
-	}
-	if strings.EqualFold(in.Password, in.Username) {
-		return "", game.Invalid("the password must differ from the username")
+	if err := checkNewPassword(in.Username, in.Password); err != nil {
+		return "", "", err
 	}
 	if !a.signupsByIP.allow(ip) {
-		return "", ErrTooMany
+		return "", "", ErrTooMany
 	}
 	hash := hashPassword(in.Password) // before the transaction, because it is slow
-	var token string
-	err := a.game.FoundCompany(ctx, in.Company, in.HomeCity, func(tx pgx.Tx, companyID int64) error {
+	code = newCode()
+	err = a.game.FoundCompany(ctx, in.Company, in.HomeCity, func(tx pgx.Tx, companyID int64) error {
 		var id int64
-		err := tx.QueryRow(ctx, `INSERT INTO account (username, password_hash, company_id, created_at)
-			VALUES ($1, $2, $3, $4) RETURNING id`, in.Username, hash, companyID, a.now()).Scan(&id)
+		err := tx.QueryRow(ctx, `INSERT INTO account (username, password_hash, recovery_hash, company_id, created_at)
+			VALUES ($1, $2, $3, $4, $5) RETURNING id`, in.Username, hash, codeHash(code), companyID, a.now()).Scan(&id)
 		if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.ConstraintName == "account_username" {
 			return ErrUsernameTaken
 		} else if err != nil {
@@ -95,7 +110,10 @@ func (a *Accounts) SignUp(ctx context.Context, in SignUp, ip string) (string, er
 		token, err = a.startSession(ctx, tx, id)
 		return err
 	})
-	return token, err
+	if err != nil {
+		return "", "", err
+	}
+	return token, code, nil
 }
 
 // SignIn returns a session token.
@@ -119,6 +137,15 @@ func (a *Accounts) SignIn(ctx context.Context, username, password, ip string) (s
 	a.loginsByName.reset(name)
 	var token string
 	err = pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
+		// Not if the password has just changed, because that ends all sessions.
+		// The lock lets a change wait until this session is there to end.
+		var same bool
+		if err := tx.QueryRow(ctx, `SELECT password_hash = $2 FROM account WHERE id = $1 FOR NO KEY UPDATE`, id, hash).Scan(&same); err != nil {
+			return err
+		}
+		if !same {
+			return ErrLogin
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM session WHERE expires_at < $1`, a.now()); err != nil {
 			return err
 		}
@@ -147,10 +174,10 @@ func (a *Accounts) startSession(ctx context.Context, tx pgx.Tx, accountID int64)
 // session was extended and the browser should keep its cookie longer too.
 func (a *Accounts) Session(ctx context.Context, token string) (me Me, renewed bool, err error) {
 	var expires time.Time
-	err = a.db.QueryRow(ctx, `SELECT a.username, c.id, c.name, c.home_city, s.expires_at
+	err = a.db.QueryRow(ctx, `SELECT a.id, a.username, a.recovery_hash IS NOT NULL, c.id, c.name, c.home_city, s.expires_at
 		FROM session s JOIN account a ON a.id = s.account_id JOIN company c ON c.id = a.company_id
 		WHERE s.token_hash = $1 AND s.expires_at > $2`, tokenHash(token), a.now()).
-		Scan(&me.Username, &me.Company.ID, &me.Company.Name, &me.Company.HomeCity, &expires)
+		Scan(&me.AccountID, &me.Username, &me.HasRecoveryCode, &me.Company.ID, &me.Company.Name, &me.Company.HomeCity, &expires)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Me{}, false, ErrNoSession
 	} else if err != nil {
@@ -169,12 +196,13 @@ func (a *Accounts) SignOut(ctx context.Context, token string) error {
 }
 
 // ResetPassword sets a random password and ends all sessions. The server's
-// owner runs it for players who forgot theirs.
+// owner runs it for players who forgot theirs. The recovery code stops working
+// too, because somebody else may know it.
 func ResetPassword(ctx context.Context, db *pgxpool.Pool, username string) (string, error) {
 	password := rand.Text()[:16]
 	err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		var id int64
-		err := tx.QueryRow(ctx, `UPDATE account SET password_hash = $2 WHERE lower(username) = lower($1) RETURNING id`,
+		err := tx.QueryRow(ctx, `UPDATE account SET password_hash = $2, recovery_hash = NULL WHERE lower(username) = lower($1) RETURNING id`,
 			username, hashPassword(password)).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("no account is called %q", username)

@@ -49,6 +49,8 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/signup", s.signUp)
 	mux.HandleFunc("POST /api/signin", s.signIn)
 	mux.HandleFunc("POST /api/signout", s.signOut)
+	mux.HandleFunc("POST /api/recovery", s.recover)
+	mux.HandleFunc("POST /api/recovery-code", s.signedIn(s.renewCode))
 	mux.HandleFunc("GET /api/me", s.signedIn(s.me))
 	mux.HandleFunc("GET /api/routes/{id}", s.signedIn(s.route))
 	mux.HandleFunc("POST /api/quotes", s.signedIn(s.quote))
@@ -204,6 +206,8 @@ func (s *server) live(w http.ResponseWriter, r *http.Request, me account.Me) {
 			select {
 			case <-ctx.Done():
 				return
+			case <-sub.ended:
+				return
 			case <-sub.signal:
 				ids = sub.take()
 			case <-ping.C:
@@ -271,6 +275,8 @@ var statusOf = []struct {
 }{
 	{account.ErrNoSession, http.StatusUnauthorized},
 	{account.ErrLogin, http.StatusForbidden},
+	{account.ErrPassword, http.StatusForbidden},
+	{account.ErrRecovery, http.StatusForbidden},
 	{account.ErrTooMany, http.StatusTooManyRequests},
 	{account.ErrUsernameTaken, http.StatusConflict},
 	{game.ErrCompanyNameTaken, http.StatusConflict},

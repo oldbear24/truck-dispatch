@@ -74,8 +74,8 @@ func (s *server) signUp(w http.ResponseWriter, r *http.Request) {
 	if !read(w, r, &in) {
 		return
 	}
-	token, err := s.accounts.SignUp(r.Context(), in, s.clientIP(r))
-	s.welcome(w, r, token, err)
+	token, code, err := s.accounts.SignUp(r.Context(), in, s.clientIP(r))
+	s.welcome(w, r, token, code, err)
 }
 
 func (s *server) signIn(w http.ResponseWriter, r *http.Request) {
@@ -87,10 +87,11 @@ func (s *server) signIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token, err := s.accounts.SignIn(r.Context(), in.Username, in.Password, s.clientIP(r))
-	s.welcome(w, r, token, err)
+	s.welcome(w, r, token, "", err)
 }
 
-func (s *server) welcome(w http.ResponseWriter, r *http.Request, token string, err error) {
+// welcome signs a player in. The recovery code is empty unless it is new.
+func (s *server) welcome(w http.ResponseWriter, r *http.Request, token, code string, err error) {
 	if err != nil {
 		reply(w, r, nil, err)
 		return
@@ -99,7 +100,10 @@ func (s *server) welcome(w http.ResponseWriter, r *http.Request, token string, e
 	if err == nil {
 		s.setSession(w, r, token, sessionAge)
 	}
-	reply(w, r, me, err)
+	reply(w, r, struct {
+		account.Me
+		RecoveryCode string `json:"recoveryCode,omitempty"`
+	}{me, code}, err)
 }
 
 func (s *server) signOut(w http.ResponseWriter, r *http.Request) {

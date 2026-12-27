@@ -15,12 +15,13 @@ type subscriber struct {
 	mu        sync.Mutex
 	pending   map[int64]struct{}
 	signal    chan struct{}
+	ended     chan struct{} // closed by end
 }
 
 func newHub() *hub { return &hub{subs: map[*subscriber]struct{}{}} }
 
 func (h *hub) subscribe(companyID int64) *subscriber {
-	s := &subscriber{companyID: companyID, pending: map[int64]struct{}{}, signal: make(chan struct{}, 1)}
+	s := &subscriber{companyID: companyID, pending: map[int64]struct{}{}, signal: make(chan struct{}, 1), ended: make(chan struct{})}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.subs[s] = struct{}{}
@@ -31,6 +32,19 @@ func (h *hub) unsubscribe(s *subscriber) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	delete(h.subs, s)
+}
+
+// end closes the live connections of a company, after its player's sessions have
+// ended.
+func (h *hub) end(companyID int64) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for s := range h.subs {
+		if s.companyID == companyID {
+			delete(h.subs, s)
+			close(s.ended)
+		}
+	}
 }
 
 // changed tells everyone about a truck.
