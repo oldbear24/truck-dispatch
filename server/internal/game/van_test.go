@@ -250,6 +250,37 @@ func TestVanTakesANextLoad(t *testing.T) {
 	}
 }
 
+// The server is down from the middle of a trip until long after the next one.
+func TestDowntimeAcrossTripsOfTheVan(t *testing.T) {
+	w := newVanWorld(t)
+	first := Order{TruckID: van, FreightID: w.errand(w.main("prague"), kladno, 60*sim.Euro, day, 2*day)}
+	profit := w.quote(first).Profit
+	if err := w.Dispatch(t.Context(), w.ours, first, keyA); err != nil {
+		t.Fatal(err)
+	}
+	second := w.errand(kladno, ricany, 70*sim.Euro, day, 2*day)
+	q := w.quote(Order{TruckID: van, FreightID: second, Next: true})
+	if err := w.Book(t.Context(), w.ours, van, second, keyB); err != nil {
+		t.Fatal(err)
+	}
+	w.clock.advance(10 * day)
+	w.start(w.db)
+	w.router = nil
+	if err := w.processDue(); err != nil {
+		t.Fatal(err)
+	}
+	if k := w.vehicle(van); k.PlaceID == nil || *k.PlaceID != ricany || w.cash() != sim.StartCapital+profit+q.Profit {
+		t.Errorf("van = %+v and balance %d, want both trips paid as quoted", k, w.cash())
+	}
+	if trips := w.finished(); len(trips) != 2 || trips[0].ArrivedAt != q.ArrivesAt || trips[1].ArrivedAt != q.DepartsAt || trips[0].Late {
+		t.Errorf("trips = %+v, quoted %+v", trips, q)
+	}
+	w.wantErrandAt(ricany)
+	if n := w.count(`SELECT count(*) FROM game_event WHERE attempts > 0`); n != 0 {
+		t.Errorf("%d events failed", n)
+	}
+}
+
 // vanRouter knows different roads for vans.
 type vanRouter struct{ fakeRouter }
 

@@ -1,3 +1,5 @@
+-- What grandfather left: an old van, a customer who still waits, and letters.
+
 -- Vehicles of several types. The game rules say what a type can carry, which
 -- roads are open to it and what it costs. The name is what players call it.
 ALTER TABLE truck
@@ -33,3 +35,12 @@ ALTER TABLE freight
     -- The training trip of one company, which nobody else may see. It is null for
     -- all other freight.
     ADD COLUMN training_for bigint UNIQUE REFERENCES company;
+
+-- Letters that a company has received. The server knows the texts.
+CREATE TABLE letter (
+    company_id bigint NOT NULL REFERENCES company,
+    id         text NOT NULL,
+    at         timestamptz NOT NULL,
+    read_at    timestamptz,
+    PRIMARY KEY (company_id, id) -- each letter comes once
+);

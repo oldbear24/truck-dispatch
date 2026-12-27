@@ -60,6 +60,8 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/market", s.signedIn(s.market))
 	mux.HandleFunc("GET /api/notebook", s.signedIn(s.notebook))
 	mux.HandleFunc("GET /api/finance", s.signedIn(s.finance))
+	mux.HandleFunc("GET /api/letters", s.signedIn(s.letters))
+	mux.HandleFunc("POST /api/letters/{id}/read", s.signedIn(s.readLetter))
 	mux.HandleFunc("GET /api/live", s.signedIn(s.live))
 	mux.HandleFunc("/api/", http.NotFound)
 	mux.HandleFunc("GET /tiles/region.pmtiles", func(w http.ResponseWriter, r *http.Request) {
@@ -138,6 +140,19 @@ func (s *server) finance(w http.ResponseWriter, r *http.Request, me account.Me) 
 	reply(w, r, f, err)
 }
 
+func (s *server) letters(w http.ResponseWriter, r *http.Request, me account.Me) {
+	letters, err := s.game.Letters(r.Context(), me.Company.ID)
+	reply(w, r, letters, err)
+}
+
+func (s *server) readLetter(w http.ResponseWriter, r *http.Request, me account.Me) {
+	err := s.game.ReadLetter(r.Context(), me.Company.ID, r.PathValue("id"))
+	if err == nil {
+		s.hub.changedFor(me.Company.ID, noTruck) // other devices show the number, too
+	}
+	reply(w, r, struct{}{}, err)
+}
+
 var uuid = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 
 func (s *server) dispatch(w http.ResponseWriter, r *http.Request, me account.Me) {
@@ -172,9 +187,10 @@ func (s *server) cancelBooking(w http.ResponseWriter, r *http.Request, me accoun
 }
 
 type liveMessage struct {
-	Now     int64            `json:"now"`
-	Balance sim.Money        `json:"balance"` // of the player's own company
-	Trucks  []game.TruckView `json:"trucks"`
+	Now           int64            `json:"now"`
+	Balance       sim.Money        `json:"balance"`       // of the player's own company
+	UnreadLetters int              `json:"unreadLetters"` // the same
+	Trucks        []game.TruckView `json:"trucks"`        // empty if only something else has changed
 }
 
 // live sends all trucks once, then each truck again whenever it changes. It
@@ -229,7 +245,11 @@ func (s *server) sendTrucks(ctx context.Context, conn *websocket.Conn, companyID
 	if err != nil {
 		return err
 	}
-	return wsjson.Write(ctx, conn, liveMessage{Now: s.game.Now().UnixMilli(), Balance: balance, Trucks: trucks})
+	unread, err := s.game.UnreadLetters(ctx, companyID)
+	if err != nil {
+		return err
+	}
+	return wsjson.Write(ctx, conn, liveMessage{Now: s.game.Now().UnixMilli(), Balance: balance, UnreadLetters: unread, Trucks: trucks})
 }
 
 func pingWithin(ctx context.Context, conn *websocket.Conn, d time.Duration) error {

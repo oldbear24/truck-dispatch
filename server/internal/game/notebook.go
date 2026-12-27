@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+	"github.com/oldbear24/truck-dispatch/server/internal/story"
 )
 
 // CityNotes is what a company knows about a city from its own visits. At least
@@ -38,16 +39,22 @@ func (g *Game) recordVisit(ctx context.Context, tx pgx.Tx, companyID int64, city
 	return err
 }
 
-// recordArrival notes the visit at the end of a trip. A trip within a city is
-// none, because the vehicle never left.
+// recordArrival notes the visit at the end of a trip, and brings a letter if it
+// is the first one to another city than the home city. A trip within a city is
+// no visit, because the vehicle never left.
 func (g *Game) recordArrival(ctx context.Context, tx pgx.Tx, tripID int64) error {
 	var companyID int64
-	var from, city string
+	var home, from, city string
 	var at time.Time
-	if err := tx.QueryRow(ctx, `SELECT k.company_id, t.from_city, t.to_city, t.arrives_at
-		FROM trip t JOIN truck k ON k.id = t.truck_id WHERE t.id = $1`, tripID).
-		Scan(&companyID, &from, &city, &at); err != nil || from == city {
+	if err := tx.QueryRow(ctx, `SELECT c.id, c.home_city, t.from_city, t.to_city, t.arrives_at
+		FROM trip t JOIN truck k ON k.id = t.truck_id JOIN company c ON c.id = k.company_id WHERE t.id = $1`, tripID).
+		Scan(&companyID, &home, &from, &city, &at); err != nil || from == city {
 		return err
+	}
+	if city != home {
+		if err := send(ctx, tx, companyID, story.FirstCity, at); err != nil {
+			return err
+		}
 	}
 	return g.recordVisit(ctx, tx, companyID, city, &tripID, at)
 }

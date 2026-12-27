@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+	"github.com/oldbear24/truck-dispatch/server/internal/story"
 )
 
 const segmentEnd = "segment_end"
@@ -155,19 +156,27 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 // endSegment moves a trip to its next stage, or completes it. It returns the
 // truck that changed, or 0 when the event was already applied.
 func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (int64, error) {
-	var truckID int64
+	var truckID, companyID int64
 	var state string
 	var current int
-	if err := tx.QueryRow(ctx, `SELECT truck_id, state, current_seq FROM trip WHERE id = $1 FOR UPDATE`, p.TripID).
-		Scan(&truckID, &state, &current); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT t.truck_id, k.company_id, t.state, t.current_seq
+		FROM trip t JOIN truck k ON k.id = t.truck_id WHERE t.id = $1 FOR UPDATE OF t`, p.TripID).
+		Scan(&truckID, &companyID, &state, &current); err != nil {
 		return 0, fmt.Errorf("trip %d: %w", p.TripID, err)
 	}
 	if state != "active" || current != p.Seq {
 		return 0, nil
 	}
-	var endsAt time.Time
-	err := tx.QueryRow(ctx, `SELECT ends_at FROM trip_segment WHERE trip_id = $1 AND seq = $2`, p.TripID, p.Seq+1).Scan(&endsAt)
+	var kind string
+	var startsAt, endsAt time.Time
+	err := tx.QueryRow(ctx, `SELECT kind, starts_at, ends_at FROM trip_segment WHERE trip_id = $1 AND seq = $2`, p.TripID, p.Seq+1).
+		Scan(&kind, &startsAt, &endsAt)
 	if err == nil {
+		if kind == string(sim.Rest) {
+			if err := send(ctx, tx, companyID, story.FirstRest, startsAt); err != nil {
+				return 0, err
+			}
+		}
 		if _, err := tx.Exec(ctx, `UPDATE trip SET current_seq = $2 WHERE id = $1`, p.TripID, p.Seq+1); err != nil {
 			return 0, err
 		}
@@ -194,7 +203,7 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 	if err := g.startNext(ctx, tx, truckID); err != nil {
 		return 0, err
 	}
-	return truckID, endTraining(ctx, tx, truckID)
+	return truckID, endTraining(ctx, tx, companyID)
 }
 
 // settle books what a finished trip earned and cost.
@@ -208,14 +217,20 @@ func (g *Game) settle(ctx context.Context, tx pgx.Tx, tripID int64) error {
 		Scan(&companyID, &arrived, &fuel, &tolls, &wages, &upkeep, &reward, &due); err != nil {
 		return err
 	}
+	var paid sim.Money
 	if reward != nil {
-		paid := sim.Payment(sim.Money(*reward), lateness(g.clock, arrived, *due))
+		paid = sim.Payment(sim.Money(*reward), lateness(g.clock, arrived, *due))
 		if err := book(ctx, tx, companyID, arrived, "freight", &tripID, entry{"freight", paid}); err != nil {
 			return err
 		}
 	}
 	if fuel+tolls+wages+upkeep == 0 {
 		return nil // started before version 0.3.0
+	}
+	if paid < sim.Money(fuel+tolls+wages+upkeep) {
+		if err := send(ctx, tx, companyID, story.FirstLoss, arrived); err != nil {
+			return err
+		}
 	}
 	return book(ctx, tx, companyID, arrived, "trip_costs", &tripID, entry{"fuel", sim.Money(-fuel)}, entry{"tolls", sim.Money(-tolls)},
 		entry{"wages", sim.Money(-wages)}, entry{"upkeep", sim.Money(-upkeep)})

@@ -10,6 +10,9 @@ type hub struct {
 	subs map[*subscriber]struct{}
 }
 
+// noTruck stands for a change of something else in the live data of a company.
+const noTruck = 0
+
 type subscriber struct {
 	companyID int64
 	mu        sync.Mutex

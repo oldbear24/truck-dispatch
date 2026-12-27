@@ -15,6 +15,7 @@ import (
 
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+	"github.com/oldbear24/truck-dispatch/server/internal/story"
 )
 
 var (
@@ -79,6 +80,9 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 	}
 	if err := g.offerTrainings(ctx); err != nil {
 		return nil, fmt.Errorf("offer training trips: %w", err)
+	}
+	if err := g.sendFirstLetters(ctx); err != nil {
+		return nil, fmt.Errorf("send letters: %w", err)
 	}
 	return g, nil
 }
@@ -396,13 +400,20 @@ func (g *Game) depart(ctx context.Context, tx pgx.Tx, truckID int64, p plan, key
 			return err
 		}
 	}
-	if _, err := tx.Exec(ctx, `UPDATE truck SET city_id = NULL, place_id = NULL WHERE id = $1`, truckID); err != nil {
+	var companyID int64
+	if err := tx.QueryRow(ctx, `UPDATE truck SET city_id = NULL, place_id = NULL WHERE id = $1 RETURNING company_id`, truckID).Scan(&companyID); err != nil {
 		return err
 	}
 	if err := schedule(ctx, tx, time.UnixMilli(segments[0].EndsAt), segmentEnd, segmentEndPayload{tripID, 0}); err != nil {
 		return err
 	}
-	return g.welcomeVan(ctx, tx, p)
+	if err := g.welcomeVan(ctx, tx, p); err != nil {
+		return err
+	}
+	if p.segments[0].Kind == sim.Rest { // the driver is too tired to load
+		return send(ctx, tx, companyID, story.FirstRest, p.departs)
+	}
+	return nil
 }
 
 func alreadyDispatched(ctx context.Context, q querier, o Order, key string) (bool, error) {
