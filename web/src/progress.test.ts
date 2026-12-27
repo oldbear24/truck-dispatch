@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newKey, type RoutePoint, type Segment } from './api';
-import { drivenAt, splitRoute, stageAt } from './progress';
+import { drivenAt, positionOn, splitRoute, stageAt } from './progress';
 
 const stages: Segment[] = [
   { kind: 'load', startsAt: 0, endsAt: 10, driveFrom: 0, driveTo: 0 },
@@ -24,16 +24,14 @@ describe('position on the route', () => {
   const route: RoutePoint[] = [[14, 50, 0], [15, 50, 50], [15, 52, 100]];
 
   it('interpolates by driving time and joins both parts at the truck', () => {
-    const { position, behind, ahead } = splitRoute(route, 75);
-    expect(position).toEqual([15, 51]);
+    const { behind, ahead } = splitRoute(route, 75);
+    expect(positionOn(route, 75)).toEqual([15, 51]);
     expect(behind).toEqual([[14, 50], [15, 50], [15, 51]]);
     expect(ahead).toEqual([[15, 51], [15, 52]]);
   });
 
   it('stays on the route at and beyond both ends', () => {
-    expect(splitRoute(route, 0).position).toEqual([14, 50]);
-    expect(splitRoute(route, 50).position).toEqual([15, 50]);
-    expect(splitRoute(route, 500).position).toEqual([15, 52]);
+    expect([0, 50, 500].map((t) => positionOn(route, t))).toEqual([[14, 50], [15, 50], [15, 52]]);
   });
 });
 

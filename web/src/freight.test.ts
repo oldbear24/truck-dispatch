@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Freight, Quote } from './api';
-import { cargoName, payPerKm, sortFreight, waitingByCity, warnings, whyLoss } from './freight';
+import { cargoName, payPerKm, sortFreight, warnings, whyLoss } from './freight';
 
 const offer = (id: number, from: string, to: string, km: number, euros: number): Freight =>
   ({ id, from, to, cargo: 'steel', tonnes: 20, reward: euros * 100, meters: km * 1000, routeId: null, expiresAt: 0, dueAt: 0 });
@@ -29,13 +29,6 @@ describe('the freight list', () => {
     const better = offer(4, 'prague', 'kiel', 700, 1200);
     expect(sorted([kiel, better], 'destination')).toEqual([4, 1]);
     expect(sorted([kiel, better], 'distance')).toEqual([4, 1]);
-  });
-
-  it('counts what waits in each city', () => {
-    const cities = waitingByCity([kiel, plzen, offer(5, 'kiel', 'prague', 700, 1400)]);
-    expect(cities.get('prague')).toEqual({ count: 2, best: 200 });
-    expect(cities.get('kiel')).toEqual({ count: 1, best: 200 });
-    expect(cities.has('brno')).toBe(false);
   });
 
   it('writes cargo in plain words', () => {

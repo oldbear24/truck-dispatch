@@ -25,22 +25,6 @@ export function sortFreight(offers: Freight[], by: Sorting, cityName: (id: strin
   return offers.toSorted((a, b) => compare[by](a, b) || payPerKm(b) - payPerKm(a) || a.id - b.id);
 }
 
-export interface Waiting {
-  count: number;
-  /** The best pay per kilometre, in cents. */
-  best: number;
-}
-
-/** What waits in each city. Cities without an offer are missing. */
-export function waitingByCity(offers: Freight[]): Map<string, Waiting> {
-  const cities = new Map<string, Waiting>();
-  for (const f of offers) {
-    const old = cities.get(f.from);
-    cities.set(f.from, { count: (old?.count ?? 0) + 1, best: Math.max(old?.best ?? 0, payPerKm(f)) });
-  }
-  return cities;
-}
-
 /** What a player should know before sending the truck. */
 export function warnings(quote: Quote, isEmpty: boolean): string[] {
   if (isEmpty) return ['Nobody pays for an empty trip.'];

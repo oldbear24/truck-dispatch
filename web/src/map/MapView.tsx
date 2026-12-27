@@ -1,0 +1,160 @@
+import { LngLatBounds, Map as MapLibre, addProtocol, setWorkerUrl } from 'maplibre-gl';
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+import { Protocol } from 'pmtiles';
+import { type ReactNode, type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { type City, isMapReady } from '../api';
+import { Icon } from '../desk/Icon';
+import { isCalm } from '../desk/motion';
+import { type LngLat, addRoads, styleFor } from './style';
+
+setWorkerUrl(workerUrl);
+addProtocol('pmtiles', new Protocol().tile);
+
+/** A part of the map in pixels from its top left corner. */
+export interface View { left: number; top: number; right: number; bottom: number }
+
+export interface Camera {
+  /** Shows all cities, unless the player has chosen another part of the map. */
+  settle: () => void;
+  show: (road: LngLat[]) => void;
+  /** The same, but only if a part of the road is out of sight. */
+  reveal: (road: LngLat[]) => void;
+  goTo: (at: LngLat) => void;
+}
+
+interface Props {
+  ref?: Ref<Camera>;
+  cities: City[];
+  /** The part that no window covers. */
+  free: View;
+  className?: string;
+  /** The player moves the map by hand. */
+  onMoved?: () => void;
+  /** What stands on the map. */
+  children: (map: MapLibre) => ReactNode;
+}
+
+/** The map. Until the server has prepared its background, everything of the game is shown on plain land. */
+export function MapView(props: Props) {
+  const hasTiles = useMapReady();
+  return hasTiles === undefined ? <div className="map-area" /> : <Surface key={String(hasTiles)} hasTiles={hasTiles} {...props} />;
+}
+
+function Surface({ hasTiles, ref, cities, free, className = '', onMoved, children }: Props & { hasTiles: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const latest = useRef({ free, onMoved });
+  latest.current = { free, onMoved };
+  const [map, setMap] = useState<MapLibre | null>(null);
+  /** So far out that all names would not fit. */
+  const [isFar, setIsFar] = useState(false);
+
+  useEffect(() => {
+    const m = new MapLibre({
+      container: box.current!, bounds: boundsOf(cities.map((c) => [c.lon, c.lat])), fitBoundsOptions: { padding: around(box.current!, latest.current.free) },
+      minZoom: 3.5, maxZoom: 16, dragRotate: false, style: styleFor(hasTiles, cities), attributionControl: { compact: true },
+    });
+    m.touchZoomRotate.disableRotation();
+    m.keyboard.disableRotation();
+    m.on('dragstart', () => latest.current.onMoved?.());
+    // Not "load", which waits for every tile.
+    m.once('style.load', () => {
+      addRoads(m);
+      const look = () => setIsFar(m.getZoom() < 4.7);
+      m.on('zoom', look);
+      look();
+      setMap(m);
+    });
+    return () => {
+      setMap(null);
+      m.remove();
+    };
+  }, [cities, hasTiles]);
+
+  const camera = useMemo(() => map && cameraOf(map, cities, () => latest.current.free), [map, cities]);
+  useImperativeHandle(ref, () => camera ?? { settle() {}, show() {}, reveal() {}, goTo() {} }, [camera]);
+
+  return (
+    <div className={`map-area ${className}${isFar ? ' is-far' : ''}`}>
+      <div ref={box} className="map" role="region" aria-label="Map of trucks and cities" />
+      {map && children(map)}
+      {map && camera && (
+        <div className="map-tools" role="group" aria-label="Map">
+          <button type="button" className="tool" aria-label="Zoom in" onClick={() => map.zoomIn({ animate: !isCalm() })}><Icon name="in" /></button>
+          <button type="button" className="tool" aria-label="Zoom out" onClick={() => map.zoomOut({ animate: !isCalm() })}><Icon name="out" /></button>
+          <button type="button" className="tool" aria-label="Show all cities" title="Show all cities" onClick={() => { onMoved?.(); camera.home(); }}><Icon name="home" /></button>
+        </div>
+      )}
+      {!hasTiles && <p className="map-pending" role="status">The server is still preparing the map. It appears here as soon as it is ready.</p>}
+    </div>
+  );
+}
+
+function cameraOf(map: MapLibre, cities: City[], free: () => View): Camera & { home: () => void } {
+  const box = map.getContainer();
+  let isTouched = false;
+  map.on('movestart', (e) => { isTouched ||= Boolean(e.originalEvent); });
+  const fit = (points: LngLat[], maxZoom: number, padding = around(box, free())) =>
+    map.fitBounds(boundsOf(points), { padding, maxZoom, animate: !isCalm(), duration: 700, linear: true });
+  const home = () => {
+    isTouched = false;
+    fit(cities.map((c) => [c.lon, c.lat]), 9);
+  };
+  const show = (road: LngLat[]) => {
+    const { left, right } = free();
+    const padding = around(box, free());
+    // The large sign of the destination hangs to the right of its city.
+    if (road.length > 1 && road.at(-1)![0] > road[0]![0]) padding.right = box.clientWidth - right + Math.min(200, (right - left) * 0.42);
+    fit(road, 8, padding);
+  };
+  return {
+    home,
+    settle: () => { if (!isTouched) home(); },
+    show,
+    reveal: (road) => {
+      const { left, top, right, bottom } = free();
+      const isSeen = road.every((p) => {
+        const { x, y } = map.project(p);
+        return x > left + 12 && x < right - 24 && y > top + 12 && y < bottom - 12;
+      });
+      if (!isSeen) show(road);
+    },
+    goTo: (center) => {
+      isTouched = true;
+      const { x, y } = middle(free());
+      map.easeTo({ center, zoom: Math.max(map.getZoom(), 7), offset: [x - box.clientWidth / 2, y - box.clientHeight / 2], duration: 600, animate: !isCalm() });
+    },
+  };
+}
+
+/** Undefined until the first answer, then checks again until the map exists. */
+function useMapReady(): boolean | undefined {
+  const [isReady, setIsReady] = useState<boolean>();
+  useEffect(() => {
+    let timer: number | undefined;
+    let isGone = false;
+    const check = async () => {
+      const ok = await isMapReady();
+      if (isGone) return;
+      setIsReady(ok);
+      if (!ok) timer = window.setTimeout(check, 10_000);
+    };
+    check();
+    return () => {
+      isGone = true;
+      clearTimeout(timer);
+    };
+  }, []);
+  return isReady;
+}
+
+const boundsOf = (points: LngLat[]) => points.reduce((b, p) => b.extend(p), new LngLatBounds());
+export const middle = (v: View) => ({ x: (v.left + v.right) / 2, y: (v.top + v.bottom) / 2 });
+
+/** Keeps cities and their names inside the free part of the map. */
+function around(box: HTMLElement, free: View) {
+  const isNarrow = free.right - free.left < 500;
+  return {
+    left: free.left + (isNarrow ? 24 : 48), right: box.clientWidth - free.right + (isNarrow ? 84 : 120),
+    top: free.top + 88, bottom: box.clientHeight - free.bottom + (isNarrow ? 36 : 76),
+  };
+}

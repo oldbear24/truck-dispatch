@@ -59,6 +59,7 @@
 .dock-after { grid-column: 3; display: flex; gap: 0.75rem; justify-content: flex-end; align-items: center; }
 .game-time { font: 650 1.0625rem/1.25 var(--plate); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .game-time span { display: block; font: 400 0.875rem/1.25 var(--text); color: var(--haze); }
+.sign-out { white-space: nowrap; }
 .dock h1.brand { font-size: 1.5rem; color: var(--headlight); }
 
 .switches { display: flex; gap: 2px; padding: 3px; background: #0e151c; border-radius: 0.75rem; }
@@ -86,7 +87,7 @@
 
 @media (max-width: 68rem) {
   .switch { width: 4.125rem; }
-  .dock { gap: 0.75rem; }
+  .dock { grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.75rem; }
 }
 
 @media (max-width: 45rem) {

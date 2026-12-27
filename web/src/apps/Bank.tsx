@@ -1,0 +1,51 @@
+import { useRef } from 'react';
+import { type Cost, type Transaction, getFinance } from '../api';
+import { useCityName } from '../cities';
+import { exactMoney, moneyChange, past } from '../format';
+import { costName } from '../freight';
+import { useLoaded } from '../hooks/useLoaded';
+import { Trouble } from './Trouble';
+
+const kindName: Record<Transaction['kind'], string> = { capital: 'Start capital', freight: 'Paid freight', trip_costs: 'Trip costs' };
+
+/** The bank account: what came in, what went out and what for. The live balance also tells when there is something new. */
+export function Bank({ balance }: { balance: number | null }) {
+  const { data, error, reload } = useLoaded(getFinance, balance);
+  const known = useRef<number | null>(null);
+  if (data) known.current ??= data.transactions[0]?.id ?? 0;
+  const now = balance ?? data?.balance;
+  return (
+    <>
+      {now !== undefined && <p className={now < 0 ? 'total is-bad' : 'total'}>{now < 0 && <small>Overdrawn</small>}{exactMoney(now)}</p>}
+      {now !== undefined && now < 0 && (
+        <p className="notice">Your account is overdrawn. Paid trips are always possible, but the bank soon stops paying for empty ones.</p>
+      )}
+      <h3>Statement</h3>
+      {error && <Trouble what="The statement" isOld={data !== null} error={error} onRetry={reload} />}
+      {!data && !error && <p className="hint" role="status">Loading the statement…</p>}
+      {data?.transactions.length === 0 && <p className="hint">Nothing yet. Your first paid trip appears here.</p>}
+      {data && (
+        <ol className="statement">
+          {data.transactions.map((t) => <Line key={t.id} transaction={t} isNew={t.id > known.current!} />)}
+        </ol>
+      )}
+      {data && data.transactions.length >= 100 && <p className="hint">Only the latest 100 transactions are shown.</p>}
+    </>
+  );
+}
+
+function Line({ transaction: t, isNew }: { transaction: Transaction; isNew: boolean }) {
+  const cityName = useCityName();
+  return (
+    <li className={isNew ? 'is-new' : undefined}>
+      <span className="what">{kindName[t.kind]}</span>
+      <span className="amount">{moneyChange(t.amount)}</span>
+      {t.from && t.to && <span className="lane">{cityName(t.from)} to {cityName(t.to)}</span>}
+      {t.kind === 'trip_costs' && (
+        <ul>{(Object.keys(costName) as Cost[]).map((c) => <li key={c}>{costName[c]} {exactMoney(-(t.parts[c] ?? 0))}</li>)}</ul>
+      )}
+      <span className="when">{past(t.at)}</span>
+      <span className="after">Balance {exactMoney(t.balance)}</span>
+    </li>
+  );
+}

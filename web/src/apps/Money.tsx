@@ -1,0 +1,44 @@
+import type { Cost, Costs } from '../api';
+import { clock, duration, exactMoney } from '../format';
+import { costName } from '../freight';
+
+export const resultName = (profit: number) => (profit < 0 ? 'Loss' : 'Profit');
+
+/** The deadline, and whether the truck keeps it. */
+export function Due({ dueAt, arrivesAt }: { dueAt: number; arrivesAt: number }) {
+  const spare = dueAt - arrivesAt;
+  return <>{clock(dueAt)}, {spare < 0 ? <strong className="is-bad">{duration(-spare)} late</strong> : `${duration(spare)} to spare`}</>;
+}
+
+interface Props {
+  caption: string;
+  /** Null for an empty trip. */
+  reward: number | null;
+  penalty: number;
+  costs: Costs;
+  profit: number;
+}
+
+/** Everything a trip earns and costs. The lines add up to the last one. */
+export function Breakdown({ caption, reward, penalty, costs, profit }: Props) {
+  return (
+    <table className="breakdown">
+      <caption>{caption}</caption>
+      <tbody>
+        {reward !== null && <tr><th scope="row">Freight</th><td>{exactMoney(reward)}</td></tr>}
+        {reward !== null && penalty > 0 && (
+          <tr className="is-bad"><th scope="row">Late penalty, {Math.round((penalty / reward) * 100)} %</th><td>{exactMoney(-penalty)}</td></tr>
+        )}
+        {(Object.keys(costName) as Cost[]).map((c) => (
+          <tr key={c}><th scope="row">{costName[c]}</th><td>{exactMoney(-costs[c])}</td></tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr className={profit < 0 ? 'is-bad' : undefined}>
+          <th scope="row">{resultName(profit)}</th>
+          <td>{exactMoney(profit)}</td>
+        </tr>
+      </tfoot>
+    </table>
+  );
+}
