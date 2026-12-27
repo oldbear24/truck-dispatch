@@ -471,6 +471,13 @@ export interface Letter {
   read: boolean;
 }
 
+export type GoalId = 'delivery' | 'other_city' | 'next_load' | 'cities' | 'earnings';
+
+/** Mirrors goals.go. One of the first things that a new player tries. It is done when now has reached of. */
+export interface Goal { id: GoalId; now: number; of: number }
+
+export const getGoals = () => request<Goal[]>('/api/goals');
+
 /** What the company has received, the latest first. */
 export const getLetters = () => request<Letter[]>('/api/letters');
 export const readLetter = (id: string) => request<unknown>(`/api/letters/${id}/read`, {});

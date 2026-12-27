@@ -49,6 +49,7 @@ func TestSite(t *testing.T) {
 		{"market without a session", "GET", "/api/market", "", 401, "sign in first"},
 		{"notebook without a session", "GET", "/api/notebook", "", 401, "sign in first"},
 		{"statement without a session", "GET", "/api/finance", "", 401, "sign in first"},
+		{"goals without a session", "GET", "/api/goals", "", 401, "sign in first"},
 		{"live data without a session", "GET", "/api/live", "", 401, "sign in first"},
 		{"own data without a session", "GET", "/api/me", "", 401, "sign in first"},
 		{"news without a session", "GET", "/api/news", "", 401, "sign in first"},

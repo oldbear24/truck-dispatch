@@ -64,6 +64,7 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/market", s.signedIn(s.market))
 	mux.HandleFunc("GET /api/notebook", s.signedIn(s.notebook))
 	mux.HandleFunc("GET /api/finance", s.signedIn(s.finance))
+	mux.HandleFunc("GET /api/goals", s.signedIn(s.goals))
 	mux.HandleFunc("GET /api/letters", s.signedIn(s.letters))
 	mux.HandleFunc("POST /api/letters/{id}/read", s.signedIn(s.readLetter))
 	mux.HandleFunc("GET /api/live", s.signedIn(s.live))
@@ -134,6 +135,11 @@ func (s *server) notebook(w http.ResponseWriter, r *http.Request, me account.Me)
 func (s *server) finance(w http.ResponseWriter, r *http.Request, me account.Me) {
 	f, err := s.game.Finance(r.Context(), me.Company.ID)
 	reply(w, r, f, err)
+}
+
+func (s *server) goals(w http.ResponseWriter, r *http.Request, me account.Me) {
+	goals, err := s.game.Goals(r.Context(), me.Company.ID)
+	reply(w, r, goals, err)
 }
 
 func (s *server) letters(w http.ResponseWriter, r *http.Request, me account.Me) {

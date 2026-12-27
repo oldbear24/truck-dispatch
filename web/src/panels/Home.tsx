@@ -7,6 +7,7 @@ import { type Almanac, type Letter, type Me, type Truck, getTrips } from '../api
 import { useCityName, useNames, usePlaceName } from '../cities';
 import { cityOf } from '../fleet';
 import { clock } from '../format';
+import { GoalsCard } from '../goals/GoalsCard';
 import { useLoaded } from '../hooks/useLoaded';
 import type { Market } from '../hooks/useMarket';
 import { useSize } from '../hooks/useSize';
@@ -138,6 +139,7 @@ function Cards({ me, serverNews, unreadLetters, absence, fleet, market, balance,
           })}
         </ul>
       </section>
+      {!step && <GoalsCard trigger={balance} />}
       <section className="card">
         <h2>Lately</h2>
         {error && <Trouble what="The list" isOld={trips !== null} error={error} onRetry={reload} />}
