@@ -1,17 +1,19 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { type Freight, type Order, Refused, type Truck, bookNext, getQuote, newKey, sendTruck } from '../api';
-import { useCityName } from '../cities';
+import { useCityName, useNames } from '../cities';
 import { type Fit, bestTruck, canTake, fitOf } from '../fleet';
 import { clock, duration, kilometres, money, perKm } from '../format';
-import { cargoName, payPerKm, warnings } from '../freight';
+import { goodsText, payPerKm, warnings } from '../freight';
 import { useLoaded } from '../hooks/useLoaded';
 import { type Drive, driveOf, mainMeters } from '../legs';
 import { Link } from '../Link';
 import { RoadMap } from '../map/RoadMap';
+import { isLocal, loadEnds, tripEnds } from '../names';
 import type { Notes } from '../notebook';
 import { fitText } from '../text';
-import { TruckSign } from '../TruckSign';
+import { TruckSign, VehicleName } from '../TruckSign';
+import { typeName } from '../vehicles';
 import { Breakdown, Due, resultName } from './Money';
 import { Seen } from './Notebook';
 import { Approach, Ends } from './Places';
@@ -40,6 +42,7 @@ interface Props {
 export function Plan(props: Props) {
   const { order, truckId, fleet, notes, onPlan } = props;
   const cityName = useCityName();
+  const names = useNames();
   const freight = 'freight' in order ? order.freight : null;
   const [isSending, setIsSending] = useState(false);
   // Another truck may become a better choice, but the plan must not change under the player's hand.
@@ -53,12 +56,15 @@ export function Plan(props: Props) {
   const from = freight?.from ?? truck.cityId;
   const to = freight ? freight.to : (order as { to: string }).to;
   const [foot, setFoot] = useState<HTMLElement | null>(null);
+  const ends = freight && loadEnds(names, freight);
+  // The others can never take this load, so nobody has to read about them.
+  const choices = freight ? fleet.filter((t) => t.type === freight.vehicle) : fleet;
 
   const sign = (
     <div className="sign">
-      <h2>{cityName(to)}</h2>
+      <h2>{ends?.to.name ?? cityName(to)}</h2>
       {freight && <p className="distance">{kilometres(freight.meters)}</p>}
-      <p className="detail">{[from && `from ${cityName(from)}`, !freight && 'without a load'].filter(Boolean).join(', ')}</p>
+      <p className="detail">{[ends ? `from ${ends.from.name}` : from && `from ${cityName(from)}`, freight ? `for a ${freight.vehicle}` : `in a ${truck.type}`, !freight && 'without a load'].filter(Boolean).join(', ')}</p>
     </div>
   );
   if (!isOpen) return <div className="scroll">{sign}<Gone /></div>;
@@ -67,23 +73,22 @@ export function Plan(props: Props) {
       <div className="scroll plan">
         <div className="plan-head">
           {sign}
-          {notes && <Seen city={to} notes={notes} />}
+          {notes && !(freight && isLocal(freight)) && <Seen city={to} notes={notes} />}
           <fieldset className="choose-truck">
-            <legend>Truck</legend>
-            {fleet.map((t) => (
+            <legend>{freight ? typeName[freight.vehicle] : 'Vehicle'}</legend>
+            {choices.map((t) => (
               <label key={t.id}>
                 <input type="radio" name="truck" className="sr-only" checked={t.id === truck.id} disabled={isSending} onChange={() => onPlan(order, t.id)} />
-                <TruckSign number={t.number} />
-                <span className="sr-only">Truck {t.number}, </span>
-                <span>{fitText(fits.get(t.id) ?? fitOf(t, order), t, order, cityName)}</span>
+                <TruckSign number={t.number} type={t.type} />
+                <span><b><VehicleName vehicle={t} /></b>: {fitText(fits.get(t.id) ?? fitOf(t, order), t, order, names)}</span>
               </label>
             ))}
           </fieldset>
         </div>
         {canTake(fit) ? <Trip key={`${truck.id}/${fit.kind}`} {...props} truck={truck} freight={freight} fit={fit} foot={foot} isSending={isSending} onSending={setIsSending} /> : (
           <>
-            <CannotTake fit={fit} truck={truck} freight={freight} hasOthers={fleet.length > 1} onPlan={onPlan} />
-            {from && from !== to && <div className="plan-side"><RoadMap from={from} to={to} legs={freight ? [driveOf(freight)] : []} /></div>}
+            <CannotTake fit={fit} truck={truck} freight={freight} hasOthers={choices.some((t) => t !== truck)} onPlan={onPlan} />
+            {from && (freight || from !== to) && <div className="plan-side"><RoadMap from={from} to={to} legs={freight ? [driveOf(freight)] : []} /></div>}
           </>
         )}
       </div>
@@ -114,7 +119,7 @@ interface TripProps extends Props {
 
 /** The plan of the server for one truck, and the button that makes it happen. */
 function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSending, onPlan, onDone, onRefused }: TripProps) {
-  const cityName = useCityName();
+  const names = useNames();
   const isNext = fit.kind === 'next';
   // Refreshed every minute, because a player who waits delivers later.
   const { data: quote, error: noQuote, reload } = useLoaded(() => getQuote(truck.id, order, isNext));
@@ -126,7 +131,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
   const warned = quote && !isRefused ? warnings(quote, !freight) : [];
   // Until the server has answered, only the road of the load is known.
   const legs: Drive[] = quote?.legs ?? (freight ? [driveOf(freight)] : []);
-  const instead = freight ? [] : paid.filter((f) => f.from === truck.cityId);
+  const instead = freight ? [] : paid.filter((f) => f.from === truck.cityId && f.vehicle === truck.type);
   useEffect(() => { if (isRefused) onRefused(); }, [isRefused, onRefused]);
 
   const send = async () => {
@@ -153,7 +158,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
         <div className="result">
           {quote && <p className={quote.profit < 0 ? 'is-bad' : undefined}><span>{resultName(quote.profit)}</span>{money(quote.profit)}</p>}
           <button type="button" className="action" disabled={!quote} aria-disabled={isSending} onClick={send}>
-            {isNext ? `Book for truck ${truck.number}` : freight ? `Send truck ${truck.number}` : `Drive truck ${truck.number} empty`}
+            {isNext ? `Book for ${truck.name}` : freight ? `Send ${truck.name}` : `Drive ${truck.name} empty`}
           </button>
         </div>
       )}
@@ -165,12 +170,12 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
       <div className="plan-facts">
         {isNext && (
           <p className="by-itself">
-            Truck {truck.number} is still on the road. This trip starts by itself {quote ? <>at <b>{clock(quote.departsAt)}</b></> : 'later'}, right after the truck arrives in {cityName(freight!.from)}. You do not have to be here.
+            {truck.name} is still on the road. This trip starts by itself {quote ? <>at <b>{clock(quote.departsAt)}</b></> : 'later'}, right after the {truck.type} arrives {truck.trip ? tripEnds(names, truck.trip).to.at : names.city(freight!.from)}. You do not have to be here.
           </p>
         )}
         <Approach legs={legs}>The load waits there. Nobody pays for this short drive, so the trip costs a little more.</Approach>
         <dl className="load">
-          {freight && <><dt>Cargo</dt><dd>{cargoName(freight.cargo)}, {freight.tonnes} t</dd></>}
+          {freight && <><dt>Cargo</dt><dd>{goodsText(freight.cargo, freight.tonnes)}</dd></>}
           <Ends legs={legs} />
           {quote && (
             <>
@@ -187,7 +192,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
             <h3>Or get paid for the same trip</h3>
             {instead.map((f) => (
               <button key={f.id} type="button" className="plain" onClick={() => onPlan({ freight: f }, truck.id)}>
-                {cargoName(f.cargo)}, {f.tonnes} t: {money(f.reward)}, {perKm(payPerKm(f))}
+                {goodsText(f.cargo, f.tonnes)}: {money(f.reward)}, {perKm(payPerKm(f))}
               </button>
             ))}
           </div>
@@ -206,25 +211,26 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
 /** The truck cannot do this from where it is. */
 function CannotTake({ fit, truck, freight, hasOthers, onPlan }: { fit: Fit; truck: Truck; freight: Freight | null; hasOthers: boolean } & Pick<Props, 'onPlan'>) {
   const cityName = useCityName();
-  const name = `Truck ${truck.number}`;
+  const name = truck.name;
   if (fit.kind === 'away' && freight) {
     return (
       <div className="plan-facts empty">
-        <p>{name} waits in {cityName(fit.city)}, but this load is in {cityName(freight.from)}. It has to drive there first, without pay.{hasOthers && ' Or choose another truck.'}</p>
+        <p>{name} waits in {cityName(fit.city)}, but this load is in {cityName(freight.from)}. It has to drive there first, without pay.{hasOthers && ` Or choose another ${truck.type}.`}</p>
         <button type="button" className="action" onClick={() => onPlan({ to: freight.from }, truck.id)}>Plan the empty trip</button>
       </div>
     );
   }
   const reasons: Partial<Record<Fit['kind'], string>> = {
-    taken: `${name} already has a next load. Cancel that one first, or wait until the truck has started it.`,
+    taken: `${name} already has a next load. Cancel that one first, or wait until the ${truck.type} has started it.`,
     elsewhere: `${name} is on its way to another city, so it cannot pick up this load.`,
     onRoad: `${name} is on the road. Only paid loads can be booked ahead, not empty trips.`,
     there: `${name} is already in this city.`,
+    wrongType: freight ? `${name} is a ${truck.type}, and this load is for a ${freight.vehicle}.` : '',
   };
   return (
     <div className="plan-facts empty">
-      <p>{reasons[fit.kind]}{hasOthers && ' Choose another truck.'}</p>
-      {fit.kind === 'taken' && <Link to={{ panel: 'trucks', truck: truck.id }} className="plain">Show truck {truck.number}</Link>}
+      <p>{reasons[fit.kind]}{hasOthers ? ` Choose ${fit.kind === 'wrongType' ? `a ${fit.needs}` : 'another vehicle'}.` : fit.kind === 'wrongType' && ` You do not have a ${fit.needs}.`}</p>
+      {fit.kind === 'taken' && <Link to={{ panel: 'trucks', truck: truck.id }} className="plain">Show {truck.name}</Link>}
     </div>
   );
 }

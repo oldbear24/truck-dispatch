@@ -1,14 +1,15 @@
 import type { CityNotes, Trip } from './api';
 import { perKm, plural } from './format';
 
-/** What the player's trucks have seen, by city. */
+/** What the player's trucks and vans have seen, by city. */
 export type Notes = ReadonlyMap<string, CityNotes>;
 
 /**
- * Whether a trip has brought the player's trucks to a city for the first time.
+ * Whether a trip has brought one of the player's vehicles to a city for the first time.
  * The notes can be from before the arrival or from after it.
  */
-export function isFirstVisit(notes: Notes, { to, arrivesAt }: Pick<Trip, 'to' | 'arrivesAt'>): boolean {
+export function isFirstVisit(notes: Notes, { from, to, arrivesAt }: Pick<Trip, 'from' | 'to' | 'arrivesAt'>): boolean {
+  if (from === to) return false; // the vehicle never left the city
   const known = notes.get(to);
   return !known || (known.visits === 1 && known.lastVisitAt === arrivesAt);
 }

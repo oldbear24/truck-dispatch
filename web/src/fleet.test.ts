@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Freight, NextLoad, Trip, Truck } from './api';
-import { bestTruck, canTake, fitOf, isAtLoad, offersByCity, placeOf, rowsOf, trucksOnMap, visibleCities, whereabouts } from './fleet';
+import { bestTruck, canTake, fitOf, isAtLoad, offersByCity, placeOf, rowsOf, trucksOnMap, usableOffers, visibleCities, whereabouts } from './fleet';
 
 const offer = (id: number, from: string, to = 'kiel', expiresAt = 1000) => ({ id, from, to, expiresAt }) as Freight;
 const parked = (id: number, cityId: string) => ({ id, cityId, placeId: null, trip: null, next: null }) as unknown as Truck;
@@ -97,6 +97,30 @@ describe('what a truck can do with a load', () => {
     expect(fitOf(parked(1, 'prague'), { to: 'brno' })).toEqual({ kind: 'now' });
     expect(fitOf(parked(1, 'prague'), { to: 'prague' })).toEqual({ kind: 'there' });
     expect(fitOf(driving(1, 'prague', 70), { to: 'brno' })).toEqual({ kind: 'onRoad', until: 70 });
+  });
+});
+
+describe('trucks and vans', () => {
+  const of = (type: Truck['type'], truck: Truck) => ({ ...truck, type });
+  const small = { ...offer(1, 'prague', 'prague'), vehicle: 'van' } as Freight;
+  const large = { ...offer(2, 'prague'), vehicle: 'truck' } as Freight;
+
+  it('take only the loads that are for them', () => {
+    expect(fitOf(of('truck', parked(1, 'prague')), { freight: small })).toEqual({ kind: 'wrongType', needs: 'van' });
+    expect(fitOf(of('van', parked(1, 'prague')), { freight: small })).toEqual({ kind: 'now' });
+    expect(fitOf(of('van', parked(1, 'prague')), { to: 'kiel' })).toEqual({ kind: 'now' });
+  });
+
+  it('are never suggested for the wrong load while the fleet has a right one', () => {
+    const fleet = [of('truck', parked(1, 'prague')), of('van', driving(2, 'brno', 70, 'kiel'))];
+    expect(bestTruck(fleet, { freight: small })?.id).toBe(2);
+    expect(bestTruck(fleet, { freight: large })?.id).toBe(1);
+  });
+
+  it('decide which loads of a city the player can use', () => {
+    const byCity = new Map([['prague', [small, large]], ['brno', [{ ...large, from: 'brno' }]]]);
+    const usable = usableOffers(byCity, [of('truck', parked(1, 'brno')), of('van', driving(2, 'prague', 70))]);
+    expect([...usable].map(([city, offers]) => [city, offers.map((f) => f.id)])).toEqual([['prague', [1]], ['brno', [2]]]);
   });
 });
 

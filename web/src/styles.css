@@ -131,35 +131,36 @@ summary:hover { color: var(--headlight); }
 .card a:not(.action, .plain, .quiet) { border-radius: 0.625rem; }
 .card a:not(.action, .plain, .quiet):hover { background: var(--raised); }
 .card li > :is(.action, .plain) { display: block; margin: 0.375rem 0.375rem 0.5rem; }
-.card li > .hint { margin: 0.125rem 0.75rem 0.5rem 3.5rem; }
+.card li > .hint { margin: 0.125rem 0.75rem 0.5rem 4rem; }
 .card > .hint { margin: 0 0.625rem 0.5rem; }
 .card > .quiet { display: block; padding: 0.5rem 0.625rem 0.375rem; border-top: 1px solid var(--line); }
 
 /* Trucks */
-.truck-sign { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; }
-.truck-sign::before {
-  content: ''; grid-area: 1 / 1; width: 1.5rem; height: 1.5rem; rotate: 45deg;
-  background: var(--amber); border: 2.5px solid #fff; border-radius: 0.25rem; box-shadow: 0 0 0 1.5px #0d141b;
-  transition: width var(--quick), height var(--quick);
-}
-.truck-sign > span { grid-area: 1 / 1; z-index: 1; font: 800 0.875rem/1 var(--plate); color: var(--ink); }
-.truck-sign.is-foreign::before { width: 1.125rem; height: 1.125rem; background: #8597a8; border-width: 2px; border-color: #cfd9e2; }
-.truck-sign.is-foreign > span { font-size: 0.75rem; }
+/* Only the height is set, so that a van stays shorter than a truck. */
+.truck-sign { --size: 1.625rem; display: block; flex: none; justify-self: center; width: auto; height: var(--size); overflow: visible; transition: height var(--quick); }
+.truck-sign .edge { fill: none; stroke: #0d141b; stroke-width: 6; stroke-linejoin: round; }
+.truck-sign .body { fill: var(--amber); stroke: #fff; stroke-width: 2.5; stroke-linejoin: round; }
+.truck-sign .window { fill: var(--ink); }
+.truck-sign .wheel { fill: var(--ink); stroke: #fff; stroke-width: 1.75; }
+.truck-sign text { font: 800 15px/1 var(--plate); fill: var(--ink); }
+.truck-sign.is-foreign { --size: 1.25rem; }
+.truck-sign.is-foreign .body { fill: #8597a8; stroke: #cfd9e2; }
 
 .progress { display: block; height: 3px; overflow: hidden; background: var(--line); border-radius: 2px; }
 .progress > i { display: block; height: 100%; background: var(--amber); transform-origin: left; }
 
 .fleet { display: grid; gap: 0.25rem; }
-.fleet a, .card-main { display: grid; grid-template-columns: 2.25rem 1fr auto; gap: 0 0.75rem; align-items: center; padding: 0.5rem 0.75rem 0.5625rem 0.5rem; }
+.fleet a, .card-main { display: grid; grid-template-columns: 2.75rem 1fr auto; gap: 0 0.75rem; align-items: center; padding: 0.5rem 0.75rem 0.5625rem 0.5rem; }
 .fleet .truck-sign, .card-main .truck-sign { grid-row: 1 / 3; }
-.state { font-weight: 650; }
+.called { font: 700 1.125rem/1.25 var(--plate); }
+.fleet .state, .card .state { grid-column: 2 / 4; }
 .when { font-variant-numeric: tabular-nums; }
 .fleet .cargo, .card .cargo { grid-column: 2 / 4; color: var(--haze); }
 .fleet .progress, .card-main .progress { grid-column: 2 / 4; margin-top: 0.375rem; }
-.truck-head { display: grid; grid-template-columns: 2.75rem 1fr auto; gap: 0.75rem; align-items: center; }
-.truck-head .truck-sign { width: 2.75rem; height: 2.75rem; }
-.truck-head .truck-sign::before { width: 1.875rem; height: 1.875rem; }
+.truck-head { display: grid; grid-template-columns: auto 1fr auto; gap: 0.875rem; align-items: center; }
+.truck-head .truck-sign { --size: 2.25rem; }
 .truck-head h2 { font-size: 1.5rem; }
+:is(.truck-head, .truck-card) h2 small { margin-left: 0.25rem; font: 400 0.875rem/1.3 var(--text); color: var(--haze); }
 .truck-head + .action { margin-top: 1rem; }
 .running .sign { margin-top: 1.125rem; }
 .running .progress { margin-top: 0.875rem; }
@@ -167,6 +168,15 @@ summary:hover { color: var(--headlight); }
 /* What comes after the running trip. The dashed line is the road that is not driven yet. */
 .next { margin-top: 1.25rem; padding: 0.125rem 0 0.125rem 1rem; border-left: 3px dashed var(--worn); }
 .next .plain { margin-top: 0.75rem; }
+
+/* Loads for trucks and for vans. Like the switches above, the chosen one sits deeper. */
+.type-switch { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 2px; margin-bottom: 0.875rem; padding: 3px; background: #0e151c; border: 0; border-radius: 0.75rem; }
+.type-switch label { position: relative; display: flex; gap: 0.5rem; align-items: center; justify-content: center; padding: 0.5rem 0.375rem; font: 650 1rem/1.25 var(--plate); color: var(--haze); background: linear-gradient(#2b3b4c, #1d2a38); border-radius: 0.5625rem; cursor: pointer; }
+.type-switch label:hover { color: var(--headlight); }
+.type-switch label:has(:checked) { color: var(--headlight); background: linear-gradient(#0f1820, #15202b); box-shadow: inset 0 0 0 2px var(--headlight); }
+.type-switch label:has(:focus-visible) { outline: 3px solid var(--amber); outline-offset: 1px; }
+.type-switch b { font-variant-numeric: tabular-nums; }
+.out-of-reach { margin-top: 1rem; }
 
 /* The motorway distance board */
 .filters { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem 0.75rem; }
@@ -189,17 +199,16 @@ summary:hover { color: var(--headlight); }
 .board .ends > [aria-hidden] { display: flex; gap: 0.25rem; align-items: center; min-width: 0; }
 .board .ends > [aria-hidden] + [aria-hidden]::before { content: '→'; margin-right: 0.25rem; color: #d5e4f8; }
 .board .ends .icon { width: 1rem; height: 1rem; color: #d5e4f8; }
+.board .known.is-near { font-weight: 650; color: #fff; }
 .board .is-gone { opacity: 0.55; }
 .market { margin-top: 1rem; }
 .market header { display: flex; flex-wrap: wrap; gap: 0 1rem; align-items: center; }
-.market h3 { flex: 1; font-size: 1.25rem; }
+.market h3 { flex: 1 0 auto; font-size: 1.25rem; }
 .market > .quiet { display: inline-block; margin-top: 0.375rem; }
 .market > .quiet { text-decoration: underline; text-decoration-color: var(--worn); text-underline-offset: 0.25em; }
 .market header p { display: flex; gap: 0.125rem; align-items: center; font-size: 0.9375rem; color: var(--haze); }
-.market header .truck-sign { width: 1.75rem; height: 1.75rem; }
-.market header .truck-sign::before { width: 1.125rem; height: 1.125rem; border-width: 2px; }
-.market header .truck-sign > span { font-size: 0.75rem; }
-.empty-trip { display: grid; grid-template-columns: 2.25rem 1fr; gap: 0.375rem 0.5rem; align-items: center; margin-top: 0.875rem; padding-top: 0.875rem; border-top: 1px solid var(--line); }
+.market header .truck-sign { --size: 1.25rem; margin-right: 0.25rem; }
+.empty-trip { display: grid; grid-template-columns: 2.75rem 1fr; gap: 0.375rem 0.5rem; align-items: center; margin-top: 0.875rem; padding-top: 0.875rem; border-top: 1px solid var(--line); }
 .empty-trip .plain { grid-column: 2; justify-self: start; }
 .to-cities { margin-top: 1.75rem; }
 :is(.for-loads, .to-cities) .hint { margin-top: 0.25rem; }
@@ -234,11 +243,11 @@ summary:hover { color: var(--headlight); }
 
 .choose-truck { display: grid; gap: 0.125rem; margin-top: 1rem; padding: 0; border: 0; }
 .choose-truck legend { padding: 0 0 0.25rem; font: 700 1rem/1.25 var(--plate); }
-.choose-truck label { position: relative; display: grid; grid-template-columns: 1.875rem 1fr; gap: 0.5rem; align-items: center; padding: 0.0625rem 0.5rem; color: var(--haze); border: 1px solid transparent; border-radius: 0.625rem; cursor: pointer; }
-.choose-truck .truck-sign { width: 1.875rem; height: 1.875rem; }
-.choose-truck .truck-sign::before { width: 1.25rem; height: 1.25rem; border-width: 2px; }
+.choose-truck label { position: relative; display: grid; grid-template-columns: 2.375rem 1fr; gap: 0.5rem; align-items: center; padding: 0.25rem 0.5rem; color: var(--haze); border: 1px solid transparent; border-radius: 0.625rem; cursor: pointer; }
+.choose-truck .truck-sign { --size: 1.375rem; }
 .choose-truck label:hover { color: var(--headlight); }
-.choose-truck label:has(:checked) { font-weight: 650; color: var(--headlight); background: var(--raised); border-color: var(--haze); }
+.choose-truck b { font-weight: 650; }
+.choose-truck label:has(:checked) { color: var(--headlight); background: var(--raised); border-color: var(--haze); }
 .choose-truck label:has(:focus-visible) { outline: 3px solid var(--amber); outline-offset: 1px; }
 
 .by-itself { margin-top: 0.875rem; padding: 0.5rem 0.75rem; background: var(--raised); border-left: 3px dashed var(--headlight); border-radius: 0 0.625rem 0.625rem 0; }
@@ -288,7 +297,7 @@ summary:hover { color: var(--headlight); }
 /* The short drive to the load, from near by */
 .near { position: absolute; background: var(--asphalt); border: 1px solid var(--worn); border-radius: 0.625rem; }
 .near p { position: absolute; inset: auto 0 0.3125rem; font: 650 0.875rem/1.2 var(--plate); text-align: center; font-variant-numeric: tabular-nums; }
-.near .truck-sign { scale: 0.8; }
+.near .truck-sign { --size: 1.25rem; }
 
 /* A place in a city, with a symbol for its kind */
 .place-sign { display: grid; place-items: center; flex: none; width: 1.5rem; height: 1.5rem; color: #fff; background: var(--sign); border: 1.5px solid #fff; border-radius: 0.375rem; }
@@ -335,8 +344,8 @@ summary:hover { color: var(--headlight); }
 .statement ul, .statement .when, .statement .after { font-size: 0.875rem; color: var(--haze); }
 
 .trips li + li { border-top: 1px solid var(--line); }
-.trips a { display: grid; grid-template-columns: 2.25rem 1fr auto; gap: 0 0.625rem; align-items: baseline; padding: 0.4375rem 0.625rem 0.5rem 0.375rem; font-variant-numeric: tabular-nums; }
-.trips .truck-sign { grid-row: 1 / 3; align-self: center; }
+.trips a { display: grid; grid-template-columns: 2.5rem 1fr auto; gap: 0 0.625rem; align-items: baseline; padding: 0.4375rem 0.625rem 0.5rem 0.375rem; font-variant-numeric: tabular-nums; }
+.trips .truck-sign { --size: 1.375rem; grid-row: 1 / 3; align-self: center; }
 .trips .lane, .trips .amount { font-weight: 650; }
 .trips .amount { text-align: right; }
 .trips .more { grid-column: 2 / 4; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.75rem; font-size: 0.875rem; color: var(--haze); }
@@ -403,7 +412,7 @@ summary:hover { color: var(--headlight); }
 .has-lit-road .place-pin:not(.is-lit) { opacity: 0.4; }
 
 .truck-pin { display: block; padding: 0; background: none; border: 0; border-radius: 0.625rem; }
-.truck-pin[aria-pressed='true'] .truck-sign::before { width: 1.875rem; height: 1.875rem; }
+.truck-pin[aria-pressed='true'] .truck-sign { --size: 2.125rem; }
 .map .maplibregl-popup-content { padding: 0; font: 400 1rem/1.45 var(--text); color: var(--headlight); background: var(--asphalt); border: 1px solid var(--line); border-radius: 0.875rem; box-shadow: 0 1rem 2.5rem rgb(5 10 16 / 0.5); }
 .truck-popup { z-index: 6; }
 .map .maplibregl-popup-tip { border-width: 8px; }
@@ -411,7 +420,7 @@ summary:hover { color: var(--headlight); }
 .map .maplibregl-popup-anchor-top .maplibregl-popup-tip { border-bottom-color: var(--line); }
 .map .maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--line); }
 .map .maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--line); }
-.truck-card { width: 17rem; padding: 0.75rem 0.875rem 0.875rem; }
+.truck-card { width: 18.5rem; padding: 0.75rem 0.875rem 0.875rem; }
 .truck-card header { display: flex; justify-content: space-between; align-items: center; margin: -0.25rem -0.375rem 0 0; }
 .truck-card h2 { font-size: 1.125rem; }
 .truck-card h2 a { text-decoration: underline; text-decoration-color: var(--worn); text-underline-offset: 0.25em; }
@@ -423,8 +432,9 @@ summary:hover { color: var(--headlight); }
 .beside { position: absolute; z-index: 1; top: 0; bottom: 0; left: 0; width: 25rem; background: var(--asphalt); border-right: 1px solid var(--line); box-shadow: 0.5rem 0 1.5rem rgb(5 10 16 / 0.4); }
 .beside > .tool { position: absolute; z-index: 1; top: 0.75rem; right: 0.75rem; }
 .beside .scroll { padding: 1rem; }
-.beside .market { margin-top: 0; }
-.beside .market header { min-height: 1.75rem; padding-right: 2.5rem; }
+.beside .market:first-child { margin-top: 0; }
+.beside .market header { min-height: 1.75rem; }
+.beside .market:first-child header { padding-right: 2.5rem; }
 .beside .market header + p { margin-top: 0.25rem; }
 
 .map-tools, .map .maplibregl-ctrl-bottom-right { right: 0; bottom: var(--free-bottom, 0); }

@@ -27,7 +27,7 @@ export function Overview() {
           {problems.length > 0 && <ul className="problems">{problems.map((p) => <li key={p.title}><h3>{p.title}</h3><p>{p.text}</p></li>)}</ul>}
           <div className="figures">
             <p><b>{s.players}</b> {s.players === 1 ? 'player' : 'players'}<small>{s.playersToday} of them here in the last 24 hours</small></p>
-            <p><b>{s.trucksOnTheRoad}</b> {s.trucksOnTheRoad === 1 ? 'truck' : 'trucks'} on the road</p>
+            <p><b>{s.trucksOnTheRoad}</b> {s.trucksOnTheRoad === 1 ? 'vehicle' : 'vehicles'} on the road</p>
             <p><b>{s.failedEvents.length >= 50 ? '50+' : s.failedEvents.length}</b> failed {s.failedEvents.length === 1 ? 'event' : 'events'}</p>
           </div>
           <dl className="facts">
@@ -46,7 +46,7 @@ export function Overview() {
                     <b>{failureText(e, cityName)}</b>
                     <p>{plural(e.attempts, 'try', 'tries')} since {when(e.runAt)}{e.retryAt !== null && `, the next one at ${clock(e.retryAt)}`}.</p>
                     <p><code>{e.error}</code></p>
-                    {e.kind === 'segment_end' && <p><Link to={{ panel: 'admin', part: 'players' }}>Find the stuck truck among the players</Link></p>}
+                    {e.kind === 'segment_end' && <p><Link to={{ panel: 'admin', part: 'players' }}>Find the stuck vehicle among the players</Link></p>}
                   </li>
                 ))}
               </ul>

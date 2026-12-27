@@ -1,11 +1,13 @@
 import { type FormEvent, useState } from 'react';
 import type { World } from '../api';
-import { useCityName } from '../cities';
+import { useCityName, useNames } from '../cities';
 import { clock, duration, exactMoney, kilometres, plural } from '../format';
-import { cargoName } from '../freight';
+import { cargoName, goodsText } from '../freight';
 import { useLoaded } from '../hooks/useLoaded';
 import { Icon } from '../Icon';
+import { loadEnds } from '../names';
 import { Trouble } from '../panels/Trouble';
+import { typeName } from '../vehicles';
 import { ActionDialog, SubmitButton } from './ActionDialog';
 import { inEuros, maxReward, parseEuros } from './amount';
 import { type Offer, type Place, addOffer, getOffers, placesOf, removeOffer } from './api';
@@ -62,6 +64,8 @@ const placeName = (places: Place[], id: string) => places.find((p) => p.id === i
 
 function Offers({ city, world, version, onDone }: { city: string; world: World; version: number; onDone: (text: string) => void }) {
   const cityName = useCityName();
+  const names = useNames();
+  const goalOf = (o: Offer) => loadEnds(names, o).to.name;
   const { data, error, reload } = useLoaded(() => getOffers(city), version);
   const [removing, setRemoving] = useState<Offer | null>(null);
   return (
@@ -73,22 +77,22 @@ function Offers({ city, world, version, onDone }: { city: string; world: World; 
         {data?.offers.map((o) => (
           <li key={o.id} className="offer-row">
             <div>
-              <p><b>To {cityName(o.to)}</b>, {exactMoney(o.reward)}</p>
-              <p>{cargoName(o.cargo)}, {o.tonnes} t, {kilometres(o.meters)}</p>
+              <p><b>To {goalOf(o)}</b>, {exactMoney(o.reward)}</p>
+              <p className="with-type"><Icon name={o.vehicle === 'van' ? 'van' : 'trucks'} />{typeName[o.vehicle]} load: {goodsText(o.cargo, o.tonnes)}, {kilometres(o.meters)}</p>
               <p className="hint">From {placeName(placesOf(world, o.from), o.fromPlace)} to {placeName(placesOf(world, o.to), o.toPlace)}. Open until {clock(o.expiresAt)}, deliver by {clock(o.dueAt)}.</p>
             </div>
-            <button type="button" className="danger" onClick={() => setRemoving(o)}><Icon name="warning" /><span>Remove<span className="sr-only"> the load to {cityName(o.to)}</span></span></button>
+            <button type="button" className="danger" onClick={() => setRemoving(o)}><Icon name="warning" /><span>Remove<span className="sr-only"> the load to {goalOf(o)}</span></span></button>
           </li>
         ))}
       </ul>
       {removing && (
-        <ActionDialog title={`Remove the load to ${cityName(removing.to)}`} submit="Remove the load" isDangerous reason="optional" reasonHint="Only for the log." onClose={() => setRemoving(null)}
+        <ActionDialog title={`Remove the load to ${goalOf(removing)}`} submit="Remove the load" isDangerous reason="optional" reasonHint="Only for the log." onClose={() => setRemoving(null)}
           action={async ({ reason }) => {
             await removeOffer(removing.id, reason);
             setRemoving(null);
-            onDone(`The load from ${cityName(city)} to ${cityName(removing.to)} is off the market.`);
+            onDone(`The load from ${cityName(city)} to ${goalOf(removing)} is off the market.`);
           }}
-          effect={() => <p>{cargoName(removing.cargo)} for {exactMoney(removing.reward)}. No player can take this load any more, and nobody gets a message. If it is the last one in {cityName(city)}, the server puts another one in its place.</p>} />
+          effect={() => <p>{cargoName(removing.cargo)} for {exactMoney(removing.reward)}. No player can take this load any more, and nobody gets a message. If it is the last {removing.vehicle} load in {cityName(city)}, the server puts another one in its place.</p>} />
       )}
     </>
   );
@@ -143,7 +147,7 @@ function AddOffer({ world, onDone }: { world: World; onDone: (text: string) => v
   );
   return (
     <section>
-      <h2>Add a load</h2>
+      <h2>Add a truck load</h2>
       <form className="fields" onSubmit={submit}>
         <div className="pair">
           {cityChoice('From', 'from', form.to)}
@@ -179,7 +183,7 @@ function AddOffer({ world, onDone }: { world: World; onDone: (text: string) => v
             <small>Only for the log.</small>
           </label>
         </div>
-        <p className="effect">Players with a truck in {form.from ? cityName(form.from) : 'the first city'}, or on the way there, find it among the other offers. Nothing tells them that it comes from an admin.</p>
+        <p className="effect">Players with a vehicle in {form.from ? cityName(form.from) : 'the first city'}, or on the way there, find it among the other offers. Nothing tells them that it comes from an admin.</p>
         {error && <p className="notice" role="alert"><b>{error.title}</b> {error.text}</p>}
         <div className="buttons"><SubmitButton isBusy={isBusy}>Add the load</SubmitButton></div>
       </form>

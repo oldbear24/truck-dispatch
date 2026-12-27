@@ -1,6 +1,6 @@
 import type { Freight, Place } from './api';
 
-const kinds = / (warehouse district|industrial area|wholesale market|rail terminal|(river|canal|container) port)$/;
+const kinds = / (warehouse district|industrial area|wholesale market|rail terminal|(river|canal|container) port|town centre)$/;
 
 /** "Altenwerder container port" becomes "Altenwerder", for a list where a symbol shows the kind. A seaport has the name of its city, so it stays. */
 export const shortPlaceName = (name: string) => name.replace(kinds, '');

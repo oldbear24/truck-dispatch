@@ -10,7 +10,7 @@ export interface Away {
   late: number;
   /** By how much the account changed, in cents. */
   money: number;
-  /** Cities that no truck of the company had seen before. */
+  /** Cities that no vehicle of the company had seen before. */
   firstVisits: string[];
 }
 

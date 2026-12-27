@@ -1,22 +1,23 @@
 import type { PanelId } from './address';
-import type { Order, Segment, StageKind, Truck } from './api';
+import type { Order, Segment, StageKind, Truck, VehicleType } from './api';
 import { type Fit, cityOf, isAtLoad, placeOf } from './fleet';
-import { clock, kilometres } from './format';
-import { cargoName } from './freight';
+import { clock, kilometres, plural } from './format';
+import { goodsText } from './freight';
 import { type Drive, isFetching } from './legs';
+import { type Names, standsAt, tripEnds } from './names';
 import { stageAt } from './progress';
+import { typeName } from './vehicles';
 
-type CityName = (id: string) => string;
 type PlaceName = (id: string | null) => string | null;
 
 export const panelName: Record<PanelId, string> = {
-  home: 'Home', freight: 'Freight', trucks: 'Trucks', map: 'Map', trips: 'Trips', bank: 'Bank', notebook: 'Notebook', admin: 'Admin',
+  home: 'Home', freight: 'Freight', trucks: 'Vehicles', map: 'Map', trips: 'Trips', bank: 'Bank', notebook: 'Notebook', admin: 'Admin',
 };
 
 export const stageName: Record<StageKind, string> = { load: 'Loading', drive: 'Driving', break: 'Break', rest: 'Daily rest', unload: 'Unloading' };
 
-/** What is on the trailer. Empty trips have no cargo. */
-export const loadText = (t: { cargo: string | null; tonnes: number | null }) => (t.cargo === null ? 'Empty' : `${cargoName(t.cargo)}, ${t.tonnes} t`);
+/** What a vehicle carries. Empty trips have no cargo. */
+export const loadText = (t: { cargo: string | null; tonnes: number | null }) => (t.cargo === null ? 'Empty' : goodsText(t.cargo, t.tonnes ?? 0));
 
 /** Adds the place to a text, if it is known. */
 const at = (place: string | null) => (place === null ? '' : ` at ${place}`);
@@ -37,10 +38,11 @@ export function stageText({ kind, leg }: Segment, legs: Drive[], placeName: Plac
 export const approachText = (approach: Drive, placeName: PlaceName) =>
   `First ${kilometres(approach.meters)} empty to ${placeName(approach.toPlace) ?? 'the load'}`;
 
-export function truckState({ cityId, trip }: Truck, now: number, cityName: CityName): string {
-  if (!trip) return `Waits in ${cityName(cityId!)}`;
-  if (isFetching(trip, now)) return `Fetching a load, to ${cityName(trip.to)}`;
-  return `${stageName[trip.segments[stageAt(trip.segments, now)]!.kind]}, to ${cityName(trip.to)}`;
+export function truckState({ cityId, placeId, trip }: Truck, now: number, names: Names): string {
+  if (!trip) return `Waits ${standsAt(names, cityId!, placeId).at}`;
+  const goal = tripEnds(names, trip).to.name;
+  if (isFetching(trip, now)) return `Fetching a load, to ${goal}`;
+  return `${stageName[trip.segments[stageAt(trip.segments, now)]!.kind]}, to ${goal}`;
 }
 
 /** Where in its city a truck without a trip stands. */
@@ -50,23 +52,31 @@ export function standsText(truck: Truck, placeName: PlaceName): string {
 }
 
 /** Where a truck can take its next load. */
-export function whereNext(truck: Truck, cityName: CityName, placeName: PlaceName): string {
-  const { cityId, trip, next } = truck;
-  const place = placeName(placeOf(truck));
-  if (!trip) return `Ready in ${cityName(cityId!)}${place === null ? '' : `, at ${place}`}`;
-  return `Arrives in ${cityName(trip.to)}, ${clock(trip.arrivesAt)}${next ? `, and goes on to ${cityName(next.to)}` : at(place)}`;
+export function whereNext(truck: Truck, names: Names): string {
+  const { trip, next } = truck;
+  const spot = standsAt(names, cityOf(truck)!, placeOf(truck)).at;
+  const place = names.place(placeOf(truck));
+  const detail = place && place.kind !== 'town' ? `, at ${place.name}` : '';
+  if (!trip) return `Ready ${spot}${detail}`;
+  return `Arrives ${spot}, ${clock(trip.arrivesAt)}${next ? `, and goes on to ${tripEnds(names, next).to.name}` : detail}`;
 }
 
+/** A link to the loads for a vehicle. */
+export const findText = (offers: number, type: VehicleType, city: string) =>
+  (offers > 0 ? `Choose from ${plural(offers, `${type} load`)} in ${city}` : `Find ${type} loads in ${city}`);
+
 /** What a truck can do with an order, in a few words. */
-export function fitText(fit: Fit, truck: Truck, order: Order, cityName: CityName): string {
-  const city = cityName(cityOf(truck)!);
+export function fitText(fit: Fit, truck: Truck, order: Order, names: Names): string {
+  const { city: cityName } = names;
+  const spot = standsAt(names, cityOf(truck)!, placeOf(truck)).at;
   switch (fit.kind) {
-    case 'now': return `Ready in ${city}${'to' in order ? '' : isAtLoad(truck, order) ? ', at the load' : ', but not at the load'}`;
-    case 'next': return `Arrives in ${city}, ${clock(fit.at)}`;
+    case 'now': return `Ready ${spot}${'to' in order ? '' : isAtLoad(truck, order) ? ', at the load' : ', but not at the load'}`;
+    case 'next': return `Arrives ${truck.trip ? tripEnds(names, truck.trip).to.at : spot}, ${clock(fit.at)}`;
     case 'away': return `Waits in ${cityName(fit.city)}`;
     case 'elsewhere': return `Drives to ${cityName(fit.city)}`;
-    case 'taken': return `Has a next load to ${cityName(fit.to)}`;
+    case 'taken': return `Has a next load to ${truck.next ? tripEnds(names, truck.next).to.name : cityName(fit.to)}`;
     case 'onRoad': return `On the road until ${clock(fit.until)}`;
-    case 'there': return `Is already in ${city}`;
+    case 'there': return `Is already in ${cityName(cityOf(truck)!)}`;
+    case 'wrongType': return `${typeName[truck.type]}, but the load is for a ${fit.needs}`;
   }
 }

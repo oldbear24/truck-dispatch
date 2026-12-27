@@ -35,7 +35,11 @@ describe('notes about a city', () => {
 });
 
 describe('a first visit', () => {
-  const trip = { to: 'kiel', arrivesAt: 5000 };
+  const trip = { from: 'berlin', to: 'kiel', arrivesAt: 5000 };
+
+  it('is never a trip in and around one city', () => {
+    expect(isFirstVisit(new Map(), { ...trip, from: 'kiel' })).toBe(false);
+  });
 
   it('is found with notes from before the arrival', () => {
     expect(isFirstVisit(new Map([['berlin', note('berlin')]]), trip)).toBe(true);

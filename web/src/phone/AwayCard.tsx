@@ -6,7 +6,7 @@ import { awayFor, list, tripsText } from './away';
 import './phone.css';
 import type { Absence } from './useAway';
 
-/** What happened while the player was not here, and which trucks wait for a decision now. */
+/** What happened while the player was not here, and which vehicles wait for a decision now. */
 export function AwayCard({ absence: { away, onDone }, fleet }: { absence: Absence; fleet: Truck[] }) {
   const cityName = useCityName();
   if (!away) return null;
@@ -17,7 +17,7 @@ export function AwayCard({ absence: { away, onDone }, fleet }: { absence: Absenc
       <p className="away-time">{awayFor(away.until - away.from)}, since {past(away.from).replace(/^T/, 't')}</p>
       <p className={away.money < 0 ? 'away-money is-bad' : 'away-money'}>{roundChange(away.money)} <small>on your account</small></p>
       <p>{tripsText(away)}{away.firstVisits.length > 0 && ` First visit to ${list(away.firstVisits.map(cityName))}.`}</p>
-      {waiting.length > 0 && <p>{waiting.length === 1 ? `Truck ${waiting[0]!.number} waits` : `Trucks ${list(waiting.map((t) => String(t.number)))} wait`} for a load now.</p>}
+      {waiting.length > 0 && <p>{list(waiting.map((t) => t.name))} {waiting.length === 1 ? 'waits' : 'wait'} for a load now.</p>}
       <div className="phone-buttons">
         <button type="button" className="plain" onClick={(e) => {
           e.currentTarget.closest<HTMLElement>('[data-panel]')?.focus();

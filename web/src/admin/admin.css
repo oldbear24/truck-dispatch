@@ -44,6 +44,8 @@
 .rows { max-width: 46rem; margin-top: 0.5rem; }
 .rows > li { padding: 0.625rem 0; }
 .rows > li + li { border-top: 1px solid var(--line); }
+.with-type { display: flex; gap: 0.375rem; align-items: center; }
+.with-type .icon { width: 1.25rem; height: 1.25rem; color: var(--haze); }
 .rows code { font-size: 0.875rem; overflow-wrap: anywhere; color: var(--haze); }
 .rows a { text-decoration: underline; text-decoration-color: var(--worn); text-underline-offset: 0.25em; }
 

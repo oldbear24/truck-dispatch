@@ -1,9 +1,9 @@
 import { Activity, memo, useMemo, useRef, useState } from 'react';
 import { AccountCard, CodeHint } from '../account/NewCode';
 import { type Me, type Truck, getTrips } from '../api';
-import { useCityName, usePlaceName } from '../cities';
+import { useCityName, useNames, usePlaceName } from '../cities';
 import { cityOf } from '../fleet';
-import { clock, plural } from '../format';
+import { clock } from '../format';
 import { useLoaded } from '../hooks/useLoaded';
 import type { Market } from '../hooks/useMarket';
 import { useSize } from '../hooks/useSize';
@@ -11,12 +11,13 @@ import { Link } from '../Link';
 import { go } from '../navigation';
 import { NewsCard } from '../news/NewsCard';
 import type { ServerNews } from '../news/useServerNews';
+import { tripEnds } from '../names';
 import { AwayCard } from '../phone/AwayCard';
 import { InstallCard } from '../phone/InstallCard';
 import { PushCard } from '../phone/PushCard';
 import type { Absence } from '../phone/useAway';
-import { loadText, standsText, truckState } from '../text';
-import { TruckSign } from '../TruckSign';
+import { findText, loadText, standsText, truckState } from '../text';
+import { TruckSign, VehicleName } from '../TruckSign';
 import type { Free } from '../yard/framing';
 import { YardView } from '../yard/YardView';
 import { Progress } from './Trucks';
@@ -55,7 +56,7 @@ export const Home = memo(function Home({ isShown, homeCity, isPhone, gameTime, .
     left: isPhone ? 0 : cardsWidth, top: 0, right: size.width, bottom: size.height - (isPhone ? covered : 0),
   } : undefined, [size, covered, isPhone]);
   const { fleet } = cards;
-  const trucks = useMemo(() => fleet.map((t) => ({ id: t.id, number: t.number, isHome: t.cityId === homeCity })), [fleet, homeCity]);
+  const trucks = useMemo(() => fleet.map((t) => ({ id: t.id, number: t.number, kind: t.type, name: t.name, isHome: t.cityId === homeCity })), [fleet, homeCity]);
   return (
     <section ref={panel} className={isShown ? 'panel home' : 'panel home is-resting'} aria-label="Home" data-panel="home" tabIndex={-1}>
       <YardView gameTime={gameTime} trucks={trucks} free={free} isPaused={!isShown} onSelectTruck={(truck) => go({ panel: 'trucks', truck })} />
@@ -68,11 +69,12 @@ export const Home = memo(function Home({ isShown, homeCity, isPhone, gameTime, .
 
 const latest = 5;
 
-/** What the trucks do and what they need, and what happened lately. Each line leads to its panel. */
+/** What the vehicles do and what they need, and what happened lately. Each line leads to its panel. */
 function Cards({ me, serverNews, absence, fleet, market, balance, now }: CardsProps) {
   const [hasCode, setHasCode] = useState(me.hasRecoveryCode);
   const onNewCode = () => setHasCode(true);
   const cityName = useCityName();
+  const names = useNames();
   const placeName = usePlaceName();
   const { data: trips, error, reload } = useLoaded(getTrips, balance);
   return (
@@ -81,23 +83,23 @@ function Cards({ me, serverNews, absence, fleet, market, balance, now }: CardsPr
       {!hasCode && <CodeHint me={me} onNew={onNewCode} />}
       <AwayCard absence={absence} fleet={fleet} />
       <section className="card">
-        <h2>Your trucks</h2>
+        <h2>Your vehicles</h2>
         <ul>
           {fleet.map((t) => {
             const city = cityOf(t)!;
-            const offers = market.byCity.get(city)?.length;
-            const find = offers ? `Choose from ${plural(offers, 'offer')} in ${cityName(city)}` : `Find freight in ${cityName(city)}`;
+            const offers = market.usable.get(city)?.filter((f) => f.vehicle === t.type).length ?? 0;
             return (
               <li key={t.id}>
                 <Link to={{ panel: 'trucks', truck: t.id }} className="card-main">
-                  <TruckSign number={t.number} />
-                  <span className="state"><span className="sr-only">Truck {t.number}, </span>{truckState(t, now, cityName)}</span>
+                  <TruckSign number={t.number} type={t.type} />
+                  <span className="called"><VehicleName vehicle={t} /></span>
                   <span className="when">{t.trip ? clock(t.trip.arrivesAt) : 'Ready'}</span>
+                  <span className="state">{truckState(t, now, names)}</span>
                   <span className="cargo">{t.trip ? loadText(t.trip) : standsText(t, placeName)}</span>
                   {t.trip && <Progress trip={t.trip} now={now} />}
                 </Link>
-                {t.next ? <p className="hint">Goes on to {cityName(t.next.to)} by itself, at {clock(t.next.departsAt)}.</p>
-                  : <Link to={{ panel: 'freight', from: city }} className={t.trip ? 'plain' : 'action'}>{find}</Link>}
+                {t.next ? <p className="hint">Goes on to {tripEnds(names, t.next).to.name} by itself, at {clock(t.next.departsAt)}.</p>
+                  : <Link to={{ panel: 'freight', from: city, vehicle: t.type }} className={t.trip ? 'plain' : 'action'}>{findText(offers, t.type, cityName(city))}</Link>}
               </li>
             );
           })}

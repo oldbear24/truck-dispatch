@@ -19,7 +19,7 @@
   <body>
     <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 1 31 16 16 31 1 16Z" fill="#fff" stroke="#22292f"/><path d="M16 6 26 16 16 26 6 16Z" fill="#ffc20e"/></svg>
     <h1>The game cannot be reached</h1>
-    <p>Your trucks keep driving. This page opens the game by itself as soon as the connection is back.</p>
+    <p>Your vehicles keep driving. This page opens the game by itself as soon as the connection is back.</p>
     <a href="">Try again</a>
     <script>
       const look = () => fetch('/healthz', { cache: 'no-store' }).then((r) => { if (r.ok) location.reload(); }, () => {});

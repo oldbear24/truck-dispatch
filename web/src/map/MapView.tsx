@@ -17,10 +17,10 @@ export interface View { left: number; top: number; right: number; bottom: number
 export interface Camera {
   /** Shows all cities, unless the player has chosen another part of the map. */
   settle: () => void;
-  /** Shows a road, or a single place, if a part of it is out of sight. */
-  reveal: (road: LngLat[]) => void;
+  /** Shows a road, or a single place, if a part of it is out of sight. A short road is also too small from far away. */
+  reveal: (road: LngLat[], isShort?: boolean) => void;
   /** The shift is from the place to what stands there, in pixels. */
-  goTo: (at: LngLat, shift?: [x: number, y: number]) => void;
+  goTo: (at: LngLat, shift?: [x: number, y: number], isShort?: boolean) => void;
   /** Whether the map shows the places of cities. */
   isNear: () => boolean;
 }
@@ -105,12 +105,12 @@ function cameraOf(map: MapLibre, cities: City[], free: () => View): Camera & { h
     isTouched = false;
     fit(cities.map((c) => [c.lon, c.lat]), 9);
   };
-  const show = (road: LngLat[]) => {
+  const show = (road: LngLat[], maxZoom: number) => {
     const { left, right } = free();
     const padding = around(box, free());
     // The large sign of the destination hangs to the right of its city.
     if (road.length > 1 && road.at(-1)![0] > road[0]![0]) padding.right = box.clientWidth - right + Math.min(200, (right - left) * 0.42);
-    fit(road, 8, padding);
+    fit(road, maxZoom, padding);
   };
   const moveTo = (center: LngLat, zoom: number, [right, down] = [0, 0]) => {
     const { x, y } = middle(free());
@@ -119,19 +119,19 @@ function cameraOf(map: MapLibre, cities: City[], free: () => View): Camera & { h
   return {
     home,
     settle: () => { if (!isTouched) home(); },
-    reveal: (road) => {
+    reveal: (road, isShort = false) => {
       const { left, top, right, bottom } = free();
       const isSeen = road.every((p) => {
         const { x, y } = map.project(p);
         return x > left + 12 && x < right - 24 && y > top + 12 && y < bottom - 12;
       });
-      if (isSeen) return;
-      if (road.length > 1) show(road);
+      if (isSeen && !(isShort && !isNear(map))) return;
+      if (road.length > 1) show(road, isShort ? 11 : 8);
       else moveTo(road[0]!, map.getZoom());
     },
-    goTo: (at, shift) => {
+    goTo: (at, shift, isShort = false) => {
       isTouched = true;
-      moveTo(at, Math.max(map.getZoom(), 7), shift);
+      moveTo(at, Math.max(map.getZoom(), isShort ? 9.5 : 7), shift);
     },
     isNear: () => isNear(map),
   };

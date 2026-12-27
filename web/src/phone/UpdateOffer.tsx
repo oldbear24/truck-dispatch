@@ -10,7 +10,7 @@ export function UpdateOffer({ isOnline }: { isOnline: boolean }) {
   return (
     <div className="slip update">
       <p className="slip-title">There is a new version</p>
-      <p className="slip-detail">Load the game again to get it. Your trucks do not stop for it.</p>
+      <p className="slip-detail">Load the game again to get it. Your vehicles do not stop for it.</p>
       <div className="slip-links">
         <button type="button" className="action" onClick={() => location.reload()}>Load it now</button>
         <button type="button" className="plain" onClick={() => setIsLater(true)}>Later</button>

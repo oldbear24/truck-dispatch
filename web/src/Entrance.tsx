@@ -105,7 +105,7 @@ export function Entrance({ world, left, onEnter }: Props) {
                   <select value={homeCity} onChange={(e) => setHomeCity(e.target.value)}>
                     {world.cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
-                  <small>Your first truck starts here. You can also choose on the map.</small>
+                  <small>Your truck and your van start here. You can also choose on the map.</small>
                 </label>
               </>
             )}
@@ -124,7 +124,7 @@ export function Entrance({ world, left, onEnter }: Props) {
             </div>
             {!isNew && <button type="button" className="quiet to-recovery" onClick={() => change('recover')}>Forgot your password?</button>}
             <div className="actions">
-              {error && <p className="notice" role="alert">{error}{error.startsWith('This account is locked') && ' Your trucks still finish their trips. If you think this is a mistake, ask the person who runs this server.'}</p>}
+              {error && <p className="notice" role="alert">{error}{error.startsWith('This account is locked') && ' Your vehicles still finish their trips. If you think this is a mistake, ask the person who runs this server.'}</p>}
               <button type="submit" className="action" aria-disabled={busy}>{isNew ? 'Start company' : 'Sign in'}</button>
               <button type="button" className="quiet" onClick={() => change(isNew ? 'signIn' : 'new')}>{isNew ? 'I already have a company' : 'Start a new company'}</button>
             </div>

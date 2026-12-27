@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { Freight, Quote } from './api';
-import { cargoName, payPerKm, sortFreight, warnings, whyLoss } from './freight';
+import { cargoName, goodsText, payPerKm, sortFreight, warnings, whyLoss } from './freight';
 
 const offer = (id: number, from: string, to: string, km: number, euros: number): Freight =>
-  ({ id, from, to, fromPlace: `${from}-port`, toPlace: `${to}-rail`, cargo: 'steel', tonnes: 20, reward: euros * 100, meters: km * 1000, routeId: null, expiresAt: 0, dueAt: 0 });
+  ({ id, vehicle: 'truck', from, to, fromPlace: `${from}-port`, toPlace: `${to}-rail`, cargo: 'steel', tonnes: 20, reward: euros * 100, meters: km * 1000, routeId: null, expiresAt: 0, dueAt: 0 });
 
 const kiel = offer(1, 'prague', 'kiel', 700, 1050); // 1.50 per km
 const plzen = offer(2, 'prague', 'plzen', 100, 200); // 2.00 per km
 const brno = offer(3, 'prague', 'brno', 200, 360); // 1.80 per km
 const names: Record<string, string> = { kiel: 'Kiel', plzen: 'Plzeň', brno: 'Brno' };
-const sorted = (offers: Freight[], by: Parameters<typeof sortFreight>[1]) => sortFreight(offers, by, (id) => names[id]!).map((f) => f.id);
+const sorted = (offers: Freight[], by: Parameters<typeof sortFreight>[1]) => sortFreight(offers, by, (f) => names[f.to]!).map((f) => f.id);
 
 describe('the freight list', () => {
   it('knows the pay per kilometre in cents', () => {
@@ -33,6 +33,12 @@ describe('the freight list', () => {
 
   it('writes cargo in plain words', () => {
     expect(['steel', 'car_parts'].map(cargoName)).toEqual(['Steel', 'Car parts']);
+    expect(['small_parcels', 'flowers', 'bread', 'medicine', 'tools', 'spare_parts', 'ship_supplies'].map(cargoName))
+      .toEqual(['Small parcels', 'Flowers', 'Bread', 'Medicine', 'Tools', 'Spare parts', 'Ship supplies']);
+  });
+
+  it('has small loads in kilograms', () => {
+    expect([goodsText('bread', 0.35), goodsText('tools', 0.05), goodsText('spare_parts', 1), goodsText('steel', 24)]).toEqual(['Bread, 350 kg', 'Tools, 50 kg', 'Spare parts, 1 t', 'Steel, 24 t']);
   });
 });
 

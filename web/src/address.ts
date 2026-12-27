@@ -1,5 +1,7 @@
 // The address of the page says which panel is open and what is chosen in it. So
 // a reload, the back button and a link to a panel all work.
+import type { VehicleType } from './api';
+import { vehicleTypes } from './vehicles';
 
 export const panels = ['home', 'freight', 'trucks', 'map', 'trips', 'bank', 'notebook'] as const;
 /** The panel of the server's owner is only in the bar of an admin. For everybody else there is no such address. */
@@ -21,6 +23,8 @@ export interface Address {
   trip?: number;
   /** Freight: only loads from this city. */
   from?: string;
+  /** Freight: loads for this type of vehicle. */
+  vehicle?: VehicleType;
   /** Admin: missing for the first part. */
   part?: AdminPart;
   /** Admin: the account of the chosen player. */
@@ -41,6 +45,7 @@ export function parseAddress(text: string): Address {
     else found.offer = number(first);
     found.truck = number(more.get('truck'));
     found.from = more.get('from') ?? undefined;
+    found.vehicle = vehicleTypes.find((v) => v === more.get('vehicle'));
   }
   if (panel === 'trucks') found.truck = number(first);
   if (panel === 'map') Object.assign(found, { city: first, truck: first ? undefined : number(more.get('truck')) });
@@ -50,12 +55,13 @@ export function parseAddress(text: string): Address {
   return Object.fromEntries(Object.entries(found).filter(([, v]) => v !== undefined)) as unknown as Address;
 }
 
-export function formatAddress({ panel, offer, isEmpty, city, truck, trip, from, part, player }: Address): string {
+export function formatAddress({ panel, offer, isEmpty, city, truck, trip, from, vehicle, part, player }: Address): string {
   const first = part ?? (isEmpty ? 'empty' : offer ?? trip ?? (panel === 'trucks' ? truck : undefined));
   const path = [panel === 'home' ? '' : panel, first, city, player].filter((p) => p !== undefined).join('/');
   const more = new URLSearchParams();
   if (truck !== undefined && panel !== 'trucks') more.set('truck', String(truck));
   if (from !== undefined) more.set('from', from);
+  if (vehicle !== undefined) more.set('vehicle', vehicle);
   return `/${path}${more.size ? `?${more}` : ''}`;
 }
 
@@ -70,8 +76,8 @@ export function choiceOf({ panel, offer, isEmpty, city, truck, trip, player }: A
 }
 
 /** One step back from the details: to the list that they belong to. */
-export function above({ panel, isEmpty, city, from, part }: Address): Address {
-  return { panel, ...(part && { part }), ...(isEmpty && city !== undefined && { isEmpty }), ...(from !== undefined && { from }) };
+export function above({ panel, isEmpty, city, from, vehicle, part }: Address): Address {
+  return { panel, ...(part && { part }), ...(isEmpty && city !== undefined && { isEmpty }), ...(from !== undefined && { from }), ...(vehicle && { vehicle }) };
 }
 
 /**
@@ -83,5 +89,5 @@ export function isStep(from: Address, to: Address): boolean {
   const here = choiceOf(from);
   const there = choiceOf(to);
   if (here === there) return false;
-  return here === null || there === null || formatAddress(above({ ...from, from: undefined })) !== formatAddress(above({ ...to, from: undefined }));
+  return here === null || there === null || formatAddress(above({ ...from, from: undefined, vehicle: undefined })) !== formatAddress(above({ ...to, from: undefined, vehicle: undefined }));
 }

@@ -35,6 +35,9 @@ export function duration(ms: number): string {
 
 export const kilometres = (meters: number) => `${whole.format(meters / 1000)} km`;
 
+/** Tonnes for reading. Small loads are in kilograms. */
+export const weight = (tonnes: number) => (tonnes < 1 ? `${Math.round(tonnes * 1000)} kg` : `${tonnes} t`);
+
 const minus = (s: string) => s.replace('-', '\u2212');
 
 /** Cents as whole euros, for reading at a glance. */

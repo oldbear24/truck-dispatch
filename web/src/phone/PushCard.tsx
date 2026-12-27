@@ -5,8 +5,8 @@ import './phone.css';
 import { type PushState, type Settings, getPush, isBlocked, refresh, saveSettings, sendTest, timeText, times, turnOff, turnOn, whyNot } from './push';
 
 const reasons = {
-  waiting: 'A truck has arrived and has no next load',
-  moving: 'A truck has arrived and goes on by itself',
+  waiting: 'A vehicle has arrived and has no next load',
+  moving: 'A vehicle has arrived and goes on by itself',
   trouble: 'A delivery was late or lost money',
   news: 'There is news from the people who run the game',
 } as const;
@@ -78,7 +78,7 @@ export function PushCard() {
         ? <p>This browser blocks notifications of the game. Allow them in its settings for this website, then load the page again.</p>
         : (
           <>
-            <p>This device can tell you when a truck needs a load, also while the game is closed. You choose what you hear, and at night it stays quiet.</p>
+            <p>This device can tell you when a truck or van needs a load, also while the game is closed. You choose what you hear, and at night it stays quiet.</p>
             <div className="phone-buttons"><button type="button" className="plain" aria-disabled={isBusy} onClick={on}>Turn on notifications</button></div>
           </>
         ))}
