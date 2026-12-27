@@ -167,7 +167,7 @@ function DriverPart({ truck, fleet, crew, speed, now, onDriver }: Pick<DetailsPr
   const [isOpen, setIsOpen] = useState(false);
   const { driver, name, trip } = truck;
   const person = crew.data?.drivers.find((d) => d.id === driver?.id);
-  const isWaiting = !trip && driver !== null && driver.readyAt > now;
+  const isWaiting = driver !== null && driver.readyAt > now; // also when the truck has its order already
   return (
     <section className="driver-part">
       <h3>Driver</h3>

@@ -82,7 +82,7 @@ export function People({ chosen, isInterview, isPhone, crew, fleet, balance, spe
 function jobOf({ vehicleId, readyAt }: Driver, fleet: Truck[], now: number): string {
   const truck = fleet.find((t) => t.id === vehicleId);
   if (!truck) return 'Free, without a vehicle';
-  return !truck.trip && readyAt !== null && readyAt > now ? `${truck.name}, from ${clock(readyAt)}` : `${truck.name}${truck.trip ? ', on the road' : ''}`;
+  return readyAt !== null && readyAt > now ? `${truck.name}, from ${clock(readyAt)}` : `${truck.name}${truck.trip ? ', on the road' : ''}`;
 }
 
 function Details({ driver, fleet, speed, now, onReload, onDismissed, onAssigned }: { driver: Driver; onReload: () => void } & Pick<Props, 'fleet' | 'speed' | 'now' | 'onDismissed' | 'onAssigned'>) {

@@ -75,7 +75,8 @@
 .truck-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.75rem; align-items: center; }
 .truck-row .buttons { margin-top: 0; }
 .checks { display: grid; gap: 0.375rem; padding: 0; border: 0; }
-.checks label { display: flex; gap: 0.5rem; align-items: baseline; font-weight: 400; }
+.fields .checks label { display: flex; gap: 0.5rem; align-items: center; font-weight: 400; }
+.fields .checks input { flex: none; width: 1.125rem; height: 1.125rem; margin: 0; }
 
 /* Freight, prices and news */
 .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1.75rem 2.5rem; align-items: start; }
