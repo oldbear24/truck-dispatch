@@ -2,7 +2,7 @@ import type { Fitted } from '../catalogue/rules';
 import type { Vehicle } from '../catalogue/vehicles';
 import { arc, type Kit, type Look, type Point, type Vec } from './kit';
 import { amber, bright, chrome, dark, iron, orange, plastic, steel } from './looks';
-import { type Ring, Shell, type Skin } from './shell';
+import { type Ring, Shell } from './shell';
 
 /** What a builder needs to know about one vehicle. */
 export interface Job {
@@ -33,19 +33,6 @@ export interface Cab {
   sill: number;
   /** The second colour begins here: below, and around the windows. */
   waist: [low: number, belt: number];
-}
-
-/** The wall of a cab in its paint, seen from outside. */
-export const skinOf = (b: Kit, shade = 0, look: Look = {}): Skin => b.paint(shade, look);
-
-/** Rings between two heights of a shell, a bit larger, for belts and trims. */
-export function belt(b: Kit, shell: Shell, low: number, high: number, out: number, colour: string, look: Look, hasBack = false): void {
-  if (b.isSmall) return;
-  const ring = (y: number): Ring => {
-    const { front, back, half, round } = shell.at(y);
-    return { y, front: front + out, back: back - (hasBack ? out : 0), half: half + out, round };
-  };
-  new Shell([ring(low), ring(high)]).build(b, (_, column) => (column === 'back' && !hasBack ? null : [colour, look]), { steps: 4, top: [colour, look], bottom: [colour, look] });
 }
 
 interface Lower {
@@ -81,8 +68,8 @@ export function addLower(b: Kit, { front, back, half, sill, top, round, arch, ax
       for (const y of [sill + 0.06, (sill + top) / 2 + 0.02]) b.box([Math.max(0.12, -edge - back - 0.1), 0.05, 0.05], [(back - edge) / 2, y, half + 0.01], bright, chrome);
     });
   }
-  new Shell([sill, top].map((y) => ({ y, front, back: edge, half, round }))).build(b, (_, column) => (column === 'back' ? null : [paint, look]), { bottom: [dark, plastic] });
-  b.box([arch * 2 + 0.1, top - 0.45, half * 1.24], [0, 0.45, 0], '#14181c', plastic);
+  new Shell([sill + 0.004, top].map((y) => ({ y, front, back: edge, half, round }))).build(b, (_, column) => (column === 'back' ? null : [paint, look]), { bottom: [dark, plastic] });
+  b.box([arch * 2 + 0.1, top - 0.47, half * 1.24], [0, 0.45, 0], '#14181c', plastic);
   const { out, low, high, colour, look: shine } = bumper;
   b.place([front, high, 0], { x: isHanging ? 3.5 : 0, z: isHanging ? -3 : 0 }, () => {
     const cut = Math.min(0.06, (high - low) / 3);
@@ -98,13 +85,15 @@ export function addInside(b: Kit, { shell, floor, windscreen, window }: Cab, isL
   const { half } = shell.at(windscreen.low);
   const seat = '#2c3947';
   const back = Math.max(window.back - 0.15, shell.at(windscreen.low).back + 0.12);
-  b.box([0.42, 0.34, half * 2 - 0.24], [front - 0.42, windscreen.low - 0.36, 0], '#1a1f25', plastic);
+  b.box([0.42, 0.34, half * 2 - 0.24], [front - 0.425, windscreen.low - 0.36, 0], '#1a1f25', plastic);
+  b.box([0.2, windscreen.low - 0.31 - floor, 0.3], [front - 0.44, floor + 0.01, 0], '#1a1f25', plastic);
   b.box([front - back - 0.3, 0.05, half * 2 - 0.2], [(front + back) / 2 - 0.1, floor, 0], '#15191e');
   for (const side of [1, -1]) {
     const z = side * half * 0.5;
-    b.block([0.5, 0.16, 0.52], [back + 0.42, windscreen.low - 0.42, z], seat, { gloss: 0.1 }, 0.05);
+    b.box([0.34, windscreen.low - 0.38 - floor, 0.36], [back + 0.42, floor + 0.01, z], '#1a1f25', plastic);
+    b.block([0.5, 0.16, 0.52], [back + 0.42, windscreen.low - 0.415, z], seat, { gloss: 0.1 }, 0.05);
     b.block([0.14, 0.72, 0.5], [back + 0.18, windscreen.low - 0.34, z], seat, { gloss: 0.1 }, 0.05, { z: 8 });
-    b.block([0.1, 0.18, 0.28], [back + 0.1, windscreen.low + 0.4, z], seat, { gloss: 0.1 }, 0.03, { z: 8 });
+    b.block([0.1, 0.18, 0.28], [back + 0.1, windscreen.low + 0.36, z], seat, { gloss: 0.1 }, 0.03, { z: 8 });
   }
   const z = (isLeftHand ? -1 : 1) * half * 0.5;
   b.place([front - 0.72, windscreen.low + 0.02, z], { z: 65 }, () => {
@@ -141,5 +130,5 @@ export function addIndicator(b: Kit, at: Vec, size: Vec): void {
 export function addFloorOfCab(b: Kit, cab: Cab): void {
   const { back, front, half, round } = cab.shell.at(cab.floor);
   const end = front - round[0] - 0.02;
-  b.box([end - back - 0.06, 0.06, half * 2 - 0.06], [(end + back) / 2, cab.floor - 0.03, 0], iron, steel);
+  b.box([end - back - 0.02, 0.06, half * 2 - 0.02], [(end + back) / 2, cab.floor - 0.03, 0], iron, steel);
 }

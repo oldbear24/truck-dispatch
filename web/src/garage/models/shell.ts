@@ -63,23 +63,42 @@ export class Shell {
     return (Math.atan2(this.at(from).front - this.at(to).front, to - from) * 180) / Math.PI;
   }
 
-  build(b: Kit, skin: (row: number, column: Column) => Skin, { steps = 3, frontCuts = [], lining, top, bottom }: Options = {}): this {
-    const outline = (ring: Ring): { points: Vec[]; names: Column[] } => {
-      const { y, front, back, half, cuts = [], round: [along, across] = [0.1, 0.1] } = ring;
-      const bend = arc([0, 0], 1, 90, 0, b.isSmall ? 1 : steps).map(([c, s]): Point => [front - along + c * along, half - across + s * across]);
-      const right: Point[] = [[back, half], ...cuts.map((x): Point => [x, half]), ...bend];
-      const across0 = half - across;
-      const middle = frontCuts.map((part): Point => [front, part * across0]);
-      const points = [...right, ...middle, ...right.toReversed().map(([x, z]): Point => [x, -z])].map(([x, z]): Vec => [x, y, z]);
-      const sides = cuts.map((_, i): Column => `side${i}`);
-      const corners = bend.slice(1).map((_, i): Column => `corner${i}`);
-      const names: Column[] = [
-        ...sides, `side${cuts.length}`, ...corners, ...[0, ...frontCuts].map((_, i): Column => `front${i}`),
-        ...corners.toReversed(), `side${cuts.length}`, ...sides.toReversed(), 'back',
-      ];
-      return { points, names };
+  /** The corners of a ring, from the back of the right side around the front to the back of the left side, with the faces between them. */
+  private outline(ring: Ring, steps: number, frontCuts: number[]): { points: Vec[]; names: Column[] } {
+    const { y, front, back, half, cuts = [], round: [along, across] = [0.1, 0.1] } = ring;
+    const bend = arc([0, 0], 1, 90, 0, steps).map(([c, s]): Point => [front - along + c * along, half - across + s * across]);
+    const right: Point[] = [[back, half], ...cuts.map((x): Point => [x, half]), ...bend];
+    const across0 = half - across;
+    const middle = frontCuts.map((part): Point => [front, part * across0]);
+    const points = [...right, ...middle, ...right.toReversed().map(([x, z]): Point => [x, -z])].map(([x, z]): Vec => [x, y, z]);
+    const sides = cuts.map((_, i): Column => `side${i}`);
+    const corners = bend.slice(1).map((_, i): Column => `corner${i}`);
+    const names: Column[] = [
+      ...sides, `side${cuts.length}`, ...corners, ...[0, ...frontCuts].map((_, i): Column => `front${i}`),
+      ...corners.toReversed(), `side${cuts.length}`, ...sides.toReversed(), 'back',
+    ];
+    return { points, names };
+  }
+
+  /** A thin trim around the shell between two heights, that sticks out a little. Only its outer side and its edges are built. */
+  trim(b: Kit, [low, high]: Point, out: number, colour: string, look: Look, hasBack = false): void {
+    if (b.isSmall) return;
+    const line = (y: number, more: number): Vec[] => {
+      const { front, back, half, round } = this.at(y);
+      return this.outline({ y, front: front + more, back: back - (hasBack ? more : 0), half: half + more, round }, 4, []).points;
     };
-    const outlines = this.rings.map(outline);
+    const [below, above, inside, under] = [line(low, out), line(high, out), line(high, -0.01), line(low, -0.01)];
+    const count = below.length - (hasBack ? 0 : 1);
+    b.faces(Array.from({ length: count }, (_, i): [Vec, Vec, Vec, Vec][] => {
+      const next = (i + 1) % below.length;
+      return [
+        [below[i]!, below[next]!, above[next]!, above[i]!], [above[i]!, above[next]!, inside[next]!, inside[i]!], [under[i]!, under[next]!, below[next]!, below[i]!],
+      ];
+    }).flat(), colour, look);
+  }
+
+  build(b: Kit, skin: (row: number, column: Column) => Skin, { steps = 3, frontCuts = [], lining, top, bottom }: Options = {}): this {
+    const outlines = this.rings.map((ring) => this.outline(ring, b.isSmall ? 1 : steps, frontCuts));
     outlines.slice(1).forEach(({ points: above, names }, row) => {
       const below = outlines[row]!.points;
       names.forEach((name, i) => {

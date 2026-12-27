@@ -1,6 +1,6 @@
 import type { Fitted } from '../catalogue/rules';
 import type { Brand } from '../catalogue/vehicles';
-import { addDoor, addFloorOfCab, addIndicator, addInside, addLower, addWipers, belt, type Cab, type Job } from './cab';
+import { addDoor, addFloorOfCab, addIndicator, addInside, addLower, addWipers, type Cab, type Job } from './cab';
 import { blend, type Kit, type Look, type Point } from './kit';
 import { bright, chrome, dark, plastic, white } from './looks';
 import { type Column, type Ring, Shell, type Skin } from './shell';
@@ -104,8 +104,10 @@ export function addModernCab({ b, fitted, damage }: Job, brand: Brand): Cab {
   b.shine([s.front + 3.5, 0], [6.6, 4.8], '#ffeccb', 0.6);
   if (damage) {
     // A dent in the bumper, held by tape
-    b.place([s.front + s.bumper.out, (s.bumper.low + s.bumper.high) / 2 - 0.2, -0.62], {}, () => {
-      for (const [z, x] of [[-0.12, 24], [0.09, -20]] as const) b.box([0.03, 0.38, 0.07], [0, 0, z], '#b8bcc0', { gloss: 0.3 }, { x });
+    b.place([s.front + s.bumper.out - 0.006, (s.bumper.low + s.bumper.high) / 2, -0.6], {}, () => {
+      const long = s.bumper.high - s.bumper.low - 0.06;
+      b.box([0.02, long, 0.07], [0, -long / 2, 0], '#b8bcc0', { gloss: 0.3 }, { x: 24 });
+      b.box([0.03, long, 0.07], [0, -long / 2, 0], '#a9adb1', { gloss: 0.3 }, { x: -24 });
     });
   }
   return cab;
@@ -129,7 +131,7 @@ const faces: Record<Brand, (face: Face) => void> = {
     b.mirrored(() => {
       b.rod(0.215, 0.16, [front - 0.05, 0.96, 0.86], 'x', '#171c21', { gloss: 0.7 }, 18);
       b.rod(0.185, 0.03, [front + 0.04, 0.96, 0.86], 'x', bright, chrome, 18);
-      b.rod(0.15, 0.04, [front + 0.045, 0.96, 0.86], 'x', '#f4f9fc', white, 16);
+      b.rod(0.15, 0.04, [front + 0.05, 0.96, 0.86], 'x', '#f4f9fc', white, 16);
       b.lamp([front + 0.2, 0.96, 0.86], 1.05, '#ffefcf');
       addIndicator(b, [front - 0.12, foot + 0.12, 1.02], [0.16, 0.08, 0.2]);
     });
@@ -194,7 +196,7 @@ const faces: Record<Brand, (face: Face) => void> = {
         b.facing(small, 0.05, [0.075, 0, 0], '#f4f9fc', white, 0.012);
         b.fine(() => b.box([0.012, 0.035, 0.4], [0.08, 0.055, 0.02], '#ff9620', { gloss: 1, glow: '#ff8a14', glowPower: 0.4 }, { x: 8 }));
       });
-      b.lamp([front + 0.14, 0.94, 0.78], 1.0, '#eef4ff');
+      b.lamp([front + 0.14, 0.94, 0.78], 0.75, '#eef4ff');
     });
     b.part('cooling', () => {
       const y = 0.64;
@@ -202,7 +204,7 @@ const faces: Record<Brand, (face: Face) => void> = {
       b.fine(() => { for (const [up, w] of [[0.5, 0.68], [0.39, 0.66], [0.28, 0.62], [0.17, 0.42]] as const) b.box([0.025, 0.03, w], [front + 0.045, y + up, 0], '#7c8994', chrome); });
       b.facing([[-0.2, 0.15], [0.2, 0.15], [0, -0.13]], 0.1, [front + 0.085, y + 0.52, 0], b.coat.second, { gloss: 0.7 }, 0.018);
     });
-    belt(b, new Shell([{ y: low - 0.1, front, back: 0.8, half: 1.1, round: [0.32, 0.34] }, { y: low, front, back: 0.8, half: 1.1, round: [0.32, 0.34] }]), low - 0.075, low - 0.03, 0.008, '#14191e', plastic);
+    new Shell([{ y: low - 0.1, front, back: 0.8, half: 1.1, round: [0.32, 0.34] }, { y: low, front, back: 0.8, half: 1.1, round: [0.32, 0.34] }]).trim(b, [low - 0.075, low - 0.03], 0.008, '#14191e', plastic);
   },
 };
 

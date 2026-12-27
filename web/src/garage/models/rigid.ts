@@ -7,7 +7,7 @@ import { blend } from './kit';
 import { addBoxBody, addDoors } from './trailers';
 import { addUnder } from './under';
 
-const frame: Frame = { front: 2.9, rear: -3.2, steer: 2.0, drive: [-1.7], room: [-0.96, 1.16], outer: 1.12 };
+const frame: Frame = { front: 2.9, rear: -3.3, steer: 2.0, drive: [-1.7], room: [-0.96, 1.15], outer: 1.12 };
 
 /** A truck with its own box. The origin is in the middle between its axles. */
 export function addRigid(job: Job): void {

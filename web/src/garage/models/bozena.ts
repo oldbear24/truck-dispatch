@@ -1,4 +1,4 @@
-import { addDoor, addFloorOfCab, addIndicator, addInside, addLower, addWipers, belt, type Cab, type Job } from './cab';
+import { addDoor, addFloorOfCab, addIndicator, addInside, addLower, addWipers, type Cab, type Job } from './cab';
 import type { Point } from './kit';
 import { bright, chrome, dark, plastic, white } from './looks';
 import { type Column, Shell, type Skin } from './shell';
@@ -40,9 +40,9 @@ export function addBozenaCab({ b, damage }: Job): Cab {
     front: 1.16, back: -0.95, half: 1.2, sill: cab.sill, top: 1.24, round, arch: 0.665, axle: 0.55, shade: 0.12,
     bumper: { out: 0.2, low: 0.42, high: 0.76, colour: b.coat.second, look: { gloss: 0.6, rust: 1 } }, isHanging: damage > 1,
   });
-  belt(b, shell, 1.77, 1.82, 0.022, bright, chrome);
+  shell.trim(b, [1.77, 1.82], 0.022, bright, chrome);
   // A stripe that somebody painted by hand
-  belt(b, shell, 1.4, 1.54, 0.006, b.coat.second, { gloss: 0.6, rust: 0.4 });
+  shell.trim(b, [1.4, 1.54], 0.006, b.coat.second, { gloss: 0.6, rust: 0.4 });
   addFloorOfCab(b, cab);
   addInside(b, cab);
   addDoor(b, cab, '#1f3315', [bright, chrome]);
@@ -70,9 +70,9 @@ function addFace(b: Job['b'], damage: Job['damage']): void {
   });
   if (damage) {
     // A dent in the bumper, held by tape
-    b.place([1.35, 0.6, -0.72], { y: 22 }, () => {
-      b.box([0.03, 0.36, 0.07], [0.01, -0.2, -0.12], '#b8bcc0', { gloss: 0.3 }, { x: 24 });
-      b.box([0.03, 0.36, 0.07], [0.012, -0.2, 0.08], '#b8bcc0', { gloss: 0.3 }, { x: -20 });
+    b.place([1.356, 0.6, -0.55], {}, () => {
+      b.box([0.02, 0.3, 0.07], [0, -0.15, 0], '#b8bcc0', { gloss: 0.3 }, { x: 24 });
+      b.box([0.03, 0.3, 0.07], [0, -0.15, 0], '#a9adb1', { gloss: 0.3 }, { x: -24 });
     });
   }
   b.fine(() => {

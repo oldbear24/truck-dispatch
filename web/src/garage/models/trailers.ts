@@ -30,44 +30,50 @@ function addRunningGear(job: Job, { radius, floor, colour = [iron, steel], neck 
     b.box([neck - tail - 0.05, 0.24, 0.12], [(neck + tail) / 2, floor - 0.24, z], ...colour);
     b.box([nose - neck - 0.1, 0.1, 0.12], [(nose + neck) / 2, floor - 0.1, z], ...colour);
   }
-  b.rod(0.05, 0.14, [0, floor - 0.12, 0], 'y', '#9aa5ae', steel, 8);
+  b.box([1.6, 0.04, 1.2], [0.6, floor - 0.13, 0], iron, steel).rod(0.05, 0.14, [0, floor - 0.17, 0], 'y', '#9aa5ae', steel, 8);
+  b.box([0.1, 0.12, 1.5], [-0.72, floor - 0.27, 0], '#5b646d', steel);
   b.mirrored(() => {
     b.box([0.12, floor - 0.56, 0.12], [-0.72, 0.36, 0.72], '#5b646d', steel); // legs
     b.box([0.3, 0.05, 0.26], [-0.72, 0.31, 0.72], '#5b646d', steel);
   });
   for (const x of axles) {
     b.part('brakes', () => b.rod(0.1, 1.9, [x, y, 0], 'z', '#30363d', steel, 8));
+    b.mirrored(() => b.box([0.2, floor - 0.2 - y, 0.1], [x, y, 0.48], '#4a535c', steel));
     addWheels(b, { x, outer: 1.22, radius, width: 0.38, hub: 'out', style: fitted.wheels!, tyres: 'tyres', sides });
   }
+  for (const x of [-1.2, -2.9]) b.box([0.06, 0.08, 2.36], [x, floor - 0.14, 0], iron, steel);
+  b.mirrored(() => b.box([nose - tail - 0.3, 0.07, 0.04], [(nose + tail) / 2, floor - 0.065, 1.19], iron, steel)); // it carries the side lamps
   const end = axles.at(-1)! - radius - 0.1;
   b.mirrored(() => {
-    addFlap(b, [end, 0.22, 1.0], fitted.mudguards === 'flaps-sign' ? (vehicle.sign || 'TD') : null);
+    addFlap(b, [end, 0.22, 1.0], fitted.mudguards === 'flaps-sign' ? (vehicle.sign || 'TD') : null, floor - 0.2);
     addTailLamp(b, [tail + 0.04, floor - 0.42, 0.88], damage > 1);
   });
   b.box([0.1, 0.12, 2.3], [tail + 0.1, 0.46, 0], '#c7ced4', steel);
-  b.box([0.08, 0.34, 0.1], [tail + 0.1, 0.55, 0.5], iron, steel).box([0.08, 0.34, 0.1], [tail + 0.1, 0.55, -0.5], iron, steel);
+  b.box([0.06, 0.1, 2.2], [tail + 0.12, floor - 0.38, 0], iron, steel);
+  for (const z of [0.5, -0.5]) b.box([0.08, floor - 0.78, 0.1], [tail + 0.1, 0.55, z], iron, steel);
   b.shine([tail - 1.1, 0], [3, 3.4], '#ff3a22', 0.3);
   if (fitted.skirts === 'skirts-trailer') {
     const [paint, look] = b.paint(0.06);
     b.mirrored(() => {
       b.profile([[-0.95, 0.42], [-0.62, floor], [axles[0]! + radius + 0.14, floor], [axles[0]! + radius + 0.14, 0.36], [-0.95, 0.36]], 0.05, paint, look, 0.012, 1.2);
-      b.box([-axles[0]! - radius - 1.1, 0.07, 0.03], [(axles[0]! + radius - 0.8) / 2, 0.33, 1.2], dark, plastic);
+      b.box([-axles[0]! - radius - 1.14, 0.07, 0.06], [(axles[0]! + radius - 0.8) / 2, 0.325, 1.2], dark, plastic);
     });
   } else if (hasGuards) {
     b.mirrored(() => {
       for (const at of [0.52, 0.82]) b.box([2.05, 0.09, 0.03], [-2.05, at, 1.18], '#c7ced4', { gloss: 0.5, metal: 0.4 });
-      for (const x of [-1.2, -2.9]) b.box([0.06, floor - 0.6, 0.05], [x, 0.5, 1.15], '#8d979f', steel);
+      for (const x of [-1.2, -2.9]) b.box([0.07, floor - 0.6, 0.05], [x, 0.5, 1.145], '#8d979f', steel);
     });
   }
+  const side = vehicle.model === 'flatbed' ? 1.264 : 1.222;
   if (fitted.sidelamps === 'lamps-marker') {
     b.mirrored(() => {
       for (let i = 0; i < 8; i++) {
         const x = nose - 0.4 - i * 1.2;
-        b.box([0.12, 0.05, 0.03], [x, floor - 0.05, 1.27], orange, { ...amber, glowPower: 1 });
-        b.lamp([x, floor - 0.02, 1.34], 0.34, '#ff8a14');
+        b.box([0.12, 0.05, 0.03], [x, floor - 0.055, side + 0.005], orange, { ...amber, glowPower: 1 });
+        b.lamp([x, floor - 0.02, side + 0.08], 0.34, '#ff8a14');
       }
     });
-  } else b.fine(() => b.mirrored(() => { for (const x of [1.2, -1.8, -6.9]) b.box([0.1, 0.045, 0.02], [x, floor + 0.0, 1.262], orange, amber); }));
+  } else b.fine(() => b.mirrored(() => { for (const x of [1.2, -1.8, -6.9]) b.box([0.1, 0.045, 0.02], [x, floor - 0.053, side], orange, amber); }));
   b.anchor('tyres', [axles[1]!, y + radius * 0.85, 1.2]).anchor('brakes', [axles[0]!, y, 1.25]);
   b.hidden(() => b.part('brakes', () => b.mirrored(() => {
     for (const x of axles) {
@@ -98,7 +104,7 @@ export function addBoxBody(b: Kit, { nose, tail, floor, roof, half, isSmooth = f
   b.mirrored(() => {
     b.box([long + 0.04, 0.1, 0.05], [middle, floor - 0.02, half], ...rail);
     b.box([long + 0.04, 0.09, 0.05], [middle, roof - 0.07, half], ...rail);
-    b.box([0.09, roof - floor, 0.09], [nose - 0.03, floor, half - 0.03], ...rail);
+    b.box([0.09, roof - floor - 0.01, 0.09], [nose - 0.03, floor + 0.005, half - 0.03], ...rail);
     b.fine(() => { if (!isSmooth) for (let x = tail + 0.6; x < nose - 0.3; x += 0.62) b.box([0.05, roof - floor - 0.16, 0.022], [x, floor + 0.08, half + 0.006], paint, look); });
   });
 }
@@ -107,7 +113,7 @@ export function addBoxBody(b: Kit, { nose, tail, floor, roof, half, isSmooth = f
 export function addDoors(b: Kit, { tail, floor, roof, half }: Omit<Walls, 'nose'>, colour = '#e2e7ea'): void {
   const x = tail - 0.02;
   const high = roof - floor;
-  b.box([0.08, high + 0.02, half * 2 + 0.03], [tail + 0.03, floor - 0.02, 0], '#aeb7be', { gloss: 0.5, metal: 0.3, rust: 0.4 });
+  b.box([0.08, high + 0.035, half * 2 + 0.034], [tail + 0.03, floor - 0.026, 0], '#aeb7be', { gloss: 0.5, metal: 0.3, rust: 0.4 });
   b.mirrored(() => {
     b.box([0.05, high - 0.14, half - 0.08], [x, floor + 0.05, half / 2 - 0.02], colour, { gloss: 0.5, rust: 0.4 });
     b.fine(() => {
@@ -190,7 +196,7 @@ function addReefer(job: Job): void {
   b.block([0.24, 1.42, 1.62], [x, 2.3, 0], '#dce3e8', { gloss: 0.6, rust: 0.3 }, 0.05);
   b.fine(() => {
     b.box([0.02, 0.5, 1.36], [x + 0.121, 2.42, 0], '#1b2127', plastic);
-    for (let i = 0; i < 5; i++) b.box([0.02, 0.03, 1.36], [x + 0.13, 2.47 + i * 0.095, 0], '#7e8992', plastic);
+    for (let i = 0; i < 5; i++) b.box([0.02, 0.03, 1.34], [x + 0.13, 2.47 + i * 0.095, 0], '#7e8992', plastic);
     for (const z of [-0.38, 0.38]) {
       b.place([x + 0.12, 3.33, z], { y: 90 }, () => {
         b.turned([[0.27, 0], [0.24, 0.025], [0.22, 0.01]], [0, 0, 0], '#8b959e', steel, 14);
@@ -200,7 +206,7 @@ function addReefer(job: Job): void {
     }
     b.box([0.02, 0.05, 0.3], [x + 0.125, 3.04, 0], '#4fd38a', { gloss: 0.8, glow: '#4fe39a', glowPower: 0.5 });
   });
-  b.block([0.9, 0.46, 0.5], [-1.4, 0.55, 0.85], '#cfd6dc', { gloss: 0.6, metal: 0.4 }, 0.1); // tank of the unit
+  b.block([0.9, 0.46, 0.5], [-1.4, 0.62, 0.85], '#cfd6dc', { gloss: 0.6, metal: 0.4 }, 0.1); // tank of the unit
   setArea(b, [tail, nose], [walls.floor + 0.62, walls.roof - 0.75]);
   addSigns(job, walls, 0.02);
 }
@@ -216,7 +222,11 @@ function addTipper(job: Job): void {
   const inner = outer.map(([z, y]): Point => [z * 0.955, y === high ? high : low + 0.06 + (y - low) * 0.96]).toReversed();
   b.facing([...outer.toReversed(), ...inner.toReversed()], front - back, [front, 0, 0], paint, look);
   b.facing(outer, 0.1, [front + 0.02, 0, 0], paint, look);
-  b.place([back, high, 0], { z: -4 }, () => b.facing(outer.map(([z, y]): Point => [z * 1.02, y - high]), 0.09, [0, 0, 0], paint, look));
+  b.place([back, high, 0], { z: -4 }, () => {
+    b.facing(outer.map(([z, y]): Point => [z * 1.02, y - high]), 0.09, [0, 0, 0], paint, look);
+    const id = job.fitted['sticker-door'];
+    if (id) b.picture({ kind: 'sticker', id }, [0.7, 0.7], [-0.1, -0.75, 0], [0, 0, 1], [0, 1, 0]);
+  });
   const [darker, darkLook] = b.paint(0.14, { gloss: 0.5, rust: 1 });
   b.mirrored(() => {
     b.block([front - back + 0.06, 0.13, 0.13], [(front + back) / 2, high - 0.08, half + 0.0], darker, darkLook, 0.03);
@@ -241,7 +251,7 @@ function addTanker(job: Job): void {
   const [y, wide, high] = [2.42, 1.22, 1.16];
   const long = front - back;
   b.place([back, y, 0], { y: 90 }, () => b.scaled([wide, high, 1], () => {
-    const parts = b.isSmall ? 8 : 1;
+    const parts = b.isSmall ? 4 : 1;
     const middle = Array.from({ length: parts + 1 }, (_, i): Point => [1, 0.24 + ((long - 0.48) * i) / parts]);
     b.turned([[0, 0], [0.72, 0.03], [0.93, 0.12], ...middle, [0.93, long - 0.12], [0.72, long - 0.03], [0, long]], [0, 0, 0], paint, look, 22);
     b.fine(() => {
@@ -262,7 +272,7 @@ function addTanker(job: Job): void {
     b.box([long - 0.5, 0.07, 0.09], [(front + back) / 2, y - 0.92, 0.92], '#7f8a93', steel);
     for (const x of [1.1, -1.4, -4.4, -6.6]) b.box([0.16, 0.5, 0.24], [x, 1.18, 0.66], iron, steel);
   });
-  b.block([0.9, 0.5, 0.5], [-2.0, 0.5, 0.88], '#c9d1d8', { gloss: 0.6, metal: 0.4, rust: 0.4 }, 0.05);
+  b.block([0.9, 0.5, 0.5], [-1.6, 0.58, 0.88], '#c9d1d8', { gloss: 0.6, metal: 0.4, rust: 0.4 }, 0.05);
   b.box([0.03, 0.26, 0.36], [tail - 0.02, 0.98, -0.62], orange, { gloss: 0.5 });
   setArea(b, [back, front], [y - 0.42, y + 0.44]);
   // Signs would sink into the round side, so they lie on flat plates.
@@ -272,6 +282,8 @@ function addTanker(job: Job): void {
       b.picture({ kind: 'text', text: job.vehicle.sign!, style: 'bare', colours: ['', b.coat.main] }, [3.0, 0.54], [-1.7, y, wide + 0.02], [1, 0, 0], [0, 1, 0]);
     });
   }
+  const behind = job.fitted['sticker-door'];
+  if (behind) b.picture({ kind: 'sticker', id: behind }, [0.5, 0.5], [back - 0.005, y + 0.1, -0.5], [0, 0, 1], [0, 1, 0]);
   const id = job.fitted['sticker-back'];
   if (id) b.mirrored(() => b.picture({ kind: 'sticker', id }, [0.62, 0.62], [tail + 1.15, y, wide + 0.012], [1, 0, 0], [0, 1, 0]));
 }
@@ -318,7 +330,7 @@ function addFlatbed(job: Job): void {
   b.block([0.1, 1.15, 2.46], [nose - 0.05, floor - 0.02, 0], paint, look, 0.02);
   b.fine(() => { for (const z of [-0.8, 0, 0.8]) b.box([0.05, 1.1, 0.09], [nose - 0.11, floor, z], '#c9d1d8', steel); });
   const isTimber = vehicle.cargo === 'timber' || vehicle.cargo === 'pipes';
-  b.mirrored(() => { for (const x of [1.2, -0.4, -2.6, -4.2, -6.6]) b.box([0.09, isTimber ? 1.5 : 0.24, 0.07], [x, floor - 0.1, 1.2], '#aeb7be', steel); });
+  b.mirrored(() => { for (const x of [1.2, -0.4, -2.6, -4.2, -6.6]) b.box([0.09, isTimber ? 1.5 : 0.24, 0.07], [x, floor - 0.106, 1.2], '#aeb7be', steel); });
   setArea(b, [tail, nose], [1.12, 1.24]);
   if (fitted.scheme === 'scheme-roof') setArea(b, [tail, nose], [1.12, 1.62]);
   if (vehicle.cargo === 'steel') addSteel(b, floor + 0.01);
@@ -344,14 +356,15 @@ function addLowLoader(job: Job): void {
     b.box([to - from, 0.08, 2.0], [(from + to) / 2, at - 0.14, 0], iron, steel);
   }
   b.box([nose + 0.55, 0.06, 2.0], [(nose - 0.55) / 2, 1.35, 0], '#59626b', steel);
-  b.box([1.6, 0.14, 1.2], [1.0, 1.2, 0], iron, steel).rod(0.05, 0.14, [0, 1.14, 0], 'y', '#9aa5ae', steel, 8);
+  b.box([1.6, 0.14, 1.2], [0.7, 1.2, 0], iron, steel).rod(0.05, 0.14, [0, 1.14, 0], 'y', '#9aa5ae', steel, 8);
   for (const x of rear) {
     b.part('brakes', () => b.rod(0.09, 1.9, [x, y, 0], 'z', '#30363d', steel, 8));
+    b.mirrored(() => b.box([0.2, high - 0.12 - y, 0.1], [x, y, 0.48], '#4a535c', steel));
     addWheels(b, { x, outer: 1.22, radius, width: 0.34, hub: 'out', style: fitted.wheels!, tyres: 'tyres', sides });
   }
   b.mirrored(() => {
-    b.profile([[-7.4, 1.04], [-4.5, 1.04], [-4.42, 0.96], [-4.42, 0.92], [-7.4, 0.92]], 0.34, dark, plastic, 0, 1.08);
-    addFlap(b, [-7.4, 0.2, 1.05], fitted.mudguards === 'flaps-sign' ? (vehicle.sign || 'TD') : null);
+    b.profile([[-7.38, 1.04], [-4.5, 1.04], [-4.42, 0.96], [-4.42, 0.92], [-7.38, 0.92]], 0.34, dark, plastic, 0, 1.08);
+    addFlap(b, [-7.4, 0.2, 1.05], fitted.mudguards === 'flaps-sign' ? (vehicle.sign || 'TD') : null, 0.86);
     addTailLamp(b, [tail + 0.02, high - 0.24, 0.5], damage > 1);
     // Ramps, which stand up during the trip
     b.place([tail - 0.04, high - 0.04, 0.62], { z: 8 }, () => {
@@ -371,11 +384,11 @@ function addLowLoader(job: Job): void {
       }
     });
   }
-  b.mirrored(() => b.box([0.12, 0.8, 0.12], [-0.42, 0.42, 0.6], '#5b646d', steel).box([0.28, 0.05, 0.24], [-0.42, 0.37, 0.6], '#5b646d', steel));
+  b.mirrored(() => b.box([0.12, 0.94, 0.12], [-0.42, 0.42, 0.6], '#5b646d', steel).box([0.28, 0.05, 0.24], [-0.42, 0.37, 0.6], '#5b646d', steel));
   setArea(b, [tail, nose], [0.72, 1.22]);
   if (vehicle.cargo === 'digger') addDigger(b, [-2.55, deck, 0]);
   if (vehicle.cargo === 'boiler') addBoiler(b, [-2.6, deck, 0]);
-  addDoorSticker(job, false, tail - 0.02, 0.72);
+  addDoorSticker(job, false, tail, 0.72);
   b.shine([tail - 1.1, 0], [3, 3.4], '#ff3a22', 0.3);
   b.anchor('tyres', [rear[1]!, y + radius * 0.85, 1.2]).anchor('brakes', [rear[0]!, y, 1.25]);
   b.hidden(() => b.part('brakes', () => b.mirrored(() => {

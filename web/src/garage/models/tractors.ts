@@ -10,7 +10,7 @@ import { addUnder } from './under';
 
 /** Where the axles are. The origin is below the plate that carries the trailer. */
 export function frameOf(model: Job['vehicle']['model']): Frame {
-  if (model === 'heavy') return { front: 4.75, rear: -1.35, steer: 3.68, drive: [0.55, -0.68], room: [1.3, 2.6] };
+  if (model === 'heavy') return { front: 4.75, rear: -1.45, steer: 3.68, drive: [0.55, -0.68], room: [1.3, 2.6] };
   if (model === 'bozena') return { front: 4.2, rear: -0.95, steer: 3.2, drive: [0], room: [0.74, 2.24] };
   return { front: 4.35, rear: -0.95, steer: 3.36, drive: [0], room: [0.74, 2.32] };
 }

@@ -27,7 +27,8 @@ export function addHeap(b: Kit, { from, to, half, y, high }: { from: number; to:
 /** Three coils of steel on wooden wedges. */
 export function addSteel(b: Kit, floor: number): void {
   for (const x of [0.2, -2.7, -5.6]) {
-    b.place([x, floor + 0.7, 0], {}, () => {
+    if (b.isSmall) b.rod(0.68, 1.2, [x, floor + 0.7, 0], 'z', '#aeb9c4', { gloss: 0.75, metal: 0.7 });
+    else b.place([x, floor + 0.7, 0], {}, () => {
       b.turned([[0.24, -0.6], [0.66, -0.6], [0.68, -0.57], [0.68, 0.57], [0.66, 0.6], [0.24, 0.6]], [0, 0, 0], '#aeb9c4', { gloss: 0.75, metal: 0.7, dirt: 0.3, rust: 0.2 }, 22);
       b.turned([[0.24, 0.6], [0.24, -0.6]], [0, 0, 0], '#39424b', steel, 14);
       b.fine(() => {
@@ -52,7 +53,8 @@ export function addTimber(b: Kit, floor: number): void {
         const [size, x] = [r * (0.88 + chance(i) * 0.14), middle + (chance(i + 99) - 0.5) * 0.24];
         if (Math.abs(z) > 0.96) continue;
         const y = floor + r + row * r * 1.72;
-        b.rod(size, long, [x, y, z], 'x', bark[i % 3]!, wood, 8);
+        if (b.isSmall) b.box([long, size * 1.7, size * 1.7], [x, y - size * 0.85, z], bark[i % 3]!, wood);
+        else b.rod(size, long, [x, y, z], 'x', bark[i % 3]!, wood, 8);
         b.fine(() => {
           for (const turn of [90, -90]) b.place([x + (turn > 0 ? 1 : -1) * (long / 2 + 0.006), y, z], { y: turn }, () => b.turned([[size * 0.86, 0], [0, 0]], [0, 0, 0], '#d9b27c', wood, 8));
         });
@@ -73,6 +75,10 @@ export function addPipes(b: Kit, floor: number): void {
     for (let k = 0; k < count; k++) {
       const [y, z] = [floor + r + 0.05 + row * r * 1.76, (k - (count - 1) / 2) * r * 2.04];
       const long = 8.4;
+      if (b.isSmall) {
+        b.rod(r, long, [-2.85, y, z], 'x', '#4f86b5', { gloss: 0.5 }, 6);
+        continue;
+      }
       b.place([-2.85 - long / 2, y, z], { y: 90 }, () => {
         b.turned([[r, 0], [r, long]], [0, 0, 0], '#4f86b5', { gloss: 0.5, dirt: 0.5 }, 12);
         b.turned([[r - 0.035, long], [r - 0.035, long - 0.5]], [0, 0, 0], '#1c242c', { gloss: 0.1 }, 12);
@@ -130,10 +136,10 @@ export function addDigger(b: Kit, at: Vec): void {
       b.profile(track, 0.38, '#23282d', { gloss: 0.15 }, 0.02, 0.8);
       b.fine(() => {
         for (const x of [-1.0, -0.5, 0, 0.5, 1.0]) b.rod(0.15, 0.03, [x, 0.27, 1.0], 'z', '#59636c', steel, 10);
-        for (let x = -1.0; x <= 1.01; x += 0.25) for (const y of [0.0, 0.525]) b.box([0.07, 0.035, 0.42], [x, y, 0.8], '#14181c', { gloss: 0.1 });
+        for (let x = -1.0; x <= 1.01; x += 0.25) for (const y of [-0.006, 0.525]) b.box([0.07, 0.035, 0.42], [x, y, 0.8], '#14181c', { gloss: 0.1 });
       });
     });
-    b.box([1.3, 0.2, 1.1], [0, 0.3, 0], iron, steel).rod(0.45, 0.16, [0, 0.58, 0], 'y', '#30373e', steel, 14);
+    b.box([1.3, 0.2, 1.3], [0, 0.3, 0], iron, steel).rod(0.45, 0.16, [0, 0.58, 0], 'y', '#30373e', steel, 14);
     b.place([0, 0.66, 0], {}, () => {
       b.block([1.75, 0.2, 1.75], [-0.15, 0, 0], ...yellow, 0.06);
       b.block([0.95, 0.72, 1.7], [-0.6, 0.18, 0], ...yellow, 0.1);
