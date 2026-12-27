@@ -182,7 +182,7 @@ Each depot has a 3D view that changes with every new building and every upgrade.
 inside the yard, players do not place them freely. The light in all 3D views follows the game clock, while the
 menus around them stay dark.
 
-Plots have different sizes, and each size looks different and can do different things. Proposed *(tune)*:
+Plots have different sizes, and each size looks different and can do different things *(tune)*:
 
 | Plot | Building plots | Truck places | Good at |
 |---|---|---|---|
@@ -364,8 +364,9 @@ password again. Passwords are never shown.
 
 ### 4.13 Apps
 
-Proposed: the map is the desktop, a bar holds the apps, and each app opens in its own window. On a phone the same
-apps open full screen. A clickable sample decides how it looks.
+The map is the desktop, a bar holds the apps, and each app opens in its own window. On a phone the same apps open as
+sheets over the map. The approved sample is on branch `sample-desktop` in `samples/desktop`. Apps that do not work yet
+are not shown.
 
 - **Mail:** customers, the bank, the police and drivers write, and the player answers with a click, such as "Accept",
   "Ask for more money" or "Say sorry". Driver calls, regular customers and events all use it.
@@ -489,8 +490,7 @@ project the credit is still required. Get the rest checked if the game ever beco
 
 ## 9. Open questions
 
-1. Plot sizes (4.4): are the four kinds of yard right?
-2. Apps in windows (4.13): decide after the owner has tried the sample on branch `sample-desktop`.
+None at the moment.
 
 ## 10. Where things stand
 
@@ -499,11 +499,15 @@ take over.
 
 **Released:** v0.3.0 (accounts and companies, money and freight, map `central-europe-2`).
 
-**In work:** booking the next load and trip reports on branch `next-load`, pull request 8 (the server part is finished
-and reviewed, the web UI waits for the decision about the new interface), and a sample of a more interactive interface with
-apps in windows on branch `sample-desktop`. The 3D sample of a truck and three yards is finished on branch
-`sample-3d` in `samples/yard3d`. The owner likes it, so its models are the base for the real 3D views. Before that,
-the medium yard needs 12 truck places. The speed on phones is checked when the 3D is in the real game.
+**In work:**
+
+- v0.4.0: booking the next load and trip reports (server part finished, branch `next-load`, pull request 8), and the
+  new interface with apps in windows (branch `desktop-ui`).
+- v0.5.0: city characters, hidden markets and the notebook (server part on branch `city-characters`, which builds on
+  `next-load`). The client then needs a Notebook app.
+- Later: the 3D sample of a truck and three yards on branch `sample-3d` in `samples/yard3d`. The owner likes it, so its
+  models are the base for the real 3D views. The medium yard still needs 12 truck places, and the speed on phones is
+  checked when the 3D is in the real game.
 
 **Milestone 1, in this order:**
 
@@ -545,4 +549,4 @@ A released migration never changes. Up to 004 they are released, so a new rule g
 - A driver who has already waited for part of a daily rest still has to do the full 11 hours.
 - Stored routes are not renewed when a new map is published.
 - Map fonts and icons load from protomaps.github.io.
-- The repository has no licence.
+- The repository has no licence. The owner wants it that way for now.
