@@ -26,7 +26,7 @@ type Entry struct {
 	Before  any    `json:"before"`
 	After   any    `json:"after"`
 	Reason  string `json:"reason"`  // empty if there was none
-	Spoiler bool   `json:"spoiler"` // could tell something about the character of a city
+	Spoiler bool   `json:"spoiler"` // could tell something about the character of a city, or what will happen
 
 	key *string
 }

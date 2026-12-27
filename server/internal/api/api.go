@@ -62,6 +62,7 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/bookings", s.signedIn(s.book))
 	mux.HandleFunc("DELETE /api/bookings/{truckId}", s.signedIn(s.cancelBooking))
 	mux.HandleFunc("GET /api/market", s.signedIn(s.market))
+	mux.HandleFunc("GET /api/outside", s.signedIn(s.outside))
 	mux.HandleFunc("GET /api/notebook", s.signedIn(s.notebook))
 	mux.HandleFunc("GET /api/finance", s.signedIn(s.finance))
 	mux.HandleFunc("GET /api/goals", s.signedIn(s.goals))
@@ -301,6 +302,8 @@ var statusOf = []struct {
 	{account.ErrUsernameTaken, http.StatusConflict},
 	{admin.ErrKeyUsed, http.StatusConflict},
 	{game.ErrLastOffer, http.StatusConflict},
+	{game.ErrEventRuns, http.StatusConflict},
+	{game.ErrEventEnded, http.StatusConflict},
 	{game.ErrCompanyNameTaken, http.StatusConflict},
 	{game.ErrNotFound, http.StatusNotFound},
 	{game.ErrBusy, http.StatusConflict},

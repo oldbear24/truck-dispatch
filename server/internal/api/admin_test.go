@@ -108,12 +108,24 @@ func get[T any](p *panel, path string) (v T) {
 
 func (p *panel) log() []admin.Entry { p.t.Helper(); return get[[]admin.Entry](p, "/api/admin/log") }
 
-// wantLog compares the latest entries, the newest first.
+// wantLog compares the latest entries, the newest first. All of them were made
+// now.
 func (p *panel) wantLog(want ...string) {
+	p.t.Helper()
+	for _, e := range p.log() {
+		if e.At != p.game.Now().UnixMilli() {
+			p.t.Errorf("entry = %+v", e)
+		}
+	}
+	p.wantOldLog(want...)
+}
+
+// wantOldLog does the same for entries of any time.
+func (p *panel) wantOldLog(want ...string) {
 	p.t.Helper()
 	var got []string
 	for _, e := range p.log() {
-		if e.Admin != "David" || e.At != p.game.Now().UnixMilli() {
+		if e.Admin != "David" {
 			p.t.Errorf("entry = %+v", e)
 		}
 		before, _ := json.Marshal(e.Before)
@@ -138,7 +150,7 @@ func adminAddresses(t *testing.T) (list [][2]string) {
 	for _, m := range regexp.MustCompile(`handle\("([A-Z]+) ([^"]+)"`).FindAllStringSubmatch(string(source), -1) {
 		list = append(list, [2]string{m[1], strings.ReplaceAll(m[2], "{id}", "2")})
 	}
-	if len(list) < 17 {
+	if len(list) < 21 {
 		t.Fatalf("addresses = %v", list)
 	}
 	return list
@@ -708,7 +720,7 @@ func TestServerState(t *testing.T) {
 	if r := get[admin.Server](p, "/api/admin/server").Router; r.Answers || r.Error == nil || *r.Error != "connection refused" {
 		t.Errorf("router = %+v", r)
 	}
-	p.passed.Add(int64(time.Hour))
+	p.passed.Add(int64(6 * time.Hour)) // a whole game day
 	for _, w := range get[admin.Server](p, "/api/admin/server").WaitingEvents {
 		if w.Overdue != w.Count {
 			t.Errorf("%+v, want all of them to be late", w)
@@ -764,12 +776,15 @@ func TestSecretsStaySecret(t *testing.T) {
 	do("POST", "/api/admin/prices", fields{"changes": fields{"freightPay": 120}})
 	do("POST", "/api/admin/news", fields{"text": "Hello", "key": strangeKey})
 	do("POST", fmt.Sprintf("/api/admin/news/%d/remove", p.count(`SELECT max(id) FROM news WHERE company_id IS NULL`)), fields{})
+	do("POST", "/api/admin/events", fields{"kind": "drought", "key": "00000000-0000-4000-8000-0000000000ee"})
+	do("POST", "/api/admin/events/1/end", fields{"endsAt": p.game.Now().Add(day).UnixMilli()})
+	do("POST", "/api/admin/events/1/stop", fields{})
 	do("GET", "/api/admin/freight?city=berlin", nil)
-	for _, path := range []string{"server", "log", "players", "prices", "news"} {
+	for _, path := range []string{"server", "log", "players", "prices", "news", "events"} {
 		do("GET", "/api/admin/"+path, nil)
 	}
-	if n := p.count(`SELECT count(DISTINCT action) FROM admin_log`); n != 11 {
-		t.Errorf("%d kinds of actions in the log, want all 11", n)
+	if n := p.count(`SELECT count(DISTINCT action) FROM admin_log`); n != 14 {
+		t.Errorf("%d kinds of actions in the log, want all 14", n)
 	}
 
 	var stored string
