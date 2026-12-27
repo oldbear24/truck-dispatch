@@ -120,6 +120,16 @@ func TestAfterIdle(t *testing.T) {
 	}
 }
 
+func TestRestedDriverStaysRestedWhileWaiting(t *testing.T) {
+	monday := time.Date(2027, 1, 4, 8, 0, 0, 0, time.UTC)
+	rested := DriverHours{ExtensionsLeft: 1}
+	for idle := time.Duration(0); idle < 24*h; idle += 30 * time.Minute {
+		if got := rested.AfterIdle(EURules, monday, monday.Add(idle)); got != rested {
+			t.Fatalf("after waiting %v: %+v, want %+v", idle, got, rested)
+		}
+	}
+}
+
 func TestClock(t *testing.T) {
 	c := Clock{Epoch: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), Speed: 4}
 	if got, want := c.Game(c.Epoch.Add(6*h)), c.Epoch.Add(24*h); !got.Equal(want) {

@@ -37,13 +37,15 @@ type DriverHours struct {
 
 // AfterIdle returns the driver's hours after standing still between two game
 // times: long enough counts as a break or a daily rest, and a new week renews
-// the extended days.
+// the extended days. A rested driver stays rested, because a shift starts with
+// work and not with waiting for it.
 func (h DriverHours) AfterIdle(r HoursRules, from, to time.Time) DriverHours {
 	idle := max(to.Sub(from), 0)
 	if weekOf(from) != weekOf(to) {
 		h.ExtensionsLeft = r.WeeklyExtensions
 	}
 	switch {
+	case h.OnShift == 0:
 	case idle >= r.DailyRest:
 		h.SinceBreak, h.DrivenToday, h.OnShift = 0, 0, 0
 	case idle >= r.Break:
