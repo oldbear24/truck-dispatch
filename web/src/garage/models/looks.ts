@@ -12,6 +12,6 @@ export const bright = '#e3e9ee';
 export const orange = '#ff9620';
 export const red = '#c8281f';
 /** Light of the lamps. */
-export const white: Look = { ...lens, glow: '#fff3d6' };
+export const white: Look = { ...lens, glow: '#fff3d6', glowPower: 0.6 };
 export const amber: Look = { ...lens, glow: '#ff8a14', glowPower: 0.55 };
 export const tail: Look = { ...lens, glow: '#ff2a1a', glowPower: 0.7 };

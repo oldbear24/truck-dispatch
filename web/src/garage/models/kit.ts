@@ -100,6 +100,7 @@ export class Kit {
   coats: Coat[] = [];
   /** 0 for the vehicle, 1 for its trailer. */
   unit: 0 | 1 = 0;
+  private readonly painted: { corners: [number, number, number]; shade: number; coat: Coat }[] = [];
   private target = this.body;
   private care = 0;
   private matrix = new Matrix4();
@@ -151,6 +152,11 @@ export class Kit {
   /** Builds the same on the left side, too. */
   mirrored(build: () => void): this {
     build();
+    return this.onLeft(build);
+  }
+
+  /** Builds only on the left side what is told for the right one. */
+  onLeft(build: () => void): this {
     return this.within(new Matrix4().makeScale(1, 1, -1), build);
   }
 
@@ -160,6 +166,10 @@ export class Kit {
     build();
     this.matrix.copy(before);
     return this;
+  }
+
+  scaled(by: Vec, build: () => void): this {
+    return this.within(new Matrix4().makeScale(...by), build);
   }
 
   /** Moves every corner of the parts built inside, for bent shapes. */
@@ -211,20 +221,24 @@ export class Kit {
     for (let i = 0; i < count; i += 3) {
       const triangle = [0, 1, 2].map((k) => start + (corners ? corners.getX(i + k) : i + k)) as [number, number, number];
       index.push(triangle[0], ...(isFlipped ? [triangle[2], triangle[1]] : [triangle[1], triangle[2]]));
-      if (this.isSmall && look.kind === 'paint') this.paintFace(triangle, extra[0]! / 255);
+      if (this.isSmall && look.kind === 'paint') this.painted.push({ corners: triangle, shade: extra[0]! / 255, coat: this.coat });
     }
     geometry.dispose();
     return this;
   }
 
-  /** The simple model has no paint scheme in its material, so every face gets one of the two colours. */
-  private paintFace(corners: [number, number, number], shade: number): void {
+  /**
+   * The simple model has no paint scheme in its material, so every face gets one of the two colours. This comes at the
+   * end, when the size of the vehicle is known.
+   */
+  paintFaces(): void {
     const { position, color } = this.body;
-    const [x, y] = [0, 1].map((axis) => corners.reduce((sum, corner) => sum + position[corner * 3 + axis]!, 0) / 3) as [number, number];
-    const { area, scheme, main, second } = this.coat;
-    if (!isSecond(scheme, (x - area[0]) / area[2], (y - area[1]) / area[3])) return;
-    const c = light(blend(second || main, '#0c1118', shade));
-    for (const corner of corners) for (let i = 0; i < 3; i++) color[corner * 3 + i] = c[i]!;
+    for (const { corners, shade, coat: { area, scheme, second } } of this.painted) {
+      const [x, y] = [0, 1].map((axis) => corners.reduce((sum, corner) => sum + position[corner * 3 + axis]!, 0) / 3) as [number, number];
+      if (!isSecond(scheme, (x - area[0]) / area[2], (y - area[1]) / area[3])) continue;
+      const c = light(blend(second, '#0c1118', shade));
+      for (const corner of corners) for (let i = 0; i < 3; i++) color[corner * 3 + i] = c[i]!;
+    }
   }
 
   /** A plain box. `at` is the middle of its bottom, as for all boxes here. */
@@ -262,8 +276,9 @@ export class Kit {
     points.slice(1).forEach((to, i) => {
       const [a, b] = [new Vector3(...points[i]!), new Vector3(...to)];
       // A little longer than the way, so that the bends are closed.
-      const length = a.distanceTo(b) + (i < points.length - 2 ? radius * 0.7 : 0);
-      const geometry = new CylinderGeometry(radius, radius, length, this.isSmall ? 4 : sides).translate(0, length / 2, 0);
+      const isLast = i === points.length - 2;
+      const length = a.distanceTo(b) + (isLast ? 0 : radius * 0.7);
+      const geometry = new CylinderGeometry(radius, radius, length, this.isSmall ? 4 : sides, 1, points.length > 2 && i > 0 && !isLast).translate(0, length / 2, 0);
       const way = b.clone().sub(a).normalize();
       this.add(geometry.applyMatrix4(alongY(way)).translate(...points[i]!), colour, look);
     });
@@ -377,7 +392,8 @@ function lathe(outline: Point[], sides: number): BufferGeometry {
         normal.push(Math.cos(a) * out, Math.sin(a) * out, along);
         care.push(step, v);
       }
-      index.push(start, start + 1, start + 2, start, start + 2, start + 3);
+      if (r0 > 0) index.push(start, start + 1, start + 2);
+      if (r1 > 0) index.push(start, start + 2, start + 3);
     }
   });
   geometry.setAttribute('position', new Float32BufferAttribute(position, 3));

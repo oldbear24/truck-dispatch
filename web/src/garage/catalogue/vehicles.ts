@@ -90,7 +90,7 @@ export const vehicleModels: readonly VehicleModel[] = [
   {
     id: 'flea', name: 'Passero 1', brand: 'passero', kind: 'van', axles: 2,
     description: 'Grandfather\'s old van. It is small and fast and jumps over every bump. Grandmother wanted a car.',
-    paint: { main: '#5f9fc4', second: '#f5ead0', rims: '#f5ead0' }, standard: { wheels: 'wheels-caps', mirrors: 'mirrors-chrome', mudguards: 'flaps-plain', scheme: 'scheme-roof' },
+    paint: { main: '#5f9fc4', second: '#f5ead0', rims: '#f5ead0' }, standard: { wheels: 'wheels-caps', roof: 'roof-rack', mirrors: 'mirrors-chrome', mudguards: 'flaps-plain', scheme: 'scheme-roof' },
   },
   {
     id: 'van', name: 'Passero Largo', brand: 'passero', kind: 'van', axles: 2,

@@ -33,7 +33,7 @@ function paintPictures(kit: Kit): Texture | null {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = side;
   const pen = canvas.getContext('2d')!;
-  const spots = arrange(kit.arts.map((a) => a.size), side);
+  const spots = arrange(kit.arts.map(({ size: [w, h] }): [number, number] => (w > 1.5 ? [w / 2, h / 2] : [w, h])), side) // large letters need fewer points;
   kit.arts.forEach(({ art, start }, i) => {
     const { x, y, w, h } = spots[i]!;
     drawArt(pen, x, y, w, h, art);
@@ -107,7 +107,7 @@ export class Model {
     // The glow would hide what is inside.
     const isInside = this.values.uDim.value > 0;
     for (const material of [this.materials.halo, this.materials.pool]) {
-      material.opacity = amount;
+      material.opacity = amount * 0.7;
       material.visible = amount > 0.01 && !isInside;
     }
   }

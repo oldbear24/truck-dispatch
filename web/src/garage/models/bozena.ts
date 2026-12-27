@@ -40,8 +40,9 @@ export function addBozenaCab({ b, damage }: Job): Cab {
     front: 1.16, back: -0.95, half: 1.2, sill: cab.sill, top: 1.24, round, arch: 0.665, axle: 0.55, shade: 0.12,
     bumper: { out: 0.2, low: 0.42, high: 0.76, colour: b.coat.second, look: { gloss: 0.6, rust: 1 } }, isHanging: damage > 1,
   });
-  // Arches that stand out, as on old trucks
   belt(b, shell, 1.77, 1.82, 0.022, bright, chrome);
+  // A stripe that somebody painted by hand
+  belt(b, shell, 1.4, 1.54, 0.006, b.coat.second, { gloss: 0.6, rust: 0.4 });
   addFloorOfCab(b, cab);
   addInside(b, cab);
   addDoor(b, cab, '#1f3315', [bright, chrome]);
@@ -54,14 +55,14 @@ function addFace(b: Job['b'], damage: Job['damage']): void {
   const smile: Point[] = [[-0.56, 0.5], [0.56, 0.5], [0.6, 0.38], [0.5, 0.17], [0.3, 0.05], [0, 0], [-0.3, 0.05], [-0.5, 0.17], [-0.6, 0.38]];
   const small = smile.map(([z, y]): Point => [z * 0.88, 0.05 + y * 0.82]);
   b.part('cooling', () => {
-    b.facing(smile, 0.14, [1.275, 1.1, 0], bright, chrome, 0.025, -3);
+    b.facing(smile, 0.14, [1.275, 1.1, 0], b.coat.second, { gloss: 0.65, rust: 0.5 }, 0.025, -3);
     b.facing(small, 0.05, [1.29, 1.1, 0], '#101417', plastic, 0, -3);
     if (!b.isSmall) {
       for (const [y, half] of [[0.4, 0.5], [0.29, 0.49], [0.18, 0.4]] as const) b.box([0.05, 0.035, half * 2], [1.285 + y * 0.05, 1.1 + y, 0], bright, chrome);
     }
   });
   b.mirrored(() => {
-    b.rod(0.215, 0.24, [1.14, 1.02, 0.83], 'x', bright, chrome, 18);
+    b.rod(0.215, 0.24, [1.14, 1.02, 0.83], 'x', b.coat.second, { gloss: 0.65, rust: 0.5 }, 18);
     b.rod(0.17, 0.05, [1.255, 1.02, 0.83], 'x', '#f6fafc', white, 16);
     b.fine(() => b.ball([0.09, 0.32, 0.32], [1.275, 1.02, 0.83], '#f6fafc', white, {}, 10));
     b.lamp([1.4, 1.02, 0.83], 1.1, '#ffe9bf');

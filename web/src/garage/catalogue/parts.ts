@@ -66,7 +66,7 @@ const list = [
 
   { id: 'roof-wing', name: 'Roof edge', slots: ['roof'], fits: trucks, description: 'A small spoiler at the end of the roof.' },
   { id: 'roof-fairing', name: 'Roof spoiler', slots: ['roof'], fits: [...modern, 'city'], excludes: ['cab-high'], description: 'Leads the wind over the trailer. A high cab does that by itself.' },
-  { id: 'roof-rack', name: 'Roof rack with ladder', slots: ['roof'], fits: vans, description: 'For everything that is longer than the van.' },
+  { id: 'roof-rack', name: 'Roof rack', slots: ['roof'], fits: vans, description: 'For everything that does not fit inside, or that nobody dares to open.' },
 
   { id: 'side-fins', name: 'Side spoilers', slots: ['sides'], fits: tractors, excludes: ['exhaust-stack', 'exhaust-stacks'], description: 'Close the gap to the trailer. They need the place of an upright exhaust.' },
 
