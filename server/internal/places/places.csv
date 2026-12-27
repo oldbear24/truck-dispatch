@@ -108,3 +108,95 @@ rostock-bad-doberan,rostock,town,Bad Doberan town centre,11.90312,54.10506
 rostock-guestrow,rostock,town,Güstrow town centre,12.17640,53.79445
 rostock-ribnitz-damgarten,rostock,town,Ribnitz-Damgarten town centre,12.43258,54.24290
 rostock-novak,rostock,customer,Mr. Novák,12.08066,54.12292
+olomouc-hodolany,olomouc,rail,Hodolany rail terminal,17.27825,49.58976
+olomouc-chvalkovice,olomouc,industrial,Chválkovice industrial area,17.28958,49.60755
+olomouc-holice,olomouc,industrial,Holice industrial area,17.29160,49.57359
+olomouc-nedvezi,olomouc,warehouse,Nedvězí warehouse district,17.20633,49.56863
+olomouc-prerov,olomouc,town,Přerov town centre,17.45152,49.45547
+olomouc-prostejov,olomouc,town,Prostějov town centre,17.11139,49.47206
+olomouc-unicov,olomouc,town,Uničov town centre,17.12065,49.77124
+olomouc-novak,olomouc,customer,Mr. Novák,17.22819,49.56940
+hradec-prazske-predmesti,hradec,rail,Pražské Předměstí rail terminal,15.81003,50.21854
+hradec-plotiste,hradec,industrial,Plotiště industrial area,15.79518,50.23869
+hradec-slezske-predmesti,hradec,industrial,Slezské Předměstí industrial area,15.86016,50.22661
+hradec-brezhrad,hradec,warehouse,Březhrad warehouse district,15.80326,50.18086
+hradec-jaromer,hradec,town,Jaroměř town centre,15.91898,50.35555
+hradec-novy-bydzov,hradec,town,Nový Bydžov town centre,15.49060,50.24188
+hradec-pardubice,hradec,town,Pardubice town centre,15.77928,50.03744
+hradec-novak,hradec,customer,Mr. Novák,15.81526,50.23208
+budejovice-nemanice,budejovice,rail,Nemanice rail terminal,14.49044,49.01015
+budejovice-knezske-dvory,budejovice,industrial,Kněžské Dvory industrial area,14.48012,48.99856
+budejovice-vrato,budejovice,industrial,Vráto industrial area,14.50385,48.99022
+budejovice-usilne,budejovice,warehouse,Úsilné warehouse district,14.50281,48.99796
+budejovice-cesky-krumlov,budejovice,town,Český Krumlov town centre,14.31663,48.80891
+budejovice-trebon,budejovice,town,Třeboň town centre,14.77176,49.00416
+budejovice-tyn-nad-vltavou,budejovice,town,Týn nad Vltavou town centre,14.42187,49.22343
+budejovice-novak,budejovice,customer,Mr. Novák,14.49010,48.98639
+usti-lovosice,usti,rail,Lovosice rail terminal,14.07346,50.50428
+usti-predlice,usti,industrial,Předlice industrial area,13.99110,50.65502
+usti-srbice,usti,warehouse,Srbice warehouse district,13.87943,50.66467
+usti-litomerice,usti,town,Litoměřice town centre,14.13213,50.53436
+usti-most,usti,town,Most town centre,13.63643,50.50317
+usti-teplice,usti,town,Teplice town centre,13.82425,50.64042
+usti-novak,usti,customer,Mr. Novák,14.00233,50.66431
+jihlava-bedrichov,jihlava,rail,Bedřichov rail terminal,15.59664,49.41900
+jihlava-hruskove-dvory,jihlava,industrial,Hruškové Dvory industrial area,15.60783,49.42136
+jihlava-pavov,jihlava,industrial,Pávov industrial area,15.61398,49.44145
+jihlava-antoninuv-dul,jihlava,warehouse,Antonínův Důl warehouse district,15.60999,49.45855
+jihlava-havlickuv-brod,jihlava,town,Havlíčkův Brod town centre,15.58012,49.60747
+jihlava-pelhrimov,jihlava,town,Pelhřimov town centre,15.22369,49.42975
+jihlava-trebic,jihlava,town,Třebíč town centre,15.88098,49.21593
+jihlava-novak,jihlava,customer,Mr. Novák,15.58834,49.42263
+chemnitz-glauchau,chemnitz,rail,Glauchau rail terminal,12.54511,50.83156
+chemnitz-altchemnitz,chemnitz,industrial,Altchemnitz industrial area,12.92096,50.80527
+chemnitz-siegmar,chemnitz,industrial,Siegmar industrial area,12.84798,50.81199
+chemnitz-hartmannsdorf,chemnitz,warehouse,Hartmannsdorf warehouse district,12.79323,50.89525
+chemnitz-mittweida,chemnitz,town,Mittweida town centre,12.98133,50.98533
+chemnitz-stollberg,chemnitz,town,Stollberg town centre,12.77729,50.70921
+chemnitz-zschopau,chemnitz,town,Zschopau town centre,13.07020,50.74712
+chemnitz-novak,chemnitz,customer,Mr. Novák,12.91889,50.81095
+cottbus-schwarze-pumpe,cottbus,rail,Schwarze Pumpe rail terminal,14.35608,51.53216
+cottbus-dissenchen,cottbus,industrial,Dissenchen industrial area,14.38097,51.76717
+cottbus-gross-gaglow,cottbus,warehouse,Groß Gaglow warehouse district,14.31240,51.71812
+cottbus-forst,cottbus,town,Forst town centre,14.64522,51.74459
+cottbus-luebbenau,cottbus,town,Lübbenau town centre,13.96890,51.86823
+cottbus-spremberg,cottbus,town,Spremberg town centre,14.38016,51.57130
+cottbus-novak,cottbus,customer,Mr. Novák,14.30698,51.72960
+luebeck-skandinavienkai,luebeck,port,Skandinavienkai seaport,10.84981,53.93985
+luebeck-genin,luebeck,industrial,Genin industrial area,10.65747,53.84246
+luebeck-herrenwyk,luebeck,industrial,Herrenwyk industrial area,10.80509,53.90017
+luebeck-roggenhorst,luebeck,warehouse,Roggenhorst warehouse district,10.62217,53.87012
+luebeck-grevesmuehlen,luebeck,town,Grevesmühlen town centre,11.19053,53.86420
+luebeck-neustadt,luebeck,town,Neustadt in Holstein town centre,10.81891,54.10362
+luebeck-ratzeburg,luebeck,town,Ratzeburg town centre,10.77497,53.70101
+luebeck-novak,luebeck,customer,Mr. Novák,10.84083,53.94118
+bremen-neustaedter-hafen,bremen,port,Neustädter Hafen seaport,8.72723,53.09798
+bremen-strom,bremen,rail,Strom rail terminal,8.71900,53.08878
+bremen-hemelingen,bremen,industrial,Hemelingen industrial area,8.90381,53.05931
+bremen-uphusen,bremen,warehouse,Uphusen warehouse district,8.96973,53.03799
+bremen-ueberseestadt,bremen,market,Überseestadt wholesale market,8.76754,53.09865
+bremen-delmenhorst,bremen,town,Delmenhorst town centre,8.62935,53.04800
+bremen-osterholz-scharmbeck,bremen,town,Osterholz-Scharmbeck town centre,8.79592,53.22797
+bremen-syke,bremen,town,Syke town centre,8.82151,52.91271
+bremen-novak,bremen,customer,Mr. Novák,8.71963,53.11058
+braunschweig-veltenhof,braunschweig,port,Veltenhof canal port,10.48657,52.31165
+braunschweig-watenstedt,braunschweig,industrial,Watenstedt industrial area,10.41414,52.14886
+braunschweig-waller-see,braunschweig,warehouse,Waller See warehouse district,10.47922,52.32664
+braunschweig-gifhorn,braunschweig,town,Gifhorn town centre,10.54587,52.48880
+braunschweig-wolfenbuettel,braunschweig,town,Wolfenbüttel town centre,10.53514,52.16299
+braunschweig-wolfsburg,braunschweig,town,Wolfsburg town centre,10.78647,52.42150
+braunschweig-novak,braunschweig,customer,Mr. Novák,10.40362,52.14661
+stralsund-suedhafen,stralsund,port,Südhafen seaport,13.10146,54.29735
+stralsund-tribseer-vorstadt,stralsund,industrial,Tribseer Vorstadt industrial area,13.06353,54.31230
+stralsund-luedershagen,stralsund,warehouse,Lüdershagen warehouse district,13.05706,54.28089
+stralsund-bergen,stralsund,town,Bergen auf Rügen town centre,13.43271,54.41801
+stralsund-greifswald,stralsund,town,Greifswald town centre,13.38090,54.09614
+stralsund-grimmen,stralsund,town,Grimmen town centre,13.04020,54.11219
+stralsund-novak,stralsund,customer,Mr. Novák,13.09031,54.30223
+goettingen-nordstadt,goettingen,rail,Nordstadt rail terminal,9.92980,51.54440
+goettingen-grone,goettingen,industrial,Grone industrial area,9.89708,51.54837
+goettingen-siekhoehe,goettingen,warehouse,Siekhöhe warehouse district,9.88520,51.52388
+goettingen-duderstadt,goettingen,town,Duderstadt town centre,10.25995,51.51394
+goettingen-hann-muenden,goettingen,town,Hann. Münden town centre,9.65142,51.41722
+goettingen-northeim,goettingen,town,Northeim town centre,10.00127,51.70612
+goettingen-novak,goettingen,customer,Mr. Novák,9.86989,51.51935
