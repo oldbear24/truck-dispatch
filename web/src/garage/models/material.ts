@@ -1,0 +1,202 @@
+import { Color, CustomBlending, DataTexture, LinearFilter, type Material, MeshBasicMaterial, MeshStandardMaterial, OneFactor, PointsMaterial, SRGBColorSpace, type Texture, Vector4, ZeroFactor } from 'three';
+import { careSize } from '../catalogue/maintenance';
+import type { Coat } from './kit';
+import { schemeCode, schemes } from './schemes';
+
+/** What all meshes of one vehicle share. Changing a value needs only a new picture, not a new model. */
+export interface Values {
+  uLamps: { value: number };
+  /** Dirt on the vehicle and on its trailer. */
+  uDirt: { value: number[] };
+  /** Condition of every part from 0 to 1, see `careIndex`. */
+  uCare: { value: Float32Array };
+  /** Number of the part under the pointer and of the chosen one, or -1. */
+  uHot: { value: number };
+  uPicked: { value: number };
+  /** 1 while the view looks through the body at a part inside. */
+  uDim: { value: number };
+  uMain: { value: Color[] };
+  uSecond: { value: Color[] };
+  uScheme: { value: number[] };
+  uArea: { value: Vector4[] };
+}
+
+export function createValues(coats: readonly Coat[]): Values {
+  const both = [0, 1].map((unit) => coats[unit] ?? coats[0]!);
+  return {
+    uLamps: { value: 1 }, uDirt: { value: [0, 0] }, uCare: { value: new Float32Array(careSize).fill(1) }, uHot: { value: -1 }, uPicked: { value: -1 }, uDim: { value: 0 },
+    uMain: { value: both.map((c) => new Color(c.main)) }, uSecond: { value: both.map((c) => new Color(c.second)) },
+    uScheme: { value: both.map((c) => schemes[c.scheme]) }, uArea: { value: both.map((c) => new Vector4(...c.area)) },
+  };
+}
+
+const head = /* glsl */ `
+  uniform float uLamps;
+  uniform float uDirt[2];
+  uniform float uCare[${careSize}];
+  uniform float uHot;
+  uniform float uPicked;
+  uniform float uDim;
+  uniform vec3 uMain[2];
+  uniform vec3 uSecond[2];
+  uniform int uScheme[2];
+  uniform vec4 uArea[2];
+  varying vec4 vSurface;
+  varying vec4 vGlow;
+  varying vec3 vSpot;
+  varying vec2 vExtra;
+  flat varying vec2 vCare;
+  ${schemeCode}
+  float corner(vec3 p) {
+    p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+  }
+  float blotch(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(mix(corner(i), corner(i + vec3(1, 0, 0)), f.x), mix(corner(i + vec3(0, 1, 0)), corner(i + vec3(1, 1, 0)), f.x), f.y),
+      mix(mix(corner(i + vec3(0, 0, 1)), corner(i + vec3(1, 0, 1)), f.x), mix(corner(i + vec3(0, 1, 1)), corner(i + vec3(1, 1, 1)), f.x), f.y),
+      f.z);
+  }
+`;
+
+/** Paint scheme, tyre tread, dirt, rust and scratches. */
+const colour = /* glsl */ `
+  int kind = int(vCare.y + 0.5);
+  int number = int(vCare.x + 0.5);
+  int unit = number >= ${careSize / 2} ? 1 : 0;
+  float fit = uCare[number];
+  float grime = 0.0;
+  float rust = 0.0;
+  if (kind == 1) {
+    vec4 area = uArea[unit];
+    float second = isSecond(uScheme[unit], (vSpot.x - area.x) / area.z, (vSpot.y - area.y) / area.w);
+    diffuseColor.rgb = mix(mix(uMain[unit], uSecond[unit], second), vec3(0.004, 0.006, 0.009), vExtra.x);
+  }
+  if (kind == 2) {
+    // The pattern of a new tyre is deep. A worn one is smooth and grey, and at the end its threads show.
+    float groove = max(step(0.68, fract(vExtra.x * 2.0 + 0.5 * step(0.5, vExtra.y))) * step(0.16, abs(vExtra.y - 0.5)), step(abs(abs(vExtra.y - 0.5) - 0.17), 0.03));
+    float deep = smoothstep(0.1, 0.8, fit);
+    diffuseColor.rgb = mix(vec3(0.075, 0.072, 0.068), diffuseColor.rgb * 1.15, deep);
+    diffuseColor.rgb *= 1.0 - groove * 0.75 * deep;
+    float bald = smoothstep(0.3, 0.05, fit) * step(0.45, blotch(vSpot * 7.0));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.26, 0.2) * (0.6 + 0.4 * step(0.5, fract(vExtra.y * 14.0))), bald * step(abs(vExtra.y - 0.5), 0.42));
+  }
+  float tired = 1.0 - fit;
+  if (uDirt[unit] > 0.0 || tired > 0.02) {
+    float wide = blotch(vSpot * 1.2);
+    float fine = blotch(vSpot * 5.5);
+    float low = 1.0 - smoothstep(0.3, 3.4, vSpot.y);
+    float dirty = min(1.0, uDirt[unit] + 0.3 * tired);
+    grime = vSurface.z * min(0.82, dirty * (0.12 + 0.95 * low) * (0.35 + 0.75 * wide + 0.35 * fine));
+    if (kind == 1 && tired > 0.2) {
+      // Scratches that show the light ground under the paint
+      float line = abs(fract(vSpot.y * 2.3 + vSpot.x * 0.35 + 0.35 * blotch(vSpot * 1.6)) - 0.5);
+      float scratch = step(line, 0.012) * step(1.06 - 0.6 * tired, blotch(vSpot * vec3(1.7, 6.0, 1.7) + 3.0) + 0.12);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.52, 0.54), scratch * 0.8);
+    }
+    float edge = mix(1.02, 0.47, tired) - 0.09 * low + 0.2 * (1.0 - vSurface.w);
+    float spread = 0.42 * blotch(vSpot * 1.9 + 7.0) + 0.33 * fine + 0.25 * blotch(vSpot * 13.0);
+    rust = step(0.01, vSurface.w) * step(0.05, tired) * smoothstep(edge, edge + 0.05, spread);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.135, 0.095), grime);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.052, 0.018) * (0.55 + 0.8 * fine), rust);
+  }
+  bool isPicked = abs(vCare.x - uPicked) < 0.5;
+  bool isHot = abs(vCare.x - uHot) < 0.5;
+  if (uDim > 0.0 && !isPicked && !isHot) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02, 0.035, 0.055), uDim);
+`;
+
+const shine = /* glsl */ `
+  totalEmissiveRadiance += vGlow.rgb * vGlow.a * uLamps * 1.5 * (1.0 - 0.6 * grime) * (1.0 - uDim);
+  if (isPicked || isHot) {
+    float rim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.0);
+    totalEmissiveRadiance += vec3(1.0, 0.48, 0.03) * (isPicked ? 0.16 + 0.55 * rim : 0.08 + 0.4 * rim);
+  }
+`;
+
+/**
+ * One material for all solid parts of a vehicle, so that all of them are a single draw call. Colours, gloss, dirt, rust,
+ * lamps and the parts of the maintenance are stored in the corners of the shapes.
+ */
+export function createSkin(values: Values, options: ConstructorParameters<typeof MeshStandardMaterial>[0] = {}): MeshStandardMaterial {
+  const material = new MeshStandardMaterial({ vertexColors: true, ...options });
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, values);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute vec4 surface;
+        attribute vec4 glow;
+        attribute vec4 care;
+        varying vec4 vSurface;
+        varying vec4 vGlow;
+        varying vec3 vSpot;
+        varying vec2 vExtra;
+        flat varying vec2 vCare;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vSurface = surface;
+        vGlow = glow;
+        vSpot = position;
+        vExtra = care.zw / 255.0;
+        vCare = care.xy;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${head}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${colour}`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(0.9, 0.16, vSurface.x), 0.95, max(grime, rust));')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurface.y * (1.0 - max(grime, rust));')
+      .replace('#include <emissivemap_fragment>', shine);
+  };
+  return material;
+}
+
+/** A soft round spot, bright in the middle. */
+function spot(): DataTexture {
+  const size = 64;
+  const data = new Uint8Array(size * size * 4);
+  for (let i = 0; i < size * size; i++) {
+    const [x, y] = [((i % size) + 0.5) / size - 0.5, (Math.floor(i / size) + 0.5) / size - 0.5];
+    data.fill(255 * Math.max(0, 1 - 2 * Math.hypot(x, y)) ** 2, i * 4, i * 4 + 3);
+    data[i * 4 + 3] = 255;
+  }
+  const texture = new DataTexture(data, size, size);
+  texture.colorSpace = SRGBColorSpace;
+  texture.magFilter = LinearFilter;
+  texture.minFilter = LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** The materials of one vehicle. */
+export class Materials {
+  readonly body: MeshStandardMaterial;
+  readonly glass: MeshStandardMaterial;
+  readonly inner: MeshStandardMaterial;
+  readonly pictures: MeshStandardMaterial;
+  readonly halo: PointsMaterial;
+  readonly pool: MeshBasicMaterial;
+  private readonly map = spot();
+
+  constructor(values: Values, picture: Texture | null) {
+    this.body = createSkin(values);
+    this.glass = createSkin(values, { transparent: true, opacity: 0.5, depthWrite: false });
+    this.inner = createSkin(values, { transparent: true }); // only so that it is drawn after everything else
+    this.pictures = createSkin(values, { map: picture, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const light = { map: this.map, vertexColors: true, transparent: true, depthWrite: false, fog: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor } as const; // adds light, also over the page behind the canvas
+    this.halo = new PointsMaterial({ ...light, size: 1 / Math.tan((14 * Math.PI) / 180) }); // the size is right for the lens of the view
+    this.halo.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float width;')
+        .replace('gl_PointSize = size;', 'gl_PointSize = size * width;');
+    };
+    this.pool = new MeshBasicMaterial({ ...light, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  }
+
+  dispose(): void {
+    const all: Material[] = [this.body, this.glass, this.inner, this.pictures, this.halo, this.pool];
+    for (const material of all) material.dispose();
+    this.map.dispose();
+  }
+}
+

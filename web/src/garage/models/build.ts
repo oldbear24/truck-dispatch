@@ -1,0 +1,33 @@
+import { conditionOf } from '../catalogue/maintenance';
+import { fittedOn } from '../catalogue/rules';
+import { modelOf, type Vehicle } from '../catalogue/vehicles';
+import type { Job } from './cab';
+import { Kit } from './kit';
+import type { Scheme } from './schemes';
+import { addTractor } from './tractors';
+
+/** How bad the body looks: a dent and tape below 60 %, and parts that hang down below 30 %. */
+export const damageOf = (vehicle: Vehicle): 0 | 1 | 2 => {
+  const body = conditionOf(vehicle.condition, 'body');
+  return body < 30 ? 2 : body < 60 ? 1 : 0;
+};
+
+/** Builds all shapes of a vehicle and, if there is one, of the trailer behind it. The origin is where both are joined. */
+export function buildVehicle(vehicle: Vehicle, trailer?: Vehicle | null, isSmall = false): Kit {
+  const b = new Kit(isSmall);
+  addUnit(b, vehicle, 0);
+  if (trailer) addUnit(b, trailer, 1);
+  return b;
+}
+
+function addUnit(b: Kit, vehicle: Vehicle, unit: 0 | 1): void {
+  const model = modelOf(vehicle.model);
+  const fitted = fittedOn(vehicle);
+  const paint = { ...model.paint, ...vehicle.paint };
+  b.unit = unit;
+  b.coats[unit] = { ...paint, scheme: (fitted.scheme?.slice('scheme-'.length) ?? 'plain') as Scheme, area: [0, 0, 1, 1] };
+  const job: Job = { b, vehicle, fitted, damage: damageOf(vehicle) };
+  const build = { tractor: addTractor, rigid: addTractor, van: addTractor, trailer: addTractor }[model.kind];
+  b.part('body', () => build(job));
+}
+
