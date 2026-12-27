@@ -71,6 +71,11 @@ week, first yard after 2 weeks, ten trucks after about 6 weeks, which is half a 
 city freight, dangerous goods or special transports, bring better customers, better pay and special equipment for it.
 Nobody has to choose at the start, and changing direction is possible but takes time.
 
+**Bad luck needs a choice before it.** The player sees the risk before sending a truck and can lower it with service,
+insurance or a safer route. Whatever happens then brings a decision and not only a bill. A really heavy accident can
+make a truck a total loss, and insurance pays if there is one. A company without money gets a rescue plan from the
+bank and never loses everything.
+
 ## 4. Systems
 
 ### 4.1 Dispatch and logistics
@@ -103,7 +108,8 @@ Nobody has to choose at the start, and changing direction is possible but takes 
   own service trucks, or pay an NPC service to come. Own service trucks can also help other companies for a fee. If the player does not react, the NPC service comes by itself
   after 30 real minutes, or earlier by a rule that the player sets, such as a maximum price.
 - **How bad and how often** *(tune)*: about 1 in 15 trips has a small incident, heavy accidents are very rare.
-  Accidents cost damage, delay and money, and at most a few days off for the driver. Nobody dies.
+  Accidents cost damage, delay and money, and at most a few days off for the driver. A really heavy one can make the
+  truck a total loss. Nobody dies.
 - **Automation:** dispatchers follow rules you set (minimum EUR/km, maximum empty km, regions, cargo,
   home every N days). Their skill determines plan quality and how many trucks each can handle.
 
@@ -215,7 +221,8 @@ A yard can grow by buying the land next to it, if it is free. A company can own 
 - **Cash flow:** customers pay in 14-60 game days. Factoring, overdrafts, loans, leasing and a credit rating
   make growth a financing problem as well as a logistics one.
 - **Limits on runaway growth:** falling rates on saturated lanes, rising admin overhead, local driver shortages.
-- **Bankruptcy:** restructuring first, then a restart that keeps some reputation. No permanent dead end.
+- **No bankruptcy:** a company without money gets a rescue plan from the bank, for example smaller payments for a
+  while or selling a truck. It never has to start again.
 
 Reference trip for balancing, 650 km *(tune)*:
 
@@ -460,8 +467,9 @@ take over.
 
 **Released:** v0.3.0 (accounts and companies, money and freight, map `central-europe-2`).
 
-**In work:** a 3D sample of one truck and one yard on branch `sample-3d`, and a sample of a
-more interactive interface with apps in windows on branch `sample-desktop`.
+**In work:** booking the next load on branch `next-load` (server), and a sample of a more interactive interface with
+apps in windows on branch `sample-desktop`. The 3D sample of a truck and three yards is finished on branch
+`sample-3d` in `samples/yard3d`. The medium yard still needs 12 truck places, and nobody tried it on a real phone.
 
 **Milestone 1, in this order:**
 
