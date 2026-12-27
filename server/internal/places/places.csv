@@ -1,0 +1,60 @@
+# Places where trucks load and unload, at least one of every kind of cargo in
+# each city. Each point lies on a public road that a 40 t truck may use.
+#
+# Contains information from OpenStreetMap, © OpenStreetMap contributors, made
+# available under the Open Database License (ODbL) 1.0, see
+# https://www.openstreetmap.org/copyright. This file is a database derived from
+# it and is offered under the same licence. Keep it apart from the game rules.
+#
+# Source: Geofabrik extracts of December 2026. Names are those of areas, not of
+# companies. A released place never moves, because roads to it are stored: a
+# better point gets a new id.
+id,city,kind,name,lon,lat
+prague-uhrineves,prague,rail,Uhříněves rail terminal,14.58603,50.03758
+prague-malesice,prague,industrial,Malešice industrial area,14.52904,50.08281
+prague-horni-pocernice,prague,warehouse,Horní Počernice warehouse district,14.61389,50.12344
+prague-lipence,prague,market,Lipence wholesale market,14.37158,49.97376
+brno-horni-herspice,brno,rail,Horní Heršpice rail terminal,16.61129,49.16151
+brno-cernovice,brno,industrial,Černovice industrial area,16.64144,49.17232
+brno-slatina,brno,industrial,Slatina industrial area,16.68162,49.17219
+brno-modrice,brno,warehouse,Modřice warehouse district,16.60058,49.11722
+ostrava-paskov,ostrava,rail,Paskov rail terminal,18.28757,49.73934
+ostrava-kuncice,ostrava,industrial,Kunčice industrial area,18.29926,49.79298
+ostrava-vitkovice,ostrava,industrial,Vítkovice industrial area,18.28021,49.81232
+ostrava-hrabova,ostrava,warehouse,Hrabová warehouse district,18.26856,49.76393
+plzen-nyrany,plzen,rail,Nýřany rail terminal,13.22089,49.72610
+plzen-borska-pole,plzen,industrial,Borská pole industrial area,13.32853,49.72670
+plzen-stenovice,plzen,warehouse,Štěnovice warehouse district,13.42010,49.68175
+dresden-alberthafen,dresden,port,Alberthafen river port,13.70757,51.06161
+dresden-niedersedlitz,dresden,industrial,Niedersedlitz industrial area,13.82996,51.00297
+dresden-ottendorf-okrilla,dresden,warehouse,Ottendorf-Okrilla warehouse district,13.83609,51.17929
+dresden-kaditz,dresden,market,Kaditz wholesale market,13.67415,51.09276
+leipzig-wahren,leipzig,rail,Wahren rail terminal,12.29992,51.39146
+leipzig-plaussig,leipzig,industrial,Plaußig industrial area,12.43203,51.40169
+leipzig-radefeld,leipzig,warehouse,Radefeld warehouse district,12.30740,51.41840
+leipzig-luetzschena,leipzig,market,Lützschena wholesale market,12.30561,51.41112
+berlin-westhafen,berlin,port,Westhafen river port,13.34217,52.53766
+berlin-marienfelde,berlin,industrial,Marienfelde industrial area,13.37930,52.40303
+berlin-lichtenberg,berlin,industrial,Lichtenberg industrial area,13.49509,52.52647
+berlin-grossbeeren,berlin,warehouse,Großbeeren warehouse district,13.29235,52.35547
+berlin-moabit,berlin,market,Moabit wholesale market,13.32720,52.53596
+magdeburg-hansehafen,magdeburg,port,Hansehafen river port,11.68193,52.20496
+magdeburg-industriehafen,magdeburg,industrial,Industriehafen industrial area,11.66550,52.16726
+magdeburg-buckau,magdeburg,industrial,Buckau industrial area,11.63397,52.09783
+magdeburg-osterweddingen,magdeburg,warehouse,Osterweddingen warehouse district,11.56103,52.05517
+hanover-nordhafen,hanover,port,Nordhafen canal port,9.65666,52.42122
+hanover-lehrte,hanover,rail,Lehrte rail terminal,9.93380,52.37962
+hanover-brink,hanover,industrial,Brink industrial area,9.72239,52.41945
+hanover-laatzen,hanover,warehouse,Laatzen warehouse district,9.83996,52.29998
+hanover-toenniesberg,hanover,market,Tönniesberg wholesale market,9.70386,52.35088
+hamburg-altenwerder,hamburg,port,Altenwerder container port,9.92938,53.50929
+hamburg-billwerder,hamburg,rail,Billwerder rail terminal,10.10754,53.51133
+hamburg-billbrook,hamburg,industrial,Billbrook industrial area,10.09025,53.53350
+hamburg-allermoehe,hamburg,warehouse,Allermöhe warehouse district,10.11457,53.49573
+hamburg-hammerbrook,hamburg,market,Hammerbrook wholesale market,10.01344,53.54449
+kiel-ostuferhafen,kiel,port,Ostuferhafen seaport,10.17755,54.33020
+kiel-wellsee,kiel,industrial,Wellsee industrial area,10.15484,54.28063
+kiel-melsdorf,kiel,warehouse,Melsdorf warehouse district,10.03272,54.30998
+rostock-seehafen,rostock,port,Rostock seaport,12.10418,54.13804
+rostock-marienehe,rostock,industrial,Marienehe industrial area,12.08313,54.11551
+rostock-roggentin,rostock,warehouse,Roggentin warehouse district,12.20614,54.07712
