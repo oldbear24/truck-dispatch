@@ -1,4 +1,4 @@
-import type { RoutePoint, Segment, World } from './api';
+import type { Leg, RoutePoint, Segment, World } from './api';
 
 /** The time in the game, in Unix milliseconds. */
 export const gameTime = ({ epoch, speed }: World, now: number) => epoch + (now - epoch) * speed;
@@ -9,12 +9,15 @@ export function stageAt(segments: Segment[], now: number): number {
   return i < 0 ? segments.length - 1 : i;
 }
 
-/** Driving time completed at a moment. It stands still during breaks. */
-export function drivenAt(segments: Segment[], now: number): number {
+/** How far a trip has come: a leg, and the driving time completed on its road. */
+export interface Reached { leg: number; driven: number }
+
+/** The driving time stands still during breaks, and starts again with each leg. */
+export function reachedAt(segments: Segment[], now: number): Reached {
   const s = segments[stageAt(segments, now)];
-  if (!s) return 0;
+  if (!s) return { leg: 0, driven: 0 };
   const share = Math.min(1, Math.max(0, (now - s.startsAt) / (s.endsAt - s.startsAt)));
-  return s.driveFrom + (s.driveTo - s.driveFrom) * share;
+  return { leg: s.leg, driven: s.driveFrom + (s.driveTo - s.driveFrom) * share };
 }
 
 /** Finds the truck on a route: its position and the index of the next point. */
@@ -40,4 +43,28 @@ export const lineOf = (points: RoutePoint[]) => points.map(([lon, lat]): [number
 export function splitRoute(points: RoutePoint[], driven: number) {
   const { position, next } = locate(points, driven);
   return { behind: [...lineOf(points.slice(0, next)), position], ahead: [position, ...lineOf(points.slice(next))] };
+}
+
+/** The lines of the roads that are known so far, by route. */
+export type Roads = ReadonlyMap<string, RoutePoint[]>;
+
+interface Running { legs: Leg[]; segments: Segment[] }
+
+/** Where the truck of a trip is, or undefined while the road there is not loaded. */
+export function positionAt({ legs, segments }: Running, roads: Roads, now: number): [number, number] | undefined {
+  const { leg, driven } = reachedAt(segments, now);
+  const road = roads.get(legs[leg]?.routeId ?? '');
+  return road && positionOn(road, driven);
+}
+
+/** The same split for each leg of a trip, or undefined until all of its roads are loaded. A part without a road is null. */
+export function splitTrip({ legs, segments }: Running, roads: Roads, now: number) {
+  const reached = reachedAt(segments, now);
+  const lines = legs.map((l) => roads.get(l.routeId));
+  if (!lines.every((l) => l !== undefined)) return undefined;
+  return lines.map((road, i) => (
+    i < reached.leg ? { behind: lineOf(road), ahead: null }
+      : i > reached.leg ? { behind: null, ahead: lineOf(road) }
+        : splitRoute(road, reached.driven)
+  ));
 }

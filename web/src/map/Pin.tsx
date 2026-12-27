@@ -16,14 +16,19 @@ interface Props {
 export function Pin({ map, at, layer, onReady, children }: Props) {
   const [el] = useState(() => document.createElement('div'));
   const start = useRef({ at, onReady });
+  const marker = useRef<Marker | null>(null);
   useEffect(() => {
-    const marker = new Marker({ element: el }).setLngLat(start.current.at).addTo(map);
-    start.current.onReady?.(marker);
+    const m = new Marker({ element: el }).setLngLat(start.current.at).addTo(map);
+    marker.current = m;
+    start.current.onReady?.(m);
     return () => {
+      marker.current = null;
       start.current.onReady?.(null);
-      marker.remove();
+      m.remove();
     };
   }, [map, el]);
+  const [lon, lat] = at;
+  useEffect(() => { marker.current?.setLngLat([lon, lat]); }, [lon, lat]);
   useEffect(() => { el.style.zIndex = String(layer); }, [el, layer]);
   return createPortal(children, el);
 }

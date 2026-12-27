@@ -1,14 +1,14 @@
 import { type Map as MapLibre, type Marker, Popup } from 'maplibre-gl';
 import { type ReactNode, useContext, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import type { RoutePoint, Truck } from '../api';
-import { Cities } from '../cities';
+import type { City, Place, RoutePoint, Truck } from '../api';
+import { Cities, Places } from '../cities';
 import { rowsOf } from '../fleet';
-import type { Roads } from '../hooks/useRoads';
 import { isCalm } from '../motion';
-import { drivenAt, lineOf, positionOn, splitRoute } from '../progress';
+import { type Roads, lineOf, positionAt, splitRoute, splitTrip } from '../progress';
 import { TruckSign } from '../TruckSign';
 import { type View, middle } from './MapView';
+import { isNear } from './near';
 import { Pin } from './Pin';
 import { type LngLat, drawRoads } from './style';
 
@@ -20,7 +20,7 @@ interface Props {
   companyId: number;
   roads: Roads;
   /** The road of an offer that the player looks at. */
-  lit: number | null;
+  lit: string | null;
   selected: number | null;
   isFollowing: boolean;
   free: View;
@@ -30,8 +30,16 @@ interface Props {
   card: ReactNode;
 }
 
-/** Where a parked truck stands, in pixels from its city. */
-export const shiftOf = (row: number): [x: number, y: number] => [row * 30, -26];
+/** Where a parked truck stands on the map: its city, or its place from near by. The shift is in pixels, so that it does not cover the sign. */
+export function standOf({ cityId, placeId, trip }: Truck, row: number, isNear: boolean, cities: ReadonlyMap<string, City>, places: ReadonlyMap<string, Place>) {
+  // While the road of a trip is not loaded, the truck stays where it was.
+  const place = isNear ? places.get((trip ? trip.legs[0]?.fromPlace : placeId) ?? '') : undefined;
+  const spot = place ?? cities.get((trip ? trip.from : cityId) ?? '');
+  return spot && { at: [spot.lon, spot.lat] as LngLat, shift: [row * 30, place ? -31 : -26] as [x: number, y: number] };
+}
+
+/** On the road, a truck covers its position. */
+const still: [x: number, y: number] = [0, 0];
 
 /** A road is drawn again this often while its truck moves. */
 const redrawEvery = 1000;
@@ -39,10 +47,10 @@ const redrawEvery = 1000;
 /** The trucks on the map and their roads. The server sends only stage times, never positions. */
 export function Traffic(props: Props) {
   const { map, isShown, trucks, companyId, selected, onSelect } = props;
-  const rows = useMemo(() => rowsOf(trucks, companyId), [trucks, companyId]);
+  const rows = useMemo(() => ({ far: rowsOf(trucks, companyId, false), near: rowsOf(trucks, companyId, true) }), [trucks, companyId]);
   const latest = useRef({ ...props, rows });
   latest.current = { ...props, rows };
-  const cities = useContext(Cities);
+  const [cities, places] = [useContext(Cities), useContext(Places)];
   const pins = useRef(new Map<number, Marker>());
 
   const card = useMemo(() => document.createElement('div'), []);
@@ -76,17 +84,13 @@ export function Traffic(props: Props) {
       frame = requestAnimationFrame(draw);
       const { trucks, companyId, roads, rows, selected, now } = latest.current;
       const t = now();
+      const isClose = isNear(map);
       for (const truck of trucks) {
         const pin = pins.current.get(truck.id);
         if (!pin) continue;
-        const road = truck.trip && roads.get(truck.trip.routeId);
-        if (truck.trip && road) {
-          put(pin, positionOn(road, drivenAt(truck.trip.segments, t)), 0, 0);
-          continue;
-        }
-        const city = cities.get((truck.trip ? truck.trip.from : truck.cityId) ?? '');
-        if (!city) continue;
-        put(pin, [city.lon, city.lat], ...shiftOf(rows.get(truck.id) ?? 0));
+        const onRoad = truck.trip && positionAt(truck.trip, roads, t);
+        const stand = onRoad ? { at: onRoad, shift: still } : standOf(truck, rows[isClose ? 'near' : 'far'].get(truck.id) ?? 0, isClose, cities, places);
+        if (stand) put(pin, stand.at, ...stand.shift);
       }
       if (latest.current.isFollowing && selected !== null && !map.isZooming()) follow(map, pins.current.get(selected), latest.current.free);
 
@@ -103,20 +107,20 @@ export function Traffic(props: Props) {
       }
 
       // Only the player's own trucks show where they go.
-      const own = trucks.filter((k) => k.companyId === companyId && k.trip && roads.has(k.trip.routeId));
+      const own = trucks.filter((k) => k.companyId === companyId && k.trip?.legs.every((l) => roads.has(l.routeId)));
       const key = `${selected} ${own.map((k) => k.trip!.id).join()}`;
       if (key === drawn && time - drawnAt < redrawEvery) return;
       drawn = key;
       drawnAt = time;
-      const parts = own.map((k) => ({ id: k.id, ...splitRoute(roads.get(k.trip!.routeId)!, drivenAt(k.trip!.segments, t)) }));
+      const parts = own.flatMap((k) => splitTrip(k.trip!, roads, t)?.map((p) => ({ id: k.id, ...p })) ?? []);
       const chosen = parts.filter((p) => p.id === selected);
-      drawRoads(map, 'own', parts.filter((p) => p.id !== selected).map((p) => p.ahead));
-      drawRoads(map, 'behind', chosen.map((p) => p.behind));
-      drawRoads(map, 'ahead', chosen.map((p) => p.ahead));
+      drawRoads(map, 'own', parts.filter((p) => p.id !== selected).flatMap((p) => (p.ahead ? [p.ahead] : [])));
+      drawRoads(map, 'behind', chosen.flatMap((p) => (p.behind ? [p.behind] : [])));
+      drawRoads(map, 'ahead', chosen.flatMap((p) => (p.ahead ? [p.ahead] : [])));
     };
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [map, cities, isShown]);
+  }, [map, cities, places, isShown]);
 
   return (
     <>

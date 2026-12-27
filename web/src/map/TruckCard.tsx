@@ -1,9 +1,10 @@
 import type { Truck } from '../api';
-import { useCityName } from '../cities';
-import { placeOf } from '../fleet';
+import { useCityName, usePlaceName } from '../cities';
+import { cityOf, placeOf } from '../fleet';
 import { clock, duration } from '../format';
 import { cargoName } from '../freight';
 import { Icon } from '../Icon';
+import { endsOf, isFetching } from '../legs';
 import { Link } from '../Link';
 import { Due } from '../panels/Money';
 import { Progress } from '../panels/Trucks';
@@ -22,6 +23,8 @@ interface Props {
 export function TruckCard({ truck, isMine, now, isFollowing, onFollow, onClose }: Props) {
   const cityName = useCityName();
   const { trip, next } = truck;
+  const placeName = usePlaceName();
+  const place = placeName(placeOf(truck));
   return (
     <section className="truck-card" aria-label={isMine ? `Truck ${truck.number}` : `${truck.companyName}, truck ${truck.number}`} tabIndex={-1}>
       <header>
@@ -34,6 +37,8 @@ export function TruckCard({ truck, isMine, now, isFollowing, onFollow, onClose }
           {trip && <Progress trip={trip} now={now} />}
           <dl className="load">
             <dt>Cargo</dt><dd>{trip ? loadText(trip) : 'None'}</dd>
+            {trip && isFetching(trip, now) && <><dt>Loads at</dt><dd>{placeName(endsOf(trip.legs).from)}</dd></>}
+            {place !== null && <><dt>{trip ? 'To' : 'Stands at'}</dt><dd>{place}</dd></>}
             {trip && <><dt>Arrives</dt><dd>{clock(trip.arrivesAt)}{now < trip.arrivesAt && `, in ${duration(trip.arrivesAt - now)}`}</dd></>}
             {trip?.dueAt != null && <><dt>Deliver by</dt><dd><Due dueAt={trip.dueAt} arrivesAt={trip.arrivesAt} /></dd></>}
             {next && <><dt>Next</dt><dd>{cityName(next.to)}</dd></>}
@@ -47,7 +52,7 @@ export function TruckCard({ truck, isMine, now, isFollowing, onFollow, onClose }
       )}
       <div className="card-actions">
         <button type="button" className={isMine && !isFollowing ? 'action' : 'plain'} aria-pressed={isFollowing} onClick={() => onFollow(!isFollowing)}>{isFollowing ? 'Stop following' : 'Follow'}</button>
-        {isMine && !next && <Link to={{ panel: 'freight', from: placeOf(truck)! }} className="plain">{trip ? 'Find next load' : 'Find a load'}</Link>}
+        {isMine && !next && <Link to={{ panel: 'freight', from: cityOf(truck)! }} className="plain">{trip ? 'Find next load' : 'Find a load'}</Link>}
       </div>
     </section>
   );

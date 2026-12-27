@@ -1,30 +1,37 @@
 import type { Freight, Order, Truck } from './api';
 
-/** Where a truck stands, or where its trip ends. */
-export const placeOf = (t: Truck): string | null => t.cityId ?? t.trip?.to ?? null;
+/** The city where a truck stands, or where its trip ends. */
+export const cityOf = (t: Truck): string | null => t.cityId ?? t.trip?.to ?? null;
+
+/** The place in that city. It is not known for the end of a trip from before cities had places. */
+export const placeOf = (t: Truck): string | null => t.placeId ?? t.trip?.legs.at(-1)?.toPlace ?? null;
 
 const readyAt = (t: Truck) => t.trip?.arrivesAt ?? 0;
 
 /** A city shows its freight only while a truck of the player is there or on its way. Soonest first. */
 export function visibleCities(fleet: Truck[]): Set<string> {
-  return new Set(fleet.toSorted((a, b) => readyAt(a) - readyAt(b)).flatMap((t) => placeOf(t) ?? []));
+  return new Set(fleet.toSorted((a, b) => readyAt(a) - readyAt(b)).flatMap((t) => cityOf(t) ?? []));
 }
 
 /** What the map shows. The player can hide other companies, but never the own trucks. */
 export const trucksOnMap = (trucks: Truck[], companyId: number, withRivals: boolean) =>
   withRivals ? trucks : trucks.filter((t) => t.companyId === companyId);
 
-/** Parked trucks stand in a row above their city. This is the place of each one in it, the own trucks first. */
-export function rowsOf(trucks: Truck[], companyId: number): Map<number, number> {
+/**
+ * Parked trucks stand in a row above their city, or above their place when the
+ * map shows places. This is the number of each one in it, the own trucks first.
+ */
+export function rowsOf(trucks: Truck[], companyId: number, withPlaces: boolean): Map<number, number> {
   const waiting = new Map<string, number>();
-  const places = new Map<number, number>();
-  for (const { id, cityId } of trucks.toSorted((a, b) => Number(b.companyId === companyId) - Number(a.companyId === companyId))) {
+  const rows = new Map<number, number>();
+  for (const { id, cityId, placeId } of trucks.toSorted((a, b) => Number(b.companyId === companyId) - Number(a.companyId === companyId))) {
     if (cityId === null) continue;
-    const n = waiting.get(cityId) ?? 0;
-    waiting.set(cityId, n + 1);
-    places.set(id, n);
+    const at = (withPlaces && placeId) || cityId;
+    const n = waiting.get(at) ?? 0;
+    waiting.set(at, n + 1);
+    rows.set(id, n);
   }
-  return places;
+  return rows;
 }
 
 /** Changes with every departure and every arrival, also when the visible cities stay the same. */
@@ -68,8 +75,11 @@ export function fitOf({ cityId, trip, next }: Truck, order: Order): Fit {
 
 const ranks: Fit['kind'][] = ['now', 'next', 'away', 'elsewhere', 'onRoad', 'taken', 'there'];
 
-/** The truck that can start soonest. */
+/** Whether a truck stands, or will stand, exactly where a load waits, so that it does not have to drive there first. */
+export const isAtLoad = (t: Truck, order: Order) => 'freight' in order && placeOf(t) === order.freight.fromPlace;
+
+/** The truck that can start soonest. Of several in the same city, it is one that stands at the load. */
 export function bestTruck(fleet: Truck[], order: Order): Truck | undefined {
   const rank = (t: Truck) => ranks.indexOf(fitOf(t, order).kind);
-  return fleet.toSorted((a, b) => rank(a) - rank(b) || readyAt(a) - readyAt(b))[0];
+  return fleet.toSorted((a, b) => rank(a) - rank(b) || readyAt(a) - readyAt(b) || Number(isAtLoad(b, order)) - Number(isAtLoad(a, order)))[0];
 }

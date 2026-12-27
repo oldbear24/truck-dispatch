@@ -1,4 +1,4 @@
-// Mirrors views.go, freight.go, booking.go, report.go and notebook.go in server/internal/game.
+// Mirrors views.go, places.go, roads.go, freight.go, booking.go, report.go and notebook.go in server/internal/game.
 // Times are real time in Unix milliseconds. Driving progress is in game
 // milliseconds. Money is in euro cents.
 
@@ -6,6 +6,20 @@ export interface City {
   id: string;
   name: string;
   country: string;
+  lon: number;
+  lat: number;
+  /** The first one is where empty trips to the city end. */
+  places: Place[];
+}
+
+/** What a place is made for. There is a symbol for each kind, see Icon.tsx. */
+export type PlaceKind = 'port' | 'rail' | 'industrial' | 'warehouse' | 'market';
+
+/** Where trucks load and unload. */
+export interface Place {
+  id: string;
+  name: string;
+  kind: PlaceKind;
   lon: number;
   lat: number;
 }
@@ -19,10 +33,24 @@ export interface World {
 
 export type StageKind = 'load' | 'drive' | 'break' | 'rest' | 'unload';
 
+/** One drive of a trip. The next one follows without a pause. */
+export interface Leg {
+  /** The places are null for a trip from before cities had them. */
+  fromPlace: string | null;
+  toPlace: string | null;
+  routeId: string;
+  meters: number;
+  /** Carries freight. */
+  loaded: boolean;
+}
+
 export interface Segment {
   kind: StageKind;
+  /** Index in the legs of the trip, also while the truck stands still. */
+  leg: number;
   startsAt: number;
   endsAt: number;
+  /** Driving time since the start of the leg. */
   driveFrom: number;
   driveTo: number;
 }
@@ -31,7 +59,8 @@ export interface Trip {
   id: number;
   from: string;
   to: string;
-  routeId: number;
+  legs: Leg[];
+  /** Of all legs. */
   meters: number;
   departedAt: number;
   arrivesAt: number;
@@ -52,7 +81,9 @@ export interface Truck {
   number: number;
   companyId: number;
   companyName: string;
+  /** Both are null while it is on a trip. */
   cityId: string | null;
+  placeId: string | null;
   trip: Trip | null;
   /** Null when there is none, and for other companies. */
   next: NextLoad | null;
@@ -63,8 +94,10 @@ export interface NextLoad {
   freightId: number;
   from: string;
   to: string;
+  legs: Leg[];
   cargo: string;
   tonnes: number;
+  /** Of all legs. */
   meters: number;
   reward: number;
   /** The reward, less the penalty for a late delivery. */
@@ -79,7 +112,8 @@ export interface NextLoad {
 export interface Quote {
   from: string;
   to: string;
-  routeId: number;
+  legs: Leg[];
+  /** Of all legs. */
   meters: number;
   departsAt: number;
   arrivesAt: number;
@@ -99,12 +133,15 @@ export interface Freight {
   id: number;
   from: string;
   to: string;
+  fromPlace: string;
+  toPlace: string;
   cargo: string;
   tonnes: number;
   reward: number;
+  /** With the load, without a short drive to it. */
   meters: number;
-  /** Null until the server has planned the road again after a change. */
-  routeId: number | null;
+  /** Null for an old offer until the server has planned the road. */
+  routeId: string | null;
   expiresAt: number;
   dueAt: number;
 }
@@ -135,6 +172,7 @@ export interface TripSummary {
   /** Null when the truck drove empty. */
   cargo: string | null;
   tonnes: number | null;
+  /** Of all legs. */
   meters: number;
   departedAt: number;
   arrivedAt: number;
@@ -146,6 +184,7 @@ export interface TripSummary {
 
 /** Explains the result of a finished trip. */
 export interface TripReport extends TripSummary {
+  legs: Leg[];
   segments: Segment[];
   /** Null when the truck drove empty. */
   reward: number | null;
@@ -230,7 +269,7 @@ export const getMe = () => request<Me>('/api/me').catch((e) => {
 export const signUp = (form: SignUp) => request<Me>('/api/signup', form);
 export const signIn = (username: string, password: string) => request<Me>('/api/signin', { username, password });
 export const signOut = () => request<unknown>('/api/signout', {});
-export const getRoute = (id: number) => request<RoutePoint[]>(`/api/routes/${id}`);
+export const getRoute = (id: string) => request<RoutePoint[]>(`/api/routes/${id}`);
 /** Only from cities where a truck of the player stands, or is on its way to. */
 export const getMarket = () => request<Freight[]>('/api/market');
 /** Only cities that were visited, the latest visit first. */

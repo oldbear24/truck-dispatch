@@ -6,6 +6,7 @@ import { type Fit, bestTruck, canTake, fitOf } from '../fleet';
 import { clock, duration, kilometres, money, perKm } from '../format';
 import { cargoName, payPerKm, warnings } from '../freight';
 import { useLoaded } from '../hooks/useLoaded';
+import { type Drive, driveOf, mainMeters } from '../legs';
 import { Link } from '../Link';
 import { RoadMap } from '../map/RoadMap';
 import type { Notes } from '../notebook';
@@ -13,6 +14,7 @@ import { fitText } from '../text';
 import { TruckSign } from '../TruckSign';
 import { Breakdown, Due, resultName } from './Money';
 import { Seen } from './Notebook';
+import { Approach, Ends } from './Places';
 import { Tachograph } from './Tachograph';
 
 interface Props {
@@ -73,7 +75,7 @@ export function Plan(props: Props) {
                 <input type="radio" name="truck" className="sr-only" checked={t.id === truck.id} disabled={isSending} onChange={() => onPlan(order, t.id)} />
                 <TruckSign number={t.number} />
                 <span className="sr-only">Truck {t.number}, </span>
-                <span>{fitText(fits.get(t.id) ?? fitOf(t, order), t, cityName)}</span>
+                <span>{fitText(fits.get(t.id) ?? fitOf(t, order), t, order, cityName)}</span>
               </label>
             ))}
           </fieldset>
@@ -81,7 +83,7 @@ export function Plan(props: Props) {
         {canTake(fit) ? <Trip key={`${truck.id}/${fit.kind}`} {...props} truck={truck} freight={freight} fit={fit} foot={foot} isSending={isSending} onSending={setIsSending} /> : (
           <>
             <CannotTake fit={fit} truck={truck} freight={freight} hasOthers={fleet.length > 1} onPlan={onPlan} />
-            {from && from !== to && <div className="plan-side"><RoadMap from={from} to={to} meters={freight?.meters} routeId={freight?.routeId ?? null} /></div>}
+            {from && from !== to && <div className="plan-side"><RoadMap from={from} to={to} legs={freight ? [driveOf(freight)] : []} /></div>}
           </>
         )}
       </div>
@@ -122,6 +124,8 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
   const error = notSent ?? noQuote;
   const isRefused = error instanceof Refused;
   const warned = quote && !isRefused ? warnings(quote, !freight) : [];
+  // Until the server has answered, only the road of the load is known.
+  const legs: Drive[] = quote?.legs ?? (freight ? [driveOf(freight)] : []);
   const instead = freight ? [] : paid.filter((f) => f.from === truck.cityId);
   useEffect(() => { if (isRefused) onRefused(); }, [isRefused, onRefused]);
 
@@ -164,11 +168,13 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
             Truck {truck.number} is still on the road. This trip starts by itself {quote ? <>at <b>{clock(quote.departsAt)}</b></> : 'later'}, right after the truck arrives in {cityName(freight!.from)}. You do not have to be here.
           </p>
         )}
+        <Approach legs={legs}>The load waits there. Nobody pays for this short drive, so the trip costs a little more.</Approach>
         <dl className="load">
           {freight && <><dt>Cargo</dt><dd>{cargoName(freight.cargo)}, {freight.tonnes} t</dd></>}
+          <Ends legs={legs} />
           {quote && (
             <>
-              {!freight && <><dt>Distance</dt><dd>{kilometres(quote.meters)}</dd></>}
+              {!freight && <><dt>Distance</dt><dd>{kilometres(mainMeters(quote.legs))}</dd></>}
               <dt>Takes</dt><dd>{duration(quote.arrivesAt - quote.departsAt)} with all stops</dd>
               <dt>Arrives</dt><dd>{clock(quote.arrivesAt)}</dd>
             </>
@@ -189,8 +195,8 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
         {quote && <Breakdown caption={freight ? 'What this trip earns' : 'What this trip costs'} reward={freight?.reward ?? null} penalty={quote.penalty} costs={quote.costs} profit={quote.profit} />}
       </div>
       <div className="plan-side">
-        <RoadMap from={freight?.from ?? truck.cityId!} to={freight ? freight.to : (order as { to: string }).to} meters={quote?.meters ?? freight?.meters} routeId={quote?.routeId ?? freight?.routeId ?? null} />
-        {quote && <Tachograph segments={quote.segments} speed={speed} />}
+        <RoadMap from={freight?.from ?? truck.cityId!} to={freight ? freight.to : (order as { to: string }).to} legs={legs} />
+        {quote && <Tachograph segments={quote.segments} legs={quote.legs} speed={speed} />}
       </div>
       {foot && createPortal(actions, foot)}
     </>

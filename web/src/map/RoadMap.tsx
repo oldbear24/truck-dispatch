@@ -1,68 +1,101 @@
 import { type ReactNode, useContext, useRef } from 'react';
-import type { City, Freight, Trip } from '../api';
-import { Cities } from '../cities';
-import { type Label, type Point, fitInto, labelsThatFit } from '../drawing';
+import type { City, Freight, Place, Trip } from '../api';
+import { Cities, Places, usePlaceName } from '../cities';
+import { type Label, type Point, fitInto, freeCorner, labelsThatFit } from '../drawing';
 import { kilometres } from '../format';
 import { useRoads } from '../hooks/useRoads';
 import { useSize } from '../hooks/useSize';
-import { drivenAt, lineOf, splitRoute } from '../progress';
+import { Icon, type IconName } from '../Icon';
+import { type Drive, approachOf, endsOf, isFetching, mainMeters } from '../legs';
+import { lineOf, positionAt, splitTrip } from '../progress';
 import { TruckSign } from '../TruckSign';
 import type { Look } from './look';
 import type { LngLat } from './style';
 
 type Line = PictureProps['lines'][number];
 
-const placeOf = (c: City): LngLat => [c.lon, c.lat];
+const pointOf = ({ lon, lat }: City | Place): LngLat => [lon, lat];
 
 interface RoadProps {
+  /** Cities. */
   from: string;
   to: string;
-  meters?: number;
-  /** Null until the server has planned the road. */
-  routeId: number | null;
+  legs: Drive[];
   /** A truck that is on this road now. */
   truck?: { number: number; trip: Trip; now: number };
 }
 
-/** A drawing of one road with the cities around it. */
-export function RoadMap({ from, to, meters, routeId, truck }: RoadProps) {
-  const cities = useContext(Cities);
-  const road = useRoads([routeId]).get(routeId ?? -1);
+/** A drawing of the road of one trip with the cities around it. A short drive to the load is also shown from near by. */
+export function RoadMap({ from, to, legs, truck }: RoadProps) {
+  const [cities, places] = [useContext(Cities), useContext(Places)];
+  const placeName = usePlaceName();
+  const roads = useRoads(legs.map((l) => l.routeId));
   const [start, goal] = [cities.get(from), cities.get(to)];
   if (!start || !goal) return null;
-  const line = road ? lineOf(road) : [];
-  const driven = road && truck ? splitRoute(road, drivenAt(truck.trip.segments, truck.now)) : null;
+  const ends = endsOf(legs);
+  const approach = approachOf(legs);
+  const kindOf = (l: Drive) => (l === approach ? 'is-empty' : '');
+  const parts = truck && splitTrip(truck.trip, roads, truck.now);
+  const whole = legs.map((l): Line => ({ kind: kindOf(l), points: lineOf(roads.get(l.routeId ?? '') ?? []) }));
+  const lines = parts ? [
+    ...parts.flatMap((p): Line[] => (p.behind ? [{ kind: 'is-behind', points: p.behind }] : [])),
+    ...parts.flatMap((p, i): Line[] => (p.ahead ? [{ kind: kindOf(legs[i]!), points: p.ahead }] : [])),
+  ] : whole;
+  const stands = truck && positionAt(truck.trip, roads, truck.now);
+  const sign = stands && { number: truck.number, at: stands };
+  const isNear = approach !== null && whole[0]!.points.length > 1 && (!truck || isFetching(truck.trip, truck.now));
+  const [startsAt, endsAt] = [places.get(ends.from ?? '') ?? start, places.get(ends.to ?? '') ?? goal];
+  const stops = legs.flatMap((l) => places.get(l.fromPlace ?? '') ?? []).filter((p) => p !== startsAt).map(pointOf);
   return (
-    <Picture label={`The road from ${start.name} to ${goal.name}`} fit={[placeOf(start), placeOf(goal), ...line]} start={start} goal={goal} meters={meters}
-      lines={driven ? [{ kind: 'is-behind', points: line }, { kind: '', points: driven.ahead }] : [{ kind: '', points: line }]}
-      truck={driven && truck ? { number: truck.number, at: driven.ahead[0]! } : undefined} />
+    <Picture label={`The road from ${start.name} to ${goal.name}${approach ? `, after ${kilometres(approach.meters)} empty to ${placeName(approach.toPlace)}` : ''}`}
+      fit={[pointOf(startsAt), pointOf(endsAt), ...stops, ...whole.flatMap((l) => l.points)]} lines={lines} stops={stops}
+      start={{ city: start, at: pointOf(startsAt) }} goal={{ city: goal, at: pointOf(endsAt) }} meters={mainMeters(legs)} truck={isNear ? undefined : sign}
+      near={isNear ? { lines: lines.slice(0, parts ? 2 : 1), fit: whole[0]!.points, text: `First ${kilometres(approach.meters)} empty`, icon: places.get(approach.toPlace ?? '')?.kind, truck: sign } : undefined} />
   );
 }
 
 /** Where the loads in a list go. The one that the player points at shows its road. */
 export function LoadsMap({ from, loads, pointed }: { from: string; loads: Freight[]; pointed: Look | null }) {
-  const cities = useContext(Cities);
-  const road = useRoads([pointed?.routeId]).get(pointed?.routeId ?? -1);
+  const [cities, places] = [useContext(Cities), useContext(Places)];
+  const road = useRoads([pointed?.routeId]).get(pointed?.routeId ?? '');
   const start = cities.get(pointed?.from ?? from);
   if (!start) return null;
+  const goal = pointed ? cities.get(pointed.to) : undefined;
   const goals = [...new Set(loads.map((f) => f.to))].flatMap((id) => cities.get(id) ?? []);
   return (
-    <Picture label={`Where the loads from ${start.name} go: ${goals.map((c) => c.name).join(', ')}`} fit={[...cities.values()].map(placeOf)}
-      start={start} goal={pointed ? cities.get(pointed.to) : undefined} meters={pointed?.meters} known={goals}
-      lines={[...goals.map((c): Line => ({ kind: 'is-hint', points: [placeOf(start), placeOf(c)] })), ...(road ? [{ kind: '', points: lineOf(road) } as const] : [])]} />
+    <Picture label={`Where the loads from ${start.name} go: ${goals.map((c) => c.name).join(', ')}`} fit={[...cities.values()].map(pointOf)}
+      start={{ city: start, at: pointOf(places.get(pointed?.fromPlace ?? '') ?? start) }} goal={goal && { city: goal, at: pointOf(places.get(pointed?.toPlace ?? '') ?? goal) }}
+      meters={pointed?.meters} known={goals}
+      lines={[...goals.map((c): Line => ({ kind: 'is-hint', points: [pointOf(start), pointOf(c)] })), ...(road ? [{ kind: '', points: lineOf(road) } as const] : [])]} />
   );
 }
+
+/** One end of a road: a place in a city. The drawing names only the city. */
+interface End { city: City; at: LngLat }
 
 interface PictureProps {
   label: string;
   /** Everything that has to be inside. */
   fit: LngLat[];
-  lines: { kind: '' | 'is-behind' | 'is-hint'; points: LngLat[] }[];
-  start: City;
-  goal?: City;
+  lines: { kind: '' | 'is-behind' | 'is-hint' | 'is-empty'; points: LngLat[] }[];
+  start: End;
+  goal?: End;
   meters?: number;
+  /** Where the truck also stops, or where it comes from. */
+  stops?: LngLat[];
   /** Other cities that matter here. The rest is grey. */
   known?: City[];
+  truck?: { number: number; at: LngLat };
+  /** A part of the road that is too short to see. It is drawn again in a corner. */
+  near?: Near;
+}
+
+interface Near {
+  lines: PictureProps['lines'];
+  fit: LngLat[];
+  text: string;
+  /** Of the place where it ends. */
+  icon?: IconName;
   truck?: { number: number; at: LngLat };
 }
 
@@ -78,28 +111,30 @@ function Picture(props: PictureProps) {
   return <div ref={box} className="road-map" role="img" aria-label={props.label}>{size && draw(props, size, [...cities.values()])}</div>;
 }
 
-function draw({ fit, lines, start, goal, meters, known = [], truck }: PictureProps, size: { width: number; height: number }, cities: City[]): ReactNode {
+function draw({ fit, lines, start, goal, meters, stops = [], known = [], truck, near }: PictureProps, size: { width: number; height: number }, cities: City[]): ReactNode {
   const at = fitInto(fit, size, edge);
-  const a = at(placeOf(start));
-  const b = goal && at(placeOf(goal));
+  const a = at(start.at);
+  const b = goal && at(goal.at);
   // Each sign stands on the side of its city that the road does not come from.
   const up = b && b.y > a.y ? 1 : -1;
   const sign = (p: Point, side: number, width: number): Point => ({ x: Math.min(Math.max(p.x, width / 2 + 6), size.width - width / 2 - 6), y: p.y + side * 30 });
-  const goalText = goal ? [goal.name, meters !== undefined && kilometres(meters)].filter(Boolean).join(' ') : '';
+  const goalText = goal ? [goal.city.name, meters !== undefined && kilometres(meters)].filter(Boolean).join(' ') : '';
   const goalWidth = widthOf(goalText, 10) + 20;
-  const startWidth = widthOf(start.name, 8);
+  const startWidth = widthOf(start.city.name, 8);
   const startAt = sign(a, -up, startWidth);
   const goalAt = b && sign(b, up, goalWidth);
-  const others = [...known, ...cities.filter((c) => !known.includes(c))].filter((c) => c !== start && c !== goal).map((c) => ({ name: c.name, isKnown: known.includes(c), p: at(placeOf(c)) }))
+  const others = [...known, ...cities.filter((c) => !known.includes(c))].filter((c) => c !== start.city && c !== goal?.city).map((c) => ({ name: c.name, isKnown: known.includes(c), p: at(pointOf(c)) }))
     .filter(({ p }) => p.x > 4 && p.x < size.width - 4 && p.y > 4 && p.y < size.height - 4);
-  const signs: Label[] = [{ text: start.name, x: startAt.x - startWidth / 2, y: startAt.y, width: startWidth }];
+  const signs: Label[] = [{ text: start.city.name, x: startAt.x - startWidth / 2, y: startAt.y, width: startWidth }];
   if (goalAt) signs.push({ text: goalText, x: goalAt.x - goalWidth / 2, y: goalAt.y, width: goalWidth });
-  const road = lines.filter((l) => l.kind !== 'is-hint').flatMap((l) => l.points.map(at));
+  const roads = lines.filter((l) => l.kind !== 'is-hint').map((l) => l.points.map(at));
+  const nearAt = near && freeCorner(nearSize, roads, signs, size);
+  if (nearAt) signs.push({ text: '', x: nearAt.x, y: nearAt.y + nearSize.height / 2, ...nearSize });
   // A name stands on the right of its city, or on the left if that is better.
   const labels = labelsThatFit(others.flatMap(({ name, p }): Label[] => {
     const width = widthOf(name, 7);
     return [{ text: name, x: p.x + 9, y: p.y, width }, { text: name, x: p.x - 9 - width, y: p.y, width }];
-  }), { signs, road }, size);
+  }), { signs, road: roads.flat() }, size);
   const truckAt = truck && at(truck.at);
   return (
     <>
@@ -111,11 +146,34 @@ function draw({ fit, lines, start, goal, meters, known = [], truck }: PicturePro
           const l = labels.find((k) => k.text === name);
           return l && <text key={name} className={isKnown ? 'is-known' : undefined} x={l.x > p.x ? l.x : p.x - 9} y={l.y + 4.5} textAnchor={l.x > p.x ? 'start' : 'end'}>{name}</text>;
         })}
+        {stops.map(at).map((p, i) => <circle key={i} className="stop" cx={p.x} cy={p.y} r="3.5" />)}
         {[a, b].map((p, i) => p && <circle key={i} className="end" cx={p.x} cy={p.y} r="5.5" />)}
       </svg>
-      <span className="start-name" style={{ left: startAt.x, top: startAt.y }}>{start.name}</span>
+      <span className="start-name" style={{ left: startAt.x, top: startAt.y }}>{start.city.name}</span>
       {goalAt && <span className="goal-sign" style={{ left: goalAt.x, top: goalAt.y }}>{goalText}</span>}
-      {truckAt && <span className="truck-at" style={{ left: truckAt.x, top: truckAt.y }}><TruckSign number={truck!.number} /></span>}
+      {truckAt && <span style={{ left: truckAt.x, top: truckAt.y }}><TruckSign number={truck!.number} /></span>}
+      {nearAt && <Corner {...near} at={nearAt} />}
     </>
+  );
+}
+
+const nearSize = { width: 148, height: 112 };
+const nearEdge = { top: 20, right: 24, bottom: 42, left: 24 };
+
+/** The short drive before loading, from near by. */
+function Corner({ lines, fit, text, icon, truck, at: { x, y } }: Near & { at: Point }) {
+  const at = fitInto(fit, nearSize, nearEdge, 120_000);
+  const [start, goal] = [at(fit[0]!), at(fit.at(-1)!)];
+  const truckAt = truck && at(truck.at);
+  return (
+    <div className="near" style={{ left: x, top: y, ...nearSize }}>
+      <svg width={nearSize.width} height={nearSize.height}>
+        {lines.map((l, i) => <polyline key={i} className={`road ${l.kind}`} points={path(l.points.map(at))} />)}
+        <circle className="stop" cx={start.x} cy={start.y} r="4.5" />
+      </svg>
+      <span className="place-sign" style={{ left: goal.x, top: goal.y }}>{icon && <Icon name={icon} />}</span>
+      {truckAt && <span style={{ left: truckAt.x, top: truckAt.y }}><TruckSign number={truck!.number} /></span>}
+      <p>{text}</p>
+    </div>
   );
 }

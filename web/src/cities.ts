@@ -1,10 +1,19 @@
 import { createContext, useCallback, useContext } from 'react';
-import type { City } from './api';
+import type { City, Place } from './api';
 
 /** The cities of the world by id. */
 export const Cities = createContext<ReadonlyMap<string, City>>(new Map());
 
+/** The places of all cities by id. */
+export const Places = createContext<ReadonlyMap<string, Place>>(new Map());
+
 export function useCityName(): (id: string) => string {
   const cities = useContext(Cities);
   return useCallback((id) => cities.get(id)?.name ?? 'an unknown place', [cities]);
+}
+
+/** Null for a trip from before cities had places. */
+export function usePlaceName(): (id: string | null) => string | null {
+  const places = useContext(Places);
+  return useCallback((id) => places.get(id ?? '')?.name ?? null, [places]);
 }

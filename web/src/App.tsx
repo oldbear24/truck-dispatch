@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { type Me, type World, getMe, getWorld } from './api';
-import { Cities } from './cities';
+import { Cities, Places } from './cities';
 import { Entrance } from './Entrance';
 import { Game } from './Game';
 
@@ -21,10 +21,13 @@ export function App() {
   }, [attempt]);
 
   const cities = useMemo(() => new Map(world?.cities.map((c) => [c.id, c])), [world]);
+  const places = useMemo(() => new Map(world?.cities.flatMap((c) => c.places.map((p) => [p.id, p] as const))), [world]);
   if (world) {
     return (
       <Cities value={cities}>
-        {me ? <Game key={me.company.id} world={world} me={me} onLeave={() => setMe(null)} /> : <Entrance world={world} onEnter={setMe} />}
+        <Places value={places}>
+          {me ? <Game key={me.company.id} world={world} me={me} onLeave={() => setMe(null)} /> : <Entrance world={world} onEnter={setMe} />}
+        </Places>
       </Cities>
     );
   }

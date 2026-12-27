@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Label, fitInto, labelsThatFit } from './drawing';
+import { type Label, fitInto, freeCorner, labelsThatFit } from './drawing';
 import type { LngLat } from './map/style';
 
 const box = { width: 400, height: 300 };
@@ -57,5 +57,20 @@ describe('the names in the drawing', () => {
     const [right, left] = [label('Kiel', 209, 100), label('Kiel', 141, 100)];
     expect(labelsThatFit([right, left], nothing, box)).toEqual([right]);
     expect(labelsThatFit([right, left], { signs: [], road: [{ x: 230, y: 100 }] }, box)).toEqual([left]);
+  });
+});
+
+describe('the corner for a small picture', () => {
+  const small = { width: 100, height: 80 };
+  const corner = (lines: { x: number; y: number }[][], signs: Label[] = []) => freeCorner(small, lines, signs, box);
+
+  it('is one where no road is, also when the road has few points', () => {
+    const diagonal = [{ x: 0, y: 0 }, { x: 400, y: 300 }];
+    expect(corner([diagonal])).toEqual({ x: 8, y: 212 });
+    expect(corner([diagonal, [{ x: 0, y: 260 }, { x: 60, y: 260 }]])).toEqual({ x: 292, y: 8 });
+  });
+
+  it('does not cover a sign', () => {
+    expect(corner([], [{ text: 'Kiel', x: 300, y: 280, width: 60 }])).toEqual({ x: 8, y: 212 });
   });
 });

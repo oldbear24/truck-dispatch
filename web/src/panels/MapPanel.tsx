@@ -1,7 +1,7 @@
-import { type CSSProperties, memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentProps, type CSSProperties, memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Address } from '../address';
 import type { City, Truck } from '../api';
-import { Cities } from '../cities';
+import { Cities, Places } from '../cities';
 import { rowsOf, trucksOnMap } from '../fleet';
 import { plural } from '../format';
 import type { Market } from '../hooks/useMarket';
@@ -12,12 +12,14 @@ import { Icon } from '../Icon';
 import { type CityMark, CitySigns } from '../map/CitySigns';
 import type { Look } from '../map/look';
 import { type Camera, MapView, type View } from '../map/MapView';
+import { useNear } from '../map/near';
+import { PlaceSigns } from '../map/PlaceSigns';
 import type { LngLat } from '../map/style';
-import { Traffic, shiftOf } from '../map/Traffic';
+import { Traffic, standOf } from '../map/Traffic';
 import { TruckCard } from '../map/TruckCard';
 import { go, leave } from '../navigation';
 import type { Notes } from '../notebook';
-import { drivenAt, lineOf, positionOn } from '../progress';
+import { lineOf, positionAt } from '../progress';
 import { CityLoads, SendTruck, useHeld } from './Freight';
 import { Seen } from './Notebook';
 
@@ -46,7 +48,7 @@ const settlesIn = { road: 150, camera: 400 };
 
 /** The map with all trucks. It is kept while other panels are open, so that it opens at once and where it was, but it does nothing until then. */
 export const MapPanel = memo(function MapPanel({ isShown, address, cities, trucks, fleet, companyId, market, notes, isPhone, now, tick }: Props) {
-  const byId = useContext(Cities);
+  const [byId, places] = [useContext(Cities), useContext(Places)];
   const panel = useRef<HTMLElement>(null);
   const size = useSize(panel);
   const [camera, setCamera] = useState<Camera | null>(null);
@@ -65,7 +67,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
   const [pointed, setPointed] = useState<Look | null>(null);
   useEffect(() => () => setPointed(null), [city]); // a list that closes gets no more pointer events
   const settled = useSettled(pointed, settlesIn.road);
-  const roads = useRoads(isShown ? [...onMap.map((t) => t.trip?.routeId), settled?.routeId] : []);
+  const roads = useRoads(isShown ? [...onMap.flatMap((t) => t.trip?.legs.map((l) => l.routeId) ?? []), settled?.routeId] : []);
   const stays = useSettled(pointed, settlesIn.camera);
   useEffect(() => {
     if (!stays) return;
@@ -85,8 +87,8 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
   }, [camera, isShown, city, isPhone]);
   /** The truck that the player has found on the map already, or that the map has gone to. */
   const seen = useRef<number | undefined>(undefined);
-  const road = truck?.trip ? roads.get(truck.trip.routeId) : undefined;
-  const isPlaced = truck && (!truck.trip || road);
+  const onRoad = truck?.trip ? positionAt(truck.trip, roads, now()) : undefined;
+  const isPlaced = truck !== undefined && (!truck.trip || onRoad !== undefined);
   useEffect(() => {
     if (!truck) {
       seen.current = undefined;
@@ -94,9 +96,10 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
     }
     if (!camera || !isPlaced || seen.current === truck.id) return;
     seen.current = truck.id;
-    const [parked] = placesOf([truck.cityId]);
-    if (road) camera.goTo(positionOn(road, drivenAt(truck.trip!.segments, now())));
-    else if (parked) camera.goTo(parked, shiftOf(rowsOf(onMap, companyId).get(truck.id)!));
+    const isNear = camera.isNear();
+    const parked = standOf(truck, rowsOf(onMap, companyId, isNear).get(truck.id) ?? 0, isNear, byId, places);
+    if (onRoad) camera.goTo(onRoad);
+    else if (parked) camera.goTo(parked.at, parked.shift);
   }, [camera, truck?.id, isPlaced]);
   const select = (id: number) => {
     // On a phone the truck moves to the middle, because its card needs the room.
@@ -124,7 +127,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
           )}>
           {(map) => (
             <>
-              <CitySigns map={map} cities={cities} marks={marks} unmarked="freight not visible" lit={pointed} chosen={city?.id} onSelect={(id) => go({ panel: 'map', city: id })} />
+              <Signs map={map} cities={cities} marks={marks} offers={market.byCity} lit={pointed} chosen={city?.id} onSelect={(id) => go({ panel: 'map', city: id })} />
               <Traffic map={map} isShown={isShown} trucks={onMap} companyId={companyId} roads={roads} lit={pointed?.routeId ?? null} selected={truck?.id ?? null}
                 isFollowing={followed !== null && followed === truck?.id} free={free} now={now} onSelect={select}
                 card={truck && (
@@ -154,6 +157,17 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
     </section>
   );
 }, (a, b) => !a.isShown && !b.isShown);
+
+/** The cities, and their places when the player looks from near by. */
+function Signs({ offers, lit, ...props }: Omit<ComponentProps<typeof CitySigns>, 'near' | 'unmarked' | 'lit'> & Pick<ComponentProps<typeof PlaceSigns>, 'offers' | 'lit'>) {
+  const near = useNear(props.map, props.cities);
+  return (
+    <>
+      <CitySigns {...props} unmarked="freight not visible" lit={lit} near={near} />
+      {near && <PlaceSigns map={props.map} near={near} offers={offers} lit={lit} onSelect={props.onSelect} />}
+    </>
+  );
+}
 
 /** A value that has not changed for a moment. */
 function useSettled<T>(value: T | null, after: number): T | null {

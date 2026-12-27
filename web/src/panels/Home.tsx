@@ -1,14 +1,14 @@
 import { Activity, memo, useMemo, useRef } from 'react';
 import { type Truck, getTrips } from '../api';
-import { useCityName } from '../cities';
-import { placeOf } from '../fleet';
+import { useCityName, usePlaceName } from '../cities';
+import { cityOf } from '../fleet';
 import { clock, plural } from '../format';
 import { useLoaded } from '../hooks/useLoaded';
 import type { Market } from '../hooks/useMarket';
 import { useSize } from '../hooks/useSize';
 import { Link } from '../Link';
 import { go } from '../navigation';
-import { loadText, truckState } from '../text';
+import { loadText, standsText, truckState } from '../text';
 import { TruckSign } from '../TruckSign';
 import type { Free } from '../yard/framing';
 import { YardView } from '../yard/YardView';
@@ -61,6 +61,7 @@ const latest = 5;
 /** What the trucks do and what they need, and what happened lately. Each line leads to its panel. */
 function Cards({ fleet, market, balance, now }: CardsProps) {
   const cityName = useCityName();
+  const placeName = usePlaceName();
   const { data: trips, error, reload } = useLoaded(getTrips, balance);
   return (
     <>
@@ -68,20 +69,20 @@ function Cards({ fleet, market, balance, now }: CardsProps) {
         <h2>Your trucks</h2>
         <ul>
           {fleet.map((t) => {
-            const place = placeOf(t)!;
-            const offers = market.byCity.get(place)?.length;
-            const find = offers ? `Choose from ${plural(offers, 'offer')} in ${cityName(place)}` : `Find freight in ${cityName(place)}`;
+            const city = cityOf(t)!;
+            const offers = market.byCity.get(city)?.length;
+            const find = offers ? `Choose from ${plural(offers, 'offer')} in ${cityName(city)}` : `Find freight in ${cityName(city)}`;
             return (
               <li key={t.id}>
                 <Link to={{ panel: 'trucks', truck: t.id }} className="card-main">
                   <TruckSign number={t.number} />
                   <span className="state"><span className="sr-only">Truck {t.number}, </span>{truckState(t, now, cityName)}</span>
                   <span className="when">{t.trip ? clock(t.trip.arrivesAt) : 'Ready'}</span>
-                  <span className="cargo">{t.trip ? loadText(t.trip) : 'No load'}</span>
+                  <span className="cargo">{t.trip ? loadText(t.trip) : standsText(t, placeName)}</span>
                   {t.trip && <Progress trip={t.trip} now={now} />}
                 </Link>
                 {t.next ? <p className="hint">Goes on to {cityName(t.next.to)} by itself, at {clock(t.next.departsAt)}.</p>
-                  : <Link to={{ panel: 'freight', from: place }} className={t.trip ? 'plain' : 'action'}>{find}</Link>}
+                  : <Link to={{ panel: 'freight', from: city }} className={t.trip ? 'plain' : 'action'}>{find}</Link>}
               </li>
             );
           })}

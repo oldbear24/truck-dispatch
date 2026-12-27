@@ -1,8 +1,8 @@
 import { type FocusEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import type { City, Freight as Offer, Order, Truck } from '../api';
 import type { Address } from '../address';
-import { useCityName } from '../cities';
-import { placeOf } from '../fleet';
+import { useCityName, usePlaceName } from '../cities';
+import { cityOf, placeOf } from '../fleet';
 import { clock, kilometres, money, perKm, plural } from '../format';
 import { type Sorting, cargoName, payPerKm, sortFreight } from '../freight';
 import type { Market } from '../hooks/useMarket';
@@ -11,8 +11,10 @@ import { type Look, byKeyboard, lights } from '../map/look';
 import { LoadsMap } from '../map/RoadMap';
 import { go } from '../navigation';
 import { type Notes, shortNote } from '../notebook';
+import { shortPlaceName } from '../places';
 import { whereNext } from '../text';
 import { TruckSign } from '../TruckSign';
+import { Lane } from './Places';
 import { Gone, Plan } from './Plan';
 import { Split } from './Split';
 import { Trouble } from './Trouble';
@@ -129,15 +131,22 @@ interface LoadsProps extends Pick<Props, 'market' | 'notes' | 'fleet'> {
 /** The motorway distance board of a city. */
 export function CityLoads({ city, market, held, sorting, notes, fleet, chosen, from, onLight, children }: LoadsProps) {
   const cityName = useCityName();
+  const placeName = usePlaceName();
   const id = useId();
   const offers = held.get(city) ?? market.byCity.get(city);
   return (
     <section className="market" aria-labelledby={id}>
       <header>
         <h3 id={id}>{cityName(city)}</h3>
-        {fleet.filter((t) => placeOf(t) === city).map((t) => (
-          <p key={t.id}><TruckSign number={t.number} /><span className="sr-only">Truck {t.number} </span>{t.trip ? `arrives ${clock(t.trip.arrivesAt)}` : 'is here'}</p>
-        ))}
+        {fleet.filter((t) => cityOf(t) === city).map((t) => {
+          const place = placeName(placeOf(t));
+          return (
+            <p key={t.id}>
+              <TruckSign number={t.number} /><span className="sr-only">Truck {t.number} </span>
+              {t.trip ? `arrives ${clock(t.trip.arrivesAt)}` : 'is here'}{place !== null && `, ${shortPlaceName(place)}`}
+            </p>
+          );
+        })}
       </header>
       {!offers && !market.error && <p className="hint" role="status">Looking for freight…</p>}
       {offers?.length === 0 && <p className="hint">Nothing to see here at the moment. Look again a little later.</p>}
@@ -152,6 +161,7 @@ export function CityLoads({ city, market, held, sorting, notes, fleet, chosen, f
                 <span className="pay">{money(f.reward)}</span>
                 <span className="cargo">{isGone ? 'No longer available' : `${cargoName(f.cargo)}, ${f.tonnes} t`}</span>
                 <span className="rate">{perKm(payPerKm(f))}</span>
+                <Lane load={f} />
                 <span className="known">{notes && `${shortNote(notes.get(f.to))}${notes.has(f.to) ? ' there' : ''}`}</span>
               </>
             );
@@ -173,6 +183,7 @@ export function CityLoads({ city, market, held, sorting, notes, fleet, chosen, f
 /** Beside the list, before the player has chosen a load: where the trucks are, and the trips without a load. */
 function Start({ fleet, cities, notes, from, loads, pointed }: Pick<Props, 'fleet' | 'cities' | 'notes'> & { from?: string; loads: Offer[]; pointed: Look | null }) {
   const cityName = useCityName();
+  const placeName = usePlaceName();
   const parked = fleet.filter((t) => t.cityId);
   const goals = cities.filter((c) => parked.some((t) => t.cityId !== c.id));
   return (
@@ -181,7 +192,7 @@ function Start({ fleet, cities, notes, from, loads, pointed }: Pick<Props, 'flee
         <h2>Choose a load to plan the trip</h2>
         <p className="hint">The plan shows the road, the costs and what is left for you. A truck on the road can already have its next load, and goes on by itself.</p>
         <ul className="where">
-          {fleet.map((t) => <li key={t.id}><TruckSign number={t.number} /><span><span className="sr-only">Truck {t.number}: </span>{whereNext(t, cityName)}</span></li>)}
+          {fleet.map((t) => <li key={t.id}><TruckSign number={t.number} /><span><span className="sr-only">Truck {t.number}: </span>{whereNext(t, cityName, placeName)}</span></li>)}
         </ul>
       </section>
       {goals.length > 0 ? (

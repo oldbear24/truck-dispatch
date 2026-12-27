@@ -4,7 +4,8 @@ import { type Me, type Order, Refused, type Truck, type World, cancelNext, getTr
 import type { Arrival } from './arrivals';
 import { Balance } from './Balance';
 import { Bar } from './Bar';
-import { useCityName } from './cities';
+import { useCityName, usePlaceName } from './cities';
+import { isAtLoad, placeOf } from './fleet';
 import { money, roundChange } from './format';
 import { GameClock } from './GameClock';
 import { useKeys } from './hooks/useKeys';
@@ -32,6 +33,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** The company: a bar with switches, and one panel at a time. */
 export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: () => void }) {
   const cityName = useCityName();
+  const placeName = usePlaceName();
   const isPhone = useMedia('(max-width: 45rem)');
   const wanted = useAddress();
   // An old link can lead to a city that this world does not have.
@@ -53,12 +55,13 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: ()
     // Without a report the player still learns that the truck is there.
     const result = await getTrip(trip.id).catch(() => null);
     const city = cityName(trip.to);
+    const place = placeName(placeOf(truck));
     say({
       truck: truck.id, title: isPaid ? `Delivered to ${city}` : `Arrived in ${city}`, ...(result && { amount: roundChange(result.profit) }),
       detail: [
         result?.late && `It was late, so the customer paid ${money(result.penalty)} less.`,
         isNew && `First visit to ${city}. It is in your notebook now.`,
-        truck.trip ? `Truck ${truck.number} goes on to ${cityName(truck.trip.to)}.` : `Truck ${truck.number} is ready for the next load.`,
+        truck.trip ? `Truck ${truck.number} goes on to ${cityName(truck.trip.to)}.` : `Truck ${truck.number} is ready for the next load${place === null ? '' : `, at ${place}`}.`,
       ].filter(Boolean).join(' '),
       links: [
         ...(truck.trip ? [] : [{ text: `Find freight in ${city}`, to: { panel: 'freight', from: trip.to } as const }]),
@@ -70,7 +73,10 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: ()
   const market = useMarket(fleet, tick);
   const notebook = useNotebook(fleet);
 
-  const onDone = (order: Order, { id, number }: Truck, isNext: boolean) => {
+  const onDone = (order: Order, truck: Truck, isNext: boolean) => {
+    const { id, number } = truck;
+    const elsewhere = 'freight' in order && !isAtLoad(truck, order) ? placeName(order.freight.fromPlace) : null;
+    const first = elsewhere === null ? '' : ` It fetches the load at ${elsewhere} first.`;
     const choice = 'to' in order ? `city-${order.to}` : `offer-${order.freight.id}`;
     // The player may have gone elsewhere while the server was thinking.
     if (currentAddress().panel === 'freight' && choiceOf(currentAddress()) === choice) leave({ panel: 'freight' });
@@ -79,8 +85,8 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: ()
     if (isNext) market.reload();
     const links = [{ text: `Show truck ${number}`, to: { panel: 'trucks', truck: id } as const }];
     if (!('freight' in order)) say({ truck: id, title: `Truck ${number} drives to ${cityName(order.to)}`, detail: 'It is empty, so nobody pays for this trip.', links });
-    else if (isNext) say({ truck: id, title: `Truck ${number} has a next load`, detail: `It goes on to ${cityName(order.freight.to)} by itself, right after this trip.`, links });
-    else say({ truck: id, title: `Truck ${number} is off to ${cityName(order.freight.to)}`, detail: `The freight pays ${money(order.freight.reward)} on delivery.`, links });
+    else if (isNext) say({ truck: id, title: `Truck ${number} has a next load`, detail: `It goes on to ${cityName(order.freight.to)} by itself, right after this trip.${first}`, links });
+    else say({ truck: id, title: `Truck ${number} is off to ${cityName(order.freight.to)}`, detail: `The freight pays ${money(order.freight.reward)} on delivery.${first}`, links });
   };
   const cancel = async ({ id, number, next }: Truck) => {
     try {

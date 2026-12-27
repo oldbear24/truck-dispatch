@@ -5,9 +5,11 @@ export interface Look {
   /** Null to look at a city only. */
   from: string | null;
   to: string;
+  fromPlace?: string;
+  toPlace?: string;
   meters?: number;
   /** Null until the server has planned the road. */
-  routeId: number | null;
+  routeId: string | null;
 }
 
 /** A click also moves the focus, but then the pointer decides. */

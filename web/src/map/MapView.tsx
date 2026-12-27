@@ -5,6 +5,7 @@ import { type ReactNode, type Ref, useEffect, useImperativeHandle, useMemo, useR
 import { type City, isMapReady } from '../api';
 import { Icon } from '../Icon';
 import { isCalm } from '../motion';
+import { isNear } from './near';
 import { type LngLat, addRoads, styleFor } from './style';
 
 setWorkerUrl(workerUrl);
@@ -20,6 +21,8 @@ export interface Camera {
   reveal: (road: LngLat[]) => void;
   /** The shift is from the place to what stands there, in pixels. */
   goTo: (at: LngLat, shift?: [x: number, y: number]) => void;
+  /** Whether the map shows the places of cities. */
+  isNear: () => boolean;
 }
 
 interface Props {
@@ -73,7 +76,7 @@ function Surface({ hasTiles, ref, cities, free, className = '', onMoved, tools, 
   }, [cities, hasTiles]);
 
   const camera = useMemo(() => map && cameraOf(map, cities, () => latest.current.free), [map, cities]);
-  useImperativeHandle(ref, () => camera ?? { settle() {}, reveal() {}, goTo() {} }, [camera]);
+  useImperativeHandle(ref, () => camera ?? { settle() {}, reveal() {}, goTo() {}, isNear: () => false }, [camera]);
 
   return (
     <div className={`map-area ${className}${isFar ? ' is-far' : ''}`}>
@@ -130,6 +133,7 @@ function cameraOf(map: MapLibre, cities: City[], free: () => View): Camera & { h
       isTouched = true;
       moveTo(at, Math.max(map.getZoom(), 7), shift);
     },
+    isNear: () => isNear(map),
   };
 }
 

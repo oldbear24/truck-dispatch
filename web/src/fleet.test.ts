@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Freight, NextLoad, Trip, Truck } from './api';
-import { bestTruck, canTake, fitOf, offersByCity, rowsOf, trucksOnMap, visibleCities, whereabouts } from './fleet';
+import { bestTruck, canTake, fitOf, isAtLoad, offersByCity, placeOf, rowsOf, trucksOnMap, visibleCities, whereabouts } from './fleet';
 
 const offer = (id: number, from: string, to = 'kiel', expiresAt = 1000) => ({ id, from, to, expiresAt }) as Freight;
-const parked = (id: number, cityId: string) => ({ id, cityId, trip: null, next: null }) as Truck;
+const parked = (id: number, cityId: string) => ({ id, cityId, placeId: null, trip: null, next: null }) as unknown as Truck;
 const driving = (id: number, to: string, arrivesAt: number, nextTo?: string) =>
-  ({ id, cityId: null, trip: { to, arrivesAt } as Trip, next: nextTo ? ({ from: to, to: nextTo } as NextLoad) : null }) as Truck;
+  ({ id, cityId: null, placeId: null, trip: { to, arrivesAt, legs: [] as Trip['legs'] } as Trip, next: nextTo ? ({ from: to, to: nextTo } as NextLoad) : null }) as Truck;
 
 describe('the cities that a player can see', () => {
   it('are those where a truck stands or is heading to, soonest first', () => {
@@ -26,6 +26,16 @@ describe('the cities that a player can see', () => {
   });
 });
 
+describe('the place of a truck', () => {
+  const to = (toPlace: string | null) => ({ placeId: null, trip: { legs: [{ toPlace: 'load' }, { toPlace }] } }) as unknown as Truck;
+
+  it('is where it stands or where the last leg ends', () => {
+    expect(placeOf({ ...parked(1, 'kiel'), placeId: 'port' })).toBe('port');
+    expect(placeOf(to('rail'))).toBe('rail');
+    expect(placeOf(to(null))).toBeNull();
+  });
+});
+
 describe('the trucks on the map', () => {
   const of = (companyId: number, truck: Truck) => ({ ...truck, companyId });
   const trucks = [of(8, parked(1, 'prague')), of(7, parked(2, 'prague')), of(8, driving(3, 'brno', 70)), of(7, driving(4, 'kiel', 70))];
@@ -42,10 +52,17 @@ describe('the trucks on the map', () => {
 });
 
 describe('parked trucks on the map', () => {
+  const of = (companyId: number, truck: Truck, placeId: string | null = null) => ({ ...truck, companyId, placeId });
+
   it('stand side by side in each city, and the own ones come first', () => {
-    const of = (companyId: number, truck: Truck) => ({ ...truck, companyId });
     const trucks = [of(8, parked(1, 'prague')), of(7, parked(2, 'prague')), of(8, parked(3, 'kiel')), of(7, driving(4, 'prague', 70)), of(7, parked(5, 'prague'))];
-    expect([...rowsOf(trucks, 7)]).toEqual([[2, 0], [5, 1], [1, 2], [3, 0]]);
+    expect([...rowsOf(trucks, 7, false)]).toEqual([[2, 0], [5, 1], [1, 2], [3, 0]]);
+  });
+
+  it('stand side by side only at the same place when the map shows places', () => {
+    const trucks = [of(8, parked(1, 'kiel'), 'port'), of(7, parked(2, 'kiel'), 'port'), of(8, parked(3, 'kiel'), 'rail'), of(8, parked(4, 'kiel'))];
+    expect([...rowsOf(trucks, 7, true)]).toEqual([[2, 0], [1, 1], [3, 0], [4, 0]]);
+    expect([...rowsOf(trucks, 7, false)]).toEqual([[2, 0], [1, 1], [3, 2], [4, 3]]);
   });
 });
 
@@ -91,6 +108,13 @@ describe('the suggested truck', () => {
     expect(best(driving(1, 'prague', 90), driving(2, 'prague', 60), parked(3, 'brno'))).toBe(2);
     expect(best(driving(1, 'prague', 90), parked(2, 'prague'))).toBe(2);
     expect(best(driving(1, 'prague', 10, 'kiel'), parked(2, 'brno'))).toBe(2);
+  });
+
+  it('is the one at the load, if several are in the city', () => {
+    const at = (truck: Truck, placeId: string) => ({ ...truck, placeId });
+    const order = { freight: { ...offer(1, 'prague'), fromPlace: 'port' } };
+    expect(bestTruck([at(parked(1, 'prague'), 'rail'), at(parked(2, 'prague'), 'port')], order)?.id).toBe(2);
+    expect(isAtLoad(at(parked(1, 'prague'), 'rail'), order)).toBe(false);
   });
 
   it('exists even if none can take the load, so that the plan can say why', () => {

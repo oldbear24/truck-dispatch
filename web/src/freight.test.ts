@@ -3,7 +3,7 @@ import type { Freight, Quote } from './api';
 import { cargoName, payPerKm, sortFreight, warnings, whyLoss } from './freight';
 
 const offer = (id: number, from: string, to: string, km: number, euros: number): Freight =>
-  ({ id, from, to, cargo: 'steel', tonnes: 20, reward: euros * 100, meters: km * 1000, routeId: null, expiresAt: 0, dueAt: 0 });
+  ({ id, from, to, fromPlace: `${from}-port`, toPlace: `${to}-rail`, cargo: 'steel', tonnes: 20, reward: euros * 100, meters: km * 1000, routeId: null, expiresAt: 0, dueAt: 0 });
 
 const kiel = offer(1, 'prague', 'kiel', 700, 1050); // 1.50 per km
 const plzen = offer(2, 'prague', 'plzen', 100, 200); // 2.00 per km

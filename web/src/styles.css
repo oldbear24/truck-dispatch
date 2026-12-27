@@ -15,6 +15,7 @@
   --ink: #1b1505; /* text on amber */
   --route: #5aa2ff;
   --worn: #5d7186;
+  --empty: #b5cdea; /* a drive to a load */
   --work: #6cbf78;
   --warn: #ff8f75;
   --quick: 160ms cubic-bezier(0.2, 0.7, 0.3, 1);
@@ -184,6 +185,10 @@ summary:hover { color: var(--headlight); }
 .board .cargo { grid-column: 1 / 3; }
 .board .cargo, .board .rate { font-size: 0.9375rem; line-height: 1.3; }
 .board .known { grid-column: 1 / -1; min-height: 1.125rem; font-size: 0.875rem; line-height: 1.125rem; color: #d5e4f8; }
+.board .ends { grid-column: 1 / -1; display: flex; gap: 0 0.5rem; min-width: 0; font-size: 0.9375rem; line-height: 1.3; }
+.board .ends > [aria-hidden] { display: flex; gap: 0.25rem; align-items: center; min-width: 0; }
+.board .ends > [aria-hidden] + [aria-hidden]::before { content: '→'; margin-right: 0.25rem; color: #d5e4f8; }
+.board .ends .icon { width: 1rem; height: 1rem; color: #d5e4f8; }
 .board .is-gone { opacity: 0.55; }
 .market { margin-top: 1rem; }
 .market header { display: flex; flex-wrap: wrap; gap: 0 1rem; align-items: center; }
@@ -237,6 +242,11 @@ summary:hover { color: var(--headlight); }
 .choose-truck label:has(:focus-visible) { outline: 3px solid var(--amber); outline-offset: 1px; }
 
 .by-itself { margin-top: 0.875rem; padding: 0.5rem 0.75rem; background: var(--raised); border-left: 3px dashed var(--headlight); border-radius: 0 0.625rem 0.625rem 0; }
+/* The same dashes as on the small map */
+.approach { margin-top: 0.875rem; padding: 0.5rem 0.75rem; background: var(--raised); border-left: 3px dashed var(--empty); border-radius: 0 0.625rem 0.625rem 0; }
+.approach + .hint { margin-top: 0.875rem; }
+.next .approach { margin-top: 0.375rem; padding: 0; background: none; border: 0; }
+.next .approach b { font-weight: 400; }
 .paid { display: grid; gap: 0.375rem; margin-top: 1rem; }
 .paid .plain { font-variant-numeric: tabular-nums; text-align: left; }
 
@@ -264,14 +274,25 @@ summary:hover { color: var(--headlight); }
 .road-map .road { stroke: #fff; stroke-width: 4.5; }
 .road-map .road.is-behind { stroke: var(--worn); }
 .road-map .end { fill: var(--sign); stroke: #fff; stroke-width: 3; }
+.road-map .road.is-empty { stroke: var(--empty); stroke-dasharray: 1 7; }
+.road-map .stop { fill: #1c2733; stroke: var(--empty); stroke-width: 2.5; }
 .road-map .road.is-hint { stroke: var(--worn); stroke-width: 1.5; stroke-dasharray: 2 6; }
 .road-map .known { fill: var(--sign); stroke: #fff; stroke-width: 2; }
 .road-map .other { fill: none; stroke: var(--worn); stroke-width: 2; }
 .road-map text { font: 500 0.875rem/1 var(--plate); fill: var(--haze); }
 .road-map text.is-known { font-weight: 650; fill: var(--headlight); }
-.road-map > span { position: absolute; translate: -50% -50%; white-space: nowrap; }
+:is(.road-map, .near) > span { position: absolute; translate: -50% -50%; white-space: nowrap; }
 .start-name { font: 650 1rem/1 var(--plate); text-shadow: 0 0 3px #121a23, 0 0 6px #121a23; }
 .goal-sign { padding: 0.25rem 0.625rem; font: 650 1.125rem/1.2 var(--plate); font-variant-numeric: tabular-nums; color: #fff; background: var(--sign); border: 2px solid #fff; border-radius: 0.5rem; }
+
+/* The short drive to the load, from near by */
+.near { position: absolute; background: var(--asphalt); border: 1px solid var(--worn); border-radius: 0.625rem; }
+.near p { position: absolute; inset: auto 0 0.3125rem; font: 650 0.875rem/1.2 var(--plate); text-align: center; font-variant-numeric: tabular-nums; }
+.near .truck-sign { scale: 0.8; }
+
+/* A place in a city, with a symbol for its kind */
+.place-sign { display: grid; place-items: center; flex: none; width: 1.5rem; height: 1.5rem; color: #fff; background: var(--sign); border: 1.5px solid #fff; border-radius: 0.375rem; }
+.place-sign .icon { width: 1.0625rem; height: 1.0625rem; }
 
 /* Tachograph strip */
 .tacho { margin-top: 1rem; }
@@ -279,6 +300,7 @@ summary:hover { color: var(--headlight); }
 .tacho svg .is-past { opacity: 0.35; }
 .tacho-now { stroke: var(--amber); stroke-width: 3; vector-effect: non-scaling-stroke; }
 .stage-drive { fill: var(--route); background: var(--route); }
+.stage-drive.is-empty { fill: var(--empty); background: var(--empty); }
 .stage-load, .stage-unload { fill: var(--work); background: var(--work); }
 .stage-break, .stage-rest { fill: var(--worn); background: var(--worn); }
 .tacho details { margin-top: 0.125rem; }
@@ -365,6 +387,21 @@ summary:hover { color: var(--headlight); }
 .city.is-goal b { padding: 0; font-size: 1.25rem; background: none; }
 @keyframes arrive { from { transform: scale(0.7); opacity: 0; } }
 
+/* From near by, the name of the city stands above its places, and the button hangs to one side of each place. */
+.city.is-heading { top: -4.5rem; left: 0; translate: -50% 0; }
+.city.is-heading::before { display: none; }
+.city.is-heading .name { font-size: 1.25rem; }
+.city.is-heading.is-goal { padding: 0 0.625rem; }
+.place-pin { position: absolute; top: -0.875rem; left: -0.75rem; display: flex; gap: 0.3125rem; align-items: center; height: 1.75rem; padding: 0; white-space: nowrap; background: none; border: 0; border-radius: 0.5rem; transition: opacity var(--quick); }
+.place-pin.is-left { right: -0.75rem; left: auto; flex-direction: row-reverse; }
+.place-pin .name { font: 600 0.875rem/1 var(--plate); text-shadow: 0 0 3px #121a23, 0 0 3px #121a23, 0 0 6px #121a23; }
+.place-pin b { min-width: 1.25rem; padding: 0.1875rem 0.3125rem; font: 700 0.8125rem/1 var(--plate); color: var(--sign-deep); background: #fff; border-radius: 0.3125rem; }
+.place-pin.is-nameless:not(:hover, :focus-visible) .name { display: none; }
+.place-pin.is-unseen .place-sign { color: var(--haze); background: var(--asphalt); border-color: var(--worn); }
+.place-pin.is-unseen .name { font-weight: 500; color: var(--haze); }
+.place-pin:hover .name { color: #fff; }
+.has-lit-road .place-pin:not(.is-lit) { opacity: 0.4; }
+
 .truck-pin { display: block; padding: 0; background: none; border: 0; border-radius: 0.625rem; }
 .truck-pin[aria-pressed='true'] .truck-sign::before { width: 1.875rem; height: 1.875rem; }
 .map .maplibregl-popup-content { padding: 0; font: 400 1rem/1.45 var(--text); color: var(--headlight); background: var(--asphalt); border: 1px solid var(--line); border-radius: 0.875rem; box-shadow: 0 1rem 2.5rem rgb(5 10 16 / 0.5); }
@@ -433,6 +470,7 @@ summary:hover { color: var(--headlight); }
 
 @media (pointer: coarse) {
   .city::after { content: ''; position: absolute; inset: -0.5rem -0.375rem; }
+  .place-pin::after { content: ''; position: absolute; inset: -0.25rem; } /* places can be close together */
 }
 
 @media (max-width: 64rem) {
