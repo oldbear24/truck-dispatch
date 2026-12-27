@@ -136,7 +136,6 @@ function addCurtains(b: Kit, { nose, tail, floor, roof, half }: Walls): void {
     b.fine(() => {
       for (let x = tail + 0.5; x < nose - 0.2; x += 0.74) {
         b.box([0.05, 0.3, 0.012], [x, floor + 0.0, half + 0.026], '#39424c', plastic);
-        b.box([0.08, 0.06, 0.02], [x, floor + 0.12, half + 0.03], '#aeb7be', steel);
       }
     });
   });

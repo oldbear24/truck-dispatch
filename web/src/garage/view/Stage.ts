@@ -1,11 +1,11 @@
 import {
   CircleGeometry, Color, DirectionalLight, Float32BufferAttribute, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, NeutralToneMapping, PCFShadowMap,
-  PerspectiveCamera, PlaneGeometry, PMREMGenerator, Raycaster, Scene, type Texture, Vector2, Vector3, WebGLRenderer,
+  PerspectiveCamera, PlaneGeometry, PMREMGenerator, Raycaster, Scene, ShadowMaterial, type Texture, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import type { Vehicle } from '../catalogue/vehicles';
 import type { Vec } from '../models/kit';
 import { Model } from '../models/model';
-import { type Box, cameraFor, lens, type Look } from './camera';
+import { type Box, cameraFor, lens, type Look, type Size } from './camera';
 
 /** Plain bright panels in a dark hall, for reflections in paint, glass and chrome. */
 function createReflections(renderer: WebGLRenderer): Texture {
@@ -79,8 +79,11 @@ export class Stage {
   private rim = new DirectionalLight('#a9cbff', 1.5);
   private fill = new DirectionalLight('#dfe9f5', 0.65);
   private soft = new HemisphereLight('#b9cbe0', '#39424c', 0.85);
-  private floor = createFloor();
-  private size = { width: 1, height: 1 };
+  private floor: Mesh<CircleGeometry, MeshStandardMaterial | ShadowMaterial> = createFloor();
+  private plain = this.floor.material;
+  /** Only the shadow, for pictures that get another ground. */
+  private shadow = new ShadowMaterial({ opacity: 0.5, depthWrite: false });
+  private size: Size = { width: 1, height: 1 };
 
   /** Throws when the browser has no WebGL. */
   constructor(canvas: HTMLCanvasElement | undefined, isSimple = false) {
@@ -125,7 +128,12 @@ export class Stage {
     this.renderer.shadowMap.needsUpdate = true;
   }
 
-  resize(width: number, height: number, sharpness: number): void {
+  /** With or without the floor. The shadow always stays. */
+  setFloor(isVisible: boolean): void {
+    this.floor.material = isVisible ? this.plain : this.shadow;
+  }
+
+  resize({ width, height }: Size, sharpness: number): void {
     this.size = { width, height };
     this.renderer.setPixelRatio(sharpness);
     this.renderer.setSize(width, height, false);
@@ -150,12 +158,6 @@ export class Stage {
     camera.updateMatrixWorld();
   }
 
-  /** Where a spot of the vehicle is in the picture, in pixels. */
-  project(spot: Vec): [x: number, y: number] {
-    const p = new Vector3(...spot).project(this.camera);
-    return [((p.x + 1) / 2) * this.size.width, ((1 - p.y) / 2) * this.size.height];
-  }
-
   /** Number of the part at a place in the picture, or null beside the vehicle. */
   pick(x: number, y: number): number | null {
     if (!this.model) return null;
@@ -165,10 +167,20 @@ export class Stage {
     return hit?.face ? this.model.body.geometry.getAttribute('care').getX(hit.face.a) : null;
   }
 
+  /** Draws once and returns how many milliseconds it took until the graphics card was done. */
+  measure(shown: Shown): number {
+    const start = performance.now();
+    this.draw(shown);
+    const gl = this.renderer.getContext();
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); // waits for the card
+    return performance.now() - start;
+  }
+
   dispose(): void {
     this.model?.dispose();
     this.floor.geometry.dispose();
-    this.floor.material.dispose();
+    this.plain.dispose();
+    this.shadow.dispose();
     this.scene.environment?.dispose();
     this.sun.dispose();
     this.renderer.dispose();

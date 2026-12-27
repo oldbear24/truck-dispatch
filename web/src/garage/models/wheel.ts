@@ -61,8 +61,9 @@ function addRim(b: Kit, rim: number, hub: Wheel['hub'], style: PartId, sides: nu
     for (let i = 0; i < 8; i++) b.place([0, 0, depth - 0.02], { z: i * 45 }, () => b.box([rim - 0.12, 0.075, 0.06], [(rim - 0.12) / 2 + 0.06, -0.0375, 0], lip, lipLook));
   } else {
     b.turned([[rim - 0.08, depth], [0.13, depth + 0.025], [0, depth + 0.025]], [0, 0, 0], colour, painted, sides);
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
+    const holes = sides < normal ? 6 : 8;
+    for (let i = 0; i < holes; i++) {
+      const a = (i / holes) * Math.PI * 2;
       const at = (rim - 0.08 + 0.13) / 2 + 0.02;
       b.turned([[0.036, 0], [0, 0]], [Math.cos(a) * at, Math.sin(a) * at, depth + 0.022], '#1b2025', { dirt: 0.5 }, 6);
     }
@@ -72,7 +73,7 @@ function addRim(b: Kit, rim: number, hub: Wheel['hub'], style: PartId, sides: nu
     b.turned([[rim - 0.055, 0.015], [rim - 0.075, 0.032], [rim - 0.1, 0.01]], [0, 0, 0], '#e8edf2', chrome, sides);
     b.turned([[0.165, depth + 0.015], [0.15, high - 0.01], [0.09, high + 0.045], [0, high + 0.06]], [0, 0, 0], '#e8edf2', chrome, 12);
   } else {
-    b.turned([[0.13, depth + 0.02], [0.11, high], [0.05, high + 0.03], [0, high + 0.03]], [0, 0, 0], isAlloy ? '#c9d2da' : blendHub(colour), isAlloy ? chrome : painted, 10);
+    b.turned([[0.13, depth + 0.02], [0.11, high], [0.05, high + 0.03], [0, high + 0.03]], [0, 0, 0], isAlloy ? '#c9d2da' : blendHub(colour), isAlloy ? chrome : painted, 8);
   }
 }
 

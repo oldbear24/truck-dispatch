@@ -1,0 +1,33 @@
+/* One vehicle that can be turned. The canvas is clear, so the page is its background. */
+.vehicle-view {
+  position: absolute; inset: 0; overflow: hidden; isolation: isolate; touch-action: pan-y; user-select: none; cursor: grab;
+  background: radial-gradient(75% 60% at 50% 58%, #26364699, transparent);
+}
+.vehicle-view:focus-visible { outline-offset: -3px; }
+.vehicle-view.is-hot { cursor: pointer; }
+.vehicle-view.is-held { cursor: grabbing; }
+.vehicle-view > canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 300ms; }
+.vehicle-view.is-ready > canvas { opacity: 1; }
+
+/* The parts are dots on the vehicle. Their names appear with the mouse, the keyboard or a choice. */
+.vehicle-part {
+  position: absolute; top: -0.875rem; left: -0.875rem; width: 1.75rem; height: 1.75rem; padding: 0; background: none; border: 0; border-radius: 50%; opacity: 0;
+}
+.vehicle-view.is-ready .vehicle-part { opacity: 1; }
+.vehicle-part[hidden] { display: none; }
+.vehicle-part::before {
+  content: ''; position: absolute; inset: 0.5rem; background: var(--headlight); border: 2px solid var(--asphalt); border-radius: 50%; opacity: 0.75; transition: scale var(--quick);
+}
+.vehicle-part.is-worn::before { background: var(--amber); opacity: 1; }
+.vehicle-part.is-low::before { background: var(--warn); opacity: 1; }
+.vehicle-part:is(.is-hot, :focus-visible, [aria-pressed='true'])::before { scale: 1.4; opacity: 1; }
+.vehicle-part > span {
+  position: absolute; bottom: 1.625rem; left: 50%; translate: -50% 0; padding: 0.1875rem 0.625rem 0.25rem; font: 600 1rem/1.25 var(--plate); white-space: nowrap; pointer-events: none;
+  color: var(--headlight); background: var(--asphalt); border: 1px solid var(--haze); border-radius: 0.5rem; opacity: 0; transition: opacity var(--quick);
+}
+.vehicle-part b { font-weight: 700; }
+.vehicle-part.is-worn b { color: var(--amber); }
+.vehicle-part.is-low b { color: var(--warn); }
+.vehicle-part:is(.is-hot, :focus-visible, [aria-pressed='true']) { z-index: 1; }
+.vehicle-part:is(.is-hot, :focus-visible, [aria-pressed='true']) > span { opacity: 1; }
+.vehicle-part[aria-pressed='true'] > span { border-color: var(--amber); }
