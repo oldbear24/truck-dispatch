@@ -53,7 +53,7 @@ func (g *Game) reserve(ctx context.Context, tx pgx.Tx, companyID int64, o Order,
 	if err != nil {
 		return p, err
 	}
-	if err := take(ctx, tx, companyID, p); err != nil {
+	if err := g.take(ctx, tx, companyID, p); err != nil {
 		return p, err
 	}
 	state := "waiting"

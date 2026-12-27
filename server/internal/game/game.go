@@ -350,7 +350,7 @@ func (g *Game) start(ctx context.Context, tx pgx.Tx, companyID int64, o Order, p
 		return err
 	}
 	if p.freight != nil {
-		if err := take(ctx, tx, companyID, p); err != nil {
+		if err := g.take(ctx, tx, companyID, p); err != nil {
 			return err
 		}
 	} else if cash, err := balance(ctx, tx, companyID); err != nil {

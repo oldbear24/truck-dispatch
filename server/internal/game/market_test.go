@@ -1,12 +1,33 @@
 package game
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"math"
 	"slices"
+	"sync"
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
+
+// mapRouter knows about how far the cities are apart. A nil error means that
+// it answers.
+type mapRouter struct{ err error }
+
+func (m mapRouter) Route(_ context.Context, from, to routing.LonLat, _ string) (routing.Route, error) {
+	if m.err != nil {
+		return routing.Route{}, m.err
+	}
+	km := 1.25 * 111.2 * math.Hypot((to.Lon-from.Lon)*math.Cos(from.Lat*math.Pi/180), to.Lat-from.Lat)
+	took := time.Duration(km / 72 * float64(time.Hour)).Truncate(time.Millisecond)
+	return routing.Route{Meters: int64(km * 1000), Drive: took, Points: []routing.Point{{LonLat: from}, {LonLat: to, Drive: took}}}, nil
+}
 
 // quiet clears the market and stops it, so that only the test adds offers.
 func (w *world) quiet() {
@@ -42,6 +63,245 @@ func (w *world) wantSees(company int64, want ...string) {
 	w.t.Helper()
 	if got := w.sees(company); !slices.Equal(got, want) {
 		w.t.Errorf("company %d sees offers in %v, want %v", company, got, want)
+	}
+}
+
+func (w *world) open(city string) int {
+	w.t.Helper()
+	return w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE from_city = '%s' AND company_id IS NULL AND expires_at > '%s'`,
+		city, w.clock.now().Format(time.RFC3339Nano)))
+}
+
+func TestMarketFollowsTheCharacters(t *testing.T) {
+	w := newWorld(t)
+	w.exec(`DELETE FROM freight`) // what waited for the two new companies
+	w.process(0)
+	for _, c := range StartCities {
+		if n := w.open(c.ID); n != c.Loads {
+			t.Errorf("%s opens with %d offers, want %d", c.Name, n, c.Loads)
+		}
+	}
+	w.start(w.db) // a restart must not add a second market to a city
+	for range 8 {
+		w.clock.advance(90 * time.Minute)
+		w.process(0)
+	}
+	if n := w.count(`SELECT count(*) FROM game_event WHERE kind = 'market_tick' AND done_at IS NULL`); n != len(StartCities) {
+		t.Errorf("%d markets are scheduled, want one per city", n)
+	}
+	for _, c := range StartCities {
+		if n := w.open(c.ID); n < 1 || n > c.Loads {
+			t.Errorf("%s has %d offers after two game days, want 1 to %d", c.Name, n, c.Loads)
+		}
+		if n := w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE from_city = '%s' AND NOT cargo = ANY ('{%s}')`, c.ID, joined(c.Sends))); n != 0 {
+			t.Errorf("%s sends %d loads that it does not have", c.Name, n)
+		}
+	}
+	if n := w.count(`SELECT count(*) FROM freight WHERE from_city = to_city OR due_at <= expires_at OR meters <> 650000 OR tonnes < 1`); n != 0 {
+		t.Errorf("%d bad offers", n)
+	}
+}
+
+func joined(list []string) (s string) {
+	for i, v := range list {
+		if i > 0 {
+			s += ","
+		}
+		s += v
+	}
+	return s
+}
+
+func TestMarketSkipsPlacesWithoutRoads(t *testing.T) {
+	w := newWorld(t)
+	w.exec(`DELETE FROM freight; DELETE FROM route_cache`)
+	kiel := StartCities[slices.IndexFunc(StartCities, func(c StartCity) bool { return c.ID == "kiel" })]
+	w.router = fakeRouter{drive: drive, island: &routing.LonLat{Lon: kiel.Lon, Lat: kiel.Lat}}
+	w.process(0)
+	if n := w.count(`SELECT count(*) FROM freight WHERE 'kiel' IN (from_city, to_city)`); n != 0 {
+		t.Errorf("%d offers for a place without a road", n)
+	}
+	for _, c := range StartCities {
+		if n := w.open(c.ID); c.ID != "kiel" && n != c.Loads {
+			t.Errorf("%s has %d offers, want all %d", c.Name, n, c.Loads)
+		}
+	}
+	if n := w.count(`SELECT count(*) FROM game_event WHERE attempts > 0`); n != 0 {
+		t.Errorf("%d events failed, want none", n)
+	}
+}
+
+func TestLastOfferIsReplacedAtOnce(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	last := w.offer("prague", "hamburg", 900*sim.Euro, day, 5*day)
+	order := Order{TruckID: 1, FreightID: last}
+	w.quote(order)
+	router := w.router
+	w.router = nil // the replacement must not need the routing engine
+	if err := w.Dispatch(t.Context(), w.ours, order, keyA); err != nil {
+		t.Fatal(err)
+	}
+	if n := w.open("prague"); n != 1 {
+		t.Errorf("%d offers in Prague, want a new one", n)
+	}
+
+	only := w.offer("hamburg", "prague", 900*sim.Euro, day, 5*day)
+	w.router = router
+	w.quote(next(only))
+	w.router = nil
+	w.book(only, keyB)
+	w.router = router
+	if n := w.open("hamburg"); n != 1 {
+		t.Errorf("%d offers in Hamburg after a booking, want a new one", n)
+	}
+	w.exec(`UPDATE truck SET city_id = 'prague' WHERE id = 2`)
+	offers, err := w.Market(t.Context(), w.rival)
+	if err != nil || len(offers) != 1 || offers[0].ID == last {
+		t.Fatalf("a rival finds %+v, %v; want the new offer", offers, err)
+	}
+	if err := w.Dispatch(t.Context(), w.rival, Order{TruckID: 2, FreightID: offers[0].ID}, "00000000-0000-4000-8000-00000000000c"); err != nil {
+		t.Errorf("the new offer cannot be taken: %v", err)
+	}
+}
+
+// An offer that is about to expire does not help the next truck.
+func TestLastOfferThatStaysIsReplaced(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	w.offer("prague", "berlin", 900*sim.Euro, time.Hour, 5*day)
+	taken := w.offer("prague", "hamburg", 900*sim.Euro, day, 5*day)
+	if err := w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: taken}, keyA); err != nil {
+		t.Fatal(err)
+	}
+	if n := w.open("prague"); n != 2 {
+		t.Errorf("%d offers, want the old one and a new one", n)
+	}
+	w.offer("prague", "berlin", 900*sim.Euro, day, 5*day)
+	before := w.open("prague")
+	w.exec(`UPDATE truck SET city_id = 'prague' WHERE id = 2`)
+	if err := w.Dispatch(t.Context(), w.rival, Order{TruckID: 2, FreightID: w.offer("prague", "kiel", 900*sim.Euro, day, 5*day)}, keyB); err != nil {
+		t.Fatal(err)
+	}
+	if n := w.open("prague"); n != before {
+		t.Errorf("%d offers, want %d: a city that has some gets no gift", n, before)
+	}
+}
+
+// Looks at a poor city every quarter of a game hour, also between the ticks.
+func TestACityNeverRunsOut(t *testing.T) {
+	w := newWorld(t)
+	w.exec(`DELETE FROM game_event WHERE kind = 'market_tick' AND payload->>'city' <> 'berlin'`)
+	w.process(0)
+	for i := range 4 * 24 * 5 {
+		w.clock.advance(time.Hour / 16)
+		if n := w.open("berlin"); n < 1 || n > 4 {
+			t.Fatalf("%d offers in Berlin after %d quarters of an hour", n, i)
+		}
+		w.process(0)
+	}
+}
+
+func TestTwoCompaniesWantTheLastOffer(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	w.exec(`UPDATE truck SET city_id = 'prague'`)
+	last := w.offer("prague", "berlin", 900*sim.Euro, day, 5*day)
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	wg.Go(func() { errs[0] = w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: last}, keyA) })
+	wg.Go(func() { errs[1] = w.Dispatch(t.Context(), w.rival, Order{TruckID: 2, FreightID: last}, keyB) })
+	wg.Wait()
+	if (errs[0] == nil) == (errs[1] == nil) || !errors.Is(errors.Join(errs...), ErrFreightGone) {
+		t.Errorf("errors = %v, want one success and one ErrFreightGone", errs)
+	}
+	if n := w.open("prague"); n != 1 {
+		t.Errorf("%d offers left, want one new one for the loser", n)
+	}
+}
+
+// Each company takes one of the last two offers, and neither can see yet what
+// the other one does.
+func TestTwoCompaniesTakeTheLastTwoOffers(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	w.exec(`UPDATE truck SET city_id = 'prague'`)
+	first := Order{TruckID: 1, FreightID: w.offer("prague", "berlin", 900*sim.Euro, day, 5*day)}
+	second := Order{TruckID: 2, FreightID: w.offer("prague", "kiel", 900*sim.Euro, day, 5*day)}
+	if err := w.during(func(tx pgx.Tx) error {
+		p, err := w.prepare(t.Context(), w.ours, first)
+		if err != nil {
+			return err
+		}
+		return w.Game.start(t.Context(), tx, w.ours, first, p, keyA)
+	}, func() error { return w.Dispatch(t.Context(), w.rival, second, keyB) }); err != nil {
+		t.Fatal(err)
+	}
+	if n := w.open("prague"); n != 1 {
+		t.Errorf("%d offers left, want a new one", n)
+	}
+}
+
+// The market clears expired offers at the same time as somebody takes the last
+// one that stays.
+func TestLastOfferIsTakenDuringATick(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	order := Order{TruckID: 1, FreightID: w.offer("prague", "berlin", 900*sim.Euro, day, 5*day)}
+	w.exec(`INSERT INTO game_event (run_at, kind, payload) VALUES ($1, 'market_tick', '{"city": "prague"}')`, w.clock.now())
+	if err := w.during(func(tx pgx.Tx) error {
+		p, err := w.prepare(t.Context(), w.ours, order)
+		if err != nil {
+			return err
+		}
+		return w.Game.start(t.Context(), tx, w.ours, order, p, keyA)
+	}, w.processDue); err != nil {
+		t.Fatal(err)
+	}
+	if n := w.open("prague"); n < 1 {
+		t.Error("nothing is left")
+	}
+}
+
+func TestMarketWorksWithoutTheRoutingEngine(t *testing.T) {
+	w := newWorld(t)
+	w.exec(`DELETE FROM route_cache`)
+	if _, err := w.route(t.Context(), "berlin", "prague"); err != nil {
+		t.Fatal(err)
+	}
+	w.router = mapRouter{routing.ErrUnavailable}
+	w.clock.advance(10 * day) // everything has expired
+	if err := w.processDue(); err != nil {
+		t.Fatal(err)
+	}
+	if n := w.open("berlin"); n != characterOf("berlin").Loads {
+		t.Errorf("%d offers in Berlin, want all of them, because one road is known", n)
+	}
+	if n := w.count(`SELECT count(*) FROM freight WHERE from_city = 'berlin' AND to_city <> 'prague'`); n != 0 {
+		t.Errorf("%d offers along unknown roads", n)
+	}
+	if n := w.count(`SELECT count(*) FROM game_event WHERE attempts > 0 AND payload->>'city' = 'berlin'`); n != 0 {
+		t.Error("the market in Berlin failed")
+	}
+}
+
+func TestMarketOpensWhenTheRoutingEngineAnswers(t *testing.T) {
+	w := newWorld(t)
+	w.exec(`DELETE FROM freight; DELETE FROM route_cache`)
+	w.router = mapRouter{routing.ErrUnavailable}
+	if err := w.processDue(); err != nil {
+		t.Fatal(err)
+	}
+	if n := w.count(`SELECT count(*) FROM freight`) + w.count(`SELECT count(*) FROM game_event WHERE kind = 'market_tick' AND attempts <> 1`); n != 0 {
+		t.Errorf("%d offers or missing attempts, want every city to wait", n)
+	}
+	w.router = mapRouter{}
+	w.clock.advance(retryDelay)
+	w.process(0)
+	for _, c := range StartCities {
+		if n := w.open(c.ID); n != c.Loads {
+			t.Errorf("%s has %d offers, want %d", c.Name, n, c.Loads)
+		}
 	}
 }
 
