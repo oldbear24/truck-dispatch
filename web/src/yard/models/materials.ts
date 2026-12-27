@@ -1,8 +1,42 @@
 import { AdditiveBlending, DataTexture, LinearFilter, type Material, MeshBasicMaterial, MeshStandardMaterial, PointsMaterial, SRGBColorSpace } from 'three';
 
+/** Soft random blotches. */
+const noise = /* glsl */ `
+  float corner(vec3 p) {
+    p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+  }
+  float blotch(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(mix(corner(i), corner(i + vec3(1, 0, 0)), f.x), mix(corner(i + vec3(0, 1, 0)), corner(i + vec3(1, 1, 0)), f.x), f.y),
+      mix(mix(corner(i + vec3(0, 0, 1)), corner(i + vec3(1, 0, 1)), f.x), mix(corner(i + vec3(0, 1, 1)), corner(i + vec3(1, 1, 1)), f.x), f.y),
+      f.z);
+  }
+`;
+
+/** Dirt, mostly low on a vehicle, and rust. Only parts that are worn pay for it. */
+const wear = /* glsl */ `
+  float grime = 0.0;
+  float rust = 0.0;
+  if (vSurface.z > 0.0) {
+    float fine = blotch(vSpot * 5.5);
+    float low = 1.0 - smoothstep(0.3, 3.4, vSpot.y);
+    grime = min(0.9, vSurface.z * (0.2 + 0.85 * low) * (0.45 + 0.7 * blotch(vSpot * 1.2) + 0.35 * fine));
+    float edge = 1.0 - 0.5 * vSurface.w - 0.09 * low;
+    float spread = 0.42 * blotch(vSpot * 1.9 + 7.0) + 0.33 * fine + 0.25 * blotch(vSpot * 13.0);
+    rust = step(0.01, vSurface.w) * smoothstep(edge, edge + 0.05, spread);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.27, 0.21, 0.145), grime);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.062, 0.02) * (0.6 + 0.8 * fine), rust);
+  }
+`;
+
 /**
- * A material for solid parts. Colour, gloss, metal and glow are stored in the vertices, so a whole yard is a single draw
- * call. `lamps` says how much its lights are switched on, from 0 to 1.
+ * A material for solid parts. Colour, gloss, metal, wear and glow are stored in the vertices, so a whole yard is a single
+ * draw call. `lamps` says how much its lights are switched on, from 0 to 1.
  */
 function createSolid(lamps: { value: number }): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ vertexColors: true });
@@ -12,18 +46,23 @@ function createSolid(lamps: { value: number }): MeshStandardMaterial {
       .replace('#include <common>', `#include <common>
         attribute vec4 surface;
         attribute vec4 glow;
-        varying vec2 vSurface;
-        varying vec4 vGlow;`)
+        varying vec4 vSurface;
+        varying vec4 vGlow;
+        varying vec3 vSpot;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vSurface = surface.xy;
-        vGlow = glow;`);
+        vSurface = surface;
+        vGlow = glow;
+        vSpot = position;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uLamps;
-        varying vec2 vSurface;
-        varying vec4 vGlow;`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.9, 0.18, vSurface.x);')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurface.y;')
+        varying vec4 vSurface;
+        varying vec4 vGlow;
+        varying vec3 vSpot;
+        ${noise}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${wear}`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(0.9, 0.18, vSurface.x), 0.95, max(grime, rust));')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurface.y * (1.0 - max(grime, rust));')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vGlow.rgb * vGlow.a * uLamps * 1.5;');
   };
   return material;
@@ -53,7 +92,7 @@ const shine = { map, vertexColors: true, transparent: true, depthWrite: false, b
 
 /** For everything whose lights follow the time of day. */
 export const solid = createSolid(lamps);
-/** The same for trucks that are parked, with their lights off. */
+/** The same for vehicles that are parked, with their lights off. */
 export const parked = createSolid({ value: 0 });
 
 /** Light around a lamp that always faces the camera. The size makes widths metres at the 32 degree lens of the scene. */

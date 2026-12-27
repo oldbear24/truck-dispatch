@@ -1,7 +1,7 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { cameraAt, type Free, frameFor, lens, limitTurn, project, type Size, target, truckOutline, turned } from './framing';
-import { truckPlaces, yard } from './plan';
+import { cameraAt, dogOutline, type Free, frameFor, lens, limitTurn, project, type Size, signSpot, target, turned, vehicleOutline } from './framing';
+import { beds, parking, yard } from './plan';
 
 const whole = ({ width, height }: Size): Free => ({ left: 0, top: 0, right: width, bottom: height });
 const desktop = { width: 1280, height: 656 };
@@ -46,12 +46,12 @@ describe.each(views)('the yard on %s', (_, size, free) => {
     }
   });
 
-  it('shows every truck place, however the player turns the view', () => {
+  it('shows every place, however the player turns the view', () => {
     for (const around of [-90, 0, 90]) {
       for (const above of [-90, 0, 90]) {
         const now = turned(frame, limitTurn({ around, above }));
-        for (const place of truckPlaces) {
-          for (const [sx, sy] of truckOutline(now, size, place).outline) {
+        for (const place of parking) {
+          for (const [sx, sy] of vehicleOutline(now, size, place).outline) {
             expect(sx).toBeGreaterThan(free.left - 60);
             expect(sx).toBeLessThan(free.right + 60);
             expect(sy).toBeGreaterThan(free.top);
@@ -63,8 +63,22 @@ describe.each(views)('the yard on %s', (_, size, free) => {
   });
 });
 
-it('gives trucks an outline without dents that holds all their corners', () => {
-  const { outline, name } = truckOutline(frameFor(desktop, whole(desktop)), desktop, truckPlaces[0]!);
+it('makes the dog large enough for a finger, and puts the signs in front of their rows', () => {
+  for (const [, size, free] of views) {
+    const frame = frameFor(size, free);
+    for (const bed of Object.values(beds)) {
+      const xs = dogOutline(frame, size, bed).outline.map((s) => s[0]);
+      expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThanOrEqual(36);
+    }
+    const [trucks, vans] = [signSpot(frame, size, 'truck'), signSpot(frame, size, 'van')];
+    expect(vans[0] - trucks[0]).toBeGreaterThan(80); // a sign is about 75 pixels wide
+    expect(trucks[0]).toBeGreaterThan(free.left);
+    expect(vans[0]).toBeLessThan(free.right);
+  }
+});
+
+it('gives vehicles an outline without dents that holds all their corners', () => {
+  const { outline, name } = vehicleOutline(frameFor(desktop, whole(desktop)), desktop, parking[0]!);
   expect(outline.length).toBeGreaterThanOrEqual(5);
   const turns = outline.map((a, i) => {
     const [b, c] = [outline[(i + 1) % outline.length]!, outline[(i + 2) % outline.length]!];

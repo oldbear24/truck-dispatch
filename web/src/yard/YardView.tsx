@@ -1,38 +1,49 @@
-import { type CSSProperties, memo, type PointerEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type CSSProperties, memo, type PointerEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useSize } from '../hooks/useSize';
-import { type Free, type Spot, frameFor, limitTurn, truckOutline, turned } from './framing';
+import { bedFor } from './dog';
+import { dogOutline, type Free, frameFor, limitTurn, type Outline, signSpot, turned, vehicleOutline } from './framing';
 import { css, hourOf, lightAt } from './light';
-import { homeText, park, type Places, samePlaces, type YardTruck } from './places';
-import { truckPlaces } from './plan';
-import { Still, stillOutline } from './Still';
+import { dogName, dogText, homeText, park, type Places, samePlaces, waiting, waitingText } from './places';
+import { type Bed, beds, parking } from './plan';
+import { Still, stillDog, stillOutline, stillSign } from './Still';
 import { useScene } from './useScene';
+import { modelsOf, nameOf, type YardVehicle } from './vehicle';
 import './yard.css';
 
 interface Props {
   /** The time in the game in milliseconds, as its clock shows it. */
   gameTime: number;
-  /** All trucks of the player. */
-  trucks: readonly YardTruck[];
+  /** All trucks and vans of the player. */
+  trucks: readonly YardVehicle[];
   /** The part of the yard that nothing covers, in pixels from its top left corner. All of it when it is missing. */
   free?: Free;
   /** Set this while the yard is hidden. Nothing is drawn then, and it is back at once afterwards. */
   isPaused?: boolean;
+  /** The player can give the dog another name. */
+  dog?: string;
   onSelectTruck?: (id: number) => void;
 }
 
 /**
- * The player's yard in 3D, with the light of the game clock and the trucks that are at home. It fills its parent, which
- * needs a position and a size. Keep it mounted and pause it while something else is shown.
+ * The player's yard in 3D, with the light of the game clock, the vehicles that are at home, and the dog. It fills its
+ * parent, which needs a position and a size. Keep it mounted and pause it while something else is shown.
  *
  *     <YardView gameTime={gameTime} trucks={trucks} free={free} isPaused={panel !== 'home'} onSelectTruck={showTruck} />
+ *
+ * A vehicle needs only an id, a number and whether it is at home. It can also say what it is and how it looks:
+ *
+ *     { id: 7, number: 4, isHome: true, kind: 'van', name: 'Flea', look: { paint: '#5f9fc4', wear: 0.4 } }
  */
 export const YardView = memo(Yard, (old, now) => old.isPaused === true && now.isPaused === true);
+
+/** Half the width of the longest sign with some air around it, in pixels. */
+const signRoom = 48;
 
 const steps: Record<string, { around: number; above: number }> = {
   ArrowLeft: { around: 6, above: 0 }, ArrowRight: { around: -6, above: 0 }, ArrowUp: { around: 0, above: 3 }, ArrowDown: { around: 0, above: -3 },
 };
 
-function Yard({ gameTime, trucks, free, isPaused = false, onSelectTruck }: Props) {
+function Yard({ gameTime, trucks, free, isPaused = false, dog = dogName, onSelectTruck }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const measured = useSize(box);
@@ -44,6 +55,9 @@ function Yard({ gameTime, trucks, free, isPaused = false, onSelectTruck }: Props
   const parkedNow = park(kept.current, trucks);
   if (!samePlaces(parkedNow, kept.current)) kept.current = parkedNow;
   const places = kept.current;
+  const models = useMemo(() => modelsOf(trucks), [trucks]);
+  const lastBed = useRef<Bed>(undefined);
+  const bed = lastBed.current = bedFor(light.lamps, lastBed.current);
 
   // The player can turn the view a little, by dragging or with the arrow keys.
   const [turn, setTurn] = useState({ around: 0, above: 0 });
@@ -53,15 +67,28 @@ function Yard({ gameTime, trucks, free, isPaused = false, onSelectTruck }: Props
   const base = useMemo(() => size && frameFor(size, { left, top, right, bottom }), [size, left, top, right, bottom]);
   const frame = useMemo(() => base && turned(base, turn), [base, turn]);
 
-  const [standing, setStanding] = useState<Places>(places);
-  const shown = useScene({ host, picture: size && frame && { size, frame, light, places }, isActive: !isPaused && !isHidden, onParked: setStanding });
-  const marks = size && frame && onSelectTruck && shown !== 'nothing'
-    ? trucks.flatMap(({ id, number }) => {
-      const place = places.get(id);
-      if (place === undefined || (shown === '3d' && standing.get(id) !== place)) return []; // away, or still driving
-      return { id, number, ...(shown === '3d' ? truckOutline(frame, size, truckPlaces[place]!) : stillOutline({ left, top, right, bottom }, place)) };
+  /** Who can be clicked now. Those who move cannot. */
+  const [still, setStill] = useState<{ places: Places; bed: Bed | null }>({ places, bed });
+  const { shown, pet } = useScene({ host, picture: size && frame && { size, frame, light, places, models, bed }, isActive: !isPaused && !isHidden, onStill: setStill });
+  const is3d = shown === '3d';
+  const area: Free = { left, top, right, bottom };
+  const isReady = size && frame && shown !== 'nothing';
+  const marks = isReady && onSelectTruck
+    ? trucks.flatMap((vehicle) => {
+      const place = places.get(vehicle.id);
+      if (place === undefined || (is3d && still.places.get(vehicle.id) !== place)) return []; // away, or still driving
+      return { vehicle, ...(is3d ? vehicleOutline(frame, size, parking[place]!) : stillOutline(area, place)) };
     })
     : [];
+  const signs = isReady
+    ? (['truck', 'van'] as const).flatMap((kind) => {
+      const count = waiting(trucks, places, kind);
+      if (!count) return [];
+      const [x, y] = is3d ? signSpot(frame, size, kind) : stillSign(area, kind);
+      return { kind, count, at: [Math.max(left + signRoom, Math.min(x, right - signRoom)), y] as const }; // never cut off at the edge
+    })
+    : [];
+  const dogBed = is3d ? still.bed : bed;
 
   const onMove = (e: PointerEvent) => {
     if (!grip) return;
@@ -72,7 +99,7 @@ function Yard({ gameTime, trucks, free, isPaused = false, onSelectTruck }: Props
     box.current!.setPointerCapture(e.pointerId);
     setTurn(limitTurn({ around: grip.turn.around + x * 0.12, above: grip.turn.above + y * 0.08 }));
   };
-  const canTurn = shown === '3d';
+  const canTurn = is3d;
 
   return (
     <div ref={box} className={`yard is-${shown}${grip ? ' is-held' : ''}`} style={{ background: ground(light) }}
@@ -90,27 +117,55 @@ function Yard({ gameTime, trucks, free, isPaused = false, onSelectTruck }: Props
         },
       })}>
       <div ref={host} className="yard-scene" aria-hidden="true" />
-      {size && shown !== '3d' && <Still free={{ left, top, right, bottom }} size={size} light={light} places={places} />}
-      <p className="sr-only">{homeText(trucks)}</p>
-      {marks.map(({ id, number, outline, name }) => (
-        <TruckMark key={id} number={number} outline={outline} name={name} onSelect={() => onSelectTruck!(id)} />
+      {size && !is3d && <Still free={area} size={size} light={light} places={places} models={models} bed={bed} />}
+      <p className="sr-only">{homeText(trucks, places)} {dogText(dog, bed)}</p>
+      {signs.map(({ kind, count, at: [x, y] }) => <p key={kind} className="yard-sign" aria-hidden="true" style={{ left: x, top: y }}>{waitingText(count, kind)}</p>)}
+      {isReady && dogBed && <DogMark place={is3d ? dogOutline(frame, size, beds[dogBed]) : stillDog(area, dogBed)} dog={dog} onPet={pet} />}
+      {marks.map(({ vehicle, outline, name }) => (
+        <VehicleMark key={vehicle.id} vehicle={vehicle} outline={outline} name={name} onSelect={() => onSelectTruck!(vehicle.id)} />
       ))}
     </div>
   );
 }
 
-/** A truck that can be chosen. The button has its shape on the screen, and a name that appears above it. */
-function TruckMark({ number, outline, name: [x, y], onSelect }: { number: number; outline: Spot[]; name: Spot; onSelect: () => void }) {
+/** The area of a thing in the yard, around the point `name` above it. */
+function areaOf({ outline, name: [x, y] }: Outline): CSSProperties {
   const [left, top] = [Math.min(...outline.map((s) => s[0])), Math.min(...outline.map((s) => s[1]))];
-  const area: CSSProperties = {
+  return {
     left: left - x, top: top - y, width: Math.max(...outline.map((s) => s[0])) - left, height: Math.max(...outline.map((s) => s[1])) - top,
     clipPath: `polygon(${outline.map((s) => `${(s[0] - left).toFixed(1)}px ${(s[1] - top).toFixed(1)}px`).join(', ')})`,
   };
+}
+
+/** A vehicle that can be chosen. The button has its shape on the screen, and a name that appears above it. */
+function VehicleMark({ vehicle, onSelect, ...place }: Outline & { vehicle: YardVehicle; onSelect: () => void }) {
+  const name = nameOf(vehicle);
   return (
-    <button type="button" className="yard-truck" aria-label={`Truck ${number}`} style={{ left: x, top: y }} onClick={onSelect}>
-      <i style={area} />
-      <span><span>Truck </span>{number}</span>
+    <button type="button" className="yard-mark" aria-label={name} style={{ left: place.name[0], top: place.name[1] }} onClick={onSelect}>
+      <i style={areaOf(place)} />
+      <span><span className="long">{name}</span><span className="short">{vehicle.number}</span></span>
     </button>
+  );
+}
+
+/** The dog. After a click he wags his tail, and words say so for everybody who cannot see it or wants less movement. */
+function DogMark({ place, dog, onPet }: { place: Outline; dog: string; onPet: () => void }) {
+  const [isGlad, setIsGlad] = useState(false);
+  useEffect(() => {
+    if (!isGlad) return;
+    const timer = setTimeout(() => setIsGlad(false), 2500);
+    return () => clearTimeout(timer);
+  }, [isGlad]);
+  const glad = `${dog} wags his tail`;
+  return (
+    <>
+      <button type="button" className={isGlad ? 'yard-mark yard-dog is-glad' : 'yard-mark yard-dog'} aria-label={`${dog}, the dog`} style={{ left: place.name[0], top: place.name[1] }}
+        onClick={() => { setIsGlad(true); onPet(); }}>
+        <i style={areaOf(place)} />
+        <span>{isGlad ? glad : dog}</span>
+      </button>
+      <span role="status" className="sr-only">{isGlad && `${glad}.`}</span>
+    </>
   );
 }
 

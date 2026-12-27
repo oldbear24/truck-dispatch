@@ -12,6 +12,10 @@ export type Point = [number, number];
 export interface Look {
   gloss?: number;
   metal?: number;
+  /** How much dirt stays on it when the model is worn. 1 if it is missing. */
+  dirt?: number;
+  /** How easily rust shows on it when the model is worn. */
+  rust?: number;
   /** Colour of the light it gives when the lamps are on. */
   glow?: string;
   glowPower?: number;
@@ -28,12 +32,6 @@ function linear(css: string): Vec {
 /** Mixes two colours, for shades of a paint. */
 export const blend = (a: string, b: string, t: number) => `#${new Color(a).lerp(new Color(b), t).getHexString()}`;
 
-/** A light tone that goes with a paint, or a dark one when the paint itself is light. */
-export function accent(paint: string): string {
-  const [r, g, b] = linear(paint);
-  return r * 0.21 + g * 0.72 + b * 0.07 > 0.6 ? '#2f4256' : blend(paint, '#ffffff', 0.86);
-}
-
 /** Collects parts and joins them into one mesh, plus the light around its lamps. */
 export class Builder {
   private position: number[] = [];
@@ -47,6 +45,14 @@ export class Builder {
   private matrix = new Matrix4();
   private warp?: (p: Vector3) => void;
 
+  /** `wear` goes from 0 for clean and new to 1 for dirty and rusty. */
+  constructor(private wear = 0) {}
+
+  /** How many corners there are so far. */
+  get corners(): number {
+    return this.position.length / 3;
+  }
+
   add(geometry: BufferGeometry, colour: string, look: Look = {}): this {
     geometry.applyMatrix4(this.matrix);
     const position = geometry.getAttribute('position');
@@ -58,16 +64,16 @@ export class Builder {
       }
     }
     const normal = geometry.getAttribute('normal');
-    const start = this.position.length / 3;
+    const start = this.corners;
     const c = linear(colour);
     const g = linear(look.glow ?? '#000000');
-    const surface = [look.gloss ?? 0.15, look.metal ?? 0].map((v) => Math.round(v * 255));
+    const surface = [look.gloss ?? 0.15, look.metal ?? 0, this.wear * (look.dirt ?? 1), this.wear * (look.rust ?? 0)].map((v) => Math.round(v * 255));
     const glow = [...g, look.glow ? (look.glowPower ?? 1) : 0].map((v) => Math.round(v * 255));
     for (let i = 0; i < position.count; i++) {
       this.position.push(position.getX(i), position.getY(i), position.getZ(i));
       this.normal.push(normal.getX(i), normal.getY(i), normal.getZ(i));
       this.color.push(...c);
-      this.surface.push(...surface, 0, 0); // graphics cards read four bytes at a time
+      this.surface.push(...surface);
       this.glow.push(...glow);
     }
     const index = geometry.getIndex();
