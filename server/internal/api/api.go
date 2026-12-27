@@ -58,6 +58,8 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/quotes", s.signedIn(s.quote))
 	mux.HandleFunc("GET /api/trips", s.signedIn(s.trips))
 	mux.HandleFunc("GET /api/trips/{id}", s.signedIn(s.trip))
+	mux.HandleFunc("GET /api/films", s.signedIn(s.films))
+	mux.HandleFunc("GET /api/films/{season}", s.signedIn(s.film))
 	mux.HandleFunc("POST /api/trips", s.signedIn(s.dispatch))
 	mux.HandleFunc("POST /api/bookings", s.signedIn(s.book))
 	mux.HandleFunc("DELETE /api/bookings/{truckId}", s.signedIn(s.cancelBooking))
@@ -100,6 +102,10 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, _ account.Me) {
 		return
 	}
 	points, err := s.game.RoutePoints(r.Context(), id)
+	if err == nil {
+		// An id never leads to another line, so a browser needs it only once.
+		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	}
 	reply(w, r, points, err)
 }
 

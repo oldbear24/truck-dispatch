@@ -120,7 +120,7 @@ func parse(data []byte, topSpeed float64) (Route, error) {
 			}
 			took := time.Duration(max(m.Time, m.Length/topSpeed*3600) * float64(time.Second))
 			// Per maneuver, so that speed changes survive simplification.
-			pts := simplify(timed(shape[m.Begin:m.End+1], r.Drive, took), simplifyTolerance)
+			pts := Simplify(timed(shape[m.Begin:m.End+1], r.Drive, took), simplifyTolerance)
 			if len(r.Points) > 0 {
 				pts = pts[1:]
 			}

@@ -40,6 +40,8 @@ func TestSite(t *testing.T) {
 		{"escape from the web folder", "GET", "/../../go.mod", "", 200, "Truck Dispatch"},
 		{"unknown API", "GET", "/api/nope", "", 404, "not found"},
 		{"route without a session", "GET", "/api/routes/1", "", 401, "sign in first"},
+		{"films without a session", "GET", "/api/films", "", 401, "sign in first"},
+		{"film without a session", "GET", "/api/films/0", "", 401, "sign in first"},
 		{"quote without a session", "POST", "/api/quotes", `{}`, 401, "sign in first"},
 		{"trip without a session", "POST", "/api/trips", `{}`, 401, "sign in first"},
 		{"booking without a session", "POST", "/api/bookings", `{}`, 401, "sign in first"},

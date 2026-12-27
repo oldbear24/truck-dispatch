@@ -34,7 +34,7 @@ func TestTimedAndSimplify(t *testing.T) {
 	if pts[0].Drive != time.Hour || pts[3].Drive != time.Hour+time.Minute {
 		t.Errorf("times run %v to %v", pts[0].Drive, pts[3].Drive)
 	}
-	got := simplify(pts, 10)
+	got := Simplify(pts, 10)
 	if len(got) != 3 || got[1] != pts[2] {
 		t.Errorf("want only the corner kept, got %v", got)
 	}

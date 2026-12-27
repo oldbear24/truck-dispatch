@@ -115,7 +115,7 @@ func TestCharactersNeverLeaveTheServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	g.LearnRoads(t.Context()) // fills the markets
-	for _, path := range []string{"/api/world", "/api/me", "/api/market", "/api/notebook", "/api/trips", "/api/trips/1", "/api/finance", "/api/routes/" + anna.anyRoute()} {
+	for _, path := range []string{"/api/world", "/api/me", "/api/market", "/api/notebook", "/api/trips", "/api/trips/1", "/api/films", "/api/films/0", "/api/finance", "/api/routes/" + anna.anyRoute()} {
 		call(200, "GET", path, nil)
 	}
 	read["live message"] = rawLive(t, anna)
@@ -172,6 +172,13 @@ func TestRoadsCannotBeCounted(t *testing.T) {
 		}
 	}
 	anna.want(200, "[[", "GET", "/api/routes/"+anna.anyRoute(), nil)
+
+	// Browsers keep a road, but never the answer that there is none.
+	for id, want := range map[string]string{anna.anyRoute(): "private, max-age=31536000, immutable", "00000000-0000-4000-8000-000000000001": ""} {
+		if _, _, res := anna.call("GET", "/api/routes/"+id, nil); res.Header.Get("Cache-Control") != want {
+			t.Errorf("road %s may be kept: %q, want %q", id, res.Header.Get("Cache-Control"), want)
+		}
+	}
 
 	// Nothing that a player gets contains the numbers of the server.
 	everything := rawLive(t, anna)

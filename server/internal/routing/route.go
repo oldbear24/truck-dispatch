@@ -66,9 +66,9 @@ func timed(shape []LonLat, start, took time.Duration) []Point {
 	return out
 }
 
-// simplify drops points that lie within tolerance metres of the remaining line
+// Simplify drops points that lie within tolerance metres of the remaining line
 // (Douglas-Peucker). The first and last points always stay.
-func simplify(pts []Point, tolerance float64) []Point {
+func Simplify(pts []Point, tolerance float64) []Point {
 	if len(pts) < 3 {
 		return pts
 	}
