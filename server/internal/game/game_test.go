@@ -416,6 +416,9 @@ func TestLateDeliveryCostsMoney(t *testing.T) {
 	if err := w.Dispatch(t.Context(), w.ours, order, keyA); err != nil {
 		t.Fatal(err)
 	}
+	if trip := w.truck().Trip; trip.Income == nil || *trip.Income != q.Income || *trip.Reward != 1_000*sim.Euro {
+		t.Errorf("trip = %+v, want the income after the penalty", trip)
+	}
 	w.clock.advance(tripTime + 2*loading)
 	w.process(7)
 	if got, want := w.cash(), sim.StartCapital+q.Profit; got != want {

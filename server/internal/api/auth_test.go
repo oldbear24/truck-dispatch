@@ -166,7 +166,7 @@ func TestFreightAndMoney(t *testing.T) {
 	if trip := anna.trucks()[0].Trip; trip == nil || trip.Reward == nil || *trip.Reward != 123_400 || trip.DueAt == nil {
 		t.Errorf("own trip = %+v, want its reward and due time", trip)
 	}
-	if trip := bob.trucks()[0].Trip; trip == nil || trip.Cargo == nil || *trip.Cargo != "steel" || trip.Reward != nil || trip.DueAt != nil {
+	if trip := bob.trucks()[0].Trip; trip == nil || trip.Cargo == nil || *trip.Cargo != "steel" || trip.Reward != nil || trip.DueAt != nil || trip.Income != nil {
 		t.Errorf("trip of a rival = %+v, want the cargo without reward and due time", trip)
 	}
 

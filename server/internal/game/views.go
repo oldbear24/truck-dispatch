@@ -44,6 +44,7 @@ type TripView struct {
 	Tonnes     *int          `json:"tonnes"`
 	Reward     *sim.Money    `json:"reward"` // null when empty, and for other companies
 	DueAt      *int64        `json:"dueAt"`  // the same
+	Income     *sim.Money    `json:"income"` // the same, after the penalty for a late delivery
 }
 
 type SegmentView struct {
@@ -120,6 +121,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			DepartedAt: departed.UnixMilli(), ArrivesAt: arrives.UnixMilli(), Cargo: cargo, Tonnes: tonnes}
 		if reward != nil {
 			v.Trip.Reward, v.Trip.DueAt = new(sim.Money(*reward)), new(due.UnixMilli())
+			v.Trip.Income = new(sim.Payment(sim.Money(*reward), g.clock.Game(*arrives).Sub(g.clock.Game(*due))))
 		}
 		return v, json.Unmarshal(segments, &v.Trip.Segments)
 	})

@@ -141,8 +141,8 @@ function OnTheRoad({ trip, city, speed, now }: { trip: Trip; city: string; speed
     <section aria-label={`Trip to ${city}`}>
       <Sign city={city} meters={trip.meters}
         detail={now < trip.arrivesAt ? `Done ${clock(trip.arrivesAt)}, in ${duration(trip.arrivesAt - now)}` : 'Finishing the delivery'} />
-      {trip.cargo !== null && trip.tonnes !== null && trip.reward !== null && trip.dueAt !== null
-        ? <Load cargo={trip.cargo} tonnes={trip.tonnes} reward={trip.reward} dueAt={trip.dueAt} arrivesAt={trip.arrivesAt} />
+      {trip.cargo !== null && trip.tonnes !== null && trip.reward !== null && trip.income !== null && trip.dueAt !== null
+        ? <Load cargo={trip.cargo} tonnes={trip.tonnes} reward={trip.reward} income={trip.income} dueAt={trip.dueAt} arrivesAt={trip.arrivesAt} />
         : <p className="waiting">The truck drives empty. Nobody pays for this trip.</p>}
       <Tachograph segments={trip.segments} speed={speed} now={now} />
     </section>

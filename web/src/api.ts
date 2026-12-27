@@ -42,6 +42,8 @@ export interface Trip {
   /** Null when the truck drives empty, and for other companies. */
   reward: number | null;
   dueAt: number | null;
+  /** The reward, less the penalty for a late delivery. */
+  income: number | null;
 }
 
 export interface Truck {
