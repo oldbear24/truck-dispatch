@@ -14,7 +14,7 @@ Numbers marked *(tune)* are starting values for balancing, not final design.
 | Time | Real-time idle: no pause, trips take real hours | Decided |
 | Depth | Dispatch, fleet and drivers, buildings, economy: all deep | Decided |
 | Clock speed | 4 game hours per real hour | Decided |
-| First region | Central Europe, then all Europe, then other continents | Decided |
+| First region | Central Europe. The map then grows slowly in small steps, one country or a part of one at a time. Never all of Europe or the world at once | Decided |
 | Project type | Hobby, non-commercial | Decided |
 | Backend | Game server in Go, PostgreSQL database | Decided |
 | World lifetime | One world that is never wiped. Chapters of three real months are milestones on the way. See 4.8 | Decided |
@@ -256,7 +256,10 @@ Leasing should make the second truck reachable within the first two days.
 
 ### 4.6 Going worldwide
 
-- The whole world is visible from day one. Regions open one at a time.
+- The whole world is visible from day one, but the map grows slowly: one country or a part of one at a time, as an
+  event with news before. The next step comes only when the last one works well and players use it. Neighbours of open
+  regions come first, for example western Germany, Poland, Slovakia or Austria.
+- Each step stays small enough for the 4 GB server: measure the size of the routes image and the memory before.
 - Each region is a content pack: cities, industries, plots, driver rules, weight limits, fuel, tolls, trucks.
 - Trucks do not cross oceans. Intercontinental work goes through ports: one company hauls the container to
   the port, a ship leg runs on a schedule, and a branch or partner delivers it on the other side.
@@ -563,8 +566,8 @@ Each one ends with something playable or visible.
 | 3 | Fleet and people | Wear and maintenance part by part, service book, maintenance rules, used truck ads with haggling, truck memories, help for other companies, weather on the map, driver skills, morale and life, parking for the night, rest-stop meetings, stolen truck hunt, barn finds, truck show, photo mode, weekly challenge, several players in one company, dispatcher automation | 20 trucks take no more time than 5 did |
 | 4 | Buildings | Plots, depots, workshops, warehouses, groupage, upgrades, the dog, drivers in 3D, sounds and radio | Depot location changes strategy |
 | 5 | Deep economy | Industry supply chains, tenders, contracts, regular customers, green transport, haulier of the month, insurance, credit, tax, NPC carriers and rivals with character, newspaper, disasters, shared events, big building projects, trade bans, strikes, fuel crises | Harness shows several viable strategies |
-| 6 | Public beta | All Europe, ferries, closed borders and wars, rankings, alliances, onboarding, moderation, monitoring | Stable with real players |
-| 7 | World | Ports, container legs, North America, then further regions | A container travels door to door across an ocean |
+| 6 | Public beta | The map grows country by country, ferries, closed borders and wars, rankings, alliances, onboarding, moderation, monitoring | Stable with real players |
+| 7 | World | More of Europe in small steps, ports, container legs, much later a first part of another continent | A container travels door to door across an ocean |
 
 Milestone 2 is large, so it is released in several small versions.
 
