@@ -17,9 +17,14 @@ type entry struct {
 // book records one money transaction. The cash account takes the total and
 // every other account the opposite of its part.
 func book(ctx context.Context, tx pgx.Tx, companyID int64, at time.Time, kind string, tripID *int64, entries ...entry) error {
+	return bookFor(ctx, tx, companyID, at, kind, tripID, nil, entries...)
+}
+
+// bookFor also tells the player a reason. Only corrections have one.
+func bookFor(ctx context.Context, tx pgx.Tx, companyID int64, at time.Time, kind string, tripID *int64, reason *string, entries ...entry) error {
 	var id int64
-	if err := tx.QueryRow(ctx, `INSERT INTO money_transaction (company_id, at, kind, trip_id) VALUES ($1, $2, $3, $4) RETURNING id`,
-		companyID, at, kind, tripID).Scan(&id); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO money_transaction (company_id, at, kind, trip_id, reason) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+		companyID, at, kind, tripID, reason).Scan(&id); err != nil {
 		return err
 	}
 	var total sim.Money

@@ -22,11 +22,11 @@ const Overdraft = 2_000 * Euro
 // Rates are the running costs of a truck. They become regional and depend on
 // the truck in later milestones.
 type Rates struct {
-	LitresPer100Km float64
-	FuelPerLitre   Money
-	TollPerKm      Money
-	WagePerHour    Money
-	UpkeepPerKm    Money // maintenance and tyres
+	LitresPer100Km float64 `json:"litresPer100Km"`
+	FuelPerLitre   Money   `json:"fuelPerLitre"`
+	TollPerKm      Money   `json:"tollPerKm"`
+	WagePerHour    Money   `json:"wagePerHour"`
+	UpkeepPerKm    Money   `json:"upkeepPerKm"` // maintenance and tyres
 }
 
 var StandardRates = Rates{
@@ -145,10 +145,10 @@ func NewOffer(rng *rand.Rand, r HoursRules, c Cargo, pay float64, meters int64, 
 
 // SafeOffer is like NewOffer, but it pays clearly more than the trip costs a
 // rested driver who stands there already, however poor the city is.
-func SafeOffer(rng *rand.Rand, r HoursRules, c Cargo, pay float64, meters int64, w Leg) Offer {
+func SafeOffer(rng *rand.Rand, r HoursRules, now Rates, c Cargo, pay float64, meters int64, w Leg) Offer {
 	o := NewOffer(rng, r, c, pay, meters, w)
 	segments, _ := PlanTrip(r, DriverHours{}, w)
-	least := CostOf(StandardRates, meters, segments).Total() * 4 / 3
+	least := CostOf(now, meters, segments).Total() * 4 / 3
 	o.Reward = max(o.Reward, (least+payStep-1)/payStep*payStep)
 	return o
 }

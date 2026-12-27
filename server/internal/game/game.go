@@ -39,6 +39,7 @@ type Game struct {
 	rng    *rand.Rand
 	atlas  atlas
 	closed sync.Map // ways without a road
+	prices priceList
 	wake   chan struct{}
 
 	// OnTruckChange is called after a change is committed. Set it before Run.
@@ -75,6 +76,9 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 		wake:          make(chan struct{}, 1),
 		OnTruckChange: func(int64) {},
 		OnNextChange:  func(int64, int64) {},
+	}
+	if err := g.loadPrices(ctx); err != nil {
+		return nil, fmt.Errorf("load prices: %w", err)
 	}
 	if err := g.openMarkets(ctx); err != nil {
 		return nil, fmt.Errorf("open markets: %w", err)
@@ -121,6 +125,7 @@ type plan struct {
 	departs    time.Time
 	segments   []sim.Segment
 	hoursAfter sim.DriverHours
+	rates      *sim.Rates // promised with a booking, otherwise those of now
 	costs      sim.TripCosts
 }
 
@@ -259,7 +264,10 @@ func (g *Game) workOut(p plan, w whereabouts, ordered time.Time) plan {
 		work[i] = l.work()
 	}
 	p.segments, p.hoursAfter = sim.PlanTrip(sim.EURules, hours, work...)
-	p.costs = sim.CostOf(sim.StandardRates, p.meters(), p.segments)
+	if p.rates == nil {
+		p.rates = g.rates()
+	}
+	p.costs = sim.CostOf(*p.rates, p.meters(), p.segments)
 	return p
 }
 

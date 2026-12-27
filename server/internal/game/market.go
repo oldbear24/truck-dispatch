@@ -157,9 +157,11 @@ type lanes struct {
 	cities []sim.City
 	roads  []sim.Road // that are known already
 	legs   []leg      // the same
+	pay    float64    // see freightPay
 }
 
 func (g *Game) lanesFrom(ctx context.Context, q querier, city string) (l lanes, err error) {
+	l.pay = g.freightPay()
 	if l.from, err = characterOf(ctx, q, city); err != nil {
 		return l, err
 	}
@@ -194,7 +196,7 @@ func (l lanes) invent(rng *rand.Rand, offer func(*rand.Rand, sim.HoursRules, sim
 		return invention{}, false
 	}
 	road := l.legs[c.Road]
-	return invention{offer(rng, sim.EURules, c.Cargo, sim.PayFactor(l.from, c.To.Character), road.Meters, road.work()), c.To.ID, road}, true
+	return invention{offer(rng, sim.EURules, c.Cargo, l.pay*sim.PayFactor(l.from, c.To.Character), road.Meters, road.work()), c.To.ID, road}, true
 }
 
 // only keeps a single road.
@@ -281,7 +283,7 @@ func (g *Game) welcomeCompany(ctx context.Context, tx pgx.Tx, companyID int64) (
 	}
 	if short := l.shortest(); short >= 0 {
 		// Always a new one, because an older one may be gone in a moment.
-		o, _ := l.only(short).invent(g.rng, sim.SafeOffer)
+		o, _ := l.only(short).invent(g.rng, g.safeOffer)
 		if err := g.publish(ctx, tx, city, now, []invention{o}); err != nil {
 			return 0, err
 		}

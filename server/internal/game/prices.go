@@ -1,0 +1,158 @@
+package game
+
+import (
+	"context"
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"sync"
+	"sync/atomic"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+)
+
+// prices are the values that an admin can change while the game runs. Trips on
+// the road and booked loads keep the ones that they started with.
+type prices struct {
+	rates      sim.Rates
+	freightPay int64 // of new offers, in percent of what the code says
+}
+
+var standardPrices = prices{rates: sim.StandardRates, freightPay: 100}
+
+type priceRule struct {
+	name, unit string
+	min, max   int64
+	of         func(*prices) *int64
+}
+
+// The limits keep a typing mistake from ruining every company.
+var priceRules = []priceRule{
+	{"fuelPerLitre", "cents per litre", 75, 400, func(p *prices) *int64 { return (*int64)(&p.rates.FuelPerLitre) }},
+	{"tollPerKm", "cents per km", 0, 80, func(p *prices) *int64 { return (*int64)(&p.rates.TollPerKm) }},
+	{"wagePerHour", "cents per hour", 700, 4000, func(p *prices) *int64 { return (*int64)(&p.rates.WagePerHour) }},
+	{"upkeepPerKm", "cents per km", 0, 30, func(p *prices) *int64 { return (*int64)(&p.rates.UpkeepPerKm) }},
+	{"freightPay", "percent", 50, 200, func(p *prices) *int64 { return &p.freightPay }},
+}
+
+// priceList keeps the current prices at hand. They are stored in the database.
+type priceList struct {
+	change sync.Mutex // so that memory and database see changes in the same order
+	now    atomic.Pointer[prices]
+}
+
+func (g *Game) loadPrices(ctx context.Context) error {
+	p, err := readPrices(ctx, g.db)
+	g.prices.now.Store(&p)
+	return err
+}
+
+func readPrices(ctx context.Context, q querier) (prices, error) {
+	p := standardPrices
+	rows, err := q.Query(ctx, `SELECT name, value FROM price`)
+	if err != nil {
+		return p, err
+	}
+	var name string
+	var value int64
+	_, err = pgx.ForEachRow(rows, []any{&name, &value}, func() error {
+		for _, rule := range priceRules { // a name that this version does not know changes nothing
+			if rule.name == name {
+				*rule.of(&p) = value
+			}
+		}
+		return nil
+	})
+	return p, err
+}
+
+// rates are the running costs of a trip that is planned now.
+func (g *Game) rates() *sim.Rates { return &g.prices.now.Load().rates }
+
+// freightPay is a factor for the pay of every new load.
+func (g *Game) freightPay() float64 { return float64(g.prices.now.Load().freightPay) / 100 }
+
+// safeOffer is sim.SafeOffer with the costs of now.
+func (g *Game) safeOffer(rng *rand.Rand, r sim.HoursRules, c sim.Cargo, pay float64, meters int64, w sim.Leg) sim.Offer {
+	return sim.SafeOffer(rng, r, *g.rates(), c, pay, meters, w)
+}
+
+// Price is a value that an admin can change.
+type Price struct {
+	Name    string `json:"name"`
+	Unit    string `json:"unit"`
+	Value   int64  `json:"value"`
+	Default int64  `json:"default"` // in the code of this version
+	Min     int64  `json:"min"`
+	Max     int64  `json:"max"`
+}
+
+// Prices returns all values that an admin can change.
+func (g *Game) Prices() []Price {
+	now, standard := *g.prices.now.Load(), standardPrices
+	list := make([]Price, len(priceRules))
+	for i, r := range priceRules {
+		list[i] = Price{r.name, r.unit, *r.of(&now), *r.of(&standard), r.min, r.max}
+	}
+	return list
+}
+
+// ChangePrices changes some prices at once. Null goes back to the value in the
+// code, which may be another one in a later version. The also function runs in
+// the same transaction, with the old and new values of what really changes. If
+// nothing does, it does not run.
+func (g *Game) ChangePrices(ctx context.Context, changes map[string]*int64, also func(tx pgx.Tx, before, after map[string]int64) error) error {
+	for name, value := range changes {
+		i := slices.IndexFunc(priceRules, func(r priceRule) bool { return r.name == name })
+		if i < 0 {
+			return Invalid(fmt.Sprintf("there is no price with the name %.40q", name))
+		}
+		if r := priceRules[i]; value != nil && (*value < r.min || *value > r.max) {
+			return Invalid(fmt.Sprintf("%s must be from %d to %d %s", name, r.min, r.max, r.unit))
+		}
+	}
+	g.prices.change.Lock()
+	defer g.prices.change.Unlock()
+	var next prices
+	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
+		now, err := readPrices(ctx, tx)
+		if err != nil {
+			return err
+		}
+		next = now
+		standard := standardPrices
+		before, after := map[string]int64{}, map[string]int64{}
+		for _, r := range priceRules {
+			value, asked := changes[r.name]
+			if !asked {
+				continue
+			}
+			if value == nil {
+				value = r.of(&standard)
+			}
+			if *value == *r.of(&now) {
+				continue
+			}
+			before[r.name], after[r.name] = *r.of(&now), *value
+			*r.of(&next) = *value
+			if *value == *r.of(&standard) {
+				_, err = tx.Exec(ctx, `DELETE FROM price WHERE name = $1`, r.name)
+			} else {
+				_, err = tx.Exec(ctx, `INSERT INTO price (name, value) VALUES ($1, $2) ON CONFLICT (name) DO UPDATE SET value = $2`, r.name, *value)
+			}
+			if err != nil {
+				return err
+			}
+		}
+		if len(after) == 0 {
+			return nil
+		}
+		return also(tx, before, after)
+	})
+	if err == nil {
+		g.prices.now.Store(&next)
+	}
+	return err
+}

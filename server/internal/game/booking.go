@@ -64,9 +64,9 @@ func (g *Game) reserve(ctx context.Context, tx pgx.Tx, companyID int64, o Order,
 	if len(p.legs) > 1 {
 		approach = &p.legs[0].RoadID
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO booking (idempotency_key, truck_id, freight_id, approach_id, route_id, state, booked_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (idempotency_key) DO NOTHING`,
-		key, o.TruckID, p.freight.id, approach, p.legs[len(p.legs)-1].RoadID, state, p.ordered)
+	tag, err := tx.Exec(ctx, `INSERT INTO booking (idempotency_key, truck_id, freight_id, approach_id, route_id, state, booked_at, rates)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (idempotency_key) DO NOTHING`,
+		key, o.TruckID, p.freight.id, approach, p.legs[len(p.legs)-1].RoadID, state, p.ordered, p.rates)
 	if err != nil {
 		return p, err
 	}
@@ -106,6 +106,11 @@ func (g *Game) cancel(ctx context.Context, tx pgx.Tx, companyID, truckID int64) 
 	if !w.booked || !w.since.After(now) {
 		return ErrNoNext
 	}
+	return dropNext(ctx, tx, truckID, now)
+}
+
+// dropNext cancels the booking of a truck that is locked and has one.
+func dropNext(ctx context.Context, tx pgx.Tx, truckID int64, now time.Time) error {
 	var freightID int64
 	if err := tx.QueryRow(ctx, `UPDATE booking SET state = 'cancelled' WHERE truck_id = $1 AND state = 'waiting' RETURNING freight_id`,
 		truckID).Scan(&freightID); err != nil {
@@ -114,7 +119,7 @@ func (g *Game) cancel(ctx context.Context, tx pgx.Tx, companyID, truckID int64) 
 	if _, err := tx.Exec(ctx, `UPDATE freight SET company_id = NULL WHERE id = $1`, freightID); err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `DELETE FROM freight WHERE id = $1 AND expires_at <= $2`, freightID, now)
+	_, err := tx.Exec(ctx, `DELETE FROM freight WHERE id = $1 AND expires_at <= $2`, freightID, now)
 	return err
 }
 
@@ -125,18 +130,19 @@ func (g *Game) startNext(ctx context.Context, tx pgx.Tx, truckID int64) error {
 	var legs []leg
 	var w whereabouts
 	var booked time.Time
+	var rates sim.Rates
 	var reward int64
 	err := tx.QueryRow(ctx, `UPDATE booking b SET state = 'started' FROM truck k, freight f
 		WHERE b.truck_id = $1 AND b.state = 'waiting' AND k.id = b.truck_id AND f.id = b.freight_id
-		RETURNING b.booked_at, k.hours, k.hours_at, f.id, f.from_city, f.to_city, f.from_place, f.to_place, f.reward, f.due_at, `+bookedLegs, truckID).
-		Scan(&booked, &w.hours, &w.since, &f.id, &f.from, &f.to, &f.fromPlace, &f.toPlace, &reward, &f.dueAt, &legs)
+		RETURNING b.booked_at, b.rates, k.hours, k.hours_at, f.id, f.from_city, f.to_city, f.from_place, f.to_place, f.reward, f.due_at, `+bookedLegs, truckID).
+		Scan(&booked, &rates, &w.hours, &w.since, &f.id, &f.from, &f.to, &f.fromPlace, &f.toPlace, &reward, &f.dueAt, &legs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	} else if err != nil {
 		return err
 	}
 	f.reward = sim.Money(reward)
-	return g.depart(ctx, tx, truckID, g.workOut(plan{from: f.from, to: f.to, legs: legs, freight: &f}, w, booked), nil)
+	return g.depart(ctx, tx, truckID, g.workOut(plan{from: f.from, to: f.to, legs: legs, freight: &f, rates: &rates}, w, booked), nil)
 }
 
 // NextView is a truck's next load, as it looks from now.
@@ -166,7 +172,7 @@ const bookedLegs = `(SELECT json_agg(` + legJSON + `r.id = b.route_id) ORDER BY 
 const nextLoad = `(SELECT json_build_object(
 		'freightId', nf.id, 'from', nf.from_city, 'to', nf.to_city, 'cargo', nf.cargo, 'tonnes', nf.tonnes,
 		'reward', nf.reward, 'due', nf.due_at, 'legs', ` + bookedLegs + `,
-		'booked', b.booked_at, 'arrival', t.arrives_at, 'hours', t.hours_after)
+		'booked', b.booked_at, 'rates', b.rates, 'arrival', t.arrives_at, 'hours', t.hours_after)
 	FROM booking b JOIN freight nf ON nf.id = b.freight_id
 	WHERE b.truck_id = k.id AND b.state = 'waiting' AND k.company_id = $2)`
 
@@ -180,6 +186,7 @@ func (g *Game) nextView(data []byte) (*NextView, error) {
 		Legs    []leg           `json:"legs"`
 		Due     time.Time       `json:"due"`
 		Booked  time.Time       `json:"booked"`
+		Rates   sim.Rates       `json:"rates"`
 		Arrival time.Time       `json:"arrival"`
 		Hours   sim.DriverHours `json:"hours"`
 	}
@@ -187,7 +194,7 @@ func (g *Game) nextView(data []byte) (*NextView, error) {
 		return nil, err
 	}
 	v := in.NextView
-	p := g.workOut(plan{legs: in.Legs, freight: &freightOrder{reward: v.Reward, dueAt: in.Due}},
+	p := g.workOut(plan{legs: in.Legs, freight: &freightOrder{reward: v.Reward, dueAt: in.Due}, rates: &in.Rates},
 		whereabouts{since: in.Arrival, hours: in.Hours}, in.Booked)
 	for _, l := range p.legs {
 		v.Legs = append(v.Legs, l.LegView)

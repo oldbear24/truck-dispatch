@@ -136,7 +136,7 @@ func TestSafeOfferAlwaysPays(t *testing.T) {
 		meters := int64(60_000 + rng.IntN(300_000))
 		work := Leg{Load: h, Drive: time.Duration(float64(meters) / 70_000 * float64(h)), Unload: h}
 		pay := 0.3 + rng.Float64()
-		o := SafeOffer(rng, EURules, Cargoes[rng.IntN(len(Cargoes))], pay, meters, work)
+		o := SafeOffer(rng, EURules, StandardRates, Cargoes[rng.IntN(len(Cargoes))], pay, meters, work)
 		segments, _ := PlanTrip(EURules, DriverHours{ExtensionsLeft: 2}, work)
 		if cost := CostOf(StandardRates, meters, segments).Total(); o.Reward < cost*5/4 || o.Reward%payStep != 0 {
 			t.Fatalf("%+v over %d m costs %d, want a clear profit", o, meters, cost)

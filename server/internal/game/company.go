@@ -3,10 +3,7 @@ package game
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -34,12 +31,9 @@ type Company struct {
 // in the home city, where a few loads wait. The also function runs in the same
 // transaction.
 func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also func(tx pgx.Tx, companyID int64) error) error {
-	name = strings.Join(strings.Fields(name), " ")
-	if n := utf8.RuneCountInString(name); n < 3 || n > 40 {
-		return Invalid("the company name needs 3 to 40 characters")
-	}
-	if strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }) {
-		return Invalid("the company name contains characters that cannot be shown")
+	name, err := companyName(name)
+	if err != nil {
+		return err
 	}
 	home := g.atlas[homeCity]
 	if home == nil || len(home.places) == 0 {
@@ -52,7 +46,7 @@ func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also fun
 	roadKnown := g.findShortRoad(soon, homeCity) == nil
 	cancel()
 	var truckID int64
-	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
 		now := g.now()
 		var id int64
 		err := tx.QueryRow(ctx, `INSERT INTO company (name, home_city, created_at) VALUES ($1, $2, $3) RETURNING id`,
