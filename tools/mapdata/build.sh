@@ -63,7 +63,7 @@ reopen_motorways() { # in out
 }
 
 build_roads() {
-  local out="$ROADS_DIR/region.osm.pbf" extract dates
+  local out="$ROADS_DIR/region.osm.pbf" merged="$DOWNLOAD_DIR/merged.roads.pbf" extract dates
   if up_to_date "$out" "$EXTRACTS"; then
     echo "roads: up to date"
     return
@@ -86,14 +86,14 @@ build_roads() {
     echo "warning: the extracts have different dates: ${dates//$'\n'/, }" >&2
   fi
 
-  # Valhalla reads every *.pbf in its folder, so the unfinished file must not
-  # have that extension.
-  osmium merge --no-progress --overwrite -f pbf -o "$out.merged" "${parts[@]}"
-  reopen_motorways "$out.merged" "$out.part"
-  rm -f "$out.merged"
+  # osmium detects the format of its input from the file ending. Valhalla reads
+  # every *.pbf in its folder, so the unfinished files must not look like that
+  # there.
+  osmium merge --no-progress --overwrite -o "$merged" "${parts[@]}"
+  reopen_motorways "$merged" "$out.part"
   mv "$out.part" "$out"
   printf '%s' "$EXTRACTS" >"$out.settings"
-  rm -f "${parts[@]}"
+  rm -f "$merged" "${parts[@]}"
   if [ "$KEEP_DOWNLOADS" != 1 ]; then
     for extract in $EXTRACTS; do rm -f "$DOWNLOAD_DIR/${extract//\//_}.osm.pbf"; done
   fi
