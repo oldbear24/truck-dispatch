@@ -1,0 +1,17 @@
+# local tools and environments
+/.venv/
+/.tools/
+node_modules/
+dist/
+
+# downloaded and generated map data (rebuilt by scripts)
+/data/osm/
+/data/valhalla/
+/data/tiles/
+/data/pg/
+
+# build output, logs and secrets
+/server/bin/
+*.exe
+*.log
+.env
