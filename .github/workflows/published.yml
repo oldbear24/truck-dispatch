@@ -1,0 +1,27 @@
+# Runs the Coolify setup with the images that are published right now, as a
+# server would. Start it by hand after a release or a map build.
+name: Published images
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  coolify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE_FILE: compose.coolify.yaml:ports.yaml
+      SERVICE_PASSWORD_DB: ci-only
+      GAME_SPEED: "720"
+    steps:
+      - uses: actions/checkout@v7
+      - run: 'echo "{services: {game: {ports: [\"8080:8080\"]}}}" >ports.yaml'
+      - run: docker compose pull --quiet
+      - run: docker compose up -d
+      - run: docker compose up -d --wait --wait-timeout 180 db valhalla game
+      - run: bash .github/smoke-test.sh
+      - if: always()
+        run: docker compose ps -a; docker compose logs --tail 40
