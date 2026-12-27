@@ -1,0 +1,31 @@
+/* The player's yard. The sky is there at once, and the picture appears over it. */
+.yard { position: absolute; inset: 0; overflow: hidden; isolation: isolate; touch-action: pan-y; user-select: none; }
+.yard:focus-visible { outline-offset: -3px; }
+.yard.is-3d { cursor: grab; }
+.yard.is-held { cursor: grabbing; }
+
+.yard-scene { position: absolute; inset: 0; opacity: 0; transition: opacity 600ms; }
+.is-3d > .yard-scene { opacity: 1; }
+.yard-scene > canvas { display: block; }
+.yard-still { position: absolute; inset: 0; }
+/* The drawing appears only if the 3D yard takes long. */
+.is-nothing > .yard-still { animation: yard-still 600ms 2.5s backwards; }
+@keyframes yard-still { from { opacity: 0; } }
+
+/* A truck. The button is a point above it, with the area of the truck and the name around that point. */
+.yard-truck { position: absolute; width: 0; height: 0; padding: 0; background: none; border: 0; cursor: pointer; outline: none; }
+.yard-truck > i { position: absolute; }
+.yard-truck > span {
+  position: absolute; bottom: 0.375rem; left: 0; translate: -50% 0; padding: 0.1875rem 0.625rem 0.25rem; font: 650 1.0625rem/1.25 var(--plate); white-space: nowrap;
+  color: var(--headlight); background: var(--asphalt); border: 1px solid var(--haze); border-radius: 0.5rem; opacity: 0; transition: opacity var(--quick);
+}
+.yard-truck:is(:hover, :focus-visible) { z-index: 1; }
+.yard-truck:is(:hover, :focus-visible) > span { opacity: 1; }
+.yard-truck:focus-visible > span { outline: 3px solid var(--amber); outline-offset: 2px; }
+.is-held .yard-truck { cursor: grabbing; }
+
+/* Without a mouse the numbers are always there. The full names would cover each other on a small screen. */
+@media (hover: none) {
+  .yard-truck > span { min-width: 1.75rem; padding-inline: 0.375rem; text-align: center; opacity: 1; }
+  .yard-truck:not(:focus-visible) > span > span { display: none; }
+}
