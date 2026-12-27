@@ -4,7 +4,7 @@
 
 services:
   game:
-    image: ghcr.io/oldbear24/truck-dispatch:${VERSION:-0.2.0}
+    image: ghcr.io/oldbear24/truck-dispatch:${VERSION:-0.2.1}
     environment:
       - SERVICE_URL_GAME_8080 # gives this service a domain that leads to port 8080
       - DATABASE_URL=postgres://game@db:5432/game
@@ -14,7 +14,7 @@ services:
       # Game hours per real hour. Fixed when the world is first created.
       - GAME_SPEED=${GAME_SPEED:-4}
       # Not used by the game. Coolify shows only variables that are listed here.
-      - VERSION=${VERSION:-0.2.0}
+      - VERSION=${VERSION:-0.2.1}
     volumes:
       - tiles:/tiles:ro
     depends_on:
