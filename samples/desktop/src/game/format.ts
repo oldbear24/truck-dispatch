@@ -1,0 +1,38 @@
+const hourOfWeek = new Intl.DateTimeFormat('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
+const gameDate = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC',
+});
+const whole = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
+const euro = { style: 'currency', currency: 'EUR', signDisplay: 'negative' } as const;
+const wholeEuros = new Intl.NumberFormat('en-GB', { ...euro, maximumFractionDigits: 0 });
+const exactEuros = new Intl.NumberFormat('en-GB', euro);
+const signedEuros = new Intl.NumberFormat('en-GB', { ...euro, signDisplay: 'exceptZero' });
+const signedWhole = new Intl.NumberFormat('en-GB', { ...euro, signDisplay: 'exceptZero', maximumFractionDigits: 0 });
+
+/** Game time within the week. */
+export const clock = (t: number) => hourOfWeek.format(t);
+export const gameClock = (t: number) => gameDate.format(t);
+
+export function duration(ms: number): string {
+  const minutes = Math.max(0, Math.round(ms / 60_000));
+  if (minutes < 1) return 'under 1 min';
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return [h && `${h} h`, m && `${m} min`].filter(Boolean).join(' ');
+}
+
+export const kilometres = (meters: number) => `${whole.format(meters / 1000)} km`;
+
+const minus = (s: string) => s.replace('-', '\u2212');
+
+/** Cents as whole euros, for reading at a glance. */
+export const money = (cents: number) => minus(wholeEuros.format(cents / 100));
+
+/** Cents in full, where the reader may add up the numbers. */
+export const exactMoney = (cents: number) => minus(exactEuros.format(cents / 100));
+
+/** The same with a plus for gains. */
+export const moneyChange = (cents: number) => minus(signedEuros.format(cents / 100));
+export const roundChange = (cents: number) => minus(signedWhole.format(cents / 100));
+
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
