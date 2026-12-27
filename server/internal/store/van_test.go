@@ -60,7 +60,7 @@ var oldWorlds = []struct {
 	{"places", 8, placed, true, true},
 }
 
-func TestVanAndTrainingComeToExistingWorlds(t *testing.T) {
+func TestVanTrainingAndLettersComeToExistingWorlds(t *testing.T) {
 	for _, tc := range oldWorlds {
 		t.Run(tc.version, func(t *testing.T) {
 			t.Parallel()
@@ -96,7 +96,25 @@ func TestVanAndTrainingComeToExistingWorlds(t *testing.T) {
 				}
 				return list
 			}
+			// Which letters a company has, the latest first, and when the last one came.
+			letters := func(company int64) string {
+				t.Helper()
+				list, err := g.Letters(ctx, company)
+				if err != nil || len(list) == 0 {
+					t.Fatalf("letters = %+v, %v", list, err)
+				}
+				text := fmt.Sprint(time.UnixMilli(list[0].At).UTC().Format("15:04"))
+				for _, l := range list {
+					text += " " + l.ID
+				}
+				return text
+			}
 			start()
+			for company := range int64(2) {
+				if got := letters(company + 1); got != "12:30 start" {
+					t.Errorf("company %d has the letters %s, want the first one now", company+1, got)
+				}
+			}
 			for i, k := range vans() {
 				home := []string{"prague", "hamburg"}[i]
 				if k.CompanyID != int64(i+1) || k.Number != 2 || k.Name != "Flea" || k.CityID == nil || *k.CityID != home || k.PlaceID == nil || !strings.HasPrefix(*k.PlaceID, home+"-") {
@@ -128,6 +146,15 @@ func TestVanAndTrainingComeToExistingWorlds(t *testing.T) {
 			var before int
 			if err := db.QueryRow(ctx, `SELECT count(*) FROM money_transaction WHERE company_id = 1`).Scan(&before); err != nil {
 				t.Fatal(err)
+			}
+
+			// The arrival in Hamburg brings a letter, but none about a loss: the trip had
+			// a profit, or it is from before version 0.3.0 and cost nothing.
+			if got := letters(1); got != "13:00 first_city start" {
+				t.Errorf("letters = %s, want one about the visit to Hamburg", got)
+			}
+			if got := letters(2); got != "12:30 start" {
+				t.Errorf("letters = %s, want no other one for a company that did nothing", got)
 			}
 
 			// The van can work at once.

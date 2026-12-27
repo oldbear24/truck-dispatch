@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+	"github.com/oldbear24/truck-dispatch/server/internal/story"
 )
 
 // routingPatience is how long a new player waits for the routing engine.
@@ -81,6 +82,9 @@ func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also fun
 			vehicles = append(vehicles, vehicleID)
 		}
 		if err := book(ctx, tx, id, now, "capital", nil, entry{"capital", sim.StartCapital}); err != nil {
+			return err
+		}
+		if err := send(ctx, tx, id, story.Start, now); err != nil {
 			return err
 		}
 		if err := also(tx, id); err != nil {

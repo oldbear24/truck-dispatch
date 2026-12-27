@@ -113,11 +113,7 @@ func holdCompany(ctx context.Context, tx pgx.Tx, companyID int64) error {
 
 // endTraining takes the training trip off the market when a truck or van of the
 // company has finished another trip.
-func endTraining(ctx context.Context, tx pgx.Tx, truckID int64) error {
-	var companyID int64
-	if err := tx.QueryRow(ctx, `SELECT company_id FROM truck WHERE id = $1`, truckID).Scan(&companyID); err != nil {
-		return err
-	}
+func endTraining(ctx context.Context, tx pgx.Tx, companyID int64) error {
 	if err := holdCompany(ctx, tx, companyID); err != nil {
 		return err
 	}
