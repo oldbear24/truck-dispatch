@@ -98,10 +98,10 @@ bank and never loses everything.
 - **Parking for the night:** rest areas fill up in the evening. Book a guarded place, or risk a late search or
   stolen cargo.
 - **Places to load and unload:** every city has several real places, such as a port, an industrial area, a warehouse
-  district or a railway terminal. A load goes from one place to another, and trucks drive exactly there. Proposed:
-  three to five named places per city, a place fits its cargo (containers at the port, steel at the industrial area),
-  they show on the map when the player zooms in, and a truck that needs its next load at another place in the same
-  city makes a short drive there first.
+  district or a railway terminal. A load goes from one place to another, and trucks drive exactly there.
+  There are three to five named places per city. A place fits its cargo, such as containers at the port and steel in
+  the industrial area. The map shows them when the player zooms in. A truck whose next load waits at another place in
+  the same city makes a short drive there first. Markets, characters and the notebook stay per city.
 - **Loading times:** the player books a time at the ramp. Late trucks wait, and slow customers pay for waiting time.
 - **Sensitive cargo:** cooled goods need the right temperature, dangerous goods need papers and a trained driver,
   and badly secured cargo gets damaged.
@@ -501,7 +501,7 @@ project the credit is still required. Get the rest checked if the game ever beco
 
 ## 9. Open questions
 
-1. Are the proposed details of places to load and unload in 4.1 right?
+None at the moment.
 
 ## 10. Where things stand
 
