@@ -8,6 +8,7 @@ import type { Market } from '../hooks/useMarket';
 import { useSize } from '../hooks/useSize';
 import { Link } from '../Link';
 import { go } from '../navigation';
+import { InstallCard } from '../phone/InstallCard';
 import { loadText, standsText, truckState } from '../text';
 import { TruckSign } from '../TruckSign';
 import type { Free } from '../yard/framing';
@@ -99,6 +100,7 @@ function Cards({ fleet, market, balance, now }: CardsProps) {
           </>
         )}
       </section>
+      <InstallCard />
     </>
   );
 }
