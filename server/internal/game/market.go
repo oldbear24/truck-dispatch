@@ -14,15 +14,22 @@ import (
 )
 
 const (
-	marketTick     = "market_tick"
+	marketTick = "market_tick"
+	welcome    = "welcome"
+
 	marketInterval = time.Hour // game time
 	// One offer in every city stays open for at least this long, so the last
 	// one cannot expire before the next tick, even if the server is a bit late.
-	alwaysOpen = 2 * marketInterval
+	alwaysOpen    = 2 * marketInterval
+	welcomeOffers = 3 // at least, in the home city of a new company
 )
 
 type marketTickPayload struct {
 	City string `json:"city"`
+}
+
+type welcomePayload struct {
+	CompanyID int64 `json:"companyId"`
 }
 
 // openMarkets makes sure that every city has a scheduled market, also cities
@@ -179,4 +186,85 @@ func (g *Game) publish(ctx context.Context, tx pgx.Tx, city string, now time.Tim
 		}
 	}
 	return nil
+}
+
+// findShortRoad makes sure that the road to the nearest city that can be
+// reached is known.
+func (g *Game) findShortRoad(ctx context.Context, city string) error {
+	rows, err := g.db.Query(ctx, `SELECT b.id FROM city a, city b WHERE a.id = $1 AND b.id <> a.id
+		ORDER BY power((b.lon - a.lon) * cos(radians(a.lat)), 2) + power(b.lat - a.lat, 2), b.id`, city)
+	if err != nil {
+		return err
+	}
+	nearest, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for _, to := range nearest {
+		if _, err := g.route(ctx, city, to); !errors.Is(err, routing.ErrNoRoute) {
+			return err
+		}
+	}
+	return nil // an island, where nothing can be done
+}
+
+// welcomeCompany prepares the home city of a new company: a few loads, one of
+// them short and surely profitable, and the first page of the notebook.
+func (g *Game) welcomeCompany(ctx context.Context, tx pgx.Tx, companyID int64) error {
+	var city string
+	var founded time.Time
+	var before bool
+	if err := tx.QueryRow(ctx, `SELECT home_city, created_at, EXISTS (SELECT FROM city_visit v WHERE v.company_id = c.id AND v.trip_id IS NULL)
+		FROM company c WHERE id = $1`, companyID).Scan(&city, &founded, &before); err != nil || before {
+		return err
+	}
+	if err := lockMarket(ctx, tx, city); err != nil {
+		return err
+	}
+	now := g.now()
+	places, known, err := destinations(ctx, tx, city)
+	if err != nil {
+		return err
+	}
+	var short *sim.Place
+	for i, p := range places {
+		if r, ok := known[p.ID]; ok && (short == nil || r.meters < known[short.ID].meters) {
+			short = &places[i]
+		}
+	}
+	if short != nil {
+		// Always a new one, because an older one may be gone in a moment.
+		from, r := characterOf(city), known[short.ID]
+		cargo, _ := sim.PickLoad(g.rng, from, []sim.Place{*short})
+		o := sim.SafeOffer(g.rng, sim.EURules, cargo, sim.PayFactor(from, short.Character), r.meters, tripWork(r))
+		if err := g.publish(ctx, tx, city, now, []invention{{o, short.ID, r}}); err != nil {
+			return err
+		}
+	}
+	var open int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM freight WHERE from_city = $1 AND company_id IS NULL AND expires_at > $2`,
+		city, now.Add(g.clock.Real(alwaysOpen))).Scan(&open); err != nil {
+		return err
+	}
+	offers, err := g.invent(ctx, tx, city, welcomeOffers-open, false)
+	if err != nil {
+		return err
+	}
+	if err := g.publish(ctx, tx, city, now, offers); err != nil {
+		return err
+	}
+	return g.recordVisit(ctx, tx, companyID, city, nil, founded)
+}
+
+// welcomeLater does the same for a company that was founded while the routing
+// engine did not answer.
+func (g *Game) welcomeLater(ctx context.Context, tx pgx.Tx, p welcomePayload) error {
+	var city string
+	if err := tx.QueryRow(ctx, `SELECT home_city FROM company WHERE id = $1`, p.CompanyID).Scan(&city); err != nil {
+		return err
+	}
+	if err := g.findShortRoad(ctx, city); err != nil {
+		return err // and try again soon
+	}
+	return g.welcomeCompany(ctx, tx, p.CompanyID)
 }

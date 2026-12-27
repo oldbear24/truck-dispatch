@@ -58,6 +58,7 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/bookings", s.signedIn(s.book))
 	mux.HandleFunc("DELETE /api/bookings/{truckId}", s.signedIn(s.cancelBooking))
 	mux.HandleFunc("GET /api/market", s.signedIn(s.market))
+	mux.HandleFunc("GET /api/notebook", s.signedIn(s.notebook))
 	mux.HandleFunc("GET /api/finance", s.signedIn(s.finance))
 	mux.HandleFunc("GET /api/live", s.signedIn(s.live))
 	mux.HandleFunc("/api/", http.NotFound)
@@ -122,6 +123,11 @@ func (s *server) quote(w http.ResponseWriter, r *http.Request, me account.Me) {
 func (s *server) market(w http.ResponseWriter, r *http.Request, me account.Me) {
 	offers, err := s.game.Market(r.Context(), me.Company.ID)
 	reply(w, r, offers, err)
+}
+
+func (s *server) notebook(w http.ResponseWriter, r *http.Request, me account.Me) {
+	notes, err := s.game.Notebook(r.Context(), me.Company.ID)
+	reply(w, r, notes, err)
 }
 
 func (s *server) finance(w http.ResponseWriter, r *http.Request, me account.Me) {

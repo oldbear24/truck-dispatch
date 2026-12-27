@@ -82,7 +82,9 @@ func (g *Game) ProcessDue(ctx context.Context) (int, error) {
 }
 
 // processOne handles the oldest due event. The event and its effects commit
-// together, so a crash leaves both undone and the event runs again.
+// together, so a crash leaves both undone and the event runs again. Markets go
+// first: after downtime all offers have expired, and trucks that arrived in the
+// meantime should not find empty cities.
 func (g *Game) processOne(ctx context.Context) (bool, error) {
 	var id, changed int64
 	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
@@ -90,7 +92,7 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 		var payload json.RawMessage
 		err := tx.QueryRow(ctx, `SELECT id, kind, payload FROM game_event
 			WHERE done_at IS NULL AND run_at <= $1 AND (retry_at IS NULL OR retry_at <= $1)
-			ORDER BY run_at, id LIMIT 1 FOR UPDATE SKIP LOCKED`, g.now()).Scan(&id, &kind, &payload)
+			ORDER BY kind = 'market_tick' DESC, run_at, id LIMIT 1 FOR UPDATE SKIP LOCKED`, g.now()).Scan(&id, &kind, &payload)
 		if err != nil {
 			return err
 		}
@@ -107,6 +109,12 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 				return err
 			}
 			err = g.tickMarket(ctx, tx, p)
+		case welcome:
+			var p welcomePayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			err = g.welcomeLater(ctx, tx, p)
 		default:
 			err = fmt.Errorf("unknown event kind %q", kind)
 		}
@@ -169,6 +177,9 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 		return 0, err
 	}
 	if err := g.settle(ctx, tx, p.TripID); err != nil {
+		return 0, err
+	}
+	if err := g.recordArrival(ctx, tx, p.TripID); err != nil {
 		return 0, err
 	}
 	return truckID, g.startNext(ctx, tx, truckID)

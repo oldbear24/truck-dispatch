@@ -163,7 +163,7 @@ func TestFreightAndMoney(t *testing.T) {
 	anna, bob := newBrowser(t, site, "10.0.0.1"), newBrowser(t, site, "10.0.0.2")
 	anna.want(200, "", "POST", "/api/signup", signUp("anna", "Anna Trans", "prague"))
 	bob.want(200, "", "POST", "/api/signup", signUp("bob", "Bob Trans", "berlin"))
-	anna.want(200, "[]", "GET", "/api/market", nil) // the event worker does not run here
+	anna.want(200, `[{"id":`, "GET", "/api/market", nil) // a new company finds loads at home
 
 	var id int64
 	if err := db.QueryRow(t.Context(), `INSERT INTO freight (from_city, to_city, cargo, tonnes, reward, meters, expires_at, due_at)

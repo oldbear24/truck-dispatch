@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -12,6 +13,9 @@ import (
 
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
+
+// routingPatience is how long a new player waits for the routing engine.
+const routingPatience = 5 * time.Second
 
 var ErrCompanyNameTaken = errors.New("another company has this name, choose a different one")
 
@@ -26,8 +30,9 @@ type Company struct {
 	HomeCity string `json:"homeCity"`
 }
 
-// FoundCompany creates a company with its start capital and first truck,
-// parked in the home city. The also function runs in the same transaction.
+// FoundCompany creates a company with its start capital and first truck, parked
+// in the home city, where a few loads wait. The also function runs in the same
+// transaction.
 func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also func(tx pgx.Tx, companyID int64) error) error {
 	name = strings.Join(strings.Fields(name), " ")
 	if n := utf8.RuneCountInString(name); n < 3 || n > 40 {
@@ -36,6 +41,12 @@ func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also fun
 	if strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }) {
 		return Invalid("the company name contains characters that cannot be shown")
 	}
+	// Before the transaction, because the routing engine can take seconds. If
+	// it does not answer soon, the company starts all the same and gets its
+	// loads later.
+	soon, cancel := context.WithTimeout(ctx, routingPatience)
+	roadKnown := g.findShortRoad(soon, homeCity) == nil
+	cancel()
 	var truckID int64
 	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
 		now := g.now()
@@ -61,10 +72,17 @@ func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also fun
 		if err := book(ctx, tx, id, now, "capital", nil, entry{"capital", sim.StartCapital}); err != nil {
 			return err
 		}
-		return also(tx, id)
+		if err := also(tx, id); err != nil {
+			return err
+		}
+		if !roadKnown {
+			return schedule(ctx, tx, now, welcome, welcomePayload{id})
+		}
+		return g.welcomeCompany(ctx, tx, id)
 	})
 	if err == nil {
 		g.OnTruckChange(truckID)
+		g.wakeWorker()
 	}
 	return err
 }
