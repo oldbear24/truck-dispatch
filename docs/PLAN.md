@@ -294,8 +294,8 @@ It is not much money, so that rich companies do not get even further ahead.
 **New regions keep the world fresh.** When a country opens, nobody knows its cities, so new and old companies start
 there side by side.
 
-Proposed: with each new season a few cities change their character, and the news announces it, so there is something
-to discover again.
+**With each new season a few cities change their character,** and the news announces it. For example, a new factory
+opens in Magdeburg and many good loads start there. So there is always something to discover, although nothing is wiped.
 
 ### 4.9 Coming back, goals and looks
 
