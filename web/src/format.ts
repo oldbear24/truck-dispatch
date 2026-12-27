@@ -1,8 +1,6 @@
 const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
 const dayAndTime = new Intl.DateTimeFormat('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-const gameDate = new Intl.DateTimeFormat('en-GB', {
-  weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC',
-});
+const gameTimeOfDay = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
 const dateAndTime = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const whole = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
 const euro = { style: 'currency', currency: 'EUR', signDisplay: 'negative' } as const;
@@ -23,7 +21,8 @@ export function past(t: number): string {
   return today ? `Today, ${time.format(t)}` : dateAndTime.format(t);
 }
 
-export const gameClock = (t: number) => gameDate.format(t);
+/** Time of day in the game. */
+export const gameHour = (t: number) => gameTimeOfDay.format(t);
 
 export function duration(ms: number): string {
   const minutes = Math.max(0, Math.round(ms / 60_000));

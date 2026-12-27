@@ -2,6 +2,8 @@
 // Times are real time in Unix milliseconds. Driving progress is in game
 // milliseconds. Money is in euro cents.
 
+import type { Season } from './almanac/calendar';
+
 export interface City {
   id: string;
   name: string;
@@ -142,6 +144,8 @@ export interface Freight {
   vehicle: VehicleType;
   /** The first trip of a new company. Nobody else sees it. */
   training?: boolean;
+  /** The disaster that this load helps against. */
+  event?: DisasterKind | null;
   from: string;
   to: string;
   fromPlace: string;
@@ -209,6 +213,73 @@ export interface TripReport extends TripSummary {
   lateBy: number;
   penalty: number;
   costs: Costs;
+}
+
+export type WeatherKind = 'clear' | 'clouds' | 'rain' | 'storm' | 'heat' | 'fog' | 'frost' | 'snow';
+
+/** The weather of a game day. The amounts go from 0 to 1. */
+export interface WeatherDay {
+  kind: WeatherKind;
+  temperature: number;
+  /** Lies on the ground. */
+  snow: number;
+  /** Falls now. */
+  snowfall: number;
+  rain: number;
+  fog: number;
+}
+
+export interface Forecast {
+  day: number;
+  season: Season;
+  kind: WeatherKind;
+  temperature: number;
+  /** The second day is only a guess. */
+  isSure: boolean;
+}
+
+/** A part of the map with the same weather. */
+export interface Region {
+  id: string;
+  name: string;
+  cities: string[];
+  today: WeatherDay;
+  /** The next two game days. */
+  forecast: Forecast[];
+}
+
+export type DisasterKind = 'drought';
+
+/** Something that hits a whole region, and where all companies can help. */
+export interface Disaster {
+  id: number;
+  kind: DisasterKind;
+  state: 'warning' | 'active' | 'recovery' | 'over';
+  cities: string[];
+  startsAt: number;
+  /** Null while nobody knows. */
+  endsAt: number | null;
+  /** For all companies together. */
+  goalTonnes: number;
+  tonnes: number;
+  ownTonnes: number;
+  /** The best first, at most five. */
+  helpers: { company: string; tonnes: number }[];
+}
+
+/** Mirrors outside.go: what the player can know about the world around the companies. */
+export interface Almanac {
+  year: number;
+  season: Season;
+  day: number;
+  daysInSeason: number;
+  nextDayAt: number;
+  nextSeasonAt: number;
+  isChristmas: boolean;
+  /** Cargo that more customers want in this season. */
+  wanted: string[];
+  regions: Region[];
+  events: Disaster[];
 }
 
 /** Take freight where it goes, or drive empty to a city. */
@@ -291,6 +362,8 @@ export const signUp = (form: SignUp) => request<Me & NewCode>('/api/signup', for
 export const signIn = (username: string, password: string) => request<Me>('/api/signin', { username, password });
 export const signOut = () => request<unknown>('/api/signout', {});
 export const getRoute = (id: string) => request<RoutePoint[]>(`/api/routes/${id}`);
+/** The season, the weather and what happens in the world. */
+export const getAlmanac = () => request<Almanac>('/api/outside');
 /** Only from cities where a truck of the player stands, or is on its way to. */
 export const getMarket = () => request<Freight[]>('/api/market');
 /** Only cities that were visited, the latest visit first. */

@@ -1,6 +1,9 @@
 import { Activity, memo, useMemo, useRef, useState } from 'react';
 import { AccountCard, CodeHint } from '../account/NewCode';
-import { type Letter, type Me, type Truck, getTrips } from '../api';
+import { DisasterCards, WeatherCard } from '../almanac/AlmanacCards';
+import { regionOf } from '../almanac/almanac';
+import type { Season } from '../almanac/calendar';
+import { type Almanac, type Letter, type Me, type Truck, getTrips } from '../api';
 import { useCityName, useNames, usePlaceName } from '../cities';
 import { cityOf } from '../fleet';
 import { clock } from '../format';
@@ -38,12 +41,16 @@ interface CardsProps {
   /** From the live connection. A change means that a trip may have ended. */
   balance: number | null;
   now: number;
+  homeCity: string;
+  /** Null until it is loaded. */
+  almanac: Almanac | null;
 }
 
 interface Props extends CardsProps {
   isShown: boolean;
-  homeCity: string;
   isPhone: boolean;
+  /** Now. The weather may come a moment later. */
+  season: Season;
   /** In the game, in Unix milliseconds. */
   gameTime: number;
 }
@@ -52,7 +59,7 @@ interface Props extends CardsProps {
 const cardsWidth = 416;
 
 /** The yard of the company, with what matters now beside it. The yard is kept while other panels are open, because it takes long to build. */
-export const Home = memo(function Home({ isShown, homeCity, isPhone, gameTime, ...cards }: Props) {
+export const Home = memo(function Home({ isShown, isPhone, gameTime, season, ...cards }: Props) {
   const panel = useRef<HTMLElement>(null);
   const column = useRef<HTMLDivElement>(null);
   const size = useSize(panel);
@@ -60,11 +67,12 @@ export const Home = memo(function Home({ isShown, homeCity, isPhone, gameTime, .
   const free = useMemo((): Free | undefined => size ? {
     left: isPhone ? 0 : cardsWidth, top: 0, right: size.width, bottom: size.height - (isPhone ? covered : 0),
   } : undefined, [size, covered, isPhone]);
-  const { fleet } = cards;
+  const { fleet, homeCity, almanac } = cards;
+  const outside = useMemo(() => ({ season, ...regionOf(almanac, homeCity)?.today }), [season, almanac, homeCity]);
   const trucks = useMemo(() => fleet.map((t) => ({ id: t.id, number: t.number, kind: t.type, name: t.name, isHome: t.cityId === homeCity })), [fleet, homeCity]);
   return (
     <section ref={panel} className={isShown ? 'panel home' : 'panel home is-resting'} aria-label="Home" data-panel="home" tabIndex={-1}>
-      <YardView gameTime={gameTime} trucks={trucks} free={free} isPaused={!isShown} onSelectTruck={(truck) => go({ panel: 'trucks', truck })} />
+      <YardView gameTime={gameTime} trucks={trucks} free={free} isPaused={!isShown} outside={outside} isChristmas={almanac?.isChristmas} onSelectTruck={(truck) => go({ panel: 'trucks', truck })} />
       <Activity mode={isShown ? 'visible' : 'hidden'}>
         <div ref={column} className="cards"><Cards {...cards} /></div>
       </Activity>
@@ -75,7 +83,7 @@ export const Home = memo(function Home({ isShown, homeCity, isPhone, gameTime, .
 const latest = 5;
 
 /** What the vehicles do and what they need, and what happened lately. Each line leads to its panel. */
-function Cards({ me, serverNews, unreadLetters, absence, fleet, market, balance, now }: CardsProps) {
+function Cards({ me, serverNews, unreadLetters, absence, fleet, market, balance, now, homeCity, almanac }: CardsProps) {
   const [hasCode, setHasCode] = useState(me.hasRecoveryCode);
   const onNewCode = () => setHasCode(true);
   const cityName = useCityName();
@@ -105,6 +113,7 @@ function Cards({ me, serverNews, unreadLetters, absence, fleet, market, balance,
       <NewsCard news={serverNews} />
       {!hasCode && <CodeHint me={me} onNew={onNewCode} />}
       <AwayCard absence={absence} fleet={fleet} />
+      {!step && <DisasterCards almanac={almanac} />}
       {hasNew && box}
       <section className="card">
         <h2>Your vehicles</h2>
@@ -140,6 +149,7 @@ function Cards({ me, serverNews, unreadLetters, absence, fleet, market, balance,
           </>
         )}
       </section>
+      <WeatherCard almanac={almanac} homeCity={homeCity} />
       {!hasNew && box}
       <AccountCard me={me} hasCode={hasCode} onNew={onNewCode} />
       <InstallCard />

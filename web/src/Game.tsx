@@ -2,6 +2,8 @@ import { Activity, type ReactNode, useEffect, useMemo, useRef, useState } from '
 import { Admin } from './admin/Admin';
 import { type Address, type PanelId, choiceOf, panels } from './address';
 import { type Me, type Order, Refused, type Truck, type World, cancelNext, getTrip, getTrips, signOut } from './api';
+import { calendarAt } from './almanac/calendar';
+import { useAlmanac } from './almanac/useAlmanac';
 import type { Arrival } from './arrivals';
 import { Balance } from './Balance';
 import { Bar } from './Bar';
@@ -69,6 +71,8 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const notebook = useNotebook(fleet);
   const serverNews = useServerNews(me.company.id, fleet);
   const absence = useAway();
+  const time = gameTime(world, tick);
+  const almanac = useAlmanac(world, time);
 
   const onDone = (order: Order, truck: Truck, isNext: boolean) => {
     const choice = 'to' in order ? `city-${order.to}` : `offer-${order.freight.id}`;
@@ -105,7 +109,6 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const [hasHome, setHasHome] = useState(false);
   if (panel === 'map' && !hasMap) setHasMap(true);
   if (panel === 'home' && !hasHome) setHasHome(true);
-  const time = gameTime(world, tick);
   const content: Partial<Record<PanelId, ReactNode>> = {
     freight: <Freight address={address} market={market} notes={notebook.notes} cities={world.cities} fleet={fleet} speed={world.speed} onDone={onDone} />,
     trucks: <Trucks fleet={fleet} market={market} chosen={address.truck} isPhone={isPhone} speed={world.speed} now={tick} onCancelNext={cancel} />,
@@ -119,15 +122,15 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     <div className="layout">
       <Bar panels={all} current={panel} news={{ ...news, home: panel === 'home' ? 0 : serverNews.unread.length + (unreadLetters ?? 0) }} isPhone={isPhone}
         before={<><h1>{fleet[0]?.companyName ?? me.company.name}</h1>{balance === null ? <p className="balance">…</p> : <Balance cents={balance} />}</>}
-        after={<GameClock time={time} />}
+        after={<GameClock time={time} day={calendarAt(world, time)} />}
         onSignOut={() => signOut().then(() => { forgetDevice(); go({ panel: 'home' }); onLeave('signedOut'); }, (e) => say({ truck: 0, title: 'You are still signed in', detail: message(e), isBad: true }))} />
       <main className="stage">
         {hasMap && (
-          <MapPanel isShown={panel === 'map'} address={address} cities={world.cities} trucks={trucks} fleet={fleet} companyId={me.company.id} market={market} notes={notebook.notes}
+          <MapPanel isShown={panel === 'map'} address={address} cities={world.cities} trucks={trucks} fleet={fleet} companyId={me.company.id} market={market} notes={notebook.notes} almanac={almanac}
             isPhone={isPhone} now={now} tick={tick} />
         )}
         {hasHome && (
-          <Home isShown={panel === 'home'} homeCity={me.company.homeCity} me={me} serverNews={serverNews} unreadLetters={unreadLetters} absence={absence} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} />
+          <Home isShown={panel === 'home'} homeCity={me.company.homeCity} me={me} serverNews={serverNews} unreadLetters={unreadLetters} absence={absence} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} season={calendarAt(world, time).season} almanac={almanac} />
         )}
         {all.map((id) => id in content && <Resting key={id} isShown={id === panel}>{content[id]}</Resting>)}
         <div className="strip">

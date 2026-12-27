@@ -3,6 +3,7 @@ import { Recover } from './account/Recover';
 import { RecoveryCode } from './account/RecoveryCode';
 import { type Me, type World, signIn, signUp } from './api';
 import { useCityName } from './cities';
+import { calendarAt } from './almanac/calendar';
 import { GameClock } from './GameClock';
 import { useClock } from './hooks/useClock';
 import { useMedia } from './hooks/useMedia';
@@ -76,7 +77,7 @@ export function Entrance({ world, left, onEnter }: Props) {
           <h1 className="brand">Truck Dispatch</h1>
           {!isPhone && about}
         </div>
-        <div className="bar-after"><GameClock time={gameTime(world, tick)} /></div>
+        <div className="bar-after"><GameClock time={gameTime(world, tick)} day={calendarAt(world, gameTime(world, tick))} /></div>
       </header>
       <main ref={surface} className="stage"
         style={free ? ({ '--free-left': `${free.left}px`, '--free-bottom': `${area!.height - free.bottom}px` } as CSSProperties) : undefined}>

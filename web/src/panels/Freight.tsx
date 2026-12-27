@@ -211,7 +211,7 @@ export function CityLoads({ city, vehicle, title, market, held, sorting, notes, 
                 <span className="place">{loadEnds(names, f).to.name}</span>
                 <span className="far">{kilometres(f.meters)}</span>
                 <span className="pay">{money(f.reward)}</span>
-                <span className="cargo">{isGone ? 'No longer available' : goodsText(f.cargo, f.tonnes)}</span>
+                <span className="cargo">{isGone ? 'No longer available' : goodsText(f.cargo, f.tonnes)}{f.event && <span className="aid"><Icon name={f.event} />Drought</span>}</span>
                 <span className="rate">{!f.training && perKm(payPerKm(f))}</span>
                 <Lane load={f} />
                 {(known || !isLocal(f)) && <span className={near ? 'known is-near' : 'known'}>{known}</span>}

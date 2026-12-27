@@ -18,6 +18,8 @@
   --empty: #b5cdea; /* a drive to a load */
   --work: #6cbf78;
   --warn: #ff8f75;
+  --drought: #f0c987; /* sand */
+  --drought-ink: #2b1d08;
   --quick: 160ms cubic-bezier(0.2, 0.7, 0.3, 1);
 
   --text: 'Sofia Sans Variable', system-ui, sans-serif;
