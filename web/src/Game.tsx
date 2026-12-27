@@ -17,6 +17,7 @@ import { useNews } from './hooks/useNews';
 import { useNotebook } from './hooks/useNotebook';
 import { Messages } from './Messages';
 import { currentAddress, go, leave, useAddress } from './navigation';
+import { useServerNews } from './news/useServerNews';
 import { isFirstVisit } from './notebook';
 import { Bank } from './panels/Bank';
 import { Freight } from './panels/Freight';
@@ -72,6 +73,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const { trucks, fleet, balance, isOnline, now, tick } = useLive({ world, companyId: me.company.id, onArrival, onSignedOut: () => onLeave('ended') });
   const market = useMarket(fleet, tick);
   const notebook = useNotebook(fleet);
+  const serverNews = useServerNews(me.company.id, fleet);
 
   const onDone = (order: Order, truck: Truck, isNext: boolean) => {
     const { id, number } = truck;
@@ -125,8 +127,8 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
 
   return (
     <div className="layout">
-      <Bar current={panel} news={news} isPhone={isPhone}
-        before={<><h1>{me.company.name}</h1>{balance === null ? <p className="balance">…</p> : <Balance cents={balance} />}</>}
+      <Bar current={panel} news={{ ...news, home: panel === 'home' ? 0 : serverNews.unread.length }} isPhone={isPhone}
+        before={<><h1>{fleet[0]?.companyName ?? me.company.name}</h1>{balance === null ? <p className="balance">…</p> : <Balance cents={balance} />}</>}
         after={<GameClock time={time} />}
         onSignOut={() => signOut().then(() => { go({ panel: 'home' }); onLeave('signedOut'); }, (e) => say({ truck: 0, title: 'You are still signed in', detail: message(e), isBad: true }))} />
       <main className="stage">
@@ -135,7 +137,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
             isPhone={isPhone} now={now} tick={tick} />
         )}
         {hasHome && (
-          <Home isShown={panel === 'home'} homeCity={me.company.homeCity} me={me} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} />
+          <Home isShown={panel === 'home'} homeCity={me.company.homeCity} me={me} serverNews={serverNews} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} />
         )}
         {panels.map((id) => id in content && <Resting key={id} isShown={id === panel}>{content[id]}</Resting>)}
         <div className="strip">

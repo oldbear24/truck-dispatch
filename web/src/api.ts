@@ -201,7 +201,7 @@ export type Order = { freight: Freight } | { to: string };
 export interface Transaction {
   id: number;
   at: number;
-  kind: 'capital' | 'freight' | 'trip_costs';
+  kind: 'capital' | 'freight' | 'trip_costs' | 'correction';
   /** Cities of the trip, if there was one. */
   from: string | null;
   to: string | null;
@@ -210,6 +210,8 @@ export interface Transaction {
   balance: number;
   /** By account. Positive is a gain. */
   parts: Record<string, number>;
+  /** Why an admin corrected the account, otherwise null. */
+  reason: string | null;
 }
 
 export interface Finance {
@@ -352,3 +354,17 @@ export interface NewCode { recoveryCode: string }
 /** Sets a new password, signs the player in and uses up the code. */
 export const recover = (form: { username: string; code: string; password: string }) => request<Me & NewCode>('/api/recovery', form);
 export const renewCode = (password: string) => request<NewCode>('/api/recovery-code', { password });
+
+/** Mirrors news.go. A message for all players, or for a single company. */
+export interface News {
+  id: number;
+  /** Nobody else gets it. */
+  personal: boolean;
+  text: string;
+  startsAt: number;
+  /** Null stays until an admin removes it. */
+  endsAt: number | null;
+}
+
+/** What the player should read now, newest first. */
+export const getNews = () => request<News[]>('/api/news');

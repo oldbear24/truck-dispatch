@@ -9,6 +9,8 @@ import type { Market } from '../hooks/useMarket';
 import { useSize } from '../hooks/useSize';
 import { Link } from '../Link';
 import { go } from '../navigation';
+import { NewsCard } from '../news/NewsCard';
+import type { ServerNews } from '../news/useServerNews';
 import { loadText, standsText, truckState } from '../text';
 import { TruckSign } from '../TruckSign';
 import type { Free } from '../yard/framing';
@@ -19,6 +21,7 @@ import { Trouble } from './Trouble';
 
 interface CardsProps {
   me: Me;
+  serverNews: ServerNews;
   fleet: Truck[];
   market: Market;
   /** From the live connection. A change means that a trip may have ended. */
@@ -61,7 +64,7 @@ export const Home = memo(function Home({ isShown, homeCity, isPhone, gameTime, .
 const latest = 5;
 
 /** What the trucks do and what they need, and what happened lately. Each line leads to its panel. */
-function Cards({ me, fleet, market, balance, now }: CardsProps) {
+function Cards({ me, serverNews, fleet, market, balance, now }: CardsProps) {
   const [hasCode, setHasCode] = useState(me.hasRecoveryCode);
   const onNewCode = () => setHasCode(true);
   const cityName = useCityName();
@@ -69,6 +72,7 @@ function Cards({ me, fleet, market, balance, now }: CardsProps) {
   const { data: trips, error, reload } = useLoaded(getTrips, balance);
   return (
     <>
+      <NewsCard news={serverNews} />
       {!hasCode && <CodeHint me={me} onNew={onNewCode} />}
       <section className="card">
         <h2>Your trucks</h2>

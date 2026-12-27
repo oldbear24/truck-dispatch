@@ -6,7 +6,7 @@ import { costName } from '../freight';
 import { useLoaded } from '../hooks/useLoaded';
 import { Trouble } from './Trouble';
 
-const kindName: Record<Transaction['kind'], string> = { capital: 'Start capital', freight: 'Paid freight', trip_costs: 'Trip costs' };
+const kindName: Record<Transaction['kind'], string> = { capital: 'Start capital', freight: 'Paid freight', trip_costs: 'Trip costs', correction: 'Correction by an admin' };
 
 /** The bank account: what came in, what went out and what for. The live balance also tells when there is something new. */
 export function Bank({ balance }: { balance: number | null }) {
@@ -46,6 +46,7 @@ function Line({ transaction: t, isNew }: { transaction: Transaction; isNew: bool
       <span className="what">{kindName[t.kind]}</span>
       <span className="amount">{moneyChange(t.amount)}</span>
       {t.from && t.to && <span className="lane">{cityName(t.from)} to {cityName(t.to)}</span>}
+      {t.reason && <span className="lane">Reason: {t.reason}</span>}
       {t.kind === 'trip_costs' && (
         <ul>{(Object.keys(costName) as Cost[]).map((c) => <li key={c}>{costName[c]} {exactMoney(-(t.parts[c] ?? 0))}</li>)}</ul>
       )}

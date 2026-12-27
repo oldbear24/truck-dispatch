@@ -1,0 +1,11 @@
+.news-line { padding: 0.375rem 0.625rem 0.5rem; }
+.news-line p { overflow-wrap: anywhere; text-wrap: pretty; }
+.news-line > div { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; }
+.news-line small { font-size: 0.875rem; color: var(--haze); }
+.news-line .quiet { padding: 0.25rem 0.5rem; margin-right: -0.5rem; text-decoration: underline; text-decoration-color: var(--worn); text-underline-offset: 0.25em; }
+/* What an admin did to this company, with a flag at its side */
+.news-line.is-personal { margin: 0.25rem 0.375rem 0.5rem; padding: 0.5rem 0.75rem; background: var(--raised); border-left: 4px solid var(--headlight); border-radius: 0 0.625rem 0.625rem 0; }
+.news-line.is-personal > b { font: 700 0.9375rem/1.3 var(--plate); }
+.news details { padding: 0.125rem 0.625rem 0.375rem; }
+.news details .news-line { padding-inline: 0; }
+.news details .news-line.is-personal { margin-inline: 0; padding-inline: 0.75rem; }
