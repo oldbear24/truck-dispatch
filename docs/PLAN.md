@@ -499,10 +499,11 @@ take over.
 
 **Released:** v0.3.0 (accounts and companies, money and freight, map `central-europe-2`).
 
-**In work:** booking the next load on branch `next-load` (server), and a sample of a more interactive interface with
+**In work:** booking the next load and trip reports on branch `next-load`, pull request 8 (the server part is finished
+and reviewed, the web UI waits for the decision about the new interface), and a sample of a more interactive interface with
 apps in windows on branch `sample-desktop`. The 3D sample of a truck and three yards is finished on branch
 `sample-3d` in `samples/yard3d`. The owner likes it, so its models are the base for the real 3D views. Before that,
-the medium yard needs 12 truck places, and somebody has to try it on a real phone.
+the medium yard needs 12 truck places. The speed on phones is checked when the 3D is in the real game.
 
 **Milestone 1, in this order:**
 
@@ -539,6 +540,8 @@ A released migration never changes. Up to 004 they are released, so a new rule g
   This matters as soon as a company has several trucks.
 - An offer that another company took can stay in the browser's list for up to a minute.
 - A player learns only when sending that an empty trip is too expensive.
+- Extended driving days are renewed only when a week changes while the truck stands still. A truck that always has a
+  next load may miss that, so its driver rests more than needed.
 - A driver who has already waited for part of a daily rest still has to do the full 11 hours.
 - Stored routes are not renewed when a new map is published.
 - Map fonts and icons load from protomaps.github.io.
