@@ -42,6 +42,10 @@ func TestSite(t *testing.T) {
 		{"route without a session", "GET", "/api/routes/1", "", 401, "sign in first"},
 		{"quote without a session", "POST", "/api/quotes", `{}`, 401, "sign in first"},
 		{"trip without a session", "POST", "/api/trips", `{}`, 401, "sign in first"},
+		{"booking without a session", "POST", "/api/bookings", `{}`, 401, "sign in first"},
+		{"cancellation without a session", "DELETE", "/api/bookings/1", "", 401, "sign in first"},
+		{"trip list without a session", "GET", "/api/trips", "", 401, "sign in first"},
+		{"trip report without a session", "GET", "/api/trips/1", "", 401, "sign in first"},
 		{"market without a session", "GET", "/api/market", "", 401, "sign in first"},
 		{"statement without a session", "GET", "/api/finance", "", 401, "sign in first"},
 		{"live data without a session", "GET", "/api/live", "", 401, "sign in first"},
@@ -85,7 +89,7 @@ func TestSite(t *testing.T) {
 
 func TestHubMergesChanges(t *testing.T) {
 	h := newHub()
-	slow, gone := h.subscribe(), h.subscribe()
+	slow, gone := h.subscribe(1), h.subscribe(1)
 	h.unsubscribe(gone)
 	for _, id := range []int64{1, 2, 1} {
 		h.changed(id) // must not block, although nobody reads yet
@@ -101,5 +105,17 @@ func TestHubMergesChanges(t *testing.T) {
 	}
 	if left := gone.take(); left != nil {
 		t.Errorf("an unsubscribed connection got %v", left)
+	}
+}
+
+func TestHubKeepsNextLoadsPrivate(t *testing.T) {
+	h := newHub()
+	owner, rival := h.subscribe(1), h.subscribe(2)
+	h.changedFor(1, 7)
+	if got := owner.take(); !slices.Equal(got, []int64{7}) {
+		t.Errorf("the owner got %v, want truck 7", got)
+	}
+	if got := rival.take(); got != nil {
+		t.Errorf("a rival got %v", got)
 	}
 }

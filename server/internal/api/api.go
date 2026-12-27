@@ -37,11 +37,11 @@ type server struct {
 	cfg      Config
 }
 
-// New returns the handler for the whole site. It takes over g.OnTruckChange,
-// so call it before g.Run.
+// New returns the handler for the whole site. It takes over g.OnTruckChange
+// and g.OnNextChange, so call it before g.Run.
 func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	s := &server{game: g, accounts: accounts, hub: newHub(), cfg: cfg}
-	g.OnTruckChange = s.hub.changed
+	g.OnTruckChange, g.OnNextChange = s.hub.changed, s.hub.changedFor
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok\n")) })
@@ -52,7 +52,11 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/me", s.signedIn(s.me))
 	mux.HandleFunc("GET /api/routes/{id}", s.signedIn(s.route))
 	mux.HandleFunc("POST /api/quotes", s.signedIn(s.quote))
+	mux.HandleFunc("GET /api/trips", s.signedIn(s.trips))
+	mux.HandleFunc("GET /api/trips/{id}", s.signedIn(s.trip))
 	mux.HandleFunc("POST /api/trips", s.signedIn(s.dispatch))
+	mux.HandleFunc("POST /api/bookings", s.signedIn(s.book))
+	mux.HandleFunc("DELETE /api/bookings/{truckId}", s.signedIn(s.cancelBooking))
 	mux.HandleFunc("GET /api/market", s.signedIn(s.market))
 	mux.HandleFunc("GET /api/finance", s.signedIn(s.finance))
 	mux.HandleFunc("GET /api/live", s.signedIn(s.live))
@@ -88,13 +92,22 @@ func (s *server) world(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) route(w http.ResponseWriter, r *http.Request, _ account.Me) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		http.NotFound(w, r)
-		return
+	if id, ok := pathID(w, r, "id"); ok {
+		points, err := s.game.RoutePoints(r.Context(), id)
+		reply(w, r, points, err)
 	}
-	points, err := s.game.RoutePoints(r.Context(), id)
-	reply(w, r, points, err)
+}
+
+func (s *server) trips(w http.ResponseWriter, r *http.Request, me account.Me) {
+	trips, err := s.game.FinishedTrips(r.Context(), me.Company.ID)
+	reply(w, r, trips, err)
+}
+
+func (s *server) trip(w http.ResponseWriter, r *http.Request, me account.Me) {
+	if id, ok := pathID(w, r, "id"); ok {
+		report, err := s.game.TripReport(r.Context(), me.Company.ID, id)
+		reply(w, r, report, err)
+	}
 }
 
 func (s *server) quote(w http.ResponseWriter, r *http.Request, me account.Me) {
@@ -123,15 +136,30 @@ func (s *server) dispatch(w http.ResponseWriter, r *http.Request, me account.Me)
 		game.Order
 		Key string `json:"key"`
 	}
-	if !read(w, r, &in) {
-		return
-	}
-	if !uuid.MatchString(in.Key) {
-		problem(w, http.StatusBadRequest, "key must be a lowercase UUID")
+	if !read(w, r, &in) || !validKey(w, in.Key) {
 		return
 	}
 	err := s.game.Dispatch(r.Context(), me.Company.ID, in.Order, in.Key)
 	reply(w, r, struct{}{}, err)
+}
+
+func (s *server) book(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		TruckID   int64  `json:"truckId"`
+		FreightID int64  `json:"freightId"`
+		Key       string `json:"key"`
+	}
+	if !read(w, r, &in) || !validKey(w, in.Key) {
+		return
+	}
+	err := s.game.Book(r.Context(), me.Company.ID, in.TruckID, in.FreightID, in.Key)
+	reply(w, r, struct{}{}, err)
+}
+
+func (s *server) cancelBooking(w http.ResponseWriter, r *http.Request, me account.Me) {
+	if id, ok := pathID(w, r, "truckId"); ok {
+		reply(w, r, struct{}{}, s.game.Cancel(r.Context(), me.Company.ID, id))
+	}
 }
 
 type liveMessage struct {
@@ -150,7 +178,7 @@ func (s *server) live(w http.ResponseWriter, r *http.Request, me account.Me) {
 	defer conn.CloseNow()
 	ctx := conn.CloseRead(r.Context())
 
-	sub := s.hub.subscribe() // before the first read, so no change is missed
+	sub := s.hub.subscribe(me.Company.ID) // before the first read, so no change is missed
 	defer s.hub.unsubscribe(sub)
 	ping := time.NewTicker(30 * time.Second)
 	defer ping.Stop()
@@ -201,6 +229,22 @@ func pingWithin(ctx context.Context, conn *websocket.Conn, d time.Duration) erro
 	return conn.Ping(ctx)
 }
 
+func pathID(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue(name), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+	}
+	return id, err == nil
+}
+
+func validKey(w http.ResponseWriter, key string) bool {
+	ok := uuid.MatchString(key)
+	if !ok {
+		problem(w, http.StatusBadRequest, "key must be a lowercase UUID")
+	}
+	return ok
+}
+
 func read(w http.ResponseWriter, r *http.Request, into any) bool {
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
 	d.DisallowUnknownFields()
@@ -228,6 +272,9 @@ var statusOf = []struct {
 	{game.ErrFreightGone, http.StatusConflict},
 	{game.ErrFreightElsewhere, http.StatusConflict},
 	{game.ErrNoMoney, http.StatusConflict},
+	{game.ErrNotOnTrip, http.StatusConflict},
+	{game.ErrNextBooked, http.StatusConflict},
+	{game.ErrNoNext, http.StatusConflict},
 	{routing.ErrNoRoute, http.StatusUnprocessableEntity},
 	{routing.ErrUnavailable, http.StatusServiceUnavailable},
 }

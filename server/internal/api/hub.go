@@ -11,15 +11,16 @@ type hub struct {
 }
 
 type subscriber struct {
-	mu      sync.Mutex
-	pending map[int64]struct{}
-	signal  chan struct{}
+	companyID int64
+	mu        sync.Mutex
+	pending   map[int64]struct{}
+	signal    chan struct{}
 }
 
 func newHub() *hub { return &hub{subs: map[*subscriber]struct{}{}} }
 
-func (h *hub) subscribe() *subscriber {
-	s := &subscriber{pending: map[int64]struct{}{}, signal: make(chan struct{}, 1)}
+func (h *hub) subscribe(companyID int64) *subscriber {
+	s := &subscriber{companyID: companyID, pending: map[int64]struct{}{}, signal: make(chan struct{}, 1)}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.subs[s] = struct{}{}
@@ -32,10 +33,18 @@ func (h *hub) unsubscribe(s *subscriber) {
 	delete(h.subs, s)
 }
 
-func (h *hub) changed(truckID int64) {
+// changed tells everyone about a truck.
+func (h *hub) changed(truckID int64) { h.changedFor(0, truckID) }
+
+// changedFor tells only one company about its truck, or everyone if the
+// company is 0. The others would see no difference, but learn that there is one.
+func (h *hub) changedFor(companyID, truckID int64) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for s := range h.subs {
+		if companyID != 0 && s.companyID != companyID {
+			continue
+		}
 		s.mu.Lock()
 		s.pending[truckID] = struct{}{}
 		s.mu.Unlock()

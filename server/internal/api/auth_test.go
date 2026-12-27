@@ -32,15 +32,22 @@ func (fakeRouter) Route(_ context.Context, from, to routing.LonLat, _ string) (r
 
 func newSite(t *testing.T) (*httptest.Server, *pgxpool.Pool) {
 	t.Helper()
+	site, db, _ := newSiteAt(t, nil)
+	return site, db
+}
+
+// newSiteAt also takes a clock and returns the game, to let time pass.
+func newSiteAt(t *testing.T, now func() time.Time) (*httptest.Server, *pgxpool.Pool, *game.Game) {
+	t.Helper()
 	t.Parallel()
 	db := testdb.New(t)
-	g, err := game.New(t.Context(), db, fakeRouter{}, game.Config{})
+	g, err := game.New(t.Context(), db, fakeRouter{}, game.Config{Now: now})
 	if err != nil {
 		t.Fatal(err)
 	}
 	site := httptest.NewServer(New(g, account.New(db, g), Config{TrustProxy: true}))
 	t.Cleanup(site.Close)
-	return site, db
+	return site, db, g
 }
 
 // browser keeps cookies like a real one. Each has its own address.
@@ -92,16 +99,27 @@ func (b *browser) trucks() []game.TruckView {
 // live returns the first live message, which holds the whole world.
 func (b *browser) live() liveMessage {
 	b.t.Helper()
+	return b.listen()()
+}
+
+// listen opens a live connection and returns a function that waits for its
+// next message.
+func (b *browser) listen() func() liveMessage {
+	b.t.Helper()
 	conn, _, err := websocket.Dial(b.t.Context(), b.site.URL+"/api/live", &websocket.DialOptions{HTTPClient: &b.Client})
 	if err != nil {
 		b.t.Fatal(err)
 	}
-	defer conn.CloseNow()
-	var m liveMessage
-	if err := wsjson.Read(b.t.Context(), conn, &m); err != nil {
-		b.t.Fatal(err)
+	b.t.Cleanup(func() { conn.CloseNow() })
+	return func() (m liveMessage) {
+		b.t.Helper()
+		ctx, cancel := context.WithTimeout(b.t.Context(), 20*time.Second)
+		defer cancel()
+		if err := wsjson.Read(ctx, conn, &m); err != nil {
+			b.t.Fatal(err)
+		}
+		return m
 	}
-	return m
 }
 
 func signUp(name, company, city string) account.SignUp {
