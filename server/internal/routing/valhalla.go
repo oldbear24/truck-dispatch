@@ -13,7 +13,7 @@ import (
 
 var (
 	ErrNoRoute     = errors.New("no truck route between these places")
-	ErrUnavailable = errors.New("routing service is not available")
+	ErrUnavailable = errors.New("the route planner is not ready, try again in a few minutes")
 )
 
 // Artic40 is a standard European articulated truck: 40 t, 16.5 m.

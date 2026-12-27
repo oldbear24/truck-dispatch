@@ -105,5 +105,5 @@ build_tiles() {
   echo "background map: done"
 }
 
+build_tiles # first, because it is quick and the page needs it
 build_roads
-build_tiles

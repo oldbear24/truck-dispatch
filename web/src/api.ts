@@ -80,6 +80,9 @@ export const getRoute = (id: number) => request<RoutePoint[]>(`/api/routes/${id}
 export const getQuote = (truckId: number, to: string) => request<Quote>('/api/quotes', { truckId, to });
 export const sendTruck = (truckId: number, to: string, key: string) => request<unknown>('/api/trips', { truckId, to, key });
 
+/** False while the server is still preparing the map after its first start. */
+export const isMapReady = () => fetch('/tiles/region.pmtiles', { method: 'HEAD' }).then((r) => r.ok, () => false);
+
 /** crypto.randomUUID exists only on HTTPS and localhost, this works anywhere. */
 export function newKey(): string {
   const b = crypto.getRandomValues(new Uint8Array(16));

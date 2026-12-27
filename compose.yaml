@@ -9,7 +9,7 @@ name: truck-dispatch
 
 services:
   game:
-    image: ghcr.io/oldbear24/truck-dispatch:${VERSION:-latest}
+    image: ghcr.io/oldbear24/truck-dispatch:${VERSION:-0.1.0}
     build: .
     ports:
       # There are no accounts yet, so only this computer can connect by default.
@@ -45,7 +45,7 @@ services:
 
   # Runs once, then exits. Later starts only check that nothing changed.
   mapdata:
-    image: ghcr.io/oldbear24/truck-dispatch-mapdata:${VERSION:-latest}
+    image: ghcr.io/oldbear24/truck-dispatch-mapdata:${VERSION:-0.1.0}
     build:
       context: .
       dockerfile: tools/mapdata/Dockerfile

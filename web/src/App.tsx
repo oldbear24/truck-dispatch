@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type City, type Quote, type RoutePoint, type Truck, type World, connect, getQuote, getRoute, getWorld, newKey, sendTruck } from './api';
+import { type City, type Quote, type RoutePoint, type Truck, type World, connect, getQuote, getRoute, getWorld, isMapReady, newKey, sendTruck } from './api';
 import { clock, duration, gameClock, kilometres } from './format';
 import { MapView } from './MapView';
 import { stageAt } from './progress';
@@ -34,6 +34,7 @@ function Game({ world }: { world: World }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [destination, setDestination] = useState<string | null>(null);
   const [plan, setPlan] = useState<{ quote: Quote; key: string } | null>(null);
+  const mapReady = useMapReady();
   const routes = useRoutes(trucks, plan?.quote.routeId);
 
   // The browser's clock can be wrong, so all times use the server's.
@@ -99,8 +100,13 @@ function Game({ world }: { world: World }) {
             plan={plan} onPlan={setPlan} onBack={() => choose(null)} onSent={() => { setDestination(null); setPlan(null); }} />
         )}
       </main>
-      <MapView cities={world.cities} trucks={trucks} routes={routes} selected={selected}
-        shownRoute={truck?.trip?.routeId ?? plan?.quote.routeId ?? null} now={now} onSelectTruck={select} onSelectCity={choose} />
+      {mapReady && (
+        <MapView cities={world.cities} trucks={trucks} routes={routes} selected={selected}
+          shownRoute={truck?.trip?.routeId ?? plan?.quote.routeId ?? null} now={now} onSelectTruck={select} onSelectCity={choose} />
+      )}
+      {mapReady === false && (
+        <p className="map map-waiting" role="status">The server is still preparing the map. It appears here as soon as it is ready.</p>
+      )}
     </div>
   );
 }
@@ -195,6 +201,27 @@ function useTick(now: () => number): number {
     return () => clearInterval(timer);
   }, [now]);
   return t;
+}
+
+/** Undefined until the first answer, then checks again until the map exists. */
+function useMapReady(): boolean | undefined {
+  const [ready, setReady] = useState<boolean>();
+  useEffect(() => {
+    let timer: number | undefined;
+    let current = true;
+    const check = async () => {
+      const ok = await isMapReady();
+      if (!current) return;
+      setReady(ok);
+      if (!ok) timer = window.setTimeout(check, 10_000);
+    };
+    check();
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, []);
+  return ready;
 }
 
 /** Loads the line of every route in use, once each. */

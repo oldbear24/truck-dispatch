@@ -35,6 +35,28 @@ no accounts yet, so by default only your own computer can connect.
 To start over with an empty world: `docker compose down`, then
 `docker volume rm truck-dispatch_db`.
 
+## Run it on Coolify
+
+No `.env` file is needed. Coolify generates the database password and shows all settings in its UI.
+
+1. Add a new resource from a public repository: `https://github.com/oldbear24/truck-dispatch`, branch `main`.
+2. Choose **Compose** as the build strategy, `/` as the base directory, and `/compose.coolify.yaml` as the
+   Docker Compose location.
+3. Under Domains, keep the generated domain for `game`, or set your own with the port, for example
+   `https://trucks.example.com:8080`.
+4. Deploy.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `VERSION` | `0.1.0` | Image version. Change it to update the game. |
+| `GAME_SPEED` | `4` | Game hours per real hour. Fixed when the world is first created. |
+| `MAP_EXTRACTS`, `MAP_BBOX`, `MAP_MAXZOOM` | Czechia and north-eastern Germany | Map region, see [.env.example](.env.example) |
+
+The page is up within a minute. The first map download and route building continue in the background; follow
+them in the logs of `mapdata` and `valhalla`. The server needs the same disk space and memory as above.
+
+**There are no accounts yet, so anyone who knows the domain can send your trucks.**
+
 ## Releases
 
 Publishing a GitHub release with a tag like `v0.1.0` builds these images for amd64 and arm64:
@@ -42,7 +64,8 @@ Publishing a GitHub release with a tag like `v0.1.0` builds these images for amd
 - `ghcr.io/oldbear24/truck-dispatch`
 - `ghcr.io/oldbear24/truck-dispatch-mapdata`
 
-Until the first release, `docker compose up` builds them from source instead.
+Pre-releases do not get the `latest` tag. After a release, raise the default `VERSION` in `compose.yaml` and
+`compose.coolify.yaml`. To run your own changes, use `docker compose up -d --build`.
 
 ## Development
 

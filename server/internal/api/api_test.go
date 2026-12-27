@@ -59,6 +59,14 @@ func TestSite(t *testing.T) {
 		})
 	}
 
+	t.Run("missing map is reported to the client", func(t *testing.T) {
+		w := httptest.NewRecorder()
+		New(&game.Game{}, Config{TilesDir: t.TempDir()}).ServeHTTP(w, httptest.NewRequest("HEAD", "/tiles/region.pmtiles", nil))
+		if w.Code != http.StatusNotFound {
+			t.Errorf("got %d, want 404", w.Code)
+		}
+	})
+
 	t.Run("map answers range requests", func(t *testing.T) {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("GET", "/tiles/region.pmtiles", nil)
