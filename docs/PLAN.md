@@ -408,12 +408,14 @@ None at the moment.
 Last change: 27 December 2026. Update this section whenever something is finished, so that another session can
 take over.
 
-**Released:** v0.2.1 (accounts and companies, trucks on motorways, dark theme, map `central-europe-2`).
+**Released:** v0.3.0 (accounts and companies, money and freight, map `central-europe-2`).
+
+**In work:** a 3D sample of one truck and one yard on branch `sample-3d`, and a more interactive interface.
 
 **Milestone 1, in this order:**
 
 1. Accounts and companies: done, v0.2.0.
-2. Money and freight: in progress on branch `money`, pull request 3, planned for v0.3.0.
+2. Money and freight: done, v0.3.0.
 3. Loads: a truck that is still on the road can already get one next load, so it does not stand still while the
    player is away. The load must start in the city where the truck will arrive, and the player sees the expected
    profit and arrival before booking.
@@ -424,7 +426,7 @@ take over.
 6. Admin panel, first part: players, money, freight, news and server state. Each later feature adds its own controls.
 7. About 60 cities, and automated test companies that check the balance.
 
-**How to release:**
+**How to release:** the owner allows pre-releases without asking, but not anything that deletes player data.
 
 1. Wait for CI. After changes to the map tools or routes, also run the workflow "Map data" on the branch, and wait
    until its images are published.
@@ -433,11 +435,15 @@ take over.
 4. When the image is public, raise the default version in `compose.yaml`, `compose.coolify.yaml`, `.env.example`
    and `README.md`, then run the workflow "Published images".
 
-A released migration never changes. Up to 003 they are released, so a new rule gets a new file.
+A released migration never changes. Up to 004 they are released, so a new rule gets a new file.
 
 **Known gaps:**
 
 - Weekly driving limits are missing (planned for milestone 2).
+- The limit for empty trips looks only at the bank balance, not at the costs of trips that are still on the road.
+  This matters as soon as a company has several trucks.
+- An offer that another company took can stay in the browser's list for up to a minute.
+- A player learns only when sending that an empty trip is too expensive.
 - A driver who has already waited for part of a daily rest still has to do the full 11 hours.
 - Stored routes are not renewed when a new map is published.
 - Map fonts and icons load from protomaps.github.io.

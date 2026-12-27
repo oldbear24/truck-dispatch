@@ -3,10 +3,10 @@
 A persistent multiplayer browser game about building a road haulage company, from one used truck to a
 worldwide group. Real map, real roads, and trips that take real hours.
 
-**Status: early technical preview.** Every player runs a company with one truck and sends it between
-twelve Czech and German cities on real roads, with legal driver breaks and rests. There is no money or freight
-yet. The design and
-milestones are in [docs/PLAN.md](docs/PLAN.md).
+**Status: early technical preview.** Every player runs a company with one truck and delivers freight between
+twelve Czech and German cities on real roads, with legal driver breaks and rests. Deliveries earn money, trips
+cost fuel, tolls, wages and maintenance, and a bank statement explains every euro. Buying more trucks comes next.
+The design and milestones are in [docs/PLAN.md](docs/PLAN.md).
 
 ## Run it with Docker
 
