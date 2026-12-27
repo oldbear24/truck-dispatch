@@ -74,6 +74,10 @@ both day and night. The speed is one server constant, set before launch and hard
   feasibility, fuel stops, tolls and expected profit before you commit.
 - **Driver hours:** a rules engine with one rule pack per region (EU first), in full detail: daily and weekly
   limits, weekly rest and split breaks.
+- **Driving bans:** heavy trucks stand still on most of Sunday in Germany, and by a similar rule in Czechia. Each
+  country has its own rule, and some freight, such as cooled food, may still drive.
+- **Ferries:** some routes use a ferry, for example from Rostock. The driver can rest on board.
+- **Weather on the map:** snow and storms are visible before they arrive. Wait, drive around or take the risk.
 - **Fuel stops:** prices differ by country, station and day. The player chooses where to fill up, so a bigger tank
   or an own fuel station pays off.
 - **Parking for the night:** rest areas fill up in the evening. Book a guarded place, or risk a late search or
@@ -86,7 +90,7 @@ both day and night. The speed is one server constant, set before launch and hard
 - **Incidents:** congestion, blocked roads, weather, breakdown, puncture, accident, inspection, border delay,
   theft, rejected cargo. Some resolve themselves, others offer a choice (wait, detour, repair, swap truck).
 - **Service trucks:** a broken-down truck stands on the road until a service truck reaches it. Players buy their
-  own service trucks, or pay an NPC service to come. If the player does not react, the NPC service comes by itself
+  own service trucks, or pay an NPC service to come. Own service trucks can also help other companies for a fee. If the player does not react, the NPC service comes by itself
   after 30 real minutes, or earlier by a rule that the player sets, such as a maximum price.
 - **How bad and how often** *(tune)*: about 1 in 15 trips has a small incident, heavy accidents are very rare.
   Accidents cost damage, delay and money, and at most a few days off for the driver. Nobody dies.
@@ -101,6 +105,10 @@ both day and night. The speed is one server constant, set before launch and hard
 - **Condition and maintenance:** detailed, part by part, see below.
 - **Acquisition:** new (delivery lead time), used (hidden condition unless inspected), lease, rent.
   A player-to-player used market comes later.
+- **Vehicle sizes:** vans and 12-tonne trucks next to the big ones. Vans are cheap, quick in cities and good for
+  small parcels, so a new player can grow faster.
+- **Truck memories:** each truck has a name and a diary with its first trip, longest trip and best month. After a
+  sale the player keeps a picture.
 - **Upgrades:** trucks can be upgraded, and a 3D view of the truck shows every upgrade.
 
 #### Maintenance
@@ -165,6 +173,7 @@ menus around them stay dark.
   3. *Contracts:* recurring volume with service targets, bonuses and penalties.
   4. *Subcontracting:* pass loads to other players (later).
 - **Regular customers** have a name, a mood and a memory. Good work brings better freight, too many delays lose them.
+- **Green transport:** electric trucks and low fuel use bring customers who pay more for clean deliveries.
 - **Insurance:** the player chooses how much is covered. Cheap insurance means paying more after an accident.
 - **NPC carriers** haul whatever players do not, so the economy works with 5 players or 5,000.
 - **Costs:** fuel by country, tolls, wages, maintenance, insurance, property, interest, tax, fines.
@@ -198,6 +207,10 @@ Leasing should make the second truck reachable within the first two days.
 ### 4.7 Multiplayer
 
 - Company profiles, rankings (profit, punctuality, tonnage by region), and market share per city.
+- **Run one company together:** several players share a company with different rights, for example one for trips and
+  one for trucks and money.
+- **Computer rivals with character:** companies with a name, a boss and a style, such as cheap but always late. They
+  compete for freight and customers, so the world feels alive with few players.
 - Alliances with shared depots, group tenders and chat (later).
 - Protection: no direct sabotage, a sheltered new-player freight pool, and limits on transfers between
   companies to deter multi-accounting.
@@ -250,9 +263,9 @@ password again. Passwords are never shown.
 ### 4.12 Surprises and fun
 
 - **Forbidden shortcuts:** a trip can use roads that are closed to trucks. It is shorter, but a truck that gets
-  caught pays a fine and stands blocked for some time. Proposed: the planner shows the risk, the fine and the
-  blocked time before sending, repeated cases cost more, careless drivers sometimes do it on their own, careful ones
-  refuse, and roads where the truck does not fit, such as low bridges, are never offered.
+  caught pays a fine and stands blocked for 2 to 12 game hours *(tune)*. The planner shows the risk, the fine and
+  the blocked time before sending. Repeated cases cost more and lose customers' trust. Careless drivers sometimes do
+  it on their own, careful ones refuse. Roads where the truck does not fit, such as low bridges, are never offered.
 - **Own road map:** every road that the company's trucks have driven lights up, with a percentage per region.
 - **Driver calls:** a driver asks for a decision with a risk, such as skipping a break for extra money.
 - **Special jobs:** rare, difficult and well paid, such as a band's stage, a wind turbine blade with an escort, or
@@ -262,6 +275,10 @@ password again. Passwords are never shown.
 - **Truck show:** players vote for the best-looking truck of the week.
 - **Haulier of the month:** the company that brings most to a city gets its name on the city's sign on the map.
 - **A dog** with a name lives in the yard.
+- **Game newspaper:** weekly news about what really happened, such as the biggest company, the worst breakdown and
+  new world events. It never tells what only the owner may know, such as rewards.
+- **Photo mode:** take a picture of a truck or depot in 3D and share it.
+- **Sounds and radio:** engines, rain, the yard at night and quiet music. Off by default.
 
 ## 5. Main screens
 
@@ -319,6 +336,8 @@ refuel). Each segment has a start, an end and a stretch of route geometry.
 
 - Clients send commands, and the server validates everything.
 - Money is stored as integer cents in a double-entry ledger. Balances are derived, never edited.
+- A company can later have several players. Rights and actions therefore belong to an account, and trucks, money and
+  freight to a company. Today `account.company_id` is unique, which a later migration has to change.
 - Every command carries an idempotency key, so a double click cannot buy two trucks.
 - Events are safe to process twice.
 - Routes are cached by origin, destination, vehicle class and preference. Valhalla is never called while
@@ -344,11 +363,11 @@ Each one ends with something playable or visible.
 |---|---|---|---|
 | 0 | Technical proof | Repo, map, Valhalla, segments, event worker | A truck drives Prague to Hamburg on real roads with legal breaks, and survives a server restart |
 | 1 | Core loop | Accounts, company, ledger, about 60 cities, spot loads, buy or lease a truck with a first 3D view and company colours, hire driver, dispatch, get paid, trip report, notifications, summary, first goals, admin panel for players, money and freight | A stranger can play for a week without help |
-| 2 | Real dispatching | Timeline board, trailers, cargo classes, multi-stop, route options, incidents that the admin can also start, service trucks, simple wear and service, fuel stops, full driver hours, loading times, sensitive cargo, driver messages and calls, forbidden shortcuts, own road map, special jobs, inbox, time of the year, achievements | Planning well clearly beats accepting the first offer |
-| 3 | Fleet and people | Wear and maintenance part by part, service book, maintenance rules, used market, driver skills, morale and life, parking for the night, barn finds, truck show, weekly challenge, dispatcher automation | 20 trucks take no more time than 5 did |
-| 4 | Buildings | Plots, depots, workshops, warehouses, groupage, upgrades, the dog | Depot location changes strategy |
-| 5 | Deep economy | Industry supply chains, tenders, contracts, regular customers, haulier of the month, insurance, credit, tax, NPC carriers, shared events, trade bans, strikes, fuel crises | Harness shows several viable strategies |
-| 6 | Public beta | All Europe, closed borders and wars, rankings, alliances, onboarding, moderation, monitoring | Stable with real players |
+| 2 | Real dispatching | Timeline board, vans and small trucks, trailers, cargo classes, multi-stop, route options, incidents that the admin can also start, service trucks, simple wear and service, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, forbidden shortcuts, own road map, special jobs, inbox, time of the year, achievements | Planning well clearly beats accepting the first offer |
+| 3 | Fleet and people | Wear and maintenance part by part, service book, maintenance rules, used market, truck memories, help for other companies, weather on the map, driver skills, morale and life, parking for the night, barn finds, truck show, photo mode, weekly challenge, several players in one company, dispatcher automation | 20 trucks take no more time than 5 did |
+| 4 | Buildings | Plots, depots, workshops, warehouses, groupage, upgrades, the dog, sounds and radio | Depot location changes strategy |
+| 5 | Deep economy | Industry supply chains, tenders, contracts, regular customers, green transport, haulier of the month, insurance, credit, tax, NPC carriers and rivals with character, newspaper, shared events, trade bans, strikes, fuel crises | Harness shows several viable strategies |
+| 6 | Public beta | All Europe, ferries, closed borders and wars, rankings, alliances, onboarding, moderation, monitoring | Stable with real players |
 | 7 | World | Ports, container legs, North America, then further regions | A container travels door to door across an ocean |
 
 Milestone 2 is large, so it is released in several small versions.
@@ -374,7 +393,7 @@ project the credit is still required. Get the rest checked if the game ever beco
 
 ## 9. Open questions
 
-1. Are the proposed details of forbidden shortcuts in 4.12 right?
+None at the moment.
 
 ## 10. Where things stand
 
