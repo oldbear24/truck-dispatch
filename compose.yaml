@@ -6,7 +6,7 @@ name: truck-dispatch
 
 services:
   game:
-    image: ghcr.io/oldbear24/truck-dispatch:${VERSION:-0.4.0}
+    image: ghcr.io/oldbear24/truck-dispatch:${VERSION:-stable}
     build: .
     ports:
       # Only this computer can connect by default.

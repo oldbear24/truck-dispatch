@@ -549,9 +549,11 @@ world is never wiped.
 1. Wait for CI. After changes to the map tools or routes, also run the workflow "Map data" on the branch, and wait
    until its images are published.
 2. Merge by fast-forward, `git push origin BRANCH:main`, so that main gets exactly the tested commits.
-3. Publish a pre-release with a tag like `v0.2.1`. This builds the game image.
-4. When the image is public, raise the default version in `compose.yaml`, `compose.coolify.yaml`, `.env.example`
-   and `README.md`, then run the workflow "Published images".
+3. Publish a pre-release with a tag like `v0.5.0`. GitHub builds the image, checks it with the Coolify setup and moves
+   the image tag `stable` to it. Servers get it with their next deployment, the owner only presses Deploy.
+4. Tell the owner what is new. Only a changed Compose file has to be pasted again, so change it rarely.
+
+The owner wants few, large updates and little talk about version numbers.
 
 A released migration never changes. Up to 005 they are released, so a new rule gets a new file.
 

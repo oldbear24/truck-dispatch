@@ -46,9 +46,12 @@ No `.env` file is needed. Coolify generates the database password and shows all 
    `https://trucks.example.com:8080`.
 4. Deploy.
 
+To update the game, deploy again. To go back, set `VERSION` to an older number. The database is only changed forwards,
+so make a backup of the volume `db` before you update if you may want to go back.
+
 | Variable | Default | Meaning |
 |---|---|---|
-| `VERSION` | `0.4.0` | Image version. Change it to update the game. |
+| `VERSION` | `stable` | `stable` is the newest tested version. A number like `0.4.0` stays on that release. |
 | `GAME_SPEED` | `4` | Game hours per real hour. Fixed when the world is first created. |
 | `MAP_REGION` | `central-europe-2` | Map images to use, see below. Add it by hand if you need it. |
 
@@ -64,8 +67,10 @@ On Coolify, use `docker exec` with the name of the game container instead of `do
 ## Releases
 
 Publishing a GitHub release with a tag like `v0.1.0` builds `ghcr.io/oldbear24/truck-dispatch` for amd64 and
-arm64. Pre-releases do not get the `latest` tag. After a release, raise the default `VERSION` in `compose.yaml`
-and `compose.coolify.yaml`. To run your own changes, use `docker compose up -d --build`.
+arm64. The image is then checked with the Coolify setup, and only if that works, the tag `stable` moves to it.
+Pre-releases do not get the `latest` tag. To make an older version `stable` again, run the workflow "Stable version"
+by hand. With Docker Compose, update with `docker compose pull && docker compose up -d`. To run your own changes, use
+`docker compose up -d --build`.
 
 ## Map images
 

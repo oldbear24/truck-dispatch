@@ -3,5 +3,6 @@
 services:
   game:
     build: .
+    pull_policy: never # it was built a moment ago
     ports:
       - "8080:8080"

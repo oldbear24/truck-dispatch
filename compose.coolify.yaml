@@ -4,7 +4,8 @@
 
 services:
   game:
-    image: ghcr.io/oldbear24/truck-dispatch:${VERSION:-0.4.0}
+    image: ghcr.io/oldbear24/truck-dispatch:${VERSION:-stable}
+    pull_policy: always # so that every deployment gets the newest stable version
     environment:
       - SERVICE_URL_GAME_8080 # gives this service a domain that leads to port 8080
       - DATABASE_URL=postgres://game@db:5432/game
@@ -14,7 +15,8 @@ services:
       # Game hours per real hour. Fixed when the world is first created.
       - GAME_SPEED=${GAME_SPEED:-4}
       # Not used by the game. Coolify shows only variables that are listed here.
-      - VERSION=${VERSION:-0.4.0}
+      # "stable" is the newest tested version, a number like 0.4.0 stays on that one.
+      - VERSION=${VERSION:-stable}
     volumes:
       - tiles:/tiles:ro
     depends_on:

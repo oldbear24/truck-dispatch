@@ -1,6 +1,8 @@
 # Publishes the game image when a GitHub release is published. Name the
 # release tag like v0.1.0. It becomes image versions 0.1.0, 0.1 and latest.
-# Pre-releases do not move latest. The map images have their own workflow.
+# Pre-releases do not move latest. If the image passes the check with the
+# Coolify setup, it also becomes "stable", which is what servers use. The map
+# images have their own workflow.
 name: Release
 
 on:
@@ -14,6 +16,8 @@ permissions:
 jobs:
   image:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-qemu-action@v4
@@ -40,3 +44,9 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  stable:
+    needs: image
+    uses: ./.github/workflows/stable.yml
+    with:
+      version: ${{ needs.image.outputs.version }}
