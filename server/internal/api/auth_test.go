@@ -86,6 +86,12 @@ func (b *browser) want(status int, contains, method, path string, body any, head
 
 func (b *browser) trucks() []game.TruckView {
 	b.t.Helper()
+	return b.live().Trucks
+}
+
+// live returns the first live message, which holds the whole world.
+func (b *browser) live() liveMessage {
+	b.t.Helper()
 	conn, _, err := websocket.Dial(b.t.Context(), b.site.URL+"/api/live", &websocket.DialOptions{HTTPClient: &b.Client})
 	if err != nil {
 		b.t.Fatal(err)
@@ -95,7 +101,7 @@ func (b *browser) trucks() []game.TruckView {
 	if err := wsjson.Read(b.t.Context(), conn, &m); err != nil {
 		b.t.Fatal(err)
 	}
-	return m.Trucks
+	return m
 }
 
 func signUp(name, company, city string) account.SignUp {
@@ -132,6 +138,48 @@ func TestPlayersAndTheirTrucks(t *testing.T) {
 	if trip := bob.trucks()[0].Trip; trip == nil || trip.To != "kiel" {
 		t.Errorf("trip = %+v, want everyone to see it", trip)
 	}
+}
+
+func TestFreightAndMoney(t *testing.T) {
+	site, db := newSite(t)
+	anna, bob := newBrowser(t, site, "10.0.0.1"), newBrowser(t, site, "10.0.0.2")
+	anna.want(200, "", "POST", "/api/signup", signUp("anna", "Anna Trans", "prague"))
+	bob.want(200, "", "POST", "/api/signup", signUp("bob", "Bob Trans", "berlin"))
+	anna.want(200, "[]", "GET", "/api/market", nil) // the event worker does not run here
+
+	var id int64
+	if err := db.QueryRow(t.Context(), `INSERT INTO freight (from_city, to_city, cargo, tonnes, reward, meters, expires_at, due_at)
+		VALUES ('prague', 'kiel', 'steel', 24, 123400, 1000, now() + interval '1 hour', now() + interval '1 day') RETURNING id`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	anna.want(200, `"to":"kiel","cargo":"steel","tonnes":24,"reward":123400`, "GET", "/api/market", nil)
+
+	trucks := anna.trucks()
+	order := map[string]any{"truckId": trucks[0].ID, "freightId": id, "key": "00000000-0000-4000-8000-000000000001"}
+	bob.want(409, "waits in another city", "POST", "/api/trips", map[string]any{
+		"truckId": trucks[1].ID, "freightId": id, "key": "00000000-0000-4000-8000-000000000002"})
+	anna.want(200, `"income":123400,"penalty":0`, "POST", "/api/quotes", map[string]any{"truckId": trucks[0].ID, "freightId": id})
+	anna.want(200, "", "POST", "/api/trips", order)
+	anna.want(200, "", "POST", "/api/trips", order) // the answer to the first one got lost
+	anna.want(200, "[]", "GET", "/api/market", nil)
+
+	if trip := anna.trucks()[0].Trip; trip == nil || trip.Reward == nil || *trip.Reward != 123_400 || trip.DueAt == nil {
+		t.Errorf("own trip = %+v, want its reward and due time", trip)
+	}
+	if trip := bob.trucks()[0].Trip; trip == nil || trip.Cargo == nil || *trip.Cargo != "steel" || trip.Reward != nil || trip.DueAt != nil {
+		t.Errorf("trip of a rival = %+v, want the cargo without reward and due time", trip)
+	}
+
+	if _, err := db.Exec(t.Context(), `WITH t AS (INSERT INTO money_transaction (company_id, at, kind)
+			SELECT id, now(), 'trip_costs' FROM company WHERE name = 'Anna Trans' RETURNING id)
+		INSERT INTO ledger_entry SELECT t.id, e.account, e.amount FROM t, (VALUES ('cash', -1100000), ('fuel', 1100000)) AS e (account, amount)`); err != nil {
+		t.Fatal(err)
+	}
+	if a, b := anna.live().Balance, bob.live().Balance; a != -100_000 || b != 1_000_000 {
+		t.Errorf("balances = %d and %d, want each player's own", a, b)
+	}
+	anna.want(200, `{"balance":-100000,"transactions":[{`, "GET", "/api/finance", nil)
+	bob.want(200, `{"balance":1000000,"transactions":[{`, "GET", "/api/finance", nil)
 }
 
 func TestSessions(t *testing.T) {

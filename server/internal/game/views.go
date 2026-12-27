@@ -42,8 +42,8 @@ type TripView struct {
 	Segments   []SegmentView `json:"segments"`
 	Cargo      *string       `json:"cargo"` // null when empty
 	Tonnes     *int          `json:"tonnes"`
-	Reward     *sim.Money    `json:"reward"` // only the owner sees this and the due time
-	DueAt      *int64        `json:"dueAt"`
+	Reward     *sim.Money    `json:"reward"` // null when empty, and for other companies
+	DueAt      *int64        `json:"dueAt"`  // the same
 }
 
 type SegmentView struct {
@@ -78,11 +78,12 @@ func (g *Game) World(ctx context.Context) (WorldView, error) {
 	return w, err
 }
 
-// Trucks returns all trucks, or only the given ones.
-func (g *Game) Trucks(ctx context.Context, ids ...int64) ([]TruckView, error) {
+// Trucks returns all trucks, or only the given ones, as one company sees them:
+// what a trip pays and when it is due stays between customer and owner.
+func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckView, error) {
 	rows, err := g.db.Query(ctx, `
 		SELECT k.id, k.number, k.company_id, o.name, k.city_id, t.id, r.from_city, r.to_city, t.route_id, r.meters, t.departed_at, t.arrives_at,
-			f.cargo, f.tonnes, f.reward, f.due_at,
+			f.cargo, f.tonnes, CASE WHEN k.company_id = $2 THEN f.reward END, CASE WHEN k.company_id = $2 THEN f.due_at END,
 			(SELECT json_agg(json_build_object(
 					'kind', s.kind,
 					'startsAt', (extract(epoch FROM s.starts_at) * 1000)::bigint,
@@ -95,7 +96,7 @@ func (g *Game) Trucks(ctx context.Context, ids ...int64) ([]TruckView, error) {
 		LEFT JOIN route_cache r ON r.id = t.route_id
 		LEFT JOIN freight f ON f.id = t.freight_id
 		WHERE $1::bigint[] IS NULL OR k.id = ANY ($1)
-		ORDER BY k.id`, ids)
+		ORDER BY k.id`, ids, viewer)
 	if err != nil {
 		return nil, err
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -18,9 +19,15 @@ import (
 
 func TestMain(m *testing.M) { testdb.Main(m) }
 
-type fakeRouter struct{ drive time.Duration }
+type fakeRouter struct {
+	drive  time.Duration
+	island *routing.LonLat // no road leads there
+}
 
 func (f fakeRouter) Route(_ context.Context, from, to routing.LonLat, _ string) (routing.Route, error) {
+	if f.island != nil && (from == *f.island || to == *f.island) {
+		return routing.Route{}, routing.ErrNoRoute
+	}
 	return routing.Route{Meters: 650_000, Drive: f.drive, Points: []routing.Point{{LonLat: from}, {LonLat: to, Drive: f.drive}}}, nil
 }
 
@@ -84,7 +91,7 @@ func (w *world) found(name, city string) (id int64) {
 // start creates the game server on a database, also after a "crash".
 func (w *world) start(db *pgxpool.Pool) {
 	w.t.Helper()
-	g, err := New(w.t.Context(), db, fakeRouter{drive}, Config{Now: w.clock.now})
+	g, err := New(w.t.Context(), db, fakeRouter{drive: drive}, Config{Now: w.clock.now})
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -113,7 +120,7 @@ func (w *world) dispatch(key string) {
 
 func (w *world) truck() TruckView {
 	w.t.Helper()
-	trucks, err := w.Trucks(w.t.Context(), 1)
+	trucks, err := w.Trucks(w.t.Context(), w.ours, 1)
 	if err != nil || len(trucks) != 1 {
 		w.t.Fatalf("trucks = %v, %v", trucks, err)
 	}
@@ -503,5 +510,21 @@ func TestMarketKeepsOffering(t *testing.T) {
 		if f.From == f.To || f.ExpiresAt <= w.clock.now().UnixMilli() || f.DueAt <= f.ExpiresAt {
 			t.Errorf("bad offer %+v", f)
 		}
+	}
+}
+
+func TestMarketSkipsPlacesWithoutRoads(t *testing.T) {
+	w := newWorld(t)
+	kiel := startCities[slices.IndexFunc(startCities, func(c City) bool { return c.ID == "kiel" })]
+	w.router = fakeRouter{drive: drive, island: &routing.LonLat{Lon: kiel.Lon, Lat: kiel.Lat}}
+	w.process(0)
+	if n := w.count(`SELECT count(*) FROM freight WHERE 'kiel' IN (from_city, to_city)`); n != 0 {
+		t.Errorf("%d offers for a place without a road", n)
+	}
+	if n, want := w.count(`SELECT count(*) FROM freight`), offersPerCity*(len(startCities)-1); n != want {
+		t.Errorf("%d offers, want all %d of the other cities", n, want)
+	}
+	if n := w.count(`SELECT count(*) FROM game_event WHERE attempts > 0`); n != 0 {
+		t.Errorf("%d events failed, want none", n)
 	}
 }

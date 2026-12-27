@@ -33,6 +33,11 @@ func book(ctx context.Context, tx pgx.Tx, companyID int64, at time.Time, kind st
 	return err
 }
 
+// Balance returns what a company has in the bank.
+func (g *Game) Balance(ctx context.Context, companyID int64) (sim.Money, error) {
+	return balance(ctx, g.db, companyID)
+}
+
 func balance(ctx context.Context, q querier, companyID int64) (sim.Money, error) {
 	var cents int64
 	err := q.QueryRow(ctx, `SELECT coalesce(sum(e.amount), 0)::bigint FROM money_transaction t

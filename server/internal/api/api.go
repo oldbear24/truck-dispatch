@@ -21,6 +21,7 @@ import (
 	"github.com/oldbear24/truck-dispatch/server/internal/account"
 	"github.com/oldbear24/truck-dispatch/server/internal/game"
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
 type Config struct {
@@ -52,6 +53,8 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/routes/{id}", s.signedIn(s.route))
 	mux.HandleFunc("POST /api/quotes", s.signedIn(s.quote))
 	mux.HandleFunc("POST /api/trips", s.signedIn(s.dispatch))
+	mux.HandleFunc("GET /api/market", s.signedIn(s.market))
+	mux.HandleFunc("GET /api/finance", s.signedIn(s.finance))
 	mux.HandleFunc("GET /api/live", s.signedIn(s.live))
 	mux.HandleFunc("/api/", http.NotFound)
 	mux.HandleFunc("GET /tiles/region.pmtiles", func(w http.ResponseWriter, r *http.Request) {
@@ -95,24 +98,30 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, _ account.Me) {
 }
 
 func (s *server) quote(w http.ResponseWriter, r *http.Request, me account.Me) {
-	var in struct {
-		TruckID int64  `json:"truckId"`
-		To      string `json:"to"`
-	}
+	var in game.Order
 	if !read(w, r, &in) {
 		return
 	}
-	q, err := s.game.Quote(r.Context(), me.Company.ID, in.TruckID, in.To)
+	q, err := s.game.Quote(r.Context(), me.Company.ID, in)
 	reply(w, r, q, err)
+}
+
+func (s *server) market(w http.ResponseWriter, r *http.Request, _ account.Me) {
+	offers, err := s.game.Market(r.Context())
+	reply(w, r, offers, err)
+}
+
+func (s *server) finance(w http.ResponseWriter, r *http.Request, me account.Me) {
+	f, err := s.game.Finance(r.Context(), me.Company.ID)
+	reply(w, r, f, err)
 }
 
 var uuid = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 
 func (s *server) dispatch(w http.ResponseWriter, r *http.Request, me account.Me) {
 	var in struct {
-		TruckID int64  `json:"truckId"`
-		To      string `json:"to"`
-		Key     string `json:"key"`
+		game.Order
+		Key string `json:"key"`
 	}
 	if !read(w, r, &in) {
 		return
@@ -121,18 +130,19 @@ func (s *server) dispatch(w http.ResponseWriter, r *http.Request, me account.Me)
 		problem(w, http.StatusBadRequest, "key must be a lowercase UUID")
 		return
 	}
-	err := s.game.Dispatch(r.Context(), me.Company.ID, in.TruckID, in.To, in.Key)
+	err := s.game.Dispatch(r.Context(), me.Company.ID, in.Order, in.Key)
 	reply(w, r, struct{}{}, err)
 }
 
 type liveMessage struct {
-	Now    int64            `json:"now"`
-	Trucks []game.TruckView `json:"trucks"`
+	Now     int64            `json:"now"`
+	Balance sim.Money        `json:"balance"` // of the player's own company
+	Trucks  []game.TruckView `json:"trucks"`
 }
 
 // live sends all trucks once, then each truck again whenever it changes. It
 // ends when the session does.
-func (s *server) live(w http.ResponseWriter, r *http.Request, _ account.Me) {
+func (s *server) live(w http.ResponseWriter, r *http.Request, me account.Me) {
 	conn, err := websocket.Accept(w, r, nil) // same origin only
 	if err != nil {
 		return
@@ -147,7 +157,7 @@ func (s *server) live(w http.ResponseWriter, r *http.Request, _ account.Me) {
 
 	var ids []int64 // none means all
 	for {
-		if err := s.sendTrucks(ctx, conn, ids); err != nil {
+		if err := s.sendTrucks(ctx, conn, me.Company.ID, ids); err != nil {
 			if ctx.Err() == nil {
 				slog.Warn("live connection", "error", err)
 			}
@@ -171,14 +181,18 @@ func (s *server) live(w http.ResponseWriter, r *http.Request, _ account.Me) {
 	}
 }
 
-func (s *server) sendTrucks(ctx context.Context, conn *websocket.Conn, ids []int64) error {
+func (s *server) sendTrucks(ctx context.Context, conn *websocket.Conn, companyID int64, ids []int64) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	trucks, err := s.game.Trucks(ctx, ids...)
+	trucks, err := s.game.Trucks(ctx, companyID, ids...)
 	if err != nil {
 		return err
 	}
-	return wsjson.Write(ctx, conn, liveMessage{Now: s.game.Now().UnixMilli(), Trucks: trucks})
+	balance, err := s.game.Balance(ctx, companyID)
+	if err != nil {
+		return err
+	}
+	return wsjson.Write(ctx, conn, liveMessage{Now: s.game.Now().UnixMilli(), Balance: balance, Trucks: trucks})
 }
 
 func pingWithin(ctx context.Context, conn *websocket.Conn, d time.Duration) error {
@@ -211,6 +225,9 @@ var statusOf = []struct {
 	{game.ErrBusy, http.StatusConflict},
 	{game.ErrSameCity, http.StatusConflict},
 	{game.ErrKeyUsed, http.StatusConflict},
+	{game.ErrFreightGone, http.StatusConflict},
+	{game.ErrFreightElsewhere, http.StatusConflict},
+	{game.ErrNoMoney, http.StatusConflict},
 	{routing.ErrNoRoute, http.StatusUnprocessableEntity},
 	{routing.ErrUnavailable, http.StatusServiceUnavailable},
 }

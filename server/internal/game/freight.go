@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
@@ -75,9 +77,15 @@ func (g *Game) tickMarket(ctx context.Context, tx pgx.Tx, p marketTickPayload) e
 	if open > 0 {
 		missing = min(missing, offersPerTick)
 	}
-	for range missing {
-		to := cities[g.rng.IntN(len(cities))]
+	for missing > 0 && len(cities) > 0 {
+		i := g.rng.IntN(len(cities))
+		to := cities[i]
 		r, err := g.route(ctx, p.City, to)
+		if errors.Is(err, routing.ErrNoRoute) {
+			// One place without a road must not close the whole market.
+			cities = slices.Delete(cities, i, i+1)
+			continue
+		}
 		if err != nil {
 			return fmt.Errorf("route for an offer from %s to %s: %w", p.City, to, err)
 		}
@@ -87,6 +95,7 @@ func (g *Game) tickMarket(ctx context.Context, tx pgx.Tx, p marketTickPayload) e
 			now.Add(g.clock.Real(o.OpenFor)), now.Add(g.clock.Real(o.DueIn))); err != nil {
 			return err
 		}
+		missing--
 	}
 	return schedule(ctx, tx, now.Add(g.clock.Real(marketInterval)), marketTick, p)
 }
