@@ -171,7 +171,7 @@ const untilThen = 0
 func live(m *market, home int, p player, days int, wishes ...wish) *firm {
 	saves := days == untilThen
 	const day = 24 * sim.DefaultSpeed * float64(time.Hour)
-	f := &firm{market: m, cash: sim.StartCapital}
+	f := &firm{market: m, cash: sim.StartCapital, lowest: sim.StartCapital}
 	f.add(home, sim.ModelByID("bozena"))
 	if saves {
 		days = 90
@@ -276,10 +276,10 @@ func TestGrowth(t *testing.T) {
 		for _, w := range []wish{rovina, {"bozena", false}} {
 			firms := inFirms(p, 30, w)
 			two, poor := middle(firms, worth)
-			lowest, _ := middle(firms, func(f *firm) sim.Money { return f.lowest / sim.Euro })
+			lowest := slices.MinFunc(firms, func(a, b *firm) int { return cmp.Compare(a.lowest, b.lowest) }).lowest / sim.Euro
 			km, _ := middle(firms, func(f *firm) int64 { return f.trucks[0].meters / 1000 / 30 })
 			when, _ := middle(firms, realDays(0))
-			t.Logf("%-8s player, after 30 real days: %d EUR with one truck, %d EUR with a second one (%s, leased %v) from day %.1f. The poorest tenth has %d EUR or less. The account was never below %d EUR. A truck drives %d km in a real day",
+			t.Logf("%-8s player, after 30 real days: %d EUR with one truck, %d EUR with a second one (%s, leased %v) from day %.1f. The poorest tenth has %d EUR or less. The lowest balance of all was %d EUR. A truck drives %d km in a real day",
 				p.name, alone, two, w.model, w.isLeased, when, poor, lowest, km)
 			if two < alone+alone/10 && p.name != "seldom" || two < alone {
 				t.Errorf("%s: a second truck does not pay off", p.name)
