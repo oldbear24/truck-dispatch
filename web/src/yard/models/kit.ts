@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, LatheGeometry, Matrix4,
+  BoxGeometry, BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, LatheGeometry, LineSegments, Matrix4,
   Mesh, type Object3D, Points, Shape, Uint8BufferAttribute, Vector2, Vector3,
 } from 'three';
 import { halo, pool, solid } from './materials';
@@ -16,6 +16,8 @@ export interface Look {
   dirt?: number;
   /** How easily rust shows on it when the model is worn. */
   rust?: number;
+  /** Neither snow nor rain reaches it. Only for models without wear. */
+  isDry?: boolean;
   /** Colour of the light it gives when the lamps are on. */
   glow?: string;
   glowPower?: number;
@@ -45,8 +47,8 @@ export class Builder {
   private matrix = new Matrix4();
   private warp?: (p: Vector3) => void;
 
-  /** `wear` goes from 0 for clean and new to 1 for dirty and rusty. */
-  constructor(private wear = 0) {}
+  /** `wear` goes from 0 for clean and new to 1 for dirty and rusty. A dry model has no snow on it. */
+  constructor(private wear = 0, private isDry = false) {}
 
   /** How many corners there are so far. */
   get corners(): number {
@@ -67,7 +69,7 @@ export class Builder {
     const start = this.corners;
     const c = linear(colour);
     const g = linear(look.glow ?? '#000000');
-    const surface = [look.gloss ?? 0.15, look.metal ?? 0, this.wear * (look.dirt ?? 1), this.wear * (look.rust ?? 0)].map((v) => Math.round(v * 255));
+    const surface = [look.gloss ?? 0.15, look.metal ?? 0, this.wear * (look.dirt ?? 1), this.wear ? this.wear * (look.rust ?? 0) : Number(this.isDry || look.isDry || false)].map((v) => Math.round(v * 255));
     const glow = [...g, look.glow ? (look.glowPower ?? 1) : 0].map((v) => Math.round(v * 255));
     for (let i = 0; i < position.count; i++) {
       this.position.push(position.getX(i), position.getY(i), position.getZ(i));
@@ -235,6 +237,6 @@ export function arc([x, y]: Point, radius: number, from: number, to: number, ste
 /** Frees the shapes that a model holds on the graphics card. */
 export function freeShapes(model: Object3D): void {
   model.traverse((part) => {
-    if (part instanceof Mesh || part instanceof Points) part.geometry.dispose();
+    if (part instanceof Mesh || part instanceof Points || part instanceof LineSegments) part.geometry.dispose();
   });
 }

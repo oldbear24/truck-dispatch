@@ -93,6 +93,23 @@ describe('vehicles', () => {
     expect(shapeOf(parts()[0]!)).toBe(shapeOf(parts()[2]!));
   });
 
+  it('wear fairy lights at Christmas, which shine while they are parked', () => {
+    const { vehicles, parts } = setup();
+    vehicles.setPlaces(at([1, 0], [9, 4]), models, false);
+    const before = parts().map((part) => part.children.length);
+    expect(vehicles.setChristmas(true)).toBe(true);
+    expect(vehicles.setChristmas(true)).toBe(false);
+    const [, trailer, van] = parts();
+    for (const part of [trailer!, van!]) {
+      expect(part.children.at(-1)!.visible).toBe(true);
+      expect((part.children[0] as Mesh).material).toBe(parked);
+      expect((part.children.at(-1)!.children[0] as Mesh).material).toBe(solid);
+    }
+    vehicles.setChristmas(false);
+    expect(parts().map((part) => part.children.length)).toEqual(before);
+    expect(parts()[1]!.position.x).toBe(parking[0]!.x);
+  });
+
   it('get a new look where they stand', () => {
     const { vehicles, parts } = setup();
     vehicles.setPlaces(at([1, 2]), models, false);

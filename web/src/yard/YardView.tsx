@@ -2,7 +2,8 @@ import { type CSSProperties, memo, type PointerEvent, useEffect, useMemo, useRef
 import { useSize } from '../hooks/useSize';
 import { bedFor } from './dog';
 import { dogOutline, type Free, frameFor, limitTurn, type Outline, signSpot, turned, vehicleOutline } from './framing';
-import { css, hourOf, lightAt } from './light';
+import { css, hourOf, type Light } from './light';
+import { lightFor, type Outside, outsideText, weatherOf } from './outside';
 import { dogName, dogText, homeText, park, type Places, samePlaces, waiting, waitingText } from './places';
 import { type Bed, beds, parking } from './plan';
 import { Still, stillDog, stillOutline, stillSign } from './Still';
@@ -19,6 +20,9 @@ interface Props {
   free?: Free;
   /** Set this while the yard is hidden. Nothing is drawn then, and it is back at once afterwards. */
   isPaused?: boolean;
+  /** The time of the year and the weather. Without it, the yard looks like on a clear day in spring or summer. */
+  outside?: Outside;
+  isChristmas?: boolean;
   /** The player can give the dog another name. */
   dog?: string;
   onSelectTruck?: (id: number) => void;
@@ -33,6 +37,8 @@ interface Props {
  * A vehicle needs only an id, a number and whether it is at home. It can also say what it is and how it looks:
  *
  *     { id: 7, number: 4, isHome: true, kind: 'van', name: 'Flea', look: { paint: '#5f9fc4', wear: 0.4 } }
+ *
+ * The time of the year is one more property, such as outside={{ season: 'winter', snow: 0.8, snowfall: 0.3 }}.
  */
 export const YardView = memo(Yard, (old, now) => old.isPaused === true && now.isPaused === true);
 
@@ -43,13 +49,15 @@ const steps: Record<string, { around: number; above: number }> = {
   ArrowLeft: { around: 6, above: 0 }, ArrowRight: { around: -6, above: 0 }, ArrowUp: { around: 0, above: 3 }, ArrowDown: { around: 0, above: -3 },
 };
 
-function Yard({ gameTime, trucks, free, isPaused = false, dog = dogName, onSelectTruck }: Props) {
+function Yard({ gameTime, trucks, free, isPaused = false, outside, isChristmas = false, dog = dogName, onSelectTruck }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const measured = useSize(box);
   const size = measured?.width && measured.height ? measured : null;
   const isHidden = useSyncExternalStore(onVisibility, () => document.hidden);
-  const light = lightAt(hourOf(gameTime));
+  const light = lightFor(hourOf(gameTime), outside);
+  const weather = weatherOf(outside);
+  const season = outside?.season;
 
   const kept = useRef<Places>(new Map());
   const parkedNow = park(kept.current, trucks);
@@ -69,7 +77,7 @@ function Yard({ gameTime, trucks, free, isPaused = false, dog = dogName, onSelec
 
   /** Who can be clicked now. Those who move cannot. */
   const [still, setStill] = useState<{ places: Places; bed: Bed | null }>({ places, bed });
-  const { shown, pet } = useScene({ host, picture: size && frame && { size, frame, light, places, models, bed }, isActive: !isPaused && !isHidden, onStill: setStill });
+  const { shown, pet } = useScene({ host, picture: size && frame && { size, frame, light, places, models, bed, season, isChristmas, weather }, isActive: !isPaused && !isHidden, onStill: setStill });
   const is3d = shown === '3d';
   const area: Free = { left, top, right, bottom };
   const isReady = size && frame && shown !== 'nothing';
@@ -117,8 +125,8 @@ function Yard({ gameTime, trucks, free, isPaused = false, dog = dogName, onSelec
         },
       })}>
       <div ref={host} className="yard-scene" aria-hidden="true" />
-      {size && !is3d && <Still free={area} size={size} light={light} places={places} models={models} bed={bed} />}
-      <p className="sr-only">{homeText(trucks, places)} {dogText(dog, bed)}</p>
+      {size && !is3d && <Still free={area} size={size} light={light} places={places} models={models} bed={bed} season={season} isChristmas={isChristmas} weather={weather} />}
+      <p className="sr-only">{homeText(trucks, places)} {dogText(dog, bed)} {outsideText(outside, isChristmas)}</p>
       {signs.map(({ kind, count, at: [x, y] }) => <p key={kind} className="yard-sign" aria-hidden="true" style={{ left: x, top: y }}>{waitingText(count, kind)}</p>)}
       {isReady && dogBed && <DogMark place={is3d ? dogOutline(frame, size, beds[dogBed]) : stillDog(area, dogBed)} dog={dog} onPet={pet} />}
       {marks.map(({ vehicle, outline, name }) => (
@@ -169,7 +177,7 @@ function DogMark({ place, dog, onPet }: { place: Outline; dog: string; onPet: ()
   );
 }
 
-const ground = ({ sky, horizon, above }: ReturnType<typeof lightAt>) =>
+const ground = ({ sky, horizon, above }: Light) =>
   `linear-gradient(${css(sky)}, ${css(horizon)} 45%, ${css(above, [0.2, 0.25, 0.3], 0.7)} 60%)`;
 
 function onVisibility(onChange: () => void): () => void {

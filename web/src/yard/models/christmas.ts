@@ -1,0 +1,71 @@
+import type { Group } from 'three';
+import { type Kind, yard } from '../plan';
+import { Builder, type Vec } from './kit';
+import { matt } from './props';
+
+// Christmas lights. By day they are only small coloured lamps.
+
+const colours = ['#ff4d3d', '#ffc23d', '#4fc26b', '#4a9dff', '#ff8ad0'];
+
+/** A string of lamps between two points, which hangs through a little. */
+function string(b: Builder, from: Vec, to: Vec, sag: number, start = 0, size = 0.15): void {
+  const length = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+  const count = Math.max(1, Math.round(length / 0.95));
+  for (let i = 0; i < count; i++) {
+    const t = (i + 0.5) / count;
+    const at = from.map((v, axis) => v + (to[axis]! - v) * t) as Vec;
+    at[1] -= sag * 4 * t * (1 - t);
+    const colour = colours[(start + i) % colours.length]!;
+    b.box([size, size, size], at, colour, { gloss: 0.6, glow: colour, isDry: true }, { y: 45 });
+    b.lamp([at[0], at[1] + size / 2, at[2]], 0.75, colour);
+  }
+}
+
+/** Lights along the wall and the kennel, and a tree in the empty corner of the yard. */
+export function addChristmas(b: Builder): void {
+  const { half, gate } = yard;
+  const [x, z] = [half.x - 0.3, half.z - 0.3];
+  const runs = [[[-x, z], [-x, -z]], [[-x, -z], [x, -z]], [[x, -z], [x, z]], [[x, z], [gate.to, z]], [[gate.from, z], [-x, z]]] as const;
+  runs.forEach(([[x1, z1], [x2, z2]], run) => {
+    // As far apart as the posts of the wall
+    const spans = Math.round(Math.hypot(x2 - x1, z2 - z1) / 4.6);
+    for (let i = 0; i < spans; i++) {
+      const at = (k: number): Vec => [x1 + ((x2 - x1) * k) / spans, 2.5, z1 + ((z2 - z1) * k) / spans];
+      string(b, at(i), at(i + 1), 0.2, run + i * 2);
+    }
+  });
+  string(b, [gate.from, 3.3, z], [gate.to, 3.3, z], -1.7, 3); // an arch over the gate, high enough for trucks
+  addTree(b, [19.4, 0, -12.6]);
+}
+
+function addTree(b: Builder, [x, y, z]: Vec): void {
+  b.rod(0.3, 0.8, [x, y + 0.4, z], 'y', '#6b4a30', matt, 8);
+  const layers = [[2.1, 2.4, 0.7], [1.65, 2.2, 2.1], [1.15, 2, 3.5]] as const;
+  layers.forEach(([r, h, at], layer) => {
+    b.rod(r, h, [x, y + at + h / 2, z], 'y', '#3f7a4a', matt, 9, 0.06);
+    const count = 11 - layer * 3;
+    for (let i = 0; i < count; i++) {
+      const turn = (i / count) * Math.PI * 2 + layer;
+      const spot: Vec = [x + Math.cos(turn) * r * 0.94, y + at + 0.1 + (i % 2) * 0.12, z + Math.sin(turn) * r * 0.94];
+      const colour = colours[(i + layer) % colours.length]!;
+      b.ball([0.26, 0.26, 0.26], spot, colour, { gloss: 0.8, glow: colour, isDry: true });
+      b.lamp(spot, 0.9, colour);
+    }
+  });
+  const star: Vec = [x, y + 5.5, z];
+  for (const z45 of [0, 45]) b.box([0.5, 0.5, 0.12], star, '#ffd257', { gloss: 0.6, glow: '#ffd257', isDry: true }, { z: z45, y: -26 });
+  b.lamp([x, y + 5.75, z], 2.4, '#ffd48a');
+  b.lightOnGround([x, z], [9, 9], '#ffc879', 0.4);
+}
+
+/** Lights around the roof of a vehicle. They also shine while it is parked. */
+export function createFairyLights(kind: Kind): Group {
+  const b = new Builder();
+  if (kind === 'van') {
+    for (const side of [0.78, -0.78]) string(b, [-1.95, 1.93, side], [1.2, 1.93, side], 0, side > 0 ? 0 : 2, 0.12);
+  } else {
+    for (const side of [1.29, -1.29]) string(b, [-6, 3.62, side], [3.2, 3.62, side], 0, side > 0 ? 0 : 2);
+    string(b, [-6.15, 3.7, -1.2], [-6.15, 3.7, 1.2], 0, 1);
+  }
+  return b.build();
+}

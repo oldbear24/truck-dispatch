@@ -1,11 +1,12 @@
 import { Group, type Mesh } from 'three';
+import { createFairyLights } from '../models/christmas';
 import { freeShapes } from '../models/kit';
 import { parked, solid } from '../models/materials';
 import { createTractor } from '../models/tractor';
 import { createTrailer } from '../models/trailer';
 import { createVan } from '../models/van';
 import { type Places, samePlaces } from '../places';
-import { parking } from '../plan';
+import { type Kind, parking } from '../plan';
 import type { Model, Models } from '../vehicle';
 import { comingHome, leavingHome, type PartPlace, secondsIn, secondsOut } from './drive';
 
@@ -33,6 +34,8 @@ export class Vehicles {
   private places: Places = new Map();
   private moves: Move[] = [];
   private seconds = 0;
+  /** One string of lights for each kind, which all vehicles share. Empty when it is not Christmas. */
+  private fairyLights = new Map<Kind, Group>();
 
   constructor(private onParked: (places: Places) => void) {}
 
@@ -49,6 +52,20 @@ export class Vehicles {
   prepare(model: Model): void {
     const key = keyOf(model);
     if (!this.shapes.has(key)) this.shapes.set(key, build(model));
+  }
+
+  /** Hangs lights on all vehicles, or takes them down. Returns false when they are already as they should be. */
+  setChristmas(isChristmas: boolean): boolean {
+    if (isChristmas === this.fairyLights.size > 0) return false;
+    if (isChristmas) for (const kind of ['truck', 'van'] as const) this.fairyLights.set(kind, createFairyLights(kind));
+    else this.freeFairyLights();
+    for (const [id, { parts }] of [...this.shown]) this.repaint(id, parts);
+    return true;
+  }
+
+  private freeFairyLights(): void {
+    for (const lights of this.fairyLights.values()) freeShapes(lights);
+    this.fairyLights.clear();
   }
 
   /** Returns false when nothing has changed. */
@@ -99,6 +116,7 @@ export class Vehicles {
   dispose(): void {
     for (const parts of this.shapes.values()) parts.forEach(freeShapes);
     this.shapes.clear();
+    this.freeFairyLights();
   }
 
   private park(id: number, place: number): void {
@@ -120,6 +138,8 @@ export class Vehicles {
     this.prepare(model);
     const key = keyOf(model);
     const parts = this.shapes.get(key)!.map((part) => part.clone());
+    const lights = this.fairyLights.get(model.kind)?.clone();
+    if (lights) parts.at(-1)!.add(lights);
     this.shown.set(id, { key, parts });
     this.group.add(...parts);
     return parts;
@@ -153,9 +173,10 @@ function put(part: Group, { x, z, turn, above = 0, nod = 0 }: PartPlace): void {
   part.rotation.set(0, (turn * Math.PI) / 180, (nod * Math.PI) / 180);
 }
 
-/** Parked vehicles are dark at night. The first part of a model is its body, and the rest is the light around its lamps. */
+/** Parked vehicles are dark at night. The first part of a model is its body, and the rest is the light around its lamps. Only fairy
+ * lights, which are a group of their own, always shine. */
 function switchLights(model: Group, isOn: boolean): void {
-  const [body, ...glow] = model.children as Mesh[];
-  body!.material = isOn ? solid : parked;
-  for (const part of glow) part.visible = isOn;
+  const [body, ...glow] = model.children;
+  (body as Mesh).material = isOn ? solid : parked;
+  for (const part of glow) part.visible = isOn || part instanceof Group;
 }

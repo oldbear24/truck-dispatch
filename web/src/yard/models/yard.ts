@@ -1,13 +1,15 @@
 import type { Group } from 'three';
+import type { Nature } from '../outside';
 import { beds, type Kind, rows, yard } from '../plan';
+import { addChristmas } from './christmas';
 import { Builder, type Point } from './kit';
-import { bollard, lampPost, matt } from './props';
+import { bollard, lampPost, leavesAround, matt } from './props';
 
 const paint = '#f4f6f7';
 const { half, gate } = yard;
 
 /** The yard inside its wall, as it is rented: without any building. */
-export function createYard(): Group {
+export function createYard(nature: Nature, isChristmas = false): Group {
   const b = new Builder();
   addGround(b);
   addParking(b, 'truck');
@@ -17,7 +19,16 @@ export function createYard(): Group {
   addKennel(b);
   addBlanket(b);
   for (const { x, z, turn } of yard.lamps) lampPost(b, [x, 0, z], turn);
+  if (nature.fallen) addLeaves(b, nature);
+  if (isChristmas) addChristmas(b);
   return b.build();
+}
+
+/** The wind has blown the leaves into the corners. */
+function addLeaves(b: Builder, nature: Nature): void {
+  for (const [x, z, reach, count] of [[-21.4, -14.8, 2, 40], [21, -14.6, 2.2, 42], [-6, -15.6, 1.4, 20], [9, -15.8, 1.2, 16], [22, 3, 1.3, 18], [-22.4, 1, 1, 12], [11, 14.8, 1.3, 18], [3, -6, 5, 16]] as const) {
+    leavesAround(b, [x, 0.004, z], reach, count, nature);
+  }
 }
 
 function addGround(b: Builder): void {
@@ -56,7 +67,7 @@ function addKennel(b: Builder): void {
   const [wide, high, back, front, wood] = [1.5, 1.14, -1.2, 0.62, '#a8713d'];
   const deep = front - back;
   b.place([x, 0, z], { y: turn }, () => {
-    b.box([deep, 0.05, wide], [(front + back) / 2, 0, 0], '#5b3f27', matt);
+    b.box([deep, 0.05, wide], [(front + back) / 2, 0, 0], '#5b3f27', { ...matt, isDry: true });
     for (const side of [1, -1]) b.box([deep, high, 0.08], [(front + back) / 2, 0, (side * wide) / 2], wood, matt);
     b.box([0.08, high, wide], [back, 0, 0], '#4a3220', matt);
     for (const side of [1, -1]) b.box([0.08, high, 0.2], [front, 0, side * 0.65], '#c08a52', matt);
@@ -75,8 +86,8 @@ function addKennel(b: Builder): void {
 function addBlanket(b: Builder): void {
   const { x, z, turn } = beds.blanket;
   b.place([x + 0.1, 0, z + 0.1], { y: turn + 5 }, () => {
-    b.box([2.5, 0.05, 1.5], [0, 0, 0], '#35608f', matt);
-    for (const at of [-1.05, -0.85, 0.85, 1.05]) b.box([0.09, 0.056, 1.5], [at, 0, 0], '#f1e6cf', matt);
+    b.box([2.5, 0.05, 1.5], [0, 0, 0], '#35608f', { ...matt, isDry: true });
+    for (const at of [-1.05, -0.85, 0.85, 1.05]) b.box([0.09, 0.056, 1.5], [at, 0, 0], '#f1e6cf', { ...matt, isDry: true });
   });
 }
 
@@ -91,8 +102,8 @@ function addWall(b: Builder): void {
 
 function brickWall(b: Builder, length: number): void {
   b.box([length, 2.1, 0.3], [length / 2, -0.05, 0], '#b0644a', matt);
-  b.box([length, 0.5, 0.36], [length / 2, -0.05, 0], '#8b4a38', matt);
-  for (const y of [0.85, 1.35]) b.box([length, 0.05, 0.32], [length / 2, y, 0], '#c98a70', matt);
+  b.box([length, 0.5, 0.36], [length / 2, -0.05, 0], '#8b4a38', { ...matt, isDry: true }); // too narrow for snow
+  for (const y of [0.85, 1.35]) b.box([length, 0.05, 0.32], [length / 2, y, 0], '#c98a70', { ...matt, isDry: true });
   b.box([length, 0.14, 0.5], [length / 2, 2.05, 0], '#cfc6b8', matt);
   const posts = Math.round(length / 4.6);
   for (let i = 0; i <= posts; i++) {

@@ -47,7 +47,7 @@ export interface Dog { mesh: Mesh; pose: (now: DogPose) => void }
 
 /** The dog as one mesh, so that he costs one draw call. A new pose writes his few corners again. */
 export function createDog(): Dog {
-  const b = new Builder();
+  const b = new Builder(0, true);
   const ends: number[] = [];
   for (const add of [parts.body, parts.head, parts.tail, parts.leg, parts.leg, parts.leg, parts.leg]) {
     add(b);

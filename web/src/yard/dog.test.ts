@@ -68,7 +68,7 @@ it('does nothing when there is nothing to do', () => {
 
 it('sleeps nearly always', () => {
   for (let i = 0; i < 40; i++) {
-    expect(pauseBefore(i, false)).toBeGreaterThanOrEqual(60);
+    expect(pauseBefore(i, false)).toBeGreaterThanOrEqual(120);
     expect(pauseBefore(i, true)).toBeLessThan(10);
   }
 });
