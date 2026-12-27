@@ -1,0 +1,300 @@
+package game
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/routing"
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+)
+
+// LegView is one drive of a trip, from place to place. The places are null for
+// a trip or booking from before version 0.6.0, which goes from city to city.
+type LegView struct {
+	FromPlace *string `json:"fromPlace"`
+	ToPlace   *string `json:"toPlace"`
+	RouteID   string  `json:"routeId"`
+	Meters    int64   `json:"meters"`
+	Loaded    bool    `json:"loaded"` // carries freight
+}
+
+// leg is a stored road, and also a drive along it. Players do not learn the
+// road id, because it counts up.
+type leg struct {
+	LegView
+	RoadID  int64 `json:"roadId"`
+	DriveMs int64 `json:"driveMs"`
+}
+
+func (l leg) work() sim.Leg {
+	w := sim.Leg{Drive: time.Duration(l.DriveMs) * time.Millisecond}
+	if l.Loaded {
+		w.Load, w.Unload = handlingTime, handlingTime
+	}
+	return w
+}
+
+// legJSON builds a leg from route_cache r. What it carries comes behind it.
+const legJSON = `json_build_object('fromPlace', r.from_place, 'toPlace', r.to_place, 'routeId', r.public_id, 'meters', r.meters,
+	'roadId', r.id, 'driveMs', r.drive_ms, 'loaded', `
+
+// way is a road that somebody may need, between two places.
+type way struct{ from, to string }
+
+// knownRoad reads a stored road. Without one, it returns pgx.ErrNoRows.
+func knownRoad(ctx context.Context, q querier, w way) (leg, error) {
+	l := leg{LegView: LegView{FromPlace: &w.from, ToPlace: &w.to}}
+	err := q.QueryRow(ctx, `SELECT id, public_id::text, meters, drive_ms FROM route_cache
+		WHERE from_place = $1 AND to_place = $2 AND vehicle_class = $3`, w.from, w.to, routing.Artic40).
+		Scan(&l.RoadID, &l.RouteID, &l.Meters, &l.DriveMs)
+	return l, err
+}
+
+// road returns a stored road, asking the routing engine only the first time. It
+// runs outside any transaction because that call can take seconds.
+func (g *Game) road(ctx context.Context, w way) (leg, error) {
+	if l, err := knownRoad(ctx, g.db, w); !errors.Is(err, pgx.ErrNoRows) {
+		return l, err
+	}
+	if g.isClosed(w) {
+		return leg{}, routing.ErrNoRoute
+	}
+	var from, to string
+	var a, b routing.LonLat
+	err := g.db.QueryRow(ctx, `SELECT a.city_id, a.lon, a.lat, b.city_id, b.lon, b.lat FROM place a, place b WHERE a.id = $1 AND b.id = $2`, w.from, w.to).
+		Scan(&from, &a.Lon, &a.Lat, &to, &b.Lon, &b.Lat)
+	if err != nil {
+		return leg{}, fmt.Errorf("road from %s to %s: %w", w.from, w.to, err)
+	}
+	found, err := g.router.Route(ctx, a, b, routing.Artic40)
+	if errors.Is(err, routing.ErrNoRoute) {
+		g.closed.Store(w, true)
+	}
+	if err != nil {
+		return leg{}, err
+	}
+	if _, err := g.db.Exec(ctx, `INSERT INTO route_cache (from_city, to_city, from_place, to_place, vehicle_class, meters, drive_ms, points)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING`,
+		from, to, w.from, w.to, routing.Artic40, found.Meters, found.Drive.Milliseconds(), found.Points); err != nil {
+		return leg{}, err
+	}
+	return knownRoad(ctx, g.db, w) // somebody else may have stored it first
+}
+
+// isClosed reports whether the routing engine said that there is no such road.
+// That is forgotten when the server stops, because the next map may have one.
+func (g *Game) isClosed(w way) bool {
+	_, closed := g.closed.Load(w)
+	return closed
+}
+
+// emptyRoad returns the road to a city for a truck without freight. It leads to
+// the main place, because the next load is probably there. Everybody may know
+// which one that is. A choice by the offers in that city would tell the player
+// about a market that he cannot see. If there is no road to the main place, or
+// the routing engine does not answer, the next best place has to do.
+func (g *Game) emptyRoad(ctx context.Context, from, city string) (leg, error) {
+	t := g.atlas[city]
+	if t == nil || len(t.places) == 0 {
+		return leg{}, fmt.Errorf("city: %w", ErrNotFound)
+	}
+	failure := routing.ErrNoRoute
+	for _, to := range t.places {
+		w := way{from, to.ID}
+		l, err := knownRoad(ctx, g.db, w)
+		if errors.Is(err, pgx.ErrNoRows) && !errors.Is(failure, routing.ErrUnavailable) {
+			l, err = g.road(ctx, w)
+		}
+		switch {
+		case errors.Is(err, routing.ErrUnavailable):
+			failure = err
+		case errors.Is(err, routing.ErrNoRoute), errors.Is(err, pgx.ErrNoRows):
+		default:
+			return l, err
+		}
+	}
+	return leg{}, failure
+}
+
+// firstWays lists the roads that the market of a city needs before the others:
+// one for every cargo that it sends to every other city, the nearest first.
+// Loads start at different places from city to city, so that all are in use.
+//
+// It must not depend on anything secret. Otherwise players could learn it from
+// what is known first, for example by how long an answer takes.
+func (g *Game) firstWays(city string) (ways []way) {
+	for turn, other := range g.atlas[city].others {
+		var served []sim.Road
+		for _, id := range g.atlas[city].sends {
+			if slices.ContainsFunc(served, func(r sim.Road) bool { return sim.CargoByID(id).Carries(r.From, r.To) }) {
+				continue
+			}
+			from, to := g.atlas.suitable(city, id), g.atlas.suitable(other, id)
+			for i := range len(from) * len(to) {
+				a, b := from[(turn+i)%len(from)], to[(turn+i/len(from))%len(to)]
+				if w := (way{a.ID, b.ID}); !g.isClosed(w) {
+					ways, served = append(ways, w), append(served, sim.Road{From: a.rules(), To: b.rules()})
+					break
+				}
+			}
+		}
+	}
+	return ways
+}
+
+// roadPlan learns all roads that freight can use, while the game goes on. That
+// takes many minutes on a small server, so the most useful roads come first.
+type roadPlan struct {
+	g        *Game
+	cities   []string // in the order in which their markets open
+	known    map[way]bool
+	open     map[string]bool // cities that have all offers
+	queue    []way
+	failures map[way]int
+	learned  int
+}
+
+const setBack = 100 // places in the queue, after every failure
+
+func (g *Game) newRoadPlan(ctx context.Context) (*roadPlan, error) {
+	rows, err := g.db.Query(ctx, `SELECT from_place, to_place FROM route_cache WHERE vehicle_class = $1 AND from_place IS NOT NULL`, routing.Artic40)
+	if err != nil {
+		return nil, err
+	}
+	p := &roadPlan{g: g, known: map[way]bool{}, open: map[string]bool{}, failures: map[way]int{}}
+	var w way
+	if _, err := pgx.ForEachRow(rows, []any{&w.from, &w.to}, func() error { p.known[w] = true; return nil }); err != nil {
+		return nil, err
+	}
+	for city := range g.atlas {
+		p.cities = append(p.cities, city)
+		p.open[city] = p.isReady(city)
+	}
+	// A random order, because the numbers of the offers would tell how many
+	// there are in the next city.
+	slices.Sort(p.cities)
+	g.rng.Shuffle(len(p.cities), func(i, j int) { p.cities[i], p.cities[j] = p.cities[j], p.cities[i] })
+	return p, nil
+}
+
+func (p *roadPlan) isReady(city string) bool {
+	return !slices.ContainsFunc(p.g.firstWays(city), func(w way) bool { return !p.known[w] })
+}
+
+// missing lists the roads to learn: first those that the markets need, one
+// after the other for each city, then the short ones within the cities, so that
+// every load can be reached, and then the rest, which brings variety.
+func (p *roadPlan) missing() (queue []way) {
+	a, seen := p.g.atlas, map[way]bool{}
+	add := func(w way) {
+		if !p.known[w] && !seen[w] && !p.g.isClosed(w) {
+			queue, seen[w] = append(queue, w), true
+		}
+	}
+	first := map[string][]way{}
+	longest := 0
+	for _, city := range p.cities {
+		first[city] = p.g.firstWays(city)
+		longest = max(longest, len(first[city]))
+	}
+	for i := range longest {
+		for _, city := range p.cities {
+			if i < len(first[city]) {
+				add(first[city][i])
+			}
+		}
+	}
+	for _, city := range p.cities {
+		for _, from := range a[city].places {
+			for _, to := range a[city].places {
+				if from.ID != to.ID && slices.ContainsFunc(a[city].sends, func(id string) bool { return sim.CargoByID(id).Suits(to.Kind) }) {
+					add(way{from.ID, to.ID})
+				}
+			}
+		}
+	}
+	for i := range len(p.cities) - 1 {
+		for _, city := range p.cities {
+			for _, from := range a[city].places {
+				for _, to := range a[a[city].others[i]].places {
+					if a.useful(city, from, to) {
+						add(way{from.ID, to.ID})
+					}
+				}
+			}
+		}
+	}
+	// One road that always fails must not hold up the others.
+	at := make(map[way]int, len(queue))
+	for i, w := range queue {
+		at[w] = i + setBack*p.failures[w]
+	}
+	slices.SortStableFunc(queue, func(x, y way) int { return at[x] - at[y] })
+	return queue
+}
+
+// step learns one road and puts the offers on the market that it makes possible.
+// It returns false when there is nothing left to do.
+func (p *roadPlan) step(ctx context.Context) (bool, error) {
+	for _, city := range p.cities {
+		if !p.open[city] && p.isReady(city) {
+			if err := p.g.stock(ctx, city, true); err != nil {
+				return true, err
+			}
+			p.open[city] = true
+		}
+	}
+	if len(p.queue) == 0 {
+		if p.queue = p.missing(); len(p.queue) == 0 {
+			return false, nil
+		}
+	}
+	w := p.queue[0]
+	p.queue = p.queue[1:]
+	switch _, err := p.g.road(ctx, w); {
+	case errors.Is(err, routing.ErrNoRoute):
+		p.queue = nil // another road has to serve the same cargo
+		return true, nil
+	case err != nil:
+		p.failures[w]++
+		p.queue = nil
+		return true, fmt.Errorf("road from %s to %s: %w", w.from, w.to, err)
+	}
+	p.known[w] = true
+	p.learned++
+	if city := p.g.atlas.cityOf(w.from); !p.open[city] {
+		return true, p.g.stock(ctx, city, false)
+	}
+	return true, nil
+}
+
+// LearnRoads works through the plan until every road is known or ctx ends.
+func (g *Game) LearnRoads(ctx context.Context) {
+	started := time.Now()
+	var plan *roadPlan
+	for more := true; more && ctx.Err() == nil; {
+		var err error
+		if plan == nil {
+			plan, err = g.newRoadPlan(ctx)
+		}
+		if err == nil {
+			more, err = plan.step(ctx)
+		}
+		if err != nil && ctx.Err() == nil {
+			slog.Warn("plan roads", "error", err)
+			select {
+			case <-ctx.Done():
+			case <-time.After(retryDelay):
+			}
+		}
+	}
+	if ctx.Err() == nil && plan.learned > 0 {
+		slog.Info("all roads are known", "new", plan.learned, "took", time.Since(started).Round(time.Second))
+	}
+}

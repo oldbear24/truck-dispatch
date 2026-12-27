@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -38,15 +39,23 @@ func (g *Game) wakeWorker() {
 }
 
 // Run processes events until ctx ends. After downtime it works through
-// everything that became due, in order.
+// everything that became due, in order. In the background it learns the roads
+// that are missing, first those that the markets need.
 func (g *Game) Run(ctx context.Context) {
-	for ctx.Err() == nil {
+	var background sync.WaitGroup
+	defer background.Wait()
+	for first := true; ctx.Err() == nil; first = false {
 		n, err := g.ProcessDue(ctx)
 		if n > 0 {
 			slog.Info("processed events", "count", n)
 		}
 		if err != nil && ctx.Err() == nil {
 			slog.Error("process events", "error", err)
+		}
+		if first {
+			// Not earlier: a market that opens with only one known road would
+			// send all its loads along it.
+			background.Go(func() { g.LearnRoads(ctx) })
 		}
 		timer := time.NewTimer(g.untilNext(ctx))
 		select {
@@ -114,7 +123,7 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 			if err := json.Unmarshal(payload, &p); err != nil {
 				return err
 			}
-			err = g.welcomeLater(ctx, tx, p)
+			changed, err = g.welcomeLater(ctx, tx, p)
 		default:
 			err = fmt.Errorf("unknown event kind %q", kind)
 		}
@@ -169,8 +178,8 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 	}
 	// Arrival counts from the planned time, not from when the server got to it.
 	// This also locks the truck, so a booking under way is finished first.
-	if _, err := tx.Exec(ctx, `UPDATE truck SET city_id = r.to_city, hours = t.hours_after, hours_at = t.arrives_at
-		FROM trip t JOIN route_cache r ON r.id = t.route_id WHERE t.id = $1 AND truck.id = t.truck_id`, p.TripID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE truck SET city_id = t.to_city, place_id = t.to_place, hours = t.hours_after, hours_at = t.arrives_at
+		FROM trip t WHERE t.id = $1 AND truck.id = t.truck_id`, p.TripID); err != nil {
 		return 0, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE trip SET state = 'done' WHERE id = $1`, p.TripID); err != nil {

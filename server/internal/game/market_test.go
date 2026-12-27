@@ -104,6 +104,7 @@ func TestMarketFollowsTheCharacters(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM freight WHERE from_city = to_city OR due_at <= expires_at OR meters <> 650000 OR tonnes < 1`); n != 0 {
 		t.Errorf("%d bad offers", n)
 	}
+	w.wantSuitablePlaces()
 	market, err := w.Market(t.Context(), w.ours)
 	if err != nil || len(market) == 0 {
 		t.Fatalf("market = %v, %v", market, err)
@@ -136,12 +137,15 @@ func joined(list []string) (s string) {
 	return s
 }
 
-func TestMarketSkipsPlacesWithoutRoads(t *testing.T) {
-	w := newWorld(t)
-	w.exec(`DELETE FROM freight; DELETE FROM route_cache`)
-	kiel := StartCities[slices.IndexFunc(StartCities, func(c StartCity) bool { return c.ID == "kiel" })]
-	w.router = fakeRouter{drive: drive, island: &routing.LonLat{Lon: kiel.Lon, Lat: kiel.Lat}}
+func TestMarketSkipsACityWithoutRoads(t *testing.T) {
+	w := newEarth(t)
+	var kiel []routing.LonLat
+	for _, p := range w.atlas["kiel"].places {
+		kiel = append(kiel, routing.LonLat{Lon: p.Lon, Lat: p.Lat})
+	}
+	w.router = fakeRouter{drive: drive, islands: kiel}
 	w.process(0)
+	w.learn()
 	if n := w.count(`SELECT count(*) FROM freight WHERE 'kiel' IN (from_city, to_city)`); n != 0 {
 		t.Errorf("%d offers for a place without a road", n)
 	}
@@ -176,6 +180,7 @@ func TestLastOfferIsReplacedAtOnce(t *testing.T) {
 	if n := w.open("prague"); n != 1 {
 		t.Errorf("%d offers in Prague, want a new one", n)
 	}
+	w.wantSuitablePlaces("steel")
 
 	only := w.offer("hamburg", "prague", 900*sim.Euro, day, 5*day)
 	w.router = router
@@ -186,7 +191,7 @@ func TestLastOfferIsReplacedAtOnce(t *testing.T) {
 	if n := w.open("hamburg"); n != 1 {
 		t.Errorf("%d offers in Hamburg after a booking, want a new one", n)
 	}
-	w.exec(`UPDATE truck SET city_id = 'prague' WHERE id = 2`)
+	w.park(2, "prague")
 	offers, err := w.Market(t.Context(), w.rival)
 	if err != nil || len(offers) != 1 || offers[0].ID == last {
 		t.Fatalf("a rival finds %+v, %v; want the new offer", offers, err)
@@ -210,7 +215,7 @@ func TestLastOfferThatStaysIsReplaced(t *testing.T) {
 	}
 	w.offer("prague", "berlin", 900*sim.Euro, day, 5*day)
 	before := w.open("prague")
-	w.exec(`UPDATE truck SET city_id = 'prague' WHERE id = 2`)
+	w.park(2, "prague")
 	if err := w.Dispatch(t.Context(), w.rival, Order{TruckID: 2, FreightID: w.offer("prague", "kiel", 900*sim.Euro, day, 5*day)}, keyB); err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +242,7 @@ func TestACityNeverRunsOut(t *testing.T) {
 func TestTwoCompaniesWantTheLastOffer(t *testing.T) {
 	w := newWorld(t)
 	w.quiet()
-	w.exec(`UPDATE truck SET city_id = 'prague'`)
+	w.park(2, "prague")
 	last := w.offer("prague", "berlin", 900*sim.Euro, day, 5*day)
 	var wg sync.WaitGroup
 	errs := make([]error, 2)
@@ -257,7 +262,7 @@ func TestTwoCompaniesWantTheLastOffer(t *testing.T) {
 func TestTwoCompaniesTakeTheLastTwoOffers(t *testing.T) {
 	w := newWorld(t)
 	w.quiet()
-	w.exec(`UPDATE truck SET city_id = 'prague'`)
+	w.park(2, "prague")
 	first := Order{TruckID: 1, FreightID: w.offer("prague", "berlin", 900*sim.Euro, day, 5*day)}
 	second := Order{TruckID: 2, FreightID: w.offer("prague", "kiel", 900*sim.Euro, day, 5*day)}
 	if err := w.during(func(tx pgx.Tx) error {
@@ -298,7 +303,7 @@ func TestLastOfferIsTakenDuringATick(t *testing.T) {
 func TestMarketWorksWithoutTheRoutingEngine(t *testing.T) {
 	w := newWorld(t)
 	w.exec(`DELETE FROM route_cache`)
-	if _, err := w.route(t.Context(), "berlin", "prague"); err != nil {
+	if _, err := w.road(t.Context(), way{"berlin-grossbeeren", "prague-horni-pocernice"}); err != nil {
 		t.Fatal(err)
 	}
 	w.router = mapRouter{routing.ErrUnavailable}
@@ -318,18 +323,21 @@ func TestMarketWorksWithoutTheRoutingEngine(t *testing.T) {
 }
 
 func TestMarketOpensWhenTheRoutingEngineAnswers(t *testing.T) {
-	w := newWorld(t)
-	w.exec(`DELETE FROM freight; DELETE FROM route_cache`)
+	w := newEarth(t)
 	w.router = mapRouter{routing.ErrUnavailable}
-	if err := w.processDue(); err != nil {
-		t.Fatal(err)
+	plan := w.plan()
+	for range 5 { // hours without an answer
+		w.process(0)
+		if more, err := plan.step(t.Context()); !more || !errors.Is(err, routing.ErrUnavailable) {
+			t.Errorf("a step without the routing engine: %v, %v; want another try", more, err)
+		}
+		w.clock.advance(marketInterval / 4)
 	}
-	if n := w.count(`SELECT count(*) FROM freight`) + w.count(`SELECT count(*) FROM game_event WHERE kind = 'market_tick' AND attempts <> 1`); n != 0 {
-		t.Errorf("%d offers or missing attempts, want every city to wait", n)
+	if n := w.count(`SELECT count(*) FROM freight`) + w.count(`SELECT count(*) FROM game_event WHERE attempts > 0`); n != 0 {
+		t.Errorf("%d offers or failed events, want every city to wait", n)
 	}
 	w.router = mapRouter{}
-	w.clock.advance(retryDelay)
-	w.process(0)
+	w.work(plan)
 	w.wantFullMarkets()
 }
 
@@ -360,7 +368,7 @@ func TestMarketIsHidden(t *testing.T) {
 	w.wantIn("kiel")
 	w.wantSees(w.ours, "kiel")
 
-	w.exec(`INSERT INTO truck (company_id, number, city_id, hours, hours_at) VALUES ($1, 2, 'berlin', '{}', $2)`, w.ours, w.clock.now())
+	w.exec(`INSERT INTO truck (company_id, number, city_id, place_id, hours, hours_at) VALUES ($1, 2, 'berlin', $2, '{}', $3)`, w.ours, w.main("berlin"), w.clock.now())
 	w.wantSees(w.ours, "berlin", "kiel")
 	w.wantSees(w.rival, "hamburg")
 	w.exec(`DELETE FROM truck WHERE id = 2`)
@@ -404,19 +412,19 @@ func TestHiddenOffersLookGone(t *testing.T) {
 	}
 
 	// With a truck in Berlin the company knows the offer, so it gets a hint.
-	w.exec(`INSERT INTO truck (company_id, number, city_id, hours, hours_at) VALUES ($1, 2, 'berlin', '{}', $2)`, w.ours, w.clock.now())
+	w.exec(`INSERT INTO truck (company_id, number, city_id, place_id, hours, hours_at) VALUES ($1, 2, 'berlin', $2, '{}', $3)`, w.ours, w.main("berlin"), w.clock.now())
 	if err := quoteNext(hidden); !errors.Is(err, ErrFreightElsewhere) {
 		t.Errorf("quote for the wrong truck: %v, want ErrFreightElsewhere", err)
 	}
 }
 
 func TestNewCompanyFindsLoads(t *testing.T) {
-	w := newWorld(t)
+	w := newEarth(t)
 	w.router = mapRouter{}
-	w.exec(`DELETE FROM freight; DELETE FROM route_cache`)
+	w.process(0)
 	for i, c := range StartCities {
 		if i == len(StartCities)/2 {
-			w.process(0) // one half finds an empty city, the other one a market
+			w.learn() // one half finds an empty city, the other one a market
 		}
 		for _, name := range []string{"First of ", "Second of "} { // the second one must not live on what the first one left
 			before := w.open(c.ID)
@@ -435,12 +443,12 @@ func TestNewCompanyFindsLoads(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if f.Meters < 250_000 && q.Penalty == 0 && q.Profit >= q.Costs.Total()/4 {
+				if f.Meters < 250_000 && len(q.Legs) == 1 && q.Penalty == 0 && q.Profit >= q.Costs.Total()/4 {
 					good++
 				}
 			}
 			if good == 0 {
-				t.Errorf("%s has no short load with a clear profit: %+v", c.Name, offers)
+				t.Errorf("%s has no short load with a clear profit where the truck stands: %+v", c.Name, offers)
 			}
 			if n := w.open(c.ID); n <= before {
 				t.Errorf("%s has %d offers after %d, want a new one for every company", c.Name, n, before)
@@ -453,8 +461,7 @@ func TestNewCompanyFindsLoads(t *testing.T) {
 }
 
 func TestSignUpDoesNotWaitForever(t *testing.T) {
-	w := newWorld(t)
-	w.exec(`DELETE FROM route_cache`)
+	w := newEarth(t)
 	w.router = hangingRouter{}
 	start := time.Now()
 	w.found("Patient", "dresden")
@@ -467,9 +474,8 @@ func TestSignUpDoesNotWaitForever(t *testing.T) {
 }
 
 func TestCompanyIsFoundedWithoutTheRoutingEngine(t *testing.T) {
-	w := newWorld(t)
+	w := newEarth(t)
 	w.quiet()
-	w.exec(`DELETE FROM route_cache`)
 	w.router = mapRouter{routing.ErrUnavailable}
 	founded := w.clock.now()
 	company := w.found("Early Bird", "dresden")
@@ -481,6 +487,15 @@ func TestCompanyIsFoundedWithoutTheRoutingEngine(t *testing.T) {
 		t.Errorf("notebook = %+v, want nothing before the city has loads", notes)
 	}
 	w.router = mapRouter{}
+	w.clock.advance(retryDelay)
+	w.process(0)
+	w.wantSees(company) // the event leaves it to the road plan to ask
+	plan := w.plan()
+	for w.count(`SELECT count(*) FROM route_cache WHERE from_city = 'dresden'`) == 0 {
+		if _, err := plan.step(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
 	w.clock.advance(retryDelay)
 	w.process(0)
 	w.wantSees(company, "dresden")

@@ -134,10 +134,11 @@ func TestTripListIsLimited(t *testing.T) {
 	w := newWorld(t)
 	w.dispatch(keyA)
 	w.arrive()
-	if _, err := w.db.Exec(t.Context(), `INSERT INTO trip (truck_id, route_id, state, departed_at, arrives_at, hours_after)
-		SELECT 1, 1, 'done', departed_at, arrives_at - i * interval '1 hour', '{}' FROM trip, generate_series(1, 60) i`); err != nil {
+	if _, err := w.db.Exec(t.Context(), `INSERT INTO trip (truck_id, from_city, to_city, state, departed_at, arrives_at, hours_after)
+		SELECT 1, from_city, to_city, 'done', departed_at, arrives_at - i * interval '1 hour', '{}' FROM trip, generate_series(1, 60) i`); err != nil {
 		t.Fatal(err)
 	}
+	w.exec(`INSERT INTO trip_leg SELECT t.id, l.seq, l.route_id, l.loaded FROM trip t, trip_leg l WHERE t.id <> 1`)
 	trips := w.finished()
 	if len(trips) != 50 || trips[0].ID != 1 {
 		t.Fatalf("%d trips from %+v, want the latest 50", len(trips), trips[0])

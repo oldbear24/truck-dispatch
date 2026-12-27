@@ -41,6 +41,10 @@ func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also fun
 	if strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }) {
 		return Invalid("the company name contains characters that cannot be shown")
 	}
+	home := g.atlas[homeCity]
+	if home == nil || len(home.places) == 0 {
+		return Invalid("choose a home city from the list")
+	}
 	// Before the transaction, because the routing engine can take seconds. If
 	// it does not answer soon, the company starts all the same and gets its
 	// loads later.
@@ -54,19 +58,16 @@ func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also fun
 		err := tx.QueryRow(ctx, `INSERT INTO company (name, home_city, created_at) VALUES ($1, $2, $3) RETURNING id`,
 			name, homeCity, now).Scan(&id)
 		if pg, ok := errors.AsType[*pgconn.PgError](err); ok {
-			switch pg.ConstraintName {
-			case "company_name":
+			if pg.ConstraintName == "company_name" {
 				return ErrCompanyNameTaken
-			case "company_home_city_fkey":
-				return Invalid("choose a home city from the list")
 			}
 		}
 		if err != nil {
 			return err
 		}
 		rested := sim.DriverHours{ExtensionsLeft: sim.EURules.WeeklyExtensions}
-		if err := tx.QueryRow(ctx, `INSERT INTO truck (company_id, number, city_id, hours, hours_at)
-			VALUES ($1, 1, $2, $3, $4) RETURNING id`, id, homeCity, rested, now).Scan(&truckID); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO truck (company_id, number, city_id, place_id, hours, hours_at)
+			VALUES ($1, 1, $2, $3, $4, $5) RETURNING id`, id, homeCity, home.places[0].ID, rested, now).Scan(&truckID); err != nil {
 			return err
 		}
 		if err := book(ctx, tx, id, now, "capital", nil, entry{"capital", sim.StartCapital}); err != nil {
@@ -78,7 +79,8 @@ func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also fun
 		if !roadKnown {
 			return schedule(ctx, tx, now, welcome, welcomePayload{id})
 		}
-		return g.welcomeCompany(ctx, tx, id)
+		_, err = g.welcomeCompany(ctx, tx, id)
+		return err
 	})
 	if err == nil {
 		g.OnTruckChange(truckID)

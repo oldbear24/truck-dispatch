@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -36,6 +37,8 @@ type Game struct {
 	clock  sim.Clock
 	now    func() time.Time
 	rng    *rand.Rand
+	atlas  atlas
+	closed sync.Map // ways without a road
 	wake   chan struct{}
 
 	// OnTruckChange is called after a change is committed. Set it before Run.
@@ -61,12 +64,12 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 	if cfg.Rand == nil {
 		cfg.Rand = rand.New(globalSource{})
 	}
-	clock, err := createWorld(ctx, db, cfg.Now().Truncate(time.Millisecond), cfg.Speed, cfg.Rand)
+	clock, cities, err := createWorld(ctx, db, cfg.Now().Truncate(time.Millisecond), cfg.Speed, cfg.Rand)
 	if err != nil {
 		return nil, fmt.Errorf("create world: %w", err)
 	}
 	g := &Game{
-		db: db, router: router, clock: clock, rng: cfg.Rand,
+		db: db, router: router, clock: clock, rng: cfg.Rand, atlas: cities,
 		// Milliseconds everywhere, so browser, server and database agree exactly.
 		now:           func() time.Time { return cfg.Now().Truncate(time.Millisecond) },
 		wake:          make(chan struct{}, 1),
@@ -84,49 +87,6 @@ type querier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-type cachedRoute struct {
-	id     int64
-	meters int64
-	drive  time.Duration
-}
-
-func tripWork(r cachedRoute) sim.TripWork {
-	return sim.TripWork{Load: handlingTime, Drive: r.drive, Unload: handlingTime}
-}
-
-// route returns the cached route, asking the routing engine only the first
-// time. It runs outside any transaction because that call can take seconds.
-func (g *Game) route(ctx context.Context, from, to string) (cachedRoute, error) {
-	const lookup = `SELECT id, meters, drive_ms FROM route_cache WHERE from_city = $1 AND to_city = $2 AND vehicle_class = $3`
-	read := func() (r cachedRoute, err error) {
-		var ms int64
-		err = g.db.QueryRow(ctx, lookup, from, to, routing.Artic40).Scan(&r.id, &r.meters, &ms)
-		r.drive = time.Duration(ms) * time.Millisecond
-		return r, err
-	}
-	if r, err := read(); !errors.Is(err, pgx.ErrNoRows) {
-		return r, err
-	}
-	var a, b routing.LonLat
-	err := g.db.QueryRow(ctx, `SELECT a.lon, a.lat, b.lon, b.lat FROM city a, city b WHERE a.id = $1 AND b.id = $2`, from, to).
-		Scan(&a.Lon, &a.Lat, &b.Lon, &b.Lat)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return cachedRoute{}, fmt.Errorf("city: %w", ErrNotFound)
-	} else if err != nil {
-		return cachedRoute{}, err
-	}
-	found, err := g.router.Route(ctx, a, b, routing.Artic40)
-	if err != nil {
-		return cachedRoute{}, err
-	}
-	if _, err := g.db.Exec(ctx, `INSERT INTO route_cache (from_city, to_city, vehicle_class, meters, drive_ms, points)
-		VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`,
-		from, to, routing.Artic40, found.Meters, found.Drive.Milliseconds(), found.Points); err != nil {
-		return cachedRoute{}, err
-	}
-	return read() // another request may have stored it first
-}
-
 // Order says where a truck should go: to pick up and deliver freight, or empty
 // to a city.
 type Order struct {
@@ -140,16 +100,21 @@ type Order struct {
 // where its current trip ends.
 type whereabouts struct {
 	city   string
+	place  string
 	since  time.Time       // the arrival there
 	hours  sim.DriverHours // on arrival
 	onTrip bool
 	booked bool // has a next load already
 }
 
+// plan is a trip from one city to another. The legs follow each other without a
+// pause. With freight, there is a short drive before the main one if the load
+// waits at another place than the truck.
 type plan struct {
 	from       string
 	to         string
-	route      cachedRoute
+	start      string // the place
+	legs       []leg
 	freight    *freightOrder
 	onTrip     bool      // the truck has to finish another trip first
 	ordered    time.Time // when the player decided
@@ -157,6 +122,13 @@ type plan struct {
 	segments   []sim.Segment
 	hoursAfter sim.DriverHours
 	costs      sim.TripCosts
+}
+
+func (p plan) meters() (sum int64) {
+	for _, l := range p.legs {
+		sum += l.Meters
+	}
+	return sum
 }
 
 func (p plan) arrives(c sim.Clock) time.Time {
@@ -180,25 +152,25 @@ func lateness(c sim.Clock, arrives, due time.Time) time.Duration {
 // commands cannot both send it. Another company's truck counts as not found.
 func locate(ctx context.Context, tx pgx.Tx, companyID, truckID int64) (whereabouts, error) {
 	var w whereabouts
-	var city *string
-	err := tx.QueryRow(ctx, `SELECT city_id, hours, hours_at FROM truck WHERE id = $1 AND company_id = $2 FOR UPDATE`,
-		truckID, companyID).Scan(&city, &w.hours, &w.since)
+	var city, place *string
+	err := tx.QueryRow(ctx, `SELECT city_id, place_id, hours, hours_at FROM truck WHERE id = $1 AND company_id = $2 FOR UPDATE`,
+		truckID, companyID).Scan(&city, &place, &w.hours, &w.since)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return w, fmt.Errorf("truck: %w", ErrNotFound)
 	} else if err != nil {
 		return w, err
 	}
 	if city != nil {
-		w.city = *city
+		w.city, w.place = *city, *place
 		return w, nil
 	}
 	// Not joined above: after waiting for the lock, a single statement would
 	// still see the trip as it was before.
 	w.onTrip = true
-	err = tx.QueryRow(ctx, `SELECT r.to_city, t.hours_after, t.arrives_at,
+	err = tx.QueryRow(ctx, `SELECT t.to_city, t.to_place, t.hours_after, t.arrives_at,
 			EXISTS (SELECT FROM booking b WHERE b.truck_id = t.truck_id AND b.state = 'waiting')
-		FROM trip t JOIN route_cache r ON r.id = t.route_id WHERE t.truck_id = $1 AND t.state = 'active'`, truckID).
-		Scan(&w.city, &w.hours, &w.since, &w.booked)
+		FROM trip t WHERE t.truck_id = $1 AND t.state = 'active'`, truckID).
+		Scan(&w.city, &w.place, &w.hours, &w.since, &w.booked)
 	return w, err
 }
 
@@ -216,8 +188,8 @@ func available(ctx context.Context, tx pgx.Tx, companyID int64, o Order) (wherea
 	return w, nil
 }
 
-// prepare finds the truck, the freight and the route. It runs outside any
-// longer transaction, because the route may have to be calculated first.
+// prepare finds the truck, the freight and the roads. It runs outside any
+// longer transaction, because a road may have to be calculated first.
 func (g *Game) prepare(ctx context.Context, companyID int64, o Order) (plan, error) {
 	if o.Next && o.FreightID == 0 {
 		return plan{}, Invalid("only freight can be booked ahead, not an empty trip")
@@ -230,7 +202,7 @@ func (g *Game) prepare(ctx context.Context, companyID int64, o Order) (plan, err
 	if err != nil {
 		return plan{}, err
 	}
-	p := plan{from: w.city, to: o.To}
+	p := plan{from: w.city, to: o.To, start: w.place}
 	if o.FreightID != 0 {
 		f, err := g.openFreight(ctx, g.db, companyID, o.FreightID)
 		if err != nil {
@@ -244,7 +216,21 @@ func (g *Game) prepare(ctx context.Context, companyID int64, o Order) (plan, err
 	if p.to == p.from {
 		return plan{}, ErrSameCity
 	}
-	p.route, err = g.route(ctx, p.from, p.to)
+	if p.freight == nil {
+		empty, err := g.emptyRoad(ctx, p.start, p.to)
+		p.legs = []leg{empty}
+		return p, err
+	}
+	if p.freight.fromPlace != p.start {
+		approach, err := g.road(ctx, way{p.start, p.freight.fromPlace})
+		if err != nil {
+			return plan{}, err
+		}
+		p.legs = append(p.legs, approach)
+	}
+	main, err := g.road(ctx, way{p.freight.fromPlace, p.freight.toPlace})
+	main.Loaded = true
+	p.legs = append(p.legs, main)
 	return p, err
 }
 
@@ -254,7 +240,7 @@ func (g *Game) complete(ctx context.Context, tx pgx.Tx, companyID int64, o Order
 	if err != nil {
 		return plan{}, err
 	}
-	if w.city != p.from {
+	if w.place != p.start {
 		return plan{}, ErrBusy // it was sent elsewhere in the meantime
 	}
 	return g.workOut(p, w, g.now()), nil
@@ -268,12 +254,12 @@ func (g *Game) workOut(p plan, w whereabouts, ordered time.Time) plan {
 		p.departs = w.since
 	}
 	hours := w.hours.AfterIdle(sim.EURules, g.clock.Game(w.since), g.clock.Game(p.departs))
-	work := tripWork(p.route)
-	if p.freight == nil {
-		work.Load, work.Unload = 0, 0
+	work := make([]sim.Leg, len(p.legs))
+	for i, l := range p.legs {
+		work[i] = l.work()
 	}
-	p.segments, p.hoursAfter = sim.PlanTrip(sim.EURules, hours, work)
-	p.costs = sim.CostOf(sim.StandardRates, p.route.meters, p.segments)
+	p.segments, p.hoursAfter = sim.PlanTrip(sim.EURules, hours, work...)
+	p.costs = sim.CostOf(sim.StandardRates, p.meters(), p.segments)
 	return p
 }
 
@@ -293,7 +279,7 @@ func (g *Game) Quote(ctx context.Context, companyID int64, o Order) (Quote, erro
 		return Quote{}, ErrNotOnTrip
 	}
 	q := Quote{
-		From: p.from, To: p.to, RouteID: p.route.id, Meters: p.route.meters,
+		From: p.from, To: p.to, Meters: p.meters(),
 		DepartsAt: p.departs.UnixMilli(), ArrivesAt: p.arrives(g.clock).UnixMilli(),
 		Income: p.income(g.clock), Costs: p.costs,
 	}
@@ -301,6 +287,9 @@ func (g *Game) Quote(ctx context.Context, companyID int64, o Order) (Quote, erro
 		q.Penalty = p.freight.reward - q.Income
 	}
 	q.Profit = q.Income - p.costs.Total()
+	for _, l := range p.legs {
+		q.Legs = append(q.Legs, l.LegView)
+	}
 	for _, s := range p.segments {
 		q.Segments = append(q.Segments, g.segmentView(p.departs, s))
 	}
@@ -310,6 +299,7 @@ func (g *Game) Quote(ctx context.Context, companyID int64, o Order) (Quote, erro
 func (g *Game) segmentView(departs time.Time, s sim.Segment) SegmentView {
 	return SegmentView{
 		Kind:      string(s.Kind),
+		Leg:       s.Leg,
 		StartsAt:  departs.Add(g.clock.Real(s.Start)).UnixMilli(),
 		EndsAt:    departs.Add(g.clock.Real(s.End)).UnixMilli(),
 		DriveFrom: s.DriveFrom.Milliseconds(),
@@ -372,29 +362,41 @@ func (g *Game) depart(ctx context.Context, tx pgx.Tx, truckID int64, p plan, key
 	for i, s := range p.segments {
 		segments[i] = g.segmentView(p.departs, s)
 	}
+	// A booking from before version 0.6.0 has a road without places. The truck
+	// still ends where its freight has to go.
+	to := p.legs[len(p.legs)-1].ToPlace
+	if to == nil {
+		to = &p.freight.toPlace
+	}
 	var tripID int64
-	if err := tx.QueryRow(ctx, `INSERT INTO trip (truck_id, route_id, idempotency_key, departed_at, arrives_at, hours_after,
+	if err := tx.QueryRow(ctx, `INSERT INTO trip (truck_id, from_city, to_city, to_place, idempotency_key, departed_at, arrives_at, hours_after,
 			freight_id, fuel, tolls, wages, upkeep)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
-		truckID, p.route.id, key, p.departs, p.arrives(g.clock), p.hoursAfter, freightID,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
+		truckID, p.from, p.to, to, key, p.departs, p.arrives(g.clock), p.hoursAfter, freightID,
 		int64(p.costs.Fuel), int64(p.costs.Tolls), int64(p.costs.Wages), int64(p.costs.Upkeep)).Scan(&tripID); err != nil {
 		return err
 	}
-	for i, s := range segments {
-		if _, err := tx.Exec(ctx, `INSERT INTO trip_segment VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-			tripID, i, s.Kind, time.UnixMilli(s.StartsAt), time.UnixMilli(s.EndsAt), s.DriveFrom, s.DriveTo); err != nil {
+	for i, l := range p.legs {
+		if _, err := tx.Exec(ctx, `INSERT INTO trip_leg (trip_id, seq, route_id, loaded) VALUES ($1, $2, $3, $4)`, tripID, i, l.RoadID, l.Loaded); err != nil {
 			return err
 		}
 	}
-	if _, err := tx.Exec(ctx, `UPDATE truck SET city_id = NULL WHERE id = $1`, truckID); err != nil {
+	for i, s := range segments {
+		if _, err := tx.Exec(ctx, `INSERT INTO trip_segment (trip_id, seq, kind, leg, starts_at, ends_at, drive_from_ms, drive_to_ms)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+			tripID, i, s.Kind, s.Leg, time.UnixMilli(s.StartsAt), time.UnixMilli(s.EndsAt), s.DriveFrom, s.DriveTo); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE truck SET city_id = NULL, place_id = NULL WHERE id = $1`, truckID); err != nil {
 		return err
 	}
 	return schedule(ctx, tx, time.UnixMilli(segments[0].EndsAt), segmentEnd, segmentEndPayload{tripID, 0})
 }
 
 func alreadyDispatched(ctx context.Context, q querier, o Order, key string) (bool, error) {
-	return repeated(q.QueryRow(ctx, `SELECT t.truck_id = $2 AND coalesce(t.freight_id, 0) = $3 AND (t.freight_id IS NOT NULL OR r.to_city = $4)
-		FROM trip t JOIN route_cache r ON r.id = t.route_id WHERE t.idempotency_key = $1`,
+	return repeated(q.QueryRow(ctx, `SELECT t.truck_id = $2 AND coalesce(t.freight_id, 0) = $3 AND (t.freight_id IS NOT NULL OR t.to_city = $4)
+		FROM trip t WHERE t.idempotency_key = $1`,
 		key, o.TruckID, o.FreightID, o.To))
 }
 

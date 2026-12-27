@@ -193,11 +193,11 @@ func TestFreightAndMoney(t *testing.T) {
 	anna.want(200, `[{"id":`, "GET", "/api/market", nil) // a new company finds loads at home
 
 	var id int64
-	if err := db.QueryRow(t.Context(), `INSERT INTO freight (from_city, to_city, cargo, tonnes, reward, meters, expires_at, due_at)
-		VALUES ('prague', 'kiel', 'steel', 24, 123400, 1000, now() + interval '1 hour', now() + interval '1 day') RETURNING id`).Scan(&id); err != nil {
+	if err := db.QueryRow(t.Context(), `INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at)
+		VALUES ('prague', 'kiel', 'prague-malesice', 'kiel-wellsee', 'steel', 24, 123400, 1000, now() + interval '1 hour', now() + interval '1 day') RETURNING id`).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	anna.want(200, `"to":"kiel","cargo":"steel","tonnes":24,"reward":123400`, "GET", "/api/market", nil)
+	anna.want(200, `"to":"kiel","fromPlace":"prague-malesice","toPlace":"kiel-wellsee","cargo":"steel","tonnes":24,"reward":123400`, "GET", "/api/market", nil)
 
 	trucks := anna.trucks()
 	order := map[string]any{"truckId": trucks[0].ID, "freightId": id, "key": "00000000-0000-4000-8000-000000000001"}

@@ -34,28 +34,75 @@ func TestRestock(t *testing.T) {
 	}
 }
 
+// roadsTo returns roads for every cargo to each of the cities.
+func roadsTo(cities []City) (roads []Road) {
+	for _, c := range cities {
+		for _, from := range PlaceKinds {
+			for _, to := range PlaceKinds {
+				roads = append(roads, Road{Place{"here-" + string(from), from}, Place{c.ID + "-" + string(to), to}, c.ID})
+			}
+		}
+	}
+	return roads
+}
+
 func TestLoadsGoWhereTheyAreNeeded(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 2))
 	from := Character{Flavour: Flavour{Sends: []string{"steel", "paper"}}, Loads: 5, Pay: 1}
-	places := []Place{{"a", Ordinary}, {"mill", Character{Flavour: Flavour{Needs: []string{"food", "steel"}}, Loads: 5, Pay: 1}}, {"b", Ordinary}}
+	cities := []City{{"a", Ordinary}, {"mill", Character{Flavour: Flavour{Needs: []string{"food", "steel"}}, Loads: 5, Pay: 1}}, {"b", Ordinary}}
+	roads := roadsTo(cities)
 	const n = 30_000
 	count := map[string]float64{}
 	for range n {
-		cargo, to := PickLoad(rng, from, places)
-		count[cargo.ID]++
-		count[cargo.ID+" to "+to.ID]++
+		c, ok := PickLoad(rng, from, cities, roads)
+		if r := roads[c.Road]; !ok || r.City != c.To.ID || !c.Cargo.Carries(r.From, r.To) {
+			t.Fatalf("%+v along %+v", c, r)
+		}
+		count[c.Cargo.ID]++
+		count[c.Cargo.ID+" to "+c.To.ID]++
+		count[c.Cargo.ID+" from "+roads[c.Road].From.ID]++
 	}
 	for what, want := range map[string]float64{
 		"steel": 2. / 3, "paper": 1. / 3, // the first one is the most common
 		"steel to mill": 2. / 3 * needWeight / (needWeight + 2), "steel to a": 2. / 3 / (needWeight + 2),
 		"paper to mill": 1. / 9, "paper to b": 1. / 9, // nobody needs paper more than others
+		"steel from here-industrial": 2. / 3, "paper from here-port": 1. / 9, "paper from here-warehouse": 1. / 9,
 	} {
 		if got := count[what] / n; math.Abs(got-want) > 0.01 {
 			t.Errorf("%s: %.3f of all loads, want %.3f", what, got, want)
 		}
 	}
-	if cargo, to := PickLoad(rng, from, places[:1]); to.ID != "a" || cargo.MaxTonnes == 0 {
-		t.Errorf("%+v to %+v, want a real cargo to the only place", cargo, to)
+}
+
+// The places decide only between those cargoes and cities that are possible.
+func TestLoadsNeedARoadThatSuitsThem(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 2))
+	from := Character{Flavour: Flavour{Sends: []string{"steel", "parcels", "containers"}}, Loads: 5, Pay: 1}
+	cities := []City{{"a", Ordinary}, {"b", Ordinary}}
+	mill, depot, harbour := Place{"mill", Industrial}, Place{"depot", Warehouse}, Place{"harbour", Port}
+	for _, tc := range []struct {
+		roads []Road
+		want  []string // each possible load
+	}{
+		{nil, nil},
+		{[]Road{{mill, depot, "a"}, {depot, harbour, "b"}, {harbour, mill, "a"}}, nil}, // nothing suits both ends
+		{[]Road{{mill, Place{"works", Industrial}, "b"}}, []string{"steel to works in b"}},
+		{[]Road{{depot, Place{"hub", Warehouse}, "a"}, {harbour, Place{"quay", Rail}, "b"}, {mill, depot, "b"}}, []string{"parcels to hub in a", "containers to quay in b"}},
+	} {
+		seen := map[string]int{}
+		for range 200 {
+			if c, ok := PickLoad(rng, from, cities, tc.roads); ok {
+				seen[c.Cargo.ID+" to "+tc.roads[c.Road].To.ID+" in "+c.To.ID]++
+			}
+		}
+		if len(seen) != len(tc.want) {
+			t.Errorf("roads %+v lead to %v, want %v", tc.roads, seen, tc.want)
+		}
+		for _, w := range tc.want {
+			if seen[w] < 30 {
+				t.Errorf("%s: %d of 200 loads", w, seen[w])
+			}
+		}
 	}
 }
 
@@ -87,7 +134,7 @@ func TestSafeOfferAlwaysPays(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 2))
 	for range 5_000 {
 		meters := int64(60_000 + rng.IntN(300_000))
-		work := TripWork{Load: h, Drive: time.Duration(float64(meters) / 70_000 * float64(h)), Unload: h}
+		work := Leg{Load: h, Drive: time.Duration(float64(meters) / 70_000 * float64(h)), Unload: h}
 		pay := 0.3 + rng.Float64()
 		o := SafeOffer(rng, EURules, Cargoes[rng.IntN(len(Cargoes))], pay, meters, work)
 		segments, _ := PlanTrip(EURules, DriverHours{ExtensionsLeft: 2}, work)
@@ -123,7 +170,7 @@ func checkCharacter(t *testing.T, f Flavour, c Character) (good bool) {
 		t.Fatalf("%+v does not fit %+v and some secret needs", c, f)
 	}
 	for i, id := range secret {
-		if slices.Contains(f.Sends, id) || slices.Contains(f.Needs, id) || slices.Contains(secret[:i], id) || cargo(id).MaxTonnes == 0 {
+		if slices.Contains(f.Sends, id) || slices.Contains(f.Needs, id) || slices.Contains(secret[:i], id) || CargoByID(id).MaxTonnes == 0 {
 			t.Fatalf("%+v has a strange secret need: %s", c, id)
 		}
 	}
@@ -133,6 +180,8 @@ func checkCharacter(t *testing.T, f Flavour, c Character) (good bool) {
 func TestEveryWorldIsDifferentAndNoneIsDull(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 2))
 	flavours := someFlavours()
+	b := []City{{"b", Ordinary}}
+	roads := roadsTo(b)
 	const worlds = 3_000
 	wasGood, paid := make([]float64, len(flavours)), make([]float64, len(flavours))
 	seen := map[string]bool{}
@@ -145,8 +194,8 @@ func TestEveryWorldIsDifferentAndNoneIsDull(t *testing.T) {
 				wasGood[i]++
 				which += string(rune('a' + i))
 			}
-			cargo, _ := PickLoad(rng, c, []Place{{"b", Ordinary}})
-			paid[i] += cargo.Pay * c.Pay / worlds
+			load, _ := PickLoad(rng, c, b, roads)
+			paid[i] += load.Cargo.Pay * c.Pay / worlds
 		}
 		if good != len(flavours)/2 {
 			t.Fatalf("%d of %d cities are good, want one half", good, len(flavours))

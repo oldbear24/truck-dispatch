@@ -60,9 +60,13 @@ func (g *Game) reserve(ctx context.Context, tx pgx.Tx, companyID int64, o Order,
 	if !p.onTrip {
 		state = "started"
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO booking (idempotency_key, truck_id, freight_id, route_id, state, booked_at)
-		VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (idempotency_key) DO NOTHING`,
-		key, o.TruckID, p.freight.id, p.route.id, state, p.ordered)
+	var approach *int64
+	if len(p.legs) > 1 {
+		approach = &p.legs[0].RoadID
+	}
+	tag, err := tx.Exec(ctx, `INSERT INTO booking (idempotency_key, truck_id, freight_id, approach_id, route_id, state, booked_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (idempotency_key) DO NOTHING`,
+		key, o.TruckID, p.freight.id, approach, p.legs[len(p.legs)-1].RoadID, state, p.ordered)
 	if err != nil {
 		return p, err
 	}
@@ -118,21 +122,21 @@ func (g *Game) cancel(ctx context.Context, tx pgx.Tx, companyID, truckID int64) 
 // one. The caller has locked the truck, so nobody can cancel at the same time.
 func (g *Game) startNext(ctx context.Context, tx pgx.Tx, truckID int64) error {
 	var f freightOrder
-	var r cachedRoute
+	var legs []leg
 	var w whereabouts
 	var booked time.Time
-	var reward, driveMs int64
-	err := tx.QueryRow(ctx, `UPDATE booking b SET state = 'started' FROM truck k, freight f, route_cache r
-		WHERE b.truck_id = $1 AND b.state = 'waiting' AND k.id = b.truck_id AND f.id = b.freight_id AND r.id = b.route_id
-		RETURNING b.booked_at, k.hours, k.hours_at, f.id, f.from_city, f.to_city, f.reward, f.due_at, r.id, r.meters, r.drive_ms`, truckID).
-		Scan(&booked, &w.hours, &w.since, &f.id, &f.from, &f.to, &reward, &f.dueAt, &r.id, &r.meters, &driveMs)
+	var reward int64
+	err := tx.QueryRow(ctx, `UPDATE booking b SET state = 'started' FROM truck k, freight f
+		WHERE b.truck_id = $1 AND b.state = 'waiting' AND k.id = b.truck_id AND f.id = b.freight_id
+		RETURNING b.booked_at, k.hours, k.hours_at, f.id, f.from_city, f.to_city, f.from_place, f.to_place, f.reward, f.due_at, `+bookedLegs, truckID).
+		Scan(&booked, &w.hours, &w.since, &f.id, &f.from, &f.to, &f.fromPlace, &f.toPlace, &reward, &f.dueAt, &legs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	} else if err != nil {
 		return err
 	}
-	f.reward, r.drive = sim.Money(reward), time.Duration(driveMs)*time.Millisecond
-	return g.depart(ctx, tx, truckID, g.workOut(plan{from: f.from, to: f.to, route: r, freight: &f}, w, booked), nil)
+	f.reward = sim.Money(reward)
+	return g.depart(ctx, tx, truckID, g.workOut(plan{from: f.from, to: f.to, legs: legs, freight: &f}, w, booked), nil)
 }
 
 // NextView is a truck's next load, as it looks from now.
@@ -140,9 +144,10 @@ type NextView struct {
 	FreightID int64         `json:"freightId"`
 	From      string        `json:"from"`
 	To        string        `json:"to"`
+	Legs      []LegView     `json:"legs"`
 	Cargo     string        `json:"cargo"`
 	Tonnes    int           `json:"tonnes"`
-	Meters    int64         `json:"meters"`
+	Meters    int64         `json:"meters"` // of all legs
 	Reward    sim.Money     `json:"reward"`
 	Income    sim.Money     `json:"income"` // after the penalty for a late delivery
 	Costs     sim.TripCosts `json:"costs"`
@@ -152,13 +157,17 @@ type NextView struct {
 	ArrivesAt int64         `json:"arrivesAt"`
 }
 
+// bookedLegs is a subquery for the roads of booking b. The short drive is first.
+const bookedLegs = `(SELECT json_agg(` + legJSON + `r.id = b.route_id) ORDER BY r.id = b.route_id)
+	FROM route_cache r WHERE r.id IN (b.approach_id, b.route_id))`
+
 // nextLoad is a subquery for the next load of truck k on trip t, which only
 // the company in $2 may see.
 const nextLoad = `(SELECT json_build_object(
 		'freightId', nf.id, 'from', nf.from_city, 'to', nf.to_city, 'cargo', nf.cargo, 'tonnes', nf.tonnes,
-		'reward', nf.reward, 'due', nf.due_at, 'meters', nr.meters, 'driveMs', nr.drive_ms,
+		'reward', nf.reward, 'due', nf.due_at, 'legs', ` + bookedLegs + `,
 		'booked', b.booked_at, 'arrival', t.arrives_at, 'hours', t.hours_after)
-	FROM booking b JOIN freight nf ON nf.id = b.freight_id JOIN route_cache nr ON nr.id = b.route_id
+	FROM booking b JOIN freight nf ON nf.id = b.freight_id
 	WHERE b.truck_id = k.id AND b.state = 'waiting' AND k.company_id = $2)`
 
 // nextView works out the next trip in the same way as startNext will.
@@ -168,8 +177,8 @@ func (g *Game) nextView(data []byte) (*NextView, error) {
 	}
 	var in struct {
 		NextView
+		Legs    []leg           `json:"legs"`
 		Due     time.Time       `json:"due"`
-		DriveMs int64           `json:"driveMs"`
 		Booked  time.Time       `json:"booked"`
 		Arrival time.Time       `json:"arrival"`
 		Hours   sim.DriverHours `json:"hours"`
@@ -178,11 +187,12 @@ func (g *Game) nextView(data []byte) (*NextView, error) {
 		return nil, err
 	}
 	v := in.NextView
-	p := g.workOut(plan{
-		route:   cachedRoute{meters: v.Meters, drive: time.Duration(in.DriveMs) * time.Millisecond},
-		freight: &freightOrder{reward: v.Reward, dueAt: in.Due},
-	}, whereabouts{since: in.Arrival, hours: in.Hours}, in.Booked)
-	v.Income, v.Costs = p.income(g.clock), p.costs
+	p := g.workOut(plan{legs: in.Legs, freight: &freightOrder{reward: v.Reward, dueAt: in.Due}},
+		whereabouts{since: in.Arrival, hours: in.Hours}, in.Booked)
+	for _, l := range p.legs {
+		v.Legs = append(v.Legs, l.LegView)
+	}
+	v.Meters, v.Income, v.Costs = p.meters(), p.income(g.clock), p.costs
 	v.Profit = v.Income - v.Costs.Total()
 	v.DueAt, v.DepartsAt, v.ArrivesAt = in.Due.UnixMilli(), p.departs.UnixMilli(), p.arrives(g.clock).UnixMilli()
 	return &v, nil

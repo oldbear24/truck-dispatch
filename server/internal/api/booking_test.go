@@ -24,8 +24,16 @@ func TestNextLoadAndReport(t *testing.T) {
 	}
 	offer := func(from, to string) (id int64) {
 		t.Helper()
-		if err := db.QueryRow(t.Context(), `INSERT INTO freight (from_city, to_city, cargo, tonnes, reward, meters, expires_at, due_at)
-			VALUES ($1, $2, 'steel', 24, 123400, 1000, $3, $4) RETURNING id`, from, to, clock().Add(12*time.Hour), clock().Add(24*time.Hour)).Scan(&id); err != nil {
+		if err := db.QueryRow(t.Context(), `INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at)
+			SELECT a.city_id, b.city_id, a.id, b.id, 'steel', 24, 123400, 1000, $3, $4 FROM place a, place b WHERE a.id = $1 AND b.id = $2 RETURNING id`,
+			from, to, clock().Add(12*time.Hour), clock().Add(24*time.Hour)).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	road := func(from, to string) (id string) {
+		t.Helper()
+		if err := db.QueryRow(t.Context(), `SELECT public_id::text FROM route_cache WHERE from_place = $1 AND to_place = $2`, from, to).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		return id
@@ -36,7 +44,8 @@ func TestNextLoadAndReport(t *testing.T) {
 	anna.want(200, "[]", "GET", "/api/trips", nil)
 
 	const url = "/api/bookings/1"
-	first, second := offer("prague", "kiel"), offer("kiel", "rostock")
+	home := *anna.trucks()[0].PlaceID
+	first, second := offer(home, "kiel-melsdorf"), offer("kiel-wellsee", "rostock-marienehe") // not where the first one ends
 	next := map[string]any{"truckId": 1, "freightId": second, "next": true}
 	booking := map[string]any{"truckId": 1, "freightId": second, "key": "00000000-0000-4000-8000-000000000002"}
 	anna.want(409, "no longer available", "POST", "/api/quotes", next) // no truck of hers goes to Kiel yet
@@ -48,8 +57,9 @@ func TestNextLoadAndReport(t *testing.T) {
 	}
 	bobHears()
 
-	// Loading, driving and unloading take three game hours, which is 45 real minutes.
-	arrival, end := start.Add(45*time.Minute).UnixMilli(), start.Add(90*time.Minute).UnixMilli()
+	// Loading, driving and unloading take three game hours, which is 45 real
+	// minutes. The second trip has a short drive before that, for one more hour.
+	arrival, end := start.Add(45*time.Minute).UnixMilli(), start.Add(105*time.Minute).UnixMilli()
 	anna.want(200, fmt.Sprintf(`"departsAt":%d,"arrivesAt":%d`, arrival, end), "POST", "/api/quotes", next)
 	anna.want(422, "only freight can be booked ahead", "POST", "/api/quotes", map[string]any{"truckId": 1, "to": "rostock", "next": true})
 	bob.want(404, "not found", "POST", "/api/quotes", next)
@@ -60,13 +70,16 @@ func TestNextLoadAndReport(t *testing.T) {
 	anna.want(404, "", "DELETE", "/api/bookings/one", nil)
 	anna.want(409, "no next load", "DELETE", url, nil)
 
+	legs := fmt.Sprintf(`[{"fromPlace":"kiel-melsdorf","toPlace":"kiel-wellsee","routeId":"%s","meters":1000,"loaded":false},
+		{"fromPlace":"kiel-wellsee","toPlace":"rostock-marienehe","routeId":"%s","meters":1000,"loaded":true}]`,
+		road("kiel-melsdorf", "kiel-wellsee"), road("kiel-wellsee", "rostock-marienehe"))
 	anna.want(200, "{}", "POST", "/api/bookings", booking)
 	if m := annaHears(); len(m.Trucks) != 1 || m.Trucks[0].Next == nil {
 		t.Fatalf("message = %+v, want the booked load", m)
 	} else {
-		wantJSON(t, m.Trucks[0].Next, fmt.Sprintf(`{"freightId":%d,"from":"kiel","to":"rostock","cargo":"steel","tonnes":24,"meters":1000,
-			"reward":123400,"income":123400,"costs":{"fuel":45,"tolls":20,"wages":4200,"upkeep":5},"profit":119130,
-			"dueAt":%d,"departsAt":%d,"arrivesAt":%d}`, second, start.Add(24*time.Hour).UnixMilli(), arrival, end))
+		wantJSON(t, m.Trucks[0].Next, fmt.Sprintf(`{"freightId":%d,"from":"kiel","to":"rostock","legs":%s,"cargo":"steel","tonnes":24,"meters":2000,
+			"reward":123400,"income":123400,"costs":{"fuel":90,"tolls":40,"wages":5600,"upkeep":10},"profit":117660,
+			"dueAt":%d,"departsAt":%d,"arrivesAt":%d}`, second, legs, start.Add(24*time.Hour).UnixMilli(), arrival, end))
 	}
 	anna.want(200, "{}", "POST", "/api/bookings", booking)
 	anna.want(409, "already has a next load", "POST", "/api/quotes", next)
@@ -95,26 +108,30 @@ func TestNextLoadAndReport(t *testing.T) {
 		}
 	}
 
-	wait(45 * time.Minute)
-	anna.want(200, fmt.Sprintf(`[{"id":2,"truckNumber":1,"from":"kiel","to":"rostock","cargo":"steel","tonnes":24,"meters":1000,"departedAt":%d,"arrivedAt":%d,`+
-		`"income":123400,"profit":119130,"late":false},{"id":1,`, arrival, end), "GET", "/api/trips", nil)
+	wait(60 * time.Minute)
+	if k := anna.trucks()[0]; k.CityID == nil || *k.CityID != "rostock" || *k.PlaceID != "rostock-marienehe" {
+		t.Errorf("truck = %+v, want it where the load went", k)
+	}
+	anna.want(200, fmt.Sprintf(`[{"id":2,"truckNumber":1,"from":"kiel","to":"rostock","cargo":"steel","tonnes":24,"meters":2000,"departedAt":%d,"arrivedAt":%d,`+
+		`"income":123400,"profit":117660,"late":false},{"id":1,`, arrival, end), "GET", "/api/trips", nil)
 	bob.want(200, "[]", "GET", "/api/trips", nil)
 	bob.want(404, "not found", "GET", "/api/trips/2", nil)
 	anna.want(404, "not found", "GET", "/api/trips/3", nil)
 	anna.want(404, "", "GET", "/api/trips/two", nil)
 	_, text, _ := anna.call("GET", "/api/trips/2", nil)
 	var report game.TripReport
-	if err := json.Unmarshal([]byte(text), &report); err != nil || len(report.Segments) != 3 {
+	if err := json.Unmarshal([]byte(text), &report); err != nil || len(report.Segments) != 4 {
 		t.Fatalf("report = %s, %v", text, err)
 	}
-	loaded, driven := start.Add(60*time.Minute).UnixMilli(), start.Add(75*time.Minute).UnixMilli()
-	wantJSON(t, json.RawMessage(text), fmt.Sprintf(`{"id":2,"truckNumber":1,"from":"kiel","to":"rostock","cargo":"steel","tonnes":24,"meters":1000,
-		"departedAt":%[1]d,"arrivedAt":%[4]d,"income":123400,"profit":119130,"late":false,
-		"segments":[{"kind":"load","startsAt":%[1]d,"endsAt":%[2]d,"driveFrom":0,"driveTo":0},
-			{"kind":"drive","startsAt":%[2]d,"endsAt":%[3]d,"driveFrom":0,"driveTo":3600000},
-			{"kind":"unload","startsAt":%[3]d,"endsAt":%[4]d,"driveFrom":3600000,"driveTo":3600000}],
-		"reward":123400,"dueAt":%[5]d,"lateBy":0,"penalty":0,"costs":{"fuel":45,"tolls":20,"wages":4200,"upkeep":5}}`,
-		arrival, loaded, driven, end, start.Add(24*time.Hour).UnixMilli()))
+	there, loaded, driven := start.Add(60*time.Minute).UnixMilli(), start.Add(75*time.Minute).UnixMilli(), start.Add(90*time.Minute).UnixMilli()
+	wantJSON(t, json.RawMessage(text), fmt.Sprintf(`{"id":2,"truckNumber":1,"from":"kiel","to":"rostock","cargo":"steel","tonnes":24,"meters":2000,
+		"departedAt":%[1]d,"arrivedAt":%[5]d,"income":123400,"profit":117660,"late":false,"legs":%[7]s,
+		"segments":[{"kind":"drive","leg":0,"startsAt":%[1]d,"endsAt":%[2]d,"driveFrom":0,"driveTo":3600000},
+			{"kind":"load","leg":1,"startsAt":%[2]d,"endsAt":%[3]d,"driveFrom":0,"driveTo":0},
+			{"kind":"drive","leg":1,"startsAt":%[3]d,"endsAt":%[4]d,"driveFrom":0,"driveTo":3600000},
+			{"kind":"unload","leg":1,"startsAt":%[4]d,"endsAt":%[5]d,"driveFrom":3600000,"driveTo":3600000}],
+		"reward":123400,"dueAt":%[6]d,"lateBy":0,"penalty":0,"costs":{"fuel":90,"tolls":40,"wages":5600,"upkeep":10}}`,
+		arrival, there, loaded, driven, end, start.Add(24*time.Hour).UnixMilli(), legs))
 }
 
 // wantJSON compares the exact JSON, apart from white space.

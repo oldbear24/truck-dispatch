@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -18,16 +20,22 @@ import (
 
 func TestMain(m *testing.M) { testdb.Main(m) }
 
+// fakeRouter knows two kinds of roads: from city to city, and short ones within
+// a city.
 type fakeRouter struct {
-	drive  time.Duration
-	island *routing.LonLat // no road leads there
+	drive   time.Duration
+	islands []routing.LonLat // no road leads there
 }
 
 func (f fakeRouter) Route(_ context.Context, from, to routing.LonLat, _ string) (routing.Route, error) {
-	if f.island != nil && (from == *f.island || to == *f.island) {
+	if slices.Contains(f.islands, from) || slices.Contains(f.islands, to) {
 		return routing.Route{}, routing.ErrNoRoute
 	}
-	return routing.Route{Meters: 650_000, Drive: f.drive, Points: []routing.Point{{LonLat: from}, {LonLat: to, Drive: f.drive}}}, nil
+	meters, took := int64(650_000), f.drive
+	if math.Hypot(from.Lon-to.Lon, from.Lat-to.Lat) < 0.5 {
+		meters, took = shortMeters, shortDrive
+	}
+	return routing.Route{Meters: meters, Drive: took, Points: []routing.Point{{LonLat: from}, {LonLat: to, Drive: took}}}, nil
 }
 
 type fakeClock struct {
@@ -60,19 +68,58 @@ const (
 	drive    = 9*time.Hour + 15*time.Minute
 	tripTime = (drive + 2*45*time.Minute) / 4 // real time at 4x
 	loading  = time.Hour / 4
-	keyA     = "00000000-0000-4000-8000-00000000000a"
-	keyB     = "00000000-0000-4000-8000-00000000000b"
+
+	// From one place to another in the same city.
+	shortDrive  = 20 * time.Minute
+	shortMeters = 14_000
+
+	keyA = "00000000-0000-4000-8000-00000000000a"
+	keyB = "00000000-0000-4000-8000-00000000000b"
 )
 
 // newWorld has two companies: ours with truck 1 in Prague, and a rival with
-// truck 2 in Hamburg.
+// truck 2 in Hamburg. All roads are known.
 func newWorld(t *testing.T) *world {
+	t.Helper()
+	w := newEarth(t)
+	w.knowRoads()
+	w.ours, w.rival = w.found("Ours", "prague"), w.found("Rival", "hamburg")
+	w.park(1, "prague")
+	w.park(2, "hamburg")
+	return w
+}
+
+// newEarth is a world that has just begun, without any roads and companies.
+func newEarth(t *testing.T) *world {
 	t.Helper()
 	t.Parallel() // every test has its own database
 	w := &world{t: t, clock: &fakeClock{t: time.Date(2027, 1, 4, 12, 0, 0, 0, time.UTC)}}
 	w.start(testdb.New(t))
-	w.ours, w.rival = w.found("Ours", "prague"), w.found("Rival", "hamburg")
 	return w
+}
+
+// knowRoads stores the roads that fakeRouter would find, all at once.
+func (w *world) knowRoads() {
+	w.t.Helper()
+	w.exec(`INSERT INTO route_cache (from_city, to_city, from_place, to_place, vehicle_class, meters, drive_ms, points)
+		SELECT a.city_id, b.city_id, a.id, b.id, 'artic40', CASE WHEN a.city_id = b.city_id THEN $1::bigint ELSE 650000 END,
+			CASE WHEN a.city_id = b.city_id THEN $2::bigint ELSE $3 END, '[]' FROM place a, place b WHERE a.id <> b.id ON CONFLICT DO NOTHING`,
+		shortMeters, shortDrive.Milliseconds(), drive.Milliseconds())
+}
+
+// main returns the main place of a city, where test offers and trucks are
+// unless a test says something else.
+func (w *world) main(city string) string { return w.atlas[city].places[0].ID }
+
+// park puts a truck at the main place of a city.
+func (w *world) park(truck int64, city string) {
+	w.t.Helper()
+	w.parkAt(truck, w.main(city))
+}
+
+func (w *world) parkAt(truck int64, place string) {
+	w.t.Helper()
+	w.exec(`UPDATE truck SET city_id = $2, place_id = $3 WHERE id = $1`, truck, w.atlas.cityOf(place), place)
 }
 
 func (w *world) found(name, city string) (id int64) {
@@ -346,12 +393,19 @@ func (w *world) cash() sim.Money {
 	return b
 }
 
-// offer puts freight on the market. The times are game time from now.
+// offer puts freight on the market, from the main place of a city to that of
+// another. The times are game time from now.
 func (w *world) offer(from, to string, reward sim.Money, openFor, dueIn time.Duration) (id int64) {
 	w.t.Helper()
+	return w.offerAt(w.main(from), w.main(to), reward, openFor, dueIn)
+}
+
+func (w *world) offerAt(from, to string, reward sim.Money, openFor, dueIn time.Duration) (id int64) {
+	w.t.Helper()
 	now := w.clock.now()
-	if err := w.db.QueryRow(w.t.Context(), `INSERT INTO freight (from_city, to_city, cargo, tonnes, reward, meters, expires_at, due_at)
-		VALUES ($1, $2, 'steel', 24, $3, 650000, $4, $5) RETURNING id`, from, to, int64(reward), now.Add(openFor/4), now.Add(dueIn/4)).Scan(&id); err != nil {
+	if err := w.db.QueryRow(w.t.Context(), `INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at)
+		VALUES ($1, $2, $3, $4, 'steel', 24, $5, 650000, $6, $7) RETURNING id`,
+		w.atlas.cityOf(from), w.atlas.cityOf(to), from, to, int64(reward), now.Add(openFor/4), now.Add(dueIn/4)).Scan(&id); err != nil {
 		w.t.Fatal(err)
 	}
 	return id
@@ -427,9 +481,7 @@ func TestLateDeliveryCostsMoney(t *testing.T) {
 
 func TestFreightGoesToOneCompany(t *testing.T) {
 	w := newWorld(t)
-	if _, err := w.db.Exec(t.Context(), `UPDATE truck SET city_id = 'prague'`); err != nil {
-		t.Fatal(err)
-	}
+	w.park(2, "prague")
 	id := w.offer("prague", "berlin", 500*sim.Euro, 10*time.Hour, 48*time.Hour)
 	var wg sync.WaitGroup
 	errs := make([]error, 2)

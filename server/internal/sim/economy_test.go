@@ -8,7 +8,7 @@ import (
 
 func TestCostOf(t *testing.T) {
 	// The reference trip from the plan: 650 km.
-	work := TripWork{Load: h, Drive: 650 * h / 70, Unload: h}
+	work := Leg{Load: h, Drive: 650 * h / 70, Unload: h}
 	segments, _ := PlanTrip(EURules, DriverHours{ExtensionsLeft: 2}, work)
 	got := CostOf(StandardRates, 650_000, segments)
 	if got.Fuel != 29_250 || got.Tolls != 13_000 || got.Upkeep != 3_250 {
@@ -47,11 +47,14 @@ func TestOffersAreFairAndProfitable(t *testing.T) {
 	const n = 20_000
 	for range n {
 		meters := int64(80_000 + rng.IntN(1_000_000))
-		work := TripWork{Load: h, Drive: time.Duration(float64(meters) / 70_000 * float64(h)), Unload: h}
+		work := Leg{Load: h, Drive: time.Duration(float64(meters) / 70_000 * float64(h)), Unload: h}
 		o := NewOffer(rng, EURules, Cargoes[rng.IntN(len(Cargoes))], 1, meters, work)
+		fromAfar, _ := PlanTrip(EURules, DriverHours{}, Leg{Drive: ShortDrive}, work) // stands at the other end of the city
 		segments, _ := PlanTrip(EURules, DriverHours{}, work)
-		if last := segments[len(segments)-1].End; o.OpenFor+last > o.DueIn {
-			t.Fatalf("%+v cannot be delivered in time when taken last", o)
+		for _, s := range [][]Segment{fromAfar, segments} {
+			if last := s[len(s)-1].End; o.OpenFor+last > o.DueIn {
+				t.Fatalf("%+v cannot be delivered in time when taken last", o)
+			}
 		}
 		if o.Tonnes < 1 || o.Tonnes > 25 || o.Reward <= 0 || o.Reward%payStep != 0 {
 			t.Fatalf("strange offer %+v", o)

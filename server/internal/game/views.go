@@ -16,10 +16,15 @@ import (
 // game milliseconds and matches the third value of each route point.
 
 type WorldView struct {
-	Now    int64   `json:"now"`
-	Epoch  int64   `json:"epoch"`
-	Speed  float64 `json:"speed"`
-	Cities []City  `json:"cities"`
+	Now    int64      `json:"now"`
+	Epoch  int64      `json:"epoch"`
+	Speed  float64    `json:"speed"`
+	Cities []CityView `json:"cities"`
+}
+
+type CityView struct {
+	City
+	Places []Place `json:"places"` // first the one where empty trips to the city end
 }
 
 type TruckView struct {
@@ -28,16 +33,22 @@ type TruckView struct {
 	CompanyID   int64     `json:"companyId"`
 	CompanyName string    `json:"companyName"`
 	CityID      *string   `json:"cityId"`
+	PlaceID     *string   `json:"placeId"` // both are null while it is on a trip
 	Trip        *TripView `json:"trip"`
 	Next        *NextView `json:"next"` // null when there is none, and for other companies
 }
 
+// TripView is a list of legs that follow each other without a pause, and a list
+// of stages. Every stage names its leg, also while the truck stands still. So
+// the position is always the same calculation: take the share of the stage that
+// has passed, go that far from driveFrom to driveTo, and look for this driving
+// time on the road of the leg. A trip with more stops only has more legs.
 type TripView struct {
 	ID         int64         `json:"id"`
-	From       string        `json:"from"`
+	From       string        `json:"from"` // city
 	To         string        `json:"to"`
-	RouteID    int64         `json:"routeId"`
-	Meters     int64         `json:"meters"`
+	Legs       []LegView     `json:"legs"`
+	Meters     int64         `json:"meters"` // of all legs
 	DepartedAt int64         `json:"departedAt"`
 	ArrivesAt  int64         `json:"arrivesAt"`
 	Segments   []SegmentView `json:"segments"`
@@ -50,6 +61,7 @@ type TripView struct {
 
 type SegmentView struct {
 	Kind      string `json:"kind"`
+	Leg       int    `json:"leg"` // index in the legs of the trip
 	StartsAt  int64  `json:"startsAt"`
 	EndsAt    int64  `json:"endsAt"`
 	DriveFrom int64  `json:"driveFrom"`
@@ -59,8 +71,8 @@ type SegmentView struct {
 type Quote struct {
 	From      string        `json:"from"`
 	To        string        `json:"to"`
-	RouteID   int64         `json:"routeId"`
-	Meters    int64         `json:"meters"`
+	Legs      []LegView     `json:"legs"`
+	Meters    int64         `json:"meters"` // of all legs
 	DepartsAt int64         `json:"departsAt"`
 	ArrivesAt int64         `json:"arrivesAt"`
 	Segments  []SegmentView `json:"segments"`
@@ -76,13 +88,24 @@ func (g *Game) World(ctx context.Context) (WorldView, error) {
 	if err != nil {
 		return w, err
 	}
-	w.Cities, err = pgx.CollectRows(rows, pgx.RowToStructByPos[City])
+	w.Cities, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (c CityView, err error) {
+		err = row.Scan(&c.ID, &c.Name, &c.Country, &c.Lon, &c.Lat)
+		c.Places = []Place{}
+		if t := g.atlas[c.ID]; t != nil && len(t.places) > 0 {
+			c.Places = t.places
+		}
+		return c, err
+	})
 	return w, err
 }
 
+// tripLegs is a subquery for the roads of trip t.
+const tripLegs = `(SELECT json_agg(` + legJSON + `l.loaded) ORDER BY l.seq)
+	FROM trip_leg l JOIN route_cache r ON r.id = l.route_id WHERE l.trip_id = t.id)`
+
 // tripSegments is a subquery for the stages of trip t.
 const tripSegments = `(SELECT json_agg(json_build_object(
-		'kind', s.kind,
+		'kind', s.kind, 'leg', s.leg,
 		'startsAt', (extract(epoch FROM s.starts_at) * 1000)::bigint,
 		'endsAt', (extract(epoch FROM s.ends_at) * 1000)::bigint,
 		'driveFrom', s.drive_from_ms, 'driveTo', s.drive_to_ms) ORDER BY s.seq)
@@ -93,13 +116,12 @@ const tripSegments = `(SELECT json_agg(json_build_object(
 // only the owner knows a truck's next load.
 func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckView, error) {
 	rows, err := g.db.Query(ctx, `
-		SELECT k.id, k.number, k.company_id, o.name, k.city_id, t.id, r.from_city, r.to_city, t.route_id, r.meters, t.departed_at, t.arrives_at,
+		SELECT k.id, k.number, k.company_id, o.name, k.city_id, k.place_id, t.id, t.from_city, t.to_city, t.departed_at, t.arrives_at,
 			f.cargo, f.tonnes, CASE WHEN k.company_id = $2 THEN f.reward END, CASE WHEN k.company_id = $2 THEN f.due_at END,
-			`+tripSegments+`, `+nextLoad+`
+			`+tripLegs+`, `+tripSegments+`, `+nextLoad+`
 		FROM truck k
 		JOIN company o ON o.id = k.company_id
 		LEFT JOIN trip t ON t.truck_id = k.id AND t.state = 'active'
-		LEFT JOIN route_cache r ON r.id = t.route_id
 		LEFT JOIN freight f ON f.id = t.freight_id
 		WHERE $1::bigint[] IS NULL OR k.id = ANY ($1)
 		ORDER BY k.id`, ids, viewer)
@@ -108,39 +130,43 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (TruckView, error) {
 		var v TruckView
-		var tripID, routeID, meters *int64
+		var tripID *int64
 		var from, to *string
 		var departed, arrives, due *time.Time
 		var cargo *string
 		var tonnes *int
 		var reward *int64
-		var segments, nextData []byte
-		if err := row.Scan(&v.ID, &v.Number, &v.CompanyID, &v.CompanyName, &v.CityID, &tripID, &from, &to, &routeID, &meters, &departed, &arrives,
-			&cargo, &tonnes, &reward, &due, &segments, &nextData); err != nil {
+		var legs []LegView
+		var segments []SegmentView
+		var nextData []byte
+		if err := row.Scan(&v.ID, &v.Number, &v.CompanyID, &v.CompanyName, &v.CityID, &v.PlaceID, &tripID, &from, &to, &departed, &arrives,
+			&cargo, &tonnes, &reward, &due, &legs, &segments, &nextData); err != nil {
 			return v, err
 		}
 		if tripID == nil {
 			return v, nil
 		}
-		v.Trip = &TripView{ID: *tripID, From: *from, To: *to, RouteID: *routeID, Meters: *meters,
+		v.Trip = &TripView{ID: *tripID, From: *from, To: *to, Legs: legs, Segments: segments,
 			DepartedAt: departed.UnixMilli(), ArrivesAt: arrives.UnixMilli(), Cargo: cargo, Tonnes: tonnes}
+		for _, l := range legs {
+			v.Trip.Meters += l.Meters
+		}
 		if reward != nil {
 			v.Trip.Reward, v.Trip.DueAt = new(sim.Money(*reward)), new(due.UnixMilli())
 			v.Trip.Income = new(sim.Payment(sim.Money(*reward), lateness(g.clock, *arrives, *due)))
 		}
 		next, err := g.nextView(nextData)
-		if err != nil {
-			return v, err
-		}
 		v.Next = next
-		return v, json.Unmarshal(segments, &v.Trip.Segments)
+		return v, err
 	})
 }
 
 // RoutePoints returns a route's line as stored: [[lon, lat, driving ms], ...].
-func (g *Game) RoutePoints(ctx context.Context, id int64) (json.RawMessage, error) {
+// Players find the id, a UUID, with the trips and offers that they may see. It
+// never leads to another line.
+func (g *Game) RoutePoints(ctx context.Context, id string) (json.RawMessage, error) {
 	var points []byte
-	err := g.db.QueryRow(ctx, `SELECT points FROM route_cache WHERE id = $1`, id).Scan(&points)
+	err := g.db.QueryRow(ctx, `SELECT points FROM route_cache WHERE public_id = $1`, id).Scan(&points)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("route: %w", ErrNotFound)
 	}

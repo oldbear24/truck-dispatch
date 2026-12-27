@@ -25,11 +25,13 @@ type globalSource struct{}
 func (globalSource) Uint64() uint64 { return rand.Uint64() }
 
 type freightOrder struct {
-	id     int64
-	from   string
-	to     string
-	reward sim.Money
-	dueAt  time.Time
+	id        int64
+	from      string // city
+	to        string
+	fromPlace string
+	toPlace   string
+	reward    sim.Money
+	dueAt     time.Time
 }
 
 // inSight is a condition for freight that the company in $1 may know about: a
@@ -38,7 +40,7 @@ type freightOrder struct {
 const inSight = `from_city IN (
 	SELECT k.city_id FROM truck k WHERE k.company_id = $1
 	UNION ALL
-	SELECT r.to_city FROM truck k JOIN trip t ON t.truck_id = k.id AND t.state = 'active' JOIN route_cache r ON r.id = t.route_id
+	SELECT t.to_city FROM truck k JOIN trip t ON t.truck_id = k.id AND t.state = 'active'
 	WHERE k.company_id = $1)`
 
 // openFreight reads an offer that can still be taken. One that the company
@@ -46,8 +48,9 @@ const inSight = `from_city IN (
 func (g *Game) openFreight(ctx context.Context, q querier, companyID, id int64) (freightOrder, error) {
 	f := freightOrder{id: id}
 	var reward int64
-	err := q.QueryRow(ctx, `SELECT from_city, to_city, reward, due_at FROM freight
-		WHERE `+inSight+` AND id = $2 AND company_id IS NULL AND expires_at > $3`, companyID, id, g.now()).Scan(&f.from, &f.to, &reward, &f.dueAt)
+	err := q.QueryRow(ctx, `SELECT from_city, to_city, from_place, to_place, reward, due_at FROM freight
+		WHERE `+inSight+` AND id = $2 AND company_id IS NULL AND expires_at > $3`, companyID, id, g.now()).
+		Scan(&f.from, &f.to, &f.fromPlace, &f.toPlace, &reward, &f.dueAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return f, ErrFreightGone
 	}
@@ -75,21 +78,23 @@ func (g *Game) take(ctx context.Context, tx pgx.Tx, companyID int64, p plan) err
 // Freight is an offer on the market.
 type Freight struct {
 	ID        int64     `json:"id"`
-	From      string    `json:"from"`
+	From      string    `json:"from"` // city
 	To        string    `json:"to"`
+	FromPlace string    `json:"fromPlace"`
+	ToPlace   string    `json:"toPlace"`
 	Cargo     string    `json:"cargo"`
 	Tonnes    int       `json:"tonnes"`
 	Reward    sim.Money `json:"reward"`
-	Meters    int64     `json:"meters"`
-	RouteID   *int64    `json:"routeId"` // null until the route is planned again after a change
+	Meters    int64     `json:"meters"`  // with the load, without a short drive to it
+	RouteID   *string   `json:"routeId"` // null until the road is known, only for offers from an older version
 	ExpiresAt int64     `json:"expiresAt"`
 	DueAt     int64     `json:"dueAt"`
 }
 
 // Market returns the open offers that a company may know about.
 func (g *Game) Market(ctx context.Context, companyID int64) ([]Freight, error) {
-	rows, err := g.db.Query(ctx, `SELECT id, from_city, to_city, cargo, tonnes, reward, meters,
-			(SELECT r.id FROM route_cache r WHERE r.from_city = freight.from_city AND r.to_city = freight.to_city AND r.vehicle_class = $3) AS route_id,
+	rows, err := g.db.Query(ctx, `SELECT id, from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters,
+			(SELECT r.public_id::text FROM route_cache r WHERE r.from_place = freight.from_place AND r.to_place = freight.to_place AND r.vehicle_class = $3),
 			expires_at, due_at
 		FROM freight WHERE `+inSight+` AND company_id IS NULL AND expires_at > $2 ORDER BY from_city, reward DESC, id`,
 		companyID, g.now(), routing.Artic40)
@@ -99,7 +104,7 @@ func (g *Game) Market(ctx context.Context, companyID int64) ([]Freight, error) {
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (f Freight, err error) {
 		var expires, due time.Time
 		var reward int64
-		err = row.Scan(&f.ID, &f.From, &f.To, &f.Cargo, &f.Tonnes, &reward, &f.Meters, &f.RouteID, &expires, &due)
+		err = row.Scan(&f.ID, &f.From, &f.To, &f.FromPlace, &f.ToPlace, &f.Cargo, &f.Tonnes, &reward, &f.Meters, &f.RouteID, &expires, &due)
 		f.Reward, f.ExpiresAt, f.DueAt = sim.Money(reward), expires.UnixMilli(), due.UnixMilli()
 		return f, err
 	})
@@ -128,13 +133,12 @@ const statementLength = 100
 func (g *Game) Finance(ctx context.Context, companyID int64) (Finance, error) {
 	rows, err := g.db.Query(ctx, `
 		SELECT * FROM (
-			SELECT t.id, t.at, t.kind, r.from_city, r.to_city, c.amount,
+			SELECT t.id, t.at, t.kind, p.from_city, p.to_city, c.amount,
 				(sum(c.amount) OVER (ORDER BY t.id))::bigint,
 				(SELECT json_object_agg(e.account, -e.amount) FROM ledger_entry e WHERE e.transaction_id = t.id AND e.account <> 'cash')
 			FROM money_transaction t
 			JOIN ledger_entry c ON c.transaction_id = t.id AND c.account = 'cash'
 			LEFT JOIN trip p ON p.id = t.trip_id
-			LEFT JOIN route_cache r ON r.id = p.route_id
 			WHERE t.company_id = $1
 		) ORDER BY id DESC LIMIT $2`, companyID, statementLength)
 	if err != nil {

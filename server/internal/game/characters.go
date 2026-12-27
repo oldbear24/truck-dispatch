@@ -60,27 +60,27 @@ func (g *Game) changeCharacters(ctx context.Context, tx pgx.Tx, n int) ([]string
 	if err != nil {
 		return nil, err
 	}
-	places, err := pgx.CollectRows(rows, scanPlace)
+	cities, err := pgx.CollectRows(rows, scanCity)
 	if err != nil {
 		return nil, err
 	}
-	characters, flavours := make([]sim.Character, len(places)), make([]sim.Flavour, len(places))
-	for i, p := range places {
-		characters[i], flavours[i] = p.Character, flavourOf(p.ID)
+	characters, flavours := make([]sim.Character, len(cities)), make([]sim.Flavour, len(cities))
+	for i, c := range cities {
+		characters[i], flavours[i] = c.Character, flavourOf(c.ID)
 	}
 	var changed []string
 	for i, c := range sim.Change(g.rng, characters, flavours, n) {
 		if _, err := tx.Exec(ctx, `UPDATE city_character SET sends = $2, needs = $3, loads = $4, pay = $5 WHERE city_id = $1`,
-			places[i].ID, c.Sends, c.Needs, c.Loads, c.Pay); err != nil {
+			cities[i].ID, c.Sends, c.Needs, c.Loads, c.Pay); err != nil {
 			return nil, err
 		}
-		changed = append(changed, places[i].ID)
+		changed = append(changed, cities[i].ID)
 	}
 	slices.Sort(changed)
 	return changed, nil
 }
 
-func scanPlace(row pgx.CollectableRow) (p sim.Place, err error) {
-	err = row.Scan(&p.ID, &p.Sends, &p.Needs, &p.Loads, &p.Pay)
-	return p, err
+func scanCity(row pgx.CollectableRow) (c sim.City, err error) {
+	err = row.Scan(&c.ID, &c.Sends, &c.Needs, &c.Loads, &c.Pay)
+	return c, err
 }

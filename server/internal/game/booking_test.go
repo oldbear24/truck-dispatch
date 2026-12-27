@@ -78,7 +78,7 @@ func TestNextLoadGoesAsQuoted(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newWorld(t)
-			w.exec(`DELETE FROM route_cache`) // the companies already know some roads from home
+			w.exec(`DELETE FROM route_cache`)
 			w.router = fakeRouter{drive: tc.first}
 			w.dispatch(keyA)
 			first := w.truck().Trip
@@ -104,9 +104,9 @@ func TestNextLoadGoesAsQuoted(t *testing.T) {
 			w.clock.advance(5 * time.Minute) // the preview must not depend on when somebody looks
 			if k := w.truck(); k.Next == nil || k.Trip.ID != first.ID {
 				t.Fatalf("truck = %+v, want the first trip and a next load", k)
-			} else if want := (NextView{FreightID: id, From: "hamburg", To: "kiel", Cargo: "steel", Tonnes: 24, Meters: q.Meters,
+			} else if want := (NextView{FreightID: id, From: "hamburg", To: "kiel", Legs: q.Legs, Cargo: "steel", Tonnes: 24, Meters: q.Meters,
 				Reward: 1_000 * sim.Euro, Income: q.Income, Costs: q.Costs, Profit: q.Profit, DueAt: k.Next.DueAt,
-				DepartsAt: q.DepartsAt, ArrivesAt: q.ArrivesAt}); *k.Next != want {
+				DepartsAt: q.DepartsAt, ArrivesAt: q.ArrivesAt}); !reflect.DeepEqual(*k.Next, want) {
 				t.Errorf("next = %+v, want %+v", *k.Next, want)
 			}
 
@@ -209,9 +209,7 @@ func TestBookedOfferLeavesTheMarket(t *testing.T) {
 	if cash := w.cash(); cash != sim.StartCapital {
 		t.Errorf("balance %d, a booking must cost nothing", cash)
 	}
-	if _, err := w.db.Exec(t.Context(), `UPDATE truck SET city_id = 'hamburg' WHERE id = 2`); err != nil {
-		t.Fatal(err)
-	}
+	w.park(2, "hamburg")
 	if err := w.Dispatch(t.Context(), w.rival, Order{TruckID: 2, FreightID: id}, keyB); !errors.Is(err, ErrFreightGone) {
 		t.Errorf("another company takes a booked offer: %v, want ErrFreightGone", err)
 	}

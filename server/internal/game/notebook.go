@@ -42,8 +42,8 @@ func (g *Game) recordArrival(ctx context.Context, tx pgx.Tx, tripID int64) error
 	var companyID int64
 	var city string
 	var at time.Time
-	if err := tx.QueryRow(ctx, `SELECT k.company_id, r.to_city, t.arrives_at
-		FROM trip t JOIN truck k ON k.id = t.truck_id JOIN route_cache r ON r.id = t.route_id WHERE t.id = $1`, tripID).
+	if err := tx.QueryRow(ctx, `SELECT k.company_id, t.to_city, t.arrives_at
+		FROM trip t JOIN truck k ON k.id = t.truck_id WHERE t.id = $1`, tripID).
 		Scan(&companyID, &city, &at); err != nil {
 		return err
 	}

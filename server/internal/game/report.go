@@ -2,7 +2,6 @@ package game
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -20,7 +19,7 @@ type TripSummary struct {
 	To          string    `json:"to"`
 	Cargo       *string   `json:"cargo"` // null when empty
 	Tonnes      *int      `json:"tonnes"`
-	Meters      int64     `json:"meters"`
+	Meters      int64     `json:"meters"` // of all legs
 	DepartedAt  int64     `json:"departedAt"`
 	ArrivedAt   int64     `json:"arrivedAt"`
 	Income      sim.Money `json:"income"` // after the penalty
@@ -31,6 +30,7 @@ type TripSummary struct {
 // TripReport explains the result of a finished trip.
 type TripReport struct {
 	TripSummary
+	Legs     []LegView     `json:"legs"`
 	Segments []SegmentView `json:"segments"`
 	Reward   *sim.Money    `json:"reward"` // null when empty
 	DueAt    *int64        `json:"dueAt"`  // the same
@@ -43,10 +43,11 @@ const tripListLength = 50
 
 // The money comes from the ledger and is not worked out again, so a report
 // always matches the bank statement. Trips from before version 0.3.0 have none.
-const finishedTrips = `SELECT t.id, k.number, r.from_city, r.to_city, f.cargo, f.tonnes, r.meters, t.departed_at, t.arrives_at,
+const finishedTrips = `SELECT t.id, k.number, t.from_city, t.to_city, f.cargo, f.tonnes,
+		(SELECT sum(r.meters)::bigint FROM trip_leg l JOIN route_cache r ON r.id = l.route_id WHERE l.trip_id = t.id), t.departed_at, t.arrives_at,
 		f.reward, f.due_at, (SELECT json_object_agg(e.account, -e.amount) FROM money_transaction m
 			JOIN ledger_entry e ON e.transaction_id = m.id WHERE m.trip_id = t.id AND e.account <> 'cash')
-	FROM trip t JOIN truck k ON k.id = t.truck_id JOIN route_cache r ON r.id = t.route_id LEFT JOIN freight f ON f.id = t.freight_id
+	FROM trip t JOIN truck k ON k.id = t.truck_id LEFT JOIN freight f ON f.id = t.freight_id
 	WHERE k.company_id = $1 AND t.state = 'done'`
 
 // FinishedTrips returns a company's latest finished trips, newest first.
@@ -70,11 +71,8 @@ func (g *Game) TripReport(ctx context.Context, companyID, tripID int64) (TripRep
 	} else if err != nil {
 		return r, err
 	}
-	var segments []byte
-	if err := g.db.QueryRow(ctx, `SELECT `+tripSegments+` FROM trip t WHERE t.id = $1`, tripID).Scan(&segments); err != nil {
-		return r, err
-	}
-	return r, json.Unmarshal(segments, &r.Segments)
+	err = g.db.QueryRow(ctx, `SELECT `+tripLegs+`, `+tripSegments+` FROM trip t WHERE t.id = $1`, tripID).Scan(&r.Legs, &r.Segments)
+	return r, err
 }
 
 func (g *Game) scanReport(row pgx.Row) (TripReport, error) {

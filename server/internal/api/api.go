@@ -93,10 +93,13 @@ func (s *server) world(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) route(w http.ResponseWriter, r *http.Request, _ account.Me) {
-	if id, ok := pathID(w, r, "id"); ok {
-		points, err := s.game.RoutePoints(r.Context(), id)
-		reply(w, r, points, err)
+	id := r.PathValue("id")
+	if !uuid.MatchString(id) {
+		reply(w, r, nil, game.ErrNotFound) // as for a road that does not exist
+		return
 	}
+	points, err := s.game.RoutePoints(r.Context(), id)
+	reply(w, r, points, err)
 }
 
 func (s *server) trips(w http.ResponseWriter, r *http.Request, me account.Me) {

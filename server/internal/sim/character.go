@@ -25,8 +25,8 @@ type Character struct {
 // Ordinary is neither good nor poor.
 var Ordinary = Character{Flavour: Flavour{Sends: []string{"pallets", "food", "furniture"}}, Loads: 5, Pay: 1}
 
-// Place is a city that freight can go to.
-type Place struct {
+// City is one that freight can go to.
+type City struct {
 	ID string
 	Character
 }
@@ -118,7 +118,7 @@ func describe(rng *rand.Rand, f Flavour, grade float64) Character {
 func (f Flavour) cargoPay() float64 {
 	sum, weights := 0.0, 0
 	for i, id := range f.Sends {
-		sum += cargo(id).Pay * float64(f.weight(i))
+		sum += CargoByID(id).Pay * float64(f.weight(i))
 		weights += f.weight(i)
 	}
 	return sum / float64(weights)
@@ -129,10 +129,6 @@ func (f Flavour) weight(i int) int { return len(f.Sends) - i }
 
 // level is what loads from here pay, relative to the usual rate.
 func (c Character) level() float64 { return c.Pay * c.cargoPay() }
-
-func cargo(id string) Cargo {
-	return Cargoes[slices.IndexFunc(Cargoes, func(c Cargo) bool { return c.ID == id })]
-}
 
 // Restock returns how many new offers a city gets in one game hour. A market
 // opens with all of them. Later, new ones come one by one.
@@ -149,20 +145,49 @@ func Restock(rng *rand.Rand, c Character, open int) int {
 	return n
 }
 
-// PickLoad decides which cargo a city sends out next, and to which of the
-// places. There must be at least one, and not the city itself.
-func PickLoad(rng *rand.Rand, from Character, places []Place) (Cargo, Place) {
-	id := from.Sends[pick(rng, len(from.Sends), from.weight)]
-	to := places[pick(rng, len(places), func(i int) int {
-		if slices.Contains(places[i].Needs, id) {
+// Choice is what a city sends out: a cargo, and the road that it takes.
+type Choice struct {
+	Cargo Cargo
+	To    City
+	Road  int // index
+}
+
+// PickLoad decides which cargo a city sends out next, to which of the other
+// cities, and along which of the roads to them. The cargo comes first, so that
+// the places of a city do not change what it sends and needs. PickLoad returns
+// false if no cargo from here suits both ends of any road.
+func PickLoad(rng *rand.Rand, from Character, cities []City, roads []Road) (Choice, bool) {
+	possible := make([]int, len(from.Sends)) // weights
+	for i, id := range from.Sends {
+		c := CargoByID(id)
+		if slices.ContainsFunc(roads, func(r Road) bool { return c.Carries(r.From, r.To) }) {
+			possible[i] = from.weight(i)
+		}
+	}
+	if !slices.ContainsFunc(possible, func(weight int) bool { return weight > 0 }) {
+		return Choice{}, false
+	}
+	c := CargoByID(from.Sends[pick(rng, len(possible), func(i int) int { return possible[i] })])
+	suitable := map[string][]int{} // roads by city
+	for i, r := range roads {
+		if c.Carries(r.From, r.To) {
+			suitable[r.City] = append(suitable[r.City], i)
+		}
+	}
+	to := cities[pick(rng, len(cities), func(i int) int {
+		switch {
+		case len(suitable[cities[i].ID]) == 0:
+			return 0
+		case slices.Contains(cities[i].Needs, c.ID):
 			return needWeight
 		}
 		return 1
 	})]
-	return cargo(id), to
+	ways := suitable[to.ID]
+	return Choice{c, to, ways[rng.IntN(len(ways))]}, true
 }
 
-// pick returns one of n indexes by weight.
+// pick returns one of n indexes by weight. At least one weight is not zero.
 func pick(rng *rand.Rand, n int, weight func(int) int) int {
 	total := 0
 	for i := range n {

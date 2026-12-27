@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/game"
+	"github.com/oldbear24/truck-dispatch/server/internal/places"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
@@ -17,6 +18,8 @@ type city struct {
 	game.City
 	sim.Character
 }
+
+func rules(p places.Place) sim.Place { return sim.Place{ID: p.ID, Kind: sim.PlaceKind(p.Kind)} }
 
 // flavours returns what is public about the cities.
 func flavours() (list []sim.Flavour) {
@@ -47,7 +50,8 @@ func randomWorld(seed uint64) (cities []city) {
 type market struct {
 	rng    *rand.Rand
 	cities []city
-	places [][]sim.Place // where the loads of each city can go
+	others [][]sim.City  // where the loads of each city can go
+	roads  [][]sim.Road  // and along which roads
 	now    time.Duration // game time
 	open   [][]offer     // by city
 }
@@ -55,6 +59,7 @@ type market struct {
 type offer struct {
 	sim.Offer
 	to       int
+	at, end  string // places
 	road     road
 	perKm    float64 // cents
 	expires  time.Duration
@@ -63,26 +68,72 @@ type offer struct {
 
 type road struct {
 	meters int64
-	work   sim.TripWork
+	work   sim.Leg
 }
 
-func between(a, b game.City) road {
+// between has the roads from place to place.
+var between = func() map[[2]string]road {
+	all := map[[2]string]road{}
+	for _, a := range places.All() {
+		for _, b := range places.All() {
+			all[[2]string{a.ID, b.ID}] = estimate(a, b)
+		}
+	}
+	return all
+}()
+
+// estimate guesses the road from one place to another. Short drives within a
+// city follow the real roads there: those are 1.47 times as long as a straight
+// line on average. The speed leaves some time for traffic lights.
+func estimate(a, b places.Place) road {
 	const degree = 111.2 // km
 	east := (b.Lon - a.Lon) * math.Cos((a.Lat+b.Lat)/2*math.Pi/180)
-	km := 1.25 * degree * math.Hypot(east, b.Lat-a.Lat)
-	return road{int64(km * 1000), sim.TripWork{Load: time.Hour, Drive: time.Duration(km / 72 * float64(time.Hour)), Unload: time.Hour}}
+	km := degree * math.Hypot(east, b.Lat-a.Lat)
+	if a.City == b.City {
+		km *= 1.47
+		return road{int64(km * 1000), sim.Leg{Drive: time.Duration(km / 40 * float64(time.Hour))}}
+	}
+	km *= 1.25
+	return road{int64(km * 1000), sim.Leg{Load: time.Hour, Drive: time.Duration(km / 72 * float64(time.Hour)), Unload: time.Hour}}
+}
+
+// roadsFrom has all roads that the freight of a city can use, as when the game
+// has learned them.
+var roadsFrom = func() map[string][]sim.Road {
+	roads := map[string][]sim.Road{}
+	for _, c := range game.StartCities {
+		for _, a := range places.All() {
+			for _, b := range places.All() {
+				if a.City == c.ID && b.City != c.ID && slices.ContainsFunc(c.Sends, func(id string) bool { return sim.CargoByID(id).Carries(rules(a), rules(b)) }) {
+					roads[a.City] = append(roads[a.City], sim.Road{From: rules(a), To: rules(b), City: b.City})
+				}
+			}
+		}
+	}
+	return roads
+}()
+
+// startOf returns where a new truck stands in a city.
+func startOf(c city) string {
+	var list []sim.Place
+	for _, p := range places.All() {
+		if p.City == c.ID {
+			list = append(list, rules(p))
+		}
+	}
+	return c.Sort(list)[0].ID
 }
 
 func openMarket(cities []city, seed uint64) *market {
 	m := &market{rng: rand.New(rand.NewPCG(seed, 1)), cities: cities, open: make([][]offer, len(cities))}
 	for from := range cities {
-		var places []sim.Place
+		var others []sim.City
 		for to, c := range cities {
 			if to != from {
-				places = append(places, sim.Place{ID: c.ID, Character: c.Character})
+				others = append(others, sim.City{ID: c.ID, Character: c.Character})
 			}
 		}
-		m.places = append(m.places, places)
+		m.others, m.roads = append(m.others, others), append(m.roads, roadsFrom[cities[from].ID])
 	}
 	m.tick()
 	return m
@@ -98,11 +149,12 @@ func (m *market) tick() {
 }
 
 func (m *market) add(from int) {
-	cargo, place := sim.PickLoad(m.rng, m.cities[from].Character, m.places[from])
-	to := slices.IndexFunc(m.cities, func(c city) bool { return c.ID == place.ID })
-	r := between(m.cities[from].City, m.cities[to].City)
-	o := sim.NewOffer(m.rng, sim.EURules, cargo, sim.PayFactor(m.cities[from].Character, place.Character), r.meters, r.work)
-	m.open[from] = append(m.open[from], offer{o, to, r, float64(o.Reward) / float64(r.meters) * 1000, m.now + o.OpenFor, m.now + o.DueIn})
+	c, _ := sim.PickLoad(m.rng, m.cities[from].Character, m.others[from], m.roads[from])
+	to := slices.IndexFunc(m.cities, func(other city) bool { return other.ID == c.To.ID })
+	at, end := m.roads[from][c.Road].From.ID, m.roads[from][c.Road].To.ID
+	r := between[[2]string{at, end}]
+	o := sim.NewOffer(m.rng, sim.EURules, c.Cargo, sim.PayFactor(m.cities[from].Character, c.To.Character), r.meters, r.work)
+	m.open[from] = append(m.open[from], offer{o, to, at, end, r, float64(o.Reward) / float64(r.meters) * 1000, m.now + o.OpenFor, m.now + o.DueIn})
 }
 
 func (m *market) take(from, i int) offer {
@@ -142,10 +194,25 @@ const (
 	thinking   = time.Hour            // between two trips
 )
 
-// play returns what one truck earns, and the most that it was behind on the way.
-func play(m *market, home int, points strategy) (profit, lowest sim.Money) {
+// career is what one truck did in the whole time.
+type career struct {
+	profit, lowest sim.Money // the end, and the most that it was behind on the way
+	trips, late    int
+	short          int // drives within a city, before a load
+	shortMeters    int64
+	shortCosts     sim.Money
+}
+
+func (c *career) add(o career) {
+	c.profit, c.lowest = c.profit+o.profit, min(c.lowest, o.lowest)
+	c.trips, c.late = c.trips+o.trips, c.late+o.late
+	c.short, c.shortMeters, c.shortCosts = c.short+o.short, c.shortMeters+o.shortMeters, c.shortCosts+o.shortCosts
+}
+
+func play(m *market, home int, points strategy) (c career) {
 	monday := time.Date(2027, 1, 4, 0, 0, 0, 0, time.UTC)
 	city, free, n := home, time.Duration(0), make(notes, len(m.cities))
+	at := startOf(m.cities[home])
 	hours := sim.DriverHours{ExtensionsLeft: sim.EURules.WeeklyExtensions}
 	for free < playTime {
 		departs := free + thinking
@@ -163,12 +230,23 @@ func play(m *market, home int, points strategy) (profit, lowest sim.Money) {
 			}
 		}
 		o := m.take(city, best)
-		segments, after := sim.PlanTrip(sim.EURules, hours.AfterIdle(sim.EURules, monday.Add(free), monday.Add(departs)), o.road.work)
-		city, hours, free = o.to, after, departs+segments[len(segments)-1].End
-		profit += sim.Payment(o.Reward, free-o.deadline) - sim.CostOf(sim.StandardRates, o.road.meters, segments).Total()
-		lowest = min(lowest, profit)
+		legs, meters := []sim.Leg{o.road.work}, o.road.meters
+		if o.at != at {
+			short := between[[2]string{at, o.at}]
+			legs, meters = []sim.Leg{short.work, o.road.work}, meters+short.meters
+			alone, _ := sim.PlanTrip(sim.EURules, sim.DriverHours{}, short.work)
+			c.add(career{short: 1, shortMeters: short.meters, shortCosts: sim.CostOf(sim.StandardRates, short.meters, alone).Total()})
+		}
+		segments, after := sim.PlanTrip(sim.EURules, hours.AfterIdle(sim.EURules, monday.Add(free), monday.Add(departs)), legs...)
+		city, at, hours, free = o.to, o.end, after, departs+segments[len(segments)-1].End
+		if free > o.deadline {
+			c.late++
+		}
+		c.trips++
+		c.profit += sim.Payment(o.Reward, free-o.deadline) - sim.CostOf(sim.StandardRates, meters, segments).Total()
+		c.lowest = min(c.lowest, c.profit)
 	}
-	return profit, lowest
+	return c
 }
 
 // result is what both players earned in one world, on average over all home
@@ -177,6 +255,7 @@ type result struct {
 	greedy, ahead sim.Money
 	poorest       sim.Money // earned from the worst home city
 	lowest        sim.Money // most that somebody was behind
+	all           career    // of everybody who takes the best pay
 	margin        float64   // of all loads in percent, before empty trips
 	losses        float64   // percent of all loads
 }
@@ -186,11 +265,12 @@ func (r result) gain() float64 { return 100 * (float64(r.ahead)/float64(r.greedy
 func compare(cities []city, seed uint64) result {
 	r := result{poorest: math.MaxInt64}
 	for home := range cities {
-		greedy, lowest := play(openMarket(cities, seed), home, bestPay)
-		ahead, _ := play(openMarket(cities, seed), home, lookingAhead)
-		r.greedy += greedy / sim.Money(len(cities))
-		r.ahead += ahead / sim.Money(len(cities))
-		r.poorest, r.lowest = min(r.poorest, greedy), min(r.lowest, lowest)
+		greedy := play(openMarket(cities, seed), home, bestPay)
+		ahead := play(openMarket(cities, seed), home, lookingAhead)
+		r.greedy += greedy.profit / sim.Money(len(cities))
+		r.ahead += ahead.profit / sim.Money(len(cities))
+		r.poorest, r.lowest = min(r.poorest, greedy.profit), min(r.lowest, greedy.lowest)
+		r.all.add(greedy)
 	}
 	r.margin, r.losses = margin(cities, seed)
 	return r
@@ -232,8 +312,9 @@ func inWorlds(n int, world func(seed uint64) []city) []result {
 // earns clearly more.
 func TestDestinationMattersInEveryWorld(t *testing.T) {
 	results := inWorlds(testWorlds, randomWorld)
-	average := 0.0
+	average, all := 0.0, career{}
 	for i, r := range results {
+		all.add(r.all)
 		average += r.gain() / float64(len(results))
 		if r.gain() < 8 {
 			t.Errorf("world %d: looking ahead earns only %.1f%% more", i, r.gain())
@@ -252,6 +333,14 @@ func TestDestinationMattersInEveryWorld(t *testing.T) {
 	if average < 15 {
 		t.Errorf("looking ahead earns %.1f%% more on average, want at least 15%%", average)
 	}
+	// Most loads wait at another place than the truck, but the way to them is
+	// only a small part of the work.
+	share, costs := 100*float64(all.short)/float64(all.trips), 100*float64(all.shortCosts)/float64(all.profit)
+	if share < 30 || share > 90 || costs > 8 {
+		t.Errorf("%.0f%% of all trips begin with a short drive, and that costs %.1f%% of the profit", share, costs)
+	}
+	t.Logf("%.0f%% of all trips begin with a short drive, %.1f km long on average, which costs %.1f%% of the profit. %.1f%% arrive late",
+		share, float64(all.shortMeters)/float64(all.short)/1000, costs, 100*float64(all.late)/float64(all.trips))
 	slices.SortFunc(results, func(a, b result) int { return cmp.Compare(a.gain(), b.gain()) })
 	show := func(name string, r result) {
 		t.Logf("%-13s %+5.1f%%: best pay %d EUR, looking ahead %d EUR, worst home city %d EUR, margin %.1f%%, %.1f%% losses", name, r.gain(),

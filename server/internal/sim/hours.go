@@ -72,31 +72,41 @@ const (
 	Unload SegmentKind = "unload"
 )
 
-// Segment is one timed stage of a trip, in game time from departure.
-// DriveFrom and DriveTo are the driving time completed at each end; the route
-// profile turns them into a position on the road.
+// Segment is one timed stage of a trip, in game time from departure. It belongs
+// to one leg, also while the truck stands still. DriveFrom and DriveTo are the
+// driving time completed on that leg at each end; the route profile of the leg
+// turns them into a position on the road.
 type Segment struct {
 	Kind      SegmentKind
+	Leg       int
 	Start     time.Duration
 	End       time.Duration
 	DriveFrom time.Duration
 	DriveTo   time.Duration
 }
 
-// TripWork is the work one trip needs, before breaks and rests.
-type TripWork struct {
+// Leg is one drive of a trip, from one stop to the next, and the work before
+// and after it. Breaks and rests come on top.
+type Leg struct {
 	Load   time.Duration
 	Drive  time.Duration
 	Unload time.Duration
 }
 
 // PlanTrip splits a trip into legal segments and returns the driver's hours on
-// completion.
-func PlanTrip(r HoursRules, h DriverHours, w TripWork) ([]Segment, DriverHours) {
+// completion. The legs follow each other without a pause.
+func PlanTrip(r HoursRules, h DriverHours, legs ...Leg) ([]Segment, DriverHours) {
 	p := planner{rules: r, hours: h}
-	p.work(Load, w.Load)
-	p.drive(w.Drive, w.Unload)
-	p.work(Unload, w.Unload)
+	for _, l := range legs {
+		p.toDrive += l.Drive
+		p.toWork += l.Load + l.Unload
+	}
+	for i, l := range legs {
+		p.leg, p.driven = i, 0
+		p.work(Load, l.Load)
+		p.drive(l.Drive)
+		p.work(Unload, l.Unload)
+	}
 	return p.segments, p.hours
 }
 
@@ -104,13 +114,16 @@ type planner struct {
 	rules    HoursRules
 	hours    DriverHours
 	now      time.Duration
-	driven   time.Duration
-	extended bool // an extension has been spent on the current shift
+	leg      int
+	driven   time.Duration // on this leg
+	toDrive  time.Duration // left of the whole trip
+	toWork   time.Duration // the same for loading and unloading
+	extended bool          // an extension has been spent on the current shift
 	segments []Segment
 }
 
 func (p *planner) add(k SegmentKind, d time.Duration) {
-	s := Segment{Kind: k, Start: p.now, End: p.now + d, DriveFrom: p.driven, DriveTo: p.driven}
+	s := Segment{Kind: k, Leg: p.leg, Start: p.now, End: p.now + d, DriveFrom: p.driven, DriveTo: p.driven}
 	if k == Drive {
 		s.DriveTo += d
 	}
@@ -128,11 +141,12 @@ func (p *planner) work(k SegmentKind, d time.Duration) {
 	}
 	p.add(k, d)
 	p.hours.OnShift += d
+	p.toWork -= d
 }
 
-func (p *planner) drive(remaining, unload time.Duration) {
+func (p *planner) drive(remaining time.Duration) {
 	for remaining > 0 {
-		if !p.extended && p.extensionFinishes(remaining, unload) {
+		if !p.extended && p.extensionFinishes() {
 			p.extended = true
 			p.hours.ExtensionsLeft--
 		}
@@ -156,6 +170,7 @@ func (p *planner) drive(remaining, unload time.Duration) {
 		p.hours.SinceBreak += d
 		p.hours.DrivenToday += d
 		p.hours.OnShift += d
+		p.toDrive -= d
 		remaining -= d
 	}
 }
@@ -168,16 +183,16 @@ func (p *planner) dailyLimit() time.Duration {
 }
 
 // extensionFinishes reports whether an extended day is needed, available, and
-// enough to deliver without a daily rest. Extensions are scarce, so they are
-// not spent otherwise.
-func (p *planner) extensionFinishes(remaining, unload time.Duration) bool {
-	total := p.hours.DrivenToday + remaining
+// enough to finish the whole trip without a daily rest. Extensions are scarce,
+// so they are not spent otherwise.
+func (p *planner) extensionFinishes() bool {
+	total := p.hours.DrivenToday + p.toDrive
 	if p.hours.ExtensionsLeft <= 0 || total <= p.rules.DailyDrive || total > p.rules.ExtendedDailyDrive {
 		return false
 	}
 	// A break is due each time a full stint is used up with driving still to do.
-	breaks := (p.hours.SinceBreak + remaining - 1) / p.rules.MaxContinuousDrive
-	return p.hours.OnShift+remaining+breaks*p.rules.Break+unload <= p.rules.MaxShift
+	breaks := (p.hours.SinceBreak + p.toDrive - 1) / p.rules.MaxContinuousDrive
+	return p.hours.OnShift+p.toDrive+breaks*p.rules.Break+p.toWork <= p.rules.MaxShift
 }
 
 func (p *planner) pause() {

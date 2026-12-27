@@ -40,8 +40,9 @@ func TestHiddenMarketAndNotebook(t *testing.T) {
 	}
 
 	exec(`DELETE FROM freight`)
-	exec(`INSERT INTO freight (from_city, to_city, cargo, tonnes, reward, meters, expires_at, due_at) VALUES
-		('berlin', 'kiel', 'paper', 20, 91000, 650000, $1, $2), ('berlin', 'hamburg', 'pallets', 20, 118300, 650000, $1, $2)`, now.Add(day), now.Add(2*day))
+	exec(`INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at) VALUES
+		('berlin', 'kiel', 'berlin-westhafen', 'kiel-wellsee', 'paper', 20, 91000, 650000, $1, $2),
+		('berlin', 'hamburg', 'berlin-grossbeeren', 'hamburg-allermoehe', 'pallets', 20, 118300, 650000, $1, $2)`, now.Add(day), now.Add(2*day))
 	exec(`UPDATE city_visit SET cargo = '{pallets,paper,pallets}', per_km = '{140,150,130}' WHERE city_id = 'berlin'`)
 	anna.want(200, "[]", "GET", "/api/market", nil)
 	bob.want(200, `[{"id":`, "GET", "/api/market", nil)
@@ -111,7 +112,8 @@ func TestCharactersNeverLeaveTheServer(t *testing.T) {
 	if _, err := g.ProcessDue(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"/api/world", "/api/me", "/api/market", "/api/notebook", "/api/trips", "/api/trips/1", "/api/finance", "/api/routes/1"} {
+	g.LearnRoads(t.Context()) // fills the markets
+	for _, path := range []string{"/api/world", "/api/me", "/api/market", "/api/notebook", "/api/trips", "/api/trips/1", "/api/finance", "/api/routes/" + anna.anyRoute()} {
 		call(200, "GET", path, nil)
 	}
 	read["live message"] = rawLive(t, anna)
@@ -129,6 +131,55 @@ func TestCharactersNeverLeaveTheServer(t *testing.T) {
 			if strings.Contains(text, mark) {
 				t.Errorf("%s contains %q", name, mark)
 			}
+		}
+	}
+}
+
+// anyRoute returns the id of a road that the player may see.
+func (b *browser) anyRoute() string {
+	b.t.Helper()
+	var offers []game.Freight
+	if _, text, _ := b.call("GET", "/api/market", nil); json.Unmarshal([]byte(text), &offers) != nil || len(offers) == 0 || offers[0].RouteID == nil {
+		b.t.Fatalf("market = %s, want offers with a road", text)
+	}
+	return *offers[0].RouteID
+}
+
+// In older versions every signed-in player could read /api/routes/1, 2, 3 and
+// so on, and see which roads the server knew.
+func TestRoadsCannotBeCounted(t *testing.T) {
+	site, db, g := newSiteAt(t, nil)
+	anna := newBrowser(t, site, "10.0.0.1")
+	anna.want(200, "", "POST", "/api/signup", signUp("anna", "Anna Trans", "prague"))
+	g.LearnRoads(t.Context())
+	var known int
+	if err := db.QueryRow(t.Context(), `SELECT count(*) FROM route_cache WHERE id <= 5`).Scan(&known); err != nil || known != 5 {
+		t.Fatalf("%d of the first five roads are known, %v", known, err)
+	}
+	answer := func(id string) string {
+		status, text, _ := anna.call("GET", "/api/routes/"+id, nil)
+		return fmt.Sprint(status, " ", text)
+	}
+	want := answer("00000000-0000-4000-8000-000000000001") // is not there
+	if !strings.HasPrefix(want, "404 ") {
+		t.Errorf("a road that does not exist: %s", want)
+	}
+	for _, id := range []string{"1", "2", "3", "4", "5", "-1", "0", "one", "%27", strings.ToUpper(anna.anyRoute())} {
+		if got := answer(id); got != want {
+			t.Errorf("road %s: %s, want %s", id, got, want)
+		}
+	}
+	anna.want(200, "[[", "GET", "/api/routes/"+anna.anyRoute(), nil)
+
+	// Nothing that a player gets contains the numbers of the server.
+	everything := rawLive(t, anna)
+	for _, path := range []string{"/api/world", "/api/market"} {
+		_, text, _ := anna.call("GET", path, nil)
+		everything += text
+	}
+	for _, field := range []string{"roadId", "road_id", "driveMs"} {
+		if strings.Contains(everything, field) {
+			t.Errorf("the answers contain %q", field)
 		}
 	}
 }

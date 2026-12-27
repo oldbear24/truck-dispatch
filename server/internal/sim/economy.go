@@ -3,6 +3,7 @@ package sim
 import (
 	"math"
 	"math/rand/v2"
+	"slices"
 	"time"
 )
 
@@ -72,21 +73,30 @@ type Cargo struct {
 	Pay       float64
 	MinTonnes int
 	MaxTonnes int
+	Places    []PlaceKind // where it is loaded and unloaded
 }
 
+// Any cargo can go to any city, so every city needs a place for each of them. A
+// port or railway terminal, an industrial area and a warehouse district are
+// enough.
 var Cargoes = []Cargo{
-	{"pallets", 1.00, 8, 24},
-	{"beverages", 0.95, 18, 24},
-	{"paper", 0.95, 16, 24},
-	{"furniture", 1.00, 5, 12},
-	{"food", 1.05, 10, 22},
-	{"steel", 1.05, 20, 25},
-	{"car_parts", 1.12, 6, 18},
-	{"machinery", 1.20, 8, 24},
-	{"parcels", 1.08, 4, 14},
-	{"grain", 0.95, 22, 25},
-	{"timber", 0.95, 18, 25},
-	{"containers", 1.10, 10, 25},
+	{"pallets", 1.00, 8, 24, []PlaceKind{Warehouse, Industrial}},
+	{"beverages", 0.95, 18, 24, []PlaceKind{Warehouse, Market, Industrial}},
+	{"paper", 0.95, 16, 24, []PlaceKind{Industrial, Warehouse, Port}},
+	{"furniture", 1.00, 5, 12, []PlaceKind{Warehouse}},
+	{"food", 1.05, 10, 22, []PlaceKind{Market, Warehouse}},
+	{"steel", 1.05, 20, 25, []PlaceKind{Industrial}},
+	{"car_parts", 1.12, 6, 18, []PlaceKind{Industrial, Warehouse}},
+	{"machinery", 1.20, 8, 24, []PlaceKind{Industrial, Port}},
+	{"parcels", 1.08, 4, 14, []PlaceKind{Warehouse}},
+	{"grain", 0.95, 22, 25, []PlaceKind{Port, Rail, Industrial}},
+	{"timber", 0.95, 18, 25, []PlaceKind{Industrial, Port, Rail}},
+	{"containers", 1.10, 10, 25, []PlaceKind{Port, Rail}},
+}
+
+// CargoByID returns a cargo that exists.
+func CargoByID(id string) Cargo {
+	return Cargoes[slices.IndexFunc(Cargoes, func(c Cargo) bool { return c.ID == id })]
 }
 
 // Offer is freight that somebody wants moved. Times are game time from now.
@@ -106,15 +116,21 @@ const (
 	maxLuck       = 1.25
 	latePerHour   = 5  // percent of the reward per started game hour
 	latestPenalty = 50 // percent
+
+	// ShortDrive is the time that a customer allows for the way from another
+	// place in the same city. The longest one between the start cities' places
+	// takes about 50 minutes.
+	ShortDrive = time.Hour
 )
 
 // NewOffer invents an offer for a route. Pay is relative to the usual rate. A
-// rested driver who leaves at the last moment still arrives in time.
-func NewOffer(rng *rand.Rand, r HoursRules, c Cargo, pay float64, meters int64, w TripWork) Offer {
+// rested driver who leaves at the last moment from anywhere in the city still
+// arrives in time.
+func NewOffer(rng *rand.Rand, r HoursRules, c Cargo, pay float64, meters int64, w Leg) Offer {
 	luck := minLuck + (maxLuck-minLuck)*rng.Float64()
 	reward := (float64(meters)/1000*payPerKm + payPerLoad) * c.Pay * pay * luck
 
-	segments, _ := PlanTrip(r, DriverHours{}, w)
+	segments, _ := PlanTrip(r, DriverHours{}, Leg{Drive: ShortDrive}, w)
 	needed := segments[len(segments)-1].End
 	open := time.Duration(12+rng.IntN(37)) * time.Hour
 	slack := time.Duration(2+rng.IntN(11)) * time.Hour
@@ -128,8 +144,8 @@ func NewOffer(rng *rand.Rand, r HoursRules, c Cargo, pay float64, meters int64, 
 }
 
 // SafeOffer is like NewOffer, but it pays clearly more than the trip costs a
-// rested driver, however poor the city is.
-func SafeOffer(rng *rand.Rand, r HoursRules, c Cargo, pay float64, meters int64, w TripWork) Offer {
+// rested driver who stands there already, however poor the city is.
+func SafeOffer(rng *rand.Rand, r HoursRules, c Cargo, pay float64, meters int64, w Leg) Offer {
 	o := NewOffer(rng, r, c, pay, meters, w)
 	segments, _ := PlanTrip(r, DriverHours{}, w)
 	least := CostOf(StandardRates, meters, segments).Total() * 4 / 3

@@ -38,7 +38,7 @@ func TestPlanTrip(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			segs, _ := PlanTrip(EURules, tc.hours, TripWork{Load: h, Drive: tc.drive, Unload: h})
+			segs, _ := PlanTrip(EURules, tc.hours, Leg{Load: h, Drive: tc.drive, Unload: h})
 			if got := kinds(segs); !slices.Equal(got, tc.want) {
 				t.Errorf("segments = %v, want %v", got, tc.want)
 			}
@@ -46,6 +46,49 @@ func TestPlanTrip(t *testing.T) {
 				t.Errorf("total = %v, want %v", got, tc.total)
 			}
 		})
+	}
+}
+
+func TestShortDriveBeforeTheLoad(t *testing.T) {
+	minutes := func(n int) time.Duration { return time.Duration(n) * time.Minute }
+	loaded := func(drive time.Duration) Leg { return Leg{Load: h, Drive: drive, Unload: h} }
+	tests := []struct {
+		name  string
+		hours DriverHours
+		legs  []Leg
+		want  []SegmentKind
+		on    []int // the leg of each stage
+		total time.Duration
+	}{
+		{"it comes first", DriverHours{}, []Leg{{Drive: minutes(20)}, loaded(2 * h)},
+			[]SegmentKind{Drive, Load, Drive, Unload}, []int{0, 1, 1, 1}, 4*h + minutes(20)},
+		{"it counts for the next break", DriverHours{}, []Leg{{Drive: minutes(20)}, loaded(minutes(260))},
+			[]SegmentKind{Drive, Load, Drive, Break, Drive, Unload}, []int{0, 1, 1, 1, 1, 1}, minutes(20 + 60 + 260 + 45 + 60)},
+		{"it needs the driver to rest", DriverHours{SinceBreak: h, DrivenToday: 9 * h, OnShift: 12 * h}, []Leg{{Drive: minutes(20)}, loaded(h)},
+			[]SegmentKind{Rest, Drive, Load, Drive, Unload}, []int{0, 0, 1, 1, 1}, 14*h + minutes(20)},
+		{"it makes the day too long", DriverHours{}, []Leg{{Drive: minutes(20)}, loaded(9 * h)},
+			[]SegmentKind{Drive, Load, Drive, Break, Drive, Rest, Drive, Unload}, []int{0, 1, 1, 1, 1, 1, 1, 1}, minutes(20 + 60 + 540 + 45 + 660 + 60)},
+		{"an extended day saves the whole trip", DriverHours{ExtensionsLeft: 1}, []Leg{{Drive: minutes(20)}, loaded(9 * h)},
+			[]SegmentKind{Drive, Load, Drive, Break, Drive, Break, Drive, Unload}, []int{0, 1, 1, 1, 1, 1, 1, 1}, minutes(20 + 60 + 540 + 90 + 60)},
+		// The short drive alone would fit into the extended day, but not the trip.
+		{"an extended day would not help", DriverHours{DrivenToday: 9 * h, ExtensionsLeft: 1}, []Leg{{Drive: minutes(20)}, loaded(2 * h)},
+			[]SegmentKind{Rest, Drive, Load, Drive, Unload}, []int{0, 0, 1, 1, 1}, 15*h + minutes(20)},
+	}
+	for _, tc := range tests {
+		segs, after := PlanTrip(EURules, tc.hours, tc.legs...)
+		var on []int
+		for _, s := range segs {
+			on = append(on, s.Leg)
+		}
+		if got := kinds(segs); !slices.Equal(got, tc.want) || !slices.Equal(on, tc.on) {
+			t.Errorf("%s: %v on legs %v, want %v on %v", tc.name, got, on, tc.want, tc.on)
+		}
+		if got := segs[len(segs)-1].End; got != tc.total {
+			t.Errorf("%s: it takes %v, want %v", tc.name, got, tc.total)
+		}
+		if tc.hours.ExtensionsLeft > 0 && after.ExtensionsLeft > 0 != slices.Contains(tc.want, Rest) {
+			t.Errorf("%s: %d extended days are left", tc.name, after.ExtensionsLeft)
+		}
 	}
 }
 
@@ -57,13 +100,26 @@ func TestPlanTripIsAlwaysLegal(t *testing.T) {
 		start := DriverHours{SinceBreak: minutes(271), ExtensionsLeft: rng.IntN(3)}
 		start.DrivenToday = start.SinceBreak + minutes(541-int(start.SinceBreak.Minutes()))
 		start.OnShift = start.DrivenToday + minutes(781-int(start.DrivenToday.Minutes()))
-		w := TripWork{Load: minutes(180), Drive: 1 + minutes(60*60), Unload: minutes(180)}
+		legs := []Leg{{Load: minutes(180), Drive: 1 + minutes(60*60), Unload: minutes(180)}}
+		if i%2 == 1 { // a short drive before it, and sometimes one more stop
+			legs = slices.Insert(legs, 0, Leg{Drive: 1 + minutes(60)})
+			if i%4 == 1 {
+				legs = append(legs, Leg{Drive: 1 + minutes(10*60), Unload: minutes(180)})
+			}
+		}
 
-		segs, end := PlanTrip(EURules, start, w)
+		segs, end := PlanTrip(EURules, start, legs...)
 		since, today, shift, extended := start.SinceBreak, start.DrivenToday, start.OnShift, 0
 		var clock, driven time.Duration
+		leg := 0
 		for _, s := range segs {
 			d := s.End - s.Start
+			if s.Leg == leg+1 && driven == legs[leg].Drive {
+				leg, driven = s.Leg, 0
+			}
+			if s.Leg != leg {
+				t.Fatalf("case %d: %+v is not on leg %d, of which %v are driven", i, s, leg, driven)
+			}
 			if s.Start != clock || s.DriveFrom != driven || d <= 0 {
 				t.Fatalf("case %d: gap or empty segment %+v in %+v", i, s, segs)
 			}
@@ -88,8 +144,8 @@ func TestPlanTripIsAlwaysLegal(t *testing.T) {
 		if today > EURules.DailyDrive {
 			extended++
 		}
-		if driven != w.Drive {
-			t.Fatalf("case %d: drove %v, want %v", i, driven, w.Drive)
+		if leg != len(legs)-1 || driven != legs[leg].Drive {
+			t.Fatalf("case %d: drove %v of leg %d, want all of %+v", i, driven, leg, legs)
 		}
 		if used := start.ExtensionsLeft - end.ExtensionsLeft; used != extended || end.ExtensionsLeft < 0 {
 			t.Fatalf("case %d: %d extended days, %d extensions charged", i, extended, used)
