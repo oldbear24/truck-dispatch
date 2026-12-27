@@ -107,6 +107,8 @@ type TruckMove struct {
 	TruckID int64      `json:"truckId"`
 	Company Company    `json:"-"`
 	Number  int        `json:"-"`
+	Type    string     `json:"-"`
+	Name    string     `json:"-"`
 	City    *string    `json:"city"` // where it stood
 	Place   *string    `json:"place"`
 	Trip    *EndedTrip `json:"trip"` // or what it was on
@@ -130,7 +132,7 @@ type EndedLoad struct {
 	Reward    sim.Money `json:"reward"` // that nobody gets now
 }
 
-var errMovedOn = errors.New("the truck has just started another trip")
+var errMovedOn = errors.New("the vehicle has just started another trip")
 
 // MoveTruck puts a truck at a place in a city, whatever it was doing. Without a
 // place, it is the main one. It is as if the trip of the truck had never
@@ -201,8 +203,8 @@ func (g *Game) pullOut(ctx context.Context, tx pgx.Tx, truckID int64) (TruckMove
 	if err != nil {
 		return was, err
 	}
-	if err := tx.QueryRow(ctx, `SELECT k.number, c.id, c.name, c.home_city FROM truck k JOIN company c ON c.id = k.company_id
-		WHERE k.id = $1`, truckID).Scan(&was.Number, &was.Company.ID, &was.Company.Name, &was.Company.HomeCity); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT k.number, k.type, k.name, c.id, c.name, c.home_city FROM truck k JOIN company c ON c.id = k.company_id
+		WHERE k.id = $1`, truckID).Scan(&was.Number, &was.Type, &was.Name, &was.Company.ID, &was.Company.Name, &was.Company.HomeCity); err != nil {
 		return was, missing("truck", err)
 	}
 	w, err := locate(ctx, tx, was.Company.ID, truckID)

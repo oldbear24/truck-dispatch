@@ -20,8 +20,8 @@ import (
 
 var (
 	ErrNotFound  = errors.New("not found")
-	ErrBusy      = errors.New("the truck is already on a trip")
-	ErrSameCity  = errors.New("the truck is already in that city")
+	ErrBusy      = errors.New("the vehicle is already on a trip")
+	ErrSameCity  = errors.New("the vehicle is already in that city")
 	ErrWrongType = errors.New("this load is for another type of vehicle")
 	ErrKeyUsed   = errors.New("this request key was used for another trip")
 )

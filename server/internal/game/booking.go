@@ -12,9 +12,9 @@ import (
 )
 
 var (
-	ErrNotOnTrip  = errors.New("the truck is not on a trip, send it right away instead")
-	ErrNextBooked = errors.New("the truck already has a next load, cancel that one first")
-	ErrNoNext     = errors.New("there is no next load to cancel, the truck may have started it already")
+	ErrNotOnTrip  = errors.New("the vehicle is not on a trip, send it right away instead")
+	ErrNextBooked = errors.New("the vehicle already has a next load, cancel that one first")
+	ErrNoNext     = errors.New("there is no next load to cancel, the vehicle may have started it already")
 )
 
 // Book reserves freight for a truck that is still on the road. The next trip

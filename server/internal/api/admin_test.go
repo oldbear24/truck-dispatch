@@ -653,8 +653,8 @@ func TestPlayersAreToldWhatAnAdminChanged(t *testing.T) {
 	}
 	want := []string{
 		"An admin has renamed your company from Anna Trans to Anna and Sons. Reason: As you asked",
-		"An admin has moved your truck 1 to Plzeň, Nýřany rail terminal.",
-		"An admin has moved your truck 1 to Berlin, Westhafen river port. Its trip to Kiel is over. You neither get nor pay anything for it. Its next load is cancelled. Reason: It was stuck",
+		"An admin has moved Božena to Plzeň, Nýřany rail terminal.",
+		"An admin has moved Božena to Berlin, Westhafen river port. Its trip to Kiel is over. You neither get nor pay anything for it. Its next load is cancelled. Reason: It was stuck",
 	}
 	if got := reads(p.anna); !slices.Equal(got, want) {
 		t.Errorf("Anna reads\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

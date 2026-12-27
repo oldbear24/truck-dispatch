@@ -31,7 +31,7 @@ func TestPricesCountForVans(t *testing.T) {
 	pay := func() (perLoad sim.Money) {
 		w.exec(`DELETE FROM freight WHERE vehicle = 'van' AND company_id IS NULL`)
 		for range 30 {
-			if err := w.stockErrands(t.Context(), "prague"); err != nil {
+			if _, err := w.stockErrands(t.Context(), "prague"); err != nil {
 				t.Fatal(err)
 			}
 			perLoad += sim.Money(w.count(`SELECT sum(reward) FROM freight WHERE vehicle = 'van' AND company_id IS NULL`))

@@ -73,9 +73,9 @@ describe('what a player reads', () => {
     expect(lockedText('Rude messages.')).toBe('This account is locked: Rude messages.');
     expect(lockedText('')).toBe('This account is locked: …');
     expect(renamedText('Anna Trans', 'Anna and Sons', '')).toBe('An admin has renamed your company from Anna Trans to Anna and Sons.');
-    expect(movedText({ number: 2, trip: { to: 'Kiel' }, hasNext: true }, 'Berlin', 'Westhafen river port', ' Stuck '))
-      .toBe('An admin has moved your truck 2 to Berlin, Westhafen river port. Its trip to Kiel is over. You neither get nor pay anything for it. Its next load is cancelled. Reason: Stuck');
-    expect(movedText({ number: 1, trip: null, hasNext: false }, 'Berlin', 'Westhafen river port', '')).toBe('An admin has moved your truck 1 to Berlin, Westhafen river port.');
+    expect(movedText({ name: 'Flea', trip: { to: 'Kiel' }, hasNext: true }, 'Berlin', 'Westhafen river port', ' Stuck '))
+      .toBe('An admin has moved Flea to Berlin, Westhafen river port. Its trip to Kiel is over. You neither get nor pay anything for it. Its next load is cancelled. Reason: Stuck');
+    expect(movedText({ name: 'Božena', trip: null, hasNext: false }, 'Berlin', 'Westhafen river port', '')).toBe('An admin has moved Božena to Berlin, Westhafen river port.');
   });
 });
 

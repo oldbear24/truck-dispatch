@@ -324,7 +324,7 @@ func movedText(ctx context.Context, tx pgx.Tx, was game.TruckMove, place string)
 	if err := tx.QueryRow(ctx, `SELECT c.name, p.name FROM place p JOIN city c ON c.id = p.city_id WHERE p.id = $1`, place).Scan(&city, &name); err != nil {
 		return "", err
 	}
-	text := fmt.Sprintf("An admin has moved your truck %d to %s, %s.", was.Number, city, name)
+	text := fmt.Sprintf("An admin has moved %s to %s, %s.", was.Name, city, name)
 	if was.Trip != nil {
 		var to string
 		if err := tx.QueryRow(ctx, `SELECT name FROM city WHERE id = $1`, was.Trip.To).Scan(&to); err != nil {
@@ -355,7 +355,7 @@ func (a *Admin) MoveTruck(ctx context.Context, me account.Me, truckID int64, to 
 		if err := a.game.Tell(ctx, tx, companyID, because(text, reason)); err != nil {
 			return err
 		}
-		return a.record(ctx, tx, me, Entry{Action: "move_truck", Subject: fmt.Sprintf("truck %d of %s", was.Number, was.Company.Name),
+		return a.record(ctx, tx, me, Entry{Action: "move_truck", Subject: fmt.Sprintf("%s %d of %s", was.Type, was.Number, was.Company.Name),
 			Before: was, After: Spot{to.City, place}, Reason: reason,
 			Spoiler: was.Next != nil || was.Trip != nil && was.Trip.Load != nil}) // with the pay of a load
 	})
