@@ -375,16 +375,22 @@ password again. Passwords are never shown.
 
 ### 4.13 Apps
 
-The game looks like a laptop: a desktop with a background, a bar with the apps, and each app in its own window. On a
-phone the same apps open full screen. Apps that do not work yet are not shown.
+**One big panel at a time.** A bar switches between the panels, and one panel fills the screen (decided after the owner
+tried movable windows in v0.4.0, which go away). Each panel holds everything for one job, with a list on the left and
+the details on the right. On a phone the details open over the list. Panels that do not work yet are not shown.
 
-**The map is an app like the others** and not always visible (decided after the owner tried v0.4.0, where the map is
-the background). It can be opened, resized, put beside other windows, made full screen and closed. Everything has to
-work without it: a load can be dragged onto a truck in the Trucks window, and a plan shows its own small map.
+| Panel | Contents |
+|---|---|
+| Home | The own yard in 3D, with a few cards: trucks and what happened lately |
+| Freight | Loads, and the trip plan with a small map of the road |
+| Trucks | All trucks, their trip and next load |
+| Map | The big map with trucks and cities. It is not visible anywhere else |
+| Trips, Bank | Finished trips with reports, balance and statement |
+| Notebook | What the own trucks have seen in each city |
 
-**The background of the desktop is the company's own yard in 3D,** with the light of the game clock. It shows the trucks
-that stand in the home city, and empty places for those on the road. Every company starts with a small rented yard
-without buildings. Weak devices and browsers without 3D get a still picture.
+**The yard on Home** has the light of the game clock. It shows the trucks that stand in the home city, and empty places
+for those on the road. Every company starts with a small rented yard without buildings. Weak devices and browsers
+without 3D get a still picture.
 
 - **Mail:** customers, the bank, the police and drivers write, and the player answers with a click, such as "Accept",
   "Ask for more money" or "Say sorry". Driver calls, regular customers and events all use it.
@@ -392,12 +398,12 @@ without buildings. Weak devices and browsers without 3D get a still picture.
   dragged to a day when the truck is free.
 - **Used truck ads:** small ads with photos and a seller who does not always tell the truth. Players haggle about
   the price.
-- **Own desktop:** background, colours and small widgets, such as fuel price, weather or the next delivery.
+- **Own Home panel:** colours and small widgets, such as fuel price, weather or the next delivery.
 - **Record book:** longest trip, biggest profit in a day and most tonnes in a week, for the company and the world.
 
 ## 5. Main screens
 
-1. **Desktop (home):** the own yard in 3D, with the apps in windows over it (4.13).
+1. **Home:** the own yard in 3D, with a few cards (4.13).
 2. **Map:** trucks, depots, loads, lane heatmap, alerts.
 3. **Dispatch board:** timeline with one row per truck, loads dragged onto it.
 4. **Load market:** filterable table, tenders, contracts.
@@ -478,8 +484,8 @@ Each one ends with something playable or visible.
 | # | Name | Contents | Done when |
 |---|---|---|---|
 | 0 | Technical proof | Repo, map, Valhalla, segments, event worker | A truck drives Prague to Hamburg on real roads with legal breaks, and survives a server restart |
-| 1 | Core loop | Accounts, company, ledger, about 60 cities, spot loads, city characters, notebook, a van from the start, buy or lease a truck with a first 3D view and company colours, hire driver, dispatch, get paid, trip report, installable app, notifications, summary, first goals, apps in windows, record book, admin panel for players, money and freight | A stranger can play for a week without help |
-| 2 | Real dispatching | Timeline board, 12-tonne trucks, trailers, cargo classes, multi-stop, route options, incidents that the admin can also start, service trucks, simple wear and service, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, forbidden shortcuts, own road map, special jobs, mail, calendar, own desktop, time of the year, first season with titles, shared goal and company milestones, achievements | Planning well clearly beats accepting the first offer |
+| 1 | Core loop | Accounts, company, ledger, about 60 cities, spot loads, city characters, notebook, a van from the start, buy or lease a truck with a first 3D view and company colours, hire driver, dispatch, get paid, trip report, installable app, notifications, summary, first goals, one panel at a time, record book, admin panel for players, money and freight | A stranger can play for a week without help |
+| 2 | Real dispatching | Timeline board, 12-tonne trucks, trailers, cargo classes, multi-stop, route options, incidents that the admin can also start, service trucks, simple wear and service, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, forbidden shortcuts, own road map, special jobs, mail, calendar, widgets on Home, time of the year, first season with titles, shared goal and company milestones, achievements | Planning well clearly beats accepting the first offer |
 | 3 | Fleet and people | Wear and maintenance part by part, service book, maintenance rules, used truck ads with haggling, truck memories, help for other companies, weather on the map, driver skills, morale and life, parking for the night, rest-stop meetings, stolen truck hunt, barn finds, truck show, photo mode, weekly challenge, several players in one company, dispatcher automation | 20 trucks take no more time than 5 did |
 | 4 | Buildings | Plots, depots, workshops, warehouses, groupage, upgrades, the dog, drivers in 3D, sounds and radio | Depot location changes strategy |
 | 5 | Deep economy | Industry supply chains, tenders, contracts, regular customers, green transport, haulier of the month, insurance, credit, tax, NPC carriers and rivals with character, newspaper, shared events, big building projects, trade bans, strikes, fuel crises | Harness shows several viable strategies |
@@ -522,8 +528,8 @@ with apps in windows, map `central-europe-2`).
 **In work:**
 
 - v0.5.0, one large version: secret city characters, hidden markets and the notebook (server part finished on branch
-  `city-characters`, pull request 10), the Notebook app, a switch for other companies' trucks and the map as an app
-  (branch `notebook-ui`), and the own yard in 3D as the desktop background (branch `yard-background`).
+  `city-characters`, pull request 10), the Notebook app, a switch for other companies' trucks and one big panel
+  at a time instead of windows (branch `notebook-ui`), and the own yard in 3D for Home (branch `yard-background`).
 - v0.6.0: places to load and unload in every city (server part on branch `places`), then the van.
 - Later: the 3D sample of a truck and three yards on branch `sample-3d` in `samples/yard3d`. The owner likes it, so its
   models are the base for the real 3D views. The medium yard still needs 12 truck places, and the speed on phones is
