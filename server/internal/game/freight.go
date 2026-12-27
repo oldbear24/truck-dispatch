@@ -127,6 +127,16 @@ func (g *Game) openFreight(ctx context.Context, q querier, id int64) (freightOrd
 	return f, err
 }
 
+// take removes the offer of a plan from the market, for one company only.
+func take(ctx context.Context, tx pgx.Tx, companyID int64, p plan) error {
+	tag, err := tx.Exec(ctx, `UPDATE freight SET company_id = $2 WHERE id = $1 AND company_id IS NULL AND expires_at > $3`,
+		p.freight.id, companyID, p.ordered)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrFreightGone
+	}
+	return err
+}
+
 // Freight is an offer on the market.
 type Freight struct {
 	ID        int64     `json:"id"`

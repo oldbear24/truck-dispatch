@@ -160,6 +160,7 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 		return 0, err
 	}
 	// Arrival counts from the planned time, not from when the server got to it.
+	// This also locks the truck, so a booking under way is finished first.
 	if _, err := tx.Exec(ctx, `UPDATE truck SET city_id = r.to_city, hours = t.hours_after, hours_at = t.arrives_at
 		FROM trip t JOIN route_cache r ON r.id = t.route_id WHERE t.id = $1 AND truck.id = t.truck_id`, p.TripID); err != nil {
 		return 0, err
@@ -167,7 +168,10 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 	if _, err := tx.Exec(ctx, `UPDATE trip SET state = 'done' WHERE id = $1`, p.TripID); err != nil {
 		return 0, err
 	}
-	return truckID, g.settle(ctx, tx, p.TripID)
+	if err := g.settle(ctx, tx, p.TripID); err != nil {
+		return 0, err
+	}
+	return truckID, g.startNext(ctx, tx, truckID)
 }
 
 // settle books what a finished trip earned and cost.
@@ -182,7 +186,7 @@ func (g *Game) settle(ctx context.Context, tx pgx.Tx, tripID int64) error {
 		return err
 	}
 	if reward != nil {
-		paid := sim.Payment(sim.Money(*reward), g.clock.Game(arrived).Sub(g.clock.Game(*due)))
+		paid := sim.Payment(sim.Money(*reward), lateness(g.clock, arrived, *due))
 		if err := book(ctx, tx, companyID, arrived, "freight", &tripID, entry{"freight", paid}); err != nil {
 			return err
 		}

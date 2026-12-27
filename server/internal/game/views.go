@@ -29,6 +29,7 @@ type TruckView struct {
 	CompanyName string    `json:"companyName"`
 	CityID      *string   `json:"cityId"`
 	Trip        *TripView `json:"trip"`
+	Next        *NextView `json:"next"` // null when there is none, and for other companies
 }
 
 type TripView struct {
@@ -79,18 +80,22 @@ func (g *Game) World(ctx context.Context) (WorldView, error) {
 	return w, err
 }
 
+// tripSegments is a subquery for the stages of trip t.
+const tripSegments = `(SELECT json_agg(json_build_object(
+		'kind', s.kind,
+		'startsAt', (extract(epoch FROM s.starts_at) * 1000)::bigint,
+		'endsAt', (extract(epoch FROM s.ends_at) * 1000)::bigint,
+		'driveFrom', s.drive_from_ms, 'driveTo', s.drive_to_ms) ORDER BY s.seq)
+	FROM trip_segment s WHERE s.trip_id = t.id)`
+
 // Trucks returns all trucks, or only the given ones, as one company sees them:
-// what a trip pays and when it is due stays between customer and owner.
+// what a trip pays and when it is due stays between customer and owner, and
+// only the owner knows a truck's next load.
 func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckView, error) {
 	rows, err := g.db.Query(ctx, `
 		SELECT k.id, k.number, k.company_id, o.name, k.city_id, t.id, r.from_city, r.to_city, t.route_id, r.meters, t.departed_at, t.arrives_at,
 			f.cargo, f.tonnes, CASE WHEN k.company_id = $2 THEN f.reward END, CASE WHEN k.company_id = $2 THEN f.due_at END,
-			(SELECT json_agg(json_build_object(
-					'kind', s.kind,
-					'startsAt', (extract(epoch FROM s.starts_at) * 1000)::bigint,
-					'endsAt', (extract(epoch FROM s.ends_at) * 1000)::bigint,
-					'driveFrom', s.drive_from_ms, 'driveTo', s.drive_to_ms) ORDER BY s.seq)
-				FROM trip_segment s WHERE s.trip_id = t.id)
+			`+tripSegments+`, `+nextLoad+`
 		FROM truck k
 		JOIN company o ON o.id = k.company_id
 		LEFT JOIN trip t ON t.truck_id = k.id AND t.state = 'active'
@@ -109,9 +114,9 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		var cargo *string
 		var tonnes *int
 		var reward *int64
-		var segments []byte
+		var segments, nextData []byte
 		if err := row.Scan(&v.ID, &v.Number, &v.CompanyID, &v.CompanyName, &v.CityID, &tripID, &from, &to, &routeID, &meters, &departed, &arrives,
-			&cargo, &tonnes, &reward, &due, &segments); err != nil {
+			&cargo, &tonnes, &reward, &due, &segments, &nextData); err != nil {
 			return v, err
 		}
 		if tripID == nil {
@@ -121,8 +126,13 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			DepartedAt: departed.UnixMilli(), ArrivesAt: arrives.UnixMilli(), Cargo: cargo, Tonnes: tonnes}
 		if reward != nil {
 			v.Trip.Reward, v.Trip.DueAt = new(sim.Money(*reward)), new(due.UnixMilli())
-			v.Trip.Income = new(sim.Payment(sim.Money(*reward), g.clock.Game(*arrives).Sub(g.clock.Game(*due))))
+			v.Trip.Income = new(sim.Payment(sim.Money(*reward), lateness(g.clock, *arrives, *due)))
 		}
+		next, err := g.nextView(nextData)
+		if err != nil {
+			return v, err
+		}
+		v.Next = next
 		return v, json.Unmarshal(segments, &v.Trip.Segments)
 	})
 }
