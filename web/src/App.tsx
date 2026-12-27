@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type City, type Me, type Quote, type RoutePoint, type Truck, type World, connect, getMe, getQuote, getRoute, getWorld, newKey, sendTruck, signOut } from './api';
+import { type Me, type RoutePoint, type Trip, type Truck, type World, connect, getMe, getRoute, getWorld, signOut } from './api';
 import { Entrance } from './Entrance';
-import { clock, duration, gameClock } from './format';
+import { Finance } from './Finance';
+import { clock, duration, gameClock, money } from './format';
+import type { Sorting } from './freight';
+import { Load } from './Load';
 import { MapArea } from './MapArea';
+import { type Choice, Parked } from './Parked';
 import { stageAt } from './progress';
 import { Sign } from './Sign';
 import { Tachograph, stageName } from './Tachograph';
@@ -41,11 +45,15 @@ export function App() {
 
 function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: () => void }) {
   const [trucks, setTrucks] = useState<Truck[]>([]);
+  const [balance, setBalance] = useState<number | null>(null);
   const [online, setOnline] = useState(true);
   const [selected, setSelected] = useState<number | null>(null);
-  const [destination, setDestination] = useState<string | null>(null);
-  const [plan, setPlan] = useState<{ quote: Quote; key: string } | null>(null);
-  const routes = useRoutes(trucks, plan?.quote.routeId);
+  const [choice, setChoice] = useState<Choice>(null);
+  const [sorting, setSorting] = useState<Sorting>('perKm');
+  const [inBank, setInBank] = useState(false);
+  const bank = useRef<HTMLButtonElement>(null);
+  const [planned, setPlanned] = useState<number | null>(null);
+  const routes = useRoutes(trucks, planned);
 
   // The browser's clock can be wrong, so all times use the server's.
   const offset = useRef(world.now - Date.now());
@@ -54,6 +62,7 @@ function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: () => voi
 
   useEffect(() => connect((m) => {
     offset.current = m.now - Date.now();
+    setBalance(m.balance);
     setTrucks((old) => {
       const byId = new Map(old.map((t) => [t.id, t]));
       for (const t of m.trucks) byId.set(t.id, t);
@@ -74,126 +83,68 @@ function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: () => voi
 
   const select = (id: number) => {
     setSelected(id);
-    setDestination(null);
-    setPlan(null);
+    setChoice(null);
+    setInBank(false);
   };
-  const choose = (id: string | null) => {
-    if (!truck || truck.trip || id === truck.cityId) return;
-    setDestination(id);
-    setPlan(null);
+  const goTo = (city: string) => {
+    if (!truck?.cityId) return;
+    setChoice(city === truck.cityId ? null : { to: city });
+    setInBank(false);
   };
+  // Plans are for the place where they were made.
+  useEffect(() => setChoice(null), [truck?.cityId]);
 
   return (
     <div className="layout">
-      <main className="panel">
+      <div className="panel">
         <header className="masthead">
           <h1>{me.company.name}</h1>
-          <button type="button" className="quiet" onClick={goodbye}>Sign out</button>
+          <button ref={bank} type="button" className={balance !== null && balance < 0 ? 'balance is-bad' : 'balance'} aria-pressed={inBank} onClick={() => setInBank(!inBank)}>
+            <span>{balance !== null && balance < 0 ? 'Overdrawn' : 'Bank'}</span> {balance === null ? '…' : money(balance)}
+          </button>
           <p>Game time: {gameClock(world.epoch + (tick - world.epoch) * world.speed)}</p>
+          <button type="button" className="quiet" onClick={goodbye}>Sign out</button>
         </header>
-        {leaving && <p className="notice" role="alert">{leaving}</p>}
-        {!online && <p className="notice" role="status">Connection lost. Trucks keep driving while the page reconnects.</p>}
+        <main className="screen">
+          {leaving && <p className="notice" role="alert">{leaving}</p>}
+          {!online && <p className="notice" role="status">Connection lost. Trucks keep driving while the page reconnects.</p>}
 
-        <div className="fleet" role="group" aria-label="Trucks">
-          {fleet.map((t) => (
-            <button key={t.id} type="button" aria-pressed={t.id === selected} aria-label={`Truck ${t.number}`} aria-describedby={`truck-${t.id}`} onClick={() => select(t.id)}>
-              <span className="truck-sign" aria-hidden="true"><span>{t.number}</span></span>
-              <span className="state" id={`truck-${t.id}`}>{t.trip ? `${stageName[t.trip.segments[stageAt(t.trip.segments, tick)]!.kind]}, to ${name(t.trip.to)}` : `In ${name(t.cityId)}`}</span>
-              <span className="when">{t.trip ? clock(t.trip.arrivesAt) : 'Ready'}</span>
-              {t.trip && <span className="progress"><i style={{ transform: `scaleX(${progress(t.trip, tick)})` }} /></span>}
-            </button>
-          ))}
-        </div>
-
-        {truck?.trip && (
-          <section aria-label={`Trip of truck ${truck.number}`}>
-            <Sign city={name(truck.trip.to)} meters={truck.trip.meters}
-              detail={tick < truck.trip.arrivesAt ? `Done ${clock(truck.trip.arrivesAt)}, in ${duration(truck.trip.arrivesAt - tick)}` : 'Finishing the delivery'} />
-            <Tachograph segments={truck.trip.segments} speed={world.speed} now={tick} />
-          </section>
-        )}
-        {truck && !truck.trip && !destination && (
-          <Destinations from={name(truck.cityId)} cities={world.cities.filter((c) => c.id !== truck.cityId)} onChoose={choose} />
-        )}
-        {truck && !truck.trip && destination && (
-          <Planner key={`${truck.id}/${truck.cityId}/${destination}`} speed={world.speed} truck={truck} to={destination} city={name(destination)}
-            plan={plan} onPlan={setPlan} onBack={() => choose(null)} onSent={() => { setDestination(null); setPlan(null); }} />
-        )}
-      </main>
+          {inBank ? <Finance balance={balance} cityName={name} onClose={() => { setInBank(false); bank.current?.focus(); }} /> : (
+            <>
+              <div className="fleet" role="group" aria-label="Trucks">
+                {fleet.map((t) => (
+                  <button key={t.id} type="button" aria-pressed={t.id === selected} aria-label={`Truck ${t.number}`} aria-describedby={`truck-${t.id}`} onClick={() => select(t.id)}>
+                    <span className="truck-sign" aria-hidden="true"><span>{t.number}</span></span>
+                    <span className="state" id={`truck-${t.id}`}>{t.trip ? `${stageName[t.trip.segments[stageAt(t.trip.segments, tick)]!.kind]}, to ${name(t.trip.to)}` : `In ${name(t.cityId)}`}</span>
+                    <span className="when">{t.trip ? clock(t.trip.arrivesAt) : 'Ready'}</span>
+                    {t.trip && <span className="progress"><i style={{ transform: `scaleX(${progress(t.trip, tick)})` }} /></span>}
+                  </button>
+                ))}
+              </div>
+              {truck?.trip && <OnTheRoad trip={truck.trip} city={name(truck.trip.to)} speed={world.speed} now={tick} />}
+              {truck?.cityId && (
+                <Parked truck={{ ...truck, cityId: truck.cityId }} cities={world.cities} cityName={name} choice={choice} onChoose={setChoice}
+                  sorting={sorting} onSort={setSorting} speed={world.speed} now={tick} onRoute={setPlanned} />
+              )}
+            </>
+          )}
+        </main>
+      </div>
       <MapArea cities={world.cities} trucks={trucks} routes={routes} companyId={me.company.id} selected={selected}
-        shownRoute={truck?.trip?.routeId ?? plan?.quote.routeId ?? null} now={now} onSelectTruck={select} onSelectCity={choose} />
+        shownRoute={truck?.trip?.routeId ?? planned} now={now} onSelectTruck={select} onSelectCity={goTo} />
     </div>
   );
 }
 
-/** The motorway distance board: pick where the truck goes next. */
-function Destinations({ from, cities, onChoose }: { from: string; cities: City[]; onChoose: (id: string) => void }) {
-  return (
-    <section aria-labelledby="destinations">
-      <h2 id="destinations">Where to from {from}?</h2>
-      <ul className="board">
-        {cities.map((c) => (
-          <li key={c.id}>
-            <button type="button" onClick={() => onChoose(c.id)}>
-              <span>{c.name}</span>
-              <abbr title={c.country === 'CZ' ? 'Czechia' : 'Germany'}>{c.country === 'CZ' ? 'CZ' : 'D'}</abbr>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-interface PlannerProps {
-  speed: number;
-  truck: Truck;
-  to: string;
-  city: string;
-  plan: { quote: Quote; key: string } | null;
-  onPlan: (p: { quote: Quote; key: string }) => void;
-  onBack: () => void;
-  onSent: () => void;
-}
-
-function Planner({ speed, truck, to, city, plan, onPlan, onBack, onSent }: PlannerProps) {
-  const [error, setError] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let current = true;
-    // One key per plan: sending it twice still starts only one trip.
-    getQuote(truck.id, to).then((quote) => current && onPlan({ quote, key: newKey() }), (e) => current && setError(message(e)));
-    return () => { current = false; };
-  }, [truck.id, to, attempt, onPlan]);
-
-  const send = async () => {
-    if (!plan) return;
-    setSending(true);
-    setError(null);
-    try {
-      await sendTruck(truck.id, to, plan.key);
-      onSent();
-    } catch (e) {
-      setError(message(e));
-      setSending(false);
-    }
-  };
-
-  const took = plan && plan.quote.arrivesAt - plan.quote.departsAt;
+function OnTheRoad({ trip, city, speed, now }: { trip: Trip; city: string; speed: number; now: number }) {
   return (
     <section aria-label={`Trip to ${city}`}>
-      <Sign city={city} meters={plan?.quote.meters}
-        detail={took ? `${duration(took)} with loading, breaks and unloading` : error ? '' : 'Planning the route…'} />
-      {plan && <Tachograph segments={plan.quote.segments} speed={speed} />}
-      {error && <p className="notice" role="alert">{error}</p>}
-      <div className="actions">
-        {plan || !error
-          ? <button type="button" className="action" disabled={!plan || sending} onClick={send}>Send to {city}</button>
-          : <button type="button" className="action" onClick={() => { setError(null); setAttempt((n) => n + 1); }}>Plan again</button>}
-        <button type="button" className="quiet" onClick={onBack}>Other destinations</button>
-      </div>
+      <Sign city={city} meters={trip.meters}
+        detail={now < trip.arrivesAt ? `Done ${clock(trip.arrivesAt)}, in ${duration(trip.arrivesAt - now)}` : 'Finishing the delivery'} />
+      {trip.cargo !== null && trip.tonnes !== null && trip.reward !== null && trip.dueAt !== null
+        ? <Load cargo={trip.cargo} tonnes={trip.tonnes} reward={trip.reward} dueAt={trip.dueAt} arrivesAt={trip.arrivesAt} />
+        : <p className="waiting">The truck drives empty. Nobody pays for this trip.</p>}
+      <Tachograph segments={trip.segments} speed={speed} now={now} />
     </section>
   );
 }
@@ -209,10 +160,10 @@ function useTick(now: () => number): number {
 }
 
 /** Loads the line of every route in use, once each. */
-function useRoutes(trucks: Truck[], planned: number | undefined): ReadonlyMap<number, RoutePoint[]> {
+function useRoutes(trucks: Truck[], planned: number | null): ReadonlyMap<number, RoutePoint[]> {
   const [routes, setRoutes] = useState<ReadonlyMap<number, RoutePoint[]>>(new Map());
   const requested = useRef(new Set<number>());
-  const wanted = [...new Set([...trucks.flatMap((t) => t.trip?.routeId ?? []), ...(planned === undefined ? [] : [planned])])].sort().join();
+  const wanted = [...new Set([...trucks.flatMap((t) => t.trip?.routeId ?? []), ...(planned === null ? [] : [planned])])].sort().join();
   useEffect(() => {
     let retry: number | undefined;
     const load = () => {

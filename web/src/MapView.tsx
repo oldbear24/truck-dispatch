@@ -18,7 +18,7 @@ const credit =
 const line = (coordinates: [number, number][]) =>
   ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } }) as const;
 /** Space around a route, so that the floating panel does not cover it. */
-const clear = () => (matchMedia('(max-width: 45rem)').matches ? 40 : { top: 70, right: 80, bottom: 70, left: 470 });
+const clear = () => (matchMedia('(max-width: 45rem)').matches ? { top: 40, right: 60, bottom: 60, left: 40 } : { top: 70, right: 80, bottom: 70, left: 470 });
 
 const nothing = { type: 'FeatureCollection', features: [] as never[] } as const;
 

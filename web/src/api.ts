@@ -1,5 +1,6 @@
-// Mirrors server/internal/game/views.go. Times are real time in Unix
-// milliseconds. Driving progress is in game milliseconds.
+// Mirrors server/internal/game/views.go and freight.go. Times are real time in
+// Unix milliseconds. Driving progress is in game milliseconds. Money is in euro
+// cents.
 
 export interface City {
   id: string;
@@ -35,6 +36,12 @@ export interface Trip {
   departedAt: number;
   arrivesAt: number;
   segments: Segment[];
+  /** Null when the truck drives empty. */
+  cargo: string | null;
+  tonnes: number | null;
+  /** Null when the truck drives empty, and for other companies. */
+  reward: number | null;
+  dueAt: number | null;
 }
 
 export interface Truck {
@@ -55,6 +62,49 @@ export interface Quote {
   departsAt: number;
   arrivesAt: number;
   segments: Segment[];
+  /** What the customer pays, less the penalty for a late delivery. */
+  income: number;
+  penalty: number;
+  costs: Record<Cost, number>;
+  profit: number;
+}
+
+export type Cost = 'fuel' | 'tolls' | 'wages' | 'upkeep';
+
+/** An offer on the market. */
+export interface Freight {
+  id: number;
+  from: string;
+  to: string;
+  cargo: string;
+  tonnes: number;
+  reward: number;
+  meters: number;
+  expiresAt: number;
+  dueAt: number;
+}
+
+/** Take freight where it goes, or drive empty to a city. */
+export type Order = { freight: Freight } | { to: string };
+
+export interface Transaction {
+  id: number;
+  at: number;
+  kind: 'capital' | 'freight' | 'trip_costs';
+  /** Cities of the trip, if there was one. */
+  from: string | null;
+  to: string | null;
+  amount: number;
+  /** After this transaction. */
+  balance: number;
+  /** By account. Positive is a gain. */
+  parts: Record<string, number>;
+}
+
+export interface Finance {
+  balance: number;
+  /** Newest first, at most 100. */
+  transactions: Transaction[];
 }
 
 export interface Me {
@@ -74,6 +124,9 @@ export type RoutePoint = [lon: number, lat: number, driven: number];
 
 class NotSignedIn extends Error {}
 
+/** The world has moved on, so trying the same again does not help. */
+export class Refused extends Error {}
+
 async function request<T>(path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
@@ -87,11 +140,15 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
   }
   const data = await res.json().catch(() => null);
   if (res.status === 401) throw new NotSignedIn('You are signed out. Reload the page and sign in again.');
-  if (!res.ok) throw new Error(data?.error ? sentence(data.error) : `The server answered with error ${res.status}.`);
+  if (!res.ok) {
+    const text = data?.error ? sentence(data.error) : `The server answered with error ${res.status}.`;
+    throw res.status === 409 ? new Refused(text) : new Error(text);
+  }
   return data as T;
 }
 
 const sentence = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}.`;
+const inBody = (o: Order) => ('freight' in o ? { freightId: o.freight.id } : o);
 
 export const getWorld = () => request<World>('/api/world');
 /** The signed-in player, or null for a visitor. */
@@ -103,8 +160,10 @@ export const signUp = (form: SignUp) => request<Me>('/api/signup', form);
 export const signIn = (username: string, password: string) => request<Me>('/api/signin', { username, password });
 export const signOut = () => request<unknown>('/api/signout', {});
 export const getRoute = (id: number) => request<RoutePoint[]>(`/api/routes/${id}`);
-export const getQuote = (truckId: number, to: string) => request<Quote>('/api/quotes', { truckId, to });
-export const sendTruck = (truckId: number, to: string, key: string) => request<unknown>('/api/trips', { truckId, to, key });
+export const getMarket = () => request<Freight[]>('/api/market');
+export const getFinance = () => request<Finance>('/api/finance');
+export const getQuote = (truckId: number, order: Order) => request<Quote>('/api/quotes', { truckId, ...inBody(order) });
+export const sendTruck = (truckId: number, order: Order, key: string) => request<unknown>('/api/trips', { truckId, ...inBody(order), key });
 
 /** False while the server is still preparing the map after its first start. */
 export const isMapReady = () => fetch('/tiles/region.pmtiles', { method: 'HEAD' }).then((r) => r.ok, () => false);
@@ -120,6 +179,8 @@ export function newKey(): string {
 
 interface LiveMessage {
   now: number;
+  /** Of the player's own company. */
+  balance: number;
   trucks: Truck[];
 }
 

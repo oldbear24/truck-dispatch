@@ -1,14 +1,25 @@
 const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
 const dayAndTime = new Intl.DateTimeFormat('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 const gameDate = new Intl.DateTimeFormat('en-GB', {
-  weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'UTC',
+  weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC',
 });
+const dateAndTime = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const whole = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
+const euro = { style: 'currency', currency: 'EUR', signDisplay: 'negative' } as const;
+const wholeEuros = new Intl.NumberFormat('en-GB', { ...euro, maximumFractionDigits: 0 });
+const exactEuros = new Intl.NumberFormat('en-GB', euro);
+const signedEuros = new Intl.NumberFormat('en-GB', { ...euro, signDisplay: 'exceptZero' });
 
 /** Local time of day, with the weekday when it is not today. */
 export function clock(t: number): string {
   const today = new Date().toDateString() === new Date(t).toDateString();
   return (today ? time : dayAndTime).format(t);
+}
+
+/** For moments that can be weeks ago. */
+export function past(t: number): string {
+  const today = new Date().toDateString() === new Date(t).toDateString();
+  return today ? `Today, ${time.format(t)}` : dateAndTime.format(t);
 }
 
 export const gameClock = (t: number) => gameDate.format(t);
@@ -22,3 +33,14 @@ export function duration(ms: number): string {
 }
 
 export const kilometres = (meters: number) => `${whole.format(meters / 1000)} km`;
+
+const minus = (s: string) => s.replace('-', '\u2212');
+
+/** Cents as whole euros, for reading at a glance. */
+export const money = (cents: number) => minus(wholeEuros.format(cents / 100));
+
+/** Cents in full, where the reader may add up the numbers. */
+export const exactMoney = (cents: number) => minus(exactEuros.format(cents / 100));
+
+/** The same with a plus for gains. */
+export const moneyChange = (cents: number) => minus(signedEuros.format(cents / 100));
