@@ -88,4 +88,45 @@ describe('the service worker', () => {
     expect([...w.known.get('truck-dispatch-v3').keys()]).toContain('/assets/app-3.js');
     expect(await (await w.ask('/assets/yard-2.js')).text()).toBe('yard 2');
   });
+
+  it('shows what the server sends, silently while the game is in front of the player', async () => {
+    const message = { title: 'Truck 1 waits in Berlin', body: 'It has no next load.', open: '/freight?truck=1', tag: 'truck-1' };
+    const closed = start();
+    await closed.run('push', { data: { json: () => message } });
+    expect(closed.shown[0]).toMatchObject({ title: message.title, body: message.body, tag: 'truck-1', renotify: true, data: { open: '/freight?truck=1' } });
+    expect(closed.shown[0].silent).toBeUndefined();
+    const open = start({ windows: [{ url: origin, visibilityState: 'visible' }] });
+    await open.run('push', { data: { json: () => message } });
+    expect(open.shown[0].silent).toBe(true);
+    await closed.run('push', { data: null });
+    expect(closed.shown[1].title).toBe('Truck Dispatch');
+  });
+
+  const click = (w, open) => w.run('notificationclick', { notification: { close: vi.fn(), data: { open } } });
+  const page = (path, state = 'hidden') => ({ url: origin + path, visibilityState: state, focused: false, postMessage: vi.fn(), focus: vi.fn() });
+
+  it('opens the panel in a window that is there', async () => {
+    const [panel, behind, front] = [page('/admin/players', 'visible'), page('/'), page('/bank', 'visible')];
+    const w = start({ windows: [panel, behind, front] });
+    await click(w, '/trips/7');
+    expect(front.postMessage).toHaveBeenCalledWith({ open: '/trips/7' });
+    expect(front.focus).toHaveBeenCalled();
+    expect(panel.postMessage).not.toHaveBeenCalled();
+    expect(w.opened).toEqual([]);
+  });
+
+  it('opens a window if there is none, and never another website', async () => {
+    const w = start({ windows: [page('/admin')] });
+    await click(w, '/freight?from=berlin&truck=3');
+    await click(w, 'https://evil.example/trips/7');
+    await click(w, '//evil.example/');
+    await click(w, undefined);
+    expect(w.opened).toEqual(['/freight?from=berlin&truck=3', '/', '/', '/']);
+  });
+
+  it('tells the server when the address of the device changes', async () => {
+    const w = start();
+    await w.run('pushsubscriptionchange', { newSubscription: null, oldSubscription: { options: { userVisibleOnly: true } } });
+    expect(w.fetch).toHaveBeenCalledWith('/api/push/device', expect.objectContaining({ method: 'POST', body: expect.stringContaining('"endpoint":"new"') }));
+  });
 });

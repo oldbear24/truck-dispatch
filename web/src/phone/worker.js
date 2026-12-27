@@ -56,3 +56,47 @@ async function file(request) {
   }
   return answer;
 }
+
+// Notifications. The server writes the text, see text.go in server/internal/push, so that it always fits the server.
+
+self.addEventListener('push', (event) => event.waitUntil((async () => {
+  let message = {};
+  try {
+    message = event.data.json();
+  } catch { /* browsers demand that something is shown */ }
+  const { title = 'Truck Dispatch', body = 'Something new has happened in your company.', open = '/', tag = 'news' } = message;
+  const isOpen = (await windows()).some((w) => w.visibilityState === 'visible');
+  await self.registration.showNotification(title, {
+    body, tag, icon, badge, data: { open },
+    ...(isOpen ? { silent: true } : { renotify: true }), // the open game tells it too
+  });
+})()));
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(show(event.notification.data?.open));
+});
+
+const windows = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+
+/** Opens a panel in a window of the game, if there is one, or in a new one. */
+async function show(address) {
+  const url = new URL(typeof address === 'string' ? address : '/', self.location.origin);
+  const open = url.origin === self.location.origin ? url.pathname + url.search : '/';
+  const all = (await windows()).filter((w) => !new URL(w.url).pathname.startsWith('/admin'));
+  const best = all.find((w) => w.focused) ?? all.find((w) => w.visibilityState === 'visible') ?? all[0];
+  if (!best) return self.clients.openWindow(open);
+  best.postMessage({ open });
+  return best.focus();
+}
+
+// Some browsers change the address of a device from time to time. The server refuses it if nobody is signed in here.
+self.addEventListener('pushsubscriptionchange', (event) => event.waitUntil((async () => {
+  const next = event.newSubscription ?? (event.oldSubscription && await self.registration.pushManager.subscribe(event.oldSubscription.options));
+  if (!next) return;
+  const { endpoint, keys } = next.toJSON();
+  await fetch('/api/push/device', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ endpoint, keys, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+  });
+})()));

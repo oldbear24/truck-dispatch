@@ -18,6 +18,7 @@ import (
 	"github.com/oldbear24/truck-dispatch/server/internal/account"
 	"github.com/oldbear24/truck-dispatch/server/internal/admin"
 	"github.com/oldbear24/truck-dispatch/server/internal/game"
+	"github.com/oldbear24/truck-dispatch/server/internal/push"
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
@@ -27,7 +28,8 @@ type Config struct {
 	TilesDir   string // holds region.pmtiles
 	TrustProxy bool   // a proxy in front sets X-Forwarded-For and -Proto
 
-	Admin *admin.Admin // nil if there is no panel
+	Admin *admin.Admin  // nil if there is no panel
+	Push  *push.Service // nil if there are no notifications
 }
 
 type server struct {
@@ -64,6 +66,7 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/finance", s.signedIn(s.finance))
 	mux.HandleFunc("GET /api/live", s.signedIn(s.live))
 	mux.HandleFunc("GET /api/news", s.signedIn(s.news))
+	s.addPush(mux, g)
 	// Also without the slash, where the redirect would show that there is a panel.
 	mux.Handle("/api/admin", s.adminSite())
 	mux.Handle("/api/admin/", s.adminSite())

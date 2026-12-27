@@ -100,6 +100,13 @@ An admin can also give a new password in the admin panel. If nobody can sign in,
 
 On Coolify, use `docker exec` with the name of the game container instead of `docker compose exec game`.
 
+## On the phone
+
+Players can put the game on the home screen of a phone or computer, and turn on notifications on Home. Both need HTTPS,
+which Coolify provides, or `localhost`. There is nothing to set up: the server makes its own key at the first start and
+keeps it in the database. It must be able to reach the push services of Google, Mozilla, Apple and Microsoft. They cannot
+read the messages.
+
 ## Releases
 
 Publishing a GitHub release with a tag like `v0.1.0` builds `ghcr.io/oldbear24/truck-dispatch` for amd64 and
