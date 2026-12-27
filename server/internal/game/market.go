@@ -33,11 +33,12 @@ type welcomePayload struct {
 }
 
 // openMarkets makes sure that every city has a scheduled market, also cities
-// that were added to an existing world.
+// that were added to an existing world. They open in a random order, because
+// the numbers of the offers would tell how many there are in the next city.
 func (g *Game) openMarkets(ctx context.Context) error {
 	return pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT id FROM city c WHERE NOT EXISTS (
-			SELECT FROM game_event e WHERE e.kind = $1 AND e.done_at IS NULL AND e.payload->>'city' = c.id) ORDER BY id`, marketTick)
+			SELECT FROM game_event e WHERE e.kind = $1 AND e.done_at IS NULL AND e.payload->>'city' = c.id) ORDER BY random()`, marketTick)
 		if err != nil {
 			return err
 		}
@@ -57,21 +58,24 @@ func (g *Game) openMarkets(ctx context.Context) error {
 // tickMarket clears expired offers in a city and adds new ones.
 func (g *Game) tickMarket(ctx context.Context, tx pgx.Tx, p marketTickPayload) error {
 	now := g.now()
-	var open int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM freight WHERE from_city = $1 AND company_id IS NULL AND expires_at > $2`,
-		p.City, now).Scan(&open); err != nil {
-		return err
-	}
 	character, err := characterOf(ctx, tx, p.City)
 	if err != nil {
 		return err
 	}
 	// Before the lock, because the routing engine can take seconds.
-	offers, err := g.invent(ctx, g.db, p.City, sim.Restock(g.rng, character, open), true)
-	if err != nil {
+	if err := g.learnRoads(ctx, p.City); err != nil {
 		return err
 	}
 	if err := lockMarket(ctx, tx, p.City); err != nil {
+		return err
+	}
+	var open int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM freight WHERE from_city = $1 AND company_id IS NULL AND expires_at > $2`,
+		p.City, now).Scan(&open); err != nil {
+		return err
+	}
+	offers, err := g.invent(ctx, tx, p.City, sim.Restock(g.rng, character, open))
+	if err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM freight WHERE from_city = $1 AND company_id IS NULL AND expires_at <= $2`, p.City, now); err != nil {
@@ -95,16 +99,14 @@ func lockMarket(ctx context.Context, tx pgx.Tx, city string) error {
 }
 
 // keepOneOpen adds an offer if a city would run out of them, so that nobody
-// can get stuck there. It must not depend on the routing engine, and it does
-// not have to: whatever was offered before went along a known road. The caller
-// has locked the market.
+// can get stuck there. The caller has locked the market.
 func (g *Game) keepOneOpen(ctx context.Context, tx pgx.Tx, city string, now time.Time) error {
 	var enough bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM freight WHERE from_city = $1 AND company_id IS NULL AND expires_at > $2)`,
 		city, now.Add(g.clock.Real(alwaysOpen))).Scan(&enough); err != nil || enough {
 		return err
 	}
-	offers, err := g.invent(ctx, tx, city, 1, false)
+	offers, err := g.invent(ctx, tx, city, 1)
 	if err != nil {
 		return err
 	}
@@ -118,46 +120,53 @@ type invention struct {
 	route cachedRoute
 }
 
-// invent makes offers that fit the characters of the cities. It returns fewer
-// than n only if no road leads out of the city. Unless it may ask the routing
-// engine, it uses only roads that are known already.
-func (g *Game) invent(ctx context.Context, q querier, city string, n int, ask bool) ([]invention, error) {
-	places, known, err := destinations(ctx, q, city)
+// invent makes offers that fit the characters of the cities. It never waits for
+// the routing engine, so it uses only roads that are known already. Without any
+// it makes none.
+func (g *Game) invent(ctx context.Context, tx pgx.Tx, city string, n int) ([]invention, error) {
+	from, err := characterOf(ctx, tx, city)
 	if err != nil {
 		return nil, err
 	}
-	onlyKnown := func() {
-		places = slices.DeleteFunc(places, func(p sim.Place) bool { _, ok := known[p.ID]; return !ok })
-	}
-	if !ask {
-		onlyKnown()
-	}
-	from, err := characterOf(ctx, q, city)
+	places, known, err := destinations(ctx, tx, city)
 	if err != nil {
 		return nil, err
 	}
+	places = slices.DeleteFunc(places, func(p sim.Place) bool { _, ok := known[p.ID]; return !ok })
 	var offers []invention
 	for len(offers) < n && len(places) > 0 {
 		cargo, to := sim.PickLoad(g.rng, from, places)
-		r, ok := known[to.ID]
-		if !ok {
-			r, err = g.route(ctx, city, to.ID)
-			switch {
-			case errors.Is(err, routing.ErrNoRoute):
-				// One place without a road must not close the whole market.
-				places = slices.DeleteFunc(places, func(p sim.Place) bool { return p.ID == to.ID })
-				continue
-			case errors.Is(err, routing.ErrUnavailable) && len(known) > 0:
-				onlyKnown() // nor must a break of the routing engine
-				continue
-			case err != nil:
-				return nil, fmt.Errorf("route for an offer from %s to %s: %w", city, to.ID, err)
-			}
-			known[to.ID] = r
-		}
+		r := known[to.ID]
 		offers = append(offers, invention{sim.NewOffer(g.rng, sim.EURules, cargo, sim.PayFactor(from, to.Character), r.meters, tripWork(r)), to.ID, r})
 	}
 	return offers, nil
+}
+
+// learnRoads asks the routing engine for all roads from a city that are not
+// known yet. It does not wait until a load needs them: players can read roads by
+// their numbers, and counting them would show how many loads a city has.
+func (g *Game) learnRoads(ctx context.Context, city string) error {
+	places, known, err := destinations(ctx, g.db, city)
+	if err != nil {
+		return err
+	}
+	for _, p := range places {
+		if _, ok := known[p.ID]; ok {
+			continue
+		}
+		r, err := g.route(ctx, city, p.ID)
+		switch {
+		case err == nil:
+			known[p.ID] = r
+		case errors.Is(err, routing.ErrNoRoute):
+			// One place without a road must not close the whole market.
+		case errors.Is(err, routing.ErrUnavailable) && len(known) > 0:
+			return nil // nor must a break of the routing engine
+		default:
+			return fmt.Errorf("road from %s to %s: %w", city, p.ID, err)
+		}
+	}
+	return nil
 }
 
 // destinations returns all other cities, and the known roads to them.
@@ -257,7 +266,7 @@ func (g *Game) welcomeCompany(ctx context.Context, tx pgx.Tx, companyID int64) e
 		city, now.Add(g.clock.Real(alwaysOpen))).Scan(&open); err != nil {
 		return err
 	}
-	offers, err := g.invent(ctx, tx, city, welcomeOffers-open, false)
+	offers, err := g.invent(ctx, tx, city, welcomeOffers-open)
 	if err != nil {
 		return err
 	}

@@ -73,6 +73,19 @@ func TestEveryWorldHasItsOwnCharacters(t *testing.T) {
 	w.wantFullMarkets() // the market works with what is stored
 }
 
+// Players can read all roads by their numbers. If a city only knew the roads
+// that its first loads need, counting them would show how good it is.
+func TestRoadsDoNotTellTheCharacter(t *testing.T) {
+	w := newWorld(t)
+	w.exec(`DELETE FROM freight; DELETE FROM route_cache`)
+	w.process(0)
+	for _, c := range StartCities {
+		if n := w.count(`SELECT count(*) FROM route_cache WHERE from_city = '` + c.ID + `'`); n != len(StartCities)-1 {
+			t.Errorf("%s with %d loads knows %d roads, want all %d", c.Name, w.character(c.ID).Loads, n, len(StartCities)-1)
+		}
+	}
+}
+
 func TestCharactersSurviveARestart(t *testing.T) {
 	w := newWorld(t)
 	before := w.characters()
