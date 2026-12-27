@@ -10,6 +10,7 @@ export interface Look {
 }
 
 export interface Box { min: Vec; max: Vec }
+export interface Size { width: number; height: number }
 
 /** Height of the picture in degrees. The glow of the lamps is made for this lens. */
 export const lens = 28;
@@ -76,4 +77,14 @@ export function lookAtPart(look: Look, part: Vec, box: Box): Look {
   if (Math.abs(off) < 62) return look;
   const isFront = part[0] >= middle[0];
   return { ...look, around: side * (isFront ? 48 : 118) };
+}
+
+/** Where a spot is in a picture of this size, in pixels, and how far away it is. */
+export function project(spot: Vec, look: Look, box: Box, { width, height }: Size, focus?: Vec | null): [x: number, y: number, depth: number] {
+  const { at } = cameraFor(look, box, width / height, focus);
+  const { out, right, up } = axes(look);
+  const way = spot.map((v, i) => v - at[i]!) as Vec;
+  const depth = -dot(way, out);
+  const scale = height / 2 / (Math.tan((lens / 2) * (Math.PI / 180)) * depth);
+  return [width / 2 + dot(way, right) * scale, height / 2 - dot(way, up) * scale, depth];
 }

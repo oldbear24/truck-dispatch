@@ -72,7 +72,7 @@ function makeCab(s: Shape, kind: Fitted['cab']): Cab {
   return {
     shell: new Shell(rings), windscreen: { low, high, half: half - round[1] * 0.45 }, window: { back: pillar, front: window, low, high }, door: { back: door + 0.03, low: s.foot + 0.05 },
     roof: { y: top - 0.01, front: front - lean - (isHigh ? 0.62 : 0.4), back: back + 0.06, half: half - 0.26 },
-    bumper: { x: front + s.bumper.out - 0.03, low: s.bumper.low, high: s.bumper.high, half: half + 0.03 }, plate: { y: low - 0.13, width: 0.8 },
+    bumper: { x: front + s.bumper.out - 0.03, low: s.bumper.low, high: s.bumper.high, half: half + 0.03 }, plate: { y: low - 0.115, width: 0.8 },
     floor: s.foot + 0.05, sill: s.sill, waist: [s.foot + 0.16, low - 0.04],
   };
 }
@@ -93,7 +93,7 @@ export function addModernCab({ b, fitted, damage }: Job, brand: Brand): Cab {
     return b.paint();
   };
   const [paint, look] = b.paint();
-  shell.build(b, skin, { steps: s.round[1] > 0.2 ? 3 : 1, lining: '#4b5057', top: [paint, look] });
+  shell.build(b, skin, { steps: s.round[1] > 0.2 ? 3 : 1, lining: '#8d8f90', top: [paint, look] });
   addLower(b, { front: s.front - 0.03, back: Math.min(shell.at(s.foot).back, -0.76), half: s.half - 0.01, sill: s.sill, top: s.foot, round: s.round, arch: 0.665, axle: 0.55, bumper: s.bumper, isHanging: damage > 1 });
   addFloorOfCab(b, cab);
   addInside(b, cab);
@@ -133,7 +133,7 @@ const faces: Record<Brand, (face: Face) => void> = {
       b.lamp([front + 0.2, 0.96, 0.86], 1.05, '#ffefcf');
       addIndicator(b, [front - 0.12, foot + 0.12, 1.02], [0.16, 0.08, 0.2]);
     });
-    b.picture({ kind: 'text', text: 'VLTAN', style: 'plate', colours: ['#14181c', '#e3e9ee'] }, [0.44, 0.1], [front + 0.02, low - 0.3, 0], [0, 0, -1], [0, 1, 0]);
+    b.picture({ kind: 'text', text: 'VLTAN', style: 'plate', colours: ['#14181c', '#e3e9ee'] }, [0.44, 0.1], [front + 0.02, low - 0.315, 0], [0, 0, -1], [0, 1, 0]);
   },
   /** Tall, narrow lamps, and a light line in the shape of a mountain over the grille. */
   fjellmark: ({ b, s: { front, low } }) => {

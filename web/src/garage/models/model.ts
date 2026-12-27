@@ -1,5 +1,5 @@
 import { Box3, BufferGeometry, CanvasTexture, Float32BufferAttribute, Group, Mesh, Points, SRGBColorSpace, type Texture } from 'three';
-import { careIndex, type CarePart, careParts, conditionOf } from '../catalogue/maintenance';
+import { careAt, careIndex, type CarePart, careParts, conditionOf, insideParts } from '../catalogue/maintenance';
 import type { Vehicle } from '../catalogue/vehicles';
 import { arrange, drawArt } from './art';
 import { buildVehicle } from './build';
@@ -93,7 +93,9 @@ export class Model {
 
   /** Lights a part up, and looks through the body when it is inside. */
   highlight(hot: number | null, picked: number | null, isInside: boolean): void {
-    this.values.uHot.value = hot ?? -1;
+    const found = hot === null ? undefined : careAt(hot);
+    // The body stays dark while one looks through it.
+    this.values.uHot.value = isInside && !(found && insideParts.has(found.part)) ? -1 : (hot ?? -1);
     this.values.uPicked.value = picked ?? -1;
     this.values.uDim.value = isInside ? 0.82 : 0;
     this.inner.visible = isInside;
@@ -107,7 +109,7 @@ export class Model {
     // The glow would hide what is inside.
     const isInside = this.values.uDim.value > 0;
     for (const material of [this.materials.halo, this.materials.pool]) {
-      material.opacity = amount * 0.7;
+      material.opacity = amount * 0.45;
       material.visible = amount > 0.01 && !isInside;
     }
   }
@@ -123,4 +125,9 @@ export class Model {
 function ordered<T extends Mesh | Points>(part: T, order: number): T {
   part.renderOrder = order;
   return part;
+}
+
+/** The simple model for the yard and the map: one mesh, without glass, pictures and an inside. It works with the materials of the yard. */
+export function createSmallShape(vehicle: Vehicle, trailer?: Vehicle | null): BufferGeometry {
+  return buildVehicle(vehicle, trailer, true).body.build();
 }

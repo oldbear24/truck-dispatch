@@ -1,3 +1,4 @@
+import { modelOf, type VehicleId } from '../catalogue/vehicles';
 import type { Cab, Job } from './cab';
 import { arc, type Kit, type Look, type Point, turnOver, type Vec } from './kit';
 import { bright, chrome, cloth, dark, iron, lens, orange, plastic, steel, white } from './looks';
@@ -21,21 +22,24 @@ export function addExtras(job: Job, cab: Cab): void {
   addMascot(job, cab);
 }
 
-function addRoof({ b, fitted }: Job, { shell, roof }: Cab): void {
+function addRoof({ b, fitted, vehicle }: Job, { shell, roof }: Cab): void {
   const [paint, look] = b.paint();
   if (fitted.roof === 'roof-wing') {
     const { y, back, half } = roof;
-    b.mirrored(() => b.profile([[back + 0.32, y - 0.03], [back + 0.05, y - 0.03], [back - 0.02, y + 0.2], [back + 0.12, y + 0.2]], 0.05, dark, plastic, 0, half * 0.72));
-    b.profile([[back + 0.26, y + 0.15], [back + 0.24, y + 0.2], [back - 0.1, y + 0.31], [back - 0.14, y + 0.27]], half * 1.9, paint, look, 0.015);
+    b.mirrored(() => b.profile([[back + 0.32, y - 0.03], [back + 0.05, y - 0.03], [back - 0.02, y + 0.14], [back + 0.12, y + 0.14]], 0.05, dark, plastic, 0, half * 0.72));
+    b.profile([[back + 0.26, y + 0.09], [back + 0.24, y + 0.14], [back - 0.1, y + 0.25], [back - 0.14, y + 0.21]], half * 1.9, paint, look, 0.015);
   }
   if (fitted.roof === 'roof-fairing') {
     const { front, half } = roof;
     const back = shell.at(roof.y - 0.2).back;
-    const top = 3.92;
+    const top = spoilerTop(vehicle.model);
     const ring = (t: number): Ring => ({ y: roof.y - 0.12 + (top - roof.y + 0.12) * t, front: front - 0.12 - (front - back - 0.5) * t ** 1.3, back, half: half + 0.08 - 0.1 * t, round: [0.3, 0.28] });
     new Shell([ring(0), ring(0.25), ring(0.55), ring(0.85), { ...ring(1), half: half - 0.14 }]).build(b, (_, column) => (column === 'back' ? [dark, plastic] : [paint, look]), { top: [paint, look] });
   }
 }
+
+/** A spoiler ends a little above the trailer or the box behind the cab. */
+const spoilerTop = (model: VehicleId) => (model === 'city' ? 3.42 : 3.92);
 
 /** The roof as accessories need it, with the spoiler on it. */
 const deck = ({ fitted }: Job, { roof }: Cab) => (fitted.roof === 'roof-fairing' ? { ...roof, back: roof.front - 0.2 } : roof);
@@ -96,12 +100,12 @@ function addSideLamps({ b, fitted }: Job, { shell, sill, waist: [low] }: Cab): v
 }
 
 function addBeacons(job: Job, cab: Cab): void {
-  const { b, fitted } = job;
+  const { b, fitted, vehicle } = job;
   if (!fitted.beacons) return;
   const { half, back, front } = cab.roof;
   const isFairing = fitted.roof === 'roof-fairing';
   const x = isFairing ? cab.shell.at(cab.roof.y - 0.2).back + 0.22 : back + (front - back) * 0.3;
-  const y = isFairing ? 3.9 : cab.roof.y;
+  const y = isFairing ? spoilerTop(vehicle.model) - 0.02 : cab.roof.y;
   if (fitted.beacons === 'beacons-twin') {
     b.mirrored(() => {
       const z = half * (isFairing ? 0.6 : 0.78);
@@ -219,7 +223,12 @@ function addBullbar({ b, fitted }: Job, { bumper: { x, low, high, half }, plate 
   }
 }
 
-function addStickers({ b, fitted }: Job, { shell, door, window }: Cab): void {
+function addStickers({ b, fitted, vehicle }: Job, { shell, door, window }: Cab): void {
+  const back = fitted['sticker-back'];
+  if (back && modelOf(vehicle.model).kind === 'tractor') {
+    const y = window.high - 0.42;
+    b.picture({ kind: 'sticker', id: back }, [0.62, 0.62], [shell.at(y).back - 0.012, y, 0.62], [0, 0, 1], [0, 1, 0]);
+  }
   const id = fitted['sticker-door'];
   if (!id) return;
   const y = (window.low - 0.12 + door.low) / 2 + 0.02;

@@ -53,7 +53,9 @@ export function addTimber(b: Kit, floor: number): void {
         if (Math.abs(z) > 0.96) continue;
         const y = floor + r + row * r * 1.72;
         b.rod(size, long, [x, y, z], 'x', bark[i % 3]!, wood, 8);
-        b.fine(() => { for (const end of [1, -1]) b.rod(size * 0.86, 0.012, [x + end * (long / 2 + 0.004), y, z], 'x', '#d9b27c', wood, 8); });
+        b.fine(() => {
+          for (const turn of [90, -90]) b.place([x + (turn > 0 ? 1 : -1) * (long / 2 + 0.006), y, z], { y: turn }, () => b.turned([[size * 0.86, 0], [0, 0]], [0, 0, 0], '#d9b27c', wood, 8));
+        });
       }
     });
     b.fine(() => {

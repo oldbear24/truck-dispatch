@@ -113,7 +113,7 @@ const shine = /* glsl */ `
   totalEmissiveRadiance += vGlow.rgb * vGlow.a * uLamps * 1.5 * (1.0 - 0.6 * grime) * (1.0 - uDim);
   if (isPicked || isHot) {
     float rim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.0);
-    totalEmissiveRadiance += vec3(1.0, 0.48, 0.03) * (isPicked ? 0.16 + 0.55 * rim : 0.08 + 0.4 * rim);
+    totalEmissiveRadiance += vec3(1.0, 0.48, 0.03) * (isPicked ? 0.05 + 0.1 * uDim + 0.6 * rim : 0.02 + 0.06 * uDim + 0.4 * rim);
   }
 `;
 
@@ -180,7 +180,7 @@ export class Materials {
 
   constructor(values: Values, picture: Texture | null) {
     this.body = createSkin(values);
-    this.glass = createSkin(values, { transparent: true, opacity: 0.5, depthWrite: false });
+    this.glass = createSkin(values, { transparent: true, opacity: 0.3, depthWrite: false });
     this.inner = createSkin(values, { transparent: true }); // only so that it is drawn after everything else
     this.pictures = createSkin(values, { map: picture, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const light = { map: this.map, vertexColors: true, transparent: true, depthWrite: false, fog: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor } as const; // adds light, also over the page behind the canvas

@@ -65,7 +65,7 @@ export function addFlap(b: Kit, [x, y, z]: Vec, sign: string | null): void {
 }
 
 export function addTailLamp(b: Kit, [x, y, z]: Vec, isBroken = false): void {
-  b.block([0.09, 0.2, 0.5], [x, y, z], '#1a1f24', plastic, 0.03);
+  b.box([0.09, 0.2, 0.5], [x, y, z], '#1a1f24', plastic);
   b.box([0.04, 0.13, 0.26], [x - 0.04, y + 0.035, z + 0.09], red, isBroken ? { ...tail, glowPower: 0.1 } : tail);
   b.fine(() => {
     b.box([0.04, 0.13, 0.08], [x - 0.04, y + 0.035, z - 0.09], '#ff9620', { gloss: 1, glow: '#ff8a14', glowPower: 0.3 });

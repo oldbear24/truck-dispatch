@@ -35,7 +35,7 @@ export function addBozenaCab({ b, damage }: Job): Cab {
     return b.paint();
   };
   const [top, topLook] = b.paint();
-  shell.build(b, skin, { steps: 4, frontCuts: [0], lining: '#57503f', top: [top, topLook] });
+  shell.build(b, skin, { steps: 4, frontCuts: [0], lining: '#8f8468', top: [top, topLook] });
   addLower(b, {
     front: 1.16, back: -0.95, half: 1.2, sill: cab.sill, top: 1.24, round, arch: 0.665, axle: 0.55, shade: 0.12,
     bumper: { out: 0.2, low: 0.42, high: 0.76, colour: b.coat.second, look: { gloss: 0.6, rust: 1 } }, isHanging: damage > 1,

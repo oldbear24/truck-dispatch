@@ -28,7 +28,9 @@ export function addTractor(job: Job): void {
       addExtras(job, cab);
     });
     const { back } = cab.shell.at(cab.floor);
-    setArea(b, [steer + back, steer + cab.shell.at(cab.waist[0]).front], cab.waist);
+    // A cab is short, so stripes begin further in front and are wider.
+    const long = cab.shell.at(cab.waist[0]).front - back;
+    setArea(b, [steer + back + long * 0.12, steer + back + long * 1.5], cab.waist);
     addSides(job, frame);
     addExhaust(job, steer + back, cab.roof.y, frame.room);
     addFins(job, cab, steer);

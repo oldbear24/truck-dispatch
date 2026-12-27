@@ -97,7 +97,7 @@ export function addVan(job: Job): void {
   const axle = axleHeight(radius);
   const [paint, look] = b.paint();
   onSprings(job, () => b.place([steer, 0, 0], {}, () => {
-    cab.shell.build(b, van.skin(job), { steps: 4, frontCuts: van.frontCuts, lining: '#4a4d50', top: [paint, look] });
+    cab.shell.build(b, van.skin(job), { steps: 4, frontCuts: van.frontCuts, lining: '#8d8f90', top: [paint, look] });
     // The front half has one arch, and the rear half the other one.
     const middle = -base / 2;
     addLower(b, {
