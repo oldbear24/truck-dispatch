@@ -451,7 +451,7 @@ func TestFreightThatCannotBeTaken(t *testing.T) {
 		id   int64
 		want error
 	}{
-		{w.offer("berlin", "kiel", 500*sim.Euro, 10*time.Hour, 48*time.Hour), ErrFreightElsewhere},
+		{w.offer("berlin", "kiel", 500*sim.Euro, 10*time.Hour, 48*time.Hour), ErrFreightGone}, // we cannot see it
 		{w.offer("prague", "kiel", 500*sim.Euro, 0, 48*time.Hour), ErrFreightGone},
 		{999_999, ErrFreightGone},
 	} {
@@ -505,9 +505,9 @@ func TestMarketKeepsOffering(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM game_event WHERE kind = 'market_tick' AND done_at IS NULL`); n != len(startCities) {
 		t.Errorf("%d markets are scheduled, want one per city", n)
 	}
-	market, err := w.Market(t.Context())
-	if err != nil || len(market) < 3*len(startCities) || len(market) > 7*len(startCities) {
-		t.Fatalf("%d offers after two game days, %v", len(market), err)
+	market, err := w.Market(t.Context(), w.ours)
+	if n := w.count(`SELECT count(*) FROM freight`); err != nil || len(market) < 3 || n < 3*len(startCities) || n > 7*len(startCities) {
+		t.Fatalf("%d offers in Prague and %d in all cities after two game days, %v", len(market), n, err)
 	}
 	for _, f := range market {
 		if f.RouteID == nil {

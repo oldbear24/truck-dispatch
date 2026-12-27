@@ -174,12 +174,12 @@ func TestFreightAndMoney(t *testing.T) {
 
 	trucks := anna.trucks()
 	order := map[string]any{"truckId": trucks[0].ID, "freightId": id, "key": "00000000-0000-4000-8000-000000000001"}
-	bob.want(409, "waits in another city", "POST", "/api/trips", map[string]any{
+	bob.want(409, "no longer available", "POST", "/api/trips", map[string]any{
 		"truckId": trucks[1].ID, "freightId": id, "key": "00000000-0000-4000-8000-000000000002"})
 	anna.want(200, `"income":123400,"penalty":0`, "POST", "/api/quotes", map[string]any{"truckId": trucks[0].ID, "freightId": id})
 	anna.want(200, "", "POST", "/api/trips", order)
 	anna.want(200, "", "POST", "/api/trips", order) // the answer to the first one got lost
-	anna.want(200, "[]", "GET", "/api/market", nil)
+	anna.want(200, "[]", "GET", "/api/market", nil) // the event worker does not run here, so Kiel has nothing
 
 	if trip := anna.trucks()[0].Trip; trip == nil || trip.Reward == nil || *trip.Reward != 123_400 || trip.DueAt == nil {
 		t.Errorf("own trip = %+v, want its reward and due time", trip)

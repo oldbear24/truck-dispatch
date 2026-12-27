@@ -39,7 +39,7 @@ func TestNextLoadAndReport(t *testing.T) {
 	first, second := offer("prague", "kiel"), offer("kiel", "rostock")
 	next := map[string]any{"truckId": 1, "freightId": second, "next": true}
 	booking := map[string]any{"truckId": 1, "freightId": second, "key": "00000000-0000-4000-8000-000000000002"}
-	anna.want(409, "waits in another city", "POST", "/api/quotes", next)
+	anna.want(409, "no longer available", "POST", "/api/quotes", next) // no truck of hers goes to Kiel yet
 	anna.want(200, "{}", "POST", "/api/trips", map[string]any{"truckId": 1, "freightId": first, "key": "00000000-0000-4000-8000-000000000001"})
 
 	annaHears, bobHears := anna.listen(), bob.listen()

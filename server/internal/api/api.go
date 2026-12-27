@@ -119,8 +119,8 @@ func (s *server) quote(w http.ResponseWriter, r *http.Request, me account.Me) {
 	reply(w, r, q, err)
 }
 
-func (s *server) market(w http.ResponseWriter, r *http.Request, _ account.Me) {
-	offers, err := s.game.Market(r.Context())
+func (s *server) market(w http.ResponseWriter, r *http.Request, me account.Me) {
+	offers, err := s.game.Market(r.Context(), me.Company.ID)
 	reply(w, r, offers, err)
 }
 
