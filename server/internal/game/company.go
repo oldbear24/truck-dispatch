@@ -3,6 +3,7 @@ package game
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"time"
 	"unicode"
@@ -30,9 +31,16 @@ type Company struct {
 	HomeCity string `json:"homeCity"`
 }
 
-// FoundCompany creates a company with its start capital and first truck, parked
-// in the home city, where a few loads wait. The also function runs in the same
-// transaction.
+// inheritance is what every company starts with. Grandfather gave the names.
+// Companies from before there were vans got theirs in a migration.
+var inheritance = []struct {
+	vehicle sim.VehicleType
+	name    string
+}{{sim.Truck, "Božena"}, {sim.Van, "Flea"}}
+
+// FoundCompany creates a company with its start capital, its first truck and an
+// old van, parked in the home city, where a few loads wait. The also function
+// runs in the same transaction.
 func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also func(tx pgx.Tx, companyID int64) error) error {
 	name = strings.Join(strings.Fields(name), " ")
 	if n := utf8.RuneCountInString(name); n < 3 || n > 40 {
@@ -50,8 +58,12 @@ func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also fun
 	// loads later.
 	soon, cancel := context.WithTimeout(ctx, routingPatience)
 	roadKnown := g.findShortRoad(soon, homeCity) == nil
+	// The van has to wait for the road plan if this fails.
+	if err := g.findErrandRoad(soon, homeCity); err != nil {
+		slog.Warn("no road for a new van yet", "city", homeCity, "error", err)
+	}
 	cancel()
-	var truckID int64
+	var vehicles []int64
 	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
 		now := g.now()
 		var id int64
@@ -66,14 +78,24 @@ func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also fun
 			return err
 		}
 		rested := sim.DriverHours{ExtensionsLeft: sim.EURules.WeeklyExtensions}
-		if err := tx.QueryRow(ctx, `INSERT INTO truck (company_id, number, city_id, place_id, hours, hours_at)
-			VALUES ($1, 1, $2, $3, $4, $5) RETURNING id`, id, homeCity, home.places[0].ID, rested, now).Scan(&truckID); err != nil {
-			return err
+		for i, v := range inheritance {
+			var vehicleID int64
+			if err := tx.QueryRow(ctx, `INSERT INTO truck (company_id, number, type, name, city_id, place_id, hours, hours_at)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`, id, i+1, v.vehicle.ID, v.name, homeCity, home.places[0].ID, rested, now).Scan(&vehicleID); err != nil {
+				return err
+			}
+			vehicles = append(vehicles, vehicleID)
 		}
 		if err := book(ctx, tx, id, now, "capital", nil, entry{"capital", sim.StartCapital}); err != nil {
 			return err
 		}
 		if err := also(tx, id); err != nil {
+			return err
+		}
+		if err := lockMarket(ctx, tx, homeCity); err != nil {
+			return err
+		}
+		if err := g.offerErrands(ctx, tx, homeCity, now, 0); err != nil { // for the new van
 			return err
 		}
 		if !roadKnown {
@@ -83,7 +105,9 @@ func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also fun
 		return err
 	})
 	if err == nil {
-		g.OnTruckChange(truckID)
+		for _, id := range vehicles {
+			g.OnTruckChange(id)
+		}
 		g.wakeWorker()
 	}
 	return err

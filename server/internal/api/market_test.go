@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -36,6 +37,7 @@ func TestHiddenMarketAndNotebook(t *testing.T) {
 				t.Errorf("a player in %s sees %+v", city, f)
 			}
 		}
+		offers = slices.DeleteFunc(offers, func(f game.Freight) bool { return f.Vehicle == "van" })
 		player.want(200, fmt.Sprintf(`[{"city":"%s","visits":1,"lastVisitAt":%d,"loadsFrom":%d,`, city, now.UnixMilli(), len(offers)), "GET", "/api/notebook", nil)
 	}
 

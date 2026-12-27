@@ -19,8 +19,8 @@ const StartCapital = 10_000 * Euro
 // trips are always allowed, so that nobody can get stuck.
 const Overdraft = 2_000 * Euro
 
-// Rates are the running costs of a truck. They become regional and depend on
-// the truck in later milestones.
+// Rates are the running costs of a vehicle. They become regional and depend on
+// its model in later milestones.
 type Rates struct {
 	LitresPer100Km float64
 	FuelPerLitre   Money
@@ -29,6 +29,7 @@ type Rates struct {
 	UpkeepPerKm    Money // maintenance and tyres
 }
 
+// StandardRates are those of a big truck.
 var StandardRates = Rates{
 	LitresPer100Km: 30,
 	FuelPerLitre:   150,
@@ -71,14 +72,14 @@ func cents(v float64) Money { return Money(math.Round(v)) }
 type Cargo struct {
 	ID        string
 	Pay       float64
-	MinTonnes int
-	MaxTonnes int
+	MinTonnes float64
+	MaxTonnes float64
 	Places    []PlaceKind // where it is loaded and unloaded
 }
 
-// Any cargo can go to any city, so every city needs a place for each of them. A
-// port or railway terminal, an industrial area and a warehouse district are
-// enough.
+// Cargoes are for big trucks. Any of them can go to any city, so every city
+// needs a place for each. A port or railway terminal, an industrial area and a
+// warehouse district are enough.
 var Cargoes = []Cargo{
 	{"pallets", 1.00, 8, 24, []PlaceKind{Warehouse, Industrial}},
 	{"beverages", 0.95, 18, 24, []PlaceKind{Warehouse, Market, Industrial}},
@@ -94,15 +95,19 @@ var Cargoes = []Cargo{
 	{"containers", 1.10, 10, 25, []PlaceKind{Port, Rail}},
 }
 
-// CargoByID returns a cargo that exists.
+// CargoByID returns a cargo that exists, for any type of vehicle.
 func CargoByID(id string) Cargo {
-	return Cargoes[slices.IndexFunc(Cargoes, func(c Cargo) bool { return c.ID == id })]
+	is := func(c Cargo) bool { return c.ID == id }
+	if i := slices.IndexFunc(Cargoes, is); i >= 0 {
+		return Cargoes[i]
+	}
+	return SmallCargoes[slices.IndexFunc(SmallCargoes, is)]
 }
 
 // Offer is freight that somebody wants moved. Times are game time from now.
 type Offer struct {
 	Cargo   string
-	Tonnes  int
+	Tonnes  float64
 	Reward  Money
 	OpenFor time.Duration // how long it stays on the market
 	DueIn   time.Duration // latest delivery that is paid in full
@@ -123,24 +128,9 @@ const (
 	ShortDrive = time.Hour
 )
 
-// NewOffer invents an offer for a route. Pay is relative to the usual rate. A
-// rested driver who leaves at the last moment from anywhere in the city still
-// arrives in time.
+// NewOffer invents freight for a big truck, see VehicleType.
 func NewOffer(rng *rand.Rand, r HoursRules, c Cargo, pay float64, meters int64, w Leg) Offer {
-	luck := minLuck + (maxLuck-minLuck)*rng.Float64()
-	reward := (float64(meters)/1000*payPerKm + payPerLoad) * c.Pay * pay * luck
-
-	segments, _ := PlanTrip(r, DriverHours{}, Leg{Drive: ShortDrive}, w)
-	needed := segments[len(segments)-1].End
-	open := time.Duration(12+rng.IntN(37)) * time.Hour
-	slack := time.Duration(2+rng.IntN(11)) * time.Hour
-	return Offer{
-		Cargo:   c.ID,
-		Tonnes:  c.MinTonnes + rng.IntN(c.MaxTonnes-c.MinTonnes+1),
-		Reward:  Money(math.Round(reward/payStep)) * payStep,
-		OpenFor: open,
-		DueIn:   open + needed + slack,
-	}
+	return Truck.NewOffer(rng, r, c, pay, meters, w)
 }
 
 // SafeOffer is like NewOffer, but it pays clearly more than the trip costs a

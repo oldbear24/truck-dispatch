@@ -27,9 +27,12 @@ type CityView struct {
 	Places []Place `json:"places"` // first the one where empty trips to the city end
 }
 
+// TruckView is a vehicle of any type.
 type TruckView struct {
 	ID          int64     `json:"id"`
 	Number      int       `json:"number"` // within the company
+	Type        string    `json:"type"`   // "truck" or "van", which says what it can carry
+	Name        string    `json:"name"`
 	CompanyID   int64     `json:"companyId"`
 	CompanyName string    `json:"companyName"`
 	CityID      *string   `json:"cityId"`
@@ -53,7 +56,7 @@ type TripView struct {
 	ArrivesAt  int64         `json:"arrivesAt"`
 	Segments   []SegmentView `json:"segments"`
 	Cargo      *string       `json:"cargo"` // null when empty
-	Tonnes     *int          `json:"tonnes"`
+	Tonnes     *float64      `json:"tonnes"`
 	Reward     *sim.Money    `json:"reward"` // null when empty, and for other companies
 	DueAt      *int64        `json:"dueAt"`  // the same
 	Income     *sim.Money    `json:"income"` // the same, after the penalty for a late delivery
@@ -116,7 +119,7 @@ const tripSegments = `(SELECT json_agg(json_build_object(
 // only the owner knows a truck's next load.
 func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckView, error) {
 	rows, err := g.db.Query(ctx, `
-		SELECT k.id, k.number, k.company_id, o.name, k.city_id, k.place_id, t.id, t.from_city, t.to_city, t.departed_at, t.arrives_at,
+		SELECT k.id, k.number, k.type, k.name, k.company_id, o.name, k.city_id, k.place_id, t.id, t.from_city, t.to_city, t.departed_at, t.arrives_at,
 			f.cargo, f.tonnes, CASE WHEN k.company_id = $2 THEN f.reward END, CASE WHEN k.company_id = $2 THEN f.due_at END,
 			`+tripLegs+`, `+tripSegments+`, `+nextLoad+`
 		FROM truck k
@@ -134,12 +137,12 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		var from, to *string
 		var departed, arrives, due *time.Time
 		var cargo *string
-		var tonnes *int
+		var tonnes *float64
 		var reward *int64
 		var legs []LegView
 		var segments []SegmentView
 		var nextData []byte
-		if err := row.Scan(&v.ID, &v.Number, &v.CompanyID, &v.CompanyName, &v.CityID, &v.PlaceID, &tripID, &from, &to, &departed, &arrives,
+		if err := row.Scan(&v.ID, &v.Number, &v.Type, &v.Name, &v.CompanyID, &v.CompanyName, &v.CityID, &v.PlaceID, &tripID, &from, &to, &departed, &arrives,
 			&cargo, &tonnes, &reward, &due, &legs, &segments, &nextData); err != nil {
 			return v, err
 		}

@@ -23,28 +23,30 @@ type CityNotes struct {
 	TopCargo    *string    `json:"topCargo"` // seen most often
 }
 
-// recordVisit notes what a city offers when a truck arrives, or when the
-// company is founded there. If the server handles an arrival late, for example
-// after downtime, this is on purpose the market as it is now: nobody knows any
-// more what it looked like at that time, and the player finds the city like
-// this too.
+// recordVisit notes what a city offers to trucks when one of the company's
+// vehicles arrives, or when the company is founded there. Small loads are alike
+// in every city, so there is nothing to remember about them. If the server
+// handles an arrival late, for example after downtime, this is on purpose the
+// market as it is now: nobody knows any more what it looked like at that time,
+// and the player finds the city like this too.
 func (g *Game) recordVisit(ctx context.Context, tx pgx.Tx, companyID int64, city string, tripID *int64, at time.Time) error {
 	_, err := tx.Exec(ctx, `INSERT INTO city_visit (company_id, city_id, trip_id, at, cargo, per_km)
 		SELECT $1, $2, $3, $4, coalesce(array_agg(cargo ORDER BY id), '{}'),
 			coalesce(array_agg(round(reward * 1000.0 / meters)::bigint ORDER BY id), '{}')
-		FROM freight WHERE from_city = $2 AND company_id IS NULL AND expires_at > $5 AND meters > 0`,
+		FROM freight WHERE from_city = $2 AND vehicle = 'truck' AND company_id IS NULL AND expires_at > $5 AND meters > 0`,
 		companyID, city, tripID, at, g.now())
 	return err
 }
 
-// recordArrival notes the visit at the end of a trip.
+// recordArrival notes the visit at the end of a trip. A trip within a city is
+// none, because the vehicle never left.
 func (g *Game) recordArrival(ctx context.Context, tx pgx.Tx, tripID int64) error {
 	var companyID int64
-	var city string
+	var from, city string
 	var at time.Time
-	if err := tx.QueryRow(ctx, `SELECT k.company_id, t.to_city, t.arrives_at
+	if err := tx.QueryRow(ctx, `SELECT k.company_id, t.from_city, t.to_city, t.arrives_at
 		FROM trip t JOIN truck k ON k.id = t.truck_id WHERE t.id = $1`, tripID).
-		Scan(&companyID, &city, &at); err != nil {
+		Scan(&companyID, &from, &city, &at); err != nil || from == city {
 		return err
 	}
 	return g.recordVisit(ctx, tx, companyID, city, &tripID, at)

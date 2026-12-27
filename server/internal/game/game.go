@@ -18,14 +18,12 @@ import (
 )
 
 var (
-	ErrNotFound = errors.New("not found")
-	ErrBusy     = errors.New("the truck is already on a trip")
-	ErrSameCity = errors.New("the truck is already in that city")
-	ErrKeyUsed  = errors.New("this request key was used for another trip")
+	ErrNotFound  = errors.New("not found")
+	ErrBusy      = errors.New("the truck is already on a trip")
+	ErrSameCity  = errors.New("the truck is already in that city")
+	ErrWrongType = errors.New("this load is for another type of vehicle")
+	ErrKeyUsed   = errors.New("this request key was used for another trip")
 )
-
-// Loading and unloading take a fixed time until milestone 2 adds cargo types.
-const handlingTime = time.Hour
 
 type Router interface {
 	Route(ctx context.Context, from, to routing.LonLat, class string) (routing.Route, error)
@@ -99,18 +97,20 @@ type Order struct {
 // whereabouts says where a truck can start its next trip: where it stands, or
 // where its current trip ends.
 type whereabouts struct {
-	city   string
-	place  string
-	since  time.Time       // the arrival there
-	hours  sim.DriverHours // on arrival
-	onTrip bool
-	booked bool // has a next load already
+	vehicle sim.VehicleType
+	city    string
+	place   string
+	since   time.Time       // the arrival there
+	hours   sim.DriverHours // on arrival
+	onTrip  bool
+	booked  bool // has a next load already
 }
 
 // plan is a trip from one city to another. The legs follow each other without a
 // pause. With freight, there is a short drive before the main one if the load
 // waits at another place than the truck.
 type plan struct {
+	vehicle    sim.VehicleType
 	from       string
 	to         string
 	start      string // the place
@@ -152,14 +152,16 @@ func lateness(c sim.Clock, arrives, due time.Time) time.Duration {
 // commands cannot both send it. Another company's truck counts as not found.
 func locate(ctx context.Context, tx pgx.Tx, companyID, truckID int64) (whereabouts, error) {
 	var w whereabouts
+	var vehicle string
 	var city, place *string
-	err := tx.QueryRow(ctx, `SELECT city_id, place_id, hours, hours_at FROM truck WHERE id = $1 AND company_id = $2 FOR UPDATE`,
-		truckID, companyID).Scan(&city, &place, &w.hours, &w.since)
+	err := tx.QueryRow(ctx, `SELECT type, city_id, place_id, hours, hours_at FROM truck WHERE id = $1 AND company_id = $2 FOR UPDATE`,
+		truckID, companyID).Scan(&vehicle, &city, &place, &w.hours, &w.since)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return w, fmt.Errorf("truck: %w", ErrNotFound)
 	} else if err != nil {
 		return w, err
 	}
+	w.vehicle = sim.VehicleTypeByID(vehicle)
 	if city != nil {
 		w.city, w.place = *city, *place
 		return w, nil
@@ -202,7 +204,7 @@ func (g *Game) prepare(ctx context.Context, companyID int64, o Order) (plan, err
 	if err != nil {
 		return plan{}, err
 	}
-	p := plan{from: w.city, to: o.To, start: w.place}
+	p := plan{vehicle: w.vehicle, from: w.city, to: o.To, start: w.place}
 	if o.FreightID != 0 {
 		f, err := g.openFreight(ctx, g.db, companyID, o.FreightID)
 		if err != nil {
@@ -211,24 +213,27 @@ func (g *Game) prepare(ctx context.Context, companyID int64, o Order) (plan, err
 		if f.from != p.from {
 			return plan{}, ErrFreightElsewhere
 		}
+		if f.vehicle != p.vehicle.ID {
+			return plan{}, ErrWrongType
+		}
 		p.to, p.freight = f.to, &f
 	}
-	if p.to == p.from {
-		return plan{}, ErrSameCity
-	}
 	if p.freight == nil {
-		empty, err := g.emptyRoad(ctx, p.start, p.to)
+		if p.to == p.from {
+			return plan{}, ErrSameCity
+		}
+		empty, err := g.emptyRoad(ctx, p.vehicle, p.start, p.to)
 		p.legs = []leg{empty}
 		return p, err
 	}
 	if p.freight.fromPlace != p.start {
-		approach, err := g.road(ctx, way{p.start, p.freight.fromPlace})
+		approach, err := g.road(ctx, way{p.start, p.freight.fromPlace, roadClass[p.vehicle.ID]})
 		if err != nil {
 			return plan{}, err
 		}
 		p.legs = append(p.legs, approach)
 	}
-	main, err := g.road(ctx, way{p.freight.fromPlace, p.freight.toPlace})
+	main, err := g.road(ctx, way{p.freight.fromPlace, p.freight.toPlace, roadClass[p.vehicle.ID]})
 	main.Loaded = true
 	p.legs = append(p.legs, main)
 	return p, err
@@ -249,17 +254,17 @@ func (g *Game) complete(ctx context.Context, tx pgx.Tx, companyID int64, o Order
 // workOut fills in the stages, times and costs of a trip. It starts when it is
 // ordered or when the truck is there, whichever comes later.
 func (g *Game) workOut(p plan, w whereabouts, ordered time.Time) plan {
-	p.onTrip, p.ordered, p.departs = w.onTrip, ordered, ordered
+	p.vehicle, p.onTrip, p.ordered, p.departs = w.vehicle, w.onTrip, ordered, ordered
 	if w.since.After(ordered) {
 		p.departs = w.since
 	}
 	hours := w.hours.AfterIdle(sim.EURules, g.clock.Game(w.since), g.clock.Game(p.departs))
 	work := make([]sim.Leg, len(p.legs))
 	for i, l := range p.legs {
-		work[i] = l.work()
+		work[i] = l.work(p.freight)
 	}
 	p.segments, p.hoursAfter = sim.PlanTrip(sim.EURules, hours, work...)
-	p.costs = sim.CostOf(sim.StandardRates, p.meters(), p.segments)
+	p.costs = sim.CostOf(p.vehicle.Rates(sim.StandardRates), p.meters(), p.segments)
 	return p
 }
 
@@ -391,7 +396,10 @@ func (g *Game) depart(ctx context.Context, tx pgx.Tx, truckID int64, p plan, key
 	if _, err := tx.Exec(ctx, `UPDATE truck SET city_id = NULL, place_id = NULL WHERE id = $1`, truckID); err != nil {
 		return err
 	}
-	return schedule(ctx, tx, time.UnixMilli(segments[0].EndsAt), segmentEnd, segmentEndPayload{tripID, 0})
+	if err := schedule(ctx, tx, time.UnixMilli(segments[0].EndsAt), segmentEnd, segmentEndPayload{tripID, 0}); err != nil {
+		return err
+	}
+	return g.welcomeVan(ctx, tx, p)
 }
 
 func alreadyDispatched(ctx context.Context, q querier, o Order, key string) (bool, error) {

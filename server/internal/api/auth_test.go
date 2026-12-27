@@ -168,8 +168,13 @@ func TestPlayersAndTheirTrucks(t *testing.T) {
 	bob.want(200, `"homeCity":"berlin"`, "POST", "/api/signup", signUp("bob", "Other", "berlin")) // the name is still free
 
 	trucks := anna.trucks()
-	if len(trucks) != 2 || trucks[0].CompanyName != "Anna Trans" || trucks[1].CompanyName != "Other" || trucks[1].Number != 1 {
-		t.Fatalf("trucks = %+v, want one per company", trucks)
+	if len(trucks) != 4 || trucks[0].CompanyName != "Anna Trans" || trucks[2].CompanyName != "Other" || trucks[2].Number != 1 {
+		t.Fatalf("trucks = %+v, want a truck and a van per company", trucks)
+	}
+	for i, k := range trucks {
+		if i%2 == 0 && (k.Type != "truck" || k.Name != "Božena") || i%2 == 1 && (k.Type != "van" || k.Name != "Flea" || k.Number != 2) {
+			t.Errorf("vehicle %d = %+v", i, k)
+		}
 	}
 	order := map[string]any{"truckId": trucks[0].ID, "to": "kiel"}
 	bob.want(404, "not found", "POST", "/api/quotes", order)
@@ -202,11 +207,15 @@ func TestFreightAndMoney(t *testing.T) {
 	trucks := anna.trucks()
 	order := map[string]any{"truckId": trucks[0].ID, "freightId": id, "key": "00000000-0000-4000-8000-000000000001"}
 	bob.want(409, "no longer available", "POST", "/api/trips", map[string]any{
-		"truckId": trucks[1].ID, "freightId": id, "key": "00000000-0000-4000-8000-000000000002"})
+		"truckId": trucks[2].ID, "freightId": id, "key": "00000000-0000-4000-8000-000000000002"})
+	anna.want(409, "another type of vehicle", "POST", "/api/quotes", map[string]any{"truckId": trucks[1].ID, "freightId": id})
 	anna.want(200, `"income":123400,"penalty":0`, "POST", "/api/quotes", map[string]any{"truckId": trucks[0].ID, "freightId": id})
 	anna.want(200, "", "POST", "/api/trips", order)
 	anna.want(200, "", "POST", "/api/trips", order) // the answer to the first one got lost
-	anna.want(200, "[]", "GET", "/api/market", nil) // the event worker does not run here, so Kiel has nothing
+	// The event worker does not run here, so Kiel has nothing. The van is still in Prague.
+	if _, text, _ := anna.call("GET", "/api/market", nil); strings.Contains(text, `"from":"kiel"`) || !strings.Contains(text, `"vehicle":"van","from":"prague","to":"prague"`) {
+		t.Errorf("market = %s", text)
+	}
 
 	if trip := anna.trucks()[0].Trip; trip == nil || trip.Reward == nil || *trip.Reward != 123_400 || trip.DueAt == nil {
 		t.Errorf("own trip = %+v, want its reward and due time", trip)

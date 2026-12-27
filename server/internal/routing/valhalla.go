@@ -12,23 +12,34 @@ import (
 )
 
 var (
-	ErrNoRoute     = errors.New("no truck route between these places")
+	ErrNoRoute     = errors.New("there is no road between these places for this vehicle")
 	ErrUnavailable = errors.New("the route planner is not ready, try again in a few minutes")
 )
 
-// Artic40 is a standard European articulated truck: 40 t, 16.5 m.
-const Artic40 = "artic40"
+// Vehicle classes, which are stored with every road.
+const (
+	Artic40 = "artic40" // a standard European articulated truck: 40 t, 16.5 m
+	Van35   = "van35"   // an old van with a high roof: 3.5 t
+)
 
-// topSpeed is what a loaded truck drives on a free motorway, in km/h. It must
-// not go to Valhalla as top_speed, which also avoids every faster road.
-const topSpeed = 85
+// profile says how Valhalla plans for a class.
+type profile struct {
+	costing string
+	options map[string]any
+	// topSpeed is what the vehicle drives on a free motorway, in km/h. It must
+	// not go to Valhalla as top_speed, which also avoids every faster road.
+	topSpeed float64
+}
 
-var truckOptions = map[string]map[string]any{
-	Artic40: {
+var profiles = map[string]profile{
+	Artic40: {"truck", map[string]any{
 		"height": 4.0, "width": 2.55, "length": 16.5, "weight": 40.0,
 		"axle_load": 11.5, "axle_count": 5, "hazmat": false,
 		"use_tolls": 0.5,
-	},
+	}, 85},
+	// For vans up to 3.5 t the rules of cars apply, so they may use roads that
+	// are closed to trucks.
+	Van35: {"auto", map[string]any{"height": 2.6, "width": 2.1}, 110},
 }
 
 // simplifyTolerance keeps the line on the road at every zoom the game shows.
@@ -40,14 +51,14 @@ type Valhalla struct {
 }
 
 func (v *Valhalla) Route(ctx context.Context, from, to LonLat, class string) (Route, error) {
-	options, ok := truckOptions[class]
+	p, ok := profiles[class]
 	if !ok {
 		return Route{}, fmt.Errorf("unknown vehicle class %q", class)
 	}
 	body, err := json.Marshal(map[string]any{
 		"locations":       []map[string]float64{{"lon": from.Lon, "lat": from.Lat}, {"lon": to.Lon, "lat": to.Lat}},
-		"costing":         "truck",
-		"costing_options": map[string]any{"truck": options},
+		"costing":         p.costing,
+		"costing_options": map[string]any{p.costing: p.options},
 		"units":           "kilometers",
 	})
 	if err != nil {
@@ -73,10 +84,10 @@ func (v *Valhalla) Route(ctx context.Context, from, to LonLat, class string) (Ro
 	if res.StatusCode != http.StatusOK {
 		return Route{}, fmt.Errorf("%w: status %d: %.300s", ErrUnavailable, res.StatusCode, data)
 	}
-	return parse(data)
+	return parse(data, p.topSpeed)
 }
 
-func parse(data []byte) (Route, error) {
+func parse(data []byte, topSpeed float64) (Route, error) {
 	var reply struct {
 		Trip struct {
 			Legs []struct {

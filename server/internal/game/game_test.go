@@ -78,12 +78,19 @@ const (
 )
 
 // newWorld has two companies: ours with truck 1 in Prague, and a rival with
-// truck 2 in Hamburg. All roads are known.
+// truck 2 in Hamburg. All roads for trucks are known. There are no vans, which
+// have a world of their own, see newVanWorld.
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	w := newEarth(t)
 	w.knowRoads()
-	w.ours, w.rival = w.found("Ours", "prague"), w.found("Rival", "hamburg")
+	w.ours = w.found("Ours", "prague")
+	w.exec(`DELETE FROM truck WHERE type = 'van'`)
+	w.exec(`ALTER TABLE truck ALTER COLUMN id RESTART WITH 2`)
+	w.rival = w.found("Rival", "hamburg")
+	w.exec(`DELETE FROM truck WHERE type = 'van'`)
+	w.exec(`DELETE FROM freight WHERE vehicle = 'van'`)
+	w.exec(`DELETE FROM route_cache WHERE vehicle_class = 'van35'`)
 	w.park(1, "prague")
 	w.park(2, "hamburg")
 	return w
@@ -98,7 +105,7 @@ func newEarth(t *testing.T) *world {
 	return w
 }
 
-// knowRoads stores the roads that fakeRouter would find, all at once.
+// knowRoads stores the roads for trucks that fakeRouter would find, all at once.
 func (w *world) knowRoads() {
 	w.t.Helper()
 	w.exec(`INSERT INTO route_cache (from_city, to_city, from_place, to_place, vehicle_class, meters, drive_ms, points)

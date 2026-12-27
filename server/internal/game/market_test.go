@@ -74,9 +74,10 @@ func (w *world) wantSees(company int64, want ...string) {
 	}
 }
 
+// open counts the offers for trucks.
 func (w *world) open(city string) int {
 	w.t.Helper()
-	return w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE from_city = '%s' AND company_id IS NULL AND expires_at > '%s'`,
+	return w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE from_city = '%s' AND vehicle = 'truck' AND company_id IS NULL AND expires_at > '%s'`,
 		city, w.clock.now().Format(time.RFC3339Nano)))
 }
 
@@ -303,7 +304,7 @@ func TestLastOfferIsTakenDuringATick(t *testing.T) {
 func TestMarketWorksWithoutTheRoutingEngine(t *testing.T) {
 	w := newWorld(t)
 	w.exec(`DELETE FROM route_cache`)
-	if _, err := w.road(t.Context(), way{"berlin-grossbeeren", "prague-horni-pocernice"}); err != nil {
+	if _, err := w.road(t.Context(), way{"berlin-grossbeeren", "prague-horni-pocernice", routing.Artic40}); err != nil {
 		t.Fatal(err)
 	}
 	w.router = mapRouter{routing.ErrUnavailable}
@@ -368,7 +369,7 @@ func TestMarketIsHidden(t *testing.T) {
 	w.wantIn("kiel")
 	w.wantSees(w.ours, "kiel")
 
-	w.exec(`INSERT INTO truck (company_id, number, city_id, place_id, hours, hours_at) VALUES ($1, 2, 'berlin', $2, '{}', $3)`, w.ours, w.main("berlin"), w.clock.now())
+	w.exec(`INSERT INTO truck (company_id, number, type, name, city_id, place_id, hours, hours_at) VALUES ($1, 2, 'truck', 'Second', 'berlin', $2, '{}', $3)`, w.ours, w.main("berlin"), w.clock.now())
 	w.wantSees(w.ours, "berlin", "kiel")
 	w.wantSees(w.rival, "hamburg")
 	w.exec(`DELETE FROM truck WHERE id = 2`)
@@ -412,7 +413,7 @@ func TestHiddenOffersLookGone(t *testing.T) {
 	}
 
 	// With a truck in Berlin the company knows the offer, so it gets a hint.
-	w.exec(`INSERT INTO truck (company_id, number, city_id, place_id, hours, hours_at) VALUES ($1, 2, 'berlin', $2, '{}', $3)`, w.ours, w.main("berlin"), w.clock.now())
+	w.exec(`INSERT INTO truck (company_id, number, type, name, city_id, place_id, hours, hours_at) VALUES ($1, 2, 'truck', 'Second', 'berlin', $2, '{}', $3)`, w.ours, w.main("berlin"), w.clock.now())
 	if err := quoteNext(hidden); !errors.Is(err, ErrFreightElsewhere) {
 		t.Errorf("quote for the wrong truck: %v, want ErrFreightElsewhere", err)
 	}
@@ -430,10 +431,11 @@ func TestNewCompanyFindsLoads(t *testing.T) {
 			before := w.open(c.ID)
 			company := w.found(name+c.Name, c.ID)
 			offers, err := w.Market(t.Context(), company)
+			offers = offersFor(sim.Truck, offers)
 			if err != nil || len(offers) < 3 {
 				t.Fatalf("%s starts with %+v, %v; want at least 3 loads", c.Name, offers, err)
 			}
-			truck := int64(w.count(fmt.Sprint(`SELECT id FROM truck WHERE company_id = `, company)))
+			truck := int64(w.count(fmt.Sprint(`SELECT id FROM truck WHERE type = 'truck' AND company_id = `, company)))
 			good := 0
 			for _, f := range offers {
 				if f.From != c.ID {

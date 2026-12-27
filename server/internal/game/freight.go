@@ -8,7 +8,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
@@ -26,7 +25,9 @@ func (globalSource) Uint64() uint64 { return rand.Uint64() }
 
 type freightOrder struct {
 	id        int64
-	from      string // city
+	vehicle   string        // type
+	handling  time.Duration // to load it, and the same again to unload it
+	from      string        // city
 	to        string
 	fromPlace string
 	toPlace   string
@@ -47,19 +48,20 @@ const inSight = `from_city IN (
 // cannot see counts as gone, so that nobody can find it by trying numbers.
 func (g *Game) openFreight(ctx context.Context, q querier, companyID, id int64) (freightOrder, error) {
 	f := freightOrder{id: id}
-	var reward int64
-	err := q.QueryRow(ctx, `SELECT from_city, to_city, from_place, to_place, reward, due_at FROM freight
+	var reward, handling int64
+	err := q.QueryRow(ctx, `SELECT vehicle, handling_ms, from_city, to_city, from_place, to_place, reward, due_at FROM freight
 		WHERE `+inSight+` AND id = $2 AND company_id IS NULL AND expires_at > $3`, companyID, id, g.now()).
-		Scan(&f.from, &f.to, &f.fromPlace, &f.toPlace, &reward, &f.dueAt)
+		Scan(&f.vehicle, &handling, &f.from, &f.to, &f.fromPlace, &f.toPlace, &reward, &f.dueAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return f, ErrFreightGone
 	}
-	f.reward = sim.Money(reward)
+	f.reward, f.handling = sim.Money(reward), time.Duration(handling)*time.Millisecond
 	return f, err
 }
 
 // take removes the offer of a plan from the market, for one company only. If it
-// was the last one in its city, a new one takes its place at once.
+// was the last one in its city, a new one takes its place at once, and vans
+// that stand where it was find another one there.
 func (g *Game) take(ctx context.Context, tx pgx.Tx, companyID int64, p plan) error {
 	if err := lockMarket(ctx, tx, p.freight.from); err != nil {
 		return err
@@ -72,18 +74,22 @@ func (g *Game) take(ctx context.Context, tx pgx.Tx, companyID int64, p plan) err
 	if tag.RowsAffected() == 0 {
 		return ErrFreightGone
 	}
+	if p.freight.vehicle == sim.Van.ID {
+		return g.offerErrands(ctx, tx, p.freight.from, p.ordered, 0)
+	}
 	return g.keepOneOpen(ctx, tx, p.freight.from, p.ordered)
 }
 
 // Freight is an offer on the market.
 type Freight struct {
 	ID        int64     `json:"id"`
-	From      string    `json:"from"` // city
+	Vehicle   string    `json:"vehicle"` // the type that can take it, and no other
+	From      string    `json:"from"`    // city
 	To        string    `json:"to"`
 	FromPlace string    `json:"fromPlace"`
 	ToPlace   string    `json:"toPlace"`
 	Cargo     string    `json:"cargo"`
-	Tonnes    int       `json:"tonnes"`
+	Tonnes    float64   `json:"tonnes"`
 	Reward    sim.Money `json:"reward"`
 	Meters    int64     `json:"meters"`  // with the load, without a short drive to it
 	RouteID   *string   `json:"routeId"` // null until the road is known, only for offers from an older version
@@ -93,18 +99,19 @@ type Freight struct {
 
 // Market returns the open offers that a company may know about.
 func (g *Game) Market(ctx context.Context, companyID int64) ([]Freight, error) {
-	rows, err := g.db.Query(ctx, `SELECT id, from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters,
-			(SELECT r.public_id::text FROM route_cache r WHERE r.from_place = freight.from_place AND r.to_place = freight.to_place AND r.vehicle_class = $3),
+	rows, err := g.db.Query(ctx, `SELECT id, vehicle, from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters,
+			(SELECT r.public_id::text FROM route_cache r WHERE r.from_place = freight.from_place AND r.to_place = freight.to_place
+				AND r.vehicle_class = $3::jsonb->>freight.vehicle),
 			expires_at, due_at
 		FROM freight WHERE `+inSight+` AND company_id IS NULL AND expires_at > $2 ORDER BY from_city, reward DESC, id`,
-		companyID, g.now(), routing.Artic40)
+		companyID, g.now(), roadClass)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (f Freight, err error) {
 		var expires, due time.Time
 		var reward int64
-		err = row.Scan(&f.ID, &f.From, &f.To, &f.FromPlace, &f.ToPlace, &f.Cargo, &f.Tonnes, &reward, &f.Meters, &f.RouteID, &expires, &due)
+		err = row.Scan(&f.ID, &f.Vehicle, &f.From, &f.To, &f.FromPlace, &f.ToPlace, &f.Cargo, &f.Tonnes, &reward, &f.Meters, &f.RouteID, &expires, &due)
 		f.Reward, f.ExpiresAt, f.DueAt = sim.Money(reward), expires.UnixMilli(), due.UnixMilli()
 		return f, err
 	})

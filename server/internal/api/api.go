@@ -277,6 +277,7 @@ var statusOf = []struct {
 	{game.ErrNotFound, http.StatusNotFound},
 	{game.ErrBusy, http.StatusConflict},
 	{game.ErrSameCity, http.StatusConflict},
+	{game.ErrWrongType, http.StatusConflict},
 	{game.ErrKeyUsed, http.StatusConflict},
 	{game.ErrFreightGone, http.StatusConflict},
 	{game.ErrFreightElsewhere, http.StatusConflict},

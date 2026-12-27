@@ -2,7 +2,11 @@ package routing
 
 import (
 	"encoding/json"
+	"io"
 	"math"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -50,10 +54,11 @@ func TestPointJSON(t *testing.T) {
 
 func TestParseCapsTheSpeed(t *testing.T) {
 	// Two stretches of the same shape: 100 km at 120 km/h and 10 km at 40 km/h.
-	r, err := parse([]byte(`{"trip":{"legs":[{"shape":"_p~iF~ps|U_ulLnnqC_mqNvxq` + "`" + `@","maneuvers":[
+	const topSpeed = 85
+	r, err := parse([]byte(`{"trip":{"legs":[{"shape":"_p~iF~ps|U_ulLnnqC_mqNvxq`+"`"+`@","maneuvers":[
 		{"time":3000,"length":100,"begin_shape_index":0,"end_shape_index":1},
 		{"time":900,"length":10,"begin_shape_index":1,"end_shape_index":2},
-		{"time":0,"length":0,"begin_shape_index":2,"end_shape_index":2}]}]}}`))
+		{"time":0,"length":0,"begin_shape_index":2,"end_shape_index":2}]}]}}`), topSpeed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,5 +72,47 @@ func TestParseCapsTheSpeed(t *testing.T) {
 	}
 	if r.Meters != 110_000 {
 		t.Errorf("length = %d m", r.Meters)
+	}
+}
+
+// A van must not be planned like a truck, or it could not use the roads that
+// are closed to trucks.
+func TestEveryClassHasItsOwnProfile(t *testing.T) {
+	var asked string
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		asked = string(body)
+		w.Write([]byte(`{"trip":{"legs":[{"shape":"_p~iF~ps|U_ulLnnqC","maneuvers":[{"time":3000,"length":100,"begin_shape_index":0,"end_shape_index":1}]}]}}`)) // at 120 km/h
+	}))
+	defer engine.Close()
+	v := &Valhalla{URL: engine.URL, Client: engine.Client()}
+	for _, tc := range []struct {
+		class     string
+		want, not []string
+		kmh       float64
+	}{
+		{Artic40, []string{`"costing":"truck"`, `"weight":40`, `"height":4,`}, []string{"auto"}, 85},
+		{Van35, []string{`"costing":"auto"`, `"auto":{"height":2.6,"width":2.1}`}, []string{"truck", "weight"}, 110},
+	} {
+		r, err := v.Route(t.Context(), LonLat{14, 50}, LonLat{14.1, 50}, tc.class)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := 100 / r.Drive.Hours(); math.Abs(got-tc.kmh) > 0.01 {
+			t.Errorf("%s drives %.1f km/h on the motorway, want %.0f", tc.class, got, tc.kmh)
+		}
+		for _, s := range tc.want {
+			if !strings.Contains(asked, s) {
+				t.Errorf("%s: the request %s does not contain %s", tc.class, asked, s)
+			}
+		}
+		for _, s := range append(tc.not, "top_speed") {
+			if strings.Contains(asked, s) {
+				t.Errorf("%s: the request %s contains %s", tc.class, asked, s)
+			}
+		}
+	}
+	if _, err := v.Route(t.Context(), LonLat{14, 50}, LonLat{14.1, 50}, "tank"); err == nil {
+		t.Error("an unknown class must be an error")
 	}
 }

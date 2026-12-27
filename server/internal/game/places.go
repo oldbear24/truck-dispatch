@@ -11,7 +11,7 @@ import (
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
-// Place is where trucks load and unload.
+// Place is where vehicles load and unload.
 type Place struct {
 	ID   string        `json:"id"`
 	Name string        `json:"name"`
@@ -34,6 +34,17 @@ type town struct {
 // atlas holds all cities with their places. It does not change while the server
 // runs.
 type atlas map[string]*town
+
+// placesFor returns the places where a type of vehicle finds freight, the main
+// one first.
+func (t *town) placesFor(v sim.VehicleType) (list []Place) {
+	for _, p := range t.places {
+		if v.Suits(p.Kind) {
+			list = append(list, p)
+		}
+	}
+	return list
+}
 
 func (a atlas) cityOf(place string) string {
 	for city, t := range a {
