@@ -63,11 +63,12 @@ ALTER TABLE booking ADD COLUMN rates jsonb NOT NULL
     DEFAULT '{"litresPer100Km": 30, "fuelPerLitre": 150, "tollPerKm": 20, "wagePerHour": 1400, "upkeepPerKm": 5}';
 ALTER TABLE booking ALTER COLUMN rates DROP DEFAULT;
 
--- Messages for all players.
+-- Messages from the admins, for all players or for one company.
 CREATE TABLE news (
-    id        bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    text      text NOT NULL,
-    starts_at timestamptz NOT NULL,
-    ends_at   timestamptz, -- null stays until an admin removes it
+    id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    company_id bigint REFERENCES company, -- null is for everybody
+    text       text NOT NULL,
+    starts_at  timestamptz NOT NULL,
+    ends_at    timestamptz, -- null stays until an admin removes it
     CHECK (ends_at > starts_at)
 );

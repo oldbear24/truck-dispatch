@@ -7,26 +7,31 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// News is a short message for all players.
+// News is a short message for all players, or for a single company.
 type News struct {
 	ID       int64  `json:"id"`
+	Personal bool   `json:"personal"` // nobody else gets it
 	Text     string `json:"text"`
 	StartsAt int64  `json:"startsAt"`
 	EndsAt   *int64 `json:"endsAt"` // null stays until an admin removes it
 }
 
-// News returns what players should read now, the newest first.
-func (g *Game) News(ctx context.Context) ([]News, error) {
-	return g.readNews(ctx, `WHERE starts_at <= $1 AND (ends_at IS NULL OR ends_at > $1)`)
+// News returns what a company should read now, the newest first.
+func (g *Game) News(ctx context.Context, companyID int64) ([]News, error) {
+	return g.readNews(ctx, `AND starts_at <= $1 AND (company_id IS NULL OR company_id = $2)`, companyID)
 }
 
-// PlannedNews also returns the messages that no player may see yet.
+// PlannedNews returns the messages for everybody, also those that no player may
+// see yet.
 func (g *Game) PlannedNews(ctx context.Context) ([]News, error) {
-	return g.readNews(ctx, `WHERE ends_at IS NULL OR ends_at > $1`)
+	return g.readNews(ctx, `AND company_id IS NULL`)
 }
 
-func (g *Game) readNews(ctx context.Context, where string) ([]News, error) {
-	rows, err := g.db.Query(ctx, `SELECT id, text, starts_at, ends_at FROM news `+where+` ORDER BY starts_at DESC, id DESC`, g.now())
+const newsRow = `id, company_id IS NOT NULL, text, starts_at, ends_at`
+
+func (g *Game) readNews(ctx context.Context, which string, args ...any) ([]News, error) {
+	rows, err := g.db.Query(ctx, `SELECT `+newsRow+` FROM news WHERE (ends_at IS NULL OR ends_at > $1) `+which+` ORDER BY starts_at DESC, id DESC`,
+		append([]any{g.now()}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -36,7 +41,7 @@ func (g *Game) readNews(ctx context.Context, where string) ([]News, error) {
 func scanNews(row pgx.CollectableRow) (n News, err error) {
 	var starts time.Time
 	var ends *time.Time
-	err = row.Scan(&n.ID, &n.Text, &starts, &ends)
+	err = row.Scan(&n.ID, &n.Personal, &n.Text, &starts, &ends)
 	n.StartsAt = starts.UnixMilli()
 	if ends != nil {
 		n.EndsAt = new(ends.UnixMilli())
@@ -63,8 +68,7 @@ func (g *Game) Announce(ctx context.Context, n News, also func(tx pgx.Tx, n News
 		}
 	}
 	return pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `INSERT INTO news (text, starts_at, ends_at) VALUES ($1, $2, $3)
-			RETURNING id, text, starts_at, ends_at`, text, starts, ends)
+		rows, err := tx.Query(ctx, `INSERT INTO news (text, starts_at, ends_at) VALUES ($1, $2, $3) RETURNING `+newsRow, text, starts, ends)
 		if err != nil {
 			return err
 		}
@@ -76,10 +80,21 @@ func (g *Game) Announce(ctx context.Context, n News, also func(tx pgx.Tx, n News
 	})
 }
 
-// RemoveNews takes a message back.
+// noticeLength leaves time for players who are away.
+const noticeLength = 30 * 24 * time.Hour
+
+// Tell leaves a message for a single company, about something that an admin has
+// changed in the same transaction.
+func (g *Game) Tell(ctx context.Context, tx pgx.Tx, companyID int64, text string) error {
+	now := g.now()
+	_, err := tx.Exec(ctx, `INSERT INTO news (company_id, text, starts_at, ends_at) VALUES ($1, $2, $3, $4)`, companyID, text, now, now.Add(noticeLength))
+	return err
+}
+
+// RemoveNews takes a message for everybody back.
 func (g *Game) RemoveNews(ctx context.Context, id int64, also func(tx pgx.Tx, n News) error) error {
 	return pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `DELETE FROM news WHERE id = $1 RETURNING id, text, starts_at, ends_at`, id)
+		rows, err := tx.Query(ctx, `DELETE FROM news WHERE id = $1 AND company_id IS NULL RETURNING `+newsRow, id)
 		if err != nil {
 			return err
 		}

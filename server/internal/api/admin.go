@@ -219,8 +219,8 @@ func (s *server) adminRemoveNews(w http.ResponseWriter, r *http.Request, me acco
 	}
 }
 
-// news is what all players may read.
-func (s *server) news(w http.ResponseWriter, r *http.Request, _ account.Me) {
-	news, err := s.game.News(r.Context())
+// news is what a player may read: messages for everybody, and own ones.
+func (s *server) news(w http.ResponseWriter, r *http.Request, me account.Me) {
+	news, err := s.game.News(r.Context(), me.Company.ID)
 	reply(w, r, news, err)
 }

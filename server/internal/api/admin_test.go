@@ -594,7 +594,7 @@ func TestNews(t *testing.T) {
 		p.david.want(422, text, "POST", "/api/admin/news", body)
 	}
 
-	first := fmt.Sprintf(`{"id":1,"text":"Update tonight at 8","startsAt":%d,"endsAt":%d}`, ms(0), ms(2*time.Hour))
+	first := fmt.Sprintf(`{"id":1,"personal":false,"text":"Update tonight at 8","startsAt":%d,"endsAt":%d}`, ms(0), ms(2*time.Hour))
 	reads := func(want string) {
 		t.Helper()
 		if _, text, _ := p.anna.call("GET", "/api/news", nil); strings.TrimSpace(text) != want {
@@ -607,7 +607,7 @@ func TestNews(t *testing.T) {
 	}
 	p.passed.Add(int64(time.Hour))
 	bridge := get[[]game.News](p, "/api/admin/news")[0]
-	second := fmt.Sprintf(`{"id":%d,"text":"Bridge open","startsAt":%d,"endsAt":null}`, bridge.ID, ms(time.Hour))
+	second := fmt.Sprintf(`{"id":%d,"personal":false,"text":"Bridge open","startsAt":%d,"endsAt":null}`, bridge.ID, ms(time.Hour))
 	reads("[" + second + "," + first + "]")
 	p.passed.Add(int64(time.Hour))
 	reads("[" + second + "]")
@@ -618,6 +618,54 @@ func TestNews(t *testing.T) {
 	log := p.log()
 	if len(log) != 3 || log[0].Action != "remove_news" || log[0].After != nil || log[1].Action != "add_news" || log[1].Reason != "Party" {
 		t.Errorf("log = %+v", log)
+	}
+}
+
+// Nobody should find a truck somewhere else without knowing why.
+func TestPlayersAreToldWhatAnAdminChanged(t *testing.T) {
+	p := newPanel(t)
+	p.anna.want(200, "", "POST", "/api/trips", fields{"truckId": 2, "to": "kiel", "key": keyA})
+	p.exec(`INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at)
+		VALUES ('kiel', 'rostock', 'kiel-wellsee', 'rostock-marienehe', 'steel', 24, 123400, 1000, $1, $2)`, p.game.Now().Add(day), p.game.Now().Add(3*day))
+	p.anna.want(200, "", "POST", "/api/bookings", fields{"truckId": 2, "freightId": p.count(`SELECT max(id) FROM freight`), "key": keyB})
+	p.david.want(200, "", "POST", "/api/admin/trucks/2/move", fields{"city": "berlin", "place": "berlin-westhafen", "reason": "It was stuck"})
+	p.david.want(200, "", "POST", "/api/admin/trucks/2/move", fields{"city": "plzen", "place": "plzen-nyrany"})
+	p.david.want(409, "", "POST", "/api/admin/trucks/2/move", fields{"city": "plzen"}) // changes nothing, so nobody hears of it
+	p.david.want(200, "", "POST", "/api/admin/companies/2/name", fields{"name": "Anna and Sons", "reason": "As you asked"})
+	p.david.want(200, "", "POST", "/api/admin/companies/2/name", fields{"name": "Anna and Sons"}) // the same
+
+	reads := func(b *browser) (texts []string) {
+		t.Helper()
+		_, text, _ := b.call("GET", "/api/news", nil)
+		var news []game.News
+		if err := json.Unmarshal([]byte(text), &news); err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range news {
+			if !n.Personal || n.EndsAt == nil {
+				t.Errorf("message = %+v, want a personal one that does not stay for ever", n)
+			}
+			texts = append(texts, n.Text)
+		}
+		return texts
+	}
+	want := []string{
+		"An admin has renamed your company from Anna Trans to Anna and Sons. Reason: As you asked",
+		"An admin has moved your truck 1 to Plzeň, Nýřany rail terminal.",
+		"An admin has moved your truck 1 to Berlin, Westhafen river port. Its trip to Kiel is over. You neither get nor pay anything for it. Its next load is cancelled. Reason: It was stuck",
+	}
+	if got := reads(p.anna); !slices.Equal(got, want) {
+		t.Errorf("Anna reads\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if got := append(reads(p.bob), reads(p.david)...); len(got) != 0 {
+		t.Errorf("others read %q", got)
+	}
+	// They are not in the way when the admin looks after the news for everybody.
+	p.david.want(200, "[]", "GET", "/api/admin/news", nil)
+	p.david.want(404, "not found", "POST", fmt.Sprintf("/api/admin/news/%d/remove", p.count(`SELECT max(id) FROM news`)), fields{})
+	p.passed.Add(int64(29 * day))
+	if got := reads(p.anna); len(got) != 3 {
+		t.Errorf("Anna reads %q after a long holiday, want all of it", got)
 	}
 }
 
@@ -713,7 +761,7 @@ func TestSecretsStaySecret(t *testing.T) {
 	do("POST", fmt.Sprintf("/api/admin/freight/%d/remove", p.count(`SELECT max(id) FROM freight`)), fields{})
 	do("POST", "/api/admin/prices", fields{"changes": fields{"freightPay": 120}})
 	do("POST", "/api/admin/news", fields{"text": "Hello", "key": strangeKey})
-	do("POST", "/api/admin/news/1/remove", fields{})
+	do("POST", fmt.Sprintf("/api/admin/news/%d/remove", p.count(`SELECT max(id) FROM news WHERE company_id IS NULL`)), fields{})
 	do("GET", "/api/admin/freight?city=berlin", nil)
 	for _, path := range []string{"server", "log", "players", "prices", "news"} {
 		do("GET", "/api/admin/"+path, nil)

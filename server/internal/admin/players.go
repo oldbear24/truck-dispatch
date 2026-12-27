@@ -253,7 +253,16 @@ func (a *Admin) Unlock(ctx context.Context, me account.Me, id int64, o Order) (P
 	return a.byAccount(ctx, id)
 }
 
-// Rename gives a company another name.
+// because adds the reason to a message for a player, if there is one.
+func because(text, reason string) string {
+	if reason != "" {
+		text += " Reason: " + reason
+	}
+	return text
+}
+
+// Rename gives a company another name. The player gets a message with the
+// reason.
 func (a *Admin) Rename(ctx context.Context, me account.Me, companyID int64, name, reason string) (Player, error) {
 	reason, err := optional(reason)
 	if err != nil {
@@ -263,6 +272,10 @@ func (a *Admin) Rename(ctx context.Context, me account.Me, companyID int64, name
 		Name string `json:"name"`
 	}
 	if err := a.game.Rename(ctx, companyID, name, func(tx pgx.Tx, before, after game.Company) error {
+		text := fmt.Sprintf("An admin has renamed your company from %s to %s.", before.Name, after.Name)
+		if err := a.game.Tell(ctx, tx, companyID, because(text, reason)); err != nil {
+			return err
+		}
 		return a.record(ctx, tx, me, Entry{Action: "rename", Subject: before.Name, Before: named{before.Name}, After: named{after.Name}, Reason: reason})
 	}); err != nil {
 		return Player{}, err
@@ -304,7 +317,27 @@ type Spot struct {
 	Place string `json:"place"`
 }
 
-// MoveTruck puts a truck somewhere and ends whatever it was doing.
+func movedText(ctx context.Context, tx pgx.Tx, was game.TruckMove, place string) (string, error) {
+	var city, name string
+	if err := tx.QueryRow(ctx, `SELECT c.name, p.name FROM place p JOIN city c ON c.id = p.city_id WHERE p.id = $1`, place).Scan(&city, &name); err != nil {
+		return "", err
+	}
+	text := fmt.Sprintf("An admin has moved your truck %d to %s, %s.", was.Number, city, name)
+	if was.Trip != nil {
+		var to string
+		if err := tx.QueryRow(ctx, `SELECT name FROM city WHERE id = $1`, was.Trip.To).Scan(&to); err != nil {
+			return "", err
+		}
+		text += fmt.Sprintf(" Its trip to %s is over. You neither get nor pay anything for it.", to)
+	}
+	if was.Next != nil {
+		text += " Its next load is cancelled."
+	}
+	return text, nil
+}
+
+// MoveTruck puts a truck somewhere and ends whatever it was doing. The player
+// gets a message with the reason.
 func (a *Admin) MoveTruck(ctx context.Context, me account.Me, truckID int64, to Spot, reason string) (Player, error) {
 	reason, err := optional(reason)
 	if err != nil {
@@ -313,6 +346,13 @@ func (a *Admin) MoveTruck(ctx context.Context, me account.Me, truckID int64, to 
 	var companyID int64
 	err = a.game.MoveTruck(ctx, truckID, to.City, to.Place, func(tx pgx.Tx, was game.TruckMove, place string) error {
 		companyID = was.Company.ID
+		text, err := movedText(ctx, tx, was, place)
+		if err != nil {
+			return err
+		}
+		if err := a.game.Tell(ctx, tx, companyID, because(text, reason)); err != nil {
+			return err
+		}
 		return a.record(ctx, tx, me, Entry{Action: "move_truck", Subject: fmt.Sprintf("truck %d of %s", was.Number, was.Company.Name),
 			Before: was, After: Spot{to.City, place}, Reason: reason,
 			Spoiler: was.Next != nil || was.Trip != nil && was.Trip.Load != nil}) // with the pay of a load
