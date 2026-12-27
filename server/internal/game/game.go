@@ -61,7 +61,7 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 	if cfg.Rand == nil {
 		cfg.Rand = rand.New(globalSource{})
 	}
-	clock, err := createWorld(ctx, db, cfg.Now().Truncate(time.Millisecond), cfg.Speed)
+	clock, err := createWorld(ctx, db, cfg.Now().Truncate(time.Millisecond), cfg.Speed, cfg.Rand)
 	if err != nil {
 		return nil, fmt.Errorf("create world: %w", err)
 	}

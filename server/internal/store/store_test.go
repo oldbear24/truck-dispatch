@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -147,8 +148,8 @@ func TestNextLoadComesToExistingWorlds(t *testing.T) {
 	}
 }
 
-// Worlds from every released version, and from the reviewed one before this,
-// each with a truck that arrives in Hamburg at 13:00.
+// Worlds from every released version, and from the steps between the last one
+// and this, each with a truck that arrives in Hamburg at 13:00.
 func TestCharactersComeToExistingWorlds(t *testing.T) {
 	const (
 		world = `
@@ -192,6 +193,7 @@ func TestCharactersComeToExistingWorlds(t *testing.T) {
 		{"0.2.1", 3, company + onTheRoad + road, 0, true, false},
 		{"0.3.0", 4, company + freight + road, 7, true, false},
 		{"next load", 5, company + freight + road + booked, 6, true, true},
+		{"notebook", 6, company + freight + road, 7, true, false},
 	} {
 		t.Run(tc.version, func(t *testing.T) {
 			db := upgraded(t, tc.known, tc.rows)
@@ -200,6 +202,21 @@ func TestCharactersComeToExistingWorlds(t *testing.T) {
 			g, err := game.New(ctx, db, fakeRouter{}, game.Config{Now: func() time.Time { return now }})
 			if err != nil {
 				t.Fatal(err)
+			}
+			characters := func() (all []string) {
+				t.Helper()
+				rows, err := db.Query(ctx, `SELECT c::text FROM city_character c ORDER BY city_id`)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if all, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+					t.Fatal(err)
+				}
+				return all
+			}
+			dealt := characters()
+			if len(dealt) != len(game.StartCities) {
+				t.Errorf("characters = %v, want one for each of %d cities", dealt, len(game.StartCities))
 			}
 			process := func() {
 				t.Helper()
@@ -260,6 +277,12 @@ func TestCharactersComeToExistingWorlds(t *testing.T) {
 			}
 			if offers := market(newcomer); len(offers) < 3 || offers[0].From != "kiel" {
 				t.Errorf("a new company finds %+v", offers)
+			}
+			if _, err := game.New(ctx, db, fakeRouter{}, game.Config{Now: func() time.Time { return now }}); err != nil {
+				t.Fatal(err)
+			}
+			if again := characters(); !slices.Equal(again, dealt) {
+				t.Errorf("a restart changed the characters from %v to %v", dealt, again)
 			}
 		})
 	}

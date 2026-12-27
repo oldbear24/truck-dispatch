@@ -62,8 +62,12 @@ func (g *Game) tickMarket(ctx context.Context, tx pgx.Tx, p marketTickPayload) e
 		p.City, now).Scan(&open); err != nil {
 		return err
 	}
+	character, err := characterOf(ctx, tx, p.City)
+	if err != nil {
+		return err
+	}
 	// Before the lock, because the routing engine can take seconds.
-	offers, err := g.invent(ctx, g.db, p.City, sim.Restock(g.rng, characterOf(p.City), open), true)
+	offers, err := g.invent(ctx, g.db, p.City, sim.Restock(g.rng, character, open), true)
 	if err != nil {
 		return err
 	}
@@ -128,7 +132,10 @@ func (g *Game) invent(ctx context.Context, q querier, city string, n int, ask bo
 	if !ask {
 		onlyKnown()
 	}
-	from := characterOf(city)
+	from, err := characterOf(ctx, q, city)
+	if err != nil {
+		return nil, err
+	}
 	var offers []invention
 	for len(offers) < n && len(places) > 0 {
 		cargo, to := sim.PickLoad(g.rng, from, places)
@@ -155,22 +162,22 @@ func (g *Game) invent(ctx context.Context, q querier, city string, n int, ask bo
 
 // destinations returns all other cities, and the known roads to them.
 func destinations(ctx context.Context, q querier, city string) ([]sim.Place, map[string]cachedRoute, error) {
-	rows, err := q.Query(ctx, `SELECT c.id, coalesce(r.id, 0), coalesce(r.meters, 0), coalesce(r.drive_ms, 0) FROM city c
-		LEFT JOIN route_cache r ON r.from_city = $1 AND r.to_city = c.id AND r.vehicle_class = $2
-		WHERE c.id <> $1 ORDER BY c.id`, city, routing.Artic40)
+	rows, err := q.Query(ctx, `SELECT c.city_id, c.sends, c.needs, c.loads, c.pay, coalesce(r.id, 0), coalesce(r.meters, 0), coalesce(r.drive_ms, 0)
+		FROM city_character c LEFT JOIN route_cache r ON r.from_city = $1 AND r.to_city = c.city_id AND r.vehicle_class = $2
+		WHERE c.city_id <> $1 ORDER BY c.city_id`, city, routing.Artic40)
 	if err != nil {
 		return nil, nil, err
 	}
 	var places []sim.Place
 	known := map[string]cachedRoute{}
-	var id string
+	var p sim.Place
 	var r cachedRoute
 	var ms int64
-	_, err = pgx.ForEachRow(rows, []any{&id, &r.id, &r.meters, &ms}, func() error {
-		places = append(places, sim.Place{ID: id, Character: characterOf(id)})
+	_, err = pgx.ForEachRow(rows, []any{&p.ID, &p.Sends, &p.Needs, &p.Loads, &p.Pay, &r.id, &r.meters, &ms}, func() error {
+		places = append(places, p)
 		if r.id != 0 {
 			r.drive = time.Duration(ms) * time.Millisecond
-			known[id] = r
+			known[p.ID] = r
 		}
 		return nil
 	})
@@ -234,7 +241,11 @@ func (g *Game) welcomeCompany(ctx context.Context, tx pgx.Tx, companyID int64) e
 	}
 	if short != nil {
 		// Always a new one, because an older one may be gone in a moment.
-		from, r := characterOf(city), known[short.ID]
+		from, err := characterOf(ctx, tx, city)
+		if err != nil {
+			return err
+		}
+		r := known[short.ID]
 		cargo, _ := sim.PickLoad(g.rng, from, []sim.Place{*short})
 		o := sim.SafeOffer(g.rng, sim.EURules, cargo, sim.PayFactor(from, short.Character), r.meters, tripWork(r))
 		if err := g.publish(ctx, tx, city, now, []invention{{o, short.ID, r}}); err != nil {

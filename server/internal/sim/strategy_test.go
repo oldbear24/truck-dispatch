@@ -1,9 +1,11 @@
 package sim_test
 
 import (
+	"cmp"
 	"math"
 	"math/rand/v2"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -11,11 +13,40 @@ import (
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
+type city struct {
+	game.City
+	sim.Character
+}
+
+// flavours returns what is public about the cities.
+func flavours() (list []sim.Flavour) {
+	for _, c := range game.StartCities {
+		list = append(list, c.Flavour)
+	}
+	return list
+}
+
+// randomWorld deals characters to the real cities, as the game does. In every
+// second world some of them have changed in a new season.
+func randomWorld(seed uint64) (cities []city) {
+	rng := rand.New(rand.NewPCG(seed, 7))
+	characters := sim.Deal(rng, flavours())
+	if seed%2 == 1 {
+		for i, c := range sim.Change(rng, characters, flavours(), 3) {
+			characters[i] = c
+		}
+	}
+	for i, c := range characters {
+		cities = append(cities, city{game.StartCities[i].City, c})
+	}
+	return cities
+}
+
 // market is the freight market of all cities without a database. It follows
 // the same rules as the game, with an estimate for the roads.
 type market struct {
 	rng    *rand.Rand
-	cities []game.StartCity
+	cities []city
 	places [][]sim.Place // where the loads of each city can go
 	now    time.Duration // game time
 	open   [][]offer     // by city
@@ -42,7 +73,7 @@ func between(a, b game.City) road {
 	return road{int64(km * 1000), sim.TripWork{Load: time.Hour, Drive: time.Duration(km / 72 * float64(time.Hour)), Unload: time.Hour}}
 }
 
-func openMarket(cities []game.StartCity, seed uint64) *market {
+func openMarket(cities []city, seed uint64) *market {
 	m := &market{rng: rand.New(rand.NewPCG(seed, 1)), cities: cities, open: make([][]offer, len(cities))}
 	for from := range cities {
 		var places []sim.Place
@@ -68,7 +99,7 @@ func (m *market) tick() {
 
 func (m *market) add(from int) {
 	cargo, place := sim.PickLoad(m.rng, m.cities[from].Character, m.places[from])
-	to := slices.IndexFunc(m.cities, func(c game.StartCity) bool { return c.ID == place.ID })
+	to := slices.IndexFunc(m.cities, func(c city) bool { return c.ID == place.ID })
 	r := between(m.cities[from].City, m.cities[to].City)
 	o := sim.NewOffer(m.rng, sim.EURules, cargo, sim.PayFactor(m.cities[from].Character, place.Character), r.meters, r.work)
 	m.open[from] = append(m.open[from], offer{o, to, r, float64(o.Reward) / float64(r.meters) * 1000, m.now + o.OpenFor, m.now + o.DueIn})
@@ -106,12 +137,13 @@ func bestPay(o offer, _ notes) float64      { return o.perKm }
 func lookingAhead(o offer, n notes) float64 { return o.perKm + n.usual(o.to) }
 
 const (
-	playTime = 120 * 24 * time.Hour // game time, a month of real time
-	thinking = time.Hour            // between two trips
+	testWorlds = 16
+	playTime   = 120 * 24 * time.Hour // game time, a month of real time
+	thinking   = time.Hour            // between two trips
 )
 
-// play returns what one truck earns.
-func play(m *market, home int, points strategy) (profit sim.Money) {
+// play returns what one truck earns, and the most that it was behind on the way.
+func play(m *market, home int, points strategy) (profit, lowest sim.Money) {
 	monday := time.Date(2027, 1, 4, 0, 0, 0, 0, time.UTC)
 	city, free, n := home, time.Duration(0), make(notes, len(m.cities))
 	hours := sim.DriverHours{ExtensionsLeft: sim.EURules.WeeklyExtensions}
@@ -134,103 +166,129 @@ func play(m *market, home int, points strategy) (profit sim.Money) {
 		segments, after := sim.PlanTrip(sim.EURules, hours.AfterIdle(sim.EURules, monday.Add(free), monday.Add(departs)), o.road.work)
 		city, hours, free = o.to, after, departs+segments[len(segments)-1].End
 		profit += sim.Payment(o.Reward, free-o.deadline) - sim.CostOf(sim.StandardRates, o.road.meters, segments).Total()
+		lowest = min(lowest, profit)
 	}
-	return profit
+	return profit, lowest
 }
 
-// compare returns the average profit of both players for each home city, and
-// the worst single result of the first one.
-func compare(cities []game.StartCity, games uint64) (greedy, ahead []sim.Money, worst sim.Money) {
-	worst = math.MaxInt64
+// result is what both players earned in one world, on average over all home
+// cities, and the worst that happened to the one who takes the best pay.
+type result struct {
+	greedy, ahead sim.Money
+	poorest       sim.Money // earned from the worst home city
+	lowest        sim.Money // most that somebody was behind
+	margin        float64   // of all loads in percent, before empty trips
+	losses        float64   // percent of all loads
+}
+
+func (r result) gain() float64 { return 100 * (float64(r.ahead)/float64(r.greedy) - 1) }
+
+func compare(cities []city, seed uint64) result {
+	r := result{poorest: math.MaxInt64}
 	for home := range cities {
-		var g, a sim.Money
-		for seed := range games {
-			p := play(openMarket(cities, seed), home, bestPay)
-			g, worst = g+p, min(worst, p)
-			a += play(openMarket(cities, seed), home, lookingAhead)
-		}
-		greedy, ahead = append(greedy, g/sim.Money(games)), append(ahead, a/sim.Money(games))
+		greedy, lowest := play(openMarket(cities, seed), home, bestPay)
+		ahead, _ := play(openMarket(cities, seed), home, lookingAhead)
+		r.greedy += greedy / sim.Money(len(cities))
+		r.ahead += ahead / sim.Money(len(cities))
+		r.poorest, r.lowest = min(r.poorest, greedy), min(r.lowest, lowest)
 	}
-	return greedy, ahead, worst
+	r.margin, r.losses = margin(cities, seed)
+	return r
 }
 
-func total(m []sim.Money) (sum sim.Money) {
-	for _, v := range m {
-		sum += v
-	}
-	return sum
-}
-
-// The goal of the characters: it matters most where a truck ends up. Whoever
-// always takes the best pay per km lives, and whoever also looks at what the
-// destination usually offers earns clearly more.
-func TestDestinationMatters(t *testing.T) {
-	greedy, ahead, worst := compare(game.StartCities, 8)
-	for i, c := range game.StartCities {
-		gain := float64(ahead[i])/float64(greedy[i]) - 1
-		t.Logf("%-10s best pay %6d EUR, looking ahead %6d EUR, %+.0f%%", c.Name, greedy[i]/sim.Euro, ahead[i]/sim.Euro, gain*100)
-		if gain < 0.10 {
-			t.Errorf("from %s, looking ahead earns only %.0f%% more", c.Name, gain*100)
-		}
-	}
-	gain := float64(total(ahead))/float64(total(greedy)) - 1
-	t.Logf("all: %+.1f%%, the worst game with the best pay earned %d EUR", gain*100, worst/sim.Euro)
-	if gain < 0.15 {
-		t.Errorf("looking ahead earns %.1f%% more, want at least 15%%", gain*100)
-	}
-	if worst < 10_000*sim.Euro {
-		t.Errorf("a player who takes the best pay earned only %d EUR, want a clear profit from every home city", worst/sim.Euro)
-	}
-}
-
-// Without characters there is nothing to know, so the gain above comes from
-// them and not from the way the two players are compared.
-func TestDestinationIsNothingWithoutCharacters(t *testing.T) {
-	alike := slices.Clone(game.StartCities)
-	for i := range alike {
-		alike[i].Character = sim.Ordinary
-	}
-	greedy, ahead, _ := compare(alike, 4)
-	if gain := float64(total(ahead))/float64(total(greedy)) - 1; gain > 0.03 {
-		t.Errorf("looking ahead earns %.1f%% more in a world where all cities are alike", gain*100)
-	}
-}
-
-// The characters move money between cities, but freight as a whole must pay as
-// before, see TestOffersAreFairAndProfitable.
-func TestCharactersKeepTheMargins(t *testing.T) {
+// margin looks at the loads of many opening days.
+func margin(cities []city, seed uint64) (percent, losses float64) {
 	var income, costs sim.Money
-	n, losses := 0, 0
-	for seed := range uint64(20) {
-		for _, open := range openMarket(game.StartCities, seed).open {
+	n, lost := 0, 0
+	for day := range uint64(20) {
+		for _, open := range openMarket(cities, 1000*seed+day).open {
 			for _, o := range open {
 				segments, _ := sim.PlanTrip(sim.EURules, sim.DriverHours{}, o.road.work)
 				cost := sim.CostOf(sim.StandardRates, o.road.meters, segments).Total()
 				income, costs, n = income+o.Reward, costs+cost, n+1
 				if o.Reward < cost {
-					losses++
+					lost++
 				}
 			}
 		}
 	}
-	margin := 1 - float64(costs)/float64(income)
-	t.Logf("%d offers with an average margin of %.1f%%, %d lose money", n, margin*100, losses)
-	if margin < 0.30 || margin > 0.50 {
-		t.Errorf("average margin %.0f%%, want 30 to 50%%", margin*100)
+	return 100 * (1 - float64(costs)/float64(income)), 100 * float64(lost) / float64(n)
+}
+
+// inWorlds compares both players in many worlds at the same time.
+func inWorlds(n int, world func(seed uint64) []city) []result {
+	results := make([]result, n)
+	var wg sync.WaitGroup
+	for i := range results {
+		wg.Go(func() { results[i] = compare(world(uint64(i)), uint64(i)) })
 	}
-	if losses > n/100 {
-		t.Errorf("%d of %d offers lose money when loaded", losses, n)
+	wg.Wait()
+	return results
+}
+
+// The goal of the characters: it matters most where a truck ends up, in every
+// world. Whoever always takes the best pay per km lives, also a beginner from a
+// poor home city. Whoever also looks at what the destination usually offers
+// earns clearly more.
+func TestDestinationMattersInEveryWorld(t *testing.T) {
+	results := inWorlds(testWorlds, randomWorld)
+	average := 0.0
+	for i, r := range results {
+		average += r.gain() / float64(len(results))
+		if r.gain() < 8 {
+			t.Errorf("world %d: looking ahead earns only %.1f%% more", i, r.gain())
+		}
+		if r.poorest < 20_000*sim.Euro || r.lowest < -1_000*sim.Euro {
+			t.Errorf("world %d: taking the best pay earned %d EUR from the worst home city, and was %d EUR behind at one point",
+				i, r.poorest/sim.Euro, -r.lowest/sim.Euro)
+		}
+		// The characters move money between cities, but freight as a whole pays
+		// as in TestOffersAreFairAndProfitable. There are other worlds than
+		// these, so they must keep a distance from the limit of 50%.
+		if r.margin < 30 || r.margin > 49.5 || r.losses > 1 {
+			t.Errorf("world %d: average margin %.1f%%, and %.1f%% of all loads lose money", i, r.margin, r.losses)
+		}
+	}
+	if average < 15 {
+		t.Errorf("looking ahead earns %.1f%% more on average, want at least 15%%", average)
+	}
+	slices.SortFunc(results, func(a, b result) int { return cmp.Compare(a.gain(), b.gain()) })
+	show := func(name string, r result) {
+		t.Logf("%-13s %+5.1f%%: best pay %d EUR, looking ahead %d EUR, worst home city %d EUR, margin %.1f%%, %.1f%% losses", name, r.gain(),
+			r.greedy/sim.Euro, r.ahead/sim.Euro, r.poorest/sim.Euro, r.margin, r.losses)
+	}
+	t.Logf("%d worlds, looking ahead earns %+.1f%% on average", len(results), average)
+	show("worst world", results[0])
+	show("median world", results[len(results)/2])
+	show("best world", results[len(results)-1])
+}
+
+// Without characters there is nothing to know, so the gain above comes from
+// them and not from the way the two players are compared.
+func TestDestinationIsNothingWithoutCharacters(t *testing.T) {
+	average := 0.0
+	const worlds = 4
+	for _, r := range inWorlds(worlds, func(uint64) (alike []city) {
+		for _, c := range game.StartCities {
+			alike = append(alike, city{c.City, sim.Ordinary})
+		}
+		return alike
+	}) {
+		average += r.gain() / worlds
+	}
+	if average > 3 {
+		t.Errorf("looking ahead earns %.1f%% more in a world where all cities are alike", average)
 	}
 }
 
-// Checks the table itself: a typing mistake would only show as a dull city.
+// Checks the public table: a typing mistake would only show as a dull city.
 func TestStartCitiesMakeSense(t *testing.T) {
 	known := func(cargo string) bool {
 		return slices.ContainsFunc(sim.Cargoes, func(c sim.Cargo) bool { return c.ID == cargo })
 	}
 	for _, c := range game.StartCities {
-		if c.Loads < 1 || c.Pay < 0.5 || c.Pay > 1.5 || len(c.Sends) == 0 || len(c.Needs) == 0 {
-			t.Errorf("%s has a strange character: %+v", c.Name, c.Character)
+		if len(c.Sends) < 2 || len(c.Needs) < 3 {
+			t.Errorf("%s has too little flavour: %+v", c.Name, c.Flavour)
 		}
 		for _, cargo := range c.Sends {
 			needed := slices.ContainsFunc(game.StartCities, func(o game.StartCity) bool { return slices.Contains(o.Needs, cargo) })
@@ -246,45 +304,38 @@ func TestStartCitiesMakeSense(t *testing.T) {
 	}
 }
 
-// What the owner said about some cities must follow from the table.
+// What the owner said about the cities must follow from the rules, whichever
+// of them are poor: Ostrava has steel and Hamburg port goods, and a lot goes to
+// a poor city and little comes back, so loads to it pay more.
 func TestCitiesHaveTheirCharacter(t *testing.T) {
-	type sum struct{ out, in, km, payOut, payIn float64 }
-	cities, all := map[string]*sum{}, sum{}
-	targets, cargo := map[string]map[string]bool{}, map[string]float64{}
-	for _, c := range game.StartCities {
-		cities[c.ID], targets[c.ID] = &sum{}, map[string]bool{}
-	}
+	type sum struct{ out, in, payOut, payIn float64 }
+	var good, poor sum
+	cargo := map[string]float64{}
 	for seed := range uint64(300) {
-		for i, open := range openMarket(game.StartCities, seed).open {
+		cities := randomWorld(seed)
+		side := func(i int) *sum {
+			if cities[i].Loads >= 5 {
+				return &good
+			}
+			return &poor
+		}
+		for i, open := range openMarket(cities, seed).open {
 			for _, o := range open {
-				from, to := game.StartCities[i].ID, game.StartCities[o.to].ID
-				for _, s := range []*sum{cities[from], &all} {
-					s.out, s.km, s.payOut = s.out+1, s.km+float64(o.road.meters)/1000, s.payOut+o.perKm
-				}
-				cities[to].in++
-				cities[to].payIn += o.perKm
-				targets[from][to] = true
-				cargo[from+" "+o.Cargo]++
+				from, to := side(i), side(o.to)
+				from.out, from.payOut = from.out+1, from.payOut+o.perKm
+				to.in, to.payIn = to.in+1, to.payIn+o.perKm
+				cargo[cities[i].ID]++
+				cargo[cities[i].ID+" "+o.Cargo]++
 			}
 		}
 	}
-	for _, c := range game.StartCities {
-		s := cities[c.ID]
-		t.Logf("%-10s %3.0f loads out, %3.0f in per 100 markets, %.0f km, %.2f EUR/km out, %.2f EUR/km in", c.Name,
-			s.out/3, s.in/3, s.km/s.out, s.payOut/s.out/100, s.payIn/s.in/100)
+	t.Logf("per world, good cities: %.0f loads out at %.2f EUR/km, %.0f in at %.2f EUR/km", good.out/300, good.payOut/good.out/100, good.in/300, good.payIn/good.in/100)
+	t.Logf("per world, poor cities: %.0f loads out at %.2f EUR/km, %.0f in at %.2f EUR/km", poor.out/300, poor.payOut/poor.out/100, poor.in/300, poor.payIn/poor.in/100)
+	if poor.in < 1.5*poor.out || good.in > good.out || poor.payOut/poor.out > 0.8*good.payOut/good.out || poor.payIn/poor.in < 1.03*good.payIn/good.in {
+		t.Errorf("good cities %+v, poor cities %+v", good, poor)
 	}
-	usual := all.payOut / all.out
-	berlin, hamburg := cities["berlin"], cities["hamburg"]
-	if berlin.in < 3*berlin.out || berlin.payIn/berlin.in < 1.05*usual || berlin.payOut/berlin.out > 0.85*usual {
-		t.Errorf("Berlin = %+v, want many well-paid loads there and few poor ones back", *berlin)
-	}
-	if hamburg.out < 1.2*all.out/12 || hamburg.km/hamburg.out < 1.1*all.km/all.out || hamburg.payOut/hamburg.out < 1.1*usual || cargo["hamburg containers"] < 0.4*hamburg.out {
-		t.Errorf("Hamburg = %+v, want many well-paid long trips with port goods", *hamburg)
-	}
-	if len(targets["leipzig"]) != len(game.StartCities)-1 {
-		t.Errorf("Leipzig sends loads to %v, want every direction", targets["leipzig"])
-	}
-	if cargo["ostrava steel"] < 0.5*cities["ostrava"].out {
-		t.Errorf("Ostrava sends steel in only %.0f of %.0f loads", cargo["ostrava steel"], cities["ostrava"].out)
+	if cargo["ostrava steel"] < 0.5*cargo["ostrava"] || cargo["hamburg containers"] < 0.4*cargo["hamburg"] {
+		t.Errorf("Ostrava sends steel in %.0f of %.0f loads, Hamburg port goods in %.0f of %.0f",
+			cargo["ostrava steel"], cargo["ostrava"], cargo["hamburg containers"], cargo["hamburg"])
 	}
 }

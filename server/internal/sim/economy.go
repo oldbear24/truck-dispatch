@@ -65,7 +65,8 @@ func CostOf(r Rates, meters int64, segments []Segment) TripCosts {
 
 func cents(v float64) Money { return Money(math.Round(v)) }
 
-// Cargo is a kind of freight. Pay is relative to the market rate.
+// Cargo is a kind of freight. Pay is relative to the market rate. Worlds store
+// the characters of their cities with these ids, so none may ever disappear.
 type Cargo struct {
 	ID        string
 	Pay       float64
