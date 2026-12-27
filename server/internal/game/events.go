@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
 const segmentEnd = "segment_end"
@@ -98,7 +100,13 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 			if err := json.Unmarshal(payload, &p); err != nil {
 				return err
 			}
-			changed, err = endSegment(ctx, tx, p)
+			changed, err = g.endSegment(ctx, tx, p)
+		case marketTick:
+			var p marketTickPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			err = g.tickMarket(ctx, tx, p)
 		default:
 			err = fmt.Errorf("unknown event kind %q", kind)
 		}
@@ -129,7 +137,7 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 
 // endSegment moves a trip to its next stage, or completes it. It returns the
 // truck that changed, or 0 when the event was already applied.
-func endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (int64, error) {
+func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (int64, error) {
 	var truckID int64
 	var state string
 	var current int
@@ -156,6 +164,32 @@ func endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (int64, err
 		FROM trip t JOIN route_cache r ON r.id = t.route_id WHERE t.id = $1 AND truck.id = t.truck_id`, p.TripID); err != nil {
 		return 0, err
 	}
-	_, err = tx.Exec(ctx, `UPDATE trip SET state = 'done' WHERE id = $1`, p.TripID)
-	return truckID, err
+	if _, err := tx.Exec(ctx, `UPDATE trip SET state = 'done' WHERE id = $1`, p.TripID); err != nil {
+		return 0, err
+	}
+	return truckID, g.settle(ctx, tx, p.TripID)
+}
+
+// settle books what a finished trip earned and cost.
+func (g *Game) settle(ctx context.Context, tx pgx.Tx, tripID int64) error {
+	var companyID, fuel, tolls, wages, upkeep int64
+	var reward *int64
+	var arrived time.Time
+	var due *time.Time
+	if err := tx.QueryRow(ctx, `SELECT k.company_id, t.arrives_at, t.fuel, t.tolls, t.wages, t.upkeep, f.reward, f.due_at
+		FROM trip t JOIN truck k ON k.id = t.truck_id LEFT JOIN freight f ON f.id = t.freight_id WHERE t.id = $1`, tripID).
+		Scan(&companyID, &arrived, &fuel, &tolls, &wages, &upkeep, &reward, &due); err != nil {
+		return err
+	}
+	if reward != nil {
+		paid := sim.Payment(sim.Money(*reward), g.clock.Game(arrived).Sub(g.clock.Game(*due)))
+		if err := book(ctx, tx, companyID, arrived, "freight", &tripID, entry{"freight", paid}); err != nil {
+			return err
+		}
+	}
+	if fuel+tolls+wages+upkeep == 0 {
+		return nil // started before version 0.3.0
+	}
+	return book(ctx, tx, companyID, arrived, "trip_costs", &tripID, entry{"fuel", sim.Money(-fuel)}, entry{"tolls", sim.Money(-tolls)},
+		entry{"wages", sim.Money(-wages)}, entry{"upkeep", sim.Money(-upkeep)})
 }

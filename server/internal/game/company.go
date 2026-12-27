@@ -26,8 +26,8 @@ type Company struct {
 	HomeCity string `json:"homeCity"`
 }
 
-// FoundCompany creates a company with its first truck, parked in the home
-// city. The also function runs in the same transaction.
+// FoundCompany creates a company with its start capital and first truck,
+// parked in the home city. The also function runs in the same transaction.
 func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also func(tx pgx.Tx, companyID int64) error) error {
 	name = strings.Join(strings.Fields(name), " ")
 	if n := utf8.RuneCountInString(name); n < 3 || n > 40 {
@@ -56,6 +56,9 @@ func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also fun
 		rested := sim.DriverHours{ExtensionsLeft: sim.EURules.WeeklyExtensions}
 		if err := tx.QueryRow(ctx, `INSERT INTO truck (company_id, number, city_id, hours, hours_at)
 			VALUES ($1, 1, $2, $3, $4) RETURNING id`, id, homeCity, rested, now).Scan(&truckID); err != nil {
+			return err
+		}
+		if err := book(ctx, tx, id, now, "capital", nil, entry{"capital", sim.StartCapital}); err != nil {
 			return err
 		}
 		return also(tx, id)

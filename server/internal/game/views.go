@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
 // Times in views are real time in Unix milliseconds. Driving progress is in
@@ -38,6 +40,10 @@ type TripView struct {
 	DepartedAt int64         `json:"departedAt"`
 	ArrivesAt  int64         `json:"arrivesAt"`
 	Segments   []SegmentView `json:"segments"`
+	Cargo      *string       `json:"cargo"` // null when empty
+	Tonnes     *int          `json:"tonnes"`
+	Reward     *sim.Money    `json:"reward"` // only the owner sees this and the due time
+	DueAt      *int64        `json:"dueAt"`
 }
 
 type SegmentView struct {
@@ -56,6 +62,10 @@ type Quote struct {
 	DepartsAt int64         `json:"departsAt"`
 	ArrivesAt int64         `json:"arrivesAt"`
 	Segments  []SegmentView `json:"segments"`
+	Income    sim.Money     `json:"income"`  // after the penalty
+	Penalty   sim.Money     `json:"penalty"` // for a late delivery
+	Costs     sim.TripCosts `json:"costs"`
+	Profit    sim.Money     `json:"profit"`
 }
 
 func (g *Game) World(ctx context.Context) (WorldView, error) {
@@ -72,6 +82,7 @@ func (g *Game) World(ctx context.Context) (WorldView, error) {
 func (g *Game) Trucks(ctx context.Context, ids ...int64) ([]TruckView, error) {
 	rows, err := g.db.Query(ctx, `
 		SELECT k.id, k.number, k.company_id, o.name, k.city_id, t.id, r.from_city, r.to_city, t.route_id, r.meters, t.departed_at, t.arrives_at,
+			f.cargo, f.tonnes, f.reward, f.due_at,
 			(SELECT json_agg(json_build_object(
 					'kind', s.kind,
 					'startsAt', (extract(epoch FROM s.starts_at) * 1000)::bigint,
@@ -82,6 +93,7 @@ func (g *Game) Trucks(ctx context.Context, ids ...int64) ([]TruckView, error) {
 		JOIN company o ON o.id = k.company_id
 		LEFT JOIN trip t ON t.truck_id = k.id AND t.state = 'active'
 		LEFT JOIN route_cache r ON r.id = t.route_id
+		LEFT JOIN freight f ON f.id = t.freight_id
 		WHERE $1::bigint[] IS NULL OR k.id = ANY ($1)
 		ORDER BY k.id`, ids)
 	if err != nil {
@@ -91,16 +103,23 @@ func (g *Game) Trucks(ctx context.Context, ids ...int64) ([]TruckView, error) {
 		var v TruckView
 		var tripID, routeID, meters *int64
 		var from, to *string
-		var departed, arrives *time.Time
+		var departed, arrives, due *time.Time
+		var cargo *string
+		var tonnes *int
+		var reward *int64
 		var segments []byte
-		if err := row.Scan(&v.ID, &v.Number, &v.CompanyID, &v.CompanyName, &v.CityID, &tripID, &from, &to, &routeID, &meters, &departed, &arrives, &segments); err != nil {
+		if err := row.Scan(&v.ID, &v.Number, &v.CompanyID, &v.CompanyName, &v.CityID, &tripID, &from, &to, &routeID, &meters, &departed, &arrives,
+			&cargo, &tonnes, &reward, &due, &segments); err != nil {
 			return v, err
 		}
 		if tripID == nil {
 			return v, nil
 		}
 		v.Trip = &TripView{ID: *tripID, From: *from, To: *to, RouteID: *routeID, Meters: *meters,
-			DepartedAt: departed.UnixMilli(), ArrivesAt: arrives.UnixMilli()}
+			DepartedAt: departed.UnixMilli(), ArrivesAt: arrives.UnixMilli(), Cargo: cargo, Tonnes: tonnes}
+		if reward != nil {
+			v.Trip.Reward, v.Trip.DueAt = new(sim.Money(*reward)), new(due.UnixMilli())
+		}
 		return v, json.Unmarshal(segments, &v.Trip.Segments)
 	})
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 	"github.com/oldbear24/truck-dispatch/server/internal/testdb"
 )
 
@@ -48,9 +49,11 @@ type world struct {
 }
 
 const (
-	// Load 1 h, drive 9 h 15 min with two breaks on an extended day, unload 1 h.
+	// An empty trip: drive 9 h 15 min with two breaks on an extended day. Freight
+	// adds an hour each for loading and unloading.
 	drive    = 9*time.Hour + 15*time.Minute
-	tripTime = (drive + 2*45*time.Minute + 2*time.Hour) / 4 // real time at 4x
+	tripTime = (drive + 2*45*time.Minute) / 4 // real time at 4x
+	loading  = time.Hour / 4
 	keyA     = "00000000-0000-4000-8000-00000000000a"
 	keyB     = "00000000-0000-4000-8000-00000000000b"
 )
@@ -88,16 +91,22 @@ func (w *world) start(db *pgxpool.Pool) {
 	w.Game = g
 }
 
+// process handles everything that is due and checks how many trip stages ended.
 func (w *world) process(want int) {
 	w.t.Helper()
-	if n, err := w.ProcessDue(w.t.Context()); err != nil || n != want {
-		w.t.Fatalf("processed %d events, %v; want %d", n, err, want)
+	const ended = `SELECT count(*) FROM game_event WHERE kind = 'segment_end' AND done_at IS NOT NULL`
+	before := w.count(ended)
+	if _, err := w.ProcessDue(w.t.Context()); err != nil {
+		w.t.Fatal(err)
+	}
+	if n := w.count(ended) - before; n != want {
+		w.t.Fatalf("%d stages ended, want %d", n, want)
 	}
 }
 
 func (w *world) dispatch(key string) {
 	w.t.Helper()
-	if err := w.Dispatch(w.t.Context(), w.ours, 1, "hamburg", key); err != nil {
+	if err := w.Dispatch(w.t.Context(), w.ours, Order{TruckID: 1, To: "hamburg"}, key); err != nil {
 		w.t.Fatal(err)
 	}
 }
@@ -131,22 +140,22 @@ func TestTripSurvivesRestart(t *testing.T) {
 	departed := w.clock.now()
 	w.dispatch(keyA)
 	trip := w.truck().Trip
-	if trip == nil || len(trip.Segments) != 7 {
-		t.Fatalf("trip = %+v, want 7 segments", trip)
+	if trip == nil || len(trip.Segments) != 5 {
+		t.Fatalf("trip = %+v, want 5 segments", trip)
 	}
 	if got := time.Duration(trip.ArrivesAt-trip.DepartedAt) * time.Millisecond; got != tripTime {
 		t.Errorf("trip takes %v, want %v", got, tripTime)
 	}
 
-	w.clock.advance(time.Hour) // four game hours: loaded and driving
+	w.clock.advance(75 * time.Minute) // five game hours: on the first break
 	w.process(1)
 	if n := w.count(`SELECT current_seq FROM trip`); n != 1 {
 		t.Errorf("current segment = %d, want 1", n)
 	}
 
-	w.clock.advance(24 * time.Hour) // server is down well past the arrival
+	w.clock.advance(5 * time.Hour) // server is down well past the arrival
 	w.start(w.db)
-	w.process(6)
+	w.process(4)
 	w.wantIn("hamburg")
 
 	var hoursAt time.Time
@@ -163,7 +172,7 @@ func TestSameKeyStartsOneTrip(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make([]error, 8)
 	for i := range errs {
-		wg.Go(func() { errs[i] = w.Dispatch(t.Context(), w.ours, 1, "hamburg", keyA) })
+		wg.Go(func() { errs[i] = w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, To: "hamburg"}, keyA) })
 	}
 	wg.Wait()
 	if err := errors.Join(errs...); err != nil {
@@ -172,10 +181,10 @@ func TestSameKeyStartsOneTrip(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM trip`); n != 1 {
 		t.Errorf("%d trips, want 1", n)
 	}
-	if err := w.Dispatch(t.Context(), w.ours, 1, "berlin", keyB); !errors.Is(err, ErrBusy) {
+	if err := w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, To: "berlin"}, keyB); !errors.Is(err, ErrBusy) {
 		t.Errorf("second trip: %v, want ErrBusy", err)
 	}
-	if err := w.Dispatch(t.Context(), w.rival, 2, "berlin", keyA); !errors.Is(err, ErrKeyUsed) {
+	if err := w.Dispatch(t.Context(), w.rival, Order{TruckID: 2, To: "berlin"}, keyA); !errors.Is(err, ErrKeyUsed) {
 		t.Errorf("key reused for another truck: %v, want ErrKeyUsed", err)
 	}
 }
@@ -186,7 +195,7 @@ func TestDifferentKeysStartOneTrip(t *testing.T) {
 	errs := make([]error, 8)
 	for i := range errs {
 		wg.Go(func() {
-			errs[i] = w.Dispatch(t.Context(), w.ours, 1, "hamburg", fmt.Sprintf("00000000-0000-4000-8000-%012d", i))
+			errs[i] = w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, To: "hamburg"}, fmt.Sprintf("00000000-0000-4000-8000-%012d", i))
 		})
 	}
 	wg.Wait()
@@ -207,14 +216,18 @@ func TestEventsCanRepeat(t *testing.T) {
 	w := newWorld(t)
 	w.dispatch(keyA)
 	w.clock.advance(tripTime)
-	w.process(7)
+	w.process(5)
 	w.wantIn("hamburg")
 
-	if _, err := w.db.Exec(t.Context(), `UPDATE game_event SET done_at = NULL`); err != nil {
+	cash := w.cash()
+	if _, err := w.db.Exec(t.Context(), `UPDATE game_event SET done_at = NULL WHERE kind = 'segment_end'`); err != nil {
 		t.Fatal(err)
 	}
-	w.process(7) // all skipped, and none schedules a follow-up
+	w.process(5) // all skipped, and none schedules a follow-up
 	w.wantIn("hamburg")
+	if again := w.cash(); again != cash {
+		t.Errorf("balance went from %d to %d, a trip must be booked once", cash, again)
+	}
 }
 
 func TestFailedEventDoesNotBlockOthers(t *testing.T) {
@@ -236,24 +249,24 @@ func TestFailedEventDoesNotBlockOthers(t *testing.T) {
 
 func TestQuoteMatchesDispatchAndChangesNothing(t *testing.T) {
 	w := newWorld(t)
-	q, err := w.Quote(t.Context(), w.ours, 1, "hamburg")
+	q, err := w.Quote(t.Context(), w.ours, Order{TruckID: 1, To: "hamburg"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := w.count(`SELECT count(*) FROM trip`) + w.count(`SELECT count(*) FROM game_event`); n != 0 {
+	if n := w.count(`SELECT count(*) FROM trip`) + w.count(`SELECT count(*) FROM game_event WHERE kind = 'segment_end'`); n != 0 {
 		t.Fatal("a quote must not change the world")
 	}
 	w.dispatch(keyA)
 	if trip := w.truck().Trip; trip.ArrivesAt != q.ArrivesAt || len(trip.Segments) != len(q.Segments) {
 		t.Errorf("quoted %+v, dispatched %+v", q, trip)
 	}
-	if _, err := w.Quote(t.Context(), w.ours, 1, "berlin"); !errors.Is(err, ErrBusy) {
+	if _, err := w.Quote(t.Context(), w.ours, Order{TruckID: 1, To: "berlin"}); !errors.Is(err, ErrBusy) {
 		t.Errorf("quote on the road: %v, want ErrBusy", err)
 	}
-	if _, err := w.Quote(t.Context(), w.rival, 2, "hamburg"); !errors.Is(err, ErrSameCity) {
+	if _, err := w.Quote(t.Context(), w.rival, Order{TruckID: 2, To: "hamburg"}); !errors.Is(err, ErrSameCity) {
 		t.Errorf("quote to the same city: %v, want ErrSameCity", err)
 	}
-	if _, err := w.Quote(t.Context(), w.rival, 2, "atlantis"); !errors.Is(err, ErrNotFound) {
+	if _, err := w.Quote(t.Context(), w.rival, Order{TruckID: 2, To: "atlantis"}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("quote to an unknown city: %v, want ErrNotFound", err)
 	}
 }
@@ -272,7 +285,7 @@ func TestRunWakesUpForNewTrips(t *testing.T) {
 	w.dispatch(keyA)
 	w.clock.advance(tripTime)
 	w.wakeWorker()
-	for i := range 8 { // the dispatch and seven segments
+	for i := range 6 { // the dispatch and five segments
 		select {
 		case <-changed:
 		case <-time.After(10 * time.Second):
@@ -284,10 +297,10 @@ func TestRunWakesUpForNewTrips(t *testing.T) {
 
 func TestCompaniesCommandOnlyTheirOwnTrucks(t *testing.T) {
 	w := newWorld(t)
-	if _, err := w.Quote(t.Context(), w.rival, 1, "berlin"); !errors.Is(err, ErrNotFound) {
+	if _, err := w.Quote(t.Context(), w.rival, Order{TruckID: 1, To: "berlin"}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("quote for a foreign truck: %v, want ErrNotFound", err)
 	}
-	if err := w.Dispatch(t.Context(), w.rival, 1, "berlin", keyA); !errors.Is(err, ErrNotFound) {
+	if err := w.Dispatch(t.Context(), w.rival, Order{TruckID: 1, To: "berlin"}, keyA); !errors.Is(err, ErrNotFound) {
 		t.Errorf("dispatch of a foreign truck: %v, want ErrNotFound", err)
 	}
 	w.wantIn("prague")
@@ -315,5 +328,180 @@ func TestFoundCompany(t *testing.T) {
 	}
 	if n := w.count(`SELECT count(*) FROM company`) + w.count(`SELECT count(*) FROM truck`); n != 4 {
 		t.Errorf("%d companies and trucks, want only the first two of each", n)
+	}
+}
+
+func (w *world) cash() sim.Money {
+	w.t.Helper()
+	b, err := balance(w.t.Context(), w.db, w.ours)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return b
+}
+
+// offer puts freight on the market. The times are game time from now.
+func (w *world) offer(from, to string, reward sim.Money, openFor, dueIn time.Duration) (id int64) {
+	w.t.Helper()
+	now := w.clock.now()
+	if err := w.db.QueryRow(w.t.Context(), `INSERT INTO freight (from_city, to_city, cargo, tonnes, reward, meters, expires_at, due_at)
+		VALUES ($1, $2, 'steel', 24, $3, 650000, $4, $5) RETURNING id`, from, to, int64(reward), now.Add(openFor/4), now.Add(dueIn/4)).Scan(&id); err != nil {
+		w.t.Fatal(err)
+	}
+	return id
+}
+
+func TestFreightIsPaidOnDelivery(t *testing.T) {
+	w := newWorld(t)
+	if got := w.cash(); got != sim.StartCapital {
+		t.Fatalf("a new company has %d, want %d", got, sim.StartCapital)
+	}
+	order := Order{TruckID: 1, FreightID: w.offer("prague", "hamburg", 1_040*sim.Euro, 10*time.Hour, 24*time.Hour)}
+	q, err := w.Quote(t.Context(), w.ours, order)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q.To != "hamburg" || q.Income != 1_040*sim.Euro || q.Penalty != 0 || q.Profit != q.Income-q.Costs.Total() || q.Profit < 200*sim.Euro {
+		t.Errorf("quote = %+v", q)
+	}
+	if err := w.Dispatch(t.Context(), w.ours, order, keyA); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Dispatch(t.Context(), w.ours, order, keyA); err != nil {
+		t.Errorf("repeating the request must succeed: %v", err)
+	}
+	if trip := w.truck().Trip; trip.Cargo == nil || *trip.Cargo != "steel" || *trip.Reward != 1_040*sim.Euro {
+		t.Errorf("trip = %+v, want the freight on it", trip)
+	}
+	if got := w.cash(); got != sim.StartCapital {
+		t.Errorf("balance %d on the road, want no booking before the delivery", got)
+	}
+	w.clock.advance(tripTime + 2*loading)
+	w.process(7)
+	w.wantIn("hamburg")
+	if got, want := w.cash(), sim.StartCapital+q.Profit; got != want {
+		t.Errorf("balance %d, want %d as quoted", got, want)
+	}
+
+	f, err := w.Finance(t.Context(), w.ours)
+	if err != nil || len(f.Transactions) != 3 || f.Balance != w.cash() {
+		t.Fatalf("statement = %+v, %v", f, err)
+	}
+	costs, pay, start := f.Transactions[0], f.Transactions[1], f.Transactions[2]
+	if costs.Kind != "trip_costs" || costs.Amount != -q.Costs.Total() || costs.Parts["fuel"] != -int(q.Costs.Fuel) || *costs.To != "hamburg" {
+		t.Errorf("costs = %+v", costs)
+	}
+	if pay.Kind != "freight" || pay.Amount != q.Income || pay.Balance != sim.StartCapital+q.Income {
+		t.Errorf("payment = %+v", pay)
+	}
+	if start.Kind != "capital" || start.Amount != sim.StartCapital || start.To != nil {
+		t.Errorf("start = %+v", start)
+	}
+}
+
+func TestLateDeliveryCostsMoney(t *testing.T) {
+	w := newWorld(t)
+	order := Order{TruckID: 1, FreightID: w.offer("prague", "hamburg", 1_000*sim.Euro, 10*time.Hour, 11*time.Hour)} // the trip takes 12.75 h
+	q, err := w.Quote(t.Context(), w.ours, order)
+	if err != nil || q.Penalty != 100*sim.Euro || q.Income != 900*sim.Euro {
+		t.Fatalf("quote = %+v, %v; want two started hours of penalty", q, err)
+	}
+	if err := w.Dispatch(t.Context(), w.ours, order, keyA); err != nil {
+		t.Fatal(err)
+	}
+	w.clock.advance(tripTime + 2*loading)
+	w.process(7)
+	if got, want := w.cash(), sim.StartCapital+q.Profit; got != want {
+		t.Errorf("balance %d, want %d as quoted", got, want)
+	}
+}
+
+func TestFreightGoesToOneCompany(t *testing.T) {
+	w := newWorld(t)
+	if _, err := w.db.Exec(t.Context(), `UPDATE truck SET city_id = 'prague'`); err != nil {
+		t.Fatal(err)
+	}
+	id := w.offer("prague", "berlin", 500*sim.Euro, 10*time.Hour, 48*time.Hour)
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	wg.Go(func() { errs[0] = w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: id}, keyA) })
+	wg.Go(func() { errs[1] = w.Dispatch(t.Context(), w.rival, Order{TruckID: 2, FreightID: id}, keyB) })
+	wg.Wait()
+	if (errs[0] == nil) == (errs[1] == nil) || !errors.Is(errors.Join(errs...), ErrFreightGone) {
+		t.Errorf("errors = %v, want one success and one ErrFreightGone", errs)
+	}
+	if n := w.count(`SELECT count(*) FROM truck WHERE city_id = 'prague'`); n != 1 {
+		t.Errorf("%d trucks left, want the loser's truck to stay", n)
+	}
+}
+
+func TestFreightThatCannotBeTaken(t *testing.T) {
+	w := newWorld(t)
+	for _, tc := range []struct {
+		id   int64
+		want error
+	}{
+		{w.offer("berlin", "kiel", 500*sim.Euro, 10*time.Hour, 48*time.Hour), ErrFreightElsewhere},
+		{w.offer("prague", "kiel", 500*sim.Euro, 0, 48*time.Hour), ErrFreightGone},
+		{999_999, ErrFreightGone},
+	} {
+		if _, err := w.Quote(t.Context(), w.ours, Order{TruckID: 1, FreightID: tc.id}); !errors.Is(err, tc.want) {
+			t.Errorf("quote: %v, want %v", err, tc.want)
+		}
+		if err := w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: tc.id}, keyA); !errors.Is(err, tc.want) {
+			t.Errorf("dispatch: %v, want %v", err, tc.want)
+		}
+	}
+	w.wantIn("prague")
+}
+
+func TestBrokeCompaniesStillGetPaidWork(t *testing.T) {
+	w := newWorld(t)
+	err := pgx.BeginFunc(t.Context(), w.db, func(tx pgx.Tx) error {
+		return book(t.Context(), tx, w.ours, w.clock.now(), "trip_costs", nil, entry{"fuel", -12_000 * sim.Euro})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, To: "berlin"}, keyA); !errors.Is(err, ErrNoMoney) {
+		t.Errorf("empty trip: %v, want ErrNoMoney", err)
+	}
+	paid := Order{TruckID: 1, FreightID: w.offer("prague", "berlin", 900*sim.Euro, 10*time.Hour, 48*time.Hour)}
+	if err := w.Dispatch(t.Context(), w.ours, paid, keyB); err != nil {
+		t.Errorf("paid trip: %v", err)
+	}
+}
+
+func TestLedgerRefusesUnbalancedTransactions(t *testing.T) {
+	w := newWorld(t)
+	_, err := w.db.Exec(t.Context(), `UPDATE ledger_entry SET amount = amount + 1 WHERE account = 'cash'`)
+	if err == nil {
+		t.Error("money must not appear from nowhere")
+	}
+}
+
+func TestMarketKeepsOffering(t *testing.T) {
+	w := newWorld(t)
+	w.process(0)
+	perCity := `SELECT count(*) FROM (SELECT FROM freight WHERE company_id IS NULL GROUP BY from_city HAVING count(*) = 7) c`
+	if n := w.count(perCity); n != len(startCities) {
+		t.Fatalf("%d cities have a full market, want all %d", n, len(startCities))
+	}
+	w.start(w.db) // a restart must not add a second market to a city
+	for range 4 {
+		w.clock.advance(3 * time.Hour)
+		w.process(0)
+	}
+	if n := w.count(`SELECT count(*) FROM game_event WHERE kind = 'market_tick' AND done_at IS NULL`); n != len(startCities) {
+		t.Errorf("%d markets are scheduled, want one per city", n)
+	}
+	market, err := w.Market(t.Context())
+	if err != nil || len(market) < 3*len(startCities) || len(market) > 7*len(startCities) {
+		t.Fatalf("%d offers after two game days, %v", len(market), err)
+	}
+	for _, f := range market {
+		if f.From == f.To || f.ExpiresAt <= w.clock.now().UnixMilli() || f.DueAt <= f.ExpiresAt {
+			t.Errorf("bad offer %+v", f)
+		}
 	}
 }
