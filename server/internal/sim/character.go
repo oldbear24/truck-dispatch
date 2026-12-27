@@ -167,23 +167,29 @@ func PickLoad(rng *rand.Rand, goods []Good, cities []City, roads []Road) (Choice
 		return Choice{}, false
 	}
 	c := goods[pick(rng, len(possible), func(i int) int { return possible[i] })].Cargo
-	suitable := map[string][]int{} // roads by city
-	for i, r := range roads {
+	suitable := make(map[string]int, len(cities)) // number of roads by city
+	for _, r := range roads {
 		if c.Carries(r.From, r.To) {
-			suitable[r.City] = append(suitable[r.City], i)
+			suitable[r.City]++
 		}
 	}
 	to := cities[pick(rng, len(cities), func(i int) int {
 		switch {
-		case len(suitable[cities[i].ID]) == 0:
+		case suitable[cities[i].ID] == 0:
 			return 0
 		case slices.Contains(cities[i].Needs, c.ID):
 			return needWeight
 		}
 		return 1
 	})]
-	ways := suitable[to.ID]
-	return Choice{c, to, ways[rng.IntN(len(ways))]}, true
+	n := rng.IntN(suitable[to.ID])
+	road := slices.IndexFunc(roads, func(r Road) bool {
+		if r.City == to.ID && c.Carries(r.From, r.To) {
+			n--
+		}
+		return n < 0
+	})
+	return Choice{c, to, road}, true
 }
 
 // pick returns one of n indexes by weight. At least one weight is not zero.
