@@ -25,6 +25,7 @@ import { MapPanel } from './panels/MapPanel';
 import { Notebook } from './panels/Notebook';
 import { Trips } from './panels/Trips';
 import { Trucks } from './panels/Trucks';
+import { forgetDevice } from './phone/push';
 import { UpdateOffer } from './phone/UpdateOffer';
 import { gameTime } from './progress';
 import { panelName } from './text';
@@ -129,7 +130,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: ()
       <Bar current={panel} news={news} isPhone={isPhone}
         before={<><h1>{me.company.name}</h1>{balance === null ? <p className="balance">…</p> : <Balance cents={balance} />}</>}
         after={<GameClock time={time} />}
-        onSignOut={() => signOut().then(() => { go({ panel: 'home' }); onLeave(); }, (e) => say({ truck: 0, title: 'You are still signed in', detail: message(e), isBad: true }))} />
+        onSignOut={() => signOut().then(() => { forgetDevice(); go({ panel: 'home' }); onLeave(); }, (e) => say({ truck: 0, title: 'You are still signed in', detail: message(e), isBad: true }))} />
       <main className="stage">
         {hasMap && (
           <MapPanel isShown={panel === 'map'} address={address} cities={world.cities} trucks={trucks} fleet={fleet} companyId={me.company.id} market={market} notes={notebook.notes}

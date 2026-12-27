@@ -22,6 +22,7 @@ import (
 	"github.com/oldbear24/truck-dispatch/server/internal/admin"
 	"github.com/oldbear24/truck-dispatch/server/internal/api"
 	"github.com/oldbear24/truck-dispatch/server/internal/game"
+	"github.com/oldbear24/truck-dispatch/server/internal/push"
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 	"github.com/oldbear24/truck-dispatch/server/internal/store"
@@ -80,15 +81,21 @@ func serve() error {
 	if err != nil {
 		return err
 	}
+	notifications, err := push.New(ctx, db, push.Config{Now: g.Now})
+	if err != nil {
+		return err
+	}
 	handler := api.New(g, accounts, api.Config{
 		WebDir:     os.Getenv("WEB_DIR"),
 		TilesDir:   env("TILES_DIR", "../data/tiles"),
 		TrustProxy: os.Getenv("TRUST_PROXY") == "true",
 		Admin:      panel,
+		Push:       notifications,
 	})
 
 	var worker sync.WaitGroup
 	worker.Go(func() { g.Run(ctx) })
+	worker.Go(func() { notifications.Run(ctx) })
 
 	srv := &http.Server{
 		Addr:              env("ADDR", "localhost:8080"),
