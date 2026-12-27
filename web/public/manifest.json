@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "Truck Dispatch",
+  "short_name": "Truck Dispatch",
+  "description": "Run a haulage company on real roads. Trips take real hours and go on while you are away.",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#18222d",
+  "theme_color": "#18222d",
+  "categories": ["games"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

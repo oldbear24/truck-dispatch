@@ -11,6 +11,7 @@ import { Link } from '../Link';
 import { go } from '../navigation';
 import { NewsCard } from '../news/NewsCard';
 import type { ServerNews } from '../news/useServerNews';
+import { InstallCard } from '../phone/InstallCard';
 import { loadText, standsText, truckState } from '../text';
 import { TruckSign } from '../TruckSign';
 import type { Free } from '../yard/framing';
@@ -109,6 +110,7 @@ function Cards({ me, serverNews, fleet, market, balance, now }: CardsProps) {
         )}
       </section>
       <AccountCard me={me} hasCode={hasCode} onNew={onNewCode} />
+      <InstallCard />
     </>
   );
 }

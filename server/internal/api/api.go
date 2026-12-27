@@ -7,12 +7,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/coder/websocket"
@@ -79,21 +76,6 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	}
 	// Other websites must not act in the name of a signed-in player.
 	return http.NewCrossOriginProtection().Handler(mux)
-}
-
-func webClient(dir string) http.Handler {
-	files := http.FileServer(http.Dir(dir))
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/assets/") {
-			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable") // names contain a hash
-		} else {
-			w.Header().Set("Cache-Control", "no-cache")
-			if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(path.Clean("/"+r.URL.Path)))); err != nil {
-				r.URL.Path = "/" // the client handles its own pages
-			}
-		}
-		files.ServeHTTP(w, r)
-	})
 }
 
 func (s *server) world(w http.ResponseWriter, r *http.Request) {

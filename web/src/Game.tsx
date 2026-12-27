@@ -27,6 +27,7 @@ import { MapPanel } from './panels/MapPanel';
 import { Notebook } from './panels/Notebook';
 import { Trips } from './panels/Trips';
 import { Trucks } from './panels/Trucks';
+import { UpdateOffer } from './phone/UpdateOffer';
 import { gameTime } from './progress';
 import { panelName } from './text';
 
@@ -147,7 +148,10 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
         )}
         {all.map((id) => id in content && <Resting key={id} isShown={id === panel}>{content[id]}</Resting>)}
         <div className="strip">
-          <div role="status">{!isOnline && <p className="notice">Connection lost. Trucks keep driving while the page reconnects.</p>}</div>
+          <div role="status">
+            {!isOnline && <p className="notice">Connection lost. Trucks keep driving while the page reconnects.</p>}
+            <UpdateOffer isOnline={isOnline} />
+          </div>
           <Messages list={messages} onDone={drop} />
         </div>
       </main>
