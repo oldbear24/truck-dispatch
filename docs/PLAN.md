@@ -97,6 +97,11 @@ bank and never loses everything.
   or an own fuel station pays off.
 - **Parking for the night:** rest areas fill up in the evening. Book a guarded place, or risk a late search or
   stolen cargo.
+- **Places to load and unload:** every city has several real places, such as a port, an industrial area, a warehouse
+  district or a railway terminal. A load goes from one place to another, and trucks drive exactly there. Proposed:
+  three to five named places per city, a place fits its cargo (containers at the port, steel at the industrial area),
+  they show on the map when the player zooms in, and a truck that needs its next load at another place in the same
+  city makes a short drive there first.
 - **Loading times:** the player books a time at the ramp. Late trucks wait, and slow customers pay for waiting time.
 - **Sensitive cargo:** cooled goods need the right temperature, dangerous goods need papers and a trained driver,
   and badly secured cargo gets damaged.
@@ -258,7 +263,8 @@ something goes wrong. The game must be fun for a small group, and also for one p
 
 - **Competing:** the best freight in a city, regular customers, haulier of the month, and good plots.
 - **Watching others is part of the game.** Markets are hidden, but everybody sees all trucks and their cargo on the
-  map. Where rivals drive often, there is probably good freight.
+  map. Where rivals drive often, there is probably good freight. A switch on the map hides other companies' trucks for
+  players who want a calm map.
 - **Helping:** repair another company's truck for a fee, rent out parking places or workshop time, pass on a load and
   share the money, and deliver together for big building projects.
 - **Nobody can damage another company.** No stealing, blocking or sabotage between players.
@@ -495,7 +501,7 @@ project the credit is still required. Get the rest checked if the game ever beco
 
 ## 9. Open questions
 
-None at the moment.
+1. Are the proposed details of places to load and unload in 4.1 right?
 
 ## 10. Where things stand
 
@@ -520,7 +526,7 @@ with apps in windows, map `central-europe-2`).
 2. Money and freight: done, v0.3.0.
 3. Loads: booking one next load for a truck that is still on the road: done, v0.4.0.
 4. City characters, hidden markets and the notebook (4.5).
-5. The van with short trips around a city (4.2).
+5. Places to load and unload in every city (4.1), and the van with short trips between them and around the city (4.2).
 6. Trucks and drivers: trucks can be bought or leased, so that a second truck is possible within about two days.
    Drivers are hired separately and the player chooses who drives which truck. A driver has a name, a wage and a
    home city. Skills and morale come in milestone 3.
