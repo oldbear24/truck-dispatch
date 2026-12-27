@@ -45,6 +45,7 @@ At good moments, not by the calendar. Every letter teaches or shows one thing:
 | First breakdown | How he repaired Božena with a stocking | Service trucks and repairs |
 | Second truck | Now you have to trust somebody | Hiring drivers |
 | First winter | The night when the motorway stood still and everybody shared soup | Snow, and helping others |
+| After the ghost truck was seen | He saw a white truck once, too, and never told Jana | The secret comes closer |
 | Much later | What the key opens | The secret |
 
 **Some letters bring a small present:** a good load from Uwe "because of old times", an old sticker for the truck, or the

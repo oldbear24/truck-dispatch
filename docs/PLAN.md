@@ -323,6 +323,8 @@ opens in Magdeburg and many good loads start there. So there is always something
 - **Recovery code:** every player gets a code at sign-up and can set a new password with it, because there is no e-mail.
   Players who exist already can create one while they are signed in.
 - **While you were away:** the game opens with a short summary of finished trips, money and waiting decisions.
+- **The week as a film:** about 30 seconds in which the own trucks race over the map through the whole week, the money
+  counts up and the best moment gets a star. It is made in the browser from the stored trips.
 - **First goals** teach a new player the game: deliver a first freight, earn 2,000 EUR, get a second truck.
 - **Company colours and logo** show on trucks in 3D, in the depot and on the map.
 - **Achievements** of a season go on the results page that players keep.
@@ -370,6 +372,9 @@ password again. Passwords are never shown.
   tutorial, and starts with the training trip. Grandfather is warm and a bit funny, loved his trucks and laughs about
   his mistakes. His letters are short and in simple English. Together they lead to one small secret, which the plan does
   not tell. The style and the first letter are in [STORY.md](STORY.md).
+- **The ghost truck:** sometimes, only at night in the game, a white truck without a company name is on the map and gone
+  in the morning. Nobody explains it. Something happens when an own truck rests at the same place. It belongs to
+  grandfather's secret, and the server must not tell the browser anything about it before the player sees it.
 - **Postcards:** the first time a truck reaches a city, its driver sends a postcard with the own truck in front of a
   famous building, and a few words, see [STORY.md](STORY.md). The Notebook keeps
   the collection.
@@ -503,8 +508,8 @@ Each one ends with something playable or visible.
 | # | Name | Contents | Done when |
 |---|---|---|---|
 | 0 | Technical proof | Repo, map, Valhalla, segments, event worker | A truck drives Prague to Hamburg on real roads with legal breaks, and survives a server restart |
-| 1 | Core loop | Accounts, company, ledger, about 60 cities, spot loads, city characters, notebook, a van from the start, places to load and unload, training trip, story, buy or lease a truck with a first 3D view and company colours, hire driver, dispatch, get paid, trip report, installable app, notifications, summary, first goals, one panel at a time, record book, admin panel for players, money and freight | A stranger can play for a week without help |
-| 2 | Real dispatching | Timeline board, 12-tonne trucks, trailers, cargo classes, multi-stop, route options, incidents that the admin can also start, service trucks, simple wear and service, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, forbidden shortcuts, own road map, special jobs, postcards, ride along, mail, calendar, widgets on Home, time of the year, first season with titles, shared goal and company milestones, achievements | Planning well clearly beats accepting the first offer |
+| 1 | Core loop | Accounts, company, ledger, about 60 cities, spot loads, city characters, notebook, a van from the start, places to load and unload, training trip, story, buy or lease a truck with a first 3D view and company colours, hire driver, dispatch, get paid, trip report, installable app, notifications, summary, first goals, one panel at a time, record book, the week as a film, admin panel for players, money and freight | A stranger can play for a week without help |
+| 2 | Real dispatching | Timeline board, 12-tonne trucks, trailers, cargo classes, multi-stop, route options, incidents that the admin can also start, service trucks, simple wear and service, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, forbidden shortcuts, own road map, special jobs, postcards, ride along, the ghost truck, mail, calendar, widgets on Home, time of the year, first season with titles, shared goal and company milestones, achievements | Planning well clearly beats accepting the first offer |
 | 3 | Fleet and people | Wear and maintenance part by part, service book, maintenance rules, used truck ads with haggling, truck memories, help for other companies, weather on the map, driver skills, morale and life, parking for the night, rest-stop meetings, stolen truck hunt, barn finds, truck show, photo mode, weekly challenge, several players in one company, dispatcher automation | 20 trucks take no more time than 5 did |
 | 4 | Buildings | Plots, depots, workshops, warehouses, groupage, upgrades, the dog, drivers in 3D, sounds and radio | Depot location changes strategy |
 | 5 | Deep economy | Industry supply chains, tenders, contracts, regular customers, green transport, haulier of the month, insurance, credit, tax, NPC carriers and rivals with character, newspaper, shared events, big building projects, trade bans, strikes, fuel crises | Harness shows several viable strategies |
@@ -565,7 +570,7 @@ with apps in windows, map `central-europe-2`).
 6. Trucks and drivers, with job interviews and own decoration: trucks can be bought or leased, so that a second truck is possible within about two days.
    Drivers are hired separately and the player chooses who drives which truck. A driver has a name, a wage and a
    home city. Skills and morale come in milestone 3.
-7. Trip report, installable app, phone notifications, the summary after an absence, and first goals for new players.
+7. Installable app, phone notifications, the week as a film, the summary after an absence, and first goals for new players.
 8. Admin panel, first part: players, money, freight, news and server state. Each later feature adds its own controls.
 9. About 60 cities, and automated test companies that check the balance.
 
