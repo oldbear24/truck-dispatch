@@ -567,25 +567,23 @@ None at the moment.
 Last change: 27 December 2026. Update this section whenever something is finished, so that another session can
 take over.
 
-**Released:** v0.4.0 (accounts and companies, money and freight, booking the next load, trip reports, the interface
-with apps in windows, map `central-europe-2`).
+**Released:** v0.5.0 (accounts and companies, money and freight, booking the next load, trip reports, one big panel at a
+time with the own yard in 3D, secret city characters, hidden markets and the notebook, map `central-europe-2`).
 
-**In work:**
+**In work, for the next large update:**
 
-- v0.5.0, one large version: secret city characters, hidden markets and the notebook (server part finished on branch
-  `city-characters`, pull request 10), the Notebook app, a switch for other companies' trucks and one big panel
-  at a time instead of windows (branch `notebook-ui`), and the own yard in 3D for Home (branch `yard-background`).
-- v0.6.0: places to load and unload in every city (server part on branch `places`), then the van.
-- Later: the 3D sample of a truck and three yards on branch `sample-3d` in `samples/yard3d`. The owner likes it, so its
-  models are the base for the real 3D views. The medium yard still needs 12 truck places, and the speed on phones is
-  checked when the 3D is in the real game.
+- Places to load and unload in every city (server part on branch `places`), then the van, the training trip and
+  grandfather's first letters.
+- Recovery codes and the first part of the admin panel (server part on branch `admin`, to be put on top of `places`).
+- The 3D models for larger yards and buildings are on branch `sample-3d` in `samples/yard3d`. The medium yard still needs
+  12 truck places, and the speed on phones is checked in the real game.
 
 **Milestone 1, in this order:**
 
 1. Accounts and companies: done, v0.2.0.
 2. Money and freight: done, v0.3.0.
 3. Loads: booking one next load for a truck that is still on the road: done, v0.4.0.
-4. City characters, hidden markets and the notebook (4.5).
+4. City characters, hidden markets and the notebook (4.5): done, v0.5.0.
 5. Places to load and unload in every city (4.1), and the van with short trips between them and around the city (4.2).
    With the van also the training trip, the recovery code (4.9) and the start of the story (4.12).
 6. Admin panel, first part: players, money, freight, prices, news and server state. Each later feature adds its own
@@ -609,7 +607,7 @@ world is never wiped.
 
 The owner wants few, large updates and little talk about version numbers.
 
-A released migration never changes. Up to 005 they are released, so a new rule gets a new file.
+A released migration never changes. Up to 007 they are released, so a new rule gets a new file.
 
 **Known gaps:**
 
@@ -621,7 +619,10 @@ A released migration never changes. Up to 005 they are released, so a new rule g
 - Live data still sends the destination, route and arrival of rivals' trucks. The page hides them, but they reach the
   browser, because it needs them to move the trucks.
 - Browsers load every road again after a reload, because `/api/routes/{id}` has no cache header.
-- The numbers on Trips and Bank are forgotten on reload.
+- The numbers on the bar are forgotten on reload.
+- Companies from before v0.5.0 start with an empty notebook, also for cities that they know.
+- The yard on Home has four truck places. A fifth truck at home is not drawn.
+- On phones, a message at the bottom can cover the send button for some seconds.
 - Extended driving days are renewed only when a week changes while the truck stands still. A truck that always has a
   next load may miss that, so its driver rests more than needed.
 - A driver who has already waited for part of a daily rest still has to do the full 11 hours.

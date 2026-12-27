@@ -6,7 +6,8 @@ worldwide group. Real map, real roads, and trips that take real hours.
 **Status: early technical preview.** Every player runs a company with one truck and delivers freight between
 twelve Czech and German cities on real roads, with legal driver breaks and rests. Deliveries earn money, trips
 cost fuel, tolls, wages and maintenance, and a bank statement explains every euro. The next load can be booked while
-the truck is still driving. The map is the desktop, and everything else opens as an app in its own window.
+the truck is still driving. Every city has a secret character that is different in every world. Players find it out by
+driving, and their notebook remembers what their trucks have seen. The start page shows the own yard in 3D.
 The design and milestones are in [docs/PLAN.md](docs/PLAN.md).
 
 ## Run it with Docker
