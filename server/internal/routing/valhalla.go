@@ -19,11 +19,15 @@ var (
 // Artic40 is a standard European articulated truck: 40 t, 16.5 m.
 const Artic40 = "artic40"
 
+// topSpeed is what a loaded truck drives on a free motorway, in km/h. It must
+// not go to Valhalla as top_speed, which also avoids every faster road.
+const topSpeed = 85
+
 var truckOptions = map[string]map[string]any{
 	Artic40: {
 		"height": 4.0, "width": 2.55, "length": 16.5, "weight": 40.0,
 		"axle_load": 11.5, "axle_count": 5, "hazmat": false,
-		"top_speed": 85, "use_tolls": 0.5,
+		"use_tolls": 0.5,
 	},
 }
 
@@ -103,7 +107,7 @@ func parse(data []byte) (Route, error) {
 			if m.End == m.Begin {
 				continue // the arrival itself
 			}
-			took := time.Duration(m.Time * float64(time.Second))
+			took := time.Duration(max(m.Time, m.Length/topSpeed*3600) * float64(time.Second))
 			// Per maneuver, so that speed changes survive simplification.
 			pts := simplify(timed(shape[m.Begin:m.End+1], r.Drive, took), simplifyTolerance)
 			if len(r.Points) > 0 {

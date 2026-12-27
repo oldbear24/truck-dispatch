@@ -49,7 +49,7 @@ No `.env` file is needed. Coolify generates the database password and shows all 
 |---|---|---|
 | `VERSION` | `0.2.0` | Image version. Change it to update the game. |
 | `GAME_SPEED` | `4` | Game hours per real hour. Fixed when the world is first created. |
-| `MAP_REGION` | `central-europe` | Map images to use, see below. Add it by hand if you need it. |
+| `MAP_REGION` | `central-europe-2` | Map images to use, see below. Add it by hand if you need it. |
 
 ## Players
 
@@ -70,7 +70,7 @@ and `compose.coolify.yaml`. To run your own changes, use `docker compose up -d -
 
 Preparing map data needs far more memory than running the game, so it happens once on GitHub. The workflow
 "Map data" builds, checks and publishes `ghcr.io/oldbear24/truck-dispatch-mapdata` with the tags
-`central-europe-map` and `central-europe-routes`. Run it by hand to update the roads. For another region, run
+`central-europe-2-map` and `central-europe-2-routes`. Run it by hand to update the roads. For another region, run
 `tools/mapdata/build-images.sh` with your own `REGION`, `EXTRACTS` and `BBOX`.
 
 ## Development

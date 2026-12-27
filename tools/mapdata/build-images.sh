@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-: "${REGION:=central-europe}"
+: "${REGION:=central-europe-2}" # raise the number when old game versions must not get the new map
 : "${EXTRACTS:=czech-republic germany/sachsen germany/brandenburg germany/sachsen-anhalt germany/mecklenburg-vorpommern germany/niedersachsen germany/schleswig-holstein germany/hamburg}"
 : "${BBOX:=8.5,48.5,19.0,55.1}"
 : "${MAXZOOM:=12}"

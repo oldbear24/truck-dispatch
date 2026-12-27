@@ -47,3 +47,25 @@ func TestPointJSON(t *testing.T) {
 		t.Errorf("round trip gave %v, %v", out, err)
 	}
 }
+
+func TestParseCapsTheSpeed(t *testing.T) {
+	// Two stretches of the same shape: 100 km at 120 km/h and 10 km at 40 km/h.
+	r, err := parse([]byte(`{"trip":{"legs":[{"shape":"_p~iF~ps|U_ulLnnqC_mqNvxq` + "`" + `@","maneuvers":[
+		{"time":3000,"length":100,"begin_shape_index":0,"end_shape_index":1},
+		{"time":900,"length":10,"begin_shape_index":1,"end_shape_index":2},
+		{"time":0,"length":0,"begin_shape_index":2,"end_shape_index":2}]}]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hours := 100.0 / topSpeed
+	motorway := time.Duration(hours * float64(time.Hour)).Truncate(time.Millisecond)
+	if got := r.Points[1].Drive.Truncate(time.Millisecond); got != motorway {
+		t.Errorf("motorway takes %v, want %v at %d km/h", got, motorway, topSpeed)
+	}
+	if got := r.Drive - motorway; got.Round(time.Second) != 15*time.Minute {
+		t.Errorf("slow road takes %v, want 15 min", got)
+	}
+	if r.Meters != 110_000 {
+		t.Errorf("length = %d m", r.Meters)
+	}
+}

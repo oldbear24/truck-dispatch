@@ -38,6 +38,30 @@ roads_only() {
     w/highway w/route=ferry,shuttle_train r/type=restriction,connectivity r/route=road r/boundary=administrative
 }
 
+# Reopens motorways that are marked as closed to everyone, for example where
+# traffic is led through a parking area for border checks. Such closures are
+# temporary, but the game keeps its routes for months.
+reopen_motorways() { # in out
+  local work
+  work=$(mktemp -d)
+  osmium tags-filter --no-progress -R -f opl -o "$work/motorways.opl" "$1" w/highway=motorway
+  # One way per line: w<id> v<version> ... T<tag>=<value>,... N<nodes>
+  grep -E '[T,](access|vehicle|motor_vehicle)=no[, ]' "$work/motorways.opl" |
+    awk '{
+      $2 = "v" (substr($2, 2) + 1)
+      for (i = 3; i <= NF; i++) if ($i ~ /^T/) {
+        n = split(substr($i, 2), tag, ","); kept = ""
+        for (j = 1; j <= n; j++)
+          if (tag[j] !~ /^(access|vehicle|motor_vehicle)=no$/) kept = kept (kept == "" ? "" : ",") tag[j]
+        $i = "T" kept
+      }
+      print
+    }' >"$work/reopened.opl" || true
+  echo "reopened $(wc -l <"$work/reopened.opl") pieces of motorway"
+  osmium apply-changes --no-progress --overwrite -f pbf -o "$2" "$1" "$work/reopened.opl"
+  rm -r "$work"
+}
+
 build_roads() {
   local out="$ROADS_DIR/region.osm.pbf" extract dates
   if up_to_date "$out" "$EXTRACTS"; then
@@ -64,7 +88,9 @@ build_roads() {
 
   # Valhalla reads every *.pbf in its folder, so the unfinished file must not
   # have that extension.
-  osmium merge --no-progress --overwrite -f pbf -o "$out.part" "${parts[@]}"
+  osmium merge --no-progress --overwrite -f pbf -o "$out.merged" "${parts[@]}"
+  reopen_motorways "$out.merged" "$out.part"
+  rm -f "$out.merged"
   mv "$out.part" "$out"
   printf '%s' "$EXTRACTS" >"$out.settings"
   rm -f "${parts[@]}"
