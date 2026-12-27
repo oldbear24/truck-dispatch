@@ -21,6 +21,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      backup:
+        condition: service_healthy
       mapdata:
         condition: service_completed_successfully
     restart: unless-stopped
@@ -40,6 +42,37 @@ services:
       retries: 12
     restart: unless-stopped
 
+  # Saves the world at every start, before the game may change the database, and
+  # then once a day. Keeps the backups of one week. See "Backups" in README.md.
+  # There is no dollar sign in the script, because Compose and Coolify would
+  # take it for a variable.
+  backup:
+    image: postgres:17-alpine
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        while true; do
+          pg_dump -h db -U game -d game -Fc -f /backups/unfinished &&
+            mv /backups/unfinished /backups/game-`date -u +%Y-%m-%d-%H%M`.dump &&
+            find /backups -name 'game-*.dump' -mtime +7 -delete &&
+            echo "backup: done" || echo "backup: FAILED" >&2
+          touch /tmp/tried
+          sleep 86400
+        done
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env and set a password}
+    volumes:
+      - backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck: # a failed backup must not keep the game from starting
+      test: ["CMD", "test", "-f", "/tmp/tried"]
+      interval: 2s
+      retries: 150
+    stop_grace_period: 1s
+    restart: unless-stopped
+
   # Copies the background map into the volume, then exits.
   mapdata:
     image: ghcr.io/oldbear24/truck-dispatch-mapdata:${MAP_REGION:-central-europe-2}-map
@@ -54,4 +87,5 @@ services:
 
 volumes:
   db:
+  backups:
   tiles:

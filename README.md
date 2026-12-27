@@ -28,6 +28,7 @@ The first start downloads the ready-made map and the truck routes, later starts 
 | `db` | PostgreSQL, holds the world |
 | `valhalla` | Finds truck routes on real roads, with the road network inside the image |
 | `mapdata` | Copies the background map into place, then exits |
+| `backup` | Saves the world at every start and once a day |
 
 Settings such as the port and game speed are described in [.env.example](.env.example). By
 default only your own computer can connect.
@@ -46,14 +47,33 @@ No `.env` file is needed. Coolify generates the database password and shows all 
    `https://trucks.example.com:8080`.
 4. Deploy.
 
-To update the game, deploy again. To go back, set `VERSION` to an older number. The database is only changed forwards,
-so make a backup of the volume `db` before you update if you may want to go back.
+To update the game, deploy again. To go back, set `VERSION` to an older number and restore the backup from before the
+update, because the database is only changed forwards.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `VERSION` | `stable` | `stable` is the newest tested version. A number like `0.4.0` stays on that release. |
 | `GAME_SPEED` | `4` | Game hours per real hour. Fixed when the world is first created. |
 | `MAP_REGION` | `central-europe-2` | Map images to use, see below. Add it by hand if you need it. |
+
+## Backups
+
+The service `backup` saves the world into the volume `backups` at every start, before an update may change the
+database, and then once a day. It keeps the backups of one week. This helps against mistakes and bad updates. It does
+not help if the disk of the server breaks, so copy the files to another place from time to time. Coolify can also make
+its own scheduled backups of the database in a service and send them to S3 storage, see
+[its documentation](https://coolify.io/docs/databases/backups).
+
+    docker compose exec backup ls -l /backups                       # what there is
+    docker compose cp backup:/backups ./backups                     # copy all files out
+
+To go back to a backup, stop the game, so that nobody plays meanwhile. This replaces the present world:
+
+    docker compose stop game
+    docker compose exec backup pg_restore --clean --if-exists -h db -U game -d game /backups/FILE
+    docker compose start game
+
+On Coolify, use `docker exec` and `docker cp` with the names of the containers.
 
 ## Players
 

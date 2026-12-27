@@ -314,6 +314,10 @@ opens in Magdeburg and many good loads start there. So there is always something
   makes its own keys and keeps them in the database, so Coolify needs no new setting.
 - **Install like an app:** the game can be put on the phone's home screen and opens full screen. iPhones allow web
   notifications only then.
+- **First delivery after about 3 minutes:** the very first trip is a short training trip with a real delivery and pay,
+  because even the shortest normal trip takes almost an hour.
+- **Recovery code:** every player gets a code at sign-up and can set a new password with it, because there is no e-mail.
+  Players who exist already can create one while they are signed in.
 - **While you were away:** the game opens with a short summary of finished trips, money and waiting decisions.
 - **First goals** teach a new player the game: deliver a first freight, earn 2,000 EUR, get a second truck.
 - **Company colours and logo** show on trucks in 3D, in the depot and on the map.
@@ -460,6 +464,7 @@ refuel). Each segment has a start, an end and a stretch of route geometry.
 - Money is stored as integer cents in a double-entry ledger. Balances are derived, never edited.
 - A company can later have several players. Rights and actions therefore belong to an account, and trucks, money and
   freight to a company. Today `account.company_id` is unique, which a later migration has to change.
+- The world is saved before every start of a new version and once a day, by the service `backup` in the Compose files.
 - Every command carries an idempotency key, so a double click cannot buy two trucks.
 - Events are safe to process twice.
 - Routes are cached by origin, destination, vehicle class and preference. Valhalla is never called while
@@ -542,6 +547,7 @@ with apps in windows, map `central-europe-2`).
 3. Loads: booking one next load for a truck that is still on the road: done, v0.4.0.
 4. City characters, hidden markets and the notebook (4.5).
 5. Places to load and unload in every city (4.1), and the van with short trips between them and around the city (4.2).
+   With the van also the training trip and the recovery code (4.9).
 6. Trucks and drivers: trucks can be bought or leased, so that a second truck is possible within about two days.
    Drivers are hired separately and the player chooses who drives which truck. A driver has a name, a wage and a
    home city. Skills and morale come in milestone 3.

@@ -54,6 +54,11 @@ jq -e --argjson first "$(jq .arrivesAt <<<"$quote")" '.from == "kiel" and .depar
 post /api/bookings "{$back,\"key\":\"${key%1}2\"}" >/dev/null || fail "booking"
 post /api/bookings "{$back,\"key\":\"${key%1}2\"}" >/dev/null || fail "repeated booking must be harmless"
 
+# A backup from before the start of the game exists, and a new one can be read back.
+docker compose exec -T backup sh -c 'ls /backups/game-*.dump' || fail "no backup"
+docker compose exec -T backup sh -c 'pg_dump -h db -U game -d game -Fc -f /tmp/now.dump && createdb -h db -U game restored && pg_restore -h db -U game -d restored /tmp/now.dump' || fail "backup cannot be restored"
+[ "$(docker compose exec -T db psql -U game -d restored -Atc 'SELECT (SELECT count(*) FROM trip) + (SELECT count(*) FROM booking) + (SELECT count(*) FROM company)')" = 3 ] || fail "the restored world is not complete"
+
 docker compose restart game
 [ "$(query "SELECT state FROM trip")" = active ] || fail "the trip ended before the restart, so this proves nothing"
 for _ in $(seq 100); do
