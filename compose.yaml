@@ -16,6 +16,7 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env and set a password}
       VALHALLA_URL: http://valhalla:8002
       GAME_SPEED: ${GAME_SPEED:-4}
+      ADMIN: ${ADMIN:-}
     volumes:
       - tiles:/tiles:ro
     depends_on:

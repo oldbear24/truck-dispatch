@@ -14,6 +14,8 @@ services:
       - TRUST_PROXY=true # Coolify's proxy reports the visitor's address
       # Game hours per real hour. Fixed when the world is first created.
       - GAME_SPEED=${GAME_SPEED:-4}
+      # Your own username in the game, for the admin panel. Sign up first.
+      - ADMIN=${ADMIN:-}
       # Not used by the game. Coolify shows only variables that are listed here.
       # "stable" is the newest tested version, a number like 0.4.0 stays on that one.
       - VERSION=${VERSION:-stable}

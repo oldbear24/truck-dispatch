@@ -54,6 +54,7 @@ update, because the database is only changed forwards.
 |---|---|---|
 | `VERSION` | `stable` | `stable` is the newest tested version. A number like `0.4.0` stays on that release. |
 | `GAME_SPEED` | `4` | Game hours per real hour. Fixed when the world is first created. |
+| `ADMIN` | empty | Your own username in the game, for the admin panel, which comes with one of the next versions. Sign up first. |
 | `MAP_REGION` | `central-europe-2` | Map images to use, see below. Add it by hand if you need it. |
 
 ## Backups
