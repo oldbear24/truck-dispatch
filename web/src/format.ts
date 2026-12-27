@@ -9,6 +9,7 @@ const euro = { style: 'currency', currency: 'EUR', signDisplay: 'negative' } as 
 const wholeEuros = new Intl.NumberFormat('en-GB', { ...euro, maximumFractionDigits: 0 });
 const exactEuros = new Intl.NumberFormat('en-GB', euro);
 const signedEuros = new Intl.NumberFormat('en-GB', { ...euro, signDisplay: 'exceptZero' });
+const signedWhole = new Intl.NumberFormat('en-GB', { ...euro, signDisplay: 'exceptZero', maximumFractionDigits: 0 });
 
 /** Local time of day, with the weekday when it is not today. */
 export function clock(t: number): string {
@@ -44,3 +45,6 @@ export const exactMoney = (cents: number) => minus(exactEuros.format(cents / 100
 
 /** The same with a plus for gains. */
 export const moneyChange = (cents: number) => minus(signedEuros.format(cents / 100));
+export const roundChange = (cents: number) => minus(signedWhole.format(cents / 100));
+
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Freight, Quote } from './api';
-import { cargoName, payPerKm, sortFreight, waitingByCity, warnings } from './freight';
+import { cargoName, payPerKm, sortFreight, waitingByCity, warnings, whyLoss } from './freight';
 
 const offer = (id: number, from: string, to: string, km: number, euros: number): Freight =>
-  ({ id, from, to, cargo: 'steel', tonnes: 20, reward: euros * 100, meters: km * 1000, expiresAt: 0, dueAt: 0 });
+  ({ id, from, to, cargo: 'steel', tonnes: 20, reward: euros * 100, meters: km * 1000, routeId: null, expiresAt: 0, dueAt: 0 });
 
 const kiel = offer(1, 'prague', 'kiel', 700, 1050); // 1.50 per km
 const plzen = offer(2, 'prague', 'plzen', 100, 200); // 2.00 per km
@@ -58,5 +58,24 @@ describe('warnings before sending', () => {
 
   it('says that empty trips are not paid', () => {
     expect(warnings(quote(0, -43_600), true)).toEqual(['Nobody pays for an empty trip.']);
+  });
+});
+
+describe('the reason for a loss', () => {
+  const trip = (profit: number, penalty = 0, reward: number | null = 100_000) => whyLoss({ profit, penalty, reward });
+
+  it('says nothing about trips that earned money', () => {
+    expect(trip(5_000, 20_000)).toBeNull();
+    expect(trip(0)).toBeNull();
+  });
+
+  it('blames the penalty only if the trip would have earned money without it', () => {
+    expect(trip(-5_000, 20_000)).toContain('On time, this trip would have earned €150.');
+    expect(trip(-25_000, 20_000)).toContain('paid less than the trip cost, and');
+    expect(trip(-25_000)).toBe('The customer paid less than the trip cost.');
+  });
+
+  it('explains empty trips', () => {
+    expect(trip(-12_000, 0, null)).toContain('Nobody pays for an empty trip');
   });
 });

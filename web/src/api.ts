@@ -1,6 +1,6 @@
-// Mirrors server/internal/game/views.go and freight.go. Times are real time in
-// Unix milliseconds. Driving progress is in game milliseconds. Money is in euro
-// cents.
+// Mirrors views.go, freight.go, booking.go and report.go in server/internal/game.
+// Times are real time in Unix milliseconds. Driving progress is in game
+// milliseconds. Money is in euro cents.
 
 export interface City {
   id: string;
@@ -54,6 +54,26 @@ export interface Truck {
   companyName: string;
   cityId: string | null;
   trip: Trip | null;
+  /** Null when there is none, and for other companies. */
+  next: NextLoad | null;
+}
+
+/** A load that a truck on the road takes after its trip, as it looks from now. */
+export interface NextLoad {
+  freightId: number;
+  from: string;
+  to: string;
+  cargo: string;
+  tonnes: number;
+  meters: number;
+  reward: number;
+  /** The reward, less the penalty for a late delivery. */
+  income: number;
+  costs: Costs;
+  profit: number;
+  dueAt: number;
+  departsAt: number;
+  arrivesAt: number;
 }
 
 export interface Quote {
@@ -67,11 +87,12 @@ export interface Quote {
   /** What the customer pays, less the penalty for a late delivery. */
   income: number;
   penalty: number;
-  costs: Record<Cost, number>;
+  costs: Costs;
   profit: number;
 }
 
 export type Cost = 'fuel' | 'tolls' | 'wages' | 'upkeep';
+export type Costs = Record<Cost, number>;
 
 /** An offer on the market. */
 export interface Freight {
@@ -82,8 +103,40 @@ export interface Freight {
   tonnes: number;
   reward: number;
   meters: number;
+  /** Null until the server has planned the road again after a change. */
+  routeId: number | null;
   expiresAt: number;
   dueAt: number;
+}
+
+/** A finished trip in the list. */
+export interface TripSummary {
+  id: number;
+  truckNumber: number;
+  from: string;
+  to: string;
+  /** Null when the truck drove empty. */
+  cargo: string | null;
+  tonnes: number | null;
+  meters: number;
+  departedAt: number;
+  arrivedAt: number;
+  /** After the penalty for a late delivery. */
+  income: number;
+  profit: number;
+  late: boolean;
+}
+
+/** Explains the result of a finished trip. */
+export interface TripReport extends TripSummary {
+  segments: Segment[];
+  /** Null when the truck drove empty. */
+  reward: number | null;
+  dueAt: number | null;
+  /** In game milliseconds, because the penalty counts game hours. */
+  lateBy: number;
+  penalty: number;
+  costs: Costs;
 }
 
 /** Take freight where it goes, or drive empty to a city. */
@@ -129,13 +182,12 @@ class NotSignedIn extends Error {}
 /** The world has moved on, so trying the same again does not help. */
 export class Refused extends Error {}
 
-async function request<T>(path: string, body?: unknown): Promise<T> {
+async function request<T>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(path, body === undefined ? undefined : {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+    res = await fetch(path, {
+      method,
+      ...(body !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
     });
   } catch {
     throw new Error('The server cannot be reached. Check your connection and try again.');
@@ -164,8 +216,14 @@ export const signOut = () => request<unknown>('/api/signout', {});
 export const getRoute = (id: number) => request<RoutePoint[]>(`/api/routes/${id}`);
 export const getMarket = () => request<Freight[]>('/api/market');
 export const getFinance = () => request<Finance>('/api/finance');
-export const getQuote = (truckId: number, order: Order) => request<Quote>('/api/quotes', { truckId, ...inBody(order) });
+/** The latest finished trips, newest first, at most 50. */
+export const getTrips = () => request<TripSummary[]>('/api/trips');
+export const getTrip = (id: number) => request<TripReport>(`/api/trips/${id}`);
+/** With isNext for a truck on the road, which would leave after its trip. */
+export const getQuote = (truckId: number, order: Order, isNext = false) => request<Quote>('/api/quotes', { truckId, ...inBody(order), next: isNext });
 export const sendTruck = (truckId: number, order: Order, key: string) => request<unknown>('/api/trips', { truckId, ...inBody(order), key });
+export const bookNext = (truckId: number, freightId: number, key: string) => request<unknown>('/api/bookings', { truckId, freightId, key });
+export const cancelNext = (truckId: number) => request<unknown>(`/api/bookings/${truckId}`, undefined, 'DELETE');
 
 /** False while the server is still preparing the map after its first start. */
 export const isMapReady = () => fetch('/tiles/region.pmtiles', { method: 'HEAD' }).then((r) => r.ok, () => false);
@@ -186,8 +244,11 @@ interface LiveMessage {
   trucks: Truck[];
 }
 
-/** Keeps a live connection open, reconnecting until the session has ended. */
-export function connect(onMessage: (m: LiveMessage) => void, onStatus: (online: boolean) => void, onSignedOut: () => void): () => void {
+/**
+ * Keeps a live connection open, reconnecting until the session has ended. The
+ * first message of every connection has all trucks, later ones only changes.
+ */
+export function connect(onMessage: (m: LiveMessage, isFirst: boolean) => void, onStatus: (online: boolean) => void, onSignedOut: () => void): () => void {
   let socket: WebSocket | undefined;
   let timer: number | undefined;
   let delay = 1000;
@@ -196,10 +257,12 @@ export function connect(onMessage: (m: LiveMessage) => void, onStatus: (online: 
     const url = new URL('/api/live', location.href);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     socket = new WebSocket(url);
+    let isFirst = true;
     socket.onmessage = (e) => {
       delay = 1000;
       onStatus(true);
-      onMessage(JSON.parse(e.data));
+      onMessage(JSON.parse(e.data), isFirst);
+      isFirst = false;
     };
     socket.onclose = () => {
       if (closed) return;

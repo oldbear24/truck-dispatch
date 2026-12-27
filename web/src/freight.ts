@@ -1,4 +1,4 @@
-import type { Cost, Freight, Quote } from './api';
+import type { Cost, Freight, Quote, TripReport } from './api';
 import { money } from './format';
 
 export const costName: Record<Cost, string> = { fuel: 'Fuel', tolls: 'Tolls', wages: 'Wages', upkeep: 'Maintenance' };
@@ -48,4 +48,15 @@ export function warnings(quote: Quote, isEmpty: boolean): string[] {
   if (quote.penalty > 0) list.push(`This delivery will be late, so the customer pays ${money(quote.penalty)} less.`);
   if (quote.profit < 0) list.push(`You lose ${money(-quote.profit)} on this trip.`);
   return list;
+}
+
+/** Why a trip lost money, or null if it did not. */
+export function whyLoss({ profit, penalty, reward }: Pick<TripReport, 'profit' | 'penalty' | 'reward'>): string | null {
+  if (profit >= 0) return null;
+  if (reward === null) return 'Nobody pays for an empty trip, so everything it cost is a loss.';
+  if (penalty === 0) return 'The customer paid less than the trip cost.';
+  const onTime = profit + penalty;
+  return onTime < 0
+    ? 'The customer paid less than the trip cost, and the late penalty made it worse.'
+    : `The late penalty made the loss. On time, this trip would have earned ${money(onTime)}.`;
 }
