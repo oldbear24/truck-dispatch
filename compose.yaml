@@ -9,7 +9,7 @@ services:
     image: ghcr.io/oldbear24/truck-dispatch:${VERSION:-0.1.0}
     build: .
     ports:
-      # There are no accounts yet, so only this computer can connect by default.
+      # Only this computer can connect by default.
       - "${GAME_BIND:-127.0.0.1}:${GAME_PORT:-8080}:8080"
     environment:
       DATABASE_URL: postgres://game@db:5432/game

@@ -119,12 +119,13 @@ func (g *Game) route(ctx context.Context, from, to string) (cachedRoute, error) 
 }
 
 // planTrip works out the trip a truck would make if it left now.
-func (g *Game) planTrip(ctx context.Context, q querier, truckID int64, to string, r cachedRoute, from string) (plan, error) {
+func (g *Game) planTrip(ctx context.Context, q querier, companyID, truckID int64, to string, r cachedRoute, from string) (plan, error) {
 	var city *string
 	var hours sim.DriverHours
 	var hoursAt time.Time
 	// Locks the truck when q is a transaction, so two commands cannot both send it.
-	err := q.QueryRow(ctx, `SELECT city_id, hours, hours_at FROM truck WHERE id = $1 FOR UPDATE`, truckID).Scan(&city, &hours, &hoursAt)
+	err := q.QueryRow(ctx, `SELECT city_id, hours, hours_at FROM truck WHERE id = $1 AND company_id = $2 FOR UPDATE`,
+		truckID, companyID).Scan(&city, &hours, &hoursAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return plan{}, fmt.Errorf("truck: %w", ErrNotFound)
 	} else if err != nil {
@@ -139,10 +140,11 @@ func (g *Game) planTrip(ctx context.Context, q querier, truckID int64, to string
 	return plan{from: from, routeID: r.id, meters: r.meters, departs: now, segments: segments, hoursAfter: after}, nil
 }
 
-// startRoute finds where the truck stands and the route it would take.
-func (g *Game) startRoute(ctx context.Context, truckID int64, to string) (string, cachedRoute, error) {
+// startRoute finds where the truck stands and the route it would take. Another
+// company's truck counts as not found.
+func (g *Game) startRoute(ctx context.Context, companyID, truckID int64, to string) (string, cachedRoute, error) {
 	var from *string
-	err := g.db.QueryRow(ctx, `SELECT city_id FROM truck WHERE id = $1`, truckID).Scan(&from)
+	err := g.db.QueryRow(ctx, `SELECT city_id FROM truck WHERE id = $1 AND company_id = $2`, truckID, companyID).Scan(&from)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return "", cachedRoute{}, fmt.Errorf("truck: %w", ErrNotFound)
@@ -158,12 +160,12 @@ func (g *Game) startRoute(ctx context.Context, truckID int64, to string) (string
 }
 
 // Quote previews a trip without changing anything.
-func (g *Game) Quote(ctx context.Context, truckID int64, to string) (Quote, error) {
-	from, r, err := g.startRoute(ctx, truckID, to)
+func (g *Game) Quote(ctx context.Context, companyID, truckID int64, to string) (Quote, error) {
+	from, r, err := g.startRoute(ctx, companyID, truckID, to)
 	if err != nil {
 		return Quote{}, err
 	}
-	p, err := g.planTrip(ctx, g.db, truckID, to, r, from)
+	p, err := g.planTrip(ctx, g.db, companyID, truckID, to, r, from)
 	if err != nil {
 		return Quote{}, err
 	}
@@ -187,11 +189,11 @@ func (g *Game) segmentView(departs time.Time, s sim.Segment) SegmentView {
 
 // Dispatch sends a truck on a trip. Repeating a call with the same key changes
 // nothing, so a double click or a retry cannot start two trips.
-func (g *Game) Dispatch(ctx context.Context, truckID int64, to, key string) error {
+func (g *Game) Dispatch(ctx context.Context, companyID, truckID int64, to, key string) error {
 	if done, err := g.alreadyDispatched(ctx, g.db, truckID, to, key); done || err != nil {
 		return err
 	}
-	from, r, err := g.startRoute(ctx, truckID, to)
+	from, r, err := g.startRoute(ctx, companyID, truckID, to)
 	if errors.Is(err, ErrBusy) {
 		// The first of two identical requests may have just won.
 		if done, err := g.alreadyDispatched(ctx, g.db, truckID, to, key); done || err != nil {
@@ -202,7 +204,7 @@ func (g *Game) Dispatch(ctx context.Context, truckID int64, to, key string) erro
 		return err
 	}
 	err = pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
-		p, err := g.planTrip(ctx, tx, truckID, to, r, from)
+		p, err := g.planTrip(ctx, tx, companyID, truckID, to, r, from)
 		if errors.Is(err, ErrBusy) {
 			if done, err := g.alreadyDispatched(ctx, tx, truckID, to, key); done || err != nil {
 				return err

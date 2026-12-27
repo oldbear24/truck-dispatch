@@ -18,33 +18,41 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
+	"github.com/oldbear24/truck-dispatch/server/internal/account"
 	"github.com/oldbear24/truck-dispatch/server/internal/game"
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 )
 
 type Config struct {
-	WebDir   string // built web client, empty during development
-	TilesDir string // holds region.pmtiles
+	WebDir     string // built web client, empty during development
+	TilesDir   string // holds region.pmtiles
+	TrustProxy bool   // a proxy in front sets X-Forwarded-For and -Proto
 }
 
 type server struct {
-	game *game.Game
-	hub  *hub
+	game     *game.Game
+	accounts *account.Accounts
+	hub      *hub
+	cfg      Config
 }
 
 // New returns the handler for the whole site. It takes over g.OnTruckChange,
 // so call it before g.Run.
-func New(g *game.Game, cfg Config) http.Handler {
-	s := &server{game: g, hub: newHub()}
+func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
+	s := &server{game: g, accounts: accounts, hub: newHub(), cfg: cfg}
 	g.OnTruckChange = s.hub.changed
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok\n")) })
 	mux.HandleFunc("GET /api/world", s.world)
-	mux.HandleFunc("GET /api/routes/{id}", s.route)
-	mux.HandleFunc("POST /api/quotes", s.quote)
-	mux.HandleFunc("POST /api/trips", s.dispatch)
-	mux.HandleFunc("GET /api/live", s.live)
+	mux.HandleFunc("POST /api/signup", s.signUp)
+	mux.HandleFunc("POST /api/signin", s.signIn)
+	mux.HandleFunc("POST /api/signout", s.signOut)
+	mux.HandleFunc("GET /api/me", s.signedIn(s.me))
+	mux.HandleFunc("GET /api/routes/{id}", s.signedIn(s.route))
+	mux.HandleFunc("POST /api/quotes", s.signedIn(s.quote))
+	mux.HandleFunc("POST /api/trips", s.signedIn(s.dispatch))
+	mux.HandleFunc("GET /api/live", s.signedIn(s.live))
 	mux.HandleFunc("/api/", http.NotFound)
 	mux.HandleFunc("GET /tiles/region.pmtiles", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFile(w, r, filepath.Join(cfg.TilesDir, "region.pmtiles")) // answers range requests
@@ -52,7 +60,8 @@ func New(g *game.Game, cfg Config) http.Handler {
 	if cfg.WebDir != "" {
 		mux.Handle("/", webClient(cfg.WebDir))
 	}
-	return mux
+	// Other websites must not act in the name of a signed-in player.
+	return http.NewCrossOriginProtection().Handler(mux)
 }
 
 func webClient(dir string) http.Handler {
@@ -75,7 +84,7 @@ func (s *server) world(w http.ResponseWriter, r *http.Request) {
 	reply(w, r, v, err)
 }
 
-func (s *server) route(w http.ResponseWriter, r *http.Request) {
+func (s *server) route(w http.ResponseWriter, r *http.Request, _ account.Me) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		http.NotFound(w, r)
@@ -85,7 +94,7 @@ func (s *server) route(w http.ResponseWriter, r *http.Request) {
 	reply(w, r, points, err)
 }
 
-func (s *server) quote(w http.ResponseWriter, r *http.Request) {
+func (s *server) quote(w http.ResponseWriter, r *http.Request, me account.Me) {
 	var in struct {
 		TruckID int64  `json:"truckId"`
 		To      string `json:"to"`
@@ -93,13 +102,13 @@ func (s *server) quote(w http.ResponseWriter, r *http.Request) {
 	if !read(w, r, &in) {
 		return
 	}
-	q, err := s.game.Quote(r.Context(), in.TruckID, in.To)
+	q, err := s.game.Quote(r.Context(), me.Company.ID, in.TruckID, in.To)
 	reply(w, r, q, err)
 }
 
 var uuid = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 
-func (s *server) dispatch(w http.ResponseWriter, r *http.Request) {
+func (s *server) dispatch(w http.ResponseWriter, r *http.Request, me account.Me) {
 	var in struct {
 		TruckID int64  `json:"truckId"`
 		To      string `json:"to"`
@@ -112,7 +121,7 @@ func (s *server) dispatch(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusBadRequest, "key must be a lowercase UUID")
 		return
 	}
-	err := s.game.Dispatch(r.Context(), in.TruckID, in.To, in.Key)
+	err := s.game.Dispatch(r.Context(), me.Company.ID, in.TruckID, in.To, in.Key)
 	reply(w, r, struct{}{}, err)
 }
 
@@ -121,8 +130,9 @@ type liveMessage struct {
 	Trucks []game.TruckView `json:"trucks"`
 }
 
-// live sends all trucks once, then each truck again whenever it changes.
-func (s *server) live(w http.ResponseWriter, r *http.Request) {
+// live sends all trucks once, then each truck again whenever it changes. It
+// ends when the session does.
+func (s *server) live(w http.ResponseWriter, r *http.Request, _ account.Me) {
 	conn, err := websocket.Accept(w, r, nil) // same origin only
 	if err != nil {
 		return
@@ -151,6 +161,9 @@ func (s *server) live(w http.ResponseWriter, r *http.Request) {
 				ids = sub.take()
 			case <-ping.C:
 				if err := pingWithin(ctx, conn, 10*time.Second); err != nil {
+					return
+				}
+				if _, _, _, err := s.session(r); errors.Is(err, account.ErrNoSession) {
 					return
 				}
 			}
@@ -184,23 +197,35 @@ func read(w http.ResponseWriter, r *http.Request, into any) bool {
 	return true
 }
 
+// statusOf lists the errors that players may see as they are.
+var statusOf = []struct {
+	err    error
+	status int
+}{
+	{account.ErrNoSession, http.StatusUnauthorized},
+	{account.ErrLogin, http.StatusForbidden},
+	{account.ErrTooMany, http.StatusTooManyRequests},
+	{account.ErrUsernameTaken, http.StatusConflict},
+	{game.ErrCompanyNameTaken, http.StatusConflict},
+	{game.ErrNotFound, http.StatusNotFound},
+	{game.ErrBusy, http.StatusConflict},
+	{game.ErrSameCity, http.StatusConflict},
+	{game.ErrKeyUsed, http.StatusConflict},
+	{routing.ErrNoRoute, http.StatusUnprocessableEntity},
+	{routing.ErrUnavailable, http.StatusServiceUnavailable},
+}
+
 func reply(w http.ResponseWriter, r *http.Request, v any, err error) {
 	if err != nil {
-		for _, known := range []struct {
-			err    error
-			status int
-		}{
-			{game.ErrNotFound, http.StatusNotFound},
-			{game.ErrBusy, http.StatusConflict},
-			{game.ErrSameCity, http.StatusConflict},
-			{game.ErrKeyUsed, http.StatusConflict},
-			{routing.ErrNoRoute, http.StatusUnprocessableEntity},
-			{routing.ErrUnavailable, http.StatusServiceUnavailable},
-		} {
+		if errors.Is(err, routing.ErrNoRoute) || errors.Is(err, routing.ErrUnavailable) {
+			slog.Warn("routing", "path", r.URL.Path, "error", err)
+		}
+		if invalid, ok := errors.AsType[game.Invalid](err); ok {
+			problem(w, http.StatusUnprocessableEntity, invalid.Error())
+			return
+		}
+		for _, known := range statusOf {
 			if errors.Is(err, known.err) {
-				if known.status >= 422 {
-					slog.Warn("routing", "path", r.URL.Path, "error", err)
-				}
 				problem(w, known.status, known.err.Error())
 				return
 			}

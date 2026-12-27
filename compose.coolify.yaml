@@ -10,6 +10,7 @@ services:
       - DATABASE_URL=postgres://game@db:5432/game
       - PGPASSWORD=${SERVICE_PASSWORD_DB}
       - VALHALLA_URL=http://valhalla:8002
+      - TRUST_PROXY=true # Coolify's proxy reports the visitor's address
       # Game hours per real hour. Fixed when the world is first created.
       - GAME_SPEED=${GAME_SPEED:-4}
       # Not used by the game. Coolify shows only variables that are listed here.

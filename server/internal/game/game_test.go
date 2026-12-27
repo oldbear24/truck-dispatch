@@ -4,57 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
-	"net"
-	"os"
-	"path/filepath"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
-	embeddedpostgres "github.com/fergusstrange/embedded-postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
-	"github.com/oldbear24/truck-dispatch/server/internal/store"
+	"github.com/oldbear24/truck-dispatch/server/internal/testdb"
 )
 
-var (
-	serverURL string // a real PostgreSQL, started once for all tests
-	databases atomic.Int64
-)
-
-func TestMain(m *testing.M) { os.Exit(withPostgres(m.Run)) }
-
-func withPostgres(run func() int) int {
-	dir, err := os.MkdirTemp("", "truck-dispatch-test")
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer os.RemoveAll(dir)
-	l, err := net.Listen("tcp", "localhost:0")
-	if err != nil {
-		log.Fatal(err)
-	}
-	port := l.Addr().(*net.TCPAddr).Port
-	l.Close()
-	cache, err := filepath.Abs("../../../.tools/postgres")
-	if err != nil {
-		log.Fatal(err)
-	}
-	db := embeddedpostgres.NewDatabase(embeddedpostgres.DefaultConfig().
-		Version(embeddedpostgres.V17).Port(uint32(port)).CachePath(cache).
-		RuntimePath(filepath.Join(dir, "runtime")).DataPath(filepath.Join(dir, "data")).
-		Logger(nil))
-	if err := db.Start(); err != nil {
-		log.Fatal(err)
-	}
-	defer db.Stop()
-	serverURL = fmt.Sprintf("postgres://postgres:postgres@localhost:%d/", port)
-	return run()
-}
+func TestMain(m *testing.M) { testdb.Main(m) }
 
 type fakeRouter struct{ drive time.Duration }
 
@@ -81,8 +42,9 @@ func (c *fakeClock) advance(d time.Duration) {
 
 type world struct {
 	*Game
-	t     *testing.T
-	clock *fakeClock
+	t           *testing.T
+	clock       *fakeClock
+	ours, rival int64
 }
 
 const (
@@ -93,27 +55,27 @@ const (
 	keyB     = "00000000-0000-4000-8000-00000000000b"
 )
 
+// newWorld has two companies: ours with truck 1 in Prague, and a rival with
+// truck 2 in Hamburg.
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	t.Parallel() // every test has its own database
-	ctx := t.Context()
-	admin, err := pgx.Connect(ctx, serverURL+"postgres")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer admin.Close(ctx)
-	name := fmt.Sprintf("test_%d", databases.Add(1))
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name); err != nil {
-		t.Fatal(err)
-	}
-	db, err := store.Open(ctx, serverURL+name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(db.Close)
 	w := &world{t: t, clock: &fakeClock{t: time.Date(2027, 1, 4, 12, 0, 0, 0, time.UTC)}}
-	w.start(db)
+	w.start(testdb.New(t))
+	w.ours, w.rival = w.found("Ours", "prague"), w.found("Rival", "hamburg")
 	return w
+}
+
+func (w *world) found(name, city string) (id int64) {
+	w.t.Helper()
+	err := w.FoundCompany(w.t.Context(), name, city, func(_ pgx.Tx, companyID int64) error {
+		id = companyID
+		return nil
+	})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return id
 }
 
 // start creates the game server on a database, also after a "crash".
@@ -135,7 +97,7 @@ func (w *world) process(want int) {
 
 func (w *world) dispatch(key string) {
 	w.t.Helper()
-	if err := w.Dispatch(w.t.Context(), 1, "hamburg", key); err != nil {
+	if err := w.Dispatch(w.t.Context(), w.ours, 1, "hamburg", key); err != nil {
 		w.t.Fatal(err)
 	}
 }
@@ -201,7 +163,7 @@ func TestSameKeyStartsOneTrip(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make([]error, 8)
 	for i := range errs {
-		wg.Go(func() { errs[i] = w.Dispatch(t.Context(), 1, "hamburg", keyA) })
+		wg.Go(func() { errs[i] = w.Dispatch(t.Context(), w.ours, 1, "hamburg", keyA) })
 	}
 	wg.Wait()
 	if err := errors.Join(errs...); err != nil {
@@ -210,10 +172,10 @@ func TestSameKeyStartsOneTrip(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM trip`); n != 1 {
 		t.Errorf("%d trips, want 1", n)
 	}
-	if err := w.Dispatch(t.Context(), 1, "berlin", keyB); !errors.Is(err, ErrBusy) {
+	if err := w.Dispatch(t.Context(), w.ours, 1, "berlin", keyB); !errors.Is(err, ErrBusy) {
 		t.Errorf("second trip: %v, want ErrBusy", err)
 	}
-	if err := w.Dispatch(t.Context(), 2, "berlin", keyA); !errors.Is(err, ErrKeyUsed) {
+	if err := w.Dispatch(t.Context(), w.rival, 2, "berlin", keyA); !errors.Is(err, ErrKeyUsed) {
 		t.Errorf("key reused for another truck: %v, want ErrKeyUsed", err)
 	}
 }
@@ -224,7 +186,7 @@ func TestDifferentKeysStartOneTrip(t *testing.T) {
 	errs := make([]error, 8)
 	for i := range errs {
 		wg.Go(func() {
-			errs[i] = w.Dispatch(t.Context(), 1, "hamburg", fmt.Sprintf("00000000-0000-4000-8000-%012d", i))
+			errs[i] = w.Dispatch(t.Context(), w.ours, 1, "hamburg", fmt.Sprintf("00000000-0000-4000-8000-%012d", i))
 		})
 	}
 	wg.Wait()
@@ -274,7 +236,7 @@ func TestFailedEventDoesNotBlockOthers(t *testing.T) {
 
 func TestQuoteMatchesDispatchAndChangesNothing(t *testing.T) {
 	w := newWorld(t)
-	q, err := w.Quote(t.Context(), 1, "hamburg")
+	q, err := w.Quote(t.Context(), w.ours, 1, "hamburg")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,13 +247,13 @@ func TestQuoteMatchesDispatchAndChangesNothing(t *testing.T) {
 	if trip := w.truck().Trip; trip.ArrivesAt != q.ArrivesAt || len(trip.Segments) != len(q.Segments) {
 		t.Errorf("quoted %+v, dispatched %+v", q, trip)
 	}
-	if _, err := w.Quote(t.Context(), 1, "berlin"); !errors.Is(err, ErrBusy) {
+	if _, err := w.Quote(t.Context(), w.ours, 1, "berlin"); !errors.Is(err, ErrBusy) {
 		t.Errorf("quote on the road: %v, want ErrBusy", err)
 	}
-	if _, err := w.Quote(t.Context(), 2, "hamburg"); !errors.Is(err, ErrSameCity) {
+	if _, err := w.Quote(t.Context(), w.rival, 2, "hamburg"); !errors.Is(err, ErrSameCity) {
 		t.Errorf("quote to the same city: %v, want ErrSameCity", err)
 	}
-	if _, err := w.Quote(t.Context(), 2, "atlantis"); !errors.Is(err, ErrNotFound) {
+	if _, err := w.Quote(t.Context(), w.rival, 2, "atlantis"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("quote to an unknown city: %v, want ErrNotFound", err)
 	}
 }
@@ -318,4 +280,40 @@ func TestRunWakesUpForNewTrips(t *testing.T) {
 		}
 	}
 	w.wantIn("hamburg")
+}
+
+func TestCompaniesCommandOnlyTheirOwnTrucks(t *testing.T) {
+	w := newWorld(t)
+	if _, err := w.Quote(t.Context(), w.rival, 1, "berlin"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("quote for a foreign truck: %v, want ErrNotFound", err)
+	}
+	if err := w.Dispatch(t.Context(), w.rival, 1, "berlin", keyA); !errors.Is(err, ErrNotFound) {
+		t.Errorf("dispatch of a foreign truck: %v, want ErrNotFound", err)
+	}
+	w.wantIn("prague")
+}
+
+func TestFoundCompany(t *testing.T) {
+	w := newWorld(t)
+	nothing := func(pgx.Tx, int64) error { return nil }
+	for _, tc := range []struct {
+		name, city string
+		want       error
+	}{
+		{"  oURS ", "berlin", ErrCompanyNameTaken},
+		{"No", "berlin", Invalid("the company name needs 3 to 40 characters")},
+		{"Hidden\u202ename", "berlin", Invalid("the company name contains characters that cannot be shown")},
+		{"Lost", "atlantis", Invalid("choose a home city from the list")},
+	} {
+		if err := w.FoundCompany(t.Context(), tc.name, tc.city, nothing); err != tc.want {
+			t.Errorf("%q in %s: %v, want %v", tc.name, tc.city, err, tc.want)
+		}
+	}
+	failure := errors.New("sign-up failed")
+	if err := w.FoundCompany(t.Context(), "Short Lived", "berlin", func(pgx.Tx, int64) error { return failure }); err != failure {
+		t.Errorf("got %v, want the failure of the caller", err)
+	}
+	if n := w.count(`SELECT count(*) FROM company`) + w.count(`SELECT count(*) FROM truck`); n != 4 {
+		t.Errorf("%d companies and trucks, want only the first two of each", n)
+	}
 }

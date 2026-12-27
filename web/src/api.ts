@@ -39,7 +39,10 @@ export interface Trip {
 
 export interface Truck {
   id: number;
-  name: string;
+  /** Counts up within the company. */
+  number: number;
+  companyId: number;
+  companyName: string;
   cityId: string | null;
   trip: Trip | null;
 }
@@ -54,8 +57,22 @@ export interface Quote {
   segments: Segment[];
 }
 
+export interface Me {
+  username: string;
+  company: { id: number; name: string; homeCity: string };
+}
+
+export interface SignUp {
+  username: string;
+  password: string;
+  company: string;
+  homeCity: string;
+}
+
 /** Longitude, latitude, and the driving time needed to get there. */
 export type RoutePoint = [lon: number, lat: number, driven: number];
+
+class NotSignedIn extends Error {}
 
 async function request<T>(path: string, body?: unknown): Promise<T> {
   let res: Response;
@@ -69,6 +86,7 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
     throw new Error('The server cannot be reached. Check your connection and try again.');
   }
   const data = await res.json().catch(() => null);
+  if (res.status === 401) throw new NotSignedIn('You are signed out. Reload the page and sign in again.');
   if (!res.ok) throw new Error(data?.error ? sentence(data.error) : `The server answered with error ${res.status}.`);
   return data as T;
 }
@@ -76,6 +94,14 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
 const sentence = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}.`;
 
 export const getWorld = () => request<World>('/api/world');
+/** The signed-in player, or null for a visitor. */
+export const getMe = () => request<Me>('/api/me').catch((e) => {
+  if (e instanceof NotSignedIn) return null;
+  throw e;
+});
+export const signUp = (form: SignUp) => request<Me>('/api/signup', form);
+export const signIn = (username: string, password: string) => request<Me>('/api/signin', { username, password });
+export const signOut = () => request<unknown>('/api/signout', {});
 export const getRoute = (id: number) => request<RoutePoint[]>(`/api/routes/${id}`);
 export const getQuote = (truckId: number, to: string) => request<Quote>('/api/quotes', { truckId, to });
 export const sendTruck = (truckId: number, to: string, key: string) => request<unknown>('/api/trips', { truckId, to, key });
@@ -97,8 +123,8 @@ interface LiveMessage {
   trucks: Truck[];
 }
 
-/** Keeps a live connection open, reconnecting when it drops. */
-export function connect(onMessage: (m: LiveMessage) => void, onStatus: (online: boolean) => void): () => void {
+/** Keeps a live connection open, reconnecting until the session has ended. */
+export function connect(onMessage: (m: LiveMessage) => void, onStatus: (online: boolean) => void, onSignedOut: () => void): () => void {
   let socket: WebSocket | undefined;
   let timer: number | undefined;
   let delay = 1000;
@@ -115,7 +141,12 @@ export function connect(onMessage: (m: LiveMessage) => void, onStatus: (online: 
     socket.onclose = () => {
       if (closed) return;
       onStatus(false);
-      timer = window.setTimeout(open, delay);
+      timer = window.setTimeout(async () => {
+        const me = await getMe().catch(() => undefined);
+        if (closed) return;
+        if (me === null) onSignedOut();
+        else open();
+      }, delay);
       delay = Math.min(delay * 2, 15_000);
     };
   };

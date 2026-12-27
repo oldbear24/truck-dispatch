@@ -1,5 +1,5 @@
 import { layers, namedFlavor } from '@protomaps/basemaps';
-import { type GeoJSONSource, LngLatBounds, Map as MapLibre, Marker, NavigationControl, addProtocol, setWorkerUrl } from 'maplibre-gl';
+import { type GeoJSONSource, LngLatBounds, Map as MapLibre, Marker, NavigationControl, Popup, addProtocol, setWorkerUrl } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { Protocol } from 'pmtiles';
 import { useEffect, useRef, useState } from 'react';
@@ -18,10 +18,12 @@ const line = (coordinates: [number, number][]) =>
   ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } }) as const;
 const nothing = { type: 'FeatureCollection', features: [] as never[] } as const;
 
-interface Props {
+export interface MapViewProps {
   cities: City[];
   trucks: Truck[];
   routes: ReadonlyMap<number, RoutePoint[]>;
+  /** Trucks of other companies are shown in grey. */
+  companyId: number | null;
   selected: number | null;
   /** Route to show for the selected truck: its trip, or the one being planned. */
   shownRoute: number | null;
@@ -30,7 +32,7 @@ interface Props {
   onSelectCity: (id: string) => void;
 }
 
-export function MapView(props: Props) {
+export function MapView(props: MapViewProps) {
   const box = useRef<HTMLDivElement>(null);
   const latest = useRef(props);
   latest.current = props;
@@ -99,7 +101,7 @@ export function MapView(props: Props) {
     let lineFor: string | null = null;
     const draw = (time: number) => {
       frame = requestAnimationFrame(draw);
-      const { trucks, routes, cities, selected, shownRoute, now } = latest.current;
+      const { trucks, routes, cities, companyId, selected, shownRoute, now } = latest.current;
       const t = now();
       const parked = new Map<string, number>();
       for (const truck of trucks) {
@@ -116,7 +118,9 @@ export function MapView(props: Props) {
         if (!at) continue;
         let marker = markers.get(truck.id);
         if (!marker) {
-          marker = new Marker({ element: truckSign(truck, () => latest.current.onSelectTruck(truck.id)) }).setLngLat(at).addTo(map);
+          const mine = truck.companyId === companyId;
+          marker = new Marker({ element: truckSign(truck, mine, () => latest.current.onSelectTruck(truck.id)) }).setLngLat(at).addTo(map);
+          if (!mine) marker.setPopup(new Popup({ offset: 16, closeButton: false }).setText(`${truck.companyName}, truck ${truck.number}`));
           markers.set(truck.id, marker);
         }
         marker.setLngLat(at).setOffset([offset * 34, 0]);
@@ -150,17 +154,19 @@ export function MapView(props: Props) {
 }
 
 /** A priority-road sign with the truck's number. */
-function truckSign(truck: Truck, onClick: () => void): HTMLButtonElement {
+function truckSign(truck: Truck, mine: boolean, onSelect: () => void): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
-  button.className = 'truck-sign';
-  button.setAttribute('aria-label', truck.name);
+  button.className = mine ? 'truck-sign' : 'truck-sign is-foreign';
+  button.setAttribute('aria-label', mine ? `Truck ${truck.number}` : `${truck.companyName}, truck ${truck.number}`);
   const number = document.createElement('span');
-  number.textContent = String(truck.id);
+  number.textContent = String(truck.number);
   button.append(number);
-  button.addEventListener('click', (e) => {
-    e.stopPropagation();
-    onClick();
-  });
+  if (mine) {
+    button.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onSelect();
+    });
+  }
   return button;
 }

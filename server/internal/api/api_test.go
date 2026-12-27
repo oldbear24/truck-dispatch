@@ -12,7 +12,7 @@ import (
 	"github.com/oldbear24/truck-dispatch/server/internal/game"
 )
 
-// Covers everything the site serves without a database.
+// Covers everything the site serves without a session.
 func TestSite(t *testing.T) {
 	dir := t.TempDir()
 	for name, content := range map[string]string{
@@ -26,7 +26,7 @@ func TestSite(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	site := New(&game.Game{}, Config{WebDir: dir, TilesDir: dir})
+	site := New(&game.Game{}, nil, Config{WebDir: dir, TilesDir: dir})
 
 	tests := []struct {
 		name, method, path, body string
@@ -39,10 +39,13 @@ func TestSite(t *testing.T) {
 		{"script", "GET", "/assets/app-1a2b.js", "", 200, "app()"},
 		{"escape from the web folder", "GET", "/../../go.mod", "", 200, "Truck Dispatch"},
 		{"unknown API", "GET", "/api/nope", "", 404, "not found"},
-		{"route id that is no number", "GET", "/api/routes/x", "", 404, "not found"},
-		{"broken request", "POST", "/api/trips", `{"truckId":`, 400, "invalid request body"},
-		{"unknown field", "POST", "/api/quotes", `{"truck":1}`, 400, "invalid request body"},
-		{"key that is no UUID", "POST", "/api/trips", `{"truckId":1,"to":"kiel","key":"1"}`, 400, "UUID"},
+		{"route without a session", "GET", "/api/routes/1", "", 401, "sign in first"},
+		{"quote without a session", "POST", "/api/quotes", `{}`, 401, "sign in first"},
+		{"trip without a session", "POST", "/api/trips", `{}`, 401, "sign in first"},
+		{"live data without a session", "GET", "/api/live", "", 401, "sign in first"},
+		{"own data without a session", "GET", "/api/me", "", 401, "sign in first"},
+		{"broken request", "POST", "/api/signup", `{"username":`, 400, "invalid request body"},
+		{"unknown field", "POST", "/api/signin", `{"admin":true}`, 400, "invalid request body"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -61,7 +64,7 @@ func TestSite(t *testing.T) {
 
 	t.Run("missing map is reported to the client", func(t *testing.T) {
 		w := httptest.NewRecorder()
-		New(&game.Game{}, Config{TilesDir: t.TempDir()}).ServeHTTP(w, httptest.NewRequest("HEAD", "/tiles/region.pmtiles", nil))
+		New(&game.Game{}, nil, Config{TilesDir: t.TempDir()}).ServeHTTP(w, httptest.NewRequest("HEAD", "/tiles/region.pmtiles", nil))
 		if w.Code != http.StatusNotFound {
 			t.Errorf("got %d, want 404", w.Code)
 		}

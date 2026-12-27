@@ -1,24 +1,32 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type City, type Quote, type RoutePoint, type Truck, type World, connect, getQuote, getRoute, getWorld, isMapReady, newKey, sendTruck } from './api';
-import { clock, duration, gameClock, kilometres } from './format';
-import { MapView } from './MapView';
+import { type City, type Me, type Quote, type RoutePoint, type Truck, type World, connect, getMe, getQuote, getRoute, getWorld, newKey, sendTruck, signOut } from './api';
+import { Entrance } from './Entrance';
+import { clock, duration, gameClock } from './format';
+import { MapArea } from './MapArea';
 import { stageAt } from './progress';
+import { Sign } from './Sign';
 import { Tachograph, stageName } from './Tachograph';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function App() {
   const [world, setWorld] = useState<World | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let current = true;
-    getWorld().then((w) => current && setWorld(w), (e) => current && setFailure(message(e)));
+    Promise.all([getWorld(), getMe()]).then(([w, m]) => {
+      if (!current) return;
+      setMe(m);
+      setWorld(w);
+    }, (e) => current && setFailure(message(e)));
     return () => { current = false; };
   }, [attempt]);
 
-  if (world) return <Game world={world} />;
+  if (world && me) return <Game key={me.company.id} world={world} me={me} onLeave={() => setMe(null)} />;
+  if (world) return <Entrance world={world} onEnter={setMe} />;
   if (!failure) return <p className="startup">Loading the world…</p>;
   return (
     <div className="startup" role="alert">
@@ -28,13 +36,12 @@ export function App() {
   );
 }
 
-function Game({ world }: { world: World }) {
+function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: () => void }) {
   const [trucks, setTrucks] = useState<Truck[]>([]);
   const [online, setOnline] = useState(true);
   const [selected, setSelected] = useState<number | null>(null);
   const [destination, setDestination] = useState<string | null>(null);
   const [plan, setPlan] = useState<{ quote: Quote; key: string } | null>(null);
-  const mapReady = useMapReady();
   const routes = useRoutes(trucks, plan?.quote.routeId);
 
   // The browser's clock can be wrong, so all times use the server's.
@@ -49,10 +56,16 @@ function Game({ world }: { world: World }) {
       for (const t of m.trucks) byId.set(t.id, t);
       return [...byId.values()].sort((a, b) => a.id - b.id);
     });
-    setSelected((s) => s ?? m.trucks[0]?.id ?? null);
-  }, setOnline), []);
+    setSelected((s) => s ?? m.trucks.find((t) => t.companyId === me.company.id)?.id ?? null);
+  }, setOnline, () => leave.current()), [me.company.id]);
 
-  const truck = trucks.find((t) => t.id === selected);
+  const leave = useRef(onLeave);
+  leave.current = onLeave;
+  const [leaving, setLeaving] = useState<string | null>(null);
+  const goodbye = () => signOut().then(onLeave, (e) => setLeaving(message(e)));
+
+  const fleet = trucks.filter((t) => t.companyId === me.company.id);
+  const truck = fleet.find((t) => t.id === selected);
   const cities = useMemo(() => new Map(world.cities.map((c) => [c.id, c])), [world]);
   const name = (id: string | null) => (id && cities.get(id)?.name) || 'an unknown place';
 
@@ -71,22 +84,24 @@ function Game({ world }: { world: World }) {
     <div className="layout">
       <main className="panel">
         <header className="masthead">
-          <h1>Truck Dispatch</h1>
+          <h1>{me.company.name}</h1>
+          <button type="button" className="quiet" onClick={goodbye}>Sign out</button>
           <p>Game time: {gameClock(world.epoch + (tick - world.epoch) * world.speed)}</p>
         </header>
+        {leaving && <p className="notice" role="alert">{leaving}</p>}
         {!online && <p className="notice" role="status">Connection lost. Trucks keep driving while the page reconnects.</p>}
 
         <div className="fleet" role="group" aria-label="Trucks">
-          {trucks.map((t) => (
+          {fleet.map((t) => (
             <button key={t.id} type="button" aria-pressed={t.id === selected} onClick={() => select(t.id)}>
-              <strong>{t.name}</strong>
+              <strong>Truck {t.number}</strong>
               <span>{t.trip ? `${stageName[t.trip.segments[stageAt(t.trip.segments, tick)]!.kind]}, to ${name(t.trip.to)}` : `In ${name(t.cityId)}`}</span>
             </button>
           ))}
         </div>
 
         {truck?.trip && (
-          <section aria-label={`${truck.name}'s trip`}>
+          <section aria-label={`Trip of truck ${truck.number}`}>
             <Sign city={name(truck.trip.to)} meters={truck.trip.meters}
               detail={tick < truck.trip.arrivesAt ? `Done ${clock(truck.trip.arrivesAt)}, in ${duration(truck.trip.arrivesAt - tick)}` : 'Finishing the delivery'} />
             <Tachograph segments={truck.trip.segments} speed={world.speed} now={tick} />
@@ -100,13 +115,8 @@ function Game({ world }: { world: World }) {
             plan={plan} onPlan={setPlan} onBack={() => choose(null)} onSent={() => { setDestination(null); setPlan(null); }} />
         )}
       </main>
-      {mapReady && (
-        <MapView cities={world.cities} trucks={trucks} routes={routes} selected={selected}
-          shownRoute={truck?.trip?.routeId ?? plan?.quote.routeId ?? null} now={now} onSelectTruck={select} onSelectCity={choose} />
-      )}
-      {mapReady === false && (
-        <p className="map map-waiting" role="status">The server is still preparing the map. It appears here as soon as it is ready.</p>
-      )}
+      <MapArea cities={world.cities} trucks={trucks} routes={routes} companyId={me.company.id} selected={selected}
+        shownRoute={truck?.trip?.routeId ?? plan?.quote.routeId ?? null} now={now} onSelectTruck={select} onSelectCity={choose} />
     </div>
   );
 }
@@ -183,16 +193,6 @@ function Planner({ speed, truck, to, city, plan, onPlan, onBack, onSent }: Plann
   );
 }
 
-function Sign({ city, meters, detail }: { city: string; meters?: number; detail: string }) {
-  return (
-    <div className="sign">
-      <h2>{city}</h2>
-      {meters !== undefined && <p className="distance">{kilometres(meters)}</p>}
-      <p className="detail">{detail}</p>
-    </div>
-  );
-}
-
 /** Re-renders once a second and returns the server's time. */
 function useTick(now: () => number): number {
   const [t, setT] = useState(now);
@@ -201,27 +201,6 @@ function useTick(now: () => number): number {
     return () => clearInterval(timer);
   }, [now]);
   return t;
-}
-
-/** Undefined until the first answer, then checks again until the map exists. */
-function useMapReady(): boolean | undefined {
-  const [ready, setReady] = useState<boolean>();
-  useEffect(() => {
-    let timer: number | undefined;
-    let current = true;
-    const check = async () => {
-      const ok = await isMapReady();
-      if (!current) return;
-      setReady(ok);
-      if (!ok) timer = window.setTimeout(check, 10_000);
-    };
-    check();
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, []);
-  return ready;
 }
 
 /** Loads the line of every route in use, once each. */

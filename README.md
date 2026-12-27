@@ -3,8 +3,9 @@
 A persistent multiplayer browser game about building a road haulage company, from one used truck to a
 worldwide group. Real map, real roads, and trips that take real hours.
 
-**Status: early technical preview.** You can send two trucks between twelve Czech and German cities on real
-roads, with legal driver breaks and rests. There are no accounts, money or loads yet. The design and
+**Status: early technical preview.** Every player runs a company with one truck and sends it between
+twelve Czech and German cities on real roads, with legal driver breaks and rests. There is no money or freight
+yet. The design and
 milestones are in [docs/PLAN.md](docs/PLAN.md).
 
 ## Run it with Docker
@@ -27,8 +28,8 @@ The first start downloads the ready-made map and the truck routes, later starts 
 | `valhalla` | Finds truck routes on real roads, with the road network inside the image |
 | `mapdata` | Copies the background map into place, then exits |
 
-Settings such as the port and game speed are described in [.env.example](.env.example). There are
-no accounts yet, so by default only your own computer can connect.
+Settings such as the port and game speed are described in [.env.example](.env.example). By
+default only your own computer can connect.
 
 To start over with an empty world: `docker compose down`, then
 `docker volume rm truck-dispatch_db`.
@@ -50,7 +51,14 @@ No `.env` file is needed. Coolify generates the database password and shows all 
 | `GAME_SPEED` | `4` | Game hours per real hour. Fixed when the world is first created. |
 | `MAP_REGION` | `central-europe` | Map images to use, see below. Add it by hand if you need it. |
 
-**There are no accounts yet, so anyone who knows the domain can send your trucks.**
+## Players
+
+Anyone who can open the page can start a company. Players sign in with a username and password, and there is
+no reset by email. To give a player a new password, run this on the server:
+
+    docker compose exec game /game -reset-password USERNAME
+
+On Coolify, use `docker exec` with the name of the game container instead of `docker compose exec game`.
 
 ## Releases
 

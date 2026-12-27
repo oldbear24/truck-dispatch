@@ -21,10 +21,12 @@ type WorldView struct {
 }
 
 type TruckView struct {
-	ID     int64     `json:"id"`
-	Name   string    `json:"name"`
-	CityID *string   `json:"cityId"`
-	Trip   *TripView `json:"trip"`
+	ID          int64     `json:"id"`
+	Number      int       `json:"number"` // within the company
+	CompanyID   int64     `json:"companyId"`
+	CompanyName string    `json:"companyName"`
+	CityID      *string   `json:"cityId"`
+	Trip        *TripView `json:"trip"`
 }
 
 type TripView struct {
@@ -69,7 +71,7 @@ func (g *Game) World(ctx context.Context) (WorldView, error) {
 // Trucks returns all trucks, or only the given ones.
 func (g *Game) Trucks(ctx context.Context, ids ...int64) ([]TruckView, error) {
 	rows, err := g.db.Query(ctx, `
-		SELECT k.id, k.name, k.city_id, t.id, r.from_city, r.to_city, t.route_id, r.meters, t.departed_at, t.arrives_at,
+		SELECT k.id, k.number, k.company_id, o.name, k.city_id, t.id, r.from_city, r.to_city, t.route_id, r.meters, t.departed_at, t.arrives_at,
 			(SELECT json_agg(json_build_object(
 					'kind', s.kind,
 					'startsAt', (extract(epoch FROM s.starts_at) * 1000)::bigint,
@@ -77,6 +79,7 @@ func (g *Game) Trucks(ctx context.Context, ids ...int64) ([]TruckView, error) {
 					'driveFrom', s.drive_from_ms, 'driveTo', s.drive_to_ms) ORDER BY s.seq)
 				FROM trip_segment s WHERE s.trip_id = t.id)
 		FROM truck k
+		JOIN company o ON o.id = k.company_id
 		LEFT JOIN trip t ON t.truck_id = k.id AND t.state = 'active'
 		LEFT JOIN route_cache r ON r.id = t.route_id
 		WHERE $1::bigint[] IS NULL OR k.id = ANY ($1)
@@ -90,7 +93,7 @@ func (g *Game) Trucks(ctx context.Context, ids ...int64) ([]TruckView, error) {
 		var from, to *string
 		var departed, arrives *time.Time
 		var segments []byte
-		if err := row.Scan(&v.ID, &v.Name, &v.CityID, &tripID, &from, &to, &routeID, &meters, &departed, &arrives, &segments); err != nil {
+		if err := row.Scan(&v.ID, &v.Number, &v.CompanyID, &v.CompanyName, &v.CityID, &tripID, &from, &to, &routeID, &meters, &departed, &arrives, &segments); err != nil {
 			return v, err
 		}
 		if tripID == nil {

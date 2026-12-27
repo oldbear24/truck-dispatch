@@ -35,18 +35,13 @@ var startCities = []City{
 	{"rostock", "Rostock", "DE", 12.1000, 54.1300},
 }
 
-var startTrucks = []struct{ name, city string }{
-	{"Truck 1", "prague"},
-	{"Truck 2", "hamburg"},
-}
-
 // createWorld fills an empty database. On an existing one it only returns the
 // stored clock: speed applies to new worlds, because changing it later would
 // shift every trip already on the road.
 func createWorld(ctx context.Context, db *pgxpool.Pool, now time.Time, speed float64) (sim.Clock, error) {
 	var clock sim.Clock
 	err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `INSERT INTO world (epoch, speed) VALUES ($1, $2) ON CONFLICT DO NOTHING`, now, speed)
+		_, err := tx.Exec(ctx, `INSERT INTO world (epoch, speed) VALUES ($1, $2) ON CONFLICT DO NOTHING`, now, speed)
 		if err != nil {
 			return err
 		}
@@ -56,16 +51,6 @@ func createWorld(ctx context.Context, db *pgxpool.Pool, now time.Time, speed flo
 		for _, c := range startCities {
 			if _, err := tx.Exec(ctx, `INSERT INTO city (id, name, country, lon, lat) VALUES ($1, $2, $3, $4, $5)
 				ON CONFLICT (id) DO NOTHING`, c.ID, c.Name, c.Country, c.Lon, c.Lat); err != nil {
-				return err
-			}
-		}
-		if tag.RowsAffected() == 0 {
-			return nil
-		}
-		rested := sim.DriverHours{ExtensionsLeft: sim.EURules.WeeklyExtensions}
-		for _, t := range startTrucks {
-			if _, err := tx.Exec(ctx, `INSERT INTO truck (name, city_id, hours, hours_at) VALUES ($1, $2, $3, $4)`,
-				t.name, t.city, rested, now); err != nil {
 				return err
 			}
 		}

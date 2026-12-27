@@ -16,6 +16,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/account"
 	"github.com/oldbear24/truck-dispatch/server/internal/api"
 	"github.com/oldbear24/truck-dispatch/server/internal/game"
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
@@ -25,10 +28,13 @@ import (
 
 func main() {
 	healthcheck := flag.Bool("healthcheck", false, "check a running server and exit")
+	reset := flag.String("reset-password", "", "give the player with this `username` a new password and exit")
 	flag.Parse()
 	run := serve
 	if *healthcheck {
 		run = checkHealth
+	} else if *reset != "" {
+		run = func() error { return resetPassword(*reset) }
 	}
 	if err := run(); err != nil {
 		slog.Error("stopped", "error", err)
@@ -51,7 +57,7 @@ func serve() error {
 	if err != nil || speed <= 0 {
 		return fmt.Errorf("GAME_SPEED must be a positive number, got %q", os.Getenv("GAME_SPEED"))
 	}
-	db, err := store.Open(ctx, env("DATABASE_URL", "postgres://game:game@localhost:5433/game"))
+	db, err := openDatabase(ctx)
 	if err != nil {
 		return err
 	}
@@ -68,7 +74,11 @@ func serve() error {
 	if g.Speed() != speed {
 		slog.Warn("GAME_SPEED ignored: an existing world keeps its speed", "world", g.Speed(), "configured", speed)
 	}
-	handler := api.New(g, api.Config{WebDir: os.Getenv("WEB_DIR"), TilesDir: env("TILES_DIR", "../data/tiles")})
+	handler := api.New(g, account.New(db, g), api.Config{
+		WebDir:     os.Getenv("WEB_DIR"),
+		TilesDir:   env("TILES_DIR", "../data/tiles"),
+		TrustProxy: os.Getenv("TRUST_PROXY") == "true",
+	})
 
 	var worker sync.WaitGroup
 	worker.Go(func() { g.Run(ctx) })
@@ -96,6 +106,24 @@ func serve() error {
 	worker.Wait()
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
+	}
+	return err
+}
+
+func openDatabase(ctx context.Context) (*pgxpool.Pool, error) {
+	return store.Open(ctx, env("DATABASE_URL", "postgres://game:game@localhost:5433/game"))
+}
+
+func resetPassword(username string) error {
+	ctx := context.Background()
+	db, err := openDatabase(ctx)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	password, err := account.ResetPassword(ctx, db, username)
+	if err == nil {
+		fmt.Printf("New password for %s: %s\n", username, password)
 	}
 	return err
 }
