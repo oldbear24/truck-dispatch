@@ -12,7 +12,7 @@ notebook remembers what they have seen. The start page shows the own yard in 3D,
 
 Companies grow: they buy or lease more vehicles, find drivers in job interviews, and decorate their trucks in 3D. A game
 year takes four real weeks. Each region has its own weather, each season wants other freight, and in some summers the
-rivers run dry and everybody helps the river ports.
+rivers run dry and everybody helps the river ports. At the end of a season, the page shows it as a short film.
 The design and milestones are in [docs/PLAN.md](docs/PLAN.md).
 
 ## Run it with Docker

@@ -2,14 +2,14 @@ import type { VehicleType } from './api';
 import { typeName } from './vehicles';
 
 // A truck is long, with a cab apart from its load. A van is short, in one piece, with a sloping front.
-const looks: Record<VehicleType, { width: number; text: number; body: string; window: string; wheels: number[] }> = {
+export const signShapes: Record<VehicleType, { width: number; text: number; body: string; window: string; wheels: number[] }> = {
   truck: { width: 44, text: 15, body: 'M4 3h22a2 2 0 0 1 2 2v2h5.5a2 2 0 0 1 1.7.9l4.3 6.6a2 2 0 0 1 .5 1.2V21a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z', window: 'M31 10h2.7l3 4.6H31z', wheels: [9, 34] },
   van: { width: 34, text: 11.5, body: 'M6 5h13.5a3 3 0 0 1 2.2 1l5.6 6.4 2.9 1.1a2.8 2.8 0 0 1 1.8 2.6V21a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a4 4 0 0 1 4-4z', window: 'M20.5 8.2l4.2 4.8h-4.2z', wheels: [9, 25] },
 };
 
 /** A truck or a van seen from the side, with its number. The shapes differ, so that nobody has to know a colour. */
 export function TruckSign({ number, type, isForeign = false }: { number: number; type: VehicleType; isForeign?: boolean }) {
-  const { width, text, body, window, wheels } = looks[type];
+  const { width, text, body, window, wheels } = signShapes[type];
   return (
     <svg className={`truck-sign is-${type}${isForeign ? ' is-foreign' : ''}`} viewBox={`0 0 ${width} 28`} aria-hidden="true">
       <path className="edge" d={body} />

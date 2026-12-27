@@ -6,6 +6,7 @@ import type { Season } from '../almanac/calendar';
 import { type Almanac, type Letter, type Me, type Truck, getTrips } from '../api';
 import { useCityName, useNames, usePlaceName } from '../cities';
 import { cityOf } from '../fleet';
+import { FilmCard } from '../film/FilmLinks';
 import { clock } from '../format';
 import { GoalsCard } from '../goals/GoalsCard';
 import { useLoaded } from '../hooks/useLoaded';
@@ -47,6 +48,8 @@ interface CardsProps {
   homeCity: string;
   /** Null until it is loaded. */
   almanac: Almanac | null;
+  /** Since the world began, counted from 0. */
+  seasonNumber: number;
 }
 
 interface Props extends CardsProps {
@@ -86,7 +89,7 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, ...
 const latest = 5;
 
 /** What the vehicles do and what they need, and what happened lately. Each line leads to its panel. */
-function Cards({ me, serverNews, unreadLetters, absence, fleet, market, balance, now, homeCity, almanac }: CardsProps) {
+function Cards({ me, serverNews, unreadLetters, absence, fleet, market, balance, now, homeCity, almanac, seasonNumber }: CardsProps) {
   const [hasCode, setHasCode] = useState(me.hasRecoveryCode);
   const onNewCode = () => setHasCode(true);
   const cityName = useCityName();
@@ -116,6 +119,7 @@ function Cards({ me, serverNews, unreadLetters, absence, fleet, market, balance,
       <NewsCard news={serverNews} />
       {!hasCode && <CodeHint me={me} onNew={onNewCode} />}
       <AwayCard absence={absence} fleet={fleet} />
+      <FilmCard companyId={me.company.id} season={seasonNumber} />
       {!step && <DisasterCards almanac={almanac} />}
       {hasNew && box}
       <section className="card">

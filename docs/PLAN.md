@@ -352,8 +352,11 @@ opens in Magdeburg and many good loads start there. So there is always something
 - **Recovery code:** every player gets a code at sign-up and can set a new password with it, because there is no e-mail.
   Players who exist already can create one while they are signed in.
 - **While you were away:** the game opens with a short summary of finished trips, money and waiting decisions.
-- **The week as a film:** about 30 seconds in which the own trucks race over the map through the whole week, the money
-  counts up and the best moment gets a star. It is made in the browser from the stored trips.
+- **The week as a film:** a season is one real week, so there is a film of each season, about 30 seconds long. The own
+  trucks race over the map, times without a trip are over quickly, the money counts up and the best moment gets a star:
+  a new vehicle, or else the best trip. It is made in the browser from the stored trips, and the sum is exactly that of
+  the trip reports. The season that runs now already has a film "so far". Home offers the film of a season that has just
+  ended until somebody has watched it on that device, and Trips lists all of them.
 - **First goals** teach a new player the game: a first delivery, one to another city, a next load booked ahead, three
   other cities, and 2,000 EUR from customers. They are worked out from what has happened, so nothing is stored and a goal
   that was reached stays reached. There is no reward, and the card goes away when all are done.
@@ -642,7 +645,7 @@ with job interviews, decoration in 3D, first goals, map `central-europe-2`).
 - The 3D models for larger yards and buildings are on branch `sample-3d` in `samples/yard3d`. The medium yard still needs
   12 truck places, and the speed on phones is checked in the real game.
 
-**Next:** the week as a film, more cities with automated test companies (points 8 and 9 below), and then milestone 2.
+**Next:** more cities with automated test companies (point 9 below), and then milestone 2.
 
 **Milestone 1, in this order:**
 
@@ -658,7 +661,7 @@ with job interviews, decoration in 3D, first goals, map `central-europe-2`).
    possible within about two days. Drivers are hired separately and the player chooses who drives which truck. A driver
    has a name, a wage and a home city. Done, v0.7.0. Skills and morale come in milestone 3.
 8. Installable app, phone notifications and the summary after an absence: done, v0.6.0. First goals for new players:
-   done, v0.7.0. The week as a film is open.
+   done, v0.7.0. The week as a film: done, for the next release.
 9. About 60 cities, and automated test companies that check the balance.
 
 **How to release:** the owner allows pre-releases without asking, but not anything that deletes player data. The
@@ -687,7 +690,6 @@ A released migration never changes. Up to 013 they are released, so a new rule g
 - A player learns only when sending that an empty trip is too expensive.
 - Live data still sends the destination, route and arrival of rivals' trucks. The page hides them, but they reach the
   browser, because it needs them to move the trucks.
-- Browsers load every road again after a reload, because `/api/routes/{id}` has no cache header.
 - The numbers on the bar are forgotten on reload.
 - Companies from before v0.5.0 start with an empty notebook, also for cities that they know.
 - The yard on Home has four places for trucks and two for vans. More at home are only counted on a sign.

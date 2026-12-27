@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { type TripReport, type TripSummary, getTrip, getTrips } from '../api';
 import { useNames } from '../cities';
+import { FilmLinks } from '../film/FilmLinks';
 import { duration, exactMoney, kilometres, past, roundChange } from '../format';
 import { whyLoss } from '../freight';
 import { useLoaded } from '../hooks/useLoaded';
@@ -34,6 +35,7 @@ export function Trips({ chosen, isPhone, balance, speed }: Props) {
     <>
       {error && <Trouble what="The list" isOld={data !== null} error={error} onRetry={reload} />}
       {!data && !error && <p className="hint" role="status">Loading your trips…</p>}
+      {data && data.length > 0 && <FilmLinks trigger={balance} />}
       {data?.length === 0 && <p className="hint">No finished trips yet. Each one appears here with a report about its costs and its result.</p>}
       {data && (
         <ol className="trips">

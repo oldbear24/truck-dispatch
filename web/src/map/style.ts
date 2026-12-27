@@ -1,5 +1,5 @@
 import { layers } from '@protomaps/basemaps';
-import type { FilterSpecification, GeoJSONSource, Map as MapLibre, StyleSpecification } from 'maplibre-gl';
+import type { BackgroundLayerSpecification, FilterSpecification, GeoJSONSource, Map as MapLibre, StyleSpecification } from 'maplibre-gl';
 import type { City } from '../api';
 import { night } from './nightMap';
 
@@ -28,7 +28,8 @@ export function styleFor(hasTiles: boolean, cities: City[]): StyleSpecification 
       far: { type: 'vector', tiles: [`pmtiles://${tiles}/{z}/{x}/{y}`], maxzoom: 4 },
       base: { type: 'vector', url: `pmtiles://${tiles}`, attribution: credit },
     },
-    layers: [background!, ...far, ...details],
+    // Further east there are no tiles at all. There is land, so it must not look like the sea.
+    layers: [{ ...background!, paint: { 'background-color': night.earth } } as BackgroundLayerSpecification, ...far, ...details],
   };
 }
 

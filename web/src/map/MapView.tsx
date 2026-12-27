@@ -138,7 +138,7 @@ function cameraOf(map: MapLibre, cities: City[], free: () => View): Camera & { h
 }
 
 /** Undefined until the first answer, then checks again until the map exists. */
-function useMapReady(): boolean | undefined {
+export function useMapReady(): boolean | undefined {
   const [isReady, setIsReady] = useState<boolean>();
   useEffect(() => {
     let timer: number | undefined;

@@ -2,12 +2,13 @@ import { Activity, type ReactNode, useEffect, useMemo, useRef, useState } from '
 import { Admin } from './admin/Admin';
 import { type Address, type PanelId, choiceOf, panels } from './address';
 import { type Me, type Order, Refused, type Truck, type World, cancelNext, getTrip, getTrips, signOut } from './api';
-import { calendarAt } from './almanac/calendar';
+import { calendarAt, seasonNumberAt } from './almanac/calendar';
 import { useAlmanac } from './almanac/useAlmanac';
 import type { Arrival } from './arrivals';
 import { Balance } from './Balance';
 import { Bar } from './Bar';
 import { useNames } from './cities';
+import { FilmScreen } from './film/FilmScreen';
 import { GameClock } from './GameClock';
 import { arrivedText, assignedText, cancelledText, dismissedText, dressedText, goneText, hiredText, isFirstDelivery, newVehicleText, orderedText } from './happenings';
 import { forgetDecisions } from './hooks/useDecision';
@@ -132,7 +133,9 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
       onDriver={(truck, driver) => say(assignedText(truck, driver))} />,
     people: <People chosen={address.driver} isInterview={address.isInterview === true} isPhone={isPhone} crew={crew} fleet={fleet} balance={balance} speed={world.speed} now={tick}
       onHired={onHired} onAssigned={(driver, truck) => say(assignedText(truck, driver))} onDismissed={(driver) => { leave({ panel: 'people' }); crew.reload(); say(dismissedText(driver)); }} />,
-    trips: <Trips chosen={address.trip} isPhone={isPhone} balance={balance} speed={world.speed} />,
+    trips: address.film !== undefined
+      ? <FilmScreen key={address.film} season={address.film} world={world} company={me.company} isPhone={isPhone} />
+      : <Trips chosen={address.trip} isPhone={isPhone} balance={balance} speed={world.speed} />,
     bank: <Bank balance={balance} />,
     notebook: <Notebook notebook={notebook} chosen={address.city} isPhone={isPhone} cities={world.cities} market={market} fleet={fleet} />,
     ...(me.admin && { admin: <Admin address={address} me={me} world={world} now={tick} /> }),
@@ -150,7 +153,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
             isPhone={isPhone} now={now} tick={tick} />
         )}
         {hasHome && (
-          <Home isShown={panel === 'home'} homeCity={me.company.homeCity} me={me} serverNews={serverNews} unreadLetters={unreadLetters} absence={absence} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} season={calendarAt(world, time).season} almanac={almanac} />
+          <Home isShown={panel === 'home'} homeCity={me.company.homeCity} me={me} serverNews={serverNews} unreadLetters={unreadLetters} absence={absence} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} season={calendarAt(world, time).season} seasonNumber={seasonNumberAt(world, time)} almanac={almanac} />
         )}
         {all.map((id) => id in content && <Resting key={id} isShown={id === panel}>{content[id]}</Resting>)}
         <div className="strip">
