@@ -94,9 +94,22 @@ bank and never loses everything.
   country has its own rule, and some freight, such as cooled food, may still drive.
 - **Ferries:** some routes use a ferry, for example from Rostock. The driver can rest on board.
 - **Weather on the map:** snow and storms are visible before they arrive. Wait, drive around or take the risk.
+- **Real places to stop:** rest areas, truck parking places and fuel stations come from the real map and stand where they
+  really are. The owner decided this on 28 December 2026. The details below are proposed:
+  - Drivers take their breaks and rests there, and no longer anywhere on the road.
+  - OpenStreetMap has them. A step in the map tools picks out those that trucks can use, into a file of its own with the
+    licence of the map data, like the places to load and unload. The road network that the servers have now does not
+    contain them.
+  - Each stored road gets a list of the stops along it, with the driving time to each one. On a motorway, only stops on
+    the right side count.
+  - A driver stops at the last suitable place before the hours run out, so trips take a little longer than today. The
+    test companies check the balance before this is released.
+  - The big map shows the stops from near by, and the plan of a trip names them. Names are those of the place, never of a
+    fuel company. Prices are invented, and so is the number of parking places where the map does not know it.
+  - Where the map has no stop in reach, the driver still finds a place at the road, so that no trip becomes impossible.
 - **Fuel stops:** prices differ by country, station and day. The player chooses where to fill up, so a bigger tank
   or an own fuel station pays off.
-- **Parking for the night:** rest areas fill up in the evening. Book a guarded place, or risk a late search or
+- **Parking for the night:** the real rest areas fill up in the evening. Book a guarded place, or risk a late search or
   stolen cargo.
 - **Places to load and unload:** every city has several real places, such as a port, an industrial area, a warehouse
   district or a railway terminal. A load goes from one place to another, and trucks drive exactly there.
@@ -597,7 +610,7 @@ Each one ends with something playable or visible.
 |---|---|---|---|
 | 0 | Technical proof | Repo, map, Valhalla, segments, event worker | A truck drives Prague to Hamburg on real roads with legal breaks, and survives a server restart |
 | 1 | Core loop | Accounts, company, ledger, about 60 cities, spot loads, city characters, notebook, a van from the start, places to load and unload, training trip, story, buy or lease a truck with a first 3D view and company colours, hire driver, dispatch, get paid, trip report, installable app, notifications, summary, first goals, one panel at a time, record book, the week as a film, a yard that lives through the year, admin panel for players, money and freight | A stranger can play for a week without help |
-| 2 | Real dispatching | Timeline board, 12-tonne trucks, trailers, cargo classes, multi-stop, route options, incidents, small troubles on the road and building sites that the admin can also start, service trucks, simple wear and service, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, radio warnings, convoys, forbidden shortcuts, own road map, special jobs, postcards, ride along, the ghost truck, mail, calendar, widgets on Home, time of the year, first chapter with titles, shared goal and company milestones, achievements | Planning well clearly beats accepting the first offer |
+| 2 | Real dispatching | Timeline board, 12-tonne trucks, trailers, cargo classes, multi-stop, route options, incidents, small troubles on the road and building sites that the admin can also start, service trucks, simple wear and service, real rest areas and fuel stations from the map, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, radio warnings, convoys, forbidden shortcuts, own road map, special jobs, postcards, ride along, the ghost truck, mail, calendar, widgets on Home, time of the year, first chapter with titles, shared goal and company milestones, achievements | Planning well clearly beats accepting the first offer |
 | 3 | Fleet and people | Wear and maintenance part by part, service book, maintenance rules, used truck ads with haggling, truck memories, help for other companies, weather on the map, driver skills, morale and life, parking for the night, rest-stop meetings, stolen truck hunt, barn finds, truck show, photo mode, weekly challenge, several players in one company, dispatcher automation | 20 trucks take no more time than 5 did |
 | 4 | Buildings | Plots, depots, workshops, warehouses, groupage, upgrades, the dog, drivers in 3D, sounds and radio | Depot location changes strategy |
 | 5 | Deep economy | Industry supply chains, tenders, contracts, regular customers, green transport, haulier of the month, insurance, credit, tax, NPC carriers and rivals with character, newspaper, disasters, shared events, big building projects, trade bans, strikes, fuel crises | Harness shows several viable strategies |
@@ -662,7 +675,8 @@ with job interviews, decoration in 3D, first goals, map `central-europe-2`).
    has a name, a wage and a home city. Done, v0.7.0. Skills and morale come in milestone 3.
 8. Installable app, phone notifications and the summary after an absence: done, v0.6.0. First goals for new players:
    done, v0.7.0. The week as a film: done, for the next release.
-9. About 60 cities, and automated test companies that check the balance.
+9. About 60 cities, and automated test companies that check the balance. The next step goes to 24 cities.
+10. The record book (4.13). It belongs to milestone 1 and was missing in this list.
 
 **How to release:** the owner allows pre-releases without asking, but not anything that deletes player data. The
 world is never wiped.
