@@ -1,0 +1,165 @@
+import { type FormEvent, useId, useState } from 'react';
+import { type How, type Offered, type Truck, type VehicleType, getDealer, getVehicle } from '../api';
+import { Failed } from '../Failed';
+import { exactMoney, money } from '../format';
+import { modelOf, type VehicleId, VehiclePicture } from '../garage';
+import { useDecision } from '../hooks/useDecision';
+import { useLoaded } from '../hooks/useLoaded';
+import type { Crew } from '../hooks/usePeople';
+import { Icon } from '../Icon';
+import { Link } from '../Link';
+import { leave } from '../navigation';
+import { Split } from '../panels/Split';
+import { Trouble } from '../panels/Trouble';
+import { TruckSign } from '../TruckSign';
+import { typeName, vehicleTypes } from '../vehicles';
+import { Bill, missing } from './Bill';
+import { Showcase } from './Showcase';
+import { longestName, nextName, vehicleOf } from './vehicle';
+import { about, aboutModel, againstOwn, dueNow, factsOf, gameYear, leaseText, realTime } from './words';
+
+interface Props {
+  /** The model in the address. */
+  chosen?: string;
+  isPhone: boolean;
+  fleet: Truck[];
+  balance: number | null;
+  crew: Crew;
+  /** Game hours per real hour. */
+  speed: number;
+  /** The company has a new vehicle. */
+  onNew: (vehicle: { id: number; name: string }, model: Offered, how: How) => void;
+}
+
+/** Where a company gets another vehicle: the models on the left, and everything about one of them on the right. */
+export function Dealer({ chosen, isPhone, fleet, balance, crew, speed, onNew }: Props) {
+  const { data, error, reload } = useLoaded(getDealer, undefined, true);
+  const all = (data?.models ?? []).toSorted((a, b) => vehicleTypes.indexOf(a.type) - vehicleTypes.indexOf(b.type) || a.price - b.price);
+  const model = all.find((m) => m.id === chosen) ?? (isPhone ? undefined : all[0]);
+  const list = (
+    <>
+      <button type="button" className="quiet way-back" onClick={() => leave({ panel: 'trucks' })}><Icon name="back" />Your vehicles</button>
+      <h2>Get another vehicle</h2>
+      {balance !== null && <p className="hint">You have {money(balance)} in the bank.</p>}
+      {error && <Trouble what="The dealer" isOld={data !== null} error={error} onRetry={reload} />}
+      {!data && !error && <p className="hint" role="status">Opening the gate of the dealer…</p>}
+      {vehicleTypes.filter((type) => all.some((m) => m.type === type)).map((type) => (
+        <section key={type} className="models" aria-label={`${typeName[type]}s`}>
+          <h3>{typeName[type]}s</h3>
+          <ul>{all.filter((m) => m.type === type).map((m) => <li key={m.id}><Line model={m} isChosen={m === model} balance={balance} /></li>)}</ul>
+        </section>
+      ))}
+    </>
+  );
+  return (
+    <Split id="trucks" list={list} about={model ? nameOf(model.id) : 'Models'} isChosen={chosen !== undefined} back="All models">
+      {model ? <Details key={model.id} model={model} all={all} fleet={fleet} balance={balance} crew={crew} speed={speed} onNew={onNew} />
+        : data && chosen !== undefined && <div className="scroll"><p className="hint">The dealer does not have this model.</p></div>}
+    </Split>
+  );
+}
+
+const nameOf = (id: VehicleId) => modelOf(id).name;
+const kindOf = ({ isUsed, type }: { isUsed: boolean; type: VehicleType }) => `${isUsed ? 'Used' : 'New'} ${type}`;
+
+function Line({ model, isChosen, balance }: { model: Offered; isChosen: boolean; balance: number | null }) {
+  const { id, price, lease } = model;
+  const isInReach = missing(price, balance) === 0 || (lease !== null && missing(dueNow(model, 'lease'), balance) === 0);
+  return (
+    <Link to={{ panel: 'trucks', isDealer: true, model: id }} data-choice={`model-${id}`} aria-current={isChosen || undefined}>
+      <VehiclePicture vehicle={{ model: id }} width={104} height={66} alt="" />
+      <span className="called">{nameOf(id)}</span>
+      <span className="price">{money(price)}</span>
+      <span className="hint">{model.isUsed && 'Used. '}{lease ? `Or lease it, with ${money(dueNow(model, 'lease'))} now` : 'Only to buy'}</span>
+      {!isInReach && <span className="hint">Not enough money yet</span>}
+    </Link>
+  );
+}
+
+function Details({ model, all, fleet, balance, crew, speed, onNew }: { model: Offered; all: Offered[] } & Omit<Props, 'chosen' | 'isPhone'>) {
+  const { id, lease, price, type, valueAfterYear } = model;
+  const taken = fleet.map((t) => t.name);
+  // Proposed as soon as the company is known. After that nothing changes under the player's hand.
+  const [wish, setHow] = useState<How | null>(null);
+  const [wishedName, setName] = useState<string | null>(null);
+  const how = wish ?? (lease && missing(price, balance) > 0 ? 'lease' : 'buy');
+  const name = wishedName ?? nextName(taken);
+  if (wish === null && balance !== null) setHow(how);
+  if (wishedName === null && fleet.length > 0) setName(name);
+  const { run, isBusy, failure, clear } = useDecision('dealer');
+  const nameId = useId();
+  const due = dueNow(model, how);
+  const lacks = missing(due, balance);
+  const own = fleet.find((t) => t.type === type);
+  const next = own && againstOwn(model, all.find((m) => m.id === own.model), own.name);
+  const free = crew.data?.drivers.filter((d) => d.vehicleId === null) ?? [];
+  // After a lost answer it may be paid already. The same key finds that out, and the bank says nothing about it.
+  const isUnclear = failure?.isUnclear ?? false;
+  const canAgree = name.trim() !== '' && (isUnclear || (balance !== null && lacks === 0));
+  const choose = (h: How) => {
+    setHow(h);
+    clear();
+  };
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!canAgree) return;
+    const order = { model: id, how, name: name.trim() };
+    const made = await run(order, (key) => getVehicle(order, key));
+    if (made) onNew({ id: made.id, name: order.name }, model, how);
+  };
+  return (
+    <form className="deal" onSubmit={submit}>
+      <div className="scroll plan">
+        <div className="plan-head">
+          <h2>{nameOf(id)} <small>{kindOf(model)}</small></h2>
+          <p className="about-model">{aboutModel(model)}</p>
+        </div>
+        <div className="plan-side"><Showcase vehicle={vehicleOf({ model: id, type, name: '', look: { parts: {}, paint: {}, sign: '' } })} /></div>
+        <div className="plan-facts">
+          <dl className="load">
+            <dt>Diesel</dt><dd>{Number(model.litresPer100Km.toFixed(1))} l for 100 km</dd>
+            <dt>Upkeep</dt><dd>{exactMoney(model.upkeepPerKm * 1000)} for 1,000 km</dd>
+          </dl>
+          <ul className="pros">
+            {next && <li className="is-own"><TruckSign number={own.number} type={own.type} />{next}</li>}
+            {factsOf(model, all).map(({ isGood, text }) => <li key={text} className={isGood ? 'is-good' : undefined}><Icon name={isGood ? 'done' : 'out'} />{text}</li>)}
+          </ul>
+          <fieldset className="ways" disabled={isBusy}>
+            <legend>How do you want to pay?</legend>
+            <label>
+              <input type="radio" name="how" checked={how === 'buy'} onChange={() => choose('buy')} />
+              <span><b>Buy it for {money(price)}</b>It is yours. {valueAfterYear === undefined ? 'You can sell it later, for less than you paid.' : `After a game year, in ${about(realTime(gameYear, speed))}, selling it still pays about ${money(valueAfterYear)}.`}</span>
+            </label>
+            {lease && (
+              <label>
+                <input type="radio" name="how" checked={how === 'lease'} onChange={() => choose('lease')} />
+                <span><b>Lease it for {money(lease.payment)} every {lease.everyDays} game days</b>
+                  That is every {about(realTime(lease.everyDays, speed))} of real time. The deposit of {money(lease.deposit)} comes back when you give the vehicle back.</span>
+              </label>
+            )}
+          </fieldset>
+          {how === 'lease' && <p className="hint">{leaseText(model, speed)}</p>}
+          <div className="fields">
+            <label htmlFor={nameId}>Its name</label>
+            <div className="with-button">
+              <input id={nameId} value={name} maxLength={longestName} required autoComplete="off" disabled={isBusy} onChange={(e) => { setName(e.target.value); clear(); }} />
+              <button type="button" className="plain" disabled={isBusy} onClick={() => { setName(nextName(taken, name)); clear(); }}>Another idea</button>
+            </div>
+          </div>
+          <p className="hint">
+            It stands in your home city at once.{' '}
+            {crew.data && (free.length > 0 ? `${free.map((d) => d.name).join(' and ')} can drive it.` : 'Nobody is free to drive it yet, so you also need a driver.')}
+          </p>
+        </div>
+      </div>
+      <div className="actions">
+        <Failed failure={failure} />
+        {!isUnclear && lacks > 0 && <p className="notice">You need {money(Math.ceil(lacks / 100) * 100)} more.{how === 'buy' && lease && missing(dueNow(model, 'lease'), balance) === 0 && ' But you have enough to lease it.'}</p>}
+        <div className="result">
+          {isUnclear ? <p><span>It is paid only once</span>{money(due)}</p> : <Bill what={how === 'buy' ? 'Price' : 'Deposit and first payment'} price={due} balance={balance} />}
+          <button type="submit" className="action" aria-disabled={isBusy || !canAgree}>{isBusy ? 'One moment…' : isUnclear ? 'Try again' : `${how === 'buy' ? 'Buy' : 'Lease'} ${name.trim() || 'it'}`}</button>
+        </div>
+      </div>
+    </form>
+  );
+}

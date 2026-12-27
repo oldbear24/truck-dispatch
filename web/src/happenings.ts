@@ -1,8 +1,11 @@
 // What the messages say about the player's vehicles.
-import type { Order, Trip, TripReport, TripSummary, Truck } from './api';
+import type { Driver, How, Offered, Order, Trip, TripReport, TripSummary, Truck } from './api';
 import { isAtLoad, placeOf } from './fleet';
 import { money, roundChange } from './format';
 import type { Message } from './Messages';
+import { isWithoutDriver } from './people/crew';
+import { dueNow } from './shop/words';
+import { typeName } from './vehicles';
 import { type Names, loadEnds, standsAt, tripEnds } from './names';
 
 type Text = Omit<Message, 'id'>;
@@ -51,4 +54,35 @@ export function orderedText(order: Order, truck: Truck, isNext: boolean, names: 
 
 export function cancelledText({ id, name, next }: Truck, names: Names): Text {
   return { truck: id, title: `${name} has no next load now`, detail: `The load to ${tripEnds(names, next!).to.name} is back on the market if its offer is still open.` };
+}
+
+/** What the player should do with somebody who has nothing to drive. */
+const giveWork = (driver: { id: number }, fleet: Truck[]): Text['links'] =>
+  [{ text: fleet.some((t) => isWithoutDriver(t)) ? 'Choose a vehicle' : 'Get another vehicle', to: fleet.some((t) => isWithoutDriver(t)) ? { panel: 'people', driver: driver.id } : { panel: 'trucks', isDealer: true } }];
+
+export function hiredText(driver: { id: number; name: string }, fleet: Truck[]): Text {
+  return { truck: 0, title: `${driver.name} works for you now`, detail: 'And already likes the dog.', links: giveWork(driver, fleet) };
+}
+
+export const dismissedText = ({ name }: Pick<Driver, 'name'>): Text => ({ truck: 0, title: `${name} has left`, detail: 'With a handshake, and a last coffee.' });
+
+/** @param how What the player has agreed to pay. */
+export function newVehicleText({ id, name }: { id: number; name: string }, { type, price, lease }: Pick<Offered, 'type' | 'price' | 'lease'>, how: How): Text {
+  const isLease = how === 'lease' && lease !== null;
+  return {
+    truck: id, title: `${name} is ${isLease ? 'here' : 'yours'}`, amount: roundChange(-dueNow({ price, lease }, how)),
+    detail: `The ${type} stands in your home city. ${isLease ? 'You get the deposit back when you give it back. ' : ''}Now it needs a driver.`,
+  };
+}
+
+export function goneText({ id, name, type, number }: Truck, how: 'sold' | 'returned', amount: number): Text {
+  return { truck: id, title: `${name} is ${how === 'sold' ? 'sold' : 'back at the dealer'}`, amount: roundChange(amount), detail: `${typeName[type]} ${number} has left your yard.` };
+}
+
+export const dressedText = ({ id }: Truck, name: string, price: number): Text =>
+  ({ truck: id, title: `${name} looks new`, ...(price > 0 && { amount: roundChange(-price) }), detail: 'Everybody on the road can see it now.' });
+
+export function assignedText({ id, name }: Truck, driver: Pick<Driver, 'name' | 'isOwner'> | null): Text {
+  if (!driver) return { truck: id, title: `${name} has no driver now`, detail: 'It waits until you choose somebody.' };
+  return { truck: id, title: `${driver.isOwner ? 'You drive' : `${driver.name} drives`} ${name} now`, detail: 'The way there by train takes a while.' };
 }

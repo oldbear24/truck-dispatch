@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Freight, NextLoad, Place, Segment, Trip, Truck } from './api';
 import type { Names } from './names';
-import { approachText, findText, fitText, loadText, stageText, standsText, truckState, whereNext } from './text';
+import { approachText, findText, fitText, loadText, stageText, standsText, truckState, whenReady, whereNext } from './text';
 
 const cityName = (id: string) => ({ hamburg: 'Hamburg', kiel: 'Kiel' })[id]!;
 const places = [
@@ -83,5 +83,20 @@ describe('a van', () => {
 
   it('has its own loads to find', () => {
     expect([findText(5, 'van', 'Kiel'), findText(1, 'truck', 'Kiel'), findText(0, 'van', 'Kiel')]).toEqual(['Choose from 5 van loads in Kiel', 'Choose from 1 truck load in Kiel', 'Find van loads in Kiel']);
+  });
+});
+
+describe('a vehicle and its driver', () => {
+  const own = { ...parked('port'), own: {}, driver: { id: 1, name: 'Marta', readyAt: 5_000 } } as unknown as Truck;
+
+  it('is ready when the driver is there', () => {
+    expect(whenReady(own, 6_000)).toBe('Ready');
+    expect(whenReady(own, 1_000)).toMatch(/\d\d:\d\d$/);
+    expect(whenReady({ ...own, driver: null }, 0)).toBe('No driver');
+  });
+
+  it('says that nobody drives it, but not about those of others', () => {
+    expect(truckState({ ...own, driver: null }, 0, names)).toMatch(/, without a driver$/);
+    expect(truckState({ ...own, own: null, driver: null }, 0, names)).not.toContain('driver');
   });
 });

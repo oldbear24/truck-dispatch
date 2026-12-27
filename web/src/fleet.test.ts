@@ -148,3 +148,19 @@ describe('the suggested truck', () => {
     expect(best()).toBeUndefined();
   });
 });
+
+describe('a vehicle without a driver', () => {
+  const alone = { ...parked(1, 'prague'), own: {}, driver: null } as Truck;
+
+  it('cannot take a load, but one with a driver can', () => {
+    expect(fitOf(alone, { freight: offer(1, 'prague') })).toEqual({ kind: 'noDriver' });
+    expect(fitOf(alone, { to: 'berlin' })).toEqual({ kind: 'noDriver' });
+    expect(fitOf({ ...alone, driver: { id: 1, name: 'Marta', readyAt: 0 } }, { to: 'berlin' })).toEqual({ kind: 'now' });
+    expect(canTake({ kind: 'noDriver' })).toBe(false);
+  });
+
+  it('is proposed only when no other one can go', () => {
+    const other = { ...parked(2, 'brno'), own: {}, driver: { id: 1, name: 'Marta', readyAt: 0 } } as Truck;
+    expect(bestTruck([alone, other], { freight: offer(1, 'prague') })!.id).toBe(2);
+  });
+});

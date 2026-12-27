@@ -9,7 +9,8 @@ import { Balance } from './Balance';
 import { Bar } from './Bar';
 import { useNames } from './cities';
 import { GameClock } from './GameClock';
-import { arrivedText, cancelledText, isFirstDelivery, orderedText } from './happenings';
+import { arrivedText, assignedText, cancelledText, dismissedText, dressedText, goneText, hiredText, isFirstDelivery, newVehicleText, orderedText } from './happenings';
+import { forgetDecisions } from './hooks/useDecision';
 import { useKeys } from './hooks/useKeys';
 import { useLive } from './hooks/useLive';
 import { useMarket } from './hooks/useMarket';
@@ -17,6 +18,7 @@ import { useMedia } from './hooks/useMedia';
 import { useMessages } from './hooks/useMessages';
 import { useNews } from './hooks/useNews';
 import { useNotebook } from './hooks/useNotebook';
+import { usePeople } from './hooks/usePeople';
 import { Messages } from './Messages';
 import { currentAddress, go, leave, useAddress } from './navigation';
 import { useServerNews } from './news/useServerNews';
@@ -28,6 +30,7 @@ import { MapPanel } from './panels/MapPanel';
 import { Notebook } from './panels/Notebook';
 import { Trips } from './panels/Trips';
 import { Trucks } from './panels/Trucks';
+import { People } from './people/People';
 import { forgetDevice } from './phone/push';
 import { UpdateOffer } from './phone/UpdateOffer';
 import { useAway } from './phone/useAway';
@@ -51,6 +54,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   useFocus(address);
   useEffect(() => { document.title = `${panelName[panel]} – Truck Dispatch`; }, [panel]);
   useEffect(() => () => { document.title = 'Truck Dispatch'; }, []);
+  useEffect(() => forgetDecisions, []);
 
   // What the server tells
   const { messages, say, drop } = useMessages();
@@ -66,9 +70,10 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     const isFirstEver = isPaid && isFirstDelivery(await getTrips().catch(() => []), trip.id);
     say(arrivedText({ trip, truck, report, isFirst, isFirstEver }, names));
   };
-  const { trucks, fleet, balance, unreadLetters, isOnline, now, tick } = useLive({ world, companyId: me.company.id, onArrival, onSignedOut: () => onLeave('ended') });
+  const { trucks, fleet, drop: dropVehicle, balance, unreadLetters, isOnline, now, tick } = useLive({ world, companyId: me.company.id, onArrival, onSignedOut: () => onLeave('ended') });
   const market = useMarket(fleet, tick);
   const notebook = useNotebook(fleet);
+  const crew = usePeople(fleet);
   const serverNews = useServerNews(me.company.id, fleet);
   const absence = useAway();
   const time = gameTime(world, tick);
@@ -95,6 +100,16 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     }
   };
 
+  const onHired = (driver: { id: number; name: string }) => {
+    if (currentAddress().panel === 'people') leave({ panel: 'people', driver: driver.id });
+    say(hiredText(driver, fleet));
+  };
+  const onGone = (truck: Truck, how: 'sold' | 'returned', amount: number) => {
+    leave({ panel: 'trucks' });
+    dropVehicle(truck.id);
+    say(goneText(truck, how, amount));
+  };
+
   useKeys((e) => {
     const number = e.altKey && !e.ctrlKey ? /^Digit([1-9])$/.exec(e.code)?.[1] : undefined;
     const chosen = number && all[Number(number) - 1];
@@ -111,7 +126,12 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   if (panel === 'home' && !hasHome) setHasHome(true);
   const content: Partial<Record<PanelId, ReactNode>> = {
     freight: <Freight address={address} market={market} notes={notebook.notes} cities={world.cities} fleet={fleet} speed={world.speed} onDone={onDone} />,
-    trucks: <Trucks fleet={fleet} market={market} chosen={address.truck} isPhone={isPhone} speed={world.speed} now={tick} onCancelNext={cancel} />,
+    trucks: <Trucks fleet={fleet} market={market} address={address} isPhone={isPhone} balance={balance} crew={crew} speed={world.speed} now={tick} onCancelNext={cancel} onGone={onGone}
+      onNew={(vehicle, model, how) => { leave({ panel: 'trucks', truck: vehicle.id }); say(newVehicleText(vehicle, model, how)); }}
+      onDressed={(truck, name, price) => { leave({ panel: 'trucks', truck: truck.id }); say(dressedText(truck, name, price)); }}
+      onDriver={(truck, driver) => say(assignedText(truck, driver))} />,
+    people: <People chosen={address.driver} isInterview={address.isInterview === true} isPhone={isPhone} crew={crew} fleet={fleet} balance={balance} speed={world.speed} now={tick}
+      onHired={onHired} onAssigned={(driver, truck) => say(assignedText(truck, driver))} onDismissed={(driver) => { leave({ panel: 'people' }); crew.reload(); say(dismissedText(driver)); }} />,
     trips: <Trips chosen={address.trip} isPhone={isPhone} balance={balance} speed={world.speed} />,
     bank: <Bank balance={balance} />,
     notebook: <Notebook notebook={notebook} chosen={address.city} isPhone={isPhone} cities={world.cities} market={market} fleet={fleet} />,
@@ -165,6 +185,8 @@ function useFocus(address: Address) {
     if (choice === null && active?.closest('.map-tools')) return;
     const panel = document.querySelector<HTMLElement>(`[data-panel="${address.panel}"]`);
     const goal = choice !== null ? '.details' : before.panel === address.panel ? `[data-choice="${left}"]` : null;
-    ((goal && panel?.querySelector<HTMLElement>(goal)) || panel)?.focus({ preventScroll: choice !== null || goal === null });
+    // On a phone the list of models covers the details.
+    const found = goal && panel?.querySelector<HTMLElement>(goal);
+    (found && found.getClientRects().length > 0 ? found : panel)?.focus({ preventScroll: choice !== null || goal === null });
   }, [address]);
 }

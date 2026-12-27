@@ -5,13 +5,14 @@ import { clock, kilometres, plural } from './format';
 import { goodsText } from './freight';
 import { type Drive, isFetching } from './legs';
 import { type Names, standsAt, tripEnds } from './names';
+import { isWithoutDriver } from './people/crew';
 import { stageAt } from './progress';
 import { typeName } from './vehicles';
 
 type PlaceName = (id: string | null) => string | null;
 
 export const panelName: Record<PanelId, string> = {
-  home: 'Home', freight: 'Freight', trucks: 'Vehicles', map: 'Map', trips: 'Trips', bank: 'Bank', notebook: 'Notebook', admin: 'Admin',
+  home: 'Home', freight: 'Freight', trucks: 'Vehicles', map: 'Map', people: 'People', trips: 'Trips', bank: 'Bank', notebook: 'Notebook', admin: 'Admin',
 };
 
 export const stageName: Record<StageKind, string> = { load: 'Loading', drive: 'Driving', break: 'Break', rest: 'Daily rest', unload: 'Unloading' };
@@ -38,11 +39,19 @@ export function stageText({ kind, leg }: Segment, legs: Drive[], placeName: Plac
 export const approachText = (approach: Drive, placeName: PlaceName) =>
   `First ${kilometres(approach.meters)} empty to ${placeName(approach.toPlace) ?? 'the load'}`;
 
-export function truckState({ cityId, placeId, trip }: Truck, now: number, names: Names): string {
-  if (!trip) return `Waits ${standsAt(names, cityId!, placeId).at}`;
+export function truckState(truck: Truck, now: number, names: Names): string {
+  const { cityId, placeId, trip } = truck;
+  if (!trip) return `Waits ${standsAt(names, cityId!, placeId).at}${isWithoutDriver(truck) ? ', without a driver' : ''}`;
   const goal = tripEnds(names, trip).to.name;
   if (isFetching(trip, now)) return `Fetching a load, to ${goal}`;
   return `${stageName[trip.segments[stageAt(trip.segments, now)]!.kind]}, to ${goal}`;
+}
+
+/** When a vehicle can go on, in one or two words. */
+export function whenReady(t: Truck, now: number): string {
+  if (t.trip) return clock(t.trip.arrivesAt);
+  if (isWithoutDriver(t)) return 'No driver';
+  return t.driver && t.driver.readyAt > now ? clock(t.driver.readyAt) : 'Ready';
 }
 
 /** Where in its city a truck without a trip stands. */
@@ -57,7 +66,7 @@ export function whereNext(truck: Truck, names: Names): string {
   const spot = standsAt(names, cityOf(truck)!, placeOf(truck)).at;
   const place = names.place(placeOf(truck));
   const detail = place && place.kind !== 'town' ? `, at ${place.name}` : '';
-  if (!trip) return `Ready ${spot}${detail}`;
+  if (!trip) return `${isWithoutDriver(truck) ? 'Without a driver' : 'Ready'} ${spot}${detail}`;
   return `Arrives ${spot}, ${clock(trip.arrivesAt)}${next ? `, and goes on to ${tripEnds(names, next).to.name}` : detail}`;
 }
 
@@ -71,6 +80,7 @@ export function fitText(fit: Fit, truck: Truck, order: Order, names: Names): str
   const spot = standsAt(names, cityOf(truck)!, placeOf(truck)).at;
   switch (fit.kind) {
     case 'now': return `Ready ${spot}${'to' in order ? '' : isAtLoad(truck, order) ? ', at the load' : ', but not at the load'}`;
+    case 'noDriver': return `Nobody drives it. It waits ${spot}`;
     case 'next': return `Arrives ${truck.trip ? tripEnds(names, truck.trip).to.at : spot}, ${clock(fit.at)}`;
     case 'away': return `Waits in ${cityName(fit.city)}`;
     case 'elsewhere': return `Drives to ${cityName(fit.city)}`;

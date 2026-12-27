@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Freight, Leg, NextLoad, Place, Trip, TripReport, TripSummary, Truck } from './api';
-import { arrivedText, cancelledText, isFirstDelivery, orderedText } from './happenings';
+import { arrivedText, assignedText, dressedText, goneText, hiredText, newVehicleText, cancelledText, isFirstDelivery, orderedText } from './happenings';
 import type { Names } from './names';
 
 const places = [
@@ -68,5 +68,28 @@ describe('the message about an order', () => {
   it('says what is cancelled', () => {
     const next = { from: 'prague', to: 'prague', legs: legs('kladno', 'malesice') } as NextLoad;
     expect(cancelledText({ ...flea, next }, names).detail).toContain('The load to Malešice is back');
+  });
+});
+
+describe('what happens with vehicles and people', () => {
+  const lease = { deposit: 1_100_000, payment: 60_000, everyDays: 7 };
+
+  it('tells what was paid or came in', () => {
+    expect(newVehicleText({ id: 5, name: 'Rosie' }, { type: 'truck', price: 4_800_000, lease }, 'buy')).toMatchObject({ title: 'Rosie is yours', amount: '−€48,000' });
+    expect(newVehicleText({ id: 5, name: 'Rosie' }, { type: 'truck', price: 4_800_000, lease }, 'lease')).toMatchObject({ title: 'Rosie is here', amount: '−€11,600' });
+    expect(goneText({ ...flea, number: 4 }, 'sold', 990_000)).toMatchObject({ title: 'Flea is sold', amount: '+€9,900', detail: 'Van 4 has left your yard.' });
+    expect(dressedText(flea, 'Flea', 0).amount).toBeUndefined();
+  });
+
+  it('has something to drive for somebody new, or says where to get it', () => {
+    const alone = { ...flea, own: {}, driver: null } as Truck;
+    expect(hiredText({ id: 7, name: 'Marta' }, [alone]).links).toEqual([{ text: 'Choose a vehicle', to: { panel: 'people', driver: 7 } }]);
+    expect(hiredText({ id: 7, name: 'Marta' }, []).links![0]!.to).toEqual({ panel: 'trucks', isDealer: true });
+  });
+
+  it('talks to the player and about the others', () => {
+    expect(assignedText(flea, { name: 'You', isOwner: true }).title).toBe('You drive Flea now');
+    expect(assignedText(flea, { name: 'Marta', isOwner: false }).title).toBe('Marta drives Flea now');
+    expect(assignedText(flea, null).title).toBe('Flea has no driver now');
   });
 });

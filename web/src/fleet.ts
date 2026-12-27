@@ -1,4 +1,5 @@
 import type { Freight, Order, Truck, VehicleType } from './api';
+import { isWithoutDriver } from './people/crew';
 
 /** The city where a truck stands, or where its trip ends. */
 export const cityOf = (t: Truck): string | null => t.cityId ?? t.trip?.to ?? null;
@@ -64,16 +65,20 @@ export type Fit =
   /** Empty trips cannot be booked ahead. */
   | { kind: 'onRoad'; until: number }
   | { kind: 'there' }
+  /** It stands where the load is, but nobody sits in it. */
+  | { kind: 'noDriver' }
   /** The load is for another type of vehicle. */
   | { kind: 'wrongType'; needs: VehicleType };
 
 export const canTake = (fit: Fit) => fit.kind === 'now' || fit.kind === 'next';
 
-export function fitOf({ type, cityId, trip, next }: Truck, order: Order): Fit {
+export function fitOf(truck: Truck, order: Order): Fit {
+  const { type, cityId, trip, next } = truck;
   if ('freight' in order && order.freight.vehicle !== type) return { kind: 'wrongType', needs: order.freight.vehicle };
   if (!trip) {
     const start = 'freight' in order ? order.freight.from : cityId;
     if ('to' in order && order.to === cityId) return { kind: 'there' };
+    if (isWithoutDriver(truck)) return { kind: 'noDriver' };
     return start === cityId ? { kind: 'now' } : { kind: 'away', city: cityId! };
   }
   if ('to' in order) return { kind: 'onRoad', until: trip.arrivesAt };
@@ -81,7 +86,7 @@ export function fitOf({ type, cityId, trip, next }: Truck, order: Order): Fit {
   return trip.to === order.freight.from ? { kind: 'next', at: trip.arrivesAt } : { kind: 'elsewhere', city: trip.to };
 }
 
-const ranks: Fit['kind'][] = ['now', 'next', 'away', 'elsewhere', 'onRoad', 'taken', 'there', 'wrongType'];
+const ranks: Fit['kind'][] = ['now', 'next', 'away', 'elsewhere', 'onRoad', 'taken', 'noDriver', 'there', 'wrongType'];
 
 /** Whether a truck stands, or will stand, exactly where a load waits, so that it does not have to drive there first. */
 export const isAtLoad = (t: Truck, order: Order) => 'freight' in order && placeOf(t) === order.freight.fromPlace;

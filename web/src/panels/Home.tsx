@@ -20,11 +20,13 @@ import { go } from '../navigation';
 import { NewsCard } from '../news/NewsCard';
 import type { ServerNews } from '../news/useServerNews';
 import { tripEnds } from '../names';
+import { isWithoutDriver } from '../people/crew';
 import { AwayCard } from '../phone/AwayCard';
 import { InstallCard } from '../phone/InstallCard';
 import { PushCard } from '../phone/PushCard';
 import type { Absence } from '../phone/useAway';
-import { findText, loadText, standsText, truckState } from '../text';
+import { findText, loadText, standsText, truckState, whenReady } from '../text';
+import { yardLook } from '../shop/vehicle';
 import { TruckSign, VehicleName } from '../TruckSign';
 import type { Free } from '../yard/framing';
 import { YardView } from '../yard/YardView';
@@ -70,7 +72,7 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, ...
   } : undefined, [size, covered, isPhone]);
   const { fleet, homeCity, almanac } = cards;
   const outside = useMemo(() => ({ season, ...regionOf(almanac, homeCity)?.today }), [season, almanac, homeCity]);
-  const trucks = useMemo(() => fleet.map((t) => ({ id: t.id, number: t.number, kind: t.type, name: t.name, isHome: t.cityId === homeCity })), [fleet, homeCity]);
+  const trucks = useMemo(() => fleet.map((t) => ({ id: t.id, number: t.number, kind: t.type, name: t.name, isHome: t.cityId === homeCity, look: yardLook(t) })), [fleet, homeCity]);
   return (
     <section ref={panel} className={isShown ? 'panel home' : 'panel home is-resting'} aria-label="Home" data-panel="home" tabIndex={-1}>
       <YardView gameTime={gameTime} trucks={trucks} free={free} isPaused={!isShown} outside={outside} isChristmas={almanac?.isChristmas} onSelectTruck={(truck) => go({ panel: 'trucks', truck })} />
@@ -127,12 +129,13 @@ function Cards({ me, serverNews, unreadLetters, absence, fleet, market, balance,
                 <Link to={{ panel: 'trucks', truck: t.id }} className="card-main">
                   <TruckSign number={t.number} type={t.type} />
                   <span className="called"><VehicleName vehicle={t} /></span>
-                  <span className="when">{t.trip ? clock(t.trip.arrivesAt) : 'Ready'}</span>
+                  <span className={isWithoutDriver(t) && !t.trip ? 'when is-bad' : 'when'}>{whenReady(t, now)}</span>
                   <span className="state">{truckState(t, now, names)}</span>
                   <span className="cargo">{t.trip ? loadText(t.trip) : standsText(t, placeName)}</span>
                   {t.trip && <Progress trip={t.trip} now={now} />}
                 </Link>
                 {t.next ? <p className="hint">Goes on to {tripEnds(names, t.next).to.name} by itself, at {clock(t.next.departsAt)}.</p>
+                  : isWithoutDriver(t) && !t.trip ? <Link to={{ panel: 'trucks', truck: t.id }} className="plain">Choose a driver</Link>
                   : <Link to={{ panel: 'freight', from: city, vehicle: t.type }} className={t.trip || step ? 'plain' : 'action'}>{findText(offers, t.type, cityName(city))}</Link>}
               </li>
             );

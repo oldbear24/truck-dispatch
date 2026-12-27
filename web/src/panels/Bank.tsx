@@ -7,7 +7,10 @@ import { useLoaded } from '../hooks/useLoaded';
 import { laneText } from '../names';
 import { Trouble } from './Trouble';
 
-const kindName: Record<Transaction['kind'], string> = { capital: 'Start capital', freight: 'Paid freight', trip_costs: 'Trip costs', correction: 'Correction by an admin' };
+const kindName: Record<Transaction['kind'], string> = {
+  capital: 'Start capital', freight: 'Paid freight', trip_costs: 'Trip costs', correction: 'Correction by an admin',
+  vehicle: 'Vehicle bought', sale: 'Vehicle sold', lease: 'Lease payment', deposit: 'Lease deposit', decoration: 'Parts and paint', advert: 'Job advert',
+};
 
 /** The bank account: what came in, what went out and what for. The live balance also tells when there is something new. */
 export function Bank({ balance }: { balance: number | null }) {
@@ -44,7 +47,7 @@ function Line({ transaction: t, isNew }: { transaction: Transaction; isNew: bool
   const names = useNames();
   return (
     <li className={isNew ? 'is-new' : undefined}>
-      <span className="what">{kindName[t.kind]}</span>
+      <span className="what">{t.kind === 'deposit' && t.amount > 0 ? 'Lease deposit back' : kindName[t.kind] ?? 'Something new'}</span>
       <span className="amount">{moneyChange(t.amount)}</span>
       {t.from && t.to && <span className="lane">{laneText(names, { from: t.from, to: t.to })}</span>}
       {t.reason && <span className="lane">Reason: {t.reason}</span>}

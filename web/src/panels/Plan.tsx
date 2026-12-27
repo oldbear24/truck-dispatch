@@ -173,6 +173,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
             {truck.name} is still on the road. This trip starts by itself {quote ? <>at <b>{clock(quote.departsAt)}</b></> : 'later'}, right after the {truck.type} arrives {truck.trip ? tripEnds(names, truck.trip).to.at : names.city(freight!.from)}. You do not have to be here.
           </p>
         )}
+        {fit.kind === 'now' && truck.driver && truck.driver.readyAt > Date.now() && <p className="by-itself">{truck.driver.name} can start at <b>{clock(truck.driver.readyAt)}</b>.</p>}
         <Approach legs={legs}>The load waits there. Nobody pays for this short drive, so the trip costs a little more.</Approach>
         <dl className="load">
           {freight && <><dt>Cargo</dt><dd>{goodsText(freight.cargo, freight.tonnes)}</dd></>}
@@ -225,11 +226,13 @@ function CannotTake({ fit, truck, freight, hasOthers, onPlan }: { fit: Fit; truc
     elsewhere: `${name} is on its way to another city, so it cannot pick up this load.`,
     onRoad: `${name} is on the road. Only paid loads can be booked ahead, not empty trips.`,
     there: `${name} is already in this city.`,
+    noDriver: `Nobody drives ${name}. Choose a driver first.`,
     wrongType: freight ? `${name} is a ${truck.type}, and this load is for a ${freight.vehicle}.` : '',
   };
   return (
     <div className="plan-facts empty">
-      <p>{reasons[fit.kind]}{hasOthers ? ` Choose ${fit.kind === 'wrongType' ? `a ${fit.needs}` : 'another vehicle'}.` : fit.kind === 'wrongType' && ` You do not have a ${fit.needs}.`}</p>
+      <p>{reasons[fit.kind]}{hasOthers ? ` ${fit.kind === 'noDriver' ? 'Or choose' : 'Choose'} ${fit.kind === 'wrongType' ? `a ${fit.needs}` : 'another vehicle'}.` : fit.kind === 'wrongType' && ` You do not have a ${fit.needs}.`}</p>
+      {fit.kind === 'noDriver' && <Link to={{ panel: 'trucks', truck: truck.id }} className="action">Choose a driver</Link>}
       {fit.kind === 'taken' && <Link to={{ panel: 'trucks', truck: truck.id }} className="plain">Show {truck.name}</Link>}
     </div>
   );
