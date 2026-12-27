@@ -204,7 +204,7 @@ export function CityLoads({ city, vehicle, title, market, held, sorting, notes, 
             const isGone = market.byCity.get(city)?.every((o) => o.id !== f.id) ?? false;
             // In one city, there is nothing in the notebook, but it matters where the vehicle stands.
             const near = isLocal(f) ? here.find((t) => placeOf(t) === f.fromPlace) : undefined;
-            const known = isLocal(f) ? near && `${near.name} ${near.trip ? 'arrives' : 'stands'} at this load`
+            const known = f.training ? 'Your grandfather promised them' : isLocal(f) ? near && `${near.name} ${near.trip ? 'arrives' : 'stands'} at this load`
               : notes && `${shortNote(notes.get(f.to))}${notes.has(f.to) ? ' there' : ''}`;
             const content = (
               <>
@@ -212,7 +212,7 @@ export function CityLoads({ city, vehicle, title, market, held, sorting, notes, 
                 <span className="far">{kilometres(f.meters)}</span>
                 <span className="pay">{money(f.reward)}</span>
                 <span className="cargo">{isGone ? 'No longer available' : goodsText(f.cargo, f.tonnes)}</span>
-                <span className="rate">{perKm(payPerKm(f))}</span>
+                <span className="rate">{!f.training && perKm(payPerKm(f))}</span>
                 <Lane load={f} />
                 {(known || !isLocal(f)) && <span className={near ? 'known is-near' : 'known'}>{known}</span>}
               </>

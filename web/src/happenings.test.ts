@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { Freight, Leg, NextLoad, Place, Trip, TripReport, Truck } from './api';
-import { arrivedText, cancelledText, orderedText } from './happenings';
+import type { Freight, Leg, NextLoad, Place, Trip, TripReport, TripSummary, Truck } from './api';
+import { arrivedText, cancelledText, isFirstDelivery, orderedText } from './happenings';
 import type { Names } from './names';
 
 const places = [
-  { id: 'malesice', name: 'Malešice warehouse district', kind: 'warehouse' }, { id: 'kladno', name: 'Kladno town centre', kind: 'town' }, { id: 'port', name: 'Ostuferhafen port', kind: 'port' },
+  { id: 'malesice', name: 'Malešice warehouse district', kind: 'warehouse' }, { id: 'kladno', name: 'Kladno town centre', kind: 'town' }, { id: 'novak', name: 'Mr. Novák', kind: 'customer' }, { id: 'port', name: 'Ostuferhafen port', kind: 'port' },
 ] as Place[];
 const names: Names = { city: (id) => ({ prague: 'Prague', kiel: 'Kiel' })[id]!, place: (id) => places.find((p) => p.id === id) };
 const legs = (fromPlace: string, toPlace: string) => [{ fromPlace, toPlace, routeId: 'a', meters: 1000, loaded: true }] as Leg[];
@@ -33,6 +33,26 @@ describe('the message about an arrival', () => {
     expect(text).toMatchObject({ title: 'Božena arrived in Kiel', detail: 'The truck goes on to Prague.' });
     expect(text.amount).toBeUndefined();
     expect(text.links).toHaveLength(1);
+  });
+});
+
+describe('the first delivery', () => {
+  const trip = (id: number, cargo: string | null) => ({ id, cargo }) as TripSummary;
+
+  it('happens once, and empty trips do not count', () => {
+    expect(isFirstDelivery([trip(7, 'boxes'), trip(3, null)], 7)).toBe(true);
+    expect(isFirstDelivery([trip(8, 'bread'), trip(7, 'boxes')], 8)).toBe(false);
+    expect(isFirstDelivery([trip(8, null)], 8)).toBe(false);
+    expect(isFirstDelivery([], 8)).toBe(false);
+  });
+
+  it('is a small party, for Mr. Novák and for everybody else', () => {
+    const toNovak = { ...toKladno, cargo: 'boxes', legs: legs('malesice', 'novak') };
+    const novak = arrivedText({ trip: toNovak, truck: { ...bozena, cityId: 'prague', placeId: 'novak' }, report: report(9_000), isFirst: false, isFirstEver: true }, names);
+    expect(novak).toMatchObject({ title: 'Your first delivery!', amount: '+€90', isParty: true });
+    expect(novak.detail).toBe('Mr. Novák has his boxes, and nobody asks which Tuesday it is. The truck is ready for the next load.');
+    expect(arrivedText({ trip: toKladno, truck: flea, report: null, isFirst: false, isFirstEver: true }, names).detail).toMatch(/^Flea delivered in Kladno\. /);
+    expect(arrivedText({ trip: toNovak, truck: bozena, report: null, isFirst: false }, names).title).toBe("Božena delivered at Mr. Novák's");
   });
 });
 

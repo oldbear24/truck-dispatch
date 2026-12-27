@@ -14,7 +14,7 @@ import type { Notes } from '../notebook';
 import { fitText } from '../text';
 import { TruckSign, VehicleName } from '../TruckSign';
 import { typeName } from '../vehicles';
-import { Breakdown, Due, resultName } from './Money';
+import { Breakdown, Due, isAnytime, resultName } from './Money';
 import { Seen } from './Notebook';
 import { Approach, Ends } from './Places';
 import { Tachograph } from './Tachograph';
@@ -184,7 +184,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
               <dt>Arrives</dt><dd>{clock(quote.arrivesAt)}</dd>
             </>
           )}
-          {freight && <><dt>Deliver by</dt><dd>{quote ? <Due dueAt={freight.dueAt} arrivesAt={quote.arrivesAt} /> : clock(freight.dueAt)}</dd></>}
+          {freight && <><dt>Deliver by</dt><dd>{quote ? <Due dueAt={freight.dueAt} arrivesAt={quote.arrivesAt} /> : isAnytime(freight.dueAt, Date.now()) ? 'No hurry' : clock(freight.dueAt)}</dd></>}
         </dl>
         {!quote && !error && <p className="hint" role="status">Planning the road…</p>}
         {instead.length > 0 && (

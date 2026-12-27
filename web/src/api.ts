@@ -13,7 +13,7 @@ export interface City {
 }
 
 /** What a place is made for. There is a symbol for each kind, see Icon.tsx. */
-export type PlaceKind = 'port' | 'rail' | 'industrial' | 'warehouse' | 'market' | 'town';
+export type PlaceKind = 'port' | 'rail' | 'industrial' | 'warehouse' | 'market' | 'town' | 'customer';
 
 /** Where vehicles load and unload. */
 export interface Place {
@@ -140,6 +140,8 @@ export interface Freight {
   id: number;
   /** No other type can take it. */
   vehicle: VehicleType;
+  /** The first trip of a new company. Nobody else sees it. */
+  training?: boolean;
   from: string;
   to: string;
   fromPlace: string;
@@ -180,9 +182,9 @@ export interface TripSummary {
   truckName: string;
   from: string;
   to: string;
-  /** Not sent yet. Without them, a trip in one city can only be named after the city. */
-  fromPlace?: string | null;
-  toPlace?: string | null;
+  /** Without the short drive to the load. Null for a trip from before cities had places. */
+  fromPlace: string | null;
+  toPlace: string | null;
   /** Null when the truck drove empty. */
   cargo: string | null;
   tonnes: number | null;
@@ -319,6 +321,9 @@ interface LiveMessage {
   now: number;
   /** Of the player's own company. */
   balance: number;
+  /** The same. */
+  unreadLetters?: number;
+  /** Empty if only something else has changed. */
   trucks: Truck[];
 }
 
@@ -382,3 +387,17 @@ export interface News {
 
 /** What the player should read now, newest first. */
 export const getNews = () => request<News[]>('/api/news');
+
+/** Mirrors letters.go. */
+export interface Letter {
+  id: string;
+  at: number;
+  title: string;
+  /** Paragraphs with an empty line between them. */
+  text: string;
+  read: boolean;
+}
+
+/** What the company has received, the latest first. */
+export const getLetters = () => request<Letter[]>('/api/letters');
+export const readLetter = (id: string) => request<unknown>(`/api/letters/${id}/read`, {});

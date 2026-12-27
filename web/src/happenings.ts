@@ -1,5 +1,5 @@
 // What the messages say about the player's vehicles.
-import type { Order, Trip, TripReport, Truck } from './api';
+import type { Order, Trip, TripReport, TripSummary, Truck } from './api';
 import { isAtLoad, placeOf } from './fleet';
 import { money, roundChange } from './format';
 import type { Message } from './Messages';
@@ -7,16 +7,23 @@ import { type Names, loadEnds, standsAt, tripEnds } from './names';
 
 type Text = Omit<Message, 'id'>;
 
+/** Whether a trip that has just ended is the first one for which somebody paid the company. */
+export function isFirstDelivery(trips: TripSummary[], trip: number): boolean {
+  const paid = trips.filter((t) => t.cargo !== null);
+  return paid.length === 1 && paid[0]!.id === trip;
+}
+
 /** A trip is over. The report is missing if it could not be loaded. */
-export function arrivedText({ trip, truck, report, isFirst }: { trip: Trip; truck: Truck; report: TripReport | null; isFirst: boolean }, names: Names): Text {
+export function arrivedText({ trip, truck, report, isFirst, isFirstEver = false }: { trip: Trip; truck: Truck; report: TripReport | null; isFirst: boolean; isFirstEver?: boolean }, names: Names): Text {
   const { id, name, type } = truck;
   const city = names.city(trip.to);
   const goal = tripEnds(names, trip).to;
   const place = names.place(placeOf(truck));
   const isPaid = trip.cargo !== null;
   return {
-    truck: id, title: `${name} ${isPaid ? 'delivered' : 'arrived'} ${goal.at}`, ...(report && { amount: roundChange(report.profit) }),
+    truck: id, title: isFirstEver ? 'Your first delivery!' : `${name} ${isPaid ? 'delivered' : 'arrived'} ${goal.at}`, ...(isFirstEver && { isParty: true }), ...(report && { amount: roundChange(report.profit) }),
     detail: [
+      isFirstEver && (place?.kind === 'customer' ? `${place.name} has his boxes, and nobody asks which Tuesday it is.` : `${name} delivered ${goal.at}.`),
       report?.late && `It was late, so the customer paid ${money(report.penalty)} less.`,
       isFirst && `First visit to ${city}. It is in your notebook now.`,
       truck.trip ? `The ${type} goes on to ${tripEnds(names, truck.trip).to.name}.`

@@ -1,12 +1,16 @@
 import { Activity, memo, useMemo, useRef, useState } from 'react';
 import { AccountCard, CodeHint } from '../account/NewCode';
-import { type Me, type Truck, getTrips } from '../api';
+import { type Letter, type Me, type Truck, getTrips } from '../api';
 import { useCityName, useNames, usePlaceName } from '../cities';
 import { cityOf } from '../fleet';
 import { clock } from '../format';
 import { useLoaded } from '../hooks/useLoaded';
 import type { Market } from '../hooks/useMarket';
 import { useSize } from '../hooks/useSize';
+import { FirstStepCard, LetterBox } from '../letters/LetterBox';
+import { firstLetter, firstStep, unreadOf } from '../letters/letters';
+import { Sheet } from '../letters/Sheet';
+import { useLetters } from '../letters/useLetters';
 import { Link } from '../Link';
 import { go } from '../navigation';
 import { NewsCard } from '../news/NewsCard';
@@ -23,6 +27,7 @@ import { Trouble } from './Trouble';
 interface CardsProps {
   me: Me;
   serverNews: ServerNews;
+  unreadLetters: number | null;
   fleet: Truck[];
   market: Market;
   /** From the live connection. A change means that a trip may have ended. */
@@ -65,17 +70,36 @@ export const Home = memo(function Home({ isShown, homeCity, isPhone, gameTime, .
 const latest = 5;
 
 /** What the vehicles do and what they need, and what happened lately. Each line leads to its panel. */
-function Cards({ me, serverNews, fleet, market, balance, now }: CardsProps) {
+function Cards({ me, serverNews, unreadLetters, fleet, market, balance, now }: CardsProps) {
   const [hasCode, setHasCode] = useState(me.hasRecoveryCode);
   const onNewCode = () => setHasCode(true);
   const cityName = useCityName();
   const names = useNames();
   const placeName = usePlaceName();
   const { data: trips, error, reload } = useLoaded(getTrips, balance);
+  const { letters, markRead } = useLetters(unreadLetters);
+  const [openId, setOpenId] = useState<string | null>(null);
+  // Until the first trip is over, only one thing on this page asks for a click.
+  const step = trips && firstStep({ letters, hasTrips: trips.length > 0, offers: [...market.byCity.values()].flat(), fleet });
+  const open = letters.find((l) => l.id === openId);
+  const openLetter = (l: Letter) => {
+    setOpenId(l.id);
+    markRead(l);
+  };
+  const closeLetter = () => {
+    setOpenId(null);
+    // The envelope has moved to the letters that were read, so the browser may not find the way back.
+    requestAnimationFrame(() => { if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-panel="home"]')?.focus(); });
+  };
+  const box = letters.length > 0 && !step && <LetterBox letters={letters} onOpen={openLetter} />;
+  const hasNew = unreadOf(letters).length > 0;
   return (
     <>
+      {open && <Sheet letter={open} training={step?.kind === 'training' ? step.load : undefined} onClose={closeLetter} />}
+      {step && <FirstStepCard step={step} first={letters.find((l) => l.id === firstLetter)} onOpen={openLetter} />}
       <NewsCard news={serverNews} />
       {!hasCode && <CodeHint me={me} onNew={onNewCode} />}
+      {hasNew && box}
       <section className="card">
         <h2>Your vehicles</h2>
         <ul>
@@ -93,7 +117,7 @@ function Cards({ me, serverNews, fleet, market, balance, now }: CardsProps) {
                   {t.trip && <Progress trip={t.trip} now={now} />}
                 </Link>
                 {t.next ? <p className="hint">Goes on to {tripEnds(names, t.next).to.name} by itself, at {clock(t.next.departsAt)}.</p>
-                  : <Link to={{ panel: 'freight', from: city, vehicle: t.type }} className={t.trip ? 'plain' : 'action'}>{findText(offers, t.type, cityName(city))}</Link>}
+                  : <Link to={{ panel: 'freight', from: city, vehicle: t.type }} className={t.trip || step ? 'plain' : 'action'}>{findText(offers, t.type, cityName(city))}</Link>}
               </li>
             );
           })}
@@ -110,6 +134,7 @@ function Cards({ me, serverNews, fleet, market, balance, now }: CardsProps) {
           </>
         )}
       </section>
+      {!hasNew && box}
       <AccountCard me={me} hasCode={hasCode} onNew={onNewCode} />
     </>
   );

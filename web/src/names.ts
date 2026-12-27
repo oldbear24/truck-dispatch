@@ -12,7 +12,10 @@ export interface Names {
 export interface Spot { name: string; at: string }
 
 const inside = (name: string): Spot => ({ name, at: `in ${name}` });
-const spotOf = ({ name, kind }: Place): Spot => (kind === 'town' ? inside(shortPlaceName(name)) : { name: shortPlaceName(name), at: `at ${name}` });
+function spotOf({ name, kind }: Place): Spot {
+  if (kind === 'town') return inside(shortPlaceName(name));
+  return kind === 'customer' ? { name, at: `at ${name}'s` } : { name: shortPlaceName(name), at: `at ${name}` };
+}
 
 /** Where a vehicle stands. A small town has its own name, although its loads are on the market of the city. */
 export function standsAt(names: Names, city: string, placeId: string | null): Spot {
