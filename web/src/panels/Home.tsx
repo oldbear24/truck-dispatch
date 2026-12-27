@@ -8,8 +8,10 @@ import type { Market } from '../hooks/useMarket';
 import { useSize } from '../hooks/useSize';
 import { Link } from '../Link';
 import { go } from '../navigation';
+import { AwayCard } from '../phone/AwayCard';
 import { InstallCard } from '../phone/InstallCard';
 import { PushCard } from '../phone/PushCard';
+import type { Absence } from '../phone/useAway';
 import { loadText, standsText, truckState } from '../text';
 import { TruckSign } from '../TruckSign';
 import type { Free } from '../yard/framing';
@@ -19,6 +21,7 @@ import { TripLine } from './Trips';
 import { Trouble } from './Trouble';
 
 interface CardsProps {
+  absence: Absence;
   fleet: Truck[];
   market: Market;
   /** From the live connection. A change means that a trip may have ended. */
@@ -61,12 +64,13 @@ export const Home = memo(function Home({ isShown, homeCity, isPhone, gameTime, .
 const latest = 5;
 
 /** What the trucks do and what they need, and what happened lately. Each line leads to its panel. */
-function Cards({ fleet, market, balance, now }: CardsProps) {
+function Cards({ absence, fleet, market, balance, now }: CardsProps) {
   const cityName = useCityName();
   const placeName = usePlaceName();
   const { data: trips, error, reload } = useLoaded(getTrips, balance);
   return (
     <>
+      <AwayCard absence={absence} fleet={fleet} />
       <section className="card">
         <h2>Your trucks</h2>
         <ul>

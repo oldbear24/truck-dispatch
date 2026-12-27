@@ -66,6 +66,8 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/finance", s.signedIn(s.finance))
 	mux.HandleFunc("GET /api/live", s.signedIn(s.live))
 	mux.HandleFunc("GET /api/news", s.signedIn(s.news))
+	mux.HandleFunc("POST /api/here", s.signedIn(s.here))
+	mux.HandleFunc("DELETE /api/away/{until}", s.signedIn(s.putAway))
 	s.addPush(mux, g)
 	// Also without the slash, where the redirect would show that there is a panel.
 	mux.Handle("/api/admin", s.adminSite())

@@ -27,6 +27,7 @@ import { Trips } from './panels/Trips';
 import { Trucks } from './panels/Trucks';
 import { forgetDevice } from './phone/push';
 import { UpdateOffer } from './phone/UpdateOffer';
+import { useAway } from './phone/useAway';
 import { gameTime } from './progress';
 import { panelName } from './text';
 
@@ -74,6 +75,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: ()
   const { trucks, fleet, balance, isOnline, now, tick } = useLive({ world, companyId: me.company.id, onArrival, onSignedOut: onLeave });
   const market = useMarket(fleet, tick);
   const notebook = useNotebook(fleet);
+  const absence = useAway();
 
   const onDone = (order: Order, truck: Truck, isNext: boolean) => {
     const { id, number } = truck;
@@ -137,7 +139,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: ()
             isPhone={isPhone} now={now} tick={tick} />
         )}
         {hasHome && (
-          <Home isShown={panel === 'home'} homeCity={me.company.homeCity} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} />
+          <Home isShown={panel === 'home'} homeCity={me.company.homeCity} absence={absence} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} />
         )}
         {panels.map((id) => id in content && <Resting key={id} isShown={id === panel}>{content[id]}</Resting>)}
         <div className="strip">
