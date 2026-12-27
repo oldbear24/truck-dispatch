@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Starts a company, delivers freight from Hamburg to Kiel through a running
-# compose setup, restarts the game server on the way, and checks the payment.
+# compose setup, and a booked load back to Hamburg right after it. Restarts the
+# game server on the way, and checks the payments.
 set -euo pipefail
 
 url=http://localhost:8080
@@ -27,10 +28,10 @@ done
 echo "$offers offers in Hamburg"
 [ "$offers" -gt 0 ] || fail "no freight on the market"
 
-# A fixed offer, because the market is random.
-freight=$(query "INSERT INTO freight (from_city, to_city, cargo, tonnes, reward, meters, expires_at, due_at)
-  VALUES ('hamburg', 'kiel', 'steel', 24, 50000, 95000, now() + interval '1 hour', now() + interval '1 day') RETURNING id" | head -n 1)
-order="\"truckId\":$truck,\"freightId\":$freight"
+# Fixed offers, because the market is random.
+offer() { query "INSERT INTO freight (from_city, to_city, cargo, tonnes, reward, meters, expires_at, due_at)
+  VALUES ('$1', '$2', 'steel', 24, 50000, 95000, now() + interval '1 hour', now() + interval '1 day') RETURNING id" | head -n 1; }
+order="\"truckId\":$truck,\"freightId\":$(offer hamburg kiel)"
 quote=$(post /api/quotes "{$order}") || fail "quote: $quote"
 jq -c '{income, costs, profit}' <<<"$quote"
 jq -e '.income == 50000 and .profit == .income - ([.costs[]] | add) and .profit > 0' <<<"$quote" >/dev/null || fail "unexpected profit"
@@ -47,17 +48,25 @@ post /api/trips "{$order,\"key\":\"$key\"}" >/dev/null || fail "dispatch"
 post /api/trips "{$order,\"key\":\"$key\"}" >/dev/null || fail "repeated dispatch must be harmless"
 [ "$(query 'SELECT count(*) FROM trip')" = 1 ] || fail "expected exactly one trip"
 
+back="\"truckId\":$truck,\"freightId\":$(offer kiel hamburg)"
+next=$(post /api/quotes "{$back,\"next\":true}") || fail "quote for the next load: $next"
+jq -e --argjson first "$(jq .arrivesAt <<<"$quote")" '.from == "kiel" and .departsAt >= $first and .profit > 0' <<<"$next" >/dev/null || fail "unexpected plan for the next load"
+post /api/bookings "{$back,\"key\":\"${key%1}2\"}" >/dev/null || fail "booking"
+post /api/bookings "{$back,\"key\":\"${key%1}2\"}" >/dev/null || fail "repeated booking must be harmless"
+
 docker compose restart game
 [ "$(query "SELECT state FROM trip")" = active ] || fail "the trip ended before the restart, so this proves nothing"
-for _ in $(seq 60); do
-  if [ "$(query 'SELECT city_id FROM truck')" = kiel ]; then
+for _ in $(seq 100); do
+  if [ "$(query "SELECT count(*) FROM trip WHERE state = 'done'")" = 2 ]; then
+    [ "$(query 'SELECT city_id FROM truck')" = hamburg ] || fail "the truck is not back in Hamburg"
     [ "$(query "SELECT count(*) FROM game_event WHERE kind = 'segment_end' AND (done_at IS NULL OR attempts > 0)")" = 0 ] || fail "events are left over"
     get /api/me >/dev/null || fail "the session did not survive the restart"
     finance=$(get /api/finance)
     jq -c '[.balance, (.transactions[] | {kind, amount})]' <<<"$finance"
-    jq -e --argjson profit "$(jq .profit <<<"$quote")" '.balance == 1000000 + $profit and (.transactions | length) == 3' <<<"$finance" >/dev/null ||
-      fail "the trip was not paid as quoted"
-    echo "OK: the freight reached Kiel across a server restart and was paid"
+    jq -e --argjson profit "$(jq -s 'map(.profit) | add' <<<"$quote $next")" '.balance == 1000000 + $profit and (.transactions | length) == 5' <<<"$finance" >/dev/null ||
+      fail "the trips were not paid as quoted"
+    get /api/trips | jq -c '.[] | {from, to, profit, late}'
+    echo "OK: both loads were delivered across a server restart and paid"
     exit 0
   fi
   sleep 1
