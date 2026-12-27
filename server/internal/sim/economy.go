@@ -19,8 +19,8 @@ const StartCapital = 10_000 * Euro
 // trips are always allowed, so that nobody can get stuck.
 const Overdraft = 2_000 * Euro
 
-// Rates are the running costs of a vehicle. They become regional and depend on
-// its model in later milestones.
+// Rates are the running costs of a vehicle. The model and the driver change
+// them a little, see Crew.
 type Rates struct {
 	LitresPer100Km float64 `json:"litresPer100Km"`
 	FuelPerLitre   Money   `json:"fuelPerLitre"`
@@ -47,9 +47,16 @@ type TripCosts struct {
 
 func (c TripCosts) Total() Money { return c.Fuel + c.Tolls + c.Wages + c.Upkeep }
 
+// Factors change what a trip costs. 1 changes nothing.
+type Factors struct{ Fuel, Wages, Upkeep float64 }
+
 // CostOf returns what a trip costs. Drivers are paid for everything except
 // their daily rest.
 func CostOf(r Rates, meters int64, segments []Segment) TripCosts {
+	return costOf(r, Factors{1, 1, 1}, meters, segments)
+}
+
+func costOf(r Rates, f Factors, meters int64, segments []Segment) TripCosts {
 	km := float64(meters) / 1000
 	var paid time.Duration
 	for _, s := range segments {
@@ -58,10 +65,10 @@ func CostOf(r Rates, meters int64, segments []Segment) TripCosts {
 		}
 	}
 	return TripCosts{
-		Fuel:   cents(km / 100 * r.LitresPer100Km * float64(r.FuelPerLitre)),
+		Fuel:   cents(km / 100 * r.LitresPer100Km * float64(r.FuelPerLitre) * f.Fuel),
 		Tolls:  cents(km * float64(r.TollPerKm)),
-		Wages:  cents(paid.Hours() * float64(r.WagePerHour)),
-		Upkeep: cents(km * float64(r.UpkeepPerKm)),
+		Wages:  cents(paid.Hours() * float64(r.WagePerHour) * f.Wages),
+		Upkeep: cents(km * float64(r.UpkeepPerKm) * f.Upkeep),
 	}
 }
 
