@@ -17,7 +17,8 @@ Numbers marked *(tune)* are starting values for balancing, not final design.
 | First region | Central Europe, then all Europe, then other continents | Decided |
 | Project type | Hobby, non-commercial | Decided |
 | Backend | Game server in Go, PostgreSQL database | Decided |
-| World lifetime | One world that is never wiped. Seasons of three real months are milestones on the way. See 4.8 | Decided |
+| World lifetime | One world that is never wiped. Chapters of three real months are milestones on the way. See 4.8 | Decided |
+| Game year | Four real weeks: spring, summer, autumn and winter with one real week, 28 game days, each. See 4.10 | Decided |
 | Language | English only for now | Decided |
 | 3D style | Low-poly for depots and trucks, with the game Motor Town as the example. Own models only | Decided |
 | Truck brands | Fictional brands (real names and logos are trademarks) | **Proposed** |
@@ -208,7 +209,7 @@ A yard can grow by buying the land next to it, if it is free. A company can own 
   imbalances between them, so prices follow supply and demand per lane instead of being random.
 - **Choosing a load is the most frequent decision, so it must be a real one.** What matters most is where the truck
   ends up and what it can take from there. Risk (deadlines, weather) and moving prices come on top later.
-- **Every city has a character** that stays the same for at least a whole season: what it sends out, what it needs, how
+- **Every city has a character** that stays the same for at least a whole chapter: what it sends out, what it needs, how
   many loads it has and how well they pay. Loads to a city that is hard to leave pay more. The game does not explain
   this, players find out by driving there.
 - **Every world mixes its own secret characters,** because the code is public. Which cargo fits a city is known, such as
@@ -286,23 +287,22 @@ something goes wrong. The game must be fun for a small group, and also for one p
 - Protection: no direct sabotage, a sheltered new-player freight pool, and limits on transfers between
   companies to deter multi-accounting.
 
-### 4.8 Seasons are milestones
+### 4.8 Chapters are milestones
 
-If the game year becomes shorter (4.10), these three-month seasons are called chapters, and a chapter has three game years.
+A chapter is what earlier versions of this plan called a season. A season is now only a time of the year (4.10).
 
 - **Nothing is wiped.** Companies keep their money, trucks, drivers, yards and knowledge for good.
-- A season lasts three real months. At 4x that is one game year with every time of the year in it. It is a chapter
-  with goals and an end, and then the next one begins.
+- A chapter lasts three real months, which are three game years. It has goals and an end, and then the next one begins.
 - **Several titles instead of one winner:** biggest growth, most punctual (with a minimum number of trips), best
   neighbour, best specialist of each kind of freight, explorer with the most new roads, best newcomer in the first
   four weeks after starting, and the most beautiful truck, chosen by all players. Titles count only what happened in
-  this season, so an old and rich company does not win by itself.
-- **One shared goal:** the whole world works on a huge project for the season, such as a port or a railway terminal.
+  this chapter, so an old and rich company does not win by itself.
+- **One shared goal:** the whole world works on a huge project for the chapter, such as a port or a railway terminal.
   If it is finished in time, everybody gets a reward, and it stays on the map with the names of the companies.
 - **The last week is special:** a final report, all titles, pictures of the best trucks, and a new page in the story
   of every company that can be read years later.
 
-**Every company has its own milestones in each season**, which fit its size *(tune)*:
+**Every company has its own milestones in each chapter**, which fit its size *(tune)*:
 
 | Size | For example |
 |---|---|
@@ -316,7 +316,7 @@ It is not much money, so that rich companies do not get even further ahead.
 **New regions keep the world fresh.** When a country opens, nobody knows its cities, so new and old companies start
 there side by side.
 
-**With each new season a few cities change their character,** and the news announces it. For example, a new factory
+**With each new chapter a few cities change their character,** and the news announces it. For example, a new factory
 opens in Magdeburg and many good loads start there. So there is always something to discover, although nothing is wiped.
 
 ### 4.9 Coming back, goals and looks
@@ -334,13 +334,13 @@ opens in Magdeburg and many good loads start there. So there is always something
   counts up and the best moment gets a star. It is made in the browser from the stored trips.
 - **First goals** teach a new player the game: deliver a first freight, earn 2,000 EUR, get a second truck.
 - **Company colours and logo** show on trucks in 3D, in the depot and on the map.
-- **Achievements** of a season go on the results page that players keep.
+- **Achievements** of a chapter go on the results page that players keep.
 
 ### 4.10 The world around the companies
 
-- **Weather and time of the year** follow a short game year and change demand, prices, roads and events (decided).
-  Proposed: one real week is one time of the year with 28 game days, so four weeks are a whole game year, which is
-  shown instead of a real date.
+- **Weather and time of the year** follow a short game year and change demand, prices, roads and events. One
+  real week is one season with 28 game days, so four weeks are a whole game year. The game shows it instead of a real
+  date, for example "Winter, day 12".
 
   | | Weather | Wanted freight | What can happen |
   |---|---|---|---|
@@ -372,7 +372,7 @@ The admin can start any event and manage everything in the game.
 - **Events:** start, plan, change and stop any incident, shared event or world event, with place, strength and length.
 - **Players and companies:** search, new password, lock and unlock, rename, give or take money, move or repair trucks.
 - **Economy:** fuel price, tolls, freight pay and the other values marked *(tune)*, without a new release.
-- **World:** freight on the market, cities, news for all players, and the start of a new season.
+- **World:** freight on the market, cities, news for all players, and the start of a new chapter.
 - **Server:** version, map, router, waiting and failed timed events.
 
 Rules: only the server decides who is an admin. The name comes from a variable in Coolify, and it counts only for an
@@ -530,7 +530,7 @@ Each one ends with something playable or visible.
 |---|---|---|---|
 | 0 | Technical proof | Repo, map, Valhalla, segments, event worker | A truck drives Prague to Hamburg on real roads with legal breaks, and survives a server restart |
 | 1 | Core loop | Accounts, company, ledger, about 60 cities, spot loads, city characters, notebook, a van from the start, places to load and unload, training trip, story, buy or lease a truck with a first 3D view and company colours, hire driver, dispatch, get paid, trip report, installable app, notifications, summary, first goals, one panel at a time, record book, the week as a film, a yard that lives through the year, admin panel for players, money and freight | A stranger can play for a week without help |
-| 2 | Real dispatching | Timeline board, 12-tonne trucks, trailers, cargo classes, multi-stop, route options, incidents that the admin can also start, service trucks, simple wear and service, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, radio warnings, convoys, forbidden shortcuts, own road map, special jobs, postcards, ride along, the ghost truck, mail, calendar, widgets on Home, time of the year, first season with titles, shared goal and company milestones, achievements | Planning well clearly beats accepting the first offer |
+| 2 | Real dispatching | Timeline board, 12-tonne trucks, trailers, cargo classes, multi-stop, route options, incidents that the admin can also start, service trucks, simple wear and service, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, radio warnings, convoys, forbidden shortcuts, own road map, special jobs, postcards, ride along, the ghost truck, mail, calendar, widgets on Home, time of the year, first chapter with titles, shared goal and company milestones, achievements | Planning well clearly beats accepting the first offer |
 | 3 | Fleet and people | Wear and maintenance part by part, service book, maintenance rules, used truck ads with haggling, truck memories, help for other companies, weather on the map, driver skills, morale and life, parking for the night, rest-stop meetings, stolen truck hunt, barn finds, truck show, photo mode, weekly challenge, several players in one company, dispatcher automation | 20 trucks take no more time than 5 did |
 | 4 | Buildings | Plots, depots, workshops, warehouses, groupage, upgrades, the dog, drivers in 3D, sounds and radio | Depot location changes strategy |
 | 5 | Deep economy | Industry supply chains, tenders, contracts, regular customers, green transport, haulier of the month, insurance, credit, tax, NPC carriers and rivals with character, newspaper, shared events, big building projects, trade bans, strikes, fuel crises | Harness shows several viable strategies |
@@ -547,7 +547,7 @@ The balance harness starts in milestone 1 and grows with each system.
 |---|---|
 | Scope: four deep systems plus multiplayer | Basic version of the loop first, one system deepened per milestone |
 | Empty world at launch | NPC carriers and freight that does not depend on player count |
-| Early players become unbeatable, because nothing is wiped | Titles count only the current season, rising overhead for big companies, saturated routes pay less, a protected start for new players, new regions as fresh starts |
+| Early players become unbeatable, because nothing is wiped | Titles count only the current chapter, rising overhead for big companies, saturated routes pay less, a protected start for new players, new regions as fresh starts |
 | Tedium at scale | Automation is a core feature (milestone 3), not an extra |
 | Routing data size and build memory for Europe | Start with a few countries. Measure before renting a server |
 | Bots and multi-accounts | No click races, transfer limits, server-side rate limits |
@@ -560,7 +560,7 @@ project the credit is still required. Get the rest checked if the game ever beco
 
 ## 9. Open questions
 
-1. Weather (4.10): is one real week for each time of the year right?
+None at the moment.
 
 ## 10. Where things stand
 
