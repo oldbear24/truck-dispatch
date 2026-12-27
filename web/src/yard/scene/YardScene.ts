@@ -1,23 +1,25 @@
 import {
-  AmbientLight, DirectionalLight, Fog, HemisphereLight, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, PointLight, Scene, Vector3, WebGLRenderer,
+  AmbientLight, DirectionalLight, Fog, type Group, HemisphereLight, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, PointLight, Scene, Vector3, WebGLRenderer,
 } from 'three';
 import { sharpness } from '../device';
 import { cameraAt, type Frame, lens, type Size, target } from '../framing';
 import { idle } from '../idle';
 import { isNewLight, type Light } from '../light';
+import { isNewWeather, natureOf, type Season, type Weather } from '../outside';
 import { freeShapes } from '../models/kit';
-import { freeMaterials, setLamps } from '../models/materials';
+import { freeMaterials, setLamps, setWeather } from '../models/materials';
 import { createTown } from '../models/town';
 import { createYard } from '../models/yard';
 import type { Places } from '../places';
 import { type Bed, yard } from '../plan';
 import type { Models } from '../vehicle';
 import { Dog } from './dog';
+import { Falling } from './falling';
 import { createSky } from './sky';
 import { Vehicles } from './vehicles';
 
 /** Everything that decides how the yard looks. */
-export interface Picture { size: Size; frame: Frame; light: Light; places: Places; models: Models; bed: Bed }
+export interface Picture { size: Size; frame: Frame; light: Light; places: Places; models: Models; bed: Bed; season: Season | undefined; isChristmas: boolean; weather: Weather }
 
 /** Who stands still in the yard, and can be clicked. The dog has no bed while he walks around. */
 export interface Still { places: Places; bed: Bed | null }
@@ -54,6 +56,10 @@ export class YardScene {
   private fog = new Fog('#000');
   private vehicles: Vehicles;
   private dog: Dog;
+  private falling = new Falling();
+  /** The town and the yard, as they are in one season. */
+  private scenery: { town: Group; yard: Group; season: Season | undefined; isChristmas: boolean } | null = null;
+  private weather?: Weather;
   private still: Still = { places: new Map(), bed: 'blanket' };
   private level: 'full' | 'light';
   private size: Size = { width: 0, height: 0 };
@@ -69,11 +75,13 @@ export class YardScene {
   static async open(host: HTMLElement, options: Options, isGone: () => boolean): Promise<YardScene | null> {
     const yardScene = new YardScene(host, options);
     const { scene, renderer, camera, vehicles, dog } = yardScene;
-    const { places, models } = options.picture;
+    const { places, models, season, isChristmas } = options.picture;
+    const nature = natureOf(season);
+    let town: Group;
     const steps = [
-      () => scene.add(createTown()),
-      () => scene.add(createYard()),
-      () => scene.add(vehicles.group, dog.mesh),
+      () => { town = createTown(nature); },
+      () => yardScene.place({ town, yard: createYard(nature, isChristmas), season, isChristmas }),
+      () => scene.add(vehicles.group, dog.mesh, yardScene.falling.group),
       ...[...places.keys()].map((id) => () => vehicles.prepare(models.get(id)!)),
       () => yardScene.set(options.picture, false),
       () => renderer.compileAsync(scene, camera),
@@ -206,8 +214,13 @@ export class YardScene {
   }
 
   /** Returns true when a new picture is needed. */
-  private set({ size, frame, light, places, models, bed }: Picture, mayMove: boolean): boolean {
+  private set({ size, frame, light, places, models, bed, season, isChristmas, weather }: Picture, mayMove: boolean): boolean {
     let isChanged = false;
+    if (season !== this.scenery?.season || isChristmas !== this.scenery?.isChristmas) {
+      const nature = natureOf(season);
+      this.place({ town: createTown(nature), yard: createYard(nature, isChristmas), season, isChristmas });
+      isChanged = this.renderer.shadowMap.needsUpdate = true;
+    }
     if (size.width !== this.size.width || size.height !== this.size.height) {
       this.resize(size);
       isChanged = true;
@@ -218,19 +231,37 @@ export class YardScene {
       camera.position.set(...cameraAt(frame));
       camera.lookAt(...target);
       camera.aspect = size.width / size.height;
-      // The houses behind the yard stay clear, however far away the camera is.
-      this.fog.near = frame.distance + 40;
-      this.fog.far = frame.distance + 260;
       camera.setViewOffset(size.width, size.height, -frame.shift[0], -frame.shift[1], size.width, size.height);
       isChanged = true;
     }
-    if (!this.light || isNewLight(this.light, light)) {
+    const isWeatherNew = !this.weather || isNewWeather(this.weather, weather);
+    if (isWeatherNew) {
+      this.weather = weather;
+      this.falling.set(weather);
+    }
+    if (isWeatherNew || isChanged) {
+      // Without fog, the houses behind the yard stay clear, however far away the camera is.
+      this.fog.near = frame.distance + 40 - 75 * this.weather!.fog;
+      this.fog.far = frame.distance + 260 - 165 * this.weather!.fog;
+    }
+    if (isWeatherNew || !this.light || isNewLight(this.light, light)) {
       this.shine(light);
       isChanged = this.renderer.shadowMap.needsUpdate = true;
     }
+    if (this.vehicles.setChristmas(isChristmas)) isChanged = true;
     if (this.vehicles.setPlaces(places, models, mayMove)) isChanged = this.renderer.shadowMap.needsUpdate = true;
     if (this.dog.setBed(bed, mayMove)) isChanged = this.renderer.shadowMap.needsUpdate = true;
     return isChanged;
+  }
+
+  /** Puts the town and the yard of a season in the place of the old ones. */
+  private place(scenery: NonNullable<YardScene['scenery']>): void {
+    for (const old of this.scenery ? [this.scenery.town, this.scenery.yard] : []) {
+      old.removeFromParent();
+      freeShapes(old);
+    }
+    this.scenery = scenery;
+    this.scene.add(scenery.town, scenery.yard);
   }
 
   private resize(size: Size): void {
@@ -253,6 +284,7 @@ export class YardScene {
     fog.color.setRGB(...light.horizon, 'srgb');
     for (const lamp of this.lamps) lamp.intensity = 210 * light.lamps;
     setLamps(light.lamps);
+    setWeather(this.weather!.snow, this.weather!.rain, light.horizon);
   }
 
   private redraw(): void {

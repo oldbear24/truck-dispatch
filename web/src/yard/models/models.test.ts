@@ -1,6 +1,7 @@
 import { Box3, type Group, Mesh } from 'three';
 import { describe, expect, it } from 'vitest';
 import { resting } from '../dog';
+import { natureOf, type Season } from '../outside';
 import { sizes } from '../plan';
 import { bozena, flea, lookOf } from '../vehicle';
 import { createDog } from './dog';
@@ -15,7 +16,7 @@ const triangles = (model: Group) => body(model).geometry.getIndex()!.count / 3;
 const modern = lookOf({ number: 2 });
 const extras = { ...modern, spoiler: true, skirts: true, extraLights: true };
 const models = {
-  town: createTown(), yard: createYard(), tractor: createTractor(modern), trailer: createTrailer(modern),
+  town: createTown(natureOf()), yard: createYard(natureOf()), tractor: createTractor(modern), trailer: createTrailer(modern),
   old: createTractor(bozena), oldTrailer: createTrailer(bozena), decorated: createTractor(extras), decoratedTrailer: createTrailer(extras), van: createVan(flea),
 };
 const boxOf = (...parts: Mesh[]) => parts.reduce((box, part) => box.union(new Box3().setFromObject(part, true)), new Box3());
@@ -29,6 +30,12 @@ it('makes only numbers that can be drawn', () => {
 it('stays light with a full yard', () => {
   const { town, yard, tractor, trailer, van } = models;
   expect(triangles(town) + triangles(yard) + 4 * (triangles(tractor) + triangles(trailer)) + 2 * triangles(van)).toBeLessThan(52_000);
+});
+
+it.each(['spring', 'summer', 'autumn', 'winter'] satisfies Season[])('stays light in %s, also with Christmas lights', (season) => {
+  const [town, yard] = [createTown(natureOf(season)), createYard(natureOf(season), true)];
+  expect(triangles(town) + triangles(yard)).toBeLessThan(30_000);
+  for (const model of [town, yard]) expect(body(model).geometry.getAttribute('position').array.every(Number.isFinite)).toBe(true);
 });
 
 describe('vehicles stand on the ground and have the planned size', () => {

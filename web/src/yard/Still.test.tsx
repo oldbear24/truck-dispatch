@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { lightAt } from './light';
+import { type Season, type Weather, weatherOf } from './outside';
 import type { Bed } from './plan';
 import { Still, stillDog, stillOutline, stillSign } from './Still';
 import { bozena, modelsOf } from './vehicle';
@@ -27,6 +28,19 @@ it('draws the old truck, a new truck and a van differently', () => {
 
 it('puts the dog on his blanket or into his kennel', () => {
   expect(draw(23, [], 'kennel')).not.toBe(draw(23, [], 'blanket'));
+});
+
+it('shows the season, the weather and Christmas', () => {
+  const look = (season?: Season, weather: Partial<Weather> = {}, isChristmas = false) => renderToStaticMarkup(
+    <Still free={free} size={size} light={lightAt(13)} places={new Map([[1, 0], [3, 4]])} models={models} bed="blanket" season={season} weather={weatherOf(weather)} isChristmas={isChristmas} />,
+  );
+  const plain = look();
+  const pictures = [
+    plain, look('spring'), look('summer'), look('autumn'), look('winter'), look('winter', { snow: 1 }), look('winter', { snowfall: 1 }),
+    look('autumn', { rain: 1 }), look('autumn', { fog: 1 }), look('winter', {}, true),
+  ];
+  expect(new Set(pictures).size).toBe(pictures.length);
+  for (const picture of pictures) expect(picture).not.toMatch(/NaN|undefined/);
 });
 
 it('keeps all places, the dog and the signs beside each other in the free part', () => {

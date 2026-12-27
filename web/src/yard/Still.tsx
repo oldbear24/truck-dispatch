@@ -1,12 +1,13 @@
 import type { Free, Outline, Size, Spot } from './framing';
 import { css, type Light, type Rgb } from './light';
+import { natureOf, type Season, type Weather } from './outside';
 import type { Places } from './places';
 import { type Bed, type Kind, parking } from './plan';
 import type { Models, VehicleLook } from './vehicle';
 
 // The yard as a flat drawing, for devices without 3D. One unit is a metre, and y = 0 is the foot of the wall.
 
-interface Props { free: Free; size: Size; light: Light; places: Places; models: Models; bed: Bed }
+interface Props { free: Free; size: Size; light: Light; places: Places; models: Models; bed: Bed; season?: Season | undefined; isChristmas?: boolean; weather?: Weather }
 
 /** Width of the yard that has to be visible. */
 const wide = 36;
@@ -25,6 +26,13 @@ const placeX = (place: number, y: number) => lineX(parking[place]!.kind, parking
 const houses = Array.from({ length: 24 }, (_, i) => ({ i, x: (i - 12) * 8.5 + ((i * 3) % 4) * 0.4, width: 7.4 + ((i * 3) % 4) * 0.4, floors: 2 + (i % 2) }));
 const fronts = ['#e8d3b0', '#d9a58b', '#c9d3c0', '#e6e0d4', '#c98f74', '#b9c8d6', '#ecd9a8'];
 const roofs = ['#a5523c', '#8c4a3a', '#6b5a55', '#b0603f'];
+
+const dry: Weather = { snow: 0, snowfall: 0, rain: 0, fog: 0 };
+const bulbs = ['#ff4d3d', '#ffc23d', '#4fc26b', '#4a9dff', '#ff8ad0'];
+const white = '#e6edf6';
+const { leaves } = natureOf('autumn');
+/** Numbers from 0 to 1 that look random and are the same every time. */
+const spread = (i: number, step: number) => (i * step) % 1;
 
 /** Pixels per metre, and where the foot of the wall is on the screen. */
 function placing({ left, top, right, bottom }: Free) {
@@ -55,9 +63,12 @@ export function stillSign(free: Free, kind: Kind): Spot {
   return [x + lineX(kind, (rows[kind].count - 1) / 2, front) * scale, y + (front + 1.2) * scale];
 }
 
-export function Still({ free, size, light, places, models, bed }: Props) {
+export function Still({ free, size, light, places, models, bed, season, isChristmas = false, weather = dry }: Props) {
   const { scale, x, y } = placing(free);
+  const { snow, snowfall, rain, fog } = weather;
   const lit = (colour: string) => shade(colour, light);
+  /** A surface that looks up, with the snow or the rain on it. */
+  const open = (colour: string) => shade(mixHex(mixHex(colour, '#1c242c', rain * 0.35), white, snow * 0.9), light);
   const lamp = light.lamps;
   const [far, low] = [size.width / scale + 40, size.height / scale + 40];
   return (
@@ -67,7 +78,7 @@ export function Still({ free, size, light, places, models, bed }: Props) {
           const h = floors * 2.6 + 1.6;
           return (
             <g key={i} transform={`translate(${hx} -0.5)`}>
-              <path d={`M-0.3 ${-h}L1.4 ${-h - 2.6}H${width - 1.4}L${width + 0.3} ${-h}Z`} fill={lit(roofs[i % roofs.length]!)} />
+              <path d={`M-0.3 ${-h}L1.4 ${-h - 2.6}H${width - 1.4}L${width + 0.3} ${-h}Z`} fill={open(roofs[i % roofs.length]!)} />
               <rect y={-h} width={width} height={h} fill={lit(fronts[i % fronts.length]!)} />
               {Array.from({ length: floors * 3 }, (_, k) => (
                 <rect key={k} x={0.9 + (k % 3) * (width - 1.2) / 3} y={-h + 0.8 + Math.floor(k / 3) * 2.6} width={1.1} height={1.45}
@@ -76,14 +87,21 @@ export function Still({ free, size, light, places, models, bed }: Props) {
             </g>
           );
         })}
-        <rect x={-far} width={far * 2} height={low} fill={lit('#5d666f')} />
+        <rect x={-far} width={far * 2} height={low} fill={open('#5d666f')} />
         <rect x={-far} y={-2.1} width={far * 2} height={2.1} fill={lit('#b0644a')} />
         <rect x={-far} y={-0.45} width={far * 2} height={0.45} fill={lit('#8b4a38')} />
-        <rect x={-far} y={-2.3} width={far * 2} height={0.25} fill={lit('#cfc6b8')} />
+        <rect x={-far} y={-2.3} width={far * 2} height={0.25} fill={open('#cfc6b8')} />
+        {season && <Trees season={season} far={far} open={open} lit={lit} />}
         {(['truck', 'van'] as const).flatMap((kind) => Array.from({ length: rows[kind].count + 1 }, (_, i) => {
           const [back, close] = [lineX(kind, i - 0.5, 0.7), lineX(kind, i - 0.5, front)];
-          return <path key={kind + i} d={`M${back - 0.08} 0.7H${back + 0.08}L${close + 0.12} ${front}H${close - 0.12}Z`} fill={lit('#f4f6f7')} />;
+          return <path key={kind + i} d={`M${back - 0.08} 0.7H${back + 0.08}L${close + 0.12} ${front}H${close - 0.12}Z`} fill={lit('#f4f6f7')} opacity={1 - 0.7 * snow} />;
         }))}
+        {season === 'autumn' && Array.from({ length: 46 }, (_, i) => (
+          <ellipse key={i} cx={(spread(i, 0.7549) - 0.5) * 44} cy={0.4 + spread(i, 0.5698) ** 2 * 9} rx={0.16} ry={0.08} fill={lit(leaves[i % leaves.length]!)} />
+        ))}
+        {rain > 0 && [[-9, 1.6, 2.2], [2.2, 8.4, 3], [15, 7.6, 1.8], [-15.5, 7.9, 2]].map(([cx, cy, rx]) => (
+          <ellipse key={cx} cx={cx} cy={cy} rx={rx! * (0.5 + rain / 2)} ry={0.28} fill={css(light.horizon)} opacity={0.25 + 0.2 * rain} />
+        ))}
         {[-17, 10].map((at) => (
           <g key={at} transform={`translate(${at} 1)`}>
             <rect x={-0.1} y={-8} width={0.2} height={8} fill={lit('#77828b')} />
@@ -93,14 +111,25 @@ export function Still({ free, size, light, places, models, bed }: Props) {
             <ellipse cx={1.55} cy={0.6} rx={7} ry={2} fill="url(#yard-glow)" opacity={lamp * 0.5} />
           </g>
         ))}
-        <Kennel lit={lit} />
+        <Kennel lit={lit} open={open} />
         {[...places].map(([id, place]) => {
           const { kind, look } = models.get(id)!;
           const Vehicle = kind === 'van' ? Van : Truck;
-          return <Vehicle key={id} x={placeX(place, foot)} look={look} lit={lit} />;
+          return <Vehicle key={id} x={placeX(place, foot)} look={look} lit={lit} snow={snow} />;
         })}
         <Dog bed={bed} lit={lit} />
+        {isChristmas && Array.from({ length: Math.ceil(far * 2 / 0.9) }, (_, i) => (
+          <circle key={i} cx={-far + i * 0.9} cy={-2.2 + 0.18 * Math.sin((i % 6) / 6 * Math.PI)} r={0.13} fill={blend(lit(bulbs[i % 5]!), bulbs[i % 5]!, lamp)} />
+        ))}
       </g>
+      {fog > 0 && <rect width={size.width} height={size.height} fill={css(light.horizon)} opacity={fog * 0.45} />}
+      {rain > 0 && (
+        <path d={Array.from({ length: Math.round(220 * rain) }, (_, i) => `M${(spread(i, 0.7549) * size.width).toFixed()} ${(spread(i, 0.5698) * size.height).toFixed()}l-3 15`).join('')}
+          stroke={css(light.horizon, [1, 1, 1], 0.3)} opacity={0.5} />
+      )}
+      {snowfall > 0 && Array.from({ length: Math.round(180 * snowfall) }, (_, i) => (
+        <circle key={i} cx={spread(i, 0.7549) * size.width} cy={spread(i, 0.5698) * size.height} r={1.3 + (i % 3) * 0.6} fill={css(light.horizon, [1, 1, 1], 0.8)} />
+      ))}
       <radialGradient id="yard-glow">
         <stop offset="0" stopColor="#ffc879" />
         <stop offset="1" stopColor="#ffc879" stopOpacity="0" />
@@ -110,12 +139,26 @@ export function Still({ free, size, light, places, models, bed }: Props) {
 }
 
 type Lit = (colour: string) => string;
-interface DrawnVehicle { x: number; look: VehicleLook; lit: Lit }
+interface DrawnVehicle { x: number; look: VehicleLook; lit: Lit; snow: number }
+
+/** Trees behind the wall, which show the season. */
+function Trees({ season, far, open, lit }: { season: Season; far: number; open: Lit; lit: Lit }) {
+  const { leaves, blossoms, isBare } = natureOf(season);
+  return Array.from({ length: Math.floor(far / 8.5) }, (_, i) => i - Math.floor(far / 17)).map((i) => {
+    const colours = blossoms.length && i % 2 ? blossoms : leaves;
+    return (
+      <g key={i} transform={`translate(${i * 17 + 7.9} -2.2)`} stroke={lit('#7a5a3f')} strokeWidth={0.22} fill="none">
+        <path d={isBare ? 'M0 0V-3.6M0 -1L-1.2 -2.5M0 -1.4L1.2 -2.9M0 -2.2L-0.8 -3.5M-0.6 -1.75L-1.4 -1.9M0.6 -2.1L1.4 -2.2' : 'M0 0V-1.5'} />
+        {!isBare && <g fill={open(colours[Math.abs(i) % colours.length]!)} stroke="none"><circle cy={-2.1} r={1.5} /><circle cx={0.3} cy={-3.3} r={1} /></g>}
+      </g>
+    );
+  });
+}
 
 const Shadow = ({ width }: { width: number }) => <ellipse cy={0.05} rx={width} ry={0.35} fill="#0c1118" opacity={0.3} />;
 
 /** A truck from the front. Behind an old one with its small cab, more of the trailer shows. */
-function Truck({ x, look, lit }: DrawnVehicle) {
+function Truck({ x, look, lit, snow }: DrawnVehicle) {
   const [paint, trim, dark, glass, lamp] = [lit(look.paint), lit(look.trim), lit('#2a3037'), lit('#1b2a39'), lit('#f4f8fb')];
   const isSmall = look.cab === 'small';
   const isRound = look.headlights === 'round';
@@ -139,13 +182,14 @@ function Truck({ x, look, lit }: DrawnVehicle) {
         ? <circle key={at} cx={at} cy={-1.25} r={0.2} fill={lamp} stroke={trim} strokeWidth={0.07} />
         : <rect key={at} x={at - 0.2} y={-1.1} width={0.4} height={0.24} rx={0.05} fill={lamp} />))}
       {look.wear > 0.4 && <path d="M0.7 -0.85L0.76 -0.98L0.95 -0.93L1.22 -1.02V-0.85ZM-1.23 -0.85V-0.96L-1.05 -0.9Z" fill={lit('#7a4526')} />}
+      {snow > 0 && <path d={`M-1.3 -3.95Q-1.3 ${-4.05 - 0.2 * snow} -1 ${-4.05 - 0.2 * snow}H1Q1.3 ${-4.05 - 0.2 * snow} 1.3 -3.95Z`} fill={lit(white)} />}
       {[-1.55, 1.33].map((at) => <rect key={at} x={at} y={isSmall ? -2.8 : -3.1} width={0.22} height={0.62} rx={0.05} fill={dark} />)}
     </g>
   );
 }
 
 /** A van from the front, with its friendly face. */
-function Van({ x, look, lit }: DrawnVehicle) {
+function Van({ x, look, lit, snow }: DrawnVehicle) {
   const [paint, trim, dark, chrome] = [lit(look.paint), lit(look.trim), lit('#2a3037'), lit('#dfe5ea')];
   return (
     <g transform={`translate(${x} ${foot}) scale(1.15)`}>
@@ -161,16 +205,17 @@ function Van({ x, look, lit }: DrawnVehicle) {
       {[-0.62, 0.62].map((at) => <circle key={at} cx={at} cy={-0.86} r={0.19} fill={lit('#fffbe9')} stroke={chrome} strokeWidth={0.07} />)}
       <path d="M-0.28 -0.76Q0 -0.6 0.28 -0.76" fill="none" stroke={dark} strokeWidth={0.06} strokeLinecap="round" />
       <rect x={-0.98} y={-0.48} width={1.96} height={0.14} rx={0.05} fill={chrome} transform="rotate(2)" />
+      {snow > 0 && <path d={`M-0.72 -2.02Q-0.7 ${-2.12 - 0.16 * snow} 0 ${-2.14 - 0.16 * snow}Q0.7 ${-2.12 - 0.16 * snow} 0.72 -2.02Z`} fill={lit(white)} />}
       {[-1.12, 0.98].map((at) => <circle key={at} cx={at + 0.07} cy={-1.46} r={0.1} fill={dark} />)}
     </g>
   );
 }
 
-const Kennel = ({ lit }: { lit: Lit }) => (
+const Kennel = ({ lit, open }: { lit: Lit; open: Lit }) => (
   <g transform={`translate(${dogX * near(foot)} 2.9) scale(1.1)`}>
     <rect x={-1} y={-1.35} width={2} height={1.35} fill={lit('#c08a52')} />
     <path d="M-0.62 0V-0.75A0.62 0.62 0 0 1 0.62 -0.75V0Z" fill={lit('#3a2718')} />
-    <path d="M-1.25 -1.25L0 -2.25L1.25 -1.25V-1.05L0 -2L-1.25 -1.05Z" fill={lit('#b8402f')} />
+    <path d="M-1.25 -1.25L0 -2.25L1.25 -1.25V-1.05L0 -2L-1.25 -1.05Z" fill={open('#b8402f')} />
     <path d="M-1 -1.24L0 -2.02L1 -1.24Z" fill={lit('#c08a52')} />
   </g>
 );
@@ -206,6 +251,11 @@ function Dog({ bed, lit }: { bed: Bed; lit: Lit }) {
 }
 
 const parse = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as Rgb;
+
+const mixHex = (a: string, b: string, t: number) => {
+  const [from, to] = [parse(a), parse(b)];
+  return `#${from.map((v, i) => Math.round((v + (to[i]! - v) * t) * 255).toString(16).padStart(2, '0')).join('')}`;
+};
 
 /** The colour of a surface in this light, with a warm part from the lamps at night. */
 function shade(hex: string, { sun, sunPower, above, softPower, lamps }: Light): string {

@@ -161,7 +161,7 @@ export function poseAt({ steps, after }: Script, seconds: number): DogPose {
 }
 
 /** Seconds until he lifts his head the next time, or until he puts it down again. Different every time, but no surprise in tests. */
-export const pauseBefore = (count: number, isAwake: boolean): number => (isAwake ? 4 + (count % 3) : 60 + ((count * 47) % 90));
+export const pauseBefore = (count: number, isAwake: boolean): number => (isAwake ? 4 + (count % 3) : 120 + ((count * 47) % 150));
 
 /** He goes to bed when the lamps are on. Between the two borders he stays where he is, so that he never walks to and fro. */
 export const bedFor = (lamps: number, before?: Bed): Bed => (lamps > 0.6 ? 'kennel' : lamps < 0.4 ? 'blanket' : before ?? 'blanket');

@@ -1,14 +1,15 @@
 import type { Group } from 'three';
+import type { Nature } from '../outside';
 import { yard } from '../plan';
 import { blend, Builder, type Vec } from './kit';
 import { glass, window } from './looks';
-import { matt, tree, warm } from './props';
+import { leavesAround, matt, tree, warm } from './props';
 
 /** What stands around the yard: the street in front of it, and the town on all sides. */
-export function createTown(): Group {
+export function createTown(nature: Nature): Group {
   const b = new Builder();
   const { half, gate, street: { z } } = yard;
-  b.rod(650, 0.2, [0, -0.2, 0], 'y', '#7a9858', matt, 64);
+  b.rod(650, 0.2, [0, -0.2, 0], 'y', nature.grass, matt, 64);
   addStreet(b);
 
   terrace(b, -62, 62, (x) => ({ at: [x, -0.1, -half.z - 5.2], turn: 0 }), 0);
@@ -19,9 +20,15 @@ export function createTown(): Group {
 
   // Cars park at the far side, so that the lane to the gate is free.
   for (const [i, x] of [-33, -22, -10, 27, 38].entries()) car(b, [x, -0.03, z + 2.9], 0, i);
-  for (const [i, x] of [-28, -14, 16, 32].entries()) tree(b, [x, 0, z + 5.4], 0.8, i * 2 + 1);
+  for (const [i, x] of [-28, -14, 16, 32].entries()) tree(b, [x, 0, z + 5.4], 0.8, i * 2 + 1, nature);
   const trees = [[-6, z + 12, 1.3], [4, z + 14, 1.5], [15, z + 12, 1.2], [-17, z + 14, 1.4], [-10, -half.z - 19, 1.8], [18, -half.z - 20, 1.7], [-46, -5, 1.6], [47, 3, 1.7]] as const;
-  trees.forEach(([x, along, size], i) => tree(b, [x, -0.05, along], size, i));
+  trees.forEach(([x, along, size], i) => tree(b, [x, -0.05, along], size, i, nature));
+  if (nature.fallen) {
+    trees.forEach(([x, along, size]) => leavesAround(b, [x, -0.09, along], 2.6 * size, 34, nature));
+    for (const x of [-28, -14, 16, 32]) leavesAround(b, [x, 0.08, z + 5.4], 1.9, 18, nature);
+    leavesAround(b, [-14, -0.02, z - 3.4], 1.2, 9, nature);
+    leavesAround(b, [17, 0.08, half.z + 1.6], 1.4, 12, nature);
+  }
 
   // Pavements, cut open at the gate
   for (const [from, to] of [[-80, gate.from - 0.7], [gate.to + 0.7, 80]] as const) {
