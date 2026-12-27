@@ -6,6 +6,7 @@ dist/
 
 # downloaded and generated map data (rebuilt by scripts)
 /data/osm/
+/data/build/
 /data/valhalla/
 /data/tiles/
 /data/pg/
