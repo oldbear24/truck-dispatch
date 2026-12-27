@@ -49,6 +49,7 @@ func (s *server) session(r *http.Request) (me account.Me, token string, renewed 
 		return account.Me{}, "", false, account.ErrNoSession
 	}
 	me, renewed, err = s.accounts.Session(r.Context(), cookie.Value)
+	me.Admin = s.cfg.Admin.Is(me.AccountID)
 	return me, cookie.Value, renewed, err
 }
 
@@ -97,6 +98,7 @@ func (s *server) welcome(w http.ResponseWriter, r *http.Request, token, code str
 		return
 	}
 	me, _, err := s.accounts.Session(r.Context(), token)
+	me.Admin = s.cfg.Admin.Is(me.AccountID)
 	if err == nil {
 		s.setSession(w, r, token, sessionAge)
 	}

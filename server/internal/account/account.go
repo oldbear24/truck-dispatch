@@ -42,6 +42,8 @@ type Accounts struct {
 
 	loginsByName, loginsByIP, signupsByIP *limiter
 	recoveriesByName, confirmations       *limiter
+
+	reserved map[string]bool // usernames that nobody may take, in lower case
 }
 
 func New(db *pgxpool.Pool, g *game.Game) *Accounts {
@@ -63,6 +65,7 @@ type Me struct {
 	Username        string       `json:"username"`
 	Company         game.Company `json:"company"`
 	HasRecoveryCode bool         `json:"hasRecoveryCode"`
+	Admin           bool         `json:"admin,omitempty"` // package api asks package admin, others do not see the field
 }
 
 type SignUp struct {
@@ -99,6 +102,9 @@ func (a *Accounts) SignUp(ctx context.Context, in SignUp, ip string) (token, cod
 	hash := hashPassword(in.Password) // before the transaction, because it is slow
 	code = newCode()
 	err = a.game.FoundCompany(ctx, in.Company, in.HomeCity, func(tx pgx.Tx, companyID int64) error {
+		if a.reserved[strings.ToLower(in.Username)] {
+			return ErrUsernameTaken
+		}
 		var id int64
 		err := tx.QueryRow(ctx, `INSERT INTO account (username, password_hash, recovery_hash, company_id, created_at)
 			VALUES ($1, $2, $3, $4, $5) RETURNING id`, in.Username, hash, codeHash(code), companyID, a.now()).Scan(&id)
@@ -140,11 +146,16 @@ func (a *Accounts) SignIn(ctx context.Context, username, password, ip string) (s
 		// Not if the password has just changed, because that ends all sessions.
 		// The lock lets a change wait until this session is there to end.
 		var same bool
-		if err := tx.QueryRow(ctx, `SELECT password_hash = $2 FROM account WHERE id = $1 FOR NO KEY UPDATE`, id, hash).Scan(&same); err != nil {
+		var locked *string
+		if err := tx.QueryRow(ctx, `SELECT password_hash = $2, lock_reason FROM account WHERE id = $1 FOR NO KEY UPDATE`, id, hash).
+			Scan(&same, &locked); err != nil {
 			return err
 		}
 		if !same {
 			return ErrLogin
+		}
+		if locked != nil {
+			return Locked{*locked}
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM session WHERE expires_at < $1`, a.now()); err != nil {
 			return err
@@ -162,6 +173,9 @@ func tokenHash(token string) []byte {
 }
 
 func (a *Accounts) startSession(ctx context.Context, tx pgx.Tx, accountID int64) (string, error) {
+	if _, err := tx.Exec(ctx, `UPDATE account SET last_visit_at = $2 WHERE id = $1`, accountID, a.now()); err != nil {
+		return "", err
+	}
 	b := make([]byte, 32)
 	rand.Read(b)
 	token := base64.RawURLEncoding.EncodeToString(b)
@@ -176,7 +190,7 @@ func (a *Accounts) Session(ctx context.Context, token string) (me Me, renewed bo
 	var expires time.Time
 	err = a.db.QueryRow(ctx, `SELECT a.id, a.username, a.recovery_hash IS NOT NULL, c.id, c.name, c.home_city, s.expires_at
 		FROM session s JOIN account a ON a.id = s.account_id JOIN company c ON c.id = a.company_id
-		WHERE s.token_hash = $1 AND s.expires_at > $2`, tokenHash(token), a.now()).
+		WHERE s.token_hash = $1 AND s.expires_at > $2 AND a.locked_at IS NULL`, tokenHash(token), a.now()).
 		Scan(&me.AccountID, &me.Username, &me.HasRecoveryCode, &me.Company.ID, &me.Company.Name, &me.Company.HomeCity, &expires)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Me{}, false, ErrNoSession
@@ -186,6 +200,9 @@ func (a *Accounts) Session(ctx context.Context, token string) (me Me, renewed bo
 	if extended := a.now().Add(SessionLength); extended.Sub(expires) > renewAfter {
 		_, err = a.db.Exec(ctx, `UPDATE session SET expires_at = $2 WHERE token_hash = $1`, tokenHash(token), extended)
 		renewed = err == nil
+		if err == nil {
+			_, err = a.db.Exec(ctx, `UPDATE account SET last_visit_at = $2 WHERE id = $1`, me.AccountID, a.now())
+		}
 	}
 	return me, renewed, err
 }
@@ -199,18 +216,27 @@ func (a *Accounts) SignOut(ctx context.Context, token string) error {
 // owner runs it for players who forgot theirs. The recovery code stops working
 // too, because somebody else may know it.
 func ResetPassword(ctx context.Context, db *pgxpool.Pool, username string) (string, error) {
-	password := rand.Text()[:16]
+	password := randomPassword()
+	hash := hashPassword(password)
 	err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		var id int64
-		err := tx.QueryRow(ctx, `UPDATE account SET password_hash = $2, recovery_hash = NULL WHERE lower(username) = lower($1) RETURNING id`,
-			username, hashPassword(password)).Scan(&id)
+		err := tx.QueryRow(ctx, `SELECT id FROM account WHERE lower(username) = lower($1)`, username).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("no account is called %q", username)
 		} else if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `DELETE FROM session WHERE account_id = $1`, id)
-		return err
+		return setPassword(ctx, tx, id, hash)
 	})
 	return password, err
+}
+
+func randomPassword() string { return rand.Text()[:16] }
+
+func setPassword(ctx context.Context, tx pgx.Tx, accountID int64, hash string) error {
+	if _, err := tx.Exec(ctx, `UPDATE account SET password_hash = $2, recovery_hash = NULL WHERE id = $1`, accountID, hash); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `DELETE FROM session WHERE account_id = $1`, accountID)
+	return err
 }

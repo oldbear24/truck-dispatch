@@ -19,6 +19,7 @@ import (
 	"github.com/coder/websocket/wsjson"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/account"
+	"github.com/oldbear24/truck-dispatch/server/internal/admin"
 	"github.com/oldbear24/truck-dispatch/server/internal/game"
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
@@ -28,6 +29,8 @@ type Config struct {
 	WebDir     string // built web client, empty during development
 	TilesDir   string // holds region.pmtiles
 	TrustProxy bool   // a proxy in front sets X-Forwarded-For and -Proto
+
+	Admin *admin.Admin // nil if there is no panel
 }
 
 type server struct {
@@ -63,6 +66,10 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/notebook", s.signedIn(s.notebook))
 	mux.HandleFunc("GET /api/finance", s.signedIn(s.finance))
 	mux.HandleFunc("GET /api/live", s.signedIn(s.live))
+	mux.HandleFunc("GET /api/news", s.signedIn(s.news))
+	// Also without the slash, where the redirect would show that there is a panel.
+	mux.Handle("/api/admin", s.adminSite())
+	mux.Handle("/api/admin/", s.adminSite())
 	mux.HandleFunc("/api/", http.NotFound)
 	mux.HandleFunc("GET /tiles/region.pmtiles", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFile(w, r, filepath.Join(cfg.TilesDir, "region.pmtiles")) // answers range requests
@@ -279,6 +286,8 @@ var statusOf = []struct {
 	{account.ErrRecovery, http.StatusForbidden},
 	{account.ErrTooMany, http.StatusTooManyRequests},
 	{account.ErrUsernameTaken, http.StatusConflict},
+	{admin.ErrKeyUsed, http.StatusConflict},
+	{game.ErrLastOffer, http.StatusConflict},
 	{game.ErrCompanyNameTaken, http.StatusConflict},
 	{game.ErrNotFound, http.StatusNotFound},
 	{game.ErrBusy, http.StatusConflict},
@@ -301,6 +310,10 @@ func reply(w http.ResponseWriter, r *http.Request, v any, err error) {
 		}
 		if invalid, ok := errors.AsType[game.Invalid](err); ok {
 			problem(w, http.StatusUnprocessableEntity, invalid.Error())
+			return
+		}
+		if locked, ok := errors.AsType[account.Locked](err); ok {
+			problem(w, http.StatusForbidden, locked.Error())
 			return
 		}
 		for _, known := range statusOf {

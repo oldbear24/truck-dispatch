@@ -51,19 +51,23 @@ func (a *Accounts) Recover(ctx context.Context, in Recovery, ip string) (token, 
 		return "", "", ErrTooMany
 	}
 	var id int64
+	var locked *string
 	used := codeHash(in.Code)
-	err = a.db.QueryRow(ctx, `SELECT id FROM account WHERE lower(username) = $1 AND recovery_hash = $2`, name, used).Scan(&id)
+	err = a.db.QueryRow(ctx, `SELECT id, lock_reason FROM account WHERE lower(username) = $1 AND recovery_hash = $2`, name, used).Scan(&id, &locked)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", ErrRecovery
 	} else if err != nil {
 		return "", "", err
 	}
+	if locked != nil {
+		return "", "", Locked{*locked} // the code still works when the lock is gone
+	}
 	hash := hashPassword(in.Password) // before the transaction, because it is slow
 	code = newCode()
 	err = pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
-		// The code is compared again, because another request may have used it.
-		tag, err := tx.Exec(ctx, `UPDATE account SET password_hash = $3, recovery_hash = $4 WHERE id = $1 AND recovery_hash = $2`,
-			id, used, hash, codeHash(code))
+		// Checked again, because another request may have used the code.
+		tag, err := tx.Exec(ctx, `UPDATE account SET password_hash = $3, recovery_hash = $4
+			WHERE id = $1 AND recovery_hash = $2 AND locked_at IS NULL`, id, used, hash, codeHash(code))
 		if err != nil {
 			return err
 		}

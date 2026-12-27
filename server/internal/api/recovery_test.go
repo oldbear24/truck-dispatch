@@ -3,6 +3,8 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -307,4 +309,17 @@ func TestOldAnswersKeepTheirFields(t *testing.T) {
 			t.Errorf("%s = %s, %v", call.path, text, err)
 		}
 	}
+}
+
+func mustURL(t *testing.T, text string) *url.URL {
+	t.Helper()
+	u, err := url.Parse(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
+}
+
+func cookies(name, value string) []*http.Cookie {
+	return []*http.Cookie{{Name: name, Value: value, Path: "/"}}
 }

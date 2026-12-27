@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/account"
+	"github.com/oldbear24/truck-dispatch/server/internal/admin"
 	"github.com/oldbear24/truck-dispatch/server/internal/api"
 	"github.com/oldbear24/truck-dispatch/server/internal/game"
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
@@ -74,10 +75,16 @@ func serve() error {
 	if g.Speed() != speed {
 		slog.Warn("GAME_SPEED ignored: an existing world keeps its speed", "world", g.Speed(), "configured", speed)
 	}
-	handler := api.New(g, account.New(db, g), api.Config{
+	accounts := account.New(db, g)
+	panel, err := admin.New(ctx, db, g, accounts, admin.Config{Names: os.Getenv("ADMIN"), Version: knownVersion(), Router: router})
+	if err != nil {
+		return err
+	}
+	handler := api.New(g, accounts, api.Config{
 		WebDir:     os.Getenv("WEB_DIR"),
 		TilesDir:   env("TILES_DIR", "../data/tiles"),
 		TrustProxy: os.Getenv("TRUST_PROXY") == "true",
+		Admin:      panel,
 	})
 
 	var worker sync.WaitGroup
