@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#18222d" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <title>Truck and yard sample</title>
+  </head>
+  <body>
+    <main class="layout">
+      <canvas class="stage" tabindex="0" role="img" aria-label="3D view. Arrow keys turn it, plus and minus zoom, Home resets it."></canvas>
+      <p class="message" role="alert" hidden></p>
+
+      <div class="camera" role="group" aria-label="Camera">
+        <button type="button" data-camera="in" aria-label="Zoom in">+</button>
+        <button type="button" data-camera="out" aria-label="Zoom out">&minus;</button>
+        <button type="button" data-camera="reset">Reset</button>
+      </div>
+
+      <form class="panel" autocomplete="off">
+        <h1>Truck and yard sample</h1>
+
+        <fieldset class="choice is-large">
+          <legend class="hidden">View</legend>
+          <label><input type="radio" name="view" value="truck" checked />Truck</label>
+          <label><input type="radio" name="view" value="yard" />Yard</label>
+        </fieldset>
+
+        <section class="time">
+          <p class="clock"><output name="time" for="hour" aria-live="off">13:00</output> <span data-part-of-day>Day</span></p>
+          <label class="hidden" for="hour">Time of day</label>
+          <input class="day" id="hour" type="range" name="hour" min="0" max="23.75" step="0.25" value="13" />
+          <fieldset class="choice">
+            <legend>Follow the game clock</legend>
+            <label><input type="radio" name="clock" value="off" checked />Off</label>
+            <label><input type="radio" name="clock" value="game" />Game speed</label>
+            <label><input type="radio" name="clock" value="demo" />Fast demo</label>
+          </fieldset>
+          <p class="caption" data-clock-note></p>
+        </section>
+
+        <section data-for="truck">
+          <fieldset class="paints">
+            <legend>Paint</legend>
+          </fieldset>
+          <fieldset class="choice">
+            <legend>Cab</legend>
+            <label><input type="radio" name="cab" value="small" />Small</label>
+            <label><input type="radio" name="cab" value="large" checked />Large</label>
+          </fieldset>
+          <fieldset class="choice">
+            <legend>Sides</legend>
+            <label><input type="radio" name="sides" value="plain" checked />Plain</label>
+            <label><input type="radio" name="sides" value="skirts" />Side skirts</label>
+            <label><input type="radio" name="sides" value="tank" />Extra tank</label>
+          </fieldset>
+          <fieldset class="choice">
+            <legend>Wheels</legend>
+            <label><input type="radio" name="wheels" value="steel" checked />Steel</label>
+            <label><input type="radio" name="wheels" value="alloy" />Alloy</label>
+            <label><input type="radio" name="wheels" value="covers" />Covers</label>
+          </fieldset>
+          <label class="switch"><input type="checkbox" name="spoiler" />Roof spoiler</label>
+          <label class="switch"><input type="checkbox" name="extraLights" />Extra lights</label>
+          <label class="slider">Wear <output name="wearText" for="wear">Clean</output>
+            <input id="wear" type="range" name="wear" min="0" max="100" value="0" />
+          </label>
+        </section>
+
+        <section data-for="yard" hidden>
+          <fieldset class="choice" data-examples>
+            <legend>Example</legend>
+            <button type="button" data-example="new">New</button>
+            <button type="button" data-example="growing">Growing</button>
+            <button type="button" data-example="full">Full</button>
+          </fieldset>
+          <fieldset class="choice plots">
+            <legend>Plot</legend>
+          </fieldset>
+          <label class="field">Building
+            <select name="building">
+              <option value="free">Free plot</option>
+              <option value="workshop">Workshop</option>
+              <option value="warehouse">Warehouse</option>
+              <option value="office">Office</option>
+            </select>
+          </label>
+          <fieldset class="choice" data-level>
+            <legend>Level</legend>
+            <label><input type="radio" name="level" value="1" checked />1</label>
+            <label><input type="radio" name="level" value="2" />2</label>
+            <label><input type="radio" name="level" value="3" />3</label>
+          </fieldset>
+          <label class="switch"><input type="checkbox" name="inWork" />Being built</label>
+        </section>
+
+        <p class="caption" data-numbers></p>
+      </form>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

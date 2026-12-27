@@ -1,0 +1,106 @@
+/* The colours and letters of the game, see web/src/styles.css. The panel is dark at every time of day. */
+:root {
+  color-scheme: dark;
+  --asphalt: #18222d;
+  --raised: #223040;
+  --line: #34465a;
+  --headlight: #eaf0f6;
+  --haze: #9fb1c3;
+  --amber: #ffb81c;
+  --amber-lit: #ffca54;
+  --ink: #1b1505;
+  --worn: #5d7186;
+
+  --text: 'Sofia Sans Variable', system-ui, sans-serif;
+  --plate: 'Sofia Sans Semi Condensed Variable', 'Sofia Sans Variable', system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; }
+
+html, body { height: 100%; }
+
+body { font: 400 1rem/1.45 var(--text); color: var(--headlight); background: #141d26; overflow: hidden; }
+
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+fieldset { min-width: 0; padding: 0; border: 0; }
+[hidden] { display: none !important; }
+
+:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.layout { position: relative; height: 100%; }
+.stage { position: absolute; inset: 0; display: block; width: 100%; height: 100%; cursor: grab; }
+.stage:active { cursor: grabbing; }
+.stage:focus-visible { outline-offset: -3px; }
+.message { position: absolute; inset: 0 0 0 20rem; display: grid; place-content: center; padding: 1.5rem; text-align: center; }
+
+.panel {
+  position: absolute; top: 1rem; left: 1rem; width: 19rem; max-height: calc(100% - 2rem); padding: 1.125rem;
+  overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+  background: var(--asphalt); border: 1px solid var(--line); border-radius: 1.25rem; box-shadow: 0 1.25rem 3rem rgb(5 10 16 / 0.5);
+}
+.panel > * + *, .panel section > * + * { margin-top: 1rem; }
+.panel h1 { font: 750 1.25rem/1.2 var(--plate); }
+legend, .field, .slider { padding: 0; font-weight: 600; }
+legend { margin-bottom: 0.375rem; }
+.caption { font-size: 0.875rem; color: var(--haze); font-variant-numeric: tabular-nums; }
+
+.clock { display: flex; gap: 0.625rem; align-items: baseline; color: var(--haze); }
+.clock output { font: 750 2.125rem/1 var(--plate); font-variant-numeric: tabular-nums; color: var(--headlight); }
+.panel .time > .day { margin-top: 0.625rem; }
+
+/* One choice out of a few */
+.choice { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.choice legend:not(.hidden) { float: left; width: 100%; }
+.choice label, .choice button {
+  position: relative; flex: 1 1 auto; display: grid; place-items: center; min-height: 2.5rem; padding: 0 0.625rem; font-weight: 600; text-align: center;
+  background: var(--raised); border: 0; border-radius: 0.625rem; cursor: pointer;
+}
+.choice input { position: absolute; opacity: 0; pointer-events: none; }
+.choice label:hover, .choice button:hover { background: var(--line); }
+.choice label:has(:checked) { color: var(--ink); background: var(--amber); }
+.choice label:has(:focus-visible), .paints label:has(:focus-visible) { outline: 3px solid var(--headlight); outline-offset: 2px; }
+.choice label:has(:disabled) { color: var(--worn); background: var(--raised); cursor: default; }
+.is-large label { font: 700 1.125rem/1 var(--plate); }
+
+.paints { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.375rem; }
+.paints legend { float: left; grid-column: 1 / -1; }
+.paints label { position: relative; aspect-ratio: 1; border: 2px solid var(--line); border-radius: 0.625rem; cursor: pointer; }
+.paints label:has(:checked) { border-color: var(--headlight); box-shadow: inset 0 0 0 3px var(--asphalt); }
+.paints input { position: absolute; opacity: 0; pointer-events: none; }
+
+.switch { display: flex; gap: 0.625rem; align-items: center; min-height: 2.5rem; font-weight: 600; cursor: pointer; }
+.panel section > .switch + .switch, .panel section > * + .switch { margin-top: 0.5rem; }
+.panel section > .switch + .switch { margin-top: 0; }
+.switch input { width: 1.25rem; height: 1.25rem; accent-color: var(--amber); }
+
+.slider { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem; }
+.slider output { font-weight: 400; color: var(--haze); }
+.slider input { grid-column: 1 / -1; }
+
+.field { display: grid; gap: 0.375rem; }
+.field select { width: 100%; min-height: 2.5rem; padding: 0 0.625rem; font-weight: 400; background: #121a23; border: 1px solid var(--worn); border-radius: 0.625rem; }
+
+input[type='range'] { width: 100%; height: 1.75rem; margin: 0; accent-color: var(--amber); cursor: pointer; }
+
+/* The track shows the sky of the whole day. */
+.day { appearance: none; background: none; }
+.day::-webkit-slider-runnable-track { height: 1.25rem; background: var(--track); border: 1px solid var(--line); border-radius: 0.625rem; }
+.day::-moz-range-track { height: 1.25rem; background: var(--track); border: 1px solid var(--line); border-radius: 0.625rem; }
+.day::-webkit-slider-thumb { appearance: none; width: 1rem; height: 1.75rem; margin-top: -0.3125rem; background: var(--amber); border: 3px solid var(--asphalt); border-radius: 0.5rem; }
+.day::-moz-range-thumb { box-sizing: border-box; width: 1rem; height: 1.75rem; background: var(--amber); border: 3px solid var(--asphalt); border-radius: 0.5rem; }
+
+.camera { position: absolute; top: 1rem; right: 1rem; display: grid; gap: 0.25rem; padding: 0.25rem; background: var(--asphalt); border: 1px solid var(--line); border-radius: 0.875rem; }
+.camera button { min-width: 2.5rem; height: 2.5rem; padding: 0 0.5rem; font-weight: 650; background: none; border: 0; border-radius: 0.625rem; }
+.camera button:hover { background: var(--raised); }
+
+@media (max-width: 45rem) {
+  .stage { bottom: auto; height: 52%; }
+  .message { inset: 0 0 48%; }
+  .panel { inset: 52% 0 0; width: auto; max-height: none; border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
+  .panel h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .panel h1 + * { margin-top: 0; }
+  .camera { top: 0.5rem; right: 0.5rem; grid-auto-flow: column; }
+}
