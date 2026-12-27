@@ -248,6 +248,15 @@ Leasing should make the second truck reachable within the first two days.
 
 ### 4.7 Multiplayer
 
+**Good neighbours:** companies compete for the best business every day, but helping each other is worth it when
+something goes wrong. The game must be fun for a small group, and also for one player who is online alone.
+
+- **Competing:** the best freight in a city, regular customers, haulier of the month, and good plots.
+- **Watching others is part of the game.** Markets are hidden, but everybody sees all trucks and their cargo on the
+  map. Where rivals drive often, there is probably good freight.
+- **Helping:** repair another company's truck for a fee, rent out parking places or workshop time, pass on a load and
+  share the money, and deliver together for big building projects.
+- **Nobody can damage another company.** No stealing, blocking or sabotage between players.
 - Company profiles, rankings (profit, punctuality, tonnage by region), and market share per city.
 - **Run one company together:** several players share a company with different rights, for example one for trips and
   one for trucks and money.
