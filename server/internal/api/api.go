@@ -50,7 +50,7 @@ func New(g *game.Game, cfg Config) http.Handler {
 		http.ServeFile(w, r, filepath.Join(cfg.TilesDir, "region.pmtiles")) // answers range requests
 	})
 	if cfg.WebDir != "" {
-		mux.Handle("GET /", webClient(cfg.WebDir))
+		mux.Handle("/", webClient(cfg.WebDir))
 	}
 	return mux
 }

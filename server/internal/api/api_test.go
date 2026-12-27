@@ -1,0 +1,92 @@
+package api
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/game"
+)
+
+// Covers everything the site serves without a database.
+func TestSite(t *testing.T) {
+	dir := t.TempDir()
+	for name, content := range map[string]string{
+		"index.html": "<title>Truck Dispatch</title>", "assets/app-1a2b.js": "app()", "region.pmtiles": "PMTiles-data",
+	} {
+		file := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	site := New(&game.Game{}, Config{WebDir: dir, TilesDir: dir})
+
+	tests := []struct {
+		name, method, path, body string
+		status                   int
+		contains                 string
+	}{
+		{"health", "GET", "/healthz", "", 200, "ok"},
+		{"start page", "GET", "/", "", 200, "Truck Dispatch"},
+		{"page handled by the client", "GET", "/trucks/7", "", 200, "Truck Dispatch"},
+		{"script", "GET", "/assets/app-1a2b.js", "", 200, "app()"},
+		{"escape from the web folder", "GET", "/../../go.mod", "", 200, "Truck Dispatch"},
+		{"unknown API", "GET", "/api/nope", "", 404, "not found"},
+		{"route id that is no number", "GET", "/api/routes/x", "", 404, "not found"},
+		{"broken request", "POST", "/api/trips", `{"truckId":`, 400, "invalid request body"},
+		{"unknown field", "POST", "/api/quotes", `{"truck":1}`, 400, "invalid request body"},
+		{"key that is no UUID", "POST", "/api/trips", `{"truckId":1,"to":"kiel","key":"1"}`, 400, "UUID"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			r := httptest.NewRequest(tc.method, "/", strings.NewReader(tc.body))
+			r.URL.Path = tc.path // unchecked, as a hostile client would send it
+			site.ServeHTTP(w, r)
+			if w.Code == http.StatusMovedPermanently || w.Code == http.StatusTemporaryRedirect {
+				return // the router cleaned the path and asks the client to retry
+			}
+			if w.Code != tc.status || !strings.Contains(w.Body.String(), tc.contains) {
+				t.Errorf("got %d %q, want %d with %q", w.Code, w.Body, tc.status, tc.contains)
+			}
+		})
+	}
+
+	t.Run("map answers range requests", func(t *testing.T) {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", "/tiles/region.pmtiles", nil)
+		r.Header.Set("Range", "bytes=0-6")
+		site.ServeHTTP(w, r)
+		if w.Code != http.StatusPartialContent || w.Body.String() != "PMTiles" {
+			t.Errorf("got %d %q", w.Code, w.Body)
+		}
+	})
+}
+
+func TestHubMergesChanges(t *testing.T) {
+	h := newHub()
+	slow, gone := h.subscribe(), h.subscribe()
+	h.unsubscribe(gone)
+	for _, id := range []int64{1, 2, 1} {
+		h.changed(id) // must not block, although nobody reads yet
+	}
+	<-slow.signal
+	got := slow.take()
+	slices.Sort(got)
+	if !slices.Equal(got, []int64{1, 2}) {
+		t.Errorf("got %v, want each changed truck once", got)
+	}
+	if again := slow.take(); again != nil {
+		t.Errorf("nothing is pending, got %v", again)
+	}
+	if left := gone.take(); left != nil {
+		t.Errorf("an unsubscribed connection got %v", left)
+	}
+}
