@@ -7,6 +7,9 @@ import { stageAt } from './progress';
 import { Sign } from './Sign';
 import { Tachograph, stageName } from './Tachograph';
 
+const progress = (t: { departedAt: number; arrivesAt: number }, now: number) =>
+  Math.min(1, Math.max(0, (now - t.departedAt) / (t.arrivesAt - t.departedAt)));
+
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function App() {
@@ -93,9 +96,11 @@ function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: () => voi
 
         <div className="fleet" role="group" aria-label="Trucks">
           {fleet.map((t) => (
-            <button key={t.id} type="button" aria-pressed={t.id === selected} onClick={() => select(t.id)}>
-              <strong>Truck {t.number}</strong>
-              <span>{t.trip ? `${stageName[t.trip.segments[stageAt(t.trip.segments, tick)]!.kind]}, to ${name(t.trip.to)}` : `In ${name(t.cityId)}`}</span>
+            <button key={t.id} type="button" aria-pressed={t.id === selected} aria-label={`Truck ${t.number}`} aria-describedby={`truck-${t.id}`} onClick={() => select(t.id)}>
+              <span className="truck-sign" aria-hidden="true"><span>{t.number}</span></span>
+              <span className="state" id={`truck-${t.id}`}>{t.trip ? `${stageName[t.trip.segments[stageAt(t.trip.segments, tick)]!.kind]}, to ${name(t.trip.to)}` : `In ${name(t.cityId)}`}</span>
+              <span className="when">{t.trip ? clock(t.trip.arrivesAt) : 'Ready'}</span>
+              {t.trip && <span className="progress"><i style={{ transform: `scaleX(${progress(t.trip, tick)})` }} /></span>}
             </button>
           ))}
         </div>

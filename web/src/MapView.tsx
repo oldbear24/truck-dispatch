@@ -1,9 +1,10 @@
-import { layers, namedFlavor } from '@protomaps/basemaps';
+import { layers } from '@protomaps/basemaps';
 import { type GeoJSONSource, LngLatBounds, Map as MapLibre, Marker, NavigationControl, Popup, addProtocol, setWorkerUrl } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { Protocol } from 'pmtiles';
 import { useEffect, useRef, useState } from 'react';
 import type { City, RoutePoint, Truck } from './api';
+import { night } from './nightMap';
 import { drivenAt, splitRoute } from './progress';
 
 setWorkerUrl(workerUrl);
@@ -16,6 +17,9 @@ const credit =
 
 const line = (coordinates: [number, number][]) =>
   ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } }) as const;
+/** Space around a route, so that the floating panel does not cover it. */
+const clear = () => (matchMedia('(max-width: 45rem)').matches ? 40 : { top: 70, right: 80, bottom: 70, left: 470 });
+
 const nothing = { type: 'FeatureCollection', features: [] as never[] } as const;
 
 export interface MapViewProps {
@@ -44,15 +48,15 @@ export function MapView(props: MapViewProps) {
     const m = new MapLibre({
       container: box.current!,
       bounds,
-      fitBoundsOptions: { padding: 40 },
+      fitBoundsOptions: { padding: clear() },
       maxZoom: 16,
       dragRotate: false,
       style: {
         version: 8,
         glyphs: `${assets}/fonts/{fontstack}/{range}.pbf`,
-        sprite: `${assets}/sprites/v4/light`,
+        sprite: `${assets}/sprites/v4/dark`,
         sources: { base: { type: 'vector', url: `pmtiles://${location.origin}/tiles/region.pmtiles`, attribution: credit } },
-        layers: layers('base', namedFlavor('light'), { lang: 'en' }),
+        layers: layers('base', night, { lang: 'en' }),
       },
     });
     m.addControl(new NavigationControl({ showCompass: false }), 'top-right');
@@ -71,12 +75,12 @@ export function MapView(props: MapViewProps) {
         },
       });
       const layout = { 'line-cap': 'round', 'line-join': 'round' } as const;
-      m.addLayer({ id: 'ahead-edge', type: 'line', source: 'ahead', layout, paint: { 'line-color': '#fff', 'line-width': 8 } });
+      m.addLayer({ id: 'ahead-edge', type: 'line', source: 'ahead', layout, paint: { 'line-color': '#0d141b', 'line-width': 9 } });
       m.addLayer({ id: 'behind', type: 'line', source: 'behind', layout, paint: { 'line-color': color('--worn'), 'line-width': 4 } });
-      m.addLayer({ id: 'ahead', type: 'line', source: 'ahead', layout, paint: { 'line-color': color('--sign'), 'line-width': 5 } });
+      m.addLayer({ id: 'ahead', type: 'line', source: 'ahead', layout, paint: { 'line-color': color('--route'), 'line-width': 5 } });
       m.addLayer({
         id: 'cities', type: 'circle', source: 'cities',
-        paint: { 'circle-radius': 6, 'circle-color': '#fff', 'circle-stroke-color': color('--sign'), 'circle-stroke-width': 3 },
+        paint: { 'circle-radius': 6, 'circle-color': '#fff', 'circle-stroke-color': color('--sign'), 'circle-stroke-width': 3.5 },
       });
       m.on('click', 'cities', (e) => {
         const id = e.features?.[0]?.properties.id;
@@ -140,7 +144,7 @@ export function MapView(props: MapViewProps) {
       if (shown && isNewRoute) {
         const bounds = new LngLatBounds();
         for (const [lon, lat] of shown) bounds.extend([lon, lat]);
-        map.fitBounds(bounds, { padding: 60, animate: !matchMedia('(prefers-reduced-motion: reduce)').matches });
+        map.fitBounds(bounds, { padding: clear(), animate: !matchMedia('(prefers-reduced-motion: reduce)').matches });
       }
     };
     frame = requestAnimationFrame(draw);
