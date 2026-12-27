@@ -269,8 +269,16 @@ something goes wrong. The game must be fun for a small group, and also for one p
 ### 4.8 Seasons
 
 - A season lasts three real months. At 4x that is one game year with every time of the year in it.
-- Players keep their account, their company name and a results page with their final rank of each season.
+- Players keep their account, their company name and a results page of each season.
 - Money, trucks, drivers and loads start again from zero.
+- **Several titles instead of one winner:** biggest company, most punctual (with a minimum number of trips), best
+  neighbour, best specialist of each kind of freight, explorer with the most roads, best newcomer in the first four
+  weeks after starting, and the most beautiful truck, chosen by all players.
+- **One shared goal:** the whole world works on a huge project for the season, such as a port or a railway terminal.
+  If it is finished in time, everybody gets a reward, and it stays on the map in the next season with the names of
+  the companies.
+- **The last week is special:** a final report, all titles, pictures of the best trucks, and a page with the story of
+  every company that can be read years later.
 - The world before the end of milestone 1 is a test world. Season 1 starts after it.
 - A restart deletes player data, so the owner of the project approves each one.
 
