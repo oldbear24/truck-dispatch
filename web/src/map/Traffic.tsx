@@ -1,11 +1,11 @@
 import { type Map as MapLibre, type Marker, Popup } from 'maplibre-gl';
 import { type ReactNode, useContext, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import type { City, Place, RoutePoint, Truck } from '../api';
+import type { City, Place, RoutePoint, Trip, Truck } from '../api';
 import { Cities, Places } from '../cities';
 import { rowsOf } from '../fleet';
 import { isCalm } from '../motion';
-import { type Roads, lineOf, positionAt, splitRoute, splitTrip } from '../progress';
+import { type Roads, lineOf, positionAt, splitRoute, splitTrip, stageAt } from '../progress';
 import { TruckSign } from '../TruckSign';
 import { type View, middle } from './MapView';
 import { isNear } from './near';
@@ -38,8 +38,11 @@ export function standOf({ cityId, placeId, trip }: Truck, row: number, isNear: b
   return spot && { at: [spot.lon, spot.lat] as LngLat, shift: [row * 30, place ? -31 : -26] as [x: number, y: number] };
 }
 
-/** On the road, a truck covers its position. */
-const still: [x: number, y: number] = [0, 0];
+/** On the road, a truck covers its position. While it loads or unloads, it stands below the sign of the place, because parked trucks stand above it. */
+function shiftAt(trip: Trip, now: number, isNear: boolean): [x: number, y: number] {
+  const kind = trip.segments[stageAt(trip.segments, now)]?.kind;
+  return isNear && (kind === 'load' || kind === 'unload') ? [0, 31] : [0, 0];
+}
 
 /** A road is drawn again this often while its truck moves. */
 const redrawEvery = 1000;
@@ -89,7 +92,7 @@ export function Traffic(props: Props) {
         const pin = pins.current.get(truck.id);
         if (!pin) continue;
         const onRoad = truck.trip && positionAt(truck.trip, roads, t);
-        const stand = onRoad ? { at: onRoad, shift: still } : standOf(truck, rows[isClose ? 'near' : 'far'].get(truck.id) ?? 0, isClose, cities, places);
+        const stand = onRoad ? { at: onRoad, shift: shiftAt(truck.trip!, t, isClose) } : standOf(truck, rows[isClose ? 'near' : 'far'].get(truck.id) ?? 0, isClose, cities, places);
         if (stand) put(pin, stand.at, ...stand.shift);
       }
       if (latest.current.isFollowing && selected !== null && !map.isZooming()) follow(map, pins.current.get(selected), latest.current.free);

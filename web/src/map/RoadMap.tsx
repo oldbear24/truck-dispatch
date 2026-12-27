@@ -130,8 +130,10 @@ function draw({ fit, lines, start, goal, meters, stops = [], known = [], truck, 
   const roads = lines.filter((l) => l.kind !== 'is-hint').map((l) => l.points.map(at));
   const nearAt = near && freeCorner(nearSize, roads, signs, size);
   if (nearAt) signs.push({ text: '', x: nearAt.x, y: nearAt.y + nearSize.height / 2, ...nearSize });
+  // A city below the small picture would only show half of its sign.
+  const dots = others.filter(({ p }) => !nearAt || p.x < nearAt.x - 6 || p.x > nearAt.x + nearSize.width + 6 || p.y < nearAt.y - 6 || p.y > nearAt.y + nearSize.height + 6);
   // A name stands on the right of its city, or on the left if that is better.
-  const labels = labelsThatFit(others.flatMap(({ name, p }): Label[] => {
+  const labels = labelsThatFit(dots.flatMap(({ name, p }): Label[] => {
     const width = widthOf(name, 7);
     return [{ text: name, x: p.x + 9, y: p.y, width }, { text: name, x: p.x - 9 - width, y: p.y, width }];
   }), { signs, road: roads.flat() }, size);
@@ -141,8 +143,8 @@ function draw({ fit, lines, start, goal, meters, stops = [], known = [], truck, 
       <svg width={size.width} height={size.height} aria-hidden="true">
         {lines.map((l, i) => l.kind !== 'is-hint' && <polyline key={i} className="edge" points={path(l.points.map(at))} />)}
         {lines.map((l, i) => <polyline key={i} className={`road ${l.kind}`} points={path(l.points.map(at))} />)}
-        {others.map(({ name, isKnown, p }) => <circle key={name} className={isKnown ? 'known' : 'other'} cx={p.x} cy={p.y} r={isKnown ? 4.5 : 3.5} />)}
-        {others.map(({ name, isKnown, p }) => {
+        {dots.map(({ name, isKnown, p }) => <circle key={name} className={isKnown ? 'known' : 'other'} cx={p.x} cy={p.y} r={isKnown ? 4.5 : 3.5} />)}
+        {dots.map(({ name, isKnown, p }) => {
           const l = labels.find((k) => k.text === name);
           return l && <text key={name} className={isKnown ? 'is-known' : undefined} x={l.x > p.x ? l.x : p.x - 9} y={l.y + 4.5} textAnchor={l.x > p.x ? 'start' : 'end'}>{name}</text>;
         })}
