@@ -74,10 +74,10 @@ func (w *world) wantSees(company int64, want ...string) {
 	}
 }
 
-// open counts the offers for trucks.
+// open counts the offers for trucks, without the training trips.
 func (w *world) open(city string) int {
 	w.t.Helper()
-	return w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE from_city = '%s' AND vehicle = 'truck' AND company_id IS NULL AND expires_at > '%s'`,
+	return w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE from_city = '%s' AND vehicle = 'truck' AND training_for IS NULL AND company_id IS NULL AND expires_at > '%s'`,
 		city, w.clock.now().Format(time.RFC3339Nano)))
 }
 
@@ -98,11 +98,11 @@ func TestMarketFollowsTheCharacters(t *testing.T) {
 		if n, most := w.open(c.ID), w.character(c.ID).Loads; n < 1 || n > most {
 			t.Errorf("%s has %d offers after two game days, want 1 to %d", c.Name, n, most)
 		}
-		if n := w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE from_city = '%s' AND NOT cargo = ANY ('{%s}')`, c.ID, joined(c.Sends))); n != 0 {
+		if n := w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE from_city = '%s' AND training_for IS NULL AND NOT cargo = ANY ('{%s}')`, c.ID, joined(c.Sends))); n != 0 {
 			t.Errorf("%s sends %d loads that it does not have", c.Name, n)
 		}
 	}
-	if n := w.count(`SELECT count(*) FROM freight WHERE from_city = to_city OR due_at <= expires_at OR meters <> 650000 OR tonnes < 1`); n != 0 {
+	if n := w.count(`SELECT count(*) FROM freight WHERE training_for IS NULL AND (from_city = to_city OR due_at <= expires_at OR meters <> 650000 OR tonnes < 1)`); n != 0 {
 		t.Errorf("%d bad offers", n)
 	}
 	w.wantSuitablePlaces()
@@ -510,7 +510,7 @@ func TestCompanyIsFoundedWithoutTheRoutingEngine(t *testing.T) {
 	before := w.open("dresden")
 	w.exec(`UPDATE game_event SET done_at = NULL WHERE kind = 'welcome'`)
 	w.process(0)
-	if n := w.count(`SELECT count(*) FROM game_event WHERE done_at IS NULL`); n != 0 || w.open("dresden") != before {
+	if n := w.count(`SELECT count(*) FROM game_event WHERE kind = 'welcome' AND done_at IS NULL`); n != 0 || w.open("dresden") != before {
 		t.Errorf("the repeated event changed something: %d offers, had %d", w.open("dresden"), before)
 	}
 }

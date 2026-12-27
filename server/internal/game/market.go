@@ -123,7 +123,8 @@ func (g *Game) stock(ctx context.Context, city string, all bool) error {
 // openOffers counts the offers for trucks in a city that stay open until some
 // moment.
 func openOffers(ctx context.Context, tx pgx.Tx, city string, until time.Time) (n int, err error) {
-	err = tx.QueryRow(ctx, `SELECT count(*) FROM freight WHERE from_city = $1 AND vehicle = 'truck' AND company_id IS NULL AND expires_at > $2`, city, until).Scan(&n)
+	err = tx.QueryRow(ctx, `SELECT count(*) FROM freight WHERE from_city = $1 AND vehicle = 'truck' AND training_for IS NULL
+		AND company_id IS NULL AND expires_at > $2`, city, until).Scan(&n)
 	return n, err
 }
 
@@ -151,9 +152,11 @@ func (g *Game) keepOneOpen(ctx context.Context, tx pgx.Tx, city string, now time
 // invention is an offer that is not on the market yet.
 type invention struct {
 	sim.Offer
-	to      string // city
-	road    leg
-	vehicle sim.VehicleType
+	to       string // city
+	road     leg
+	vehicle  string // type
+	handling time.Duration
+	training *int64 // the company that may see it, or nil for everybody
 }
 
 // lanes is what the offers of a city are made of. It contains secrets.
@@ -210,7 +213,7 @@ func (l lanes) invent(rng *rand.Rand, offer func(*rand.Rand, sim.HoursRules, sim
 	}
 	road := l.legs[c.Road]
 	work := road.work(&freightOrder{handling: sim.Truck.Handling})
-	return invention{offer(rng, sim.EURules, c.Cargo, l.pay*sim.PayFactor(l.from, c.To.Character), road.Meters, work), c.To.ID, road, sim.Truck}, true
+	return invention{offer(rng, sim.EURules, c.Cargo, l.pay*sim.PayFactor(l.from, c.To.Character), road.Meters, work), c.To.ID, road, sim.Truck.ID, sim.Truck.Handling, nil}, true
 }
 
 // only keeps a single road.
@@ -219,12 +222,20 @@ func (l lanes) only(road int) lanes {
 	return l
 }
 
-// shortest returns the shortest road that suits some cargo from here, or -1.
-func (l lanes) shortest() int {
+// shortest returns the shortest road that suits some cargo from here, or -1. If
+// possible, it starts at the given place.
+func (l lanes) shortest(at string) int {
 	short := -1
 	for i, r := range l.roads {
-		suits := func(id string) bool { return sim.CargoByID(id).Carries(r.From, r.To) }
-		if (short < 0 || l.legs[i].Meters < l.legs[short].Meters) && slices.ContainsFunc(l.from.Sends, suits) {
+		if !slices.ContainsFunc(l.from.Sends, func(id string) bool { return sim.CargoByID(id).Carries(r.From, r.To) }) {
+			continue
+		}
+		if short < 0 {
+			short = i
+			continue
+		}
+		here, before := r.From.ID == at, l.roads[short].From.ID == at
+		if here && !before || here == before && l.legs[i].Meters < l.legs[short].Meters {
 			short = i
 		}
 	}
@@ -252,9 +263,9 @@ func (g *Game) invent(ctx context.Context, tx pgx.Tx, city string, n int) ([]inv
 
 func (g *Game) publish(ctx context.Context, tx pgx.Tx, city string, now time.Time, offers []invention) error {
 	for _, o := range offers {
-		if _, err := tx.Exec(ctx, `INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at, vehicle, handling_ms)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`, city, o.to, o.road.FromPlace, o.road.ToPlace, o.Cargo, o.Tonnes, int64(o.Reward), o.road.Meters,
-			now.Add(g.clock.Real(o.OpenFor)), now.Add(g.clock.Real(o.DueIn)), o.vehicle.ID, o.vehicle.Handling.Milliseconds()); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at, vehicle, handling_ms, training_for)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT (training_for) DO NOTHING`, city, o.to, o.road.FromPlace, o.road.ToPlace, o.Cargo, o.Tonnes, int64(o.Reward), o.road.Meters,
+			now.Add(g.clock.Real(o.OpenFor)), now.Add(g.clock.Real(o.DueIn)), o.vehicle, o.handling.Milliseconds(), o.training); err != nil {
 			return err
 		}
 	}
@@ -277,8 +288,9 @@ func (g *Game) findShortRoad(ctx context.Context, city string) error {
 }
 
 // welcomeCompany prepares the home city of a new company: a few loads, one of
-// them short and surely profitable, and the first page of the notebook. The
-// truck starts where that load waits. It returns the truck if that changed.
+// them short and surely profitable, and the first page of the notebook. That
+// load waits where the truck stands. If no road from there is known, the truck
+// starts somewhere else, and welcomeCompany returns it.
 func (g *Game) welcomeCompany(ctx context.Context, tx pgx.Tx, companyID int64) (moved int64, err error) {
 	var city string
 	var founded time.Time
@@ -295,7 +307,7 @@ func (g *Game) welcomeCompany(ctx context.Context, tx pgx.Tx, companyID int64) (
 	if err != nil {
 		return 0, err
 	}
-	if short := l.shortest(); short >= 0 {
+	if short := l.shortest(g.atlas[city].places[0].ID); short >= 0 {
 		// Always a new one, because an older one may be gone in a moment.
 		o, _ := l.only(short).invent(g.rng, g.safeOffer)
 		if err := g.publish(ctx, tx, city, now, []invention{o}); err != nil {
@@ -335,8 +347,11 @@ func (g *Game) welcomeLater(ctx context.Context, tx pgx.Tx, p welcomePayload) (m
 	if err != nil {
 		return 0, err
 	}
-	if l.shortest() < 0 && len(g.firstWays(city)) > 0 {
+	if l.shortest("") < 0 && len(g.firstWays(city)) > 0 {
 		return 0, errNoRoads // try again soon
 	}
-	return g.welcomeCompany(ctx, tx, p.CompanyID)
+	if moved, err = g.welcomeCompany(ctx, tx, p.CompanyID); err != nil {
+		return 0, err
+	}
+	return moved, g.offerTraining(ctx, tx, p.CompanyID)
 }

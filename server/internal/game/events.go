@@ -191,7 +191,10 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 	if err := g.recordArrival(ctx, tx, p.TripID); err != nil {
 		return 0, err
 	}
-	return truckID, g.startNext(ctx, tx, truckID)
+	if err := g.startNext(ctx, tx, truckID); err != nil {
+		return 0, err
+	}
+	return truckID, endTraining(ctx, tx, truckID)
 }
 
 // settle books what a finished trip earned and cost.

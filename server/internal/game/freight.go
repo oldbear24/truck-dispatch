@@ -37,8 +37,9 @@ type freightOrder struct {
 
 // inSight is a condition for freight that the company in $1 may know about: a
 // truck of its own stands in the city or is on its way there. The next load of
-// a truck does not count before that trip has started.
-const inSight = `from_city IN (
+// a truck does not count before that trip has started. Nobody sees the training
+// trip of another company.
+const inSight = `(training_for IS NULL OR training_for = $1) AND from_city IN (
 	SELECT k.city_id FROM truck k WHERE k.company_id = $1
 	UNION ALL
 	SELECT t.to_city FROM truck k JOIN trip t ON t.truck_id = k.id AND t.state = 'active'
@@ -83,8 +84,9 @@ func (g *Game) take(ctx context.Context, tx pgx.Tx, companyID int64, p plan) err
 // Freight is an offer on the market.
 type Freight struct {
 	ID        int64     `json:"id"`
-	Vehicle   string    `json:"vehicle"` // the type that can take it, and no other
-	From      string    `json:"from"`    // city
+	Vehicle   string    `json:"vehicle"`  // the type that can take it, and no other
+	Training  bool      `json:"training"` // the first trip of this company, which stays until another one is finished
+	From      string    `json:"from"`     // city
 	To        string    `json:"to"`
 	FromPlace string    `json:"fromPlace"`
 	ToPlace   string    `json:"toPlace"`
@@ -99,7 +101,7 @@ type Freight struct {
 
 // Market returns the open offers that a company may know about.
 func (g *Game) Market(ctx context.Context, companyID int64) ([]Freight, error) {
-	rows, err := g.db.Query(ctx, `SELECT id, vehicle, from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters,
+	rows, err := g.db.Query(ctx, `SELECT id, vehicle, training_for IS NOT NULL, from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters,
 			(SELECT r.public_id::text FROM route_cache r WHERE r.from_place = freight.from_place AND r.to_place = freight.to_place
 				AND r.vehicle_class = $3::jsonb->>freight.vehicle),
 			expires_at, due_at
@@ -111,7 +113,7 @@ func (g *Game) Market(ctx context.Context, companyID int64) ([]Freight, error) {
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (f Freight, err error) {
 		var expires, due time.Time
 		var reward int64
-		err = row.Scan(&f.ID, &f.Vehicle, &f.From, &f.To, &f.FromPlace, &f.ToPlace, &f.Cargo, &f.Tonnes, &reward, &f.Meters, &f.RouteID, &expires, &due)
+		err = row.Scan(&f.ID, &f.Vehicle, &f.Training, &f.From, &f.To, &f.FromPlace, &f.ToPlace, &f.Cargo, &f.Tonnes, &reward, &f.Meters, &f.RouteID, &expires, &due)
 		f.Reward, f.ExpiresAt, f.DueAt = sim.Money(reward), expires.UnixMilli(), due.UnixMilli()
 		return f, err
 	})

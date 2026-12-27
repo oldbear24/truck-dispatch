@@ -278,7 +278,8 @@ func scanOffer(row pgx.CollectableRow) (o MarketOffer, err error) {
 	return o, err
 }
 
-// MarketOf returns the open offers of one city.
+// MarketOf returns the open offers of one city. Training trips are no offers for
+// everybody, so admins neither see nor remove them.
 func (g *Game) MarketOf(ctx context.Context, city string) ([]MarketOffer, error) {
 	var known bool
 	if err := g.db.QueryRow(ctx, `SELECT EXISTS (SELECT FROM city WHERE id = $1)`, city).Scan(&known); err != nil {
@@ -287,7 +288,7 @@ func (g *Game) MarketOf(ctx context.Context, city string) ([]MarketOffer, error)
 		return nil, fmt.Errorf("city: %w", ErrNotFound)
 	}
 	rows, err := g.db.Query(ctx, `SELECT `+marketOffer+` FROM freight
-		WHERE from_city = $1 AND company_id IS NULL AND expires_at > $2 ORDER BY id`, city, g.now())
+		WHERE from_city = $1 AND company_id IS NULL AND training_for IS NULL AND expires_at > $2 ORDER BY id`, city, g.now())
 	if err != nil {
 		return nil, err
 	}
@@ -385,11 +386,11 @@ func (g *Game) AddOffer(ctx context.Context, in NewFreight, also func(tx pgx.Tx,
 		if err := lockMarket(ctx, tx, in.From); err != nil {
 			return err
 		}
-		if err := g.publish(ctx, tx, in.From, g.now(), []invention{{o, in.To, road, sim.Truck}}); err != nil {
+		if err := g.publish(ctx, tx, in.From, g.now(), []invention{{o, in.To, road, sim.Truck.ID, sim.Truck.Handling, nil}}); err != nil {
 			return err
 		}
 		// With the market locked, the newest offer is the one from above.
-		rows, err := tx.Query(ctx, `SELECT `+marketOffer+` FROM freight WHERE from_city = $1 ORDER BY id DESC LIMIT 1`, in.From)
+		rows, err := tx.Query(ctx, `SELECT `+marketOffer+` FROM freight WHERE from_city = $1 AND training_for IS NULL ORDER BY id DESC LIMIT 1`, in.From)
 		if err != nil {
 			return err
 		}
@@ -416,7 +417,7 @@ func (g *Game) RemoveOffer(ctx context.Context, id int64, also func(tx pgx.Tx, o
 		if err := lockMarket(ctx, tx, city); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `DELETE FROM freight WHERE id = $1 AND company_id IS NULL AND expires_at > $2 RETURNING `+marketOffer, id, now)
+		rows, err := tx.Query(ctx, `DELETE FROM freight WHERE id = $1 AND company_id IS NULL AND training_for IS NULL AND expires_at > $2 RETURNING `+marketOffer, id, now)
 		if err != nil {
 			return err
 		}

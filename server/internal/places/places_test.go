@@ -19,14 +19,12 @@ func TestEveryCityHasPlacesForAllCargo(t *testing.T) {
 		t.Errorf("%d cities have places, want 12", len(byCity))
 	}
 	for city, list := range byCity {
-		towns := 0
+		of := map[sim.PlaceKind]int{}
 		for _, p := range list {
-			if sim.PlaceKind(p.Kind) == sim.Town {
-				towns++
-			}
+			of[sim.PlaceKind(p.Kind)]++
 		}
-		if n := len(list) - towns; n < 3 || n > 5 || towns != 3 {
-			t.Errorf("%s has %d places and %d towns, want 3 to 5 and 3", city, n, towns)
+		if n := len(list) - of[sim.Town] - of[sim.Customer]; n < 3 || n > 5 || of[sim.Town] != 3 || of[sim.Customer] != 1 {
+			t.Errorf("%s has %d places for trucks, %d towns and %d customers, want 3 to 5, 3 and 1", city, n, of[sim.Town], of[sim.Customer])
 		}
 		// All cargo, also what this city is not known for: a world can give any
 		// need to any city, and a gap would show which one has it.

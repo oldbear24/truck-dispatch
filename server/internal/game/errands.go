@@ -112,7 +112,7 @@ func (g *Game) offerErrands(ctx context.Context, tx pgx.Tx, city string, now tim
 		open++
 		taken[*road.FromPlace+" "+*road.ToPlace] = true
 		starts[*road.FromPlace] = true
-		return g.publish(ctx, tx, city, now, []invention{{o, city, road, sim.Van}})
+		return g.publish(ctx, tx, city, now, []invention{{o, city, road, sim.Van.ID, sim.Van.Handling, nil}})
 	}
 	detour := func(i int) time.Duration { return sim.ErrandDetour(time.Duration(legs[i].DriveMs) * time.Millisecond) }
 	isFree := func(i int) bool { return !taken[roads[i].From.ID+" "+roads[i].To.ID] }

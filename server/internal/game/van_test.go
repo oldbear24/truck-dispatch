@@ -18,9 +18,10 @@ import (
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
+// offersFor returns the offers for a type of vehicle, without the training trip.
 func offersFor(v sim.VehicleType, offers []Freight) (list []Freight) {
 	for _, f := range offers {
-		if f.Vehicle == v.ID {
+		if f.Vehicle == v.ID && !f.Training {
 			list = append(list, f)
 		}
 	}
@@ -201,7 +202,7 @@ func TestLoadsAreForOneType(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range offers {
+	for _, f := range slices.Concat(offersFor(sim.Truck, offers), offersFor(sim.Van, offers)) {
 		c := sim.CargoByID(f.Cargo)
 		isSmall := slices.ContainsFunc(sim.SmallCargoes, func(s sim.Cargo) bool { return s.ID == c.ID })
 		if f.Vehicle != "truck" && f.Vehicle != "van" || (f.Vehicle == "van") != isSmall || (f.From == f.To) != isSmall || f.RouteID == nil {
@@ -513,8 +514,8 @@ func TestErrandsDoNotTouchTheTruckMarket(t *testing.T) {
 		t.Errorf("%d loads for trucks, want a new one, because the small ones do not help", n)
 	}
 	company := w.found("Newcomer", "prague")
-	if n := w.notebook(company)[0]; n.LoadsTo != w.open("prague") || *n.BestPay > 400 {
-		t.Errorf("notes = %+v, want only loads for trucks", n)
+	if n := w.notebook(company)[0]; n.LoadsTo != w.open("prague") || *n.BestPay > 400 { // small loads and the training trip pay much more per km
+		t.Errorf("notes = %+v, want only the %d loads for trucks", n, w.open("prague"))
 	}
 }
 

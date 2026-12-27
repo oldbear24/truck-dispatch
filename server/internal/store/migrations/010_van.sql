@@ -18,14 +18,18 @@ INSERT INTO truck (company_id, number, type, name, city_id, hours, hours_at)
     FROM company c ORDER BY c.id;
 ALTER TABLE truck ADD CONSTRAINT truck_stands_at_a_place CHECK ((place_id IS NULL) = (city_id IS NULL)) NOT VALID;
 
--- Vans also drive to the towns around a city.
+-- Vans also drive to the towns around a city. The customer is for the training
+-- trip.
 ALTER TABLE place
     DROP CONSTRAINT place_kind_check,
-    ADD CONSTRAINT place_kind_check CHECK (kind IN ('port', 'rail', 'industrial', 'warehouse', 'market', 'town'));
+    ADD CONSTRAINT place_kind_check CHECK (kind IN ('port', 'rail', 'industrial', 'warehouse', 'market', 'town', 'customer'));
 
 -- Every load is for one type of vehicle, which also decides how long it takes
 -- to load it, and the same again to unload it.
 ALTER TABLE freight
     ALTER COLUMN tonnes TYPE double precision, -- small loads weigh less than one
     ADD COLUMN vehicle     text NOT NULL DEFAULT 'truck',
-    ADD COLUMN handling_ms bigint NOT NULL DEFAULT 3600000;
+    ADD COLUMN handling_ms bigint NOT NULL DEFAULT 3600000,
+    -- The training trip of one company, which nobody else may see. It is null for
+    -- all other freight.
+    ADD COLUMN training_for bigint UNIQUE REFERENCES company;

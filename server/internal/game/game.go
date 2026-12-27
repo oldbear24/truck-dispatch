@@ -81,6 +81,9 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 	if err := g.openMarkets(ctx); err != nil {
 		return nil, fmt.Errorf("open markets: %w", err)
 	}
+	if err := g.offerTrainings(ctx); err != nil {
+		return nil, fmt.Errorf("offer training trips: %w", err)
+	}
 	return g, nil
 }
 

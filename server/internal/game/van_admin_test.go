@@ -1,6 +1,7 @@
 package game
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -82,6 +83,29 @@ func TestMovedVanFindsALoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.wantErrandAt(ricany) // another one takes its place
+}
+
+func TestAdminsLeaveTrainingTripsAlone(t *testing.T) {
+	w := newEarth(t)
+	w.router = streetRouter{}
+	company := w.found("Newcomer", "prague")
+	training := w.trainingOf(company)
+	if training == nil {
+		t.Fatal("no training trip")
+	}
+	offers, err := w.MarketOf(t.Context(), "prague")
+	if err != nil || len(offers) == 0 {
+		t.Fatalf("offers = %+v, %v", offers, err)
+	}
+	for _, o := range offers {
+		if o.ID == training.ID {
+			t.Errorf("the panel lists the training trip %+v", o)
+		}
+	}
+	if err := w.remove(training.ID); !errors.Is(err, ErrFreightGone) {
+		t.Errorf("removing it: %v", err)
+	}
+	w.wantTraining(company, true)
 }
 
 func (w *world) standsAt(id int64) string {
