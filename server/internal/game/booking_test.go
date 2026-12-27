@@ -78,6 +78,7 @@ func TestNextLoadGoesAsQuoted(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newWorld(t)
+			w.exec(`DELETE FROM route_cache`) // the companies already know some roads from home
 			w.router = fakeRouter{drive: tc.first}
 			w.dispatch(keyA)
 			first := w.truck().Trip

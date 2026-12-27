@@ -16,6 +16,14 @@ import (
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
+// hangingRouter never answers.
+type hangingRouter struct{}
+
+func (hangingRouter) Route(ctx context.Context, _, _ routing.LonLat, _ string) (routing.Route, error) {
+	<-ctx.Done()
+	return routing.Route{}, fmt.Errorf("%w: %v", routing.ErrUnavailable, ctx.Err())
+}
+
 // mapRouter knows about how far the cities are apart. A nil error means that
 // it answers.
 type mapRouter struct{ err error }
@@ -126,6 +134,17 @@ func TestMarketSkipsPlacesWithoutRoads(t *testing.T) {
 			t.Errorf("%s has %d offers, want all %d", c.Name, n, c.Loads)
 		}
 	}
+	if n := w.count(`SELECT count(*) FROM game_event WHERE attempts > 0`); n != 0 {
+		t.Errorf("%d events failed, want none", n)
+	}
+
+	// A company there cannot get loads, but it must not break anything either.
+	islander := w.found("Islander", "kiel")
+	w.wantSees(islander)
+	if notes := w.notebook(islander); len(notes) != 1 || notes[0].LoadsTo != 0 || notes[0].AveragePay != nil {
+		t.Errorf("notebook = %+v, want a home without loads", notes)
+	}
+	w.process(0)
 	if n := w.count(`SELECT count(*) FROM game_event WHERE attempts > 0`); n != 0 {
 		t.Errorf("%d events failed, want none", n)
 	}
@@ -379,5 +398,93 @@ func TestHiddenOffersLookGone(t *testing.T) {
 	w.exec(`INSERT INTO truck (company_id, number, city_id, hours, hours_at) VALUES ($1, 2, 'berlin', '{}', $2)`, w.ours, w.clock.now())
 	if err := quoteNext(hidden); !errors.Is(err, ErrFreightElsewhere) {
 		t.Errorf("quote for the wrong truck: %v, want ErrFreightElsewhere", err)
+	}
+}
+
+func TestNewCompanyFindsLoads(t *testing.T) {
+	w := newWorld(t)
+	w.router = mapRouter{}
+	w.exec(`DELETE FROM freight; DELETE FROM route_cache`)
+	for i, c := range StartCities {
+		if i == len(StartCities)/2 {
+			w.process(0) // one half finds an empty city, the other one a market
+		}
+		for _, name := range []string{"First of ", "Second of "} { // the second one must not live on what the first one left
+			before := w.open(c.ID)
+			company := w.found(name+c.Name, c.ID)
+			offers, err := w.Market(t.Context(), company)
+			if err != nil || len(offers) < 3 {
+				t.Fatalf("%s starts with %+v, %v; want at least 3 loads", c.Name, offers, err)
+			}
+			truck := int64(w.count(fmt.Sprint(`SELECT id FROM truck WHERE company_id = `, company)))
+			good := 0
+			for _, f := range offers {
+				if f.From != c.ID {
+					t.Errorf("offer %+v is not at home in %s", f, c.Name)
+				}
+				q, err := w.Quote(t.Context(), company, Order{TruckID: truck, FreightID: f.ID})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if f.Meters < 250_000 && q.Penalty == 0 && q.Profit >= q.Costs.Total()/4 {
+					good++
+				}
+			}
+			if good == 0 {
+				t.Errorf("%s has no short load with a clear profit: %+v", c.Name, offers)
+			}
+			if n := w.open(c.ID); n <= before {
+				t.Errorf("%s has %d offers after %d, want a new one for every company", c.Name, n, before)
+			}
+			if notes := w.notebook(company); len(notes) != 1 || notes[0].City != c.ID || notes[0].Visits != 1 || notes[0].LoadsTo != len(offers) {
+				t.Errorf("notebook = %+v, want the %d loads at home", notes, len(offers))
+			}
+		}
+	}
+}
+
+func TestSignUpDoesNotWaitForever(t *testing.T) {
+	w := newWorld(t)
+	w.exec(`DELETE FROM route_cache`)
+	w.router = hangingRouter{}
+	start := time.Now()
+	w.found("Patient", "dresden")
+	if took := time.Since(start); took > 2*routingPatience {
+		t.Errorf("founding a company took %v", took)
+	}
+	if n := w.count(`SELECT count(*) FROM game_event WHERE kind = 'welcome'`); n != 1 {
+		t.Errorf("%d welcomes are planned, want one for later", n)
+	}
+}
+
+func TestCompanyIsFoundedWithoutTheRoutingEngine(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	w.exec(`DELETE FROM route_cache`)
+	w.router = mapRouter{routing.ErrUnavailable}
+	founded := w.clock.now()
+	company := w.found("Early Bird", "dresden")
+	if err := w.processDue(); err != nil {
+		t.Fatal(err)
+	}
+	w.wantSees(company)
+	if notes := w.notebook(company); len(notes) != 0 {
+		t.Errorf("notebook = %+v, want nothing before the city has loads", notes)
+	}
+	w.router = mapRouter{}
+	w.clock.advance(retryDelay)
+	w.process(0)
+	w.wantSees(company, "dresden")
+	if n := w.open("dresden"); n < 3 {
+		t.Errorf("%d loads, want at least 3", n)
+	}
+	if notes := w.notebook(company); len(notes) != 1 || notes[0].LastVisitAt != founded.UnixMilli() || notes[0].LoadsFrom != w.open("dresden") {
+		t.Errorf("notebook = %+v, want the day the company was founded", notes)
+	}
+	before := w.open("dresden")
+	w.exec(`UPDATE game_event SET done_at = NULL WHERE kind = 'welcome'`)
+	w.process(0)
+	if n := w.count(`SELECT count(*) FROM game_event WHERE done_at IS NULL`); n != 0 || w.open("dresden") != before {
+		t.Errorf("the repeated event changed something: %d offers, had %d", w.open("dresden"), before)
 	}
 }
