@@ -151,7 +151,7 @@ func adminAddresses(t *testing.T) (list [][2]string) {
 	for _, m := range regexp.MustCompile(`handle\("([A-Z]+) ([^"]+)"`).FindAllStringSubmatch(string(source), -1) {
 		list = append(list, [2]string{m[1], strings.ReplaceAll(m[2], "{id}", "2")})
 	}
-	if len(list) < 21 {
+	if len(list) < 22 {
 		t.Fatalf("addresses = %v", list)
 	}
 	return list

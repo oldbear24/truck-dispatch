@@ -8,6 +8,8 @@ const texts: Record<GoalId, { title: (g: Goal) => string; how: string }> = {
   next_load: { title: () => 'Let a vehicle go on by itself', how: 'While it drives, choose its next load. On arrival it starts at once, also while you sleep.' },
   cities: { title: (g) => `See ${g.of} other cities`, how: 'Every city is different. The Notebook remembers what your vehicles have found.' },
   earnings: { title: (g) => `Get ${money(g.of)} from customers`, how: 'Long trips bring more at once. Short ones with the van fill the time between.' },
+  vehicle: { title: () => 'Get another vehicle', how: 'Look at the dealer under Vehicles. Leasing needs much less money at the start than buying.' },
+  driver: { title: () => 'Hire a driver', how: 'Place a job advert under People, talk to three people and choose one of them.' },
 };
 
 export const isDone = (g: Goal) => g.now >= g.of;

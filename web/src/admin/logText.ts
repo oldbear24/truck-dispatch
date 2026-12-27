@@ -55,6 +55,11 @@ export function lineOf(entry: LogEntry, names: Names): Line {
         [before.trip ? `It was on a trip to ${names.city(word(trip.to))}, which is over.` : `It stood in ${spot(before)}.`, before.next != null && 'Its next load is cancelled.'],
         [trip.load != null && `Lost load: ${offer(load)}`, before.next != null && `Cancelled load: ${offer(next)}`].filter((s) => s !== false));
     }
+    case 'reset_vehicle': {
+      const [was, is] = [data(before.look), data(after.look)];
+      return line(`${admin} reset ${subject}.`, [before.name !== after.name && `Name before: ${word(before.name)}, after: ${word(after.name)}`,
+        typeof was.sign === 'string' && was.sign !== '' && was.sign !== is.sign && `Removed text: ${was.sign}`]);
+    }
     case 'add_freight': return line(`${admin} put a load on the market: ${offer(after)}.`);
     case 'remove_freight': return line(`${admin} took a load off the market.`, [], [offer(before)]);
     case 'prices': {

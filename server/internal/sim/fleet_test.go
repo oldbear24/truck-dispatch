@@ -213,7 +213,7 @@ func inFirms(p player, days int, wishes ...wish) []*firm {
 		wg.Go(func() {
 			cities := randomWorld(seed)
 			for home := range cities {
-				f := live(openMarket(cities, seed), home, p, days, wishes...)
+				f := live(openMarket(cities, seed, calendar{season: wholeYear}), home, p, days, wishes...)
 				mu.Lock()
 				all = append(all, f)
 				mu.Unlock()

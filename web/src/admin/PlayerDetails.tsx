@@ -72,10 +72,14 @@ export function PlayerDetails({ id, username, me, world, onChange }: Props) {
               <TruckSign number={t.number} type={t.type} />
               <div>
                 <p><b><VehicleName vehicle={t} /></b>: {truckText(t, cityName)}{spot(t) && `, at ${spot(t)}`}</p>
+                <p className="hint">{t.driver === null ? 'Nobody drives it' : `Driver: ${t.driver}`}{t.isLeased && ', leased'}{t.look.sign && `, with the text “${t.look.sign}”`}</p>
                 {t.hasNext && <p className="hint">Has booked a next load.</p>}
                 {t.trouble !== null && <p className="is-bad">Stuck: {t.trouble}</p>}
               </div>
-              <Danger onClick={() => start({ kind: 'move', truck: t })}>Move<span className="sr-only"> {t.name}</span></Danger>
+              <div className="buttons">
+                <Danger onClick={() => start({ kind: 'move', truck: t })}>Move<span className="sr-only"> {t.name}</span></Danger>
+                <Danger onClick={() => start({ kind: 'reset', truck: t })}>Reset<span className="sr-only"> the name or look of {t.name}</span></Danger>
+              </div>
             </li>
           ))}
         </ul>

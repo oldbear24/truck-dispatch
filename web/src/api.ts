@@ -347,6 +347,8 @@ export interface Transaction {
   parts: Record<string, number>;
   /** Why an admin corrected the account, or why a lease has ended. Otherwise null. */
   reason: string | null;
+  /** The name of the one that was bought, sold, leased or decorated. Otherwise null. */
+  vehicle: string | null;
 }
 
 export interface Finance {
@@ -525,7 +527,7 @@ export interface Letter {
   read: boolean;
 }
 
-export type GoalId = 'delivery' | 'other_city' | 'next_load' | 'cities' | 'earnings';
+export type GoalId = 'delivery' | 'other_city' | 'next_load' | 'cities' | 'earnings' | 'vehicle' | 'driver';
 
 /** Mirrors goals.go. One of the first things that a new player tries. It is done when now has reached of. */
 export interface Goal { id: GoalId; now: number; of: number }

@@ -6,10 +6,10 @@ import { Dialog } from '../Dialog';
 import { Secret } from '../Secret';
 import { ActionDialog } from './ActionDialog';
 import { inEuros, maxCorrection, parseEuros } from './amount';
-import { type Player, type PlayerTruck, correctMoney, givePassword, lockPlayer, moveTruck, placesOf, renameCompany, unlockPlayer } from './api';
-import { lockedText, movedText, renamedText } from './effects';
+import { type Player, type PlayerTruck, correctMoney, givePassword, lockPlayer, moveTruck, placesOf, renameCompany, resetVehicle, unlockPlayer } from './api';
+import { lockedText, movedText, renamedText, resetText } from './effects';
 
-export type Act = { kind: 'give' | 'take' | 'rename' | 'password' | 'lock' | 'unlock' } | { kind: 'move'; truck: PlayerTruck };
+export type Act = { kind: 'give' | 'take' | 'rename' | 'password' | 'lock' | 'unlock' } | { kind: 'move' | 'reset'; truck: PlayerTruck };
 
 interface Props {
   act: Act;
@@ -33,6 +33,7 @@ export function PlayerAction(props: Props) {
     case 'lock': return <Lock {...props} />;
     case 'unlock': return <Unlock {...props} />;
     case 'move': return <Move {...props} truck={props.act.truck} />;
+    case 'reset': return <Reset {...props} truck={props.act.truck} />;
   }
 }
 
@@ -186,6 +187,33 @@ function Move({ player: { username }, truck, world, onClose, onChange, onDone }:
           </select>
         </label>
       </div>
+    </ActionDialog>
+  );
+}
+
+/** For a name or a sign that others should not have to read. */
+function Reset({ player: { username }, truck, onClose, onChange, onDone }: Props & { truck: PlayerTruck }) {
+  const [what, setWhat] = useState({ name: false, sign: false, look: false });
+  const isSomething = what.name || what.sign || what.look;
+  const choices = [['name', `The name, “${truck.name}”`], ['sign', truck.look.sign ? `The text on the mudguards, “${truck.look.sign}”` : 'The text on the mudguards (there is none)'], ['look', 'All paint and parts, also the text']] as const;
+  return (
+    <ActionDialog title={`Reset ${truck.name} of ${username}`} submit="Take it away" isDangerous reason="optional" reasonHint="The player reads it in the news." onClose={onClose}
+      action={async ({ reason }) => {
+        if (!isSomething) throw new Error('Choose what to take away.');
+        await resetVehicle(truck.id, what, reason);
+        onChange();
+        onDone(`${truck.name} of ${username} is reset.`);
+      }}
+      effect={(reason) => (
+        <>
+          <p>Everybody sees the change at once.{what.look && <> <b>{username} loses the paint and parts, and does not get the money back.</b></>} {username} finds this in the news:</p>
+          <Reads>{isSomething ? resetText(truck.name, what, reason) : '…'}</Reads>
+        </>
+      )}>
+      <fieldset className="checks">
+        <legend>What to take away</legend>
+        {choices.map(([key, text]) => <label key={key}><input type="checkbox" checked={what[key]} onChange={(e) => setWhat((old) => ({ ...old, [key]: e.target.checked }))} /> {text}</label>)}
+      </fieldset>
     </ActionDialog>
   );
 }

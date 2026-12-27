@@ -3,7 +3,7 @@ import type { PlayerTruck } from './api';
 import { fleetText, truckText } from './trucks';
 
 const name = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
-const parked: PlayerTruck = { id: 1, number: 1, type: 'truck', name: 'Božena', city: 'kiel', place: 'kiel-east', trip: null, hasNext: false, trouble: null };
+const parked: PlayerTruck = { id: 1, number: 1, type: 'truck', name: 'Božena', city: 'kiel', place: 'kiel-east', trip: null, hasNext: false, trouble: null, model: 'bozena', look: { parts: {}, paint: {}, sign: '' }, driver: 'You', isLeased: false };
 const driving: PlayerTruck = { ...parked, id: 2, city: null, place: null, trip: { from: 'kiel', to: 'brno', fromPlace: null, toPlace: null, cargo: 'car_parts', arrivesAt: Date.now() } };
 const van: PlayerTruck = { ...driving, id: 3, number: 2, type: 'van', name: 'Flea', trip: { ...driving.trip!, from: 'kiel', to: 'kiel', cargo: 'bread' } };
 const lost: PlayerTruck = { ...parked, city: null, place: null, trouble: 'the truck is neither in a city nor on a trip' };

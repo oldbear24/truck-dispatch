@@ -1,6 +1,7 @@
 // Mirrors the package admin and the admin files of the package game on the
 // server. Money is in euro cents, and times are Unix milliseconds.
-import { type City, type News, type VehicleType, type World, request } from '../api';
+import { type City, type Look, type News, type VehicleType, type World, request } from '../api';
+import type { VehicleId } from '../garage/catalogue/vehicles';
 
 export interface Place { id: string; name: string; kind: string }
 
@@ -68,6 +69,11 @@ export interface PlayerTruck {
   hasNext: boolean;
   /** Why it is stuck, null if all is well. */
   trouble: string | null;
+  model: VehicleId;
+  look: Look;
+  /** The name, null when nobody drives it. */
+  driver: string | null;
+  isLeased: boolean;
 }
 
 export interface PlayerPage {
@@ -171,6 +177,8 @@ export const unlockPlayer = (id: number, c: Confirmation) => request<Player>(`/a
 export const renameCompany = (id: number, name: string, reason: string) => request<Player>(`/api/admin/companies/${id}/name`, { name, reason });
 export const correctMoney = (id: number, amount: number, key: string, c: Confirmation) => request<Player>(`/api/admin/companies/${id}/money`, { ...c, amount, key });
 export const moveTruck = (id: number, city: string, place: string, reason: string) => request<Player>(`/api/admin/trucks/${id}/move`, { city, place, reason });
+/** Takes away what others should not read or see on a vehicle. */
+export const resetVehicle = (id: number, what: { name: boolean; sign: boolean; look: boolean }, reason: string) => request<Player>(`/api/admin/trucks/${id}/reset`, { ...what, reason });
 
 export const getOffers = (city: string) => request<{ spoiler: string; offers: Offer[] }>(`/api/admin/freight?${new URLSearchParams({ city })}`);
 export const addOffer = (offer: NewOffer, reason: string, key: string) => request<unknown>('/api/admin/freight', { ...offer, reason, key });

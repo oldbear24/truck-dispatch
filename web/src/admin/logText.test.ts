@@ -48,6 +48,12 @@ describe('the log', () => {
     expect(tell('prices', 'all companies', { fuelPerLitre: 150 }, { fuelPerLitre: 180 }).what).toBe('David changed the price "Fuel".');
   });
 
+  it('keeps the words that were taken from a vehicle', () => {
+    const [before, after] = [{ name: 'Rude', look: { parts: {}, paint: {}, sign: 'Very rude' } }, { name: 'Vltan Rovina', look: { parts: {}, paint: {}, sign: '' } }];
+    expect(tell('reset_vehicle', 'truck 3 of Anna Trans', before, after)).toEqual({ what: 'David reset truck 3 of Anna Trans.', more: ['Name before: Rude, after: Vltan Rovina', 'Removed text: Very rude'], spoilers: [] });
+    expect(tell('reset_vehicle', 'truck 3 of Anna Trans', after, after).more).toEqual([]);
+  });
+
   it('tells about events, but not when they end', () => {
     const event = { id: 1, state: 'active', startsAt: 0, endsAt: null, goalTonnes: 600, tonnes: 48 };
     expect(tell('start_event', 'drought', null, { ...event, hasWarning: false, days: null })).toEqual({ what: 'David started a drought.', more: [], spoilers: [] });

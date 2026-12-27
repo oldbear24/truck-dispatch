@@ -36,6 +36,9 @@ var firstGoals = []struct {
 		WHERE v.company_id = $1 AND v.city_id <> c.home_city`, firstCities},
 	{"earnings", `SELECT coalesce(sum(e.amount), 0) FROM money_transaction t JOIN ledger_entry e ON e.transaction_id = t.id AND e.account = 'cash'
 		WHERE t.company_id = $1 AND t.kind = 'freight'`, int64(firstEarnings)},
+	// Those that are gone again stay in their tables.
+	{"vehicle", `SELECT count(*) FROM truck WHERE company_id = $1 AND NOT is_inherited`, 1},
+	{"driver", `SELECT count(*) FROM driver WHERE company_id = $1 AND can_leave`, 1},
 }
 
 // Goals returns the first goals in their order, and how far a company has come.

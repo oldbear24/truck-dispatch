@@ -8,6 +8,13 @@ export const lockedText = (reason: string) => `This account is locked: ${reason.
 export const renamedText = (before: string, after: string, reason: string) =>
   `An admin has renamed your company from ${before} to ${after.trim() || '…'}.${because(reason)}`;
 
+/** The same as in vehicles.go. The new name is only known to the server. */
+export function resetText(name: string, what: { name: boolean; sign: boolean; look: boolean }, reason: string): string {
+  const text = what.name ? `An admin has given ${name} the name …${what.look || what.sign ? ', and changed how it looks' : ''}.`
+    : what.look ? `An admin has put the look of ${name} back to standard.` : `An admin has removed the sign of ${name}.`;
+  return text + because(reason);
+}
+
 /** The cities and the place are names. */
 export function movedText({ name, trip, hasNext }: { name: string; trip: { to: string } | null; hasNext: boolean }, city: string, place: string, reason: string): string {
   return [

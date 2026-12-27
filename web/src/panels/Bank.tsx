@@ -50,6 +50,7 @@ function Line({ transaction: t, isNew }: { transaction: Transaction; isNew: bool
       <span className="what">{t.kind === 'deposit' && t.amount > 0 ? 'Lease deposit back' : kindName[t.kind] ?? 'Something new'}</span>
       <span className="amount">{moneyChange(t.amount)}</span>
       {t.from && t.to && <span className="lane">{laneText(names, { from: t.from, to: t.to })}</span>}
+      {t.vehicle && <span className="lane">{t.vehicle}</span>}
       {t.reason && <span className="lane">Reason: {t.reason}</span>}
       {t.kind === 'trip_costs' && (
         <ul>{(Object.keys(costName) as Cost[]).map((c) => <li key={c}>{costName[c]} {exactMoney(-(t.parts[c] ?? 0))}</li>)}</ul>

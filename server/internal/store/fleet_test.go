@@ -15,7 +15,7 @@ import (
 // Hamburg with freight, and has a next load whose prices an admin has changed
 // since. Its van is on the way, too. Company 2 has finished a trip, and its truck
 // waits in Hamburg with a tired driver, while the van has only had a short day.
-const released = `
+const beforeModels = `
 	INSERT INTO world (epoch, speed) VALUES ('2027-01-01 00:00Z', 4);
 	INSERT INTO city VALUES ('prague', 'Prague', 'CZ', 14.61, 50.11), ('hamburg', 'Hamburg', 'DE', 10.07, 53.53);
 	INSERT INTO place VALUES ('prague-malesice', 'prague', 'industrial', 'Malešice', 14.52904, 50.08281), ('prague-uhrineves', 'prague', 'rail', 'Uhříněves', 14.6, 50.03),
@@ -61,7 +61,7 @@ const released = `
 // Every vehicle of a world of version 0.6.0 gets a driver who has its hours, and
 // everything that was going on ends with the same money as before.
 func TestFleetComesToTheReleasedWorld(t *testing.T) {
-	db := upgraded(t, 11, released)
+	db := upgraded(t, 11, beforeModels)
 	ctx := t.Context()
 	now := time.Date(2027, 1, 4, 12, 30, 0, 0, time.UTC)
 	g, err := game.New(ctx, db, fakeRouter{}, game.Config{Now: func() time.Time { return now }})

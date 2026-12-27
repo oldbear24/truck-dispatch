@@ -57,3 +57,34 @@ func TestGoalsOfOtherTrips(t *testing.T) {
 	w.exec(`UPDATE trip SET freight_id = $1, from_city = to_city`, w.offer("prague", "berlin", 100*sim.Euro, day, day))
 	w.wantGoals(w.ours, "delivery 1/1", "cities 1/3")
 }
+
+// Whoever gives a vehicle back or lets a driver go has still reached the goal.
+func TestGoalsForGrowing(t *testing.T) {
+	w := newWorld(t)
+	van, err := w.Acquire(t.Context(), w.ours, Purchase{Model: "van", How: "lease", Name: "Greta"}, keyA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.wantGoals(w.ours, "vehicle 1/1")
+	if err := w.Advertise(t.Context(), w.ours, keyB); err != nil {
+		t.Fatal(err)
+	}
+	people, err := w.People(t.Context(), w.ours)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.wantGoals(w.ours, "vehicle 1/1") // nobody is hired yet
+	driver, err := w.Hire(t.Context(), w.ours, people.Applicants[0].ID, "00000000-0000-4000-8000-0000000000c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.wantGoals(w.ours, "vehicle 1/1", "driver 1/1")
+	if err := w.Dismiss(t.Context(), w.ours, driver, "00000000-0000-4000-8000-0000000000c2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Return(t.Context(), w.ours, van, "00000000-0000-4000-8000-0000000000c3"); err != nil {
+		t.Fatal(err)
+	}
+	w.wantGoals(w.ours, "vehicle 1/1", "driver 1/1")
+	w.wantGoals(w.rival)
+}

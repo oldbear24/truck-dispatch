@@ -73,6 +73,9 @@
 .player header { display: grid; gap: 0.25rem; justify-items: start; }
 .player > .notice { margin-top: 0.75rem; }
 .truck-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.75rem; align-items: center; }
+.truck-row .buttons { margin-top: 0; }
+.checks { display: grid; gap: 0.375rem; padding: 0; border: 0; }
+.checks label { display: flex; gap: 0.5rem; align-items: baseline; font-weight: 400; }
 
 /* Freight, prices and news */
 .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1.75rem 2.5rem; align-items: start; }
