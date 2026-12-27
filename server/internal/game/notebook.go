@@ -33,7 +33,7 @@ func (g *Game) recordVisit(ctx context.Context, tx pgx.Tx, companyID int64, city
 	_, err := tx.Exec(ctx, `INSERT INTO city_visit (company_id, city_id, trip_id, at, cargo, per_km)
 		SELECT $1, $2, $3, $4, coalesce(array_agg(cargo ORDER BY id), '{}'),
 			coalesce(array_agg(round(reward * 1000.0 / meters)::bigint ORDER BY id), '{}')
-		FROM freight WHERE from_city = $2 AND vehicle = 'truck' AND company_id IS NULL AND expires_at > $5 AND meters > 0`,
+		FROM freight WHERE from_city = $2 AND vehicle = 'truck' AND training_for IS NULL AND company_id IS NULL AND expires_at > $5 AND meters > 0`,
 		companyID, city, tripID, at, g.now())
 	return err
 }

@@ -101,6 +101,9 @@ func CargoByID(id string) Cargo {
 	if i := slices.IndexFunc(Cargoes, is); i >= 0 {
 		return Cargoes[i]
 	}
+	if id == Boxes.ID {
+		return Boxes
+	}
 	return SmallCargoes[slices.IndexFunc(SmallCargoes, is)]
 }
 

@@ -45,7 +45,7 @@ func (w *world) learn() {
 func (w *world) wantSuitablePlaces(except ...string) {
 	w.t.Helper()
 	rows, err := w.db.Query(w.t.Context(), `SELECT f.cargo, a.kind, a.city_id = f.from_city, b.kind, b.city_id = f.to_city
-		FROM freight f JOIN place a ON a.id = f.from_place JOIN place b ON b.id = f.to_place WHERE f.company_id IS NULL`)
+		FROM freight f JOIN place a ON a.id = f.from_place JOIN place b ON b.id = f.to_place WHERE f.company_id IS NULL AND f.training_for IS NULL`)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestFirstLoadsComeSoon(t *testing.T) {
 			for _, r := range l.roads {
 				if sim.CargoByID(id).Carries(r.From, r.To) {
 					reached[r.City] = true
-					if n := w.count(fmt.Sprintf(`SELECT count(*) FROM route_cache WHERE from_city = '%s' AND to_place = '%s' AND vehicle_class = 'artic40'`, c.ID, r.From.ID)); n != len(w.atlas[c.ID].placesFor(sim.Truck))-1 {
+					if n := w.count(fmt.Sprintf(`SELECT count(*) FROM route_cache WHERE from_city = '%s' AND to_place = '%s' AND vehicle_class = 'artic40'`, c.ID, r.From.ID)); n != len(w.atlas[c.ID].placesFor(sim.Truck)) { // from the others and from the customer
 						t.Fatalf("%d short roads lead to %s", n, r.From.ID)
 					}
 				}

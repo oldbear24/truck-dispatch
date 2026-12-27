@@ -58,9 +58,9 @@ func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also fun
 	// loads later.
 	soon, cancel := context.WithTimeout(ctx, routingPatience)
 	roadKnown := g.findShortRoad(soon, homeCity) == nil
-	// The van has to wait for the road plan if this fails.
-	if err := g.findErrandRoad(soon, homeCity); err != nil {
-		slog.Warn("no road for a new van yet", "city", homeCity, "error", err)
+	// The van and the training trip have to wait for the road plan if this fails.
+	if err := errors.Join(g.findErrandRoad(soon, homeCity), g.findTrainingRoad(soon, homeCity)); err != nil {
+		slog.Warn("not all roads for a new company are known yet", "city", homeCity, "error", err)
 	}
 	cancel()
 	var vehicles []int64
@@ -101,8 +101,10 @@ func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also fun
 		if !roadKnown {
 			return schedule(ctx, tx, now, welcome, welcomePayload{id})
 		}
-		_, err = g.welcomeCompany(ctx, tx, id)
-		return err
+		if _, err = g.welcomeCompany(ctx, tx, id); err != nil {
+			return err
+		}
+		return g.offerTraining(ctx, tx, id)
 	})
 	if err == nil {
 		for _, id := range vehicles {

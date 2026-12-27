@@ -213,7 +213,7 @@ func TestFreightAndMoney(t *testing.T) {
 	anna.want(200, "", "POST", "/api/trips", order)
 	anna.want(200, "", "POST", "/api/trips", order) // the answer to the first one got lost
 	// The event worker does not run here, so Kiel has nothing. The van is still in Prague.
-	if _, text, _ := anna.call("GET", "/api/market", nil); strings.Contains(text, `"from":"kiel"`) || !strings.Contains(text, `"vehicle":"van","from":"prague","to":"prague"`) {
+	if _, text, _ := anna.call("GET", "/api/market", nil); strings.Contains(text, `"from":"kiel"`) || !strings.Contains(text, `"vehicle":"van","training":false,"from":"prague","to":"prague"`) {
 		t.Errorf("market = %s", text)
 	}
 

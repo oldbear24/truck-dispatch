@@ -79,7 +79,7 @@ const (
 
 // newWorld has two companies: ours with truck 1 in Prague, and a rival with
 // truck 2 in Hamburg. All roads for trucks are known. There are no vans, which
-// have a world of their own, see newVanWorld.
+// have a world of their own, see newVanWorld, and no training trips.
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	w := newEarth(t)
@@ -89,7 +89,7 @@ func newWorld(t *testing.T) *world {
 	w.exec(`ALTER TABLE truck ALTER COLUMN id RESTART WITH 2`)
 	w.rival = w.found("Rival", "hamburg")
 	w.exec(`DELETE FROM truck WHERE type = 'van'`)
-	w.exec(`DELETE FROM freight WHERE vehicle = 'van'`)
+	w.exec(`DELETE FROM freight WHERE vehicle = 'van' OR training_for IS NOT NULL`)
 	w.exec(`DELETE FROM route_cache WHERE vehicle_class = 'van35'`)
 	w.park(1, "prague")
 	w.park(2, "hamburg")

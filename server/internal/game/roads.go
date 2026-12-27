@@ -130,13 +130,15 @@ func (g *Game) emptyRoad(ctx context.Context, v sim.VehicleType, from, city stri
 
 // firstWays lists the roads that the market of a city needs before the others:
 // one for every cargo that it sends to every other city, the nearest first.
-// Loads start at different places from city to city, so that all are in use.
+// Loads start at different places from city to city, so that all are in use. For
+// each city the main place comes first, because new trucks stand there.
 //
 // It must not depend on anything secret. Otherwise players could learn it from
 // what is known first, for example by how long an answer takes.
 func (g *Game) firstWays(city string) (ways []way) {
 	for turn, other := range g.atlas[city].others {
 		var served []sim.Road
+		first := len(ways)
 		for _, id := range g.atlas[city].sends {
 			if slices.ContainsFunc(served, func(r sim.Road) bool { return sim.CargoByID(id).Carries(r.From, r.To) }) {
 				continue
@@ -150,6 +152,16 @@ func (g *Game) firstWays(city string) (ways []way) {
 				}
 			}
 		}
+		slices.SortStableFunc(ways[first:], func(x, y way) int {
+			main := g.atlas[city].places[0].ID
+			switch {
+			case x.from == main && y.from != main:
+				return -1
+			case x.from != main && y.from == main:
+				return 1
+			}
+			return 0
+		})
 	}
 	return ways
 }
@@ -225,6 +237,10 @@ func (p *roadPlan) missing() (queue []way) {
 		}
 	}
 	for _, city := range p.cities {
+		there, back := p.g.trainingWays(city)
+		for _, w := range slices.Concat(there, back) {
+			add(w)
+		}
 		for _, from := range a[city].placesFor(sim.Truck) {
 			for _, to := range a[city].places {
 				if from.ID != to.ID && slices.ContainsFunc(a[city].sends, func(id string) bool { return sim.CargoByID(id).Suits(to.Kind) }) {
@@ -290,6 +306,9 @@ func (p *roadPlan) step(ctx context.Context) (bool, error) {
 	city := p.g.atlas.cityOf(w.from)
 	if w.class == routing.Van35 {
 		return true, p.g.stockErrands(ctx, city)
+	}
+	if w.to == p.g.atlas[city].customer() {
+		return true, p.g.offerTrainings(ctx)
 	}
 	if !p.open[city] {
 		return true, p.g.stock(ctx, city, false)

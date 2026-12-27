@@ -60,7 +60,7 @@ var oldWorlds = []struct {
 	{"places", 8, placed, true, true},
 }
 
-func TestVanComesToExistingWorlds(t *testing.T) {
+func TestVanAndTrainingComeToExistingWorlds(t *testing.T) {
 	for _, tc := range oldWorlds {
 		t.Run(tc.version, func(t *testing.T) {
 			t.Parallel()
@@ -171,12 +171,40 @@ func TestVanComesToExistingWorlds(t *testing.T) {
 			if n := len(vans()); n != 1 {
 				t.Errorf("%d vans, want no new one", n)
 			}
+
+			// Company 2 has never driven, so Mr. Novák still waits for it. Company 1
+			// has, and it gets no training trip, also when its truck is at home.
+			training := func(company int64) (n int) {
+				t.Helper()
+				offers, err := g.Market(ctx, company)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, f := range offers {
+					if f.Training {
+						n++
+					}
+				}
+				return n
+			}
+			now = now.Add(10 * time.Hour)
+			process()
+			start()
+			if trucks, err := g.Trucks(ctx, 1, 1); err != nil || trucks[0].Trip != nil || tc.next != (*trucks[0].CityID == "prague") {
+				t.Errorf("truck = %+v, %v", trucks, err)
+			}
+			if one, two := training(1), training(2); one != 0 || two != 1 {
+				t.Errorf("%d and %d training trips, want one for the company that has never finished a trip", one, two)
+			}
 			var newcomer int64
 			if err := g.FoundCompany(ctx, "Newcomer", "kiel", func(_ pgx.Tx, id int64) error { newcomer = id; return nil }); err != nil {
 				t.Fatal(err)
 			}
 			if list := vans(); len(list) != 2 || list[1].CompanyID != newcomer {
 				t.Errorf("vans = %+v, want one for the new company", list)
+			}
+			if n := training(newcomer); n != 1 {
+				t.Errorf("%d training trips for the new company", n)
 			}
 		})
 	}

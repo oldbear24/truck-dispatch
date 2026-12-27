@@ -3,7 +3,8 @@
 # place where trucks load and unload, and back. Towns are only for vans, so they
 # need a route for a van. It rejects detours: real roads are at most 1.7 times as
 # long as a straight line, and a few kilometres more where a truck has to drive
-# around a city.
+# around a city. The customer of the training trip must live a few minutes from
+# one of the other places in the same city.
 set -euo pipefail
 docker run -d --name routes "$1" >/dev/null
 trap 'docker logs --tail 30 routes; docker rm -f routes >/dev/null' EXIT
@@ -16,9 +17,12 @@ places=$(grep -E '^[a-z-]+,[a-z]+,[a-z]+,[^,]+,[0-9.]+,[0-9.]+' server/internal/
 truck='"costing":"truck","costing_options":{"truck":{"height":4.0,"width":2.55,"length":16.5,"weight":40.0,"axle_load":11.5,"axle_count":5}}'
 van='"costing":"auto","costing_options":{"auto":{"height":2.6,"width":2.1}}'
 
+route() { # lon lat lon lat vehicle
+  docker exec routes curl -fsS -d "{\"locations\":[{\"lon\":$1,\"lat\":$2},{\"lon\":$3,\"lat\":$4}],$5}" http://localhost:8002/route </dev/null
+}
+
 check() { # from lon lat to lon lat vehicle
-  local body="{\"locations\":[{\"lon\":$2,\"lat\":$3},{\"lon\":$5,\"lat\":$6}],$7}"
-  docker exec routes curl -fsS -d "$body" http://localhost:8002/route </dev/null |
+  route "$2" "$3" "$5" "$6" "$7" |
     jq -er --arg way "$1 to $4" --argjson lon "[$2,$5]" --argjson lat "[$3,$6]" '
       ([($lon[1] - $lon[0]) * 71, ($lat[1] - $lat[0]) * 111] | map(. * .) | add | sqrt) as $straight | .trip.summary |
       select(.length > 0.9 * $straight and .length < 1.7 * $straight + 20) | "\($way): \(.length | round) km, \(.time / 3600 * 10 | round / 10) h"' ||
@@ -33,4 +37,14 @@ while IFS=, read -r id _ kind _ lon lat; do
   check "$start" "$lon0" "$lat0" "$id" "$lon" "$lat" "$vehicle"
   check "$id" "$lon" "$lat" "$start" "$lon0" "$lat0" "$vehicle"
 done <<<"$places"
+
+while IFS=, read -r id city _ _ lon lat; do
+  best=999
+  while IFS=, read -r _ _ _ _ lon1 lat1; do
+    minutes=$(route "$lon1" "$lat1" "$lon" "$lat" "$truck" | jq '.trip.summary.time / 60 | ceil')
+    [ "$minutes" -lt "$best" ] && best=$minutes
+  done < <(grep "^$city-" <<<"$places" | grep -Ev ',(town|customer),')
+  echo "$id: $best minutes from the next place"
+  [ "$best" -le 8 ] || { echo "FAILED: too far for a training trip"; exit 1; }
+done < <(grep ',customer,' <<<"$places")
 docker stats --no-stream --format 'memory in use: {{.MemUsage}}' routes

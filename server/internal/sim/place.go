@@ -10,12 +10,13 @@ const (
 	Rail       PlaceKind = "rail" // moves containers and bulk between trains and trucks
 	Industrial PlaceKind = "industrial"
 	Warehouse  PlaceKind = "warehouse"
-	Market     PlaceKind = "market" // wholesale, mostly food
-	Town       PlaceKind = "town"   // shops in a small town near the city, only for vans
+	Market     PlaceKind = "market"   // wholesale, mostly food
+	Town       PlaceKind = "town"     // shops in a small town near the city, only for vans
+	Customer   PlaceKind = "customer" // only for the training trip
 )
 
 // PlaceKinds are all of them.
-var PlaceKinds = []PlaceKind{Port, Rail, Industrial, Warehouse, Market, Town}
+var PlaceKinds = []PlaceKind{Port, Rail, Industrial, Warehouse, Market, Town, Customer}
 
 // Place is where vehicles load and unload.
 type Place struct {
