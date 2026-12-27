@@ -9,6 +9,10 @@ driver breaks and rests. The van takes small loads in and around a city. Deliver
 wages and maintenance, and a bank statement explains every euro. The next load can be booked while a vehicle is still
 driving. Every city has a secret character that is different in every world. Players find it out by driving, and their
 notebook remembers what they have seen. The start page shows the own yard in 3D, with a dog.
+
+Companies grow: they buy or lease more vehicles, find drivers in job interviews, and decorate their trucks in 3D. A game
+year takes four real weeks. Each region has its own weather, each season wants other freight, and in some summers the
+rivers run dry and everybody helps the river ports.
 The design and milestones are in [docs/PLAN.md](docs/PLAN.md).
 
 ## Run it with Docker
@@ -61,14 +65,16 @@ update, because the database is only changed forwards.
 
 ## Admin panel
 
-Whoever is named in `ADMIN` finds the panel in the game: players, money, trucks, freight, prices, news, the state of the
-server, and a log of everything that admins did.
+Whoever is named in `ADMIN` finds the panel in the game: players, money, trucks, freight, prices, events such as a
+drought, news, the state of the server, and a log of everything that admins did.
 
 - A name counts only if its account exists when the server starts. If it does not, nobody can sign up with it. Take it
   out of `ADMIN`, sign up, put it back and deploy again.
 - Whatever touches a player's money or account asks for your own password again.
 - The panel never shows the secret character of a city, and warns before pages that could give something away.
 - Trips on the road and booked loads keep their prices when you change them.
+- The names and signs that players write on their vehicles can be taken away.
+- If the server plans a drought by itself, the panel does not say so, because the admin plays, too.
 
 ## Backups
 
@@ -139,6 +145,9 @@ You need Go 1.27 and Node.js 22. Run each command in its own terminal:
     cd web && npm install && npm run dev
 
 The server also needs Valhalla on port 8002 (`VALHALLA_URL`) and `data/tiles/region.pmtiles`.
+
+After a change in `web/src/garage/catalogue/`, run `npm run catalogue` in `web/`, because the server checks the parts of
+vehicles with the same list.
 
 Tests: `go test ./...` in `server/` and `npm test` in `web/`. The server tests start their own PostgreSQL, which can
 take a minute for each package on Windows. It is quicker to keep one running with `go run ./cmd/testpg` and to set

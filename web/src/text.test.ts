@@ -42,6 +42,12 @@ describe('what a truck does', () => {
     expect([5, 15, 25].map((t) => truckState(onTrip, t, names))).toEqual(['Fetching a load, to Kiel', 'Loading, to Kiel', 'Driving, to Kiel']);
   });
 
+  it('waits for a driver who still sits in the train', () => {
+    const early = (driver: Truck['driver']) => truckState({ ...onTrip, driver, trip: { ...onTrip.trip!, departedAt: 0 } }, -5, names);
+    expect([early({ id: 1, name: 'Roman', readyAt: 0 }), early({ id: 2, name: 'You', readyAt: 0 }), early(null)]).toEqual(
+      ['Waits for Roman, then to Kiel', 'Waits for you, then to Kiel', 'Waits for its driver, then to Kiel']);
+  });
+
   it('says at which place it stands or arrives, if that is known', () => {
     expect(standsText(parked('rail'), placeName)).toBe('At Billwerder rail terminal');
     expect(standsText(parked(null), placeName)).toBe('No load');

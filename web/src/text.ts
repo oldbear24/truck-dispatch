@@ -43,6 +43,8 @@ export function truckState(truck: Truck, now: number, names: Names): string {
   const { cityId, placeId, trip } = truck;
   if (!trip) return `Waits ${standsAt(names, cityId!, placeId).at}${isWithoutDriver(truck) ? ', without a driver' : ''}`;
   const goal = tripEnds(names, trip).to.name;
+  // The driver still sits in the train. Nobody knows the drivers of other companies.
+  if (now < trip.departedAt) return `Waits for ${truck.driver === null || truck.driver === undefined ? 'its driver' : truck.driver.name === 'You' ? 'you' : truck.driver.name}, then to ${goal}`;
   if (isFetching(trip, now)) return `Fetching a load, to ${goal}`;
   return `${stageName[trip.segments[stageAt(trip.segments, now)]!.kind]}, to ${goal}`;
 }

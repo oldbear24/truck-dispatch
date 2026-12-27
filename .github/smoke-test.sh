@@ -32,6 +32,9 @@ echo "offers in Hamburg for the truck, for the van, and for training: $offers"
 jq -e 'all(. > 0)' <<<"$offers" >/dev/null || fail "something is missing on the market"
 get /api/letters | jq -e 'length == 1 and .[0].id == "start" and (.[0].read | not)' >/dev/null || fail "the first letter has not arrived"
 post /api/letters/start/read '{}' >/dev/null || fail "reading a letter"
+get /api/outside | jq -e '(.regions | length) > 0 and all(.regions[]; .today.kind != "" and (.forecast | length) == 2)' >/dev/null || fail "there is no weather"
+get /api/people | jq -e '(.drivers | length) == 2 and all(.drivers[]; .vehicleId != null)' >/dev/null || fail "somebody has no driver"
+get /api/dealer | jq -e '(.models | length) > 0 and (.parts | length) > 0' >/dev/null || fail "the dealer has nothing to sell"
 
 # Fixed offers, because the market is random. The truck starts somewhere in
 # Hamburg, so there can be a short drive to the container port first.

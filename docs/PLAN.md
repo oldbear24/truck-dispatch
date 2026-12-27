@@ -127,6 +127,20 @@ bank and never loses everything.
 - **Condition and maintenance:** detailed, part by part, see below.
 - **Acquisition:** new (delivery lead time), used (hidden condition unless inspected), lease, rent.
   A player-to-player used market comes later.
+- **What the dealer has today** *(tune)*. A lease has a deposit, which comes back, and a payment every 7 game days:
+
+  | Model | Buy | Lease | Good for |
+  |---|---|---|---|
+  | Vltan 41, used | 20,000 EUR | no | Little money |
+  | Vltan Rovina | 48,000 EUR | 11,000 + 600 | Growing quickly |
+  | Fjellmark Nord | 72,000 EUR | 17,000 + 840 | Trucks that hardly ever stand still, because it uses least |
+  | Brockhorn Ox | 85,000 EUR | no | Money that should not melt away, because it keeps its value |
+  | Passero Largo, a van | 14,000 EUR | 3,500 + 120 | Playing in the evening |
+
+  In the simulation, an average player leases the second truck after 1.7 real days and the third after 6.5.
+- **Rules for having vehicles:** nobody buys or leases below zero. What grandfather left can never be sold, so nobody gets
+  stuck. A lease payment that would take the company below -2,000 EUR is missed. After two missed ones, the vehicle
+  finishes what it has begun and goes back, and the deposit pays. So a player who is away for months has no big debts.
 - **Vehicle sizes:** vans and 12-tonne trucks next to the big ones. Vans are cheap, quick in cities and good for
   small parcels, so a new player can grow faster.
 - **Every new company starts with one big truck and one old van.** The truck earns the big money overnight. The van
@@ -166,6 +180,11 @@ bank and never loses everything.
   jam near Dresden, I will be 20 minutes late". A message never tells more than the driver can know at that moment.
 - **Job interviews:** two or three people apply for a job, each with a face, a story and one weak point, such as "never
   late, but hates night trips". What they say is true but not everything, see [STORY.md](STORY.md).
+- **How it works today:** the working hours belong to the driver. A company starts with the player ("You") in the truck and a
+  helper in the van. A job advert costs 200 EUR and brings three people for one game day. Each one tells about one or two
+  habits and hides another one, which the company notices after 5 finished trips. Habits change fuel, upkeep or paid hours
+  by at most about 10%. Drivers are paid only for the hours of trips. A new driver comes to a vehicle by train in 2 to 8
+  game hours, and a company can have one more driver than vehicles.
 - **Labour market:** supply and wages differ by city and country, so depot location matters.
 - **Staff:** dispatchers, mechanics, warehouse workers, sales, accountants, branch managers.
 
@@ -354,6 +373,12 @@ opens in Magdeburg and many good loads start there. So there is always something
   | Autumn | Storm, fog, first frost | Grain, potatoes, furniture | Trees on the road, harvest rush |
   | Winter | Snow, ice, short days | Salt, heating material, Christmas parcels | Closed mountain roads, dead batteries |
 
+  **Today:** the weather is only for the yard, the map and the mood. It changes neither driving times nor costs. Every world
+  begins on the first day of spring. In each season some cargo is wanted: it comes twice as often and pays 8% more. Six
+  kinds exist only in their season: building material and plants, cooled food, potatoes, salt and heating material.
+  The Christmas lights are on from winter day 3 to 10. The forecast is right in about 9 of 10 cases for the next day, and
+  in 6 of 10 for the day after.
+
   Weather differs by region and is the same for all players. A forecast covers two days, and the second day is less
   certain. The server must not tell the browser more than the forecast. Players get ready with winter tyres or a check of
   the cooling. City characters stay secret, but the time of the year shifts what a city sends and needs.
@@ -379,6 +404,11 @@ opens in Magdeburg and many good loads start there. So there is always something
   suffer. If enough companies help, the region recovers faster, and a sign on the map names them. No pictures of hurt
   people. The admin can start, move and stop each one. The drought comes first, together with weather, because no road
   has to close for it.
+
+  **The drought today** *(tune)*: in about 3 of 4 summers, on a day that only the server knows, with a warning one game day
+  before. For 8 to 12 game days, Berlin, Dresden and Magdeburg send about twice as many loads. The goal is 60 tonnes for
+  each active company, all together. When it is reached, the drought ends at once and the recovery is quicker. Aid loads pay
+  like those of an ordinary city. The best five helpers are named on the map until the next drought.
 - **Small troubles on the road** happen all the time and at a real place that everybody sees on the map: a burning car,
   a lost load, a fallen tree, animals on the motorway, a burst water pipe, a broken bridge joint, night roadworks, a
   demonstration, a film team, a very slow special transport. They last 1 to 6 game hours and cost the trucks that come
@@ -601,25 +631,18 @@ None at the moment.
 Last change: 27 December 2026. Update this section whenever something is finished, so that another session can
 take over.
 
-**Released:** v0.6.0 (accounts and companies with recovery codes, money and freight, booking the next load, trip reports,
+**Released:** v0.7.0 (accounts and companies with recovery codes, money and freight, booking the next load, trip reports,
 one big panel at a time with the own yard in 3D, secret city characters, hidden markets and the notebook, places to load
 and unload, the van, the training trip, four letters, the admin panel, the installable app with notifications and the
-summary after an absence, map `central-europe-2`).
-
-**In work, one large update on branch `update3`:**
-
-- Done there: seasons in the yard, the 3D vehicles and parts of the garage, the pages for weather and drought
-  (`web/src/almanac/`), first goals.
-- Branch `weather`: seasons, weather, forecast and the drought on the server.
-- Branch `fleet`: buying, leasing and selling vehicles, drivers, job interviews and decoration on the server.
-- Branch `people-ui`: the pages for `fleet`.
+summary after an absence, seasons with weather and freight of their own, the drought, buying and leasing vehicles, drivers
+with job interviews, decoration in 3D, first goals, map `central-europe-2`).
 
 **Ready, but not connected yet:**
 
 - The 3D models for larger yards and buildings are on branch `sample-3d` in `samples/yard3d`. The medium yard still needs
   12 truck places, and the speed on phones is checked in the real game.
 
-**Next:** join the three branches, test the update of a world from v0.6.0, try everything in the browser, release.
+**Next:** the week as a film, more cities with automated test companies (points 8 and 9 below), and then milestone 2.
 
 **Milestone 1, in this order:**
 
@@ -633,9 +656,9 @@ summary after an absence, map `central-europe-2`).
    its own controls.
 7. Trucks and drivers, with job interviews and own decoration: trucks can be bought or leased, so that a second truck is
    possible within about two days. Drivers are hired separately and the player chooses who drives which truck. A driver
-   has a name, a wage and a home city. Skills and morale come in milestone 3.
-8. Installable app, phone notifications and the summary after an absence: done, v0.6.0. First goals for new players: done
-   on `update3`. The week as a film is open.
+   has a name, a wage and a home city. Done, v0.7.0. Skills and morale come in milestone 3.
+8. Installable app, phone notifications and the summary after an absence: done, v0.6.0. First goals for new players:
+   done, v0.7.0. The week as a film is open.
 9. About 60 cities, and automated test companies that check the balance.
 
 **How to release:** the owner allows pre-releases without asking, but not anything that deletes player data. The
@@ -650,13 +673,16 @@ world is never wiped.
 
 The owner wants few, large updates and little talk about version numbers.
 
-A released migration never changes. Up to 011 they are released, so a new rule gets a new file.
+A released migration never changes. Up to 013 they are released, so a new rule gets a new file.
 
 **Known gaps:**
 
 - Weekly driving limits are missing (planned for milestone 2).
-- The limit for empty trips looks only at the bank balance, not at the costs of trips that are still on the road.
-  This matters as soon as a company has several trucks.
+- A rested driver who is in the same city takes over after 2 game hours, which is quicker than a daily rest of 11 hours.
+  Only one spare driver is possible, so this helps one vehicle at a time.
+- Nobody has measured yet whether the goal of a drought is right for real players.
+- The yard shows the colours of a vehicle, but only some of its parts. The big 3D view shows all of them.
+- The player ("You") has a random face and cannot choose another one.
 - An offer that another company took can stay in the browser's list for up to a minute.
 - A player learns only when sending that an empty trip is too expensive.
 - Live data still sends the destination, route and arrival of rivals' trucks. The page hides them, but they reach the
