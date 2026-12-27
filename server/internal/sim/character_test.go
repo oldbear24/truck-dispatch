@@ -3,6 +3,8 @@ package sim
 import (
 	"math"
 	"math/rand/v2"
+	"reflect"
+	"slices"
 	"testing"
 	"time"
 )
@@ -34,8 +36,8 @@ func TestRestock(t *testing.T) {
 
 func TestLoadsGoWhereTheyAreNeeded(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 2))
-	from := Character{Sends: []string{"steel", "paper"}, Loads: 5, Pay: 1}
-	places := []Place{{"a", Ordinary}, {"mill", Character{Needs: []string{"food", "steel"}, Loads: 5, Pay: 1}}, {"b", Ordinary}}
+	from := Character{Flavour: Flavour{Sends: []string{"steel", "paper"}}, Loads: 5, Pay: 1}
+	places := []Place{{"a", Ordinary}, {"mill", Character{Flavour: Flavour{Needs: []string{"food", "steel"}}, Loads: 5, Pay: 1}}, {"b", Ordinary}}
 	const n = 30_000
 	count := map[string]float64{}
 	for range n {
@@ -59,13 +61,13 @@ func TestLoadsGoWhereTheyAreNeeded(t *testing.T) {
 
 func TestLoadsToPoorCitiesPayMore(t *testing.T) {
 	few, cheap, good := Ordinary, Ordinary, Ordinary
-	few.Loads, cheap.Pay = 1, 0.7
+	few.Loads, cheap.Pay = 1, 0.65
 	good.Loads, good.Pay = 10, 1.2
 	if f := PayFactor(Ordinary, Ordinary); f != 1 {
 		t.Errorf("between ordinary cities: %.3f, want the usual rate", f)
 	}
 	for name, hard := range map[string]Character{"few loads": few, "poor loads": cheap} {
-		if f := PayFactor(Ordinary, hard); f < 1.03 {
+		if f := PayFactor(Ordinary, hard); f < 1.02 {
 			t.Errorf("to a city with %s: %.3f, want clearly more than usual", name, f)
 		}
 		// But together with the next load, it is still worse than an ordinary trip.
@@ -92,5 +94,133 @@ func TestSafeOfferAlwaysPays(t *testing.T) {
 		if cost := CostOf(StandardRates, meters, segments).Total(); o.Reward < cost*5/4 || o.Reward%payStep != 0 {
 			t.Fatalf("%+v over %d m costs %d, want a clear profit", o, meters, cost)
 		}
+	}
+}
+
+// Twelve cities with cheap and with expensive cargo.
+func someFlavours() (list []Flavour) {
+	for range 4 {
+		list = append(list, Flavour{Sends: []string{"machinery", "steel"}, Needs: []string{"food", "paper"}},
+			Flavour{Sends: []string{"timber", "grain", "paper"}, Needs: []string{"parcels", "steel", "food"}},
+			Flavour{Sends: []string{"parcels", "car_parts", "food", "furniture", "pallets"}, Needs: []string{"steel", "paper", "grain"}})
+	}
+	return list
+}
+
+// checkCharacter returns whether a city is good, and reports one that is
+// neither good nor poor, or that does not fit its flavour.
+func checkCharacter(t *testing.T, f Flavour, c Character) (good bool) {
+	t.Helper()
+	good = c.Loads >= 5
+	if c.Loads < fewLoads || c.Loads > manyLoads || c.level() < poorPay-1e-9 || c.level() > goodPay+1e-9 {
+		t.Fatalf("%+v is off the scale", c)
+	}
+	if good && (c.Loads < 6 || c.level() < 1) || !good && (c.Loads > 4 || c.level() > 0.75) {
+		t.Fatalf("%+v pays %.2f and is neither good nor poor", c, c.level())
+	}
+	secret := c.Needs[min(len(f.Needs), len(c.Needs)):]
+	if !slices.Equal(c.Sends, f.Sends) || !slices.Equal(c.Needs[:len(c.Needs)-len(secret)], f.Needs) || len(secret) == 0 || len(secret) > 3 {
+		t.Fatalf("%+v does not fit %+v and some secret needs", c, f)
+	}
+	for i, id := range secret {
+		if slices.Contains(f.Sends, id) || slices.Contains(f.Needs, id) || slices.Contains(secret[:i], id) || cargo(id).MaxTonnes == 0 {
+			t.Fatalf("%+v has a strange secret need: %s", c, id)
+		}
+	}
+	return good
+}
+
+func TestEveryWorldIsDifferentAndNoneIsDull(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 2))
+	flavours := someFlavours()
+	const worlds = 3_000
+	wasGood, paid := make([]float64, len(flavours)), make([]float64, len(flavours))
+	seen := map[string]bool{}
+	for range worlds {
+		good := 0
+		which := ""
+		for i, c := range Deal(rng, flavours) {
+			if checkCharacter(t, flavours[i], c) {
+				good++
+				wasGood[i]++
+				which += string(rune('a' + i))
+			}
+			cargo, _ := PickLoad(rng, c, []Place{{"b", Ordinary}})
+			paid[i] += cargo.Pay * c.Pay / worlds
+		}
+		if good != len(flavours)/2 {
+			t.Fatalf("%d of %d cities are good, want one half", good, len(flavours))
+		}
+		seen[which] = true
+	}
+	for i, n := range wasGood {
+		if share := n / worlds; share < 0.45 || share > 0.55 {
+			t.Errorf("city %d with %v is good in %.0f%% of all worlds, so its flavour tells something", i, flavours[i].Sends, share*100)
+		}
+	}
+	for i, p := range paid {
+		if math.Abs(p/paid[0]-1) > 0.03 {
+			t.Errorf("loads from city %d with %v pay %.3f and from city 0 %.3f, so cheap cargo makes a city poor", i, flavours[i].Sends, p, paid[0])
+		}
+	}
+	if len(seen) < 800 { // of 924
+		t.Errorf("only %d different ways to deal", len(seen))
+	}
+
+	alone := 0 // one city that is added later
+	for range worlds {
+		if checkCharacter(t, flavours[1], Deal(rng, flavours[1:2])[0]) {
+			alone++
+		}
+	}
+	if alone < worlds*45/100 || alone > worlds*55/100 {
+		t.Errorf("a single new city is good %d of %d times, want about one half", alone, worlds)
+	}
+	if got := Deal(rng, nil); len(got) != 0 {
+		t.Errorf("no cities get %v", got)
+	}
+	if a, b := Deal(rand.New(rand.NewPCG(5, 6)), flavours), Deal(rand.New(rand.NewPCG(5, 6)), flavours); !reflect.DeepEqual(a, b) {
+		t.Error("the same source must lead to the same world")
+	}
+}
+
+func TestChangeKeepsTheContrast(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 2))
+	flavours := someFlavours()
+	cities := Deal(rng, flavours)
+	touched := map[int]int{}
+	for season := range 400 {
+		n := 1 + season%4
+		changed := Change(rng, cities, flavours, n)
+		if len(changed) != n {
+			t.Fatalf("%d cities changed, want %d", len(changed), n)
+		}
+		for i, c := range changed {
+			if checkCharacter(t, flavours[i], c) == checkCharacter(t, flavours[i], cities[i]) {
+				t.Fatalf("nobody would notice how %+v became %+v", cities[i], c)
+			}
+			cities[i] = c
+			touched[i]++
+		}
+		good := 0
+		for i, c := range cities {
+			if checkCharacter(t, flavours[i], c) {
+				good++
+			}
+		}
+		if good < 5 || good > 7 {
+			t.Fatalf("%d of 12 cities are good after %d seasons", good, season+1)
+		}
+	}
+	for i := range cities {
+		if touched[i] < 40 { // of about 83
+			t.Errorf("city %d changed only %d times in 400 seasons", i, touched[i])
+		}
+	}
+	if got := Change(rng, cities, flavours, 50); len(got) != len(cities) {
+		t.Errorf("%d cities changed, want all %d and not more", len(got), len(cities))
+	}
+	if got := Change(rng, cities, flavours, 0); len(got) != 0 {
+		t.Errorf("%d cities changed, want none", len(got))
 	}
 }

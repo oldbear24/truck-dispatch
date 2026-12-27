@@ -84,11 +84,7 @@ func TestMarketFollowsTheCharacters(t *testing.T) {
 	w := newWorld(t)
 	w.exec(`DELETE FROM freight`) // what waited for the two new companies
 	w.process(0)
-	for _, c := range StartCities {
-		if n := w.open(c.ID); n != c.Loads {
-			t.Errorf("%s opens with %d offers, want %d", c.Name, n, c.Loads)
-		}
-	}
+	w.wantFullMarkets()
 	w.start(w.db) // a restart must not add a second market to a city
 	for range 8 {
 		w.clock.advance(90 * time.Minute)
@@ -98,8 +94,8 @@ func TestMarketFollowsTheCharacters(t *testing.T) {
 		t.Errorf("%d markets are scheduled, want one per city", n)
 	}
 	for _, c := range StartCities {
-		if n := w.open(c.ID); n < 1 || n > c.Loads {
-			t.Errorf("%s has %d offers after two game days, want 1 to %d", c.Name, n, c.Loads)
+		if n, most := w.open(c.ID), w.character(c.ID).Loads; n < 1 || n > most {
+			t.Errorf("%s has %d offers after two game days, want 1 to %d", c.Name, n, most)
 		}
 		if n := w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE from_city = '%s' AND NOT cargo = ANY ('{%s}')`, c.ID, joined(c.Sends))); n != 0 {
 			t.Errorf("%s sends %d loads that it does not have", c.Name, n)
@@ -115,6 +111,17 @@ func TestMarketFollowsTheCharacters(t *testing.T) {
 	for _, f := range market {
 		if f.RouteID == nil {
 			t.Errorf("offer without a route for the map: %+v", f)
+		}
+	}
+}
+
+// wantFullMarkets checks that every city has as many offers as its character
+// says, except for some cities.
+func (w *world) wantFullMarkets(except ...string) {
+	w.t.Helper()
+	for _, c := range StartCities {
+		if n, want := w.open(c.ID), w.character(c.ID).Loads; n != want && !slices.Contains(except, c.ID) {
+			w.t.Errorf("%s has %d offers, want %d", c.Name, n, want)
 		}
 	}
 }
@@ -138,11 +145,7 @@ func TestMarketSkipsPlacesWithoutRoads(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM freight WHERE 'kiel' IN (from_city, to_city)`); n != 0 {
 		t.Errorf("%d offers for a place without a road", n)
 	}
-	for _, c := range StartCities {
-		if n := w.open(c.ID); c.ID != "kiel" && n != c.Loads {
-			t.Errorf("%s has %d offers, want all %d", c.Name, n, c.Loads)
-		}
-	}
+	w.wantFullMarkets("kiel")
 	if n := w.count(`SELECT count(*) FROM game_event WHERE attempts > 0`); n != 0 {
 		t.Errorf("%d events failed, want none", n)
 	}
@@ -219,6 +222,7 @@ func TestLastOfferThatStaysIsReplaced(t *testing.T) {
 // Looks at a poor city every quarter of a game hour, also between the ticks.
 func TestACityNeverRunsOut(t *testing.T) {
 	w := newWorld(t)
+	w.exec(`UPDATE city_character SET loads = 2 WHERE city_id = 'berlin'`)
 	w.exec(`DELETE FROM game_event WHERE kind = 'market_tick' AND payload->>'city' <> 'berlin'`)
 	w.process(0)
 	for i := range 4 * 24 * 5 {
@@ -302,7 +306,7 @@ func TestMarketWorksWithoutTheRoutingEngine(t *testing.T) {
 	if err := w.processDue(); err != nil {
 		t.Fatal(err)
 	}
-	if n := w.open("berlin"); n != characterOf("berlin").Loads {
+	if n := w.open("berlin"); n != w.character("berlin").Loads {
 		t.Errorf("%d offers in Berlin, want all of them, because one road is known", n)
 	}
 	if n := w.count(`SELECT count(*) FROM freight WHERE from_city = 'berlin' AND to_city <> 'prague'`); n != 0 {
@@ -326,11 +330,7 @@ func TestMarketOpensWhenTheRoutingEngineAnswers(t *testing.T) {
 	w.router = mapRouter{}
 	w.clock.advance(retryDelay)
 	w.process(0)
-	for _, c := range StartCities {
-		if n := w.open(c.ID); n != c.Loads {
-			t.Errorf("%s has %d offers, want %d", c.Name, n, c.Loads)
-		}
-	}
+	w.wantFullMarkets()
 }
 
 func TestMarketIsHidden(t *testing.T) {

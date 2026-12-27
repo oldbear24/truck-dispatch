@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
+
 	"github.com/oldbear24/truck-dispatch/server/internal/game"
 )
 
@@ -69,27 +71,78 @@ func TestHiddenMarketAndNotebook(t *testing.T) {
 			t.Errorf("%s: %s for a hidden offer, %s for none", path, got, want)
 		}
 	}
+}
 
-	// Neither the public list of cities nor a live message tells more.
-	for name, text := range map[string]string{"world": body(anna, "/api/world"), "live": live(t, anna)} {
-		for _, secret := range []string{"sends", "needs", "loads", "pay", "pallets", "118300"} {
-			if strings.Contains(strings.ToLower(text), secret) {
-				t.Errorf("%s contains %q: %s", name, secret, text)
+const day = 24 * time.Hour
+
+// Marks the characters and then looks for the marks in everything that players
+// and server owners can read.
+func TestCharactersNeverLeaveTheServer(t *testing.T) {
+	now := time.Date(2027, 1, 4, 12, 0, 0, 0, time.UTC)
+	site, db, g := newSiteAt(t, func() time.Time { return now })
+	if _, err := db.Exec(t.Context(), `UPDATE city_character SET needs = needs || '{xyzzy}', pay = 0.7654321`); err != nil {
+		t.Fatal(err)
+	}
+	read := map[string]string{}
+	anna := newBrowser(t, site, "10.0.0.1")
+	call := func(status int, method, path string, body any) {
+		t.Helper()
+		got, text, _ := anna.call(method, path, body)
+		if got != status {
+			t.Errorf("%s %s: got %d %s, want %d", method, path, got, text, status)
+		}
+		read[fmt.Sprint(method, " ", path, " ", body)] = text
+	}
+	call(200, "GET", "/api/world", nil)
+	call(422, "POST", "/api/signup", signUp("anna", "Anna Trans", "atlantis"))
+	call(200, "POST", "/api/signup", signUp("anna", "Anna Trans", "prague"))
+	if _, err := db.Exec(t.Context(), `INSERT INTO game_event (run_at, kind, payload) VALUES ($1, 'market_tick', '{"city": "atlantis"}')`, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.ProcessDue(t.Context()); err != nil { // opens all markets, and one tick fails
+		t.Fatal(err)
+	}
+	call(200, "POST", "/api/quotes", map[string]any{"truckId": 1, "to": "kiel"})
+	call(404, "POST", "/api/quotes", map[string]any{"truckId": 1, "to": "atlantis"})
+	call(409, "POST", "/api/quotes", map[string]any{"truckId": 1, "freightId": 999_999})
+	call(200, "POST", "/api/trips", map[string]any{"truckId": 1, "to": "kiel", "key": "00000000-0000-4000-8000-000000000001"})
+	call(409, "POST", "/api/bookings", map[string]any{"truckId": 1, "freightId": 999_999, "key": "00000000-0000-4000-8000-000000000002"})
+	now = now.Add(day)
+	if _, err := g.ProcessDue(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/api/world", "/api/me", "/api/market", "/api/notebook", "/api/trips", "/api/trips/1", "/api/finance", "/api/routes/1"} {
+		call(200, "GET", path, nil)
+	}
+	read["live message"] = rawLive(t, anna)
+
+	var failure string
+	if err := db.QueryRow(t.Context(), `SELECT last_error FROM game_event WHERE payload->>'city' = 'atlantis'`).Scan(&failure); err != nil {
+		t.Fatal(err)
+	}
+	read["stored error"], read["log"] = failure, logged.String()
+	if !strings.Contains(read["log"], failure) || !strings.Contains(read["live message"], "Anna Trans") {
+		t.Fatal("the log and the live message are not what this test thinks")
+	}
+	for name, text := range read {
+		for _, mark := range []string{"xyzzy", "7654321", "sends", "needs", "Sends", "Needs", "Flavour"} {
+			if strings.Contains(text, mark) {
+				t.Errorf("%s contains %q", name, mark)
 			}
 		}
 	}
 }
 
-const day = 24 * time.Hour
-
-func body(b *browser, path string) string {
-	_, text, _ := b.call("GET", path, nil)
-	return text
-}
-
-func live(t *testing.T, b *browser) string {
+// rawLive returns the first live message as it was sent, so that nothing in it
+// is overlooked.
+func rawLive(t *testing.T, b *browser) string {
 	t.Helper()
-	text, err := json.Marshal(b.live())
+	conn, _, err := websocket.Dial(t.Context(), b.site.URL+"/api/live", &websocket.DialOptions{HTTPClient: &b.Client})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.CloseNow()
+	_, text, err := conn.Read(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

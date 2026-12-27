@@ -130,8 +130,8 @@ func TestArrivalAfterDowntimeFindsAMarket(t *testing.T) {
 	if err := w.processDue(); err != nil {
 		t.Fatal(err)
 	}
-	if n := w.notebook(w.ours)[0]; n.City != "hamburg" || n.LoadsFrom != characterOf("hamburg").Loads {
-		t.Errorf("notes = %+v, want the %d loads of a full market", n, characterOf("hamburg").Loads)
+	if n, want := w.notebook(w.ours)[0], w.character("hamburg").Loads; n.City != "hamburg" || n.LoadsFrom != want {
+		t.Errorf("notes = %+v, want the %d loads of a full market", n, want)
 	}
 }
 
