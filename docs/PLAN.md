@@ -502,14 +502,14 @@ None at the moment.
 Last change: 27 December 2026. Update this section whenever something is finished, so that another session can
 take over.
 
-**Released:** v0.3.0 (accounts and companies, money and freight, map `central-europe-2`).
+**Released:** v0.4.0 (accounts and companies, money and freight, booking the next load, trip reports, the interface
+with apps in windows, map `central-europe-2`).
 
 **In work:**
 
-- v0.4.0: booking the next load and trip reports (server part finished, branch `next-load`, pull request 8), and the
-  new interface with apps in windows (branch `desktop-ui`).
-- v0.5.0: city characters, hidden markets and the notebook (server part on branch `city-characters`, which builds on
-  `next-load`). The client then needs a Notebook app.
+- v0.5.0: secret city characters, hidden markets and the notebook. The server part is finished and reviewed on branch
+  `city-characters`, pull request 10. The client needs a Notebook app, and must use the notebook where it plans empty
+  trips.
 - Later: the 3D sample of a truck and three yards on branch `sample-3d` in `samples/yard3d`. The owner likes it, so its
   models are the base for the real 3D views. The medium yard still needs 12 truck places, and the speed on phones is
   checked when the 3D is in the real game.
@@ -518,9 +518,7 @@ take over.
 
 1. Accounts and companies: done, v0.2.0.
 2. Money and freight: done, v0.3.0.
-3. Loads: a truck that is still on the road can already get one next load, so it does not stand still while the
-   player is away. The load must start in the city where the truck will arrive, and the player sees the expected
-   profit and arrival before booking.
+3. Loads: booking one next load for a truck that is still on the road: done, v0.4.0.
 4. City characters, hidden markets and the notebook (4.5).
 5. The van with short trips around a city (4.2).
 6. Trucks and drivers: trucks can be bought or leased, so that a second truck is possible within about two days.
@@ -540,7 +538,7 @@ world is never wiped.
 4. When the image is public, raise the default version in `compose.yaml`, `compose.coolify.yaml`, `.env.example`
    and `README.md`, then run the workflow "Published images".
 
-A released migration never changes. Up to 004 they are released, so a new rule gets a new file.
+A released migration never changes. Up to 005 they are released, so a new rule gets a new file.
 
 **Known gaps:**
 
@@ -549,6 +547,10 @@ A released migration never changes. Up to 004 they are released, so a new rule g
   This matters as soon as a company has several trucks.
 - An offer that another company took can stay in the browser's list for up to a minute.
 - A player learns only when sending that an empty trip is too expensive.
+- Live data still sends the destination, route and arrival of rivals' trucks. The page hides them, but they reach the
+  browser, because it needs them to move the trucks.
+- Browsers load every road again after a reload, because `/api/routes/{id}` has no cache header.
+- The numbers on Trips and Bank are forgotten on reload.
 - Extended driving days are renewed only when a week changes while the truck stands still. A truck that always has a
   next load may miss that, so its driver rests more than needed.
 - A driver who has already waited for part of a daily rest still has to do the full 11 hours.
