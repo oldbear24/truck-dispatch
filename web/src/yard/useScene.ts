@@ -2,8 +2,7 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 're
 import { isCalm } from '../motion';
 import { type Level, levelAfter, recallLevel, rememberLevel } from './device';
 import { pageIsReady } from './idle';
-import type { Places } from './places';
-import type { Picture, YardScene } from './scene/YardScene';
+import type { Picture, Still, YardScene } from './scene/YardScene';
 
 /** What the player sees: only the sky, the yard in 3D, or a drawing instead of it. */
 export type Shown = 'nothing' | '3d' | 'still';
@@ -20,7 +19,7 @@ interface Options {
   picture: Picture | null;
   /** False while nobody can see the yard. Nothing is drawn then. */
   isActive: boolean;
-  onParked: (places: Places) => void;
+  onStill: (still: Still) => void;
 }
 
 /** Measures what the device can do, and makes the picture simpler if that is needed. */
@@ -32,7 +31,7 @@ async function findLevel(scene: YardScene): Promise<Level> {
 }
 
 /** Loads the yard in 3D when the page has nothing better to do, and keeps it up to date. */
-export function useScene({ host, picture, isActive, onParked }: Options): Shown {
+export function useScene({ host, picture, isActive, onStill }: Options): { shown: Shown; pet: () => void } {
   const [shown, setShown] = useState<Shown>(() => (recallLevel() === 'still' ? 'still' : 'nothing'));
   const [attempt, setAttempt] = useState(0);
   const isReady = isActive && picture !== null;
@@ -41,8 +40,8 @@ export function useScene({ host, picture, isActive, onParked }: Options): Shown 
   useEffect(() => { if (isReady) setIsWanted(true); }, [isReady]);
 
   const scene = useRef<YardScene | null>(null);
-  const latest = useRef({ picture, onParked });
-  latest.current = { picture, onParked };
+  const latest = useRef({ picture, onStill });
+  latest.current = { picture, onStill };
   /** Continues a start that waits for the yard to be shown again. */
   const resume = useRef<(() => void) | null>(null);
   /** The page in the background is slow, so what was measured there says nothing. */
@@ -80,7 +79,7 @@ export function useScene({ host, picture, isActive, onParked }: Options): Shown 
         giveUp();
       }, longestStart);
       const opened = await YardScene.open(host.current!, {
-        level: known ?? 'full', isCalm: isCalm(), picture: latest.current.picture!, onParked: (places) => latest.current.onParked(places), onLost,
+        level: known ?? 'full', isCalm: isCalm(), picture: latest.current.picture!, onStill: (still) => latest.current.onStill(still), onLost,
       }, () => isGone);
       clearTimeout(timer);
       if (!opened) return;
@@ -116,5 +115,5 @@ export function useScene({ host, picture, isActive, onParked }: Options): Shown 
     resume.current = null;
   });
 
-  return shown;
+  return { shown, pet: () => scene.current?.pet() };
 }

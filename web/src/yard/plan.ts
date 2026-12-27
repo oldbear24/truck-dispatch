@@ -1,13 +1,13 @@
-/** A place on the ground, in metres and degrees. At 0 a truck looks along X. */
+/** A place on the ground, in metres and degrees. At 0 a vehicle looks along X, and at 90 away from the street. */
 export interface Place { x: number; z: number; turn: number }
+
+export type Kind = 'truck' | 'van';
 
 /** The small city yard as plain data. Its middle is the origin, and the gate is on the side towards the street, along Z. */
 export const yard = {
   /** Half the width and half the depth. */
   half: { x: 24, z: 17.5 },
   gate: { from: 0.5, to: 8.5 },
-  /** Middle of the row of truck places. The trucks in it look towards the street. */
-  parking: { x: -13, z: 9.4 },
   lamps: [{ x: -22.7, z: -3.2, turn: 90 }, { x: -3.4, z: 6, turn: 90 }, { x: 22.7, z: -2.5, turn: -90 }, { x: 10, z: 16.4, turn: 180 }] satisfies Place[],
   /** Ground under the two real lamps. All others only look like light. */
   lights: [{ x: -13, z: 3 }, { x: 6, z: -2 }],
@@ -15,12 +15,39 @@ export const yard = {
   street: { z: 24.5, near: 22.5 },
 };
 
-export const placeCount = 4;
-export const placeWidth = 4.2;
-export const placeLength = 13.8;
-/** A truck with its trailer: half the length and width, and the height. */
-export const truckSize = { x: 6.1, y: 3.9, z: 1.28 };
+interface Row {
+  /** Middle of the row. The vehicles in it look towards the street. */
+  x: number;
+  z: number;
+  count: number;
+  /** Size of one place. */
+  width: number;
+  length: number;
+}
 
-export const truckPlaces: Place[] = Array.from({ length: placeCount }, (_, i) => (
-  { x: yard.parking.x + (i - (placeCount - 1) / 2) * placeWidth, z: yard.parking.z, turn: -90 }
-));
+/** Trucks and vans have their own places, on both sides of the gate. In front of them is room for the dog. */
+export const rows: Record<Kind, Row> = {
+  truck: { x: -13, z: 7.7, count: 4, width: 4.2, length: 13.8 },
+  van: { x: 18.4, z: 10.7, count: 2, width: 3.6, length: 5.4 },
+};
+
+/** Half the length and width of a vehicle, and its height. A truck counts with its trailer. */
+export const sizes: Record<Kind, { x: number; y: number; z: number }> = {
+  truck: { x: 6.1, y: 3.9, z: 1.28 },
+  van: { x: 2.3, y: 2.3, z: 0.95 },
+};
+
+const placesOf = (kind: Kind) => {
+  const { x, z, count, width } = rows[kind];
+  return Array.from({ length: count }, (_, i) => ({ kind, x: x + (i - (count - 1) / 2) * width, z, turn: -90 }));
+};
+
+/** All places for vehicles. Everything else names a place by its number in this list. */
+export const parking: (Place & { kind: Kind })[] = [...placesOf('truck'), ...placesOf('van')];
+
+/** Where the dog lies: on his blanket beside the gate by day, and in his kennel at night. */
+export const beds = {
+  blanket: { x: 0.3, z: 13, turn: -45 },
+  kennel: { x: -1.9, z: 10.2, turn: -90 },
+} satisfies Record<string, Place>;
+export type Bed = keyof typeof beds;

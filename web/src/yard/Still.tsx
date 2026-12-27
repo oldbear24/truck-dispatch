@@ -1,42 +1,65 @@
-import type { Free, Size, Spot } from './framing';
+import type { Free, Outline, Size, Spot } from './framing';
 import { css, type Light, type Rgb } from './light';
 import type { Places } from './places';
-import { placeCount } from './plan';
+import { type Bed, type Kind, parking } from './plan';
+import type { Models, VehicleLook } from './vehicle';
 
 // The yard as a flat drawing, for devices without 3D. One unit is a metre, and y = 0 is the foot of the wall.
 
-interface Props { free: Free; size: Size; light: Light; places: Places }
+interface Props { free: Free; size: Size; light: Light; places: Places; models: Models; bed: Bed }
 
-const step = 5.2;
-/** How far the lines between the places reach towards the viewer, and where the trucks stand on them. */
+/** Width of the yard that has to be visible. */
+const wide = 36;
+/** How far the lines between the places reach towards the viewer, and where the vehicles stand on them. */
 const front = 7.5;
 const foot = 5.2;
-const truck = { width: 3, height: 4.6 };
+/** The rows of places: the middle of the first one, and the width of each. */
+const rows: Record<Kind, { x: number; step: number; count: number }> = { truck: { x: -11.6, step: 5.2, count: 4 }, van: { x: 9.7, step: 3.9, count: 2 } };
+const shapes: Record<Kind, { width: number; height: number }> = { truck: { width: 3, height: 4.6 }, van: { width: 2.4, height: 2.9 } };
+/** The dog and his kennel are between the two rows. */
+const dogX = 6.85;
 /** Everything is larger the nearer it is. */
 const near = (y: number) => 1 + y / 28;
-const placeX = (place: number, y: number) => (place - (placeCount - 1) / 2) * step * near(y);
+const lineX = (kind: Kind, i: number, y: number) => (rows[kind].x + i * rows[kind].step) * near(y);
+const placeX = (place: number, y: number) => lineX(parking[place]!.kind, parking[place]!.kind === 'truck' ? place : place - rows.truck.count, y);
 const houses = Array.from({ length: 24 }, (_, i) => ({ i, x: (i - 12) * 8.5 + ((i * 3) % 4) * 0.4, width: 7.4 + ((i * 3) % 4) * 0.4, floors: 2 + (i % 2) }));
 const fronts = ['#e8d3b0', '#d9a58b', '#c9d3c0', '#e6e0d4', '#c98f74', '#b9c8d6', '#ecd9a8'];
 const roofs = ['#a5523c', '#8c4a3a', '#6b5a55', '#b0603f'];
 
 /** Pixels per metre, and where the foot of the wall is on the screen. */
 function placing({ left, top, right, bottom }: Free) {
-  const scale = Math.max(9, Math.min((right - left) / 32, (bottom - top) / 25, 44));
+  const scale = Math.max(9, Math.min((right - left) / wide, (bottom - top) / 25, 44));
   return { scale, x: (left + right) / 2, y: top + (bottom - top) * 0.6 };
 }
 
-export function stillOutline(free: Free, place: number): { outline: Spot[]; name: Spot } {
+const box = (x: number, floor: number, half: number, high: number): Outline => (
+  { outline: [[x - half, floor - high], [x + half, floor - high], [x + half, floor], [x - half, floor]], name: [x, floor - high] }
+);
+
+export function stillOutline(free: Free, place: number): Outline {
   const { scale, x, y } = placing(free);
-  const [cx, floor] = [x + placeX(place, foot) * scale, y + foot * scale];
-  const [w, h] = [(truck.width / 2) * scale, truck.height * scale];
-  return { outline: [[cx - w, floor - h], [cx + w, floor - h], [cx + w, floor], [cx - w, floor]], name: [cx, floor - h] };
+  const { width, height } = shapes[parking[place]!.kind];
+  return box(x + placeX(place, foot) * scale, y + foot * scale, (width / 2) * scale, height * scale);
 }
 
-export function Still({ free, size, light, places }: Props) {
+export function stillDog(free: Free, bed: Bed): Outline {
+  const { scale, x, y } = placing(free);
+  const floor = bed === 'kennel' ? 3.1 : foot + 0.6;
+  const half = Math.max(18, 1.2 * scale);
+  return box(x + dogX * near(foot) * scale, y + floor * scale + 4, half, 2 * half);
+}
+
+/** Below the row of the vehicles that it counts. */
+export function stillSign(free: Free, kind: Kind): Spot {
+  const { scale, x, y } = placing(free);
+  return [x + lineX(kind, (rows[kind].count - 1) / 2, front) * scale, y + (front + 1.2) * scale];
+}
+
+export function Still({ free, size, light, places, models, bed }: Props) {
   const { scale, x, y } = placing(free);
   const lit = (colour: string) => shade(colour, light);
   const lamp = light.lamps;
-  const [wide, low] = [size.width / scale + 40, size.height / scale + 40];
+  const [far, low] = [size.width / scale + 40, size.height / scale + 40];
   return (
     <svg className="yard-still" width={size.width} height={size.height} aria-hidden="true">
       <g transform={`translate(${x} ${y}) scale(${scale})`}>
@@ -53,15 +76,15 @@ export function Still({ free, size, light, places }: Props) {
             </g>
           );
         })}
-        <rect x={-wide} width={wide * 2} height={low} fill={lit('#5d666f')} />
-        <rect x={-wide} y={-2.1} width={wide * 2} height={2.1} fill={lit('#b0644a')} />
-        <rect x={-wide} y={-0.45} width={wide * 2} height={0.45} fill={lit('#8b4a38')} />
-        <rect x={-wide} y={-2.3} width={wide * 2} height={0.25} fill={lit('#cfc6b8')} />
-        {Array.from({ length: placeCount + 1 }, (_, i) => {
-          const [far, close] = [placeX(i - 0.5, 0.7), placeX(i - 0.5, front)];
-          return <path key={i} d={`M${far - 0.08} 0.7H${far + 0.08}L${close + 0.12} ${front}H${close - 0.12}Z`} fill={lit('#f4f6f7')} />;
-        })}
-        {[-14.5, 12].map((at) => (
+        <rect x={-far} width={far * 2} height={low} fill={lit('#5d666f')} />
+        <rect x={-far} y={-2.1} width={far * 2} height={2.1} fill={lit('#b0644a')} />
+        <rect x={-far} y={-0.45} width={far * 2} height={0.45} fill={lit('#8b4a38')} />
+        <rect x={-far} y={-2.3} width={far * 2} height={0.25} fill={lit('#cfc6b8')} />
+        {(['truck', 'van'] as const).flatMap((kind) => Array.from({ length: rows[kind].count + 1 }, (_, i) => {
+          const [back, close] = [lineX(kind, i - 0.5, 0.7), lineX(kind, i - 0.5, front)];
+          return <path key={kind + i} d={`M${back - 0.08} 0.7H${back + 0.08}L${close + 0.12} ${front}H${close - 0.12}Z`} fill={lit('#f4f6f7')} />;
+        }))}
+        {[-17, 10].map((at) => (
           <g key={at} transform={`translate(${at} 1)`}>
             <rect x={-0.1} y={-8} width={0.2} height={8} fill={lit('#77828b')} />
             <rect x={-0.1} y={-8} width={1.9} height={0.16} fill={lit('#77828b')} />
@@ -70,7 +93,13 @@ export function Still({ free, size, light, places }: Props) {
             <ellipse cx={1.55} cy={0.6} rx={7} ry={2} fill="url(#yard-glow)" opacity={lamp * 0.5} />
           </g>
         ))}
-        {[...places].map(([id, place]) => <Truck key={id} x={placeX(place, foot)} lit={lit} />)}
+        <Kennel lit={lit} />
+        {[...places].map(([id, place]) => {
+          const { kind, look } = models.get(id)!;
+          const Vehicle = kind === 'van' ? Van : Truck;
+          return <Vehicle key={id} x={placeX(place, foot)} look={look} lit={lit} />;
+        })}
+        <Dog bed={bed} lit={lit} />
       </g>
       <radialGradient id="yard-glow">
         <stop offset="0" stopColor="#ffc879" />
@@ -80,20 +109,98 @@ export function Still({ free, size, light, places }: Props) {
   );
 }
 
-/** A truck from the front. */
-function Truck({ x, lit }: { x: number; lit: (colour: string) => string }) {
-  const [paint, dark, glass] = [lit('#ffab1a'), lit('#2a3037'), lit('#1b2a39')];
+type Lit = (colour: string) => string;
+interface DrawnVehicle { x: number; look: VehicleLook; lit: Lit }
+
+const Shadow = ({ width }: { width: number }) => <ellipse cy={0.05} rx={width} ry={0.35} fill="#0c1118" opacity={0.3} />;
+
+/** A truck from the front. Behind an old one with its small cab, more of the trailer shows. */
+function Truck({ x, look, lit }: DrawnVehicle) {
+  const [paint, trim, dark, glass, lamp] = [lit(look.paint), lit(look.trim), lit('#2a3037'), lit('#1b2a39'), lit('#f4f8fb')];
+  const isSmall = look.cab === 'small';
+  const isRound = look.headlights === 'round';
   return (
     <g transform={`translate(${x} ${foot}) scale(1.15)`}>
-      <ellipse cy={0.05} rx={1.9} ry={0.35} fill="#0c1118" opacity={0.3} />
+      <Shadow width={1.9} />
       {[-1.15, 0.75].map((at) => <rect key={at} x={at} y={-0.8} width={0.4} height={0.8} rx={0.1} fill={dark} />)}
       <rect x={-1.28} y={-4} width={2.56} height={3.2} rx={0.1} fill={lit('#dfe4e8')} />
-      <path d="M-1.23 -0.75L-1.2 -3.2L-1.02 -3.78H1.02L1.2 -3.2L1.23 -0.75Z" fill={paint} />
-      <path d="M-1.1 -2L-1.02 -3.05H1.02L1.1 -2Z" fill={glass} />
-      <rect x={-0.95} y={-1.8} width={1.9} height={0.55} rx={0.06} fill={dark} />
+      {isSmall && <rect x={-1.16} y={-3.88} width={2.32} height={2} fill={blend(paint, '#0c1118', 0.2)} />}
+      <g transform={isSmall ? 'translate(0 -0.75) scale(1 0.82) translate(0 0.75)' : undefined}>
+        <path d="M-1.23 -0.75L-1.2 -3.2L-1.02 -3.78H1.02L1.2 -3.2L1.23 -0.75Z" fill={paint} />
+        {isSmall && <path d="M-1.17 -3.3L-1.02 -3.78H1.02L1.17 -3.3Z" fill={trim} />}
+        <path d="M-1.1 -2L-1.02 -3.05H1.02L1.1 -2Z" fill={glass} />
+      </g>
+      {isSmall && <rect x={-1.22} y={-1.76} width={2.44} height={0.16} fill={trim} />}
+      <rect x={-0.65} y={-1.56} width={1.3} height={0.6} rx={0.06} fill={isRound ? trim : dark} />
+      {isRound ? [-1.4, -1.25, -1.1].map((at) => <rect key={at} x={-0.55} y={at - 0.04} width={1.1} height={0.08} fill={dark} />)
+        : <rect x={-0.95} y={-1.8} width={1.9} height={0.55} rx={0.06} fill={dark} />}
       <rect x={-1.25} y={-0.85} width={2.5} height={0.45} rx={0.1} fill={dark} />
-      {[-1.08, 0.68].map((at) => <rect key={at} x={at} y={-1.1} width={0.4} height={0.24} rx={0.05} fill={lit('#f4f8fb')} />)}
-      {[-1.55, 1.33].map((at) => <rect key={at} x={at} y={-3.1} width={0.22} height={0.62} rx={0.05} fill={dark} />)}
+      {[-0.92, 0.92].map((at) => (isRound
+        ? <circle key={at} cx={at} cy={-1.25} r={0.2} fill={lamp} stroke={trim} strokeWidth={0.07} />
+        : <rect key={at} x={at - 0.2} y={-1.1} width={0.4} height={0.24} rx={0.05} fill={lamp} />))}
+      {look.wear > 0.4 && <path d="M0.7 -0.85L0.76 -0.98L0.95 -0.93L1.22 -1.02V-0.85ZM-1.23 -0.85V-0.96L-1.05 -0.9Z" fill={lit('#7a4526')} />}
+      {[-1.55, 1.33].map((at) => <rect key={at} x={at} y={isSmall ? -2.8 : -3.1} width={0.22} height={0.62} rx={0.05} fill={dark} />)}
+    </g>
+  );
+}
+
+/** A van from the front, with its friendly face. */
+function Van({ x, look, lit }: DrawnVehicle) {
+  const [paint, trim, dark, chrome] = [lit(look.paint), lit(look.trim), lit('#2a3037'), lit('#dfe5ea')];
+  return (
+    <g transform={`translate(${x} ${foot}) scale(1.15)`}>
+      <Shadow width={1.35} />
+      {[-0.86, 0.58].map((at) => <rect key={at} x={at} y={-0.55} width={0.28} height={0.55} rx={0.08} fill={dark} />)}
+      <rect x={-0.42} y={-2.36} width={0.6} height={0.24} rx={0.05} fill={lit('#8a4b34')} />
+      <rect x={-0.62} y={-2.14} width={1.24} height={0.07} fill={lit('#a3703f')} />
+      <path d="M-0.94 -1.2L-0.82 -1.86Q-0.76 -2.08 -0.5 -2.08H0.5Q0.76 -2.08 0.82 -1.86L0.94 -1.2Z" fill={trim} />
+      <path d="M-0.76 -1.26L-0.66 -1.82H0.66L0.76 -1.26Z" fill={lit('#1b2a39')} />
+      <rect x={-0.03} y={-1.82} width={0.06} height={0.56} fill={trim} />
+      <path d="M-0.94 -1.2H0.94L0.97 -0.7Q0.97 -0.4 0.8 -0.4H-0.8Q-0.97 -0.4 -0.97 -0.7Z" fill={paint} />
+      <rect x={-0.95} y={-1.24} width={1.9} height={0.07} fill={chrome} />
+      {[-0.62, 0.62].map((at) => <circle key={at} cx={at} cy={-0.86} r={0.19} fill={lit('#fffbe9')} stroke={chrome} strokeWidth={0.07} />)}
+      <path d="M-0.28 -0.76Q0 -0.6 0.28 -0.76" fill="none" stroke={dark} strokeWidth={0.06} strokeLinecap="round" />
+      <rect x={-0.98} y={-0.48} width={1.96} height={0.14} rx={0.05} fill={chrome} transform="rotate(2)" />
+      {[-1.12, 0.98].map((at) => <circle key={at} cx={at + 0.07} cy={-1.46} r={0.1} fill={dark} />)}
+    </g>
+  );
+}
+
+const Kennel = ({ lit }: { lit: Lit }) => (
+  <g transform={`translate(${dogX * near(foot)} 2.9) scale(1.1)`}>
+    <rect x={-1} y={-1.35} width={2} height={1.35} fill={lit('#c08a52')} />
+    <path d="M-0.62 0V-0.75A0.62 0.62 0 0 1 0.62 -0.75V0Z" fill={lit('#3a2718')} />
+    <path d="M-1.25 -1.25L0 -2.25L1.25 -1.25V-1.05L0 -2L-1.25 -1.05Z" fill={lit('#b8402f')} />
+    <path d="M-1 -1.24L0 -2.02L1 -1.24Z" fill={lit('#c08a52')} />
+  </g>
+);
+
+/** Asleep: from the side on his blanket, or with his head out of the kennel. */
+function Dog({ bed, lit }: { bed: Bed; lit: Lit }) {
+  const [coat, cream, brown, nose] = [lit('#d08a45'), lit('#fbf1de'), lit('#5a3420'), lit('#1d1a1a')];
+  if (bed === 'kennel') {
+    return (
+      <g transform={`translate(${dogX * near(foot)} 3) scale(1.1)`}>
+        <ellipse cy={-0.42} rx={0.36} ry={0.32} fill={coat} />
+        {[-0.24, 0.24].map((at) => <ellipse key={at} cx={at} cy={-0.02} rx={0.15} ry={0.1} fill={cream} />)}
+        {[-0.34, 0.34].map((at) => <ellipse key={at} cx={at} cy={-0.4} rx={0.11} ry={0.26} fill={brown} />)}
+        <ellipse cy={-0.26} rx={0.2} ry={0.16} fill={cream} />
+        <ellipse cy={-0.32} rx={0.08} ry={0.06} fill={nose} />
+      </g>
+    );
+  }
+  return (
+    <g transform={`translate(${dogX * near(foot)} ${foot + 0.6}) scale(1.02)`}>
+      <ellipse cy={0.02} rx={1.35} ry={0.26} fill={lit('#35608f')} />
+      <path d="M-0.8 -0.2Q-1.15 -0.05 -1.2 -0.3" fill="none" stroke={cream} strokeWidth={0.15} strokeLinecap="round" />
+      <path d="M-0.95 0Q-1 -0.62 -0.4 -0.62H0.2Q0.6 -0.6 0.6 0Z" fill={coat} />
+      <ellipse cx={0.72} cy={-0.06} rx={0.36} ry={0.09} fill={cream} />
+      <ellipse cx={0.62} cy={-0.38} rx={0.31} ry={0.27} fill={coat} />
+      <ellipse cx={0.94} cy={-0.25} rx={0.2} ry={0.13} fill={cream} />
+      <ellipse cx={1.12} cy={-0.3} rx={0.06} ry={0.05} fill={nose} />
+      <ellipse cx={0.5} cy={-0.3} rx={0.12} ry={0.24} fill={brown} />
+      <path d="M0.68 -0.42H0.82" stroke={nose} strokeWidth={0.05} strokeLinecap="round" />
+      <path d="M0.27 -0.56L0.36 -0.12" stroke={lit('#d6322a')} strokeWidth={0.1} />
     </g>
   );
 }

@@ -1,5 +1,5 @@
 import type { Group } from 'three';
-import { placeCount, placeLength, placeWidth, yard } from '../plan';
+import { beds, type Kind, rows, yard } from '../plan';
 import { Builder, type Point } from './kit';
 import { bollard, lampPost, matt } from './props';
 
@@ -10,9 +10,12 @@ const { half, gate } = yard;
 export function createYard(): Group {
   const b = new Builder();
   addGround(b);
-  addParking(b);
+  addParking(b, 'truck');
+  addParking(b, 'van');
   addWall(b);
   addGate(b);
+  addKennel(b);
+  addBlanket(b);
   for (const { x, z, turn } of yard.lamps) lampPost(b, [x, 0, z], turn);
   return b.build();
 }
@@ -35,14 +38,45 @@ function arrow(b: Builder, [x, z]: Point, turn: number): void {
   });
 }
 
-/** The truck places. Their closed end is at the front of the trucks, towards the street. */
-function addParking(b: Builder): void {
-  b.place([yard.parking.x, 0, yard.parking.z], {}, () => {
-    const [width, end] = [placeWidth * placeCount, placeLength / 2];
-    b.box([width, 0.012, placeLength], [0, 0, 0], '#555e67', matt);
-    for (let i = 0; i <= placeCount; i++) b.box([0.18, 0.014, placeLength], [(i - placeCount / 2) * placeWidth, 0.006, 0], paint, matt);
-    b.box([width + 0.18, 0.014, 0.18], [0, 0.006, end], paint, matt);
-    for (let i = 0; i < placeCount; i++) b.block([2.6, 0.18, 0.3], [(i - (placeCount - 1) / 2) * placeWidth, 0, end - 0.4], i % 2 ? '#ffc22e' : '#e6eaed', matt, 0.04);
+/** A row of places. Their closed end is at the front of the vehicles, towards the street. */
+function addParking(b: Builder, kind: Kind): void {
+  const { x, z, count, width, length } = rows[kind];
+  const [stop, low] = kind === 'truck' ? [2.6, 0.18] : [1.7, 0.14];
+  b.place([x, 0, z], {}, () => {
+    b.box([width * count, 0.012, length], [0, 0, 0], '#555e67', matt);
+    for (let i = 0; i <= count; i++) b.box([0.18, 0.014, length], [(i - count / 2) * width, 0.006, 0], paint, matt);
+    b.box([width * count + 0.18, 0.014, 0.18], [0, 0.006, length / 2], paint, matt);
+    for (let i = 0; i < count; i++) b.block([stop, low, 0.3], [(i - (count - 1) / 2) * width, 0, length / 2 - 0.4], i % 2 ? '#ffc22e' : '#e6eaed', matt, 0.04);
+  });
+}
+
+/** The kennel, with its door towards the street and room for the dog behind it. */
+function addKennel(b: Builder): void {
+  const { x, z, turn } = beds.kennel;
+  const [wide, high, back, front, wood] = [1.5, 1.14, -1.2, 0.62, '#a8713d'];
+  const deep = front - back;
+  b.place([x, 0, z], { y: turn }, () => {
+    b.box([deep, 0.05, wide], [(front + back) / 2, 0, 0], '#5b3f27', matt);
+    for (const side of [1, -1]) b.box([deep, high, 0.08], [(front + back) / 2, 0, (side * wide) / 2], wood, matt);
+    b.box([0.08, high, wide], [back, 0, 0], '#4a3220', matt);
+    for (const side of [1, -1]) b.box([0.08, high, 0.2], [front, 0, side * 0.65], '#c08a52', matt);
+    b.place([(front + back) / 2 + 0.05, high, 0], { y: 90 }, () => {
+      b.profile([[-0.78, -0.04], [0.78, -0.04], [0, 0.56]], deep, wood, matt);
+      for (const side of [1, -1]) b.box([1.1, 0.09, deep + 0.36], [side * 0.45, 0.22, 0], '#b8402f', { gloss: 0.25 }, { z: side * -36 });
+    });
+    // His own small lamp, and a bowl
+    b.box([0.16, 0.18, 0.16], [front + 0.16, high + 0.12, 0], '#fff4da', { gloss: 0.6, glow: '#ffe0a3' });
+    b.lamp([front + 0.3, high + 0.2, 0], 1.3, '#ffd48a');
+    b.lightOnGround([front + 0.9, 0], [3.6, 3.2], '#ffc879', 0.55);
+    b.rod(0.2, 0.12, [front + 0.35, 0.06, 1.1], 'y', '#3d78b8', { gloss: 0.5 }, 12, 0.16);
+  });
+}
+
+function addBlanket(b: Builder): void {
+  const { x, z, turn } = beds.blanket;
+  b.place([x + 0.1, 0, z + 0.1], { y: turn + 5 }, () => {
+    b.box([2.5, 0.05, 1.5], [0, 0, 0], '#35608f', matt);
+    for (const at of [-1.05, -0.85, 0.85, 1.05]) b.box([0.09, 0.056, 1.5], [at, 0, 0], '#f1e6cf', matt);
   });
 }
 

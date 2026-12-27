@@ -10,25 +10,30 @@ import { freeMaterials, setLamps } from '../models/materials';
 import { createTown } from '../models/town';
 import { createYard } from '../models/yard';
 import type { Places } from '../places';
-import { yard } from '../plan';
+import { type Bed, yard } from '../plan';
+import type { Models } from '../vehicle';
+import { Dog } from './dog';
 import { createSky } from './sky';
-import { Trucks } from './trucks';
+import { Vehicles } from './vehicles';
 
 /** Everything that decides how the yard looks. */
-export interface Picture { size: Size; frame: Frame; light: Light; places: Places }
+export interface Picture { size: Size; frame: Frame; light: Light; places: Places; models: Models; bed: Bed }
+
+/** Who stands still in the yard, and can be clicked. The dog has no bed while he walks around. */
+export interface Still { places: Places; bed: Bed | null }
 
 interface Options {
   level: 'full' | 'light';
-  /** Without driving trucks. */
+  /** Without driving vehicles, and with a dog who only sleeps. */
   isCalm: boolean;
   picture: Picture;
-  onParked: (places: Places) => void;
+  onStill: (still: Still) => void;
   onLost: () => void;
 }
 
 /** Radius around the yard that gets shadows. */
 const shadows = 46;
-/** Pictures per second while a truck drives. */
+/** Pictures per second while something moves. */
 const rate = 30;
 
 /** The yard in 3D. It draws only when something has changed. */
@@ -47,7 +52,9 @@ export class YardScene {
   });
   private sky = createSky();
   private fog = new Fog('#000');
-  private trucks: Trucks;
+  private vehicles: Vehicles;
+  private dog: Dog;
+  private still: Still = { places: new Map(), bed: 'blanket' };
   private level: 'full' | 'light';
   private size: Size = { width: 0, height: 0 };
   private frame?: Frame;
@@ -55,15 +62,19 @@ export class YardScene {
   private isResting = false;
   private pending = 0;
   private last = 0;
+  /** Wakes the dog now and then. */
+  private timer = 0;
 
   /** Throws when the browser has no WebGL. Everything that takes time is done in small steps, so that the page can work in between. */
   static async open(host: HTMLElement, options: Options, isGone: () => boolean): Promise<YardScene | null> {
     const yardScene = new YardScene(host, options);
-    const { scene, renderer, camera, trucks } = yardScene;
+    const { scene, renderer, camera, vehicles, dog } = yardScene;
+    const { places, models } = options.picture;
     const steps = [
       () => scene.add(createTown()),
       () => scene.add(createYard()),
-      () => scene.add(trucks.build()),
+      () => scene.add(vehicles.group, dog.mesh),
+      ...[...places.keys()].map((id) => () => vehicles.prepare(models.get(id)!)),
       () => yardScene.set(options.picture, false),
       () => renderer.compileAsync(scene, camera),
     ];
@@ -91,7 +102,9 @@ export class YardScene {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.domElement.addEventListener('webglcontextlost', options.onLost);
     host.append(this.renderer.domElement);
-    this.trucks = new Trucks(options.onParked);
+    const tell = (news: Partial<Still>) => options.onStill(this.still = { ...this.still, ...news });
+    this.vehicles = new Vehicles((places) => tell({ places }));
+    this.dog = new Dog((bed) => tell({ bed }));
 
     const { sun } = this;
     sun.castShadow = true;
@@ -108,11 +121,38 @@ export class YardScene {
     this.scene.add(this.sky.mesh, sun, sun.target, this.soft, this.room, ...this.lamps);
   }
 
-  /** Shows a picture. Trucks drive to new places if they are allowed to and somebody sees them. */
+  /** Shows a picture. Vehicles drive to new places if they are allowed to and somebody sees them. */
   show(picture: Picture): void {
-    const isChanged = this.set(picture, !this.isResting && !this.options.isCalm && this.level === 'full');
+    const isChanged = this.set(picture, !this.isResting && this.mayMove);
     if (isChanged || this.isResting) this.redraw();
     this.isResting = false;
+    this.wait();
+  }
+
+  /** The dog is glad about a click. */
+  pet(): void {
+    if (this.isResting || !this.mayMove) return;
+    this.dog.wish({ do: 'wag' });
+    this.redraw();
+  }
+
+  private get mayMove(): boolean {
+    return !this.options.isCalm && this.level === 'full';
+  }
+
+  /** Lets the dog stir after a while, if nothing else happens until then. */
+  private wait(): void {
+    if (this.timer || this.isResting || !this.mayMove) return;
+    this.timer = window.setTimeout(() => {
+      this.timer = 0;
+      this.dog.stir();
+      this.redraw();
+    }, this.dog.pause * 1000);
+  }
+
+  private stopWaiting(): void {
+    clearTimeout(this.timer);
+    this.timer = 0;
   }
 
   /** Draws nothing until the next call of show. */
@@ -121,7 +161,9 @@ export class YardScene {
     this.isResting = true;
     cancelAnimationFrame(this.pending);
     this.pending = 0;
-    this.trucks.settle();
+    this.stopWaiting();
+    this.vehicles.settle();
+    this.dog.settle();
     this.renderer.shadowMap.needsUpdate = true;
   }
 
@@ -150,11 +192,12 @@ export class YardScene {
 
   dispose(): void {
     cancelAnimationFrame(this.pending);
+    this.stopWaiting();
     const { domElement } = this.renderer;
     domElement.removeEventListener('webglcontextlost', this.options.onLost);
     domElement.remove();
     freeShapes(this.scene);
-    this.trucks.dispose();
+    this.vehicles.dispose();
     this.sky.mesh.material.dispose();
     this.sun.dispose();
     freeMaterials();
@@ -163,7 +206,7 @@ export class YardScene {
   }
 
   /** Returns true when a new picture is needed. */
-  private set({ size, frame, light, places }: Picture, mayDrive: boolean): boolean {
+  private set({ size, frame, light, places, models, bed }: Picture, mayMove: boolean): boolean {
     let isChanged = false;
     if (size.width !== this.size.width || size.height !== this.size.height) {
       this.resize(size);
@@ -185,7 +228,8 @@ export class YardScene {
       this.shine(light);
       isChanged = this.renderer.shadowMap.needsUpdate = true;
     }
-    if (this.trucks.setPlaces(places, mayDrive)) isChanged = this.renderer.shadowMap.needsUpdate = true;
+    if (this.vehicles.setPlaces(places, models, mayMove)) isChanged = this.renderer.shadowMap.needsUpdate = true;
+    if (this.dog.setBed(bed, mayMove)) isChanged = this.renderer.shadowMap.needsUpdate = true;
     return isChanged;
   }
 
@@ -217,16 +261,35 @@ export class YardScene {
 
   private step = (now: number) => {
     this.pending = 0;
-    if (this.trucks.isMoving) {
+    const { vehicles, dog } = this;
+    dog.start(!vehicles.isMoving);
+    const isMoving = this.isMoving;
+    if (isMoving) {
       const seconds = (now - this.last) / 1000;
       if (seconds < 0.9 / rate) return this.redraw();
       this.last = now;
-      this.trucks.drive(Math.min(seconds, 2 / rate));
+      this.move(Math.min(seconds, 2 / rate));
       this.renderer.shadowMap.needsUpdate = true;
     }
     this.draw();
-    if (this.trucks.isMoving) this.redraw();
+    if (this.isMoving) return this.redraw();
+    if (isMoving) this.stopWaiting(); // a new pause begins after every movement
+    this.wait();
   };
+
+  private get isMoving(): boolean {
+    return this.vehicles.isMoving || this.dog.isMoving;
+  }
+
+  private move(seconds: number): void {
+    const { vehicles, dog } = this;
+    dog.move(seconds);
+    // The dog looks up when somebody drives. Nobody starts while he walks around.
+    if (vehicles.isMoving && !vehicles.isUnderWay && !dog.isWalking) dog.wish({ do: 'wake' });
+    const arrived = vehicles.isUnderWay || !dog.isWalking ? vehicles.drive(seconds) : undefined;
+    if (arrived !== undefined) dog.wish({ do: 'greet', place: arrived });
+    dog.start(!vehicles.isMoving);
+  }
 
   private draw(): void {
     this.renderer.render(this.scene, this.camera);

@@ -1,6 +1,6 @@
-import { type Place, truckSize, yard } from './plan';
+import { type Kind, type Place, rows, sizes, yard } from './plan';
 
-// The camera as plain numbers, so that trucks can be found on the screen without three.js.
+// The camera as plain numbers, so that vehicles can be found on the screen without three.js.
 
 /** A part of the screen in pixels from the top left corner of the yard. */
 export interface Free { left: number; top: number; right: number; bottom: number }
@@ -85,15 +85,30 @@ export function frameFor(size: Size, free: Free): Frame {
   return frame;
 }
 
-/** The outline of a parked truck on the screen, and the point above it for its name. */
-export function truckOutline(frame: Frame, size: Size, { x, z, turn }: Place): { outline: Spot[]; name: Spot } {
+export interface Outline { outline: Spot[]; name: Spot }
+
+/** The outline of a parked vehicle on the screen, and the point above it for its name. */
+export function vehicleOutline(frame: Frame, size: Size, { kind, x, z, turn }: Place & { kind: Kind }): Outline {
   const [cos, sin] = [Math.cos(radians(turn)), Math.sin(radians(turn))];
-  const spots = [-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [0, truckSize.y].map((y) => {
-    const [along, across] = [a * truckSize.x, b * truckSize.z];
+  const { x: long, y: high, z: wide } = sizes[kind];
+  const spots = [-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [0, high].map((y) => {
+    const [along, across] = [a * long, b * wide];
     return project(frame, size, [x + along * cos + across * sin, y, z - along * sin + across * cos]);
   })));
-  return { outline: around(spots), name: project(frame, size, [x, truckSize.y, z]) };
+  // Vans are short, so their names would cover each other on a small screen.
+  const aside = kind === 'van' ? Math.sign(x - rows.van.x) * 0.8 : 0;
+  return { outline: around(spots), name: project(frame, size, [x + aside, high, z]) };
 }
+
+/** A square around the dog in his bed. It is large enough for a finger, also when he is small on the screen. */
+export function dogOutline(frame: Frame, size: Size, { x, z }: Place): Outline {
+  const [cx, cy] = project(frame, size, [x, 0.4, z]);
+  const half = Math.max(18, Math.abs(cy - project(frame, size, [x, 1.6, z])[1]));
+  return { outline: [[cx - half, cy - half], [cx + half, cy - half], [cx + half, cy + half], [cx - half, cy + half]], name: [cx, cy - half] };
+}
+
+/** Where the sign is that counts the vehicles without a place: on the pavement in front of their row. */
+export const signSpot = (frame: Frame, size: Size, kind: Kind): Spot => project(frame, size, [rows[kind].x - 1, 0, yard.half.z + 1.6]);
 
 /** The smallest outline without dents around some points. */
 function around(spots: Spot[]): Spot[] {

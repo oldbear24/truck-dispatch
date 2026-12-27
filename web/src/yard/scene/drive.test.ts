@@ -1,20 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { type Place, truckPlaces, truckSize, yard } from '../plan';
-import { comingHome, leavingHome, secondsIn, secondsOut } from './drive';
+import { beds, parking, type Place, sizes, yard } from '../plan';
+import { comingHome, leavingHome, type PartPlace, secondsIn, secondsOut } from './drive';
 
 type Point = [x: number, z: number];
-type Moment = { tractor: Place; trailer: Place };
 
 const every = (seconds: number) => Array.from({ length: Math.round(seconds * 30) + 1 }, (_, i) => i / 30);
 const radians = (turn: number) => (turn * Math.PI) / 180;
 const straight = (turn: number) => ((turn % 360) + 360) % 360;
 
-/** The corners of a rectangle that belongs to a truck, on the ground. */
-function corners({ x, z, turn }: Place, from: number, to: number, side = truckSize.z): Point[] {
+/** The corners of a rectangle that belongs to a vehicle, on the ground. */
+function corners({ x, z, turn }: Place, from: number, to: number, side = sizes.truck.z): Point[] {
   const [cos, sin] = [Math.cos(radians(turn)), Math.sin(radians(turn))];
   return [[from, -side], [from, side], [to, side], [to, -side]].map(([a, b]) => [x + a! * cos + b! * sin, z - a! * sin + b! * cos]);
 }
-const parts = ({ tractor, trailer }: Moment) => [corners(tractor, 0.4, 6.1), corners(trailer, -6.2, 3.3)];
+const parts = ([front, trailer]: PartPlace[]) => (trailer ? [corners(front!, 0.4, 6.1), corners(trailer, -6.2, 3.3)] : [corners(front!, -2.3, 2.35, sizes.van.z)]);
 
 /** True when two rectangles touch, which is when no side of them has all of the other one beyond it. */
 function touch(a: Point[], b: Point[]): boolean {
@@ -34,35 +33,50 @@ const walls = [
 ];
 const lamps = yard.lamps.map(({ x, z }) => box(x - 0.2, x + 0.2, z - 0.2, z + 0.2));
 
-describe.each(truckPlaces.map((place, i) => [i + 1, place] as const))('place %i', (_, place) => {
-  const home = every(secondsIn).map((s) => comingHome(place, s));
-  const away = every(secondsOut).map((s) => leavingHome(place, s));
+/** The dog in his bed, from the tail to the nose. */
+const dogs = [corners(beds.blanket, -1.3, 1.6, 0.6), corners(beds.kennel, -1.3, 1.6, 0.9)];
 
-  it('is where a truck stops, and where it starts', () => {
-    for (const { tractor, trailer } of [home.at(-1)!, away[0]!]) {
-      for (const part of [tractor, trailer]) {
+describe.each(parking.map((place, i) => ({ ...place, i })))('place $i for a $kind', ({ i, kind, ...place }) => {
+  const home = every(secondsIn[kind]).map((s) => comingHome(i, s));
+  const away = every(secondsOut[kind]).map((s) => leavingHome(i, s));
+
+  it('is where a vehicle stops, and where it starts', () => {
+    for (const moment of [home.at(-1)!, away[0]!]) {
+      expect(moment).toHaveLength(kind === 'truck' ? 2 : 1);
+      for (const part of moment) {
         expect(part.x).toBeCloseTo(place.x, 1);
         expect(part.z).toBeCloseTo(place.z, 1);
         expect(straight(part.turn)).toBeCloseTo(270, 0);
+        expect(part.above ?? 0).toBeCloseTo(0, 5);
+        expect(part.nod ?? 0).toBeCloseTo(0, 5);
       }
     }
   });
 
-  it('can be reached and left without touching walls, lamps or other trucks', () => {
-    const others = truckPlaces.filter((p) => p !== place).map((p) => corners(p, -truckSize.x, truckSize.x));
+  it('can be reached and left without touching walls, lamps, the dog or other vehicles', () => {
+    const others = parking.filter((_, k) => k !== i).map((p) => corners(p, -sizes[p.kind].x, sizes[p.kind].x, sizes[p.kind].z));
     for (const moment of [...home, ...away]) {
-      for (const part of parts(moment)) for (const thing of [...walls, ...lamps, ...others]) expect(touch(part, thing)).toBe(false);
+      for (const part of parts(moment)) for (const thing of [...walls, ...lamps, ...dogs, ...others]) expect(touch(part, thing)).toBe(false);
     }
   });
 
-  it('is reached and left without jumps, and the trailer never bends too far', () => {
+  it('is reached and left without jumps, and a trailer never bends too far', () => {
     for (const moments of [home, away]) {
-      moments.forEach(({ tractor, trailer }, i) => {
-        const bend = Math.abs(((tractor.turn - trailer.turn + 540) % 360) - 180);
-        expect(bend).toBeLessThan(65);
-        const before = moments[i - 1]?.tractor;
-        if (before) expect(Math.hypot(tractor.x - before.x, tractor.z - before.z)).toBeLessThan(1.1);
+      moments.forEach(([front, trailer], k) => {
+        if (trailer) expect(Math.abs(((front!.turn - trailer.turn + 540) % 360) - 180)).toBeLessThan(65);
+        const before = moments[k - 1]?.[0];
+        if (before) expect(Math.hypot(front!.x - before.x, front!.z - before.z)).toBeLessThan(1.1);
       });
     }
   });
+});
+
+it('lets only the van hop, and she is quicker', () => {
+  expect(comingHome(0, 5).every((part) => part.above === undefined)).toBe(true);
+  const hops = every(secondsIn.van).map((s) => comingHome(4, s)[0]!.above!);
+  expect(Math.max(...hops)).toBeGreaterThan(0.05);
+  expect(Math.max(...hops)).toBeLessThan(0.25);
+  expect(Math.min(...hops)).toBeGreaterThanOrEqual(0);
+  expect(secondsIn.van).toBeLessThan(secondsIn.truck);
+  expect(secondsOut.van).toBeLessThan(secondsOut.truck);
 });
