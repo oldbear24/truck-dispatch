@@ -510,6 +510,9 @@ func TestMarketKeepsOffering(t *testing.T) {
 		t.Fatalf("%d offers after two game days, %v", len(market), err)
 	}
 	for _, f := range market {
+		if f.RouteID == nil {
+			t.Fatalf("offer without a route: %+v", f)
+		}
 		if f.From == f.To || f.ExpiresAt <= w.clock.now().UnixMilli() || f.DueAt <= f.ExpiresAt {
 			t.Errorf("bad offer %+v", f)
 		}

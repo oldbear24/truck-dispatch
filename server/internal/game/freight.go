@@ -146,21 +146,23 @@ type Freight struct {
 	Tonnes    int       `json:"tonnes"`
 	Reward    sim.Money `json:"reward"`
 	Meters    int64     `json:"meters"`
+	RouteID   *int64    `json:"routeId"` // null until the route is planned again after a change
 	ExpiresAt int64     `json:"expiresAt"`
 	DueAt     int64     `json:"dueAt"`
 }
 
 // Market returns every open offer.
 func (g *Game) Market(ctx context.Context) ([]Freight, error) {
-	rows, err := g.db.Query(ctx, `SELECT id, from_city, to_city, cargo, tonnes, reward, meters, expires_at, due_at FROM freight
-		WHERE company_id IS NULL AND expires_at > $1 ORDER BY from_city, reward DESC, id`, g.now())
+	rows, err := g.db.Query(ctx, `SELECT f.id, f.from_city, f.to_city, f.cargo, f.tonnes, f.reward, f.meters, r.id, f.expires_at, f.due_at
+		FROM freight f LEFT JOIN route_cache r ON r.from_city = f.from_city AND r.to_city = f.to_city AND r.vehicle_class = $2
+		WHERE f.company_id IS NULL AND f.expires_at > $1 ORDER BY f.from_city, f.reward DESC, f.id`, g.now(), routing.Artic40)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (f Freight, err error) {
 		var expires, due time.Time
 		var reward int64
-		err = row.Scan(&f.ID, &f.From, &f.To, &f.Cargo, &f.Tonnes, &reward, &f.Meters, &expires, &due)
+		err = row.Scan(&f.ID, &f.From, &f.To, &f.Cargo, &f.Tonnes, &reward, &f.Meters, &f.RouteID, &expires, &due)
 		f.Reward, f.ExpiresAt, f.DueAt = sim.Money(reward), expires.UnixMilli(), due.UnixMilli()
 		return f, err
 	})
