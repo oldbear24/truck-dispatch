@@ -70,7 +70,7 @@ func TestMoveATruckInTheMiddleOfATrip(t *testing.T) {
 	w.OnTruckChange = func(id int64) { changed = append(changed, id) }
 
 	was := w.move("berlin")
-	want := TruckMove{TruckID: 1, Company: Company{w.ours, "Ours", "prague"}, Number: 1,
+	want := TruckMove{TruckID: 1, Company: Company{w.ours, "Ours", "prague"}, Number: 1, Type: "truck", Name: "Božena",
 		Trip: &EndedTrip{ID: trip.ID, To: "hamburg", ToPlace: w.main("hamburg"), ArrivesAt: trip.ArrivesAt, Costs: q.Costs.Total(),
 			Load: &EndedLoad{first, "prague", "hamburg", "steel", 1_000 * sim.Euro}},
 		Next: &EndedLoad{second, "hamburg", "kiel", "steel", 800 * sim.Euro}}
