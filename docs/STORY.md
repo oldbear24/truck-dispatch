@@ -87,6 +87,39 @@ It leads to the training trip, and the key begins the secret.
 >
 > Your grandfather
 
+## The first trip to another city
+
+> My dear,
+>
+> so you have left home. Good. The first time I drove to Hamburg, I arrived at four in the morning and slept in front of
+> the wrong gate. A man knocked on my door and shouted. That was Uwe.
+>
+> For thirty years we fought for every load. He was faster. I was more punctual. Every Friday we ate lunch together, and
+> the slower one paid. I paid very often.
+>
+> Every city is different. Some give you a lot, some only take. Nobody will tell you which is which. Uwe never told me
+> either, he just laughed.
+>
+> So look around, and write it down.
+>
+> Your grandfather
+
+## The first trip that lost money
+
+> My dear,
+>
+> you have lost money today. I can feel it from here. Welcome to the family.
+>
+> I once drove 600 kilometres with an empty truck, because I had heard of a very good load. There was a load. It was for a
+> ship.
+>
+> Jana didn't speak to me for a week. Then she put a piece of paper on the table. On it she had written only one sentence:
+> "And how do you get home?"
+>
+> It's still in the glove box. Before you say yes to a load, read it.
+>
+> Your grandfather
+
 # Postcards
 
 The first time a truck reaches a city, its driver sends a postcard. The front shows the player's own truck, in its real
