@@ -10,6 +10,11 @@ export interface Look {
 }
 
 export interface Box { min: Vec; max: Vec }
+/** A look at one place of a vehicle. */
+export interface Aim extends Look {
+  /** From 0 to 1 along, above and across the box around the vehicle: [1, 0, 0.5] is below the middle of the front. */
+  at: Vec;
+}
 export interface Size { width: number; height: number }
 
 /** Height of the picture in degrees. The glow of the lamps is made for this lens. */
@@ -23,6 +28,7 @@ export const limitLook = ({ around, above, zoom }: Look): Look => ({
   around: ((((around + 180) % 360) + 360) % 360) - 180, above: clamp(above, limits.above), zoom: clamp(zoom, limits.zoom),
 });
 
+export const spotIn = ({ min, max }: Box, at: Vec): Vec => at.map((v, i) => min[i]! + (max[i]! - min[i]!) * v) as Vec;
 const middleOf = ({ min, max }: Box): Vec => [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
 const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 

@@ -8,6 +8,7 @@ export * from './catalogue/rules';
 export * from './catalogue/vehicles';
 export { vehiclePicture, type PictureOptions } from './view/picture';
 export { VehiclePicture } from './view/VehiclePicture';
+export type { Aim } from './view/camera';
 export { type ChosenPart, VehicleView } from './view/VehicleView';
 export { partText, vehicleText } from './view/words';
 

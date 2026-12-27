@@ -4,7 +4,7 @@ import { isCalm } from '../../motion';
 import { careAt, careIndex, type CarePart, careParts, carePartsOf, conditionOf, insideParts } from '../catalogue/maintenance';
 import { modelOf, type Vehicle } from '../catalogue/vehicles';
 import type { Vec } from '../models/kit';
-import { type Box, limitLook, type Look, lookAtPart, project, type Size, start, turnTo } from './camera';
+import { type Aim, type Box, limitLook, spotIn, type Look, lookAtPart, project, type Size, start, turnTo } from './camera';
 import { type Level, levelAfter, recallLevel, rememberLevel, sharpness } from './device';
 import type { Stage } from './Stage';
 import './view.css';
@@ -24,6 +24,10 @@ interface Props {
   /** Set this while the view is hidden. Nothing is drawn then. */
   isPaused?: boolean;
   areLampsOn?: boolean;
+  /** The view turns there whenever this changes. Afterwards the player can turn it as always. */
+  aim?: Aim | null;
+  /** The view is in the middle of a page that scrolls, so the wheel belongs to the page. */
+  isInPage?: boolean;
 }
 
 const steps: Record<string, (look: Look) => Look> = {
@@ -56,7 +60,7 @@ interface Scene { box: Box; anchors: ReadonlyMap<string, Vec>; stage: Stage | nu
  *
  *     <VehicleView vehicle={{ model: 'bozena', name: 'Božena' }} part={part} onSelectPart={setPart} isPaused={!isOpen} />
  */
-export function VehicleView({ vehicle, trailer = null, part = null, onSelectPart, isPaused = false, areLampsOn = true }: Props) {
+export function VehicleView({ vehicle, trailer = null, part = null, onSelectPart, isPaused = false, areLampsOn = true, aim = null, isInPage = false }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const flat = useRef<HTMLCanvasElement>(null);
@@ -69,6 +73,8 @@ export function VehicleView({ vehicle, trailer = null, part = null, onSelectPart
   const [look, setLook] = useState(start);
   /** The part that the camera comes near to. It stays the same after the choice is taken back. */
   const [focusId, setFocusId] = useState<string | null>(null);
+  /** The same for a place that is not a part. */
+  const [spot, setSpot] = useState<Vec | null>(null);
   const [hot, setHot] = useState<ChosenPart | null>(null);
   const [isHeld, setIsHeld] = useState(false);
 
@@ -147,7 +153,7 @@ export function VehicleView({ vehicle, trailer = null, part = null, onSelectPart
   }, [scene, size, level, close]);
 
   const focusAt = focusId ? scene?.anchors.get(focusId) : undefined;
-  const focus = useMemo(() => (focusAt ? facing(focusId!, focusAt, look, true) : null), [focusId, focusAt, look]);
+  const focus = useMemo(() => spot ?? (focusAt ? facing(focusId!, focusAt, look, true) : null), [spot, focusId, focusAt, look]);
 
   // One new picture when something has changed, and never more than one in a frame
   const isInside = [part, hot].some((p) => p && insideParts.has(p.part));
@@ -179,13 +185,10 @@ export function VehicleView({ vehicle, trailer = null, part = null, onSelectPart
   const partId = part && idOf(part);
   const lookNow = useRef(look);
   lookNow.current = look;
-  useEffect(() => {
-    const anchor = partId && scene?.anchors.get(partId);
-    if (!anchor || !scene) return;
+  const travelTo = useCallback((to: Look, isSmooth: boolean) => {
+    stop();
     const from = lookNow.current;
-    const to = limitLook({ ...lookAtPart(from, facing(partId!, anchor, from), scene.box), zoom: Math.max(from.zoom, 1.45) });
-    setFocusId(partId!);
-    if (isCalm() || !scene.stage) return setLook(to);
+    if (isCalm() || !isSmooth) return setLook(to);
     const around = turnTo(from.around, to.around);
     const begin = performance.now();
     const step = (now: number) => {
@@ -196,8 +199,26 @@ export function VehicleView({ vehicle, trailer = null, part = null, onSelectPart
       if (t < 1) way.current = requestAnimationFrame(step);
     };
     way.current = requestAnimationFrame(step);
+  }, [stop]);
+  useEffect(() => {
+    const anchor = partId && scene?.anchors.get(partId);
+    if (!anchor || !scene) return;
+    const from = lookNow.current;
+    setSpot(null);
+    setFocusId(partId!);
+    travelTo(limitLook({ ...lookAtPart(from, facing(partId!, anchor, from), scene.box), zoom: Math.max(from.zoom, 1.45) }), scene.stage !== null);
     return stop;
-  }, [partId, scene, stop]);
+  }, [partId, scene, stop, travelTo]);
+  const sceneNow = useRef(scene);
+  sceneNow.current = scene;
+  useEffect(() => {
+    const { current } = sceneNow;
+    if (!aim || !current) return;
+    setFocusId(null);
+    setSpot(spotIn(current.box, aim.at));
+    travelTo(limitLook(aim), current.stage !== null);
+    return stop;
+  }, [aim, stop, travelTo]);
 
   const move = useCallback((change: (look: Look) => Look) => {
     stop();
@@ -206,6 +227,7 @@ export function VehicleView({ vehicle, trailer = null, part = null, onSelectPart
 
   // The wheel has to be stopped here, or the page would scroll, too.
   useEffect(() => {
+    if (isInPage) return;
     const el = box.current!;
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey && !e.deltaY) return;
@@ -214,7 +236,7 @@ export function VehicleView({ vehicle, trailer = null, part = null, onSelectPart
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [move]);
+  }, [move, isInPage]);
 
   // One finger or the mouse turns, two fingers zoom.
   const fingers = useRef(new Map<number, { x: number; y: number }>());
@@ -273,7 +295,10 @@ export function VehicleView({ vehicle, trailer = null, part = null, onSelectPart
     const step = steps[e.key];
     if (!step) return;
     e.preventDefault();
-    if (e.key === 'Home') setFocusId(null);
+    if (e.key === 'Home') {
+      setFocusId(null);
+      setSpot(null);
+    }
     move(step);
   };
 

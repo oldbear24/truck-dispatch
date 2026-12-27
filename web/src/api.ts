@@ -1,3 +1,6 @@
+import type { PartId, Slot } from './garage/catalogue/parts';
+import type { Paint, VehicleId } from './garage/catalogue/vehicles';
+
 // Mirrors views.go, places.go, roads.go, freight.go, booking.go, report.go and notebook.go in server/internal/game.
 // Times are real time in Unix milliseconds. Driving progress is in game
 // milliseconds. Money is in euro cents.
@@ -80,12 +83,53 @@ export interface Trip {
 /** Says what a vehicle can carry. Every load is for one type. */
 export type VehicleType = 'truck' | 'van';
 
+/** What differs from the standard of the model. */
+export interface Look {
+  /** Null takes the standard part away. */
+  parts: Partial<Record<Slot, PartId | null>>;
+  paint: Partial<Paint>;
+  /** Free text on the mudguards, empty for none. */
+  sign: string;
+}
+
+/** Who drives a vehicle. */
+export interface DriverOf {
+  id: number;
+  name: string;
+  /** When the driver is at the vehicle. Often in the past. */
+  readyAt: number;
+}
+
+export interface Lease {
+  payment: number;
+  /** In game days. */
+  everyDays: number;
+  nextAt: number;
+  /** Comes back with the vehicle. */
+  deposit: number;
+  /** Payments in a row that the account could not pay. After two, the vehicle goes back as soon as it stands still. */
+  missed: number;
+}
+
+/** What only the owner knows about a vehicle. */
+export interface Owned {
+  /** From grandfather. It stays in the company for ever. */
+  isInherited: boolean;
+  /** What selling pays now, also for one on the road. Null when it can never be sold. */
+  value: number | null;
+  /** Null when it is not leased. */
+  lease: Lease | null;
+}
+
 /** A vehicle of any type. */
 export interface Truck {
   id: number;
   /** Counts up within the company. */
   number: number;
   type: VehicleType;
+  /** An id of the catalogue in the garage. */
+  model: VehicleId;
+  look: Look;
   /** Such as Božena or Flea. */
   name: string;
   companyId: number;
@@ -96,6 +140,10 @@ export interface Truck {
   trip: Trip | null;
   /** Null when there is none, and for other companies. */
   next: NextLoad | null;
+  /** Null when nobody drives it, and for other companies. */
+  driver: DriverOf | null;
+  /** Null for other companies. */
+  own: Owned | null;
 }
 
 /** A load that a truck on the road takes after its trip, as it looks from now. */
@@ -288,7 +336,7 @@ export type Order = { freight: Freight } | { to: string };
 export interface Transaction {
   id: number;
   at: number;
-  kind: 'capital' | 'freight' | 'trip_costs' | 'correction';
+  kind: 'capital' | 'freight' | 'trip_costs' | 'correction' | 'vehicle' | 'sale' | 'lease' | 'deposit' | 'decoration' | 'advert';
   /** Cities of the trip, if there was one. */
   from: string | null;
   to: string | null;
@@ -297,7 +345,7 @@ export interface Transaction {
   balance: number;
   /** By account. Positive is a gain. */
   parts: Record<string, number>;
-  /** Why an admin corrected the account, otherwise null. */
+  /** Why an admin corrected the account, or why a lease has ended. Otherwise null. */
   reason: string | null;
 }
 
@@ -327,6 +375,9 @@ export type RoutePoint = [lon: number, lat: number, driven: number];
 
 class NotSignedIn extends Error {}
 
+/** Nobody knows whether the server has done it, because its answer is missing. */
+export class Unclear extends Error {}
+
 /** The world has moved on, so trying the same again does not help. */
 export class Refused extends Error {}
 
@@ -338,18 +389,19 @@ export async function request<T>(path: string, body?: unknown, method = body ===
       ...(body !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
     });
   } catch {
-    throw new Error('The server cannot be reached. Check your connection and try again.');
+    throw new Unclear('The server cannot be reached. Check your connection and try again.');
   }
   const data = await res.json().catch(() => null);
   if (res.status === 401) throw new NotSignedIn('You are signed out. Reload the page and sign in again.');
   if (!res.ok) {
     const text = data?.error ? sentence(data.error) : `The server answered with error ${res.status}.`;
-    throw res.status === 409 ? new Refused(text) : new Error(text);
+    throw res.status === 409 ? new Refused(text) : res.status >= 500 ? new Unclear(text) : new Error(text);
   }
   return data as T;
 }
 
-const sentence = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}.`;
+/** Makes a sentence of a reason that the server gives. */
+export const sentence = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}.`;
 const inBody = (o: Order) => ('freight' in o ? { freightId: o.freight.id } : o);
 
 export const getWorld = () => request<World>('/api/world');
@@ -398,6 +450,8 @@ interface LiveMessage {
   unreadLetters?: number;
   /** Empty if only something else has changed. */
   trucks: Truck[];
+  /** Vehicles of any company that were sold or given back. */
+  gone?: number[];
 }
 
 /**
@@ -481,3 +535,80 @@ export const getGoals = () => request<Goal[]>('/api/goals');
 /** What the company has received, the latest first. */
 export const getLetters = () => request<Letter[]>('/api/letters');
 export const readLetter = (id: string) => request<unknown>(`/api/letters/${id}/read`, {});
+
+/** Mirrors dealer.go and decoration.go. A model that a company can get. */
+export interface Offered {
+  id: VehicleId;
+  type: VehicleType;
+  price: number;
+  /** What selling pays after one game year of normal use. */
+  valueAfterYear?: number;
+  isUsed: boolean;
+  /** Null when it can only be bought. */
+  lease: { deposit: number; /** The first one is due at once. */ payment: number; /** In game days. */ everyDays: number } | null;
+  litresPer100Km: number;
+  /** In cents, and not always whole ones. */
+  upkeepPerKm: number;
+}
+
+export interface Prices {
+  models: Offered[];
+  parts: Partial<Record<PartId, number>>;
+  /** For one change of the colours, however many of them change. */
+  paint: number;
+}
+
+export const getDealer = () => request<Prices>('/api/dealer');
+export type How = 'buy' | 'lease';
+export const getVehicle = (order: { model: VehicleId; how: How; name: string }, key: string) => request<{ id: number }>('/api/vehicles', { ...order, key });
+export const sellVehicle = (id: number, key: string) => request<unknown>(`/api/vehicles/${id}/sell`, { key });
+export const returnVehicle = (id: number, key: string) => request<unknown>(`/api/vehicles/${id}/return`, { key });
+/** The name of a vehicle and everything that shows on it. */
+export interface Dress { name: string; look: Look }
+export const dressVehicle = (id: number, dress: Dress, key: string) => request<unknown>(`/api/vehicles/${id}/look`, { ...dress, key }, 'PUT');
+export const getDressPrice = (id: number, dress: Dress) => request<{ price: number }>(`/api/vehicles/${id}/look/price`, dress);
+/** Null takes the driver out. */
+export const setDriver = (vehicleId: number, driverId: number | null) => request<unknown>(`/api/vehicles/${vehicleId}/driver`, { driverId }, 'PUT');
+
+/** Mirrors drivers.go. */
+export interface Person {
+  id: number;
+  name: string;
+  age: number;
+  /** Any number. Each one is another face, see people/faces.ts. */
+  face: number;
+  homeCity: string;
+  wagePerHour: number;
+}
+
+export interface Driver extends Person {
+  /** The player. */
+  isOwner: boolean;
+  canLeave: boolean;
+  vehicleId: number | null;
+  /** Where somebody without a vehicle is, otherwise null. */
+  city: string | null;
+  /** When the driver is at the vehicle. Null without one. */
+  readyAt: number | null;
+  /** Finished ones. */
+  trips: number;
+  /** What the company knows about the driver. */
+  traits: { id: string; text: string }[];
+}
+
+export interface Applicant extends Person {
+  words: string;
+}
+
+export interface People {
+  drivers: Driver[];
+  advert: { price: number; canPlace: boolean; /** Why not. */ why: string | null };
+  applicants: Applicant[];
+  /** Null when nobody waits. */
+  applicantsUntil: number | null;
+}
+
+export const getPeople = () => request<People>('/api/people');
+export const placeAdvert = (key: string) => request<unknown>('/api/adverts', { key });
+export const hire = (applicantId: number, key: string) => request<{ id: number }>(`/api/applicants/${applicantId}/hire`, { key });
+export const dismiss = (driverId: number, key: string) => request<unknown>(`/api/drivers/${driverId}/dismiss`, { key });

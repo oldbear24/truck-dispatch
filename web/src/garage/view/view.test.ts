@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { vehicleModels } from '../catalogue/vehicles';
 import { arrange } from '../models/art';
 import { createFlatModel } from '../models/flatModel';
-import { type Box, cameraFor, limitLook, lookAtPart, project, start, turnTo } from './camera';
+import { type Box, cameraFor, limitLook, lookAtPart, project, spotIn, start, turnTo } from './camera';
 import { levelAfter, recallLevel, sharpness } from './device';
 import { drawFlat } from './flat';
 import { VehicleView } from './VehicleView';
@@ -14,6 +14,12 @@ const box: Box = { min: [-7.5, 0, -1.4], max: [4.8, 4, 1.4] };
 const size = { width: 900, height: 600 };
 
 describe('the camera', () => {
+  it('finds a place on a vehicle of any size', () => {
+    const rounded = (at: [number, number, number]) => spotIn(box, at).map((v) => Number(v.toFixed(6)));
+    expect(rounded([1, 0, 0.5])).toEqual([4.8, 0, 0]);
+    expect(rounded([0, 1, 1])).toEqual([-7.5, 4, 1.4]);
+  });
+
   it('shows nearly the whole box from everywhere', () => {
     for (let around = -180; around < 180; around += 15) {
       for (const above of [2, 13, 40, 62]) {

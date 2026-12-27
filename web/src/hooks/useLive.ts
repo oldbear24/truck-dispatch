@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type Truck, type World, connect } from '../api';
 import { type Arrival, type Running, findArrivals } from '../arrivals';
 import { useClock } from './useClock';
@@ -30,8 +30,10 @@ export function useLive(options: Options) {
     setBalance(m.balance);
     setUnreadLetters(m.unreadLetters ?? null);
     setTrucks((old) => {
-      const byId = new Map(old.map((t) => [t.id, t]));
+      // A vehicle that was sold while the page was offline is missing in the first message.
+      const byId = new Map(isFirst ? [] : old.map((t) => [t.id, t]));
       for (const t of m.trucks) byId.set(t.id, t);
+      for (const id of m.gone ?? []) byId.delete(id);
       return [...byId.values()].sort((a, b) => a.id - b.id);
     });
     const found = findArrivals(running.current, m.trucks.filter((t) => t.companyId === companyId), m.now, isFirst);
@@ -40,5 +42,7 @@ export function useLive(options: Options) {
   }, setIsOnline, () => latest.current.onSignedOut()), [companyId, set]);
 
   const fleet = useMemo(() => trucks.filter((t) => t.companyId === companyId), [trucks, companyId]);
-  return { trucks, fleet, balance, unreadLetters, isOnline, now, tick };
+  /** A vehicle that has just been sold or given back, before the server tells everybody. */
+  const drop = useCallback((id: number) => setTrucks((old) => old.filter((t) => t.id !== id)), []);
+  return { trucks, fleet, drop, balance, unreadLetters, isOnline, now, tick };
 }
