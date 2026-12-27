@@ -28,18 +28,20 @@ done
 echo "$offers offers in Hamburg"
 [ "$offers" -gt 0 ] || fail "no freight on the market"
 
-# Fixed offers, because the market is random.
-offer() { query "INSERT INTO freight (from_city, to_city, cargo, tonnes, reward, meters, expires_at, due_at)
-  VALUES ('$1', '$2', 'steel', 24, 50000, 95000, now() + interval '1 hour', now() + interval '1 day') RETURNING id" | head -n 1; }
-order="\"truckId\":$truck,\"freightId\":$(offer hamburg kiel)"
+# Fixed offers, because the market is random. The truck starts somewhere in
+# Hamburg, so there can be a short drive to the container port first.
+offer() { query "INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at)
+  SELECT a.city_id, b.city_id, a.id, b.id, 'containers', 24, 60000, 95000, now() + interval '1 hour', now() + interval '1 day'
+  FROM place a, place b WHERE a.id = '$1' AND b.id = '$2' RETURNING id" | head -n 1; }
+order="\"truckId\":$truck,\"freightId\":$(offer hamburg-altenwerder kiel-ostuferhafen)"
 quote=$(post /api/quotes "{$order}") || fail "quote: $quote"
 jq -c '{income, costs, profit}' <<<"$quote"
-jq -e '.income == 50000 and .profit == .income - ([.costs[]] | add) and .profit > 0' <<<"$quote" >/dev/null || fail "unexpected profit"
-jq -c '{km: (.meters / 1000), stages: [.segments[].kind]}' <<<"$quote"
+jq -e '.income == 60000 and .profit == .income - ([.costs[]] | add) and .profit > 0' <<<"$quote" >/dev/null || fail "unexpected profit"
+jq -c '{km: (.meters / 1000), legs: [.legs[] | {fromPlace, toPlace, km: (.meters / 1000), loaded}], stages: [.segments[].kind]}' <<<"$quote"
 # About 95 km by motorway, across a state border and so across two map extracts.
-jq -e '.meters > 80000 and .meters < 130000' <<<"$quote" >/dev/null || fail "unexpected distance"
+jq -e '.legs[-1] | .loaded and .meters > 80000 and .meters < 140000' <<<"$quote" >/dev/null || fail "unexpected distance"
 
-curl -fsS -b "$cookies" "$url/api/routes/$(jq .routeId <<<"$quote")" >route.json
+curl -fsS -b "$cookies" "$url/api/routes/$(jq -r '.legs[-1].routeId' <<<"$quote")" >route.json
 jq -c '{points: length, first: .[0], last: .[-1]}' route.json
 jq -e 'length > 100 and ([.[][2]] | . == sort)' route.json >/dev/null || fail "route line is not usable"
 rm route.json
@@ -48,7 +50,7 @@ post /api/trips "{$order,\"key\":\"$key\"}" >/dev/null || fail "dispatch"
 post /api/trips "{$order,\"key\":\"$key\"}" >/dev/null || fail "repeated dispatch must be harmless"
 [ "$(query 'SELECT count(*) FROM trip')" = 1 ] || fail "expected exactly one trip"
 
-back="\"truckId\":$truck,\"freightId\":$(offer kiel hamburg)"
+back="\"truckId\":$truck,\"freightId\":$(offer kiel-ostuferhafen hamburg-altenwerder)"
 next=$(post /api/quotes "{$back,\"next\":true}") || fail "quote for the next load: $next"
 jq -e --argjson first "$(jq .arrivesAt <<<"$quote")" '.from == "kiel" and .departsAt >= $first and .profit > 0' <<<"$next" >/dev/null || fail "unexpected plan for the next load"
 post /api/bookings "{$back,\"key\":\"${key%1}2\"}" >/dev/null || fail "booking"

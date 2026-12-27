@@ -55,6 +55,15 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -qq --no-install-recommends osmium-tool
       - run: bash tools/mapdata/build_test.sh
 
+  # Asks the published truck routes for the way to every place, so that nobody
+  # adds a place that a truck cannot reach.
+  routes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash .github/check-routes.sh ghcr.io/oldbear24/truck-dispatch-mapdata:central-europe-2-routes
+
   # Starts the real Compose files on a small map and drives one trip.
   compose:
     name: compose (${{ matrix.name }})
