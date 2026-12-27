@@ -335,7 +335,9 @@ opens in Magdeburg and many good loads start there. So there is always something
 - **While you were away:** the game opens with a short summary of finished trips, money and waiting decisions.
 - **The week as a film:** about 30 seconds in which the own trucks race over the map through the whole week, the money
   counts up and the best moment gets a star. It is made in the browser from the stored trips.
-- **First goals** teach a new player the game: deliver a first freight, earn 2,000 EUR, get a second truck.
+- **First goals** teach a new player the game: a first delivery, one to another city, a next load booked ahead, three
+  other cities, and 2,000 EUR from customers. They are worked out from what has happened, so nothing is stored and a goal
+  that was reached stays reached. There is no reward, and the card goes away when all are done.
 - **Company colours and logo** show on trucks in 3D, in the depot and on the map.
 - **Achievements** of a chapter go on the results page that players keep.
 
@@ -604,17 +606,20 @@ one big panel at a time with the own yard in 3D, secret city characters, hidden 
 and unload, the van, the training trip, four letters, the admin panel, the installable app with notifications and the
 summary after an absence, map `central-europe-2`).
 
+**In work, one large update on branch `update3`:**
+
+- Done there: seasons in the yard, the 3D vehicles and parts of the garage, the pages for weather and drought
+  (`web/src/almanac/`), first goals.
+- Branch `weather`: seasons, weather, forecast and the drought on the server.
+- Branch `fleet`: buying, leasing and selling vehicles, drivers, job interviews and decoration on the server.
+- Branch `people-ui`: the pages for `fleet`.
+
 **Ready, but not connected yet:**
 
-- Seasons, rain, snow and Christmas lights in the yard: branch `yard-life`, last commit. `YardView` takes `outside` and
-  `isChristmas`. They wait for the weather on the server.
-- 3D models of vehicles, parts and accessories: branch `garage`, `web/src/garage/`. They wait for buying trucks and for
-  the own decoration.
 - The 3D models for larger yards and buildings are on branch `sample-3d` in `samples/yard3d`. The medium yard still needs
   12 truck places, and the speed on phones is checked in the real game.
 
-**Next:** the weather with its game year of four real weeks and the drought, buying and leasing trucks, drivers with job
-interviews, first goals for new players.
+**Next:** join the three branches, test the update of a world from v0.6.0, try everything in the browser, release.
 
 **Milestone 1, in this order:**
 
@@ -629,8 +634,8 @@ interviews, first goals for new players.
 7. Trucks and drivers, with job interviews and own decoration: trucks can be bought or leased, so that a second truck is
    possible within about two days. Drivers are hired separately and the player chooses who drives which truck. A driver
    has a name, a wage and a home city. Skills and morale come in milestone 3.
-8. Installable app, phone notifications and the summary after an absence: done, v0.6.0. The week as a film and first goals
-   for new players are open.
+8. Installable app, phone notifications and the summary after an absence: done, v0.6.0. First goals for new players: done
+   on `update3`. The week as a film is open.
 9. About 60 cities, and automated test companies that check the balance.
 
 **How to release:** the owner allows pre-releases without asking, but not anything that deletes player data. The
