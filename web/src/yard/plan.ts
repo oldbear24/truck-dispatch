@@ -1,3 +1,5 @@
+import type { VehicleId } from '../garage/catalogue/vehicles';
+
 /** A place on the ground, in metres and degrees. At 0 a vehicle looks along X, and at 90 away from the street. */
 export interface Place { x: number; z: number; turn: number }
 
@@ -31,11 +33,20 @@ export const rows: Record<Kind, Row> = {
   van: { x: 18.4, z: 10.7, count: 2, width: 3.6, length: 5.4 },
 };
 
-/** Half the length and width of a vehicle, and its height. A truck counts with its trailer. */
-export const sizes: Record<Kind, { x: number; y: number; z: number }> = {
-  truck: { x: 6.1, y: 3.9, z: 1.28 },
-  van: { x: 2.3, y: 2.3, z: 0.95 },
+/** The models of the garage that pull a trailer. All others here are vans. */
+export const trucks: ReadonlySet<VehicleId> = new Set(['bozena', 'regional', 'longhaul', 'heavy'] satisfies VehicleId[]);
+/** How far the middle of a truck with its trailer is behind the point where both are joined, which is the origin of their models. */
+export const middleOfTruck = 1.4;
+
+export interface Measures { x: number; y: number; z: number }
+/** Half the length and width of a vehicle without its mirrors, and its height. A truck counts with its trailer. */
+export const sizes: Record<Kind, Measures> = {
+  truck: { x: 6.2, y: 3.92, z: 1.3 },
+  van: { x: 2.75, y: 2.65, z: 1.05 },
 };
+/** Grandfather's van is smaller than the others. */
+const flea: Measures = { x: 2.35, y: 2.3, z: 0.95 };
+export const sizeOf = (model: VehicleId): Measures => (model === 'flea' ? flea : sizes[trucks.has(model) ? 'truck' : 'van']);
 
 const placesOf = (kind: Kind) => {
   const { x, z, count, width } = rows[kind];

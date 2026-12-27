@@ -11,6 +11,3 @@ export { VehiclePicture } from './view/VehiclePicture';
 export type { Aim } from './view/camera';
 export { type ChosenPart, VehicleView } from './view/VehicleView';
 export { partText, vehicleText } from './view/words';
-
-/** The simple shape for the yard and the map, see `createSmallShape`. */
-export const loadSmallShapes = () => import('./models/model').then((m) => m.createSmallShape);

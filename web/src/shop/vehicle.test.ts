@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Truck } from '../api';
 import { problemsOf, swap } from '../garage/catalogue/rules';
 import type { Vehicle } from '../garage/catalogue/vehicles';
-import { bozena as oldTruck, flea as oldVan, lookOf } from '../yard/vehicle';
-import { changesOf, dressOf, isSame, losesPart, nextName, sideEffect, takeBack, vehicleOf, yardLook } from './vehicle';
+import { changesOf, dressOf, isSame, losesPart, nextName, sideEffect, takeBack, vehicleOf } from './vehicle';
 
 const truck = (o: Partial<Truck>) => ({ type: 'truck', model: 'regional', name: 'Rosie', look: { parts: {}, paint: {}, sign: '' }, ...o }) as Truck;
 const now: Vehicle = { model: 'regional', name: 'Rosie', parts: {}, paint: {} };
@@ -70,22 +69,6 @@ it('tells which part had to go for another one', () => {
   expect(sideEffect({ model: 'bozena' }, 'sides', 'side-fins')).toBe('“Side spoilers” and “Upright exhaust” do not fit together, so “Low exhaust” is there instead.');
   expect(sideEffect(now, 'horns', 'horns-twin')).toBeNull();
   expect(sideEffect(paid, 'roof', null)).toBeNull();
-});
-
-describe('the yard', () => {
-  it('shows the inherited vehicles as always', () => {
-    expect(lookOf({ number: 1, look: yardLook(truck({ model: 'bozena' })) })).toEqual(oldTruck);
-    expect(lookOf({ number: 1, kind: 'van', look: yardLook(truck({ model: 'flea', type: 'van' })) })).toEqual(oldVan);
-  });
-
-  it('gives a van in one colour no other roof', () => {
-    expect(yardLook(truck({ model: 'van', type: 'van' }))).toMatchObject({ paint: '#e4e8eb', trim: '#e4e8eb' });
-  });
-
-  it('shows the colours of the player, and what its models can show', () => {
-    const look = { parts: { cab: 'cab-high' as const, skirts: 'skirts-truck' as const }, paint: { main: '#112233' }, sign: '' };
-    expect(yardLook(truck({ look }))).toMatchObject({ paint: '#112233', trim: '#fff3dc', cab: 'large', spoiler: true, skirts: true, extraLights: false });
-  });
 });
 
 it('has an idea for a name', () => {

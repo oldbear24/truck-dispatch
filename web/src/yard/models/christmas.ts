@@ -1,5 +1,6 @@
 import type { Group } from 'three';
-import { type Kind, yard } from '../plan';
+import type { VehicleId } from '../../garage/catalogue/vehicles';
+import { trucks, yard } from '../plan';
 import { Builder, type Vec } from './kit';
 import { matt } from './props';
 
@@ -59,13 +60,14 @@ function addTree(b: Builder, [x, y, z]: Vec): void {
 }
 
 /** Lights around the roof of a vehicle. They also shine while it is parked. */
-export function createFairyLights(kind: Kind): Group {
+export function createFairyLights(model: VehicleId): Group {
   const b = new Builder();
-  if (kind === 'van') {
-    for (const side of [0.78, -0.78]) string(b, [-1.95, 1.93, side], [1.2, 1.93, side], 0, side > 0 ? 0 : 2, 0.12);
+  if (trucks.has(model)) {
+    for (const side of [1.32, -1.32]) string(b, [-5.95, 3.66, side], [3.2, 3.66, side], 0, side > 0 ? 0 : 2);
+    string(b, [-6.14, 3.72, -1.2], [-6.14, 3.72, 1.2], 0, 1);
   } else {
-    for (const side of [1.29, -1.29]) string(b, [-6, 3.62, side], [3.2, 3.62, side], 0, side > 0 ? 0 : 2);
-    string(b, [-6.15, 3.7, -1.2], [-6.15, 3.7, 1.2], 0, 1);
+    const [y, z, back, front] = model === 'flea' ? [1.9, 0.76, -1.95, 1.2] : [2.4, 0.9, -2.5, 0.7];
+    for (const side of [z, -z]) string(b, [back, y, side], [front, y, side], 0, side > 0 ? 0 : 2, 0.12);
   }
   return b.build();
 }

@@ -2,23 +2,20 @@ import { Box3, type Group, Mesh } from 'three';
 import { describe, expect, it } from 'vitest';
 import { resting } from '../dog';
 import { natureOf, type Season } from '../outside';
-import { sizes } from '../plan';
-import { bozena, flea, lookOf } from '../vehicle';
+import { buildVehicle } from '../../garage/models/build';
+import { swap } from '../../garage/catalogue/rules';
+import type { Vehicle, VehicleId } from '../../garage/catalogue/vehicles';
+import { sizeOf } from '../plan';
 import { createDog } from './dog';
 import { createTown } from './town';
-import { createTractor } from './tractor';
-import { createTrailer } from './trailer';
-import { createVan } from './van';
+import { createVehicle } from './vehicle';
 import { createYard } from './yard';
 
 const body = (model: Group) => model.children[0] as Mesh;
 const triangles = (model: Group) => body(model).geometry.getIndex()!.count / 3;
-const modern = lookOf({ number: 2 });
-const extras = { ...modern, spoiler: true, skirts: true, extraLights: true };
-const models = {
-  town: createTown(natureOf()), yard: createYard(natureOf()), tractor: createTractor(modern), trailer: createTrailer(modern),
-  old: createTractor(bozena), oldTrailer: createTrailer(bozena), decorated: createTractor(extras), decoratedTrailer: createTrailer(extras), van: createVan(flea),
-};
+const all = ['bozena', 'regional', 'longhaul', 'heavy', 'flea', 'van'] as const satisfies VehicleId[];
+const vehicles = new Map(all.map((model) => [model, createVehicle({ model })]));
+const models = { town: createTown(natureOf()), yard: createYard(natureOf()), ...Object.fromEntries([...vehicles].flatMap(([model, parts]) => parts.map((part, i) => [`${model} ${i}`, part]))) };
 const boxOf = (...parts: Mesh[]) => parts.reduce((box, part) => box.union(new Box3().setFromObject(part, true)), new Box3());
 
 it('makes only numbers that can be drawn', () => {
@@ -28,8 +25,8 @@ it('makes only numbers that can be drawn', () => {
 });
 
 it('stays light with a full yard', () => {
-  const { town, yard, tractor, trailer, van } = models;
-  expect(triangles(town) + triangles(yard) + 4 * (triangles(tractor) + triangles(trailer)) + 2 * triangles(van)).toBeLessThan(52_000);
+  const of = (model: VehicleId) => vehicles.get(model as (typeof all)[number])!.reduce((sum, part) => sum + triangles(part), 0);
+  expect(triangles(models.town) + triangles(models.yard) + 4 * of('heavy') + 2 * of('flea')).toBeLessThan(52_000);
 });
 
 it.each(['spring', 'summer', 'autumn', 'winter'] satisfies Season[])('stays light in %s, also with Christmas lights', (season) => {
@@ -38,22 +35,21 @@ it.each(['spring', 'summer', 'autumn', 'winter'] satisfies Season[])('stays ligh
   for (const model of [town, yard]) expect(body(model).geometry.getAttribute('position').array.every(Number.isFinite)).toBe(true);
 });
 
-describe('vehicles stand on the ground and have the planned size', () => {
-  it.each([['new truck', models.tractor, models.trailer], ['old truck', models.old, models.oldTrailer]])('%s', (_, tractor, trailer) => {
-    const both = boxOf(body(tractor), body(trailer));
-    expect(both.min.y).toBeCloseTo(0, 3);
-    expect(both.max.y).toBeCloseTo(sizes.truck.y, 1);
-    expect(Math.max(both.max.x, -both.min.x)).toBeCloseTo(sizes.truck.x, 0);
+describe('a vehicle', () => {
+  it.each(all)('stands on the ground and has the planned size: %s', (model) => {
+    const { min, max } = boxOf(...vehicles.get(model)!.map(body));
+    const size = sizeOf(model);
+    expect(min.y).toBeCloseTo(0, 2);
+    expect(Math.abs(max.y - size.y)).toBeLessThan(0.15);
+    expect(Math.abs((max.x - min.x) / 2 - size.x)).toBeLessThan(0.3);
+    expect(Math.abs(max.x + min.x)).toBeLessThan(0.65); // its middle is the origin
   });
 
-  it('van', () => {
-    const box = boxOf(body(models.van));
-    expect(box.min.y).toBeCloseTo(0, 3);
-    for (const [size, most] of [[box.max.y, sizes.van.y], [box.max.x, sizes.van.x], [-box.min.x, sizes.van.x]] as const) {
-      expect(size).toBeGreaterThan(most * 0.9);
-      expect(size).toBeLessThan(most * 1.1 + 0.1);
-    }
-    expect(box.max.x - box.min.x).toBeLessThan(sizes.truck.x); // much shorter than a truck
+  it.each(all)('is the same as in the garage, with every part: %s', (model) => {
+    const count = (vehicle: Vehicle) => body(createVehicle(vehicle)[0]!).geometry.getAttribute('position').count;
+    const shaped = ([['lightbar', 'lightbar-round'], ['bullbar', 'bullbar-low'], ['beacons', 'beacons-twin']] as const).reduce<Vehicle>((v, [slot, id]) => swap(v, slot, id)?.vehicle ?? v, { model });
+    for (const vehicle of [{ model }, shaped]) expect(count(vehicle)).toBe(buildVehicle(vehicle, null, true).body.position.length / 3);
+    expect(count(shaped)).toBeGreaterThan(count({ model }));
   });
 });
 

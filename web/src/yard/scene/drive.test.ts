@@ -13,7 +13,7 @@ function corners({ x, z, turn }: Place, from: number, to: number, side = sizes.t
   const [cos, sin] = [Math.cos(radians(turn)), Math.sin(radians(turn))];
   return [[from, -side], [from, side], [to, side], [to, -side]].map(([a, b]) => [x + a! * cos + b! * sin, z - a! * sin + b! * cos]);
 }
-const parts = ([front, trailer]: PartPlace[]) => (trailer ? [corners(front!, 0.4, 6.1), corners(trailer, -6.2, 3.3)] : [corners(front!, -2.3, 2.35, sizes.van.z)]);
+const parts = ([front, trailer]: PartPlace[]) => (trailer ? [corners(front!, -0.1, 6.65), corners(trailer, -6.1, 3.35)] : [corners(front!, -sizes.van.x, sizes.van.x, sizes.van.z)]);
 
 /** True when two rectangles touch, which is when no side of them has all of the other one beyond it. */
 function touch(a: Point[], b: Point[]): boolean {

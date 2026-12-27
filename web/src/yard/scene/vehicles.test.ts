@@ -7,7 +7,7 @@ import { secondsIn, secondsOut } from './drive';
 import { movesBetween, Vehicles } from './vehicles';
 
 const at = (...places: [id: number, place: number][]) => new Map(places);
-const fleet: YardVehicle[] = [...[1, 2, 3].map((id) => ({ id, number: id, isHome: true })), { id: 9, number: 9, isHome: true, kind: 'van' }];
+const fleet: YardVehicle[] = [...(['bozena', 'regional', 'longhaul'] as const).map((model, i) => ({ id: i + 1, number: i + 1, isHome: true, vehicle: { model } })), { id: 9, number: 9, isHome: true, kind: 'van' }];
 const models = modelsOf(fleet);
 
 function setup() {
@@ -88,7 +88,7 @@ describe('vehicles', () => {
 
   it('share their shapes when they look the same', () => {
     const { vehicles, parts } = setup();
-    const same = modelsOf(fleet.map((v) => ({ ...v, look: { paint: '#123456' } })));
+    const same = modelsOf(fleet.map((v) => ({ ...v, vehicle: { model: 'regional', paint: { main: '#123456' } } })));
     vehicles.setPlaces(at([2, 0], [3, 1]), same, false);
     expect(shapeOf(parts()[0]!)).toBe(shapeOf(parts()[2]!));
   });
@@ -114,7 +114,7 @@ describe('vehicles', () => {
     const { vehicles, parts } = setup();
     vehicles.setPlaces(at([1, 2]), models, false);
     const before = shapeOf(parts()[0]!);
-    expect(vehicles.setPlaces(at([1, 2]), modelsOf([{ ...fleet[0]!, look: { paint: '#c9402f' } }]), true)).toBe(true);
+    expect(vehicles.setPlaces(at([1, 2]), modelsOf([{ ...fleet[0]!, vehicle: { model: 'bozena', paint: { main: '#c9402f' } } }]), true)).toBe(true);
     expect(vehicles.isMoving).toBe(false);
     expect(parts()).toHaveLength(2);
     expect(shapeOf(parts()[0]!)).not.toBe(before);

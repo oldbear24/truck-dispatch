@@ -1,7 +1,4 @@
-import { drive, steer } from '../models/tractor';
-import { bogie } from '../models/trailer';
-import { vanDrive, vanSteer } from '../models/van';
-import { type Kind, parking, type Place, yard } from '../plan';
+import { type Kind, middleOfTruck, parking, type Place, yard } from '../plan';
 
 // The ways of vehicles between the street and their places. All wheels follow one line on the ground, like a train on
 // rails, so that a trailer bends behind its tractor and still ends up straight in its place.
@@ -49,9 +46,12 @@ export function way(start: Pose, pieces: Piece[]): Way {
 /** Where a part of a vehicle is. A van hops, and then it is a little above the ground and nods. */
 export interface PartPlace extends Place { above?: number; nod?: number }
 
-/** Where the axles are, along the vehicle. Only trucks have a trailer. */
+/**
+ * Where the axles are, along the vehicle. Only trucks have a trailer, and the bogie is the middle of its three axles. The models
+ * of a kind differ by a few centimetres, which nobody sees from up here.
+ */
 const axles: Record<Kind, { drive: number; steer: number; bogie?: number }> = {
-  truck: { drive, steer, bogie }, van: { drive: vanDrive, steer: vanSteer },
+  truck: { drive: middleOfTruck, steer: 3.36 + middleOfTruck, bogie: -5 + middleOfTruck }, van: { drive: -1.4, steer: 1.45 },
 };
 
 /** Where the parts of a vehicle stand when its driven axle is at some point of a way: the front, and the trailer of a truck. */

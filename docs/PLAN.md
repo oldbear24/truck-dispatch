@@ -681,7 +681,7 @@ A released migration never changes. Up to 013 they are released, so a new rule g
 - A rested driver who is in the same city takes over after 2 game hours, which is quicker than a daily rest of 11 hours.
   Only one spare driver is possible, so this helps one vehicle at a time.
 - Nobody has measured yet whether the goal of a drought is right for real players.
-- The yard shows the colours of a vehicle, but only some of its parts. The big 3D view shows all of them.
+- Players have no trailers of their own yet, so the yard hangs a curtainsider in the colours of the truck behind each one.
 - The player ("You") has a random face and cannot choose another one.
 - An offer that another company took can stay in the browser's list for up to a minute.
 - A player learns only when sending that an empty trip is too expensive.

@@ -1,13 +1,16 @@
+import { useEffect, useState } from 'react';
+import type { Vehicle } from '../garage/catalogue/vehicles';
 import type { Free, Outline, Size, Spot } from './framing';
+import { sheet } from './frontView';
 import { css, type Light, type Rgb } from './light';
 import { natureOf, type Season, type Weather } from './outside';
 import type { Places } from './places';
-import { type Bed, type Kind, parking } from './plan';
-import type { Models, VehicleLook } from './vehicle';
+import { type Bed, type Kind, type Measures, parking, sizeOf, sizes } from './plan';
+import type { Models } from './vehicle';
 
 // The yard as a flat drawing, for devices without 3D. One unit is a metre, and y = 0 is the foot of the wall.
 
-interface Props { free: Free; size: Size; light: Light; places: Places; models: Models; bed: Bed; season?: Season | undefined; isChristmas?: boolean; weather?: Weather }
+interface Props { free: Free; size: Size; light: Light; places: Places; models: Models; bed: Bed; season?: Season | undefined; isChristmas?: boolean; weather?: Weather; /** Nothing better will come, so the vehicles are drawn at once. */ isFinal?: boolean }
 
 /** Width of the yard that has to be visible. */
 const wide = 36;
@@ -16,7 +19,8 @@ const front = 7.5;
 const foot = 5.2;
 /** The rows of places: the middle of the first one, and the width of each. */
 const rows: Record<Kind, { x: number; step: number; count: number }> = { truck: { x: -11.6, step: 5.2, count: 4 }, van: { x: 9.7, step: 3.9, count: 2 } };
-const shapes: Record<Kind, { width: number; height: number }> = { truck: { width: 3, height: 4.6 }, van: { width: 2.4, height: 2.9 } };
+/** What is near the viewer is a little larger than the wall. */
+const larger = 1.15;
 /** The dog and his kennel are between the two rows. */
 const dogX = 6.85;
 /** Everything is larger the nearer it is. */
@@ -44,10 +48,10 @@ const box = (x: number, floor: number, half: number, high: number): Outline => (
   { outline: [[x - half, floor - high], [x + half, floor - high], [x + half, floor], [x - half, floor]], name: [x, floor - high] }
 );
 
-export function stillOutline(free: Free, place: number): Outline {
+export function stillOutline(free: Free, place: number, { y: high, z: half }: Measures = sizes[parking[place]!.kind]): Outline {
   const { scale, x, y } = placing(free);
-  const { width, height } = shapes[parking[place]!.kind];
-  return box(x + placeX(place, foot) * scale, y + foot * scale, (width / 2) * scale, height * scale);
+  // With mirrors on both sides, and a bit of the roof
+  return box(x + placeX(place, foot) * scale, y + foot * scale, (half + 0.2) * larger * scale, (high + 0.3) * larger * scale);
 }
 
 export function stillDog(free: Free, bed: Bed): Outline {
@@ -63,9 +67,11 @@ export function stillSign(free: Free, kind: Kind): Spot {
   return [x + lineX(kind, (rows[kind].count - 1) / 2, front) * scale, y + (front + 1.2) * scale];
 }
 
-export function Still({ free, size, light, places, models, bed, season, isChristmas = false, weather = dry }: Props) {
+export function Still({ free, size, light, places, models, bed, season, isChristmas = false, weather = dry, isFinal = false }: Props) {
   const { scale, x, y } = placing(free);
   const { snow, snowfall, rain, fog } = weather;
+  const drawn = useFronts([...places.keys()].map((id) => models.get(id)!.vehicle), snow, isFinal);
+  const [red, green, blue] = brightness([1, 1, 1], light);
   const lit = (colour: string) => shade(colour, light);
   /** A surface that looks up, with the snow or the rain on it. */
   const open = (colour: string) => shade(mixHex(mixHex(colour, '#1c242c', rain * 0.35), white, snow * 0.9), light);
@@ -113,9 +119,14 @@ export function Still({ free, size, light, places, models, bed, season, isChrist
         ))}
         <Kennel lit={lit} open={open} />
         {[...places].map(([id, place]) => {
-          const { kind, look } = models.get(id)!;
-          const Vehicle = kind === 'van' ? Van : Truck;
-          return <Vehicle key={id} x={placeX(place, foot)} look={look} lit={lit} snow={snow} />;
+          const { vehicle } = models.get(id)!;
+          const picture = drawn.get(keyOf(vehicle));
+          return (
+            <g key={id} transform={`translate(${placeX(place, foot)} ${foot}) scale(${larger})`}>
+              <Shadow width={sizeOf(vehicle.model).z + 0.5} />
+              {picture && <image href={picture} x={-sheet.width / 2} y={sheet.below - sheet.height} width={sheet.width} height={sheet.height} filter="url(#yard-light)" />}
+            </g>
+          );
         })}
         <Dog bed={bed} lit={lit} />
         {isChristmas && Array.from({ length: Math.ceil(far * 2 / 0.9) }, (_, i) => (
@@ -130,6 +141,7 @@ export function Still({ free, size, light, places, models, bed, season, isChrist
       {snowfall > 0 && Array.from({ length: Math.round(180 * snowfall) }, (_, i) => (
         <circle key={i} cx={spread(i, 0.7549) * size.width} cy={spread(i, 0.5698) * size.height} r={1.3 + (i % 3) * 0.6} fill={css(light.horizon, [1, 1, 1], 0.8)} />
       ))}
+      <filter id="yard-light" colorInterpolationFilters="sRGB"><feColorMatrix values={`${red} 0 0 0 0 0 ${green} 0 0 0 0 0 ${blue} 0 0 0 0 0 1 0`} /></filter>
       <radialGradient id="yard-glow">
         <stop offset="0" stopColor="#ffc879" />
         <stop offset="1" stopColor="#ffc879" stopOpacity="0" />
@@ -139,7 +151,36 @@ export function Still({ free, size, light, places, models, bed, season, isChrist
 }
 
 type Lit = (colour: string) => string;
-interface DrawnVehicle { x: number; look: VehicleLook; lit: Lit; snow: number }
+
+const keyOf = (vehicle: Vehicle) => JSON.stringify(vehicle);
+/** The 3D yard has most often started by then. */
+const patience = 2500;
+const known = new Map<string, Promise<string>>();
+
+/** The pictures of some vehicles from the front, as soon as they are drawn. */
+function useFronts(vehicles: Vehicle[], snow: number, isFinal: boolean): ReadonlyMap<string, string> {
+  const [fronts, setFronts] = useState<ReadonlyMap<string, string>>(new Map());
+  const step = Math.round(snow * 4) / 4; // not a new picture for each flake
+  const keys = vehicles.map(keyOf).join('\n');
+  useEffect(() => {
+    let isGone = false;
+    const timer = setTimeout(async () => {
+      const { drawFront } = await import('./front');
+      for (const key of new Set(keys.split('\n').filter(Boolean))) {
+        const name = `${step} ${key}`;
+        if (!known.has(name)) known.set(name, drawFront(JSON.parse(key) as Vehicle, step));
+        const picture = await known.get(name)!;
+        if (isGone) return;
+        setFronts((old) => new Map(old).set(key, picture));
+      }
+    }, isFinal ? 0 : patience);
+    return () => {
+      isGone = true;
+      clearTimeout(timer);
+    };
+  }, [keys, step, isFinal]);
+  return fronts;
+}
 
 /** Trees behind the wall, which show the season. */
 function Trees({ season, far, open, lit }: { season: Season; far: number; open: Lit; lit: Lit }) {
@@ -156,60 +197,6 @@ function Trees({ season, far, open, lit }: { season: Season; far: number; open: 
 }
 
 const Shadow = ({ width }: { width: number }) => <ellipse cy={0.05} rx={width} ry={0.35} fill="#0c1118" opacity={0.3} />;
-
-/** A truck from the front. Behind an old one with its small cab, more of the trailer shows. */
-function Truck({ x, look, lit, snow }: DrawnVehicle) {
-  const [paint, trim, dark, glass, lamp] = [lit(look.paint), lit(look.trim), lit('#2a3037'), lit('#1b2a39'), lit('#f4f8fb')];
-  const isSmall = look.cab === 'small';
-  const isRound = look.headlights === 'round';
-  return (
-    <g transform={`translate(${x} ${foot}) scale(1.15)`}>
-      <Shadow width={1.9} />
-      {[-1.15, 0.75].map((at) => <rect key={at} x={at} y={-0.8} width={0.4} height={0.8} rx={0.1} fill={dark} />)}
-      <rect x={-1.28} y={-4} width={2.56} height={3.2} rx={0.1} fill={lit('#dfe4e8')} />
-      {isSmall && <rect x={-1.16} y={-3.88} width={2.32} height={2} fill={blend(paint, '#0c1118', 0.2)} />}
-      <g transform={isSmall ? 'translate(0 -0.75) scale(1 0.82) translate(0 0.75)' : undefined}>
-        <path d="M-1.23 -0.75L-1.2 -3.2L-1.02 -3.78H1.02L1.2 -3.2L1.23 -0.75Z" fill={paint} />
-        {isSmall && <path d="M-1.17 -3.3L-1.02 -3.78H1.02L1.17 -3.3Z" fill={trim} />}
-        <path d="M-1.1 -2L-1.02 -3.05H1.02L1.1 -2Z" fill={glass} />
-      </g>
-      {isSmall && <rect x={-1.22} y={-1.76} width={2.44} height={0.16} fill={trim} />}
-      <rect x={-0.65} y={-1.56} width={1.3} height={0.6} rx={0.06} fill={isRound ? trim : dark} />
-      {isRound ? [-1.4, -1.25, -1.1].map((at) => <rect key={at} x={-0.55} y={at - 0.04} width={1.1} height={0.08} fill={dark} />)
-        : <rect x={-0.95} y={-1.8} width={1.9} height={0.55} rx={0.06} fill={dark} />}
-      <rect x={-1.25} y={-0.85} width={2.5} height={0.45} rx={0.1} fill={dark} />
-      {[-0.92, 0.92].map((at) => (isRound
-        ? <circle key={at} cx={at} cy={-1.25} r={0.2} fill={lamp} stroke={trim} strokeWidth={0.07} />
-        : <rect key={at} x={at - 0.2} y={-1.1} width={0.4} height={0.24} rx={0.05} fill={lamp} />))}
-      {look.wear > 0.4 && <path d="M0.7 -0.85L0.76 -0.98L0.95 -0.93L1.22 -1.02V-0.85ZM-1.23 -0.85V-0.96L-1.05 -0.9Z" fill={lit('#7a4526')} />}
-      {snow > 0 && <path d={`M-1.3 -3.95Q-1.3 ${-4.05 - 0.2 * snow} -1 ${-4.05 - 0.2 * snow}H1Q1.3 ${-4.05 - 0.2 * snow} 1.3 -3.95Z`} fill={lit(white)} />}
-      {[-1.55, 1.33].map((at) => <rect key={at} x={at} y={isSmall ? -2.8 : -3.1} width={0.22} height={0.62} rx={0.05} fill={dark} />)}
-    </g>
-  );
-}
-
-/** A van from the front, with its friendly face. */
-function Van({ x, look, lit, snow }: DrawnVehicle) {
-  const [paint, trim, dark, chrome] = [lit(look.paint), lit(look.trim), lit('#2a3037'), lit('#dfe5ea')];
-  return (
-    <g transform={`translate(${x} ${foot}) scale(1.15)`}>
-      <Shadow width={1.35} />
-      {[-0.86, 0.58].map((at) => <rect key={at} x={at} y={-0.55} width={0.28} height={0.55} rx={0.08} fill={dark} />)}
-      <rect x={-0.42} y={-2.36} width={0.6} height={0.24} rx={0.05} fill={lit('#8a4b34')} />
-      <rect x={-0.62} y={-2.14} width={1.24} height={0.07} fill={lit('#a3703f')} />
-      <path d="M-0.94 -1.2L-0.82 -1.86Q-0.76 -2.08 -0.5 -2.08H0.5Q0.76 -2.08 0.82 -1.86L0.94 -1.2Z" fill={trim} />
-      <path d="M-0.76 -1.26L-0.66 -1.82H0.66L0.76 -1.26Z" fill={lit('#1b2a39')} />
-      <rect x={-0.03} y={-1.82} width={0.06} height={0.56} fill={trim} />
-      <path d="M-0.94 -1.2H0.94L0.97 -0.7Q0.97 -0.4 0.8 -0.4H-0.8Q-0.97 -0.4 -0.97 -0.7Z" fill={paint} />
-      <rect x={-0.95} y={-1.24} width={1.9} height={0.07} fill={chrome} />
-      {[-0.62, 0.62].map((at) => <circle key={at} cx={at} cy={-0.86} r={0.19} fill={lit('#fffbe9')} stroke={chrome} strokeWidth={0.07} />)}
-      <path d="M-0.28 -0.76Q0 -0.6 0.28 -0.76" fill="none" stroke={dark} strokeWidth={0.06} strokeLinecap="round" />
-      <rect x={-0.98} y={-0.48} width={1.96} height={0.14} rx={0.05} fill={chrome} transform="rotate(2)" />
-      {snow > 0 && <path d={`M-0.72 -2.02Q-0.7 ${-2.12 - 0.16 * snow} 0 ${-2.14 - 0.16 * snow}Q0.7 ${-2.12 - 0.16 * snow} 0.72 -2.02Z`} fill={lit(white)} />}
-      {[-1.12, 0.98].map((at) => <circle key={at} cx={at + 0.07} cy={-1.46} r={0.1} fill={dark} />)}
-    </g>
-  );
-}
 
 const Kennel = ({ lit, open }: { lit: Lit; open: Lit }) => (
   <g transform={`translate(${dogX * near(foot)} 2.9) scale(1.1)`}>
@@ -258,9 +245,11 @@ const mixHex = (a: string, b: string, t: number) => {
 };
 
 /** The colour of a surface in this light, with a warm part from the lamps at night. */
-function shade(hex: string, { sun, sunPower, above, softPower, lamps }: Light): string {
+const shade = (hex: string, light: Light) => css(brightness(parse(hex), light));
+
+function brightness(colour: Rgb, { sun, sunPower, above, softPower, lamps }: Light): Rgb {
   const warm = [0.24, 0.18, 0.11];
-  return css(parse(hex).map((c, i) => Math.min(1, c * (sun[i]! * sunPower * 0.18 + above[i]! * softPower * 0.36 + lamps * warm[i]!))) as Rgb);
+  return colour.map((c, i) => Math.min(1, c * (sun[i]! * sunPower * 0.18 + above[i]! * softPower * 0.36 + lamps * warm[i]!))) as Rgb;
 }
 
 const blend = (colour: string, other: string, t: number) => `color-mix(in srgb, ${other} ${Math.round(t * 100)}%, ${colour})`;

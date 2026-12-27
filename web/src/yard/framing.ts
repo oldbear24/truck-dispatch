@@ -1,4 +1,4 @@
-import { type Kind, type Place, rows, sizes, yard } from './plan';
+import { type Kind, type Measures, type Place, rows, sizes, yard } from './plan';
 
 // The camera as plain numbers, so that vehicles can be found on the screen without three.js.
 
@@ -88,9 +88,9 @@ export function frameFor(size: Size, free: Free): Frame {
 export interface Outline { outline: Spot[]; name: Spot }
 
 /** The outline of a parked vehicle on the screen, and the point above it for its name. */
-export function vehicleOutline(frame: Frame, size: Size, { kind, x, z, turn }: Place & { kind: Kind }): Outline {
+export function vehicleOutline(frame: Frame, size: Size, { kind, x, z, turn }: Place & { kind: Kind }, measures: Measures = sizes[kind]): Outline {
   const [cos, sin] = [Math.cos(radians(turn)), Math.sin(radians(turn))];
-  const { x: long, y: high, z: wide } = sizes[kind];
+  const { x: long, y: high, z: wide } = measures;
   const spots = [-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [0, high].map((y) => {
     const [along, across] = [a * long, b * wide];
     return project(frame, size, [x + along * cos + across * sin, y, z - along * sin + across * cos]);

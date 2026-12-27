@@ -7,7 +7,7 @@ import { type Kit, light } from './kit';
 import { createValues, Materials, type Values } from './material';
 
 /** The glow around the lamps. */
-function haloShape({ halos }: Kit): BufferGeometry {
+export function haloShape({ halos }: Kit): BufferGeometry {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(halos.flatMap((h) => h.at), 3));
   geometry.setAttribute('color', new Float32BufferAttribute(halos.flatMap((h) => light(h.colour)), 3));
@@ -16,7 +16,7 @@ function haloShape({ halos }: Kit): BufferGeometry {
 }
 
 /** The light of the lamps on the floor. */
-function poolShape({ pools }: Kit): BufferGeometry {
+export function poolShape({ pools }: Kit): BufferGeometry {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(pools.flatMap((p) => p.corners.flat()), 3));
   geometry.setAttribute('color', new Float32BufferAttribute(pools.flatMap((p) => [p.colour, p.colour, p.colour, p.colour].flat()), 3));
@@ -25,10 +25,8 @@ function poolShape({ pools }: Kit): BufferGeometry {
   return geometry;
 }
 
-const side = 1024;
-
-/** Paints all stickers and texts of a vehicle on one canvas and tells the shapes where theirs is. */
-function paintPictures(kit: Kit): Texture | null {
+/** Paints all stickers and texts of a vehicle on one canvas and tells the shapes where theirs is. The canvas has this many points along each side. */
+export function paintPictures(kit: Kit, side = 1024): Texture | null {
   if (!kit.arts.length || typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = side;
@@ -127,7 +125,3 @@ function ordered<T extends Mesh | Points>(part: T, order: number): T {
   return part;
 }
 
-/** The simple model for the yard and the map: one mesh, without glass, pictures and an inside. It works with the materials of the yard. */
-export function createSmallShape(vehicle: Vehicle, trailer?: Vehicle | null): BufferGeometry {
-  return buildVehicle(vehicle, trailer, true).body.build();
-}

@@ -5,7 +5,7 @@ import { dogOutline, type Free, frameFor, limitTurn, type Outline, signSpot, tur
 import { css, hourOf, type Light } from './light';
 import { lightFor, type Outside, outsideText, weatherOf } from './outside';
 import { dogName, dogText, homeText, park, type Places, samePlaces, waiting, waitingText } from './places';
-import { type Bed, beds, parking } from './plan';
+import { type Bed, beds, parking, sizeOf } from './plan';
 import { Still, stillDog, stillOutline, stillSign } from './Still';
 import { useScene } from './useScene';
 import { modelsOf, nameOf, type YardVehicle } from './vehicle';
@@ -36,7 +36,7 @@ interface Props {
  *
  * A vehicle needs only an id, a number and whether it is at home. It can also say what it is and how it looks:
  *
- *     { id: 7, number: 4, isHome: true, kind: 'van', name: 'Flea', look: { paint: '#5f9fc4', wear: 0.4 } }
+ *     { id: 7, number: 4, isHome: true, kind: 'van', name: 'Flea', vehicle: { model: 'flea', paint: { main: '#5f9fc4' } } }
  *
  * The time of the year is one more property, such as outside={{ season: 'winter', snow: 0.8, snowfall: 0.3 }}.
  */
@@ -85,7 +85,7 @@ function Yard({ gameTime, trucks, free, isPaused = false, outside, isChristmas =
     ? trucks.flatMap((vehicle) => {
       const place = places.get(vehicle.id);
       if (place === undefined || (is3d && still.places.get(vehicle.id) !== place)) return []; // away, or still driving
-      return { vehicle, ...(is3d ? vehicleOutline(frame, size, parking[place]!) : stillOutline(area, place)) };
+      return { vehicle, ...(is3d ? vehicleOutline(frame, size, parking[place]!, sizeOf(models.get(vehicle.id)!.vehicle.model)) : stillOutline(area, place, sizeOf(models.get(vehicle.id)!.vehicle.model))) };
     })
     : [];
   const signs = isReady
@@ -125,7 +125,7 @@ function Yard({ gameTime, trucks, free, isPaused = false, outside, isChristmas =
         },
       })}>
       <div ref={host} className="yard-scene" aria-hidden="true" />
-      {size && !is3d && <Still free={area} size={size} light={light} places={places} models={models} bed={bed} season={season} isChristmas={isChristmas} weather={weather} />}
+      {size && !is3d && <Still free={area} size={size} light={light} places={places} models={models} bed={bed} season={season} isChristmas={isChristmas} weather={weather} isFinal={shown === 'still'} />}
       <p className="sr-only">{homeText(trucks, places)} {dogText(dog, bed)} {outsideText(outside, isChristmas)}</p>
       {signs.map(({ kind, count, at: [x, y] }) => <p key={kind} className="yard-sign" aria-hidden="true" style={{ left: x, top: y }}>{waitingText(count, kind)}</p>)}
       {isReady && dogBed && <DogMark place={is3d ? dogOutline(frame, size, beds[dogBed]) : stillDog(area, dogBed)} dog={dog} onPet={pet} />}

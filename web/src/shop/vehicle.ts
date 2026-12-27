@@ -2,7 +2,6 @@ import type { Dress, Look, Prices, Truck } from '../api';
 import { type PartId, partOf, type Slot, slots } from '../garage/catalogue/parts';
 import { fittedOn, swap } from '../garage/catalogue/rules';
 import { modelOf, type Paint, type Vehicle, type VehicleId, vehicleModels } from '../garage/catalogue/vehicles';
-import { bozena, flea, type VehicleLook } from '../yard/vehicle';
 
 const paintKeys = ['main', 'second', 'rims'] as const satisfies readonly (keyof Paint)[];
 const slotNames = Object.keys(slots) as Slot[];
@@ -74,19 +73,6 @@ export function sideEffect(vehicle: Vehicle, slot: Slot, part: PartId | null): s
     const [old, next] = [from && partOf(from)!.name, to && partOf(to)!.name];
     return `“${name}” and “${old}” do not fit together, so ${next ? `“${next}” is there instead` : `“${old}” is gone`}.`;
   }).join(' ');
-}
-
-/** How the yard draws a vehicle. It has simpler models than the garage, but the same colours. */
-export function yardLook(truck: Pick<Truck, 'model' | 'type' | 'look' | 'name'>): Partial<VehicleLook> {
-  const vehicle = vehicleOf(truck);
-  const { main, second, rims } = paintOf(vehicle);
-  const fitted = fittedOn(vehicle);
-  const base = vehicle.model === 'bozena' ? bozena : vehicle.model === 'flea' ? flea : { wear: 0.05, cab: 'large', headlights: 'square' } as const;
-  return {
-    // The vans of the yard always have a roof in the second colour.
-    ...base, paint: main, trim: truck.type === 'van' && fitted.scheme === 'scheme-plain' ? main : second, rims,
-    spoiler: fitted.roof === 'roof-fairing' || fitted.cab === 'cab-high', skirts: fitted.skirts !== undefined, extraLights: fitted.lightbar !== undefined,
-  };
 }
 
 export const longestName = 24;

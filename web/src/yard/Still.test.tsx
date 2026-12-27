@@ -4,7 +4,7 @@ import { lightAt } from './light';
 import { type Season, type Weather, weatherOf } from './outside';
 import type { Bed } from './plan';
 import { Still, stillDog, stillOutline, stillSign } from './Still';
-import { bozena, modelsOf } from './vehicle';
+import { modelsOf } from './vehicle';
 
 const size = { width: 1280, height: 656 };
 const free = { left: 392, top: 0, right: 1280, bottom: 656 };
@@ -16,14 +16,6 @@ it('draws the vehicles at home, in light for the time of day', () => {
   expect(draw(13, [[1, 0], [2, 1]]).length).toBeGreaterThan(draw(13, [[1, 0]]).length);
   expect(draw(13, [])).not.toBe(draw(23, []));
   expect(draw(5.6, [[1, 0], [2, 1], [3, 4]])).not.toMatch(/NaN|undefined/);
-});
-
-it('draws the old truck, a new truck and a van differently', () => {
-  const parts = [draw(13, [[1, 0]]), draw(13, [[2, 0]]), draw(13, [[3, 4]])].map((picture) => picture.length);
-  expect(new Set(parts).size).toBe(3);
-  const [, r, g, b] = /rgb\((\d+) (\d+) (\d+)\)/.exec(draw(13, [[1, 0]]).split('M-1.23 -0.75')[1]!)!.map(Number);
-  expect(g).toBeGreaterThan(Math.max(r!, b!));
-  expect(bozena.cab).toBe('small');
 });
 
 it('puts the dog on his blanket or into his kennel', () => {
