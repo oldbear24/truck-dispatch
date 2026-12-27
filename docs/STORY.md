@@ -102,3 +102,31 @@ A grumpy driver writes: "Kiel. Wind."
 
 The cards hang on a wall in the Notebook, with empty places for cities that nobody has seen yet. A complete country
 brings something for the yard.
+
+# Job interviews and drivers
+
+Three people come to the yard when the player wants a driver. The player sees a face, reads a few words and chooses.
+
+**What they say is true, but not everything.** The player learns the rest by working with them, and a driver can also
+surprise in a good way. The game does not show hidden points as numbers.
+
+> Marta, 52: "Thirty years, two accidents, both were the other one. I don't talk on the phone while driving, so don't
+> call me."
+
+Drives very safely and wants more money than the others. Hidden: she calms down every nervous customer.
+
+> Tomáš, 24: "I learn fast! I also drive fast. Not too fast. Well."
+
+Cheap and quick, uses more fuel. Hidden: sometimes he takes a forbidden shortcut on his own.
+
+> Helga, 41: "I go anywhere. But on Friday evening I'm at home in Rostock. My daughter plays the trumpet. Somebody has
+> to listen."
+
+Punctual and strong on long trips, unhappy when she is away on weekends.
+
+Afterwards they are real people in the company:
+
+- They write the postcards and call from the road, each in their own way.
+- They get better at what they do often.
+- They have a favourite truck and do not like to give it away.
+- Who is unhappy for a long time says so first. Nobody just disappears.

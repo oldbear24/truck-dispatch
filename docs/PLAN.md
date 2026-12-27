@@ -164,7 +164,7 @@ bank and never loses everything.
 - **Life:** holidays, sick days, a favourite truck and time at home. Drivers send short messages, such as "Traffic
   jam near Dresden, I will be 20 minutes late". A message never tells more than the driver can know at that moment.
 - **Job interviews:** two or three people apply for a job, each with a face, a story and one weak point, such as "never
-  late, but hates night trips". The player chooses and lives with it.
+  late, but hates night trips". What they say is true but not everything, see [STORY.md](STORY.md).
 - **Labour market:** supply and wages differ by city and country, so depot location matters.
 - **Staff:** dispatchers, mechanics, warehouse workers, sales, accountants, branch managers.
 
