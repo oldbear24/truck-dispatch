@@ -5,7 +5,7 @@ docker run -d --name routes "$1" >/dev/null
 trap 'docker logs --tail 30 routes; docker rm -f routes >/dev/null' EXIT
 for _ in $(seq 60); do docker exec routes curl -fsS -o /dev/null http://localhost:8002/status 2>/dev/null && break; sleep 1; done
 
-cities=$(grep -oE '^\s*\{"[a-z]+", "[^"]+", "[A-Z]{2}", [0-9.]+, [0-9.]+\}' server/internal/game/world.go | tr -d ' {}"')
+cities=$(grep -oE '^\s*\{"[a-z]+", "[^"]+", "[A-Z]{2}", [0-9.]+, [0-9.]+\}' server/internal/game/world.go | tr -d ' \t{}"')
 [ "$(wc -l <<<"$cities")" -ge 12 ] || { echo "FAILED: city list not found"; exit 1; }
 while IFS=, read -r id _ _ lon lat; do
   [ "$id" = prague ] && continue
