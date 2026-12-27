@@ -24,6 +24,10 @@ jobs:
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
+      - uses: actions/cache@v6 # PostgreSQL for the tests, whose download fails at times
+        with:
+          path: .tools/postgres
+          key: test-postgres-${{ hashFiles('server/go.sum') }}
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go test -race ./...
