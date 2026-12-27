@@ -271,6 +271,11 @@ something goes wrong. The game must be fun for a small group, and also for one p
   players who want a calm map.
 - **Helping:** repair another company's truck for a fee, rent out parking places or workshop time, pass on a load and
   share the money, and deliver together for big building projects.
+- **Radio warnings:** a driver who meets a police check, a jam or a breakdown warns the trucks behind on the same road.
+  Other players can slow down or change the route. Only ready-made messages, and who warns often is known as a good
+  neighbour.
+- **Convoys:** trucks that go the same way at the same time can drive together, of one company or of friends. They save
+  fuel, and a breakdown is less bad.
 - **Nobody can damage another company.** No stealing, blocking or sabotage between players.
 - Company profiles, rankings (profit, punctuality, tonnage by region), and market share per city.
 - **Run one company together:** several players share a company with different rights, for example one for trips and
@@ -333,6 +338,8 @@ opens in Magdeburg and many good loads start there. So there is always something
 
 - **Time of the year:** freight and weather follow the game year, such as drinks in summer, harvest in autumn,
   parcels before Christmas and snow in winter.
+- **The yard lives through the year:** leaves in autumn, snow in winter, lights on the trucks at Christmas and fireworks
+  at New Year. The dog leaves tracks in the snow.
 - **Shared events:** all companies work on one goal, for example sand for a flooded region. Everyone who helps gets
   a reward.
 - **Big building projects:** for example a bridge that needs 200 loads over several weeks. Everyone can deliver, and
@@ -508,8 +515,8 @@ Each one ends with something playable or visible.
 | # | Name | Contents | Done when |
 |---|---|---|---|
 | 0 | Technical proof | Repo, map, Valhalla, segments, event worker | A truck drives Prague to Hamburg on real roads with legal breaks, and survives a server restart |
-| 1 | Core loop | Accounts, company, ledger, about 60 cities, spot loads, city characters, notebook, a van from the start, places to load and unload, training trip, story, buy or lease a truck with a first 3D view and company colours, hire driver, dispatch, get paid, trip report, installable app, notifications, summary, first goals, one panel at a time, record book, the week as a film, admin panel for players, money and freight | A stranger can play for a week without help |
-| 2 | Real dispatching | Timeline board, 12-tonne trucks, trailers, cargo classes, multi-stop, route options, incidents that the admin can also start, service trucks, simple wear and service, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, forbidden shortcuts, own road map, special jobs, postcards, ride along, the ghost truck, mail, calendar, widgets on Home, time of the year, first season with titles, shared goal and company milestones, achievements | Planning well clearly beats accepting the first offer |
+| 1 | Core loop | Accounts, company, ledger, about 60 cities, spot loads, city characters, notebook, a van from the start, places to load and unload, training trip, story, buy or lease a truck with a first 3D view and company colours, hire driver, dispatch, get paid, trip report, installable app, notifications, summary, first goals, one panel at a time, record book, the week as a film, a yard that lives through the year, admin panel for players, money and freight | A stranger can play for a week without help |
+| 2 | Real dispatching | Timeline board, 12-tonne trucks, trailers, cargo classes, multi-stop, route options, incidents that the admin can also start, service trucks, simple wear and service, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, radio warnings, convoys, forbidden shortcuts, own road map, special jobs, postcards, ride along, the ghost truck, mail, calendar, widgets on Home, time of the year, first season with titles, shared goal and company milestones, achievements | Planning well clearly beats accepting the first offer |
 | 3 | Fleet and people | Wear and maintenance part by part, service book, maintenance rules, used truck ads with haggling, truck memories, help for other companies, weather on the map, driver skills, morale and life, parking for the night, rest-stop meetings, stolen truck hunt, barn finds, truck show, photo mode, weekly challenge, several players in one company, dispatcher automation | 20 trucks take no more time than 5 did |
 | 4 | Buildings | Plots, depots, workshops, warehouses, groupage, upgrades, the dog, drivers in 3D, sounds and radio | Depot location changes strategy |
 | 5 | Deep economy | Industry supply chains, tenders, contracts, regular customers, green transport, haulier of the month, insurance, credit, tax, NPC carriers and rivals with character, newspaper, shared events, big building projects, trade bans, strikes, fuel crises | Harness shows several viable strategies |
