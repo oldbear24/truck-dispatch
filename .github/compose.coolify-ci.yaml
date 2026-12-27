@@ -1,15 +1,7 @@
-# Added to compose.coolify.yaml in CI: images from this commit, a port instead
-# of Coolify's proxy, and downloads kept in the CI cache.
+# Added to compose.coolify.yaml in CI: the game from this commit, and a port
+# instead of Coolify's proxy.
 services:
   game:
     build: .
     ports:
       - "8080:8080"
-  mapdata:
-    build:
-      context: .
-      dockerfile: tools/mapdata/Dockerfile
-    environment:
-      - KEEP_DOWNLOADS=1
-    volumes:
-      - ./data/osm:/downloads

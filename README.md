@@ -9,7 +9,7 @@ milestones are in [docs/PLAN.md](docs/PLAN.md).
 
 ## Run it with Docker
 
-You need Docker with Compose, about 15 GB of free disk space, and 8 GB of memory.
+You need Docker with Compose.
 
     git clone https://github.com/oldbear24/truck-dispatch.git
     cd truck-dispatch
@@ -18,18 +18,16 @@ You need Docker with Compose, about 15 GB of free disk space, and 8 GB of memory
 
 Then open http://localhost:8080.
 
-The first start downloads about 3 GB of map data and builds the truck routing network, which takes a while.
-Follow it with `docker compose logs -f mapdata valhalla`. The page opens when the map is ready, and trips can
-be planned when Valhalla has finished. Later starts are quick.
+The first start downloads the ready-made map and the truck routes, later starts are quick.
 
 | Service | Job |
 |---|---|
 | `game` | Game server and web client |
 | `db` | PostgreSQL, holds the world |
-| `valhalla` | Finds truck routes on real roads |
-| `mapdata` | Prepares map data once, then exits |
+| `valhalla` | Finds truck routes on real roads, with the road network inside the image |
+| `mapdata` | Copies the background map into place, then exits |
 
-Settings such as the port, game speed and map region are described in [.env.example](.env.example). There are
+Settings such as the port and game speed are described in [.env.example](.env.example). There are
 no accounts yet, so by default only your own computer can connect.
 
 To start over with an empty world: `docker compose down`, then
@@ -50,22 +48,22 @@ No `.env` file is needed. Coolify generates the database password and shows all 
 |---|---|---|
 | `VERSION` | `0.1.0` | Image version. Change it to update the game. |
 | `GAME_SPEED` | `4` | Game hours per real hour. Fixed when the world is first created. |
-| `MAP_EXTRACTS`, `MAP_BBOX`, `MAP_MAXZOOM` | Czechia and north-eastern Germany | Map region, see [.env.example](.env.example) |
-
-The page is up within a minute. The first map download and route building continue in the background; follow
-them in the logs of `mapdata` and `valhalla`. The server needs the same disk space and memory as above.
+| `MAP_REGION` | `central-europe` | Map images to use, see below. Add it by hand if you need it. |
 
 **There are no accounts yet, so anyone who knows the domain can send your trucks.**
 
 ## Releases
 
-Publishing a GitHub release with a tag like `v0.1.0` builds these images for amd64 and arm64:
+Publishing a GitHub release with a tag like `v0.1.0` builds `ghcr.io/oldbear24/truck-dispatch` for amd64 and
+arm64. Pre-releases do not get the `latest` tag. After a release, raise the default `VERSION` in `compose.yaml`
+and `compose.coolify.yaml`. To run your own changes, use `docker compose up -d --build`.
 
-- `ghcr.io/oldbear24/truck-dispatch`
-- `ghcr.io/oldbear24/truck-dispatch-mapdata`
+## Map images
 
-Pre-releases do not get the `latest` tag. After a release, raise the default `VERSION` in `compose.yaml` and
-`compose.coolify.yaml`. To run your own changes, use `docker compose up -d --build`.
+Preparing map data needs far more memory than running the game, so it happens once on GitHub. The workflow
+"Map data" builds, checks and publishes `ghcr.io/oldbear24/truck-dispatch-mapdata` with the tags
+`central-europe-map` and `central-europe-routes`. Run it by hand to update the roads. For another region, run
+`tools/mapdata/build-images.sh` with your own `REGION`, `EXTRACTS` and `BBOX`.
 
 ## Development
 
@@ -73,7 +71,7 @@ Pre-releases do not get the `latest` tag. After a release, raise the default `VE
 |---|---|
 | `server/` | Game server in Go |
 | `web/` | Browser client in TypeScript, React and MapLibre |
-| `tools/mapdata/` | Map data preparation |
+| `tools/mapdata/` | Builds the map images |
 | `docs/` | Game design and technical plan |
 
 You need Go 1.27 and Node.js 22. Run each command in its own terminal:
