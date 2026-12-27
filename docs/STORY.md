@@ -30,8 +30,21 @@ The owner likes these names.
 
 ## When letters come
 
-At good moments, not by the calendar: the start, the first visit to a certain city, the first loss, the second truck,
-the first winter.
+At good moments, not by the calendar. Every letter teaches or shows one thing:
+
+| Moment | What he tells | What it is good for |
+|---|---|---|
+| The game starts | The old truck, Mr. Novák's boxes, the key | The training trip |
+| First daily rest | The dog | Why drivers must stop |
+| First trip to another city | How Uwe and he raced to Hamburg | Every city is different |
+| First loss | 600 km with an empty truck, and Jana did not speak to him for a week | Look at the way back before leaving |
+| First breakdown | How he repaired Božena with a stocking | Service trucks and repairs |
+| Second truck | Now you have to trust somebody | Hiring drivers |
+| First winter | The night when the motorway stood still and everybody shared soup | Snow, and helping others |
+| Much later | What the key opens | The secret |
+
+**Some letters bring a small present:** a good load from Uwe "because of old times", an old sticker for the truck, or the
+address of a barn with something under a blanket. Presents stay small, so that nobody has to read the letters to keep up.
 
 ## Letter 1, when the game starts
 
@@ -53,3 +66,18 @@ It leads to the training trip, and the key begins the secret.
 > Your grandfather
 >
 > P.S. The small key in this envelope: don't throw it away. I'll tell you later what it opens.
+
+## The dog, on the first daily rest
+
+> My dear,
+>
+> by now you have met Colleague. I'm sorry that I didn't warn you. He eats bread, boots and delivery notes.
+>
+> He came along on every trip for nine years. He never helped me once. But when I was tired, he put his head on my knee,
+> and I stopped at the next car park. So maybe he was the best driver of us both.
+>
+> Give him a good place by the gate. He wants to see who comes home.
+>
+> And please be tired sometimes. The load can wait. You can't.
+>
+> Your grandfather
