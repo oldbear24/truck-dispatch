@@ -9,7 +9,7 @@ import { Link } from '../Link';
 import { laneText, tripEnds } from '../names';
 import { loadText } from '../text';
 import { TruckSign, VehicleName } from '../TruckSign';
-import { Breakdown, resultName } from './Money';
+import { Breakdown, isAnytime, resultName } from './Money';
 import { Approach, Ends } from './Places';
 import { Split } from './Split';
 import { Tachograph } from './Tachograph';
@@ -99,7 +99,7 @@ function Result({ trip: t, speed }: { trip: TripReport; speed: number }) {
           <Ends legs={t.legs} />
           <dt>Left</dt><dd>{past(t.departedAt)}</dd>
           <dt>Arrived</dt><dd>{past(t.arrivedAt)}</dd>
-          {t.dueAt !== null && <><dt>Deliver by</dt><dd>{past(t.dueAt)}</dd></>}
+          {t.dueAt !== null && <><dt>Deliver by</dt><dd>{isAnytime(t.dueAt, t.arrivedAt) ? 'No hurry' : past(t.dueAt)}</dd></>}
           {t.dueAt !== null && (t.late
             ? <><dt>Late by</dt><dd className="is-bad">{duration(t.lateBy / speed)}, in the game {duration(t.lateBy)}</dd></>
             : <><dt>Delivery</dt><dd>On time</dd></>)}

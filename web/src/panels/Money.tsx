@@ -4,8 +4,12 @@ import { costName } from '../freight';
 
 export const resultName = (profit: number) => (profit < 0 ? 'Loss' : 'Profit');
 
+/** Some customers do not mind when. Then the date is years away. */
+export const isAnytime = (dueAt: number, from: number) => dueAt - from > 30 * 24 * 3_600_000;
+
 /** The deadline, and whether the truck keeps it. */
 export function Due({ dueAt, arrivesAt }: { dueAt: number; arrivesAt: number }) {
+  if (isAnytime(dueAt, arrivesAt)) return <>No hurry</>;
   const spare = dueAt - arrivesAt;
   return <>{clock(dueAt)}, {spare < 0 ? <strong className="is-bad">{duration(-spare)} late</strong> : `${duration(spare)} to spare`}</>;
 }

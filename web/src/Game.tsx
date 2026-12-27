@@ -1,13 +1,13 @@
 import { Activity, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Admin } from './admin/Admin';
 import { type Address, type PanelId, choiceOf, panels } from './address';
-import { type Me, type Order, Refused, type Truck, type World, cancelNext, getTrip, signOut } from './api';
+import { type Me, type Order, Refused, type Truck, type World, cancelNext, getTrip, getTrips, signOut } from './api';
 import type { Arrival } from './arrivals';
 import { Balance } from './Balance';
 import { Bar } from './Bar';
 import { useNames } from './cities';
 import { GameClock } from './GameClock';
-import { arrivedText, cancelledText, orderedText } from './happenings';
+import { arrivedText, cancelledText, isFirstDelivery, orderedText } from './happenings';
 import { useKeys } from './hooks/useKeys';
 import { useLive } from './hooks/useLive';
 import { useMarket } from './hooks/useMarket';
@@ -61,9 +61,10 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     add('bank', isPaid ? 2 : 1); // the pay and the costs are two lines
     // Without a report the player still learns that the vehicle is there.
     const report = await getTrip(trip.id).catch(() => null);
-    say(arrivedText({ trip, truck, report, isFirst }, names));
+    const isFirstEver = isPaid && isFirstDelivery(await getTrips().catch(() => []), trip.id);
+    say(arrivedText({ trip, truck, report, isFirst, isFirstEver }, names));
   };
-  const { trucks, fleet, balance, isOnline, now, tick } = useLive({ world, companyId: me.company.id, onArrival, onSignedOut: () => onLeave('ended') });
+  const { trucks, fleet, balance, unreadLetters, isOnline, now, tick } = useLive({ world, companyId: me.company.id, onArrival, onSignedOut: () => onLeave('ended') });
   const market = useMarket(fleet, tick);
   const notebook = useNotebook(fleet);
   const serverNews = useServerNews(me.company.id, fleet);
@@ -116,7 +117,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
 
   return (
     <div className="layout">
-      <Bar panels={all} current={panel} news={{ ...news, home: panel === 'home' ? 0 : serverNews.unread.length }} isPhone={isPhone}
+      <Bar panels={all} current={panel} news={{ ...news, home: panel === 'home' ? 0 : serverNews.unread.length + (unreadLetters ?? 0) }} isPhone={isPhone}
         before={<><h1>{fleet[0]?.companyName ?? me.company.name}</h1>{balance === null ? <p className="balance">…</p> : <Balance cents={balance} />}</>}
         after={<GameClock time={time} />}
         onSignOut={() => signOut().then(() => { forgetDevice(); go({ panel: 'home' }); onLeave('signedOut'); }, (e) => say({ truck: 0, title: 'You are still signed in', detail: message(e), isBad: true }))} />
@@ -126,7 +127,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
             isPhone={isPhone} now={now} tick={tick} />
         )}
         {hasHome && (
-          <Home isShown={panel === 'home'} homeCity={me.company.homeCity} me={me} serverNews={serverNews} absence={absence} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} />
+          <Home isShown={panel === 'home'} homeCity={me.company.homeCity} me={me} serverNews={serverNews} unreadLetters={unreadLetters} absence={absence} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} />
         )}
         {all.map((id) => id in content && <Resting key={id} isShown={id === panel}>{content[id]}</Resting>)}
         <div className="strip">

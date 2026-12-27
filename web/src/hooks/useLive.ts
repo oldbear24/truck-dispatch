@@ -20,12 +20,15 @@ export function useLive(options: Options) {
   /** Of all companies. */
   const [trucks, setTrucks] = useState<Truck[]>([]);
   const [balance, setBalance] = useState<number | null>(null);
+  /** Null until the server says it, and with a server that has no letters. */
+  const [unreadLetters, setUnreadLetters] = useState<number | null>(null);
   const [isOnline, setIsOnline] = useState(true);
   const running = useRef<Running>(new Map());
 
   useEffect(() => connect((m, isFirst) => {
     set(m.now);
     setBalance(m.balance);
+    setUnreadLetters(m.unreadLetters ?? null);
     setTrucks((old) => {
       const byId = new Map(old.map((t) => [t.id, t]));
       for (const t of m.trucks) byId.set(t.id, t);
@@ -37,5 +40,5 @@ export function useLive(options: Options) {
   }, setIsOnline, () => latest.current.onSignedOut()), [companyId, set]);
 
   const fleet = useMemo(() => trucks.filter((t) => t.companyId === companyId), [trucks, companyId]);
-  return { trucks, fleet, balance, isOnline, now, tick };
+  return { trucks, fleet, balance, unreadLetters, isOnline, now, tick };
 }

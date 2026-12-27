@@ -67,8 +67,9 @@ export function LoadsMap({ from, loads, pointed }: { from: string; loads: Freigh
   const road = useRoads([pointed?.routeId]).get(pointed?.routeId ?? '');
   const start = cities.get(pointed?.from ?? from);
   if (!start) return null;
-  if (loads.length > 0 && loads.every(isLocal)) {
-    const ends = loads.map((f) => [places.get(f.fromPlace), places.get(f.toPlace)]).filter((e): e is [Place, Place] => e.every((p) => p !== undefined));
+  const local = loads.filter(isLocal);
+  if (pointed ? pointed.from === pointed.to : loads.length > 0 && local.length === loads.length) {
+    const ends = local.map((f) => [places.get(f.fromPlace), places.get(f.toPlace)]).filter((e): e is [Place, Place] => e.every((p) => p !== undefined));
     const [first, last] = [places.get(pointed?.fromPlace ?? ''), places.get(pointed?.toPlace ?? '')];
     return (
       <Picture label={`Where the loads in and around ${start.name} go: ${[...new Set(ends.map(([, p]) => placeEnd(p).name))].join(', ')}`} fit={start.places.map(pointOf)} isClose

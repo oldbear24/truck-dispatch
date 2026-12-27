@@ -7,12 +7,13 @@ interface Props {
   isDangerous?: boolean;
   /** Closing it now would lose something, so only its own button does. */
   isHeld?: boolean;
+  className?: string;
   onClose: () => void;
   children: ReactNode;
 }
 
 /** A question in front of everything else. */
-export function Dialog({ title, isDangerous = false, isHeld = false, onClose, children }: Props) {
+export function Dialog({ title, isDangerous = false, isHeld = false, className = '', onClose, children }: Props) {
   const box = useRef<HTMLDialogElement>(null);
   const isUp = useRef(false);
   const name = useId();
@@ -27,7 +28,7 @@ export function Dialog({ title, isDangerous = false, isHeld = false, onClose, ch
     };
   }, []);
   return (
-    <dialog ref={box} className={isDangerous ? 'dialog is-dangerous' : 'dialog'} aria-labelledby={name}
+    <dialog ref={box} className={`dialog${isDangerous ? ' is-dangerous' : ''} ${className}`} aria-labelledby={name}
       onKeyDown={(e) => e.stopPropagation()} // the shortcuts of the page would leave it
       onCancel={(e) => {
         if (e.target !== box.current) return;

@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import type { Address } from './address';
+import { Confetti } from './Confetti';
 import { Icon } from './Icon';
 import { Link } from './Link';
 
@@ -13,6 +14,8 @@ export interface Message {
   detail: ReactNode;
   /** Something went wrong. */
   isBad?: boolean;
+  /** Something to be happy about, once. */
+  isParty?: boolean;
   /** Useful next steps. */
   links?: { text: string; to: Address }[];
 }
@@ -36,7 +39,7 @@ export function onVisibility(onChange: () => void) {
 
 interface SlipProps { message: Message; isHidden: boolean; onDone: (id: number) => void }
 
-function Slip({ message: { id, title, amount, detail, isBad, links = [] }, isHidden, onDone }: SlipProps) {
+function Slip({ message: { id, title, amount, detail, isBad, isParty, links = [] }, isHidden, onDone }: SlipProps) {
   const [isHeld, setIsHeld] = useState(false);
   useEffect(() => {
     if (isHeld || isHidden) return;
@@ -44,8 +47,9 @@ function Slip({ message: { id, title, amount, detail, isBad, links = [] }, isHid
     return () => clearTimeout(timer);
   }, [id, isHeld, isHidden, onDone]);
   return (
-    <div className={isBad ? 'slip is-trouble' : 'slip'} onPointerEnter={() => setIsHeld(true)} onPointerLeave={() => setIsHeld(false)} onFocus={() => setIsHeld(true)} onBlur={() => setIsHeld(false)}>
-      <p className="slip-title">{title}{amount && <>, <b className={amount.startsWith('+') ? undefined : 'is-bad'}>{amount}</b></>}</p>
+    <div className={`slip${isBad ? ' is-trouble' : ''}${isParty ? ' is-party' : ''}`} onPointerEnter={() => setIsHeld(true)} onPointerLeave={() => setIsHeld(false)} onFocus={() => setIsHeld(true)} onBlur={() => setIsHeld(false)}>
+      {isParty && <Confetti />}
+      <p className="slip-title">{title}{amount && <>{isParty ? ' ' : ', '}<b className={amount.startsWith('+') ? undefined : 'is-bad'}>{amount}</b></>}</p>
       <button type="button" className="tool" aria-label="Close message" onClick={() => onDone(id)}><Icon name="close" /></button>
       <p className="slip-detail">{detail}</p>
       {links.length > 0 && (
