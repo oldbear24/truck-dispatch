@@ -114,12 +114,22 @@ type freightOrder struct {
 	dueAt  time.Time
 }
 
-// openFreight reads an offer that can still be taken.
-func (g *Game) openFreight(ctx context.Context, q querier, id int64) (freightOrder, error) {
+// inSight is a condition for freight that the company in $1 may know about: a
+// truck of its own stands in the city or is on its way there. The next load of
+// a truck does not count before that trip has started.
+const inSight = `from_city IN (
+	SELECT k.city_id FROM truck k WHERE k.company_id = $1
+	UNION ALL
+	SELECT r.to_city FROM truck k JOIN trip t ON t.truck_id = k.id AND t.state = 'active' JOIN route_cache r ON r.id = t.route_id
+	WHERE k.company_id = $1)`
+
+// openFreight reads an offer that can still be taken. One that the company
+// cannot see counts as gone, so that nobody can find it by trying numbers.
+func (g *Game) openFreight(ctx context.Context, q querier, companyID, id int64) (freightOrder, error) {
 	f := freightOrder{id: id}
 	var reward int64
 	err := q.QueryRow(ctx, `SELECT from_city, to_city, reward, due_at FROM freight
-		WHERE id = $1 AND company_id IS NULL AND expires_at > $2`, id, g.now()).Scan(&f.from, &f.to, &reward, &f.dueAt)
+		WHERE `+inSight+` AND id = $2 AND company_id IS NULL AND expires_at > $3`, companyID, id, g.now()).Scan(&f.from, &f.to, &reward, &f.dueAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return f, ErrFreightGone
 	}
@@ -151,11 +161,13 @@ type Freight struct {
 	DueAt     int64     `json:"dueAt"`
 }
 
-// Market returns every open offer.
-func (g *Game) Market(ctx context.Context) ([]Freight, error) {
-	rows, err := g.db.Query(ctx, `SELECT f.id, f.from_city, f.to_city, f.cargo, f.tonnes, f.reward, f.meters, r.id, f.expires_at, f.due_at
-		FROM freight f LEFT JOIN route_cache r ON r.from_city = f.from_city AND r.to_city = f.to_city AND r.vehicle_class = $2
-		WHERE f.company_id IS NULL AND f.expires_at > $1 ORDER BY f.from_city, f.reward DESC, f.id`, g.now(), routing.Artic40)
+// Market returns the open offers that a company may know about.
+func (g *Game) Market(ctx context.Context, companyID int64) ([]Freight, error) {
+	rows, err := g.db.Query(ctx, `SELECT id, from_city, to_city, cargo, tonnes, reward, meters,
+			(SELECT r.id FROM route_cache r WHERE r.from_city = freight.from_city AND r.to_city = freight.to_city AND r.vehicle_class = $3),
+			expires_at, due_at
+		FROM freight WHERE `+inSight+` AND company_id IS NULL AND expires_at > $2 ORDER BY from_city, reward DESC, id`,
+		companyID, g.now(), routing.Artic40)
 	if err != nil {
 		return nil, err
 	}

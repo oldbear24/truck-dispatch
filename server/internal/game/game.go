@@ -232,7 +232,7 @@ func (g *Game) prepare(ctx context.Context, companyID int64, o Order) (plan, err
 	}
 	p := plan{from: w.city, to: o.To}
 	if o.FreightID != 0 {
-		f, err := g.openFreight(ctx, g.db, o.FreightID)
+		f, err := g.openFreight(ctx, g.db, companyID, o.FreightID)
 		if err != nil {
 			return plan{}, err
 		}

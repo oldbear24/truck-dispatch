@@ -45,13 +45,14 @@ func (w *world) arrive() {
 	}
 }
 
-func (w *world) onMarket(freightID int64) bool {
+// onMarket reports whether an offer is open, also if we cannot see it.
+func (w *world) onMarket(freightID int64) (open bool) {
 	w.t.Helper()
-	offers, err := w.Market(w.t.Context())
-	if err != nil {
+	if err := w.db.QueryRow(w.t.Context(), `SELECT EXISTS (SELECT FROM freight WHERE id = $1 AND company_id IS NULL AND expires_at > $2)`,
+		freightID, w.clock.now()).Scan(&open); err != nil {
 		w.t.Fatal(err)
 	}
-	return slices.ContainsFunc(offers, func(f Freight) bool { return f.ID == freightID })
+	return open
 }
 
 func (w *world) wantTrip(to string) {
@@ -255,8 +256,8 @@ func TestLoadsThatCannotBeNext(t *testing.T) {
 	quote(Order{TruckID: 1, To: "kiel", Next: true}, empty)
 	book(0, empty)
 	fromPrague := w.offer("prague", "kiel", 1_000*sim.Euro, 2*day, 5*day) // where the trip started
-	quote(next(fromPrague), ErrFreightElsewhere)
-	book(fromPrague, ErrFreightElsewhere)
+	quote(next(fromPrague), ErrFreightGone)
+	book(fromPrague, ErrFreightGone)
 	quote(next(999_999), ErrFreightGone)
 	book(999_999, ErrFreightGone)
 	quote(Order{TruckID: 1, FreightID: good}, ErrBusy) // without next
@@ -385,8 +386,8 @@ func TestBookingAfterTheArrivalStartsAtOnce(t *testing.T) {
 	var changed []int64
 	w.OnTruckChange = func(truck int64) { changed = append(changed, truck) }
 
-	if err := w.Book(t.Context(), w.ours, 1, elsewhere, keyB); !errors.Is(err, ErrFreightElsewhere) {
-		t.Errorf("load in another city: %v, want ErrFreightElsewhere", err)
+	if err := w.Book(t.Context(), w.ours, 1, elsewhere, keyB); !errors.Is(err, ErrFreightGone) {
+		t.Errorf("load in another city: %v, want ErrFreightGone", err)
 	}
 	w.book(id, keyB)
 	w.book(id, keyB)
