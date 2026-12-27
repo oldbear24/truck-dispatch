@@ -135,7 +135,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
       onHired={onHired} onAssigned={(driver, truck) => say(assignedText(truck, driver))} onDismissed={(driver) => { leave({ panel: 'people' }); crew.reload(); say(dismissedText(driver)); }} />,
     trips: address.film !== undefined
       ? <FilmScreen key={address.film} season={address.film} world={world} company={me.company} isPhone={isPhone} />
-      : <Trips chosen={address.trip} isPhone={isPhone} balance={balance} speed={world.speed} />,
+      : <Trips chosen={address.trip} isRecords={address.isRecords === true} isPhone={isPhone} balance={balance} speed={world.speed} />,
     bank: <Bank balance={balance} />,
     notebook: <Notebook notebook={notebook} chosen={address.city} isPhone={isPhone} cities={world.cities} market={market} fleet={fleet} />,
     ...(me.admin && { admin: <Admin address={address} me={me} world={world} now={tick} /> }),

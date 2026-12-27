@@ -528,7 +528,8 @@ without 3D get a still picture.
 - **Used truck ads:** small ads with photos and a seller who does not always tell the truth. Players haggle about
   the price.
 - **Own Home panel:** colours and small widgets, such as fuel price, weather or the next delivery.
-- **Record book:** longest trip, biggest profit in a day and most tonnes in a week, for the company and the world.
+- **Record book:** longest trip with a load, biggest profit in a game day and most tonnes in a week, which is a season,
+  for the company and the world. It is in the Trips panel and is worked out from the finished trips.
 
 ## 5. Main screens
 
@@ -681,7 +682,7 @@ with job interviews, decoration in 3D, first goals, map `central-europe-2`).
 8. Installable app, phone notifications and the summary after an absence: done, v0.6.0. First goals for new players:
    done, v0.7.0. The week as a film: done, for the next release.
 9. About 60 cities, and automated test companies that check the balance. The next step goes to 24 cities.
-10. The record book (4.13). It belongs to milestone 1 and was missing in this list.
+10. The record book (4.13): done, for the next release.
 
 **How to release:** the owner allows pre-releases without asking, but not anything that deletes player data. The
 world is never wiped.

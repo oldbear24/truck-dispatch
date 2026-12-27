@@ -20,12 +20,12 @@ export function FilmCard({ companyId, season }: { companyId: number; season: num
   );
 }
 
-/** Above the finished trips. A season that is not over yet has a film already. */
-export function FilmLinks({ trigger }: { trigger: unknown }) {
+/** Above the finished trips: what they add up to. A season that is not over yet has a film already. */
+export function FilmLinks({ trigger, isRecords }: { trigger: unknown; isRecords: boolean }) {
   const [latest, ...older] = useFilms(trigger);
   if (!latest) return null;
   return (
-    <nav className="film-links" aria-label="Films">
+    <nav className="film-links" aria-label="Films and records">
       <FilmLink film={latest} hasYear={older.length > 3} />
       {older.length > 0 && (
         <details>
@@ -33,6 +33,7 @@ export function FilmLinks({ trigger }: { trigger: unknown }) {
           {older.map((f) => <FilmLink key={f.season} film={f} hasYear={older.length > 3} />)}
         </details>
       )}
+      <Link to={{ panel: 'trips', isRecords: true }} data-choice="records" aria-current={isRecords || undefined}><Icon name="records" /> <span>Record book</span></Link>
     </nav>
   );
 }

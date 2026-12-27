@@ -8,6 +8,7 @@ import { useLoaded } from '../hooks/useLoaded';
 import { mainMeters } from '../legs';
 import { Link } from '../Link';
 import { laneText, tripEnds } from '../names';
+import { RecordBook } from '../records/RecordBook';
 import { loadText } from '../text';
 import { TruckSign, VehicleName } from '../TruckSign';
 import { Breakdown, isAnytime, resultName } from './Money';
@@ -19,6 +20,8 @@ import { Trouble } from './Trouble';
 interface Props {
   /** The trip in the address. A large screen shows the latest one until the player chooses. */
   chosen?: number;
+  /** The record book is open instead of a trip. */
+  isRecords: boolean;
   isPhone: boolean;
   /** From the live connection. A change means that a trip may have ended. */
   balance: number | null;
@@ -26,16 +29,16 @@ interface Props {
 }
 
 /** The finished trips, and the report of each. */
-export function Trips({ chosen, isPhone, balance, speed }: Props) {
+export function Trips({ chosen, isRecords, isPhone, balance, speed }: Props) {
   const { data, error, reload } = useLoaded(getTrips, balance);
   const known = useRef<number | null>(null);
   if (data) known.current ??= Math.max(0, ...data.map((t) => t.id));
-  const shown = chosen ?? (isPhone ? undefined : data?.[0]?.id);
+  const shown = isRecords ? undefined : chosen ?? (isPhone ? undefined : data?.[0]?.id);
   const list = (
     <>
       {error && <Trouble what="The list" isOld={data !== null} error={error} onRetry={reload} />}
       {!data && !error && <p className="hint" role="status">Loading your trips…</p>}
-      {data && data.length > 0 && <FilmLinks trigger={balance} />}
+      {data && data.length > 0 && <FilmLinks trigger={balance} isRecords={isRecords} />}
       {data?.length === 0 && <p className="hint">No finished trips yet. Each one appears here with a report about its costs and its result.</p>}
       {data && (
         <ol className="trips">
@@ -46,7 +49,8 @@ export function Trips({ chosen, isPhone, balance, speed }: Props) {
     </>
   );
   return (
-    <Split id="trips" list={list} about="Trip report" isChosen={chosen !== undefined} back="All trips">
+    <Split id="trips" list={list} about={isRecords ? 'Record book' : 'Trip report'} isChosen={isRecords || chosen !== undefined} back="All trips">
+      {isRecords && <RecordBook trigger={balance} />}
       {shown !== undefined && <Report key={shown} id={shown} speed={speed} />}
     </Split>
   );

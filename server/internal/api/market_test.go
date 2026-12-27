@@ -115,7 +115,7 @@ func TestCharactersNeverLeaveTheServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	g.LearnRoads(t.Context()) // fills the markets
-	for _, path := range []string{"/api/world", "/api/me", "/api/market", "/api/notebook", "/api/trips", "/api/trips/1", "/api/films", "/api/films/0", "/api/finance", "/api/routes/" + anna.anyRoute()} {
+	for _, path := range []string{"/api/world", "/api/me", "/api/market", "/api/notebook", "/api/trips", "/api/trips/1", "/api/records", "/api/films", "/api/films/0", "/api/finance", "/api/routes/" + anna.anyRoute()} {
 		call(200, "GET", path, nil)
 	}
 	read["live message"] = rawLive(t, anna)

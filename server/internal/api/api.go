@@ -58,6 +58,7 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/quotes", s.signedIn(s.quote))
 	mux.HandleFunc("GET /api/trips", s.signedIn(s.trips))
 	mux.HandleFunc("GET /api/trips/{id}", s.signedIn(s.trip))
+	mux.HandleFunc("GET /api/records", s.signedIn(s.records))
 	mux.HandleFunc("GET /api/films", s.signedIn(s.films))
 	mux.HandleFunc("GET /api/films/{season}", s.signedIn(s.film))
 	mux.HandleFunc("POST /api/trips", s.signedIn(s.dispatch))

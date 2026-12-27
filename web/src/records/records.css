@@ -1,0 +1,20 @@
+/* Each record is a sign with two boards: the own best, and the best of all. */
+.records > h2 { font-size: 1.5rem; }
+.record { max-width: 46rem; margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.record h3 { font-size: 1.25rem; }
+.record .hint { margin-top: 0; }
+.record dl { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; grid-auto-flow: column; gap: 0.25rem 0.75rem; margin-top: 0.625rem; }
+.record dt { font-size: 0.875rem; color: var(--haze); }
+.record dd { display: grid; align-content: start; margin: 0; padding: 0.625rem 0.875rem 0.75rem; color: #fff; background: var(--sign); border-radius: 0.75rem; }
+.record dd:last-child { background: var(--raised); }
+.record dd > b:not(.held) { font: 750 1.75rem/1.2 var(--plate); font-variant-numeric: tabular-nums; }
+.record small { display: grid; font-size: 0.9375rem; line-height: 1.4; }
+.record .by { overflow: hidden; font-weight: 650; text-overflow: ellipsis; }
+.record .none { color: var(--headlight); }
+.record .held { display: flex; gap: 0.5rem; align-items: center; align-self: center; font: 700 1.125rem/1.3 var(--plate); }
+.record .held .icon { color: var(--amber); fill: currentColor; }
+@media (max-width: 45rem) {
+  .record dl { gap: 0.25rem 0.5rem; }
+  .record dd { padding: 0.5rem 0.625rem 0.625rem; }
+  .record dd > b:not(.held) { font-size: 1.375rem; }
+}

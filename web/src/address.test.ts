@@ -22,6 +22,7 @@ const known: [string, Address][] = [
   ['/map?truck=3', { panel: 'map', truck: 3 }],
   ['/trips/45', { panel: 'trips', trip: 45 }],
   ['/trips/film/0', { panel: 'trips', film: 0 }],
+  ['/trips/records', { panel: 'trips', isRecords: true }],
   ['/bank', { panel: 'bank' }],
   ['/notebook/kiel', { panel: 'notebook', city: 'kiel' }],
   ['/admin', { panel: 'admin' }],
@@ -55,13 +56,13 @@ describe('going back', () => {
   const at = parseAddress;
 
   it('leads from the details to their list', () => {
-    const steps = ['/freight/12?truck=3&from=kiel', '/freight/12?vehicle=van', '/freight/empty/brno', '/freight/empty', '/map?truck=3', '/notebook/kiel', '/trips', '/admin/players/5', '/trucks/3/look', '/trucks/dealer/regional', '/trucks/dealer', '/people/interview', '/trips/film/3'];
-    expect(steps.map((s) => formatAddress(above(at(s))))).toEqual(['/freight?from=kiel', '/freight?vehicle=van', '/freight/empty', '/freight', '/map', '/notebook', '/trips', '/admin/players', '/trucks/3', '/trucks/dealer', '/trucks', '/people', '/trips']);
+    const steps = ['/freight/12?truck=3&from=kiel', '/freight/12?vehicle=van', '/freight/empty/brno', '/freight/empty', '/map?truck=3', '/notebook/kiel', '/trips', '/admin/players/5', '/trucks/3/look', '/trucks/dealer/regional', '/trucks/dealer', '/people/interview', '/trips/film/3', '/trips/records'];
+    expect(steps.map((s) => formatAddress(above(at(s))))).toEqual(['/freight?from=kiel', '/freight?vehicle=van', '/freight/empty', '/freight', '/map', '/notebook', '/trips', '/admin/players', '/trucks/3', '/trucks/dealer', '/trucks', '/people', '/trips', '/trips']);
   });
 
   it('knows what was chosen, but not the truck of a plan', () => {
     expect(known.map(([s]) => choiceOf(at(s)))).toEqual(
-      [null, null, null, 'offer-12', 'offer-12', 'empty', null, 'city-brno', 'truck-3', 'look-3', 'dealer', 'model-regional', null, 'driver-5', 'interview', null, 'city-kiel', 'truck-3', 'trip-45', 'film-0', null, 'city-kiel', null, null, 'player-5']);
+      [null, null, null, 'offer-12', 'offer-12', 'empty', null, 'city-brno', 'truck-3', 'look-3', 'dealer', 'model-regional', null, 'driver-5', 'interview', null, 'city-kiel', 'truck-3', 'trip-45', 'film-0', 'records', null, 'city-kiel', null, null, 'player-5']);
   });
 
   it('does not go through everything that the player looked at in one list', () => {

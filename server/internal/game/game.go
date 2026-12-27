@@ -31,15 +31,16 @@ type Router interface {
 }
 
 type Game struct {
-	db     *pgxpool.Pool
-	router Router
-	clock  sim.Clock
-	now    func() time.Time
-	rng    *rand.Rand
-	atlas  atlas
-	closed sync.Map // ways without a road
-	prices priceList
-	wake   chan struct{}
+	db      *pgxpool.Pool
+	router  Router
+	clock   sim.Clock
+	now     func() time.Time
+	rng     *rand.Rand
+	atlas   atlas
+	closed  sync.Map // ways without a road
+	prices  priceList
+	records worldRecords
+	wake    chan struct{}
 
 	// OnTruckChange is called after a change is committed. Set it before Run.
 	OnTruckChange func(truckID int64)

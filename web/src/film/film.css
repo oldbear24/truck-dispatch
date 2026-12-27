@@ -50,6 +50,7 @@
 .film-links { margin-bottom: 0.75rem; padding-bottom: 0.625rem; border-bottom: 1px solid var(--line); }
 .film-links a { display: grid; grid-template-columns: auto 1fr auto; gap: 0.625rem; align-items: center; padding: 0.5rem 0.625rem; font-weight: 650; border-radius: 0.625rem; }
 .film-links a:hover { background: var(--raised); }
+.film-links a[aria-current] { background: var(--raised); box-shadow: inset 3px 0 0 var(--headlight); }
 .film-links small { font-size: 0.875rem; font-weight: 400; color: var(--haze); }
 .film-links summary { margin-left: 0.625rem; font-size: 0.875rem; }
 
