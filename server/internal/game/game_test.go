@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -487,50 +486,5 @@ func TestLedgerRefusesUnbalancedTransactions(t *testing.T) {
 	_, err := w.db.Exec(t.Context(), `UPDATE ledger_entry SET amount = amount + 1 WHERE account = 'cash'`)
 	if err == nil {
 		t.Error("money must not appear from nowhere")
-	}
-}
-
-func TestMarketKeepsOffering(t *testing.T) {
-	w := newWorld(t)
-	w.process(0)
-	perCity := `SELECT count(*) FROM (SELECT FROM freight WHERE company_id IS NULL GROUP BY from_city HAVING count(*) = 7) c`
-	if n := w.count(perCity); n != len(startCities) {
-		t.Fatalf("%d cities have a full market, want all %d", n, len(startCities))
-	}
-	w.start(w.db) // a restart must not add a second market to a city
-	for range 4 {
-		w.clock.advance(3 * time.Hour)
-		w.process(0)
-	}
-	if n := w.count(`SELECT count(*) FROM game_event WHERE kind = 'market_tick' AND done_at IS NULL`); n != len(startCities) {
-		t.Errorf("%d markets are scheduled, want one per city", n)
-	}
-	market, err := w.Market(t.Context(), w.ours)
-	if n := w.count(`SELECT count(*) FROM freight`); err != nil || len(market) < 3 || n < 3*len(startCities) || n > 7*len(startCities) {
-		t.Fatalf("%d offers in Prague and %d in all cities after two game days, %v", len(market), n, err)
-	}
-	for _, f := range market {
-		if f.RouteID == nil {
-			t.Fatalf("offer without a route: %+v", f)
-		}
-		if f.From == f.To || f.ExpiresAt <= w.clock.now().UnixMilli() || f.DueAt <= f.ExpiresAt {
-			t.Errorf("bad offer %+v", f)
-		}
-	}
-}
-
-func TestMarketSkipsPlacesWithoutRoads(t *testing.T) {
-	w := newWorld(t)
-	kiel := startCities[slices.IndexFunc(startCities, func(c City) bool { return c.ID == "kiel" })]
-	w.router = fakeRouter{drive: drive, island: &routing.LonLat{Lon: kiel.Lon, Lat: kiel.Lat}}
-	w.process(0)
-	if n := w.count(`SELECT count(*) FROM freight WHERE 'kiel' IN (from_city, to_city)`); n != 0 {
-		t.Errorf("%d offers for a place without a road", n)
-	}
-	if n, want := w.count(`SELECT count(*) FROM freight`), offersPerCity*(len(startCities)-1); n != want {
-		t.Errorf("%d offers, want all %d of the other cities", n, want)
-	}
-	if n := w.count(`SELECT count(*) FROM game_event WHERE attempts > 0`); n != 0 {
-		t.Errorf("%d events failed, want none", n)
 	}
 }

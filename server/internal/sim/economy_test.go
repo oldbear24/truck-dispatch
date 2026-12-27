@@ -48,7 +48,7 @@ func TestOffersAreFairAndProfitable(t *testing.T) {
 	for range n {
 		meters := int64(80_000 + rng.IntN(1_000_000))
 		work := TripWork{Load: h, Drive: time.Duration(float64(meters) / 70_000 * float64(h)), Unload: h}
-		o := NewOffer(rng, EURules, meters, work)
+		o := NewOffer(rng, EURules, Cargoes[rng.IntN(len(Cargoes))], 1, meters, work)
 		segments, _ := PlanTrip(EURules, DriverHours{}, work)
 		if last := segments[len(segments)-1].End; o.OpenFor+last > o.DueIn {
 			t.Fatalf("%+v cannot be delivered in time when taken last", o)

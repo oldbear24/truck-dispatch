@@ -3,9 +3,7 @@ package game
 import (
 	"context"
 	"errors"
-	"fmt"
 	"math/rand/v2"
-	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -19,86 +17,6 @@ var (
 	ErrFreightElsewhere = errors.New("this freight waits in another city")
 	ErrNoMoney          = errors.New("not enough money for an empty trip, take a paid one instead")
 )
-
-const (
-	marketTick = "market_tick"
-	// Each city keeps this many offers open. When some are gone, new ones come
-	// a few at a time.
-	offersPerCity  = 7
-	offersPerTick  = 2
-	marketInterval = time.Hour // game time
-)
-
-type marketTickPayload struct {
-	City string `json:"city"`
-}
-
-// openMarkets makes sure that every city has a scheduled market, also cities
-// that were added to an existing world.
-func (g *Game) openMarkets(ctx context.Context) error {
-	return pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT id FROM city c WHERE NOT EXISTS (
-			SELECT FROM game_event e WHERE e.kind = $1 AND e.done_at IS NULL AND e.payload->>'city' = c.id) ORDER BY id`, marketTick)
-		if err != nil {
-			return err
-		}
-		cities, err := pgx.CollectRows(rows, pgx.RowTo[string])
-		if err != nil {
-			return err
-		}
-		for _, c := range cities {
-			if err := schedule(ctx, tx, g.now(), marketTick, marketTickPayload{c}); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-}
-
-// tickMarket clears expired offers in a city and adds new ones.
-func (g *Game) tickMarket(ctx context.Context, tx pgx.Tx, p marketTickPayload) error {
-	now := g.now()
-	if _, err := tx.Exec(ctx, `DELETE FROM freight WHERE from_city = $1 AND company_id IS NULL AND expires_at <= $2`, p.City, now); err != nil {
-		return err
-	}
-	var open int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM freight WHERE from_city = $1 AND company_id IS NULL`, p.City).Scan(&open); err != nil {
-		return err
-	}
-	rows, err := tx.Query(ctx, `SELECT id FROM city WHERE id <> $1 ORDER BY id`, p.City)
-	if err != nil {
-		return err
-	}
-	cities, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return err
-	}
-	missing := offersPerCity - open
-	if open > 0 {
-		missing = min(missing, offersPerTick)
-	}
-	for missing > 0 && len(cities) > 0 {
-		i := g.rng.IntN(len(cities))
-		to := cities[i]
-		r, err := g.route(ctx, p.City, to)
-		if errors.Is(err, routing.ErrNoRoute) {
-			// One place without a road must not close the whole market.
-			cities = slices.Delete(cities, i, i+1)
-			continue
-		}
-		if err != nil {
-			return fmt.Errorf("route for an offer from %s to %s: %w", p.City, to, err)
-		}
-		o := sim.NewOffer(g.rng, sim.EURules, r.meters, tripWork(r))
-		if _, err := tx.Exec(ctx, `INSERT INTO freight (from_city, to_city, cargo, tonnes, reward, meters, expires_at, due_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, p.City, to, o.Cargo, o.Tonnes, int64(o.Reward), r.meters,
-			now.Add(g.clock.Real(o.OpenFor)), now.Add(g.clock.Real(o.DueIn))); err != nil {
-			return err
-		}
-		missing--
-	}
-	return schedule(ctx, tx, now.Add(g.clock.Real(marketInterval)), marketTick, p)
-}
 
 // globalSource is the random source of the running program. Unlike a seeded
 // one, it may be used by several goroutines.
@@ -137,14 +55,21 @@ func (g *Game) openFreight(ctx context.Context, q querier, companyID, id int64) 
 	return f, err
 }
 
-// take removes the offer of a plan from the market, for one company only.
-func take(ctx context.Context, tx pgx.Tx, companyID int64, p plan) error {
+// take removes the offer of a plan from the market, for one company only. If it
+// was the last one in its city, a new one takes its place at once.
+func (g *Game) take(ctx context.Context, tx pgx.Tx, companyID int64, p plan) error {
+	if err := lockMarket(ctx, tx, p.freight.from); err != nil {
+		return err
+	}
 	tag, err := tx.Exec(ctx, `UPDATE freight SET company_id = $2 WHERE id = $1 AND company_id IS NULL AND expires_at > $3`,
 		p.freight.id, companyID, p.ordered)
-	if err == nil && tag.RowsAffected() == 0 {
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
 		return ErrFreightGone
 	}
-	return err
+	return g.keepOneOpen(ctx, tx, p.freight.from, p.ordered)
 }
 
 // Freight is an offer on the market.

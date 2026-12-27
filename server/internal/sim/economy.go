@@ -82,6 +82,10 @@ var Cargoes = []Cargo{
 	{"steel", 1.05, 20, 25},
 	{"car_parts", 1.12, 6, 18},
 	{"machinery", 1.20, 8, 24},
+	{"parcels", 1.08, 4, 14},
+	{"grain", 0.95, 22, 25},
+	{"timber", 0.95, 18, 25},
+	{"containers", 1.10, 10, 25},
 }
 
 // Offer is freight that somebody wants moved. Times are game time from now.
@@ -97,16 +101,17 @@ const (
 	payPerKm      = 160     // cents, before cargo and luck
 	payPerLoad    = 6_000   // cents, so that short trips are worth loading for
 	payStep       = 5 * 100 // cents, rewards are round numbers
-	latePerHour   = 5       // percent of the reward per started game hour
-	latestPenalty = 50      // percent
+	minLuck       = 0.85    // no two customers pay the same
+	maxLuck       = 1.25
+	latePerHour   = 5  // percent of the reward per started game hour
+	latestPenalty = 50 // percent
 )
 
-// NewOffer invents an offer for a route. A rested driver who leaves at the
-// last moment still arrives in time.
-func NewOffer(rng *rand.Rand, r HoursRules, meters int64, w TripWork) Offer {
-	c := Cargoes[rng.IntN(len(Cargoes))]
-	luck := 0.85 + 0.40*rng.Float64()
-	reward := (float64(meters)/1000*payPerKm + payPerLoad) * c.Pay * luck
+// NewOffer invents an offer for a route. Pay is relative to the usual rate. A
+// rested driver who leaves at the last moment still arrives in time.
+func NewOffer(rng *rand.Rand, r HoursRules, c Cargo, pay float64, meters int64, w TripWork) Offer {
+	luck := minLuck + (maxLuck-minLuck)*rng.Float64()
+	reward := (float64(meters)/1000*payPerKm + payPerLoad) * c.Pay * pay * luck
 
 	segments, _ := PlanTrip(r, DriverHours{}, w)
 	needed := segments[len(segments)-1].End
@@ -119,6 +124,16 @@ func NewOffer(rng *rand.Rand, r HoursRules, meters int64, w TripWork) Offer {
 		OpenFor: open,
 		DueIn:   open + needed + slack,
 	}
+}
+
+// SafeOffer is like NewOffer, but it pays clearly more than the trip costs a
+// rested driver, however poor the city is.
+func SafeOffer(rng *rand.Rand, r HoursRules, c Cargo, pay float64, meters int64, w TripWork) Offer {
+	o := NewOffer(rng, r, c, pay, meters, w)
+	segments, _ := PlanTrip(r, DriverHours{}, w)
+	least := CostOf(StandardRates, meters, segments).Total() * 4 / 3
+	o.Reward = max(o.Reward, (least+payStep-1)/payStep*payStep)
+	return o
 }
 
 // Payment returns what the customer pays for a delivery that is late by the
