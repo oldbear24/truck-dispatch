@@ -13,10 +13,12 @@ export interface Frame {
   drive: number[];
   /** The free room between the wheels on both sides: rear and front end. */
   room: [rear: number, front: number];
+  /** Outer side of the front wheels, from the middle. */
+  outer?: number;
 }
 
 /** Frame, axles, wheels and the lamps behind. The origin is below the plate that carries the trailer. */
-export function addChassis(job: Job, { front, rear, steer, drive, room }: Frame, hasPlate = true): void {
+export function addChassis(job: Job, { front, rear, steer, drive, room, outer = 1.19 }: Frame, hasPlate = true): void {
   const { b, fitted } = job;
   const height = axleHeight(wheelRadius);
   for (const z of [0.42, -0.42]) b.box([front - rear, 0.24, 0.12], [(front + rear) / 2, 0.74, z], iron, steel);
@@ -37,8 +39,8 @@ export function addChassis(job: Job, { front, rear, steer, drive, room }: Frame,
     b.fine(() => b.box([0.36, 0.105, 0.1], [-0.3, 1.052, 0], '#0c0e10'));
   }
   const style = fitted.wheels!;
-  addWheels(b, { x: steer, outer: 1.19, radius: wheelRadius, width: 0.36, hub: 'out', style, tyres: 'tyres-1' });
-  drive.forEach((x, i) => addWheels(b, { x, outer: 1.22, radius: wheelRadius, width: 0.64, hub: 'deep', style, tyres: i ? 'tyres-3' : 'tyres-2' }));
+  addWheels(b, { x: steer, outer, radius: wheelRadius, width: 0.36, hub: 'out', style, tyres: 'tyres-1' });
+  drive.forEach((x, i) => addWheels(b, { x, outer: outer + 0.03, radius: wheelRadius, width: 0.64, hub: 'deep', style, tyres: i ? 'tyres-3' : 'tyres-2' }));
 }
 
 /** Mudguards over the driven wheels, flaps behind them, and the rear lamps. */
@@ -155,7 +157,7 @@ export function addExhaust({ b, fitted }: Job, cabBack: number, top: number, [re
       b.box([0.15, 0.015, 0.14], [x - 0.13, top + 0.25, z], '#8d979f', chrome, { z: 28 });
     };
     switch (fitted.exhaust) {
-      case 'exhaust-stack': return stack();
+      case 'exhaust-stack': return void b.onLeft(stack);
       case 'exhaust-stacks': return void b.mirrored(stack);
       case 'exhaust-side': return void b.mirrored(() => {
         for (const y of [0.24, 0.33]) b.pipe([[front + 0.02, y + 0.05, 0.95], [front - 0.1, y, 1.12], [rear + 0.12, y, 1.12], [rear + 0.02, y, 1.24]] as Vec[], 0.048, bright, chrome, 8);

@@ -4,7 +4,10 @@ import { modelOf, type Vehicle } from '../catalogue/vehicles';
 import type { Job } from './cab';
 import { Kit } from './kit';
 import type { Scheme } from './schemes';
+import { addRigid } from './rigid';
 import { addTractor } from './tractors';
+import { addTrailer } from './trailers';
+import { addVan } from './vans';
 
 /** How bad the body looks: a dent and tape below 60 %, and parts that hang down below 30 %. */
 export const damageOf = (vehicle: Vehicle): 0 | 1 | 2 => {
@@ -17,6 +20,7 @@ export function buildVehicle(vehicle: Vehicle, trailer?: Vehicle | null, isSmall
   const b = new Kit(isSmall);
   addUnit(b, vehicle, 0);
   if (trailer) addUnit(b, trailer, 1);
+  b.paintFaces();
   return b;
 }
 
@@ -27,7 +31,7 @@ function addUnit(b: Kit, vehicle: Vehicle, unit: 0 | 1): void {
   b.unit = unit;
   b.coats[unit] = { ...paint, scheme: (fitted.scheme?.slice('scheme-'.length) ?? 'plain') as Scheme, area: [0, 0, 1, 1] };
   const job: Job = { b, vehicle, fitted, damage: damageOf(vehicle) };
-  const build = { tractor: addTractor, rigid: addTractor, van: addTractor, trailer: addTractor }[model.kind];
+  const build = { tractor: addTractor, rigid: addRigid, van: addVan, trailer: addTrailer }[model.kind];
   b.part('body', () => build(job));
 }
 

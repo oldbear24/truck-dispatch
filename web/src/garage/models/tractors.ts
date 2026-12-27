@@ -1,42 +1,55 @@
-import { conditionOf } from '../catalogue/maintenance';
+import { modelOf } from '../catalogue/vehicles';
+import { onSprings, setArea } from './area';
 import { addBozenaCab } from './bozena';
 import type { Cab, Job } from './cab';
+import { addModernCab } from './cabs';
 import { addChassis, addExhaust, addLines, addRearEnd, addSides, type Frame, wheelRadius } from './chassis';
 import { addExtras } from './extras';
+import { dark, plastic } from './looks';
 import { addUnder } from './under';
 
-/** The two heights where the paint schemes change colour, and the length over which slanted stripes and waves run. */
-export function setArea({ b }: Job, back: number, front: number, [low, belt]: [number, number]): void {
-  const height = (belt - low) / 0.33;
-  b.coat.area = [back, low - 0.34 * height, front - back, height];
+/** Where the axles are. The origin is below the plate that carries the trailer. */
+export function frameOf(model: Job['vehicle']['model']): Frame {
+  if (model === 'heavy') return { front: 4.75, rear: -1.35, steer: 3.68, drive: [0.55, -0.68], room: [1.3, 2.6] };
+  if (model === 'bozena') return { front: 4.2, rear: -0.95, steer: 3.2, drive: [0], room: [0.74, 2.24] };
+  return { front: 4.35, rear: -0.95, steer: 3.36, drive: [0], room: [0.74, 2.32] };
 }
 
-/** Tired springs let one side hang down. */
-export function onSprings({ b, vehicle }: Job, build: () => void): void {
-  const isTired = !b.isSmall && conditionOf(vehicle.condition, 'suspension') < 30;
-  b.place([0, isTired ? -0.035 : 0, 0], { x: isTired ? 1.3 : 0, z: isTired ? -0.4 : 0 }, build);
-}
-
-/** A truck that pulls a trailer. The origin is below the plate that carries it. */
+/** A truck that pulls a trailer. */
 export function addTractor(job: Job): void {
-  const { b } = job;
-  const steer = 3.2;
-  const frame: Frame = { front: steer + 1.0, rear: -0.95, steer, drive: [0], room: [0.74, 2.24] };
+  const { b, vehicle: { model } } = job;
+  const frame = frameOf(model);
+  const { steer, drive } = frame;
   addChassis(job, frame);
   let cab!: Cab;
   onSprings(job, () => {
     b.place([steer, 0, 0], {}, () => {
-      cab = addBozenaCab(job);
+      cab = model === 'bozena' ? addBozenaCab(job) : addModernCab(job, modelOf(model).brand!);
       addExtras(job, cab);
     });
     const { back } = cab.shell.at(cab.floor);
-    const front = cab.shell.at(cab.waist[0]).front;
-    setArea(job, steer + back, steer + front, cab.waist);
+    setArea(b, [steer + back, steer + cab.shell.at(cab.waist[0]).front], cab.waist);
     addSides(job, frame);
     addExhaust(job, steer + back, cab.roof.y, frame.room);
+    addFins(job, cab, steer);
     addLines(b, steer + back);
   });
   addRearEnd(job, frame);
-  addUnder(b, { front: steer + 1.05, steer, drive: frame.drive, radius: wheelRadius, outer: 1.19, height: 1.05, size: 1, battery: [1.1, 0.5, 0.9] });
-  b.anchor('tyres-1', [steer, 0.95, 1.15]).anchor('tyres-2', [0, 1.0, 1.15]).anchor('body', [steer + 0.1, 1.6, 1.22]);
+  addUnder(b, { front: steer + cab.bumper.x - 0.15, steer, drive, radius: wheelRadius, outer: 1.19, height: 1.05, size: 1, battery: [frame.room[0] + 0.3, 0.5, 0.9] });
+  b.anchor('tyres-1', [steer, 0.95, 1.15]).anchor('tyres-2', [drive[0]!, 1.0, 1.15]).anchor('body', [steer + 0.1, cab.waist[1] - 0.22, 1.23]);
+  if (drive.length > 1) b.anchor('tyres-3', [drive[1]!, 1.0, 1.15]);
+}
+
+/** Side spoilers behind the cab that close the gap to the trailer. */
+function addFins({ b, fitted }: Job, { shell, floor, roof }: Cab, steer: number): void {
+  if (fitted.sides !== 'side-fins') return;
+  const { back, half } = shell.at(floor);
+  const x = steer + back;
+  const top = roof.y - 0.16;
+  const [paint, look] = b.paint();
+  const upper = shell.at(top - 0.2).half;
+  b.mirrored(() => b.shaped((p) => { p.z += (upper - half) * Math.max(0, (p.y - 1.5) / (top - 1.5)); }, () => {
+    b.profile([[x + 0.01, 1.1], [x + 0.01, top], [x - 0.3, top - 0.12], [x - 0.36, top - 0.4], [x - 0.36, 1.1]], 0.05, paint, look, 0.012, half - 0.035);
+    b.fine(() => b.box([0.03, top - 1.6, 0.03], [x - 0.375, 1.15, half - 0.035], dark, plastic));
+  }));
 }

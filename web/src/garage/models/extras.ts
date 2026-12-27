@@ -179,8 +179,14 @@ function addMirrors({ b, fitted, damage }: Job, { shell, windscreen: { low, high
     if (isLow) {
       b.pipe([[x, low + 0.12, half - 0.02], [x + 0.06, low + 0.2, half + 0.17]], 0.022, colour, look, 6);
       b.place([x + 0.06, low + 0.18, half + 0.24], { x: isHanging ? 24 : 0 }, () => {
-        b.block([0.09, 0.3, 0.2], [0, 0, 0], colour, look, 0.035);
-        b.box([0.01, 0.23, 0.14], [-0.047, 0.035, 0], '#b9d3e6', { gloss: 1, metal: 0.6, dirt: 0.5 });
+        const glass: Look = { gloss: 1, metal: 0.6, dirt: 0.5 };
+        if (fitted.mirrors === 'mirrors-chrome') {
+          b.rod(0.115, 0.05, [0, 0.13, 0], 'x', colour, look, 16, 0.08);
+          b.rod(0.1, 0.01, [-0.028, 0.13, 0], 'x', '#b9d3e6', glass, 16);
+        } else {
+          b.block([0.09, 0.3, 0.2], [0, 0, 0], colour, look, 0.035);
+          b.box([0.01, 0.23, 0.14], [-0.047, 0.035, 0], '#b9d3e6', glass);
+        }
       });
       return;
     }

@@ -60,21 +60,24 @@ interface Lower {
   axle: number;
   shade?: number;
   bumper: { out: number; low: number; high: number; colour: string; look: Look };
+  /** How much the edges of the sides are cut. */
+  cut?: number;
   isHanging?: boolean;
+  hasSteps?: boolean;
 }
 
 /** The part of a truck cab around the front wheels: arches, steps and bumper. */
-export function addLower(b: Kit, { front, back, half, sill, top, round, arch, axle, shade = 0.1, bumper, isHanging }: Lower): void {
+export function addLower(b: Kit, { front, back, half, sill, top, round, arch, axle, shade = 0.1, bumper, cut: edges = 0.03, isHanging, hasSteps = true }: Lower): void {
   const [paint, look] = b.paint(shade);
   const steps = b.isSmall ? 5 : 9;
   const start = Math.asin(Math.min(1, (sill - axle) / arch));
   const [from, to] = [(start * 180) / Math.PI, 180 - (start * 180) / Math.PI];
   const hole = arc([0, axle], arch, from, to, steps);
   const edge = hole[0]![0];
-  b.profile([[edge + 0.02, top], [back, top], [back, sill], ...hole.toReversed(), [edge + 0.02, sill]], half * 2, paint, look, 0.03);
+  b.profile([[edge + 0.02, top], [back, top], [back, sill], ...hole.toReversed(), [edge + 0.02, sill]], half * 2, paint, look, edges);
   if (!b.isSmall) {
     b.profile([...arc([0, axle], arch + 0.035, 6, 174, steps), ...arc([0, axle], arch - 0.03, 174, 6, steps)], half * 2 + 0.05, dark, plastic);
-    b.mirrored(() => {
+    if (hasSteps) b.mirrored(() => {
       for (const y of [sill + 0.06, (sill + top) / 2 + 0.02]) b.box([Math.max(0.12, -edge - back - 0.1), 0.05, 0.05], [(back - edge) / 2, y, half + 0.01], bright, chrome);
     });
   }

@@ -3,8 +3,8 @@ import type { PartId } from '../catalogue/parts';
 /** A picture or text on a vehicle. It is painted in the browser when the vehicle is shown, so no file is loaded. */
 export type Art =
   | { kind: 'sticker'; id: PartId }
-  /** `plate` is enamel, `lit` shines in the dark, `rubber` is for mudguards and `number` for number plates. */
-  | { kind: 'text'; text: string; style: 'plate' | 'lit' | 'rubber' | 'number'; colours?: [paper: string, ink: string] };
+  /** `plate` is enamel, `lit` shines in the dark, `rubber` is for mudguards, `number` for number plates and `bare` has no plate. */
+  | { kind: 'text'; text: string; style: 'plate' | 'lit' | 'rubber' | 'number' | 'bare'; colours?: [paper: string, ink: string] };
 
 const font = (size: number) => `700 ${size}px "Sofia Sans Semi Condensed Variable", "Arial Narrow", system-ui, sans-serif`;
 
@@ -19,11 +19,11 @@ function box(pen: Pen, x: number, y: number, w: number, h: number, r: number, co
 
 function drawText(pen: Pen, w: number, h: number, art: Extract<Art, { kind: 'text' }>): void {
   const styles = {
-    plate: ['#f7f1de', '#26313d', 0.12], lit: ['#fff6d8', '#7a1f14', 0.12], rubber: ['#e9edf0', '#1f262e', 0.08], number: ['#f3f6f8', '#1b2229', 0.12],
+    plate: ['#f7f1de', '#26313d', 0.12], lit: ['#fff6d8', '#7a1f14', 0.12], rubber: ['#e9edf0', '#1f262e', 0.08], number: ['#f3f6f8', '#1b2229', 0.12], bare: ['', '#ffffff', 0],
   } as const;
   const [paper, ink, corner] = styles[art.style];
   const [back, front] = art.colours ?? [paper, ink];
-  box(pen, 0, 0, w, h, h * corner, back);
+  if (art.style !== 'bare') box(pen, 0, 0, w, h, h * corner, back);
   if (art.style === 'plate' || art.style === 'lit') {
     pen.strokeStyle = front;
     pen.lineWidth = h * 0.045;

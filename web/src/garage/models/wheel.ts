@@ -12,32 +12,34 @@ interface Wheel {
   hub: 'out' | 'deep';
   style: PartId;
   tyres: CarePart;
+  /** Corners of the tyre. A trailer has many wheels, so its wheels have fewer. */
+  sides?: number;
 }
 
 const chrome: Look = { gloss: 0.9, metal: 0.8, rust: 0.4, dirt: 0.7 };
-const sides = 20;
+const normal = 20;
 
 /** Height of the axle, so that the flat lower side of the tyre stands on the ground. */
-export const axleHeight = (radius: number) => radius * Math.cos(Math.PI / sides);
+export const axleHeight = (radius: number, sides = normal) => radius * Math.cos(Math.PI / sides);
 
 /** The two wheels of an axle. */
-export function addWheels(b: Kit, { x, outer, radius: r, width: w, hub, style, tyres }: Wheel): void {
+export function addWheels(b: Kit, { x, outer, radius: r, width: w, hub, style, tyres, sides = normal }: Wheel): void {
   // The simple wheel has fewer corners, so its middle is lower.
-  const y = b.isSmall ? r * Math.cos(Math.PI / 10) : axleHeight(r);
+  const y = axleHeight(r, b.isSmall ? 10 : sides);
   b.mirrored(() => b.place([x, y, outer], {}, () => {
     const rim = r * 0.64;
     b.part(tyres, () => {
       const rubber: Look = { gloss: 0.12, dirt: 0.8 };
-      if (!b.isSmall) b.turned([[rim, -w], [r - 0.07, -w], [r, -w + 0.07]], [0, 0, 0], '#23272c', rubber, sides);
-      b.turned([[r, b.isSmall ? -w : -w + 0.07], [r, -0.07]], [0, 0, 0], '#25292e', { ...rubber, kind: 'tread' }, sides);
+      if (!b.isSmall) b.turned([[rim, -w], [r, -w + 0.05]], [0, 0, 0], '#23272c', rubber, sides);
+      b.turned([[r, b.isSmall ? -w : -w + 0.05], [r, -0.07]], [0, 0, 0], '#25292e', { ...rubber, kind: 'tread' }, sides);
       b.turned([[r, -0.07], [r - 0.07, 0], [rim + 0.05, 0.02], [rim, -0.005]], [0, 0, 0], '#23272c', rubber, sides);
-      if (w > 0.5) b.turned([[r + 0.004, -w / 2 - 0.045], [r + 0.004, -w / 2 + 0.045]], [0, 0, 0], '#0b0d10', { gloss: 0, dirt: 0.3 }, sides); // between two wheels
+      if (w > 0.5) b.turned([[r + 0.002, -w / 2 - 0.045], [r + 0.002, -w / 2 + 0.045]], [0, 0, 0], '#0b0d10', { gloss: 0, dirt: 0.3 }, sides); // between two wheels
     });
-    b.part('brakes', () => addRim(b, rim, hub, style));
+    b.part('brakes', () => addRim(b, rim, hub, style, sides));
   }));
 }
 
-function addRim(b: Kit, rim: number, hub: Wheel['hub'], style: PartId): void {
+function addRim(b: Kit, rim: number, hub: Wheel['hub'], style: PartId, sides: number): void {
   const colour = b.coat.rims;
   const painted: Look = { gloss: 0.45, rust: 1 };
   if (b.isSmall) {
@@ -62,7 +64,7 @@ function addRim(b: Kit, rim: number, hub: Wheel['hub'], style: PartId): void {
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       const at = (rim - 0.08 + 0.13) / 2 + 0.02;
-      b.rod(0.034, 0.02, [Math.cos(a) * at, Math.sin(a) * at, depth + 0.012], 'z', '#22272c', { dirt: 0.5 }, 6);
+      b.turned([[0.036, 0], [0, 0]], [Math.cos(a) * at, Math.sin(a) * at, depth + 0.022], '#1b2025', { dirt: 0.5 }, 6);
     }
   }
   const high = hub === 'deep' ? depth + 0.12 : 0.05;

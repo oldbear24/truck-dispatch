@@ -49,13 +49,13 @@ export function distanceFor(look: Look, box: Box, aspect: number): number {
   return distance;
 }
 
-/** Less than 1, because no vehicle fills the corners of its box. */
-const margin = 0.94;
+/** Room around the vehicle. There is less when it stands slanted, because it does not fill the corners of its box then. */
+const margin = ({ around }: Look) => 1.04 - 0.1 * Math.abs(Math.sin((around * Math.PI) / 90));
 
 /** Where the camera is and what it looks at. When it comes closer, it looks at `focus`, if there is one. */
 export function cameraFor(look: Look, box: Box, aspect: number, focus?: Vec | null): { at: Vec; target: Vec; distance: number } {
   const { out } = axes(look);
-  const distance = (distanceFor(look, box, aspect) * margin) / look.zoom;
+  const distance = (distanceFor(look, box, aspect) * margin(look)) / look.zoom;
   const middle = middleOf(box);
   const part = focus ? Math.min(1, (look.zoom - 1) / 0.6) : 0;
   const target = middle.map((v, i) => v + ((focus?.[i] ?? v) - v) * part) as Vec;
