@@ -501,7 +501,8 @@ take over.
 
 **In work:** booking the next load on branch `next-load` (server), and a sample of a more interactive interface with
 apps in windows on branch `sample-desktop`. The 3D sample of a truck and three yards is finished on branch
-`sample-3d` in `samples/yard3d`. The medium yard still needs 12 truck places, and nobody tried it on a real phone.
+`sample-3d` in `samples/yard3d`. The owner likes it, so its models are the base for the real 3D views. Before that,
+the medium yard needs 12 truck places, and somebody has to try it on a real phone.
 
 **Milestone 1, in this order:**
 
