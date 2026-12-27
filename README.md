@@ -55,8 +55,19 @@ update, because the database is only changed forwards.
 |---|---|---|
 | `VERSION` | `stable` | `stable` is the newest tested version. A number like `0.4.0` stays on that release. |
 | `GAME_SPEED` | `4` | Game hours per real hour. Fixed when the world is first created. |
-| `ADMIN` | empty | Your own username in the game, for the admin panel, which comes with one of the next versions. Sign up first. |
+| `ADMIN` | empty | Your own username in the game, for the admin panel. Sign up first. Several names are separated by commas. |
 | `MAP_REGION` | `central-europe-2` | Map images to use, see below. Add it by hand if you need it. |
+
+## Admin panel
+
+Whoever is named in `ADMIN` finds the panel in the game: players, money, trucks, freight, prices, news, the state of the
+server, and a log of everything that admins did.
+
+- A name counts only if its account exists when the server starts. If it does not, nobody can sign up with it. Take it
+  out of `ADMIN`, sign up, put it back and deploy again.
+- Whatever touches a player's money or account asks for your own password again.
+- The panel never shows the secret character of a city, and warns before pages that could give something away.
+- Trips on the road and booked loads keep their prices when you change them.
 
 ## Backups
 
@@ -79,8 +90,11 @@ On Coolify, use `docker exec` and `docker cp` with the names of the containers.
 
 ## Players
 
-Anyone who can open the page can start a company. Players sign in with a username and password, and there is
-no reset by email. To give a player a new password, run this on the server:
+Anyone who can open the page can start a company. Players sign in with a username and password. There is no reset
+by email, but every player gets a recovery code at sign-up and can set a new password with it. Players from older
+versions can create a code while they are signed in.
+
+An admin can also give a new password in the admin panel. If nobody can sign in, run this on the server:
 
     docker compose exec game /game -reset-password USERNAME
 
