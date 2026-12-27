@@ -26,11 +26,11 @@ type arrival struct {
 	trip    int64
 	at      time.Time
 	truck   int64
-	number  int
+	name    string // such as Božena
 	to      string
 	stands  string // city id, where the truck waits now. Empty if it does not.
 	where   string // the name of that city
-	goesTo  string // the city of the trip that it is on now
+	goesTo  string // the city of the trip that it is on now. Empty if it stays in this one.
 	late    bool
 	hasLoss bool // for a trip with freight. Empty ones always cost something, and the player knew.
 }
@@ -206,11 +206,11 @@ func heldReports(ctx context.Context, tx pgx.Tx, accounts []int64) (map[int64]re
 }
 
 // addArrivals reads the trips that a query lists as pairs of account and trip.
-// A truck that has finished several trips waits only after the last one.
+// A vehicle that has finished several trips waits only after the last one.
 func addArrivals(ctx context.Context, tx pgx.Tx, all map[int64]report, which string, args ...any) error {
 	rows, err := tx.Query(ctx, `WITH chosen (account, trip) AS (`+which+`)
-		SELECT x.account, t.id, t.arrives_at, k.id, k.number, c.name, coalesce(h.id, ''), coalesce(h.name, ''),
-			coalesce((SELECT g.name FROM trip n JOIN city g ON g.id = n.to_city WHERE n.truck_id = k.id AND n.state = 'active'), ''),
+		SELECT x.account, t.id, t.arrives_at, k.id, k.name, c.name, coalesce(h.id, ''), coalesce(h.name, ''),
+			coalesce((SELECT g.name FROM trip n JOIN city g ON g.id = n.to_city WHERE n.truck_id = k.id AND n.state = 'active' AND n.to_city <> t.to_city), ''),
 			coalesce(t.arrives_at > f.due_at, false),
 			f.id IS NOT NULL AND (SELECT coalesce(sum(e.amount), 0) < 0 FROM money_transaction m
 				JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.trip_id = t.id)
@@ -224,7 +224,7 @@ func addArrivals(ctx context.Context, tx pgx.Tx, all map[int64]report, which str
 	}
 	var account int64
 	var a arrival
-	_, err = pgx.ForEachRow(rows, []any{&account, &a.trip, &a.at, &a.truck, &a.number, &a.to, &a.stands, &a.where, &a.goesTo, &a.late, &a.hasLoss}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&account, &a.trip, &a.at, &a.truck, &a.name, &a.to, &a.stands, &a.where, &a.goesTo, &a.late, &a.hasLoss}, func() error {
 		r := all[account]
 		r.arrivals = append(r.arrivals, a)
 		all[account] = r

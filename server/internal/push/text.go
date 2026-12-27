@@ -1,6 +1,7 @@
 package push
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -45,7 +46,6 @@ func compose(o Settings, r report) (m message, urgent bool) {
 }
 
 func aboutArrival(o Settings, a arrival) message {
-	truck := fmt.Sprintf("Truck %d", a.number)
 	tag := "truck-" + strconv.FormatInt(a.truck, 10)
 	trouble := ""
 	if a.isTrouble() && o.Trouble {
@@ -66,13 +66,13 @@ func aboutArrival(o Settings, a arrival) message {
 	switch {
 	case a.isWaiting() && o.Waiting:
 		find := url.Values{"truck": {strconv.FormatInt(a.truck, 10)}, "from": {a.stands}}
-		return message{truck + " waits in " + a.where, join("It has no next load.", trouble), "/freight?" + find.Encode(), tag}
+		return message{a.name + " waits in " + a.where, join("It has no next load.", trouble), "/freight?" + find.Encode(), tag}
 	case a.isWaiting():
-		return message{truck + " has arrived in " + a.to, trouble, report, tag}
+		return message{a.name + " has arrived in " + a.to, trouble, report, tag}
 	case trouble != "":
-		return message{truck + " has arrived in " + a.to, join(trouble, next), report, tag}
+		return message{a.name + " has arrived in " + a.to, join(trouble, next), report, tag}
 	}
-	return message{truck + " has arrived in " + a.to, next, "/trucks/" + strconv.FormatInt(a.truck, 10), tag}
+	return message{a.name + " has arrived in " + a.to, next, "/trucks/" + strconv.FormatInt(a.truck, 10), tag}
 }
 
 func aboutNews(n notice) message {
@@ -85,12 +85,13 @@ func aboutNews(n notice) message {
 // summary is one message instead of many: after quiet hours, after downtime, and
 // when several things happen at once.
 func summary(o Settings, r report) message {
-	var waiting []int
+	var waiting []string
 	var city string
 	var moving, late, losses int
-	for _, a := range r.arrivals {
+	byVehicle := slices.SortedStableFunc(slices.Values(r.arrivals), func(a, b arrival) int { return cmp.Compare(a.truck, b.truck) })
+	for _, a := range byVehicle {
 		if a.isWaiting() && o.Waiting {
-			waiting, city = append(waiting, a.number), a.where
+			waiting, city = append(waiting, a.name), a.where
 		} else if !a.isWaiting() && o.Moving {
 			moving++
 		}
@@ -101,22 +102,17 @@ func summary(o Settings, r report) message {
 			losses++
 		}
 	}
-	slices.Sort(waiting)
-	var numbers []string
-	for _, n := range waiting {
-		numbers = append(numbers, strconv.Itoa(n))
-	}
 	var parts []string
-	switch n := len(numbers); {
+	switch n := len(waiting); {
 	case n == 1:
-		parts = append(parts, "Truck "+numbers[0]+" waits in "+city+".")
+		parts = append(parts, waiting[0]+" waits in "+city+".")
 	case n > 1 && n <= 4:
-		parts = append(parts, "Trucks "+strings.Join(numbers[:n-1], ", ")+" and "+numbers[n-1]+" wait for a load.")
+		parts = append(parts, strings.Join(waiting[:n-1], ", ")+" and "+waiting[n-1]+" wait for a load.")
 	case n > 4:
-		parts = append(parts, fmt.Sprintf("%d trucks wait for a load.", n))
+		parts = append(parts, fmt.Sprintf("%d vehicles wait for a load.", n))
 	}
 	if moving > 0 {
-		parts = append(parts, count(moving, "trip has ended and the truck goes on.", "trips have ended and the trucks go on."))
+		parts = append(parts, count(moving, "trip has ended and the next one has begun.", "trips have ended and the next ones have begun."))
 	}
 	if late > 0 {
 		parts = append(parts, count(late, "delivery was late.", "deliveries were late."))
@@ -127,7 +123,7 @@ func summary(o Settings, r report) message {
 	if len(r.news) > 0 {
 		parts = append(parts, "There is news from the game.")
 	}
-	title := "News from your trucks"
+	title := "News from the road"
 	if len(r.arrivals) == 0 {
 		title = "News in Truck Dispatch"
 	}

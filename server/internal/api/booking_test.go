@@ -112,7 +112,7 @@ func TestNextLoadAndReport(t *testing.T) {
 	if k := anna.trucks()[0]; k.CityID == nil || *k.CityID != "rostock" || *k.PlaceID != "rostock-marienehe" {
 		t.Errorf("truck = %+v, want it where the load went", k)
 	}
-	anna.want(200, fmt.Sprintf(`[{"id":2,"truckNumber":1,"truckType":"truck","truckName":"Božena","from":"kiel","to":"rostock","cargo":"steel","tonnes":24,"meters":2000,"departedAt":%d,"arrivedAt":%d,`+
+	anna.want(200, fmt.Sprintf(`[{"id":2,"truckNumber":1,"truckType":"truck","truckName":"Božena","from":"kiel","to":"rostock","fromPlace":"kiel-wellsee","toPlace":"rostock-marienehe","cargo":"steel","tonnes":24,"meters":2000,"departedAt":%d,"arrivedAt":%d,`+
 		`"income":123400,"profit":117660,"late":false},{"id":1,`, arrival, end), "GET", "/api/trips", nil)
 	bob.want(200, "[]", "GET", "/api/trips", nil)
 	bob.want(404, "not found", "GET", "/api/trips/2", nil)
@@ -124,7 +124,7 @@ func TestNextLoadAndReport(t *testing.T) {
 		t.Fatalf("report = %s, %v", text, err)
 	}
 	there, loaded, driven := start.Add(60*time.Minute).UnixMilli(), start.Add(75*time.Minute).UnixMilli(), start.Add(90*time.Minute).UnixMilli()
-	wantJSON(t, json.RawMessage(text), fmt.Sprintf(`{"id":2,"truckNumber":1,"truckType":"truck","truckName":"Božena","from":"kiel","to":"rostock","cargo":"steel","tonnes":24,"meters":2000,
+	wantJSON(t, json.RawMessage(text), fmt.Sprintf(`{"id":2,"truckNumber":1,"truckType":"truck","truckName":"Božena","from":"kiel","to":"rostock","fromPlace":"kiel-wellsee","toPlace":"rostock-marienehe","cargo":"steel","tonnes":24,"meters":2000,
 		"departedAt":%[1]d,"arrivedAt":%[5]d,"income":123400,"profit":117660,"late":false,"legs":%[7]s,
 		"segments":[{"kind":"drive","leg":0,"startsAt":%[1]d,"endsAt":%[2]d,"driveFrom":0,"driveTo":3600000},
 			{"kind":"load","leg":1,"startsAt":%[2]d,"endsAt":%[3]d,"driveFrom":0,"driveTo":0},

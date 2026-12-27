@@ -187,7 +187,7 @@ func (w *world) player(name string) *player {
 	token, _, err := w.accounts.SignUp(w.t.Context(), account.SignUp{Username: name, Password: password, Company: name + " Trans", HomeCity: "prague"}, name)
 	w.must(err)
 	p := &player{w: w, name: name, token: token}
-	w.must(w.db.QueryRow(w.t.Context(), `SELECT a.id, a.company_id, k.id FROM account a JOIN truck k ON k.company_id = a.company_id WHERE username = $1`,
+	w.must(w.db.QueryRow(w.t.Context(), `SELECT a.id, a.company_id, k.id FROM account a JOIN truck k ON k.company_id = a.company_id AND k.type = 'truck' WHERE username = $1`,
 		name).Scan(&p.account, &p.company, &p.truck))
 	return p
 }
@@ -230,8 +230,8 @@ func (p *player) change(change func(*Settings)) {
 // another adds a truck in the same place.
 func (p *player) another() int64 {
 	p.w.t.Helper()
-	return p.w.number(`INSERT INTO truck (company_id, number, city_id, place_id, hours, hours_at)
-		SELECT company_id, (SELECT max(number) + 1 FROM truck WHERE company_id = $2), city_id, place_id, hours, hours_at FROM truck WHERE id = $1 RETURNING id`, p.truck, p.company)
+	return p.w.number(`INSERT INTO truck (company_id, number, type, name, city_id, place_id, hours, hours_at)
+		SELECT company_id, n, type, 'Truck ' || n, city_id, place_id, hours, hours_at FROM truck, (SELECT max(number) + 1 AS n FROM truck WHERE company_id = $2) WHERE id = $1 RETURNING id`, p.truck, p.company)
 }
 
 func (w *world) newKey() string {
@@ -344,7 +344,7 @@ func TestPlayersChoose(t *testing.T) {
 
 	p.drive(p.truck, "berlin")
 	w.arrive()
-	d := w.want("Truck 1 waits in Berlin | It has no next load. | " + p.freightPanel("berlin"))[0]
+	d := w.want("Božena waits in Berlin | It has no next load. | " + p.freightPanel("berlin"))[0]
 	if d.endpoint != endpoint || d.header.Get("Urgency") != "high" || d.header.Get("TTL") != "21600" ||
 		d.header.Get("Content-Encoding") != "aes128gcm" {
 		t.Errorf("delivery = %+v", d)
@@ -362,7 +362,7 @@ func TestPlayersChoose(t *testing.T) {
 	p.change(func(o *Settings) { o.Waiting, o.Moving, o.Quiet = false, true, false })
 	p.book(p.truck, w.offer("kiel", "berlin", 200_000, 48*time.Hour))
 	w.arrive()
-	d = w.want("Truck 1 has arrived in Kiel | It goes on to Berlin. | /trucks/" + strconv.FormatInt(p.truck, 10))[0]
+	d = w.want("Božena has arrived in Kiel | It goes on to Berlin. | /trucks/" + strconv.FormatInt(p.truck, 10))[0]
 	if d.header.Get("Urgency") != "normal" {
 		t.Errorf("urgency = %q for a truck that needs nothing", d.header.Get("Urgency"))
 	}
@@ -375,18 +375,18 @@ func TestPlayersChoose(t *testing.T) {
 	w.want()
 	p.carry(p.truck, w.offer("prague", "berlin", 200_000, time.Hour))
 	w.arrive()
-	w.want("Truck 1 has arrived in Berlin | The delivery was late. | " + p.lastTrip())
+	w.want("Božena has arrived in Berlin | The delivery was late. | " + p.lastTrip())
 	p.carry(p.truck, w.offer("berlin", "prague", 100, 48*time.Hour))
 	w.arrive()
-	w.want("Truck 1 has arrived in Prague | The trip lost money. | " + p.lastTrip())
+	w.want("Božena has arrived in Prague | The trip lost money. | " + p.lastTrip())
 	p.change(func(o *Settings) { o.Waiting = true })
 	p.carry(p.truck, w.offer("prague", "berlin", 100, time.Hour))
 	w.arrive()
-	w.want("Truck 1 waits in Berlin | It has no next load. The delivery was late and lost money. | " + p.freightPanel("berlin"))
+	w.want("Božena waits in Berlin | It has no next load. The delivery was late and lost money. | " + p.freightPanel("berlin"))
 	p.change(func(o *Settings) { o.Trouble = false })
 	p.carry(p.truck, w.offer("berlin", "prague", 100, time.Hour))
 	w.arrive()
-	w.want("Truck 1 waits in Prague | It has no next load. | " + p.freightPanel("prague"))
+	w.want("Božena waits in Prague | It has no next load. | " + p.freightPanel("prague"))
 }
 
 func TestNewsFromTheAdmin(t *testing.T) {
@@ -443,7 +443,7 @@ func TestQuietNightAndOneSummary(t *testing.T) {
 	w.want()
 	w.push = w.server() // a restart in between
 	w.at("2027-01-05 07:00 +0100")
-	d := w.want("News from your trucks | Trucks 1, 2 and 3 wait for a load. 1 delivery was late. There is news from the game. | /")[0]
+	d := w.want("News from the road | Božena, Truck 3 and Truck 4 wait for a load. 1 delivery was late. There is news from the game. | /")[0]
 	if d.Tag != "summary" {
 		t.Errorf("tag = %q", d.Tag)
 	}
@@ -456,7 +456,7 @@ func TestQuietNightAndOneSummary(t *testing.T) {
 	far.change(func(o *Settings) { o.TimeZone = "America/New_York" })
 	far.drive(far.truck, "berlin")
 	w.arrive()
-	w.want("Truck 1 waits in Berlin | It has no next load. | " + far.freightPanel("berlin"))
+	w.want("Božena waits in Berlin | It has no next load. | " + far.freightPanel("berlin"))
 }
 
 func TestNothingInTheMorning(t *testing.T) {
@@ -519,8 +519,8 @@ func TestOneMessageAfterDowntime(t *testing.T) {
 	if looks < 10 {
 		t.Errorf("only %d looks, so this proves nothing", looks)
 	}
-	w.want("News from your trucks | Trucks 1 and 2 wait for a load. 1 trip has ended and the truck goes on. 1 delivery was late. | /",
-		"Truck 1 waits in Berlin | It has no next load. | "+single.freightPanel("berlin"))
+	w.want("News from the road | Božena and Truck 3 wait for a load. 1 trip has ended and the next one has begun. 1 delivery was late. | /",
+		"Božena waits in Berlin | It has no next load. | "+single.freightPanel("berlin"))
 }
 
 func TestDevicesEndWithTheirSession(t *testing.T) {
@@ -774,7 +774,7 @@ func TestTwoWorkersAndACrash(t *testing.T) {
 	all.Wait()
 	var want []string
 	for _, p := range players {
-		want = append(want, "Truck 1 waits in Berlin | It has no next load. | "+p.freightPanel("berlin"))
+		want = append(want, "Božena waits in Berlin | It has no next load. | "+p.freightPanel("berlin"))
 	}
 	w.want(want...)
 
