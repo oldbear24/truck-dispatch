@@ -13,7 +13,9 @@ COPY server/go.mod server/go.sum ./
 RUN go mod download
 COPY server/ ./
 ARG TARGETOS TARGETARCH
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /game ./cmd/game
+# Shown in the admin panel. Only releases have one.
+ARG VERSION=
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /game ./cmd/game
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=server /game /game
