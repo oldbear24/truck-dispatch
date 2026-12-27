@@ -367,7 +367,9 @@ password again. Passwords are never shown.
   and the weather are right, and a motorway sign shows the next city. It is not the real landscape.
 - **A small story:** the player's grandfather leaves an old truck, an old van and a box of letters. Letters tell about
   an old friend, a lost truck in a barn or a customer who still owes a favour. The story teaches the game instead of a
-  tutorial, and starts with the training trip.
+  tutorial, and starts with the training trip. Grandfather is warm and a bit funny, loved his trucks and laughs about
+  his mistakes. His letters are short and in simple English. Together they lead to one small secret, which the plan does
+  not tell, because the owner wants to find it out too.
 - **Postcards:** the first time a truck reaches a city, its driver sends a low-poly postcard of it. The Notebook keeps
   the collection.
 - **Own road map:** every road that the company's trucks have driven lights up, with a percentage per region.
