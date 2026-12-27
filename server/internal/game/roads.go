@@ -173,6 +173,8 @@ type roadPlan struct {
 	cities   []string // in the order in which their markets open
 	known    map[way]bool
 	open     map[string]bool // cities that have all offers
+	starts   map[string]bool // places from which a road for vans is known
+	stocked  map[string]bool // cities with enough small loads
 	queue    []way
 	failures map[way]int
 	learned  int
@@ -185,9 +187,13 @@ func (g *Game) newRoadPlan(ctx context.Context) (*roadPlan, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &roadPlan{g: g, known: map[way]bool{}, open: map[string]bool{}, failures: map[way]int{}}
+	p := &roadPlan{g: g, known: map[way]bool{}, open: map[string]bool{}, starts: map[string]bool{}, stocked: map[string]bool{}, failures: map[way]int{}}
 	var w way
-	if _, err := pgx.ForEachRow(rows, []any{&w.from, &w.to, &w.class}, func() error { p.known[w] = true; return nil }); err != nil {
+	if _, err := pgx.ForEachRow(rows, []any{&w.from, &w.to, &w.class}, func() error {
+		p.known[w] = true
+		p.starts[w.from] = p.starts[w.from] || w.class == routing.Van35
+		return nil
+	}); err != nil {
 		return nil, err
 	}
 	for city := range g.atlas {
@@ -292,7 +298,8 @@ func (p *roadPlan) step(ctx context.Context) (bool, error) {
 	}
 	w := p.queue[0]
 	p.queue = p.queue[1:]
-	switch _, err := p.g.road(ctx, w); {
+	_, err := p.g.road(ctx, w)
+	switch {
 	case errors.Is(err, routing.ErrNoRoute):
 		p.queue = nil // another road has to serve the same cargo
 		return true, nil
@@ -305,7 +312,12 @@ func (p *roadPlan) step(ctx context.Context) (bool, error) {
 	p.learned++
 	city := p.g.atlas.cityOf(w.from)
 	if w.class == routing.Van35 {
-		return true, p.g.stockErrands(ctx, city)
+		if p.starts[w.from] && p.stocked[city] {
+			return true, nil // it only brings variety
+		}
+		p.starts[w.from] = true
+		p.stocked[city], err = p.g.stockErrands(ctx, city)
+		return true, err
 	}
 	if w.to == p.g.atlas[city].customer() {
 		return true, p.g.offerTrainings(ctx)

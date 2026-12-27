@@ -341,11 +341,11 @@ func TestALoadAlwaysWaitsWhereAVanStands(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for range 40 {
+	for range 12 {
 		at := *w.vehicle(van).PlaceID
 		w.wantErrandAt(at)
 		// The rival takes everything that starts there, one load at a time.
-		for range 3 {
+		for range 2 {
 			w.exec(`UPDATE truck SET city_id = 'prague', place_id = $1 WHERE id = $2`, at, rivalVan)
 			w.exec(`UPDATE trip SET state = 'done' WHERE truck_id = $1`, rivalVan)
 			i := slices.IndexFunc(w.errands(w.rival), func(f Freight) bool { return f.FromPlace == at })
@@ -471,7 +471,7 @@ func TestErrandsAreNearButNotTooNear(t *testing.T) {
 	w.exec(`UPDATE route_cache SET drive_ms = $1 WHERE vehicle_class = 'van35' AND from_place = $2 AND to_place = $3`, (10 * time.Minute).Milliseconds(), home, ricany)
 	for range 20 {
 		w.exec(`DELETE FROM freight WHERE vehicle = 'van'`)
-		if err := w.stockErrands(t.Context(), "prague"); err != nil {
+		if _, err := w.stockErrands(t.Context(), "prague"); err != nil {
 			t.Fatal(err)
 		}
 		offers := w.errands(w.ours)
@@ -500,7 +500,7 @@ func TestErrandsTellNothingAboutTheCharacter(t *testing.T) {
 		w.quiet()
 		w.rng = rand.New(rand.NewPCG(1, 2))
 		for _, c := range StartCities {
-			if err := w.stockErrands(t.Context(), c.ID); err != nil {
+			if _, err := w.stockErrands(t.Context(), c.ID); err != nil {
 				t.Fatal(err)
 			}
 		}

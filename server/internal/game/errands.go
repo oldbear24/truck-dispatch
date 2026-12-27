@@ -12,7 +12,7 @@ import (
 )
 
 // Errands are the small loads for vans. They stay in and around one city, they
-// are the same in every city, and nothing about them follows from its secret
+// are alike in every city, and nothing about them follows from its secret
 // character.
 
 // vanWays lists the roads in and around a city that a van needs: from every
@@ -44,14 +44,19 @@ func (g *Game) findErrandRoad(ctx context.Context, city string) error {
 }
 
 // stockErrands puts small loads on the market of a city when a new road for vans
-// is known.
-func (g *Game) stockErrands(ctx context.Context, city string) error {
-	return pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
+// is known. It reports whether there are as many as usual now.
+func (g *Game) stockErrands(ctx context.Context, city string) (full bool, err error) {
+	err = pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
 		if err := lockMarket(ctx, tx, city); err != nil {
 			return err
 		}
-		return g.offerErrands(ctx, tx, city, g.now(), sim.Errands)
+		if err := g.offerErrands(ctx, tx, city, g.now(), sim.Errands); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT count(*) >= $2 FROM freight WHERE from_city = $1 AND vehicle = 'van' AND company_id IS NULL AND expires_at > $3`,
+			city, sim.Errands, g.now()).Scan(&full)
 	})
+	return full, err
 }
 
 // welcomeVan makes sure that a load waits where a van is going, so that the
