@@ -288,6 +288,8 @@ something goes wrong. The game must be fun for a small group, and also for one p
 
 ### 4.8 Seasons are milestones
 
+If the game year becomes shorter (4.10), these three-month seasons are called chapters, and a chapter has three game years.
+
 - **Nothing is wiped.** Companies keep their money, trucks, drivers, yards and knowledge for good.
 - A season lasts three real months. At 4x that is one game year with every time of the year in it. It is a chapter
   with goals and an end, and then the next one begins.
@@ -336,8 +338,20 @@ opens in Magdeburg and many good loads start there. So there is always something
 
 ### 4.10 The world around the companies
 
-- **Time of the year:** freight and weather follow the game year, such as drinks in summer, harvest in autumn,
-  parcels before Christmas and snow in winter.
+- **Weather and time of the year** follow a short game year and change demand, prices, roads and events (decided).
+  Proposed: one real week is one time of the year with 28 game days, so four weeks are a whole game year, which is
+  shown instead of a real date.
+
+  | | Weather | Wanted freight | What can happen |
+  |---|---|---|---|
+  | Spring | Rain, floods, fog | Building material, timber, plants | Flooded roads, building sites |
+  | Summer | Heat, thunderstorms | Drinks, cooled food, holiday parcels | Burst tyres, holiday traffic |
+  | Autumn | Storm, fog, first frost | Grain, potatoes, furniture | Trees on the road, harvest rush |
+  | Winter | Snow, ice, short days | Salt, heating material, Christmas parcels | Closed mountain roads, dead batteries |
+
+  Weather differs by region and is the same for all players. A forecast covers two days, and the second day is less
+  certain. The server must not tell the browser more than the forecast. Players get ready with winter tyres or a check of
+  the cooling. City characters stay secret, but the time of the year shifts what a city sends and needs.
 - **The yard lives through the year:** leaves in autumn, snow in winter, lights on the trucks at Christmas and fireworks
   at New Year. The dog leaves tracks in the snow.
 - **Shared events:** all companies work on one goal, for example sand for a flooded region. Everyone who helps gets
@@ -546,7 +560,7 @@ project the credit is still required. Get the rest checked if the game ever beco
 
 ## 9. Open questions
 
-None at the moment.
+1. Weather (4.10): is one real week for each time of the year right?
 
 ## 10. Where things stand
 
@@ -574,11 +588,13 @@ with apps in windows, map `central-europe-2`).
 4. City characters, hidden markets and the notebook (4.5).
 5. Places to load and unload in every city (4.1), and the van with short trips between them and around the city (4.2).
    With the van also the training trip, the recovery code (4.9) and the start of the story (4.12).
-6. Trucks and drivers, with job interviews and own decoration: trucks can be bought or leased, so that a second truck is possible within about two days.
-   Drivers are hired separately and the player chooses who drives which truck. A driver has a name, a wage and a
-   home city. Skills and morale come in milestone 3.
-7. Installable app, phone notifications, the week as a film, the summary after an absence, and first goals for new players.
-8. Admin panel, first part: players, money, freight, news and server state. Each later feature adds its own controls.
+6. Admin panel, first part: players, money, freight, prices, news and server state. Each later feature adds its own
+   controls. The owner asked for it early.
+7. Trucks and drivers, with job interviews and own decoration: trucks can be bought or leased, so that a second truck is
+   possible within about two days. Drivers are hired separately and the player chooses who drives which truck. A driver
+   has a name, a wage and a home city. Skills and morale come in milestone 3.
+8. Installable app, phone notifications, the week as a film, the summary after an absence, and first goals for new
+   players.
 9. About 60 cities, and automated test companies that check the balance.
 
 **How to release:** the owner allows pre-releases without asking, but not anything that deletes player data. The
