@@ -1,0 +1,249 @@
+import {
+  AmbientLight, DirectionalLight, Fog, HemisphereLight, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, PointLight, Scene, Vector3, WebGLRenderer,
+} from 'three';
+import { sharpness } from '../device';
+import { cameraAt, type Frame, lens, type Size, target } from '../framing';
+import { idle } from '../idle';
+import { isNewLight, type Light } from '../light';
+import { freeShapes } from '../models/kit';
+import { freeMaterials, setLamps } from '../models/materials';
+import { createTown } from '../models/town';
+import { createYard } from '../models/yard';
+import type { Places } from '../places';
+import { yard } from '../plan';
+import { createSky } from './sky';
+import { Trucks } from './trucks';
+
+/** Everything that decides how the yard looks. */
+export interface Picture { size: Size; frame: Frame; light: Light; places: Places }
+
+interface Options {
+  level: 'full' | 'light';
+  /** Without driving trucks. */
+  isCalm: boolean;
+  picture: Picture;
+  onParked: (places: Places) => void;
+  onLost: () => void;
+}
+
+/** Radius around the yard that gets shadows. */
+const shadows = 46;
+/** Pictures per second while a truck drives. */
+const rate = 30;
+
+/** The yard in 3D. It draws only when something has changed. */
+export class YardScene {
+  private renderer: WebGLRenderer;
+  private scene = new Scene();
+  private camera = new PerspectiveCamera(lens, 1, 4, 1300);
+  private sun = new DirectionalLight();
+  private soft = new HemisphereLight();
+  /** Light from all sides, instead of real reflections, which take long to prepare and hardly show from up here. */
+  private room = new AmbientLight('#c4cfdc');
+  private lamps = yard.lights.map(({ x, z }) => {
+    const lamp = new PointLight('#ffdba6', 0, 60);
+    lamp.position.set(x, 8, z);
+    return lamp;
+  });
+  private sky = createSky();
+  private fog = new Fog('#000');
+  private trucks: Trucks;
+  private level: 'full' | 'light';
+  private size: Size = { width: 0, height: 0 };
+  private frame?: Frame;
+  private light?: Light;
+  private isResting = false;
+  private pending = 0;
+  private last = 0;
+
+  /** Throws when the browser has no WebGL. Everything that takes time is done in small steps, so that the page can work in between. */
+  static async open(host: HTMLElement, options: Options, isGone: () => boolean): Promise<YardScene | null> {
+    const yardScene = new YardScene(host, options);
+    const { scene, renderer, camera, trucks } = yardScene;
+    const steps = [
+      () => scene.add(createTown()),
+      () => scene.add(createYard()),
+      () => scene.add(trucks.build()),
+      () => yardScene.set(options.picture, false),
+      () => renderer.compileAsync(scene, camera),
+    ];
+    try {
+      for (const step of steps) {
+        await idle(300);
+        if (isGone()) break;
+        await step();
+      }
+    } catch (e) {
+      yardScene.dispose();
+      throw e;
+    }
+    if (!isGone()) return yardScene;
+    yardScene.dispose();
+    return null;
+  }
+
+  private constructor(host: HTMLElement, private options: Options) {
+    this.level = options.level;
+    this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
+    this.renderer.toneMapping = NeutralToneMapping;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.domElement.addEventListener('webglcontextlost', options.onLost);
+    host.append(this.renderer.domElement);
+    this.trucks = new Trucks(options.onParked);
+
+    const { sun } = this;
+    sun.castShadow = true;
+    sun.shadow.mapSize.setScalar(options.level === 'full' ? 2048 : 1024);
+    sun.shadow.normalBias = 0.05;
+    sun.shadow.bias = -0.0005;
+    const { camera } = sun.shadow;
+    camera.left = camera.bottom = -shadows;
+    camera.right = camera.top = shadows;
+    camera.near = 1;
+    camera.far = 160 + shadows;
+    sun.target.position.set(...target);
+    this.scene.fog = this.fog;
+    this.scene.add(this.sky.mesh, sun, sun.target, this.soft, this.room, ...this.lamps);
+  }
+
+  /** Shows a picture. Trucks drive to new places if they are allowed to and somebody sees them. */
+  show(picture: Picture): void {
+    const isChanged = this.set(picture, !this.isResting && !this.options.isCalm && this.level === 'full');
+    if (isChanged || this.isResting) this.redraw();
+    this.isResting = false;
+  }
+
+  /** Draws nothing until the next call of show. */
+  rest(): void {
+    if (this.isResting) return;
+    this.isResting = true;
+    cancelAnimationFrame(this.pending);
+    this.pending = 0;
+    this.trucks.settle();
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  /** A simpler picture for a slower device. */
+  simplify(): void {
+    this.level = 'light';
+    this.sun.shadow.mapSize.setScalar(1024);
+    this.sun.shadow.dispose();
+    this.sun.shadow.map = null;
+    this.resize(this.size);
+  }
+
+  /** Draws some pictures with new shadows and returns how many milliseconds each one took until the graphics card was done. */
+  async measure(count: number): Promise<number[]> {
+    const times: number[] = [];
+    for (let i = 0; i < count; i++) {
+      const start = performance.now();
+      this.renderer.shadowMap.needsUpdate = true;
+      this.draw();
+      await this.finish();
+      times.push(performance.now() - start);
+      await idle(300);
+    }
+    return times.slice(1); // the first one also moves all models to the graphics card
+  }
+
+  dispose(): void {
+    cancelAnimationFrame(this.pending);
+    const { domElement } = this.renderer;
+    domElement.removeEventListener('webglcontextlost', this.options.onLost);
+    domElement.remove();
+    freeShapes(this.scene);
+    this.trucks.dispose();
+    this.sky.mesh.material.dispose();
+    this.sun.dispose();
+    freeMaterials();
+    this.renderer.dispose();
+    if (!this.renderer.getContext().isContextLost()) this.renderer.forceContextLoss();
+  }
+
+  /** Returns true when a new picture is needed. */
+  private set({ size, frame, light, places }: Picture, mayDrive: boolean): boolean {
+    let isChanged = false;
+    if (size.width !== this.size.width || size.height !== this.size.height) {
+      this.resize(size);
+      isChanged = true;
+    }
+    if (isChanged || frame !== this.frame) {
+      this.frame = frame;
+      const { camera } = this;
+      camera.position.set(...cameraAt(frame));
+      camera.lookAt(...target);
+      camera.aspect = size.width / size.height;
+      // The houses behind the yard stay clear, however far away the camera is.
+      this.fog.near = frame.distance + 40;
+      this.fog.far = frame.distance + 260;
+      camera.setViewOffset(size.width, size.height, -frame.shift[0], -frame.shift[1], size.width, size.height);
+      isChanged = true;
+    }
+    if (!this.light || isNewLight(this.light, light)) {
+      this.shine(light);
+      isChanged = this.renderer.shadowMap.needsUpdate = true;
+    }
+    if (this.trucks.setPlaces(places, mayDrive)) isChanged = this.renderer.shadowMap.needsUpdate = true;
+    return isChanged;
+  }
+
+  private resize(size: Size): void {
+    this.size = size;
+    this.renderer.setPixelRatio(sharpness(size, devicePixelRatio, this.level));
+    this.renderer.setSize(size.width, size.height);
+  }
+
+  private shine(light: Light): void {
+    this.light = light;
+    const { sun, soft, sky, fog } = this;
+    sun.position.set(...light.from).multiplyScalar(80 + shadows / 2).add(new Vector3(...target));
+    sun.color.setRGB(...light.sun, 'srgb');
+    sun.intensity = light.sunPower;
+    soft.color.setRGB(...light.above, 'srgb');
+    soft.groundColor.setRGB(...light.below, 'srgb');
+    soft.intensity = light.softPower;
+    this.room.intensity = 0.33 + 1.45 * (1 - light.lamps);
+    sky.paint(light);
+    fog.color.setRGB(...light.horizon, 'srgb');
+    for (const lamp of this.lamps) lamp.intensity = 210 * light.lamps;
+    setLamps(light.lamps);
+  }
+
+  private redraw(): void {
+    this.pending ||= requestAnimationFrame(this.step);
+  }
+
+  private step = (now: number) => {
+    this.pending = 0;
+    if (this.trucks.isMoving) {
+      const seconds = (now - this.last) / 1000;
+      if (seconds < 0.9 / rate) return this.redraw();
+      this.last = now;
+      this.trucks.drive(Math.min(seconds, 2 / rate));
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+    this.draw();
+    if (this.trucks.isMoving) this.redraw();
+  };
+
+  private draw(): void {
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Waits until the graphics card has drawn everything, without holding up the page. */
+  private finish(): Promise<void> {
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!;
+    gl.flush();
+    return new Promise((done) => {
+      const look = () => {
+        if (!gl.isContextLost() && gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED) return void setTimeout(look, 1);
+        gl.deleteSync(sync);
+        done();
+      };
+      look();
+    });
+  }
+}

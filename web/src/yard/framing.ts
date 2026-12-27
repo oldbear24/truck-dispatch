@@ -1,0 +1,114 @@
+import { type Place, truckSize, yard } from './plan';
+
+// The camera as plain numbers, so that trucks can be found on the screen without three.js.
+
+/** A part of the screen in pixels from the top left corner of the yard. */
+export interface Free { left: number; top: number; right: number; bottom: number }
+export interface Size { width: number; height: number }
+export type Spot = [x: number, y: number];
+type Vec = [x: number, y: number, z: number];
+
+export interface Frame {
+  /** Direction of the camera: degrees around the yard, and above the ground. */
+  around: number;
+  above: number;
+  /** Metres from the yard. */
+  distance: number;
+  /** Moves the picture on the screen, in pixels, so that the yard is in the free part. */
+  shift: Spot;
+}
+
+/** How far the player has turned the view, in degrees. */
+export interface Turn { around: number; above: number }
+
+/** The opening of the camera from top to bottom, in degrees. */
+export const lens = 32;
+/** The point that the camera looks at. */
+export const target: Vec = [0, 1.5, 2.5];
+const limit = { around: 24, down: -7, up: 14 };
+const [nearest, farthest] = [38, 320];
+
+const { half } = yard;
+/** What has to be in the free part: the corners of the wall, with the lamps behind it. */
+const corners: Vec[] = [[-half.x, 0, half.z], [half.x, 0, half.z], [-half.x, 5, -half.z], [half.x, 5, -half.z]];
+
+const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(n, high));
+const radians = (degrees: number) => (degrees * Math.PI) / 180;
+
+export const limitTurn = ({ around, above }: Turn): Turn => ({
+  around: clamp(around, -limit.around, limit.around), above: clamp(above, limit.down, limit.up),
+});
+
+export const turned = (frame: Frame, turn: Turn): Frame => ({ ...frame, around: frame.around + turn.around, above: frame.above + turn.above });
+
+/** Where the camera stands. */
+export function cameraAt({ around, above, distance }: Frame): Vec {
+  const [a, h] = [radians(around), radians(above)];
+  return [target[0] + Math.cos(a) * Math.cos(h) * distance, target[1] + Math.sin(h) * distance, target[2] + Math.sin(a) * Math.cos(h) * distance];
+}
+
+/** The place of a point on the screen. */
+export function project(frame: Frame, { width, height }: Size, [x, y, z]: Vec): Spot {
+  const [a, h] = [radians(frame.around), radians(frame.above)];
+  const at = cameraAt(frame);
+  const [dx, dy, dz] = [x - at[0], y - at[1], z - at[2]];
+  // The camera looks along `ahead`, and `right` and `up` are the axes of the screen.
+  const ahead = [-Math.cos(a) * Math.cos(h), -Math.sin(h), -Math.sin(a) * Math.cos(h)] as const;
+  const right = [Math.sin(a), 0, -Math.cos(a)] as const;
+  const up = [-Math.cos(a) * Math.sin(h), Math.cos(h), -Math.sin(a) * Math.sin(h)] as const;
+  const along = (axis: readonly [number, number, number]) => dx * axis[0] + dy * axis[1] + dz * axis[2];
+  const scale = height / 2 / Math.tan(radians(lens / 2)) / along(ahead);
+  return [width / 2 + frame.shift[0] + along(right) * scale, height / 2 + frame.shift[1] - along(up) * scale];
+}
+
+function boxOf(spots: Spot[]) {
+  const [xs, ys] = [spots.map((s) => s[0]), spots.map((s) => s[1])];
+  return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
+}
+
+/** Brings the whole yard into the free part of the screen, as large as it fits. */
+export function frameFor(size: Size, free: Free): Frame {
+  const [width, height] = [free.right - free.left, free.bottom - free.top];
+  // On a narrow screen the camera looks along the yard, which is wider than deep.
+  const narrow = clamp((1.5 - width / height) / 0.9, 0, 1);
+  const frame: Frame = { around: 116 + narrow * 34, above: 33 + narrow * 7, distance: farthest, shift: [0, 0] };
+  let [low, high] = [nearest, farthest];
+  for (let i = 0; i < 20; i++) {
+    const distance = (low + high) / 2;
+    const box = boxOf(corners.map((c) => project({ ...frame, distance }, size, c)));
+    if (box.right - box.left <= width * 0.96 && box.bottom - box.top <= height * 0.86) high = distance;
+    else low = distance;
+  }
+  frame.distance = high;
+  const box = boxOf(corners.map((c) => project(frame, size, c)));
+  frame.shift = [(free.left + free.right - box.left - box.right) / 2, (free.top + free.bottom - box.top - box.bottom) / 2];
+  return frame;
+}
+
+/** The outline of a parked truck on the screen, and the point above it for its name. */
+export function truckOutline(frame: Frame, size: Size, { x, z, turn }: Place): { outline: Spot[]; name: Spot } {
+  const [cos, sin] = [Math.cos(radians(turn)), Math.sin(radians(turn))];
+  const spots = [-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [0, truckSize.y].map((y) => {
+    const [along, across] = [a * truckSize.x, b * truckSize.z];
+    return project(frame, size, [x + along * cos + across * sin, y, z - along * sin + across * cos]);
+  })));
+  return { outline: around(spots), name: project(frame, size, [x, truckSize.y, z]) };
+}
+
+/** The smallest outline without dents around some points. */
+function around(spots: Spot[]): Spot[] {
+  const sorted = spots.toSorted((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const half = (list: Spot[]) => {
+    const line: Spot[] = [];
+    for (const p of list) {
+      while (line.length > 1) {
+        const [a, b] = [line.at(-2)!, line.at(-1)!];
+        if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 0) break;
+        line.pop();
+      }
+      line.push(p);
+    }
+    return line.slice(0, -1);
+  };
+  return [...half(sorted), ...half(sorted.toReversed())];
+}
