@@ -48,7 +48,7 @@ No `.env` file is needed. Coolify generates the database password and shows all 
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `VERSION` | `0.3.0` | Image version. Change it to update the game. |
+| `VERSION` | `0.4.0` | Image version. Change it to update the game. |
 | `GAME_SPEED` | `4` | Game hours per real hour. Fixed when the world is first created. |
 | `MAP_REGION` | `central-europe-2` | Map images to use, see below. Add it by hand if you need it. |
 
