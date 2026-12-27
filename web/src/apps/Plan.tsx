@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { type Freight, type Order, Refused, type Truck, bookNext, getQuote, newKey, sendTruck } from '../api';
 import { useCityName } from '../cities';
 import { type Fit, canTake, fitOf } from '../fleet';
-import { clock, duration, exactMoney, kilometres, money } from '../format';
+import { clock, duration, kilometres, money, perKm } from '../format';
 import { cargoName, payPerKm, warnings } from '../freight';
 import { useLoaded } from '../hooks/useLoaded';
+import type { Notes } from '../notebook';
 import { fitText } from '../text';
 import { TruckSign } from '../TruckSign';
 import { Breakdown, Due, resultName } from './Money';
+import { Seen } from './Notebook';
 import { Tachograph } from './Tachograph';
 
 export interface Planned { order: Order; truckId: number }
@@ -18,6 +20,8 @@ interface Props {
   order: Order;
   truck: Truck;
   fleet: Truck[];
+  /** Null until they are loaded. */
+  notes: Notes | null;
   /** False when the offer is no longer on the market. */
   isOpen: boolean;
   /** Offers from the same city to the same place, for a truck that would drive empty. */
@@ -36,7 +40,7 @@ interface Props {
 
 /** Everything about one trip before the truck leaves. */
 export function Plan(props: Props) {
-  const { order, truck, fleet, onPlan, onOtherFreight, onShowTrucks } = props;
+  const { order, truck, fleet, notes, onPlan, onOtherFreight, onShowTrucks } = props;
   const cityName = useCityName();
   const freight = 'freight' in order ? order.freight : null;
   const [isSending, setIsSending] = useState(false);
@@ -46,11 +50,12 @@ export function Plan(props: Props) {
   const { fits, isOpen } = latest.current;
   const fit = fits.get(truck.id) ?? fitOf(truck, order);
   const from = freight?.from ?? truck.cityId;
+  const to = 'freight' in order ? order.freight.to : order.to;
 
   return (
     <>
       <div className="sign">
-        <h3>{cityName(freight ? freight.to : (order as { to: string }).to)}</h3>
+        <h3>{cityName(to)}</h3>
         {freight && <p className="distance">{kilometres(freight.meters)}</p>}
         <p className="detail">{[from && `from ${cityName(from)}`, !freight && 'without a load'].filter(Boolean).join(', ')}</p>
       </div>
@@ -61,6 +66,7 @@ export function Plan(props: Props) {
         </div>
       ) : (
         <>
+          {notes && <Seen city={to} notes={notes} />}
           <fieldset className="choose-truck">
             <legend>Truck</legend>
             {fleet.map((t) => (
@@ -147,7 +153,7 @@ function Trip({ order, truck, freight, fit, paid, speed, isSending, onSending, o
           <h3>Or get paid for the same trip</h3>
           {paid.map((f) => (
             <button key={f.id} type="button" className="plain" onClick={() => onPlan({ order: { freight: f }, truckId: truck.id })}>
-              {cargoName(f.cargo)}, {f.tonnes} t: {money(f.reward)}, {exactMoney(payPerKm(f))}/km
+              {cargoName(f.cargo)}, {f.tonnes} t: {money(f.reward)}, {perKm(payPerKm(f))}
             </button>
           ))}
         </div>

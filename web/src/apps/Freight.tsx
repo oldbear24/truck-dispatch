@@ -1,13 +1,15 @@
-import { type FocusEvent, type PointerEvent, useEffect, useId, useRef, useState } from 'react';
+import { type PointerEvent, useEffect, useId, useRef, useState } from 'react';
 import type { City, Freight as Offer, Truck } from '../api';
 import { useCityName } from '../cities';
 import { Icon } from '../desk/Icon';
 import { placeOf } from '../fleet';
-import { clock, duration, exactMoney, kilometres, money, plural } from '../format';
+import { clock, kilometres, money, perKm, plural } from '../format';
 import { type Sorting, cargoName, payPerKm, sortFreight } from '../freight';
-import type { Look } from '../hooks/useLight';
+import { type Look, byKeyboard, lights } from '../hooks/useLight';
 import type { Market } from '../hooks/useMarket';
+import { type Notes, shortNote } from '../notebook';
 import { TruckSign } from '../TruckSign';
+import { Seen } from './Notebook';
 import { Trouble } from './Trouble';
 
 /** All cities that the player can see, or one city. */
@@ -15,10 +17,10 @@ export type Place = 'all' | (string & {});
 
 interface Props {
   market: Market;
+  /** Null until they are loaded. */
+  notes: Notes | null;
   cities: City[];
   fleet: Truck[];
-  /** Game hours per real hour. */
-  speed: number;
   place: Place;
   onPlace: (p: Place) => void;
   /** The offer whose plan is open. */
@@ -31,7 +33,7 @@ interface Props {
 }
 
 /** The motorway distance boards of the cities where the player has a truck, or soon will. */
-export function Freight({ market, cities, fleet, speed, place, onPlace, planned, onLight, onOpen, onCarry, onDriveEmpty }: Props) {
+export function Freight({ market, notes, cities, fleet, place, onPlace, planned, onLight, onOpen, onCarry, onDriveEmpty }: Props) {
   const cityName = useCityName();
   const [sorting, setSorting] = useState<Sorting>('perKm');
   // The lists stand still while the player points at them, so that nothing slips away.
@@ -64,7 +66,7 @@ export function Freight({ market, cities, fleet, speed, place, onPlace, planned,
         </label>
       </div>
       {market.error && <Trouble what="The freight" isOld={market.byCity.size > 0} error={market.error} onRetry={market.reload} />}
-      {place !== 'all' && shown.length === 0 && fleet.length > 0 && <Unseen city={place} fleet={fleet} onDriveEmpty={onDriveEmpty} />}
+      {place !== 'all' && shown.length === 0 && fleet.length > 0 && <Unseen city={place} notes={notes} fleet={fleet} onDriveEmpty={onDriveEmpty} />}
       {shown.length > 0 && (
         <div onPointerEnter={() => setIsHeld(true)} onPointerLeave={() => setIsHeld(false)} onFocus={(e) => setIsHeld(byKeyboard(e))} onBlur={() => setIsHeld(false)}>
           <p className="hint">Choose a load to plan the trip, or drag it onto a truck.</p>
@@ -80,7 +82,7 @@ export function Freight({ market, cities, fleet, speed, place, onPlace, planned,
                   ))}
                 </header>
                 {!offers && !market.error && <p className="hint" role="status">Looking for freight…</p>}
-                {offers?.length === 0 && <p className="hint">Nothing waits here right now. New offers come about every {duration(3_600_000 / speed)}.</p>}
+                {offers?.length === 0 && <p className="hint">Nothing to see here at the moment. Look again a little later.</p>}
                 {offers && offers.length > 0 && (
                   <ul className="board" aria-label={plural(offers.length, 'load')}>
                     {sortFreight(offers, sorting, cityName).map((f) => {
@@ -94,14 +96,15 @@ export function Freight({ market, cities, fleet, speed, place, onPlace, planned,
                             <span className="far">{kilometres(f.meters)}</span>
                             <span className="pay">{money(f.reward)}</span>
                             <span className="cargo">{isGone ? 'No longer available' : `${cargoName(f.cargo)}, ${f.tonnes} t`}</span>
-                            <span className="rate">{exactMoney(payPerKm(f))}/km</span>
+                            <span className="rate">{perKm(payPerKm(f))}</span>
+                            <span className="known">{notes && `${shortNote(notes.get(f.to))}${notes.has(f.to) ? ' there' : ''}`}</span>
                           </button>
                         </li>
                       );
                     })}
                   </ul>
                 )}
-                {parked && <EmptyTrips truck={parked} from={city} cities={cities} onLight={onLight} onDriveEmpty={onDriveEmpty} />}
+                {parked && <EmptyTrips truck={parked} from={city} notes={notes} cities={cities} onLight={onLight} onDriveEmpty={onDriveEmpty} />}
               </section>
             );
           })}
@@ -112,7 +115,7 @@ export function Freight({ market, cities, fleet, speed, place, onPlace, planned,
 }
 
 /** The second choice: drive without pay to another city, and find freight there. */
-function EmptyTrips({ truck, from, cities, onLight, onDriveEmpty }: { truck: Truck; from: string; cities: City[] } & Pick<Props, 'onLight' | 'onDriveEmpty'>) {
+function EmptyTrips({ truck, from, notes, cities, onLight, onDriveEmpty }: { truck: Truck; from: string } & Pick<Props, 'notes' | 'cities' | 'onLight' | 'onDriveEmpty'>) {
   const [isOpen, setIsOpen] = useState(false);
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
@@ -121,13 +124,13 @@ function EmptyTrips({ truck, from, cities, onLight, onDriveEmpty }: { truck: Tru
     <div className="empty-trips">
       <button type="button" className="quiet" aria-expanded={isOpen} aria-controls={id} onClick={() => setIsOpen(!isOpen)}>Drive empty to another city</button>
       <div ref={list} id={id} hidden={!isOpen}>
-        <p className="hint">You pay for this trip yourself. You see the freight of a city as soon as a truck is on its way there.</p>
+        <p className="hint">You pay for this trip yourself, and you see the freight as soon as the truck is on its way. The notes are from earlier visits.</p>
         <ul className="places">
           {cities.filter((c) => c.id !== from).map((c) => (
             <li key={c.id}>
-              <button type="button" data-empty={c.id} onClick={() => onDriveEmpty(truck, c.id)} onPointerEnter={() => onLight({ from, to: c.id, routeId: null })} onPointerLeave={() => onLight(null)}
-                onFocus={(e) => { if (byKeyboard(e)) onLight({ from, to: c.id, routeId: null }); }} onBlur={() => onLight(null)}>
+              <button type="button" data-empty={c.id} onClick={() => onDriveEmpty(truck, c.id)} {...lights({ from, to: c.id, routeId: null }, onLight)}>
                 {c.name} <abbr title={c.country === 'CZ' ? 'Czechia' : 'Germany'}>{c.country === 'CZ' ? 'CZ' : 'D'}</abbr>
+                {notes && <small>{shortNote(notes.get(c.id))}</small>}
               </button>
             </li>
           ))}
@@ -138,14 +141,15 @@ function EmptyTrips({ truck, from, cities, onLight, onDriveEmpty }: { truck: Tru
 }
 
 /** A city without a truck of the player keeps its freight to itself. */
-function Unseen({ city, fleet, onDriveEmpty }: { city: string; fleet: Truck[] } & Pick<Props, 'onDriveEmpty'>) {
+function Unseen({ city, notes, fleet, onDriveEmpty }: { city: string } & Pick<Props, 'notes' | 'fleet' | 'onDriveEmpty'>) {
   const cityName = useCityName();
   const parked = fleet.filter((t) => t.cityId);
   const coming = fleet.filter((t) => t.next?.to === city);
   return (
     <section className="market" aria-labelledby="unseen">
       <header><h3 id="unseen">{cityName(city)}</h3></header>
-      <p>You see the freight here when one of your trucks is in {cityName(city)} or on its way.</p>
+      <p>Send a truck here to see its freight.</p>
+      {notes?.has(city) && <Seen city={city} notes={notes} />}
       {coming.map((t) => <p key={t.id} className="hint">Truck {t.number} comes here with its next load.</p>)}
       {parked.map((t) => (
         <div key={t.id} className="empty-trip">
@@ -161,6 +165,3 @@ function Unseen({ city, fleet, onDriveEmpty }: { city: string; fleet: Truck[] } 
 
 /** With a finger the row scrolls the list, and only its handle drags the load. */
 const isGrip = (e: PointerEvent) => (e.target as Element).closest('.handle') !== null;
-
-/** A click also moves the focus, but then the pointer decides what is lit. */
-const byKeyboard = (e: FocusEvent) => e.target.matches(':focus-visible');

@@ -30,6 +30,8 @@ interface Props {
   className?: string;
   /** The player moves the map by hand. */
   onMoved?: () => void;
+  /** More buttons below the ones for the camera. */
+  tools?: ReactNode;
   /** What stands on the map. */
   children: (map: MapLibre) => ReactNode;
 }
@@ -40,7 +42,7 @@ export function MapView(props: Props) {
   return hasTiles === undefined ? <div className="map-area" /> : <Surface key={String(hasTiles)} hasTiles={hasTiles} {...props} />;
 }
 
-function Surface({ hasTiles, ref, cities, free, className = '', onMoved, children }: Props & { hasTiles: boolean }) {
+function Surface({ hasTiles, ref, cities, free, className = '', onMoved, tools, children }: Props & { hasTiles: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const latest = useRef({ free, onMoved });
   latest.current = { free, onMoved };
@@ -82,6 +84,7 @@ function Surface({ hasTiles, ref, cities, free, className = '', onMoved, childre
           <button type="button" className="tool" aria-label="Zoom in" onClick={() => map.zoomIn({ animate: !isCalm() })}><Icon name="in" /></button>
           <button type="button" className="tool" aria-label="Zoom out" onClick={() => map.zoomOut({ animate: !isCalm() })}><Icon name="out" /></button>
           <button type="button" className="tool" aria-label="Show all cities" title="Show all cities" onClick={() => { onMoved?.(); camera.home(); }}><Icon name="home" /></button>
+          {tools}
         </div>
       )}
       {!hasTiles && <p className="map-pending" role="status">The server is still preparing the map. It appears here as soon as it is ready.</p>}
@@ -153,8 +156,10 @@ export const middle = (v: View) => ({ x: (v.left + v.right) / 2, y: (v.top + v.b
 /** Keeps cities and their names inside the free part of the map. */
 function around(box: HTMLElement, free: View) {
   const isNarrow = free.right - free.left < 500;
+  // Except on a phone, the tools stand at the right edge too.
+  const names = box.clientWidth < 500 ? 84 : 120;
   return {
-    left: free.left + (isNarrow ? 24 : 48), right: box.clientWidth - free.right + (isNarrow ? 84 : 120),
+    left: free.left + (isNarrow ? 24 : 48), right: box.clientWidth - free.right + names,
     top: free.top + 88, bottom: box.clientHeight - free.bottom + (isNarrow ? 36 : 76),
   };
 }

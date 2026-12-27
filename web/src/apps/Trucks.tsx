@@ -50,7 +50,7 @@ export function Trucks({ fleet, market, selected, speed, now, notes, over, onSel
             {t.trip && <Running trip={t.trip} speed={speed} now={now} />}
             {t.next ? <Next key={t.next.freightId} load={t.next} onCancel={() => onCancelNext(t)} /> : (
               <button type="button" className="quiet" onClick={() => onFindFreight(place)}>
-                {offers === undefined ? `Find freight in ${cityName(place)}` : offers ? `${plural(offers, 'offer')} in ${cityName(place)}` : `No offers in ${cityName(place)}`}
+                {offers ? `${plural(offers, 'offer')} in ${cityName(place)}` : `Find freight in ${cityName(place)}`}
               </button>
             )}
           </li>

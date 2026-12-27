@@ -43,6 +43,9 @@ export const money = (cents: number) => minus(wholeEuros.format(cents / 100));
 /** Cents in full, where the reader may add up the numbers. */
 export const exactMoney = (cents: number) => minus(exactEuros.format(cents / 100));
 
+/** Pay per kilometre, in cents. */
+export const perKm = (cents: number) => `${exactMoney(cents)}/km`;
+
 /** The same with a plus for gains. */
 export const moneyChange = (cents: number) => minus(signedEuros.format(cents / 100));
 export const roundChange = (cents: number) => minus(signedWhole.format(cents / 100));

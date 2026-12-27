@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { fly, slide } from './motion';
+import { read, write } from './storage';
 import { type Area, type Desk, type Size, close, inFront, minimise, minimiseOthers, open, restore } from './windows';
 
 export type Act = (change: (desk: Desk, area: Area) => Desk) => void;
@@ -77,19 +78,4 @@ export function useDesk(options: Options) {
   }, [act]);
 
   return { surface, area, desk, call, act, show, hide };
-}
-
-// Storage can be switched off in the browser. The windows then start fresh.
-function read(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function write(key: string, text: string): void {
-  try {
-    localStorage.setItem(key, text);
-  } catch { /* nothing is remembered */ }
 }

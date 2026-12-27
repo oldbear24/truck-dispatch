@@ -1,4 +1,4 @@
-import { type RefObject, useContext, useEffect } from 'react';
+import { type FocusEvent, type RefObject, useContext, useEffect } from 'react';
 import type { Truck } from '../api';
 import { Cities } from '../cities';
 import type { Camera } from '../map/MapView';
@@ -15,6 +15,17 @@ export interface Look {
   /** Null until the server has planned the road. */
   routeId: number | null;
 }
+
+/** A click also moves the focus, but then the pointer decides what is lit. */
+export const byKeyboard = (e: FocusEvent) => e.target.matches(':focus-visible');
+
+/** For a button that lights something on the map while the pointer or the keyboard is on it. */
+export const lights = (look: Look, onLight: (l: Look | null) => void) => ({
+  onPointerEnter: () => onLight(look),
+  onPointerLeave: () => onLight(null),
+  onFocus: (e: FocusEvent) => { if (byKeyboard(e)) onLight(look); },
+  onBlur: () => onLight(null),
+});
 
 interface Options {
   trucks: Truck[];

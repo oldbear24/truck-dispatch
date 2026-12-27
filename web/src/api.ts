@@ -1,4 +1,4 @@
-// Mirrors views.go, freight.go, booking.go and report.go in server/internal/game.
+// Mirrors views.go, freight.go, booking.go, report.go and notebook.go in server/internal/game.
 // Times are real time in Unix milliseconds. Driving progress is in game
 // milliseconds. Money is in euro cents.
 
@@ -109,6 +109,23 @@ export interface Freight {
   dueAt: number;
 }
 
+/**
+ * What the player's own trucks have seen in a city. At least half of the visits
+ * saw a number of loads between loadsFrom and loadsTo. The pay is in cents per
+ * km. It is null, like the cargo, if there never was a load.
+ */
+export interface CityNotes {
+  city: string;
+  visits: number;
+  lastVisitAt: number;
+  loadsFrom: number;
+  loadsTo: number;
+  averagePay: number | null;
+  bestPay: number | null;
+  /** Seen most often. */
+  topCargo: string | null;
+}
+
 /** A finished trip in the list. */
 export interface TripSummary {
   id: number;
@@ -214,7 +231,10 @@ export const signUp = (form: SignUp) => request<Me>('/api/signup', form);
 export const signIn = (username: string, password: string) => request<Me>('/api/signin', { username, password });
 export const signOut = () => request<unknown>('/api/signout', {});
 export const getRoute = (id: number) => request<RoutePoint[]>(`/api/routes/${id}`);
+/** Only from cities where a truck of the player stands, or is on its way to. */
 export const getMarket = () => request<Freight[]>('/api/market');
+/** Only cities that were visited, the latest visit first. */
+export const getNotebook = () => request<CityNotes[]>('/api/notebook');
 export const getFinance = () => request<Finance>('/api/finance');
 /** The latest finished trips, newest first, at most 50. */
 export const getTrips = () => request<TripSummary[]>('/api/trips');

@@ -2,6 +2,7 @@ import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, us
 import { type Me, type Order, Refused, type Truck, type World, cancelNext, getTrip, signOut } from './api';
 import { Bank } from './apps/Bank';
 import { Freight, type Place } from './apps/Freight';
+import { Notebook } from './apps/Notebook';
 import { Plan, type Planned, type PlannedRoad } from './apps/Plan';
 import { Trips } from './apps/Trips';
 import { Trucks } from './apps/Trucks';
@@ -9,12 +10,12 @@ import type { Arrival } from './arrivals';
 import { Balance } from './Balance';
 import { useCityName } from './cities';
 import { type App, Dock } from './desk/Dock';
-import type { IconName } from './desk/Icon';
+import { Icon, type IconName } from './desk/Icon';
 import { Menu } from './desk/Menu';
 import { useDesk } from './desk/useDesk';
 import { sheetShare, Window } from './desk/Window';
 import { type Area, type Desk, type Side, close, focus, freeArea, inFront, minimiseOthers, open, tidyUp } from './desk/windows';
-import { bestTruck, canTake, fitOf } from './fleet';
+import { bestTruck, canTake, fitOf, trucksOnMap } from './fleet';
 import { money, plural, roundChange } from './format';
 import { GameClock } from './GameClock';
 import { Ghost, useCarry } from './hooks/useCarry';
@@ -25,11 +26,14 @@ import { useMarket } from './hooks/useMarket';
 import { useMedia } from './hooks/useMedia';
 import { useMessages } from './hooks/useMessages';
 import { useNews } from './hooks/useNews';
+import { useNotebook } from './hooks/useNotebook';
+import { useSwitch } from './hooks/useSwitch';
 import { type CityMark, CitySigns } from './map/CitySigns';
 import { type Camera, MapView, type View } from './map/MapView';
 import { type Note, Traffic } from './map/Traffic';
 import { TruckCard } from './map/TruckCard';
 import { Messages } from './Messages';
+import { isFirstVisit } from './notebook';
 import { drivenAt, positionOn } from './progress';
 import { fitText } from './text';
 
@@ -38,6 +42,7 @@ const apps: App[] = [
   { id: 'trucks', name: 'Trucks', icon: 'trucks' },
   { id: 'trips', name: 'Trips', icon: 'trips' },
   { id: 'bank', name: 'Bank', icon: 'bank' },
+  { id: 'notebook', name: 'Notebook', icon: 'notebook' },
 ];
 const names: Record<string, string> = { ...Object.fromEntries(apps.map((a) => [a.id, a.name])), plan: 'Trip plan' };
 
@@ -46,6 +51,7 @@ const sizes = {
   trucks: { width: 380, height: 420 },
   trips: { width: 380, height: 560 },
   bank: { width: 380, height: 460 },
+  notebook: { width: 380, height: 560 },
   plan: { width: 400, height: 660 },
 };
 /** A plan is about a truck, so the trucks stay in sight. */
@@ -81,6 +87,8 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: ()
   const [report, setReport] = useState<number | null>(null);
   const onArrival = async ({ trip, truck }: Arrival) => {
     const isPaid = trip.cargo !== null;
+    const isNew = notebook.notes !== null && isFirstVisit(notebook.notes, trip);
+    if (isNew) add('notebook', 1);
     add('trips', 1);
     add('bank', isPaid ? 2 : 1); // the pay and the costs are two lines
     // Without a report the player still learns that the truck is there.
@@ -90,6 +98,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: ()
       truck: truck.id, title: isPaid ? `Delivered to ${city}` : `Arrived in ${city}`, ...(result && { amount: roundChange(result.profit) }),
       detail: [
         result?.late && `It was late, so the customer paid ${money(result.penalty)} less.`,
+        isNew && `First visit to ${city}. It is in your notebook now.`,
         truck.trip ? `Truck ${truck.number} goes on to ${cityName(truck.trip.to)}.` : `Truck ${truck.number} is ready for the next load.`,
       ].filter(Boolean).join(' '),
       actions: [
@@ -100,6 +109,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: ()
   };
   const { trucks, fleet, balance, isOnline, now, tick } = useLive({ world, companyId: me.company.id, onArrival, onSignedOut: onLeave });
   const market = useMarket(fleet, tick);
+  const notebook = useNotebook(fleet);
 
   // Freight and plans
   const [place, setPlace] = useState<Place>('all');
@@ -125,7 +135,9 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: ()
   const onDone = (order: Order, { id, number }: Truck, isNext: boolean) => {
     planHome.current = '[data-app="trucks"]'; // the offer disappears
     hide('plan', 'close');
-    market.reload();
+    // A truck that sets out changes the visible cities, and useMarket follows it. Asking before
+    // the page knows that would show the city that it has just left as empty.
+    if (isNext) market.reload();
     if (!('freight' in order)) say({ truck: id, title: `Truck ${number} drives to ${cityName(order.to)}`, detail: 'It is empty, so nobody pays for this trip.' });
     else if (isNext) say({ truck: id, title: `Truck ${number} has a next load`, detail: `It goes on to ${cityName(order.freight.to)} by itself, right after this trip.` });
     else say({ truck: id, title: `Truck ${number} is off to ${cityName(order.freight.to)}`, detail: `The freight pays ${money(order.freight.reward)} on delivery.` });
@@ -165,13 +177,15 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: ()
     act(change);
     setArranged((n) => n + 1);
   };
-  const { lit, roads } = useLight({ trucks, carried: carried?.freight ?? null, pointed, planned: planLook, camera, layout: `${hasSheet}/${arranged}` });
+  const [hasRivals, showRivals] = useSwitch(`truck-dispatch-rivals-${me.company.id}`);
+  const onMap = useMemo(() => trucksOnMap(trucks, me.company.id, hasRivals), [trucks, me.company.id, hasRivals]);
+  const { lit, roads } = useLight({ trucks: onMap, carried: carried?.freight ?? null, pointed, planned: planLook, camera, layout: `${hasSheet}/${arranged}` });
 
   // The truck on the map that shows its card
   const [selected, setSelected] = useState<number | null>(null);
   const [isFollowing, setIsFollowing] = useState(false);
   const cardOpener = useRef<Element | null>(null);
-  const truck = trucks.find((t) => t.id === selected);
+  const truck = onMap.find((t) => t.id === selected);
   // On a phone there is no room for a card next to a sheet or at the edge of the map.
   useEffect(() => { if (hasSheet) { setSelected(null); setIsFollowing(false); } }, [hasSheet]);
   const select = (id: number, goThere = isPhone) => {
@@ -190,6 +204,11 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: ()
     setSelected(null);
     setIsFollowing(false);
     if (hadFocus) (cardOpener.current as HTMLElement | null)?.focus();
+  };
+
+  const toggleRivals = () => {
+    if (hasRivals && truck && truck.companyId !== me.company.id) closeCard();
+    showRivals(!hasRivals);
   };
 
   const dismiss = async (id: string, how: 'close' | 'minimise') => {
@@ -222,12 +241,12 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: ()
   }, [desk, area, isPhone]);
   const marks = useMemo(() => new Map([...market.visible].map((c): [string, CityMark] => {
     const offers = market.byCity.get(c)?.length;
-    return [c, offers === undefined ? { label: 'one of your trucks is here or on its way' } : { offers, label: plural(offers, 'offer') }];
+    return [c, offers ? { offers, label: plural(offers, 'offer') } : { label: 'one of your trucks is here or on its way' }];
   })), [market.visible, market.byCity]);
 
   const content: Record<string, ReactNode> = {
     freight: (
-      <Freight market={market} cities={world.cities} fleet={fleet} speed={world.speed} place={place} onPlace={setPlace} planned={plan ? plannedOffer?.id ?? null : null}
+      <Freight market={market} notes={notebook.notes} cities={world.cities} fleet={fleet} place={place} onPlace={setPlace} planned={plan ? plannedOffer?.id ?? null : null}
         onLight={setPointed} onOpen={(freight) => openPlan({ freight })} onCarry={carry} onDriveEmpty={(t, to) => openPlan({ to }, t.id)} />
     ),
     trucks: (
@@ -236,8 +255,9 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: ()
     ),
     trips: <Trips shown={report} onShow={setReport} balance={balance} speed={world.speed} />,
     bank: <Bank balance={balance} />,
+    notebook: <Notebook notebook={notebook} cities={world.cities} onLight={setPointed} onOpen={findFreight} />,
     plan: plan && planTruck && (
-      <Plan key={'to' in plan.order ? plan.order.to : plan.order.freight.id} order={plan.order} truck={planTruck} fleet={fleet} speed={world.speed}
+      <Plan key={'to' in plan.order ? plan.order.to : plan.order.freight.id} order={plan.order} truck={planTruck} fleet={fleet} notes={notebook.notes} speed={world.speed}
         isOpen={!plannedOffer || (market.byCity.get(plannedOffer.from)?.some((f) => f.id === plannedOffer.id) ?? true)}
         paid={'to' in plan.order && planTruck.cityId ? market.byCity.get(planTruck.cityId)?.filter((f) => f.to === planLook?.to) ?? [] : []}
         onPlan={setPlanned} onRoad={setPlanRoad} onDone={onDone} onRefused={market.reload}
@@ -255,11 +275,15 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: ()
             {content[w.id]}
           </Window>
         ))}
-        <MapView ref={camera} cities={world.cities} free={free} className={lit ? 'has-lit-road' : ''} onMoved={() => setIsFollowing(false)}>
+        <MapView ref={camera} cities={world.cities} free={free} className={lit ? 'has-lit-road' : ''} onMoved={() => setIsFollowing(false)}
+          tools={(
+            <button type="button" className="tool map-switch" aria-label="Trucks of other companies" aria-pressed={hasRivals}
+              title={`Trucks of other companies: ${hasRivals ? 'shown' : 'hidden'}`} onClick={toggleRivals}><Icon name={hasRivals ? 'rivals' : 'noRivals'} /></button>
+          )}>
           {(map) => (
             <>
               <CitySigns map={map} cities={world.cities} marks={marks} unmarked="freight not visible" lit={lit} onSelect={findFreight} />
-              <Traffic map={map} trucks={trucks} companyId={me.company.id} roads={roads} lit={lit?.routeId ?? null} selected={selected} isFollowing={isFollowing}
+              <Traffic map={map} trucks={onMap} companyId={me.company.id} roads={roads} lit={lit?.routeId ?? null} selected={selected} isFollowing={isFollowing}
                 notes={notes} over={carried?.over ?? null} free={free} now={now} onSelect={select}
                 card={truck && (
                   <TruckCard key={truck.id} truck={truck} isMine={truck.companyId === me.company.id} now={tick} isFollowing={isFollowing}

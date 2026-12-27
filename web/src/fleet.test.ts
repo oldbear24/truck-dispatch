@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Freight, NextLoad, Trip, Truck } from './api';
-import { bestTruck, canTake, fitOf, offersByCity, visibleCities } from './fleet';
+import { bestTruck, canTake, fitOf, offersByCity, trucksOnMap, visibleCities, whereabouts } from './fleet';
 
 const offer = (id: number, from: string, to = 'kiel', expiresAt = 1000) => ({ id, from, to, expiresAt }) as Freight;
 const parked = (id: number, cityId: string) => ({ id, cityId, trip: null, next: null }) as Truck;
@@ -23,6 +23,31 @@ describe('the cities that a player can see', () => {
     expect(byCity.get('prague')!.map((f) => f.id)).toEqual([1]);
     expect(byCity.get('brno')).toEqual([]);
     expect(byCity.has('berlin')).toBe(false);
+  });
+});
+
+describe('the trucks on the map', () => {
+  const of = (companyId: number, truck: Truck) => ({ ...truck, companyId });
+  const trucks = [of(8, parked(1, 'prague')), of(7, parked(2, 'prague')), of(8, driving(3, 'brno', 70)), of(7, driving(4, 'kiel', 70))];
+  const shown = (withRivals: boolean) => trucksOnMap(trucks, 7, withRivals).map((t) => t.id);
+
+  it('are all of them, or only the own ones', () => {
+    expect(shown(true)).toEqual([1, 2, 3, 4]);
+    expect(shown(false)).toEqual([2, 4]);
+  });
+
+  it('never leave out an own truck, also when there is no other company', () => {
+    expect(trucksOnMap(trucks.filter((t) => t.companyId === 7), 7, false).map((t) => t.id)).toEqual([2, 4]);
+  });
+});
+
+describe('the reason to ask the server again', () => {
+  const on = (id: number, trip: number, to = 'berlin') => ({ ...driving(id, to, 300), trip: { id: trip, to } as Trip });
+
+  it('is every departure and arrival, also when the player sees the same cities as before', () => {
+    const steps = [[parked(1, 'berlin'), on(2, 20)], [parked(1, 'berlin'), parked(2, 'berlin')], [parked(1, 'berlin'), on(2, 21)]];
+    expect(new Set(steps.map((s) => [...visibleCities(s)].join())).size).toBe(1);
+    expect(new Set(steps.map(whereabouts)).size).toBe(3);
   });
 });
 

@@ -10,6 +10,13 @@ export function visibleCities(fleet: Truck[]): Set<string> {
   return new Set(fleet.toSorted((a, b) => readyAt(a) - readyAt(b)).flatMap((t) => placeOf(t) ?? []));
 }
 
+/** What the map shows. The player can hide other companies, but never the own trucks. */
+export const trucksOnMap = (trucks: Truck[], companyId: number, withRivals: boolean) =>
+  withRivals ? trucks : trucks.filter((t) => t.companyId === companyId);
+
+/** Changes with every departure and every arrival, also when the visible cities stay the same. */
+export const whereabouts = (fleet: Truck[]) => fleet.map((t) => `${t.id}:${t.trip?.id ?? t.cityId}`).join();
+
 /**
  * The open offers of the given cities. A city without offers has an empty
  * list, and a city that is missing is one that nobody asked about.
