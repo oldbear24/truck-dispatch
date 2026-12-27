@@ -106,7 +106,12 @@ bank and never loses everything.
     test companies check the balance before this is released.
   - The big map shows the stops from near by, and the plan of a trip names them. Names are those of the place, never of a
     fuel company. Prices are invented, and so is the number of parking places where the map does not know it.
-  - Where the map has no stop in reach, the driver still finds a place at the road, so that no trip becomes impossible.
+  - **Detours** (the owner's idea): if there is no good stop on the road itself, the driver leaves it for a smaller fuel
+    station or rest area near by. The detour costs time and fuel, and the plan of the trip shows it before the player
+    sends the truck. A big truck only goes where it is allowed and fits, a van can use nearly every station.
+  - Detours are worked out when the server learns a road, because it must not ask the route planner during a trip. They
+    are at most about 15 game minutes each way *(tune)*.
+  - Only if there is nothing in reach at all, the driver stops at the road, so that no trip becomes impossible.
 - **Fuel stops:** prices differ by country, station and day. The player chooses where to fill up, so a bigger tank
   or an own fuel station pays off.
 - **Parking for the night:** the real rest areas fill up in the evening. Book a guarded place, or risk a late search or
