@@ -99,3 +99,33 @@ func TestPlanTripIsAlwaysLegal(t *testing.T) {
 		}
 	}
 }
+
+func TestAfterIdle(t *testing.T) {
+	monday := time.Date(2027, 1, 4, 8, 0, 0, 0, time.UTC)
+	used := DriverHours{SinceBreak: 3 * h, DrivenToday: 7 * h, OnShift: 9 * h, ExtensionsLeft: 0}
+	tests := []struct {
+		name string
+		idle time.Duration
+		want DriverHours
+	}{
+		{"short stop only uses up the shift", 30 * time.Minute, DriverHours{3 * h, 7 * h, 9*h + 30*time.Minute, 0}},
+		{"long stop counts as a break", 2 * h, DriverHours{0, 7 * h, 11 * h, 0}},
+		{"night counts as a daily rest", 11 * h, DriverHours{}},
+		{"new week renews extended days", 7 * 24 * h, DriverHours{ExtensionsLeft: 2}},
+	}
+	for _, tc := range tests {
+		if got := used.AfterIdle(EURules, monday, monday.Add(tc.idle)); got != tc.want {
+			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestClock(t *testing.T) {
+	c := Clock{Epoch: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), Speed: 4}
+	if got, want := c.Game(c.Epoch.Add(6*h)), c.Epoch.Add(24*h); !got.Equal(want) {
+		t.Errorf("six real hours = %v, want one game day %v", got, want)
+	}
+	if got := c.Real(24 * h); got != 6*h {
+		t.Errorf("one game day takes %v, want 6h", got)
+	}
+}

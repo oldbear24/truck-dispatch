@@ -1,0 +1,87 @@
+# The full game: server, database, truck routing and map data.
+#
+#   cp .env.example .env      then set a password in .env
+#   docker compose up -d
+#
+# The first start downloads and prepares the map data, which takes a while.
+# Follow it with: docker compose logs -f mapdata valhalla
+name: truck-dispatch
+
+services:
+  game:
+    image: ghcr.io/oldbear24/truck-dispatch:${VERSION:-latest}
+    build: .
+    ports:
+      # There are no accounts yet, so only this computer can connect by default.
+      - "${GAME_BIND:-127.0.0.1}:${GAME_PORT:-8080}:8080"
+    environment:
+      DATABASE_URL: postgres://game@db:5432/game
+      PGPASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env and set a password}
+      VALHALLA_URL: http://valhalla:8002
+      GAME_SPEED: ${GAME_SPEED:-4}
+    volumes:
+      - tiles:/tiles:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      mapdata:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: game
+      POSTGRES_DB: game
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env and set a password}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "game", "-d", "game"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  # Runs once, then exits. Later starts only check that nothing changed.
+  mapdata:
+    image: ghcr.io/oldbear24/truck-dispatch-mapdata:${VERSION:-latest}
+    build:
+      context: .
+      dockerfile: tools/mapdata/Dockerfile
+    environment:
+      EXTRACTS: ${MAP_EXTRACTS:-czech-republic germany/sachsen germany/brandenburg germany/sachsen-anhalt germany/mecklenburg-vorpommern germany/niedersachsen germany/schleswig-holstein germany/hamburg}
+      BBOX: ${MAP_BBOX:-8.5,48.5,19.0,55.1}
+      MAXZOOM: ${MAP_MAXZOOM:-12}
+      KEEP_DOWNLOADS: ${MAP_KEEP_DOWNLOADS:-0}
+    volumes:
+      - roads:/roads
+      - tiles:/tiles
+      - ${MAP_DOWNLOADS:-downloads}:/downloads
+
+  # Builds the routing network on first start. Until it is done, the game runs
+  # but cannot plan trips.
+  valhalla:
+    image: ghcr.io/valhalla/valhalla-scripted:3.9.3
+    environment:
+      use_tiles_ignore_pbf: "False" # rebuild when the map data changes
+      build_time_zones: "False"
+    volumes:
+      - roads:/custom_files
+    depends_on:
+      mapdata:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8002/status"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 60m
+      start_interval: 5s
+    restart: unless-stopped
+
+volumes:
+  db:
+  roads:
+  tiles:
+  downloads:

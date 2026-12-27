@@ -10,6 +10,7 @@ type HoursRules struct {
 	ExtendedDailyDrive time.Duration // allowed while the driver has extensions left
 	MaxShift           time.Duration // start of shift to start of daily rest
 	DailyRest          time.Duration
+	WeeklyExtensions   int // extended days available per calendar week
 }
 
 // EURules follows Regulation (EC) 561/2006 for daily limits. MaxShift is the
@@ -22,6 +23,7 @@ var EURules = HoursRules{
 	ExtendedDailyDrive: 10 * time.Hour,
 	MaxShift:           13 * time.Hour,
 	DailyRest:          11 * time.Hour,
+	WeeklyExtensions:   2,
 }
 
 // DriverHours is what a driver has already used. The zero value is a rested
@@ -31,6 +33,31 @@ type DriverHours struct {
 	DrivenToday    time.Duration `json:"drivenToday"`
 	OnShift        time.Duration `json:"onShift"`
 	ExtensionsLeft int           `json:"extensionsLeft"`
+}
+
+// AfterIdle returns the driver's hours after standing still between two game
+// times: long enough counts as a break or a daily rest, and a new week renews
+// the extended days.
+func (h DriverHours) AfterIdle(r HoursRules, from, to time.Time) DriverHours {
+	idle := max(to.Sub(from), 0)
+	if weekOf(from) != weekOf(to) {
+		h.ExtensionsLeft = r.WeeklyExtensions
+	}
+	switch {
+	case idle >= r.DailyRest:
+		h.SinceBreak, h.DrivenToday, h.OnShift = 0, 0, 0
+	case idle >= r.Break:
+		h.SinceBreak = 0
+		h.OnShift += idle
+	default:
+		h.OnShift += idle
+	}
+	return h
+}
+
+func weekOf(t time.Time) [2]int {
+	year, week := t.UTC().ISOWeek()
+	return [2]int{year, week}
 }
 
 type SegmentKind string

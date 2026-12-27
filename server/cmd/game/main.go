@@ -1,0 +1,119 @@
+// Command game is the game server: web client, API and event worker.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"strconv"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/api"
+	"github.com/oldbear24/truck-dispatch/server/internal/game"
+	"github.com/oldbear24/truck-dispatch/server/internal/routing"
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+	"github.com/oldbear24/truck-dispatch/server/internal/store"
+)
+
+func main() {
+	healthcheck := flag.Bool("healthcheck", false, "check a running server and exit")
+	flag.Parse()
+	run := serve
+	if *healthcheck {
+		run = checkHealth
+	}
+	if err := run(); err != nil {
+		slog.Error("stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+func env(name, fallback string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func serve() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	speed, err := strconv.ParseFloat(env("GAME_SPEED", fmt.Sprint(sim.DefaultSpeed)), 64)
+	if err != nil || speed <= 0 {
+		return fmt.Errorf("GAME_SPEED must be a positive number, got %q", os.Getenv("GAME_SPEED"))
+	}
+	db, err := store.Open(ctx, env("DATABASE_URL", "postgres://game:game@localhost:5433/game"))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	router := &routing.Valhalla{
+		URL:    env("VALHALLA_URL", "http://localhost:8002"),
+		Client: &http.Client{Timeout: time.Minute},
+	}
+	g, err := game.New(ctx, db, router, game.Config{Speed: speed})
+	if err != nil {
+		return err
+	}
+	if g.Speed() != speed {
+		slog.Warn("GAME_SPEED ignored: an existing world keeps its speed", "world", g.Speed(), "configured", speed)
+	}
+	handler := api.New(g, api.Config{WebDir: os.Getenv("WEB_DIR"), TilesDir: env("TILES_DIR", "../data/tiles")})
+
+	var worker sync.WaitGroup
+	worker.Go(func() { g.Run(ctx) })
+
+	srv := &http.Server{
+		Addr:              env("ADDR", "localhost:8080"),
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		// Ends live connections on shutdown, which Shutdown does not do itself.
+		BaseContext: func(net.Listener) context.Context { return ctx },
+	}
+	failed := make(chan error, 1)
+	go func() { failed <- srv.ListenAndServe() }()
+	slog.Info("server ready", "addr", srv.Addr, "speed", g.Speed())
+
+	select {
+	case err = <-failed:
+		stop()
+	case <-ctx.Done():
+		grace, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		err = srv.Shutdown(grace)
+	}
+	worker.Wait()
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
+}
+
+// checkHealth lets the container image test itself without a shell or curl.
+func checkHealth() error {
+	_, port, err := net.SplitHostPort(env("ADDR", "localhost:8080"))
+	if err != nil {
+		return err
+	}
+	client := http.Client{Timeout: 3 * time.Second}
+	res, err := client.Get("http://localhost:" + port + "/healthz")
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("status %d", res.StatusCode)
+	}
+	return nil
+}

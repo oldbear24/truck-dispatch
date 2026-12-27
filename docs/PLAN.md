@@ -201,11 +201,15 @@ refuel). Each segment has a start, an end and a stretch of route geometry.
     server/                    Go module
       cmd/game                 entry point: API, WebSocket, event worker
       internal/sim             pure game rules: no I/O, no clock, seeded randomness
-      internal/store           PostgreSQL access and migrations
+      internal/game            commands, timed events and views, in database transactions
+      internal/api             HTTP and WebSocket
+      internal/store           database connection and migrations
       internal/routing         Valhalla client and route cache
     web/                       game client
+    tools/mapdata              prepares road and background map data
     tools/world-builder        builds cities, industries and plots from open data
     data/regions               generated region packs
+    compose.yaml               the full setup: game, database, routing, map data
 
 ### 6.3 Rules that must hold from the start
 

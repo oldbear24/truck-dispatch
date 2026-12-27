@@ -1,0 +1,7 @@
+*
+!web
+!server
+!tools
+**/node_modules
+**/dist
+server/bin
