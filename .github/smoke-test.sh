@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Starts a company, delivers freight from Hamburg to Kiel through a running
-# compose setup, and a booked load back to Hamburg right after it. Restarts the
-# game server on the way, and checks the payments.
+# compose setup, and a booked load back to Hamburg right after it. The van takes
+# a small load at the same time. Restarts the game server on the way, and checks
+# the payments and the letters.
 set -euo pipefail
 
 url=http://localhost:8080
@@ -17,16 +18,20 @@ curl -fsS "$url/" | grep -q '<div id="root">' || fail "web client is not served"
 [ "$(curl -fsS -r 0-6 "$url/tiles/region.pmtiles")" = PMTiles ] || fail "map file is not valid"
 
 post /api/signup '{"username":"smoke","password":"smoke-test-only","company":"Smoke Test","homeCity":"hamburg"}' || fail "sign-up"
-truck=$(query 'SELECT id FROM truck')
+truck=$(query "SELECT id FROM truck WHERE type = 'truck'")
+van=$(query "SELECT id FROM truck WHERE type = 'van'")
 
-# The market opens as soon as the route planner answers.
+# The market opens as soon as the route planner answers. There are loads for the
+# truck and for the van, and the training trip of a new company.
 for _ in $(seq 60); do
-  offers=$(get /api/market | jq '[.[] | select(.from == "hamburg")] | length')
-  [ "$offers" -gt 0 ] && break
+  offers=$(get /api/market | jq -c '[.[] | select(.from == "hamburg")] | [(map(select(.vehicle == "truck" and (.training | not))) | length), (map(select(.vehicle == "van")) | length), (map(select(.training)) | length)]')
+  jq -e 'all(. > 0)' <<<"$offers" >/dev/null && break
   sleep 1
 done
-echo "$offers offers in Hamburg"
-[ "$offers" -gt 0 ] || fail "no freight on the market"
+echo "offers in Hamburg for the truck, for the van, and for training: $offers"
+jq -e 'all(. > 0)' <<<"$offers" >/dev/null || fail "something is missing on the market"
+get /api/letters | jq -e 'length == 1 and .[0].id == "start" and (.[0].read | not)' >/dev/null || fail "the first letter has not arrived"
+post /api/letters/start/read '{}' >/dev/null || fail "reading a letter"
 
 # Fixed offers, because the market is random. The truck starts somewhere in
 # Hamburg, so there can be a short drive to the container port first.
@@ -50,6 +55,16 @@ post /api/trips "{$order,\"key\":\"$key\"}" >/dev/null || fail "dispatch"
 post /api/trips "{$order,\"key\":\"$key\"}" >/dev/null || fail "repeated dispatch must be harmless"
 [ "$(query 'SELECT count(*) FROM trip')" = 1 ] || fail "expected exactly one trip"
 
+# A small load through the real streets, from where the van stands.
+errand=$(query "INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at, vehicle, handling_ms)
+  SELECT 'hamburg', 'hamburg', k.place_id, p.id, 'bread', 0.35, 9000, 20000, now() + interval '1 hour', now() + interval '1 day', 'van', 1200000
+  FROM truck k, place p WHERE k.id = $van AND p.city_id = 'hamburg' AND p.kind = 'town' ORDER BY p.id LIMIT 1 RETURNING id" | head -n 1)
+small=$(post /api/quotes "{\"truckId\":$van,\"freightId\":$errand}") || fail "quote for the van: $small"
+jq -c '{profit, costs, km: (.meters / 1000)}' <<<"$small"
+jq -e '.income == 9000 and .profit > 0 and .costs.tolls == 0 and .meters > 1000 and .meters < 120000' <<<"$small" >/dev/null || fail "unexpected plan for the van"
+post /api/trips "{\"truckId\":$truck,\"freightId\":$errand,\"key\":\"${key%1}3\"}" >/dev/null 2>&1 && fail "the truck may not take a load for vans"
+post /api/trips "{\"truckId\":$van,\"freightId\":$errand,\"key\":\"${key%1}3\"}" >/dev/null || fail "dispatch of the van"
+
 back="\"truckId\":$truck,\"freightId\":$(offer kiel-ostuferhafen hamburg-altenwerder)"
 next=$(post /api/quotes "{$back,\"next\":true}") || fail "quote for the next load: $next"
 jq -e --argjson first "$(jq .arrivesAt <<<"$quote")" '.from == "kiel" and .departsAt >= $first and .profit > 0' <<<"$next" >/dev/null || fail "unexpected plan for the next load"
@@ -59,23 +74,24 @@ post /api/bookings "{$back,\"key\":\"${key%1}2\"}" >/dev/null || fail "repeated 
 # A backup from before the start of the game exists, and a new one can be read back.
 docker compose exec -T backup sh -c 'ls /backups/game-*.dump' || fail "no backup"
 docker compose exec -T backup sh -c 'pg_dump -h db -U game -d game -Fc -f /tmp/now.dump && createdb -h db -U game restored && pg_restore -h db -U game -d restored /tmp/now.dump' || fail "backup cannot be restored"
-[ "$(docker compose exec -T db psql -U game -d restored -Atc 'SELECT (SELECT count(*) FROM trip) + (SELECT count(*) FROM booking) + (SELECT count(*) FROM company)')" = 3 ] || fail "the restored world is not complete"
+[ "$(docker compose exec -T db psql -U game -d restored -Atc 'SELECT (SELECT count(*) FROM trip) + (SELECT count(*) FROM booking) + (SELECT count(*) FROM company)')" = 4 ] || fail "the restored world is not complete"
 
 docker compose restart game
-[ "$(query "SELECT state FROM trip")" = active ] || fail "the trip ended before the restart, so this proves nothing"
+[ "$(query "SELECT state FROM trip WHERE truck_id = $truck")" = active ] || fail "the trip ended before the restart, so this proves nothing"
 for _ in $(seq 100); do
-  if [ "$(query "SELECT count(*) FROM trip WHERE state = 'done'")" = 2 ]; then
-    [ "$(query 'SELECT city_id FROM truck')" = hamburg ] || fail "the truck is not back in Hamburg"
+  if [ "$(query "SELECT count(*) FROM trip WHERE state = 'done'")" = 3 ]; then
+    [ "$(query "SELECT city_id FROM truck WHERE id = $truck")" = hamburg ] || fail "the truck is not back in Hamburg"
     [ "$(query "SELECT count(*) FROM game_event WHERE kind = 'segment_end' AND (done_at IS NULL OR attempts > 0)")" = 0 ] || fail "events are left over"
     get /api/me >/dev/null || fail "the session did not survive the restart"
     finance=$(get /api/finance)
     jq -c '[.balance, (.transactions[] | {kind, amount})]' <<<"$finance"
-    jq -e --argjson profit "$(jq -s 'map(.profit) | add' <<<"$quote $next")" '.balance == 1000000 + $profit and (.transactions | length) == 5' <<<"$finance" >/dev/null ||
+    jq -e --argjson profit "$(jq -s 'map(.profit) | add' <<<"$quote $next $small")" '.balance == 1000000 + $profit and (.transactions | length) == 7' <<<"$finance" >/dev/null ||
       fail "the trips were not paid as quoted"
     get /api/trips | jq -c '.[] | {from, to, profit, late}'
-    echo "OK: both loads were delivered across a server restart and paid"
+    get /api/letters | jq -e 'map({(.id): .read}) | add | .start == true and .first_city == false' >/dev/null || fail "the letters are not as expected"
+    echo "OK: three loads were delivered across a server restart and paid, and the letters came"
     exit 0
   fi
   sleep 1
 done
-fail "the truck never arrived"
+fail "a vehicle never arrived"

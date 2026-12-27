@@ -25,9 +25,16 @@ var (
 )
 
 // Main runs a package's tests with one PostgreSQL server. Call it from TestMain.
+// It starts its own server, which can take a minute on Windows. To save that
+// time, TEST_POSTGRES can be the address of a running one that is only for tests,
+// such as postgres://postgres@localhost:5434/. See cmd/testpg.
 func Main(m *testing.M) { os.Exit(run(m)) }
 
 func run(m *testing.M) int {
+	if url := os.Getenv("TEST_POSTGRES"); url != "" {
+		serverURL = url
+		return m.Run()
+	}
 	dir, err := os.MkdirTemp("", "truck-dispatch-test")
 	if err != nil {
 		log.Fatal(err)
@@ -54,23 +61,33 @@ func run(m *testing.M) int {
 	return m.Run()
 }
 
+func admin(ctx context.Context, sql string) error {
+	conn, err := pgx.Connect(ctx, serverURL+"postgres")
+	if err != nil {
+		return err
+	}
+	defer conn.Close(ctx)
+	_, err = conn.Exec(ctx, sql)
+	return err
+}
+
 // New returns an empty, migrated database for one test.
 func New(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	ctx := t.Context()
-	admin, err := pgx.Connect(ctx, serverURL+"postgres")
+	// The process is in the name, because several packages can share a server.
+	name := fmt.Sprintf("test_%d_%d", os.Getpid(), databases.Add(1))
+	if err := admin(t.Context(), "CREATE DATABASE "+name); err != nil {
+		t.Fatal(err)
+	}
+	db, err := store.Open(t.Context(), serverURL+name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer admin.Close(context.Background())
-	name := fmt.Sprintf("test_%d", databases.Add(1))
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name); err != nil {
-		t.Fatal(err)
-	}
-	db, err := store.Open(ctx, serverURL+name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(db.Close)
+	t.Cleanup(func() {
+		db.Close()
+		if err := admin(context.Background(), "DROP DATABASE "+name+" WITH (FORCE)"); err != nil {
+			t.Error(err)
+		}
+	})
 	return db
 }
