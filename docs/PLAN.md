@@ -40,7 +40,9 @@ both day and night. The speed is one server constant, set before launch and hard
 
 ## 2. Design pillars
 
-1. **Every check-in has a decision worth making.** Three to five visits a day, 5 to 15 minutes each.
+1. **Every check-in has a decision worth making.** Three to five visits a day, 5 to 15 minutes each. A long evening
+   must be fun too, so there is always something to do while the trucks drive: short van trips, work on trucks and
+   yards, looking for a bargain, planning the next days, and answering mail and calls.
 2. **Detail you can delegate.** You plan the first truck by hand. At 10 trucks you hire dispatchers, at
    100 you appoint branch managers. The detail stays available but is never compulsory.
 3. **The map is the game.** Trucks, depots, loads and congestion are all visible on it.
@@ -107,6 +109,9 @@ both day and night. The speed is one server constant, set before launch and hard
   A player-to-player used market comes later.
 - **Vehicle sizes:** vans and 12-tonne trucks next to the big ones. Vans are cheap, quick in cities and good for
   small parcels, so a new player can grow faster.
+- **Every new company starts with one big truck and one old van.** The truck earns the big money overnight. The van
+  does trips of 15 to 30 real minutes in and around a city, so there is something to do right now. This needs a
+  route profile for vans, places to deliver to around each city, and a van for companies that already exist.
 - **Truck memories:** each truck has a name and a diary with its first trip, longest trip and best month. After a
   sale the player keeps a picture.
 - **Upgrades:** trucks can be upgraded, and a 3D view of the truck shows every upgrade.
@@ -406,8 +411,8 @@ Each one ends with something playable or visible.
 | # | Name | Contents | Done when |
 |---|---|---|---|
 | 0 | Technical proof | Repo, map, Valhalla, segments, event worker | A truck drives Prague to Hamburg on real roads with legal breaks, and survives a server restart |
-| 1 | Core loop | Accounts, company, ledger, about 60 cities, spot loads, buy or lease a truck with a first 3D view and company colours, hire driver, dispatch, get paid, trip report, installable app, notifications, summary, first goals, apps in windows, record book, admin panel for players, money and freight | A stranger can play for a week without help |
-| 2 | Real dispatching | Timeline board, vans and small trucks, trailers, cargo classes, multi-stop, route options, incidents that the admin can also start, service trucks, simple wear and service, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, forbidden shortcuts, own road map, special jobs, mail, calendar, own desktop, time of the year, achievements | Planning well clearly beats accepting the first offer |
+| 1 | Core loop | Accounts, company, ledger, about 60 cities, spot loads, city characters, notebook, a van from the start, buy or lease a truck with a first 3D view and company colours, hire driver, dispatch, get paid, trip report, installable app, notifications, summary, first goals, apps in windows, record book, admin panel for players, money and freight | A stranger can play for a week without help |
+| 2 | Real dispatching | Timeline board, 12-tonne trucks, trailers, cargo classes, multi-stop, route options, incidents that the admin can also start, service trucks, simple wear and service, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, forbidden shortcuts, own road map, special jobs, mail, calendar, own desktop, time of the year, achievements | Planning well clearly beats accepting the first offer |
 | 3 | Fleet and people | Wear and maintenance part by part, service book, maintenance rules, used truck ads with haggling, truck memories, help for other companies, weather on the map, driver skills, morale and life, parking for the night, rest-stop meetings, stolen truck hunt, barn finds, truck show, photo mode, weekly challenge, several players in one company, dispatcher automation | 20 trucks take no more time than 5 did |
 | 4 | Buildings | Plots, depots, workshops, warehouses, groupage, upgrades, the dog, drivers in 3D, sounds and radio | Depot location changes strategy |
 | 5 | Deep economy | Industry supply chains, tenders, contracts, regular customers, green transport, haulier of the month, insurance, credit, tax, NPC carriers and rivals with character, newspaper, shared events, big building projects, trade bans, strikes, fuel crises | Harness shows several viable strategies |
@@ -458,12 +463,13 @@ more interactive interface with apps in windows on branch `sample-desktop`.
    player is away. The load must start in the city where the truck will arrive, and the player sees the expected
    profit and arrival before booking.
 4. City characters, hidden markets and the notebook (4.5).
-5. Trucks and drivers: trucks can be bought or leased, so that a second truck is possible within about two days.
+5. The van with short trips around a city (4.2).
+6. Trucks and drivers: trucks can be bought or leased, so that a second truck is possible within about two days.
    Drivers are hired separately and the player chooses who drives which truck. A driver has a name, a wage and a
    home city. Skills and morale come in milestone 3.
-6. Trip report, installable app, phone notifications, the summary after an absence, and first goals for new players.
-7. Admin panel, first part: players, money, freight, news and server state. Each later feature adds its own controls.
-8. About 60 cities, and automated test companies that check the balance.
+7. Trip report, installable app, phone notifications, the summary after an absence, and first goals for new players.
+8. Admin panel, first part: players, money, freight, news and server state. Each later feature adds its own controls.
+9. About 60 cities, and automated test companies that check the balance.
 
 **How to release:** the owner allows pre-releases without asking, but not anything that deletes player data.
 
