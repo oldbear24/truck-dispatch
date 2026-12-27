@@ -22,19 +22,21 @@ interface Props {
   /** What the grey ones say to screen readers. */
   unmarked: string;
   lit: Lit | null;
+  /** The city that the player has chosen. */
+  chosen?: string;
   onSelect: (id: string) => void;
 }
 
-export function CitySigns({ map, cities, marks, unmarked, lit, onSelect }: Props) {
+export function CitySigns({ map, cities, marks, unmarked, lit, chosen, onSelect }: Props) {
   return cities.map((c) => {
     const mark = marks.get(c.id);
-    const isGoal = lit?.to === c.id;
+    const isGoal = lit ? lit.to === c.id : chosen === c.id;
     const kind = isGoal ? ' is-goal' : lit?.from === c.id ? ' is-start' : '';
     return (
       <Pin key={c.id} map={map} at={[c.lon, c.lat]} layer={isGoal || mark ? 3 : 1}>
-        <button type="button" className={`city${mark ? '' : ' is-unseen'}${kind}`} aria-label={`${c.name}, ${mark?.label ?? unmarked}`} onClick={() => onSelect(c.id)}>
+        <button type="button" className={`city${mark ? '' : ' is-unseen'}${kind}`} aria-label={`${c.name}, ${mark?.label ?? unmarked}`} data-choice={`city-${c.id}`} onClick={() => onSelect(c.id)}>
           <span className="name">{c.name}</span>
-          {isGoal ? lit.meters !== undefined && <b>{kilometres(lit.meters)}</b> : mark?.offers !== undefined && <b>{mark.offers}</b>}
+          {lit && isGoal ? lit.meters !== undefined && <b>{kilometres(lit.meters)}</b> : mark?.offers !== undefined && <b>{mark.offers}</b>}
         </button>
       </Pin>
     );

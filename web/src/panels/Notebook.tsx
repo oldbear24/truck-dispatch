@@ -1,29 +1,35 @@
-import { useEffect, useState } from 'react';
-import type { City } from '../api';
+import { useState } from 'react';
+import type { City, CityNotes, Truck } from '../api';
 import { useCityName } from '../cities';
-import { Icon } from '../desk/Icon';
 import { past, perKm, plural } from '../format';
 import { cargoName } from '../freight';
-import { type Look, lights } from '../hooks/useLight';
+import type { Market } from '../hooks/useMarket';
 import type { Notebook as Book } from '../hooks/useNotebook';
+import { Icon } from '../Icon';
+import { Link } from '../Link';
 import { type NoteSorting, type Notes, loadsSeen, longNote, sortNotes } from '../notebook';
+import { SendTruck } from './Freight';
+import { Split } from './Split';
 import { Trouble } from './Trouble';
 
 interface Props {
   notebook: Book;
+  /** The city in the address. A large screen shows the first one until the player chooses. */
+  chosen?: string;
+  isPhone: boolean;
   cities: City[];
-  /** The city that the player looks at. */
-  onLight: (l: Look | null) => void;
-  onOpen: (city: string) => void;
+  market: Market;
+  fleet: Truck[];
 }
 
 /** What the player's own trucks have seen. Cities that nobody has visited are only counted. */
-export function Notebook({ notebook: { notes, error, reload }, cities, onLight, onOpen }: Props) {
+export function Notebook({ notebook: { notes, error, reload }, chosen, isPhone, cities, market, fleet }: Props) {
   const cityName = useCityName();
   const [sorting, setSorting] = useState<NoteSorting>('lastVisit');
-  useEffect(() => () => onLight(null), [onLight]); // a window that closes gets no more pointer events
   const left = notes ? cities.filter((c) => !notes.has(c.id)).length : 0;
-  return (
+  const sorted = notes ? sortNotes(notes.values(), sorting, cityName) : [];
+  const shown = chosen !== undefined ? notes?.get(chosen) : isPhone ? undefined : sorted[0];
+  const list = (
     <>
       {error && <Trouble what="The notebook" isOld={notes !== null} error={error} onRetry={reload} />}
       {!notes && !error && <p className="hint" role="status">Opening the notebook…</p>}
@@ -43,23 +49,64 @@ export function Notebook({ notebook: { notes, error, reload }, cities, onLight, 
         </div>
       )}
       {notes?.size === 0 && <p className="hint">Your notebook is empty. When a truck arrives in a city, it writes down what freight it finds there. Earlier trips are not in it.</p>}
-      {notes && notes.size > 0 && (
+      {sorted.length > 0 && (
         <>
           <p className="hint">This is what your trucks found when they arrived. By now it can be different.</p>
           <ul className="notebook">
-            {sortNotes(notes.values(), sorting, cityName).map((n) => (
+            {sorted.map((n) => (
               <li key={n.city}>
-                <button type="button" onClick={() => onOpen(n.city)} {...lights({ from: null, to: n.city, routeId: null }, onLight)}>
+                <Link to={{ panel: 'notebook', city: n.city }} data-choice={`city-${n.city}`} aria-current={n === shown || undefined}>
                   <span className="place"><b>{cityName(n.city)}</b> {n.averagePay !== null && <b><small>about</small> {perKm(n.averagePay)}</b>}</span>
                   <span><span>{plural(n.visits, 'visit')}, {loadsSeen(n)}</span> {n.bestPay !== null && <small>best {perKm(n.bestPay)}</small>}</span>
                   <span><small>{n.topCargo !== null && `Most often ${cargoName(n.topCargo).toLowerCase()}`}</small> <small>Last visit: {past(n.lastVisitAt)}</small></span>
-                </button>
+                </Link>
               </li>
             ))}
           </ul>
         </>
       )}
     </>
+  );
+  return (
+    <Split id="notebook" list={list} about={shown ? cityName(shown.city) : 'City'} isChosen={chosen !== undefined} back="All cities">
+      {shown ? <Page note={shown} market={market} fleet={fleet} /> : chosen !== undefined && notes && (
+        <div className="scroll"><h2>{cityName(chosen)}</h2><Seen city={chosen} notes={notes} /></div>
+      )}
+    </Split>
+  );
+}
+
+/** Everything about one city, and what the player can do with it. */
+function Page({ note: n, market, fleet }: { note: CityNotes } & Pick<Props, 'market' | 'fleet'>) {
+  const cityName = useCityName();
+  return (
+    <div className="scroll plan">
+      <div className="plan-head">
+        <div className="sign">
+          <h2>{cityName(n.city)}</h2>
+          <p className="detail">{plural(n.visits, 'visit')}, the last one: {past(n.lastVisitAt)}</p>
+        </div>
+      </div>
+      <div className="plan-facts">
+        <h3>What your trucks found there</h3>
+        <dl className="load">
+          <dt>Loads</dt><dd>{loadsSeen(n)}</dd>
+          {n.averagePay !== null && <><dt>Average pay</dt><dd>about {perKm(n.averagePay)}</dd></>}
+          {n.bestPay !== null && <><dt>Best pay</dt><dd>{perKm(n.bestPay)}</dd></>}
+          {n.topCargo !== null && <><dt>Most often</dt><dd>{cargoName(n.topCargo)}</dd></>}
+        </dl>
+      </div>
+      <div className="plan-side">
+        <h3>And now?</h3>
+        {market.visible.has(n.city) ? (
+          <>
+            <p>One of your trucks is there or on its way, so you can see the freight.</p>
+            <Link to={{ panel: 'freight', from: n.city }} className="plain">Show the freight in {cityName(n.city)}</Link>
+          </>
+        ) : <SendTruck city={n.city} fleet={fleet} />}
+        <Link to={{ panel: 'map', city: n.city }} className="quiet">Show {cityName(n.city)} on the map</Link>
+      </div>
+    </div>
   );
 }
 

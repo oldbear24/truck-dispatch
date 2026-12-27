@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { read, write } from '../desk/storage';
+import { read, write } from '../storage';
 
 /** Something that is on until the player switches it off. This browser remembers it. */
 export function useSwitch(key: string) {

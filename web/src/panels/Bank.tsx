@@ -15,22 +15,27 @@ export function Bank({ balance }: { balance: number | null }) {
   if (data) known.current ??= data.transactions[0]?.id ?? 0;
   const now = balance ?? data?.balance;
   return (
-    <>
-      {now !== undefined && <p className={now < 0 ? 'total is-bad' : 'total'}>{now < 0 && <small>Overdrawn</small>}{exactMoney(now)}</p>}
-      {now !== undefined && now < 0 && (
-        <p className="notice">Your account is overdrawn. Paid trips are always possible, but the bank soon stops paying for empty ones.</p>
-      )}
-      <h3>Statement</h3>
-      {error && <Trouble what="The statement" isOld={data !== null} error={error} onRetry={reload} />}
-      {!data && !error && <p className="hint" role="status">Loading the statement…</p>}
-      {data?.transactions.length === 0 && <p className="hint">Nothing yet. Your first paid trip appears here.</p>}
-      {data && (
-        <ol className="statement">
-          {data.transactions.map((t) => <Line key={t.id} transaction={t} isNew={t.id > known.current!} />)}
-        </ol>
-      )}
-      {data && data.transactions.length >= 100 && <p className="hint">Only the latest 100 transactions are shown.</p>}
-    </>
+    <section className="panel bank" aria-label="Bank" data-panel="bank" tabIndex={-1}>
+      <div className="account">
+        <h2>Your account</h2>
+        {now !== undefined && <p className={now < 0 ? 'total is-bad' : 'total'}>{now < 0 && <small>Overdrawn</small>}{exactMoney(now)}</p>}
+        {now !== undefined && now < 0 && (
+          <p className="notice">Your account is overdrawn. Paid trips are always possible, but the bank soon stops paying for empty ones.</p>
+        )}
+      </div>
+      <div className="statement">
+        <h2>Statement</h2>
+        {error && <Trouble what="The statement" isOld={data !== null} error={error} onRetry={reload} />}
+        {!data && !error && <p className="hint" role="status">Loading the statement…</p>}
+        {data?.transactions.length === 0 && <p className="hint">Nothing yet. Your first paid trip appears here.</p>}
+        {data && (
+          <ol>
+            {data.transactions.map((t) => <Line key={t.id} transaction={t} isNew={t.id > known.current!} />)}
+          </ol>
+        )}
+        {data && data.transactions.length >= 100 && <p className="hint">Only the latest 100 transactions are shown.</p>}
+      </div>
+    </section>
   );
 }
 

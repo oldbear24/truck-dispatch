@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Freight, NextLoad, Trip, Truck } from './api';
-import { bestTruck, canTake, fitOf, offersByCity, trucksOnMap, visibleCities, whereabouts } from './fleet';
+import { bestTruck, canTake, fitOf, offersByCity, rowsOf, trucksOnMap, visibleCities, whereabouts } from './fleet';
 
 const offer = (id: number, from: string, to = 'kiel', expiresAt = 1000) => ({ id, from, to, expiresAt }) as Freight;
 const parked = (id: number, cityId: string) => ({ id, cityId, trip: null, next: null }) as Truck;
@@ -38,6 +38,14 @@ describe('the trucks on the map', () => {
 
   it('never leave out an own truck, also when there is no other company', () => {
     expect(trucksOnMap(trucks.filter((t) => t.companyId === 7), 7, false).map((t) => t.id)).toEqual([2, 4]);
+  });
+});
+
+describe('parked trucks on the map', () => {
+  it('stand side by side in each city, and the own ones come first', () => {
+    const of = (companyId: number, truck: Truck) => ({ ...truck, companyId });
+    const trucks = [of(8, parked(1, 'prague')), of(7, parked(2, 'prague')), of(8, parked(3, 'kiel')), of(7, driving(4, 'prague', 70)), of(7, parked(5, 'prague'))];
+    expect([...rowsOf(trucks, 7)]).toEqual([[2, 0], [5, 1], [1, 2], [3, 0]]);
   });
 });
 

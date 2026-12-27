@@ -3,8 +3,8 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { Protocol } from 'pmtiles';
 import { type ReactNode, type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { type City, isMapReady } from '../api';
-import { Icon } from '../desk/Icon';
-import { isCalm } from '../desk/motion';
+import { Icon } from '../Icon';
+import { isCalm } from '../motion';
 import { type LngLat, addRoads, styleFor } from './style';
 
 setWorkerUrl(workerUrl);
@@ -16,16 +16,16 @@ export interface View { left: number; top: number; right: number; bottom: number
 export interface Camera {
   /** Shows all cities, unless the player has chosen another part of the map. */
   settle: () => void;
-  show: (road: LngLat[]) => void;
-  /** The same, but only if a part of the road is out of sight. */
+  /** Shows a road, or a single place, if a part of it is out of sight. */
   reveal: (road: LngLat[]) => void;
-  goTo: (at: LngLat) => void;
+  /** The shift is from the place to what stands there, in pixels. */
+  goTo: (at: LngLat, shift?: [x: number, y: number]) => void;
 }
 
 interface Props {
   ref?: Ref<Camera>;
   cities: City[];
-  /** The part that no window covers. */
+  /** The part that nothing covers. */
   free: View;
   className?: string;
   /** The player moves the map by hand. */
@@ -73,7 +73,7 @@ function Surface({ hasTiles, ref, cities, free, className = '', onMoved, tools, 
   }, [cities, hasTiles]);
 
   const camera = useMemo(() => map && cameraOf(map, cities, () => latest.current.free), [map, cities]);
-  useImperativeHandle(ref, () => camera ?? { settle() {}, show() {}, reveal() {}, goTo() {} }, [camera]);
+  useImperativeHandle(ref, () => camera ?? { settle() {}, reveal() {}, goTo() {} }, [camera]);
 
   return (
     <div className={`map-area ${className}${isFar ? ' is-far' : ''}`}>
@@ -83,7 +83,7 @@ function Surface({ hasTiles, ref, cities, free, className = '', onMoved, tools, 
         <div className="map-tools" role="group" aria-label="Map">
           <button type="button" className="tool" aria-label="Zoom in" onClick={() => map.zoomIn({ animate: !isCalm() })}><Icon name="in" /></button>
           <button type="button" className="tool" aria-label="Zoom out" onClick={() => map.zoomOut({ animate: !isCalm() })}><Icon name="out" /></button>
-          <button type="button" className="tool" aria-label="Show all cities" title="Show all cities" onClick={() => { onMoved?.(); camera.home(); }}><Icon name="home" /></button>
+          <button type="button" className="tool" aria-label="Show all cities" title="Show all cities" onClick={() => { onMoved?.(); camera.home(); }}><Icon name="all" /></button>
           {tools}
         </div>
       )}
@@ -109,22 +109,26 @@ function cameraOf(map: MapLibre, cities: City[], free: () => View): Camera & { h
     if (road.length > 1 && road.at(-1)![0] > road[0]![0]) padding.right = box.clientWidth - right + Math.min(200, (right - left) * 0.42);
     fit(road, 8, padding);
   };
+  const moveTo = (center: LngLat, zoom: number, [right, down] = [0, 0]) => {
+    const { x, y } = middle(free());
+    map.easeTo({ center, zoom, offset: [x - box.clientWidth / 2 - right, y - box.clientHeight / 2 - down], duration: 600, animate: !isCalm() });
+  };
   return {
     home,
     settle: () => { if (!isTouched) home(); },
-    show,
     reveal: (road) => {
       const { left, top, right, bottom } = free();
       const isSeen = road.every((p) => {
         const { x, y } = map.project(p);
         return x > left + 12 && x < right - 24 && y > top + 12 && y < bottom - 12;
       });
-      if (!isSeen) show(road);
+      if (isSeen) return;
+      if (road.length > 1) show(road);
+      else moveTo(road[0]!, map.getZoom());
     },
-    goTo: (center) => {
+    goTo: (at, shift) => {
       isTouched = true;
-      const { x, y } = middle(free());
-      map.easeTo({ center, zoom: Math.max(map.getZoom(), 7), offset: [x - box.clientWidth / 2, y - box.clientHeight / 2], duration: 600, animate: !isCalm() });
+      moveTo(at, Math.max(map.getZoom(), 7), shift);
     },
   };
 }

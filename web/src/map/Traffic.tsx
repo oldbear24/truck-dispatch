@@ -3,19 +3,19 @@ import { type ReactNode, useContext, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { RoutePoint, Truck } from '../api';
 import { Cities } from '../cities';
-import { isCalm } from '../desk/motion';
+import { rowsOf } from '../fleet';
 import type { Roads } from '../hooks/useRoads';
+import { isCalm } from '../motion';
 import { drivenAt, lineOf, positionOn, splitRoute } from '../progress';
 import { TruckSign } from '../TruckSign';
 import { type View, middle } from './MapView';
 import { Pin } from './Pin';
 import { type LngLat, drawRoads } from './style';
 
-/** What a truck says about the load that is being dragged. */
-export interface Note { text: string; canTake: boolean }
-
 interface Props {
   map: MapLibre;
+  /** Nothing is drawn while the map is not shown. */
+  isShown: boolean;
   trucks: Truck[];
   companyId: number;
   roads: Roads;
@@ -23,9 +23,6 @@ interface Props {
   lit: number | null;
   selected: number | null;
   isFollowing: boolean;
-  /** Set while a load is dragged. */
-  notes: ReadonlyMap<number, Note> | null;
-  over: number | null;
   free: View;
   now: () => number;
   onSelect: (id: number) => void;
@@ -33,20 +30,24 @@ interface Props {
   card: ReactNode;
 }
 
+/** Where a parked truck stands, in pixels from its city. */
+export const shiftOf = (row: number): [x: number, y: number] => [row * 30, -26];
+
 /** A road is drawn again this often while its truck moves. */
 const redrawEvery = 1000;
 
 /** The trucks on the map and their roads. The server sends only stage times, never positions. */
 export function Traffic(props: Props) {
-  const { map, trucks, companyId, selected, notes, over, onSelect } = props;
-  const latest = useRef(props);
-  latest.current = props;
+  const { map, isShown, trucks, companyId, selected, onSelect } = props;
+  const rows = useMemo(() => rowsOf(trucks, companyId), [trucks, companyId]);
+  const latest = useRef({ ...props, rows });
+  latest.current = { ...props, rows };
   const cities = useContext(Cities);
   const pins = useRef(new Map<number, Marker>());
 
   const card = useMemo(() => document.createElement('div'), []);
   useEffect(() => {
-    if (selected === null) return;
+    if (selected === null || !isShown) return;
     const popup = new Popup({ closeButton: false, closeOnClick: false, focusAfterOpen: false, maxWidth: 'none', offset: 20, className: 'truck-popup' });
     popup.setDOMContent(card);
     let frame = requestAnimationFrame(function stay() {
@@ -62,9 +63,10 @@ export function Traffic(props: Props) {
       cancelAnimationFrame(frame);
       popup.remove();
     };
-  }, [map, card, selected]);
+  }, [map, card, selected, isShown]);
 
   useEffect(() => {
+    if (!isShown) return;
     let frame = 0;
     let drawnAt = 0;
     let drawn = '';
@@ -72,9 +74,8 @@ export function Traffic(props: Props) {
     let litAt = 0;
     const draw = (time: number) => {
       frame = requestAnimationFrame(draw);
-      const { trucks, companyId, roads, selected, now } = latest.current;
+      const { trucks, companyId, roads, rows, selected, now } = latest.current;
       const t = now();
-      const parked = new Map<string, number>();
       for (const truck of trucks) {
         const pin = pins.current.get(truck.id);
         if (!pin) continue;
@@ -85,9 +86,7 @@ export function Traffic(props: Props) {
         }
         const city = cities.get((truck.trip ? truck.trip.from : truck.cityId) ?? '');
         if (!city) continue;
-        const n = parked.get(city.id) ?? 0; // side by side above the same city
-        parked.set(city.id, n + 1);
-        put(pin, [city.lon, city.lat], n * 30, -26);
+        put(pin, [city.lon, city.lat], ...shiftOf(rows.get(truck.id) ?? 0));
       }
       if (latest.current.isFollowing && selected !== null && !map.isZooming()) follow(map, pins.current.get(selected), latest.current.free);
 
@@ -117,19 +116,17 @@ export function Traffic(props: Props) {
     };
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [map, cities]);
+  }, [map, cities, isShown]);
 
   return (
     <>
       {trucks.map((t) => {
         const isMine = t.companyId === companyId;
-        const note = isMine ? notes?.get(t.id) : undefined;
         return (
-          <Pin key={t.id} map={map} at={[0, 0]} layer={isMine ? (note ? 5 : 4) : 2} onReady={(m) => { if (m) pins.current.set(t.id, m); else pins.current.delete(t.id); }}>
-            <button type="button" data-truck={isMine ? t.id : undefined} aria-label={isMine ? `Truck ${t.number}` : `${t.companyName}, truck ${t.number}`} aria-pressed={t.id === selected}
-              className={`truck-pin${note ? (note.canTake ? ' can-take' : ' cannot-take') : ''}${over === t.id ? ' is-over' : ''}`} onClick={() => onSelect(t.id)}>
+          <Pin key={t.id} map={map} at={[0, 0]} layer={isMine ? 4 : 2} onReady={(m) => { if (m) pins.current.set(t.id, m); else pins.current.delete(t.id); }}>
+            <button type="button" data-choice={`truck-${t.id}`} aria-label={isMine ? `Truck ${t.number}` : `${t.companyName}, truck ${t.number}`} aria-pressed={t.id === selected}
+              className="truck-pin" onClick={() => onSelect(t.id)}>
               <TruckSign number={t.number} isForeign={!isMine} />
-              {note && <span className="truck-note">{note.text}</span>}
             </button>
           </Pin>
         );

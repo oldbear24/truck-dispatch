@@ -1,4 +1,7 @@
-import type { RoutePoint, Segment } from './api';
+import type { RoutePoint, Segment, World } from './api';
+
+/** The time in the game, in Unix milliseconds. */
+export const gameTime = ({ epoch, speed }: World, now: number) => epoch + (now - epoch) * speed;
 
 /** Index of the stage running at a moment, or the last one after arrival. */
 export function stageAt(segments: Segment[], now: number): number {

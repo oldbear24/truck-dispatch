@@ -1,5 +1,7 @@
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
-import { Icon } from './desk/Icon';
+import type { Address } from './address';
+import { Icon } from './Icon';
+import { Link } from './Link';
 
 export interface Message {
   id: number;
@@ -12,7 +14,7 @@ export interface Message {
   /** Something went wrong. */
   isBad?: boolean;
   /** Useful next steps. */
-  actions?: { text: string; run: () => void }[];
+  links?: { text: string; to: Address }[];
 }
 
 const staysFor = 9000;
@@ -27,14 +29,14 @@ export function Messages({ list, onDone }: { list: Message[]; onDone: (id: numbe
   );
 }
 
-function onVisibility(onChange: () => void) {
+export function onVisibility(onChange: () => void) {
   document.addEventListener('visibilitychange', onChange);
   return () => document.removeEventListener('visibilitychange', onChange);
 }
 
 interface SlipProps { message: Message; isHidden: boolean; onDone: (id: number) => void }
 
-function Slip({ message: { id, title, amount, detail, isBad, actions = [] }, isHidden, onDone }: SlipProps) {
+function Slip({ message: { id, title, amount, detail, isBad, links = [] }, isHidden, onDone }: SlipProps) {
   const [isHeld, setIsHeld] = useState(false);
   useEffect(() => {
     if (isHeld || isHidden) return;
@@ -46,9 +48,9 @@ function Slip({ message: { id, title, amount, detail, isBad, actions = [] }, isH
       <p className="slip-title">{title}{amount && <>, <b className={amount.startsWith('+') ? undefined : 'is-bad'}>{amount}</b></>}</p>
       <button type="button" className="tool" aria-label="Close message" onClick={() => onDone(id)}><Icon name="close" /></button>
       <p className="slip-detail">{detail}</p>
-      {actions.length > 0 && (
-        <div className="slip-actions">
-          {actions.map((a) => <button key={a.text} type="button" className="plain" onClick={() => { a.run(); onDone(id); }}>{a.text}</button>)}
+      {links.length > 0 && (
+        <div className="slip-links" onClick={() => onDone(id)}>
+          {links.map((l) => <Link key={l.text} to={l.to} className="plain">{l.text}</Link>)}
         </div>
       )}
     </div>

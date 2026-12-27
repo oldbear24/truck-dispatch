@@ -1,12 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
-/** Counts new things in each app until the player opens it. */
-export function useNews(isOpen: (app: string) => boolean) {
+/** Counts new things in each panel until the player opens it. */
+export function useNews(open: string) {
   const [news, setNews] = useState<Record<string, number>>({});
-  const seen = Object.keys(news).filter(isOpen).join();
-  useEffect(() => {
-    if (seen) setNews((old) => Object.fromEntries(Object.entries(old).filter(([app]) => !seen.split(',').includes(app))));
-  }, [seen, news]);
-  const add = (app: string, count: number) => setNews((old) => ({ ...old, [app]: (old[app] ?? 0) + count }));
-  return { news: Object.fromEntries(Object.entries(news).filter(([app]) => !isOpen(app))), add };
+  const isSeen = (news[open] ?? 0) > 0;
+  useEffect(() => { if (isSeen) setNews((old) => ({ ...old, [open]: 0 })); }, [isSeen, open]);
+  const add = useCallback((panel: string, count: number) => setNews((old) => ({ ...old, [panel]: (old[panel] ?? 0) + count })), []);
+  return { news: { ...news, [open]: 0 }, add };
 }

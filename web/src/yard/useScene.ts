@@ -1,5 +1,5 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { isCalm } from '../desk/motion';
+import { isCalm } from '../motion';
 import { type Level, levelAfter, recallLevel, rememberLevel } from './device';
 import { pageIsReady } from './idle';
 import type { Places } from './places';

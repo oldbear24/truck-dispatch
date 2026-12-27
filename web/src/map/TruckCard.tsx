@@ -1,11 +1,12 @@
 import type { Truck } from '../api';
-import { Due } from '../apps/Money';
-import { Progress } from '../apps/Trucks';
 import { useCityName } from '../cities';
-import { Icon } from '../desk/Icon';
 import { placeOf } from '../fleet';
 import { clock, duration } from '../format';
 import { cargoName } from '../freight';
+import { Icon } from '../Icon';
+import { Link } from '../Link';
+import { Due } from '../panels/Money';
+import { Progress } from '../panels/Trucks';
 import { loadText, truckState } from '../text';
 
 interface Props {
@@ -14,19 +15,18 @@ interface Props {
   now: number;
   isFollowing: boolean;
   onFollow: (on: boolean) => void;
-  onFindFreight: (city: string) => void;
   onClose: () => void;
 }
 
 /** What a truck on the map is doing. Of a rival, only what is written on the truck. */
-export function TruckCard({ truck, isMine, now, isFollowing, onFollow, onFindFreight, onClose }: Props) {
+export function TruckCard({ truck, isMine, now, isFollowing, onFollow, onClose }: Props) {
   const cityName = useCityName();
   const { trip, next } = truck;
   return (
     <section className="truck-card" aria-label={isMine ? `Truck ${truck.number}` : `${truck.companyName}, truck ${truck.number}`} tabIndex={-1}>
       <header>
-        <h2>{isMine ? `Truck ${truck.number}` : truck.companyName}</h2>
-        <button type="button" className="tool" aria-label="Close card" onClick={onClose}><Icon name="close" /></button>
+        <h2>{isMine ? <Link to={{ panel: 'trucks', truck: truck.id }}>Truck {truck.number}</Link> : truck.companyName}</h2>
+        <button type="button" className="tool" aria-label="Close card" title="Close (Escape)" onClick={onClose}><Icon name="close" /></button>
       </header>
       {isMine ? (
         <>
@@ -47,7 +47,7 @@ export function TruckCard({ truck, isMine, now, isFollowing, onFollow, onFindFre
       )}
       <div className="card-actions">
         <button type="button" className={isMine && !isFollowing ? 'action' : 'plain'} aria-pressed={isFollowing} onClick={() => onFollow(!isFollowing)}>{isFollowing ? 'Stop following' : 'Follow'}</button>
-        {isMine && !next && <button type="button" className="plain" onClick={() => onFindFreight(placeOf(truck)!)}>{trip ? 'Find next load' : 'Find a load'}</button>}
+        {isMine && !next && <Link to={{ panel: 'freight', from: placeOf(truck)! }} className="plain">{trip ? 'Find next load' : 'Find a load'}</Link>}
       </div>
     </section>
   );

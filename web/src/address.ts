@@ -1,0 +1,77 @@
+// The address of the page says which panel is open and what is chosen in it. So
+// a reload, the back button and a link to a panel all work.
+
+export const panels = ['home', 'freight', 'trucks', 'map', 'trips', 'bank', 'notebook'] as const;
+export type PanelId = (typeof panels)[number];
+
+export interface Address {
+  panel: PanelId;
+  /** Freight: the load whose trip is planned. */
+  offer?: number;
+  /** Freight: the cities for a trip without a load. With a city, that trip is planned. */
+  isEmpty?: boolean;
+  /** Map and notebook: the chosen city. Freight: where an empty trip goes. */
+  city?: string;
+  /** Trucks and map: the chosen truck. Freight: the truck that the player wants for the trip. */
+  truck?: number;
+  trip?: number;
+  /** Freight: only loads from this city. */
+  from?: string;
+}
+
+const number = (text: string | null | undefined) => (text && /^\d+$/.test(text) ? Number(text) : undefined);
+
+/** Reads an address like "/freight/12?truck=3". What it does not know, it leaves out. */
+export function parseAddress(text: string): Address {
+  const [path = '', query] = text.split('?');
+  const [name, first, second] = path.split('/').filter(Boolean);
+  const panel = panels.find((p) => p === name) ?? 'home';
+  const more = new URLSearchParams(query);
+  const found: Address = { panel };
+  if (panel === 'freight') {
+    if (first === 'empty') Object.assign(found, { isEmpty: true, city: second });
+    else found.offer = number(first);
+    found.truck = number(more.get('truck'));
+    found.from = more.get('from') ?? undefined;
+  }
+  if (panel === 'trucks') found.truck = number(first);
+  if (panel === 'map') Object.assign(found, { city: first, truck: first ? undefined : number(more.get('truck')) });
+  if (panel === 'trips') found.trip = number(first);
+  if (panel === 'notebook') found.city = first;
+  return Object.fromEntries(Object.entries(found).filter(([, v]) => v !== undefined)) as unknown as Address;
+}
+
+export function formatAddress({ panel, offer, isEmpty, city, truck, trip, from }: Address): string {
+  const first = isEmpty ? 'empty' : offer ?? trip ?? (panel === 'trucks' ? truck : undefined);
+  const path = [panel === 'home' ? '' : panel, first, city].filter((p) => p !== undefined).join('/');
+  const more = new URLSearchParams();
+  if (truck !== undefined && panel !== 'trucks') more.set('truck', String(truck));
+  if (from !== undefined) more.set('from', from);
+  return `/${path}${more.size ? `?${more}` : ''}`;
+}
+
+/** What is chosen in a panel, as one word, or null. The truck for a trip is only a detail of the plan. */
+export function choiceOf({ panel, offer, isEmpty, city, truck, trip }: Address): string | null {
+  if (offer !== undefined) return `offer-${offer}`;
+  if (city !== undefined) return `city-${city}`;
+  if (isEmpty) return 'empty';
+  if (trip !== undefined) return `trip-${trip}`;
+  return truck !== undefined && panel !== 'freight' ? `truck-${truck}` : null;
+}
+
+/** One step back from the details: to the list that they belong to. */
+export function above({ panel, isEmpty, city, from }: Address): Address {
+  return { panel, ...(isEmpty && city !== undefined && { isEmpty }), ...(from !== undefined && { from }) };
+}
+
+/**
+ * Whether a move adds a step for the back button. Looking through a list does
+ * not, or the player would have to go back through everything in it.
+ */
+export function isStep(from: Address, to: Address): boolean {
+  if (from.panel !== to.panel) return true;
+  const here = choiceOf(from);
+  const there = choiceOf(to);
+  if (here === there) return false;
+  return here === null || there === null || formatAddress(above({ ...from, from: undefined })) !== formatAddress(above({ ...to, from: undefined }));
+}

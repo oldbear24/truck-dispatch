@@ -14,6 +14,19 @@ export function visibleCities(fleet: Truck[]): Set<string> {
 export const trucksOnMap = (trucks: Truck[], companyId: number, withRivals: boolean) =>
   withRivals ? trucks : trucks.filter((t) => t.companyId === companyId);
 
+/** Parked trucks stand in a row above their city. This is the place of each one in it, the own trucks first. */
+export function rowsOf(trucks: Truck[], companyId: number): Map<number, number> {
+  const waiting = new Map<string, number>();
+  const places = new Map<number, number>();
+  for (const { id, cityId } of trucks.toSorted((a, b) => Number(b.companyId === companyId) - Number(a.companyId === companyId))) {
+    if (cityId === null) continue;
+    const n = waiting.get(cityId) ?? 0;
+    waiting.set(cityId, n + 1);
+    places.set(id, n);
+  }
+  return places;
+}
+
 /** Changes with every departure and every arrival, also when the visible cities stay the same. */
 export const whereabouts = (fleet: Truck[]) => fleet.map((t) => `${t.id}:${t.trip?.id ?? t.cityId}`).join();
 

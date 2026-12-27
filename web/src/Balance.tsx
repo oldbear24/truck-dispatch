@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { isCalm } from './desk/motion';
 import { money } from './format';
+import { isCalm } from './motion';
 
 const takes = 900;
 

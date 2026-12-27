@@ -13,3 +13,10 @@ export function write(key: string, text: string): void {
     localStorage.setItem(key, text);
   } catch { /* nothing is remembered */ }
 }
+
+/** Removes everything whose key starts like this. */
+export function forget(start: string): void {
+  try {
+    for (const key of Object.keys(localStorage)) if (key.startsWith(start)) localStorage.removeItem(key);
+  } catch { /* there is nothing */ }
+}

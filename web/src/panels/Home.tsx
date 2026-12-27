@@ -1,0 +1,103 @@
+import { Activity, memo, useMemo, useRef } from 'react';
+import { type Truck, getTrips } from '../api';
+import { useCityName } from '../cities';
+import { placeOf } from '../fleet';
+import { clock, plural } from '../format';
+import { useLoaded } from '../hooks/useLoaded';
+import type { Market } from '../hooks/useMarket';
+import { useSize } from '../hooks/useSize';
+import { Link } from '../Link';
+import { go } from '../navigation';
+import { loadText, truckState } from '../text';
+import { TruckSign } from '../TruckSign';
+import type { Free } from '../yard/framing';
+import { YardView } from '../yard/YardView';
+import { Progress } from './Trucks';
+import { TripLine } from './Trips';
+import { Trouble } from './Trouble';
+
+interface CardsProps {
+  fleet: Truck[];
+  market: Market;
+  /** From the live connection. A change means that a trip may have ended. */
+  balance: number | null;
+  now: number;
+}
+
+interface Props extends CardsProps {
+  isShown: boolean;
+  homeCity: string;
+  isPhone: boolean;
+  /** In the game, in Unix milliseconds. */
+  gameTime: number;
+}
+
+/** The cards beside the yard are this wide. See .cards. */
+const cardsWidth = 416;
+
+/** The yard of the company, with what matters now beside it. The yard is kept while other panels are open, because it takes long to build. */
+export const Home = memo(function Home({ isShown, homeCity, isPhone, gameTime, ...cards }: Props) {
+  const panel = useRef<HTMLElement>(null);
+  const column = useRef<HTMLDivElement>(null);
+  const size = useSize(panel);
+  const covered = useSize(column)?.height ?? 0;
+  const free = useMemo((): Free | undefined => size ? {
+    left: isPhone ? 0 : cardsWidth, top: 0, right: size.width, bottom: size.height - (isPhone ? covered : 0),
+  } : undefined, [size, covered, isPhone]);
+  const { fleet } = cards;
+  const trucks = useMemo(() => fleet.map((t) => ({ id: t.id, number: t.number, isHome: t.cityId === homeCity })), [fleet, homeCity]);
+  return (
+    <section ref={panel} className={isShown ? 'panel home' : 'panel home is-resting'} aria-label="Home" data-panel="home" tabIndex={-1}>
+      <YardView gameTime={gameTime} trucks={trucks} free={free} isPaused={!isShown} onSelectTruck={(truck) => go({ panel: 'trucks', truck })} />
+      <Activity mode={isShown ? 'visible' : 'hidden'}>
+        <div ref={column} className="cards"><Cards {...cards} /></div>
+      </Activity>
+    </section>
+  );
+}, (a, b) => !a.isShown && !b.isShown);
+
+const latest = 5;
+
+/** What the trucks do and what they need, and what happened lately. Each line leads to its panel. */
+function Cards({ fleet, market, balance, now }: CardsProps) {
+  const cityName = useCityName();
+  const { data: trips, error, reload } = useLoaded(getTrips, balance);
+  return (
+    <>
+      <section className="card">
+        <h2>Your trucks</h2>
+        <ul>
+          {fleet.map((t) => {
+            const place = placeOf(t)!;
+            const offers = market.byCity.get(place)?.length;
+            const find = offers ? `Choose from ${plural(offers, 'offer')} in ${cityName(place)}` : `Find freight in ${cityName(place)}`;
+            return (
+              <li key={t.id}>
+                <Link to={{ panel: 'trucks', truck: t.id }} className="card-main">
+                  <TruckSign number={t.number} />
+                  <span className="state"><span className="sr-only">Truck {t.number}, </span>{truckState(t, now, cityName)}</span>
+                  <span className="when">{t.trip ? clock(t.trip.arrivesAt) : 'Ready'}</span>
+                  <span className="cargo">{t.trip ? loadText(t.trip) : 'No load'}</span>
+                  {t.trip && <Progress trip={t.trip} now={now} />}
+                </Link>
+                {t.next ? <p className="hint">Goes on to {cityName(t.next.to)} by itself, at {clock(t.next.departsAt)}.</p>
+                  : <Link to={{ panel: 'freight', from: place }} className={t.trip ? 'plain' : 'action'}>{find}</Link>}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+      <section className="card">
+        <h2>Lately</h2>
+        {error && <Trouble what="The list" isOld={trips !== null} error={error} onRetry={reload} />}
+        {trips?.length === 0 && <p className="hint">No finished trips yet. Your first delivery appears here.</p>}
+        {trips && trips.length > 0 && (
+          <>
+            <ol className="trips">{trips.slice(0, latest).map((t) => <li key={t.id}><TripLine trip={t} /></li>)}</ol>
+            <Link to={{ panel: 'trips' }} className="quiet">All trips</Link>
+          </>
+        )}
+      </section>
+    </>
+  );
+}

@@ -1,0 +1,106 @@
+import { useRef } from 'react';
+import { type TripReport, type TripSummary, getTrip, getTrips } from '../api';
+import { useCityName } from '../cities';
+import { duration, exactMoney, kilometres, past, roundChange } from '../format';
+import { whyLoss } from '../freight';
+import { useLoaded } from '../hooks/useLoaded';
+import { Link } from '../Link';
+import { loadText } from '../text';
+import { TruckSign } from '../TruckSign';
+import { Breakdown, resultName } from './Money';
+import { Split } from './Split';
+import { Tachograph } from './Tachograph';
+import { Trouble } from './Trouble';
+
+interface Props {
+  /** The trip in the address. A large screen shows the latest one until the player chooses. */
+  chosen?: number;
+  isPhone: boolean;
+  /** From the live connection. A change means that a trip may have ended. */
+  balance: number | null;
+  speed: number;
+}
+
+/** The finished trips, and the report of each. */
+export function Trips({ chosen, isPhone, balance, speed }: Props) {
+  const { data, error, reload } = useLoaded(getTrips, balance);
+  const known = useRef<number | null>(null);
+  if (data) known.current ??= Math.max(0, ...data.map((t) => t.id));
+  const shown = chosen ?? (isPhone ? undefined : data?.[0]?.id);
+  const list = (
+    <>
+      {error && <Trouble what="The list" isOld={data !== null} error={error} onRetry={reload} />}
+      {!data && !error && <p className="hint" role="status">Loading your trips…</p>}
+      {data?.length === 0 && <p className="hint">No finished trips yet. Each one appears here with a report about its costs and its result.</p>}
+      {data && (
+        <ol className="trips">
+          {data.map((t) => <li key={t.id} className={t.id > known.current! ? 'is-new' : undefined}><TripLine trip={t} isChosen={t.id === shown} /></li>)}
+        </ol>
+      )}
+      {data && data.length >= 50 && <p className="hint">Only the latest 50 trips are shown.</p>}
+    </>
+  );
+  return (
+    <Split id="trips" list={list} about="Trip report" isChosen={chosen !== undefined} back="All trips">
+      {shown !== undefined && <Report key={shown} id={shown} speed={speed} />}
+    </Split>
+  );
+}
+
+export function TripLine({ trip: t, isChosen = false }: { trip: TripSummary; isChosen?: boolean }) {
+  const cityName = useCityName();
+  return (
+    <Link to={{ panel: 'trips', trip: t.id }} data-choice={`trip-${t.id}`} aria-current={isChosen || undefined}>
+      <TruckSign number={t.truckNumber} />
+      <span className="lane"><span className="sr-only">Truck {t.truckNumber}, </span>{cityName(t.from)} to {cityName(t.to)}</span>
+      <span className={t.profit < 0 ? 'amount is-bad' : 'amount'}>{roundChange(t.profit)}</span>
+      <span className="more"><span>{loadText(t)}</span> <span>{t.late && <b className="late">Late</b>} {past(t.arrivedAt)}</span></span>
+    </Link>
+  );
+}
+
+function Report({ id, speed }: { id: number; speed: number }) {
+  const { data, error, reload } = useLoaded(() => getTrip(id), id, true);
+  return (
+    <div className="scroll">
+      {error && !data && <Trouble what="The report" isOld={false} error={error} onRetry={reload} />}
+      {!data && !error && <p className="hint" role="status">Loading the report…</p>}
+      {data && <Result trip={data} speed={speed} />}
+    </div>
+  );
+}
+
+/** What happened on a trip, and why it made or lost money. */
+function Result({ trip: t, speed }: { trip: TripReport; speed: number }) {
+  const cityName = useCityName();
+  const loss = whyLoss(t);
+  return (
+    <div className="plan">
+      <div className="plan-head">
+        <div className="sign">
+          <h2>{cityName(t.to)}</h2>
+          <p className="distance">{kilometres(t.meters)}</p>
+          <p className="detail">from {cityName(t.from)}, truck {t.truckNumber}</p>
+        </div>
+        <p className={t.profit < 0 ? 'total is-bad' : 'total'}><small>{resultName(t.profit)}</small>{exactMoney(t.profit)}</p>
+        {loss && <p className="notice">{loss}</p>}
+      </div>
+      <div className="plan-facts">
+        <Breakdown caption={t.reward === null ? 'What this trip cost' : 'What this trip earned'} reward={t.reward} penalty={t.penalty} costs={t.costs} profit={t.profit} />
+        {t.late && <p className="hint">Customers count a delay in game hours.</p>}
+      </div>
+      <div className="plan-side">
+        <dl className="load">
+          <dt>Cargo</dt><dd>{loadText(t)}</dd>
+          <dt>Left</dt><dd>{past(t.departedAt)}</dd>
+          <dt>Arrived</dt><dd>{past(t.arrivedAt)}</dd>
+          {t.dueAt !== null && <><dt>Deliver by</dt><dd>{past(t.dueAt)}</dd></>}
+          {t.dueAt !== null && (t.late
+            ? <><dt>Late by</dt><dd className="is-bad">{duration(t.lateBy / speed)}, in the game {duration(t.lateBy)}</dd></>
+            : <><dt>Delivery</dt><dd>On time</dd></>)}
+        </dl>
+        <Tachograph segments={t.segments} speed={speed} />
+      </div>
+    </div>
+  );
+}
