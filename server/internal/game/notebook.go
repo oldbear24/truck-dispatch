@@ -29,12 +29,13 @@ type CityNotes struct {
 // in every city, so there is nothing to remember about them. If the server
 // handles an arrival late, for example after downtime, this is on purpose the
 // market as it is now: nobody knows any more what it looked like at that time,
-// and the player finds the city like this too.
+// and the player finds the city like this too. Loads that help in an event are
+// left out, because they say nothing about what the city is usually like.
 func (g *Game) recordVisit(ctx context.Context, tx pgx.Tx, companyID int64, city string, tripID *int64, at time.Time) error {
 	_, err := tx.Exec(ctx, `INSERT INTO city_visit (company_id, city_id, trip_id, at, cargo, per_km)
 		SELECT $1, $2, $3, $4, coalesce(array_agg(cargo ORDER BY id), '{}'),
 			coalesce(array_agg(round(reward * 1000.0 / meters)::bigint ORDER BY id), '{}')
-		FROM freight WHERE from_city = $2 AND vehicle = 'truck' AND training_for IS NULL AND company_id IS NULL AND expires_at > $5 AND meters > 0`,
+		FROM freight WHERE from_city = $2 AND vehicle = 'truck' AND training_for IS NULL AND event_id IS NULL AND company_id IS NULL AND expires_at > $5 AND meters > 0`,
 		companyID, city, tripID, at, g.now())
 	return err
 }

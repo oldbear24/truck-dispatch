@@ -152,22 +152,21 @@ type Choice struct {
 	Road  int // index
 }
 
-// PickLoad decides which cargo a city sends out next, to which of the other
-// cities, and along which of the roads to them. The cargo comes first, so that
-// the places of a city do not change what it sends and needs. PickLoad returns
-// false if no cargo from here suits both ends of any road.
-func PickLoad(rng *rand.Rand, from Character, cities []City, roads []Road) (Choice, bool) {
-	possible := make([]int, len(from.Sends)) // weights
-	for i, id := range from.Sends {
-		c := CargoByID(id)
-		if slices.ContainsFunc(roads, func(r Road) bool { return c.Carries(r.From, r.To) }) {
-			possible[i] = from.weight(i)
+// PickLoad decides which of its goods a city sends out next, to which of the
+// other cities, and along which of the roads to them. The cargo comes first, so
+// that the places of a city do not change what it sends and needs. PickLoad
+// returns false if no cargo from here suits both ends of any road.
+func PickLoad(rng *rand.Rand, goods []Good, cities []City, roads []Road) (Choice, bool) {
+	possible := make([]int, len(goods)) // weights
+	for i, g := range goods {
+		if slices.ContainsFunc(roads, func(r Road) bool { return g.Carries(r.From, r.To) }) {
+			possible[i] = g.Often
 		}
 	}
 	if !slices.ContainsFunc(possible, func(weight int) bool { return weight > 0 }) {
 		return Choice{}, false
 	}
-	c := CargoByID(from.Sends[pick(rng, len(possible), func(i int) int { return possible[i] })])
+	c := goods[pick(rng, len(possible), func(i int) int { return possible[i] })].Cargo
 	suitable := map[string][]int{} // roads by city
 	for i, r := range roads {
 		if c.Carries(r.From, r.To) {

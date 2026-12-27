@@ -352,11 +352,12 @@ func (g *Game) roadFor(ctx context.Context, in NewFreight) (leg, error) {
 
 // AddOffer puts an offer for a truck on the market.
 func (g *Game) AddOffer(ctx context.Context, in NewFreight, also func(tx pgx.Tx, o MarketOffer) error) error {
-	i := slices.IndexFunc(sim.Cargoes, func(c sim.Cargo) bool { return c.ID == in.Cargo })
+	i := slices.IndexFunc(sim.Truck.Cargoes, func(c sim.Cargo) bool { return c.ID == in.Cargo })
 	if i < 0 {
 		return Invalid(fmt.Sprintf("there is no cargo with the name %.40q", in.Cargo))
 	}
-	cargo := sim.Cargoes[i]
+	date, _ := g.today()
+	cargo := date.Season.Price(sim.Truck.Cargoes[i])
 	switch {
 	case in.From == in.To:
 		return Invalid("a load needs two different cities")

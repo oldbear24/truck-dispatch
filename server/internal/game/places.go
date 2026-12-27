@@ -27,6 +27,8 @@ func (p Place) rules() sim.Place { return sim.Place{ID: p.ID, Kind: p.Kind} }
 type town struct {
 	lon, lat float64
 	sends    []string // the most common first
+	seasonal []string // what it sends in some seasons
+	isPort   bool     // on a river, so that it sends more during a drought
 	places   []Place  // first the main one, where most freight starts
 	others   []string // the other cities, the nearest first
 }
@@ -65,9 +67,20 @@ func (a atlas) suitable(city, cargo string) (list []Place) {
 	return list
 }
 
-// useful reports whether freight from a city can go from one place to another.
+// useful reports whether freight from a city can go from one place to another, at
+// any time of the year.
 func (a atlas) useful(city string, from, to Place) bool {
-	return slices.ContainsFunc(a[city].sends, func(id string) bool { return sim.CargoByID(id).Carries(from.rules(), to.rules()) })
+	t := a[city]
+	carries := func(id string) bool { return sim.CargoByID(id).Carries(from.rules(), to.rules()) }
+	return slices.ContainsFunc(t.sends, carries) || slices.ContainsFunc(t.seasonal, carries) ||
+		t.isPort && len(sim.AidRoads([]sim.Road{{From: from.rules(), To: to.rules()}})) > 0
+}
+
+// startsAt reports whether freight from a city can start at a place.
+func (a atlas) startsAt(city string, p Place) bool {
+	t := a[city]
+	suits := func(id string) bool { return sim.CargoByID(id).Suits(p.Kind) }
+	return slices.ContainsFunc(t.sends, suits) || slices.ContainsFunc(t.seasonal, suits) || t.isPort && p.Kind == sim.Port
 }
 
 // addPlaces stores the places that are not known yet. One that is there never
@@ -91,6 +104,7 @@ func readAtlas(ctx context.Context, q querier) (atlas, error) {
 	var id string
 	var t town
 	if _, err := pgx.ForEachRow(rows, []any{&id, &t.lon, &t.lat, &t.sends}, func() error {
+		t.seasonal, t.isPort = seasonal(id), slices.Contains(RiverPorts, id)
 		a[id] = new(t)
 		return nil
 	}); err != nil {

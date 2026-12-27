@@ -98,7 +98,7 @@ func TestMarketFollowsTheCharacters(t *testing.T) {
 		if n, most := w.open(c.ID), w.character(c.ID).Loads; n < 1 || n > most {
 			t.Errorf("%s has %d offers after two game days, want 1 to %d", c.Name, n, most)
 		}
-		if n := w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE from_city = '%s' AND training_for IS NULL AND NOT cargo = ANY ('{%s}')`, c.ID, joined(c.Sends))); n != 0 {
+		if n := w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE from_city = '%s' AND training_for IS NULL AND NOT cargo = ANY ('{%s}')`, c.ID, joined(slices.Concat(c.Sends, c.Seasonal)))); n != 0 {
 			t.Errorf("%s sends %d loads that it does not have", c.Name, n)
 		}
 	}

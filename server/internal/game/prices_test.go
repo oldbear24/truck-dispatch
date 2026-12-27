@@ -149,7 +149,8 @@ func TestFreightPay(t *testing.T) {
 		if n := w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE company_id IS NULL AND id <> %d`, old)); n < len(StartCities) {
 			t.Fatalf("%d offers", n)
 		}
-		if n := w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE company_id IS NULL AND id <> %d AND reward NOT BETWEEN %d AND %d`, old, tc.least, tc.most)); n != 0 {
+		// Seasonal cargo pays a bit more or less.
+		if n := w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE company_id IS NULL AND cargo = 'pallets' AND id <> %d AND reward NOT BETWEEN %d AND %d`, old, tc.least, tc.most)); n != 0 {
 			t.Errorf("%d offers do not pay %d%%", n, tc.percent)
 		}
 	}

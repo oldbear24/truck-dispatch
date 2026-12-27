@@ -84,6 +84,9 @@ func (g *Game) tickMarket(ctx context.Context, tx pgx.Tx, p marketTickPayload) e
 	if err := g.keepOneOpen(ctx, tx, p.City, now); err != nil {
 		return err
 	}
+	if err := g.offerAid(ctx, tx, p.City, now); err != nil {
+		return err
+	}
 	if err := g.offerErrands(ctx, tx, p.City, now, sim.Errands); err != nil {
 		return err
 	}
@@ -120,10 +123,10 @@ func (g *Game) stock(ctx context.Context, city string, all bool) error {
 	})
 }
 
-// openOffers counts the offers for trucks in a city that stay open until some
-// moment.
+// openOffers counts the usual offers for trucks in a city that stay open until
+// some moment. Loads that help in an event come on top of them.
 func openOffers(ctx context.Context, tx pgx.Tx, city string, until time.Time) (n int, err error) {
-	err = tx.QueryRow(ctx, `SELECT count(*) FROM freight WHERE from_city = $1 AND vehicle = 'truck' AND training_for IS NULL
+	err = tx.QueryRow(ctx, `SELECT count(*) FROM freight WHERE from_city = $1 AND vehicle = 'truck' AND training_for IS NULL AND event_id IS NULL
 		AND company_id IS NULL AND expires_at > $2`, city, until).Scan(&n)
 	return n, err
 }
@@ -162,6 +165,7 @@ type invention struct {
 // lanes is what the offers of a city are made of. It contains secrets.
 type lanes struct {
 	from   sim.Character
+	goods  []sim.Good // that the city sends in this season
 	cities []sim.City
 	roads  []sim.Road // that are known already
 	legs   []leg      // the same
@@ -173,6 +177,8 @@ func (g *Game) lanesFrom(ctx context.Context, q querier, city string) (l lanes, 
 	if l.from, err = characterOf(ctx, q, city); err != nil {
 		return l, err
 	}
+	date, _ := g.today()
+	l.goods = date.Season.Goods(l.from.Sends, seasonal(city))
 	rows, err := q.Query(ctx, `SELECT city_id, sends, needs, loads, pay FROM city_character WHERE city_id <> $1 ORDER BY city_id`, city)
 	if err != nil {
 		return l, err
@@ -207,7 +213,7 @@ func roadsFrom(ctx context.Context, q querier, city string, within bool, class s
 // invent makes an offer that fits the characters of the cities, if there is a
 // road for it.
 func (l lanes) invent(rng *rand.Rand, offer func(*rand.Rand, sim.HoursRules, sim.Cargo, float64, int64, sim.Leg) sim.Offer) (invention, bool) {
-	c, ok := sim.PickLoad(rng, l.from, l.cities, l.roads)
+	c, ok := sim.PickLoad(rng, l.goods, l.cities, l.roads)
 	if !ok {
 		return invention{}, false
 	}
@@ -227,7 +233,7 @@ func (l lanes) only(road int) lanes {
 func (l lanes) shortest(at string) int {
 	short := -1
 	for i, r := range l.roads {
-		if !slices.ContainsFunc(l.from.Sends, func(id string) bool { return sim.CargoByID(id).Carries(r.From, r.To) }) {
+		if !slices.ContainsFunc(l.goods, func(c sim.Good) bool { return c.Carries(r.From, r.To) }) {
 			continue
 		}
 		if short < 0 {
@@ -262,10 +268,15 @@ func (g *Game) invent(ctx context.Context, tx pgx.Tx, city string, n int) ([]inv
 }
 
 func (g *Game) publish(ctx context.Context, tx pgx.Tx, city string, now time.Time, offers []invention) error {
+	return g.publishFor(ctx, tx, nil, city, now, offers)
+}
+
+// publishFor also marks the offers as help in an event.
+func (g *Game) publishFor(ctx context.Context, tx pgx.Tx, event *int64, city string, now time.Time, offers []invention) error {
 	for _, o := range offers {
-		if _, err := tx.Exec(ctx, `INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at, vehicle, handling_ms, training_for)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT (training_for) DO NOTHING`, city, o.to, o.road.FromPlace, o.road.ToPlace, o.Cargo, o.Tonnes, int64(o.Reward), o.road.Meters,
-			now.Add(g.clock.Real(o.OpenFor)), now.Add(g.clock.Real(o.DueIn)), o.vehicle, o.handling.Milliseconds(), o.training); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at, vehicle, handling_ms, training_for, event_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) ON CONFLICT (training_for) DO NOTHING`, city, o.to, o.road.FromPlace, o.road.ToPlace, o.Cargo, o.Tonnes, int64(o.Reward), o.road.Meters,
+			now.Add(g.clock.Real(o.OpenFor)), now.Add(g.clock.Real(o.DueIn)), o.vehicle, o.handling.Milliseconds(), o.training, event); err != nil {
 			return err
 		}
 	}

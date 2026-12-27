@@ -77,9 +77,9 @@ type Cargo struct {
 	Places    []PlaceKind // where it is loaded and unloaded
 }
 
-// Cargoes are for big trucks. Any of them can go to any city, so every city
-// needs a place for each. A port or railway terminal, an industrial area and a
-// warehouse district are enough.
+// Cargoes are for big trucks, at any time of the year. Any of them can go to any
+// city, so every city needs a place for each. A port or railway terminal, an
+// industrial area and a warehouse district are enough.
 var Cargoes = []Cargo{
 	{"pallets", 1.00, 8, 24, []PlaceKind{Warehouse, Industrial}},
 	{"beverages", 0.95, 18, 24, []PlaceKind{Warehouse, Market, Industrial}},
@@ -95,11 +95,25 @@ var Cargoes = []Cargo{
 	{"containers", 1.10, 10, 25, []PlaceKind{Port, Rail}},
 }
 
+// SeasonalCargoes are for big trucks, too, but there are only some in the season
+// in which they are wanted. No character ever needs one, or a city would be
+// poor in one season only.
+var SeasonalCargoes = []Cargo{
+	{"building_material", 0.95, 20, 25, []PlaceKind{Industrial, Port, Rail}},
+	{"plants", 1.05, 4, 14, []PlaceKind{Market, Warehouse}},
+	{"cooled_food", 1.00, 10, 20, []PlaceKind{Market, Warehouse}},
+	{"potatoes", 1.00, 20, 25, []PlaceKind{Market, Warehouse}},
+	{"salt", 1.00, 20, 25, []PlaceKind{Industrial, Port, Rail}},
+	{"heating_material", 1.00, 18, 25, []PlaceKind{Industrial, Port, Rail}},
+}
+
 // CargoByID returns a cargo that exists, for any type of vehicle.
 func CargoByID(id string) Cargo {
 	is := func(c Cargo) bool { return c.ID == id }
-	if i := slices.IndexFunc(Cargoes, is); i >= 0 {
-		return Cargoes[i]
+	for _, list := range [][]Cargo{Cargoes, SeasonalCargoes} {
+		if i := slices.IndexFunc(list, is); i >= 0 {
+			return list[i]
+		}
 	}
 	if id == Boxes.ID {
 		return Boxes

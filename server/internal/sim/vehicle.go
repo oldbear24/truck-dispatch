@@ -27,7 +27,7 @@ type VehicleType struct {
 }
 
 var Truck = VehicleType{
-	ID: "truck", Cargoes: Cargoes, Handling: time.Hour,
+	ID: "truck", Cargoes: slices.Concat(Cargoes, SeasonalCargoes), Handling: time.Hour,
 	Fuel: 1, Tolls: 1, Upkeep: 1,
 	payPerKm: payPerKm, payPerLoad: payPerLoad, payStep: payStep, weightStep: 1,
 	openFor: [2]int{12, 48}, slack: [2]int{2, 12}, approach: ShortDrive,

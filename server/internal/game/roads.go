@@ -249,7 +249,7 @@ func (p *roadPlan) missing() (queue []way) {
 		}
 		for _, from := range a[city].placesFor(sim.Truck) {
 			for _, to := range a[city].places {
-				if from.ID != to.ID && slices.ContainsFunc(a[city].sends, func(id string) bool { return sim.CargoByID(id).Suits(to.Kind) }) {
+				if from.ID != to.ID && a.startsAt(city, to) {
 					add(way{from.ID, to.ID, routing.Artic40})
 				}
 			}

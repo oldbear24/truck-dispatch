@@ -79,6 +79,9 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 	if err := g.loadPrices(ctx); err != nil {
 		return nil, fmt.Errorf("load prices: %w", err)
 	}
+	if err := g.startDays(ctx); err != nil {
+		return nil, fmt.Errorf("begin the day: %w", err)
+	}
 	if err := g.openMarkets(ctx); err != nil {
 		return nil, fmt.Errorf("open markets: %w", err)
 	}

@@ -22,7 +22,7 @@ func TestCargoSuitsItsPlaces(t *testing.T) {
 		}
 	}
 	// What the comment at the list promises.
-	for _, c := range Cargoes {
+	for _, c := range Truck.Cargoes {
 		for _, terminal := range []PlaceKind{Port, Rail} {
 			if !c.Suits(terminal) && !c.Suits(Industrial) && !c.Suits(Warehouse) {
 				t.Errorf("a city with a %s, an industrial area and a warehouse district has no place for %s", terminal, c.ID)

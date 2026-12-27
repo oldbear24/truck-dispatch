@@ -416,7 +416,7 @@ func TestAddAnOffer(t *testing.T) {
 	w.wantAt(first("kiel"))
 
 	// Every cargo starts and ends where it suits, also if the admin chooses.
-	for _, c := range sim.Cargoes {
+	for _, c := range sim.Truck.Cargoes {
 		o, err := w.add(NewFreight{From: "hamburg", To: "leipzig", Cargo: c.ID})
 		if err != nil {
 			t.Fatal(err)

@@ -119,7 +119,7 @@ func TestFirstLoadsComeSoon(t *testing.T) {
 	}
 	whole := time.Duration(len(asked)/2) * perRoad
 	t.Logf("at %v for each of %d roads: a load in every city after %v, full markets after %v, all roads after %v", perRoad, len(asked)/2, first, full, whole)
-	if first == 0 || first > 6*time.Second || full == 0 || full > 2*time.Minute || whole > 16*time.Minute {
+	if first == 0 || first > 6*time.Second || full == 0 || full > 2*time.Minute || whole > 19*time.Minute {
 		t.Error("that takes too long")
 	}
 	w.wantFullMarkets()
@@ -132,7 +132,7 @@ func TestFirstLoadsComeSoon(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, id := range c.Sends {
+		for _, id := range slices.Concat(c.Sends, c.Seasonal) {
 			reached := map[string]bool{}
 			for _, r := range l.roads {
 				if sim.CargoByID(id).Carries(r.From, r.To) {
@@ -274,8 +274,8 @@ func TestBrokenRoadDoesNotStopThePlan(t *testing.T) {
 	others := func(ways []way) int {
 		return len(slices.DeleteFunc(slices.Clone(ways), func(w way) bool { return w.from == broken || w.to == broken }))
 	}
-	for steps := 0; others(plan.missing()) > 0; steps++ {
-		if more, _ := plan.step(t.Context()); !more || steps > 2_000 {
+	for steps := 0; steps%20 > 0 || others(plan.missing()) > 0; steps++ {
+		if more, _ := plan.step(t.Context()); !more || steps > 2_500 {
 			t.Fatalf("after %d steps the plan has stopped (%v), but roads are missing", steps, !more)
 		}
 	}

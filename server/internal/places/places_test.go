@@ -28,7 +28,7 @@ func TestEveryCityHasPlacesForAllCargo(t *testing.T) {
 		}
 		// All cargo, also what this city is not known for: a world can give any
 		// need to any city, and a gap would show which one has it.
-		for _, c := range sim.Cargoes {
+		for _, c := range sim.Truck.Cargoes {
 			if !slices.ContainsFunc(list, func(p Place) bool { return c.Suits(sim.PlaceKind(p.Kind)) }) {
 				t.Errorf("%s has no place for %s", city, c.ID)
 			}

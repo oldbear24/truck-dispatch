@@ -97,6 +97,7 @@ type Freight struct {
 	RouteID   *string   `json:"routeId"` // null until the road is known, only for offers from an older version
 	ExpiresAt int64     `json:"expiresAt"`
 	DueAt     int64     `json:"dueAt"`
+	Event     *string   `json:"event"` // the kind of event in which this load helps, or null
 }
 
 // Market returns the open offers that a company may know about.
@@ -104,7 +105,7 @@ func (g *Game) Market(ctx context.Context, companyID int64) ([]Freight, error) {
 	rows, err := g.db.Query(ctx, `SELECT id, vehicle, training_for IS NOT NULL, from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters,
 			(SELECT r.public_id::text FROM route_cache r WHERE r.from_place = freight.from_place AND r.to_place = freight.to_place
 				AND r.vehicle_class = $3::jsonb->>freight.vehicle),
-			expires_at, due_at
+			expires_at, due_at, (SELECT e.kind FROM world_event e WHERE e.id = freight.event_id)
 		FROM freight WHERE `+inSight+` AND company_id IS NULL AND expires_at > $2 ORDER BY from_city, reward DESC, id`,
 		companyID, g.now(), roadClass)
 	if err != nil {
@@ -113,7 +114,7 @@ func (g *Game) Market(ctx context.Context, companyID int64) ([]Freight, error) {
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (f Freight, err error) {
 		var expires, due time.Time
 		var reward int64
-		err = row.Scan(&f.ID, &f.Vehicle, &f.Training, &f.From, &f.To, &f.FromPlace, &f.ToPlace, &f.Cargo, &f.Tonnes, &reward, &f.Meters, &f.RouteID, &expires, &due)
+		err = row.Scan(&f.ID, &f.Vehicle, &f.Training, &f.From, &f.To, &f.FromPlace, &f.ToPlace, &f.Cargo, &f.Tonnes, &reward, &f.Meters, &f.RouteID, &expires, &due, &f.Event)
 		f.Reward, f.ExpiresAt, f.DueAt = sim.Money(reward), expires.UnixMilli(), due.UnixMilli()
 		return f, err
 	})

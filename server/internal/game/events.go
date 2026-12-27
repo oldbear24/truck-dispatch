@@ -119,6 +119,8 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 				return err
 			}
 			err = g.tickMarket(ctx, tx, p)
+		case newDay:
+			err = g.beginDay(ctx, tx)
 		case welcome:
 			var p welcomePayload
 			if err := json.Unmarshal(payload, &p); err != nil {
@@ -195,6 +197,9 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 		return 0, err
 	}
 	if err := g.settle(ctx, tx, p.TripID); err != nil {
+		return 0, err
+	}
+	if err := g.countHelp(ctx, tx, p.TripID); err != nil {
 		return 0, err
 	}
 	if err := g.recordArrival(ctx, tx, p.TripID); err != nil {

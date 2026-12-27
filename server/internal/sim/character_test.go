@@ -48,13 +48,13 @@ func roadsTo(cities []City) (roads []Road) {
 
 func TestLoadsGoWhereTheyAreNeeded(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 2))
-	from := Character{Flavour: Flavour{Sends: []string{"steel", "paper"}}, Loads: 5, Pay: 1}
+	goods := Season("").Goods([]string{"steel", "paper"}, nil)
 	cities := []City{{"a", Ordinary}, {"mill", Character{Flavour: Flavour{Needs: []string{"food", "steel"}}, Loads: 5, Pay: 1}}, {"b", Ordinary}}
 	roads := roadsTo(cities)
 	const n = 30_000
 	count := map[string]float64{}
 	for range n {
-		c, ok := PickLoad(rng, from, cities, roads)
+		c, ok := PickLoad(rng, goods, cities, roads)
 		if r := roads[c.Road]; !ok || r.City != c.To.ID || !c.Cargo.Carries(r.From, r.To) {
 			t.Fatalf("%+v along %+v", c, r)
 		}
@@ -77,7 +77,7 @@ func TestLoadsGoWhereTheyAreNeeded(t *testing.T) {
 // The places decide only between those cargoes and cities that are possible.
 func TestLoadsNeedARoadThatSuitsThem(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 2))
-	from := Character{Flavour: Flavour{Sends: []string{"steel", "parcels", "containers"}}, Loads: 5, Pay: 1}
+	goods := Season("").Goods([]string{"steel", "parcels", "containers"}, nil)
 	cities := []City{{"a", Ordinary}, {"b", Ordinary}}
 	mill, depot, harbour := Place{"mill", Industrial}, Place{"depot", Warehouse}, Place{"harbour", Port}
 	for _, tc := range []struct {
@@ -91,7 +91,7 @@ func TestLoadsNeedARoadThatSuitsThem(t *testing.T) {
 	} {
 		seen := map[string]int{}
 		for range 200 {
-			if c, ok := PickLoad(rng, from, cities, tc.roads); ok {
+			if c, ok := PickLoad(rng, goods, cities, tc.roads); ok {
 				seen[c.Cargo.ID+" to "+tc.roads[c.Road].To.ID+" in "+c.To.ID]++
 			}
 		}
@@ -170,7 +170,7 @@ func checkCharacter(t *testing.T, f Flavour, c Character) (good bool) {
 		t.Fatalf("%+v does not fit %+v and some secret needs", c, f)
 	}
 	for i, id := range secret {
-		if slices.Contains(f.Sends, id) || slices.Contains(f.Needs, id) || slices.Contains(secret[:i], id) || CargoByID(id).MaxTonnes == 0 {
+		if slices.Contains(f.Sends, id) || slices.Contains(f.Needs, id) || slices.Contains(secret[:i], id) || !slices.ContainsFunc(Cargoes, func(c Cargo) bool { return c.ID == id }) {
 			t.Fatalf("%+v has a strange secret need: %s", c, id)
 		}
 	}
@@ -194,7 +194,7 @@ func TestEveryWorldIsDifferentAndNoneIsDull(t *testing.T) {
 				wasGood[i]++
 				which += string(rune('a' + i))
 			}
-			load, _ := PickLoad(rng, c, b, roads)
+			load, _ := PickLoad(rng, Season("").Goods(c.Sends, nil), b, roads)
 			paid[i] += load.Cargo.Pay * c.Pay / worlds
 		}
 		if good != len(flavours)/2 {

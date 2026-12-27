@@ -127,7 +127,7 @@ func (e *errands) drive(home string, awake time.Duration) (c career, longest tim
 func TestVanIsWorthItAndTheTruckEarnsMore(t *testing.T) {
 	const speed = sim.DefaultSpeed
 	var truck sim.Money // of an ordinary player in a real day
-	results := inWorlds(testWorlds, randomWorld)
+	results := inWorlds(testWorlds/4, calendar{season: wholeYear}, randomWorld)
 	for _, r := range results {
 		truck += r.greedy / sim.Money(len(results)) / sim.Money(playTime.Hours()/24/speed)
 	}
@@ -138,7 +138,7 @@ func TestVanIsWorthItAndTheTruckEarnsMore(t *testing.T) {
 			for day := range days {
 				e := openErrands(c.ID, day)
 				e.tick()
-				one, _ := e.drive(startOf(city{c.City, sim.Character{Flavour: c.Flavour}}), time.Duration(float64(real)*speed))
+				one, _ := e.drive(startOf(city{c.City, sim.Character{Flavour: c.Flavour}, nil}), time.Duration(float64(real)*speed))
 				sum.add(one)
 				worst = min(worst, one.profit)
 			}
