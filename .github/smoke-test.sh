@@ -10,7 +10,8 @@ key=5b1c3c1e-0000-4000-8000-000000000001
 cookies=$(mktemp)
 fail() { echo "FAILED: $1" >&2; exit 1; }
 post() { curl -sS --fail-with-body -b "$cookies" -c "$cookies" -H 'Content-Type: application/json' -d "$2" "$url$1"; }
-query() { docker compose exec -T db psql -U game -d game -Atc "$1"; }
+# Quiet, or an INSERT also prints how many rows it made.
+query() { docker compose exec -T db psql -U game -d game -qAtc "$1"; }
 get() { curl -fsS -b "$cookies" "$url$1"; }
 
 curl -fsS "$url/" | grep -q '<div id="root">' || fail "web client is not served"
@@ -40,7 +41,7 @@ get /api/dealer | jq -e '(.models | length) > 0 and (.parts | length) > 0' >/dev
 # Hamburg, so there can be a short drive to the container port first.
 offer() { query "INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at)
   SELECT a.city_id, b.city_id, a.id, b.id, 'containers', 24, 60000, 95000, now() + interval '1 hour', now() + interval '1 day'
-  FROM place a, place b WHERE a.id = '$1' AND b.id = '$2' RETURNING id" | head -n 1; }
+  FROM place a, place b WHERE a.id = '$1' AND b.id = '$2' RETURNING id"; }
 order="\"truckId\":$truck,\"freightId\":$(offer hamburg-altenwerder kiel-ostuferhafen)"
 quote=$(post /api/quotes "{$order}") || fail "quote: $quote"
 jq -c '{income, costs, profit}' <<<"$quote"
@@ -61,7 +62,7 @@ post /api/trips "{$order,\"key\":\"$key\"}" >/dev/null || fail "repeated dispatc
 # A small load through the real streets, from where the van stands.
 errand=$(query "INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at, vehicle, handling_ms)
   SELECT 'hamburg', 'hamburg', k.place_id, p.id, 'bread', 0.35, 9000, 20000, now() + interval '1 hour', now() + interval '1 day', 'van', 1200000
-  FROM truck k, place p WHERE k.id = $van AND p.city_id = 'hamburg' AND p.kind = 'town' ORDER BY p.id LIMIT 1 RETURNING id" | head -n 1)
+  FROM truck k, place p WHERE k.id = $van AND p.city_id = 'hamburg' AND p.kind = 'town' ORDER BY p.id LIMIT 1 RETURNING id")
 small=$(post /api/quotes "{\"truckId\":$van,\"freightId\":$errand}") || fail "quote for the van: $small"
 jq -c '{profit, costs, km: (.meters / 1000)}' <<<"$small"
 jq -e '.income == 9000 and .profit > 0 and .costs.tolls == 0 and .meters > 1000 and .meters < 120000' <<<"$small" >/dev/null || fail "unexpected plan for the van"
