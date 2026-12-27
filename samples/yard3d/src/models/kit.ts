@@ -37,6 +37,9 @@ export function accent(paint: string): string {
   return r * 0.21 + g * 0.72 + b * 0.07 > 0.6 ? '#2f4256' : blend(paint, '#ffffff', 0.86);
 }
 
+/** Name of the part that shows the light of a model on the ground. */
+export const groundLight = 'ground-light';
+
 /** Collects parts and joins them into one mesh, plus the light around its lamps. */
 export class Builder {
   private position: number[] = [];
@@ -184,6 +187,7 @@ export class Builder {
     geometry.setAttribute('uv', new Float32BufferAttribute(this.pools.flatMap(() => [0, 0, 1, 0, 1, 1, 0, 1]), 2));
     geometry.setIndex(this.pools.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((corner) => i * 4 + corner)));
     const mesh = new Mesh(geometry, pool);
+    mesh.name = groundLight;
     mesh.renderOrder = 1;
     return mesh;
   }

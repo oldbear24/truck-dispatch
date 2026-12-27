@@ -1,3 +1,5 @@
+import type { YardPlan } from './models/plans';
+
 export interface View {
   /** Point the camera turns around. */
   target: [number, number, number];
@@ -12,22 +14,47 @@ export interface View {
   clear: number;
   /** How far the target can be moved from its place. */
   reach: number;
-  /** Radius around the target that gets sharp shadows. */
+  /** Radius around the target that gets shadows. */
   shadow: number;
+  /** Distances at which the world starts to fade and is gone. */
+  fog: [number, number];
   /** Where the two real lamps stand, and how strong they are. */
   lamps: { at: [number, number, number]; power: number }[];
 }
 
-export const views: Record<'truck' | 'yard', View> = {
-  truck: {
-    target: [0, 1.75, 0], radius: 7.3, around: 40, above: 12, nearest: 9.5, farthest: 28, clear: 2.5, reach: 0, shadow: 12,
-    lamps: [{ at: [6.5, 7, 6.5], power: 95 }, { at: [-6.5, 6.6, 6], power: 60 }],
-  },
-  yard: {
-    target: [0, 2.5, 3.5], radius: 37, around: 116, above: 33, nearest: 24, farthest: 140, clear: 17, reach: 26, shadow: 46,
-    lamps: [{ at: [-19, 8, 4], power: 210 }, { at: [2, 8, -5], power: 210 }],
-  },
+export const truckView: View = {
+  target: [0, 1.75, 0],
+  radius: 7.3,
+  around: 40,
+  above: 12,
+  nearest: 9.5,
+  farthest: 28,
+  clear: 2.5,
+  reach: 0,
+  shadow: 12,
+  fog: [110, 290],
+  lamps: [{ at: [6.5, 7, 6.5], power: 95 }, { at: [-6.5, 6.6, 6], power: 60 }],
 };
+
+/** The camera for a yard of any size. */
+export function yardView({ half, lights }: YardPlan): View {
+  const corner = Math.hypot(half.x, half.z);
+  const radius = corner * 0.9 + 3;
+  const fade = Math.max(110, corner * 3.2);
+  return {
+    target: [0, 2.5, 1 + half.z * 0.15],
+    radius,
+    around: 116,
+    above: 33,
+    nearest: 24,
+    farthest: radius * 3.8,
+    clear: 17,
+    reach: corner * 0.65,
+    shadow: corner * 1.16,
+    fog: [fade, fade * 2.6],
+    lamps: lights.map(([x, z]) => ({ at: [x, 8, z], power: 210 })),
+  };
+}
 
 /** Steepest view from above, in degrees above the ground. */
 export const highest = 80;

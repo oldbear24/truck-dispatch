@@ -1,5 +1,5 @@
 import {
-  Color, DirectionalLight, Fog, type Group, HemisphereLight, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, PointLight, Raycaster, Scene, Vector2,
+  DirectionalLight, Fog, type Group, HemisphereLight, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, PointLight, Raycaster, Scene, Vector2,
   Vector3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -16,13 +16,13 @@ export class Stage {
   onDraw?: (calls: number, triangles: number) => void;
 
   private renderer: WebGLRenderer;
-  private camera = new PerspectiveCamera(fieldOfView, 1, 0.5, 700);
+  private camera = new PerspectiveCamera(fieldOfView, 1, 0.5, 1300);
   private controls: OrbitControls;
   private sun = new DirectionalLight();
   private soft = new HemisphereLight();
   private lamps = [new PointLight('#ffdba6', 0, 60), new PointLight('#ffdba6', 0, 60)];
   private sky = createSky();
-  private fog = new Fog('#000', 110, 290);
+  private fog = new Fog('#000');
   private view!: View;
   private light!: Light;
   private pending = 0;
@@ -93,8 +93,12 @@ export class Stage {
     camera.left = camera.bottom = -view.shadow;
     camera.right = camera.top = view.shadow;
     camera.near = 1;
-    camera.far = 160;
+    camera.far = 160 + view.shadow;
     camera.updateProjectionMatrix();
+    [this.fog.near, this.fog.far] = view.fog;
+    // The nearer the first visible point, the less exact the depth far away, and flat things start to flicker.
+    this.camera.near = view.nearest / 14;
+    this.camera.updateProjectionMatrix();
     this.lamps.forEach((lamp, i) => lamp.position.set(...view.lamps[i]!.at));
     this.reset();
     if (this.light) this.shine(this.light);
@@ -161,7 +165,7 @@ export class Stage {
   shine(light: Light): void {
     this.light = light;
     const centre = new Vector3(...this.view.target);
-    this.sun.position.set(...light.from).multiplyScalar(80).add(centre);
+    this.sun.position.set(...light.from).multiplyScalar(80 + this.view.shadow / 2).add(centre);
     this.sun.target.position.copy(centre);
     this.sun.color.setRGB(...light.sun, 'srgb');
     this.sun.intensity = light.sunPower;
@@ -170,7 +174,7 @@ export class Stage {
     this.soft.intensity = light.softPower;
     this.scene.environmentIntensity = 0.1 + 0.42 * (1 - light.lamps);
     this.sky.paint(light);
-    this.fog.color = new Color().setRGB(...light.horizon, 'srgb');
+    this.fog.color.setRGB(...light.horizon, 'srgb');
     this.lamps.forEach((lamp, i) => (lamp.intensity = this.view.lamps[i]!.power * light.lamps));
     setLamps(light.lamps);
     this.refresh();

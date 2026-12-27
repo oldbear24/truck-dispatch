@@ -2,8 +2,9 @@ import type { Group } from 'three';
 import { blend, Builder, type Look, type Point } from './kit';
 import { dark, glass, plastic, shiny, steel } from './looks';
 import { barrel, bollard, chimney, door, forklift, matt, pallet, pane, rollerDoor, roofUnit, solarRoof, tree, tyreStack, wallLamp, warm } from './props';
+import { fuelPark, fuelPoint, fuelStation, washGantry, washHall, washPad } from './service';
 
-export type BuildingKind = 'workshop' | 'warehouse' | 'office';
+export type BuildingKind = 'workshop' | 'warehouse' | 'office' | 'fuel' | 'wash';
 export type Level = 1 | 2 | 3;
 
 /** Size of every plot in metres. The front looks along Z. */
@@ -18,14 +19,16 @@ const coat: Look = { gloss: 0.4 };
 export function createBuilding(kind: BuildingKind, level: Level): Group {
   const b = new Builder();
   b.block([plotSize.width - 0.3, base + 0.2, plotSize.depth - 0.3], [0, -0.2, 0], '#a9b0b4', matt, 0.03);
-  b.place([0, base, 0], {}, () => plans[kind][level - 1]!(b));
+  b.place([0, base, 0], {}, () => levels[kind][level - 1]!(b));
   return b.build(`${kind}-${level}`);
 }
 
-const plans: Record<BuildingKind, ((b: Builder) => void)[]> = {
+const levels: Record<BuildingKind, ((b: Builder) => void)[]> = {
   workshop: [garage, serviceHall, truckCentre],
   warehouse: [shed, dockHall, highBay],
   office: [cabin, officeHouse, headOffice],
+  fuel: [fuelPoint, fuelStation, fuelPark],
+  wash: [washPad, washGantry, washHall],
 };
 
 /** Walls with a darker foot. */

@@ -170,7 +170,7 @@ function addFace(b: Builder, { cab }: TruckOptions): void {
   b.box([0.03, 0.13, 0.56], [6.095, 0.52, 0], '#eef2f5', { gloss: 0.3 });
 
   for (const side of [1, -1]) {
-    b.block([0.24, 0.36, 0.56], [5.99, 0.87, side * 0.9], '#1c2228', { gloss: 0.8 }, 0.06);
+    b.block([0.24, 0.36, 0.56], [5.99, 0.87, side * 0.9], '#1c2228', { gloss: 0.3 }, 0.06);
     b.block([0.24, 0.25, 0.29], [6.02, 0.925, side * 0.8], '#f4f8fb', { gloss: 1, dirt: 0.5, glow: '#fff3d6' }, 0.05);
     b.block([0.24, 0.25, 0.13], [6.015, 0.925, side * 1.04], '#f39a26', { gloss: 0.9, dirt: 0.5, glow: '#ff8a14', glowPower: 0.45 }, 0.04);
     b.rod(0.075, 0.06, [6.085, 0.58, side * 0.86], 'x', '#e6edf2', { gloss: 1, glow: '#fff3d6', glowPower: 0.5 }, 10);

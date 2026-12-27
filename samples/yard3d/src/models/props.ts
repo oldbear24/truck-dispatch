@@ -115,3 +115,16 @@ export function forklift(b: Builder, at: Vec, turn: number): void {
     b.block([1.1, 0.08, 1], [-0.02, 1.93, 0], '#30373e', plastic, 0.02);
   });
 }
+
+/** A street lamp. Its arm points along Z before it is turned. */
+export function lampPost(b: Builder, at: Vec, turn: number): void {
+  b.place(at, { y: turn }, () => {
+    b.rod(0.24, 0.5, [0, 0.25, 0], 'y', '#8d979f', matt, 8);
+    b.rod(0.1, 7.6, [0, 3.8, 0], 'y', '#77828b', steel, 8, 0.07);
+    b.bar([0, 7.5, 0], [0, 7.8, 1.7], 0.11, '#77828b', steel);
+    b.block([0.46, 0.18, 1.2], [0, 7.74, 1.9], dark, plastic, 0.05);
+    b.box([0.34, 0.05, 1], [0, 7.7, 1.9], '#fff6df', { gloss: 0.6, glow: '#ffe3ad' });
+    b.lamp([0, 7.6, 1.9], 4.6, '#ffd48a');
+    b.lightOnGround([0, 3.4], [17, 17], '#ffc879', 0.55);
+  });
+}

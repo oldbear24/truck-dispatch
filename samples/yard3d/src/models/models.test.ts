@@ -3,9 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { type BuildingKind, createBuilding, type Level, plotSize } from './buildings';
 import { dispose } from './kit';
 import { solid } from './materials';
-import { createFreePlot, createSite } from './site';
+import { createSite } from './site';
+import { createLayby } from './layby';
+import { createParkedTrucks } from './parked';
+import { plans } from './plans';
 import { createTruck, setWear, type TruckOptions } from './truck';
-import { createLayby, createPlot, createYard, plotCount } from './yard';
+import { createPlot, createYard } from './yard';
 
 const basic: TruckOptions = { paint: '#d8382e', cab: 'large', spoiler: false, sides: 'plain', extraLights: false, wheels: 'steel', wear: 0 };
 const body = (model: Group) => model.children[0] as Mesh;
@@ -36,7 +39,7 @@ describe('truck', () => {
 });
 
 describe('yard', () => {
-  const kinds: BuildingKind[] = ['workshop', 'warehouse', 'office'];
+  const kinds: BuildingKind[] = ['workshop', 'warehouse', 'office', 'fuel', 'wash'];
   const levels: Level[] = [1, 2, 3];
 
   it.each(kinds)('has a %s that grows with every level and stays on its plot', (kind) => {
@@ -50,20 +53,23 @@ describe('yard', () => {
   });
 
   it('shows a site while something is being built', () => {
-    expect(createPlot(0, { building: 'office', level: 2, inWork: true }).name).toBe('site');
-    expect(createPlot(0, { building: 'office', level: 2, inWork: false }).name).toBe('office-2');
-    expect(createPlot(0, { building: 'free', level: 1, inWork: false }).name).toBe('free-plot');
+    const { medium } = plans;
+    expect(createPlot(medium, 0, { building: 'office', level: 2, inWork: true }).name).toBe('site');
+    expect(createPlot(medium, 0, { building: 'office', level: 2, inWork: false }).name).toBe('office-2');
+    expect(createPlot(medium, 0, { building: 'free', level: 1, inWork: false }).name).toBe('free-plot');
   });
 
-  it('is light enough for phones', () => {
-    const largest = kinds.map((kind) => Math.max(...levels.map((level) => triangles(createBuilding(kind, level)))));
-    const full = triangles(createYard()) + plotCount * Math.max(...largest, triangles(createSite()), triangles(createFreePlot()));
-    expect(full + triangles(createTruck({ ...basic, extraLights: true }))).toBeLessThan(80_000);
+  it.each([['small', 45_000], ['medium', 60_000], ['large', 110_000]] as const)('is light enough for phones when the %s one is full', (size, limit) => {
+    const plan = plans[size];
+    const allowed = kinds.filter((kind) => plan.allowed[kind]);
+    const largest = Math.max(...allowed.flatMap((kind) => levels.map((level) => triangles(createBuilding(kind, level)))));
+    const full = triangles(createYard(plan)) + triangles(createParkedTrucks(plan, basic.paint)) + plan.plots.length * largest;
+    expect(full + triangles(createTruck({ ...basic, extraLights: true }))).toBeLessThan(limit);
   });
 });
 
 it('makes only numbers that can be drawn', () => {
-  for (const model of [createTruck(basic), createYard(), createLayby(), createSite(), createBuilding('office', 3)]) {
+  for (const model of [createTruck(basic), createYard(plans.large), createYard(plans.small), createLayby(), createSite(), createBuilding('office', 3)]) {
     for (const name of ['position', 'normal', 'color']) {
       expect(body(model).geometry.getAttribute(name).array.every(Number.isFinite)).toBe(true);
     }

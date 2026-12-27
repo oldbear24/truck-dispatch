@@ -70,6 +70,13 @@
         </section>
 
         <section data-for="yard" hidden>
+          <fieldset class="choice">
+            <legend>Yard</legend>
+            <label><input type="radio" name="size" value="small" />Small</label>
+            <label><input type="radio" name="size" value="medium" checked />Medium</label>
+            <label><input type="radio" name="size" value="large" />Large</label>
+          </fieldset>
+          <p class="caption" data-yard-note></p>
           <fieldset class="choice" data-examples>
             <legend>Example</legend>
             <button type="button" data-example="new">New</button>
@@ -80,12 +87,7 @@
             <legend>Plot</legend>
           </fieldset>
           <label class="field">Building
-            <select name="building">
-              <option value="free">Free plot</option>
-              <option value="workshop">Workshop</option>
-              <option value="warehouse">Warehouse</option>
-              <option value="office">Office</option>
-            </select>
+            <select name="building"></select>
           </label>
           <fieldset class="choice" data-level>
             <legend>Level</legend>
@@ -93,6 +95,7 @@
             <label><input type="radio" name="level" value="2" />2</label>
             <label><input type="radio" name="level" value="3" />3</label>
           </fieldset>
+          <p class="caption" data-limit hidden></p>
           <label class="switch"><input type="checkbox" name="inWork" />Being built</label>
         </section>
 

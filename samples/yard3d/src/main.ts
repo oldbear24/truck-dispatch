@@ -1,10 +1,12 @@
 import '@fontsource-variable/sofia-sans';
 import '@fontsource-variable/sofia-sans-semi-condensed';
 import { clockText, demoSpeed, gameSpeed, hourAfter } from './clock';
+import { type Example, examplePlots } from './examples';
 import { lightAt, partOfDay } from './light';
-import type { Level } from './models/buildings';
+import type { BuildingKind, Level } from './models/buildings';
+import { plans, truckPlaces, type YardSize } from './models/plans';
 import type { TruckOptions } from './models/truck';
-import { type Plot, plotCount } from './models/yard';
+import { fitPlot, type Plot } from './models/yard';
 import { Stage } from './stage';
 import './styles.css';
 import { World } from './world';
@@ -15,19 +17,14 @@ const form = find<HTMLFormElement>('.panel');
 const message = find('.message');
 
 const paints = { Amber: '#ffab1a', Red: '#d8382e', Blue: '#2b6fd0', Green: '#2f9a5f', White: '#eef1f3', Violet: '#7a55c7', Graphite: '#4b5661' };
-const plot = (building: Plot['building'], level: Level = 1, inWork = false): Plot => ({ building, level, inWork });
-const examples: Record<string, () => Plot[]> = {
-  new: () => [plot('free'), plot('workshop'), plot('warehouse', 1, true), plot('free'), plot('office'), plot('free')],
-  growing: () => [plot('warehouse', 1), plot('workshop', 2), plot('warehouse', 2), plot('workshop', 1, true), plot('office', 2), plot('free')],
-  full: () => [plot('warehouse', 2), plot('workshop', 3), plot('warehouse', 3), plot('office', 3), plot('office', 1), plot('workshop', 2)],
-};
+const names: Record<BuildingKind, string> = { workshop: 'Workshop', warehouse: 'Warehouse', office: 'Office', fuel: 'Fuel station', wash: 'Truck wash' };
 
-let plots = examples.new!();
+const yards: Record<YardSize, Plot[]> = { small: examplePlots('small', 'new'), medium: examplePlots('medium', 'new'), large: examplePlots('large', 'new') };
+let size: YardSize = 'medium';
 let selected = 1;
 let hour = 13;
 
 addPaints();
-addPlotNumbers();
 paintDayTrack();
 
 try {
@@ -61,10 +58,15 @@ function start(stage: Stage): void {
     stage.shine(lightAt(hour));
   };
 
+  const showYard = () => {
+    showPlot();
+    world.setYard({ size, plots: yards[size], selected });
+  };
+
   world.setTruck(readTruck());
-  world.setPlots(plots, selected);
+  showYardSize();
+  showYard();
   world.show('truck');
-  showPlot();
   showTime();
   followClock((next) => {
     hour = next;
@@ -81,14 +83,18 @@ function start(stage: Stage): void {
     } else if (name === 'hour') {
       hour = Number(control('hour').value);
       showTime();
+    } else if (name === 'size') {
+      size = choice('size') as YardSize;
+      selected = Math.min(selected, plans[size].plots.length - 1);
+      showYardSize();
+      showYard();
     } else if (name === 'plot') {
       selected = Number(choice('plot'));
-      showPlot();
-      world.setPlots(plots, selected);
+      showYard();
     } else if (['building', 'level', 'inWork'].includes(name)) {
-      plots[selected] = { building: control('building').value as Plot['building'], level: Number(choice('level')) as Level, inWork: control('inWork').checked };
-      showPlot();
-      world.setPlots(plots, selected);
+      const plot = { building: control('building').value as Plot['building'], level: Number(choice('level')) as Level, inWork: control('inWork').checked };
+      yards[size] = yards[size].map((old, i) => (i === selected ? fitPlot(plans[size], plot) : old));
+      showYard();
     } else if (name !== 'clock') {
       world.setTruck(readTruck());
     }
@@ -97,9 +103,8 @@ function start(stage: Stage): void {
   form.addEventListener('click', (event) => {
     const example = (event.target as HTMLElement).dataset.example;
     if (!example) return;
-    plots = examples[example]!();
-    showPlot();
-    world.setPlots(plots, selected);
+    yards[size] = examplePlots(size, example as Example);
+    showYard();
   });
 
   find('.camera').addEventListener('click', (event) => {
@@ -118,8 +123,7 @@ function start(stage: Stage): void {
     if (hit === undefined) return;
     selected = hit;
     setChoice('plot', String(hit));
-    showPlot();
-    world.setPlots(plots, selected);
+    showYard();
   });
 }
 
@@ -187,11 +191,30 @@ function readTruck(): TruckOptions {
 }
 
 function showPlot(): void {
-  const { building, level, inWork } = plots[selected]!;
+  const { building, level, inWork } = yards[size][selected]!;
+  const most = building === 'free' ? 0 : plans[size].allowed[building]!;
   control('building').value = building;
   setChoice('level', String(level));
   control('inWork').checked = inWork;
-  for (const input of form.querySelectorAll<HTMLInputElement>('[data-level] input, [name=inWork]')) input.disabled = building === 'free';
+  control('inWork').disabled = building === 'free';
+  for (const input of form.querySelectorAll<HTMLInputElement>('[data-level] input')) input.disabled = Number(input.value) > most;
+  const limit = find('[data-limit]');
+  limit.hidden = building === 'free' || most === 3;
+  limit.textContent = building === 'free' ? '' : `This yard has no room for a ${names[building].toLowerCase()} above level ${most}.`;
+}
+
+/** Fills the panel with the plots and buildings of the chosen yard. */
+function showYardSize(): void {
+  const plan = plans[size];
+  find('[data-yard-note]').textContent = `${plan.title}: ${plan.plots.length} building plots, ${truckPlaces(plan).length} truck places.`;
+  for (const old of form.querySelectorAll('.plots label')) old.remove();
+  plan.plots.forEach((_, i) => {
+    const label = document.createElement('label');
+    label.append(Object.assign(document.createElement('input'), { type: 'radio', name: 'plot', value: String(i), checked: i === selected }), String(i + 1));
+    find('.plots').append(label);
+  });
+  const kinds = Object.keys(plan.allowed) as BuildingKind[];
+  find('[name=building]').replaceChildren(new Option('Free plot', 'free'), ...kinds.map((kind) => new Option(names[kind], kind)));
 }
 
 function addPaints(): void {
@@ -203,14 +226,6 @@ function addPaints(): void {
     input.setAttribute('aria-label', name);
     label.append(input);
     find('.paints').append(label);
-  }
-}
-
-function addPlotNumbers(): void {
-  for (let i = 0; i < plotCount; i++) {
-    const label = document.createElement('label');
-    label.append(Object.assign(document.createElement('input'), { type: 'radio', name: 'plot', value: String(i), checked: i === selected }), String(i + 1));
-    find('.plots').append(label);
   }
 }
 

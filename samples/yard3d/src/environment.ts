@@ -27,7 +27,7 @@ export function createSky(): { mesh: Mesh; paint: (light: Light) => void } {
         #include <colorspace_fragment>
       }`,
   });
-  const mesh = new Mesh(new SphereGeometry(300, 24, 12), material);
+  const mesh = new Mesh(new SphereGeometry(700, 24, 12), material);
   mesh.renderOrder = -1;
   return {
     mesh,

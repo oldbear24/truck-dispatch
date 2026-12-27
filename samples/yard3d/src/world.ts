@@ -1,85 +1,104 @@
 import type { Group } from 'three';
-import { dispose } from './models/kit';
+import { dispose, groundLight } from './models/kit';
+import { createLayby } from './models/layby';
+import { createParkedTrucks } from './models/parked';
+import { plans, truckPlaces, type YardSize } from './models/plans';
 import { createTruck, setWear, type TruckOptions } from './models/truck';
-import { createLayby, createMarker, createPlot, createYard, moveMarker, parking, type Plot } from './models/yard';
+import { createMarker, createPlot, createYard, moveToPlot, type Plot } from './models/yard';
 import type { Stage } from './stage';
-import { views } from './view';
+import { truckView, yardView } from './view';
+
+export interface YardState {
+  size: YardSize;
+  plots: Plot[];
+  selected: number;
+}
+
+/** A model together with a text of what it was built from. */
+interface Built {
+  key: string;
+  model: Group;
+}
 
 /** Holds the models of both views and rebuilds only what changed. */
 export class World {
-  private truck?: Group;
-  private truckKey = '';
-  private layby?: Group;
-  private yard?: Group;
-  private marker?: Group;
-  private plots: Plot[] = [];
-  private selected = 0;
-  private built: { key: string; model: Group }[] = [];
-  private view: keyof typeof views = 'truck';
+  private view: 'truck' | 'yard' = 'truck';
+  private options?: TruckOptions;
+  private state?: YardState;
+  private shownSize?: YardSize;
+  private built = new Map<string, Built>();
+  private isChanged = false;
 
   constructor(private stage: Stage) {}
 
-  show(view: keyof typeof views): void {
+  show(view: 'truck' | 'yard'): void {
     this.view = view;
-    if (view === 'truck') this.layby ??= this.add(createLayby());
-    else {
-      this.yard ??= this.add(createYard());
-      this.updatePlots();
-    }
-    if (this.layby) this.layby.visible = view === 'truck';
-    for (const part of [this.yard, this.marker, ...this.built.map((p) => p.model)]) if (part) part.visible = view === 'yard';
-    this.placeTruck();
-    this.stage.show(views[view]);
+    this.update();
+    this.stage.show(view === 'truck' ? truckView : yardView(plans[this.state!.size]));
   }
 
   setTruck(options: TruckOptions): void {
-    const key = JSON.stringify({ ...options, wear: 0 });
-    if (this.truck && key === this.truckKey) {
-      setWear(this.truck, options.wear);
-      this.stage.redraw();
-      return;
-    }
-    if (this.truck) dispose(this.truck);
-    this.truck = this.add(createTruck(options));
-    this.truckKey = key;
-    this.placeTruck();
-    this.stage.refresh();
+    this.options = options;
+    this.update();
   }
 
-  setPlots(plots: Plot[], selected: number): void {
-    this.plots = plots;
-    this.selected = selected;
-    if (this.view === 'yard') this.updatePlots();
-  }
-
-  private updatePlots(): void {
-    this.plots.forEach((plot, i) => {
-      const key = JSON.stringify(plot);
-      const old = this.built[i];
-      if (old?.key === key) return;
-      if (old) dispose(old.model);
-      this.built[i] = { key, model: this.add(createPlot(i, plot)) };
-    });
-    this.marker ??= this.add(createMarker());
-    moveMarker(this.marker, this.selected);
-    this.stage.refresh();
+  setYard(state: YardState): void {
+    this.state = state;
+    const resized = this.shownSize !== state.size;
+    this.update();
+    if (this.view === 'yard' && resized) this.stage.show(yardView(plans[state.size]));
   }
 
   /** The plot under the pointer, if there is one. */
   plotAt(x: number, y: number): number | undefined {
     if (this.view !== 'yard') return undefined;
-    return this.stage.pick(x, y, this.built.map((p) => p.model))?.userData.plot as number | undefined;
+    const plots = [...this.built].filter(([name]) => name.startsWith('plot')).map(([, { model }]) => model);
+    return this.stage.pick(x, y, plots)?.userData.plot as number | undefined;
   }
 
-  private add(model: Group): Group {
+  private update(): void {
+    const { options, state } = this;
+    if (!options || !state) return;
+    const inYard = this.view === 'yard';
+    const plan = plans[state.size];
+
+    const truck = this.keep('truck', JSON.stringify({ ...options, wear: 0 }), () => createTruck(options));
+    setWear(truck, options.wear);
+    const place = inYard ? truckPlaces(plan)[plan.own]! : { x: 0, z: 0, turn: 0 };
+    truck.position.set(place.x, 0, place.z);
+    truck.rotation.y = (place.turn * Math.PI) / 180;
+    // Parked trucks stand close to the fence, which their light would shine through.
+    truck.getObjectByName(groundLight)!.visible = !inYard;
+
+    if (inYard) {
+      this.shownSize = state.size;
+      this.keep('yard', state.size, () => createYard(plan));
+      this.keep('parked', state.size + options.paint, () => createParkedTrucks(plan, options.paint));
+      for (const [name, { model }] of this.built) {
+        if (!name.startsWith('plot') || Number(name.slice(4)) < plan.plots.length) continue;
+        dispose(model);
+        this.built.delete(name);
+      }
+      state.plots.forEach((plot, i) => this.keep(`plot${i}`, state.size + JSON.stringify(plot), () => createPlot(plan, i, plot)));
+      moveToPlot(this.keep('marker', '', createMarker), plan, state.selected);
+    } else {
+      this.keep('layby', '', createLayby);
+    }
+    for (const [name, { model }] of this.built) model.visible = name === 'truck' || (name === 'layby') !== inYard;
+    if (this.isChanged) this.stage.refresh();
+    else this.stage.redraw();
+    this.isChanged = false;
+  }
+
+  /** Returns the model with this name, built again when its key is new. */
+  private keep(name: string, key: string, create: () => Group): Group {
+    const old = this.built.get(name);
+    if (old?.key === key) return old.model;
+    if (old) dispose(old.model);
+    const model = create();
     this.stage.scene.add(model);
+    this.built.set(name, { key, model });
+    this.isChanged = true;
     return model;
-  }
-
-  private placeTruck(): void {
-    if (!this.truck) return;
-    const parked = this.view === 'yard';
-    this.truck.position.set(parked ? parking.x : 0, 0, parked ? parking.z : 0);
-    this.truck.rotation.y = parked ? (parking.turn * Math.PI) / 180 : 0;
   }
 }
