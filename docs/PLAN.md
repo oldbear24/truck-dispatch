@@ -199,9 +199,14 @@ A yard can grow by buying the land next to it, if it is free. A company can own 
   imbalances between them, so prices follow supply and demand per lane instead of being random.
 - **Choosing a load is the most frequent decision, so it must be a real one.** What matters most is where the truck
   ends up and what it can take from there. Risk (deadlines, weather) and moving prices come on top later.
-- **Every city has a character** that stays the same for at least a whole season: what it sends out, what it needs, how many
-  loads it has and how well they pay. For example, many loads go to Berlin and few come out, so loads to Berlin pay
-  more. The game does not explain this, players find out by driving there.
+- **Every city has a character** that stays the same for at least a whole season: what it sends out, what it needs, how
+  many loads it has and how well they pay. Loads to a city that is hard to leave pay more. The game does not explain
+  this, players find out by driving there.
+- **Every world mixes its own secret characters,** because the code is public. Which cargo fits a city is known, such as
+  steel from Ostrava, but not whether the city is good or bad. The characters are in the database and never leave the
+  server.
+- **Proof that thinking pays:** in a simulation, a player who looks at the destination earns about 22% more than one
+  who always takes the best pay per km. Changes to the economy must keep at least 15%.
 - **A city's market is visible only to companies with a truck there or on its way there**, later also with a yard, a
   driver's tip or a regular customer. The server does not send other offers at all, so nobody can read them in the
   browser. Today `/api/market` still sends everything, and the list for empty trips shows it.
