@@ -178,6 +178,17 @@ A yard can grow by buying the land next to it, if it is free. A company can own 
 
 - **Freight generation:** cities have industries that produce and consume goods. Loads come from real
   imbalances between them, so prices follow supply and demand per lane instead of being random.
+- **Choosing a load is the most frequent decision, so it must be a real one.** What matters most is where the truck
+  ends up and what it can take from there. Risk (deadlines, weather) and moving prices come on top later.
+- **Every city has a character** that stays the same for a whole season: what it sends out, what it needs, how many
+  loads it has and how well they pay. For example, many loads go to Berlin and few come out, so loads to Berlin pay
+  more. The game does not explain this, players find out by driving there.
+- **A city's market is visible only to companies with a truck there or on its way there**, later also with a yard, a
+  driver's tip or a regular customer. The server does not send other offers at all, so nobody can read them in the
+  browser. Today `/api/market` still sends everything, and the list for empty trips shows it.
+- **Fair start:** every city always has at least one paid load, and the home city is a good place to begin.
+- **Notebook:** an app that remembers what the company's own trucks have seen, such as "Berlin: 3 visits, mostly 1 or
+  2 loads, about 1.40 EUR/km".
 - **Ways to get work:**
   1. *Spot market:* offers stay open for hours. What you see depends on depots and reputation.
   2. *Tenders:* sealed bids over 12-24 real hours, scored on price and reputation.
@@ -446,12 +457,13 @@ more interactive interface with apps in windows on branch `sample-desktop`.
 3. Loads: a truck that is still on the road can already get one next load, so it does not stand still while the
    player is away. The load must start in the city where the truck will arrive, and the player sees the expected
    profit and arrival before booking.
-4. Trucks and drivers: trucks can be bought or leased, so that a second truck is possible within about two days.
+4. City characters, hidden markets and the notebook (4.5).
+5. Trucks and drivers: trucks can be bought or leased, so that a second truck is possible within about two days.
    Drivers are hired separately and the player chooses who drives which truck. A driver has a name, a wage and a
    home city. Skills and morale come in milestone 3.
-5. Trip report, installable app, phone notifications, the summary after an absence, and first goals for new players.
-6. Admin panel, first part: players, money, freight, news and server state. Each later feature adds its own controls.
-7. About 60 cities, and automated test companies that check the balance.
+6. Trip report, installable app, phone notifications, the summary after an absence, and first goals for new players.
+7. Admin panel, first part: players, money, freight, news and server state. Each later feature adds its own controls.
+8. About 60 cities, and automated test companies that check the balance.
 
 **How to release:** the owner allows pre-releases without asking, but not anything that deletes player data.
 
