@@ -119,7 +119,7 @@ func TestFirstLoadsComeSoon(t *testing.T) {
 	}
 	whole := time.Duration(len(asked)/2) * perRoad
 	t.Logf("at %v for each of %d roads: a load in every city after %v, full markets after %v, all roads after %v", perRoad, len(asked)/2, first, full, whole)
-	if first == 0 || first > 6*time.Second || full == 0 || full > 2*time.Minute || whole > 12*time.Minute {
+	if first == 0 || first > 6*time.Second || full == 0 || full > 2*time.Minute || whole > 16*time.Minute {
 		t.Error("that takes too long")
 	}
 	w.wantFullMarkets()
@@ -137,7 +137,7 @@ func TestFirstLoadsComeSoon(t *testing.T) {
 			for _, r := range l.roads {
 				if sim.CargoByID(id).Carries(r.From, r.To) {
 					reached[r.City] = true
-					if n := w.count(fmt.Sprintf(`SELECT count(*) FROM route_cache WHERE from_city = '%s' AND to_place = '%s'`, c.ID, r.From.ID)); n != len(w.atlas[c.ID].places)-1 {
+					if n := w.count(fmt.Sprintf(`SELECT count(*) FROM route_cache WHERE from_city = '%s' AND to_place = '%s' AND vehicle_class = 'artic40'`, c.ID, r.From.ID)); n != len(w.atlas[c.ID].placesFor(sim.Truck))-1 {
 						t.Fatalf("%d short roads lead to %s", n, r.From.ID)
 					}
 				}
@@ -254,7 +254,7 @@ func TestPlaceWithoutARoad(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, f := range offers {
+			for _, f := range offersFor(sim.Truck, offers) {
 				if _, err := w.Quote(t.Context(), company, Order{TruckID: trucks[0].ID, FreightID: f.ID}); err != nil {
 					t.Errorf("the truck cannot reach %+v: %v", f, err)
 				}
@@ -381,10 +381,11 @@ func TestEmptyTripWithoutARoadToTheMainPlace(t *testing.T) {
 	}
 
 	// Without the routing engine, a road that is known already has to do.
-	w.exec(`DELETE FROM route_cache WHERE to_city = 'berlin' AND to_place <> $1`, w.atlas["berlin"].places[3].ID)
+	other := w.atlas["berlin"].placesFor(sim.Truck)[3].ID
+	w.exec(`DELETE FROM route_cache WHERE to_city = 'berlin' AND to_place <> $1`, other)
 	w.exec(`DELETE FROM route_cache WHERE to_city = 'kiel'`)
 	w.router = mapRouter{routing.ErrUnavailable}
-	if got := ends("berlin"); got != w.atlas["berlin"].places[3].ID {
+	if got := ends("berlin"); got != other {
 		t.Errorf("it ends at %s, want the only known place", got)
 	}
 	if _, err := w.Quote(t.Context(), w.ours, Order{TruckID: 1, To: "kiel"}); !errors.Is(err, routing.ErrUnavailable) {

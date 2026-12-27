@@ -284,7 +284,7 @@ func TestLock(t *testing.T) {
 		t.Errorf("locking: got %d %s", status, text)
 	}
 	p.anna.want(401, "sign in first", "GET", "/api/me", nil)
-	p.anna.want(401, "sign in first", "POST", "/api/trips", fields{"truckId": 2, "to": "kiel", "key": keyA})
+	p.anna.want(401, "sign in first", "POST", "/api/trips", fields{"truckId": 3, "to": "kiel", "key": keyA})
 	wantClosed(t, live)
 
 	// Only the player reads why, and nobody else learns that there is a lock.
@@ -450,18 +450,20 @@ func TestPlayers(t *testing.T) {
 	}
 
 	p.passed.Add(int64(2 * time.Hour))
-	home := p.anna.trucks()[1].PlaceID
-	p.anna.want(200, "", "POST", "/api/trips", fields{"truckId": 2, "to": "kiel", "key": keyA})
+	home := p.anna.trucks()[2].PlaceID
+	p.anna.want(200, "", "POST", "/api/trips", fields{"truckId": 3, "to": "kiel", "key": keyA})
 	visited := p.game.Now().UnixMilli()
 	p.exec(`INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at)
 		VALUES ('kiel', 'rostock', 'kiel-wellsee', 'rostock-marienehe', 'steel', 24, 123400, 1000, $1, $2)`, p.game.Now().Add(day), p.game.Now().Add(3*day))
-	p.anna.want(200, "", "POST", "/api/bookings", fields{"truckId": 2, "freightId": p.count(`SELECT max(id) FROM freight`), "key": keyB})
+	p.anna.want(200, "", "POST", "/api/bookings", fields{"truckId": 3, "freightId": p.count(`SELECT max(id) FROM freight`), "key": keyB})
 	anna := func() admin.Player { return get[admin.Players](p, "/api/admin/players?search=anna").Players[0] }
-	main := p.anna.trucks()[1].Trip.Legs[0].ToPlace
+	main := p.anna.trucks()[2].Trip.Legs[0].ToPlace
 	arrives := p.game.Now().Add(15 * time.Minute).UnixMilli()
 	want := admin.Player{ID: 2, Username: "anna", SignedUpAt: visited - 2*3_600_000, LastVisitAt: &visited, HasRecoveryCode: true,
 		Company: game.Company{ID: 2, Name: "Anna Trans", HomeCity: "prague"}, Balance: 1_000_000,
-		Trucks: []admin.Truck{{ID: 2, Number: 1, Trip: &admin.Trip{From: "prague", To: "kiel", FromPlace: home, ToPlace: main, ArrivesAt: arrives}, HasNext: true}}}
+		Trucks: []admin.Truck{
+			{ID: 3, Number: 1, Type: "truck", Name: "Božena", Trip: &admin.Trip{From: "prague", To: "kiel", FromPlace: home, ToPlace: main, ArrivesAt: arrives}, HasNext: true},
+			{ID: 4, Number: 2, Type: "van", Name: "Flea", City: new("prague"), Place: home}}}
 	if got := anna(); !reflect.DeepEqual(got, want) {
 		t.Errorf("anna = %+v, want %+v", got, want)
 	}
@@ -483,13 +485,13 @@ func TestPlayers(t *testing.T) {
 	p.david.want(409, "another company has this name", "POST", "/api/admin/companies/2/name", fields{"name": "bob trans"})
 	p.anna.want(200, `"name":"Anna and Sons"`, "GET", "/api/me", nil)
 
-	p.david.want(200, `"city":"berlin","place":"berlin-westhafen","trip":null,"hasNext":false,"trouble":null`, "POST", "/api/admin/trucks/2/move", fields{"city": "berlin", "place": "berlin-westhafen", "reason": "Stuck"})
-	p.david.want(409, "already in that city", "POST", "/api/admin/trucks/2/move", fields{"city": "berlin"})
-	p.david.want(422, "choose a place in this city", "POST", "/api/admin/trucks/2/move", fields{"city": "berlin", "place": "kiel-wellsee"})
-	p.david.want(422, "choose a city", "POST", "/api/admin/trucks/2/move", fields{"city": "atlantis"})
+	p.david.want(200, `"city":"berlin","place":"berlin-westhafen","trip":null,"hasNext":false,"trouble":null`, "POST", "/api/admin/trucks/3/move", fields{"city": "berlin", "place": "berlin-westhafen", "reason": "Stuck"})
+	p.david.want(409, "already in that city", "POST", "/api/admin/trucks/3/move", fields{"city": "berlin"})
+	p.david.want(422, "choose a place in this city", "POST", "/api/admin/trucks/3/move", fields{"city": "berlin", "place": "kiel-wellsee"})
+	p.david.want(422, "choose a city", "POST", "/api/admin/trucks/3/move", fields{"city": "atlantis"})
 	p.david.want(404, "not found", "POST", "/api/admin/trucks/99/move", fields{"city": "berlin"})
-	if m := p.anna.live(); m.Trucks[1].CityID == nil || *m.Trucks[1].CityID != "berlin" || m.Trucks[1].Next != nil {
-		t.Errorf("the player sees %+v", m.Trucks[1])
+	if m := p.anna.live(); m.Trucks[2].CityID == nil || *m.Trucks[2].CityID != "berlin" || m.Trucks[2].Next != nil {
+		t.Errorf("the player sees %+v", m.Trucks[2])
 	}
 	log := p.log()
 	if len(log) != 2 || log[0].Action != "move_truck" || log[0].Subject != "truck 1 of Anna and Sons" || log[0].Reason != "Stuck" || !log[0].Spoiler || log[1].Action != "rename" || log[1].Spoiler {
@@ -553,7 +555,7 @@ func TestPricesInThePanel(t *testing.T) {
 	p := newPanel(t)
 	p.david.want(200, `[{"name":"fuelPerLitre","unit":"cents per litre","value":150,"default":150,"min":75,"max":400},`, "GET", "/api/admin/prices", nil)
 	quote := func() (q game.Quote) {
-		_, text, _ := p.anna.call("POST", "/api/quotes", fields{"truckId": 2, "to": "kiel"})
+		_, text, _ := p.anna.call("POST", "/api/quotes", fields{"truckId": 3, "to": "kiel"})
 		if err := json.Unmarshal([]byte(text), &q); err != nil {
 			t.Fatal(err)
 		}
@@ -624,13 +626,13 @@ func TestNews(t *testing.T) {
 // Nobody should find a truck somewhere else without knowing why.
 func TestPlayersAreToldWhatAnAdminChanged(t *testing.T) {
 	p := newPanel(t)
-	p.anna.want(200, "", "POST", "/api/trips", fields{"truckId": 2, "to": "kiel", "key": keyA})
+	p.anna.want(200, "", "POST", "/api/trips", fields{"truckId": 3, "to": "kiel", "key": keyA})
 	p.exec(`INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at)
 		VALUES ('kiel', 'rostock', 'kiel-wellsee', 'rostock-marienehe', 'steel', 24, 123400, 1000, $1, $2)`, p.game.Now().Add(day), p.game.Now().Add(3*day))
-	p.anna.want(200, "", "POST", "/api/bookings", fields{"truckId": 2, "freightId": p.count(`SELECT max(id) FROM freight`), "key": keyB})
-	p.david.want(200, "", "POST", "/api/admin/trucks/2/move", fields{"city": "berlin", "place": "berlin-westhafen", "reason": "It was stuck"})
-	p.david.want(200, "", "POST", "/api/admin/trucks/2/move", fields{"city": "plzen", "place": "plzen-nyrany"})
-	p.david.want(409, "", "POST", "/api/admin/trucks/2/move", fields{"city": "plzen"}) // changes nothing, so nobody hears of it
+	p.anna.want(200, "", "POST", "/api/bookings", fields{"truckId": 3, "freightId": p.count(`SELECT max(id) FROM freight`), "key": keyB})
+	p.david.want(200, "", "POST", "/api/admin/trucks/3/move", fields{"city": "berlin", "place": "berlin-westhafen", "reason": "It was stuck"})
+	p.david.want(200, "", "POST", "/api/admin/trucks/3/move", fields{"city": "plzen", "place": "plzen-nyrany"})
+	p.david.want(409, "", "POST", "/api/admin/trucks/3/move", fields{"city": "plzen"}) // changes nothing, so nobody hears of it
 	p.david.want(200, "", "POST", "/api/admin/companies/2/name", fields{"name": "Anna and Sons", "reason": "As you asked"})
 	p.david.want(200, "", "POST", "/api/admin/companies/2/name", fields{"name": "Anna and Sons"}) // the same
 
@@ -677,7 +679,7 @@ func TestServerState(t *testing.T) {
 	started := p.game.Now()
 	p.restart(admin.Config{Names: "david", Version: "0.6.0"})
 	p.passed.Add(int64(2 * day))
-	p.anna.want(200, "", "POST", "/api/trips", fields{"truckId": 2, "to": "kiel", "key": keyA})
+	p.anna.want(200, "", "POST", "/api/trips", fields{"truckId": 3, "to": "kiel", "key": keyA})
 	p.exec(`INSERT INTO game_event (run_at, kind, payload) VALUES ($1, 'nonsense', '{"what": 7}')`, p.game.Now())
 	p.wait(0)
 	s := get[admin.Server](p, "/api/admin/server")
@@ -756,7 +758,7 @@ func TestSecretsStaySecret(t *testing.T) {
 	do("POST", "/api/admin/players/2/unlock", fields{"adminPassword": secret})
 	do("POST", "/api/admin/companies/2/name", fields{"name": "Anna and Sons"})
 	do("POST", "/api/admin/companies/2/money", fields{"adminPassword": secret, "amount": 100, "reason": "because", "key": keyA})
-	do("POST", "/api/admin/trucks/2/move", fields{"city": "berlin"})
+	do("POST", "/api/admin/trucks/3/move", fields{"city": "berlin"})
 	do("POST", "/api/admin/freight", fields{"from": "berlin", "to": "kiel", "cargo": "steel", "key": keyB})
 	do("POST", fmt.Sprintf("/api/admin/freight/%d/remove", p.count(`SELECT max(id) FROM freight`)), fields{})
 	do("POST", "/api/admin/prices", fields{"changes": fields{"freightPay": 120}})

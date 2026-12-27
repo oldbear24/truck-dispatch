@@ -19,8 +19,14 @@ func TestEveryCityHasPlacesForAllCargo(t *testing.T) {
 		t.Errorf("%d cities have places, want 12", len(byCity))
 	}
 	for city, list := range byCity {
-		if len(list) < 3 || len(list) > 5 {
-			t.Errorf("%s has %d places, want 3 to 5", city, len(list))
+		towns := 0
+		for _, p := range list {
+			if sim.PlaceKind(p.Kind) == sim.Town {
+				towns++
+			}
+		}
+		if n := len(list) - towns; n < 3 || n > 5 || towns != 3 {
+			t.Errorf("%s has %d places and %d towns, want 3 to 5 and 3", city, n, towns)
 		}
 		// All cargo, also what this city is not known for: a world can give any
 		// need to any city, and a gap would show which one has it.
@@ -34,7 +40,7 @@ func TestEveryCityHasPlacesForAllCargo(t *testing.T) {
 
 func TestPlacesMakeSense(t *testing.T) {
 	ids, names := map[string]bool{}, map[string]bool{}
-	position := map[string][2]float64{}
+	position := map[string]Place{}
 	for _, p := range All() {
 		if ids[p.ID] || names[p.City+p.Name] || !regexp.MustCompile(`^[a-z-]+$`).MatchString(p.ID) || !strings.HasPrefix(p.ID, p.City+"-") {
 			t.Errorf("%+v needs an id and a name of its own", p)
@@ -43,13 +49,17 @@ func TestPlacesMakeSense(t *testing.T) {
 		if !slices.Contains(sim.PlaceKinds, sim.PlaceKind(p.Kind)) {
 			t.Errorf("%s has the unknown kind %q", p.ID, p.Kind)
 		}
-		for other, at := range position {
-			km := 111.2 * math.Hypot((p.Lon-at[0])*math.Cos(p.Lat*math.Pi/180), p.Lat-at[1])
-			if same := strings.HasPrefix(other, p.City+"-"); same && (km < 0.5 || km > 30) || !same && km < 30 {
-				t.Errorf("%s and %s are %.1f km apart", p.ID, other, km)
+		for _, other := range position {
+			km := 111.2 * math.Hypot((p.Lon-other.Lon)*math.Cos(p.Lat*math.Pi/180), p.Lat-other.Lat)
+			farthest := 30.0
+			if slices.Contains([]string{p.Kind, other.Kind}, string(sim.Town)) {
+				farthest = 60 // the towns lie around the city
+			}
+			if same := other.City == p.City; same && (km < 0.5 || km > farthest) || !same && km < 30 {
+				t.Errorf("%s and %s are %.1f km apart", p.ID, other.ID, km)
 			}
 		}
-		position[p.ID] = [2]float64{p.Lon, p.Lat}
+		position[p.ID] = p
 	}
 }
 

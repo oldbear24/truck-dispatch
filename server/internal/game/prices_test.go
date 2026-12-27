@@ -168,9 +168,9 @@ func TestFirstLoadPaysAtAnyPrice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	truck := int64(w.count(fmt.Sprint(`SELECT id FROM truck WHERE company_id = `, company)))
+	truck := int64(w.count(fmt.Sprint(`SELECT id FROM truck WHERE type = 'truck' AND company_id = `, company)))
 	best := sim.Money(-1 << 40)
-	for _, f := range offers {
+	for _, f := range offersFor(sim.Truck, offers) {
 		q, err := w.Quote(t.Context(), company, Order{TruckID: truck, FreightID: f.ID})
 		if err != nil {
 			t.Fatal(err)

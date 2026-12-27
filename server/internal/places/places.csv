@@ -1,5 +1,6 @@
-# Places where trucks load and unload, at least one of every kind of cargo in
-# each city. Each point lies on a public road that a 40 t truck may use.
+# Places where trucks and vans load and unload, at least one for every kind of
+# cargo in each city. Each point lies on a public road that a 40 t truck may use.
+# Only the towns around a city are just for vans.
 #
 # Contains information from OpenStreetMap, © OpenStreetMap contributors, made
 # available under the Open Database License (ODbL) 1.0, see
@@ -14,47 +15,83 @@ prague-uhrineves,prague,rail,Uhříněves rail terminal,14.58603,50.03758
 prague-malesice,prague,industrial,Malešice industrial area,14.52904,50.08281
 prague-horni-pocernice,prague,warehouse,Horní Počernice warehouse district,14.61389,50.12344
 prague-lipence,prague,market,Lipence wholesale market,14.37158,49.97376
+prague-kladno,prague,town,Kladno town centre,14.10342,50.14702
+prague-ricany,prague,town,Říčany town centre,14.65437,49.99152
+prague-brandys,prague,town,Brandýs nad Labem town centre,14.66812,50.19048
 brno-horni-herspice,brno,rail,Horní Heršpice rail terminal,16.61129,49.16151
 brno-cernovice,brno,industrial,Černovice industrial area,16.64144,49.17232
 brno-slatina,brno,industrial,Slatina industrial area,16.68162,49.17219
 brno-modrice,brno,warehouse,Modřice warehouse district,16.60058,49.11722
+brno-blansko,brno,town,Blansko town centre,16.64451,49.36371
+brno-rosice,brno,town,Rosice town centre,16.38764,49.18236
+brno-slavkov,brno,town,Slavkov u Brna town centre,16.87652,49.15357
 ostrava-paskov,ostrava,rail,Paskov rail terminal,18.28757,49.73934
 ostrava-kuncice,ostrava,industrial,Kunčice industrial area,18.29926,49.79298
 ostrava-vitkovice,ostrava,industrial,Vítkovice industrial area,18.28021,49.81232
 ostrava-hrabova,ostrava,warehouse,Hrabová warehouse district,18.26856,49.76393
+ostrava-frydek-mistek,ostrava,town,Frýdek-Místek town centre,18.34810,49.68559
+ostrava-karvina,ostrava,town,Karviná town centre,18.54238,49.85483
+ostrava-opava,ostrava,town,Opava town centre,17.90252,49.93926
 plzen-nyrany,plzen,rail,Nýřany rail terminal,13.22089,49.72610
 plzen-borska-pole,plzen,industrial,Borská pole industrial area,13.32853,49.72670
 plzen-stenovice,plzen,warehouse,Štěnovice warehouse district,13.42010,49.68175
+plzen-prestice,plzen,town,Přeštice town centre,13.32995,49.57325
+plzen-rokycany,plzen,town,Rokycany town centre,13.59463,49.74260
+plzen-stribro,plzen,town,Stříbro town centre,13.00544,49.75273
 dresden-alberthafen,dresden,port,Alberthafen river port,13.70757,51.06161
 dresden-niedersedlitz,dresden,industrial,Niedersedlitz industrial area,13.82996,51.00297
 dresden-ottendorf-okrilla,dresden,warehouse,Ottendorf-Okrilla warehouse district,13.83609,51.17929
 dresden-kaditz,dresden,market,Kaditz wholesale market,13.67415,51.09276
+dresden-meissen,dresden,town,Meißen town centre,13.47327,51.16330
+dresden-pirna,dresden,town,Pirna town centre,13.93790,50.96119
+dresden-radeberg,dresden,town,Radeberg town centre,13.91682,51.11545
 leipzig-wahren,leipzig,rail,Wahren rail terminal,12.29992,51.39146
 leipzig-plaussig,leipzig,industrial,Plaußig industrial area,12.43203,51.40169
 leipzig-radefeld,leipzig,warehouse,Radefeld warehouse district,12.30740,51.41840
 leipzig-luetzschena,leipzig,market,Lützschena wholesale market,12.30561,51.41112
+leipzig-borna,leipzig,town,Borna town centre,12.50180,51.12408
+leipzig-delitzsch,leipzig,town,Delitzsch town centre,12.34369,51.52579
+leipzig-grimma,leipzig,town,Grimma town centre,12.72894,51.23716
 berlin-westhafen,berlin,port,Westhafen river port,13.34217,52.53766
 berlin-marienfelde,berlin,industrial,Marienfelde industrial area,13.37930,52.40303
 berlin-lichtenberg,berlin,industrial,Lichtenberg industrial area,13.49509,52.52647
 berlin-grossbeeren,berlin,warehouse,Großbeeren warehouse district,13.29235,52.35547
 berlin-moabit,berlin,market,Moabit wholesale market,13.32720,52.53596
+berlin-koenigs-wusterhausen,berlin,town,Königs Wusterhausen town centre,13.62431,52.29937
+berlin-oranienburg,berlin,town,Oranienburg town centre,13.24583,52.75249
+berlin-potsdam,berlin,town,Potsdam town centre,13.05900,52.40089
 magdeburg-hansehafen,magdeburg,port,Hansehafen river port,11.68193,52.20496
 magdeburg-industriehafen,magdeburg,industrial,Industriehafen industrial area,11.66550,52.16726
 magdeburg-buckau,magdeburg,industrial,Buckau industrial area,11.63397,52.09783
 magdeburg-osterweddingen,magdeburg,warehouse,Osterweddingen warehouse district,11.56103,52.05517
+magdeburg-burg,magdeburg,town,Burg town centre,11.85806,52.27055
+magdeburg-haldensleben,magdeburg,town,Haldensleben town centre,11.41194,52.29169
+magdeburg-schoenebeck,magdeburg,town,Schönebeck town centre,11.73762,52.02112
 hanover-nordhafen,hanover,port,Nordhafen canal port,9.65666,52.42122
 hanover-lehrte,hanover,rail,Lehrte rail terminal,9.93380,52.37962
 hanover-brink,hanover,industrial,Brink industrial area,9.72239,52.41945
 hanover-laatzen,hanover,warehouse,Laatzen warehouse district,9.83996,52.29998
 hanover-toenniesberg,hanover,market,Tönniesberg wholesale market,9.70386,52.35088
+hanover-burgdorf,hanover,town,Burgdorf town centre,10.00951,52.44455
+hanover-hildesheim,hanover,town,Hildesheim town centre,9.95390,52.15225
+hanover-wunstorf,hanover,town,Wunstorf town centre,9.42960,52.42442
 hamburg-altenwerder,hamburg,port,Altenwerder container port,9.92938,53.50929
 hamburg-billwerder,hamburg,rail,Billwerder rail terminal,10.10754,53.51133
 hamburg-billbrook,hamburg,industrial,Billbrook industrial area,10.09025,53.53350
 hamburg-allermoehe,hamburg,warehouse,Allermöhe warehouse district,10.11457,53.49573
 hamburg-hammerbrook,hamburg,market,Hammerbrook wholesale market,10.01344,53.54449
+hamburg-ahrensburg,hamburg,town,Ahrensburg town centre,10.23659,53.67407
+hamburg-buxtehude,hamburg,town,Buxtehude town centre,9.70092,53.47733
+hamburg-pinneberg,hamburg,town,Pinneberg town centre,9.79657,53.66265
 kiel-ostuferhafen,kiel,port,Ostuferhafen seaport,10.17755,54.33020
 kiel-wellsee,kiel,industrial,Wellsee industrial area,10.15484,54.28063
 kiel-melsdorf,kiel,warehouse,Melsdorf warehouse district,10.03272,54.30998
+kiel-eckernfoerde,kiel,town,Eckernförde town centre,9.83552,54.47084
+kiel-preetz,kiel,town,Preetz town centre,10.28173,54.23581
+kiel-rendsburg,kiel,town,Rendsburg town centre,9.66532,54.30034
 rostock-seehafen,rostock,port,Rostock seaport,12.10418,54.13804
 rostock-marienehe,rostock,industrial,Marienehe industrial area,12.08313,54.11551
 rostock-roggentin,rostock,warehouse,Roggentin warehouse district,12.20614,54.07712
+rostock-bad-doberan,rostock,town,Bad Doberan town centre,11.90312,54.10506
+rostock-guestrow,rostock,town,Güstrow town centre,12.17640,53.79445
+rostock-ribnitz-damgarten,rostock,town,Ribnitz-Damgarten town centre,12.43258,54.24290

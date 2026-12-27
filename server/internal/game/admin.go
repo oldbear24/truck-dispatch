@@ -160,6 +160,13 @@ func (g *Game) MoveTruck(ctx context.Context, truckID int64, city, place string,
 			if err := park(ctx, tx, truckID, city, to); err != nil {
 				return err
 			}
+			// If it is a van, a load has to wait where it stands now.
+			if err := lockMarket(ctx, tx, city); err != nil {
+				return err
+			}
+			if err := g.offerErrands(ctx, tx, city, g.now(), 0); err != nil {
+				return err
+			}
 			return also(tx, was, to)
 		})
 		if errors.Is(err, errMovedOn) && try < 5 {
@@ -248,24 +255,25 @@ func endedLoad(ctx context.Context, tx pgx.Tx, freightID int64) (*EndedLoad, err
 // city, and how well they pay, tells something about its secret character.
 type MarketOffer struct {
 	ID        int64     `json:"id"`
-	From      string    `json:"from"` // city
+	Vehicle   string    `json:"vehicle"` // the type that can take it
+	From      string    `json:"from"`    // city
 	To        string    `json:"to"`
 	FromPlace string    `json:"fromPlace"`
 	ToPlace   string    `json:"toPlace"`
 	Cargo     string    `json:"cargo"`
-	Tonnes    int       `json:"tonnes"`
+	Tonnes    float64   `json:"tonnes"`
 	Reward    sim.Money `json:"reward"`
 	Meters    int64     `json:"meters"`
 	ExpiresAt int64     `json:"expiresAt"`
 	DueAt     int64     `json:"dueAt"`
 }
 
-const marketOffer = `id, from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at`
+const marketOffer = `id, vehicle, from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at`
 
 func scanOffer(row pgx.CollectableRow) (o MarketOffer, err error) {
 	var expires, due time.Time
 	var reward int64
-	err = row.Scan(&o.ID, &o.From, &o.To, &o.FromPlace, &o.ToPlace, &o.Cargo, &o.Tonnes, &reward, &o.Meters, &expires, &due)
+	err = row.Scan(&o.ID, &o.Vehicle, &o.From, &o.To, &o.FromPlace, &o.ToPlace, &o.Cargo, &o.Tonnes, &reward, &o.Meters, &expires, &due)
 	o.Reward, o.ExpiresAt, o.DueAt = sim.Money(reward), expires.UnixMilli(), due.UnixMilli()
 	return o, err
 }
@@ -294,7 +302,7 @@ type NewFreight struct {
 	FromPlace string    `json:"fromPlace"`
 	ToPlace   string    `json:"toPlace"`
 	Cargo     string    `json:"cargo"`
-	Tonnes    int       `json:"tonnes"`
+	Tonnes    float64   `json:"tonnes"`
 	Reward    sim.Money `json:"reward"`
 	OpenHours int       `json:"openHours"` // game hours on the market
 }
@@ -330,7 +338,7 @@ func (g *Game) roadFor(ctx context.Context, in NewFreight) (leg, error) {
 	}
 	for _, a := range from {
 		for _, b := range to {
-			if l, err := g.road(ctx, way{a.ID, b.ID}); !errors.Is(err, routing.ErrNoRoute) {
+			if l, err := g.road(ctx, way{a.ID, b.ID, roadClass[sim.Truck.ID]}); !errors.Is(err, routing.ErrNoRoute) {
 				l.Loaded = true
 				return l, err
 			}
@@ -339,7 +347,7 @@ func (g *Game) roadFor(ctx context.Context, in NewFreight) (leg, error) {
 	return leg{}, routing.ErrNoRoute
 }
 
-// AddOffer puts an offer on the market.
+// AddOffer puts an offer for a truck on the market.
 func (g *Game) AddOffer(ctx context.Context, in NewFreight, also func(tx pgx.Tx, o MarketOffer) error) error {
 	i := slices.IndexFunc(sim.Cargoes, func(c sim.Cargo) bool { return c.ID == in.Cargo })
 	if i < 0 {
@@ -350,7 +358,7 @@ func (g *Game) AddOffer(ctx context.Context, in NewFreight, also func(tx pgx.Tx,
 	case in.From == in.To:
 		return Invalid("a load needs two different cities")
 	case in.Tonnes != 0 && (in.Tonnes < cargo.MinTonnes || in.Tonnes > cargo.MaxTonnes):
-		return Invalid(fmt.Sprintf("a load of this cargo has %d to %d tonnes", cargo.MinTonnes, cargo.MaxTonnes))
+		return Invalid(fmt.Sprintf("a load of this cargo has %g to %g tonnes", cargo.MinTonnes, cargo.MaxTonnes))
 	case in.Reward < 0 || in.Reward > maxReward:
 		return Invalid(fmt.Sprintf("the pay must be from 0.01 to %d EUR", maxReward/sim.Euro))
 	case in.OpenHours < 0 || in.OpenHours > maxOpenHours:
@@ -362,7 +370,7 @@ func (g *Game) AddOffer(ctx context.Context, in NewFreight, also func(tx pgx.Tx,
 	}
 	// The usual pay is that between two ordinary cities. The one that fits these
 	// two would tell their characters.
-	o := sim.NewOffer(g.rng, sim.EURules, cargo, g.freightPay()*sim.PayFactor(sim.Ordinary, sim.Ordinary), road.Meters, road.work())
+	o := sim.NewOffer(g.rng, sim.EURules, cargo, g.freightPay()*sim.PayFactor(sim.Ordinary, sim.Ordinary), road.Meters, road.work(&freightOrder{handling: sim.Truck.Handling}))
 	if in.Tonnes != 0 {
 		o.Tonnes = in.Tonnes
 	}
@@ -377,7 +385,7 @@ func (g *Game) AddOffer(ctx context.Context, in NewFreight, also func(tx pgx.Tx,
 		if err := lockMarket(ctx, tx, in.From); err != nil {
 			return err
 		}
-		if err := g.publish(ctx, tx, in.From, g.now(), []invention{{o, in.To, road}}); err != nil {
+		if err := g.publish(ctx, tx, in.From, g.now(), []invention{{o, in.To, road, sim.Truck}}); err != nil {
 			return err
 		}
 		// With the market locked, the newest offer is the one from above.
@@ -417,6 +425,13 @@ func (g *Game) RemoveOffer(ctx context.Context, id int64, also func(tx pgx.Tx, o
 			return ErrFreightGone
 		} else if err != nil {
 			return err
+		}
+		if removed.Vehicle == sim.Van.ID {
+			// Vans that stand where it was find another one there.
+			if err := g.offerErrands(ctx, tx, city, now, 0); err != nil {
+				return err
+			}
+			return also(tx, removed)
 		}
 		if err := g.keepOneOpen(ctx, tx, city, now); err != nil {
 			return err

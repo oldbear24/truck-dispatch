@@ -84,6 +84,9 @@ func (g *Game) tickMarket(ctx context.Context, tx pgx.Tx, p marketTickPayload) e
 	if err := g.keepOneOpen(ctx, tx, p.City, now); err != nil {
 		return err
 	}
+	if err := g.offerErrands(ctx, tx, p.City, now, sim.Errands); err != nil {
+		return err
+	}
 	return schedule(ctx, tx, now.Add(g.clock.Real(marketInterval)), marketTick, p)
 }
 
@@ -117,9 +120,10 @@ func (g *Game) stock(ctx context.Context, city string, all bool) error {
 	})
 }
 
-// openOffers counts the offers of a city that stay open until some moment.
+// openOffers counts the offers for trucks in a city that stay open until some
+// moment.
 func openOffers(ctx context.Context, tx pgx.Tx, city string, until time.Time) (n int, err error) {
-	err = tx.QueryRow(ctx, `SELECT count(*) FROM freight WHERE from_city = $1 AND company_id IS NULL AND expires_at > $2`, city, until).Scan(&n)
+	err = tx.QueryRow(ctx, `SELECT count(*) FROM freight WHERE from_city = $1 AND vehicle = 'truck' AND company_id IS NULL AND expires_at > $2`, city, until).Scan(&n)
 	return n, err
 }
 
@@ -147,8 +151,9 @@ func (g *Game) keepOneOpen(ctx context.Context, tx pgx.Tx, city string, now time
 // invention is an offer that is not on the market yet.
 type invention struct {
 	sim.Offer
-	to   string // city
-	road leg
+	to      string // city
+	road    leg
+	vehicle sim.VehicleType
 }
 
 // lanes is what the offers of a city are made of. It contains secrets.
@@ -172,20 +177,28 @@ func (g *Game) lanesFrom(ctx context.Context, q querier, city string) (l lanes, 
 	if l.cities, err = pgx.CollectRows(rows, scanCity); err != nil {
 		return l, err
 	}
-	rows, err = q.Query(ctx, `SELECT a.id, a.kind, b.id, b.kind, b.city_id, r.id, r.public_id::text, r.meters, r.drive_ms
+	l.roads, l.legs, err = roadsFrom(ctx, q, city, false, routing.Artic40)
+	return l, err
+}
+
+// roadsFrom returns the known roads of a city that freight can use, either to
+// other places of the same city or to other cities. Both lists have the same
+// order.
+func roadsFrom(ctx context.Context, q querier, city string, within bool, class string) (roads []sim.Road, legs []leg, err error) {
+	rows, err := q.Query(ctx, `SELECT a.id, a.kind, b.id, b.kind, b.city_id, r.id, r.public_id::text, r.meters, r.drive_ms
 		FROM route_cache r JOIN place a ON a.id = r.from_place JOIN place b ON b.id = r.to_place
-		WHERE r.from_city = $1 AND r.to_city <> $1 AND r.vehicle_class = $2 ORDER BY a.id, b.id`, city, routing.Artic40)
+		WHERE r.from_city = $1 AND (r.to_city = $1) = $2 AND r.vehicle_class = $3 ORDER BY a.id, b.id`, city, within, class)
 	if err != nil {
-		return l, err
+		return nil, nil, err
 	}
 	var r sim.Road
 	var way leg
 	_, err = pgx.ForEachRow(rows, []any{&r.From.ID, &r.From.Kind, &r.To.ID, &r.To.Kind, &r.City, &way.RoadID, &way.RouteID, &way.Meters, &way.DriveMs}, func() error {
 		way.FromPlace, way.ToPlace, way.Loaded = new(r.From.ID), new(r.To.ID), true
-		l.roads, l.legs = append(l.roads, r), append(l.legs, way)
+		roads, legs = append(roads, r), append(legs, way)
 		return nil
 	})
-	return l, err
+	return roads, legs, err
 }
 
 // invent makes an offer that fits the characters of the cities, if there is a
@@ -196,7 +209,8 @@ func (l lanes) invent(rng *rand.Rand, offer func(*rand.Rand, sim.HoursRules, sim
 		return invention{}, false
 	}
 	road := l.legs[c.Road]
-	return invention{offer(rng, sim.EURules, c.Cargo, l.pay*sim.PayFactor(l.from, c.To.Character), road.Meters, road.work()), c.To.ID, road}, true
+	work := road.work(&freightOrder{handling: sim.Truck.Handling})
+	return invention{offer(rng, sim.EURules, c.Cargo, l.pay*sim.PayFactor(l.from, c.To.Character), road.Meters, work), c.To.ID, road, sim.Truck}, true
 }
 
 // only keeps a single road.
@@ -238,9 +252,9 @@ func (g *Game) invent(ctx context.Context, tx pgx.Tx, city string, n int) ([]inv
 
 func (g *Game) publish(ctx context.Context, tx pgx.Tx, city string, now time.Time, offers []invention) error {
 	for _, o := range offers {
-		if _, err := tx.Exec(ctx, `INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, city, o.to, o.road.FromPlace, o.road.ToPlace, o.Cargo, o.Tonnes, int64(o.Reward), o.road.Meters,
-			now.Add(g.clock.Real(o.OpenFor)), now.Add(g.clock.Real(o.DueIn))); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at, vehicle, handling_ms)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`, city, o.to, o.road.FromPlace, o.road.ToPlace, o.Cargo, o.Tonnes, int64(o.Reward), o.road.Meters,
+			now.Add(g.clock.Real(o.OpenFor)), now.Add(g.clock.Real(o.DueIn)), o.vehicle.ID, o.vehicle.Handling.Milliseconds()); err != nil {
 			return err
 		}
 	}
@@ -287,7 +301,7 @@ func (g *Game) welcomeCompany(ctx context.Context, tx pgx.Tx, companyID int64) (
 		if err := g.publish(ctx, tx, city, now, []invention{o}); err != nil {
 			return 0, err
 		}
-		err := tx.QueryRow(ctx, `UPDATE truck k SET place_id = $3 WHERE company_id = $1 AND city_id = $2 AND place_id <> $3
+		err := tx.QueryRow(ctx, `UPDATE truck k SET place_id = $3 WHERE company_id = $1 AND type = 'truck' AND city_id = $2 AND place_id <> $3
 			AND NOT EXISTS (SELECT FROM trip t WHERE t.truck_id = k.id) RETURNING id`, companyID, city, o.road.FromPlace).Scan(&moved)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return 0, err

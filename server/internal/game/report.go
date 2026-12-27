@@ -15,10 +15,12 @@ import (
 type TripSummary struct {
 	ID          int64     `json:"id"`
 	TruckNumber int       `json:"truckNumber"`
+	TruckType   string    `json:"truckType"`
+	TruckName   string    `json:"truckName"`
 	From        string    `json:"from"`
 	To          string    `json:"to"`
 	Cargo       *string   `json:"cargo"` // null when empty
-	Tonnes      *int      `json:"tonnes"`
+	Tonnes      *float64  `json:"tonnes"`
 	Meters      int64     `json:"meters"` // of all legs
 	DepartedAt  int64     `json:"departedAt"`
 	ArrivedAt   int64     `json:"arrivedAt"`
@@ -43,7 +45,7 @@ const tripListLength = 50
 
 // The money comes from the ledger and is not worked out again, so a report
 // always matches the bank statement. Trips from before version 0.3.0 have none.
-const finishedTrips = `SELECT t.id, k.number, t.from_city, t.to_city, f.cargo, f.tonnes,
+const finishedTrips = `SELECT t.id, k.number, k.type, k.name, t.from_city, t.to_city, f.cargo, f.tonnes,
 		(SELECT sum(r.meters)::bigint FROM trip_leg l JOIN route_cache r ON r.id = l.route_id WHERE l.trip_id = t.id), t.departed_at, t.arrives_at,
 		f.reward, f.due_at, (SELECT json_object_agg(e.account, -e.amount) FROM money_transaction m
 			JOIN ledger_entry e ON e.transaction_id = m.id WHERE m.trip_id = t.id AND e.account <> 'cash')
@@ -81,7 +83,7 @@ func (g *Game) scanReport(row pgx.Row) (TripReport, error) {
 	var reward *int64
 	var due *time.Time
 	var money map[string]sim.Money
-	if err := row.Scan(&r.ID, &r.TruckNumber, &r.From, &r.To, &r.Cargo, &r.Tonnes, &r.Meters, &departed, &arrived,
+	if err := row.Scan(&r.ID, &r.TruckNumber, &r.TruckType, &r.TruckName, &r.From, &r.To, &r.Cargo, &r.Tonnes, &r.Meters, &departed, &arrived,
 		&reward, &due, &money); err != nil {
 		return r, err
 	}

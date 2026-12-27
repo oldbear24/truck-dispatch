@@ -113,7 +113,7 @@ func TestNextLoadComesToExistingWorlds(t *testing.T) {
 	}
 	truck := func() game.TruckView {
 		t.Helper()
-		trucks, err := g.Trucks(ctx, 1)
+		trucks, err := g.Trucks(ctx, 1, 1)
 		if err != nil || len(trucks) != 1 {
 			t.Fatalf("trucks = %+v, %v", trucks, err)
 		}
@@ -219,6 +219,9 @@ func TestCharactersComeToExistingWorlds(t *testing.T) {
 					t.Fatal(err)
 				}
 				return all
+			}
+			if _, err := db.Exec(ctx, `DELETE FROM truck WHERE type = 'van'`); err != nil { // so that only the truck sees something
+				t.Fatal(err)
 			}
 			dealt := characters()
 			if len(dealt) != len(game.StartCities) {

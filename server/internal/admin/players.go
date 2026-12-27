@@ -34,6 +34,8 @@ type Lock struct {
 type Truck struct {
 	ID      int64   `json:"id"`
 	Number  int     `json:"number"`
+	Type    string  `json:"type"` // "truck" or "van"
+	Name    string  `json:"name"`
 	City    *string `json:"city"` // null while on a trip, like the place
 	Place   *string `json:"place"`
 	Trip    *Trip   `json:"trip"`
@@ -135,7 +137,7 @@ func (a *Admin) players(ctx context.Context, where string, arg any, offset int) 
 		return list, err
 	}
 	for _, v := range views {
-		k := Truck{ID: v.ID, Number: v.Number, City: v.CityID, Place: v.PlaceID, HasNext: booked[v.ID]}
+		k := Truck{ID: v.ID, Number: v.Number, Type: v.Type, Name: v.Name, City: v.CityID, Place: v.PlaceID, HasNext: booked[v.ID]}
 		switch {
 		case v.Trip != nil:
 			first, last := v.Trip.Legs[0], v.Trip.Legs[len(v.Trip.Legs)-1]

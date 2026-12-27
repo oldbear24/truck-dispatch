@@ -32,10 +32,12 @@ type leg struct {
 	DriveMs int64 `json:"driveMs"`
 }
 
-func (l leg) work() sim.Leg {
+// work says what the driver does on this leg. Without freight, that is only to
+// drive.
+func (l leg) work(f *freightOrder) sim.Leg {
 	w := sim.Leg{Drive: time.Duration(l.DriveMs) * time.Millisecond}
 	if l.Loaded {
-		w.Load, w.Unload = handlingTime, handlingTime
+		w.Load, w.Unload = f.handling, f.handling
 	}
 	return w
 }
@@ -44,14 +46,18 @@ func (l leg) work() sim.Leg {
 const legJSON = `json_build_object('fromPlace', r.from_place, 'toPlace', r.to_place, 'routeId', r.public_id, 'meters', r.meters,
 	'roadId', r.id, 'driveMs', r.drive_ms, 'loaded', `
 
-// way is a road that somebody may need, between two places.
-type way struct{ from, to string }
+// way is a road that somebody may need, between two places and for one class of
+// vehicle.
+type way struct{ from, to, class string }
+
+// roadClass says which roads a type of vehicle may use.
+var roadClass = map[string]string{sim.Truck.ID: routing.Artic40, sim.Van.ID: routing.Van35}
 
 // knownRoad reads a stored road. Without one, it returns pgx.ErrNoRows.
 func knownRoad(ctx context.Context, q querier, w way) (leg, error) {
 	l := leg{LegView: LegView{FromPlace: &w.from, ToPlace: &w.to}}
 	err := q.QueryRow(ctx, `SELECT id, public_id::text, meters, drive_ms FROM route_cache
-		WHERE from_place = $1 AND to_place = $2 AND vehicle_class = $3`, w.from, w.to, routing.Artic40).
+		WHERE from_place = $1 AND to_place = $2 AND vehicle_class = $3`, w.from, w.to, w.class).
 		Scan(&l.RoadID, &l.RouteID, &l.Meters, &l.DriveMs)
 	return l, err
 }
@@ -72,7 +78,7 @@ func (g *Game) road(ctx context.Context, w way) (leg, error) {
 	if err != nil {
 		return leg{}, fmt.Errorf("road from %s to %s: %w", w.from, w.to, err)
 	}
-	found, err := g.router.Route(ctx, a, b, routing.Artic40)
+	found, err := g.router.Route(ctx, a, b, w.class)
 	if errors.Is(err, routing.ErrNoRoute) {
 		g.closed.Store(w, true)
 	}
@@ -81,7 +87,7 @@ func (g *Game) road(ctx context.Context, w way) (leg, error) {
 	}
 	if _, err := g.db.Exec(ctx, `INSERT INTO route_cache (from_city, to_city, from_place, to_place, vehicle_class, meters, drive_ms, points)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING`,
-		from, to, w.from, w.to, routing.Artic40, found.Meters, found.Drive.Milliseconds(), found.Points); err != nil {
+		from, to, w.from, w.to, w.class, found.Meters, found.Drive.Milliseconds(), found.Points); err != nil {
 		return leg{}, err
 	}
 	return knownRoad(ctx, g.db, w) // somebody else may have stored it first
@@ -94,19 +100,19 @@ func (g *Game) isClosed(w way) bool {
 	return closed
 }
 
-// emptyRoad returns the road to a city for a truck without freight. It leads to
+// emptyRoad returns the road to a city for a vehicle without freight. It leads to
 // the main place, because the next load is probably there. Everybody may know
 // which one that is. A choice by the offers in that city would tell the player
 // about a market that he cannot see. If there is no road to the main place, or
 // the routing engine does not answer, the next best place has to do.
-func (g *Game) emptyRoad(ctx context.Context, from, city string) (leg, error) {
+func (g *Game) emptyRoad(ctx context.Context, v sim.VehicleType, from, city string) (leg, error) {
 	t := g.atlas[city]
 	if t == nil || len(t.places) == 0 {
 		return leg{}, fmt.Errorf("city: %w", ErrNotFound)
 	}
 	failure := routing.ErrNoRoute
-	for _, to := range t.places {
-		w := way{from, to.ID}
+	for _, to := range t.placesFor(v) {
+		w := way{from, to.ID, roadClass[v.ID]}
 		l, err := knownRoad(ctx, g.db, w)
 		if errors.Is(err, pgx.ErrNoRows) && !errors.Is(failure, routing.ErrUnavailable) {
 			l, err = g.road(ctx, w)
@@ -138,7 +144,7 @@ func (g *Game) firstWays(city string) (ways []way) {
 			from, to := g.atlas.suitable(city, id), g.atlas.suitable(other, id)
 			for i := range len(from) * len(to) {
 				a, b := from[(turn+i)%len(from)], to[(turn+i/len(from))%len(to)]
-				if w := (way{a.ID, b.ID}); !g.isClosed(w) {
+				if w := (way{a.ID, b.ID, routing.Artic40}); !g.isClosed(w) {
 					ways, served = append(ways, w), append(served, sim.Road{From: a.rules(), To: b.rules()})
 					break
 				}
@@ -163,13 +169,13 @@ type roadPlan struct {
 const setBack = 100 // places in the queue, after every failure
 
 func (g *Game) newRoadPlan(ctx context.Context) (*roadPlan, error) {
-	rows, err := g.db.Query(ctx, `SELECT from_place, to_place FROM route_cache WHERE vehicle_class = $1 AND from_place IS NOT NULL`, routing.Artic40)
+	rows, err := g.db.Query(ctx, `SELECT from_place, to_place, vehicle_class FROM route_cache WHERE from_place IS NOT NULL`)
 	if err != nil {
 		return nil, err
 	}
 	p := &roadPlan{g: g, known: map[way]bool{}, open: map[string]bool{}, failures: map[way]int{}}
 	var w way
-	if _, err := pgx.ForEachRow(rows, []any{&w.from, &w.to}, func() error { p.known[w] = true; return nil }); err != nil {
+	if _, err := pgx.ForEachRow(rows, []any{&w.from, &w.to, &w.class}, func() error { p.known[w] = true; return nil }); err != nil {
 		return nil, err
 	}
 	for city := range g.atlas {
@@ -189,7 +195,8 @@ func (p *roadPlan) isReady(city string) bool {
 
 // missing lists the roads to learn: first those that the markets need, one
 // after the other for each city, then the short ones within the cities, so that
-// every load can be reached, and then the rest, which brings variety.
+// every load can be reached, then those for the vans, and then the rest, which
+// brings variety. A van can work in every city soon after the first truck.
 func (p *roadPlan) missing() (queue []way) {
 	a, seen := p.g.atlas, map[way]bool{}
 	add := func(w way) {
@@ -209,14 +216,26 @@ func (p *roadPlan) missing() (queue []way) {
 				add(first[city][i])
 			}
 		}
-	}
-	for _, city := range p.cities {
-		for _, from := range a[city].places {
-			for _, to := range a[city].places {
-				if from.ID != to.ID && slices.ContainsFunc(a[city].sends, func(id string) bool { return sim.CargoByID(id).Suits(to.Kind) }) {
-					add(way{from.ID, to.ID})
+		if i == 0 {
+			for _, city := range p.cities {
+				if ways := p.g.vanWays(city); len(ways) > 0 {
+					add(ways[0])
 				}
 			}
+		}
+	}
+	for _, city := range p.cities {
+		for _, from := range a[city].placesFor(sim.Truck) {
+			for _, to := range a[city].places {
+				if from.ID != to.ID && slices.ContainsFunc(a[city].sends, func(id string) bool { return sim.CargoByID(id).Suits(to.Kind) }) {
+					add(way{from.ID, to.ID, routing.Artic40})
+				}
+			}
+		}
+	}
+	for _, city := range p.cities {
+		for _, w := range p.g.vanWays(city) {
+			add(w)
 		}
 	}
 	for i := range len(p.cities) - 1 {
@@ -224,7 +243,7 @@ func (p *roadPlan) missing() (queue []way) {
 			for _, from := range a[city].places {
 				for _, to := range a[a[city].others[i]].places {
 					if a.useful(city, from, to) {
-						add(way{from.ID, to.ID})
+						add(way{from.ID, to.ID, routing.Artic40})
 					}
 				}
 			}
@@ -268,7 +287,11 @@ func (p *roadPlan) step(ctx context.Context) (bool, error) {
 	}
 	p.known[w] = true
 	p.learned++
-	if city := p.g.atlas.cityOf(w.from); !p.open[city] {
+	city := p.g.atlas.cityOf(w.from)
+	if w.class == routing.Van35 {
+		return true, p.g.stockErrands(ctx, city)
+	}
+	if !p.open[city] {
 		return true, p.g.stock(ctx, city, false)
 	}
 	return true, nil

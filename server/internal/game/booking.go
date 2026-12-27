@@ -129,19 +129,21 @@ func (g *Game) startNext(ctx context.Context, tx pgx.Tx, truckID int64) error {
 	var f freightOrder
 	var legs []leg
 	var w whereabouts
+	var vehicle string
 	var booked time.Time
 	var rates sim.Rates
-	var reward int64
+	var reward, handling int64
 	err := tx.QueryRow(ctx, `UPDATE booking b SET state = 'started' FROM truck k, freight f
 		WHERE b.truck_id = $1 AND b.state = 'waiting' AND k.id = b.truck_id AND f.id = b.freight_id
-		RETURNING b.booked_at, b.rates, k.hours, k.hours_at, f.id, f.from_city, f.to_city, f.from_place, f.to_place, f.reward, f.due_at, `+bookedLegs, truckID).
-		Scan(&booked, &rates, &w.hours, &w.since, &f.id, &f.from, &f.to, &f.fromPlace, &f.toPlace, &reward, &f.dueAt, &legs)
+		RETURNING b.booked_at, b.rates, k.type, k.hours, k.hours_at, f.id, f.from_city, f.to_city, f.from_place, f.to_place, f.reward, f.due_at, f.handling_ms, `+bookedLegs, truckID).
+		Scan(&booked, &rates, &vehicle, &w.hours, &w.since, &f.id, &f.from, &f.to, &f.fromPlace, &f.toPlace, &reward, &f.dueAt, &handling, &legs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	} else if err != nil {
 		return err
 	}
-	f.reward = sim.Money(reward)
+	w.vehicle = sim.VehicleTypeByID(vehicle)
+	f.reward, f.handling = sim.Money(reward), time.Duration(handling)*time.Millisecond
 	return g.depart(ctx, tx, truckID, g.workOut(plan{from: f.from, to: f.to, legs: legs, freight: &f, rates: &rates}, w, booked), nil)
 }
 
@@ -152,7 +154,7 @@ type NextView struct {
 	To        string        `json:"to"`
 	Legs      []LegView     `json:"legs"`
 	Cargo     string        `json:"cargo"`
-	Tonnes    int           `json:"tonnes"`
+	Tonnes    float64       `json:"tonnes"`
 	Meters    int64         `json:"meters"` // of all legs
 	Reward    sim.Money     `json:"reward"`
 	Income    sim.Money     `json:"income"` // after the penalty for a late delivery
@@ -171,8 +173,8 @@ const bookedLegs = `(SELECT json_agg(` + legJSON + `r.id = b.route_id) ORDER BY 
 // the company in $2 may see.
 const nextLoad = `(SELECT json_build_object(
 		'freightId', nf.id, 'from', nf.from_city, 'to', nf.to_city, 'cargo', nf.cargo, 'tonnes', nf.tonnes,
-		'reward', nf.reward, 'due', nf.due_at, 'legs', ` + bookedLegs + `,
-		'booked', b.booked_at, 'rates', b.rates, 'arrival', t.arrives_at, 'hours', t.hours_after)
+		'reward', nf.reward, 'due', nf.due_at, 'handlingMs', nf.handling_ms, 'legs', ` + bookedLegs + `,
+		'booked', b.booked_at, 'rates', b.rates, 'vehicle', k.type, 'arrival', t.arrives_at, 'hours', t.hours_after)
 	FROM booking b JOIN freight nf ON nf.id = b.freight_id
 	WHERE b.truck_id = k.id AND b.state = 'waiting' AND k.company_id = $2)`
 
@@ -183,19 +185,22 @@ func (g *Game) nextView(data []byte) (*NextView, error) {
 	}
 	var in struct {
 		NextView
-		Legs    []leg           `json:"legs"`
-		Due     time.Time       `json:"due"`
-		Booked  time.Time       `json:"booked"`
-		Rates   sim.Rates       `json:"rates"`
-		Arrival time.Time       `json:"arrival"`
-		Hours   sim.DriverHours `json:"hours"`
+		Legs       []leg           `json:"legs"`
+		Due        time.Time       `json:"due"`
+		HandlingMs int64           `json:"handlingMs"`
+		Booked     time.Time       `json:"booked"`
+		Rates      sim.Rates       `json:"rates"`
+		Vehicle    string          `json:"vehicle"`
+		Arrival    time.Time       `json:"arrival"`
+		Hours      sim.DriverHours `json:"hours"`
 	}
 	if err := json.Unmarshal(data, &in); err != nil {
 		return nil, err
 	}
 	v := in.NextView
-	p := g.workOut(plan{legs: in.Legs, freight: &freightOrder{reward: v.Reward, dueAt: in.Due}, rates: &in.Rates},
-		whereabouts{since: in.Arrival, hours: in.Hours}, in.Booked)
+	f := &freightOrder{reward: v.Reward, dueAt: in.Due, handling: time.Duration(in.HandlingMs) * time.Millisecond}
+	w := whereabouts{vehicle: sim.VehicleTypeByID(in.Vehicle), since: in.Arrival, hours: in.Hours}
+	p := g.workOut(plan{legs: in.Legs, freight: f, rates: &in.Rates}, w, in.Booked)
 	for _, l := range p.legs {
 		v.Legs = append(v.Legs, l.LegView)
 	}
