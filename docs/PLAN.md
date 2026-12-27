@@ -521,9 +521,10 @@ with apps in windows, map `central-europe-2`).
 
 **In work:**
 
-- v0.5.0: secret city characters, hidden markets and the notebook. The server part is finished and reviewed on branch
-  `city-characters`, pull request 10. The client needs a Notebook app, and must use the notebook where it plans empty
-  trips.
+- v0.5.0, one large version: secret city characters, hidden markets and the notebook (server part finished on branch
+  `city-characters`, pull request 10), the Notebook app, a switch for other companies' trucks and the map as an app
+  (branch `notebook-ui`), and the own yard in 3D as the desktop background (branch `yard-background`).
+- v0.6.0: places to load and unload in every city (server part on branch `places`), then the van.
 - Later: the 3D sample of a truck and three yards on branch `sample-3d` in `samples/yard3d`. The owner likes it, so its
   models are the base for the real 3D views. The medium yard still needs 12 truck places, and the speed on phones is
   checked when the 3D is in the real game.
