@@ -11,6 +11,23 @@ and lead to one small secret. The owner likes the first letter as it is, so it i
 - Nobody has to follow the story. Letters can stay closed, and all of them can be read again later.
 - The secret is not written here or in the plan. Ask the owner first whether they want to know it.
 
+## People, trucks and the dog
+
+The owner likes these names.
+
+- **Grandfather Karel** drove for 41 years. Too much sugar in his tea, sings badly and loudly, and never used a map,
+  "because the road knows where it goes".
+- **Božena, the old truck,** is named after a strict teacher: loud, always right, and better not angry. She is green,
+  because the paint was cheap.
+- **Flea, the old van,** is small and fast and jumps over every bump. Grandmother wanted a car, and he brought this.
+- **Grandmother Jana** did the money. "Without her, we would have had three trucks and no roof."
+- **Uwe from Hamburg** is his best friend and biggest rival. They raced each other to every load and had lunch
+  together afterwards. He shows how players should be with each other.
+- **Mr. Novák** has waited for his boxes since a Tuesday long ago.
+- **The dog** lives in the yard. Proposed: grandfather called him "Colleague", because he came along on every trip and
+  never did any work. The player can give him another name.
+- **Somebody whom he never writes about directly.** The reader only notices that a name is missing.
+
 ## When letters come
 
 At good moments, not by the calendar: the start, the first visit to a certain city, the first loss, the second truck,

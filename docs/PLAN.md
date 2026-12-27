@@ -380,7 +380,7 @@ password again. Passwords are never shown.
 - **Weekly challenge:** the same task for everyone, won by planning and not by fast clicking.
 - **Truck show:** players vote for the best-looking truck of the week.
 - **Haulier of the month:** the company that brings most to a city gets its name on the city's sign on the map.
-- **A dog** with a name lives in the yard.
+- **A dog** lives in the yard from the first day. He belongs to the story, see [STORY.md](STORY.md).
 - **Drivers in 3D:** low-poly people in company colours walk around the yard, drink coffee and wash their trucks.
 - **Rest-stop meetings:** players whose trucks rest at the same place can wave or send ready-made messages. No free
   text, so nothing has to be moderated.
