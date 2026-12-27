@@ -163,6 +163,17 @@ Each depot has a 3D view that changes with every new building and every upgrade.
 inside the yard, players do not place them freely. The light in all 3D views follows the game clock, while the
 menus around them stay dark.
 
+Plots have different sizes, and each size looks different and can do different things. Proposed *(tune)*:
+
+| Plot | Building plots | Truck places | Good at |
+|---|---|---|---|
+| City yard, small | 3 | 4 | Close to customers: vans and city freight. No room for a big workshop |
+| Industrial yard, medium | 6 | 12 | A bit of everything: workshop, warehouse, office |
+| Motorway hub, large | 10 | 30 | Long trips: own fuel station, truck wash, big warehouse, guarded parking to rent out |
+| Special place, rare | 8 | 20 | A port or railway terminal with a crane: containers and special freight |
+
+A yard can grow by buying the land next to it, if it is free. A company can own several yards in different cities.
+
 ### 4.5 Economy and finance
 
 - **Freight generation:** cities have industries that produce and consume goods. Loads come from real
@@ -288,6 +299,20 @@ password again. Passwords are never shown.
 - **Photo mode:** take a picture of a truck or depot in 3D and share it.
 - **Sounds and radio:** engines, rain, the yard at night and quiet music. Off by default.
 
+### 4.13 Apps
+
+Proposed: the map is the desktop, a bar holds the apps, and each app opens in its own window. On a phone the same
+apps open full screen. A clickable sample decides how it looks.
+
+- **Mail:** customers, the bank, the police and drivers write, and the player answers with a click, such as "Accept",
+  "Ask for more money" or "Say sorry". Driver calls, regular customers and events all use it.
+- **Calendar:** deliveries, services, inspections, driver holidays and driving bans in one place. A service can be
+  dragged to a day when the truck is free.
+- **Used truck ads:** small ads with photos and a seller who does not always tell the truth. Players haggle about
+  the price.
+- **Own desktop:** background, colours and small widgets, such as fuel price, weather or the next delivery.
+- **Record book:** longest trip, biggest profit in a day and most tonnes in a week, for the company and the world.
+
 ## 5. Main screens
 
 1. **Map (home):** trucks, depots, loads, lane heatmap, alerts. Panels open over it.
@@ -370,9 +395,9 @@ Each one ends with something playable or visible.
 | # | Name | Contents | Done when |
 |---|---|---|---|
 | 0 | Technical proof | Repo, map, Valhalla, segments, event worker | A truck drives Prague to Hamburg on real roads with legal breaks, and survives a server restart |
-| 1 | Core loop | Accounts, company, ledger, about 60 cities, spot loads, buy or lease a truck with a first 3D view and company colours, hire driver, dispatch, get paid, trip report, installable app, notifications, summary, first goals, admin panel for players, money and freight | A stranger can play for a week without help |
-| 2 | Real dispatching | Timeline board, vans and small trucks, trailers, cargo classes, multi-stop, route options, incidents that the admin can also start, service trucks, simple wear and service, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, forbidden shortcuts, own road map, special jobs, inbox, time of the year, achievements | Planning well clearly beats accepting the first offer |
-| 3 | Fleet and people | Wear and maintenance part by part, service book, maintenance rules, used market, truck memories, help for other companies, weather on the map, driver skills, morale and life, parking for the night, rest-stop meetings, stolen truck hunt, barn finds, truck show, photo mode, weekly challenge, several players in one company, dispatcher automation | 20 trucks take no more time than 5 did |
+| 1 | Core loop | Accounts, company, ledger, about 60 cities, spot loads, buy or lease a truck with a first 3D view and company colours, hire driver, dispatch, get paid, trip report, installable app, notifications, summary, first goals, apps in windows, record book, admin panel for players, money and freight | A stranger can play for a week without help |
+| 2 | Real dispatching | Timeline board, vans and small trucks, trailers, cargo classes, multi-stop, route options, incidents that the admin can also start, service trucks, simple wear and service, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, forbidden shortcuts, own road map, special jobs, mail, calendar, own desktop, time of the year, achievements | Planning well clearly beats accepting the first offer |
+| 3 | Fleet and people | Wear and maintenance part by part, service book, maintenance rules, used truck ads with haggling, truck memories, help for other companies, weather on the map, driver skills, morale and life, parking for the night, rest-stop meetings, stolen truck hunt, barn finds, truck show, photo mode, weekly challenge, several players in one company, dispatcher automation | 20 trucks take no more time than 5 did |
 | 4 | Buildings | Plots, depots, workshops, warehouses, groupage, upgrades, the dog, drivers in 3D, sounds and radio | Depot location changes strategy |
 | 5 | Deep economy | Industry supply chains, tenders, contracts, regular customers, green transport, haulier of the month, insurance, credit, tax, NPC carriers and rivals with character, newspaper, shared events, big building projects, trade bans, strikes, fuel crises | Harness shows several viable strategies |
 | 6 | Public beta | All Europe, ferries, closed borders and wars, rankings, alliances, onboarding, moderation, monitoring | Stable with real players |
@@ -401,7 +426,8 @@ project the credit is still required. Get the rest checked if the game ever beco
 
 ## 9. Open questions
 
-None at the moment.
+1. Plot sizes (4.4): are the four kinds of yard right?
+2. Apps in windows (4.13): decide after the owner has tried the sample on branch `sample-desktop`.
 
 ## 10. Where things stand
 
@@ -410,7 +436,8 @@ take over.
 
 **Released:** v0.3.0 (accounts and companies, money and freight, map `central-europe-2`).
 
-**In work:** a 3D sample of one truck and one yard on branch `sample-3d`, and a more interactive interface.
+**In work:** a 3D sample of one truck and one yard on branch `sample-3d`, and a sample of a
+more interactive interface with apps in windows on branch `sample-desktop`.
 
 **Milestone 1, in this order:**
 
