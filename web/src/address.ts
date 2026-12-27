@@ -7,7 +7,7 @@ export const panels = ['home', 'freight', 'trucks', 'map', 'people', 'trips', 'b
 /** The panel of the server's owner is only in the bar of an admin. For everybody else there is no such address. */
 export type PanelId = (typeof panels)[number] | 'admin';
 
-export const adminParts = ['server', 'players', 'freight', 'prices', 'news', 'log'] as const;
+export const adminParts = ['server', 'players', 'freight', 'prices', 'events', 'news', 'log'] as const;
 export type AdminPart = (typeof adminParts)[number];
 
 export interface Address {

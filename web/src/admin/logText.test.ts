@@ -48,6 +48,17 @@ describe('the log', () => {
     expect(tell('prices', 'all companies', { fuelPerLitre: 150 }, { fuelPerLitre: 180 }).what).toBe('David changed the price "Fuel".');
   });
 
+  it('tells about events, but not when they end', () => {
+    const event = { id: 1, state: 'active', startsAt: 0, endsAt: null, goalTonnes: 600, tonnes: 48 };
+    expect(tell('start_event', 'drought', null, { ...event, hasWarning: false, days: null })).toEqual({ what: 'David started a drought.', more: [], spoilers: [] });
+    const known = tell('start_event', 'drought', null, { ...event, hasWarning: true, days: 9 }, { spoiler: true });
+    expect([known.what, known.spoilers]).toEqual(['David started a drought, one game day after a warning.', ['It lasts 9 game days']]);
+    const moved = tell('end_event', 'drought', event, { ...event, endsAt: 5_000 }, { spoiler: true });
+    expect([moved.what, moved.more, moved.spoilers.length]).toEqual(['David chose another end for the drought.', [], 1]);
+    expect(tell('stop_event', 'drought', event, event).more).toEqual(['48 of 600 tonnes had been delivered.']);
+    expect(tell('stop_event', 'drought', { ...event, state: 'warning' }, event).more).toEqual(['There was only a warning, so it never came.']);
+  });
+
   it('survives entries that it does not know', () => {
     expect(tell('storm', 'the north', null, 7).what).toContain('"storm" with the north');
     expect(tell('money', 'Anna Trans', null, null).what).toBe('David gave Anna Trans an unknown amount.');

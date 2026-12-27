@@ -4,13 +4,14 @@ import type { Me, World } from '../api';
 import { Link } from '../Link';
 import './admin.css';
 import { ChangePrices } from './ChangePrices';
+import { Events } from './Events';
 import { Log } from './Log';
 import { Market } from './Market';
 import { Overview } from './Overview';
 import { Players } from './Players';
 import { WriteNews } from './WriteNews';
 
-const partName: Record<AdminPart, string> = { server: 'Server', players: 'Players', freight: 'Freight', prices: 'Prices', news: 'News', log: 'Log' };
+const partName: Record<AdminPart, string> = { server: 'Server', players: 'Players', freight: 'Freight', prices: 'Prices', events: 'Events', news: 'News', log: 'Log' };
 
 interface Props { address: Address; me: Me; world: World; now: number }
 
@@ -25,6 +26,7 @@ export function Admin({ address, me, world, now }: Props) {
     players: <Players chosen={address.player} me={me} world={world} />,
     freight: <Market world={world} />,
     prices: <ChangePrices />,
+    events: <Events now={now} speed={world.speed} />,
     news: <WriteNews now={now} />,
     log: <Log world={world} />,
   };

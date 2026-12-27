@@ -5,7 +5,7 @@ import type { FailedEvent, ServerState } from './api';
 export interface Problem { title: string; text: string }
 
 export const eventName: Record<string, string> = {
-  segment_end: 'Next stages of trips', market_tick: 'New freight for cities', welcome: 'First loads for new companies',
+  segment_end: 'Next stages of trips', market_tick: 'New freight for cities', welcome: 'First loads for new companies', new_day: 'Weather and events of the next game day',
 };
 
 /** What goes wrong when an event fails. */
@@ -14,6 +14,7 @@ export function failureText({ kind, about }: FailedEvent, cityName: (id: string)
     case 'segment_end': return `A vehicle cannot go on with trip ${about?.tripId ?? 'unknown'}`;
     case 'market_tick': return `${about?.city === undefined ? 'A city' : cityName(about.city)} gets no new freight`;
     case 'welcome': return 'A new company has no first loads yet';
+    case 'new_day': return 'The new game day has no weather and no events yet';
     default: return `An event of the kind "${kind}" fails`;
   }
 }

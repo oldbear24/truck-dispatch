@@ -124,7 +124,7 @@ export interface LogEntry {
   after: unknown;
   /** Empty if there was none. */
   reason: string;
-  /** Could tell something about the character of a city. */
+  /** Could tell something about the character of a city, or what will happen. */
   spoiler: boolean;
 }
 
@@ -179,6 +179,30 @@ export const removeOffer = (id: number, reason: string) => request<unknown>(`/ap
 export const getPrices = () => request<Price[]>('/api/admin/prices');
 /** Null goes back to the usual value. */
 export const changePrices = (changes: Record<string, number | null>, reason: string) => request<Price[]>('/api/admin/prices', { changes, reason });
+
+/** An event that is announced, on, or over. The owner plays too, so the server does not say here what it has planned. */
+export interface AdminEvent {
+  id: number;
+  kind: string;
+  state: 'warning' | 'active' | 'recovery' | 'over';
+  cities: string[];
+  startsAt: number;
+  /** Null while only the server knows it, like the next one. */
+  endsAt: number | null;
+  /** When the region has recovered. */
+  overAt: number | null;
+  goalTonnes: number;
+  tonnes: number;
+  helpers: { company: string; tonnes: number }[];
+}
+
+/** The newest first. */
+export const getEvents = () => request<AdminEvent[]>('/api/admin/events');
+/** Without a number of days, only the server knows how long it lasts. */
+export const startEvent = (event: { kind: string; hasWarning: boolean; days: number | null }, reason: string, key: string) =>
+  request<AdminEvent[]>('/api/admin/events', { ...event, reason, key });
+export const endEvent = (id: number, endsAt: number, reason: string) => request<AdminEvent[]>(`/api/admin/events/${id}/end`, { endsAt, reason });
+export const stopEvent = (id: number, reason: string) => request<AdminEvent[]>(`/api/admin/events/${id}/stop`, { reason });
 
 /** Also what no player can see yet. */
 export const getPlannedNews = () => request<News[]>('/api/admin/news');

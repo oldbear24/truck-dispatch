@@ -368,8 +368,15 @@ func inWorlds(n int, when calendar, world func(seed uint64) []city) []result {
 // poor home city. Whoever also looks at what the destination usually offers
 // earns clearly more.
 func TestDestinationMattersInEveryWorld(t *testing.T) {
-	destinationMatters(t, testWorlds, calendar{season: wholeYear})
+	destinationMatters(t, wholeYears())
 }
+
+// wholeYears plays many worlds through the seasons. It takes long, and more than
+// one test needs the results, so they are worked out once. Nobody may change
+// them.
+var wholeYears = sync.OnceValue(func() []result {
+	return inWorlds(testWorlds, calendar{season: wholeYear}, randomWorld)
+})
 
 // The same must be true if a season never ended, and none may be much better
 // than the others.
@@ -378,7 +385,7 @@ func TestDestinationMattersInEverySeason(t *testing.T) {
 	best, worst := sim.Money(0), sim.Money(math.MaxInt64)
 	for _, s := range sim.Seasons {
 		t.Run(string(s), func(t *testing.T) {
-			income := destinationMatters(t, worlds, only(s))
+			income := destinationMatters(t, inWorlds(worlds, only(s), randomWorld))
 			best, worst = max(best, income), min(worst, income)
 		})
 	}
@@ -388,12 +395,12 @@ func TestDestinationMattersInEverySeason(t *testing.T) {
 }
 
 // destinationMatters returns what both players earn on average.
-func destinationMatters(t *testing.T, worlds int, when calendar) (income sim.Money) {
-	results := inWorlds(worlds, when, randomWorld)
+func destinationMatters(t *testing.T, played []result) (income sim.Money) {
+	results := slices.Clone(played) // sorted below
 	average, all := 0.0, career{}
 	for i, r := range results {
 		all.add(r.all)
-		income += (r.greedy + r.ahead) / 2 / sim.Money(worlds)
+		income += (r.greedy + r.ahead) / 2 / sim.Money(len(results))
 		average += r.gain() / float64(len(results))
 		if r.gain() < 8 {
 			t.Errorf("world %d: looking ahead earns only %.1f%% more", i, r.gain())
