@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/game"
@@ -143,5 +144,123 @@ func TestNextLoadComesToExistingWorlds(t *testing.T) {
 		if r, err := g.TripReport(ctx, 1, trip.ID); err != nil || r.Profit != trip.Profit || len(r.Segments) != 1 {
 			t.Errorf("report = %+v, %v", r, err)
 		}
+	}
+}
+
+// Worlds from every released version, and from the reviewed one before this,
+// each with a truck that arrives in Hamburg at 13:00.
+func TestCharactersComeToExistingWorlds(t *testing.T) {
+	const (
+		world = `
+			INSERT INTO world (epoch, speed) VALUES ('2027-01-01 00:00Z', 4);
+			INSERT INTO city VALUES ('prague', 'Prague', 'CZ', 14.61, 50.11), ('hamburg', 'Hamburg', 'DE', 10.07, 53.53);
+			INSERT INTO route_cache (from_city, to_city, vehicle_class, meters, drive_ms, points) VALUES ('prague', 'hamburg', 'artic40', 650000, 14400000, '[]');`
+		company = world + `
+			INSERT INTO company (name, home_city, created_at) VALUES ('One', 'prague', '2027-01-01 00:00Z');
+			INSERT INTO truck (company_id, number, hours, hours_at) VALUES (1, 1, '{"extensionsLeft": 2}', '2027-01-04 11:00Z');`
+		onTheRoad = `
+			INSERT INTO trip (truck_id, route_id, idempotency_key, departed_at, arrives_at, hours_after)
+				VALUES (1, 1, '00000000-0000-4000-8000-000000000001', '2027-01-04 12:00Z', '2027-01-04 13:00Z', '{"extensionsLeft": 2}');`
+		road = `
+			INSERT INTO trip_segment VALUES (1, 0, 'drive', '2027-01-04 12:00Z', '2027-01-04 13:00Z', 0, 14400000);
+			INSERT INTO game_event (run_at, kind, payload) VALUES ('2027-01-04 13:00Z', 'segment_end', '{"tripId": 1, "seq": 0}');`
+		// The market of version 0.3.0 had seven offers in every city, also of
+		// cargo that a city does not send any more.
+		freight = `
+			INSERT INTO freight (from_city, to_city, cargo, tonnes, reward, meters, expires_at, due_at)
+				SELECT 'hamburg', 'prague', 'furniture', 8, 130000, 650000, '2027-01-04 20:00Z', '2027-01-06 13:00Z' FROM generate_series(1, 7);
+			INSERT INTO freight (from_city, to_city, cargo, tonnes, reward, meters, expires_at, due_at, company_id)
+				VALUES ('prague', 'hamburg', 'steel', 24, 100000, 650000, '2027-01-04 13:00Z', '2027-01-05 13:00Z', 1);
+			INSERT INTO trip (truck_id, route_id, idempotency_key, departed_at, arrives_at, hours_after, freight_id, fuel, tolls, wages, upkeep)
+				VALUES (1, 1, '00000000-0000-4000-8000-000000000001', '2027-01-04 12:00Z', '2027-01-04 13:00Z', '{"extensionsLeft": 2}', 8, 29250, 13000, 5600, 3250);
+			INSERT INTO game_event (run_at, kind, payload) VALUES ('2027-01-04 12:45Z', 'market_tick', '{"city": "hamburg"}');`
+		booked = `
+			INSERT INTO route_cache (from_city, to_city, vehicle_class, meters, drive_ms, points) VALUES ('hamburg', 'prague', 'artic40', 650000, 14400000, '[]');
+			UPDATE freight SET company_id = 1 WHERE id = 1;
+			INSERT INTO booking VALUES ('00000000-0000-4000-8000-000000000002', 1, 1, 2, 'waiting', '2027-01-04 12:10Z');`
+	)
+	for _, tc := range []struct {
+		version string
+		known   int // migrations
+		rows    string
+		offers  int  // that were on the market in Hamburg
+		truck   bool // on the road, from a company
+		next    bool
+	}{
+		{"0.1.0", 1, world + `INSERT INTO truck (name, hours, hours_at) VALUES ('Demo', '{}', '2027-01-04 11:00Z');` + onTheRoad + road, 0, false, false},
+		{"0.2.0", 2, company + onTheRoad + road, 0, true, false},
+		{"0.2.1", 3, company + onTheRoad + road, 0, true, false},
+		{"0.3.0", 4, company + freight + road, 7, true, false},
+		{"next load", 5, company + freight + road + booked, 6, true, true},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			db := upgraded(t, tc.known, tc.rows)
+			ctx := t.Context()
+			now := time.Date(2027, 1, 4, 12, 30, 0, 0, time.UTC)
+			g, err := game.New(ctx, db, fakeRouter{}, game.Config{Now: func() time.Time { return now }})
+			if err != nil {
+				t.Fatal(err)
+			}
+			process := func() {
+				t.Helper()
+				if _, err := g.ProcessDue(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			market := func(company int64) []game.Freight {
+				t.Helper()
+				offers, err := g.Market(ctx, company)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return offers
+			}
+			if tc.truck {
+				if offers := market(1); len(offers) != tc.offers {
+					t.Errorf("%d offers before the arrival, want the %d old ones", len(offers), tc.offers)
+				}
+				if notes, err := g.Notebook(ctx, 1); err != nil || len(notes) != 0 {
+					t.Errorf("notebook = %+v, %v; want it empty, because nobody wrote down the older visits", notes, err)
+				}
+			}
+			process()
+			now = now.Add(30 * time.Minute)
+			process()
+
+			if tc.truck {
+				trucks, err := g.Trucks(ctx, 1)
+				if err != nil || len(trucks) != 1 || (trucks[0].Trip != nil) != tc.next || (trucks[0].CityID == nil) != tc.next {
+					t.Fatalf("trucks = %+v, %v", trucks, err)
+				}
+				at := "hamburg"
+				if tc.next {
+					at = "prague" // on its way back
+				}
+				offers := market(1)
+				if len(offers) == 0 || offers[0].From != at || offers[len(offers)-1].From != at {
+					t.Errorf("market = %+v, want offers in %s only", offers, at)
+				}
+				notes, err := g.Notebook(ctx, 1)
+				if err != nil || len(notes) != 1 || notes[0].City != "hamburg" || notes[0].Visits != 1 || notes[0].LastVisitAt != now.UnixMilli() ||
+					notes[0].LoadsFrom < max(tc.offers, 1) || tc.offers > 0 && *notes[0].TopCargo != "furniture" {
+					t.Errorf("notebook = %+v, %v; want the arrival in Hamburg", notes, err)
+				}
+			}
+			var cities, failed int
+			if err := db.QueryRow(ctx, `SELECT (SELECT count(DISTINCT from_city) FROM freight WHERE company_id IS NULL AND expires_at > $1),
+				(SELECT count(*) FROM game_event WHERE attempts > 0)`, now).Scan(&cities, &failed); err != nil {
+				t.Fatal(err)
+			}
+			if cities != len(game.StartCities) || failed != 0 {
+				t.Errorf("%d cities have offers and %d events failed, want all %d and none", cities, failed, len(game.StartCities))
+			}
+			var newcomer int64
+			if err := g.FoundCompany(ctx, "Newcomer", "kiel", func(_ pgx.Tx, id int64) error { newcomer = id; return nil }); err != nil {
+				t.Fatal(err)
+			}
+			if offers := market(newcomer); len(offers) < 3 || offers[0].From != "kiel" {
+				t.Errorf("a new company finds %+v", offers)
+			}
+		})
 	}
 }
