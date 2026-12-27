@@ -221,6 +221,9 @@ export interface Finance {
 export interface Me {
   username: string;
   company: { id: number; name: string; homeCity: string };
+  hasRecoveryCode: boolean;
+  /** Only there for admins. */
+  admin?: boolean;
 }
 
 export interface SignUp {
@@ -266,7 +269,7 @@ export const getMe = () => request<Me>('/api/me').catch((e) => {
   if (e instanceof NotSignedIn) return null;
   throw e;
 });
-export const signUp = (form: SignUp) => request<Me>('/api/signup', form);
+export const signUp = (form: SignUp) => request<Me & NewCode>('/api/signup', form);
 export const signIn = (username: string, password: string) => request<Me>('/api/signin', { username, password });
 export const signOut = () => request<unknown>('/api/signout', {});
 export const getRoute = (id: string) => request<RoutePoint[]>(`/api/routes/${id}`);
@@ -342,3 +345,10 @@ export function connect(onMessage: (m: LiveMessage, isFirst: boolean) => void, o
     socket?.close();
   };
 }
+
+/** Mirrors recovery.go. The server never shows the code again. */
+export interface NewCode { recoveryCode: string }
+
+/** Sets a new password, signs the player in and uses up the code. */
+export const recover = (form: { username: string; code: string; password: string }) => request<Me & NewCode>('/api/recovery', form);
+export const renewCode = (password: string) => request<NewCode>('/api/recovery-code', { password });

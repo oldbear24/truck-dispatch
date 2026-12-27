@@ -1,4 +1,6 @@
 import { type CSSProperties, type FormEvent, useMemo, useRef, useState } from 'react';
+import { Recover } from './account/Recover';
+import { RecoveryCode } from './account/RecoveryCode';
 import { type Me, type World, signIn, signUp } from './api';
 import { useCityName } from './cities';
 import { GameClock } from './GameClock';
@@ -14,20 +16,33 @@ import { gameTime } from './progress';
 const formWidth = 424;
 const formShare = 0.66;
 
+type Mode = 'new' | 'signIn' | 'recover';
+const titles: Record<Mode, string> = { new: 'Start a company', signIn: 'Sign in', recover: 'Set a new password' };
+
+interface Props {
+  world: World;
+  /** Somebody has just left the game, or the server has ended the session. */
+  left: 'signedOut' | 'ended' | null;
+  onEnter: (me: Me) => void;
+}
+
 /** Start a company or sign in, with the world already visible behind it. */
-export function Entrance({ world, onEnter }: { world: World; onEnter: (me: Me) => void }) {
+export function Entrance({ world, left, onEnter }: Props) {
   const cityName = useCityName();
   const isPhone = useMedia('(max-width: 45rem)');
   const surface = useRef<HTMLElement>(null);
   const area = useSize(surface);
   const { tick } = useClock(world.now);
   const about = <p className="about">Run a haulage company on real roads. Trips take real hours and go on while you are away.</p>;
-  const [isNew, setIsNew] = useState(true);
+  const [mode, setMode] = useState<Mode>(left ? 'signIn' : 'new');
+  const isNew = mode === 'new';
+  /** Signed in already, but the recovery code is still on the screen. */
+  const [entered, setEntered] = useState<{ me: Me; code: string } | null>(null);
   const [company, setCompany] = useState('');
   const [homeCity, setHomeCity] = useState('prague');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(left === 'ended' ? 'You have been signed out. Sign in again to go on.' : null);
   const [busy, setBusy] = useState(false);
   const free: View | null = area && { left: isPhone ? 0 : formWidth, top: 0, right: area.width, bottom: area.height * (isPhone ? 1 - formShare : 1) };
   const marks = useMemo(() => new Map(world.cities.map((c): [string, CityMark] => [c.id, { label: 'choose as home city' }])), [world]);
@@ -38,16 +53,19 @@ export function Entrance({ world, onEnter }: { world: World; onEnter: (me: Me) =
     setBusy(true);
     setError(null);
     try {
-      const me = isNew ? await signUp({ username, password, company, homeCity }) : await signIn(username, password);
-      if (isNew) go({ panel: 'home' });
-      onEnter(me);
+      if (isNew) {
+        const { recoveryCode, ...me } = await signUp({ username, password, company, homeCity });
+        go({ panel: 'home' });
+        setEntered({ me, code: recoveryCode });
+      } else onEnter(await signIn(username, password));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setBusy(false);
     }
   };
-  const change = (toNew: boolean) => {
-    setIsNew(toNew);
+  const change = (to: Mode) => {
+    setMode(to);
+    setPassword('');
     setError(null);
   };
 
@@ -63,15 +81,19 @@ export function Entrance({ world, onEnter }: { world: World; onEnter: (me: Me) =
       <main ref={surface} className="stage"
         style={free ? ({ '--free-left': `${free.left}px`, '--free-bottom': `${area!.height - free.bottom}px` } as CSSProperties) : undefined}>
         <section className="entrance" aria-labelledby="entrance">
-          <h2 id="entrance">{isNew ? 'Start a company' : 'Sign in'}</h2>
-          {isPhone && about}
-          {isNew && (
+          <h2 id="entrance">{entered ? 'Your recovery code' : titles[mode]}</h2>
+          {entered && <RecoveryCode code={entered.code} done="I have saved it, open my company" onDone={() => onEnter(entered.me)} />}
+          {!entered && isPhone && isNew && about}
+          {!entered && isNew && (
             <div className="sign">
               <h3>{cityName(homeCity)}</h3>
               <p className="detail">{company.trim() ? `Home of ${company.trim()}` : 'Home of your company'}</p>
             </div>
           )}
-          <form onSubmit={submit}>
+          {!entered && mode === 'recover' && (
+            <Recover username={username} onUsername={setUsername} onDone={(me, code) => setEntered({ me, code })} onBack={() => change('signIn')} />
+          )}
+          {!entered && mode !== 'recover' && <form onSubmit={submit}>
             {isNew && (
               <>
                 <label>
@@ -96,22 +118,21 @@ export function Entrance({ world, onEnter }: { world: World; onEnter: (me: Me) =
               <label>
                 Password
                 <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required
-                  autoComplete={isNew ? 'new-password' : 'current-password'} aria-describedby="password-hint" {...(isNew && { minLength: 8 })} />
+                  autoComplete={isNew ? 'new-password' : 'current-password'} {...(isNew && { minLength: 8, 'aria-describedby': 'password-hint' })} />
               </label>
-              <small id="password-hint">{isNew
-                ? 'At least 8 characters. Keep it safe: there is no reset by email.'
-                : 'Forgot it? Ask the person who runs this server for a new one.'}</small>
+              {isNew && <small id="password-hint">At least 8 characters. You get a recovery code in case you forget it.</small>}
             </div>
+            {!isNew && <button type="button" className="quiet to-recovery" onClick={() => change('recover')}>Forgot your password?</button>}
             <div className="actions">
-              {error && <p className="notice" role="alert">{error}</p>}
+              {error && <p className="notice" role="alert">{error}{error.startsWith('This account is locked') && ' Your trucks still finish their trips. If you think this is a mistake, ask the person who runs this server.'}</p>}
               <button type="submit" className="action" aria-disabled={busy}>{isNew ? 'Start company' : 'Sign in'}</button>
-              <button type="button" className="quiet" onClick={() => change(!isNew)}>{isNew ? 'I already have a company' : 'Start a new company'}</button>
+              <button type="button" className="quiet" onClick={() => change(isNew ? 'signIn' : 'new')}>{isNew ? 'I already have a company' : 'Start a new company'}</button>
             </div>
-          </form>
+          </form>}
         </section>
         {free && (
           <MapView cities={world.cities} free={free} className="is-choice">
-            {(map) => <CitySigns map={map} cities={world.cities} marks={marks} unmarked="" lit={isNew ? { from: null, to: homeCity } : null} onSelect={setHomeCity} />}
+            {(map) => <CitySigns map={map} cities={world.cities} marks={marks} unmarked="" lit={isNew && !entered ? { from: null, to: homeCity } : null} onSelect={setHomeCity} />}
           </MapView>
         )}
       </main>

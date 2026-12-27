@@ -1,0 +1,7 @@
+.recovery-code .action { width: 100%; margin-top: 1rem; }
+.entrance .to-recovery { justify-self: start; }
+.code-hint { border-color: var(--haze); }
+.code-hint > .hint { margin-top: 0; }
+.code-hint .buttons { padding: 0 0.625rem 0.5rem; }
+.code-hint .buttons > * { padding: 0.4375rem 0.875rem; }
+.card > button.quiet { width: 100%; text-align: left; }

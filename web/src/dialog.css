@@ -1,0 +1,23 @@
+/* A question in front of everything else, and the fields in it */
+.dialog { width: min(32rem, calc(100% - 1.5rem)); max-height: calc(100dvh - 1.5rem); margin: auto; padding: 1.25rem; overflow-y: auto; pointer-events: auto; visibility: visible; color: var(--headlight); background: var(--asphalt); border: 1px solid var(--worn); border-radius: 0.875rem; box-shadow: 0 1.25rem 3rem rgb(5 10 16 / 0.6); }
+.dialog::backdrop { background: rgb(8 13 18 / 0.72); }
+.dialog h2 { margin-bottom: 0.5rem; font-size: 1.375rem; }
+/* The tape around a building site */
+.dialog.is-dangerous::before { content: ''; display: block; height: 0.5rem; margin: -1.25rem -1.25rem 1rem; background: repeating-linear-gradient(-45deg, var(--warn) 0 0.75rem, #0d141b 0.75rem 1.5rem); }
+.dialog p { text-wrap: pretty; }
+
+.fields { display: grid; gap: 0.875rem; margin-top: 0.875rem; }
+.fields label { display: grid; gap: 0.25rem; font-weight: 600; }
+.fields :is(input, select, textarea) { width: 100%; min-width: 0; padding: 0.5625rem 0.75rem; font: inherit; font-weight: 400; color: inherit; background: var(--well); border: 1px solid var(--worn); border-radius: 0.625rem; }
+.fields :is(input[type='checkbox'], input[type='radio']) { width: auto; }
+.fields textarea { resize: vertical; }
+.fields small { font-size: 0.875rem; font-weight: 400; color: var(--haze); }
+.fields :disabled { color: var(--haze); }
+.buttons { display: flex; flex-wrap: wrap; gap: 0.625rem; align-items: center; }
+.buttons .plain { padding: 0.625rem 1rem; border-radius: 0.75rem; }
+
+/* What is shown only once. A click selects all of it. */
+.secret { display: grid; gap: 0.5rem; justify-items: center; margin-top: 0.875rem; padding: 1rem 0.75rem; text-align: center; background: var(--well); border: 2px solid var(--headlight); border-radius: 0.75rem; }
+.secret code { font: 700 1.625rem/1.35 ui-monospace, 'Cascadia Mono', Consolas, monospace; letter-spacing: 0.03em; text-wrap: balance; user-select: all; }
+.secret small { font-size: 0.875rem; color: var(--haze); }
+.secret [role='status']:empty { margin-top: -0.5rem; }

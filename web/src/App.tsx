@@ -7,6 +7,7 @@ import { Game } from './Game';
 export function App() {
   const [world, setWorld] = useState<World | null>(null);
   const [me, setMe] = useState<Me | null>(null);
+  const [left, setLeft] = useState<'signedOut' | 'ended' | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -26,7 +27,8 @@ export function App() {
     return (
       <Cities value={cities}>
         <Places value={places}>
-          {me ? <Game key={me.company.id} world={world} me={me} onLeave={() => setMe(null)} /> : <Entrance world={world} onEnter={setMe} />}
+          {me ? <Game key={me.company.id} world={world} me={me} onLeave={(how) => { setLeft(how); setMe(null); }} />
+            : <Entrance world={world} left={left} onEnter={setMe} />}
         </Places>
       </Cities>
     );

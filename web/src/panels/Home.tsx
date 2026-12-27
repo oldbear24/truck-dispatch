@@ -1,5 +1,6 @@
-import { Activity, memo, useMemo, useRef } from 'react';
-import { type Truck, getTrips } from '../api';
+import { Activity, memo, useMemo, useRef, useState } from 'react';
+import { AccountCard, CodeHint } from '../account/NewCode';
+import { type Me, type Truck, getTrips } from '../api';
 import { useCityName, usePlaceName } from '../cities';
 import { cityOf } from '../fleet';
 import { clock, plural } from '../format';
@@ -17,6 +18,7 @@ import { TripLine } from './Trips';
 import { Trouble } from './Trouble';
 
 interface CardsProps {
+  me: Me;
   fleet: Truck[];
   market: Market;
   /** From the live connection. A change means that a trip may have ended. */
@@ -59,12 +61,15 @@ export const Home = memo(function Home({ isShown, homeCity, isPhone, gameTime, .
 const latest = 5;
 
 /** What the trucks do and what they need, and what happened lately. Each line leads to its panel. */
-function Cards({ fleet, market, balance, now }: CardsProps) {
+function Cards({ me, fleet, market, balance, now }: CardsProps) {
+  const [hasCode, setHasCode] = useState(me.hasRecoveryCode);
+  const onNewCode = () => setHasCode(true);
   const cityName = useCityName();
   const placeName = usePlaceName();
   const { data: trips, error, reload } = useLoaded(getTrips, balance);
   return (
     <>
+      {!hasCode && <CodeHint me={me} onNew={onNewCode} />}
       <section className="card">
         <h2>Your trucks</h2>
         <ul>
@@ -99,6 +104,7 @@ function Cards({ fleet, market, balance, now }: CardsProps) {
           </>
         )}
       </section>
+      <AccountCard me={me} hasCode={hasCode} onNew={onNewCode} />
     </>
   );
 }

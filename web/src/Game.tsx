@@ -31,7 +31,7 @@ import { panelName } from './text';
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The company: a bar with switches, and one panel at a time. */
-export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: () => void }) {
+export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (how: 'signedOut' | 'ended') => void }) {
   const cityName = useCityName();
   const placeName = usePlaceName();
   const isPhone = useMedia('(max-width: 45rem)');
@@ -69,7 +69,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: ()
       ],
     });
   };
-  const { trucks, fleet, balance, isOnline, now, tick } = useLive({ world, companyId: me.company.id, onArrival, onSignedOut: onLeave });
+  const { trucks, fleet, balance, isOnline, now, tick } = useLive({ world, companyId: me.company.id, onArrival, onSignedOut: () => onLeave('ended') });
   const market = useMarket(fleet, tick);
   const notebook = useNotebook(fleet);
 
@@ -128,14 +128,14 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: ()
       <Bar current={panel} news={news} isPhone={isPhone}
         before={<><h1>{me.company.name}</h1>{balance === null ? <p className="balance">…</p> : <Balance cents={balance} />}</>}
         after={<GameClock time={time} />}
-        onSignOut={() => signOut().then(() => { go({ panel: 'home' }); onLeave(); }, (e) => say({ truck: 0, title: 'You are still signed in', detail: message(e), isBad: true }))} />
+        onSignOut={() => signOut().then(() => { go({ panel: 'home' }); onLeave('signedOut'); }, (e) => say({ truck: 0, title: 'You are still signed in', detail: message(e), isBad: true }))} />
       <main className="stage">
         {hasMap && (
           <MapPanel isShown={panel === 'map'} address={address} cities={world.cities} trucks={trucks} fleet={fleet} companyId={me.company.id} market={market} notes={notebook.notes}
             isPhone={isPhone} now={now} tick={tick} />
         )}
         {hasHome && (
-          <Home isShown={panel === 'home'} homeCity={me.company.homeCity} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} />
+          <Home isShown={panel === 'home'} homeCity={me.company.homeCity} me={me} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} />
         )}
         {panels.map((id) => id in content && <Resting key={id} isShown={id === panel}>{content[id]}</Resting>)}
         <div className="strip">
