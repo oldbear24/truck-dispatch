@@ -599,16 +599,22 @@ None at the moment.
 Last change: 27 December 2026. Update this section whenever something is finished, so that another session can
 take over.
 
-**Released:** v0.5.0 (accounts and companies, money and freight, booking the next load, trip reports, one big panel at a
-time with the own yard in 3D, secret city characters, hidden markets and the notebook, map `central-europe-2`).
+**Released:** v0.6.0 (accounts and companies with recovery codes, money and freight, booking the next load, trip reports,
+one big panel at a time with the own yard in 3D, secret city characters, hidden markets and the notebook, places to load
+and unload, the van, the training trip, four letters, the admin panel, the installable app with notifications and the
+summary after an absence, map `central-europe-2`).
 
-**In work, for the next large update:**
+**Ready, but not connected yet:**
 
-- Places to load and unload in every city (server part on branch `places`), then the van, the training trip and
-  grandfather's first letters.
-- Recovery codes and the first part of the admin panel (server part on branch `admin`, to be put on top of `places`).
+- Seasons, rain, snow and Christmas lights in the yard: branch `yard-life`, last commit. `YardView` takes `outside` and
+  `isChristmas`. They wait for the weather on the server.
+- 3D models of vehicles, parts and accessories: branch `garage`, `web/src/garage/`. They wait for buying trucks and for
+  the own decoration.
 - The 3D models for larger yards and buildings are on branch `sample-3d` in `samples/yard3d`. The medium yard still needs
   12 truck places, and the speed on phones is checked in the real game.
+
+**Next:** the weather with its game year of four real weeks and the drought, buying and leasing trucks, drivers with job
+interviews, first goals for new players.
 
 **Milestone 1, in this order:**
 
@@ -617,14 +623,14 @@ time with the own yard in 3D, secret city characters, hidden markets and the not
 3. Loads: booking one next load for a truck that is still on the road: done, v0.4.0.
 4. City characters, hidden markets and the notebook (4.5): done, v0.5.0.
 5. Places to load and unload in every city (4.1), and the van with short trips between them and around the city (4.2).
-   With the van also the training trip, the recovery code (4.9) and the start of the story (4.12).
-6. Admin panel, first part: players, money, freight, prices, news and server state. Each later feature adds its own
-   controls. The owner asked for it early.
+   With the van also the training trip, the recovery code (4.9) and the start of the story (4.12): done, v0.6.0.
+6. Admin panel, first part: players, money, freight, prices, news and server state: done, v0.6.0. Each later feature adds
+   its own controls.
 7. Trucks and drivers, with job interviews and own decoration: trucks can be bought or leased, so that a second truck is
    possible within about two days. Drivers are hired separately and the player chooses who drives which truck. A driver
    has a name, a wage and a home city. Skills and morale come in milestone 3.
-8. Installable app, phone notifications, the week as a film, the summary after an absence, and first goals for new
-   players.
+8. Installable app, phone notifications and the summary after an absence: done, v0.6.0. The week as a film and first goals
+   for new players are open.
 9. About 60 cities, and automated test companies that check the balance.
 
 **How to release:** the owner allows pre-releases without asking, but not anything that deletes player data. The
@@ -639,7 +645,7 @@ world is never wiped.
 
 The owner wants few, large updates and little talk about version numbers.
 
-A released migration never changes. Up to 007 they are released, so a new rule gets a new file.
+A released migration never changes. Up to 011 they are released, so a new rule gets a new file.
 
 **Known gaps:**
 
@@ -653,7 +659,10 @@ A released migration never changes. Up to 007 they are released, so a new rule g
 - Browsers load every road again after a reload, because `/api/routes/{id}` has no cache header.
 - The numbers on the bar are forgotten on reload.
 - Companies from before v0.5.0 start with an empty notebook, also for cities that they know.
-- The yard on Home has four truck places. A fifth truck at home is not drawn.
+- The yard on Home has four places for trucks and two for vans. More at home are only counted on a sign.
+- Notifications were tried with a stand-in for the push services and in Chrome, but not yet on real phones.
+- The bank says "In and around Prague" for trips inside a city, because its transactions have no places.
+- Companies from before v0.6.0 with a finished trip get the first letter, but no training trip.
 - On phones, a message at the bottom can cover the send button for some seconds.
 - Extended driving days are renewed only when a week changes while the truck stands still. A truck that always has a
   next load may miss that, so its driver rests more than needed.

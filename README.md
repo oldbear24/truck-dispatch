@@ -3,11 +3,12 @@
 A persistent multiplayer browser game about building a road haulage company, from one used truck to a
 worldwide group. Real map, real roads, and trips that take real hours.
 
-**Status: early technical preview.** Every player runs a company with one truck and delivers freight between
-twelve Czech and German cities on real roads, with legal driver breaks and rests. Deliveries earn money, trips
-cost fuel, tolls, wages and maintenance, and a bank statement explains every euro. The next load can be booked while
-the truck is still driving. Every city has a secret character that is different in every world. Players find it out by
-driving, and their notebook remembers what their trucks have seen. The start page shows the own yard in 3D.
+**Status: early technical preview.** Every player inherits a green truck and an old van from their grandfather, and
+runs a company with them. The truck delivers freight between twelve Czech and German cities on real roads, with legal
+driver breaks and rests. The van takes small loads in and around a city. Deliveries earn money, trips cost fuel, tolls,
+wages and maintenance, and a bank statement explains every euro. The next load can be booked while a vehicle is still
+driving. Every city has a secret character that is different in every world. Players find it out by driving, and their
+notebook remembers what they have seen. The start page shows the own yard in 3D, with a dog.
 The design and milestones are in [docs/PLAN.md](docs/PLAN.md).
 
 ## Run it with Docker
@@ -139,7 +140,9 @@ You need Go 1.27 and Node.js 22. Run each command in its own terminal:
 
 The server also needs Valhalla on port 8002 (`VALHALLA_URL`) and `data/tiles/region.pmtiles`.
 
-Tests: `go test ./...` in `server/` and `npm test` in `web/`. The server tests start their own PostgreSQL.
+Tests: `go test ./...` in `server/` and `npm test` in `web/`. The server tests start their own PostgreSQL, which can
+take a minute for each package on Windows. It is quicker to keep one running with `go run ./cmd/testpg` and to set
+`TEST_POSTGRES=postgres://postgres:postgres@localhost:5434/` for the tests.
 
 ## Map data
 
