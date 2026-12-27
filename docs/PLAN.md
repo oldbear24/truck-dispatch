@@ -358,6 +358,26 @@ opens in Magdeburg and many good loads start there. So there is always something
   a reward.
 - **Big building projects:** for example a bridge that needs 200 loads over several weeks. Everyone can deliver, and
   the finished work stays on the map with the names of the best companies.
+- **Disasters,** about one large one per season, always in one region, invented and never a copy of a real one:
+
+  | Season | Disaster | What it does | How companies help |
+  |---|---|---|---|
+  | Spring | Flood on a river | Bridges and roads near it close, places at the river stop | Sandbags, pumps, drinking water |
+  | Summer | Drought | Ships cannot sail, so river ports send everything by truck | Many loads in Dresden, Magdeburg, Berlin |
+  | Summer | Forest fire | Smoke, closed motorways, long detours | Water, equipment, belongings of people |
+  | Autumn | Hurricane | Trees on roads, light vans must stop | Generators, roof material |
+  | Winter | Snow chaos | A region is cut off, trucks stand for hours | Salt, food |
+
+  First comes a warning some real hours before, then roads close step by step, then the region is rebuilt for days or
+  weeks. A truck inside can always drive out. Aid loads pay a normal price and count for the title "best neighbour",
+  and the whole world sees the progress. Good money comes with the rebuilding, so that nobody gets rich because others
+  suffer. If enough companies help, the region recovers faster, and a sign on the map names them. No pictures of hurt
+  people. The admin can start, move and stop each one.
+- **Small troubles on the road** happen all the time and at a real place that everybody sees on the map: a burning car,
+  a lost load, a fallen tree, animals on the motorway, a burst water pipe, a broken bridge joint, night roadworks, a
+  demonstration, a film team, a very slow special transport. They last 1 to 6 game hours and cost the trucks that come
+  by 10 to 60 game minutes *(tune)*. The plan of a trip shows those that are known already. A driver can wait or take
+  another road, and radio warnings tell the others. They belong to the incidents in 4.1.
 - **World events:** trade bans, closed borders, wars, strikes, fuel crises and new tolls change prices, freight and
   routes for everyone.
 
@@ -530,10 +550,10 @@ Each one ends with something playable or visible.
 |---|---|---|---|
 | 0 | Technical proof | Repo, map, Valhalla, segments, event worker | A truck drives Prague to Hamburg on real roads with legal breaks, and survives a server restart |
 | 1 | Core loop | Accounts, company, ledger, about 60 cities, spot loads, city characters, notebook, a van from the start, places to load and unload, training trip, story, buy or lease a truck with a first 3D view and company colours, hire driver, dispatch, get paid, trip report, installable app, notifications, summary, first goals, one panel at a time, record book, the week as a film, a yard that lives through the year, admin panel for players, money and freight | A stranger can play for a week without help |
-| 2 | Real dispatching | Timeline board, 12-tonne trucks, trailers, cargo classes, multi-stop, route options, incidents that the admin can also start, service trucks, simple wear and service, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, radio warnings, convoys, forbidden shortcuts, own road map, special jobs, postcards, ride along, the ghost truck, mail, calendar, widgets on Home, time of the year, first chapter with titles, shared goal and company milestones, achievements | Planning well clearly beats accepting the first offer |
+| 2 | Real dispatching | Timeline board, 12-tonne trucks, trailers, cargo classes, multi-stop, route options, incidents and small troubles on the road that the admin can also start, service trucks, simple wear and service, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, radio warnings, convoys, forbidden shortcuts, own road map, special jobs, postcards, ride along, the ghost truck, mail, calendar, widgets on Home, time of the year, first chapter with titles, shared goal and company milestones, achievements | Planning well clearly beats accepting the first offer |
 | 3 | Fleet and people | Wear and maintenance part by part, service book, maintenance rules, used truck ads with haggling, truck memories, help for other companies, weather on the map, driver skills, morale and life, parking for the night, rest-stop meetings, stolen truck hunt, barn finds, truck show, photo mode, weekly challenge, several players in one company, dispatcher automation | 20 trucks take no more time than 5 did |
 | 4 | Buildings | Plots, depots, workshops, warehouses, groupage, upgrades, the dog, drivers in 3D, sounds and radio | Depot location changes strategy |
-| 5 | Deep economy | Industry supply chains, tenders, contracts, regular customers, green transport, haulier of the month, insurance, credit, tax, NPC carriers and rivals with character, newspaper, shared events, big building projects, trade bans, strikes, fuel crises | Harness shows several viable strategies |
+| 5 | Deep economy | Industry supply chains, tenders, contracts, regular customers, green transport, haulier of the month, insurance, credit, tax, NPC carriers and rivals with character, newspaper, disasters, shared events, big building projects, trade bans, strikes, fuel crises | Harness shows several viable strategies |
 | 6 | Public beta | All Europe, ferries, closed borders and wars, rankings, alliances, onboarding, moderation, monitoring | Stable with real players |
 | 7 | World | Ports, container legs, North America, then further regions | A container travels door to door across an ocean |
 
