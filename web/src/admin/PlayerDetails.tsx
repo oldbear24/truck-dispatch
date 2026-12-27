@@ -1,0 +1,107 @@
+import { type ReactNode, useState } from 'react';
+import type { Me, World } from '../api';
+import { useCityName } from '../cities';
+import { exactMoney, past } from '../format';
+import { useLoaded } from '../hooks/useLoaded';
+import { Icon } from '../Icon';
+import { Trouble } from '../panels/Trouble';
+import { TruckSign } from '../TruckSign';
+import { type PlayerTruck, getPlayer, placesOf } from './api';
+import { useOutcome } from './Outcome';
+import { type Act, PlayerAction } from './PlayerAction';
+import { Tags } from './Players';
+import { truckText } from './trucks';
+import { when } from './when';
+
+interface Props {
+  id: number;
+  /** Finds the player faster, if the list has the name. */
+  username?: string;
+  me: Me;
+  world: World;
+  /** Something about the player is different now. */
+  onChange: () => void;
+}
+
+/** One player with the company, and everything that an admin can do for them. */
+export function PlayerDetails({ id, username, me, world, onChange }: Props) {
+  const cityName = useCityName();
+  const { data, error, reload } = useLoaded(async () => ({ player: await getPlayer(id, username) }), id);
+  const { outcome, say, clear } = useOutcome();
+  const [act, setAct] = useState<Act | null>(null);
+  const start = (next: Act) => {
+    clear();
+    setAct(next);
+  };
+  const p = data?.player;
+  if (!p) {
+    return (
+      <>
+        {error && <Trouble what="The player" isOld={false} error={error} onRetry={reload} />}
+        {!error && <p className="hint" role="status">{data ? 'There is no such player.' : 'Loading the player…'}</p>}
+      </>
+    );
+  }
+  const spot = ({ city, place }: PlayerTruck) => placesOf(world, city ?? '').find((k) => k.id === place)?.name;
+  return (
+    <div className="player">
+      {outcome}
+      {error && <Trouble what="The player" isOld error={error} onRetry={reload} />}
+      <header>
+        <h2>{p.username}</h2>
+        <Tags player={p} />
+        <p>{p.company.name}, from {cityName(p.company.homeCity)}</p>
+      </header>
+      {p.lock && <p className="notice">Locked since {when(p.lock.since)}. Reason: {p.lock.reason}</p>}
+      <dl className="facts">
+        <dt>Balance</dt><dd className={p.balance < 0 ? 'is-bad' : undefined}>{exactMoney(p.balance)}</dd>
+        <dt>Last visit</dt><dd>{p.lastVisitAt === null ? 'Unknown' : `${past(p.lastVisitAt)}, give or take an hour`}</dd>
+        <dt>Signed up</dt><dd>{past(p.signedUpAt)}</dd>
+        <dt>Recovery code</dt><dd>{p.hasRecoveryCode ? 'Has one' : 'Has none, so only you can help with a forgotten password'}</dd>
+      </dl>
+      <div className="buttons">
+        <button type="button" className="plain" onClick={() => start({ kind: 'give' })}>Give money</button>
+        <Danger onClick={() => start({ kind: 'take' })}>Take money</Danger>
+        <button type="button" className="plain" onClick={() => start({ kind: 'rename' })}>Rename the company</button>
+      </div>
+      <section>
+        <h3>Trucks</h3>
+        <ul className="rows">
+          {p.trucks.map((t) => (
+            <li key={t.id} className="truck-row">
+              <TruckSign number={t.number} />
+              <div>
+                <p><span className="sr-only">Truck {t.number}: </span>{truckText(t, cityName)}{spot(t) && `, at ${spot(t)}`}</p>
+                {t.hasNext && <p className="hint">Has booked a next load.</p>}
+                {t.trouble !== null && <p className="is-bad">Stuck: {t.trouble}</p>}
+              </div>
+              <Danger onClick={() => start({ kind: 'move', truck: t })}>Move<span className="sr-only"> truck {t.number}</span></Danger>
+            </li>
+          ))}
+        </ul>
+        {p.trucks.length === 0 && <p className="hint">This company has no trucks.</p>}
+      </section>
+      <section>
+        <h3>Account</h3>
+        {p.isAdmin ? <p className="hint">This is an admin. Nobody can lock an admin or give them a new password here. For that, take the name out of ADMIN and restart the server.</p> : (
+          <div className="buttons">
+            <Danger onClick={() => start({ kind: 'password' })}>New password</Danger>
+            {p.lock && <button type="button" className="plain" onClick={() => start({ kind: 'unlock' })}>Unlock</button>}
+            <Danger onClick={() => start({ kind: 'lock' })}>{p.lock ? 'Change the reason of the lock' : 'Lock'}</Danger>
+          </div>
+        )}
+      </section>
+      {act && (
+        <PlayerAction act={act} player={p} me={me} world={world} onClose={() => setAct(null)} onChange={() => { reload(); onChange(); }}
+          onDone={(text) => {
+            setAct(null);
+            say(text);
+          }} />
+      )}
+    </div>
+  );
+}
+
+function Danger({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return <button type="button" className="danger" onClick={onClick}><Icon name="warning" /><span>{children}</span></button>;
+}

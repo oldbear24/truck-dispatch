@@ -1,0 +1,43 @@
+import { exactMoney } from '../format';
+import { inEuros, parseEuros } from './amount';
+import type { Price } from './api';
+
+export const priceText: Record<string, { name: string; about: string }> = {
+  fuelPerLitre: { name: 'Fuel', about: 'A truck needs 30 litres for 100 km.' },
+  tollPerKm: { name: 'Tolls', about: 'For each km of a trip.' },
+  wagePerHour: { name: 'Wages', about: 'For each paid hour of the driver.' },
+  upkeepPerKm: { name: 'Maintenance', about: 'For each km of a trip.' },
+  freightPay: { name: 'Pay for freight', about: 'What customers pay for new loads, compared with usual.' },
+};
+
+export const nameOf = (name: string) => priceText[name]?.name ?? name;
+
+const isMoney = (unit: string) => unit.startsWith('cents ');
+
+/** "€1.50 per litre" or "100 %" */
+export function priceWith(unit: string, value: number): string {
+  if (isMoney(unit)) return `${exactMoney(value)} ${unit.slice('cents '.length)}`;
+  return unit === 'percent' ? `${value} %` : `${value} ${unit}`;
+}
+
+/** The unit beside the field. */
+export const unitOf = (unit: string) => (isMoney(unit) ? `€ ${unit.slice('cents '.length)}` : unit === 'percent' ? '%' : unit);
+
+export const inField = ({ unit }: Price, value: number) => (isMoney(unit) ? inEuros(value) : String(value));
+
+/** What was written into a field. Null if it is not possible. */
+export function fromField({ unit, min, max }: Price, text: string): number | null {
+  const value = isMoney(unit) ? parseEuros(text) : /^\d{1,9}$/.test(text.trim()) ? Number(text) : null;
+  return value !== null && value >= min && value <= max ? value : null;
+}
+
+/** What the fields would change, by name. Null goes back to the usual value, also if a later version has another one. */
+export function changesOf(prices: Price[], fields: Record<string, string>): Record<string, number | null> {
+  const changes: Record<string, number | null> = {};
+  for (const p of prices) {
+    const text = fields[p.name];
+    const value = text === undefined ? null : fromField(p, text);
+    if (value !== null && value !== p.value) changes[p.name] = value === p.default ? null : value;
+  }
+  return changes;
+}

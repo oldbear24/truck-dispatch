@@ -10,7 +10,7 @@ type CityName = (id: string) => string;
 type PlaceName = (id: string | null) => string | null;
 
 export const panelName: Record<PanelId, string> = {
-  home: 'Home', freight: 'Freight', trucks: 'Trucks', map: 'Map', trips: 'Trips', bank: 'Bank', notebook: 'Notebook',
+  home: 'Home', freight: 'Freight', trucks: 'Trucks', map: 'Map', trips: 'Trips', bank: 'Bank', notebook: 'Notebook', admin: 'Admin',
 };
 
 export const stageName: Record<StageKind, string> = { load: 'Loading', drive: 'Driving', break: 'Break', rest: 'Daily rest', unload: 'Unloading' };

@@ -1,4 +1,5 @@
 import { Activity, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { Admin } from './admin/Admin';
 import { type Address, type PanelId, choiceOf, panels } from './address';
 import { type Me, type Order, Refused, type Truck, type World, cancelNext, getTrip, signOut } from './api';
 import type { Arrival } from './arrivals';
@@ -38,7 +39,11 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const isPhone = useMedia('(max-width: 45rem)');
   const wanted = useAddress();
   // An old link can lead to a city that this world does not have.
-  const address = useMemo((): Address => (wanted.city === undefined || world.cities.some((c) => c.id === wanted.city) ? wanted : { panel: wanted.panel }), [wanted, world]);
+  const address = useMemo((): Address => {
+    if (wanted.panel === 'admin' && !me.admin) return { panel: 'home' };
+    return wanted.city === undefined || world.cities.some((c) => c.id === wanted.city) ? wanted : { panel: wanted.panel };
+  }, [wanted, world, me]);
+  const all = useMemo((): PanelId[] => (me.admin ? [...panels, 'admin'] : [...panels]), [me]);
   const { panel } = address;
   useFocus(address);
   useEffect(() => { document.title = `${panelName[panel]} – Truck Dispatch`; }, [panel]);
@@ -104,7 +109,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
 
   useKeys((e) => {
     const number = e.altKey && !e.ctrlKey ? /^Digit([1-9])$/.exec(e.code)?.[1] : undefined;
-    const chosen = number && panels[Number(number) - 1];
+    const chosen = number && all[Number(number) - 1];
     if (chosen) go({ panel: chosen });
     else if (e.key === 'Escape' && choiceOf(address) !== null) leave();
     else return;
@@ -123,11 +128,12 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     trips: <Trips chosen={address.trip} isPhone={isPhone} balance={balance} speed={world.speed} />,
     bank: <Bank balance={balance} />,
     notebook: <Notebook notebook={notebook} chosen={address.city} isPhone={isPhone} cities={world.cities} market={market} fleet={fleet} />,
+    ...(me.admin && { admin: <Admin address={address} me={me} world={world} now={tick} /> }),
   };
 
   return (
     <div className="layout">
-      <Bar current={panel} news={{ ...news, home: panel === 'home' ? 0 : serverNews.unread.length }} isPhone={isPhone}
+      <Bar panels={all} current={panel} news={{ ...news, home: panel === 'home' ? 0 : serverNews.unread.length }} isPhone={isPhone}
         before={<><h1>{fleet[0]?.companyName ?? me.company.name}</h1>{balance === null ? <p className="balance">…</p> : <Balance cents={balance} />}</>}
         after={<GameClock time={time} />}
         onSignOut={() => signOut().then(() => { go({ panel: 'home' }); onLeave('signedOut'); }, (e) => say({ truck: 0, title: 'You are still signed in', detail: message(e), isBad: true }))} />
@@ -139,7 +145,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
         {hasHome && (
           <Home isShown={panel === 'home'} homeCity={me.company.homeCity} me={me} serverNews={serverNews} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} />
         )}
-        {panels.map((id) => id in content && <Resting key={id} isShown={id === panel}>{content[id]}</Resting>)}
+        {all.map((id) => id in content && <Resting key={id} isShown={id === panel}>{content[id]}</Resting>)}
         <div className="strip">
           <div role="status">{!isOnline && <p className="notice">Connection lost. Trucks keep driving while the page reconnects.</p>}</div>
           <Messages list={messages} onDone={drop} />

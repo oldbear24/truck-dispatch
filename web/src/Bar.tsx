@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { type PanelId, panels } from './address';
+import type { PanelId } from './address';
 import { Icon, type IconName } from './Icon';
 import { Link } from './Link';
 import { Menu } from './Menu';
@@ -9,6 +9,8 @@ import { panelName } from './text';
 const firstOnPhone = 4;
 
 interface Props {
+  /** In their order. */
+  panels: PanelId[];
   current: PanelId;
   /** How many new things each panel has. */
   news: Record<string, number>;
@@ -19,7 +21,7 @@ interface Props {
 }
 
 /** The switches of the dashboard. The one of the open panel is pressed, and its lamp is on. */
-export function Bar({ current, news, isPhone, before, after, onSignOut }: Props) {
+export function Bar({ panels, current, news, isPhone, before, after, onSignOut }: Props) {
   const shown = isPhone ? panels.slice(0, firstOnPhone) : panels;
   const rest = panels.slice(shown.length);
   const hidden = rest.reduce((sum, id) => sum + (news[id] ?? 0), 0);

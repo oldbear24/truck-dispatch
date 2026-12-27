@@ -1,0 +1,185 @@
+// Mirrors the package admin and the admin files of the package game on the
+// server. Money is in euro cents, and times are Unix milliseconds.
+import { type City, type News, type World, request } from '../api';
+
+export interface Place { id: string; name: string; kind: string }
+
+export interface ServerState {
+  /** Null if nobody knows. */
+  version: string | null;
+  startedAt: number;
+  now: number;
+  players: number;
+  /** Seen in the last 24 hours. */
+  playersToday: number;
+  trucksOnTheRoad: number;
+  databaseBytes: number;
+  waitingEvents: WaitingEvents[];
+  /** That the server still tries again, at most 50. */
+  failedEvents: FailedEvent[];
+  router: { answers: boolean; error: string | null; tookMs: number };
+  backup: { lastAt: number | null; note: string };
+}
+
+export interface WaitingEvents {
+  kind: string;
+  count: number;
+  /** By more than five minutes. */
+  overdue: number;
+  nextAt: number;
+}
+
+export interface FailedEvent {
+  id: number;
+  kind: string;
+  about: { city?: string; tripId?: number; companyId?: number } | null;
+  runAt: number;
+  attempts: number;
+  retryAt: number | null;
+  error: string;
+}
+
+export interface Player {
+  /** Of the account. */
+  id: number;
+  username: string;
+  isAdmin: boolean;
+  signedUpAt: number;
+  /** Accurate to one hour, null if nobody knows. */
+  lastVisitAt: number | null;
+  hasRecoveryCode: boolean;
+  /** Null if the player may sign in. */
+  lock: { since: number; reason: string } | null;
+  company: { id: number; name: string; homeCity: string };
+  balance: number;
+  trucks: PlayerTruck[];
+}
+
+export interface PlayerTruck {
+  id: number;
+  number: number;
+  /** Null while on a trip, like the place. */
+  city: string | null;
+  place: string | null;
+  trip: { from: string; to: string; fromPlace: string | null; toPlace: string | null; cargo: string | null; arrivesAt: number } | null;
+  /** Has booked a load after the trip. */
+  hasNext: boolean;
+  /** Why it is stuck, null if all is well. */
+  trouble: string | null;
+}
+
+export interface PlayerPage {
+  /** That match, also on other pages. */
+  total: number;
+  players: Player[];
+}
+
+/** An open offer. How many a city has, and how well they pay, tells something about it. */
+export interface Offer {
+  id: number;
+  from: string;
+  to: string;
+  fromPlace: string;
+  toPlace: string;
+  cargo: string;
+  tonnes: number;
+  reward: number;
+  meters: number;
+  expiresAt: number;
+  dueAt: number;
+}
+
+/** What is left out is chosen by the server. */
+export interface NewOffer {
+  from: string;
+  to: string;
+  cargo: string;
+  fromPlace?: string;
+  toPlace?: string;
+  tonnes?: number;
+  reward?: number;
+  /** In game time. */
+  openHours?: number;
+}
+
+export interface Price {
+  name: string;
+  unit: string;
+  value: number;
+  default: number;
+  min: number;
+  max: number;
+}
+
+export interface LogEntry {
+  id: number;
+  at: number;
+  admin: string;
+  action: string;
+  subject: string;
+  before: unknown;
+  after: unknown;
+  /** Empty if there was none. */
+  reason: string;
+  /** Could tell something about the character of a city. */
+  spoiler: boolean;
+}
+
+/** What every action on a player's money or account needs. */
+export interface Confirmation { adminPassword: string; reason: string }
+
+/** The first place is the main one of the city. */
+export const placesOf = (world: World, city: string): Place[] => (world.cities.find((c) => c.id === city) as (City & { places?: Place[] }) | undefined)?.places ?? [];
+
+export const getServer = () => request<ServerState>('/api/admin/server');
+/** The newest first, or those before an older one. */
+export const getLog = (before = 0) => request<LogEntry[]>(`/api/admin/log?before=${before}`);
+export const logPage = 100;
+
+const search = (text: string, offset = 0) => request<PlayerPage>(`/api/admin/players?${new URLSearchParams({ search: text, offset: String(offset) })}`);
+
+/** The first pages of the players with this text in the username or the company name. */
+export async function findPlayers(text: string, pages: number): Promise<PlayerPage> {
+  let found = await search(text);
+  for (let page = 1; page < pages && found.players.length < found.total; page++) {
+    const more = await search(text, found.players.length);
+    if (more.players.length === 0) break;
+    found = { total: more.total, players: [...found.players, ...more.players] };
+  }
+  return found;
+}
+
+/** The server knows players only by their names. After a reload the page does not know the name, and goes through all of them. */
+export async function getPlayer(id: number, username?: string): Promise<Player | null> {
+  const known = username === undefined ? undefined : (await search(username)).players.find((p) => p.id === id);
+  if (known) return known;
+  for (let offset = 0; ;) {
+    const { total, players } = await search('', offset);
+    const found = players.find((p) => p.id === id);
+    if (found) return found;
+    offset += players.length;
+    if (players.length === 0 || offset >= total) return null;
+  }
+}
+
+export const givePassword = (id: number, c: Confirmation) => request<{ password: string }>(`/api/admin/players/${id}/password`, c);
+export const lockPlayer = (id: number, c: Confirmation) => request<Player>(`/api/admin/players/${id}/lock`, c);
+export const unlockPlayer = (id: number, c: Confirmation) => request<Player>(`/api/admin/players/${id}/unlock`, c);
+export const renameCompany = (id: number, name: string, reason: string) => request<Player>(`/api/admin/companies/${id}/name`, { name, reason });
+export const correctMoney = (id: number, amount: number, key: string, c: Confirmation) => request<Player>(`/api/admin/companies/${id}/money`, { ...c, amount, key });
+export const moveTruck = (id: number, city: string, place: string, reason: string) => request<Player>(`/api/admin/trucks/${id}/move`, { city, place, reason });
+
+export const getOffers = (city: string) => request<{ spoiler: string; offers: Offer[] }>(`/api/admin/freight?${new URLSearchParams({ city })}`);
+export const addOffer = (offer: NewOffer, reason: string, key: string) => request<unknown>('/api/admin/freight', { ...offer, reason, key });
+export const removeOffer = (id: number, reason: string) => request<unknown>(`/api/admin/freight/${id}/remove`, { reason });
+
+export const getPrices = () => request<Price[]>('/api/admin/prices');
+/** Null goes back to the usual value. */
+export const changePrices = (changes: Record<string, number | null>, reason: string) => request<Price[]>('/api/admin/prices', { changes, reason });
+
+/** Also what no player can see yet. */
+export const getPlannedNews = () => request<News[]>('/api/admin/news');
+/** It starts now with 0, and without an end it stays until an admin removes it. */
+export const announce = (text: string, startsAt: number, endsAt: number | null, reason: string, key: string) =>
+  request<News[]>('/api/admin/news', { text, startsAt, endsAt, reason, key });
+export const removeNews = (id: number, reason: string) => request<News[]>(`/api/admin/news/${id}/remove`, { reason });

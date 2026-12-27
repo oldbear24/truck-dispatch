@@ -1,0 +1,77 @@
+import { exactMoney, plural } from '../format';
+import { cargoName } from '../freight';
+import type { LogEntry } from './api';
+import { nameOf, priceWith } from './prices';
+import { when } from './when';
+
+/** An entry of the log as somebody would tell it. */
+export interface Line {
+  what: string;
+  more: string[];
+  /** Could tell the admin, who plays too, something about a city. */
+  spoilers: string[];
+}
+
+export interface Names {
+  city: (id: string) => string;
+  place: (id: string) => string;
+  /** Of the prices, by name. */
+  units: Record<string, string>;
+}
+
+/** Old entries stay as they were written, so nothing in them is certain. */
+type Data = Record<string, unknown>;
+const data = (v: unknown): Data => (typeof v === 'object' && v !== null ? (v as Data) : {});
+const word = (v: unknown) => (typeof v === 'string' ? v : 'unknown');
+const cents = (v: unknown) => (typeof v === 'number' ? exactMoney(v) : 'an unknown amount');
+
+export function lineOf(entry: LogEntry, names: Names): Line {
+  const { admin, action, subject } = entry;
+  const [before, after] = [data(entry.before), data(entry.after)];
+  const spot = (d: Data) => [typeof d.city === 'string' && names.city(d.city), typeof d.place === 'string' && names.place(d.place)].filter(Boolean).join(', ');
+  const line = (what: string, more: (string | false)[] = [], spoilers: string[] = []): Line => ({ what, more: more.filter((m) => m !== false), spoilers });
+  const offer = (o: Data) => [
+    `${names.city(word(o.from))} to ${names.city(word(o.to))}`,
+    typeof o.cargo === 'string' && `${cargoName(o.cargo)}${typeof o.tonnes === 'number' ? `, ${o.tonnes} t` : ''}`,
+    typeof o.reward === 'number' && `pays ${exactMoney(o.reward)}`,
+  ].filter(Boolean).join(', ');
+
+  switch (action) {
+    case 'password': return line(`${admin} gave ${subject} a new password.`);
+    case 'lock': return before.locked === true
+      ? line(`${admin} changed the reason why ${subject} is locked.`, [`Before: ${word(before.reason)}`])
+      : line(`${admin} locked ${subject}.`);
+    case 'unlock': return line(`${admin} unlocked ${subject}.`, [`The lock was for: ${word(before.reason)}`]);
+    case 'rename': return line(`${admin} renamed the company ${word(before.name)} to ${word(after.name)}.`);
+    case 'money': {
+      const amount = typeof after.amount === 'number' ? after.amount : 0;
+      return line(amount < 0 ? `${admin} took ${cents(-amount)} from ${subject}.` : `${admin} gave ${subject} ${cents(after.amount)}.`,
+        [`Balance before: ${cents(before.balance)}, after: ${cents(after.balance)}`]);
+    }
+    case 'move_truck': {
+      const [trip, next] = [data(before.trip), data(before.next)];
+      const load = data(trip.load);
+      return line(`${admin} moved ${subject} to ${spot(after)}.`,
+        [before.trip ? `It was on a trip to ${names.city(word(trip.to))}, which is over.` : `It stood in ${spot(before)}.`, before.next != null && 'Its next load is cancelled.'],
+        [trip.load != null && `Lost load: ${offer(load)}`, before.next != null && `Cancelled load: ${offer(next)}`].filter((s) => s !== false));
+    }
+    case 'add_freight': return line(`${admin} put a load on the market: ${offer(after)}.`);
+    case 'remove_freight': return line(`${admin} took a load off the market.`, [], [offer(before)]);
+    case 'prices': {
+      const changed = Object.keys(after);
+      return line(`${admin} changed ${changed.length === 1 ? `the price "${nameOf(changed[0]!)}"` : plural(changed.length, 'price')}.`,
+        changed.map((name) => `${nameOf(name)}: ${[before[name], after[name]].map((v) => priceWith(names.units[name] ?? '', Number(v)).trim()).join(' → ')}`));
+    }
+    case 'add_news': return line(`${admin} wrote to all players: "${word(after.text)}"`, [
+      typeof after.startsAt === 'number' && after.startsAt > entry.at + 60_000 && `Starts: ${when(after.startsAt)}`,
+      typeof after.endsAt === 'number' && `Ends: ${when(after.endsAt)}`,
+    ]);
+    case 'remove_news': return line(`${admin} ended the message "${word(before.text)}"`);
+    default: return line(`${admin} did "${action}" with ${subject}. This version of the page does not know more about it.`);
+  }
+}
+
+/** Adds older or newer entries to a list without repeating any. The newest come first. */
+export function merge(a: LogEntry[], b: LogEntry[]): LogEntry[] {
+  return [...new Map([...a, ...b].map((e) => [e.id, e])).values()].sort((x, y) => y.id - x.id);
+}

@@ -2,7 +2,11 @@
 // a reload, the back button and a link to a panel all work.
 
 export const panels = ['home', 'freight', 'trucks', 'map', 'trips', 'bank', 'notebook'] as const;
-export type PanelId = (typeof panels)[number];
+/** The panel of the server's owner is only in the bar of an admin. For everybody else there is no such address. */
+export type PanelId = (typeof panels)[number] | 'admin';
+
+export const adminParts = ['server', 'players', 'freight', 'prices', 'news', 'log'] as const;
+export type AdminPart = (typeof adminParts)[number];
 
 export interface Address {
   panel: PanelId;
@@ -17,6 +21,10 @@ export interface Address {
   trip?: number;
   /** Freight: only loads from this city. */
   from?: string;
+  /** Admin: missing for the first part. */
+  part?: AdminPart;
+  /** Admin: the account of the chosen player. */
+  player?: number;
 }
 
 const number = (text: string | null | undefined) => (text && /^\d+$/.test(text) ? Number(text) : undefined);
@@ -25,7 +33,7 @@ const number = (text: string | null | undefined) => (text && /^\d+$/.test(text) 
 export function parseAddress(text: string): Address {
   const [path = '', query] = text.split('?');
   const [name, first, second] = path.split('/').filter(Boolean);
-  const panel = panels.find((p) => p === name) ?? 'home';
+  const panel = [...panels, 'admin' as const].find((p) => p === name) ?? 'home';
   const more = new URLSearchParams(query);
   const found: Address = { panel };
   if (panel === 'freight') {
@@ -38,12 +46,13 @@ export function parseAddress(text: string): Address {
   if (panel === 'map') Object.assign(found, { city: first, truck: first ? undefined : number(more.get('truck')) });
   if (panel === 'trips') found.trip = number(first);
   if (panel === 'notebook') found.city = first;
+  if (panel === 'admin') Object.assign(found, { part: adminParts.slice(1).find((p) => p === first), player: first === 'players' ? number(second) : undefined });
   return Object.fromEntries(Object.entries(found).filter(([, v]) => v !== undefined)) as unknown as Address;
 }
 
-export function formatAddress({ panel, offer, isEmpty, city, truck, trip, from }: Address): string {
-  const first = isEmpty ? 'empty' : offer ?? trip ?? (panel === 'trucks' ? truck : undefined);
-  const path = [panel === 'home' ? '' : panel, first, city].filter((p) => p !== undefined).join('/');
+export function formatAddress({ panel, offer, isEmpty, city, truck, trip, from, part, player }: Address): string {
+  const first = part ?? (isEmpty ? 'empty' : offer ?? trip ?? (panel === 'trucks' ? truck : undefined));
+  const path = [panel === 'home' ? '' : panel, first, city, player].filter((p) => p !== undefined).join('/');
   const more = new URLSearchParams();
   if (truck !== undefined && panel !== 'trucks') more.set('truck', String(truck));
   if (from !== undefined) more.set('from', from);
@@ -51,7 +60,8 @@ export function formatAddress({ panel, offer, isEmpty, city, truck, trip, from }
 }
 
 /** What is chosen in a panel, as one word, or null. The truck for a trip is only a detail of the plan. */
-export function choiceOf({ panel, offer, isEmpty, city, truck, trip }: Address): string | null {
+export function choiceOf({ panel, offer, isEmpty, city, truck, trip, player }: Address): string | null {
+  if (player !== undefined) return `player-${player}`;
   if (offer !== undefined) return `offer-${offer}`;
   if (city !== undefined) return `city-${city}`;
   if (isEmpty) return 'empty';
@@ -60,8 +70,8 @@ export function choiceOf({ panel, offer, isEmpty, city, truck, trip }: Address):
 }
 
 /** One step back from the details: to the list that they belong to. */
-export function above({ panel, isEmpty, city, from }: Address): Address {
-  return { panel, ...(isEmpty && city !== undefined && { isEmpty }), ...(from !== undefined && { from }) };
+export function above({ panel, isEmpty, city, from, part }: Address): Address {
+  return { panel, ...(part && { part }), ...(isEmpty && city !== undefined && { isEmpty }), ...(from !== undefined && { from }) };
 }
 
 /**
@@ -69,7 +79,7 @@ export function above({ panel, isEmpty, city, from }: Address): Address {
  * not, or the player would have to go back through everything in it.
  */
 export function isStep(from: Address, to: Address): boolean {
-  if (from.panel !== to.panel) return true;
+  if (from.panel !== to.panel || from.part !== to.part) return true;
   const here = choiceOf(from);
   const there = choiceOf(to);
   if (here === there) return false;

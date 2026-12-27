@@ -16,6 +16,9 @@ const known: [string, Address][] = [
   ['/trips/45', { panel: 'trips', trip: 45 }],
   ['/bank', { panel: 'bank' }],
   ['/notebook/kiel', { panel: 'notebook', city: 'kiel' }],
+  ['/admin', { panel: 'admin' }],
+  ['/admin/prices', { panel: 'admin', part: 'prices' }],
+  ['/admin/players/5', { panel: 'admin', part: 'players', player: 5 }],
 ];
 
 describe('the address of a panel', () => {
@@ -31,6 +34,8 @@ describe('the address of a panel', () => {
     expect(parseAddress('/freight/abc?truck=x')).toEqual({ panel: 'freight' });
     expect(parseAddress('/trips/-1/')).toEqual({ panel: 'trips' });
     expect(parseAddress('/bank/12?from=kiel')).toEqual({ panel: 'bank' });
+    expect(parseAddress('/admin/server')).toEqual({ panel: 'admin' });
+    expect(parseAddress('/admin/log/5?truck=3')).toEqual({ panel: 'admin', part: 'log' });
   });
 });
 
@@ -38,13 +43,13 @@ describe('going back', () => {
   const at = parseAddress;
 
   it('leads from the details to their list', () => {
-    const steps = ['/freight/12?truck=3&from=kiel', '/freight/empty/brno', '/freight/empty', '/map?truck=3', '/notebook/kiel', '/trips'];
-    expect(steps.map((s) => formatAddress(above(at(s))))).toEqual(['/freight?from=kiel', '/freight/empty', '/freight', '/map', '/notebook', '/trips']);
+    const steps = ['/freight/12?truck=3&from=kiel', '/freight/empty/brno', '/freight/empty', '/map?truck=3', '/notebook/kiel', '/trips', '/admin/players/5'];
+    expect(steps.map((s) => formatAddress(above(at(s))))).toEqual(['/freight?from=kiel', '/freight/empty', '/freight', '/map', '/notebook', '/trips', '/admin/players']);
   });
 
   it('knows what was chosen, but not the truck of a plan', () => {
     expect(known.map(([s]) => choiceOf(at(s)))).toEqual(
-      [null, null, null, 'offer-12', 'offer-12', 'empty', 'city-brno', 'truck-3', null, 'city-kiel', 'truck-3', 'trip-45', null, 'city-kiel']);
+      [null, null, null, 'offer-12', 'offer-12', 'empty', 'city-brno', 'truck-3', null, 'city-kiel', 'truck-3', 'trip-45', null, 'city-kiel', null, null, 'player-5']);
   });
 
   it('does not go through everything that the player looked at in one list', () => {
@@ -62,5 +67,7 @@ describe('going back', () => {
     expect(step('/freight/empty', '/freight/empty/brno')).toBe(true);
     expect(step('/freight/12', '/freight/empty/brno')).toBe(true);
     expect(step('/trips', '/bank')).toBe(true);
+    expect(step('/admin/news', '/admin/log')).toBe(true);
+    expect(step('/admin/players/5', '/admin/players/6')).toBe(false);
   });
 });

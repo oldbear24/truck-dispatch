@@ -243,7 +243,7 @@ class NotSignedIn extends Error {}
 /** The world has moved on, so trying the same again does not help. */
 export class Refused extends Error {}
 
-async function request<T>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
+export async function request<T>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
   let res: Response;
   try {
     res = await fetch(path, {
