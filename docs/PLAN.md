@@ -100,7 +100,7 @@ bank and never loses everything.
 - **Real places to stop:** rest areas, truck parking places and fuel stations come from the real map and stand where they
   really are. The owner decided this on 28 December 2026, and the detours are the owner's idea. How it works today:
   - The command `server/cmd/stops` picks them out of the raw map files into `server/internal/stops/stops.csv`, a file of its
-    own with the licence of the map data: 9,711 stops, 2,489 of them for big trucks. Several things on the map that belong
+    own with the licence of the map data: 13,599 stops, 3,555 of them for big trucks. Several things on the map that belong
     together are one stop. Names are those of the place, never of a brand or company, and most stops have none. The game then
     says "a rest area near Nossen".
   - Hardly any rest area on the map says whether trucks are allowed. All count except those that are closed to them. Fuel
@@ -312,8 +312,8 @@ A yard can grow by buying the land next to it, if it is free. A company can own 
 - **Proof that thinking pays:** in a simulation, a player who looks at the destination earns about 22% more than one
   who always takes the best pay per km. Changes to the economy must keep at least 15%.
 - **When a world is full:** a city replaces its last load at once, so everybody always earns a living, also with 150
-  companies. But in a crowd, everybody takes what is left, and thinking pays less: about 28% more for one company alone in
-  31 cities, 15% with 30 trucks in the world, 5% with 90 and nothing with 226. So a world has room for about 1 to 2 trucks
+  companies. But in a crowd, everybody takes what is left, and thinking pays less: about 18% more for one company alone
+  in 39 cities, 14% with 30 trucks in the world, 5% with 90 and 2% with 226. So a world has room for about 1 to 2 trucks
   per city. Before that many play, cities should have more offers when more trucks are active.
 - **A city's market is visible only to companies with a truck there, on its way there or with a next load that ends
   there**, later also with a yard, a driver's tip or a regular customer. The server does not send other offers at all, so nobody can read them in the
@@ -358,6 +358,12 @@ Leasing should make the second truck reachable within the first two days.
   event with news before. The next step comes only when the last one works well and players use it. Neighbours of open
   regions come first, for example western Germany, Poland, Slovakia or Austria.
 - Each step stays small enough for the 4 GB server: measure the size of the routes image and the memory before.
+  With Thuringia and Slovakia, the network has 3.6 GB, and 1.5 GB of it are to download. In a test on a PC, the route
+  planner itself needed about 200 MB with every size of the map, because it reads the roads from the disk, and the
+  system can forget them again. So the disk and the time for the roads are probably the limit, and not the memory.
+  Nobody has measured that yet in a container on a server with 4 GB, so do it before the next country. A new world asks
+  for about 8,100 roads with 39 cities (68 minutes at half a second each), and about 15,700 with 60 cities (2 hours and
+  a quarter).
 - Each region is a content pack: cities, industries, plots, driver rules, weight limits, fuel, tolls, trucks.
 - Trucks do not cross oceans. Intercontinental work goes through ports: one company hauls the container to
   the port, a ship leg runs on a schedule, and a branch or partner delivers it on the other side.
@@ -744,11 +750,16 @@ with job interviews, decoration in 3D, first goals, the season as a film, the re
 
 **In v0.10.0 also:** real places to stop with detours, trouble on the road, breakdowns, and messages of drivers.
 
-**Ready for the next release, on branch `poland`:** western Poland with Szczecin, Zielona Góra, Wrocław, Opole and
-Katowice, and Liberec and Frankfurt (Oder), 31 cities in all. Real stops there, too. An existing world learns the roads
-to the new cities by itself, and then asks again for old roads that can be shorter through Poland: 3,400 of 7,100, of
-which about 370 get better. A better road is a new row, and only new offers, trips and bookings use it. It needs the map
-images `central-europe-3` and the new Compose file. The texts for the news are in `docs/STORY.md`.
+**In v0.11.0 also:** western Poland, Liberec and Frankfurt (Oder), 31 cities in all, and the map `central-europe-3`. An
+existing world learns the roads to new cities by itself, and then asks again for old roads that can be shorter through
+the new part. A better road is a new row, and only new offers, trips and bookings use it.
+
+**Ready for the next release, on branch `thuringia`:** Erfurt, Jena and Gera, and five cities in Slovakia: Bratislava,
+Žilina, Košice, Banská Bystrica and Poprad. That makes 39 cities, with real stops there. The hole between Göttingen,
+Leipzig and Chemnitz is closed: Göttingen to Chemnitz is 257 km instead of 333. A world with 31 cities learns about
+2,350 roads and asks again for 1,770 old ones, of which 85 get shorter, all because of Thuringia. Both parts share the
+map images `central-europe-4`, so there is one new Compose file. A server that starts before the new map waits for it
+and goes on with the old cities. The texts for the news are in `docs/STORY.md`.
 
 **Ready, but not connected yet:**
 
@@ -783,9 +794,8 @@ stranger can play for a week without help.
 8. Installable app, phone notifications and the summary after an absence: done, v0.6.0. First goals for new players:
    done, v0.7.0. The week as a film: done, v0.8.0.
 9. About 60 cities, and automated test companies that check the balance: 24 cities and the test companies are done, v0.8.0.
-   With western Poland there are 31 cities, see above. A city gets all useful roads to its 8 nearest cities, and to the
-   others one road for each cargo. For 31 cities, that is about 6,000 roads instead of 11,700. A world with 24 cities
-   learns about 2,000 new ones.
+   With Thuringia and Slovakia there are 39 cities, see above. A city gets all useful roads to its 8 nearest cities, and
+   to the others one road for each cargo. For 39 cities, that is about 8,100 roads.
 10. The record book (4.13): done, v0.8.0.
 
 **How to release:** the owner allows pre-releases without asking, but not anything that deletes player data. The
@@ -800,8 +810,7 @@ world is never wiped.
 
 The owner wants few, large updates and little talk about version numbers.
 
-A released migration never changes. Up to 015 they are released, so a new rule gets a new file. The branch `poland` has
-016.
+A released migration never changes. Up to 016 they are released, so a new rule gets a new file.
 
 **Known gaps:**
 
@@ -814,10 +823,16 @@ A released migration never changes. Up to 015 they are released, so a new rule g
 - Fuel prices and choosing where to fill up are missing. Fuel stations are only places to stop.
 - A rested driver who is in the same city takes over after 2 game hours, which is quicker than a daily rest of 11 hours.
   Only one spare driver is possible, so this helps one vehicle at a time.
-- Nobody has measured yet whether the goal of a drought is right for real players. With 31 cities, a test company that does
-  not care brings about 30 t in ten game days, and one that only helps about 129 t. The goal is 60 t.
-- The road network ends at the border of Thuringia and in the middle of Poland, so a few roads go around them. The check
-  of the roads on GitHub drives from and to Prague and Wrocław.
+- Nobody has measured yet whether the goal of a drought is right for real players. With 39 cities, a test company that
+  does not care brings about 29 t in ten game days, and one that only helps about 120 t. The goal is 60 t. The farther
+  the map reaches from the rivers, the less a company can help.
+- The road network ends in the middle of Poland and at the borders of Hesse, Bavaria, Austria, Hungary and southern
+  Poland, so a few roads go around them. The check of the roads on GitHub drives from and to Prague, Wrocław, Erfurt and
+  Košice.
+- Cities in the middle of the map make trips shorter, and loading always takes the same time, so a truck earns a little
+  less. Far cities do the opposite. With 24, 31 and 34 cities, saving for the largest truck takes 59.8, 60.5 and 60.9
+  real days in 48 worlds, and with 39 cities 60.3 in 12 worlds. The test allows 65, which is about two months.
+- The background map is a rectangle, so the server also stores countries without roads.
 - Players have no trailers of their own yet, so the yard hangs a curtainsider in the colours of the truck behind each one.
 - The player ("You") has a random face and cannot choose another one.
 - An offer that another company took can stay in the browser's list for up to a minute.

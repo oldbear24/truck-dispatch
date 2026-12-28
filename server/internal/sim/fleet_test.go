@@ -788,14 +788,19 @@ func live(m *market, home int, p player, days int, wishes ...wish) *firm {
 
 // inFirms plays the same in several worlds and home cities.
 func inFirms(p player, days int, wishes ...wish) []*firm {
-	worlds := 3
 	if p.apart > 0 {
-		worlds = 12
+		return firmsIn(12, p, days, wishes...)
 	}
+	return firmsIn(3, p, days, wishes...)
+}
+
+// firmsIn does the same for something that luck must not decide. In 3 worlds, the
+// time until the largest truck is up to 2 days longer or shorter.
+func firmsIn(worlds uint64, p player, days int, wishes ...wish) []*firm {
 	var all []*firm
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	for seed := range uint64(worlds) {
+	for seed := range worlds {
 		cities := randomWorld(seed)
 		for home := range cities {
 			if !p.livesIn(home, seed) {
@@ -847,12 +852,15 @@ func TestGrowth(t *testing.T) {
 		t.Error("want the second truck after about 2 real days and the third after about a week")
 	}
 	for _, w := range []wish{{"bozena", false}, {"regional", false}, {"longhaul", false}, {"heavy", false}, {"van", true}, {"longhaul", true}} {
-		when, _ := middle(inFirms(average, untilThen, w), realDays(0))
+		when, _ := middle(firmsIn(12, average, untilThen, w), realDays(0))
 		how := "bought"
 		if w.isLeased {
 			how = "leased"
 		}
 		t.Logf("saving for a %s %s from the start takes %.1f real days", how, w.model, when)
+		// About two months for a simple player with one truck. Every step of the map puts
+		// cities between the others. The trips get shorter then, but loading takes as long
+		// as before, so a truck earns a little less.
 		if when > 65 {
 			t.Errorf("nobody can have a %s", w.model)
 		}

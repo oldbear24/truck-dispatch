@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
 // When the map gets a new part, some roads between the older cities become
@@ -42,6 +43,18 @@ var growths = []growth{
 		{Lon: 16.89, Lat: 50.44}, {Lon: 17.18, Lat: 50.39}, {Lon: 17.43, Lat: 50.26}, {Lon: 17.71, Lat: 50.32}, {Lon: 17.76, Lat: 50.21}, {Lon: 17.59, Lat: 50.16},
 		{Lon: 17.77, Lat: 50.02}, {Lon: 17.91, Lat: 49.98}, {Lon: 18.04, Lat: 50.06}, {Lon: 18.31, Lat: 49.92}, {Lon: 18.56, Lat: 49.92}, {Lon: 18.63, Lat: 49.72},
 		{Lon: 18.79, Lat: 49.68}, {Lon: 18.86, Lat: 49.52},
+	}},
+	{[2]string{"erfurt-vieselbach", "jena-loebstedt"}, []routing.LonLat{ // Thuringia, without its borders to parts that are not on the map
+		{Lon: 9.92, Lat: 51.38}, {Lon: 10.29, Lat: 51.49}, {Lon: 10.37, Lat: 51.59}, {Lon: 10.66, Lat: 51.56}, {Lon: 10.68, Lat: 51.65}, {Lon: 10.86, Lat: 51.63},
+		{Lon: 10.99, Lat: 51.42}, {Lon: 11.39, Lat: 51.38}, {Lon: 11.47, Lat: 51.30}, {Lon: 11.36, Lat: 51.22}, {Lon: 11.46, Lat: 51.19}, {Lon: 11.46, Lat: 51.11},
+		{Lon: 11.65, Lat: 51.11}, {Lon: 12.21, Lat: 50.95}, {Lon: 12.35, Lat: 51.10}, {Lon: 12.48, Lat: 51.07}, {Lon: 12.65, Lat: 50.92}, {Lon: 12.24, Lat: 50.81},
+		{Lon: 12.31, Lat: 50.67}, {Lon: 12.07, Lat: 50.55}, {Lon: 11.98, Lat: 50.62}, {Lon: 11.87, Lat: 50.54}, {Lon: 11.95, Lat: 50.48}, {Lon: 11.90, Lat: 50.42},
+	}},
+	{[2]string{"kosice-saca", "kosice-valaliky"}, []routing.LonLat{ // Slovakia, with its borders to Czechia and Silesia
+		{Lon: 16.95, Lat: 48.62}, {Lon: 17.20, Lat: 48.88}, {Lon: 17.36, Lat: 48.81}, {Lon: 17.46, Lat: 48.84}, {Lon: 17.53, Lat: 48.81}, {Lon: 17.78, Lat: 48.93},
+		{Lon: 17.88, Lat: 48.93}, {Lon: 17.93, Lat: 49.02}, {Lon: 18.09, Lat: 49.06}, {Lon: 18.18, Lat: 49.29}, {Lon: 18.37, Lat: 49.32}, {Lon: 18.41, Lat: 49.38},
+		{Lon: 18.37, Lat: 49.41}, {Lon: 18.45, Lat: 49.39}, {Lon: 18.56, Lat: 49.51}, {Lon: 18.94, Lat: 49.52}, {Lon: 18.97, Lat: 49.40}, {Lon: 19.02, Lat: 49.39},
+		{Lon: 19.18, Lat: 49.41}, {Lon: 19.23, Lat: 49.51}, {Lon: 19.36, Lat: 49.54}, {Lon: 19.45, Lat: 49.61}, {Lon: 19.52, Lat: 49.57},
 	}},
 }
 
@@ -143,6 +156,53 @@ func (g *Game) followMap(ctx context.Context) error {
 		g.LearnRoads(ctx)
 	}
 	return g.renewRoads(ctx)
+}
+
+// leaveOut closes all roads of the cities that are not on the map yet, until it
+// grows. Otherwise the plan would ask for every single one of them, and look for
+// another road for the same cargo after each answer: with eight cities, that keeps
+// a processor busy for many minutes.
+func (g *Game) leaveOut(ctx context.Context) error {
+	if int(g.mapLevel.Load()) == len(growths) {
+		return nil
+	}
+	for city, t := range g.atlas {
+		isThere, err := g.isOnMap(ctx, t)
+		if err != nil {
+			return err
+		} else if isThere {
+			continue
+		}
+		for other, o := range g.atlas {
+			for _, a := range t.places {
+				for _, b := range o.places {
+					g.closed.Store(way{a.ID, b.ID, routing.Artic40}, true)
+					g.closed.Store(way{b.ID, a.ID, routing.Artic40}, true)
+					if other == city { // vans do not go to other cities
+						g.closed.Store(way{a.ID, b.ID, routing.Van35}, true)
+					}
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// isOnMap reports whether the route planner has a road between any two places of a
+// city. One place without a road does not count.
+func (g *Game) isOnMap(ctx context.Context, t *town) (bool, error) {
+	places := t.placesFor(sim.Truck)
+	for _, a := range places {
+		for _, b := range places {
+			if a.ID == b.ID {
+				continue
+			}
+			if _, err := g.ask(ctx, a.position(), b.position(), routing.Artic40); !errors.Is(err, routing.ErrNoRoute) {
+				return err == nil, err
+			}
+		}
+	}
+	return len(places) < 2, nil // nobody can tell
 }
 
 // oldRoad is one that may be longer than it needs to be.

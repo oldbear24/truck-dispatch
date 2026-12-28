@@ -35,7 +35,7 @@ var EURules = HoursRules{
 // then by up to 10 hours, because the driver needs one more daily rest.
 func (r HoursRules) withEarlyStops() HoursRules {
 	r.MaxContinuousDrive -= earlyStop
-	r.DailyDrive -= earlyStop
+	r.DailyDrive -= 2 * earlyStop // both the break and the rest can be early
 	r.MaxShift -= earlyStop
 	return r
 }

@@ -155,6 +155,19 @@ On the day:
 > The barrier is up! Seven new cities wait for you: Szczecin, Zielona Góra, Wrocław, Opole, Katowice, Liberec and
 > Frankfurt (Oder). Nobody has written down yet which of them give a lot and which only take. Somebody has to be the first.
 
+## Thuringia and Slovakia
+
+Some days before:
+
+> There is a white hole in the middle of our map, and every driver goes around it. Soon it gets roads, and so does a
+> whole country with real mountains: Slovakia. Check your brakes, and bring a sharp pencil for your own notes.
+
+On the day:
+
+> The hole in the map is gone: you can drive to Erfurt, Jena and Gera. And Slovakia is open, from the Danube in
+> Bratislava to Košice, a long way behind the mountains. Old roads can be shorter from today, so look twice before you
+> choose.
+
 # Postcards
 
 The first time a truck reaches a city, its driver sends a postcard. The front shows the player's own truck, in its real

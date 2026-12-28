@@ -257,3 +257,64 @@ frankfurtoder-beeskow,frankfurtoder,town,Beeskow town centre,14.24736,52.17238
 frankfurtoder-fuerstenwalde,frankfurtoder,town,Fürstenwalde town centre,14.06508,52.35804
 frankfurtoder-seelow,frankfurtoder,town,Seelow town centre,14.38227,52.53181
 frankfurtoder-novak,frankfurtoder,customer,Mr. Novák,14.64859,52.15275
+erfurt-vieselbach,erfurt,rail,Vieselbach rail terminal,11.12685,50.99081
+erfurt-thoerey,erfurt,industrial,Thörey industrial area,10.92774,50.88429
+erfurt-windischholzhausen,erfurt,industrial,Windischholzhausen industrial area,11.08879,50.95043
+erfurt-stotternheim,erfurt,warehouse,Stotternheim warehouse district,11.04103,51.03990
+erfurt-arnstadt,erfurt,town,Arnstadt town centre,10.94441,50.83385
+erfurt-gotha,erfurt,town,Gotha town centre,10.70261,50.94868
+erfurt-soemmerda,erfurt,town,Sömmerda town centre,11.11754,51.16337
+erfurt-novak,erfurt,customer,Mr. Novák,11.04647,51.05113
+jena-goeschwitz,jena,rail,Göschwitz rail terminal,11.59011,50.88551
+jena-loebstedt,jena,industrial,Löbstedt industrial area,11.60916,50.94481
+jena-lobeda,jena,warehouse,Lobeda warehouse district,11.61626,50.87691
+jena-bad-sulza,jena,town,Bad Sulza town centre,11.62345,51.08710
+jena-kahla,jena,town,Kahla town centre,11.58865,50.80269
+jena-rudolstadt,jena,town,Rudolstadt town centre,11.34155,50.72062
+jena-novak,jena,customer,Mr. Novák,11.60054,50.94933
+gera-bieblach,gera,rail,Bieblach rail terminal,12.08144,50.88923
+gera-langenberg,gera,industrial,Langenberg industrial area,12.05874,50.91138
+gera-lusan,gera,industrial,Lusan industrial area,12.05792,50.85419
+gera-tinz,gera,warehouse,Tinz warehouse district,12.07523,50.90911
+gera-greiz,gera,town,Greiz town centre,12.20209,50.65551
+gera-weida,gera,town,Weida town centre,12.06071,50.77439
+gera-zeulenroda,gera,town,Zeulenroda town centre,11.97833,50.64872
+gera-novak,gera,customer,Mr. Novák,12.05824,50.91934
+bratislava-palenisko,bratislava,port,Pálenisko river port,17.15166,48.13720
+bratislava-devinska,bratislava,industrial,Devínska Nová Ves industrial area,16.99333,48.22574
+bratislava-senec,bratislava,warehouse,Senec warehouse district,17.36389,48.23850
+bratislava-pezinok,bratislava,town,Pezinok town centre,17.26797,48.28475
+bratislava-malacky,bratislava,town,Malacky town centre,17.01994,48.43624
+bratislava-senec-town,bratislava,town,Senec town centre,17.39465,48.21997
+bratislava-novak,bratislava,customer,Mr. Novák,17.37465,48.22581
+zilina-teplicka,zilina,rail,Teplička rail terminal,18.79013,49.21748
+zilina-gbelany,zilina,industrial,Gbeľany industrial area,18.82809,49.21952
+zilina-hricov,zilina,warehouse,Horný Hričov warehouse district,18.65072,49.25209
+zilina-cadca,zilina,town,Čadca town centre,18.79001,49.43675
+zilina-martin,zilina,town,Martin town centre,18.92923,49.07098
+zilina-povazska-bystrica,zilina,town,Považská Bystrica town centre,18.44476,49.11722
+zilina-novak,zilina,customer,Mr. Novák,18.84258,49.21913
+kosice-juh,kosice,rail,Juh rail terminal,21.26909,48.70981
+kosice-saca,kosice,industrial,Šaca industrial area,21.19131,48.62353
+kosice-valaliky,kosice,industrial,Valaliky industrial area,21.27984,48.63226
+kosice-barca,kosice,warehouse,Barca warehouse district,21.26886,48.67924
+kosice-presov,kosice,town,Prešov town centre,21.23688,48.99995
+kosice-moldava,kosice,town,Moldava nad Bodvou town centre,20.99759,48.61572
+kosice-secovce,kosice,town,Sečovce town centre,21.65720,48.70110
+kosice-novak,kosice,customer,Mr. Novák,21.17440,48.63331
+banskabystrica-zvolen-east,banskabystrica,rail,Zvolen rail terminal,19.16994,48.56773
+banskabystrica-salkova,banskabystrica,industrial,Šalková industrial area,19.21051,48.73983
+banskabystrica-vlkanova,banskabystrica,industrial,Vlkanová industrial area,19.15108,48.65986
+banskabystrica-kremnicka,banskabystrica,warehouse,Kremnička warehouse district,19.12958,48.70177
+banskabystrica-zvolen,banskabystrica,town,Zvolen town centre,19.12350,48.57793
+banskabystrica-brezno,banskabystrica,town,Brezno town centre,19.64025,48.80359
+banskabystrica-detva,banskabystrica,town,Detva town centre,19.42160,48.55935
+banskabystrica-novak,banskabystrica,customer,Mr. Novák,19.12101,48.71004
+poprad-straze,poprad,rail,Stráže rail terminal,20.31992,49.05586
+poprad-matejovce,poprad,industrial,Matejovce industrial area,20.32794,49.07965
+poprad-svit,poprad,industrial,Svit industrial area,20.18677,49.05883
+poprad-velka,poprad,warehouse,Veľká warehouse district,20.27562,49.05861
+poprad-kezmarok,poprad,town,Kežmarok town centre,20.42965,49.13623
+poprad-levoca,poprad,town,Levoča town centre,20.58617,49.02445
+poprad-spisska,poprad,town,Spišská Nová Ves town centre,20.56320,48.94530
+poprad-novak,poprad,customer,Mr. Novák,20.27387,49.06409

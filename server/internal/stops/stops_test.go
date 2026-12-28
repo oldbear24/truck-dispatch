@@ -9,7 +9,7 @@ import (
 func TestTheListMakesSense(t *testing.T) {
 	ids, kinds, trucks := map[string]bool{}, map[string]int{}, 0
 	for _, s := range All() {
-		if ids[s.ID] || s.ID == "" || s.Lon < 5 || s.Lon > 20 || s.Lat < 47 || s.Lat > 56 {
+		if ids[s.ID] || s.ID == "" || s.Lon < 5 || s.Lon > 23 || s.Lat < 47 || s.Lat > 56 {
 			t.Errorf("%+v needs an id of its own and a position on the map", s)
 		}
 		ids[s.ID] = true

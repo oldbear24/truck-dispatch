@@ -45,7 +45,10 @@ func TestOutsideAnswer(t *testing.T) {
 		`{"id":"saxony","name":"Saxony","cities":["chemnitz","dresden","leipzig"],`+region+`,`+
 		`{"id":"bohemia","name":"Bohemia","cities":["budejovice","hradec","liberec","plzen","prague","usti"],`+region+`,`+
 		`{"id":"moravia","name":"Moravia","cities":["brno","jihlava","olomouc","ostrava"],`+region+`,`+
-		`{"id":"silesia","name":"Silesia","cities":["katowice","opole","wroclaw","zielonagora"],`+region+`],"events":[]}`+"\n",
+		`{"id":"silesia","name":"Silesia","cities":["katowice","opole","wroclaw","zielonagora"],`+region+`,`+
+		`{"id":"thuringia","name":"Thuringia","cities":["erfurt","gera","jena"],`+region+`,`+
+		`{"id":"danube","name":"Danube Lowland","cities":["bratislava"],`+region+`,`+
+		`{"id":"carpathians","name":"Slovak Carpathians","cities":["banskabystrica","kosice","poprad","zilina"],`+region+`],"events":[]}`+"\n",
 		p.game.Now().Add(gameDay).UnixMilli(), p.game.Now().Add(26*gameDay).UnixMilli())
 	if text != want {
 		t.Errorf("got\n%s\nwant\n%s", text, want)
@@ -262,7 +265,7 @@ func TestAdminEvents(t *testing.T) {
 	now := p.game.Now()
 	started := fields{"kind": "drought", "reason": "For fun", "key": keyA}
 	for range 2 { // a double click
-		p.david.want(200, fmt.Sprintf(`[{"id":1,"kind":"drought","state":"active","cities":["berlin","dresden","magdeburg","wroclaw"],"startsAt":%d,"endsAt":null,"overAt":null,"goalTonnes":60,"tonnes":0,"helpers":[]}]`, now.UnixMilli()),
+		p.david.want(200, fmt.Sprintf(`[{"id":1,"kind":"drought","state":"active","cities":["berlin","bratislava","dresden","magdeburg","wroclaw"],"startsAt":%d,"endsAt":null,"overAt":null,"goalTonnes":60,"tonnes":0,"helpers":[]}]`, now.UnixMilli()),
 			"POST", "/api/admin/events", started)
 	}
 	p.david.want(409, "this request key was used for something else", "POST", "/api/admin/events", fields{"kind": "drought", "days": 3, "key": keyA})
@@ -285,7 +288,7 @@ func TestAdminEvents(t *testing.T) {
 	if len(marks) != 2 || marks["drought"] == 0 || marks[nil] == 0 {
 		t.Errorf("marks = %v", marks)
 	}
-	p.bob.want(200, fmt.Sprintf(`"events":[{"id":1,"kind":"drought","state":"active","cities":["berlin","dresden","magdeburg","wroclaw"],"startsAt":%d,"endsAt":null,"goalTonnes":60,"tonnes":0,"ownTonnes":0,"helpers":[]}]`, now.UnixMilli()),
+	p.bob.want(200, fmt.Sprintf(`"events":[{"id":1,"kind":"drought","state":"active","cities":["berlin","bratislava","dresden","magdeburg","wroclaw"],"startsAt":%d,"endsAt":null,"goalTonnes":60,"tonnes":0,"ownTonnes":0,"helpers":[]}]`, now.UnixMilli()),
 		"GET", "/api/outside", nil)
 
 	end := now.Add(3 * gameDay)
@@ -293,7 +296,7 @@ func TestAdminEvents(t *testing.T) {
 	p.david.want(422, "the end must be after now", "POST", "/api/admin/events/1/end", fields{})
 	p.david.want(404, "not found", "POST", "/api/admin/events/2/end", fields{"endsAt": end.UnixMilli()})
 	p.david.want(200, fmt.Sprintf(`"endsAt":%d,"overAt":%d`, end.UnixMilli(), end.Add(4*gameDay).UnixMilli()), "POST", "/api/admin/events/1/end", fields{"endsAt": end.UnixMilli(), "reason": "Rain"})
-	p.bob.want(200, `"state":"active","cities":["berlin","dresden","magdeburg","wroclaw"],"startsAt":`+fmt.Sprint(now.UnixMilli())+`,"endsAt":null`, "GET", "/api/outside", nil)
+	p.bob.want(200, `"state":"active","cities":["berlin","bratislava","dresden","magdeburg","wroclaw"],"startsAt":`+fmt.Sprint(now.UnixMilli())+`,"endsAt":null`, "GET", "/api/outside", nil)
 	p.wait(gameDay)
 	stopped := p.game.Now()
 	p.david.want(200, `"state":"over"`, "POST", "/api/admin/events/1/stop", fields{})

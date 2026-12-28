@@ -32,6 +32,9 @@ var Regions = []Region{
 	{"bohemia", "Bohemia", []string{"budejovice", "hradec", "liberec", "plzen", "prague", "usti"}, sim.Climate{Warmth: 0, Swing: 1.1, Wind: 0.7}},
 	{"moravia", "Moravia", []string{"brno", "jihlava", "olomouc", "ostrava"}, sim.Climate{Warmth: 0.5, Swing: 1.15, Wind: 0.7}},
 	{"silesia", "Silesia", []string{"katowice", "opole", "wroclaw", "zielonagora"}, sim.Climate{Warmth: 1, Swing: 1.1, Wind: 0.8}},
+	{"thuringia", "Thuringia", []string{"erfurt", "gera", "jena"}, sim.Climate{Warmth: -0.5, Swing: 1.05, Wind: 0.9}},
+	{"danube", "Danube Lowland", []string{"bratislava"}, sim.Climate{Warmth: 1.5, Swing: 1.15, Wind: 1.2}},
+	{"carpathians", "Slovak Carpathians", []string{"banskabystrica", "kosice", "poprad", "zilina"}, sim.Climate{Warmth: -1, Swing: 1.2, Wind: 0.8}},
 }
 
 const (

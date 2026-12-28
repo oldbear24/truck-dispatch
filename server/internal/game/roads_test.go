@@ -121,9 +121,10 @@ func (c countingRouter) Route(ctx context.Context, from, to routing.LonLat, clas
 }
 
 // The first start on a small server, where the routing engine needs half a
-// second for a road: every city has a load after 16 seconds and all of them
-// after less than 3 minutes. The rest comes in the background, in less than an
-// hour.
+// second for a road: every city has a load as soon as the server has asked for one
+// road for each, and all of them after 10 roads for each, a few minutes in all. The
+// rest comes in the background. Each step of the map makes that longer, because
+// every city has a road to every other one. With 39 cities, it takes 68 minutes.
 func TestFirstLoadsComeSoon(t *testing.T) {
 	const perRoad = time.Second / 2
 	w := newEarth(t)
@@ -161,7 +162,7 @@ func TestFirstLoadsComeSoon(t *testing.T) {
 	}
 	whole := time.Duration(len(asked)/2) * perRoad
 	t.Logf("at %v for each of %d roads: a load in every city after %v, full markets after %v, all roads after %v", perRoad, len(asked)/2, first, full, whole)
-	if first == 0 || first > 16*time.Second || full == 0 || full > 170*time.Second || whole > time.Hour {
+	if first == 0 || first > time.Duration(len(StartCities))*perRoad || full == 0 || full > time.Duration(10*len(StartCities))*perRoad || whole > 75*time.Minute {
 		t.Error("that takes too long")
 	}
 	w.wantFullMarkets()
@@ -533,7 +534,7 @@ func TestWorldShowsPlaces(t *testing.T) {
 	for _, c := range v.Cities {
 		names = append(names, c.Name)
 	}
-	if got := strings.Join(names[:6], ", ") + ", ..., " + strings.Join(names[len(names)-3:], ", "); got != "Berlin, Braunschweig, Bremen, Brno, České Budějovice, Chemnitz, ..., Ústí nad Labem, Wrocław, Zielona Góra" {
+	if got := strings.Join(names[:6], ", ") + ", ..., " + strings.Join(names[len(names)-3:], ", "); got != "Banská Bystrica, Berlin, Bratislava, Braunschweig, Bremen, Brno, ..., Wrocław, Zielona Góra, Žilina" {
 		t.Errorf("the cities are in the order %s", got)
 	}
 	for _, c := range v.Cities {
