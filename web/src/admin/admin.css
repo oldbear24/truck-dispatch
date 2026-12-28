@@ -81,6 +81,7 @@
 /* Freight, prices and news */
 .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1.75rem 2.5rem; align-items: start; }
 .columns > section { max-width: 46rem; }
+.columns + .columns { margin-top: 2.25rem; padding-top: 1.75rem; border-top: 1px solid var(--line); }
 .offer-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem; align-items: center; }
 .offer-row .plain { display: inline-flex; gap: 0.25rem; align-items: center; }
 .offer-row .plain .icon { width: 1.125rem; height: 1.125rem; }
