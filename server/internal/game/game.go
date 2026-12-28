@@ -296,7 +296,12 @@ func (g *Game) complete(ctx context.Context, tx pgx.Tx, companyID int64, o Order
 		return plan{}, err
 	}
 	if w.place != p.start {
-		return plan{}, ErrBusy // it was sent elsewhere in the meantime
+		// It was sent elsewhere in the meantime, or somebody has booked a next load
+		// for it. The trip would not be the one that the player has seen.
+		if o.Next {
+			return plan{}, ErrNewPlan
+		}
+		return plan{}, ErrBusy
 	}
 	p.after = w.booked
 	return g.workOut(p, w, g.now()), nil

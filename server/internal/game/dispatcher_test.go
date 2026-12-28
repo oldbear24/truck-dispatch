@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
@@ -360,7 +362,7 @@ func TestPlayerAndDispatcherAtTheSameTime(t *testing.T) {
 	wg.Go(func() { booked = w.Book(t.Context(), w.ours, 1, id, keyB) })
 	wg.Go(func() { _, processed = w.ProcessDue(t.Context()) })
 	wg.Wait()
-	if processed != nil || booked != nil && !errors.Is(booked, ErrFreightGone) {
+	if processed != nil || booked != nil && !errors.Is(booked, ErrFreightGone) && !errors.Is(booked, ErrNewPlan) {
 		t.Errorf("booking: %v, events: %v", booked, processed)
 	}
 	if n := w.count(`SELECT count(*) FROM booking b JOIN freight f ON f.id = b.freight_id AND f.company_id = 1 WHERE b.state = 'waiting'`); n < 1 || n > 2 || n != w.count(`SELECT count(*) FROM booking`) {
@@ -382,5 +384,27 @@ func TestDispatcherPlansOnlyTrucks(t *testing.T) {
 	w.plans(1, true)
 	if k := w.truck(); k.Trip != nil {
 		t.Errorf("truck = %+v, want it to wait", k.Trip)
+	}
+}
+
+// The player has seen a trip that starts in Hamburg. If the dispatcher is quicker,
+// the truck ends in Kiel, so nothing may be booked that the player has not seen.
+func TestPlanChangesBeforeTheBooking(t *testing.T) {
+	w := newOffice(t)
+	w.dispatch(keyA)
+	w.offer("hamburg", "kiel", 1_200*sim.Euro, 9*day, 9*day)
+	id := w.offer("hamburg", "berlin", 1_000*sim.Euro, 9*day, 9*day)
+	seen, err := w.prepare(t.Context(), w.ours, next(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.later(1)
+	w.wantNext("kiel")
+	err = pgx.BeginFunc(t.Context(), w.db, func(tx pgx.Tx) error {
+		_, err := w.reserve(t.Context(), tx, w.ours, next(id), seen, keyB)
+		return err
+	})
+	if !errors.Is(err, ErrNewPlan) || !w.onMarket(id) {
+		t.Errorf("booking by an old plan: %v, want ErrNewPlan", err)
 	}
 }

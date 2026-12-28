@@ -16,6 +16,7 @@ var (
 	ErrNotOnTrip  = errors.New("the vehicle is not on a trip, send it right away instead")
 	ErrNextBooked = errors.New("the vehicle already has two next loads, cancel one first")
 	ErrNoNext     = errors.New("there is no next load to cancel, the vehicle may have started it already")
+	ErrNewPlan    = errors.New("the plan of this vehicle has just changed, look at it again")
 	ErrFee        = errors.New("cancelling this load has another price now, load the page again to see it")
 )
 

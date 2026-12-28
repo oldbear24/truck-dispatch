@@ -375,15 +375,16 @@ func TestTwoBookingsForOneTruck(t *testing.T) {
 	for i, err := range errs {
 		if err == nil {
 			booked++
-		} else if !errors.Is(err, ErrNextBooked) {
+		} else if !errors.Is(err, ErrNextBooked) && !errors.Is(err, ErrNewPlan) {
 			t.Errorf("unexpected error: %v", err)
 		}
 		if (err == nil) == w.onMarket(ids[i]) {
 			t.Errorf("offer %d: booking = %v, on the market = %v", i, err, w.onMarket(ids[i]))
 		}
 	}
-	if booked != sim.NextLoads || w.count(`SELECT count(DISTINCT seq) FROM booking WHERE state = 'waiting'`) != sim.NextLoads {
-		t.Errorf("%d bookings succeeded, want %d, one after the other", booked, sim.NextLoads)
+	// Who has seen the plan before the first booking may be told to look again.
+	if booked < 1 || booked > sim.NextLoads || w.count(`SELECT count(DISTINCT seq) FROM booking WHERE state = 'waiting'`) != booked {
+		t.Errorf("%d bookings succeeded, want at most %d, one after the other", booked, sim.NextLoads)
 	}
 }
 

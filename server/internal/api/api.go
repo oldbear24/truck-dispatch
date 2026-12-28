@@ -339,6 +339,7 @@ var statusOf = []struct {
 	{game.ErrNextBooked, http.StatusConflict},
 	{game.ErrNoNext, http.StatusConflict},
 	{game.ErrFee, http.StatusConflict},
+	{game.ErrNewPlan, http.StatusConflict},
 	{game.ErrHasDispatcher, http.StatusConflict},
 	{game.ErrNoDispatcher, http.StatusConflict},
 	{game.ErrTooExpensive, http.StatusConflict},
