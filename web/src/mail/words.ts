@@ -25,7 +25,7 @@ export function timeText({ kind, until, options }: Pick<DriverMessage, 'kind' | 
 
 /** What an answer does to the trip. */
 export const optionText = ({ arrivesAt, isLate, profit }: Option) => ({
-  arrives: `Arrives ${clock(arrivesAt)}, ${isLate ? 'late' : 'in time'}`,
+  arrives: `Arrives ${clock(arrivesAt)}${isLate === null ? '' : isLate ? ', late' : ', in time'}`,
   earns: profit < 0 ? `The trip loses ${money(-profit)}` : `The trip earns ${money(profit)}`,
 });
 

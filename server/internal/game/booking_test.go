@@ -98,6 +98,10 @@ func TestNextLoadGoesAsQuoted(t *testing.T) {
 			w.router = fakeRouter{drive: tc.second}
 
 			id := w.offer("hamburg", "kiel", 1_000*sim.Euro, 10*time.Hour, tc.dueIn)
+			// The straight roads of fakeRouter can pass a real rest area by chance.
+			// Here, the driver may stop everywhere.
+			w.quote(next(id))
+			w.exec(`UPDATE route_cache SET stops = NULL`)
 			q := w.quote(next(id))
 			if q.From != "hamburg" || q.To != "kiel" || q.DepartsAt != first.ArrivesAt || (q.Penalty > 0) != tc.late {
 				t.Errorf("quote = %+v, want it to start on arrival %d", q, first.ArrivesAt)

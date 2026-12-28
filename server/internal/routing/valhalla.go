@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"net/http"
 	"time"
 )
@@ -55,10 +56,21 @@ func (v *Valhalla) Route(ctx context.Context, from, to LonLat, class string) (Ro
 	return v.route(ctx, from, to, class, nil)
 }
 
-// RouteAvoiding finds the best way that does not use the road at a point. That
-// point has to be right on the road, or the nearest other one is avoided.
+// avoided is how far around a point RouteAvoiding uses no road, in metres. With
+// only the road itself closed, most ways would lead through the rest area next to
+// it and back.
+const avoided = 700
+
+// RouteAvoiding finds the best way that uses no road near a point.
 func (v *Valhalla) RouteAvoiding(ctx context.Context, from, to, avoid LonLat, class string) (Route, error) {
-	return v.route(ctx, from, to, class, map[string]any{"exclude_locations": []map[string]float64{lonLat(avoid)}})
+	const corners = 12
+	ring := make([][2]float64, corners+1) // the last one is the first one again
+	for i := range ring {
+		turn := 2 * math.Pi * float64(i%corners) / corners
+		north, east := avoided*math.Cos(turn), avoided*math.Sin(turn)
+		ring[i] = [2]float64{avoid.Lon + east/(earthRadius*math.Cos(avoid.Lat*math.Pi/180))*180/math.Pi, avoid.Lat + north/earthRadius*180/math.Pi}
+	}
+	return v.route(ctx, from, to, class, map[string]any{"exclude_polygons": [][][2]float64{ring}})
 }
 
 func lonLat(p LonLat) map[string]float64 { return map[string]float64{"lon": p.Lon, "lat": p.Lat} }

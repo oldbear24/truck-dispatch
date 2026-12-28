@@ -129,15 +129,26 @@ func TestRouteAvoidsAPoint(t *testing.T) {
 	}))
 	defer engine.Close()
 	v := &Valhalla{URL: engine.URL, Client: engine.Client()}
-	if _, err := v.Route(t.Context(), LonLat{14, 50}, LonLat{14.1, 50}, Artic40); err != nil || asked["exclude_locations"] != nil {
-		t.Errorf("a usual route avoids %v, %v", asked["exclude_locations"], err)
+	if _, err := v.Route(t.Context(), LonLat{14, 50}, LonLat{14.1, 50}, Artic40); err != nil || asked["exclude_polygons"] != nil {
+		t.Errorf("a usual route avoids %v, %v", asked["exclude_polygons"], err)
 	}
 	usual := asked
 	r, err := v.RouteAvoiding(t.Context(), LonLat{14, 50}, LonLat{14.1, 50}, LonLat{14.05, 50.01}, Artic40)
-	if err != nil || r.Meters != 100_000 || !reflect.DeepEqual(asked["exclude_locations"], []any{map[string]any{"lon": 14.05, "lat": 50.01}}) {
-		t.Errorf("route = %+v, %v, avoids %v", r, err, asked["exclude_locations"])
+	rings, _ := asked["exclude_polygons"].([]any)
+	if err != nil || r.Meters != 100_000 || len(rings) != 1 {
+		t.Fatalf("route = %+v, %v, avoids %v", r, err, asked["exclude_polygons"])
 	}
-	delete(asked, "exclude_locations")
+	ring := rings[0].([]any)
+	for _, c := range ring {
+		at := c.([]any)
+		if d := Distance(LonLat{at[0].(float64), at[1].(float64)}, LonLat{14.05, 50.01}); math.Abs(d-avoided) > 5 {
+			t.Errorf("a corner is %.0f m away from the point, want %d", d, avoided)
+		}
+	}
+	if !reflect.DeepEqual(ring[0], ring[len(ring)-1]) {
+		t.Errorf("the ring %v is open", ring)
+	}
+	delete(asked, "exclude_polygons")
 	if !reflect.DeepEqual(asked, usual) {
 		t.Errorf("everything else must be the same: %v and %v", asked, usual)
 	}

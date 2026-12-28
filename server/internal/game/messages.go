@@ -50,7 +50,7 @@ type Choice struct {
 	ID        string    `json:"id"`
 	Price     sim.Money `json:"price"`
 	ArrivesAt int64     `json:"arrivesAt"`
-	IsLate    bool      `json:"isLate"`
+	IsLate    *bool     `json:"isLate"` // null for an empty trip, for which nobody waits
 	Profit    sim.Money `json:"profit"`
 }
 
@@ -92,7 +92,9 @@ func (g *Game) Messages(ctx context.Context, companyID int64) ([]Message, error)
 			for _, id := range choicesOf(m.Kind) {
 				if p, price, err := g.withChoice(r, m.incident, id); err == nil {
 					c := Choice{ID: id, Price: price, ArrivesAt: p.arrives(g.clock).UnixMilli(), Profit: p.profit(g.clock)}
-					c.IsLate = p.freight != nil && p.arrives(g.clock).After(p.freight.dueAt)
+					if p.freight != nil {
+						c.IsLate = new(p.arrives(g.clock).After(p.freight.dueAt))
+					}
 					m.Options = append(m.Options, c)
 				}
 			}

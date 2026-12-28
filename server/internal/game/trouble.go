@@ -551,6 +551,8 @@ func (g *Game) lookForWays(ctx context.Context) {
 			timer.Stop()
 			return
 		case <-g.look:
+			// The incident is there only when its transaction has ended.
+			wait(ctx, 300*time.Millisecond)
 		case <-timer.C:
 		}
 		timer.Stop()

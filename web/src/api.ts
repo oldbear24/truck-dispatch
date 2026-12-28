@@ -538,7 +538,7 @@ export interface Trouble {
 export type AnswerId = 'quick' | 'cheap' | 'wait' | 'around';
 
 /** What the trip will be like with an answer. */
-export interface Option { id: AnswerId; price: number; arrivesAt: number; isLate: boolean; profit: number }
+export interface Option { id: AnswerId; price: number; arrivesAt: number; /** Null for an empty trip, for which nobody waits. */ isLate: boolean | null; profit: number }
 
 /** A driver tells what has happened on the road, and asks what to do. */
 export interface DriverMessage {

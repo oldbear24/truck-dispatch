@@ -47,4 +47,15 @@ while IFS=, read -r id city _ _ lon lat; do
   echo "$id: $best minutes from the next place"
   [ "$best" -le 8 ] || { echo "FAILED: too far for a training trip"; exit 1; }
 done < <(grep ',customer,' <<<"$places")
+
+# The game asks for a way around trouble on the road, see RouteAvoiding in the same
+# file: here from Hamburg to Berlin, without the motorway near a rest area.
+IFS=, read -r _ _ _ _ lon1 lat1 < <(grep '^hamburg-' <<<"$places" | head -1)
+IFS=, read -r _ _ _ _ lon2 lat2 < <(grep '^berlin-' <<<"$places" | head -1)
+IFS=, read -r _ _ _ _ _ _ lon lat < <(grep 'Stolpe Süd\|Stolpe Nord' server/internal/stops/stops.csv | head -1 | tr -d '\r')
+ring=$(jq -cn --argjson x "$lon" --argjson y "$lat" '[[$x-0.01,$y-0.006],[$x+0.01,$y-0.006],[$x+0.01,$y+0.006],[$x-0.01,$y+0.006],[$x-0.01,$y-0.006]]')
+usual=$(route "$lon1" "$lat1" "$lon2" "$lat2" "$truck" | jq '.trip.summary.length')
+around=$(route "$lon1" "$lat1" "$lon2" "$lat2" "$truck,\"exclude_polygons\":[$ring]" | jq '.trip.summary.length')
+echo "Hamburg to Berlin: $usual km, and $around km around the trouble"
+jq -en --argjson a "$usual" --argjson b "$around" '$b > $a + 0.2 and $b < $a + 60' >/dev/null || { echo "FAILED: the route planner does not avoid trouble"; exit 1; }
 docker stats --no-stream --format 'memory in use: {{.MemUsage}}' routes
