@@ -56,7 +56,7 @@ export class RideScene {
   private soft = new HemisphereLight();
   private room = new AmbientLight('#c4cfdc');
   private sky = createSky();
-  private fog = new Fog('#000', 100, sight.full);
+  private fog = new Fog('#000');
   private materials = new Materials();
   private path: Path;
   private stages: Stage[];
@@ -77,7 +77,7 @@ export class RideScene {
   private isGone = false;
 
   static async open(host: HTMLElement, options: Options, isGone: () => boolean): Promise<RideScene | null> {
-    const ride = new RideScene(options);
+    const ride = new RideScene(options, host.clientWidth < 700 ? sight.small : sight.large);
     try {
       ride.renderer.domElement.addEventListener('webglcontextlost', options.onLost);
       ride.resize(host.clientWidth, host.clientHeight);
@@ -99,7 +99,7 @@ export class RideScene {
     return ride;
   }
 
-  private constructor(private options: Options) {
+  private constructor(private options: Options, reach: number) {
     const { route, cities, vehicle, trailer, map, outside, view } = options;
     this.view = view;
     this.path = createPath(route);
@@ -109,7 +109,7 @@ export class RideScene {
     renderer.toneMapping = NeutralToneMapping;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFShadowMap;
-    this.scenery = new Scenery(this.path, this.stages, map, materials, outside?.season, this.level, lampColours.head);
+    this.scenery = new Scenery(this.path, this.stages, map, materials, outside?.season, reach, lampColours.head);
     this.cars = new Crowd(createShape('car', true, false), materials.things, coloursFor('car'));
     this.carLights = new Glow(materials.halo, 40);
 
@@ -179,6 +179,7 @@ export class RideScene {
     this.times = [];
     if (middle < tooLong) return;
     this.level = 'light';
+    this.scenery.reach = sight.slow;
     this.renderer.shadowMap.enabled = false;
     this.sun.castShadow = false;
     this.resize(this.size.width, this.size.height);
@@ -264,7 +265,7 @@ export class RideScene {
     scene.environmentIntensity = 0.06 + 0.6 * (1 - light.lamps);
     sky.paint(light);
     fog.color.setRGB(...light.horizon, 'srgb');
-    const reach = sight[this.level] * (1 - 0.55 * weather.fog);
+    const reach = this.scenery.reach * (1 - 0.55 * weather.fog);
     [fog.near, fog.far] = [reach * 0.42, reach];
     const glow = 1 / Math.tan((this.camera.fov * Math.PI) / 360);
     this.materials.set(light, weather, glow);

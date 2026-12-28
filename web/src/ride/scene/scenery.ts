@@ -13,16 +13,16 @@ import { Board } from './board';
 import type { Materials } from './materials';
 import { createShape, type Shape } from './shapes';
 
-/** How far one sees, in metres. The fog hides everything beyond. */
-export const sight = { full: 620, light: 420 };
+/** How far one sees, in metres: on a large screen, on a phone and on a slow device. The fog hides everything beyond. */
+export const sight = { large: 620, small: 460, slow: 380 };
 /** Samples of the road behind the truck that stay. */
 const behind = 45;
 /** Orders that the worker has at the same time. More would only wait there, and the truck may turn. */
 const mostOrders = 4;
 /** Things in a square that is closer than this have their better shape. */
 const nearby = 80;
-/** Batches that are filled in one picture. All of them at once could be seen as a jerk. */
-const fillsPerPicture = 3;
+/** Batches that are filled in one picture. All of them at once could be seen as a jerk. Two, because near and far trees belong together. */
+const fillsPerPicture = 2;
 
 /** Under everything, where the map knows nothing or is not loaded yet. */
 const plain = (() => {
@@ -50,12 +50,10 @@ export class Scenery {
   private todo: (() => void)[] = [];
   private shown = '';
   private size: number;
-  private reach: number;
   private lamps = 0;
 
-  constructor(private path: Path, stages: Stage[], map: string, private materials: Materials, season: Season | undefined, level: 'full' | 'light', private lampColour: Color) {
+  constructor(private path: Path, stages: Stage[], map: string, private materials: Materials, season: Season | undefined, public reach: number, private lampColour: Color) {
     this.size = squareSize(path.frame);
-    this.reach = sight[level];
     this.tell({ do: 'begin', map, path, stages });
     this.worker.onmessage = ({ data }: MessageEvent<Answer>) => this.take(data);
 

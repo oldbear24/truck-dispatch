@@ -19,7 +19,7 @@ export function poseFor(view: View, aspect: number): Pose {
     return { from: mixOffset({ ahead: -27, side: -4.6, up: 6 }, { ahead: -31, side: -4.2, up: 6.4 }, narrow), to: mixOffset({ ahead: 20, side: 0.6, up: 1.2 }, { ahead: 14, side: 0.4, up: 0.6 }, narrow), lens: mix(40, 50, narrow) };
   }
   const wide = (2 * Math.atan(Math.tan((32 * Math.PI) / 180) / aspect) * 180) / Math.PI;
-  return { from: mixOffset({ ahead: 3.5, side: -18.5, up: 4.2 }, { ahead: 17.5, side: -9.5, up: 3.6 }, narrow), to: mixOffset({ ahead: -2, side: 0, up: 2.6 }, { ahead: -1.5, side: 1.2, up: 1.4 }, narrow), lens: clamp(wide, 30, 52) };
+  return { from: mixOffset({ ahead: 3.5, side: -19, up: 5.8 }, { ahead: 17.5, side: -9.5, up: 4.4 }, narrow), to: mixOffset({ ahead: -2, side: 0, up: 2.5 }, { ahead: -1.5, side: 1.2, up: 1.4 }, narrow), lens: clamp(wide, 30, 52) };
 }
 
 /** Between two views. `t` goes from 0 to 1. */

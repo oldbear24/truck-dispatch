@@ -50,6 +50,13 @@ const above = 7;
 const carRoads: ReadonlySet<LineKind> = new Set(['motorway', 'dual', 'road', 'street', 'ramp']);
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
+/** The value that is there most often. */
+function mostOf<T>(all: readonly T[]): T | undefined {
+  const counts = new Map<T, number>();
+  for (const v of all) counts.set(v, (counts.get(v) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+
 /** Tells about the road wherever the land is known. */
 export class Road {
   private known = new Map<number, Known[]>();
@@ -186,7 +193,7 @@ export class Road {
     for (let p = piece; p >= Math.max(0, piece - 12); p--) {
       if (p !== piece && !this.known.has(p)) return undefined;
       const votes = this.look(p).flatMap(({ country }) => country ?? []);
-      if (votes.length > pieceLength / 3) return votes.sort((a, b) => votes.filter((v) => v === b).length - votes.filter((v) => v === a).length)[0];
+      if (votes.length > pieceLength / 3) return mostOf(votes);
     }
     return undefined;
   }
@@ -278,7 +285,7 @@ export class Road {
     }
 
     const country = this.countryOf(piece);
-    const ref = this.look(piece).find((k) => k.ref)?.ref;
+    const ref = mostOf(this.look(piece).flatMap(({ ref }) => ref ?? []));
     const signs: Sign[] = [];
     const before = piece > 0 && this.known.has(piece - 1) ? this.countryOf(piece - 1) : undefined;
     if (country && before && before !== country) signs.push({ at: from + 4, kind: 'border', country, isMotorway: isWide(kind), rows: [] });
