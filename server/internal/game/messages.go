@@ -25,7 +25,7 @@ type Message struct {
 	TruckID   int64    `json:"truckId"`
 	TruckName string   `json:"truckName"`
 	Driver    Writer   `json:"driver"`
-	Kind      string   `json:"kind"` // breakdown or trouble
+	Kind      string   `json:"kind"` // breakdown, trouble or too_heavy
 	Cause     string   `json:"cause"`
 	Text      string   `json:"text"`
 	Near      string   `json:"near"`
@@ -35,6 +35,8 @@ type Message struct {
 	HasWay    bool     `json:"hasWay"`  // around the trouble, so that there is something to decide
 	Answer    *string  `json:"answer"`
 	IsRead    bool     `json:"isRead"`
+
+	Fine *sim.Money `json:"fine"` // that the police wants, null for everything else
 
 	trip, incident int64
 }
@@ -56,13 +58,14 @@ type Choice struct {
 }
 
 // openMessage is a condition for message m about incident i of trip t.
-const openMessage = `(m.answer IS NULL AND m.until > $2 AND t.state = 'active' AND t.plan IS NOT NULL AND (i.kind = 'breakdown' OR coalesce(i.around->>'road', '0') <> '0'))`
+const openMessage = `(m.answer IS NULL AND m.until > $2 AND t.state = 'active' AND t.plan IS NOT NULL AND (i.kind IN ('breakdown', 'too_heavy') OR coalesce(i.around->>'road', '0') <> '0'))`
 
 // Messages returns what the drivers of a company have written, the newest first.
 func (g *Game) Messages(ctx context.Context, companyID int64) ([]Message, error) {
 	list := []Message{}
 	err := pgx.BeginTxFunc(ctx, g.db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT m.id, m.at, m.truck_id, k.name, d.id, d.name, d.face, d.age, i.kind, i.cause, m.text, m.near, `+openMessage+`, m.until, m.answer, m.read_at IS NOT NULL, coalesce(i.around->>'road', '0') <> '0', i.trip_id, i.id
+		rows, err := tx.Query(ctx, `SELECT m.id, m.at, m.truck_id, k.name, d.id, d.name, d.face, d.age, i.kind, i.cause, m.text, m.near, `+openMessage+`, m.until, m.answer, m.read_at IS NOT NULL, coalesce(i.around->>'road', '0') <> '0', i.trip_id, i.id,
+				CASE WHEN i.kind = 'too_heavy' THEN i.fine END
 			FROM driver_message m JOIN incident i ON i.id = m.incident_id JOIN trip t ON t.id = i.trip_id JOIN truck k ON k.id = m.truck_id JOIN driver d ON d.id = m.driver_id
 			WHERE m.company_id = $1 ORDER BY m.id DESC LIMIT $3`, companyID, g.now(), messageListLength)
 		if err != nil {
@@ -71,7 +74,7 @@ func (g *Game) Messages(ctx context.Context, companyID int64) ([]Message, error)
 		list, err = pgx.AppendRows(list, rows, func(row pgx.CollectableRow) (m Message, err error) {
 			var at, until time.Time
 			err = row.Scan(&m.ID, &at, &m.TruckID, &m.TruckName, &m.Driver.ID, &m.Driver.Name, &m.Driver.Face, &m.Driver.Age, &m.Kind, &m.Cause, &m.Text, &m.Near, &m.IsOpen,
-				&until, &m.Answer, &m.IsRead, &m.HasWay, &m.trip, &m.incident)
+				&until, &m.Answer, &m.IsRead, &m.HasWay, &m.trip, &m.incident, &m.Fine)
 			m.At, m.Until, m.Options = at.UnixMilli(), until.UnixMilli(), []Choice{}
 			return m, err
 		})
@@ -106,8 +109,11 @@ func (g *Game) Messages(ctx context.Context, companyID int64) ([]Message, error)
 }
 
 func choicesOf(kind string) []string {
-	if kind == breakdown {
+	switch kind {
+	case breakdown:
 		return []string{sim.QuickService.ID, sim.CheapService.ID}
+	case tooHeavy:
+		return []string{sim.QuickHelp.ID, sim.CheapHelp.ID}
 	}
 	return []string{waitHere, goAround}
 }
@@ -128,6 +134,13 @@ func (g *Game) choose(p plan, h *happening, choice string) error {
 		}
 		takes := sim.Breakdowns[slices.IndexFunc(sim.Breakdowns, func(b sim.Breakdown) bool { return b.ID == h.cause })].Takes
 		h.hold, h.price = g.gameTime(g.now().Sub(h.happened))+service.Comes+takes, service.Price
+	case h.kind == tooHeavy && (choice == sim.QuickHelp.ID || choice == sim.CheapHelp.ID):
+		help := sim.CheapHelp
+		if choice == sim.QuickHelp.ID {
+			help = sim.QuickHelp
+		}
+		// The police may still be at it.
+		h.hold, h.price = g.gameTime(max(g.now().Sub(h.happened), 0))+help.Comes, help.Price
 	default:
 		return Invalid("this answer is not possible here")
 	}

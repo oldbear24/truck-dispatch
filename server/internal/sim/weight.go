@@ -19,6 +19,9 @@ const (
 	MaxTonnes = 25
 	// MostTonnes is what customers dare to load.
 	MostTonnes = 30
+	// TruckTonnes is what a truck weighs with its trailer and nothing on it. So the
+	// scale of the police shows at most 40 t if everything is all right.
+	TruckTonnes = 15
 
 	// heavyOften is how many of the loads are too heavy that can be, because of their
 	// cargo. That makes about 1 of 12 of all loads. They come on top of the others.
@@ -82,3 +85,19 @@ func Fine(tonnes float64) Money { return cents(math.Ceil(TooHeavy(tonnes)) * flo
 // and 1. It follows only from the length of the road and never from the checks
 // that stand there, so it tells nobody where one is.
 func CheckChance(meters int64) float64 { return 1 - math.Exp(-float64(meters)/checkEvery) }
+
+// CheckHours is how long a check stays at a place, in game hours, at least and at
+// most.
+var CheckHours = [2]int{3, 8}
+
+// ChecksAtOnce is how many there have to be in the world at a time, so that trucks
+// meet as many as the plan says: one every so many kilometres. A trip is so many
+// metres long on average, and that is how likely it passes a check that stands
+// somewhere.
+func ChecksAtOnce(meters, passes float64) float64 {
+	const fewest, most = 0.1, 20
+	if meters <= 0 || passes <= 0 {
+		return 1 // no road is known yet
+	}
+	return min(max(meters/checkEvery/passes, fewest), most)
+}

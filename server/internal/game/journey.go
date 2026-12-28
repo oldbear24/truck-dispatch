@@ -24,13 +24,14 @@ import (
 // or take another road.
 type happening struct {
 	id      int64  // of the incident, 0 before the trip has begun
-	kind    string // breakdown or trouble
+	kind    string // breakdown, trouble, check or tooHeavy
 	cause   string
 	trouble int64
 	leg     int
 	at      time.Duration // driving time on the leg
 	hold    time.Duration // game time
 	price   sim.Money
+	fine    sim.Money
 	choice  string
 	around  *wayAround // nil as long as nobody has found one
 
@@ -127,11 +128,16 @@ func (g *Game) calculate(p plan) plan {
 	}
 	work[0].Swap = p.swap
 	departs := g.clock.Game(p.departs)
-	p.costs.Service = 0
+	p.costs.Service, p.costs.Fines = 0, 0
 	for _, h := range p.happenings {
 		l := &work[h.leg]
 		hold := sim.Hold{Kind: sim.Repair, At: h.at, For: h.hold}
-		if h.kind == trouble {
+		switch h.kind {
+		case check:
+			hold.Kind = sim.Check
+		case tooHeavy:
+			hold.Kind = sim.UnloadRest
+		case trouble:
 			hold.Kind, hold.From, hold.Until = sim.Wait, max(g.clock.Game(h.from).Sub(departs), 0), g.clock.Game(h.until).Sub(departs)
 			if hold.Until <= 0 {
 				hold.For = 0 // it was over before the departure
@@ -141,9 +147,9 @@ func (g *Game) calculate(p plan) plan {
 			l.Around = &sim.Bypass{At: ms(h.around.AtMs), Back: ms(h.around.BackMs), Take: ms(h.around.TakeMs), Ahead: ms(h.around.AheadMs)}
 		}
 		l.Holds = append(l.Holds, hold)
-		p.costs.Service += h.price
+		p.costs.Service, p.costs.Fines = p.costs.Service+h.price, p.costs.Fines+h.fine
 	}
-	service := p.costs.Service
+	service, fines := p.costs.Service, p.costs.Fines
 	p.segments, p.hoursAfter = sim.PlanTrip(sim.EURules, p.hours, work...)
 
 	// Which other roads it takes.
@@ -177,7 +183,7 @@ func (g *Game) calculate(p plan) plan {
 	}
 	p.firstOf = first
 	p.costs = p.crew.CostOf(*p.rates, p.meters(), p.segments)
-	p.costs.Service = service
+	p.costs.Service, p.costs.Fines = service, fines
 	if p.byDispatcher {
 		p.costs.Dispatcher = sim.DispatcherPerLoad
 	}
@@ -190,6 +196,23 @@ func (p plan) cause(s sim.Segment) *string {
 		return nil
 	}
 	return new(p.happenings[p.firstOf[s.Leg]+s.Hold-1].cause)
+}
+
+// stopOf returns the id of the stop where the vehicle is in a stage, or nothing. A
+// check stands right at one.
+func (p plan) stopOf(s sim.Segment) string {
+	stops := p.legs[s.Leg].Stops
+	if s.Stop > 0 {
+		return stops[s.Stop-1].ID
+	}
+	if s.Kind == sim.Check || s.Kind == sim.UnloadRest {
+		for _, stop := range stops {
+			if stop.In == 0 && stop.At == s.DriveFrom.Milliseconds() {
+				return stop.ID
+			}
+		}
+	}
+	return ""
 }
 
 // views are the stages of a plan as the page needs them, and as they are stored.
@@ -208,8 +231,8 @@ func (g *Game) views(p plan) []SegmentView {
 		if p.detourOf[i] >= 0 {
 			v.Detour = &p.detourOf[i]
 		}
-		if s.Stop > 0 {
-			v.Stop = stopRef(p.legs[s.Leg].Stops[s.Stop-1].ID)
+		if id := p.stopOf(s); id != "" {
+			v.Stop = stopRef(id)
 		}
 		list[i] = v
 	}
@@ -263,8 +286,8 @@ func (g *Game) store(ctx context.Context, tx pgx.Tx, tripID int64, p plan, views
 	}
 	for i, s := range views {
 		var stop *string
-		if n := p.segments[i].Stop; n > 0 {
-			stop = &p.legs[s.Leg].Stops[n-1].ID
+		if id := p.stopOf(p.segments[i]); id != "" {
+			stop = &id
 		}
 		batch.Queue(`INSERT INTO trip_segment (trip_id, seq, kind, leg, starts_at, ends_at, drive_from_ms, drive_to_ms, detour, stop_id, cause)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
@@ -346,16 +369,16 @@ func (g *Game) withHappenings(r running, list []happening) plan {
 }
 
 func happeningsOf(ctx context.Context, q querier, tripID int64) ([]happening, error) {
-	rows, err := q.Query(ctx, `SELECT i.id, i.kind, i.cause, coalesce(i.trouble_id, 0), i.leg, i.at_ms, i.hold_ms, i.price, coalesce(i.choice, ''), i.around, i.happened_at, t.starts_at, t.ends_at
+	rows, err := q.Query(ctx, `SELECT i.id, i.kind, i.cause, coalesce(i.trouble_id, 0), i.leg, i.at_ms, i.hold_ms, i.price, i.fine, coalesce(i.choice, ''), i.around, i.happened_at, t.starts_at, t.ends_at
 		FROM incident i LEFT JOIN trouble t ON t.id = i.trouble_id WHERE i.trip_id = $1 ORDER BY i.id`, tripID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (h happening, err error) {
-		var at, hold, price int64
+		var at, hold, price, fine int64
 		var from, until *time.Time
-		err = row.Scan(&h.id, &h.kind, &h.cause, &h.trouble, &h.leg, &at, &hold, &price, &h.choice, &h.around, &h.happened, &from, &until)
-		h.at, h.hold, h.price = ms(at), ms(hold), sim.Money(price)
+		err = row.Scan(&h.id, &h.kind, &h.cause, &h.trouble, &h.leg, &at, &hold, &price, &fine, &h.choice, &h.around, &h.happened, &from, &until)
+		h.at, h.hold, h.price, h.fine = ms(at), ms(hold), sim.Money(price), sim.Money(fine)
 		if from != nil {
 			h.from, h.until = *from, *until
 		}
@@ -397,7 +420,7 @@ func (g *Game) replan(ctx context.Context, tx pgx.Tx, r running, by time.Time) (
 	if err := g.moveQuestions(ctx, tx, r.id, p, by); err != nil {
 		return p, err
 	}
-	if err := g.moveBreakdown(ctx, tx, r.id, p); err != nil {
+	if err := g.moveSecrets(ctx, tx, r.id, p); err != nil {
 		return p, err
 	}
 	// The stage that runs now can end at another time. The event for the old end
@@ -430,29 +453,34 @@ func (g *Game) moveQuestions(ctx context.Context, tx pgx.Tx, tripID int64, p pla
 	return nil
 }
 
-// moveBreakdown keeps a breakdown that is still a secret at its place on the road,
-// so that it happens when the vehicle is there and not before or after. One that
-// happens right now is left alone: whoever handles it waits for this trip, so
-// waiting for it would never end, and it works out its place again anyway.
-func (g *Game) moveBreakdown(ctx context.Context, tx pgx.Tx, tripID int64, p plan) error {
-	rows, err := tx.Query(ctx, `SELECT id, payload FROM game_event WHERE done_at IS NULL AND kind = $1 AND (payload->>'tripId')::bigint = $2
-		FOR UPDATE SKIP LOCKED`, breakDown, tripID)
+// moveSecrets keeps a breakdown and a check that nobody knows yet at their place on
+// the road, so that they happen when the vehicle is there and not before or after.
+// One that happens right now is left alone: whoever handles it waits for this trip,
+// so waiting for it would never end, and it works out its place again anyway.
+func (g *Game) moveSecrets(ctx context.Context, tx pgx.Tx, tripID int64, p plan) error {
+	rows, err := tx.Query(ctx, `SELECT id, kind, payload FROM game_event WHERE done_at IS NULL AND kind = ANY ($1) AND (payload->>'tripId')::bigint = $2
+		FOR UPDATE SKIP LOCKED`, []string{breakDown, weighTruck}, tripID)
 	if err != nil {
 		return err
 	}
 	type secret struct {
-		id int64
-		breakDownPayload
+		id               int64
+		kind             string
+		breakDownPayload // the leg and the point are the same for both
 	}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (s secret, err error) {
-		err = row.Scan(&s.id, &s.breakDownPayload)
+		err = row.Scan(&s.id, &s.kind, &s.breakDownPayload)
 		return s, err
 	})
 	if err != nil {
 		return err
 	}
 	for _, s := range list {
-		if at, _, ok := g.when(p, s.Leg, ms(s.AtMs)); ok {
+		at, _, ok := g.when(p, s.Leg, ms(s.AtMs))
+		if s.kind == weighTruck {
+			at, ok = g.leaves(p, s.Leg, ms(s.AtMs))
+		}
+		if ok {
 			if _, err := tx.Exec(ctx, `UPDATE game_event SET run_at = $2 WHERE id = $1`, s.id, at); err != nil {
 				return err
 			}
@@ -473,6 +501,17 @@ func (g *Game) when(p plan, legNo int, at time.Duration) (time.Time, time.Durati
 		return p.departs.Add(g.clock.Real(s.Start + at - s.DriveFrom)).Truncate(time.Millisecond), at, true
 	}
 	return time.Time{}, 0, false
+}
+
+// leaves returns the moment at which a vehicle drives on from a point of a leg, after
+// everything that keeps it there. It returns false if the vehicle never comes by.
+func (g *Game) leaves(p plan, legNo int, at time.Duration) (time.Time, bool) {
+	for _, s := range p.segments {
+		if s.Leg == legNo && s.Kind == sim.Drive && s.Way == sim.Main && s.DriveFrom <= at && s.DriveTo > at {
+			return p.departs.Add(g.clock.Real(s.Start + at - s.DriveFrom)).Truncate(time.Millisecond), true
+		}
+	}
+	return time.Time{}, false
 }
 
 // leftTo returns how much driving time a vehicle has now until a point of a leg, or

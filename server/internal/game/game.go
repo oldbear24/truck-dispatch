@@ -42,6 +42,7 @@ type Game struct {
 	prices  priceList
 	records worldRecords
 	roads   openTrouble
+	checks  checkRate
 	chances bool
 
 	mapLevel atomic.Int32 // of the route planner, see growths

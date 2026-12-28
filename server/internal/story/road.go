@@ -2,6 +2,7 @@ package story
 
 import (
 	"math/rand/v2"
+	"strconv"
 	"strings"
 )
 
@@ -28,6 +29,13 @@ var fromTheRoad = map[string][]string{
 	"lights": {
 		"All lights are out, near <place>. {I can see the stars very well|It is quite romantic}, but the police would not think so.",
 		"The lights went off near <place>. I shook the {fuse box|cable}. Now the horn is off, too.",
+	},
+
+	// Weighed by the police
+	"too_heavy": {
+		"The police has a scale near <place>. It says <weight> tonnes, and {it does not lie|I asked it twice}. I go nowhere before somebody takes the rest.",
+		"They have weighed us near <place>. <weight> tonnes. I said that I had a big {breakfast|lunch|dinner}. Nobody laughed.",
+		"A policeman near <place> looked at the scale, then at me, then at the scale. <weight> tonnes. {He writes very slowly|He has a nice pen}. We need another truck for the rest.",
 	},
 
 	// Trouble on the road
@@ -71,11 +79,12 @@ var fromTheRoad = map[string][]string{
 	},
 }
 
-// FromTheRoad returns what a driver writes about something that has happened.
-func FromTheRoad(rng *rand.Rand, cause, near string) string {
+// FromTheRoad returns what a driver writes about something that has happened. The
+// weight is what a scale of the police shows, and matters only there.
+func FromTheRoad(rng *rand.Rand, cause, near string, weight float64) string {
 	list := fromTheRoad[cause]
 	if len(list) == 0 {
 		return "Something is wrong here, near " + near + "."
 	}
-	return strings.ReplaceAll(choose(rng, list[rng.IntN(len(list))]), "<place>", near)
+	return strings.NewReplacer("<place>", near, "<weight>", strconv.FormatFloat(weight, 'f', -1, 64)).Replace(choose(rng, list[rng.IntN(len(list))]))
 }

@@ -219,7 +219,7 @@ func TestWaitingEventsDoNotTellThePlan(t *testing.T) {
 // If the server is behind with it, that is worth knowing.
 func TestWaitingEventsKeepSecrets(t *testing.T) {
 	p := newPanel(t)
-	secret := []string{"break_down", "next_trouble"}
+	secret := []string{"break_down", "next_trouble", "next_check", "check_ahead", "weigh_truck"}
 	for _, kind := range secret {
 		if _, err := p.db.Exec(t.Context(), `INSERT INTO game_event (run_at, kind, payload) VALUES ($1, $2, '{}')`, p.game.Now().Add(time.Hour), kind); err != nil {
 			t.Fatal(err)

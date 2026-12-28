@@ -101,3 +101,17 @@ func TestCheckOnTheRoad(t *testing.T) {
 		t.Errorf("a heavy truck: %v, %v, %+v", kinds, end, after)
 	}
 }
+
+func TestChecksAtOnce(t *testing.T) {
+	// 100 places with as much traffic each, and a trip passes 10 of them on 400 km. It
+	// has to meet 0.2 checks, so 2 of the 100 places have one.
+	if got := ChecksAtOnce(400_000, 0.1); math.Abs(got-2) > 1e-9 {
+		t.Errorf("%g checks at once, want 2", got)
+	}
+	if got := ChecksAtOnce(0, 0); got != 1 {
+		t.Errorf("%g checks at once in a world without roads", got)
+	}
+	if few, many := ChecksAtOnce(1, 1), ChecksAtOnce(1e6, 1e-6); few <= 0 || many > 25 {
+		t.Errorf("from %g to %g checks at once", few, many)
+	}
+}

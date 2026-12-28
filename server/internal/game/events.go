@@ -195,6 +195,20 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 				return err
 			}
 			changed, err = g.breakVehicle(ctx, tx, p)
+		case nextCheck:
+			err = g.beginNextCheck(ctx, tx)
+		case checkAhead:
+			var p troublePayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			err = g.comeToCheck(ctx, tx, p)
+		case weighTruck:
+			var p weighPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			changed, err = g.weigh(ctx, tx, p)
 		default:
 			err = fmt.Errorf("unknown event kind %q", kind)
 		}
