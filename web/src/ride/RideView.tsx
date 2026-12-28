@@ -8,6 +8,7 @@ import { brokenText, waitsText } from '../road/causes';
 import { recallLevel } from '../yard/device';
 import type { Outside } from '../yard/outside';
 import type { View } from './camera';
+import { shorter } from './path';
 import type { RideScene, Status } from './scene/RideScene';
 import type { GameCity } from './signs';
 import type { RideStage } from './stages';
@@ -20,6 +21,8 @@ interface Props {
   stages?: readonly RideStage[];
   /** The time of the server in Unix milliseconds, on the same clock as the stages. */
   now?: () => number;
+  /** How much faster the game is than reality. */
+  speed?: number;
   /** Without stages: the driving time that the truck has behind it, in milliseconds of the game. While it stands, it does not grow. */
   driven?: () => number;
   /** The time in the game in milliseconds, which decides about the light. */
@@ -38,11 +41,16 @@ interface Props {
   heights?: string;
   /** The time of the year and the weather, as for the yard. */
   outside?: Outside;
+  /** What the truck does, in the words of the game. Without it, the ride says it itself. */
+  state?: string;
   onClose: () => void;
 }
 
 /** The licence of the heights asks for exactly these words. */
 const heightCredit = '© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved';
+
+/** The scene is large, so a page can load it before it knows the road. */
+export const loadScene = () => import('./scene/RideScene');
 
 /** What a truck does that stands, after its name. */
 function doingText({ kind, cause, isTooHeavy }: RideStage): string {
@@ -72,7 +80,7 @@ export function RideView(props: Props) {
   const scene = useRef<RideScene | null>(null);
   const latest = useRef({ props, view });
   latest.current = { props, view };
-  const { route, vehicle, trailer = null, name, onClose } = props;
+  const { route, vehicle, trailer = null, name, state, onClose } = props;
   // A page may work out the same way again and again.
   const way = JSON.stringify([route.length, route[0], route.at(-1)]);
   const look = JSON.stringify([vehicle, trailer, props.driver?.face, props.driver?.age, props.outside]);
@@ -86,12 +94,12 @@ export function RideView(props: Props) {
       if (!isGone) setShown('picture');
     };
     (async () => {
-      const { RideScene } = await import('./scene/RideScene');
+      const { RideScene } = await loadScene();
       if (isGone) return;
       const { props, view } = latest.current;
       scene.current = await RideScene.open(host.current!, {
         route: props.route, vehicle: props.vehicle, trailer: props.trailer ?? null, driver: props.driver ?? null, cities: props.cities, outside: props.outside, view, isCalm: isCalm(), map: props.map ?? `${location.origin}/tiles/region.pmtiles`, heights: props.heights ?? `${location.origin}/heights`,
-        plan: { ...(props.stages && { stages: () => latest.current.props.stages ?? [] }), ...(props.driven && { driven: () => latest.current.props.driven?.() ?? 0 }) }, now: () => latest.current.props.now?.() ?? Date.now(), gameTime: () => latest.current.props.gameTime(), onStatus: setStatus, onLost: giveUp,
+        plan: { ...(props.stages && { stages: () => latest.current.props.stages ?? [] }), ...(props.driven && { driven: () => latest.current.props.driven?.() ?? 0 }) }, speed: props.speed ?? shorter, now: () => latest.current.props.now?.() ?? Date.now(), gameTime: () => latest.current.props.gameTime(), onStatus: setStatus, onLost: giveUp,
       }, () => isGone);
       scene.current?.setView(latest.current.view);
       if (scene.current) setShown('3d');
@@ -120,12 +128,15 @@ export function RideView(props: Props) {
           <p>{name} is on the road. This device cannot show the ride in 3D.</p>
         </div>
       )}
-      {status && shown === '3d' && (
-        <dl className="ride-facts">
-          <div><dt>{name}</dt><dd>{status.ref && <b>{status.ref}</b>} {status.stop ? doingText(status.stop) : `${status.kmh} km/h`}</dd></div>
-          {next && <div><dt>{next.name}</dt><dd>{next.km} km</dd></div>}
-        </dl>
-      )}
+      <div className="ride-top">
+        {status && shown === '3d' && (
+          <dl className="ride-facts">
+            <div><dt>{name}</dt><dd>{status.ref && <b>{status.ref}</b>} {status.stop && !state ? doingText(status.stop) : `${status.kmh} km/h`}</dd></div>
+            {next && <div><dt>{next.name}</dt><dd>{next.km} km</dd></div>}
+          </dl>
+        )}
+        {state && <p className="ride-state" role="status">{state}</p>}
+      </div>
       <div className="ride-tools">
         {shown === '3d' && <button type="button" className="plain" onClick={() => setView(other)}>View from {other === 'beside' ? 'the side' : 'behind'}</button>}
         <button type="button" className="plain" onClick={onClose}>Close</button>

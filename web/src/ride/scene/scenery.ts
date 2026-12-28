@@ -22,7 +22,7 @@ export const sight = { large: 540, small: 420, slow: 340 };
 /** Samples of the road behind the truck that stay. */
 const behind = 45;
 /** Orders that the worker has at the same time. More would only wait there, and the truck may turn. */
-const mostOrders = 4;
+const mostOrders = 6;
 /** Trees that are closer than this have their better shape. */
 const nearby = 85;
 /** Up to here, one sees small things on the ground. */
@@ -50,6 +50,11 @@ export class Scenery {
   private boards = new Map<string, Board>();
   private todo: (() => void)[] = [];
   private shown = '';
+  /** Up to here, in metres, the land is complete. Behind it, one sees the hills in the distance. */
+  known = 0;
+  private waiting: (() => void)[] = [];
+  /** There is more to order as soon as something has come. */
+  isHungry = true;
   private size: number;
   private lamps = 0;
 
@@ -92,7 +97,13 @@ export class Scenery {
     this.worker.postMessage(order);
   }
 
+  /** Until something new has come. A page in the background may look at its clock only once a second, but messages always come at once. */
+  news(): Promise<void> {
+    return new Promise((done) => { this.waiting.push(done); setTimeout(done, 1000); });
+  }
+
   private take(answer: Answer): void {
+    for (const done of this.waiting.splice(0)) done();
     if (answer.did === 'square') {
       this.orders.delete(answer.key);
       this.squares.set(answer.key, answer.piece);
@@ -139,7 +150,7 @@ export class Scenery {
     const piece = this.roadAt(at);
     if (!piece) return null;
     const k = Math.max(0, Math.round(at)) % pieceLength;
-    return { road: { right: rightOf(piece.kind), isWide: isWide(piece.kind) }, isFree: piece.room[k] === 1 };
+    return { road: { right: rightOf(piece.kind), isWide: isWide(piece.kind) }, isFree: piece.room[k] === 1, isTunnel: piece.tunnel[k] === 1 };
   }
 
   /** Clears the land where something else is paved. */
@@ -167,7 +178,7 @@ export class Scenery {
   }
 
   /** Orders what will be needed next, forgets what is far away, and tells whether everything close to the truck is there. */
-  order(at: number, truck: Spot): boolean {
+  order(at: number, truck: Spot, needs = 330, road = needs): boolean {
     const wanted: { key: string; far: number; order: Order }[] = [];
     const [from, to] = [Math.floor((at - behind) / pieceLength), Math.floor((at + this.reach / step) / pieceLength)];
     for (let number = Math.max(0, from); number <= Math.min(to, Math.ceil((this.path.count - 1) / pieceLength) - 1); number++) {
@@ -186,8 +197,13 @@ export class Scenery {
       }
     }
     const far = `${Math.round(truck.x / farStep / 4) * 4} ${Math.round(truck.z / farStep / 4) * 4}`;
-    if (far !== this.farKey) wanted.push({ key: 'far', far: 100, order: { do: 'far', key: far } });
+    if (far !== this.farKey) wanted.push({ key: 'far', far: 30, order: { do: 'far', key: far } });
     wanted.sort((a, b) => a.far - b.far);
+    // The hills in the distance begin before the first square that is missing.
+    let missing = Infinity;
+    for (const { key } of wanted) if (key !== 'far' && !key.startsWith('road')) missing = Math.min(missing, this.distanceTo(key, truck));
+    this.known = missing / 0.72;
+    this.isHungry = wanted.length > this.orders.size;
     const now = performance.now();
     for (const { key, order } of wanted) {
       if (this.orders.size >= mostOrders) break;
@@ -197,7 +213,7 @@ export class Scenery {
     }
     for (const key of this.squares.keys()) if (this.distanceTo(key, truck) > this.reach + 150) this.squares.delete(key);
     for (const number of this.roads.keys()) if (number < from - 2 || number > to + 4) this.roads.delete(number);
-    return !wanted.some(({ key, far }) => far < 330 && !this.failed.has(key));
+    return !wanted.some(({ key, far }) => far < (key.startsWith('road') ? road : needs) && !this.failed.has(key));
   }
 
   /** Fills the batches with what the camera can see now, some of them in each picture. */

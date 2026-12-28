@@ -135,7 +135,7 @@ export class StopScene {
         const pose = poses[index]!;
         if (pose.size < 0.02) return [];
         const spot = this.place(pose.ahead, pose.side);
-        return [spot.x - this.base.x, spot.y + 0.03, spot.z - this.base.z, spot.turn + (pose.turn * Math.PI) / 180, pose.size, pose.size, pose.size, (mover.order * 0.37 + mover.ahead * 0.013) % 1];
+        return [spot.x - this.base.x, spot.y + 0.03 + (pose.up ?? 0), spot.z - this.base.z, spot.turn + (pose.turn * Math.PI) / 180, pose.size, pose.tall ?? pose.size, pose.size, (mover.order * 0.37 + mover.ahead * 0.013) % 1];
       });
       crowd.fill([{ x: 0, z: 0, list: new Float32Array(list) }], { x: 0, z: 0 });
       crowd.base = this.base;

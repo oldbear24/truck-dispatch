@@ -11,14 +11,14 @@ export const propNames = [
   'barrier', 'cone', 'triangle', 'mast', 'lampPost', 'parkSign', 'checkSign', 'worksSign',
   'worker', 'officer', 'mechanic', 'flagman', 'camera', 'crew', 'marcher', 'marcherSign',
   'kiosk', 'bench', 'scaleHouse', 'scale', 'ramp', 'hopper', 'gantry', 'pallets', 'heap',
-  'tree', 'boxes', 'sheep', 'cow', 'fountain', 'pit', 'spotlight',
+  'tree', 'boxes', 'sheep', 'cow', 'fountain', 'puddle', 'pit', 'spotlight', 'trolley', 'rope', 'container', 'grain',
 ] as const;
 export type PropName = (typeof propNames)[number];
 
 export interface Placed { prop: PropName; ahead: number; side: number; /** Degrees to the left. At 0 it looks along the road. */ turn: number }
 
-/** Something that moves: it drives off when the road is free, comes to help, steps aside, or goes to and fro. */
-export interface Mover extends Placed { way: 'queue' | 'help' | 'mechanic' | 'aside' | 'load' | 'sway'; /** Counted from the front, or a number that makes it differ. */ order: number }
+/** Something that moves: it drives off when the road is free, comes from behind and waits, comes to help, steps aside, or works. */
+export interface Mover extends Placed { way: 'queue' | 'behind' | 'help' | 'mechanic' | 'aside' | 'load' | 'sway' | 'trolley' | 'rope' | 'container' | 'pour' | 'spray'; /** Counted from the front, or a number that makes it differ. */ order: number }
 
 /** A lamp that flashes. */
 export interface Flash { ahead: number; side: number; up: number; colour: 'blue' | 'orange' | 'fire'; /** From 0 to 1, when it flashes. */ phase: number; /** The mover on which it is, by its number in the list. */ on?: number }
@@ -51,16 +51,30 @@ const plain = (): Layout => ({ isWide: true, aside: straight, pad: null, props: 
 
 export interface Road { /** Edge of the asphalt on the right. */ right: number; /** Whether there is a second lane on the left for the same direction. */ isWide: boolean }
 
-/** What belongs to a stage. `seed` makes two rest areas differ. */
-export function layoutOf(stage: RideStage, road: Road, trailer: string | null, seed: number): Layout {
+/** What belongs to a stage. `seed` makes two rest areas differ. On a long bridge there is no room beside the road. */
+export function layoutOf(stage: RideStage, road: Road, trailer: string | null, seed: number, hasRoom = true): Layout {
+  if (!hasRoom) return onTheRoad(stage, road);
   switch (stage.kind) {
     case 'break': case 'rest': return restArea(stage.kind, seed);
     case 'check': return weighStation(stage);
     case 'repair': return breakdown(stage, road);
     case 'loading': case 'unloading': return atRamp(stage.kind, trailer);
-    case 'trouble': return trouble(stage.cause ?? 'jam', road, seed);
+    case 'trouble': {
+      const layout = trouble(stage.cause ?? 'jam', road, seed);
+      return { ...layout, movers: [...layout.movers, ...behind(road.isWide, seed)] };
+    }
     default: return plain();
   }
+}
+
+/** Without room for a car park, the truck stands at the edge of the road. */
+function onTheRoad(stage: RideStage, { right, isWide }: Road): Layout {
+  if (stage.kind === 'driving') return plain();
+  const side = isWide ? 3.1 : Math.max(0, right - 1.3);
+  if (stage.kind === 'repair') { const layout = breakdown(stage, { right, isWide }); return { ...layout, pad: null }; }
+  const layout: Layout = { ...plain(), aside: { side, enter: [-62, -14], leave: [22, 80] }, hasWarning: true, look: 'help' };
+  if (stage.kind !== 'check') return layout;
+  return { ...layout, props: [{ prop: 'police', ahead: 15, side: side + 0.2, turn: 0 }, { prop: 'officer', ahead: 7.4, side: side - 0.8, turn: 180 }], flashes: blueLights(15, side + 0.2, 1.62, 0) };
 }
 
 /** A lane on the asphalt beside the road. */
@@ -117,9 +131,10 @@ function atRamp(kind: 'loading' | 'unloading', trailer: string | null): Layout {
   const base: Layout = { ...plain(), look: trailer === 'tipper' || trailer === 'container' ? 'around' : 'ramp', aside: parkedAt(9), pad: { width: 25, from: -40, to: 38 }, driver: 'beside', props: [{ prop: 'lampPost', ahead: 16, side: 21, turn: 0 }] };
   const add = (props: Placed[], movers: Mover[] = []): Layout => ({ ...base, props: [...base.props, ...props], movers });
   if (trailer === 'tipper') {
-    return add(kind === 'loading' ? [{ prop: 'hopper', ahead: -3, side: 9, turn: 0 }, { prop: 'heap', ahead: -22, side: 17, turn: 0 }] : [{ prop: 'heap', ahead: -13.5, side: 9, turn: 0 }, { prop: 'heap', ahead: -8, side: 18, turn: 40 }, { prop: 'digger', ahead: 6, side: 18, turn: 110 }]);
+    return add(kind === 'loading' ? [{ prop: 'hopper', ahead: -3, side: 9, turn: 0 }, { prop: 'heap', ahead: -22, side: 17, turn: 0 }] : [{ prop: 'heap', ahead: -13.5, side: 9, turn: 0 }, { prop: 'heap', ahead: -8, side: 18, turn: 40 }],
+      kind === 'loading' ? [{ prop: 'grain', ahead: -3, side: 9, turn: 0, way: 'pour', order: 0 }] : [{ prop: 'digger', ahead: 3, side: 18.5, turn: 140, way: 'sway', order: 4 }]);
   }
-  if (trailer === 'container') return add([{ prop: 'gantry', ahead: -3, side: 12.5, turn: 0 }]);
+  if (trailer === 'container') return add([{ prop: 'gantry', ahead: -3, side: 12.5, turn: 0 }], (['trolley', 'rope', 'container'] as const).map((prop) => ({ prop, ahead: -3, side: 12.5, turn: 0, way: prop, order: 0 })));
   return add([{ prop: 'ramp', ahead: -2, side: 20.5, turn: 0 }, { prop: 'pallets', ahead: -14, side: 15, turn: 0 }], [{ prop: 'forklift', ahead: -3, side: 14, turn: 90, way: 'load', order: kind === 'loading' ? 1 : -1 }]);
 }
 
@@ -139,6 +154,19 @@ function queue(count: number, isWide: boolean, seed: number): { movers: Mover[];
     long = Math.max(long, ahead);
   }
   return { movers, long };
+}
+
+/** Whoever comes later waits behind the truck. The first ones are cars, over which one can see. */
+function behind(isWide: boolean, seed: number): Mover[] {
+  return (isWide ? [0, -3.75] : [0]).flatMap((side, lane) => {
+    let ahead = lane ? -6 : -8.8;
+    return Array.from({ length: isWide ? 4 : 5 }, (_, i): Mover => {
+      const isLorry = i > 2 && chance(seed + i, lane, 131) > 0.4;
+      const half = isLorry ? 7.8 : 2.2;
+      ahead -= 2 * half + 1.8 + 2 * chance(seed + i, lane, 132);
+      return { prop: isLorry ? 'lorryGreen' : 'car', ahead: ahead + half, side: side + 0.3 * (chance(seed + i, lane, 133) - 0.5), turn: 0, way: 'behind', order: i * 2 + lane };
+    });
+  });
 }
 
 /** Somebody who holds everybody back, and lets them go in the end. */
@@ -165,7 +193,7 @@ function trouble(cause: string, { right, isWide }: Road, seed: number): Layout {
     case 'lost_load': return add([...cones, ...spread('boxes', [[from + 9, 0.4], [from + 15, 1.6, 50], [from + 21, -0.4, 120]]), ...spread('lorryBlue', [[from + 36, right - 0.6]]), ...spread('worker', [[from + 12, 2.6, 80], [from + 18, 1.6, 200]])]);
     case 'fallen_tree': return add([...cones, ...spread('tree', [[from + 14, 2.4, 78]]), ...spread('worker', [[from + 11, -0.4, 10], [from + 18, 1.2, 190]]), ...spread('serviceNew', [[from + 26, 1.2]])]);
     case 'animals': return { ...base, props: spread('lorryGreen', [[from + 46, right + 3.4]]), movers: [...movers, ...Array.from({ length: 11 }, (_, i): Mover => ({ prop: i % 4 === 3 ? 'cow' : 'sheep', ahead: from - 2 + (i % 4) * 4.4 + 2 * chance(seed, i, 120), side: -4 + 7.5 * chance(seed, i, 121), turn: 360 * chance(seed, i, 122), way: 'aside', order: i }))], aside: straight };
-    case 'burst_pipe': return add([...cones, ...spread('fountain', [[from + 13, 0.8]]), ...spread('pit', [[from + 13, 0.8]]), ...spread('barrier', [[from + 6, 0.6, 90], [from + 21, 0.6, 90]]), ...spread('serviceOld', [[from + 29, 0.8]]), ...spread('worker', [[from + 17, 2.2, 120], [from + 9, 2.4, 40]])]);
+    case 'burst_pipe': return add([...cones, ...spread('puddle', [[from + 13, 0.8]]), ...spread('pit', [[from + 13, 0.8]]), ...spread('barrier', [[from + 6, 0.6, 90], [from + 21, 0.6, 90]]), ...spread('serviceOld', [[from + 29, 0.8]]), ...spread('worker', [[from + 17, 2.2, 120], [from + 9, 2.4, 40]])], [{ prop: 'fountain', ahead: from + 13, side: 0.8, turn: 0, way: 'spray', order: 0 }]);
     case 'bridge_joint': return add([...cones, ...spread('pit', [[from + 14, 0.4]]), ...spread('barrier', [[from + 5, 0.4, 90], [from + 23, 0.4, 90]]), ...spread('worker', [[from + 11.6, 1.2, 0], [from + 16.8, -0.4, 180]]), ...spread('serviceNew', [[from + 30, 0.6]])]);
     case 'demonstration': return { ...base, props: [], aside: straight, flashes: lights(0, 0, 1.62).map((flash) => ({ ...flash, on: movers.length })), movers: [...movers, { prop: 'police', ahead: from + 30, side: 0.6, turn: 0, way: 'queue', order: 1 }, ...Array.from({ length: 18 }, (_, i): Mover => ({ prop: i % 3 ? 'marcher' : 'marcherSign', ahead: from + (i % 6) * 2.6 + chance(seed, i, 123), side: -5 + Math.floor(i / 6) * 3.4 + chance(seed, i, 124), turn: 180, way: 'aside', order: i }))] };
     case 'film_team': return add([...cones, ...spread('camera', [[from + 9, 1.4, 20]]), ...spread('spotlight', [[from + 7, 3.4, 10], [from + 22, 3.2, 170]]), ...spread('crew', [[from + 8.2, 2.4, 10], [from + 8, 0.4, 0], [from + 6.4, 2.9, 30]]), ...spread('car', [[from + 17, 0.8, 32]]), ...spread('marcher', [[from + 14, 0, 160], [from + 14.6, 1.6, 200]]), ...spread('lorry', [[from + 40, right - 0.6]])]);
@@ -198,12 +226,26 @@ export interface Clock {
   help: number;
   /** Until the end of the stage. */
   rest: number;
+  /** Metres that the truck has gone since the stop. */
+  gone: number;
 }
 
 const ease = (t: number) => { const v = Math.max(0, Math.min(1, t)); return v * v * (3 - 2 * v); };
 
+/** The work of a crane: it takes a container from the stack to the ground beside it, and back. */
+function craneAt(now: number): { across: number; up: number } {
+  const t = (now / 15) % 2;
+  const [part, isBack] = [t % 1, t >= 1];
+  const [from, to] = isBack ? [[0.2, 0], [5.4, 2.5]] as const : [[5.4, 2.5], [0.2, 0]] as const;
+  const way = ease((part - 0.34) / 0.36);
+  const high = 5.4;
+  return { across: from[0] + (to[0] - from[0]) * way, up: part < 0.5 ? from[1] + (high - from[1]) * ease((part - 0.08) / 0.26) : to[1] + (high - to[1]) * (1 - ease((part - 0.7) / 0.24)) };
+}
+
+export interface MoverPose { ahead: number; side: number; turn: number; size: number; /** Metres above the ground, and how much taller it is than its shape. */ up?: number; tall?: number }
+
 /** Where something is that moves, and how large: it grows from nothing when it appears. */
-export function moverAt({ way, order, ahead, side, turn }: Mover, { since, left, help, rest }: Clock, now: number, count: number): { ahead: number; side: number; turn: number; size: number } {
+export function moverAt({ way, order, ahead, side, turn }: Mover, { since, left, help, rest, gone: driven }: Clock, now: number, count: number): MoverPose {
   switch (way) {
     case 'queue': {
       // The first one drives off first.
@@ -211,13 +253,28 @@ export function moverAt({ way, order, ahead, side, turn }: Mover, { since, left,
       const gone = t < 9 ? 1.25 * t * t : 101 + 22.5 * (t - 9);
       return { ahead: ahead + gone, side, turn, size: gone > 420 ? 0 : 1 };
     }
+    case 'behind': {
+      // They come one after the other, and stay a little behind when the truck goes on.
+      const t = Math.max(0, Math.min(1, (since - 1 - order * 1.7) / 6));
+      const back = 130 * (1 - t) ** 2;
+      return { ahead: ahead - back + 0.6 * Math.max(0, driven - 4 - order * 2), side, turn, size: since < 0 || t === 0 ? 0 : 1 };
+    }
+    case 'trolley': return { ahead, side: side + craneAt(now).across, turn, size: 1 };
+    case 'container': return { ahead, side: side + craneAt(now).across, turn, size: 1, up: craneAt(now).up };
+    case 'rope': { const { across, up } = craneAt(now); return { ahead, side: side + across, turn, size: 1, up: up + 2.5, tall: 9.9 - up - 2.5 }; }
+    case 'pour': {
+      // It stops from time to time, as when somebody looks how full the trailer is.
+      const t = now % 14;
+      return { ahead: ahead + 1.2 * Math.sin(now * 0.4), side, turn: now * 90, size: since < 3 || left !== null ? 0 : ease(t / 0.5) * ease((10 - t) / 0.7) * (0.92 + 0.08 * Math.sin(now * 17)), tall: 1 };
+    }
+    case 'spray': return { ahead, side, turn: now * 40, size: 1, tall: 0.86 + 0.1 * Math.sin(now * 2.3) + 0.05 * Math.sin(now * 9.1) };
     case 'help': {
-      // It comes from behind on the lane, and is gone some seconds before the truck goes on.
+      // It comes from behind on the lane, turns in only in front of the truck, and is gone some seconds before the truck goes on.
       const coming = Math.max(0, Math.min(1, help / 11));
       const going = Math.max(0, 9 - rest);
       const back = coming * coming * 170;
       const on = going > 0 ? 1.4 * going * going : 0;
-      return { ahead: ahead - back + on, side: side - 3.4 * ease((back - 24) / 40) - 3.2 * ease((on - 6) / 24), turn, size: help > 11 || on > 300 || left !== null ? 0 : 1 };
+      return { ahead: ahead - back + on, side: side - 3.4 * ease(back / 7.5) - 3.2 * ease((on - 6) / 24), turn, size: help > 11 || on > 300 || left !== null ? 0 : 1 };
     }
     case 'mechanic': return { ahead, side, turn: turn + 8 * Math.sin(now * 1.3), size: ease((-help - 1) / 0.8) * ease((rest - 9.5) / 0.8) };
     case 'aside': {
@@ -233,7 +290,7 @@ export function moverAt({ way, order, ahead, side, turn }: Mover, { since, left,
       const near = t < 0.4 ? ease(t / 0.4) : t < 0.5 ? 1 : t < 0.9 ? 1 - ease((t - 0.5) / 0.4) : 0;
       return { ahead: ahead + 1.6 * Math.sin(Math.floor(Math.max(0, since) / 9) * 2.1), side: side - 2.6 * near + 1, turn, size: 1 };
     }
-    case 'sway': return { ahead, side, turn: turn + 6 * Math.sin(now + order), size: 1 };
+    case 'sway': return { ahead, side, turn: turn + 28 * Math.sin(now * 0.45 + order), size: 1 };
   }
 }
 

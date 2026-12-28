@@ -59,19 +59,63 @@ describe('the way of a truck that stops', () => {
     expect(film.every((f) => f.isStanding)).toBe(true);
   });
 
-  it('brakes also for a breakdown that nobody knew of', () => {
-    let stages: RideStage[] = [{ ...plan()[0]!, endsAt: start + 400_000, to: 10 * minute + 1_600_000 }];
-    const course = new Course(path, { stages: () => stages }, () => open, null);
-    let last = course.advance(start, 0);
-    for (let i = 1; i < 30 * 70; i++) {
-      const now = start + (i * 1000) / 30;
-      if (i === 1200) stages = plan({ kind: 'repair', cause: 'belt', helpAt: null });
-      const next = course.advance(now, 1 / 30);
-      expect(last.speed - next.speed).toBeLessThan(0.2);
+  /** A breakdown after 40 seconds, in a world that is `pace` times as fast as usual. */
+  function breakDown(pace: number, groundAt: (at: number) => Ground | null = () => open) {
+    const [first, second] = plan({ kind: 'repair', cause: 'belt', helpAt: null }) as [RideStage, RideStage];
+    const from = first.from;
+    const until = from + 160_000 * pace;
+    let stages: RideStage[] = [{ ...first, endsAt: start + 80_000, to: from + 320_000 * pace }];
+    const course = new Course(path, { stages: () => stages }, groundAt, null, pace);
+    course.advance(start + 8000, 0);
+    let last = { at: course.motion!.at, side: 0, speed: course.motion!.speed };
+    let [stood, cutAt]: (number | null)[] = [null, null];
+    for (let i = 1; i < 30 * 50; i++) {
+      const seconds = 8 + i / 30;
+      if (seconds > 40) stages = [{ ...first, to: until }, { ...second, from: until, to: until }];
+      const { at, speed } = course.advance(start + seconds * 1000, 1 / 30);
+      const next = { at, speed, side: course.sideAt(at) };
+      if (course.needsCut) {
+        cutAt ??= seconds - 40;
+        course.cut();
+      } else if (cutAt === null) {
+        expect(Math.abs(next.speed - last.speed)).toBeLessThan(0.45 * pace);
+        expect(Math.abs(next.side - last.side)).toBeLessThan(0.15 * Math.max(0.5, pace));
+      }
+      if (course.isStanding) stood ??= seconds - 40;
       last = next;
     }
+    return { stood, cutAt, side: last.side, speed: last.speed };
+  }
+
+  it('brakes also for a breakdown that nobody knew of, and stands after some seconds in a fast world, too', () => {
+    for (const pace of [0.25, 1, 3]) {
+      const { stood, cutAt, side } = breakDown(pace);
+      expect(cutAt).toBeNull();
+      expect(stood).toBeLessThan(8);
+      expect(side).toBeCloseTo(3.1);
+    }
+  });
+
+  it('is put to its place when it breaks down in a long tunnel', () => {
+    const at = breakDown(1).stood!;
+    const { cutAt, stood } = breakDown(1, (i) => ({ ...open, isFree: i > 1230, isTunnel: i <= 1230 }));
+    // There is a hard shoulder on a bridge.
+    expect(breakDown(1, () => ({ ...open, isFree: false })).cutAt).toBeNull();
+    expect(cutAt).toBeLessThan(0.5);
+    expect(stood).toBeLessThan(at);
+  });
+
+  it('stands in time when it knows of the stop', () => {
+    const { film } = ride({ stages: () => plan() }, 60);
+    const standing = film.find((f) => f.isStanding)!;
+    expect(Math.abs(standing.now - (start + 40_000))).toBeLessThan(8000);
+  });
+
+  it('stands at the edge of a bridge that never ends, without a car park', () => {
+    const { course } = ride({ stages: () => plan() }, 60, () => ({ ...open, isFree: false }));
     expect(course.isStanding).toBe(true);
-    expect(course.sideAt(last.at)).toBeCloseTo(3.1);
+    expect(course.stop!.layout.pad).toBeNull();
+    expect(course.sideAt(course.motion!.at)).toBeCloseTo(3.1);
   });
 
   it('does not stop for a break on a bridge', () => {
@@ -149,6 +193,30 @@ describe('what stands at the road', () => {
     }
   });
 
+  it('fills the road behind the truck after it has stopped, and none of them drives into it', () => {
+    const { movers } = layoutOf(stage('trouble', 'jam'), open.road, null, 1);
+    const later = movers.filter((m) => m.way === 'behind');
+    const at = (since: number, gone = 0) => later.map((m) => moverAt(m, { since, left: gone ? 5 : null, help: Infinity, rest: 9, gone }, 0, 11));
+    expect(at(-1).every((m) => m.size === 0)).toBe(true);
+    expect(at(60).every((m, i) => m.size === 1 && m.ahead === later[i]!.ahead)).toBe(true);
+    for (let since = 0; since < 30; since += 0.5) for (const [i, m] of at(since).entries()) if (later[i]!.side > -1) expect(m.ahead).toBeLessThan(-9);
+    for (const gone of [5, 20, 100]) at(60, gone).forEach((m, i) => expect(m.ahead).toBeLessThan(later[i]!.ahead + gone));
+  });
+
+  it('has a crane that never drops or drags a container', () => {
+    const { movers } = layoutOf(stage('loading'), open.road, 'container', 1);
+    const box = movers.find((m) => m.prop === 'container')!;
+    const clock = { since: 9, left: null, help: Infinity, rest: 99, gone: 0 };
+    let last = moverAt(box, clock, 0, 0);
+    for (let t = 0.05; t < 60; t += 0.05) {
+      const next = moverAt(box, clock, t, 0);
+      expect(Math.hypot(next.side - last.side, next.up! - last.up!)).toBeLessThan(0.2);
+      // It only goes to the side when it hangs higher than the lower container of the stack.
+      if (Math.abs(next.side - last.side) > 0.002) expect(next.up).toBeGreaterThan(2.5);
+      last = next;
+    }
+  });
+
   it('leads everybody around what lies on the road', () => {
     for (const cause of causes.slice(1)) {
       const layout = layoutOf(stage('trouble', cause), open.road, null, 1);
@@ -169,13 +237,15 @@ describe('what stands at the road', () => {
 
   it('lets a queue drive off from the front, and the service truck come from behind', () => {
     const { movers } = layoutOf(stage('trouble', 'jam'), open.road, null, 1);
-    const [first, last] = [movers.findLast((m) => m.side > -1)!, movers[0]!];
-    const clock = { since: 50, left: 1.5, help: Infinity, rest: -1.5 };
+    const [first, last] = [movers.findLast((m) => m.side > -1 && m.way === 'queue')!, movers[0]!];
+    const clock = { since: 50, left: 1.5, help: Infinity, rest: -1.5, gone: 0 };
     expect(moverAt(first, clock, 0, 11).ahead).toBeGreaterThan(first.ahead);
     expect(moverAt(last, clock, 0, 11).ahead).toBe(last.ahead);
     const help = layoutOf({ ...stage('repair'), helpAt: 0 }, open.road, null, 1).movers[0]!;
-    const at = (help_: number) => moverAt(help, { since: 9, left: null, help: help_, rest: 99 }, 0, 0);
+    const at = (help_: number) => moverAt(help, { since: 9, left: null, help: help_, rest: 99, gone: 0 }, 0, 0);
     expect(at(20).size).toBe(0);
+    // It passes the truck, and not through it.
+    for (let h = 11; h > 0; h -= 0.05) if (Math.abs(at(h).ahead + 1) < 9.5) expect(help.side - at(h).side).toBeGreaterThan(2.9);
     expect(at(6).ahead).toBeLessThan(at(1).ahead);
     expect(at(-1)).toMatchObject({ ahead: help.ahead, side: help.side, size: 1 });
   });

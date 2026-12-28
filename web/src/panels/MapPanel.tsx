@@ -199,7 +199,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
         </aside>
       )}
       {isRide && (
-        <Ride truck={truck} isMine={truck.companyId === companyId} crew={crew} cities={cities} almanac={almanac} season={season} gameTimeAt={gameTimeAt} now={now} tick={tick} onClose={() => leave()} />
+        <Ride truck={truck} isMine={truck.companyId === companyId} crew={crew} cities={cities} almanac={almanac} season={season} speed={speed} gameTimeAt={gameTimeAt} now={now} tick={tick} onClose={() => leave()} />
       )}
     </section>
   );

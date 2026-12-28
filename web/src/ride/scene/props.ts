@@ -150,11 +150,16 @@ function parts(name: PropName): Part[] {
     // It lets coal or sand fall into a trailer from above.
     case 'hopper': return [...[-3.4, 3.4].flatMap((x) => [2.6, -2.6].map((z): Part => [box(0.4, 7, 0.4, [x, 0, z]), '#5d6b75'])), [box(7.6, 0.4, 5.8, [0, 6.6, 0]), '#5d6b75'], [tapered(2.4, 6.4, 1.9, 1.6, 4.8, [0, 4.75, 0]), steel], [box(6.6, 2.4, 5, [0, 6.8, 0]), steel], [box(1.4, 0.6, 1.2, [0, 4.2, 0]), dark], [box(1, 0.9, 13, [0, 0, 0]).rotateX(0.62).translate(0, 5.2, 7.6), '#7d8b97']];
     case 'heap': return [[new ConeGeometry(3.4, 2.4, 9).translate(0, 1.2, 0), '#8b8780'], [new ConeGeometry(2, 1.5, 7).translate(2.2, 0.75, 1), '#7b7770']];
-    // A crane over the lanes, with a container on its hook
-    case 'gantry': return [...[-5, 5].flatMap((x) => [-6.4, 7.6].map((z): Part => [box(0.6, 9.4, 0.6, [x, 0, z]), '#c9402f'])), ...[-5, 5].map((x): Part => [box(0.7, 0.9, 15, [x, 9.2, 0.6]), '#c9402f']), ...[-6.4, 7.6].map((z): Part => [box(10.6, 0.6, 0.5, [0, 9.2, z]), '#c9402f']), [box(9.4, 0.7, 2.4, [0, 9.9, 4.2]), dark], [box(12.2, 2.5, 2.44, [0, 4.6, 4.2]), '#2f6fb8'], ...[-4, 4].map((x): Part => [box(0.06, 2.8, 0.06, [x, 7.1, 4.2]), dark]), [box(12.2, 2.5, 2.44, [0, 0, 5.4]), '#d98a1f']];
+    // A crane over the lanes. What moves on it are the next three.
+    case 'gantry': return [...[-5, 5].flatMap((x) => [-6.4, 7.6].map((z): Part => [box(0.6, 9.4, 0.6, [x, 0, z]), '#c9402f'])), ...[-5, 5].map((x): Part => [box(0.7, 0.9, 15, [x, 9.2, 0.6]), '#c9402f']), ...[-6.4, 7.6].map((z): Part => [box(10.6, 0.6, 0.5, [0, 9.2, z]), '#c9402f']), [box(12.2, 2.5, 2.44, [0, 0, 5.4]), '#d98a1f']];
+    case 'trolley': return [[box(9.6, 0.7, 2.4, [0, 9.9, 0]), dark]];
+    case 'rope': return [-4, 4].map((x): Part => [box(0.07, 1, 0.07, [x, 0, 0]), dark]);
+    case 'container': return [[box(12.2, 2.5, 2.44, [0, 0, 0]), '#2f6fb8']];
+    case 'grain': return [[new CylinderGeometry(0.16, 0.34, 2.7, 6).translate(0, 2.95, 0), '#d3b36a']];
     case 'boxes': return Array.from({ length: 6 }, (_, i): Part => [box(0.7 + 0.3 * chance(i, 3), 0.55 + 0.2 * chance(i, 4), 0.7, [0, 0, 0]).rotateY(i * 1.3).translate((chance(i, 1) - 0.5) * 3.6, i === 5 ? 0.5 : 0, (chance(i, 2) - 0.5) * 2), ['#c9a877', '#b8935f', '#d8bc8c'][i % 3]!]);
     case 'tree': return [[new CylinderGeometry(0.16, 0.34, 8, 7).rotateZ(-Math.PI / 2).translate(0, 0.42, 0), '#6b4a30'], ...([[4.4, 0.9, 0, 3], [5.6, 1, 1.1, 2.4], [5.7, 0.8, -1.2, 2.5], [6.9, 0.8, 0.1, 2.1]] as const).map(([x, y, z, size], i): Part => [ball(size, size * 0.72, size, [x, y, z]), ['#4c8a52', '#5f9a4c', '#74a84f'][i % 3]!]), [new CylinderGeometry(0.9, 0.5, 0.5, 7).rotateZ(-Math.PI / 2).translate(-4.1, 0.55, 0), '#5a4032']];
-    case 'fountain': return [[new ConeGeometry(0.9, 4.2, 8, 1, true).rotateX(Math.PI).translate(0, 2.1, 0), '#9cc7e4'], [new SphereGeometry(0.95, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.6, 1).translate(0, 4.1, 0), '#d5e9f5'], [new CylinderGeometry(4.6, 4.6, 0.04, 14).scale(1, 1, 0.55).translate(0, 0.02, 0), '#5d8fb3']];
+    case 'fountain': return [[new ConeGeometry(0.9, 4.2, 8, 1, true).rotateX(Math.PI).translate(0, 2.1, 0), '#9cc7e4'], [new SphereGeometry(0.95, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.6, 1).translate(0, 4.1, 0), '#d5e9f5']];
+    case 'puddle': return [[new CylinderGeometry(4.6, 4.6, 0.04, 14).scale(1, 1, 0.55).translate(0, 0.02, 0), '#5d8fb3']];
     case 'pit': return [[box(3.6, 0.05, 1.8, [0, 0, 0]), '#3a332c'], [new ConeGeometry(0.9, 0.7, 7).translate(-0.4, 0.35, 1.5), '#7d6550'], [box(3.9, 0.07, 0.12, [0, 0, 0.95]), '#c9c5ba'], [box(3.9, 0.07, 0.12, [0, 0, -0.95]), '#c9c5ba']];
     case 'sheep': return sheep();
     case 'cow': return cow();

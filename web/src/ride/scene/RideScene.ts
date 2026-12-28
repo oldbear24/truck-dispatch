@@ -3,14 +3,13 @@ import type { RoutePoint } from '../../api';
 import type { Vehicle } from '../../garage/catalogue/vehicles';
 import { createReflections } from '../../garage/view/Stage';
 import { sharpness } from '../../yard/device';
-import { idle } from '../../yard/idle';
 import { hourOf } from '../../yard/light';
 import { lightFor, type Outside, weatherOf } from '../../yard/outside';
 import { createSky } from '../../yard/scene/sky';
 import { between, type Eye, type Look, moved, placeOf, type Pose, poseAt, poseFor, poseInTunnel, type View } from '../camera';
 import { Course, type Plan } from '../course';
 import { coloursFor } from '../looks';
-import { createPath, type Path, realAt, type Spot, spotAt, step } from '../path';
+import { createPath, type Path, realAt, shorter, type Spot, spotAt, step } from '../path';
 import { type GameCity, landmarksOf, rowsAt, type Sign, stagesOf, type Stage } from '../signs';
 import { carsAt, isBetween } from '../traffic';
 import { Crowd, Glow, type Origin } from './batches';
@@ -28,6 +27,8 @@ export interface Status { /** The stage while the truck stands, or null while it
 export interface Options {
   route: readonly RoutePoint[];
   plan: Plan;
+  /** How much faster the game is than reality. */
+  speed: number;
   /** The real time in milliseconds, on the clock of the plan. */
   now: () => number;
   /** The time in the game in milliseconds, for the light. */
@@ -52,6 +53,8 @@ export interface Options {
 const [longestStart, swing, pause] = [9000, 1400, 8000];
 /** More pictures per second only cost power. */
 const shortest = 1000 / 62;
+/** Milliseconds in which the picture gets dark. */
+const darkens = 380;
 /** A device that needs longer for a picture gets a simpler one. */
 const tooLong = 36;
 
@@ -92,6 +95,10 @@ export class RideScene {
   private version = 0;
   private walker: Walker | null = null;
   private lastPlace = 0;
+  /** When the picture has got dark, to put the truck somewhere else. */
+  private darkAt: number | null = null;
+  /** Up to here, in metres, one sees trees and houses. */
+  private visible = 0;
   /** From 0 to 1: how much the view looks at a stop, how much it sways, how much of the lamps of the truck is on, and how dark it is. */
   private focus = 0;
   private look: Look = 'around';
@@ -104,11 +111,12 @@ export class RideScene {
     try {
       ride.renderer.domElement.addEventListener('webglcontextlost', options.onLost);
       ride.resize(host.clientWidth, host.clientHeight);
-      await document.fonts.load('640 20px "Sofia Sans Semi Condensed Variable"', 'Úž').catch(() => {});
+      // The land is made in the worker, and meanwhile the graphics card gets ready.
+      ride.prepare();
+      const others = [document.fonts.load('640 20px "Sofia Sans Semi Condensed Variable"', 'Úž').catch(() => {}), ride.renderer.compileAsync(ride.scene, ride.camera)];
       const start = performance.now();
-      while (!ride.prepare() && performance.now() - start < longestStart && !isGone()) await new Promise((done) => setTimeout(done, 40));
-      await idle(200);
-      if (!isGone()) await ride.renderer.compileAsync(ride.scene, ride.camera);
+      while (!ride.prepare() && performance.now() - start < longestStart && !isGone()) await ride.scenery.news();
+      await Promise.all(others);
     } catch (e) {
       ride.dispose();
       throw e;
@@ -118,6 +126,8 @@ export class RideScene {
       return null;
     }
     host.append(ride.renderer.domElement);
+    // The truck has gone on in the meantime.
+    ride.course.motion = null;
     ride.go();
     return ride;
   }
@@ -133,7 +143,7 @@ export class RideScene {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFShadowMap;
     this.scenery = new Scenery(this.path, this.stages, landmarksOf(this.path, cities), map, heights, materials, outside?.season, reach, lampColours.head);
-    this.course = new Course(this.path, options.plan, (at) => this.scenery.groundAt(at), trailer?.model ?? null);
+    this.course = new Course(this.path, options.plan, (at) => this.scenery.groundAt(at), trailer?.model ?? null, options.speed / shorter);
     this.walker = driver && new Walker(driver);
     this.cars = new Crowd(createShape('car', true, false), materials.things, coloursFor('car'));
     this.carLights = new Glow(materials.halo, 40);
@@ -149,10 +159,10 @@ export class RideScene {
     scene.add(this.sky.mesh, sun, sun.target, this.soft, this.room, this.scenery.group, this.truck.group, this.cars.mesh, this.carLights.mesh, ...(this.walker ? [this.walker.group] : []));
   }
 
-  /** Loads the land around the truck before the first picture. */
+  /** Loads the road and the closest land before the first picture. The rest grows around it later, but not without movement. */
   private prepare(): boolean {
     const { at } = this.course.motion ?? this.course.advance(this.options.now(), 0);
-    const isReady = this.scenery.order(at, spotAt(this.path, at));
+    const isReady = this.scenery.order(at, spotAt(this.path, at), this.options.isCalm ? 330 : 60, this.options.isCalm || this.course.isStopNear(this.options.now()) ? 330 : 90);
     if (!isReady) return false;
     // The road is there now, so the truck finds the place where it stands.
     this.course.motion = null;
@@ -225,6 +235,7 @@ export class RideScene {
     const { course } = this;
     const time = options.now();
     const passed = this.lastPlace ? (now - this.lastPlace) / 1000 : 0;
+    if (this.cross(now)) isAll = true;
     const motion = course.advance(time, passed);
     const { at, speed } = motion;
     this.lastPlace = now;
@@ -238,7 +249,10 @@ export class RideScene {
     if (course.stop) this.look = course.stop.layout.look;
     this.focus = approach(this.focus, course.stop && (course.stop.at - at) * step < 40 && at - course.stop.at < 1 ? 1 : 0, isAll ? Infinity : passed);
     // Many cars take the place of the last houses in the distance.
-    scenery.reach = this.reach * (1 - 0.14 * (course.stop?.stage.kind === 'trouble' ? this.focus : 0));
+    scenery.reach = this.reach * (1 - 0.18 * (course.stop?.stage.kind === 'trouble' ? this.focus : 0));
+    // The land grows from the truck to the distance.
+    const known = Math.max(90, Math.min(scenery.reach, scenery.known));
+    this.visible = isAll ? known : Math.max(this.visible - 400 * passed, Math.min(known, this.visible + 260 * passed));
     this.sway = approach(this.sway, course.isStanding && !options.isCalm ? 1 : 0, isAll ? Infinity : passed);
     const side = course.sideAt(at);
     const poseOf = (view: View): Pose => moved(view === 'beside' && this.focus > 0 ? between(poseFor(view, aspect), poseAt(this.look, aspect), this.focus) : poseFor(view, aspect), side, 4 * this.sway * Math.sin(now / 9000));
@@ -270,11 +284,36 @@ export class RideScene {
     const beside = (view: View) => (view === 'beside' ? 1 : 0);
     this.drive(at, origin, now / 1000, this.old ? beside(this.old.view) + (beside(this.view) - beside(this.old.view)) * Math.min(1, t) : beside(this.view));
 
+    if (scenery.isHungry) scenery.order(at, origin);
     if (now - this.lastLook < 400) return;
     this.lastLook = now;
-    scenery.order(at, origin);
+    if (!scenery.isHungry) scenery.order(at, origin);
     const { ref } = scenery.aboutRoad(at) ?? {};
-    options.onStatus({ stop: course.isStanding ? course.stop!.stage : null, kmh: Math.round(speed * 3.6), next: rowsAt(path, this.stages, Math.floor(at), 2), kmLeft: (path.real[path.count - 1]! - realAt(path, at)) / 1000, ...(ref && { ref }) });
+    options.onStatus({ stop: course.isStanding ? course.stop!.stage : null, kmh: Math.round((speed * 3.6 * shorter) / options.speed), next: rowsAt(path, this.stages, Math.floor(at), 2), kmLeft: (path.real[path.count - 1]! - realAt(path, at)) / 1000, ...(ref && { ref }) });
+  }
+
+  /** The truck cannot always drive to its place in time. Then the picture gets dark, and shows it there. Tells whether everything is new. */
+  private cross(now: number): boolean {
+    const { course, scenery, path, options, renderer: { domElement: { style } } } = this;
+    if (this.darkAt === null) {
+      if (!course.needsCut) return false;
+      if (options.isCalm) {
+        course.cut();
+        return true;
+      }
+      this.darkAt = now;
+      style.transition = `opacity ${darkens}ms`;
+      style.opacity = '0';
+      return false;
+    }
+    const long = now - this.darkAt;
+    if (long < darkens + 30) return false;
+    course.cut();
+    const { at } = course.motion!;
+    if (!scenery.order(at, spotAt(path, at), 160) && long < 5000) return true;
+    this.darkAt = null;
+    style.opacity = '1';
+    return true;
   }
 
   /** Builds what stands at the road, and moves it. */
@@ -351,7 +390,7 @@ export class RideScene {
     fog.color.setRGB(...light.horizon, 'srgb');
     [fog.near, fog.far] = [400, 3000]; // only for the truck, because the land has its own haze
     const glow = 1 / Math.tan((this.camera.fov * Math.PI) / 360);
-    this.materials.set(light, weather, glow, this.scenery.reach);
+    this.materials.set(light, weather, glow, this.visible);
     this.truck.setLamps(light.lamps * this.lit, glow);
     this.night = outdoors.lamps;
     this.scenery.setLamps(light.lamps);

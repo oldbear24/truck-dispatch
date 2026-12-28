@@ -48,20 +48,20 @@ const kinds: Record<string, Doing> = {
 const repairs: Record<string, number> = { flat_tyre: 20, battery: 15, hose: 30, belt: 40, lights: 15 };
 /** Minutes in the game: the cheap service never comes earlier than this. */
 const cheapComes = 75;
-const minute = 60_000 / shorter;
 
-function helpFor(startsAt: number, endsAt: number, cause: string | null | undefined): Pick<RideStage, 'helpAt' | 'isQuick'> {
+function helpFor(startsAt: number, endsAt: number, cause: string | null | undefined, minute: number): Pick<RideStage, 'helpAt' | 'isQuick'> {
   const helpAt = Math.max(startsAt, endsAt - (repairs[cause ?? ''] ?? 24) * minute);
   return { helpAt, isQuick: helpAt - startsAt < cheapComes * minute };
 }
 
 /**
  * The road and the stages of the leg that a trip is on, with the drives to a stop and back. Null while a road is not loaded.
+ * `speed` tells how much faster the game is than reality.
  *
  *     const ride = planOf(trip, roads, now());
  *     <RideView route={ride.route} stages={ride.stages} now={now} ... />
  */
-export function planOf({ legs, segments, detours }: Pick<Trip, 'legs' | 'segments' | 'detours'>, roads: Roads, now: number): { route: RoutePoint[]; stages: RideStage[] } | null {
+export function planOf({ legs, segments, detours }: Pick<Trip, 'legs' | 'segments' | 'detours'>, roads: Roads, now: number, speed = shorter): { route: RoutePoint[]; stages: RideStage[] } | null {
   const current = (segments.find((s) => now < s.endsAt) ?? segments.at(-1))?.leg;
   if (current === undefined) return null;
   const route: RoutePoint[] = [];
@@ -72,7 +72,7 @@ export function planOf({ legs, segments, detours }: Pick<Trip, 'legs' | 'segment
     const here = route.at(-1)?.[2] ?? 0;
     if (kind !== 'drive') {
       const doing = kinds[kind as string] ?? 'break';
-      stages.push({ kind: doing, startsAt, endsAt, from: here, to: here, cause: cause ?? null, ...(doing === 'repair' && helpFor(startsAt, endsAt, cause)) });
+      stages.push({ kind: doing, startsAt, endsAt, from: here, to: here, cause: cause ?? null, ...(doing === 'repair' && helpFor(startsAt, endsAt, cause, 60_000 / speed)) });
       continue;
     }
     const detour = segment.detour ?? null;
