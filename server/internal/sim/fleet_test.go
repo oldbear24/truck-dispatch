@@ -479,14 +479,16 @@ func live(m *market, home int, p player, days int, wishes ...wish) *firm {
 	return f
 }
 
-// inFirms plays the same in several worlds and home cities. With only 3 worlds, luck
-// moves the time until the largest truck by up to 2 days.
-func inFirms(p player, days int, wishes ...wish) []*firm {
-	const worlds = 12
+// inFirms plays the same in several worlds and home cities.
+func inFirms(p player, days int, wishes ...wish) []*firm { return firmsIn(3, p, days, wishes...) }
+
+// firmsIn does the same for something that luck must not decide. In 3 worlds, the
+// time until the largest truck is up to 2 days longer or shorter.
+func firmsIn(worlds uint64, p player, days int, wishes ...wish) []*firm {
 	var all []*firm
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	for seed := range uint64(worlds) {
+	for seed := range worlds {
 		cities := randomWorld(seed)
 		for home := range cities {
 			wg.Go(func() {
@@ -535,7 +537,7 @@ func TestGrowth(t *testing.T) {
 		t.Error("want the second truck after about 2 real days and the third after about a week")
 	}
 	for _, w := range []wish{{"bozena", false}, {"regional", false}, {"longhaul", false}, {"heavy", false}, {"van", true}, {"longhaul", true}} {
-		when, _ := middle(inFirms(average, untilThen, w), realDays(0))
+		when, _ := middle(firmsIn(12, average, untilThen, w), realDays(0))
 		how := "bought"
 		if w.isLeased {
 			how = "leased"
