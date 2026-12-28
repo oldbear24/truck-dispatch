@@ -76,14 +76,14 @@ services:
 
   # Copies the background map into the volume, then exits.
   mapdata:
-    image: ghcr.io/oldbear24/truck-dispatch-mapdata:${MAP_REGION:-central-europe-3}-map
+    image: ghcr.io/oldbear24/truck-dispatch-mapdata:${MAP_REGION:-central-europe-4}-map
     volumes:
       - tiles:/tiles
     restart: "no"
 
   # Truck routing with a finished road network inside the image.
   valhalla:
-    image: ghcr.io/oldbear24/truck-dispatch-mapdata:${MAP_REGION:-central-europe-3}-routes
+    image: ghcr.io/oldbear24/truck-dispatch-mapdata:${MAP_REGION:-central-europe-4}-routes
     restart: unless-stopped
 
 volumes:

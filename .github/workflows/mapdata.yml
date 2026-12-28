@@ -20,7 +20,7 @@ jobs:
       - uses: docker/setup-buildx-action@v4
       - run: df -h / && free -h
       - run: bash tools/mapdata/build-images.sh
-      - run: bash .github/check-routes.sh ghcr.io/oldbear24/truck-dispatch-mapdata:central-europe-3-routes
+      - run: bash .github/check-routes.sh ghcr.io/oldbear24/truck-dispatch-mapdata:central-europe-4-routes
       - uses: docker/login-action@v4
         with:
           registry: ghcr.io

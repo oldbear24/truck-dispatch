@@ -4,7 +4,7 @@ A persistent multiplayer browser game about building a road haulage company, fro
 worldwide group. Real map, real roads, and trips that take real hours.
 
 **Status: early technical preview.** Every player inherits a green truck and an old van from their grandfather, and runs
-a company with them. The truck delivers freight between 31 cities in Czechia, Germany and western Poland on real roads,
+a company with them. The truck delivers freight between 34 cities in Czechia, Germany and western Poland on real roads,
 with legal driver breaks and rests at real rest areas. Now and then there is trouble on the road, or a truck breaks
 down, and the driver asks what to do. The van takes small loads in and around a city. Deliveries earn money, trips cost
 fuel, tolls, wages and maintenance, and a bank statement explains every euro. A board shows what each vehicle does and
@@ -63,7 +63,7 @@ update, because the database is only changed forwards.
 | `VERSION` | `stable` | `stable` is the newest tested version. A number like `0.4.0` stays on that release. |
 | `GAME_SPEED` | `4` | Game hours per real hour. Fixed when the world is first created. |
 | `ADMIN` | empty | Your own username in the game, for the admin panel. Sign up first. Several names are separated by commas. |
-| `MAP_REGION` | `central-europe-3` | Map images to use, see below. Add it by hand if you need it. |
+| `MAP_REGION` | `central-europe-4` | Map images to use, see below. Add it by hand if you need it. |
 
 ## Admin panel
 
@@ -128,7 +128,7 @@ by hand. With Docker Compose, update with `docker compose pull && docker compose
 
 Preparing map data needs far more memory than running the game, so it happens once on GitHub. The workflow
 "Map data" builds, checks and publishes `ghcr.io/oldbear24/truck-dispatch-mapdata` with the tags
-`central-europe-3-map` and `central-europe-3-routes`. Run it by hand to update the roads. For another region, run
+`central-europe-4-map` and `central-europe-4-routes`. Run it by hand to update the roads. For another region, run
 `tools/mapdata/build-images.sh` with your own `REGION`, `EXTRACTS` and `BBOX`.
 
 ## Development
