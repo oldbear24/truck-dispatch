@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oldbear24/truck-dispatch/server/internal/admin"
 	"github.com/oldbear24/truck-dispatch/server/internal/game"
 )
 
@@ -210,6 +211,33 @@ func TestWaitingEventsDoNotTellThePlan(t *testing.T) {
 			t.Error("the next day is not waiting")
 		}
 		p.wait(gameDay)
+	}
+}
+
+// The owner plays, too, so the panel does not say when something bad will happen.
+// If the server is behind with it, that is worth knowing.
+func TestWaitingEventsKeepSecrets(t *testing.T) {
+	p := newPanel(t)
+	secret := []string{"break_down", "next_trouble"}
+	for _, kind := range secret {
+		if _, err := p.db.Exec(t.Context(), `INSERT INTO game_event (run_at, kind, payload) VALUES ($1, $2, '{}')`, p.game.Now().Add(time.Hour), kind); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shown := func() (n int) {
+		for _, w := range get[admin.Server](p, "/api/admin/server").WaitingEvents {
+			if slices.Contains(secret, w.Kind) {
+				n++
+			}
+		}
+		return n
+	}
+	if n := shown(); n != 0 {
+		t.Errorf("the panel shows %d kinds of secrets", n)
+	}
+	p.passed.Add(int64(2 * time.Hour)) // and nobody handles them
+	if n := shown(); n != len(secret) {
+		t.Errorf("the server is behind, and the panel shows only %d of %d kinds", n, len(secret))
 	}
 }
 
