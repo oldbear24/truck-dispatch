@@ -249,7 +249,9 @@ func (m *market) tick(city int) {
 	c := m.cities[city]
 	m.open[city] = slices.DeleteFunc(m.open[city], func(o offer) bool { return o.expires <= m.now })
 	for range sim.Restock(m.rng, c.Character, m.count(city, usual)) {
-		m.add(city, true)
+		for m.add(city, true); m.open[city][len(m.open[city])-1].group() == heavy; {
+			m.add(city, true) // like in the game, those do not count
+		}
 	}
 	if m.isDry && isRiverPort(c) {
 		for range sim.Restock(m.rng, c.Character, m.count(city, aid)) {

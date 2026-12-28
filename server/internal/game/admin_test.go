@@ -430,6 +430,16 @@ func TestAddAnOffer(t *testing.T) {
 	if o, err := w.add(NewFreight{From: "hamburg", To: "kiel", FromPlace: last, Cargo: "timber"}); err != nil || o.FromPlace != last {
 		t.Errorf("offer = %+v, %v; want it to start at %s", o, err, last)
 	}
+	// Too much on it is possible where it is in the market, and pays more.
+	usual, err := w.add(NewFreight{From: "prague", To: "kiel", Cargo: "steel", Tonnes: 25})
+	must(t, err)
+	most := sim.Offer{Reward: usual.Reward, Tonnes: 25}.With(30).Reward
+	if o, err := w.add(NewFreight{From: "prague", To: "kiel", Cargo: "steel", Tonnes: 30}); err != nil || o.TooHeavy != 5 || *o.Trailer != sim.Curtain || o.Reward <= usual.Reward || o.Reward > most*13/10 {
+		t.Errorf("offer = %+v, %v; the usual one pays %d", o, err, usual.Reward)
+	}
+	if o, err := w.add(NewFreight{From: "katowice", To: "opole", Cargo: "coal"}); err != nil || *o.Trailer != sim.Tipper {
+		t.Errorf("offer = %+v, %v", o, err)
+	}
 	misplaced := Invalid("this cargo cannot be loaded or unloaded there, choose another place")
 
 	for _, tc := range []struct {
@@ -443,7 +453,8 @@ func TestAddAnOffer(t *testing.T) {
 		{NewFreight{From: "kiel", To: "hamburg", ToPlace: wrong, Cargo: "timber"}, misplaced},
 		{NewFreight{From: "prague", To: "kiel", FromPlace: last, Cargo: "timber"}, misplaced}, // in another city
 		{NewFreight{From: "prague", To: "kiel", Cargo: "gold"}, Invalid(`there is no cargo with the name "gold"`)},
-		{NewFreight{From: "prague", To: "kiel", Cargo: "timber", Tonnes: 26}, Invalid("a load of this cargo has 18 to 25 tonnes")},
+		{NewFreight{From: "prague", To: "kiel", Cargo: "timber", Tonnes: 31}, Invalid("a load of this cargo has 18 to 30 tonnes")},
+		{NewFreight{From: "prague", To: "kiel", Cargo: "furniture", Tonnes: 26}, Invalid(fmt.Sprintf("a load of this cargo has %g to %g tonnes", sim.CargoByID("furniture").MinTonnes, sim.CargoByID("furniture").MaxTonnes))},
 		{NewFreight{From: "prague", To: "kiel", Cargo: "timber", Reward: -1}, Invalid("the pay must be from 0.01 to 100000 EUR")},
 		{NewFreight{From: "prague", To: "kiel", Cargo: "timber", Reward: maxReward + 1}, Invalid("the pay must be from 0.01 to 100000 EUR")},
 		{NewFreight{From: "prague", To: "kiel", Cargo: "timber", OpenHours: 500}, Invalid("a load is on the market for 1 to 336 game hours")},

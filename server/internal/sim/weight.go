@@ -17,8 +17,8 @@ import (
 const (
 	// MaxTonnes is what a truck may carry, with any trailer.
 	MaxTonnes = 25
-	// mostTonnes is what customers dare to load.
-	mostTonnes = 30
+	// MostTonnes is what customers dare to load.
+	MostTonnes = 30
 
 	// heavyOften is how many of the loads are too heavy that can be, because of their
 	// cargo. That makes about 1 of 12 of all loads. They come on top of the others.
@@ -49,12 +49,27 @@ var heavyCargo = []string{"steel", "timber", "beverages", "paper", "grain", "coa
 // Overload makes some of the offers too heavy, if their cargo can be that. They
 // pay for their real weight and a bonus.
 func Overload(rng *rand.Rand, o Offer) Offer {
-	if !slices.Contains(heavyCargo, o.Cargo) || rng.Float64() >= heavyOften {
+	if !CanBeTooHeavy(o.Cargo) || rng.Float64() >= heavyOften {
 		return o
 	}
-	o.Tonnes = float64(MaxTonnes + 1 + rng.IntN(mostTonnes-MaxTonnes))
-	o.Reward = Money(math.Round(float64(o.Reward)*o.Tonnes/MaxTonnes*(1+heavyBonus)/payStep)) * payStep
+	return o.With(float64(MaxTonnes + 1 + rng.IntN(MostTonnes-MaxTonnes)))
+}
+
+// With returns an offer with another weight. Up to the limit, that does not change
+// the pay.
+func (o Offer) With(tonnes float64) Offer {
+	if o.Tonnes = tonnes; TooHeavy(tonnes) > 0 {
+		o.Reward = Money(math.Round(float64(o.Reward)*tonnes/MaxTonnes*(1+heavyBonus)/payStep)) * payStep
+	}
 	return o
+}
+
+// CanBeTooHeavy reports whether there are such loads of a cargo.
+func CanBeTooHeavy(cargo string) bool { return slices.Contains(heavyCargo, cargo) }
+
+// MarketOffer is like NewOffer, but some loads are too heavy.
+func MarketOffer(rng *rand.Rand, r HoursRules, c Cargo, pay float64, meters int64, w Leg) Offer {
+	return Overload(rng, NewOffer(rng, r, c, pay, meters, w))
 }
 
 // TooHeavy returns by how many tonnes a load is above the limit, 0 for most.

@@ -603,3 +603,56 @@ func TestSpecialLoadsGoWhereTheyAreNeeded(t *testing.T) {
 		t.Errorf("%.2f of all coal goes where it is needed", share)
 	}
 }
+
+// Some loads in the market are too heavy, but never the last one that is left, and
+// never one that is there to help somebody.
+func TestHeavyLoadsInTheMarket(t *testing.T) {
+	w := newWorld(t)
+	heavy := func() int { return w.count(`SELECT count(*) FROM freight WHERE tonnes > 25`) }
+	try := func(what string, make func(tx pgx.Tx) error) {
+		t.Helper()
+		for range 60 {
+			must(t, pgx.BeginFunc(t.Context(), w.db, make))
+		}
+		if n := heavy(); n != 0 {
+			t.Errorf("%d loads that are too heavy from %s", n, what)
+		}
+		w.exec(`DELETE FROM freight`)
+	}
+	try("the one that is always open", func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `DELETE FROM freight`); err != nil {
+			return err
+		}
+		return w.keepOneOpen(t.Context(), tx, "prague", w.clock.now())
+	})
+	for range 150 {
+		must(t, pgx.BeginFunc(t.Context(), w.db, func(tx pgx.Tx) error {
+			offers, err := w.invent(t.Context(), tx, "prague", 5, sim.MarketOffer)
+			if err != nil {
+				return err
+			}
+			return w.publish(t.Context(), tx, "prague", w.clock.now(), offers)
+		}))
+	}
+	all, n := w.count(`SELECT count(*) FROM freight`), heavy()
+	if share := float64(n) / float64(all); share <= 0.01 || share > 0.25 {
+		t.Errorf("%d of %d loads are too heavy", n, all)
+	}
+	if n := w.count(`SELECT count(*) FROM freight WHERE tonnes > 30 OR tonnes > 25 AND cargo NOT IN ('steel', 'timber', 'beverages', 'paper', 'grain', 'coal', 'sand', 'salt', 'containers')`); n != 0 {
+		t.Errorf("%d loads are heavier than anybody would load", n)
+	}
+	list, err := w.Market(t.Context(), w.ours)
+	must(t, err)
+	seen := 0
+	for _, f := range list {
+		if f.TooHeavy != max(f.Tonnes-25, 0) {
+			t.Errorf("offer = %+v", f)
+		}
+		if f.TooHeavy > 0 {
+			seen++
+		}
+	}
+	if seen != n {
+		t.Errorf("the player sees %d of %d loads that are too heavy", seen, n)
+	}
+}
