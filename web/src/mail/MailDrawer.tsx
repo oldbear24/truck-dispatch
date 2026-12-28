@@ -10,7 +10,7 @@ import { Trouble } from '../panels/Trouble';
 import { Face } from '../people/Face';
 import './mail.css';
 import type { Mail } from './useMail';
-import { answerName, decidedText, headline, inOrder, isWaiting, optionText, timeText } from './words';
+import { decidedText, fineText, headline, inOrder, isWaiting, nameOfAnswer, optionText, timeText } from './words';
 
 interface Props {
   mail: Mail;
@@ -83,9 +83,10 @@ function Item({ message: m, isNew, chosen, isMine, now, onAnswered, onRefused }:
       <blockquote>{m.text}</blockquote>
       {isOpen && (
         <>
+          {fineText(m) && <p>{fineText(m)}</p>}
           <p className="mail-time">{timeText(m, now)}</p>
           <div className="mail-options" role="group" aria-label="Your answer">
-            {m.options.map((o) => <OptionButton key={o.id} option={o} isBusy={isBusy} onClick={() => answer(o)} />)}
+            {m.options.map((o) => <OptionButton key={o.id} option={o} name={nameOfAnswer(m.kind, o.id)} isBusy={isBusy} onClick={() => answer(o)} />)}
           </div>
         </>
       )}
@@ -96,11 +97,11 @@ function Item({ message: m, isNew, chosen, isMine, now, onAnswered, onRefused }:
   );
 }
 
-function OptionButton({ option, isBusy, onClick }: { option: Option; isBusy: boolean; onClick: () => void }) {
+function OptionButton({ option, name, isBusy, onClick }: { option: Option; name: string; isBusy: boolean; onClick: () => void }) {
   const { arrives, earns } = optionText(option);
   return (
     <button type="button" className="mail-option" aria-disabled={isBusy} onClick={onClick}>
-      <b>{answerName[option.id] ?? option.id}</b>
+      <b>{name}</b>
       {option.price > 0 && <b className="price">{money(option.price)}</b>}
       <span className={option.isLate ? 'is-bad' : undefined}>{arrives}</span>
       <span className={option.profit < 0 ? 'is-bad' : undefined}>{earns}</span>

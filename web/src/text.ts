@@ -9,6 +9,7 @@ import { isWithoutDriver } from './people/crew';
 import { stageAt } from './progress';
 import { brokenText, waitsText } from './road/causes';
 import { type Spot, spotAt, stopText, wayOf } from './road/stops';
+import { lacksText } from './trailers/words';
 import { typeName } from './vehicles';
 
 type PlaceName = (id: string | null) => string | null;
@@ -17,7 +18,7 @@ export const panelName: Record<PanelId, string> = {
   home: 'Home', freight: 'Freight', board: 'Board', trucks: 'Vehicles', map: 'Map', people: 'People', trips: 'Trips', bank: 'Bank', notebook: 'Notebook', admin: 'Admin',
 };
 
-export const stageName: Record<StageKind, string> = { load: 'Loading', drive: 'Driving', break: 'Break', rest: 'Daily rest', unload: 'Unloading', wait: 'Waiting', repair: 'Broken down' };
+export const stageName: Record<StageKind, string> = { load: 'Loading', drive: 'Driving', break: 'Break', rest: 'Daily rest', unload: 'Unloading', wait: 'Waiting', repair: 'Broken down', swap: 'Changing the trailer', check: 'Weight check', unload_rest: 'Waiting' };
 
 /** What a vehicle carries. Empty trips have no cargo. */
 export const loadText = (t: { cargo: string | null; tonnes: number | null }) => (t.cargo === null ? 'Empty' : goodsText(t.cargo, t.tonnes ?? 0));
@@ -35,7 +36,10 @@ export function stageText(segments: Segment[], i: number, legs: Drive[], placeNa
     case 'unload': return stageName.unload + at(goal);
     case 'break':
     case 'rest': return stageName[kind] + spotText(spotAt(segments, i, legs), placeName);
-    case 'wait': return `${stageName.wait} ${waitsText(cause)}`;
+    case 'swap':
+    case 'check': return stageName[kind];
+    case 'unload_rest':
+    case 'wait': return `${stageName.wait} ${waitsText(kind === 'wait' ? cause : 'too_heavy')}`;
     case 'repair': return `${stageName.repair} with ${brokenText(cause)}`;
     case 'drive':
       if (detour != null) return !stop ? 'Driving around trouble' : wayOf(segments, i) === 'back' ? 'Back to the road' : `Leaving the road to ${stopText(stop)}`;
@@ -49,10 +53,13 @@ const spotText = (spot: Spot, placeName: PlaceName) => (spot === 'road' ? ' at t
 export const approachText = (approach: Drive, placeName: PlaceName, between?: { from: string; to: string }) =>
   `First ${kilometres(approach.meters)} empty ${between ? `from ${between.from} to ${between.to}` : `to ${placeName(approach.toPlace) ?? 'the load'}`}`;
 
+/** The stages in which a vehicle stands on the road and does not want to. */
+const isStuck = ({ kind }: Segment) => kind === 'wait' || kind === 'repair' || kind === 'check' || kind === 'unload_rest';
+
 /** The stage of a vehicle that stands on the road now because it is broken or something is in its way, or null. */
 export function troubleOf({ trip }: Pick<Truck, 'trip'>, now: number): Segment | null {
   const s = trip && now >= trip.departedAt && now < trip.arrivesAt ? trip.segments[stageAt(trip.segments, now)] : undefined;
-  return s && (s.kind === 'wait' || s.kind === 'repair') ? s : null;
+  return s && isStuck(s) ? s : null;
 }
 
 /** What a vehicle that stands on its way is doing, or null while it drives or works. */
@@ -63,7 +70,10 @@ function standText({ id, trip }: Truck, now: number, names: Names): string | nul
   const { kind, cause } = s;
   const near = names.near?.(id, cause ?? '');
   switch (kind) {
-    case 'wait': return `Waits ${waitsText(cause)}${near ? ` near ${near}` : ''}`;
+    case 'swap': return 'Changes the trailer';
+    case 'check': return `Stands ${waitsText('weight_check')}`;
+    case 'unload_rest':
+    case 'wait': return `Waits ${waitsText(kind === 'wait' ? cause : 'too_heavy')}${near ? ` near ${near}` : ''}`;
     case 'repair': return `Has ${brokenText(cause)}${near ? ` near ${near}` : ''}`;
     case 'break':
     case 'rest': return `${kind === 'rest' ? 'Rests' : 'Takes a break'}${spotText(spotAt(trip!.segments, i, trip!.legs), (p) => names.place(p)?.name ?? null)}`;
@@ -136,6 +146,7 @@ export function fitText(fit: Fit, truck: Truck, order: Order, names: Names): str
     case 'taken': return `Has two next loads already, to ${goalsText(truck, names)}`;
     case 'onRoad': return `On the road until ${clock(fit.until)}`;
     case 'there': return `Is already in ${cityName(cityOf(truck)!)}`;
+    case 'noTrailer': return lacksText(fit, cityName);
     case 'wrongType': return `${typeName[truck.type]}, but the load is for a ${fit.needs}`;
   }
 }

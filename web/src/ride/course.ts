@@ -20,6 +20,8 @@ const longest = 8000;
 /** A truck that did not know of a stop is there after this many seconds at its full speed, which is half as much on average. */
 const quick = 3.2;
 const keyOf = ({ kind, startsAt }: RideStage) => `${kind} ${startsAt}`;
+/** Milliseconds between two stages that follow without a drive. */
+const atOnce = 1000;
 const looksOf = ({ cause, helpAt, isQuick, tonnes, isTooHeavy }: RideStage) => JSON.stringify([cause, helpAt, isQuick, tonnes, isTooHeavy]);
 
 /** What the page knows about the trip: all of its stages, or only the driving time that the truck has behind it. */
@@ -40,7 +42,7 @@ export class Course {
   private isFar = false;
 
   /** `groundAt` tells about a sample, and `trailer` is the model behind the truck. */
-  constructor(private path: Path, private plan: Plan, private groundAt: (at: number) => Ground | null, private trailer: string | null, private pace = 1) {
+  constructor(private path: Path, private plan: Plan, private groundAt: (at: number) => Ground | null, /** The model behind the truck. It decides how the truck is loaded. */ public trailer: string | null, private pace = 1) {
     this.stages = plan.stages ?? (() => []);
   }
 
@@ -118,6 +120,18 @@ export class Course {
       } else if (fresher) this.stop.stage = fresher;
       // A stop that is gone from the plan is over.
       else if (this.stop.stage.endsAt > now) this.stop.stage = { ...this.stop.stage, endsAt: now };
+      // What comes next at the same place happens there, too, such as loading after the trailer was changed.
+      const { stage: ending, at: here, layout: old } = this.stop;
+      const after = now >= ending.endsAt && this.isStanding ? stages.find((s) => stands(s) && s.from === ending.from && s.startsAt >= ending.endsAt && s.startsAt < ending.endsAt + atOnce && s.endsAt > now) : undefined;
+      const ground = after && this.groundAt(here);
+      if (after && ground) {
+        const layout = layoutOf(after, ground.road, this.trailer, Math.round(here), ground.isFree || after.kind === 'trouble');
+        if (layout.aside.side === old.aside.side) {
+          this.set({ ...this.stop, key: keyOf(after), stage: after, layout });
+          this.arrived = after.startsAt;
+          return;
+        }
+      }
       const isBehind = at > this.stop.at + 48;
       const isLost = Math.abs(at - this.stop.at) > 2.5 * sight;
       if ((isBehind && this.isFree(now)) || isLost) this.leave();

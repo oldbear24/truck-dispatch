@@ -23,8 +23,8 @@ export type Block = Shared & ({ id: 'now'; load: Trip } | { id: number; load: Ne
 
 function lookOf({ kind, leg }: Segment, legs: Leg[]): PartLook {
   if (kind === 'drive') return legs[leg]?.loaded ? 'drive' : 'empty';
-  if (kind === 'wait' || kind === 'repair') return 'trouble';
-  return kind === 'load' || kind === 'unload' ? 'work' : kind;
+  if (kind === 'break' || kind === 'rest') return kind;
+  return kind === 'load' || kind === 'unload' || kind === 'swap' ? 'work' : 'trouble';
 }
 
 /** The parts of a trip, where stages that look the same are one. A server from before the board sends no stages of next loads. */

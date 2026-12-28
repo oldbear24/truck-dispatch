@@ -11,6 +11,7 @@ import { Face } from '../people/Face';
 import { Bill, missing } from '../shop/Bill';
 import { Confirm } from '../shop/Confirm';
 import { about, realTime } from '../shop/words';
+import { useTrailers } from '../trailers/trailers';
 import { TruckSign, VehicleName } from '../TruckSign';
 import { isSameRules, planState, ruleText } from './words';
 
@@ -102,6 +103,7 @@ function Works({ data, person, fleet, now, office, onDismissed, onStay }: PartPr
   const { run, isBusy, failure, clear } = useDecision('dispatcher');
   const { name, age, face, state, nextPayAt } = person;
   const trucks = fleet.filter((t) => t.type === 'truck');
+  const knowsTrailers = useTrailers() !== null;
   const dismiss = async () => {
     if (await run('dismiss', dismissDispatcher) === undefined) return;
     setIsAsking(false);
@@ -126,6 +128,7 @@ function Works({ data, person, fleet, now, office, onDismissed, onStay }: PartPr
         <h3>Trucks that {name} plans</h3>
         {trucks.length > 0 ? <ul className="plan-switches">{trucks.map((t) => <PlanSwitch key={t.id} truck={t} person={person} now={now} />)}</ul>
           : <p className="hint">You have no truck now. Vans are always planned by you. <Link to={{ panel: 'trucks', isDealer: true }}>Get a truck</Link></p>}
+        {knowsTrailers && trucks.length > 0 && <p className="hint">{name} never changes a trailer. Each truck gets only loads for the one behind it, and never a load that is too heavy.</p>}
         {trucks.length > 0 && trucks.length < fleet.length && <p className="hint">Vans are always planned by you.</p>}
       </section>
       <RulesPart data={data} name={name} office={office} />

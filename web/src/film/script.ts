@@ -3,6 +3,7 @@
 
 import type { LngLat } from '../map/style';
 import { type Names, isLocal, laneText } from '../names';
+import { kindText } from '../trailers/words';
 import type { Film, FilmTrip } from './api';
 
 /** Milliseconds of the film. */
@@ -120,6 +121,7 @@ export function scriptOf(film: Film, homeCity: string, names: Names, money: (cen
   const [from, until] = [titleTime, Math.ceil(stretches.at(-1)!.filmEnd)];
   const captions = apart([
     ...film.vehicles.map((v) => ({ at: at(v.at), text: `${v.name} joins you` })),
+    ...(film.trailers ?? []).map((t) => ({ at: at(t.at), text: `Your new ${kindText(t.kind)} is here` })),
     ...film.shown.filter((t) => t.isFirstVisit).map((t) => ({ at: at(t.arrivedAt), text: `First time in ${names.city(t.to)}` })),
   ]);
   return {

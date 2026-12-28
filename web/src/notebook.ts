@@ -1,5 +1,6 @@
 import type { CityNotes, Trip } from './api';
 import { perKm, plural } from './format';
+import { trailerName } from './trailers/words';
 
 /** What the player's trucks and vans have seen, by city. */
 export type Notes = ReadonlyMap<string, CityNotes>;
@@ -30,6 +31,10 @@ export function shortNote(n: CityNotes | undefined): string {
 
 export const longNote = (n: CityNotes) =>
   [plural(n.visits, 'visit'), loadsSeen(n), n.averagePay !== null && `about ${perKm(n.averagePay)}`].filter(Boolean).join(', ');
+
+/** "Tipper: on 2 of 5 visits". Empty with normal loads only, and on a server from before trailers. */
+export const trailerNotes = ({ visits, trailers = [] }: CityNotes) =>
+  trailers.filter((t) => t.visits > 0).map((t) => ({ kind: t.kind, name: trailerName[t.kind], text: t.visits === visits ? (visits === 1 ? 'on your visit' : 'on every visit') : `on ${t.visits} of ${plural(visits, 'visit')}` }));
 
 export type NoteSorting = 'lastVisit' | 'averagePay' | 'name';
 

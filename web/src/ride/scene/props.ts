@@ -56,6 +56,11 @@ const lorry = (cab: string, trailer: string): Part[] => [
   ...wheels([3.36, 0, -3.9, -5, -6.1], 0.5, 1.22),
 ];
 
+/** What is below every trailer, with its legs down because no truck holds it. */
+const frame = (): Part[] => [
+  [box(9.6, 0.25, 1.1, [-2.7, 0.9, 0]), dark], ...[0.7, -0.7].map((z): Part => [box(0.16, 1.05, 0.16, [0.6, 0, z]), steel]), [box(0.08, 0.16, 2.3, [-7.34, 0.85, 0]), '#a3261d'], ...wheels([-3.9, -5, -6.1], 0.5, 1.22),
+];
+
 /** Something very large on a low trailer, with its own lights. */
 const special = (): Part[] => [
   ...lorry('#3f6f8f', '#3f6f8f').slice(0, 6), [box(9, 0.25, 1.1, [1, 0.85, 0]), dark], [box(17, 0.4, 2.9, [-6, 0.75, 0]), yellow], [new CylinderGeometry(1.75, 1.75, 12, 12).rotateZ(Math.PI / 2).translate(-6.4, 2.95, 0), '#dfe5e8'], [new CylinderGeometry(1.8, 1.8, 0.4, 12).rotateZ(Math.PI / 2).translate(-2, 2.95, 0), '#7e8b94'],
@@ -118,6 +123,9 @@ function parts(name: PropName): Part[] {
     case 'lorryBlue': return lorry('#e4e8eb', '#3a6ea5');
     case 'lorryGreen': return lorry('#4d8a55', '#e6dcc0');
     case 'special': return special();
+    case 'trailerClosed': return [...frame(), [box(9.2, 2.7, 2.5, [-2.7, 1.2, 0]), '#e4e8eb'], [box(9.24, 0.14, 2.54, [-2.7, 3.84, 0]), white], [box(8.8, 0.3, 2.54, [-2.7, 1.3, 0]), '#8d979f']];
+    case 'trailerTipper': return [...frame(), [tapered(8.2, 9.2, 1.7, 2.1, 2.5, [-2.7, 1.2, 0]), '#8597a8'], [box(8.8, 0.06, 2.2, [-2.7, 2.86, 0]), '#3b444c']];
+    case 'trailerFrame': return [...frame(), ...[1.6, -2.6, -7].map((x): Part => [box(0.3, 0.2, 2.4, [x, 1.1, 0]), '#5d6b75'])];
     case 'forklift': return forklift();
     case 'wreck': return [[box(4.2, 0.36, 1.74, [0, 0.2, 0]), '#2a2523'], [tapered(4.16, 3.7, 0.3, 1.74, 1.6, [0, 0.56, 0]), '#3b322e'], [tapered(2.7, 1.6, 0.46, 1.56, 1.3, [-0.3, 0.86, 0]), '#191614'], ...wheels([-1.28, 1.3], 0.3, 0.88, '#38322f')];
     case 'barrier': return [...stripes(3.4, 0.95), ...stripes(3.4, 0.5), ...[-1.3, 1.3].flatMap((x): Part[] => [[box(0.08, 1.2, 0.08, [x, 0, 0]), grey], [box(0.3, 0.12, 0.9, [x, 0, 0]), dark]]), ...[-1, 1].map((x): Part => [rod(0.11, 0.24, [x, 1.22, 0]), orange])];

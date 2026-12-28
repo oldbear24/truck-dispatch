@@ -12,13 +12,20 @@ export const inOrder = (list: DriverMessage[], now: number): DriverMessage[] =>
 
 /** "Božena has a flat tyre", "Traffic jam ahead of Božena" */
 export const headline = ({ kind, cause, truckName }: Pick<DriverMessage, 'kind' | 'cause' | 'truckName'>) =>
-  (kind === 'breakdown' ? `${truckName} has ${brokenText(cause)}` : `${troubleName(cause)} ahead of ${truckName}`);
+  (kind === 'too_heavy' ? `${truckName} is too heavy` : kind === 'breakdown' ? `${truckName} has ${brokenText(cause)}` : `${troubleName(cause)} ahead of ${truckName}`);
 
 export const answerName: Record<AnswerId, string> = { quick: 'Quick service truck', cheap: 'Cheap service truck', wait: 'Wait', around: 'Take another road' };
+/** For a truck that is too heavy, the same answers mean another truck that takes what is too much. */
+const helpName: Partial<Record<AnswerId, string>> = { quick: 'A truck that comes soon', cheap: 'A cheaper truck, later' };
+export const nameOfAnswer = (kind: DriverMessage['kind'], id: AnswerId) => (kind === 'too_heavy' && helpName[id]) || (answerName[id] ?? id);
+
+/** What the police wanted. It is in the costs of the trip, so nobody pays it here. Null for all other messages. */
+export const fineText = ({ fine }: Pick<DriverMessage, 'fine'>) => (fine ? `The fine is ${money(fine)}, and the numbers below count it already. Now another truck has to take what is too much. The customer still pays in full.` : null);
 
 /** How long the player can think, and what happens without an answer. */
 export function timeText({ kind, until, options }: Pick<DriverMessage, 'kind' | 'until' | 'options'>, now: number): string {
   const time = `You have ${duration(until - now)} to answer, until ${clock(until)}.`;
+  if (kind === 'too_heavy') return `${time} After that, the cheaper truck comes by itself.`;
   if (kind === 'breakdown') return `${time} After that, the cheap service truck comes by itself.`;
   return options.some((o) => o.id === 'around') ? `${time} After that, there is no way around it, and the truck waits.` : `There is no other road, so the truck has to wait.`;
 }
@@ -32,9 +39,10 @@ export const optionText = ({ arrivesAt, isLate, profit }: Option) => ({
 /** What was decided in the end. */
 export function decidedText({ kind, answer, hasWay }: Pick<DriverMessage, 'kind' | 'answer' | 'hasWay'>, chosen?: Option): string {
   if (answer) {
-    const name = answerName[answer] ?? answer;
+    const name = nameOfAnswer(kind, answer);
     return `Decided: ${name.charAt(0).toLowerCase()}${name.slice(1)}${chosen?.price ? `, ${money(chosen.price)}` : ''}`;
   }
+  if (kind === 'too_heavy') return 'Nobody answered, so the cheaper truck came';
   if (kind === 'breakdown') return 'Nobody answered, so the cheap service truck came';
   return hasWay ? 'Nobody answered, so the truck waits there' : 'There is no other road, so the truck waits there';
 }

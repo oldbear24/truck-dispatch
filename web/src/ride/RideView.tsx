@@ -62,6 +62,7 @@ function doingText({ kind, cause, isTooHeavy }: RideStage): string {
     case 'check': return isTooHeavy ? 'is too heavy' : 'is on the scale';
     case 'loading': return 'is loading';
     case 'unloading': return 'is unloading';
+    case 'swap': return 'changes the trailer';
     default: return 'waits';
   }
 }
@@ -83,7 +84,7 @@ export function RideView(props: Props) {
   const { route, vehicle, trailer = null, name, state, onClose } = props;
   // A page may work out the same way again and again.
   const way = JSON.stringify([route.length, route[0], route.at(-1)]);
-  const look = JSON.stringify([vehicle, trailer, props.driver?.face, props.driver?.age, props.outside]);
+  const look = JSON.stringify([vehicle, props.driver?.face, props.driver?.age, props.outside]);
 
   useEffect(() => {
     if (recallLevel() === 'still') return;
@@ -102,6 +103,7 @@ export function RideView(props: Props) {
         plan: { ...(props.stages && { stages: () => latest.current.props.stages ?? [] }), ...(props.driven && { driven: () => latest.current.props.driven?.() ?? 0 }) }, speed: props.speed ?? shorter, now: () => latest.current.props.now?.() ?? Date.now(), gameTime: () => latest.current.props.gameTime(), onStatus: setStatus, onLost: giveUp,
       }, () => isGone);
       scene.current?.setView(latest.current.view);
+      scene.current?.setTrailer(latest.current.props.trailer ?? null);
       if (scene.current) setShown('3d');
     })().catch((e) => {
       console.warn('The ride is shown without 3D.', e);
@@ -114,6 +116,7 @@ export function RideView(props: Props) {
     };
   }, [way, look]);
   useEffect(() => scene.current?.setView(view), [view]);
+  useEffect(() => scene.current?.setTrailer(trailer), [JSON.stringify(trailer)]);
   useEffect(() => { if (size) scene.current?.resize(size.width, size.height); }, [size]);
 
   const other: View = view === 'beside' ? 'behind' : 'beside';

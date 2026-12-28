@@ -19,6 +19,8 @@ const troubles: Record<string, Cause> = {
   demonstration: { name: 'Demonstration', waits: 'at a demonstration' },
   film_team: { name: 'Film team', waits: 'for a film team' },
   slow_transport: { name: 'Slow special transport', waits: 'behind a slow special transport' },
+  weight_check: { name: 'Weight check', waits: 'at a weight check' },
+  too_heavy: { name: 'Too heavy', waits: 'for a truck that takes what is too much' },
 };
 
 /** What is broken: after "Has". */

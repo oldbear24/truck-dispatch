@@ -19,9 +19,9 @@ export function marksOf(plan: { legs: Leg[]; segments?: Segment[]; detours?: Det
   const seen = new Set<string>();
   segments.forEach((s, i) => {
     const onRoad = () => positionAt({ legs, segments, detours }, roads, s.startsAt);
-    if (s.kind === 'wait' || s.kind === 'repair') {
+    if (s.kind === 'wait' || s.kind === 'repair' || s.kind === 'check') {
       const at = onRoad();
-      if (at) marks.push({ kind: s.kind, at, text: s.kind === 'wait' ? troubleName(s.cause) : breakdownName(s.cause) });
+      if (at) marks.push({ kind: s.kind === 'repair' ? 'repair' : 'wait', at, text: s.kind === 'repair' ? breakdownName(s.cause) : troubleName(s.kind === 'check' ? 'weight_check' : s.cause) });
       return;
     }
     if (s.kind !== 'break' && s.kind !== 'rest') return;

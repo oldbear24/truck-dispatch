@@ -1,5 +1,5 @@
 // What the messages say about the player's vehicles.
-import type { Driver, How, NextLoad, Offered, Order, Trip, TripReport, TripSummary, Truck } from './api';
+import type { Driver, How, NextLoad, Offered, OfferedTrailer, Order, Trailer, Trip, TripReport, TripSummary, Truck } from './api';
 import { endOf, isAtLoad, nextLoads, placeOf } from './fleet';
 import { money, plural, roundChange } from './format';
 import type { Message } from './Messages';
@@ -8,8 +8,12 @@ import { dueNow } from './shop/words';
 import { typeName } from './vehicles';
 import { type Names, listText, loadEnds, standsAt, tripEnds } from './names';
 import { endsAt } from './text';
+import { kindText, titleOf } from './trailers/words';
 
 type Text = Omit<Message, 'id'>;
+
+/** Trailers have numbers of their own. Only the latest message about a vehicle is shown, and a trailer must not hide one of a truck. */
+const apartFrom = (id: number) => -1 - id;
 
 /** Whether a trip that has just ended is the first one for which somebody paid the company. */
 export function isFirstDelivery(trips: TripSummary[], trip: number): boolean {
@@ -29,6 +33,7 @@ export function arrivedText({ trip, truck, report, isFirst, isFirstEver = false 
     detail: [
       isFirstEver && (place?.kind === 'customer' ? `${place.name} has his boxes, and nobody asks which Tuesday it is.` : `${name} delivered ${goal.at}.`),
       report?.late && `It was late, so the customer paid ${money(report.penalty)} less.`,
+      report?.costs?.fines && `It was too heavy, and the police took ${money(report.costs.fines)}.`,
       isFirst && `First visit to ${city}. It is in your notebook now.`,
       truck.trip ? `The ${type} goes on to ${tripEnds(names, truck.trip).to.name}.`
         : `The ${type} is ready for the next load${place && !goal.at.includes(place.name) && place.kind !== 'town' ? `, at ${place.name}` : ''}.`,
@@ -91,6 +96,18 @@ export function newVehicleText({ id, name }: { id: number; name: string }, { typ
     detail: `The ${type} stands in your home city. ${isLease ? 'You get the deposit back when you give it back. ' : ''}Now it needs a driver.`,
   };
 }
+
+/** @param how What the player has agreed to pay. */
+export function newTrailerText(id: number, { kind, price, lease }: OfferedTrailer, how: How): Text {
+  const isLease = how === 'lease' && lease !== null;
+  return {
+    truck: apartFrom(id), title: `Your ${kindText(kind)} is here`, amount: roundChange(-dueNow({ price, lease }, how)),
+    detail: `It stands in your home city${isLease ? ', and you get the deposit back when you give it back' : ''}. The next truck that needs it there takes it by itself.`, links: [{ text: 'Show it', to: { panel: 'trucks', trailer: id } }],
+  };
+}
+
+export const goneTrailerText = (t: Trailer, how: 'sold' | 'returned', amount: number): Text =>
+  ({ truck: apartFrom(t.id), title: `${titleOf(t)} is ${how === 'sold' ? 'sold' : 'back at the dealer'}`, amount: roundChange(amount), detail: 'There is more room in your yard now.' });
 
 export function goneText({ id, name, type, number }: Truck, how: 'sold' | 'returned', amount: number): Text {
   return { truck: id, title: `${name} is ${how === 'sold' ? 'sold' : 'back at the dealer'}`, amount: roundChange(amount), detail: `${typeName[type]} ${number} has left your yard.` };

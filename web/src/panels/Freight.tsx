@@ -16,6 +16,8 @@ import { go } from '../navigation';
 import { type Notes, shortNote } from '../notebook';
 import { shortPlaceName } from '../places';
 import { whereNext } from '../text';
+import { LoadTags, OtherLoads } from '../trailers/Tags';
+import { isForOthers, useTrailers } from '../trailers/trailers';
 import { TruckSign, VehicleName } from '../TruckSign';
 import { firstType, typeName, typesOf } from '../vehicles';
 import { Lane } from './Places';
@@ -189,7 +191,35 @@ export function CityLoads({ city, vehicle, title, market, held, sorting, notes, 
   const names = useNames();
   const id = useId();
   const offers = (held.get(city) ?? market.byCity.get(city))?.filter((f) => f.vehicle === vehicle);
+  const trailers = useTrailers();
   const here = fleet.filter((t) => t.type === vehicle && endOf(t).city === city);
+  const lineOf = (f: Offer) => {
+    const isGone = market.byCity.get(city)?.every((o) => o.id !== f.id) ?? false;
+    // In one city, there is nothing in the notebook, but it matters where the vehicle stands.
+    const near = isLocal(f) ? here.find((t) => endOf(t).place === f.fromPlace) : undefined;
+    const known = f.training ? 'Your grandfather promised them' : isLocal(f) ? near && `${near.name} ${near.trip ? 'arrives' : 'stands'} at this load`
+      : notes && `${shortNote(notes.get(f.to))}${notes.has(f.to) ? ' there' : ''}`;
+    const content = (
+      <>
+        <span className="place">{loadEnds(names, f).to.name}</span>
+        <span className="far">{kilometres(f.meters)}</span>
+        <span className="pay">{money(f.reward)}</span>
+        <span className="cargo">{isGone ? 'No longer available' : goodsText(f.cargo, f.tonnes)}{f.event && <span className="aid"><Icon name={f.event} />Drought</span>}{!isGone && <LoadTags load={f} />}</span>
+        <span className="rate">{!f.training && perKm(payPerKm(f))}</span>
+        <Lane load={f} />
+        {(known || !isLocal(f)) && <span className={near ? 'known is-near' : 'known'}>{known}</span>}
+      </>
+    );
+    return (
+      <li key={f.id}>
+        {isGone ? <span className="is-gone">{content}</span> : (
+          <Link to={{ panel: 'freight', offer: f.id, from, vehicle }} data-choice={`offer-${f.id}`} aria-current={f.id === chosen || undefined} {...(onLight && lights(f, onLight))}>{content}</Link>
+        )}
+      </li>
+    );
+  };
+  const sorted = offers && sortFreight(offers, sorting, (f) => loadEnds(names, f).to.name);
+  const [own, others] = [false, true].map((is) => sorted?.filter((f) => isForOthers(f, trailers) === is) ?? []) as [Offer[], Offer[]];
   return (
     <section className="market" aria-labelledby={id}>
       <header>
@@ -207,35 +237,9 @@ export function CityLoads({ city, vehicle, title, market, held, sorting, notes, 
       </header>
       {!offers && !market.error && <p className="hint" role="status">Looking for freight…</p>}
       {offers?.length === 0 && <p className="hint">Nothing to see here at the moment. Look again a little later.</p>}
-      {offers && offers.length > 0 && (
-        <ul className="board" aria-label={plural(offers.length, `${vehicle} load`)}>
-          {sortFreight(offers, sorting, (f) => loadEnds(names, f).to.name).map((f) => {
-            const isGone = market.byCity.get(city)?.every((o) => o.id !== f.id) ?? false;
-            // In one city, there is nothing in the notebook, but it matters where the vehicle stands.
-            const near = isLocal(f) ? here.find((t) => endOf(t).place === f.fromPlace) : undefined;
-            const known = f.training ? 'Your grandfather promised them' : isLocal(f) ? near && `${near.name} ${near.trip ? 'arrives' : 'stands'} at this load`
-              : notes && `${shortNote(notes.get(f.to))}${notes.has(f.to) ? ' there' : ''}`;
-            const content = (
-              <>
-                <span className="place">{loadEnds(names, f).to.name}</span>
-                <span className="far">{kilometres(f.meters)}</span>
-                <span className="pay">{money(f.reward)}</span>
-                <span className="cargo">{isGone ? 'No longer available' : goodsText(f.cargo, f.tonnes)}{f.event && <span className="aid"><Icon name={f.event} />Drought</span>}</span>
-                <span className="rate">{!f.training && perKm(payPerKm(f))}</span>
-                <Lane load={f} />
-                {(known || !isLocal(f)) && <span className={near ? 'known is-near' : 'known'}>{known}</span>}
-              </>
-            );
-            return (
-              <li key={f.id}>
-                {isGone ? <span className="is-gone">{content}</span> : (
-                  <Link to={{ panel: 'freight', offer: f.id, from, vehicle }} data-choice={`offer-${f.id}`} aria-current={f.id === chosen || undefined} {...(onLight && lights(f, onLight))}>{content}</Link>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      {offers && offers.length > 0 && own.length === 0 && <p className="hint">Nothing for your trailers at the moment.</p>}
+      {own.length > 0 && <ul className="board" aria-label={plural(own.length, `${vehicle} load`)}>{own.map(lineOf)}</ul>}
+      <OtherLoads kinds={others.map((f) => f.trailer!)} count={others.length} isOpen={others.some((f) => f.id === chosen)}><ul className="board">{others.map(lineOf)}</ul></OtherLoads>
       {children}
     </section>
   );

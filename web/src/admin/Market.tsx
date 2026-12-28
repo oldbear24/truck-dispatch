@@ -7,11 +7,13 @@ import { useLoaded } from '../hooks/useLoaded';
 import { Icon } from '../Icon';
 import { loadEnds } from '../names';
 import { Trouble } from '../panels/Trouble';
+import { LoadTags } from '../trailers/Tags';
+import { kindText } from '../trailers/words';
 import { typeName } from '../vehicles';
 import { ActionDialog, SubmitButton } from './ActionDialog';
 import { inEuros, maxReward, parseEuros } from './amount';
 import { type Offer, type Place, addOffer, getOffers, placesOf, removeOffer } from './api';
-import { cargoes, suitable } from './cargo';
+import { cargoes, legalTonnes, mostTonnes, suitable } from './cargo';
 import { useOutcome } from './Outcome';
 import { useAction } from './useAction';
 
@@ -78,7 +80,7 @@ function Offers({ city, world, version, onDone }: { city: string; world: World; 
           <li key={o.id} className="offer-row">
             <div>
               <p><b>To {goalOf(o)}</b>, {exactMoney(o.reward)}</p>
-              <p className="with-type"><Icon name={o.vehicle === 'van' ? 'van' : 'trucks'} />{typeName[o.vehicle]} load: {goodsText(o.cargo, o.tonnes)}, {kilometres(o.meters)}</p>
+              <p className="with-type"><Icon name={o.vehicle === 'van' ? 'van' : 'trucks'} />{typeName[o.vehicle]} load: {goodsText(o.cargo, o.tonnes)}, {kilometres(o.meters)}<LoadTags load={o} /></p>
               <p className="hint">From {placeName(placesOf(world, o.from), o.fromPlace)} to {placeName(placesOf(world, o.to), o.toPlace)}. Open until {clock(o.expiresAt)}, deliver by {clock(o.dueAt)}.</p>
             </div>
             <button type="button" className="danger" onClick={() => setRemoving(o)}><Icon name="warning" /><span>Remove<span className="sr-only"> the load to {goalOf(o)}</span></span></button>
@@ -159,13 +161,15 @@ function AddOffer({ world, onDone }: { world: World; onDone: (text: string) => v
             <option value="">Choose…</option>
             {cargoes.map((c) => <option key={c.id} value={c.id}>{cargoName(c.id)}</option>)}
           </select>
+          {cargo && cargo.trailer !== 'curtain' && <small>Only for trucks with a {kindText(cargo.trailer)}.</small>}
         </label>
         <div className="pair">
           {placeChoice('Loaded at', 'fromPlace', starts)}
           {placeChoice('Unloaded at', 'toPlace', goals)}
           <label>
             Tonnes
-            <input type="number" value={form.tonnes} onChange={set('tonnes')} min={cargo?.minTonnes ?? 1} max={cargo?.maxTonnes} step={1} placeholder={cargo ? `${cargo.minTonnes} to ${cargo.maxTonnes}` : usual} />
+            <input type="number" value={form.tonnes} onChange={set('tonnes')} min={cargo?.minTonnes ?? 1} max={cargo && mostTonnes(cargo)} step={1} placeholder={cargo ? `${cargo.minTonnes} to ${mostTonnes(cargo)}` : usual} />
+            {Number(form.tonnes) > legalTonnes && <small>{Number(form.tonnes) - legalTonnes} t too heavy. A truck that takes it risks a fine.</small>}
           </label>
           <label>
             Pay in euros

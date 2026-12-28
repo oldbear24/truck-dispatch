@@ -58,10 +58,10 @@ export function againstOwn(model: Offered, own: Offered | undefined, name: strin
 }
 
 /** When a leased vehicle has cost as much as a bought one. */
-export function leaseText({ price, lease }: Offered, speed: number): string | null {
+export function leaseText({ price, lease }: Pick<Offered, 'price' | 'lease'>, speed: number, what: 'vehicle' | 'trailer' = 'vehicle'): string | null {
   if (!lease) return null;
   const count = Math.ceil(price / lease.payment);
-  return `After ${plural(count, 'payment')}, in about ${about(realTime(count * lease.everyDays, speed))}, leasing has cost as much as buying, and the vehicle is still not yours. But you can give it back at any time when it stands still.`;
+  return `After ${plural(count, 'payment')}, in about ${about(realTime(count * lease.everyDays, speed))}, leasing has cost as much as buying, and the ${what} is still not yours. But you can give it back ${what === 'trailer' ? 'when it stands free in your home city' : 'at any time when it stands still'}.`;
 }
 
 /** What leaves the account when the player agrees. Each lease payment is for the time that comes, so the first one is due at once. */

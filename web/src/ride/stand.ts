@@ -11,14 +11,14 @@ export const propNames = [
   'barrier', 'cone', 'triangle', 'mast', 'lampPost', 'parkSign', 'checkSign', 'worksSign',
   'worker', 'officer', 'mechanic', 'flagman', 'camera', 'crew', 'marcher', 'marcherSign',
   'kiosk', 'bench', 'scaleHouse', 'scale', 'ramp', 'hopper', 'gantry', 'pallets', 'heap',
-  'tree', 'boxes', 'sheep', 'cow', 'fountain', 'puddle', 'pit', 'spotlight', 'trolley', 'rope', 'container', 'grain',
+  'tree', 'boxes', 'sheep', 'cow', 'fountain', 'puddle', 'pit', 'spotlight', 'trolley', 'rope', 'container', 'grain', 'trailerClosed', 'trailerTipper', 'trailerFrame',
 ] as const;
 export type PropName = (typeof propNames)[number];
 
 export interface Placed { prop: PropName; ahead: number; side: number; /** Degrees to the left. At 0 it looks along the road. */ turn: number }
 
 /** Something that moves: it drives off when the road is free, comes from behind and waits, comes to help, steps aside, or works. */
-export interface Mover extends Placed { way: 'queue' | 'behind' | 'help' | 'mechanic' | 'aside' | 'load' | 'sway' | 'trolley' | 'rope' | 'container' | 'pour' | 'spray'; /** Counted from the front, or a number that makes it differ. */ order: number }
+export interface Mover extends Placed { way: 'queue' | 'behind' | 'help' | 'mechanic' | 'aside' | 'load' | 'sway' | 'trolley' | 'rope' | 'container' | 'pour' | 'spray' | 'taken' | 'left'; /** Counted from the front, or a number that makes it differ. */ order: number }
 
 /** A lamp that flashes. */
 export interface Flash { ahead: number; side: number; up: number; colour: 'blue' | 'orange' | 'fire'; /** From 0 to 1, when it flashes. */ phase: number; /** The mover on which it is, by its number in the list. */ on?: number }
@@ -59,6 +59,7 @@ export function layoutOf(stage: RideStage, road: Road, trailer: string | null, s
     case 'check': return weighStation(stage);
     case 'repair': return breakdown(stage, road);
     case 'loading': case 'unloading': return atRamp(stage.kind, trailer);
+    case 'swap': return changing(stage);
     case 'trouble': {
       const layout = trouble(stage.cause ?? 'jam', road, seed);
       return { ...layout, movers: [...layout.movers, ...behind(road.isWide, seed)] };
@@ -124,6 +125,18 @@ function breakdown({ helpAt = null, isQuick = true }: RideStage, { right, isWide
     props: [{ prop: 'triangle', ahead: -46, side: side + 0.4, turn: 0 }, { prop: 'cone', ahead: -24, side: side - 1.7, turn: 0 }, { prop: 'cone', ahead: -34, side: side - 1.2, turn: 0 }],
     movers,
     flashes: helpAt === null ? [] : [0.55, -0.55].map((across, i) => ({ ahead: 1.2, side: across, up: isQuick ? 2.75 : 2.6, colour: 'orange', phase: i * 0.5, on: 0 })),
+  };
+}
+
+const standing = { curtain: 'trailerClosed', reefer: 'trailerClosed', tipper: 'trailerTipper', container: 'trailerFrame' } as const;
+
+/** The new trailer waits beside the truck, and in the middle of the stage it is behind it, and the old one stands there. */
+function changing({ takes, leaves }: RideStage): Layout {
+  const at = (kind: keyof typeof standing, side: number, way: 'taken' | 'left'): Mover => ({ prop: standing[kind], ahead: -1, side, turn: 0, way, order: 0 });
+  return {
+    ...plain(), aside: parkedAt(9), pad: { width: 25, from: -40, to: 38 }, driver: 'beside',
+    props: [{ prop: 'lampPost', ahead: 12, side: 21, turn: 0 }, { prop: 'pallets', ahead: -14, side: 21, turn: 0 }],
+    movers: [...(takes ? [at(takes, 13, 'taken')] : []), ...(leaves ? [at(leaves, 17, 'left')] : [])],
   };
 }
 
@@ -290,6 +303,9 @@ export function moverAt({ way, order, ahead, side, turn }: Mover, { since, left,
       const near = t < 0.4 ? ease(t / 0.4) : t < 0.5 ? 1 : t < 0.9 ? 1 - ease((t - 0.5) / 0.4) : 0;
       return { ahead: ahead + 1.6 * Math.sin(Math.floor(Math.max(0, since) / 9) * 2.1), side: side - 2.6 * near + 1, turn, size: 1 };
     }
+    // Nobody sees how the driver couples them. In the middle of the time, everything is at its new place.
+    case 'taken': return { ahead, side, turn, size: since < rest ? 1 : 0 };
+    case 'left': return { ahead, side, turn, size: since < rest ? 0 : 1 };
     case 'sway': return { ahead, side, turn: turn + 28 * Math.sin(now * 0.45 + order), size: 1 };
   }
 }

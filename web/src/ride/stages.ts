@@ -1,10 +1,10 @@
-import type { RoutePoint, Segment, Trip } from '../api';
+import type { RoutePoint, Segment, TrailerKind, Trip } from '../api';
 import type { Roads } from '../progress';
 import { shorter } from './path';
 
 // What the truck does, as the ride needs it: one after the other, on one road.
 
-export type Doing = 'driving' | 'break' | 'rest' | 'trouble' | 'repair' | 'check' | 'loading' | 'unloading';
+export type Doing = 'driving' | 'break' | 'rest' | 'trouble' | 'repair' | 'check' | 'loading' | 'unloading' | 'swap';
 
 export interface RideStage {
   kind: Doing;
@@ -23,7 +23,13 @@ export interface RideStage {
   /** For a check: the weight on the display in tonnes, and whether it is too much. Then another truck takes the rest. */
   tonnes?: number;
   isTooHeavy?: boolean;
+  /** For a change of the trailer: the one that the truck takes, and the one that stays. */
+  takes?: TrailerKind | null;
+  leaves?: TrailerKind | null;
 }
+
+/** What a truck with its trailer weighs without any cargo, in tonnes. Together with the most that it may carry, that is the limit on all roads. */
+const ownWeight = 15;
 
 export const stands = ({ kind }: Pick<RideStage, 'kind'>) => kind !== 'driving';
 
@@ -41,7 +47,7 @@ export function drivenAt(stages: readonly RideStage[], now: number): number {
 }
 
 const kinds: Record<string, Doing> = {
-  drive: 'driving', break: 'break', rest: 'rest', wait: 'trouble', repair: 'repair', check: 'check', unload_rest: 'check', load: 'loading', swap: 'loading', unload: 'unloading',
+  drive: 'driving', break: 'break', rest: 'rest', wait: 'trouble', repair: 'repair', check: 'check', unload_rest: 'check', load: 'loading', swap: 'swap', unload: 'unloading',
 };
 
 /** Minutes in the game to repair something when the service truck is there, see trouble.go. */
@@ -56,12 +62,12 @@ function helpFor(startsAt: number, endsAt: number, cause: string | null | undefi
 
 /**
  * The road and the stages of the leg that a trip is on, with the drives to a stop and back. Null while a road is not loaded.
- * `speed` tells how much faster the game is than reality.
+ * `speed` tells how much faster the game is than reality, and `leaves` which kind of trailer stays when the truck changes it.
  *
  *     const ride = planOf(trip, roads, now());
  *     <RideView route={ride.route} stages={ride.stages} now={now} ... />
  */
-export function planOf({ legs, segments, detours }: Pick<Trip, 'legs' | 'segments' | 'detours'>, roads: Roads, now: number, speed = shorter): { route: RoutePoint[]; stages: RideStage[] } | null {
+export function planOf({ legs, segments, detours, trailer, tonnes }: Pick<Trip, 'legs' | 'segments' | 'detours' | 'trailer'> & Partial<Pick<Trip, 'tonnes'>>, roads: Roads, now: number, speed = shorter, leaves: TrailerKind | null = null): { route: RoutePoint[]; stages: RideStage[] } | null {
   const current = (segments.find((s) => now < s.endsAt) ?? segments.at(-1))?.leg;
   if (current === undefined) return null;
   const route: RoutePoint[] = [];
@@ -72,7 +78,13 @@ export function planOf({ legs, segments, detours }: Pick<Trip, 'legs' | 'segment
     const here = route.at(-1)?.[2] ?? 0;
     if (kind !== 'drive') {
       const doing = kinds[kind as string] ?? 'break';
-      stages.push({ kind: doing, startsAt, endsAt, from: here, to: here, cause: cause ?? null, ...(doing === 'repair' && helpFor(startsAt, endsAt, cause, 60_000 / speed)) });
+      const before = stages.at(-1);
+      // At the scale, the truck stays where it is until another one has the rest.
+      if (kind === 'unload_rest' && before?.kind === 'check') {
+        Object.assign(before, { endsAt, isTooHeavy: true });
+        continue;
+      }
+      stages.push({ kind: doing, startsAt, endsAt, from: here, to: here, cause: cause ?? null, ...(doing === 'repair' && helpFor(startsAt, endsAt, cause, 60_000 / speed)), ...(doing === 'check' && { tonnes: ownWeight + (tonnes ?? 0), isTooHeavy: kind === 'unload_rest' }), ...(doing === 'swap' && { takes: trailer?.kind ?? null, leaves }) });
       continue;
     }
     const detour = segment.detour ?? null;

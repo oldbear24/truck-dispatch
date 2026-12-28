@@ -10,6 +10,7 @@ import { Due } from '../panels/Money';
 import { Progress } from '../panels/Trucks';
 import { canRideAlong } from '../ride/company';
 import { goalsText, loadText, truckState } from '../text';
+import { trailerName } from '../trailers/words';
 import { typeName } from '../vehicles';
 
 interface Props {
@@ -27,6 +28,8 @@ export function TruckCard({ truck, isMine, now, isFollowing, onFollow, onClose }
   const { trip, next, type, name, number } = truck;
   const placeName = usePlaceName();
   const place = placeName(placeOf(truck));
+  // A normal trailer is nothing to talk about.
+  const special = truck.trailer && truck.trailer !== 'curtain' ? trailerName[truck.trailer] : truck.trailer === null && type === 'truck' ? 'None' : null;
   return (
     <section className="truck-card" aria-label={isMine ? `${typeName[type]} ${name}` : `${truck.companyName}, ${type} ${name}`} tabIndex={-1}>
       <header>
@@ -40,6 +43,7 @@ export function TruckCard({ truck, isMine, now, isFollowing, onFollow, onClose }
           <dl className="load">
             <dt>Cargo</dt><dd>{trip ? loadText(trip) : 'None'}</dd>
             {trip && isFetching(trip, now) && <><dt>Loads at</dt><dd>{placeName(endsOf(trip.legs).from)}</dd></>}
+            {special && <><dt>Trailer</dt><dd>{special}</dd></>}
             {place !== null && <><dt>{trip ? 'To' : 'Stands at'}</dt><dd>{place}</dd></>}
             {trip && <><dt>Arrives</dt><dd>{clock(trip.arrivesAt)}{now < trip.arrivesAt && `, in ${duration(trip.arrivesAt - now)}`}</dd></>}
             {trip?.dueAt != null && <><dt>Deliver by</dt><dd><Due dueAt={trip.dueAt} arrivesAt={trip.arrivesAt} /></dd></>}
@@ -49,6 +53,7 @@ export function TruckCard({ truck, isMine, now, isFollowing, onFollow, onClose }
       ) : (
         <dl className="load">
           <dt>{typeName[type]}</dt><dd>{name}</dd>
+          {special && <><dt>Trailer</dt><dd>{special}</dd></>}
           <dt>Cargo</dt><dd>{trip?.cargo ? cargoName(trip.cargo) : 'None'}</dd>
         </dl>
       )}

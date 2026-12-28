@@ -1,4 +1,5 @@
 import type { PartId, Slot } from './garage/catalogue/parts';
+import type { TrailerType } from './garage/catalogue/trailers';
 import type { Paint, VehicleId } from './garage/catalogue/vehicles';
 
 // Mirrors views.go, places.go, roads.go, freight.go, booking.go, report.go and notebook.go in server/internal/game.
@@ -36,8 +37,59 @@ export interface World {
   cities: City[];
 }
 
-/** A vehicle waits for trouble on the road, and stands for a repair after it has broken down. */
-export type StageKind = 'load' | 'drive' | 'break' | 'rest' | 'unload' | 'wait' | 'repair';
+/**
+ * A vehicle waits for trouble on the road, and stands for a repair after it has broken down. A truck can also change its trailer
+ * at the start, stand at a weight check, and wait until another truck has taken what was too much.
+ */
+export type StageKind = 'load' | 'drive' | 'break' | 'rest' | 'unload' | 'wait' | 'repair' | 'swap' | 'check' | 'unload_rest';
+
+/** What a trailer is good for. Every truck load needs one of them, and curtain is the normal one. */
+export type TrailerKind = TrailerType;
+
+/** Mirrors trailer.go. A trailer of the own company. It is behind a truck, or it stands in a city. */
+export interface Trailer {
+  id: number;
+  /** Counts up within the company, apart from the vehicles. */
+  number: number;
+  kind: TrailerKind;
+  /** Null behind a truck. */
+  cityId: string | null;
+  /** Null while it stands alone. */
+  truckId: number | null;
+  /** The truck that takes it with a next load. Until then, nobody else can have it. */
+  reservedBy: number | null;
+  /** From grandfather, like Božena. */
+  isInherited: boolean;
+  /** The truck with which it came, and with which it goes back. */
+  comesWith: number | null;
+  /** What selling pays now. Null when it cannot be sold alone. */
+  value: number | null;
+  lease: Lease | null;
+}
+
+/** What is behind the truck on a trip. */
+export interface TripTrailer {
+  id: number;
+  number: number;
+  kind: TrailerKind;
+  /** The truck changes to this one at the start. */
+  takes: boolean;
+  /** The one that stays in the city then. Null if the truck had none. */
+  leaves: number | null;
+}
+
+/** What can happen to a truck that is too heavy: how likely it is in percent, and what the police wants. */
+export interface WeightCheck { chance: number; fine: number }
+
+/** Parts of a trip and of its plan. All of them are missing on a server from before trailers. */
+interface Pulling {
+  /** Null without a trailer, for vans and for other companies. */
+  trailer?: TripTrailer | null;
+  /** Tonnes above the limit, now. It is 0 again after another truck has taken the rest. Null for other companies. */
+  tooHeavy?: number | null;
+  /** Null unless the truck is too heavy. */
+  check?: WeightCheck | null;
+}
 
 export type StopKind = 'services' | 'rest_area' | 'parking' | 'fuel';
 
@@ -86,7 +138,7 @@ export interface Segment {
   detour?: number | null;
 }
 
-export interface Trip {
+export interface Trip extends Pulling {
   id: number;
   from: string;
   to: string;
@@ -180,12 +232,14 @@ export interface Truck {
   afterNext?: NextLoad | null;
   /** Null when nobody drives it, and for other companies. */
   driver: DriverOf | null;
+  /** The kind behind it, also of other companies. Null without one and for vans. Missing on a server from before trailers. */
+  trailer?: TrailerKind | null;
   /** Null for other companies. */
   own: Owned | null;
 }
 
 /** A load that a truck on the road takes after its trip, or after another load, as it looks from now. */
-export interface NextLoad {
+export interface NextLoad extends Pulling {
   freightId: number;
   /** Where the load starts. The truck may come from another city, see the first leg. */
   from: string;
@@ -211,7 +265,7 @@ export interface NextLoad {
   cancelFee?: number;
 }
 
-export interface Quote {
+export interface Quote extends Pulling {
   from: string;
   to: string;
   legs: Leg[];
@@ -228,8 +282,8 @@ export interface Quote {
   profit: number;
 }
 
-/** The dispatcher only costs something for the loads that they have booked, and a service truck only after a breakdown. */
-export type Cost = 'fuel' | 'tolls' | 'wages' | 'upkeep' | 'service' | 'dispatcher';
+/** The dispatcher only costs something for the loads that they have booked, and a service truck only after a breakdown. Fines come from weight checks. */
+export type Cost = 'fuel' | 'tolls' | 'wages' | 'upkeep' | 'fines' | 'service' | 'dispatcher';
 export type Costs = Record<Cost, number>;
 
 /** An offer on the market. */
@@ -239,6 +293,10 @@ export interface Freight {
   vehicle: VehicleType;
   /** The first trip of a new company. Nobody else sees it. */
   training?: boolean;
+  /** Null for a van. Believe it and not the cargo. Missing on a server from before trailers. */
+  trailer?: TrailerKind | null;
+  /** Tonnes above the limit, 0 for most. */
+  tooHeavy?: number;
   /** The disaster that this load helps against. */
   event?: DisasterKind | null;
   from: string;
@@ -271,6 +329,8 @@ export interface CityNotes {
   bestPay: number | null;
   /** Seen most often. */
   topCargo: string | null;
+  /** In how many of the visits there was a load for a special trailer. */
+  trailers?: { kind: TrailerKind; visits: number }[];
 }
 
 /** A finished trip in the list. */
@@ -295,6 +355,10 @@ export interface TripSummary {
   income: number;
   profit: number;
   late: boolean;
+  /** Null for a van, without a trailer and for a trip from before trailers. */
+  trailer?: TrailerKind | null;
+  /** Tonnes above the limit at the start. */
+  tooHeavy?: number;
 }
 
 /** Explains the result of a finished trip. */
@@ -378,8 +442,8 @@ export interface Almanac {
   events: Disaster[];
 }
 
-/** Take freight where it goes, or drive empty to a city. */
-export type Order = { freight: Freight } | { to: string };
+/** Take freight where it goes, or drive empty to a city. Then the truck can take another trailer along. */
+export type Order = { freight: Freight } | { to: string; trailer?: TrailerKind };
 
 export interface Transaction {
   id: number;
@@ -397,6 +461,8 @@ export interface Transaction {
   reason: string | null;
   /** The name of the one that was bought, sold, leased or decorated. Otherwise null. */
   vehicle: string | null;
+  /** The kind, if it is about a trailer. */
+  trailer?: TrailerKind | null;
 }
 
 export interface Finance {
@@ -431,6 +497,15 @@ export class Unclear extends Error {}
 /** The world has moved on, so trying the same again does not help. */
 export class Refused extends Error {}
 
+/** The load needs another trailer, and no free one stands where the trip begins. */
+export class NoTrailer extends Refused {
+  /** @param city Where the nearest free one stands, or null if there is none. */
+  constructor(text: string, readonly kind: TrailerKind, readonly city: string | null) { super(text); }
+}
+
+/** The plan is another one than the player has seen. After another look, the same can be sent again. */
+export class Outdated extends Refused {}
+
 export async function request<T>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
   let res: Response;
   try {
@@ -445,13 +520,15 @@ export async function request<T>(path: string, body?: unknown, method = body ===
   if (res.status === 401) throw new NotSignedIn('You are signed out. Reload the page and sign in again.');
   if (!res.ok) {
     const text = data?.error ? sentence(data.error) : `The server answered with error ${res.status}.`;
+    if (res.status === 409 && data?.noTrailer) throw new NoTrailer(text, data.noTrailer.kind, data.noTrailer.city);
+    if (res.status === 409 && /look at it again/.test(text)) throw new Outdated(text);
     throw res.status === 409 ? new Refused(text) : res.status >= 500 ? new Unclear(text) : new Error(text);
   }
   return data as T;
 }
 
 /** Makes a sentence of a reason that the server gives. */
-export const sentence = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}.`;
+export const sentence = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}${/[.!?]$/.test(s) ? '' : '.'}`;
 const inBody = (o: Order) => ('freight' in o ? { freightId: o.freight.id } : o);
 
 export const getWorld = () => request<World>('/api/world');
@@ -483,10 +560,11 @@ export const getTrips = () => request<TripSummary[]>('/api/trips');
 export const getTrip = (id: number) => request<TripReport>(`/api/trips/${id}`);
 /** With isNext for a truck on the road, which would leave after everything that it has planned. */
 export const getQuote = (truckId: number, order: Order, isNext = false) => request<Quote>('/api/quotes', { truckId, ...inBody(order), next: isNext });
-export const sendTruck = (truckId: number, order: Order, key: string) => request<unknown>('/api/trips', { truckId, ...inBody(order), key });
+/** @param trailerId The one in the plan that the player has seen. An older server refuses what it does not know, so nothing is sent without one. */
+export const sendTruck = (truckId: number, order: Order, key: string, trailerId?: number) => request<unknown>('/api/trips', { truckId, ...inBody(order), key, ...(trailerId && { trailerId }) });
 /** Adds a load at the end of what the truck has planned. */
 /** @param start The place where the trip begins in the quote. If the dispatcher has booked something since, it is another trip, and the server refuses. */
-export const bookNext = (truckId: number, freightId: number, start: string | null, key: string) => request<unknown>('/api/bookings', { truckId, freightId, start: start ?? '', key });
+export const bookNext = (truckId: number, freightId: number, start: string | null, key: string, trailerId?: number) => request<unknown>('/api/bookings', { truckId, freightId, start: start ?? '', key, ...(trailerId && { trailerId }) });
 /** Also cancels the loads after it. The fee is the one that the player has seen. If it is another one now, nothing happens. */
 export const cancelNext = (truckId: number, freightId: number, fee: number) => request<unknown>('/api/bookings/cancel', { truckId, freightId, fee });
 
@@ -508,6 +586,8 @@ interface LiveMessage {
   balance: number;
   /** The same. */
   unreadLetters?: number;
+  /** All trailers of the own company, each time. */
+  trailers?: Trailer[];
   /** Empty if only something else has changed. */
   trucks: Truck[];
   /** Vehicles of any company that were sold or given back. */
@@ -534,7 +614,7 @@ export interface Trouble {
   delayMinutes: number;
 }
 
-/** What the player can answer. A breakdown has the first two, and trouble the others. */
+/** What the player can answer. A breakdown and a truck that is too heavy have the first two, and trouble the others. */
 export type AnswerId = 'quick' | 'cheap' | 'wait' | 'around';
 
 /** What the trip will be like with an answer. */
@@ -547,7 +627,7 @@ export interface DriverMessage {
   truckId: number;
   truckName: string;
   driver: { id: number; name: string; face: number; age: number };
-  kind: 'breakdown' | 'trouble';
+  kind: 'breakdown' | 'trouble' | 'too_heavy';
   cause: string;
   text: string;
   near: string;
@@ -558,6 +638,8 @@ export interface DriverMessage {
   options: Option[];
   /** Around the trouble, so that there is something to decide. Missing on an older server. */
   hasWay?: boolean;
+  /** What the police wants from a truck that is too heavy. Null for all others. */
+  fine?: number | null;
   /** What was decided, or null if nobody has answered. */
   answer: AnswerId | null;
   isRead: boolean;
@@ -665,12 +747,33 @@ export interface Prices {
   parts: Partial<Record<PartId, number>>;
   /** For one change of the colours, however many of them change. */
   paint: number;
+  /** The normal one first. */
+  trailers?: OfferedTrailer[];
+}
+
+type LeaseOffer = NonNullable<Offered['lease']>;
+
+/** A kind of trailer that a company can get. */
+export interface OfferedTrailer {
+  kind: TrailerKind;
+  price: number;
+  /** What selling pays after one game year. */
+  valueAfterYear: number;
+  lease: LeaseOffer | null;
+  /** On top of what the truck needs, for the cooling. */
+  extraFuelPercent: number;
+  /** What it is for, and who sends that. Empty for the normal one, because every city has something for it. */
+  cargo: { id: string; /** Null for the whole year. */ season: Season | null; cities: string[] }[];
 }
 
 export const getDealer = () => request<Prices>('/api/dealer');
 export type How = 'buy' | 'lease';
 export const getVehicle = (order: { model: VehicleId; how: How; name: string }, key: string) => request<{ id: number }>('/api/vehicles', { ...order, key });
 export const sellVehicle = (id: number, key: string) => request<unknown>(`/api/vehicles/${id}/sell`, { key });
+/** It stands in the home city at once. */
+export const getTrailer = (order: { kind: TrailerKind; how: How }, key: string) => request<{ id: number }>('/api/trailers', { ...order, key });
+export const sellTrailer = (id: number, key: string) => request<unknown>(`/api/trailers/${id}/sell`, { key });
+export const returnTrailer = (id: number, key: string) => request<unknown>(`/api/trailers/${id}/return`, { key });
 export const returnVehicle = (id: number, key: string) => request<unknown>(`/api/vehicles/${id}/return`, { key });
 /** The name of a vehicle and everything that shows on it. */
 export interface Dress { name: string; look: Look }

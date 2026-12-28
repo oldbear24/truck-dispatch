@@ -180,6 +180,19 @@ export class RideScene {
     if (this.options.isCalm && this.last) this.draw(performance.now());
   }
 
+  /** What is behind the truck can change on the way: another trailer, or its cargo. */
+  setTrailer(trailer: Vehicle | null): void {
+    if (JSON.stringify(trailer) === JSON.stringify(this.options.trailer)) return;
+    this.options.trailer = trailer;
+    this.course.trailer = trailer?.model ?? null;
+    this.truck.group.removeFromParent();
+    this.truck.dispose();
+    this.truck = new Truck(this.options.vehicle, trailer, this.options.driver);
+    this.scene.add(this.truck.group);
+    this.version = -1; // what stands there has to know where the truck ends now
+    if (this.options.isCalm && this.last) this.draw(performance.now());
+  }
+
   setView(view: View): void {
     if (view === this.view) return;
     this.old = this.options.isCalm ? null : { view: this.view, since: performance.now() };
@@ -344,7 +357,7 @@ export class RideScene {
       }
     }
     // Who takes a break needs no light.
-    const isDark = course.isStanding && stop !== null && ['break', 'rest', 'loading', 'unloading'].includes(stop.stage.kind) && clock!.since > 1.5 && clock!.rest > 1.5;
+    const isDark = course.isStanding && stop !== null && ['break', 'rest', 'swap', 'loading', 'unloading'].includes(stop.stage.kind) && clock!.since > 1.5 && clock!.rest > 1.5;
     this.lit = approach(this.lit, isDark ? 0 : 1, passed);
   }
 

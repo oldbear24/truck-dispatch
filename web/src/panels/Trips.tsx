@@ -11,6 +11,7 @@ import { laneText, tripEnds } from '../names';
 import { OnTheWay } from '../road/OnTheWay';
 import { RecordBook } from '../records/RecordBook';
 import { loadText } from '../text';
+import { heavyText, trailerName } from '../trailers/words';
 import { TruckSign, VehicleName } from '../TruckSign';
 import { Breakdown, isAnytime, resultName } from './Money';
 import { Approach, Ends } from './Places';
@@ -104,6 +105,8 @@ function Result({ trip: t, speed }: { trip: TripReport; speed: number }) {
       <div className="plan-side">
         <dl className="load">
           <dt>Cargo</dt><dd>{loadText(t)}</dd>
+          {!!t.tooHeavy && <><dt>Weight at the start</dt><dd>{heavyText(t.tooHeavy)}</dd></>}
+          {t.trailer && t.trailer !== 'curtain' && <><dt>Trailer</dt><dd>{trailerName[t.trailer]}</dd></>}
           <Ends legs={t.legs} />
           <dt>Left</dt><dd>{past(t.departedAt)}</dd>
           <dt>Arrived</dt><dd>{past(t.arrivedAt)}</dd>

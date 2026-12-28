@@ -5,6 +5,7 @@ import { exactMoney, past } from '../format';
 import { useLoaded } from '../hooks/useLoaded';
 import { Icon } from '../Icon';
 import { Trouble } from '../panels/Trouble';
+import { titleOf } from '../trailers/words';
 import { TruckSign, VehicleName } from '../TruckSign';
 import { type PlayerTruck, getPlayer, placesOf } from './api';
 import { useOutcome } from './Outcome';
@@ -72,7 +73,7 @@ export function PlayerDetails({ id, username, me, world, onChange }: Props) {
               <TruckSign number={t.number} type={t.type} />
               <div>
                 <p><b><VehicleName vehicle={t} /></b>: {truckText(t, cityName)}{spot(t) && `, at ${spot(t)}`}</p>
-                <p className="hint">{t.driver === null ? 'Nobody drives it' : `Driver: ${t.driver}`}{t.isLeased && ', leased'}{t.look.sign && `, with the text “${t.look.sign}”`}</p>
+                <p className="hint">{t.driver === null ? 'Nobody drives it' : `Driver: ${t.driver}`}{t.isLeased && ', leased'}{t.trailer === null && t.type === 'truck' && ', without a trailer'}{t.look.sign && `, with the text “${t.look.sign}”`}</p>
                 {t.hasNext && <p className="hint">Has booked a next load.</p>}
                 {t.trouble !== null && <p className="is-bad">Stuck: {t.trouble}</p>}
               </div>
@@ -85,6 +86,16 @@ export function PlayerDetails({ id, username, me, world, onChange }: Props) {
         </ul>
         {p.trucks.length === 0 && <p className="hint">This company has no vehicles.</p>}
       </section>
+      {!!p.trailers?.length && (
+        <section>
+          <h3>Trailers</h3>
+          <ul className="rows">
+            {p.trailers.map((t) => (
+              <li key={t.id} className="with-type"><Icon name={t.kind} /><span><b>{titleOf(t)}</b>: {t.truck !== null ? `behind ${p.trucks.find((k) => k.id === t.truck)?.name ?? 'a truck'}` : `stands in ${cityName(t.city ?? '')}`}{t.isLeased && ', leased'}</span></li>
+            ))}
+          </ul>
+        </section>
+      )}
       <section>
         <h3>Account</h3>
         {p.isAdmin ? <p className="hint">This is an admin. Nobody can lock an admin or give them a new password here. For that, take the name out of ADMIN and restart the server.</p> : (

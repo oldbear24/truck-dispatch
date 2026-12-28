@@ -12,7 +12,7 @@
 .road-mark:is(.is-wait, .is-repair) { width: 1.375rem; height: 1.375rem; color: var(--warn); background: #0d141b; border: 0; border-radius: 50%; }
 .road-mark:is(.is-wait, .is-repair) .icon { width: 1.0625rem; height: 1.0625rem; }
 
-.stage-wait, .stage-repair { fill: var(--warn); background: var(--warn); }
+:is(.stage-wait, .stage-repair, .stage-check, .stage-unload_rest) { fill: var(--warn); background: var(--warn); }
 
 /* On the big map. The sign stands above its place, so that it does not cover the trucks that wait there. */
 .trouble-pin { position: absolute; bottom: 0; left: -1.0625rem; display: grid; justify-items: center; width: 2.125rem; padding: 0; background: none; border: 0; border-radius: 0.5rem; }

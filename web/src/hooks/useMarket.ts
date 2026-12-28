@@ -1,10 +1,10 @@
 import { useMemo } from 'react';
-import { type Truck, getMarket } from '../api';
+import { type Trailer, type Truck, getMarket } from '../api';
 import { offersByCity, usableOffers, visibleCities, whereabouts } from '../fleet';
 import { useLoaded } from './useLoaded';
 
 /** The offers in the cities that the player can see, loaded again whenever a truck sets out or arrives. */
-export function useMarket(fleet: Truck[], now: number) {
+export function useMarket(fleet: Truck[], trailers: Trailer[] | null, now: number) {
   const visible = useMemo(() => visibleCities(fleet), [fleet]);
   const { data, error, reload } = useLoaded(async () => {
     const asked = [...visible];
@@ -15,7 +15,7 @@ export function useMarket(fleet: Truck[], now: number) {
     const answered = data?.asked.filter((c) => visible.has(c)) ?? [];
     return offersByCity(data?.offers ?? [], answered, now);
   }, [data, visible, now]);
-  const usable = useMemo(() => usableOffers(byCity, fleet), [byCity, fleet]);
+  const usable = useMemo(() => usableOffers(byCity, fleet, trailers), [byCity, fleet, trailers]);
   return { visible, byCity, usable, error, reload };
 }
 

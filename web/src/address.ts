@@ -25,6 +25,8 @@ export interface Address {
   truck?: number;
   /** Board: the open trip of the truck. It is the one that runs now, or the freight of a next one. */
   block?: BlockId;
+  /** Vehicles: the chosen trailer. */
+  trailer?: number;
   /** Vehicles: the chosen one gets another look. */
   isLook?: boolean;
   /** Vehicles: the models that can be bought or leased. */
@@ -75,6 +77,7 @@ export function parseAddress(text: string): Address {
   if (panel === 'board' && found.offer === undefined && found.truck !== undefined) found.block = more.get('block') === 'now' ? 'now' : number(more.get('block'));
   if (panel === 'trucks') {
     if (first === 'dealer') Object.assign(found, { isDealer: true, model: second });
+    else if (first === 'trailer') found.trailer = number(second);
     else found.truck = number(first);
     if (found.truck !== undefined && second === 'look') found.isLook = true;
   }
@@ -88,10 +91,10 @@ export function parseAddress(text: string): Address {
   return Object.fromEntries(Object.entries(found).filter(([, v]) => v !== undefined)) as unknown as Address;
 }
 
-export function formatAddress({ panel, offer, isEmpty, city, truck, block, isLook, isDealer, model, driver, isInterview, trip, film, isRecords, from, vehicle, trouble, isRide, isMessages, part, player }: Address): string {
-  const word = isEmpty ? 'empty' : isDealer ? 'dealer' : isInterview ? 'interview' : film !== undefined ? 'film' : isRecords ? 'records' : undefined;
+export function formatAddress({ panel, offer, isEmpty, city, truck, trailer, block, isLook, isDealer, model, driver, isInterview, trip, film, isRecords, from, vehicle, trouble, isRide, isMessages, part, player }: Address): string {
+  const word = isEmpty ? 'empty' : isDealer ? 'dealer' : isInterview ? 'interview' : film !== undefined ? 'film' : isRecords ? 'records' : trailer !== undefined ? 'trailer' : undefined;
   const first = part ?? word ?? offer ?? trip ?? driver ?? (panel === 'trucks' ? truck : undefined);
-  const path = [panel === 'home' ? '' : panel, first, city, player, model, film, isLook ? 'look' : undefined].filter((p) => p !== undefined).join('/');
+  const path = [panel === 'home' ? '' : panel, first, city, player, model, film, trailer, isLook ? 'look' : undefined].filter((p) => p !== undefined).join('/');
   const more = new URLSearchParams();
   if (truck !== undefined && panel !== 'trucks') more.set('truck', String(truck));
   if (block !== undefined) more.set('block', String(block));
@@ -103,7 +106,7 @@ export function formatAddress({ panel, offer, isEmpty, city, truck, block, isLoo
 }
 
 /** What is chosen in a panel, as one word, or null. The truck for a trip is only a detail of the plan. */
-export function choiceOf({ panel, offer, isEmpty, city, truck, block, isLook, isDealer, model, driver, isInterview, trip, film, isRecords, trouble, isRide, player }: Address): string | null {
+export function choiceOf({ panel, offer, isEmpty, city, truck, trailer, block, isLook, isDealer, model, driver, isInterview, trip, film, isRecords, trouble, isRide, player }: Address): string | null {
   if (player !== undefined) return `player-${player}`;
   if (offer !== undefined) return `offer-${offer}`;
   if (block !== undefined) return `block-${truck}-${block}`;
@@ -116,6 +119,7 @@ export function choiceOf({ panel, offer, isEmpty, city, truck, block, isLook, is
   if (film !== undefined) return `film-${film}`;
   if (isRecords) return 'records';
   if (trouble !== undefined) return `trouble-${trouble}`;
+  if (trailer !== undefined) return `trailer-${trailer}`;
   if (isLook) return `look-${truck}`;
   if (isRide) return `ride-${truck}`;
   return truck !== undefined && panel !== 'freight' ? `truck-${truck}` : null;

@@ -6,8 +6,8 @@ import { positionAt, roadIdsOf } from '../progress';
 import { vehicleOf } from '../shop/vehicle';
 import { truckState } from '../text';
 import type { Season } from '../yard/outside';
-import { trailerOf } from '../yard/vehicle';
-import { canRideAlong, driverOf, isSameWay, weatherAt } from './company';
+import { useTrailers } from '../trailers/trailers';
+import { canRideAlong, driverOf, isSameWay, leavesOf, pulledAt, weatherAt } from './company';
 import { planOf } from './stages';
 
 const load = () => import('./RideView');
@@ -39,16 +39,17 @@ export function Ride({ truck, isMine, crew, cities, almanac, season, speed, game
   const isOnTheWay = canRideAlong(truck, tick);
   useEffect(() => { if (!isOnTheWay) onClose(); }, [isOnTheWay]);
 
+  const leaves = leavesOf(truck, useTrailers(), isMine);
   const roads = useRoads(trip ? roadIdsOf(trip) : []);
   const isLoaded = trip !== null && roadIdsOf(trip).every((id) => roads.has(id));
   const leg = trip?.segments.find((s) => tick < s.endsAt)?.leg;
-  const plan = useMemo(() => (trip && isLoaded ? planOf(trip, roads, now(), speed) : null), [trip?.id, trip?.segments, leg, isLoaded, speed]);
+  const plan = useMemo(() => (trip && isLoaded ? planOf(trip, roads, now(), speed, leaves) : null), [trip?.id, trip?.segments, leg, isLoaded, speed, leaves]);
   // A new list would begin the ride again.
   const way = useRef<RoutePoint[] | null>(null);
   if (plan && !(way.current && isSameWay(way.current, plan.route))) way.current = plan.route;
 
   const vehicle = useMemo(() => vehicleOf(truck), [truck.model, truck.look, truck.name]);
-  const trailer = useMemo(() => trailerOf(vehicle), [vehicle]);
+  const trailer = pulledAt(truck, vehicle, leaves, tick);
   const place = trip && isLoaded ? positionAt(trip, roads, tick) : undefined;
   const weather = weatherAt(almanac, cities, place);
   const outside = useMemo(() => ({ season, ...weather }), [season, weather]);

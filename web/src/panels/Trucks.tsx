@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { Address } from '../address';
-import type { Driver, How, NextLoad, Offered, Trip, Truck } from '../api';
+import type { Driver, How, NextLoad, Offered, OfferedTrailer, Trailer, Trip, Truck } from '../api';
 import { useCityName, useNames, usePlaceName } from '../cities';
-import { endOf, nextLoads, placeOf } from '../fleet';
+import { endOf, nextLoads, placeOf, trailerAfter } from '../fleet';
 import { clock, duration, exactMoney, kilometres, money } from '../format';
 import type { Market } from '../hooks/useMarket';
 import type { Crew } from '../hooks/usePeople';
@@ -23,6 +23,10 @@ import { Showcase } from '../shop/Showcase';
 import { Studio } from '../shop/Studio';
 import { isSame, vehicleOf } from '../shop/vehicle';
 import { endsAt, findText, goalsText, loadText, standsText, truckState, whenReady } from '../text';
+import { HeavyFact, Swap, TrailerFact } from '../trailers/PlanParts';
+import { ItsTrailer, TrailerDetails, TrailerList } from '../trailers/TrailerList';
+import { useTrailers } from '../trailers/trailers';
+import { titleOf } from '../trailers/words';
 import { TruckSign, VehicleName } from '../TruckSign';
 import { typeName } from '../vehicles';
 import { ByDispatcher } from './ByDispatcher';
@@ -47,6 +51,9 @@ interface Props {
   crew: Crew;
   speed: number;
   now: number;
+  homeCity: string;
+  onNewTrailer: (id: number, offer: OfferedTrailer, how: How) => void;
+  onTrailerGone: (trailer: Trailer, how: 'sold' | 'returned', amount: number) => void;
   onCancelled: (truck: Truck, load: NextLoad) => void;
   onNew: (vehicle: { id: number; name: string }, model: Offered, how: How) => void;
   onGone: (truck: Truck, how: 'sold' | 'returned', amount: number) => void;
@@ -56,13 +63,13 @@ interface Props {
 
 /** The company's trucks and vans, and what the chosen one is doing. From here the player also gets to the dealer and to the workshop. */
 export function Trucks(props: Props) {
-  const { fleet, address, isPhone, balance, crew, speed, onNew, onDressed } = props;
+  const { fleet, address, isPhone, balance, crew, speed, market, homeCity, onNew, onNewTrailer, onDressed } = props;
   // What the player tries on a vehicle stays until it is paid or the page is loaded again.
   const [drafts, setDrafts] = useState<ReadonlyMap<number, Draft>>(new Map());
   const setDraft = (id: number, draft: Draft) => setDrafts((old) => new Map(old).set(id, draft));
   const [newest, setNewest] = useState<number | null>(null);
   if (address.isDealer) {
-    return <Dealer chosen={address.model} isPhone={isPhone} fleet={fleet} balance={balance} crew={crew} speed={speed} onNew={(vehicle, model, how) => { setNewest(vehicle.id); onNew(vehicle, model, how); }} />;
+    return <Dealer chosen={address.model} isPhone={isPhone} fleet={fleet} balance={balance} crew={crew} speed={speed} market={market} homeCity={homeCity} onNewTrailer={onNewTrailer} onNew={(vehicle, model, how) => { setNewest(vehicle.id); onNew(vehicle, model, how); }} />;
   }
   const dressed = address.isLook && fleet.find((t) => t.id === address.truck);
   if (dressed) {
@@ -75,11 +82,12 @@ export function Trucks(props: Props) {
 }
 
 /** @param newest The vehicle that the company has just got. The live connection may need a moment to know it. */
-function Fleet({ fleet, market, address, isPhone, now, drafts, newest, ...rest }: Props & { drafts: ReadonlyMap<number, Draft>; newest: number | null }) {
+function Fleet({ fleet, market, address, isPhone, now, drafts, newest, homeCity, onTrailerGone, ...rest }: Props & { drafts: ReadonlyMap<number, Draft>; newest: number | null }) {
   const names = useNames();
   const placeName = usePlaceName();
-  const { truck: chosen } = address;
-  const truck = fleet.find((t) => t.id === chosen) ?? (isPhone ? undefined : fleet[0]);
+  const { truck: chosen, trailer: chosenTrailer } = address;
+  const trailer = useTrailers()?.find((t) => t.id === chosenTrailer);
+  const truck = chosenTrailer !== undefined ? undefined : fleet.find((t) => t.id === chosen) ?? (isPhone ? undefined : fleet[0]);
   const list = (
     <>
       <ul className="fleet">
@@ -96,12 +104,15 @@ function Fleet({ fleet, market, address, isPhone, now, drafts, newest, ...rest }
           </li>
         ))}
       </ul>
+      <TrailerList fleet={fleet} chosen={chosenTrailer} />
       <Link to={{ panel: 'trucks', isDealer: true }} className="plain with-icon get-another" data-choice="dealer"><Icon name="in" />Get another vehicle</Link>
     </>
   );
   return (
-    <Split id="trucks" list={list} about={truck ? truck.name : 'Vehicle'} isChosen={chosen !== undefined} back="All vehicles">
-      {truck ? <Details key={truck.id} truck={truck} offers={market.usable.get(endOf(truck).city!)?.filter((f) => f.vehicle === truck.type).length ?? 0} fleet={fleet} now={now} draft={drafts.get(truck.id) ?? empty} {...rest} />
+    <Split id="trucks" list={list} about={trailer ? titleOf(trailer) : truck ? truck.name : 'Vehicle'} isChosen={chosen !== undefined || chosenTrailer !== undefined} back="All vehicles">
+      {trailer ? <TrailerDetails key={trailer.id} trailer={trailer} fleet={fleet} homeCity={homeCity} balance={rest.balance} onGone={onTrailerGone} />
+        : chosenTrailer !== undefined ? <div className="scroll"><p className="hint" role="status">This trailer is not here. Maybe it needs a moment to roll through the gate.</p></div>
+        : truck ? <Details key={truck.id} truck={truck} offers={market.usable.get(endOf(truck).city!)?.filter((f) => f.vehicle === truck.type).length ?? 0} fleet={fleet} now={now} draft={drafts.get(truck.id) ?? empty} {...rest} />
         : fleet.length > 0 && <div className="scroll"><p className="hint" role="status">{chosen === newest ? 'Your new vehicle drives through the gate…' : 'This vehicle does not belong to your company.'}</p></div>}
     </Split>
   );
@@ -155,6 +166,7 @@ function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCan
             <Link to={{ panel: 'freight', from: city, vehicle: type }} className="plain">{find}</Link>
           </section>
         )}
+        <ItsTrailer truck={truck} then={trailerAfter(truck) === truck.trailer ? undefined : trailerAfter(truck)} />
         {driver}
         <Ownership truck={truck} balance={balance} onGone={onGone} />
       </div>
@@ -204,6 +216,7 @@ function Running({ trip, speed, now }: { trip: Trip; speed: number; now: number 
       </div>
       <Progress trip={trip} now={now} />
       {trip.byDispatcher && <ByDispatcher />}
+      <Swap trailer={now < (trip.segments.find((s) => s.kind === 'swap')?.endsAt ?? 0) ? trip.trailer : null} city={trip.from} />
       {isFetching(trip, now) && <Approach legs={trip.legs}>The load waits there.</Approach>}
       <OnTheWay {...trip} speed={speed} />
       {dueAt !== null && dueAt < arrivesAt && reward !== null && income !== null && (
@@ -211,6 +224,8 @@ function Running({ trip, speed, now }: { trip: Trip; speed: number; now: number 
       )}
       <dl className="load">
         <Ends legs={trip.legs} />
+        <TrailerFact trailer={trip.trailer} />
+        <HeavyFact tonnes={trip.tooHeavy} />
         <dt>Arrives</dt><dd>{clock(arrivesAt)}{now < arrivesAt && `, in ${duration(arrivesAt - now)}`}</dd>
         {income !== null && dueAt !== null && (
           <>
@@ -231,10 +246,13 @@ function Next({ truck, load, speed, isFirst, onCancelled }: { truck: Truck; load
       <h3>{isFirst ? 'Next' : 'After that'}: {from.name} to {to.name}</h3>
       {load.byDispatcher && <ByDispatcher />}
       <p>{loadText(load)}, {kilometres(mainMeters(load.legs))}</p>
+      <Swap trailer={load.trailer} city={null} />
       <Approach legs={load.legs} />
       <OnTheWay {...load} speed={speed} />
       <dl className="load">
         <Ends legs={load.legs} />
+        <TrailerFact trailer={load.trailer} />
+        <HeavyFact tonnes={load.tooHeavy} />
         <dt>Leaves by itself</dt><dd>{clock(load.departsAt)}</dd>
         <dt>Arrives</dt><dd>{clock(load.arrivesAt)}</dd>
         <dt>Deliver by</dt><dd><Due dueAt={load.dueAt} arrivesAt={load.arrivesAt} /></dd>

@@ -1,6 +1,6 @@
 // Mirrors the package admin and the admin files of the package game on the
 // server. Money is in euro cents, and times are Unix milliseconds.
-import { type City, type Look, type News, type Trouble, type VehicleType, type World, request } from '../api';
+import { type City, type Look, type News, type TrailerKind, type Trouble, type VehicleType, type World, request } from '../api';
 import type { VehicleId } from '../garage/catalogue/vehicles';
 
 export interface Place { id: string; name: string; kind: string }
@@ -54,6 +54,19 @@ export interface Player {
   company: { id: number; name: string; homeCity: string };
   balance: number;
   trucks: PlayerTruck[];
+  /** Missing on a server from before trailers. */
+  trailers?: PlayerTrailer[];
+}
+
+export interface PlayerTrailer {
+  id: number;
+  number: number;
+  kind: TrailerKind;
+  /** Null behind a truck. */
+  city: string | null;
+  /** The id of the truck that pulls it. */
+  truck: number | null;
+  isLeased: boolean;
 }
 
 export interface PlayerTruck {
@@ -74,6 +87,8 @@ export interface PlayerTruck {
   /** The name, null when nobody drives it. */
   driver: string | null;
   isLeased: boolean;
+  /** Null without one and for vans. */
+  trailer?: TrailerKind | null;
 }
 
 export interface PlayerPage {
@@ -92,6 +107,9 @@ export interface Offer {
   toPlace: string;
   cargo: string;
   tonnes: number;
+  trailer?: TrailerKind | null;
+  /** Tonnes above the limit. */
+  tooHeavy?: number;
   reward: number;
   meters: number;
   expiresAt: number;

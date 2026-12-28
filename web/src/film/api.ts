@@ -1,4 +1,4 @@
-import { type Detour, type Leg, type RoutePoint, type Segment, type TripSummary, type VehicleType, request } from '../api';
+import { type Detour, type Leg, type RoutePoint, type Segment, type TrailerKind, type TripSummary, type VehicleType, request } from '../api';
 
 /** Mirrors film.go. A season of which there is a film, because trips have ended in it. */
 export interface FilmInfo {
@@ -26,6 +26,8 @@ export interface Film extends FilmInfo {
   roads: Record<string, RoutePoint[]>;
   /** Those that joined the company in the season. */
   vehicles: FilmVehicle[];
+  /** Without those that came with a truck. Missing on a server from before trailers. */
+  trailers?: { kind: TrailerKind; at: number }[];
 }
 
 /** The latest first. */
