@@ -87,12 +87,14 @@ func (v VehicleType) Suits(k PlaceKind) bool {
 
 // NewOffer invents an offer for a route. Pay is relative to the usual rate. A
 // rested driver who leaves at the last moment from anywhere in the city still
-// arrives in time.
+// arrives in time, if nothing happens on the road. The offer does not depend on
+// the stops there, but customers know that nobody can stop everywhere.
 func (v VehicleType) NewOffer(rng *rand.Rand, r HoursRules, c Cargo, pay float64, meters int64, w Leg) Offer {
 	luck := minLuck + (maxLuck-minLuck)*rng.Float64()
 	reward := (float64(meters)/1000*v.payPerKm + v.payPerLoad) * c.Pay * pay * luck
 
-	segments, _ := PlanTrip(r, DriverHours{}, Leg{Drive: v.approach}, w)
+	w.Stops, w.Holds, w.Around = nil, nil, nil
+	segments, _ := PlanTrip(r.withEarlyStops(), DriverHours{}, Leg{Drive: v.approach}, w)
 	needed := segments[len(segments)-1].End
 	hours := func(from, to int) time.Duration { return time.Duration(from+rng.IntN(to-from+1)) * time.Hour }
 	open := hours(v.openFor[0], v.openFor[1])

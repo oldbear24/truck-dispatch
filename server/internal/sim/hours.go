@@ -29,6 +29,17 @@ var EURules = HoursRules{
 	WeeklyExtensions:   2,
 }
 
+// withEarlyStops are the rules for somebody who does not know where the stops
+// are, and wants to be sure that a driver finds one in time. Without this, about
+// 1 of 1,000 loads that somebody takes at the last moment would arrive late, and
+// then by up to 10 hours, because the driver needs one more daily rest.
+func (r HoursRules) withEarlyStops() HoursRules {
+	r.MaxContinuousDrive -= earlyStop
+	r.DailyDrive -= earlyStop
+	r.MaxShift -= earlyStop
+	return r
+}
+
 // DriverHours is what a driver has already used. The zero value is a rested
 // driver without extended days.
 type DriverHours struct {
@@ -164,7 +175,7 @@ func PlanTrip(r HoursRules, h DriverHours, legs ...Leg) ([]Segment, DriverHours)
 	if len(legs) == 0 {
 		return nil, h
 	}
-	p := planner{rules: r, hours: h, legs: legs}
+	p := planner{rules: r, hours: h, legs: legs, segments: make([]Segment, 0, 8)}
 	for _, l := range legs {
 		p.toDrive += l.Drive
 	}
