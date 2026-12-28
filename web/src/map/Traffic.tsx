@@ -1,10 +1,13 @@
 import { type Map as MapLibre, type Marker, Popup } from 'maplibre-gl';
 import { type ReactNode, useContext, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import type { City, Place, RoutePoint, Trip, Truck } from '../api';
+import type { City, Place, RoutePoint, Segment, Trip, Truck } from '../api';
+import { Icon } from '../Icon';
 import { Cities, Places } from '../cities';
 import { rowsOf } from '../fleet';
 import { isCalm } from '../motion';
+import { brokenText, waitsText } from '../road/causes';
+import { troubleOf } from '../text';
 import { type Roads, lineOf, positionAt, splitRoute, splitTrip, stageAt } from '../progress';
 import { TruckSign } from '../TruckSign';
 import { typeName } from '../vehicles';
@@ -26,6 +29,8 @@ interface Props {
   isFollowing: boolean;
   free: View;
   now: () => number;
+  /** The same once a second. */
+  tick: number;
   onSelect: (id: number) => void;
   /** Shown next to the selected truck. */
   card: ReactNode;
@@ -39,9 +44,17 @@ export function standOf({ cityId, placeId, trip }: Truck, row: number, isNear: b
   return spot && { at: [spot.lon, spot.lat] as LngLat, shift: [row * 38, place ? -31 : -26] as [x: number, y: number] };
 }
 
-/** On the road, a truck covers its position. While it loads or unloads, it stands below the sign of the place, because parked trucks stand above it. */
-function shiftAt(trip: Trip, now: number, isNear: boolean): [x: number, y: number] {
-  const kind = trip.segments[stageAt(trip.segments, now)]?.kind;
+/**
+ * On the road, a truck covers its position. While it loads or unloads, it stands below the sign of the place, because parked trucks stand above it.
+ * Those that rest at the same stop stand in a row, and the map counts them.
+ */
+function shiftAt(trip: Trip, now: number, isNear: boolean, resting: Map<string, number>): [x: number, y: number] {
+  const { kind, stop }: Partial<Segment> = trip.segments[stageAt(trip.segments, now)] ?? {};
+  if (stop && (kind === 'break' || kind === 'rest')) {
+    const row = resting.get(stop.id) ?? 0;
+    resting.set(stop.id, row + 1);
+    return [row * 38, 0];
+  }
   return isNear && (kind === 'load' || kind === 'unload') ? [0, 31] : [0, 0];
 }
 
@@ -50,7 +63,7 @@ const redrawEvery = 1000;
 
 /** The trucks on the map and their roads. The server sends only stage times, never positions. */
 export function Traffic(props: Props) {
-  const { map, isShown, trucks, companyId, selected, onSelect } = props;
+  const { map, isShown, trucks, companyId, selected, tick, onSelect } = props;
   const rows = useMemo(() => ({ far: rowsOf(trucks, companyId, false), near: rowsOf(trucks, companyId, true) }), [trucks, companyId]);
   const latest = useRef({ ...props, rows });
   latest.current = { ...props, rows };
@@ -89,11 +102,12 @@ export function Traffic(props: Props) {
       const { trucks, companyId, roads, rows, selected, now } = latest.current;
       const t = now();
       const isClose = isNear(map);
+      const resting = new Map<string, number>();
       for (const truck of trucks) {
         const pin = pins.current.get(truck.id);
         if (!pin) continue;
         const onRoad = truck.trip && positionAt(truck.trip, roads, t);
-        const stand = onRoad ? { at: onRoad, shift: shiftAt(truck.trip!, t, isClose) } : standOf(truck, rows[isClose ? 'near' : 'far'].get(truck.id) ?? 0, isClose, cities, places);
+        const stand = onRoad ? { at: onRoad, shift: shiftAt(truck.trip!, t, isClose, resting) } : standOf(truck, rows[isClose ? 'near' : 'far'].get(truck.id) ?? 0, isClose, cities, places);
         if (stand) put(pin, stand.at, ...stand.shift);
       }
       if (latest.current.isFollowing && selected !== null && !map.isZooming()) follow(map, pins.current.get(selected), latest.current.free);
@@ -130,11 +144,14 @@ export function Traffic(props: Props) {
     <>
       {trucks.map((t) => {
         const isMine = t.companyId === companyId;
+        const stuck = troubleOf(t, tick);
+        const why = stuck ? `, ${stuck.kind === 'repair' ? `has ${brokenText(stuck.cause)}` : `waits ${waitsText(stuck.cause)}`}` : '';
         return (
           <Pin key={t.id} map={map} at={[0, 0]} layer={isMine ? 4 : 2} onReady={(m) => { if (m) pins.current.set(t.id, m); else pins.current.delete(t.id); }}>
-            <button type="button" data-choice={`truck-${t.id}`} aria-label={isMine ? `${typeName[t.type]} ${t.name}` : `${t.companyName}, ${t.type} ${t.name}`} title={isMine ? t.name : `${t.name}, ${t.companyName}`} aria-pressed={t.id === selected}
+            <button type="button" data-choice={`truck-${t.id}`} aria-label={(isMine ? `${typeName[t.type]} ${t.name}` : `${t.companyName}, ${t.type} ${t.name}`) + why} title={(isMine ? t.name : `${t.name}, ${t.companyName}`) + why} aria-pressed={t.id === selected}
               className="truck-pin" onClick={() => onSelect(t.id)}>
               <TruckSign number={t.number} type={t.type} isForeign={!isMine} />
+              {stuck && <span className={`stuck is-${stuck.kind}`}><Icon name={stuck.kind === 'repair' ? 'warning' : 'hold'} /></span>}
             </button>
           </Pin>
         );

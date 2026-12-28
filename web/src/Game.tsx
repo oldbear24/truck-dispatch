@@ -8,7 +8,7 @@ import type { Arrival } from './arrivals';
 import { Balance } from './Balance';
 import { Bar } from './Bar';
 import { Board } from './board/Board';
-import { useNames } from './cities';
+import { Nearby, useNames } from './cities';
 import { FilmScreen } from './film/FilmScreen';
 import { GameClock } from './GameClock';
 import { arrivedText, assignedText, cancelledText, dismissedText, dispatcherText, dressedText, goneText, hiredText, isFirstDelivery, newVehicleText, orderedText } from './happenings';
@@ -21,6 +21,10 @@ import { useMessages } from './hooks/useMessages';
 import { useNews } from './hooks/useNews';
 import { useNotebook } from './hooks/useNotebook';
 import { usePeople } from './hooks/usePeople';
+import { MailDrawer } from './mail/MailDrawer';
+import { MailButton } from './mail/MailLink';
+import { useMail } from './mail/useMail';
+import { newMessageText } from './mail/words';
 import { Messages } from './Messages';
 import { currentAddress, go, leave, useAddress } from './navigation';
 import { useServerNews } from './news/useServerNews';
@@ -48,8 +52,8 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const wanted = useAddress();
   // An old link can lead to a city that this world does not have.
   const address = useMemo((): Address => {
-    if (wanted.panel === 'admin' && !me.admin) return { panel: 'home' };
-    return wanted.city === undefined || world.cities.some((c) => c.id === wanted.city) ? wanted : { panel: wanted.panel };
+    if (wanted.panel === 'admin' && !me.admin) return { panel: 'home', isMessages: wanted.isMessages };
+    return wanted.city === undefined || world.cities.some((c) => c.id === wanted.city) ? wanted : { panel: wanted.panel, isMessages: wanted.isMessages };
   }, [wanted, world, me]);
   const all = useMemo((): PanelId[] => (me.admin ? [...panels, 'admin'] : [...panels]), [me]);
   const { panel } = address;
@@ -72,7 +76,8 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     const isFirstEver = isPaid && isFirstDelivery(await getTrips().catch(() => []), trip.id);
     say(arrivedText({ trip, truck, report, isFirst, isFirstEver }, names));
   };
-  const { trucks, fleet, drop: dropVehicle, balance, unreadLetters, isOnline, now, tick } = useLive({ world, companyId: me.company.id, onArrival, onSignedOut: () => onLeave('ended') });
+  const { trucks, fleet, drop: dropVehicle, balance, unreadLetters, troubles, messageCount, isOnline, now, tick } = useLive({ world, companyId: me.company.id, onArrival, onSignedOut: () => onLeave('ended') });
+  const mail = useMail({ count: messageCount, fleet, now: tick, onNew: (m) => { if (!currentAddress().isMessages) say(newMessageText(m)); } });
   const market = useMarket(fleet, tick);
   const notebook = useNotebook(fleet);
   const crew = usePeople(fleet);
@@ -144,29 +149,32 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   };
 
   return (
-    <div className="layout">
-      <Bar panels={all} current={panel} news={{ ...news, home: panel === 'home' ? 0 : serverNews.unread.length + (unreadLetters ?? 0) }} isPhone={isPhone}
-        before={<><h1>{fleet[0]?.companyName ?? me.company.name}</h1>{balance === null ? <p className="balance">…</p> : <Balance cents={balance} />}</>}
-        after={<GameClock time={time} day={calendarAt(world, time)} />}
-        onSignOut={() => signOut().then(() => { forgetDevice(); go({ panel: 'home' }); onLeave('signedOut'); }, (e) => say({ truck: 0, title: 'You are still signed in', detail: message(e), isBad: true }))} />
-      <main className="stage">
-        {hasMap && (
-          <MapPanel isShown={panel === 'map'} address={address} cities={world.cities} trucks={trucks} fleet={fleet} companyId={me.company.id} market={market} notes={notebook.notes} almanac={almanac}
-            isPhone={isPhone} now={now} tick={tick} />
-        )}
-        {hasHome && (
-          <Home isShown={panel === 'home'} homeCity={me.company.homeCity} me={me} serverNews={serverNews} unreadLetters={unreadLetters} absence={absence} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} season={calendarAt(world, time).season} seasonNumber={seasonNumberAt(world, time)} almanac={almanac} />
-        )}
-        {all.map((id) => id in content && <Resting key={id} isShown={id === panel}>{content[id]}</Resting>)}
-        <div className="strip">
-          <div role="status">
-            {!isOnline && <p className="notice">Connection lost. Your vehicles keep driving while the page reconnects.</p>}
-            <UpdateOffer isOnline={isOnline} />
+    <Nearby value={mail.near}>
+      <div className="layout">
+        <Bar panels={all} current={panel} news={{ ...news, home: panel === 'home' ? 0 : serverNews.unread.length + (unreadLetters ?? 0) }} isPhone={isPhone}
+          before={<><h1>{fleet[0]?.companyName ?? me.company.name}</h1>{balance === null ? <p className="balance">…</p> : <Balance cents={balance} />}</>}
+          after={<><MailButton open={mail.open} unread={mail.unread} /><GameClock time={time} day={calendarAt(world, time)} /></>}
+          onSignOut={() => signOut().then(() => { forgetDevice(); go({ panel: 'home' }); onLeave('signedOut'); }, (e) => say({ truck: 0, title: 'You are still signed in', detail: message(e), isBad: true }))} />
+        <main className="stage">
+          {hasMap && (
+            <MapPanel isShown={panel === 'map'} address={address} cities={world.cities} trucks={trucks} fleet={fleet} companyId={me.company.id} market={market} notes={notebook.notes} almanac={almanac} troubles={troubles}
+              isPhone={isPhone} speed={world.speed} now={now} tick={tick} />
+          )}
+          {hasHome && (
+            <Home isShown={panel === 'home'} homeCity={me.company.homeCity} me={me} serverNews={serverNews} unreadLetters={unreadLetters} mail={mail.list} absence={absence} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} season={calendarAt(world, time).season} seasonNumber={seasonNumberAt(world, time)} almanac={almanac} />
+          )}
+          {all.map((id) => id in content && <Resting key={id} isShown={id === panel}>{content[id]}</Resting>)}
+          <div className="strip">
+            <div role="status">
+              {!isOnline && <p className="notice">Connection lost. Your vehicles keep driving while the page reconnects.</p>}
+              <UpdateOffer isOnline={isOnline} />
+            </div>
+            <Messages list={messages} onDone={drop} />
           </div>
-          <Messages list={messages} onDone={drop} />
-        </div>
-      </main>
-    </div>
+        </main>
+        {address.isMessages && <MailDrawer mail={mail} fleet={fleet} now={tick} onClose={() => leave({ ...currentAddress(), isMessages: undefined })} />}
+      </div>
+    </Nearby>
   );
 }
 

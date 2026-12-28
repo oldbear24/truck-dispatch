@@ -3,7 +3,7 @@ import { AccountCard, CodeHint } from '../account/NewCode';
 import { DisasterCards, WeatherCard } from '../almanac/AlmanacCards';
 import { regionOf } from '../almanac/almanac';
 import type { Season } from '../almanac/calendar';
-import { type Almanac, type Letter, type Me, type Truck, getTrips } from '../api';
+import { type Almanac, type DriverMessage, type Letter, type Me, type Truck, getTrips } from '../api';
 import { useCityName, useNames, usePlaceName } from '../cities';
 import { cityOf, nextLoads } from '../fleet';
 import { FilmCard } from '../film/FilmLinks';
@@ -17,6 +17,7 @@ import { firstLetter, firstStep, unreadOf } from '../letters/letters';
 import { Sheet } from '../letters/Sheet';
 import { useLetters } from '../letters/useLetters';
 import { Link } from '../Link';
+import { MailCard } from '../mail/MailCard';
 import { go } from '../navigation';
 import { NewsCard } from '../news/NewsCard';
 import type { ServerNews } from '../news/useServerNews';
@@ -40,6 +41,8 @@ interface CardsProps {
   serverNews: ServerNews;
   absence: Absence;
   unreadLetters: number | null;
+  /** From the drivers. Null until they are loaded. */
+  mail: DriverMessage[] | null;
   fleet: Truck[];
   market: Market;
   /** From the live connection. A change means that a trip may have ended. */
@@ -89,7 +92,7 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, ...
 const latest = 5;
 
 /** What the vehicles do and what they need, and what happened lately. Each line leads to its panel. */
-function Cards({ me, serverNews, unreadLetters, absence, fleet, market, balance, now, homeCity, almanac, seasonNumber }: CardsProps) {
+function Cards({ me, serverNews, unreadLetters, mail, absence, fleet, market, balance, now, homeCity, almanac, seasonNumber }: CardsProps) {
   const [hasCode, setHasCode] = useState(me.hasRecoveryCode);
   const onNewCode = () => setHasCode(true);
   const cityName = useCityName();
@@ -115,6 +118,7 @@ function Cards({ me, serverNews, unreadLetters, absence, fleet, market, balance,
   return (
     <>
       {open && <Sheet letter={open} training={step?.kind === 'training' ? step.load : undefined} onClose={closeLetter} />}
+      <MailCard list={mail} now={now} />
       {step && <FirstStepCard step={step} first={letters.find((l) => l.id === firstLetter)} onOpen={openLetter} />}
       <NewsCard news={serverNews} />
       {!hasCode && <CodeHint me={me} onNew={onNewCode} />}

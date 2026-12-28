@@ -1,0 +1,48 @@
+import type { AnswerId, DriverMessage, Option } from '../api';
+import { clock, duration, money } from '../format';
+import type { Message } from '../Messages';
+import { brokenText, troubleName } from '../road/causes';
+
+/** The server closes a message a moment later than its time runs out here. */
+export const isWaiting = (m: Pick<DriverMessage, 'isOpen' | 'until'>, now: number) => m.isOpen && now < m.until;
+
+/** Those that wait for an answer come first, the most urgent one on top. Then the newest. */
+export const inOrder = (list: DriverMessage[], now: number): DriverMessage[] =>
+  list.toSorted((a, b) => Number(isWaiting(b, now)) - Number(isWaiting(a, now)) || (isWaiting(a, now) ? a.until - b.until : b.id - a.id));
+
+/** "Božena has a flat tyre", "Traffic jam ahead of Božena" */
+export const headline = ({ kind, cause, truckName }: Pick<DriverMessage, 'kind' | 'cause' | 'truckName'>) =>
+  (kind === 'breakdown' ? `${truckName} has ${brokenText(cause)}` : `${troubleName(cause)} ahead of ${truckName}`);
+
+export const answerName: Record<AnswerId, string> = { quick: 'Quick service truck', cheap: 'Cheap service truck', wait: 'Wait', around: 'Take another road' };
+
+/** How long the player can think, and what happens without an answer. */
+export function timeText({ kind, until, options }: Pick<DriverMessage, 'kind' | 'until' | 'options'>, now: number): string {
+  const time = `You have ${duration(until - now)} to answer, until ${clock(until)}.`;
+  if (kind === 'breakdown') return `${time} After that, the cheap service truck comes by itself.`;
+  return options.some((o) => o.id === 'around') ? `${time} After that, there is no way around it, and the truck waits.` : `There is no other road, so the truck has to wait.`;
+}
+
+/** What an answer does to the trip. */
+export const optionText = ({ arrivesAt, isLate, profit }: Option) => ({
+  arrives: `Arrives ${clock(arrivesAt)}, ${isLate ? 'late' : 'in time'}`,
+  earns: profit < 0 ? `The trip loses ${money(-profit)}` : `The trip earns ${money(profit)}`,
+});
+
+/** What was decided in the end. */
+export function decidedText({ kind, answer }: Pick<DriverMessage, 'kind' | 'answer'>, chosen?: Option): string {
+  if (answer) {
+    const name = answerName[answer] ?? answer;
+    return `Decided: ${name.charAt(0).toLowerCase()}${name.slice(1)}${chosen?.price ? `, ${money(chosen.price)}` : ''}`;
+  }
+  return kind === 'breakdown' ? 'Nobody answered, so the cheap service truck came' : 'Nobody answered, so the truck waited';
+}
+
+/** For the button in the head of the page. */
+export function countText(open: number, unread: number): string {
+  const more = [open > 0 && `${open} ${open === 1 ? 'needs' : 'need'} an answer`, unread > 0 && `${unread} new`].filter(Boolean);
+  return ['Messages of your drivers', ...more].join(', ');
+}
+
+/** The short message that appears above every panel. */
+export const newMessageText = (m: DriverMessage): Omit<Message, 'id'> => ({ truck: m.truckId, title: headline(m), detail: m.text, isBad: true, links: [{ text: 'Answer', to: 'messages' }] });

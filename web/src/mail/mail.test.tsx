@@ -1,0 +1,72 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import type { DriverMessage, Option, Truck } from '../api';
+import { MailCard } from './MailCard';
+import { MailDrawer } from './MailDrawer';
+import type { Mail } from './useMail';
+import { countText, decidedText, headline, inOrder, isWaiting, newMessageText, optionText, timeText } from './words';
+
+const minute = 60_000;
+const now = new Date().setHours(12, 0, 0, 0);
+const quick: Option = { id: 'quick', price: 28_000, arrivesAt: now + 60 * minute, isLate: false, profit: 41_200 };
+const cheap: Option = { id: 'cheap', price: 12_000, arrivesAt: now + 90 * minute, isLate: true, profit: -4_000 };
+const wait: Option = { id: 'wait', price: 0, arrivesAt: now + 60 * minute, isLate: false, profit: 41_200 };
+const tyre: DriverMessage = {
+  id: 7, at: now - 6 * minute, truckId: 3, truckName: 'Božena', driver: { id: 2, name: 'Marta', face: 4, age: 52 }, kind: 'breakdown', cause: 'flat_tyre', text: 'A tyre is flat. It was not my fault.',
+  near: 'Bautzen', isOpen: true, until: now + 24 * minute, options: [quick, cheap], answer: null, isRead: false,
+};
+const jam: DriverMessage = { ...tyre, id: 8, kind: 'trouble', cause: 'jam', until: now + 3 * minute, options: [wait, { ...wait, id: 'around' }] };
+const old: DriverMessage = { ...tyre, id: 9, isOpen: false, options: [], answer: 'cheap', isRead: true };
+
+describe('a message of a driver', () => {
+  it('waits for an answer only until its time runs out', () => {
+    expect([now, tyre.until].map((t) => isWaiting(tyre, t))).toEqual([true, false]);
+    expect(inOrder([old, jam, tyre], now).map((m) => m.id)).toEqual([8, 7, 9]);
+    expect(inOrder([old, jam, tyre], now + 5 * minute).map((m) => m.id)).toEqual([7, 9, 8]);
+  });
+
+  it('says what has happened, how much time is left, and what happens without an answer', () => {
+    expect([tyre, jam].map(headline)).toEqual(['Božena has a flat tyre', 'Traffic jam ahead of Božena']);
+    expect(timeText(tyre, now)).toBe('You have 24 min to answer, until 12:24. After that, the cheap service truck comes by itself.');
+    expect(timeText(jam, now)).toMatch(/there is no way around it, and the truck waits\.$/);
+    expect(timeText({ ...jam, options: [wait] }, now)).toBe('There is no other road, so the truck has to wait.');
+    expect(newMessageText(tyre)).toMatchObject({ truck: 3, title: 'Božena has a flat tyre', links: [{ text: 'Answer', to: 'messages' }] });
+  });
+
+  it('tells what each answer does to the trip', () => {
+    expect([quick, cheap].map(optionText)).toEqual([{ arrives: 'Arrives 13:00, in time', earns: 'The trip earns €412' }, { arrives: 'Arrives 13:30, late', earns: 'The trip loses €40' }]);
+  });
+
+  it('keeps what was decided', () => {
+    expect(decidedText({ kind: 'breakdown', answer: 'quick' }, quick)).toBe('Decided: quick service truck, €280');
+    expect(decidedText({ kind: 'trouble', answer: 'around' })).toBe('Decided: take another road');
+    expect((['breakdown', 'trouble'] as const).map((kind) => decidedText({ kind, answer: null }))).toEqual(['Nobody answered, so the cheap service truck came', 'Nobody answered, so the truck waited']);
+  });
+
+  it('is counted for the button', () => {
+    expect([countText(0, 0), countText(1, 0), countText(2, 3)]).toEqual(['Messages of your drivers', 'Messages of your drivers, 1 needs an answer', 'Messages of your drivers, 2 need an answer, 3 new']);
+  });
+});
+
+describe('the messages on the page', () => {
+  const nothing = () => {};
+  const mail = (list: DriverMessage[] | null, more: Partial<Mail> = {}): Mail => ({ list, error: null, reload: nothing, markRead: nothing, answers: new Map(), onAnswered: nothing, near: () => undefined, open: 0, unread: 0, ...more });
+  const drawer = (m: Mail) => renderToStaticMarkup(<MailDrawer mail={m} fleet={[{ id: 3 } as Truck]} now={now} onClose={nothing} />);
+
+  it('have a button for each answer, and none after that', () => {
+    expect(drawer(mail([tyre])).match(/class="mail-option"/g)).toHaveLength(2);
+    expect(drawer(mail([{ ...tyre, isOpen: false, answer: 'quick' }], { answers: new Map([[7, quick]]) }))).toContain('Decided: quick service truck, €280');
+    expect(drawer(mail([old]))).not.toContain('mail-option');
+  });
+
+  it('are friendly also when there is none', () => {
+    expect(drawer(mail([]))).toContain('No messages yet');
+    expect(drawer(mail(null))).toContain('No messages yet');
+  });
+
+  it('are on Home only while a driver waits', () => {
+    const card = (list: DriverMessage[] | null) => renderToStaticMarkup(<MailCard list={list} now={now} />);
+    expect([card(null), card([old])]).toEqual(['', '']);
+    expect(card([tyre, jam])).toContain('2 drivers need an answer');
+  });
+});

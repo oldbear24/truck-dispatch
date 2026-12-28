@@ -5,7 +5,7 @@ import { stageText, troubleOf, truckState } from '../text';
 import { breakdownName, troubleName, waitsText } from './causes';
 import { delayTexts, detourText } from './delays';
 import { marksOf } from './marks';
-import { spotAt, stopText, stopsOf, wayOf } from './stops';
+import { spotAt, stopLines, stopText, stopsOf, wayOf } from './stops';
 
 const minute = 60_000;
 const tor: Stop = { id: 'w1', kind: 'services', name: 'Rasthof Dresdner Tor', near: 'Kaufbach', fuel: true, lon: 13.5, lat: 51 };
@@ -37,6 +37,10 @@ const detours = [{ routeId: 'in', meters: 3000 }, { routeId: 'out', meters: 3100
 describe('a stop', () => {
   it('has its name, or what it is and where', () => {
     expect([tor, nameless, { ...nameless, near: '' }, { ...nameless, kind: 'fuel' as const }].map(stopText)).toEqual(['Rasthof Dresdner Tor', 'a rest area near Nossen', 'a rest area', 'a fuel station near Nossen']);
+  });
+
+  it('has two lines on the map', () => {
+    expect([tor, nameless, { ...nameless, near: '' }].map(stopLines)).toEqual([['Rasthof Dresdner Tor', 'Services near Kaufbach, with fuel'], ['Rest area', 'Near Nossen'], ['Rest area', '']]);
   });
 
   it('is in the list of stages, and so is the way there', () => {

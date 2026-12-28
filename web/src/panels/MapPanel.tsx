@@ -2,7 +2,7 @@ import { type ComponentProps, type CSSProperties, memo, useContext, useEffect, u
 import type { Address } from '../address';
 import { CityWeather } from '../almanac/AlmanacCards';
 import { disasterIn } from '../almanac/almanac';
-import type { Almanac, City, Truck } from '../api';
+import type { Almanac, City, Trouble, Truck } from '../api';
 import { Cities, Places } from '../cities';
 import { canFetchIn, rowsOf, trucksOnMap, visibleCities } from '../fleet';
 import { plural } from '../format';
@@ -18,6 +18,8 @@ import { useNear } from '../map/near';
 import { PlaceSigns } from '../map/PlaceSigns';
 import type { LngLat } from '../map/style';
 import { Traffic, standOf } from '../map/Traffic';
+import { StopSigns } from '../map/StopSigns';
+import { TroubleSigns } from '../map/TroubleSigns';
 import { TruckCard } from '../map/TruckCard';
 import { isLocal } from '../names';
 import { go, leave } from '../navigation';
@@ -39,7 +41,11 @@ interface Props {
   notes: Notes | null;
   /** Null until it is loaded. */
   almanac: Almanac | null;
+  /** What is on the roads. */
+  troubles: Trouble[];
   isPhone: boolean;
+  /** Game hours per real hour. */
+  speed: number;
   now: () => number;
   /** The same once a second, for texts. */
   tick: number;
@@ -51,12 +57,13 @@ const besideShare = 0.6;
 
 /** With the space above it. See .truck-card. */
 const cardHeight = 420;
+const troubleCardHeight = 260;
 
 /** The mouse can run over a long list. Only where it stays, the road is loaded and the map moves. */
 const settlesIn = { road: 150, camera: 400 };
 
 /** The map with all trucks. It is kept while other panels are open, so that it opens at once and where it was, but it does nothing until then. */
-export const MapPanel = memo(function MapPanel({ isShown, address, cities, trucks, fleet, companyId, market, notes, almanac, isPhone, now, tick }: Props) {
+export const MapPanel = memo(function MapPanel({ isShown, address, cities, trucks, fleet, companyId, market, notes, almanac, troubles, isPhone, speed, now, tick }: Props) {
   const [byId, places] = [useContext(Cities), useContext(Places)];
   const panel = useRef<HTMLElement>(null);
   const size = useSize(panel);
@@ -119,6 +126,15 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
     go({ panel: 'map', truck: id });
   };
 
+  const present = troubles.filter((t) => t.endsAt > tick);
+  const trouble = isShown ? present.find((t) => t.id === address.trouble) : undefined;
+  useEffect(() => {
+    if (!camera || !trouble) return;
+    const at: LngLat = [trouble.lon, trouble.lat];
+    if (isPhone) camera.goTo(at, [0, Math.max(0, troubleCardHeight - (size?.height ?? 0) / 2)]);
+    else camera.reveal([at]);
+  }, [camera, trouble?.id]);
+
   const free = useMemo((): View => ({
     left: city && !isPhone ? besideWidth : 0, top: 0, right: size?.width ?? 0, bottom: (size?.height ?? 0) * (city && isPhone ? 1 - besideShare : 1),
   }), [size, city, isPhone]);
@@ -141,8 +157,10 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
           {(map) => (
             <>
               <Signs map={map} cities={cities} marks={marks} dry={dry} offers={market.usable} lit={pointed} chosen={city?.id} onSelect={(id) => go({ panel: 'map', city: id })} />
+              <StopSigns map={map} isShown={isShown} />
+              <TroubleSigns map={map} list={present} selected={trouble} speed={speed} now={tick} onSelect={(id) => (id === address.trouble ? leave() : go({ panel: 'map', trouble: id }))} onClose={() => leave()} />
               <Traffic map={map} isShown={isShown} trucks={onMap} companyId={companyId} roads={roads} lit={pointed?.routeId ?? null} selected={truck?.id ?? null}
-                isFollowing={followed !== null && followed === truck?.id} free={free} now={now} onSelect={select}
+                isFollowing={followed !== null && followed === truck?.id} free={free} now={now} tick={tick} onSelect={select}
                 card={truck && (
                   <TruckCard key={truck.id} truck={truck} isMine={truck.companyId === companyId} now={tick} isFollowing={followed === truck.id}
                     onFollow={(on) => setFollowed(on ? truck.id : null)} onClose={() => leave()} />

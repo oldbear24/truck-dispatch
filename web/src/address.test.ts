@@ -27,12 +27,15 @@ const known: [string, Address][] = [
   ['/map', { panel: 'map' }],
   ['/map/kiel', { panel: 'map', city: 'kiel' }],
   ['/map?truck=3', { panel: 'map', truck: 3 }],
+  ['/map?trouble=5', { panel: 'map', trouble: 5 }],
   ['/trips/45', { panel: 'trips', trip: 45 }],
   ['/trips/film/0', { panel: 'trips', film: 0 }],
   ['/trips/records', { panel: 'trips', isRecords: true }],
   ['/bank', { panel: 'bank' }],
   ['/notebook/kiel', { panel: 'notebook', city: 'kiel' }],
   ['/admin', { panel: 'admin' }],
+  ['/?messages', { panel: 'home', isMessages: true }],
+  ['/freight/12?truck=3&messages', { panel: 'freight', offer: 12, truck: 3, isMessages: true }],
   ['/admin/prices', { panel: 'admin', part: 'prices' }],
   ['/admin/players/5', { panel: 'admin', part: 'players', player: 5 }],
 ];
@@ -57,6 +60,8 @@ describe('the address of a panel', () => {
     expect(parseAddress('/trips/film/spring')).toEqual({ panel: 'trips' });
     expect(parseAddress('/bank/12?from=kiel')).toEqual({ panel: 'bank' });
     expect(parseAddress('/admin/server')).toEqual({ panel: 'admin' });
+    expect(parseAddress('/map?truck=3&trouble=5')).toEqual({ panel: 'map', truck: 3 });
+    expect(parseAddress('/nowhere?messages=')).toEqual({ panel: 'home', isMessages: true });
     expect(parseAddress('/admin/log/5?truck=3')).toEqual({ panel: 'admin', part: 'log' });
   });
 });
@@ -71,7 +76,7 @@ describe('going back', () => {
 
   it('knows what was chosen, but not the truck of a plan', () => {
     expect(known.map(([s]) => choiceOf(at(s)))).toEqual(
-      [null, null, null, 'offer-12', 'offer-12', 'empty', null, 'city-brno', null, null, 'offer-12', 'offer-12', 'truck-3', 'block-3-now', 'block-3-12', 'truck-3', 'look-3', 'dealer', 'model-regional', null, 'driver-5', 'interview', null, 'city-kiel', 'truck-3', 'trip-45', 'film-0', 'records', null, 'city-kiel', null, null, 'player-5']);
+      [null, null, null, 'offer-12', 'offer-12', 'empty', null, 'city-brno', null, null, 'offer-12', 'offer-12', 'truck-3', 'block-3-now', 'block-3-12', 'truck-3', 'look-3', 'dealer', 'model-regional', null, 'driver-5', 'interview', null, 'city-kiel', 'truck-3', 'trouble-5', 'trip-45', 'film-0', 'records', null, 'city-kiel', null, null, 'offer-12', null, 'player-5']);
   });
 
   it('does not go through everything that the player looked at in one list', () => {
@@ -105,5 +110,13 @@ describe('going back', () => {
     expect(step('/trucks/dealer', '/trucks/dealer/van')).toBe(true);
     expect(step('/trucks/dealer/van', '/trucks/dealer/heavy')).toBe(false);
     expect(step('/people/5', '/people/interview')).toBe(false);
+    expect(step('/map', '/map?trouble=5')).toBe(true);
+  });
+
+  it('closes the messages first, and then what was open below them', () => {
+    const step = (a: string, b: string) => isStep(at(a), at(b));
+    expect(step('/board', '/board?messages')).toBe(true);
+    expect(step('/map?truck=3', '/map?truck=3&messages')).toBe(true);
+    expect(formatAddress({ ...at('/map?truck=3&messages'), isMessages: undefined })).toBe('/map?truck=3');
   });
 });

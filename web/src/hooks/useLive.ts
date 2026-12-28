@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type Truck, type World, connect } from '../api';
+import { type MessageCount, type Trouble, type Truck, type World, connect } from '../api';
 import { type Arrival, type Running, findArrivals } from '../arrivals';
 import { useClock } from './useClock';
 
@@ -10,6 +10,10 @@ interface Options {
   onArrival: (a: Arrival) => void;
   onSignedOut: () => void;
 }
+
+const none: Trouble[] = [];
+/** They are in every message, but the map only draws them again after a change. */
+const isSame = (a: Trouble[], b: Trouble[]) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Everything that the server tells by itself: the trucks, the bank balance and the time. */
 export function useLive(options: Options) {
@@ -22,6 +26,9 @@ export function useLive(options: Options) {
   const [balance, setBalance] = useState<number | null>(null);
   /** Null until the server says it, and with a server that has no letters. */
   const [unreadLetters, setUnreadLetters] = useState<number | null>(null);
+  /** What is on the roads. It stays empty with a server that does not know it, and the messages null. */
+  const [troubles, setTroubles] = useState<Trouble[]>(none);
+  const [messageCount, setMessageCount] = useState<MessageCount | null>(null);
   const [isOnline, setIsOnline] = useState(true);
   const running = useRef<Running>(new Map());
 
@@ -29,6 +36,8 @@ export function useLive(options: Options) {
     set(m.now);
     setBalance(m.balance);
     setUnreadLetters(m.unreadLetters ?? null);
+    setTroubles((old) => (isSame(old, m.troubles ?? none) ? old : m.troubles ?? none));
+    setMessageCount(m.messages ?? null);
     setTrucks((old) => {
       // A vehicle that was sold while the page was offline is missing in the first message.
       const byId = new Map(isFirst ? [] : old.map((t) => [t.id, t]));
@@ -44,5 +53,5 @@ export function useLive(options: Options) {
   const fleet = useMemo(() => trucks.filter((t) => t.companyId === companyId), [trucks, companyId]);
   /** A vehicle that has just been sold or given back, before the server tells everybody. */
   const drop = useCallback((id: number) => setTrucks((old) => old.filter((t) => t.id !== id)), []);
-  return { trucks, fleet, drop, balance, unreadLetters, isOnline, now, tick };
+  return { trucks, fleet, drop, balance, unreadLetters, troubles, messageCount, isOnline, now, tick };
 }

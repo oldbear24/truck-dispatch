@@ -15,6 +15,8 @@ function move(how: 'pushState' | 'replaceState', to: Address, from: string | nul
 
 export function go(to: Address): void {
   if (formatAddress(to) === here()) return;
+  // The messages were opened above this address, so closing them is a step back.
+  if (currentAddress().isMessages && before() === formatAddress(to)) return history.back();
   if (isStep(parseAddress(here()), to)) move('pushState', to, here());
   else move('replaceState', to, before());
 }
@@ -35,6 +37,6 @@ export function useAddress(): Address {
       listeners.delete(onChange);
       removeEventListener('popstate', onChange);
     };
-  }, here);
+  }, here, () => '/'); // tests draw without a browser
   return useMemo(() => parseAddress(text), [text]);
 }

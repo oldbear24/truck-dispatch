@@ -13,3 +13,22 @@
 .road-mark:is(.is-wait, .is-repair) .icon { width: 1.0625rem; height: 1.0625rem; }
 
 .stage-wait, .stage-repair { fill: var(--warn); background: var(--warn); }
+
+/* On the big map. The sign stands above its place, so that it does not cover the trucks that wait there. */
+.trouble-pin { position: absolute; bottom: 0; left: -1.0625rem; display: grid; justify-items: center; width: 2.125rem; padding: 0; background: none; border: 0; border-radius: 0.5rem; }
+.trouble-pin::after { content: ''; width: 3px; height: 0.75rem; background: #cfd9e2; border: 1px solid #0d141b; border-width: 0 1px; box-sizing: content-box; }
+.trouble-sign { display: block; width: 2rem; height: auto; overflow: visible; filter: drop-shadow(0 0 1.5px #0d141b) drop-shadow(0 0 1px #0d141b); transition: scale var(--quick); transform-origin: bottom; }
+.trouble-sign .plate { fill: #fff; stroke: #d43a2a; stroke-width: 4; stroke-linejoin: round; }
+.trouble-sign .mark { fill: none; stroke: #161a1f; stroke-width: 3; stroke-linecap: round; }
+.trouble-pin:is(:hover, [aria-pressed='true']) .trouble-sign { scale: 1.15; }
+.is-far .trouble-sign { width: 1.5rem; }
+.stuck { position: absolute; top: -0.5rem; right: -0.5rem; display: grid; place-items: center; width: 1.125rem; height: 1.125rem; color: #0d141b; background: var(--warn); border: 1.5px solid #0d141b; border-radius: 50%; }
+.stuck .icon { width: 0.75rem; height: 0.75rem; stroke-width: 2.75; }
+.truck-pin { position: relative; }
+.stop-popup { z-index: 5; pointer-events: none; }
+.stop-card { display: grid; padding: 0.4375rem 0.75rem; }
+.stop-card b { font: 700 1rem/1.25 var(--plate); }
+.stop-card span { font-size: 0.875rem; color: var(--haze); }
+@media (pointer: coarse) {
+  .trouble-pin::before { content: ''; position: absolute; inset: -0.5rem; }
+}

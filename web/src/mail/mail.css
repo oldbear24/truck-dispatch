@@ -1,0 +1,42 @@
+/* The messages of the drivers: a button in the head of the page, and a drawer above every panel */
+.mail-button { position: relative; display: grid; flex: none; place-items: center; width: 2.75rem; height: 2.75rem; color: var(--haze); background: var(--raised); border: 1px solid var(--line); border-radius: 0.75rem; }
+.mail-button:hover { color: var(--headlight); border-color: var(--haze); }
+.mail-button .count { position: absolute; top: -0.375rem; right: -0.375rem; }
+.mail-button.is-open { color: var(--headlight); border-color: var(--amber); }
+.mail-button.is-open .count { color: var(--ink); background: var(--amber); border-color: #0d141b; }
+
+.dialog.mail { width: min(27rem, 100%); max-width: none; height: 100dvh; max-height: none; margin: 0 0 0 auto; padding: 1rem 1.25rem 1.5rem; border-width: 0 0 0 1px; border-radius: 0; animation: mail 200ms cubic-bezier(0.2, 0.7, 0.3, 1); }
+.mail > h2 { min-height: 2.25rem; margin: 0; padding-right: 2.5rem; line-height: 2.25rem; }
+.mail > .tool { position: absolute; top: 1rem; right: 0.875rem; }
+.mail > ol { display: grid; gap: 0.75rem; margin-top: 0.75rem; }
+@keyframes mail { from { transform: translateX(2rem); opacity: 0; } }
+
+.mail-item { display: grid; gap: 0.625rem; padding: 0.875rem; background: var(--raised); border: 1px solid var(--line); border-radius: 0.875rem; }
+.mail-item.is-open { border-color: var(--amber); }
+.mail-item header { display: grid; grid-template-columns: auto 1fr; gap: 0.75rem; align-items: center; }
+.mail-item h3 { display: flex; gap: 0.5rem; align-items: center; font-size: 1.125rem; }
+.mail-item header p, .mail-time { font-size: 0.875rem; color: var(--haze); font-variant-numeric: tabular-nums; }
+.mail-item blockquote { margin: 0; overflow-wrap: anywhere; text-wrap: pretty; }
+.mail-item .quiet { justify-self: start; font-size: 0.875rem; text-decoration: underline; text-decoration-color: var(--worn); text-underline-offset: 0.25em; }
+.mail-new { padding: 0 0.375rem; font: 700 0.8125rem/1.4 var(--plate); color: #fff; background: var(--sign); border-radius: 0.3125rem; }
+.mail-options { display: grid; gap: 0.5rem; }
+.mail-option { display: grid; grid-template-columns: 1fr auto; gap: 0 0.75rem; width: 100%; padding: 0.625rem 0.875rem; text-align: left; font-variant-numeric: tabular-nums; background: var(--asphalt); border: 1.5px solid var(--worn); border-radius: 0.75rem; }
+.mail-option:hover:not([aria-disabled='true']) { border-color: var(--headlight); }
+.mail-option b { font: 700 1.125rem/1.35 var(--plate); }
+.mail-option span { grid-column: 1 / -1; font-size: 0.9375rem; line-height: 1.35; }
+.mail-option[aria-disabled='true'] { opacity: 0.6; }
+.mail-decided { display: flex; gap: 0.5rem; align-items: center; font-weight: 650; }
+.mail-decided .icon { width: 1.25rem; height: 1.25rem; color: var(--work); }
+.mail-decided .icon-hold { color: var(--haze); }
+
+.card.mail-card { border-color: var(--amber); }
+.mail-card li { display: grid; grid-template-columns: auto 1fr; gap: 0.75rem; align-items: center; padding: 0.375rem 0.625rem; }
+.mail-card li b { display: block; font: 700 1.0625rem/1.3 var(--plate); }
+.mail-card li p { font-variant-numeric: tabular-nums; }
+.mail-card > .action { display: block; margin: 0.375rem; }
+
+@media (max-width: 45rem) {
+  .dialog.mail { width: 100%; padding: 0.75rem 1rem 1.25rem; border: 0; }
+  .mail > .tool { top: 0.625rem; right: 0.625rem; }
+  .mail-button { width: 2.5rem; height: 2.5rem; }
+}

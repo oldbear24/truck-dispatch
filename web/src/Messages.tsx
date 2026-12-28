@@ -3,6 +3,7 @@ import type { Address } from './address';
 import { Confetti } from './Confetti';
 import { Icon } from './Icon';
 import { Link } from './Link';
+import { MailLink } from './mail/MailLink';
 
 export interface Message {
   id: number;
@@ -17,7 +18,7 @@ export interface Message {
   /** Something to be happy about, once. */
   isParty?: boolean;
   /** Useful next steps. */
-  links?: { text: string; to: Address }[];
+  links?: { text: string; to: Address | 'messages' }[];
 }
 
 const staysFor = 9000;
@@ -54,7 +55,7 @@ function Slip({ message: { id, title, amount, detail, isBad, isParty, links = []
       <p className="slip-detail">{detail}</p>
       {links.length > 0 && (
         <div className="slip-links" onClick={() => onDone(id)}>
-          {links.map((l) => <Link key={l.text} to={l.to} className="plain">{l.text}</Link>)}
+          {links.map((l) => (l.to === 'messages' ? <MailLink key={l.text} className="plain">{l.text}</MailLink> : <Link key={l.text} to={l.to} className="plain">{l.text}</Link>))}
         </div>
       )}
     </div>

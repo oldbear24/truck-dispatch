@@ -11,6 +11,13 @@ export function stopText({ name, kind, near }: Pick<Stop, 'name' | 'kind' | 'nea
   return `${kindText[kind] ?? 'a parking place'}${near ? ` near ${near}` : ''}`;
 }
 
+/** The same in two lines, for the map. */
+export const stopLines = ({ name, kind, near, fuel }: Stop): [title: string, detail: string] => {
+  const kindName = stopKindName[kind] ?? 'Stop';
+  const detail = [name && kindName, near && `near ${near}`].filter(Boolean).join(' ') + (fuel && kind !== 'fuel' ? ', with fuel' : '');
+  return [name || kindName, detail.replace(/^, /, '').replace(/^./, (c) => c.toUpperCase())];
+};
+
 /** Where a vehicle stands during a stage: at a real stop, at a place of the trip, or somewhere on the road. */
 export type Spot = { stop: Stop } | { place: string | null } | 'road';
 
