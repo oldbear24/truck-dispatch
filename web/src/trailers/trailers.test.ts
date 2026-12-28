@@ -7,7 +7,7 @@ import { headline, decidedText, fineText, timeText } from '../mail/words';
 import type { Names } from '../names';
 import { delayTexts } from '../road/delays';
 import { fitText, stageText, troubleOf, truckState } from '../text';
-import { cargoOn, freeIn, hasSpecial, isForOthers, kindsToTake, whyKept } from './trailers';
+import { cargoOn, freeIn, hasSpecial, isForOthers, kindsToTake, standingIn, standInFor, whyKept } from './trailers';
 import { keptText, oddsText, swapText, whereText } from './words';
 
 const names: Names = { city: (id) => id[0]!.toUpperCase() + id.slice(1), place: () => undefined };
@@ -95,13 +95,36 @@ describe('the trailers of a company', () => {
     expect(where(trailer(1, 'curtain', 7))).toBe('Behind Truck 7, in Kiel');
     expect(where(trailer(1, 'tipper', 8))).toBe('Behind Truck 8, on the road');
     expect(where(trailer(1, 'tipper', 'opole', { reservedBy: 8 }))).toBe('Stands in Opole, and Truck 8 takes it next');
-    const kept = (t: Trailer) => { const why = whyKept(t, 'dresden'); return why && keptText(why, t, fleet, 'Dresden'); };
+    const kept = (t: Trailer) => { const why = whyKept(t, [t], 'dresden'); return why && keptText(why, t, fleet, 'Dresden'); };
     expect(kept(trailer(1, 'tipper', 'dresden'))).toBeNull();
     expect(kept(trailer(1, 'curtain', 'dresden', { isInherited: true, comesWith: 7 }))).toContain('stays in the family');
     expect(kept(trailer(1, 'curtain', 'dresden', { comesWith: 7 }))).toBe('It came with Truck 7, so it also goes back with Truck 7.');
     expect(kept(trailer(1, 'tipper', 8))).toContain('when it stands alone in Dresden');
     expect(kept(trailer(1, 'tipper', 'dresden', { reservedBy: 7 }))).toContain('Truck 7 takes it with its next load');
     expect(kept(trailer(1, 'tipper', 'opole'))).toContain('only in Dresden');
+  });
+
+  it('are all alike if they are normal, so another one can go instead', () => {
+    const mine = trailer(5, 'curtain', 8);
+    const home = trailer(1, 'curtain', 'dresden', { comesWith: 7 });
+    const why = (t: Trailer, ...others: Trailer[]) => whyKept(t, [t, ...others], 'dresden');
+    expect(standInFor(mine, [mine, home], 'dresden')).toBe(home);
+    expect([why(mine, home), why({ ...mine, truckId: null, cityId: 'opole' }, home), why({ ...mine, reservedBy: 3, truckId: null, cityId: 'dresden' }, home)]).toEqual([null, null, null]);
+    // Not with one that is leased, has other work, or is somewhere else, and never for a special one or one that came with a truck.
+    const lease = { payment: 1, everyDays: 7, nextAt: 0, deposit: 9, missed: 0 };
+    expect([{ ...home, lease }, { ...home, reservedBy: 2 }, { ...home, cityId: 'opole' }].map((o) => why(mine, o))).toEqual(['behind', 'behind', 'behind']);
+    expect(why(trailer(6, 'tipper', 8), home)).toBe('behind');
+    expect(why(trailer(6, 'curtain', 8, { comesWith: 8 }), home)).toBe('comesWith');
+    // One that stands free at home goes itself.
+    expect(standInFor(trailer(5, 'curtain', 'dresden'), [home], 'dresden')).toBeUndefined();
+    expect(keptText('behind', mine, [], 'Dresden')).toContain('Or at once, when another normal trailer stands free in Dresden.');
+  });
+
+  it('are on the map where free ones stand, but only for a company with special ones', () => {
+    const normal = [trailer(1, 'curtain', 'kiel'), trailer(2, 'curtain', 7)];
+    expect(standingIn(normal).size).toBe(0);
+    expect(standingIn(null).size).toBe(0);
+    expect([...standingIn([...normal, trailer(3, 'tipper', 'kiel'), trailer(4, 'tipper', 'kiel'), trailer(5, 'reefer', 'opole', { reservedBy: 7 })])]).toEqual([['kiel', ['curtain', 'tipper']]]);
   });
 
   it('show only cargo that lies in the open', () => {

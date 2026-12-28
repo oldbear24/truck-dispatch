@@ -106,8 +106,9 @@ export function newTrailerText(id: number, { kind, price, lease }: OfferedTraile
   };
 }
 
-export const goneTrailerText = (t: Trailer, how: 'sold' | 'returned', amount: number): Text =>
-  ({ truck: apartFrom(t.id), title: `${titleOf(t)} is ${how === 'sold' ? 'sold' : 'back at the dealer'}`, amount: roundChange(amount), detail: 'There is more room in your yard now.' });
+/** @param isOther Another normal one has gone instead, because all of them are alike. */
+export const goneTrailerText = (t: Trailer, how: 'sold' | 'returned', amount: number, isOther = false): Text =>
+  ({ truck: apartFrom(t.id), title: `${isOther ? 'A normal trailer' : titleOf(t)} is ${how === 'sold' ? 'sold' : 'back at the dealer'}`, amount: roundChange(amount), detail: 'There is more room in your yard now.' });
 
 export function goneText({ id, name, type, number }: Truck, how: 'sold' | 'returned', amount: number): Text {
   return { truck: id, title: `${name} is ${how === 'sold' ? 'sold' : 'back at the dealer'}`, amount: roundChange(amount), detail: `${typeName[type]} ${number} has left your yard.` };

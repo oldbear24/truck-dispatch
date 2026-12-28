@@ -53,7 +53,7 @@ interface Props {
   now: number;
   homeCity: string;
   onNewTrailer: (id: number, offer: OfferedTrailer, how: How) => void;
-  onTrailerGone: (trailer: Trailer, how: 'sold' | 'returned', amount: number) => void;
+  onTrailerGone: (trailer: Trailer, how: 'sold' | 'returned', amount: number, isOther: boolean) => void;
   onCancelled: (truck: Truck, load: NextLoad) => void;
   onNew: (vehicle: { id: number; name: string }, model: Offered, how: How) => void;
   onGone: (truck: Truck, how: 'sold' | 'returned', amount: number) => void;

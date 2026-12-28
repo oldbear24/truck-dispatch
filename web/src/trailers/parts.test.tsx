@@ -55,6 +55,7 @@ describe('the plan of a trip', () => {
   it('is honest about a load that is too heavy', () => {
     const quote = { tooHeavy: 3, check: { chance: 5, fine: 24_000 } };
     expect(textOf(page(<HeavyNote quote={quote} />))).toMatch(/3 t too heavy.*5 %, about 1 of 20 such trips.*€240.*another truck also has to take the rest/);
+    expect(textOf(page(<HeavyNote quote={{ ...quote, check: { ...quote.check, help: { quick: 22_000, cheap: 11_000 } } }} />))).toContain('Then another truck takes the rest, for €110 or €220');
     expect(textOf(page(<HeavyLine quote={quote} />))).toContain('5 % chance of a fine of €240');
     expect(riskText(null, quote)).toBe(', 3 t too heavy');
     expect(page(<><HeavyNote quote={{ tooHeavy: 0, check: null }} /><HeavyLine quote={{}} /></>)).toBe('');
