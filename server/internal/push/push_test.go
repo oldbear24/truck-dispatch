@@ -881,3 +881,64 @@ func TestTestButton(t *testing.T) {
 		t.Error("the device that is gone is still there")
 	}
 }
+
+// breaksDown lets the truck of a player stand still after one minute of driving.
+func (p *player) breaksDown() {
+	p.w.t.Helper()
+	p.w.exec(`INSERT INTO game_event (run_at, kind, payload) SELECT $2, 'break_down', json_build_object('tripId', id, 'leg', 0, 'at', 60000, 'cause', 'belt')
+		FROM trip WHERE truck_id = $1 AND state = 'active'`, p.truck, p.w.clock.now())
+	p.w.clock.set(p.w.clock.now().Add(time.Minute))
+	p.w.process()
+}
+
+// A driver who waits for an answer is worth a sound, but not at night and not when
+// the player has answered already.
+func TestDriverWaitsForAnAnswer(t *testing.T) {
+	w := newWorld(t)
+	p, rival := w.player("anna"), w.player("ben")
+	p.device(p.token)
+	rival.device(rival.token)
+	p.drive(p.truck, "berlin")
+	p.breaksDown()
+	d := w.sent()
+	if len(d) != 1 || d[0].Title != "Božena has broken down" || !strings.HasPrefix(d[0].Body, "Near ") || d[0].Open != "/?messages" {
+		t.Fatalf("got %+v, want one message about the breakdown", d)
+	}
+	// It is of use for 30 minutes, of which 45 seconds have passed.
+	if d[0].header.Get("Urgency") != "high" || d[0].header.Get("TTL") != "1755" {
+		t.Errorf("header = %+v", d[0].header)
+	}
+	w.want() // only once
+	w.arrive()
+	w.sent()
+
+	p.change(func(o *Settings) { o.Trouble = false })
+	p.drive(p.truck, "prague")
+	p.breaksDown()
+	w.want()
+	p.change(func(o *Settings) { o.Trouble = true })
+	w.want()
+	w.arrive()
+	w.sent()
+
+	p.drive(p.truck, "berlin")
+	p.breaksDown()
+	w.must(w.game.Answer(t.Context(), p.company, w.number(`SELECT max(id) FROM driver_message`), "quick"))
+	w.want()
+	w.arrive()
+	w.sent()
+
+	w.at("2027-01-06 23:00 +0100")
+	w.process()
+	w.sent()
+	p.drive(p.truck, "prague")
+	p.breaksDown()
+	w.want()
+	w.at("2027-01-07 07:00 +0100")
+	w.process()
+	for _, d := range w.sent() {
+		if strings.Contains(d.Title, "broken down") {
+			t.Errorf("in the morning, nobody needs to know %q", d.Title)
+		}
+	}
+}

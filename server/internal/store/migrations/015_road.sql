@@ -73,9 +73,11 @@ CREATE TABLE driver_message (
     text        text NOT NULL,
     answer      text,
     answered_at timestamptz,
-    read_at     timestamptz
+    read_at     timestamptz,
+    told        boolean NOT NULL DEFAULT false -- the notifications have looked at it
 );
 CREATE INDEX driver_message_company ON driver_message (company_id, id);
+CREATE INDEX driver_message_untold ON driver_message (id) WHERE NOT told;
 
 ALTER TABLE ledger_entry
     DROP CONSTRAINT ledger_entry_account_check,

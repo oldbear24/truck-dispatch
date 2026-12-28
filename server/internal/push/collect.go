@@ -81,6 +81,9 @@ func (s *Service) collect(ctx context.Context) error {
 			now.Add(-behind)).Scan(&isBehind); err != nil || isBehind {
 			return err
 		}
+		if err := s.ask(ctx, tx, now); err != nil {
+			return err
+		}
 		fresh, err := s.fresh(ctx, tx, now)
 		if err != nil {
 			return err
@@ -116,6 +119,59 @@ func (s *Service) collect(ctx context.Context) error {
 			WHERE s.account_id = h.account_id)`)
 		return err
 	})
+}
+
+// ask tells players that a driver waits for an answer. It is a message of its own
+// and never waits for the morning, because the driver decides alone before that.
+func (s *Service) ask(ctx context.Context, tx pgx.Tx, now time.Time) error {
+	// Whether there is another road around a trouble is known a moment later.
+	rows, err := tx.Query(ctx, `WITH fresh AS (UPDATE driver_message m SET told = true FROM incident i
+			WHERE i.id = m.incident_id AND NOT m.told AND (i.kind = 'breakdown' OR i.around IS NOT NULL OR m.until <= $1)
+			RETURNING m.company_id, m.truck_id, m.near, m.until, m.answer, i.kind, coalesce(i.around->>'road', '0') <> '0' AS has_way)
+		SELECT a.id, k.id, k.name, f.near, f.until, f.kind FROM fresh f JOIN truck k ON k.id = f.truck_id JOIN account a ON a.company_id = f.company_id
+		WHERE f.answer IS NULL AND f.until > $1 AND (f.kind = 'breakdown' OR f.has_way) ORDER BY f.until`, now)
+	if err != nil {
+		return err
+	}
+	type question struct {
+		Account, Truck int64
+		Name, Near     string
+		Until          time.Time
+		Kind           string
+	}
+	questions, err := pgx.CollectRows(rows, pgx.RowToStructByPos[question])
+	if err != nil || len(questions) == 0 {
+		return err
+	}
+	var accounts []int64
+	for _, q := range questions {
+		accounts = append(accounts, q.Account)
+	}
+	list, err := readers(ctx, tx, now, accounts)
+	if err != nil {
+		return err
+	}
+	for _, p := range list {
+		if !p.Trouble || p.isQuiet(now) {
+			continue
+		}
+		for _, q := range questions {
+			if q.Account != p.account {
+				continue
+			}
+			if err := send(ctx, tx, p.account, aboutQuestion(q.Kind, q.Truck, q.Name, q.Near), q.Kind == "breakdown", q.Until, now); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func send(ctx context.Context, tx pgx.Tx, account int64, m message, urgent bool, expires, now time.Time) error {
+	_, err := tx.Exec(ctx, `INSERT INTO push_message (device_id, content, urgent, expires_at, try_at)
+		SELECT d.id, $2, $3, $4, $5 FROM push_device d JOIN session s ON s.token_hash = d.session_hash WHERE s.account_id = $1 AND s.expires_at > $5`,
+		account, m.json(), urgent, expires, now)
+	return err
 }
 
 // write decides about one player: a message now, a note for the morning, or
@@ -158,10 +214,7 @@ func write(ctx context.Context, tx pgx.Tx, p reader, fresh, held report, now tim
 			expires = next // a phone that was off must not ring at night
 		}
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO push_message (device_id, content, urgent, expires_at, try_at)
-		SELECT d.id, $2, $3, $4, $5 FROM push_device d JOIN session s ON s.token_hash = d.session_hash WHERE s.account_id = $1 AND s.expires_at > $5`,
-		p.account, m.json(), urgent, expires, now)
-	return err
+	return send(ctx, tx, p.account, m, urgent, expires, now)
 }
 
 func (r report) only(arrivals func(arrival) bool, news func(notice) bool) report {

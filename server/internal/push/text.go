@@ -78,6 +78,15 @@ func aboutArrival(o Settings, a arrival) message {
 	return message{a.name + " has arrived in " + a.to, next, "/trucks/" + strconv.FormatInt(a.truck, 10), tag}
 }
 
+// aboutQuestion is for a driver who waits for an answer.
+func aboutQuestion(kind string, truck int64, name, near string) message {
+	tag := "question-" + strconv.FormatInt(truck, 10)
+	if kind == "breakdown" {
+		return message{name + " has broken down", "Near " + near + ". Which service truck should come? After 30 minutes, the cheap one comes by itself.", "/?messages", tag}
+	}
+	return message{name + " will have to wait", "There is trouble on the road near " + near + ". Your driver knows another way.", "/?messages", tag}
+}
+
 func aboutNews(n notice) message {
 	if n.isPersonal {
 		return message{"A message for your company", "Open the game to read it.", "/", "news"}
