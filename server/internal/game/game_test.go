@@ -106,14 +106,24 @@ func newEarth(t *testing.T) *world {
 }
 
 // knowRoads stores the roads for trucks that fakeRouter would find, all at once.
-// Towns and customers are only for short trips.
+// Towns and customers are only for short trips. The database does not look up the
+// cities and places of these thousands of rows, which would take most of the time
+// of many tests.
 func (w *world) knowRoads() {
 	w.t.Helper()
-	w.exec(`INSERT INTO route_cache (from_city, to_city, from_place, to_place, vehicle_class, meters, drive_ms, points)
+	if err := pgx.BeginFunc(w.t.Context(), w.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(w.t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(w.t.Context(), `INSERT INTO route_cache (from_city, to_city, from_place, to_place, vehicle_class, meters, drive_ms, points)
 		SELECT a.city_id, b.city_id, a.id, b.id, 'artic40', CASE WHEN a.city_id = b.city_id THEN $1::bigint ELSE 650000 END,
 			CASE WHEN a.city_id = b.city_id THEN $2::bigint ELSE $3 END, '[]' FROM place a, place b
 		WHERE a.id <> b.id AND (a.city_id = b.city_id OR a.kind NOT IN ('town', 'customer') AND b.kind NOT IN ('town', 'customer')) ON CONFLICT DO NOTHING`,
-		shortMeters, shortDrive.Milliseconds(), drive.Milliseconds())
+			shortMeters, shortDrive.Milliseconds(), drive.Milliseconds())
+		return err
+	}); err != nil {
+		w.t.Fatal(err)
+	}
 }
 
 // main returns the main place of a city, where test offers and trucks are
