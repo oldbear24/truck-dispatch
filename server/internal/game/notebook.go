@@ -22,6 +22,14 @@ type CityNotes struct {
 	AveragePay  *sim.Money `json:"averagePay"`
 	BestPay     *sim.Money `json:"bestPay"`
 	TopCargo    *string    `json:"topCargo"` // seen most often
+
+	Trailers []SeenFor `json:"trailers"` // the special ones for which there was a load, those seen most often first
+}
+
+// SeenFor says in how many visits there was a load for a kind of special trailer.
+type SeenFor struct {
+	Kind   sim.TrailerKind `json:"kind"`
+	Visits int             `json:"visits"`
 }
 
 // recordVisit notes what a city offers to trucks when one of the company's
@@ -30,13 +38,16 @@ type CityNotes struct {
 // handles an arrival late, for example after downtime, this is on purpose the
 // market as it is now: nobody knows any more what it looked like at that time,
 // and the player finds the city like this too. Loads that help in an event are
-// left out, because they say nothing about what the city is usually like.
+// left out, because they say nothing about what the city is usually like. Of those
+// for special trailers, only the kinds of trailers matter: they pay more and would
+// make every city look better than it is for a normal one.
 func (g *Game) recordVisit(ctx context.Context, tx pgx.Tx, companyID int64, city string, tripID *int64, at time.Time) error {
-	_, err := tx.Exec(ctx, `INSERT INTO city_visit (company_id, city_id, trip_id, at, cargo, per_km)
+	_, err := tx.Exec(ctx, `INSERT INTO city_visit (company_id, city_id, trip_id, at, cargo, per_km, trailers)
 		SELECT $1, $2, $3, $4, coalesce(array_agg(cargo ORDER BY id), '{}'),
-			coalesce(array_agg(round(reward * 1000.0 / meters)::bigint ORDER BY id), '{}')
-		FROM freight WHERE from_city = $2 AND vehicle = 'truck' AND training_for IS NULL AND event_id IS NULL AND company_id IS NULL AND expires_at > $5 AND meters > 0`,
-		companyID, city, tripID, at, g.now())
+			coalesce(array_agg(round(reward * 1000.0 / meters)::bigint ORDER BY id), '{}'),
+			ARRAY(SELECT DISTINCT trailer FROM freight WHERE from_city = $2 AND vehicle = 'truck' AND trailer <> $6 AND company_id IS NULL AND expires_at > $5 ORDER BY 1)
+		FROM freight WHERE from_city = $2 AND `+usualOffer+` AND company_id IS NULL AND expires_at > $5 AND meters > 0`,
+		companyID, city, tripID, at, g.now(), sim.Curtain)
 	return err
 }
 
@@ -69,14 +80,16 @@ func (g *Game) Notebook(ctx context.Context, companyID int64) ([]CityNotes, erro
 			(SELECT round(avg(p))::bigint FROM city_visit o, unnest(o.per_km) p WHERE o.company_id = $1 AND o.city_id = v.city_id),
 			(SELECT max(p) FROM city_visit o, unnest(o.per_km) p WHERE o.company_id = $1 AND o.city_id = v.city_id),
 			(SELECT c FROM city_visit o, unnest(o.cargo) c WHERE o.company_id = $1 AND o.city_id = v.city_id
-				GROUP BY c ORDER BY count(*) DESC, c LIMIT 1)
+				GROUP BY c ORDER BY count(*) DESC, c LIMIT 1),
+			(SELECT coalesce(json_agg(json_build_object('kind', x.kind, 'visits', x.n) ORDER BY x.n DESC, x.kind), '[]')
+				FROM (SELECT kind, count(*) AS n FROM city_visit o, unnest(o.trailers) AS kind WHERE o.company_id = $1 AND o.city_id = v.city_id GROUP BY kind) x)
 		FROM city_visit v WHERE v.company_id = $1 GROUP BY v.city_id ORDER BY max(v.at) DESC, v.city_id`, companyID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (n CityNotes, err error) {
 		var last time.Time
-		err = row.Scan(&n.City, &n.Visits, &last, &n.LoadsFrom, &n.LoadsTo, &n.AveragePay, &n.BestPay, &n.TopCargo)
+		err = row.Scan(&n.City, &n.Visits, &last, &n.LoadsFrom, &n.LoadsTo, &n.AveragePay, &n.BestPay, &n.TopCargo, &n.Trailers)
 		n.LastVisitAt = last.UnixMilli()
 		return n, err
 	})

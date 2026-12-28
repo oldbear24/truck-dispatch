@@ -368,6 +368,13 @@ func (g *Game) planTruck(ctx context.Context, tx pgx.Tx, truckID int64) (changed
 	case w.booked > 0:
 		return 0, 0, nil // the player was quicker
 	}
+	if w.trailer != nil {
+		if _, err := g.hitch(ctx, tx, companyID, w, w.trailer.Kind); errors.Is(err, ErrTrailerLeaves) {
+			return 0, 0, nil // it has to stand still first
+		} else if err != nil {
+			return 0, 0, err
+		}
+	}
 	// Only now, with the truck locked, nobody changes its settings any more.
 	var rules sim.DispatchRules
 	var before *string
@@ -417,18 +424,22 @@ func (g *Game) planTruck(ctx context.Context, tx pgx.Tx, truckID int64) (changed
 }
 
 // possible works out a trip with every load that a truck can take, as far as the
-// company can see the load and the roads are known. The training trip is for the
+// company can see the load and the roads are known. The dispatcher never changes a
+// trailer and never takes a load that is too heavy. The training trip is for the
 // player.
 func (g *Game) possible(ctx context.Context, tx pgx.Tx, companyID int64, w whereabouts, r sim.DispatchRules) ([]plan, error) {
+	if w.trailer == nil {
+		return nil, nil
+	}
 	now := g.now()
-	rows, err := tx.Query(ctx, `SELECT f.id, f.vehicle, f.handling_ms, f.from_city, f.to_city, f.from_place, f.to_place, f.reward, f.due_at,
+	rows, err := tx.Query(ctx, `SELECT f.id, f.vehicle, f.handling_ms, f.from_city, f.to_city, f.from_place, f.to_place, f.reward, f.due_at, f.tonnes, f.trailer,
 			(SELECT json_agg(`+planLegJSON+`r.id = main.id) ORDER BY r.id = main.id) FROM route_cache r WHERE r.id IN (approach.id, main.id))
-		FROM (SELECT * FROM freight WHERE `+inSight+` AND company_id IS NULL AND expires_at > $2 AND vehicle = $3 AND training_for IS NULL) f
+		FROM (SELECT * FROM freight WHERE `+inSight+` AND company_id IS NULL AND expires_at > $2 AND vehicle = $3 AND training_for IS NULL AND trailer = $8 AND tonnes <= $9) f
 		JOIN route_cache main ON main.id = coalesce(f.road_id, (SELECT c.id FROM route_cache c
 			WHERE c.from_place = f.from_place AND c.to_place = f.to_place AND c.vehicle_class = $4 AND NOT c.is_replaced))
 		LEFT JOIN route_cache approach ON approach.from_place = $5 AND approach.to_place = f.from_place AND approach.vehicle_class = $4 AND NOT approach.is_replaced
 		WHERE f.from_place = $5 OR f.from_city = $6 AND approach.id IS NOT NULL OR approach.meters <= $7 ORDER BY f.id`,
-		companyID, now, w.vehicle.ID, roadClass[w.vehicle.ID], w.place, w.city, r.MaxEmptyKm*1000)
+		companyID, now, w.vehicle.ID, roadClass[w.vehicle.ID], w.place, w.city, r.MaxEmptyKm*1000, w.trailer.Kind, sim.MaxTonnes)
 	if err != nil {
 		return nil, err
 	}
@@ -436,7 +447,7 @@ func (g *Game) possible(ctx context.Context, tx pgx.Tx, companyID int64, w where
 		var f freightOrder
 		var reward, handling int64
 		var legs []leg
-		if err := row.Scan(&f.id, &f.vehicle, &handling, &f.from, &f.to, &f.fromPlace, &f.toPlace, &reward, &f.dueAt, &legs); err != nil {
+		if err := row.Scan(&f.id, &f.vehicle, &handling, &f.from, &f.to, &f.fromPlace, &f.toPlace, &reward, &f.dueAt, &f.tonnes, &f.trailer, &legs); err != nil {
 			return plan{}, err
 		}
 		f.reward, f.handling = sim.Money(reward), time.Duration(handling)*time.Millisecond

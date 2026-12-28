@@ -101,7 +101,7 @@ func (g *Game) offerTraining(ctx context.Context, tx pgx.Tx, companyID int64) er
 	} else if err != nil {
 		return err
 	}
-	return g.publish(ctx, tx, city, g.now(), []invention{{sim.TrainingLoad, city, road, sim.Truck.ID, sim.TrainingHandling, &companyID}})
+	return g.publish(ctx, tx, city, g.now(), []invention{{sim.TrainingLoad, city, road, sim.Truck.ID, sim.TrainingHandling, &companyID, sim.Curtain}})
 }
 
 // holdCompany makes sure that nobody offers a training trip while the company

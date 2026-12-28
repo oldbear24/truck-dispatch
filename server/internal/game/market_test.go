@@ -77,7 +77,7 @@ func (w *world) wantSees(company int64, want ...string) {
 // open counts the offers for trucks, without the training trips.
 func (w *world) open(city string) int {
 	w.t.Helper()
-	return w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE from_city = '%s' AND vehicle = 'truck' AND training_for IS NULL AND company_id IS NULL AND expires_at > '%s'`,
+	return w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE from_city = '%s' AND `+usualOffer+` AND company_id IS NULL AND expires_at > '%s'`,
 		city, w.clock.now().Format(time.RFC3339Nano)))
 }
 
@@ -98,7 +98,7 @@ func TestMarketFollowsTheCharacters(t *testing.T) {
 		if n, most := w.open(c.ID), w.character(c.ID).Loads; n < 1 || n > most {
 			t.Errorf("%s has %d offers after two game days, want 1 to %d", c.Name, n, most)
 		}
-		if n := w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE from_city = '%s' AND training_for IS NULL AND NOT cargo = ANY ('{%s}')`, c.ID, joined(slices.Concat(c.Sends, c.Seasonal)))); n != 0 {
+		if n := w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE from_city = '%s' AND training_for IS NULL AND NOT cargo = ANY ('{%s}')`, c.ID, joined(slices.Concat(c.Sends, c.Seasonal, c.More.Sends)))); n != 0 {
 			t.Errorf("%s sends %d loads that it does not have", c.Name, n)
 		}
 	}
@@ -378,6 +378,7 @@ func TestMarketIsHidden(t *testing.T) {
 	w.anotherTruck("berlin")
 	w.wantSees(w.ours, "berlin", "kiel")
 	w.wantSees(w.rival, "hamburg")
+	w.exec(`DELETE FROM trailer WHERE truck_id = 2`)
 	w.exec(`DELETE FROM truck WHERE id = 2`)
 	w.wantSees(w.rival) // a company without a truck
 }
@@ -519,5 +520,86 @@ func TestCompanyIsFoundedWithoutTheRoutingEngine(t *testing.T) {
 	w.process(0)
 	if n := w.count(`SELECT count(*) FROM game_event WHERE kind = 'welcome' AND done_at IS NULL`); n != 0 || w.open("dresden") != before {
 		t.Errorf("the repeated event changed something: %d offers, had %d", w.open("dresden"), before)
+	}
+}
+
+// Loads for special trailers come on top of the usual ones, one by one. Whatever
+// happens with them, a truck with a normal trailer always finds a load.
+func TestSpecialLoadsComeOnTop(t *testing.T) {
+	w := newWorld(t)
+	w.exec(`DELETE FROM freight`)
+	w.process(0)
+	w.wantFullMarkets()
+	special := func(city string) int {
+		return w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE from_city = '%s' AND trailer <> 'curtain' AND company_id IS NULL`, city))
+	}
+	all := `SELECT count(*) FROM freight WHERE trailer <> 'curtain'`
+	if first, most := w.count(all), w.count(`SELECT sum((loads + 2) / 3) FROM city_character`); first == 0 || first > most/2 {
+		t.Errorf("%d of %d special loads are there in the first hour", first, most)
+	}
+	for range 40 {
+		w.clock.advance(w.Game.clock.Real(marketInterval))
+		w.process(0)
+	}
+	kinds := map[sim.TrailerKind]int{}
+	for _, c := range StartCities {
+		if n, most := special(c.ID), w.character(c.ID).SpecialLoads(); n > most {
+			t.Errorf("%s has %d special loads, want at most %d", c.Name, n, most)
+		}
+		if n := w.open(c.ID); n < 1 || n > w.character(c.ID).Loads {
+			t.Errorf("%s has %d usual loads of %d", c.Name, n, w.character(c.ID).Loads)
+		}
+		_, seasonal := sim.Split(c.Seasonal)
+		if n := w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE from_city = '%s' AND trailer <> 'curtain' AND NOT cargo = ANY ('{%s}')`, c.ID, joined(slices.Concat(c.Special().Sends, seasonal)))); n != 0 {
+			t.Errorf("%s sends %d special loads that it does not have", c.Name, n)
+		}
+	}
+	rows, err := w.db.Query(t.Context(), `SELECT f.cargo, f.trailer, f.tonnes, a.kind, b.kind FROM freight f JOIN place a ON a.id = f.from_place JOIN place b ON b.id = f.to_place WHERE f.vehicle = 'truck' AND f.training_for IS NULL`)
+	must(t, err)
+	var id string
+	var trailer sim.TrailerKind
+	var tonnes float64
+	var from, to sim.PlaceKind
+	_, err = pgx.ForEachRow(rows, []any{&id, &trailer, &tonnes, &from, &to}, func() error {
+		c := sim.CargoByID(id)
+		if kinds[trailer]++; trailer != c.Trailer || !c.Carries(sim.Place{Kind: from}, sim.Place{Kind: to}) || tonnes > c.MaxTonnes && sim.TooHeavy(tonnes) == 0 {
+			t.Errorf("%v t of %s on a %s from a %s to a %s", tonnes, id, trailer, from, to)
+		}
+		return nil
+	})
+	must(t, err)
+	if usual, extra := kinds[sim.Curtain], kinds[sim.Reefer]+kinds[sim.Tipper]+kinds[sim.Container]; len(kinds) != 4 || extra < usual/6 || extra > usual/2 {
+		t.Errorf("%v, want about 3 special loads for 10 usual ones", kinds)
+	}
+
+	// Somebody takes the last normal load, and only special ones are left.
+	w.exec(`DELETE FROM freight WHERE from_city = 'prague'`)
+	last := w.offer("prague", "berlin", 900*sim.Euro, 100*time.Hour, 200*time.Hour)
+	w.need(sim.Tipper, "prague", "berlin", 20)
+	w.need(sim.Curtain, "prague", "berlin", 28)
+	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: last}, keyA))
+	if n := w.open("prague"); n != 1 {
+		t.Errorf("%d normal loads are left in Prague, want a new one", n)
+	}
+}
+
+// The city that needs special cargo gets more of it, and coal comes only from two.
+func TestSpecialLoadsGoWhereTheyAreNeeded(t *testing.T) {
+	w := newWorld(t)
+	l, err := w.lanesFrom(t.Context(), w.db, "ostrava")
+	must(t, err)
+	l.goods, l.cities = l.special, l.buyers
+	needed, n := 0, 2_000
+	for range n {
+		o, ok := l.invent(w.rng, sim.NewOffer)
+		if !ok || o.Cargo != "coal" || o.trailer != sim.Tipper {
+			t.Fatalf("Ostrava sends %+v in spring", o)
+		}
+		if i := slices.IndexFunc(StartCities, func(c StartCity) bool { return c.ID == o.to }); slices.Contains(StartCities[i].Special().Needs, "coal") {
+			needed++
+		}
+	}
+	if share := float64(needed) / float64(n); share < 0.75 {
+		t.Errorf("%.2f of all coal goes where it is needed", share)
 	}
 }

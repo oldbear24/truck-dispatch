@@ -142,13 +142,19 @@ func TestADroughtFromTheWarningToTheSign(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	marked := 0
+	marked, others := 0, 0
 	for _, f := range market {
-		if f.Event != nil && *f.Event == "drought" {
+		switch {
+		case f.Event != nil && *f.Event == "drought":
 			marked++
+			if *f.Trailer != sim.Curtain || f.TooHeavy > 0 {
+				t.Errorf("not every truck can help with %+v", f)
+			}
+		case *f.Trailer == sim.Curtain:
+			others++
 		}
 	}
-	if marked != len(w.aid("dresden")) || len(market)-marked != w.open("dresden")-marked {
+	if marked != len(w.aid("dresden")) || others != w.open("dresden") {
 		t.Errorf("%d of %d loads in Dresden are marked, want %d", marked, len(market), len(w.aid("dresden")))
 	}
 
@@ -158,7 +164,7 @@ func TestADroughtFromTheWarningToTheSign(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.arrive()
-	if seen, usual := w.count(`SELECT cardinality(cargo) FROM city_visit WHERE trip_id = 1`), w.open("dresden")-len(w.aid("dresden")); seen != usual || w.count(`SELECT count(*) FROM city_visit`) != pages+1 {
+	if seen, usual := w.count(`SELECT cardinality(cargo) FROM city_visit WHERE trip_id = 1`), w.open("dresden"); seen != usual || w.count(`SELECT count(*) FROM city_visit`) != pages+1 {
 		t.Errorf("the notebook has %d loads, want the usual %d", seen, usual)
 	}
 

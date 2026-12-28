@@ -228,7 +228,8 @@ func (t *town) allGoods() []goods {
 			list = append(list, goods{aid.Cargo, true})
 		}
 	}
-	return list
+	// Last, so that old worlds keep the roads that they have for the others.
+	return append(list, usualGoods(t.more)...)
 }
 
 // waysTo lists roads from one city to another, so that all the goods have one.

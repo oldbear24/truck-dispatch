@@ -231,10 +231,18 @@ func TestFarCitiesGetFewRoads(t *testing.T) {
 			switch {
 			case i < nearCities && len(ways) != all:
 				t.Errorf("%d roads from %s to %s, want all %d", len(ways), city, other, all)
-			case i >= nearCities && len(ways) > len(c.sends)+len(c.seasonal)+1:
+			case i >= nearCities && len(ways) > len(c.sends)+len(c.seasonal)+len(c.more)+1:
 				t.Errorf("%d roads from %s to %s, which is far", len(ways), city, other)
 			}
 			for _, cargo := range c.allGoods() {
+				if !slices.ContainsFunc(c.places, func(from Place) bool {
+					return slices.ContainsFunc(w.atlas[other].places, func(to Place) bool { return cargo.carries(from, to) })
+				}) {
+					if _, special := sim.Split([]string{cargo.ID}); special == nil {
+						t.Errorf("%s cannot go from %s to %s at all", cargo.ID, city, other)
+					}
+					continue // sea goods between two cities without a port
+				}
 				if !slices.ContainsFunc(ways, func(r way) bool { return cargo.carries(places[r.from], places[r.to]) }) {
 					t.Errorf("no road for %s from %s to %s (from ships: %v)", cargo.ID, city, other, cargo.fromShips)
 				}

@@ -56,13 +56,19 @@ func TestNotebookRemembersOwnVisits(t *testing.T) {
 	w.visit("berlin")
 	paper := w.offer("berlin", "kiel", 975*sim.Euro, 20*day, 25*day)
 	w.exec(`UPDATE freight SET cargo = 'paper' WHERE id = $1`, paper)
+	// What only a special trailer can take, and what is too heavy, pays more. That says
+	// nothing about the city for everybody else.
+	w.exec(`UPDATE freight SET reward = 9000000 WHERE id = $1`, w.need(sim.Tipper, "berlin", "kiel", 28))
+	w.exec(`UPDATE freight SET reward = 9000000 WHERE id = $1`, w.need(sim.Curtain, "berlin", "kiel", 28))
 	w.visit("dresden")
 	w.visit("berlin")
+	w.need(sim.Reefer, "berlin", "kiel", 20)
+	w.need(sim.Reefer, "berlin", "kiel", 20)
 	dresden := w.visit("dresden")
 	berlin := w.visit("berlin")
 	want := []string{
-		fmt.Sprintf(`{"city":"berlin","visits":3,"lastVisitAt":%d,"loadsFrom":1,"loadsTo":2,"averagePay":120,"bestPay":150,"topCargo":"steel"}`, berlin),
-		fmt.Sprintf(`{"city":"dresden","visits":2,"lastVisitAt":%d,"loadsFrom":0,"loadsTo":0,"averagePay":null,"bestPay":null,"topCargo":null}`, dresden),
+		fmt.Sprintf(`{"city":"berlin","visits":3,"lastVisitAt":%d,"loadsFrom":1,"loadsTo":2,"averagePay":120,"bestPay":150,"topCargo":"steel","trailers":[{"kind":"tipper","visits":2},{"kind":"reefer","visits":1}]}`, berlin),
+		fmt.Sprintf(`{"city":"dresden","visits":2,"lastVisitAt":%d,"loadsFrom":0,"loadsTo":0,"averagePay":null,"bestPay":null,"topCargo":null,"trailers":[]}`, dresden),
 	}
 	w.wantNotes(w.ours, want...)
 	w.wantNotes(w.rival) // others learn nothing from it

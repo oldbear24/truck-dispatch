@@ -49,7 +49,7 @@ func TestHiddenMarketAndNotebook(t *testing.T) {
 	anna.want(200, "[]", "GET", "/api/market", nil)
 	bob.want(200, `[{"id":`, "GET", "/api/market", nil)
 	if _, text, _ := bob.call("GET", "/api/notebook", nil); strings.TrimSpace(text) != fmt.Sprintf(
-		`[{"city":"berlin","visits":1,"lastVisitAt":%d,"loadsFrom":3,"loadsTo":3,"averagePay":140,"bestPay":150,"topCargo":"pallets"}]`, now.UnixMilli()) {
+		`[{"city":"berlin","visits":1,"lastVisitAt":%d,"loadsFrom":3,"loadsTo":3,"averagePay":140,"bestPay":150,"topCargo":"pallets","trailers":[]}]`, now.UnixMilli()) {
 		t.Errorf("notebook = %s", text)
 	}
 	if _, text, _ := anna.call("GET", "/api/notebook", nil); strings.Contains(text, "berlin") {

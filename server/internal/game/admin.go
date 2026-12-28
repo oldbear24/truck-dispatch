@@ -230,7 +230,7 @@ func (g *Game) pullOut(ctx context.Context, tx pgx.Tx, truckID int64) (TruckMove
 		was.Trip = &EndedTrip{ID: tripID, To: w.city, ToPlace: w.place, ArrivesAt: w.since.UnixMilli()}
 		var freightID *int64
 		var costs int64
-		if err := tx.QueryRow(ctx, `UPDATE trip SET state = 'cancelled', plan = NULL WHERE id = $1 RETURNING freight_id, fuel + tolls + wages + upkeep + dispatcher + service`,
+		if err := tx.QueryRow(ctx, `UPDATE trip SET state = 'cancelled', plan = NULL WHERE id = $1 RETURNING freight_id, fuel + tolls + wages + upkeep + dispatcher + service + fines`,
 			tripID).Scan(&freightID, &costs); err != nil {
 			return was, err
 		}
@@ -349,13 +349,21 @@ func (g *Game) roadFor(ctx context.Context, in NewFreight) (leg, error) {
 	if err != nil {
 		return leg{}, err
 	}
+	carries := false
 	for _, a := range from {
 		for _, b := range to {
+			if !sim.CargoByID(in.Cargo).Carries(a.rules(), b.rules()) {
+				continue
+			}
+			carries = true
 			if l, err := g.road(ctx, way{a.ID, b.ID, roadClass[sim.Truck.ID]}); !errors.Is(err, routing.ErrNoRoute) {
 				l.Loaded = true
 				return l, err
 			}
 		}
+	}
+	if !carries {
+		return leg{}, Invalid("this cargo cannot go between these places: fish starts at a port, and sea goods start or end at one")
 	}
 	return leg{}, routing.ErrNoRoute
 }
@@ -399,7 +407,7 @@ func (g *Game) AddOffer(ctx context.Context, in NewFreight, also func(tx pgx.Tx,
 		if err := lockMarket(ctx, tx, in.From); err != nil {
 			return err
 		}
-		if err := g.publish(ctx, tx, in.From, g.now(), []invention{{o, in.To, road, sim.Truck.ID, sim.Truck.Handling, nil}}); err != nil {
+		if err := g.publish(ctx, tx, in.From, g.now(), []invention{{o, in.To, road, sim.Truck.ID, sim.Truck.Handling, nil, cargo.Trailer}}); err != nil {
 			return err
 		}
 		// With the market locked, the newest offer is the one from above.
