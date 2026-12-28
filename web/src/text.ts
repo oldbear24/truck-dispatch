@@ -72,8 +72,8 @@ function standText({ id, trip }: Truck, now: number, names: Names): string | nul
   switch (kind) {
     case 'swap': return 'Changes the trailer';
     case 'check': return `Stands ${waitsText('weight_check')}`;
-    case 'unload_rest':
-    case 'wait': return `Waits ${waitsText(kind === 'wait' ? cause : 'too_heavy')}${near ? ` near ${near}` : ''}`;
+    case 'unload_rest': return `Waits${near ? ` near ${near}` : ''} ${waitsText('too_heavy')}`;
+    case 'wait': return `Waits ${waitsText(cause)}${near ? ` near ${near}` : ''}`;
     case 'repair': return `Has ${brokenText(cause)}${near ? ` near ${near}` : ''}`;
     case 'break':
     case 'rest': return `${kind === 'rest' ? 'Rests' : 'Takes a break'}${spotText(spotAt(trip!.segments, i, trip!.legs), (p) => names.place(p)?.name ?? null)}`;

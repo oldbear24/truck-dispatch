@@ -14,6 +14,11 @@
 .heavy-note .load { margin: 0.375rem 0; }
 .heavy-note p { font-size: 0.9375rem; line-height: 1.4; text-wrap: pretty; }
 
+.plan-facts > .heavy-note { margin-top: 0.875rem; }
+.dialog .heavy-note { margin-top: 0.75rem; }
+.heavy-line { display: grid; grid-template-columns: 1.375rem 1fr; gap: 0.5rem; }
+.heavy-line .icon { width: 1.375rem; height: 1.375rem; color: var(--amber); }
+
 .no-trailer { display: grid; gap: 0.625rem; justify-items: start; }
 .no-trailer > [role='alert'] { display: grid; grid-template-columns: 1.5rem 1fr; gap: 0.625rem; }
 .no-trailer .icon { width: 1.5rem; height: 1.5rem; color: var(--haze); }
@@ -53,3 +58,7 @@ a.its-trailer:hover { border-color: var(--haze); }
   .row-head:has(.pulls) .who { grid-column: 1; }
   .pulls .icon { width: 1rem; height: 1rem; }
 }
+
+.about-trailer { margin-top: 0.75rem; text-wrap: pretty; }
+.about-trailer + .plain { display: inline-block; margin-top: 0.75rem; }
+@container (min-width: 46rem) { .about-trailer { margin-top: 1rem; } }

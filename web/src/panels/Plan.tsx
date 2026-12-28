@@ -14,7 +14,7 @@ import type { Notes } from '../notebook';
 import { OnTheWay } from '../road/OnTheWay';
 import { stopText, stopsOf } from '../road/stops';
 import { endsAt, fitText } from '../text';
-import { HeavyNote, NoTrailerPart, riskText, Swap, TakeAlong, TrailerFact } from '../trailers/PlanParts';
+import { HeavyLine, HeavyNote, NoTrailerPart, riskText, Swap, TakeAlong, TrailerFact } from '../trailers/PlanParts';
 import { LoadTags } from '../trailers/Tags';
 import { useTrailers } from '../trailers/trailers';
 import { TruckSign, VehicleName } from '../TruckSign';
@@ -144,7 +144,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
   const actions: ReactNode = (
     <div className="actions">
       {lacks ? <NoTrailerPart lacks={lacks} truck={truck} onFetch={(city) => onPlan({ to: city }, truck.id)} /> : error && <p className="notice" role="alert">{error.message}</p>}
-      {quote && !isRefused && <HeavyNote quote={quote} />}
+      {quote && !isRefused && <HeavyLine quote={quote} />}
       {warned.length > 0 && <div className="notice">{warned.map((w) => <p key={w}>{w}</p>)}</div>}
       {isRefused && !lacks && <Link to={{ panel: 'freight' }} className="action">Show other freight</Link>}
       {!isRefused && !quote && error && <button type="button" className="action" onClick={reload}>Plan again</button>}
@@ -168,7 +168,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
           </p>
         )}
         {fit.kind === 'now' && truck.driver && truck.driver.readyAt > Date.now() && <p className="by-itself">{truck.driver.name} can start at <b>{clock(truck.driver.readyAt)}</b>.</p>}
-        {!isRefused && quote && <Swap trailer={quote.trailer} city={quote.from} />}
+        {!isRefused && quote && <><HeavyNote quote={quote} /><Swap trailer={quote.trailer} city={quote.from} /></>}
         <Approach legs={legs}>The load waits there. {isFar ? 'Nobody pays for this drive, but it costs as much as any other. The numbers below include it.' : 'Nobody pays for this short drive, so the trip costs a little more.'}</Approach>
         {quote && <OnTheWay {...quote} speed={speed} />}
         <dl className="load">

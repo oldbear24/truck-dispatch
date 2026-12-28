@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Almanac, City, Driver, RoutePoint, Truck } from '../api';
-import { canRideAlong, driverOf, isSameWay, weatherAt } from './company';
+import type { Almanac, City, Driver, RoutePoint, Trailer, Truck } from '../api';
+import { canRideAlong, driverOf, isSameWay, leavesOf, pulledAt, weatherAt } from './company';
 
 describe('riding along with a truck', () => {
   it('goes on while the road stays the same', () => {
@@ -26,6 +26,20 @@ describe('riding along with a truck', () => {
     expect(driverOf({ id: 10, driver: null }, crew, false)).not.toEqual(stranger);
     // The driver of the own truck is not loaded yet, or has just been hired.
     expect(driverOf(truck, [], true)).toEqual(stranger);
+  });
+
+  it('shows what is behind the truck, with its cargo, at the right moment', () => {
+    const segments = [{ kind: 'swap', startsAt: 0, endsAt: 100 }, { kind: 'load', startsAt: 200, endsAt: 300 }, { kind: 'drive', startsAt: 300, endsAt: 800 }, { kind: 'unload', startsAt: 800, endsAt: 900 }];
+    const truck = { trailer: 'tipper', trip: { cargo: 'coal', segments, trailer: { leaves: 11 } } } as unknown as Truck;
+    const leaves = leavesOf(truck, [{ id: 11, kind: 'curtain' }] as Trailer[], true);
+    const at = (now: number) => { const v = pulledAt(truck, { model: 'bozena' }, leaves, now); return v && [v.model, v.cargo]; };
+    expect([at(10), at(60), at(400), at(890)]).toEqual([['curtain', undefined], ['tipper', undefined], ['tipper', 'coal'], ['tipper', undefined]]);
+    // Nobody knows which one another company leaves there.
+    expect(leavesOf(truck, null, false)).toBe('curtain');
+    expect(pulledAt({ trip: null, trailer: null }, { model: 'bozena' }, null, 0)).toBeNull();
+    // A server from before trailers: a normal one, and none for a van.
+    expect(pulledAt({ trip: null }, { model: 'bozena' }, null, 0)?.model).toBe('curtain');
+    expect(pulledAt({ trip: null }, { model: 'flea' }, null, 0)).toBeNull();
   });
 
   it('has the weather of the place where the truck is', () => {

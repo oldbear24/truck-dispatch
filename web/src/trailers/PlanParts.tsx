@@ -14,7 +14,11 @@ export function Swap({ trailer, city }: { trailer: TripTrailer | null | undefine
   return trailer && text && <p className="swap"><Icon name={trailer.kind} /><span>{text}</span></p>;
 }
 
-/** Everything that somebody has to know before a truck leaves too heavy. It stands right above the button. */
+/** The same in one line, right above the button. */
+export const HeavyLine = ({ quote: { tooHeavy, check } }: { quote: Pick<Quote, 'tooHeavy' | 'check'> }) =>
+  (tooHeavy ? <p className="heavy-line"><Icon name="scale" /><span><b>{heavyText(tooHeavy)}.</b> {check && `${check.chance} % chance of a fine of ${money(check.fine)}, and then of more costs.`}</span></p> : null);
+
+/** Everything that somebody has to know before a truck leaves too heavy. */
 export function HeavyNote({ quote: { tooHeavy, check } }: { quote: Pick<Quote, 'tooHeavy' | 'check'> }) {
   if (!tooHeavy) return null;
   return (

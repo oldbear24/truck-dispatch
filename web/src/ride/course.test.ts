@@ -176,6 +176,36 @@ describe('the plan of a trip', () => {
   });
 });
 
+describe('a truck with a trailer', () => {
+  const road = new Map([['main', route]]);
+  const leg = { fromPlace: null, toPlace: null, routeId: 'main', meters: 40_000, loaded: true };
+  const segment = (kind: Segment['kind'], startsAt: number, endsAt: number, driveFrom: number, driveTo = driveFrom): Segment => ({ kind, leg: 0, startsAt, endsAt, driveFrom, driveTo });
+  const half = route[20]![2];
+  const trailer = { id: 3, number: 3, kind: 'tipper', takes: true, leaves: 1 } as const;
+
+  it('stays at the scale until another truck has the rest', () => {
+    const segments = [segment('drive', 0, 1000, 0, half), segment('check', 1000, 2000, half), segment('unload_rest', 2000, 9000, half), segment('drive', 9000, 10_000, half, drive)];
+    const { stages } = planOf({ legs: [leg], segments, trailer, tonnes: 28 }, road, 0)!;
+    expect(stages.map((s) => s.kind)).toEqual(['driving', 'check', 'driving']);
+    // 28 tonnes of cargo, and the truck with its trailer. The limit is 40.
+    expect(stages[1]).toMatchObject({ startsAt: 1000, endsAt: 9000, tonnes: 43, isTooHeavy: true });
+    const light = planOf({ legs: [leg], segments: [segments[0]!, segments[1]!, segment('drive', 2000, 3000, half, drive)], tonnes: 20 }, road, 0)!;
+    expect(light.stages[1]).toMatchObject({ tonnes: 35, isTooHeavy: false });
+  });
+
+  it('changes it, and is loaded at the same place without driving away', () => {
+    const segments = [segment('swap', start, start + 20_000, 0), segment('load', start + 20_000, start + 40_000, 0), segment('drive', start + 40_000, start + 400_000, 0, drive)];
+    const { stages } = planOf({ legs: [leg], segments, trailer }, road, start, 4, 'curtain')!;
+    expect(stages[0]).toMatchObject({ kind: 'swap', takes: 'tipper', leaves: 'curtain' });
+    const { film, course } = ride({ stages: () => stages }, 38);
+    expect(film.every((f) => f.isStanding)).toBe(true);
+    expect(course.stop!.stage.kind).toBe('loading');
+    const { movers } = layoutOf(stages[0]!, open.road, 'curtain', 1);
+    const sizes = (since: number) => movers.map((m) => moverAt(m, { since, left: null, help: Infinity, rest: 20 - since, gone: 0 }, 0, 0).size);
+    expect([sizes(2), sizes(18)]).toEqual([[1, 0], [0, 1]]);
+  });
+});
+
 describe('what stands at the road', () => {
   const stage = (kind: RideStage['kind'], cause?: string): RideStage => ({ kind, cause, startsAt: 0, endsAt: 1, from: 0, to: 0 });
   const causes = ['jam', 'burning_car', 'lost_load', 'fallen_tree', 'animals', 'burst_pipe', 'bridge_joint', 'night_works', 'demonstration', 'film_team', 'slow_transport'];

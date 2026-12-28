@@ -13,7 +13,7 @@ import { Approach } from '../panels/Places';
 import { OnTheWay } from '../road/OnTheWay';
 import { stopText, stopsOf } from '../road/stops';
 import { endsAt, fitText } from '../text';
-import { HeavyNote, NoTrailerPart, riskText, Swap } from '../trailers/PlanParts';
+import { HeavyLine, HeavyNote, NoTrailerPart, riskText, Swap } from '../trailers/PlanParts';
 import { LoadTags } from '../trailers/Tags';
 import { useTrailers } from '../trailers/trailers';
 
@@ -71,7 +71,7 @@ function Offer({ load, truck, fit, speed, isSending, onSending, onDone, onRefuse
   return (
     <>
       {isNext && <p className="by-itself">Starts by itself {quote ? <>at <b>{clock(quote.departsAt)}</b></> : 'later'}, right after {truck.name} arrives {endsAt(truck, names)}.</p>}
-      {quote && !isRefused && <Swap trailer={quote.trailer} city={quote.from} />}
+      {quote && !isRefused && <><HeavyNote quote={quote} /><Swap trailer={quote.trailer} city={quote.from} /></>}
       {quote && <Approach legs={quote.legs}>Nobody pays for that, but its costs are in the numbers below.</Approach>}
       {quote && <OnTheWay {...quote} speed={speed} />}
       {!quote && !error && <p className="hint" role="status">Planning the road…</p>}
@@ -91,7 +91,7 @@ function Offer({ load, truck, fit, speed, isSending, onSending, onDone, onRefuse
       {quote && <Breakdown caption="What this trip earns" reward={load.reward} penalty={quote.penalty} costs={quote.costs} profit={quote.profit} />}
       <div className="sheet-foot">
         {lacks ? <NoTrailerPart lacks={lacks} truck={truck} /> : error && <p className="notice" role="alert">{error.message}</p>}
-        {quote && !isRefused && <HeavyNote quote={quote} />}
+        {quote && !isRefused && <HeavyLine quote={quote} />}
         {warned.length > 0 && <div className="notice">{warned.map((w) => <p key={w}>{w}</p>)}</div>}
         {quote && !isRefused && <p className={quote.profit < 0 ? 'sheet-result is-bad' : 'sheet-result'}><span>{resultName(quote.profit)}</span>{money(quote.profit)}</p>}
         <div className="buttons">

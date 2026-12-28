@@ -58,7 +58,7 @@ export function TrailerDetails({ trailer: t, fleet, homeCity, balance, onGone }:
       </div>
       <div className="plan-side"><Showcase vehicle={vehicleOfTrailer(t, fleet)} /></div>
       <div className="plan-facts">
-        <p>{aboutTrailer[t.kind]}</p>
+        <p className="about-trailer">{aboutTrailer[t.kind]}</p>
         {truck ? <Link to={{ panel: 'trucks', truck: truck.id }} className="plain">Show {truck.name}</Link>
           : t.cityId && <p className="hint">A truck takes it by itself in {cityName(t.cityId)}, when a load needs it. On an empty trip from there, you can take it along.</p>}
         <PartWith trailer={t} fleet={fleet} homeCity={homeCity} balance={balance} onGone={onGone} />
