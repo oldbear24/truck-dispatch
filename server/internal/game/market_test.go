@@ -439,7 +439,8 @@ func TestNewCompanyFindsLoads(t *testing.T) {
 			before := w.open(c.ID)
 			company := w.found(name+c.Name, c.ID)
 			offers, err := w.Market(t.Context(), company)
-			offers = offersFor(sim.Truck, offers)
+			// Some can be too heavy. Those come on top, and the notebook does not count them.
+			offers = slices.DeleteFunc(offersFor(sim.Truck, offers), func(f Freight) bool { return f.TooHeavy > 0 })
 			if err != nil || len(offers) < 3 {
 				t.Fatalf("%s starts with %+v, %v; want at least 3 loads", c.Name, offers, err)
 			}
