@@ -119,10 +119,11 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     say(goneText(truck, how, amount));
   };
 
-  const onTrailerGone = (trailer: Trailer, how: 'sold' | 'returned', amount: number) => {
+  const onTrailerGone = (trailer: Trailer, how: 'sold' | 'returned', amount: number, isOther: boolean) => {
     leave({ panel: 'trucks' });
-    dropTrailer(trailer.id);
-    say(goneTrailerText(trailer, how, amount));
+    // If another one went instead, only the server knows which.
+    if (!isOther) dropTrailer(trailer.id);
+    say(goneTrailerText(trailer, how, amount, isOther));
   };
 
   useKeys((e) => {

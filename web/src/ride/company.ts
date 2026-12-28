@@ -20,7 +20,9 @@ export function driverOf({ id, driver }: Pick<Truck, 'id' | 'driver'>, crew: rea
 /** The kind that stays when a truck changes its trailer. Nobody knows that of other companies, so it is a normal one. */
 export function leavesOf({ trip, trailer }: Pick<Truck, 'trip' | 'trailer'>, trailers: readonly Trailer[] | null, isMine: boolean): TrailerKind | null {
   if (!isMine) return trailer === 'curtain' ? null : 'curtain';
-  return trailers?.find((t) => t.id === trip?.trailer?.leaves)?.kind ?? null;
+  const id = trip?.trailer?.leaves ?? null;
+  // One that is not there any more was sold in the meantime. That is mostly a normal one.
+  return id === null ? null : trailers?.find((t) => t.id === id)?.kind ?? 'curtain';
 }
 
 const middle = ({ startsAt, endsAt }: Segment) => (startsAt + endsAt) / 2;

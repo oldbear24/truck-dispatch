@@ -26,6 +26,7 @@ import { go, leave } from '../navigation';
 import type { Notes } from '../notebook';
 import { lineOf, positionAt, roadIdsOf } from '../progress';
 import { Ride } from '../ride/Ride';
+import { standingIn, useTrailers } from '../trailers/trailers';
 import { typeName, vehicleTypes } from '../vehicles';
 import type { Season } from '../yard/outside';
 import { CityLoads, SendTruck, useHeld } from './Freight';
@@ -150,6 +151,8 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
     const offers = market.usable.get(c)?.length;
     return [c, offers ? { offers, label: `${plural(offers, 'offer')} for your vehicles there` } : { label: 'one of your vehicles is here or on its way' }];
   })), [market.visible, market.usable]);
+  const own = useTrailers();
+  const standing = useMemo(() => standingIn(own), [own]);
   const dry = useMemo(() => new Set(cities.filter((c) => disasterIn(almanac, c.id)).map((c) => c.id)), [cities, almanac]);
   const [held, hold] = useHeld(market.byCity);
 
@@ -164,7 +167,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
           )}>
           {(map) => (
             <>
-              <Signs map={map} cities={cities} marks={marks} dry={dry} offers={market.usable} lit={pointed} chosen={city?.id} onSelect={(id) => go({ panel: 'map', city: id })} />
+              <Signs map={map} cities={cities} marks={marks} trailers={standing} dry={dry} offers={market.usable} lit={pointed} chosen={city?.id} onSelect={(id) => go({ panel: 'map', city: id })} />
               <StopSigns map={map} isShown={isShown} />
               <TroubleSigns map={map} list={present} selected={trouble} speed={speed} now={tick} onSelect={(id) => (id === address.trouble ? leave() : go({ panel: 'map', trouble: id }))} onClose={() => leave()} />
               <Traffic map={map} isShown={isShown && !isRide} trucks={onMap} companyId={companyId} roads={roads} lit={pointed?.routeId ?? null} selected={truck?.id ?? null}

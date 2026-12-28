@@ -118,7 +118,7 @@ export type Fit =
   /** It stands where the load is, but nobody sits in it. */
   | { kind: 'noDriver' }
   /** The load needs another trailer, and no free one stands where the truck begins. */
-  | { kind: 'noTrailer'; needs: TrailerKind; stands: string[]; hasAny: boolean; isNext: boolean }
+  | { kind: 'noTrailer'; needs: TrailerKind; stands: string[]; hasAny: boolean; isNext: boolean; /** The truck begins there, if the load is in another city. */ begins?: string }
   /** The load is for another type of vehicle. */
   | { kind: 'wrongType'; needs: VehicleType };
 
@@ -140,7 +140,7 @@ export function fitOf(truck: Truck, order: Order, trailers: readonly Trailer[] |
   const isThere = city === order.freight.from;
   if (!isThere && !canFetchIn(truck, order.freight.from)) return { kind: trip ? 'elsewhere' : 'away', city: city! };
   const pull = pullFor(truck, order.freight, trailers);
-  if (pull.kind === 'missing') return { kind: 'noTrailer', needs: order.freight.trailer!, stands: pull.stands, hasAny: pull.hasAny, isNext: trip !== null };
+  if (pull.kind === 'missing') return { kind: 'noTrailer', needs: order.freight.trailer!, stands: pull.stands, hasAny: pull.hasAny, isNext: trip !== null, ...(!isThere && { begins: city! }) };
   return { ...(trip ? { kind: 'next', at } : { kind: 'now' }), ...(!isThere && { emptyFrom: city! }) };
 }
 

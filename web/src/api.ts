@@ -78,8 +78,8 @@ export interface TripTrailer {
   leaves: number | null;
 }
 
-/** What can happen to a truck that is too heavy: how likely it is in percent, and what the police wants. */
-export interface WeightCheck { chance: number; fine: number }
+/** What can happen to a truck that is too heavy: how likely it is in percent, what the police wants, and what the truck that takes the rest costs, by answer. */
+export interface WeightCheck { chance: number; fine: number; help?: { quick: number; cheap: number } }
 
 /** Parts of a trip and of its plan. All of them are missing on a server from before trailers. */
 interface Pulling {
@@ -521,7 +521,8 @@ export async function request<T>(path: string, body?: unknown, method = body ===
   if (!res.ok) {
     const text = data?.error ? sentence(data.error) : `The server answered with error ${res.status}.`;
     if (res.status === 409 && data?.noTrailer) throw new NoTrailer(text, data.noTrailer.kind, data.noTrailer.city);
-    if (res.status === 409 && /look at it again/.test(text)) throw new Outdated(text);
+    // The first server that asked for another look had no field for it.
+    if (res.status === 409 && (data?.newPlan || /look at it again/.test(text))) throw new Outdated(text);
     throw res.status === 409 ? new Refused(text) : res.status >= 500 ? new Unclear(text) : new Error(text);
   }
   return data as T;

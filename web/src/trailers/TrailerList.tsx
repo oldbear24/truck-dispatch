@@ -10,7 +10,7 @@ import { Confirm } from '../shop/Confirm';
 import { Showcase } from '../shop/Showcase';
 import { vehicleOfTrailer } from './look';
 import './trailers.css';
-import { hasSpecial, useTrailers, whyKept } from './trailers';
+import { hasSpecial, standInFor, useTrailers, whyKept } from './trailers';
 import { aboutTrailer, keptText, titleOf, trailerName, whereText } from './words';
 
 /** All trailers of the company, below the vehicles. Whoever has only the ones behind the trucks finds it closed. */
@@ -43,7 +43,7 @@ interface Props {
   homeCity: string;
   balance: number | null;
   /** The company does not have it any more. The amount is what came in. */
-  onGone: (trailer: Trailer, how: 'sold' | 'returned', amount: number) => void;
+  onGone: (trailer: Trailer, how: 'sold' | 'returned', amount: number, isOther: boolean) => void;
 }
 
 /** Everything about one trailer, and the way to part with it. */
@@ -72,13 +72,15 @@ function PartWith({ trailer: t, fleet, homeCity, balance, onGone }: Props) {
   const [isAsking, setIsAsking] = useState(false);
   const { run, isBusy, failure, clear } = useDecision(`trailer-${t.id}`);
   const { lease, value } = t;
-  const why = whyKept(t, homeCity);
+  const trailers = useTrailers() ?? [];
+  const why = whyKept(t, trailers, homeCity);
+  const other = standInFor(t, trailers, homeCity);
   // Missed payments come out of the deposit.
   const amount = lease ? Math.max(0, lease.deposit - lease.missed * lease.payment) : value ?? 0;
   const part = async () => {
     if (await run(lease ? 'return' : 'sell', (key) => (lease ? returnTrailer : sellTrailer)(t.id, key)) === undefined) return;
     setIsAsking(false);
-    onGone(t, lease ? 'returned' : 'sold', amount);
+    onGone(t, lease ? 'returned' : 'sold', amount, other !== undefined);
   };
   return (
     <section className="ownership">
@@ -93,9 +95,11 @@ function PartWith({ trailer: t, fleet, homeCity, balance, onGone }: Props) {
       {!lease && value !== null && <dl className="load"><dt>Selling pays now</dt><dd>{money(value)}</dd></dl>}
       {why ? <p className="hint">{keptText(why, t, fleet, cityName(homeCity))}</p>
         : <button type="button" className="plain" onClick={() => setIsAsking(true)}>{lease ? 'Give it back' : 'Sell it'}</button>}
+      {other && <p className="hint">Normal trailers are all alike. So one that stands in {cityName(homeCity)} goes, and {titleOf(t).toLowerCase()} stays where it is.</p>}
       {isAsking && (
-        <Confirm title={lease ? `Give ${titleOf(t).toLowerCase()} back?` : `Sell ${titleOf(t).toLowerCase()}?`} submit={lease ? 'Give it back' : `Sell for ${money(amount)}`} isBusy={isBusy} failure={failure} canSubmit={why === null} onSubmit={part} onClose={() => { setIsAsking(false); clear(); }}>
-          <p>{lease ? `You get the deposit of ${money(lease.deposit)} back${lease.missed > 0 ? `, less the ${plural(lease.missed, 'payment')} that you still have to pay` : ''}. There are no more payments.` : `You get ${money(amount)}. That is less than it has cost.`} Loads for a {trailerName[t.kind].toLowerCase()} are for others then, unless you have another one.</p>
+        <Confirm title={other ? `${lease ? 'Give' : 'Sell'} a normal trailer${lease ? ' back' : ''}?` : lease ? `Give ${titleOf(t).toLowerCase()} back?` : `Sell ${titleOf(t).toLowerCase()}?`} submit={lease ? 'Give it back' : `Sell for ${money(amount)}`} isBusy={isBusy} failure={failure} canSubmit={why === null} onSubmit={part} onClose={() => { setIsAsking(false); clear(); }}>
+          {other && <p>One of your normal trailers goes, the one in {cityName(homeCity)}. {titleOf(t)} stays with you.</p>}
+          <p>{lease ? `You get the deposit of ${money(lease.deposit)} back${lease.missed > 0 ? `, less the ${plural(lease.missed, 'payment')} that you still have to pay` : ''}. There are no more payments.` : `You get ${money(amount)}. That is less than it has cost.`}{t.kind !== 'curtain' && ` Loads for a ${trailerName[t.kind].toLowerCase()} are for others then, unless you have another one.`}</p>
           <dl className="bill">
             <div><dt>{lease ? 'Deposit back' : 'You get'}</dt><dd>{money(amount)}</dd></div>
             <div><dt>Then in the bank</dt><dd>{balance === null ? '…' : money(balance + amount)}</dd></div>

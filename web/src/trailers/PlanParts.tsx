@@ -30,7 +30,7 @@ export function HeavyNote({ quote: { tooHeavy, check } }: { quote: Pick<Quote, '
           <dt>Then the fine is</dt><dd>{money(check.fine)}</dd>
         </dl>
       )}
-      <p>After a check, another truck also has to take the rest, and that costs money and time. The numbers of this plan do not count any of it. Without a check, nothing happens.</p>
+      <p>{check?.help ? `Then another truck takes the rest, for ${money(check.help.cheap)} or ${money(check.help.quick)}, and you wait for it.` : 'After a check, another truck also has to take the rest, and that costs money and time.'} The numbers of this plan do not count any of it. Without a check, nothing happens.</p>
     </div>
   );
 }

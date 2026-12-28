@@ -18,6 +18,18 @@ export const hasSpecial = (trailers: readonly Trailer[] | null) => trailers?.som
 export const freeIn = (trailers: readonly Trailer[], kind: TrailerKind, city: string | null) =>
   trailers.filter((t) => t.kind === kind && t.cityId !== null && t.cityId === city && t.truckId === null && t.reservedBy === null).sort((a, b) => a.number - b.number);
 
+/** The kinds of free trailers in each city, for the map. Nothing for a company with normal ones only, because then nobody looks for them. */
+export function standingIn(trailers: readonly Trailer[] | null): Map<string, TrailerKind[]> {
+  const cities = new Map<string, TrailerKind[]>();
+  if (!trailers || !hasSpecial(trailers)) return cities;
+  for (const kind of trailerKinds) for (const t of trailers) {
+    if (t.kind !== kind || t.cityId === null || t.reservedBy !== null) continue;
+    const kinds = cities.get(t.cityId) ?? [];
+    if (!kinds.includes(kind)) cities.set(t.cityId, [...kinds, kind]);
+  }
+  return cities;
+}
+
 /** The kinds that a truck can take along from where it stands, without the one that it has. */
 export const kindsToTake = (trailers: readonly Trailer[] | null, { cityId, trailer, type }: Pick<Truck, 'cityId' | 'trailer' | 'type'>): TrailerKind[] =>
   (trailers && type === 'truck' && cityId ? trailerKinds.filter((kind) => kind !== trailer && freeIn(trailers, kind, cityId).length > 0) : []);
@@ -26,9 +38,19 @@ export const kindsToTake = (trailers: readonly Trailer[] | null, { cityId, trail
 export const isForOthers = ({ trailer }: Pick<Freight, 'trailer'>, trailers: readonly Trailer[] | null) =>
   !!trailer && trailer !== 'curtain' && trailers !== null && !trailers.some((t) => t.kind === trailer);
 
+/**
+ * All normal trailers are alike. So one that was bought or leased alone can go back from anywhere, if another one stands free at
+ * home. That one goes then, and the first one stays in its place.
+ */
+export const standInFor = (t: Trailer, trailers: readonly Trailer[], homeCity: string): Trailer | undefined =>
+  (t.kind === 'curtain' && !t.isInherited && t.comesWith === null && !isFreeAt(t, homeCity) ? freeIn(trailers, 'curtain', homeCity).find((o) => o.id !== t.id && o.lease === null) : undefined);
+const isFreeAt = ({ truckId, reservedBy, cityId }: Trailer, city: string) => truckId === null && reservedBy === null && cityId === city;
+
 /** Why a trailer cannot go back to the dealer now. */
 export type Kept = 'inherited' | 'comesWith' | 'behind' | 'reserved' | 'away';
-export function whyKept({ isInherited, comesWith, truckId, reservedBy, cityId }: Trailer, homeCity: string): Kept | null {
+export function whyKept(t: Trailer, trailers: readonly Trailer[], homeCity: string): Kept | null {
+  const { isInherited, comesWith, truckId, reservedBy, cityId } = t;
+  if (standInFor(t, trailers, homeCity)) return null;
   if (isInherited) return 'inherited';
   if (comesWith !== null) return 'comesWith';
   if (truckId !== null) return 'behind';

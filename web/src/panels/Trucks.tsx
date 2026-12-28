@@ -53,7 +53,7 @@ interface Props {
   now: number;
   homeCity: string;
   onNewTrailer: (id: number, offer: OfferedTrailer, how: How) => void;
-  onTrailerGone: (trailer: Trailer, how: 'sold' | 'returned', amount: number) => void;
+  onTrailerGone: (trailer: Trailer, how: 'sold' | 'returned', amount: number, isOther: boolean) => void;
   onCancelled: (truck: Truck, load: NextLoad) => void;
   onNew: (vehicle: { id: number; name: string }, model: Offered, how: How) => void;
   onGone: (truck: Truck, how: 'sold' | 'returned', amount: number) => void;
@@ -111,7 +111,7 @@ function Fleet({ fleet, market, address, isPhone, now, drafts, newest, homeCity,
   return (
     <Split id="trucks" list={list} about={trailer ? titleOf(trailer) : truck ? truck.name : 'Vehicle'} isChosen={chosen !== undefined || chosenTrailer !== undefined} back="All vehicles">
       {trailer ? <TrailerDetails key={trailer.id} trailer={trailer} fleet={fleet} homeCity={homeCity} balance={rest.balance} onGone={onTrailerGone} />
-        : chosenTrailer !== undefined ? <div className="scroll"><p className="hint" role="status">This trailer is not here. Maybe it needs a moment to roll through the gate.</p></div>
+        : chosenTrailer !== undefined ? <div className="scroll"><p className="hint" role="status">{fleet.length === 0 ? 'Looking for this trailer…' : 'This trailer is not here. Maybe it needs a moment to roll through the gate.'}</p></div>
         : truck ? <Details key={truck.id} truck={truck} offers={market.usable.get(endOf(truck).city!)?.filter((f) => f.vehicle === truck.type).length ?? 0} fleet={fleet} now={now} draft={drafts.get(truck.id) ?? empty} {...rest} />
         : fleet.length > 0 && <div className="scroll"><p className="hint" role="status">{chosen === newest ? 'Your new vehicle drives through the gate…' : 'This vehicle does not belong to your company.'}</p></div>}
     </Split>

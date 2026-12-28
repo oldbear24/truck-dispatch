@@ -36,8 +36,8 @@ export function stageText(segments: Segment[], i: number, legs: Drive[], placeNa
     case 'unload': return stageName.unload + at(goal);
     case 'break':
     case 'rest': return stageName[kind] + spotText(spotAt(segments, i, legs), placeName);
-    case 'swap':
-    case 'check': return stageName[kind];
+    case 'swap': return stageName.swap;
+    case 'check': return stageName.check + (stop ? ` at ${stopText(stop)}` : '');
     case 'unload_rest':
     case 'wait': return `${stageName.wait} ${waitsText(kind === 'wait' ? cause : 'too_heavy')}`;
     case 'repair': return `${stageName.repair} with ${brokenText(cause)}`;
@@ -68,10 +68,10 @@ function standText({ id, trip }: Truck, now: number, names: Names): string | nul
   const s = trip!.segments[i];
   if (!s) return null;
   const { kind, cause } = s;
-  const near = names.near?.(id, cause ?? '');
+  const near = names.near?.(id, cause ?? '') ?? s.stop?.near;
   switch (kind) {
     case 'swap': return 'Changes the trailer';
-    case 'check': return `Stands ${waitsText('weight_check')}`;
+    case 'check': return `Stands ${waitsText('weight_check')}${near ? ` near ${near}` : ''}`;
     case 'unload_rest': return `Waits${near ? ` near ${near}` : ''} ${waitsText('too_heavy')}`;
     case 'wait': return `Waits ${waitsText(cause)}${near ? ` near ${near}` : ''}`;
     case 'repair': return `Has ${brokenText(cause)}${near ? ` near ${near}` : ''}`;

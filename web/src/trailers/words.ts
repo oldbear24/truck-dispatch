@@ -32,18 +32,21 @@ export function whereText({ cityId, truckId, reservedBy }: Trailer, fleet: reado
 /** Why it stays for now, and what the player can do about it. */
 export function keptText(why: Kept, t: Trailer, fleet: readonly Truck[], homeCity: string): string {
   const verb = t.lease ? 'give it back' : 'sell it';
+  // Another normal one would do as well, see standInFor.
+  const or = t.kind === 'curtain' ? ` Or at once, when another normal trailer stands free in ${homeCity}.` : '';
   switch (why) {
     case 'inherited': return 'It is as old as Božena and stays in the family. Nobody can sell it.';
     case 'comesWith': return `It came with ${nameOf(t.comesWith, fleet)}, so it also goes back with ${nameOf(t.comesWith, fleet)}.`;
-    case 'behind': return `You can ${verb} when it stands alone in ${homeCity}. ${nameOf(t.truckId, fleet)} leaves it there when it takes another trailer.`;
-    case 'reserved': return `${nameOf(t.reservedBy, fleet)} takes it with its next load. You can ${verb} later, when it is free in ${homeCity}.`;
-    case 'away': return `You can ${verb} only in ${homeCity}. Take it there on an empty trip, or with a load that needs it.`;
+    case 'behind': return `You can ${verb} when it stands alone in ${homeCity}. ${nameOf(t.truckId, fleet)} leaves it there when it takes another trailer.${or}`;
+    case 'reserved': return `${nameOf(t.reservedBy, fleet)} takes it with its next load. You can ${verb} later, when it is free in ${homeCity}.${or}`;
+    case 'away': return `You can ${verb} only in ${homeCity}. Take it there on an empty trip, or with a load that needs it.${or}`;
   }
 }
 
 /** What a truck without the right trailer needs, in a few words. */
-export function lacksText({ needs, stands, hasAny }: { needs: TrailerKind; stands: string[]; hasAny: boolean }, city: Names['city']): string {
-  const what = `Needs a ${kindText(needs)}`;
+export function lacksText({ needs, stands, hasAny, begins }: { needs: TrailerKind; stands: string[]; hasAny: boolean; begins?: string }, city: Names['city']): string {
+  // The trailer is changed where the truck begins, and not where the load is.
+  const what = `Needs a ${kindText(needs)}${begins ? ` in ${city(begins)}` : ''}`;
   if (stands.length > 0) return `${what}. ${stands.length > 1 ? 'Yours stand' : 'Yours stands'} in ${listText(stands.map(city))}`;
   return hasAny ? `${what}, and yours is busy` : `${what}, and you have none`;
 }
