@@ -78,7 +78,7 @@ func TestWeightCheck(t *testing.T) {
 		t.Fatalf("messages = %+v, %v", messages, err)
 	}
 	secret("a rival", string(first), live(p.bob), read(p.bob, "/api/market"), read(p.bob, "/api/messages"), read(p.bob, "/api/outside"))
-	if seen := p.bob.live().Trucks[2].Trip; seen.ArrivesAt != trip.ArrivesAt || !slices.ContainsFunc(seen.Segments, func(s game.SegmentView) bool { return s.Kind == "break" && s.Stop.ID == stop.ID }) {
+	if seen := p.bob.live().Trucks[2].Trip; *trip.Tonnes != 28 || *seen.Tonnes != 25 || seen.ArrivesAt != trip.ArrivesAt || !slices.ContainsFunc(seen.Segments, func(s game.SegmentView) bool { return s.Kind == "break" && s.Stop.ID == stop.ID }) {
 		t.Errorf("a rival sees %+v, want a break at the rest area", seen)
 	}
 	p.anna.want(200, "{}", "POST", fmt.Sprintf("/api/messages/%d/answer", messages[0].ID), fields{"option": "quick"})

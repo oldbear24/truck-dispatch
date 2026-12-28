@@ -253,6 +253,9 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		}
 		if v.CompanyID != viewer {
 			v.Trip.Segments = asOthersSee(v.Trip.Segments)
+			if tonnes != nil { // together with a long break, more would tell where the police stands
+				*tonnes = min(*tonnes, sim.MaxTonnes)
+			}
 		} else {
 			if trailer != nil {
 				v.Trip.Trailer = &Hitched{*trailer, slices.ContainsFunc(segments, func(s storedStage) bool { return s.Kind == string(sim.Swap) }), left}

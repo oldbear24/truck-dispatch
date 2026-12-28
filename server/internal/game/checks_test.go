@@ -65,6 +65,9 @@ func TestACheckIsASecret(t *testing.T) {
 	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: heavy}, keyA))
 	told = nil
 	mine, others := w.truck(), w.asRival()
+	if *mine.Trip.Tonnes != 28 || *others.Trip.Tonnes != 25 || others.Trip.TooHeavy != 0 {
+		t.Errorf("we have %g t and others see %g t, want 28 and 25", *mine.Trip.Tonnes, *others.Trip.Tonnes)
+	}
 	w.putCheck(along[5].ID, 12*time.Hour) // and one more, for a trip on the road
 	w.clock.advance(time.Millisecond)
 	w.events()
@@ -87,6 +90,9 @@ func TestLegalTruckAtACheck(t *testing.T) {
 	w, along := newRoad(t, 25*time.Minute)
 	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: w.need(sim.Curtain, "prague", "hamburg", 25)}, keyA))
 	planned, others := w.truck().Trip, w.asRival().Trip
+	if *others.Tonnes != 25 {
+		t.Errorf("others see %g t, want the real weight if it is legal", *others.Tonnes)
+	}
 	w.putCheck(along[3].ID, 12*time.Hour)
 	at := time.UnixMilli(planned.DepartedAt).Add((time.Hour + 100*time.Minute) / 4)
 	w.clock.advance(at.Sub(w.clock.now()) - time.Millisecond)
