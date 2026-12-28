@@ -28,8 +28,9 @@ type Stop struct {
 }
 
 type table struct {
-	all  []Stop
-	byID map[string]int
+	all    []Stop
+	byID   map[string]int
+	byCell map[cell][]int // by position, see road.go
 }
 
 var load = sync.OnceValue(func() table {
@@ -37,12 +38,18 @@ var load = sync.OnceValue(func() table {
 	if err != nil {
 		panic(err) // the list is a part of the program, and a test reads it
 	}
-	t := table{all, make(map[string]int, len(all))}
+	return tableOf(all)
+})
+
+func tableOf(all []Stop) table {
+	t := table{all, make(map[string]int, len(all)), map[cell][]int{}}
 	for i, s := range all {
 		t.byID[s.ID] = i
+		c := cellOf(s.Lon, s.Lat)
+		t.byCell[c] = append(t.byCell[c], i)
 	}
 	return t
-})
+}
 
 // All returns every stop. Nobody may change the list.
 func All() []Stop { return load().all }
