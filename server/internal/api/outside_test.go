@@ -39,11 +39,11 @@ func TestOutsideAnswer(t *testing.T) {
 	region := `"today":{"kind":"snow","temperature":-3,"snow":0.75,"snowfall":0.5,"rain":0,"fog":0},` +
 		`"forecast":[{"day":4,"season":"winter","kind":"frost","temperature":-6,"isSure":true},{"day":5,"season":"winter","kind":"rain","temperature":4,"isSure":false}]}`
 	want := fmt.Sprintf(`{"year":1,"season":"winter","day":3,"daysInSeason":28,"nextDayAt":%d,"nextSeasonAt":%d,"isChristmas":true,"wanted":["salt","heating_material","parcels"],"regions":[`+
-		`{"id":"coast","name":"Baltic and North Sea coast","cities":["hamburg","kiel","rostock"],`+region+`,`+
-		`{"id":"plain","name":"North German Plain","cities":["berlin","hanover","magdeburg"],`+region+`,`+
-		`{"id":"saxony","name":"Saxony","cities":["dresden","leipzig"],`+region+`,`+
-		`{"id":"bohemia","name":"Bohemia","cities":["plzen","prague"],`+region+`,`+
-		`{"id":"moravia","name":"Moravia","cities":["brno","ostrava"],`+region+`],"events":[]}`+"\n",
+		`{"id":"coast","name":"Baltic and North Sea coast","cities":["bremen","hamburg","kiel","luebeck","rostock","stralsund"],`+region+`,`+
+		`{"id":"plain","name":"North German Plain","cities":["berlin","braunschweig","cottbus","goettingen","hanover","magdeburg"],`+region+`,`+
+		`{"id":"saxony","name":"Saxony","cities":["chemnitz","dresden","leipzig"],`+region+`,`+
+		`{"id":"bohemia","name":"Bohemia","cities":["budejovice","hradec","plzen","prague","usti"],`+region+`,`+
+		`{"id":"moravia","name":"Moravia","cities":["brno","jihlava","olomouc","ostrava"],`+region+`],"events":[]}`+"\n",
 		p.game.Now().Add(gameDay).UnixMilli(), p.game.Now().Add(26*gameDay).UnixMilli())
 	if text != want {
 		t.Errorf("got\n%s\nwant\n%s", text, want)

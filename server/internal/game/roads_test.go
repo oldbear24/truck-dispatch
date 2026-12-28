@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
@@ -31,6 +34,43 @@ func (w *world) work(p *roadPlan) {
 		if more, err = p.step(w.t.Context()); err != nil {
 			w.t.Fatal(err)
 		}
+	}
+}
+
+// openAll follows a road plan until every market has all its offers.
+func (w *world) openAll(p *roadPlan) {
+	w.t.Helper()
+	for slices.ContainsFunc(p.cities, func(city string) bool { return !p.open[city] }) {
+		if more, err := p.step(w.t.Context()); err != nil || !more {
+			w.t.Fatalf("the plan ends before all markets are open: %v", err)
+		}
+	}
+}
+
+// oldCities are the first twelve, and all that older worlds have. A world with
+// only those is enough for most tests, and learns its roads in a quarter of the
+// time.
+var oldCities = StartCities[:12]
+
+func newRegion(t *testing.T) *world {
+	t.Helper()
+	w := newEarth(t)
+	w.forget(StartCities[len(oldCities):])
+	return w
+}
+
+// forget takes cities out of a world, as if they had not been added yet.
+func (w *world) forget(cities []StartCity) {
+	w.t.Helper()
+	for _, c := range cities {
+		w.exec(`DELETE FROM game_event WHERE payload->>'city' = $1`, c.ID)
+		for _, table := range []string{"freight WHERE from_city", "city_character WHERE city_id", "place WHERE city_id", "city WHERE id"} {
+			w.exec(`DELETE FROM `+table+` = $1`, c.ID)
+		}
+	}
+	var err error
+	if w.atlas, err = readAtlas(w.t.Context(), w.db); err != nil {
+		w.t.Fatal(err)
 	}
 }
 
@@ -80,8 +120,8 @@ func (c countingRouter) Route(ctx context.Context, from, to routing.LonLat, clas
 }
 
 // The first start on a small server, where the routing engine needs half a
-// second for a road: every city has a load after 6 seconds and all of them
-// after 2 minutes. The rest comes in the background.
+// second for a road: every city has a load after 12 seconds and all of them
+// after 2 minutes. The rest comes in the background, in less than an hour.
 func TestFirstLoadsComeSoon(t *testing.T) {
 	const perRoad = time.Second / 2
 	w := newEarth(t)
@@ -119,12 +159,15 @@ func TestFirstLoadsComeSoon(t *testing.T) {
 	}
 	whole := time.Duration(len(asked)/2) * perRoad
 	t.Logf("at %v for each of %d roads: a load in every city after %v, full markets after %v, all roads after %v", perRoad, len(asked)/2, first, full, whole)
-	if first == 0 || first > 6*time.Second || full == 0 || full > 2*time.Minute || whole > 19*time.Minute {
+	if first == 0 || first > 12*time.Second || full == 0 || full > 130*time.Second || whole > time.Hour {
 		t.Error("that takes too long")
 	}
 	w.wantFullMarkets()
 	w.wantSuitablePlaces()
-	if n := w.count(`SELECT count(DISTINCT (from_city, to_city)) FROM route_cache WHERE from_city <> to_city`); n != 12*11 {
+	if n := w.count(`SELECT count(*) FROM route_cache r JOIN place p ON p.id IN (r.from_place, r.to_place) WHERE p.kind = 'town' AND r.vehicle_class = 'artic40'`); n != 0 {
+		t.Errorf("%d roads for trucks lead to a town", n)
+	}
+	if n := w.count(`SELECT count(DISTINCT (from_city, to_city)) FROM route_cache WHERE from_city <> to_city`); n != len(StartCities)*(len(StartCities)-1) {
 		t.Errorf("%d pairs of cities have a road, want all", n)
 	}
 	for _, c := range StartCities { // whatever a city sends can go everywhere, and trucks can reach it
@@ -233,7 +276,7 @@ func (w *world) position(place string) routing.LonLat {
 func TestPlaceWithoutARoad(t *testing.T) {
 	for _, island := range []string{"prague-malesice", "plzen-nyrany"} {
 		t.Run(island, func(t *testing.T) {
-			w := newEarth(t)
+			w := newRegion(t)
 			w.router = fakeRouter{drive: drive, islands: []routing.LonLat{w.position(island)}}
 			w.process(0)
 			company := w.found("Early Bird", w.atlas.cityOf(island))
@@ -266,7 +309,7 @@ func TestPlaceWithoutARoad(t *testing.T) {
 // The routing engine fails again and again for one place, for example because
 // of an error in the map. All others must get their roads.
 func TestBrokenRoadDoesNotStopThePlan(t *testing.T) {
-	w := newEarth(t)
+	w := newRegion(t)
 	const broken = "kiel-melsdorf"
 	w.router = brokenRouter{fakeRouter{drive: drive}, w.position(broken), routing.ErrUnavailable}
 	w.process(0)
@@ -282,9 +325,9 @@ func TestBrokenRoadDoesNotStopThePlan(t *testing.T) {
 	if len(plan.missing()) == 0 {
 		t.Error("nothing is missing, so this proves nothing")
 	}
-	for _, c := range StartCities {
-		if w.open(c.ID) == 0 {
-			t.Errorf("%s has no loads", c.Name)
+	for city := range w.atlas {
+		if w.open(city) == 0 {
+			t.Errorf("%s has no loads", city)
 		}
 	}
 	// Most freight from Kiel starts at that place, but a new company can live there.
@@ -409,4 +452,129 @@ func TestWorldShowsPlaces(t *testing.T) {
 			}
 		}
 	}
+}
+
+// While an older world learns the roads to new cities, the markets of the old
+// ones go on as always, and nothing in the world is lost.
+func TestOlderWorldGetsMoreCities(t *testing.T) {
+	w, first := newRegion(t), len(oldCities)
+	w.knowRoads()
+	w.knowVanRoads()
+	w.ours = w.found("Old Company", "prague")
+	hour := w.Game.clock.Real(marketInterval)
+	for range 6 { // the markets are not full any more, as in every world
+		w.clock.advance(hour)
+		w.process(0)
+	}
+	market, err := w.Market(t.Context(), w.ours)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: offersFor(sim.Truck, market)[0].ID}, keyA); err != nil {
+		t.Fatal(err)
+	}
+	truck, characters := w.vehicle(1), w.characters()
+	things := map[string]string{
+		"places":  `SELECT p::text FROM place p WHERE city_id = ANY ($1) ORDER BY id`,
+		"roads":   `SELECT r.id::text || r.public_id FROM route_cache r WHERE from_city = ANY ($1) AND to_city = ANY ($1) ORDER BY id`,
+		"offers":  `SELECT f::text FROM freight f WHERE from_city = ANY ($1) ORDER BY id`,
+		"markets": `SELECT e::text FROM game_event e WHERE payload->>'city' = ANY ($1) AND done_at IS NULL ORDER BY id`,
+		"weather": `SELECT w::text FROM weather w WHERE $1::text[] IS NOT NULL ORDER BY region, day`,
+	}
+	var old []string
+	for _, c := range oldCities {
+		old = append(old, c.ID)
+	}
+	read := func(sql string) []string {
+		rows, err := w.db.Query(t.Context(), sql, old)
+		if err != nil {
+			t.Fatal(err)
+		}
+		list, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return list
+	}
+	before := map[string][]string{}
+	for name, sql := range things {
+		if before[name] = read(sql); len(before[name]) == 0 {
+			t.Fatalf("no %s to compare", name)
+		}
+	}
+
+	w.start(w.db)
+	w.router = fakeRouter{drive: drive}
+	for name, sql := range things {
+		if after := read(sql); !slices.Equal(after, before[name]) {
+			t.Errorf("%s: %d before and %d after the update, or others", name, len(before[name]), len(after))
+		}
+	}
+	if k := w.vehicle(1); !reflect.DeepEqual(k, truck) {
+		t.Errorf("truck = %+v, want %+v", k, truck)
+	}
+	good := 0
+	for city, c := range w.characters() {
+		if was, isOld := characters[city]; isOld && !reflect.DeepEqual(c, was) {
+			t.Errorf("%s was %+v and is %+v", city, was, c)
+		} else if !isOld && c.Loads >= 5 {
+			good++
+		}
+	}
+	if added := len(StartCities) - first; good != added/2 {
+		t.Errorf("%d of %d new cities have many loads, want one half", good, added)
+	}
+
+	// An hour of the game passes with every 40 roads. Nothing disappears from an
+	// old market before its time.
+	plan := w.plan()
+	for steps := 1; steps <= 480; steps++ {
+		if _, err := plan.step(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if steps == len(StartCities) {
+			for _, c := range StartCities[first:] {
+				if w.open(c.ID) == 0 {
+					t.Errorf("%s has no load after %d roads", c.Name, steps)
+				}
+			}
+		}
+		if steps%40 > 0 {
+			continue
+		}
+		open := read(`SELECT id::text FROM freight WHERE from_city = ANY ($1) AND company_id IS NULL AND training_for IS NULL AND expires_at > '` + w.clock.now().Add(hour).Format(time.RFC3339Nano) + `'`)
+		w.clock.advance(hour)
+		if err := w.processDue(); err != nil {
+			t.Fatal(err)
+		}
+		still := read(`SELECT id::text FROM freight WHERE from_city = ANY ($1)`)
+		for _, id := range open {
+			if !slices.Contains(still, id) {
+				t.Errorf("after %d roads, offer %s is gone", steps, id)
+			}
+		}
+		for _, c := range oldCities {
+			if n := w.open(c.ID); n == 0 {
+				t.Errorf("after %d roads, %s has no loads", steps, c.Name)
+			}
+		}
+	}
+	for _, c := range StartCities {
+		if !plan.open[c.ID] {
+			t.Errorf("the market of %s has not opened", c.Name)
+		}
+	}
+	// Old markets get to know the new cities one load after the other.
+	for range 24 {
+		w.clock.advance(hour)
+		if err := w.processDue(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, way := range []string{"from_city = ANY ($1) AND NOT to_city", "NOT from_city = ANY ($1) AND to_city"} {
+		if len(read(`SELECT id::text FROM freight WHERE `+way+` = ANY ($1)`)) == 0 {
+			t.Errorf("no load goes between old and new cities: %s", way)
+		}
+	}
+	w.found("New Company", StartCities[first].ID)
 }

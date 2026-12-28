@@ -135,8 +135,12 @@ func (g *Game) emptyRoad(ctx context.Context, v sim.VehicleType, from, city stri
 //
 // It must not depend on anything secret. Otherwise players could learn it from
 // what is known first, for example by how long an answer takes.
-func (g *Game) firstWays(city string) (ways []way) {
-	for turn, other := range g.atlas[city].others {
+func (g *Game) firstWays(city string) []way { return g.waysToNearest(city, len(g.atlas)) }
+
+// waysToNearest does the same for only so many other cities.
+func (g *Game) waysToNearest(city string, cities int) (ways []way) {
+	others := g.atlas[city].others
+	for turn, other := range others[:min(len(others), cities)] {
 		var served []sim.Road
 		first := len(ways)
 		for _, id := range g.atlas[city].sends {
@@ -180,7 +184,14 @@ type roadPlan struct {
 	learned  int
 }
 
-const setBack = 100 // places in the queue, after every failure
+const (
+	setBack = 100 // places in the queue, after every failure
+
+	// enoughCities are how many others, the nearest ones, a market has to reach
+	// before it gets all its offers. Waiting for every city would take longer with
+	// each one that is added. Loads that come later go further.
+	enoughCities = 5
+)
 
 func (g *Game) newRoadPlan(ctx context.Context) (*roadPlan, error) {
 	rows, err := g.db.Query(ctx, `SELECT from_place, to_place, vehicle_class FROM route_cache WHERE from_place IS NOT NULL`)
@@ -208,13 +219,14 @@ func (g *Game) newRoadPlan(ctx context.Context) (*roadPlan, error) {
 }
 
 func (p *roadPlan) isReady(city string) bool {
-	return !slices.ContainsFunc(p.g.firstWays(city), func(w way) bool { return !p.known[w] })
+	return !slices.ContainsFunc(p.g.waysToNearest(city, enoughCities), func(w way) bool { return !p.known[w] })
 }
 
 // missing lists the roads to learn: first those that the markets need, one
-// after the other for each city, then the short ones within the cities, so that
-// every load can be reached, then those for the vans, and then the rest, which
-// brings variety. A van can work in every city soon after the first truck.
+// after the other for each city, until all are open and then to every other
+// city. After them come the short ones within the cities, so that every load can
+// be reached, then those for the vans, and then the rest, which brings variety.
+// A van can work in every city soon after the first truck.
 func (p *roadPlan) missing() (queue []way) {
 	a, seen := p.g.atlas, map[way]bool{}
 	add := func(w way) {
@@ -222,22 +234,24 @@ func (p *roadPlan) missing() (queue []way) {
 			queue, seen[w] = append(queue, w), true
 		}
 	}
-	first := map[string][]way{}
-	longest := 0
-	for _, city := range p.cities {
-		first[city] = p.g.firstWays(city)
-		longest = max(longest, len(first[city]))
-	}
-	for i := range longest {
+	for _, cities := range []int{enoughCities, len(a)} {
+		first := map[string][]way{}
+		longest := 0
 		for _, city := range p.cities {
-			if i < len(first[city]) {
-				add(first[city][i])
-			}
+			first[city] = p.g.waysToNearest(city, cities)
+			longest = max(longest, len(first[city]))
 		}
-		if i == 0 {
+		for i := range longest {
 			for _, city := range p.cities {
-				if ways := p.g.vanWays(city); len(ways) > 0 {
-					add(ways[0])
+				if i < len(first[city]) {
+					add(first[city][i])
+				}
+			}
+			if i == 0 {
+				for _, city := range p.cities {
+					if ways := p.g.vanWays(city); len(ways) > 0 {
+						add(ways[0])
+					}
 				}
 			}
 		}

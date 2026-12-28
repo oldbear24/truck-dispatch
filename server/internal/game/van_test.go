@@ -440,7 +440,7 @@ func TestErrandsDoNotNeedTheRoutingEngine(t *testing.T) {
 // The company is founded while the routing engine is down. The van gets its
 // first load as soon as one road is known.
 func TestVanWaitsForTheRoutingEngine(t *testing.T) {
-	w := newEarth(t)
+	w := newRegion(t)
 	w.router = mapRouter{routing.ErrUnavailable}
 	w.ours = w.found("Early Bird", "dresden")
 	if n := len(w.errands(w.ours)); n != 0 {
@@ -554,6 +554,7 @@ func TestErrandsDoNotTouchTheTruckMarket(t *testing.T) {
 // does not ask for them again.
 func TestVanRoadsAreLearned(t *testing.T) {
 	w := newEarth(t)
+	w.knowRoads()
 	var asked []routing.LonLat
 	w.router = countingRouter{asked: &asked}
 	w.learn()
@@ -567,9 +568,6 @@ func TestVanRoadsAreLearned(t *testing.T) {
 	}
 	if n := w.count(`SELECT count(*) FROM route_cache WHERE vehicle_class = 'van35'`); n != want || w.count(`SELECT count(DISTINCT (from_place, to_place)) FROM route_cache WHERE vehicle_class = 'van35'`) != want {
 		t.Errorf("%d roads for vans, want %d", n, want)
-	}
-	if n := w.count(`SELECT count(*) FROM route_cache r JOIN place p ON p.id IN (r.from_place, r.to_place) WHERE p.kind = 'town' AND r.vehicle_class = 'artic40'`); n != 0 {
-		t.Errorf("%d roads for trucks lead to a town", n)
 	}
 	before := len(asked)
 	w.start(w.db)

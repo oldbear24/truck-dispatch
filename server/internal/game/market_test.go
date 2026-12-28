@@ -121,9 +121,9 @@ func TestMarketFollowsTheCharacters(t *testing.T) {
 // says, except for some cities.
 func (w *world) wantFullMarkets(except ...string) {
 	w.t.Helper()
-	for _, c := range StartCities {
-		if n, want := w.open(c.ID), w.character(c.ID).Loads; n != want && !slices.Contains(except, c.ID) {
-			w.t.Errorf("%s has %d offers, want %d", c.Name, n, want)
+	for city := range w.atlas {
+		if n, want := w.open(city), w.character(city).Loads; n != want && !slices.Contains(except, city) {
+			w.t.Errorf("%s has %d offers, want %d", city, n, want)
 		}
 	}
 }
@@ -139,7 +139,7 @@ func joined(list []string) (s string) {
 }
 
 func TestMarketSkipsACityWithoutRoads(t *testing.T) {
-	w := newEarth(t)
+	w := newRegion(t)
 	var kiel []routing.LonLat
 	for _, p := range w.atlas["kiel"].places {
 		kiel = append(kiel, routing.LonLat{Lon: p.Lon, Lat: p.Lat})
@@ -324,7 +324,7 @@ func TestMarketWorksWithoutTheRoutingEngine(t *testing.T) {
 }
 
 func TestMarketOpensWhenTheRoutingEngineAnswers(t *testing.T) {
-	w := newEarth(t)
+	w := newRegion(t)
 	w.router = mapRouter{routing.ErrUnavailable}
 	plan := w.plan()
 	for range 5 { // hours without an answer
@@ -425,7 +425,7 @@ func TestNewCompanyFindsLoads(t *testing.T) {
 	w.process(0)
 	for i, c := range StartCities {
 		if i == len(StartCities)/2 {
-			w.learn() // one half finds an empty city, the other one a market
+			w.openAll(w.plan()) // one half finds an empty city, the other one a market
 		}
 		for _, name := range []string{"First of ", "Second of "} { // the second one must not live on what the first one left
 			before := w.open(c.ID)

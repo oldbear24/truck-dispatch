@@ -341,6 +341,7 @@ func TestTrainingTripWaitsForTheRoutingEngine(t *testing.T) {
 		w.clock.advance(retryDelay)
 	}
 	w.start(w.db)
+	w.forget(StartCities[len(oldCities):]) // only to be quick
 	w.router = streetRouter{}
 	w.learn()
 	w.clock.advance(retryDelay)
@@ -355,7 +356,7 @@ func TestTrainingTripWaitsForTheRoutingEngine(t *testing.T) {
 
 // Without any road to Mr. Novák, the company starts as before.
 func TestNoRoadToMrNovak(t *testing.T) {
-	w := newEarth(t)
+	w := newRegion(t)
 	w.router = fakeRouter{drive: drive, islands: []routing.LonLat{w.position("kiel-novak")}}
 	company := w.found("Islander", "kiel")
 	if err := w.processDue(); err != nil {
