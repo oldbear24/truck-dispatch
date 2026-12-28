@@ -92,7 +92,7 @@ func TestEveryClassHasItsOwnProfile(t *testing.T) {
 		want, not []string
 		kmh       float64
 	}{
-		{Artic40, []string{`"costing":"truck"`, `"weight":40`, `"height":4,`}, []string{"auto"}, 85},
+		{Artic40, []string{`{"lat":50,"lon":14,"search_cutoff":1000}`, `"costing":"truck"`, `"weight":40`, `"height":4,`}, []string{"auto"}, 85},
 		{Van35, []string{`"costing":"auto"`, `"auto":{"height":2.6,"width":2.1}`}, []string{"truck", "weight"}, 110},
 	} {
 		r, err := v.Route(t.Context(), LonLat{14, 50}, LonLat{14.1, 50}, tc.class)

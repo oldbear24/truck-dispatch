@@ -73,7 +73,15 @@ func (v *Valhalla) RouteAvoiding(ctx context.Context, from, to, avoid LonLat, cl
 	return v.route(ctx, from, to, class, map[string]any{"exclude_polygons": [][][2]float64{ring}})
 }
 
-func lonLat(p LonLat) map[string]float64 { return map[string]float64{"lon": p.Lon, "lat": p.Lat} }
+// farthestRoad is how far a point may lie from the next road, in metres. Without
+// it, Valhalla looks for one within 35 km: for a city that its map does not have
+// yet, it would answer with a road from the end of the map, and the game keeps
+// its roads.
+const farthestRoad = 1000
+
+func location(p LonLat) map[string]float64 {
+	return map[string]float64{"lon": p.Lon, "lat": p.Lat, "search_cutoff": farthestRoad}
+}
 
 func (v *Valhalla) route(ctx context.Context, from, to LonLat, class string, more map[string]any) (Route, error) {
 	p, ok := profiles[class]
@@ -81,7 +89,7 @@ func (v *Valhalla) route(ctx context.Context, from, to LonLat, class string, mor
 		return Route{}, fmt.Errorf("unknown vehicle class %q", class)
 	}
 	question := map[string]any{
-		"locations":       []map[string]float64{lonLat(from), lonLat(to)},
+		"locations":       []map[string]float64{location(from), location(to)},
 		"costing":         p.costing,
 		"costing_options": map[string]any{p.costing: p.options},
 		"units":           "kilometers",

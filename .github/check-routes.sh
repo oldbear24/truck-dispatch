@@ -19,7 +19,7 @@ truck='"costing":"truck","costing_options":{"truck":{"height":4.0,"width":2.55,"
 van='"costing":"auto","costing_options":{"auto":{"height":2.6,"width":2.1}}'
 
 route() { # lon lat lon lat vehicle
-  docker exec routes curl -fsS -d "{\"locations\":[{\"lon\":$1,\"lat\":$2},{\"lon\":$3,\"lat\":$4}],$5}" http://localhost:8002/route </dev/null
+  docker exec routes curl -fsS -d "{\"locations\":[{\"lon\":$1,\"lat\":$2,\"search_cutoff\":1000},{\"lon\":$3,\"lat\":$4,\"search_cutoff\":1000}],$5}" http://localhost:8002/route </dev/null
 }
 
 check() { # from lon lat to lon lat vehicle
