@@ -8,6 +8,9 @@ export const Cities = createContext<ReadonlyMap<string, City>>(new Map());
 /** The places of all cities by id. */
 export const Places = createContext<ReadonlyMap<string, Place>>(new Map());
 
+/** Where the own vehicles stand on the road, see Names. */
+export const Nearby = createContext<Names['near']>(undefined);
+
 export function useCityName(): (id: string) => string {
   const cities = useContext(Cities);
   return useCallback((id) => cities.get(id)?.name ?? 'an unknown place', [cities]);
@@ -29,5 +32,6 @@ export function useCityOfPlace(): (id: string | null) => string | null {
 export function useNames(): Names {
   const city = useCityName();
   const places = useContext(Places);
-  return useMemo(() => ({ city, place: (id) => places.get(id ?? '') }), [city, places]);
+  const near = useContext(Nearby);
+  return useMemo(() => ({ city, place: (id) => places.get(id ?? ''), near }), [city, places, near]);
 }

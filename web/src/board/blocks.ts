@@ -1,9 +1,10 @@
 import type { BlockId } from '../address';
 import type { Leg, NextLoad, Segment, Trip, Truck } from '../api';
 import { nextLoads } from '../fleet';
+import { delayTexts } from '../road/delays';
 
 /** What a part of a trip looks like. An empty drive earns nothing, so it does not look like a drive with a load. */
-export type PartLook = 'drive' | 'empty' | 'work' | 'break' | 'rest';
+export type PartLook = 'drive' | 'empty' | 'work' | 'break' | 'rest' | 'trouble';
 export interface Part { look: PartLook; startsAt: number; endsAt: number }
 
 interface Shared {
@@ -13,6 +14,8 @@ interface Shared {
   /** By how many milliseconds, or 0. */
   lateBy: number;
   byDispatcher: boolean;
+  /** Why and how long it stands on the road, one text for each time. */
+  delays: string[];
 }
 
 /** One trip in the row of a vehicle. */
@@ -20,6 +23,7 @@ export type Block = Shared & ({ id: 'now'; load: Trip } | { id: number; load: Ne
 
 function lookOf({ kind, leg }: Segment, legs: Leg[]): PartLook {
   if (kind === 'drive') return legs[leg]?.loaded ? 'drive' : 'empty';
+  if (kind === 'wait' || kind === 'repair') return 'trouble';
   return kind === 'load' || kind === 'unload' ? 'work' : kind;
 }
 
@@ -38,7 +42,7 @@ export function partsOf(segments: Segment[] | undefined, legs: Leg[], startsAt: 
 
 const shared = (load: Trip | NextLoad, startsAt: number): Shared => ({
   startsAt, endsAt: load.arrivesAt, parts: partsOf(load.segments, load.legs, startsAt, load.arrivesAt),
-  lateBy: load.dueAt === null ? 0 : Math.max(0, load.arrivesAt - load.dueAt), byDispatcher: load.byDispatcher === true,
+  lateBy: load.dueAt === null ? 0 : Math.max(0, load.arrivesAt - load.dueAt), byDispatcher: load.byDispatcher === true, delays: delayTexts(load),
 });
 
 /** The running trip of a vehicle and its next loads. */

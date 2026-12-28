@@ -10,6 +10,7 @@ import { CancelLoad } from '../panels/CancelLoad';
 import { Breakdown, Due } from '../panels/Money';
 import { Approach, Ends } from '../panels/Places';
 import { Tachograph } from '../panels/Tachograph';
+import { OnTheWay } from '../road/OnTheWay';
 import { loadText, truckState } from '../text';
 import type { Block } from './blocks';
 
@@ -32,6 +33,7 @@ export function BlockSheet({ truck, block, speed, now, onCancelled, onClose }: P
       <p>{block.id === 'now' ? `${truckState(truck, now, names)}.` : `Starts by itself at ${clock(block.startsAt)}.`} {loadText(block.load)}, {kilometres(mainMeters(block.load.legs))}.</p>
       {block.byDispatcher && <ByDispatcher />}
       <Approach legs={block.load.legs} />
+      <OnTheWay {...block.load} speed={speed} />
       {block.id === 'now' ? <Running trip={block.load} now={now} /> : <Next load={block.load} />}
       {!!block.load.segments?.length && <Tachograph segments={block.load.segments} legs={block.load.legs} speed={speed} now={block.id === 'now' ? now : undefined} />}
       {block.id !== 'now' && <CancelLoad key={block.id} truck={truck} load={block.load} onCancelled={onCancelled} />}

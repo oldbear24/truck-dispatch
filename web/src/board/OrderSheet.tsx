@@ -7,9 +7,11 @@ import { clock, duration, kilometres, money } from '../format';
 import { goodsText, warnings } from '../freight';
 import { useOrder } from '../hooks/useOrder';
 import { approachOf } from '../legs';
-import { loadEnds } from '../names';
+import { listText, loadEnds } from '../names';
 import { Breakdown, Due, resultName } from '../panels/Money';
 import { Approach } from '../panels/Places';
+import { OnTheWay } from '../road/OnTheWay';
+import { stopText, stopsOf } from '../road/stops';
 import { endsAt, fitText } from '../text';
 
 interface Props {
@@ -18,13 +20,15 @@ interface Props {
   /** False when the offer is no longer on the market. */
   isOpen: boolean;
   /** The server has accepted the order, for now or as a next load. */
+  /** Game hours per real hour. */
+  speed: number;
   onDone: (order: Order, truck: Truck, isNext: boolean) => void;
   onRefused: () => void;
   onClose: () => void;
 }
 
 /** What a load would bring with one vehicle. Nothing is booked before the player agrees here. */
-export function OrderSheet({ load, truck: latest, isOpen, onDone, onRefused, onClose }: Props) {
+export function OrderSheet({ load, truck: latest, isOpen, speed, onDone, onRefused, onClose }: Props) {
   const names = useNames();
   const [isSending, setIsSending] = useState(false);
   // The live connection can be faster than the answer to an order. Until then nothing here changes.
@@ -35,7 +39,7 @@ export function OrderSheet({ load, truck: latest, isOpen, onDone, onRefused, onC
   return (
     <Dialog title={`${truck.name}: ${loadEnds(names, load).from.name} to ${loadEnds(names, load).to.name}`} className="order-sheet" isHeld={isSending} onClose={onClose}>
       {held.current.isOpen && canTake(fit) ? (
-        <Offer key={fit.kind} load={load} truck={truck} fit={fit} isSending={isSending} onSending={setIsSending} onDone={onDone} onRefused={onRefused} onClose={onClose} />
+        <Offer key={fit.kind} load={load} truck={truck} fit={fit} speed={speed} isSending={isSending} onSending={setIsSending} onDone={onDone} onRefused={onRefused} onClose={onClose} />
       ) : (
         <>
           <p role="alert">{held.current.isOpen ? `${truck.name} cannot take this load. ${fitText(fit, truck, { freight: load }, names)}.` : 'This load is gone. Another company took it, or the offer ran out.'}</p>
@@ -52,17 +56,19 @@ interface OfferProps extends Omit<Props, 'isOpen'> {
   onSending: (on: boolean) => void;
 }
 
-function Offer({ load, truck, fit, isSending, onSending, onDone, onRefused, onClose }: OfferProps) {
+function Offer({ load, truck, fit, speed, isSending, onSending, onDone, onRefused, onClose }: OfferProps) {
   const names = useNames();
   const isNext = fit.kind === 'next';
   const [order] = useState<Order>({ freight: load });
   const { quote, error, isRefused, reload, send } = useOrder({ order, truck, isNext, isSending, onSending, onDone, onRefused });
   const warned = quote && !isRefused ? warnings(quote, false) : [];
+  const stops = stopsOf(quote?.segments);
   const approach = quote && approachOf(quote.legs);
   return (
     <>
       {isNext && <p className="by-itself">Starts by itself {quote ? <>at <b>{clock(quote.departsAt)}</b></> : 'later'}, right after {truck.name} arrives {endsAt(truck, names)}.</p>}
       {quote && <Approach legs={quote.legs}>Nobody pays for that, but its costs are in the numbers below.</Approach>}
+      {quote && <OnTheWay {...quote} speed={speed} />}
       {!quote && !error && <p className="hint" role="status">Planning the road…</p>}
       <dl className="load">
         <dt>Cargo</dt><dd>{goodsText(load.cargo, load.tonnes)}</dd>
@@ -71,6 +77,7 @@ function Offer({ load, truck, fit, isSending, onSending, onDone, onRefused, onCl
           <>
             <dt>Empty</dt><dd>{approach ? kilometres(approach.meters) : 'Nothing'}</dd>
             <dt>Takes</dt><dd>{duration(quote.arrivesAt - quote.departsAt)} with all stops</dd>
+            {stops.length > 0 && <><dt>{stops.length === 1 ? 'Stop' : 'Stops'}</dt><dd>{listText(stops.map(stopText))}</dd></>}
             <dt>Arrives</dt><dd>{clock(quote.arrivesAt)}</dd>
             <dt>Deliver by</dt><dd><Due dueAt={load.dueAt} arrivesAt={quote.arrivesAt} /></dd>
           </>

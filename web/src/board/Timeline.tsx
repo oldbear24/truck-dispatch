@@ -9,10 +9,11 @@ import { Icon } from '../Icon';
 import { Link } from '../Link';
 import { tripEnds } from '../names';
 import { isWithoutDriver } from '../people/crew';
-import { fitText } from '../text';
+import { fitText, troubleOf } from '../text';
 import { TruckSign, VehicleName } from '../TruckSign';
 import { type Axis, axisFor, marksOf, timeAt, widthOf, xOf } from './axis';
 import { type Block, blocksOf, roomFor } from './blocks';
+import { breakdownName, troubleName } from '../road/causes';
 import { blockText, freeText, planState } from './words';
 
 interface Props {
@@ -117,7 +118,7 @@ function Row({ truck, now, axis, person, picked, isOver, isChosen, block, onPick
       </div>
       <div className="track" style={{ width: xOf(axis, axis.end) }} inert={fit !== null}>
         <ol>
-          {blocksOf(truck).map((b) => <BlockLink key={b.id} truck={truck} block={b} axis={axis} isOpen={b.id === block} />)}
+          {blocksOf(truck).map((b) => <BlockLink key={b.id} truck={truck} block={b} axis={axis} now={now} isOpen={b.id === block} />)}
         </ol>
         <p className={free.isBad ? 'free is-bad' : 'free'} style={{ left: xOf(axis, Math.max(axis.start, free.at)) }}><span>{free.text}</span></p>
       </div>
@@ -126,15 +127,16 @@ function Row({ truck, now, axis, person, picked, isOver, isChosen, block, onPick
   );
 }
 
-function BlockLink({ truck, block, axis, isOpen }: { truck: Truck; block: Block; axis: Axis; isOpen: boolean }) {
+function BlockLink({ truck, block, axis, now, isOpen }: { truck: Truck; block: Block; axis: Axis; now: number; isOpen: boolean }) {
   const names = useNames();
-  const { id, load, startsAt, endsAt, parts, lateBy, byDispatcher } = block;
+  const { id, load, startsAt, endsAt, parts, lateBy, byDispatcher, delays } = block;
+  const trouble = id === 'now' ? troubleOf(truck, now) : null;
   // What was driven before the board begins is out of sight.
   const from = Math.max(axis.start, startsAt);
   if (endsAt <= from) return null;
   const width = widthOf(axis, endsAt - from);
   const room = roomFor(width);
-  const look = ['block', id === 'now' ? 'is-running' : 'is-next', lateBy > 0 && 'is-late', startsAt < axis.start && 'is-cut'].filter(Boolean).join(' ');
+  const look = ['block', id === 'now' ? 'is-running' : 'is-next', lateBy > 0 && 'is-late', trouble && 'is-stuck', startsAt < axis.start && 'is-cut'].filter(Boolean).join(' ');
   return (
     <li>
       <Link to={{ panel: 'board', truck: truck.id, block: id }} className={look} style={{ left: xOf(axis, from), width }} data-choice={`block-${truck.id}-${id}`} aria-label={blockText(block, names)} title={blockText(block, names)} aria-current={isOpen || undefined}>
@@ -142,10 +144,11 @@ function BlockLink({ truck, block, axis, isOpen }: { truck: Truck; block: Block;
           {room !== 'none' && (
             <span className="block-text">
               <b>{tripEnds(names, load).to.name}</b>
-              {room === 'all' && <span>{lateBy > 0 ? <strong><Icon name="warning" />{duration(lateBy)} late</strong> : clock(endsAt)}</span>}
+              {room === 'all' && <span>{trouble ? <strong><Icon name="warning" />{trouble.kind === 'repair' ? breakdownName(trouble.cause) : troubleName(trouble.cause)}</strong> : lateBy > 0 ? <strong><Icon name="warning" />{duration(lateBy)} late</strong> : clock(endsAt)}</span>}
             </span>
           )}
-          {room !== 'all' && lateBy > 0 && <Icon name="warning" />}
+          {room !== 'all' && (lateBy > 0 || trouble) && <Icon name="warning" />}
+          {!trouble && delays.length > 0 && room !== 'none' && <Icon name="hold" />}
           {byDispatcher && room !== 'none' && <Icon name="dispatcher" />}
           <span className="parts">
             {parts.filter((p) => p.endsAt > from).map((p) => (
@@ -166,5 +169,6 @@ export const Legend = () => (
     <li><i className="part is-work" />Loading</li>
     <li><i className="part is-break" />Break</li>
     <li><i className="part is-rest" />Daily rest</li>
+    <li><i className="part is-trouble" />Trouble</li>
   </ul>
 );

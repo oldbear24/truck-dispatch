@@ -3,6 +3,7 @@
 
 import { flat } from '../drawing';
 import type { LngLat } from '../map/style';
+import { roadIdsOf } from '../progress';
 import type { Film } from './api';
 import { type Script, filmAt } from './script';
 
@@ -44,7 +45,7 @@ function soften(frames: Frame[], radius: number): Frame[] {
  */
 export function cameraOf(film: Film, script: Script, cities: LngLat[]): (t: number) => Frame {
   const trips = film.shown.flatMap((t) => {
-    const frame = frameOf(t.legs.flatMap((l) => film.roads[l.routeId] ?? []).map(([lon, lat]): LngLat => [lon, lat]));
+    const frame = frameOf(roadIdsOf(t).flatMap((id) => film.roads[id] ?? []).map(([lon, lat]): LngLat => [lon, lat]));
     return frame ? [{ frame, from: filmAt(script, t.departedAt), until: filmAt(script, t.arrivedAt) }] : [];
   });
   const all = atLeast(trips.map((t) => t.frame).reduce<Frame | null>((a, b) => (a ? join(a, b) : b), null) ?? frameOf(cities)!, smallest);

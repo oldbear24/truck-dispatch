@@ -2,7 +2,7 @@ import type { City, VehicleType } from '../api';
 import { type Label, type Point, flat, labelsThatFit } from '../drawing';
 import { roundChange } from '../format';
 import type { LngLat } from '../map/style';
-import { type Roads, positionAt, splitTrip } from '../progress';
+import { type Roads, positionAt, splitTrip, waysOf } from '../progress';
 import { signShapes } from '../TruckSign';
 import type { Film, FilmTrip } from './api';
 import type { Edge, Lens, Size } from './camera';
@@ -23,7 +23,7 @@ interface Spot { city: City; at: Point; since: number; visits: number }
 export class Painter {
   private roads: Roads;
   private running: Running[];
-  /** By route, with the times at which a trip on it ended. */
+  /** By route, with the times at which a trip on it ended. A way with a detour stands for itself. */
   private worn = new Map<string, Worn>();
   private spots: Spot[] = [];
   private others: Point[] = [];
@@ -46,13 +46,14 @@ export class Painter {
     for (const { trip, from, until } of this.running) {
       see(trip.from, from, 0);
       see(trip.to, until, 1);
-      for (const { routeId } of trip.legs) {
-        const points = this.roads.get(routeId);
-        if (!points) continue;
-        const worn = this.worn.get(routeId) ?? { path: pathOf(points.map(([lon, lat]) => flat([lon, lat]))), at: [] };
+      const ways = waysOf(trip, this.roads);
+      trip.legs.forEach(({ routeId }, i) => {
+        if (!ways[i]!.length) return;
+        const key = trip.segments.some((s) => s.leg === i && s.detour != null) ? `${trip.id}/${i}` : routeId;
+        const worn = this.worn.get(key) ?? { path: pathOf(ways[i]!.map(flat)), at: [] };
         worn.at.push(until);
-        this.worn.set(routeId, worn);
-      }
+        this.worn.set(key, worn);
+      });
     }
     if (script.star) see(script.star.city, script.star.at, 0);
     this.spots = [...seen.values()].sort((a, b) => b.visits - a.visits);

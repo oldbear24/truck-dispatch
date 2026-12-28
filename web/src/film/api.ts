@@ -1,4 +1,4 @@
-import { type Leg, type RoutePoint, type Segment, type TripSummary, type VehicleType, request } from '../api';
+import { type Detour, type Leg, type RoutePoint, type Segment, type TripSummary, type VehicleType, request } from '../api';
 
 /** Mirrors film.go. A season of which there is a film, because trips have ended in it. */
 export interface FilmInfo {
@@ -12,6 +12,7 @@ export interface FilmInfo {
 export interface FilmTrip extends TripSummary {
   legs: Leg[];
   segments: Segment[];
+  detours?: Detour[];
   /** No vehicle of the company had been in that city before. */
   isFirstVisit: boolean;
 }

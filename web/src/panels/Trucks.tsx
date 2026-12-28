@@ -15,6 +15,7 @@ import { ChooseDriver } from '../people/ChooseDriver';
 import { Face } from '../people/Face';
 import { isFree, isWithoutDriver } from '../people/crew';
 import { Dealer } from '../shop/Dealer';
+import { OnTheWay } from '../road/OnTheWay';
 import { type Draft, empty, shownIn } from '../shop/draft';
 import { Ownership } from '../shop/Ownership';
 import '../shop/shop.css';
@@ -145,8 +146,8 @@ function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCan
       </div>
       {!trip && <div className="plan-side">{look}</div>}
       <div className="plan-facts">
-        {trip && <Running trip={trip} now={now} />}
-        {loads.map((l, i) => <Next key={l.freightId} truck={truck} load={l} isFirst={i === 0} onCancelled={onCancelled} />)}
+        {trip && <Running trip={trip} speed={speed} now={now} />}
+        {loads.map((l, i) => <Next key={l.freightId} truck={truck} load={l} speed={speed} isFirst={i === 0} onCancelled={onCancelled} />)}
         {trip && loads.length < 2 && (
           <section className="next">
             <h3>{loads.length > 0 ? 'After that' : 'Next'}: nothing yet</h3>
@@ -159,7 +160,7 @@ function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCan
       </div>
       {trip && (
         <div className="plan-side">
-          <RoadMap from={trip.from} to={trip.to} legs={trip.legs} truck={{ number, type, trip, now }} />
+          <RoadMap from={trip.from} to={trip.to} legs={trip.legs} plan={trip} truck={{ number, type, trip, now }} />
           <Tachograph segments={trip.segments} legs={trip.legs} speed={speed} now={now} />
           {look}
         </div>
@@ -191,7 +192,7 @@ function DriverPart({ truck, fleet, crew, speed, now, onDriver }: Pick<DetailsPr
 }
 
 /** What the running trip pays, and whether it is in time. */
-function Running({ trip, now }: { trip: Trip; now: number }) {
+function Running({ trip, speed, now }: { trip: Trip; speed: number; now: number }) {
   const ends = tripEnds(useNames(), trip);
   const { reward, income, dueAt, arrivesAt } = trip;
   return (
@@ -204,6 +205,7 @@ function Running({ trip, now }: { trip: Trip; now: number }) {
       <Progress trip={trip} now={now} />
       {trip.byDispatcher && <ByDispatcher />}
       {isFetching(trip, now) && <Approach legs={trip.legs}>The load waits there.</Approach>}
+      <OnTheWay {...trip} speed={speed} />
       {dueAt !== null && dueAt < arrivesAt && reward !== null && income !== null && (
         <p className="is-bad">Will be late, so the customer pays {money(reward - income)} less.</p>
       )}
@@ -222,7 +224,7 @@ function Running({ trip, now }: { trip: Trip; now: number }) {
   );
 }
 
-function Next({ truck, load, isFirst, onCancelled }: { truck: Truck; load: NextLoad; isFirst: boolean } & Pick<Props, 'onCancelled'>) {
+function Next({ truck, load, speed, isFirst, onCancelled }: { truck: Truck; load: NextLoad; speed: number; isFirst: boolean } & Pick<Props, 'onCancelled'>) {
   const { from, to } = tripEnds(useNames(), load);
   return (
     <section className="next" aria-label={`Next load to ${to.name}`}>
@@ -230,6 +232,7 @@ function Next({ truck, load, isFirst, onCancelled }: { truck: Truck; load: NextL
       {load.byDispatcher && <ByDispatcher />}
       <p>{loadText(load)}, {kilometres(mainMeters(load.legs))}</p>
       <Approach legs={load.legs} />
+      <OnTheWay {...load} speed={speed} />
       <dl className="load">
         <Ends legs={load.legs} />
         <dt>Leaves by itself</dt><dd>{clock(load.departsAt)}</dd>

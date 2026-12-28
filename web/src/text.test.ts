@@ -22,14 +22,14 @@ const onTrip = { cityId: null, placeId: null, trip: { to: 'kiel', cargo: 'steel'
 
 describe('the stages of a trip', () => {
   it('say where they happen, and where each drive goes', () => {
-    expect(stages.map((s) => stageText(s, [short, main], placeName))).toEqual([
-      'Driving empty to Altenwerder container port', 'Loading at Altenwerder container port', 'Driving to Wellsee industrial area', 'Break', 'Unloading at Wellsee industrial area',
+    expect(stages.map((_, i) => stageText(stages, i, [short, main], placeName))).toEqual([
+      'Driving empty to Altenwerder container port', 'Loading at Altenwerder container port', 'Driving to Wellsee industrial area', 'Break at Wellsee industrial area', 'Unloading at Wellsee industrial area',
     ]);
   });
 
   it('stay short for a single drive, and without places', () => {
-    expect(stageText(stage('drive', 0, 0), [main], placeName)).toBe('Driving');
-    expect((['load', 'drive', 'unload'] as const).map((k) => stageText(stage(k, 0, 0), [old], placeName))).toEqual(['Loading', 'Driving', 'Unloading']);
+    expect(stageText([stage('drive', 0, 0)], 0, [main], placeName)).toBe('Driving');
+    expect((['load', 'drive', 'unload'] as const).map((k) => stageText([stage(k, 0, 0)], 0, [old], placeName))).toEqual(['Loading', 'Driving', 'Unloading']);
   });
 });
 

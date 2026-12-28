@@ -64,7 +64,8 @@ it('names the dispatcher only among the costs of loads that they have booked', (
   const costs = { fuel: 100, tolls: 0, wages: 200, upkeep: 300 };
   const text = (more: object) => costLines({ ...costs, ...more }).map((l) => `${l.name} ${l.cents}`);
   const own = ['Fuel 100', 'Tolls 0', 'Wages 200', 'Maintenance 300'];
-  expect([text({}), text({ dispatcher: 0 })]).toEqual([own, own]);
+  expect([text({}), text({ dispatcher: 0, service: 0 })]).toEqual([own, own]);
+  expect(text({ service: 12_000 })).toEqual([...own, 'Service truck 12000']);
   expect(text({ dispatcher: 5_000 })).toEqual([...own, 'Dispatcher 5000']);
 });
 

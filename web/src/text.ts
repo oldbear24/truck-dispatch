@@ -7,6 +7,8 @@ import { type Drive, isFetching } from './legs';
 import { type Names, listText, standsAt, tripEnds } from './names';
 import { isWithoutDriver } from './people/crew';
 import { stageAt } from './progress';
+import { brokenText, waitsText } from './road/causes';
+import { type Spot, spotAt, stopText, wayOf } from './road/stops';
 import { typeName } from './vehicles';
 
 type PlaceName = (id: string | null) => string | null;
@@ -15,7 +17,7 @@ export const panelName: Record<PanelId, string> = {
   home: 'Home', freight: 'Freight', board: 'Board', trucks: 'Vehicles', map: 'Map', people: 'People', trips: 'Trips', bank: 'Bank', notebook: 'Notebook', admin: 'Admin',
 };
 
-export const stageName: Record<StageKind, string> = { load: 'Loading', drive: 'Driving', break: 'Break', rest: 'Daily rest', unload: 'Unloading' };
+export const stageName: Record<StageKind, string> = { load: 'Loading', drive: 'Driving', break: 'Break', rest: 'Daily rest', unload: 'Unloading', wait: 'Waiting', repair: 'Broken down' };
 
 /** What a vehicle carries. Empty trips have no cargo. */
 export const loadText = (t: { cargo: string | null; tonnes: number | null }) => (t.cargo === null ? 'Empty' : goodsText(t.cargo, t.tonnes ?? 0));
@@ -24,20 +26,50 @@ export const loadText = (t: { cargo: string | null; tonnes: number | null }) => 
 const at = (place: string | null) => (place === null ? '' : ` at ${place}`);
 
 /** A stage of a trip with its place. With several drives, each one says where it goes. */
-export function stageText({ kind, leg }: Segment, legs: Drive[], placeName: PlaceName): string {
+export function stageText(segments: Segment[], i: number, legs: Drive[], placeName: PlaceName): string {
+  const { kind, leg, stop, cause, detour } = segments[i]!;
   const { fromPlace = null, toPlace = null, loaded = false } = legs[leg] ?? {};
   const goal = placeName(toPlace);
   switch (kind) {
     case 'load': return stageName.load + at(placeName(fromPlace));
     case 'unload': return stageName.unload + at(goal);
-    case 'drive': return legs.length > 1 && goal !== null ? `Driving ${loaded ? '' : 'empty '}to ${goal}` : stageName.drive;
-    default: return stageName[kind];
+    case 'break':
+    case 'rest': return stageName[kind] + spotText(spotAt(segments, i, legs), placeName);
+    case 'wait': return `${stageName.wait} ${waitsText(cause)}`;
+    case 'repair': return `${stageName.repair} with ${brokenText(cause)}`;
+    case 'drive':
+      if (detour != null) return !stop ? 'Driving around trouble' : wayOf(segments, i) === 'back' ? 'Back to the road' : `Leaving the road to ${stopText(stop)}`;
+      return legs.length > 1 && goal !== null ? `Driving ${loaded ? '' : 'empty '}to ${goal}` : stageName.drive;
   }
 }
+
+const spotText = (spot: Spot, placeName: PlaceName) => (spot === 'road' ? ' at the road' : 'stop' in spot ? ` at ${stopText(spot.stop)}` : at(placeName(spot.place)));
 
 /** Why a trip is longer than the road of its load. With the names of two cities, the truck comes from another one. */
 export const approachText = (approach: Drive, placeName: PlaceName, between?: { from: string; to: string }) =>
   `First ${kilometres(approach.meters)} empty ${between ? `from ${between.from} to ${between.to}` : `to ${placeName(approach.toPlace) ?? 'the load'}`}`;
+
+/** The stage of a vehicle that stands on the road now because it is broken or something is in its way, or null. */
+export function troubleOf({ trip }: Pick<Truck, 'trip'>, now: number): Segment | null {
+  const s = trip && now >= trip.departedAt && now < trip.arrivesAt ? trip.segments[stageAt(trip.segments, now)] : undefined;
+  return s && (s.kind === 'wait' || s.kind === 'repair') ? s : null;
+}
+
+/** What a vehicle that stands on its way is doing, or null while it drives or works. */
+function standText({ id, trip }: Truck, now: number, names: Names): string | null {
+  const i = stageAt(trip!.segments, now);
+  const s = trip!.segments[i];
+  if (!s) return null;
+  const { kind, cause } = s;
+  const near = names.near?.(id, cause ?? '');
+  switch (kind) {
+    case 'wait': return `Waits ${waitsText(cause)}${near ? ` near ${near}` : ''}`;
+    case 'repair': return `Has ${brokenText(cause)}${near ? ` near ${near}` : ''}`;
+    case 'break':
+    case 'rest': return `${kind === 'rest' ? 'Rests' : 'Takes a break'}${spotText(spotAt(trip!.segments, i, trip!.legs), (p) => names.place(p)?.name ?? null)}`;
+    default: return null;
+  }
+}
 
 export function truckState(truck: Truck, now: number, names: Names): string {
   const { cityId, placeId, trip } = truck;
@@ -45,6 +77,8 @@ export function truckState(truck: Truck, now: number, names: Names): string {
   const goal = tripEnds(names, trip).to.name;
   // The driver still sits in the train. Nobody knows the drivers of other companies.
   if (now < trip.departedAt) return `Waits for ${truck.driver === null || truck.driver === undefined ? 'its driver' : truck.driver.name === 'You' ? 'you' : truck.driver.name}, then to ${goal}`;
+  const stand = standText(truck, now, names);
+  if (stand !== null) return `${stand}, then to ${goal}`;
   if (isFetching(trip, now)) return `Fetching a load, to ${goal}`;
   return `${stageName[trip.segments[stageAt(trip.segments, now)]!.kind]}, to ${goal}`;
 }

@@ -95,7 +95,7 @@ export function Board({ address, market, fleet, balance, isPhone, speed, now, on
         <DispatcherPart office={office} fleet={fleet} balance={balance} speed={speed} now={now} isPhone={isPhone} onHired={onHired} onDismissed={onDismissed} />
       </div>
       {offer && truck && (
-        <OrderSheet key={`${offer.id}/${truck.id}`} load={offer} truck={truck} isOpen={isOpen} onDone={(...done) => { booked.current = offer.id; onDone(...done); }} onRefused={market.reload} onClose={() => leave({ ...place, offer: offer.id })} />
+        <OrderSheet key={`${offer.id}/${truck.id}`} load={offer} truck={truck} isOpen={isOpen} speed={speed} onDone={(...done) => { booked.current = offer.id; onDone(...done); }} onRefused={market.reload} onClose={() => leave({ ...place, offer: offer.id })} />
       )}
       {truck && block && <BlockSheet key={`${truck.id}/${block.id}`} truck={truck} block={block} speed={speed} now={now} onCancelled={onCancelled} onClose={() => leave()} />}
       {drag && createPortal(<Ghost load={drag.load} ref={ghost} />, document.body)}

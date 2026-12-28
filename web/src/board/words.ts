@@ -7,13 +7,14 @@ import { loadText } from '../text';
 import type { Block } from './blocks';
 
 /** A trip on the board for somebody who does not see it, or whose block is too narrow for words. */
-export function blockText({ id, load, startsAt, endsAt, lateBy, byDispatcher }: Block, names: Names): string {
+export function blockText({ id, load, startsAt, endsAt, lateBy, byDispatcher, delays }: Block, names: Names): string {
   const goal = tripEnds(names, load).to.name;
   return [
     id === 'now' ? `Now to ${goal}` : `Next load to ${goal}`,
     loadText(load), `${clock(startsAt)} to ${clock(endsAt)}`,
     lateBy > 0 && `${duration(lateBy)} late`,
     byDispatcher && 'booked by the dispatcher',
+    ...delays.map((d) => d.charAt(0).toLowerCase() + d.slice(1, -1)),
   ].filter(Boolean).join(', ');
 }
 

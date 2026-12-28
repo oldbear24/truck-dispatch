@@ -49,3 +49,9 @@ describe('the row of a vehicle', () => {
 it('a narrow block says less', () => {
   expect([200, 60, 10].map(roomFor)).toEqual(['all', 'name', 'none']);
 });
+
+it('trouble looks different from a break, and is told in words', () => {
+  const held = [stage('drive', 1, 0, 10), stage('wait', 1, 10, 12), stage('repair', 1, 12, 20), stage('break', 1, 20, 25)];
+  expect(partsOf(held, legs, 0, 25).map((p) => p.look)).toEqual(['drive', 'trouble', 'break']);
+  expect(blocksOf({ ...truck, trip: { ...trip, segments: held } } as Truck)[0]!.delays).toHaveLength(2);
+});

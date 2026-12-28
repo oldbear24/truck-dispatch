@@ -22,7 +22,7 @@ import { TruckCard } from '../map/TruckCard';
 import { isLocal } from '../names';
 import { go, leave } from '../navigation';
 import type { Notes } from '../notebook';
-import { lineOf, positionAt } from '../progress';
+import { lineOf, positionAt, roadIdsOf } from '../progress';
 import { typeName, vehicleTypes } from '../vehicles';
 import { CityLoads, SendTruck, useHeld } from './Freight';
 import { Seen } from './Notebook';
@@ -76,7 +76,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
   const [pointed, setPointed] = useState<Look | null>(null);
   useEffect(() => () => setPointed(null), [city]); // a list that closes gets no more pointer events
   const settled = useSettled(pointed, settlesIn.road);
-  const roads = useRoads(isShown ? [...onMap.flatMap((t) => t.trip?.legs.map((l) => l.routeId) ?? []), settled?.routeId] : []);
+  const roads = useRoads(isShown ? [...onMap.flatMap((t) => (t.trip ? roadIdsOf(t.trip) : [])), settled?.routeId] : []);
   const stays = useSettled(pointed, settlesIn.camera);
   useEffect(() => {
     if (!stays) return;

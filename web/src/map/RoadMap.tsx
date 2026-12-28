@@ -1,5 +1,5 @@
 import { type ReactNode, useContext, useRef } from 'react';
-import type { City, Freight, Place, Trip, VehicleType } from '../api';
+import type { City, Detour, Freight, Leg, Place, Segment, Trip, VehicleType } from '../api';
 import { Cities, Places, useCityOfPlace, usePlaceName } from '../cities';
 import { type Label, type Point, fitInto, freeCorner, labelsThatFit } from '../drawing';
 import { kilometres } from '../format';
@@ -9,7 +9,8 @@ import { Icon, type IconName } from '../Icon';
 import { type Drive, approachOf, endsOf, isFetching, mainMeters } from '../legs';
 import { isLocal } from '../names';
 import { shortPlaceName } from '../places';
-import { lineOf, positionAt, splitTrip } from '../progress';
+import { lineOf, positionAt, splitTrip, waysOf } from '../progress';
+import { type Mark, marksOf } from '../road/marks';
 import { TruckSign } from '../TruckSign';
 import type { Look } from './look';
 import type { LngLat } from './style';
@@ -25,23 +26,26 @@ interface RoadProps {
   from: string;
   to: string;
   legs: Drive[];
+  /** How the server has planned it: with the stops, and the roads to them. */
+  plan?: { legs: Leg[]; segments?: Segment[]; detours?: Detour[] };
   /** A truck that is on this road now. */
   truck?: { number: number; type: VehicleType; trip: Trip; now: number };
 }
 
 /** A drawing of the road of one trip with the cities around it. A short drive to the load is also shown from near by. */
-export function RoadMap({ from, to, legs, truck }: RoadProps) {
+export function RoadMap({ from, to, legs, plan, truck }: RoadProps) {
   const [cities, places] = [useContext(Cities), useContext(Places)];
   const placeName = usePlaceName();
   const cityOfPlace = useCityOfPlace();
-  const roads = useRoads(legs.map((l) => l.routeId));
+  const roads = useRoads([...legs, ...(plan?.detours ?? [])].map((l) => l.routeId));
   const [start, goal] = [cities.get(from), cities.get(to)];
   if (!start || !goal) return null;
   const ends = endsOf(legs);
   const approach = approachOf(legs);
   const kindOf = (l: Drive) => (l === approach ? 'is-empty' : '');
   const parts = truck && splitTrip(truck.trip, roads, truck.now);
-  const whole = legs.map((l): Line => ({ kind: kindOf(l), points: lineOf(roads.get(l.routeId ?? '') ?? []) }));
+  const ways = plan?.segments && waysOf({ ...plan, segments: plan.segments }, roads);
+  const whole = legs.map((l, i): Line => ({ kind: kindOf(l), points: ways?.[i] ?? lineOf(roads.get(l.routeId ?? '') ?? []) }));
   const lines = parts ? [
     ...parts.flatMap((p): Line[] => (p.behind ? [{ kind: 'is-behind', points: p.behind }] : [])),
     ...parts.flatMap((p, i): Line[] => (p.ahead ? [{ kind: kindOf(legs[i]!), points: p.ahead }] : [])),
@@ -57,7 +61,7 @@ export function RoadMap({ from, to, legs, truck }: RoadProps) {
   const [first, last] = isClose ? [placeEnd(startsAt as Place), placeEnd(endsAt as Place)] : [cityEnd(start, startsAt as Place), cityEnd(goal, endsAt as Place)];
   return (
     <Picture label={`The road from ${first.name} to ${last.name}${approach ? `, after ${kilometres(approach.meters)} empty to ${placeName(approach.toPlace)}` : ''}`}
-      fit={[pointOf(startsAt), pointOf(endsAt), ...stops, ...whole.flatMap((l) => l.points)]} lines={lines} stops={stops}
+      fit={[pointOf(startsAt), pointOf(endsAt), ...stops, ...whole.flatMap((l) => l.points)]} lines={lines} stops={stops} marks={plan && marksOf(plan, roads)}
       start={first} goal={last} others={isClose ? start.places.map(placeEnd) : [...cities.values()].map((c) => cityEnd(c))} isClose={isClose} meters={mainMeters(legs)} truck={isNear ? undefined : sign}
       near={isNear ? { lines: lines.slice(0, parts ? 2 : 1), fit: whole[0]!.points, text: `First ${kilometres(approach.meters)} empty`, icon: places.get(approach.toPlace ?? '')?.kind, truck: sign } : undefined} />
   );
@@ -103,6 +107,8 @@ interface PictureProps {
   meters?: number;
   /** Where the truck also stops, or where it comes from. */
   stops?: LngLat[];
+  /** Where it takes a break, and what holds it up. */
+  marks?: Mark[];
   /** Others that matter here. */
   known?: End[];
   /** Everything else that has a name. It is grey. */
@@ -136,7 +142,7 @@ function Picture(props: PictureProps) {
   return <div ref={box} className="road-map" role="img" aria-label={props.label}>{size && draw(props, size)}</div>;
 }
 
-function draw({ fit, lines, start, goal, meters, stops = [], known = [], others: rest, isClose, truck, near }: PictureProps, size: { width: number; height: number }): ReactNode {
+function draw({ fit, lines, start, goal, meters, stops = [], marks = [], known = [], others: rest, isClose, truck, near }: PictureProps, size: { width: number; height: number }): ReactNode {
   const at = fitInto(fit, size, edge, isClose ? 400_000 : undefined);
   const a = start && at(start.at);
   const b = goal && at(goal.at);
@@ -155,6 +161,8 @@ function draw({ fit, lines, start, goal, meters, stops = [], known = [], others:
   if (start && startAt) signs.push({ text: start.name, x: startAt.x - startWidth / 2, y: startAt.y, width: startWidth });
   if (goalAt) signs.push({ text: goalText, x: goalAt.x - goalWidth / 2, y: goalAt.y, width: goalWidth });
   const roads = lines.filter((l) => l.kind !== 'is-hint').map((l) => l.points.map(at));
+  const beside = marks.map((m) => ({ ...m, p: at(m.at) }));
+  signs.push(...beside.map(({ p }): Label => ({ text: '', x: p.x - 10, y: p.y, width: 20, height: 20 })));
   const nearAt = near && freeCorner(nearSize, roads, signs, size);
   if (nearAt) signs.push({ text: '', x: nearAt.x, y: nearAt.y + nearSize.height / 2, ...nearSize });
   // A city below the small picture would only show half of its sign.
@@ -180,6 +188,7 @@ function draw({ fit, lines, start, goal, meters, stops = [], known = [], others:
       </svg>
       {startAt && <span className="start-name" style={{ left: startAt.x, top: startAt.y }}>{start!.name}</span>}
       {goalAt && <span className="goal-sign" style={{ left: goalAt.x, top: goalAt.y }}>{goalText}</span>}
+      {beside.map(({ kind, text, p }, i) => <span key={i} className={`road-mark is-${kind}`} style={{ left: p.x, top: p.y }} title={text}><Icon name={kind === 'wait' || kind === 'repair' ? 'warning' : kind} /></span>)}
       {truckAt && <span style={{ left: truckAt.x, top: truckAt.y }}><TruckSign number={truck!.number} type={truck!.type} /></span>}
       {nearAt && <Corner {...near} at={nearAt} />}
     </>

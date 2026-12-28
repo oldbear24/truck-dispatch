@@ -6,6 +6,8 @@ export interface Names {
   city: (id: string) => string;
   /** Undefined for a trip from before cities had places. */
   place: (id: string | null | undefined) => Place | undefined;
+  /** The town near which a vehicle of the player stands for this reason. Only the messages of the drivers know it. */
+  near?: (truckId: number, cause: string) => string | undefined;
 }
 
 /** A city or a place: its name, and the same at the end of a sentence like "arrives in Kiel". */

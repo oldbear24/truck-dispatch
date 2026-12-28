@@ -9,8 +9,10 @@ import { useOrder } from '../hooks/useOrder';
 import { type Drive, driveOf, mainMeters } from '../legs';
 import { Link } from '../Link';
 import { RoadMap } from '../map/RoadMap';
-import { isLocal, loadEnds } from '../names';
+import { isLocal, listText, loadEnds } from '../names';
 import type { Notes } from '../notebook';
+import { OnTheWay } from '../road/OnTheWay';
+import { stopText, stopsOf } from '../road/stops';
 import { endsAt, fitText } from '../text';
 import { TruckSign, VehicleName } from '../TruckSign';
 import { typeName } from '../vehicles';
@@ -126,6 +128,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
   const warned = quote && !isRefused ? warnings(quote, !freight) : [];
   // Until the server has answered, only the road of the load is known.
   const legs: Drive[] = quote?.legs ?? (freight ? [driveOf(freight)] : []);
+  const stops = stopsOf(quote?.segments);
   const instead = freight ? [] : paid.filter((f) => f.from === truck.cityId && f.vehicle === truck.type);
 
   const actions: ReactNode = (
@@ -155,6 +158,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
         )}
         {fit.kind === 'now' && truck.driver && truck.driver.readyAt > Date.now() && <p className="by-itself">{truck.driver.name} can start at <b>{clock(truck.driver.readyAt)}</b>.</p>}
         <Approach legs={legs}>The load waits there. {isFar ? 'Nobody pays for this drive, but it costs as much as any other. The numbers below include it.' : 'Nobody pays for this short drive, so the trip costs a little more.'}</Approach>
+        {quote && <OnTheWay {...quote} speed={speed} />}
         <dl className="load">
           {freight && <><dt>Cargo</dt><dd>{goodsText(freight.cargo, freight.tonnes)}</dd></>}
           <Ends legs={legs} />
@@ -162,6 +166,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
             <>
               {!freight && <><dt>Distance</dt><dd>{kilometres(mainMeters(quote.legs))}</dd></>}
               <dt>Takes</dt><dd>{duration(quote.arrivesAt - quote.departsAt)} with all stops</dd>
+              {stops.length > 0 && <><dt>{stops.length === 1 ? 'Stop' : 'Stops'}</dt><dd>{listText(stops.map(stopText))}</dd></>}
               <dt>Arrives</dt><dd>{clock(quote.arrivesAt)}</dd>
             </>
           )}
@@ -181,7 +186,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
         {quote && <Breakdown caption={freight ? 'What this trip earns' : 'What this trip costs'} reward={freight?.reward ?? null} penalty={quote.penalty} costs={quote.costs} profit={quote.profit} />}
       </div>
       <div className="plan-side">
-        <RoadMap from={freight?.from ?? truck.cityId!} to={freight ? freight.to : (order as { to: string }).to} legs={legs} />
+        <RoadMap from={freight?.from ?? truck.cityId!} to={freight ? freight.to : (order as { to: string }).to} legs={legs} plan={quote ?? undefined} />
         {quote && <Tachograph segments={quote.segments} legs={quote.legs} speed={speed} />}
       </div>
       {foot && createPortal(actions, foot)}

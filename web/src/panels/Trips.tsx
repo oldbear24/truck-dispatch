@@ -8,6 +8,7 @@ import { useLoaded } from '../hooks/useLoaded';
 import { mainMeters } from '../legs';
 import { Link } from '../Link';
 import { laneText, tripEnds } from '../names';
+import { OnTheWay } from '../road/OnTheWay';
 import { RecordBook } from '../records/RecordBook';
 import { loadText } from '../text';
 import { TruckSign, VehicleName } from '../TruckSign';
@@ -97,6 +98,7 @@ function Result({ trip: t, speed }: { trip: TripReport; speed: number }) {
       <div className="plan-facts">
         <Breakdown caption={t.reward === null ? 'What this trip cost' : 'What this trip earned'} reward={t.reward} penalty={t.penalty} costs={t.costs} profit={t.profit} />
         <Approach legs={t.legs}>The load waited there, and nobody paid for this short drive.</Approach>
+        <OnTheWay {...t} speed={speed} isOver />
         {t.late && <p className="hint">Customers count a delay in game hours.</p>}
       </div>
       <div className="plan-side">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newKey, type Leg, type RoutePoint, type Segment } from './api';
-import { positionAt, positionOn, reachedAt, splitRoute, splitTrip, stageAt } from './progress';
+import { positionAt, positionOn, reachedAt, roadIdsOf, splitRoute, splitTrip, stageAt, waysOf } from './progress';
 
 const stages: Segment[] = [
   { kind: 'load', leg: 0, startsAt: 0, endsAt: 10, driveFrom: 0, driveTo: 0 },
@@ -57,11 +57,44 @@ describe('a trip with several legs', () => {
     ]);
   });
 
+  it('has no line for a truck that has not left, and one of two points at least', () => {
+    expect(splitTrip(trip, roads, -5)![0]).toEqual({ behind: [[0, 0], [0, 0]], ahead: [[0, 0], [1, 0]] });
+  });
+
   it('waits for the roads', () => {
     const some = new Map([...roads].filter(([id]) => id !== 'last'));
     expect(splitTrip(trip, some, 5)).toBeUndefined();
     expect(positionAt(trip, some, 5)).toEqual([0.5, 0]);
     expect(positionAt(trip, some, 35)).toBeUndefined();
+  });
+});
+
+describe('a trip that leaves its road', () => {
+  const drive = (startsAt: number, driveFrom: number, driveTo: number, detour: number | null = null): Segment => ({ kind: 'drive', leg: 0, startsAt, endsAt: startsAt + 10, driveFrom, driveTo, detour });
+  // Off the road at 40, a break, and back on it at 60. The part between was skipped.
+  const trip = {
+    legs: [{ fromPlace: null, toPlace: null, routeId: 'main', meters: 1000, loaded: true }] as Leg[],
+    detours: [{ routeId: 'in', meters: 5 }, { routeId: 'out', meters: 5 }],
+    segments: [drive(0, 0, 40), drive(10, 0, 8, 0), { ...drive(20, 8, 8, 0), kind: 'break' as const }, drive(30, 0, 8, 1), drive(40, 60, 100)],
+  };
+  const roads = new Map<string, RoutePoint[]>([['main', [[0, 0, 0], [5, 0, 50], [10, 0, 100]]], ['in', [[4, 0, 0], [4, 1, 8]]], ['out', [[4, 1, 0], [6, 0, 8]]]]);
+
+  it('has its truck on the other road, also while it stands there', () => {
+    expect([5, 15, 25, 35, 40, 45, 99].map((t) => positionAt(trip, roads, t))).toEqual([[2, 0], [4, 0.5], [4, 1], [5, 0.5], [6, 0], [8, 0], [10, 0]]);
+  });
+
+  it('is drawn as it is driven, without the part that is skipped', () => {
+    expect(waysOf(trip, roads)).toEqual([[[0, 0], [4, 0], [4, 0], [4, 1], [4, 1], [6, 0], [6, 0], [10, 0]]]);
+    expect(splitTrip(trip, roads, 15)).toEqual([{ behind: [[0, 0], [4, 0], [4, 0], [4, 0.5]], ahead: [[4, 0.5], [4, 1], [4, 1], [6, 0], [6, 0], [10, 0]] }]);
+  });
+
+  it('needs the roads of its detours, but goes on without them', () => {
+    expect(roadIdsOf(trip)).toEqual(['main', 'in', 'out']);
+    const some = new Map([...roads].filter(([id]) => id === 'main'));
+    for (const t of [{ ...trip, detours: undefined }, trip]) {
+      expect([15, 25, 35, 45].map((now) => positionAt(t, some, now))).toEqual([[4, 0], [4, 0], [4, 0], [8, 0]]);
+      expect(splitTrip(t, some, 25)).toEqual([{ behind: [[0, 0], [4, 0]], ahead: [[4, 0], [4, 0], [6, 0], [10, 0]] }]);
+    }
   });
 });
 

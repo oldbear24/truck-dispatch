@@ -36,7 +36,27 @@ export interface World {
   cities: City[];
 }
 
-export type StageKind = 'load' | 'drive' | 'break' | 'rest' | 'unload';
+/** A vehicle waits for trouble on the road, and stands for a repair after it has broken down. */
+export type StageKind = 'load' | 'drive' | 'break' | 'rest' | 'unload' | 'wait' | 'repair';
+
+export type StopKind = 'services' | 'rest_area' | 'parking' | 'fuel';
+
+/** A real place at or near a road where drivers can take a break. */
+export interface Stop {
+  id: string;
+  kind: StopKind;
+  /** Empty for most. */
+  name: string;
+  /** The next town. */
+  near: string;
+  /** Has a fuel station. */
+  fuel: boolean;
+  lon: number;
+  lat: number;
+}
+
+/** A road that a vehicle takes instead of a part of the road of a leg: to a stop, back from it, or around trouble. */
+export interface Detour { routeId: string; meters: number }
 
 /** One drive of a trip. The next one follows without a pause. */
 export interface Leg {
@@ -55,9 +75,15 @@ export interface Segment {
   leg: number;
   startsAt: number;
   endsAt: number;
-  /** Driving time since the start of the leg. */
+  /** Driving time since the start of the leg, or of the detour. After a detour it jumps, because a part of the road was skipped. */
   driveFrom: number;
   driveTo: number;
+  /** Where the vehicle takes a break or rests, and also on the drives to a stop away from the road and back. Without one, it stands at the road or where it loads. */
+  stop?: Stop | null;
+  /** Why it waits or what is broken, see road/causes.ts. */
+  cause?: string | null;
+  /** Index in the detours of the trip. Then the vehicle is on that road, and not on the one of the leg. */
+  detour?: number | null;
 }
 
 export interface Trip {
@@ -65,7 +91,9 @@ export interface Trip {
   from: string;
   to: string;
   legs: Leg[];
-  /** Of all legs. */
+  /** Missing on a server from before them, as in all other plans. */
+  detours?: Detour[];
+  /** Of all legs, with the detours. */
   meters: number;
   departedAt: number;
   arrivesAt: number;
@@ -165,7 +193,8 @@ export interface NextLoad {
   legs: Leg[];
   cargo: string;
   tonnes: number;
-  /** Of all legs. */
+  detours?: Detour[];
+  /** Of all legs, with the detours. */
   meters: number;
   reward: number;
   /** The reward, less the penalty for a late delivery. */
@@ -186,7 +215,8 @@ export interface Quote {
   from: string;
   to: string;
   legs: Leg[];
-  /** Of all legs. */
+  detours?: Detour[];
+  /** Of all legs, with the detours. */
   meters: number;
   departsAt: number;
   arrivesAt: number;
@@ -198,8 +228,8 @@ export interface Quote {
   profit: number;
 }
 
-/** The dispatcher only costs something for the loads that they have booked. */
-export type Cost = 'fuel' | 'tolls' | 'wages' | 'upkeep' | 'dispatcher';
+/** The dispatcher only costs something for the loads that they have booked, and a service truck only after a breakdown. */
+export type Cost = 'fuel' | 'tolls' | 'wages' | 'upkeep' | 'service' | 'dispatcher';
 export type Costs = Record<Cost, number>;
 
 /** An offer on the market. */
@@ -257,7 +287,7 @@ export interface TripSummary {
   /** Null when the truck drove empty. */
   cargo: string | null;
   tonnes: number | null;
-  /** Of all legs. */
+  /** Of all legs, with the detours. */
   meters: number;
   departedAt: number;
   arrivedAt: number;
@@ -271,6 +301,7 @@ export interface TripSummary {
 export interface TripReport extends TripSummary {
   legs: Leg[];
   segments: Segment[];
+  detours?: Detour[];
   /** Null when the truck drove empty. */
   reward: number | null;
   dueAt: number | null;
@@ -435,6 +466,13 @@ export const signOut = () => request<unknown>('/api/signout', {});
 export const getRoute = (id: string) => request<RoutePoint[]>(`/api/routes/${id}`);
 /** The season, the weather and what happens in the world. */
 export const getAlmanac = () => request<Almanac>('/api/outside');
+/** All stops for big trucks. They almost never change. */
+export const getStops = () => request<Stop[]>('/api/stops');
+/** The newest first, at most 50. */
+export const getMessages = () => request<DriverMessage[]>('/api/messages');
+export const answerMessage = (id: number, option: AnswerId) => request<unknown>(`/api/messages/${id}/answer`, { option });
+/** All up to this one. */
+export const readMessages = (upTo: number) => request<unknown>('/api/messages/read', { upTo });
 /** Only from cities where a truck of the player stands, where it is on its way to, or where one of its next loads ends. */
 export const getMarket = () => request<Freight[]>('/api/market');
 /** Only cities that were visited, the latest visit first. */
@@ -474,6 +512,53 @@ interface LiveMessage {
   trucks: Truck[];
   /** Vehicles of any company that were sold or given back. */
   gone?: number[];
+  /** Everything that is on the roads now. */
+  troubles?: Trouble[];
+  /** From drivers of the company. */
+  messages?: MessageCount;
+}
+
+export interface MessageCount { open: number; unread: number }
+
+/** Something on the road that everybody has to pass who comes by. */
+export interface Trouble {
+  id: number;
+  /** Like the cause of a stage, see road/causes.ts. */
+  kind: string;
+  lon: number;
+  lat: number;
+  near: string;
+  startsAt: number;
+  endsAt: number;
+  /** In the game, for each vehicle. */
+  delayMinutes: number;
+}
+
+/** What the player can answer. A breakdown has the first two, and trouble the others. */
+export type AnswerId = 'quick' | 'cheap' | 'wait' | 'around';
+
+/** What the trip will be like with an answer. */
+export interface Option { id: AnswerId; price: number; arrivesAt: number; isLate: boolean; profit: number }
+
+/** A driver tells what has happened on the road, and asks what to do. */
+export interface DriverMessage {
+  id: number;
+  at: number;
+  truckId: number;
+  truckName: string;
+  driver: { id: number; name: string; face: number; age: number };
+  kind: 'breakdown' | 'trouble';
+  cause: string;
+  text: string;
+  near: string;
+  /** An answer is possible until then. After that, the driver does the cheap or the simple thing. */
+  isOpen: boolean;
+  until: number;
+  /** Empty if it is not open. */
+  options: Option[];
+  /** What was decided, or null if nobody has answered. */
+  answer: AnswerId | null;
+  isRead: boolean;
 }
 
 /**

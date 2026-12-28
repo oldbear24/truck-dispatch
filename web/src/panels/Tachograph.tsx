@@ -6,7 +6,7 @@ import { stageAt } from '../progress';
 import { stageText } from '../text';
 
 // As on a tachograph printout, taller blocks mean more demanding work.
-const height: Record<StageKind, number> = { rest: 14, break: 22, load: 40, unload: 40, drive: 64 };
+const height: Record<StageKind, number> = { rest: 14, break: 22, wait: 30, repair: 30, load: 40, unload: 40, drive: 64 };
 /** A drive to the load is not the real work yet. */
 const emptyHeight = 48;
 const width = 1000;
@@ -53,7 +53,7 @@ export function Tachograph({ segments, legs, speed, now }: Props) {
           {stages.map((s, i) => (
             <li key={s.startsAt} className={i < current ? 'is-past' : undefined} aria-current={i === current ? 'step' : undefined}>
               <span className={`swatch ${s.look}`} aria-hidden="true" />
-              <span>{stageText(s, legs, shortName)}</span>
+              <span>{stageText(segments, i, legs, shortName)}</span>
               <span className="number">{duration(s.endsAt - s.startsAt)}</span>
               <span className="number">until {clock(s.endsAt)}</span>
             </li>
