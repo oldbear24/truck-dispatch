@@ -343,6 +343,7 @@ func TestNewTripsUseShorterRoads(t *testing.T) {
 func TestRenewingSurvivesARestart(t *testing.T) {
 	w := newWorld(t)
 	w.quiet()
+	w.onlyRoadsOf("prague", "hamburg", "kiel", "berlin", "ostrava")
 	want := len(w.wantedAgain())
 	if want < 100 {
 		t.Fatalf("only %d roads can be shorter", want)
@@ -358,9 +359,10 @@ func TestRenewingSurvivesARestart(t *testing.T) {
 	if err := w.renewRoads(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("it ends with %v", err)
 	}
-	left := len(w.wantedAgain())
-	if left > want-58 || left < want-60 {
-		t.Errorf("%d of %d roads are left after 59", left, want)
+	// The first questions are for the map, and the last one was too late.
+	done := 59 - len(growths)
+	if left := len(w.wantedAgain()); left != want-done && left != want-done-1 {
+		t.Errorf("%d of %d roads are left after %d", left, want, done)
 	}
 
 	w.update(&largerMap{fails: func(asked int) error {
