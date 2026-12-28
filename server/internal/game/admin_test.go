@@ -431,11 +431,18 @@ func TestAddAnOffer(t *testing.T) {
 		t.Errorf("offer = %+v, %v; want it to start at %s", o, err, last)
 	}
 	// Too much on it is possible where it is in the market, and pays more.
-	usual, err := w.add(NewFreight{From: "prague", To: "kiel", Cargo: "steel", Tonnes: 25})
-	must(t, err)
-	most := sim.Offer{Reward: usual.Reward, Tonnes: 25}.With(30).Reward
-	if o, err := w.add(NewFreight{From: "prague", To: "kiel", Cargo: "steel", Tonnes: 30}); err != nil || o.TooHeavy != 5 || *o.Trailer != sim.Curtain || o.Reward <= usual.Reward || o.Reward > most*13/10 {
-		t.Errorf("offer = %+v, %v; the usual one pays %d", o, err, usual.Reward)
+	paid := map[float64]sim.Money{} // together, because chance changes each one a bit
+	for range 30 {
+		for _, tonnes := range []float64{25, 30} {
+			o, err := w.add(NewFreight{From: "prague", To: "kiel", Cargo: "steel", Tonnes: tonnes})
+			if err != nil || o.TooHeavy != tonnes-25 || *o.Trailer != sim.Curtain {
+				t.Fatalf("offer = %+v, %v", o, err)
+			}
+			paid[tonnes] += o.Reward
+		}
+	}
+	if more := float64(paid[30]) / float64(paid[25]); more < 1.12 || more > 1.36 { // 30 t pay 24% more
+		t.Errorf("30 t pay %.2f times as much as 25 t", more)
 	}
 	if o, err := w.add(NewFreight{From: "katowice", To: "opole", Cargo: "coal"}); err != nil || *o.Trailer != sim.Tipper {
 		t.Errorf("offer = %+v, %v", o, err)

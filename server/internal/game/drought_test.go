@@ -150,7 +150,7 @@ func TestADroughtFromTheWarningToTheSign(t *testing.T) {
 			if *f.Trailer != sim.Curtain || f.TooHeavy > 0 {
 				t.Errorf("not every truck can help with %+v", f)
 			}
-		case *f.Trailer == sim.Curtain:
+		case *f.Trailer == sim.Curtain && f.TooHeavy == 0:
 			others++
 		}
 	}
