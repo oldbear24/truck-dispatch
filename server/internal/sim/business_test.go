@@ -136,7 +136,8 @@ func TestChecksComeAsOftenAsThePlanSays(t *testing.T) {
 }
 
 // A special trailer is worth its money for somebody who looks for its loads: with
-// three trucks, it has paid for itself after about two real months. A company with
+// three trucks, it has paid for itself after about 45 real days, and a container
+// trailer after 70. A company with
 // ten sees more markets, and there it takes about 40 days. That is true for the first
 // one of a kind: ten of them would find no loads. Leased, it brings clearly more
 // than it costs.
@@ -152,7 +153,7 @@ func TestSpecialTrailersPayForThemselves(t *testing.T) {
 		rent := float64(x.Terms.Payment/sim.Euro) * sim.DefaultSpeed / float64(x.Terms.Days)
 		t.Logf("a %-9s brings %.0f EUR in a real day, %.0f%% of what a truck earns. It has paid %d EUR back after %.0f real days, and leased it costs %.0f EUR a day",
 			k, more, 100*more/without.perTruck, x.Price/sim.Euro, paid, rent)
-		if paid < 40 || paid > 90 || more < 1.7*rent {
+		if paid < 30 || paid > 80 || more < 1.7*rent {
 			t.Errorf("a %s is a gift, or worth nothing", k)
 		}
 		// The dispatcher takes only loads for the trailer that a truck has. Even if the
@@ -165,38 +166,47 @@ func TestSpecialTrailersPayForThemselves(t *testing.T) {
 	}
 }
 
-// But nobody grows faster with special trailers: the money for one is always
-// better spent on the next truck, as long as there are only a few. So the way to
-// ten trucks stays as long as it was, whatever somebody buys first.
+// But nobody grows faster with special trailers: the money for one is better spent
+// on the next truck, as long as there are only a few. So the way to ten trucks stays
+// as long as it was, apart from chance.
+//
+// There is one exception. Somebody who looks at the game every half hour, day and
+// night, and always takes the best pay per km gets ten trucks about 2 days sooner.
+// Short loads have the best pay per km, which is a bad plan for a normal truck. For a
+// special trailer there is less choice, so the truck takes longer loads and earns
+// twice as much. Only prices that nobody else would pay could change that. So this
+// one has another limit: to think must stay better than to be awake all night.
 func TestTrailersAreNoShortCutToTenTrucks(t *testing.T) {
-	const trucks = 10
-	truck := wish{"regional", true}
-	for _, p := range []player{average, average.with(wise)} {
+	const (
+		trucks = 10
+		chance = 0.5 // days
+	)
+	way := func(p player, first int, extra ...wish) (sum float64) {
 		p.apart, p.isLoyal = 4, true
-		way := func(first int, extra ...wish) (sum float64) {
-			firms := inFirms(p, untilThen, slices.Insert(slices.Repeat([]wish{truck}, trucks-1), first, extra...)...)
-			for _, f := range firms {
-				if len(f.bought) < trucks-1 {
-					t.Fatal("a company never gets ten trucks")
-				}
-				sum += f.bought[trucks-2].Hours() / 24 / sim.DefaultSpeed / float64(len(firms))
+		firms := inFirms(p, untilThen, slices.Insert(slices.Repeat([]wish{{"regional", true}}, trucks-1), first, extra...)...)
+		for _, f := range firms {
+			if len(f.bought) < trucks-1 {
+				t.Fatal("a company never gets ten trucks")
 			}
-			return sum
+			sum += f.bought[trucks-2].Hours() / 24 / sim.DefaultSpeed / float64(len(firms))
 		}
-		usual := way(0)
-		t.Logf("wise %-5v: ten trucks after %.1f real days", p.points != nil, usual)
-		check := func(name string, first int, extra ...wish) {
-			days := way(first, extra...)
-			t.Logf("   with %s: %.1f", name, days)
-			if days < 0.97*usual {
-				t.Errorf("%s is a short cut", name)
+		return sum
+	}
+	thinks := way(average.with(wise), 0)
+	for _, p := range []player{average.with(wise), seldom.with(wise), average, seldom, always} {
+		least := thinks
+		if p.name != always.name {
+			least = way(p, 0) - chance
+		}
+		for _, k := range specialTrailers {
+			if p.points != nil && k != sim.Container {
+				continue // the cheapest one is the most tempting, and it is far away from the limit already
 			}
-		}
-		// The cheapest one is the most tempting.
-		check("a container trailer before the third truck", 1, wish{"container", true})
-		if p.points == nil {
-			check("a container trailer before the second", 0, wish{"container", true})
-			check("a reefer before the third", 1, wish{"reefer", true})
+			days := way(p, 1, wish{string(k), true})
+			t.Logf("%-8s wise %-5v: ten trucks after %.1f real days with a %s before the third truck, and it may not be less than %.1f", p.name, p.points != nil, days, k, least)
+			if days < least {
+				t.Errorf("a %s is a short cut", k)
+			}
 		}
 	}
 }

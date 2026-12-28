@@ -28,14 +28,14 @@ type Trailer struct {
 
 // Trailers are all of them, the normal one first. The numbers follow from the
 // simulation in business_test.go. A special trailer is worth it for somebody who
-// looks for its loads, but the money for it always grows more slowly than with
-// another truck. So it is for companies that have some trucks already. When a
-// container trailer cost 14,000 EUR, or 3,500 EUR and 150 EUR every 7 days, ten
-// trucks came sooner for somebody who took it first.
+// looks for its loads, but another truck lets a company grow faster. So it is for
+// those that have some trucks already. A container trailer brings the least, but it
+// cannot be cheaper: for 14,000 EUR, or 3,500 EUR and 150 EUR every 7 days, ten
+// trucks came sooner for a simple player who took it first.
 var Trailers = []Trailer{
 	{Kind: Curtain, Price: 12_000 * Euro, Terms: Lease{3_000 * Euro, 120 * Euro, 7}},
-	{Kind: Reefer, Price: 34_000 * Euro, Terms: Lease{8_000 * Euro, 380 * Euro, 7}, ExtraFuel: 0.05},
-	{Kind: Tipper, Price: 24_000 * Euro, Terms: Lease{6_000 * Euro, 260 * Euro, 7}},
+	{Kind: Reefer, Price: 26_000 * Euro, Terms: Lease{6_500 * Euro, 290 * Euro, 7}, ExtraFuel: 0.05},
+	{Kind: Tipper, Price: 19_000 * Euro, Terms: Lease{5_000 * Euro, 210 * Euro, 7}},
 	{Kind: Container, Price: 18_000 * Euro, Terms: Lease{5_000 * Euro, 200 * Euro, 7}},
 }
 
