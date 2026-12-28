@@ -173,10 +173,12 @@ func TestDispatcherSendsATruckThatWaits(t *testing.T) {
 		t.Errorf("note = %v, and it was told %d times, want it told only once before", note, len(own))
 	}
 	w.offer("prague", "kiel", 1_200*sim.Euro, 9*day, 9*day)
+	w.offer("kiel", "berlin", 1_200*sim.Euro, 9*day, 9*day)
 	w.later(1)
 	if k := w.truck(); k.Trip == nil || k.Trip.To != "kiel" || k.Own.PlanNote != nil || len(all) != 1 {
 		t.Errorf("truck = %+v, want it on the way and told to everybody", k)
 	}
+	w.wantNext("berlin") // and not an hour later
 }
 
 func TestDispatcherFollowsTheRules(t *testing.T) {

@@ -410,12 +410,16 @@ func (g *Game) start(ctx context.Context, tx pgx.Tx, companyID int64, o Order, p
 		if err := g.canAffordLoss(ctx, tx, companyID, p); err != nil {
 			return err
 		}
-		return g.depart(ctx, tx, o.TruckID, p, &key)
 	}
 	if err := g.depart(ctx, tx, o.TruckID, p, &key); err != nil {
 		return err
 	}
-	return canAffordEmptyTrips(ctx, tx, companyID, 0)
+	if p.freight == nil {
+		if err := canAffordEmptyTrips(ctx, tx, companyID, 0); err != nil {
+			return err
+		}
+	}
+	return g.askDispatcher(ctx, tx, companyID, o.TruckID)
 }
 
 // canAffordLoss checks a trip with a long empty drive to its load, if the

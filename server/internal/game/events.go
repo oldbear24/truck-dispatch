@@ -244,6 +244,8 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 	if err := sendBack(ctx, tx, truckID, arrived); err != nil {
 		return 0, err
 	}
+	// Also if it has set out again. Then its next load has become a trip, and there
+	// is room for another one.
 	if err := g.askDispatcher(ctx, tx, companyID, truckID); err != nil {
 		return 0, err
 	}

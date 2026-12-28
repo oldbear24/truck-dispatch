@@ -391,7 +391,7 @@ func (g *Game) planTruck(ctx context.Context, tx pgx.Tx, truckID int64) (changed
 		} else if err != nil {
 			return 0, 0, err
 		}
-		if err := g.promise(ctx, tx, truckID, p, nil); err != nil {
+		if err := g.promise(ctx, tx, companyID, truckID, p, nil); err != nil {
 			return 0, 0, err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE truck SET plan_note = NULL WHERE id = $1`, truckID); err != nil {

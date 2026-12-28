@@ -62,12 +62,12 @@ func (g *Game) reserve(ctx context.Context, tx pgx.Tx, companyID int64, o Order,
 	if err := g.canAffordLoss(ctx, tx, companyID, p); err != nil {
 		return p, err
 	}
-	return p, g.promise(ctx, tx, o.TruckID, p, &key)
+	return p, g.promise(ctx, tx, companyID, o.TruckID, p, &key)
 }
 
 // promise stores a plan with freight that the company has just taken, and starts
 // it if the truck is there. Without a key, it makes one.
-func (g *Game) promise(ctx context.Context, tx pgx.Tx, truckID int64, p plan, key *string) error {
+func (g *Game) promise(ctx context.Context, tx pgx.Tx, companyID, truckID int64, p plan, key *string) error {
 	state := "waiting"
 	if !p.onTrip {
 		state = "started"
@@ -88,7 +88,10 @@ func (g *Game) promise(ctx context.Context, tx pgx.Tx, truckID int64, p plan, ke
 	if p.onTrip {
 		return nil
 	}
-	return g.depart(ctx, tx, truckID, p, nil)
+	if err := g.depart(ctx, tx, truckID, p, nil); err != nil {
+		return err
+	}
+	return g.askDispatcher(ctx, tx, companyID, truckID)
 }
 
 func alreadyBooked(ctx context.Context, q querier, companyID int64, o Order, key string) (bool, error) {
