@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -22,6 +23,21 @@ import (
 var (
 	serverURL string
 	databases atomic.Int64
+
+	// template is a migrated database that all others are copies of. That takes a
+	// tenth of the time of running every migration again.
+	template = sync.OnceValues(func() (string, error) {
+		name := fmt.Sprintf("test_%d_template", os.Getpid())
+		if err := admin(context.Background(), "CREATE DATABASE "+name); err != nil {
+			return "", err
+		}
+		db, err := store.Open(context.Background(), serverURL+name)
+		if err != nil {
+			return "", err
+		}
+		db.Close() // nobody can copy it while somebody is connected
+		return name, nil
+	})
 )
 
 // Main runs a package's tests with one PostgreSQL server. Call it from TestMain.
@@ -33,6 +49,8 @@ func Main(m *testing.M) { os.Exit(run(m)) }
 func run(m *testing.M) int {
 	if url := os.Getenv("TEST_POSTGRES"); url != "" {
 		serverURL = url
+		// Not the server, but only this one goes away with its tests.
+		defer admin(context.Background(), fmt.Sprintf("DROP DATABASE IF EXISTS test_%d_template WITH (FORCE)", os.Getpid()))
 		return m.Run()
 	}
 	dir, err := os.MkdirTemp("", "truck-dispatch-test")
@@ -76,7 +94,11 @@ func New(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	// The process is in the name, because several packages can share a server.
 	name := fmt.Sprintf("test_%d_%d", os.Getpid(), databases.Add(1))
-	if err := admin(t.Context(), "CREATE DATABASE "+name); err != nil {
+	from, err := template()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := admin(t.Context(), "CREATE DATABASE "+name+" TEMPLATE "+from); err != nil {
 		t.Fatal(err)
 	}
 	db, err := store.Open(t.Context(), serverURL+name)

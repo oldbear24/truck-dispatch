@@ -43,7 +43,7 @@ func TestNextLoadAndReport(t *testing.T) {
 	bob.want(200, "", "POST", "/api/signup", signUp("bob", "Bob Trans", "berlin"))
 	anna.want(200, "[]", "GET", "/api/trips", nil)
 
-	const url = "/api/bookings/1"
+	const url, cancel = "/api/bookings/1", "/api/bookings/cancel"
 	home := *anna.trucks()[0].PlaceID
 	first, second := offer(home, "kiel-melsdorf"), offer("kiel-wellsee", "rostock-marienehe") // not where the first one ends
 	next := map[string]any{"truckId": 1, "freightId": second, "next": true}
@@ -65,6 +65,7 @@ func TestNextLoadAndReport(t *testing.T) {
 	bob.want(404, "not found", "POST", "/api/quotes", next)
 	bob.want(404, "not found", "POST", "/api/bookings", booking)
 	bob.want(404, "not found", "DELETE", url, nil)
+	bob.want(404, "not found", "POST", cancel, map[string]any{"truckId": 1, "freightId": second, "fee": 5000})
 	anna.want(400, "UUID", "POST", "/api/bookings", map[string]any{"truckId": 1, "freightId": second, "key": "no uuid"})
 	anna.want(403, "", "POST", "/api/bookings", booking, "Sec-Fetch-Site", "cross-site")
 	anna.want(404, "", "DELETE", "/api/bookings/one", nil)
@@ -77,18 +78,29 @@ func TestNextLoadAndReport(t *testing.T) {
 	if m := annaHears(); len(m.Trucks) != 1 || m.Trucks[0].Next == nil {
 		t.Fatalf("message = %+v, want the booked load", m)
 	} else {
-		wantJSON(t, m.Trucks[0].Next, fmt.Sprintf(`{"freightId":%d,"from":"kiel","to":"rostock","legs":%s,"cargo":"steel","tonnes":24,"meters":2000,
-			"reward":123400,"income":123400,"costs":{"fuel":90,"tolls":40,"wages":5600,"upkeep":10},"profit":117660,
-			"dueAt":%d,"departsAt":%d,"arrivesAt":%d}`, second, legs, start.Add(24*time.Hour).UnixMilli(), arrival, end))
+		loads, drives, unloads := start.Add(60*time.Minute).UnixMilli(), start.Add(75*time.Minute).UnixMilli(), start.Add(90*time.Minute).UnixMilli()
+		wantJSON(t, m.Trucks[0].Next, fmt.Sprintf(`{"freightId":%d,"from":"kiel","to":"rostock","legs":%s,
+			"segments":[{"kind":"drive","leg":0,"startsAt":%[4]d,"endsAt":%[6]d,"driveFrom":0,"driveTo":3600000},
+				{"kind":"load","leg":1,"startsAt":%[6]d,"endsAt":%[7]d,"driveFrom":0,"driveTo":0},
+				{"kind":"drive","leg":1,"startsAt":%[7]d,"endsAt":%[8]d,"driveFrom":0,"driveTo":3600000},
+				{"kind":"unload","leg":1,"startsAt":%[8]d,"endsAt":%[5]d,"driveFrom":3600000,"driveTo":3600000}],
+			"cargo":"steel","tonnes":24,"meters":2000,
+			"reward":123400,"income":123400,"costs":{"fuel":90,"tolls":40,"wages":5600,"upkeep":10,"dispatcher":0},"profit":117660,
+			"dueAt":%[3]d,"departsAt":%[4]d,"arrivesAt":%[5]d,"byDispatcher":false,"cancelFee":5000}`,
+			second, legs, start.Add(24*time.Hour).UnixMilli(), arrival, end, loads, drives, unloads))
 	}
 	anna.want(200, "{}", "POST", "/api/bookings", booking)
-	anna.want(409, "already has a next load", "POST", "/api/quotes", next)
+	anna.want(409, "no longer available", "POST", "/api/quotes", next)
 	anna.want(403, "", "DELETE", url, nil, "Sec-Fetch-Site", "cross-site")
 	if m := bob.live(); m.Trucks[0].Trip == nil || m.Trucks[0].Next != nil {
 		t.Errorf("a rival sees %+v, want the trip without the next load", m.Trucks[0])
 	}
 
-	anna.want(200, "{}", "DELETE", url, nil)
+	// An old page does not know that there is a fee, so nothing happens there.
+	anna.want(409, "another price", "DELETE", url, nil)
+	anna.want(409, "another price", "POST", cancel, map[string]any{"truckId": 1, "freightId": second, "fee": 0})
+	anna.want(409, "no next load", "POST", cancel, map[string]any{"truckId": 1, "freightId": first, "fee": 5000})
+	anna.want(200, "{}", "POST", cancel, map[string]any{"truckId": 1, "freightId": second, "fee": 5000})
 	if m := annaHears(); len(m.Trucks) != 1 || m.Trucks[0].Next != nil {
 		t.Errorf("message = %+v, want the load gone", m)
 	}
@@ -130,7 +142,7 @@ func TestNextLoadAndReport(t *testing.T) {
 			{"kind":"load","leg":1,"startsAt":%[2]d,"endsAt":%[3]d,"driveFrom":0,"driveTo":0},
 			{"kind":"drive","leg":1,"startsAt":%[3]d,"endsAt":%[4]d,"driveFrom":0,"driveTo":3600000},
 			{"kind":"unload","leg":1,"startsAt":%[4]d,"endsAt":%[5]d,"driveFrom":3600000,"driveTo":3600000}],
-		"reward":123400,"dueAt":%[6]d,"lateBy":0,"penalty":0,"costs":{"fuel":90,"tolls":40,"wages":5600,"upkeep":10}}`,
+		"reward":123400,"dueAt":%[6]d,"lateBy":0,"penalty":0,"costs":{"fuel":90,"tolls":40,"wages":5600,"upkeep":10,"dispatcher":0}}`,
 		arrival, there, loaded, driven, end, start.Add(24*time.Hour).UnixMilli(), legs))
 }
 

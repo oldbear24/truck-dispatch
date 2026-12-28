@@ -346,6 +346,9 @@ func movedText(ctx context.Context, tx pgx.Tx, was game.TruckMove, place string)
 	if was.Next != nil {
 		text += " Its next load is cancelled."
 	}
+	if was.AfterNext != nil {
+		text += " The one after it, too."
+	}
 	return text, nil
 }
 

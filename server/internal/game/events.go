@@ -134,6 +134,24 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 				return err
 			}
 			changed, owner, err = g.payLease(ctx, tx, p)
+		case dispatcherLooks:
+			var p dispatcherPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			err = g.lookAtTrucks(ctx, tx, p)
+		case planTruck:
+			var p planTruckPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			changed, owner, err = g.planTruck(ctx, tx, p.TruckID)
+		case dispatcherWage:
+			var p dispatcherPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			owner, err = g.payDispatcher(ctx, tx, p)
 		default:
 			err = fmt.Errorf("unknown event kind %q", kind)
 		}
@@ -220,10 +238,13 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 	if err := g.recordArrival(ctx, tx, p.TripID); err != nil {
 		return 0, err
 	}
-	if err := g.startNext(ctx, tx, truckID); err != nil {
+	if err := g.startNext(ctx, tx, companyID, truckID); err != nil {
 		return 0, err
 	}
 	if err := sendBack(ctx, tx, truckID, arrived); err != nil {
+		return 0, err
+	}
+	if err := g.askDispatcher(ctx, tx, companyID, truckID); err != nil {
 		return 0, err
 	}
 	return truckID, endTraining(ctx, tx, companyID)
@@ -231,13 +252,13 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 
 // settle books what a finished trip earned and cost.
 func (g *Game) settle(ctx context.Context, tx pgx.Tx, tripID int64) error {
-	var companyID, fuel, tolls, wages, upkeep int64
+	var companyID, fuel, tolls, wages, upkeep, dispatcher int64
 	var reward *int64
 	var arrived time.Time
 	var due *time.Time
-	if err := tx.QueryRow(ctx, `SELECT k.company_id, t.arrives_at, t.fuel, t.tolls, t.wages, t.upkeep, f.reward, f.due_at
+	if err := tx.QueryRow(ctx, `SELECT k.company_id, t.arrives_at, t.fuel, t.tolls, t.wages, t.upkeep, t.dispatcher, f.reward, f.due_at
 		FROM trip t JOIN truck k ON k.id = t.truck_id LEFT JOIN freight f ON f.id = t.freight_id WHERE t.id = $1`, tripID).
-		Scan(&companyID, &arrived, &fuel, &tolls, &wages, &upkeep, &reward, &due); err != nil {
+		Scan(&companyID, &arrived, &fuel, &tolls, &wages, &upkeep, &dispatcher, &reward, &due); err != nil {
 		return err
 	}
 	var paid sim.Money
@@ -250,11 +271,14 @@ func (g *Game) settle(ctx context.Context, tx pgx.Tx, tripID int64) error {
 	if fuel+tolls+wages+upkeep == 0 {
 		return nil // started before version 0.3.0
 	}
-	if paid < sim.Money(fuel+tolls+wages+upkeep) {
+	if paid < sim.Money(fuel+tolls+wages+upkeep+dispatcher) {
 		if err := send(ctx, tx, companyID, story.FirstLoss, arrived); err != nil {
 			return err
 		}
 	}
-	return book(ctx, tx, companyID, arrived, "trip_costs", &tripID, entry{"fuel", sim.Money(-fuel)}, entry{"tolls", sim.Money(-tolls)},
-		entry{"wages", sim.Money(-wages)}, entry{"upkeep", sim.Money(-upkeep)})
+	costs := []entry{{"fuel", sim.Money(-fuel)}, {"tolls", sim.Money(-tolls)}, {"wages", sim.Money(-wages)}, {"upkeep", sim.Money(-upkeep)}}
+	if dispatcher > 0 {
+		costs = append(costs, entry{"dispatcher", sim.Money(-dispatcher)})
+	}
+	return book(ctx, tx, companyID, arrived, "trip_costs", &tripID, costs...)
 }

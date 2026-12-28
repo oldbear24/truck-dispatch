@@ -113,6 +113,8 @@ type TruckMove struct {
 	Place   *string    `json:"place"`
 	Trip    *EndedTrip `json:"trip"` // or what it was on
 	Next    *EndedLoad `json:"next"`
+
+	AfterNext *EndedLoad `json:"afterNext"`
 }
 
 type EndedTrip struct {
@@ -228,7 +230,7 @@ func (g *Game) pullOut(ctx context.Context, tx pgx.Tx, truckID int64) (TruckMove
 		was.Trip = &EndedTrip{ID: tripID, To: w.city, ToPlace: w.place, ArrivesAt: w.since.UnixMilli()}
 		var freightID *int64
 		var costs int64
-		if err := tx.QueryRow(ctx, `UPDATE trip SET state = 'cancelled' WHERE id = $1 RETURNING freight_id, fuel + tolls + wages + upkeep`,
+		if err := tx.QueryRow(ctx, `UPDATE trip SET state = 'cancelled' WHERE id = $1 RETURNING freight_id, fuel + tolls + wages + upkeep + dispatcher`,
 			tripID).Scan(&freightID, &costs); err != nil {
 			return was, err
 		}
@@ -239,14 +241,18 @@ func (g *Game) pullOut(ctx context.Context, tx pgx.Tx, truckID int64) (TruckMove
 			}
 		}
 	}
-	var next *int64
-	if err := tx.QueryRow(ctx, `SELECT (SELECT freight_id FROM booking WHERE truck_id = $1 AND state = 'waiting')`, truckID).Scan(&next); err != nil || next == nil {
+	loads, err := waiting(ctx, tx, truckID)
+	if err != nil {
 		return was, err
 	}
-	if was.Next, err = endedLoad(ctx, tx, *next); err != nil {
-		return was, err
+	for i, load := range []**EndedLoad{&was.Next, &was.AfterNext} {
+		if i < len(loads) {
+			if *load, err = endedLoad(ctx, tx, loads[i].ID); err != nil {
+				return was, err
+			}
+		}
 	}
-	return was, dropNext(ctx, tx, truckID, g.now())
+	return was, dropNext(ctx, tx, truckID, 0, g.now())
 }
 
 func endedLoad(ctx context.Context, tx pgx.Tx, freightID int64) (*EndedLoad, error) {

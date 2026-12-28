@@ -36,6 +36,18 @@ func (w *world) quote(o Order) Quote {
 	return q
 }
 
+// giveBack cancels the first next load of a truck, for the fee that its company
+// can see.
+func (w *world) giveBack(company, truck int64) error {
+	var load NextView
+	if list, err := w.Trucks(w.t.Context(), company, truck); err != nil {
+		return err
+	} else if len(list) == 1 && list[0].Next != nil {
+		load = *list[0].Next
+	}
+	return w.Cancel(w.t.Context(), company, truck, load.FreightID, load.CancelFee)
+}
+
 // arrive moves the clock to the end of our truck's current trip.
 func (w *world) arrive() {
 	w.t.Helper()
@@ -102,11 +114,11 @@ func TestNextLoadGoesAsQuoted(t *testing.T) {
 			}
 			w.book(id, keyB)
 			w.clock.advance(5 * time.Minute) // the preview must not depend on when somebody looks
-			if k := w.truck(); k.Next == nil || k.Trip.ID != first.ID {
+			if k := w.truck(); k.Next == nil || k.AfterNext != nil || k.Trip.ID != first.ID {
 				t.Fatalf("truck = %+v, want the first trip and a next load", k)
 			} else if want := (NextView{FreightID: id, From: "hamburg", To: "kiel", Legs: q.Legs, Cargo: "steel", Tonnes: 24, Meters: q.Meters,
 				Reward: 1_000 * sim.Euro, Income: q.Income, Costs: q.Costs, Profit: q.Profit, DueAt: k.Next.DueAt,
-				DepartsAt: q.DepartsAt, ArrivesAt: q.ArrivesAt}); !reflect.DeepEqual(*k.Next, want) {
+				DepartsAt: q.DepartsAt, ArrivesAt: q.ArrivesAt, Segments: q.Segments, CancelFee: sim.CancelFee}); !reflect.DeepEqual(*k.Next, want) {
 				t.Errorf("next = %+v, want %+v", *k.Next, want)
 			}
 
@@ -265,10 +277,11 @@ func TestLoadsThatCannotBeNext(t *testing.T) {
 	}
 
 	w.book(good, keyB)
-	second := w.offer("hamburg", "berlin", 1_000*sim.Euro, 2*day, 5*day)
-	quote(next(second), ErrNextBooked)
-	book(second, ErrNextBooked)
-	if !w.onMarket(second) || !w.onMarket(fromPrague) {
+	w.book(w.offer("kiel", "berlin", 1_000*sim.Euro, 2*day, 5*day), "00000000-0000-4000-8000-00000000000c")
+	third := w.offer("berlin", "dresden", 1_000*sim.Euro, 2*day, 5*day)
+	quote(next(third), ErrNextBooked)
+	book(third, ErrNextBooked)
+	if !w.onMarket(third) || !w.onMarket(fromPrague) {
 		t.Error("a refused booking must leave the offer on the market")
 	}
 }
@@ -314,7 +327,7 @@ func TestSameKeyDoesNotUndoACancellation(t *testing.T) {
 	w.dispatch(keyA)
 	id := w.offer("hamburg", "kiel", 1_000*sim.Euro, 2*day, 5*day)
 	w.book(id, keyB)
-	if err := w.Cancel(t.Context(), w.ours, 1); err != nil {
+	if err := w.giveBack(w.ours, 1); err != nil {
 		t.Fatal(err)
 	}
 	w.book(id, keyB) // a late repetition
@@ -369,8 +382,8 @@ func TestTwoBookingsForOneTruck(t *testing.T) {
 			t.Errorf("offer %d: booking = %v, on the market = %v", i, err, w.onMarket(ids[i]))
 		}
 	}
-	if booked != 1 {
-		t.Errorf("%d bookings succeeded, want 1", booked)
+	if booked != sim.NextLoads || w.count(`SELECT count(DISTINCT seq) FROM booking WHERE state = 'waiting'`) != sim.NextLoads {
+		t.Errorf("%d bookings succeeded, want %d, one after the other", booked, sim.NextLoads)
 	}
 }
 
@@ -396,7 +409,7 @@ func TestBookingAfterTheArrivalStartsAtOnce(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM trip`); n != 2 || !slices.Equal(changed, []int64{1}) {
 		t.Errorf("%d trips and changes of %v, want 2 trips and one change", n, changed)
 	}
-	if err := w.Cancel(t.Context(), w.ours, 1); !errors.Is(err, ErrNoNext) {
+	if err := w.giveBack(w.ours, 1); !errors.Is(err, ErrNoNext) {
 		t.Errorf("cancelling a started trip: %v, want ErrNoNext", err)
 	}
 	w.arrive()
@@ -413,7 +426,7 @@ func TestOverdueArrival(t *testing.T) {
 	booked := w.clock.now()
 	q := w.quote(next(id))
 	w.book(id, keyB)
-	if err := w.Cancel(t.Context(), w.ours, 1); !errors.Is(err, ErrNoNext) {
+	if err := w.giveBack(w.ours, 1); !errors.Is(err, ErrNoNext) {
 		t.Errorf("cancelling a load that should be on the road: %v, want ErrNoNext", err)
 	}
 	w.clock.advance(time.Minute)
@@ -427,7 +440,7 @@ func TestCancel(t *testing.T) {
 	w := newWorld(t)
 	cancel := func(want error) {
 		t.Helper()
-		if err := w.Cancel(t.Context(), w.ours, 1); !errors.Is(err, want) {
+		if err := w.giveBack(w.ours, 1); !errors.Is(err, want) {
 			t.Errorf("cancel: %v, want %v", err, want)
 		}
 	}
@@ -453,8 +466,8 @@ func TestCancel(t *testing.T) {
 
 	w.arrive()
 	w.wantIn("hamburg") // nothing starts
-	if got := w.count(`SELECT count(*) FROM money_transaction WHERE company_id = 1`); got != 2 {
-		t.Errorf("%d money transactions, want only the capital and the trip: cancelling is free", got)
+	if got := w.count(`SELECT count(*) FROM money_transaction WHERE company_id = 1`); got != 4 {
+		t.Errorf("%d money transactions, want the capital, the trip and the fees for both loads", got)
 	}
 	if err := w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: open}, keyB); err != nil {
 		t.Errorf("a cancelled offer can be taken again: %v", err)
@@ -466,7 +479,7 @@ func TestCancelledOfferExpiresLikeOthers(t *testing.T) {
 	w.dispatch(keyA)
 	id := w.offer("hamburg", "kiel", 1_000*sim.Euro, 5*time.Hour, 5*day)
 	w.book(id, keyB)
-	if err := w.Cancel(t.Context(), w.ours, 1); err != nil {
+	if err := w.giveBack(w.ours, 1); err != nil {
 		t.Fatal(err)
 	}
 	w.clock.advance(6 * time.Hour / 4)
@@ -536,7 +549,7 @@ func TestCancelJustBeforeTheArrival(t *testing.T) {
 	w.book(id, keyB)
 	if err := w.during(func(tx pgx.Tx) error {
 		defer w.clock.advance(time.Millisecond)
-		return w.cancel(t.Context(), tx, w.ours, 1)
+		return w.cancel(t.Context(), tx, w.ours, 1, sim.CancelFee, func(booked) bool { return true })
 	}, w.processDue); err != nil {
 		t.Fatal(err)
 	}
@@ -549,7 +562,7 @@ func TestCancelJustBeforeTheArrival(t *testing.T) {
 func TestCancelDuringTheArrival(t *testing.T) {
 	w := newWorld(t)
 	w.book(w.almostThere(), keyB)
-	if err := w.during(w.lastStage, func() error { return w.Cancel(t.Context(), w.ours, 1) }); !errors.Is(err, ErrNoNext) {
+	if err := w.during(w.lastStage, func() error { return w.giveBack(w.ours, 1) }); !errors.Is(err, ErrNoNext) {
 		t.Errorf("cancel: %v, want ErrNoNext", err)
 	}
 	w.wantTrip("kiel")
@@ -617,7 +630,7 @@ func TestCancelAndArrivalRace(t *testing.T) {
 		}
 		var wg sync.WaitGroup
 		var cancelled error
-		wg.Go(func() { cancelled = w.Cancel(t.Context(), w.ours, 1) })
+		wg.Go(func() { cancelled = w.giveBack(w.ours, 1) })
 		wg.Go(func() {
 			time.Sleep(time.Duration(i/4) * time.Millisecond) // so that each wins sometimes
 			w.clock.advance(time.Millisecond)
@@ -658,7 +671,7 @@ func TestNextLoadIsPrivate(t *testing.T) {
 		t.Errorf("booking for a foreign truck: %v, want ErrNotFound", err)
 	}
 	w.book(id, keyB)
-	if err := w.Cancel(t.Context(), w.rival, 1); !errors.Is(err, ErrNotFound) {
+	if err := w.giveBack(w.rival, 1); !errors.Is(err, ErrNotFound) {
 		t.Errorf("cancelling for a foreign truck: %v, want ErrNotFound", err)
 	}
 	if seen, err := w.Trucks(t.Context(), w.rival); err != nil || len(seen) != 2 || seen[0].Next != nil {
@@ -667,7 +680,7 @@ func TestNextLoadIsPrivate(t *testing.T) {
 	if w.truck().Next == nil {
 		t.Error("the owner must see the next load")
 	}
-	if err := w.Cancel(t.Context(), w.ours, 1); err != nil {
+	if err := w.giveBack(w.ours, 1); err != nil {
 		t.Fatal(err)
 	}
 	if want := [][2]int64{{w.ours, 1}, {w.ours, 1}}; !slices.Equal(told, want) {

@@ -31,7 +31,7 @@ var firstGoals = []struct {
 	{"other_city", `SELECT count(*) FROM trip t JOIN truck k ON k.id = t.truck_id
 		WHERE k.company_id = $1 AND t.state = 'done' AND t.freight_id IS NOT NULL AND t.from_city <> t.to_city`, 1},
 	{"next_load", `SELECT count(*) FROM booking b JOIN truck k ON k.id = b.truck_id
-		WHERE k.company_id = $1 AND b.state = 'started'`, 1},
+		WHERE k.company_id = $1 AND b.state = 'started' AND NOT b.by_dispatcher`, 1},
 	{"cities", `SELECT count(DISTINCT v.city_id) FROM city_visit v JOIN company c ON c.id = v.company_id
 		WHERE v.company_id = $1 AND v.city_id <> c.home_city`, firstCities},
 	{"earnings", `SELECT coalesce(sum(e.amount), 0) FROM money_transaction t JOIN ledger_entry e ON e.transaction_id = t.id AND e.account = 'cash'

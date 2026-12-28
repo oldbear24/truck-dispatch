@@ -361,7 +361,13 @@ func TestMarketIsHidden(t *testing.T) {
 	w.wantSees(w.rival, "hamburg")
 	w.offer("hamburg", "berlin", 900*sim.Euro, 20*day, 25*day)
 	w.book(next, keyB)
-	w.wantSees(w.ours, "hamburg") // not Kiel yet
+	w.wantSees(w.ours, "hamburg", "kiel") // so that a load can follow after that one
+	w.wantSees(w.rival, "hamburg")
+	if err := w.giveBack(w.ours, 1); err != nil {
+		t.Fatal(err)
+	}
+	w.wantSees(w.ours, "hamburg")
+	w.book(next, "00000000-0000-4000-8000-00000000000c")
 	w.arrive()
 	w.wantTrip("kiel")
 	w.wantSees(w.ours, "kiel")
@@ -412,10 +418,11 @@ func TestHiddenOffersLookGone(t *testing.T) {
 		t.Error("the hidden offer must stay on the market")
 	}
 
-	// With a truck in Berlin the company knows the offer, so it gets a hint.
+	// With a truck in Berlin the company knows the offer, so the first truck can
+	// drive there empty.
 	w.anotherTruck("berlin")
-	if err := quoteNext(hidden); !errors.Is(err, ErrFreightElsewhere) {
-		t.Errorf("quote for the wrong truck: %v, want ErrFreightElsewhere", err)
+	if err := quoteNext(hidden); err != nil {
+		t.Errorf("quote for a truck in another city: %v", err)
 	}
 }
 

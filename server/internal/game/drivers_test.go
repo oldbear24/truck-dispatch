@@ -336,7 +336,7 @@ func TestSecretsOfDrivers(t *testing.T) {
 		if trip == 0 {
 			must(t, w.Book(t.Context(), w.ours, 1, w.offer(to, from, 900*sim.Euro, 100*time.Hour, 200*time.Hour), key(50)))
 			hidden("with a next load")
-			must(t, w.Cancel(t.Context(), w.ours, 1))
+			must(t, w.giveBack(w.ours, 1))
 		}
 		w.clock.advance(20 * time.Hour)
 		w.events()

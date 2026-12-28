@@ -43,6 +43,7 @@ type TruckView struct {
 	PlaceID     *string   `json:"placeId"` // both are null while it is on a trip
 	Trip        *TripView `json:"trip"`
 	Next        *NextView `json:"next"` // null when there is none, and for other companies
+	AfterNext   *NextView `json:"afterNext"`
 
 	Model  string         `json:"model"`
 	Look   catalogue.Look `json:"look"`
@@ -62,6 +63,10 @@ type OwnView struct {
 	IsInherited bool       `json:"isInherited"`
 	Value       *sim.Money `json:"value"` // what selling pays now, also for one on the road. Null if it can never be sold.
 	Lease       *LeaseNow  `json:"lease"` // null if it is not leased
+
+	IsPlanned       bool    `json:"isPlanned"`       // by the dispatcher, if there is one
+	PlanPausedUntil *int64  `json:"planPausedUntil"` // the dispatcher does not touch it until then
+	PlanNote        *string `json:"planNote"`        // "noLoad" if none fits the rules, otherwise null
 }
 
 // LeaseNow is a lease that is running.
@@ -92,6 +97,8 @@ type TripView struct {
 	Reward     *sim.Money    `json:"reward"` // null when empty, and for other companies
 	DueAt      *int64        `json:"dueAt"`  // the same
 	Income     *sim.Money    `json:"income"` // the same, after the penalty for a late delivery
+
+	ByDispatcher bool `json:"byDispatcher"` // false for other companies
 }
 
 type SegmentView struct {
@@ -157,7 +164,8 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 	rows, err := g.db.Query(ctx, `
 		SELECT k.id, k.number, k.type, k.name, k.company_id, o.name, k.city_id, k.place_id, t.id, t.from_city, t.to_city, t.departed_at, t.arrives_at,
 			f.cargo, f.tonnes, CASE WHEN k.company_id = $2 THEN f.reward END, CASE WHEN k.company_id = $2 THEN f.due_at END,
-			`+tripLegs+`, `+tripSegments+`, `+nextLoad+`, k.look, d.id, d.name, d.ready_at, `+propertyColumns+`
+			`+tripLegs+`, `+tripSegments+`, `+nextLoads+`, k.look, d.id, d.name, d.ready_at,
+			coalesce(t.by_dispatcher AND k.company_id = $2, false), k.is_planned, k.hands_off_until, k.plan_note, `+propertyColumns+`
 		FROM truck k
 		JOIN company o ON o.id = k.company_id
 		LEFT JOIN trip t ON t.truck_id = k.id AND t.state = 'active'
@@ -183,14 +191,22 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		var driverID *int64
 		var driverName *string
 		var ready *time.Time
+		var byDispatcher bool
+		var own OwnView
+		var handsOff *time.Time
 		var p property
 		if err := p.scanLast(row, &v.ID, &v.Number, &v.Type, &v.Name, &v.CompanyID, &v.CompanyName, &v.CityID, &v.PlaceID, &tripID, &from, &to, &departed, &arrives,
-			&cargo, &tonnes, &reward, &due, &legs, &segments, &nextData, &v.Look, &driverID, &driverName, &ready); err != nil {
+			&cargo, &tonnes, &reward, &due, &legs, &segments, &nextData, &v.Look, &driverID, &driverName, &ready,
+			&byDispatcher, &own.IsPlanned, &handsOff, &own.PlanNote); err != nil {
 			return v, err
 		}
 		v.Model, v.Look = p.model.ID, v.Look.Whole()
 		if v.CompanyID == viewer {
-			v.Own = &OwnView{IsInherited: p.isInherited, Value: g.value(p)}
+			own.IsInherited, own.Value = p.isInherited, g.value(p)
+			if handsOff != nil && handsOff.After(g.now()) {
+				own.PlanPausedUntil = new(handsOff.UnixMilli())
+			}
+			v.Own = &own
 			if l := p.lease; l != nil {
 				v.Own.Lease = &LeaseNow{l.payment, l.days, l.nextAt.UnixMilli(), l.deposit, l.missed}
 			}
@@ -202,7 +218,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			return v, nil
 		}
 		v.Trip = &TripView{ID: *tripID, From: *from, To: *to, Legs: legs, Segments: segments,
-			DepartedAt: departed.UnixMilli(), ArrivesAt: arrives.UnixMilli(), Cargo: cargo, Tonnes: tonnes}
+			DepartedAt: departed.UnixMilli(), ArrivesAt: arrives.UnixMilli(), Cargo: cargo, Tonnes: tonnes, ByDispatcher: byDispatcher}
 		for _, l := range legs {
 			v.Trip.Meters += l.Meters
 		}
@@ -210,8 +226,12 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			v.Trip.Reward, v.Trip.DueAt = new(sim.Money(*reward)), new(due.UnixMilli())
 			v.Trip.Income = new(sim.Payment(sim.Money(*reward), lateness(g.clock, *arrives, *due)))
 		}
-		next, err := g.nextView(nextData)
-		v.Next = next
+		next, err := g.nextViews(nextData)
+		for i, view := range []**NextView{&v.Next, &v.AfterNext} {
+			if i < len(next) {
+				*view = next[i]
+			}
+		}
 		return v, err
 	})
 }

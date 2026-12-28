@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -13,13 +14,15 @@ import (
 
 var (
 	ErrNotOnTrip  = errors.New("the vehicle is not on a trip, send it right away instead")
-	ErrNextBooked = errors.New("the vehicle already has a next load, cancel that one first")
+	ErrNextBooked = errors.New("the vehicle already has two next loads, cancel one first")
 	ErrNoNext     = errors.New("there is no next load to cancel, the vehicle may have started it already")
+	ErrFee        = errors.New("cancelling this load has another price now, load the page again to see it")
 )
 
-// Book reserves freight for a truck that is still on the road. The next trip
-// starts by itself on arrival, or at once if the truck is already there.
-// Repeating a call with the same key changes nothing.
+// Book reserves freight for a truck that is still on the road, after everything
+// that it has to do already. The next trip starts by itself on arrival, or at
+// once if the truck is already there. Repeating a call with the same key changes
+// nothing.
 func (g *Game) Book(ctx context.Context, companyID, truckID, freightID int64, key string) error {
 	o := Order{TruckID: truckID, FreightID: freightID, Next: true}
 	if done, err := alreadyBooked(ctx, g.db, companyID, o, key); done || err != nil {
@@ -56,6 +59,15 @@ func (g *Game) reserve(ctx context.Context, tx pgx.Tx, companyID int64, o Order,
 	if err := g.take(ctx, tx, companyID, p); err != nil {
 		return p, err
 	}
+	if err := g.canAffordLoss(ctx, tx, companyID, p); err != nil {
+		return p, err
+	}
+	return p, g.promise(ctx, tx, o.TruckID, p, &key)
+}
+
+// promise stores a plan with freight that the company has just taken, and starts
+// it if the truck is there. Without a key, it makes one.
+func (g *Game) promise(ctx context.Context, tx pgx.Tx, truckID int64, p plan, key *string) error {
 	state := "waiting"
 	if !p.onTrip {
 		state = "started"
@@ -64,19 +76,19 @@ func (g *Game) reserve(ctx context.Context, tx pgx.Tx, companyID int64, o Order,
 	if len(p.legs) > 1 {
 		approach = &p.legs[0].RoadID
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO booking (idempotency_key, truck_id, freight_id, approach_id, route_id, state, booked_at, rates)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (idempotency_key) DO NOTHING`,
-		key, o.TruckID, p.freight.id, approach, p.legs[len(p.legs)-1].RoadID, state, p.ordered, p.rates)
+	tag, err := tx.Exec(ctx, `INSERT INTO booking (idempotency_key, truck_id, freight_id, approach_id, route_id, state, booked_at, rates, seq, fee, by_dispatcher)
+		VALUES (coalesce($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (idempotency_key) DO NOTHING`,
+		key, truckID, p.freight.id, approach, p.legs[len(p.legs)-1].RoadID, state, p.ordered, p.rates, p.after+1, int64(sim.CancelFee), p.byDispatcher)
 	if err != nil {
-		return p, err
+		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return p, ErrKeyUsed
+		return ErrKeyUsed
 	}
 	if p.onTrip {
-		return p, nil
+		return nil
 	}
-	return p, g.depart(ctx, tx, o.TruckID, p, nil)
+	return g.depart(ctx, tx, truckID, p, nil)
 }
 
 func alreadyBooked(ctx context.Context, q querier, companyID int64, o Order, key string) (bool, error) {
@@ -85,133 +97,222 @@ func alreadyBooked(ctx context.Context, q querier, companyID int64, o Order, key
 		key, o.TruckID, o.FreightID, companyID))
 }
 
-// Cancel gives up a truck's next load. The offer returns to the market if it
-// is still open.
-func (g *Game) Cancel(ctx context.Context, companyID, truckID int64) error {
-	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error { return g.cancel(ctx, tx, companyID, truckID) })
+// Cancel gives up a next load of a truck, and those after it, because they start
+// where it ends. The offers return to the market if they are still open. The
+// player has to know the fee, or nothing happens.
+func (g *Game) Cancel(ctx context.Context, companyID, truckID, freightID int64, fee sim.Money) error {
+	return g.giveUp(ctx, companyID, truckID, fee, func(l booked) bool { return l.ID == freightID })
+}
+
+// CancelAll gives up all next loads of a truck, if that is free. Pages from
+// before version 0.9.0 use it, which do not know the fee.
+func (g *Game) CancelAll(ctx context.Context, companyID, truckID int64) error {
+	return g.giveUp(ctx, companyID, truckID, 0, func(booked) bool { return true })
+}
+
+func (g *Game) giveUp(ctx context.Context, companyID, truckID int64, fee sim.Money, first func(booked) bool) error {
+	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error { return g.cancel(ctx, tx, companyID, truckID, fee, first) })
 	if err == nil {
 		g.OnNextChange(companyID, truckID)
 	}
 	return err
 }
 
-func (g *Game) cancel(ctx context.Context, tx pgx.Tx, companyID, truckID int64) error {
+func (g *Game) cancel(ctx context.Context, tx pgx.Tx, companyID, truckID int64, fee sim.Money, first func(booked) bool) error {
 	w, err := locate(ctx, tx, companyID, truckID)
 	if err != nil {
 		return err
 	}
+	loads, err := waiting(ctx, tx, truckID)
+	if err != nil {
+		return err
+	}
 	now := g.now()
-	// On the planned arrival the next trip has begun, even if the server is
+	from := slices.IndexFunc(loads, first)
+	// On the planned departure the next trip has begun, even if the server is
 	// behind and has yet to record it.
-	if !w.booked || !w.since.After(now) {
+	if from < 0 || !g.follow(w, loads)[from].departs.After(now) {
 		return ErrNoNext
 	}
-	return dropNext(ctx, tx, truckID, now)
+	if feeOf(loads[from:]) != fee {
+		return ErrFee
+	}
+	if err := dropNext(ctx, tx, truckID, from, now); err != nil {
+		return err
+	}
+	if fee > 0 {
+		if err := bookVehicle(ctx, tx, companyID, now, "cancel_fee", &truckID, nil, entry{"cancel_fees", -fee}); err != nil {
+			return err
+		}
+	}
+	// The player probably has another plan, so the dispatcher does not book the
+	// next one at once.
+	_, err = tx.Exec(ctx, `UPDATE truck SET hands_off_until = $2 WHERE id = $1 AND is_planned`, truckID, now.Add(g.clock.Real(sim.HandsOff)))
+	return err
 }
 
-// dropNext cancels the booking of a truck that is locked and has one.
-func dropNext(ctx context.Context, tx pgx.Tx, truckID int64, now time.Time) error {
-	var freightID int64
-	if err := tx.QueryRow(ctx, `UPDATE booking SET state = 'cancelled' WHERE truck_id = $1 AND state = 'waiting' RETURNING freight_id`,
-		truckID).Scan(&freightID); err != nil {
+func feeOf(loads []booked) (sum sim.Money) {
+	for _, l := range loads {
+		sum += l.Fee
+	}
+	return sum
+}
+
+// dropNext cancels the next loads of a truck that is locked, all but the first
+// few.
+func dropNext(ctx context.Context, tx pgx.Tx, truckID int64, keep int, now time.Time) error {
+	rows, err := tx.Query(ctx, `UPDATE booking SET state = 'cancelled' WHERE truck_id = $1 AND state = 'waiting' AND seq > $2 RETURNING freight_id`, truckID, keep)
+	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE freight SET company_id = NULL WHERE id = $1`, freightID); err != nil {
+	loads, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `DELETE FROM freight WHERE id = $1 AND expires_at <= $2`, freightID, now)
+	if _, err := tx.Exec(ctx, `UPDATE freight SET company_id = NULL WHERE id = ANY ($1)`, loads); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `DELETE FROM freight WHERE id = ANY ($1) AND expires_at <= $2`, loads, now)
 	return err
+}
+
+// booked is a next load as the database has it. It is only what was agreed: the
+// plan and the costs are worked out again whenever somebody asks, because the
+// arrival before it can still change.
+type booked struct {
+	ID           int64     `json:"id"` // of the freight
+	From         string    `json:"from"`
+	To           string    `json:"to"`
+	FromPlace    string    `json:"fromPlace"`
+	ToPlace      string    `json:"toPlace"`
+	Cargo        string    `json:"cargo"`
+	Tonnes       float64   `json:"tonnes"`
+	Reward       sim.Money `json:"reward"`
+	Due          time.Time `json:"due"`
+	HandlingMs   int64     `json:"handlingMs"`
+	Legs         []leg     `json:"legs"`
+	Booked       time.Time `json:"booked"`
+	Rates        sim.Rates `json:"rates"`
+	Fee          sim.Money `json:"fee"`
+	ByDispatcher bool      `json:"byDispatcher"`
+}
+
+// bookedLegs is a subquery for the roads of booking b. The way to the load is
+// first.
+const bookedLegs = `(SELECT json_agg(` + legJSON + `r.id = b.route_id) ORDER BY r.id = b.route_id)
+	FROM route_cache r WHERE r.id IN (b.approach_id, b.route_id))`
+
+// bookedLoads is a subquery for the next loads of truck k in their order, or
+// null.
+const bookedLoads = `(SELECT json_agg(json_build_object(
+		'id', nf.id, 'from', nf.from_city, 'to', nf.to_city, 'fromPlace', nf.from_place, 'toPlace', nf.to_place, 'cargo', nf.cargo, 'tonnes', nf.tonnes,
+		'reward', nf.reward, 'due', nf.due_at, 'handlingMs', nf.handling_ms, 'legs', ` + bookedLegs + `,
+		'booked', b.booked_at, 'rates', b.rates, 'fee', b.fee, 'byDispatcher', b.by_dispatcher) ORDER BY b.seq)
+	FROM booking b JOIN freight nf ON nf.id = b.freight_id WHERE b.truck_id = k.id AND b.state = 'waiting')`
+
+// waiting reads the next loads of a truck that is locked.
+func waiting(ctx context.Context, tx pgx.Tx, truckID int64) (loads []booked, err error) {
+	err = tx.QueryRow(ctx, `SELECT `+bookedLoads+` FROM truck k WHERE k.id = $1`, truckID).Scan(&loads)
+	return loads, err
+}
+
+// follow works out all next trips of a truck, one after the other, in the same
+// way as startNext will. The first one starts at the whereabouts.
+func (g *Game) follow(w whereabouts, loads []booked) []plan {
+	plans := make([]plan, len(loads))
+	for i, l := range loads {
+		f := &freightOrder{id: l.ID, vehicle: w.vehicle.ID, handling: time.Duration(l.HandlingMs) * time.Millisecond,
+			from: l.From, to: l.To, fromPlace: l.FromPlace, toPlace: l.ToPlace, reward: l.Reward, dueAt: l.Due}
+		plans[i] = g.workOut(plan{from: l.From, to: l.To, start: w.place, legs: l.Legs, freight: f, rates: &l.Rates, byDispatcher: l.ByDispatcher, after: i}, w, l.Booked)
+		w = w.then(plans[i], g.clock)
+	}
+	return plans
+}
+
+// then says where a truck is after one more trip with freight.
+func (w whereabouts) then(p plan, c sim.Clock) whereabouts {
+	w.city, w.place, w.since, w.hours = p.freight.to, p.freight.toPlace, p.arrives(c), p.hoursAfter
+	return w
 }
 
 // startNext sends a truck that has just arrived on to its next load, if it has
 // one. The caller has locked the truck, so nobody can cancel at the same time.
-func (g *Game) startNext(ctx context.Context, tx pgx.Tx, truckID int64) error {
-	var f freightOrder
-	var legs []leg
-	var w whereabouts
-	var model string
-	var booked time.Time
-	var rates sim.Rates
-	var reward, handling int64
-	err := tx.QueryRow(ctx, `UPDATE booking b SET state = 'started' FROM truck k, driver d, freight f
-		WHERE b.truck_id = $1 AND b.state = 'waiting' AND k.id = b.truck_id AND d.id = k.driver_id AND f.id = b.freight_id
-		RETURNING b.booked_at, b.rates, k.model, d.id, `+driverRules+`, d.hours, d.hours_at, f.id, f.from_city, f.to_city, f.from_place, f.to_place, f.reward, f.due_at, f.handling_ms, `+bookedLegs, truckID).
-		Scan(&booked, &rates, &model, &w.driverID, &w.crew.Driver.Wage, &w.crew.Driver.Traits, &w.hours, &w.since, &f.id, &f.from, &f.to, &f.fromPlace, &f.toPlace, &reward, &f.dueAt, &handling, &legs)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	} else if err != nil {
+func (g *Game) startNext(ctx context.Context, tx pgx.Tx, companyID, truckID int64) error {
+	loads, err := waiting(ctx, tx, truckID)
+	if err != nil || len(loads) == 0 {
 		return err
 	}
-	w.crew.Model = sim.ModelByID(model)
-	w.vehicle = w.crew.Model.Type
-	f.reward, f.handling = sim.Money(reward), time.Duration(handling)*time.Millisecond
-	return g.depart(ctx, tx, truckID, g.workOut(plan{from: f.from, to: f.to, legs: legs, freight: &f, rates: &rates}, w, booked), nil)
+	w, err := locate(ctx, tx, companyID, truckID)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE booking SET state = 'started' WHERE truck_id = $1 AND state = 'waiting' AND seq = 1`, truckID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE booking SET seq = seq - 1 WHERE truck_id = $1 AND state = 'waiting'`, truckID); err != nil {
+		return err
+	}
+	return g.depart(ctx, tx, truckID, g.follow(w, loads[:1])[0], nil)
 }
 
-// NextView is a truck's next load, as it looks from now.
+// NextView is a next load of a truck, as it looks from now.
 type NextView struct {
-	FreightID int64         `json:"freightId"`
-	From      string        `json:"from"`
-	To        string        `json:"to"`
-	Legs      []LegView     `json:"legs"`
-	Cargo     string        `json:"cargo"`
-	Tonnes    float64       `json:"tonnes"`
-	Meters    int64         `json:"meters"` // of all legs
-	Reward    sim.Money     `json:"reward"`
-	Income    sim.Money     `json:"income"` // after the penalty for a late delivery
-	Costs     sim.TripCosts `json:"costs"`
-	Profit    sim.Money     `json:"profit"`
-	DueAt     int64         `json:"dueAt"`
-	DepartsAt int64         `json:"departsAt"`
-	ArrivesAt int64         `json:"arrivesAt"`
+	FreightID    int64         `json:"freightId"`
+	From         string        `json:"from"`
+	To           string        `json:"to"`
+	Legs         []LegView     `json:"legs"`
+	Segments     []SegmentView `json:"segments"`
+	Cargo        string        `json:"cargo"`
+	Tonnes       float64       `json:"tonnes"`
+	Meters       int64         `json:"meters"` // of all legs
+	Reward       sim.Money     `json:"reward"`
+	Income       sim.Money     `json:"income"` // after the penalty for a late delivery
+	Costs        sim.TripCosts `json:"costs"`
+	Profit       sim.Money     `json:"profit"`
+	DueAt        int64         `json:"dueAt"`
+	DepartsAt    int64         `json:"departsAt"`
+	ArrivesAt    int64         `json:"arrivesAt"`
+	ByDispatcher bool          `json:"byDispatcher"`
+	CancelFee    sim.Money     `json:"cancelFee"` // together with the loads after it, which go too
 }
 
-// bookedLegs is a subquery for the roads of booking b. The short drive is first.
-const bookedLegs = `(SELECT json_agg(` + legJSON + `r.id = b.route_id) ORDER BY r.id = b.route_id)
-	FROM route_cache r WHERE r.id IN (b.approach_id, b.route_id))`
-
-// nextLoad is a subquery for the next load of truck k with driver d on trip t,
+// nextLoads is a subquery for the next loads of truck k with driver d on trip t,
 // which only the company in $2 may see. It has the secret of the driver, so it
 // never leaves the server like this.
-const nextLoad = `(SELECT json_build_object(
-		'freightId', nf.id, 'from', nf.from_city, 'to', nf.to_city, 'cargo', nf.cargo, 'tonnes', nf.tonnes,
-		'reward', nf.reward, 'due', nf.due_at, 'handlingMs', nf.handling_ms, 'legs', ` + bookedLegs + `,
-		'booked', b.booked_at, 'rates', b.rates, 'model', k.model, 'wage', d.wage, 'traits', array_remove(d.traits || d.hidden, NULL),
+const nextLoads = `(SELECT json_build_object('loads', x.loads, 'model', k.model, 'wage', d.wage, 'traits', array_remove(d.traits || d.hidden, NULL),
 		'arrival', t.arrives_at, 'hours', t.hours_after)
-	FROM booking b JOIN freight nf ON nf.id = b.freight_id
-	WHERE b.truck_id = k.id AND b.state = 'waiting' AND k.company_id = $2)`
+	FROM (SELECT ` + bookedLoads + ` AS loads) x WHERE x.loads IS NOT NULL AND k.company_id = $2)`
 
-// nextView works out the next trip in the same way as startNext will.
-func (g *Game) nextView(data []byte) (*NextView, error) {
+func (g *Game) nextViews(data []byte) ([]*NextView, error) {
 	if data == nil {
 		return nil, nil
 	}
 	var in struct {
-		NextView
-		Legs       []leg           `json:"legs"`
-		Due        time.Time       `json:"due"`
-		HandlingMs int64           `json:"handlingMs"`
-		Booked     time.Time       `json:"booked"`
-		Rates      sim.Rates       `json:"rates"`
-		Model      string          `json:"model"`
-		Wage       int             `json:"wage"`
-		Traits     []string        `json:"traits"`
-		Arrival    time.Time       `json:"arrival"`
-		Hours      sim.DriverHours `json:"hours"`
+		Loads   []booked        `json:"loads"`
+		Model   string          `json:"model"`
+		Wage    int             `json:"wage"`
+		Traits  []string        `json:"traits"`
+		Arrival time.Time       `json:"arrival"`
+		Hours   sim.DriverHours `json:"hours"`
 	}
 	if err := json.Unmarshal(data, &in); err != nil {
 		return nil, err
 	}
-	v := in.NextView
-	f := &freightOrder{reward: v.Reward, dueAt: in.Due, handling: time.Duration(in.HandlingMs) * time.Millisecond}
 	model := sim.ModelByID(in.Model)
 	w := whereabouts{vehicle: model.Type, crew: sim.Crew{Model: model, Driver: sim.Driver{Wage: in.Wage, Traits: in.Traits}}, since: in.Arrival, hours: in.Hours}
-	p := g.workOut(plan{legs: in.Legs, freight: f, rates: &in.Rates}, w, in.Booked)
-	for _, l := range p.legs {
-		v.Legs = append(v.Legs, l.LegView)
+	views := make([]*NextView, len(in.Loads))
+	for i, p := range g.follow(w, in.Loads) {
+		l := in.Loads[i]
+		v := &NextView{FreightID: l.ID, From: l.From, To: l.To, Cargo: l.Cargo, Tonnes: l.Tonnes, Reward: l.Reward, DueAt: l.Due.UnixMilli(),
+			Meters: p.meters(), Income: p.income(g.clock), Costs: p.costs, Profit: p.profit(g.clock), DepartsAt: p.departs.UnixMilli(), ArrivesAt: p.arrives(g.clock).UnixMilli(),
+			ByDispatcher: l.ByDispatcher, CancelFee: feeOf(in.Loads[i:])}
+		for _, leg := range p.legs {
+			v.Legs = append(v.Legs, leg.LegView)
+		}
+		for _, s := range p.segments {
+			v.Segments = append(v.Segments, g.segmentView(p.departs, s))
+		}
+		views[i] = v
 	}
-	v.Meters, v.Income, v.Costs = p.meters(), p.income(g.clock), p.costs
-	v.Profit = v.Income - v.Costs.Total()
-	v.DueAt, v.DepartsAt, v.ArrivesAt = in.Due.UnixMilli(), p.departs.UnixMilli(), p.arrives(g.clock).UnixMilli()
-	return &v, nil
+	return views, nil
 }

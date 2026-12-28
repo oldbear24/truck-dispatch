@@ -13,7 +13,7 @@ import (
 
 var (
 	ErrFreightGone      = errors.New("this freight is no longer available")
-	ErrFreightElsewhere = errors.New("this freight waits in another city")
+	ErrFreightElsewhere = errors.New("this freight waits in another city, and vans cannot drive there empty first")
 	ErrNoMoney          = errors.New("not enough money for an empty trip, take a paid one instead")
 )
 
@@ -36,13 +36,17 @@ type freightOrder struct {
 }
 
 // inSight is a condition for freight that the company in $1 may know about: a
-// truck of its own stands in the city or is on its way there. The next load of
-// a truck does not count before that trip has started. Nobody sees the training
-// trip of another company.
+// truck of its own stands in the city, is on its way there or will come with one
+// of its next loads. Giving a next load back costs a fee, so nobody books one
+// only to look, see sim.CancelFee. Nobody sees the training trip of another
+// company.
 const inSight = `(training_for IS NULL OR training_for = $1) AND from_city IN (
 	SELECT k.city_id FROM truck k WHERE k.company_id = $1
 	UNION ALL
 	SELECT t.to_city FROM truck k JOIN trip t ON t.truck_id = k.id AND t.state = 'active'
+	WHERE k.company_id = $1
+	UNION ALL
+	SELECT nf.to_city FROM truck k JOIN booking b ON b.truck_id = k.id AND b.state = 'waiting' JOIN freight nf ON nf.id = b.freight_id
 	WHERE k.company_id = $1)`
 
 // openFreight reads an offer that can still be taken. One that the company

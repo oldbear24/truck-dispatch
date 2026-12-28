@@ -63,7 +63,8 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/films/{season}", s.signedIn(s.film))
 	mux.HandleFunc("POST /api/trips", s.signedIn(s.dispatch))
 	mux.HandleFunc("POST /api/bookings", s.signedIn(s.book))
-	mux.HandleFunc("DELETE /api/bookings/{truckId}", s.signedIn(s.cancelBooking))
+	mux.HandleFunc("POST /api/bookings/cancel", s.signedIn(s.cancelBooking))
+	mux.HandleFunc("DELETE /api/bookings/{truckId}", s.signedIn(s.cancelBookings)) // from before version 0.9.0
 	mux.HandleFunc("GET /api/market", s.signedIn(s.market))
 	mux.HandleFunc("GET /api/outside", s.signedIn(s.outside))
 	mux.HandleFunc("GET /api/notebook", s.signedIn(s.notebook))
@@ -76,6 +77,7 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/here", s.signedIn(s.here))
 	mux.HandleFunc("DELETE /api/away/{until}", s.signedIn(s.putAway))
 	s.addFleet(mux)
+	s.addDispatcher(mux)
 	s.addPush(mux, g)
 	// Also without the slash, where the redirect would show that there is a panel.
 	mux.Handle("/api/admin", s.adminSite())
@@ -192,8 +194,19 @@ func (s *server) book(w http.ResponseWriter, r *http.Request, me account.Me) {
 }
 
 func (s *server) cancelBooking(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		TruckID   int64     `json:"truckId"`
+		FreightID int64     `json:"freightId"`
+		Fee       sim.Money `json:"fee"` // that the player has seen
+	}
+	if read(w, r, &in) {
+		reply(w, r, struct{}{}, s.game.Cancel(r.Context(), me.Company.ID, in.TruckID, in.FreightID, in.Fee))
+	}
+}
+
+func (s *server) cancelBookings(w http.ResponseWriter, r *http.Request, me account.Me) {
 	if id, ok := pathID(w, r, "truckId"); ok {
-		reply(w, r, struct{}{}, s.game.Cancel(r.Context(), me.Company.ID, id))
+		reply(w, r, struct{}{}, s.game.CancelAll(r.Context(), me.Company.ID, id))
 	}
 }
 
@@ -325,6 +338,9 @@ var statusOf = []struct {
 	{game.ErrNotOnTrip, http.StatusConflict},
 	{game.ErrNextBooked, http.StatusConflict},
 	{game.ErrNoNext, http.StatusConflict},
+	{game.ErrFee, http.StatusConflict},
+	{game.ErrHasDispatcher, http.StatusConflict},
+	{game.ErrNoDispatcher, http.StatusConflict},
 	{game.ErrTooExpensive, http.StatusConflict},
 	{game.ErrInherited, http.StatusConflict},
 	{game.ErrLeased, http.StatusConflict},

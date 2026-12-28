@@ -443,7 +443,7 @@ func TestOldBookingCanBeCancelled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := g.Cancel(ctx, 1, 1); err != nil {
+	if err := g.CancelAll(ctx, 1, 1); err != nil { // as before, and still free
 		t.Fatal(err)
 	}
 	now = now.Add(30 * time.Minute)

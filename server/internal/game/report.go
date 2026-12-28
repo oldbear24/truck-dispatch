@@ -93,7 +93,7 @@ func (g *Game) scanReport(row pgx.Row) (TripReport, error) {
 	}
 	r.DepartedAt, r.ArrivedAt = departed.UnixMilli(), arrived.UnixMilli()
 	r.Income = money["freight"]
-	r.Costs = sim.TripCosts{Fuel: -money["fuel"], Tolls: -money["tolls"], Wages: -money["wages"], Upkeep: -money["upkeep"]}
+	r.Costs = sim.TripCosts{Fuel: -money["fuel"], Tolls: -money["tolls"], Wages: -money["wages"], Upkeep: -money["upkeep"], Dispatcher: -money["dispatcher"]}
 	r.Profit = r.Income - r.Costs.Total()
 	if reward != nil {
 		r.Reward, r.DueAt = new(sim.Money(*reward)), new(due.UnixMilli())

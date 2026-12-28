@@ -1,0 +1,432 @@
+package game
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+	"github.com/oldbear24/truck-dispatch/server/internal/story"
+)
+
+var (
+	ErrHasDispatcher = errors.New("you already have a dispatcher")
+	ErrNoDispatcher  = errors.New("nobody works as your dispatcher")
+)
+
+const (
+	dispatcherLooks = "dispatcher_looks" // at all trucks, in every game hour
+	planTruck       = "plan_truck"
+	dispatcherWage  = "dispatcher_wage"
+
+	lookInterval = time.Hour // game time
+	askAgain     = 24 * time.Hour
+
+	noLoad = "noLoad" // see OwnView.PlanNote
+)
+
+// dispatcherPayload names a dispatcher by the time of hiring, so that nothing
+// goes on for somebody who has left, also if there is a new one already.
+type dispatcherPayload struct {
+	CompanyID int64 `json:"companyId"`
+	HiredAt   int64 `json:"hiredAt"`
+}
+
+type planTruckPayload struct {
+	TruckID int64 `json:"truckId"`
+}
+
+// lastSeen is a subquery for when the player of company d.company_id had the game
+// open, or null.
+const lastSeen = `(SELECT max(p.seen_at) FROM presence p JOIN account a ON a.id = p.account_id WHERE a.company_id = d.company_id)`
+
+// works is a condition for a dispatcher d who plans trucks now. $1 is the time
+// since when somebody must have seen the player.
+const works = `d.left_at IS NULL AND NOT d.is_unpaid AND greatest(d.hired_at, ` + lastSeen + `) > $1`
+
+func (g *Game) seenSince() time.Time { return g.now().Add(-sim.DispatcherWaits) }
+
+// DispatcherView is all about the dispatcher of a company, or about hiring one.
+type DispatcherView struct {
+	Person  *DispatcherPerson  `json:"person"` // null if there is none
+	Rules   sim.DispatchRules  `json:"rules"`  // also those that the next one will get
+	Limits  map[string][]int64 `json:"limits"`
+	Terms   DispatcherTerms    `json:"terms"`
+	CanHire bool               `json:"canHire"`
+	Why     *string            `json:"why"` // null if it is possible
+}
+
+type DispatcherPerson struct {
+	Name      string `json:"name"`
+	Age       int    `json:"age"`
+	Face      int    `json:"face"`
+	HiredAt   int64  `json:"hiredAt"`
+	NextPayAt int64  `json:"nextPayAt"`
+	State     string `json:"state"` // "works", "unpaid" or "waits" for the player, who was away for long
+}
+
+type DispatcherTerms struct {
+	Wage      sim.Money `json:"wage"`
+	EveryDays int       `json:"everyDays"` // game days
+	PerLoad   sim.Money `json:"perLoad"`
+}
+
+// Dispatcher returns who plans the trucks of a company, and by which rules.
+func (g *Game) Dispatcher(ctx context.Context, companyID int64) (DispatcherView, error) {
+	v := DispatcherView{
+		Rules:  sim.UsualRules,
+		Limits: map[string][]int64{"minPerKm": {0, int64(sim.HighestMinPerKm)}, "maxEmptyKm": {0, sim.HighestMaxEmptyKm}},
+		Terms:  DispatcherTerms{sim.DispatcherWage, sim.DispatcherWageDays, sim.DispatcherPerLoad},
+	}
+	var p DispatcherPerson
+	var hired, next time.Time
+	var isHere bool
+	err := g.db.QueryRow(ctx, `SELECT d.name, d.age, d.face, d.hired_at, d.next_at, d.left_at IS NULL, d.min_per_km, d.max_empty_km,
+			CASE WHEN `+works+` THEN 'works' WHEN d.is_unpaid THEN 'unpaid' ELSE 'waits' END
+		FROM dispatcher d WHERE d.company_id = $2`, g.seenSince(), companyID).
+		Scan(&p.Name, &p.Age, &p.Face, &hired, &next, &isHere, &v.Rules.MinPerKm, &v.Rules.MaxEmptyKm, &p.State)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return v, err
+	}
+	if isHere {
+		p.HiredAt, p.NextPayAt = hired.UnixMilli(), next.UnixMilli()
+		v.Person, v.Why = &p, new(ErrHasDispatcher.Error())
+		return v, nil
+	}
+	cash, err := g.Balance(ctx, companyID)
+	if v.CanHire = cash >= sim.DispatcherWage; !v.CanHire {
+		v.Why = new(ErrTooExpensive.Error())
+	}
+	return v, err
+}
+
+// HireDispatcher finds somebody who starts at once and gets the first wage. The
+// player says which trucks to plan.
+func (g *Game) HireDispatcher(ctx context.Context, companyID int64, key string) error {
+	_, err := g.once(ctx, companyID, key, map[string]any{"do": "hire dispatcher"}, func(tx pgx.Tx) (int64, error) {
+		var isHere bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM dispatcher WHERE company_id = $1 AND left_at IS NULL)`, companyID).Scan(&isHere); err != nil {
+			return 0, err
+		}
+		if isHere {
+			return 0, ErrHasDispatcher
+		}
+		if err := g.spend(ctx, tx, companyID, "dispatcher", nil, entry{"dispatcher", -sim.DispatcherWage}); err != nil {
+			return 0, err
+		}
+		rows, err := tx.Query(ctx, `SELECT name FROM driver WHERE company_id = $1 AND left_at IS NULL UNION SELECT name FROM dispatcher WHERE company_id = $1`, companyID)
+		if err != nil {
+			return 0, err
+		}
+		taken, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return 0, err
+		}
+		name, face := story.NewPerson(g.rng, taken)
+		now := g.now()
+		next := g.nextPayment(now, sim.DispatcherWageDays)
+		if _, err := tx.Exec(ctx, `INSERT INTO dispatcher (company_id, name, age, face, hired_at, next_at, min_per_km, max_empty_km)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+			ON CONFLICT (company_id) DO UPDATE SET name = excluded.name, age = excluded.age, face = excluded.face, hired_at = excluded.hired_at,
+				next_at = excluded.next_at, left_at = NULL, is_unpaid = false`,
+			companyID, name, 25+g.rng.IntN(35), face, now, next, int64(sim.UsualRules.MinPerKm), sim.UsualRules.MaxEmptyKm); err != nil {
+			return 0, err
+		}
+		p := dispatcherPayload{companyID, now.UnixMilli()}
+		if err := schedule(ctx, tx, next, dispatcherWage, p); err != nil {
+			return 0, err
+		}
+		return 0, schedule(ctx, tx, now, dispatcherLooks, p)
+	})
+	if err == nil {
+		g.OnNextChange(companyID, 0) // the balance
+		g.wakeWorker()
+	}
+	return err
+}
+
+// DismissDispatcher ends the work of the dispatcher. What is booked stays.
+func (g *Game) DismissDispatcher(ctx context.Context, companyID int64, key string) error {
+	var changed []int64
+	_, err := g.once(ctx, companyID, key, map[string]any{"do": "dismiss dispatcher"}, func(tx pgx.Tx) (int64, error) {
+		tag, err := tx.Exec(ctx, `UPDATE dispatcher SET left_at = $2 WHERE company_id = $1 AND left_at IS NULL`, companyID, g.now())
+		if err != nil {
+			return 0, err
+		}
+		if tag.RowsAffected() == 0 {
+			return 0, ErrNoDispatcher
+		}
+		rows, err := tx.Query(ctx, `UPDATE truck SET is_planned = false, hands_off_until = NULL, plan_note = NULL WHERE company_id = $1 AND is_planned RETURNING id`, companyID)
+		if err != nil {
+			return 0, err
+		}
+		changed, err = pgx.CollectRows(rows, pgx.RowTo[int64])
+		return 0, err
+	})
+	if err == nil {
+		for _, id := range changed {
+			g.OnNextChange(companyID, id)
+		}
+	}
+	return err
+}
+
+// SetDispatchRules changes how the dispatcher chooses. What is booked stays.
+func (g *Game) SetDispatchRules(ctx context.Context, companyID int64, r sim.DispatchRules) error {
+	switch {
+	case r.MinPerKm < 0 || r.MinPerKm > sim.HighestMinPerKm:
+		return Invalid(fmt.Sprintf("the lowest pay per km goes from 0 to %d.%02d EUR", sim.HighestMinPerKm/sim.Euro, sim.HighestMinPerKm%sim.Euro))
+	case r.MaxEmptyKm < 0 || r.MaxEmptyKm > sim.HighestMaxEmptyKm:
+		return Invalid(fmt.Sprintf("the longest empty drive goes from 0 to %d km", sim.HighestMaxEmptyKm))
+	}
+	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
+		if err := lockFleet(ctx, tx, companyID); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE dispatcher SET min_per_km = $2, max_empty_km = $3 WHERE company_id = $1 AND left_at IS NULL`, companyID, int64(r.MinPerKm), r.MaxEmptyKm)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrNoDispatcher
+		}
+		return g.askAboutTrucks(ctx, tx, companyID)
+	})
+	if err == nil {
+		g.wakeWorker()
+	}
+	return err
+}
+
+// SetPlanned decides whether the dispatcher plans a truck. Saying so again
+// changes nothing, except that a pause ends.
+func (g *Game) SetPlanned(ctx context.Context, companyID, truckID int64, isPlanned bool) error {
+	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
+		if err := lockFleet(ctx, tx, companyID); err != nil {
+			return err
+		}
+		w, err := locate(ctx, tx, companyID, truckID)
+		if err != nil {
+			return err
+		}
+		if isPlanned && w.vehicle.ID != sim.Truck.ID {
+			return Invalid("the dispatcher plans only trucks, no vans")
+		}
+		var isHere bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM dispatcher WHERE company_id = $1 AND left_at IS NULL)`, companyID).Scan(&isHere); err != nil {
+			return err
+		}
+		if isPlanned && !isHere {
+			return ErrNoDispatcher
+		}
+		if _, err := tx.Exec(ctx, `UPDATE truck SET is_planned = $2, hands_off_until = NULL, plan_note = NULL WHERE id = $1`, truckID, isPlanned); err != nil {
+			return err
+		}
+		return g.askDispatcher(ctx, tx, companyID, truckID)
+	})
+	if err == nil {
+		g.OnNextChange(companyID, truckID)
+		g.wakeWorker()
+	}
+	return err
+}
+
+// askDispatcher lets the dispatcher look at a truck soon, if it is one of theirs.
+func (g *Game) askDispatcher(ctx context.Context, tx pgx.Tx, companyID, truckID int64) error {
+	return g.askAbout(ctx, tx, companyID, &truckID)
+}
+
+func (g *Game) askAboutTrucks(ctx context.Context, tx pgx.Tx, companyID int64) error {
+	return g.askAbout(ctx, tx, companyID, nil)
+}
+
+// askAbout makes an event for each truck that needs a next load, so that each
+// one has a transaction of its own.
+func (g *Game) askAbout(ctx context.Context, tx pgx.Tx, companyID int64, only *int64) error {
+	now := g.now()
+	rows, err := tx.Query(ctx, `SELECT k.id FROM truck k JOIN dispatcher d ON d.company_id = k.company_id
+		WHERE `+works+` AND k.company_id = $2 AND ($3::bigint IS NULL OR k.id = $3) AND k.is_planned AND k.gone_at IS NULL AND k.driver_id IS NOT NULL
+			AND (k.hands_off_until IS NULL OR k.hands_off_until <= $4)
+			AND NOT EXISTS (SELECT FROM booking b WHERE b.truck_id = k.id AND b.state = 'waiting') ORDER BY k.id`, g.seenSince(), companyID, only, now)
+	if err != nil {
+		return err
+	}
+	trucks, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return err
+	}
+	for _, id := range trucks {
+		if err := schedule(ctx, tx, now, planTruck, planTruckPayload{id}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// isStill reports whether the dispatcher of an event works for the company, and
+// locks the row.
+func isStill(ctx context.Context, tx pgx.Tx, p dispatcherPayload) (bool, error) {
+	var id int64
+	err := tx.QueryRow(ctx, `SELECT company_id FROM dispatcher WHERE company_id = $1 AND hired_at = $2 AND left_at IS NULL FOR UPDATE`,
+		p.CompanyID, time.UnixMilli(p.HiredAt)).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// lookAtTrucks finds trucks without a next load in every game hour, because new
+// offers may fit the rules by now.
+func (g *Game) lookAtTrucks(ctx context.Context, tx pgx.Tx, p dispatcherPayload) error {
+	if is, err := isStill(ctx, tx, p); err != nil || !is {
+		return err
+	}
+	if err := g.askAboutTrucks(ctx, tx, p.CompanyID); err != nil {
+		return err
+	}
+	return schedule(ctx, tx, g.now().Add(g.clock.Real(lookInterval)), dispatcherLooks, p)
+}
+
+// payDispatcher pays the wage. If the company does not have the money, the
+// dispatcher stops working and asks again every game day, so there are no debts.
+// It costs nothing while they wait for a player who is away.
+func (g *Game) payDispatcher(ctx context.Context, tx pgx.Tx, p dispatcherPayload) (owner int64, err error) {
+	if err := lockFleet(ctx, tx, p.CompanyID); err != nil {
+		return 0, err
+	}
+	if is, err := isStill(ctx, tx, p); err != nil || !is {
+		return 0, err
+	}
+	var at time.Time
+	var isWaiting, wasUnpaid bool
+	if err := tx.QueryRow(ctx, `SELECT d.next_at, NOT (greatest(d.hired_at, `+lastSeen+`) > $1), d.is_unpaid FROM dispatcher d WHERE d.company_id = $2`,
+		g.seenSince(), p.CompanyID).Scan(&at, &isWaiting, &wasUnpaid); err != nil {
+		return 0, err
+	}
+	cash, err := balance(ctx, tx, p.CompanyID)
+	if err != nil {
+		return 0, err
+	}
+	isUnpaid := !isWaiting && cash-sim.DispatcherWage < -sim.Overdraft
+	next := g.nextPayment(at, sim.DispatcherWageDays)
+	switch {
+	case isWaiting:
+		next = at.Add(g.clock.Real(askAgain)).Truncate(time.Millisecond)
+	case isUnpaid:
+		next = at.Add(g.clock.Real(askAgain)).Truncate(time.Millisecond)
+		if !wasUnpaid {
+			if err := g.Tell(ctx, tx, p.CompanyID, "Your dispatcher did not get the wage of "+euros(sim.DispatcherWage)+", because the account is too far below zero. Until it can be paid, you plan all trucks yourself."); err != nil {
+				return 0, err
+			}
+		}
+	default:
+		if err := bookVehicle(ctx, tx, p.CompanyID, at, "dispatcher", nil, nil, entry{"dispatcher", -sim.DispatcherWage}); err != nil {
+			return 0, err
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE dispatcher SET is_unpaid = $2, next_at = $3 WHERE company_id = $1`, p.CompanyID, isUnpaid, next); err != nil {
+		return 0, err
+	}
+	return p.CompanyID, schedule(ctx, tx, next, dispatcherWage, p)
+}
+
+// planTruck books a next load for a truck, by the rules of the player. Like all
+// timed events it never asks the routing engine, so it only knows roads that are
+// stored. It returns the truck if something has changed, and also the owner if
+// nobody else may know.
+func (g *Game) planTruck(ctx context.Context, tx pgx.Tx, truckID int64) (changed, owner int64, err error) {
+	var companyID int64
+	if err := tx.QueryRow(ctx, `SELECT company_id FROM truck WHERE id = $1`, truckID).Scan(&companyID); err != nil {
+		return 0, 0, fmt.Errorf("truck %d: %w", truckID, err)
+	}
+	w, err := g.available(ctx, tx, companyID, Order{TruckID: truckID, Next: true})
+	switch {
+	case errors.Is(err, ErrNotFound), errors.Is(err, ErrNextBooked), errors.Is(err, ErrLeaves), errors.Is(err, ErrNoDriver):
+		return 0, 0, nil // it needs nothing from the dispatcher
+	case err != nil:
+		return 0, 0, err
+	case w.booked > 0:
+		return 0, 0, nil // the player was quicker
+	}
+	// Only now, with the truck locked, nobody changes its settings any more.
+	var rules sim.DispatchRules
+	var before *string
+	now := g.now()
+	err = tx.QueryRow(ctx, `SELECT d.min_per_km, d.max_empty_km, k.plan_note FROM truck k JOIN dispatcher d ON d.company_id = k.company_id
+		WHERE `+works+` AND k.id = $2 AND k.is_planned AND (k.hands_off_until IS NULL OR k.hands_off_until <= $3)`, g.seenSince(), truckID, now).
+		Scan(&rules.MinPerKm, &rules.MaxEmptyKm, &before)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, 0, nil
+	} else if err != nil {
+		return 0, 0, err
+	}
+	plans, err := g.possible(ctx, tx, companyID, w, rules)
+	if err != nil {
+		return 0, 0, err
+	}
+	for {
+		trips := make([]sim.Candidate, len(plans))
+		for i, p := range plans {
+			trips[i] = sim.Candidate{Income: p.income(g.clock), Costs: p.costs.Total(), Meters: p.meters()}
+			if g.isAway(p) {
+				trips[i].Empty = p.legs[0].Meters
+			}
+		}
+		best := rules.Choose(trips)
+		if best < 0 {
+			if before != nil {
+				return 0, 0, nil
+			}
+			_, err := tx.Exec(ctx, `UPDATE truck SET plan_note = $2 WHERE id = $1`, truckID, noLoad)
+			return truckID, companyID, err
+		}
+		p := plans[best]
+		if err := g.take(ctx, tx, companyID, p); errors.Is(err, ErrFreightGone) {
+			plans = slices.Delete(plans, best, best+1) // somebody took it a moment ago
+			continue
+		} else if err != nil {
+			return 0, 0, err
+		}
+		if err := g.promise(ctx, tx, truckID, p, nil); err != nil {
+			return 0, 0, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE truck SET plan_note = NULL WHERE id = $1`, truckID); err != nil {
+			return 0, 0, err
+		}
+		if p.onTrip {
+			return truckID, companyID, nil
+		}
+		return truckID, 0, nil // everybody sees it leave
+	}
+}
+
+// possible works out a trip with every load that a truck can take, as far as the
+// company can see the load and the roads are known. The training trip is for the
+// player.
+func (g *Game) possible(ctx context.Context, tx pgx.Tx, companyID int64, w whereabouts, r sim.DispatchRules) ([]plan, error) {
+	now := g.now()
+	rows, err := tx.Query(ctx, `SELECT f.id, f.vehicle, f.handling_ms, f.from_city, f.to_city, f.from_place, f.to_place, f.reward, f.due_at,
+			(SELECT json_agg(`+legJSON+`r.id = main.id) ORDER BY r.id = main.id) FROM route_cache r WHERE r.id IN (approach.id, main.id))
+		FROM (SELECT * FROM freight WHERE `+inSight+` AND company_id IS NULL AND expires_at > $2 AND vehicle = $3 AND training_for IS NULL) f
+		JOIN route_cache main ON main.from_place = f.from_place AND main.to_place = f.to_place AND main.vehicle_class = $4
+		LEFT JOIN route_cache approach ON approach.from_place = $5 AND approach.to_place = f.from_place AND approach.vehicle_class = $4
+		WHERE f.from_place = $5 OR f.from_city = $6 AND approach.id IS NOT NULL OR approach.meters <= $7 ORDER BY f.id`,
+		companyID, now, w.vehicle.ID, roadClass[w.vehicle.ID], w.place, w.city, r.MaxEmptyKm*1000)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (plan, error) {
+		var f freightOrder
+		var reward, handling int64
+		var legs []leg
+		if err := row.Scan(&f.id, &f.vehicle, &handling, &f.from, &f.to, &f.fromPlace, &f.toPlace, &reward, &f.dueAt, &legs); err != nil {
+			return plan{}, err
+		}
+		f.reward, f.handling = sim.Money(reward), time.Duration(handling)*time.Millisecond
+		return g.workOut(plan{from: f.from, to: f.to, start: w.place, legs: legs, freight: &f, byDispatcher: true}, w, now), nil
+	})
+}

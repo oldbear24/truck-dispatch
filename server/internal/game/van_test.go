@@ -242,7 +242,7 @@ func TestVanTakesANextLoad(t *testing.T) {
 	if err := w.Book(t.Context(), w.ours, van, third, "00000000-0000-4000-8000-00000000000c"); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.Cancel(t.Context(), w.ours, van); err != nil || !w.onMarket(third) || w.vehicle(van).Next != nil {
+	if err := w.giveBack(w.ours, van); err != nil || !w.onMarket(third) || w.vehicle(van).Next != nil {
 		t.Errorf("cancel: %v", err)
 	}
 	if err := w.Dispatch(t.Context(), w.rival, Order{TruckID: rivalVan, FreightID: third}, "00000000-0000-4000-8000-00000000000d"); err != nil {
