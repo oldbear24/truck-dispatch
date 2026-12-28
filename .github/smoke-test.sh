@@ -37,6 +37,14 @@ get /api/outside | jq -e '(.regions | length) > 0 and all(.regions[]; .today.kin
 get /api/people | jq -e '(.drivers | length) == 2 and all(.drivers[]; .vehicleId != null)' >/dev/null || fail "somebody has no driver"
 get /api/dealer | jq -e '(.models | length) > 0 and (.parts | length) > 0' >/dev/null || fail "the dealer has nothing to sell"
 
+# Nothing may happen on the road by chance now. After a breakdown the driver waits
+# half an hour for an answer, whatever the speed of the game is, and trouble that
+# begins after the plan costs time and money. Trouble that is there already is part
+# of the plan. The tests of the server cover both.
+query "UPDATE game_event SET run_at = run_at + interval '1 day' WHERE kind = 'next_trouble' AND done_at IS NULL"
+query "CREATE FUNCTION no_breakdown() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NULL; END'"
+query "CREATE TRIGGER no_breakdown BEFORE INSERT ON game_event FOR EACH ROW WHEN (NEW.kind = 'break_down') EXECUTE FUNCTION no_breakdown()"
+
 # Fixed offers, because the market is random. The truck starts somewhere in
 # Hamburg, so there can be a short drive to the container port first.
 offer() { query "INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at)
@@ -98,4 +106,6 @@ for _ in $(seq 100); do
   fi
   sleep 1
 done
+query "SELECT t.id, t.state, t.current_seq, t.departed_at, t.arrives_at, i.kind, i.cause, i.happened_at, i.hold_ms, i.choice FROM trip t LEFT JOIN incident i ON i.trip_id = t.id ORDER BY 1"
+query "SELECT id, kind, run_at, done_at, attempts, last_error FROM game_event WHERE kind IN ('segment_end', 'break_down', 'trouble_hits', 'trouble_over') ORDER BY id"
 fail "a vehicle never arrived"

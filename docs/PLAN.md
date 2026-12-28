@@ -133,6 +133,16 @@ bank and never loses everything.
   the industrial area. The map shows them when the player zooms in. A truck whose next load waits at another place in
   the same city makes a short drive there first. Markets, characters and the notebook stay per city.
 - **Loading times:** the player books a time at the ramp. Late trucks wait, and slow customers pay for waiting time.
+- **Weight checks** (the owner's idea, 28 December 2026), together with trailers and new cargo, because every load fits its
+  truck until then:
+  - Some loads are a bit too heavy and pay more *(tune)*. The plan shows the weight, the risk and the fine before the truck
+    leaves, so it is always a decision and never a trap.
+  - The police stands at a real rest area or weigh station for some game hours. Every truck that comes by loses a few
+    minutes. Nobody sees a check before, only drivers who have met it warn the others (radio warnings, 4.7).
+  - A truck that is too heavy pays a fine, and may go on only when a second vehicle has taken the extra weight.
+  - Who follows the rules never pays a fine. Driving hours are no topic, because drivers always keep them.
+  - Later, when vehicles wear out, the police looks at tyres and brakes, too.
+  - The admin can start and end a check. The dispatcher never takes a load that is too heavy.
 - **Sensitive cargo:** cooled goods need the right temperature, dangerous goods need papers and a trained driver,
   and badly secured cargo gets damaged.
 - **Trip report:** after each trip, what happened on the way, every cost, and why it made or lost money.
@@ -672,7 +682,7 @@ Each one ends with something playable or visible.
 |---|---|---|---|
 | 0 | Technical proof | Repo, map, Valhalla, segments, event worker | A truck drives Prague to Hamburg on real roads with legal breaks, and survives a server restart |
 | 1 | Core loop | Accounts, company, ledger, about 60 cities, spot loads, city characters, notebook, a van from the start, places to load and unload, training trip, story, buy or lease a truck with a first 3D view and company colours, hire driver, dispatch, get paid, trip report, installable app, notifications, summary, first goals, one panel at a time, record book, the week as a film, a yard that lives through the year, admin panel for players, money and freight | A stranger can play for a week without help |
-| 2 | Real dispatching | Timeline board with a simple dispatcher, 12-tonne trucks, trailers, cargo classes, multi-stop, route options, incidents, small troubles on the road and building sites that the admin can also start, service trucks, simple wear and service, real rest areas and fuel stations from the map, some of them out of order for a while, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, radio warnings, convoys, forbidden shortcuts, own road map, special jobs, postcards, ride along, the ghost truck, mail, calendar, widgets on Home, time of the year, first chapter with titles, shared goal and company milestones, achievements | Planning well clearly beats accepting the first offer |
+| 2 | Real dispatching | Timeline board with a simple dispatcher, 12-tonne trucks, trailers, cargo classes, loads that are too heavy and weight checks, multi-stop, route options, incidents, small troubles on the road and building sites that the admin can also start, service trucks, simple wear and service, real rest areas and fuel stations from the map, some of them out of order for a while, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, radio warnings, convoys, forbidden shortcuts, own road map, special jobs, postcards, ride along, the ghost truck, mail, calendar, widgets on Home, time of the year, first chapter with titles, shared goal and company milestones, achievements | Planning well clearly beats accepting the first offer |
 | 3 | Fleet and people | Wear and maintenance part by part, service book, maintenance rules, used truck ads with haggling, truck memories, help for other companies, weather on the map, driver skills, morale and life, parking for the night, rest-stop meetings, stolen truck hunt, barn finds, truck show, photo mode, weekly challenge, several players in one company, dispatchers with skill, mistakes and character | 20 trucks take no more time than 5 did |
 | 4 | Buildings | Plots, depots, workshops, warehouses, groupage, upgrades, the dog, drivers in 3D, sounds and radio | Depot location changes strategy |
 | 5 | Deep economy | Industry supply chains, tenders, contracts, regular customers, green transport, haulier of the month, insurance, credit, tax, NPC carriers and rivals with character, newspaper, disasters, shared events, big building projects, trade bans, strikes, fuel crises | Harness shows several viable strategies |
@@ -733,7 +743,7 @@ stranger can play for a week without help.
 1. The timeline board together with a simple dispatcher: done, v0.9.0.
 2. Real rest areas, truck parking and fuel stations with detours, together with trouble on the road, breakdowns with a
    choice of service truck, and driver messages: done, v0.10.0.
-3. Trailers and new cargo.
+3. Trailers and new cargo, with loads that are too heavy and weight checks on the road.
 
 **Milestone 1, in this order:**
 
