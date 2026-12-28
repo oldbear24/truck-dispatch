@@ -58,7 +58,7 @@ var (
 
 	// Brands and companies do not belong into the game. What remains of a name
 	// without them is still the name of the place.
-	company = regexp.MustCompile(`(?i)\b(aral|shell|esso|total(energies)?|omv|jet|mol|orlen|benzina|eni|agip|bp|avia|hem|star|hoyer|serways|tank ?& ?rast|raiffeisen|bft|oil!?|euro ?rastpark|maxi|24|mcdonald'?s|burger king|kfc|subway|nordsee|dinea|marché|starbucks|big ?bistro|motorest|bon ?point|robin ?oil|tank ?ono|eurooil|čepro|lukoil|slovnaft|lotos|bliska|moya|circle ?k|amic|pieprzyk|huzar|citronex|delta ?trans|skd|polcar|dagata|bz|port ?20[01]0)\b`)
+	company = regexp.MustCompile(`(?i)\b(aral|shell|esso|total(energies)?|omv|jet|mol|orlen|benzina|eni|agip|bp|avia|hem|star|hoyer|serways|tank ?& ?rast|raiffeisen|bft|oil!?|euro ?rastpark|maxi|24|mcdonald'?s|burger king|kfc|subway|nordsee|dinea|marché|starbucks|big ?bistro|motorest|bon ?point|robin ?oil|tank ?ono|eurooil|čepro|lukoil|slovnaft|lotos|bliska|moya|circle ?k|amic|pieprzyk|huzar|citronex|delta ?trans|skd|polcar|dagata|rosis|bz|port ?20[01]0)\b`)
 	legal   = regexp.MustCompile(`(?i)\b(gmbh|ag|kg|co|ohg|e\. ?k|s\. ?r\. ?o|spol|a\. ?s|inc|ltd|sp\. ?z ?o\. ?o|sp\. ?j|s\. ?a)\b\.?`)
 
 	// These alone say nothing about where it is.
@@ -76,7 +76,8 @@ func placeName(name string) string {
 	if legal.MatchString(name) {
 		return ""
 	}
-	name, _, _ = strings.Cut(name, ",") // "Klíčany, D8, km 3.1"
+	name, _, _ = strings.Cut(name, ",")     // "Klíčany, D8, km 3.1"
+	name = strings.TrimPrefix(name, "PWC ") // "Parkplatz mit WC", a sign and no name
 	if strings.HasPrefix(name, "MOP ") {
 		name = category.ReplaceAllString(roadSign.ReplaceAllString(name, ""), "MOP ")
 	}

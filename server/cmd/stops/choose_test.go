@@ -26,6 +26,8 @@ func TestPlaceName(t *testing.T) {
 		"Port 2000 Mostki":                 "Mostki",
 		"Stacja paliw Lotos":               "",
 		"Parking TIR":                      "",
+		"PWC Hohe Schrecke West":           "Hohe Schrecke West",
+		"Rosis Autohof Lederhose":          "Autohof Lederhose",
 	} {
 		if got := placeName(name); got != want {
 			t.Errorf("%q becomes %q, want %q", name, got, want)
