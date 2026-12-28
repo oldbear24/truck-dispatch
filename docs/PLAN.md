@@ -98,23 +98,21 @@ bank and never loses everything.
 - **Ferries:** some routes use a ferry, for example from Rostock. The driver can rest on board.
 - **Weather on the map:** snow and storms are visible before they arrive. Wait, drive around or take the risk.
 - **Real places to stop:** rest areas, truck parking places and fuel stations come from the real map and stand where they
-  really are. The owner decided this on 28 December 2026. The details below are proposed:
-  - Drivers take their breaks and rests there, and no longer anywhere on the road.
-  - OpenStreetMap has them. A step in the map tools picks out those that trucks can use, into a file of its own with the
-    licence of the map data, like the places to load and unload. The road network that the servers have now does not
-    contain them.
-  - Each stored road gets a list of the stops along it, with the driving time to each one. On a motorway, only stops on
-    the right side count.
-  - A driver stops at the last suitable place before the hours run out, so trips take a little longer than today. The
-    test companies check the balance before this is released.
-  - The big map shows the stops from near by, and the plan of a trip names them. Names are those of the place, never of a
-    fuel company. Prices are invented, and so is the number of parking places where the map does not know it.
-  - **Detours** (the owner's idea): if there is no good stop on the road itself, the driver leaves it for a smaller fuel
-    station or rest area near by. The detour costs time and fuel, and the plan of the trip shows it before the player
-    sends the truck. A big truck only goes where it is allowed and fits, a van can use nearly every station.
-  - Detours are worked out when the server learns a road, because it must not ask the route planner during a trip. They
-    are at most about 15 game minutes each way *(tune)*.
-  - Only if there is nothing in reach at all, the driver stops at the road, so that no trip becomes impossible.
+  really are. The owner decided this on 28 December 2026, and the detours are the owner's idea. How it works today:
+  - The command `server/cmd/stops` picks them out of the raw map files into `server/internal/stops/stops.csv`, a file of its
+    own with the licence of the map data: 9,711 stops, 2,489 of them for big trucks. Several things on the map that belong
+    together are one stop. Names are those of the place, never of a brand or company, and most stops have none. The game then
+    says "a rest area near Nossen".
+  - Hardly any rest area on the map says whether trucks are allowed. All count except those that are closed to them. Fuel
+    stations and parking places need a mark for trucks. Vans can use all of them.
+  - Each stored road has a list of the stops along it, on the right side only, with the driving time to each one. The server
+    works them out in the background, also for all roads of an older world.
+  - A driver stops at the last place before the hours run out. If the last one at the road is more than 30 minutes back, a
+    smaller one up to 3 km away is better: at most 15 game minutes each way, on real roads, and the plan shows it before the
+    player sends the truck. On the roads between all cities, moments in which the last good stop is more than 30 minutes
+    back fall from 13% to 3% by that. If nothing is in reach, the driver stops at the road, so that no trip becomes
+    impossible.
+  - The big map shows the stops for trucks from near by. The number of parking places does not matter yet.
 - **Fuel stops:** prices differ by country, station and day. The player chooses where to fill up, so a bigger tank
   or an own fuel station pays off.
 - **Parking for the night:** the real rest areas fill up in the evening. Book a guarded place, or risk a late search or
@@ -132,8 +130,15 @@ bank and never loses everything.
 - **Incidents:** congestion, blocked roads, weather, breakdown, puncture, accident, inspection, border delay,
   theft, rejected cargo. Some resolve themselves, others offer a choice (wait, detour, repair, swap truck).
 - **Service trucks:** a broken-down truck stands on the road until a service truck reaches it. Players buy their
-  own service trucks, or pay an NPC service to come. Own service trucks can also help other companies for a fee. If the player does not react, the NPC service comes by itself
-  after 30 real minutes, or earlier by a rule that the player sets, such as a maximum price.
+  own service trucks (milestone 4, with the yards), or pay an NPC service to come. Own service trucks can also help other
+  companies for a fee. **Today** *(tune)*, a truck breaks down on about 1 of 15 trips. The player chooses a quick and
+  expensive service truck or a slow and cheap one. Without an answer, the cheap one comes after 30 real minutes. The plan of
+  the trip counts with that from the first moment, so an answer always makes the arrival earlier.
+- **Messages of drivers:** a driver writes when the vehicle breaks down or when there is trouble ahead, with buttons for the
+  answer and what each one leads to. They are short, funny and never say more than the driver can know. A button in the head
+  of the page opens them, and a notification comes to the phone when an answer matters.
+- **A trip can change on the way.** The server stores what a trip was worked out from. When something happens, it works out
+  the whole trip again with that, and everything before that moment comes out as it was.
 - **How bad and how often** *(tune)*: about 1 in 15 trips has a small incident, heavy accidents are very rare.
   Accidents cost damage, delay and money, and at most a few days off for the driver. A really heavy one can make the
   truck a total loss. Nobody dies.
@@ -468,6 +473,10 @@ opens in Magdeburg and many good loads start there. So there is always something
   demonstration, a film team, a very slow special transport. They last 1 to 6 game hours and cost the trucks that come
   by 10 to 60 game minutes *(tune)*. The plan of a trip shows those that are known already. A driver can wait or take
   another road, and radio warnings tell the others. They belong to the incidents in 4.1.
+
+  **Today** there are 11 kinds, always at a rest area, because the roads know which ones they pass. Some come by chance on
+  busy roads, others in front of a trip, and the admin can start and end them. The way around closes everything within 700 m
+  of the trouble. In a test with 200 real cases there always was one, usually 7 minutes longer.
 - **Road maintenance** is planned and known before, so players can prepare:
   - **Condition of roads:** motorways wear out slowly, faster with many trucks, frost and heat. A bad road wears tyres
     and suspension and is a little slower. The map can show it.
@@ -695,6 +704,8 @@ with job interviews, decoration in 3D, first goals, the season as a film, the re
 
 **In v0.9.0 also:** the board with two next loads, loads from other cities, and a simple dispatcher.
 
+**In v0.10.0 also:** real places to stop with detours, trouble on the road, breakdowns, and messages of drivers.
+
 **Ready, but not connected yet:**
 
 - The 3D models for larger yards and buildings are on branch `sample-3d` in `samples/yard3d`. The medium yard still needs
@@ -706,8 +717,8 @@ stranger can play for a week without help.
 **Milestone 2, in this order:**
 
 1. The timeline board together with a simple dispatcher: done, v0.9.0.
-2. Real rest areas, truck parking and fuel stations with detours, together with trouble on the road, service trucks and
-   driver messages. Both change how long trips take, so the test companies check the balance once.
+2. Real rest areas, truck parking and fuel stations with detours, together with trouble on the road, breakdowns with a
+   choice of service truck, and driver messages: done, v0.10.0.
 3. Trailers and new cargo.
 
 **Milestone 1, in this order:**
@@ -743,7 +754,7 @@ world is never wiped.
 
 The owner wants few, large updates and little talk about version numbers.
 
-A released migration never changes. Up to 014 they are released, so a new rule gets a new file.
+A released migration never changes. Up to 015 they are released, so a new rule gets a new file.
 
 **Known gaps:**
 
@@ -751,6 +762,9 @@ A released migration never changes. Up to 014 they are released, so a new rule g
 - Nobody has tried yet to drag loads on a real phone. In Chrome at phone size, tapping works.
 - The dispatcher uses only roads that the server knows already, so in a very young world they find little.
 - A booked load cannot move to another truck. The player cancels it, which costs the fee, and books it again.
+- A vehicle can take only one other road for each part of a trip, so a second trouble there cannot be avoided.
+- Nothing happens to trips that began before v0.10.0.
+- Fuel prices and choosing where to fill up are missing. Fuel stations are only places to stop.
 - A rested driver who is in the same city takes over after 2 game hours, which is quicker than a daily rest of 11 hours.
   Only one spare driver is possible, so this helps one vehicle at a time.
 - Nobody has measured yet whether the goal of a drought is right for real players. With 24 cities, a test company that does
