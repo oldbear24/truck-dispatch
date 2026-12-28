@@ -1,7 +1,7 @@
-import { Activity, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Admin } from './admin/Admin';
 import { type Address, type PanelId, choiceOf, panels } from './address';
-import { type Me, type NextLoad, type Order, type Truck, type World, getTrip, getTrips, signOut } from './api';
+import { type Driver, type Me, type NextLoad, type Order, type Truck, type World, getTrip, getTrips, signOut } from './api';
 import { calendarAt, seasonNumberAt } from './almanac/calendar';
 import { useAlmanac } from './almanac/useAlmanac';
 import type { Arrival } from './arrivals';
@@ -43,6 +43,7 @@ import { useAway } from './phone/useAway';
 import { gameTime } from './progress';
 import { panelName } from './text';
 
+const nobody: Driver[] = [];
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The company: a bar with switches, and one panel at a time. */
@@ -85,6 +86,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const absence = useAway();
   const time = gameTime(world, tick);
   const almanac = useAlmanac(world, time);
+  const gameTimeAt = useCallback((at: number) => gameTime(world, at), [world]);
 
   const onDone = (order: Order, truck: Truck, isNext: boolean) => {
     const choice = 'to' in order ? `city-${order.to}` : `offer-${order.freight.id}`;
@@ -157,7 +159,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
           onSignOut={() => signOut().then(() => { forgetDevice(); go({ panel: 'home' }); onLeave('signedOut'); }, (e) => say({ truck: 0, title: 'You are still signed in', detail: message(e), isBad: true }))} />
         <main className="stage">
           {hasMap && (
-            <MapPanel isShown={panel === 'map'} address={address} cities={world.cities} trucks={trucks} fleet={fleet} companyId={me.company.id} market={market} notes={notebook.notes} almanac={almanac} troubles={troubles}
+            <MapPanel isShown={panel === 'map'} address={address} cities={world.cities} trucks={trucks} fleet={fleet} companyId={me.company.id} market={market} notes={notebook.notes} almanac={almanac} troubles={troubles} crew={crew.data?.drivers ?? nobody} season={calendarAt(world, time).season} gameTimeAt={gameTimeAt}
               isPhone={isPhone} speed={world.speed} now={now} tick={tick} />
           )}
           {hasHome && (

@@ -434,8 +434,14 @@ summary:hover { color: var(--headlight); }
 .truck-card h2 a { text-decoration: underline; text-decoration-color: var(--worn); text-underline-offset: 0.25em; }
 .truck-card .progress { margin-top: 0.5rem; }
 .truck-card .load { margin-top: 0.625rem; }
+/* In the game it lies above the map. The map stays as it is until the ride is over. */
+.ride-along { position: absolute; inset: 0; z-index: 5; background: var(--asphalt); }
+.ride-state { position: absolute; top: 0.75rem; right: 0.75rem; margin: 0; padding: 0.25rem 0.75rem 0.3125rem; color: var(--headlight); background: color-mix(in srgb, var(--asphalt) 86%, transparent); border-radius: 0.5rem; }
+@media (max-width: 40rem) { .ride-state { top: 3.25rem; right: auto; left: 0.75rem; } }
 .card-actions { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
 .card-actions > button { flex: 1; padding: 0.4375rem 0.25rem; border-radius: 0.625rem; }
+.card-actions { flex-wrap: wrap; }
+.card-actions > .ride-link { flex: 1 0 100%; text-align: center; }
 
 .beside { position: absolute; z-index: 1; top: 0; bottom: 0; left: 0; width: 25rem; background: var(--asphalt); border-right: 1px solid var(--line); box-shadow: 0.5rem 0 1.5rem rgb(5 10 16 / 0.4); }
 .beside > .tool { position: absolute; z-index: 1; top: 0.75rem; right: 0.75rem; }
