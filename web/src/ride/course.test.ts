@@ -4,7 +4,7 @@ import { Course, type Ground, type Plan } from './course';
 import { move } from './motion';
 import { createPath } from './path';
 import { drivenAt, planOf, type RideStage, stageOf } from './stages';
-import { layoutOf, moverAt, propNames, sideAt } from './stand';
+import { around, layoutOf, moverAt, propNames, sideAt } from './stand';
 
 const minute = 60_000;
 /** 40 km to the east at 85 km/h. */
@@ -145,6 +145,18 @@ describe('what stands at the road', () => {
         if (prop === 'scale') continue;
         const isOnTheWay = ahead > -9 && ahead < 6 && Math.abs(side - sideAt(layout, 0)) < 2;
         expect(isOnTheWay, `${prop} at ${ahead}`).toBe(false);
+      }
+    }
+  });
+
+  it('leads everybody around what lies on the road', () => {
+    for (const cause of causes.slice(1)) {
+      const layout = layoutOf(stage('trouble', cause), open.road, null, 1);
+      expect(sideAt(layout, 0)).toBeCloseTo(0);
+      const car = layout.movers[0]!;
+      expect(around(layout, car.ahead, car.ahead)).toBeCloseTo(0);
+      for (const { prop, ahead, side } of layout.props) {
+        for (const way of [sideAt(layout, ahead), car.side + around(layout, car.ahead, ahead)]) expect(Math.abs(side - way), `${prop} of ${cause}`).toBeGreaterThan(prop === 'cone' ? 1.5 : 2);
       }
     }
   });

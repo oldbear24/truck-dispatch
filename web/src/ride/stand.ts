@@ -21,7 +21,7 @@ export interface Placed { prop: PropName; ahead: number; side: number; /** Degre
 export interface Mover extends Placed { way: 'queue' | 'help' | 'mechanic' | 'aside' | 'load' | 'sway'; /** Counted from the front, or a number that makes it differ. */ order: number }
 
 /** A lamp that flashes. */
-export interface Flash { ahead: number; side: number; up: number; colour: 'blue' | 'orange' | 'fire' | 'white'; /** From 0 to 1, when it flashes. */ phase: number; /** The mover on which it is, by its number in the list. */ on?: number }
+export interface Flash { ahead: number; side: number; up: number; colour: 'blue' | 'orange' | 'fire'; /** From 0 to 1, when it flashes. */ phase: number; /** The mover on which it is, by its number in the list. */ on?: number }
 
 export interface Layout {
   aside: Aside;
@@ -154,7 +154,7 @@ function trouble(cause: string, { right, isWide }: Road, seed: number): Layout {
   const from = long + 5;
   const base: Layout = {
     ...plain(), isWide, look: 'trouble', isBlocked: true, clears: 3.2, movers: [...movers, flagman(from - 3, isWide)],
-    aside: { side: isWide ? -3.75 : -3.1, enter: [from - 34, from - 6], leave: [from + 34, from + 66] },
+    aside: { side: isWide ? -3.75 : -3.1, enter: [2, from + 1], leave: [from + 34, from + 66] },
   };
   const add = (props: Placed[], more: Mover[] = [], flashes: Flash[] = []): Layout => ({ ...base, props, movers: [...base.movers, ...more], flashes });
   const cones = spread('cone', [0, 1, 2, 3, 4, 5].map((i) => [from + i * 6, 1.9 - 3.6 * Math.min(1, i / 2)] as const));
@@ -167,12 +167,12 @@ function trouble(cause: string, { right, isWide }: Road, seed: number): Layout {
     case 'animals': return { ...base, props: spread('lorryGreen', [[from + 46, right + 3.4]]), movers: [...movers, ...Array.from({ length: 11 }, (_, i): Mover => ({ prop: i % 4 === 3 ? 'cow' : 'sheep', ahead: from - 2 + (i % 4) * 4.4 + 2 * chance(seed, i, 120), side: -4 + 7.5 * chance(seed, i, 121), turn: 360 * chance(seed, i, 122), way: 'aside', order: i }))], aside: straight };
     case 'burst_pipe': return add([...cones, ...spread('fountain', [[from + 13, 0.8]]), ...spread('pit', [[from + 13, 0.8]]), ...spread('barrier', [[from + 6, 0.6, 90], [from + 21, 0.6, 90]]), ...spread('serviceOld', [[from + 29, 0.8]]), ...spread('worker', [[from + 17, 2.2, 120], [from + 9, 2.4, 40]])]);
     case 'bridge_joint': return add([...cones, ...spread('pit', [[from + 14, 0.4]]), ...spread('barrier', [[from + 5, 0.4, 90], [from + 23, 0.4, 90]]), ...spread('worker', [[from + 11.6, 1.2, 0], [from + 16.8, -0.4, 180]]), ...spread('serviceNew', [[from + 30, 0.6]])]);
-    case 'demonstration': return { ...base, props: spread('police', [[from + 30, 1, 0]]), aside: straight, flashes: lights(from + 30, 1, 1.62), movers: [...movers, ...Array.from({ length: 18 }, (_, i): Mover => ({ prop: i % 3 ? 'marcher' : 'marcherSign', ahead: from + (i % 6) * 2.6 + chance(seed, i, 123), side: -5 + Math.floor(i / 6) * 3.4 + chance(seed, i, 124), turn: 180, way: 'aside', order: i }))] };
+    case 'demonstration': return { ...base, props: [], aside: straight, flashes: lights(0, 0, 1.62).map((flash) => ({ ...flash, on: movers.length })), movers: [...movers, { prop: 'police', ahead: from + 30, side: 0.6, turn: 0, way: 'queue', order: 1 }, ...Array.from({ length: 18 }, (_, i): Mover => ({ prop: i % 3 ? 'marcher' : 'marcherSign', ahead: from + (i % 6) * 2.6 + chance(seed, i, 123), side: -5 + Math.floor(i / 6) * 3.4 + chance(seed, i, 124), turn: 180, way: 'aside', order: i }))] };
     case 'film_team': return add([...cones, ...spread('camera', [[from + 9, 1.4, 20]]), ...spread('spotlight', [[from + 7, 3.4, 10], [from + 22, 3.2, 170]]), ...spread('crew', [[from + 8.2, 2.4, 10], [from + 8, 0.4, 0], [from + 6.4, 2.9, 30]]), ...spread('car', [[from + 17, 0.8, 32]]), ...spread('marcher', [[from + 14, 0, 160], [from + 14.6, 1.6, 200]]), ...spread('lorry', [[from + 40, right - 0.6]])]);
     case 'slow_transport': return { ...base, look: 'ahead', aside: straight, clears: 2.4, ...slowTransport(movers, long) };
     // Works on the road at night
     default: return add([...cones, ...spread('worksSign', [[from - 8, right + 1.4]]), ...spread('barrier', [[from + 4, 0.6, 90], [from + 30, 0.6, 90]]), ...spread('digger', [[from + 16, 1.6, 150]]), ...spread('pit', [[from + 21, 0.6]]), ...spread('mast', [[from + 9, 3.6]]), ...spread('worker', [[from + 11, 0.2, 30], [from + 24, 1.6, 200], [from + 22, 2.6, 160]])], [], [
-      { ahead: from + 4, side: 1.6, up: 1.35, colour: 'orange', phase: 0 }, { ahead: from + 4, side: -0.4, up: 1.35, colour: 'orange', phase: 0.5 }, { ahead: from + 30, side: 0.6, up: 1.35, colour: 'orange', phase: 0.25 }, { ahead: from + 9, side: 3.6, up: 6.4, colour: 'white', phase: 0 }]);
+      { ahead: from + 4, side: 1.6, up: 1.35, colour: 'orange', phase: 0 }, { ahead: from + 4, side: -0.4, up: 1.35, colour: 'orange', phase: 0.5 }, { ahead: from + 30, side: 0.6, up: 1.35, colour: 'orange', phase: 0.25 }]);
   }
 }
 const known: ReadonlySet<string> = new Set(['burning_car', 'lost_load', 'fallen_tree', 'animals', 'burst_pipe', 'bridge_joint', 'night_works', 'demonstration', 'film_team', 'slow_transport']);
@@ -181,6 +181,11 @@ const known: ReadonlySet<string> = new Set(['burning_car', 'lost_load', 'fallen_
 function slowTransport(movers: Mover[], long: number): Pick<Layout, 'movers' | 'flashes'> {
   const all: Mover[] = [...movers, { prop: 'special', ahead: long + 17, side: -1, turn: 0, way: 'queue', order: 2 }, { prop: 'serviceNew', ahead: long + 36, side: -0.4, turn: 0, way: 'queue', order: 3 }];
   return { movers: all, flashes: [0.55, -0.55].flatMap((across, i): Flash[] => [{ ahead: 1.2, side: across, up: 2.75, colour: 'orange', phase: i * 0.5, on: all.length - 1 }, { ahead: -12.6, side: across * 2.4, up: 2.1, colour: 'orange', phase: i * 0.5 + 0.2, on: all.length - 2 }]) };
+}
+
+/** Whoever has waited drives around the same place as the truck. */
+export function around({ aside }: Pick<Layout, 'aside'>, start: number, ahead: number): number {
+  return aside.side < 0 ? asideAt(aside, ahead) * Math.min(1, Math.max(0, (ahead - start) / 9)) : 0;
 }
 
 /** What time it is in a scene, in real seconds. */
@@ -234,7 +239,6 @@ export function moverAt({ way, order, ahead, side, turn }: Mover, { since, left,
 
 /** How bright a lamp is that flashes, from 0 to 1. */
 export function flashAt({ colour, phase }: Pick<Flash, 'colour' | 'phase'>, now: number): number {
-  if (colour === 'white') return 1;
   if (colour === 'fire') return 0.6 + 0.4 * Math.sin(now * 13 + phase * 20) * Math.sin(now * 7.3 + phase * 9);
   const t = (now * (colour === 'blue' ? 1.6 : 1.1) + phase) % 1;
   return Math.max(0, Math.sin(t * Math.PI * 2)) ** 3;

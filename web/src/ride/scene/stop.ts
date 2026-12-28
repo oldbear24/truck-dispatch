@@ -4,13 +4,17 @@ import type { Stop } from '../course';
 import { coloursFor } from '../looks';
 import { type Path, spotAt, step } from '../path';
 import { MeshBuilder } from '../pieces';
-import { type Clock, flashAt, type Mover, moverAt, type Placed, type PropName, slip } from '../stand';
+import { around, type Clock, flashAt, type Mover, moverAt, type Placed, type PropName, slip } from '../stand';
 import { Crowd, follow, Glow, Ground, type Origin } from './batches';
 import type { Materials } from './materials';
 import { createProp } from './props';
+import { createShape } from './shapes';
 
-const colours = { blue: new Color('#2f6bff'), orange: new Color('#ff8a1c'), fire: new Color('#ff7a1e'), white: new Color('#fff1cf') };
-const widths = { blue: 3.4, orange: 2, fire: 2.6, white: 5 };
+const colours = { blue: new Color('#2f6bff'), orange: new Color('#ff8a1c'), fire: new Color('#ff7a1e') };
+const lampLight = new Color('#ffe9bd');
+/** Lamps on posts: how high they are, and how far to both sides of the post. */
+const posts: Partial<Record<PropName, [up: number, sides: readonly number[]]>> = { lampPost: [7.85, [1.2, -1.2]], mast: [6.4, [0]], spotlight: [2.95, [0]] };
+const widths = { blue: 3.4, orange: 2, fire: 2.6 };
 const warning = new Color('#ff9620');
 
 interface Moving { prop: PropName; crowd: Crowd; movers: { mover: Mover; index: number }[] }
@@ -26,6 +30,8 @@ export class StopScene {
   private readonly base: Origin;
   private readonly circles: [x: number, z: number, reach: number][] = [];
   private readonly queue: number;
+  /** Light on the ground below the lamps. */
+  private readonly pools: Crowd;
 
   constructor(private path: Path, private stop: Stop, private heightAt: (at: number) => number, right: number, private ends: readonly [front: number, back: number], materials: Materials, season: Season | undefined) {
     const { layout, at } = stop;
@@ -41,6 +47,11 @@ export class StopScene {
     }
     const kinds = [...new Set(layout.movers.map((m) => m.prop))];
     this.moving = kinds.map((prop) => ({ prop, crowd: new Crowd(createProp(prop), materials.things, prop === 'car' ? coloursFor('car') : ['#ffffff']), movers: layout.movers.flatMap((mover, index) => (mover.prop === prop ? { mover, index } : [])) }));
+    this.pools = new Crowd(createShape('pool', true, false), materials.pool, ['#ffffff']);
+    this.pools.fill([{ x: 0, z: 0, list: new Float32Array(layout.props.flatMap(({ prop, ahead, side }) => { const spot = this.place(ahead, side); return posts[prop] ? [spot.x - x, spot.y, spot.z - z, spot.turn, 1.5, 1, 1.5, 0.5] : []; })) }], { x: 0, z: 0 });
+    this.pools.base = this.base;
+    this.pools.mesh.renderOrder = 3;
+    this.group.add(this.pools.mesh);
     this.queue = layout.movers.filter((m) => m.way === 'queue').length;
     this.flashes = new Glow(materials.beacon, 60);
     this.group.add(...this.moving.map((m) => m.crowd.mesh), this.flashes.mesh);
@@ -108,12 +119,14 @@ export class StopScene {
   }
 
   /** `now` is in real seconds. */
-  update(origin: Origin, clock: Clock, now: number, size: number): void {
+  update(origin: Origin, clock: Clock, now: number, night: number): void {
+    const size = 0.75 + 0.6 * night;
     const { layout } = this.stop;
     this.still.position.set(this.base.x - origin.x, -origin.y, this.base.z - origin.z);
     if (this.pad) follow(this.pad, origin);
     const poses = layout.movers.map((mover) => {
       const pose = moverAt(mover, clock, now, this.queue);
+      if (mover.way === 'queue') return { ...pose, side: pose.side + around(layout, mover.ahead, pose.ahead) };
       // A van ends earlier than a truck.
       return mover.way === 'mechanic' ? { ...pose, ahead: pose.ahead + this.ends[0] - 4.8 } : pose;
     });
@@ -145,7 +158,9 @@ export class StopScene {
       const on = now % 0.9 < 0.48 ? 1 : 0;
       for (const [ahead, up] of [[this.ends[0] - 0.05, 0.95], [this.ends[1], 0.95]] as const) for (const side of [1.12, -1.12]) shine(ahead, layout.aside.side + side, up, warning, 1.1, on);
     }
+    for (const { prop, ahead, side } of layout.props) for (const across of posts[prop]?.[1] ?? []) shine(ahead, side + across, posts[prop]![0], lampLight, 3.4, night);
     this.flashes.finish();
+    follow(this.pools, origin);
     follow(this.flashes, origin);
     if (this.display && layout.display) {
       const { ahead, side, text, isBad } = layout.display;
@@ -162,6 +177,7 @@ export class StopScene {
     this.pad?.dispose();
     for (const { crowd } of this.moving) crowd.dispose();
     this.flashes.dispose();
+    this.pools.dispose();
     this.display?.dispose();
   }
 }

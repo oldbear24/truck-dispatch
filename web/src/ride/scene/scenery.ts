@@ -231,7 +231,9 @@ export class Scenery {
       },
       ...this.crowds.map(({ things, isNear, crowd }) => () => {
         const from = things[0] === 'post' || things[0] === 'lamp' ? roads.map(([, piece]) => piece) : squares.map((s) => s.piece);
-        const isThere = (px: number, pz: number) => seen.hasThing(px, pz) && !this.covers?.(px, pz) && (isNear === null || isNear === Math.hypot(px - x, pz - z) < nearby);
+        // Whatever is further away than the reach lies below the land, see materials.ts. Only a chimney is higher than that.
+        const reach = this.reach + (things[0] === 'chimney' ? 100 : stride);
+        const isThere = (px: number, pz: number) => Math.hypot(px - x, pz - z) < reach && seen.hasThing(px, pz) && !this.covers?.(px, pz) && (isNear === null || isNear === Math.hypot(px - x, pz - z) < nearby);
         crowd.fill(from.flatMap((piece) => things.flatMap((thing) => { const list = piece.things[thing]; return list ? { x: piece.x, z: piece.z, list } : []; })), base, isThere);
       }),
       () => this.light(roads.map(([, piece]) => piece), base),

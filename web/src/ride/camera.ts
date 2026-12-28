@@ -9,9 +9,9 @@ export type Look = 'ahead' | 'trouble' | 'around' | 'help' | 'ramp';
 const looks: Record<Look, [wide: Pose, narrow: Pose]> = {
   ahead: [{ from: { ahead: -13, side: -18, up: 6.2 }, to: { ahead: 14, side: 0.5, up: 1.6 }, lens: 38 }, { from: { ahead: -21, side: -9.5, up: 6.3 }, to: { ahead: 16, side: 0, up: 0.8 }, lens: 52 }],
   trouble: [{ from: { ahead: -8, side: -15.5, up: 6.6 }, to: { ahead: 20, side: 0.5, up: 0.3 }, lens: 40 }, { from: { ahead: -19, side: -9, up: 8 }, to: { ahead: 19, side: 0, up: 0 }, lens: 50 }],
-  around: [{ from: { ahead: 21, side: -16, up: 9.5 }, to: { ahead: -0.5, side: 3, up: 0.9 }, lens: 40 }, { from: { ahead: 25, side: -15, up: 11 }, to: { ahead: 0, side: 3, up: 0.5 }, lens: 50 }],
+  around: [{ from: { ahead: 21, side: -16, up: 9.5 }, to: { ahead: -0.5, side: 3, up: 0.9 }, lens: 40 }, { from: { ahead: 26, side: -15, up: 10.5 }, to: { ahead: 5, side: 3, up: 0.5 }, lens: 57 }],
   ramp: [{ from: { ahead: 25, side: -1.5, up: 9 }, to: { ahead: 1, side: 3.4, up: 1.4 }, lens: 42 }, { from: { ahead: 27, side: -3, up: 11 }, to: { ahead: 0, side: 3, up: 0.8 }, lens: 50 }],
-  help: [{ from: { ahead: 21, side: -19, up: 5.2 }, to: { ahead: 7, side: 0, up: 1.4 }, lens: 42 }, { from: { ahead: 27, side: -10, up: 6 }, to: { ahead: 6, side: 0, up: 1.2 }, lens: 48 }],
+  help: [{ from: { ahead: 21, side: -19, up: 5.2 }, to: { ahead: 7, side: 0, up: 1.4 }, lens: 42 }, { from: { ahead: 32, side: -14, up: 8.5 }, to: { ahead: 13.5, side: 0, up: 0.6 }, lens: 56 }],
 };
 
 /** The view from the side while the truck stands. */

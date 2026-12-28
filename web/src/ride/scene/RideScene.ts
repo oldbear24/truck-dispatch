@@ -122,7 +122,7 @@ export class RideScene {
     return ride;
   }
 
-  private constructor(private options: Options, reach: number) {
+  private constructor(private options: Options, private reach: number) {
     const { route, cities, vehicle, trailer, driver, map, heights, outside, view } = options;
     this.view = view;
     this.path = createPath(route);
@@ -205,7 +205,7 @@ export class RideScene {
     this.times = [];
     if (middle < tooLong) return;
     this.level = 'light';
-    this.scenery.reach = sight.slow;
+    this.reach = sight.slow;
     this.renderer.shadowMap.enabled = false;
     this.sun.castShadow = false;
     this.resize(this.size.width, this.size.height);
@@ -237,6 +237,8 @@ export class RideScene {
     // Where the truck stops, one looks at everything that is there.
     if (course.stop) this.look = course.stop.layout.look;
     this.focus = approach(this.focus, course.stop && (course.stop.at - at) * step < 40 && at - course.stop.at < 1 ? 1 : 0, isAll ? Infinity : passed);
+    // Many cars take the place of the last houses in the distance.
+    scenery.reach = this.reach * (1 - 0.14 * (course.stop?.stage.kind === 'trouble' ? this.focus : 0));
     this.sway = approach(this.sway, course.isStanding && !options.isCalm ? 1 : 0, isAll ? Infinity : passed);
     const side = course.sideAt(at);
     const poseOf = (view: View): Pose => moved(view === 'beside' && this.focus > 0 ? between(poseFor(view, aspect), poseAt(this.look, aspect), this.focus) : poseFor(view, aspect), side, 4 * this.sway * Math.sin(now / 9000));
@@ -287,7 +289,7 @@ export class RideScene {
     }
     const { stop } = course;
     const clock = stop && course.clock(time);
-    if (this.around && clock) this.around.update(origin, clock, now / 1000, 0.75 + 0.6 * this.night);
+    if (this.around && clock) this.around.update(origin, clock, now / 1000, this.night);
     // The driver gets out some moments after the truck has stopped, and is back in time.
     const isOut = stop !== null && clock !== null && course.isStanding && stop.layout.driver !== 'in' && clock.since > 2.5 && clock.rest > 3;
     truck.setDriver(!isOut);

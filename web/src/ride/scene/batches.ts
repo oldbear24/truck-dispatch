@@ -47,7 +47,8 @@ export class Ground {
     const corners = pieces.reduce((sum, p) => sum + p.mesh.tone.length, 0);
     const count = pieces.reduce((sum, p) => sum + p.mesh.index.length, 0);
     let { geometry } = this.mesh;
-    if ((geometry.getAttribute('position')?.count ?? 0) < corners || (geometry.getIndex()?.count ?? 0) < count) {
+    // Also without any land yet, the buffers have to be there.
+    if ((geometry.getAttribute('position')?.count ?? -1) < corners || (geometry.getIndex()?.count ?? 0) < count) {
       geometry.dispose();
       geometry = this.mesh.geometry = new BufferGeometry();
       geometry.setAttribute('position', new BufferAttribute(new Float32Array(roomFor(corners) * 3), 3).setUsage(DynamicDrawUsage));
