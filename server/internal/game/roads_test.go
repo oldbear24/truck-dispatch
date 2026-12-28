@@ -442,6 +442,13 @@ func TestWorldShowsPlaces(t *testing.T) {
 	if err != nil || len(v.Cities) != len(StartCities) {
 		t.Fatalf("world = %+v, %v", v, err)
 	}
+	var names []string
+	for _, c := range v.Cities {
+		names = append(names, c.Name)
+	}
+	if got := strings.Join(names[:6], ", ") + ", ..., " + strings.Join(names[len(names)-3:], ", "); got != "Berlin, Braunschweig, Bremen, Brno, České Budějovice, Chemnitz, ..., Rostock, Stralsund, Ústí nad Labem" {
+		t.Errorf("the cities are in the order %s", got)
+	}
 	for _, c := range v.Cities {
 		if len(c.Places) < 3 || c.Places[0].ID != w.main(c.ID) {
 			t.Errorf("%s has the places %+v", c.Name, c.Places)

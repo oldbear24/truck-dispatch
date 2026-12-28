@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/text/collate"
+	"golang.org/x/text/language"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/catalogue"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
@@ -116,7 +119,7 @@ type Quote struct {
 
 func (g *Game) World(ctx context.Context) (WorldView, error) {
 	w := WorldView{Now: g.now().UnixMilli(), Epoch: g.clock.Epoch.UnixMilli(), Speed: g.clock.Speed}
-	rows, err := g.db.Query(ctx, `SELECT id, name, country, lon, lat FROM city ORDER BY name`)
+	rows, err := g.db.Query(ctx, `SELECT id, name, country, lon, lat FROM city`)
 	if err != nil {
 		return w, err
 	}
@@ -128,6 +131,10 @@ func (g *Game) World(ctx context.Context) (WorldView, error) {
 		}
 		return c, err
 	})
+	// Not in the database, whose order depends on its locale: České Budějovice
+	// could come after Stralsund.
+	order := collate.New(language.English)
+	slices.SortFunc(w.Cities, func(a, b CityView) int { return order.CompareString(a.Name, b.Name) })
 	return w, err
 }
 
