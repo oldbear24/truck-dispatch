@@ -420,9 +420,12 @@ func (g *Game) moveQuestions(ctx context.Context, tx pgx.Tx, tripID int64, p pla
 }
 
 // moveBreakdown keeps a breakdown that is still a secret at its place on the road,
-// so that it happens when the vehicle is there and not before or after.
+// so that it happens when the vehicle is there and not before or after. One that
+// happens right now is left alone: whoever handles it waits for this trip, so
+// waiting for it would never end, and it works out its place again anyway.
 func (g *Game) moveBreakdown(ctx context.Context, tx pgx.Tx, tripID int64, p plan) error {
-	rows, err := tx.Query(ctx, `SELECT id, payload FROM game_event WHERE done_at IS NULL AND kind = $1 AND (payload->>'tripId')::bigint = $2`, breakDown, tripID)
+	rows, err := tx.Query(ctx, `SELECT id, payload FROM game_event WHERE done_at IS NULL AND kind = $1 AND (payload->>'tripId')::bigint = $2
+		FOR UPDATE SKIP LOCKED`, breakDown, tripID)
 	if err != nil {
 		return err
 	}

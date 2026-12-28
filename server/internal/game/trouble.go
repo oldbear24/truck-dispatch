@@ -534,18 +534,27 @@ func (g *Game) findWays(ctx context.Context) error {
 		return err
 	}
 	for _, t := range tasks {
-		way, until, err := g.findWay(ctx, planner, t.Trip, t.ID)
+		way, err := g.findWay(ctx, planner, t.Trip, t.ID)
 		if errors.Is(err, routing.ErrUnavailable) {
 			return err // later
 		} else if err != nil {
 			return fmt.Errorf("trip %d: %w", t.Trip, err)
 		}
 		if err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
-			if _, err := tx.Exec(ctx, `UPDATE incident SET around = $2 WHERE id = $1 AND choice IS NULL`, t.ID, way); err != nil || way.RoadID == 0 {
+			// The trip may have changed while the route planner was thinking.
+			if _, err := g.lockTrip(ctx, tx, t.Trip); errors.Is(err, errNotRunning) {
+				return nil
+			} else if err != nil {
 				return err
 			}
-			_, err := tx.Exec(ctx, `UPDATE driver_message SET until = $2 WHERE incident_id = $1`, t.ID, until)
-			return err
+			if tag, err := tx.Exec(ctx, `UPDATE incident SET around = $2 WHERE id = $1 AND choice IS NULL AND around IS NULL`, t.ID, way); err != nil || tag.RowsAffected() == 0 {
+				return err
+			}
+			r, err := g.readTrip(ctx, tx, t.Trip)
+			if err != nil {
+				return err
+			}
+			return g.moveQuestions(ctx, tx, r.id, r.plan, g.now())
 		}); err != nil {
 			return err
 		}
@@ -556,20 +565,20 @@ func (g *Game) findWays(ctx context.Context) error {
 
 // findWay asks for a road around one trouble. The zero value means that there is
 // none, and nobody has to ask again.
-func (g *Game) findWay(ctx context.Context, planner avoider, tripID, incident int64) (way wayAround, until time.Time, err error) {
+func (g *Game) findWay(ctx context.Context, planner avoider, tripID, incident int64) (way wayAround, err error) {
 	var r running
 	err = pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) (err error) {
 		r, err = g.lockTrip(ctx, tx, tripID)
 		return err
 	})
 	if errors.Is(err, errNotRunning) {
-		return way, until, nil
+		return way, nil
 	} else if err != nil {
-		return way, until, err
+		return way, err
 	}
 	i := slices.IndexFunc(r.plan.happenings, func(h happening) bool { return h.id == incident })
 	if i < 0 || slices.ContainsFunc(r.plan.happenings, func(h happening) bool { return h.leg == r.plan.happenings[i].leg && h.choice == goAround }) {
-		return way, until, nil // one other road for a leg is enough
+		return way, nil // one other road for a leg is enough
 	}
 	h := r.plan.happenings[i]
 	l := r.plan.legs[h.leg]
@@ -590,41 +599,40 @@ func (g *Game) findWay(ctx context.Context, planner avoider, tripID, incident in
 	}
 	back := min(h.at+besideTrouble, ms(l.DriveMs)-time.Minute)
 	if from <= 0 || h.at-from < 2*time.Minute || back-h.at < 2*time.Minute {
-		return way, until, nil
+		return way, nil
 	}
 	points, err := pointsOf(ctx, g.db, l.RoadID)
 	if err != nil {
-		return way, until, err
+		return way, err
 	}
 	var stopID string
 	if err := g.db.QueryRow(ctx, `SELECT stop_id FROM trouble WHERE id = $1`, h.trouble).Scan(&stopID); err != nil {
-		return way, until, err
+		return way, err
 	}
 	a, b := pointAt(points, from), pointAt(points, back)
 	class := roadClass[r.plan.vehicle.ID]
 	road, err := planner.RouteAvoiding(ctx, a, b, pointAt(points, h.at), class)
 	if errors.Is(err, routing.ErrNoRoute) {
-		return way, until, nil
+		return way, nil
 	} else if err != nil {
-		return way, until, err
+		return way, err
 	}
 	// Sometimes the only other way leads through the rest area next to the trouble.
 	if _, passes := stopsAtRoad(road.Points, class); slices.Contains(passes, stopID) {
-		return way, until, nil
+		return way, nil
 	}
 	first, last := road.Points[0].LonLat, road.Points[len(road.Points)-1].LonLat
 	if routing.Distance(a, first) > 150 || routing.Distance(b, last) > 150 || road.Drive > back-from+longestAround {
-		return way, until, nil
+		return way, nil
 	}
 	way = wayAround{AtMs: from.Milliseconds(), BackMs: back.Milliseconds(), TakeMs: road.Drive.Milliseconds(),
 		Meters: max(road.Meters-int64(float64(l.Meters)*float64(back-from)/float64(ms(l.DriveMs))), 0)}
 	if err := g.db.QueryRow(ctx, `INSERT INTO route_cache (from_city, to_city, vehicle_class, meters, drive_ms, points, stops, has_looked, detour_to)
 		SELECT from_city, to_city, vehicle_class, $2, $3, $4, '[]', true, 'around' FROM route_cache WHERE id = $1 RETURNING id, public_id::text`,
 		l.RoadID, road.Meters, way.TakeMs, road.Points).Scan(&way.RoadID, &way.Route); err != nil {
-		return wayAround{}, until, err
+		return wayAround{}, err
 	}
-	until, _, _ = g.when(r.plan, h.leg, from)
-	return way, until, nil
+	return way, nil
 }
 
 // TroubleKinds are all that an admin can start.

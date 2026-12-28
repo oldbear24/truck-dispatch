@@ -408,11 +408,15 @@ func TestAdminEndsTrouble(t *testing.T) {
 // detourRouter knows a way around everything, which takes 40 minutes.
 type detourRouter struct {
 	fakeRouter
-	asked int
+	asked  int
+	during func() // happens while the route planner is thinking
 }
 
 func (r *detourRouter) RouteAvoiding(_ context.Context, from, to, _ routing.LonLat, _ string) (routing.Route, error) {
 	r.asked++
+	if r.during != nil {
+		r.during()
+	}
 	return routing.Route{Meters: 40_000, Drive: 40 * time.Minute, Points: []routing.Point{{LonLat: from}, {LonLat: to, Drive: 40 * time.Minute}}}, nil
 }
 

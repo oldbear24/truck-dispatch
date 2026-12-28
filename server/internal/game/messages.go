@@ -213,11 +213,25 @@ func (g *Game) Answer(ctx context.Context, companyID, messageID int64, choice st
 
 // ReadMessages notes that the player has seen all messages up to one.
 func (g *Game) ReadMessages(ctx context.Context, companyID, upTo int64) error {
-	tag, err := g.db.Exec(ctx, `UPDATE driver_message SET read_at = $3 WHERE company_id = $1 AND id <= $2 AND read_at IS NULL`, companyID, upTo, g.now())
-	if err == nil && tag.RowsAffected() > 0 {
+	rows, err := g.db.Query(ctx, `SELECT id FROM driver_message WHERE company_id = $1 AND id <= $2 AND read_at IS NULL ORDER BY id`, companyID, upTo)
+	if err != nil {
+		return err
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return err
+	}
+	// One by one, because an answer changes several messages of a trip, too. Two
+	// that each hold what the other one wants would wait for ever.
+	for _, id := range list {
+		if _, err := g.db.Exec(ctx, `UPDATE driver_message SET read_at = $2 WHERE id = $1 AND read_at IS NULL`, id, g.now()); err != nil {
+			return err
+		}
+	}
+	if len(list) > 0 {
 		g.OnNextChange(companyID, 0)
 	}
-	return err
+	return nil
 }
 
 // MessageCount says how many messages wait for the player.

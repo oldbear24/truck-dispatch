@@ -891,6 +891,30 @@ func (p *player) breaksDown() {
 	p.w.process()
 }
 
+// An answer changes several messages of a trip at once, so the notifications never
+// wait for one of them. They look again a moment later.
+func TestQuestionThatIsJustChanging(t *testing.T) {
+	w := newWorld(t)
+	p := w.player("anna")
+	p.device(p.token)
+	p.drive(p.truck, "berlin")
+	p.breaksDown()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	w.must(pgx.BeginFunc(t.Context(), w.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `SELECT FROM driver_message FOR UPDATE`); err != nil {
+			return err
+		}
+		return w.push.Work(ctx)
+	}))
+	if d := w.service.take(); len(d) != 0 {
+		t.Errorf("got %+v, want nothing yet", d)
+	}
+	if d := w.sent(); len(d) != 1 || d[0].Title != "Božena has broken down" {
+		t.Errorf("got %+v, want the message about the breakdown", d)
+	}
+}
+
 // A driver who waits for an answer is worth a sound, but not at night and not when
 // the player has answered already.
 func TestDriverWaitsForAnAnswer(t *testing.T) {

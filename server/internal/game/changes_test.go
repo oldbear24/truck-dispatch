@@ -1,7 +1,9 @@
 package game
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -292,5 +294,61 @@ func TestTrainingAsANextLoad(t *testing.T) {
 		return err
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// holding runs do while somebody else holds the row that a query locks, and fails
+// if it has to wait for it.
+func (w *world) holding(query string, do func(ctx context.Context) error) {
+	w.t.Helper()
+	ctx, cancel := context.WithTimeout(w.t.Context(), 5*time.Second)
+	defer cancel()
+	err := pgx.BeginFunc(w.t.Context(), w.db, func(tx pgx.Tx) error {
+		if tag, err := tx.Exec(w.t.Context(), query); err != nil || tag.RowsAffected() == 0 {
+			return fmt.Errorf("%d rows, %v", tag.RowsAffected(), err)
+		}
+		return do(ctx)
+	})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+// Whoever handles a breakdown holds its event and waits for the trip. An answer
+// that holds the trip must not wait for the event.
+func TestAnswerDoesNotWaitForABreakdown(t *testing.T) {
+	w, stop := newWays(t)
+	w.dispatch(keyA)
+	w.putTrouble(stop(7), 12*time.Hour, 60*time.Minute)
+	w.ways()
+	var trip int64
+	w.scan(&trip, `SELECT id FROM trip WHERE truck_id = 1`)
+	w.exec(`INSERT INTO game_event (run_at, kind, payload) VALUES ($1, 'break_down', $2)`, w.passes(time.Hour), breakDownPayload{trip, 0, time.Hour.Milliseconds(), "belt"})
+	w.holding(`SELECT FROM game_event WHERE kind = 'break_down' FOR UPDATE`, func(ctx context.Context) error {
+		return w.Answer(ctx, w.ours, w.question().ID, "around")
+	})
+	w.clock.advance(w.passes(time.Hour).Sub(w.clock.now()))
+	w.events()
+	if stageOf(w.truck().Trip.Segments, "repair") == nil || len(w.truck().Trip.Detours) != 1 {
+		t.Errorf("trip = %+v, want the way around and the breakdown", w.truck().Trip)
+	}
+}
+
+// A way that was found late does not open what an answer has closed.
+func TestLateWayAround(t *testing.T) {
+	w, stop := newWays(t)
+	w.dispatch(keyA)
+	w.putTrouble(stop(5), 12*time.Hour, 60*time.Minute)
+	w.ways()
+	w.putTrouble(stop(8), 12*time.Hour, 60*time.Minute)
+	near := w.messages(w.ours)[1]
+	w.router.(*detourRouter).during = func() {
+		if err := w.Answer(t.Context(), w.ours, near.ID, "around"); err != nil {
+			t.Error(err)
+		}
+	}
+	w.ways()
+	if far := w.messages(w.ours)[0]; far.IsOpen || far.HasWay {
+		t.Errorf("message = %+v, want no question", far)
 	}
 }
