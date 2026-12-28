@@ -35,7 +35,7 @@ func TestNormalLoadsPayAsBefore(t *testing.T) {
 	before := map[string]character{}
 	var rows strings.Builder
 	list := func(cargo []string) string { return "'{" + strings.Join(cargo, ",") + "}'" }
-	for i, c := range game.StartCities {
+	for i, c := range game.StartCities[:31] { // that version 0.11.0 had
 		was := character{slices.Clone(c.Sends), []string{"food", "grain", "containers"}, 2 + i%7, 0.6 + float64(i)/50}
 		switch c.ID { // what version 0.11.0 did not know yet
 		case "rostock", "bremen":

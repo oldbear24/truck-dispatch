@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -19,11 +20,23 @@ import (
 	"github.com/oldbear24/truck-dispatch/server/internal/testdb"
 )
 
-// oldWorld is a world that version 0.11.0 has made, in the middle of everything:
+// oldWorlds are the versions that somebody can come from in one step.
+var oldWorlds = []struct {
+	version    string
+	migrations int
+	cities     int
+}{
+	{"0.10.0", 15, 24},
+	{"0.11.0", 16, 31},
+}
+
+// oldWorld is a world that an older version has made, in the middle of everything:
 // a truck on the road with each kind of cargo, next loads, open offers, trouble,
 // breakdowns, leases, and one vehicle that has to go back to the dealer. It also has
 // what that version made out of it in the days after. How it was made is in
-// testdata/make-world-0.11.0.txt, a test for the code of that version.
+// testdata/make-world-0.11.0.txt, a test for the code of that version. For 0.10.0, it
+// only had to leave out the roads of the offers, which nobody stored then, and to go
+// to Leipzig instead of Wrocław.
 type oldWorld struct {
 	Now      time.Time                  `json:"now"`
 	Company  int64                      `json:"company"`
@@ -33,11 +46,25 @@ type oldWorld struct {
 	Tables   map[string]json.RawMessage `json:"tables"`
 	Promised []string                   `json:"promised"`
 	After    []string                   `json:"after"`
+
+	migrations, cities int
 }
 
-func readOldWorld(t *testing.T) (o oldWorld) {
+func inOldWorlds(t *testing.T, test func(t *testing.T, o oldWorld)) {
+	t.Parallel()
+	for _, v := range oldWorlds {
+		t.Run(v.version, func(t *testing.T) {
+			t.Parallel()
+			o := readOldWorld(t, v.version)
+			o.migrations, o.cities = v.migrations, v.cities
+			test(t, o)
+		})
+	}
+}
+
+func readOldWorld(t *testing.T, version string) (o oldWorld) {
 	t.Helper()
-	f, err := os.Open("testdata/world-0.11.0.json.gz")
+	f, err := os.Open("testdata/world-" + version + ".json.gz")
 	must(t, err)
 	defer f.Close()
 	z, err := gzip.NewReader(f)
@@ -50,7 +77,6 @@ func readOldWorld(t *testing.T) (o oldWorld) {
 // opened.
 func (o oldWorld) upgraded(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const known = 16 // migrations
 	db := testdb.New(t)
 	exec := func(tx pgx.Tx, sql string, args ...any) {
 		t.Helper()
@@ -62,10 +88,10 @@ func (o oldWorld) upgraded(t *testing.T) *pgxpool.Pool {
 		exec(tx, `CREATE SCHEMA public`)
 		exec(tx, `CREATE TABLE schema_migration (name text PRIMARY KEY)`)
 		files, err := filepath.Glob("../store/migrations/*.sql")
-		if err != nil || len(files) <= known {
+		if err != nil || len(files) <= o.migrations {
 			t.Fatalf("migrations = %v, %v", files, err)
 		}
-		for _, file := range files[:known] {
+		for _, file := range files[:o.migrations] {
 			sql, err := os.ReadFile(file)
 			must(t, err)
 			exec(tx, string(sql))
@@ -83,6 +109,13 @@ func (o oldWorld) upgraded(t *testing.T) *pgxpool.Pool {
 	current, err := store.Open(t.Context(), db.Config().ConnString())
 	must(t, err)
 	t.Cleanup(current.Close)
+	// The migrations correct what cities send and pay. New ones come only now, with the
+	// rules of this version, so nothing corrects them.
+	var n int
+	must(t, current.QueryRow(t.Context(), `SELECT count(*) FROM city_character`).Scan(&n))
+	if n != o.cities {
+		t.Errorf("%d cities have a character before this version starts, want %d", n, o.cities)
+	}
 	return current
 }
 
@@ -94,11 +127,12 @@ func (o oldWorld) open(t *testing.T) *world {
 	return w
 }
 
-// Everything that was going on in version 0.11.0 ends as that version would have
-// ended it, to the cent and to the minute.
-func TestOldWorldGoesOn(t *testing.T) {
-	t.Parallel()
-	o := readOldWorld(t)
+// Everything that was going on in an older version ends as that version would have
+// ended it, to the cent and to the minute. Meanwhile, the world gets the trailers, the
+// new cities and shorter roads, all in one step.
+func TestOldWorldGoesOn(t *testing.T) { inOldWorlds(t, testOldWorldGoesOn) }
+
+func testOldWorldGoesOn(t *testing.T, o oldWorld) {
 	w := o.open(t)
 	w.exec(`DELETE FROM game_event WHERE kind = 'market_tick'`)
 	same := func(what string, got, want []string) {
@@ -137,6 +171,33 @@ func TestOldWorldGoesOn(t *testing.T) {
 		t.Errorf("%d old loads need a special trailer", n)
 	}
 
+	// It learns the map while all of them are on the road.
+	characters := w.characters()
+	if len(characters) != len(StartCities) {
+		t.Errorf("%d cities have a character, want %d", len(characters), len(StartCities))
+	}
+	w.start(w.db)
+	if again := w.characters(); !reflect.DeepEqual(again, characters) {
+		t.Error("another start has changed the characters of the cities")
+	}
+	w.router = &largerMap{detourRouter: detourRouter{fakeRouter: fakeRouter{drive: drive}}}
+	w.LearnRoads(t.Context())
+	must(t, w.followMap(t.Context()))
+	if n := len(w.plan().missing()); n != 0 {
+		t.Errorf("%d roads are still missing", n)
+	}
+	onTheRoad := w.count(`SELECT count(*) FROM trip t JOIN trip_leg l ON l.trip_id = t.id JOIN route_cache r ON r.id = l.route_id WHERE t.state = 'active' AND r.is_replaced`)
+	booked := w.count(`SELECT count(*) FROM booking b JOIN route_cache r ON r.id = b.route_id WHERE b.state = 'waiting' AND r.is_replaced`)
+	if onTheRoad < 5 || booked < 5 {
+		t.Errorf("only %d trips and %d next loads have a road that got shorter, so this shows nothing", onTheRoad, booked)
+	}
+	for _, c := range StartCities[o.cities:] {
+		if w.open(c.ID) == 0 {
+			t.Errorf("%s has no loads", c.Name)
+		}
+	}
+	same("plans with the new map", w.promised(), o.Promised)
+
 	w.goOnFor(o.Leased, o.Bought)
 	same("everything after some days", w.outcome(), o.After)
 	w.wantBooksInOrder()
@@ -149,9 +210,10 @@ func TestOldWorldGoesOn(t *testing.T) {
 }
 
 // A normal trailer takes every open offer from before, whatever its cargo is.
-func TestOldOffersFitANormalTrailer(t *testing.T) {
-	t.Parallel()
-	w := readOldWorld(t).open(t)
+func TestOldOffersFitANormalTrailer(t *testing.T) { inOldWorlds(t, testOldOffersFitANormalTrailer) }
+
+func testOldOffersFitANormalTrailer(t *testing.T, o oldWorld) {
+	w := o.open(t)
 	seen := map[string]bool{}
 	for _, f := range w.offersIn("prague") {
 		if f.Event != nil || seen[f.Cargo] || *f.Trailer != sim.Curtain {
@@ -165,7 +227,7 @@ func TestOldOffersFitANormalTrailer(t *testing.T) {
 		}
 		must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: truck, FreightID: f.ID, TrailerID: q.Trailer.ID}, key(700+len(seen))))
 	}
-	// These are all that version 0.11.0 knew.
+	// These are all that both versions knew.
 	for _, id := range []string{"pallets", "beverages", "paper", "furniture", "food", "steel", "car_parts", "machinery", "parcels", "grain", "timber", "containers",
 		"building_material", "plants", "cooled_food", "potatoes", "salt", "heating_material"} {
 		if !seen[id] {
