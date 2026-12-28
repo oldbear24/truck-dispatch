@@ -40,7 +40,10 @@ type Game struct {
 	closed  sync.Map // ways without a road
 	prices  priceList
 	records worldRecords
+	roads   openTrouble
+	chances bool
 	wake    chan struct{}
+	look    chan struct{} // for a way around a trouble
 
 	// OnTruckChange is called after a change is committed. Set it before Run.
 	OnTruckChange func(truckID int64)
@@ -53,6 +56,10 @@ type Config struct {
 	Speed float64          // used only when the world is created
 	Now   func() time.Time // defaults to the system clock
 	Rand  *rand.Rand       // defaults to a random seed
+
+	// Chances makes that things happen on the road: trouble and breakdowns. Tests
+	// want to decide that themselves.
+	Chances bool
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Game, error) {
@@ -74,6 +81,8 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 		// Milliseconds everywhere, so browser, server and database agree exactly.
 		now:           func() time.Time { return cfg.Now().Truncate(time.Millisecond) },
 		wake:          make(chan struct{}, 1),
+		look:          make(chan struct{}, 1),
+		chances:       cfg.Chances,
 		OnTruckChange: func(int64) {},
 		OnNextChange:  func(int64, int64) {},
 	}
@@ -82,6 +91,9 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 	}
 	if err := g.startDays(ctx); err != nil {
 		return nil, fmt.Errorf("begin the day: %w", err)
+	}
+	if err := g.startTrouble(ctx); err != nil {
+		return nil, fmt.Errorf("look for trouble on the roads: %w", err)
 	}
 	if err := g.openMarkets(ctx); err != nil {
 		return nil, fmt.Errorf("open markets: %w", err)
@@ -151,13 +163,23 @@ type plan struct {
 
 	byDispatcher bool // who gets something for it
 	after        int  // next loads that come before this one
+
+	crew       sim.Crew
+	hours      sim.DriverHours // at the departure
+	happenings []happening     // on the way, by leg and place. Nil before somebody has looked.
+
+	// Worked out with the stages.
+	detours  []DetourView
+	detourOf []int // for each stage, -1 on the road of the leg
+	firstOf  []int // happening of each leg
+	extra    int64 // meters of the detours
 }
 
 func (p plan) meters() (sum int64) {
 	for _, l := range p.legs {
 		sum += l.Meters
 	}
-	return sum
+	return sum + p.extra
 }
 
 func (p plan) arrives(c sim.Clock) time.Time {
@@ -324,20 +346,11 @@ func (g *Game) workOut(p plan, w whereabouts, ordered time.Time) plan {
 			p.departs = t
 		}
 	}
-	hours := w.hours.AfterIdle(sim.EURules, g.clock.Game(w.since), g.clock.Game(p.departs))
-	work := make([]sim.Leg, len(p.legs))
-	for i, l := range p.legs {
-		work[i] = l.work(p.freight)
-	}
-	p.segments, p.hoursAfter = sim.PlanTrip(sim.EURules, hours, work...)
+	p.crew, p.hours = w.crew, w.hours.AfterIdle(sim.EURules, g.clock.Game(w.since), g.clock.Game(p.departs))
 	if p.rates == nil {
 		p.rates = g.rates()
 	}
-	p.costs = w.crew.CostOf(*p.rates, p.meters(), p.segments)
-	if p.byDispatcher {
-		p.costs.Dispatcher = sim.DispatcherPerLoad
-	}
-	return p
+	return g.calculate(p)
 }
 
 // Quote previews an order without changing anything.
@@ -367,21 +380,8 @@ func (g *Game) Quote(ctx context.Context, companyID int64, o Order) (Quote, erro
 	for _, l := range p.legs {
 		q.Legs = append(q.Legs, l.LegView)
 	}
-	for _, s := range p.segments {
-		q.Segments = append(q.Segments, g.segmentView(p.departs, s))
-	}
+	q.Segments, q.Detours = g.views(p), listed(p.detours)
 	return q, nil
-}
-
-func (g *Game) segmentView(departs time.Time, s sim.Segment) SegmentView {
-	return SegmentView{
-		Kind:      string(s.Kind),
-		Leg:       s.Leg,
-		StartsAt:  departs.Add(g.clock.Real(s.Start)).UnixMilli(),
-		EndsAt:    departs.Add(g.clock.Real(s.End)).UnixMilli(),
-		DriveFrom: s.DriveFrom.Milliseconds(),
-		DriveTo:   s.DriveTo.Milliseconds(),
-	}
 }
 
 // Dispatch carries out an order. Repeating a call with the same key changes
@@ -494,10 +494,7 @@ func (g *Game) depart(ctx context.Context, tx pgx.Tx, truckID int64, p plan, key
 	if p.freight != nil {
 		freightID = &p.freight.id
 	}
-	segments := make([]SegmentView, len(p.segments))
-	for i, s := range p.segments {
-		segments[i] = g.segmentView(p.departs, s)
-	}
+	segments := g.views(p)
 	// A booking from before version 0.6.0 has a road without places. The truck
 	// still ends where its freight has to go.
 	to := p.legs[len(p.legs)-1].ToPlace
@@ -506,10 +503,10 @@ func (g *Game) depart(ctx context.Context, tx pgx.Tx, truckID int64, p plan, key
 	}
 	var tripID int64
 	if err := tx.QueryRow(ctx, `INSERT INTO trip (truck_id, from_city, to_city, to_place, idempotency_key, departed_at, arrives_at, hours_after,
-			freight_id, fuel, tolls, wages, upkeep, driver_id, by_dispatcher, dispatcher)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id`,
+			freight_id, fuel, tolls, wages, upkeep, driver_id, by_dispatcher, dispatcher, extra_meters, plan)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id`,
 		truckID, p.from, p.to, to, key, p.departs, p.arrives(g.clock), p.hoursAfter, freightID,
-		int64(p.costs.Fuel), int64(p.costs.Tolls), int64(p.costs.Wages), int64(p.costs.Upkeep), p.driverID, p.byDispatcher, int64(p.costs.Dispatcher)).Scan(&tripID); err != nil {
+		int64(p.costs.Fuel), int64(p.costs.Tolls), int64(p.costs.Wages), int64(p.costs.Upkeep), p.driverID, p.byDispatcher, int64(p.costs.Dispatcher), p.extra, factsOf(p)).Scan(&tripID); err != nil {
 		return err
 	}
 	for i, l := range p.legs {
@@ -517,18 +514,17 @@ func (g *Game) depart(ctx context.Context, tx pgx.Tx, truckID int64, p plan, key
 			return err
 		}
 	}
-	for i, s := range segments {
-		if _, err := tx.Exec(ctx, `INSERT INTO trip_segment (trip_id, seq, kind, leg, starts_at, ends_at, drive_from_ms, drive_to_ms)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-			tripID, i, s.Kind, s.Leg, time.UnixMilli(s.StartsAt), time.UnixMilli(s.EndsAt), s.DriveFrom, s.DriveTo); err != nil {
-			return err
-		}
+	if err := g.store(ctx, tx, tripID, p, segments); err != nil {
+		return err
 	}
 	var companyID int64
 	if err := tx.QueryRow(ctx, `UPDATE truck SET city_id = NULL, place_id = NULL WHERE id = $1 RETURNING company_id`, truckID).Scan(&companyID); err != nil {
 		return err
 	}
 	if err := schedule(ctx, tx, time.UnixMilli(segments[0].EndsAt), segmentEnd, segmentEndPayload{tripID, 0}); err != nil {
+		return err
+	}
+	if err := g.setOut(ctx, tx, companyID, truckID, tripID, p); err != nil {
 		return err
 	}
 	if err := g.welcomeVan(ctx, tx, p); err != nil {

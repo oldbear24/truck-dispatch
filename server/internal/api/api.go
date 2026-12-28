@@ -78,6 +78,7 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	mux.HandleFunc("DELETE /api/away/{until}", s.signedIn(s.putAway))
 	s.addFleet(mux)
 	s.addDispatcher(mux)
+	s.addMessages(mux)
 	s.addPush(mux, g)
 	// Also without the slash, where the redirect would show that there is a panel.
 	mux.Handle("/api/admin", s.adminSite())
@@ -217,6 +218,9 @@ type liveMessage struct {
 	UnreadLetters int              `json:"unreadLetters"` // the same
 	Trucks        []game.TruckView `json:"trucks"`        // empty if only something else has changed
 	Gone          []int64          `json:"gone"`          // vehicles of any company that were sold or given back
+
+	Troubles []game.TroubleView `json:"troubles"` // on the roads now, always all of them
+	Messages game.MessageCount  `json:"messages"` // of the player's drivers
 }
 
 // live sends all trucks once, then each truck again whenever it changes. It
@@ -277,7 +281,12 @@ func (s *server) sendTrucks(ctx context.Context, conn *websocket.Conn, companyID
 	if err != nil {
 		return err
 	}
-	return wsjson.Write(ctx, conn, liveMessage{Now: s.game.Now().UnixMilli(), Balance: balance, UnreadLetters: unread, Trucks: trucks, Gone: goneOf(ids, trucks)})
+	messages, err := s.game.CountMessages(ctx, companyID)
+	if err != nil {
+		return err
+	}
+	return wsjson.Write(ctx, conn, liveMessage{Now: s.game.Now().UnixMilli(), Balance: balance, UnreadLetters: unread, Trucks: trucks, Gone: goneOf(ids, trucks),
+		Troubles: s.game.Trouble(), Messages: messages})
 }
 
 func pingWithin(ctx context.Context, conn *websocket.Conn, d time.Duration) error {
@@ -340,6 +349,8 @@ var statusOf = []struct {
 	{game.ErrNextBooked, http.StatusConflict},
 	{game.ErrNoNext, http.StatusConflict},
 	{game.ErrFee, http.StatusConflict},
+	{game.ErrAnswered, http.StatusConflict},
+	{game.ErrTooLate, http.StatusConflict},
 	{game.ErrNewPlan, http.StatusConflict},
 	{game.ErrHasDispatcher, http.StatusConflict},
 	{game.ErrNoDispatcher, http.StatusConflict},

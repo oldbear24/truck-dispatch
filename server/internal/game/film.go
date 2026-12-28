@@ -30,6 +30,7 @@ type Film struct {
 type FilmTrip struct {
 	TripSummary
 	Legs         []LegView     `json:"legs"`
+	Detours      []DetourView  `json:"detours"`
 	Segments     []SegmentView `json:"segments"`
 	IsFirstVisit bool          `json:"isFirstVisit"` // no vehicle of the company had been in that city before
 }
@@ -96,7 +97,7 @@ func (g *Game) Film(ctx context.Context, companyID int64, season int) (Film, err
 	}
 
 	// A finished trip never changes, so these need no common look at the world.
-	rows, err = g.db.Query(ctx, `SELECT t.id, `+tripLegs+`, `+tripSegments+`, EXISTS (SELECT FROM city_visit v WHERE v.trip_id = t.id
+	rows, err = g.db.Query(ctx, `SELECT t.id, `+tripLegs+`, `+tripSegments+`, `+tripDetours+`, EXISTS (SELECT FROM city_visit v WHERE v.trip_id = t.id
 			AND NOT EXISTS (SELECT FROM city_visit o WHERE o.company_id = v.company_id AND o.city_id = v.city_id AND (o.at, o.id) < (v.at, v.id)))
 		FROM trip t WHERE t.id = ANY ($1)`, ids)
 	if err != nil {
@@ -104,18 +105,19 @@ func (g *Game) Film(ctx context.Context, companyID int64, season int) (Film, err
 	}
 	var id int64
 	var legs []LegView
-	var segments []SegmentView
+	var segments []storedStage
+	var detours []DetourView
 	var isFirst bool
-	if _, err := pgx.ForEachRow(rows, []any{&id, &legs, &segments, &isFirst}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&id, &legs, &segments, &detours, &isFirst}, func() error {
 		t := at[id]
-		t.Legs, t.Segments, t.IsFirstVisit = legs, segments, isFirst
-		legs, segments = nil, nil // or the next row would be written into the same memory
+		t.Legs, t.Segments, t.Detours, t.IsFirstVisit = legs, viewsOf(segments), listed(detours), isFirst
+		legs, segments, detours = nil, nil, nil // or the next row would be written into the same memory
 		return nil
 	}); err != nil {
 		return f, err
 	}
 	rows, err = g.db.Query(ctx, `SELECT r.public_id::text, r.meters, r.points FROM route_cache r
-		WHERE r.id IN (SELECT l.route_id FROM trip_leg l WHERE l.trip_id = ANY ($1))`, ids)
+		WHERE r.id IN (SELECT l.route_id FROM trip_leg l WHERE l.trip_id = ANY ($1) UNION SELECT o.route_id FROM trip_detour o WHERE o.trip_id = ANY ($1))`, ids)
 	if err != nil {
 		return f, err
 	}

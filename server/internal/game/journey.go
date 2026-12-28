@@ -1,0 +1,389 @@
+package game
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+	"github.com/oldbear24/truck-dispatch/server/internal/stops"
+)
+
+// A trip is worked out as a whole when it begins. When something happens on the
+// way, it is worked out again from the same facts, together with what has
+// happened. Everything before that moment comes out as it was, so only the rest
+// of the trip changes.
+
+// happening is something on the way of a trip that makes the vehicle stand still,
+// or take another road.
+type happening struct {
+	id      int64  // of the incident, 0 before the trip has begun
+	kind    string // breakdown or trouble
+	cause   string
+	trouble int64
+	leg     int
+	at      time.Duration // driving time on the leg
+	hold    time.Duration // game time
+	price   sim.Money
+	choice  string
+	around  *wayAround // nil as long as nobody has found one
+
+	from, until time.Time // when the trouble is there, zero for a breakdown
+	happened    time.Time
+}
+
+const (
+	breakdown = "breakdown"
+	trouble   = "trouble"
+
+	goAround = "around"
+	wait     = "wait"
+)
+
+// wayAround is another road for a part of a leg. The zero value says that there
+// is none.
+type wayAround struct {
+	RoadID int64  `json:"road"`
+	Route  string `json:"route"` // its public id
+	AtMs   int64  `json:"at"`    // driving time on the leg where it begins
+	BackMs int64  `json:"back"`
+	TakeMs int64  `json:"take"`
+	Meters int64  `json:"meters"` // longer than the part of the leg, never negative
+}
+
+// DetourView is a road that a trip takes besides those of its legs.
+type DetourView struct {
+	RouteID string `json:"routeId"`
+	Meters  int64  `json:"meters"` // longer than the skipped part of the leg
+
+	roadID int64
+}
+
+// facts are what a trip is worked out from. They are stored with the trip and
+// have the secret of the driver.
+type facts struct {
+	Hours        sim.DriverHours `json:"hours"` // at the departure
+	Rates        sim.Rates       `json:"rates"`
+	Model        string          `json:"model"`
+	Wage         int             `json:"wage"`
+	Traits       []string        `json:"traits"`
+	Legs         []leg           `json:"legs"`
+	HandlingMs   int64           `json:"handlingMs"`
+	Reward       *sim.Money      `json:"reward"` // null without freight
+	Due          time.Time       `json:"due"`
+	ByDispatcher bool            `json:"byDispatcher"`
+}
+
+func factsOf(p plan) facts {
+	f := facts{Hours: p.hours, Rates: *p.rates, Model: p.crew.Model.ID, Wage: p.crew.Driver.Wage, Traits: p.crew.Driver.Traits, Legs: p.legs, ByDispatcher: p.byDispatcher}
+	if p.freight != nil {
+		f.HandlingMs, f.Reward, f.Due = p.freight.handling.Milliseconds(), &p.freight.reward, p.freight.dueAt
+	}
+	return f
+}
+
+func (f facts) plan(departs time.Time) plan {
+	p := plan{hours: f.Hours, rates: &f.Rates, legs: f.Legs, departs: departs, byDispatcher: f.ByDispatcher, happenings: []happening{},
+		crew: sim.Crew{Model: sim.ModelByID(f.Model), Driver: sim.Driver{Wage: f.Wage, Traits: f.Traits}}}
+	p.vehicle = p.crew.Model.Type
+	if f.Reward != nil {
+		p.freight = &freightOrder{reward: *f.Reward, dueAt: f.Due, handling: ms(f.HandlingMs)}
+	}
+	return p
+}
+
+// calculate fills in the stages, times and costs of a plan that knows where it
+// begins, with which hours of the driver and what happens on the way.
+func (g *Game) calculate(p plan) plan {
+	if p.happenings == nil { // not begun yet, so it meets what everybody can see
+		p.happenings = g.troubleOn(p.legs)
+	}
+	slices.SortStableFunc(p.happenings, func(a, b happening) int { return cmp.Or(cmp.Compare(a.leg, b.leg), cmp.Compare(a.at, b.at)) })
+	work := make([]sim.Leg, len(p.legs))
+	first := make([]int, len(p.legs)) // happening of each leg
+	for i, l := range p.legs {
+		work[i] = l.work(p.freight)
+		first[i], _ = slices.BinarySearchFunc(p.happenings, i, func(h happening, leg int) int { return cmp.Compare(h.leg, leg) })
+	}
+	departs := g.clock.Game(p.departs)
+	p.costs.Service = 0
+	for _, h := range p.happenings {
+		l := &work[h.leg]
+		hold := sim.Hold{Kind: sim.Repair, At: h.at, For: h.hold}
+		if h.kind == trouble {
+			hold.Kind, hold.From, hold.Until = sim.Wait, max(g.clock.Game(h.from).Sub(departs), 0), g.clock.Game(h.until).Sub(departs)
+			if hold.Until <= 0 {
+				hold.For = 0 // it was over before the departure
+			}
+		}
+		if h.choice == goAround && h.around != nil && h.around.RoadID != 0 && l.Around == nil {
+			l.Around = &sim.Bypass{At: ms(h.around.AtMs), Back: ms(h.around.BackMs), Take: ms(h.around.TakeMs)}
+		}
+		l.Holds = append(l.Holds, hold)
+		p.costs.Service += h.price
+	}
+	service := p.costs.Service
+	p.segments, p.hoursAfter = sim.PlanTrip(sim.EURules, p.hours, work...)
+
+	// Which other roads it takes.
+	p.detours, p.detourOf, p.extra = nil, make([]int, len(p.segments)), 0
+	index := map[int64]int{}
+	use := func(road int64, route string, meters int64) int {
+		if i, ok := index[road]; ok {
+			return i
+		}
+		index[road] = len(p.detours)
+		p.detours, p.extra = append(p.detours, DetourView{RouteID: route, Meters: meters, roadID: road}), p.extra+meters
+		return index[road]
+	}
+	for i, s := range p.segments {
+		p.detourOf[i] = -1
+		switch s.Way {
+		case sim.ToStop:
+			stop := p.legs[s.Leg].Stops[s.Stop-1]
+			p.detourOf[i] = use(stop.In, stop.InRoute, stop.Meters)
+		case sim.FromStop:
+			stop := p.legs[s.Leg].Stops[s.Stop-1]
+			p.detourOf[i] = use(stop.Out, stop.OutRoute, 0)
+		case sim.Around:
+			for _, h := range p.happenings {
+				if h.leg == s.Leg && h.choice == goAround && h.around != nil && h.around.RoadID != 0 {
+					p.detourOf[i] = use(h.around.RoadID, h.around.Route, h.around.Meters)
+					break
+				}
+			}
+		}
+	}
+	p.firstOf = first
+	p.costs = p.crew.CostOf(*p.rates, p.meters(), p.segments)
+	p.costs.Service = service
+	if p.byDispatcher {
+		p.costs.Dispatcher = sim.DispatcherPerLoad
+	}
+	return p
+}
+
+// cause says what makes the vehicle stand on the road in a segment, or nothing.
+func (p plan) cause(s sim.Segment) *string {
+	if s.Hold == 0 {
+		return nil
+	}
+	return new(p.happenings[p.firstOf[s.Leg]+s.Hold-1].cause)
+}
+
+// views are the stages of a plan as the page needs them, and as they are stored.
+func (g *Game) views(p plan) []SegmentView {
+	list := make([]SegmentView, len(p.segments))
+	for i, s := range p.segments {
+		v := SegmentView{
+			Kind:      string(s.Kind),
+			Leg:       s.Leg,
+			StartsAt:  p.departs.Add(g.clock.Real(s.Start)).UnixMilli(),
+			EndsAt:    p.departs.Add(g.clock.Real(s.End)).UnixMilli(),
+			DriveFrom: s.DriveFrom.Milliseconds(),
+			DriveTo:   s.DriveTo.Milliseconds(),
+			Cause:     p.cause(s),
+		}
+		if p.detourOf[i] >= 0 {
+			v.Detour = &p.detourOf[i]
+		}
+		if s.Stop > 0 {
+			v.Stop = stopRef(p.legs[s.Leg].Stops[s.Stop-1].ID)
+		}
+		list[i] = v
+	}
+	return list
+}
+
+// StopRef is a place where a vehicle stands on its way.
+type StopRef struct {
+	ID   string  `json:"id"`
+	Kind string  `json:"kind"`
+	Name string  `json:"name"` // empty for most
+	Near string  `json:"near"`
+	Fuel bool    `json:"fuel"`
+	Lon  float64 `json:"lon"`
+	Lat  float64 `json:"lat"`
+}
+
+// stopRef returns nil for a stop that a newer map does not have any more.
+func stopRef(id string) *StopRef {
+	s, ok := stops.ByID(id)
+	if !ok {
+		return nil
+	}
+	return &StopRef{s.ID, s.Kind, s.Name, s.Near, s.Fuel, s.Lon, s.Lat}
+}
+
+// storedStage is a stage as the database gives it.
+type storedStage struct {
+	SegmentView
+	StopID *string `json:"stopId"`
+}
+
+func viewsOf(stored []storedStage) []SegmentView {
+	list := make([]SegmentView, len(stored))
+	for i, s := range stored {
+		list[i] = s.SegmentView
+		if s.StopID != nil {
+			list[i].Stop = stopRef(*s.StopID)
+		}
+	}
+	return list
+}
+
+// store writes the stages of a trip, in place of those that it has.
+func (g *Game) store(ctx context.Context, tx pgx.Tx, tripID int64, p plan, views []SegmentView) error {
+	batch := &pgx.Batch{}
+	batch.Queue(`DELETE FROM trip_segment WHERE trip_id = $1`, tripID)
+	batch.Queue(`DELETE FROM trip_detour WHERE trip_id = $1`, tripID)
+	for i, d := range p.detours {
+		batch.Queue(`INSERT INTO trip_detour (trip_id, seq, route_id) VALUES ($1, $2, $3)`, tripID, i, d.roadID)
+	}
+	for i, s := range views {
+		var stop *string
+		if n := p.segments[i].Stop; n > 0 {
+			stop = &p.legs[s.Leg].Stops[n-1].ID
+		}
+		batch.Queue(`INSERT INTO trip_segment (trip_id, seq, kind, leg, starts_at, ends_at, drive_from_ms, drive_to_ms, detour, stop_id, cause)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+			tripID, i, s.Kind, s.Leg, time.UnixMilli(s.StartsAt), time.UnixMilli(s.EndsAt), s.DriveFrom, s.DriveTo, s.Detour, stop, s.Cause)
+	}
+	return tx.SendBatch(ctx, batch).Close()
+}
+
+// running is a trip on the road that can still change.
+type running struct {
+	id, truckID, companyID int64
+	driverID               *int64
+	current                int // stage
+	facts                  facts
+	departed               time.Time
+	plan                   plan // as it is now
+}
+
+var (
+	errNotRunning = errors.New("the trip is over, or from a version in which nothing happened on the road")
+	errPast       = errors.New("the new plan of a trip changes what has happened already")
+)
+
+// lockTrip reads a trip on the road and locks it, and then the truck, like when a
+// trip ends.
+func (g *Game) lockTrip(ctx context.Context, tx pgx.Tx, tripID int64) (r running, err error) {
+	var truckID int64
+	err = tx.QueryRow(ctx, `SELECT truck_id FROM trip WHERE id = $1 FOR UPDATE`, tripID).Scan(&truckID)
+	if err == nil {
+		_, err = tx.Exec(ctx, `SELECT FROM truck WHERE id = $1 FOR UPDATE`, truckID)
+	}
+	if err != nil {
+		return r, err
+	}
+	return g.readTrip(ctx, tx, tripID)
+}
+
+// readTrip does so without a lock, for somebody who only looks.
+func (g *Game) readTrip(ctx context.Context, tx pgx.Tx, tripID int64) (r running, err error) {
+	r.id = tripID
+	var data []byte
+	err = tx.QueryRow(ctx, `SELECT t.truck_id, k.company_id, t.driver_id, t.current_seq, t.plan, t.departed_at FROM trip t JOIN truck k ON k.id = t.truck_id
+		WHERE t.id = $1 AND t.state = 'active' AND t.plan IS NOT NULL`, tripID).
+		Scan(&r.truckID, &r.companyID, &r.driverID, &r.current, &data, &r.departed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return r, errNotRunning
+	} else if err != nil {
+		return r, err
+	}
+	if err := json.Unmarshal(data, &r.facts); err != nil {
+		return r, err
+	}
+	list, err := happeningsOf(ctx, tx, tripID)
+	if err != nil {
+		return r, err
+	}
+	r.plan = g.withHappenings(r, list)
+	return r, nil
+}
+
+// withHappenings works out the trip with what has happened.
+func (g *Game) withHappenings(r running, list []happening) plan {
+	p := r.facts.plan(r.departed)
+	p.happenings = append(p.happenings, list...)
+	return g.calculate(p)
+}
+
+func happeningsOf(ctx context.Context, q querier, tripID int64) ([]happening, error) {
+	rows, err := q.Query(ctx, `SELECT i.id, i.kind, i.cause, coalesce(i.trouble_id, 0), i.leg, i.at_ms, i.hold_ms, i.price, coalesce(i.choice, ''), i.around, i.happened_at, t.starts_at, t.ends_at
+		FROM incident i LEFT JOIN trouble t ON t.id = i.trouble_id WHERE i.trip_id = $1 ORDER BY i.id`, tripID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (h happening, err error) {
+		var at, hold, price int64
+		var from, until *time.Time
+		err = row.Scan(&h.id, &h.kind, &h.cause, &h.trouble, &h.leg, &at, &hold, &price, &h.choice, &h.around, &h.happened, &from, &until)
+		h.at, h.hold, h.price = ms(at), ms(hold), sim.Money(price)
+		if from != nil {
+			h.from, h.until = *from, *until
+		}
+		return h, err
+	})
+}
+
+// replan works out a locked trip again after its incidents have changed, and
+// stores the result. What had happened by a moment must come out as it was. That
+// is now, or earlier if the server is behind.
+func (g *Game) replan(ctx context.Context, tx pgx.Tx, r running, by time.Time) (plan, error) {
+	list, err := happeningsOf(ctx, tx, r.id)
+	if err != nil {
+		return plan{}, err
+	}
+	p := g.withHappenings(r, list)
+	before, views := g.views(r.plan), g.views(p)
+	now := by.UnixMilli()
+	if before[r.current].StartsAt > now {
+		return plan{}, fmt.Errorf("trip %d is at stage %d already: %w", r.id, r.current, errPast)
+	}
+	for i, s := range before {
+		if s.StartsAt >= now {
+			break // what begins only now can still be something else
+		}
+		if i >= len(views) || views[i].StartsAt != s.StartsAt || views[i].Kind != s.Kind || views[i].Leg != s.Leg || views[i].DriveFrom != s.DriveFrom || s.EndsAt <= now && views[i].EndsAt != s.EndsAt {
+			return plan{}, fmt.Errorf("trip %d, stage %d: %w", r.id, i, errPast)
+		}
+	}
+	if err := g.store(ctx, tx, r.id, p, views); err != nil {
+		return p, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE trip SET arrives_at = $2, hours_after = $3, fuel = $4, tolls = $5, wages = $6, upkeep = $7, service = $8, extra_meters = $9 WHERE id = $1`,
+		r.id, p.arrives(g.clock), p.hoursAfter, int64(p.costs.Fuel), int64(p.costs.Tolls), int64(p.costs.Wages), int64(p.costs.Upkeep), int64(p.costs.Service), p.extra); err != nil {
+		return p, err
+	}
+	// The stage that runs now can end at another time. The event for the old end
+	// finds nothing to do.
+	return p, schedule(ctx, tx, time.UnixMilli(views[r.current].EndsAt), segmentEnd, segmentEndPayload{r.id, r.current})
+}
+
+// when returns the moment at which a vehicle comes by a point of a leg. A part of
+// the road that it skips does not count, so then it is the next point that it
+// does come by, which is also returned. It returns false if there is none.
+func (g *Game) when(p plan, legNo int, at time.Duration) (time.Time, time.Duration, bool) {
+	for _, s := range p.segments {
+		if s.Leg != legNo || s.Kind != sim.Drive || s.Way != sim.Main || s.DriveTo < at {
+			continue
+		}
+		at = max(at, s.DriveFrom)
+		return p.departs.Add(g.clock.Real(s.Start + at - s.DriveFrom)).Truncate(time.Millisecond), at, true
+	}
+	return time.Time{}, 0, false
+}
+
+// game returns how much game time passes in some real time.
+func (g *Game) gameTime(real time.Duration) time.Duration {
+	return time.Duration(float64(real) * g.clock.Speed)
+}

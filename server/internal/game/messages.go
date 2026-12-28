@@ -1,0 +1,218 @@
+package game
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+)
+
+var (
+	ErrAnswered = errors.New("you have answered this message already")
+	ErrTooLate  = errors.New("it is too late for this answer, the driver has gone on")
+)
+
+const messageListLength = 50
+
+// Message is what a driver has written from the road.
+type Message struct {
+	ID        int64    `json:"id"`
+	At        int64    `json:"at"`
+	TruckID   int64    `json:"truckId"`
+	TruckName string   `json:"truckName"`
+	Driver    Writer   `json:"driver"`
+	Kind      string   `json:"kind"` // breakdown or trouble
+	Cause     string   `json:"cause"`
+	Text      string   `json:"text"`
+	Near      string   `json:"near"`
+	IsOpen    bool     `json:"isOpen"` // an answer still changes something
+	Until     int64    `json:"until"`
+	Options   []Choice `json:"options"` // empty if it is not open
+	Answer    *string  `json:"answer"`
+	IsRead    bool     `json:"isRead"`
+
+	trip, incident int64
+}
+
+type Writer struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	Face int    `json:"face"`
+	Age  int    `json:"age"`
+}
+
+// Choice is a possible answer, and what the trip will be like with it.
+type Choice struct {
+	ID        string    `json:"id"`
+	Price     sim.Money `json:"price"`
+	ArrivesAt int64     `json:"arrivesAt"`
+	IsLate    bool      `json:"isLate"`
+	Profit    sim.Money `json:"profit"`
+}
+
+// openMessage is a condition for message m about incident i of trip t.
+const openMessage = `(m.answer IS NULL AND m.until > $2 AND t.state = 'active' AND t.plan IS NOT NULL AND (i.kind = 'breakdown' OR coalesce(i.around->>'road', '0') <> '0'))`
+
+// Messages returns what the drivers of a company have written, the newest first.
+func (g *Game) Messages(ctx context.Context, companyID int64) ([]Message, error) {
+	list := []Message{}
+	err := pgx.BeginTxFunc(ctx, g.db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT m.id, m.at, m.truck_id, k.name, d.id, d.name, d.face, d.age, i.kind, i.cause, m.text, m.near, `+openMessage+`, m.until, m.answer, m.read_at IS NOT NULL, i.trip_id, i.id
+			FROM driver_message m JOIN incident i ON i.id = m.incident_id JOIN trip t ON t.id = i.trip_id JOIN truck k ON k.id = m.truck_id JOIN driver d ON d.id = m.driver_id
+			WHERE m.company_id = $1 ORDER BY m.id DESC LIMIT $3`, companyID, g.now(), messageListLength)
+		if err != nil {
+			return err
+		}
+		list, err = pgx.AppendRows(list, rows, func(row pgx.CollectableRow) (m Message, err error) {
+			var at, until time.Time
+			err = row.Scan(&m.ID, &at, &m.TruckID, &m.TruckName, &m.Driver.ID, &m.Driver.Name, &m.Driver.Face, &m.Driver.Age, &m.Kind, &m.Cause, &m.Text, &m.Near, &m.IsOpen,
+				&until, &m.Answer, &m.IsRead, &m.trip, &m.incident)
+			m.At, m.Until, m.Options = at.UnixMilli(), until.UnixMilli(), []Choice{}
+			return m, err
+		})
+		if err != nil {
+			return err
+		}
+		for i := range list {
+			m := &list[i]
+			if !m.IsOpen {
+				continue
+			}
+			r, err := g.readTrip(ctx, tx, m.trip)
+			if errors.Is(err, errNotRunning) {
+				m.IsOpen = false
+				continue
+			} else if err != nil {
+				return err
+			}
+			for _, id := range choicesOf(m.Kind) {
+				if p, price, err := g.withChoice(r, m.incident, id); err == nil {
+					c := Choice{ID: id, Price: price, ArrivesAt: p.arrives(g.clock).UnixMilli(), Profit: p.profit(g.clock)}
+					c.IsLate = p.freight != nil && p.arrives(g.clock).After(p.freight.dueAt)
+					m.Options = append(m.Options, c)
+				}
+			}
+		}
+		return nil
+	})
+	return list, err
+}
+
+func choicesOf(kind string) []string {
+	if kind == breakdown {
+		return []string{sim.QuickService.ID, sim.CheapService.ID}
+	}
+	return []string{wait, goAround}
+}
+
+// choose changes a happening as the player has decided now.
+func (g *Game) choose(h *happening, choice string) error {
+	h.choice = choice
+	switch {
+	case h.kind == trouble && choice == wait:
+	case h.kind == trouble && choice == goAround && h.around != nil && h.around.RoadID != 0:
+	case h.kind == breakdown && (choice == sim.QuickService.ID || choice == sim.CheapService.ID):
+		service := sim.CheapService
+		if choice == sim.QuickService.ID {
+			service = sim.QuickService
+		}
+		takes := sim.Breakdowns[slices.IndexFunc(sim.Breakdowns, func(b sim.Breakdown) bool { return b.ID == h.cause })].Takes
+		h.hold, h.price = g.gameTime(g.now().Sub(h.happened))+service.Comes+takes, service.Price
+	default:
+		return Invalid("this answer is not possible here")
+	}
+	return nil
+}
+
+// withChoice works out what a trip will be like with an answer.
+func (g *Game) withChoice(r running, incident int64, choice string) (plan, sim.Money, error) {
+	list := slices.Clone(r.plan.happenings)
+	i := slices.IndexFunc(list, func(h happening) bool { return h.id == incident })
+	if i < 0 {
+		return plan{}, 0, ErrNotFound
+	}
+	if err := g.choose(&list[i], choice); err != nil {
+		return plan{}, 0, err
+	}
+	return g.withHappenings(r, list), list[i].price, nil
+}
+
+// Answer tells a driver what to do. The same answer again changes nothing.
+func (g *Game) Answer(ctx context.Context, companyID, messageID int64, choice string) error {
+	var truck int64
+	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
+		var trip, incident int64
+		if err := tx.QueryRow(ctx, `SELECT i.trip_id, i.id FROM driver_message m JOIN incident i ON i.id = m.incident_id WHERE m.id = $1 AND m.company_id = $2`,
+			messageID, companyID).Scan(&trip, &incident); err != nil {
+			return missing("message", err)
+		}
+		r, locked := g.lockTrip(ctx, tx, trip)
+		if locked != nil && !errors.Is(locked, errNotRunning) {
+			return locked
+		}
+		// Only now, because somebody else may have answered while this one waited.
+		var before *string
+		var until time.Time
+		if err := tx.QueryRow(ctx, `SELECT answer, until FROM driver_message WHERE id = $1`, messageID).Scan(&before, &until); err != nil {
+			return err
+		}
+		now := g.now()
+		switch {
+		case before != nil && *before == choice:
+			return nil
+		case before != nil:
+			return ErrAnswered
+		case locked != nil || !until.After(now):
+			return ErrTooLate
+		}
+		i := slices.IndexFunc(r.plan.happenings, func(h happening) bool { return h.id == incident })
+		if i < 0 {
+			return ErrTooLate
+		}
+		h := r.plan.happenings[i]
+		if err := g.choose(&h, choice); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE incident SET choice = $2, hold_ms = $3, price = $4 WHERE id = $1`, incident, choice, h.hold.Milliseconds(), int64(h.price)); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE driver_message SET answer = $2, answered_at = $3, read_at = coalesce(read_at, $3) WHERE id = $1`, messageID, choice, now); err != nil {
+			return err
+		}
+		truck = r.truckID
+		_, err := g.replan(ctx, tx, r, now)
+		return err
+	})
+	if err != nil || truck == 0 {
+		return err
+	}
+	g.OnTruckChange(truck)
+	g.wakeWorker()
+	return nil
+}
+
+// ReadMessages notes that the player has seen all messages up to one.
+func (g *Game) ReadMessages(ctx context.Context, companyID, upTo int64) error {
+	tag, err := g.db.Exec(ctx, `UPDATE driver_message SET read_at = $3 WHERE company_id = $1 AND id <= $2 AND read_at IS NULL`, companyID, upTo, g.now())
+	if err == nil && tag.RowsAffected() > 0 {
+		g.OnNextChange(companyID, 0)
+	}
+	return err
+}
+
+// MessageCount says how many messages wait for the player.
+type MessageCount struct {
+	Open   int `json:"open"` // an answer still changes something
+	Unread int `json:"unread"`
+}
+
+func (g *Game) CountMessages(ctx context.Context, companyID int64) (c MessageCount, err error) {
+	err = g.db.QueryRow(ctx, `SELECT count(*) FILTER (WHERE `+openMessage+`), count(*) FILTER (WHERE m.read_at IS NULL)
+		FROM driver_message m JOIN incident i ON i.id = m.incident_id JOIN trip t ON t.id = i.trip_id WHERE m.company_id = $1 AND (m.read_at IS NULL OR m.until > $2)`, companyID, g.now()).
+		Scan(&c.Open, &c.Unread)
+	return c, err
+}

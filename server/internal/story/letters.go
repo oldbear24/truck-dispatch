@@ -16,6 +16,8 @@ const (
 	FirstRest = "first_rest" // on the first daily rest of a driver
 	FirstCity = "first_city" // on the first visit to a city that is not the home city
 	FirstLoss = "first_loss" // after the first trip that lost money, also an empty one
+
+	FirstBreakdown = "first_breakdown" // when a vehicle breaks down for the first time
 )
 
 // Letters are all of them, in the order of the story.
@@ -67,6 +69,20 @@ I once drove 600 kilometres with an empty truck, because I had heard of a very g
 Jana didn't speak to me for a week. Then she put a piece of paper on the table. On it she had written only one sentence: "And how do you get home?"
 
 It's still in the glove box. Before you say yes to a load, read it.
+
+Your grandfather`},
+
+	{FirstBreakdown, "Božena and the stocking", `My dear,
+
+so now you stand at the road and look into an engine. Everybody does that. Nobody sees anything there.
+
+Once, Božena stopped in the middle of a forest. The belt was broken, and the next village was twelve kilometres away. Jana was with me. She said nothing. She took off one stocking, gave it to me and looked out of the window.
+
+We drove home with it. Forty kilometres, very slowly. At home she said: "The stocking was new."
+
+I bought her ten pairs. She never let me forget the eleventh.
+
+Call somebody who can do it. And while you wait, share your bread with the driver.
 
 Your grandfather`},
 }

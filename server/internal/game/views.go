@@ -88,7 +88,8 @@ type TripView struct {
 	From       string        `json:"from"` // city
 	To         string        `json:"to"`
 	Legs       []LegView     `json:"legs"`
-	Meters     int64         `json:"meters"` // of all legs
+	Detours    []DetourView  `json:"detours"` // other roads, for a stop or around a trouble
+	Meters     int64         `json:"meters"`  // of all legs, with the detours
 	DepartedAt int64         `json:"departedAt"`
 	ArrivesAt  int64         `json:"arrivesAt"`
 	Segments   []SegmentView `json:"segments"`
@@ -108,13 +109,18 @@ type SegmentView struct {
 	EndsAt    int64  `json:"endsAt"`
 	DriveFrom int64  `json:"driveFrom"`
 	DriveTo   int64  `json:"driveTo"`
+
+	Detour *int     `json:"detour"` // index in the detours. The driving time is on that road, and not on that of the leg.
+	Stop   *StopRef `json:"stop"`   // where it stands or drives to, or comes from
+	Cause  *string  `json:"cause"`  // why it stands on the road
 }
 
 type Quote struct {
 	From      string        `json:"from"`
 	To        string        `json:"to"`
 	Legs      []LegView     `json:"legs"`
-	Meters    int64         `json:"meters"` // of all legs
+	Detours   []DetourView  `json:"detours"`
+	Meters    int64         `json:"meters"` // of all legs, with the detours
 	DepartsAt int64         `json:"departsAt"`
 	ArrivesAt int64         `json:"arrivesAt"`
 	Segments  []SegmentView `json:"segments"`
@@ -154,8 +160,20 @@ const tripSegments = `(SELECT json_agg(json_build_object(
 		'kind', s.kind, 'leg', s.leg,
 		'startsAt', (extract(epoch FROM s.starts_at) * 1000)::bigint,
 		'endsAt', (extract(epoch FROM s.ends_at) * 1000)::bigint,
-		'driveFrom', s.drive_from_ms, 'driveTo', s.drive_to_ms) ORDER BY s.seq)
+		'driveFrom', s.drive_from_ms, 'driveTo', s.drive_to_ms, 'detour', s.detour, 'stopId', s.stop_id, 'cause', s.cause) ORDER BY s.seq)
 	FROM trip_segment s WHERE s.trip_id = t.id)`
+
+// tripDetours is a subquery for the other roads of trip t.
+const tripDetours = `(SELECT json_agg(json_build_object('routeId', r.public_id, 'meters', r.meters) ORDER BY o.seq)
+	FROM trip_detour o JOIN route_cache r ON r.id = o.route_id WHERE o.trip_id = t.id)`
+
+// listed is never null, because the page wants a list.
+func listed(detours []DetourView) []DetourView {
+	if detours == nil {
+		return []DetourView{}
+	}
+	return detours
+}
 
 // Trucks returns all trucks, or only the given ones, as one company sees them:
 // what a trip pays and when it is due stays between customer and owner, and
@@ -165,7 +183,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		SELECT k.id, k.number, k.type, k.name, k.company_id, o.name, k.city_id, k.place_id, t.id, t.from_city, t.to_city, t.departed_at, t.arrives_at,
 			f.cargo, f.tonnes, CASE WHEN k.company_id = $2 THEN f.reward END, CASE WHEN k.company_id = $2 THEN f.due_at END,
 			`+tripLegs+`, `+tripSegments+`, `+nextLoads+`, k.look, d.id, d.name, d.ready_at,
-			coalesce(t.by_dispatcher AND k.company_id = $2, false), k.is_planned, k.hands_off_until, k.plan_note, `+propertyColumns+`
+			`+tripDetours+`, coalesce(t.extra_meters, 0), coalesce(t.by_dispatcher AND k.company_id = $2, false), k.is_planned, k.hands_off_until, k.plan_note, `+propertyColumns+`
 		FROM truck k
 		JOIN company o ON o.id = k.company_id
 		LEFT JOIN trip t ON t.truck_id = k.id AND t.state = 'active'
@@ -186,7 +204,9 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		var tonnes *float64
 		var reward *int64
 		var legs []LegView
-		var segments []SegmentView
+		var segments []storedStage
+		var detours []DetourView
+		var extra int64
 		var nextData []byte
 		var driverID *int64
 		var driverName *string
@@ -197,7 +217,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		var p property
 		if err := p.scanLast(row, &v.ID, &v.Number, &v.Type, &v.Name, &v.CompanyID, &v.CompanyName, &v.CityID, &v.PlaceID, &tripID, &from, &to, &departed, &arrives,
 			&cargo, &tonnes, &reward, &due, &legs, &segments, &nextData, &v.Look, &driverID, &driverName, &ready,
-			&byDispatcher, &own.IsPlanned, &handsOff, &own.PlanNote); err != nil {
+			&detours, &extra, &byDispatcher, &own.IsPlanned, &handsOff, &own.PlanNote); err != nil {
 			return v, err
 		}
 		v.Model, v.Look = p.model.ID, v.Look.Whole()
@@ -217,7 +237,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		if tripID == nil {
 			return v, nil
 		}
-		v.Trip = &TripView{ID: *tripID, From: *from, To: *to, Legs: legs, Segments: segments,
+		v.Trip = &TripView{ID: *tripID, From: *from, To: *to, Legs: legs, Segments: viewsOf(segments), Detours: listed(detours), Meters: extra,
 			DepartedAt: departed.UnixMilli(), ArrivesAt: arrives.UnixMilli(), Cargo: cargo, Tonnes: tonnes, ByDispatcher: byDispatcher}
 		for _, l := range legs {
 			v.Trip.Meters += l.Meters

@@ -35,6 +35,7 @@ type TripSummary struct {
 type TripReport struct {
 	TripSummary
 	Legs     []LegView     `json:"legs"`
+	Detours  []DetourView  `json:"detours"`
 	Segments []SegmentView `json:"segments"`
 	Reward   *sim.Money    `json:"reward"` // null when empty
 	DueAt    *int64        `json:"dueAt"`  // the same
@@ -48,7 +49,7 @@ const tripListLength = 50
 // The money comes from the ledger and is not worked out again, so a report
 // always matches the bank statement. Trips from before version 0.3.0 have none.
 const finishedTrips = `SELECT t.id, k.number, k.type, k.name, t.from_city, t.to_city, e.from_place, e.to_place, f.cargo, f.tonnes,
-		(SELECT sum(r.meters)::bigint FROM trip_leg l JOIN route_cache r ON r.id = l.route_id WHERE l.trip_id = t.id), t.departed_at, t.arrives_at,
+		(SELECT sum(r.meters)::bigint FROM trip_leg l JOIN route_cache r ON r.id = l.route_id WHERE l.trip_id = t.id) + t.extra_meters, t.departed_at, t.arrives_at,
 		f.reward, f.due_at, (SELECT json_object_agg(e.account, -e.amount) FROM money_transaction m
 			JOIN ledger_entry e ON e.transaction_id = m.id WHERE m.trip_id = t.id AND e.account <> 'cash')
 	FROM trip t JOIN truck k ON k.id = t.truck_id LEFT JOIN freight f ON f.id = t.freight_id
@@ -77,7 +78,9 @@ func (g *Game) TripReport(ctx context.Context, companyID, tripID int64) (TripRep
 	} else if err != nil {
 		return r, err
 	}
-	err = g.db.QueryRow(ctx, `SELECT `+tripLegs+`, `+tripSegments+` FROM trip t WHERE t.id = $1`, tripID).Scan(&r.Legs, &r.Segments)
+	var stages []storedStage
+	err = g.db.QueryRow(ctx, `SELECT `+tripLegs+`, `+tripSegments+`, `+tripDetours+` FROM trip t WHERE t.id = $1`, tripID).Scan(&r.Legs, &stages, &r.Detours)
+	r.Segments, r.Detours = viewsOf(stages), listed(r.Detours)
 	return r, err
 }
 
@@ -93,7 +96,7 @@ func (g *Game) scanReport(row pgx.Row) (TripReport, error) {
 	}
 	r.DepartedAt, r.ArrivedAt = departed.UnixMilli(), arrived.UnixMilli()
 	r.Income = money["freight"]
-	r.Costs = sim.TripCosts{Fuel: -money["fuel"], Tolls: -money["tolls"], Wages: -money["wages"], Upkeep: -money["upkeep"], Dispatcher: -money["dispatcher"]}
+	r.Costs = sim.TripCosts{Fuel: -money["fuel"], Tolls: -money["tolls"], Wages: -money["wages"], Upkeep: -money["upkeep"], Dispatcher: -money["dispatcher"], Service: -money["service"]}
 	r.Profit = r.Income - r.Costs.Total()
 	if reward != nil {
 		r.Reward, r.DueAt = new(sim.Money(*reward)), new(due.UnixMilli())

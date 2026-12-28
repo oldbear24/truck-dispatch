@@ -28,23 +28,38 @@ type LegView struct {
 // road id, because it counts up.
 type leg struct {
 	LegView
-	RoadID  int64 `json:"roadId"`
-	DriveMs int64 `json:"driveMs"`
+	RoadID  int64      `json:"roadId"`
+	DriveMs int64      `json:"driveMs"`
+	Stops   []roadStop `json:"stops"` // null as long as nobody has looked for them
 }
 
 // work says what the driver does on this leg. Without freight, that is only to
 // drive.
 func (l leg) work(f *freightOrder) sim.Leg {
-	w := sim.Leg{Drive: time.Duration(l.DriveMs) * time.Millisecond}
+	w := sim.Leg{Drive: ms(l.DriveMs)}
 	if l.Loaded {
 		w.Load, w.Unload = f.handling, f.handling
+	}
+	for _, s := range l.Stops {
+		stop := sim.Stop{At: ms(s.At), Back: ms(s.At)}
+		if s.In != 0 {
+			stop.Back, stop.In, stop.Out = ms(s.Back), ms(s.InMs), ms(s.OutMs)
+		}
+		w.Stops = append(w.Stops, stop)
 	}
 	return w
 }
 
+func ms(n int64) time.Duration { return time.Duration(n) * time.Millisecond }
+
 // legJSON builds a leg from route_cache r. What it carries comes behind it.
-const legJSON = `json_build_object('fromPlace', r.from_place, 'toPlace', r.to_place, 'routeId', r.public_id, 'meters', r.meters,
+// planLegJSON also has the stops, which only the plan of a trip needs.
+const (
+	legJSON     = `json_build_object(` + legColumns
+	planLegJSON = `json_build_object('stops', r.stops, ` + legColumns
+	legColumns  = `'fromPlace', r.from_place, 'toPlace', r.to_place, 'routeId', r.public_id, 'meters', r.meters,
 	'roadId', r.id, 'driveMs', r.drive_ms, 'loaded', `
+)
 
 // way is a road that somebody may need, between two places and for one class of
 // vehicle.
@@ -56,9 +71,9 @@ var roadClass = map[string]string{sim.Truck.ID: routing.Artic40, sim.Van.ID: rou
 // knownRoad reads a stored road. Without one, it returns pgx.ErrNoRows.
 func knownRoad(ctx context.Context, q querier, w way) (leg, error) {
 	l := leg{LegView: LegView{FromPlace: &w.from, ToPlace: &w.to}}
-	err := q.QueryRow(ctx, `SELECT id, public_id::text, meters, drive_ms FROM route_cache
+	err := q.QueryRow(ctx, `SELECT id, public_id::text, meters, drive_ms, stops FROM route_cache
 		WHERE from_place = $1 AND to_place = $2 AND vehicle_class = $3`, w.from, w.to, w.class).
-		Scan(&l.RoadID, &l.RouteID, &l.Meters, &l.DriveMs)
+		Scan(&l.RoadID, &l.RouteID, &l.Meters, &l.DriveMs, &l.Stops)
 	return l, err
 }
 

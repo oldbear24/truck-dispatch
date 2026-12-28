@@ -422,7 +422,7 @@ func (g *Game) planTruck(ctx context.Context, tx pgx.Tx, truckID int64) (changed
 func (g *Game) possible(ctx context.Context, tx pgx.Tx, companyID int64, w whereabouts, r sim.DispatchRules) ([]plan, error) {
 	now := g.now()
 	rows, err := tx.Query(ctx, `SELECT f.id, f.vehicle, f.handling_ms, f.from_city, f.to_city, f.from_place, f.to_place, f.reward, f.due_at,
-			(SELECT json_agg(`+legJSON+`r.id = main.id) ORDER BY r.id = main.id) FROM route_cache r WHERE r.id IN (approach.id, main.id))
+			(SELECT json_agg(`+planLegJSON+`r.id = main.id) ORDER BY r.id = main.id) FROM route_cache r WHERE r.id IN (approach.id, main.id))
 		FROM (SELECT * FROM freight WHERE `+inSight+` AND company_id IS NULL AND expires_at > $2 AND vehicle = $3 AND training_for IS NULL) f
 		JOIN route_cache main ON main.from_place = f.from_place AND main.to_place = f.to_place AND main.vehicle_class = $4
 		LEFT JOIN route_cache approach ON approach.from_place = $5 AND approach.to_place = f.from_place AND approach.vehicle_class = $4

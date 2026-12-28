@@ -45,6 +45,7 @@ func (g *Game) wakeWorker() {
 func (g *Game) Run(ctx context.Context) {
 	var background sync.WaitGroup
 	defer background.Wait()
+	background.Go(func() { g.lookForWays(ctx) })
 	for first := true; ctx.Err() == nil; first = false {
 		n, err := g.ProcessDue(ctx)
 		if n > 0 {
@@ -97,7 +98,8 @@ func (g *Game) ProcessDue(ctx context.Context) (int, error) {
 // meantime should not find empty cities.
 func (g *Game) processOne(ctx context.Context) (bool, error) {
 	var id, changed int64
-	var owner int64 // of the changed truck, if nobody else may know about the change
+	var owner int64   // of the changed truck, if nobody else may know about the change
+	isPublic := false // something on the roads that everybody sees
 	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
 		var kind string
 		var payload json.RawMessage
@@ -160,6 +162,32 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 				return err
 			}
 			owner, err = g.payDispatcher(ctx, tx, p)
+		case nextTrouble:
+			err, isPublic = g.beginNextTrouble(ctx, tx), true
+		case troubleAhead:
+			var p troubleAheadPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			err, isPublic = g.startAhead(ctx, tx, p), true
+		case troubleHits:
+			var p troublePayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			changed, err = g.hit(ctx, tx, p)
+		case troubleOver:
+			var p troublePayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			changed, err = g.goOn(ctx, tx, p)
+		case breakDown:
+			var p breakDownPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			changed, err = g.breakVehicle(ctx, tx, p)
 		default:
 			err = fmt.Errorf("unknown event kind %q", kind)
 		}
@@ -181,6 +209,12 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 		_, err = g.db.Exec(ctx, `UPDATE game_event SET attempts = attempts + 1, last_error = $2, retry_at = $3 WHERE id = $1`,
 			id, err.Error(), g.now().Add(retryDelay))
 		return err == nil, err
+	}
+	if isPublic {
+		if err := g.loadTrouble(ctx); err != nil {
+			return true, err
+		}
+		g.OnTruckChange(0)
 	}
 	if owner != 0 {
 		g.OnNextChange(owner, changed)
@@ -206,6 +240,11 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 	}
 	var kind string
 	var startsAt, endsAt time.Time
+	// After a change of the plan, the stage can last longer. Then it has got
+	// another event.
+	if err := tx.QueryRow(ctx, `SELECT ends_at FROM trip_segment WHERE trip_id = $1 AND seq = $2`, p.TripID, p.Seq).Scan(&endsAt); err != nil || endsAt.After(g.now()) {
+		return 0, err
+	}
 	err := tx.QueryRow(ctx, `SELECT kind, starts_at, ends_at FROM trip_segment WHERE trip_id = $1 AND seq = $2`, p.TripID, p.Seq+1).
 		Scan(&kind, &startsAt, &endsAt)
 	if err == nil {
@@ -226,7 +265,7 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 	// This also locks the truck, so a booking under way is finished first.
 	var arrived time.Time
 	if err := tx.QueryRow(ctx, `UPDATE truck SET city_id = t.to_city, place_id = t.to_place,
-			meters = truck.meters + (SELECT coalesce(sum(r.meters), 0) FROM trip_leg l JOIN route_cache r ON r.id = l.route_id WHERE l.trip_id = t.id)
+			meters = truck.meters + (SELECT coalesce(sum(r.meters), 0) FROM trip_leg l JOIN route_cache r ON r.id = l.route_id WHERE l.trip_id = t.id) + t.extra_meters
 		FROM trip t WHERE t.id = $1 AND truck.id = t.truck_id RETURNING t.arrives_at`, p.TripID).Scan(&arrived); err != nil {
 		return 0, err
 	}
@@ -234,7 +273,7 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 		FROM trip t WHERE t.id = $1 AND driver.id = t.driver_id`, p.TripID); err != nil {
 		return 0, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE trip SET state = 'done' WHERE id = $1`, p.TripID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE trip SET state = 'done', plan = NULL WHERE id = $1`, p.TripID); err != nil {
 		return 0, err
 	}
 	if err := g.settle(ctx, tx, p.TripID); err != nil {
@@ -262,13 +301,13 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 
 // settle books what a finished trip earned and cost.
 func (g *Game) settle(ctx context.Context, tx pgx.Tx, tripID int64) error {
-	var companyID, fuel, tolls, wages, upkeep, dispatcher int64
+	var companyID, fuel, tolls, wages, upkeep, dispatcher, service int64
 	var reward *int64
 	var arrived time.Time
 	var due *time.Time
-	if err := tx.QueryRow(ctx, `SELECT k.company_id, t.arrives_at, t.fuel, t.tolls, t.wages, t.upkeep, t.dispatcher, f.reward, f.due_at
+	if err := tx.QueryRow(ctx, `SELECT k.company_id, t.arrives_at, t.fuel, t.tolls, t.wages, t.upkeep, t.dispatcher, t.service, f.reward, f.due_at
 		FROM trip t JOIN truck k ON k.id = t.truck_id LEFT JOIN freight f ON f.id = t.freight_id WHERE t.id = $1`, tripID).
-		Scan(&companyID, &arrived, &fuel, &tolls, &wages, &upkeep, &dispatcher, &reward, &due); err != nil {
+		Scan(&companyID, &arrived, &fuel, &tolls, &wages, &upkeep, &dispatcher, &service, &reward, &due); err != nil {
 		return err
 	}
 	var paid sim.Money
@@ -281,7 +320,7 @@ func (g *Game) settle(ctx context.Context, tx pgx.Tx, tripID int64) error {
 	if fuel+tolls+wages+upkeep == 0 {
 		return nil // started before version 0.3.0
 	}
-	if paid < sim.Money(fuel+tolls+wages+upkeep+dispatcher) {
+	if paid < sim.Money(fuel+tolls+wages+upkeep+dispatcher+service) {
 		if err := send(ctx, tx, companyID, story.FirstLoss, arrived); err != nil {
 			return err
 		}
@@ -289,6 +328,9 @@ func (g *Game) settle(ctx context.Context, tx pgx.Tx, tripID int64) error {
 	costs := []entry{{"fuel", sim.Money(-fuel)}, {"tolls", sim.Money(-tolls)}, {"wages", sim.Money(-wages)}, {"upkeep", sim.Money(-upkeep)}}
 	if dispatcher > 0 {
 		costs = append(costs, entry{"dispatcher", sim.Money(-dispatcher)})
+	}
+	if service > 0 {
+		costs = append(costs, entry{"service", sim.Money(-service)})
 	}
 	return book(ctx, tx, companyID, arrived, "trip_costs", &tripID, costs...)
 }

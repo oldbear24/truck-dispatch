@@ -212,7 +212,7 @@ type booked struct {
 
 // bookedLegs is a subquery for the roads of booking b. The way to the load is
 // first.
-const bookedLegs = `(SELECT json_agg(` + legJSON + `r.id = b.route_id) ORDER BY r.id = b.route_id)
+const bookedLegs = `(SELECT json_agg(` + planLegJSON + `r.id = b.route_id) ORDER BY r.id = b.route_id)
 	FROM route_cache r WHERE r.id IN (b.approach_id, b.route_id))`
 
 // bookedLoads is a subquery for the next loads of truck k in their order, or
@@ -274,6 +274,7 @@ type NextView struct {
 	From         string        `json:"from"`
 	To           string        `json:"to"`
 	Legs         []LegView     `json:"legs"`
+	Detours      []DetourView  `json:"detours"`
 	Segments     []SegmentView `json:"segments"`
 	Cargo        string        `json:"cargo"`
 	Tonnes       float64       `json:"tonnes"`
@@ -322,9 +323,7 @@ func (g *Game) nextViews(data []byte) ([]*NextView, error) {
 		for _, leg := range p.legs {
 			v.Legs = append(v.Legs, leg.LegView)
 		}
-		for _, s := range p.segments {
-			v.Segments = append(v.Segments, g.segmentView(p.departs, s))
-		}
+		v.Segments, v.Detours = g.views(p), listed(p.detours)
 		views[i] = v
 	}
 	return views, nil

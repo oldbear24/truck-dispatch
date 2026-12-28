@@ -46,6 +46,9 @@ func (s *server) adminSite() http.Handler {
 	handle("POST /api/admin/events", s.adminStartEvent)
 	handle("POST /api/admin/events/{id}/end", s.adminEndEvent)
 	handle("POST /api/admin/events/{id}/stop", s.adminStopEvent)
+	handle("GET /api/admin/troubles", s.adminTroubles)
+	handle("POST /api/admin/troubles", s.adminStartTrouble)
+	handle("POST /api/admin/troubles/{id}/end", s.adminEndTrouble)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		me, token, renewed, err := s.session(r)

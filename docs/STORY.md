@@ -120,6 +120,23 @@ It leads to the training trip, and the key begins the secret.
 >
 > Your grandfather
 
+## The first breakdown
+
+> My dear,
+>
+> so now you stand at the road and look into an engine. Everybody does that. Nobody sees anything there.
+>
+> Once, Božena stopped in the middle of a forest. The belt was broken, and the next village was twelve kilometres away.
+> Jana was with me. She said nothing. She took off one stocking, gave it to me and looked out of the window.
+>
+> We drove home with it. Forty kilometres, very slowly. At home she said: "The stocking was new."
+>
+> I bought her ten pairs. She never let me forget the eleventh.
+>
+> Call somebody who can do it. And while you wait, share your bread with the driver.
+>
+> Your grandfather
+
 # Postcards
 
 The first time a truck reaches a city, its driver sends a postcard. The front shows the player's own truck, in its real

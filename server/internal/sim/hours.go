@@ -192,6 +192,13 @@ func (p *planner) add(k SegmentKind, d time.Duration) {
 		*at += d
 	}
 	s.DriveTo, p.now = *at, s.End
+	// Something on the road that is not there at the moment leaves no trace.
+	if n := len(p.segments); k == Drive && n > 0 {
+		if last := &p.segments[n-1]; last.Kind == Drive && last.Leg == s.Leg && last.Way == s.Way && last.Stop == s.Stop && last.DriveTo == s.DriveFrom {
+			last.End, last.DriveTo = s.End, s.DriveTo
+			return
+		}
+	}
 	p.segments = append(p.segments, s)
 }
 
@@ -275,7 +282,7 @@ func (p *planner) drive(l Leg) {
 				if s := l.Stops[i]; s.At <= next {
 					p.roll(s.At - p.driven)
 					p.takeStop(l, i, onlyBreak)
-					atPlace = true
+					atPlace = !s.isAway() // or it is on the road again
 					continue
 				}
 			} else if atPlace && p.helps(onlyBreak) {

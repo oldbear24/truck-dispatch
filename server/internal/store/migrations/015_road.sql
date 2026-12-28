@@ -13,8 +13,9 @@ CREATE INDEX route_cache_unlooked ON route_cache (id) WHERE NOT has_looked;
 -- happens on the way. Null for trips from before, to which nothing happens. It
 -- has the secret of the driver, so it never leaves the server.
 ALTER TABLE trip
-    ADD COLUMN plan    jsonb,
-    ADD COLUMN service bigint NOT NULL DEFAULT 0 CHECK (service >= 0);
+    ADD COLUMN plan         jsonb,
+    ADD COLUMN extra_meters bigint NOT NULL DEFAULT 0, -- on other roads than those of the legs
+    ADD COLUMN service      bigint NOT NULL DEFAULT 0 CHECK (service >= 0);
 
 -- Other roads than those of the legs, for a stop or around a trouble.
 CREATE TABLE trip_detour (
@@ -68,6 +69,7 @@ CREATE TABLE driver_message (
     driver_id   bigint NOT NULL REFERENCES driver,
     at          timestamptz NOT NULL,
     until       timestamptz NOT NULL, -- an answer is possible
+    near        text NOT NULL, -- village or town
     text        text NOT NULL,
     answer      text,
     answered_at timestamptz,

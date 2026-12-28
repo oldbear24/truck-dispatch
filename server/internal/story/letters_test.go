@@ -12,6 +12,8 @@ var headings = map[string]string{
 	FirstRest: "The dog, on the first daily rest",
 	FirstCity: "The first trip to another city",
 	FirstLoss: "The first trip that lost money",
+
+	FirstBreakdown: "The first breakdown",
 }
 
 // approved reads a letter from the document, where every line of it starts with

@@ -33,6 +33,8 @@ type freightOrder struct {
 	toPlace   string
 	reward    sim.Money
 	dueAt     time.Time
+
+	isTraining bool // the first trip of a company, on which nothing bad happens
 }
 
 // inSight is a condition for freight that the company in $1 may know about: a
@@ -54,9 +56,9 @@ const inSight = `(training_for IS NULL OR training_for = $1) AND from_city IN (
 func (g *Game) openFreight(ctx context.Context, q querier, companyID, id int64) (freightOrder, error) {
 	f := freightOrder{id: id}
 	var reward, handling int64
-	err := q.QueryRow(ctx, `SELECT vehicle, handling_ms, from_city, to_city, from_place, to_place, reward, due_at FROM freight
+	err := q.QueryRow(ctx, `SELECT vehicle, handling_ms, from_city, to_city, from_place, to_place, reward, due_at, training_for IS NOT NULL FROM freight
 		WHERE `+inSight+` AND id = $2 AND company_id IS NULL AND expires_at > $3`, companyID, id, g.now()).
-		Scan(&f.vehicle, &handling, &f.from, &f.to, &f.fromPlace, &f.toPlace, &reward, &f.dueAt)
+		Scan(&f.vehicle, &handling, &f.from, &f.to, &f.fromPlace, &f.toPlace, &reward, &f.dueAt, &f.isTraining)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return f, ErrFreightGone
 	}
