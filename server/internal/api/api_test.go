@@ -41,6 +41,7 @@ func TestSite(t *testing.T) {
 		{"unknown API", "GET", "/api/nope", "", 404, "not found"},
 		{"route without a session", "GET", "/api/routes/1", "", 401, "sign in first"},
 		{"records without a session", "GET", "/api/records", "", 401, "sign in first"},
+		{"stops without a session", "GET", "/api/stops", "", 401, "sign in first"},
 		{"films without a session", "GET", "/api/films", "", 401, "sign in first"},
 		{"film without a session", "GET", "/api/films/0", "", 401, "sign in first"},
 		{"quote without a session", "POST", "/api/quotes", `{}`, 401, "sign in first"},
