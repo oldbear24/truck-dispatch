@@ -88,7 +88,6 @@ func (f *firm) drive(a *asset, o offer, departs time.Duration) {
 func (f *firm) until(t time.Duration) {
 	for f.now+time.Hour <= t {
 		f.now += time.Hour
-		f.tick()
 	}
 	for _, a := range f.trucks {
 		for a.onTrip && a.free <= t {
@@ -109,12 +108,13 @@ func (f *firm) until(t time.Duration) {
 }
 
 func (f *firm) best(city int) (offer, bool) {
-	if len(f.open[city]) == 0 {
+	open := f.look(city)
+	if len(open) == 0 {
 		return offer{}, false
 	}
 	best := 0
-	for i, o := range f.open[city] {
-		if o.perKm > f.open[city][best].perKm {
+	for i, o := range open {
+		if o.perKm > open[best].perKm {
 			best = i
 		}
 	}
@@ -210,15 +210,15 @@ func inFirms(p player, days int, wishes ...wish) []*firm {
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	for seed := range uint64(worlds) {
-		wg.Go(func() {
-			cities := randomWorld(seed)
-			for home := range cities {
+		cities := randomWorld(seed)
+		for home := range cities {
+			wg.Go(func() {
 				f := live(openMarket(cities, seed, calendar{season: wholeYear}), home, p, days, wishes...)
 				mu.Lock()
+				defer mu.Unlock()
 				all = append(all, f)
-				mu.Unlock()
-			}
-		})
+			})
+		}
 	}
 	wg.Wait()
 	return all

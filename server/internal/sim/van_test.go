@@ -4,6 +4,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -134,15 +135,22 @@ func TestVanIsWorthItAndTheTruckEarnsMore(t *testing.T) {
 	// Three hours in the evening, and a van that somebody watches all day long.
 	play := func(real time.Duration, days uint64) (sum career, worst sim.Money) {
 		worst = math.MaxInt64
+		var mu sync.Mutex
+		var wg sync.WaitGroup
 		for _, c := range game.StartCities {
-			for day := range days {
-				e := openErrands(c.ID, day)
-				e.tick()
-				one, _ := e.drive(startOf(city{c.City, sim.Character{Flavour: c.Flavour}, nil}), time.Duration(float64(real)*speed))
-				sum.add(one)
-				worst = min(worst, one.profit)
-			}
+			wg.Go(func() {
+				for day := range days {
+					e := openErrands(c.ID, day)
+					e.tick()
+					one, _ := e.drive(startOf(city{c.City, sim.Character{Flavour: c.Flavour}, nil}), time.Duration(float64(real)*speed))
+					mu.Lock()
+					sum.add(one)
+					worst = min(worst, one.profit)
+					mu.Unlock()
+				}
+			})
 		}
+		wg.Wait()
 		n := sim.Money(len(game.StartCities)) * sim.Money(days)
 		sum.profit /= n
 		return sum, worst

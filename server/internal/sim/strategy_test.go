@@ -67,8 +67,9 @@ type market struct {
 	cities []city
 	others [][]sim.City  // where the loads of each city can go
 	roads  [][]sim.Road  // and along which roads
-	now    time.Duration // game time
-	open   [][]offer     // by city
+	now    time.Duration // game time, in full hours
+	open   [][]offer     // by city, as they were when somebody looked
+	looked []time.Duration
 }
 
 type offer struct {
@@ -143,7 +144,7 @@ func startOf(c city) string {
 }
 
 func openMarket(cities []city, seed uint64, when calendar) *market {
-	m := &market{calendar: when, rng: rand.New(rand.NewPCG(seed, 1)), cities: cities, open: make([][]offer, len(cities))}
+	m := &market{calendar: when, rng: rand.New(rand.NewPCG(seed, 1)), cities: cities, open: make([][]offer, len(cities)), looked: make([]time.Duration, len(cities))}
 	for from := range cities {
 		var others []sim.City
 		for to, c := range cities {
@@ -153,20 +154,38 @@ func openMarket(cities []city, seed uint64, when calendar) *market {
 		}
 		m.others, m.roads = append(m.others, others), append(m.roads, roadsFrom[cities[from].ID])
 	}
-	m.tick()
+	for i := range cities {
+		m.tick(i)
+	}
 	return m
 }
 
-func (m *market) tick() {
-	for i, c := range m.cities {
-		m.open[i] = slices.DeleteFunc(m.open[i], func(o offer) bool { return o.expires <= m.now })
-		for range sim.Restock(m.rng, c.Character, m.count(i, false)) {
-			m.add(i)
-		}
-		if m.isDry && isRiverPort(c) {
-			for range sim.Restock(m.rng, c.Character, m.count(i, true)) {
-				m.addAid(i)
-			}
+// memory is longer than any offer stays open, so what was before it makes no
+// difference to a market.
+const memory = 72 * time.Hour
+
+// look returns what is open in a city. A truck sees only the city where it is,
+// so the market there catches up when somebody looks, and nobody has to work out
+// all the others in every hour.
+func (m *market) look(city int) []offer {
+	now := m.now
+	for m.now = max(m.looked[city]+time.Hour, now-memory); m.now <= now; m.now += time.Hour {
+		m.tick(city)
+	}
+	m.now, m.looked[city] = now, now
+	return m.open[city]
+}
+
+// tick is what happens in a market in an hour.
+func (m *market) tick(city int) {
+	c := m.cities[city]
+	m.open[city] = slices.DeleteFunc(m.open[city], func(o offer) bool { return o.expires <= m.now })
+	for range sim.Restock(m.rng, c.Character, m.count(city, false)) {
+		m.add(city)
+	}
+	if m.isDry && isRiverPort(c) {
+		for range sim.Restock(m.rng, c.Character, m.count(city, true)) {
+			m.addAid(city)
 		}
 	}
 }
@@ -223,6 +242,12 @@ func (m *market) take(from, i int) offer {
 // seen in each city. That is a part of the notebook in the game.
 type notes [][]float64
 
+func (n notes) add(city int, open []offer) {
+	for _, o := range open {
+		n[city] = append(n[city], o.perKm)
+	}
+}
+
 func (n notes) usual(city int) float64 {
 	seen := n[city]
 	if len(seen) == 0 {
@@ -272,13 +297,11 @@ func play(m *market, home int, points strategy) (c career) {
 		departs := free + thinking
 		for m.now+time.Hour <= departs {
 			m.now += time.Hour
-			m.tick()
 		}
+		open := m.look(city)
 		best, most := 0, math.Inf(-1)
-		for _, o := range m.open[city] {
-			n[city] = append(n[city], o.perKm)
-		}
-		for i, o := range m.open[city] {
+		n.add(city, open)
+		for i, o := range open {
 			if p := points(o, n); p > most {
 				best, most = i, p
 			}
