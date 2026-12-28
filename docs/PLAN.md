@@ -66,7 +66,9 @@ both day and night. The speed is one server constant, set before launch and hard
 
 **Growing must change the work, not multiply it:** alone with a truck and a van, then drivers, then a yard, then a
 dispatcher who takes the easy trips. Goals for an average player *(tune)*: second truck after 2 days, third after a
-week, first yard after 2 weeks, ten trucks after about 6 weeks. The test companies check this.
+week, first yard after 2 weeks, ten trucks after about 6 weeks. The test companies check this. Today, a player who
+leases has ten trucks after about 3 weeks, because a big company has hardly any extra costs. Yards (milestone 4) should
+change that: about 18,000 to 20,000 EUR for each truck from the fourth on would give the 6 weeks.
 
 **Companies become good at what they do.** Many punctual deliveries of one kind, such as cooled food, heavy steel,
 city freight, dangerous goods or special transports, bring better customers, better pay and special equipment for it.
@@ -254,6 +256,10 @@ A yard can grow by buying the land next to it, if it is free. A company can own 
   server.
 - **Proof that thinking pays:** in a simulation, a player who looks at the destination earns about 22% more than one
   who always takes the best pay per km. Changes to the economy must keep at least 15%.
+- **When a world is full:** a city replaces its last load at once, so everybody always earns a living, also with 150
+  companies. But in a crowd, everybody takes what is left, and thinking pays less: about 21% more for one company alone in
+  24 cities, 12% with 30 trucks in the world and 2% with 90. So a world has room for about 1 to 2 trucks per city. Before
+  that many play, cities should have more offers when more trucks are active.
 - **A city's market is visible only to companies with a truck there or on its way there**, later also with a yard, a
   driver's tip or a regular customer. The server does not send other offers at all, so nobody can read them in the
   browser. Today `/api/market` still sends everything, and the list for empty trips shows it.
@@ -653,18 +659,20 @@ None at the moment.
 Last change: 27 December 2026. Update this section whenever something is finished, so that another session can
 take over.
 
-**Released:** v0.7.0 (accounts and companies with recovery codes, money and freight, booking the next load, trip reports,
+**Released:** v0.8.0 (accounts and companies with recovery codes, money and freight, booking the next load, trip reports,
 one big panel at a time with the own yard in 3D, secret city characters, hidden markets and the notebook, places to load
 and unload, the van, the training trip, four letters, the admin panel, the installable app with notifications and the
 summary after an absence, seasons with weather and freight of their own, the drought, buying and leasing vehicles, drivers
-with job interviews, decoration in 3D, first goals, map `central-europe-2`).
+with job interviews, decoration in 3D, first goals, the season as a film, the record book, 24 cities, map
+`central-europe-2`).
 
 **Ready, but not connected yet:**
 
 - The 3D models for larger yards and buildings are on branch `sample-3d` in `samples/yard3d`. The medium yard still needs
   12 truck places, and the speed on phones is checked in the real game.
 
-**Next:** more cities with automated test companies (point 9 below), and then milestone 2.
+**Next:** milestone 2. Milestone 1 is built, except the later steps to about 60 cities. Nobody has tried yet whether a
+stranger can play for a week without help.
 
 **Milestone 1, in this order:**
 
@@ -680,9 +688,12 @@ with job interviews, decoration in 3D, first goals, map `central-europe-2`).
    possible within about two days. Drivers are hired separately and the player chooses who drives which truck. A driver
    has a name, a wage and a home city. Done, v0.7.0. Skills and morale come in milestone 3.
 8. Installable app, phone notifications and the summary after an absence: done, v0.6.0. First goals for new players:
-   done, v0.7.0. The week as a film: done, for the next release.
-9. About 60 cities, and automated test companies that check the balance. The next step goes to 24 cities.
-10. The record book (4.13): done, for the next release.
+   done, v0.7.0. The week as a film: done, v0.8.0.
+9. About 60 cities, and automated test companies that check the balance: 24 cities and the test companies are done, v0.8.0.
+   60 cities would need about 36,000 stored roads instead of about 7,000 today. Proposed for the next step: all useful
+   roads to the 8 nearest cities, and only the first ones to all others, which is about 10,600 roads. Liberec and Frankfurt
+   (Oder) need Poland in the road network first, because the direct roads cross it.
+10. The record book (4.13): done, v0.8.0.
 
 **How to release:** the owner allows pre-releases without asking, but not anything that deletes player data. The
 world is never wiped.
@@ -703,7 +714,11 @@ A released migration never changes. Up to 013 they are released, so a new rule g
 - Weekly driving limits are missing (planned for milestone 2).
 - A rested driver who is in the same city takes over after 2 game hours, which is quicker than a daily rest of 11 hours.
   Only one spare driver is possible, so this helps one vehicle at a time.
-- Nobody has measured yet whether the goal of a drought is right for real players.
+- Nobody has measured yet whether the goal of a drought is right for real players. With 24 cities, a test company that does
+  not care brings about 38 t in ten game days, and one that only helps about 125 t. The goal is 60 t.
+- The road network ends at the borders of Poland and Thuringia, so a few roads go around them. The longest detour is from
+  Hradec Králové to Cottbus, almost twice the straight line. The check of the roads on GitHub only drives from and to
+  Prague.
 - Players have no trailers of their own yet, so the yard hangs a curtainsider in the colours of the truck behind each one.
 - The player ("You") has a random face and cannot choose another one.
 - An offer that another company took can stay in the browser's list for up to a minute.
