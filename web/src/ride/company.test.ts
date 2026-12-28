@@ -1,22 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { Almanac, City, Driver, RoutePoint, Segment, Truck } from '../api';
-import { canRideAlong, driverOf, rideOf, weatherAt } from './company';
-
-const stage = (kind: Segment['kind'], startsAt: number, driveFrom: number, driveTo: number, more: Partial<Segment> = {}): Segment => ({ kind, leg: 0, startsAt, endsAt: startsAt + 10, driveFrom, driveTo, ...more });
-const leg = (routeId: string) => ({ fromPlace: null, toPlace: null, routeId, meters: 1, loaded: true });
-const trip = {
-  legs: [leg('to-the-load'), leg('main')], detours: [{ routeId: 'to-the-stop', meters: 1 }],
-  segments: [stage('drive', 0, 0, 100), stage('load', 10, 100, 100), stage('drive', 20, 0, 400, { leg: 1 }), stage('drive', 30, 0, 50, { leg: 1, detour: 0 }), stage('rest', 40, 50, 50, { leg: 1, detour: 0 }), stage('drive', 50, 420, 800, { leg: 1 })],
-};
+import type { Almanac, City, Driver, RoutePoint, Truck } from '../api';
+import { canRideAlong, driverOf, isSameWay, weatherAt } from './company';
 
 describe('riding along with a truck', () => {
-  it('follows the truck from road to road', () => {
-    expect(rideOf(trip, 5)).toEqual({ routeId: 'to-the-load', driven: 50 });
-    expect(rideOf(trip, 25)).toEqual({ routeId: 'main', driven: 200 });
-    expect(rideOf(trip, 35)).toEqual({ routeId: 'to-the-stop', driven: 25 });
-    expect(rideOf(trip, 45)).toEqual({ routeId: 'to-the-stop', driven: 50 }); // it stands at the stop
-    expect(rideOf(trip, 50)).toEqual({ routeId: 'main', driven: 420 });
-    expect(rideOf({ legs: [], segments: [] }, 5)).toBeNull();
+  it('goes on while the road stays the same', () => {
+    const way: RoutePoint[] = [[14.4, 50.1, 0], [14.5, 50.2, 60]];
+    expect(isSameWay(way, way.map((p): RoutePoint => [...p]))).toBe(true);
+    expect(isSameWay(way, [...way, [14.6, 50.3, 90]])).toBe(false);
+    expect(isSameWay(way, [way[0]!, [14.5, 50.21, 60]])).toBe(false);
   });
 
   it('is possible only between the departure and the arrival', () => {
@@ -40,9 +31,9 @@ describe('riding along with a truck', () => {
   it('has the weather of the place where the truck is', () => {
     const cities = [{ id: 'prague', lon: 14.4, lat: 50.1 }, { id: 'hamburg', lon: 10, lat: 53.5 }] as City[];
     const almanac = { regions: [{ cities: ['prague'], today: { kind: 'snow' } }, { cities: ['hamburg'], today: { kind: 'rain' } }] } as unknown as Almanac;
-    const road: RoutePoint[] = [[14.4, 50.1, 0], [10, 53.5, 1000]];
-    expect(weatherAt(almanac, cities, road, 100)).toEqual({ kind: 'snow' });
-    expect(weatherAt(almanac, cities, road, 900)).toEqual({ kind: 'rain' });
-    expect(weatherAt(null, cities, road, 0)).toBeUndefined();
+    expect(weatherAt(almanac, cities, [14, 50.4])).toEqual({ kind: 'snow' });
+    expect(weatherAt(almanac, cities, [10.4, 53])).toEqual({ kind: 'rain' });
+    expect(weatherAt(null, cities, [14, 50.4])).toBeUndefined();
+    expect(weatherAt(almanac, cities, undefined)).toBeUndefined();
   });
 });

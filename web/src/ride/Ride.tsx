@@ -1,12 +1,14 @@
 import { lazy, Suspense, useEffect, useMemo, useRef } from 'react';
-import type { Almanac, City, Driver, Truck } from '../api';
+import type { Almanac, City, Driver, RoutePoint, Truck } from '../api';
 import { useNames } from '../cities';
 import { useRoads } from '../hooks/useRoads';
+import { positionAt, roadIdsOf } from '../progress';
 import { vehicleOf } from '../shop/vehicle';
 import { truckState } from '../text';
 import type { Season } from '../yard/outside';
 import { trailerOf } from '../yard/vehicle';
-import { canRideAlong, driverOf, rideOf, weatherAt } from './company';
+import { canRideAlong, driverOf, isSameWay, weatherAt } from './company';
+import { planOf } from './stages';
 
 const RideView = lazy(() => import('./RideView').then((m) => ({ default: m.RideView })));
 
@@ -25,37 +27,33 @@ interface Props {
   onClose: () => void;
 }
 
-/** A ride along with a truck of the game, from the road that it is on now. It ends when the truck arrives. */
+/** A ride along with a truck of the game, leg by leg. It ends when the truck arrives. */
 export function Ride({ truck, isMine, crew, cities, almanac, season, gameTimeAt, now, tick, onClose }: Props) {
   const names = useNames();
+  const { trip } = truck;
   const isOnTheWay = canRideAlong(truck, tick);
   useEffect(() => { if (!isOnTheWay) onClose(); }, [isOnTheWay]);
 
-  const here = truck.trip && rideOf(truck.trip, tick);
-  const road = useRoads([here?.routeId]).get(here?.routeId ?? '');
-  // The scene asks for the way in every picture, also between two seconds.
-  const latest = useRef({ truck, now, gameTimeAt, driven: 0 });
-  Object.assign(latest.current, { truck, now, gameTimeAt });
-  const routeId = here?.routeId;
-  const driven = useMemo(() => () => {
-    const at = latest.current.truck.trip && rideOf(latest.current.truck.trip, latest.current.now());
-    // At the end of a road the truck waits there, until the page knows the next one.
-    if (at?.routeId === routeId) latest.current.driven = at!.driven;
-    return latest.current.driven;
-  }, [routeId]);
+  const roads = useRoads(trip ? roadIdsOf(trip) : []);
+  const isLoaded = trip !== null && roadIdsOf(trip).every((id) => roads.has(id));
+  const leg = trip?.segments.find((s) => tick < s.endsAt)?.leg;
+  const plan = useMemo(() => (trip && isLoaded ? planOf(trip, roads, now()) : null), [trip?.id, trip?.segments, leg, isLoaded]);
+  // A new list would begin the ride again.
+  const way = useRef<RoutePoint[] | null>(null);
+  if (plan && !(way.current && isSameWay(way.current, plan.route))) way.current = plan.route;
 
   const vehicle = useMemo(() => vehicleOf(truck), [truck.model, truck.look, truck.name]);
   const trailer = useMemo(() => trailerOf(vehicle), [vehicle]);
-  const weather = useMemo(() => (road ? weatherAt(almanac, cities, road, here?.driven ?? 0) : undefined), [almanac, cities, road]);
+  const place = trip && isLoaded ? positionAt(trip, roads, tick) : undefined;
+  const weather = weatherAt(almanac, cities, place);
   const outside = useMemo(() => ({ season, ...weather }), [season, weather]);
-  if (!isOnTheWay || !here) return null;
-  const name = isMine ? truck.name : truck.companyName;
+  if (!isOnTheWay) return null;
   return (
     <div className="ride-along">
-      {road && (
+      {plan && way.current && (
         <Suspense>
-          <RideView key={here.routeId} route={road} driven={driven} gameTime={() => latest.current.gameTimeAt(latest.current.now())} vehicle={vehicle} trailer={trailer}
-            driver={driverOf(truck, crew, isMine)} name={name} cities={cities} outside={outside} onClose={onClose} />
+          <RideView route={way.current} stages={plan.stages} now={now} gameTime={() => gameTimeAt(now())} vehicle={vehicle} trailer={trailer}
+            driver={driverOf(truck, crew, isMine)} name={isMine ? truck.name : truck.companyName} cities={cities} outside={outside} onClose={onClose} />
         </Suspense>
       )}
       <p className="ride-state" role="status">{truckState(truck, tick, names)}</p>
