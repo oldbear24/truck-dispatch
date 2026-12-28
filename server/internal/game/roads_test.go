@@ -15,6 +15,7 @@ import (
 
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+	"github.com/oldbear24/truck-dispatch/server/internal/testdb"
 )
 
 func (w *world) plan() *roadPlan {
@@ -198,6 +199,65 @@ func TestFirstLoadsComeSoon(t *testing.T) {
 	w.learn()
 	if len(asked) != before || w.count(`SELECT count(*) FROM freight`) != offers {
 		t.Errorf("a restart asked for %d roads again and changed %d offers to %d", (len(asked)-before)/2, offers, w.count(`SELECT count(*) FROM freight`))
+	}
+}
+
+// Near cities get every road that freight can use, and far ones a road for each
+// cargo that can ever go there, also in a drought.
+func TestFarCitiesGetFewRoads(t *testing.T) {
+	w := newEarth(t)
+	planned := map[[2]string][]way{} // by city
+	for _, r := range w.plan().missing() {
+		pair := [2]string{w.atlas.cityOf(r.from), w.atlas.cityOf(r.to)}
+		planned[pair] = append(planned[pair], r)
+	}
+	places := map[string]Place{}
+	for _, c := range w.atlas {
+		for _, p := range c.places {
+			places[p.ID] = p
+		}
+	}
+	for city, c := range w.atlas {
+		for i, other := range c.others {
+			ways, all := planned[[2]string{city, other}], 0
+			for _, from := range c.places {
+				for _, to := range w.atlas[other].places {
+					if w.atlas.useful(city, from, to) {
+						all++
+					}
+				}
+			}
+			switch {
+			case i < nearCities && len(ways) != all:
+				t.Errorf("%d roads from %s to %s, want all %d", len(ways), city, other, all)
+			case i >= nearCities && len(ways) > len(c.sends)+len(c.seasonal)+1:
+				t.Errorf("%d roads from %s to %s, which is far", len(ways), city, other)
+			}
+			for _, cargo := range c.allGoods() {
+				if !slices.ContainsFunc(ways, func(r way) bool { return cargo.carries(places[r.from], places[r.to]) }) {
+					t.Errorf("no road for %s from %s to %s (from ships: %v)", cargo.ID, city, other, cargo.fromShips)
+				}
+			}
+		}
+	}
+}
+
+// When the map grows, no city needs other roads to the far ones than before. Only
+// the nearest city may change, which gets all roads.
+func TestRoadsStayWhenTheMapGrows(t *testing.T) {
+	large := newEarth(t)
+	small := &world{t: t, clock: large.clock}
+	small.start(testdb.New(t))
+	small.forget(StartCities[len(oldCities):])
+	for city, c := range small.atlas {
+		for _, other := range c.others[1:] {
+			if other == large.atlas[city].others[0] {
+				continue
+			}
+			if before, after := small.waysTo(city, other, c.allGoods()), large.waysTo(city, other, c.allGoods()); !slices.Equal(before, after) {
+				t.Errorf("from %s to %s: %v before and %v after", city, other, before, after)
+			}
+		}
 	}
 }
 

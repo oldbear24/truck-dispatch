@@ -127,15 +127,45 @@ func estimate(a, b places.Place) road {
 	return road{int64(km * 1000), sim.Leg{Load: time.Hour, Drive: drive, Unload: time.Hour, Stops: stopsAlong(a.ID+" "+b.ID, drive)}}
 }
 
-// roadsFrom has all roads that the freight of a city can use, as when the game
-// has learned them.
+// near are how many other cities get every road that freight can use. The rest
+// gets one for each cargo, as in the road plan of the game.
+const near = 8
+
+// roadsFrom has the roads for the freight of a city, as when the game has
+// learned them.
 var roadsFrom = func() map[string][]sim.Road {
 	roads := map[string][]sim.Road{}
 	for _, c := range game.StartCities {
+		distance := func(o game.StartCity) float64 {
+			return math.Hypot((o.Lon-c.Lon)*math.Cos(c.Lat*math.Pi/180), o.Lat-c.Lat)
+		}
+		others := slices.Clone(game.StartCities)
+		slices.SortFunc(others, func(a, b game.StartCity) int { return cmp.Compare(distance(a), distance(b)) })
+		isFar := map[string]bool{}
+		for _, o := range others[min(near+1, len(others)):] { // the first one is the city itself
+			isFar[o.ID] = true
+		}
+		served := map[string]bool{} // cargo and far city
 		for _, a := range places.All() {
 			for _, b := range places.All() {
 				r := sim.Road{From: rules(a), To: rules(b), City: b.City}
 				carries := func(id string) bool { return sim.CargoByID(id).Carries(r.From, r.To) }
+				if a.City == c.ID && isFar[b.City] {
+					isNew := false
+					goods := slices.Concat(c.Sends, c.Seasonal)
+					if len(sim.AidRoads([]sim.Road{r})) > 0 {
+						goods = append(goods, "aid")
+					}
+					for _, id := range goods {
+						if (id == "aid" || carries(id)) && !served[id+b.City] {
+							served[id+b.City], isNew = true, true
+						}
+					}
+					if isNew {
+						roads[a.City] = append(roads[a.City], r)
+					}
+					continue
+				}
 				if a.City == c.ID && b.City != c.ID && (slices.ContainsFunc(c.Sends, carries) || slices.ContainsFunc(c.Seasonal, carries) || len(sim.AidRoads([]sim.Road{r})) > 0) {
 					roads[a.City] = append(roads[a.City], r)
 				}

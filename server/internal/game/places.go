@@ -1,6 +1,7 @@
 package game
 
 import (
+	"cmp"
 	"context"
 	"math"
 	"slices"
@@ -129,10 +130,9 @@ func readAtlas(ctx context.Context, q querier) (atlas, error) {
 			}
 		}
 		slices.SortFunc(t.others, func(x, y string) int {
-			if dx, dy := t.distance(a[x]), t.distance(a[y]); dx != dy {
-				return int(math.Copysign(1, dx-dy))
-			}
-			return 0
+			// Leipzig and Liberec are equally far from Dresden, and the order must
+			// always be the same.
+			return cmp.Or(cmp.Compare(t.distance(a[x]), t.distance(a[y])), cmp.Compare(x, y))
 		})
 	}
 	return a, nil

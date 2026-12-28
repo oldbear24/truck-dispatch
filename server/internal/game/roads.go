@@ -156,37 +156,84 @@ func (g *Game) firstWays(city string) []way { return g.waysToNearest(city, len(g
 // waysToNearest does the same for only so many other cities.
 func (g *Game) waysToNearest(city string, cities int) (ways []way) {
 	others := g.atlas[city].others
-	for turn, other := range others[:min(len(others), cities)] {
-		var served []sim.Road
-		first := len(ways)
-		for _, id := range g.atlas[city].sends {
-			if slices.ContainsFunc(served, func(r sim.Road) bool { return sim.CargoByID(id).Carries(r.From, r.To) }) {
-				continue
-			}
-			from, to := g.atlas.suitable(city, id), g.atlas.suitable(other, id)
-			for i := range len(from) * len(to) {
-				a, b := from[(turn+i)%len(from)], to[(turn+i/len(from))%len(to)]
-				if w := (way{a.ID, b.ID, routing.Artic40}); !g.isClosed(w) {
-					ways, served = append(ways, w), append(served, sim.Road{From: a.rules(), To: b.rules()})
-					break
-				}
-			}
-		}
-		slices.SortStableFunc(ways[first:], func(x, y way) int {
-			main := g.atlas[city].places[0].ID
-			switch {
-			case x.from == main && y.from != main:
-				return -1
-			case x.from != main && y.from == main:
-				return 1
-			}
-			return 0
-		})
+	for _, other := range others[:min(len(others), cities)] {
+		ways = append(ways, g.waysTo(city, other, usualGoods(g.atlas[city].sends))...)
 	}
 	return ways
 }
 
-// roadPlan learns all roads that freight can use, while the game goes on. That
+// goods are a cargo that needs a road.
+type goods struct {
+	sim.Cargo
+	fromShips bool // it helps in a drought, so it starts at the port
+}
+
+func (c goods) carries(from, to Place) bool {
+	return (!c.fromShips || from.Kind == sim.Port) && c.Carries(from.rules(), to.rules())
+}
+
+func usualGoods(cargo []string) (list []goods) {
+	for _, id := range cargo {
+		list = append(list, goods{Cargo: sim.CargoByID(id)})
+	}
+	return list
+}
+
+// allGoods returns everything that a city can ever send, first what it always
+// sends.
+func (t *town) allGoods() []goods {
+	list := usualGoods(slices.Concat(t.sends, t.seasonal))
+	if t.isPort {
+		for _, aid := range sim.AidGoods {
+			list = append(list, goods{aid.Cargo, true})
+		}
+	}
+	return list
+}
+
+// waysTo lists roads from one city to another, so that all the goods have one.
+// Goods that come first in the list get the same roads whatever comes after them.
+func (g *Game) waysTo(city, other string, list []goods) (ways []way) {
+	a := g.atlas
+	turn := turnOf(other)
+	if other == a[city].others[0] {
+		turn = 0 // the first truck of a new company goes there, and it stands at the main place
+	}
+	var served [][2]Place
+	for _, c := range list {
+		if slices.ContainsFunc(served, func(r [2]Place) bool { return c.carries(r[0], r[1]) }) {
+			continue
+		}
+		from, to := a.suitable(city, c.ID), a.suitable(other, c.ID)
+		for i := range len(from) * len(to) {
+			x, y := from[(turn+i)%len(from)], to[(turn+i/len(from))%len(to)]
+			if w := (way{x.ID, y.ID, routing.Artic40}); c.carries(x, y) && !g.isClosed(w) {
+				ways, served = append(ways, w), append(served, [2]Place{x, y})
+				break
+			}
+		}
+	}
+	main := a[city].places[0].ID
+	slices.SortStableFunc(ways, func(x, y way) int {
+		switch {
+		case x.from == main && y.from != main:
+			return -1
+		case x.from != main && y.from == main:
+			return 1
+		}
+		return 0
+	})
+	return ways
+}
+
+// turnOf says at which place the search for roads to a city begins, so that all
+// places are in use. It must stay the same when the map grows, or old worlds
+// would learn other roads between cities that have some already.
+func turnOf(city string) int {
+	return max(slices.IndexFunc(StartCities, func(c StartCity) bool { return c.ID == city }), 0)
+}
+
+// roadPlan learns the roads that freight can use, while the game goes on. That
 // takes many minutes on a small server, so the most useful roads come first.
 type roadPlan struct {
 	g        *Game
@@ -207,6 +254,11 @@ const (
 	// before it gets all its offers. Waiting for every city would take longer with
 	// each one that is added. Loads that come later go further.
 	enoughCities = 5
+
+	// nearCities are how many others, the nearest ones, get every road that freight
+	// can use. To the rest, each cargo has only one. All roads to all cities would
+	// be four times as many with every doubling of the map.
+	nearCities = 8
 )
 
 func (g *Game) newRoadPlan(ctx context.Context) (*roadPlan, error) {
@@ -241,8 +293,8 @@ func (p *roadPlan) isReady(city string) bool {
 // missing lists the roads to learn: first those that the markets need, one
 // after the other for each city, until all are open and then to every other
 // city. After them come the short ones within the cities, so that every load can
-// be reached, then those for the vans, and then the rest, which brings variety.
-// A van can work in every city soon after the first truck.
+// be reached, then those for the vans, and then the rest, which brings variety and
+// the freight of the seasons and events. A van can work in every city soon after the first truck.
 func (p *roadPlan) missing() (queue []way) {
 	a, seen := p.g.atlas, map[way]bool{}
 	add := func(w way) {
@@ -292,6 +344,12 @@ func (p *roadPlan) missing() (queue []way) {
 	}
 	for i := range len(p.cities) - 1 {
 		for _, city := range p.cities {
+			if i >= nearCities {
+				for _, w := range p.g.waysTo(city, a[city].others[i], a[city].allGoods()) {
+					add(w)
+				}
+				continue
+			}
 			for _, from := range a[city].places {
 				for _, to := range a[a[city].others[i]].places {
 					if a.useful(city, from, to) {
