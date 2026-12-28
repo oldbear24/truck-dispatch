@@ -127,7 +127,8 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
 
   const isFree = (x: number, z: number, more = 0) => {
     const beside = besideWay(path, samples, x, z);
-    return beside > free.right + more || beside < -free.left - more;
+    // Nothing stands in the banks of a bridge, either.
+    return (beside > free.right + more || beside < -free.left - more) && !bridges.some((b) => Math.hypot(b.x - x, b.z - z) < 68);
   };
   const isOnRoad = (x: number, z: number, reach: number) => roads.some(([ax, az, bx, bz]) => {
     const [dx, dz] = [bx! - ax!, bz! - az!];
