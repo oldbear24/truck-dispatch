@@ -35,7 +35,7 @@ func stopOf(tags map[string]string) (stop, bool) {
 	switch {
 	case is("highway", "services", "rest_area"):
 		// Hardly any of them says that trucks may stop, because everybody knows
-		// it. But hikers have some, too.
+		// it. But hikers and cyclists have some, too.
 		if isForHikers.MatchString(tags["name"]) {
 			return stop{}, false
 		}
@@ -49,7 +49,7 @@ func stopOf(tags map[string]string) (stop, bool) {
 }
 
 var (
-	isForHikers = regexp.MustCompile(`(?i)wander|grillplatz|schutzhütte|spielplatz|bushalte`)
+	isForHikers = regexp.MustCompile(`(?i)wander|fahrrad|radweg|radler|cyklo|rower|grillplatz|schutzhütte|spielplatz|bushalte`)
 
 	// Brands and companies do not belong into the game. What remains of a name
 	// without them is still the name of the place.

@@ -22,6 +22,7 @@ CREATE TABLE trip_detour (
     trip_id  bigint NOT NULL REFERENCES trip,
     seq      int NOT NULL,
     route_id bigint NOT NULL REFERENCES route_cache,
+    meters   bigint NOT NULL, -- longer than the part of the leg that it replaces
     PRIMARY KEY (trip_id, seq)
 );
 ALTER TABLE trip_segment

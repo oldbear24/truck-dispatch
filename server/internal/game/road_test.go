@@ -163,7 +163,7 @@ func TestDetourToAStop(t *testing.T) {
 	if err := w.Dispatch(t.Context(), w.ours, order, keyA); err != nil {
 		t.Fatal(err)
 	}
-	if trip := w.truck().Trip; !equalJSON(trip.Segments, q.Segments) || !equalJSON(trip.Detours, q.Detours) && len(trip.Detours) != 2 || trip.Meters != q.Meters {
+	if trip := w.truck().Trip; !equalJSON(trip.Segments, q.Segments) || !equalJSON(trip.Detours, q.Detours) || trip.Meters != q.Meters {
 		t.Errorf("trip = %+v, quoted %+v", trip, q)
 	}
 	cash := w.cash()

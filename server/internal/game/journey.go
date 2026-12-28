@@ -244,7 +244,7 @@ func (g *Game) store(ctx context.Context, tx pgx.Tx, tripID int64, p plan, views
 	batch.Queue(`DELETE FROM trip_segment WHERE trip_id = $1`, tripID)
 	batch.Queue(`DELETE FROM trip_detour WHERE trip_id = $1`, tripID)
 	for i, d := range p.detours {
-		batch.Queue(`INSERT INTO trip_detour (trip_id, seq, route_id) VALUES ($1, $2, $3)`, tripID, i, d.roadID)
+		batch.Queue(`INSERT INTO trip_detour (trip_id, seq, route_id, meters) VALUES ($1, $2, $3, $4)`, tripID, i, d.roadID, d.Meters)
 	}
 	for i, s := range views {
 		var stop *string

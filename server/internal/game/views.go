@@ -164,7 +164,7 @@ const tripSegments = `(SELECT json_agg(json_build_object(
 	FROM trip_segment s WHERE s.trip_id = t.id)`
 
 // tripDetours is a subquery for the other roads of trip t.
-const tripDetours = `(SELECT json_agg(json_build_object('routeId', r.public_id, 'meters', r.meters) ORDER BY o.seq)
+const tripDetours = `(SELECT json_agg(json_build_object('routeId', r.public_id, 'meters', o.meters) ORDER BY o.seq)
 	FROM trip_detour o JOIN route_cache r ON r.id = o.route_id WHERE o.trip_id = t.id)`
 
 // listed is never null, because the page wants a list.

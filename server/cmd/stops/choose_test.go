@@ -35,6 +35,7 @@ func TestStopOf(t *testing.T) {
 		{map[string]string{"highway": "rest_area", "name": "Elsteraue"}, stop{kind: "rest_area", trucks: true, name: "Elsteraue"}, true},
 		{map[string]string{"highway": "rest_area", "hgv": "no"}, stop{kind: "rest_area"}, true},
 		{map[string]string{"highway": "rest_area", "name": "Wanderparkplatz"}, stop{}, false},
+		{map[string]string{"highway": "rest_area", "name": "Fahrradrastplatz Görlitz/Hagenwerder"}, stop{}, false},
 		{map[string]string{"highway": "services", "access": "no"}, stop{}, false},
 		{map[string]string{"amenity": "parking"}, stop{}, false},
 		{map[string]string{"amenity": "parking", "hgv": "designated", "name": "TRUCK"}, stop{kind: "parking", trucks: true}, true},

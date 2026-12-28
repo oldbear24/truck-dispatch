@@ -1,5 +1,6 @@
 import { exactMoney, plural } from '../format';
 import { cargoName, goodsText } from '../freight';
+import { troubleName } from '../road/causes';
 import type { LogEntry } from './api';
 import { nameOf, priceWith } from './prices';
 import { when } from './when';
@@ -71,6 +72,9 @@ export function lineOf(entry: LogEntry, names: Names): Line {
       typeof after.startsAt === 'number' && after.startsAt > entry.at + 60_000 && `Starts: ${when(after.startsAt)}`,
       typeof after.endsAt === 'number' && `Ends: ${when(after.endsAt)}`,
     ]);
+    case 'start_trouble': return line(`${admin} put trouble on the road near ${word(after.near)}: ${troubleName(subject)}.`,
+      [typeof after.hours === 'number' && `It lasts ${plural(after.hours, 'game hour')}`, typeof after.delayMinutes === 'number' && `Each vehicle waits ${after.delayMinutes} game minutes`]);
+    case 'end_trouble': return line(`${admin} ended the trouble near ${word(before.near)}: ${troubleName(word(before.kind))}.`);
     case 'start_event': return line(`${admin} started a ${subject}${after.hasWarning === true ? ', one game day after a warning' : ''}.`, [],
       typeof after.days === 'number' ? [`It lasts ${plural(after.days, 'game day')}`] : []);
     case 'end_event': return line(`${admin} chose another end for the ${subject}.`, [], typeof after.endsAt === 'number' ? [`It ends: ${when(after.endsAt)}`] : []);

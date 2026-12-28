@@ -38,6 +38,12 @@ describe('the log', () => {
     expect(line.spoilers).toEqual(['Lost load: Kiel to Brno, Car parts, pays €1,200.00', 'Cancelled load: Kiel to Brno, Car parts, pays €1,200.00']);
   });
 
+  it('tells about trouble on the road', () => {
+    expect(tell('start_trouble', 'jam', null, { city: 'kiel', near: 'Bordesholm', hours: 2, delayMinutes: 30 }))
+      .toEqual({ what: 'David put trouble on the road near Bordesholm: Traffic jam.', more: ['It lasts 2 game hours', 'Each vehicle waits 30 game minutes'], spoilers: [] });
+    expect(tell('end_trouble', '4', { kind: 'fallen_tree', near: 'Bordesholm' }, { id: 4 }).what).toBe('David ended the trouble near Bordesholm: Fallen tree.');
+  });
+
   it('does not say which load was removed until somebody asks', () => {
     const line = tell('remove_freight', 'kiel to brno', { from: 'kiel', to: 'brno', cargo: 'food', tonnes: 12, reward: 50_000 }, null, { spoiler: true });
     expect(line.what).toBe('David took a load off the market.');
