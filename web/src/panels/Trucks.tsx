@@ -1,8 +1,8 @@
-import { type MouseEvent, useState } from 'react';
+import { useState } from 'react';
 import type { Address } from '../address';
 import type { Driver, How, NextLoad, Offered, Trip, Truck } from '../api';
 import { useCityName, useNames, usePlaceName } from '../cities';
-import { cityOf, placeOf } from '../fleet';
+import { endOf, nextLoads, placeOf } from '../fleet';
 import { clock, duration, exactMoney, kilometres, money } from '../format';
 import type { Market } from '../hooks/useMarket';
 import type { Crew } from '../hooks/usePeople';
@@ -21,9 +21,11 @@ import '../shop/shop.css';
 import { Showcase } from '../shop/Showcase';
 import { Studio } from '../shop/Studio';
 import { isSame, vehicleOf } from '../shop/vehicle';
-import { findText, loadText, standsText, truckState, whenReady } from '../text';
+import { endsAt, findText, goalsText, loadText, standsText, truckState, whenReady } from '../text';
 import { TruckSign, VehicleName } from '../TruckSign';
 import { typeName } from '../vehicles';
+import { ByDispatcher } from './ByDispatcher';
+import { CancelLoad } from './CancelLoad';
 import { Due, resultName } from './Money';
 import { Approach, Ends } from './Places';
 import { Split } from './Split';
@@ -44,8 +46,7 @@ interface Props {
   crew: Crew;
   speed: number;
   now: number;
-  /** Tells whether it worked. */
-  onCancelNext: (t: Truck) => Promise<boolean>;
+  onCancelled: (truck: Truck, load: NextLoad) => void;
   onNew: (vehicle: { id: number; name: string }, model: Offered, how: How) => void;
   onGone: (truck: Truck, how: 'sold' | 'returned', amount: number) => void;
   onDressed: (truck: Truck, name: string, price: number) => void;
@@ -88,7 +89,7 @@ function Fleet({ fleet, market, address, isPhone, now, drafts, newest, ...rest }
               <span className="called"><VehicleName vehicle={t} /></span>
               <span className={isWithoutDriver(t) && !t.trip ? 'when is-bad' : 'when'}>{whenReady(t, now)}</span>
               <span className="state">{truckState(t, now, names)}</span>
-              <span className="cargo">{t.trip ? loadText(t.trip) : standsText(t, placeName)}{t.next && `, then to ${tripEnds(names, t.next).to.name}`}</span>
+              <span className="cargo">{t.trip ? loadText(t.trip) : standsText(t, placeName)}{t.next && `, then to ${goalsText(t, names)}`}</span>
               {t.trip && <Progress trip={t.trip} now={now} />}
             </Link>
           </li>
@@ -99,20 +100,21 @@ function Fleet({ fleet, market, address, isPhone, now, drafts, newest, ...rest }
   );
   return (
     <Split id="trucks" list={list} about={truck ? truck.name : 'Vehicle'} isChosen={chosen !== undefined} back="All vehicles">
-      {truck ? <Details key={truck.id} truck={truck} offers={market.usable.get(cityOf(truck)!)?.filter((f) => f.vehicle === truck.type).length ?? 0}  fleet={fleet} now={now} draft={drafts.get(truck.id) ?? empty} {...rest} />
+      {truck ? <Details key={truck.id} truck={truck} offers={market.usable.get(endOf(truck).city!)?.filter((f) => f.vehicle === truck.type).length ?? 0} fleet={fleet} now={now} draft={drafts.get(truck.id) ?? empty} {...rest} />
         : fleet.length > 0 && <div className="scroll"><p className="hint" role="status">{chosen === newest ? 'Your new vehicle drives through the gate…' : 'This vehicle does not belong to your company.'}</p></div>}
     </Split>
   );
 }
 
-type DetailsProps = { truck: Truck; offers: number; draft: Draft } & Pick<Props, 'fleet' | 'speed' | 'now' | 'balance' | 'crew' | 'onCancelNext' | 'onGone' | 'onDriver'>;
+type DetailsProps = { truck: Truck; offers: number; draft: Draft } & Pick<Props, 'fleet' | 'speed' | 'now' | 'balance' | 'crew' | 'onCancelled' | 'onGone' | 'onDriver'>;
 
-function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCancelNext, onGone, onDriver }: DetailsProps) {
+function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCancelled, onGone, onDriver }: DetailsProps) {
   const cityName = useCityName();
   const names = useNames();
-  const { trip, next, number, type } = truck;
+  const { trip, number, type } = truck;
+  const loads = nextLoads(truck);
   const placeName = usePlaceName();
-  const city = cityOf(truck)!;
+  const city = endOf(truck).city!;
   const find = findText(offers, type, cityName(city));
   const goal = placeName(placeOf(truck));
   const vehicle = vehicleOf(truck);
@@ -141,10 +143,11 @@ function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCan
       {!trip && <div className="plan-side">{look}</div>}
       <div className="plan-facts">
         {trip && <Running trip={trip} now={now} />}
-        {next ? <Next key={next.freightId} load={next} onCancel={() => onCancelNext(truck)} /> : trip && (
+        {loads.map((l, i) => <Next key={l.freightId} truck={truck} load={l} isFirst={i === 0} onCancelled={onCancelled} />)}
+        {trip && loads.length < 2 && (
           <section className="next">
-            <h3>Next: nothing yet</h3>
-            <p>{truck.name} waits {tripEnds(names, trip).to.at} after this trip. With a next load it goes on by itself.</p>
+            <h3>{loads.length > 0 ? 'After that' : 'Next'}: nothing yet</h3>
+            <p>{truck.name} waits {endsAt(truck, names)} then. With {loads.length > 0 ? 'one more' : 'a next'} load it goes on by itself.</p>
             <Link to={{ panel: 'freight', from: city, vehicle: type }} className="plain">{find}</Link>
           </section>
         )}
@@ -196,6 +199,7 @@ function Running({ trip, now }: { trip: Trip; now: number }) {
         <p className="detail">from {ends.from.name}, {trip.cargo === null ? 'without a load' : loadText(trip)}</p>
       </div>
       <Progress trip={trip} now={now} />
+      {trip.byDispatcher && <ByDispatcher />}
       {isFetching(trip, now) && <Approach legs={trip.legs}>The load waits there.</Approach>}
       {dueAt !== null && dueAt < arrivesAt && reward !== null && income !== null && (
         <p className="is-bad">Will be late, so the customer pays {money(reward - income)} less.</p>
@@ -215,18 +219,12 @@ function Running({ trip, now }: { trip: Trip; now: number }) {
   );
 }
 
-function Next({ load, onCancel }: { load: NextLoad; onCancel: () => Promise<boolean> }) {
+function Next({ truck, load, isFirst, onCancelled }: { truck: Truck; load: NextLoad; isFirst: boolean } & Pick<Props, 'onCancelled'>) {
   const { from, to } = tripEnds(useNames(), load);
-  const [isCancelling, setIsCancelling] = useState(false);
-  const cancel = async (e: MouseEvent) => {
-    // The button goes away with the load, so the keyboard stays with the truck.
-    e.currentTarget.closest<HTMLElement>('.details')!.focus();
-    setIsCancelling(true);
-    if (!(await onCancel())) setIsCancelling(false);
-  };
   return (
     <section className="next" aria-label={`Next load to ${to.name}`}>
-      <h3>Next: {from.name} to {to.name}</h3>
+      <h3>{isFirst ? 'Next' : 'After that'}: {from.name} to {to.name}</h3>
+      {load.byDispatcher && <ByDispatcher />}
       <p>{loadText(load)}, {kilometres(mainMeters(load.legs))}</p>
       <Approach legs={load.legs} />
       <dl className="load">
@@ -236,7 +234,7 @@ function Next({ load, onCancel }: { load: NextLoad; onCancel: () => Promise<bool
         <dt>Deliver by</dt><dd><Due dueAt={load.dueAt} arrivesAt={load.arrivesAt} /></dd>
         <dt>Expected {resultName(load.profit).toLowerCase()}</dt><dd className={load.profit < 0 ? 'is-bad' : undefined}>{money(load.profit)}</dd>
       </dl>
-      <button type="button" className="plain" disabled={isCancelling} onClick={cancel}>Cancel this load</button>
+      <CancelLoad truck={truck} load={load} onCancelled={onCancelled} />
     </section>
   );
 }

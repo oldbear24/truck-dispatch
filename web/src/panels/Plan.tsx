@@ -1,17 +1,17 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { type Freight, type Order, Refused, type Truck, bookNext, getQuote, newKey, sendTruck } from '../api';
+import type { Freight, Order, Truck } from '../api';
 import { useCityName, useNames } from '../cities';
-import { type Fit, bestTruck, canTake, fitOf } from '../fleet';
+import { type Fit, bestTruck, canTake, emptyFrom, fitOf } from '../fleet';
 import { clock, duration, kilometres, money, perKm } from '../format';
 import { goodsText, payPerKm, warnings } from '../freight';
-import { useLoaded } from '../hooks/useLoaded';
+import { useOrder } from '../hooks/useOrder';
 import { type Drive, driveOf, mainMeters } from '../legs';
 import { Link } from '../Link';
 import { RoadMap } from '../map/RoadMap';
-import { isLocal, loadEnds, tripEnds } from '../names';
+import { isLocal, loadEnds } from '../names';
 import type { Notes } from '../notebook';
-import { fitText } from '../text';
+import { endsAt, fitText } from '../text';
 import { TruckSign, VehicleName } from '../TruckSign';
 import { typeName } from '../vehicles';
 import { Breakdown, Due, isAnytime, resultName } from './Money';
@@ -33,7 +33,7 @@ interface Props {
   speed: number;
   /** Changes what is planned, or which truck does it. */
   onPlan: (order: Order, truckId: number) => void;
-  /** The server has accepted the order, for now or as the next load. */
+  /** The server has accepted the order, for now or as a next load. */
   onDone: (order: Order, truck: Truck, isNext: boolean) => void;
   onRefused: () => void;
 }
@@ -121,32 +121,12 @@ interface TripProps extends Props {
 function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSending, onPlan, onDone, onRefused }: TripProps) {
   const names = useNames();
   const isNext = fit.kind === 'next';
-  // Refreshed every minute, because a player who waits delivers later.
-  const { data: quote, error: noQuote, reload } = useLoaded(() => getQuote(truck.id, order, isNext));
-  // One key per plan: sending it twice still starts only one trip.
-  const [key] = useState(newKey);
-  const [notSent, setNotSent] = useState<Error | null>(null);
-  const error = notSent ?? noQuote;
-  const isRefused = error instanceof Refused;
+  const isFar = emptyFrom(fit) !== null;
+  const { quote, error, isRefused, reload, send } = useOrder({ order, truck, isNext, isSending, onSending, onDone, onRefused });
   const warned = quote && !isRefused ? warnings(quote, !freight) : [];
   // Until the server has answered, only the road of the load is known.
   const legs: Drive[] = quote?.legs ?? (freight ? [driveOf(freight)] : []);
   const instead = freight ? [] : paid.filter((f) => f.from === truck.cityId && f.vehicle === truck.type);
-  useEffect(() => { if (isRefused) onRefused(); }, [isRefused, onRefused]);
-
-  const send = async () => {
-    if (isSending) return;
-    onSending(true);
-    setNotSent(null);
-    try {
-      if (freight && isNext) await bookNext(truck.id, freight.id, key);
-      else await sendTruck(truck.id, order, key);
-      onDone(order, truck, isNext);
-    } catch (e) {
-      setNotSent(e instanceof Error ? e : new Error(String(e)));
-      onSending(false);
-    }
-  };
 
   const actions: ReactNode = (
     <div className="actions">
@@ -170,11 +150,11 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
       <div className="plan-facts">
         {isNext && (
           <p className="by-itself">
-            {truck.name} is still on the road. This trip starts by itself {quote ? <>at <b>{clock(quote.departsAt)}</b></> : 'later'}, right after the {truck.type} arrives {truck.trip ? tripEnds(names, truck.trip).to.at : names.city(freight!.from)}. You do not have to be here.
+            {truck.name} {truck.next ? 'already has a next load' : 'is still on the road'}. This trip starts by itself {quote ? <>at <b>{clock(quote.departsAt)}</b></> : 'later'}, right after the {truck.type} arrives {endsAt(truck, names)}. You do not have to be here.
           </p>
         )}
         {fit.kind === 'now' && truck.driver && truck.driver.readyAt > Date.now() && <p className="by-itself">{truck.driver.name} can start at <b>{clock(truck.driver.readyAt)}</b>.</p>}
-        <Approach legs={legs}>The load waits there. Nobody pays for this short drive, so the trip costs a little more.</Approach>
+        <Approach legs={legs}>The load waits there. {isFar ? 'Nobody pays for this drive, but it costs as much as any other. The numbers below include it.' : 'Nobody pays for this short drive, so the trip costs a little more.'}</Approach>
         <dl className="load">
           {freight && <><dt>Cargo</dt><dd>{goodsText(freight.cargo, freight.tonnes)}</dd></>}
           <Ends legs={legs} />
@@ -222,7 +202,7 @@ function CannotTake({ fit, truck, freight, hasOthers, onPlan }: { fit: Fit; truc
     );
   }
   const reasons: Partial<Record<Fit['kind'], string>> = {
-    taken: `${name} already has a next load. Cancel that one first, or wait until the ${truck.type} has started it.`,
+    taken: `${name} already has two next loads. Wait until the ${truck.type} has started one of them, or cancel one.`,
     elsewhere: `${name} is on its way to another city, so it cannot pick up this load.`,
     onRoad: `${name} is on the road. Only paid loads can be booked ahead, not empty trips.`,
     there: `${name} is already in this city.`,

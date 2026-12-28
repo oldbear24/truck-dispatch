@@ -1,5 +1,5 @@
 import type { Freight, Letter, Order, Truck } from '../api';
-import { canTake, fitOf } from '../fleet';
+import { fitOf, isReadyFor } from '../fleet';
 
 /** The letter that every new company gets. It leads to the training trip. */
 export const firstLetter = 'start';
@@ -28,5 +28,5 @@ export function firstStep({ letters, hasTrips, offers, fleet }: { letters: Lette
   if (letter && !letter.read) return { kind: 'letter', letter };
   const load = offers.find((f) => f.training);
   const order: Order | undefined = load && { freight: load };
-  return load && fleet.some((t) => canTake(fitOf(t, order!))) ? { kind: 'training', load } : null;
+  return load && fleet.some((t) => isReadyFor(fitOf(t, order!))) ? { kind: 'training', load } : null;
 }

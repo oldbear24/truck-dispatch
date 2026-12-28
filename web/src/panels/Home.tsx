@@ -5,7 +5,7 @@ import { regionOf } from '../almanac/almanac';
 import type { Season } from '../almanac/calendar';
 import { type Almanac, type Letter, type Me, type Truck, getTrips } from '../api';
 import { useCityName, useNames, usePlaceName } from '../cities';
-import { cityOf } from '../fleet';
+import { cityOf, nextLoads } from '../fleet';
 import { FilmCard } from '../film/FilmLinks';
 import { clock } from '../format';
 import { GoalsCard } from '../goals/GoalsCard';
@@ -20,7 +20,7 @@ import { Link } from '../Link';
 import { go } from '../navigation';
 import { NewsCard } from '../news/NewsCard';
 import type { ServerNews } from '../news/useServerNews';
-import { tripEnds } from '../names';
+import { listText, tripEnds } from '../names';
 import { isWithoutDriver } from '../people/crew';
 import { AwayCard } from '../phone/AwayCard';
 import { InstallCard } from '../phone/InstallCard';
@@ -138,7 +138,7 @@ function Cards({ me, serverNews, unreadLetters, absence, fleet, market, balance,
                   <span className="cargo">{t.trip ? loadText(t.trip) : standsText(t, placeName)}</span>
                   {t.trip && <Progress trip={t.trip} now={now} />}
                 </Link>
-                {t.next ? <p className="hint">Goes on to {tripEnds(names, t.next).to.name} by itself, at {clock(t.next.departsAt)}.</p>
+                {t.next ? <p className="hint">Goes on by itself, {listText(nextLoads(t).map((l) => `to ${tripEnds(names, l).to.name} at ${clock(l.departsAt)}`))}.</p>
                   : isWithoutDriver(t) && !t.trip ? <Link to={{ panel: 'trucks', truck: t.id }} className="plain">Choose a driver</Link>
                   : <Link to={{ panel: 'freight', from: city, vehicle: t.type }} className={t.trip || step ? 'plain' : 'action'}>{findText(offers, t.type, cityName(city))}</Link>}
               </li>

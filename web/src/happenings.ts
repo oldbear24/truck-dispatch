@@ -1,12 +1,13 @@
 // What the messages say about the player's vehicles.
-import type { Driver, How, Offered, Order, Trip, TripReport, TripSummary, Truck } from './api';
-import { isAtLoad, placeOf } from './fleet';
-import { money, roundChange } from './format';
+import type { Driver, How, NextLoad, Offered, Order, Trip, TripReport, TripSummary, Truck } from './api';
+import { endOf, isAtLoad, nextLoads, placeOf } from './fleet';
+import { money, plural, roundChange } from './format';
 import type { Message } from './Messages';
 import { isWithoutDriver } from './people/crew';
 import { dueNow } from './shop/words';
 import { typeName } from './vehicles';
-import { type Names, loadEnds, standsAt, tripEnds } from './names';
+import { type Names, listText, loadEnds, standsAt, tripEnds } from './names';
+import { endsAt } from './text';
 
 type Text = Omit<Message, 'id'>;
 
@@ -39,7 +40,7 @@ export function arrivedText({ trip, truck, report, isFirst, isFirstEver = false 
   };
 }
 
-/** The server has accepted an order, for now or as the next load. */
+/** The server has accepted an order, for now or as a next load. The truck is as it was before. */
 export function orderedText(order: Order, truck: Truck, isNext: boolean, names: Names): Text {
   const { id, name } = truck;
   const links: Text['links'] = [{ text: `Show ${name}`, to: { panel: 'trucks', truck: id } }];
@@ -47,13 +48,26 @@ export function orderedText(order: Order, truck: Truck, isNext: boolean, names: 
   const { freight } = order;
   const goal = loadEnds(names, freight).to.name;
   const start = isAtLoad(truck, order) ? undefined : names.place(freight.fromPlace);
-  const first = start ? ` It fetches the load ${start.kind === 'town' ? standsAt(names, freight.from, start.id).at : `at ${start.name}`} first.` : '';
-  if (isNext) return { truck: id, title: `${name} has a next load`, detail: `It goes on to ${goal} by itself, right after this trip.${first}`, links };
+  const { city } = endOf(truck);
+  const first = city !== null && city !== freight.from ? ` It drives empty from ${names.city(city)} to ${names.city(freight.from)} first.`
+    : start ? ` It fetches the load ${start.kind === 'town' ? standsAt(names, freight.from, start.id).at : `at ${start.name}`} first.` : '';
+  if (isNext) {
+    return {
+      truck: id, title: `${name} has ${truck.next ? 'two next loads' : 'a next load'}`,
+      detail: `It goes on to ${goal} by itself, right after ${truck.next ? `it arrives ${endsAt(truck, names)}` : 'this trip'}.${first}`, links,
+    };
+  }
   return { truck: id, title: `${name} is off to ${goal}`, detail: `The freight pays ${money(freight.reward)} on delivery.${first}`, links };
 }
 
-export function cancelledText({ id, name, next }: Truck, names: Names): Text {
-  return { truck: id, title: `${name} has no next load now`, detail: `The load to ${tripEnds(names, next!).to.name} is back on the market if its offer is still open.` };
+/** @param truck As it was before. Those after the load are cancelled, too. */
+export function cancelledText(truck: Truck, load: NextLoad, names: Names): Text {
+  const before = nextLoads(truck).findIndex((l) => l.freightId === load.freightId);
+  const goals = nextLoads(truck).slice(Math.max(0, before)).map((l) => tripEnds(names, l).to.name);
+  return {
+    truck: truck.id, title: `${truck.name} has ${before > 0 ? `only ${plural(before, 'next load')}` : 'no next load'} now`, ...(load.cancelFee && { amount: roundChange(-load.cancelFee) }),
+    detail: `${goals.length > 1 ? `The loads to ${listText(goals)} are back on the market if their offers are` : `The load to ${goals[0]} is back on the market if its offer is`} still open.${truck.own?.isPlanned ? ' Your dispatcher leaves this truck to you for a while.' : ''}`,
+  };
 }
 
 /** What the player should do with somebody who has nothing to drive. */

@@ -1,6 +1,6 @@
 import { type ReactNode, useContext } from 'react';
 import type { Freight } from '../api';
-import { Places, usePlaceName } from '../cities';
+import { Places, useCityName, useCityOfPlace, usePlaceName } from '../cities';
 import { Icon } from '../Icon';
 import { type Drive, approachOf, endsOf } from '../legs';
 import { shortPlaceName } from '../places';
@@ -32,9 +32,13 @@ export function Ends({ legs }: { legs: Drive[] }) {
   );
 }
 
-/** Tells about the empty drive to a load that waits at another place of the same city. */
+/** Tells about the empty drive to a load that waits at another place, or in another city. */
 export function Approach({ legs, children }: { legs: Drive[]; children?: ReactNode }) {
   const placeName = usePlaceName();
+  const cityName = useCityName();
+  const cityOfPlace = useCityOfPlace();
   const approach = approachOf(legs);
-  return approach && <p className="approach"><b>{approachText(approach, placeName)}.</b> {children}</p>;
+  if (!approach) return null;
+  const [from, to] = [cityOfPlace(approach.fromPlace), cityOfPlace(approach.toPlace)];
+  return <p className="approach"><b>{approachText(approach, placeName, from && to && from !== to ? { from: cityName(from), to: cityName(to) } : undefined)}.</b> {children}</p>;
 }

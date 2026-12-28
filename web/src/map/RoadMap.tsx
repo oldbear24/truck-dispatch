@@ -1,6 +1,6 @@
 import { type ReactNode, useContext, useRef } from 'react';
 import type { City, Freight, Place, Trip, VehicleType } from '../api';
-import { Cities, Places, usePlaceName } from '../cities';
+import { Cities, Places, useCityOfPlace, usePlaceName } from '../cities';
 import { type Label, type Point, fitInto, freeCorner, labelsThatFit } from '../drawing';
 import { kilometres } from '../format';
 import { useRoads } from '../hooks/useRoads';
@@ -33,6 +33,7 @@ interface RoadProps {
 export function RoadMap({ from, to, legs, truck }: RoadProps) {
   const [cities, places] = [useContext(Cities), useContext(Places)];
   const placeName = usePlaceName();
+  const cityOfPlace = useCityOfPlace();
   const roads = useRoads(legs.map((l) => l.routeId));
   const [start, goal] = [cities.get(from), cities.get(to)];
   if (!start || !goal) return null;
@@ -47,9 +48,10 @@ export function RoadMap({ from, to, legs, truck }: RoadProps) {
   ] : whole;
   const stands = truck && positionAt(truck.trip, roads, truck.now);
   const sign = stands && { number: truck.number, type: truck.type, at: stands };
-  // From near by, the short drive is large enough in the drawing itself.
+  // From another city, or from near by, the empty drive is large enough in the drawing itself.
+  const isFar = approach !== null && cityOfPlace(approach.fromPlace) !== cityOfPlace(approach.toPlace);
   const isClose = isLocal({ from, to }) && places.has(ends.from ?? '') && places.has(ends.to ?? '');
-  const isNear = !isClose && approach !== null && whole[0]!.points.length > 1 && (!truck || isFetching(truck.trip, truck.now));
+  const isNear = !isClose && !isFar && approach !== null && whole[0]!.points.length > 1 && (!truck || isFetching(truck.trip, truck.now));
   const [startsAt, endsAt] = [places.get(ends.from ?? '') ?? start, places.get(ends.to ?? '') ?? goal];
   const stops = legs.flatMap((l) => places.get(l.fromPlace ?? '') ?? []).filter((p) => p !== startsAt).map(pointOf);
   const [first, last] = isClose ? [placeEnd(startsAt as Place), placeEnd(endsAt as Place)] : [cityEnd(start, startsAt as Place), cityEnd(goal, endsAt as Place)];

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Freight, NextLoad, Place, Segment, Trip, Truck } from './api';
 import type { Names } from './names';
-import { approachText, findText, fitText, loadText, stageText, standsText, truckState, whenReady, whereNext } from './text';
+import { approachText, cancelText, findText, fitText, loadText, stageText, standsText, truckState, whenReady, whereNext } from './text';
 
 const cityName = (id: string) => ({ hamburg: 'Hamburg', kiel: 'Kiel' })[id]!;
 const places = [
@@ -35,6 +35,11 @@ describe('the stages of a trip', () => {
 
 it('explains the short drive to a load', () => {
   expect(approachText(short, placeName)).toBe('First 14 km empty to Altenwerder container port');
+  expect(approachText({ ...short, meters: 187_000 }, placeName, { from: 'Prague', to: 'Brno' })).toBe('First 187 km empty from Prague to Brno');
+});
+
+it('has the price of a cancelled load on the button', () => {
+  expect([cancelText(1, 5_000), cancelText(2, 10_000), cancelText(1, 0)]).toEqual(['Cancel this load, costs €50', 'Cancel both loads, costs €100', 'Cancel this load, costs nothing']);
 });
 
 describe('what a truck does', () => {
@@ -61,6 +66,16 @@ describe('what a truck does', () => {
     expect(fitText({ kind: 'now' }, parked('port'), order, names)).toBe('Ready in Hamburg, at the load');
     expect(fitText({ kind: 'now' }, parked('rail'), order, names)).toBe('Ready in Hamburg, but not at the load');
     expect(fitText({ kind: 'now' }, parked('rail'), { to: 'kiel' }, names)).toBe('Ready in Hamburg');
+  });
+
+  it('tells where its next loads go, and from where a second one would start', () => {
+    const next = { to: 'hamburg', legs: [{ ...main, fromPlace: 'yard', toPlace: 'rail' }], arrivesAt: 70 } as NextLoad;
+    const busy = { ...onTrip, next, afterNext: { ...next, to: 'kiel' } } as Truck;
+    expect(whereNext(busy, names)).toMatch(/^Arrives in Kiel, .*, and goes on to Hamburg and Kiel$/);
+    const order = { freight: { fromPlace: 'port' } as Freight };
+    expect(fitText({ kind: 'next', at: 70 }, { ...busy, afterNext: null }, order, names)).toMatch(/^Arrives in Hamburg, .*\d$/);
+    expect(fitText({ kind: 'next', at: 70, emptyFrom: 'hamburg' }, { ...busy, afterNext: null }, order, names)).toMatch(/^Arrives in Hamburg, .*, but has to drive to the load empty$/);
+    expect(fitText({ kind: 'taken' }, busy, order, names)).toBe('Has two next loads already, to Hamburg and Kiel');
   });
 });
 

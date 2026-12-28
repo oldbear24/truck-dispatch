@@ -1,4 +1,4 @@
-import type { City, Freight, Order, Truck, VehicleType } from './api';
+import type { City, Freight, NextLoad, Order, Truck, VehicleType } from './api';
 import { flat } from './drawing';
 import { isWithoutDriver } from './people/crew';
 
@@ -8,11 +8,22 @@ export const cityOf = (t: Truck): string | null => t.cityId ?? t.trip?.to ?? nul
 /** The place in that city. It is not known for the end of a trip from before cities had places. */
 export const placeOf = (t: Truck): string | null => t.placeId ?? t.trip?.legs.at(-1)?.toPlace ?? null;
 
-const readyAt = (t: Truck) => t.trip?.arrivesAt ?? 0;
+/** So many loads can wait for a truck after its trip. */
+const mostNext = 2;
 
-/** A city shows its freight only while a truck of the player is there or on its way. Soonest first. */
+/** The loads that a truck takes after its trip, in their order. */
+export const nextLoads = (t: Truck): NextLoad[] => [t.next, t.next && t.afterNext].filter((l) => l !== null && l !== undefined);
+
+/** Where a truck is when it has done everything that is planned, and when that is. It is 0 for a parked truck. */
+export function endOf(t: Truck): { city: string | null; place: string | null; at: number } {
+  const last = nextLoads(t).at(-1);
+  return last ? { city: last.to, place: last.legs.at(-1)?.toPlace ?? null, at: last.arrivesAt } : { city: cityOf(t), place: placeOf(t), at: t.trip?.arrivesAt ?? 0 };
+}
+
+/** A city shows its freight while a truck of the player is there or on its way, also with a next load. Soonest first. */
 export function visibleCities(fleet: Truck[]): Set<string> {
-  return new Set(fleet.toSorted((a, b) => readyAt(a) - readyAt(b)).flatMap((t) => cityOf(t) ?? []));
+  const stops = fleet.flatMap((t) => [{ city: cityOf(t), at: t.trip?.arrivesAt ?? 0 }, ...nextLoads(t).map((l) => ({ city: l.to, at: l.arrivesAt }))]);
+  return new Set(stops.sort((a, b) => a.at - b.at).flatMap((s) => s.city ?? []));
 }
 
 /** What the map shows. The player can hide other companies, but never the own trucks. */
@@ -36,8 +47,8 @@ export function rowsOf(trucks: Truck[], companyId: number, withPlaces: boolean):
   return rows;
 }
 
-/** Changes with every departure and every arrival, also when the visible cities stay the same. */
-export const whereabouts = (fleet: Truck[]) => fleet.map((t) => `${t.id}:${t.trip?.id ?? t.cityId}`).join();
+/** Changes with every departure, every arrival and every next load, also when the visible cities stay the same. */
+export const whereabouts = (fleet: Truck[]) => fleet.map((t) => [t.id, t.trip?.id ?? t.cityId, ...nextLoads(t).map((l) => l.freightId)].join(':')).join();
 
 /**
  * The open offers of the given cities. A city without offers has an empty
@@ -49,9 +60,12 @@ export function offersByCity(offers: Freight[], cities: Iterable<string>, now: n
   return found;
 }
 
-/** The loads that a vehicle of the player can take where it stands or arrives. The others in sight are for the wrong type. */
+/** Whether a vehicle can fetch loads in a city that the player sees. A truck drives there empty if it has to, but a van only takes what waits where it is. */
+export const canFetchIn = (t: Truck, city: string) => t.type === 'truck' || endOf(t).city === city;
+
+/** The loads that a vehicle of the player can take. The others in sight are for the wrong type, or too far away for a van. */
 export function usableOffers(byCity: ReadonlyMap<string, Freight[]>, fleet: Truck[]): Map<string, Freight[]> {
-  return new Map([...byCity].map(([city, offers]) => [city, offers.filter((f) => fleet.some((t) => t.type === f.vehicle && cityOf(t) === city))]));
+  return new Map([...byCity].map(([city, offers]) => [city, offers.filter((f) => fleet.some((t) => t.type === f.vehicle && canFetchIn(t, city)))]));
 }
 
 /** Where a parked truck can drive without a load, with the one that has the shortest way. The nearest city comes first, as the crow flies. */
@@ -69,13 +83,16 @@ export function emptyGoals(cities: City[], fleet: Truck[]): { city: City; truck:
 
 /** How a truck could carry out an order. */
 export type Fit =
-  | { kind: 'now' }
-  /** The truck will arrive where the load waits, and can take it then. */
-  | { kind: 'next'; at: number }
-  /** It stands in another city and would have to drive there without pay. */
+  /** With emptyFrom, the truck is in that city, and drives to the load without pay first. */
+  | { kind: 'now'; emptyFrom?: string }
+  /** The truck can take it after everything that is planned already. */
+  | { kind: 'next'; at: number; emptyFrom?: string }
+  /** The van stands in another city, and would need an empty trip of its own. */
   | { kind: 'away'; city: string }
+  /** The van will arrive in another city. */
   | { kind: 'elsewhere'; city: string }
-  | { kind: 'taken'; to: string }
+  /** It has as many next loads as possible. */
+  | { kind: 'taken' }
   /** Empty trips cannot be booked ahead. */
   | { kind: 'onRoad'; until: number }
   | { kind: 'there' }
@@ -85,28 +102,37 @@ export type Fit =
   | { kind: 'wrongType'; needs: VehicleType };
 
 export const canTake = (fit: Fit) => fit.kind === 'now' || fit.kind === 'next';
+/** The city from which the truck would have to drive to the load empty, if there is one. */
+export const emptyFrom = (fit: Fit): string | null => ('emptyFrom' in fit ? fit.emptyFrom ?? null : null);
+/** It can take the load, and will be in the city where that waits anyway. */
+export const isReadyFor = (fit: Fit) => canTake(fit) && emptyFrom(fit) === null;
 
 export function fitOf(truck: Truck, order: Order): Fit {
-  const { type, cityId, trip, next } = truck;
+  const { type, cityId, trip } = truck;
   if ('freight' in order && order.freight.vehicle !== type) return { kind: 'wrongType', needs: order.freight.vehicle };
-  if (!trip) {
-    const start = 'freight' in order ? order.freight.from : cityId;
-    if ('to' in order && order.to === cityId) return { kind: 'there' };
-    if (isWithoutDriver(truck)) return { kind: 'noDriver' };
-    return start === cityId ? { kind: 'now' } : { kind: 'away', city: cityId! };
-  }
-  if ('to' in order) return { kind: 'onRoad', until: trip.arrivesAt };
-  if (next) return { kind: 'taken', to: next.to };
-  return trip.to === order.freight.from ? { kind: 'next', at: trip.arrivesAt } : { kind: 'elsewhere', city: trip.to };
+  if ('to' in order && trip) return { kind: 'onRoad', until: trip.arrivesAt };
+  if ('to' in order && order.to === cityId) return { kind: 'there' };
+  if (!trip && isWithoutDriver(truck)) return { kind: 'noDriver' };
+  if ('to' in order) return { kind: 'now' };
+  if (nextLoads(truck).length >= mostNext) return { kind: 'taken' };
+  const { city, at } = endOf(truck);
+  const isThere = city === order.freight.from;
+  if (!isThere && !canFetchIn(truck, order.freight.from)) return { kind: trip ? 'elsewhere' : 'away', city: city! };
+  return { ...(trip ? { kind: 'next', at } : { kind: 'now' }), ...(!isThere && { emptyFrom: city! }) };
 }
 
 const ranks: Fit['kind'][] = ['now', 'next', 'away', 'elsewhere', 'onRoad', 'taken', 'noDriver', 'there', 'wrongType'];
+/** A truck that is where the load waits comes before all that have to drive there empty. */
+function rankOf(fit: Fit): number {
+  const rank = ranks.indexOf(fit.kind);
+  return isReadyFor(fit) ? rank - ranks.length : rank;
+}
 
 /** Whether a truck stands, or will stand, exactly where a load waits, so that it does not have to drive there first. */
-export const isAtLoad = (t: Truck, order: Order) => 'freight' in order && placeOf(t) === order.freight.fromPlace;
+export const isAtLoad = (t: Truck, order: Order) => 'freight' in order && endOf(t).place === order.freight.fromPlace;
 
 /** The truck that can start soonest. Of several in the same city, it is one that stands at the load. */
 export function bestTruck(fleet: Truck[], order: Order): Truck | undefined {
-  const rank = (t: Truck) => ranks.indexOf(fitOf(t, order).kind);
-  return fleet.toSorted((a, b) => rank(a) - rank(b) || readyAt(a) - readyAt(b) || Number(isAtLoad(b, order)) - Number(isAtLoad(a, order)))[0];
+  const rank = (t: Truck) => rankOf(fitOf(t, order));
+  return fleet.toSorted((a, b) => rank(a) - rank(b) || endOf(a).at - endOf(b).at || Number(isAtLoad(b, order)) - Number(isAtLoad(a, order)))[0];
 }

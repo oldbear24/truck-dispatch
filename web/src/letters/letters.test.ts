@@ -39,6 +39,6 @@ describe('the first step of a new company', () => {
     const letters = [letter(true)];
     expect(step({ letters, offers: [other] })).toBeNull();
     expect(step({ letters, fleet: [van] })).toBeNull();
-    expect(step({ letters, fleet: [{ ...truck, cityId: null, trip: { to: 'kiel' } } as Truck, van] })).toBeNull();
+    expect(step({ letters, fleet: [{ ...truck, cityId: null, trip: { to: 'kiel', legs: [] as object[] } } as Truck, van] })).toBeNull();
   });
 });

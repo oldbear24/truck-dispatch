@@ -4,7 +4,7 @@ import { CityWeather } from '../almanac/AlmanacCards';
 import { disasterIn } from '../almanac/almanac';
 import type { Almanac, City, Truck } from '../api';
 import { Cities, Places } from '../cities';
-import { cityOf, rowsOf, trucksOnMap } from '../fleet';
+import { canFetchIn, rowsOf, trucksOnMap } from '../fleet';
 import { plural } from '../format';
 import type { Market } from '../hooks/useMarket';
 import { useRoads } from '../hooks/useRoads';
@@ -157,7 +157,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
           <div className="scroll">
             {market.visible.has(city.id) ? (
               <div {...hold}>
-                {vehicleTypes.filter((v) => fleet.some((t) => t.type === v && cityOf(t) === city.id)).map((v, i) => (
+                {vehicleTypes.filter((v) => fleet.some((t) => t.type === v && canFetchIn(t, city.id))).map((v, i) => (
                   <CityLoads key={v} city={city.id} vehicle={v} title={i === 0 ? `${city.name}: ${v} loads` : `${typeName[v]} loads`} market={market} held={held} sorting="perKm" notes={notes} fleet={fleet} onLight={setPointed} />
                 ))}
               </div>

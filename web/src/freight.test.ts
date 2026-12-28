@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Freight, Quote } from './api';
-import { cargoName, goodsText, payPerKm, sortFreight, warnings, whyLoss } from './freight';
+import { cargoName, costLines, goodsText, payPerKm, sortFreight, warnings, whyLoss } from './freight';
 
 const offer = (id: number, from: string, to: string, km: number, euros: number): Freight =>
   ({ id, vehicle: 'truck', from, to, fromPlace: `${from}-port`, toPlace: `${to}-rail`, cargo: 'steel', tonnes: 20, reward: euros * 100, meters: km * 1000, routeId: null, expiresAt: 0, dueAt: 0 });
@@ -58,6 +58,14 @@ describe('warnings before sending', () => {
   it('says that empty trips are not paid', () => {
     expect(warnings(quote(0, -43_600), true)).toEqual(['Nobody pays for an empty trip.']);
   });
+});
+
+it('names the dispatcher only among the costs of loads that they have booked', () => {
+  const costs = { fuel: 100, tolls: 0, wages: 200, upkeep: 300 };
+  const text = (more: object) => costLines({ ...costs, ...more }).map((l) => `${l.name} ${l.cents}`);
+  const own = ['Fuel 100', 'Tolls 0', 'Wages 200', 'Maintenance 300'];
+  expect([text({}), text({ dispatcher: 0 })]).toEqual([own, own]);
+  expect(text({ dispatcher: 5_000 })).toEqual([...own, 'Dispatcher 5000']);
 });
 
 describe('the reason for a loss', () => {

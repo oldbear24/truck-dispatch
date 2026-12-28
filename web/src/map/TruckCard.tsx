@@ -8,8 +8,7 @@ import { endsOf, isFetching } from '../legs';
 import { Link } from '../Link';
 import { Due } from '../panels/Money';
 import { Progress } from '../panels/Trucks';
-import { tripEnds } from '../names';
-import { loadText, truckState } from '../text';
+import { goalsText, loadText, truckState } from '../text';
 import { typeName } from '../vehicles';
 
 interface Props {
@@ -43,7 +42,7 @@ export function TruckCard({ truck, isMine, now, isFollowing, onFollow, onClose }
             {place !== null && <><dt>{trip ? 'To' : 'Stands at'}</dt><dd>{place}</dd></>}
             {trip && <><dt>Arrives</dt><dd>{clock(trip.arrivesAt)}{now < trip.arrivesAt && `, in ${duration(trip.arrivesAt - now)}`}</dd></>}
             {trip?.dueAt != null && <><dt>Deliver by</dt><dd><Due dueAt={trip.dueAt} arrivesAt={trip.arrivesAt} /></dd></>}
-            {next && <><dt>Next</dt><dd>{tripEnds(names, next).to.name}</dd></>}
+            {next && <><dt>Next</dt><dd>{goalsText(truck, names)}</dd></>}
           </dl>
         </>
       ) : (

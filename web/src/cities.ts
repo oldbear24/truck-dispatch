@@ -19,6 +19,13 @@ export function usePlaceName(): (id: string | null) => string | null {
   return useCallback((id) => places.get(id ?? '')?.name ?? null, [places]);
 }
 
+/** The city that a place belongs to, or null if the place is not known. */
+export function useCityOfPlace(): (id: string | null) => string | null {
+  const cities = useContext(Cities);
+  const byPlace = useMemo(() => new Map([...cities.values()].flatMap((c) => c.places?.map((p) => [p.id, c.id] as const) ?? [])), [cities]);
+  return useCallback((id) => byPlace.get(id ?? '') ?? null, [byPlace]);
+}
+
 export function useNames(): Names {
   const city = useCityName();
   const places = useContext(Places);

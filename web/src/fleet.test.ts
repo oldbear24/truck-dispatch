@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { City, Freight, NextLoad, Trip, Truck } from './api';
-import { bestTruck, canTake, emptyGoals, fitOf, isAtLoad, offersByCity, placeOf, rowsOf, trucksOnMap, usableOffers, visibleCities, whereabouts } from './fleet';
+import { bestTruck, canTake, emptyGoals, endOf, fitOf, isAtLoad, offersByCity, placeOf, rowsOf, trucksOnMap, usableOffers, visibleCities, whereabouts } from './fleet';
 
 const offer = (id: number, from: string, to = 'kiel', expiresAt = 1000) => ({ id, from, to, expiresAt }) as Freight;
+const loadTo = (to: string, arrivesAt: number) => ({ freightId: arrivesAt, to, arrivesAt, legs: [{ fromPlace: 'a', toPlace: `${to}-port` }] }) as NextLoad;
 const parked = (id: number, cityId: string) => ({ id, cityId, placeId: null, trip: null, next: null }) as unknown as Truck;
 const driving = (id: number, to: string, arrivesAt: number, nextTo?: string) =>
-  ({ id, cityId: null, placeId: null, trip: { to, arrivesAt, legs: [] as Trip['legs'] } as Trip, next: nextTo ? ({ from: to, to: nextTo } as NextLoad) : null }) as Truck;
+  ({ id, cityId: null, placeId: null, trip: { to, arrivesAt, legs: [] as Trip['legs'] } as Trip, next: nextTo ? loadTo(nextTo, arrivesAt + 100) : null }) as Truck;
+const full = (truck: Truck, to = 'berlin') => ({ ...truck, afterNext: loadTo(to, 900) }) as Truck;
 
 describe('the cities that a player can see', () => {
-  it('are those where a truck stands or is heading to, soonest first', () => {
-    const fleet = [driving(1, 'berlin', 300, 'rostock'), driving(2, 'brno', 200), parked(3, 'prague'), parked(4, 'prague')];
-    expect([...visibleCities(fleet)]).toEqual(['prague', 'brno', 'berlin']);
+  it('are those where a truck stands, or is heading to with this trip or a next load, soonest first', () => {
+    const fleet = [full(driving(1, 'berlin', 300, 'rostock'), 'plzen'), driving(2, 'brno', 200), parked(3, 'prague'), parked(4, 'prague')];
+    expect([...visibleCities(fleet)]).toEqual(['prague', 'brno', 'berlin', 'rostock', 'plzen']);
   });
 
   it('are none without trucks', () => {
@@ -89,6 +91,12 @@ describe('the reason to ask the server again', () => {
     expect(new Set(steps.map((s) => [...visibleCities(s)].join())).size).toBe(1);
     expect(new Set(steps.map(whereabouts)).size).toBe(3);
   });
+
+  it('is every next load, because each one can show another city', () => {
+    const truck = on(2, 20);
+    const next = loadTo('kiel', 400);
+    expect(new Set([truck, { ...truck, next }, full({ ...truck, next })].map((t) => whereabouts([t]))).size).toBe(3);
+  });
 });
 
 describe('what a truck can do with a load', () => {
@@ -104,8 +112,15 @@ describe('what a truck can do with a load', () => {
     expect(fitOf(driving(1, 'brno', 70), load)).toEqual({ kind: 'elsewhere', city: 'brno' });
   });
 
-  it('has room for one next load only', () => {
-    expect(fitOf(driving(1, 'prague', 70, 'kiel'), load)).toEqual({ kind: 'taken', to: 'kiel' });
+  it('has room for two next loads, and the second one starts where the first one ends', () => {
+    expect(fitOf(driving(1, 'berlin', 70, 'prague'), load)).toEqual({ kind: 'next', at: 170 });
+    expect(fitOf(full(driving(1, 'berlin', 70, 'kiel'), 'prague'), load)).toEqual({ kind: 'taken' });
+    expect(endOf(full(driving(1, 'berlin', 70, 'kiel'), 'prague'))).toEqual({ city: 'prague', place: 'prague-port', at: 900 });
+  });
+
+  it('works with a server that knows only one next load', () => {
+    const old = { ...driving(1, 'berlin', 70, 'prague'), afterNext: undefined } as Truck;
+    expect(fitOf(old, load)).toEqual({ kind: 'next', at: 170 });
   });
 
   it('drives empty only from where it stands, and only to another city', () => {
@@ -127,7 +142,7 @@ describe('trucks and vans', () => {
   });
 
   it('are never suggested for the wrong load while the fleet has a right one', () => {
-    const fleet = [of('truck', parked(1, 'prague')), of('van', driving(2, 'brno', 70, 'kiel'))];
+    const fleet = [of('truck', parked(1, 'prague')), of('van', full(driving(2, 'brno', 70, 'kiel')))];
     expect(bestTruck(fleet, { freight: small })?.id).toBe(2);
     expect(bestTruck(fleet, { freight: large })?.id).toBe(1);
   });
@@ -135,7 +150,24 @@ describe('trucks and vans', () => {
   it('decide which loads of a city the player can use', () => {
     const byCity = new Map([['prague', [small, large]], ['brno', [{ ...large, from: 'brno' }]]]);
     const usable = usableOffers(byCity, [of('truck', parked(1, 'brno')), of('van', driving(2, 'prague', 70))]);
-    expect([...usable].map(([city, offers]) => [city, offers.map((f) => f.id)])).toEqual([['prague', [1]], ['brno', [2]]]);
+    expect([...usable].map(([city, offers]) => [city, offers.map((f) => f.id)])).toEqual([['prague', [1, 2]], ['brno', [2]]]);
+    expect([...usableOffers(byCity, [of('van', driving(2, 'prague', 70, 'brno'))]).values()].flat()).toEqual([]);
+  });
+
+  it('differ when a load waits in another city: only a truck drives there empty', () => {
+    const load = { freight: { ...large, vehicle: 'truck' } as Freight };
+    expect(fitOf(of('truck', parked(1, 'brno')), load)).toEqual({ kind: 'now', emptyFrom: 'brno' });
+    expect(fitOf(of('truck', driving(1, 'kiel', 70, 'brno')), load)).toEqual({ kind: 'next', at: 170, emptyFrom: 'brno' });
+    expect(fitOf(of('van', parked(1, 'brno')), { freight: small })).toEqual({ kind: 'away', city: 'brno' });
+    expect(fitOf(of('van', driving(1, 'prague', 70, 'brno')), { freight: small })).toEqual({ kind: 'elsewhere', city: 'brno' });
+  });
+
+  it('are suggested from the city of the load first, even if they arrive there later', () => {
+    const order = { freight: large };
+    const best = (...fleet: Truck[]) => bestTruck(fleet.map((t) => of('truck', t)), order)?.id;
+    expect(best(parked(1, 'brno'), driving(2, 'prague', 900))).toBe(2);
+    expect(best(driving(1, 'brno', 50), parked(2, 'kiel'))).toBe(2);
+    expect(best(full(driving(1, 'prague', 50, 'kiel'), 'prague'), driving(2, 'brno', 900))).toBe(2);
   });
 });
 
@@ -146,7 +178,7 @@ describe('the suggested truck', () => {
   it('is the one that can start soonest', () => {
     expect(best(driving(1, 'prague', 90), driving(2, 'prague', 60), parked(3, 'brno'))).toBe(2);
     expect(best(driving(1, 'prague', 90), parked(2, 'prague'))).toBe(2);
-    expect(best(driving(1, 'prague', 10, 'kiel'), parked(2, 'brno'))).toBe(2);
+    expect(best(full(driving(1, 'prague', 10, 'kiel')), parked(2, 'brno'))).toBe(2);
   });
 
   it('is the one at the load, if several are in the city', () => {
@@ -157,7 +189,7 @@ describe('the suggested truck', () => {
   });
 
   it('exists even if none can take the load, so that the plan can say why', () => {
-    const only = driving(1, 'prague', 10, 'kiel');
+    const only = full(driving(1, 'prague', 10, 'kiel'));
     expect(best(only)).toBe(1);
     expect(canTake(fitOf(only, load))).toBe(false);
     expect(best()).toBeUndefined();

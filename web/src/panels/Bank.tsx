@@ -1,8 +1,8 @@
 import { useRef } from 'react';
-import { type Cost, type Transaction, getFinance } from '../api';
+import { type Transaction, getFinance } from '../api';
 import { useNames } from '../cities';
 import { exactMoney, moneyChange, past } from '../format';
-import { costName } from '../freight';
+import { costLines } from '../freight';
 import { useLoaded } from '../hooks/useLoaded';
 import { laneText } from '../names';
 import { Trouble } from './Trouble';
@@ -10,6 +10,7 @@ import { Trouble } from './Trouble';
 const kindName: Record<Transaction['kind'], string> = {
   capital: 'Start capital', freight: 'Paid freight', trip_costs: 'Trip costs', correction: 'Correction by an admin',
   vehicle: 'Vehicle bought', sale: 'Vehicle sold', lease: 'Lease payment', deposit: 'Lease deposit', decoration: 'Parts and paint', advert: 'Job advert',
+  dispatcher: 'Wage of the dispatcher', cancel_fee: 'Fee for a cancelled load',
 };
 
 /** The bank account: what came in, what went out and what for. The live balance also tells when there is something new. */
@@ -53,7 +54,7 @@ function Line({ transaction: t, isNew }: { transaction: Transaction; isNew: bool
       {t.vehicle && <span className="lane">{t.vehicle}</span>}
       {t.reason && <span className="lane">Reason: {t.reason}</span>}
       {t.kind === 'trip_costs' && (
-        <ul>{(Object.keys(costName) as Cost[]).map((c) => <li key={c}>{costName[c]} {exactMoney(-(t.parts[c] ?? 0))}</li>)}</ul>
+        <ul>{costLines(t.parts).map((c) => <li key={c.name}>{c.name} {exactMoney(-c.cents)}</li>)}</ul>
       )}
       <span className="when">{past(t.at)}</span>
       <span className="after">Balance {exactMoney(t.balance)}</span>

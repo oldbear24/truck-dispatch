@@ -78,6 +78,8 @@ export interface Trip {
   dueAt: number | null;
   /** The reward, less the penalty for a late delivery. */
   income: number | null;
+  /** The dispatcher has chosen the load. Always false for other companies. */
+  byDispatcher?: boolean;
 }
 
 /** Says what a vehicle can carry. Every load is for one type. */
@@ -119,6 +121,12 @@ export interface Owned {
   value: number | null;
   /** Null when it is not leased. */
   lease: Lease | null;
+  /** The dispatcher books its next loads. Never for a van. */
+  isPlanned?: boolean;
+  /** Until then the dispatcher leaves it alone, because the player has cancelled a load. */
+  planPausedUntil?: number | null;
+  /** Why the dispatcher has booked nothing: no load in sight fits the rules. */
+  planNote?: 'noLoad' | null;
 }
 
 /** A vehicle of any type. */
@@ -140,15 +148,18 @@ export interface Truck {
   trip: Trip | null;
   /** Null when there is none, and for other companies. */
   next: NextLoad | null;
+  /** The load after the next one. Only there if there is a next one. A server from before the board does not send it. */
+  afterNext?: NextLoad | null;
   /** Null when nobody drives it, and for other companies. */
   driver: DriverOf | null;
   /** Null for other companies. */
   own: Owned | null;
 }
 
-/** A load that a truck on the road takes after its trip, as it looks from now. */
+/** A load that a truck on the road takes after its trip, or after another load, as it looks from now. */
 export interface NextLoad {
   freightId: number;
+  /** Where the load starts. The truck may come from another city, see the first leg. */
   from: string;
   to: string;
   legs: Leg[];
@@ -164,6 +175,11 @@ export interface NextLoad {
   dueAt: number;
   departsAt: number;
   arrivesAt: number;
+  /** Everything below is missing on a server from before the board. */
+  segments?: Segment[];
+  byDispatcher?: boolean;
+  /** What it costs to cancel this load together with those after it. */
+  cancelFee?: number;
 }
 
 export interface Quote {
@@ -182,7 +198,8 @@ export interface Quote {
   profit: number;
 }
 
-export type Cost = 'fuel' | 'tolls' | 'wages' | 'upkeep';
+/** The dispatcher only costs something for the loads that they have booked. */
+export type Cost = 'fuel' | 'tolls' | 'wages' | 'upkeep' | 'dispatcher';
 export type Costs = Record<Cost, number>;
 
 /** An offer on the market. */
@@ -336,7 +353,7 @@ export type Order = { freight: Freight } | { to: string };
 export interface Transaction {
   id: number;
   at: number;
-  kind: 'capital' | 'freight' | 'trip_costs' | 'correction' | 'vehicle' | 'sale' | 'lease' | 'deposit' | 'decoration' | 'advert';
+  kind: 'capital' | 'freight' | 'trip_costs' | 'correction' | 'vehicle' | 'sale' | 'lease' | 'deposit' | 'decoration' | 'advert' | 'dispatcher' | 'cancel_fee';
   /** Cities of the trip, if there was one. */
   from: string | null;
   to: string | null;
@@ -418,7 +435,7 @@ export const signOut = () => request<unknown>('/api/signout', {});
 export const getRoute = (id: string) => request<RoutePoint[]>(`/api/routes/${id}`);
 /** The season, the weather and what happens in the world. */
 export const getAlmanac = () => request<Almanac>('/api/outside');
-/** Only from cities where a truck of the player stands, or is on its way to. */
+/** Only from cities where a truck of the player stands, where it is on its way to, or where one of its next loads ends. */
 export const getMarket = () => request<Freight[]>('/api/market');
 /** Only cities that were visited, the latest visit first. */
 export const getNotebook = () => request<CityNotes[]>('/api/notebook');
@@ -426,11 +443,13 @@ export const getFinance = () => request<Finance>('/api/finance');
 /** The latest finished trips, newest first, at most 50. */
 export const getTrips = () => request<TripSummary[]>('/api/trips');
 export const getTrip = (id: number) => request<TripReport>(`/api/trips/${id}`);
-/** With isNext for a truck on the road, which would leave after its trip. */
+/** With isNext for a truck on the road, which would leave after everything that it has planned. */
 export const getQuote = (truckId: number, order: Order, isNext = false) => request<Quote>('/api/quotes', { truckId, ...inBody(order), next: isNext });
 export const sendTruck = (truckId: number, order: Order, key: string) => request<unknown>('/api/trips', { truckId, ...inBody(order), key });
+/** Adds a load at the end of what the truck has planned. */
 export const bookNext = (truckId: number, freightId: number, key: string) => request<unknown>('/api/bookings', { truckId, freightId, key });
-export const cancelNext = (truckId: number) => request<unknown>(`/api/bookings/${truckId}`, undefined, 'DELETE');
+/** Also cancels the loads after it. The fee is the one that the player has seen. If it is another one now, nothing happens. */
+export const cancelNext = (truckId: number, freightId: number, fee: number) => request<unknown>('/api/bookings/cancel', { truckId, freightId, fee });
 
 /** False while the server is still preparing the map after its first start. */
 export const isMapReady = () => fetch('/tiles/region.pmtiles', { method: 'HEAD' }).then((r) => r.ok, () => false);
@@ -614,3 +633,39 @@ export const getPeople = () => request<People>('/api/people');
 export const placeAdvert = (key: string) => request<unknown>('/api/adverts', { key });
 export const hire = (applicantId: number, key: string) => request<{ id: number }>(`/api/applicants/${applicantId}/hire`, { key });
 export const dismiss = (driverId: number, key: string) => request<unknown>(`/api/drivers/${driverId}/dismiss`, { key });
+
+/** By these the dispatcher chooses a load. */
+export interface Rules {
+  /** The lowest pay in cents, over all km of the trip, also the empty ones, and after a penalty. */
+  minPerKm: number;
+  /** The longest empty drive to a load in another city. */
+  maxEmptyKm: number;
+}
+
+export interface Dispatcher {
+  /** Null while nobody has the job. */
+  person: {
+    name: string;
+    age: number;
+    face: number;
+    hiredAt: number;
+    nextPayAt: number;
+    /** Unpaid: they do not plan until the wage is paid. Waits: the player was away for a long time. */
+    state: 'works' | 'unpaid' | 'waits';
+  } | null;
+  rules: Rules;
+  limits: Record<keyof Rules, [lowest: number, highest: number]>;
+  /** The wage is for some game days, and comes on top of an amount for each load that they book. */
+  terms: { wage: number; everyDays: number; perLoad: number };
+  canHire: boolean;
+  /** Why not. */
+  why: string | null;
+}
+
+export const getDispatcher = () => request<Dispatcher>('/api/dispatcher');
+/** Pays the first wage at once. */
+export const hireDispatcher = (key: string) => request<unknown>('/api/dispatcher/hire', { key });
+export const dismissDispatcher = (key: string) => request<unknown>('/api/dispatcher/dismiss', { key });
+export const setRules = (rules: Rules) => request<unknown>('/api/dispatcher/rules', rules, 'PUT');
+/** Whether the dispatcher books the next loads of a truck. */
+export const setPlanned = (vehicleId: number, isPlanned: boolean) => request<unknown>(`/api/vehicles/${vehicleId}/planned`, { isPlanned }, 'PUT');

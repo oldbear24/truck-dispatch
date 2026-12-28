@@ -1,7 +1,11 @@
-import type { Cost, Freight, Quote, TripReport } from './api';
+import type { Cost, Costs, Freight, Quote, TripReport } from './api';
 import { money, weight } from './format';
 
-export const costName: Record<Cost, string> = { fuel: 'Fuel', tolls: 'Tolls', wages: 'Wages', upkeep: 'Maintenance' };
+export const costName: Record<Cost, string> = { fuel: 'Fuel', tolls: 'Tolls', wages: 'Wages', upkeep: 'Maintenance', dispatcher: 'Dispatcher' };
+
+/** The costs one by one, for reading. Most loads are booked by the player, so nobody has to read that the dispatcher cost nothing. */
+export const costLines = (costs: Partial<Costs>) =>
+  (Object.keys(costName) as Cost[]).map((c) => ({ name: costName[c], cents: costs[c] ?? 0 })).filter((l) => l.name !== costName.dispatcher || l.cents !== 0);
 
 /** "car_parts" becomes "Car parts". */
 export function cargoName(id: string): string {

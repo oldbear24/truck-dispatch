@@ -2,7 +2,7 @@ import { type FocusEvent, type ReactNode, useEffect, useId, useRef, useState } f
 import type { City, Freight as Offer, Order, Truck, VehicleType } from '../api';
 import type { Address } from '../address';
 import { useCityName, useNames, usePlaceName } from '../cities';
-import { cityOf, emptyGoals, placeOf } from '../fleet';
+import { emptyGoals, endOf, nextLoads } from '../fleet';
 import { clock, kilometres, money, perKm, plural } from '../format';
 import { type Sorting, goodsText, payPerKm, sortFreight } from '../freight';
 import type { Market } from '../hooks/useMarket';
@@ -31,7 +31,7 @@ interface Props {
   fleet: Truck[];
   /** Game hours per real hour. */
   speed: number;
-  /** The server has accepted the order, for now or as the next load. */
+  /** The server has accepted the order, for now or as a next load. */
   onDone: (order: Order, truck: Truck, isNext: boolean) => void;
 }
 
@@ -43,18 +43,16 @@ export function Freight({ address, market, notes, cities, fleet, speed, onDone }
   const [pointed, setPointed] = useState<Look | null>(null);
   useEffect(() => () => setPointed(null), []); // like in useHeld
   const offer = useOffer(address.offer, market);
-  // Loads for trucks and for vans are never in one list. The switch stays where it was until the player or the address changes it.
-  const [last, setLast] = useState<VehicleType | null>(null);
-  const vehicle = offer?.vehicle ?? address.vehicle ?? last ?? firstType(fleet);
-  if (fleet.length > 0 && vehicle !== last) setLast(vehicle);
+  const vehicle = useVehicleType(offer?.vehicle ?? address.vehicle, fleet);
   const own = fleet.filter((t) => t.type === vehicle);
   const visible = [...market.visible];
   // A city that the last truck has left has nothing to show any more.
   const from = visible.find((c) => c === address.from);
 
   const order: Order | null = offer ? { freight: offer } : address.city !== undefined ? { to: address.city } : null;
-  const has = (city: string) => own.some((t) => cityOf(t) === city);
-  /** Another vehicle can see loads that it cannot take. */
+  /** Where a vehicle can load without driving there empty first. */
+  const has = (city: string) => own.some((t) => endOf(t).city === city);
+  /** What only others can take, or only after an empty drive. */
   const others = from ? [] : visible.filter((c) => !has(c) && market.byCity.get(c)?.some((f) => f.vehicle === vehicle));
   const cityLoads = (city: string) => (
     <CityLoads key={city} city={city} vehicle={vehicle} market={market} held={held} sorting={sorting} notes={notes} fleet={fleet} chosen={address.offer} from={from} onLight={setPointed}>
@@ -90,7 +88,7 @@ export function Freight({ address, market, notes, cities, fleet, speed, onDone }
         {(from ? [from] : visible.filter(has)).map(cityLoads)}
         {others.length > 0 && (
           <details className="out-of-reach">
-            <summary>Where you have no {vehicle} now ({plural(others.length, 'city', 'cities')})</summary>
+            <summary>{vehicle === 'truck' && own.length > 0 ? 'After an empty drive' : `Where no ${vehicle} of yours can load`} ({plural(others.length, 'city', 'cities')})</summary>
             {others.map(cityLoads)}
           </details>
         )}
@@ -117,7 +115,8 @@ export function Freight({ address, market, notes, cities, fleet, speed, onDone }
 }
 
 /** Truck loads or van loads, with the number that the player can take. */
-function TypeSwitch({ market, fleet, chosen, onChoose }: { market: Market; fleet: Truck[]; chosen: VehicleType; onChoose: (v: VehicleType) => void }) {
+export function TypeSwitch({ market, fleet, chosen, onChoose }: { market: Market; fleet: Truck[]; chosen: VehicleType; onChoose: (v: VehicleType) => void }) {
+  const name = useId(); // it is in two panels, and the hidden one must not lose its choice
   return (
     <fieldset className="type-switch">
       <legend className="sr-only">Loads for</legend>
@@ -125,7 +124,7 @@ function TypeSwitch({ market, fleet, chosen, onChoose }: { market: Market; fleet
         const count = [...market.usable.values()].flat().filter((f) => f.vehicle === v).length;
         return (
           <label key={v}>
-            <input type="radio" name="load-type" className="sr-only" checked={v === chosen} onChange={() => onChoose(v)} />
+            <input type="radio" name={name} className="sr-only" checked={v === chosen} onChange={() => onChoose(v)} />
             <Icon name={v === 'van' ? 'van' : 'trucks'} />
             <span>{typeName[v]} loads</span>
             <b aria-label={plural(count, 'load')}>{count}</b>
@@ -137,11 +136,19 @@ function TypeSwitch({ market, fleet, chosen, onChoose }: { market: Market; fleet
 }
 
 /** The chosen load. It stays known after it has left the market, so that the plan can say so. */
-function useOffer(id: number | undefined, market: Market): Offer | null {
+export function useOffer(id: number | undefined, market: Market): Offer | null {
   const last = useRef<Offer | null>(null);
   const found = id !== undefined && [...market.byCity.values()].flat().find((f) => f.id === id);
   if (found) last.current = found;
   return id !== undefined && last.current?.id === id ? last.current : null;
+}
+
+/** Loads for trucks and for vans are never in one list. The switch stays where it was until the player or the address changes it. */
+export function useVehicleType(wanted: VehicleType | undefined, fleet: Truck[]): VehicleType {
+  const [last, setLast] = useState<VehicleType | null>(null);
+  const vehicle = wanted ?? last ?? firstType(fleet);
+  if (fleet.length > 0 && vehicle !== last) setLast(vehicle);
+  return vehicle;
 }
 
 /** The lists stand still while the player points at them, so that nothing slips away. */
@@ -181,17 +188,18 @@ export function CityLoads({ city, vehicle, title, market, held, sorting, notes, 
   const names = useNames();
   const id = useId();
   const offers = (held.get(city) ?? market.byCity.get(city))?.filter((f) => f.vehicle === vehicle);
-  const here = fleet.filter((t) => t.type === vehicle && cityOf(t) === city);
+  const here = fleet.filter((t) => t.type === vehicle && endOf(t).city === city);
   return (
     <section className="market" aria-labelledby={id}>
       <header>
         <h3 id={id}>{title ?? cityName(city)}</h3>
         {here.map((t) => {
-          const place = placeName(placeOf(t));
+          const { place: id, at } = endOf(t);
+          const place = placeName(id);
           return (
             <p key={t.id}>
               <TruckSign number={t.number} type={t.type} />
-              <span><VehicleName vehicle={t} /> {t.trip ? `arrives ${clock(t.trip.arrivesAt)}` : 'is here'}{place !== null && `, ${shortPlaceName(place)}`}</span>
+              <span><VehicleName vehicle={t} /> {t.trip ? `arrives ${clock(at)}` : 'is here'}{place !== null && `, ${shortPlaceName(place)}`}</span>
             </p>
           );
         })}
@@ -203,7 +211,7 @@ export function CityLoads({ city, vehicle, title, market, held, sorting, notes, 
           {sortFreight(offers, sorting, (f) => loadEnds(names, f).to.name).map((f) => {
             const isGone = market.byCity.get(city)?.every((o) => o.id !== f.id) ?? false;
             // In one city, there is nothing in the notebook, but it matters where the vehicle stands.
-            const near = isLocal(f) ? here.find((t) => placeOf(t) === f.fromPlace) : undefined;
+            const near = isLocal(f) ? here.find((t) => endOf(t).place === f.fromPlace) : undefined;
             const known = f.training ? 'Your grandfather promised them' : isLocal(f) ? near && `${near.name} ${near.trip ? 'arrives' : 'stands'} at this load`
               : notes && `${shortNote(notes.get(f.to))}${notes.has(f.to) ? ' there' : ''}`;
             const content = (
@@ -252,7 +260,7 @@ function Start({ fleet, vehicle, cities, notes, from, loads, pointed }: Pick<Pro
     <div className="scroll plan">
       <section className="plan-head for-loads">
         <h2>Choose a load to plan the trip</h2>
-        <p className="hint">The plan shows the road, the costs and what is left for you. A {vehicle} on the road can already have its next load, and goes on by itself.</p>
+        <p className="hint">The plan shows the road, the costs and what is left for you. A {vehicle} on the road can already have two next loads, and goes on by itself.{vehicle === 'truck' && ' A truck can also fetch a load from another city that you see, but nobody pays for the way there.'}</p>
         <ul className="where">
           {fleet.map((t) => <li key={t.id}><TruckSign number={t.number} type={t.type} /><span><b><VehicleName vehicle={t} /></b>: {whereNext(t, names)}</span></li>)}
         </ul>
@@ -281,7 +289,7 @@ function Start({ fleet, vehicle, cities, notes, from, loads, pointed }: Pick<Pro
 export function SendTruck({ city, fleet }: { city: string; fleet: Truck[] }) {
   const names = useNames();
   const parked = fleet.filter((t) => t.cityId);
-  const coming = fleet.filter((t) => t.next?.to === city);
+  const coming = fleet.filter((t) => nextLoads(t).some((l) => l.to === city));
   return (
     <>
       <p>Send a truck or a van here to see the freight.</p>

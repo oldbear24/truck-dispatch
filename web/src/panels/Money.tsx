@@ -1,6 +1,6 @@
-import type { Cost, Costs } from '../api';
+import type { Costs } from '../api';
 import { clock, duration, exactMoney } from '../format';
-import { costName } from '../freight';
+import { costLines } from '../freight';
 
 export const resultName = (profit: number) => (profit < 0 ? 'Loss' : 'Profit');
 
@@ -33,9 +33,7 @@ export function Breakdown({ caption, reward, penalty, costs, profit }: Props) {
         {reward !== null && penalty > 0 && (
           <tr className="is-bad"><th scope="row">Late penalty, {Math.round((penalty / reward) * 100)} %</th><td>{exactMoney(-penalty)}</td></tr>
         )}
-        {(Object.keys(costName) as Cost[]).map((c) => (
-          <tr key={c}><th scope="row">{costName[c]}</th><td>{exactMoney(-costs[c])}</td></tr>
-        ))}
+        {costLines(costs).map((c) => <tr key={c.name}><th scope="row">{c.name}</th><td>{exactMoney(-c.cents)}</td></tr>)}
       </tbody>
       <tfoot>
         <tr className={profit < 0 ? 'is-bad' : undefined}>

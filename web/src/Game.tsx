@@ -1,7 +1,7 @@
 import { Activity, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Admin } from './admin/Admin';
 import { type Address, type PanelId, choiceOf, panels } from './address';
-import { type Me, type Order, Refused, type Truck, type World, cancelNext, getTrip, getTrips, signOut } from './api';
+import { type Me, type NextLoad, type Order, type Truck, type World, getTrip, getTrips, signOut } from './api';
 import { calendarAt, seasonNumberAt } from './almanac/calendar';
 import { useAlmanac } from './almanac/useAlmanac';
 import type { Arrival } from './arrivals';
@@ -89,16 +89,9 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     if (isNext) market.reload();
     say(orderedText(order, truck, isNext, names));
   };
-  const cancel = async (truck: Truck) => {
-    try {
-      await cancelNext(truck.id);
-      market.reload();
-      say(cancelledText(truck, names));
-      return true;
-    } catch (e) {
-      say({ truck: truck.id, title: e instanceof Refused ? 'Too late to cancel' : 'The load is not cancelled', detail: message(e), isBad: true });
-      return false;
-    }
+  const onCancelled = (truck: Truck, load: NextLoad) => {
+    market.reload();
+    say(cancelledText(truck, load, names));
   };
 
   const onHired = (driver: { id: number; name: string }) => {
@@ -127,7 +120,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   if (panel === 'home' && !hasHome) setHasHome(true);
   const content: Partial<Record<PanelId, ReactNode>> = {
     freight: <Freight address={address} market={market} notes={notebook.notes} cities={world.cities} fleet={fleet} speed={world.speed} onDone={onDone} />,
-    trucks: <Trucks fleet={fleet} market={market} address={address} isPhone={isPhone} balance={balance} crew={crew} speed={world.speed} now={tick} onCancelNext={cancel} onGone={onGone}
+    trucks: <Trucks fleet={fleet} market={market} address={address} isPhone={isPhone} balance={balance} crew={crew} speed={world.speed} now={tick} onCancelled={onCancelled} onGone={onGone}
       onNew={(vehicle, model, how) => { leave({ panel: 'trucks', truck: vehicle.id }); say(newVehicleText(vehicle, model, how)); }}
       onDressed={(truck, name, price) => { leave({ panel: 'trucks', truck: truck.id }); say(dressedText(truck, name, price)); }}
       onDriver={(truck, driver) => say(assignedText(truck, driver))} />,

@@ -66,8 +66,26 @@ describe('the message about an order', () => {
   });
 
   it('says what is cancelled', () => {
-    const next = { from: 'prague', to: 'prague', legs: legs('kladno', 'malesice') } as NextLoad;
-    expect(cancelledText({ ...flea, next }, names).detail).toContain('The load to Malešice is back');
+    const next = { freightId: 1, from: 'prague', to: 'prague', legs: legs('kladno', 'malesice') } as NextLoad;
+    const text = cancelledText({ ...flea, next }, next, names);
+    expect(text).toMatchObject({ title: 'Flea has no next load now', detail: 'The load to Malešice is back on the market if its offer is still open.' });
+    expect(text.amount).toBeUndefined();
+  });
+
+  it('knows which loads go with a cancelled one, and what that costs', () => {
+    const next = { freightId: 1, from: 'prague', to: 'kiel', legs: legs('malesice', 'port'), cancelFee: 10_000 } as NextLoad;
+    const afterNext = { freightId: 2, from: 'kiel', to: 'prague', legs: legs('port', 'malesice'), cancelFee: 5_000 } as NextLoad;
+    const planned = { ...bozena, next, afterNext, own: { isPlanned: true } } as Truck;
+    expect(cancelledText(planned, next, names)).toMatchObject({ title: 'Božena has no next load now', amount: '−€100' });
+    expect(cancelledText(planned, next, names).detail).toBe('The loads to Kiel and Prague are back on the market if their offers are still open. Your dispatcher leaves this truck to you for a while.');
+    expect(cancelledText({ ...planned, own: null }, afterNext, names)).toMatchObject({ title: 'Božena has only 1 next load now', amount: '−€50', detail: 'The load to Prague is back on the market if its offer is still open.' });
+  });
+
+  it('tells about a second next load, and about an empty drive from another city', () => {
+    const next = { freightId: 1, from: 'prague', to: 'kiel', legs: legs('malesice', 'port') } as NextLoad;
+    expect(orderedText({ freight }, { ...bozena, next }, true, names)).toMatchObject({
+      title: 'Božena has two next loads', detail: 'It goes on to Kladno by itself, right after it arrives in Kiel. It drives empty from Kiel to Prague first.',
+    });
   });
 });
 
