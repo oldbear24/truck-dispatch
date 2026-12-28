@@ -107,6 +107,14 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 		if err != nil {
 			return err
 		}
+		// There are many of these, and nobody needs them afterwards. It goes first,
+		// so that the same truck can get a new one. After a failure it is back.
+		isBrief := kind == dispatcherLooks || kind == planTruck
+		if isBrief {
+			if _, err := tx.Exec(ctx, `DELETE FROM game_event WHERE id = $1`, id); err != nil {
+				return err
+			}
+		}
 		switch kind {
 		case segmentEnd:
 			var p segmentEndPayload
@@ -155,7 +163,7 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 		default:
 			err = fmt.Errorf("unknown event kind %q", kind)
 		}
-		if err != nil {
+		if err != nil || isBrief {
 			return err
 		}
 		_, err = tx.Exec(ctx, `UPDATE game_event SET done_at = $2 WHERE id = $1`, id, g.now())

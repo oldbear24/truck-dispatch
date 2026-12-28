@@ -35,12 +35,13 @@ export function useOrder({ order, truck, isNext, isSending, onSending, onDone, o
     onSending(true);
     setNotSent(null);
     try {
-      if ('freight' in order && isNext) await bookNext(truck.id, order.freight.id, key);
+      if ('freight' in order && isNext) await bookNext(truck.id, order.freight.id, quote?.legs[0]?.fromPlace ?? null, key);
       else await sendTruck(truck.id, order, key);
       onDone(order, truck, isNext);
     } catch (e) {
       setNotSent(e instanceof Error ? e : new Error(String(e)));
       onSending(false);
+      if (e instanceof Refused) reload(); // the plan may be another one now
     }
   };
   return { quote, error, isRefused, reload, send };

@@ -184,12 +184,13 @@ func (s *server) book(w http.ResponseWriter, r *http.Request, me account.Me) {
 	var in struct {
 		TruckID   int64  `json:"truckId"`
 		FreightID int64  `json:"freightId"`
+		Start     string `json:"start"` // see game.Order
 		Key       string `json:"key"`
 	}
 	if !read(w, r, &in) || !validKey(w, in.Key) {
 		return
 	}
-	err := s.game.Book(r.Context(), me.Company.ID, in.TruckID, in.FreightID, in.Key)
+	err := s.game.BookAsSeen(r.Context(), me.Company.ID, in.TruckID, in.FreightID, in.Start, in.Key)
 	reply(w, r, struct{}{}, err)
 }
 

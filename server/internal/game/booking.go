@@ -25,7 +25,13 @@ var (
 // once if the truck is already there. Repeating a call with the same key changes
 // nothing.
 func (g *Game) Book(ctx context.Context, companyID, truckID, freightID int64, key string) error {
-	o := Order{TruckID: truckID, FreightID: freightID, Next: true}
+	return g.BookAsSeen(ctx, companyID, truckID, freightID, "", key)
+}
+
+// BookAsSeen does so only if the trip still begins at the place that the player
+// has seen in the quote. In the meantime, the dispatcher may have booked a load.
+func (g *Game) BookAsSeen(ctx context.Context, companyID, truckID, freightID int64, start, key string) error {
+	o := Order{TruckID: truckID, FreightID: freightID, Next: true, Start: start}
 	if done, err := alreadyBooked(ctx, g.db, companyID, o, key); done || err != nil {
 		return err
 	}
@@ -85,6 +91,9 @@ func (g *Game) promise(ctx context.Context, tx pgx.Tx, companyID, truckID int64,
 	}
 	if tag.RowsAffected() == 0 {
 		return ErrKeyUsed
+	}
+	if _, err := tx.Exec(ctx, `UPDATE truck SET plan_note = NULL WHERE id = $1 AND plan_note IS NOT NULL`, truckID); err != nil {
+		return err
 	}
 	if p.onTrip {
 		return nil

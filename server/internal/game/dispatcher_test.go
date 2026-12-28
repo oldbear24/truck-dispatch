@@ -407,4 +407,79 @@ func TestPlanChangesBeforeTheBooking(t *testing.T) {
 	if !errors.Is(err, ErrNewPlan) || !w.onMarket(id) {
 		t.Errorf("booking by an old plan: %v, want ErrNewPlan", err)
 	}
+	// The usual case: some time passes between the quote and the click.
+	start := *seen.legs[0].FromPlace
+	if err := w.BookAsSeen(t.Context(), w.ours, 1, id, start, keyB); !errors.Is(err, ErrNewPlan) || !w.onMarket(id) {
+		t.Errorf("booking by an old quote: %v, want ErrNewPlan", err)
+	}
+	now := w.quote(next(id)) // from Kiel back to Hamburg first
+	if err := w.BookAsSeen(t.Context(), w.ours, 1, id, *now.Legs[0].FromPlace, keyB); err != nil {
+		t.Errorf("booking by the new quote: %v", err)
+	}
+	w.wantNext("kiel", "berlin")
+}
+
+// An event that runs a second time, for example after a repair by hand, neither
+// costs a wage again nor starts a second row of events.
+func TestDispatcherEventsCountOnce(t *testing.T) {
+	w := newOffice(t)
+	w.clock.advance(paymentEvery)
+	w.events()
+	if n := w.count(`SELECT count(*) FROM game_event WHERE kind IN ('dispatcher_looks', 'plan_truck') AND done_at IS NOT NULL`); n != 0 {
+		t.Errorf("%d finished events that nobody needs", n)
+	}
+	w.exec(`UPDATE game_event SET done_at = NULL WHERE kind = 'dispatcher_wage'`)
+	w.exec(`INSERT INTO game_event (run_at, kind, payload) SELECT $1, kind, payload || '{"at": 1}' FROM game_event WHERE kind = 'dispatcher_looks'`, w.clock.now())
+	w.later(3)
+	if n := len(w.lines("dispatcher")); n != 2 {
+		t.Errorf("%d wages, want the first one and that of the second week", n)
+	}
+	for _, kind := range []string{"dispatcher_looks", "dispatcher_wage"} {
+		if n := w.count(`SELECT count(*) FROM game_event WHERE done_at IS NULL AND kind = '` + kind + `'`); n != 1 {
+			t.Errorf("%d times %s, want 1", n, kind)
+		}
+	}
+	// Changing the rules again and again makes no pile of events.
+	for range 5 {
+		if err := w.SetDispatchRules(t.Context(), w.ours, sim.UsualRules); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := w.count(`SELECT count(*) FROM game_event WHERE kind = 'plan_truck'`); n != 1 {
+		t.Errorf("%d events for one truck, want 1", n)
+	}
+}
+
+// Somebody without a wage does not work for free after an absence of the player.
+func TestUnpaidDispatcherStaysUnpaid(t *testing.T) {
+	w := newOffice(t)
+	w.exec(`INSERT INTO account (username, password_hash, company_id, created_at) VALUES ('ours', 'x', $1, $2)`, w.ours, w.clock.now())
+	w.earn(-w.cash() - sim.Overdraft)
+	w.clock.advance(paymentEvery)
+	w.events()
+	if s := w.office().Person.State; s != "unpaid" {
+		t.Fatalf("the dispatcher %s, want them without a wage", s)
+	}
+	w.clock.advance(sim.DispatcherWaits)
+	w.events()
+	w.offer("prague", "kiel", 1_200*sim.Euro, 90*day, 90*day)
+	w.exec(`INSERT INTO presence (account_id, seen_at) SELECT id, $1 FROM account WHERE username = 'ours'`, w.clock.now())
+	w.later(30)
+	if s := w.office().Person.State; s != "unpaid" || w.truck().Trip != nil || len(w.lines("dispatcher")) != 1 {
+		t.Errorf("the dispatcher %s, and the truck = %+v, want nobody to work without a wage", s, w.truck().Trip)
+	}
+}
+
+func TestNoteEndsWithABooking(t *testing.T) {
+	w := newOffice(t)
+	w.dispatch(keyA)
+	w.exec(`DELETE FROM freight WHERE company_id IS NULL`)
+	w.later(1)
+	if w.truck().Own.PlanNote == nil {
+		t.Fatal("want a note, because there is no load")
+	}
+	w.book(w.offer("hamburg", "kiel", 100*sim.Euro, 9*day, 9*day), keyB) // too little for the dispatcher
+	if w.truck().Own.PlanNote != nil {
+		t.Error("the truck has a next load, so the note is over")
+	}
 }

@@ -107,6 +107,11 @@ type Order struct {
 	FreightID int64  `json:"freightId"` // 0 drives empty
 	To        string `json:"to"`        // only for empty trips
 	Next      bool   `json:"next"`      // only for quotes: after the trip that the truck is on
+
+	// Start is the place where the trip begins in the quote that the player has
+	// seen. If that has changed, it is another trip, and nothing happens. Without
+	// it, nobody checks.
+	Start string `json:"start"`
 }
 
 // whereabouts says where a truck can start its next trip: where it stands, or
@@ -251,6 +256,9 @@ func (g *Game) prepare(ctx context.Context, companyID int64, o Order) (plan, err
 	})
 	if err != nil {
 		return plan{}, err
+	}
+	if o.Start != "" && o.Start != w.place {
+		return plan{}, ErrNewPlan
 	}
 	p := plan{vehicle: w.vehicle, from: w.city, to: o.To, start: w.place}
 	if o.FreightID != 0 {
@@ -416,13 +424,13 @@ func (g *Game) start(ctx context.Context, tx pgx.Tx, companyID int64, o Order, p
 			return err
 		}
 	}
-	if err := g.depart(ctx, tx, o.TruckID, p, &key); err != nil {
-		return err
-	}
 	if p.freight == nil {
-		if err := canAffordEmptyTrips(ctx, tx, companyID, 0); err != nil {
+		if err := g.canAfford(ctx, tx, companyID, p.costs.Total()); err != nil {
 			return err
 		}
+	}
+	if err := g.depart(ctx, tx, o.TruckID, p, &key); err != nil {
+		return err
 	}
 	return g.askDispatcher(ctx, tx, companyID, o.TruckID)
 }
@@ -432,7 +440,7 @@ func (g *Game) start(ctx context.Context, tx pgx.Tx, companyID int64, o Order, p
 // taken, so that nobody gets stuck.
 func (g *Game) canAffordLoss(ctx context.Context, tx pgx.Tx, companyID int64, p plan) error {
 	if loss := -p.profit(g.clock); loss > 0 && g.isAway(p) {
-		return canAffordEmptyTrips(ctx, tx, companyID, loss)
+		return g.canAfford(ctx, tx, companyID, loss)
 	}
 	return nil
 }
@@ -442,11 +450,11 @@ func (g *Game) isAway(p plan) bool {
 	return p.freight != nil && g.atlas.cityOf(p.start) != p.freight.from
 }
 
-// canAffordEmptyTrips looks at all empty trips of a company together, with the
-// one that has just begun, and at one more loss. Nobody has paid for them yet.
+// canAfford looks at everything that a company will lose money with: trips on the
+// road and next loads, together with one more loss. Nobody has paid for them yet.
 // The company stays locked, so that two trucks cannot leave at the same moment
 // for the same money.
-func canAffordEmptyTrips(ctx context.Context, tx pgx.Tx, companyID int64, loss sim.Money) error {
+func (g *Game) canAfford(ctx context.Context, tx pgx.Tx, companyID int64, loss sim.Money) error {
 	if err := holdCompany(ctx, tx, companyID); err != nil {
 		return err
 	}
@@ -454,12 +462,26 @@ func canAffordEmptyTrips(ctx context.Context, tx pgx.Tx, companyID int64, loss s
 	if err != nil {
 		return err
 	}
-	var cents int64
-	if err := tx.QueryRow(ctx, `SELECT coalesce(sum(t.fuel + t.tolls + t.wages + t.upkeep), 0)::bigint FROM trip t JOIN truck k ON k.id = t.truck_id
-		WHERE k.company_id = $1 AND t.state = 'active' AND t.freight_id IS NULL`, companyID).Scan(&cents); err != nil {
+	rows, err := tx.Query(ctx, `SELECT t.fuel + t.tolls + t.wages + t.upkeep + t.dispatcher, coalesce(f.reward, 0), coalesce(f.due_at, t.arrives_at), t.arrives_at, `+nextLoads+`
+		FROM truck k JOIN trip t ON t.truck_id = k.id AND t.state = $1 LEFT JOIN freight f ON f.id = t.freight_id LEFT JOIN driver d ON d.id = k.driver_id
+		WHERE k.company_id = $2`, "active", companyID)
+	if err != nil {
 		return err
 	}
-	if cash-sim.Money(cents)-loss < -sim.Overdraft {
+	var costs, reward int64
+	var due, arrives time.Time
+	var data []byte
+	if _, err := pgx.ForEachRow(rows, []any{&costs, &reward, &due, &arrives, &data}, func() error {
+		loss += max(sim.Money(costs)-sim.Payment(sim.Money(reward), lateness(g.clock, arrives, due)), 0)
+		next, err := g.nextViews(data)
+		for _, n := range next {
+			loss += max(-n.Profit, 0)
+		}
+		return err
+	}); err != nil {
+		return err
+	}
+	if cash-loss < -sim.Overdraft {
 		return ErrNoMoney
 	}
 	return nil

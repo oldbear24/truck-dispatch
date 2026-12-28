@@ -447,7 +447,8 @@ export const getTrip = (id: number) => request<TripReport>(`/api/trips/${id}`);
 export const getQuote = (truckId: number, order: Order, isNext = false) => request<Quote>('/api/quotes', { truckId, ...inBody(order), next: isNext });
 export const sendTruck = (truckId: number, order: Order, key: string) => request<unknown>('/api/trips', { truckId, ...inBody(order), key });
 /** Adds a load at the end of what the truck has planned. */
-export const bookNext = (truckId: number, freightId: number, key: string) => request<unknown>('/api/bookings', { truckId, freightId, key });
+/** @param start The place where the trip begins in the quote. If the dispatcher has booked something since, it is another trip, and the server refuses. */
+export const bookNext = (truckId: number, freightId: number, start: string | null, key: string) => request<unknown>('/api/bookings', { truckId, freightId, start: start ?? '', key });
 /** Also cancels the loads after it. The fee is the one that the player has seen. If it is another one now, nothing happens. */
 export const cancelNext = (truckId: number, freightId: number, fee: number) => request<unknown>('/api/bookings/cancel', { truckId, freightId, fee });
 

@@ -205,6 +205,45 @@ func TestLossOfAnEmptyDriveNeedsMoney(t *testing.T) {
 	}
 }
 
+// Many small losses are a big one, wherever the trucks are with them.
+func TestLossesCountTogether(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	trucks := []int64{1, w.anotherTruck("prague"), w.anotherTruck("prague"), w.anotherTruck("prague")}
+	w.anotherTruck("berlin")
+	w.earn(-sim.StartCapital)
+	taken := 0
+	for i, truck := range trucks {
+		id := w.offer("berlin", "kiel", 600*sim.Euro, 9*day, 20*day)
+		q, err := w.Quote(t.Context(), w.ours, Order{TruckID: truck, FreightID: id})
+		if err != nil || q.Profit > -500*sim.Euro || q.Profit < -900*sim.Euro {
+			t.Fatalf("quote = %+v, %v, want a loss of which only two or three are possible", q, err)
+		}
+		switch err := w.Dispatch(t.Context(), w.ours, Order{TruckID: truck, FreightID: id}, key(i)); {
+		case err == nil:
+			taken++
+		case !errors.Is(err, ErrNoMoney):
+			t.Fatal(err)
+		}
+		if limit := sim.Money(taken) * -q.Profit; limit > sim.Overdraft || err == nil && taken <= i && limit-q.Profit <= sim.Overdraft {
+			t.Errorf("%d trucks have left, and will lose %d", taken, limit)
+		}
+	}
+	// A next load counts, too, also of a truck that has left already.
+	far := w.offer("berlin", "kiel", 600*sim.Euro, 9*day, 20*day)
+	if err := w.Book(t.Context(), w.ours, 1, far, key(9)); !errors.Is(err, ErrNoMoney) {
+		t.Errorf("one more loss as a next load: %v, want ErrNoMoney", err)
+	}
+	w.earn(1_000 * sim.Euro)
+	if err := w.Book(t.Context(), w.ours, 1, far, key(9)); err != nil {
+		t.Errorf("the same with money: %v", err)
+	}
+	again := w.offer("berlin", "kiel", 600*sim.Euro, 9*day, 20*day)
+	if err := w.Book(t.Context(), w.ours, 1, again, key(10)); !errors.Is(err, ErrNoMoney) {
+		t.Errorf("after a booked loss: %v, want ErrNoMoney", err)
+	}
+}
+
 func TestVansStayInTheirCity(t *testing.T) {
 	w := newVanWorld(t)
 	w.quiet()

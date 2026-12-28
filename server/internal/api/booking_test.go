@@ -74,6 +74,8 @@ func TestNextLoadAndReport(t *testing.T) {
 	legs := fmt.Sprintf(`[{"fromPlace":"kiel-melsdorf","toPlace":"kiel-wellsee","routeId":"%s","meters":1000,"loaded":false},
 		{"fromPlace":"kiel-wellsee","toPlace":"rostock-marienehe","routeId":"%s","meters":1000,"loaded":true}]`,
 		road("kiel-melsdorf", "kiel-wellsee"), road("kiel-wellsee", "rostock-marienehe"))
+	anna.want(409, "has just changed", "POST", "/api/bookings", map[string]any{"truckId": 1, "freightId": second, "start": "kiel-wellsee", "key": "00000000-0000-4000-8000-000000000002"})
+	booking["start"] = "kiel-melsdorf"
 	anna.want(200, "{}", "POST", "/api/bookings", booking)
 	if m := annaHears(); len(m.Trucks) != 1 || m.Trucks[0].Next == nil {
 		t.Fatalf("message = %+v, want the booked load", m)

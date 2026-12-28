@@ -21,6 +21,7 @@ CREATE TABLE dispatcher (
     hired_at     timestamptz NOT NULL,
     left_at      timestamptz,
     next_at      timestamptz NOT NULL, -- of the next wage
+    look_at      timestamptz NOT NULL, -- when they look at all trucks again
     is_unpaid    boolean NOT NULL DEFAULT false, -- and does not work until the company has the money
     min_per_km   bigint NOT NULL CHECK (min_per_km >= 0), -- cents
     max_empty_km bigint NOT NULL CHECK (max_empty_km >= 0)
