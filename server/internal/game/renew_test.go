@@ -430,15 +430,25 @@ func TestMapGrowsAgain(t *testing.T) {
 		t.Errorf("the map has the level %d, %v, want %d", level, err, last)
 	}
 	// With real lengths. The knowRoads of the tests are all equally long.
-	w.exec(`UPDATE route_cache r SET map_level = $1, meters = 1.3 * 111200 * sqrt(((a.lon - b.lon) * cos(radians(a.lat))) ^ 2 + (a.lat - b.lat) ^ 2)
-		FROM place a, place b WHERE a.id = r.from_place AND b.id = r.to_place`, last-1)
-	again := map[string]bool{}
-	for _, r := range w.wantedAgain() {
-		again[w.atlas.cityOf(r.way.from)+" "+w.atlas.cityOf(r.way.to)] = true
-	}
-	for pair, want := range map[string]bool{"goettingen chemnitz": true, "leipzig goettingen": true, "ostrava katowice": false, "hamburg kiel": false, "wroclaw opole": false} {
-		if again[pair] != want {
-			t.Errorf("the roads from %s are asked for again: %v, want %v", pair, again[pair], want)
+	w.exec(`UPDATE route_cache r SET meters = 1.3 * 111200 * sqrt(((a.lon - b.lon) * cos(radians(a.lat))) ^ 2 + (a.lat - b.lat) ^ 2)
+		FROM place a, place b WHERE a.id = r.from_place AND b.id = r.to_place`)
+	for _, tc := range []struct {
+		level int
+		want  map[string]bool
+	}{
+		{0, map[string]bool{"berlin ostrava": true, "goettingen chemnitz": true, "brno katowice": true, "hamburg kiel": false}},
+		{1, map[string]bool{"berlin ostrava": false, "goettingen chemnitz": true, "leipzig goettingen": true, "brno katowice": true, "wroclaw opole": false}},
+		{2, map[string]bool{"goettingen chemnitz": false, "brno katowice": true, "prague ostrava": false, "hamburg kiel": false}},
+	} {
+		w.exec(`UPDATE route_cache SET map_level = $1`, tc.level)
+		again := map[string]bool{}
+		for _, r := range w.wantedAgain() {
+			again[w.atlas.cityOf(r.way.from)+" "+w.atlas.cityOf(r.way.to)] = true
+		}
+		for pair, want := range tc.want {
+			if again[pair] != want {
+				t.Errorf("the roads from %s, known since level %d, are asked for again: %v, want %v", pair, tc.level, again[pair], want)
+			}
 		}
 	}
 }
@@ -547,6 +557,108 @@ func TestNewCitiesOpenWhenTheirMapComes(t *testing.T) {
 	}
 	if offers, err := w.Market(t.Context(), early); err != nil || len(offers) == 0 {
 		t.Errorf("a company in Wrocław sees %d offers, %v", len(offers), err)
+	}
+}
+
+// ending is a route planner whose map has only some of the parts. Outside of them, no
+// road is near enough.
+type ending struct {
+	fakeRouter
+	level   atomic.Int32
+	parts   map[routing.LonLat]int // the first map with that place
+	missing atomic.Int64           // questions for a road that is not there
+}
+
+func (r *ending) Route(ctx context.Context, from, to routing.LonLat, class string) (routing.Route, error) {
+	if max(r.parts[from], r.parts[to]) > int(r.level.Load()) {
+		r.missing.Add(1)
+		return routing.Route{}, routing.ErrNoRoute
+	}
+	return r.fakeRouter.Route(ctx, from, to, class)
+}
+
+// A server with two more parts of the map starts while the route planner still has
+// the map of the version before. One world has never seen that one either.
+func TestTwoPartsComeAtOnce(t *testing.T) {
+	for _, before := range []struct{ cities, level int }{{24, 0}, {31, 1}} {
+		t.Run(fmt.Sprint(before.cities, " cities"), func(t *testing.T) {
+			w := newEarth(t)
+			r := &ending{fakeRouter: fakeRouter{drive: drive}, parts: map[routing.LonLat]int{}}
+			for i, c := range StartCities {
+				for _, p := range w.atlas[c.ID].places {
+					switch {
+					case i >= 34:
+						r.parts[p.position()] = 3 // Slovakia
+					case i >= 31:
+						r.parts[p.position()] = 2 // Thuringia
+					case c.Country == "PL":
+						r.parts[p.position()] = 1
+					}
+				}
+			}
+			var newer []string
+			for _, c := range StartCities[before.cities:] {
+				newer = append(newer, c.ID)
+			}
+			w.forget(StartCities[before.cities:])
+			w.knowRoads()
+			// As short as possible, so that only the roads of one pair of cities can get
+			// shorter.
+			w.exec(`UPDATE route_cache r SET meters = least(600000, 111200 * sqrt(((a.lon - b.lon) * cos(radians(a.lat))) ^ 2 + (a.lat - b.lat) ^ 2))
+				FROM place a, place b WHERE a.id = r.from_place AND b.id = r.to_place AND r.from_city <> r.to_city`)
+			w.exec(`UPDATE route_cache SET map_level = $1`, before.level)
+			w.exec(`UPDATE route_cache SET meters = 900000 WHERE from_city = 'goettingen' AND to_city = 'chemnitz'`)
+			company := w.found("Old Company", "prague")
+
+			r.level.Store(int32(before.level))
+			w.start(w.db)
+			w.router = r
+			w.LearnRoads(t.Context())
+			if err := w.followMap(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			// It asks for the cities, and not for every road that they could have.
+			if n := r.missing.Load(); n > 600 {
+				t.Errorf("it asked for %d roads that are not on the map", n)
+			}
+			for _, c := range StartCities {
+				roads := w.count(`SELECT count(*) FROM route_cache WHERE '` + c.ID + `' IN (from_city, to_city) AND from_city <> to_city`)
+				if isThere := r.parts[w.atlas[c.ID].places[0].position()] <= before.level; isThere != (roads > 0) {
+					t.Errorf("with the old map, %s has %d roads", c.Name, roads)
+				}
+			}
+			if n := w.count(`SELECT count(*) FROM route_cache WHERE is_replaced`); n != 0 {
+				t.Errorf("%d roads are replaced without a new map", n)
+			}
+			if offers, err := w.Market(t.Context(), company); err != nil || len(offers) == 0 {
+				t.Errorf("the old company sees %d offers, %v", len(offers), err)
+			}
+			early := w.found("Early Bird", "kosice")
+
+			r.level.Store(int32(len(growths)))
+			if err := w.followMap(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if n := len(w.plan().missing()); n != 0 {
+				t.Errorf("%d roads are still missing", n)
+			}
+			var old int
+			w.scan(&old, `SELECT count(*) FROM route_cache WHERE from_place IS NOT NULL AND NOT is_replaced AND map_level < $1`, len(growths))
+			if old != 0 {
+				t.Errorf("%d roads still count as those of an older map", old)
+			}
+			for _, city := range newer {
+				if w.open(city) == 0 {
+					t.Errorf("%s has no loads", city)
+				}
+			}
+			if n := w.count(`SELECT count(*) FROM route_cache WHERE is_replaced AND from_city = 'goettingen' AND to_city = 'chemnitz'`); n == 0 || n != w.count(`SELECT count(*) FROM route_cache WHERE is_replaced`) {
+				t.Errorf("%d roads from Göttingen to Chemnitz are replaced, want them and no others", n)
+			}
+			if offers, err := w.Market(t.Context(), early); err != nil || len(offers) == 0 {
+				t.Errorf("a company in Košice sees %d offers, %v", len(offers), err)
+			}
+		})
 	}
 }
 

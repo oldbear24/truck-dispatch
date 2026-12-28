@@ -479,7 +479,9 @@ func (g *Game) LearnRoads(ctx context.Context) {
 		if err == nil && !knowsMap && len(plan.missing()) > 0 {
 			// Otherwise the new roads would count as old, and somebody would ask for
 			// them again.
-			_, err = g.lookAtMap(ctx)
+			if _, err = g.lookAtMap(ctx); err == nil {
+				err = g.leaveOut(ctx)
+			}
 			knowsMap = err == nil
 		}
 		if err == nil {
