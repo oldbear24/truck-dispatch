@@ -154,7 +154,7 @@ func readTrailer(ctx context.Context, tx pgx.Tx, companyID, id int64) (r ownedTr
 
 // SellTrailer gives a trailer that the company has bought to the dealer.
 func (g *Game) SellTrailer(ctx context.Context, companyID, id int64, key string) error {
-	return g.giveTrailerAway(ctx, companyID, id, key, "sell", func(tx pgx.Tx, r ownedTrailer) error {
+	return g.giveTrailerAway(ctx, companyID, id, key, "sell", func(tx pgx.Tx, id int64, r ownedTrailer) error {
 		if r.lease != nil {
 			return ErrLeased
 		}
@@ -168,7 +168,7 @@ func (g *Game) SellTrailer(ctx context.Context, companyID, id int64, key string)
 
 // ReturnTrailer gives a leased trailer back before the lease ends by itself.
 func (g *Game) ReturnTrailer(ctx context.Context, companyID, id int64, key string) error {
-	return g.giveTrailerAway(ctx, companyID, id, key, "return", func(tx pgx.Tx, r ownedTrailer) error {
+	return g.giveTrailerAway(ctx, companyID, id, key, "return", func(tx pgx.Tx, id int64, r ownedTrailer) error {
 		if r.lease == nil {
 			return ErrNotLeased
 		}
@@ -176,7 +176,10 @@ func (g *Game) ReturnTrailer(ctx context.Context, companyID, id int64, key strin
 	})
 }
 
-func (g *Game) giveTrailerAway(ctx context.Context, companyID, id int64, key, how string, away func(pgx.Tx, ownedTrailer) error) error {
+// giveTrailerAway lets a trailer go that stands free at home. All normal ones are
+// alike, so instead of one that is somewhere else, another one goes that stands there.
+// The two change their papers first, so the money is that of the one that was chosen.
+func (g *Game) giveTrailerAway(ctx context.Context, companyID, id int64, key, how string, away func(tx pgx.Tx, id int64, r ownedTrailer) error) error {
 	_, err := g.once(ctx, companyID, key, map[string]any{"do": how, "trailer": id}, func(tx pgx.Tx) (int64, error) {
 		if err := lockTrailers(ctx, tx, companyID); err != nil {
 			return 0, err
@@ -187,12 +190,30 @@ func (g *Game) giveTrailerAway(ctx context.Context, companyID, id int64, key, ho
 			return 0, err
 		case r.paid == nil && r.lease == nil:
 			return 0, ErrTrailerOfTruck
-		case r.truck != nil || r.isReserved:
-			return 0, ErrTrailerBusy
-		case !r.isAtHome:
-			return 0, ErrTrailerAway
 		}
-		return 0, away(tx, r)
+		goes, refused := id, error(nil)
+		if r.truck != nil || r.isReserved {
+			refused = ErrTrailerBusy
+		} else if !r.isAtHome {
+			refused = ErrTrailerAway
+		}
+		if refused != nil {
+			if r.kind != sim.Curtain {
+				return 0, refused
+			}
+			// Not one that is leased itself. That one can go without this.
+			err := tx.QueryRow(ctx, `SELECT r.id FROM trailer r JOIN company c ON c.id = r.company_id WHERE c.id = $1 AND r.kind = $2 AND r.city_id = c.home_city AND `+freeTrailer+`
+				AND NOT EXISTS (SELECT FROM lease l WHERE l.trailer_id = r.id) ORDER BY r.number LIMIT 1`, companyID, sim.Curtain).Scan(&goes)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return 0, refused
+			} else if err != nil {
+				return 0, err
+			}
+			if err := changePapers(ctx, tx, id, goes, g.now()); err != nil {
+				return 0, err
+			}
+		}
+		return 0, away(tx, goes, r)
 	})
 	if err == nil {
 		g.OnNextChange(companyID, 0)

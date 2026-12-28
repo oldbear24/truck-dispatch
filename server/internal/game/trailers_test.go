@@ -756,3 +756,220 @@ func TestLeaseMovesWithThePapers(t *testing.T) {
 		t.Errorf("payments = %+v", w.lines("lease"))
 	}
 }
+
+// mixedPapers gives our truck the trailer of another one that the company has bought,
+// and that one ours. Both stand in Prague.
+func (w *world) mixedPapers() (bought int64) {
+	w.t.Helper()
+	bought = w.acquire("buy", "regional", 900)
+	var theirs int64
+	w.scan(&theirs, `SELECT id FROM trailer WHERE comes_with = $1`, bought)
+	w.exec(`UPDATE trailer SET truck_id = NULL, city_id = 'prague' WHERE id IN ($1, $2)`, ownTrailer, theirs)
+	w.exec(`UPDATE trailer SET truck_id = $2, city_id = NULL WHERE id = $1`, ownTrailer, bought)
+	w.exec(`UPDATE trailer SET truck_id = 1, city_id = NULL WHERE id = $1`, theirs)
+	return bought
+}
+
+// duringASale runs something that needs the lock of the trailers, while a truck is
+// sold that has it already. Neither may have to give up.
+func (w *world) duringASale(truck int64, run func() error) {
+	w.t.Helper()
+	ctx := w.t.Context()
+	tx, err := w.db.Begin(ctx)
+	must(w.t, err)
+	defer tx.Rollback(ctx)
+	must(w.t, lockTrailers(ctx, tx, w.ours)) // the first thing in takeBack
+	done := make(chan error, 1)
+	go func() { done <- run() }()
+	waits := false
+	for range 1000 {
+		if waits = w.count(`SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`) > 0; waits {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !waits {
+		w.t.Fatal("nobody waits for the trailers, so this shows nothing")
+	}
+	if err := takeBack(ctx, tx, w.ours, truck, false, w.clock.now()); err != nil {
+		w.t.Fatalf("the sale: %v", err)
+	}
+	must(w.t, tx.Commit(ctx))
+	if err := <-done; err != nil {
+		w.t.Errorf("what happened during the sale: %v", err)
+	}
+}
+
+func TestLookAtAPlanDuringASale(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	w.earn(100_000 * sim.Euro)
+	bought := w.mixedPapers()
+	w.trailer(sim.Tipper, "prague")
+	load := w.need(sim.Tipper, "prague", "kiel", 20)
+	w.duringASale(bought, func() error {
+		_, err := w.Quote(t.Context(), w.ours, Order{TruckID: 1, FreightID: load})
+		return err
+	})
+}
+
+func TestTruckLeavesWithAnotherTrailerDuringASale(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	w.earn(100_000 * sim.Euro)
+	bought := w.mixedPapers()
+	w.dispatch(keyA)
+	tipper := w.trailer(sim.Tipper, "hamburg")
+	w.book(w.need(sim.Tipper, "hamburg", "kiel", 20), keyB)
+	w.clock.advance(tripTime)
+	w.duringASale(bought, func() error { _, err := w.ProcessDue(t.Context()); return err })
+	w.events() // none of them has failed
+	w.wantTrip("kiel")
+	w.wantBehind(tipper, 1)
+}
+
+// The way out of a city is free once, and not a way to drive without money.
+func TestNobodyDrivesWithoutMoneyAgainAndAgain(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	reefer := w.trailer(sim.Reefer, "prague")
+	w.trailer(sim.Curtain, "kiel")
+	w.broke()
+	refused := func(o Order, k int) {
+		t.Helper()
+		if err := w.Dispatch(t.Context(), w.ours, o, key(k)); !errors.Is(err, ErrNoMoney) {
+			t.Errorf("%+v: %v, want no money for it", o, err)
+		}
+	}
+	// It has a normal trailer, so it can take a load.
+	refused(Order{TruckID: 1, To: "kiel"}, 1)
+	refused(Order{TruckID: 1, To: "kiel", Trailer: sim.Reefer}, 2)
+	// It could take a normal one here.
+	w.exec(`UPDATE trailer SET truck_id = NULL, city_id = 'prague' WHERE id = $1`, ownTrailer)
+	refused(Order{TruckID: 1, To: "kiel"}, 3)
+	w.exec(`UPDATE trailer SET truck_id = 1, city_id = NULL WHERE id = $1`, reefer)
+	refused(Order{TruckID: 1, To: "kiel"}, 4)
+
+	// From Hamburg, where none stands, it may go to one. Once.
+	w.exec(`UPDATE truck SET city_id = 'hamburg', place_id = $1 WHERE id = 1`, w.main("hamburg"))
+	refused(Order{TruckID: 1, To: "berlin"}, 5) // nothing there
+	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, To: "kiel"}, key(6)))
+	w.arrive()
+	if w.cash() >= -sim.Overdraft {
+		t.Errorf("%d in the bank, want this trip to have cost something", w.cash())
+	}
+	refused(Order{TruckID: 1, To: "prague"}, 7)
+	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: w.need(sim.Curtain, "kiel", "hamburg", 20)}, key(8)))
+	w.arrive()
+	w.wantIn("hamburg")
+}
+
+// A normal trailer that was bought or leased alone is behind a truck, and the one of
+// that truck stands at home. All of them are alike, so that one goes instead.
+func TestAnotherNormalTrailerGoesInstead(t *testing.T) {
+	price := sim.TrailerOf(sim.Curtain)
+	for _, how := range []string{"buy", "lease"} {
+		away := func(w *world, id int64, k int) error {
+			if how == "buy" {
+				return w.SellTrailer(t.Context(), w.ours, id, key(k))
+			}
+			return w.ReturnTrailer(t.Context(), w.ours, id, key(k))
+		}
+		for name, tc := range map[string]struct {
+			put  string // the extra one
+			want error  // as long as no other one stands at home
+		}{
+			"behind the truck": {`UPDATE trailer SET truck_id = 1, city_id = NULL WHERE id = $1`, ErrTrailerBusy},
+			"in another city":  {`UPDATE trailer SET city_id = 'kiel' WHERE id = $1`, ErrTrailerAway},
+		} {
+			t.Run(how+" "+name, func(t *testing.T) {
+				w := newWorld(t)
+				w.quiet()
+				w.earn(50_000 * sim.Euro)
+				extra := w.getTrailer(how, sim.Curtain, 1)
+				w.exec(`UPDATE trailer SET truck_id = NULL, city_id = 'hamburg' WHERE id = $1`, ownTrailer)
+				w.exec(tc.put, extra)
+				before := w.yard()
+				if err := away(w, extra, 2); !errors.Is(err, tc.want) || !equalJSON(w.yard(), before) {
+					t.Errorf("with none at home: %v, want %v", err, tc.want)
+				}
+				w.exec(`UPDATE trailer SET city_id = 'prague' WHERE id = $1`, ownTrailer)
+				cash, value := w.cash(), price.Terms.Deposit
+				if how == "buy" {
+					value = *before[extra].Value
+				}
+				for range 2 { // a double click
+					must(t, away(w, extra, 2))
+				}
+				if got := w.cash() - cash; got != value {
+					t.Errorf("it brought %d, want %d", got, value)
+				}
+				list := w.yard()
+				r, isThere := list[extra]
+				if !isThere || len(list) != 1 || !r.IsInherited || r.ComesWith == nil || *r.ComesWith != 1 || r.Lease != nil || r.Value != nil ||
+					!equalJSON([]any{r.Truck, r.City}, []any{before[extra].Truck, before[extra].City}) {
+					t.Errorf("left are %+v, want the extra one where it was, with the papers of the truck", list)
+				}
+				w.clock.advance(3 * paymentEvery)
+				w.events()
+				if got := w.cash() - cash; got != value {
+					t.Errorf("%d more in the bank much later, want %d and no more payments", got, value)
+				}
+				w.wantBooksInOrder()
+			})
+		}
+	}
+	t.Run("not for a special one", func(t *testing.T) {
+		w := newWorld(t)
+		w.quiet()
+		w.earn(50_000 * sim.Euro)
+		reefer := w.getTrailer("lease", sim.Reefer, 1)
+		w.trailer(sim.Reefer, "prague")
+		w.trailer(sim.Curtain, "prague")
+		w.exec(`UPDATE trailer SET city_id = 'kiel' WHERE id = $1`, reefer)
+		if err := w.ReturnTrailer(t.Context(), w.ours, reefer, key(2)); !errors.Is(err, ErrTrailerAway) {
+			t.Errorf("a cooling trailer in Kiel: %v", err)
+		}
+	})
+	t.Run("not with one that is leased, too", func(t *testing.T) {
+		w := newWorld(t)
+		w.quiet()
+		w.earn(50_000 * sim.Euro)
+		first, second := w.getTrailer("lease", sim.Curtain, 1), w.getTrailer("lease", sim.Curtain, 2)
+		w.exec(`UPDATE trailer SET city_id = 'kiel' WHERE id = $1`, first)
+		if err := w.ReturnTrailer(t.Context(), w.ours, first, key(3)); !errors.Is(err, ErrTrailerAway) {
+			t.Errorf("the one in Kiel: %v", err)
+		}
+		must(t, w.ReturnTrailer(t.Context(), w.ours, second, key(4)))
+	})
+}
+
+// A lease has to end after two missed payments, and in this moment the trailer changes
+// its papers. The one that has them now goes back at once and not a week later.
+func TestLeaseThatHasToEndMovesWithThePapers(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	w.earn(200_000 * sim.Euro)
+	truck := w.acquire("buy", "regional", 1)
+	extra := w.getTrailer("lease", sim.Curtain, 2)
+	var own int64
+	w.scan(&own, `SELECT id FROM trailer WHERE comes_with = $1`, truck)
+	// Our truck has the trailer of the new one, and the new one has the leased one.
+	w.exec(`UPDATE trailer SET truck_id = NULL, city_id = 'prague' WHERE id IN ($1, $2, $3)`, ownTrailer, own, extra)
+	w.exec(`UPDATE trailer SET truck_id = 1, city_id = NULL WHERE id = $1`, own)
+	w.exec(`UPDATE trailer SET truck_id = $2, city_id = NULL WHERE id = $1`, extra, truck)
+	w.exec(`UPDATE lease SET missed = 2 WHERE trailer_id = $1`, extra)
+	must(t, w.Sell(t.Context(), w.ours, truck, key(3)))
+	if r := w.yard()[own]; r.Lease == nil || r.Lease.Missed != 2 {
+		t.Fatalf("trailer = %+v, want it to have the lease now", r)
+	}
+	w.events()
+	if list := w.yard(); len(list) != 1 || list[ownTrailer].City == nil {
+		t.Errorf("trailers = %+v, want only our own one", list)
+	}
+	if k := w.truck(); k.Trailer != nil {
+		t.Errorf("truck = %+v, want nothing behind it", k)
+	}
+	w.quote(Order{TruckID: 1, To: "kiel"}) // it can go on
+	w.wantBooksInOrder()
+}

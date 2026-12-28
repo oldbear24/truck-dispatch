@@ -218,11 +218,15 @@ func lateness(c sim.Clock, arrives, due time.Time) time.Duration {
 
 // locate finds a truck and locks it until the transaction ends, so that two
 // commands cannot both send it. Another company's truck counts as not found.
+//
+// Nobody locks a truck FOR UPDATE. That would also stop those who only write its id
+// into another row, such as the papers of a trailer. They hold the trailers, so two
+// could wait for each other for ever.
 func locate(ctx context.Context, tx pgx.Tx, companyID, truckID int64) (whereabouts, error) {
 	var w whereabouts
 	var model string
 	var city, place *string
-	err := tx.QueryRow(ctx, `SELECT model, city_id, place_id, driver_id FROM truck WHERE id = $1 AND company_id = $2 AND gone_at IS NULL FOR UPDATE`,
+	err := tx.QueryRow(ctx, `SELECT model, city_id, place_id, driver_id FROM truck WHERE id = $1 AND company_id = $2 AND gone_at IS NULL FOR NO KEY UPDATE`,
 		truckID, companyID).Scan(&model, &city, &place, &w.driverID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return w, fmt.Errorf("truck: %w", ErrNotFound)
@@ -554,6 +558,17 @@ func (g *Game) depart(ctx context.Context, tx pgx.Tx, truckID int64, p plan, key
 	if p.left != nil {
 		leftID = &p.left.ID
 	}
+	var companyID int64
+	if err := tx.QueryRow(ctx, `SELECT company_id FROM truck WHERE id = $1`, truckID).Scan(&companyID); err != nil {
+		return err
+	}
+	if p.takes != nil {
+		// Before the trip is there: it names two trailers, and that alone stops whoever
+		// wants to change them and has this lock already.
+		if err := lockTrailers(ctx, tx, companyID); err != nil {
+			return err
+		}
+	}
 	var tripID int64
 	if err := tx.QueryRow(ctx, `INSERT INTO trip (truck_id, from_city, to_city, to_place, idempotency_key, departed_at, arrives_at, hours_after,
 			freight_id, fuel, tolls, wages, upkeep, driver_id, by_dispatcher, dispatcher, extra_meters, plan, trailer_id, left_trailer)
@@ -570,11 +585,7 @@ func (g *Game) depart(ctx context.Context, tx pgx.Tx, truckID int64, p plan, key
 	if err := g.store(ctx, tx, tripID, p, segments); err != nil {
 		return err
 	}
-	var companyID int64
-	if err := tx.QueryRow(ctx, `SELECT company_id FROM truck WHERE id = $1`, truckID).Scan(&companyID); err != nil {
-		return err
-	}
-	if err := g.swap(ctx, tx, companyID, truckID, p); err != nil {
+	if err := swap(ctx, tx, truckID, p); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE truck SET city_id = NULL, place_id = NULL WHERE id = $1`, truckID); err != nil {

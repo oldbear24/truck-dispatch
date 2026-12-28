@@ -305,7 +305,7 @@ func (g *Game) lockTrip(ctx context.Context, tx pgx.Tx, tripID int64) (r running
 	var truckID int64
 	err = tx.QueryRow(ctx, `SELECT truck_id FROM trip WHERE id = $1 FOR UPDATE`, tripID).Scan(&truckID)
 	if err == nil {
-		_, err = tx.Exec(ctx, `SELECT FROM truck WHERE id = $1 FOR UPDATE`, truckID)
+		_, err = tx.Exec(ctx, `SELECT FROM truck WHERE id = $1 FOR NO KEY UPDATE`, truckID)
 	}
 	if err != nil {
 		return r, err
