@@ -93,6 +93,12 @@ var StartCities = []StartCity{
 		Sends: []string{"car_parts", "pallets", "machinery"}, Needs: []string{"steel", "food", "containers"}}, []string{"building_material", "heating_material"}},
 	{City{"frankfurtoder", "Frankfurt (Oder)", "DE", 14.5300, 52.3400}, sim.Flavour{
 		Sends: []string{"steel", "paper", "pallets"}, Needs: []string{"timber", "machinery", "furniture"}}, []string{"potatoes", "heating_material"}},
+	{City{"erfurt", "Erfurt", "DE", 11.0300, 50.9800}, sim.Flavour{
+		Sends: []string{"parcels", "furniture", "machinery", "food"}, Needs: []string{"containers", "steel", "beverages"}}, []string{"plants", "potatoes"}},
+	{City{"jena", "Jena", "DE", 11.5900, 50.9300}, sim.Flavour{
+		Sends: []string{"machinery", "pallets", "paper"}, Needs: []string{"food", "timber", "containers"}}, []string{"building_material", "cooled_food"}},
+	{City{"gera", "Gera", "DE", 12.0800, 50.8800}, sim.Flavour{
+		Sends: []string{"beverages", "machinery", "furniture"}, Needs: []string{"grain", "steel", "parcels"}}, []string{"potatoes", "heating_material"}},
 }
 
 // createWorld fills an empty database. On an existing one it only adds what is

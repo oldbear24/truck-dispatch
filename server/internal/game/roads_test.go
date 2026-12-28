@@ -121,9 +121,9 @@ func (c countingRouter) Route(ctx context.Context, from, to routing.LonLat, clas
 }
 
 // The first start on a small server, where the routing engine needs half a
-// second for a road: every city has a load after 16 seconds and all of them
-// after less than 3 minutes. The rest comes in the background, in less than an
-// hour.
+// second for a road: every city has a load as soon as the server has asked for one
+// road for each, and all of them after less than 3 minutes. The rest comes in the
+// background, in less than an hour.
 func TestFirstLoadsComeSoon(t *testing.T) {
 	const perRoad = time.Second / 2
 	w := newEarth(t)
@@ -161,7 +161,7 @@ func TestFirstLoadsComeSoon(t *testing.T) {
 	}
 	whole := time.Duration(len(asked)/2) * perRoad
 	t.Logf("at %v for each of %d roads: a load in every city after %v, full markets after %v, all roads after %v", perRoad, len(asked)/2, first, full, whole)
-	if first == 0 || first > 16*time.Second || full == 0 || full > 170*time.Second || whole > time.Hour {
+	if first == 0 || first > time.Duration(len(StartCities))*perRoad || full == 0 || full > 170*time.Second || whole > time.Hour {
 		t.Error("that takes too long")
 	}
 	w.wantFullMarkets()

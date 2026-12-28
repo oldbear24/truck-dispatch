@@ -45,7 +45,8 @@ func TestOutsideAnswer(t *testing.T) {
 		`{"id":"saxony","name":"Saxony","cities":["chemnitz","dresden","leipzig"],`+region+`,`+
 		`{"id":"bohemia","name":"Bohemia","cities":["budejovice","hradec","liberec","plzen","prague","usti"],`+region+`,`+
 		`{"id":"moravia","name":"Moravia","cities":["brno","jihlava","olomouc","ostrava"],`+region+`,`+
-		`{"id":"silesia","name":"Silesia","cities":["katowice","opole","wroclaw","zielonagora"],`+region+`],"events":[]}`+"\n",
+		`{"id":"silesia","name":"Silesia","cities":["katowice","opole","wroclaw","zielonagora"],`+region+`,`+
+		`{"id":"thuringia","name":"Thuringia","cities":["erfurt","gera","jena"],`+region+`],"events":[]}`+"\n",
 		p.game.Now().Add(gameDay).UnixMilli(), p.game.Now().Add(26*gameDay).UnixMilli())
 	if text != want {
 		t.Errorf("got\n%s\nwant\n%s", text, want)

@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
-# Asks a routes image for truck routes from one place in Prague and one in
-# Wrocław to every other place where trucks load and unload, and back, so that
-# many roads cross a border. Towns are only for vans, so they need a route for a
-# van, and one from Prague is enough. It rejects detours: real roads are at most
-# 1.9 times as long as a straight line, and a few kilometres more where a truck
-# has to drive around a city. The customer of the training trip must live a few
-# minutes from one of the other places in the same city.
+# Asks a routes image for truck routes from one place in Prague, one in Wrocław
+# and one in Erfurt to every other place where trucks load and unload, and back,
+# so that many roads lead from one part of the map to another. Towns are only for
+# vans, so they need a route for a van, and one from Prague is enough. It rejects
+# detours: real roads are at most 1.9 times as long as a straight line, and a few
+# kilometres more where a truck has to drive around a city. The customer of the
+# training trip must live a few minutes from one of the other places in the same
+# city.
 set -euo pipefail
 docker run -d --name routes "$1" >/dev/null
 trap 'docker logs --tail 30 routes; docker rm -f routes >/dev/null' EXIT
 for _ in $(seq 60); do docker exec routes curl -fsS -o /dev/null http://localhost:8002/status 2>/dev/null && break; sleep 1; done
 
 places=$(grep -E '^[a-z-]+,[a-z]+,[a-z]+,[^,]+,[0-9.]+,[0-9.]+' server/internal/places/places.csv | tr -d '\r')
-[ "$(wc -l <<<"$places")" -ge 240 ] || { echo "FAILED: list of places not found"; exit 1; }
+[ "$(wc -l <<<"$places")" -ge 260 ] || { echo "FAILED: list of places not found"; exit 1; }
 
 # The same as in server/internal/routing/valhalla.go.
 truck='"costing":"truck","costing_options":{"truck":{"height":4.0,"width":2.55,"length":16.5,"weight":40.0,"axle_load":11.5,"axle_count":5}}'
@@ -30,7 +31,7 @@ check() { # from lon lat to lon lat vehicle
     { echo "FAILED: no direct route from $1 to $4"; exit 1; }
 }
 
-for city in prague wroclaw; do
+for city in prague wroclaw erfurt; do
   IFS=, read -r start _ _ _ lon0 lat0 < <(grep "^$city-" <<<"$places")
   [ -n "$start" ] || { echo "FAILED: no place in $city"; exit 1; }
   while IFS=, read -r id _ kind _ lon lat; do
