@@ -57,7 +57,7 @@ func (g *Game) Run(ctx context.Context) {
 		if first {
 			// Not earlier: a market that opens with only one known road would
 			// send all its loads along it.
-			background.Go(func() { g.LearnRoads(ctx) })
+			background.Go(func() { g.LearnRoads(ctx); g.keepLookingForStops(ctx) })
 		}
 		timer := time.NewTimer(g.untilNext(ctx))
 		select {

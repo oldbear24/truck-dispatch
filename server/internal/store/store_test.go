@@ -426,7 +426,7 @@ func TestPlacesComeToExistingWorlds(t *testing.T) {
 				}
 			}
 			var old, failed int
-			if err := db.QueryRow(ctx, `SELECT (SELECT count(*) FROM route_cache r WHERE from_place IS NULL AND NOT EXISTS (SELECT FROM trip_leg l WHERE l.route_id = r.id)),
+			if err := db.QueryRow(ctx, `SELECT (SELECT count(*) FROM route_cache r WHERE from_place IS NULL AND detour_to IS NULL AND NOT EXISTS (SELECT FROM trip_leg l WHERE l.route_id = r.id)),
 				(SELECT count(*) FROM game_event WHERE attempts > 0)`).Scan(&old, &failed); err != nil || old != 0 || failed != 0 {
 				t.Errorf("%d old roads that nobody needs, %d failed events, %v", old, failed, err)
 			}

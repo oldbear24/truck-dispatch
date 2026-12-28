@@ -100,9 +100,10 @@ func (g *Game) road(ctx context.Context, w way) (leg, error) {
 	if err != nil {
 		return leg{}, err
 	}
-	if _, err := g.db.Exec(ctx, `INSERT INTO route_cache (from_city, to_city, from_place, to_place, vehicle_class, meters, drive_ms, points)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING`,
-		from, to, w.from, w.to, w.class, found.Meters, found.Drive.Milliseconds(), found.Points); err != nil {
+	list, ids := stopsAtRoad(found.Points, w.class)
+	if _, err := g.db.Exec(ctx, `INSERT INTO route_cache (from_city, to_city, from_place, to_place, vehicle_class, meters, drive_ms, points, stops, stop_ids, has_looked)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT DO NOTHING`,
+		from, to, w.from, w.to, w.class, found.Meters, found.Drive.Milliseconds(), found.Points, list, ids, !hasLongGap(found.Points, w.class, list)); err != nil {
 		return leg{}, err
 	}
 	return knownRoad(ctx, g.db, w) // somebody else may have stored it first
@@ -309,6 +310,12 @@ func (p *roadPlan) missing() (queue []way) {
 	return queue
 }
 
+// onlyFailures reports whether the routing engine has failed for every road that
+// is still missing.
+func (p *roadPlan) onlyFailures() bool {
+	return !slices.ContainsFunc(p.missing(), func(w way) bool { return p.failures[w] == 0 })
+}
+
 // step learns one road and puts the offers on the market that it makes possible.
 // It returns false when there is nothing left to do.
 func (p *roadPlan) step(ctx context.Context) (bool, error) {
@@ -357,8 +364,12 @@ func (p *roadPlan) step(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
-// LearnRoads works through the plan until every road is known or ctx ends.
+// LearnRoads works through the plan until every road is known or ctx ends. Before
+// that, it finds the stops at the roads of an older world.
 func (g *Game) LearnRoads(ctx context.Context) {
+	if err := g.lookAtRoads(ctx); err != nil && ctx.Err() == nil {
+		slog.Warn("look for stops", "error", err) // tried again after the roads
+	}
 	started := time.Now()
 	var plan *roadPlan
 	for more := true; more && ctx.Err() == nil; {
@@ -371,9 +382,14 @@ func (g *Game) LearnRoads(ctx context.Context) {
 		}
 		if err != nil && ctx.Err() == nil {
 			slog.Warn("plan roads", "error", err)
-			select {
-			case <-ctx.Done():
-			case <-time.After(retryDelay):
+			wait(ctx, retryDelay)
+			if plan != nil && plan.onlyFailures() {
+				// Nobody knows how long that takes, so go on with the rest.
+				soon, cancel := context.WithTimeout(ctx, restAfter)
+				if err := g.lookForStops(soon); err != nil && soon.Err() == nil {
+					slog.Warn("look for stops", "error", err)
+				}
+				cancel()
 			}
 		}
 	}

@@ -341,6 +341,24 @@ func TestBrokenRoadDoesNotStopThePlan(t *testing.T) {
 	w.wantFullMarkets("kiel") // which has more than usual, because of the new company
 }
 
+// If the last roads fail again and again, the server goes on to look for stops
+// away from the others.
+func TestBrokenRoadsLeaveTimeForOthers(t *testing.T) {
+	w := newWorld(t)
+	w.knowVanRoads()
+	w.exec(`DELETE FROM route_cache WHERE from_place = 'prague-malesice' AND to_place = 'kiel-melsdorf' OR from_place = 'kiel-melsdorf' AND to_place = 'prague-malesice'`)
+	w.router = mapRouter{routing.ErrUnavailable}
+	plan := w.plan()
+	for i := range 3 {
+		if missing := len(plan.missing()); missing != 2 || plan.onlyFailures() != (i == 2) {
+			t.Errorf("after %d failures %d roads are missing, only failures: %v", i, missing, plan.onlyFailures())
+		}
+		if more, err := plan.step(t.Context()); !more || err == nil {
+			t.Fatalf("the plan goes on: %v, %v", more, err)
+		}
+	}
+}
+
 // A routing engine that never answers must not hold up trips, markets and
 // players whose roads are known.
 func TestHangingRoutingEngineHoldsNothingUp(t *testing.T) {
