@@ -67,8 +67,9 @@ both day and night. The speed is one server constant, set before launch and hard
 **Growing must change the work, not multiply it:** alone with a truck and a van, then drivers, then a yard, then a
 dispatcher who takes the easy trips. Goals for an average player *(tune)*: second truck after 2 days, third after a
 week, first yard after 2 weeks, ten trucks after about 6 weeks. The test companies check this. Today, a player who
-leases has ten trucks after about 3 weeks, because a big company has hardly any extra costs. Yards (milestone 4) should
-change that: about 18,000 to 20,000 EUR for each truck from the fourth on would give the 6 weeks.
+leases has ten trucks after about 3 weeks, because a big company has hardly any extra costs. One who thinks and uses the
+whole board needs only about 12 days, and about 17 with two visits a day. Yards (milestone 4) should change that. Before
+v0.9.0, about 18,000 to 20,000 EUR for each truck from the fourth on would have given the 6 weeks, now it takes more.
 
 **Companies become good at what they do.** Many punctual deliveries of one kind, such as cooled food, heavy steel,
 city freight, dangerous goods or special transports, bring better customers, better pay and special equipment for it.
@@ -140,6 +141,28 @@ bank and never loses everything.
   player hires one person who books the next loads by rules, such as the lowest pay per km and the longest empty drive.
   The plan is on the board, and the player can change it. The dispatcher sees only what the company sees, costs a wage,
   and must not earn more than a player who thinks. The test companies check that.
+
+  **How it works today** *(tune)*: 400 EUR every 7 game days, and 50 EUR for each load that they booked, on arrival. They
+  look at each truck that the player has switched on, no vans, as soon as it leaves and in every game hour. They book one
+  next load, the one with the best pay per km of all km, and never think about the destination. After the player has
+  cancelled a load, they leave that truck alone for 4 game hours. Without money for the wage they stop, and there are no
+  debts. When the player was away for 7 real days, they stop, too, and cost nothing. Otherwise the trucks of everybody who
+  ever played would take the loads away from the others.
+
+  What a truck earns in a real day in the simulation, after the wage:
+
+  | Who plans | 1 truck | 3 trucks | 10 trucks |
+  |---|---|---|---|
+  | A player who thinks, 5 visits a day | 2,076 EUR | 2,195 EUR | 2,152 EUR |
+  | A player who thinks, 2 visits a day | 1,644 EUR | 1,762 EUR | 1,689 EUR |
+  | The dispatcher with the best rules that were found | 1,196 EUR | 1,461 EUR | 1,714 EUR |
+  | A player as in v0.8.0 who takes the best pay | 1,268 EUR | 1,256 EUR | 1,257 EUR |
+- **Two next loads:** every vehicle can have two loads after the one that it is on. The second one is for a night or a day
+  without the player. Whoever always uses it earns less, because loads that are booked long before often arrive late.
+- **Loads in another city:** a truck can take any load that the company sees, and drives there empty first. If that trip
+  loses money, the company needs money for it, like for an empty trip.
+- **Cancelling costs 50 EUR** *(tune)* for each load, because a next load opens the market of the city where it ends.
+  Without the fee, booking a load only to look at a market would bring about 7% more. Loads after a cancelled one go, too.
 - **Better dispatchers** (milestone 3): more rules, such as regions, cargo and home every N days. Skill, mistakes and
   character then decide how good a plan is and how many trucks each one can handle.
 
@@ -264,8 +287,8 @@ A yard can grow by buying the land next to it, if it is free. A company can own 
   companies. But in a crowd, everybody takes what is left, and thinking pays less: about 21% more for one company alone in
   24 cities, 12% with 30 trucks in the world and 2% with 90. So a world has room for about 1 to 2 trucks per city. Before
   that many play, cities should have more offers when more trucks are active.
-- **A city's market is visible only to companies with a truck there or on its way there**, later also with a yard, a
-  driver's tip or a regular customer. The server does not send other offers at all, so nobody can read them in the
+- **A city's market is visible only to companies with a truck there, on its way there or with a next load that ends
+  there**, later also with a yard, a driver's tip or a regular customer. The server does not send other offers at all, so nobody can read them in the
   browser. Today `/api/market` still sends everything, and the list for empty trips shows it.
 - **Fair start:** every city always has at least one paid load, and the home city is a good place to begin.
 - **Notebook:** an app that remembers what the company's own trucks have seen, such as "Berlin: 3 visits, mostly 1 or
@@ -522,7 +545,8 @@ the details on the right. On a phone the details open over the list. Panels that
 |---|---|
 | Home | The own yard in 3D, with a few cards: trucks and what happened lately |
 | Freight | Loads, and the trip plan with a small map of the road |
-| Trucks | All trucks, their trip and next load |
+| Board | A timeline with one row per vehicle, loads that are dragged onto it, and the dispatcher |
+| Trucks | All trucks, their trip and next loads |
 | Map | The big map with trucks and cities. It is not visible anywhere else |
 | Trips, Bank | Finished trips with reports, balance and statement |
 | Notebook | What the own trucks have seen in each city |
@@ -545,7 +569,7 @@ without 3D get a still picture.
 
 1. **Home:** the own yard in 3D, with a few cards (4.13).
 2. **Map:** trucks, depots, loads, lane heatmap, alerts.
-3. **Dispatch board:** timeline with one row per truck, loads dragged onto it.
+3. **Dispatch board:** timeline with one row per vehicle, loads dragged onto it. On a phone: tap a load, then a vehicle.
 4. **Load market:** filterable table, tenders, contracts.
 5. **Fleet**, **People**, **Buildings:** list plus detail page.
 6. **Finance:** cash forecast, profit and loss, cost per km, profitability by truck, lane and customer.
@@ -669,6 +693,8 @@ summary after an absence, seasons with weather and freight of their own, the dro
 with job interviews, decoration in 3D, first goals, the season as a film, the record book, 24 cities, map
 `central-europe-2`).
 
+**In v0.9.0 also:** the board with two next loads, loads from other cities, and a simple dispatcher.
+
 **Ready, but not connected yet:**
 
 - The 3D models for larger yards and buildings are on branch `sample-3d` in `samples/yard3d`. The medium yard still needs
@@ -679,7 +705,7 @@ stranger can play for a week without help.
 
 **Milestone 2, in this order:**
 
-1. The timeline board together with a simple dispatcher. In work on branch `dispatch-board`.
+1. The timeline board together with a simple dispatcher: done, v0.9.0.
 2. Real rest areas, truck parking and fuel stations with detours, together with trouble on the road, service trucks and
    driver messages. Both change how long trips take, so the test companies check the balance once.
 3. Trailers and new cargo.
@@ -717,11 +743,14 @@ world is never wiped.
 
 The owner wants few, large updates and little talk about version numbers.
 
-A released migration never changes. Up to 013 they are released, so a new rule gets a new file.
+A released migration never changes. Up to 014 they are released, so a new rule gets a new file.
 
 **Known gaps:**
 
 - Weekly driving limits are missing (planned for milestone 2).
+- Nobody has tried yet to drag loads on a real phone. In Chrome at phone size, tapping works.
+- The dispatcher uses only roads that the server knows already, so in a very young world they find little.
+- A booked load cannot move to another truck. The player cancels it, which costs the fee, and books it again.
 - A rested driver who is in the same city takes over after 2 game hours, which is quicker than a daily rest of 11 hours.
   Only one spare driver is possible, so this helps one vehicle at a time.
 - Nobody has measured yet whether the goal of a drought is right for real players. With 24 cities, a test company that does
