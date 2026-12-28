@@ -131,13 +131,23 @@ Preparing map data needs far more memory than running the game, so it happens on
 `central-europe-3-map` and `central-europe-3-routes`. Run it by hand to update the roads. For another region, run
 `tools/mapdata/build-images.sh` with your own `REGION`, `EXTRACTS` and `BBOX`.
 
+## Heights
+
+The ride along with a truck shows real hills. Their heights are in `web/public/heights/`, one small file for each square
+degree with a point about every 500 metres. The page loads only those along the road. To make them again, download the
+squares N48 to N55 and E008 to E019 of the Copernicus DEM GLO-90 from `https://copernicus-dem-90m.s3.amazonaws.com`
+(such as `Copernicus_DSM_COG_30_N50_00_E014_00_DEM/Copernicus_DSM_COG_30_N50_00_E014_00_DEM.tif`) into one folder. Squares
+that are only sea do not exist. Then run this with Python and NumPy:
+
+    python -I tools/mapdata/heights.py FOLDER web/public/heights
+
 ## Development
 
 | Path | Contents |
 |---|---|
 | `server/` | Game server in Go |
 | `web/` | Browser client in TypeScript, React and MapLibre |
-| `tools/mapdata/` | Builds the map images |
+| `tools/mapdata/` | Builds the map images and the files with heights |
 | `docs/` | Game design and technical plan |
 
 You need Go 1.27 and Node.js 22. Run each command in its own terminal:
@@ -160,3 +170,6 @@ take a minute for each package on Windows. It is quicker to keep one running wit
 Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available under the
 [Open Database License](https://opendatacommons.org/licenses/odbl/). Background map by
 [Protomaps](https://protomaps.com), routing by [Valhalla](https://github.com/valhalla/valhalla).
+
+Heights: Copernicus DEM GLO-90, changed to a point every 500 metres. © DLR e.V. 2010-2014 and © Airbus Defence and Space
+GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.

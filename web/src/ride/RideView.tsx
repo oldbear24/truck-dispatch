@@ -28,10 +28,15 @@ interface Props {
   cities: readonly GameCity[];
   /** The address of the map. */
   map?: string;
+  /** The address of the folder with the heights of the land, see relief.ts. Where a file is missing, the land is flat. */
+  heights?: string;
   /** The time of the year and the weather, as for the yard. */
   outside?: Outside;
   onClose: () => void;
 }
+
+/** The licence of the heights asks for exactly these words. */
+const heightCredit = '© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved';
 
 /**
  * A truck on its way in 3D, through the real places on the map. It fills its parent, which needs a position and a size. Load it
@@ -63,7 +68,7 @@ export function RideView(props: Props) {
       if (isGone) return;
       const { props, view } = latest.current;
       scene.current = await RideScene.open(host.current!, {
-        route: props.route, vehicle: props.vehicle, trailer: props.trailer ?? null, driver: props.driver ?? null, cities: props.cities, outside: props.outside, view, isCalm: isCalm(), map: props.map ?? `${location.origin}/tiles/region.pmtiles`,
+        route: props.route, vehicle: props.vehicle, trailer: props.trailer ?? null, driver: props.driver ?? null, cities: props.cities, outside: props.outside, view, isCalm: isCalm(), map: props.map ?? `${location.origin}/tiles/region.pmtiles`, heights: props.heights ?? `${location.origin}/heights`,
         driven: () => latest.current.props.driven(), gameTime: () => latest.current.props.gameTime(), onStatus: setStatus, onLost: giveUp,
       }, () => isGone);
       scene.current?.setView(latest.current.view);
@@ -103,7 +108,7 @@ export function RideView(props: Props) {
         {shown === '3d' && <button type="button" className="plain" onClick={() => setView(other)}>View from {other === 'beside' ? 'the side' : 'behind'}</button>}
         <button type="button" className="plain" onClick={onClose}>Close</button>
       </div>
-      {shown === '3d' && <small className="ride-credit">Land: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a></small>}
+      {shown === '3d' && <small className="ride-credit">Land: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>. <abbr title={heightCredit} tabIndex={0}>Heights: Copernicus</abbr></small>}
     </section>
   );
 }

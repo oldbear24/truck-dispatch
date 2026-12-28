@@ -6,7 +6,7 @@ import type { Path } from './path';
 /** Everything that has a colour of its own. The scene decides which one, because it knows the season. */
 export const tones = [
   'earth', 'grain', 'straw', 'green', 'fresh', 'soil', 'rape', 'meadow', 'hay', 'park', 'scrub', 'forest', 'town', 'works', 'sand', 'paved', 'water', 'track', 'gravel', 'lane',
-  'asphalt', 'shoulder', 'line', 'verge', 'bank', 'steel', 'concrete', 'deck', 'shade',
+  'asphalt', 'shoulder', 'line', 'verge', 'bank', 'steel', 'concrete', 'deck', 'tunnel', 'light', 'court',
 ] as const;
 export type Tone = (typeof tones)[number];
 
@@ -23,7 +23,7 @@ export type Thing =
 export const each = 8;
 export type Things = Partial<Record<Thing, Float32Array>>;
 
-export interface Piece { x: number; z: number; mesh: Mesh; things: Things }
+export interface Piece { x: number; z: number; /** The bare land, what is painted on it, and small things that one sees only from near by. */ base: Mesh; mesh: Mesh; detail: Mesh; things: Things }
 
 export class MeshBuilder {
   private position: number[] = [];

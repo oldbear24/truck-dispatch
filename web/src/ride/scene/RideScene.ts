@@ -7,15 +7,15 @@ import { idle } from '../../yard/idle';
 import { hourOf } from '../../yard/light';
 import { lightFor, type Outside, weatherOf } from '../../yard/outside';
 import { createSky } from '../../yard/scene/sky';
-import { between, placeOf, poseFor, type View } from '../camera';
+import { between, type Eye, placeOf, poseFor, poseInTunnel, type View } from '../camera';
 import { coloursFor } from '../looks';
 import { createPath, type Path, placeAt, realAt, speedAt, spotAt } from '../path';
 import { type GameCity, landmarksOf, rowsAt, type Sign, stagesOf, type Stage } from '../signs';
 import { carsAt, isBetween } from '../traffic';
-import { Crowd, Glow } from './batches';
+import { Crowd, Glow, type Origin } from './batches';
 import { Materials } from './materials';
 import type { Person } from './driver';
-import { type Eye, Scenery, sight } from './scenery';
+import { Scenery, sight } from './scenery';
 import { createShape } from './shapes';
 import { lampColours, Truck } from './truck';
 
@@ -33,8 +33,9 @@ export interface Options {
   /** Who sits at the wheel. Null for nobody. */
   driver: Person | null;
   cities: readonly GameCity[];
-  /** The address of the map. */
+  /** The addresses of the map and of the heights. */
   map: string;
+  heights: string;
   outside?: Outside;
   view: View;
   /** One picture from time to time, instead of a film. */
@@ -54,7 +55,7 @@ const tooLong = 36;
 export class RideScene {
   private renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   private scene = new Scene();
-  private camera = new PerspectiveCamera(40, 1, 0.5, 1500);
+  private camera = new PerspectiveCamera(40, 1, 0.9, 3400);
   private sun = new DirectionalLight();
   private soft = new HemisphereLight();
   private room = new AmbientLight('#c4cfdc');
@@ -103,7 +104,7 @@ export class RideScene {
   }
 
   private constructor(private options: Options, reach: number) {
-    const { route, cities, vehicle, trailer, driver, map, outside, view } = options;
+    const { route, cities, vehicle, trailer, driver, map, heights, outside, view } = options;
     this.view = view;
     this.path = createPath(route);
     this.stages = stagesOf(this.path, cities);
@@ -112,7 +113,7 @@ export class RideScene {
     renderer.toneMapping = NeutralToneMapping;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFShadowMap;
-    this.scenery = new Scenery(this.path, this.stages, landmarksOf(this.path, cities), map, materials, outside?.season, reach, lampColours.head);
+    this.scenery = new Scenery(this.path, this.stages, landmarksOf(this.path, cities), map, heights, materials, outside?.season, reach, lampColours.head);
     this.cars = new Crowd(createShape('car', true, false), materials.things, coloursFor('car'));
     this.carLights = new Glow(materials.halo, 40);
 
@@ -198,30 +199,34 @@ export class RideScene {
   private place(now: number, isAll: boolean): void {
     const { path, scenery, truck, camera, size, options } = this;
     const at = this.at;
-    const origin = spotAt(path, at);
-    this.shine(at);
+    const origin = { ...spotAt(path, at), y: scenery.heightAt(at) };
     truck.put(path, at, origin, scenery.heightAt, now / 1000);
 
     const aspect = size.width / size.height;
     const pose = poseFor(this.view, aspect);
     const t = this.old ? (now - this.old.since) / swing : 1;
     if (t >= 1) this.old = null;
-    const shown = this.old ? between(poseFor(this.old.view, aspect), pose, t) : pose;
-    const height = [-4, -2, 0, 2, 4].reduce((sum, k) => sum + scenery.heightAt(at + k) / 5, 0);
-    const [from, to] = [placeOf(path, at, shown.from, height), placeOf(path, at, shown.to, height)];
-    camera.position.set(from[0] - origin.x, from[1], from[2] - origin.z);
-    camera.lookAt(to[0] - origin.x, to[1], to[2] - origin.z);
+    // Before a tunnel, the camera goes behind the truck in time.
+    const inside = scenery.tunnelAt(at + 10, 10);
+    const free = this.old ? between(poseFor(this.old.view, aspect), pose, t) : pose;
+    const shown = inside ? between(free, poseInTunnel(aspect), inside) : free;
+    const [from, to] = [placeOf(path, at, shown.from, scenery.heightAt), placeOf(path, at, shown.to, scenery.heightAt)];
+    camera.position.set(from[0] - origin.x, from[1] - origin.y, from[2] - origin.z);
+    camera.lookAt(to[0] - origin.x, to[1] - origin.y, to[2] - origin.z);
+    this.shine(scenery.tunnelAt(at + shown.from.ahead / 4, 5));
     camera.fov = shown.lens;
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
     this.sky.mesh.position.copy(camera.position);
 
+    const flat = () => 0;
     const eyeOf = (pose: typeof shown): Eye => {
-      const [[x, , z], [tx, , tz]] = [placeOf(path, at, pose.from, 0), placeOf(path, at, pose.to, 0)];
+      const [[x, , z], [tx, , tz]] = [placeOf(path, at, pose.from, flat), placeOf(path, at, pose.to, flat)];
       const long = Math.hypot(tx - x, tz - z);
       return { x, z, dx: (tx - x) / long, dz: (tz - z) / long, half: Math.atan(Math.tan((pose.lens * Math.PI) / 360) * aspect) };
     };
-    scenery.refresh(origin, this.old ? [eyeOf(shown), eyeOf(pose)] : [eyeOf(pose)], isAll);
+    const isSoonInside = scenery.tunnelAt(at + 25, 20) > 0;
+    scenery.refresh(origin, [eyeOf(pose), ...(this.old ? [eyeOf(shown)] : []), ...(isSoonInside ? [eyeOf(poseInTunnel(aspect))] : [])], isAll);
     scenery.place(origin, (i) => spotAt(path, i));
     const beside = (view: View) => (view === 'beside' ? 1 : 0);
     this.drive(at, origin, now / 1000, this.old ? beside(this.old.view) + (beside(this.view) - beside(this.old.view)) * Math.min(1, t) : beside(this.view));
@@ -234,14 +239,14 @@ export class RideScene {
   }
 
   /** The other cars. `sideways` goes from 0 behind the truck to 1 beside it, where those in between shrink to nothing. */
-  private drive(at: number, origin: { x: number; z: number }, seconds: number, sideways: number): void {
+  private drive(at: number, origin: Origin, seconds: number, sideways: number): void {
     const { path, scenery, carLights } = this;
     carLights.clear();
     const list = carsAt(at, this.options.isCalm ? 0 : seconds, (i) => scenery.aboutRoad(i)?.kind).flatMap(({ ahead, side, way, shade }) => {
       const size = isBetween({ side }) ? 1 - sideways : 1;
       if (size < 0.05) return [];
       const { x, z, dx, dz } = spotAt(path, at + ahead);
-      const [px, py, pz] = [x - dz * side - origin.x, scenery.heightAt(at + ahead), z + dx * side - origin.z];
+      const [px, py, pz] = [x - dz * side - origin.x, scenery.heightAt(at + ahead) - origin.y, z + dx * side - origin.z];
       for (const across of [0.62, -0.62]) {
         const lamp = (along: number, colour: Color, width: number) => carLights.add(px + dx * along - dz * across, py + 0.7, pz + dz * along + dx * across, width, colour);
         lamp(2.2 * way, lampColours.head, way < 0 ? 2.4 : 1.2);
@@ -253,28 +258,26 @@ export class RideScene {
     this.cars.fill([{ x: 0, z: 0, list: new Float32Array(list) }], { x: 0, z: 0 });
   }
 
-  /** The light of the hour and the weather. */
-  private shine(at: number): void {
+  /** The light of the hour and the weather. `inside` goes from 0 under the sky to 1 in a tunnel. */
+  private shine(inside: number): void {
     const { outside } = this.options;
-    const light = lightFor(hourOf(this.options.gameTime()), outside);
+    const outdoors = lightFor(hourOf(this.options.gameTime()), outside);
+    const light = { ...outdoors, sunPower: outdoors.sunPower * (1 - 0.94 * inside), softPower: outdoors.softPower * (1 - 0.55 * inside), lamps: Math.max(outdoors.lamps, 0.85 * inside) };
     const weather = weatherOf(outside);
     const { sun, soft, room, sky, fog, scene } = this;
-    const height = this.scenery.heightAt(at);
-    sun.target.position.set(0, height, 0);
-    sun.position.copy(new Vector3(...light.from).multiplyScalar(45)).add(sun.target.position);
+    sun.position.copy(new Vector3(...light.from).multiplyScalar(45));
     sun.color.setRGB(...light.sun, 'srgb');
     sun.intensity = light.sunPower;
     soft.color.setRGB(...light.above, 'srgb');
     soft.groundColor.setRGB(...light.below, 'srgb');
     soft.intensity = light.softPower;
-    room.intensity = 0.33 + 1.1 * (1 - light.lamps);
+    room.intensity = 0.33 + 1.1 * (1 - outdoors.lamps) * (1 - 0.6 * inside);
     scene.environmentIntensity = 0.06 + 0.6 * (1 - light.lamps);
     sky.paint(light);
     fog.color.setRGB(...light.horizon, 'srgb');
-    const reach = this.scenery.reach * (1 - 0.55 * weather.fog);
-    [fog.near, fog.far] = [reach * 0.42, reach];
+    [fog.near, fog.far] = [400, 3000]; // only for the truck, because the land has its own haze
     const glow = 1 / Math.tan((this.camera.fov * Math.PI) / 360);
-    this.materials.set(light, weather, glow);
+    this.materials.set(light, weather, glow, this.scenery.reach);
     this.truck.setLamps(light.lamps, glow);
     this.scenery.setLamps(light.lamps);
   }

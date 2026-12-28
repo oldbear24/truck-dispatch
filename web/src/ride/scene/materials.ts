@@ -4,7 +4,7 @@ import type { Light } from '../../yard/light';
 import type { Weather } from '../../yard/outside';
 
 /** Everything in the ride has flat faces with a colour in each corner. The fourth value of a colour says what it is, see `marks`. */
-export const marks = { land: 0, built: 0.2, road: 0.5, water: 1 } as const;
+export const marks = { land: 0, built: 0.2, light: 0.35, road: 0.5, water: 1 } as const;
 
 /** Light and dark patches of what grows, from near by only. Without them, one would not see how fast the truck is. */
 const pattern = /* glsl */ `
@@ -28,12 +28,15 @@ const pattern = /* glsl */ `
 
 /** The materials of one ride, with the light and the weather that they share. */
 export class Materials {
-  private readonly shared = { uSnow: { value: 0 }, uWater: { value: new Color() }, uFrom: { value: new Vector2() }, uNight: { value: 0 } };
+  private readonly shared = { uSnow: { value: 0 }, uWater: { value: new Color() }, uFrom: { value: new Vector2() }, uNight: { value: 0 }, uHaze: { value: 0.001 }, uReach: { value: 600 } };
   private readonly window = paintWindow();
   private readonly glow = spot();
 
-  /** The land has no height, so it is painted from the lowest layer to the highest one and never hides anything. */
-  readonly land = this.create({ depthTest: false, depthWrite: false }, true);
+  /** The bare land goes into the depth of the picture first, a little too far away. Then all layers on it are painted in their order. */
+  readonly depth = new MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 6 });
+  readonly land = this.create({ depthWrite: false }, true);
+  /** Hills in the distance. The land around the truck lies in front of them. */
+  readonly far = this.create({}, true, true);
   readonly road = this.create({ side: DoubleSide }, true);
   readonly things = this.create({});
   /** Walls with windows, of which some are lit at night. Those of shops have a shop on the ground floor. */
@@ -55,19 +58,36 @@ export class Materials {
     this.shared.uFrom.value.set(x % 4096, z % 4096);
   }
 
-  private create(options: MeshLambertMaterialParameters, hasMarks = false): MeshLambertMaterial {
+  private create(options: MeshLambertMaterialParameters, hasMarks = false, isFar = false): MeshLambertMaterial {
     const material = new MeshLambertMaterial({ vertexColors: true, flatShading: true, ...options });
-    material.customProgramCacheKey = () => `ride ${hasMarks}`;
+    material.customProgramCacheKey = () => `ride ${hasMarks} ${isFar}`;
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.shared);
+      if (!hasMarks) {
+        // Things in the distance rise out of the land, instead of being there at once.
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform float uReach;')
+          .replace('#include <project_vertex>', /* glsl */ `
+            vec4 mvPosition = vec4(transformed, 1.0);
+            #ifdef USE_INSTANCING
+              mvPosition = instanceMatrix * mvPosition;
+            #endif
+            mvPosition = modelMatrix * mvPosition;
+            mvPosition.y -= 32.0 * smoothstep(uReach * 0.84, uReach, length(mvPosition.xz));
+            mvPosition = viewMatrix * mvPosition;
+            gl_Position = projectionMatrix * mvPosition;`);
+      }
       if (hasMarks) {
         shader.vertexShader = shader.vertexShader
           .replace('#include <common>', '#include <common>\nuniform vec2 uFrom;\nvarying vec2 vLand;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = position.xz + uFrom;');
       }
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform float uSnow;\nuniform vec3 uWater;\n${hasMarks ? pattern : ''}`)
+        .replace('#include <common>', `#include <common>\nuniform float uSnow;\nuniform vec3 uWater;\nuniform float uHaze;\n${hasMarks ? pattern : ''}`)
+        // The air is never quite clear, so hills become pale and blue one after the other.
+        .replace('#include <fog_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 1.0 - exp(-vFogDepth * uHaze));')
         .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+          ${isFar ? 'if (vFogDepth < 430.0) discard;' : ''}
           float mark = ${hasMarks ? 'vColor.a' : '0.0'};
           ${hasMarks ? 'if (mark < 0.1) diffuseColor.rgb *= growth(vLand, vViewPosition.z);' : ''}
           if (uSnow > 0.0) {
@@ -76,7 +96,7 @@ export class Materials {
           }
           if (mark > 0.75) diffuseColor.rgb = uWater;`)
         // Water is never quite dark, because it shows the sky.
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (mark > 0.75) totalEmissiveRadiance += uWater * 0.3;');
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (mark > 0.75) totalEmissiveRadiance += uWater * 0.3;\nif (mark > 0.3 && mark < 0.4) totalEmissiveRadiance += diffuseColor.rgb * 1.6;');
     };
     return material;
   }
@@ -114,8 +134,10 @@ export class Materials {
     return material;
   }
 
-  /** `scale` turns metres into the size of points for the lens of the camera. */
-  set({ lamps, sky, horizon }: Light, { snow }: Weather, scale: number): void {
+  /** `scale` turns metres into the size of points for the lens of the camera, and nothing stands further away than `reach`. */
+  set({ lamps, sky, horizon }: Light, { snow, fog }: Weather, scale: number, reach: number): void {
+    this.shared.uHaze.value = 0.00095 * (1 + 7 * fog);
+    this.shared.uReach.value = reach;
     this.shared.uSnow.value = snow;
     this.shared.uWater.value.setRGB(...(sky.map((v, i) => v * 0.5 + horizon[i]! * 0.12) as [number, number, number]), SRGBColorSpace);
     this.shared.uNight.value = lamps;
@@ -127,7 +149,7 @@ export class Materials {
   }
 
   dispose(): void {
-    const all: Material[] = [this.land, this.road, this.things, this.walls, this.shops, this.pool, this.halo];
+    const all: Material[] = [this.depth, this.land, this.far, this.road, this.things, this.walls, this.shops, this.pool, this.halo];
     for (const material of all) material.dispose();
     for (const texture of [this.window, this.glow]) texture.dispose();
   }

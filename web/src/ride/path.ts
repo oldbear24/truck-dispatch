@@ -84,7 +84,7 @@ export function createPath(route: readonly RoutePoint[]): Path {
 }
 
 /** The mean of the values around each one. At both ends the reach gets shorter, so that the ends stay where they are. */
-function average(values: Float64Array, reach: (i: number) => number): Float64Array {
+export function average(values: Float64Array, reach: (i: number) => number): Float64Array {
   const sums = new Float64Array(values.length + 1);
   values.forEach((v, i) => { sums[i + 1] = sums[i]! + v; });
   /** The sum up to any point between two values. */

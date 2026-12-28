@@ -4,7 +4,8 @@ import { buildVehicle } from '../../garage/models/build';
 import { Model } from '../../garage/models/model';
 import { trucks } from '../../yard/plan';
 import { Driver, type Person } from './driver';
-import { type Path, type Spot, spotAt, step } from '../path';
+import { type Path, spotAt, step } from '../path';
+import type { Origin } from './batches';
 
 /** Along the vehicle, in metres from the origin of its model, which is above the driven axle of a truck: the axles, and the front end. */
 const axles = { truck: { drive: 0, steer: 3.36, front: 4.8 }, van: { drive: -1.4, steer: 1.45, front: 2.3 } };
@@ -68,11 +69,11 @@ export class Truck {
   }
 
   /** Puts it on its way. `heightAt` tells how high the road is at a sample, and X and Z are counted from `origin`. */
-  put(path: Path, at: number, origin: Spot, heightAt: (at: number) => number, seconds: number): void {
+  put(path: Path, at: number, origin: Origin, heightAt: (at: number) => number, seconds: number): void {
     const { drive, steer } = this.axles;
     const place = (metres: number) => {
       const spot = spotAt(path, at + metres / step);
-      return { x: spot.x - origin.x, z: spot.z - origin.z, y: heightAt(at + metres / step) };
+      return { x: spot.x - origin.x, z: spot.z - origin.z, y: heightAt(at + metres / step) - origin.y };
     };
     const plate = place(drive);
     this.parts.forEach(({ group }, i) => {

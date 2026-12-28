@@ -2,6 +2,7 @@ import earcut from 'three/src/extras/lib/earcut.js';
 import { chance, type Frame, type Path } from './path';
 import { besideWay, MeshBuilder, type Near, type Piece, ThingsBuilder, type Tone } from './pieces';
 import { type Area, type Box, isInside, type Land, type Line, type LineKind, type Points, type Town } from './tiles';
+import type { Surface } from './surface';
 import { addTown, type Landmark } from './town';
 
 // The land beside the road, in squares: fields, forests, water, towns and other roads, and what stands on them.
@@ -68,21 +69,17 @@ export interface Around { bridges: readonly { x: number; z: number }[]; towns: r
 const fan = (points: Points) => Array.from({ length: points.length / 2 - 2 }, (_, i) => [0, i + 1, i + 2]).flat();
 
 /** The land of one square. */
-export function createSquare(land: Land, path: Path, near: Near, column: number, row: number, around: Around = { bridges: [], towns: [], marks: [] }): Piece {
+export function createSquare(land: Land, path: Path, near: Near, surface: Surface, column: number, row: number, around: Around = { bridges: [], towns: [], marks: [] }): Piece {
   const { bridges } = around;
   const size = squareSize(path.frame);
   const [x0, z0] = [column * size, row * size];
   const box: Box = [x0, z0, x0 + size, z0 + size];
-  const mesh = new MeshBuilder();
+  const [base, mesh, detail] = [new MeshBuilder(), new MeshBuilder(), new MeshBuilder()];
+  surface.lay(base, box, [x0, z0], 'earth');
   const things = new ThingsBuilder();
   const samples = near.within(box, 150);
   const close = near.within(box, 40);
 
-  const flat = (points: Points) => {
-    const corners: number[] = [];
-    for (let i = 0; i < points.length; i += 2) corners.push(points[i]! - x0, 0, points[i + 1]! - z0);
-    return corners;
-  };
   const areas: { area: Area; rings: Points[] }[] = [];
   for (const area of land.areas) {
     if (!touches(area.box, box)) continue;
@@ -99,8 +96,15 @@ export function createSquare(land: Land, path: Path, near: Near, column: number,
       const up = (points[b * 2]! - points[a * 2]!) * (points[c * 2 + 1]! - points[a * 2 + 1]!) - (points[b * 2 + 1]! - points[a * 2 + 1]!) * (points[c * 2]! - points[a * 2]!);
       if (up > 0) [triangles[i + 1], triangles[i + 2]] = [c, b];
     }
-    mesh.add(flat(points), triangles, toneOf(area));
+    const isSmall = area.ground !== 'water' && ((area.box[2] - area.box[0]) * (area.box[3] - area.box[1]) < 2500 || area.ground === 'paved');
+    surface.drape(isSmall ? detail : mesh, points, triangles, [x0, z0], toneOf(area));
   }
+
+  /** Paints a shape without dents on the land. */
+  const paint = (ring: Points, tone: Tone, isSmall = false) => {
+    const points = clip(ring, box);
+    if (points.length >= 6) surface.drape(isSmall ? detail : mesh, points, fan(points), [x0, z0], tone);
+  };
 
   // Other roads and rivers
   const roads: number[][] = [];
@@ -117,8 +121,7 @@ export function createSquare(land: Land, path: Path, near: Near, column: number,
       if (isRoad) roads.push([ax, az, bx, bz]);
       // A little longer than it is, so that bends have no gaps.
       const [ex, ez, sx, sz] = [dx * width * 0.2, dz * width * 0.2, (-dz * width) / 2, (dx * width) / 2];
-      const at = (x: number, z: number) => [x - x0, 0, z - z0];
-      mesh.quad(at(ax - ex - sx, az - ez - sz), at(ax - ex + sx, az - ez + sz), at(bx + ex + sx, bz + ez + sz), at(bx + ex - sx, bz + ez - sz), tone);
+      paint([ax - ex - sx, az - ez - sz, ax - ex + sx, az - ez + sz, bx + ex + sx, bz + ez + sz, bx + ex - sx, bz + ez - sz], tone, line.kind === 'track' || line.kind === 'stream' || line.kind === 'rail');
     });
   }
 
@@ -155,11 +158,11 @@ export function createSquare(land: Land, path: Path, near: Near, column: number,
     if (luck > (treeApart / apart) ** 2 || !isFree(x, z) || isOnRoad(x, z, 6)) return;
     const shade = chance(x * 10, z * 10, 5);
     const more = (0.85 + 0.45 * chance(x * 10, z * 10, 6)) * (ground === 'forest' && beside >= 55 ? (beside < 110 ? 1.15 : 1.5) : 1);
-    if (ground === 'scrub') return things.add('bush', x - x0, 0, z - z0, shade * 6, 2.4 * more, 1.9 * more, 2.4 * more, shade);
+    if (ground === 'scrub') return things.add('bush', x - x0, surface.heightAt(x, z), z - z0, shade * 6, 2.4 * more, 1.9 * more, 2.4 * more, shade);
     // Firs and other trees keep to themselves in large patches.
     const isFir = ground === 'forest' && chance(Math.floor(x / 70), Math.floor(z / 70), 8) + 0.5 * (shade - 0.5) > 0.45;
-    if (isFir) things.add('fir', x - x0, 0, z - z0, shade * 6, 4.4 * more, 10.5 * more, 4.4 * more, shade);
-    else things.add('leafy', x - x0, 0, z - z0, shade * 6, 5.6 * more, 8 * more, 5.6 * more, shade);
+    if (isFir) things.add('fir', x - x0, surface.heightAt(x, z), z - z0, shade * 6, 4.4 * more, 10.5 * more, 4.4 * more, shade);
+    else things.add('leafy', x - x0, surface.heightAt(x, z), z - z0, shade * 6, 5.6 * more, 8 * more, 5.6 * more, shade);
   });
 
   // Single trees and bushes along the edges of fields
@@ -171,21 +174,25 @@ export function createSquare(land: Land, path: Path, near: Near, column: number,
       const luck = chance(x * 10, z * 10, 21);
       if (luck > 0.22 || x < box[0] + 1 || z < box[1] + 1 || x > box[2] - 1 || z > box[3] - 1 || !isFree(x, z) || isOnRoad(x, z, 5)) continue;
       const more = 0.8 + luck * 2.4;
-      if (luck < 0.12) things.add('leafy', x - x0, 0, z - z0, luck * 50, 5 * more, 7 * more, 5 * more, luck * 8);
-      else things.add('bush', x - x0, 0, z - z0, luck * 50, 2.8 * more, 2.1 * more, 2.8 * more, (luck * 8) % 1);
+      if (luck < 0.12) things.add('leafy', x - x0, surface.heightAt(x, z), z - z0, luck * 50, 5 * more, 7 * more, 5 * more, luck * 8);
+      else things.add('bush', x - x0, surface.heightAt(x, z), z - z0, luck * 50, 2.8 * more, 2.1 * more, 2.8 * more, (luck * 8) % 1);
     }
   }
 
   addTown({
     box, towns: [...land.towns, ...around.towns], marks: around.marks, roads, groundAt, isFree, isOnRoad, spread,
     waters: areas.flatMap(({ area, rings }) => (area.ground === 'water' ? [rings[0]!] : [])),
-    paint: (ring, tone) => {
-      const points = clip(ring, box);
-      if (points.length >= 6) mesh.add(flat(points), fan(points), tone);
+    paint,
+    add: (thing, x, z, turn, width, height, depth, shade) => {
+      // On a slope, a building begins at its lowest corner.
+      const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+      const [u, v] = width > 5 ? [width / 2, depth / 2] : [0, 0];
+      const corners = u ? [[u, v], [u, -v], [-u, v], [-u, -v]].map(([a, b]) => surface.heightAt(x + a! * cos + b! * sin, z - a! * sin + b! * cos)) : [surface.heightAt(x, z)];
+      const [low, high] = [Math.min(...corners), Math.max(...corners)];
+      things.add(thing, x - x0, low, z - z0, turn, width, height + high - low, depth, shade);
     },
-    add: (thing, x, z, turn, width, height, depth, shade) => things.add(thing, x - x0, 0, z - z0, turn, width, height, depth, shade),
   });
-  return { x: x0, z: z0, mesh: mesh.build(), things: things.build() };
+  return { x: x0, z: z0, base: base.build(), mesh: mesh.build(), detail: detail.build(), things: things.build() };
 }
 
 /** Cuts a line into parts that lie in a box and are not longer than told. */

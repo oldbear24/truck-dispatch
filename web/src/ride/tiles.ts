@@ -52,10 +52,10 @@ export function decode(bytes: ArrayBuffer | Uint8Array, tileX: number, tileY: nu
     const ground = name === 'water' ? (kind === 'swimming_pool' ? undefined : 'water') : grounds[kind];
     if (feature.type !== 3 || !ground) return;
     for (const polygon of classifyRings(feature.loadGeometry())) {
-      const rings = polygon.map((ring) => thin(pointsOf(ring), 0.6)).filter((ring) => ring.length >= 6);
+      const rings = polygon.map((ring) => thin(pointsOf(ring), 1.1)).filter((ring) => ring.length >= 6);
       if (!rings.length || rings[0]!.length < 6) continue;
       const box = boxOf(rings[0]!);
-      if (Math.max(box[2] - box[0], box[3] - box[1]) < 2) continue; // smaller than a car
+      if (Math.max(box[2] - box[0], box[3] - box[1]) < 9) continue; // smaller than a truck
       land.areas.push({ ground, rings, box, shade: (Math.abs(box[0] * 7.13 + box[1] * 3.77 + box[2] * 1.91)) % 1 });
     }
   });

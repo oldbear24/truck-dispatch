@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, type Material, Matrix4, Mesh, Points } from 'three';
+import type { Seen } from '../camera';
 import { chance } from '../path';
 import { each, type Mesh as Shape, tones } from '../pieces';
 import { colourOf } from '../looks';
@@ -10,13 +11,15 @@ import { marks } from './materials';
 
 /** A corner of a piece, from which everything in it is counted. */
 export interface Corner { x: number; z: number }
+/** The truck, with the height of the road under it. */
+export interface Origin extends Corner { y: number }
 
 /** What a batch needs to follow the truck: the place that its numbers are counted from. */
 interface Batch { readonly mesh: Mesh | Points; base: Corner }
 
 /** The truck is always at zero, because large numbers would make the picture tremble far away from the start. */
-export function follow({ mesh, base }: Batch, origin: Corner): void {
-  mesh.position.set(base.x - origin.x, 0, base.z - origin.z);
+export function follow({ mesh, base }: Batch, origin: Origin): void {
+  mesh.position.set(base.x - origin.x, -origin.y, base.z - origin.z);
 }
 
 const roomFor = (count: number) => Math.ceil(count * 1.4) + 64;
@@ -31,14 +34,15 @@ export class Ground {
     this.mesh = new Mesh(new BufferGeometry(), material);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
-    const [roads, built] = [new Set(['asphalt', 'shoulder', 'line', 'lane']), new Set(['steel', 'concrete', 'deck', 'gravel'])];
+    const [roads, built] = [new Set(['asphalt', 'shoulder', 'line', 'lane']), new Set(['steel', 'concrete', 'deck', 'gravel', 'tunnel'])];
     this.palette = new Uint8Array(tones.flatMap((tone) => {
       const { r, g, b } = new Color(colourOf(tone, season));
-      return [r, g, b, tone === 'water' ? marks.water : roads.has(tone) ? marks.road : built.has(tone) ? marks.built : marks.land].map((v) => Math.round(v * 255));
+      return [r, g, b, tone === 'water' ? marks.water : roads.has(tone) ? marks.road : tone === 'light' ? marks.light : built.has(tone) ? marks.built : marks.land].map((v) => Math.round(v * 255));
     }));
   }
 
-  fill(pieces: readonly { x: number; z: number; mesh: Shape }[], base: Corner): void {
+  /** Takes only the triangles that can be seen, if it is told what that is. */
+  fill(pieces: readonly { x: number; z: number; mesh: Shape }[], base: Corner, seen?: Seen): void {
     this.base = base;
     const corners = pieces.reduce((sum, p) => sum + p.mesh.tone.length, 0);
     const count = pieces.reduce((sum, p) => sum + p.mesh.index.length, 0);
@@ -62,9 +66,15 @@ export class Ground {
         const tone = mesh.tone[i]! * 4;
         for (let k = 0; k < 4; k++) color.array[(corner + i) * 4 + k] = this.palette[tone + k]!;
       }
-      for (let i = 0; i < mesh.index.length; i++) index.array[next + i] = mesh.index[i]! + corner;
+      const { position: from, index: corners } = mesh;
+      for (let i = 0; i < corners.length; i += 3) {
+        const [a, b, c] = [corners[i]!, corners[i + 1]!, corners[i + 2]!];
+        if (seen && !seen.has([x + from[a * 3]!, z + from[a * 3 + 2]!, x + from[b * 3]!, z + from[b * 3 + 2]!, x + from[c * 3]!, z + from[c * 3 + 2]!])) continue;
+        index.array[next++] = a + corner;
+        index.array[next++] = b + corner;
+        index.array[next++] = c + corner;
+      }
       corner += mesh.tone.length;
-      next += mesh.index.length;
     }
     for (const [attribute, used] of [[position, corner * 3], [color, corner * 4], [index, next]] as const) {
       attribute.clearUpdateRanges();
@@ -106,7 +116,8 @@ export class Crowd {
     return mesh;
   }
 
-  fill(pieces: readonly { x: number; z: number; list: Float32Array }[], base: Corner): void {
+  /** Takes only what is told to be there. */
+  fill(pieces: readonly { x: number; z: number; list: Float32Array }[], base: Corner, isThere?: (x: number, z: number) => boolean): void {
     this.base = base;
     const count = pieces.reduce((sum, p) => sum + p.list.length / each, 0);
     if (count > this.mesh.instanceMatrix.count) {
@@ -122,6 +133,7 @@ export class Crowd {
     for (const { x, z, list } of pieces) {
       for (let i = 0; i < list.length; i += each) {
         const [px, py, pz, turn, wide, high, deep, shade] = [list[i]!, list[i + 1]!, list[i + 2]!, list[i + 3]!, list[i + 4]!, list[i + 5]!, list[i + 6]!, list[i + 7]!];
+        if (isThere && !isThere(px + x, pz + z)) continue;
         const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
         const [tall, foot] = this.roof ? [this.roof(deep), py + high] : [high, py];
         matrix.set(cos * wide, 0, sin * deep, px + x - base.x, 0, tall, 0, foot, -sin * wide, 0, cos * deep, pz + z - base.z, 0, 0, 0, 1);

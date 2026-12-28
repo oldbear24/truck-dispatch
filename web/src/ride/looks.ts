@@ -6,7 +6,7 @@ import type { Thing, Tone } from './pieces';
 
 const always = {
   earth: '#728a53', town: '#7f8b62', works: '#918f86', sand: '#d8c79c', paved: '#a4a39d', water: '#4f86a8', track: '#a08f6d', gravel: '#8d857a', lane: '#6b7177',
-  asphalt: '#565d64', shoulder: '#646b72', line: '#f1f4f5', steel: '#b9c2c9', concrete: '#98978f', deck: '#a3a59f', shade: '#2f4a2f',
+  asphalt: '#565d64', shoulder: '#646b72', line: '#f1f4f5', steel: '#b9c2c9', concrete: '#98978f', deck: '#a3a59f', tunnel: '#8f8d84', light: '#fff3d8', court: '#9a9a8c',
 };
 
 const seasons: Record<Season, Partial<Record<Tone, string>>> = {

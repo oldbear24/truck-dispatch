@@ -21,7 +21,8 @@ interface Site {
   isFree: (x: number, z: number, more?: number) => boolean;
   isOnRoad: (x: number, z: number, reach: number) => boolean;
   spread: (apart: number, seed: number, see: (x: number, z: number, luck: number) => void) => void;
-  paint: (ring: Points, tone: Tone) => void;
+  /** Small things are only painted near the truck. */
+  paint: (ring: Points, tone: Tone, isSmall?: boolean) => void;
   add: (thing: Thing, x: number, z: number, turn: number, width: number, height: number, depth: number, shade: number) => void;
 }
 
@@ -208,7 +209,7 @@ function addStreets({ box, towns, groundAt, isFree, isOnRoad, paint }: Site, has
         const long = Math.hypot(bx - ax, bz - az);
         const [sx, sz] = [-(bz - az) / long, (bx - ax) / long];
         for (const [half, tone] of [[front, 'paved'], [lane / 2, 'lane']] as const) {
-          paint([ax - sx * half, az - sz * half, ax + sx * half, az + sz * half, bx + sx * half, bz + sz * half, bx - sx * half, bz - sz * half], tone);
+          paint([ax - sx * half, az - sz * half, ax + sx * half, az + sz * half, bx + sx * half, bz + sz * half, bx - sx * half, bz - sz * half], tone, true);
         }
       }
     });
