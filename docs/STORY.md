@@ -137,6 +137,24 @@ It leads to the training trip, and the key begins the secret.
 >
 > Your grandfather
 
+# News when the map grows
+
+An admin writes the news in the panel, at most 300 characters each. The first text comes some days before, the last one
+when the new cities are there. They never say which cities are good, because nobody knows that.
+
+## Western Poland
+
+Some days before:
+
+> The barrier at the Polish border needs new paint, and then it opens. Soon you can drive to Szczecin, Zielona Góra,
+> Wrocław, Opole and Katowice. Liberec and Frankfurt (Oder) get a place on the map, too. Finish your coffee and check your
+> tyres.
+
+On the day:
+
+> The barrier is up! Seven new cities wait for you: Szczecin, Zielona Góra, Wrocław, Opole, Katowice, Liberec and
+> Frankfurt (Oder). Nobody has written down yet which of them give a lot and which only take. Somebody has to be the first.
+
 # Postcards
 
 The first time a truck reaches a city, its driver sends a postcard. The front shows the player's own truck, in its real

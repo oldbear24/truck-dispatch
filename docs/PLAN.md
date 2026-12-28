@@ -312,9 +312,10 @@ A yard can grow by buying the land next to it, if it is free. A company can own 
 - **Proof that thinking pays:** in a simulation, a player who looks at the destination earns about 22% more than one
   who always takes the best pay per km. Changes to the economy must keep at least 15%.
 - **When a world is full:** a city replaces its last load at once, so everybody always earns a living, also with 150
-  companies. But in a crowd, everybody takes what is left, and thinking pays less: about 21% more for one company alone in
-  24 cities, 12% with 30 trucks in the world and 2% with 90. So a world has room for about 1 to 2 trucks per city. Before
-  that many play, cities should have more offers when more trucks are active.
+  companies. But in a crowd, everybody takes what is left, and thinking pays less: about 24% more for one company alone in
+  31 cities, 16% with 30 trucks in the world, 5% with 90 and nothing with 226. With 24 cities, 30 trucks still get 11%. So
+  a world has room for about 1 to 2 trucks per city. Before that many play, cities should have more offers when more
+  trucks are active.
 - **A city's market is visible only to companies with a truck there, on its way there or with a next load that ends
   there**, later also with a yard, a driver's tip or a regular customer. The server does not send other offers at all, so nobody can read them in the
   browser. Today `/api/market` still sends everything, and the list for empty trips shows it.
@@ -475,7 +476,7 @@ opens in Magdeburg and many good loads start there. So there is always something
   | Season | Disaster | What it does | How companies help |
   |---|---|---|---|
   | Spring | Flood on a river | Bridges and roads near it close, places at the river stop | Sandbags, pumps, drinking water |
-  | Summer | Drought | Ships cannot sail, so river ports send everything by truck | Many loads in Dresden, Magdeburg, Berlin |
+  | Summer | Drought | Ships cannot sail, so river ports send everything by truck | Many loads in Dresden, Magdeburg, Berlin, Wrocław |
   | Summer | Forest fire | Smoke, closed motorways, long detours | Water, equipment, belongings of people |
   | Autumn | Hurricane | Trees on roads, light vans must stop | Generators, roof material |
   | Winter | Snow chaos | A region is cut off, trucks stand for hours | Salt, food |
@@ -488,7 +489,7 @@ opens in Magdeburg and many good loads start there. So there is always something
   has to close for it.
 
   **The drought today** *(tune)*: in about 3 of 4 summers, on a day that only the server knows, with a warning one game day
-  before. For 8 to 12 game days, Berlin, Dresden and Magdeburg send about twice as many loads. The goal is 60 tonnes for
+  before. For 8 to 12 game days, Berlin, Dresden, Magdeburg and Wrocław send about twice as many loads. The goal is 60 tonnes for
   each active company, all together. When it is reached, the drought ends at once and the recovery is quicker. Aid loads pay
   like those of an ordinary city. The best five helpers are named on the map until the next drought.
 - **Small troubles on the road** happen all the time and at a real place that everybody sees on the map: a burning car,
@@ -761,9 +762,9 @@ stranger can play for a week without help.
 8. Installable app, phone notifications and the summary after an absence: done, v0.6.0. First goals for new players:
    done, v0.7.0. The week as a film: done, v0.8.0.
 9. About 60 cities, and automated test companies that check the balance: 24 cities and the test companies are done, v0.8.0.
-   60 cities would need about 36,000 stored roads instead of about 7,000 today. Proposed for the next step: all useful
-   roads to the 8 nearest cities, and only the first ones to all others, which is about 10,600 roads. Liberec and Frankfurt
-   (Oder) need Poland in the road network first, because the direct roads cross it.
+   Western Poland with Liberec and Frankfurt (Oder) is ready on branch `poland`, 31 cities in all. A city gets all useful
+   roads to its 8 nearest cities, and to the others one road for each cargo. For 31 cities, that is about 6,000 roads
+   instead of 11,700. A world with 24 cities learns about 2,000 new ones.
 10. The record book (4.13): done, v0.8.0.
 
 **How to release:** the owner allows pre-releases without asking, but not anything that deletes player data. The
@@ -791,11 +792,11 @@ A released migration never changes. Up to 015 they are released, so a new rule g
 - Fuel prices and choosing where to fill up are missing. Fuel stations are only places to stop.
 - A rested driver who is in the same city takes over after 2 game hours, which is quicker than a daily rest of 11 hours.
   Only one spare driver is possible, so this helps one vehicle at a time.
-- Nobody has measured yet whether the goal of a drought is right for real players. With 24 cities, a test company that does
-  not care brings about 38 t in ten game days, and one that only helps about 125 t. The goal is 60 t.
-- The road network ends at the borders of Poland and Thuringia, so a few roads go around them. The longest detour is from
-  Hradec Králové to Cottbus, almost twice the straight line. The check of the roads on GitHub only drives from and to
-  Prague.
+- Nobody has measured yet whether the goal of a drought is right for real players. With 31 cities, a test company that does
+  not care brings about 30 t in ten game days, and one that only helps about 131 t. The goal is 60 t.
+- The road network ends at the border of Thuringia and in the middle of Poland, so a few roads go around them. The check
+  of the roads on GitHub drives from and to Prague and Wrocław. Older worlds keep the long roads around Poland, because
+  stored roads are not renewed.
 - Players have no trailers of their own yet, so the yard hangs a curtainsider in the colours of the truck behind each one.
 - The player ("You") has a random face and cannot choose another one.
 - An offer that another company took can stay in the browser's list for up to a minute.
