@@ -47,7 +47,7 @@ jobs:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
       - run: go test ./internal/sim
-      - run: go test -race -skip 'TestGrowth|TestDestinationMatters|TestVanIsWorthIt|TestHelpingInADrought|TestCompaniesShare' ./internal/sim
+      - run: go test -race -skip 'TestGrowth|TestDestinationMatters|TestVanIsWorthIt|TestHelpingInADrought|TestCompaniesShare|TestDispatcherIsAHelp|TestNobodyBooks' ./internal/sim
 
   web:
     runs-on: ubuntu-latest

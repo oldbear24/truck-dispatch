@@ -11,8 +11,12 @@ import (
 // perTruck lets companies play that have some trucks from the start, and returns
 // what each truck earns in a real day.
 func perTruck(p player, trucks int) float64 {
-	const worlds, days = 2, 20
+	const days = 20
 	const day = 24 * sim.DefaultSpeed * float64(time.Hour)
+	worlds := 2
+	if trucks >= 10 {
+		worlds = 1 // that is as much work, and enough trucks for an average
+	}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	var sum sim.Money

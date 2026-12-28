@@ -153,10 +153,10 @@ bank and never loses everything.
 
   | Who plans | 1 truck | 3 trucks | 10 trucks |
   |---|---|---|---|
-  | A player who thinks, 5 visits a day | 2,076 EUR | 2,195 EUR | 2,152 EUR |
-  | A player who thinks, 2 visits a day | 1,644 EUR | 1,762 EUR | 1,689 EUR |
-  | The dispatcher with the best rules that were found | 1,196 EUR | 1,461 EUR | 1,714 EUR |
-  | A player as in v0.8.0 who takes the best pay | 1,268 EUR | 1,256 EUR | 1,257 EUR |
+  | A player who thinks, 5 visits a day | 2,076 EUR | 2,195 EUR | 2,135 EUR |
+  | A player who thinks, 2 visits a day | 1,644 EUR | 1,762 EUR | 1,662 EUR |
+  | The dispatcher with the best rules that were found | 1,186 EUR | 1,459 EUR | 1,711 EUR |
+  | A player as in v0.8.0 who takes the best pay | 1,268 EUR | 1,256 EUR | 1,239 EUR |
 - **Two next loads:** every vehicle can have two loads after the one that it is on. The second one is for a night or a day
   without the player. Whoever always uses it earns less, because loads that are booked long before often arrive late.
 - **Loads in another city:** a truck can take any load that the company sees, and drives there empty first. If that trip
