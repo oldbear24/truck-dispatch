@@ -83,11 +83,11 @@ export class Materials {
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = position.xz + uFrom;');
       }
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform float uSnow;\nuniform vec3 uWater;\nuniform float uHaze;\n${hasMarks ? pattern : ''}`)
+        .replace('#include <common>', `#include <common>\nuniform float uSnow;\nuniform vec3 uWater;\nuniform float uHaze;\nuniform float uReach;\n${hasMarks ? pattern : ''}`)
         // The air is never quite clear, so hills become pale and blue one after the other.
         .replace('#include <fog_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 1.0 - exp(-vFogDepth * uHaze));')
         .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
-          ${isFar ? 'if (vFogDepth < 430.0) discard;' : ''}
+          ${isFar ? 'if (length(vViewPosition) < uReach * 0.72) discard;' : ''}
           float mark = ${hasMarks ? 'vColor.a' : '0.0'};
           ${hasMarks ? 'if (mark < 0.1) diffuseColor.rgb *= growth(vLand, vViewPosition.z);' : ''}
           if (uSnow > 0.0) {
