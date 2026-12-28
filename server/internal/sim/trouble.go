@@ -12,12 +12,14 @@ type Breakdown struct {
 	Takes time.Duration // to repair it, when the service truck is there
 }
 
+// Breakdowns take 24 minutes on average. They were half as long again at first,
+// but the driver has waited already before the repair begins.
 var Breakdowns = []Breakdown{
-	{"flat_tyre", 30 * time.Minute},
-	{"battery", 20 * time.Minute},
-	{"hose", 45 * time.Minute}, // of the brakes
-	{"belt", time.Hour},
-	{"lights", 20 * time.Minute},
+	{"flat_tyre", 20 * time.Minute},
+	{"battery", 15 * time.Minute},
+	{"hose", 30 * time.Minute}, // of the brakes
+	{"belt", 40 * time.Minute},
+	{"lights", 15 * time.Minute},
 }
 
 // ServiceTruck is what a player can call.
@@ -27,14 +29,21 @@ type ServiceTruck struct {
 	Price Money
 }
 
+// The numbers follow from the simulation in road_test.go. The time that is lost
+// costs more than the service: the wage of the driver, loads that arrive late, and
+// the next ones, too. With 120 EUR after 2 hours and 280 EUR after half an hour,
+// breakdowns took 9% of what an average player earns, and the quick service was
+// hardly ever worth it. Now it is the better one in about 1 of 5 cases, when an
+// hour decides whether a load is late, and an answer always helps.
 var (
-	QuickService = ServiceTruck{"quick", 30 * time.Minute, 280 * Euro}
-	CheapService = ServiceTruck{"cheap", 2 * time.Hour, 120 * Euro}
+	QuickService = ServiceTruck{"quick", 15 * time.Minute, 90 * Euro}
+	CheapService = ServiceTruck{"cheap", 75 * time.Minute, 50 * Euro}
 )
 
 const (
 	// DecideWithin is how long a driver waits for an answer, in real time. After
-	// that, the cheap service comes by itself, so nobody has to stay awake.
+	// that, the cheap service comes by itself, so nobody has to stay awake. These 2
+	// game hours are the larger part of what a breakdown costs somebody who sleeps.
 	DecideWithin = 30 * time.Minute
 
 	// driveBetweenBreakdowns makes that about 1 of 15 trips of a truck.

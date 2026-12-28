@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"math"
 	"math/rand/v2"
+	"os"
+	"runtime/debug"
 	"slices"
 	"sync"
 	"testing"
@@ -13,6 +15,13 @@ import (
 	"github.com/oldbear24/truck-dispatch/server/internal/places"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
+
+// The companies need little memory but leave a lot of rubbish behind, so clearing
+// it less often saves a quarter of the time.
+func TestMain(m *testing.M) {
+	debug.SetGCPercent(400)
+	os.Exit(m.Run())
+}
 
 type city struct {
 	game.City
@@ -70,6 +79,9 @@ type market struct {
 	now    time.Duration // game time, in full hours
 	open   [][]offer     // by city, as they were when somebody looked
 	looked []time.Duration
+
+	fates   *rand.Rand // apart from the other luck, so that it does not change the freight
+	isQuiet bool       // nothing happens on the road, and drivers can stop everywhere
 }
 
 type offer struct {
@@ -111,7 +123,8 @@ func estimate(a, b places.Place) road {
 		return road{int64(km * 1000), sim.Leg{Drive: time.Duration(km / 40 * float64(time.Hour))}}
 	}
 	km *= 1.25
-	return road{int64(km * 1000), sim.Leg{Load: time.Hour, Drive: time.Duration(km / 72 * float64(time.Hour)), Unload: time.Hour}}
+	drive := time.Duration(km / 72 * float64(time.Hour))
+	return road{int64(km * 1000), sim.Leg{Load: time.Hour, Drive: drive, Unload: time.Hour, Stops: stopsAlong(a.ID+" "+b.ID, drive)}}
 }
 
 // roadsFrom has all roads that the freight of a city can use, as when the game
@@ -144,7 +157,7 @@ func startOf(c city) string {
 }
 
 func openMarket(cities []city, seed uint64, when calendar) *market {
-	m := &market{calendar: when, rng: rand.New(rand.NewPCG(seed, 1)), cities: cities, open: make([][]offer, len(cities)), looked: make([]time.Duration, len(cities))}
+	m := &market{calendar: when, rng: rand.New(rand.NewPCG(seed, 1)), cities: cities, open: make([][]offer, len(cities)), looked: make([]time.Duration, len(cities)), fates: rand.New(rand.NewPCG(seed, 13))}
 	for from := range cities {
 		var others []sim.City
 		for to, c := range cities {
@@ -314,6 +327,7 @@ func play(m *market, home int, points strategy) (c career) {
 			alone, _ := sim.PlanTrip(sim.EURules, sim.DriverHours{}, short.work)
 			c.add(career{short: 1, shortMeters: short.meters, shortCosts: sim.CostOf(sim.StandardRates, short.meters, alone).Total()})
 		}
+		legs = m.road(legs, m.fate(legs), noAnswer)
 		segments, after := sim.PlanTrip(sim.EURules, hours.AfterIdle(sim.EURules, monday.Add(free), monday.Add(departs)), legs...)
 		city, at, hours, free = o.to, o.end, after, departs+segments[len(segments)-1].End
 		if free > o.deadline {
@@ -324,6 +338,9 @@ func play(m *market, home int, points strategy) (c career) {
 			c.aid += o.Tonnes
 		}
 		c.profit += sim.Payment(o.Reward, free-o.deadline) - sim.CostOf(sim.StandardRates, meters, segments).Total()
+		if hasBrokenDown(segments) {
+			c.profit -= noAnswer.Price
+		}
 		c.lowest = min(c.lowest, c.profit)
 	}
 	return c

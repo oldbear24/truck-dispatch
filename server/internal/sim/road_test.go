@@ -1,0 +1,258 @@
+package sim_test
+
+import (
+	"cmp"
+	"hash/fnv"
+	"maps"
+	"math/rand/v2"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+)
+
+// What happens to the test companies on the road: they can stop only at some
+// places, things block the way, and trucks break down.
+
+// stopsAlong invents the stops along a road, always the same ones. They are like
+// those of 552 real roads, see TestStopsAreLikeTheRealOnes.
+func stopsAlong(name string, drive time.Duration) (list []sim.Stop) {
+	const (
+		usual, long = 8.5, 42.0 // minutes from one stop to the next, on average
+		rare        = 0.035     // how often it is a long way
+		far         = 30.0      // minutes. From here on, somebody has looked for stops away from the road.
+	)
+	h := fnv.New64a()
+	h.Write([]byte(name))
+	rng := rand.New(rand.NewPCG(h.Sum64(), 17))
+	minutes := func(m float64) time.Duration { return time.Duration(m * float64(time.Minute)).Truncate(time.Second) }
+	for at := time.Duration(0); ; {
+		gap := usual * rng.ExpFloat64()
+		if rng.Float64() < rare {
+			gap = long * rng.ExpFloat64()
+		}
+		for away := far * rng.Float64(); gap > far && away < gap; away += far {
+			if s := at + minutes(away); s < drive && rng.Float64() < 0.8 {
+				list = append(list, sim.Stop{At: s, Back: s + minutes(2*rng.Float64()), In: minutes(5 + 10*rng.Float64()), Out: minutes(5 + 10*rng.Float64())})
+			}
+		}
+		if at += minutes(gap); at >= drive {
+			return list
+		}
+		list = append(list, sim.Stop{At: at, Back: at})
+	}
+}
+
+func TestStopsAreLikeTheRealOnes(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 2))
+	var back []float64 // minutes to the last stop at the road
+	most := 0
+	for _, r := range between {
+		most = max(most, len(r.work.Stops))
+		if r.work.Load == 0 || rng.IntN(10) > 0 {
+			continue
+		}
+		for range 5 {
+			at, last := time.Duration(rng.Int64N(int64(r.work.Drive))), time.Duration(0)
+			for _, s := range r.work.Stops {
+				if s.At <= at && s.In == 0 {
+					last = s.At
+				}
+			}
+			back = append(back, (at - last).Minutes())
+		}
+	}
+	slices.Sort(back)
+	more := func(minutes float64) float64 {
+		i, _ := slices.BinarySearch(back, minutes)
+		return 100 - 100*float64(i)/float64(len(back))
+	}
+	t.Logf("%d moments, at most %d stops at a road. The last stop is %.1f minutes back in the middle, more than 15 in %.1f%%, 30 in %.1f%%, 45 in %.1f%% and 60 in %.1f%%",
+		len(back), most, back[len(back)/2], more(15), more(30), more(45), more(60))
+	if m := back[len(back)/2]; m < 5 || m > 9 || more(15) < 15 || more(15) > 25 || more(30) < 6 || more(30) > 10 || more(60) < 2 || more(60) > 5 {
+		t.Error("want 7 minutes, 20%, 8%, 5% and 3%")
+	}
+}
+
+// Customers do not know the stops at a road, but a rested driver who leaves at the
+// last moment from the other end of the city is never late because of them.
+func TestNobodyIsLateOnlyBecauseOfTheStops(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 2))
+	roads := slices.SortedFunc(maps.Keys(between), func(a, b [2]string) int { return cmp.Or(cmp.Compare(a[0], b[0]), cmp.Compare(a[1], b[1])) })
+	n, late := 0, 0
+	for range 3 {
+		for _, id := range roads {
+			r := between[id]
+			if r.work.Load == 0 {
+				continue
+			}
+			seed := rng.Uint64()
+			offer := func(w sim.Leg) sim.Offer {
+				return sim.NewOffer(rand.New(rand.NewPCG(seed, 1)), sim.EURules, sim.Cargoes[0], 1, r.meters, w)
+			}
+			o := offer(r.work)
+			segments, _ := sim.PlanTrip(sim.EURules, sim.DriverHours{}, sim.Leg{Drive: sim.ShortDrive}, r.work)
+			if n++; o.OpenFor+segments[len(segments)-1].End > o.DueIn {
+				late++
+			}
+			plain := r.work
+			plain.Stops, plain.Holds = nil, []sim.Hold{{Kind: sim.Wait, For: 5 * time.Hour}}
+			if offer(plain) != o {
+				t.Fatalf("the offer from %s to %s depends on what is on the road", id[0], id[1])
+			}
+		}
+	}
+	if late > 0 {
+		t.Errorf("%d of %d loads cannot be delivered in time when taken last", late, n)
+	}
+}
+
+// fate is what happens to a vehicle on one trip. Nobody knows it before.
+type fate struct {
+	breaks    time.Duration // when, in driving time of the whole trip. 0 for never
+	breakdown sim.Breakdown
+	meets     time.Duration // the same for a trouble
+	waits     time.Duration
+}
+
+// betweenTroubles is how long a truck drives from one trouble to the next on
+// average, so that about 1 of 10 trips meets one.
+const betweenTroubles = 50 * time.Hour
+
+// fate decides what will happen on some roads.
+func (m *market) fate(legs []sim.Leg) (f fate) {
+	if m.isQuiet {
+		return f
+	}
+	var drive time.Duration
+	for _, l := range legs {
+		drive += l.Drive
+	}
+	if b, at, ok := sim.PickBreakdown(m.fates, drive); ok {
+		f.breakdown, f.breaks = b, at
+	}
+	if at := time.Duration(m.fates.ExpFloat64() * float64(betweenTroubles)); at < drive {
+		// What stays for longer is met by more trucks.
+		often := 0
+		for _, x := range sim.Troubles {
+			often += x.Often * (x.Hours[0] + x.Hours[1])
+		}
+		n := m.fates.IntN(often)
+		for _, x := range sim.Troubles {
+			if n -= x.Often * (x.Hours[0] + x.Hours[1]); n < 0 {
+				f.meets, f.waits = at, time.Duration(x.Minutes[0]+m.fates.IntN(x.Minutes[1]-x.Minutes[0]+1))*time.Minute
+				break
+			}
+		}
+	}
+	return f
+}
+
+// answer is what a player does about a breakdown.
+type answer struct {
+	after time.Duration // game time that the driver has waited for it
+	sim.ServiceTruck
+}
+
+// noAnswer is for everybody who is not there.
+var noAnswer = answer{time.Duration(float64(sim.DecideWithin) * sim.DefaultSpeed), sim.CheapService}
+
+// road returns the legs of a trip with everything that happens there.
+func (m *market) road(legs []sim.Leg, f fate, a answer) []sim.Leg {
+	if f == (fate{}) && !m.isQuiet {
+		return legs
+	}
+	list := slices.Clone(legs)
+	put := func(at time.Duration, h sim.Hold) {
+		for i := range list {
+			if at < list[i].Drive {
+				h.At = at
+				list[i].Holds = append(list[i].Holds, h)
+				return
+			}
+			at -= list[i].Drive
+		}
+	}
+	if f.waits > 0 {
+		put(f.meets, sim.Hold{Kind: sim.Wait, For: f.waits})
+	}
+	if f.breaks > 0 {
+		put(f.breaks, sim.Hold{Kind: sim.Repair, For: a.after + a.Comes + f.breakdown.Takes})
+	}
+	for i := range list {
+		slices.SortFunc(list[i].Holds, func(a, b sim.Hold) int { return cmp.Compare(a.At, b.At) })
+		if m.isQuiet {
+			list[i].Stops = nil
+		}
+	}
+	return list
+}
+
+func hasBrokenDown(trip []sim.Segment) bool {
+	return slices.ContainsFunc(trip, func(s sim.Segment) bool { return s.Kind == sim.Repair })
+}
+
+// Every company loses time on the road, but nobody loses much. A breakdown is a
+// decision: an answer always helps, and sometimes the quick service is the better
+// one and sometimes the cheap one.
+func TestTheRoadIsANuisanceAndNoDisaster(t *testing.T) {
+	const worlds, days = 6, 30
+	for _, tc := range []struct {
+		player
+		most float64 // percent of the income
+	}{{average, 10}, {seldom, 8}, {average.with(wise), 8}} {
+		// What each choice costs, compared with the same trips without a breakdown.
+		var mu sync.Mutex
+		var none, cheap, quick, better []float64
+		quicker, helped := 0, 0
+		study := func(f *firm) {
+			f.study = func(a *asset, broken journey) {
+				trips := func(x answer) float64 { return value(f.after(a, broken, x)) / float64(sim.Euro) }
+				fine := *a
+				fine.trips = slices.Clone(a.trips)
+				f.change(&fine, f.workOut(a.model, a.stands, broken.offer, broken.booked, fate{meets: broken.meets, waits: broken.waits}, noAnswer))
+				usual := value(fine.trips) / float64(sim.Euro)
+				n, c, q := usual-trips(noAnswer), usual-trips(answer{0, sim.CheapService}), usual-trips(answer{0, sim.QuickService})
+				mu.Lock()
+				defer mu.Unlock()
+				none, cheap, quick, better = append(none, n), append(cheap, c), append(quick, q), append(better, min(c, q))
+				if q < c {
+					quicker++
+				}
+				if min(c, q) < n {
+					helped++
+				}
+			}
+		}
+		quiet, real := tc.run(1, worlds, days, func(f *firm) { f.isQuiet = true }), tc.run(1, worlds, days, study)
+		loss := 100 * (1 - real.perTruck/quiet.perTruck)
+		longer := 100 * (real.took.Hours()/float64(real.trips)/(quiet.took.Hours()/float64(quiet.trips)) - 1)
+		t.Logf("%-8s wise %-5v: a truck earns %.0f EUR in a real day and %.0f EUR on a quiet road, which is %.1f%% more. Trips take %.1f%% longer, %.1f%% arrive late and not %.1f%%. %.1f%% break down, and %.1f%% meet a trouble",
+			tc.name, tc.points != nil, real.perTruck, quiet.perTruck, 100*(quiet.perTruck/real.perTruck-1), longer, real.share(real.late), quiet.share(quiet.late), real.share(real.breakdowns), real.share(real.troubles))
+		if loss > tc.most || loss < 2 {
+			t.Errorf("the road takes %.1f%% of the income, want 2 to %.0f%%", loss, tc.most)
+		}
+		if b := real.share(real.breakdowns); b < 5.5 || b > 8 {
+			t.Errorf("%.1f%% of all trips break down, want about 1 of 15", b)
+		}
+
+		average := func(list []float64) (sum float64) {
+			for _, x := range list {
+				sum += x / float64(len(list))
+			}
+			return sum
+		}
+		slices.Sort(none)
+		n, q := len(none), 100*float64(quicker)/float64(len(none))
+		t.Logf("%d breakdowns: without an answer, one costs %.0f EUR with the time, and more than %.0f EUR in the worst 5%%. The cheap service at once is %.0f EUR, the quick one %.0f EUR and the better one %.0f EUR. The quick one is better in %.0f%%, and an answer helps in %.0f%%",
+			n, average(none), none[n*95/100], average(cheap), average(quick), average(better), q, 100*float64(helped)/float64(n))
+		if q < 10 || q > 90 || helped < n*9/10 || average(better) > average(none)-40 {
+			t.Error("a breakdown must be a decision that is worth it")
+		}
+		if average(none) > 250 || none[n*95/100] > 600 {
+			t.Error("nobody may lose much by sleeping")
+		}
+	}
+}

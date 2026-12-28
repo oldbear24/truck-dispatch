@@ -8,15 +8,15 @@ import (
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
-// perTruck lets companies play that have some trucks from the start, and returns
-// what each truck earns in a real day.
-func perTruck(p player, trucks int) float64 {
-	const days = 20
+// outcome is what companies have done that had some trucks from the start.
+type outcome struct {
+	perTruck float64 // EUR in a real day
+	log
+}
+
+// run lets such companies play in some worlds, from every home city.
+func (p player) run(trucks, worlds, days int, prepare func(*firm)) (o outcome) {
 	const day = 24 * sim.DefaultSpeed * float64(time.Hour)
-	worlds := 2
-	if trucks >= 10 {
-		worlds = 1 // that is as much work, and enough trucks for an average
-	}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	var sum sim.Money
@@ -28,6 +28,7 @@ func perTruck(p player, trucks int) float64 {
 			wg.Go(func() {
 				m := openMarket(cities, seed, calendar{season: wholeYear})
 				f := &firm{market: m, habits: p.habits, seen: make(notes, len(cities)), cash: sim.StartCapital}
+				prepare(f)
 				for range trucks {
 					f.add(home, sim.ModelByID("bozena"))
 				}
@@ -37,15 +38,26 @@ func perTruck(p player, trucks int) float64 {
 						f.visit(time.Duration((float64(d) + p.after(i)/24) * day))
 					}
 				}
-				f.until(time.Duration(days * day))
+				f.until(time.Duration(float64(days) * day))
 				mu.Lock()
 				defer mu.Unlock()
 				sum += f.cash - sim.StartCapital
+				o.addAll(f.log)
 			})
 		}
 	}
 	wg.Wait()
-	return float64(sum/sim.Euro) / float64(companies*trucks*days)
+	o.perTruck = float64(sum/sim.Euro) / float64(companies*trucks*days)
+	return o
+}
+
+// perTruck returns what each truck earns in a real day.
+func perTruck(p player, trucks int) float64 {
+	worlds := 2
+	if trucks >= 10 {
+		worlds = 1 // that is as much work, and enough trucks for an average
+	}
+	return p.run(trucks, worlds, 20, func(*firm) {}).perTruck
 }
 
 // dispatcher looks at every truck in each game hour and never sleeps.

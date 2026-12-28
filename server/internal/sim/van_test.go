@@ -26,6 +26,7 @@ func vanRoad(a, b places.Place) road {
 // the same rules as the game.
 type errands struct {
 	rng   *rand.Rand
+	fates *rand.Rand // for breakdowns
 	roads []sim.Road
 	real  []road
 	now   time.Duration
@@ -39,7 +40,7 @@ type errand struct {
 }
 
 func openErrands(city string, seed uint64) *errands {
-	e := &errands{rng: rand.New(rand.NewPCG(seed, 5))}
+	e := &errands{rng: rand.New(rand.NewPCG(seed, 5)), fates: rand.New(rand.NewPCG(seed, 13))}
 	for _, a := range places.All() {
 		for _, b := range places.All() {
 			if a.City == city && b.City == city && a.ID != b.ID && sim.Van.Suits(rules(a).Kind) && sim.Van.Suits(rules(b).Kind) {
@@ -78,7 +79,8 @@ func (e *errands) add(at string) {
 
 // drive lets somebody use the van for a while. This player looks at the list
 // after every trip and takes what earns most per hour, with the way to it. The
-// van starts where a new one does, with a rested driver.
+// van starts where a new one does, with a rested driver. After a breakdown, the
+// player answers within a real minute.
 func (e *errands) drive(home string, awake time.Duration) (c career, longest time.Duration) {
 	const thinking = 4 * time.Minute // one real minute
 	at, hours, free := home, sim.DriverHours{}, time.Duration(0)
@@ -91,33 +93,56 @@ func (e *errands) drive(home string, awake time.Duration) (c career, longest tim
 		if !slices.ContainsFunc(e.open, func(o errand) bool { return e.roads[o.road].From.ID == at }) {
 			e.add(at)
 		}
-		var best career
-		var end time.Duration
-		var after sim.DriverHours
-		choice, most := -1, math.Inf(-1)
-		for i, o := range e.open {
-			legs, meters := []sim.Leg{e.real[o.road].work}, e.real[o.road].meters
-			trip := career{trips: 1}
+		type plan struct {
+			career
+			load  int
+			drive time.Duration
+			end   time.Duration
+			hours sim.DriverHours
+			rate  float64 // per hour
+		}
+		work := func(load int, holds ...sim.Hold) plan {
+			o := e.open[load]
+			main := e.real[o.road].work
+			main.Holds = holds
+			legs, meters := []sim.Leg{main}, e.real[o.road].meters
+			p := plan{career: career{trips: 1}, load: load, drive: main.Drive}
 			if from := e.roads[o.road].From.ID; from != at {
 				way := e.real[slices.IndexFunc(e.roads, func(r sim.Road) bool { return r.From.ID == at && r.To.ID == from })]
-				legs, meters = []sim.Leg{{Drive: way.work.Drive}, legs[0]}, meters+way.meters
-				trip.short, trip.shortMeters = 1, way.meters
+				legs, meters = []sim.Leg{{Drive: way.work.Drive}, main}, meters+way.meters
+				p.short, p.shortMeters = 1, way.meters
 			}
-			segments, h := sim.PlanTrip(sim.EURules, hours.AfterIdle(sim.EURules, time.Unix(0, 0).Add(free), time.Unix(0, 0).Add(departs)), legs...)
+			segments, after := sim.PlanTrip(sim.EURules, hours.AfterIdle(sim.EURules, time.Unix(0, 0).Add(free), time.Unix(0, 0).Add(departs)), legs...)
 			took := segments[len(segments)-1].End
 			late := departs + took - o.deadline
 			if late > 0 {
-				trip.late = 1
+				p.late = 1
 			}
-			trip.profit = sim.Payment(o.Reward, late) - sim.CostOf(sim.Van.Rates(sim.StandardRates), meters, segments).Total()
-			if rate := float64(trip.profit) / (took + thinking).Hours(); rate > most {
-				choice, most, best, end, after = i, rate, trip, departs+took, h
+			p.profit = sim.Payment(o.Reward, late) - sim.CostOf(sim.Van.Rates(sim.StandardRates), meters, segments).Total()
+			p.end, p.hours, p.rate = departs+took, after, float64(p.profit)/(took+thinking).Hours()
+			return p
+		}
+		best := work(0)
+		for i := range e.open {
+			if p := work(i); p.rate > best.rate {
+				best = p
 			}
 		}
-		longest = max(longest, end-departs)
-		at, hours, free = e.roads[e.open[choice].road].To.ID, after, end
-		e.open = slices.Delete(e.open, choice, choice+1)
-		c.add(best)
+		if b, on, ok := sim.PickBreakdown(e.fates, best.drive); ok {
+			best.rate = math.Inf(-1)
+			for _, s := range []sim.ServiceTruck{sim.CheapService, sim.QuickService} {
+				p := work(best.load, sim.Hold{Kind: sim.Repair, At: on, For: thinking + s.Comes + b.Takes})
+				p.profit -= s.Price
+				// In the evening, time is worth what the van earns.
+				if p.rate = float64(p.profit) - 20*float64(sim.Euro)*(p.end-departs).Hours(); p.rate > best.rate {
+					best = p
+				}
+			}
+		}
+		longest = max(longest, best.end-departs)
+		at, hours, free = e.roads[e.open[best.load].road].To.ID, best.hours, best.end
+		e.open = slices.Delete(e.open, best.load, best.load+1)
+		c.add(best.career)
 		c.lowest = min(c.lowest, c.profit)
 	}
 	return c, longest

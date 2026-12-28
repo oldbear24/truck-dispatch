@@ -88,10 +88,18 @@ type spot struct {
 	hours sim.DriverHours
 }
 
-// journey is a trip with a load that has been worked out.
+// journey is a trip with a load that has been worked out, as far as the player
+// knows.
 type journey struct {
 	ends spot
 	sim.Candidate
+
+	offer
+	booked time.Duration
+	fate                 // what nobody knows yet
+	real   *journey      // the same trip with that, when it is on the road. Nil if nothing happens.
+	begins time.Duration // the first thing that happens
+	broke  time.Duration // the vehicle stands and the player can answer. 0 if not.
 }
 
 // last is where the truck will be after everything that it has to do.
@@ -111,7 +119,39 @@ type firm struct {
 	bought []time.Duration // when the second truck came, the third and so on
 	lowest sim.Money
 	wage   time.Duration // when the dispatcher gets the next one
+	at     time.Duration // now, and not only in full hours
+	log    log
+	study  func(a *asset, broken journey) // of every breakdown when it is not yet known
 }
+
+// log counts what has happened to all trucks of a company.
+type log struct {
+	trips, late, breakdowns, troubles, answers int
+	took                                       time.Duration // all trips together
+}
+
+// add counts a trip that began, or could have begun, at some time.
+func (l *log) add(j journey, began time.Duration) {
+	l.trips++
+	if j.ends.free > j.deadline {
+		l.late++
+	}
+	if j.begins > 0 && j.breaks > 0 {
+		l.breakdowns++
+	}
+	if j.begins > 0 && j.waits > 0 {
+		l.troubles++
+	}
+	l.took += j.ends.free - max(began, j.booked)
+}
+
+func (l *log) addAll(o log) {
+	l.trips, l.late, l.breakdowns, l.troubles, l.answers = l.trips+o.trips, l.late+o.late, l.breakdowns+o.breakdowns, l.troubles+o.troubles, l.answers+o.answers
+	l.took += o.took
+}
+
+// share is how many of all trips that is, in percent.
+func (l log) share(n int) float64 { return 100 * float64(n) / float64(max(l.trips, 1)) }
 
 var gameMonday = time.Date(2027, 1, 4, 0, 0, 0, 0, time.UTC)
 
@@ -123,7 +163,13 @@ func (f *firm) add(home int, m sim.Model) *asset {
 
 // work plans a trip with a load, from where a truck is then.
 func (f *firm) work(m sim.Model, from spot, o offer) journey {
-	departs := max(from.free, f.now)
+	return f.workOut(m, from, o, f.now, fate{}, noAnswer)
+}
+
+// workOut does the same for a trip that has been booked at some time and on which
+// something happens.
+func (f *firm) workOut(m sim.Model, from spot, o offer, booked time.Duration, x fate, a answer) journey {
+	departs := max(from.free, booked)
 	c := sim.Candidate{Meters: o.road.meters}
 	legs := []sim.Leg{o.road.work}
 	if o.at != from.at {
@@ -133,14 +179,88 @@ func (f *firm) work(m sim.Model, from spot, o offer) journey {
 			c.Empty = way.meters
 		}
 	}
+	legs = f.road(legs, x, a)
 	segments, after := sim.PlanTrip(sim.EURules, from.hours.AfterIdle(sim.EURules, gameMonday.Add(from.free), gameMonday.Add(departs)), legs...)
 	arrives := departs + segments[len(segments)-1].End
+	j := journey{ends: spot{o.to, o.end, arrives, after}, offer: o, booked: booked, fate: x}
 	c.Income = sim.Payment(o.Reward, arrives-o.deadline)
 	c.Costs = sim.Crew{Model: m, Driver: sim.Usual}.CostOf(sim.StandardRates, c.Meters, segments).Total()
 	if f.rules != nil {
 		c.Costs += sim.DispatcherPerLoad
 	}
-	return journey{spot{o.to, o.end, arrives, after}, c}
+	for _, s := range segments {
+		if s.Hold == 0 {
+			continue
+		}
+		if j.begins == 0 {
+			j.begins = departs + s.Start
+		}
+		if s.Kind == sim.Repair {
+			j.broke = departs + s.Start
+			c.Costs += a.Price
+		}
+	}
+	j.Candidate = c
+	return j
+}
+
+// depart finds out what will happen to a truck on the trip that begins now.
+func (f *firm) depart(a *asset) {
+	j := &a.trips[0]
+	if j.real != nil || j.fate == (fate{}) || j.begins > 0 {
+		return
+	}
+	if r := f.workOut(a.model, a.stands, j.offer, j.booked, j.fate, noAnswer); r.begins > 0 {
+		j.real = &r
+		if f.study != nil && r.broke > 0 {
+			f.study(a, r)
+		}
+	}
+}
+
+// change puts another plan in the place of the trip that a truck is on, and works
+// out again what comes after it.
+func (f *firm) change(a *asset, j journey) {
+	a.trips[0] = j
+	for i := range a.trips[1:] {
+		next := &a.trips[i+1]
+		x := next.fate
+		*next = f.workOut(a.model, a.trips[i].ends, next.offer, next.booked, fate{}, noAnswer)
+		next.fate = x
+	}
+}
+
+// value is how good the trips of a truck are that are booked: what they bring, and
+// how long they take.
+func value(trips []journey) (sum float64) {
+	const anHour = 15 * sim.Euro // what the time of a truck is worth
+	for _, j := range trips {
+		sum += float64(j.Income - j.Costs)
+	}
+	return sum - trips[len(trips)-1].ends.free.Hours()*float64(anHour)
+}
+
+// after returns the trips of a truck if the player does something about its
+// breakdown.
+func (f *firm) after(a *asset, broken journey, x answer) []journey {
+	then := *a
+	then.trips = slices.Clone(a.trips)
+	f.change(&then, f.workOut(a.model, a.stands, broken.offer, broken.booked, broken.fate, x))
+	return then.trips
+}
+
+// help answers a driver who has broken down, if there is still time for it.
+func (f *firm) help(a *asset) {
+	if len(a.trips) == 0 || a.trips[0].broke == 0 || f.at < a.trips[0].broke || f.at >= a.trips[0].broke+noAnswer.after {
+		return
+	}
+	j := a.trips[0]
+	cheap, quick := f.after(a, j, answer{f.at - j.broke, sim.CheapService}), f.after(a, j, answer{f.at - j.broke, sim.QuickService})
+	if a.trips = cheap; value(quick) > value(cheap) {
+		a.trips = quick
+	}
+	a.trips[0].broke = 0
+	f.log.answers++
 }
 
 // until lets everything happen that the player does not see.
@@ -148,9 +268,18 @@ func (f *firm) until(t time.Duration) {
 	for f.now+time.Hour <= t {
 		f.now += time.Hour
 	}
+	f.at = t
 	for _, a := range f.trucks {
-		for len(a.trips) > 0 && a.trips[0].ends.free <= t {
+		for len(a.trips) > 0 {
+			f.depart(a)
+			if r := a.trips[0].real; r != nil && r.begins <= t {
+				f.change(a, *r)
+			}
+			if a.trips[0].ends.free > t {
+				break
+			}
 			done := a.trips[0]
+			f.log.add(done, a.stands.free)
 			f.cash += done.Income - done.Costs
 			a.stands, a.meters, a.trips = done.ends, a.meters+done.Meters, a.trips[1:]
 		}
@@ -245,7 +374,14 @@ func (f *firm) best(a *asset) bool {
 	if best < 0 {
 		return false
 	}
-	a.trips = append(a.trips, f.work(a.model, from, f.take(list[best].from, list[best].index)))
+	j := f.work(a.model, from, f.take(list[best].from, list[best].index))
+	legs := []sim.Leg{j.road.work}
+	if j.offer.at != from.at {
+		legs = append(legs, sim.Leg{Drive: between[[2]string{from.at, j.offer.at}].work.Drive})
+		slices.Reverse(legs)
+	}
+	j.fate = f.fate(legs)
+	a.trips = append(a.trips, j)
 	return true
 }
 
@@ -268,6 +404,9 @@ func (f *firm) peek(m sim.Model, list []option) []option {
 // visit gives work to all trucks. The player knows when the next visit will be.
 func (f *firm) visit(next time.Duration) {
 	for _, a := range f.trucks {
+		if f.points != nil {
+			f.help(a)
+		}
 		for len(a.trips) < 1+max(f.ahead, 1) && !(f.isPatient && len(a.trips) > 0 && a.last().free > next) && f.best(a) {
 		}
 	}
