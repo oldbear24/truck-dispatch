@@ -1,6 +1,6 @@
 import { onSprings, setArea } from './area';
 import type { Job } from './cab';
-import { addBoiler, addContainer, addDigger, addHeap, addPipes, addSteel, addTimber } from './cargo';
+import { addBoiler, addContainer, addDigger, addHeap, addPipes, addSteel, addTimber, isBulk } from './cargo';
 import { addFlap, addTailLamp } from './chassis';
 import { blend, type Kit, type Look, type Point, type Vec } from './kit';
 import { amber, bright, chrome, dark, iron, orange, plastic, red, steel } from './looks';
@@ -11,6 +11,16 @@ const nose = 1.92;
 const tail = -7.45;
 const axles = [-3.85, -5.0, -6.15];
 const sides = 16;
+
+/** The two legs. They hang at `at` while a truck pulls the trailer, and stand on the ground when it is alone. */
+function addLegs({ b, isAlone }: Job, [x, y, z]: Vec, top: number): void {
+  const look = ['#5b646d', steel] as const;
+  b.mirrored(() => {
+    b.box([0.12, top - y - 0.05, 0.12], [x, y + 0.05, z], ...look);
+    if (isAlone) b.box([0.08, y + 0.06, 0.08], [x, 0.04, z], '#c9d1d8', steel).box([0.34, 0.05, 0.3], [x, 0, z], ...look);
+    else b.box([0.3, 0.05, 0.26], [x, y, z], ...look);
+  });
+}
 
 interface Under {
   radius: number;
@@ -32,10 +42,7 @@ function addRunningGear(job: Job, { radius, floor, colour = [iron, steel], neck 
   }
   b.box([1.6, 0.04, 1.2], [0.6, floor - 0.13, 0], iron, steel).rod(0.05, 0.14, [0, floor - 0.17, 0], 'y', '#9aa5ae', steel, 8);
   b.box([0.1, 0.12, 1.5], [-0.72, floor - 0.27, 0], '#5b646d', steel);
-  b.mirrored(() => {
-    b.box([0.12, floor - 0.56, 0.12], [-0.72, 0.36, 0.72], '#5b646d', steel); // legs
-    b.box([0.3, 0.05, 0.26], [-0.72, 0.31, 0.72], '#5b646d', steel);
-  });
+  addLegs(job, [-0.72, 0.31, 0.72], floor - 0.2);
   for (const x of axles) {
     b.part('brakes', () => b.rod(0.1, 1.9, [x, y, 0], 'z', '#30363d', steel, 8));
     b.mirrored(() => b.box([0.2, floor - 0.2 - y, 0.1], [x, y, 0.48], '#4a535c', steel));
@@ -149,6 +156,14 @@ function addCurtains(b: Kit, { nose, tail, floor, roof, half }: Walls): void {
 
 const walls: Walls = { nose, tail, floor: 1.22, roof: 3.88, half: 1.25 };
 
+/** Where the hoses and the cable of a truck go in. One sees them only when the trailer is alone. */
+function addPlugs(b: Kit, x = nose): void {
+  b.fine(() => {
+    b.box([0.03, 0.16, 0.7], [x + 0.01, 1.36, 0], '#30373e', plastic);
+    for (const [z, colour] of [[-0.24, '#c9402f'], [0, '#1b2127'], [0.24, '#f2c230']] as const) b.box([0.05, 0.08, 0.1], [x + 0.03, 1.4, z], colour, plastic);
+  });
+}
+
 /** The name of the company in large letters, and a sticker at the back. */
 function addSigns({ b, vehicle, fitted }: Job, { half, floor, roof }: Walls, out = 0.03): void {
   const middle = (floor + roof) / 2 + 0.06;
@@ -171,6 +186,7 @@ function addCurtainsider(job: Job): void {
   b.block([long - 0.02, 0.2, half * 2 - 0.02], [middle, floor - 0.04, 0], blend(b.coat.main, '#0c1118', 0.45), { gloss: 0.5, rust: 0.7 }, 0.03);
   b.block([long + 0.04, 0.16, half * 2 + 0.06], [middle, roof - 0.12, 0], ...rail, 0.05);
   b.block([0.12, roof - floor - 0.1, half * 2], [nose - 0.06, floor + 0.1, 0], ...rail, 0.03);
+  addPlugs(b);
   addCurtains(b, walls);
   addDoors(b, walls);
   setArea(b, [tail, nose], [floor + 0.6, roof - 0.75]);
@@ -180,6 +196,7 @@ function addCurtainsider(job: Job): void {
 function addBoxTrailer(job: Job): void {
   addRunningGear(job, { radius: 0.5, floor: 1.2 });
   addBoxBody(job.b, walls);
+  addPlugs(job.b);
   addDoors(job.b, walls);
   setArea(job.b, [tail, nose], [walls.floor + 0.62, walls.roof - 0.75]);
   addSigns(job, walls, 0.02);
@@ -190,12 +207,13 @@ function addReefer(job: Job): void {
   const body = { ...walls, nose: nose - 0.06 };
   addRunningGear(job, { radius: 0.5, floor: 1.2 });
   addBoxBody(b, { ...body, isSmooth: true });
+  addPlugs(b, body.nose);
   addDoors(b, body, '#eef2f4');
   // The cooling unit in front
   const x = body.nose + 0.1;
   b.block([0.24, 1.42, 1.62], [x, 2.3, 0], '#dce3e8', { gloss: 0.6, rust: 0.3 }, 0.05);
+  b.box([0.02, 0.5, 1.36], [x + 0.121, 2.42, 0], '#1b2127', plastic);
   b.fine(() => {
-    b.box([0.02, 0.5, 1.36], [x + 0.121, 2.42, 0], '#1b2127', plastic);
     for (let i = 0; i < 5; i++) b.box([0.02, 0.03, 1.34], [x + 0.13, 2.47 + i * 0.095, 0], '#7e8992', plastic);
     for (const z of [-0.38, 0.38]) {
       b.place([x + 0.12, 3.33, z], { y: 90 }, () => {
@@ -236,7 +254,7 @@ function addTipper(job: Job): void {
   b.block([1.3, 0.16, 1.5], [-0.7, 1.12, 0], iron, steel, 0.03);
   b.rod(0.13, 1.5, [front + 0.08, 2.0, 0], 'y', '#aeb7be', steel, 10).rod(0.09, 0.5, [front + 0.08, 2.9, 0], 'y', bright, chrome, 10);
   const cargo = vehicle.cargo;
-  if (cargo === 'gravel' || cargo === 'grain') addHeap(b, { from: back + 0.1, to: front - 0.12, half: half - 0.08, y: high - 0.42, high: 0.55 }, cargo);
+  if (isBulk(cargo)) addHeap(b, { from: back + 0.1, to: front - 0.12, half: half - 0.08, y: high - 0.42, high: 0.55 }, cargo);
   else b.faces([[[back, low + 0.3, half - 0.15], [front, low + 0.3, half - 0.15], [front, low + 0.3, 0.15 - half], [back, low + 0.3, 0.15 - half]]], '#6d747a', { gloss: 0.3, rust: 1 });
   setArea(b, [back, front], [low + 0.55, high - 0.45]);
   const sign = { ...walls, half: half + 0.06, floor: low, roof: high };
@@ -384,7 +402,7 @@ function addLowLoader(job: Job): void {
       }
     });
   }
-  b.mirrored(() => b.box([0.12, 0.94, 0.12], [-0.42, 0.42, 0.6], '#5b646d', steel).box([0.28, 0.05, 0.24], [-0.42, 0.37, 0.6], '#5b646d', steel));
+  addLegs(job, [-0.42, 0.37, 0.6], 1.36);
   setArea(b, [tail, nose], [0.72, 1.22]);
   if (vehicle.cargo === 'digger') addDigger(b, [-2.55, deck, 0]);
   if (vehicle.cargo === 'boiler') addBoiler(b, [-2.6, deck, 0]);

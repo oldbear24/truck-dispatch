@@ -5,6 +5,7 @@
 export * from './catalogue/maintenance';
 export * from './catalogue/parts';
 export * from './catalogue/rules';
+export * from './catalogue/trailers';
 export * from './catalogue/vehicles';
 export { vehiclePicture, type PictureOptions } from './view/picture';
 export { VehiclePicture } from './view/VehiclePicture';

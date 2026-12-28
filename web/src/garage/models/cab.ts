@@ -11,6 +11,8 @@ export interface Job {
   fitted: Fitted;
   /** What a bad body looks like: 0 for good, 1 with a dent and tape, 2 with parts that hang down. */
   damage: 0 | 1 | 2;
+  /** Nobody pulls it. A trailer has its legs down then. */
+  isAlone: boolean;
 }
 
 /** Where things are on a finished cab, so that accessories find their place. X is measured from the front axle. */
