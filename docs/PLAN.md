@@ -741,7 +741,7 @@ images `central-europe-3` and the new Compose file. The texts for the news are i
 
 **Ready for the release after that, on branch `thuringia`:** Erfurt, Jena and Gera, 34 cities in all, and real stops in
 Thuringia. The hole between Göttingen, Leipzig and Chemnitz is closed: Göttingen to Chemnitz is 257 km instead of 333. A
-world with 31 cities learns about 750 roads and asks again for 1,460 old ones, of which 85 get shorter. It needs the map
+world with 31 cities learns about 900 roads and asks again for 1,460 old ones, of which 85 get shorter. It needs the map
 images `central-europe-4` and the new Compose file.
 
 **Ready, but not connected yet:**
