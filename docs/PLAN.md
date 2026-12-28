@@ -44,7 +44,7 @@ both day and night. The speed is one server constant, set before launch and hard
 1. **Every check-in has a decision worth making.** Three to five visits a day, 5 to 15 minutes each. A long evening
    must be fun too, so there is always something to do while the trucks drive: short van trips, work on trucks and
    yards, looking for a bargain, planning the next days, and answering mail and calls.
-2. **Detail you can delegate.** You plan the first truck by hand. At 10 trucks you hire dispatchers, at
+2. **Detail you can delegate.** You plan the first truck by hand. With a few trucks you hire a dispatcher, at
    100 you appoint branch managers. The detail stays available but is never compulsory.
 3. **The map is the game.** Trucks, depots, loads and congestion are all visible on it.
 4. **Being online first is not an advantage.** Markets use time windows and sealed bids, not click races.
@@ -136,8 +136,12 @@ bank and never loses everything.
 - **How bad and how often** *(tune)*: about 1 in 15 trips has a small incident, heavy accidents are very rare.
   Accidents cost damage, delay and money, and at most a few days off for the driver. A really heavy one can make the
   truck a total loss. Nobody dies.
-- **Automation:** dispatchers follow rules you set (minimum EUR/km, maximum empty km, regions, cargo,
-  home every N days). Their skill determines plan quality and how many trucks each can handle.
+- **A simple dispatcher** (the owner decided on 28 December 2026 to have one in the first update of milestone 2): the
+  player hires one person who books the next loads by rules, such as the lowest pay per km and the longest empty drive.
+  The plan is on the board, and the player can change it. The dispatcher sees only what the company sees, costs a wage,
+  and must not earn more than a player who thinks. The test companies check that.
+- **Better dispatchers** (milestone 3): more rules, such as regions, cargo and home every N days. Skill, mistakes and
+  character then decide how good a plan is and how many trucks each one can handle.
 
 ### 4.2 Fleet
 
@@ -547,8 +551,7 @@ without 3D get a still picture.
 6. **Finance:** cash forecast, profit and loss, cost per km, profitability by truck, lane and customer.
 7. **Inbox:** decisions waiting for the player, ordered by urgency.
 
-Mobile matters for a check-in game: map, inbox and assigning a load must work on a phone. The full dispatch
-board can be desktop-first.
+Mobile matters for a check-in game: map, inbox, assigning a load and the dispatch board must work on a phone.
 
 ## 6. Architecture
 
@@ -622,8 +625,8 @@ Each one ends with something playable or visible.
 |---|---|---|---|
 | 0 | Technical proof | Repo, map, Valhalla, segments, event worker | A truck drives Prague to Hamburg on real roads with legal breaks, and survives a server restart |
 | 1 | Core loop | Accounts, company, ledger, about 60 cities, spot loads, city characters, notebook, a van from the start, places to load and unload, training trip, story, buy or lease a truck with a first 3D view and company colours, hire driver, dispatch, get paid, trip report, installable app, notifications, summary, first goals, one panel at a time, record book, the week as a film, a yard that lives through the year, admin panel for players, money and freight | A stranger can play for a week without help |
-| 2 | Real dispatching | Timeline board, 12-tonne trucks, trailers, cargo classes, multi-stop, route options, incidents, small troubles on the road and building sites that the admin can also start, service trucks, simple wear and service, real rest areas and fuel stations from the map, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, radio warnings, convoys, forbidden shortcuts, own road map, special jobs, postcards, ride along, the ghost truck, mail, calendar, widgets on Home, time of the year, first chapter with titles, shared goal and company milestones, achievements | Planning well clearly beats accepting the first offer |
-| 3 | Fleet and people | Wear and maintenance part by part, service book, maintenance rules, used truck ads with haggling, truck memories, help for other companies, weather on the map, driver skills, morale and life, parking for the night, rest-stop meetings, stolen truck hunt, barn finds, truck show, photo mode, weekly challenge, several players in one company, dispatcher automation | 20 trucks take no more time than 5 did |
+| 2 | Real dispatching | Timeline board with a simple dispatcher, 12-tonne trucks, trailers, cargo classes, multi-stop, route options, incidents, small troubles on the road and building sites that the admin can also start, service trucks, simple wear and service, real rest areas and fuel stations from the map, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, radio warnings, convoys, forbidden shortcuts, own road map, special jobs, postcards, ride along, the ghost truck, mail, calendar, widgets on Home, time of the year, first chapter with titles, shared goal and company milestones, achievements | Planning well clearly beats accepting the first offer |
+| 3 | Fleet and people | Wear and maintenance part by part, service book, maintenance rules, used truck ads with haggling, truck memories, help for other companies, weather on the map, driver skills, morale and life, parking for the night, rest-stop meetings, stolen truck hunt, barn finds, truck show, photo mode, weekly challenge, several players in one company, dispatchers with skill, mistakes and character | 20 trucks take no more time than 5 did |
 | 4 | Buildings | Plots, depots, workshops, warehouses, groupage, upgrades, the dog, drivers in 3D, sounds and radio | Depot location changes strategy |
 | 5 | Deep economy | Industry supply chains, tenders, contracts, regular customers, green transport, haulier of the month, insurance, credit, tax, NPC carriers and rivals with character, newspaper, disasters, shared events, big building projects, trade bans, strikes, fuel crises | Harness shows several viable strategies |
 | 6 | Public beta | The map grows country by country, ferries, closed borders and wars, rankings, alliances, onboarding, moderation, monitoring | Stable with real players |
@@ -640,7 +643,7 @@ The balance harness starts in milestone 1 and grows with each system.
 | Scope: four deep systems plus multiplayer | Basic version of the loop first, one system deepened per milestone |
 | Empty world at launch | NPC carriers and freight that does not depend on player count |
 | Early players become unbeatable, because nothing is wiped | Titles count only the current chapter, rising overhead for big companies, saturated routes pay less, a protected start for new players, new regions as fresh starts |
-| Tedium at scale | Automation is a core feature (milestone 3), not an extra |
+| Tedium at scale | Automation is a core feature (milestones 2 and 3), not an extra |
 | Routing data size and build memory for Europe | Start with a few countries. Measure before renting a server |
 | Bots and multi-accounts | No click races, transfer limits, server-side rate limits |
 | Map data licensing | See below |
@@ -656,7 +659,7 @@ None at the moment.
 
 ## 10. Where things stand
 
-Last change: 27 December 2026. Update this section whenever something is finished, so that another session can
+Last change: 28 December 2026. Update this section whenever something is finished, so that another session can
 take over.
 
 **Released:** v0.8.0 (accounts and companies with recovery codes, money and freight, booking the next load, trip reports,
@@ -673,6 +676,13 @@ with job interviews, decoration in 3D, first goals, the season as a film, the re
 
 **Next:** milestone 2. Milestone 1 is built, except the later steps to about 60 cities. Nobody has tried yet whether a
 stranger can play for a week without help.
+
+**Milestone 2, in this order:**
+
+1. The timeline board together with a simple dispatcher. In work on branch `dispatch-board`.
+2. Real rest areas, truck parking and fuel stations with detours, together with trouble on the road, service trucks and
+   driver messages. Both change how long trips take, so the test companies check the balance once.
+3. Trailers and new cargo.
 
 **Milestone 1, in this order:**
 
