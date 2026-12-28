@@ -194,7 +194,8 @@ func TestEveryWorldIsDifferentAndNoneIsDull(t *testing.T) {
 				wasGood[i]++
 				which += string(rune('a' + i))
 			}
-			load, _ := PickLoad(rng, Season("").Goods(c.Sends, nil), b, roads)
+			normal, _ := Split(c.Sends)
+			load, _ := PickLoad(rng, Season("").Goods(normal, nil), b, roads)
 			paid[i] += load.Cargo.Pay * c.Pay / worlds
 		}
 		if good != len(flavours)/2 {

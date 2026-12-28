@@ -11,7 +11,7 @@ import (
 
 func TestTraitsAreSmallAndFair(t *testing.T) {
 	seen := map[string]bool{}
-	usual := Crew{ModelByID("bozena"), Usual}.typical()
+	usual := Crew{Model: ModelByID("bozena"), Driver: Usual}.typical()
 	var sum float64
 	hidden := 0
 	for _, trait := range Traits {
@@ -32,7 +32,7 @@ func TestTraitsAreSmallAndFair(t *testing.T) {
 		}
 		if !trait.isOpen {
 			hidden++
-			sum += 100 * float64(Crew{ModelByID("bozena"), Driver{100, []string{trait.ID}}}.typical().Total()-usual.Total()) / float64(usual.Total())
+			sum += 100 * float64(Crew{Model: ModelByID("bozena"), Driver: Driver{100, []string{trait.ID}}}.typical().Total()-usual.Total()) / float64(usual.Total())
 		}
 	}
 	if average := sum / float64(hidden); math.Abs(average) > 0.5 {
@@ -42,7 +42,7 @@ func TestTraitsAreSmallAndFair(t *testing.T) {
 
 func TestInterview(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 2))
-	usual := Crew{ModelByID("bozena"), Usual}.typical().Total()
+	usual := Crew{Model: ModelByID("bozena"), Driver: Usual}.typical().Total()
 	wages := map[string][]float64{} // of those who hide the same
 	var cost, cheapest, dearest float64
 	const n = 4000
@@ -62,7 +62,7 @@ func TestInterview(t *testing.T) {
 				t.Fatalf("applicant %+v", a)
 			}
 			wages[a.Hidden] = append(wages[a.Hidden], float64(a.Wage))
-			total := float64(Crew{ModelByID("bozena"), a.Driver()}.typical().Total()) / float64(usual)
+			total := float64(Crew{Model: ModelByID("bozena"), Driver: a.Driver()}.typical().Total()) / float64(usual)
 			cost += total / (n * Applicants)
 			cheapest, dearest = min(cheapest, total), max(dearest, total)
 		}
@@ -114,7 +114,7 @@ func TestInheritedVehiclesCostWhatTheyDid(t *testing.T) {
 	for _, m := range []string{"bozena", "flea"} {
 		model := ModelByID(m)
 		for _, rates := range []Rates{StandardRates, {30, 183, 27, 1777, 7}} {
-			if got, want := (Crew{model, Usual}).CostOf(rates, 543_210, segments), CostOf(model.Type.Rates(rates), 543_210, segments); got != want {
+			if got, want := (Crew{Model: model, Driver: Usual}).CostOf(rates, 543_210, segments), CostOf(model.Type.Rates(rates), 543_210, segments); got != want {
 				t.Errorf("%s: %+v, want %+v", m, got, want)
 			}
 		}

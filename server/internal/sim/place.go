@@ -34,7 +34,18 @@ type Road struct {
 func (c Cargo) Suits(k PlaceKind) bool { return slices.Contains(c.Places, k) }
 
 // Carries reports whether a cargo can go from one place to another.
-func (c Cargo) Carries(from, to Place) bool { return c.Suits(from.Kind) && c.Suits(to.Kind) }
+func (c Cargo) Carries(from, to Place) bool {
+	if !c.Suits(from.Kind) || !c.Suits(to.Kind) {
+		return false
+	}
+	switch c.ID {
+	case "fish": // straight from the boats
+		return from.Kind == Port && to.Kind != Port
+	case "sea_goods": // on a ship before or after that
+		return from.Kind == Port || to.Kind == Port
+	}
+	return true
+}
 
 // Sort puts the places of a city in order: first the one where most of its
 // freight starts. It needs only what everybody may know, so an order that

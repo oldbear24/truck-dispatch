@@ -86,6 +86,10 @@ const (
 	Unload SegmentKind = "unload"
 	Wait   SegmentKind = "wait"   // for example in a traffic jam
 	Repair SegmentKind = "repair" // broken down
+
+	Swap       SegmentKind = "swap"        // takes another trailer
+	Check      SegmentKind = "check"       // the police weighs the vehicle
+	UnloadRest SegmentKind = "unload_rest" // waits for the truck that takes what is too heavy
 )
 
 // Way says which road a vehicle is on during a segment.
@@ -117,6 +121,7 @@ type Segment struct {
 // Leg is one drive of a trip, from one stop to the next, and the work before
 // and after it. Breaks and rests come on top.
 type Leg struct {
+	Swap   time.Duration // to change the trailer, before everything else
 	Load   time.Duration
 	Drive  time.Duration
 	Unload time.Duration
@@ -194,6 +199,7 @@ func PlanTrip(r HoursRules, h DriverHours, legs ...Leg) ([]Segment, DriverHours)
 	for _, l := range legs {
 		p.toDrive += l.Drive
 	}
+	p.work(Swap, legs[0].Swap)
 	p.work(Load, legs[0].Load)
 	p.finish()
 	return p.segments, p.hours
@@ -251,6 +257,7 @@ func (p *planner) finish() {
 			return
 		}
 		p.leg, p.driven = p.leg+1, 0
+		p.work(Swap, p.legs[p.leg].Swap)
 		p.work(Load, p.legs[p.leg].Load)
 	}
 }
@@ -502,8 +509,9 @@ func (p *planner) leave(w Way, take, back time.Duration) {
 }
 
 // wait stands still for something on the road. A long time without work counts as
-// a break, and a very long one as a rest. A breakdown does not make the shift
-// longer: the driver can sleep until somebody comes, like in a rest of two parts.
+// a break, and a very long one as a rest. Waiting for another truck does not make
+// the shift longer: the driver can sleep until it comes, like in a rest of two
+// parts.
 func (p *planner) wait(h Hold, number int) {
 	p.at.Hold = number
 	p.add(h.Kind, h.For)
@@ -515,7 +523,7 @@ func (p *planner) wait(h Hold, number int) {
 	if h.For >= p.rules.Break {
 		p.hours.SinceBreak = 0
 	}
-	if h.Kind != Repair {
+	if h.Kind != Repair && h.Kind != UnloadRest {
 		p.hours.OnShift += h.For
 	}
 }

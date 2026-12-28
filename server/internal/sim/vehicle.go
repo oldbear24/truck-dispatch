@@ -27,7 +27,7 @@ type VehicleType struct {
 }
 
 var Truck = VehicleType{
-	ID: "truck", Cargoes: slices.Concat(Cargoes, SeasonalCargoes), Handling: time.Hour,
+	ID: "truck", Cargoes: slices.Concat(Cargoes, SpecialCargoes, SeasonalCargoes), Handling: time.Hour,
 	Fuel: 1, Tolls: 1, Upkeep: 1,
 	payPerKm: payPerKm, payPerLoad: payPerLoad, payStep: payStep, weightStep: 1,
 	openFor: [2]int{12, 48}, slack: [2]int{2, 12}, approach: ShortDrive,
@@ -54,13 +54,13 @@ func VehicleTypeByID(id string) VehicleType {
 
 // SmallCargoes are for the van. A place of any kind sends and gets some of them.
 var SmallCargoes = []Cargo{
-	{"small_parcels", 1.00, 0.10, 0.80, []PlaceKind{Warehouse, Rail, Town}},
-	{"flowers", 1.10, 0.05, 0.30, []PlaceKind{Market, Town}},
-	{"bread", 0.95, 0.10, 0.50, []PlaceKind{Market, Warehouse, Town}},
-	{"medicine", 1.15, 0.05, 0.40, []PlaceKind{Warehouse, Town}},
-	{"tools", 1.05, 0.10, 0.90, []PlaceKind{Industrial, Warehouse, Rail, Port}},
-	{"spare_parts", 1.10, 0.10, 1.00, []PlaceKind{Industrial, Port, Rail, Town}},
-	{"ship_supplies", 1.05, 0.20, 1.00, []PlaceKind{Port, Market, Industrial}},
+	{"small_parcels", 1.00, 0.10, 0.80, []PlaceKind{Warehouse, Rail, Town}, ""},
+	{"flowers", 1.10, 0.05, 0.30, []PlaceKind{Market, Town}, ""},
+	{"bread", 0.95, 0.10, 0.50, []PlaceKind{Market, Warehouse, Town}, ""},
+	{"medicine", 1.15, 0.05, 0.40, []PlaceKind{Warehouse, Town}, ""},
+	{"tools", 1.05, 0.10, 0.90, []PlaceKind{Industrial, Warehouse, Rail, Port}, ""},
+	{"spare_parts", 1.10, 0.10, 1.00, []PlaceKind{Industrial, Port, Rail, Town}, ""},
+	{"ship_supplies", 1.05, 0.20, 1.00, []PlaceKind{Port, Market, Industrial}, ""},
 }
 
 const (

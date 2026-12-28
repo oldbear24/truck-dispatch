@@ -178,7 +178,9 @@ func (g *Game) lanesFrom(ctx context.Context, q querier, city string) (l lanes, 
 		return l, err
 	}
 	date, _ := g.today()
-	l.goods = date.Season.Goods(l.from.Sends, seasonal(city))
+	sends, _ := sim.Split(l.from.Sends)
+	also, _ := sim.Split(seasonal(city))
+	l.goods = date.Season.Goods(sends, also)
 	rows, err := q.Query(ctx, `SELECT city_id, sends, needs, loads, pay FROM city_character WHERE city_id <> $1 ORDER BY city_id`, city)
 	if err != nil {
 		return l, err

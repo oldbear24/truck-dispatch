@@ -56,6 +56,7 @@ func TestDaysChangeAtMidnightOfTheGame(t *testing.T) {
 
 func TestSeasonsChangeWhatACitySends(t *testing.T) {
 	sends, seasonal := []string{"timber", "food", "parcels"}, []string{"plants", "salt"}
+	salt := CargoByID("salt").Pay
 	list := func(s Season) (got map[string]int) {
 		got = map[string]int{}
 		for _, g := range s.Goods(sends, seasonal) {
@@ -68,7 +69,7 @@ func TestSeasonsChangeWhatACitySends(t *testing.T) {
 		Spring: {"timber": 6, "food": 2, "parcels": 1, "plants": 3},
 		Summer: {"timber": 3, "food": 2, "parcels": 2},
 		Autumn: {"timber": 3, "food": 2, "parcels": 1},
-		Winter: {"timber": 3, "food": 2, "parcels": 2, "salt": 3},
+		Winter: {"timber": 3, "food": 4, "parcels": 2, "salt": 3},
 	} {
 		if got := list(s); !reflect.DeepEqual(got, want) {
 			t.Errorf("in %q: %v, want %v", s, got, want)
@@ -83,7 +84,7 @@ func TestSeasonsChangeWhatACitySends(t *testing.T) {
 	if got := Winter.Goods([]string{"salt"}, []string{"salt"}); len(got) != 1 {
 		t.Errorf("a city that always sends salt has it twice: %+v", got)
 	}
-	if CargoByID("salt").Pay != 1 {
+	if CargoByID("salt").Pay != salt {
 		t.Error("asking for the pay of a season must not change the cargo")
 	}
 }
@@ -91,7 +92,7 @@ func TestSeasonsChangeWhatACitySends(t *testing.T) {
 func TestEverySeasonalCargoHasASeason(t *testing.T) {
 	seen := map[string]int{}
 	for _, s := range Seasons {
-		if len(s.Wanted()) != 3 {
+		if normal, _ := Split(s.Wanted()); len(s.Wanted()) < 3 || len(s.Wanted()) > 4 || len(normal) < 2 {
 			t.Errorf("%s wants %v", s, s.Wanted())
 		}
 		for _, id := range s.Wanted() {

@@ -113,9 +113,11 @@ func describe(rng *rand.Rand, f Flavour, grade float64) Character {
 	}
 }
 
-// cargoPay is what the cargo from here pays on average. A city with cheap
-// cargo can be as good as any other, and so its flavour tells nothing.
+// cargoPay is what the cargo from here pays on average with a normal trailer. A
+// city with cheap cargo can be as good as any other, and so its flavour tells
+// nothing.
 func (f Flavour) cargoPay() float64 {
+	f.Sends, _ = Split(f.Sends)
 	sum, weights := 0.0, 0
 	for i, id := range f.Sends {
 		sum += CargoByID(id).Pay * float64(f.weight(i))

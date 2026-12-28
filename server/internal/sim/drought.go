@@ -58,8 +58,15 @@ func DroughtGoal(activeCompanies int) int {
 	return max(leastGoal, min(goalPerCompany*activeCompanies, mostGoal))
 }
 
-// AidGoods are what usually goes by ship.
-var AidGoods = []Good{{CargoByID("grain"), 3}, {CargoByID("containers"), 3}, {CargoByID("timber"), 2}, {CargoByID("paper"), 2}}
+// AidGoods are what usually goes by ship. In an emergency, everything goes on a
+// normal trailer, so that everybody can help.
+var AidGoods = []Good{{inBags("grain", 0.95), 3}, {inBags("containers", 1.10), 3}, {CargoByID("timber"), 2}, {CargoByID("paper"), 2}}
+
+func inBags(cargo string, pay float64) Cargo {
+	c := CargoByID(cargo)
+	c.Trailer, c.Pay = Curtain, pay
+	return c
+}
 
 // AidSender is who pays for loads that help in an event. They pay as much as
 // loads from an ordinary city, whatever the real city is like: whoever helps a

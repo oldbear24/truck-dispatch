@@ -88,10 +88,11 @@ func (m Model) Consumption(truck Rates) (litres, upkeep float64) {
 	return round(r.LitresPer100Km * m.Fuel), round(float64(r.UpkeepPerKm) * m.Upkeep)
 }
 
-// Crew is a vehicle with the person who drives it.
+// Crew is a vehicle with the person who drives it, and what is behind it.
 type Crew struct {
-	Model  Model
-	Driver Driver
+	Model   Model
+	Driver  Driver
+	Trailer Trailer // the zero value costs nothing, like a normal one
 }
 
 // CostOf returns what a trip costs with this vehicle and driver, from the rates
@@ -100,5 +101,5 @@ func (c Crew) CostOf(truck Rates, meters int64, segments []Segment) TripCosts {
 	r := c.Model.Type.Rates(truck)
 	r.WagePerHour = c.Driver.WagePerHour(truck.WagePerHour)
 	habits := c.Driver.habits()
-	return costOf(r, Factors{Fuel: c.Model.Fuel * habits.Fuel, Wages: habits.Wages, Upkeep: c.Model.Upkeep * habits.Upkeep}, meters, segments)
+	return costOf(r, Factors{Fuel: c.Model.Fuel * habits.Fuel * (1 + c.Trailer.ExtraFuel), Wages: habits.Wages, Upkeep: c.Model.Upkeep * habits.Upkeep}, meters, segments)
 }

@@ -58,17 +58,18 @@ func (c Clock) DayStart(day int) time.Time {
 func (c Clock) firstMidnight() time.Time { return c.Epoch.UTC().Truncate(gameDay) }
 
 // wanted is the cargo of which there is more in a season. Everybody may know it.
+// At least two of them go on a normal trailer, so that everybody notices the season.
 var wanted = map[Season][]string{
 	Spring: {"building_material", "plants", "timber"},
 	Summer: {"beverages", "cooled_food", "parcels"},
 	Autumn: {"grain", "potatoes", "furniture"},
-	Winter: {"salt", "heating_material", "parcels"},
+	Winter: {"salt", "heating_material", "parcels", "food"},
 }
 
 const (
 	wantedOften = 2    // times as often as in the rest of the year
 	wantedPay   = 1.08 // relative to the rest of the year
-	otherPay    = 0.99 // of all other cargo, so that no season is better than another
+	otherPay    = 1.00 // of all other cargo. Less than 1 would take something away from everybody who has only normal trailers.
 )
 
 // Wanted returns which cargo customers want more than usual.
@@ -83,7 +84,8 @@ type Good struct {
 // Goods returns what a city sends in a season: what it always sends, and those
 // of its seasonal cargoes that are wanted now. Nothing else about the city goes
 // in here, so what changes with the season tells nobody whether the city is good
-// or poor. Without a season, it is what the city usually sends.
+// or poor. Without a season, it is what the city usually sends. Normal and special
+// trailers have lists of their own, see Split.
 func (s Season) Goods(sends, seasonal []string) (goods []Good) {
 	for i, id := range sends {
 		g := Good{s.Price(CargoByID(id)), len(sends) - i}

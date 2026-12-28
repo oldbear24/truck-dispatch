@@ -87,42 +87,55 @@ type Cargo struct {
 	MinTonnes float64
 	MaxTonnes float64
 	Places    []PlaceKind // where it is loaded and unloaded
+	Trailer   TrailerKind // that it needs, empty for a van
 }
 
-// Cargoes are for big trucks, at any time of the year. Any of them can go to any
-// city, so every city needs a place for each. A port or railway terminal, an
-// industrial area and a warehouse district are enough.
+// Cargoes are for the normal trailer of a big truck, at any time of the year. Any
+// of them can go to any city, so every city needs a place for each. A port or
+// railway terminal, an industrial area and a warehouse district are enough.
 var Cargoes = []Cargo{
-	{"pallets", 1.00, 8, 24, []PlaceKind{Warehouse, Industrial}},
-	{"beverages", 0.95, 18, 24, []PlaceKind{Warehouse, Market, Industrial}},
-	{"paper", 0.95, 16, 24, []PlaceKind{Industrial, Warehouse, Port}},
-	{"furniture", 1.00, 5, 12, []PlaceKind{Warehouse}},
-	{"food", 1.05, 10, 22, []PlaceKind{Market, Warehouse}},
-	{"steel", 1.05, 20, 25, []PlaceKind{Industrial}},
-	{"car_parts", 1.12, 6, 18, []PlaceKind{Industrial, Warehouse}},
-	{"machinery", 1.20, 8, 24, []PlaceKind{Industrial, Port}},
-	{"parcels", 1.08, 4, 14, []PlaceKind{Warehouse}},
-	{"grain", 0.95, 22, 25, []PlaceKind{Port, Rail, Industrial}},
-	{"timber", 0.95, 18, 25, []PlaceKind{Industrial, Port, Rail}},
-	{"containers", 1.10, 10, 25, []PlaceKind{Port, Rail}},
+	{"pallets", 1.00, 8, 24, []PlaceKind{Warehouse, Industrial}, Curtain},
+	{"beverages", 0.95, 18, 24, []PlaceKind{Warehouse, Market, Industrial}, Curtain},
+	{"paper", 0.95, 16, 24, []PlaceKind{Industrial, Warehouse, Port}, Curtain},
+	{"furniture", 1.00, 5, 12, []PlaceKind{Warehouse}, Curtain},
+	{"food", 1.05, 10, 22, []PlaceKind{Market, Warehouse}, Curtain},
+	{"steel", 1.05, 20, 25, []PlaceKind{Industrial}, Curtain},
+	{"car_parts", 1.12, 6, 18, []PlaceKind{Industrial, Warehouse}, Curtain},
+	{"machinery", 1.20, 8, 24, []PlaceKind{Industrial, Port}, Curtain},
+	{"parcels", 1.08, 4, 14, []PlaceKind{Warehouse}, Curtain},
+	{"timber", 0.95, 18, 25, []PlaceKind{Industrial, Port, Rail}, Curtain},
+}
+
+// SpecialCargoes need a special trailer, at any time of the year. They pay more,
+// because there are not many of them, and the trailer costs money, too. No secret
+// need is ever one of these, or it would be worth nothing to most companies.
+var SpecialCargoes = []Cargo{
+	{"frozen_food", 1.60, 10, 22, []PlaceKind{Market, Warehouse}, Reefer},
+	{"dairy", 1.60, 12, 22, []PlaceKind{Market, Warehouse}, Reefer},
+	{"fish", 1.65, 6, 18, []PlaceKind{Port, Market, Warehouse}, Reefer},
+	{"grain", 1.50, 22, 25, []PlaceKind{Port, Rail, Industrial}, Tipper},
+	{"coal", 1.50, 22, 25, []PlaceKind{Industrial, Port, Rail}, Tipper},
+	{"sand", 1.45, 22, 25, []PlaceKind{Industrial, Port, Rail}, Tipper},
+	{"containers", 1.50, 10, 25, []PlaceKind{Port, Rail}, Container},
+	{"sea_goods", 1.50, 12, 25, []PlaceKind{Port, Rail}, Container},
 }
 
 // SeasonalCargoes are for big trucks, too, but there are only some in the season
 // in which they are wanted. No character ever needs one, or a city would be
 // poor in one season only.
 var SeasonalCargoes = []Cargo{
-	{"building_material", 0.95, 20, 25, []PlaceKind{Industrial, Port, Rail}},
-	{"plants", 1.05, 4, 14, []PlaceKind{Market, Warehouse}},
-	{"cooled_food", 1.00, 10, 20, []PlaceKind{Market, Warehouse}},
-	{"potatoes", 1.00, 20, 25, []PlaceKind{Market, Warehouse}},
-	{"salt", 1.00, 20, 25, []PlaceKind{Industrial, Port, Rail}},
-	{"heating_material", 1.00, 18, 25, []PlaceKind{Industrial, Port, Rail}},
+	{"building_material", 0.95, 20, 25, []PlaceKind{Industrial, Port, Rail}, Curtain},
+	{"plants", 1.05, 4, 14, []PlaceKind{Market, Warehouse}, Curtain},
+	{"cooled_food", 1.55, 10, 20, []PlaceKind{Market, Warehouse}, Reefer},
+	{"potatoes", 1.00, 20, 25, []PlaceKind{Market, Warehouse}, Curtain},
+	{"salt", 1.45, 20, 25, []PlaceKind{Industrial, Port, Rail}, Tipper},
+	{"heating_material", 1.45, 18, 25, []PlaceKind{Industrial, Port, Rail}, Tipper},
 }
 
 // CargoByID returns a cargo that exists, for any type of vehicle.
 func CargoByID(id string) Cargo {
 	is := func(c Cargo) bool { return c.ID == id }
-	for _, list := range [][]Cargo{Cargoes, SeasonalCargoes} {
+	for _, list := range [][]Cargo{Cargoes, SpecialCargoes, SeasonalCargoes} {
 		if i := slices.IndexFunc(list, is); i >= 0 {
 			return list[i]
 		}

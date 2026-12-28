@@ -2,6 +2,7 @@ package sim
 
 import (
 	"math/rand/v2"
+	"slices"
 	"testing"
 	"time"
 )
@@ -45,10 +46,11 @@ func TestOffersAreFairAndProfitable(t *testing.T) {
 	var income, costs Money
 	losses := 0
 	const n = 20_000
+	normal := slices.DeleteFunc(slices.Clone(Truck.Cargoes), func(c Cargo) bool { return c.Trailer != Curtain }) // the others are in trailer_test.go
 	for range n {
 		meters := int64(80_000 + rng.IntN(1_000_000))
 		work := Leg{Load: h, Drive: time.Duration(float64(meters) / 70_000 * float64(h)), Unload: h}
-		o := NewOffer(rng, EURules, Truck.Cargoes[rng.IntN(len(Truck.Cargoes))], 1, meters, work)
+		o := NewOffer(rng, EURules, normal[rng.IntN(len(normal))], 1, meters, work)
 		fromAfar, _ := PlanTrip(EURules, DriverHours{}, Leg{Drive: ShortDrive}, work) // stands at the other end of the city
 		segments, _ := PlanTrip(EURules, DriverHours{}, work)
 		for _, s := range [][]Segment{fromAfar, segments} {

@@ -39,7 +39,7 @@ func TestOutsideAnswer(t *testing.T) {
 	_, text, _ := p.anna.call("GET", "/api/outside", nil)
 	region := `"today":{"kind":"snow","temperature":-3,"snow":0.75,"snowfall":0.5,"rain":0,"fog":0},` +
 		`"forecast":[{"day":4,"season":"winter","kind":"frost","temperature":-6,"isSure":true},{"day":5,"season":"winter","kind":"rain","temperature":4,"isSure":false}]}`
-	want := fmt.Sprintf(`{"year":1,"season":"winter","day":3,"daysInSeason":28,"nextDayAt":%d,"nextSeasonAt":%d,"isChristmas":true,"wanted":["salt","heating_material","parcels"],"regions":[`+
+	want := fmt.Sprintf(`{"year":1,"season":"winter","day":3,"daysInSeason":28,"nextDayAt":%d,"nextSeasonAt":%d,"isChristmas":true,"wanted":["salt","heating_material","parcels","food"],"regions":[`+
 		`{"id":"coast","name":"Baltic and North Sea coast","cities":["bremen","hamburg","kiel","luebeck","rostock","stralsund","szczecin"],`+region+`,`+
 		`{"id":"plain","name":"North German Plain","cities":["berlin","braunschweig","cottbus","frankfurtoder","goettingen","hanover","magdeburg"],`+region+`,`+
 		`{"id":"saxony","name":"Saxony","cities":["chemnitz","dresden","leipzig"],`+region+`,`+

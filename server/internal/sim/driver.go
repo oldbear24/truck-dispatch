@@ -145,8 +145,8 @@ func pickTrait(rng *rand.Rand, suits func(Trait) bool) (Trait, bool) {
 // a part of it, and the rest is a matter of luck.
 func asks(traits []string, luck int) int {
 	const share = 0.6
-	usual := Crew{ModelByID("bozena"), Usual}.typical()
-	saved := usual.Total() - Crew{ModelByID("bozena"), Driver{100, traits}}.typical().Total()
+	usual := Crew{Model: ModelByID("bozena"), Driver: Usual}.typical()
+	saved := usual.Total() - Crew{Model: ModelByID("bozena"), Driver: Driver{100, traits}}.typical().Total()
 	wage := 100 + luck + int(math.Round(100*share*float64(saved)/float64(usual.Wages)))
 	return min(max(wage, lowestWage), highestWage)
 }

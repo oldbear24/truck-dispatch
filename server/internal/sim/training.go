@@ -7,7 +7,7 @@ import "time"
 // about it is real, only small and quick, so that a new player has delivered
 // something after about 3 real minutes.
 var (
-	Boxes = Cargo{"boxes", 1, 0.3, 0.3, []PlaceKind{Customer}}
+	Boxes = Cargo{"boxes", 1, 0.3, 0.3, []PlaceKind{Customer}, Curtain}
 
 	// TrainingLoad waits until the company has finished a trip. He has waited
 	// for so long that nobody can be late, either.
