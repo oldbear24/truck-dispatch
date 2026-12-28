@@ -2,6 +2,7 @@ import { type FocusEvent, type ReactNode, useEffect, useId, useRef, useState } f
 import type { City, Freight as Offer, Order, Truck, VehicleType } from '../api';
 import type { Address } from '../address';
 import { useCityName, useNames, usePlaceName } from '../cities';
+import { countryOf } from '../country';
 import { emptyGoals, endOf, nextLoads } from '../fleet';
 import { clock, kilometres, money, perKm, plural } from '../format';
 import { type Sorting, goodsText, payPerKm, sortFreight } from '../freight';
@@ -251,7 +252,7 @@ function Start({ fleet, vehicle, cities, notes, from, loads, pointed }: Pick<Pro
   const goal = ({ city: c, truck }: (typeof goals)[number]) => (
     <li key={c.id}>
       <Link to={{ panel: 'freight', isEmpty: true, city: c.id, from, vehicle, truck: truck.id }} data-choice={`city-${c.id}`}>
-        {c.name} <abbr title={c.country === 'CZ' ? 'Czechia' : 'Germany'}>{c.country === 'CZ' ? 'CZ' : 'D'}</abbr>
+        {c.name} <abbr title={countryOf(c.country).name}>{countryOf(c.country).sign}</abbr>
         {notes && <small>{shortNote(notes.get(c.id))}</small>}
       </Link>
     </li>

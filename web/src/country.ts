@@ -1,0 +1,9 @@
+/** The countries of the map, with the letters that cars from there carry. */
+const countries: Record<string, { sign: string; name: string }> = {
+  CZ: { sign: 'CZ', name: 'Czechia' },
+  DE: { sign: 'D', name: 'Germany' },
+  PL: { sign: 'PL', name: 'Poland' },
+};
+
+/** What to show for a country code of the server. A country from a later version keeps its code. */
+export const countryOf = (code: string) => countries[code] ?? { sign: code, name: code };
