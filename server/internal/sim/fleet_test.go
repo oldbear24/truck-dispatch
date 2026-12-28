@@ -57,6 +57,8 @@ type asset struct {
 
 type firm struct {
 	*market
+	points strategy // nil takes the best pay per km
+	seen   notes
 	cash   sim.Money
 	trucks []*asset
 	bought []time.Duration // when the second truck came, the third and so on
@@ -112,10 +114,16 @@ func (f *firm) best(city int) (offer, bool) {
 	if len(open) == 0 {
 		return offer{}, false
 	}
-	best := 0
+	points := f.points
+	if points == nil {
+		points = bestPay
+	} else {
+		f.seen.add(city, open)
+	}
+	best, most := 0, math.Inf(-1)
 	for i, o := range open {
-		if o.perKm > open[best].perKm {
-			best = i
+		if p := points(o, f.seen); p > most {
+			best, most = i, p
 		}
 	}
 	return f.take(city, best), true
@@ -284,6 +292,28 @@ func TestGrowth(t *testing.T) {
 			if two < alone+alone/10 && p.name != "seldom" || two < alone {
 				t.Errorf("%s: a second truck does not pay off", p.name)
 			}
+		}
+	}
+}
+
+// The plan wants ten trucks after about 6 real weeks for an average player. The
+// test only shows how long it takes: the company always has the next truck in
+// mind, never loses one and pays nothing for a yard, and the player looks after
+// all of them alone.
+func TestGrowthToTenTrucks(t *testing.T) {
+	const trucks = 10
+	leased, bought := wish{"regional", true}, wish{"bozena", false}
+	for _, tc := range []struct {
+		player
+		wish
+	}{{seldom, leased}, {average, leased}, {always, leased}, {average, bought}} {
+		firms := inFirms(tc.player, untilThen, slices.Repeat([]wish{tc.wish}, trucks-1)...)
+		day := func(n int) float64 { d, _ := middle(firms, realDays(n-2)); return d }
+		lowest := slices.MinFunc(firms, func(a, b *firm) int { return cmp.Compare(a.lowest, b.lowest) }).lowest / sim.Euro
+		t.Logf("%-8s player, %s, leased %-5v: 3 trucks after %4.1f real days, 5 after %4.1f, 7 after %4.1f and %d after %4.1f. The lowest balance was %d EUR",
+			tc.name, tc.model, tc.isLeased, day(3), day(5), day(7), trucks, day(trucks), lowest)
+		if math.IsInf(day(trucks), 1) {
+			t.Errorf("%s: most companies never get %d trucks", tc.name, trucks)
 		}
 	}
 }
