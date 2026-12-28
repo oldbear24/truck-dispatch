@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Freight, NextLoad, Trip, Truck } from './api';
-import { bestTruck, canTake, fitOf, isAtLoad, offersByCity, placeOf, rowsOf, trucksOnMap, usableOffers, visibleCities, whereabouts } from './fleet';
+import type { City, Freight, NextLoad, Trip, Truck } from './api';
+import { bestTruck, canTake, emptyGoals, fitOf, isAtLoad, offersByCity, placeOf, rowsOf, trucksOnMap, usableOffers, visibleCities, whereabouts } from './fleet';
 
 const offer = (id: number, from: string, to = 'kiel', expiresAt = 1000) => ({ id, from, to, expiresAt }) as Freight;
 const parked = (id: number, cityId: string) => ({ id, cityId, placeId: null, trip: null, next: null }) as unknown as Truck;
@@ -23,6 +23,21 @@ describe('the cities that a player can see', () => {
     expect(byCity.get('prague')!.map((f) => f.id)).toEqual([1]);
     expect(byCity.get('brno')).toEqual([]);
     expect(byCity.has('berlin')).toBe(false);
+  });
+});
+
+describe('the cities for an empty trip', () => {
+  const city = (id: string, lon: number, lat: number) => ({ id, lon, lat }) as City;
+  const cities = [city('berlin', 13.3, 52.4), city('brno', 16.6, 49.2), city('kiel', 10.1, 54.3), city('prague', 14.6, 50.1)];
+  const goals = (...fleet: Truck[]) => emptyGoals(cities, fleet).map(({ city, truck }) => `${city.id} ${truck.id}`);
+
+  it('come in the order of their distance, each with the nearest truck', () => {
+    expect(goals(parked(1, 'prague'))).toEqual(['brno 1', 'berlin 1', 'kiel 1']);
+    expect(goals(parked(1, 'prague'), parked(2, 'berlin'))).toEqual(['brno 1', 'berlin 1', 'prague 2', 'kiel 2']);
+  });
+
+  it('are none while everything is on the road', () => {
+    expect(goals()).toEqual([]);
   });
 });
 

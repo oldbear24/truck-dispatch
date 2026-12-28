@@ -1,4 +1,5 @@
-import type { Freight, Order, Truck, VehicleType } from './api';
+import type { City, Freight, Order, Truck, VehicleType } from './api';
+import { flat } from './drawing';
 import { isWithoutDriver } from './people/crew';
 
 /** The city where a truck stands, or where its trip ends. */
@@ -51,6 +52,19 @@ export function offersByCity(offers: Freight[], cities: Iterable<string>, now: n
 /** The loads that a vehicle of the player can take where it stands or arrives. The others in sight are for the wrong type. */
 export function usableOffers(byCity: ReadonlyMap<string, Freight[]>, fleet: Truck[]): Map<string, Freight[]> {
   return new Map([...byCity].map(([city, offers]) => [city, offers.filter((f) => fleet.some((t) => t.type === f.vehicle && cityOf(t) === city))]));
+}
+
+/** Where a parked truck can drive without a load, with the one that has the shortest way. The nearest city comes first, as the crow flies. */
+export function emptyGoals(cities: City[], fleet: Truck[]): { city: City; truck: Truck }[] {
+  const spots = new Map(cities.map((c) => [c.id, flat([c.lon, c.lat])]));
+  return cities.flatMap((city) => {
+    const goal = spots.get(city.id)!;
+    const ways = fleet.flatMap((truck) => {
+      const at = truck.cityId !== city.id && spots.get(truck.cityId ?? '');
+      return at ? [{ city, truck, far: Math.hypot(at.x - goal.x, at.y - goal.y) }] : [];
+    });
+    return ways.sort((a, b) => a.far - b.far).slice(0, 1);
+  }).sort((a, b) => a.far - b.far);
 }
 
 /** How a truck could carry out an order. */

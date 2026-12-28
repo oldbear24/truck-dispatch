@@ -50,21 +50,88 @@ export type Side = 'right' | 'left';
 /** Pixels: half of a sign with the space to its name, and about as wide as a letter and a number are. */
 const [beside, perLetter, perNumber] = [17, 7, 26];
 
+/** What the player sees from west to east, in degrees. */
+export interface Span { west: number; east: number }
+
+/** Something on the map with a name beside it. */
+interface Named {
+  id: string;
+  lon: number;
+  lat: number;
+  /** Of the name, in pixels. */
+  width: number;
+  /** The name is always there, and the others have to give way. It is this high. */
+  fixed?: { height: number };
+}
+
 /**
- * On which side of its sign the name of each place stands. Names that would cover
- * something are missing, until the player comes nearer. The first places in the
- * list matter most.
+ * On which side of its sign each name stands. Names that would cover something
+ * are missing, until the player comes nearer. The first ones in the list matter
+ * most. A sign has this size. With a view, no name is cut off at its left or
+ * right edge.
  */
-export function sidesOf(places: Place[], loads: ReadonlyMap<string, number>, zoom: number): Map<string, Side> {
+function sidesAt(list: Named[], zoom: number, size: number, view?: Span): Map<string, Side> {
   const scale = (512 * 2 ** zoom) / (2 * Math.PI);
-  const points = places.map((p) => flat([p.lon, p.lat]));
-  const free = 1000; // around everything, because the map does not end where the places do
+  const points = list.map((p) => flat([p.lon, p.lat]));
+  const free = 1000; // around everything, because the map does not end where the signs do
   const [left, top] = [Math.min(...points.map((p) => p.x)), Math.min(...points.map((p) => p.y))];
-  const spots = places.map(({ id, name }, i) => ({
-    id, x: (points[i]!.x - left) * scale + free, y: (points[i]!.y - top) * scale + free, width: name.length * perLetter + (loads.has(id) ? perNumber : 0),
-  }));
-  const names = spots.flatMap(({ id, x, y, width }): Label[] => [{ text: id, x: x + beside, y, width }, { text: id, x: x - beside - width, y, width }]);
-  const signs = spots.map(({ id, x, y }): Label => ({ text: id, x: x - 13, y, width: 26, height: 26 }));
-  const shown = labelsThatFit(names, { signs, road: [] }, { width: Infinity, height: Infinity });
-  return new Map(shown.map((l) => [l.text, l.x > spots.find((s) => s.id === l.text)!.x ? 'right' : 'left']));
+  const spots = list.map((n, i) => ({ ...n, x: (points[i]!.x - left) * scale + free, y: (points[i]!.y - top) * scale + free }));
+  const apart = size / 2 + 4;
+  const [west, east] = view ? [view.west, view.east].map((lon) => (flat([lon, 0]).x - left) * scale + free) as [number, number] : [-Infinity, Infinity];
+  const isCut = (l: Label) => l.x < west || l.x + l.width > east;
+  const dots = spots.map(({ id, x, y }): Label => ({ text: id, x: x - size / 2, y, width: size, height: size }));
+  const sides = new Map<string, Side>();
+  // The large ones go where they hide less.
+  const large = spots.flatMap(({ id, x, y, width, fixed }): Label[] => {
+    if (!fixed) return [];
+    const [right, back] = [x - size / 2, x + size / 2 - (size + width)].map((from): Label => ({ text: id, x: from, y, width: size + width, height: fixed.height })) as [Label, Label];
+    const hidden = (l: Label) => (isCut(l) ? 100 : 0) + dots.filter((d) => d.text !== id && d.x < l.x + l.width && l.x < d.x + size && Math.abs(d.y - y) < (fixed.height + size) / 2).length;
+    const isBack = hidden(back) < hidden(right);
+    sides.set(id, isBack ? 'left' : 'right');
+    return [isBack ? back : right];
+  });
+  const names = spots.filter((s) => !s.fixed).flatMap(({ id, x, y, width }): Label[] => [{ text: id, x: x + apart, y, width }, { text: id, x: x - apart - width, y, width }]).filter((l) => !isCut(l));
+  const shown = labelsThatFit(names, { signs: [...large, ...dots], road: [] }, { width: Infinity, height: Infinity });
+  for (const l of shown) sides.set(l.text, l.x > spots.find((s) => s.id === l.text)!.x ? 'right' : 'left');
+  return sides;
+}
+
+/** The names of the places in a city. */
+export const sidesOf = (places: Place[], loads: ReadonlyMap<string, number>, zoom: number) =>
+  sidesAt(places.map(({ id, name, lon, lat }) => ({ id, lon, lat, width: name.length * perLetter + (loads.has(id) ? perNumber : 0) })), zoom, 2 * (beside - 4));
+
+/** What decides about the name of a city: one with a mark comes first, and the goal of a road has a large sign. */
+export interface CityName extends Pick<City, 'id' | 'name' | 'lon' | 'lat'> { isGoal: boolean; isStart: boolean; isMarked: boolean; hasNumber: boolean }
+
+const matters = (c: CityName) => (c.isGoal ? 3 : c.isStart ? 2 : c.isMarked ? 1 : 0);
+
+/** The names of cities. That of a goal is always there, because it is what the player looks for, and so are those with loads for the own vehicles. */
+export function citySides(cities: CityName[], zoom: number, view?: Span): Map<string, Side> {
+  const sides = sidesAt(cities.toSorted((a, b) => matters(b) - matters(a)).map(({ id, name, lon, lat, isGoal, hasNumber }) => ({
+    id, lon, lat, width: isGoal ? name.length * 10 + 28 + (hasNumber ? 70 : 0) : name.length * 7.5 + (hasNumber ? perNumber : 0), ...(isGoal && { fixed: { height: 36 } }),
+  })), zoom, 14, view);
+  for (const c of cities) if (c.hasNumber && !c.isGoal && !sides.has(c.id)) sides.set(c.id, 'right');
+  return sides;
+}
+
+/** The zoom and the edges of the map in small steps, so that names do not jump all the time while it moves. */
+export function useView(map: MapLibre): { zoom: number; view: Span } {
+  const [now, setNow] = useState(() => viewOf(map));
+  useEffect(() => {
+    const look = () => setNow((old) => {
+      const next = viewOf(map);
+      return next.zoom === old.zoom && next.view.west === old.view.west && next.view.east === old.view.east ? old : next;
+    });
+    map.on('move', look);
+    look();
+    return () => { map.off('move', look); };
+  }, [map]);
+  return now;
+}
+
+function viewOf(map: MapLibre): { zoom: number; view: Span } {
+  const bounds = map.getBounds();
+  const zoom = Math.floor(map.getZoom() * 4) / 4;
+  const step = 8 / 2 ** zoom; // about 11 pixels
+  return { zoom, view: { west: Math.ceil(bounds.getWest() / step) * step, east: Math.floor(bounds.getEast() / step) * step } };
 }

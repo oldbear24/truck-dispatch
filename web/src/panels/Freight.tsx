@@ -2,7 +2,7 @@ import { type FocusEvent, type ReactNode, useEffect, useId, useRef, useState } f
 import type { City, Freight as Offer, Order, Truck, VehicleType } from '../api';
 import type { Address } from '../address';
 import { useCityName, useNames, usePlaceName } from '../cities';
-import { cityOf, placeOf } from '../fleet';
+import { cityOf, emptyGoals, placeOf } from '../fleet';
 import { clock, kilometres, money, perKm, plural } from '../format';
 import { type Sorting, goodsText, payPerKm, sortFreight } from '../freight';
 import type { Market } from '../hooks/useMarket';
@@ -232,11 +232,22 @@ export function CityLoads({ city, vehicle, title, market, held, sorting, notes, 
   );
 }
 
+/** So many cities are shown at once. An empty trip costs money, so nobody wants to go far. */
+const nearest = 8;
+
 /** Beside the list, before the player has chosen a load: where the vehicles of one type are, and the trips without a load. */
 function Start({ fleet, vehicle, cities, notes, from, loads, pointed }: Pick<Props, 'fleet' | 'cities' | 'notes'> & { vehicle: VehicleType; from?: string; loads: Offer[]; pointed: Look | null }) {
   const names = useNames();
   const parked = fleet.filter((t) => t.cityId);
-  const goals = cities.filter((c) => parked.some((t) => t.cityId !== c.id));
+  const goals = emptyGoals(cities, parked);
+  const goal = ({ city: c, truck }: (typeof goals)[number]) => (
+    <li key={c.id}>
+      <Link to={{ panel: 'freight', isEmpty: true, city: c.id, from, vehicle, truck: truck.id }} data-choice={`city-${c.id}`}>
+        {c.name} <abbr title={c.country === 'CZ' ? 'Czechia' : 'Germany'}>{c.country === 'CZ' ? 'CZ' : 'D'}</abbr>
+        {notes && <small>{shortNote(notes.get(c.id))}</small>}
+      </Link>
+    </li>
+  );
   return (
     <div className="scroll plan">
       <section className="plan-head for-loads">
@@ -249,17 +260,16 @@ function Start({ fleet, vehicle, cities, notes, from, loads, pointed }: Pick<Pro
       {goals.length > 0 ? (
         <section className="plan-facts to-cities">
           <h2>Drive empty to another city</h2>
-          <p className="hint">You pay for this trip yourself, and you see the freight as soon as the {vehicle} is on its way. The notes are from earlier visits.</p>
+          <p className="hint">You pay for this trip yourself, and you see the freight as soon as the {vehicle} is on its way. The nearest cities come first, and the notes are from earlier visits.</p>
           <ul className="places">
-            {goals.map((c) => (
-              <li key={c.id}>
-                <Link to={{ panel: 'freight', isEmpty: true, city: c.id, from, vehicle, truck: parked.find((t) => t.cityId !== c.id)!.id }} data-choice={`city-${c.id}`}>
-                  {c.name} <abbr title={c.country === 'CZ' ? 'Czechia' : 'Germany'}>{c.country === 'CZ' ? 'CZ' : 'D'}</abbr>
-                  {notes && <small>{shortNote(notes.get(c.id))}</small>}
-                </Link>
-              </li>
-            ))}
+            {goals.slice(0, nearest).map(goal)}
           </ul>
+          {goals.length > nearest && (
+            <details>
+              <summary>{plural(goals.length - nearest, 'city', 'cities')} further away</summary>
+              <ul className="places">{goals.slice(nearest).map(goal)}</ul>
+            </details>
+          )}
         </section>
       ) : <p className="plan-facts hint">Empty trips start from a city, so they have to wait until a {vehicle} arrives.</p>}
       {loads.length > 0 && <div className="plan-side for-loads"><LoadsMap from={loads[0]!.from} loads={loads.filter((f) => f.from === (pointed?.from ?? loads[0]!.from))} pointed={pointed} /></div>}
