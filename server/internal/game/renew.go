@@ -33,7 +33,7 @@ type growth struct {
 // growths are all of them in their order. The level of a map is how many it has.
 // A released one never changes, because the levels are stored with the roads.
 var growths = []growth{
-	{[2]string{"wroclaw-klecina", "wroclaw-zakrzow"}, []routing.LonLat{ // western Poland
+	{[2]string{"wroclaw-klecina", "wroclaw-muchobor"}, []routing.LonLat{ // western Poland
 		{Lon: 14.23, Lat: 53.93}, {Lon: 14.44, Lat: 53.27}, {Lon: 14.35, Lat: 53.05}, {Lon: 14.15, Lat: 52.96}, {Lon: 14.12, Lat: 52.84}, {Lon: 14.38, Lat: 52.73},
 		{Lon: 14.63, Lat: 52.50}, {Lon: 14.53, Lat: 52.40}, {Lon: 14.74, Lat: 52.07}, {Lon: 14.59, Lat: 51.84}, {Lon: 14.74, Lat: 51.53}, {Lon: 14.95, Lat: 51.47},
 		{Lon: 15.04, Lat: 51.26}, {Lon: 14.82, Lat: 50.86}, {Lon: 14.99, Lat: 50.87}, {Lon: 14.98, Lat: 51.00}, {Lon: 15.17, Lat: 51.02}, {Lon: 15.37, Lat: 50.78},
@@ -52,6 +52,10 @@ const (
 	// worthIt is how much shorter a road has to be, in percent. The data of the map
 	// also change a little all the time.
 	worthIt = 1
+	// metresPerMinute is how much shorter it has to be for each minute that it
+	// takes longer. The route planner avoids tolls, so it would save six kilometres
+	// between Dresden and Ostrava and lose ten minutes.
+	metresPerMinute = 1_000
 
 	// askMapAgain is the pause before another look at a route planner that has an
 	// older map. A server can start before the new one.
@@ -128,6 +132,7 @@ type oldRoad struct {
 	id     int64
 	way    way
 	meters int64
+	drive  time.Duration
 	level  int
 	saving float64 // metres, at most
 }
@@ -177,13 +182,15 @@ func (g *Game) oldRoads(ctx context.Context, level int) (list []oldRoad, err err
 	for _, c := range roadClass {
 		classes = append(classes, c)
 	}
-	rows, err := g.db.Query(ctx, `SELECT id, from_place, to_place, vehicle_class, meters, map_level FROM route_cache
+	rows, err := g.db.Query(ctx, `SELECT id, from_place, to_place, vehicle_class, meters, drive_ms, map_level FROM route_cache
 		WHERE NOT is_replaced AND from_place IS NOT NULL AND map_level < $1 AND vehicle_class = ANY ($2) ORDER BY id`, level, classes)
 	if err != nil {
 		return nil, err
 	}
 	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (r oldRoad, err error) {
-		err = row.Scan(&r.id, &r.way.from, &r.way.to, &r.way.class, &r.meters, &r.level)
+		var drive int64
+		err = row.Scan(&r.id, &r.way.from, &r.way.to, &r.way.class, &r.meters, &drive, &r.level)
+		r.drive = ms(drive)
 		return r, err
 	})
 	if err != nil {
@@ -213,7 +220,11 @@ func (g *Game) oldRoads(ctx context.Context, level int) (list []oldRoad, err err
 // longest is how long a road may be that replaces this one.
 func (r oldRoad) longest() float64 { return float64(r.meters) * (100 - worthIt) / 100 }
 
-// renew asks for one road, and stores it if it is shorter.
+func (r oldRoad) isWorse(than routing.Route) bool {
+	return float64(than.Meters) <= r.longest() && float64(r.meters-than.Meters) >= (than.Drive-r.drive).Minutes()*metresPerMinute
+}
+
+// renew asks for one road, and stores it if it is better.
 func (g *Game) renew(ctx context.Context, r oldRoad, level int) (isShorter bool, err error) {
 	a, _ := g.atlas.place(r.way.from)
 	b, _ := g.atlas.place(r.way.to)
@@ -221,7 +232,7 @@ func (g *Game) renew(ctx context.Context, r oldRoad, level int) (isShorter bool,
 	if err != nil && !errors.Is(err, routing.ErrNoRoute) {
 		return false, err
 	}
-	if err != nil || float64(found.Meters) > r.longest() {
+	if err != nil || !r.isWorse(found) {
 		_, err = g.db.Exec(ctx, `UPDATE route_cache SET map_level = $2 WHERE id = $1`, r.id, level)
 		return false, err
 	}

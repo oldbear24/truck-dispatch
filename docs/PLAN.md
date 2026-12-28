@@ -314,8 +314,7 @@ A yard can grow by buying the land next to it, if it is free. A company can own 
 - **When a world is full:** a city replaces its last load at once, so everybody always earns a living, also with 150
   companies. But in a crowd, everybody takes what is left, and thinking pays less: about 27% more for one company alone in
   31 cities, 15% with 30 trucks in the world, 5% with 90 and nothing with 226. So a world has room for about 1 to 2 trucks
-  per city. Before that many play, cities should have more offers when more
-  trucks are active.
+  per city. Before that many play, cities should have more offers when more trucks are active.
 - **A city's market is visible only to companies with a truck there, on its way there or with a next load that ends
   there**, later also with a yard, a driver's tip or a regular customer. The server does not send other offers at all, so nobody can read them in the
   browser. Today `/api/market` still sends everything, and the list for empty trips shows it.
@@ -732,10 +731,10 @@ with job interviews, decoration in 3D, first goals, the season as a film, the re
 **In v0.10.0 also:** real places to stop with detours, trouble on the road, breakdowns, and messages of drivers.
 
 **Ready for the next release, on branch `poland`:** western Poland with Szczecin, Zielona Góra, Wrocław, Opole and
-Katowice, and Liberec and Frankfurt (Oder), 31 cities in all. Real stops there, too. An existing world learns the roads to
-the new cities by itself, and then asks again for old roads that can be shorter through Poland. A shorter road is a new
-row, and only new offers, trips and bookings use it. It needs the map images `central-europe-3` and the new Compose file.
-The texts for the news are in `docs/STORY.md`.
+Katowice, and Liberec and Frankfurt (Oder), 31 cities in all. Real stops there, too. An existing world learns the roads
+to the new cities by itself, and then asks again for old roads that can be shorter through Poland: 3,400 of 7,100, of
+which about 370 get better. A better road is a new row, and only new offers, trips and bookings use it. It needs the map
+images `central-europe-3` and the new Compose file. The texts for the news are in `docs/STORY.md`.
 
 **Ready, but not connected yet:**
 

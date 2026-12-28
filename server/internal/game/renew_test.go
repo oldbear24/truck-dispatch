@@ -431,6 +431,16 @@ func TestOnlySomeRoadsCanBeShorter(t *testing.T) {
 	if km := asTheCrowFlies(routing.LonLat{Lon: 14.42, Lat: 50.09}, routing.LonLat{Lon: 9.99, Lat: 53.55}) / 1000; math.Abs(km-493) > 5 {
 		t.Errorf("from Prague to Hamburg it is %.0f km", km)
 	}
+	old := oldRoad{meters: 400_000, drive: 5 * time.Hour}
+	for _, tc := range []struct {
+		km   int64
+		more time.Duration
+		want bool
+	}{{390, 0, true}, {397, 0, false}, {390, -time.Hour, true}, {410, -time.Hour, false}, {390, 9 * time.Minute, true}, {390, 11 * time.Minute, false}, {280, time.Hour, true}} {
+		if got := old.isWorse(routing.Route{Meters: tc.km * 1000, Drive: old.drive + tc.more}); got != tc.want {
+			t.Errorf("a road of %d km that takes %v longer: better %v, want %v", tc.km, tc.more, got, tc.want)
+		}
+	}
 	if !slices.IsSortedFunc(w.wantedAgain(), func(a, b oldRoad) int { return int(b.saving - a.saving) }) {
 		t.Error("the largest savings must come first")
 	}
