@@ -1,6 +1,7 @@
 import type { Group } from 'three';
-import type { VehicleId } from '../../garage/catalogue/vehicles';
-import { trucks, yard } from '../plan';
+import { modelOf, type Vehicle, type VehicleId } from '../../garage/catalogue/vehicles';
+import { yard } from '../plan';
+import { sizeOf } from '../vehicle';
 import { Builder, type Vec } from './kit';
 import { matt } from './props';
 
@@ -22,7 +23,7 @@ function string(b: Builder, from: Vec, to: Vec, sag: number, start = 0, size = 0
   }
 }
 
-/** Lights along the wall and the kennel, and a tree in the empty corner of the yard. */
+/** Lights along the wall and the kennel, and a tree at the wall. */
 export function addChristmas(b: Builder): void {
   const { half, gate } = yard;
   const [x, z] = [half.x - 0.3, half.z - 0.3];
@@ -36,7 +37,7 @@ export function addChristmas(b: Builder): void {
     }
   });
   string(b, [gate.from, 3.3, z], [gate.to, 3.3, z], -1.7, 3); // an arch over the gate, high enough for trucks
-  addTree(b, [19.4, 0, -12.6]);
+  addTree(b, [yard.tree.x, 0, yard.tree.z]);
 }
 
 function addTree(b: Builder, [x, y, z]: Vec): void {
@@ -59,12 +60,21 @@ function addTree(b: Builder, [x, y, z]: Vec): void {
   b.lightOnGround([x, z], [9, 9], '#ffc879', 0.4);
 }
 
-/** Lights around the roof of a vehicle. They also shine while it is parked. */
-export function createFairyLights(model: VehicleId): Group {
+/** The front of each truck below its windscreen. */
+const noses: Partial<Record<VehicleId, number>> = { bozena: 4.48, regional: 4.8, longhaul: 4.85, heavy: 5.17 };
+
+/** Lights around the roof of a vehicle or a trailer, and below the windows of a truck. They also shine while it is parked. */
+export function createFairyLights(vehicle: Vehicle): Group {
   const b = new Builder();
-  if (trucks.has(model)) {
-    for (const side of [1.32, -1.32]) string(b, [-5.95, 3.66, side], [3.2, 3.66, side], 0, side > 0 ? 0 : 2);
-    string(b, [-6.14, 3.72, -1.2], [-6.14, 3.72, 1.2], 0, 1);
+  const { model } = vehicle;
+  const { y: high, z: wide } = sizeOf({ vehicle, trailer: null });
+  const nose = noses[model];
+  if (nose) {
+    for (const side of [1.3, -1.3]) string(b, [nose - 2.2, 1.8, side], [nose - 0.5, 1.8, side], 0, side > 0 ? 0 : 2);
+    string(b, [nose, 1.8, -0.95], [nose, 1.8, 0.95], 0, 1);
+  } else if (modelOf(model).kind === 'trailer') {
+    for (const side of [wide + 0.02, -wide - 0.02]) string(b, [-7.35, high - 0.26, side], [1.8, high - 0.26, side], 0, side > 0 ? 0 : 2);
+    string(b, [-7.54, high - 0.2, -1.2], [-7.54, high - 0.2, 1.2], 0, 1);
   } else {
     const [y, z, back, front] = model === 'flea' ? [1.9, 0.76, -1.95, 1.2] : [2.4, 0.9, -2.5, 0.7];
     for (const side of [z, -z]) string(b, [back, y, side], [front, y, side], 0, side > 0 ? 0 : 2, 0.12);

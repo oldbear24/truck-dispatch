@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { dogText, homeText, park, waiting, waitingText } from './places';
 import { parking } from './plan';
-import type { YardVehicle } from './vehicle';
+import { type Parked, withTrailers, type YardVehicle } from './vehicle';
 
 /** Trucks 1 to n with ids 11 and up, of which some are at home. */
 const fleet = (count: number, ...home: number[]): YardVehicle[] =>
   Array.from({ length: count }, (_, i) => ({ id: 11 + i, number: i + 1, isHome: home.includes(i + 1) }));
 const van = (number: number, isHome = true): YardVehicle => ({ id: 50 + number, number, isHome, kind: 'van' });
+/** Trailers 1 to n, which stand there alone. */
+const alone = (count: number) => withTrailers([], Array.from({ length: count }, (_, i) => ({ id: 11 + i, number: i + 1, vehicle: { model: 'curtain' as const } })));
 const none = new Map<number, number>();
 
 describe('parking', () => {
@@ -47,10 +49,20 @@ describe('parking', () => {
     expect(waiting(all, full, 'van')).toBe(1);
     expect(park(none, [van(2)]).size).toBe(1); // free truck places do not matter
   });
+
+  it('puts trailers in their own places, and counts the others', () => {
+    const all = [...fleet(6, 1, 2, 3, 4, 5, 6), van(7), ...alone(5)];
+    const full = park(none, all);
+    for (const { id, kind = 'truck' } of all) if (full.has(id)) expect(parking[full.get(id)!]!.kind).toBe(kind);
+    expect(full.size).toBe(4 + 1 + 4);
+    expect(waiting(all, full, 'trailer')).toBe(1);
+    expect(waitingText(1, 'trailer')).toBe('+1 trailer');
+    expect(park(full, alone(5).slice(1)).size).toBe(4); // one is gone, so the last one gets its place
+  });
 });
 
 describe('in words', () => {
-  const say = (vehicles: YardVehicle[]) => homeText(vehicles, park(none, vehicles));
+  const say = (vehicles: Parked[]) => homeText(vehicles, park(none, vehicles));
 
   it('says which vehicles are at home', () => {
     expect(say(fleet(3, 1, 2, 3))).toBe('Trucks 1, 2 and 3 are in your yard.');
@@ -68,6 +80,11 @@ describe('in words', () => {
   it('does not forget those without a place', () => {
     expect(say([...fleet(6, 1, 2, 3, 4, 5, 6), van(7), van(8), van(9)]))
       .toBe('Trucks 1, 2, 3 and 4 and Vans 7 and 8 are in your yard. There is no room for 2 more trucks and 1 more van.');
+  });
+
+  it('names the trailers that stand alone', () => {
+    expect(say([...fleet(2, 1, 2), ...alone(1)])).toBe('Trucks 1 and 2 and Trailer 1 are in your yard.');
+    expect(say([...fleet(2), ...alone(6)])).toBe('Trailers 1, 2, 3 and 4 are in your yard. There is no room for 2 more trailers.');
   });
 
   it('says where the dog is', () => {

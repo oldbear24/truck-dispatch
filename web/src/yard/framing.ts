@@ -25,7 +25,8 @@ export interface Turn { around: number; above: number }
 export const lens = 32;
 /** The point that the camera looks at. */
 export const target: Vec = [0, 1.5, 2.5];
-const limit = { around: 24, down: -7, up: 14 };
+/** The top of the trailers at the wall stays on the screen, however far the view is turned. */
+const limit = { around: 24, down: -7, up: 8 };
 const [nearest, farthest] = [38, 320];
 
 const { half } = yard;
@@ -85,19 +86,25 @@ export function frameFor(size: Size, free: Free): Frame {
   return frame;
 }
 
+/** Higher for places that are closer to the camera. What stands there hides the others, so it also gets the click. */
+export function nearness(frame: Frame, { x, z }: Place): number {
+  const [cx, , cz] = cameraAt(frame);
+  return Math.max(0, Math.round(900 - Math.hypot(cx - x, cz - z)));
+}
+
 export interface Outline { outline: Spot[]; name: Spot }
 
 /** The outline of a parked vehicle on the screen, and the point above it for its name. */
 export function vehicleOutline(frame: Frame, size: Size, { kind, x, z, turn }: Place & { kind: Kind }, measures: Measures = sizes[kind]): Outline {
   const [cos, sin] = [Math.cos(radians(turn)), Math.sin(radians(turn))];
-  const { x: long, y: high, z: wide } = measures;
+  const { x: long, y: high, z: wide, ahead = 0 } = measures;
   const spots = [-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [0, high].map((y) => {
-    const [along, across] = [a * long, b * wide];
+    const [along, across] = [ahead + a * long, b * wide];
     return project(frame, size, [x + along * cos + across * sin, y, z - along * sin + across * cos]);
   })));
   // Vans are short, so their names would cover each other on a small screen.
   const aside = kind === 'van' ? Math.sign(x - rows.van.x) * 0.8 : 0;
-  return { outline: around(spots), name: project(frame, size, [x + aside, high, z]) };
+  return { outline: around(spots), name: project(frame, size, [x + aside + ahead * cos, high, z - ahead * sin]) };
 }
 
 /** A square around the dog in his bed. It is large enough for a finger, also when he is small on the screen. */
@@ -107,8 +114,9 @@ export function dogOutline(frame: Frame, size: Size, { x, z }: Place): Outline {
   return { outline: [[cx - half, cy - half], [cx + half, cy - half], [cx + half, cy + half], [cx - half, cy + half]], name: [cx, cy - half] };
 }
 
-/** Where the sign is that counts the vehicles without a place: on the pavement in front of their row. */
-export const signSpot = (frame: Frame, size: Size, kind: Kind): Spot => project(frame, size, [rows[kind].x - 1, 0, yard.half.z + 1.6]);
+/** Where the sign is that counts those without a place: on the pavement in front of their row, or in the yard where it hides no trailer. */
+export const signSpot = (frame: Frame, size: Size, kind: Kind): Spot =>
+  project(frame, size, kind === 'trailer' ? [4, 0, -4] : [rows[kind].x - 1, 0, yard.half.z + 1.6]);
 
 /** The smallest outline without dents around some points. */
 function around(spots: Spot[]): Spot[] {

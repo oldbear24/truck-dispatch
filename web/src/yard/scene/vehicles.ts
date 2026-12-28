@@ -2,11 +2,11 @@ import { Group, type Mesh } from 'three';
 import { createFairyLights } from '../models/christmas';
 import { freeShapes } from '../models/kit';
 import { parked, solid } from '../models/materials';
-import { createVehicle, freeVehicle } from '../models/vehicle';
+import { aheadOf, createPart, freeVehicle, type Part, partsOf } from '../models/vehicle';
 import { type Places, samePlaces } from '../places';
-import { type Measures, parking, sizeOf } from '../plan';
+import { parking } from '../plan';
 import type { Model, Models } from '../vehicle';
-import { comingHome, leavingHome, type PartPlace, secondsIn, secondsOut } from './drive';
+import { comingHome, leavingHome, moverAt, type PartPlace, secondsIn, secondsOut } from './drive';
 
 interface Move { id: number; place: number; way: 'in' | 'out' }
 
@@ -16,23 +16,26 @@ export function movesBetween(before: Places, after: Places): Move[] {
   return [...changed(before, after, 'out'), ...changed(after, before, 'in')];
 }
 
-/** Vehicles with the same key look the same and share their shapes. */
-const keyOf = ({ vehicle }: Model) => JSON.stringify(vehicle);
+/** Parts with the same key look the same and share their shapes. */
+const keyOf = (part: Part) => JSON.stringify(part);
+const keysOf = (model: Model) => partsOf(model).map(keyOf);
+const isSame = (a: Model, b: Model) => keysOf(a).join() === keysOf(b).join();
+const isTrailer = ({ place }: Move) => parking[place]!.kind === 'trailer';
 
-interface Shown { key: string; parts: Group[] }
+interface Shown { model: Model; parts: Group[] }
 
-/** The vehicles of the player. One at a time drives in or out, and the others wait. */
+/** The vehicles of the player. One at a time drives in or out, and the others wait. Trailers that stand alone come and go at once. */
 export class Vehicles {
   readonly group = new Group();
-  private shapes = new Map<string, Group[]>();
+  private shapes = new Map<string, Group>();
   private shown = new Map<number, Shown>();
   private models: Models = new Map();
   /** Where the vehicles stand when all of them have arrived. */
   private places: Places = new Map();
   private moves: Move[] = [];
   private seconds = 0;
-  /** One string of lights for each size of vehicle, which all of them share. */
-  private fairyLights = new Map<Measures, Group>();
+  /** One string of lights for each kind of vehicle, which all of them share. */
+  private fairyLights = new Map<string, Group>();
   private isChristmas = false;
 
   constructor(private onParked: (places: Places) => void) {}
@@ -48,24 +51,27 @@ export class Vehicles {
 
   /** Builds the shapes for a vehicle before they are needed, because that takes some milliseconds. */
   prepare(model: Model): void {
-    const key = keyOf(model);
-    if (!this.shapes.has(key)) this.shapes.set(key, createVehicle(model.vehicle));
+    for (const part of partsOf(model)) if (!this.shapes.has(keyOf(part))) this.shapes.set(keyOf(part), createPart(part));
   }
 
   /** Hangs lights on all vehicles, or takes them down. Returns false when they are already as they should be. */
   setChristmas(isChristmas: boolean): boolean {
     if (isChristmas === this.isChristmas) return false;
     this.isChristmas = isChristmas;
-    for (const [id, { parts }] of [...this.shown]) this.repaint(id, parts);
+    for (const [id, { model }] of [...this.shown]) this.repaint(id, model);
     if (!isChristmas) this.freeFairyLights();
     return true;
   }
 
-  private lightsFor({ vehicle }: Model): Group | undefined {
+  /** The lights for the last part of a vehicle. */
+  private lightsFor(model: Model): Group | undefined {
     if (!this.isChristmas) return;
-    const size = sizeOf(vehicle.model);
-    if (!this.fairyLights.has(size)) this.fairyLights.set(size, createFairyLights(vehicle.model));
-    return this.fairyLights.get(size)!.clone();
+    const part = partsOf(model).at(-1)!;
+    const key = [part.vehicle.model, part.vehicle.cargo].join();
+    if (!this.fairyLights.has(key)) this.fairyLights.set(key, createFairyLights(part.vehicle));
+    const lights = this.fairyLights.get(key)!.clone();
+    lights.position.x = aheadOf(part);
+    return lights;
   }
 
   private freeFairyLights(): void {
@@ -76,11 +82,18 @@ export class Vehicles {
   /** Returns false when nothing has changed. */
   setPlaces(places: Places, models: Models, mayDrive: boolean): boolean {
     this.models = models;
-    const repainted = [...this.shown].filter(([id, { key }]) => models.has(id) && keyOf(models.get(id)!) !== key);
-    for (const [id, { parts }] of repainted) this.repaint(id, parts);
+    // Who is on the way out keeps the look and the trailer that it left with.
+    const isLeaving = (id: number) => !places.has(id) && this.moves.some((m) => m.id === id);
+    const repainted = [...this.shown].filter(([id, { model }]) => models.has(id) && !isLeaving(id) && !isSame(models.get(id)!, model));
+    for (const [id] of repainted) this.repaint(id, models.get(id)!);
     if (samePlaces(places, this.places)) return repainted.length > 0;
-    const next = movesBetween(this.places, places);
+    const all = movesBetween(this.places, places);
+    const next = all.filter((move) => !isTrailer(move));
     this.places = places;
+    for (const { id, place, way } of all.filter(isTrailer)) {
+      if (way === 'in') this.park(id, place);
+      else this.remove(id);
+    }
     // Nobody waits for a long line of vehicles, or for one that turns around in the gate.
     const isSimple = this.moves.length + next.length <= 2 && !next.some(({ id }) => this.moves.some((m) => m.id === id));
     if (mayDrive && isSimple) this.moves.push(...next);
@@ -103,12 +116,8 @@ export class Vehicles {
     const [move] = this.moves;
     if (!move) return;
     this.seconds += seconds;
-    const { kind } = parking[move.place]!;
-    const poses = (move.way === 'in' ? comingHome : leavingHome)(move.place, this.seconds);
-    this.partsOf(move.id).forEach((part, i) => {
-      put(part, poses[i]!);
-      switchLights(part, true);
-    });
+    const kind = moverAt(move.place);
+    this.pose(move);
     if (this.seconds < (move.way === 'in' ? secondsIn : secondsOut)[kind]) return;
     this.moves.shift();
     this.seconds = 0;
@@ -119,9 +128,18 @@ export class Vehicles {
   }
 
   dispose(): void {
-    for (const parts of this.shapes.values()) freeVehicle(parts);
+    freeVehicle([...this.shapes.values()]);
     this.shapes.clear();
     this.freeFairyLights();
+  }
+
+  /** Puts the vehicle that drives where it is now. */
+  private pose({ id, place, way }: Move): void {
+    const poses = (way === 'in' ? comingHome : leavingHome)(place, this.seconds);
+    this.partsOf(id).forEach((part, i) => {
+      put(part, poses[i]!);
+      switchLights(part, true);
+    });
   }
 
   private park(id: number, place: number): void {
@@ -137,39 +155,46 @@ export class Vehicles {
   }
 
   private partsOf(id: number): Group[] {
-    const known = this.shown.get(id);
-    if (known) return known.parts;
-    const model = this.models.get(id)!;
-    this.prepare(model);
-    const key = keyOf(model);
-    const parts = this.shapes.get(key)!.map((part) => part.clone());
-    const lights = this.lightsFor(model);
-    if (lights) parts.at(-1)!.add(lights);
-    this.shown.set(id, { key, parts });
-    this.group.add(...parts);
-    return parts;
+    return (this.shown.get(id) ?? this.build(id, this.models.get(id)!)).parts;
   }
 
-  /** Builds a vehicle again where it is, in its new look. */
-  private repaint(id: number, old: Group[]): void {
-    this.remove(id);
-    this.partsOf(id).forEach((part, i) => {
-      const from = old[i];
-      if (!from) return;
-      part.position.copy(from.position);
-      part.rotation.copy(from.rotation);
-      switchLights(part, (from.children[0] as Mesh).material === solid);
-    });
+  private build(id: number, model: Model): Shown {
+    this.prepare(model);
+    const parts = keysOf(model).map((key) => this.shapes.get(key)!.clone());
+    const lights = this.lightsFor(model);
+    if (lights) parts.at(-1)!.add(lights);
+    const shown = { model, parts };
+    this.shown.set(id, shown);
+    this.group.add(...parts);
+    return shown;
+  }
+
+  /** Builds a vehicle again where it is, in its new look or with another trailer. */
+  private repaint(id: number, model: Model): void {
+    const old = this.shown.get(id)!;
+    this.build(id, model);
+    this.free(old); // now, because a part that has not changed is still needed
+    const move = this.moves.find((m) => m.id === id);
+    if (move && move === this.moves[0] && this.isUnderWay) this.pose(move);
+    else this.park(id, move?.place ?? this.places.get(id)!);
   }
 
   private remove(id: number): void {
     const gone = this.shown.get(id);
     if (!gone) return;
-    this.group.remove(...gone.parts);
     this.shown.delete(id);
-    if ([...this.shown.values()].some(({ key }) => key === gone.key)) return;
-    freeVehicle(this.shapes.get(gone.key) ?? []);
-    this.shapes.delete(gone.key);
+    this.free(gone);
+  }
+
+  /** Takes a vehicle out of the scene, and frees the shapes that no other one has. */
+  private free({ model, parts }: Shown): void {
+    this.group.remove(...parts);
+    const used = new Set([...this.shown.values()].flatMap((other) => keysOf(other.model)));
+    for (const key of keysOf(model)) {
+      if (used.has(key)) continue;
+      freeVehicle([this.shapes.get(key)!]);
+      this.shapes.delete(key);
+    }
   }
 }
 

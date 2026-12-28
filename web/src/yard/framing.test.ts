@@ -1,7 +1,8 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { cameraAt, dogOutline, type Free, frameFor, lens, limitTurn, project, type Size, signSpot, target, turned, vehicleOutline } from './framing';
-import { beds, parking, yard } from './plan';
+import { cameraAt, dogOutline, type Free, frameFor, lens, limitTurn, nearness, project, type Size, signSpot, target, turned, vehicleOutline } from './framing';
+import { beds, kinds, parking, yard } from './plan';
+import { sizeOf } from './vehicle';
 
 const whole = ({ width, height }: Size): Free => ({ left: 0, top: 0, right: width, bottom: height });
 const desktop = { width: 1280, height: 656 };
@@ -65,6 +66,10 @@ describe.each(views)('the yard on %s', (_, size, free) => {
 
 it('makes the dog large enough for a finger, and puts the signs in front of their rows', () => {
   for (const [, size, free] of views) {
+    for (const kind of kinds) {
+      const [x, y] = signSpot(frameFor(size, free), size, kind);
+      expect(x > free.left && x < free.right && y > free.top && y < free.bottom, kind).toBe(true);
+    }
     const frame = frameFor(size, free);
     for (const bed of Object.values(beds)) {
       const xs = dogOutline(frame, size, bed).outline.map((s) => s[0]);
@@ -72,6 +77,14 @@ it('makes the dog large enough for a finger, and puts the signs in front of thei
     }
     const [trucks, vans] = [signSpot(frame, size, 'truck'), signSpot(frame, size, 'van')];
     expect(vans[0] - trucks[0]).toBeGreaterThan(80); // a sign is about 75 pixels wide
+    // It is about 24 high, and stands beside or below everything that can be chosen.
+    const [sx, sy] = signSpot(frame, size, 'trailer');
+    for (const place of parking) {
+      const { outline } = vehicleOutline(frame, size, place);
+      const [xs, ys] = [outline.map((s) => s[0]), outline.map((s) => s[1])];
+      const isClear = sx + 40 < Math.min(...xs) || sx - 40 > Math.max(...xs) || sy + 12 < Math.min(...ys) || sy - 12 > Math.max(...ys);
+      expect(isClear, `${size.width} ${place.kind} at ${place.x}`).toBe(true);
+    }
     expect(trucks[0]).toBeGreaterThan(free.left);
     expect(vans[0]).toBeLessThan(free.right);
   }
@@ -86,6 +99,24 @@ it('gives vehicles an outline without dents that holds all their corners', () =>
   });
   expect(new Set(turns).size).toBe(1);
   expect(name[1]).toBeLessThan(Math.max(...outline.map((s) => s[1])));
+});
+
+it('knows which one of two neighbours hides the other', () => {
+  const places = parking.filter(({ kind }) => kind === 'trailer');
+  for (const [, size, free] of views) {
+    const near = places.map((place) => nearness(frameFor(size, free), place));
+    expect(near).toEqual(near.toSorted((a, b) => b - a)); // the camera stands on the left
+    expect(near[0]).toBeGreaterThan(near.at(-1)!);
+  }
+});
+
+it('puts the outline of a truck without a trailer around its front', () => {
+  const frame = frameFor(desktop, whole(desktop));
+  const [all, alone] = [vehicleOutline(frame, desktop, parking[0]!), vehicleOutline(frame, desktop, parking[0]!, sizeOf({ vehicle: { model: 'regional' }, trailer: null }))];
+  const low = (o: typeof all) => Math.max(...o.outline.map((s) => s[1]));
+  const high = (o: typeof all) => Math.min(...o.outline.map((s) => s[1]));
+  expect(Math.abs(low(all) - low(alone))).toBeLessThan(8);
+  expect(high(alone)).toBeGreaterThan(high(all) + 20);
 });
 
 it('turns only a little', () => {

@@ -1,14 +1,14 @@
 import { type CSSProperties, memo, type PointerEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useSize } from '../hooks/useSize';
 import { bedFor } from './dog';
-import { dogOutline, type Free, frameFor, limitTurn, type Outline, signSpot, turned, vehicleOutline } from './framing';
+import { dogOutline, type Free, frameFor, limitTurn, nearness, type Outline, signSpot, turned, vehicleOutline } from './framing';
 import { css, hourOf, type Light } from './light';
 import { lightFor, type Outside, outsideText, weatherOf } from './outside';
 import { dogName, dogText, homeText, park, type Places, samePlaces, waiting, waitingText } from './places';
-import { type Bed, beds, parking, sizeOf } from './plan';
+import { type Bed, beds, kinds, parking } from './plan';
 import { Still, stillDog, stillOutline, stillSign } from './Still';
 import { useScene } from './useScene';
-import { modelsOf, nameOf, type YardVehicle } from './vehicle';
+import { apart, modelsOf, nameOf, type Parked, sizeOf, withTrailers, type YardTrailer, type YardVehicle } from './vehicle';
 import './yard.css';
 
 interface Props {
@@ -16,6 +16,8 @@ interface Props {
   gameTime: number;
   /** All trucks and vans of the player. */
   trucks: readonly YardVehicle[];
+  /** The trailers that stand in the home city without a truck. Those that a truck pulls belong to the truck. */
+  trailers?: readonly YardTrailer[];
   /** The part of the yard that nothing covers, in pixels from its top left corner. All of it when it is missing. */
   free?: Free;
   /** Set this while the yard is hidden. Nothing is drawn then, and it is back at once afterwards. */
@@ -26,6 +28,7 @@ interface Props {
   /** The player can give the dog another name. */
   dog?: string;
   onSelectTruck?: (id: number) => void;
+  onSelectTrailer?: (id: number) => void;
 }
 
 /**
@@ -38,6 +41,11 @@ interface Props {
  *
  *     { id: 7, number: 4, isHome: true, kind: 'van', name: 'Flea', vehicle: { model: 'flea', paint: { main: '#5f9fc4' } } }
  *
+ * A truck can pull any trailer, or null for none. Trailers without a truck are a list of their own:
+ *
+ *     { id: 1, number: 1, isHome: true, vehicle: { model: 'regional' }, trailer: { model: 'tipper', cargo: 'sand' } }
+ *     trailers={[{ id: 3, number: 2, vehicle: trailerLike('reefer', truck) }]}
+ *
  * The time of the year is one more property, such as outside={{ season: 'winter', snow: 0.8, snowfall: 0.3 }}.
  */
 export const YardView = memo(Yard, (old, now) => old.isPaused === true && now.isPaused === true);
@@ -45,11 +53,13 @@ export const YardView = memo(Yard, (old, now) => old.isPaused === true && now.is
 /** Half the width of the longest sign with some air around it, in pixels. */
 const signRoom = 48;
 
+const none: readonly YardTrailer[] = [];
+
 const steps: Record<string, { around: number; above: number }> = {
   ArrowLeft: { around: 6, above: 0 }, ArrowRight: { around: -6, above: 0 }, ArrowUp: { around: 0, above: 3 }, ArrowDown: { around: 0, above: -3 },
 };
 
-function Yard({ gameTime, trucks, free, isPaused = false, outside, isChristmas = false, dog = dogName, onSelectTruck }: Props) {
+function Yard({ gameTime, trucks, trailers = none, free, isPaused = false, outside, isChristmas = false, dog = dogName, onSelectTruck, onSelectTrailer }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const measured = useSize(box);
@@ -60,10 +70,11 @@ function Yard({ gameTime, trucks, free, isPaused = false, outside, isChristmas =
   const season = outside?.season;
 
   const kept = useRef<Places>(new Map());
-  const parkedNow = park(kept.current, trucks);
+  const all = useMemo(() => withTrailers(trucks, trailers), [trucks, trailers]);
+  const parkedNow = park(kept.current, all);
   if (!samePlaces(parkedNow, kept.current)) kept.current = parkedNow;
   const places = kept.current;
-  const models = useMemo(() => modelsOf(trucks), [trucks]);
+  const models = useMemo(() => modelsOf(all), [all]);
   const lastBed = useRef<Bed>(undefined);
   const bed = lastBed.current = bedFor(light.lamps, lastBed.current);
 
@@ -81,16 +92,18 @@ function Yard({ gameTime, trucks, free, isPaused = false, outside, isChristmas =
   const is3d = shown === '3d';
   const area: Free = { left, top, right, bottom };
   const isReady = size && frame && shown !== 'nothing';
-  const marks = isReady && onSelectTruck
-    ? trucks.flatMap((vehicle) => {
+  const marks = isReady
+    ? all.flatMap((vehicle) => {
       const place = places.get(vehicle.id);
-      if (place === undefined || (is3d && still.places.get(vehicle.id) !== place)) return []; // away, or still driving
-      return { vehicle, ...(is3d ? vehicleOutline(frame, size, parking[place]!, sizeOf(models.get(vehicle.id)!.vehicle.model)) : stillOutline(area, place, sizeOf(models.get(vehicle.id)!.vehicle.model))) };
+      const [onSelect, id] = vehicle.kind === 'trailer' ? [onSelectTrailer, apart(vehicle.id)] : [onSelectTruck, vehicle.id];
+      if (!onSelect || place === undefined || (is3d && still.places.get(vehicle.id) !== place)) return []; // away, or still driving
+      const measures = sizeOf(models.get(vehicle.id)!);
+      return { vehicle, onSelect: () => onSelect(id), near: is3d ? nearness(frame, parking[place]!) : 0, ...(is3d ? vehicleOutline(frame, size, parking[place]!, measures) : stillOutline(area, place, measures)) };
     })
     : [];
   const signs = isReady
-    ? (['truck', 'van'] as const).flatMap((kind) => {
-      const count = waiting(trucks, places, kind);
+    ? kinds.flatMap((kind) => {
+      const count = waiting(all, places, kind);
       if (!count) return [];
       const [x, y] = is3d ? signSpot(frame, size, kind) : stillSign(area, kind);
       return { kind, count, at: [Math.max(left + signRoom, Math.min(x, right - signRoom)), y] as const }; // never cut off at the edge
@@ -126,12 +139,10 @@ function Yard({ gameTime, trucks, free, isPaused = false, outside, isChristmas =
       })}>
       <div ref={host} className="yard-scene" aria-hidden="true" />
       {size && !is3d && <Still free={area} size={size} light={light} places={places} models={models} bed={bed} season={season} isChristmas={isChristmas} weather={weather} isFinal={shown === 'still'} />}
-      <p className="sr-only">{homeText(trucks, places)} {dogText(dog, bed)} {outsideText(outside, isChristmas)}</p>
+      <p className="sr-only">{homeText(all, places)} {dogText(dog, bed)} {outsideText(outside, isChristmas)}</p>
       {signs.map(({ kind, count, at: [x, y] }) => <p key={kind} className="yard-sign" aria-hidden="true" style={{ left: x, top: y }}>{waitingText(count, kind)}</p>)}
       {isReady && dogBed && <DogMark place={is3d ? dogOutline(frame, size, beds[dogBed]) : stillDog(area, dogBed)} dog={dog} onPet={pet} />}
-      {marks.map(({ vehicle, outline, name }) => (
-        <VehicleMark key={vehicle.id} vehicle={vehicle} outline={outline} name={name} onSelect={() => onSelectTruck!(vehicle.id)} />
-      ))}
+      {marks.map((mark) => <VehicleMark key={mark.vehicle.id} {...mark} />)}
     </div>
   );
 }
@@ -145,13 +156,13 @@ function areaOf({ outline, name: [x, y] }: Outline): CSSProperties {
   };
 }
 
-/** A vehicle that can be chosen. The button has its shape on the screen, and a name that appears above it. */
-function VehicleMark({ vehicle, onSelect, ...place }: Outline & { vehicle: YardVehicle; onSelect: () => void }) {
+/** A vehicle or a trailer that can be chosen. The button has its shape on the screen, and a name that appears above it. */
+function VehicleMark({ vehicle, near, onSelect, ...place }: Outline & { vehicle: Parked; near: number; onSelect: () => void }) {
   const name = nameOf(vehicle);
   return (
-    <button type="button" className="yard-mark" aria-label={name} style={{ left: place.name[0], top: place.name[1] }} onClick={onSelect}>
+    <button type="button" className="yard-mark" aria-label={name} style={{ left: place.name[0], top: place.name[1], '--near': near } as CSSProperties} onClick={onSelect}>
       <i style={areaOf(place)} />
-      <span><span className="long">{name}</span><span className="short">{vehicle.number}</span></span>
+      <span><span className="long">{name}</span><span className="short">{vehicle.kind === 'trailer' ? `T${vehicle.number}` : vehicle.number}</span></span>
     </button>
   );
 }

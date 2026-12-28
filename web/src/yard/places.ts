@@ -1,21 +1,21 @@
-import { type Bed, type Kind, parking } from './plan';
-import { nameOf, type YardVehicle } from './vehicle';
+import { type Bed, type Kind, kinds, parking } from './plan';
+import { nameOf, type Parked, words } from './vehicle';
 
-/** Vehicle ids with the number of the place where they are parked. */
+/** Ids of vehicles and trailers with the number of the place where they are parked. */
 export type Places = ReadonlyMap<number, number>;
 
 /**
  * Finds a place for every vehicle at home. A parked one stays where it is. The others go to their own place, or to any
  * free one of their kind if a guest stands there. Vehicles for which there is no room are left out, see `waiting`.
  */
-export function park(before: Places, vehicles: readonly YardVehicle[]): Places {
+export function park(before: Places, vehicles: readonly Parked[]): Places {
   const places = new Map<number, number>();
   const taken = new Set<number>();
   const put = (id: number, place: number) => {
     places.set(id, place);
     taken.add(place);
   };
-  for (const kind of ['truck', 'van'] as const) {
+  for (const kind of kinds) {
     const own = parking.flatMap((place, i) => (place.kind === kind ? i : []));
     const fleet = vehicles.filter((v) => (v.kind ?? 'truck') === kind).sort((a, b) => a.number - b.number);
     for (const { id, isHome } of fleet) if (isHome && own.includes(before.get(id)!)) put(id, before.get(id)!);
@@ -31,7 +31,7 @@ export function park(before: Places, vehicles: readonly YardVehicle[]): Places {
 export const samePlaces = (a: Places, b: Places) => a.size === b.size && [...a].every(([id, place]) => b.get(id) === place);
 
 /** How many vehicles of a kind are at home without a place in the yard. */
-export const waiting = (vehicles: readonly YardVehicle[], places: Places, kind: Kind) =>
+export const waiting = (vehicles: readonly Parked[], places: Places, kind: Kind) =>
   vehicles.filter((v) => v.isHome && (v.kind ?? 'truck') === kind && !places.has(v.id)).length;
 
 /** The text on the sign for them, such as "+2 trucks". */
@@ -40,10 +40,10 @@ export const waitingText = (count: number, kind: Kind) => `+${count} ${kind}${co
 const list = new Intl.ListFormat('en-GB');
 
 /** Says in words which vehicles the picture shows, with those outside for which there is no room. */
-export function homeText(vehicles: readonly YardVehicle[], places: Places): string {
-  const ordered = vehicles.toSorted((a, b) => Number(a.kind === 'van') - Number(b.kind === 'van') || a.number - b.number);
+export function homeText(vehicles: readonly Parked[], places: Places): string {
+  const ordered = vehicles.toSorted((a, b) => kinds.indexOf(a.kind ?? 'truck') - kinds.indexOf(b.kind ?? 'truck') || a.number - b.number);
   const parked = ordered.filter((v) => places.has(v.id));
-  const more = (['truck', 'van'] as const).flatMap((kind) => {
+  const more = kinds.flatMap((kind) => {
     const count = waiting(vehicles, places, kind);
     return count ? `${count} more ${kind}${count === 1 ? '' : 's'}` : [];
   });
@@ -53,12 +53,11 @@ export function homeText(vehicles: readonly YardVehicle[], places: Places): stri
 }
 
 /** "Trucks 1 and 2" instead of "Truck 1 and Truck 2". */
-function named(vehicles: readonly YardVehicle[]): string {
-  const groups = (['truck', 'van'] as const).flatMap((kind) => {
+function named(vehicles: readonly Parked[]): string {
+  const groups = kinds.flatMap((kind) => {
     const numbers = vehicles.filter((v) => !v.name && (v.kind ?? 'truck') === kind).map((v) => String(v.number));
     if (numbers.length < 2) return vehicles.filter((v) => (v.kind ?? 'truck') === kind).map(nameOf);
-    const word = kind === 'van' ? 'Vans' : 'Trucks';
-    return [...vehicles.filter((v) => v.name && (v.kind ?? 'truck') === kind).map(nameOf), `${word} ${list.format(numbers)}`];
+    return [...vehicles.filter((v) => v.name && (v.kind ?? 'truck') === kind).map(nameOf), `${words[kind]}s ${list.format(numbers)}`];
   });
   return list.format(groups);
 }

@@ -4,8 +4,10 @@ import { type Bed, beds, parking, sizes, yard } from './plan';
 
 const allBeds = Object.keys(beds) as Bed[];
 const rests: Rest[] = allBeds.flatMap((bed) => [{ bed, isAwake: true }, { bed, isAwake: false }]);
+/** The places that he visits. A trailer that stands alone brings nobody home. */
+const visited = parking.flatMap(({ kind }, place) => (kind === 'trailer' ? [] : [place]));
 const acts: Act[] = [
-  { do: 'wake' }, { do: 'sleep' }, { do: 'wag' }, ...allBeds.map((to): Act => ({ do: 'move', to })), ...parking.map((_, place): Act => ({ do: 'greet', place })),
+  { do: 'wake' }, { do: 'sleep' }, { do: 'wag' }, ...allBeds.map((to): Act => ({ do: 'move', to })), ...visited.map((place): Act => ({ do: 'greet', place })),
 ];
 const every = (seconds: number) => Array.from({ length: Math.ceil(seconds * 30) + 1 }, (_, i) => Math.min(seconds, i / 30));
 
@@ -50,7 +52,8 @@ it('never walks through walls, posts or parked vehicles', () => {
 });
 
 it('greets each vehicle at its nose', () => {
-  parking.forEach(({ x, z, kind }, place) => {
+  visited.forEach((place) => {
+    const { x, z, kind } = parking[place]!;
     const there = greetingAt(place);
     expect(Math.abs(there.x - x)).toBeLessThan(1.5);
     expect(there.z - z - sizes[kind].x).toBeLessThan(2);

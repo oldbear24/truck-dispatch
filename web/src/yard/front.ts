@@ -1,9 +1,9 @@
-import type { Vehicle } from '../garage/catalogue/vehicles';
 import { createFlatModel } from '../garage/models/flatModel';
+import { modelOf, type Vehicle } from '../garage/catalogue/vehicles';
 import type { Vec } from '../garage/models/kit';
 import { drawShape, type View } from '../garage/view/flat';
 import { sheet } from './frontView';
-import { trailerOf } from './vehicle';
+import type { Model } from './vehicle';
 
 // Vehicles for the drawing of the yard. They are the models of the garage, seen from the front and a little from above.
 
@@ -12,11 +12,14 @@ const sharp = 60;
 const above = (6 * Math.PI) / 180;
 const out: Vec = [Math.cos(above), Math.sin(above), 0];
 
-/** Everything is as large as it is, however far away. The nearest edge stands on the ground. */
-export function frontView(nose: number, scale: number, snow: number): View {
+/** What touches the ground in front: the front itself, or the legs of a trailer that stands alone. */
+export const footOf = ({ model }: Vehicle, nose: number) => (modelOf(model).kind === 'trailer' ? -0.55 : nose);
+
+/** Everything is as large as it is, however far away. What is at `foot` stands on the ground. */
+export function frontView(foot: number, scale: number, snow: number): View {
   return {
     spot: ([x, y, z]) => [
-      (sheet.width / 2 - z) * scale, (sheet.height - sheet.below - (y * Math.cos(above) - (x - nose) * Math.sin(above))) * scale,
+      (sheet.width / 2 - z) * scale, (sheet.height - sheet.below - (y * Math.cos(above) - (x - foot) * Math.sin(above))) * scale,
       100 - (x * out[0] + y * out[1]),
     ],
     towards: () => out,
@@ -24,13 +27,13 @@ export function frontView(nose: number, scale: number, snow: number): View {
   };
 }
 
-/** Draws a vehicle with its trailer and returns an address for an image. Its background is clear. */
-export async function drawFront(vehicle: Vehicle, snow: number): Promise<string> {
-  const { shape, box } = createFlatModel(vehicle, trailerOf(vehicle));
+/** Draws a vehicle with its trailer, or a trailer alone, and returns an address for an image. Its background is clear. */
+export async function drawFront({ vehicle, trailer }: Pick<Model, 'vehicle' | 'trailer'>, snow: number): Promise<string> {
+  const { shape, box } = createFlatModel(vehicle, trailer);
   const [width, height] = [sheet.width * sharp, sheet.height * sharp].map(Math.round) as [number, number];
   // Drawn twice as large and made smaller, for smooth edges
   const large = Object.assign(document.createElement('canvas'), { width: width * 2, height: height * 2 });
-  const points = drawShape(shape, frontView(box.max[0], sharp * 2, snow), large);
+  const points = drawShape(shape, frontView(footOf(vehicle, box.max[0]), sharp * 2, snow), large);
   shape.dispose();
   large.getContext('2d')!.putImageData(new ImageData(points, large.width, large.height), 0, 0);
   const canvas = Object.assign(document.createElement('canvas'), { width, height });

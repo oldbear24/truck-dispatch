@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
-import type { Vehicle } from '../garage/catalogue/vehicles';
 import type { Free, Outline, Size, Spot } from './framing';
 import { sheet } from './frontView';
 import { css, type Light, type Rgb } from './light';
 import { natureOf, type Season, type Weather } from './outside';
 import type { Places } from './places';
-import { type Bed, type Kind, type Measures, parking, sizeOf, sizes } from './plan';
-import type { Models } from './vehicle';
+import { type Bed, type Kind, type Measures, parking, sizes } from './plan';
+import { type Model, type Models, sizeOf } from './vehicle';
 
 // The yard as a flat drawing, for devices without 3D. One unit is a metre, and y = 0 is the foot of the wall.
 
@@ -17,16 +16,23 @@ const wide = 36;
 /** How far the lines between the places reach towards the viewer, and where the vehicles stand on them. */
 const front = 7.5;
 const foot = 5.2;
-/** The rows of places: the middle of the first one, and the width of each. */
-const rows: Record<Kind, { x: number; step: number; count: number }> = { truck: { x: -11.6, step: 5.2, count: 4 }, van: { x: 9.7, step: 3.9, count: 2 } };
 /** What is near the viewer is a little larger than the wall. */
 const larger = 1.15;
+/** The rows of places: the middle of the first one, the width of each, and where and how large their vehicles are. Trailers stand at the wall. */
+const rows: Record<Kind, { x: number; step: number; count: number; foot: number; size: number }> = {
+  truck: { x: -11.6, step: 5.2, count: 4, foot, size: larger }, van: { x: 9.7, step: 3.9, count: 2, foot, size: larger }, trailer: { x: 7.75, step: 2.8, count: 4, foot: 0.6, size: 0.92 },
+};
 /** The dog and his kennel are between the two rows. */
 const dogX = 6.85;
 /** Everything is larger the nearer it is. */
 const near = (y: number) => 1 + y / 28;
 const lineX = (kind: Kind, i: number, y: number) => (rows[kind].x + i * rows[kind].step) * near(y);
-const placeX = (place: number, y: number) => lineX(parking[place]!.kind, parking[place]!.kind === 'truck' ? place : place - rows.truck.count, y);
+const rowOf = (place: number) => rows[parking[place]!.kind];
+/** Where the wheels in a place touch the ground. */
+const standAt = (place: number): Spot => {
+  const { kind } = parking[place]!;
+  return [lineX(kind, place - parking.findIndex((p) => p.kind === kind), rows[kind].foot), rows[kind].foot];
+};
 const houses = Array.from({ length: 24 }, (_, i) => ({ i, x: (i - 12) * 8.5 + ((i * 3) % 4) * 0.4, width: 7.4 + ((i * 3) % 4) * 0.4, floors: 2 + (i % 2) }));
 const fronts = ['#e8d3b0', '#d9a58b', '#c9d3c0', '#e6e0d4', '#c98f74', '#b9c8d6', '#ecd9a8'];
 const roofs = ['#a5523c', '#8c4a3a', '#6b5a55', '#b0603f'];
@@ -50,8 +56,9 @@ const box = (x: number, floor: number, half: number, high: number): Outline => (
 
 export function stillOutline(free: Free, place: number, { y: high, z: half }: Measures = sizes[parking[place]!.kind]): Outline {
   const { scale, x, y } = placing(free);
+  const [[at, floor], { size }] = [standAt(place), rowOf(place)];
   // With mirrors on both sides, and a bit of the roof
-  return box(x + placeX(place, foot) * scale, y + foot * scale, (half + 0.2) * larger * scale, (high + 0.3) * larger * scale);
+  return box(x + at * scale, y + floor * scale, (half + 0.2) * size * scale, (high + 0.3) * size * scale);
 }
 
 export function stillDog(free: Free, bed: Bed): Outline {
@@ -61,21 +68,32 @@ export function stillDog(free: Free, bed: Bed): Outline {
   return box(x + dogX * near(foot) * scale, y + floor * scale + 4, half, 2 * half);
 }
 
-/** Below the row of the vehicles that it counts. */
+/** Below the row that it counts, or above the trailers. */
 export function stillSign(free: Free, kind: Kind): Spot {
   const { scale, x, y } = placing(free);
-  return [x + lineX(kind, (rows[kind].count - 1) / 2, front) * scale, y + (front + 1.2) * scale];
+  const at = kind === 'trailer' ? -5.2 : front + 1.2;
+  return [x + lineX(kind, (rows[kind].count - 1) / 2, kind === 'trailer' ? 0 : front) * scale, y + at * scale];
 }
 
 export function Still({ free, size, light, places, models, bed, season, isChristmas = false, weather = dry, isFinal = false }: Props) {
   const { scale, x, y } = placing(free);
   const { snow, snowfall, rain, fog } = weather;
-  const drawn = useFronts([...places.keys()].map((id) => models.get(id)!.vehicle), snow, isFinal);
+  const drawn = useFronts([...places.keys()].map((id) => models.get(id)!), snow, isFinal);
   const [red, green, blue] = brightness([1, 1, 1], light);
   const lit = (colour: string) => shade(colour, light);
   /** A surface that looks up, with the snow or the rain on it. */
   const open = (colour: string) => shade(mixHex(mixHex(colour, '#1c242c', rain * 0.35), white, snow * 0.9), light);
   const lamp = light.lamps;
+  const standing = (isShown: (kind: Kind) => boolean) => [...places].filter(([, place]) => isShown(parking[place]!.kind)).map(([id, place]) => {
+    const model = models.get(id)!;
+    const picture = drawn.get(keyOf(model));
+    return (
+      <g key={id} transform={`translate(${standAt(place).join(' ')}) scale(${rowOf(place).size})`}>
+        <Shadow width={sizeOf(model).z + 0.5} />
+        {picture && <image href={picture} x={-sheet.width / 2} y={sheet.below - sheet.height} width={sheet.width} height={sheet.height} filter="url(#yard-light)" />}
+      </g>
+    );
+  });
   const [far, low] = [size.width / scale + 40, size.height / scale + 40];
   return (
     <svg className="yard-still" width={size.width} height={size.height} aria-hidden="true">
@@ -108,6 +126,7 @@ export function Still({ free, size, light, places, models, bed, season, isChrist
         {rain > 0 && [[-9, 1.6, 2.2], [2.2, 8.4, 3], [15, 7.6, 1.8], [-15.5, 7.9, 2]].map(([cx, cy, rx]) => (
           <ellipse key={cx} cx={cx} cy={cy} rx={rx! * (0.5 + rain / 2)} ry={0.28} fill={css(light.horizon)} opacity={0.25 + 0.2 * rain} />
         ))}
+        {standing((kind) => kind === 'trailer')}
         {[-17, 10].map((at) => (
           <g key={at} transform={`translate(${at} 1)`}>
             <rect x={-0.1} y={-8} width={0.2} height={8} fill={lit('#77828b')} />
@@ -118,16 +137,7 @@ export function Still({ free, size, light, places, models, bed, season, isChrist
           </g>
         ))}
         <Kennel lit={lit} open={open} />
-        {[...places].map(([id, place]) => {
-          const { vehicle } = models.get(id)!;
-          const picture = drawn.get(keyOf(vehicle));
-          return (
-            <g key={id} transform={`translate(${placeX(place, foot)} ${foot}) scale(${larger})`}>
-              <Shadow width={sizeOf(vehicle.model).z + 0.5} />
-              {picture && <image href={picture} x={-sheet.width / 2} y={sheet.below - sheet.height} width={sheet.width} height={sheet.height} filter="url(#yard-light)" />}
-            </g>
-          );
-        })}
+        {standing((kind) => kind !== 'trailer')}
         <Dog bed={bed} lit={lit} />
         {isChristmas && Array.from({ length: Math.ceil(far * 2 / 0.9) }, (_, i) => (
           <circle key={i} cx={-far + i * 0.9} cy={-2.2 + 0.18 * Math.sin((i % 6) / 6 * Math.PI)} r={0.13} fill={blend(lit(bulbs[i % 5]!), bulbs[i % 5]!, lamp)} />
@@ -152,13 +162,14 @@ export function Still({ free, size, light, places, models, bed, season, isChrist
 
 type Lit = (colour: string) => string;
 
-const keyOf = (vehicle: Vehicle) => JSON.stringify(vehicle);
+type Look = Pick<Model, 'vehicle' | 'trailer'>;
+const keyOf = ({ vehicle, trailer }: Look) => JSON.stringify({ vehicle, trailer });
 /** The 3D yard has most often started by then. */
 const patience = 2500;
 const known = new Map<string, Promise<string>>();
 
 /** The pictures of some vehicles from the front, as soon as they are drawn. */
-function useFronts(vehicles: Vehicle[], snow: number, isFinal: boolean): ReadonlyMap<string, string> {
+function useFronts(vehicles: Look[], snow: number, isFinal: boolean): ReadonlyMap<string, string> {
   const [fronts, setFronts] = useState<ReadonlyMap<string, string>>(new Map());
   const step = Math.round(snow * 4) / 4; // not a new picture for each flake
   const keys = vehicles.map(keyOf).join('\n');
@@ -168,7 +179,7 @@ function useFronts(vehicles: Vehicle[], snow: number, isFinal: boolean): Readonl
       const { drawFront } = await import('./front');
       for (const key of new Set(keys.split('\n').filter(Boolean))) {
         const name = `${step} ${key}`;
-        if (!known.has(name)) known.set(name, drawFront(JSON.parse(key) as Vehicle, step));
+        if (!known.has(name)) known.set(name, drawFront(JSON.parse(key) as Look, step));
         const picture = await known.get(name)!;
         if (isGone) return;
         setFronts((old) => new Map(old).set(key, picture));
