@@ -312,6 +312,72 @@ func TestNothingHappensToOldTrips(t *testing.T) {
 	w.wantIn("hamburg")
 }
 
+// The map changes, so a stop can be gone in the next version, while a vehicle
+// stands there, drives to it or will meet trouble next to it.
+func TestStopsThatAreGone(t *testing.T) {
+	w, along := newRoad(t, 25*time.Minute)
+	w.onlyRoadsOf("prague", "hamburg")
+	w.router = &detourRouter{fakeRouter: fakeRouter{drive: drive}}
+	w.dispatch(keyA)
+	w.putTrouble(along[15].ID, 12*time.Hour, 40*time.Minute)
+	w.ways()
+	before, asked := w.truck(), w.question()
+
+	// The new version does not know any of them.
+	for i, s := range along {
+		old, id := s.ID, fmt.Sprintf("gone%d", i)
+		w.exec(`UPDATE route_cache SET stops = replace(stops::text, '"' || $1 || '"', '"' || $2 || '"')::jsonb, stop_ids = array_replace(stop_ids, $1, $2) WHERE from_city <> to_city`, old, id)
+		w.exec(`UPDATE trip SET plan = replace(plan::text, '"' || $1 || '"', '"' || $2 || '"')::jsonb`, old, id)
+		w.exec(`UPDATE trip_segment SET stop_id = $2 WHERE stop_id = $1`, old, id)
+		w.exec(`UPDATE trouble SET stop_id = $2 WHERE stop_id = $1`, old, id)
+	}
+	router := w.router
+	w.start(w.db)
+	w.router = router
+	k := w.truck()
+	if k.Trip.ArrivesAt != before.Trip.ArrivesAt || k.Trip.Meters != before.Trip.Meters || len(k.Trip.Segments) != len(before.Trip.Segments) {
+		t.Errorf("trip = %+v, want %+v", k.Trip, before.Trip)
+	}
+	if s := stageOf(k.Trip.Segments, "break"); s == nil || s.Stop != nil {
+		t.Errorf("stages = %+v, want a break without the name of a place", k.Trip.Segments)
+	}
+	if list := w.Trouble(); len(list) != 1 || list[0].Lon != along[15].Lon {
+		t.Errorf("trouble = %+v, want it where it was", list)
+	}
+	if m := w.question(); m.ID != asked.ID || m.Near != asked.Near {
+		t.Errorf("message = %+v, want %+v", m, asked)
+	}
+
+	// It can still go around, break down and get there, and others can plan.
+	if err := w.Answer(t.Context(), w.ours, asked.ID, goAround); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := w.truck().Trip.ArrivesAt, option(asked, goAround).ArrivesAt; got != want {
+		t.Errorf("it arrives at %d, want %d as promised", got, want)
+	}
+	w.breakDownAfter(2*time.Hour, "belt")
+	if q, err := w.Quote(t.Context(), w.rival, Order{TruckID: 2, To: "prague"}); err != nil || stageOf(q.Segments, "break") == nil {
+		t.Errorf("quote = %+v, %v", q, err)
+	}
+	w.arrive() // or it breaks down before that
+	if w.truck().Trip != nil {
+		w.arrive()
+	}
+	w.wantIn("hamburg")
+	if n := w.count(`SELECT count(*) FROM incident`); n != 2 {
+		t.Errorf("%d things have happened, want the trouble and the breakdown", n)
+	}
+	if r := w.report(1); len(r.Segments) == 0 {
+		t.Error("the report has no stages")
+	}
+	if err := pgx.BeginFunc(t.Context(), w.db, func(tx pgx.Tx) error { return w.beginNextTrouble(t.Context(), tx) }); err != nil {
+		t.Errorf("the next trouble: %v", err)
+	}
+	if err := w.EndTrouble(t.Context(), 1, quietly); err != nil && !errors.Is(err, ErrEventEnded) {
+		t.Errorf("an admin ends it: %v", err)
+	}
+}
+
 // putTrouble starts a jam next to a stop now.
 func (w *world) putTrouble(stop string, lasts, delay time.Duration) (id int64) {
 	w.t.Helper()
