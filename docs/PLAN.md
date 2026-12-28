@@ -537,8 +537,19 @@ password again. Passwords are never shown.
   caught pays a fine and stands blocked for 2 to 12 game hours *(tune)*. The planner shows the risk, the fine and
   the blocked time before sending. Repeated cases cost more and lose customers' trust. Careless drivers sometimes do
   it on their own, careful ones refuse. Roads where the truck does not fit, such as low bridges, are never offered.
-- **Ride along:** a click on a truck shows it driving in 3D, in the low-poly style. The kind of road, the time of day
-  and the weather are right, and a motorway sign shows the next city. It is not the real landscape.
+- **Ride along:** a click on a truck shows it driving in 3D, in the low-poly style of the yard. The owner chose on
+  28 December 2026 that it shows the real places in a simple style:
+  - The road bends like the real one. Forests, fields, rivers with bridges, and towns stand where they really are. The page
+    takes them from the map that it has already, so the server needs no new data. There are no real hills and houses.
+  - The truck has its own look and trailer. Time of day and weather are those of the game, and motorway signs show the next
+    city with the real distance.
+  - One sees what the truck is doing: driving, a break at the rest area, waiting in trouble, a repair with the service truck
+    beside it, or loading. Trucks of other players that are near on the same road drive there, too.
+  - The game is 4 times as fast as real time. The truck drives at a normal speed on the screen, and the landscape and the signs
+    pass a bit faster than they really would.
+  - One looks from beside or from behind. The driver's seat comes later, because each cab needs an inside.
+  - It is only for looking. Nobody earns more with it, and it shows nothing that the map does not show.
+  - First a small version for the owner to look at: one truck, one real road, day and night.
 - **A small story:** the player's grandfather leaves an old truck, an old van and a box of letters. Letters tell about
   an old friend, a lost truck in a barn or a customer who still owes a favour. The story teaches the game instead of a
   tutorial, and starts with the training trip. Grandfather is warm and a bit funny, loved his trucks and laughs about
