@@ -18,6 +18,9 @@ func (s *server) addFleet(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/vehicles/{id}/look", s.signedIn(s.decorate))
 	mux.HandleFunc("POST /api/vehicles/{id}/look/price", s.signedIn(s.priceLook))
 	mux.HandleFunc("PUT /api/vehicles/{id}/driver", s.signedIn(s.setDriver))
+	mux.HandleFunc("POST /api/trailers", s.signedIn(s.acquireTrailer))
+	mux.HandleFunc("POST /api/trailers/{id}/sell", s.signedIn(s.sellTrailer))
+	mux.HandleFunc("POST /api/trailers/{id}/return", s.signedIn(s.giveTrailerBack))
 	mux.HandleFunc("GET /api/people", s.signedIn(s.people))
 	mux.HandleFunc("POST /api/adverts", s.signedIn(s.advertise))
 	mux.HandleFunc("POST /api/applicants/{id}/hire", s.signedIn(s.hire))
@@ -64,6 +67,29 @@ func (s *server) sell(w http.ResponseWriter, r *http.Request, me account.Me) {
 func (s *server) giveBack(w http.ResponseWriter, r *http.Request, me account.Me) {
 	if id, key, ok := keyed(w, r); ok {
 		reply(w, r, struct{}{}, s.game.Return(r.Context(), me.Company.ID, id, key))
+	}
+}
+
+func (s *server) acquireTrailer(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		game.TrailerPurchase
+		Key string `json:"key"`
+	}
+	if read(w, r, &in) && validKey(w, in.Key) {
+		id, err := s.game.AcquireTrailer(r.Context(), me.Company.ID, in.TrailerPurchase, in.Key)
+		reply(w, r, created{id}, err)
+	}
+}
+
+func (s *server) sellTrailer(w http.ResponseWriter, r *http.Request, me account.Me) {
+	if id, key, ok := keyed(w, r); ok {
+		reply(w, r, struct{}{}, s.game.SellTrailer(r.Context(), me.Company.ID, id, key))
+	}
+}
+
+func (s *server) giveTrailerBack(w http.ResponseWriter, r *http.Request, me account.Me) {
+	if id, key, ok := keyed(w, r); ok {
+		reply(w, r, struct{}{}, s.game.ReturnTrailer(r.Context(), me.Company.ID, id, key))
 	}
 }
 

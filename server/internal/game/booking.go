@@ -191,8 +191,10 @@ func dropNext(ctx context.Context, tx pgx.Tx, truckID int64, keep int, now time.
 	if _, err := tx.Exec(ctx, `UPDATE freight SET company_id = NULL WHERE id = ANY ($1)`, loads); err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `DELETE FROM freight WHERE id = ANY ($1) AND expires_at <= $2`, loads, now)
-	return err
+	if _, err := tx.Exec(ctx, `DELETE FROM freight WHERE id = ANY ($1) AND expires_at <= $2`, loads, now); err != nil {
+		return err
+	}
+	return sendTrailersBack(ctx, tx, truckID, now) // one that nobody needs any more
 }
 
 // booked is a next load as the database has it. It is only what was agreed: the

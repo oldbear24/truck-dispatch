@@ -22,18 +22,21 @@ func book(ctx context.Context, tx pgx.Tx, companyID int64, at time.Time, kind st
 
 // bookFor also tells the player a reason. Corrections always have one.
 func bookFor(ctx context.Context, tx pgx.Tx, companyID int64, at time.Time, kind string, tripID *int64, reason *string, entries ...entry) error {
-	return bookAll(ctx, tx, companyID, at, kind, tripID, nil, reason, entries...)
+	return bookAll(ctx, tx, companyID, at, kind, about{trip: tripID}, reason, entries...)
 }
 
 // bookVehicle is for money that is about a vehicle and not about a trip.
 func bookVehicle(ctx context.Context, tx pgx.Tx, companyID int64, at time.Time, kind string, truckID *int64, reason *string, entries ...entry) error {
-	return bookAll(ctx, tx, companyID, at, kind, nil, truckID, reason, entries...)
+	return bookAll(ctx, tx, companyID, at, kind, about{truck: truckID}, reason, entries...)
 }
 
-func bookAll(ctx context.Context, tx pgx.Tx, companyID int64, at time.Time, kind string, tripID, truckID *int64, reason *string, entries ...entry) error {
+// about says what money is about. Only one of them is set, or none.
+type about struct{ trip, truck, trailer *int64 }
+
+func bookAll(ctx context.Context, tx pgx.Tx, companyID int64, at time.Time, kind string, a about, reason *string, entries ...entry) error {
 	var id int64
-	if err := tx.QueryRow(ctx, `INSERT INTO money_transaction (company_id, at, kind, trip_id, truck_id, reason) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-		companyID, at, kind, tripID, truckID, reason).Scan(&id); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO money_transaction (company_id, at, kind, trip_id, truck_id, trailer_id, reason) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+		companyID, at, kind, a.trip, a.truck, a.trailer, reason).Scan(&id); err != nil {
 		return err
 	}
 	var total sim.Money

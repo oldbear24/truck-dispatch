@@ -503,3 +503,256 @@ func TestVansHaveNoTrailers(t *testing.T) {
 		}
 	}
 }
+
+func (w *world) getTrailer(how string, kind sim.TrailerKind, k int) int64 {
+	w.t.Helper()
+	id, err := w.AcquireTrailer(w.t.Context(), w.ours, TrailerPurchase{kind, how}, key(k))
+	must(w.t, err)
+	return id
+}
+
+func TestBuyAndSellATrailer(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	tipper := sim.TrailerOf(sim.Tipper)
+	if _, err := w.AcquireTrailer(t.Context(), w.ours, TrailerPurchase{sim.Tipper, "buy"}, key(1)); !errors.Is(err, ErrTooExpensive) || w.cash() != sim.StartCapital || len(w.yard()) != 1 {
+		t.Errorf("without the money: %v", err)
+	}
+	w.earn(50_000 * sim.Euro)
+	before := w.cash()
+	id := w.getTrailer("buy", sim.Tipper, 1)
+	if again := w.getTrailer("buy", sim.Tipper, 1); again != id || w.cash() != before-tipper.Price {
+		t.Errorf("a double click: %d and %d, and %d in the bank", id, again, w.cash())
+	}
+	r := w.yard()[id]
+	if r.Number != 2 || *r.City != "prague" || r.Value == nil || *r.Value >= tipper.Price || r.ComesWith != nil || r.IsInherited || r.Lease != nil {
+		t.Errorf("trailer = %+v", r)
+	}
+	if line := w.lines("vehicle"); len(line) != 1 || line[0].Amount != -tipper.Price || line[0].Vehicle != nil || *line[0].Trailer != sim.Tipper || line[0].Parts["vehicles"] != -int(tipper.Price) {
+		t.Errorf("statement = %+v", line)
+	}
+	for name, tc := range map[string]struct {
+		id   int64
+		want error
+	}{"one of the family": {ownTrailer, ErrTrailerOfTruck}, "one of a rival": {2, ErrNotFound}, "none": {999, ErrNotFound}} {
+		if err := w.SellTrailer(t.Context(), w.ours, tc.id, key(50)); !errors.Is(err, tc.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := w.ReturnTrailer(t.Context(), w.ours, id, key(2)); !errors.Is(err, ErrNotLeased) {
+		t.Errorf("giving back a bought one: %v", err)
+	}
+	for _, in := range []TrailerPurchase{{"boat", "buy"}, {sim.Tipper, "steal"}} {
+		if _, err := w.AcquireTrailer(t.Context(), w.ours, in, key(51)); !isInvalid(err) {
+			t.Errorf("%+v: %v", in, err)
+		}
+	}
+
+	// Behind a truck, away from home or reserved, it cannot be sold.
+	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: w.need(sim.Tipper, "prague", "hamburg", 20)}, keyA))
+	if err := w.SellTrailer(t.Context(), w.ours, id, key(2)); !errors.Is(err, ErrTrailerBusy) {
+		t.Errorf("on the road: %v", err)
+	}
+	w.arrive()
+	curtain := w.trailer(sim.Curtain, "hamburg")
+	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: w.need(sim.Curtain, "hamburg", "prague", 20)}, keyB))
+	if err := w.SellTrailer(t.Context(), w.ours, id, key(2)); !errors.Is(err, ErrTrailerAway) {
+		t.Errorf("in Hamburg: %v", err)
+	}
+	reefer := w.getTrailer("buy", sim.Reefer, 3)
+	w.book(w.need(sim.Reefer, "prague", "kiel", 20), key(4))
+	if err := w.SellTrailer(t.Context(), w.ours, reefer, key(5)); !errors.Is(err, ErrTrailerBusy) {
+		t.Errorf("reserved: %v", err)
+	}
+	must(t, w.giveBack(w.ours, 1))
+	value, before := *w.yard()[reefer].Value, w.cash()
+	must(t, w.SellTrailer(t.Context(), w.ours, reefer, key(5)))
+	must(t, w.SellTrailer(t.Context(), w.ours, reefer, key(5)))
+	if _, isThere := w.yard()[reefer]; isThere || w.cash() != before+value {
+		t.Errorf("%d in the bank after selling for %d with %d", w.cash(), value, before)
+	}
+	if err := w.SellTrailer(t.Context(), w.ours, reefer, key(6)); !errors.Is(err, ErrNotFound) {
+		t.Errorf("selling it again: %v", err)
+	}
+	w.arrive()
+	w.wantBehind(curtain, 1)
+	w.wantBooksInOrder()
+}
+
+func TestLeaseATrailer(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	terms := sim.TrailerOf(sim.Reefer).Terms
+	id := w.getTrailer("lease", sim.Reefer, 1)
+	if got := w.cash(); got != sim.StartCapital-terms.Deposit-terms.Payment {
+		t.Errorf("%d in the bank", got)
+	}
+	r := w.yard()[id]
+	if r.Value != nil || r.Lease == nil || r.Lease.Payment != terms.Payment || r.Lease.Deposit != terms.Deposit || r.Lease.Missed != 0 || r.Lease.EveryDays != 7 {
+		t.Errorf("trailer = %+v", r)
+	}
+	if err := w.SellTrailer(t.Context(), w.ours, id, key(2)); !errors.Is(err, ErrLeased) {
+		t.Errorf("selling it: %v", err)
+	}
+	w.clock.advance(paymentEvery)
+	w.events()
+	if got := w.cash(); got != sim.StartCapital-terms.Deposit-2*terms.Payment {
+		t.Errorf("%d in the bank after the second payment", got)
+	}
+	if line := w.lines("lease"); len(line) != 2 || *line[0].Trailer != sim.Reefer || line[0].Vehicle != nil {
+		t.Errorf("statement = %+v", line)
+	}
+	must(t, w.ReturnTrailer(t.Context(), w.ours, id, key(3)))
+	must(t, w.ReturnTrailer(t.Context(), w.ours, id, key(3)))
+	if got := w.cash(); got != sim.StartCapital-2*terms.Payment || len(w.yard()) != 1 || w.count(`SELECT count(*) FROM lease`) != 0 {
+		t.Errorf("%d in the bank, trailers %+v", got, w.yard())
+	}
+	w.clock.advance(2 * paymentEvery)
+	w.events()
+	if got := w.cash(); got != sim.StartCapital-2*terms.Payment {
+		t.Errorf("%d in the bank long after that", got)
+	}
+	w.wantBooksInOrder()
+}
+
+// broke takes all money, so that the next payments are missed.
+func (w *world) broke() { w.t.Helper(); w.earn(-sim.Overdraft - w.cash()) }
+
+// A trailer that nobody has paid for goes back as soon as nobody needs it, wherever
+// it is, and every trip that was planned with it still takes place.
+func TestTrailerLeaseEndsWhileItIsAway(t *testing.T) {
+	missed := func(w *world) {
+		w.t.Helper()
+		for range sim.MissedPayments {
+			w.clock.advance(paymentEvery)
+			w.events()
+		}
+	}
+	start := func(t *testing.T) (*world, int64) {
+		w := newWorld(t)
+		w.quiet()
+		w.earn(10_000 * sim.Euro)
+		return w, w.getTrailer("lease", sim.Tipper, 1)
+	}
+	wantGone := func(w *world, id int64) {
+		w.t.Helper()
+		if r, isThere := w.yard()[id]; isThere {
+			w.t.Errorf("trailer = %+v, want it gone", r)
+		}
+		terms := sim.TrailerOf(sim.Tipper).Terms
+		line := w.lines("deposit")
+		if len(line) != 2 || line[0].Amount != terms.Deposit-2*terms.Payment || line[0].Reason == nil || *line[0].Trailer != sim.Tipper {
+			w.t.Errorf("statement = %+v", line)
+		}
+		news, err := w.News(w.t.Context(), w.ours)
+		must(w.t, err)
+		if len(news) != 1 {
+			w.t.Errorf("news = %+v", news)
+		}
+		w.wantBooksInOrder()
+	}
+	t.Run("it stands in another city", func(t *testing.T) {
+		w, id := start(t)
+		w.exec(`UPDATE trailer SET city_id = 'kiel' WHERE id = $1`, id)
+		w.broke()
+		missed(w)
+		wantGone(w, id)
+	})
+	t.Run("behind a truck that stands still", func(t *testing.T) {
+		w, id := start(t)
+		must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, To: "kiel", Trailer: sim.Tipper}, keyA))
+		w.arrive()
+		w.broke()
+		missed(w)
+		wantGone(w, id)
+		if k := w.truck(); k.Trailer != nil || *k.CityID != "kiel" {
+			t.Errorf("truck = %+v, want it without a trailer", k)
+		}
+		// And it is not stuck.
+		must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, To: "prague"}, keyB))
+		w.arrive()
+		if q := w.quote(Order{TruckID: 1, FreightID: w.need(sim.Curtain, "prague", "kiel", 20)}); !q.Trailer.Takes || q.Trailer.ID != ownTrailer {
+			t.Errorf("quote = %+v", q)
+		}
+	})
+	t.Run("on the road with a next load", func(t *testing.T) {
+		w, id := start(t)
+		w.exec(`UPDATE lease SET next_at = $1`, w.clock.now().Add(time.Minute))
+		w.exec(`UPDATE game_event SET run_at = $1, payload = payload || jsonb_build_object('at', (extract(epoch FROM $1::timestamptz) * 1000)::bigint) WHERE kind = 'lease_due'`, w.clock.now().Add(time.Minute))
+		w.exec(`UPDATE lease SET missed = 1`)
+		must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: w.need(sim.Tipper, "prague", "hamburg", 20)}, keyA))
+		w.book(w.need(sim.Tipper, "hamburg", "kiel", 20), keyB)
+		w.broke()
+		w.clock.advance(time.Hour)
+		w.events()
+		if r := w.yard()[id]; r.Lease == nil || r.Lease.Missed != 2 {
+			t.Fatalf("trailer = %+v", r)
+		}
+		if _, err := w.Quote(t.Context(), w.ours, next(w.need(sim.Tipper, "kiel", "berlin", 20))); !errors.Is(err, ErrTrailerLeaves) {
+			t.Errorf("one more load with it: %v", err)
+		}
+		w.arrive()
+		w.wantTrip("kiel")
+		w.wantBehind(id, 1)
+		w.exec(`UPDATE lease SET next_at = $1`, w.clock.now().Add(1000*time.Hour))
+		w.arrive()
+		w.events()
+		wantGone(w, id)
+		w.wantIn("kiel")
+	})
+	t.Run("reserved, and then nobody needs it", func(t *testing.T) {
+		w, id := start(t)
+		w.dispatch(keyA)
+		w.exec(`UPDATE trailer SET city_id = 'hamburg' WHERE id = $1`, id)
+		w.book(w.need(sim.Tipper, "hamburg", "kiel", 20), keyB)
+		w.exec(`UPDATE lease SET missed = 2`)
+		must(t, pgx.BeginFunc(t.Context(), w.db, func(tx pgx.Tx) error { return sendTrailersBack(t.Context(), tx, 1, w.clock.now()) }))
+		w.events()
+		if r := w.yard()[id]; r.ReservedBy == nil {
+			t.Fatalf("trailer = %+v, want it to wait for the truck", r)
+		}
+		must(t, w.giveBack(w.ours, 1))
+		w.events()
+		wantGone(w, id)
+	})
+	t.Run("left behind by its truck", func(t *testing.T) {
+		w, id := start(t)
+		must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: w.need(sim.Tipper, "prague", "hamburg", 20)}, keyA))
+		w.trailer(sim.Curtain, "hamburg")
+		w.book(w.need(sim.Curtain, "hamburg", "kiel", 20), keyB)
+		w.exec(`UPDATE lease SET missed = 2`)
+		w.arrive()
+		w.events()
+		wantGone(w, id)
+		w.wantTrip("kiel")
+	})
+}
+
+// The payments for a normal trailer that somebody has leased go on after it has
+// changed its papers with one of a truck.
+func TestLeaseMovesWithThePapers(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	w.earn(100_000 * sim.Euro)
+	truck := w.acquire("buy", "bozena", 1)
+	extra := w.getTrailer("lease", sim.Curtain, 2)
+	own := int64(w.count(`SELECT id FROM trailer WHERE comes_with = ` + fmt.Sprint(truck)))
+	w.exec(`UPDATE trailer SET truck_id = NULL, city_id = 'kiel' WHERE id = $1`, own)
+	w.exec(`UPDATE trailer SET truck_id = $2, city_id = NULL WHERE id = $1`, extra, truck)
+	must(t, w.Sell(t.Context(), w.ours, truck, key(3)))
+	r, isThere := w.yard()[own]
+	if _, old := w.yard()[extra]; old || !isThere || r.Lease == nil || r.ComesWith != nil || *r.City != "kiel" {
+		t.Fatalf("trailers = %+v", w.yard())
+	}
+	before := w.cash()
+	w.clock.advance(paymentEvery)
+	w.events()
+	if got, want := w.cash(), before-sim.TrailerOf(sim.Curtain).Terms.Payment; got != want {
+		t.Errorf("%d in the bank after the next payment, want %d", got, want)
+	}
+	w.clock.advance(paymentEvery)
+	w.events()
+	if len(w.lines("lease")) != 3 {
+		t.Errorf("payments = %+v", w.lines("lease"))
+	}
+}

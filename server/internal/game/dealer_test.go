@@ -654,8 +654,14 @@ func TestNothingToEarnWithoutDriving(t *testing.T) {
 			}
 			return ids[rng.IntN(len(ids))]
 		}
+		trailers, err := w.Trailers(t.Context(), w.ours)
+		must(t, err)
+		var yard []int64
+		for _, r := range trailers {
+			yard = append(yard, r.ID)
+		}
 		var what string
-		switch rng.IntN(9) {
+		switch rng.IntN(13) {
 		case 0:
 			what = "buy"
 			_, err = w.Acquire(t.Context(), w.ours, Purchase{models[rng.IntN(len(models))], "buy", "Rosa"}, key(i))
@@ -675,6 +681,14 @@ func TestNothingToEarnWithoutDriving(t *testing.T) {
 			_, err = w.Hire(t.Context(), w.ours, one(applicants), key(i))
 		case 8:
 			what, err = "dismiss", w.Dismiss(t.Context(), w.ours, one(drivers), key(i))
+		case 9, 10:
+			how := []string{"buy", "lease"}[rng.IntN(2)]
+			what = how + " trailer"
+			_, err = w.AcquireTrailer(t.Context(), w.ours, TrailerPurchase{sim.Trailers[rng.IntN(len(sim.Trailers))].Kind, how}, key(i))
+		case 11:
+			what, err = "sell trailer", w.SellTrailer(t.Context(), w.ours, one(yard), key(i))
+		case 12:
+			what, err = "return trailer", w.ReturnTrailer(t.Context(), w.ours, one(yard), key(i))
 		}
 		if err == nil {
 			kinds[what]++
@@ -700,6 +714,17 @@ func TestNothingToEarnWithoutDriving(t *testing.T) {
 				worth += l.Deposit - sim.Money(l.Missed)*l.Payment
 			}
 		}
+		if trailers, err = w.Trailers(t.Context(), w.ours); err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range trailers {
+			if r.Value != nil {
+				worth += *r.Value
+			}
+			if l := r.Lease; l != nil {
+				worth += l.Deposit - sim.Money(l.Missed)*l.Payment
+			}
+		}
 		if worth > most {
 			t.Fatalf("seed %d, step %d: %s made %d out of %d", seed, i, what, worth, most)
 		}
@@ -713,7 +738,8 @@ func isUnexpected(err error) bool {
 	if _, ok := errors.AsType[Invalid](err); ok {
 		return false
 	}
-	for _, known := range []error{ErrNotFound, ErrTooExpensive, ErrInherited, ErrLeased, ErrNotLeased, ErrDriverStays, ErrManyDrivers, ErrStillWaiting, ErrApplicant, ErrBusy} {
+	for _, known := range []error{ErrNotFound, ErrTooExpensive, ErrInherited, ErrLeased, ErrNotLeased, ErrDriverStays, ErrManyDrivers, ErrStillWaiting, ErrApplicant, ErrBusy,
+		ErrTrailerOfTruck, ErrTrailerBusy, ErrTrailerAway, ErrWrongTrailer} {
 		if errors.Is(err, known) {
 			return false
 		}
@@ -733,6 +759,24 @@ func TestDealer(t *testing.T) {
 	}
 	if got := fmt.Sprint(ids); got != "[bozena regional longhaul heavy van]" {
 		t.Errorf("models = %s", got)
+	}
+	// The page needs exactly this to help somebody decide.
+	if len(d.Trailers) != 4 || d.Trailers[0].Kind != sim.Curtain || d.Trailers[0].Cargo == nil || len(d.Trailers[0].Cargo) != 0 {
+		t.Fatalf("trailers = %+v", d.Trailers)
+	}
+	for _, x := range d.Trailers[1:] {
+		if x.Price <= x.ValueAfterYear || x.ValueAfterYear <= 0 || x.Lease.Deposit <= 0 || (x.ExtraFuelPercent > 0) != (x.Kind == sim.Reefer) || len(x.Cargo) < 2 {
+			t.Errorf("%+v", x)
+		}
+		for _, c := range x.Cargo {
+			if len(c.Cities) < 2 || sim.CargoByID(c.ID).Trailer != x.Kind {
+				t.Errorf("%s has %+v", x.Kind, c)
+			}
+		}
+	}
+	coal, salt := d.Trailers[2].Cargo[1], d.Trailers[2].Cargo[3]
+	if coal.ID != "coal" || coal.Season != nil || !slices.Equal(coal.Cities, []string{"katowice", "ostrava"}) || salt.ID != "salt" || *salt.Season != sim.Winter {
+		t.Errorf("coal and salt = %+v and %+v", coal, salt)
 	}
 	if m := d.Models[1]; m.LitresPer100Km != 26 || m.UpkeepPerKm != 4 || *m.Lease != (LeaseView{11_000 * sim.Euro, 600 * sim.Euro, 7}) {
 		t.Errorf("%+v", m)

@@ -152,7 +152,11 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 			if err := json.Unmarshal(payload, &p); err != nil {
 				return err
 			}
-			changed, owner, err = g.payLease(ctx, tx, p)
+			if p.TrailerID != 0 {
+				changed, owner, err = g.payForTrailer(ctx, tx, p)
+			} else {
+				changed, owner, err = g.payLease(ctx, tx, p)
+			}
 		case dispatcherLooks:
 			var p dispatcherPayload
 			if err := json.Unmarshal(payload, &p); err != nil {

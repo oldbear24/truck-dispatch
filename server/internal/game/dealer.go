@@ -65,6 +65,10 @@ func (g *Game) once(ctx context.Context, companyID int64, key string, request ma
 // spend books what a company pays for something that it does not need. That
 // never takes it below zero. The caller holds the lock of the fleet.
 func (g *Game) spend(ctx context.Context, tx pgx.Tx, companyID int64, kind string, truckID *int64, entries ...entry) error {
+	return g.spendOn(ctx, tx, companyID, kind, about{truck: truckID}, entries...)
+}
+
+func (g *Game) spendOn(ctx context.Context, tx pgx.Tx, companyID int64, kind string, a about, entries ...entry) error {
 	cash, err := balance(ctx, tx, companyID)
 	if err != nil {
 		return err
@@ -75,7 +79,7 @@ func (g *Game) spend(ctx context.Context, tx pgx.Tx, companyID int64, kind strin
 	if cash < 0 {
 		return ErrTooExpensive
 	}
-	return bookVehicle(ctx, tx, companyID, g.now(), kind, truckID, nil, entries...)
+	return bookAll(ctx, tx, companyID, g.now(), kind, a, nil, entries...)
 }
 
 // ModelOffer is a vehicle at the dealer.
@@ -101,6 +105,8 @@ type Dealer struct {
 	Models []ModelOffer         `json:"models"`
 	Parts  map[string]sim.Money `json:"parts"`
 	Paint  sim.Money            `json:"paint"`
+
+	Trailers []TrailerOffer `json:"trailers"`
 }
 
 // normalUse is what a truck of an average player drives in a game year, from the
@@ -109,7 +115,7 @@ const normalUse = 60_000_000 // metres
 
 // Dealer returns all vehicles and parts with their prices.
 func (g *Game) Dealer() Dealer {
-	d := Dealer{Parts: partPrices, Paint: paintPrice}
+	d := Dealer{Parts: partPrices, Paint: paintPrice, Trailers: g.trailerOffers()}
 	for _, m := range sim.Models {
 		if m.Price == 0 {
 			continue
@@ -186,7 +192,7 @@ func (g *Game) Acquire(ctx context.Context, companyID int64, in Purchase, key st
 				id, int64(t.Deposit), int64(t.Payment), t.Days, next); err != nil {
 				return 0, err
 			}
-			if err := schedule(ctx, tx, next, leaseDue, leaseDuePayload{id, next.UnixMilli()}); err != nil {
+			if err := schedule(ctx, tx, next, leaseDue, leaseDuePayload{TruckID: id, At: next.UnixMilli()}); err != nil {
 				return 0, err
 			}
 		} else if err := g.spend(ctx, tx, companyID, "vehicle", &id, entry{"vehicles", -model.Price}); err != nil {
@@ -344,6 +350,17 @@ func endLease(ctx context.Context, tx pgx.Tx, companyID, truckID int64, l agreem
 	return letGo(ctx, tx, companyID, truckID, w, at, hasToGo)
 }
 
+// pay takes a payment that is due, together with those that were missed before, as
+// far as the company has the money. It returns how many that are.
+func (l *agreement) pay(cash sim.Money) (paid int) {
+	due := l.missed + 1
+	for paid < due && cash-sim.Money(paid+1)*l.payment >= -sim.Overdraft {
+		paid++
+	}
+	l.missed = due - paid
+	return paid
+}
+
 // owed is what missed payments cost when the vehicle goes back. The deposit is
 // always enough for the few that can be missed.
 func (l agreement) owed() sim.Money { return min(sim.Money(l.missed)*l.payment, l.deposit) }
@@ -353,11 +370,16 @@ func (l agreement) owed() sim.Money { return min(sim.Money(l.missed)*l.payment, 
 type leaseDuePayload struct {
 	TruckID int64 `json:"truckId"`
 	At      int64 `json:"at"`
+
+	TrailerID int64 `json:"trailerId,omitempty"` // for one that is leased alone, and then there is no truck
 }
 
 // sendBack gives a vehicle back that has arrived somewhere after two missed
-// payments, unless it is on its next trip already.
+// payments, unless it is on its next trip already. The same goes for its trailer.
 func sendBack(ctx context.Context, tx pgx.Tx, truckID int64, at time.Time) error {
+	if err := sendTrailersBack(ctx, tx, truckID, at); err != nil {
+		return err
+	}
 	var isOver bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM lease l JOIN truck k ON k.id = l.truck_id
 		WHERE k.id = $1 AND k.city_id IS NOT NULL AND l.missed >= $2)`, truckID, sim.MissedPayments).Scan(&isOver); err != nil || !isOver {
@@ -406,16 +428,13 @@ func (g *Game) payLease(ctx context.Context, tx pgx.Tx, e leaseDuePayload) (chan
 		if err != nil {
 			return 0, 0, err
 		}
-		due, paid := l.missed+1, 0
-		for paid < due && cash-sim.Money(paid+1)*l.payment >= -sim.Overdraft {
-			paid++
-		}
+		paid := l.pay(cash)
 		if paid > 0 {
 			if err := bookVehicle(ctx, tx, owner, at, "lease", &e.TruckID, nil, entry{"lease", -sim.Money(paid) * l.payment}); err != nil {
 				return 0, 0, err
 			}
 		}
-		l.missed, l.nextAt = due-paid, g.nextPayment(at, l.days)
+		l.nextAt = g.nextPayment(at, l.days)
 		if _, err := tx.Exec(ctx, `UPDATE lease SET missed = $2, next_at = $3 WHERE truck_id = $1`, e.TruckID, l.missed, l.nextAt); err != nil {
 			return 0, 0, err
 		}
@@ -432,7 +451,7 @@ func (g *Game) payLease(ctx context.Context, tx pgx.Tx, e leaseDuePayload) (chan
 	if e.At == 0 {
 		return 0, 0, nil
 	}
-	return e.TruckID, owner, schedule(ctx, tx, l.nextAt, leaseDue, leaseDuePayload{e.TruckID, l.nextAt.UnixMilli()})
+	return e.TruckID, owner, schedule(ctx, tx, l.nextAt, leaseDue, leaseDuePayload{TruckID: e.TruckID, At: l.nextAt.UnixMilli()})
 }
 
 // euros writes an amount for a sentence, such as "1,200 EUR".

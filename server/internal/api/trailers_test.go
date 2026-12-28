@@ -119,3 +119,56 @@ func TestTrailersOnTheRoad(t *testing.T) {
 	anna.want(422, "only for an empty trip", "POST", "/api/quotes", map[string]any{"truckId": 1, "to": "berlin", "trailer": "boat"})
 	anna.want(409, `"noTrailer":{"kind":"container","city":null}`, "POST", "/api/quotes", map[string]any{"truckId": 1, "to": "berlin", "trailer": "container"})
 }
+
+func TestTrailersAtTheDealer(t *testing.T) {
+	site, db := newSite(t)
+	anna, bob := newBrowser(t, site, "10.0.0.1"), newBrowser(t, site, "10.0.0.2")
+	anna.want(200, "", "POST", "/api/signup", signUp("anna", "Anna Trans", "prague"))
+	bob.want(200, "", "POST", "/api/signup", signUp("bob", "Bob Trans", "berlin"))
+	_, text, _ := anna.call("GET", "/api/dealer", nil)
+	var dealer struct {
+		Trailers []json.RawMessage `json:"trailers"`
+	}
+	if err := json.Unmarshal([]byte(text), &dealer); err != nil || len(dealer.Trailers) != 4 {
+		t.Fatalf("dealer = %s, %v", text, err)
+	}
+	wantJSON(t, dealer.Trailers[0], `{"kind":"curtain","price":1200000,"valueAfterYear":990000,"lease":{"deposit":300000,"payment":12000,"everyDays":7},"extraFuelPercent":0,"cargo":[]}`)
+	if tipper := string(dealer.Trailers[2]); !strings.HasPrefix(tipper, `{"kind":"tipper","price":1900000,`) || !strings.Contains(tipper, `{"id":"coal","season":null,"cities":["katowice","ostrava"]}`) || !strings.Contains(tipper, `{"id":"salt","season":"winter","cities":[`) {
+		t.Errorf("tipper = %s", tipper)
+	}
+
+	hears := anna.listen()
+	hears()
+	lease := map[string]any{"kind": "container", "how": "lease", "key": "00000000-0000-4000-8000-000000000001"}
+	anna.want(422, "from the list", "POST", "/api/trailers", map[string]any{"kind": "boat", "how": "buy", "key": "00000000-0000-4000-8000-000000000002"})
+	anna.want(409, "not enough money", "POST", "/api/trailers", map[string]any{"kind": "reefer", "how": "buy", "key": "00000000-0000-4000-8000-000000000002"})
+	anna.want(400, "UUID", "POST", "/api/trailers", map[string]any{"kind": "container", "how": "lease", "key": "no"})
+	anna.want(200, `{"id":4}`, "POST", "/api/trailers", lease) // the refused one has used up a number
+	anna.want(200, `{"id":4}`, "POST", "/api/trailers", lease)
+	m := hears()
+	if len(m.Trailers) != 2 || m.Balance != 1_000_000-500_000-20_000 {
+		t.Fatalf("message = %+v", m)
+	}
+	wantJSON(t, m.Trailers[1], fmt.Sprintf(`{"id":4,"number":2,"kind":"container","cityId":"prague","truckId":null,"reservedBy":null,"isInherited":false,"comesWith":null,"value":null,
+		"lease":{"payment":20000,"everyDays":7,"nextAt":%d,"deposit":500000,"missed":0}}`, m.Trailers[1].Lease.NextAt))
+	_, text, _ = anna.call("GET", "/api/finance", nil)
+	if !strings.Contains(text, `"kind":"lease","from":null,"to":null,"amount":-20000`) || !strings.Contains(text, `"trailer":"container"`) {
+		t.Errorf("statement = %s", text)
+	}
+
+	key := map[string]any{"key": "00000000-0000-4000-8000-000000000003"}
+	bob.want(404, "not found", "POST", "/api/trailers/4/return", key)
+	anna.want(409, "leased", "POST", "/api/trailers/4/sell", key)
+	anna.want(409, "belongs to a truck", "POST", "/api/trailers/1/sell", key)
+	if _, err := db.Exec(t.Context(), `UPDATE trailer SET city_id = 'kiel' WHERE id = 4`); err != nil {
+		t.Fatal(err)
+	}
+	anna.want(409, "only in your home city", "POST", "/api/trailers/4/return", key)
+	if _, err := db.Exec(t.Context(), `UPDATE trailer SET city_id = 'prague' WHERE id = 4`); err != nil {
+		t.Fatal(err)
+	}
+	anna.want(200, "{}", "POST", "/api/trailers/4/return", key)
+	if m := hears(); len(m.Trailers) != 1 || m.Balance != 980_000 {
+		t.Errorf("message = %+v", m)
+	}
+}

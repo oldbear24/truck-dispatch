@@ -282,19 +282,18 @@ func changePapers(ctx context.Context, tx pgx.Tx, a, b int64) error {
 			return err
 		}
 	}
-	var leaseOfA, leaseOfB *int64
-	if err := tx.QueryRow(ctx, `SELECT (SELECT trailer_id FROM lease WHERE trailer_id = $1), (SELECT trailer_id FROM lease WHERE trailer_id = $2)`, a, b).Scan(&leaseOfA, &leaseOfB); err != nil {
-		return err
-	}
-	switch {
-	case leaseOfA != nil && leaseOfB != nil:
-		return fmt.Errorf("trailers %d and %d are both leased alone", a, b) // one of the two has come with a truck
-	case leaseOfA != nil:
-		_, err := tx.Exec(ctx, `UPDATE lease SET trailer_id = $2 WHERE trailer_id = $1`, a, b)
-		return err
-	case leaseOfB != nil:
-		_, err := tx.Exec(ctx, `UPDATE lease SET trailer_id = $2 WHERE trailer_id = $1`, b, a)
-		return err
+	// At most one of the two is leased alone, because the other one came with a truck.
+	// The next payment is an event about a trailer, so it needs another one.
+	for _, id := range []int64{a, b} {
+		var next time.Time
+		other := a + b - id
+		err := tx.QueryRow(ctx, `UPDATE lease SET trailer_id = $2 WHERE trailer_id = $1 RETURNING next_at`, id, other).Scan(&next)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		return schedule(ctx, tx, next, leaseDue, leaseDuePayload{TrailerID: other, At: next.UnixMilli()})
 	}
 	return nil
 }

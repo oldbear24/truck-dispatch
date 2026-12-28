@@ -580,6 +580,11 @@ func (g *Game) depart(ctx context.Context, tx pgx.Tx, truckID int64, p plan, key
 	if _, err := tx.Exec(ctx, `UPDATE truck SET city_id = NULL, place_id = NULL WHERE id = $1`, truckID); err != nil {
 		return err
 	}
+	if p.takes != nil {
+		if err := sendTrailersBack(ctx, tx, truckID, p.ordered); err != nil { // the one that stays here
+			return err
+		}
+	}
 	if err := schedule(ctx, tx, time.UnixMilli(segments[0].EndsAt), segmentEnd, segmentEndPayload{tripID, 0}); err != nil {
 		return err
 	}
