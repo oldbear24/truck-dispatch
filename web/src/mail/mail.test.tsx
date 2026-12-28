@@ -40,7 +40,8 @@ describe('a message of a driver', () => {
   it('keeps what was decided', () => {
     expect(decidedText({ kind: 'breakdown', answer: 'quick' }, quick)).toBe('Decided: quick service truck, €280');
     expect(decidedText({ kind: 'trouble', answer: 'around' })).toBe('Decided: take another road');
-    expect((['breakdown', 'trouble'] as const).map((kind) => decidedText({ kind, answer: null }))).toEqual(['Nobody answered, so the cheap service truck came', 'Nobody answered, so the truck waited']);
+    expect((['breakdown', 'trouble'] as const).map((kind) => decidedText({ kind, answer: null, hasWay: true }))).toEqual(['Nobody answered, so the cheap service truck came', 'Nobody answered, so the truck waits there']);
+    expect(decidedText({ kind: 'trouble', answer: null, hasWay: false })).toBe('There is no other road, so the truck waits there');
   });
 
   it('is counted for the button', () => {

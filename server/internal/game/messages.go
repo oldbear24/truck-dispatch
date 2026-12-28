@@ -32,6 +32,7 @@ type Message struct {
 	IsOpen    bool     `json:"isOpen"` // an answer still changes something
 	Until     int64    `json:"until"`
 	Options   []Choice `json:"options"` // empty if it is not open
+	HasWay    bool     `json:"hasWay"`  // around the trouble, so that there is something to decide
 	Answer    *string  `json:"answer"`
 	IsRead    bool     `json:"isRead"`
 
@@ -61,7 +62,7 @@ const openMessage = `(m.answer IS NULL AND m.until > $2 AND t.state = 'active' A
 func (g *Game) Messages(ctx context.Context, companyID int64) ([]Message, error) {
 	list := []Message{}
 	err := pgx.BeginTxFunc(ctx, g.db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT m.id, m.at, m.truck_id, k.name, d.id, d.name, d.face, d.age, i.kind, i.cause, m.text, m.near, `+openMessage+`, m.until, m.answer, m.read_at IS NOT NULL, i.trip_id, i.id
+		rows, err := tx.Query(ctx, `SELECT m.id, m.at, m.truck_id, k.name, d.id, d.name, d.face, d.age, i.kind, i.cause, m.text, m.near, `+openMessage+`, m.until, m.answer, m.read_at IS NOT NULL, coalesce(i.around->>'road', '0') <> '0', i.trip_id, i.id
 			FROM driver_message m JOIN incident i ON i.id = m.incident_id JOIN trip t ON t.id = i.trip_id JOIN truck k ON k.id = m.truck_id JOIN driver d ON d.id = m.driver_id
 			WHERE m.company_id = $1 ORDER BY m.id DESC LIMIT $3`, companyID, g.now(), messageListLength)
 		if err != nil {
@@ -70,7 +71,7 @@ func (g *Game) Messages(ctx context.Context, companyID int64) ([]Message, error)
 		list, err = pgx.AppendRows(list, rows, func(row pgx.CollectableRow) (m Message, err error) {
 			var at, until time.Time
 			err = row.Scan(&m.ID, &at, &m.TruckID, &m.TruckName, &m.Driver.ID, &m.Driver.Name, &m.Driver.Face, &m.Driver.Age, &m.Kind, &m.Cause, &m.Text, &m.Near, &m.IsOpen,
-				&until, &m.Answer, &m.IsRead, &m.trip, &m.incident)
+				&until, &m.Answer, &m.IsRead, &m.HasWay, &m.trip, &m.incident)
 			m.At, m.Until, m.Options = at.UnixMilli(), until.UnixMilli(), []Choice{}
 			return m, err
 		})

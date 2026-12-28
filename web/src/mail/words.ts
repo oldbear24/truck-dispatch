@@ -30,12 +30,13 @@ export const optionText = ({ arrivesAt, isLate, profit }: Option) => ({
 });
 
 /** What was decided in the end. */
-export function decidedText({ kind, answer }: Pick<DriverMessage, 'kind' | 'answer'>, chosen?: Option): string {
+export function decidedText({ kind, answer, hasWay }: Pick<DriverMessage, 'kind' | 'answer' | 'hasWay'>, chosen?: Option): string {
   if (answer) {
     const name = answerName[answer] ?? answer;
     return `Decided: ${name.charAt(0).toLowerCase()}${name.slice(1)}${chosen?.price ? `, ${money(chosen.price)}` : ''}`;
   }
-  return kind === 'breakdown' ? 'Nobody answered, so the cheap service truck came' : 'Nobody answered, so the truck waited';
+  if (kind === 'breakdown') return 'Nobody answered, so the cheap service truck came';
+  return hasWay ? 'Nobody answered, so the truck waits there' : 'There is no other road, so the truck waits there';
 }
 
 /** For the button in the head of the page. */

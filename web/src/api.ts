@@ -556,6 +556,8 @@ export interface DriverMessage {
   until: number;
   /** Empty if it is not open. */
   options: Option[];
+  /** Around the trouble, so that there is something to decide. Missing on an older server. */
+  hasWay?: boolean;
   /** What was decided, or null if nobody has answered. */
   answer: AnswerId | null;
   isRead: boolean;
