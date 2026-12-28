@@ -79,6 +79,20 @@ var StartCities = []StartCity{
 		Sends: []string{"grain", "timber", "food"}, Needs: []string{"steel", "machinery", "beverages"}}, []string{"building_material", "cooled_food"}},
 	{City{"goettingen", "Göttingen", "DE", 9.9300, 51.5300}, sim.Flavour{
 		Sends: []string{"parcels", "machinery", "timber"}, Needs: []string{"food", "furniture", "beverages"}}, []string{"building_material", "heating_material"}},
+	{City{"szczecin", "Szczecin", "PL", 14.5500, 53.4300}, sim.Flavour{
+		Sends: []string{"containers", "machinery", "timber"}, Needs: []string{"grain", "steel", "furniture"}}, []string{"salt", "cooled_food"}},
+	{City{"zielonagora", "Zielona Góra", "PL", 15.5100, 51.9400}, sim.Flavour{
+		Sends: []string{"furniture", "timber", "beverages"}, Needs: []string{"machinery", "steel", "parcels"}}, []string{"plants", "heating_material"}},
+	{City{"wroclaw", "Wrocław", "PL", 17.0300, 51.1100}, sim.Flavour{
+		Sends: []string{"parcels", "machinery", "car_parts", "food"}, Needs: []string{"steel", "containers", "paper"}}, []string{"cooled_food", "plants"}},
+	{City{"opole", "Opole", "PL", 17.9300, 50.6700}, sim.Flavour{
+		Sends: []string{"food", "machinery", "car_parts"}, Needs: []string{"grain", "steel", "timber"}}, []string{"building_material", "potatoes"}},
+	{City{"katowice", "Katowice", "PL", 19.0200, 50.2600}, sim.Flavour{
+		Sends: []string{"steel", "car_parts", "machinery"}, Needs: []string{"timber", "food", "beverages"}}, []string{"heating_material", "building_material"}},
+	{City{"liberec", "Liberec", "CZ", 15.0500, 50.7600}, sim.Flavour{
+		Sends: []string{"car_parts", "pallets", "machinery"}, Needs: []string{"steel", "food", "containers"}}, []string{"building_material", "heating_material"}},
+	{City{"frankfurtoder", "Frankfurt (Oder)", "DE", 14.5300, 52.3400}, sim.Flavour{
+		Sends: []string{"steel", "paper", "pallets"}, Needs: []string{"timber", "machinery", "furniture"}}, []string{"potatoes", "heating_material"}},
 }
 
 // createWorld fills an empty database. On an existing one it only adds what is

@@ -21,7 +21,7 @@ import (
 const drought = "drought"
 
 // RiverPorts are cities whose ships cannot sail during a drought.
-var RiverPorts = []string{"berlin", "dresden", "magdeburg"}
+var RiverPorts = []string{"berlin", "dresden", "magdeburg", "wroclaw"}
 
 var (
 	ErrEventRuns  = errors.New("there is a drought already, stop it first")

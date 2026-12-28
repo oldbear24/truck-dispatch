@@ -62,7 +62,7 @@ func TestEveryWorldHasItsOwnCharacters(t *testing.T) {
 			good++
 		}
 	}
-	if good != len(StartCities)/2 {
+	if good != len(StartCities)/2 && good != (len(StartCities)+1)/2 {
 		t.Errorf("%d cities have many loads, want one half", good)
 	}
 	if theirs := other.characters(); reflect.DeepEqual(mine, theirs) {

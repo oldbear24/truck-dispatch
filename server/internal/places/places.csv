@@ -200,3 +200,60 @@ goettingen-duderstadt,goettingen,town,Duderstadt town centre,10.25995,51.51394
 goettingen-hann-muenden,goettingen,town,Hann. Münden town centre,9.65142,51.41722
 goettingen-northeim,goettingen,town,Northeim town centre,10.00127,51.70612
 goettingen-novak,goettingen,customer,Mr. Novák,9.86989,51.51935
+szczecin-ostrow-grabowski,szczecin,port,Ostrów Grabowski seaport,14.58508,53.42274
+szczecin-trzebusz,szczecin,industrial,Trzebusz industrial area,14.71531,53.40287
+szczecin-kolbaskowo,szczecin,warehouse,Kołbaskowo warehouse district,14.45012,53.34478
+szczecin-warzymice,szczecin,market,Warzymice wholesale market,14.47904,53.38270
+szczecin-gryfino,szczecin,town,Gryfino town centre,14.49358,53.25377
+szczecin-police,szczecin,town,Police town centre,14.56576,53.54872
+szczecin-stargard,szczecin,town,Stargard town centre,15.03352,53.33796
+szczecin-novak,szczecin,customer,Mr. Novák,14.57053,53.41763
+zielonagora-cigacice,zielonagora,port,Cigacice river port,15.60706,52.03417
+zielonagora-nowy-kisielin,zielonagora,industrial,Nowy Kisielin industrial area,15.62856,51.92033
+zielonagora-zacisze,zielonagora,industrial,Zacisze industrial area,15.47952,51.95147
+zielonagora-sulechow,zielonagora,warehouse,Sulechów warehouse district,15.60640,52.06280
+zielonagora-krosno-odrzanskie,zielonagora,town,Krosno Odrzańskie town centre,15.09763,52.05374
+zielonagora-nowa-sol,zielonagora,town,Nowa Sól town centre,15.71748,51.80136
+zielonagora-swiebodzin,zielonagora,town,Świebodzin town centre,15.53210,52.24996
+zielonagora-novak,zielonagora,customer,Mr. Novák,15.61865,52.07538
+wroclaw-kleczkow,wroclaw,port,Kleczków river port,17.02522,51.12755
+wroclaw-katy-wroclawskie,wroclaw,rail,Kąty Wrocławskie rail terminal,16.75712,51.04234
+wroclaw-zakrzow,wroclaw,industrial,Zakrzów industrial area,17.12095,51.15710
+wroclaw-bielany,wroclaw,warehouse,Bielany Wrocławskie warehouse district,16.95213,51.03731
+wroclaw-klecina,wroclaw,market,Klecina wholesale market,16.96737,51.06613
+wroclaw-olawa,wroclaw,town,Oława town centre,17.29806,50.94473
+wroclaw-olesnica,wroclaw,town,Oleśnica town centre,17.37922,51.20971
+wroclaw-trzebnica,wroclaw,town,Trzebnica town centre,17.06354,51.30790
+wroclaw-novak,wroclaw,customer,Mr. Novák,16.97143,51.04499
+opole-nowa-wies-krolewska,opole,rail,Nowa Wieś Królewska rail terminal,17.94437,50.65890
+opole-metalchem,opole,industrial,Metalchem industrial area,17.96825,50.60548
+opole-chorula,opole,industrial,Chorula industrial area,17.97399,50.53242
+opole-slawice,opole,warehouse,Sławice warehouse district,17.88105,50.68949
+opole-krapkowice,opole,town,Krapkowice town centre,17.96517,50.47490
+opole-ozimek,opole,town,Ozimek town centre,18.21374,50.67790
+opole-strzelce-opolskie,opole,town,Strzelce Opolskie town centre,18.29890,50.51017
+opole-novak,opole,customer,Mr. Novák,17.89025,50.67922
+katowice-sosnowiec,katowice,rail,Sosnowiec rail terminal,19.20222,50.24457
+katowice-dabrowa-gornicza,katowice,industrial,Dąbrowa Górnicza industrial area,19.17258,50.32840
+katowice-tychy,katowice,industrial,Tychy industrial area,19.07209,50.10138
+katowice-chorzow-batory,katowice,warehouse,Chorzów Batory warehouse district,18.94399,50.25991
+katowice-obroki,katowice,market,Obroki wholesale market,18.96600,50.25747
+katowice-mikolow,katowice,town,Mikołów town centre,18.90322,50.16894
+katowice-pszczyna,katowice,town,Pszczyna town centre,18.94350,49.97671
+katowice-tarnowskie-gory,katowice,town,Tarnowskie Góry town centre,18.85489,50.44494
+katowice-novak,katowice,customer,Mr. Novák,19.16131,50.32352
+liberec-dolni-nadrazi,liberec,rail,Dolní nádraží rail terminal,15.05578,50.75748
+liberec-ruzodol,liberec,industrial,Růžodol industrial area,15.02538,50.75945
+liberec-doubi,liberec,industrial,Doubí industrial area,15.03985,50.73425
+liberec-prisovice,liberec,warehouse,Příšovice warehouse district,15.08317,50.57036
+liberec-ceska-lipa,liberec,town,Česká Lípa town centre,14.53621,50.68628
+liberec-jablonec,liberec,town,Jablonec nad Nisou town centre,15.17176,50.72478
+liberec-turnov,liberec,town,Turnov town centre,15.15699,50.58721
+liberec-novak,liberec,customer,Mr. Novák,15.04250,50.72655
+frankfurtoder-nuhnenvorstadt,frankfurtoder,rail,Nuhnenvorstadt rail terminal,14.51269,52.35288
+frankfurtoder-eisenhuettenstadt,frankfurtoder,industrial,Eisenhüttenstadt industrial area,14.64514,52.16420
+frankfurtoder-markendorf,frankfurtoder,warehouse,Markendorf warehouse district,14.46893,52.31645
+frankfurtoder-beeskow,frankfurtoder,town,Beeskow town centre,14.24736,52.17238
+frankfurtoder-fuerstenwalde,frankfurtoder,town,Fürstenwalde town centre,14.06508,52.35804
+frankfurtoder-seelow,frankfurtoder,town,Seelow town centre,14.38227,52.53181
+frankfurtoder-novak,frankfurtoder,customer,Mr. Novák,14.63536,52.15751

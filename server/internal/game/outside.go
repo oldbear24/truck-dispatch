@@ -26,11 +26,12 @@ type Region struct {
 
 // Regions are all of them. An id is stored with the weather.
 var Regions = []Region{
-	{"coast", "Baltic and North Sea coast", []string{"bremen", "hamburg", "kiel", "luebeck", "rostock", "stralsund"}, sim.Climate{Warmth: 0, Swing: 0.85, Wind: 1.7}},
-	{"plain", "North German Plain", []string{"berlin", "braunschweig", "cottbus", "goettingen", "hanover", "magdeburg"}, sim.Climate{Warmth: 0.5, Swing: 1, Wind: 1}},
+	{"coast", "Baltic and North Sea coast", []string{"bremen", "hamburg", "kiel", "luebeck", "rostock", "stralsund", "szczecin"}, sim.Climate{Warmth: 0, Swing: 0.85, Wind: 1.7}},
+	{"plain", "North German Plain", []string{"berlin", "braunschweig", "cottbus", "frankfurtoder", "goettingen", "hanover", "magdeburg"}, sim.Climate{Warmth: 0.5, Swing: 1, Wind: 1}},
 	{"saxony", "Saxony", []string{"chemnitz", "dresden", "leipzig"}, sim.Climate{Warmth: 0, Swing: 1.05, Wind: 1}},
-	{"bohemia", "Bohemia", []string{"budejovice", "hradec", "plzen", "prague", "usti"}, sim.Climate{Warmth: 0, Swing: 1.1, Wind: 0.7}},
+	{"bohemia", "Bohemia", []string{"budejovice", "hradec", "liberec", "plzen", "prague", "usti"}, sim.Climate{Warmth: 0, Swing: 1.1, Wind: 0.7}},
 	{"moravia", "Moravia", []string{"brno", "jihlava", "olomouc", "ostrava"}, sim.Climate{Warmth: 0.5, Swing: 1.15, Wind: 0.7}},
+	{"silesia", "Silesia", []string{"katowice", "opole", "wroclaw", "zielonagora"}, sim.Climate{Warmth: 1, Swing: 1.1, Wind: 0.8}},
 }
 
 const (
