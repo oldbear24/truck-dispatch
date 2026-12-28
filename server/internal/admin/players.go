@@ -25,6 +25,7 @@ type Player struct {
 	Company         game.Company `json:"company"`
 	Balance         sim.Money    `json:"balance"`
 	Trucks          []Truck      `json:"trucks"`
+	Trailers        []Trailer    `json:"trailers"`
 }
 
 type Lock struct {
@@ -47,6 +48,17 @@ type Truck struct {
 	Look     catalogue.Look `json:"look"`
 	Driver   *string        `json:"driver"` // name, null when nobody drives it
 	IsLeased bool           `json:"isLeased"`
+
+	Trailer *sim.TrailerKind `json:"trailer"` // behind it, null without one
+}
+
+type Trailer struct {
+	ID       int64           `json:"id"`
+	Number   int             `json:"number"`
+	Kind     sim.TrailerKind `json:"kind"`
+	City     *string         `json:"city"`  // where it stands, null behind a truck
+	Truck    *int64          `json:"truck"` // that pulls it
+	IsLeased bool            `json:"isLeased"`
 }
 
 type Trip struct {
@@ -110,7 +122,7 @@ func (a *Admin) players(ctx context.Context, where string, arg any, offset int) 
 		var reason *string
 		var ids []int64
 		err = row.Scan(&p.ID, &p.Username, &created, &visited, &p.HasRecoveryCode, &locked, &reason, &p.Company.ID, &p.Company.Name, &p.Company.HomeCity, &ids)
-		p.IsAdmin, p.SignedUpAt, p.Trucks = a.Is(p.ID), created.UnixMilli(), []Truck{}
+		p.IsAdmin, p.SignedUpAt, p.Trucks, p.Trailers = a.Is(p.ID), created.UnixMilli(), []Truck{}, []Trailer{}
 		if visited != nil {
 			p.LastVisitAt = new(visited.UnixMilli())
 		}
@@ -128,6 +140,13 @@ func (a *Admin) players(ctx context.Context, where string, arg any, offset int) 
 	for i := range found {
 		if found[i].Balance, err = a.game.Balance(ctx, found[i].Company.ID); err != nil {
 			return list, err
+		}
+		trailers, err := a.game.Trailers(ctx, found[i].Company.ID)
+		if err != nil {
+			return list, err
+		}
+		for _, r := range trailers {
+			found[i].Trailers = append(found[i].Trailers, Trailer{r.ID, r.Number, r.Kind, r.City, r.Truck, r.Lease != nil})
 		}
 	}
 	if len(trucks) == 0 { // the game would return all of them
@@ -148,7 +167,7 @@ func (a *Admin) players(ctx context.Context, where string, arg any, offset int) 
 	}
 	for _, v := range views {
 		k := Truck{ID: v.ID, Number: v.Number, Type: v.Type, Name: v.Name, City: v.CityID, Place: v.PlaceID, HasNext: booked[v.ID],
-			Model: v.Model, Look: v.Look, Driver: drivers[v.ID], IsLeased: leased[v.ID]}
+			Model: v.Model, Look: v.Look, Driver: drivers[v.ID], IsLeased: leased[v.ID], Trailer: v.Trailer}
 		switch {
 		case v.Trip != nil:
 			first, last := v.Trip.Legs[0], v.Trip.Legs[len(v.Trip.Legs)-1]

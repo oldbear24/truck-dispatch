@@ -36,7 +36,16 @@ func TestFilmOfASeason(t *testing.T) {
 	}
 	w.arrive()
 	w.earn(50_000 * sim.Euro)
-	w.acquire("buy", "bozena", 1)
+	w.acquire("buy", "bozena", 1) // its trailer is no news
+	leased := w.getTrailer("lease", sim.Curtain, 2)
+	w.getTrailer("buy", sim.Tipper, 3)
+	// The one behind the truck goes back instead, and the leased one has still been there.
+	w.exec(`UPDATE trailer SET truck_id = NULL, city_id = 'prague' WHERE id = $1`, ownTrailer)
+	w.exec(`UPDATE trailer SET truck_id = 1, city_id = NULL WHERE id = $1`, leased)
+	must(t, w.ReturnTrailer(t.Context(), w.ours, leased, key(4)))
+	if r := w.lines("deposit"); len(r) != 2 || r[0].Amount <= 0 || len(w.yard()) != 3 {
+		t.Fatalf("deposits = %+v, and %d trailers", r, len(w.yard()))
+	}
 
 	// One trip is on the road when summer begins, and belongs to summer.
 	summer := w.Game.clock.DayStart(sim.DaysInSeason)
@@ -61,6 +70,9 @@ func TestFilmOfASeason(t *testing.T) {
 	}
 	if !spring.IsOver || spring.Trips != 2 || len(spring.Shown) != 2 || len(spring.Vehicles) != 1 || spring.Vehicles[0].Type != "truck" || spring.Vehicles[0].Name == "" {
 		t.Fatalf("spring = %+v", spring)
+	}
+	if r := spring.Trailers; len(r) != 2 || r[0].Kind != sim.Curtain || r[1].Kind != sim.Tipper || r[0].At > r[1].At {
+		t.Errorf("trailers = %+v, want the leased one and the tipper, each once", r)
 	}
 	first, second := spring.Shown[0], spring.Shown[1]
 	if first.To != "berlin" || !first.IsFirstVisit || second.To != "prague" || second.IsFirstVisit {
