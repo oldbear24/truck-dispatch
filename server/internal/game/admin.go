@@ -278,14 +278,18 @@ type MarketOffer struct {
 	Meters    int64     `json:"meters"`
 	ExpiresAt int64     `json:"expiresAt"`
 	DueAt     int64     `json:"dueAt"`
+
+	Trailer  *sim.TrailerKind `json:"trailer"`  // that it needs, null for a van
+	TooHeavy float64          `json:"tooHeavy"` // tonnes above the limit, 0 for most
 }
 
-const marketOffer = `id, vehicle, from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at`
+const marketOffer = `id, vehicle, from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at, CASE WHEN vehicle = 'truck' THEN trailer END`
 
 func scanOffer(row pgx.CollectableRow) (o MarketOffer, err error) {
 	var expires, due time.Time
 	var reward int64
-	err = row.Scan(&o.ID, &o.Vehicle, &o.From, &o.To, &o.FromPlace, &o.ToPlace, &o.Cargo, &o.Tonnes, &reward, &o.Meters, &expires, &due)
+	err = row.Scan(&o.ID, &o.Vehicle, &o.From, &o.To, &o.FromPlace, &o.ToPlace, &o.Cargo, &o.Tonnes, &reward, &o.Meters, &expires, &due, &o.Trailer)
+	o.TooHeavy = sim.TooHeavy(o.Tonnes)
 	o.Reward, o.ExpiresAt, o.DueAt = sim.Money(reward), expires.UnixMilli(), due.UnixMilli()
 	return o, err
 }
@@ -376,11 +380,15 @@ func (g *Game) AddOffer(ctx context.Context, in NewFreight, also func(tx pgx.Tx,
 	}
 	date, _ := g.today()
 	cargo := date.Season.Price(sim.Truck.Cargoes[i])
+	most := cargo.MaxTonnes
+	if sim.CanBeTooHeavy(cargo.ID) {
+		most = sim.MostTonnes
+	}
 	switch {
 	case in.From == in.To:
 		return Invalid("a load needs two different cities")
-	case in.Tonnes != 0 && (in.Tonnes < cargo.MinTonnes || in.Tonnes > cargo.MaxTonnes):
-		return Invalid(fmt.Sprintf("a load of this cargo has %g to %g tonnes", cargo.MinTonnes, cargo.MaxTonnes))
+	case in.Tonnes != 0 && (in.Tonnes < cargo.MinTonnes || in.Tonnes > most):
+		return Invalid(fmt.Sprintf("a load of this cargo has %g to %g tonnes", cargo.MinTonnes, most))
 	case in.Reward < 0 || in.Reward > maxReward:
 		return Invalid(fmt.Sprintf("the pay must be from 0.01 to %d EUR", maxReward/sim.Euro))
 	case in.OpenHours < 0 || in.OpenHours > maxOpenHours:
@@ -394,7 +402,7 @@ func (g *Game) AddOffer(ctx context.Context, in NewFreight, also func(tx pgx.Tx,
 	// two would tell their characters.
 	o := sim.NewOffer(g.rng, sim.EURules, cargo, g.freightPay()*sim.PayFactor(sim.Ordinary, sim.Ordinary), road.Meters, road.work(&freightOrder{handling: sim.Truck.Handling}))
 	if in.Tonnes != 0 {
-		o.Tonnes = in.Tonnes
+		o = o.With(in.Tonnes)
 	}
 	if in.Reward != 0 {
 		o.Reward = in.Reward

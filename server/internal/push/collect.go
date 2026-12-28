@@ -127,12 +127,12 @@ func (s *Service) ask(ctx context.Context, tx pgx.Tx, now time.Time) error {
 	// Whether there is another road around a trouble is known a moment later. A
 	// message that is just changing has its turn next time.
 	rows, err := tx.Query(ctx, `WITH ready AS (SELECT m.id FROM driver_message m JOIN incident i ON i.id = m.incident_id
-			WHERE NOT m.told AND (i.kind = 'breakdown' OR i.around IS NOT NULL OR m.until <= $1) FOR UPDATE OF m SKIP LOCKED),
+			WHERE NOT m.told AND (i.kind IN ('breakdown', 'too_heavy') OR i.around IS NOT NULL OR m.until <= $1) FOR UPDATE OF m SKIP LOCKED),
 		fresh AS (UPDATE driver_message m SET told = true FROM incident i
 			WHERE i.id = m.incident_id AND m.id IN (SELECT id FROM ready)
 			RETURNING m.company_id, m.truck_id, m.near, m.until, m.answer, i.kind, coalesce(i.around->>'road', '0') <> '0' AS has_way)
 		SELECT a.id, k.id, k.name, f.near, f.until, f.kind FROM fresh f JOIN truck k ON k.id = f.truck_id JOIN account a ON a.company_id = f.company_id
-		WHERE f.answer IS NULL AND f.until > $1 AND (f.kind = 'breakdown' OR f.has_way) ORDER BY f.until`, now)
+		WHERE f.answer IS NULL AND f.until > $1 AND (f.kind IN ('breakdown', 'too_heavy') OR f.has_way) ORDER BY f.until`, now)
 	if err != nil {
 		return err
 	}
@@ -162,7 +162,7 @@ func (s *Service) ask(ctx context.Context, tx pgx.Tx, now time.Time) error {
 			if q.Account != p.account {
 				continue
 			}
-			if err := send(ctx, tx, p.account, aboutQuestion(q.Kind, q.Truck, q.Name, q.Near), q.Kind == "breakdown", q.Until, now); err != nil {
+			if err := send(ctx, tx, p.account, aboutQuestion(q.Kind, q.Truck, q.Name, q.Near), q.Kind != "trouble", q.Until, now); err != nil {
 				return err
 			}
 		}

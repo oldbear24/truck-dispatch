@@ -22,6 +22,7 @@ import (
 	"github.com/oldbear24/truck-dispatch/server/internal/admin"
 	"github.com/oldbear24/truck-dispatch/server/internal/catalogue"
 	"github.com/oldbear24/truck-dispatch/server/internal/game"
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
 const (
@@ -477,8 +478,9 @@ func TestPlayers(t *testing.T) {
 		Company: game.Company{ID: 2, Name: "Anna Trans", HomeCity: "prague"}, Balance: 1_000_000,
 		Trucks: []admin.Truck{
 			{ID: 3, Number: 1, Type: "truck", Name: "Božena", Trip: &admin.Trip{From: "prague", To: "kiel", FromPlace: home, ToPlace: main, ArrivesAt: arrives}, HasNext: true,
-				Model: "bozena", Look: plain, Driver: new("You")},
-			{ID: 4, Number: 2, Type: "van", Name: "Flea", City: new("prague"), Place: home, Model: "flea", Look: plain, Driver: &helper}}}
+				Model: "bozena", Look: plain, Driver: new("You"), Trailer: new(sim.Curtain)},
+			{ID: 4, Number: 2, Type: "van", Name: "Flea", City: new("prague"), Place: home, Model: "flea", Look: plain, Driver: &helper}},
+		Trailers: []admin.Trailer{{ID: 2, Number: 1, Kind: sim.Curtain, Truck: new(int64(3))}}}
 	if got := anna(); !reflect.DeepEqual(got, want) {
 		t.Errorf("anna = %+v, want %+v", got, want)
 	}

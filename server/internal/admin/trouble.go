@@ -30,14 +30,24 @@ type NewTrouble struct {
 	Key          string `json:"key"`
 }
 
-// Troubles returns what every player can see, too. What chance has planned for
-// later stays a secret, because the owner plays as well.
-func (a *Admin) Troubles() Troubles {
-	t := Troubles{Now: []TroubleNow{}, Kinds: game.TroubleKinds()}
-	for _, v := range a.game.Trouble() {
+// Troubles returns what every player can see, too, and where the police weighs
+// trucks. What chance has planned for later stays a secret, because the owner plays
+// as well.
+func (a *Admin) Troubles(ctx context.Context) (Troubles, error) {
+	t := Troubles{Now: []TroubleNow{}, Kinds: append(game.TroubleKinds(), game.WeightCheck)}
+	checks, err := a.game.Checks(ctx)
+	for _, v := range append(a.game.Trouble(), checks...) {
 		t.Now = append(t.Now, TroubleNow{v, v.ByAdmin})
 	}
-	return t
+	return t, err
+}
+
+// troublesAfter returns them once a command has worked.
+func (a *Admin) troublesAfter(ctx context.Context, err error) (Troubles, error) {
+	if err != nil {
+		return Troubles{}, err
+	}
+	return a.Troubles(ctx)
 }
 
 // StartTrouble puts trouble on a road near a city. A repeated key changes nothing.
@@ -50,7 +60,7 @@ func (a *Admin) StartTrouble(ctx context.Context, me account.Me, in NewTrouble) 
 			return a.record(ctx, tx, me, e)
 		})
 	})
-	return a.Troubles(), err
+	return a.troublesAfter(ctx, err)
 }
 
 // EndTrouble takes trouble off the road.
@@ -62,5 +72,5 @@ func (a *Admin) EndTrouble(ctx context.Context, me account.Me, id int64, key str
 			return a.record(ctx, tx, me, e)
 		})
 	})
-	return a.Troubles(), err
+	return a.troublesAfter(ctx, err)
 }

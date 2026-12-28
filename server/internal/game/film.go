@@ -25,6 +25,7 @@ type Film struct {
 	Shown    []FilmTrip                 `json:"shown"` // the trips, in the order of their arrival
 	Roads    map[string][]routing.Point `json:"roads"` // of all legs, by the id of the route, for a picture from far away
 	Vehicles []FilmVehicle              `json:"vehicles"`
+	Trailers []FilmTrailer              `json:"trailers"`
 }
 
 type FilmTrip struct {
@@ -40,6 +41,12 @@ type FilmVehicle struct {
 	Type string `json:"type"`
 	Name string `json:"name"`
 	At   int64  `json:"at"`
+}
+
+// FilmTrailer joined the company in the season, and not together with a truck.
+type FilmTrailer struct {
+	Kind sim.TrailerKind `json:"kind"`
+	At   int64           `json:"at"`
 }
 
 // filmDetail is how many points of a road matter. A film shows a road at about
@@ -72,7 +79,7 @@ func (g *Game) Films(ctx context.Context, companyID int64) ([]FilmInfo, error) {
 // Film returns the film of one season. A trip belongs to the season in which it
 // ended, like its money.
 func (g *Game) Film(ctx context.Context, companyID int64, season int) (Film, error) {
-	f := Film{FilmInfo: FilmInfo{Season: season, IsOver: season < g.seasonOf(g.now())}, Shown: []FilmTrip{}, Roads: map[string][]routing.Point{}, Vehicles: []FilmVehicle{}}
+	f := Film{FilmInfo: FilmInfo{Season: season, IsOver: season < g.seasonOf(g.now())}, Shown: []FilmTrip{}, Roads: map[string][]routing.Point{}, Vehicles: []FilmVehicle{}, Trailers: []FilmTrailer{}}
 	if season < 0 || season > g.seasonOf(g.now()) {
 		return f, fmt.Errorf("film: %w", ErrNotFound)
 	}
@@ -141,6 +148,23 @@ func (g *Game) Film(ctx context.Context, companyID int64, season int) (Film, err
 		err = row.Scan(&v.Type, &v.Name, &since)
 		v.At = since.UnixMilli()
 		return v, err
+	})
+	if err != nil {
+		return f, err
+	}
+	// The bank knows when it was. A trailer itself does not, because two normal ones can
+	// change their papers. A deposit is paid only once, and comes back at the end.
+	rows, err = g.db.Query(ctx, `SELECT r.kind, t.at FROM money_transaction t JOIN trailer r ON r.id = t.trailer_id
+		WHERE t.company_id = $1 AND t.at >= $2 AND t.at < $3 AND t.kind IN ('vehicle', 'deposit')
+			AND EXISTS (SELECT FROM ledger_entry e WHERE e.transaction_id = t.id AND e.account = 'cash' AND e.amount < 0) ORDER BY t.at, t.id`, companyID, from, until)
+	if err != nil {
+		return f, err
+	}
+	f.Trailers, err = pgx.AppendRows(f.Trailers, rows, func(row pgx.CollectableRow) (r FilmTrailer, err error) {
+		var at time.Time
+		err = row.Scan(&r.Kind, &at)
+		r.At = at.UnixMilli()
+		return r, err
 	})
 	return f, err
 }

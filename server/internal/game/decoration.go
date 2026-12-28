@@ -141,7 +141,7 @@ func (g *Game) PriceLook(ctx context.Context, companyID, truckID int64, in NewLo
 // Decorate changes the name and the look of a vehicle, wherever it is.
 func (g *Game) Decorate(ctx context.Context, companyID, truckID int64, in NewLook, key string) error {
 	_, err := g.once(ctx, companyID, key, map[string]any{"do": "look", "vehicle": truckID, "name": in.Name, "look": in.Look}, func(tx pgx.Tx) (int64, error) {
-		m, before, err := lookOf(ctx, tx, companyID, truckID, "FOR UPDATE")
+		m, before, err := lookOf(ctx, tx, companyID, truckID, "FOR NO KEY UPDATE")
 		if err != nil {
 			return 0, err
 		}
@@ -191,7 +191,7 @@ func (g *Game) ResetVehicle(ctx context.Context, truckID int64, what ResetLook, 
 		var model string
 		var isInherited bool
 		if err := tx.QueryRow(ctx, `SELECT c.id, c.name, c.home_city, k.number, k.type, k.model, k.is_inherited, k.name, k.look
-			FROM truck k JOIN company c ON c.id = k.company_id WHERE k.id = $1 AND k.gone_at IS NULL FOR UPDATE OF k`, truckID).
+			FROM truck k JOIN company c ON c.id = k.company_id WHERE k.id = $1 AND k.gone_at IS NULL FOR NO KEY UPDATE OF k`, truckID).
 			Scan(&v.Company.ID, &v.Company.Name, &v.Company.HomeCity, &v.Number, &v.Type, &model, &isInherited, &v.Before.Name, &v.Before.Look); err != nil {
 			return missing("truck", err)
 		}

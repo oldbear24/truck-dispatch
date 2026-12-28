@@ -17,8 +17,11 @@ import (
 const (
 	// MaxTonnes is what a truck may carry, with any trailer.
 	MaxTonnes = 25
-	// mostTonnes is what customers dare to load.
-	mostTonnes = 30
+	// MostTonnes is what customers dare to load.
+	MostTonnes = 30
+	// TruckTonnes is what a truck weighs with its trailer and nothing on it. So the
+	// scale of the police shows at most 40 t if everything is all right.
+	TruckTonnes = 15
 
 	// heavyOften is how many of the loads are too heavy that can be, because of their
 	// cargo. That makes about 1 of 12 of all loads. They come on top of the others.
@@ -49,12 +52,27 @@ var heavyCargo = []string{"steel", "timber", "beverages", "paper", "grain", "coa
 // Overload makes some of the offers too heavy, if their cargo can be that. They
 // pay for their real weight and a bonus.
 func Overload(rng *rand.Rand, o Offer) Offer {
-	if !slices.Contains(heavyCargo, o.Cargo) || rng.Float64() >= heavyOften {
+	if !CanBeTooHeavy(o.Cargo) || rng.Float64() >= heavyOften {
 		return o
 	}
-	o.Tonnes = float64(MaxTonnes + 1 + rng.IntN(mostTonnes-MaxTonnes))
-	o.Reward = Money(math.Round(float64(o.Reward)*o.Tonnes/MaxTonnes*(1+heavyBonus)/payStep)) * payStep
+	return o.With(float64(MaxTonnes + 1 + rng.IntN(MostTonnes-MaxTonnes)))
+}
+
+// With returns an offer with another weight. Up to the limit, that does not change
+// the pay.
+func (o Offer) With(tonnes float64) Offer {
+	if o.Tonnes = tonnes; TooHeavy(tonnes) > 0 {
+		o.Reward = Money(math.Round(float64(o.Reward)*tonnes/MaxTonnes*(1+heavyBonus)/payStep)) * payStep
+	}
 	return o
+}
+
+// CanBeTooHeavy reports whether there are such loads of a cargo.
+func CanBeTooHeavy(cargo string) bool { return slices.Contains(heavyCargo, cargo) }
+
+// MarketOffer is like NewOffer, but some loads are too heavy.
+func MarketOffer(rng *rand.Rand, r HoursRules, c Cargo, pay float64, meters int64, w Leg) Offer {
+	return Overload(rng, NewOffer(rng, r, c, pay, meters, w))
 }
 
 // TooHeavy returns by how many tonnes a load is above the limit, 0 for most.
@@ -67,3 +85,19 @@ func Fine(tonnes float64) Money { return cents(math.Ceil(TooHeavy(tonnes)) * flo
 // and 1. It follows only from the length of the road and never from the checks
 // that stand there, so it tells nobody where one is.
 func CheckChance(meters int64) float64 { return 1 - math.Exp(-float64(meters)/checkEvery) }
+
+// CheckHours is how long a check stays at a place, in game hours, at least and at
+// most.
+var CheckHours = [2]int{3, 8}
+
+// ChecksAtOnce is how many there have to be in the world at a time, so that trucks
+// meet as many as the plan says: one every so many kilometres. A trip is so many
+// metres long on average, and that is how likely it passes a check that stands
+// somewhere.
+func ChecksAtOnce(meters, passes float64) float64 {
+	const fewest, most = 0.1, 20
+	if meters <= 0 || passes <= 0 {
+		return 1 // no road is known yet
+	}
+	return min(max(meters/checkEvery/passes, fewest), most)
+}

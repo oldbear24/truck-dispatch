@@ -968,3 +968,35 @@ func TestDriverWaitsForAnAnswer(t *testing.T) {
 		}
 	}
 }
+
+// The police finds a truck that is too heavy. That is as urgent as a breakdown, and
+// has the same setting. Nothing on the locked screen says what it costs.
+func TestTruckIsTooHeavy(t *testing.T) {
+	w := newWorld(t)
+	p := w.player("anna")
+	p.device(p.token)
+	weighed := func() {
+		t.Helper()
+		w.exec(`WITH i AS (INSERT INTO incident (trip_id, kind, cause, leg, at_ms, happened_at, hold_ms, price, fine)
+				SELECT id, 'too_heavy', 'too_heavy', 0, 60000, $2, 3600000, 11000, 24000 FROM trip WHERE truck_id = $1 AND state = 'active' RETURNING id, trip_id)
+			INSERT INTO driver_message (company_id, incident_id, truck_id, driver_id, at, until, near, text)
+			SELECT k.company_id, i.id, k.id, t.driver_id, $2, $2 + interval '30 minutes', 'Nossen', 'Too much.' FROM i JOIN trip t ON t.id = i.trip_id JOIN truck k ON k.id = t.truck_id`, p.truck, w.clock.now())
+		w.process()
+	}
+	p.drive(p.truck, "berlin")
+	weighed()
+	d := w.sent()
+	if len(d) != 1 || d[0].Title != "Božena is too heavy" || !strings.Contains(d[0].Body, "near Nossen") || d[0].Open != "/?messages" || d[0].header.Get("Urgency") != "high" {
+		t.Fatalf("got %+v, want one message about the weight", d)
+	}
+	if strings.Contains(d[0].Body, "EUR") || strings.Contains(d[0].Body, "240") {
+		t.Errorf("%q says what it costs", d[0].Body)
+	}
+	w.want()
+	w.arrive()
+	w.sent()
+	p.change(func(o *Settings) { o.Trouble = false })
+	p.drive(p.truck, "prague")
+	weighed()
+	w.want()
+}

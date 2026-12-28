@@ -556,7 +556,7 @@ func TestReadMessages(t *testing.T) {
 func TestEveryCauseHasWords(t *testing.T) {
 	w := &world{Game: &Game{rng: rand.New(globalSource{})}}
 	for _, cause := range strings.Fields(causes()) {
-		if text := story.FromTheRoad(w.rng, cause, "Nossen"); !strings.Contains(text, "Nossen") || strings.ContainsAny(text, "{}|<>") || strings.HasPrefix(text, "Something is wrong") {
+		if text := story.FromTheRoad(w.rng, cause, "Nossen", 43); !strings.Contains(text, "Nossen") || strings.ContainsAny(text, "{}|<>") || strings.HasPrefix(text, "Something is wrong") {
 			t.Errorf("%s: %q", cause, text)
 		}
 	}
@@ -583,12 +583,16 @@ func TestLongTimeOnTheRoad(t *testing.T) {
 			to := cities[(slices.Index(cities, *k.CityID)+1+hour%3)%4]
 			n++
 			load := w.offer(*k.CityID, to, 1_500*sim.Euro, 5*day, 9*day)
+			w.exec(`UPDATE freight SET tonnes = $2 WHERE id = $1`, load, 20+n%11)
 			if err := w.Dispatch(t.Context(), w.ours, Order{TruckID: id, FreightID: load}, key(n)); err != nil {
 				t.Fatal(err)
 			}
 		}
 		if hour%7 == 0 {
 			w.putTrouble(along[hour%20].ID, 3*time.Hour, 35*time.Minute)
+		}
+		if hour%5 == 0 {
+			w.putCheck(along[(hour+11)%20].ID, 4*time.Hour)
 		}
 		if err := w.findWays(t.Context()); err != nil {
 			t.Fatal(err)
@@ -615,12 +619,19 @@ func TestLongTimeOnTheRoad(t *testing.T) {
 		w.events()
 	}
 	happened := map[string]int{}
-	for _, kind := range []string{"breakdown", "trouble"} {
+	for _, kind := range []string{"breakdown", "trouble", "check", "too_heavy"} {
 		happened[kind] = w.count(`SELECT count(*) FROM incident WHERE kind = '` + kind + `'`)
 	}
 	t.Logf("%d trips with %v, answers %v", n, happened, answers)
-	if happened["trouble"] == 0 || answers["wait"]+answers["around"] == 0 {
+	if happened["trouble"] == 0 || answers["wait"]+answers["around"] == 0 || happened["check"] <= happened["too_heavy"] || happened["too_heavy"] == 0 {
 		t.Error("nothing happened in all this time")
+	}
+	if bad := w.count(`SELECT count(*) FROM trip t WHERE state <> 'active' AND (fines <> (SELECT coalesce(sum(fine), 0) FROM incident i WHERE i.trip_id = t.id)
+		OR service <> (SELECT coalesce(sum(price), 0) FROM incident i WHERE i.trip_id = t.id))`); bad != 0 {
+		t.Errorf("%d trips paid something else than what has happened to them", bad)
+	}
+	if bad := w.count(`SELECT count(*) FROM (SELECT trip_id FROM incident WHERE kind = 'too_heavy' GROUP BY trip_id HAVING count(*) > 1)`); bad != 0 {
+		t.Errorf("%d trips paid a fine twice", bad)
 	}
 	w.wantBooksInOrder()
 	if bad := w.count(`SELECT count(*) FROM (SELECT s.starts_at <> lag(s.ends_at) OVER (PARTITION BY trip_id ORDER BY seq) AS gap FROM trip_segment s) x WHERE gap`); bad != 0 {

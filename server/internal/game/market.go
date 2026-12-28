@@ -72,7 +72,7 @@ func (g *Game) tickMarket(ctx context.Context, tx pgx.Tx, p marketTickPayload) e
 	if err != nil {
 		return err
 	}
-	offers, err := g.invent(ctx, tx, p.City, sim.Restock(g.rng, character, open))
+	offers, err := g.invent(ctx, tx, p.City, sim.Restock(g.rng, character, open), sim.MarketOffer)
 	if err != nil {
 		return err
 	}
@@ -115,7 +115,7 @@ func (g *Game) stock(ctx context.Context, city string, all bool) error {
 			if err != nil {
 				return err
 			}
-			offers, err := g.invent(ctx, tx, city, character.Loads-open)
+			offers, err := g.invent(ctx, tx, city, character.Loads-open, sim.MarketOffer)
 			if err != nil {
 				return err
 			}
@@ -157,7 +157,7 @@ func (g *Game) offerSpecial(ctx context.Context, tx pgx.Tx, city string, c sim.C
 	l.goods, l.cities = l.special, l.buyers
 	var offers []invention
 	for range n {
-		if o, ok := l.invent(g.rng, sim.NewOffer); ok {
+		if o, ok := l.invent(g.rng, sim.MarketOffer); ok {
 			offers = append(offers, o)
 		}
 	}
@@ -178,7 +178,7 @@ func (g *Game) keepOneOpen(ctx context.Context, tx pgx.Tx, city string, now time
 	if open, err := openOffers(ctx, tx, city, now.Add(g.clock.Real(alwaysOpen))); err != nil || open > 0 {
 		return err
 	}
-	offers, err := g.invent(ctx, tx, city, 1)
+	offers, err := g.invent(ctx, tx, city, 1, sim.NewOffer) // never too heavy
 	if err != nil {
 		return err
 	}
@@ -255,9 +255,12 @@ func roadsFrom(ctx context.Context, q querier, city string, within bool, class s
 	return roads, legs, err
 }
 
+// inventor is one of the ways to make an offer, see sim.NewOffer.
+type inventor = func(*rand.Rand, sim.HoursRules, sim.Cargo, float64, int64, sim.Leg) sim.Offer
+
 // invent makes an offer that fits the characters of the cities, if there is a
 // road for it.
-func (l lanes) invent(rng *rand.Rand, offer func(*rand.Rand, sim.HoursRules, sim.Cargo, float64, int64, sim.Leg) sim.Offer) (invention, bool) {
+func (l lanes) invent(rng *rand.Rand, offer inventor) (invention, bool) {
 	c, ok := sim.PickLoad(rng, l.goods, l.cities, l.roads)
 	if !ok {
 		return invention{}, false
@@ -293,9 +296,11 @@ func (l lanes) shortest(at string) int {
 	return short
 }
 
-// invent makes some offers. It never waits for the routing engine, so it uses
-// only roads that are known already. Without any it makes none.
-func (g *Game) invent(ctx context.Context, tx pgx.Tx, city string, n int) ([]invention, error) {
+// invent makes some usual offers. Those that are too heavy come on top of them, so
+// that nobody has a smaller choice who never takes one. It never waits for the
+// routing engine, so it uses only roads that are known already. Without any it makes
+// none.
+func (g *Game) invent(ctx context.Context, tx pgx.Tx, city string, n int, offer inventor) ([]invention, error) {
 	if n <= 0 {
 		return nil, nil
 	}
@@ -304,9 +309,13 @@ func (g *Game) invent(ctx context.Context, tx pgx.Tx, city string, n int) ([]inv
 		return nil, err
 	}
 	var offers []invention
-	for range n {
-		if o, ok := l.invent(g.rng, sim.NewOffer); ok {
-			offers = append(offers, o)
+	for usual := 0; usual < n; {
+		o, ok := l.invent(g.rng, offer)
+		if !ok {
+			break // nothing from here suits any road
+		}
+		if offers = append(offers, o); sim.TooHeavy(o.Tonnes) == 0 {
+			usual++
 		}
 	}
 	return offers, nil
@@ -379,7 +388,7 @@ func (g *Game) welcomeCompany(ctx context.Context, tx pgx.Tx, companyID int64) (
 	if err != nil {
 		return 0, err
 	}
-	offers, err := g.invent(ctx, tx, city, welcomeOffers-open)
+	offers, err := g.invent(ctx, tx, city, welcomeOffers-open, sim.NewOffer)
 	if err != nil {
 		return 0, err
 	}

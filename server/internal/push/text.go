@@ -81,8 +81,11 @@ func aboutArrival(o Settings, a arrival) message {
 // aboutQuestion is for a driver who waits for an answer.
 func aboutQuestion(kind string, truck int64, name, near string) message {
 	tag := "question-" + strconv.FormatInt(truck, 10)
-	if kind == "breakdown" {
+	switch kind {
+	case "breakdown":
 		return message{name + " has broken down", "Near " + near + ". Which service truck should come? After 30 minutes, the cheap one comes by itself.", "/?messages", tag}
+	case "too_heavy":
+		return message{name + " is too heavy", "The police has weighed it near " + near + ". Which truck should take the rest? After 30 minutes, the cheap one comes by itself.", "/?messages", tag}
 	}
 	return message{name + " will have to wait", "There is trouble on the road near " + near + ". Your driver knows another way.", "/?messages", tag}
 }

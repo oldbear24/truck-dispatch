@@ -39,7 +39,8 @@ func (s *server) readMessages(w http.ResponseWriter, r *http.Request, me account
 }
 
 func (s *server) adminTroubles(w http.ResponseWriter, r *http.Request, _ account.Me) {
-	reply(w, r, s.cfg.Admin.Troubles(), nil)
+	list, err := s.cfg.Admin.Troubles(r.Context())
+	reply(w, r, list, err)
 }
 
 func (s *server) adminStartTrouble(w http.ResponseWriter, r *http.Request, me account.Me) {

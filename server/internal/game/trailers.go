@@ -160,13 +160,11 @@ func (g *Game) hitch(ctx context.Context, tx pgx.Tx, companyID int64, w whereabo
 	return &t, err
 }
 
-// swap changes the trailers when a trip begins. The truck still stands in the city.
-func (g *Game) swap(ctx context.Context, tx pgx.Tx, companyID, truckID int64, p plan) error {
+// swap changes the trailers when a trip begins. The truck still stands in the city,
+// and the caller has locked the trailers.
+func swap(ctx context.Context, tx pgx.Tx, truckID int64, p plan) error {
 	if p.takes == nil {
 		return nil
-	}
-	if err := lockTrailers(ctx, tx, companyID); err != nil {
-		return err
 	}
 	if err := leaveTrailer(ctx, tx, truckID); err != nil {
 		return err
@@ -187,16 +185,21 @@ func leaveTrailer(ctx context.Context, tx pgx.Tx, truckID int64) error {
 // behindTruck is a subquery for the trailer behind truck k, or null.
 const behindTruck = `(SELECT json_build_object('id', r.id, 'number', r.number, 'kind', r.kind) FROM trailer r WHERE r.truck_id = k.id)`
 
-// isWayOut reports whether an empty trip leads a truck without a normal trailer to
-// a free one. Such a trip is always possible, also without money, because only a
-// normal trailer finds a load in every city. Every truck has come with one, so there
-// always is one for each of them, and nobody can get stuck.
+// isWayOut reports whether an empty trip leads a truck that cannot have a normal
+// trailer where it is to a free one. Such a trip is always possible, also without
+// money, because only a normal trailer finds a load in every city. Every truck has
+// come with one, so there always is one for each of them, and nobody can get stuck.
+// From there it goes on with a load, so nobody drives without money again and again.
 func (g *Game) isWayOut(ctx context.Context, tx pgx.Tx, companyID int64, p plan) (is bool, err error) {
-	if p.vehicle.ID != sim.Truck.ID || p.trailer != nil && p.trailer.Kind == sim.Curtain {
+	has := p.trailer // before the trip
+	if p.takes != nil {
+		has = p.left
+	}
+	if p.vehicle.ID != sim.Truck.ID || has != nil && has.Kind == sim.Curtain {
 		return false, nil
 	}
-	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM trailer r WHERE r.company_id = $1 AND r.kind = $2 AND r.city_id = $3 AND `+freeTrailer+`)`,
-		companyID, sim.Curtain, p.to).Scan(&is)
+	const free = `EXISTS (SELECT FROM trailer r WHERE r.company_id = $1 AND r.kind = $2 AND r.city_id = `
+	err = tx.QueryRow(ctx, `SELECT `+free+`$3 AND `+freeTrailer+`) AND NOT `+free+`$4 AND `+freeTrailer+`)`, companyID, sim.Curtain, p.to, p.from).Scan(&is)
 	return is, err
 }
 
@@ -243,7 +246,7 @@ func takeBack(ctx context.Context, tx pgx.Tx, companyID, truckID int64, hasToGo 
 	} else if err != nil {
 		return err
 	}
-	if err := changePapers(ctx, tx, goes, *own); err != nil {
+	if err := changePapers(ctx, tx, goes, *own, at); err != nil {
 		return err
 	}
 	_, err = tx.Exec(ctx, `UPDATE trailer SET truck_id = NULL, city_id = NULL, gone_at = $2 WHERE id = $1`, goes, at)
@@ -251,7 +254,7 @@ func takeBack(ctx context.Context, tx pgx.Tx, companyID, truckID int64, hasToGo 
 }
 
 // changePapers lets two trailers change everything except where they are.
-func changePapers(ctx context.Context, tx pgx.Tx, a, b int64) error {
+func changePapers(ctx context.Context, tx pgx.Tx, a, b int64, at time.Time) error {
 	if a == b {
 		return nil
 	}
@@ -282,16 +285,23 @@ func changePapers(ctx context.Context, tx pgx.Tx, a, b int64) error {
 			return err
 		}
 	}
-	// At most one of the two is leased alone, because the other one came with a truck.
-	// The next payment is an event about a trailer, so it needs another one.
+	// At most one of the two is leased alone, see the callers. The next payment is an
+	// event about a trailer, so it needs another one. So does the end of the lease, if
+	// that waits only until somebody has time for it.
 	for _, id := range []int64{a, b} {
 		var next time.Time
+		var missed int
 		other := a + b - id
-		err := tx.QueryRow(ctx, `UPDATE lease SET trailer_id = $2 WHERE trailer_id = $1 RETURNING next_at`, id, other).Scan(&next)
+		err := tx.QueryRow(ctx, `UPDATE lease SET trailer_id = $2 WHERE trailer_id = $1 RETURNING next_at, missed`, id, other).Scan(&next, &missed)
 		if errors.Is(err, pgx.ErrNoRows) {
 			continue
 		} else if err != nil {
 			return err
+		}
+		if missed >= sim.MissedPayments {
+			if err := schedule(ctx, tx, at, leaseDue, leaseDuePayload{TrailerID: other}); err != nil {
+				return err
+			}
 		}
 		return schedule(ctx, tx, next, leaseDue, leaseDuePayload{TrailerID: other, At: next.UnixMilli()})
 	}

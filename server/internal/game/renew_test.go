@@ -302,14 +302,15 @@ func TestNewTripsUseShorterRoads(t *testing.T) {
 		t.Error("no offer uses a shorter road")
 	}
 
-	// The dispatcher sees the same roads as the player, and every load once.
+	// The dispatcher sees the same roads as the player, and every load once that is not
+	// too heavy.
 	if err := pgx.BeginFunc(t.Context(), w.db, func(tx pgx.Tx) error {
 		at, err := locate(t.Context(), tx, w.ours, truck)
 		if err != nil {
 			return err
 		}
 		plans, err := w.possible(t.Context(), tx, w.ours, at, sim.DispatchRules{})
-		if len(plans) != len(slices.DeleteFunc(offers, func(f Freight) bool { return f.From != "prague" })) {
+		if len(plans) != len(slices.DeleteFunc(offers, func(f Freight) bool { return f.From != "prague" || f.TooHeavy > 0 })) {
 			t.Errorf("the dispatcher can choose from %d loads", len(plans))
 		}
 		for _, p := range plans {
