@@ -358,6 +358,9 @@ Leasing should make the second truck reachable within the first two days.
   event with news before. The next step comes only when the last one works well and players use it. Neighbours of open
   regions come first, for example western Germany, Poland, Slovakia or Austria.
 - Each step stays small enough for the 4 GB server: measure the size of the routes image and the memory before.
+  With Thuringia, the image has 3.2 GB of roads. The route planner itself needs about 200 MB, however large the map is,
+  because it reads the roads from the disk and the system can forget them again. So the memory is not the limit, but the
+  disk and the time for the roads: about 6,800 for 34 cities (57 minutes) and 15,700 for 60 cities (2 hours and a quarter).
 - Each region is a content pack: cities, industries, plots, driver rules, weight limits, fuel, tolls, trucks.
 - Trucks do not cross oceans. Intercontinental work goes through ports: one company hauls the container to
   the port, a ship leg runs on a schedule, and a branch or partner delivers it on the other side.
@@ -736,6 +739,11 @@ to the new cities by itself, and then asks again for old roads that can be short
 which about 370 get better. A better road is a new row, and only new offers, trips and bookings use it. It needs the map
 images `central-europe-3` and the new Compose file. The texts for the news are in `docs/STORY.md`.
 
+**Ready for the release after that, on branch `thuringia`:** Erfurt, Jena and Gera, 34 cities in all, and real stops in
+Thuringia. The hole between Göttingen, Leipzig and Chemnitz is closed: Göttingen to Chemnitz is 257 km instead of 333. A
+world with 31 cities learns about 750 roads and asks again for 1,460 old ones, of which 85 get shorter. It needs the map
+images `central-europe-4` and the new Compose file.
+
 **Ready, but not connected yet:**
 
 - The 3D models for larger yards and buildings are on branch `sample-3d` in `samples/yard3d`. The medium yard still needs
@@ -802,8 +810,10 @@ A released migration never changes. Up to 015 they are released, so a new rule g
   Only one spare driver is possible, so this helps one vehicle at a time.
 - Nobody has measured yet whether the goal of a drought is right for real players. With 31 cities, a test company that does
   not care brings about 30 t in ten game days, and one that only helps about 129 t. The goal is 60 t.
-- The road network ends at the border of Thuringia and in the middle of Poland, so a few roads go around them. The check
-  of the roads on GitHub drives from and to Prague and Wrocław.
+- The road network ends in the middle of Poland and at the borders of Hesse, Bavaria and Slovakia, so a few roads go around
+  them. The check of the roads on GitHub drives from and to Prague, Wrocław and Erfurt.
+- Cities in the middle of the map make trips shorter, and loading always takes the same time, so a truck earns a little
+  less. With 24, 31 and 34 cities, saving for the largest truck takes 59.8, 60.5 and 60.9 real days in 48 worlds.
 - Players have no trailers of their own yet, so the yard hangs a curtainsider in the colours of the truck behind each one.
 - The player ("You") has a random face and cannot choose another one.
 - An offer that another company took can stay in the browser's list for up to a minute.
