@@ -1,0 +1,182 @@
+/* The board. The loads stand on the left, and every vehicle has a row on the right. */
+.dispatch { display: grid; grid-template-columns: clamp(20rem, 27%, 28rem) minmax(0, 1fr); }
+.dispatch-loads, .dispatch-main { min-width: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.dispatch-loads { padding: 1rem; background: var(--asphalt); border-right: 1px solid var(--line); }
+.dispatch-loads > h2 { margin-bottom: 0.625rem; }
+.dispatch-loads .filters .hint { margin: 0; }
+.dispatch-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-content: start; padding: 1rem 1.25rem 1.5rem; background: #141d26; }
+/* A load can be taken off the board. A long press must neither select its text nor open the menu of a link. */
+.board.is-loose a { user-select: none; -webkit-touch-callout: none; cursor: grab; }
+
+@media (pointer: coarse) {
+  .dispatch-loads .filters select { min-height: 2.75rem; }
+}
+
+/* What to do next. Its height stays the same, so that the rows do not jump away from the pointer. */
+.dispatch-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.75rem; align-items: center; min-height: 3.25rem; }
+.dispatch-head h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dispatch-head .hint { margin-top: 0.125rem; }
+.dispatch-head .hint b { color: var(--headlight); }
+.dispatch-head .plain { min-height: 2.75rem; }
+.zoom { display: flex; grid-column: 3; }
+.zoom .tool { min-width: 2.75rem; height: 2.75rem; }
+.zoom .tool[aria-disabled='true'] { color: var(--worn); background: none; }
+
+.timeline { --head: 13rem; --row: 4.5rem; overflow-x: auto; overscroll-behavior-x: contain; scroll-padding-left: calc(var(--head) + 0.5rem); background: var(--well); border: 1px solid var(--line); border-radius: 0.875rem; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.timeline-all { position: relative; width: max-content; min-width: 100%; }
+.hours { display: flex; height: 1.75rem; font: 600 0.8125rem/1.75rem var(--plate); font-variant-numeric: tabular-nums; color: var(--haze); }
+.hours .track > * { position: absolute; padding-left: 0.3125rem; }
+.hours .is-day { color: var(--headlight); }
+.hours b { z-index: 1; padding: 0 0.3125rem; line-height: 1.25rem; color: var(--ink); background: var(--amber); border-radius: 0.3125rem; translate: -50% 0.25rem; }
+.track { position: relative; flex: none; }
+.hour-lines { position: absolute; inset: 1.75rem 0 0 var(--head); overflow: hidden; pointer-events: none; }
+.hour-lines i { position: absolute; top: 0; bottom: 0; border-left: 1px solid rgb(52 70 90 / 0.6); }
+.hour-lines .is-day { border-color: var(--worn); }
+.hour-lines .is-now { z-index: 2; margin-left: -1px; border-left: 2px solid var(--amber); }
+
+.row { position: relative; display: flex; height: var(--row); border-top: 1px solid var(--line); }
+.row-head { position: sticky; z-index: 3; left: 0; display: grid; flex: none; grid-template-columns: 2.5rem minmax(0, 1fr); gap: 0 0.5rem; align-content: center; width: var(--head); padding: 0 0.625rem 0 0.5rem; background: var(--asphalt); border-right: 1px solid var(--line); }
+.row-head .truck-sign { --size: 1.5rem; grid-row: 1 / 3; align-self: center; }
+.row-head > :not(svg) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-head .called { min-width: 0; padding: 0; text-align: left; background: none; border: 0; border-radius: 0.25rem; }
+.row-head a.called::after { content: ''; position: absolute; inset: 0; }
+.row-head a.called:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+.row-head .called:focus-visible { outline-offset: -2px; }
+.who, .plan-state { font-size: 0.875rem; line-height: 1.3; color: var(--haze); }
+.who.is-bad, .plan-state.is-bad { color: var(--warn); }
+.plan-state { display: flex; grid-column: 2; gap: 0.25rem; align-items: center; }
+.plan-state .icon { width: 1rem; height: 1rem; }
+.row.is-chosen .row-head { background: var(--raised); box-shadow: inset 3px 0 0 var(--headlight); }
+
+/* A trip. The running one is a road sign, and what comes later has the dashes of a road that is not driven yet. */
+.block { position: absolute; z-index: 1; top: 0.5rem; bottom: 0.5rem; color: #fff; background: var(--sign); border: 1.5px solid #fff; border-radius: 0.5rem; }
+.block-in { position: relative; display: flex; gap: 0.25rem; align-items: flex-start; height: 100%; overflow: clip; padding: 0.25rem 0.4375rem; border-radius: 0.375rem; }
+/* The trip of a van can be narrower than a finger. */
+.block::after { content: ''; position: absolute; inset: -0.375rem min(0px, (100% - 2.75rem) / 2); }
+.block.is-next { background: #21405f; border: 1.5px dashed var(--empty); }
+.block.is-late { border-color: var(--warn); }
+.block.is-cut { border-left: 0; border-radius: 0 0.5rem 0.5rem 0; }
+.block:hover { background: var(--sign-deep); }
+.block:focus-visible, .block[aria-current] { z-index: 2; outline: 3px solid var(--amber); outline-offset: 1px; }
+.block-in > .icon { width: 1rem; height: 1rem; margin-top: 0.125rem; }
+.block.is-late .icon-warning { color: var(--warn); }
+/* A long trip keeps its name in sight while the board scrolls. */
+.block-text { position: sticky; left: calc(var(--head) + 0.4375rem); display: grid; flex: 0 1 auto; min-width: 0; }
+.block-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.block-text b { font: 700 1.0625rem/1.2 var(--plate); }
+.block-text span { font-size: 0.8125rem; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.block-text strong { display: flex; gap: 0.1875rem; align-items: center; color: var(--warn); }
+.block-text strong .icon { width: 0.875rem; height: 0.875rem; stroke-width: 2.25; }
+
+/* As on the tachograph, more demanding work is taller. So the parts differ without their colours, too. */
+.parts { position: absolute; right: 0; bottom: 0; left: 0; height: 0.75rem; background: rgb(13 20 27 / 0.55); }
+.part { position: absolute; bottom: 0; min-width: 1px; }
+.part.is-drive { height: 100%; background: var(--route); }
+.part.is-empty { height: 75%; background: repeating-linear-gradient(-45deg, var(--empty) 0 3px, transparent 3px 6px); }
+.part.is-work { height: 55%; background: var(--work); }
+.part.is-break { height: 30%; background: var(--haze); }
+.part.is-rest { height: 15%; background: var(--haze); }
+.legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin-top: 0.5rem; font-size: 0.875rem; color: var(--haze); }
+.legend li { display: flex; gap: 0.375rem; align-items: flex-end; }
+.legend .part { position: static; width: 1.125rem; height: 0.75rem; margin-bottom: 0.25rem; }
+.legend .is-empty { height: 0.5625rem; }
+.legend .is-work { height: 0.4375rem; }
+.legend .is-break { height: 0.25rem; }
+.legend .is-rest { height: 0.125rem; }
+
+.free { position: absolute; top: 0; bottom: 0; right: 0; display: flex; align-items: center; pointer-events: none; }
+.free span { position: sticky; left: calc(var(--head) + 0.75rem); max-width: 15rem; padding: 0 0.75rem; font-size: 0.875rem; line-height: 1.3; font-variant-numeric: tabular-nums; color: var(--haze); }
+.free.is-bad span { color: var(--warn); }
+
+/* While a load looks for a vehicle, each row says what it can do with it. */
+.is-picking .track { opacity: 0.35; }
+.row > .track { order: 1; } /* the words about a load begin where the track does */
+.fit { position: sticky; z-index: 2; left: var(--head); display: flex; align-items: center; width: 0; }
+.fit span { display: flex; flex: none; gap: 0.5rem; align-items: center; width: max-content; max-width: min(30rem, calc(var(--seen, 60rem) - var(--head) - 1.25rem)); margin-left: 0.625rem; padding: 0.375rem 0.75rem; font-size: 0.9375rem; line-height: 1.3; background: var(--asphalt); border: 1px solid var(--line); border-radius: 0.625rem; }
+.fit .icon { width: 1.25rem; height: 1.25rem; }
+.is-fit { cursor: pointer; }
+.is-fit .fit span { font-weight: 600; background: var(--raised); border-color: var(--headlight); }
+.is-fit .fit .icon { color: var(--work); }
+.is-fit:is(:hover, .is-over, :focus-within) .row-head, .is-fit:is(:hover, .is-over, :focus-within) .fit span { background: var(--sign); }
+.is-fit.is-over { box-shadow: inset 0 0 0 3px var(--amber); }
+.is-unfit .row-head > * { opacity: 0.5; }
+.is-unfit .fit span { color: var(--haze); }
+
+.ghost { position: fixed; z-index: 100; top: 0; left: 0; width: 0; height: 0; pointer-events: none; }
+.ghost p { position: absolute; bottom: 0.75rem; left: 0; width: max-content; padding: 0.375rem 0.75rem; font: 500 1.0625rem/1.3 var(--plate); color: #fff; background: var(--sign); border: 2px solid #fff; border-radius: 0.625rem; box-shadow: 0 0.75rem 1.5rem rgb(5 10 16 / 0.6); translate: -50% 0; }
+.ghost b { font-weight: 750; }
+
+:is(.order-sheet, .block-sheet) .buttons { margin-top: 1rem; }
+:is(.order-sheet, .block-sheet) .notice { margin-top: 0.75rem; }
+.block-sheet .cancel-load { margin-top: 1rem; }
+.block-sheet .cancel-load .plain { min-height: 2.75rem; margin-top: 0.375rem; }
+/* The result and the buttons stay in sight on a small screen. */
+.sheet-foot { position: sticky; bottom: -1.25rem; margin: 1rem -1.25rem -1.25rem; padding: 0.75rem 1.25rem 1.25rem; background: var(--asphalt); border-top: 1px solid var(--line); }
+.sheet-foot .buttons { margin-top: 0.625rem; }
+.sheet-foot .notice { margin: 0 0 0.625rem; }
+.sheet-result { display: flex; justify-content: space-between; align-items: baseline; font: 750 1.375rem/1.15 var(--plate); font-variant-numeric: tabular-nums; }
+.sheet-result span { font: 400 1rem/1.3 var(--text); }
+
+@media (max-width: 64rem) {
+  .timeline { --head: 10.5rem; }
+}
+@media (max-width: 45rem) {
+  /* The vehicles stand above the loads, and all of it scrolls together. */
+  .dispatch { display: flex; flex-direction: column; overflow: hidden auto; overscroll-behavior: contain; background: #141d26; }
+  .dispatch-loads, .dispatch-main { flex: none; overflow: visible; }
+  .dispatch-main { order: -1; padding: 0 0 1rem; }
+  .dispatch-loads { flex: 1 0 auto; border: 0; border-top: 1px solid var(--line); }
+  .dispatch-head.is-picked { position: sticky; z-index: 5; top: 0; }
+  .dispatch-head { min-height: 4.25rem; grid-template-columns: minmax(0, 1fr) auto; gap: 0 0.5rem; padding: 0.5rem 0.5rem 0.5rem 1rem; background: #141d26; }
+  .dispatch-head h2 { font-size: 1.125rem; }
+  .zoom { grid-column: 2; }
+  .dispatch-head .plain + .zoom { display: none; } /* there is only room for one of them */
+  .timeline { --head: 7.25rem; --row: 5rem; border-width: 1px 0; border-radius: 0; }
+  .row-head { grid-template-columns: minmax(0, 1fr) auto; padding: 0 0.5rem; }
+  .row-head .truck-sign { --size: 1.125rem; grid-area: 1 / 2; }
+  .row-head :is(.called, .who, .plan-state) { grid-column: 1 / -1; }
+  .row-head .called { grid-area: 1 / 1; font-size: 1rem; }
+  .who, .plan-state { font-size: 0.8125rem; }
+  .legend { padding: 0 1rem; gap: 0.125rem 0.75rem; }
+}
+
+/* The dispatcher */
+.office { background: var(--asphalt); border: 1px solid var(--line); border-radius: 0.875rem; }
+.office > summary { display: flex; flex-wrap: wrap; gap: 0 0.625rem; align-items: center; width: auto; min-height: 3rem; padding: 0.5rem 1rem; list-style: none; }
+.office > summary::-webkit-details-marker { display: none; }
+.office > summary::after { content: ''; width: 0.5rem; height: 0.5rem; margin-left: auto; border: solid var(--haze); border-width: 0 2px 2px 0; rotate: 45deg; }
+.office[open] > summary::after { rotate: -135deg; }
+.office > summary b { font: 700 1.25rem/1.25 var(--plate); color: var(--headlight); }
+.office-in { display: grid; gap: 1.25rem; padding: 0.25rem 1rem 1.125rem; }
+.office-in > * { max-width: 44rem; }
+.office-in p { text-wrap: pretty; }
+.office-in h3 { margin-bottom: 0.375rem; font-size: 1.125rem; }
+.office-in .hint a { color: var(--headlight); text-decoration: underline; text-underline-offset: 0.2em; }
+.office-in .buttons :is(.action, .plain), .office-in section > .plain { min-height: 2.75rem; }
+.office-person { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1rem; align-items: center; }
+.office-hire { display: grid; gap: 0.75rem; }
+.office-hire .load { max-width: 26rem; margin: 0; }
+
+.plan-switches { display: grid; gap: 0.375rem; }
+.plan-switch { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr) auto; gap: 0 0.625rem; align-items: center; width: 100%; min-height: 3.5rem; padding: 0.4375rem 0.75rem 0.4375rem 0.5rem; text-align: left; background: var(--raised); border: 1px solid var(--line); border-radius: 0.75rem; }
+.plan-switch:hover { border-color: var(--haze); }
+.plan-switch .truck-sign { grid-row: 1 / 3; }
+.plan-switch b { font: 700 1.0625rem/1.25 var(--plate); }
+.plan-switch > span { grid-column: 2; font-size: 0.9375rem; line-height: 1.35; color: var(--haze); }
+.plan-switch > .is-bad { color: var(--warn); }
+.lever { position: relative; grid-area: 1 / 3 / 3 / 4; width: 2.875rem; height: 1.625rem; background: var(--well); border: 1.5px solid var(--worn); border-radius: 1rem; transition: background var(--quick); }
+.lever::after { content: ''; position: absolute; top: 0.125rem; left: 0.125rem; width: 1.125rem; height: 1.125rem; background: var(--haze); border-radius: 50%; transition: translate var(--quick); }
+[aria-checked='true'] > .lever { background: var(--sign); border-color: #fff; }
+[aria-checked='true'] > .lever::after { background: #fff; translate: 1.25rem 0; }
+
+.office-in form { display: grid; gap: 0.875rem; }
+.rule { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 1rem; align-items: baseline; }
+.rule b { font-weight: 600; }
+.rule output { font: 750 1.25rem/1.25 var(--plate); font-variant-numeric: tabular-nums; }
+.rule input { grid-column: 1 / -1; width: 100%; height: 2.75rem; margin: 0; accent-color: var(--headlight); cursor: pointer; }
+.rule small { grid-column: 1 / -1; font-size: 0.875rem; color: var(--haze); }
+@media (max-width: 45rem) {
+  .office { border-width: 1px 0; border-radius: 0; }
+  .office-person > div { display: contents; }
+  .office-person p { grid-column: 1 / -1; }
+}

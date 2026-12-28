@@ -1,0 +1,94 @@
+import { useRef, useState } from 'react';
+import type { Freight, Order, Truck } from '../api';
+import { useNames } from '../cities';
+import { Dialog } from '../Dialog';
+import { type Fit, canTake, fitOf } from '../fleet';
+import { clock, duration, kilometres, money } from '../format';
+import { goodsText, warnings } from '../freight';
+import { useOrder } from '../hooks/useOrder';
+import { approachOf } from '../legs';
+import { loadEnds } from '../names';
+import { Breakdown, Due, resultName } from '../panels/Money';
+import { Approach } from '../panels/Places';
+import { endsAt, fitText } from '../text';
+
+interface Props {
+  load: Freight;
+  truck: Truck;
+  /** False when the offer is no longer on the market. */
+  isOpen: boolean;
+  /** The server has accepted the order, for now or as a next load. */
+  onDone: (order: Order, truck: Truck, isNext: boolean) => void;
+  onRefused: () => void;
+  onClose: () => void;
+}
+
+/** What a load would bring with one vehicle. Nothing is booked before the player agrees here. */
+export function OrderSheet({ load, truck: latest, isOpen, onDone, onRefused, onClose }: Props) {
+  const names = useNames();
+  const [isSending, setIsSending] = useState(false);
+  // The live connection can be faster than the answer to an order. Until then nothing here changes.
+  const held = useRef({ truck: latest, isOpen });
+  if (!isSending) held.current = { truck: latest, isOpen };
+  const { truck } = held.current;
+  const fit = fitOf(truck, { freight: load });
+  return (
+    <Dialog title={`${truck.name}: ${loadEnds(names, load).from.name} to ${loadEnds(names, load).to.name}`} className="order-sheet" isHeld={isSending} onClose={onClose}>
+      {held.current.isOpen && canTake(fit) ? (
+        <Offer key={fit.kind} load={load} truck={truck} fit={fit} isSending={isSending} onSending={setIsSending} onDone={onDone} onRefused={onRefused} onClose={onClose} />
+      ) : (
+        <>
+          <p role="alert">{held.current.isOpen ? `${truck.name} cannot take this load. ${fitText(fit, truck, { freight: load }, names)}.` : 'This load is gone. Another company took it, or the offer ran out.'}</p>
+          <div className="buttons"><button type="button" className="action" onClick={onClose}>Back to the board</button></div>
+        </>
+      )}
+    </Dialog>
+  );
+}
+
+interface OfferProps extends Omit<Props, 'isOpen'> {
+  fit: Fit;
+  isSending: boolean;
+  onSending: (on: boolean) => void;
+}
+
+function Offer({ load, truck, fit, isSending, onSending, onDone, onRefused, onClose }: OfferProps) {
+  const names = useNames();
+  const isNext = fit.kind === 'next';
+  const [order] = useState<Order>({ freight: load });
+  const { quote, error, isRefused, reload, send } = useOrder({ order, truck, isNext, isSending, onSending, onDone, onRefused });
+  const warned = quote && !isRefused ? warnings(quote, false) : [];
+  const approach = quote && approachOf(quote.legs);
+  return (
+    <>
+      {isNext && <p className="by-itself">Starts by itself {quote ? <>at <b>{clock(quote.departsAt)}</b></> : 'later'}, right after {truck.name} arrives {endsAt(truck, names)}.</p>}
+      {quote && <Approach legs={quote.legs}>Nobody pays for that, but its costs are in the numbers below.</Approach>}
+      {!quote && !error && <p className="hint" role="status">Planning the road…</p>}
+      <dl className="load">
+        <dt>Cargo</dt><dd>{goodsText(load.cargo, load.tonnes)}</dd>
+        <dt>With the load</dt><dd>{kilometres(load.meters)}</dd>
+        {quote && (
+          <>
+            <dt>Empty</dt><dd>{approach ? kilometres(approach.meters) : 'Nothing'}</dd>
+            <dt>Takes</dt><dd>{duration(quote.arrivesAt - quote.departsAt)} with all stops</dd>
+            <dt>Arrives</dt><dd>{clock(quote.arrivesAt)}</dd>
+            <dt>Deliver by</dt><dd><Due dueAt={load.dueAt} arrivesAt={quote.arrivesAt} /></dd>
+          </>
+        )}
+      </dl>
+      {quote && <Breakdown caption="What this trip earns" reward={load.reward} penalty={quote.penalty} costs={quote.costs} profit={quote.profit} />}
+      <div className="sheet-foot">
+        {error && <p className="notice" role="alert">{error.message}</p>}
+        {warned.length > 0 && <div className="notice">{warned.map((w) => <p key={w}>{w}</p>)}</div>}
+        {quote && !isRefused && <p className={quote.profit < 0 ? 'sheet-result is-bad' : 'sheet-result'}><span>{resultName(quote.profit)}</span>{money(quote.profit)}</p>}
+        <div className="buttons">
+          {!isRefused && (quote || !error) && (
+            <button type="button" className="action" aria-disabled={!quote || isSending} onClick={() => { if (quote) send(); }}>{isSending ? 'One moment…' : isNext ? `Book for ${truck.name}` : `Send ${truck.name}`}</button>
+          )}
+          {!isRefused && !quote && error && <button type="button" className="action" onClick={reload}>Plan again</button>}
+          <button type="button" className={isRefused ? 'action' : 'plain'} disabled={isSending} onClick={onClose}>{isRefused ? 'Back to the board' : 'Not now'}</button>
+        </div>
+      </div>
+    </>
+  );
+}

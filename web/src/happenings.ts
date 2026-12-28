@@ -80,6 +80,9 @@ export function hiredText(driver: { id: number; name: string }, fleet: Truck[]):
 
 export const dismissedText = ({ name }: Pick<Driver, 'name'>): Text => ({ truck: 0, title: `${name} has left`, detail: 'With a handshake, and a last coffee.' });
 
+/** The server chooses who it is, and the board shows them a moment later. */
+export const dispatcherText: Text = { truck: 0, title: 'You have a dispatcher now', detail: 'Switch on the trucks that they should plan, and look at the two rules.' };
+
 /** @param how What the player has agreed to pay. */
 export function newVehicleText({ id, name }: { id: number; name: string }, { type, price, lease }: Pick<Offered, 'type' | 'price' | 'lease'>, how: How): Text {
   const isLease = how === 'lease' && lease !== null;

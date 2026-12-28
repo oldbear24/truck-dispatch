@@ -136,7 +136,10 @@ function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCan
             <h2>{truck.name} <small>{typeName[type]} {number}</small></h2>
             <p>{truckState(truck, now, names)}{!trip && goal !== null && `, at ${goal}`}</p>
           </div>
-          <Link to={{ panel: 'map', truck: truck.id }} className="plain">Show on map</Link>
+          <div className="ways-out">
+            <Link to={{ panel: 'board', truck: truck.id }} className="plain">Show on the board</Link>
+            <Link to={{ panel: 'map', truck: truck.id }} className="plain">Show on the map</Link>
+          </div>
         </header>
         {!trip && !isWithoutDriver(truck) && <Link to={{ panel: 'freight', from: city, vehicle: type }} className="action">{find}</Link>}
       </div>

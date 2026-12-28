@@ -12,7 +12,7 @@ import { typeName } from './vehicles';
 type PlaceName = (id: string | null) => string | null;
 
 export const panelName: Record<PanelId, string> = {
-  home: 'Home', freight: 'Freight', trucks: 'Vehicles', map: 'Map', people: 'People', trips: 'Trips', bank: 'Bank', notebook: 'Notebook', admin: 'Admin',
+  home: 'Home', freight: 'Freight', board: 'Board', trucks: 'Vehicles', map: 'Map', people: 'People', trips: 'Trips', bank: 'Bank', notebook: 'Notebook', admin: 'Admin',
 };
 
 export const stageName: Record<StageKind, string> = { load: 'Loading', drive: 'Driving', break: 'Break', rest: 'Daily rest', unload: 'Unloading' };
@@ -94,9 +94,9 @@ export function fitText(fit: Fit, truck: Truck, order: Order, names: Names): str
   const { city: cityName } = names;
   const spot = standsAt(names, cityOf(truck)!, placeOf(truck)).at;
   switch (fit.kind) {
-    case 'now': return fit.emptyFrom !== undefined ? `Ready ${spot}, but has to drive to the load empty` : `Ready ${spot}${'to' in order ? '' : isAtLoad(truck, order) ? ', at the load' : ', but not at the load'}`;
+    case 'now': return fit.emptyFrom !== undefined && 'freight' in order ? `Ready ${spot}, drives empty to ${cityName(order.freight.from)} first` : `Ready ${spot}${'to' in order ? '' : isAtLoad(truck, order) ? ', at the load' : ', but not at the load'}`;
     case 'noDriver': return `Nobody drives it. It waits ${spot}`;
-    case 'next': return `Arrives ${endsAt(truck, names)}, ${clock(fit.at)}${fit.emptyFrom !== undefined ? ', but has to drive to the load empty' : ''}`;
+    case 'next': return `Arrives ${endsAt(truck, names)}, ${clock(fit.at)}${fit.emptyFrom !== undefined && 'freight' in order ? `, then drives empty to ${cityName(order.freight.from)}` : ''}`;
     case 'away': return `Waits in ${cityName(fit.city)}`;
     case 'elsewhere': return `Drives to ${cityName(fit.city)}`;
     case 'taken': return `Has two next loads already, to ${goalsText(truck, names)}`;

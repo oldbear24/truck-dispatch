@@ -1,0 +1,72 @@
+import type { NextLoad, Trip, Truck } from '../api';
+import { useNames } from '../cities';
+import { Dialog } from '../Dialog';
+import { clock, duration, exactMoney, kilometres, money } from '../format';
+import { mainMeters } from '../legs';
+import { Link } from '../Link';
+import { tripEnds } from '../names';
+import { ByDispatcher } from '../panels/ByDispatcher';
+import { CancelLoad } from '../panels/CancelLoad';
+import { Breakdown, Due } from '../panels/Money';
+import { Approach, Ends } from '../panels/Places';
+import { Tachograph } from '../panels/Tachograph';
+import { loadText, truckState } from '../text';
+import type { Block } from './blocks';
+
+interface Props {
+  truck: Truck;
+  block: Block;
+  /** Game hours per real hour. */
+  speed: number;
+  now: number;
+  onCancelled: (truck: Truck, load: NextLoad) => void;
+  onClose: () => void;
+}
+
+/** Everything about one trip on the board. A next load can be cancelled here. */
+export function BlockSheet({ truck, block, speed, now, onCancelled, onClose }: Props) {
+  const names = useNames();
+  const { from, to } = tripEnds(names, block.load);
+  return (
+    <Dialog title={`${truck.name}: ${from.name} to ${to.name}`} className="block-sheet" onClose={onClose}>
+      <p>{block.id === 'now' ? `${truckState(truck, now, names)}.` : `Starts by itself at ${clock(block.startsAt)}.`} {loadText(block.load)}, {kilometres(mainMeters(block.load.legs))}.</p>
+      {block.byDispatcher && <ByDispatcher />}
+      <Approach legs={block.load.legs} />
+      {block.id === 'now' ? <Running trip={block.load} now={now} /> : <Next load={block.load} />}
+      {!!block.load.segments?.length && <Tachograph segments={block.load.segments} legs={block.load.legs} speed={speed} now={block.id === 'now' ? now : undefined} />}
+      {block.id !== 'now' && <CancelLoad key={block.id} truck={truck} load={block.load} onCancelled={onCancelled} />}
+      <div className="buttons">
+        <button type="button" className="plain" onClick={onClose}>Close</button>
+        <Link to={{ panel: 'trucks', truck: truck.id }} className="plain">Show {truck.name}</Link>
+        {block.id === 'now' && <Link to={{ panel: 'map', truck: truck.id }} className="plain">Show on the map</Link>}
+      </div>
+    </Dialog>
+  );
+}
+
+function Running({ trip, now }: { trip: Trip; now: number }) {
+  const { arrivesAt, dueAt, income, legs } = trip;
+  return (
+    <dl className="load">
+      <Ends legs={legs} />
+      <dt>Arrives</dt><dd>{clock(arrivesAt)}{now < arrivesAt && `, in ${duration(arrivesAt - now)}`}</dd>
+      {dueAt !== null && <><dt>Deliver by</dt><dd><Due dueAt={dueAt} arrivesAt={arrivesAt} /></dd></>}
+      {income !== null && <><dt>Customer pays</dt><dd>{exactMoney(income)}</dd></>}
+    </dl>
+  );
+}
+
+function Next({ load }: { load: NextLoad }) {
+  const { arrivesAt, dueAt, reward, income, costs, profit, legs } = load;
+  return (
+    <>
+      <dl className="load">
+        <Ends legs={legs} />
+        <dt>Arrives</dt><dd>{clock(arrivesAt)}</dd>
+        <dt>Deliver by</dt><dd><Due dueAt={dueAt} arrivesAt={arrivesAt} /></dd>
+      </dl>
+      {income < reward && <p className="notice">It will be late, so the customer pays {money(reward - income)} less.</p>}
+      <Breakdown caption="What this trip should earn" reward={reward} penalty={reward - income} costs={costs} profit={profit} />
+    </>
+  );
+}

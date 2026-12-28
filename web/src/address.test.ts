@@ -10,6 +10,13 @@ const known: [string, Address][] = [
   ['/freight/empty', { panel: 'freight', isEmpty: true }],
   ['/freight?from=kiel&vehicle=van', { panel: 'freight', from: 'kiel', vehicle: 'van' }],
   ['/freight/empty/brno?truck=3', { panel: 'freight', isEmpty: true, city: 'brno', truck: 3 }],
+  ['/board', { panel: 'board' }],
+  ['/board?from=kiel&vehicle=van', { panel: 'board', from: 'kiel', vehicle: 'van' }],
+  ['/board/12', { panel: 'board', offer: 12 }],
+  ['/board/12?truck=3', { panel: 'board', offer: 12, truck: 3 }],
+  ['/board?truck=3', { panel: 'board', truck: 3 }],
+  ['/board?truck=3&block=now', { panel: 'board', truck: 3, block: 'now' }],
+  ['/board?truck=3&block=12', { panel: 'board', truck: 3, block: 12 }],
   ['/trucks/3', { panel: 'trucks', truck: 3 }],
   ['/trucks/3/look', { panel: 'trucks', truck: 3, isLook: true }],
   ['/trucks/dealer', { panel: 'trucks', isDealer: true }],
@@ -41,6 +48,8 @@ describe('the address of a panel', () => {
   it('leaves out what makes no sense', () => {
     expect(parseAddress('/nowhere/12')).toEqual({ panel: 'home' });
     expect(parseAddress('/freight/abc?truck=x&vehicle=ship')).toEqual({ panel: 'freight' });
+    expect(parseAddress('/board/empty/brno?block=now')).toEqual({ panel: 'board' });
+    expect(parseAddress('/board/12?truck=3&block=now')).toEqual({ panel: 'board', offer: 12, truck: 3 });
     expect(parseAddress('/trucks/abc/look')).toEqual({ panel: 'trucks' });
     expect(parseAddress('/trucks/3/wheels')).toEqual({ panel: 'trucks', truck: 3 });
     expect(parseAddress('/people/marta')).toEqual({ panel: 'people' });
@@ -56,13 +65,13 @@ describe('going back', () => {
   const at = parseAddress;
 
   it('leads from the details to their list', () => {
-    const steps = ['/freight/12?truck=3&from=kiel', '/freight/12?vehicle=van', '/freight/empty/brno', '/freight/empty', '/map?truck=3', '/notebook/kiel', '/trips', '/admin/players/5', '/trucks/3/look', '/trucks/dealer/regional', '/trucks/dealer', '/people/interview', '/trips/film/3', '/trips/records'];
-    expect(steps.map((s) => formatAddress(above(at(s))))).toEqual(['/freight?from=kiel', '/freight?vehicle=van', '/freight/empty', '/freight', '/map', '/notebook', '/trips', '/admin/players', '/trucks/3', '/trucks/dealer', '/trucks', '/people', '/trips', '/trips']);
+    const steps = ['/freight/12?truck=3&from=kiel', '/freight/12?vehicle=van', '/freight/empty/brno', '/freight/empty', '/map?truck=3', '/notebook/kiel', '/trips', '/admin/players/5', '/trucks/3/look', '/trucks/dealer/regional', '/trucks/dealer', '/people/interview', '/trips/film/3', '/trips/records', '/board/12?truck=3&from=kiel', '/board?truck=3&block=now'];
+    expect(steps.map((s) => formatAddress(above(at(s))))).toEqual(['/freight?from=kiel', '/freight?vehicle=van', '/freight/empty', '/freight', '/map', '/notebook', '/trips', '/admin/players', '/trucks/3', '/trucks/dealer', '/trucks', '/people', '/trips', '/trips', '/board?from=kiel', '/board']);
   });
 
   it('knows what was chosen, but not the truck of a plan', () => {
     expect(known.map(([s]) => choiceOf(at(s)))).toEqual(
-      [null, null, null, 'offer-12', 'offer-12', 'empty', null, 'city-brno', 'truck-3', 'look-3', 'dealer', 'model-regional', null, 'driver-5', 'interview', null, 'city-kiel', 'truck-3', 'trip-45', 'film-0', 'records', null, 'city-kiel', null, null, 'player-5']);
+      [null, null, null, 'offer-12', 'offer-12', 'empty', null, 'city-brno', null, null, 'offer-12', 'offer-12', 'truck-3', 'block-3-now', 'block-3-12', 'truck-3', 'look-3', 'dealer', 'model-regional', null, 'driver-5', 'interview', null, 'city-kiel', 'truck-3', 'trip-45', 'film-0', 'records', null, 'city-kiel', null, null, 'player-5']);
   });
 
   it('does not go through everything that the player looked at in one list', () => {
@@ -74,6 +83,14 @@ describe('going back', () => {
     expect(step('/freight/12?vehicle=truck', '/freight/13?vehicle=van')).toBe(false);
     expect(step('/map/kiel', '/map?truck=3')).toBe(false);
     expect(step('/freight/empty/brno', '/freight/empty/kiel')).toBe(false);
+  });
+
+  it('is only one step from the board to any of its trips and loads', () => {
+    const step = (a: string, b: string) => isStep(at(a), at(b));
+    expect(step('/board', '/board/12')).toBe(true);
+    expect(step('/board', '/board?truck=3&block=now')).toBe(true);
+    expect(step('/board/12', '/board/12?truck=3')).toBe(false);
+    expect(step('/board/12', '/board/13?truck=3')).toBe(false);
   });
 
   it('is possible from the details, from an empty trip and from another panel', () => {

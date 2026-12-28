@@ -72,9 +72,10 @@ describe('what a truck does', () => {
     const next = { to: 'hamburg', legs: [{ ...main, fromPlace: 'yard', toPlace: 'rail' }], arrivesAt: 70 } as NextLoad;
     const busy = { ...onTrip, next, afterNext: { ...next, to: 'kiel' } } as Truck;
     expect(whereNext(busy, names)).toMatch(/^Arrives in Kiel, .*, and goes on to Hamburg and Kiel$/);
-    const order = { freight: { fromPlace: 'port' } as Freight };
+    const order = { freight: { from: 'kiel', fromPlace: 'port' } as Freight };
+    expect(fitText({ kind: 'now', emptyFrom: 'hamburg' }, parked('rail'), order, names)).toBe('Ready in Hamburg, drives empty to Kiel first');
     expect(fitText({ kind: 'next', at: 70 }, { ...busy, afterNext: null }, order, names)).toMatch(/^Arrives in Hamburg, .*\d$/);
-    expect(fitText({ kind: 'next', at: 70, emptyFrom: 'hamburg' }, { ...busy, afterNext: null }, order, names)).toMatch(/^Arrives in Hamburg, .*, but has to drive to the load empty$/);
+    expect(fitText({ kind: 'next', at: 70, emptyFrom: 'hamburg' }, { ...busy, afterNext: null }, order, names)).toMatch(/^Arrives in Hamburg, .*, then drives empty to Kiel$/);
     expect(fitText({ kind: 'taken' }, busy, order, names)).toBe('Has two next loads already, to Hamburg and Kiel');
   });
 });

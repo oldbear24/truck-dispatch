@@ -1,0 +1,56 @@
+import type { BlockId } from '../address';
+import type { Leg, NextLoad, Segment, Trip, Truck } from '../api';
+import { nextLoads } from '../fleet';
+
+/** What a part of a trip looks like. An empty drive earns nothing, so it does not look like a drive with a load. */
+export type PartLook = 'drive' | 'empty' | 'work' | 'break' | 'rest';
+export interface Part { look: PartLook; startsAt: number; endsAt: number }
+
+interface Shared {
+  startsAt: number;
+  endsAt: number;
+  parts: Part[];
+  /** By how many milliseconds, or 0. */
+  lateBy: number;
+  byDispatcher: boolean;
+}
+
+/** One trip in the row of a vehicle. */
+export type Block = Shared & ({ id: 'now'; load: Trip } | { id: number; load: NextLoad });
+
+function lookOf({ kind, leg }: Segment, legs: Leg[]): PartLook {
+  if (kind === 'drive') return legs[leg]?.loaded ? 'drive' : 'empty';
+  return kind === 'load' || kind === 'unload' ? 'work' : kind;
+}
+
+/** The parts of a trip, where stages that look the same are one. A server from before the board sends no stages of next loads. */
+export function partsOf(segments: Segment[] | undefined, legs: Leg[], startsAt: number, endsAt: number): Part[] {
+  if (!segments?.length) return [{ look: legs.some((l) => l.loaded) ? 'drive' : 'empty', startsAt, endsAt }];
+  const parts: Part[] = [];
+  for (const s of segments) {
+    const look = lookOf(s, legs);
+    const last = parts.at(-1);
+    if (last?.look === look) last.endsAt = s.endsAt;
+    else parts.push({ look, startsAt: s.startsAt, endsAt: s.endsAt });
+  }
+  return parts;
+}
+
+const shared = (load: Trip | NextLoad, startsAt: number): Shared => ({
+  startsAt, endsAt: load.arrivesAt, parts: partsOf(load.segments, load.legs, startsAt, load.arrivesAt),
+  lateBy: load.dueAt === null ? 0 : Math.max(0, load.arrivesAt - load.dueAt), byDispatcher: load.byDispatcher === true,
+});
+
+/** The running trip of a vehicle and its next loads. */
+export function blocksOf(truck: Truck): Block[] {
+  const { trip } = truck;
+  return [
+    ...(trip ? [{ id: 'now' as const, load: trip, ...shared(trip, trip.departedAt) }] : []),
+    ...nextLoads(truck).map((load) => ({ id: load.freightId, load, ...shared(load, load.departsAt) })),
+  ];
+}
+
+export const blockOf = (truck: Truck | undefined, id: BlockId | undefined) => (truck && blocksOf(truck).find((b) => b.id === id)) ?? null;
+
+/** How much a block can say about itself. */
+export const roomFor = (width: number): 'all' | 'name' | 'none' => (width >= 84 ? 'all' : width >= 44 ? 'name' : 'none');

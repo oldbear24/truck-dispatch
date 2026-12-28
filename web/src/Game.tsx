@@ -7,10 +7,11 @@ import { useAlmanac } from './almanac/useAlmanac';
 import type { Arrival } from './arrivals';
 import { Balance } from './Balance';
 import { Bar } from './Bar';
+import { Board } from './board/Board';
 import { useNames } from './cities';
 import { FilmScreen } from './film/FilmScreen';
 import { GameClock } from './GameClock';
-import { arrivedText, assignedText, cancelledText, dismissedText, dressedText, goneText, hiredText, isFirstDelivery, newVehicleText, orderedText } from './happenings';
+import { arrivedText, assignedText, cancelledText, dismissedText, dispatcherText, dressedText, goneText, hiredText, isFirstDelivery, newVehicleText, orderedText } from './happenings';
 import { forgetDecisions } from './hooks/useDecision';
 import { useKeys } from './hooks/useKeys';
 import { useLive } from './hooks/useLive';
@@ -83,13 +84,19 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const onDone = (order: Order, truck: Truck, isNext: boolean) => {
     const choice = 'to' in order ? `city-${order.to}` : `offer-${order.freight.id}`;
     // The player may have gone elsewhere while the server was thinking.
-    if (currentAddress().panel === 'freight' && choiceOf(currentAddress()) === choice) leave({ panel: 'freight', vehicle: truck.type });
+    const here = currentAddress();
+    if (choiceOf(here) === choice) {
+      if (here.panel === 'freight') leave({ panel: 'freight', vehicle: truck.type });
+      if (here.panel === 'board') leave({ panel: 'board', from: here.from, vehicle: here.vehicle });
+    }
     // A truck that sets out changes the visible cities, and useMarket follows it. Asking before
     // the page knows that would show the city that it has just left as empty.
     if (isNext) market.reload();
     say(orderedText(order, truck, isNext, names));
   };
   const onCancelled = (truck: Truck, load: NextLoad) => {
+    const { panel, block } = currentAddress();
+    if (panel === 'board' && block === load.freightId) leave();
     market.reload();
     say(cancelledText(truck, load, names));
   };
@@ -105,8 +112,8 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   };
 
   useKeys((e) => {
-    const number = e.altKey && !e.ctrlKey ? /^Digit([1-9])$/.exec(e.code)?.[1] : undefined;
-    const chosen = number && all[Number(number) - 1];
+    const number = e.altKey && !e.ctrlKey ? /^Digit(\d)$/.exec(e.code)?.[1] : undefined;
+    const chosen = number && all[(Number(number) || 10) - 1];
     if (chosen) go({ panel: chosen });
     else if (e.key === 'Escape' && choiceOf(address) !== null) leave();
     else return;
@@ -120,6 +127,8 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   if (panel === 'home' && !hasHome) setHasHome(true);
   const content: Partial<Record<PanelId, ReactNode>> = {
     freight: <Freight address={address} market={market} notes={notebook.notes} cities={world.cities} fleet={fleet} speed={world.speed} onDone={onDone} />,
+    board: <Board address={address} market={market} fleet={fleet} balance={balance} isPhone={isPhone} speed={world.speed} now={tick} onDone={onDone} onCancelled={onCancelled}
+      onHired={() => say(dispatcherText)} onDismissed={(person) => say(dismissedText(person))} />,
     trucks: <Trucks fleet={fleet} market={market} address={address} isPhone={isPhone} balance={balance} crew={crew} speed={world.speed} now={tick} onCancelled={onCancelled} onGone={onGone}
       onNew={(vehicle, model, how) => { leave({ panel: 'trucks', truck: vehicle.id }); say(newVehicleText(vehicle, model, how)); }}
       onDressed={(truck, name, price) => { leave({ panel: 'trucks', truck: truck.id }); say(dressedText(truck, name, price)); }}
@@ -176,6 +185,8 @@ function useFocus(address: Address) {
     last.current = address;
     const [choice, left] = [choiceOf(address), choiceOf(before)];
     if (before.panel === address.panel && choice === left) return;
+    // From a load to a vehicle and back: the board knows the way itself.
+    if (before.panel === 'board' && address.panel === 'board') return;
     // The switch for the trucks of others can close a card, and keeps the focus.
     const active = document.activeElement;
     if (choice === null && active?.closest('.map-tools')) return;

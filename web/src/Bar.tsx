@@ -6,7 +6,7 @@ import { Menu } from './Menu';
 import { panelName } from './text';
 
 /** A phone has room for the panels that players need all the time. */
-const firstOnPhone = 4;
+const firstOnPhone = 5;
 
 interface Props {
   /** In their order. */
@@ -20,6 +20,9 @@ interface Props {
   onSignOut: () => void;
 }
 
+/** The tenth panel has the 0, as on the keyboard. The server's owner is the only one who has so many. */
+const keyOf = (i: number) => (i + 1) % 10;
+
 /** The switches of the dashboard. The one of the open panel is pressed, and its lamp is on. */
 export function Bar({ panels, current, news, isPhone, before, after, onSignOut }: Props) {
   const shown = isPhone ? panels.slice(0, firstOnPhone) : panels;
@@ -31,7 +34,7 @@ export function Bar({ panels, current, news, isPhone, before, after, onSignOut }
       <nav className="switches" aria-label="Panels">
         {shown.map((id, i) => (
           <Link key={id} to={{ panel: id }} className="switch" aria-current={current === id ? 'page' : undefined}
-            aria-label={named(panelName[id], news[id])} aria-keyshortcuts={`Alt+${i + 1}`} title={`${panelName[id]} (Alt + ${i + 1})`}>
+            aria-label={named(panelName[id], news[id])} aria-keyshortcuts={`Alt+${keyOf(i)}`} title={`${panelName[id]} (Alt + ${keyOf(i)})`}>
             <Face icon={id} name={panelName[id]} count={news[id]} />
           </Link>
         ))}
