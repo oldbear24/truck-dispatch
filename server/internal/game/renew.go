@@ -96,7 +96,7 @@ func (g *Game) mapOf(ctx context.Context) (level int, err error) {
 		if !okA || !okB {
 			break // a world without these cities, which only tests have
 		}
-		_, err := g.router.Route(ctx, a.position(), b.position(), routing.Artic40)
+		_, err := g.ask(ctx, a.position(), b.position(), routing.Artic40)
 		if errors.Is(err, routing.ErrNoRoute) {
 			break
 		} else if err != nil {
@@ -118,13 +118,31 @@ func (a atlas) place(id string) (Place, bool) {
 	return Place{}, false
 }
 
-// lookAtMap notes how far the map reaches, for all roads that come from now on.
-func (g *Game) lookAtMap(ctx context.Context) error {
+// lookAtMap notes how far the map reaches, for all roads that come from now on. If
+// it has grown since the last look, there can be roads that were missing.
+func (g *Game) lookAtMap(ctx context.Context) (hasGrown bool, err error) {
 	level, err := g.mapOf(ctx)
-	if err == nil {
-		g.mapLevel.Store(int32(level))
+	if err != nil {
+		return false, err
 	}
-	return err
+	if hasGrown = int(g.mapLevel.Swap(int32(level))) < level; hasGrown {
+		g.closed.Clear()
+	}
+	return hasGrown, nil
+}
+
+// followMap does what a larger map makes possible. A server can run before its new
+// map is there. Then the new cities get their roads and loads as soon as it comes,
+// and nobody has to start the server again.
+func (g *Game) followMap(ctx context.Context) error {
+	hasGrown, err := g.lookAtMap(ctx)
+	if err != nil {
+		return err
+	}
+	if hasGrown {
+		g.LearnRoads(ctx)
+	}
+	return g.renewRoads(ctx)
 }
 
 // oldRoad is one that may be longer than it needs to be.
@@ -142,7 +160,7 @@ type oldRoad struct {
 // done, so it can end at any time. With an older map in the route planner it does
 // nothing.
 func (g *Game) renewRoads(ctx context.Context) error {
-	if err := g.lookAtMap(ctx); err != nil {
+	if _, err := g.lookAtMap(ctx); err != nil {
 		return err
 	}
 	level := int(g.mapLevel.Load())
@@ -228,7 +246,7 @@ func (r oldRoad) isWorse(than routing.Route) bool {
 func (g *Game) renew(ctx context.Context, r oldRoad, level int) (isShorter bool, err error) {
 	a, _ := g.atlas.place(r.way.from)
 	b, _ := g.atlas.place(r.way.to)
-	found, err := g.router.Route(ctx, a.position(), b.position(), r.way.class)
+	found, err := g.ask(ctx, a.position(), b.position(), r.way.class)
 	if err != nil && !errors.Is(err, routing.ErrNoRoute) {
 		return false, err
 	}

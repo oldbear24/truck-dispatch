@@ -105,7 +105,7 @@ func (g *Game) road(ctx context.Context, w way) (leg, error) {
 	if err != nil {
 		return leg{}, fmt.Errorf("road from %s to %s: %w", w.from, w.to, err)
 	}
-	found, err := g.router.Route(ctx, a, b, w.class)
+	found, err := g.ask(ctx, a, b, w.class)
 	if errors.Is(err, routing.ErrNoRoute) {
 		g.closed.Store(w, true)
 	}
@@ -116,6 +116,22 @@ func (g *Game) road(ctx context.Context, w way) (leg, error) {
 		return leg{}, err
 	}
 	return knownRoad(ctx, g.db, w) // somebody else may have stored it first
+}
+
+// besideThePlace is how far from a place a road may end, in metres. All real ones
+// end within a few hundred, at the next road for the vehicle.
+const besideThePlace = 1_000
+
+// ask asks the routing engine for a road between two places. The engine moves a
+// point by many kilometres if its map ends before, and then the road leads to
+// another town. Such a road is none.
+func (g *Game) ask(ctx context.Context, a, b routing.LonLat, class string) (routing.Route, error) {
+	found, err := g.router.Route(ctx, a, b, class)
+	if n := len(found.Points); err == nil && n > 0 &&
+		(routing.Distance(a, found.Points[0].LonLat) > besideThePlace || routing.Distance(b, found.Points[n-1].LonLat) > besideThePlace) {
+		return routing.Route{}, routing.ErrNoRoute
+	}
+	return found, err
 }
 
 type executor interface {
@@ -133,7 +149,8 @@ func (g *Game) storeRoad(ctx context.Context, q executor, w way, found routing.R
 }
 
 // isClosed reports whether the routing engine said that there is no such road.
-// That is forgotten when the server stops, because the next map may have one.
+// That is forgotten when the map grows or the server stops, because the next map
+// may have one.
 func (g *Game) isClosed(w way) bool {
 	_, closed := g.closed.Load(w)
 	return closed
@@ -453,12 +470,17 @@ func (g *Game) LearnRoads(ctx context.Context) {
 	}
 	started := time.Now()
 	var plan *roadPlan
+	knowsMap := false
 	for more := true; more && ctx.Err() == nil; {
 		var err error
 		if plan == nil {
-			if plan, err = g.newRoadPlan(ctx); err == nil && len(plan.missing()) > 0 {
-				err = g.lookAtMap(ctx) // or the new roads would count as old, and somebody would ask for them again
-			}
+			plan, err = g.newRoadPlan(ctx)
+		}
+		if err == nil && !knowsMap && len(plan.missing()) > 0 {
+			// Otherwise the new roads would count as old, and somebody would ask for
+			// them again.
+			_, err = g.lookAtMap(ctx)
+			knowsMap = err == nil
 		}
 		if err == nil {
 			more, err = plan.step(ctx)
@@ -469,6 +491,9 @@ func (g *Game) LearnRoads(ctx context.Context) {
 			if plan != nil && plan.onlyFailures() {
 				// Nobody knows how long that takes, so go on with the rest.
 				soon, cancel := context.WithTimeout(ctx, restAfter)
+				if err := g.renewRoads(soon); err != nil && soon.Err() == nil {
+					slog.Warn("look for shorter roads", "error", err)
+				}
 				if err := g.lookForStops(soon); err != nil && soon.Err() == nil {
 					slog.Warn("look for stops", "error", err)
 				}

@@ -9,6 +9,7 @@ import (
 	"math/rand/v2"
 	"regexp"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -444,4 +445,123 @@ func TestOnlySomeRoadsCanBeShorter(t *testing.T) {
 	if !slices.IsSortedFunc(w.wantedAgain(), func(a, b oldRoad) int { return int(b.saving - a.saving) }) {
 		t.Error("the largest savings must come first")
 	}
+}
+
+// growing is a route planner whose map ends at the Oder until it has grown. Like
+// the real one, it moves a point behind the end to the last road that it knows.
+type growing struct {
+	hasGrown atomic.Bool
+	asked    atomic.Int64
+	fails    func(asked int64, from, to routing.LonLat) error
+}
+
+func (r *growing) Route(ctx context.Context, from, to routing.LonLat, class string) (routing.Route, error) {
+	if n := r.asked.Add(1); r.fails != nil {
+		if err := r.fails(n, from, to); err != nil {
+			return routing.Route{}, err
+		}
+	}
+	if end := (routing.LonLat{Lon: 14.4, Lat: 53.3}); !r.hasGrown.Load() {
+		for _, p := range []*routing.LonLat{&from, &to} {
+			if p.Lon > 16.7 && p.Lat > 50.9 { // Wrocław is too far away
+				return routing.Route{}, routing.ErrNoRoute
+			}
+			if p.Lon > end.Lon && p.Lat > 53 { // Szczecin
+				*p = end
+			}
+		}
+	}
+	return fakeRouter{drive: drive}.Route(ctx, from, to, class)
+}
+
+func (w *world) roadsOf(city string, level int) (n int) {
+	w.t.Helper()
+	w.scan(&n, `SELECT count(*) FROM route_cache WHERE $1 IN (from_city, to_city) AND from_place IS NOT NULL AND NOT is_replaced AND map_level = $2`, city, level)
+	return n
+}
+
+// The new version runs, and its new map comes later.
+func TestNewCitiesOpenWhenTheirMapComes(t *testing.T) {
+	w := newEarth(t)
+	w.knowRoads()
+	for _, city := range []string{"wroclaw", "szczecin"} {
+		w.exec(`DELETE FROM route_cache WHERE $1 IN (from_city, to_city)`, city)
+	}
+	r := &growing{}
+	w.router = r
+	early := w.found("Early Bird", "wroclaw")
+	w.LearnRoads(t.Context())
+	if err := w.followMap(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	// No road may end in Germany and call itself a road to Szczecin.
+	if a, b := w.roadsOf("wroclaw", 0), w.roadsOf("szczecin", 0); a+b != 0 {
+		t.Fatalf("%d roads of Wrocław and %d of Szczecin on a map without them", a, b)
+	}
+	if _, err := w.road(t.Context(), way{"berlin-westhafen", "szczecin-police", routing.Artic40}); !errors.Is(err, routing.ErrNoRoute) {
+		t.Errorf("a road that ends elsewhere: %v, want ErrNoRoute", err)
+	}
+
+	r.hasGrown.Store(true)
+	if err := w.followMap(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(w.plan().missing()); n != 0 {
+		t.Errorf("%d roads are still missing", n)
+	}
+	if old, now := w.roadsOf("wroclaw", 0), w.roadsOf("wroclaw", len(growths)); old != 0 || now == 0 {
+		t.Errorf("%d new roads count as old, and %d as new", old, now)
+	}
+	if offers, err := w.Market(t.Context(), early); err != nil || len(offers) == 0 {
+		t.Errorf("a company in Wrocław sees %d offers, %v", len(offers), err)
+	}
+}
+
+// The route planner often starts more slowly than the server.
+func TestRoutePlannerIsLate(t *testing.T) {
+	w := newEarth(t)
+	w.knowRoads()
+	w.exec(`DELETE FROM route_cache WHERE 'liberec' IN (from_city, to_city)`)
+	r := &growing{fails: func(asked int64, _, _ routing.LonLat) error {
+		if asked == 1 {
+			return routing.ErrUnavailable
+		}
+		return nil
+	}}
+	r.hasGrown.Store(true)
+	w.router = r
+	w.LearnRoads(t.Context())
+	if old, now := w.roadsOf("liberec", 0), w.roadsOf("liberec", len(growths)); old != 0 || now == 0 {
+		t.Errorf("%d new roads count as old, and %d as new", old, now)
+	}
+}
+
+func TestOneBrokenRoadHoldsNothingUp(t *testing.T) {
+	w := newEarth(t)
+	w.knowRoads()
+	from, to := w.position("prague-malesice"), w.position("usti-predlice")
+	w.exec(`DELETE FROM route_cache WHERE from_place = 'prague-malesice' AND to_place = 'usti-predlice'`)
+	w.exec(`INSERT INTO route_cache (from_city, to_city, from_place, to_place, vehicle_class, meters, drive_ms, points, stops, has_looked)
+		SELECT a.city_id, a.city_id, a.id, b.id, 'van35', 15000, 1200000, '[]', '[]', true FROM place a JOIN place b ON b.city_id = a.city_id AND b.id <> a.id`)
+	w.exec(`UPDATE route_cache SET meters = 900000 WHERE from_city = 'ostrava' AND to_city = 'cottbus'`)
+	r := &growing{fails: func(_ int64, a, b routing.LonLat) error {
+		if a == from && b == to {
+			return routing.ErrUnavailable
+		}
+		return nil
+	}}
+	r.hasGrown.Store(true)
+	w.router = r
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	done := make(chan struct{})
+	go func() { defer close(done); w.LearnRoads(ctx) }()
+	for ctx.Err() == nil && w.count(`SELECT count(*) FROM route_cache WHERE is_replaced`) == 0 {
+		time.Sleep(200 * time.Millisecond)
+	}
+	if ctx.Err() != nil {
+		t.Error("nobody has looked for shorter roads, because one road is broken")
+	}
+	cancel()
+	<-done
 }

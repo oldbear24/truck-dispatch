@@ -90,7 +90,7 @@ func (g *Game) keepLookingForStops(ctx context.Context) {
 		// The shorter roads come first, because they need stops, too.
 		if !isRenewed || int(g.mapLevel.Load()) < len(growths) && time.Since(askedMap) >= askMapAgain {
 			askedMap = time.Now()
-			err := g.renewRoads(ctx)
+			err := g.followMap(ctx)
 			isRenewed = err == nil
 			if err != nil && ctx.Err() == nil {
 				slog.Warn("look for shorter roads", "error", err)
