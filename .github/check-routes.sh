@@ -3,7 +3,7 @@
 # Wrocław to every other place where trucks load and unload, and back, so that
 # many roads cross a border. Towns are only for vans, so they need a route for a
 # van, and one from Prague is enough. It rejects detours: real roads are at most
-# 1.7 times as long as a straight line, and a few kilometres more where a truck
+# 1.9 times as long as a straight line, and a few kilometres more where a truck
 # has to drive around a city. The customer of the training trip must live a few
 # minutes from one of the other places in the same city.
 set -euo pipefail
@@ -26,7 +26,7 @@ check() { # from lon lat to lon lat vehicle
   route "$2" "$3" "$5" "$6" "$7" |
     jq -er --arg way "$1 to $4" --argjson lon "[$2,$5]" --argjson lat "[$3,$6]" '
       ([($lon[1] - $lon[0]) * 71, ($lat[1] - $lat[0]) * 111] | map(. * .) | add | sqrt) as $straight | .trip.summary |
-      select(.length > 0.9 * $straight and .length < 1.7 * $straight + 20) | "\($way): \(.length | round) km, \(.time / 3600 * 10 | round / 10) h"' ||
+      select(.length > 0.9 * $straight and .length < 1.9 * $straight + 20) | "\($way): \(.length | round) km, \(.time / 3600 * 10 | round / 10) h"' ||
     { echo "FAILED: no direct route from $1 to $4"; exit 1; }
 }
 

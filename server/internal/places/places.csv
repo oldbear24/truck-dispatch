@@ -200,14 +200,14 @@ goettingen-duderstadt,goettingen,town,Duderstadt town centre,10.25995,51.51394
 goettingen-hann-muenden,goettingen,town,Hann. Münden town centre,9.65142,51.41722
 goettingen-northeim,goettingen,town,Northeim town centre,10.00127,51.70612
 goettingen-novak,goettingen,customer,Mr. Novák,9.86989,51.51935
-szczecin-ostrow-grabowski,szczecin,port,Ostrów Grabowski seaport,14.58508,53.42274
-szczecin-trzebusz,szczecin,industrial,Trzebusz industrial area,14.71531,53.40287
+szczecin-police,szczecin,port,Police seaport,14.58577,53.56191
+szczecin-gumience,szczecin,industrial,Gumieńce industrial area,14.49383,53.39802
 szczecin-kolbaskowo,szczecin,warehouse,Kołbaskowo warehouse district,14.45012,53.34478
 szczecin-warzymice,szczecin,market,Warzymice wholesale market,14.47904,53.38270
+szczecin-goleniow,szczecin,town,Goleniów town centre,14.82864,53.56406
 szczecin-gryfino,szczecin,town,Gryfino town centre,14.49358,53.25377
-szczecin-police,szczecin,town,Police town centre,14.56576,53.54872
 szczecin-stargard,szczecin,town,Stargard town centre,15.03352,53.33796
-szczecin-novak,szczecin,customer,Mr. Novák,14.57053,53.41763
+szczecin-novak,szczecin,customer,Mr. Novák,14.58230,53.55398
 zielonagora-cigacice,zielonagora,port,Cigacice river port,15.60706,52.03417
 zielonagora-nowy-kisielin,zielonagora,industrial,Nowy Kisielin industrial area,15.62856,51.92033
 zielonagora-zacisze,zielonagora,industrial,Zacisze industrial area,15.47952,51.95147
@@ -216,9 +216,9 @@ zielonagora-krosno-odrzanskie,zielonagora,town,Krosno Odrzańskie town centre,15
 zielonagora-nowa-sol,zielonagora,town,Nowa Sól town centre,15.71748,51.80136
 zielonagora-swiebodzin,zielonagora,town,Świebodzin town centre,15.53210,52.24996
 zielonagora-novak,zielonagora,customer,Mr. Novák,15.61865,52.07538
-wroclaw-kleczkow,wroclaw,port,Kleczków river port,17.02522,51.12755
+wroclaw-kleczkow,wroclaw,port,Kleczków river port,17.01190,51.12463
 wroclaw-katy-wroclawskie,wroclaw,rail,Kąty Wrocławskie rail terminal,16.75712,51.04234
-wroclaw-zakrzow,wroclaw,industrial,Zakrzów industrial area,17.12095,51.15710
+wroclaw-muchobor,wroclaw,industrial,Muchobór industrial area,16.98748,51.11394
 wroclaw-bielany,wroclaw,warehouse,Bielany Wrocławskie warehouse district,16.95213,51.03731
 wroclaw-klecina,wroclaw,market,Klecina wholesale market,16.96737,51.06613
 wroclaw-olawa,wroclaw,town,Oława town centre,17.29806,50.94473
@@ -232,7 +232,7 @@ opole-slawice,opole,warehouse,Sławice warehouse district,17.88105,50.68949
 opole-krapkowice,opole,town,Krapkowice town centre,17.96517,50.47490
 opole-ozimek,opole,town,Ozimek town centre,18.21374,50.67790
 opole-strzelce-opolskie,opole,town,Strzelce Opolskie town centre,18.29890,50.51017
-opole-novak,opole,customer,Mr. Novák,17.89025,50.67922
+opole-novak,opole,customer,Mr. Novák,17.88398,50.67708
 katowice-sosnowiec,katowice,rail,Sosnowiec rail terminal,19.20222,50.24457
 katowice-dabrowa-gornicza,katowice,industrial,Dąbrowa Górnicza industrial area,19.17258,50.32840
 katowice-tychy,katowice,industrial,Tychy industrial area,19.07209,50.10138
@@ -256,4 +256,4 @@ frankfurtoder-markendorf,frankfurtoder,warehouse,Markendorf warehouse district,1
 frankfurtoder-beeskow,frankfurtoder,town,Beeskow town centre,14.24736,52.17238
 frankfurtoder-fuerstenwalde,frankfurtoder,town,Fürstenwalde town centre,14.06508,52.35804
 frankfurtoder-seelow,frankfurtoder,town,Seelow town centre,14.38227,52.53181
-frankfurtoder-novak,frankfurtoder,customer,Mr. Novák,14.63536,52.15751
+frankfurtoder-novak,frankfurtoder,customer,Mr. Novák,14.64859,52.15275
