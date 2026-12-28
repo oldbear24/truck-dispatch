@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oldbear24/truck-dispatch/server/internal/places"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
@@ -89,9 +90,16 @@ func TestStopsAreLikeTheRealOnes(t *testing.T) {
 // Customers do not know the stops at a road, but a rested driver who leaves at the
 // last moment from the other end of the city is never late because of them.
 func TestNobodyIsLateOnlyBecauseOfTheStops(t *testing.T) {
+	isForTrucks := map[string]bool{} // no big truck has a load to a town or to Mr. Novák in another city
+	for _, p := range places.All() {
+		isForTrucks[p.ID] = sim.Truck.Suits(sim.PlaceKind(p.Kind))
+	}
 	rng := rand.New(rand.NewPCG(1, 2))
 	n, late := 0, 0
 	for _, id := range longRoads() {
+		if !isForTrucks[id[0]] || !isForTrucks[id[1]] {
+			continue
+		}
 		r := between[id]
 		seed := rng.Uint64()
 		offer := func(w sim.Leg) sim.Offer {
@@ -107,6 +115,9 @@ func TestNobodyIsLateOnlyBecauseOfTheStops(t *testing.T) {
 		if offer(plain) != o {
 			t.Fatalf("the offer from %s to %s depends on what is on the road", id[0], id[1])
 		}
+	}
+	if n < 10_000 {
+		t.Errorf("only %d roads", n)
 	}
 	if late > 0 {
 		t.Errorf("%d of %d loads cannot be delivered in time when taken last", late, n)

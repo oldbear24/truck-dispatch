@@ -312,9 +312,9 @@ A yard can grow by buying the land next to it, if it is free. A company can own 
 - **Proof that thinking pays:** in a simulation, a player who looks at the destination earns about 22% more than one
   who always takes the best pay per km. Changes to the economy must keep at least 15%.
 - **When a world is full:** a city replaces its last load at once, so everybody always earns a living, also with 150
-  companies. But in a crowd, everybody takes what is left, and thinking pays less: about 24% more for one company alone in
-  31 cities, 16% with 30 trucks in the world, 5% with 90 and nothing with 226. With 24 cities, 30 trucks still get 11%. So
-  a world has room for about 1 to 2 trucks per city. Before that many play, cities should have more offers when more
+  companies. But in a crowd, everybody takes what is left, and thinking pays less: about 27% more for one company alone in
+  31 cities, 15% with 30 trucks in the world, 5% with 90 and nothing with 226. So a world has room for about 1 to 2 trucks
+  per city. Before that many play, cities should have more offers when more
   trucks are active.
 - **A city's market is visible only to companies with a truck there, on its way there or with a next load that ends
   there**, later also with a yard, a driver's tip or a regular customer. The server does not send other offers at all, so nobody can read them in the
@@ -802,7 +802,7 @@ A released migration never changes. Up to 015 they are released, so a new rule g
 - A rested driver who is in the same city takes over after 2 game hours, which is quicker than a daily rest of 11 hours.
   Only one spare driver is possible, so this helps one vehicle at a time.
 - Nobody has measured yet whether the goal of a drought is right for real players. With 31 cities, a test company that does
-  not care brings about 30 t in ten game days, and one that only helps about 131 t. The goal is 60 t.
+  not care brings about 30 t in ten game days, and one that only helps about 129 t. The goal is 60 t.
 - The road network ends at the border of Thuringia and in the middle of Poland, so a few roads go around them. The check
   of the roads on GitHub drives from and to Prague and Wrocław.
 - Players have no trailers of their own yet, so the yard hangs a curtainsider in the colours of the truck behind each one.

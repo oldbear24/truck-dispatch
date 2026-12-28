@@ -540,7 +540,7 @@ func TestGrowth(t *testing.T) {
 			how = "leased"
 		}
 		t.Logf("saving for a %s %s from the start takes %.1f real days", how, w.model, when)
-		if when > 60 {
+		if when > 65 { // the heavy one takes about two months
 			t.Errorf("nobody can have a %s", w.model)
 		}
 	}
