@@ -68,7 +68,7 @@ function Terms({ data: { terms }, speed }: Pick<PartProps, 'data' | 'speed'>) {
   );
 }
 
-function Hire({ data, balance, speed, office, onHired, onStay }: PartProps) {
+function Hire({ data, fleet, balance, speed, office, onHired, onStay }: PartProps) {
   const { terms, canHire, why } = data;
   const { run, isBusy, failure } = useDecision('dispatcher');
   const lacks = missing(terms.wage, balance);
@@ -84,6 +84,8 @@ function Hire({ data, balance, speed, office, onHired, onStay }: PartProps) {
     <div className="office-hire">
       <Job />
       <Terms data={data} speed={speed} />
+      {/* The test companies of the server show that one truck does not earn the wage. */}
+      {fleet.filter((t) => t.type === 'truck').length < 2 && <p className="hint">With only one truck, the wage costs more than the help brings. Come back when your company has grown.</p>}
       <Failed failure={failure} />
       {!canHire && lacks === 0 && <p className="notice">{why ? sentence(why) : 'You cannot hire a dispatcher now.'}</p>}
       {lacks > 0 && <p className="notice">You need {money(Math.ceil(lacks / 100) * 100)} more.</p>}

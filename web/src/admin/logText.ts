@@ -49,11 +49,11 @@ export function lineOf(entry: LogEntry, names: Names): Line {
         [`Balance before: ${cents(before.balance)}, after: ${cents(after.balance)}`]);
     }
     case 'move_truck': {
-      const [trip, next] = [data(before.trip), data(before.next)];
+      const [trip, next, afterNext] = [data(before.trip), data(before.next), data(before.afterNext)];
       const load = data(trip.load);
       return line(`${admin} moved ${subject} to ${spot(after)}.`,
-        [before.trip ? `It was on a trip to ${names.city(word(trip.to))}, which is over.` : `It stood in ${spot(before)}.`, before.next != null && 'Its next load is cancelled.'],
-        [trip.load != null && `Lost load: ${offer(load)}`, before.next != null && `Cancelled load: ${offer(next)}`].filter((s) => s !== false));
+        [before.trip ? `It was on a trip to ${names.city(word(trip.to))}, which is over.` : `It stood in ${spot(before)}.`, before.next != null && (before.afterNext != null ? 'Its two next loads are cancelled.' : 'Its next load is cancelled.')],
+        [trip.load != null && `Lost load: ${offer(load)}`, before.next != null && `Cancelled load: ${offer(next)}`, before.afterNext != null && `Cancelled load: ${offer(afterNext)}`].filter((s) => s !== false));
     }
     case 'reset_vehicle': {
       const [was, is] = [data(before.look), data(after.look)];

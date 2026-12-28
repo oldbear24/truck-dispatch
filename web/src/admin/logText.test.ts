@@ -33,6 +33,8 @@ describe('the log', () => {
       .toEqual({ what: 'David moved truck 1 of Anna Trans to Berlin, the port of berlin.', more: ['It stood in Kiel, the port of kiel.'], spoilers: [] });
     const line = tell('move_truck', 'truck 1 of Anna Trans', { city: null, place: null, trip: { to: 'brno', load }, next: load }, { city: 'berlin' }, { spoiler: true });
     expect(line.more).toEqual(['It was on a trip to Brno, which is over.', 'Its next load is cancelled.']);
+    const both = tell('move_truck', 'truck 1 of Anna Trans', { city: null, place: null, trip: { to: 'brno', load }, next: load, afterNext: load }, { city: 'berlin' }, { spoiler: true });
+    expect(both.more).toEqual(['It was on a trip to Brno, which is over.', 'Its two next loads are cancelled.']);
     expect(line.spoilers).toEqual(['Lost load: Kiel to Brno, Car parts, pays €1,200.00', 'Cancelled load: Kiel to Brno, Car parts, pays €1,200.00']);
   });
 
