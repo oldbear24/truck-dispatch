@@ -9,6 +9,7 @@ import (
 	"math/rand/v2"
 	"regexp"
 	"slices"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -246,7 +247,7 @@ func TestNewTripsUseShorterRoads(t *testing.T) {
 		t.Errorf("%d pairs of places have a road, the plan knows %d, want all %d", n, len(w.plan().known), old)
 	}
 	if n := w.count(`SELECT count(*) FROM route_cache r WHERE is_replaced AND NOT EXISTS (SELECT FROM route_cache n WHERE NOT n.is_replaced AND n.from_place = r.from_place
-		AND n.to_place = r.to_place AND n.vehicle_class = r.vehicle_class AND n.meters < r.meters AND n.map_level = 1 AND n.stops IS NOT NULL)`); n != 0 {
+		AND n.to_place = r.to_place AND n.vehicle_class = r.vehicle_class AND n.meters < r.meters AND n.map_level = ` + strconv.Itoa(len(growths)) + ` AND n.stops IS NOT NULL)`); n != 0 {
 		t.Errorf("%d replaced roads have no better one with stops", n)
 	}
 	if n := w.count(`SELECT count(*) FROM route_cache WHERE NOT is_replaced AND from_place IS NOT NULL AND map_level = 0`); n != 0 {
@@ -407,6 +408,36 @@ func TestRoadsWaitForTheLargerMap(t *testing.T) {
 	r.isOld = false
 	if err := w.renewRoads(t.Context()); err != nil || w.count(`SELECT count(*) FROM route_cache`) < roads+100 {
 		t.Errorf("no shorter roads with the larger map: %v", err)
+	}
+}
+
+// The map grows more than once. A road that has been asked for with the first new
+// part only counts with those that came later.
+func TestMapGrowsAgain(t *testing.T) {
+	w := newWorld(t)
+	last := len(growths)
+	for _, gr := range growths {
+		for _, id := range gr.inside {
+			if _, ok := w.atlas.place(id); !ok {
+				t.Errorf("there is no place %s, so nobody can ask for that part of the map", id)
+			}
+		}
+	}
+	w.router = &largerMap{}
+	if level, err := w.mapOf(t.Context()); err != nil || level != last {
+		t.Errorf("the map has the level %d, %v, want %d", level, err, last)
+	}
+	// With real lengths. The knowRoads of the tests are all equally long.
+	w.exec(`UPDATE route_cache r SET map_level = $1, meters = 1.3 * 111200 * sqrt(((a.lon - b.lon) * cos(radians(a.lat))) ^ 2 + (a.lat - b.lat) ^ 2)
+		FROM place a, place b WHERE a.id = r.from_place AND b.id = r.to_place`, last-1)
+	again := map[string]bool{}
+	for _, r := range w.wantedAgain() {
+		again[w.atlas.cityOf(r.way.from)+" "+w.atlas.cityOf(r.way.to)] = true
+	}
+	for pair, want := range map[string]bool{"goettingen chemnitz": true, "leipzig goettingen": true, "ostrava katowice": false, "hamburg kiel": false, "wroclaw opole": false} {
+		if again[pair] != want {
+			t.Errorf("the roads from %s are asked for again: %v, want %v", pair, again[pair], want)
+		}
 	}
 }
 

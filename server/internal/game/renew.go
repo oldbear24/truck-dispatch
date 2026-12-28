@@ -43,6 +43,12 @@ var growths = []growth{
 		{Lon: 17.77, Lat: 50.02}, {Lon: 17.91, Lat: 49.98}, {Lon: 18.04, Lat: 50.06}, {Lon: 18.31, Lat: 49.92}, {Lon: 18.56, Lat: 49.92}, {Lon: 18.63, Lat: 49.72},
 		{Lon: 18.79, Lat: 49.68}, {Lon: 18.86, Lat: 49.52},
 	}},
+	{[2]string{"erfurt-vieselbach", "jena-loebstedt"}, []routing.LonLat{ // Thuringia, without its borders to parts that are not on the map
+		{Lon: 9.92, Lat: 51.38}, {Lon: 10.29, Lat: 51.49}, {Lon: 10.37, Lat: 51.59}, {Lon: 10.66, Lat: 51.56}, {Lon: 10.68, Lat: 51.65}, {Lon: 10.86, Lat: 51.63},
+		{Lon: 10.99, Lat: 51.42}, {Lon: 11.39, Lat: 51.38}, {Lon: 11.47, Lat: 51.30}, {Lon: 11.36, Lat: 51.22}, {Lon: 11.46, Lat: 51.19}, {Lon: 11.46, Lat: 51.11},
+		{Lon: 11.65, Lat: 51.11}, {Lon: 12.21, Lat: 50.95}, {Lon: 12.35, Lat: 51.10}, {Lon: 12.48, Lat: 51.07}, {Lon: 12.65, Lat: 50.92}, {Lon: 12.24, Lat: 50.81},
+		{Lon: 12.31, Lat: 50.67}, {Lon: 12.07, Lat: 50.55}, {Lon: 11.98, Lat: 50.62}, {Lon: 11.87, Lat: 50.54}, {Lon: 11.95, Lat: 50.48}, {Lon: 11.90, Lat: 50.42},
+	}},
 }
 
 const (
