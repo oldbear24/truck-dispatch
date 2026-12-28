@@ -34,6 +34,7 @@ describe('riding along with a truck', () => {
     const leaves = leavesOf(truck, [{ id: 11, kind: 'curtain' }] as Trailer[], true);
     const at = (now: number) => { const v = pulledAt(truck, { model: 'bozena' }, leaves, now); return v && [v.model, v.cargo]; };
     expect([at(10), at(60), at(400), at(890)]).toEqual([['curtain', undefined], ['tipper', undefined], ['tipper', 'coal'], ['tipper', undefined]]);
+    expect([leavesOf(truck, [], true), leavesOf({ trip: null }, [], true)]).toEqual(['curtain', null]);
     // Nobody knows which one another company leaves there.
     expect(leavesOf(truck, null, false)).toBe('curtain');
     expect(pulledAt({ trip: null, trailer: null }, { model: 'bozena' }, null, 0)).toBeNull();
