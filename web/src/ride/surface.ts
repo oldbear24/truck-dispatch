@@ -219,6 +219,8 @@ export class Surface {
       this.forEachCell(box, (i, k, size) => {
         for (const h of [this.at(i, k), this.at(i + size, k), this.at(i + size, k + size), this.at(i, k + size)]) [low, high] = [Math.min(low, h), Math.max(high, h)];
       });
+      // A sliver on the edge of a cell touches none, and nobody would see it.
+      if (high < low) continue;
       if (high - low < 0.005) {
         mesh.add([shape[0]! - x0, low, shape[1]! - z0, shape[2]! - x0, low, shape[3]! - z0, shape[4]! - x0, low, shape[5]! - z0], [0, 1, 2], tone);
         continue;

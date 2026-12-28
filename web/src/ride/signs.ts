@@ -69,9 +69,12 @@ export type GameCity = Pick<City, 'name' | 'lon' | 'lat'> & { id?: string; place
 /** Around these cities, people have dug for coal for a long time. */
 const mining: ReadonlySet<string> = new Set(['ostrava', 'katowice']);
 
+/** All sea ports are north of here, and all river ports are south of it. */
+const coast = 52.9;
+
 export function landmarksOf({ frame }: Path, cities: readonly GameCity[]): Landmark[] {
   return cities.flatMap(({ id, lon, lat, places = [] }) => {
-    const ports = places.filter((p) => p.kind === 'port').map((p): Landmark => { const [x, z] = toScreen(frame, [p.lon, p.lat]); return { kind: 'port', x, z, reach: 700 }; });
+    const ports = places.filter((p) => p.kind === 'port').map((p): Landmark => { const [x, z] = toScreen(frame, [p.lon, p.lat]); return { kind: p.lat > coast ? 'port' : 'riverPort', x, z, reach: p.lat > coast ? 700 : 260 }; });
     const [x, z] = toScreen(frame, [lon, lat]);
     return id && mining.has(id) ? [...ports, { kind: 'mine', x, z, reach: 7000 }] : ports;
   });

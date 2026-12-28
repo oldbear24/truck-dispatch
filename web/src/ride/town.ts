@@ -7,7 +7,7 @@ import type { Area, Box, Points, Town } from './tiles';
 // houses in villages.
 
 /** A place that one recognises, in metres on the screen. */
-export interface Landmark { kind: 'port' | 'mine'; x: number; z: number; /** How far around it things look like that. */ reach: number }
+export interface Landmark { kind: 'port' | 'riverPort' | 'mine'; x: number; z: number; /** How far around it things look like that. */ reach: number }
 
 interface Site {
   box: Box;
@@ -61,7 +61,7 @@ export function addTown(site: Site): void {
   const has = (x: number, z: number) => x >= box[0] && x < box[2] && z >= box[1] && z < box[3];
   const taken: [x: number, z: number, reach: number][] = [];
   const isTaken = (x: number, z: number, reach: number) => taken.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < (r + reach) ** 2);
-  const isPort = (x: number, z: number) => marks.some((m) => m.kind === 'port' && Math.hypot(m.x - x, m.z - z) < m.reach);
+  const portAt = (x: number, z: number, part = 1) => marks.find((m) => m.kind !== 'mine' && Math.hypot(m.x - x, m.z - z) < m.reach * (m.kind === 'port' ? 1 : part));
   const isMine = (x: number, z: number) => marks.some((m) => m.kind === 'mine' && Math.hypot(m.x - x, m.z - z) < m.reach);
 
   /** Whether a town may build here. In the middle of a town, the map calls many streets with shops commercial. */
@@ -158,7 +158,7 @@ export function addTown(site: Site): void {
       if (has(tx, tz) && isFree(tx, tz)) add('leafy', tx, tz, u, 4.4, 6, 4.4, chance(tx, tz, 62));
     }
   }
-  addWorks(site, { has, isPort, isMine, directionAt });
+  addWorks(site, { has, portAt, isMine, directionAt });
 }
 
 /** The streets of a town lie around its middle in its own direction. */
@@ -228,13 +228,14 @@ function addStreets({ box, towns, groundAt, isFree, isOnRoad, paint }: Site, has
 
 interface About {
   has: (x: number, z: number) => boolean;
-  isPort: (x: number, z: number) => boolean;
+  /** `part` makes the reach of a river port smaller. */
+  portAt: (x: number, z: number, part?: number) => Landmark | undefined;
   isMine: (x: number, z: number) => boolean;
   directionAt: (x: number, z: number) => number;
 }
 
 /** Halls, chimneys and silos, cranes and containers in a harbour, and winding towers where people dig for coal. */
-function addWorks({ box, towns, waters, groundAt, isFree, isOnRoad, spread, add }: Site, { has, isPort, isMine, directionAt }: About): void {
+function addWorks({ box, towns, waters, groundAt, isFree, isOnRoad, spread, add }: Site, { has, portAt, isMine, directionAt }: About): void {
   const quays: [x: number, z: number][] = [];
   for (const ring of waters) {
     for (let i = 0; i < ring.length; i += 2) {
@@ -249,7 +250,10 @@ function addWorks({ box, towns, waters, groundAt, isFree, isOnRoad, spread, add 
         for (const side of [1, -1]) {
           const [x, z] = [ax + dx * at - dz * side * 8, az + dz * at + dx * side * 8];
           const ground = groundAt(x, z)?.ground;
-          if (!isPort(x, z) || !has(x, z) || ground === 'water' || ground === 'forest' || !isFree(x, z, 20) || quays.some(([a, b]) => Math.hypot(a - x, b - z) < 34)) continue;
+          // A sea port has a row of cranes, and a river port only a few in the middle.
+          const port = portAt(x, z, 0.385);
+          const apart = port?.kind === 'riverPort' ? 110 : 34;
+          if (!port || !has(x, z) || ground === 'water' || ground === 'forest' || !isFree(x, z, 20) || quays.some(([a, b]) => Math.hypot(a - x, b - z) < apart)) continue;
           // The arm of a crane reaches out over the water.
           add('crane', x, z, Math.atan2(dx * side, -dz * side) + Math.PI, 1, 1, 1, chance(x, z, 81));
           quays.push([x, z]);
@@ -261,7 +265,7 @@ function addWorks({ box, towns, waters, groundAt, isFree, isOnRoad, spread, add 
   spread(44, 51, (x, z, luck) => {
     if (luck > 0.86 || !isWorks(x, z) || !isFree(x, z, 14) || isOnRoad(x, z, 16) || quays.some(([a, b]) => Math.hypot(a - x, b - z) < 26)) return;
     const [shade, turn] = [chance(x * 10, z * 10, 52), directionAt(x, z)];
-    if (isPort(x, z) && luck < 0.55) {
+    if (portAt(x, z) && luck < 0.55) {
       for (const [u, v] of [[-7.5, -8], [7.5, -8], [-7.5, 2], [7.5, 2], [-7.5, 12], [7.5, 12]] as const) {
         const [px, pz] = [x + u * Math.cos(turn) + v * Math.sin(turn), z - u * Math.sin(turn) + v * Math.cos(turn)];
         const stack = chance(px * 10, pz * 10, 53);

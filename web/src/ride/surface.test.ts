@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { RoutePoint } from '../api';
 import { Maker } from './maker';
 import { createPath, step, tileOf } from './path';
-import { each, Near, tones } from './pieces';
+import { each, MeshBuilder, Near, tones } from './pieces';
 import { naturalAt, placeOnMap, pointsInSquare, Relief, squareName, steeper } from './relief';
 import { gentle, pieceLength, Road, steepest } from './road';
 import { runningDown, Surface } from './surface';
@@ -144,6 +144,42 @@ describe('the surface', async () => {
   });
 });
 
+/** The way of a van through Dresden, with all of its short streets. */
+const inTown: RoutePoint[] = [[13.70757, 51.06161, 0], [13.71285, 51.06156, 26842], [13.71343, 51.0629, 38715], [13.71716, 51.0628, 57763], [13.71961, 51.06228, 70983], [13.7208, 51.06173, 78473], [13.72317, 51.06018, 95876], [13.72608, 51.05871, 114829], [13.72764, 51.06014, 130523], [13.72834, 51.06017, 134540], [13.72913, 51.05988, 139730], [13.73065, 51.05868, 153681], [13.73115, 51.0575, 164790], [13.73342, 51.05551, 186854], [13.7346, 51.05593, 194274], [13.73496, 51.05589, 197307], [13.73616, 51.05507, 211338], [13.73806, 51.05434, 229025], [13.74081, 51.05363, 252610], [13.74639, 51.0534, 296923], [13.74847, 51.05358, 313558], [13.74913, 51.05253, 325285], [13.74894, 51.05121, 338852], [13.74911, 51.051, 341140], [13.7514, 51.05077, 352931], [13.75716, 51.04973, 383427], [13.75584, 51.04745, 406010], [13.75471, 51.04604, 420764], [13.75755, 51.04505, 437495], [13.7782, 51.03685, 562706], [13.77449, 51.03313, 603818], [13.80298, 51.02187, 775411], [13.80596, 51.01888, 804096], [13.80798, 51.0176, 818746], [13.80956, 51.01601, 834015], [13.81261, 51.01098, 877678], [13.82736, 51.00207, 981973], [13.8289, 51.00346, 997721], [13.82996, 51.00297, 1010117]];
+
+describe('a short road in a city', async () => {
+  const path = createPath(inTown);
+  const size = path.frame.size / 8;
+  const middle = 400;
+  const [column, row] = [Math.floor(path.x[middle]! / size), Math.floor(path.z[middle]! / size)];
+
+  it('has only real numbers, also where a small way runs along the edge of the land', async () => {
+    // The banks of this way lie half a millimetre in the next square.
+    const edge = (column + 1) * size;
+    const track = (x: number): Line => { const points = [x, row * size - 50, x, (row + 2) * size]; return { kind: 'track', points, box: boxOf(points), isBridge: false, isTunnel: false }; };
+    const land: Land = { areas: [], lines: Array.from({ length: 9 }, (_, i) => track(edge - 3 + i * 0.75 + 0.0005)), towns: [] };
+    const relief = new Relief(async (name) => { const [, north, east] = /N(\d+)E(\d+)/.exec(name)!; return fileOf(Number(north), Number(east), hills); });
+    await relief.ready(inTown.map(([lon, lat]) => [lon, lat]));
+    const maker = new Maker(path, [], [], async () => land, relief);
+    for (const [a, b] of [[column, row], [column + 1, row], [column + 1, row + 1]] as const) {
+      const { base, mesh, detail, things } = await maker.square(a, b);
+      for (const list of [base.position, mesh.position, detail.position, ...Object.values(things)]) expect(list.every(Number.isFinite)).toBe(true);
+    }
+    for (let i = 0; i * pieceLength < path.count; i++) expect((await maker.piece(i)).mesh.position.every(Number.isFinite)).toBe(true);
+  });
+
+  it('leaves out a sliver that touches no part of the land', () => {
+    const surface = new Surface(path, new Near(path), relief, { groundAt: () => 0, isOpen: () => false }, () => []);
+    const mesh = new MeshBuilder();
+    const [x, z] = [column * size, row * size];
+    surface.drape(mesh, [x, z, x + 1e-5, z + 9, x, z + 9], [0, 1, 2], [x, z], 'gravel');
+    surface.drape(mesh, [x, z, x + 5, z + 9, x, z + 9], [0, 1, 2], [x, z], 'gravel');
+    const { position } = mesh.build();
+    expect(position.length).toBeGreaterThan(0);
+    expect(position.every(Number.isFinite)).toBe(true);
+  });
+});
+
 describe('a tunnel', () => {
   /** The road leads below a wide river for a while. */
   const from = 1000;
@@ -208,6 +244,10 @@ describe('a town', () => {
     const port = await count(works, [{ kind: 'port', x: cx, z: cz, reach: 700 }]);
     expect(port.crane).toBeGreaterThan(3);
     expect(port.containers).toBeGreaterThan(5);
+    // A river port is small.
+    const river = await count(works, [{ kind: 'riverPort', x: cx, z: cz, reach: 260 }]);
+    expect(river.crane).toBeGreaterThan(0);
+    expect(river.crane).toBeLessThan(port.crane! / 2);
     const mine = await count(works, [{ kind: 'mine', x: cx, z: cz, reach: 7000 }]);
     expect(mine.winding).toBeGreaterThan(0);
     expect(mine.crane).toBeUndefined();
