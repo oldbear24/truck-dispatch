@@ -148,13 +148,27 @@ type Hold struct {
 	From, Until time.Duration // when it is there, in game time from departure. 0 and 0 for always.
 }
 
-func (h Hold) isThere(now time.Duration) bool {
-	return h.From == 0 && h.Until == 0 || now >= h.From && now < h.Until
+// stops reports whether a vehicle has to wait that comes now.
+func (h Hold) stops(now time.Duration) bool {
+	return h.For > 0 && (h.From == 0 && h.Until == 0 || now >= h.From && now < h.Until)
 }
 
-// Bypass replaces a part of the road of a leg by another one. The driver does not
-// think of it before the vehicle is there, see PlanTrip.
-type Bypass struct{ At, Back, Take time.Duration }
+// Bypass replaces a part of the road of a leg by another one, without stops.
+type Bypass struct {
+	At, Back, Take time.Duration
+
+	// Ahead is how much driving time before that the driver hears of it, and can
+	// look for another place to stop. For a vehicle that is on the road already, it
+	// may not be more than what is left to drive there. 0 for a surprise.
+	Ahead time.Duration
+}
+
+func (b *Bypass) extra() time.Duration { return b.Take - (b.Back - b.At) }
+
+// leadsSomewhere reports whether a vehicle can use it on a leg.
+func (b *Bypass) leadsSomewhere(l Leg) bool {
+	return b != nil && b.At >= 0 && b.Back > b.At && b.Back <= l.Drive && b.Take >= 0
+}
 
 const (
 	// earlyStop is how much driving time a driver gives away for a stop right at
@@ -168,9 +182,10 @@ const (
 // PlanTrip splits a trip into legal segments and returns the driver's hours on
 // completion. The legs follow each other without a pause.
 //
-// The driver knows the road and its stops, but nothing of a hold or a bypass
-// before the vehicle is there. So when one is added to a trip that is already
-// under way, everything before it stays as it was.
+// The driver knows the road and its stops, but nothing of a hold before the
+// vehicle is there, or of a bypass before somebody tells about it. So when one is
+// added to a trip that is already under way, everything before that stays as it
+// was.
 func PlanTrip(r HoursRules, h DriverHours, legs ...Leg) ([]Segment, DriverHours) {
 	if len(legs) == 0 {
 		return nil, h
@@ -198,30 +213,15 @@ type planner struct {
 	charged  bool // and needed it
 	isTrying bool // only to see what would happen
 
+	around *Bypass       // that the driver knows of, as long as it is ahead
 	at     Segment       // the way and stop of what comes next
-	turned time.Duration // where the vehicle has left the road of the leg
-	aside  time.Duration // driven on the other road since then
+	aside  time.Duration // driven on another road than that of the leg
 	side   time.Duration // left on it
-}
-
-// here is the point on the road of the leg where the vehicle is. It returns false
-// if it has left that road.
-func (p *planner) here() (at time.Duration, ok bool) {
-	if p.at.Way == Main {
-		return p.driven, true
-	}
-	return p.turned, p.at.Way == Around && p.aside == 0 // it is going to
 }
 
 func (p *planner) add(k SegmentKind, d time.Duration) {
 	s := p.at
 	s.Kind, s.Leg, s.Start, s.End = k, p.leg, p.now, p.now+d
-	p.now = s.End
-	if at, ok := p.here(); ok && k != Drive {
-		s.Way, s.DriveFrom, s.DriveTo = Main, at, at
-		p.segments = append(p.segments, s)
-		return
-	}
 	at := &p.driven
 	if s.Way != Main {
 		at = &p.aside
@@ -230,7 +230,7 @@ func (p *planner) add(k SegmentKind, d time.Duration) {
 	if k == Drive {
 		*at += d
 	}
-	s.DriveTo = *at
+	s.DriveTo, p.now = *at, s.End
 	if n := len(p.segments); n > 0 && k == Drive {
 		// Something on the road that is not there now leaves no trace.
 		if last := &p.segments[n-1]; last.Kind == Drive && last.Leg == s.Leg && last.Way == s.Way && last.DriveTo == s.DriveFrom {
@@ -304,19 +304,16 @@ func (p *planner) room() (d time.Duration, onlyBreak bool) {
 // drive brings the vehicle to the end of a leg. The driver stops where a place
 // for it is, before the hours run out.
 func (p *planner) drive(l Leg) {
-	around, hold := l.Around, 0
+	hold, hears := 0, l.Around.leadsSomewhere(l) // of a way around, later
 	if p.isTrying {
-		around, l.Holds = nil, nil
-	}
-	if around != nil && (around.Back <= around.At || around.Back > l.Drive || around.Take < 0) {
-		around = nil // it leads nowhere
+		hears, l.Holds = false, nil
 	}
 	for {
-		isBack := p.at.Way != Main && p.side <= 0
-		if isBack {
-			p.at = Segment{}
+		if p.at.Way != Main && p.side <= 0 {
+			p.at = Segment{} // back on the road
 		}
-		isMain, isThere := p.at.Way == Main, p.at.Way == Main && p.driven >= l.Drive
+		isMain := p.at.Way == Main
+		isThere := isMain && p.driven >= l.Drive
 
 		p.extend()
 		room, onlyBreak := p.room()
@@ -342,26 +339,40 @@ func (p *planner) drive(l Leg) {
 		for hold < len(l.Holds) && l.Holds[hold].At < p.driven {
 			hold++ // a way around it, or a stop away from the road
 		}
-		if hold < len(l.Holds) && l.Holds[hold].At == p.driven {
-			p.wait(l.Holds[hold], hold+1)
-			hold++
+		ahead := hold
+		for ahead < len(l.Holds) && l.Holds[ahead].At == p.driven && !l.Holds[ahead].stops(p.now) {
+			ahead++
+		}
+		if ahead < len(l.Holds) && l.Holds[ahead].At == p.driven {
+			hold = ahead + 1
+			p.wait(l.Holds[ahead], hold)
 			continue
 		}
 		if isThere {
 			return
 		}
-		if around != nil && around.At == p.driven {
-			p.toDrive += around.Take - (around.Back - around.At)
-			p.leave(Around, around.Take, around.Back)
-			around = nil
+		if hears && p.driven >= l.Around.At-l.Around.Ahead {
+			// Too late if the driver has just left the road there for a stop.
+			if hears = false; p.driven <= l.Around.At {
+				p.around = l.Around
+				p.toDrive += p.around.extra()
+			}
+			continue
+		}
+		if b := p.around; b != nil && b.At == p.driven {
+			p.around = nil
+			p.leave(Around, b.Take, b.Back)
 			continue
 		}
 		next := l.Drive // or something on the road before it
-		if hold < len(l.Holds) {
-			next = min(next, l.Holds[hold].At)
+		if ahead < len(l.Holds) {
+			next = min(next, l.Holds[ahead].At)
 		}
-		if around != nil && around.At > p.driven {
-			next = min(next, around.At)
+		if hears {
+			next = min(next, l.Around.At-l.Around.Ahead)
+		}
+		if p.around != nil {
+			next = min(next, p.around.At)
 		}
 		if stop >= 0 && l.Stops[stop].At <= next {
 			p.takeStop(l, stop, onlyBreak)
@@ -372,7 +383,19 @@ func (p *planner) drive(l Leg) {
 }
 
 // wayTo is the driving time from here to a point of the leg.
-func (p *planner) wayTo(to time.Duration) time.Duration { return p.side + to - p.driven }
+func (p *planner) wayTo(to time.Duration) time.Duration {
+	way := p.side + to - p.driven
+	if p.around != nil && to >= p.around.Back {
+		way += p.around.extra()
+	}
+	return way
+}
+
+// passes reports whether the way of the vehicle leads past a stop.
+func (p *planner) passes(s Stop) bool {
+	b := p.around
+	return b == nil || s.At >= b.Back || s.At <= b.At && (!s.isAway() || s.Back <= b.At)
+}
 
 // choose returns the stop where the driver has to stand still, if the hours allow
 // to drive for so long, or -1. It is the last one at the road. If that is far
@@ -380,7 +403,7 @@ func (p *planner) wayTo(to time.Duration) time.Duration { return p.side + to - p
 func (p *planner) choose(l Leg, room time.Duration) int {
 	best, least := -1, time.Duration(0)
 	for i, s := range l.Stops {
-		if s.At <= p.driven || s.At >= l.Drive || s.isAway() && (s.Back < s.At || s.Back > l.Drive) {
+		if s.At <= p.driven || s.At >= l.Drive || s.isAway() && (s.Back < s.At || s.Back > l.Drive) || !p.passes(s) {
 			continue
 		}
 		left := room - p.wayTo(s.At) // of the driving time
@@ -406,12 +429,11 @@ func (p *planner) choose(l Leg, room time.Duration) int {
 // place reports whether the vehicle is at the beginning of the leg, where it
 // loads or stands, or right at a stop, and at which one, counted from 1.
 func (p *planner) place(l Leg) (stop int, ok bool) {
-	at, ok := p.here()
-	if !ok || at == 0 {
-		return 0, ok
+	if p.at.Way != Main || p.driven == 0 {
+		return 0, p.at.Way == Main
 	}
 	for i, s := range l.Stops {
-		if s.At == at && !s.isAway() {
+		if s.At == p.driven && !s.isAway() {
 			return i + 1, true
 		}
 	}
@@ -476,17 +498,13 @@ func (p *planner) takeStop(l Leg, i int, onlyBreak bool) {
 // leave turns off the road of the leg, to another one that takes so long.
 func (p *planner) leave(w Way, take, back time.Duration) {
 	p.at = Segment{Way: w}
-	p.turned, p.aside, p.side, p.driven = p.driven, 0, take, back
+	p.aside, p.side, p.driven = 0, take, back
 }
 
-// wait stands still for something on the road, if it is there now. A long time
-// without work counts as a break, and a very long one as a rest. A breakdown does
-// not make the shift longer: the driver can sleep until somebody comes, like in a
-// rest of two parts.
+// wait stands still for something on the road. A long time without work counts as
+// a break, and a very long one as a rest. A breakdown does not make the shift
+// longer: the driver can sleep until somebody comes, like in a rest of two parts.
 func (p *planner) wait(h Hold, number int) {
-	if h.For <= 0 || !h.isThere(p.now) {
-		return
-	}
 	p.at.Hold = number
 	p.add(h.Kind, h.For)
 	p.at = Segment{}

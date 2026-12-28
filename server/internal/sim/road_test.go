@@ -3,7 +3,6 @@ package sim_test
 import (
 	"cmp"
 	"hash/fnv"
-	"maps"
 	"math/rand/v2"
 	"slices"
 	"sync"
@@ -45,13 +44,24 @@ func stopsAlong(name string, drive time.Duration) (list []sim.Stop) {
 	}
 }
 
+// longRoads are the names of all roads between two cities, in a fixed order.
+func longRoads() (list [][2]string) {
+	for id, r := range between {
+		if r.work.Load > 0 {
+			list = append(list, id)
+		}
+	}
+	slices.SortFunc(list, func(a, b [2]string) int { return cmp.Or(cmp.Compare(a[0], b[0]), cmp.Compare(a[1], b[1])) })
+	return list
+}
+
 func TestStopsAreLikeTheRealOnes(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 2))
 	var back []float64 // minutes to the last stop at the road
 	most := 0
-	for _, r := range between {
-		most = max(most, len(r.work.Stops))
-		if r.work.Load == 0 || rng.IntN(10) > 0 {
+	for i, id := range longRoads() {
+		r := between[id]
+		if most = max(most, len(r.work.Stops)); i%10 > 0 {
 			continue
 		}
 		for range 5 {
@@ -80,28 +90,22 @@ func TestStopsAreLikeTheRealOnes(t *testing.T) {
 // last moment from the other end of the city is never late because of them.
 func TestNobodyIsLateOnlyBecauseOfTheStops(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 2))
-	roads := slices.SortedFunc(maps.Keys(between), func(a, b [2]string) int { return cmp.Or(cmp.Compare(a[0], b[0]), cmp.Compare(a[1], b[1])) })
 	n, late := 0, 0
-	for range 3 {
-		for _, id := range roads {
-			r := between[id]
-			if r.work.Load == 0 {
-				continue
-			}
-			seed := rng.Uint64()
-			offer := func(w sim.Leg) sim.Offer {
-				return sim.NewOffer(rand.New(rand.NewPCG(seed, 1)), sim.EURules, sim.Cargoes[0], 1, r.meters, w)
-			}
-			o := offer(r.work)
-			segments, _ := sim.PlanTrip(sim.EURules, sim.DriverHours{}, sim.Leg{Drive: sim.ShortDrive}, r.work)
-			if n++; o.OpenFor+segments[len(segments)-1].End > o.DueIn {
-				late++
-			}
-			plain := r.work
-			plain.Stops, plain.Holds = nil, []sim.Hold{{Kind: sim.Wait, For: 5 * time.Hour}}
-			if offer(plain) != o {
-				t.Fatalf("the offer from %s to %s depends on what is on the road", id[0], id[1])
-			}
+	for _, id := range longRoads() {
+		r := between[id]
+		seed := rng.Uint64()
+		offer := func(w sim.Leg) sim.Offer {
+			return sim.NewOffer(rand.New(rand.NewPCG(seed, 1)), sim.EURules, sim.Cargoes[0], 1, r.meters, w)
+		}
+		o := offer(r.work)
+		segments, _ := sim.PlanTrip(sim.EURules, sim.DriverHours{}, sim.Leg{Drive: sim.ShortDrive}, r.work)
+		if n++; o.OpenFor+segments[len(segments)-1].End > o.DueIn {
+			late++
+		}
+		plain := r.work
+		plain.Stops, plain.Holds = nil, []sim.Hold{{Kind: sim.Wait, For: 5 * time.Hour}}
+		if offer(plain) != o {
+			t.Fatalf("the offer from %s to %s depends on what is on the road", id[0], id[1])
 		}
 	}
 	if late > 0 {

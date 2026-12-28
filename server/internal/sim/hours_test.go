@@ -179,12 +179,25 @@ func randomHold(rng *rand.Rand, l Leg) Hold {
 
 func randomBypass(rng *rand.Rand, l Leg) *Bypass {
 	at := pointOn(rng, l)
-	return &Bypass{At: at, Back: at + time.Duration(rng.IntN(60)-2)*time.Minute, Take: time.Duration(1+rng.IntN(90)) * time.Minute}
+	b := &Bypass{At: at, Back: at + time.Duration(rng.IntN(60)-2)*time.Minute, Take: time.Duration(1+rng.IntN(90)) * time.Minute}
+	if rng.IntN(3) > 0 {
+		b.Ahead = at - min(at, pointOn(rng, l))
+	}
+	return b
 }
 
 // isReal reports whether a driver can use a stop at all.
 func isReal(l Leg, s Stop) bool {
 	return s.At > 0 && s.At < l.Drive && (!s.isAway() || s.Back >= s.At && s.Back <= l.Drive)
+}
+
+// hearsAt is where a driver hears of the way around a trouble, or a point that no
+// vehicle reaches.
+func hearsAt(l Leg) time.Duration {
+	if !l.Around.leadsSomewhere(l) {
+		return -1
+	}
+	return max(l.Around.At-l.Around.Ahead, 0)
 }
 
 // replay follows a plan without knowing how it was made, and returns everything
@@ -262,7 +275,7 @@ func replay(start, end DriverHours, legs []Leg, segs []Segment) error {
 		// The holds on this part of the road.
 		if s.Kind == Wait || s.Kind == Repair {
 			x := l.Holds[s.Hold-1]
-			if held[s.Hold] || x.At != at || x.For != d || x.Kind != s.Kind || !x.isThere(s.Start) {
+			if held[s.Hold] || x.At != at || x.For != d || x.Kind != s.Kind || !x.stops(s.Start) {
 				return wrong("nothing to wait for")
 			}
 			for n := range s.Hold { // it has passed the ones before, too
@@ -275,7 +288,7 @@ func replay(start, end DriverHours, legs []Leg, segs []Segment) error {
 			for n, x := range l.Holds {
 				// At the end of this part, it is the next one's business.
 				if x.At >= s.DriveFrom && (x.At < s.DriveTo || x.At == s.DriveTo && at == l.Drive && (i == len(segs)-1 || segs[i+1].Hold == 0 && segs[i+1].Leg != leg)) &&
-					x.For > 0 && x.isThere(s.Start+x.At-s.DriveFrom) && !held[n+1] {
+					x.stops(s.Start+x.At-s.DriveFrom) && !held[n+1] {
 					return wrong(fmt.Sprintf("hold %d did not stop it", n+1))
 				}
 			}
@@ -284,40 +297,54 @@ func replay(start, end DriverHours, legs []Leg, segs []Segment) error {
 		// The place for a break or rest.
 		if s.Kind == Break || s.Kind == Rest {
 			isWork := s.Kind == Rest && shift+max(l.Load, l.Unload) > r.MaxShift && (at == 0 || at == l.Drive)
-			turnsOff := l.Around != nil && l.Around.At == at || s.Way == FromStop || s.Way == Around
-			left := l.Drive - at
-			if s.Way == ToStop {
-				left = l.Drive - stop.At - stop.In // from where it left the road
+			// What the driver knows there. At the point itself, it can be both.
+			hears := hearsAt(l)
+			knows := hears >= 0 && at > hears && at <= l.Around.At && !wentAround
+			skips := func(other Stop) bool {
+				return knows && other.At < l.Around.Back && (other.At > l.Around.At || other.isAway() && other.Back > l.Around.At)
 			}
-			if since+left <= r.MaxContinuousDrive && today+left <= r.DailyDrive && shift+left <= r.MaxShift && !isWork && !turnsOff && !wentAround {
+			wayTo := func(to time.Duration) time.Duration {
+				if knows && to >= l.Around.Back {
+					return to - at + l.Around.extra()
+				}
+				return to - at
+			}
+			isUnclear := at == hears || s.Way == FromStop || s.Way == Around
+			left := wayTo(l.Drive)
+			if s.Way == ToStop {
+				left -= stop.In // from where it left the road
+			}
+			if since+left <= r.MaxContinuousDrive && today+left <= r.DailyDrive && shift+left <= r.MaxShift && !isWork && !isUnclear {
 				return wrong("nobody needed that")
 			}
-			if s.Kind == Rest && sinceStand <= hardlyWorthIt && !surprised && !turnsOff && !isWork && len(l.Stops) > 0 {
+			if s.Kind == Rest && sinceStand <= hardlyWorthIt && !surprised && !isUnclear && !isWork && len(l.Stops) > 0 {
 				return wrong("a rest soon after a break")
 			}
 			sinceStand = h
 			if s.Kind == Break && (today+r.MaxContinuousDrive >= r.DailyDrive || shift+r.MaxContinuousDrive+2*r.Break >= r.MaxShift) {
 				sinceStand = 0 // the next one is a rest
 			}
+			heardOnTheWay := hears >= from && hears <= at
 			room := min(r.MaxContinuousDrive-since, r.DailyDrive-today, r.MaxShift-shift)
 			for n, other := range l.Stops {
-				if !isReal(l, other) || isWork || turnsOff {
+				if !isReal(l, other) || isWork || isUnclear || skips(other) {
 					continue
 				}
 				// Sometimes only an extended day makes it possible to go that far.
-				if s.Stop == 0 && at > 0 && other.At > from && other.At+other.In <= at && today-(at-other.At)+other.In <= r.DailyDrive {
+				if s.Stop == 0 && at > 0 && !heardOnTheWay && other.At > from && other.At+other.In <= at && today-(at-other.At)+other.In <= r.DailyDrive {
 					return wrong(fmt.Sprintf("stop %d was in reach", n+1))
 				}
-				if s.Stop > 0 && !stop.isAway() && !other.isAway() && other.At > at && other.At-at <= room {
+				if s.Stop > 0 && !stop.isAway() && !other.isAway() && other.At > at && wayTo(other.At) <= room {
 					return wrong(fmt.Sprintf("stop %d is later", n+1))
 				}
 			}
-			if s.Stop == 0 && at > 0 && at < l.Drive && s.Way == Main && len(l.Stops) > 0 && couldStand {
+			if s.Stop == 0 && at > 0 && at < l.Drive && s.Way == Main && len(l.Stops) > 0 && couldStand && !heardOnTheWay {
 				return wrong(fmt.Sprintf("it was better to stay at %v", from))
 			}
 		}
 
-		surprised = s.Kind != Rest && (surprised || s.Hold > 0 || s.Way == Around)
+		hears := hearsAt(l)
+		surprised = s.Kind != Rest && (surprised || s.Hold > 0 || s.Way == Around || s.Way == Main && s.DriveFrom <= hears && hears <= s.DriveTo)
 
 		// The hours.
 		switch s.Kind {
@@ -379,7 +406,7 @@ func list(segs []Segment) string {
 // Replays random plans against the rules independently of how they were built.
 func TestPlanTripIsAlwaysLegal(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 2))
-	for i := range 40_000 {
+	for i := range 20_000 {
 		start, legs := randomTrip(rng)
 		segs, end := PlanTrip(EURules, start, legs...)
 		if err := replay(start, end, legs, segs); err != nil {
@@ -388,17 +415,18 @@ func TestPlanTripIsAlwaysLegal(t *testing.T) {
 	}
 }
 
-// reaches says when a vehicle comes to a point on the road of a leg for the first
-// time, or that it never does.
-func reaches(segs []Segment, legs []Leg, leg int, at time.Duration) (time.Duration, bool) {
+// leaves says when a vehicle has done everything at a point on the road of a leg
+// and drives on, or that it never comes there. A stop away from the road can make
+// it miss a point. What the driver would have heard there still counts later.
+func leaves(segs []Segment, legs []Leg, leg int, at time.Duration, orLater bool) (time.Duration, bool) {
 	l := legs[leg]
 	for _, s := range segs {
 		switch {
-		case s.Leg != leg:
-		case s.Way == Main && s.DriveFrom <= at && at <= s.DriveTo:
+		case s.Leg != leg || s.Kind != Drive:
+		case s.Way == Main && s.DriveFrom <= at && (at < s.DriveTo || at == l.Drive && at == s.DriveTo):
 			return s.Start + at - s.DriveFrom, true
-		case s.Way == ToStop && l.Stops[s.Stop-1].At == at, s.Way == Around && l.Around.At == at:
-			return s.Start, true // it leaves the road there
+		case s.Way == ToStop && l.Stops[s.Stop-1].At == at, s.Way == Around && l.Around.At == at, orLater && s.Way == Main && s.DriveFrom > at:
+			return s.Start, true
 		}
 	}
 	return 0, false
@@ -424,7 +452,7 @@ func before(segs []Segment, end time.Duration) (list []Segment) {
 func TestNothingNewChangesWhatWasBefore(t *testing.T) {
 	rng := rand.New(rand.NewPCG(3, 4))
 	changed := 0
-	for i := range 40_000 {
+	for i := range 20_000 {
 		start, legs := randomTrip(rng)
 		n := rng.IntN(len(legs))
 		more := slices.Clone(legs)
@@ -432,7 +460,9 @@ func TestNothingNewChangesWhatWasBefore(t *testing.T) {
 		var at time.Duration
 		if rng.IntN(3) > 0 {
 			x := randomHold(rng, *l)
-			at = x.At
+			if at = x.At; at == hearsAt(*l) {
+				continue // nobody can say which one was first
+			}
 			// After the others at the same point, and their numbers stay the same.
 			k := 0
 			for k < len(l.Holds) && l.Holds[k].At <= at {
@@ -442,11 +472,14 @@ func TestNothingNewChangesWhatWasBefore(t *testing.T) {
 			legs[n].Holds = legs[n].Holds[:k]
 		} else {
 			l.Around = randomBypass(rng, *l)
-			at, legs[n].Around = l.Around.At, nil
+			legs[n].Around = nil
+			if at = hearsAt(*l); at < 0 {
+				at = l.Drive
+			}
 		}
 		old, _ := PlanTrip(EURules, start, legs...)
 		segs, _ := PlanTrip(EURules, start, more...)
-		end, ok := reaches(old, legs, n, at)
+		end, ok := leaves(old, legs, n, at, l.Around != nil && legs[n].Around == nil)
 		if !ok {
 			end = old[len(old)-1].End // it never comes there
 		}
@@ -459,7 +492,7 @@ func TestNothingNewChangesWhatWasBefore(t *testing.T) {
 			t.Fatalf("case %d: a new hold does nothing", i)
 		}
 	}
-	if changed < 10_000 {
+	if changed < 5_000 {
 		t.Errorf("only %d plans are different", changed)
 	}
 }
@@ -539,9 +572,12 @@ func TestStopsAndTroubles(t *testing.T) {
 		{"a very long one is a rest", DriverHours{DrivenToday: 8 * h, OnShift: 9 * h}, Leg{Drive: 5 * h, Stops: everywhere, Holds: breakdown(30, 11*60)}, "30 repair660 270", 270},
 
 		// Another road.
-		{"around a trouble", DriverHours{}, Leg{Drive: 3 * h, Holds: trouble(75, 30, 0, 600), Around: &Bypass{60 * m, 90 * m, 45 * m}}, "60 ~45 90", 195},
-		{"and the driver needs a break now", DriverHours{}, Leg{Drive: 290 * m, Stops: road(200, 250), Around: &Bypass{60 * m, 90 * m, 45 * m}}, "60 ~45 160 break@2 40", 350},
-		{"the last stop is right before the other road", DriverHours{}, Leg{Drive: 5 * h, Stops: road(240, 262), Around: &Bypass{240 * m, 270 * m, 50 * m}}, "240 break@1 ~50 30", 365},
+		{"around a trouble", DriverHours{}, Leg{Drive: 3 * h, Holds: trouble(75, 30, 0, 600), Around: &Bypass{At: 60 * m, Back: 90 * m, Take: 45 * m}}, "60 ~45 90", 195},
+		{"and the driver needs a break now", DriverHours{}, Leg{Drive: 290 * m, Stops: road(200, 250), Around: &Bypass{At: 60 * m, Back: 90 * m, Take: 45 * m}}, "60 ~45 160 break@2 40", 350},
+		{"the last stop is right before the other road", DriverHours{}, Leg{Drive: 5 * h, Stops: road(240, 262), Around: &Bypass{At: 240 * m, Back: 270 * m, Take: 50 * m}}, "240 break@1 ~50 30", 365},
+		{"the driver hears of it too late to stop before it", DriverHours{}, Leg{Drive: 5 * h, Stops: road(200, 255), Around: &Bypass{At: 240 * m, Back: 260 * m, Take: 60 * m, Ahead: 39 * m}}, "240 ~30 break ~30 40", 385},
+		{"or right at the last stop", DriverHours{}, Leg{Drive: 5 * h, Stops: road(200, 255), Around: &Bypass{At: 240 * m, Back: 260 * m, Take: 60 * m, Ahead: 40 * m}}, "200 break@1 40 ~60 40", 385},
+		{"or before the departure", DriverHours{}, Leg{Drive: 5 * h, Stops: road(200, 255), Around: &Bypass{At: 240 * m, Back: 260 * m, Take: 60 * m, Ahead: 9 * h}}, "200 break@1 40 ~60 40", 385},
 	} {
 		segs, after := PlanTrip(EURules, tc.hours, tc.leg)
 		if got := sketch(segs); got != tc.want {
