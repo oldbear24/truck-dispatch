@@ -113,11 +113,14 @@ func choicesOf(kind string) []string {
 }
 
 // choose changes a happening as the player has decided now.
-func (g *Game) choose(h *happening, choice string) error {
+func (g *Game) choose(p plan, h *happening, choice string) error {
 	h.choice = choice
 	switch {
 	case h.kind == trouble && choice == waitHere:
 	case h.kind == trouble && choice == goAround && h.around != nil && h.around.RoadID != 0:
+		way := *h.around
+		way.AheadMs = g.leftTo(p, h.leg, ms(way.AtMs)).Milliseconds()
+		h.around = &way
 	case h.kind == breakdown && (choice == sim.QuickService.ID || choice == sim.CheapService.ID):
 		service := sim.CheapService
 		if choice == sim.QuickService.ID {
@@ -138,7 +141,7 @@ func (g *Game) withChoice(r running, incident int64, choice string) (plan, sim.M
 	if i < 0 {
 		return plan{}, 0, ErrNotFound
 	}
-	if err := g.choose(&list[i], choice); err != nil {
+	if err := g.choose(r.plan, &list[i], choice); err != nil {
 		return plan{}, 0, err
 	}
 	return g.withHappenings(r, list), list[i].price, nil
@@ -177,10 +180,10 @@ func (g *Game) Answer(ctx context.Context, companyID, messageID int64, choice st
 			return ErrTooLate
 		}
 		h := r.plan.happenings[i]
-		if err := g.choose(&h, choice); err != nil {
+		if err := g.choose(r.plan, &h, choice); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE incident SET choice = $2, hold_ms = $3, price = $4 WHERE id = $1`, incident, choice, h.hold.Milliseconds(), int64(h.price)); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE incident SET choice = $2, hold_ms = $3, price = $4, around = $5 WHERE id = $1`, incident, choice, h.hold.Milliseconds(), int64(h.price), h.around); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE driver_message SET answer = $2, answered_at = $3, read_at = coalesce(read_at, $3) WHERE id = $1`, messageID, choice, now); err != nil {

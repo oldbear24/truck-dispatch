@@ -82,5 +82,7 @@ var Troubles = []Trouble{
 	{"slow_transport", [2]int{2, 5}, [2]int{10, 30}, 2},
 }
 
-// TroublesAtOnce is how many there are in the world on average.
-const TroublesAtOnce = 3
+// TroublesAtOnce is how many there are in the world on average. They are on busy
+// roads more often: on the real roads between the 24 cities, one of them is in the
+// way of 6% of all trips. So about 1 of 10 trips meets one.
+const TroublesAtOnce = 1.6

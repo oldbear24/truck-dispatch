@@ -164,12 +164,6 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 			owner, err = g.payDispatcher(ctx, tx, p)
 		case nextTrouble:
 			err, isPublic = g.beginNextTrouble(ctx, tx), true
-		case troubleAhead:
-			var p troubleAheadPayload
-			if err := json.Unmarshal(payload, &p); err != nil {
-				return err
-			}
-			err, isPublic = g.startAhead(ctx, tx, p), true
 		case troubleHits:
 			var p troublePayload
 			if err := json.Unmarshal(payload, &p); err != nil {

@@ -26,28 +26,17 @@ import (
 // happen later is secret: it is only in the events that wait.
 
 const (
-	nextTrouble  = "next_trouble"  // starts one somewhere, and decides when the one after it comes
-	troubleAhead = "trouble_ahead" // starts one in front of a trip
-	troubleHits  = "trouble_hits"  // a trip will come by
-	troubleOver  = "trouble_over"  // an admin has ended it earlier
-	breakDown    = "break_down"
+	nextTrouble = "next_trouble" // starts one somewhere, and decides when the one after it comes
+	troubleHits = "trouble_hits" // a trip will come by
+	troubleOver = "trouble_over" // an admin has ended it earlier
+	breakDown   = "break_down"
 
 	// mostTrouble is how many there can be at once by chance.
 	mostTrouble = 9
-	// meetsTrouble is how many hours of driving a vehicle has without a trouble
-	// that starts just in front of it. Others are on the road already.
-	meetsTrouble = 90 * time.Hour
-	// noticed is how long before a trouble its drivers hear about it, at least.
-	noticed = 20 * time.Minute
 )
 
 type nextTroublePayload struct {
 	At int64 `json:"at"`
-}
-
-type troubleAheadPayload struct {
-	TripID int64  `json:"tripId"`
-	StopID string `json:"stopId"`
 }
 
 type troublePayload struct {
@@ -287,33 +276,7 @@ func (g *Game) setOut(ctx context.Context, tx pgx.Tx, companyID, truckID, tripID
 			}
 		}
 	}
-	// Trouble that starts in front of this vehicle, at one of the places that it
-	// passes. Others who come by meet it, too.
-	if g.rng.Float64()*float64(meetsTrouble) >= float64(drive) {
-		return nil
-	}
-	type place struct {
-		id string
-		at time.Time
-	}
-	var places []place
-	for i, l := range p.legs {
-		for _, s := range l.Stops {
-			if s.In != 0 || !canHaveTrouble(s.ID) {
-				continue
-			}
-			if at, _, ok := g.when(p, i, ms(s.At)); ok && at.Sub(p.departs) > g.clock.Real(2*noticed) {
-				places = append(places, place{s.ID, at})
-			}
-		}
-	}
-	if len(places) == 0 {
-		return nil
-	}
-	there := places[g.rng.IntN(len(places))]
-	latest := there.at.Sub(p.departs) - g.clock.Real(noticed)
-	begins := p.departs.Add(max(latest-time.Duration(g.rng.Float64()*float64(g.clock.Real(time.Hour))), 0))
-	return schedule(ctx, tx, begins, troubleAhead, troubleAheadPayload{tripID, there.id})
+	return nil
 }
 
 // meets reports whether a plan has a stage in which the vehicle stands still for
@@ -393,13 +356,7 @@ func (g *Game) hit(ctx context.Context, tx pgx.Tx, e troublePayload) (changed in
 			if !ok || point != ms(s.At) || !at.After(g.now()) || !at.Before(t.ends) {
 				continue
 			}
-			if err := g.addTrouble(ctx, tx, r, t.on(i, ms(s.At))); err != nil {
-				return 0, err
-			}
-			if _, err := g.replan(ctx, tx, r, g.now()); err != nil {
-				return 0, err
-			}
-			return r.truckID, nil
+			return g.change(ctx, tx, r, g.now(), func(tx pgx.Tx) error { return g.addTrouble(ctx, tx, r, t.on(i, ms(s.At))) })
 		}
 	}
 	return 0, nil
@@ -419,28 +376,6 @@ func (g *Game) goOn(ctx context.Context, tx pgx.Tx, e troublePayload) (changed i
 		return 0, err
 	}
 	return r.truckID, nil
-}
-
-// startAhead begins a trouble in front of a trip, if the vehicle has not passed
-// that place already.
-func (g *Game) startAhead(ctx context.Context, tx pgx.Tx, e troubleAheadPayload) error {
-	r, err := g.lockTrip(ctx, tx, e.TripID)
-	if errors.Is(err, errNotRunning) {
-		return nil
-	} else if err != nil {
-		return err
-	}
-	for i, l := range r.plan.legs {
-		for _, s := range l.Stops {
-			if s.In != 0 || s.ID != e.StopID {
-				continue
-			}
-			if at, _, ok := g.when(r.plan, i, ms(s.At)); ok && at.After(g.now()) {
-				return g.beginByChance(ctx, tx, s.ID)
-			}
-		}
-	}
-	return nil
 }
 
 // breakVehicle lets a vehicle stand still with a defect. The plan counts at once
@@ -468,22 +403,40 @@ func (g *Game) breakVehicle(ctx context.Context, tx pgx.Tx, e breakDownPayload) 
 		return 0, fmt.Errorf("unknown breakdown %q", e.Cause)
 	}
 	hold := g.gameTime(sim.DecideWithin) + sim.CheapService.Comes + sim.Breakdowns[i].Takes
-	var id int64
-	if err := tx.QueryRow(ctx, `INSERT INTO incident (trip_id, kind, cause, leg, at_ms, happened_at, hold_ms, price) VALUES ($1, 'breakdown', $2, $3, $4, $5, $6, $7) RETURNING id`,
-		r.id, e.Cause, e.Leg, point.Milliseconds(), at, hold.Milliseconds(), int64(sim.CheapService.Price)).Scan(&id); err != nil {
-		return 0, err
-	}
 	near, err := g.nearRoad(ctx, tx, r.plan.legs[e.Leg], point)
 	if err != nil {
 		return 0, err
 	}
-	if err := g.write(ctx, tx, r, id, e.Cause, near, at, at.Add(sim.DecideWithin)); err != nil {
+	return g.change(ctx, tx, r, at, func(tx pgx.Tx) error {
+		var id int64
+		if err := tx.QueryRow(ctx, `INSERT INTO incident (trip_id, kind, cause, leg, at_ms, happened_at, hold_ms, price) VALUES ($1, 'breakdown', $2, $3, $4, $5, $6, $7) RETURNING id`,
+			r.id, e.Cause, e.Leg, point.Milliseconds(), at, hold.Milliseconds(), int64(sim.CheapService.Price)).Scan(&id); err != nil {
+			return err
+		}
+		if err := g.write(ctx, tx, r, id, e.Cause, near, at, at.Add(sim.DecideWithin)); err != nil {
+			return err
+		}
+		return send(ctx, tx, r.companyID, story.FirstBreakdown, at)
+	})
+}
+
+// change lets something happen to a trip and works it out again. In the rare case
+// that this would change the past, nothing happens at all.
+func (g *Game) change(ctx context.Context, tx pgx.Tx, r running, by time.Time, happen func(tx pgx.Tx) error) (changed int64, err error) {
+	err = pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error { // a savepoint
+		if err := happen(tx); err != nil {
+			return err
+		}
+		_, err := g.replan(ctx, tx, r, by)
+		return err
+	})
+	if errors.Is(err, errPast) {
+		slog.Warn("nothing happens on the road", "reason", err)
+		return 0, nil
+	} else if err != nil {
 		return 0, err
 	}
-	if _, err := g.replan(ctx, tx, r, at); err != nil {
-		return 0, err
-	}
-	return r.truckID, send(ctx, tx, r.companyID, story.FirstBreakdown, at)
+	return r.truckID, nil
 }
 
 // nearRoad names a village or town near a point of a road.

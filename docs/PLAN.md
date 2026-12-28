@@ -68,7 +68,7 @@ both day and night. The speed is one server constant, set before launch and hard
 dispatcher who takes the easy trips. Goals for an average player *(tune)*: second truck after 2 days, third after a
 week, first yard after 2 weeks, ten trucks after about 6 weeks. The test companies check this. Today, a player who
 leases has ten trucks after about 3 weeks, because a big company has hardly any extra costs. One who thinks and uses the
-whole board needs only about 12 days, and about 17 with two visits a day. Yards (milestone 4) should change that. Before
+whole board needs only about 13 days. Yards (milestone 4) should change that. Before
 v0.9.0, about 18,000 to 20,000 EUR for each truck from the fourth on would have given the 6 weeks, now it takes more.
 
 **Companies become good at what they do.** Many punctual deliveries of one kind, such as cooled food, heavy steel,
@@ -132,8 +132,11 @@ bank and never loses everything.
 - **Service trucks:** a broken-down truck stands on the road until a service truck reaches it. Players buy their
   own service trucks (milestone 4, with the yards), or pay an NPC service to come. Own service trucks can also help other
   companies for a fee. **Today** *(tune)*, a truck breaks down on about 1 of 15 trips. The player chooses a quick and
-  expensive service truck or a slow and cheap one. Without an answer, the cheap one comes after 30 real minutes. The plan of
-  the trip counts with that from the first moment, so an answer always makes the arrival earlier.
+  expensive service truck (90 EUR, 15 game minutes) or a slow and cheap one (50 EUR, 75 game minutes). Without an answer,
+  the cheap one comes after 30 real minutes. The plan of the trip counts with that from the first moment, so an answer
+  always makes the arrival earlier. With the lost time, a breakdown costs about 180 EUR without an answer and about 97 EUR
+  with the better one, which is the quick one in about 1 of 5 cases. All that happens on the road, with the stops at real
+  places, takes 8% of the income of a simple average player and 6% of one who thinks.
 - **Messages of drivers:** a driver writes when the vehicle breaks down or when there is trouble ahead, with buttons for the
   answer and what each one leads to. They are short, funny and never say more than the driver can know. A button in the head
   of the page opens them, and a notification comes to the phone when an answer matters.
@@ -158,10 +161,10 @@ bank and never loses everything.
 
   | Who plans | 1 truck | 3 trucks | 10 trucks |
   |---|---|---|---|
-  | A player who thinks, 5 visits a day | 2,076 EUR | 2,195 EUR | 2,135 EUR |
-  | A player who thinks, 2 visits a day | 1,644 EUR | 1,762 EUR | 1,662 EUR |
-  | The dispatcher with the best rules that were found | 1,186 EUR | 1,459 EUR | 1,711 EUR |
-  | A player as in v0.8.0 who takes the best pay | 1,268 EUR | 1,256 EUR | 1,239 EUR |
+  | A player who thinks, 5 visits a day | 1,959 EUR | 2,039 EUR | 1,971 EUR |
+  | A player who thinks, 2 visits a day | 1,539 EUR | 1,624 EUR | 1,519 EUR |
+  | The dispatcher with the best rules that were found | 1,028 EUR | 1,317 EUR | 1,537 EUR |
+  | A player as in v0.8.0 who takes the best pay | 1,177 EUR | 1,143 EUR | 1,139 EUR |
 - **Two next loads:** every vehicle can have two loads after the one that it is on. The second one is for a night or a day
   without the player. Whoever always uses it earns less, because loads that are booked long before often arrive late.
 - **Loads in another city:** a truck can take any load that the company sees, and drives there empty first. If that trip
@@ -474,9 +477,10 @@ opens in Magdeburg and many good loads start there. So there is always something
   by 10 to 60 game minutes *(tune)*. The plan of a trip shows those that are known already. A driver can wait or take
   another road, and radio warnings tell the others. They belong to the incidents in 4.1.
 
-  **Today** there are 11 kinds, always at a rest area, because the roads know which ones they pass. Some come by chance on
-  busy roads, others in front of a trip, and the admin can start and end them. The way around closes everything within 700 m
-  of the trouble. In a test with 200 real cases there always was one, usually 7 minutes longer.
+  **Today** there are 11 kinds, always at a rest area, because the roads know which ones they pass. They come by chance,
+  on busy roads more often, and the admin can start and end them. There are 1 or 2 at a time, and about 1 of 10 trips meets
+  one. The way around closes everything within 700 m of the trouble. In a test with 200 real cases there always was one,
+  usually 7 minutes longer.
 - **Road maintenance** is planned and known before, so players can prepare:
   - **Condition of roads:** motorways wear out slowly, faster with many trucks, frost and heat. A bad road wears tyres
     and suspension and is a little slower. The map can show it.

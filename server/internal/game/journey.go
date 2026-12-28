@@ -55,6 +55,10 @@ type wayAround struct {
 	BackMs int64  `json:"back"`
 	TakeMs int64  `json:"take"`
 	Meters int64  `json:"meters"` // longer than the part of the leg, never negative
+
+	// AheadMs is how much driving time before that the player has decided for it, so
+	// that the driver can look for another place to stop.
+	AheadMs int64 `json:"ahead"`
 }
 
 // DetourView is a road that a trip takes besides those of its legs.
@@ -123,7 +127,7 @@ func (g *Game) calculate(p plan) plan {
 			}
 		}
 		if h.choice == goAround && h.around != nil && h.around.RoadID != 0 && l.Around == nil {
-			l.Around = &sim.Bypass{At: ms(h.around.AtMs), Back: ms(h.around.BackMs), Take: ms(h.around.TakeMs)}
+			l.Around = &sim.Bypass{At: ms(h.around.AtMs), Back: ms(h.around.BackMs), Take: ms(h.around.TakeMs), Ahead: ms(h.around.AheadMs)}
 		}
 		l.Holds = append(l.Holds, hold)
 		p.costs.Service += h.price
@@ -383,7 +387,32 @@ func (g *Game) when(p plan, legNo int, at time.Duration) (time.Time, time.Durati
 	return time.Time{}, 0, false
 }
 
-// game returns how much game time passes in some real time.
+// leftTo returns how much driving time a vehicle has now until a point of a leg, or
+// 0 if nobody can say that at the moment. It is a little less than that, so that
+// nothing of what happens now can change.
+func (g *Game) leftTo(p plan, legNo int, at time.Duration) time.Duration {
+	now := g.now()
+	for _, s := range p.segments {
+		start, end := p.departs.Add(g.clock.Real(s.Start)), p.departs.Add(g.clock.Real(s.End))
+		if !end.After(now) {
+			continue
+		}
+		switch {
+		case s.Leg < legNo:
+			return at
+		case s.Leg > legNo || s.Way != sim.Main:
+			return 0
+		case s.Kind == sim.Drive:
+			at -= s.DriveFrom + g.gameTime(max(now.Sub(start), 0))
+		default:
+			at -= s.DriveFrom
+		}
+		return max(at-2*time.Minute, 0)
+	}
+	return 0
+}
+
+// gameTime returns how much game time passes in some real time.
 func (g *Game) gameTime(real time.Duration) time.Duration {
 	return time.Duration(float64(real) * g.clock.Speed)
 }
