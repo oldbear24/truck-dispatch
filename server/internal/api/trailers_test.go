@@ -56,15 +56,16 @@ func TestTrailersOnTheRoad(t *testing.T) {
 	if _, text, _ := anna.call("GET", "/api/market", nil); !strings.Contains(text, `"trailer":"tipper","tooHeavy":3`) {
 		t.Errorf("market = %s", text)
 	}
-	behind := fmt.Sprintf(`"trailer":{"id":%d,"number":3,"kind":"tipper","takes":true,"leaves":1},"tooHeavy":3,"check":{"chance":1,"fine":24000}`, tipper)
+	behind := fmt.Sprintf(`"trailer":{"id":%d,"number":3,"kind":"tipper","takes":true,"leaves":1},"tooHeavy":3,"check":{"chance":1,"fine":24000,"help":{"quick":22000,"cheap":11000}}`, tipper)
 	_, text, _ := anna.call("POST", "/api/quotes", order)
 	if !strings.HasSuffix(strings.TrimSpace(text), behind+"}") || !strings.Contains(text, `"segments":[{"kind":"swap","leg":0,`) || !strings.Contains(text, `"service":0,"fines":0}`) {
 		t.Errorf("quote = %s", text)
 	}
 
 	order["key"], order["trailerId"] = "00000000-0000-4000-8000-000000000001", 1
-	anna.want(409, "has just changed", "POST", "/api/trips", order)
-	order["trailerId"] = tipper
+	const newPlan = `{"error":"the plan of this vehicle has just changed, look at it again","newPlan":true}`
+	anna.want(409, newPlan, "POST", "/api/trips", order)
+	order["trailerId"] = tipper // with the same key
 	anna.want(200, "{}", "POST", "/api/trips", order)
 
 	annaHears, bobHears := anna.listen(), bob.listen()
@@ -94,7 +95,7 @@ func TestTrailersOnTheRoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	booking := map[string]any{"truckId": 1, "freightId": fish, "trailerId": tipper, "key": "00000000-0000-4000-8000-000000000002"}
-	anna.want(409, "has just changed", "POST", "/api/bookings", booking)
+	anna.want(409, newPlan, "POST", "/api/bookings", booking)
 	booking["trailerId"] = reefer
 	anna.want(200, "{}", "POST", "/api/bookings", booking)
 	m := annaHears()

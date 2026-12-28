@@ -358,7 +358,6 @@ var statusOf = []struct {
 	{game.ErrFee, http.StatusConflict},
 	{game.ErrAnswered, http.StatusConflict},
 	{game.ErrTooLate, http.StatusConflict},
-	{game.ErrNewPlan, http.StatusConflict},
 	{game.ErrHasDispatcher, http.StatusConflict},
 	{game.ErrNoDispatcher, http.StatusConflict},
 	{game.ErrTooExpensive, http.StatusConflict},
@@ -388,9 +387,11 @@ func reply(w http.ResponseWriter, r *http.Request, v any, err error) {
 			return
 		}
 		if missing, ok := errors.AsType[game.NoTrailer](err); ok {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusConflict)
-			json.NewEncoder(w).Encode(map[string]any{"error": missing.Error(), "noTrailer": missing})
+			conflict(w, missing, "noTrailer", missing)
+			return
+		}
+		if errors.Is(err, game.ErrNewPlan) { // the page asks for the new one by itself
+			conflict(w, game.ErrNewPlan, "newPlan", true)
 			return
 		}
 		if locked, ok := errors.AsType[account.Locked](err); ok {
@@ -411,6 +412,13 @@ func reply(w http.ResponseWriter, r *http.Request, v any, err error) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(v)
+}
+
+// conflict also tells the page more about a refusal than the sentence for the player.
+func conflict(w http.ResponseWriter, err error, name string, more any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	json.NewEncoder(w).Encode(map[string]any{"error": err.Error(), name: more})
 }
 
 func problem(w http.ResponseWriter, status int, message string) {

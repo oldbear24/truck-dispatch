@@ -54,6 +54,13 @@ type Hitched struct {
 type Weighed struct {
 	Chance int       `json:"chance"` // of a check, in percent
 	Fine   sim.Money `json:"fine"`
+	Help   HelpPrice `json:"help"` // and this comes on top of the fine
+}
+
+// HelpPrice is what the other truck costs that takes what is too heavy.
+type HelpPrice struct {
+	Quick sim.Money `json:"quick"`
+	Cheap sim.Money `json:"cheap"`
 }
 
 // Behind is what a trip has behind the truck. It is part of several views.
@@ -80,7 +87,7 @@ func (p plan) behind() (b Behind) {
 func (b *Behind) weigh(tonnes float64, meters int64) {
 	if b.TooHeavy = sim.TooHeavy(tonnes); b.TooHeavy > 0 {
 		chance := int(math.Round(100 * sim.CheckChance(meters)))
-		b.Check = &Weighed{Chance: min(max(chance, 1), 99), Fine: sim.Fine(tonnes)}
+		b.Check = &Weighed{Chance: min(max(chance, 1), 99), Fine: sim.Fine(tonnes), Help: HelpPrice{sim.QuickHelp.Price, sim.CheapHelp.Price}}
 	}
 }
 
