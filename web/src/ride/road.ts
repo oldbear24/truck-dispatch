@@ -22,7 +22,9 @@ const profiles: Record<RoadKind, Profile> = {
   street: { far: -5.1, middle: -5.1, left: -5.1, right: 2.1, lane: -1.7 },
   ramp: { far: -2.9, middle: -2.9, left: -2.9, right: 3, lane: -2.9 },
 };
-const isWide = (kind: RoadKind) => kind === 'motorway' || kind === 'dual';
+/** Where the asphalt ends on the right, in metres from the lane of the truck. */
+export const rightOf = (kind: RoadKind) => profiles[kind].right;
+export const isWide = (kind: RoadKind) => kind === 'motorway' || kind === 'dual';
 
 /** What the map says about one sample. */
 interface Known { kind: RoadKind | null; isBridge: boolean; isTunnel: boolean; isWater: boolean; isTown: boolean; ref?: string; country?: Country }
@@ -41,6 +43,8 @@ export interface RoadPiece {
   heights: Float32Array;
   /** 1 for each sample in a tunnel. */
   tunnel: Uint8Array;
+  /** 1 where there is room beside the road, without a bridge or a tunnel. */
+  room: Uint8Array;
   kind: RoadKind;
   ref?: string;
   country?: Country;
@@ -447,7 +451,9 @@ export class Road {
       if (rows.length) signs.push({ at: i, kind: 'distances', country: country ?? 'DE', isMotorway: kind === 'motorway', rows, ...(ref && { ref }) });
     }
     const tunnel = Uint8Array.from(heights, (_, k) => Number(this.isTunnel(from + k)));
-    return { from, x: x0, z: z0, mesh: mesh.build(), things: things.build(), heights, tunnel, kind, signs, ...(ref && { ref }), ...(country && { country }) };
+    const over = [piece - 1, piece, piece + 1].filter((p) => p >= 0 && p * pieceLength < path.count - 1).flatMap((p) => this.crossingsIn(p));
+    const room = Uint8Array.from(heights, (_, k) => Number(!tunnel[k] && !this.isBridge(from + k) && over.every((c) => Math.abs(c.at - from - k) > 11)));
+    return { from, x: x0, z: z0, mesh: mesh.build(), things: things.build(), heights, tunnel, room, kind, signs, ...(ref && { ref }), ...(country && { country }) };
   }
 
   /** Forgets what lies far behind the truck. */

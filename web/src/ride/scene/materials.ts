@@ -47,8 +47,11 @@ export class Materials {
   /** Light around lamps. */
   readonly halo = new PointsMaterial({ map: this.glow, vertexColors: true, transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false, size: 1 });
 
+  /** The same for lamps that flash. One sees them by day, too. */
+  readonly beacon = this.halo.clone();
+
   constructor() {
-    this.halo.onBeforeCompile = (shader) => {
+    for (const light of [this.halo, this.beacon]) light.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float width;').replace('gl_PointSize = size;', 'gl_PointSize = size * width;');
     };
   }
@@ -143,13 +146,14 @@ export class Materials {
     this.shared.uNight.value = lamps;
     this.halo.opacity = lamps;
     this.halo.visible = lamps > 0.02;
-    this.halo.size = scale;
+    this.halo.size = this.beacon.size = scale;
+    this.beacon.opacity = 0.75 + 0.25 * lamps;
     this.pool.opacity = lamps * 0.5;
     this.pool.visible = this.halo.visible;
   }
 
   dispose(): void {
-    const all: Material[] = [this.depth, this.land, this.far, this.road, this.things, this.walls, this.shops, this.pool, this.halo];
+    const all: Material[] = [this.depth, this.land, this.far, this.road, this.things, this.walls, this.shops, this.pool, this.halo, this.beacon];
     for (const material of all) material.dispose();
     for (const texture of [this.window, this.glow]) texture.dispose();
   }

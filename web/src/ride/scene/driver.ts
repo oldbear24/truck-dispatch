@@ -98,6 +98,42 @@ function createBody({ jacket, shirt, skin }: FaceLook, wheel: Vec): BufferGeomet
   return join(parts);
 }
 
+/** The same person beside the truck, with a cup of coffee. */
+export class Walker {
+  readonly group = new Group();
+  private readonly material = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  private readonly parts: Mesh[];
+
+  constructor({ face, age }: Person) {
+    const look = faceLook(face, age);
+    const { jacket, shirt, skin } = look;
+    const trousers = '#36424f';
+    const parts: Part[] = [
+      ...[0.1, -0.1].flatMap((z): Part[] => [[limb([0, 0.9, z], [0.01, 0.06, z * 1.15], 0.09, 0.06), trousers], [box(0.27, 0.09, 0.11, [0.05, 0.045, z * 1.15]), '#23292f']]),
+      [new CylinderGeometry(0.2, 0.16, 0.56, 8).scale(0.72, 1, 1.05).translate(0, 1.16, 0), jacket], [ball(0.27, 0.18, 0.46, [0, 1.42, 0], 0), jacket], [box(0.05, 0.2, 0.09, [0.12, 1.34, 0]), shirt],
+      [limb([0, 1.4, 0.22], [0.02, 1.12, 0.31], 0.062, 0.05), jacket], [limb([0.02, 1.12, 0.31], [0.08, 0.9, 0.27], 0.05, 0.04), jacket], [ball(0.08, 0.09, 0.07, [0.09, 0.86, 0.27], 0), skin],
+      [limb([0, 1.4, -0.22], [0.1, 1.14, -0.29], 0.062, 0.05), tone(jacket, -0.08)], [limb([0.1, 1.14, -0.29], [0.3, 1.24, -0.16], 0.05, 0.04), jacket], [ball(0.08, 0.08, 0.07, [0.33, 1.25, -0.15], 0), skin],
+      [new CylinderGeometry(0.045, 0.036, 0.12, 7).translate(0.36, 1.31, -0.15), '#f1efe6'],
+    ];
+    const head = new Mesh(createHead(look), this.material);
+    head.position.set(0.02, 1.68, 0);
+    head.scale.setScalar(1.12);
+    this.parts = [new Mesh(join(parts), this.material), head];
+    this.group.add(...this.parts);
+    this.group.visible = false;
+  }
+
+  move(seconds: number): void {
+    this.parts[1]!.rotation.y = 0.5 * Math.sin(seconds * 0.31) * Math.sin(seconds * 0.17 + 1);
+    this.parts[1]!.rotation.z = -0.05 + 0.05 * Math.sin(seconds * 0.9);
+  }
+
+  dispose(): void {
+    for (const { geometry } of this.parts) geometry.dispose();
+    this.material.dispose();
+  }
+}
+
 /** How far the driver sits in front of the back of the seat, so that the arms are bent. */
 const forward = 0.13;
 

@@ -4,7 +4,8 @@ import { buildVehicle } from '../../garage/models/build';
 import { Model } from '../../garage/models/model';
 import { trucks } from '../../yard/plan';
 import { Driver, type Person } from './driver';
-import { type Path, spotAt, step } from '../path';
+import type { Motion } from '../motion';
+import { type Spot, step } from '../path';
 import type { Origin } from './batches';
 
 /** Along the vehicle, in metres from the origin of its model, which is above the driven axle of a truck: the axles, and the front end. */
@@ -22,12 +23,16 @@ export class Truck {
   private readonly shadows: Mesh[];
   private readonly roll = { value: 0 };
   private readonly axles;
+  /** The front end and the back end, in metres ahead of the origin. */
+  readonly ends: readonly [front: number, back: number];
 
   private readonly driver: Driver | null = null;
 
   constructor(vehicle: Vehicle, trailer: Vehicle | null, person: Person | null) {
     this.axles = trucks.has(vehicle.model) ? axles.truck : axles.van;
     this.parts = [new Model(vehicle), ...(trailer ? [new Model(trailer, null, true)] : [])];
+    const boxOf = ({ body: { geometry } }: Model) => { geometry.computeBoundingBox(); return geometry.boundingBox!; };
+    this.ends = [boxOf(this.parts[0]!).max.x, boxOf(this.parts.at(-1)!).min.x];
     for (const part of this.parts) this.letRoll(part);
     const { cockpit, group } = this.parts[0]!;
     if (person && cockpit) group.add((this.driver = new Driver(person, cockpit)).group);
@@ -68,11 +73,11 @@ export class Truck {
     };
   }
 
-  /** Puts it on its way. `heightAt` tells how high the road is at a sample, and X and Z are counted from `origin`. */
-  put(path: Path, at: number, origin: Origin, heightAt: (at: number) => number, seconds: number): void {
+  /** Puts it on its way. `spotOf` gives the way of the truck and `heightAt` the height of the road at a sample, and X and Z are counted from `origin`. */
+  put(spotOf: (at: number) => Spot, { at, speed }: Motion, origin: Origin, heightAt: (at: number) => number, seconds: number): void {
     const { drive, steer } = this.axles;
     const place = (metres: number) => {
-      const spot = spotAt(path, at + metres / step);
+      const spot = spotOf(at + metres / step);
       return { x: spot.x - origin.x, z: spot.z - origin.z, y: heightAt(at + metres / step) - origin.y };
     };
     const plate = place(drive);
@@ -82,13 +87,18 @@ export class Truck {
       const long = Math.hypot(to.x - from.x, to.z - from.z);
       const turn = Math.atan2(from.z - to.z, to.x - from.x);
       const tilt = Math.atan2(to.y - from.y, long);
-      // Every road has some bumps.
-      const sway = 0.0035 * Math.sin(seconds * 2.1 + i * 1.7) + 0.002 * Math.sin(seconds * 5.3 + i);
+      // Every road has some bumps, and a running engine shakes only a little.
+      const sway = (0.08 + 0.92 * Math.min(1, speed / 6)) * 0.0035 * (Math.sin(seconds * 2.1 + i * 1.7) + 0.57 * Math.sin(seconds * 5.3 + i));
       group.position.set(plate.x - Math.cos(turn) * drive, plate.y - (i ? 0 : drive * Math.tan(tilt)), plate.z + Math.sin(turn) * drive);
       group.rotation.set(sway, turn, tilt, 'YZX');
     });
     this.driver?.move(seconds);
     this.roll.value = ((at * step) / radius) % (Math.PI * 2);
+  }
+
+  /** Whether somebody sits at the wheel now. */
+  setDriver(isIn: boolean): void {
+    if (this.driver) this.driver.group.visible = isIn;
   }
 
   /** `glow` turns metres into the size of points for the lens of the camera. */

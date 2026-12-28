@@ -26,7 +26,7 @@ export function join(parts: [shape: BufferGeometry, colour: string][]): BufferGe
 
 const box = (x: number, y: number, z: number, [ax, ay, az]: [number, number, number]) => new BoxGeometry(x, y, z).translate(ax, ay + y / 2, az);
 /** A box whose upper side is shorter and narrower than the lower one. */
-function tapered(long: number, top: number, high: number, wide: number, narrow: number, at: [number, number, number]): BufferGeometry {
+export function tapered(long: number, top: number, high: number, wide: number, narrow: number, at: [number, number, number]): BufferGeometry {
   const shape = box(1, high, 1, [0, 0, 0]);
   const position = shape.getAttribute('position');
   for (let i = 0; i < position.count; i++) {

@@ -99,7 +99,7 @@ export function average(values: Float64Array, reach: (i: number) => number): Flo
 }
 
 /** The sample that the truck has reached after some driving time, with a fraction. */
-function sampleAt({ driven, count }: Path, time: number): number {
+export function sampleAt({ driven, count }: Path, time: number): number {
   if (time <= driven[0]!) return 0;
   if (time >= driven[count - 1]!) return count - 1;
   let [low, high] = [0, count - 1];
@@ -112,7 +112,7 @@ function sampleAt({ driven, count }: Path, time: number): number {
 }
 
 /** The planned speed changes at once. A truck needs this long before and after such a change, in milliseconds of the game. */
-const ease = 7000 * shorter;
+export const ease = 7000 * shorter;
 const looks = 28;
 
 /** Where the truck is on the screen: the mean of a short time, so that it brakes and speeds up softly. */

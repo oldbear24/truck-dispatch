@@ -3,9 +3,10 @@ import { type Eye, Seen, stride } from '../camera';
 import { squareSize } from '../land';
 import { coloursFor } from '../looks';
 import { farStep } from '../maker';
-import { type Path, type Spot, step } from '../path';
+import { type Path, type Spot, spotAt, step } from '../path';
 import type { Piece, Thing } from '../pieces';
-import { pieceLength, type RoadPiece } from '../road';
+import type { Ground as RoadGround } from '../course';
+import { isWide, pieceLength, rightOf, type RoadPiece } from '../road';
 import type { Season } from '../../yard/outside';
 import { natureOf } from '../../yard/outside';
 import type { Sign, Stage } from '../signs';
@@ -133,6 +134,27 @@ export class Scenery {
     return sum / 9;
   }
 
+  /** Whether there is room beside the road, and what road it is. Null while it is not loaded. */
+  groundAt(at: number): RoadGround | null {
+    const piece = this.roadAt(at);
+    if (!piece) return null;
+    const k = Math.max(0, Math.round(at)) % pieceLength;
+    return { road: { right: rightOf(piece.kind), isWide: isWide(piece.kind) }, isFree: piece.room[k] === 1 };
+  }
+
+  /** Clears the land where something else is paved. */
+  clear(covers: ((x: number, z: number) => boolean) | null): void {
+    this.covers = covers;
+    this.shown = '';
+  }
+  private covers: ((x: number, z: number) => boolean) | null = null;
+
+  /** Whether the place of a sign is paved. */
+  private isPaved(at: number): boolean {
+    const { x, z, dx, dz } = spotAt(this.path, at);
+    return this.covers?.(x - dz * 7, z + dx * 7) ?? false;
+  }
+
   /** What the road is at a sample. */
   aboutRoad(at: number): Pick<RoadPiece, 'kind' | 'ref' | 'country'> | undefined {
     return this.roadAt(at);
@@ -209,7 +231,7 @@ export class Scenery {
       },
       ...this.crowds.map(({ things, isNear, crowd }) => () => {
         const from = things[0] === 'post' || things[0] === 'lamp' ? roads.map(([, piece]) => piece) : squares.map((s) => s.piece);
-        const isThere = (px: number, pz: number) => seen.has([px, pz], 12) && (isNear === null || isNear === Math.hypot(px - x, pz - z) < nearby);
+        const isThere = (px: number, pz: number) => seen.hasThing(px, pz) && !this.covers?.(px, pz) && (isNear === null || isNear === Math.hypot(px - x, pz - z) < nearby);
         crowd.fill(from.flatMap((piece) => things.flatMap((thing) => { const list = piece.things[thing]; return list ? { x: piece.x, z: piece.z, list } : []; })), base, isThere);
       }),
       () => this.light(roads.map(([, piece]) => piece), base),
@@ -232,7 +254,7 @@ export class Scenery {
   }
 
   private putBoards(roads: RoadPiece[]): void {
-    const signs = new Map<string, Sign>(roads.flatMap(({ signs }) => signs.map((sign) => [`${sign.kind} ${sign.at}`, sign] as const)));
+    const signs = new Map<string, Sign>(roads.flatMap(({ signs }) => signs.filter((sign) => !this.isPaved(sign.at)).map((sign) => [`${sign.kind} ${sign.at}`, sign] as const)));
     for (const [key, board] of this.boards) {
       if (signs.has(key)) continue;
       board.dispose();

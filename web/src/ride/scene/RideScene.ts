@@ -7,26 +7,30 @@ import { idle } from '../../yard/idle';
 import { hourOf } from '../../yard/light';
 import { lightFor, type Outside, weatherOf } from '../../yard/outside';
 import { createSky } from '../../yard/scene/sky';
-import { between, type Eye, placeOf, poseFor, poseInTunnel, type View } from '../camera';
+import { between, type Eye, type Look, moved, placeOf, type Pose, poseAt, poseFor, poseInTunnel, type View } from '../camera';
+import { Course, type Plan } from '../course';
 import { coloursFor } from '../looks';
-import { createPath, type Path, placeAt, realAt, speedAt, spotAt } from '../path';
+import { createPath, type Path, realAt, type Spot, spotAt, step } from '../path';
 import { type GameCity, landmarksOf, rowsAt, type Sign, stagesOf, type Stage } from '../signs';
 import { carsAt, isBetween } from '../traffic';
 import { Crowd, Glow, type Origin } from './batches';
 import { Materials } from './materials';
-import type { Person } from './driver';
+import type { RideStage } from '../stages';
+import { type Person, Walker } from './driver';
 import { Scenery, sight } from './scenery';
 import { createShape } from './shapes';
+import { StopScene } from './stop';
 import { lampColours, Truck } from './truck';
 
 /** What stands beside the picture in words. */
-export interface Status { kmh: number; ref?: string; next: Sign['rows']; kmLeft: number }
+export interface Status { /** The stage while the truck stands, or null while it drives. */ stop: RideStage | null; kmh: number; ref?: string; next: Sign['rows']; kmLeft: number }
 
 export interface Options {
   route: readonly RoutePoint[];
-  /** The driving time that the truck has behind it, in milliseconds of the game. While it stands, it does not grow. */
-  driven: () => number;
-  /** The time in the game in milliseconds. */
+  plan: Plan;
+  /** The real time in milliseconds, on the clock of the plan. */
+  now: () => number;
+  /** The time in the game in milliseconds, for the light. */
   gameTime: () => number;
   vehicle: Vehicle;
   trailer: Vehicle | null;
@@ -50,6 +54,9 @@ const [longestStart, swing, pause] = [9000, 1400, 8000];
 const shortest = 1000 / 62;
 /** A device that needs longer for a picture gets a simpler one. */
 const tooLong = 36;
+
+/** Goes closer to a value, most of the way in a second. */
+const approach = (from: number, to: number, seconds: number) => (seconds > 0.3 || Math.abs(to - from) < 0.01 ? to : from + (to - from) * (1 - Math.exp(-2.1 * seconds)));
 
 /** A truck on its way in 3D. */
 export class RideScene {
@@ -79,6 +86,18 @@ export class RideScene {
   private lastLook = -Infinity;
   private times: number[] = [];
   private isGone = false;
+  private course: Course;
+  /** What stands at the road where the truck stops, and the version of the course that it belongs to. */
+  private around: StopScene | null = null;
+  private version = 0;
+  private walker: Walker | null = null;
+  private lastPlace = 0;
+  /** From 0 to 1: how much the view looks at a stop, how much it sways, how much of the lamps of the truck is on, and how dark it is. */
+  private focus = 0;
+  private look: Look = 'around';
+  private sway = 0;
+  private lit = 1;
+  private night = 0;
 
   static async open(host: HTMLElement, options: Options, isGone: () => boolean): Promise<RideScene | null> {
     const ride = new RideScene(options, host.clientWidth < 700 ? sight.small : sight.large);
@@ -114,6 +133,8 @@ export class RideScene {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFShadowMap;
     this.scenery = new Scenery(this.path, this.stages, landmarksOf(this.path, cities), map, heights, materials, outside?.season, reach, lampColours.head);
+    this.course = new Course(this.path, options.plan, (at) => this.scenery.groundAt(at), trailer?.model ?? null);
+    this.walker = driver && new Walker(driver);
     this.cars = new Crowd(createShape('car', true, false), materials.things, coloursFor('car'));
     this.carLights = new Glow(materials.halo, 40);
 
@@ -125,20 +146,21 @@ export class RideScene {
     scene.fog = this.fog;
     scene.environment = createReflections(renderer);
     this.sky.mesh.renderOrder = -20;
-    scene.add(this.sky.mesh, sun, sun.target, this.soft, this.room, this.scenery.group, this.truck.group, this.cars.mesh, this.carLights.mesh);
-  }
-
-  private get at(): number {
-    return placeAt(this.path, this.options.driven());
+    scene.add(this.sky.mesh, sun, sun.target, this.soft, this.room, this.scenery.group, this.truck.group, this.cars.mesh, this.carLights.mesh, ...(this.walker ? [this.walker.group] : []));
   }
 
   /** Loads the land around the truck before the first picture. */
   private prepare(): boolean {
-    const at = this.at;
-    const spot = spotAt(this.path, at);
-    const isReady = this.scenery.order(at, spot);
-    if (isReady) this.place(performance.now(), true);
-    return isReady;
+    const { at } = this.course.motion ?? this.course.advance(this.options.now(), 0);
+    const isReady = this.scenery.order(at, spotAt(this.path, at));
+    if (!isReady) return false;
+    // The road is there now, so the truck finds the place where it stands.
+    this.course.motion = null;
+    const there = this.course.advance(this.options.now(), 0).at;
+    // The land there has to come, too.
+    if (Math.abs(there - at) > 12) return false;
+    this.place(performance.now(), true);
+    return true;
   }
 
   resize(width: number, height: number): void {
@@ -200,17 +222,30 @@ export class RideScene {
   /** Puts everything where it is now. */
   private place(now: number, isAll: boolean): void {
     const { path, scenery, truck, camera, size, options } = this;
-    const at = this.at;
+    const { course } = this;
+    const time = options.now();
+    const passed = this.lastPlace ? (now - this.lastPlace) / 1000 : 0;
+    const motion = course.advance(time, passed);
+    const { at, speed } = motion;
+    this.lastPlace = now;
     const origin = { ...spotAt(path, at), y: scenery.heightAt(at) };
-    truck.put(path, at, origin, scenery.heightAt, now / 1000);
+    const wayOf = (i: number): Spot => { const spot = spotAt(path, i); const side = course.sideAt(i); return { ...spot, x: spot.x - spot.dz * side, z: spot.z + spot.dx * side }; };
+    truck.put(wayOf, motion, origin, scenery.heightAt, now / 1000);
+    this.stand(origin, time, now, options.isCalm ? Infinity : passed);
 
     const aspect = size.width / size.height;
-    const pose = poseFor(this.view, aspect);
+    // Where the truck stops, one looks at everything that is there.
+    if (course.stop) this.look = course.stop.layout.look;
+    this.focus = approach(this.focus, course.stop && (course.stop.at - at) * step < 40 && at - course.stop.at < 1 ? 1 : 0, isAll ? Infinity : passed);
+    this.sway = approach(this.sway, course.isStanding && !options.isCalm ? 1 : 0, isAll ? Infinity : passed);
+    const side = course.sideAt(at);
+    const poseOf = (view: View): Pose => moved(view === 'beside' && this.focus > 0 ? between(poseFor(view, aspect), poseAt(this.look, aspect), this.focus) : poseFor(view, aspect), side, 4 * this.sway * Math.sin(now / 9000));
+    const pose = poseOf(this.view);
     const t = this.old ? (now - this.old.since) / swing : 1;
     if (t >= 1) this.old = null;
     // Before a tunnel, the camera goes behind the truck in time.
     const inside = scenery.tunnelAt(at + 10, 10);
-    const free = this.old ? between(poseFor(this.old.view, aspect), pose, t) : pose;
+    const free = this.old ? between(poseOf(this.old.view), pose, t) : pose;
     const shown = inside ? between(free, poseInTunnel(aspect), inside) : free;
     const [from, to] = [placeOf(path, at, shown.from, scenery.heightAt), placeOf(path, at, shown.to, scenery.heightAt)];
     camera.position.set(from[0] - origin.x, from[1] - origin.y, from[2] - origin.z);
@@ -228,7 +263,7 @@ export class RideScene {
       return { x, z, dx: (tx - x) / long, dz: (tz - z) / long, half: Math.atan(Math.tan((pose.lens * Math.PI) / 360) * aspect) };
     };
     const isSoonInside = scenery.tunnelAt(at + 25, 20) > 0;
-    scenery.refresh(origin, [eyeOf(pose), ...(this.old ? [eyeOf(shown)] : []), ...(isSoonInside ? [eyeOf(poseInTunnel(aspect))] : [])], isAll);
+    scenery.refresh(origin, [eyeOf(pose), ...(this.old ? [eyeOf(shown)] : []), ...(isSoonInside ? [{ ...eyeOf(poseInTunnel(aspect)), far: 210 }] : [])], isAll);
     scenery.place(origin, (i) => spotAt(path, i));
     const beside = (view: View) => (view === 'beside' ? 1 : 0);
     this.drive(at, origin, now / 1000, this.old ? beside(this.old.view) + (beside(this.view) - beside(this.old.view)) * Math.min(1, t) : beside(this.view));
@@ -237,7 +272,39 @@ export class RideScene {
     this.lastLook = now;
     scenery.order(at, origin);
     const { ref } = scenery.aboutRoad(at) ?? {};
-    options.onStatus({ kmh: Math.round(speedAt(path, options.driven())), next: rowsAt(path, this.stages, Math.floor(at), 2), kmLeft: (path.real[path.count - 1]! - realAt(path, at)) / 1000, ...(ref && { ref }) });
+    options.onStatus({ stop: course.isStanding ? course.stop!.stage : null, kmh: Math.round(speed * 3.6), next: rowsAt(path, this.stages, Math.floor(at), 2), kmLeft: (path.real[path.count - 1]! - realAt(path, at)) / 1000, ...(ref && { ref }) });
+  }
+
+  /** Builds what stands at the road, and moves it. */
+  private stand(origin: Origin, time: number, now: number, passed: number): void {
+    const { course, path, scenery, options, truck, walker } = this;
+    if (this.version !== course.version) {
+      this.version = course.version;
+      this.around?.dispose();
+      this.around = course.stop && new StopScene(path, course.stop, scenery.heightAt, scenery.groundAt(course.stop.at)?.road.right ?? 2.3, truck.ends, this.materials, options.outside?.season);
+      if (this.around) this.scene.add(this.around.group);
+      scenery.clear(this.around ? (x, z) => this.around!.covers(x, z) : null);
+    }
+    const { stop } = course;
+    const clock = stop && course.clock(time);
+    if (this.around && clock) this.around.update(origin, clock, now / 1000, 0.75 + 0.6 * this.night);
+    // The driver gets out some moments after the truck has stopped, and is back in time.
+    const isOut = stop !== null && clock !== null && course.isStanding && stop.layout.driver !== 'in' && clock.since > 2.5 && clock.rest > 3;
+    truck.setDriver(!isOut);
+    if (walker) {
+      walker.group.visible = isOut && stop.layout.driver === 'beside';
+      if (walker.group.visible) {
+        const isBroken = stop!.stage.kind === 'repair';
+        const [ahead, side] = [truck.ends[0] + (isBroken ? 3.9 : 1.8), stop!.layout.aside.side + (isBroken ? 0.7 : -2)];
+        const { x, z, dx, dz } = spotAt(path, stop!.at + ahead / step);
+        walker.group.position.set(x - dz * side - origin.x, scenery.heightAt(stop!.at + ahead / step) - origin.y + 0.03, z + dx * side - origin.z);
+        walker.group.rotation.y = Math.atan2(-dz, dx) + (isBroken ? 2.4 : 1.2);
+        walker.move(now / 1000);
+      }
+    }
+    // Who takes a break needs no light.
+    const isDark = course.isStanding && stop !== null && ['break', 'rest', 'loading', 'unloading'].includes(stop.stage.kind) && clock!.since > 1.5 && clock!.rest > 1.5;
+    this.lit = approach(this.lit, isDark ? 0 : 1, passed);
   }
 
   /** The other cars. `sideways` goes from 0 behind the truck to 1 beside it, where those in between shrink to nothing. */
@@ -245,7 +312,10 @@ export class RideScene {
     const { path, scenery, carLights } = this;
     carLights.clear();
     const list = carsAt(at, this.options.isCalm ? 0 : seconds, (i) => scenery.aboutRoad(i)?.kind).flatMap(({ ahead, side, way, shade }) => {
-      const size = isBetween({ side }) ? 1 - sideways : 1;
+      const { stop } = this.course;
+      // Nobody drives through a barrier.
+      const isStopped = stop?.layout.isBlocked && (way > 0 || !stop.layout.isWide);
+      const size = (isStopped ? Math.max(0, Math.min(1, (stop.at - 40 - at - ahead) / 20)) : 1) * (isBetween({ side }) ? 1 - sideways : 1);
       if (size < 0.05) return [];
       const { x, z, dx, dz } = spotAt(path, at + ahead);
       const [px, py, pz] = [x - dz * side - origin.x, scenery.heightAt(at + ahead) - origin.y, z + dx * side - origin.z];
@@ -280,7 +350,8 @@ export class RideScene {
     [fog.near, fog.far] = [400, 3000]; // only for the truck, because the land has its own haze
     const glow = 1 / Math.tan((this.camera.fov * Math.PI) / 360);
     this.materials.set(light, weather, glow, this.scenery.reach);
-    this.truck.setLamps(light.lamps, glow);
+    this.truck.setLamps(light.lamps * this.lit, glow);
+    this.night = outdoors.lamps;
     this.scenery.setLamps(light.lamps);
   }
 
@@ -292,6 +363,8 @@ export class RideScene {
     const { renderer } = this;
     renderer.domElement.removeEventListener('webglcontextlost', this.options.onLost);
     renderer.domElement.remove();
+    this.around?.dispose();
+    this.walker?.dispose();
     this.scenery.dispose();
     this.truck.dispose();
     this.cars.dispose();
