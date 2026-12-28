@@ -544,7 +544,10 @@ password again. Passwords are never shown.
   - The truck has its own look and trailer. Time of day and weather are those of the game, and motorway signs show the next
     city with the real distance.
   - One sees what the truck is doing: driving, a break at the rest area, waiting in trouble, a repair with the service truck
-    beside it, or loading. Trucks of other players that are near on the same road drive there, too.
+    beside it, or loading.
+  - Trucks of other companies that are really near on the same road drive there, too, with their look and name. Nobody waits for
+    a truck that has broken down: it stands at the side with its warning lights on, and the others pass. Otherwise one player
+    could block the road for all. In a jam or at road works, all stand in a queue, as they do in the game.
   - The game is 4 times as fast as real time. The truck drives at a normal speed on the screen, and the landscape and the signs
     pass a bit faster than they really would.
   - One looks from beside or from behind. The driver's seat comes later, because each cab needs an inside.
