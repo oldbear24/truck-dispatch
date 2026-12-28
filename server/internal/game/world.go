@@ -99,6 +99,16 @@ var StartCities = []StartCity{
 		Sends: []string{"machinery", "pallets", "paper"}, Needs: []string{"food", "timber", "containers"}}, []string{"building_material", "cooled_food"}},
 	{City{"gera", "Gera", "DE", 12.0800, 50.8800}, sim.Flavour{
 		Sends: []string{"beverages", "machinery", "furniture"}, Needs: []string{"grain", "steel", "parcels"}}, []string{"potatoes", "heating_material"}},
+	{City{"bratislava", "Bratislava", "SK", 17.1700, 48.1700}, sim.Flavour{
+		Sends: []string{"car_parts", "containers", "beverages", "parcels"}, Needs: []string{"steel", "grain", "furniture"}}, []string{"plants", "cooled_food"}},
+	{City{"zilina", "Žilina", "SK", 18.7600, 49.2100}, sim.Flavour{
+		Sends: []string{"car_parts", "paper", "timber"}, Needs: []string{"steel", "food", "containers"}}, []string{"building_material", "heating_material"}},
+	{City{"kosice", "Košice", "SK", 21.2600, 48.6800}, sim.Flavour{
+		Sends: []string{"steel", "machinery", "car_parts"}, Needs: []string{"food", "beverages", "parcels"}}, []string{"salt", "building_material"}},
+	{City{"banskabystrica", "Banská Bystrica", "SK", 19.1500, 48.7000}, sim.Flavour{
+		Sends: []string{"timber", "furniture", "pallets"}, Needs: []string{"grain", "machinery", "paper"}}, []string{"heating_material", "building_material"}},
+	{City{"poprad", "Poprad", "SK", 20.3000, 49.0600}, sim.Flavour{
+		Sends: []string{"machinery", "food", "pallets"}, Needs: []string{"steel", "paper", "beverages"}}, []string{"potatoes", "cooled_food"}},
 }
 
 // createWorld fills an empty database. On an existing one it only adds what is
