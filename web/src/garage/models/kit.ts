@@ -97,6 +97,8 @@ export class Kit {
   readonly arts: PlacedArt[] = [];
   readonly halos: Halo[] = [];
   readonly pools: Pool[] = [];
+  /** The corners of each wheel in the body, and its middle, for a view in which wheels turn. */
+  readonly wheels: { from: number; to: number; middle: Vec }[] = [];
   /** Where a part is, for its mark in the view. */
   readonly anchors = new Map<string, Vec>();
   coats: Coat[] = [];
@@ -121,6 +123,14 @@ export class Kit {
     this.care = careIndex(part, this.unit);
     build();
     this.care = before;
+    return this;
+  }
+
+  /** Remembers what is built inside as a wheel around a point. */
+  wheel(middle: Vec, build: () => void): this {
+    const from = this.body.position.length / 3;
+    build();
+    this.wheels.push({ from, to: this.body.position.length / 3, middle: new Vector3(...middle).applyMatrix4(this.matrix).toArray() as Vec });
     return this;
   }
 

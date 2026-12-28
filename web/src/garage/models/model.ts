@@ -53,15 +53,17 @@ export class Model {
   readonly box: Box3;
   readonly anchors: Kit['anchors'];
   readonly body: Mesh;
+  readonly wheels: Kit['wheels'];
   private readonly inner: Mesh;
   private lamps = 1;
   private readonly values: Values;
   private readonly materials: Materials;
   private readonly texture: Texture | null;
 
-  constructor(vehicle: Vehicle, trailer?: Vehicle | null) {
-    const kit = buildVehicle(vehicle, trailer);
+  constructor(vehicle: Vehicle, trailer?: Vehicle | null, isPulled = false) {
+    const kit = buildVehicle(vehicle, trailer, false, isPulled);
     this.anchors = kit.anchors;
+    this.wheels = kit.wheels;
     this.values = createValues(kit.coats);
     this.texture = paintPictures(kit);
     this.materials = new Materials(this.values, this.texture);

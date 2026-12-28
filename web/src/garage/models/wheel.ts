@@ -26,7 +26,7 @@ export const axleHeight = (radius: number, sides = normal) => radius * Math.cos(
 export function addWheels(b: Kit, { x, outer, radius: r, width: w, hub, style, tyres, sides = normal }: Wheel): void {
   // The simple wheel has fewer corners, so its middle is lower.
   const y = axleHeight(r, b.isSmall ? 10 : sides);
-  b.mirrored(() => b.place([x, y, outer], {}, () => {
+  b.mirrored(() => b.place([x, y, outer], {}, () => b.wheel([0, 0, 0], () => {
     const rim = r * 0.64;
     b.part(tyres, () => {
       const rubber: Look = { gloss: 0.12, dirt: 0.8 };
@@ -36,7 +36,7 @@ export function addWheels(b: Kit, { x, outer, radius: r, width: w, hub, style, t
       if (w > 0.5) b.turned([[r + 0.002, -w / 2 - 0.045], [r + 0.002, -w / 2 + 0.045]], [0, 0, 0], '#0b0d10', { gloss: 0, dirt: 0.3 }, sides); // between two wheels
     });
     b.part('brakes', () => addRim(b, rim, hub, style, sides));
-  }));
+  })));
 }
 
 function addRim(b: Kit, rim: number, hub: Wheel['hub'], style: PartId, sides: number): void {
