@@ -45,9 +45,12 @@ type TripCosts struct {
 	Upkeep Money `json:"upkeep"`
 
 	Dispatcher Money `json:"dispatcher"` // only if one has booked the load
+	Service    Money `json:"service"`    // for service trucks after a breakdown
 }
 
-func (c TripCosts) Total() Money { return c.Fuel + c.Tolls + c.Wages + c.Upkeep + c.Dispatcher }
+func (c TripCosts) Total() Money {
+	return c.Fuel + c.Tolls + c.Wages + c.Upkeep + c.Dispatcher + c.Service
+}
 
 // Factors change what a trip costs. 1 changes nothing.
 type Factors struct{ Fuel, Wages, Upkeep float64 }
