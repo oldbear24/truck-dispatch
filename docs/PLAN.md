@@ -113,6 +113,16 @@ bank and never loses everything.
     back fall from 13% to 3% by that. If nothing is in reach, the driver stops at the road, so that no trip becomes
     impossible.
   - The big map shows the stops for trucks from near by. The number of parking places does not matter yet.
+- **Stops that are out of order** (the owner's idea, 28 December 2026): some rest areas and fuel stations are closed for a
+  while. The details are proposed:
+  - Reasons are, for example, a power cut, a burst pipe, building work, or a fuel station without diesel. It lasts from some
+    game hours to some game days, and about 1 or 2 of 100 stops are closed at a time *(tune)*.
+  - The map shows a closed stop with its reason and its end, and everybody sees it. The plan of a trip leaves it out, so the
+    driver takes the stop before it or a detour.
+  - If a stop closes while a driver is on the way there, the server works out the rest of the trip again, like for trouble on
+    the road. If the driver has to stop much earlier, a message says so. Who stands there already can finish the break.
+  - There is always another place in reach, so that nobody has to break the rules for driving hours.
+  - The admin can close and open a stop.
 - **Fuel stops:** prices differ by country, station and day. The player chooses where to fill up, so a bigger tank
   or an own fuel station pays off.
 - **Parking for the night:** the real rest areas fill up in the evening. Book a guarded place, or risk a late search or
@@ -662,7 +672,7 @@ Each one ends with something playable or visible.
 |---|---|---|---|
 | 0 | Technical proof | Repo, map, Valhalla, segments, event worker | A truck drives Prague to Hamburg on real roads with legal breaks, and survives a server restart |
 | 1 | Core loop | Accounts, company, ledger, about 60 cities, spot loads, city characters, notebook, a van from the start, places to load and unload, training trip, story, buy or lease a truck with a first 3D view and company colours, hire driver, dispatch, get paid, trip report, installable app, notifications, summary, first goals, one panel at a time, record book, the week as a film, a yard that lives through the year, admin panel for players, money and freight | A stranger can play for a week without help |
-| 2 | Real dispatching | Timeline board with a simple dispatcher, 12-tonne trucks, trailers, cargo classes, multi-stop, route options, incidents, small troubles on the road and building sites that the admin can also start, service trucks, simple wear and service, real rest areas and fuel stations from the map, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, radio warnings, convoys, forbidden shortcuts, own road map, special jobs, postcards, ride along, the ghost truck, mail, calendar, widgets on Home, time of the year, first chapter with titles, shared goal and company milestones, achievements | Planning well clearly beats accepting the first offer |
+| 2 | Real dispatching | Timeline board with a simple dispatcher, 12-tonne trucks, trailers, cargo classes, multi-stop, route options, incidents, small troubles on the road and building sites that the admin can also start, service trucks, simple wear and service, real rest areas and fuel stations from the map, some of them out of order for a while, fuel stops, full driver hours, driving bans, loading times, sensitive cargo, driver messages and calls, radio warnings, convoys, forbidden shortcuts, own road map, special jobs, postcards, ride along, the ghost truck, mail, calendar, widgets on Home, time of the year, first chapter with titles, shared goal and company milestones, achievements | Planning well clearly beats accepting the first offer |
 | 3 | Fleet and people | Wear and maintenance part by part, service book, maintenance rules, used truck ads with haggling, truck memories, help for other companies, weather on the map, driver skills, morale and life, parking for the night, rest-stop meetings, stolen truck hunt, barn finds, truck show, photo mode, weekly challenge, several players in one company, dispatchers with skill, mistakes and character | 20 trucks take no more time than 5 did |
 | 4 | Buildings | Plots, depots, workshops, warehouses, groupage, upgrades, the dog, drivers in 3D, sounds and radio | Depot location changes strategy |
 | 5 | Deep economy | Industry supply chains, tenders, contracts, regular customers, green transport, haulier of the month, insurance, credit, tax, NPC carriers and rivals with character, newspaper, disasters, shared events, big building projects, trade bans, strikes, fuel crises | Harness shows several viable strategies |
