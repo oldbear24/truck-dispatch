@@ -688,7 +688,10 @@ func TestOneBrokenRoadHoldsNothingUp(t *testing.T) {
 	w.exec(`DELETE FROM route_cache WHERE from_place = 'prague-malesice' AND to_place = 'usti-predlice'`)
 	w.exec(`INSERT INTO route_cache (from_city, to_city, from_place, to_place, vehicle_class, meters, drive_ms, points, stops, has_looked)
 		SELECT a.city_id, a.city_id, a.id, b.id, 'van35', 15000, 1200000, '[]', '[]', true FROM place a JOIN place b ON b.city_id = a.city_id AND b.id <> a.id`)
-	w.exec(`UPDATE route_cache SET meters = 900000 WHERE from_city = 'ostrava' AND to_city = 'cottbus'`)
+	// Nobody has to look for stops, or for shorter roads to other cities. That would
+	// take most of the time.
+	w.exec(`UPDATE route_cache SET stops = '[]', stop_ids = '{}', has_looked = true, map_level = $1`, len(growths))
+	w.exec(`UPDATE route_cache SET meters = 900000, map_level = 0 WHERE from_city = 'ostrava' AND to_city = 'cottbus'`)
 	r := &growing{fails: func(_ int64, a, b routing.LonLat) error {
 		if a == from && b == to {
 			return routing.ErrUnavailable
