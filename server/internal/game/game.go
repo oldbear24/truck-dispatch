@@ -462,7 +462,7 @@ func (g *Game) canAfford(ctx context.Context, tx pgx.Tx, companyID int64, loss s
 	if err != nil {
 		return err
 	}
-	rows, err := tx.Query(ctx, `SELECT t.fuel + t.tolls + t.wages + t.upkeep + t.dispatcher, coalesce(f.reward, 0), coalesce(f.due_at, t.arrives_at), t.arrives_at, `+nextLoads+`
+	rows, err := tx.Query(ctx, `SELECT t.fuel + t.tolls + t.wages + t.upkeep + t.dispatcher + t.service, coalesce(f.reward, 0), coalesce(f.due_at, t.arrives_at), t.arrives_at, `+nextLoads+`
 		FROM truck k JOIN trip t ON t.truck_id = k.id AND t.state = $1 LEFT JOIN freight f ON f.id = t.freight_id LEFT JOIN driver d ON d.id = k.driver_id
 		WHERE k.company_id = $2`, "active", companyID)
 	if err != nil {

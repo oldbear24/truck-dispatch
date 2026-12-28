@@ -190,7 +190,17 @@ func (g *Game) Answer(ctx context.Context, companyID, messageID int64, choice st
 			return err
 		}
 		truck = r.truckID
+		// One other road for a leg is enough, so a second question there has no
+		// other answer any more.
+		if choice == goAround {
+			if _, err := tx.Exec(ctx, `UPDATE incident SET around = '{"road": 0}' WHERE trip_id = $1 AND leg = $2 AND id <> $3 AND kind = 'trouble' AND choice IS NULL`, r.id, h.leg, incident); err != nil {
+				return err
+			}
+		}
 		_, err := g.replan(ctx, tx, r, now)
+		if errors.Is(err, errPast) {
+			return ErrTooLate
+		}
 		return err
 	})
 	if err != nil || truck == 0 {

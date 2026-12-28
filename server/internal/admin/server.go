@@ -72,8 +72,10 @@ func (a *Admin) Server(ctx context.Context) (Server, error) {
 		Scan(&s.Players, &s.PlayersToday, &s.TrucksOnTheRoad, &s.DatabaseBytes); err != nil {
 		return s, err
 	}
+	// What chance has planned stays a secret unless it is overdue, because the
+	// owner plays, too.
 	rows, err := a.db.Query(ctx, `SELECT kind, count(*), count(*) FILTER (WHERE run_at < $1), min(run_at) FROM game_event
-		WHERE done_at IS NULL GROUP BY kind ORDER BY kind`, now.Add(-late))
+		WHERE done_at IS NULL AND (kind NOT IN ('break_down', 'next_trouble') OR run_at < $1) GROUP BY kind ORDER BY kind`, now.Add(-late))
 	if err != nil {
 		return s, err
 	}

@@ -208,6 +208,7 @@ type booked struct {
 	Rates        sim.Rates `json:"rates"`
 	Fee          sim.Money `json:"fee"`
 	ByDispatcher bool      `json:"byDispatcher"`
+	IsTraining   bool      `json:"isTraining"`
 }
 
 // bookedLegs is a subquery for the roads of booking b. The way to the load is
@@ -220,7 +221,7 @@ const bookedLegs = `(SELECT json_agg(` + planLegJSON + `r.id = b.route_id) ORDER
 const bookedLoads = `(SELECT json_agg(json_build_object(
 		'id', nf.id, 'from', nf.from_city, 'to', nf.to_city, 'fromPlace', nf.from_place, 'toPlace', nf.to_place, 'cargo', nf.cargo, 'tonnes', nf.tonnes,
 		'reward', nf.reward, 'due', nf.due_at, 'handlingMs', nf.handling_ms, 'legs', ` + bookedLegs + `,
-		'booked', b.booked_at, 'rates', b.rates, 'fee', b.fee, 'byDispatcher', b.by_dispatcher) ORDER BY b.seq)
+		'booked', b.booked_at, 'rates', b.rates, 'fee', b.fee, 'byDispatcher', b.by_dispatcher, 'isTraining', nf.training_for IS NOT NULL) ORDER BY b.seq)
 	FROM booking b JOIN freight nf ON nf.id = b.freight_id WHERE b.truck_id = k.id AND b.state = 'waiting')`
 
 // waiting reads the next loads of a truck that is locked.
@@ -235,7 +236,7 @@ func (g *Game) follow(w whereabouts, loads []booked) []plan {
 	plans := make([]plan, len(loads))
 	for i, l := range loads {
 		f := &freightOrder{id: l.ID, vehicle: w.vehicle.ID, handling: time.Duration(l.HandlingMs) * time.Millisecond,
-			from: l.From, to: l.To, fromPlace: l.FromPlace, toPlace: l.ToPlace, reward: l.Reward, dueAt: l.Due}
+			from: l.From, to: l.To, fromPlace: l.FromPlace, toPlace: l.ToPlace, reward: l.Reward, dueAt: l.Due, isTraining: l.IsTraining}
 		plans[i] = g.workOut(plan{from: l.From, to: l.To, start: w.place, legs: l.Legs, freight: f, rates: &l.Rates, byDispatcher: l.ByDispatcher, after: i}, w, l.Booked)
 		w = w.then(plans[i], g.clock)
 	}

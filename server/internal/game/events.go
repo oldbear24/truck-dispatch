@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -100,10 +101,10 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 	var id, changed int64
 	var owner int64   // of the changed truck, if nobody else may know about the change
 	isPublic := false // something on the roads that everybody sees
-	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) (err error) {
 		var kind string
 		var payload json.RawMessage
-		err := tx.QueryRow(ctx, `SELECT id, kind, payload FROM game_event
+		err = tx.QueryRow(ctx, `SELECT id, kind, payload FROM game_event
 			WHERE done_at IS NULL AND run_at <= $1 AND (retry_at IS NULL OR retry_at <= $1)
 			ORDER BY kind = 'market_tick' DESC, run_at, id LIMIT 1 FOR UPDATE SKIP LOCKED`, g.now()).Scan(&id, &kind, &payload)
 		if err != nil {
@@ -117,6 +118,14 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 				return err
 			}
 		}
+		// A mistake in the rules must not stop the server, which would start again
+		// and meet the same event.
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("event has crashed", "event", id, "kind", kind, "reason", r, "stack", string(debug.Stack()))
+				err = fmt.Errorf("crashed: %v", r)
+			}
+		}()
 		switch kind {
 		case segmentEnd:
 			var p segmentEndPayload

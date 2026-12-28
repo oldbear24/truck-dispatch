@@ -251,10 +251,10 @@ func (g *Game) tellTrips(ctx context.Context, tx pgx.Tx, kind string, troubleID 
 func (g *Game) setOut(ctx context.Context, tx pgx.Tx, companyID, truckID, tripID int64, p plan) error {
 	r := running{id: tripID, truckID: truckID, companyID: companyID, driverID: p.driverID, departed: p.departs, plan: p}
 	for i, h := range p.happenings {
-		if h.kind != trouble || !g.meets(p, i) {
+		if h.kind != trouble {
 			continue
 		}
-		if err := g.addTrouble(ctx, tx, r, h); err != nil {
+		if err := g.addTrouble(ctx, tx, r, h, g.meets(p, i)); err != nil {
 			return err
 		}
 	}
@@ -285,13 +285,15 @@ func (g *Game) meets(p plan, i int) bool {
 	return slices.ContainsFunc(p.segments, func(s sim.Segment) bool { return s.Hold > 0 && p.firstOf[s.Leg]+s.Hold-1 == i })
 }
 
-// addTrouble notes that a trip will meet a trouble, and lets the driver write.
-func (g *Game) addTrouble(ctx context.Context, tx pgx.Tx, r running, h happening) error {
+// addTrouble notes that there is trouble on the road of a trip. The driver writes
+// only if it will still be there. If something else brings the vehicle there
+// earlier, it waits without a question.
+func (g *Game) addTrouble(ctx context.Context, tx pgx.Tx, r running, h happening, meets bool) error {
 	now := g.now()
 	var id int64
 	err := tx.QueryRow(ctx, `INSERT INTO incident (trip_id, kind, cause, trouble_id, leg, at_ms, happened_at, hold_ms) VALUES ($1, 'trouble', $2, $3, $4, $5, $6, $7)
 		ON CONFLICT (trip_id, trouble_id) DO NOTHING RETURNING id`, r.id, h.cause, h.trouble, h.leg, h.at.Milliseconds(), now, h.hold.Milliseconds()).Scan(&id)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && !meets {
 		return nil
 	} else if err != nil {
 		return err
@@ -353,10 +355,10 @@ func (g *Game) hit(ctx context.Context, tx pgx.Tx, e troublePayload) (changed in
 			}
 			// Only what is still in front of the vehicle, and really passes it.
 			at, point, ok := g.when(r.plan, i, ms(s.At))
-			if !ok || point != ms(s.At) || !at.After(g.now()) || !at.Before(t.ends) {
+			if !ok || point != ms(s.At) || !at.After(g.now()) {
 				continue
 			}
-			return g.change(ctx, tx, r, g.now(), func(tx pgx.Tx) error { return g.addTrouble(ctx, tx, r, t.on(i, ms(s.At))) })
+			return g.change(ctx, tx, r, g.now(), func(tx pgx.Tx) error { return g.addTrouble(ctx, tx, r, t.on(i, ms(s.At)), at.Before(t.ends)) })
 		}
 	}
 	return 0, nil
@@ -391,7 +393,7 @@ func (g *Game) breakVehicle(ctx context.Context, tx pgx.Tx, e breakDownPayload) 
 	if !ok {
 		return 0, nil // it has another way now
 	}
-	if g.views(r.plan)[r.current].StartsAt > at.UnixMilli() {
+	if s, ok := r.now(); !ok || r.current > 0 && s.StartsAt > at.UnixMilli() {
 		return 0, nil // too late, the vehicle has gone on
 	}
 	if at.After(g.now()) {
@@ -497,6 +499,10 @@ func (g *Game) lookForWays(ctx context.Context) {
 	for {
 		if err := g.findWays(ctx); err != nil && ctx.Err() == nil {
 			slog.Warn("look for a way around a trouble", "error", err)
+		}
+		// Another server on the same database can have started some.
+		if err := g.loadTrouble(ctx); err != nil && ctx.Err() == nil {
+			slog.Warn("load the trouble on the roads", "error", err)
 		}
 		timer := time.NewTimer(maxSleep)
 		select {

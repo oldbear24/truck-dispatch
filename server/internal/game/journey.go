@@ -269,7 +269,18 @@ type running struct {
 	current                int // stage
 	facts                  facts
 	departed               time.Time
-	plan                   plan // as it is now
+	plan                   plan          // as it is now
+	stages                 []SegmentView // as they are stored, and as everybody has seen them
+}
+
+// now returns the stage that a trip is at. A plan that was worked out by another
+// version can have other stages than those that are stored, so only the stored
+// ones count.
+func (r running) now() (SegmentView, bool) {
+	if r.current >= len(r.stages) {
+		return SegmentView{}, false
+	}
+	return r.stages[r.current], true
 }
 
 var (
@@ -295,9 +306,10 @@ func (g *Game) lockTrip(ctx context.Context, tx pgx.Tx, tripID int64) (r running
 func (g *Game) readTrip(ctx context.Context, tx pgx.Tx, tripID int64) (r running, err error) {
 	r.id = tripID
 	var data []byte
-	err = tx.QueryRow(ctx, `SELECT t.truck_id, k.company_id, t.driver_id, t.current_seq, t.plan, t.departed_at FROM trip t JOIN truck k ON k.id = t.truck_id
+	var stages []storedStage
+	err = tx.QueryRow(ctx, `SELECT t.truck_id, k.company_id, t.driver_id, t.current_seq, t.plan, t.departed_at, `+tripSegments+` FROM trip t JOIN truck k ON k.id = t.truck_id
 		WHERE t.id = $1 AND t.state = 'active' AND t.plan IS NOT NULL`, tripID).
-		Scan(&r.truckID, &r.companyID, &r.driverID, &r.current, &data, &r.departed)
+		Scan(&r.truckID, &r.companyID, &r.driverID, &r.current, &data, &r.departed, &stages)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return r, errNotRunning
 	} else if err != nil {
@@ -306,6 +318,7 @@ func (g *Game) readTrip(ctx context.Context, tx pgx.Tx, tripID int64) (r running
 	if err := json.Unmarshal(data, &r.facts); err != nil {
 		return r, err
 	}
+	r.stages = viewsOf(stages)
 	list, err := happeningsOf(ctx, tx, tripID)
 	if err != nil {
 		return r, err
@@ -348,16 +361,18 @@ func (g *Game) replan(ctx context.Context, tx pgx.Tx, r running, by time.Time) (
 		return plan{}, err
 	}
 	p := g.withHappenings(r, list)
-	before, views := g.views(r.plan), g.views(p)
-	now := by.UnixMilli()
-	if before[r.current].StartsAt > now {
-		return plan{}, fmt.Errorf("trip %d is at stage %d already: %w", r.id, r.current, errPast)
+	views, now := g.views(p), by.UnixMilli()
+	// Nothing has begun yet if the driver is still on the way to the vehicle.
+	if at, ok := r.now(); !ok || r.current >= len(views) || r.current > 0 && at.StartsAt > now {
+		return plan{}, fmt.Errorf("trip %d is at stage %d of %d already: %w", r.id, r.current, len(r.stages), errPast)
 	}
-	for i, s := range before {
+	for i, s := range r.stages {
 		if s.StartsAt >= now {
 			break // what begins only now can still be something else
 		}
-		if i >= len(views) || views[i].StartsAt != s.StartsAt || views[i].Kind != s.Kind || views[i].Leg != s.Leg || views[i].DriveFrom != s.DriveFrom || s.EndsAt <= now && views[i].EndsAt != s.EndsAt {
+		// A stage that is over stays as it was, and the one of now does not end before now.
+		if i >= len(views) || views[i].StartsAt != s.StartsAt || views[i].Kind != s.Kind || views[i].Leg != s.Leg || views[i].DriveFrom != s.DriveFrom ||
+			s.EndsAt <= now && views[i].EndsAt != s.EndsAt || views[i].EndsAt < min(s.EndsAt, now) {
 			return plan{}, fmt.Errorf("trip %d, stage %d: %w", r.id, i, errPast)
 		}
 	}
@@ -368,9 +383,68 @@ func (g *Game) replan(ctx context.Context, tx pgx.Tx, r running, by time.Time) (
 		r.id, p.arrives(g.clock), p.hoursAfter, int64(p.costs.Fuel), int64(p.costs.Tolls), int64(p.costs.Wages), int64(p.costs.Upkeep), int64(p.costs.Service), p.extra); err != nil {
 		return p, err
 	}
+	if err := g.moveQuestions(ctx, tx, r.id, p, by); err != nil {
+		return p, err
+	}
+	if err := g.moveBreakdown(ctx, tx, r.id, p); err != nil {
+		return p, err
+	}
 	// The stage that runs now can end at another time. The event for the old end
 	// finds nothing to do.
 	return p, schedule(ctx, tx, time.UnixMilli(views[r.current].EndsAt), segmentEnd, segmentEndPayload{r.id, r.current})
+}
+
+// moveQuestions gives the open questions about trouble a new end, because the
+// vehicle can be there earlier or later now. Trouble that will not be there any
+// more is no question.
+func (g *Game) moveQuestions(ctx context.Context, tx pgx.Tx, tripID int64, p plan, by time.Time) error {
+	for i, h := range p.happenings {
+		if h.kind != trouble || h.choice != "" {
+			continue
+		}
+		until := by
+		if g.meets(p, i) {
+			point := h.at
+			if h.around != nil && h.around.RoadID != 0 {
+				point = ms(h.around.AtMs)
+			}
+			if at, exact, ok := g.when(p, h.leg, point); ok && exact == point {
+				until = at
+			}
+		}
+		if _, err := tx.Exec(ctx, `UPDATE driver_message SET until = $2 WHERE incident_id = $1 AND answer IS NULL AND (until > $3 OR $2 > $3)`, h.id, until, by); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// moveBreakdown keeps a breakdown that is still a secret at its place on the road,
+// so that it happens when the vehicle is there and not before or after.
+func (g *Game) moveBreakdown(ctx context.Context, tx pgx.Tx, tripID int64, p plan) error {
+	rows, err := tx.Query(ctx, `SELECT id, payload FROM game_event WHERE done_at IS NULL AND kind = $1 AND (payload->>'tripId')::bigint = $2`, breakDown, tripID)
+	if err != nil {
+		return err
+	}
+	type secret struct {
+		id int64
+		breakDownPayload
+	}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (s secret, err error) {
+		err = row.Scan(&s.id, &s.breakDownPayload)
+		return s, err
+	})
+	if err != nil {
+		return err
+	}
+	for _, s := range list {
+		if at, _, ok := g.when(p, s.Leg, ms(s.AtMs)); ok {
+			if _, err := tx.Exec(ctx, `UPDATE game_event SET run_at = $2 WHERE id = $1`, s.id, at); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // when returns the moment at which a vehicle comes by a point of a leg. A part of
