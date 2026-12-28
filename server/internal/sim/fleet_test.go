@@ -479,9 +479,10 @@ func live(m *market, home int, p player, days int, wishes ...wish) *firm {
 	return f
 }
 
-// inFirms plays the same in several worlds and home cities.
+// inFirms plays the same in several worlds and home cities. With only 3 worlds, luck
+// moves the time until the largest truck by up to 2 days.
 func inFirms(p player, days int, wishes ...wish) []*firm {
-	const worlds = 3
+	const worlds = 12
 	var all []*firm
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -540,7 +541,10 @@ func TestGrowth(t *testing.T) {
 			how = "leased"
 		}
 		t.Logf("saving for a %s %s from the start takes %.1f real days", how, w.model, when)
-		if when > 60 {
+		// About two months for a simple player with one truck. Every step of the map puts
+		// cities between the others. The trips get shorter then, but loading takes as long
+		// as before, so a truck earns a little less.
+		if when > 65 {
 			t.Errorf("nobody can have a %s", w.model)
 		}
 	}
