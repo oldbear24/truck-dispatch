@@ -1,6 +1,7 @@
 import type { City } from '../api';
 import { type Path, step, toScreen } from './path';
 import type { Country } from './tiles';
+import type { Landmark } from './town';
 
 // What stands on the signs beside the road.
 
@@ -61,3 +62,17 @@ const colours: Record<Country, [motorway: Colours, other: Colours]> = {
 export const coloursOf = ({ country, isMotorway }: Pick<Sign, 'country' | 'isMotorway'>): Colours => colours[country][isMotorway ? 0 : 1];
 
 export const countryNames: Record<Country, string> = { CZ: 'Česko', DE: 'Deutschland', PL: 'Polska' };
+
+/** What the ride has to know about a city of the game. Its places tell where a harbour is. */
+export type GameCity = Pick<City, 'name' | 'lon' | 'lat'> & { id?: string; places?: readonly Pick<City['places'][number], 'kind' | 'lon' | 'lat'>[] };
+
+/** Around these cities, people have dug for coal for a long time. */
+const mining: ReadonlySet<string> = new Set(['ostrava', 'katowice']);
+
+export function landmarksOf({ frame }: Path, cities: readonly GameCity[]): Landmark[] {
+  return cities.flatMap(({ id, lon, lat, places = [] }) => {
+    const ports = places.filter((p) => p.kind === 'port').map((p): Landmark => { const [x, z] = toScreen(frame, [p.lon, p.lat]); return { kind: 'port', x, z, reach: 700 }; });
+    const [x, z] = toScreen(frame, [lon, lat]);
+    return id && mining.has(id) ? [...ports, { kind: 'mine', x, z, reach: 7000 }] : ports;
+  });
+}

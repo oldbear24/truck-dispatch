@@ -1,7 +1,8 @@
 import earcut from 'three/src/extras/lib/earcut.js';
 import { chance, type Frame, type Path } from './path';
 import { besideWay, MeshBuilder, type Near, type Piece, ThingsBuilder, type Tone } from './pieces';
-import { type Area, type Box, isInside, type Land, type Line, type LineKind, type Points } from './tiles';
+import { type Area, type Box, isInside, type Land, type Line, type LineKind, type Points, type Town } from './tiles';
+import { addTown, type Landmark } from './town';
 
 // The land beside the road, in squares: fields, forests, water, towns and other roads, and what stands on them.
 
@@ -60,8 +61,15 @@ function isOwnRoad(path: Path, samples: readonly number[], x: number, z: number,
   return false;
 }
 
-/** The land of one square. `bridges` are places where a road crosses above the truck, which the road draws itself. */
-export function createSquare(land: Land, path: Path, near: Near, column: number, row: number, bridges: readonly { x: number; z: number }[] = []): Piece {
+/** What a square has to know about its surroundings: places where a road crosses above the truck, which the road draws itself, towns on other tiles, and harbours and mines. */
+export interface Around { bridges: readonly { x: number; z: number }[]; towns: readonly Town[]; marks: readonly Landmark[] }
+
+/** Triangles for a shape without dents, which goes against the clock as seen from above. */
+const fan = (points: Points) => Array.from({ length: points.length / 2 - 2 }, (_, i) => [0, i + 1, i + 2]).flat();
+
+/** The land of one square. */
+export function createSquare(land: Land, path: Path, near: Near, column: number, row: number, around: Around = { bridges: [], towns: [], marks: [] }): Piece {
+  const { bridges } = around;
   const size = squareSize(path.frame);
   const [x0, z0] = [column * size, row * size];
   const box: Box = [x0, z0, x0 + size, z0 + size];
@@ -168,31 +176,15 @@ export function createSquare(land: Land, path: Path, near: Near, column: number,
     }
   }
 
-  // Houses stand along the nearest road, or else like those beside them.
-  const city = land.towns.filter((t) => t.people > 90_000);
-  const directionAt = (x: number, z: number) => {
-    let [best, turn] = [60 * 60, chance(Math.floor(x / 60), Math.floor(z / 60), 31) * Math.PI];
-    for (const [ax, az, bx, bz] of roads) {
-      const d = ((ax! + bx!) / 2 - x) ** 2 + ((az! + bz!) / 2 - z) ** 2;
-      if (d < best) [best, turn] = [d, Math.atan2(az! - bz!, bx! - ax!)];
-    }
-    return turn;
-  };
-  if (areas.some(({ area }) => area.ground === 'town')) spread(17, 41, (x, z, luck) => {
-    if (luck > 0.8 || groundAt(x, z)?.ground !== 'town' || !isFree(x, z, 5) || isOnRoad(x, z, 8)) return;
-    const [shade, turn] = [chance(x * 10, z * 10, 42), directionAt(x, z)];
-    const isCity = city.some((t) => Math.hypot(t.x - x, t.z - z) < 1000) && luck < 0.5;
-    if (isCity) things.add('block', x - x0, 0, z - z0, turn, 15, 9 + 3 * Math.floor(shade * 3), 11, shade);
-    else things.add('house', x - x0, 0, z - z0, turn, 8.5 + 3 * shade, 5.8 + 2.4 * chance(x * 10, z * 10, 43), 8, shade);
+  addTown({
+    box, towns: [...land.towns, ...around.towns], marks: around.marks, roads, groundAt, isFree, isOnRoad, spread,
+    waters: areas.flatMap(({ area, rings }) => (area.ground === 'water' ? [rings[0]!] : [])),
+    paint: (ring, tone) => {
+      const points = clip(ring, box);
+      if (points.length >= 6) mesh.add(flat(points), fan(points), tone);
+    },
+    add: (thing, x, z, turn, width, height, depth, shade) => things.add(thing, x - x0, 0, z - z0, turn, width, height, depth, shade),
   });
-  if (areas.some(({ area }) => area.ground === 'works')) spread(44, 51, (x, z, luck) => {
-    if (luck > 0.8 || groundAt(x, z)?.ground !== 'works' || !isFree(x, z, 14) || isOnRoad(x, z, 16)) return;
-    const shade = chance(x * 10, z * 10, 52);
-    things.add('hall', x - x0, 0, z - z0, directionAt(x, z), 26 + 10 * shade, 7 + 4 * luck, 18, shade);
-  });
-  for (const { x, z, people } of land.towns) {
-    if (people < 90_000 && x >= box[0] && x < box[2] && z >= box[1] && z < box[3] && isFree(x, z, 12)) things.add('church', x - x0, 0, z - z0, directionAt(x, z), 9, 12, 16, chance(x, z, 61));
-  }
   return { x: x0, z: z0, mesh: mesh.build(), things: things.build() };
 }
 

@@ -44,21 +44,24 @@ const bark = '#8a7a6a';
 /** Four walls with windows. The lower side of the texture is on the ground. */
 function walls(): BufferGeometry {
   const corners = [[0.5, 0.5], [0.5, -0.5], [-0.5, -0.5], [-0.5, 0.5]] as const;
-  const [position, uv]: [number[], number[]] = [[], []];
+  const [position, uv, along]: [number[], number[], number[]] = [[], [], []];
   corners.forEach(([x, z], i) => {
     const [nx, nz] = corners[(i + 1) % 4]!;
     position.push(x, 0, z, nx, 0, nz, nx, 1, nz, x, 0, z, nx, 1, nz, x, 1, z);
     uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+    along.push(...Array<number>(6).fill(i % 2)); // its length is the depth of the house, or the width
   });
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(position, 3));
   geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  geometry.setAttribute('color', new Float32BufferAttribute(position.map(() => 1), 3));
+  geometry.setAttribute('along', new Float32BufferAttribute(along, 1));
   return geometry;
 }
 
-/** A gable roof over walls of one metre. It is as high as told, compared with the house. */
-function gable(high: number, from = 1): BufferGeometry {
-  const [x, z, y] = [0.54, 0.58, from + high];
+/** A gable roof of one metre, which stands on walls of this height. */
+function gable(high: number, from = 0): BufferGeometry {
+  const [x, z, y] = [0.505, 0.55, from + high];
   const [a, b, c, d, e, f] = [[-x, from - 0.03, z], [x, from - 0.03, z], [x, from - 0.03, -z], [-x, from - 0.03, -z], [-x, y, 0], [x, y, 0]] as const;
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute([a, b, f, a, f, e, c, d, e, c, e, f, b, c, f, d, a, e].flat(), 3));
@@ -86,12 +89,32 @@ export function createShape(shape: Shape, isNear: boolean, isBare: boolean): Buf
       ? join([[trunk(0.05, 0.4), bark], [new IcosahedronGeometry(0.5, 0).scale(1, 0.72, 0.95).translate(0, 0.56, 0), '#e3e8dc'], [cone(0.36, 0.42, 0.66, 5).translate(0.06, 0, -0.04), white]])
       : join([[new CylinderGeometry(0.5, 0.36, 0.4, 5, 1, true).translate(0, 0.35, 0), '#dfe5d8'], [cone(0.5, 0.42, 0.55, 5), white]]);
     case 'bush': return join([[new IcosahedronGeometry(0.5, 0).scale(1, 1, 1).rotateZ(0.3).translate(0, 0.3, 0), white]]);
-    case 'house': case 'block': return join([[walls(), white]]);
-    case 'roof': return join([[gable(0.62), white]]);
-    case 'flatRoof': return join([[box(1.03, 0.04, 1.03, [0, 0.99, 0]), white]]);
+    case 'house': case 'shop': case 'block': return walls();
+    case 'roof': return join([[gable(1), white]]);
+    case 'flatRoof': return join([[box(1.02, 0.5, 1.02, [0, -0.1, 0]), white]]);
+    case 'column': return join([[box(1, 0.12, 1, [0, 0, 0]), '#b9b6ad'], [new CylinderGeometry(0.12, 0.16, 0.66, 6).translate(0, 0.45, 0), '#c9c5ba'], [new IcosahedronGeometry(0.17, 0).scale(1, 1.1, 1).translate(0, 0.88, 0), '#6f8f82']]);
+    case 'chimney': return join([
+      [new CylinderGeometry(0.34, 0.5, 1, 7, 1, true).translate(0, 0.5, 0), '#c9c4ba'], ...[0.72, 0.88].map((y): [BufferGeometry, string] => [new CylinderGeometry(0.375, 0.39, 0.07, 7, 1, true).translate(0, y, 0), '#b8432f']),
+    ]);
+    case 'silo': return join(([[-6, 0, 4, 17], [1.5, -2, 3.4, 14], [8, 1, 3.4, 14]] as const).flatMap(([x, z, r, high]): [BufferGeometry, string][] => [
+      [new CylinderGeometry(r, r, high, 8, 1, true).translate(x, high / 2, z), white], [new ConeGeometry(r * 1.03, 2.2, 8, 1, true).translate(x, high + 1.1, z), '#aab4bb'],
+    ]).concat([[box(16, 0.8, 1.2, [1, 17.4, 0]), '#7d8b97']]));
+    // A crane for containers. Its arm reaches out over the water, along X.
+    case 'crane': return join([
+      ...[[-6, -7], [-6, 7], [6, -7], [6, 7]].map(([x, z]): [BufferGeometry, string] => [box(1, 26, 1, [x!, 0, z!]), white]), ...[-7, 7].map((z): [BufferGeometry, string] => [box(13, 1, 0.9, [0, 13, z]), white]),
+      ...[-6, 6].map((x): [BufferGeometry, string] => [box(0.9, 1, 14, [x, 25, 0]), white]), [box(56, 1.5, 2.6, [14, 26, 0]), white], [box(7, 3.4, 4, [-7, 27.5, 0]), '#e8ecef'], [box(1, 12, 1, [6, 27, 0]), white],
+      [box(29, 0.4, 0.4, [0, 0, 0]).rotateZ(-0.38).translate(20, 32.8, 0), '#5b646d'], [box(2.4, 2.4, 2.2, [26, 23.4, 0]), '#dfe6ec'],
+    ]);
+    case 'containers': return join(([[0, 0, '#b5382c'], [0, 2.6, '#2f6fb8'], [0, 5.2, '#d98a1f'], [2.7, 0, '#3f7f74'], [2.7, 2.6, '#c9ced2'], [-2.7, 0, '#7a4f3e'], [-2.7, 2.6, '#1f8a8c'], [-2.7, 5.2, '#b5382c']] as const)
+      .map(([z, y, colour]): [BufferGeometry, string] => [box(12.2, 2.55, 2.45, [0, y, z]), colour]));
+    // The tower over a coal mine, with the wheels for the ropes on top
+    case 'winding': return join([
+      [box(22, 10, 14, [-14, 0, 0]), '#a5604a'], [box(23, 0.8, 15, [-14, 10, 0]), '#6c5c58'], ...[-3, 3].flatMap((z): [BufferGeometry, string][] => [[box(1, 34, 1, [0, 0, z]), white], [box(1, 38, 1, [0, 0, 0]).rotateZ(0.42).translate(15.5, 0, z), white], [box(1, 1, 1, [0, 20, z]), white]]),
+      ...[12, 23, 33].map((y): [BufferGeometry, string] => [box(1, 1, 7, [0, y, 0]), white]), ...[-1.7, 1.7].map((z): [BufferGeometry, string] => [new CylinderGeometry(4, 4, 0.7, 10).rotateX(Math.PI / 2).translate(0, 37, z), '#39424b']),
+    ]);
     case 'hall': return join([[box(1, 0.9, 1, [0, 0, 0]), white], [box(1.004, 0.1, 1.004, [0, 0.9, 0]), '#7d8b97'], [box(0.12, 0.45, 1.01, [-0.25, 0, 0]), '#8996a1'], [box(0.12, 0.45, 1.01, [0.1, 0, 0]), '#8996a1']]);
     case 'church': return join([
-      [box(0.6, 0.45, 0.8, [-0.2, 0, 0]), white], [gable(0.42, 0).scale(0.6, 1, 0.8).translate(-0.2, 0.45, 0), '#a9604c'], [box(0.34, 0.95, 0.34, [0.27, 0, 0]), white],
+      [box(0.6, 0.45, 0.8, [-0.2, 0, 0]), white], [gable(0.42).scale(0.6, 1, 0.8).translate(-0.2, 0.45, 0), '#a9604c'], [box(0.34, 0.95, 0.34, [0.27, 0, 0]), white],
       [new ConeGeometry(0.27, 0.62, 4, 1, true).rotateY(Math.PI / 4).translate(0.27, 1.26, 0), '#56707a'],
     ]);
     case 'post': return join([[box(0.12, 1.05, 0.14, [0, 0, 0]), white], [box(0.125, 0.2, 0.145, [0, 0.72, 0]), '#23292f']]);

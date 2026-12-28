@@ -1,5 +1,5 @@
 import { AmbientLight, Color, DirectionalLight, Fog, HemisphereLight, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
-import type { City, RoutePoint } from '../../api';
+import type { RoutePoint } from '../../api';
 import type { Vehicle } from '../../garage/catalogue/vehicles';
 import { createReflections } from '../../garage/view/Stage';
 import { sharpness } from '../../yard/device';
@@ -10,7 +10,7 @@ import { createSky } from '../../yard/scene/sky';
 import { between, placeOf, poseFor, type View } from '../camera';
 import { coloursFor } from '../looks';
 import { createPath, type Path, placeAt, realAt, speedAt, spotAt } from '../path';
-import { type Sign, rowsAt, stagesOf, type Stage } from '../signs';
+import { type GameCity, landmarksOf, rowsAt, type Sign, stagesOf, type Stage } from '../signs';
 import { carsAt, isBetween } from '../traffic';
 import { Crowd, Glow } from './batches';
 import { Materials } from './materials';
@@ -32,7 +32,7 @@ export interface Options {
   trailer: Vehicle | null;
   /** Who sits at the wheel. Null for nobody. */
   driver: Person | null;
-  cities: readonly Pick<City, 'name' | 'lon' | 'lat'>[];
+  cities: readonly GameCity[];
   /** The address of the map. */
   map: string;
   outside?: Outside;
@@ -112,7 +112,7 @@ export class RideScene {
     renderer.toneMapping = NeutralToneMapping;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFShadowMap;
-    this.scenery = new Scenery(this.path, this.stages, map, materials, outside?.season, reach, lampColours.head);
+    this.scenery = new Scenery(this.path, this.stages, landmarksOf(this.path, cities), map, materials, outside?.season, reach, lampColours.head);
     this.cars = new Crowd(createShape('car', true, false), materials.things, coloursFor('car'));
     this.carLights = new Glow(materials.halo, 40);
 

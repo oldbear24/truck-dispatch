@@ -5,10 +5,11 @@ import type { Piece } from './pieces';
 import type { RoadPiece } from './road';
 import type { Stage } from './signs';
 import { decode } from './tiles';
+import type { Landmark } from './town';
 
 export type Order =
   /** The address of the map, the way of the truck, and the cities on it. */
-  | { do: 'begin'; map: string; path: Path; stages: Stage[] }
+  | { do: 'begin'; map: string; path: Path; stages: Stage[]; marks: Landmark[] }
   | { do: 'square'; key: string }
   | { do: 'road'; number: number };
 
@@ -19,9 +20,9 @@ let maker: Maker;
 
 page.onmessage = async ({ data: order }) => {
   if (order.do === 'begin') {
-    const { map, path, stages } = order;
+    const { map, path, stages, marks } = order;
     const tiles = new PMTiles(map);
-    maker = new Maker(path, stages, async (x, y) => {
+    maker = new Maker(path, stages, marks, async (x, y) => {
       const tile = await tiles.getZxy(zoom, x, y);
       return tile ? decode(tile.data, x, y, path.frame) : { areas: [], lines: [], towns: [] };
     });

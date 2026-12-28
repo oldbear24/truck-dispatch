@@ -59,7 +59,7 @@ describe('the land', () => {
   });
 
   it('has sound pieces, and leaves room for the road and the camera', async () => {
-    const maker = new Maker(path, stages, async () => land);
+    const maker = new Maker(path, stages, [], async () => land);
     const size = path.frame.size / 8;
     const near = new Near(path);
     const [column, row] = [Math.floor(path.x[middle]! / size), Math.floor(path.z[middle]! / size)];
@@ -89,7 +89,7 @@ describe('the land', () => {
   });
 
   it('is empty where the map cannot be loaded, but still there', async () => {
-    const maker = new Maker(path, stages, () => Promise.reject(new Error('offline')));
+    const maker = new Maker(path, stages, [], () => Promise.reject(new Error('offline')));
     expect((await maker.square(0, 0)).mesh.index).toHaveLength(0);
     expect((await maker.piece(3)).mesh.index.length).toBeGreaterThan(100);
   });

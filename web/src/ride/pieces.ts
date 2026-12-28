@@ -14,7 +14,11 @@ export type Tone = (typeof tones)[number];
 export interface Mesh { position: Float32Array; tone: Uint8Array; index: Uint32Array }
 
 /** Things that stand there many times. */
-export type Thing = 'fir' | 'leafy' | 'bush' | 'house' | 'block' | 'hall' | 'church' | 'post' | 'lamp';
+export type Thing =
+  | 'fir' | 'leafy' | 'bush' | 'post' | 'lamp'
+  /** A house with a gable, one with a shop below, and one with a flat roof. */
+  | 'house' | 'shop' | 'block' | 'church' | 'column'
+  | 'hall' | 'chimney' | 'silo' | 'crane' | 'containers' | 'winding';
 /** Numbers for each thing: x, y, z, turn, width, height, depth, and a value from 0 to 1 for its colour. */
 export const each = 8;
 export type Things = Partial<Record<Thing, Float32Array>>;

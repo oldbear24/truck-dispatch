@@ -18,8 +18,8 @@ const seasons: Record<Season, Partial<Record<Tone, string>>> = {
 
 export const colourOf = (tone: Tone, season: Season = 'summer'): string => seasons[season][tone] ?? always[tone as keyof typeof always];
 
-const walls = ['#efe3cb', '#e6cfa6', '#d9a98d', '#d5dccd', '#ece8de', '#c9d5de', '#f0dca9', '#dcb9a0'];
-const roofs = ['#a9543d', '#93493a', '#7a5a50', '#b4644a', '#8b4f3f', '#6c5c58'];
+const walls = ['#efe3cb', '#e6cfa6', '#d9a98d', '#cfd9c4', '#ece8de', '#bfd0dc', '#f0d795', '#d9ab8c', '#e0b9ae', '#c98f74', '#d8d0bf'];
+const roofs = ['#a9543d', '#93493a', '#7a5a50', '#b4644a', '#8b4f3f', '#5f6469'];
 
 /** The colours that a kind of thing can have. One of them is chosen for each place. */
 export function coloursFor(thing: Thing | 'roof' | 'car', season?: Season): readonly string[] {
@@ -28,7 +28,10 @@ export function coloursFor(thing: Thing | 'roof' | 'car', season?: Season): read
     case 'fir': return ['#3f6f45', '#4a7c49', '#38643f', '#578450'];
     case 'leafy': return nature.isBare ? ['#8a7563', '#7d6a5a'] : [...nature.leaves, ...nature.blossoms.slice(0, 1)];
     case 'bush': return nature.isBare ? ['#8d7d68', '#76805a'] : nature.leaves;
-    case 'house': case 'church': return walls;
+    case 'house': case 'shop': case 'church': return walls;
+    case 'silo': return ['#d5dadd', '#c3cbd0', '#d9d2c4'];
+    case 'crane': return ['#c9402f', '#2f6fb8', '#d9a531'];
+    case 'winding': return ['#7d4034', '#5d6b75'];
     case 'block': return ['#e3ddd0', '#d6cdbd', '#cfd6da', '#e6d3b8'];
     case 'roof': return roofs;
     case 'hall': return ['#dfe4e7', '#c5d0d8', '#cfd8cf', '#d9cfc0', '#9fb4c6'];

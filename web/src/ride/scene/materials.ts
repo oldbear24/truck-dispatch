@@ -1,4 +1,4 @@
-import { AdditiveBlending, CanvasTexture, Color, DoubleSide, type Material, MeshBasicMaterial, MeshLambertMaterial, type MeshLambertMaterialParameters, PointsMaterial, SRGBColorSpace, Vector2 } from 'three';
+import { AdditiveBlending, CanvasTexture, Color, DoubleSide, type Material, MeshBasicMaterial, MeshLambertMaterial, type MeshLambertMaterialParameters, PointsMaterial, RepeatWrapping, SRGBColorSpace, Vector2 } from 'three';
 import { spot } from '../../garage/models/material';
 import type { Light } from '../../yard/light';
 import type { Weather } from '../../yard/outside';
@@ -28,16 +28,17 @@ const pattern = /* glsl */ `
 
 /** The materials of one ride, with the light and the weather that they share. */
 export class Materials {
-  private readonly shared = { uSnow: { value: 0 }, uWater: { value: new Color() }, uFrom: { value: new Vector2() } };
-  private readonly facade = paintFacade();
+  private readonly shared = { uSnow: { value: 0 }, uWater: { value: new Color() }, uFrom: { value: new Vector2() }, uNight: { value: 0 } };
+  private readonly window = paintWindow();
   private readonly glow = spot();
 
   /** The land has no height, so it is painted from the lowest layer to the highest one and never hides anything. */
   readonly land = this.create({ depthTest: false, depthWrite: false }, true);
   readonly road = this.create({ side: DoubleSide }, true);
   readonly things = this.create({});
-  /** Walls with windows, which are lit at night. */
-  readonly walls = this.create({ map: this.facade.day, emissiveMap: this.facade.night, emissive: '#ffb45a', emissiveIntensity: 0 });
+  /** Walls with windows, of which some are lit at night. Those of shops have a shop on the ground floor. */
+  readonly walls = this.createWalls(false);
+  readonly shops = this.createWalls(true);
   /** The light of the street lamps on the road. */
   readonly pool = new MeshBasicMaterial({ map: this.glow, color: '#ffc879', transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   /** Light around lamps. */
@@ -80,11 +81,44 @@ export class Materials {
     return material;
   }
 
+  /** One picture of a window is on a wall many times: one for each three metres of width and height. */
+  private createWalls(hasShop: boolean): MeshLambertMaterial {
+    const material = this.create({ map: this.window });
+    const before = material.onBeforeCompile;
+    material.customProgramCacheKey = () => `ride walls ${hasShop}`;
+    material.onBeforeCompile = (shader, renderer) => {
+      before.call(material, shader, renderer);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float along;\nattribute float shade;\nflat varying float vShade;')
+        .replace('#include <uv_vertex>', /* glsl */ `#include <uv_vertex>
+          vec2 size = vec2(length(instanceMatrix[along > 0.5 ? 0 : 2].xyz), length(instanceMatrix[1].xyz));
+          vMapUv = uv * max(vec2(1.0), floor(size / vec2(2.7, 3.1) + 0.5));
+          vShade = shade;`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', /* glsl */ `#include <common>
+          uniform float uNight;
+          flat varying float vShade;
+          float lot(vec2 p) {
+            vec3 q = fract(vec3(p.xyx) * 0.1031 + vShade * 7.31);
+            q += dot(q, q.yzx + 33.33);
+            return fract((q.x + q.y) * q.z);
+          }`)
+        .replace('#include <map_fragment>', /* glsl */ `
+          vec4 pane = texture2D(map, vMapUv);
+          float glass = clamp((0.95 - pane.r) * 1.35, 0.0, 1.0);
+          vec3 shine = vec3(1.0, 0.62, 0.27) * glass * step(0.62, lot(floor(vMapUv)));
+          diffuseColor.rgb *= pane.rgb;
+          ${hasShop ? shopFront : ''}`)
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += shine * uNight * 1.3;');
+    };
+    return material;
+  }
+
   /** `scale` turns metres into the size of points for the lens of the camera. */
   set({ lamps, sky, horizon }: Light, { snow }: Weather, scale: number): void {
     this.shared.uSnow.value = snow;
     this.shared.uWater.value.setRGB(...(sky.map((v, i) => v * 0.5 + horizon[i]! * 0.12) as [number, number, number]), SRGBColorSpace);
-    this.walls.emissiveIntensity = lamps * 1.5;
+    this.shared.uNight.value = lamps;
     this.halo.opacity = lamps;
     this.halo.visible = lamps > 0.02;
     this.halo.size = scale;
@@ -93,33 +127,42 @@ export class Materials {
   }
 
   dispose(): void {
-    const all: Material[] = [this.land, this.road, this.things, this.walls, this.pool, this.halo];
+    const all: Material[] = [this.land, this.road, this.things, this.walls, this.shops, this.pool, this.halo];
     for (const material of all) material.dispose();
-    for (const texture of [this.facade.day, this.facade.night, this.glow]) texture.dispose();
+    for (const texture of [this.window, this.glow]) texture.dispose();
   }
 }
 
-/** Two floors with windows, by day and with some of them lit. */
-function paintFacade(): { day: CanvasTexture; night: CanvasTexture } {
-  const [width, height] = [128, 64];
-  const paint = (ground: string, window: (i: number) => string, frame: string | null) => {
-    const canvas = Object.assign(document.createElement('canvas'), { width, height });
-    const pen = canvas.getContext('2d')!;
-    pen.fillStyle = ground;
-    pen.fillRect(0, 0, width, height);
-    for (let i = 0; i < 8; i++) {
-      const [x, y] = [9 + (i % 4) * 31, 7 + Math.floor(i / 4) * 30];
-      if (frame) {
-        pen.fillStyle = frame;
-        pen.fillRect(x - 2, y - 2, 20, 23);
-      }
-      pen.fillStyle = window(i);
-      pen.fillRect(x, y, 16, 19);
-    }
-    const texture = new CanvasTexture(canvas);
-    texture.colorSpace = SRGBColorSpace;
-    texture.anisotropy = 4;
-    return texture;
+/** A wide window with an awning, instead of the lowest row of small ones. */
+const shopFront = /* glsl */ `
+  if (vMapUv.y < 1.0) {
+    vec2 at = vec2(fract(vMapUv.x), vMapUv.y);
+    float pick = floor(vShade * 53.0);
+    vec3 awning = mod(pick, 4.0) < 1.0 ? vec3(0.62, 0.09, 0.06) : mod(pick, 4.0) < 2.0 ? vec3(0.05, 0.28, 0.16) : mod(pick, 4.0) < 3.0 ? vec3(0.06, 0.17, 0.4) : vec3(0.75, 0.45, 0.08);
+    float bar = step(0.05, at.x) * step(at.x, 0.95) * step(0.12, at.y);
+    bool isAwning = at.y > 0.7 && at.y < 0.92;
+    diffuseColor.rgb = isAwning ? mix(awning, vec3(0.8), step(0.5, fract(vMapUv.x * 3.0)) * step(0.5, fract(vShade * 11.0))) : at.y < 0.7 ? mix(vec3(0.5, 0.47, 0.42), vec3(0.05, 0.075, 0.1), bar) : diffuseColor.rgb;
+    shine = at.y < 0.7 ? vec3(1.0, 0.74, 0.42) * bar * 0.9 : vec3(0.0);
+  }
+`;
+
+/** One window on a white wall. From far away it becomes a little grey, as a real wall does. */
+function paintWindow(): CanvasTexture {
+  const [width, height] = [64, 64];
+  const canvas = Object.assign(document.createElement('canvas'), { width, height });
+  const pen = canvas.getContext('2d')!;
+  const fill = (colour: string, x: number, y: number, w: number, h: number) => {
+    pen.fillStyle = colour;
+    pen.fillRect(x, y, w, h);
   };
-  return { day: paint('#ffffff', () => '#46596b', '#f7f7f4'), night: paint('#000000', (i) => ([1, 4, 6].includes(i) ? '#ffffff' : '#000000'), null) };
+  fill('#ffffff', 0, 0, width, height);
+  fill('#f2f2ef', 0, 60, width, 4);
+  fill('#fafaf8', 15, 12, 34, 40);
+  fill('#46596b', 18, 15, 28, 34);
+  fill('#dfe4e6', 31, 15, 2, 34);
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.wrapS = texture.wrapT = RepeatWrapping;
+  texture.anisotropy = 4;
+  return texture;
 }

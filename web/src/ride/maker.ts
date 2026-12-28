@@ -3,11 +3,14 @@ import type { Path } from './path';
 import { Near, type Piece } from './pieces';
 import { pieceLength, Road, type RoadPiece } from './road';
 import type { Stage } from './signs';
-import type { Box, Land } from './tiles';
+import type { Box, Land, Town } from './tiles';
+import type { Landmark } from './town';
 
 const nothing: Land = { areas: [], lines: [], towns: [] };
 /** Metres around a piece in which the land has to be known, because bridges begin to rise before it. */
 const around = 280;
+/** The middle of a town can be this far away, on another tile, and still decide what its houses look like. */
+const townsWithin = 450;
 /** Tiles that stay in memory. */
 const mostTiles = 12;
 
@@ -19,7 +22,7 @@ export class Maker {
   private road: Road;
 
   /** `load` gives the land of a tile. A tile that is not there is empty land. */
-  constructor(private path: Path, stages: readonly Stage[], private load: (x: number, y: number) => Promise<Land>) {
+  constructor(private path: Path, stages: readonly Stage[], private marks: readonly Landmark[], private load: (x: number, y: number) => Promise<Land>) {
     this.near = new Near(path);
     this.road = new Road(path, stages, (box) => this.keysIn(box).map((key) => this.lands.get(key) ?? nothing));
   }
@@ -29,9 +32,13 @@ export class Maker {
     const box: Box = [column * size, row * size, (column + 1) * size, (row + 1) * size];
     const samples = this.near.within(box, 100);
     const parts = [...new Set(samples.map((i) => Math.floor(i / pieceLength)))];
-    await Promise.all([this.ready(box), ...parts.map((p) => this.ready(this.road.boxOf(p * pieceLength, (p + 1) * pieceLength, around)))]);
-    const land = this.lands.get(this.keysIn([box[0] + 1, box[1] + 1, box[2] - 1, box[3] - 1])[0]!) ?? nothing;
-    return createSquare(land, this.path, this.near, column, row, parts.flatMap((p) => this.road.crossingsIn(p)));
+    const wide: Box = [box[0] - townsWithin, box[1] - townsWithin, box[2] + townsWithin, box[3] + townsWithin];
+    await Promise.all([this.ready(wide), ...parts.map((p) => this.ready(this.road.boxOf(p * pieceLength, (p + 1) * pieceLength, around)))]);
+    const own = this.keysIn([box[0] + 1, box[1] + 1, box[2] - 1, box[3] - 1])[0]!;
+    const land = this.lands.get(own) ?? nothing;
+    const isSame = (a: Town, b: Town) => a.name === b.name && Math.hypot(a.x - b.x, a.z - b.z) < 50;
+    const towns = this.keysIn(wide).filter((key) => key !== own).flatMap((key) => this.lands.get(key)?.towns ?? []).filter((town, i, all) => !land.towns.some((t) => isSame(t, town)) && all.findIndex((t) => isSame(t, town)) === i);
+    return createSquare(land, this.path, this.near, column, row, { bridges: parts.flatMap((p) => this.road.crossingsIn(p)), towns, marks: this.marks });
   }
 
   async piece(number: number): Promise<RoadPiece> {

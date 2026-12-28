@@ -7,11 +7,12 @@ import { pieceLength, type RoadPiece } from '../road';
 import type { Season } from '../../yard/outside';
 import { natureOf } from '../../yard/outside';
 import type { Sign, Stage } from '../signs';
+import type { Landmark } from '../town';
 import type { Answer, Order } from '../worker';
 import { type Corner, Crowd, follow, Glow, Ground } from './batches';
 import { Board } from './board';
 import type { Materials } from './materials';
-import { createShape, type Shape } from './shapes';
+import { createShape } from './shapes';
 
 /** How far one sees, in metres: on a large screen, on a phone and on a slow device. The fog hides everything beyond. */
 export const sight = { large: 620, small: 460, slow: 380 };
@@ -44,7 +45,7 @@ export class Scenery {
   private failed = new Map<string, number>();
   private land: Ground;
   private road: Ground;
-  private crowds: { thing: Thing; isNear: boolean | null; crowd: Crowd }[];
+  private crowds: { things: readonly Thing[]; isNear: boolean | null; crowd: Crowd }[];
   private glow: Glow;
   private boards = new Map<string, Board>();
   private todo: (() => void)[] = [];
@@ -52,20 +53,26 @@ export class Scenery {
   private size: number;
   private lamps = 0;
 
-  constructor(private path: Path, stages: Stage[], map: string, private materials: Materials, season: Season | undefined, public reach: number, private lampColour: Color) {
+  constructor(private path: Path, stages: Stage[], marks: Landmark[], map: string, private materials: Materials, season: Season | undefined, public reach: number, private lampColour: Color) {
     this.size = squareSize(path.frame);
-    this.tell({ do: 'begin', map, path, stages });
+    this.tell({ do: 'begin', map, path, stages, marks });
     this.worker.onmessage = ({ data }: MessageEvent<Answer>) => this.take(data);
 
     this.land = new Ground(materials.land, season);
     this.land.mesh.renderOrder = -10;
     this.road = new Ground(materials.road, season);
     const { isBare } = natureOf(season);
-    const crowd = (thing: Thing, isNear: boolean | null, shape: Exclude<Shape, 'pool'> = thing, seed = 0) =>
-      ({ thing, isNear, crowd: new Crowd(createShape(shape, isNear !== false, isBare), shape === 'house' || shape === 'block' ? materials.walls : materials.things, coloursFor(shape === 'flatRoof' ? 'hall' : shape, season), seed) });
+    const crowd = (thing: Thing, isNear: boolean | null = null) => {
+      const walls = thing === 'shop' ? materials.shops : thing === 'house' || thing === 'block' ? materials.walls : materials.things;
+      return { things: [thing], isNear, crowd: new Crowd(createShape(thing, isNear !== false, isBare), walls, coloursFor(thing, season)) };
+    };
+    const over = (things: Thing[], shape: 'roof' | 'flatRoof', high: (depth: number) => number) =>
+      ({ things, isNear: null, crowd: new Crowd(createShape(shape, true, false), materials.things, coloursFor(shape === 'roof' ? 'roof' : 'hall', season), 1, high) });
     this.crowds = [
-      crowd('fir', true), crowd('fir', false), crowd('leafy', true), crowd('leafy', false), crowd('bush', null), crowd('house', null), crowd('house', null, 'roof', 1), crowd('block', null), crowd('block', null, 'flatRoof', 1),
-      crowd('hall', null), crowd('church', null), crowd('post', null), crowd('lamp', null), { thing: 'lamp', isNear: null, crowd: new Crowd(createShape('pool', true, false), materials.pool, ['#ffffff']) },
+      crowd('fir', true), crowd('fir', false), crowd('leafy', true), crowd('leafy', false),
+      ...(['bush', 'house', 'shop', 'block', 'church', 'column', 'hall', 'chimney', 'silo', 'crane', 'containers', 'winding', 'post', 'lamp'] as const).map((thing) => crowd(thing)),
+      over(['house', 'shop'], 'roof', (depth) => depth * 0.46), over(['block'], 'flatRoof', () => 1),
+      { things: ['lamp'], isNear: null, crowd: new Crowd(createShape('pool', true, false), materials.pool, ['#ffffff']) },
     ];
     this.glow = new Glow(materials.halo);
     this.group.add(this.land.mesh, this.road.mesh, this.glow.mesh, ...this.crowds.map((c) => c.crowd.mesh));
@@ -176,9 +183,9 @@ export class Scenery {
         this.land.fill([{ ...base, mesh: plain }, ...squares.map((s) => s.piece)], base);
         this.materials.countFrom(base);
       },
-      ...this.crowds.map(({ thing, isNear, crowd }) => () => {
-        const from = thing === 'post' || thing === 'lamp' ? roads.map(([, piece]) => piece) : squares.filter((s) => isNear === null || s.isNear === isNear).map((s) => s.piece);
-        crowd.fill(from.flatMap((piece) => { const list = piece.things[thing]; return list ? { x: piece.x, z: piece.z, list } : []; }), base);
+      ...this.crowds.map(({ things, isNear, crowd }) => () => {
+        const from = things[0] === 'post' || things[0] === 'lamp' ? roads.map(([, piece]) => piece) : squares.filter((s) => isNear === null || s.isNear === isNear).map((s) => s.piece);
+        crowd.fill(from.flatMap((piece) => things.flatMap((thing) => { const list = piece.things[thing]; return list ? { x: piece.x, z: piece.z, list } : []; })), base);
       }),
       () => this.light(roads.map(([, piece]) => piece), base),
       () => this.putBoards(roads.map(([, piece]) => piece)),

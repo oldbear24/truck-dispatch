@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, InstancedMesh, type Material, Matrix4, Mesh, Points } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, type Material, Matrix4, Mesh, Points } from 'three';
 import { chance } from '../path';
 import { each, type Mesh as Shape, tones } from '../pieces';
 import { colourOf } from '../looks';
@@ -88,7 +88,8 @@ export class Crowd {
   mesh: InstancedMesh;
   private readonly colours: Color[];
 
-  constructor(shape: BufferGeometry, material: Material, colours: readonly string[], private seed = 0) {
+  /** `seed` chooses other colours for the same places. A roof lies on top of its walls and has its own height. */
+  constructor(shape: BufferGeometry, material: Material, colours: readonly string[], private seed = 0, private roof: ((depth: number) => number) | null = null) {
     this.mesh = this.create(shape, material, 64);
     this.colours = colours.map((c) => new Color(c));
   }
@@ -98,6 +99,8 @@ export class Crowd {
     mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     mesh.setColorAt(0, colour);
     mesh.instanceColor!.setUsage(DynamicDrawUsage);
+    // The light in the windows of a house stays the same, wherever the numbers are counted from.
+    if (shape.getAttribute('along')) shape.setAttribute('shade', new InstancedBufferAttribute(new Float32Array(room), 1).setUsage(DynamicDrawUsage));
     mesh.frustumCulled = false;
     mesh.count = 0;
     return mesh;
@@ -114,13 +117,16 @@ export class Crowd {
       old.removeFromParent();
       old.dispose();
     }
+    const shades = this.mesh.geometry.getAttribute('shade') as InstancedBufferAttribute | undefined;
     let next = 0;
     for (const { x, z, list } of pieces) {
       for (let i = 0; i < list.length; i += each) {
         const [px, py, pz, turn, wide, high, deep, shade] = [list[i]!, list[i + 1]!, list[i + 2]!, list[i + 3]!, list[i + 4]!, list[i + 5]!, list[i + 6]!, list[i + 7]!];
         const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
-        matrix.set(cos * wide, 0, sin * deep, px + x - base.x, 0, high, 0, py, -sin * wide, 0, cos * deep, pz + z - base.z, 0, 0, 0, 1);
+        const [tall, foot] = this.roof ? [this.roof(deep), py + high] : [high, py];
+        matrix.set(cos * wide, 0, sin * deep, px + x - base.x, 0, tall, 0, foot, -sin * wide, 0, cos * deep, pz + z - base.z, 0, 0, 0, 1);
         this.mesh.setMatrixAt(next, matrix);
+        shades?.setX(next, shade);
         // Things of the same colour still differ a little.
         colour.copy(this.colours[Math.floor(chance(shade * 9973, this.seed) * this.colours.length)]!).multiplyScalar(0.88 + 0.24 * ((shade * 7) % 1));
         this.mesh.setColorAt(next++, colour);
@@ -128,7 +134,7 @@ export class Crowd {
     }
     this.mesh.count = next;
     this.mesh.visible = next > 0;
-    for (const [attribute, size] of [[this.mesh.instanceMatrix, 16], [this.mesh.instanceColor!, 3]] as const) {
+    for (const [attribute, size] of [[this.mesh.instanceMatrix, 16], [this.mesh.instanceColor!, 3], ...(shades ? [[shades, 1] as const] : [])] as const) {
       attribute.clearUpdateRanges();
       attribute.addUpdateRange(0, next * size);
       attribute.needsUpdate = true;

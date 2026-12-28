@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { City, Driver, RoutePoint } from '../api';
+import type { Driver, RoutePoint } from '../api';
 import type { Vehicle } from '../garage/catalogue/vehicles';
 import { VehiclePicture } from '../garage/view/VehiclePicture';
 import { useSize } from '../hooks/useSize';
@@ -8,6 +8,7 @@ import { recallLevel } from '../yard/device';
 import type { Outside } from '../yard/outside';
 import type { View } from './camera';
 import type { RideScene, Status } from './scene/RideScene';
+import type { GameCity } from './signs';
 import './ride.css';
 
 interface Props {
@@ -23,8 +24,8 @@ interface Props {
   driver?: Pick<Driver, 'face' | 'age'> | null;
   /** Such as Božena or "Truck 3". */
   name: string;
-  /** All cities of the game. The signs name those that the road comes by. */
-  cities: readonly Pick<City, 'name' | 'lon' | 'lat'>[];
+  /** All cities of the game. The signs name those that the road comes by, and harbours stand at their ports. */
+  cities: readonly GameCity[];
   /** The address of the map. */
   map?: string;
   /** The time of the year and the weather, as for the yard. */
