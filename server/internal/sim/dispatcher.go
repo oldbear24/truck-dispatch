@@ -1,0 +1,78 @@
+package sim
+
+import "time"
+
+const (
+	// NextLoads is how many loads a vehicle can have besides the one that it is
+	// on. The second one is for a night or a day without the player. Whoever
+	// always uses it earns less, because loads that are booked long before often
+	// arrive late.
+	NextLoads = 2
+
+	// CancelFee is what the customer wants when a company gives a next load back.
+	// A next load opens the market of the city where it ends. Without the fee, a
+	// player could look into every market for nothing: book, look and cancel. The
+	// simulation in the tests shows that this would pay.
+	CancelFee = 50 * Euro
+)
+
+// What a dispatcher costs. A part of it depends on the work, because a wage
+// alone would hardly matter in a company with ten trucks. The simulation in the
+// tests shows that a player who thinks earns more with any rules.
+const (
+	DispatcherWage     = 400 * Euro
+	DispatcherWageDays = 7         // game days from one wage to the next
+	DispatcherPerLoad  = 50 * Euro // for each load that the dispatcher booked, on arrival
+
+	// DispatcherWaits is how long a dispatcher works without seeing the player, in
+	// real time. Otherwise the trucks of everybody who ever played would take the
+	// loads away from those who still do.
+	DispatcherWaits = 7 * 24 * time.Hour
+
+	// HandsOff is how long the dispatcher leaves a truck alone after the player has
+	// cancelled a load of it, in game time.
+	HandsOff = 4 * time.Hour
+)
+
+// DispatchRules are what a player tells the dispatcher.
+type DispatchRules struct {
+	MinPerKm   Money `json:"minPerKm"`   // that a customer pays, for all km of the trip
+	MaxEmptyKm int64 `json:"maxEmptyKm"` // to a load in another city
+}
+
+// UsualRules are those of a new dispatcher.
+var UsualRules = DispatchRules{MinPerKm: 110, MaxEmptyKm: 100}
+
+// The highest rules that make any sense.
+const (
+	HighestMinPerKm   Money = 300
+	HighestMaxEmptyKm int64 = 500
+)
+
+// Candidate is a trip with a load that the dispatcher could book, worked out as
+// if a player had asked for it.
+type Candidate struct {
+	Income Money // after the penalty for a late delivery
+	Costs  Money
+	Meters int64 // of all roads
+	Empty  int64 // meters to the load, or 0 if it waits in the same city
+}
+
+func (c Candidate) perKm() float64 { return float64(c.Income) / float64(c.Meters) * 1000 }
+
+func (r DispatchRules) allows(c Candidate) bool {
+	return c.Empty <= r.MaxEmptyKm*1000 && c.perKm() >= float64(r.MinPerKm) && c.Income > c.Costs
+}
+
+// Choose returns the index of the trip that a dispatcher books, or -1 if none
+// fits the rules. It is the one with the best pay per km. Where the truck ends
+// up is something that only a player thinks about.
+func (r DispatchRules) Choose(list []Candidate) int {
+	best := -1
+	for i, c := range list {
+		if r.allows(c) && (best < 0 || c.perKm() > list[best].perKm()) {
+			best = i
+		}
+	}
+	return best
+}

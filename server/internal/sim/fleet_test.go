@@ -18,20 +18,51 @@ type player struct {
 	name    string
 	visits  []float64 // hours of the real day
 	evening sim.Money // what the van brings in a real day, on average
+	habits
+}
+
+// habits are what somebody does with the plan of the trucks. The zero value is a
+// player as in version 0.8.0, who always takes the best pay per km and books one
+// next load from the city where the truck arrives.
+type habits struct {
+	points    strategy // nil takes the best pay per km
+	ahead     int      // next loads for each truck, 0 for one
+	reach     int64    // meters that a truck may drive empty to a load in another city
+	readsPlan bool     // looks at all kilometres and at the penalty, and not only at the offer
+	isPatient bool     // books only what a truck needs until the next visit
+	peeks     int      // books, looks at the market there and cancels, until so many loads are known
+	fee       sim.Money
+	rules     *sim.DispatchRules // a dispatcher decides by them
+}
+
+// wise is a player who thinks and knows what the board can do.
+var wise = habits{points: lookingAhead, ahead: sim.NextLoads, reach: 300_000, readsPlan: true, isPatient: true}
+
+func (p player) with(h habits) player {
+	p.habits = h
+	return p
 }
 
 var (
 	// An evening of 3 hours with the van brings about 250 EUR, see
 	// TestVanIsWorthItAndTheTruckEarnsMore. The average player has time for it
 	// every second day.
-	average = player{"average", []float64{7, 12.5, 17, 20, 22.5}, 125 * sim.Euro}
-	seldom  = player{"seldom", []float64{8, 21}, 0}
-	always  = player{"always", hourly(), 125 * sim.Euro}
+	average = player{name: "average", visits: []float64{7, 12.5, 17, 20, 22.5}, evening: 125 * sim.Euro}
+	seldom  = player{name: "seldom", visits: []float64{8, 21}}
+	always  = player{name: "always", visits: every(30 * time.Minute), evening: 125 * sim.Euro}
 )
 
-func hourly() (list []float64) {
-	for h := range 48 {
-		list = append(list, float64(h)/2)
+// after returns the hour of the visit after the i-th one, which can be tomorrow.
+func (p player) after(i int) float64 {
+	if i+1 < len(p.visits) {
+		return p.visits[i+1]
+	}
+	return 24 + p.visits[0]
+}
+
+func every(d time.Duration) (list []float64) {
+	for at := time.Duration(0); at < 24*time.Hour; at += d {
+		list = append(list, at.Hours())
 	}
 	return list
 }
@@ -43,47 +74,73 @@ type asset struct {
 	deposit  sim.Money
 	since    time.Duration
 	due      time.Duration // of the next payment
-	city     int
-	at       string
-	free     time.Duration // when it arrived, or will
-	hours    sim.DriverHours
-	next     *offer
-	income   sim.Money // of the trip that it is on, less its costs
-	onTrip   bool
+	stands   spot          // where it is, or was before its trips
+	trips    []journey     // the one that it is on, and then its next loads
 	meters   int64
-	tripKm   int64
 	isLeased bool
+}
+
+// spot is where and when a truck can start its next trip.
+type spot struct {
+	city  int
+	at    string        // the place
+	free  time.Duration // since when, or from when on
+	hours sim.DriverHours
+}
+
+// journey is a trip with a load that has been worked out.
+type journey struct {
+	ends spot
+	sim.Candidate
+}
+
+// last is where the truck will be after everything that it has to do.
+func (a *asset) last() spot {
+	if len(a.trips) == 0 {
+		return a.stands
+	}
+	return a.trips[len(a.trips)-1].ends
 }
 
 type firm struct {
 	*market
-	points strategy // nil takes the best pay per km
+	habits
 	seen   notes
 	cash   sim.Money
 	trucks []*asset
 	bought []time.Duration // when the second truck came, the third and so on
 	lowest sim.Money
+	wage   time.Duration // when the dispatcher gets the next one
 }
 
 var gameMonday = time.Date(2027, 1, 4, 0, 0, 0, 0, time.UTC)
 
 func (f *firm) add(home int, m sim.Model) *asset {
-	a := &asset{model: m, since: f.now, city: home, at: startOf(f.cities[home]), free: f.now, hours: sim.DriverHours{ExtensionsLeft: sim.EURules.WeeklyExtensions}}
+	a := &asset{model: m, since: f.now, stands: spot{home, startOf(f.cities[home]), f.now, sim.DriverHours{ExtensionsLeft: sim.EURules.WeeklyExtensions}}}
 	f.trucks = append(f.trucks, a)
 	return a
 }
 
-// drive sends a truck to a load, from where it stands since some moment.
-func (f *firm) drive(a *asset, o offer, departs time.Duration) {
-	legs, meters := []sim.Leg{o.road.work}, o.road.meters
-	if o.at != a.at {
-		short := between[[2]string{a.at, o.at}]
-		legs, meters = []sim.Leg{short.work, o.road.work}, meters+short.meters
+// work plans a trip with a load, from where a truck is then.
+func (f *firm) work(m sim.Model, from spot, o offer) journey {
+	departs := max(from.free, f.now)
+	c := sim.Candidate{Meters: o.road.meters}
+	legs := []sim.Leg{o.road.work}
+	if o.at != from.at {
+		way := between[[2]string{from.at, o.at}]
+		legs, c.Meters = []sim.Leg{{Drive: way.work.Drive}, o.road.work}, c.Meters+way.meters
+		if way.work.Load > 0 { // not within the city
+			c.Empty = way.meters
+		}
 	}
-	segments, after := sim.PlanTrip(sim.EURules, a.hours.AfterIdle(sim.EURules, gameMonday.Add(a.free), gameMonday.Add(departs)), legs...)
+	segments, after := sim.PlanTrip(sim.EURules, from.hours.AfterIdle(sim.EURules, gameMonday.Add(from.free), gameMonday.Add(departs)), legs...)
 	arrives := departs + segments[len(segments)-1].End
-	a.income = sim.Payment(o.Reward, arrives-o.deadline) - sim.Crew{Model: a.model, Driver: sim.Usual}.CostOf(sim.StandardRates, meters, segments).Total()
-	a.city, a.at, a.hours, a.free, a.onTrip, a.tripKm = o.to, o.end, after, arrives, true, meters
+	c.Income = sim.Payment(o.Reward, arrives-o.deadline)
+	c.Costs = sim.Crew{Model: m, Driver: sim.Usual}.CostOf(sim.StandardRates, c.Meters, segments).Total()
+	if f.rules != nil {
+		c.Costs += sim.DispatcherPerLoad
+	}
+	return journey{spot{o.to, o.end, arrives, after}, c}
 }
 
 // until lets everything happen that the player does not see.
@@ -92,54 +149,126 @@ func (f *firm) until(t time.Duration) {
 		f.now += time.Hour
 	}
 	for _, a := range f.trucks {
-		for a.onTrip && a.free <= t {
-			f.cash += a.income
-			a.meters, a.onTrip = a.meters+a.tripKm, false
-			if a.next != nil {
-				o := *a.next
-				a.next = nil
-				f.drive(a, o, a.free)
-			}
+		for len(a.trips) > 0 && a.trips[0].ends.free <= t {
+			done := a.trips[0]
+			f.cash += done.Income - done.Costs
+			a.stands, a.meters, a.trips = done.ends, a.meters+done.Meters, a.trips[1:]
 		}
 		for a.isLeased && a.due <= t {
 			f.cash -= a.model.Terms.Payment
 			a.due += time.Duration(a.model.Terms.Days) * 24 * time.Hour
 		}
 	}
+	for f.rules != nil && f.wage <= t {
+		f.cash -= sim.DispatcherWage
+		f.wage += sim.DispatcherWageDays * 24 * time.Hour
+	}
 	f.lowest = min(f.lowest, f.cash)
 }
 
-func (f *firm) best(city int) (offer, bool) {
-	open := f.look(city)
-	if len(open) == 0 {
-		return offer{}, false
+// inSight are the cities whose markets the company can see: where its trucks
+// stand or go to. A next load counts, too, or nobody could book one after it.
+func (f *firm) inSight() (cities []int) {
+	add := func(city int) {
+		if !slices.Contains(cities, city) {
+			cities = append(cities, city)
+		}
 	}
+	for _, a := range f.trucks {
+		if len(a.trips) == 0 {
+			add(a.stands.city)
+		}
+		for _, j := range a.trips {
+			add(j.ends.city)
+		}
+	}
+	return cities
+}
+
+// option is a load that a truck could take.
+type option struct {
+	from, index int // city, and place in its market
+	journey
+	points float64
+}
+
+// options lists what a truck can do from a spot, with the points for it.
+func (f *firm) options(m sim.Model, from spot, cities []int) (list []option) {
 	points := f.points
 	if points == nil {
 		points = bestPay
-	} else {
-		f.seen.add(city, open)
 	}
-	best, most := 0, math.Inf(-1)
-	for i, o := range open {
-		if p := points(o, f.seen); p > most {
-			best, most = i, p
+	for _, city := range cities {
+		open := f.look(city)
+		if f.points != nil {
+			f.seen.add(city, open)
+		}
+		for i, o := range open {
+			j := journey{}
+			if f.readsPlan {
+				if j = f.work(m, from, o); j.Empty > f.reach {
+					continue
+				}
+				o.perKm = float64(j.Income) / float64(j.Meters) * 1000
+			}
+			list = append(list, option{city, i, j, points(o, f.seen)})
 		}
 	}
-	return f.take(city, best), true
+	return list
 }
 
-func (f *firm) visit() {
-	for _, a := range f.trucks {
-		if !a.onTrip && a.free <= f.now {
-			if o, ok := f.best(a.city); ok {
-				f.drive(a, o, f.now)
+// best books the best load for a truck, if there is one.
+func (f *firm) best(a *asset) bool {
+	from := a.last()
+	cities := []int{from.city}
+	if f.reach > 0 {
+		cities = f.inSight()
+	}
+	list := f.options(a.model, from, cities)
+	if f.peeks > 1 {
+		list = f.peek(a.model, list)
+	}
+	best := -1
+	if f.rules != nil {
+		trips := make([]sim.Candidate, len(list))
+		for i, o := range list {
+			trips[i] = o.Candidate
+		}
+		best = f.rules.Choose(trips)
+	} else {
+		for i, o := range list {
+			if best < 0 || o.points > list[best].points {
+				best = i
 			}
 		}
-		if a.onTrip && a.next == nil {
-			if o, ok := f.best(a.city); ok {
-				a.next = &o
-			}
+	}
+	if best < 0 {
+		return false
+	}
+	a.trips = append(a.trips, f.work(a.model, from, f.take(list[best].from, list[best].index)))
+	return true
+}
+
+// peek looks at the markets where the best loads end, and pays for each booking
+// that it cancels afterwards. It gives new points by the best pair of loads.
+func (f *firm) peek(m sim.Model, list []option) []option {
+	slices.SortStableFunc(list, func(x, y option) int { return cmp.Compare(y.points, x.points) })
+	list = list[:min(len(list), f.peeks)]
+	f.cash -= f.fee * sim.Money(max(len(list)-1, 0))
+	for i, o := range list {
+		best := math.Inf(-1)
+		for _, then := range f.options(m, o.ends, []int{o.ends.city}) {
+			best = max(best, 1000*float64(o.Income+then.Income)/float64(o.Meters+then.Meters)+f.seen.usual(then.ends.city))
+		}
+		list[i].points = best
+	}
+	return list
+}
+
+// visit gives work to all trucks. The player knows when the next visit will be.
+func (f *firm) visit(next time.Duration) {
+	for _, a := range f.trucks {
+		for len(a.trips) < 1+max(f.ahead, 1) && !(f.isPatient && len(a.trips) > 0 && a.last().free > next) && f.best(a) {
 		}
 	}
 }
@@ -179,20 +308,20 @@ const untilThen = 0
 func live(m *market, home int, p player, days int, wishes ...wish) *firm {
 	saves := days == untilThen
 	const day = 24 * sim.DefaultSpeed * float64(time.Hour)
-	f := &firm{market: m, cash: sim.StartCapital, lowest: sim.StartCapital}
+	f := &firm{market: m, habits: p.habits, seen: make(notes, len(m.cities)), cash: sim.StartCapital, lowest: sim.StartCapital}
 	f.add(home, sim.ModelByID("bozena"))
 	if saves {
 		days = 90
 	}
 	for d := range days {
-		for _, h := range p.visits {
+		for i, h := range p.visits {
 			f.until(time.Duration((float64(d) + h/24) * day))
-			f.visit()
+			f.visit(time.Duration((float64(d) + p.after(i)/24) * day))
 			for len(wishes) > 0 && f.cash >= wishes[0].costs()+sim.AdvertPrice {
 				w := wishes[0]
 				f.cash -= w.costs() + sim.AdvertPrice
 				a := f.add(home, sim.ModelByID(w.model))
-				a.free += sim.TrainRide(100_000) // the driver
+				a.stands.free += sim.TrainRide(100_000) // the driver
 				if w.isLeased {
 					a.isLeased, a.deposit, a.due = true, a.model.Terms.Deposit, f.now+time.Duration(a.model.Terms.Days)*24*time.Hour
 				} else {
@@ -306,12 +435,12 @@ func TestGrowthToTenTrucks(t *testing.T) {
 	for _, tc := range []struct {
 		player
 		wish
-	}{{seldom, leased}, {average, leased}, {always, leased}, {average, bought}} {
+	}{{seldom, leased}, {average, leased}, {always, leased}, {average, bought}, {seldom.with(wise), leased}, {average.with(wise), leased}} {
 		firms := inFirms(tc.player, untilThen, slices.Repeat([]wish{tc.wish}, trucks-1)...)
 		day := func(n int) float64 { d, _ := middle(firms, realDays(n-2)); return d }
 		lowest := slices.MinFunc(firms, func(a, b *firm) int { return cmp.Compare(a.lowest, b.lowest) }).lowest / sim.Euro
-		t.Logf("%-8s player, %s, leased %-5v: 3 trucks after %4.1f real days, 5 after %4.1f, 7 after %4.1f and %d after %4.1f. The lowest balance was %d EUR",
-			tc.name, tc.model, tc.isLeased, day(3), day(5), day(7), trucks, day(trucks), lowest)
+		t.Logf("%-8s player, wise %-5v, %s, leased %-5v: 3 trucks after %4.1f real days, 5 after %4.1f, 7 after %4.1f and %d after %4.1f. The lowest balance was %d EUR",
+			tc.name, tc.points != nil, tc.model, tc.isLeased, day(3), day(5), day(7), trucks, day(trucks), lowest)
 		if math.IsInf(day(trucks), 1) {
 			t.Errorf("%s: most companies never get %d trucks", tc.name, trucks)
 		}

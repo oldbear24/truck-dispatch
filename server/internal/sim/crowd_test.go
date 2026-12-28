@@ -47,7 +47,7 @@ func (c crowd) share(seed uint64) living {
 	starts := rng.Perm(len(m.cities))
 	firms, looks := make([]*firm, c.companies), []look{}
 	for i := range firms {
-		f := &firm{market: m, points: c.points, seen: make(notes, len(m.cities)), cash: sim.StartCapital, lowest: sim.StartCapital}
+		f := &firm{market: m, habits: habits{points: c.points}, seen: make(notes, len(m.cities)), cash: sim.StartCapital, lowest: sim.StartCapital}
 		trucks := 1
 		if i%4 == 1 {
 			trucks = 3
@@ -66,7 +66,7 @@ func (c crowd) share(seed uint64) living {
 	slices.SortStableFunc(looks, func(a, b look) int { return cmp.Compare(a.at, b.at) })
 	for _, l := range looks {
 		l.by.until(l.at)
-		l.by.visit()
+		l.by.visit(l.at)
 	}
 	all := living{lowest: math.MaxInt64}
 	for _, f := range firms {
