@@ -167,7 +167,7 @@ func TestVanIsWorthItAndTheTruckEarnsMore(t *testing.T) {
 				for day := range days {
 					e := openErrands(c.ID, day)
 					e.tick()
-					one, _ := e.drive(startOf(city{c.City, sim.Character{Flavour: c.Flavour}, nil}), time.Duration(float64(real)*speed))
+					one, _ := e.drive(startOf(city{City: c.City, Character: sim.Character{Flavour: c.Flavour}}), time.Duration(float64(real)*speed))
 					mu.Lock()
 					sum.add(one)
 					worst = min(worst, one.profit)

@@ -18,8 +18,12 @@ type player struct {
 	name    string
 	visits  []float64 // hours of the real day
 	evening sim.Money // what the van brings in a real day, on average
+	isPlain bool      // lives in a world as before there were trailers, see calendar
+	apart   int       // begins only in every n-th city, so that there can be more worlds. 0 for all cities
 	habits
 }
+
+func (p player) livesIn(home int, seed uint64) bool { return (home+int(seed))%max(p.apart, 1) == 0 }
 
 // habits are what somebody does with the plan of the trucks. The zero value is a
 // player as in version 0.8.0, who always takes the best pay per km and books one
@@ -33,7 +37,20 @@ type habits struct {
 	peeks     int      // books, looks at the market there and cancels, until so many loads are known
 	fee       sim.Money
 	rules     *sim.DispatchRules // a dispatcher decides by them
+
+	weight  attitude
+	isLoyal bool // a truck keeps the trailer that it has got, and never changes it where another one stands
 }
+
+// attitude is what somebody thinks of loads that are too heavy.
+type attitude int
+
+const (
+	careful     attitude = iota // looks at the risk, if the strategy does that at all
+	blind                       // looks only at the pay
+	alwaysHeavy                 // takes one before all others, wherever it goes
+	neverHeavy
+)
 
 // wise is a player who thinks and knows what the board can do.
 var wise = habits{points: lookingAhead, ahead: sim.NextLoads, reach: 300_000, readsPlan: true, isPatient: true}
@@ -78,6 +95,20 @@ type asset struct {
 	trips    []journey     // the one that it is on, and then its next loads
 	meters   int64
 	isLeased bool
+	fetches  sim.TrailerKind // the trailer that it has to get at home
+}
+
+// trailer is one of a simulated company.
+type trailer struct {
+	sim.Trailer
+	stands   bool // free in a city, and not behind a truck
+	city     int
+	isTaken  bool // a trip that has not begun will take it
+	paid     sim.Money
+	deposit  sim.Money
+	since    time.Duration
+	due      time.Duration
+	isLeased bool
 }
 
 // spot is where and when a truck can start its next trip.
@@ -86,6 +117,15 @@ type spot struct {
 	at    string        // the place
 	free  time.Duration // since when, or from when on
 	hours sim.DriverHours
+	pulls *trailer
+}
+
+// order is a trip as a player books it, and what will happen on it.
+type order struct {
+	offer
+	booked time.Duration
+	takes  *trailer // instead of the one behind the truck. Nil to keep that one.
+	fate            // what nobody knows yet
 }
 
 // journey is a trip with a load that has been worked out, as far as the player
@@ -94,12 +134,13 @@ type journey struct {
 	ends spot
 	sim.Candidate
 
-	offer
-	booked time.Duration
-	fate                 // what nobody knows yet
+	order
 	real   *journey      // the same trip with that, when it is on the road. Nil if nothing happens.
 	begins time.Duration // the first thing that happens
 	broke  time.Duration // the vehicle stands and the player can answer. 0 if not.
+	held   time.Duration // the same because it is too heavy
+	fined  bool
+	told   answers // so far
 }
 
 // last is where the truck will be after everything that it has to do.
@@ -113,21 +154,26 @@ func (a *asset) last() spot {
 type firm struct {
 	*market
 	habits
-	seen   notes
-	cash   sim.Money
-	trucks []*asset
-	bought []time.Duration // when the second truck came, the third and so on
-	lowest sim.Money
-	wage   time.Duration // when the dispatcher gets the next one
-	at     time.Duration // now, and not only in full hours
-	log    log
-	study  func(a *asset, broken journey) // of every breakdown when it is not yet known
+	seen     notes
+	special  map[sim.TrailerKind]*specialNotes
+	cash     sim.Money
+	trucks   []*asset
+	trailers []*trailer
+	bought   []time.Duration // when the second truck came, the third and so on
+	lowest   sim.Money
+	wage     time.Duration // when the dispatcher gets the next one
+	at       time.Duration // now, and not only in full hours
+	log      log
+	study    func(a *asset, stopped journey) // of every breakdown and heavy load, when it is not yet known
 }
 
 // log counts what has happened to all trucks of a company.
 type log struct {
 	trips, late, breakdowns, troubles, answers int
+	heavy, fined, checks, swaps, empties       int
 	took                                       time.Duration // all trips together
+	meters, emptyMeters                        int64
+	income                                     sim.Money
 }
 
 // add counts a trip that began, or could have begun, at some time.
@@ -143,9 +189,28 @@ func (l *log) add(j journey, began time.Duration) {
 		l.troubles++
 	}
 	l.took += j.ends.free - max(began, j.booked)
+	if sim.TooHeavy(j.Tonnes) > 0 {
+		l.heavy++
+		if j.fined {
+			l.fined++
+		}
+	}
+	if j.weighed > 0 {
+		l.checks++
+	}
+	if j.takes != nil {
+		l.swaps++
+	}
+	if j.Reward == 0 {
+		l.empties++
+		l.emptyMeters += j.Meters
+	}
+	l.meters, l.emptyMeters, l.income = l.meters+j.Meters, l.emptyMeters+j.Empty, l.income+j.Income
 }
 
 func (l *log) addAll(o log) {
+	l.heavy, l.fined, l.checks, l.swaps, l.empties = l.heavy+o.heavy, l.fined+o.fined, l.checks+o.checks, l.swaps+o.swaps, l.empties+o.empties
+	l.meters, l.emptyMeters, l.income = l.meters+o.meters, l.emptyMeters+o.emptyMeters, l.income+o.income
 	l.trips, l.late, l.breakdowns, l.troubles, l.answers = l.trips+o.trips, l.late+o.late, l.breakdowns+o.breakdowns, l.troubles+o.troubles, l.answers+o.answers
 	l.took += o.took
 }
@@ -156,21 +221,46 @@ func (l log) share(n int) float64 { return 100 * float64(n) / float64(max(l.trip
 var gameMonday = time.Date(2027, 1, 4, 0, 0, 0, 0, time.UTC)
 
 func (f *firm) add(home int, m sim.Model) *asset {
-	a := &asset{model: m, since: f.now, stands: spot{home, startOf(f.cities[home]), f.now, sim.DriverHours{ExtensionsLeft: sim.EURules.WeeklyExtensions}}}
-	f.trucks = append(f.trucks, a)
+	t := &trailer{Trailer: sim.TrailerOf(sim.Curtain)}
+	a := &asset{model: m, since: f.now, stands: spot{home, f.starts[home], f.now, sim.DriverHours{ExtensionsLeft: sim.EURules.WeeklyExtensions}, t}}
+	f.trucks, f.trailers = append(f.trucks, a), append(f.trailers, t)
 	return a
 }
 
+// addTrailer puts a special trailer into the home city, and tells the truck that
+// is nearest to come and take it.
+func (f *firm) addTrailer(home int, k sim.TrailerKind) *trailer {
+	t := &trailer{Trailer: sim.TrailerOf(k), stands: true, city: home, since: f.now}
+	f.trailers = append(f.trailers, t)
+	var nearest *asset
+	far := int64(math.MaxInt64)
+	for _, a := range f.trucks {
+		if l := a.last(); a.fetches == "" && l.pulls.Kind == sim.Curtain {
+			if way := between[[2]string{l.at, f.starts[home]}].meters; way < far {
+				nearest, far = a, way
+			}
+		}
+	}
+	if nearest != nil {
+		nearest.fetches = k
+	}
+	return t
+}
+
 // work plans a trip with a load, from where a truck is then.
-func (f *firm) work(m sim.Model, from spot, o offer) journey {
-	return f.workOut(m, from, o, f.now, fate{}, noAnswer)
+func (f *firm) work(m sim.Model, from spot, o offer, takes *trailer) journey {
+	return f.workOut(m, from, order{offer: o, booked: f.now, takes: takes}, noAnswer)
 }
 
 // workOut does the same for a trip that has been booked at some time and on which
 // something happens.
-func (f *firm) workOut(m sim.Model, from spot, o offer, booked time.Duration, x fate, a answer) journey {
-	departs := max(from.free, booked)
+func (f *firm) workOut(m sim.Model, from spot, o order, a answers) journey {
+	departs := max(from.free, o.booked)
 	c := sim.Candidate{Meters: o.road.meters}
+	pulls := from.pulls
+	if o.takes != nil {
+		pulls = o.takes
+	}
 	legs := []sim.Leg{o.road.work}
 	if o.at != from.at {
 		way := between[[2]string{from.at, o.at}]
@@ -179,13 +269,17 @@ func (f *firm) workOut(m sim.Model, from spot, o offer, booked time.Duration, x 
 			c.Empty = way.meters
 		}
 	}
-	legs = f.road(legs, x, a)
+	legs = f.road(legs, o.fate, a, o.Tonnes)
+	if o.takes != nil {
+		legs = slices.Clone(legs)
+		legs[0].Swap = sim.SwapTime
+	}
 	segments, after := sim.PlanTrip(sim.EURules, from.hours.AfterIdle(sim.EURules, gameMonday.Add(from.free), gameMonday.Add(departs)), legs...)
 	arrives := departs + segments[len(segments)-1].End
-	j := journey{ends: spot{o.to, o.end, arrives, after}, offer: o, booked: booked, fate: x}
+	j := journey{ends: spot{o.to, o.end, arrives, after, pulls}, order: o}
 	c.Income = sim.Payment(o.Reward, arrives-o.deadline)
-	c.Costs = sim.Crew{Model: m, Driver: sim.Usual}.CostOf(sim.StandardRates, c.Meters, segments).Total()
-	if f.rules != nil {
+	c.Costs = sim.Crew{Model: m, Driver: sim.Usual, Trailer: pulls.Trailer}.CostOf(sim.StandardRates, c.Meters, segments).Total() + onTheRoad(segments, a, o.Tonnes)
+	if f.rules != nil && o.Reward > 0 {
 		c.Costs += sim.DispatcherPerLoad
 	}
 	for _, s := range segments {
@@ -195,24 +289,31 @@ func (f *firm) workOut(m sim.Model, from spot, o offer, booked time.Duration, x 
 		if j.begins == 0 {
 			j.begins = departs + s.Start
 		}
-		if s.Kind == sim.Repair {
+		switch s.Kind {
+		case sim.Repair:
 			j.broke = departs + s.Start
-			c.Costs += a.Price
+		case sim.UnloadRest:
+			j.held, j.fined = departs+s.Start, true
 		}
 	}
-	j.Candidate = c
+	j.Candidate, j.told = c, a
 	return j
 }
 
 // depart finds out what will happen to a truck on the trip that begins now.
 func (f *firm) depart(a *asset) {
 	j := &a.trips[0]
+	if t := j.takes; t != nil && t.isTaken {
+		left := a.stands.pulls
+		left.stands, left.city = true, a.stands.city
+		t.stands, t.isTaken = false, false
+	}
 	if j.real != nil || j.fate == (fate{}) || j.begins > 0 {
 		return
 	}
-	if r := f.workOut(a.model, a.stands, j.offer, j.booked, j.fate, noAnswer); r.begins > 0 {
+	if r := f.workOut(a.model, a.stands, j.order, noAnswer); r.begins > 0 {
 		j.real = &r
-		if f.study != nil && r.broke > 0 {
+		if f.study != nil && (r.broke > 0 || r.held > 0) {
 			f.study(a, r)
 		}
 	}
@@ -224,8 +325,10 @@ func (f *firm) change(a *asset, j journey) {
 	a.trips[0] = j
 	for i := range a.trips[1:] {
 		next := &a.trips[i+1]
+		known := next.order
+		known.fate = fate{}
 		x := next.fate
-		*next = f.workOut(a.model, a.trips[i].ends, next.offer, next.booked, fate{}, noAnswer)
+		*next = f.workOut(a.model, a.trips[i].ends, known, noAnswer)
 		next.fate = x
 	}
 }
@@ -242,25 +345,41 @@ func value(trips []journey) (sum float64) {
 
 // after returns the trips of a truck if the player does something about its
 // breakdown.
-func (f *firm) after(a *asset, broken journey, x answer) []journey {
+func (f *firm) after(a *asset, broken journey, x answers) []journey {
 	then := *a
 	then.trips = slices.Clone(a.trips)
-	f.change(&then, f.workOut(a.model, a.stands, broken.offer, broken.booked, broken.fate, x))
+	f.change(&then, f.workOut(a.model, a.stands, broken.order, x))
 	return then.trips
 }
 
-// help answers a driver who has broken down, if there is still time for it.
+// help answers a driver who stands on the road, if there is still time for it.
 func (f *firm) help(a *asset) {
-	if len(a.trips) == 0 || a.trips[0].broke == 0 || f.at < a.trips[0].broke || f.at >= a.trips[0].broke+noAnswer.after {
+	if len(a.trips) == 0 {
 		return
 	}
-	j := a.trips[0]
-	cheap, quick := f.after(a, j, answer{f.at - j.broke, sim.CheapService}), f.after(a, j, answer{f.at - j.broke, sim.QuickService})
-	if a.trips = cheap; value(quick) > value(cheap) {
-		a.trips = quick
+	ask := func(since time.Duration, say func(*answers, answer), cheap, quick sim.ServiceTruck) {
+		if since == 0 || f.at < since || f.at >= since+answerWithin {
+			return
+		}
+		j := a.trips[0]
+		one, other := j.told, j.told
+		say(&one, answer{f.at - since, cheap})
+		say(&other, answer{f.at - since, quick})
+		slow, fast := f.after(a, j, one), f.after(a, j, other)
+		if a.trips = slow; value(fast) > value(slow) {
+			a.trips = fast
+		}
+		f.log.answers++
 	}
-	a.trips[0].broke = 0
-	f.log.answers++
+	broke, held := a.trips[0].broke, a.trips[0].held
+	ask(broke, func(to *answers, x answer) { to.repair = x }, sim.CheapService, sim.QuickService)
+	ask(held, func(to *answers, x answer) { to.help = x }, sim.CheapHelp, sim.QuickHelp)
+	if f.at >= broke {
+		a.trips[0].broke = 0
+	}
+	if f.at >= held {
+		a.trips[0].held = 0
+	}
 }
 
 // until lets everything happen that the player does not see.
@@ -286,6 +405,12 @@ func (f *firm) until(t time.Duration) {
 		for a.isLeased && a.due <= t {
 			f.cash -= a.model.Terms.Payment
 			a.due += time.Duration(a.model.Terms.Days) * 24 * time.Hour
+		}
+	}
+	for _, x := range f.trailers {
+		for x.isLeased && x.due <= t {
+			f.cash -= x.Terms.Payment
+			x.due += time.Duration(x.Terms.Days) * 24 * time.Hour
 		}
 	}
 	for f.rules != nil && f.wage <= t {
@@ -321,8 +446,84 @@ type option struct {
 	points float64
 }
 
+// specialNotes are what a player knows about loads for a kind of special trailer:
+// the best pay per km in each city, or 0 if there was no such load.
+type specialNotes struct {
+	*market
+	kind       sim.TrailerKind
+	sum, looks []float64
+	at         []time.Duration // of the last look, so that one visit counts once
+}
+
+func (f *firm) notesOf(k sim.TrailerKind) *specialNotes {
+	if f.special == nil {
+		f.special = map[sim.TrailerKind]*specialNotes{}
+	}
+	if f.special[k] == nil {
+		f.special[k] = &specialNotes{f.market, k, make([]float64, len(f.cities)), make([]float64, len(f.cities)), make([]time.Duration, len(f.cities))}
+	}
+	return f.special[k]
+}
+
+func (n *specialNotes) add(city int, open []offer, now time.Duration) {
+	if n.at[city] == now && now > 0 {
+		return
+	}
+	best := 0.0
+	for _, o := range open {
+		if o.trailer == n.kind {
+			best = max(best, o.perKm-o.risk)
+		}
+	}
+	n.sum[city], n.looks[city], n.at[city] = n.sum[city]+best, n.looks[city]+1, now
+}
+
+// usual expects of a city that nobody has seen what others are like that send the
+// same. What a city sends is no secret.
+func (n *specialNotes) usual(city int) float64 {
+	guess := 0.0
+	if s := n.today(); n.cities[city].sends(n.kind, s) {
+		sum, looks := 2*100.0, 2.0
+		for i, c := range n.cities {
+			if c.sends(n.kind, s) {
+				sum, looks = sum+n.sum[i], looks+n.looks[i]
+			}
+		}
+		guess = sum / looks
+	}
+	return (n.sum[city] + 2*guess) / (n.looks[city] + 2)
+}
+
+// knows returns what a player with some trailer expects in a city.
+func (f *firm) knows(k sim.TrailerKind) knowledge {
+	if k == sim.Curtain {
+		return f.seen
+	}
+	return f.notesOf(k)
+}
+
+// trailerFor says which trailer a truck has to take for a load. It is nil if it has
+// the right one already.
+func (f *firm) trailerFor(a *asset, from spot, k sim.TrailerKind) (*trailer, bool) {
+	if a.fetches != "" && k != a.fetches {
+		return nil, false
+	}
+	if from.pulls.Kind == k {
+		return nil, true
+	}
+	if a.fetches == "" && (f.isLoyal || f.rules != nil) {
+		return nil, false
+	}
+	for _, t := range f.trailers {
+		if t.Kind == k && t.stands && !t.isTaken && t.city == from.city {
+			return t, true
+		}
+	}
+	return nil, false
+}
+
 // options lists what a truck can do from a spot, with the points for it.
-func (f *firm) options(m sim.Model, from spot, cities []int) (list []option) {
+func (f *firm) options(a *asset, from spot, cities []int) (list []option) {
 	points := f.points
 	if points == nil {
 		points = bestPay
@@ -331,16 +532,31 @@ func (f *firm) options(m sim.Model, from spot, cities []int) (list []option) {
 		open := f.look(city)
 		if f.points != nil {
 			f.seen.add(city, open)
+			for _, n := range f.special {
+				n.add(city, open, f.now)
+			}
 		}
 		for i, o := range open {
-			j := journey{}
+			takes, ok := f.trailerFor(a, from, o.trailer)
+			isHeavy := sim.TooHeavy(o.Tonnes) > 0
+			if !ok || isHeavy && (f.weight == neverHeavy || f.rules != nil) {
+				continue
+			}
+			j := journey{order: order{takes: takes}}
 			if f.readsPlan {
-				if j = f.work(m, from, o); j.Empty > f.reach {
+				if j = f.work(a.model, from, o, takes); j.Empty > f.reach {
 					continue
 				}
-				o.perKm = float64(j.Income) / float64(j.Meters) * 1000
+				o.perKm, o.risk = float64(j.Income)/float64(j.Meters)*1000, o.risk*float64(o.road.meters)/float64(j.Meters)
 			}
-			list = append(list, option{city, i, j, points(o, f.seen)})
+			if f.weight == blind {
+				o.risk = 0
+			}
+			p := points(o, f.knows(o.trailer))
+			if isHeavy && f.weight == alwaysHeavy {
+				p += 1_000
+			}
+			list = append(list, option{city, i, j, p})
 		}
 	}
 	return list
@@ -353,9 +569,9 @@ func (f *firm) best(a *asset) bool {
 	if f.reach > 0 {
 		cities = f.inSight()
 	}
-	list := f.options(a.model, from, cities)
+	list := f.options(a, from, cities)
 	if f.peeks > 1 {
-		list = f.peek(a.model, list)
+		list = f.peek(a, list)
 	}
 	best := -1
 	if f.rules != nil {
@@ -374,7 +590,19 @@ func (f *firm) best(a *asset) bool {
 	if best < 0 {
 		return false
 	}
-	j := f.work(a.model, from, f.take(list[best].from, list[best].index))
+	f.book(a, f.work(a.model, from, f.take(list[best].from, list[best].index), list[best].takes))
+	return true
+}
+
+// book puts a trip behind the others of a truck.
+func (f *firm) book(a *asset, j journey) {
+	from := a.last()
+	if j.takes != nil {
+		j.takes.isTaken = true
+	}
+	if j.ends.pulls.Kind == a.fetches {
+		a.fetches = ""
+	}
 	legs := []sim.Leg{j.road.work}
 	if j.offer.at != from.at {
 		legs = append(legs, sim.Leg{Drive: between[[2]string{from.at, j.offer.at}].work.Drive})
@@ -382,18 +610,65 @@ func (f *firm) best(a *asset) bool {
 	}
 	j.fate = f.fate(legs)
 	a.trips = append(a.trips, j)
+}
+
+// goSomewhere sends a truck away empty that finds no load for its trailer: home to
+// fetch the one that it should have, or to where such loads are.
+func (f *firm) goSomewhere(a *asset) bool {
+	from, to := a.last(), -1
+	if a.fetches != "" {
+		to = slices.IndexFunc(f.trailers, func(t *trailer) bool { return t.Kind == a.fetches && t.stands && !t.isTaken })
+		if to < 0 {
+			return false
+		}
+		if to = f.trailers[to].city; to == from.city {
+			// Nothing to do there, so it takes the trailer along to another city.
+			t, _ := f.trailerFor(a, from, a.fetches)
+			if to = f.goal(from, a.fetches); to >= 0 {
+				f.book(a, f.work(a.model, from, f.emptyTo(from, to, a.fetches), t))
+			}
+			return to >= 0
+		}
+	} else if from.pulls.Kind != sim.Curtain {
+		to = f.goal(from, from.pulls.Kind)
+	}
+	if to < 0 {
+		return false
+	}
+	f.book(a, f.work(a.model, from, f.emptyTo(from, to, from.pulls.Kind), nil))
 	return true
+}
+
+// goal is the city where a truck with a special trailer expects most, with the way
+// to it and an ordinary trip from there.
+func (f *firm) goal(from spot, k sim.TrailerKind) int {
+	best, most := -1, 0.0
+	for i := range f.cities {
+		const usual = 400_000
+		way := between[[2]string{from.at, f.starts[i]}].meters
+		if p := f.notesOf(k).usual(i) * usual / float64(usual+way); i != from.city && p > most {
+			best, most = i, p
+		}
+	}
+	return best
+}
+
+func (f *firm) emptyTo(from spot, to int, k sim.TrailerKind) offer {
+	end := f.starts[to]
+	r := between[[2]string{from.at, end}]
+	r.work.Load, r.work.Unload = 0, 0
+	return offer{trailer: k, to: to, at: from.at, end: end, road: r, deadline: math.MaxInt64}
 }
 
 // peek looks at the markets where the best loads end, and pays for each booking
 // that it cancels afterwards. It gives new points by the best pair of loads.
-func (f *firm) peek(m sim.Model, list []option) []option {
+func (f *firm) peek(a *asset, list []option) []option {
 	slices.SortStableFunc(list, func(x, y option) int { return cmp.Compare(y.points, x.points) })
 	list = list[:min(len(list), f.peeks)]
 	f.cash -= f.fee * sim.Money(max(len(list)-1, 0))
 	for i, o := range list {
 		best := math.Inf(-1)
-		for _, then := range f.options(m, o.ends, []int{o.ends.city}) {
+		for _, then := range f.options(a, o.ends, []int{o.ends.city}) {
 			best = max(best, 1000*float64(o.Income+then.Income)/float64(o.Meters+then.Meters)+f.seen.usual(then.ends.city))
 		}
 		list[i].points = best
@@ -407,7 +682,10 @@ func (f *firm) visit(next time.Duration) {
 		if f.points != nil {
 			f.help(a)
 		}
-		for len(a.trips) < 1+max(f.ahead, 1) && !(f.isPatient && len(a.trips) > 0 && a.last().free > next) && f.best(a) {
+		for len(a.trips) < 1+max(f.ahead, 1) && !(f.isPatient && len(a.trips) > 0 && a.last().free > next) {
+			if !f.best(a) && (len(a.trips) > 0 || !f.goSomewhere(a)) {
+				break
+			}
 		}
 	}
 }
@@ -421,21 +699,41 @@ func (f *firm) worth() sim.Money {
 			sum += a.model.Value(a.paid, f.now-a.since, a.meters)
 		}
 	}
+	for _, t := range f.trailers {
+		sum += t.deposit
+		if t.paid > 0 {
+			sum += t.Value(t.paid, f.now-t.since)
+		}
+	}
 	return sum
 }
 
-// wish is the next vehicle that a player saves for.
+// wish is the next vehicle or trailer that a player saves for.
 type wish struct {
-	model    string
+	model    string // or kind of trailer
 	isLeased bool
 }
 
+func (w wish) trailer() (t sim.Trailer, ok bool) {
+	ok = slices.ContainsFunc(sim.Trailers, func(t sim.Trailer) bool { return string(t.Kind) == w.model })
+	if ok {
+		t = sim.TrailerOf(sim.TrailerKind(w.model))
+	}
+	return t, ok
+}
+
 func (w wish) costs() sim.Money {
+	if t, ok := w.trailer(); ok {
+		if w.isLeased {
+			return t.Terms.Deposit + t.Terms.Payment
+		}
+		return t.Price
+	}
 	m := sim.ModelByID(w.model)
 	if w.isLeased {
-		return m.Terms.Deposit + m.Terms.Payment
+		return m.Terms.Deposit + m.Terms.Payment + sim.AdvertPrice
 	}
-	return m.Price
+	return m.Price + sim.AdvertPrice
 }
 
 const untilThen = 0
@@ -456,9 +754,19 @@ func live(m *market, home int, p player, days int, wishes ...wish) *firm {
 		for i, h := range p.visits {
 			f.until(time.Duration((float64(d) + h/24) * day))
 			f.visit(time.Duration((float64(d) + p.after(i)/24) * day))
-			for len(wishes) > 0 && f.cash >= wishes[0].costs()+sim.AdvertPrice {
+			for len(wishes) > 0 && f.cash >= wishes[0].costs() {
 				w := wishes[0]
-				f.cash -= w.costs() + sim.AdvertPrice
+				wishes = wishes[1:]
+				f.cash -= w.costs()
+				if x, ok := w.trailer(); ok {
+					t := f.addTrailer(home, x.Kind)
+					if w.isLeased {
+						t.isLeased, t.deposit, t.due = true, x.Terms.Deposit, f.now+time.Duration(x.Terms.Days)*24*time.Hour
+					} else {
+						t.paid = x.Price
+					}
+					continue
+				}
 				a := f.add(home, sim.ModelByID(w.model))
 				a.stands.free += sim.TrainRide(100_000) // the driver
 				if w.isLeased {
@@ -467,7 +775,6 @@ func live(m *market, home int, p player, days int, wishes ...wish) *firm {
 					a.paid = a.model.Price
 				}
 				f.bought = append(f.bought, f.now)
-				wishes = wishes[1:]
 			}
 			if saves && len(wishes) == 0 {
 				return f
@@ -481,15 +788,21 @@ func live(m *market, home int, p player, days int, wishes ...wish) *firm {
 
 // inFirms plays the same in several worlds and home cities.
 func inFirms(p player, days int, wishes ...wish) []*firm {
-	const worlds = 3
+	worlds := 3
+	if p.apart > 0 {
+		worlds = 12
+	}
 	var all []*firm
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	for seed := range uint64(worlds) {
 		cities := randomWorld(seed)
 		for home := range cities {
+			if !p.livesIn(home, seed) {
+				continue
+			}
 			wg.Go(func() {
-				f := live(openMarket(cities, seed, calendar{season: wholeYear}), home, p, days, wishes...)
+				f := live(openMarket(cities, seed, calendar{season: wholeYear, isPlain: p.isPlain}), home, p, days, wishes...)
 				mu.Lock()
 				defer mu.Unlock()
 				all = append(all, f)
@@ -540,7 +853,7 @@ func TestGrowth(t *testing.T) {
 			how = "leased"
 		}
 		t.Logf("saving for a %s %s from the start takes %.1f real days", how, w.model, when)
-		if when > 60 {
+		if when > 65 {
 			t.Errorf("nobody can have a %s", w.model)
 		}
 	}

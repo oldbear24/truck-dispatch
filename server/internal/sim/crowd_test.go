@@ -85,7 +85,7 @@ func worldOf(list []game.StartCity, seed uint64) (cities []city) {
 		flavours = append(flavours, c.Flavour)
 	}
 	for i, c := range sim.Deal(rand.New(rand.NewPCG(seed, 7)), flavours) {
-		cities = append(cities, city{list[i].City, c, list[i].Seasonal})
+		cities = append(cities, city{list[i].City, c, list[i].Seasonal, list[i].Special()})
 	}
 	return cities
 }

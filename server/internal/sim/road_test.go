@@ -3,6 +3,7 @@ package sim_test
 import (
 	"cmp"
 	"hash/fnv"
+	"math"
 	"math/rand/v2"
 	"slices"
 	"sync"
@@ -130,20 +131,31 @@ type fate struct {
 	breakdown sim.Breakdown
 	meets     time.Duration // the same for a trouble
 	waits     time.Duration
+	weighed   time.Duration // and for a check
 }
 
 // betweenTroubles is how long a truck drives from one trouble to the next on
 // average, so that about 1 of 10 trips meets one.
 const betweenTroubles = 50 * time.Hour
 
+// betweenChecks makes the chance that the rules tell the player come true.
+var betweenChecks = func() time.Duration {
+	const far = 1_000_000 // metres
+	r := estimate(places.Place{City: "a"}, places.Place{City: "b", Lat: 1})
+	perMeter := -math.Log(1-sim.CheckChance(far)) / far
+	return time.Duration(r.work.Drive.Seconds() / float64(r.meters) / perMeter * float64(time.Second))
+}()
+
 // fate decides what will happen on some roads.
 func (m *market) fate(legs []sim.Leg) (f fate) {
 	if m.isQuiet {
 		return f
 	}
-	var drive time.Duration
-	for _, l := range legs {
-		drive += l.Drive
+	drive := driveOf(legs)
+	if !m.isPlain {
+		if at := time.Duration(m.extras.ExpFloat64() * float64(betweenChecks)); at < drive {
+			f.weighed = at
+		}
 	}
 	if b, at, ok := sim.PickBreakdown(m.fates, drive); ok {
 		f.breakdown, f.breaks = b, at
@@ -165,17 +177,36 @@ func (m *market) fate(legs []sim.Leg) (f fate) {
 	return f
 }
 
-// answer is what a player does about a breakdown.
+// answer is what a player does when a truck stands on the road.
 type answer struct {
 	after time.Duration // game time that the driver has waited for it
 	sim.ServiceTruck
 }
 
-// noAnswer is for everybody who is not there.
-var noAnswer = answer{time.Duration(float64(sim.DecideWithin) * sim.DefaultSpeed), sim.CheapService}
+// answers are for a breakdown and for a truck that is too heavy.
+type answers struct{ repair, help answer }
 
-// road returns the legs of a trip with everything that happens there.
-func (m *market) road(legs []sim.Leg, f fate, a answer) []sim.Leg {
+const answerWithin = time.Duration(sim.DecideWithin * sim.DefaultSpeed)
+
+// noAnswer is for everybody who is not there.
+var noAnswer = answers{answer{answerWithin, sim.CheapService}, answer{answerWithin, sim.CheapHelp}}
+
+// onTheRoad is what somebody has to pay on the way.
+func onTheRoad(trip []sim.Segment, a answers, tonnes float64) (sum sim.Money) {
+	for _, s := range trip {
+		switch s.Kind {
+		case sim.Repair:
+			sum += a.repair.Price
+		case sim.UnloadRest:
+			sum += sim.Fine(tonnes) + a.help.Price
+		}
+	}
+	return sum
+}
+
+// road returns the legs of a trip with everything that happens there. Only the last
+// one has the load.
+func (m *market) road(legs []sim.Leg, f fate, a answers, tonnes float64) []sim.Leg {
 	if f == (fate{}) && !m.isQuiet {
 		return legs
 	}
@@ -194,10 +225,16 @@ func (m *market) road(legs []sim.Leg, f fate, a answer) []sim.Leg {
 		put(f.meets, sim.Hold{Kind: sim.Wait, For: f.waits})
 	}
 	if f.breaks > 0 {
-		put(f.breaks, sim.Hold{Kind: sim.Repair, For: a.after + a.Comes + f.breakdown.Takes})
+		put(f.breaks, sim.Hold{Kind: sim.Repair, For: a.repair.after + a.repair.Comes + f.breakdown.Takes})
+	}
+	if f.weighed > 0 {
+		put(f.weighed, sim.Hold{Kind: sim.Check, For: sim.CheckTakes})
+		if empty := driveOf(legs[:len(legs)-1]); f.weighed >= empty && sim.TooHeavy(tonnes) > 0 {
+			put(f.weighed, sim.Hold{Kind: sim.UnloadRest, For: a.help.after + a.help.Comes})
+		}
 	}
 	for i := range list {
-		slices.SortFunc(list[i].Holds, func(a, b sim.Hold) int { return cmp.Compare(a.At, b.At) })
+		slices.SortStableFunc(list[i].Holds, func(a, b sim.Hold) int { return cmp.Compare(a.At, b.At) })
 		if m.isQuiet {
 			list[i].Stops = nil
 		}
@@ -205,8 +242,11 @@ func (m *market) road(legs []sim.Leg, f fate, a answer) []sim.Leg {
 	return list
 }
 
-func hasBrokenDown(trip []sim.Segment) bool {
-	return slices.ContainsFunc(trip, func(s sim.Segment) bool { return s.Kind == sim.Repair })
+func driveOf(legs []sim.Leg) (sum time.Duration) {
+	for _, l := range legs {
+		sum += l.Drive
+	}
+	return sum
 }
 
 // Every company loses time on the road, but nobody loses much. A breakdown is a
@@ -224,12 +264,14 @@ func TestTheRoadIsANuisanceAndNoDisaster(t *testing.T) {
 		quicker, helped := 0, 0
 		study := func(f *firm) {
 			f.study = func(a *asset, broken journey) {
-				trips := func(x answer) float64 { return value(f.after(a, broken, x)) / float64(sim.Euro) }
+				trips := func(x answers) float64 { return value(f.after(a, broken, x)) / float64(sim.Euro) }
 				fine := *a
 				fine.trips = slices.Clone(a.trips)
-				f.change(&fine, f.workOut(a.model, a.stands, broken.offer, broken.booked, fate{meets: broken.meets, waits: broken.waits}, noAnswer))
+				quiet := broken.order
+				quiet.breaks = 0
+				f.change(&fine, f.workOut(a.model, a.stands, quiet, noAnswer))
 				usual := value(fine.trips) / float64(sim.Euro)
-				n, c, q := usual-trips(noAnswer), usual-trips(answer{0, sim.CheapService}), usual-trips(answer{0, sim.QuickService})
+				n, c, q := usual-trips(noAnswer), usual-trips(answers{answer{0, sim.CheapService}, noAnswer.help}), usual-trips(answers{answer{0, sim.QuickService}, noAnswer.help})
 				mu.Lock()
 				defer mu.Unlock()
 				none, cheap, quick, better = append(none, n), append(cheap, c), append(quick, q), append(better, min(c, q))
@@ -241,6 +283,7 @@ func TestTheRoadIsANuisanceAndNoDisaster(t *testing.T) {
 				}
 			}
 		}
+		tc.weight = neverHeavy // the police is a part of the road, but the weight is a choice
 		quiet, real := tc.run(1, worlds, days, func(f *firm) { f.isQuiet = true }), tc.run(1, worlds, days, study)
 		loss := 100 * (1 - real.perTruck/quiet.perTruck)
 		longer := 100 * (real.took.Hours()/float64(real.trips)/(quiet.took.Hours()/float64(quiet.trips)) - 1)

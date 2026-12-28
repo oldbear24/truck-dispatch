@@ -16,6 +16,11 @@ type outcome struct {
 
 // run lets such companies play in some worlds, from every home city.
 func (p player) run(trucks, worlds, days int, prepare func(*firm)) (o outcome) {
+	return p.runWith(trucks, worlds, days, prepare)
+}
+
+// runWith gives them special trailers, too, which are at home at the start.
+func (p player) runWith(trucks, worlds, days int, prepare func(*firm), trailers ...sim.TrailerKind) (o outcome) {
 	const day = 24 * sim.DefaultSpeed * float64(time.Hour)
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -24,13 +29,19 @@ func (p player) run(trucks, worlds, days int, prepare func(*firm)) (o outcome) {
 	for seed := range uint64(worlds) {
 		cities := randomWorld(seed)
 		for home := range cities {
+			if !p.livesIn(home, seed) {
+				continue
+			}
 			companies++
 			wg.Go(func() {
-				m := openMarket(cities, seed, calendar{season: wholeYear})
+				m := openMarket(cities, seed, calendar{season: wholeYear, isPlain: p.isPlain})
 				f := &firm{market: m, habits: p.habits, seen: make(notes, len(cities)), cash: sim.StartCapital}
 				prepare(f)
 				for range trucks {
 					f.add(home, sim.ModelByID("bozena"))
+				}
+				for _, k := range trailers {
+					f.addTrailer(home, k)
 				}
 				for d := range days {
 					for i, h := range p.visits {
