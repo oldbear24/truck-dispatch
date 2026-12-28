@@ -19,6 +19,13 @@ func TestPlaceName(t *testing.T) {
 		"REVIT spol. s r.o.":               "",
 		"":                                 "",
 		"Raststätte Magdeburger Börde Süd": "Raststätte Magdeburger Börde Süd",
+		"MOP Racula Wschód":                "MOP Racula Wschód",
+		"MOP (III) Mszana Północ A1":       "MOP Mszana Północ",
+		"MOP II":                           "",
+		"Port Świecko (Shell)":             "Port Świecko",
+		"Port 2000 Mostki":                 "Mostki",
+		"Stacja paliw Lotos":               "",
+		"Parking TIR":                      "",
 	} {
 		if got := placeName(name); got != want {
 			t.Errorf("%q becomes %q, want %q", name, got, want)
@@ -43,6 +50,14 @@ func TestStopOf(t *testing.T) {
 		{map[string]string{"amenity": "fuel", "name": "Shell"}, stop{kind: "fuel", fuel: true}, true},
 		{map[string]string{"amenity": "fuel", "fuel:HGV_diesel": "yes"}, stop{kind: "fuel", fuel: true, trucks: true}, true},
 		{map[string]string{"highway": "motorway"}, stop{}, false},
+		{map[string]string{"highway": "rest_area", "name": "Parking leśny"}, stop{}, false},
+		{map[string]string{"highway": "rest_area", "name": "MOR Uraz"}, stop{}, false},
+		{map[string]string{"highway": "rest_area", "operator": "Nadleśnictwo Trzciel"}, stop{}, false},
+		{map[string]string{"highway": "rest_area", "police": "checkpoint"}, stop{}, false},
+		{map[string]string{"highway": "rest_area", "police": "checkpoint", "toilets": "yes", "name": "Am Heidenholz"}, stop{kind: "rest_area", trucks: true, name: "Am Heidenholz"}, true},
+		{map[string]string{"highway": "rest_area", "hiking": "yes"}, stop{}, false},
+		{map[string]string{"highway": "rest_area", "bicycle": "designated"}, stop{}, false},
+		{map[string]string{"highway": "rest_area", "name": "MOP Mszana"}, stop{kind: "rest_area", trucks: true, name: "MOP Mszana"}, true},
 	} {
 		if got, ok := stopOf(tc.tags); got != tc.want || ok != tc.ok {
 			t.Errorf("%v is %+v, %v", tc.tags, got, ok)

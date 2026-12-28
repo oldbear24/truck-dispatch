@@ -35,8 +35,10 @@ func stopOf(tags map[string]string) (stop, bool) {
 	switch {
 	case is("highway", "services", "rest_area"):
 		// Hardly any of them says that trucks may stop, because everybody knows
-		// it. But hikers and cyclists have some, too.
-		if isForHikers.MatchString(tags["name"]) {
+		// it. But hikers and cyclists have some, too, and in Poland the forests. The
+		// police also checks trucks at real rest areas, and those have toilets.
+		if isForHikers.MatchString(tags["name"]) || ofForests.MatchString(tags["operator"]) || is("police", "checkpoint") && !is("toilets", "yes") ||
+			is("bicycle", "designated") || is("hiking", "yes") {
 			return stop{}, false
 		}
 		return stop{kind: tags["highway"], trucks: !is("hgv", "no"), name: placeName(tags["name"])}, true
@@ -49,15 +51,23 @@ func stopOf(tags map[string]string) (stop, bool) {
 }
 
 var (
-	isForHikers = regexp.MustCompile(`(?i)wander|fahrrad|radweg|radler|cyklo|rower|grillplatz|schutzhütte|spielplatz|bushalte`)
+	// A "MOP" is a rest area on a Polish motorway, but a "MOR" is one for
+	// cyclists, and a "miejsce postoju" is a small parking place in a forest.
+	isForHikers = regexp.MustCompile(`(?i)wander|fahrrad|radweg|radler|cyklo|rower|grillplatz|schutzhütte|spielplatz|bushalte|haltestelle|\bMOR\b|leśn|kąpielisk|przystań|miejsce postoju|agroturystyka|ośrodek|^stacja [^p]`)
+	ofForests   = regexp.MustCompile(`(?i)nadleśnictwo|lasy państwowe|\bALP\b`)
 
 	// Brands and companies do not belong into the game. What remains of a name
 	// without them is still the name of the place.
-	company = regexp.MustCompile(`(?i)\b(aral|shell|esso|total(energies)?|omv|jet|mol|orlen|benzina|eni|agip|bp|avia|hem|star|hoyer|serways|tank ?& ?rast|raiffeisen|bft|oil!?|euro ?rastpark|maxi|24|mcdonald'?s|burger king|kfc|subway|nordsee|dinea|marché|starbucks|big ?bistro|motorest|bon ?point|robin ?oil|tank ?ono|eurooil|čepro|lukoil|slovnaft)\b`)
-	legal   = regexp.MustCompile(`(?i)\b(gmbh|ag|kg|co|ohg|e\. ?k|s\. ?r\. ?o|spol|a\. ?s|inc|ltd)\b\.?`)
+	company = regexp.MustCompile(`(?i)\b(aral|shell|esso|total(energies)?|omv|jet|mol|orlen|benzina|eni|agip|bp|avia|hem|star|hoyer|serways|tank ?& ?rast|raiffeisen|bft|oil!?|euro ?rastpark|maxi|24|mcdonald'?s|burger king|kfc|subway|nordsee|dinea|marché|starbucks|big ?bistro|motorest|bon ?point|robin ?oil|tank ?ono|eurooil|čepro|lukoil|slovnaft|lotos|bliska|moya|circle ?k|amic|pieprzyk|huzar|citronex|delta ?trans|skd|polcar|dagata|bz|port ?20[01]0)\b`)
+	legal   = regexp.MustCompile(`(?i)\b(gmbh|ag|kg|co|ohg|e\. ?k|s\. ?r\. ?o|spol|a\. ?s|inc|ltd|sp\. ?z ?o\. ?o|sp\. ?j|s\. ?a)\b\.?`)
 
 	// These alone say nothing about where it is.
-	nothing = regexp.MustCompile(`(?i)^(\W|\d|lkw|truck|tir|stop|center|centrum|parking|park|parkplatz|rastplatz|rasthof|raststätte|rastanlage|rest ?area|autohof|odpočívka|odpočívadlo|parkoviště|tankstelle|čerpací stanice|restaurant|restaurace|motel|hotel|bistro|imbiss|p\+?r?|wc|süd|nord|ost|west|links|rechts|vlevo|vpravo)*$`)
+	nothing = regexp.MustCompile(`(?i)^(\W|\d|lkw|truck|tir|stop|center|centrum|parking|park|parkplatz|rastplatz|rasthof|raststätte|rastanlage|rest ?area|autohof|odpočívka|odpočívadlo|parkoviště|tankstelle|čerpací stanice|restaurant|restaurace|motel|hotel|bistro|imbiss|p\+?r?|wc|süd|nord|ost|west|links|rechts|vlevo|vpravo|mop|miejsce|odpoczynku|obsługi|podróżnych|postojowe|stacja|paliw|benzynowa|zajazd|restauracja|auto ?port|północ|południe|wschód|zachód|i{1,3})*$`)
+
+	// "MOP (III) Mszana Północ A1": how large it is and the number of the road.
+	category = regexp.MustCompile(`^MOP \(?I{1,3}\)? `)
+	roadSign = regexp.MustCompile(` [AS]\d+$`)
+	brackets = regexp.MustCompile(`\(\s*\)`)
 )
 
 // placeName returns the name of a place without brands, or nothing if it is only
@@ -67,7 +77,10 @@ func placeName(name string) string {
 		return ""
 	}
 	name, _, _ = strings.Cut(name, ",") // "Klíčany, D8, km 3.1"
-	name = strings.Join(strings.Fields(company.ReplaceAllString(name, " ")), " ")
+	if strings.HasPrefix(name, "MOP ") {
+		name = category.ReplaceAllString(roadSign.ReplaceAllString(name, ""), "MOP ")
+	}
+	name = strings.Join(strings.Fields(brackets.ReplaceAllString(company.ReplaceAllString(name, " "), " ")), " ")
 	name = strings.Trim(name, " -–,;/&")
 	if nothing.MatchString(name) || len([]rune(name)) > 40 {
 		return ""
