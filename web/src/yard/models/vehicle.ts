@@ -1,10 +1,10 @@
 import { type BufferGeometry, Group, Mesh, MeshStandardMaterial, type Object3D, Points, type Texture, Uint8BufferAttribute } from 'three';
-import type { Vehicle } from '../../garage/catalogue/vehicles';
+import { modelOf, type Vehicle } from '../../garage/catalogue/vehicles';
 import { buildVehicle } from '../../garage/models/build';
 import type { Kit } from '../../garage/models/kit';
 import { haloShape, paintPictures, poolShape } from '../../garage/models/model';
-import { middleOfTruck } from '../plan';
-import { trailerOf } from '../vehicle';
+import { middleOfTrailer, middleOfTruck, trucks } from '../plan';
+import type { Model } from '../vehicle';
 import { freeShapes } from './kit';
 import { halo, pool, solid } from './materials';
 
@@ -14,23 +14,30 @@ import { halo, pool, solid } from './materials';
 /** Points along each side of the sheet with all pictures of a vehicle. */
 const sheet = 512;
 
-/** The parts of a vehicle that move on their own: the front, and the trailer of a truck. The origin is in the middle of all of it, on the ground. */
-export function createVehicle(vehicle: Vehicle): Group[] {
-  const trailer = trailerOf(vehicle);
-  return trailer ? [part(vehicle, middleOfTruck), part(trailer, middleOfTruck)] : [part(vehicle, 0)];
-}
+/** A part of a vehicle that moves on its own: the front, or the trailer behind a truck. */
+export interface Part { vehicle: Vehicle; isPulled: boolean }
+export const partsOf = ({ vehicle, trailer }: Pick<Model, 'vehicle' | 'trailer'>): Part[] =>
+  [{ vehicle, isPulled: false }, ...(trailer ? [{ vehicle: trailer, isPulled: true }] : [])];
 
-function part(vehicle: Vehicle, ahead: number): Group {
+/** How far the origin of a model is in front of the middle of its place. A truck without a trailer leaves the room behind it free. */
+export const aheadOf = ({ vehicle: { model }, isPulled }: Part): number =>
+  (isPulled || trucks.has(model) ? middleOfTruck : modelOf(model).kind === 'trailer' ? middleOfTrailer : 0);
+
+/** The origin is in the middle of the place, on the ground. */
+export function createPart(part: Part): Group {
+  const { vehicle, isPulled } = part;
   const group = new Group();
-  const kit = buildVehicle(vehicle, null, true);
+  const kit = buildVehicle(vehicle, null, true, isPulled);
   const body = new Mesh(bodyShape(kit, vehicle.dirt ?? 0), solid);
   body.castShadow = body.receiveShadow = true;
   group.add(body);
-  if (kit.halos.length) group.add(ordered(new Points(haloShape(kit), halo), 2));
-  if (kit.pools.length) group.add(ordered(new Mesh(poolShape(kit), pool), 1));
+  // Nobody switches on the lamps of a trailer that stands alone.
+  const hasLight = isPulled || modelOf(vehicle.model).kind !== 'trailer';
+  if (hasLight && kit.halos.length) group.add(ordered(new Points(haloShape(kit), halo), 2));
+  if (hasLight && kit.pools.length) group.add(ordered(new Mesh(poolShape(kit), pool), 1));
   const pictures = createPictures(vehicle);
   if (pictures) group.add(pictures);
-  group.traverse((shape) => { if (shape instanceof Mesh || shape instanceof Points) shape.geometry.translate(ahead, 0, 0); });
+  group.traverse((shape) => { if (shape instanceof Mesh || shape instanceof Points) shape.geometry.translate(aheadOf(part), 0, 0); });
   return group;
 }
 

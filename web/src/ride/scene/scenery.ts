@@ -1,0 +1,309 @@
+import { type Color, Group, Mesh } from 'three';
+import { type Eye, Seen, stride } from '../camera';
+import { squareSize } from '../land';
+import { coloursFor } from '../looks';
+import { farStep } from '../maker';
+import { type Path, type Spot, spotAt, step } from '../path';
+import type { Piece, Thing } from '../pieces';
+import type { Ground as RoadGround } from '../course';
+import { isWide, pieceLength, rightOf, type RoadPiece } from '../road';
+import type { Season } from '../../yard/outside';
+import { natureOf } from '../../yard/outside';
+import type { Sign, Stage } from '../signs';
+import type { Landmark } from '../town';
+import type { Answer, Order } from '../worker';
+import { type Corner, Crowd, follow, Glow, Ground, type Origin } from './batches';
+import { Board } from './board';
+import type { Materials } from './materials';
+import { createShape } from './shapes';
+
+/** How far one sees, in metres: on a large screen, on a phone and on a slow device. The fog hides everything beyond. */
+export const sight = { large: 540, small: 420, slow: 340 };
+/** Samples of the road behind the truck that stay. */
+const behind = 45;
+/** Orders that the worker has at the same time. More would only wait there, and the truck may turn. */
+const mostOrders = 6;
+/** Trees that are closer than this have their better shape. */
+const nearby = 85;
+/** Up to here, one sees small things on the ground. */
+const detailed = 150;
+/** Batches that are filled in one picture. All of them at once could be seen as a jerk. Two, because near and far trees belong together. */
+const fillsPerPicture = 2;
+
+/** The land and the road around the truck. */
+export class Scenery {
+  readonly group = new Group();
+  private worker = new Worker(new URL('../worker.ts', import.meta.url), { type: 'module' });
+  private squares = new Map<string, Piece>();
+  private roads = new Map<number, RoadPiece>();
+  private orders = new Set<string>();
+  private failed = new Map<string, number>();
+  /** The bare land, which is drawn once for the depth and once for its colour, and what is painted on it. */
+  private base: Ground;
+  private bare: Mesh;
+  private land: Ground;
+  private far: Ground;
+  private farKey = '';
+  private road: Ground;
+  private crowds: { things: readonly Thing[]; isNear: boolean | null; crowd: Crowd }[];
+  private glow: Glow;
+  private boards = new Map<string, Board>();
+  private todo: (() => void)[] = [];
+  private shown = '';
+  /** Up to here, in metres, the land is complete. Behind it, one sees the hills in the distance. */
+  known = 0;
+  private waiting: (() => void)[] = [];
+  /** There is more to order as soon as something has come. */
+  isHungry = true;
+  private size: number;
+  private lamps = 0;
+
+  constructor(private path: Path, stages: Stage[], marks: Landmark[], map: string, heights: string, private materials: Materials, season: Season | undefined, public reach: number, private lampColour: Color) {
+    this.size = squareSize(path.frame);
+    this.tell({ do: 'begin', map, heights, path, stages, marks });
+    this.worker.onmessage = ({ data }: MessageEvent<Answer>) => this.take(data);
+
+    // Hills in the distance come first. Everything around the truck lies in front of them, so their depth is forgotten again.
+    this.far = new Ground(materials.far, season);
+    this.far.mesh.renderOrder = -15;
+    this.far.mesh.onAfterRender = (renderer) => renderer.clearDepth();
+    this.base = new Ground(materials.depth, season);
+    this.base.mesh.renderOrder = -12;
+    this.bare = new Mesh(this.base.mesh.geometry, materials.land);
+    this.bare.renderOrder = -11;
+    this.land = new Ground(materials.land, season);
+    this.land.mesh.renderOrder = -10;
+    for (const mesh of [this.bare, this.far.mesh]) mesh.frustumCulled = false;
+    this.bare.receiveShadow = true;
+    this.road = new Ground(materials.road, season);
+    const { isBare } = natureOf(season);
+    const crowd = (thing: Thing, isNear: boolean | null = null) => {
+      const walls = thing === 'shop' ? materials.shops : thing === 'house' || thing === 'block' ? materials.walls : materials.things;
+      return { things: [thing], isNear, crowd: new Crowd(createShape(thing, isNear !== false, isBare), walls, coloursFor(thing, season)) };
+    };
+    const over = (things: Thing[], shape: 'roof' | 'flatRoof', high: (depth: number) => number) =>
+      ({ things, isNear: null, crowd: new Crowd(createShape(shape, true, false), materials.things, coloursFor(shape === 'roof' ? 'roof' : 'hall', season), 1, high) });
+    this.crowds = [
+      crowd('fir', true), crowd('fir', false), crowd('leafy', true), crowd('leafy', false),
+      ...(['bush', 'house', 'shop', 'block', 'church', 'column', 'hall', 'chimney', 'silo', 'crane', 'containers', 'winding', 'post', 'lamp'] as const).map((thing) => crowd(thing)),
+      over(['house', 'shop'], 'roof', (depth) => depth * 0.46), over(['block'], 'flatRoof', () => 1),
+      { things: ['lamp'], isNear: null, crowd: new Crowd(createShape('pool', true, false), materials.pool, ['#ffffff']) },
+    ];
+    this.glow = new Glow(materials.halo);
+    this.group.add(this.far.mesh, this.base.mesh, this.bare, this.land.mesh, this.road.mesh, this.glow.mesh, ...this.crowds.map((c) => c.crowd.mesh));
+  }
+
+  private tell(order: Order): void {
+    this.worker.postMessage(order);
+  }
+
+  /** Until something new has come. A page in the background may look at its clock only once a second, but messages always come at once. */
+  news(): Promise<void> {
+    return new Promise((done) => { this.waiting.push(done); setTimeout(done, 1000); });
+  }
+
+  private take(answer: Answer): void {
+    for (const done of this.waiting.splice(0)) done();
+    if (answer.did === 'square') {
+      this.orders.delete(answer.key);
+      this.squares.set(answer.key, answer.piece);
+    } else if (answer.did === 'far') {
+      this.orders.delete('far');
+      this.farKey = answer.key;
+      this.far.fill([answer.piece], answer.piece);
+    } else if (answer.did === 'road') {
+      this.orders.delete(`road ${answer.number}`);
+      this.roads.set(answer.number, answer.piece);
+    } else {
+      const { order } = answer;
+      const key = order.do === 'square' ? order.key : order.do === 'road' ? `road ${order.number}` : 'far';
+      this.orders.delete(key);
+      this.failed.set(key, performance.now());
+    }
+  }
+
+  private roadAt(at: number): RoadPiece | undefined {
+    return this.roads.get(Math.floor(Math.max(0, at) / pieceLength));
+  }
+
+  /** Height of the road above the land. Before a piece is there, it is flat. */
+  heightAt = (at: number): number => {
+    const heights = this.roadAt(at)?.heights;
+    if (!heights) return 0;
+    const k = Math.max(0, at) % pieceLength;
+    const i = Math.min(Math.floor(k), heights.length - 2);
+    return heights[i]! + (heights[i + 1]! - heights[i]!) * Math.min(1, k - i);
+  };
+
+  /** From 0 outside to 1 in a tunnel, softly over some samples. */
+  tunnelAt(at: number, soft: number): number {
+    let sum = 0;
+    for (let k = -4; k <= 4; k++) {
+      const there = Math.max(0, Math.round(at + (k / 4) * soft));
+      sum += this.roadAt(there)?.tunnel[there % pieceLength] ?? 0;
+    }
+    return sum / 9;
+  }
+
+  /** Whether there is room beside the road, and what road it is. Null while it is not loaded. */
+  groundAt(at: number): RoadGround | null {
+    const piece = this.roadAt(at);
+    if (!piece) return null;
+    const k = Math.max(0, Math.round(at)) % pieceLength;
+    return { road: { right: rightOf(piece.kind), isWide: isWide(piece.kind) }, isFree: piece.room[k] === 1, isTunnel: piece.tunnel[k] === 1 };
+  }
+
+  /** Clears the land where something else is paved. */
+  clear(covers: ((x: number, z: number) => boolean) | null): void {
+    this.covers = covers;
+    this.shown = '';
+  }
+  private covers: ((x: number, z: number) => boolean) | null = null;
+
+  /** Whether the place of a sign is paved. */
+  private isPaved(at: number): boolean {
+    const { x, z, dx, dz } = spotAt(this.path, at);
+    return this.covers?.(x - dz * 7, z + dx * 7) ?? false;
+  }
+
+  /** What the road is at a sample. */
+  aboutRoad(at: number): Pick<RoadPiece, 'kind' | 'ref' | 'country'> | undefined {
+    return this.roadAt(at);
+  }
+
+  private distanceTo(key: string, { x, z }: Corner): number {
+    const [column, row] = key.split(' ').map(Number) as [number, number];
+    const [left, top] = [column * this.size, row * this.size];
+    return Math.hypot(Math.max(left - x, 0, x - left - this.size), Math.max(top - z, 0, z - top - this.size));
+  }
+
+  /** Orders what will be needed next, forgets what is far away, and tells whether everything close to the truck is there. */
+  order(at: number, truck: Spot, needs = 330, road = needs): boolean {
+    const wanted: { key: string; far: number; order: Order }[] = [];
+    const [from, to] = [Math.floor((at - behind) / pieceLength), Math.floor((at + this.reach / step) / pieceLength)];
+    for (let number = Math.max(0, from); number <= Math.min(to, Math.ceil((this.path.count - 1) / pieceLength) - 1); number++) {
+      if (!this.roads.has(number)) wanted.push({ key: `road ${number}`, far: Math.abs(number * pieceLength - at) * step * 0.5, order: { do: 'road', number } });
+    }
+    const steps = Math.ceil(this.reach / this.size);
+    const [column, row] = [Math.floor(truck.x / this.size), Math.floor(truck.z / this.size)];
+    for (let a = -steps; a <= steps; a++) {
+      for (let b = -steps; b <= steps; b++) {
+        const key = `${column + a} ${row + b}`;
+        const far = this.distanceTo(key, truck);
+        if (far > this.reach || this.squares.has(key)) continue;
+        // The way leads to what lies ahead, so that comes first.
+        const ahead = (a * truck.dx + b * truck.dz) * this.size;
+        wanted.push({ key, far: far - Math.max(-100, Math.min(ahead, 200)) * 0.4, order: { do: 'square', key } });
+      }
+    }
+    const far = `${Math.round(truck.x / farStep / 4) * 4} ${Math.round(truck.z / farStep / 4) * 4}`;
+    if (far !== this.farKey) wanted.push({ key: 'far', far: 30, order: { do: 'far', key: far } });
+    wanted.sort((a, b) => a.far - b.far);
+    // The hills in the distance begin before the first square that is missing.
+    let missing = Infinity;
+    for (const { key } of wanted) if (key !== 'far' && !key.startsWith('road')) missing = Math.min(missing, this.distanceTo(key, truck));
+    this.known = missing / 0.72;
+    this.isHungry = wanted.length > this.orders.size;
+    const now = performance.now();
+    for (const { key, order } of wanted) {
+      if (this.orders.size >= mostOrders) break;
+      if (this.orders.has(key) || now - (this.failed.get(key) ?? -Infinity) < 5000) continue;
+      this.orders.add(key);
+      this.tell(order);
+    }
+    for (const key of this.squares.keys()) if (this.distanceTo(key, truck) > this.reach + 150) this.squares.delete(key);
+    for (const number of this.roads.keys()) if (number < from - 2 || number > to + 4) this.roads.delete(number);
+    return !wanted.some(({ key, far }) => far < (key.startsWith('road') ? road : needs) && !this.failed.has(key));
+  }
+
+  /** Fills the batches with what the camera can see now, some of them in each picture. */
+  refresh(origin: Origin, eyes: readonly Eye[], isAll = false): void {
+    if (!this.todo.length) this.plan(origin, eyes);
+    for (let i = 0; this.todo.length && (isAll || i < fillsPerPicture); i++) this.todo.shift()!();
+    for (const batch of [this.far, this.base, this.land, this.road, this.glow, ...this.crowds.map((c) => c.crowd)]) follow(batch, origin);
+    this.bare.position.copy(this.base.mesh.position);
+  }
+
+  private plan({ x, z }: Corner, eyes: readonly Eye[]): void {
+    const seen = new Seen(eyes);
+    const squares = [...this.squares].flatMap(([key, piece]) => {
+      const far = this.distanceTo(key, { x, z });
+      const [left, top, right, bottom] = [piece.x, piece.z, piece.x + this.size, piece.z + this.size];
+      return far < this.reach && seen.has([left, top, right, top, right, bottom, left, bottom]) ? [{ key, piece, isClose: far < detailed }] : [];
+    });
+    const roads = [...this.roads];
+    // Everything is looked through again after some metres, when something new is there, and when the camera swings.
+    const shown = [Math.floor(x / stride), Math.floor(z / stride), eyes.length, eyes[0]!.dx.toFixed(1), eyes[0]!.dz.toFixed(1), ...squares.map((s) => `${s.key} ${s.isClose}`), ...roads.map(([number]) => number)].join();
+    if (shown === this.shown) return;
+    this.shown = shown;
+    const base = { x, z };
+    this.todo = [
+      () => this.road.fill(roads.map(([, piece]) => piece), base, seen),
+      () => {
+        this.base.fill(squares.map(({ piece: { x, z, base: mesh } }) => ({ x, z, mesh })), base, seen);
+        this.bare.geometry = this.base.mesh.geometry;
+        this.land.fill(squares.flatMap(({ piece, isClose }) => [piece, ...(isClose ? [{ x: piece.x, z: piece.z, mesh: piece.detail }] : [])]), base, seen);
+        this.materials.countFrom(base);
+      },
+      ...this.crowds.map(({ things, isNear, crowd }) => () => {
+        const from = things[0] === 'post' || things[0] === 'lamp' ? roads.map(([, piece]) => piece) : squares.map((s) => s.piece);
+        // Whatever is further away than the reach lies below the land, see materials.ts. Only a chimney is higher than that.
+        const reach = this.reach + (things[0] === 'chimney' ? 100 : stride);
+        const isThere = (px: number, pz: number) => Math.hypot(px - x, pz - z) < reach && seen.hasThing(px, pz) && !this.covers?.(px, pz) && (isNear === null || isNear === Math.hypot(px - x, pz - z) < nearby);
+        crowd.fill(from.flatMap((piece) => things.flatMap((thing) => { const list = piece.things[thing]; return list ? { x: piece.x, z: piece.z, list } : []; })), base, isThere);
+      }),
+      () => this.light(roads.map(([, piece]) => piece), base),
+      () => this.putBoards(roads.map(([, piece]) => piece)),
+    ];
+  }
+
+  /** The glow of the street lamps. */
+  private light(roads: RoadPiece[], base: Corner): void {
+    this.glow.base = base;
+    this.glow.clear();
+    for (const { x, z, things } of roads) {
+      const list = things.lamp ?? [];
+      for (let i = 0; i < list.length; i += 8) {
+        const turn = list[i + 3]!;
+        this.glow.add(list[i]! + x - base.x - Math.sin(turn) * 2, list[i + 1]! + 7.3, list[i + 2]! + z - base.z - Math.cos(turn) * 2, 5, this.lampColour);
+      }
+    }
+    this.glow.finish();
+  }
+
+  private putBoards(roads: RoadPiece[]): void {
+    const signs = new Map<string, Sign>(roads.flatMap(({ signs }) => signs.filter((sign) => !this.isPaved(sign.at)).map((sign) => [`${sign.kind} ${sign.at}`, sign] as const)));
+    for (const [key, board] of this.boards) {
+      if (signs.has(key)) continue;
+      board.dispose();
+      this.boards.delete(key);
+    }
+    for (const [key, sign] of signs) {
+      if (this.boards.has(key)) continue;
+      const board = new Board(sign);
+      board.setLamps(this.lamps);
+      this.boards.set(key, board);
+      this.group.add(board.group);
+    }
+  }
+
+  /** The signs do not lie in a batch, so they get their places in each picture. */
+  place(origin: Origin, spotAt: (at: number) => Spot): void {
+    for (const { sign, group } of this.boards.values()) {
+      const { x, z, dx, dz } = spotAt(sign.at);
+      const side = (this.roadAt(sign.at)?.kind === 'motorway' ? 4.6 : 2.4) + 3.4;
+      group.position.set(x - dz * side - origin.x, this.heightAt(sign.at) - 0.3 - origin.y, z + dx * side - origin.z);
+      group.rotation.y = Math.atan2(-dz, dx);
+    }
+  }
+
+  setLamps(amount: number): void {
+    this.lamps = amount;
+    for (const board of this.boards.values()) board.setLamps(amount);
+  }
+
+  dispose(): void {
+    this.worker.terminate();
+    for (const batch of [this.far, this.base, this.land, this.road, this.glow, ...this.crowds.map((c) => c.crowd), ...this.boards.values()]) batch.dispose();
+  }
+}

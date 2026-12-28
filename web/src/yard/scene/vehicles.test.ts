@@ -2,7 +2,7 @@ import type { Mesh } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { parked, solid } from '../models/materials';
 import { parking } from '../plan';
-import { modelsOf, type YardVehicle } from '../vehicle';
+import { apart, modelsOf, withTrailers, type YardVehicle } from '../vehicle';
 import { secondsIn, secondsOut } from './drive';
 import { movesBetween, Vehicles } from './vehicles';
 
@@ -108,6 +108,83 @@ describe('vehicles', () => {
     vehicles.setChristmas(false);
     expect(parts().map((part) => part.children.length)).toEqual(before);
     expect(parts()[1]!.position.x).toBe(parking[0]!.x);
+  });
+
+  /** The first truck with another trailer than the curtainsider, or with none. */
+  const pulling = (trailer: YardVehicle['trailer']) => modelsOf([{ ...fleet[0]!, trailer }, ...fleet.slice(1)]);
+
+  it('stand at the front of their place without a trailer, and get one there', () => {
+    const { vehicles, parts } = setup();
+    vehicles.setPlaces(at([1, 2]), pulling(null), false);
+    expect(parts()).toHaveLength(1);
+    const front = shapeOf(parts()[0]!);
+    expect(vehicles.setPlaces(at([1, 2]), pulling({ model: 'tipper' }), true)).toBe(true);
+    expect(vehicles.isMoving).toBe(false);
+    expect(parts()).toHaveLength(2);
+    expect(shapeOf(parts()[0]!)).toBe(front); // nothing is built twice
+    for (const part of parts()) expect([part.position.x, part.position.z]).toEqual([parking[2]!.x, parking[2]!.z]);
+    vehicles.setPlaces(at([1, 2]), pulling(null), true);
+    expect(parts()).toHaveLength(1);
+  });
+
+  it('come home with another trailer than they left with', () => {
+    const { vehicles, parts, wait } = setup();
+    vehicles.setPlaces(at([1, 0]), pulling({ model: 'reefer' }), false);
+    const reefer = shapeOf(parts()[1]!);
+    const gone = vi.spyOn(reefer, 'dispose');
+    vehicles.setPlaces(at(), pulling({ model: 'reefer' }), true);
+    vehicles.drive(2);
+    // The news about the next trailer comes while the truck is still in the gate.
+    vehicles.setPlaces(at(), pulling({ model: 'container', cargo: 'container' }), true);
+    expect(shapeOf(parts()[1]!)).toBe(reefer);
+    wait(secondsOut.truck);
+    expect(parts()).toHaveLength(0);
+    expect(gone).toHaveBeenCalled();
+    vehicles.setPlaces(at([1, 0]), pulling({ model: 'container', cargo: 'container' }), true);
+    vehicles.drive(2);
+    expect(parts()).toHaveLength(2);
+    expect(shapeOf(parts()[1]!)).not.toBe(reefer);
+    expect(wait(secondsIn.truck)).toEqual([0]);
+  });
+
+  it('come back in their new look when they turn around', () => {
+    const { vehicles, parts } = setup();
+    vehicles.setPlaces(at([1, 0]), models, false);
+    vehicles.setPlaces(at(), models, true);
+    vehicles.drive(2);
+    vehicles.setPlaces(at(), pulling(null), true);
+    vehicles.setPlaces(at([1, 0]), pulling(null), true);
+    expect(vehicles.isMoving).toBe(false);
+    expect(parts()).toHaveLength(1);
+    expect(parts()[0]!.position.x).toBe(parking[0]!.x);
+  });
+
+  it('drive out alone', () => {
+    const { vehicles, parts, wait } = setup();
+    vehicles.setPlaces(at([1, 0]), pulling(null), false);
+    vehicles.setPlaces(at(), pulling(null), true);
+    wait(5);
+    expect(parts()).toHaveLength(1);
+    expect((parts()[0]!.children[0] as Mesh).material).toBe(solid);
+    wait(secondsOut.truck);
+    expect(parts()).toHaveLength(0);
+  });
+
+  it('leave a trailer behind, or take one along, while others stand still', () => {
+    const { vehicles, parts, onParked } = setup();
+    const [with1, without] = [withTrailers([{ ...fleet[0]!, trailer: null }], [{ id: 1, number: 1, vehicle: { model: 'tipper' } }]), [{ ...fleet[0]!, trailer: { model: 'tipper' } as const }]].map(modelsOf);
+    vehicles.setPlaces(at([1, 0]), without!, false);
+    expect(vehicles.setPlaces(at([1, 0], [apart(1), 6]), with1!, true)).toBe(true);
+    expect(vehicles.isMoving).toBe(false);
+    expect(parts()).toHaveLength(2);
+    expect(parts()[1]!.position.x).toBe(parking[6]!.x);
+    expect((parts()[1]!.children[0] as Mesh).material).toBe(parked);
+    expect(onParked).toHaveBeenLastCalledWith(at([1, 0], [apart(1), 6]));
+    // Now the truck takes it and leaves.
+    vehicles.setPlaces(at(), without!, true);
+    expect(vehicles.isMoving).toBe(true);
+    expect(parts()).toHaveLength(2);
+    expect(parts().map((part) => part.position.x)).toEqual([parking[0]!.x, parking[0]!.x]);
   });
 
   it('get a new look where they stand', () => {

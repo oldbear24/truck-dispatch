@@ -5,6 +5,7 @@ import { regionOf } from '../almanac/almanac';
 import type { Season } from '../almanac/calendar';
 import { type Almanac, type DriverMessage, type Letter, type Me, type Truck, getTrips } from '../api';
 import { useCityName, useNames, usePlaceName } from '../cities';
+import { trailerLike } from '../garage/catalogue/trailers';
 import { cityOf, nextLoads } from '../fleet';
 import { FilmCard } from '../film/FilmLinks';
 import { clock } from '../format';
@@ -29,6 +30,9 @@ import { PushCard } from '../phone/PushCard';
 import type { Absence } from '../phone/useAway';
 import { findText, loadText, standsText, truckState, whenReady } from '../text';
 import { vehicleOf } from '../shop/vehicle';
+import { useTrailers } from '../trailers/trailers';
+import { vehicleOfTrailer } from '../trailers/look';
+import { titleOf } from '../trailers/words';
 import { TruckSign, VehicleName } from '../TruckSign';
 import type { Free } from '../yard/framing';
 import { YardView } from '../yard/YardView';
@@ -78,10 +82,16 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, ...
   } : undefined, [size, covered, isPhone]);
   const { fleet, homeCity, almanac } = cards;
   const outside = useMemo(() => ({ season, ...regionOf(almanac, homeCity)?.today }), [season, almanac, homeCity]);
-  const trucks = useMemo(() => fleet.map((t) => ({ id: t.id, number: t.number, kind: t.type, name: t.name, isHome: t.cityId === homeCity, vehicle: vehicleOf(t) })), [fleet, homeCity]);
+  const own = useTrailers();
+  const trucks = useMemo(() => fleet.map((t) => {
+    const vehicle = vehicleOf(t);
+    // A server from before trailers says nothing, and then the yard chooses one.
+    return { id: t.id, number: t.number, kind: t.type, name: t.name, isHome: t.cityId === homeCity, vehicle, ...(t.trailer !== undefined && { trailer: t.trailer && trailerLike(t.trailer, vehicle) }) };
+  }), [fleet, homeCity]);
+  const trailers = useMemo(() => own?.filter((t) => t.cityId === homeCity).map((t) => ({ id: t.id, number: t.number, name: titleOf(t), vehicle: vehicleOfTrailer(t, fleet) })), [own, fleet, homeCity]);
   return (
     <section ref={panel} className={isShown ? 'panel home' : 'panel home is-resting'} aria-label="Home" data-panel="home" tabIndex={-1}>
-      <YardView gameTime={gameTime} trucks={trucks} free={free} isPaused={!isShown} outside={outside} isChristmas={almanac?.isChristmas} onSelectTruck={(truck) => go({ panel: 'trucks', truck })} />
+      <YardView gameTime={gameTime} trucks={trucks} trailers={trailers} onSelectTrailer={(trailer) => go({ panel: 'trucks', trailer })} free={free} isPaused={!isShown} outside={outside} isChristmas={almanac?.isChristmas} onSelectTruck={(truck) => go({ panel: 'trucks', truck })} />
       <Activity mode={isShown ? 'visible' : 'hidden'}>
         <div ref={column} className="cards"><Cards {...cards} /></div>
       </Activity>

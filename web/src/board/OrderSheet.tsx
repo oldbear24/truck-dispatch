@@ -13,6 +13,9 @@ import { Approach } from '../panels/Places';
 import { OnTheWay } from '../road/OnTheWay';
 import { stopText, stopsOf } from '../road/stops';
 import { endsAt, fitText } from '../text';
+import { HeavyLine, HeavyNote, NoTrailerPart, riskText, Swap } from '../trailers/PlanParts';
+import { LoadTags } from '../trailers/Tags';
+import { useTrailers } from '../trailers/trailers';
 
 interface Props {
   load: Freight;
@@ -35,7 +38,8 @@ export function OrderSheet({ load, truck: latest, isOpen, speed, onDone, onRefus
   const held = useRef({ truck: latest, isOpen });
   if (!isSending) held.current = { truck: latest, isOpen };
   const { truck } = held.current;
-  const fit = fitOf(truck, { freight: load });
+  const trailers = useTrailers();
+  const fit = fitOf(truck, { freight: load }, trailers);
   return (
     <Dialog title={`${truck.name}: ${loadEnds(names, load).from.name} to ${loadEnds(names, load).to.name}`} className="order-sheet" isHeld={isSending} onClose={onClose}>
       {held.current.isOpen && canTake(fit) ? (
@@ -60,18 +64,19 @@ function Offer({ load, truck, fit, speed, isSending, onSending, onDone, onRefuse
   const names = useNames();
   const isNext = fit.kind === 'next';
   const [order] = useState<Order>({ freight: load });
-  const { quote, error, isRefused, reload, send } = useOrder({ order, truck, isNext, isSending, onSending, onDone, onRefused });
+  const { quote, error, isRefused, lacks, reload, send } = useOrder({ order, truck, isNext, isSending, onSending, onDone, onRefused });
   const warned = quote && !isRefused ? warnings(quote, false) : [];
   const stops = stopsOf(quote?.segments);
   const approach = quote && approachOf(quote.legs);
   return (
     <>
       {isNext && <p className="by-itself">Starts by itself {quote ? <>at <b>{clock(quote.departsAt)}</b></> : 'later'}, right after {truck.name} arrives {endsAt(truck, names)}.</p>}
+      {quote && !isRefused && <><HeavyNote quote={quote} /><Swap trailer={quote.trailer} city={quote.from} /></>}
       {quote && <Approach legs={quote.legs}>Nobody pays for that, but its costs are in the numbers below.</Approach>}
       {quote && <OnTheWay {...quote} speed={speed} />}
       {!quote && !error && <p className="hint" role="status">Planning the road…</p>}
       <dl className="load">
-        <dt>Cargo</dt><dd>{goodsText(load.cargo, load.tonnes)}</dd>
+        <dt>Cargo</dt><dd>{goodsText(load.cargo, load.tonnes)}<LoadTags load={load} /></dd>
         <dt>With the load</dt><dd>{kilometres(load.meters)}</dd>
         {quote && (
           <>
@@ -85,12 +90,13 @@ function Offer({ load, truck, fit, speed, isSending, onSending, onDone, onRefuse
       </dl>
       {quote && <Breakdown caption="What this trip earns" reward={load.reward} penalty={quote.penalty} costs={quote.costs} profit={quote.profit} />}
       <div className="sheet-foot">
-        {error && <p className="notice" role="alert">{error.message}</p>}
+        {lacks ? <NoTrailerPart lacks={lacks} truck={truck} /> : error && <p className="notice" role="alert">{error.message}</p>}
+        {quote && !isRefused && <HeavyLine quote={quote} />}
         {warned.length > 0 && <div className="notice">{warned.map((w) => <p key={w}>{w}</p>)}</div>}
         {quote && !isRefused && <p className={quote.profit < 0 ? 'sheet-result is-bad' : 'sheet-result'}><span>{resultName(quote.profit)}</span>{money(quote.profit)}</p>}
         <div className="buttons">
           {!isRefused && (quote || !error) && (
-            <button type="button" className="action" aria-disabled={!quote || isSending} onClick={() => { if (quote) send(); }}>{isSending ? 'One moment…' : isNext ? `Book for ${truck.name}` : `Send ${truck.name}`}</button>
+            <button type="button" className="action" aria-disabled={!quote || isSending} onClick={() => { if (quote) send(); }}>{isSending ? 'One moment…' : `${isNext ? 'Book for' : 'Send'} ${truck.name}${riskText(load, quote)}`}</button>
           )}
           {!isRefused && !quote && error && <button type="button" className="action" onClick={reload}>Plan again</button>}
           <button type="button" className={isRefused ? 'action' : 'plain'} disabled={isSending} onClick={onClose}>{isRefused ? 'Back to the board' : 'Not now'}</button>

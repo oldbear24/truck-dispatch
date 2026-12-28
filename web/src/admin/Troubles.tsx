@@ -28,6 +28,8 @@ export function Troubles({ now, speed, say }: Props) {
   const { run, isBusy, error } = useAction();
   const set = (part: Partial<typeof empty>) => setForm((old) => ({ ...old, ...part }));
   const kind = form.kind || data?.kinds[0] || '';
+  /** Nobody may know where the police stands, and how long it takes is a rule. */
+  const isCheck = kind === 'weight_check';
   const list = data?.now.filter((t) => t.endsAt > now) ?? [];
 
   const submit = (e: FormEvent) => {
@@ -36,7 +38,7 @@ export function Troubles({ now, speed, say }: Props) {
       await startTrouble({ kind, city: form.city, hours: Number(form.hours), delayMinutes: Number(form.delay) }, key);
       setForm(empty); // so that another click cannot send it again
       reload();
-      say(`${troubleName(kind)} near ${cityName(form.city)}. All players see it on the map now.`);
+      say(isCheck ? `The police has a scale near ${cityName(form.city)} now. No player can see it.` : `${troubleName(kind)} near ${cityName(form.city)}. All players see it on the map now.`);
     });
   };
   return (
@@ -60,13 +62,13 @@ export function Troubles({ now, speed, say }: Props) {
               <input type="number" min={1} max={12} step={1} value={form.hours} onChange={(e) => set({ hours: e.target.value })} required />
               <small>{Number(form.hours) > 0 && `${about((Number(form.hours) * 3_600_000) / speed)} of real time`}</small>
             </label>
-            <label>
+            {!isCheck && <label>
               Game minutes that each vehicle waits
               <input type="number" min={5} max={120} step={1} value={form.delay} onChange={(e) => set({ delay: e.target.value })} required />
               <small>{Number(form.delay) > 0 && `${duration((Number(form.delay) * 60_000) / speed)} of real time`}</small>
-            </label>
+            </label>}
           </div>
-          <div className="effect"><p>The server puts it on a busy road near the city. Drivers on their way there write to their company.</p></div>
+          <div className="effect"><p>{isCheck ? 'The server puts it at a real parking place near the city. Every truck that comes by waits 10 game minutes, and one that is too heavy pays a fine. No player sees it before that. You play too, so now you know something that the others do not.' : 'The server puts it on a busy road near the city. Drivers on their way there write to their company.'}</p></div>
           {error && <p className="notice" role="alert"><b>{error.title}</b> {error.text}</p>}
           <div className="buttons"><SubmitButton isBusy={isBusy}>Start it now</SubmitButton></div>
         </form>
@@ -76,7 +78,7 @@ export function Troubles({ now, speed, say }: Props) {
         {failure && <Trouble what="The list" isOld={data !== null} error={failure} onRetry={reload} />}
         {!data && !failure && <p className="hint" role="status">Loading the list…</p>}
         {data && list.length === 0 && <p className="hint">All roads are free.</p>}
-        <ul className="rows">{list.map((t) => <Row key={t.id} trouble={t} onEnded={() => { reload(); say(`The road near ${t.near} is free again.`); }} />)}</ul>
+        <ul className="rows">{list.map((t) => <Row key={t.id} trouble={t} onEnded={() => { reload(); say(t.kind === 'weight_check' ? `The police near ${t.near} has packed up its scale.` : `The road near ${t.near} is free again.`); }} />)}</ul>
       </section>
     </div>
   );
@@ -87,7 +89,7 @@ function Row({ trouble: t, onEnded }: { trouble: AdminTrouble; onEnded: () => vo
   const { run, isBusy, error } = useAction();
   return (
     <li>
-      <p><b>{troubleName(t.kind)}</b> near {t.near} {t.byAdmin && <span className="tag">By an admin</span>}</p>
+      <p><b>{troubleName(t.kind)}</b> near {t.near} {t.byAdmin && <span className="tag">By an admin</span>}{t.kind === 'weight_check' && <> <span className="tag">Secret</span></>}</p>
       <p>Until {clock(t.endsAt)}. Each vehicle waits {plural(t.delayMinutes, 'game minute')}.</p>
       {error && <p className="notice" role="alert"><b>{error.title}</b> {error.text}</p>}
       <div className="buttons"><button type="button" className="plain" aria-disabled={isBusy} onClick={() => run(async (key) => { await endTrouble(t.id, key); onEnded(); })}>End it now</button></div>

@@ -1,0 +1,194 @@
+import { AdditiveBlending, CanvasTexture, Color, DoubleSide, type Material, MeshBasicMaterial, MeshLambertMaterial, type MeshLambertMaterialParameters, PointsMaterial, RepeatWrapping, SRGBColorSpace, Vector2 } from 'three';
+import { spot } from '../../garage/models/material';
+import type { Light } from '../../yard/light';
+import type { Weather } from '../../yard/outside';
+
+/** Everything in the ride has flat faces with a colour in each corner. The fourth value of a colour says what it is, see `marks`. */
+export const marks = { land: 0, built: 0.2, light: 0.35, road: 0.5, water: 1 } as const;
+
+/** Light and dark patches of what grows, from near by only. Without them, one would not see how fast the truck is. */
+const pattern = /* glsl */ `
+  varying vec2 vLand;
+  float dot2(vec2 p) {
+    vec3 q = fract(vec3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+  }
+  float patches(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(dot2(i), dot2(i + vec2(1, 0)), f.x), mix(dot2(i + vec2(0, 1)), dot2(i + vec2(1, 1)), f.x), f.y);
+  }
+  float growth(vec2 p, float far) {
+    float fine = 1.0 - smoothstep(25.0, 90.0, far);
+    return 1.0 + 0.2 * (patches(p * 0.09) - 0.5) + fine * 0.26 * (patches(p * vec2(0.9, 1.1)) - 0.5);
+  }
+`;
+
+/** The materials of one ride, with the light and the weather that they share. */
+export class Materials {
+  private readonly shared = { uSnow: { value: 0 }, uWater: { value: new Color() }, uFrom: { value: new Vector2() }, uNight: { value: 0 }, uHaze: { value: 0.001 }, uReach: { value: 600 } };
+  private readonly window = paintWindow();
+  private readonly glow = spot();
+
+  /** The bare land goes into the depth of the picture first, a little too far away. Then all layers on it are painted in their order. */
+  readonly depth = new MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 6 });
+  readonly land = this.create({ depthWrite: false }, true);
+  /** Hills in the distance. The land around the truck lies in front of them. */
+  readonly far = this.create({}, true, true);
+  readonly road = this.create({ side: DoubleSide }, true);
+  readonly things = this.create({});
+  /** Walls with windows, of which some are lit at night. Those of shops have a shop on the ground floor. */
+  readonly walls = this.createWalls(false);
+  readonly shops = this.createWalls(true);
+  /** The light of the street lamps on the road. */
+  readonly pool = new MeshBasicMaterial({ map: this.glow, color: '#ffc879', transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  /** Light around lamps. */
+  readonly halo = new PointsMaterial({ map: this.glow, vertexColors: true, transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false, size: 1 });
+
+  /** The same for lamps that flash. One sees them by day, too. */
+  readonly beacon = this.halo.clone();
+
+  constructor() {
+    for (const light of [this.halo, this.beacon]) light.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float width;').replace('gl_PointSize = size;', 'gl_PointSize = size * width;');
+    };
+  }
+
+  /** Tells where the numbers of the land are counted from, so that its pattern stays where it is. */
+  countFrom({ x, z }: { x: number; z: number }): void {
+    this.shared.uFrom.value.set(x % 4096, z % 4096);
+  }
+
+  private create(options: MeshLambertMaterialParameters, hasMarks = false, isFar = false): MeshLambertMaterial {
+    const material = new MeshLambertMaterial({ vertexColors: true, flatShading: true, ...options });
+    material.customProgramCacheKey = () => `ride ${hasMarks} ${isFar}`;
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, this.shared);
+      if (!hasMarks) {
+        // Things in the distance rise out of the land, instead of being there at once.
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform float uReach;')
+          .replace('#include <project_vertex>', /* glsl */ `
+            vec4 mvPosition = vec4(transformed, 1.0);
+            #ifdef USE_INSTANCING
+              mvPosition = instanceMatrix * mvPosition;
+            #endif
+            mvPosition = modelMatrix * mvPosition;
+            mvPosition.y -= 32.0 * smoothstep(uReach * 0.84, uReach, length(mvPosition.xz));
+            mvPosition = viewMatrix * mvPosition;
+            gl_Position = projectionMatrix * mvPosition;`);
+      }
+      if (hasMarks) {
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform vec2 uFrom;\nvarying vec2 vLand;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = position.xz + uFrom;');
+      }
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\nuniform float uSnow;\nuniform vec3 uWater;\nuniform float uHaze;\nuniform float uReach;\n${hasMarks ? pattern : ''}`)
+        // The air is never quite clear, so hills become pale and blue one after the other.
+        .replace('#include <fog_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 1.0 - exp(-vFogDepth * uHaze));')
+        .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+          ${isFar ? 'if (length(vViewPosition) < uReach * 0.72) discard;' : ''}
+          float mark = ${hasMarks ? 'vColor.a' : '0.0'};
+          ${hasMarks ? 'if (mark < 0.1) diffuseColor.rgb *= growth(vLand, vViewPosition.z);' : ''}
+          if (uSnow > 0.0) {
+            float up = dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), viewMatrix[1].xyz);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.77, 0.86), uSnow * smoothstep(0.35, 0.7, up) * (mark > 0.75 ? 0.0 : mark > 0.25 ? 0.12 : 0.92));
+          }
+          if (mark > 0.75) diffuseColor.rgb = uWater;`)
+        // Water is never quite dark, because it shows the sky.
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (mark > 0.75) totalEmissiveRadiance += uWater * 0.3;\nif (mark > 0.3 && mark < 0.4) totalEmissiveRadiance += diffuseColor.rgb * 1.6;');
+    };
+    return material;
+  }
+
+  /** One picture of a window is on a wall many times: one for each three metres of width and height. */
+  private createWalls(hasShop: boolean): MeshLambertMaterial {
+    const material = this.create({ map: this.window });
+    const before = material.onBeforeCompile;
+    material.customProgramCacheKey = () => `ride walls ${hasShop}`;
+    material.onBeforeCompile = (shader, renderer) => {
+      before.call(material, shader, renderer);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float along;\nattribute float shade;\nflat varying float vShade;')
+        .replace('#include <uv_vertex>', /* glsl */ `#include <uv_vertex>
+          vec2 size = vec2(length(instanceMatrix[along > 0.5 ? 0 : 2].xyz), length(instanceMatrix[1].xyz));
+          vMapUv = uv * max(vec2(1.0), floor(size / vec2(2.7, 3.1) + 0.5));
+          vShade = shade;`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', /* glsl */ `#include <common>
+          uniform float uNight;
+          flat varying float vShade;
+          float lot(vec2 p) {
+            vec3 q = fract(vec3(p.xyx) * 0.1031 + vShade * 7.31);
+            q += dot(q, q.yzx + 33.33);
+            return fract((q.x + q.y) * q.z);
+          }`)
+        .replace('#include <map_fragment>', /* glsl */ `
+          vec4 pane = texture2D(map, vMapUv);
+          float glass = clamp((0.95 - pane.r) * 1.35, 0.0, 1.0);
+          vec3 shine = vec3(1.0, 0.62, 0.27) * glass * step(0.62, lot(floor(vMapUv)));
+          diffuseColor.rgb *= pane.rgb;
+          ${hasShop ? shopFront : ''}`)
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += shine * uNight * 1.3;');
+    };
+    return material;
+  }
+
+  /** `scale` turns metres into the size of points for the lens of the camera, and nothing stands further away than `reach`. */
+  set({ lamps, sky, horizon }: Light, { snow, fog }: Weather, scale: number, reach: number): void {
+    this.shared.uHaze.value = 0.00095 * (1 + 7 * fog);
+    this.shared.uReach.value = reach;
+    this.shared.uSnow.value = snow;
+    this.shared.uWater.value.setRGB(...(sky.map((v, i) => v * 0.5 + horizon[i]! * 0.12) as [number, number, number]), SRGBColorSpace);
+    this.shared.uNight.value = lamps;
+    this.halo.opacity = lamps;
+    this.halo.visible = lamps > 0.02;
+    this.halo.size = this.beacon.size = scale;
+    this.beacon.opacity = 0.75 + 0.25 * lamps;
+    this.pool.opacity = lamps * 0.5;
+    this.pool.visible = this.halo.visible;
+  }
+
+  dispose(): void {
+    const all: Material[] = [this.depth, this.land, this.far, this.road, this.things, this.walls, this.shops, this.pool, this.halo, this.beacon];
+    for (const material of all) material.dispose();
+    for (const texture of [this.window, this.glow]) texture.dispose();
+  }
+}
+
+/** A wide window with an awning, instead of the lowest row of small ones. */
+const shopFront = /* glsl */ `
+  if (vMapUv.y < 1.0) {
+    vec2 at = vec2(fract(vMapUv.x), vMapUv.y);
+    float pick = floor(vShade * 53.0);
+    vec3 awning = mod(pick, 4.0) < 1.0 ? vec3(0.62, 0.09, 0.06) : mod(pick, 4.0) < 2.0 ? vec3(0.05, 0.28, 0.16) : mod(pick, 4.0) < 3.0 ? vec3(0.06, 0.17, 0.4) : vec3(0.75, 0.45, 0.08);
+    float bar = step(0.05, at.x) * step(at.x, 0.95) * step(0.12, at.y);
+    bool isAwning = at.y > 0.7 && at.y < 0.92;
+    diffuseColor.rgb = isAwning ? mix(awning, vec3(0.8), step(0.5, fract(vMapUv.x * 3.0)) * step(0.5, fract(vShade * 11.0))) : at.y < 0.7 ? mix(vec3(0.5, 0.47, 0.42), vec3(0.05, 0.075, 0.1), bar) : diffuseColor.rgb;
+    shine = at.y < 0.7 ? vec3(1.0, 0.74, 0.42) * bar * 0.9 : vec3(0.0);
+  }
+`;
+
+/** One window on a white wall. From far away it becomes a little grey, as a real wall does. */
+function paintWindow(): CanvasTexture {
+  const [width, height] = [64, 64];
+  const canvas = Object.assign(document.createElement('canvas'), { width, height });
+  const pen = canvas.getContext('2d')!;
+  const fill = (colour: string, x: number, y: number, w: number, h: number) => {
+    pen.fillStyle = colour;
+    pen.fillRect(x, y, w, h);
+  };
+  fill('#ffffff', 0, 0, width, height);
+  fill('#f2f2ef', 0, 60, width, 4);
+  fill('#fafaf8', 15, 12, 34, 40);
+  fill('#46596b', 18, 15, 28, 34);
+  fill('#dfe4e6', 31, 15, 2, 34);
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.wrapS = texture.wrapT = RepeatWrapping;
+  texture.anisotropy = 4;
+  return texture;
+}

@@ -28,7 +28,9 @@ export function Ownership({ truck, balance, onGone }: Props) {
     setIsAsking(false);
     onGone(truck, lease ? 'returned' : 'sold', amount);
   };
-  const wait = <p className="hint">You can {lease ? 'give it back' : 'sell it'} when it stands still without a next load.</p>;
+  // Every truck goes back with a normal trailer, any one. A server from before trailers does not ask for that.
+  const lacksTrailer = type === 'truck' && truck.trailer !== undefined && truck.trailer !== 'curtain';
+  const wait = isFree(truck) && lacksTrailer ? <p className="hint">A truck goes back with a normal trailer. When {name} has one again, you can {lease ? 'give it back' : 'sell it'}.</p> : <p className="hint">You can {lease ? 'give it back' : 'sell it'} when it stands still without a next load.</p>;
   return (
     <section className="ownership">
       <h3>{lease ? 'Leased' : isInherited ? 'From your grandfather' : 'Yours'}</h3>
@@ -47,7 +49,7 @@ export function Ownership({ truck, balance, onGone }: Props) {
         </>
       )}
       {!lease && !isInherited && value !== null && <dl className="load"><dt>Selling pays now</dt><dd>{money(value)}</dd></dl>}
-      {!isInherited && (isFree(truck) && (lease || value !== null)
+      {!isInherited && (isFree(truck) && !lacksTrailer && (lease || value !== null)
         ? <button type="button" className="plain" onClick={() => setIsAsking(true)}>{lease ? 'Give it back' : 'Sell it'}</button> : wait)}
       {isAsking && (
         <Confirm title={lease ? `Give ${name} back?` : `Sell ${name}?`} submit={lease ? `Give ${name} back` : `Sell for ${money(amount)}`} isBusy={isBusy} failure={failure} onSubmit={part} onClose={() => { setIsAsking(false); clear(); }}>

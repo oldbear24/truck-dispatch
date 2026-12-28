@@ -5,6 +5,7 @@ import { exactMoney, moneyChange, past } from '../format';
 import { costLines } from '../freight';
 import { useLoaded } from '../hooks/useLoaded';
 import { laneText } from '../names';
+import { trailerName } from '../trailers/words';
 import { Trouble } from './Trouble';
 
 const kindName: Record<Transaction['kind'], string> = {
@@ -12,6 +13,8 @@ const kindName: Record<Transaction['kind'], string> = {
   vehicle: 'Vehicle bought', sale: 'Vehicle sold', lease: 'Lease payment', deposit: 'Lease deposit', decoration: 'Parts and paint', advert: 'Job advert',
   dispatcher: 'Wage of the dispatcher', cancel_fee: 'Fee for a cancelled load',
 };
+
+const aboutTrailer: Partial<Record<Transaction['kind'], string>> = { vehicle: 'Trailer bought', sale: 'Trailer sold' };
 
 /** The bank account: what came in, what went out and what for. The live balance also tells when there is something new. */
 export function Bank({ balance }: { balance: number | null }) {
@@ -48,10 +51,11 @@ function Line({ transaction: t, isNew }: { transaction: Transaction; isNew: bool
   const names = useNames();
   return (
     <li className={isNew ? 'is-new' : undefined}>
-      <span className="what">{t.kind === 'deposit' && t.amount > 0 ? 'Lease deposit back' : kindName[t.kind] ?? 'Something new'}</span>
+      <span className="what">{t.kind === 'deposit' && t.amount > 0 ? 'Lease deposit back' : (t.trailer && aboutTrailer[t.kind]) || (kindName[t.kind] ?? 'Something new')}</span>
       <span className="amount">{moneyChange(t.amount)}</span>
       {t.from && t.to && <span className="lane">{laneText(names, { from: t.from, to: t.to })}</span>}
       {t.vehicle && <span className="lane">{t.vehicle}</span>}
+      {t.trailer && <span className="lane">{trailerName[t.trailer]}</span>}
       {t.reason && <span className="lane">Reason: {t.reason}</span>}
       {t.kind === 'trip_costs' && (
         <ul>{costLines(t.parts).map((c) => <li key={c.name}>{c.name} {exactMoney(-c.cents)}</li>)}</ul>

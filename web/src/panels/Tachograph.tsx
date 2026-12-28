@@ -6,7 +6,7 @@ import { stageAt } from '../progress';
 import { stageText } from '../text';
 
 // As on a tachograph printout, taller blocks mean more demanding work.
-const height: Record<StageKind, number> = { rest: 14, break: 22, wait: 30, repair: 30, load: 40, unload: 40, drive: 64 };
+const height: Record<StageKind, number> = { rest: 14, break: 22, wait: 30, repair: 30, check: 30, unload_rest: 30, swap: 40, load: 40, unload: 40, drive: 64 };
 /** A drive to the load is not the real work yet. */
 const emptyHeight = 48;
 const width = 1000;

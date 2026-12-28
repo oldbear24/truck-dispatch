@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import type { City, CityNotes, Truck } from '../api';
 import { useCityName } from '../cities';
 import { past, perKm, plural } from '../format';
@@ -7,7 +7,7 @@ import type { Market } from '../hooks/useMarket';
 import type { Notebook as Book } from '../hooks/useNotebook';
 import { Icon } from '../Icon';
 import { Link } from '../Link';
-import { type NoteSorting, type Notes, loadsSeen, longNote, sortNotes } from '../notebook';
+import { type NoteSorting, type Notes, loadsSeen, longNote, sortNotes, trailerNotes } from '../notebook';
 import { SendTruck } from './Freight';
 import { Split } from './Split';
 import { Trouble } from './Trouble';
@@ -95,6 +95,13 @@ function Page({ note: n, market, fleet }: { note: CityNotes } & Pick<Props, 'mar
           {n.bestPay !== null && <><dt>Best pay</dt><dd>{perKm(n.bestPay)}</dd></>}
           {n.topCargo !== null && <><dt>Most often</dt><dd>{cargoName(n.topCargo)}</dd></>}
         </dl>
+        {trailerNotes(n).length > 0 && (
+          <>
+            <h3>Loads for special trailers</h3>
+            <p className="hint">They are not in the numbers above.</p>
+            <dl className="load">{trailerNotes(n).map((t) => <Fragment key={t.kind}><dt>{t.name}</dt><dd>{t.text}</dd></Fragment>)}</dl>
+          </>
+        )}
       </div>
       <div className="plan-side">
         <h3>And now?</h3>

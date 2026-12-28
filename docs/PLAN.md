@@ -826,7 +826,8 @@ A released migration never changes. Up to 015 they are released, so a new rule g
   browser, because it needs them to move the trucks.
 - The numbers on the bar are forgotten on reload.
 - Companies from before v0.5.0 start with an empty notebook, also for cities that they know.
-- The yard on Home has four places for trucks and two for vans. More at home are only counted on a sign.
+- The yard on Home has four places for trucks, two for vans and four for trailers that stand there alone. More at home are
+  only counted on a sign. A trailer does not drive: it appears in its place, or goes, when a truck leaves or takes it.
 - Notifications were tried with a stand-in for the push services and in Chrome, but not yet on real phones.
 - The bank says "In and around Prague" for trips inside a city, because its transactions have no places.
 - Companies from before v0.6.0 with a finished trip get the first letter, but no training trip.

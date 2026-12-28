@@ -1,4 +1,4 @@
-import { type Kind, middleOfTruck, parking, type Place, yard } from '../plan';
+import { middleOfTruck, type Mover, parking, type Place, yard } from '../plan';
 
 // The ways of vehicles between the street and their places. All wheels follow one line on the ground, like a train on
 // rails, so that a trailer bends behind its tractor and still ends up straight in its place.
@@ -50,12 +50,12 @@ export interface PartPlace extends Place { above?: number; nod?: number }
  * Where the axles are, along the vehicle. Only trucks have a trailer, and the bogie is the middle of its three axles. The models
  * of a kind differ by a few centimetres, which nobody sees from up here.
  */
-const axles: Record<Kind, { drive: number; steer: number; bogie?: number }> = {
+const axles: Record<Mover, { drive: number; steer: number; bogie?: number }> = {
   truck: { drive: middleOfTruck, steer: 3.36 + middleOfTruck, bogie: -5 + middleOfTruck }, van: { drive: -1.4, steer: 1.45 },
 };
 
 /** Where the parts of a vehicle stand when its driven axle is at some point of a way: the front, and the trailer of a truck. */
-function poseOn(kind: Kind, { at }: Way, metres: number): PartPlace[] {
+function poseOn(kind: Mover, { at }: Way, metres: number): PartPlace[] {
   const { drive: own, steer: before, bogie: behind } = axles[kind];
   const [plate, front] = [at(metres), at(metres + before - own)];
   const main = facing(plate, front, plate, own);
@@ -81,22 +81,23 @@ const corner = 8;
 const { near } = yard.street;
 
 /** The driven axle of a vehicle in its place. */
-const axleIn = (kind: Kind, { x, z }: Place): Pose => ({ x, z: z + axles[kind].drive, turn: -90 });
+const axleIn = (kind: Mover, { x, z }: Place): Pose => ({ x, z: z + axles[kind].drive, turn: -90 });
 
-/** From the street through the gate, and in a wide bend into a place on the left or on the right of it. */
-function wayIn(kind: Kind, place: Place): Way {
-  const side = Math.sign(gate - place.x);
+/** From the street through the gate, and in a wide bend into a place on the left or on the right of it. Vans turn sooner, in front of the trailers. */
+function wayIn(kind: Mover, place: Place): Way {
+  const [side, across] = [Math.sign(gate - place.x), Math.abs(gate - place.x)];
+  const radius = kind === 'van' ? 4 : across / 2;
   return way({ x: seen, z: near, turn: 180 }, [
     { ahead: seen - gate - corner }, { bend: -90, radius: corner }, { ahead: near - corner },
-    { bend: side * 180, radius: Math.abs(gate - place.x) / 2 }, { ahead: axleIn(kind, place).z },
+    { bend: side * 90, radius }, { ahead: across - 2 * radius }, { bend: side * 90, radius }, { ahead: axleIn(kind, place).z },
   ]);
 }
 
 /** How far back a vehicle goes before it can turn to the gate. */
-const turningAt: Record<Kind, number> = { truck: -9, van: -1 };
+const turningAt: Record<Mover, number> = { truck: -9, van: -1 };
 
 /** Out of a place: first backwards into the yard, then forwards into the street. */
-function wayOut(kind: Kind, place: Place): { back: Way; out: Way } {
+function wayOut(kind: Mover, place: Place): { back: Way; out: Way } {
   const start = { ...axleIn(kind, place), z: turningAt[kind] };
   const [side, across] = [Math.sign(gate - place.x), Math.abs(gate - place.x)];
   const radius = Math.min(7, across / 2);
@@ -110,26 +111,29 @@ function wayOut(kind: Kind, place: Place): { back: Way; out: Way } {
 }
 
 const slowly = (t: number) => t * t * (3 - 2 * t);
-export const secondsIn: Record<Kind, number> = { truck: 11, van: 8.5 };
-const secondsBack: Record<Kind, number> = { truck: 4.5, van: 2.6 };
-export const secondsOut: Record<Kind, number> = { truck: 14.5, van: 10.5 };
+export const secondsIn: Record<Mover, number> = { truck: 11, van: 8.5 };
+const secondsBack: Record<Mover, number> = { truck: 4.5, van: 2.6 };
+export const secondsOut: Record<Mover, number> = { truck: 14.5, van: 10.5 };
 
-function along(kind: Kind, line: Way, share: number): PartPlace[] {
+function along(kind: Mover, line: Way, share: number): PartPlace[] {
   const metres = line.length * share;
   const parts = poseOn(kind, line, metres);
   return kind === 'van' ? parts.map((part) => hop(part, metres, line.length)) : parts;
 }
 
+/** Who drives to this place. No way leads to those for trailers. */
+export const moverAt = (place: number) => parking[place]!.kind as Mover;
+
 /** The parts of a vehicle on its way home to a place, some seconds after it appeared. */
 export function comingHome(place: number, seconds: number): PartPlace[] {
-  const { kind } = parking[place]!;
+  const kind = moverAt(place);
   const left = 1 - Math.min(1, seconds / secondsIn[kind]);
   return along(kind, wayIn(kind, parking[place]!), 1 - left ** 1.8);
 }
 
 /** The parts of a vehicle that leaves a place, some seconds after its start. */
 export function leavingHome(place: number, seconds: number): PartPlace[] {
-  const { kind } = parking[place]!;
+  const kind = moverAt(place);
   const { back, out } = wayOut(kind, parking[place]!);
   const reverse = secondsBack[kind];
   if (seconds < reverse) return along(kind, back, 1 - slowly(seconds / reverse));

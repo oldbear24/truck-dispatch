@@ -12,6 +12,7 @@ import { Approach, Ends } from '../panels/Places';
 import { Tachograph } from '../panels/Tachograph';
 import { OnTheWay } from '../road/OnTheWay';
 import { loadText, truckState } from '../text';
+import { HeavyFact, Swap, TrailerFact } from '../trailers/PlanParts';
 import type { Block } from './blocks';
 
 interface Props {
@@ -32,6 +33,7 @@ export function BlockSheet({ truck, block, speed, now, onCancelled, onClose }: P
     <Dialog title={`${truck.name}: ${from.name} to ${to.name}`} className="block-sheet" onClose={onClose}>
       <p>{block.id === 'now' ? `${truckState(truck, now, names)}.` : `Starts by itself at ${clock(block.startsAt)}.`} {loadText(block.load)}, {kilometres(mainMeters(block.load.legs))}.</p>
       {block.byDispatcher && <ByDispatcher />}
+      <Swap trailer={block.id !== 'now' || now < (block.load.segments.find((s) => s.kind === 'swap')?.endsAt ?? 0) ? block.load.trailer : null} city={null} />
       <Approach legs={block.load.legs} />
       <OnTheWay {...block.load} speed={speed} />
       {block.id === 'now' ? <Running trip={block.load} now={now} /> : <Next load={block.load} />}
@@ -51,6 +53,8 @@ function Running({ trip, now }: { trip: Trip; now: number }) {
   return (
     <dl className="load">
       <Ends legs={legs} />
+      <TrailerFact trailer={trip.trailer} />
+      <HeavyFact tonnes={trip.tooHeavy} />
       <dt>Arrives</dt><dd>{clock(arrivesAt)}{now < arrivesAt && `, in ${duration(arrivesAt - now)}`}</dd>
       {dueAt !== null && <><dt>Deliver by</dt><dd><Due dueAt={dueAt} arrivesAt={arrivesAt} /></dd></>}
       {income !== null && <><dt>Customer pays</dt><dd>{exactMoney(income)}</dd></>}
@@ -64,6 +68,8 @@ function Next({ load }: { load: NextLoad }) {
     <>
       <dl className="load">
         <Ends legs={legs} />
+        <TrailerFact trailer={load.trailer} />
+        <HeavyFact tonnes={load.tooHeavy} />
         <dt>Arrives</dt><dd>{clock(arrivesAt)}</dd>
         <dt>Deliver by</dt><dd><Due dueAt={dueAt} arrivesAt={arrivesAt} /></dd>
       </dl>

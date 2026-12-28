@@ -1,3 +1,4 @@
+import type { CargoId } from '../catalogue/vehicles';
 import { arc, type Kit, type Look, type Point, type Vec } from './kit';
 import { bright, chrome, iron, plastic, steel } from './looks';
 
@@ -9,19 +10,30 @@ const chance = (i: number) => {
 
 const wood: Look = { gloss: 0.1, dirt: 0.4 };
 
-/** Gravel or grain in a tipper. */
-export function addHeap(b: Kit, { from, to, half, y, high }: { from: number; to: number; half: number; y: number; high: number }, kind: 'gravel' | 'grain'): void {
+/** What lies in a tipper: its colours, how rough it is and how much it shines. */
+const bulk = {
+  gravel: { colours: ['#8b8780', '#7b7770', '#99948b'], rough: 0.09, gloss: 0.05 },
+  grain: { colours: ['#d9ae52', '#cfa146', '#e2bb66'], rough: 0.03, gloss: 0.05 },
+  coal: { colours: ['#2b2e33', '#1f2226', '#383c42'], rough: 0.13, gloss: 0.4 },
+  sand: { colours: ['#cdb48c', '#c3a97f', '#d6bf9a'], rough: 0.02, gloss: 0.05 },
+  salt: { colours: ['#eef1f3', '#e2e7eb', '#f7f8f9'], rough: 0.04, gloss: 0.3 },
+} as const satisfies Partial<Record<CargoId, { colours: readonly [string, string, string]; rough: number; gloss: number }>>;
+type Bulk = keyof typeof bulk;
+export const isBulk = (cargo?: CargoId): cargo is Bulk => cargo !== undefined && cargo in bulk;
+
+/** A heap in a tipper. */
+export function addHeap(b: Kit, { from, to, half, y, high }: { from: number; to: number; half: number; y: number; high: number }, kind: Bulk): void {
   const [across, along] = b.isSmall ? [2, 4] : [6, 18];
-  const colours = kind === 'gravel' ? ['#8b8780', '#7b7770', '#99948b'] : ['#d9ae52', '#cfa146', '#e2bb66'];
+  const { colours, rough: most, gloss } = bulk[kind];
   const at = (i: number, k: number): Vec => {
     const [u, v] = [i / along, k / across];
     const hill = Math.sin(v * Math.PI) ** 0.8 * (0.55 + 0.45 * Math.abs(Math.sin(u * Math.PI * 3 + 0.4))) * Math.sin(Math.min(1, Math.min(u, 1 - u) * 7) * (Math.PI / 2));
-    const rough = b.isSmall ? 0 : (chance(i * 31 + k * 7) - 0.5) * (kind === 'gravel' ? 0.09 : 0.03);
+    const rough = b.isSmall ? 0 : (chance(i * 31 + k * 7) - 0.5) * most;
     return [from + (to - from) * u, y + high * hill + rough, half - 2 * half * v];
   };
   const quads: [Vec, Vec, Vec, Vec][][] = [[], [], []];
   for (let i = 0; i < along; i++) for (let k = 0; k < across; k++) quads[Math.floor(chance(i * 13 + k * 5) * 3)]!.push([at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k + 1)]);
-  quads.forEach((some, i) => b.faces(some, colours[i]!, { gloss: 0.05, dirt: 0 }));
+  quads.forEach((some, i) => b.faces(some, colours[i]!, { gloss, dirt: 0 }));
 }
 
 /** Three coils of steel on wooden wedges. */

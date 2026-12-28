@@ -51,7 +51,7 @@ export interface VehicleModel {
 }
 
 export const cargoes = {
-  steel: 'Steel coils', timber: 'Timber', pipes: 'Pipes', container: 'A container', gravel: 'Gravel', grain: 'Grain', digger: 'A digger', boiler: 'A boiler',
+  steel: 'Steel coils', timber: 'Timber', pipes: 'Pipes', container: 'A container', gravel: 'Gravel', grain: 'Grain', coal: 'Coal', sand: 'Sand', salt: 'Salt', digger: 'A digger', boiler: 'A boiler',
 } as const;
 export type CargoId = keyof typeof cargoes;
 
@@ -110,8 +110,8 @@ export const vehicleModels: readonly VehicleModel[] = [
     paint: { main: '#eef3f6', second: '#4aa3d8', rims: steel }, standard: { ...trailer, scheme: 'scheme-wave' },
   },
   {
-    id: 'tipper', name: 'Tipper', kind: 'trailer', axles: 3, description: 'For gravel, sand and grain. It unloads itself in a minute.',
-    paint: { main: '#c9402f', second: '#f1e7d6', rims: steel }, standard: trailer, cargo: ['gravel', 'grain'],
+    id: 'tipper', name: 'Tipper', kind: 'trailer', axles: 3, description: 'For sand, coal, grain and salt. It unloads itself in a minute.',
+    paint: { main: '#c9402f', second: '#f1e7d6', rims: steel }, standard: trailer, cargo: ['gravel', 'grain', 'coal', 'sand', 'salt'],
   },
   {
     id: 'tanker', name: 'Tanker', kind: 'trailer', axles: 3, description: 'For milk, oil and other things that would rather run away.',

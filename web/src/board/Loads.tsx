@@ -12,6 +12,8 @@ import { go } from '../navigation';
 import { TypeSwitch, useHeld } from '../panels/Freight';
 import { isAnytime } from '../panels/Money';
 import { Trouble } from '../panels/Trouble';
+import { LoadTags, OtherLoads } from '../trailers/Tags';
+import { isForOthers, useTrailers } from '../trailers/trailers';
 
 interface Props {
   address: Address;
@@ -74,16 +76,20 @@ const Nothing = ({ children }: { children: ReactNode }) => (
 
 function CityList({ loads, city, market, address, from, vehicle, onGrab }: { loads: Freight[]; city: string; from?: string } & Pick<Props, 'market' | 'address' | 'vehicle' | 'onGrab'>) {
   const names = useNames();
-  return (
-    <ul className="board is-loose" aria-label={plural(loads.length, `${vehicle} load`)}>
-      {sortFreight(loads, 'perKm', (f) => loadEnds(names, f).to.name).map((f) => {
+  const trailers = useTrailers();
+  const sorted = sortFreight(loads, 'perKm', (f) => loadEnds(names, f).to.name);
+  const others = sorted.filter((f) => isForOthers(f, trailers));
+  const own = sorted.filter((f) => !others.includes(f));
+  const lines = (list: Freight[]) => (
+    <ul className="board is-loose" aria-label={plural(list.length, `${vehicle} load`)}>
+      {list.map((f) => {
         const isGone = market.byCity.get(city)?.every((o) => o.id !== f.id) ?? false;
         const content = (
           <>
             <span className="place">{loadEnds(names, f).to.name}</span>
             <span className="far">{kilometres(f.meters)}</span>
             <span className="pay">{money(f.reward)}</span>
-            <span className="cargo">{isGone ? 'No longer available' : goodsText(f.cargo, f.tonnes)}{f.event && <span className="aid"><Icon name={f.event} />Drought</span>}</span>
+            <span className="cargo">{isGone ? 'No longer available' : goodsText(f.cargo, f.tonnes)}{f.event && <span className="aid"><Icon name={f.event} />Drought</span>}{!isGone && <LoadTags load={f} />}</span>
             <span className="rate">{!f.training && perKm(payPerKm(f))}</span>
             <span className="known">{isAnytime(f.dueAt, Date.now()) ? 'No hurry' : `Deliver by ${clock(f.dueAt)}`}</span>
           </>
@@ -97,5 +103,11 @@ function CityList({ loads, city, market, address, from, vehicle, onGrab }: { loa
         );
       })}
     </ul>
+  );
+  return (
+    <>
+      {own.length > 0 && lines(own)}
+      <OtherLoads kinds={others.map((f) => f.trailer!)} count={others.length} isOpen={others.some((f) => f.id === address.offer)}>{lines(others)}</OtherLoads>
+    </>
   );
 }

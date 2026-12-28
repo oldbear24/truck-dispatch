@@ -1,0 +1,434 @@
+import { AmbientLight, Color, DirectionalLight, Fog, HemisphereLight, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import type { RoutePoint } from '../../api';
+import type { Vehicle } from '../../garage/catalogue/vehicles';
+import { createReflections } from '../../garage/view/Stage';
+import { sharpness } from '../../yard/device';
+import { hourOf } from '../../yard/light';
+import { lightFor, type Outside, weatherOf } from '../../yard/outside';
+import { createSky } from '../../yard/scene/sky';
+import { between, type Eye, type Look, moved, placeOf, type Pose, poseAt, poseFor, poseInTunnel, type View } from '../camera';
+import { Course, type Plan } from '../course';
+import { coloursFor } from '../looks';
+import { createPath, type Path, realAt, shorter, type Spot, spotAt, step } from '../path';
+import { type GameCity, landmarksOf, rowsAt, type Sign, stagesOf, type Stage } from '../signs';
+import { carsAt, isBetween } from '../traffic';
+import { Crowd, Glow, type Origin } from './batches';
+import { Materials } from './materials';
+import type { RideStage } from '../stages';
+import { type Person, Walker } from './driver';
+import { Scenery, sight } from './scenery';
+import { createShape } from './shapes';
+import { StopScene } from './stop';
+import { lampColours, Truck } from './truck';
+
+/** What stands beside the picture in words. */
+export interface Status { /** The stage while the truck stands, or null while it drives. */ stop: RideStage | null; kmh: number; ref?: string; next: Sign['rows']; kmLeft: number }
+
+export interface Options {
+  route: readonly RoutePoint[];
+  plan: Plan;
+  /** How much faster the game is than reality. */
+  speed: number;
+  /** The real time in milliseconds, on the clock of the plan. */
+  now: () => number;
+  /** The time in the game in milliseconds, for the light. */
+  gameTime: () => number;
+  vehicle: Vehicle;
+  trailer: Vehicle | null;
+  /** Who sits at the wheel. Null for nobody. */
+  driver: Person | null;
+  cities: readonly GameCity[];
+  /** The addresses of the map and of the heights. */
+  map: string;
+  heights: string;
+  outside?: Outside;
+  view: View;
+  /** One picture from time to time, instead of a film. */
+  isCalm: boolean;
+  onStatus: (status: Status) => void;
+  onLost: () => void;
+}
+
+/** Milliseconds: the most that a start may take, one swing of the camera, and the pause between two pictures without movement. */
+const [longestStart, swing, pause] = [9000, 1400, 8000];
+/** More pictures per second only cost power. */
+const shortest = 1000 / 62;
+/** Milliseconds in which the picture gets dark. */
+const darkens = 380;
+/** A device that needs longer for a picture gets a simpler one. */
+const tooLong = 36;
+
+/** Goes closer to a value, most of the way in a second. */
+const approach = (from: number, to: number, seconds: number) => (seconds > 0.3 || Math.abs(to - from) < 0.01 ? to : from + (to - from) * (1 - Math.exp(-2.1 * seconds)));
+
+/** A truck on its way in 3D. */
+export class RideScene {
+  private renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  private scene = new Scene();
+  private camera = new PerspectiveCamera(40, 1, 0.9, 3400);
+  private sun = new DirectionalLight();
+  private soft = new HemisphereLight();
+  private room = new AmbientLight('#c4cfdc');
+  private sky = createSky();
+  private fog = new Fog('#000');
+  private materials = new Materials();
+  private path: Path;
+  private stages: Stage[];
+  private truck: Truck;
+  private scenery: Scenery;
+  private cars: Crowd;
+  private carLights: Glow;
+  private level: 'full' | 'light' = 'full';
+  private size = { width: 1, height: 1 };
+  private view: View;
+  /** The view before the last change, and when it changed. */
+  private old: { view: View; since: number } | null = null;
+  private pending = 0;
+  private timer = 0;
+  private last = 0;
+  private lastLook = -Infinity;
+  private times: number[] = [];
+  private isGone = false;
+  private course: Course;
+  /** What stands at the road where the truck stops, and the version of the course that it belongs to. */
+  private around: StopScene | null = null;
+  private version = 0;
+  private walker: Walker | null = null;
+  private lastPlace = 0;
+  /** When the picture has got dark, to put the truck somewhere else. */
+  private darkAt: number | null = null;
+  /** Up to here, in metres, one sees trees and houses. */
+  private visible = 0;
+  /** From 0 to 1: how much the view looks at a stop, how much it sways, how much of the lamps of the truck is on, and how dark it is. */
+  private focus = 0;
+  private look: Look = 'around';
+  private sway = 0;
+  private lit = 1;
+  private night = 0;
+
+  static async open(host: HTMLElement, options: Options, isGone: () => boolean): Promise<RideScene | null> {
+    const ride = new RideScene(options, host.clientWidth < 700 ? sight.small : sight.large);
+    try {
+      ride.renderer.domElement.addEventListener('webglcontextlost', options.onLost);
+      ride.resize(host.clientWidth, host.clientHeight);
+      // The land is made in the worker, and meanwhile the graphics card gets ready.
+      ride.prepare();
+      const others = [document.fonts.load('640 20px "Sofia Sans Semi Condensed Variable"', 'Úž').catch(() => {}), ride.renderer.compileAsync(ride.scene, ride.camera)];
+      const start = performance.now();
+      while (!ride.prepare() && performance.now() - start < longestStart && !isGone()) await ride.scenery.news();
+      await Promise.all(others);
+    } catch (e) {
+      ride.dispose();
+      throw e;
+    }
+    if (isGone()) {
+      ride.dispose();
+      return null;
+    }
+    host.append(ride.renderer.domElement);
+    // The truck has gone on in the meantime.
+    ride.course.motion = null;
+    ride.go();
+    return ride;
+  }
+
+  private constructor(private options: Options, private reach: number) {
+    const { route, cities, vehicle, trailer, driver, map, heights, outside, view } = options;
+    this.view = view;
+    this.path = createPath(route);
+    this.stages = stagesOf(this.path, cities);
+    this.truck = new Truck(vehicle, trailer, driver);
+    const { renderer, scene, sun, materials } = this;
+    renderer.toneMapping = NeutralToneMapping;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = PCFShadowMap;
+    this.scenery = new Scenery(this.path, this.stages, landmarksOf(this.path, cities), map, heights, materials, outside?.season, reach, lampColours.head);
+    this.course = new Course(this.path, options.plan, (at) => this.scenery.groundAt(at), trailer?.model ?? null, options.speed / shorter);
+    this.walker = driver && new Walker(driver);
+    this.cars = new Crowd(createShape('car', true, false), materials.things, coloursFor('car'));
+    this.carLights = new Glow(materials.halo, 40);
+
+    sun.castShadow = true;
+    sun.shadow.mapSize.setScalar(1024);
+    sun.shadow.normalBias = 0.04;
+    sun.shadow.bias = -0.0006;
+    Object.assign(sun.shadow.camera, { left: -15, right: 15, bottom: -15, top: 15, near: 1, far: 90 });
+    scene.fog = this.fog;
+    scene.environment = createReflections(renderer);
+    this.sky.mesh.renderOrder = -20;
+    scene.add(this.sky.mesh, sun, sun.target, this.soft, this.room, this.scenery.group, this.truck.group, this.cars.mesh, this.carLights.mesh, ...(this.walker ? [this.walker.group] : []));
+  }
+
+  /** Loads the road and the closest land before the first picture. The rest grows around it later, but not without movement. */
+  private prepare(): boolean {
+    const { at } = this.course.motion ?? this.course.advance(this.options.now(), 0);
+    const isReady = this.scenery.order(at, spotAt(this.path, at), this.options.isCalm ? 330 : 60, this.options.isCalm || this.course.isStopNear(this.options.now()) ? 330 : 90);
+    if (!isReady) return false;
+    // The road is there now, so the truck finds the place where it stands.
+    this.course.motion = null;
+    const there = this.course.advance(this.options.now(), 0).at;
+    // The land there has to come, too.
+    if (Math.abs(there - at) > 12) return false;
+    this.place(performance.now(), true);
+    return true;
+  }
+
+  resize(width: number, height: number): void {
+    this.size = { width: Math.max(1, width), height: Math.max(1, height) };
+    this.renderer.setPixelRatio(sharpness(this.size, devicePixelRatio, this.level));
+    this.renderer.setSize(this.size.width, this.size.height);
+    if (this.options.isCalm && this.last) this.draw(performance.now());
+  }
+
+  /** What is behind the truck can change on the way: another trailer, or its cargo. */
+  setTrailer(trailer: Vehicle | null): void {
+    if (JSON.stringify(trailer) === JSON.stringify(this.options.trailer)) return;
+    this.options.trailer = trailer;
+    this.course.trailer = trailer?.model ?? null;
+    this.truck.group.removeFromParent();
+    this.truck.dispose();
+    this.truck = new Truck(this.options.vehicle, trailer, this.options.driver);
+    this.scene.add(this.truck.group);
+    this.version = -1; // what stands there has to know where the truck ends now
+    if (this.options.isCalm && this.last) this.draw(performance.now());
+  }
+
+  setView(view: View): void {
+    if (view === this.view) return;
+    this.old = this.options.isCalm ? null : { view: this.view, since: performance.now() };
+    this.view = view;
+    if (this.options.isCalm) this.draw(performance.now());
+  }
+
+  private go(): void {
+    if (!this.options.isCalm) {
+      this.pending = requestAnimationFrame(this.step);
+      return;
+    }
+    const next = () => {
+      this.draw(performance.now());
+      this.timer = window.setTimeout(next, pause);
+    };
+    next();
+  }
+
+  private step = (now: number) => {
+    this.pending = requestAnimationFrame(this.step);
+    if (now - this.last < shortest - 4) return;
+    this.watch(now - this.last);
+    this.draw(now);
+  };
+
+  /** Makes the picture simpler when the device is too slow for it. */
+  private watch(took: number): void {
+    if (this.level === 'light' || took > 250) return;
+    this.times.push(took);
+    if (this.times.length < 90) return;
+    const middle = this.times.sort((a, b) => a - b)[45]!;
+    this.times = [];
+    if (middle < tooLong) return;
+    this.level = 'light';
+    this.reach = sight.slow;
+    this.renderer.shadowMap.enabled = false;
+    this.sun.castShadow = false;
+    this.resize(this.size.width, this.size.height);
+  }
+
+  private draw(now: number): void {
+    // After a pause, such as in a page in the background, the land is somewhere else, and nobody sees a jerk.
+    const wasAway = now - this.last > 300;
+    this.last = now;
+    this.place(now, this.options.isCalm || wasAway);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Puts everything where it is now. */
+  private place(now: number, isAll: boolean): void {
+    const { path, scenery, truck, camera, size, options } = this;
+    const { course } = this;
+    const time = options.now();
+    const passed = this.lastPlace ? (now - this.lastPlace) / 1000 : 0;
+    if (this.cross(now)) isAll = true;
+    const motion = course.advance(time, passed);
+    const { at, speed } = motion;
+    this.lastPlace = now;
+    const origin = { ...spotAt(path, at), y: scenery.heightAt(at) };
+    const wayOf = (i: number): Spot => { const spot = spotAt(path, i); const side = course.sideAt(i); return { ...spot, x: spot.x - spot.dz * side, z: spot.z + spot.dx * side }; };
+    truck.put(wayOf, motion, origin, scenery.heightAt, now / 1000);
+    this.stand(origin, time, now, options.isCalm ? Infinity : passed);
+
+    const aspect = size.width / size.height;
+    // Where the truck stops, one looks at everything that is there.
+    if (course.stop) this.look = course.stop.layout.look;
+    this.focus = approach(this.focus, course.stop && (course.stop.at - at) * step < 40 && at - course.stop.at < 1 ? 1 : 0, isAll ? Infinity : passed);
+    // Many cars take the place of the last houses in the distance.
+    scenery.reach = this.reach * (1 - 0.18 * (course.stop?.stage.kind === 'trouble' ? this.focus : 0));
+    // The land grows from the truck to the distance.
+    const known = Math.max(90, Math.min(scenery.reach, scenery.known));
+    this.visible = isAll ? known : Math.max(this.visible - 400 * passed, Math.min(known, this.visible + 260 * passed));
+    this.sway = approach(this.sway, course.isStanding && !options.isCalm ? 1 : 0, isAll ? Infinity : passed);
+    const side = course.sideAt(at);
+    const poseOf = (view: View): Pose => moved(view === 'beside' && this.focus > 0 ? between(poseFor(view, aspect), poseAt(this.look, aspect), this.focus) : poseFor(view, aspect), side, 4 * this.sway * Math.sin(now / 9000));
+    const pose = poseOf(this.view);
+    const t = this.old ? (now - this.old.since) / swing : 1;
+    if (t >= 1) this.old = null;
+    // Before a tunnel, the camera goes behind the truck in time.
+    const inside = scenery.tunnelAt(at + 10, 10);
+    const free = this.old ? between(poseOf(this.old.view), pose, t) : pose;
+    const shown = inside ? between(free, poseInTunnel(aspect), inside) : free;
+    const [from, to] = [placeOf(path, at, shown.from, scenery.heightAt), placeOf(path, at, shown.to, scenery.heightAt)];
+    camera.position.set(from[0] - origin.x, from[1] - origin.y, from[2] - origin.z);
+    camera.lookAt(to[0] - origin.x, to[1] - origin.y, to[2] - origin.z);
+    this.shine(scenery.tunnelAt(at + shown.from.ahead / 4, 5));
+    camera.fov = shown.lens;
+    camera.aspect = aspect;
+    camera.updateProjectionMatrix();
+    this.sky.mesh.position.copy(camera.position);
+
+    const flat = () => 0;
+    const eyeOf = (pose: typeof shown): Eye => {
+      const [[x, , z], [tx, , tz]] = [placeOf(path, at, pose.from, flat), placeOf(path, at, pose.to, flat)];
+      const long = Math.hypot(tx - x, tz - z);
+      return { x, z, dx: (tx - x) / long, dz: (tz - z) / long, half: Math.atan(Math.tan((pose.lens * Math.PI) / 360) * aspect) };
+    };
+    const isSoonInside = scenery.tunnelAt(at + 25, 20) > 0;
+    scenery.refresh(origin, [eyeOf(pose), ...(this.old ? [eyeOf(shown)] : []), ...(isSoonInside ? [{ ...eyeOf(poseInTunnel(aspect)), far: 210 }] : [])], isAll);
+    scenery.place(origin, (i) => spotAt(path, i));
+    const beside = (view: View) => (view === 'beside' ? 1 : 0);
+    this.drive(at, origin, now / 1000, this.old ? beside(this.old.view) + (beside(this.view) - beside(this.old.view)) * Math.min(1, t) : beside(this.view));
+
+    if (scenery.isHungry) scenery.order(at, origin);
+    if (now - this.lastLook < 400) return;
+    this.lastLook = now;
+    if (!scenery.isHungry) scenery.order(at, origin);
+    const { ref } = scenery.aboutRoad(at) ?? {};
+    options.onStatus({ stop: course.isStanding ? course.stop!.stage : null, kmh: Math.round((speed * 3.6 * shorter) / options.speed), next: rowsAt(path, this.stages, Math.floor(at), 2), kmLeft: (path.real[path.count - 1]! - realAt(path, at)) / 1000, ...(ref && { ref }) });
+  }
+
+  /** The truck cannot always drive to its place in time. Then the picture gets dark, and shows it there. Tells whether everything is new. */
+  private cross(now: number): boolean {
+    const { course, scenery, path, options, renderer: { domElement: { style } } } = this;
+    if (this.darkAt === null) {
+      if (!course.needsCut) return false;
+      if (options.isCalm) {
+        course.cut();
+        return true;
+      }
+      this.darkAt = now;
+      style.transition = `opacity ${darkens}ms`;
+      style.opacity = '0';
+      return false;
+    }
+    const long = now - this.darkAt;
+    if (long < darkens + 30) return false;
+    course.cut();
+    const { at } = course.motion!;
+    if (!scenery.order(at, spotAt(path, at), 160) && long < 5000) return true;
+    this.darkAt = null;
+    style.opacity = '1';
+    return true;
+  }
+
+  /** Builds what stands at the road, and moves it. */
+  private stand(origin: Origin, time: number, now: number, passed: number): void {
+    const { course, path, scenery, options, truck, walker } = this;
+    if (this.version !== course.version) {
+      this.version = course.version;
+      this.around?.dispose();
+      this.around = course.stop && new StopScene(path, course.stop, scenery.heightAt, scenery.groundAt(course.stop.at)?.road.right ?? 2.3, truck.ends, this.materials, options.outside?.season);
+      if (this.around) this.scene.add(this.around.group);
+      scenery.clear(this.around ? (x, z) => this.around!.covers(x, z) : null);
+    }
+    const { stop } = course;
+    const clock = stop && course.clock(time);
+    if (this.around && clock) this.around.update(origin, clock, now / 1000, this.night);
+    // The driver gets out some moments after the truck has stopped, and is back in time.
+    const isOut = stop !== null && clock !== null && course.isStanding && stop.layout.driver !== 'in' && clock.since > 2.5 && clock.rest > 3;
+    truck.setDriver(!isOut);
+    if (walker) {
+      walker.group.visible = isOut && stop.layout.driver === 'beside';
+      if (walker.group.visible) {
+        const isBroken = stop!.stage.kind === 'repair';
+        const [ahead, side] = [truck.ends[0] + (isBroken ? 3.9 : 1.8), stop!.layout.aside.side + (isBroken ? 0.7 : -2)];
+        const { x, z, dx, dz } = spotAt(path, stop!.at + ahead / step);
+        walker.group.position.set(x - dz * side - origin.x, scenery.heightAt(stop!.at + ahead / step) - origin.y + 0.03, z + dx * side - origin.z);
+        walker.group.rotation.y = Math.atan2(-dz, dx) + (isBroken ? 2.4 : 1.2);
+        walker.move(now / 1000);
+      }
+    }
+    // Who takes a break needs no light.
+    const isDark = course.isStanding && stop !== null && ['break', 'rest', 'swap', 'loading', 'unloading'].includes(stop.stage.kind) && clock!.since > 1.5 && clock!.rest > 1.5;
+    this.lit = approach(this.lit, isDark ? 0 : 1, passed);
+  }
+
+  /** The other cars. `sideways` goes from 0 behind the truck to 1 beside it, where those in between shrink to nothing. */
+  private drive(at: number, origin: Origin, seconds: number, sideways: number): void {
+    const { path, scenery, carLights } = this;
+    carLights.clear();
+    const list = carsAt(at, this.options.isCalm ? 0 : seconds, (i) => scenery.aboutRoad(i)?.kind).flatMap(({ ahead, side, way, shade }) => {
+      const { stop } = this.course;
+      // Nobody drives through a barrier.
+      const isStopped = stop?.layout.isBlocked && (way > 0 || !stop.layout.isWide);
+      const size = (isStopped ? Math.max(0, Math.min(1, (stop.at - 40 - at - ahead) / 20)) : 1) * (isBetween({ side }) ? 1 - sideways : 1);
+      if (size < 0.05) return [];
+      const { x, z, dx, dz } = spotAt(path, at + ahead);
+      const [px, py, pz] = [x - dz * side - origin.x, scenery.heightAt(at + ahead) - origin.y, z + dx * side - origin.z];
+      for (const across of [0.62, -0.62]) {
+        const lamp = (along: number, colour: Color, width: number) => carLights.add(px + dx * along - dz * across, py + 0.7, pz + dz * along + dx * across, width, colour);
+        lamp(2.2 * way, lampColours.head, way < 0 ? 2.4 : 1.2);
+        lamp(-2.2 * way, lampColours.tail, 0.9);
+      }
+      return [px, py, pz, Math.atan2(-dz * way, dx * way), size, size, size, shade];
+    });
+    carLights.finish();
+    this.cars.fill([{ x: 0, z: 0, list: new Float32Array(list) }], { x: 0, z: 0 });
+  }
+
+  /** The light of the hour and the weather. `inside` goes from 0 under the sky to 1 in a tunnel. */
+  private shine(inside: number): void {
+    const { outside } = this.options;
+    const outdoors = lightFor(hourOf(this.options.gameTime()), outside);
+    const light = { ...outdoors, sunPower: outdoors.sunPower * (1 - 0.94 * inside), softPower: outdoors.softPower * (1 - 0.55 * inside), lamps: Math.max(outdoors.lamps, 0.85 * inside) };
+    const weather = weatherOf(outside);
+    const { sun, soft, room, sky, fog, scene } = this;
+    sun.position.copy(new Vector3(...light.from).multiplyScalar(45));
+    sun.color.setRGB(...light.sun, 'srgb');
+    sun.intensity = light.sunPower;
+    soft.color.setRGB(...light.above, 'srgb');
+    soft.groundColor.setRGB(...light.below, 'srgb');
+    soft.intensity = light.softPower;
+    room.intensity = 0.33 + 1.1 * (1 - outdoors.lamps) * (1 - 0.6 * inside);
+    scene.environmentIntensity = 0.06 + 0.6 * (1 - light.lamps);
+    sky.paint(light);
+    fog.color.setRGB(...light.horizon, 'srgb');
+    [fog.near, fog.far] = [400, 3000]; // only for the truck, because the land has its own haze
+    const glow = 1 / Math.tan((this.camera.fov * Math.PI) / 360);
+    this.materials.set(light, weather, glow, this.visible);
+    this.truck.setLamps(light.lamps * this.lit, glow);
+    this.night = outdoors.lamps;
+    this.scenery.setLamps(light.lamps);
+  }
+
+  dispose(): void {
+    if (this.isGone) return;
+    this.isGone = true;
+    cancelAnimationFrame(this.pending);
+    clearTimeout(this.timer);
+    const { renderer } = this;
+    renderer.domElement.removeEventListener('webglcontextlost', this.options.onLost);
+    renderer.domElement.remove();
+    this.around?.dispose();
+    this.walker?.dispose();
+    this.scenery.dispose();
+    this.truck.dispose();
+    this.cars.dispose();
+    this.carLights.dispose();
+    this.sky.mesh.geometry.dispose();
+    this.sky.mesh.material.dispose();
+    this.materials.dispose();
+    this.scene.environment?.dispose();
+    this.sun.dispose();
+    renderer.dispose();
+    if (!renderer.getContext().isContextLost()) renderer.forceContextLoss();
+  }
+}

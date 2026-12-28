@@ -15,22 +15,25 @@ export const damageOf = (vehicle: Vehicle): 0 | 1 | 2 => {
   return body < 30 ? 2 : body < 60 ? 1 : 0;
 };
 
-/** Builds all shapes of a vehicle and, if there is one, of the trailer behind it. The origin is where both are joined. */
-export function buildVehicle(vehicle: Vehicle, trailer?: Vehicle | null, isSmall = false): Kit {
+/**
+ * Builds all shapes of a vehicle and, if there is one, of the trailer behind it. The origin is where both are joined. A trailer
+ * without a truck stands on its legs, unless `isPulled` says that somebody else puts a truck in front of it.
+ */
+export function buildVehicle(vehicle: Vehicle, trailer?: Vehicle | null, isSmall = false, isPulled = false): Kit {
   const b = new Kit(isSmall);
-  addUnit(b, vehicle, 0);
-  if (trailer) addUnit(b, trailer, 1);
+  addUnit(b, vehicle, 0, !isPulled);
+  if (trailer) addUnit(b, trailer, 1, false);
   b.paintFaces();
   return b;
 }
 
-function addUnit(b: Kit, vehicle: Vehicle, unit: 0 | 1): void {
+function addUnit(b: Kit, vehicle: Vehicle, unit: 0 | 1, isAlone: boolean): void {
   const model = modelOf(vehicle.model);
   const fitted = fittedOn(vehicle);
   const paint = { ...model.paint, ...vehicle.paint };
   b.unit = unit;
   b.coats[unit] = { ...paint, scheme: (fitted.scheme?.slice('scheme-'.length) ?? 'plain') as Scheme, area: [0, 0, 1, 1] };
-  const job: Job = { b, vehicle, fitted, damage: damageOf(vehicle) };
+  const job: Job = { b, vehicle, fitted, damage: damageOf(vehicle), isAlone };
   const build = { tractor: addTractor, rigid: addRigid, van: addVan, trailer: addTrailer }[model.kind];
   b.part('body', () => build(job));
 }

@@ -152,7 +152,7 @@ export function createSkin(values: Values, options: ConstructorParameters<typeof
 }
 
 /** A soft round spot, bright in the middle. */
-function spot(): DataTexture {
+export function spot(): DataTexture {
   const size = 64;
   const data = new Uint8Array(size * size * 4);
   for (let i = 0; i < size * size; i++) {

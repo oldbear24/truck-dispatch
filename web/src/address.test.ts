@@ -27,6 +27,7 @@ const known: [string, Address][] = [
   ['/map', { panel: 'map' }],
   ['/map/kiel', { panel: 'map', city: 'kiel' }],
   ['/map?truck=3', { panel: 'map', truck: 3 }],
+  ['/map?truck=3&ride', { panel: 'map', truck: 3, isRide: true }],
   ['/map?trouble=5', { panel: 'map', trouble: 5 }],
   ['/trips/45', { panel: 'trips', trip: 45 }],
   ['/trips/film/0', { panel: 'trips', film: 0 }],
@@ -38,6 +39,7 @@ const known: [string, Address][] = [
   ['/freight/12?truck=3&messages', { panel: 'freight', offer: 12, truck: 3, isMessages: true }],
   ['/admin/prices', { panel: 'admin', part: 'prices' }],
   ['/admin/players/5', { panel: 'admin', part: 'players', player: 5 }],
+  ['/trucks/trailer/31', { panel: 'trucks', trailer: 31 }],
 ];
 
 describe('the address of a panel', () => {
@@ -55,12 +57,14 @@ describe('the address of a panel', () => {
     expect(parseAddress('/board/12?truck=3&block=now')).toEqual({ panel: 'board', offer: 12, truck: 3 });
     expect(parseAddress('/trucks/abc/look')).toEqual({ panel: 'trucks' });
     expect(parseAddress('/trucks/3/wheels')).toEqual({ panel: 'trucks', truck: 3 });
+    expect(parseAddress('/trucks/trailer/x')).toEqual({ panel: 'trucks' });
     expect(parseAddress('/people/marta')).toEqual({ panel: 'people' });
     expect(parseAddress('/trips/-1/')).toEqual({ panel: 'trips' });
     expect(parseAddress('/trips/film/spring')).toEqual({ panel: 'trips' });
     expect(parseAddress('/bank/12?from=kiel')).toEqual({ panel: 'bank' });
     expect(parseAddress('/admin/server')).toEqual({ panel: 'admin' });
     expect(parseAddress('/map?truck=3&trouble=5')).toEqual({ panel: 'map', truck: 3 });
+    expect(parseAddress('/map/kiel?ride')).toEqual({ panel: 'map', city: 'kiel' });
     expect(parseAddress('/nowhere?messages=')).toEqual({ panel: 'home', isMessages: true });
     expect(parseAddress('/admin/log/5?truck=3')).toEqual({ panel: 'admin', part: 'log' });
   });
@@ -70,13 +74,13 @@ describe('going back', () => {
   const at = parseAddress;
 
   it('leads from the details to their list', () => {
-    const steps = ['/freight/12?truck=3&from=kiel', '/freight/12?vehicle=van', '/freight/empty/brno', '/freight/empty', '/map?truck=3', '/notebook/kiel', '/trips', '/admin/players/5', '/trucks/3/look', '/trucks/dealer/regional', '/trucks/dealer', '/people/interview', '/trips/film/3', '/trips/records', '/board/12?truck=3&from=kiel', '/board?truck=3&block=now'];
-    expect(steps.map((s) => formatAddress(above(at(s))))).toEqual(['/freight?from=kiel', '/freight?vehicle=van', '/freight/empty', '/freight', '/map', '/notebook', '/trips', '/admin/players', '/trucks/3', '/trucks/dealer', '/trucks', '/people', '/trips', '/trips', '/board?from=kiel', '/board']);
+    const steps = ['/freight/12?truck=3&from=kiel', '/freight/12?vehicle=van', '/freight/empty/brno', '/freight/empty', '/map?truck=3', '/map?truck=3&ride', '/notebook/kiel', '/trips', '/admin/players/5', '/trucks/3/look', '/trucks/dealer/regional', '/trucks/dealer', '/people/interview', '/trips/film/3', '/trips/records', '/board/12?truck=3&from=kiel', '/board?truck=3&block=now', '/trucks/trailer/31'];
+    expect(steps.map((s) => formatAddress(above(at(s))))).toEqual(['/freight?from=kiel', '/freight?vehicle=van', '/freight/empty', '/freight', '/map', '/map?truck=3', '/notebook', '/trips', '/admin/players', '/trucks/3', '/trucks/dealer', '/trucks', '/people', '/trips', '/trips', '/board?from=kiel', '/board', '/trucks']);
   });
 
   it('knows what was chosen, but not the truck of a plan', () => {
     expect(known.map(([s]) => choiceOf(at(s)))).toEqual(
-      [null, null, null, 'offer-12', 'offer-12', 'empty', null, 'city-brno', null, null, 'offer-12', 'offer-12', 'truck-3', 'block-3-now', 'block-3-12', 'truck-3', 'look-3', 'dealer', 'model-regional', null, 'driver-5', 'interview', null, 'city-kiel', 'truck-3', 'trouble-5', 'trip-45', 'film-0', 'records', null, 'city-kiel', null, null, 'offer-12', null, 'player-5']);
+      [null, null, null, 'offer-12', 'offer-12', 'empty', null, 'city-brno', null, null, 'offer-12', 'offer-12', 'truck-3', 'block-3-now', 'block-3-12', 'truck-3', 'look-3', 'dealer', 'model-regional', null, 'driver-5', 'interview', null, 'city-kiel', 'truck-3', 'ride-3', 'trouble-5', 'trip-45', 'film-0', 'records', null, 'city-kiel', null, null, 'offer-12', null, 'player-5', 'trailer-31']);
   });
 
   it('does not go through everything that the player looked at in one list', () => {

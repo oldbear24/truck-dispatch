@@ -1,14 +1,14 @@
 import type { Cost, Costs, Freight, Quote, TripReport } from './api';
 import { money, weight } from './format';
 
-export const costName: Record<Cost, string> = { fuel: 'Fuel', tolls: 'Tolls', wages: 'Wages', upkeep: 'Maintenance', service: 'Service truck', dispatcher: 'Dispatcher' };
+export const costName: Record<Cost, string> = { fuel: 'Fuel', tolls: 'Tolls', wages: 'Wages', upkeep: 'Maintenance', fines: 'Fine', service: 'Service truck', dispatcher: 'Dispatcher' };
 
 /** Most trips do not have them, and nobody has to read that the dispatcher cost nothing. */
-const rare: Cost[] = ['service', 'dispatcher'];
+const rare: Cost[] = ['fines', 'service', 'dispatcher'];
 
-/** The costs one by one, for reading. */
+/** The costs one by one, for reading. After a fine, another truck had to help, and maybe a service truck, too. */
 export const costLines = (costs: Partial<Costs>) =>
-  (Object.keys(costName) as Cost[]).filter((c) => !rare.includes(c) || costs[c]).map((c) => ({ name: costName[c], cents: costs[c] ?? 0 }));
+  (Object.keys(costName) as Cost[]).filter((c) => !rare.includes(c) || costs[c]).map((c) => ({ name: c === 'service' && costs.fines ? 'Help on the road' : costName[c], cents: costs[c] ?? 0 }));
 
 /** "car_parts" becomes "Car parts". */
 export function cargoName(id: string): string {
@@ -45,9 +45,11 @@ export function warnings(quote: Quote, isEmpty: boolean): string[] {
 }
 
 /** Why a trip lost money, or null if it did not. */
-export function whyLoss({ profit, penalty, reward }: Pick<TripReport, 'profit' | 'penalty' | 'reward'>): string | null {
+export function whyLoss({ profit, penalty, reward, costs }: Pick<TripReport, 'profit' | 'penalty' | 'reward'> & { costs?: Partial<Costs> }): string | null {
   if (profit >= 0) return null;
   if (reward === null) return 'Nobody pays for an empty trip, so everything it cost is a loss.';
+  const check = costs?.fines ? costs.fines + (costs.service ?? 0) : 0;
+  if (check > 0 && profit + check + penalty >= 0) return `The truck was too heavy, and that made the loss. Without the check, this trip would have earned ${money(profit + check)}.`;
   if (penalty === 0) return 'The customer paid less than the trip cost.';
   const onTime = profit + penalty;
   return onTime < 0

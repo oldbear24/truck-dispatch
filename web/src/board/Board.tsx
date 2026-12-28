@@ -13,6 +13,8 @@ import { loadEnds } from '../names';
 import { go, leave } from '../navigation';
 import { useOffer, useVehicleType } from '../panels/Freight';
 import { isAnytime } from '../panels/Money';
+import { LoadTags } from '../trailers/Tags';
+import { useTrailers } from '../trailers/trailers';
 import { zooms } from './axis';
 import { blockOf } from './blocks';
 import { BlockSheet } from './BlockSheet';
@@ -45,6 +47,7 @@ export function Board({ address, market, fleet, balance, isPhone, speed, now, on
   const main = useRef<HTMLDivElement>(null);
   const timeline = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(isPhone ? 1 : 2);
+  const trailers = useTrailers();
   const office = useDispatcher(fleet, balance);
   const offer = useOffer(address.offer, market);
   const vehicle = useVehicleType(offer?.vehicle ?? address.vehicle, fleet);
@@ -55,7 +58,7 @@ export function Board({ address, market, fleet, balance, isPhone, speed, now, on
     scrollers: () => [timeline.current, isPhone ? panel.current : main.current],
     onDrop: (load, id) => {
       const truck = fleet.find((t) => t.id === id);
-      if (truck && canTake(fitOf(truck, { freight: load }))) go({ ...place, offer: load.id, truck: id });
+      if (truck && canTake(fitOf(truck, { freight: load }, trailers))) go({ ...place, offer: load.id, truck: id });
     },
   });
   const picked = drag?.load ?? offer;
@@ -73,7 +76,7 @@ export function Board({ address, market, fleet, balance, isPhone, speed, now, on
       <div className="dispatch-main" ref={main}>
         <header className={picked ? 'dispatch-head is-picked' : 'dispatch-head'}>
           <div role="status">
-            {picked ? <Picked load={picked} isDragged={drag !== null} isPossible={fleet.some((t) => canTake(fitOf(t, { freight: picked })))} /> : (
+            {picked ? <Picked load={picked} isDragged={drag !== null} isPossible={fleet.some((t) => canTake(fitOf(t, { freight: picked }, trailers)))} /> : (
               <>
                 <h2>Board</h2>
                 <p className="hint">{isLost ? 'The load that you chose is gone. Choose another one.' : isPhone ? 'Choose a load below, and then a vehicle for it.' : 'Drag a load to a vehicle. Or click the load first, and then the vehicle.'}</p>
@@ -110,7 +113,7 @@ function Picked({ load, isDragged, isPossible }: { load: Freight; isDragged: boo
   return (
     <>
       <h2>{from.name} to {to.name}, {money(load.reward)}</h2>
-      <p className="hint">{goodsText(load.cargo, load.tonnes)}. {isAnytime(load.dueAt, Date.now()) ? 'No hurry.' : `Deliver by ${clock(load.dueAt)}.`} <b>{!isPossible ? 'None of your vehicles can take it now.' : isDragged ? 'Drop it on a vehicle.' : 'Now choose a vehicle.'}</b></p>
+      <p className="hint">{goodsText(load.cargo, load.tonnes)}<LoadTags load={load} />. {isAnytime(load.dueAt, Date.now()) ? 'No hurry.' : `Deliver by ${clock(load.dueAt)}.`} <b>{!isPossible ? 'None of your vehicles can take it now.' : isDragged ? 'Drop it on a vehicle.' : 'Now choose a vehicle.'}</b></p>
     </>
   );
 }

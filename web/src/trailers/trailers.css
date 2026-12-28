@@ -1,0 +1,64 @@
+/* What a load needs, on the blue signs. The word stands beside the symbol, so nobody has to learn it. */
+.needs { display: inline-flex; gap: 0.25rem; align-items: center; margin-left: 0.375rem; padding: 0 0.375rem 0 0.25rem; font-weight: 650; white-space: nowrap; color: var(--sign-deep); background: #fff; border-radius: 0.3125rem; }
+.needs .icon { width: 1.125rem; height: 1.125rem; }
+.needs.is-heavy { color: var(--ink); background: var(--amber); }
+.other-loads { margin-top: 0.5rem; }
+.other-loads > summary { font-size: 0.9375rem; color: var(--haze); cursor: pointer; }
+
+.swap { display: grid; grid-template-columns: 1.375rem 1fr; gap: 0.625rem; margin-top: 0.875rem; padding: 0.5rem 0.75rem; background: var(--raised); border-left: 3px solid var(--work); border-radius: 0 0.625rem 0.625rem 0; text-wrap: pretty; }
+.swap .icon { width: 1.375rem; height: 1.375rem; margin-top: 0.0625rem; color: var(--work); }
+
+.heavy-note { padding: 0.625rem 0.875rem 0.75rem; background: var(--raised); border: 1.5px solid var(--amber); border-radius: 0.75rem; }
+.heavy-note h3 { display: flex; gap: 0.5rem; align-items: center; font-size: 1.125rem; }
+.heavy-note .icon { width: 1.375rem; height: 1.375rem; color: var(--amber); }
+.heavy-note .load { margin: 0.375rem 0; }
+.heavy-note p { font-size: 0.9375rem; line-height: 1.4; text-wrap: pretty; }
+
+.plan-facts > .heavy-note { margin-top: 0.875rem; }
+.dialog .heavy-note { margin-top: 0.75rem; }
+.heavy-line { display: grid; grid-template-columns: 1.375rem 1fr; gap: 0.5rem; }
+.heavy-line .icon { width: 1.375rem; height: 1.375rem; color: var(--amber); }
+
+.no-trailer { display: grid; gap: 0.625rem; justify-items: start; }
+.no-trailer > [role='alert'] { display: grid; grid-template-columns: 1.5rem 1fr; gap: 0.625rem; }
+.no-trailer .icon { width: 1.5rem; height: 1.5rem; color: var(--haze); }
+.no-trailer .hint { margin: 0; }
+.take-along .icon { justify-self: center; width: 1.5rem; height: 1.5rem; }
+
+/* The list of trailers below the vehicles */
+.trailer-list { margin-top: 1.25rem; padding-top: 0.75rem; border-top: 1px solid var(--line); }
+.trailer-list > summary { font: 700 1.125rem/1.25 var(--plate); cursor: pointer; }
+.trailer-list > summary small { font: 400 0.875rem/1.3 var(--text); color: var(--haze); }
+.trailer-list .fleet { margin-top: 0.5rem; }
+.trailer-list .fleet a { grid-template-columns: 4rem 1fr; }
+.trailer-list .fleet :is(img, [role='img']) { grid-row: 1 / 3; align-self: center; }
+.trailer-list .fleet .state { grid-column: 2; }
+.its-trailer { display: grid; grid-template-columns: 1.75rem 1fr; gap: 0 0.75rem; align-items: center; padding: 0.5rem 0.75rem; background: var(--raised); border: 1px solid var(--line); border-radius: 0.75rem; }
+a.its-trailer:hover { border-color: var(--haze); }
+.its-trailer .icon { width: 1.75rem; height: 1.75rem; }
+.its-trailer b { display: block; font: 700 1.0625rem/1.3 var(--plate); }
+.plan-facts > .trailer-part { margin-top: 1.5rem; }
+.trailer-part > h3 { margin-bottom: 0.375rem; font-size: 1.125rem; }
+.trailer-part > .hint { margin-top: 0.375rem; }
+
+.good-for { width: 100%; margin-top: 1rem; border-collapse: collapse; }
+.good-for caption { padding-bottom: 0.25rem; font: 700 1rem/1.25 var(--plate); text-align: left; }
+.good-for :is(th, td) { padding: 0.3125rem 0; font-weight: 400; text-align: left; vertical-align: top; border-top: 1px solid var(--line); }
+.good-for th { width: 40%; padding-right: 0.75rem; font-weight: 650; }
+.good-for small { display: block; font-size: 0.875rem; font-weight: 400; color: var(--haze); }
+
+.pulls { display: inline-flex; gap: 0.125rem; align-items: center; color: var(--haze); }
+.pulls .icon { width: 1.25rem; height: 1.25rem; }
+.pulls i { font-style: normal; }
+.row-head:has(.pulls) { grid-template-columns: 2.5rem minmax(0, 1fr) auto; }
+.row-head .pulls { grid-area: 1 / 3 / 3 / 4; }
+@media (max-width: 45rem) {
+  .row-head:has(.pulls) { grid-template-columns: minmax(0, 1fr) auto; }
+  .row-head .pulls { grid-area: 2 / 2; }
+  .row-head:has(.pulls) .who { grid-column: 1; }
+  .pulls .icon { width: 1rem; height: 1rem; }
+}
+
+.about-trailer { margin-top: 0.75rem; text-wrap: pretty; }
+.about-trailer + .plain { display: inline-block; margin-top: 0.75rem; }
+@container (min-width: 46rem) { .about-trailer { margin-top: 1rem; } }

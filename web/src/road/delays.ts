@@ -57,12 +57,12 @@ export function delayTexts({ segments = [] }: Pick<Way, 'segments'>, isOver = fa
   // A stage can be split where the plan was changed.
   const stands: { kind: string; cause: string | null; takes: number; endsAt: number }[] = [];
   for (const { kind, cause = null, startsAt, endsAt } of segments) {
-    if (kind !== 'wait' && kind !== 'repair') continue;
+    if (kind !== 'wait' && kind !== 'repair' && kind !== 'check' && kind !== 'unload_rest') continue;
     const last = stands.at(-1);
     if (last && last.kind === kind && last.cause === cause && last.endsAt === startsAt) Object.assign(last, { endsAt, takes: last.takes + endsAt - startsAt });
     else stands.push({ kind, cause, takes: endsAt - startsAt, endsAt });
   }
-  return stands.map((s) => (s.kind === 'wait'
-    ? `${isOver ? 'Waited' : 'Waits'} ${duration(s.takes)} ${waitsText(s.cause)}.`
+  return stands.map((s) => (s.kind !== 'repair'
+    ? `${isOver ? 'Waited' : 'Waits'} ${duration(s.takes)} ${waitsText(s.kind === 'check' ? 'weight_check' : s.kind === 'unload_rest' ? 'too_heavy' : s.cause)}.`
     : `${isOver ? 'Stood' : 'Stands'} ${duration(s.takes)} with ${brokenText(s.cause)}.`));
 }

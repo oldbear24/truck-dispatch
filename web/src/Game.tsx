@@ -1,7 +1,7 @@
-import { Activity, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Admin } from './admin/Admin';
 import { type Address, type PanelId, choiceOf, panels } from './address';
-import { type Me, type NextLoad, type Order, type Truck, type World, getTrip, getTrips, signOut } from './api';
+import { type Driver, type Me, type NextLoad, type Order, type Trailer, type Truck, type World, getTrip, getTrips, signOut } from './api';
 import { calendarAt, seasonNumberAt } from './almanac/calendar';
 import { useAlmanac } from './almanac/useAlmanac';
 import type { Arrival } from './arrivals';
@@ -11,7 +11,7 @@ import { Board } from './board/Board';
 import { Nearby, useNames } from './cities';
 import { FilmScreen } from './film/FilmScreen';
 import { GameClock } from './GameClock';
-import { arrivedText, assignedText, cancelledText, dismissedText, dispatcherText, dressedText, goneText, hiredText, isFirstDelivery, newVehicleText, orderedText } from './happenings';
+import { arrivedText, assignedText, cancelledText, dismissedText, dispatcherText, dressedText, goneText, goneTrailerText, hiredText, isFirstDelivery, newTrailerText, newVehicleText, orderedText } from './happenings';
 import { forgetDecisions } from './hooks/useDecision';
 import { useKeys } from './hooks/useKeys';
 import { useLive } from './hooks/useLive';
@@ -42,7 +42,9 @@ import { UpdateOffer } from './phone/UpdateOffer';
 import { useAway } from './phone/useAway';
 import { gameTime } from './progress';
 import { panelName } from './text';
+import { Trailers } from './trailers/trailers';
 
+const nobody: Driver[] = [];
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The company: a bar with switches, and one panel at a time. */
@@ -76,15 +78,16 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     const isFirstEver = isPaid && isFirstDelivery(await getTrips().catch(() => []), trip.id);
     say(arrivedText({ trip, truck, report, isFirst, isFirstEver }, names));
   };
-  const { trucks, fleet, drop: dropVehicle, balance, unreadLetters, troubles, messageCount, isOnline, now, tick } = useLive({ world, companyId: me.company.id, onArrival, onSignedOut: () => onLeave('ended') });
+  const { trucks, fleet, drop: dropVehicle, trailers, dropTrailer, balance, unreadLetters, troubles, messageCount, isOnline, now, tick } = useLive({ world, companyId: me.company.id, onArrival, onSignedOut: () => onLeave('ended') });
   const mail = useMail({ count: messageCount, fleet, now: tick, onNew: (m) => { if (!currentAddress().isMessages) say(newMessageText(m)); } });
-  const market = useMarket(fleet, tick);
+  const market = useMarket(fleet, trailers, tick);
   const notebook = useNotebook(fleet);
   const crew = usePeople(fleet);
   const serverNews = useServerNews(me.company.id, fleet);
   const absence = useAway();
   const time = gameTime(world, tick);
   const almanac = useAlmanac(world, time);
+  const gameTimeAt = useCallback((at: number) => gameTime(world, at), [world]);
 
   const onDone = (order: Order, truck: Truck, isNext: boolean) => {
     const choice = 'to' in order ? `city-${order.to}` : `offer-${order.freight.id}`;
@@ -116,6 +119,12 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     say(goneText(truck, how, amount));
   };
 
+  const onTrailerGone = (trailer: Trailer, how: 'sold' | 'returned', amount: number) => {
+    leave({ panel: 'trucks' });
+    dropTrailer(trailer.id);
+    say(goneTrailerText(trailer, how, amount));
+  };
+
   useKeys((e) => {
     const number = e.altKey && !e.ctrlKey ? /^Digit(\d)$/.exec(e.code)?.[1] : undefined;
     const chosen = number && all[(Number(number) || 10) - 1];
@@ -134,7 +143,8 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     freight: <Freight address={address} market={market} notes={notebook.notes} cities={world.cities} fleet={fleet} speed={world.speed} onDone={onDone} />,
     board: <Board address={address} market={market} fleet={fleet} balance={balance} isPhone={isPhone} speed={world.speed} now={tick} onDone={onDone} onCancelled={onCancelled}
       onHired={() => say(dispatcherText)} onDismissed={(person) => say(dismissedText(person))} />,
-    trucks: <Trucks fleet={fleet} market={market} address={address} isPhone={isPhone} balance={balance} crew={crew} speed={world.speed} now={tick} onCancelled={onCancelled} onGone={onGone}
+    trucks: <Trucks fleet={fleet} market={market} address={address} isPhone={isPhone} balance={balance} crew={crew} speed={world.speed} now={tick} homeCity={me.company.homeCity} onCancelled={onCancelled} onGone={onGone} onTrailerGone={onTrailerGone}
+      onNewTrailer={(id, trailer, how) => { leave({ panel: 'trucks', trailer: id }); say(newTrailerText(id, trailer, how)); }}
       onNew={(vehicle, model, how) => { leave({ panel: 'trucks', truck: vehicle.id }); say(newVehicleText(vehicle, model, how)); }}
       onDressed={(truck, name, price) => { leave({ panel: 'trucks', truck: truck.id }); say(dressedText(truck, name, price)); }}
       onDriver={(truck, driver) => say(assignedText(truck, driver))} />,
@@ -149,7 +159,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   };
 
   return (
-    <Nearby value={mail.near}>
+    <Nearby value={mail.near}><Trailers value={trailers}>
       <div className="layout">
         <Bar panels={all} current={panel} news={{ ...news, home: panel === 'home' ? 0 : serverNews.unread.length + (unreadLetters ?? 0) }} isPhone={isPhone}
           before={<><h1>{fleet[0]?.companyName ?? me.company.name}</h1>{balance === null ? <p className="balance">…</p> : <Balance cents={balance} />}</>}
@@ -157,7 +167,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
           onSignOut={() => signOut().then(() => { forgetDevice(); go({ panel: 'home' }); onLeave('signedOut'); }, (e) => say({ truck: 0, title: 'You are still signed in', detail: message(e), isBad: true }))} />
         <main className="stage">
           {hasMap && (
-            <MapPanel isShown={panel === 'map'} address={address} cities={world.cities} trucks={trucks} fleet={fleet} companyId={me.company.id} market={market} notes={notebook.notes} almanac={almanac} troubles={troubles}
+            <MapPanel isShown={panel === 'map'} address={address} cities={world.cities} trucks={trucks} fleet={fleet} companyId={me.company.id} market={market} notes={notebook.notes} almanac={almanac} troubles={troubles} crew={crew.data?.drivers ?? nobody} season={calendarAt(world, time).season} gameTimeAt={gameTimeAt}
               isPhone={isPhone} speed={world.speed} now={now} tick={tick} />
           )}
           {hasHome && (
@@ -174,7 +184,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
         </main>
         {address.isMessages && <MailDrawer mail={mail} fleet={fleet} now={tick} onClose={() => leave({ ...currentAddress(), isMessages: undefined })} />}
       </div>
-    </Nearby>
+    </Trailers></Nearby>
   );
 }
 

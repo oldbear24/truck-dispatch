@@ -1,6 +1,6 @@
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { Freight, Order, Truck } from '../api';
+import type { Freight, Order, TrailerKind, Truck } from '../api';
 import { useCityName, useNames } from '../cities';
 import { type Fit, bestTruck, canTake, emptyFrom, fitOf } from '../fleet';
 import { clock, duration, kilometres, money, perKm } from '../format';
@@ -14,6 +14,9 @@ import type { Notes } from '../notebook';
 import { OnTheWay } from '../road/OnTheWay';
 import { stopText, stopsOf } from '../road/stops';
 import { endsAt, fitText } from '../text';
+import { HeavyLine, HeavyNote, NoTrailerPart, riskText, Swap, TakeAlong, TrailerFact } from '../trailers/PlanParts';
+import { LoadTags } from '../trailers/Tags';
+import { useTrailers } from '../trailers/trailers';
 import { TruckSign, VehicleName } from '../TruckSign';
 import { typeName } from '../vehicles';
 import { Breakdown, Due, isAnytime, resultName } from './Money';
@@ -42,19 +45,24 @@ interface Props {
 
 /** Everything about one trip before the truck leaves. */
 export function Plan(props: Props) {
-  const { order, truckId, fleet, notes, onPlan } = props;
+  const { order: wanted, truckId, fleet, notes, onPlan } = props;
   const cityName = useCityName();
   const names = useNames();
-  const freight = 'freight' in order ? order.freight : null;
+  const trailers = useTrailers();
+  /** On an empty trip, the truck can take another trailer from where it stands. */
+  const [take, setTake] = useState<{ truck: number; kind: TrailerKind } | null>(null);
+  const freight = 'freight' in wanted ? wanted.freight : null;
   const [isSending, setIsSending] = useState(false);
   // Another truck may become a better choice, but the plan must not change under the player's hand.
-  const [first] = useState(() => bestTruck(fleet, order)!.id);
+  const [first] = useState(() => bestTruck(fleet, wanted, trailers)!.id);
+  const truck = fleet.find((t) => t.id === truckId) ?? fleet.find((t) => t.id === first) ?? fleet[0]!;
+  const kind = !freight && take?.truck === truck.id ? take.kind : null;
+  const order = useMemo((): Order => (kind && 'to' in wanted ? { to: wanted.to, trailer: kind } : wanted), [wanted, kind]);
   // The live connection can be faster than the answer to an order. Until then nothing here changes.
   const latest = useRef({ fits: new Map<number, Fit>(), isOpen: true });
-  if (!isSending) latest.current = { fits: new Map(fleet.map((t) => [t.id, fitOf(t, order)])), isOpen: props.isOpen };
+  if (!isSending) latest.current = { fits: new Map(fleet.map((t) => [t.id, fitOf(t, order, trailers)])), isOpen: props.isOpen };
   const { fits, isOpen } = latest.current;
-  const truck = fleet.find((t) => t.id === truckId) ?? fleet.find((t) => t.id === first) ?? fleet[0]!;
-  const fit = fits.get(truck.id) ?? fitOf(truck, order);
+  const fit = fits.get(truck.id) ?? fitOf(truck, order, trailers);
   const from = freight?.from ?? truck.cityId;
   const to = freight ? freight.to : (order as { to: string }).to;
   const [foot, setFoot] = useState<HTMLElement | null>(null);
@@ -82,12 +90,14 @@ export function Plan(props: Props) {
               <label key={t.id}>
                 <input type="radio" name="truck" className="sr-only" checked={t.id === truck.id} disabled={isSending} onChange={() => onPlan(order, t.id)} />
                 <TruckSign number={t.number} type={t.type} />
-                <span><b><VehicleName vehicle={t} /></b>: {fitText(fits.get(t.id) ?? fitOf(t, order), t, order, names)}</span>
+                <span><b><VehicleName vehicle={t} /></b>: {fitText(fits.get(t.id) ?? fitOf(t, order, trailers), t, order, names)}</span>
               </label>
             ))}
           </fieldset>
+          {!freight && fit.kind === 'now' && <TakeAlong truck={truck} chosen={kind} isBusy={isSending} onChoose={(k) => setTake(k && { truck: truck.id, kind: k })} />}
         </div>
-        {canTake(fit) ? <Trip key={`${truck.id}/${fit.kind}`} {...props} truck={truck} freight={freight} fit={fit} foot={foot} isSending={isSending} onSending={setIsSending} /> : (
+        {/* The server knows best whether there is a trailer, and where the nearest one stands. */}
+        {canTake(fit) || fit.kind === 'noTrailer' ? <Trip key={`${truck.id}/${fit.kind}/${kind}`} {...props} order={order} truck={truck} freight={freight} fit={fit} foot={foot} isSending={isSending} onSending={setIsSending} /> : (
           <>
             <CannotTake fit={fit} truck={truck} freight={freight} hasOthers={choices.some((t) => t !== truck)} onPlan={onPlan} />
             {from && (freight || from !== to) && <div className="plan-side"><RoadMap from={from} to={to} legs={freight ? [driveOf(freight)] : []} /></div>}
@@ -122,9 +132,9 @@ interface TripProps extends Props {
 /** The plan of the server for one truck, and the button that makes it happen. */
 function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSending, onPlan, onDone, onRefused }: TripProps) {
   const names = useNames();
-  const isNext = fit.kind === 'next';
+  const isNext = fit.kind === 'next' || (fit.kind === 'noTrailer' && fit.isNext);
   const isFar = emptyFrom(fit) !== null;
-  const { quote, error, isRefused, reload, send } = useOrder({ order, truck, isNext, isSending, onSending, onDone, onRefused });
+  const { quote, error, isRefused, lacks, reload, send } = useOrder({ order, truck, isNext, isSending, onSending, onDone, onRefused });
   const warned = quote && !isRefused ? warnings(quote, !freight) : [];
   // Until the server has answered, only the road of the load is known.
   const legs: Drive[] = quote?.legs ?? (freight ? [driveOf(freight)] : []);
@@ -133,15 +143,16 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
 
   const actions: ReactNode = (
     <div className="actions">
-      {error && <p className="notice" role="alert">{error.message}</p>}
+      {lacks ? <NoTrailerPart lacks={lacks} truck={truck} onFetch={(city) => onPlan({ to: city }, truck.id)} /> : error && <p className="notice" role="alert">{error.message}</p>}
+      {quote && !isRefused && <HeavyLine quote={quote} />}
       {warned.length > 0 && <div className="notice">{warned.map((w) => <p key={w}>{w}</p>)}</div>}
-      {isRefused && <Link to={{ panel: 'freight' }} className="action">Show other freight</Link>}
+      {isRefused && !lacks && <Link to={{ panel: 'freight' }} className="action">Show other freight</Link>}
       {!isRefused && !quote && error && <button type="button" className="action" onClick={reload}>Plan again</button>}
       {!isRefused && (quote || !error) && (
         <div className="result">
           {quote && <p className={quote.profit < 0 ? 'is-bad' : undefined}><span>{resultName(quote.profit)}</span>{money(quote.profit)}</p>}
           <button type="button" className="action" disabled={!quote} aria-disabled={isSending} onClick={send}>
-            {isNext ? `Book for ${truck.name}` : freight ? `Send ${truck.name}` : `Drive ${truck.name} empty`}
+            {isNext ? `Book for ${truck.name}` : freight ? `Send ${truck.name}` : `Drive ${truck.name} empty`}{riskText(freight, quote)}
           </button>
         </div>
       )}
@@ -157,10 +168,12 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
           </p>
         )}
         {fit.kind === 'now' && truck.driver && truck.driver.readyAt > Date.now() && <p className="by-itself">{truck.driver.name} can start at <b>{clock(truck.driver.readyAt)}</b>.</p>}
+        {!isRefused && quote && <><HeavyNote quote={quote} /><Swap trailer={quote.trailer} city={quote.from} /></>}
         <Approach legs={legs}>The load waits there. {isFar ? 'Nobody pays for this drive, but it costs as much as any other. The numbers below include it.' : 'Nobody pays for this short drive, so the trip costs a little more.'}</Approach>
         {quote && <OnTheWay {...quote} speed={speed} />}
         <dl className="load">
-          {freight && <><dt>Cargo</dt><dd>{goodsText(freight.cargo, freight.tonnes)}</dd></>}
+          {freight && <><dt>Cargo</dt><dd>{goodsText(freight.cargo, freight.tonnes)}<LoadTags load={freight} /></dd></>}
+          {quote && !quote.trailer?.takes && !freight && <TrailerFact trailer={quote.trailer} />}
           <Ends legs={legs} />
           {quote && (
             <>

@@ -2,7 +2,7 @@ import { type ComponentProps, type CSSProperties, memo, useContext, useEffect, u
 import type { Address } from '../address';
 import { CityWeather } from '../almanac/AlmanacCards';
 import { disasterIn } from '../almanac/almanac';
-import type { Almanac, City, Trouble, Truck } from '../api';
+import type { Almanac, City, Driver, Trouble, Truck } from '../api';
 import { Cities, Places } from '../cities';
 import { canFetchIn, rowsOf, trucksOnMap, visibleCities } from '../fleet';
 import { plural } from '../format';
@@ -25,7 +25,9 @@ import { isLocal } from '../names';
 import { go, leave } from '../navigation';
 import type { Notes } from '../notebook';
 import { lineOf, positionAt, roadIdsOf } from '../progress';
+import { Ride } from '../ride/Ride';
 import { typeName, vehicleTypes } from '../vehicles';
+import type { Season } from '../yard/outside';
 import { CityLoads, SendTruck, useHeld } from './Freight';
 import { Seen } from './Notebook';
 
@@ -43,6 +45,11 @@ interface Props {
   almanac: Almanac | null;
   /** What is on the roads. */
   troubles: Trouble[];
+  /** Who works for the company. Empty until it is loaded. */
+  crew: Driver[];
+  season: Season;
+  /** The time in the game at a moment, in milliseconds. */
+  gameTimeAt: (now: number) => number;
   isPhone: boolean;
   /** Game hours per real hour. */
   speed: number;
@@ -63,7 +70,7 @@ const troubleCardHeight = 260;
 const settlesIn = { road: 150, camera: 400 };
 
 /** The map with all trucks. It is kept while other panels are open, so that it opens at once and where it was, but it does nothing until then. */
-export const MapPanel = memo(function MapPanel({ isShown, address, cities, trucks, fleet, companyId, market, notes, almanac, troubles, isPhone, speed, now, tick }: Props) {
+export const MapPanel = memo(function MapPanel({ isShown, address, cities, trucks, fleet, companyId, market, notes, almanac, troubles, crew, season, gameTimeAt, isPhone, speed, now, tick }: Props) {
   const [byId, places] = [useContext(Cities), useContext(Places)];
   const panel = useRef<HTMLElement>(null);
   const size = useSize(panel);
@@ -73,6 +80,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
   const [hasRivals, showRivals] = useSwitch(`truck-dispatch-rivals-${companyId}`);
   const onMap = useMemo(() => trucksOnMap(trucks, companyId, hasRivals), [trucks, companyId, hasRivals]);
   const truck = isShown ? onMap.find((t) => t.id === address.truck) : undefined;
+  const isRide = address.isRide === true && truck !== undefined;
   const [followed, setFollowed] = useState<number | null>(null);
   const toggleRivals = () => {
     if (hasRivals && truck && truck.companyId !== companyId) leave();
@@ -159,9 +167,9 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
               <Signs map={map} cities={cities} marks={marks} dry={dry} offers={market.usable} lit={pointed} chosen={city?.id} onSelect={(id) => go({ panel: 'map', city: id })} />
               <StopSigns map={map} isShown={isShown} />
               <TroubleSigns map={map} list={present} selected={trouble} speed={speed} now={tick} onSelect={(id) => (id === address.trouble ? leave() : go({ panel: 'map', trouble: id }))} onClose={() => leave()} />
-              <Traffic map={map} isShown={isShown} trucks={onMap} companyId={companyId} roads={roads} lit={pointed?.routeId ?? null} selected={truck?.id ?? null}
+              <Traffic map={map} isShown={isShown && !isRide} trucks={onMap} companyId={companyId} roads={roads} lit={pointed?.routeId ?? null} selected={truck?.id ?? null}
                 isFollowing={followed !== null && followed === truck?.id} free={free} now={now} tick={tick} onSelect={select}
-                card={truck && (
+                card={truck && !isRide && (
                   <TruckCard key={truck.id} truck={truck} isMine={truck.companyId === companyId} now={tick} isFollowing={followed === truck.id}
                     onFollow={(on) => setFollowed(on ? truck.id : null)} onClose={() => leave()} />
                 )} />
@@ -189,6 +197,9 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
             {notes?.has(city.id) && <Seen city={city.id} notes={notes} />}
           </div>
         </aside>
+      )}
+      {isRide && (
+        <Ride truck={truck} isMine={truck.companyId === companyId} crew={crew} cities={cities} almanac={almanac} season={season} speed={speed} gameTimeAt={gameTimeAt} now={now} tick={tick} onClose={() => leave()} />
       )}
     </section>
   );

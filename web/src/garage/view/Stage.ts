@@ -8,7 +8,7 @@ import { Model } from '../models/model';
 import { type Box, cameraFor, lens, type Look, type Size } from './camera';
 
 /** Plain bright panels in a dark hall, for reflections in paint, glass and chrome. */
-function createReflections(renderer: WebGLRenderer): Texture {
+export function createReflections(renderer: WebGLRenderer): Texture {
   const hall = new Scene();
   hall.background = new Color('#56677a');
   const panels: [string, number, number, number, Vec][] = [

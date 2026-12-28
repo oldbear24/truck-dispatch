@@ -2,7 +2,7 @@ import { type CSSProperties, type Ref, useEffect, useImperativeHandle, useLayout
 import type { Address } from '../address';
 import type { Dispatcher, Freight, Truck } from '../api';
 import { useNames } from '../cities';
-import { canTake, emptyFrom, endOf, fitOf } from '../fleet';
+import { canTake, emptyFrom, endOf, fitOf, trailerAfter } from '../fleet';
 import { clock, duration } from '../format';
 import { useSize } from '../hooks/useSize';
 import { Icon } from '../Icon';
@@ -10,6 +10,8 @@ import { Link } from '../Link';
 import { tripEnds } from '../names';
 import { isWithoutDriver } from '../people/crew';
 import { fitText, troubleOf } from '../text';
+import { PullsMark } from '../trailers/Tags';
+import { hasSpecial, useTrailers } from '../trailers/trailers';
 import { TruckSign, VehicleName } from '../TruckSign';
 import { type Axis, axisFor, marksOf, timeAt, widthOf, xOf } from './axis';
 import { type Block, blocksOf, roomFor } from './blocks';
@@ -100,7 +102,11 @@ function Row({ truck, now, axis, person, picked, isOver, isChosen, block, onPick
   const names = useNames();
   const free = freeText(truck, names, now);
   const plan = planState(truck, person, now);
-  const fit = picked && fitOf(truck, { freight: picked });
+  const trailers = useTrailers();
+  const after = trailerAfter(truck);
+  // With normal trailers only, all rows would say the same.
+  const pulls = truck.trailer !== undefined && truck.type === 'truck' && (hasSpecial(trailers) || truck.trailer !== 'curtain');
+  const fit = picked && fitOf(truck, { freight: picked }, trailers);
   const isFit = fit !== null && canTake(fit);
   const isEmptyFirst = fit !== null && emptyFrom(fit) !== null;
   const fits = fit && picked && fitText(fit, truck, { freight: picked }, names);
@@ -114,6 +120,7 @@ function Row({ truck, now, axis, person, picked, isOver, isChosen, block, onPick
           : isFit ? <button type="button" className="called take" aria-label={`Give the load to ${truck.name}. ${fits}.`}>{truck.name}</button>
             : <span className="called"><VehicleName vehicle={truck} /></span>}
         <span className={isWithoutDriver(truck) ? 'who is-bad' : 'who'}>{truck.driver?.name ?? 'No driver'}</span>
+        {pulls && <PullsMark kind={truck.trailer!} then={after === truck.trailer ? undefined : after} />}
         {plan && <span className={plan.isBad ? 'plan-state is-bad' : 'plan-state'} title={plan.text}><Icon name="dispatcher" /><span aria-hidden="true">{plan.short}</span><span className="sr-only">Dispatcher: {plan.text}</span></span>}
       </div>
       <div className="track" style={{ width: xOf(axis, axis.end) }} inert={fit !== null}>

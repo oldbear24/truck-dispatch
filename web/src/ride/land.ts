@@ -1,0 +1,222 @@
+import earcut from 'three/src/extras/lib/earcut.js';
+import { chance, type Frame, type Path } from './path';
+import { besideWay, MeshBuilder, type Near, type Piece, ThingsBuilder, type Tone } from './pieces';
+import { type Area, type Box, isInside, type Land, type Line, type LineKind, type Points, type Town } from './tiles';
+import type { Surface } from './surface';
+import { addTown, type Landmark } from './town';
+
+// The land beside the road, in squares: fields, forests, water, towns and other roads, and what stands on them.
+
+/** Squares along each side of a tile. */
+export const squares = 8;
+export const squareSize = ({ size }: Frame) => size / squares;
+
+/** Free room beside the lane of the truck: for the road, its banks, and the camera, which looks from the left. */
+export const free = { right: 13, left: 27 };
+
+const fields: Tone[] = ['grain', 'green', 'straw', 'fresh', 'soil', 'green', 'grain', 'fresh', 'rape'];
+const toneOf = ({ ground, shade }: Area): Tone => {
+  switch (ground) {
+    case 'field': return fields[Math.floor(shade * fields.length)]!;
+    case 'meadow': return shade < 0.7 ? 'meadow' : 'hay';
+    default: return ground;
+  }
+};
+
+/** Width of other roads and rivers, their tone, and what lies on top. */
+const lines: Partial<Record<LineKind, { width: number; tone: Tone; order: number }>> = {
+  stream: { width: 2, tone: 'water', order: 0 }, river: { width: 7, tone: 'water', order: 1 }, track: { width: 2.6, tone: 'track', order: 2 }, rail: { width: 4, tone: 'gravel', order: 3 },
+  street: { width: 5, tone: 'lane', order: 4 }, ramp: { width: 5, tone: 'lane', order: 5 }, road: { width: 7, tone: 'lane', order: 6 }, dual: { width: 8, tone: 'lane', order: 7 }, motorway: { width: 10, tone: 'lane', order: 8 },
+};
+
+/** Cuts off everything outside of a box. What remains can have edges on top of each other, which nobody sees. */
+export function clip(ring: Points, box: Box): Points {
+  let points = ring;
+  for (const side of [0, 1, 2, 3] as const) {
+    const [axis, limit, sign] = [side % 2, box[side], side < 2 ? 1 : -1];
+    const next: Points = [];
+    for (let i = 0; i < points.length; i += 2) {
+      const k = (i + 2) % points.length;
+      const [a, b] = [(points[i + axis]! - limit) * sign, (points[k + axis]! - limit) * sign];
+      if (a >= 0) next.push(points[i]!, points[i + 1]!);
+      if (a >= 0 !== b >= 0) {
+        const t = a / (a - b);
+        next.push(points[i]! + (points[k]! - points[i]!) * t, points[i + 1]! + (points[k + 1]! - points[i + 1]!) * t);
+      }
+    }
+    points = next;
+  }
+  return points;
+}
+
+const touches = (a: Box, b: Box) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+
+/** Whether a line runs beside the way of the truck. The map has both halves of a motorway, but the ride draws its own road there. */
+function isOwnRoad(path: Path, samples: readonly number[], x: number, z: number, dx: number, dz: number, reach: number): boolean {
+  for (const i of samples) {
+    if ((path.x[i]! - x) ** 2 + (path.z[i]! - z) ** 2 > reach * reach) continue;
+    const k = Math.min(path.count - 1, i + 1);
+    const [wx, wz] = [path.x[k]! - path.x[k - 1]!, path.z[k]! - path.z[k - 1]!];
+    if (Math.abs(wx * dz - wz * dx) < 0.5 * Math.hypot(wx, wz)) return true;
+  }
+  return false;
+}
+
+/** What a square has to know about its surroundings: places where a road crosses above the truck, which the road draws itself, towns on other tiles, and harbours and mines. */
+export interface Around { bridges: readonly { x: number; z: number }[]; towns: readonly Town[]; marks: readonly Landmark[] }
+
+/** Triangles for a shape without dents, which goes against the clock as seen from above. */
+const fan = (points: Points) => Array.from({ length: points.length / 2 - 2 }, (_, i) => [0, i + 1, i + 2]).flat();
+
+/** The land of one square. */
+export function createSquare(land: Land, path: Path, near: Near, surface: Surface, column: number, row: number, around: Around = { bridges: [], towns: [], marks: [] }): Piece {
+  const { bridges } = around;
+  const size = squareSize(path.frame);
+  const [x0, z0] = [column * size, row * size];
+  const box: Box = [x0, z0, x0 + size, z0 + size];
+  const [base, mesh, detail] = [new MeshBuilder(), new MeshBuilder(), new MeshBuilder()];
+  surface.lay(base, box, [x0, z0], 'earth');
+  const things = new ThingsBuilder();
+  const samples = near.within(box, 150);
+  const close = near.within(box, 40);
+
+  const areas: { area: Area; rings: Points[] }[] = [];
+  for (const area of land.areas) {
+    if (!touches(area.box, box)) continue;
+    const isWhole = area.box[0] >= box[0] && area.box[1] >= box[1] && area.box[2] <= box[2] && area.box[3] <= box[3];
+    const rings = area.rings.map((ring) => (isWhole ? ring : clip(ring, box))).filter((ring) => ring.length >= 6);
+    if (!rings.length || (!isWhole && clip(area.rings[0]!, box).length < 6)) continue;
+    areas.push({ area, rings });
+    const points = rings.flat();
+    const holes = rings.slice(0, -1).reduce<number[]>((starts, ring) => [...starts, (starts.at(-1) ?? 0) + ring.length / 2], []);
+    // The map counts its corners with the clock as seen from above, and faces look up only the other way round.
+    const triangles = earcut(points, holes.length ? holes : undefined, 2);
+    for (let i = 0; i < triangles.length; i += 3) {
+      const [a, b, c] = [triangles[i]!, triangles[i + 1]!, triangles[i + 2]!];
+      const up = (points[b * 2]! - points[a * 2]!) * (points[c * 2 + 1]! - points[a * 2 + 1]!) - (points[b * 2 + 1]! - points[a * 2 + 1]!) * (points[c * 2]! - points[a * 2]!);
+      if (up > 0) [triangles[i + 1], triangles[i + 2]] = [c, b];
+    }
+    const isSmall = area.ground !== 'water' && ((area.box[2] - area.box[0]) * (area.box[3] - area.box[1]) < 2500 || area.ground === 'paved');
+    surface.drape(isSmall ? detail : mesh, points, triangles, [x0, z0], toneOf(area));
+  }
+
+  /** Paints a shape without dents on the land. */
+  const paint = (ring: Points, tone: Tone, isSmall = false) => {
+    const points = clip(ring, box);
+    if (points.length >= 6) surface.drape(isSmall ? detail : mesh, points, fan(points), [x0, z0], tone);
+  };
+
+  // Other roads and rivers
+  const roads: number[][] = [];
+  const known = land.lines.filter((l) => lines[l.kind] && !l.isTunnel && touches(l.box, [box[0] - 10, box[1] - 10, box[2] + 10, box[3] + 10])).sort((a, b) => lines[a.kind]!.order - lines[b.kind]!.order);
+  for (const line of known) {
+    const { width, tone } = lines[line.kind]!;
+    const isRoad = tone !== 'water';
+    forEachPart(line, box, 24, (ax, az, bx, bz) => {
+      const long = Math.hypot(bx - ax, bz - az);
+      const [dx, dz] = [(bx - ax) / long, (bz - az) / long];
+      const [mx, mz] = [(ax + bx) / 2, (az + bz) / 2];
+      if (isRoad && line.kind !== 'rail' && isOwnRoad(path, close, mx, mz, dx, dz, line.kind === 'ramp' || line.kind === 'motorway' || line.kind === 'dual' ? 34 : 12)) return;
+      if (isRoad && line.isBridge && bridges.some((b) => Math.hypot(b.x - mx, b.z - mz) < 75)) return;
+      if (isRoad) roads.push([ax, az, bx, bz]);
+      // A little longer than it is, so that bends have no gaps.
+      const [ex, ez, sx, sz] = [dx * width * 0.2, dz * width * 0.2, (-dz * width) / 2, (dx * width) / 2];
+      paint([ax - ex - sx, az - ez - sz, ax - ex + sx, az - ez + sz, bx + ex + sx, bz + ez + sz, bx + ex - sx, bz + ez - sz], tone, line.kind === 'track' || line.kind === 'stream' || line.kind === 'rail');
+    });
+  }
+
+  const isFree = (x: number, z: number, more = 0) => {
+    const beside = besideWay(path, samples, x, z);
+    // Nothing stands in the banks of a bridge, either.
+    return (beside > free.right + more || beside < -free.left - more) && !bridges.some((b) => Math.hypot(b.x - x, b.z - z) < 68);
+  };
+  const isOnRoad = (x: number, z: number, reach: number) => roads.some(([ax, az, bx, bz]) => {
+    const [dx, dz] = [bx! - ax!, bz! - az!];
+    const t = Math.max(0, Math.min(1, ((x - ax!) * dx + (z - az!) * dz) / (dx * dx + dz * dz || 1)));
+    return (ax! + dx * t - x) ** 2 + (az! + dz * t - z) ** 2 < reach * reach;
+  });
+  /** The land on top at a place. */
+  const groundAt = (x: number, z: number) => areas.findLast(({ rings }) => isInside(rings, x, z))?.area;
+
+  /** Goes over the square in steps, a little beside them each time. */
+  const spread = (apart: number, seed: number, see: (x: number, z: number, luck: number) => void) => {
+    for (let a = Math.floor(box[0] / apart); a <= box[2] / apart; a++) {
+      for (let b = Math.floor(box[1] / apart); b <= box[3] / apart; b++) {
+        const [x, z] = [(a + 0.15 + 0.7 * chance(a, b, seed)) * apart, (b + 0.15 + 0.7 * chance(a, b, seed + 1)) * apart];
+        if (x >= box[0] && x < box[2] && z >= box[1] && z < box[3]) see(x, z, chance(a, b, seed + 2));
+      }
+    }
+  };
+
+  const woods = areas.some(({ area }) => area.ground === 'forest' || area.ground === 'scrub' || area.ground === 'park');
+  const treeApart = 5.6;
+  if (woods) spread(treeApart, 11, (x, z, luck) => {
+    const ground = groundAt(x, z)?.ground;
+    if (ground !== 'forest' && ground !== 'scrub' && ground !== 'park') return;
+    const beside = Math.abs(besideWay(path, samples, x, z));
+    // Trees far from the road stand further apart, and are larger instead.
+    const apart = (beside < 55 ? treeApart : beside < 110 ? 9.5 : 19) * (ground === 'forest' ? 1 : 3);
+    if (luck > (treeApart / apart) ** 2 || !isFree(x, z) || isOnRoad(x, z, 6)) return;
+    const shade = chance(x * 10, z * 10, 5);
+    const more = (0.85 + 0.45 * chance(x * 10, z * 10, 6)) * (ground === 'forest' && beside >= 55 ? (beside < 110 ? 1.15 : 1.5) : 1);
+    if (ground === 'scrub') return things.add('bush', x - x0, surface.heightAt(x, z), z - z0, shade * 6, 2.4 * more, 1.9 * more, 2.4 * more, shade);
+    // Firs and other trees keep to themselves in large patches.
+    const isFir = ground === 'forest' && chance(Math.floor(x / 70), Math.floor(z / 70), 8) + 0.5 * (shade - 0.5) > 0.45;
+    if (isFir) things.add('fir', x - x0, surface.heightAt(x, z), z - z0, shade * 6, 4.4 * more, 10.5 * more, 4.4 * more, shade);
+    else things.add('leafy', x - x0, surface.heightAt(x, z), z - z0, shade * 6, 5.6 * more, 8 * more, 5.6 * more, shade);
+  });
+
+  // Single trees and bushes along the edges of fields
+  for (const { area, rings } of areas) {
+    if (area.ground !== 'field' && area.ground !== 'meadow') continue;
+    const [ring] = rings;
+    for (let i = 0; i < ring!.length; i += 2) {
+      const [x, z] = [ring![i]!, ring![i + 1]!];
+      const luck = chance(x * 10, z * 10, 21);
+      if (luck > 0.22 || x < box[0] + 1 || z < box[1] + 1 || x > box[2] - 1 || z > box[3] - 1 || !isFree(x, z) || isOnRoad(x, z, 5)) continue;
+      const more = 0.8 + luck * 2.4;
+      if (luck < 0.12) things.add('leafy', x - x0, surface.heightAt(x, z), z - z0, luck * 50, 5 * more, 7 * more, 5 * more, luck * 8);
+      else things.add('bush', x - x0, surface.heightAt(x, z), z - z0, luck * 50, 2.8 * more, 2.1 * more, 2.8 * more, (luck * 8) % 1);
+    }
+  }
+
+  addTown({
+    box, towns: [...land.towns, ...around.towns], marks: around.marks, roads, groundAt, isFree, isOnRoad, spread,
+    waters: areas.flatMap(({ area, rings }) => (area.ground === 'water' ? [rings[0]!] : [])),
+    paint,
+    add: (thing, x, z, turn, width, height, depth, shade) => {
+      // On a slope, a building begins at its lowest corner.
+      const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+      const [u, v] = width > 5 ? [width / 2, depth / 2] : [0, 0];
+      const corners = u ? [[u, v], [u, -v], [-u, v], [-u, -v]].map(([a, b]) => surface.heightAt(x + a! * cos + b! * sin, z - a! * sin + b! * cos)) : [surface.heightAt(x, z)];
+      const [low, high] = [Math.min(...corners), Math.max(...corners)];
+      things.add(thing, x - x0, low, z - z0, turn, width, height + high - low, depth, shade);
+    },
+  });
+  return { x: x0, z: z0, base: base.build(), mesh: mesh.build(), detail: detail.build(), things: things.build() };
+}
+
+/** Cuts a line into parts that lie in a box and are not longer than told. */
+function forEachPart({ points }: Line, box: Box, most: number, see: (ax: number, az: number, bx: number, bz: number) => void): void {
+  for (let i = 2; i < points.length; i += 2) {
+    const [ax, az, bx, bz] = [points[i - 2]!, points[i - 1]!, points[i]!, points[i + 1]!];
+    let [from, to] = [0, 1];
+    for (const [start, way, low, high] of [[ax, bx - ax, box[0], box[2]], [az, bz - az, box[1], box[3]]] as const) {
+      if (Math.abs(way) < 1e-9) {
+        if (start < low || start > high) to = -1;
+        continue;
+      }
+      const [a, b] = [(low - start) / way, (high - start) / way];
+      from = Math.max(from, Math.min(a, b));
+      to = Math.min(to, Math.max(a, b));
+    }
+    const long = Math.hypot(bx - ax, bz - az) * (to - from);
+    if (to <= from || long < 0.05) continue;
+    const parts = Math.ceil(long / most);
+    const at = (k: number): [number, number] => {
+      const t = from + ((to - from) * k) / parts;
+      return [ax + (bx - ax) * t, az + (bz - az) * t];
+    };
+    for (let k = 0; k < parts; k++) see(...at(k), ...at(k + 1));
+  }
+}

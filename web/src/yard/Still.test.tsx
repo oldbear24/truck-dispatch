@@ -4,16 +4,20 @@ import { lightAt } from './light';
 import { type Season, type Weather, weatherOf } from './outside';
 import type { Bed } from './plan';
 import { Still, stillDog, stillOutline, stillSign } from './Still';
-import { modelsOf } from './vehicle';
+import { apart, modelsOf, withTrailers } from './vehicle';
 
 const size = { width: 1280, height: 656 };
 const free = { left: 392, top: 0, right: 1280, bottom: 656 };
-const models = modelsOf([{ id: 1, number: 1, isHome: true }, { id: 2, number: 2, isHome: true }, { id: 3, number: 3, isHome: true, kind: 'van' }]);
+const models = modelsOf(withTrailers(
+  [{ id: 1, number: 1, isHome: true }, { id: 2, number: 2, isHome: true }, { id: 3, number: 3, isHome: true, kind: 'van' }],
+  [{ id: 1, number: 1, vehicle: { model: 'tipper' } }],
+));
 const draw = (hour: number, places: [number, number][], bed: Bed = 'blanket') =>
   renderToStaticMarkup(<Still free={free} size={size} light={lightAt(hour)} places={new Map(places)} models={models} bed={bed} />);
 
 it('draws the vehicles at home, in light for the time of day', () => {
   expect(draw(13, [[1, 0], [2, 1]]).length).toBeGreaterThan(draw(13, [[1, 0]]).length);
+  expect(draw(13, [[apart(1), 6]]).length).toBeGreaterThan(draw(13, []).length);
   expect(draw(13, [])).not.toBe(draw(23, []));
   expect(draw(5.6, [[1, 0], [2, 1], [3, 4]])).not.toMatch(/NaN|undefined/);
 });
@@ -42,6 +46,13 @@ it('keeps all places, the dog and the signs beside each other in the free part',
   expect(row[0]![0]).toBeGreaterThan(free.left);
   expect(row.at(-1)![1]).toBeLessThan(free.right);
   for (let i = 1; i < row.length; i++) expect(row[i]![0]).toBeGreaterThan(row[i - 1]![1]);
+  const trailers = [6, 7, 8, 9].map((place) => stillOutline(free, place).outline);
+  trailers.forEach((trailer, i) => {
+    expect(edges(trailer)[0]).toBeGreaterThan(i ? edges(trailers[i - 1]!)[1] : trucks!.at(-1)![1]);
+    expect(edges(trailer)[1]).toBeLessThan(free.right);
+    expect(Math.max(...trailer.map((s) => s[1]))).toBeLessThan(Math.min(...stillOutline(free, 4).outline.map((s) => s[1])) + 1); // above the vans
+  });
+  expect(stillSign(free, 'trailer')[1]).toBeGreaterThan(free.top);
   expect(stillSign(free, 'truck')[1]).toBeLessThan(free.bottom);
   expect(stillSign(free, 'van')[0]).toBeGreaterThan(stillSign(free, 'truck')[0] + 200);
 });

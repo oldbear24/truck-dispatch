@@ -1,6 +1,6 @@
 import type { Group } from 'three';
 import type { Nature } from '../outside';
-import { beds, type Kind, rows, yard } from '../plan';
+import { beds, type Kind, kinds, rows, yard } from '../plan';
 import { addChristmas } from './christmas';
 import { Builder, type Point } from './kit';
 import { bollard, lampPost, leavesAround, matt } from './props';
@@ -12,8 +12,7 @@ const { half, gate } = yard;
 export function createYard(nature: Nature, isChristmas = false): Group {
   const b = new Builder();
   addGround(b);
-  addParking(b, 'truck');
-  addParking(b, 'van');
+  for (const kind of kinds) addParking(b, kind);
   addWall(b);
   addGate(b);
   addKennel(b);
@@ -49,11 +48,11 @@ function arrow(b: Builder, [x, z]: Point, turn: number): void {
   });
 }
 
-/** A row of places. Their closed end is at the front of the vehicles, towards the street. */
+/** A row of places. Their closed end is at the front of the vehicles, towards the street. That of the trailers is at the wall behind them. */
 function addParking(b: Builder, kind: Kind): void {
   const { x, z, count, width, length } = rows[kind];
-  const [stop, low] = kind === 'truck' ? [2.6, 0.18] : [1.7, 0.14];
-  b.place([x, 0, z], {}, () => {
+  const [stop, low] = kind === 'van' ? [1.7, 0.14] : [2.6, 0.18];
+  b.place([x, 0, z], { y: kind === 'trailer' ? 180 : 0 }, () => {
     b.box([width * count, 0.012, length], [0, 0, 0], '#555e67', matt);
     for (let i = 0; i <= count; i++) b.box([0.18, 0.014, length], [(i - count / 2) * width, 0.006, 0], paint, matt);
     b.box([width * count + 0.18, 0.014, 0.18], [0, 0.006, length / 2], paint, matt);
