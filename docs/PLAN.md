@@ -313,7 +313,7 @@ A yard can grow by buying the land next to it, if it is free. A company can own 
   who always takes the best pay per km. Changes to the economy must keep at least 15%.
 - **When a world is full:** a city replaces its last load at once, so everybody always earns a living, also with 150
   companies. But in a crowd, everybody takes what is left, and thinking pays less: about 18% more for one company alone
-  in 39 cities, 15% with 30 trucks in the world, 5% with 90 and 2% with 226. So a world has room for about 1 to 2 trucks
+  in 39 cities, 14% with 30 trucks in the world, 5% with 90 and 2% with 226. So a world has room for about 1 to 2 trucks
   per city. Before that many play, cities should have more offers when more trucks are active.
 - **A city's market is visible only to companies with a truck there, on its way there or with a next load that ends
   there**, later also with a yard, a driver's tip or a regular customer. The server does not send other offers at all, so nobody can read them in the
