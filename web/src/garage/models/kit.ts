@@ -126,6 +126,15 @@ export class Kit {
     return this;
   }
 
+  /** Where a driver would sit, and the middle of the steering wheel, for a view in which somebody drives. */
+  cockpit: { seat: Vec; wheel: Vec } | null = null;
+
+  placeDriver(seat: Vec, wheel: Vec): this {
+    const at = (v: Vec) => new Vector3(...v).applyMatrix4(this.matrix).toArray() as Vec;
+    this.cockpit = { seat: at(seat), wheel: at(wheel) };
+    return this;
+  }
+
   /** Remembers what is built inside as a wheel around a point. */
   wheel(middle: Vec, build: () => void): this {
     const from = this.body.position.length / 3;

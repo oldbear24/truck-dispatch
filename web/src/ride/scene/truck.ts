@@ -3,6 +3,7 @@ import type { Vehicle } from '../../garage/catalogue/vehicles';
 import { buildVehicle } from '../../garage/models/build';
 import { Model } from '../../garage/models/model';
 import { trucks } from '../../yard/plan';
+import { Driver, type Person } from './driver';
 import { type Path, type Spot, spotAt, step } from '../path';
 
 /** Along the vehicle, in metres from the origin of its model, which is above the driven axle of a truck: the axles, and the front end. */
@@ -21,10 +22,14 @@ export class Truck {
   private readonly roll = { value: 0 };
   private readonly axles;
 
-  constructor(vehicle: Vehicle, trailer: Vehicle | null) {
+  private readonly driver: Driver | null = null;
+
+  constructor(vehicle: Vehicle, trailer: Vehicle | null, person: Person | null) {
     this.axles = trucks.has(vehicle.model) ? axles.truck : axles.van;
     this.parts = [new Model(vehicle), ...(trailer ? [new Model(trailer, null, true)] : [])];
     for (const part of this.parts) this.letRoll(part);
+    const { cockpit, group } = this.parts[0]!;
+    if (person && cockpit) group.add((this.driver = new Driver(person, cockpit)).group);
     // The shadow comes from the simple model, because nobody sees the difference. It has no triangles in the picture itself.
     const unseen = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
     this.shadows = [vehicle, ...(trailer ? [trailer] : [])].map((v, i) => {
@@ -81,6 +86,7 @@ export class Truck {
       group.position.set(plate.x - Math.cos(turn) * drive, plate.y - (i ? 0 : drive * Math.tan(tilt)), plate.z + Math.sin(turn) * drive);
       group.rotation.set(sway, turn, tilt, 'YZX');
     });
+    this.driver?.move(seconds);
     this.roll.value = ((at * step) / radius) % (Math.PI * 2);
   }
 
@@ -91,12 +97,14 @@ export class Truck {
       for (const shape of part.group.children) if (shape instanceof Points) (shape.material as PointsMaterial).size = glow;
     }
     this.headlight.intensity = 520 * amount;
+    this.driver?.setLamps(amount);
   }
 
   dispose(): void {
     for (const part of this.parts) part.dispose();
     for (const { geometry } of this.shadows) geometry.dispose();
     (this.shadows[0]!.material as MeshBasicMaterial).dispose();
+    this.driver?.dispose();
     this.headlight.dispose();
   }
 }

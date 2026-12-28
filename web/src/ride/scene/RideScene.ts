@@ -11,9 +11,10 @@ import { between, placeOf, poseFor, type View } from '../camera';
 import { coloursFor } from '../looks';
 import { createPath, type Path, placeAt, realAt, speedAt, spotAt } from '../path';
 import { type Sign, rowsAt, stagesOf, type Stage } from '../signs';
-import { carsAt } from '../traffic';
+import { carsAt, isBetween } from '../traffic';
 import { Crowd, Glow } from './batches';
 import { Materials } from './materials';
+import type { Person } from './driver';
 import { type Eye, Scenery, sight } from './scenery';
 import { createShape } from './shapes';
 import { lampColours, Truck } from './truck';
@@ -29,6 +30,8 @@ export interface Options {
   gameTime: () => number;
   vehicle: Vehicle;
   trailer: Vehicle | null;
+  /** Who sits at the wheel. Null for nobody. */
+  driver: Person | null;
   cities: readonly Pick<City, 'name' | 'lon' | 'lat'>[];
   /** The address of the map. */
   map: string;
@@ -100,11 +103,11 @@ export class RideScene {
   }
 
   private constructor(private options: Options, reach: number) {
-    const { route, cities, vehicle, trailer, map, outside, view } = options;
+    const { route, cities, vehicle, trailer, driver, map, outside, view } = options;
     this.view = view;
     this.path = createPath(route);
     this.stages = stagesOf(this.path, cities);
-    this.truck = new Truck(vehicle, trailer);
+    this.truck = new Truck(vehicle, trailer, driver);
     const { renderer, scene, sun, materials } = this;
     renderer.toneMapping = NeutralToneMapping;
     renderer.shadowMap.enabled = true;
@@ -220,7 +223,8 @@ export class RideScene {
     };
     scenery.refresh(origin, this.old ? [eyeOf(shown), eyeOf(pose)] : [eyeOf(pose)], isAll);
     scenery.place(origin, (i) => spotAt(path, i));
-    this.drive(at, origin, now / 1000);
+    const beside = (view: View) => (view === 'beside' ? 1 : 0);
+    this.drive(at, origin, now / 1000, this.old ? beside(this.old.view) + (beside(this.view) - beside(this.old.view)) * Math.min(1, t) : beside(this.view));
 
     if (now - this.lastLook < 400) return;
     this.lastLook = now;
@@ -229,11 +233,13 @@ export class RideScene {
     options.onStatus({ kmh: Math.round(speedAt(path, options.driven())), next: rowsAt(path, this.stages, Math.floor(at), 2), kmLeft: (path.real[path.count - 1]! - realAt(path, at)) / 1000, ...(ref && { ref }) });
   }
 
-  /** The other cars. */
-  private drive(at: number, origin: { x: number; z: number }, seconds: number): void {
+  /** The other cars. `sideways` goes from 0 behind the truck to 1 beside it, where those in between shrink to nothing. */
+  private drive(at: number, origin: { x: number; z: number }, seconds: number, sideways: number): void {
     const { path, scenery, carLights } = this;
     carLights.clear();
     const list = carsAt(at, this.options.isCalm ? 0 : seconds, (i) => scenery.aboutRoad(i)?.kind).flatMap(({ ahead, side, way, shade }) => {
+      const size = isBetween({ side }) ? 1 - sideways : 1;
+      if (size < 0.05) return [];
       const { x, z, dx, dz } = spotAt(path, at + ahead);
       const [px, py, pz] = [x - dz * side - origin.x, scenery.heightAt(at + ahead), z + dx * side - origin.z];
       for (const across of [0.62, -0.62]) {
@@ -241,7 +247,7 @@ export class RideScene {
         lamp(2.2 * way, lampColours.head, way < 0 ? 2.4 : 1.2);
         lamp(-2.2 * way, lampColours.tail, 0.9);
       }
-      return [px, py, pz, Math.atan2(-dz * way, dx * way), 1, 1, 1, shade];
+      return [px, py, pz, Math.atan2(-dz * way, dx * way), size, size, size, shade];
     });
     carLights.finish();
     this.cars.fill([{ x: 0, z: 0, list: new Float32Array(list) }], { x: 0, z: 0 });

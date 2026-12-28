@@ -98,6 +98,7 @@ export function addInside(b: Kit, { shell, floor, windscreen, window }: Cab, isL
     b.block([0.1, 0.18, 0.28], [back + 0.1, windscreen.low + 0.36, z], seat, { gloss: 0.1 }, 0.03, { z: 8 });
   }
   const z = (isLeftHand ? -1 : 1) * half * 0.5;
+  b.placeDriver([back + 0.42, windscreen.low - 0.255, z], [front - 0.72, windscreen.low + 0.02, z]);
   b.place([front - 0.72, windscreen.low + 0.02, z], { z: 65 }, () => {
     const points = arc([0, 0], 0.23, 0, 360, 10).map(([x, y]): Vec => [x, 0, y]);
     b.pipe(points, 0.022, '#0e1114', plastic, 5);

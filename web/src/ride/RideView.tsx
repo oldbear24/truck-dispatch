@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { City, RoutePoint } from '../api';
+import type { City, Driver, RoutePoint } from '../api';
 import type { Vehicle } from '../garage/catalogue/vehicles';
 import { VehiclePicture } from '../garage/view/VehiclePicture';
 import { useSize } from '../hooks/useSize';
@@ -19,6 +19,8 @@ interface Props {
   gameTime: () => number;
   vehicle: Vehicle;
   trailer?: Vehicle | null;
+  /** Who drives, as the server knows the person. Without a driver, the seat is empty. */
+  driver?: Pick<Driver, 'face' | 'age'> | null;
   /** Such as Božena or "Truck 3". */
   name: string;
   /** All cities of the game. The signs name those that the road comes by. */
@@ -45,7 +47,7 @@ export function RideView(props: Props) {
   const latest = useRef({ props, view });
   latest.current = { props, view };
   const { route, vehicle, trailer = null, name, onClose } = props;
-  const look = JSON.stringify([vehicle, trailer, props.outside]);
+  const look = JSON.stringify([vehicle, trailer, props.driver?.face, props.driver?.age, props.outside]);
 
   useEffect(() => {
     if (recallLevel() === 'still') return;
@@ -60,7 +62,7 @@ export function RideView(props: Props) {
       if (isGone) return;
       const { props, view } = latest.current;
       scene.current = await RideScene.open(host.current!, {
-        route: props.route, vehicle: props.vehicle, trailer: props.trailer ?? null, cities: props.cities, outside: props.outside, view, isCalm: isCalm(), map: props.map ?? `${location.origin}/tiles/region.pmtiles`,
+        route: props.route, vehicle: props.vehicle, trailer: props.trailer ?? null, driver: props.driver ?? null, cities: props.cities, outside: props.outside, view, isCalm: isCalm(), map: props.map ?? `${location.origin}/tiles/region.pmtiles`,
         driven: () => latest.current.props.driven(), gameTime: () => latest.current.props.gameTime(), onStatus: setStatus, onLost: giveUp,
       }, () => isGone);
       scene.current?.setView(latest.current.view);

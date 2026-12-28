@@ -54,6 +54,7 @@ export class Model {
   readonly anchors: Kit['anchors'];
   readonly body: Mesh;
   readonly wheels: Kit['wheels'];
+  readonly cockpit: Kit['cockpit'];
   private readonly inner: Mesh;
   private lamps = 1;
   private readonly values: Values;
@@ -64,6 +65,7 @@ export class Model {
     const kit = buildVehicle(vehicle, trailer, false, isPulled);
     this.anchors = kit.anchors;
     this.wheels = kit.wheels;
+    this.cockpit = kit.cockpit;
     this.values = createValues(kit.coats);
     this.texture = paintPictures(kit);
     this.materials = new Materials(this.values, this.texture);

@@ -3,6 +3,9 @@ import { step } from './path';
 
 // Other cars, as plain numbers. They belong to nobody and only make the road alive.
 
+/** A car on a lane between the truck and a camera at its side. It would hide the truck. */
+export const isBetween = ({ side }: Pick<Car, 'side'>) => side > -9;
+
 export interface Car { /** Samples in front of the truck. */ ahead: number; /** Metres to the right of its lane. */ side: number; /** 1 for the same direction, and -1 for the other one. */ way: 1 | -1; shade: number }
 
 /** How many come towards the truck and how many overtake it, in a window of some samples around it. */

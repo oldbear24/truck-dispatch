@@ -5,14 +5,14 @@ import type { Thing } from '../pieces';
 // place. They stand on the ground, look along X, and have no more corners than one can see in passing.
 
 /** Joins simple shapes into one with a colour for each. */
-function join(parts: [shape: BufferGeometry, colour: string][]): BufferGeometry {
+export function join(parts: [shape: BufferGeometry, colour: string][]): BufferGeometry {
   const [position, color, uv]: [number[], number[], number[]] = [[], [], []];
   for (const [given, colour] of parts) {
     const shape = given.index ? given.toNonIndexed() : given;
     const { r, g, b } = new Color(colour);
     const [at, map] = [shape.getAttribute('position'), shape.getAttribute('uv')];
     for (let i = 0; i < at.count; i++) {
-      position.push(at.getX(i), Math.max(0, at.getY(i)), at.getZ(i)); // the land hides nothing that is below it
+      position.push(at.getX(i), at.getY(i), at.getZ(i));
       color.push(r, g, b);
       uv.push(map?.getX(i) ?? 0, map?.getY(i) ?? 0);
     }
