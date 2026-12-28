@@ -731,6 +731,12 @@ with job interviews, decoration in 3D, first goals, the season as a film, the re
 
 **In v0.10.0 also:** real places to stop with detours, trouble on the road, breakdowns, and messages of drivers.
 
+**Ready for the next release, on branch `poland`:** western Poland with Szczecin, Zielona Góra, Wrocław, Opole and
+Katowice, and Liberec and Frankfurt (Oder), 31 cities in all. Real stops there, too. An existing world learns the roads to
+the new cities by itself, and then asks again for old roads that can be shorter through Poland. A shorter road is a new
+row, and only new offers, trips and bookings use it. It needs the map images `central-europe-3` and the new Compose file.
+The texts for the news are in `docs/STORY.md`.
+
 **Ready, but not connected yet:**
 
 - The 3D models for larger yards and buildings are on branch `sample-3d` in `samples/yard3d`. The medium yard still needs
@@ -744,7 +750,9 @@ stranger can play for a week without help.
 1. The timeline board together with a simple dispatcher: done, v0.9.0.
 2. Real rest areas, truck parking and fuel stations with detours, together with trouble on the road, breakdowns with a
    choice of service truck, and driver messages: done, v0.10.0.
-3. Trailers and new cargo, with loads that are too heavy and weight checks on the road.
+3. Trailers and new cargo, with loads that are too heavy and weight checks on the road. Among the cargo is coal, which
+   some cities such as Katowice and Ostrava then send in the whole year. Today it is only a part of the heating material
+   in winter.
 
 **Milestone 1, in this order:**
 
@@ -762,9 +770,9 @@ stranger can play for a week without help.
 8. Installable app, phone notifications and the summary after an absence: done, v0.6.0. First goals for new players:
    done, v0.7.0. The week as a film: done, v0.8.0.
 9. About 60 cities, and automated test companies that check the balance: 24 cities and the test companies are done, v0.8.0.
-   Western Poland with Liberec and Frankfurt (Oder) is ready on branch `poland`, 31 cities in all. A city gets all useful
-   roads to its 8 nearest cities, and to the others one road for each cargo. For 31 cities, that is about 6,000 roads
-   instead of 11,700. A world with 24 cities learns about 2,000 new ones.
+   With western Poland there are 31 cities, see above. A city gets all useful roads to its 8 nearest cities, and to the
+   others one road for each cargo. For 31 cities, that is about 6,000 roads instead of 11,700. A world with 24 cities
+   learns about 2,000 new ones.
 10. The record book (4.13): done, v0.8.0.
 
 **How to release:** the owner allows pre-releases without asking, but not anything that deletes player data. The
@@ -779,7 +787,8 @@ world is never wiped.
 
 The owner wants few, large updates and little talk about version numbers.
 
-A released migration never changes. Up to 015 they are released, so a new rule gets a new file.
+A released migration never changes. Up to 015 they are released, so a new rule gets a new file. The branch `poland` has
+016.
 
 **Known gaps:**
 
@@ -795,8 +804,7 @@ A released migration never changes. Up to 015 they are released, so a new rule g
 - Nobody has measured yet whether the goal of a drought is right for real players. With 31 cities, a test company that does
   not care brings about 30 t in ten game days, and one that only helps about 131 t. The goal is 60 t.
 - The road network ends at the border of Thuringia and in the middle of Poland, so a few roads go around them. The check
-  of the roads on GitHub drives from and to Prague and Wrocław. Older worlds keep the long roads around Poland, because
-  stored roads are not renewed.
+  of the roads on GitHub drives from and to Prague and Wrocław.
 - Players have no trailers of their own yet, so the yard hangs a curtainsider in the colours of the truck behind each one.
 - The player ("You") has a random face and cannot choose another one.
 - An offer that another company took can stay in the browser's list for up to a minute.
@@ -813,6 +821,7 @@ A released migration never changes. Up to 015 they are released, so a new rule g
 - Extended driving days are renewed only when a week changes while the truck stands still. A truck that always has a
   next load may miss that, so its driver rests more than needed.
 - A driver who has already waited for part of a daily rest still has to do the full 11 hours.
-- Stored routes are not renewed when a new map is published.
+- When a new map is published, stored roads are asked for again only if the map has a new part that can make them
+  shorter, see `growths` in `renew.go`. New bypasses and other changes on the old map do not reach existing worlds.
 - Map fonts and icons load from protomaps.github.io.
 - The repository has no licence. The owner wants it that way for now.
