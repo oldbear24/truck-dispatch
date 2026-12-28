@@ -29,6 +29,9 @@ type TripSummary struct {
 	Income      sim.Money `json:"income"` // after the penalty
 	Profit      sim.Money `json:"profit"`
 	Late        bool      `json:"late"`
+
+	Trailer  *sim.TrailerKind `json:"trailer"`  // behind the truck. Null without one, for a van, and for trips from before there were any.
+	TooHeavy float64          `json:"tooHeavy"` // tonnes above the limit at the start, 0 for most
 }
 
 // TripReport explains the result of a finished trip.
@@ -51,7 +54,8 @@ const tripListLength = 50
 const finishedTrips = `SELECT t.id, k.number, k.type, k.name, t.from_city, t.to_city, e.from_place, e.to_place, f.cargo, f.tonnes,
 		(SELECT sum(r.meters)::bigint FROM trip_leg l JOIN route_cache r ON r.id = l.route_id WHERE l.trip_id = t.id) + t.extra_meters, t.departed_at, t.arrives_at,
 		f.reward, f.due_at, (SELECT json_object_agg(e.account, -e.amount) FROM money_transaction m
-			JOIN ledger_entry e ON e.transaction_id = m.id WHERE m.trip_id = t.id AND e.account <> 'cash')
+			JOIN ledger_entry e ON e.transaction_id = m.id WHERE m.trip_id = t.id AND e.account <> 'cash'),
+		(SELECT r.kind FROM trailer r WHERE r.id = t.trailer_id)
 	FROM trip t JOIN truck k ON k.id = t.truck_id LEFT JOIN freight f ON f.id = t.freight_id
 		LEFT JOIN LATERAL (SELECT r.from_place, r.to_place FROM trip_leg l JOIN route_cache r ON r.id = l.route_id
 			WHERE l.trip_id = t.id ORDER BY l.seq DESC LIMIT 1) e ON true
@@ -91,12 +95,16 @@ func (g *Game) scanReport(row pgx.Row) (TripReport, error) {
 	var due *time.Time
 	var money map[string]sim.Money
 	if err := row.Scan(&r.ID, &r.TruckNumber, &r.TruckType, &r.TruckName, &r.From, &r.To, &r.FromPlace, &r.ToPlace, &r.Cargo, &r.Tonnes, &r.Meters, &departed, &arrived,
-		&reward, &due, &money); err != nil {
+		&reward, &due, &money, &r.Trailer); err != nil {
 		return r, err
+	}
+	if r.Tonnes != nil && r.TruckType == sim.Truck.ID {
+		r.TooHeavy = sim.TooHeavy(*r.Tonnes)
 	}
 	r.DepartedAt, r.ArrivedAt = departed.UnixMilli(), arrived.UnixMilli()
 	r.Income = money["freight"]
-	r.Costs = sim.TripCosts{Fuel: -money["fuel"], Tolls: -money["tolls"], Wages: -money["wages"], Upkeep: -money["upkeep"], Dispatcher: -money["dispatcher"], Service: -money["service"]}
+	r.Costs = sim.TripCosts{Fuel: -money["fuel"], Tolls: -money["tolls"], Wages: -money["wages"], Upkeep: -money["upkeep"], Dispatcher: -money["dispatcher"], Service: -money["service"],
+		Fines: -money["fines"]}
 	r.Profit = r.Income - r.Costs.Total()
 	if reward != nil {
 		r.Reward, r.DueAt = new(sim.Money(*reward)), new(due.UnixMilli())

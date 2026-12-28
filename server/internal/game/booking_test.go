@@ -122,7 +122,7 @@ func TestNextLoadGoesAsQuoted(t *testing.T) {
 				t.Fatalf("truck = %+v, want the first trip and a next load", k)
 			} else if want := (NextView{FreightID: id, From: "hamburg", To: "kiel", Legs: q.Legs, Cargo: "steel", Tonnes: 24, Meters: q.Meters,
 				Reward: 1_000 * sim.Euro, Income: q.Income, Costs: q.Costs, Profit: q.Profit, DueAt: k.Next.DueAt,
-				DepartsAt: q.DepartsAt, ArrivesAt: q.ArrivesAt, Segments: q.Segments, Detours: q.Detours, CancelFee: sim.CancelFee}); !reflect.DeepEqual(*k.Next, want) {
+				DepartsAt: q.DepartsAt, ArrivesAt: q.ArrivesAt, Segments: q.Segments, Detours: q.Detours, CancelFee: sim.CancelFee, Behind: q.Behind}); !reflect.DeepEqual(*k.Next, want) {
 				t.Errorf("next = %+v, want %+v", *k.Next, want)
 			}
 

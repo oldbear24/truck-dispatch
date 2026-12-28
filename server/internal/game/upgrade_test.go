@@ -1,0 +1,265 @@
+package game
+
+import (
+	"compress/gzip"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+	"github.com/oldbear24/truck-dispatch/server/internal/store"
+	"github.com/oldbear24/truck-dispatch/server/internal/testdb"
+)
+
+// oldWorld is a world that version 0.11.0 has made, in the middle of everything:
+// a truck on the road with each kind of cargo, next loads, open offers, trouble,
+// breakdowns, leases, and one vehicle that has to go back to the dealer. It also has
+// what that version made out of it in the days after. How it was made is in
+// testdata/make-world-0.11.0.txt, a test for the code of that version.
+type oldWorld struct {
+	Now      time.Time                  `json:"now"`
+	Company  int64                      `json:"company"`
+	Leased   int64                      `json:"leased"`
+	Bought   int64                      `json:"bought"`
+	Lost     int64                      `json:"lost"`
+	Tables   map[string]json.RawMessage `json:"tables"`
+	Promised []string                   `json:"promised"`
+	After    []string                   `json:"after"`
+}
+
+func readOldWorld(t *testing.T) (o oldWorld) {
+	t.Helper()
+	f, err := os.Open("testdata/world-0.11.0.json.gz")
+	must(t, err)
+	defer f.Close()
+	z, err := gzip.NewReader(f)
+	must(t, err)
+	must(t, json.NewDecoder(z).Decode(&o))
+	return o
+}
+
+// upgraded returns a database with the world as it was, which this version then has
+// opened.
+func (o oldWorld) upgraded(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	const known = 16 // migrations
+	db := testdb.New(t)
+	exec := func(tx pgx.Tx, sql string, args ...any) {
+		t.Helper()
+		_, err := tx.Exec(t.Context(), sql, args...)
+		must(t, err)
+	}
+	must(t, pgx.BeginFunc(t.Context(), db, func(tx pgx.Tx) error {
+		exec(tx, `DROP SCHEMA public CASCADE`)
+		exec(tx, `CREATE SCHEMA public`)
+		exec(tx, `CREATE TABLE schema_migration (name text PRIMARY KEY)`)
+		files, err := filepath.Glob("../store/migrations/*.sql")
+		if err != nil || len(files) <= known {
+			t.Fatalf("migrations = %v, %v", files, err)
+		}
+		for _, file := range files[:known] {
+			sql, err := os.ReadFile(file)
+			must(t, err)
+			exec(tx, string(sql))
+			exec(tx, `INSERT INTO schema_migration VALUES ($1)`, "migrations/"+filepath.Base(file))
+		}
+		exec(tx, `SET LOCAL session_replication_role = replica`) // in any order
+		for name, rows := range o.Tables {
+			exec(tx, `INSERT INTO `+name+` OVERRIDING SYSTEM VALUE SELECT * FROM json_populate_recordset(NULL::`+name+`, $1)`, rows)
+			exec(tx, `DO $$ BEGIN
+				PERFORM setval(pg_get_serial_sequence('`+name+`', 'id'), (SELECT max(id) FROM `+name+`));
+			EXCEPTION WHEN undefined_column OR datatype_mismatch OR undefined_function THEN END $$`)
+		}
+		return nil
+	}))
+	current, err := store.Open(t.Context(), db.Config().ConnString())
+	must(t, err)
+	t.Cleanup(current.Close)
+	return current
+}
+
+func (o oldWorld) open(t *testing.T) *world {
+	t.Helper()
+	w := &world{t: t, clock: &fakeClock{t: o.Now.UTC()}, ours: o.Company}
+	w.start(o.upgraded(t))
+	w.router = &detourRouter{fakeRouter: fakeRouter{drive: drive}}
+	return w
+}
+
+// Everything that was going on in version 0.11.0 ends as that version would have
+// ended it, to the cent and to the minute.
+func TestOldWorldGoesOn(t *testing.T) {
+	t.Parallel()
+	o := readOldWorld(t)
+	w := o.open(t)
+	w.exec(`DELETE FROM game_event WHERE kind = 'market_tick'`)
+	same := func(what string, got, want []string) {
+		t.Helper()
+		for i := range max(len(got), len(want)) {
+			if i >= len(got) || i >= len(want) || got[i] != want[i] {
+				t.Errorf("%s: %d lines, want %d. The first difference:", what, len(got), len(want))
+				if i < len(got) {
+					t.Errorf("got  %s", got[i])
+				}
+				if i < len(want) {
+					t.Errorf("want %s", want[i])
+				}
+				return
+			}
+		}
+	}
+	same("plans", w.promised(), o.Promised)
+
+	// Every truck has its normal trailer behind it, and no van has one.
+	list, err := w.Trailers(t.Context(), w.ours)
+	must(t, err)
+	trucks := w.count(`SELECT count(*) FROM truck WHERE type = 'truck' AND gone_at IS NULL AND company_id = ` + fmt.Sprint(w.ours))
+	if len(list) != trucks || trucks < 20 {
+		t.Errorf("%d trailers for %d trucks", len(list), trucks)
+	}
+	for i, r := range list {
+		if r.Number != i+1 || r.Kind != sim.Curtain || r.City != nil || r.Truck == nil || r.ComesWith == nil || *r.ComesWith != *r.Truck || r.IsInherited != (*r.Truck == 1) || r.Value != nil || r.Lease != nil || r.ReservedBy != nil {
+			t.Errorf("trailer = %+v", r)
+		}
+	}
+	if k := w.vehicle(1); k.Trailer == nil || *k.Trailer != sim.Curtain || k.Trip.Trailer == nil || k.Trip.Trailer.Takes || k.Trip.Trailer.Leaves != nil || k.Trip.Check != nil || k.Trip.TooHeavy != 0 {
+		t.Errorf("truck = %+v with %+v", k, k.Trip)
+	}
+	if n := w.count(`SELECT count(*) FROM freight WHERE trailer <> 'curtain'`); n != 0 {
+		t.Errorf("%d old loads need a special trailer", n)
+	}
+
+	w.goOnFor(o.Leased, o.Bought)
+	same("everything after some days", w.outcome(), o.After)
+	w.wantBooksInOrder()
+	if n := w.count(`SELECT count(*) FROM trailer r LEFT JOIN truck k ON k.id = r.comes_with WHERE (r.gone_at IS NULL) <> (k.gone_at IS NULL)`); n != 0 {
+		t.Errorf("%d trailers did not go together with their truck", n)
+	}
+	if n := w.count(`SELECT count(*) FROM truck WHERE gone_at IS NOT NULL`); n != 3 {
+		t.Errorf("%d vehicles are gone, want the one that was sold, the one that was given back and the one that nobody paid for", n)
+	}
+}
+
+// A normal trailer takes every open offer from before, whatever its cargo is.
+func TestOldOffersFitANormalTrailer(t *testing.T) {
+	t.Parallel()
+	w := readOldWorld(t).open(t)
+	seen := map[string]bool{}
+	for _, f := range w.offersIn("prague") {
+		if f.Event != nil || seen[f.Cargo] || *f.Trailer != sim.Curtain {
+			continue
+		}
+		seen[f.Cargo] = true
+		truck := w.anotherTruck("prague")
+		q := w.quote(Order{TruckID: truck, FreightID: f.ID})
+		if q.Trailer == nil || q.Trailer.Kind != sim.Curtain || q.Trailer.Takes || stageOf(q.Segments, "swap") != nil || q.Income != f.Reward {
+			t.Errorf("quote for %s = %+v", f.Cargo, q)
+		}
+		must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: truck, FreightID: f.ID, TrailerID: q.Trailer.ID}, key(700+len(seen))))
+	}
+	// These are all that version 0.11.0 knew.
+	for _, id := range []string{"pallets", "beverages", "paper", "furniture", "food", "steel", "car_parts", "machinery", "parcels", "grain", "timber", "containers",
+		"building_material", "plants", "cooled_food", "potatoes", "salt", "heating_material"} {
+		if !seen[id] {
+			t.Errorf("no truck could take an old load of %s", id)
+		}
+	}
+	w.clock.advance(40 * time.Hour)
+	w.events()
+	if n := w.count(`SELECT count(*) FROM trip WHERE state <> 'done'`); n != 0 {
+		t.Errorf("%d trips are not over", n)
+	}
+	w.wantBooksInOrder()
+}
+
+func (w *world) offersIn(city string) (list []Freight) {
+	w.t.Helper()
+	all, err := w.Market(w.t.Context(), w.ours)
+	must(w.t, err)
+	for _, f := range all {
+		if f.From == city && f.Vehicle == sim.Truck.ID && !f.Training {
+			list = append(list, f)
+		}
+	}
+	return list
+}
+
+// goOnFor lets some days pass, in which the player does a few things.
+func (w *world) goOnFor(leased, bought int64) {
+	w.t.Helper()
+	ctx := w.t.Context()
+	keys := 500
+	next := func() string { keys++; return key(keys) }
+	for i := range 340 {
+		w.clock.advance(12 * time.Minute)
+		w.events()
+		if i < 20 {
+			for n, m := range w.messages(w.ours) {
+				if m.IsOpen && len(m.Options) > 1 && n%2 == 0 {
+					must(w.t, w.Answer(ctx, w.ours, m.ID, m.Options[0].ID))
+				}
+			}
+		}
+		if i == 6 { // give the last load of a truck back
+			list, err := w.Trucks(ctx, w.ours)
+			must(w.t, err)
+			at := slices.IndexFunc(list, func(k TruckView) bool { return k.AfterNext != nil })
+			must(w.t, w.Cancel(ctx, w.ours, list[at].ID, list[at].AfterNext.FreightID, list[at].AfterNext.CancelFee))
+		}
+	}
+	must(w.t, w.Sell(ctx, w.ours, bought, next()))
+	must(w.t, w.Return(ctx, w.ours, leased, next()))
+}
+
+// promised is what the plans say about all trips and next loads.
+func (w *world) promised() (list []string) {
+	w.t.Helper()
+	trucks, err := w.Trucks(w.t.Context(), w.ours)
+	must(w.t, err)
+	for _, k := range trucks {
+		if k.Trip != nil {
+			stages := []string{}
+			for _, s := range k.Trip.Segments {
+				stages = append(stages, fmt.Sprint(s.Kind, s.Leg, s.StartsAt, s.EndsAt, s.DriveFrom, s.DriveTo))
+			}
+			list = append(list, fmt.Sprint(k.ID, " ", k.Trip.To, k.Trip.ArrivesAt, " ", strings.Join(stages, ";")))
+		}
+		for _, n := range []*NextView{k.Next, k.AfterNext} {
+			if n != nil {
+				list = append(list, fmt.Sprint(k.ID, " then ", n.To, n.DepartsAt, n.ArrivesAt, " ", n.Income, n.Profit, n.CancelFee))
+			}
+		}
+	}
+	return list
+}
+
+// outcome is what has come out of everything: each trip, each payment, the hours of
+// the drivers and where the vehicles are.
+func (w *world) outcome() (list []string) {
+	w.t.Helper()
+	for _, sql := range []string{
+		`SELECT concat_ws(' ', 'trip', id, state, to_place, extract(epoch FROM arrives_at) * 1000, fuel, tolls, wages, upkeep, dispatcher, service, extra_meters, hours_after) FROM trip ORDER BY id`,
+		`SELECT concat_ws(' ', 'money', t.company_id, t.kind, extract(epoch FROM t.at) * 1000, t.trip_id, t.truck_id, string_agg(e.account || e.amount, ' ' ORDER BY e.account)) FROM money_transaction t JOIN ledger_entry e ON e.transaction_id = t.id
+			GROUP BY t.id ORDER BY t.at, t.kind, t.trip_id, t.truck_id`,
+		`SELECT concat_ws(' ', 'driver', id, hours, extract(epoch FROM hours_at) * 1000, trips, city_id) FROM driver ORDER BY id`,
+		`SELECT concat_ws(' ', 'truck', id, city_id, place_id, meters, gone_at IS NULL) FROM truck ORDER BY id`,
+		`SELECT concat_ws(' ', 'lease', truck_id, extract(epoch FROM next_at) * 1000, missed) FROM lease ORDER BY truck_id`,
+		`SELECT concat_ws(' ', 'incident', id, trip_id, kind, cause, hold_ms, price, choice) FROM incident ORDER BY id`,
+		`SELECT concat_ws(' ', 'booking', truck_id, freight_id, state, seq) FROM booking ORDER BY truck_id, freight_id`,
+	} {
+		rows, err := w.db.Query(w.t.Context(), sql)
+		must(w.t, err)
+		lines, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		must(w.t, err)
+		list = append(list, lines...)
+	}
+	return list
+}

@@ -62,6 +62,16 @@ func seasonal(city string) []string {
 	return nil
 }
 
+// moreOf returns what a city sends and needs besides, for special trailers.
+func moreOf(city string) sim.Flavour {
+	for _, c := range StartCities {
+		if c.ID == city {
+			return c.More
+		}
+	}
+	return sim.Flavour{}
+}
+
 // beginDay does everything that comes with a new game day: it deals the weather
 // of the next days, plans the events of the season and warns of those that are
 // near. It looks only at what is missing now. So doing it twice changes nothing,

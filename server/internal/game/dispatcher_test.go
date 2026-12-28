@@ -409,11 +409,11 @@ func TestPlanChangesBeforeTheBooking(t *testing.T) {
 	}
 	// The usual case: some time passes between the quote and the click.
 	start := *seen.legs[0].FromPlace
-	if err := w.BookAsSeen(t.Context(), w.ours, 1, id, start, keyB); !errors.Is(err, ErrNewPlan) || !w.onMarket(id) {
+	if err := w.BookAsSeen(t.Context(), w.ours, Order{TruckID: 1, FreightID: id, Start: start}, keyB); !errors.Is(err, ErrNewPlan) || !w.onMarket(id) {
 		t.Errorf("booking by an old quote: %v, want ErrNewPlan", err)
 	}
 	now := w.quote(next(id)) // from Kiel back to Hamburg first
-	if err := w.BookAsSeen(t.Context(), w.ours, 1, id, *now.Legs[0].FromPlace, keyB); err != nil {
+	if err := w.BookAsSeen(t.Context(), w.ours, Order{TruckID: 1, FreightID: id, Start: *now.Legs[0].FromPlace}, keyB); err != nil {
 		t.Errorf("booking by the new quote: %v", err)
 	}
 	w.wantNext("kiel", "berlin")

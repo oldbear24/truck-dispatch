@@ -18,10 +18,11 @@ import (
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
-// offersFor returns the offers for a type of vehicle, without the training trip.
+// offersFor returns the offers for a type of vehicle, without the training trip and
+// without those that need a special trailer.
 func offersFor(v sim.VehicleType, offers []Freight) (list []Freight) {
 	for _, f := range offers {
-		if f.Vehicle == v.ID && !f.Training {
+		if f.Vehicle == v.ID && !f.Training && (f.Trailer == nil || *f.Trailer == sim.Curtain) {
 			list = append(list, f)
 		}
 	}
@@ -324,6 +325,7 @@ func TestVanDrivesEmptyAndSeesOtherCities(t *testing.T) {
 	if n := w.notebook(w.ours)[0]; n.City != "kiel" || n.Visits != 1 || n.LoadsTo != w.open("kiel") {
 		t.Errorf("notes = %+v, want the %d loads for trucks in Kiel", n, w.open("kiel"))
 	}
+	w.exec(`DELETE FROM trailer WHERE truck_id = 1`)
 	w.exec(`DELETE FROM truck WHERE id = 1`)
 	w.wantSees(w.ours, "kiel")
 }

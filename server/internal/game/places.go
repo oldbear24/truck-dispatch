@@ -26,9 +26,11 @@ func (p Place) rules() sim.Place { return sim.Place{ID: p.ID, Kind: p.Kind} }
 // town is what everybody may know about a city. Of its character, that is only
 // what it sends.
 type town struct {
+	name     string
 	lon, lat float64
 	sends    []string // the most common first
 	seasonal []string // what it sends in some seasons
+	more     []string // what it sends besides, for special trailers
 	isPort   bool     // on a river, so that it sends more during a drought
 	places   []Place  // first the main one, where most freight starts
 	others   []string // the other cities, the nearest first
@@ -73,7 +75,7 @@ func (a atlas) suitable(city, cargo string) (list []Place) {
 func (a atlas) useful(city string, from, to Place) bool {
 	t := a[city]
 	carries := func(id string) bool { return sim.CargoByID(id).Carries(from.rules(), to.rules()) }
-	return slices.ContainsFunc(t.sends, carries) || slices.ContainsFunc(t.seasonal, carries) ||
+	return slices.ContainsFunc(t.sends, carries) || slices.ContainsFunc(t.seasonal, carries) || slices.ContainsFunc(t.more, carries) ||
 		t.isPort && len(sim.AidRoads([]sim.Road{{From: from.rules(), To: to.rules()}})) > 0
 }
 
@@ -81,7 +83,7 @@ func (a atlas) useful(city string, from, to Place) bool {
 func (a atlas) startsAt(city string, p Place) bool {
 	t := a[city]
 	suits := func(id string) bool { return sim.CargoByID(id).Suits(p.Kind) }
-	return slices.ContainsFunc(t.sends, suits) || slices.ContainsFunc(t.seasonal, suits) || t.isPort && p.Kind == sim.Port
+	return slices.ContainsFunc(t.sends, suits) || slices.ContainsFunc(t.seasonal, suits) || slices.ContainsFunc(t.more, suits) || t.isPort && p.Kind == sim.Port
 }
 
 // addPlaces stores the places that are not known yet. One that is there never
@@ -98,14 +100,14 @@ func addPlaces(ctx context.Context, tx pgx.Tx) error {
 
 func readAtlas(ctx context.Context, q querier) (atlas, error) {
 	a := atlas{}
-	rows, err := q.Query(ctx, `SELECT c.id, c.lon, c.lat, h.sends FROM city c JOIN city_character h ON h.city_id = c.id ORDER BY c.id`)
+	rows, err := q.Query(ctx, `SELECT c.id, c.name, c.lon, c.lat, h.sends FROM city c JOIN city_character h ON h.city_id = c.id ORDER BY c.id`)
 	if err != nil {
 		return nil, err
 	}
 	var id string
 	var t town
-	if _, err := pgx.ForEachRow(rows, []any{&id, &t.lon, &t.lat, &t.sends}, func() error {
-		t.seasonal, t.isPort = seasonal(id), slices.Contains(RiverPorts, id)
+	if _, err := pgx.ForEachRow(rows, []any{&id, &t.name, &t.lon, &t.lat, &t.sends}, func() error {
+		t.seasonal, t.more, t.isPort = seasonal(id), moreOf(id).Sends, slices.Contains(RiverPorts, id)
 		a[id] = new(t)
 		return nil
 	}); err != nil {

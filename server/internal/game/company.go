@@ -83,6 +83,11 @@ func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also fun
 				return err
 			}
 			vehicles = append(vehicles, vehicleID)
+			if model.Type.ID == sim.Truck.ID {
+				if err := giveTrailer(ctx, tx, id, vehicleID, true, now); err != nil {
+					return err
+				}
+			}
 		}
 		if err := book(ctx, tx, id, now, "capital", nil, entry{"capital", sim.StartCapital}); err != nil {
 			return err

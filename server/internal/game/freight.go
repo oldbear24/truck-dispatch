@@ -34,6 +34,8 @@ type freightOrder struct {
 	road      *int64 // the one for which the offer was made, nil if nobody has noted it
 	reward    sim.Money
 	dueAt     time.Time
+	tonnes    float64
+	trailer   sim.TrailerKind // that it needs. A van does not care.
 
 	isTraining bool // the first trip of a company, on which nothing bad happens
 }
@@ -57,9 +59,9 @@ const inSight = `(training_for IS NULL OR training_for = $1) AND from_city IN (
 func (g *Game) openFreight(ctx context.Context, q querier, companyID, id int64) (freightOrder, error) {
 	f := freightOrder{id: id}
 	var reward, handling int64
-	err := q.QueryRow(ctx, `SELECT vehicle, handling_ms, from_city, to_city, from_place, to_place, road_id, reward, due_at, training_for IS NOT NULL FROM freight
+	err := q.QueryRow(ctx, `SELECT vehicle, handling_ms, from_city, to_city, from_place, to_place, road_id, reward, due_at, training_for IS NOT NULL, tonnes, trailer FROM freight
 		WHERE `+inSight+` AND id = $2 AND company_id IS NULL AND expires_at > $3`, companyID, id, g.now()).
-		Scan(&f.vehicle, &handling, &f.from, &f.to, &f.fromPlace, &f.toPlace, &f.road, &reward, &f.dueAt, &f.isTraining)
+		Scan(&f.vehicle, &handling, &f.from, &f.to, &f.fromPlace, &f.toPlace, &f.road, &reward, &f.dueAt, &f.isTraining, &f.tonnes, &f.trailer)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return f, ErrFreightGone
 	}
@@ -105,6 +107,9 @@ type Freight struct {
 	ExpiresAt int64     `json:"expiresAt"`
 	DueAt     int64     `json:"dueAt"`
 	Event     *string   `json:"event"` // the kind of event in which this load helps, or null
+
+	Trailer  *sim.TrailerKind `json:"trailer"`  // that it needs, null for a van
+	TooHeavy float64          `json:"tooHeavy"` // tonnes above the limit, 0 for most
 }
 
 // Market returns the open offers that a company may know about.
@@ -112,7 +117,8 @@ func (g *Game) Market(ctx context.Context, companyID int64) ([]Freight, error) {
 	rows, err := g.db.Query(ctx, `SELECT id, vehicle, training_for IS NOT NULL, from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters,
 			(SELECT r.public_id::text FROM route_cache r WHERE r.id = coalesce(freight.road_id, (SELECT c.id FROM route_cache c
 				WHERE c.from_place = freight.from_place AND c.to_place = freight.to_place AND c.vehicle_class = $3::jsonb->>freight.vehicle AND NOT c.is_replaced))),
-			expires_at, due_at, (SELECT e.kind FROM world_event e WHERE e.id = freight.event_id)
+			expires_at, due_at, (SELECT e.kind FROM world_event e WHERE e.id = freight.event_id),
+			CASE WHEN vehicle = 'truck' THEN trailer END
 		FROM freight WHERE `+inSight+` AND company_id IS NULL AND expires_at > $2 ORDER BY from_city, reward DESC, id`,
 		companyID, g.now(), roadClass)
 	if err != nil {
@@ -121,7 +127,8 @@ func (g *Game) Market(ctx context.Context, companyID int64) ([]Freight, error) {
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (f Freight, err error) {
 		var expires, due time.Time
 		var reward int64
-		err = row.Scan(&f.ID, &f.Vehicle, &f.Training, &f.From, &f.To, &f.FromPlace, &f.ToPlace, &f.Cargo, &f.Tonnes, &reward, &f.Meters, &f.RouteID, &expires, &due, &f.Event)
+		err = row.Scan(&f.ID, &f.Vehicle, &f.Training, &f.From, &f.To, &f.FromPlace, &f.ToPlace, &f.Cargo, &f.Tonnes, &reward, &f.Meters, &f.RouteID, &expires, &due, &f.Event, &f.Trailer)
+		f.TooHeavy = sim.TooHeavy(f.Tonnes)
 		f.Reward, f.ExpiresAt, f.DueAt = sim.Money(reward), expires.UnixMilli(), due.UnixMilli()
 		return f, err
 	})

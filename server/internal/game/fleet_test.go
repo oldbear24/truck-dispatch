@@ -3,6 +3,8 @@ package game
 import (
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
@@ -19,6 +21,24 @@ func (w *world) has(company int64, model, city string) (id int64) {
 	w.scan(&id, `INSERT INTO truck (company_id, number, type, model, name, city_id, place_id, driver_id, is_inherited, paid, since)
 		VALUES ($1, (SELECT max(number) + 1 FROM truck WHERE company_id = $1), $2, $3, 'Second', $4, $5, $6, false, $7, $8) RETURNING id`,
 		company, m.Type.ID, m.ID, city, w.main(city), w.driver(company, city, 100), int64(max(m.Price, 1)), w.clock.now())
+	if m.Type.ID == sim.Truck.ID {
+		w.give(func(tx pgx.Tx) error { return giveTrailer(w.t.Context(), tx, company, id, false, w.clock.now()) })
+	}
+	return id
+}
+
+func (w *world) give(what func(tx pgx.Tx) error) {
+	w.t.Helper()
+	if err := pgx.BeginFunc(w.t.Context(), w.db, what); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+// trailer puts another trailer of our company into a city, as if it had bought it.
+func (w *world) trailer(kind sim.TrailerKind, city string) (id int64) {
+	w.t.Helper()
+	w.scan(&id, `INSERT INTO trailer (company_id, number, kind, city_id, is_inherited, paid, since) VALUES ($1, `+nextTrailer+`, $2, $3, false, $4, $5) RETURNING id`,
+		w.ours, kind, city, int64(sim.TrailerOf(kind).Price), w.clock.now())
 	return id
 }
 

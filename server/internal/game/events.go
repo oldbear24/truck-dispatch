@@ -304,13 +304,13 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 
 // settle books what a finished trip earned and cost.
 func (g *Game) settle(ctx context.Context, tx pgx.Tx, tripID int64) error {
-	var companyID, fuel, tolls, wages, upkeep, dispatcher, service int64
+	var companyID, fuel, tolls, wages, upkeep, dispatcher, service, fines int64
 	var reward *int64
 	var arrived time.Time
 	var due *time.Time
-	if err := tx.QueryRow(ctx, `SELECT k.company_id, t.arrives_at, t.fuel, t.tolls, t.wages, t.upkeep, t.dispatcher, t.service, f.reward, f.due_at
+	if err := tx.QueryRow(ctx, `SELECT k.company_id, t.arrives_at, t.fuel, t.tolls, t.wages, t.upkeep, t.dispatcher, t.service, t.fines, f.reward, f.due_at
 		FROM trip t JOIN truck k ON k.id = t.truck_id LEFT JOIN freight f ON f.id = t.freight_id WHERE t.id = $1`, tripID).
-		Scan(&companyID, &arrived, &fuel, &tolls, &wages, &upkeep, &dispatcher, &service, &reward, &due); err != nil {
+		Scan(&companyID, &arrived, &fuel, &tolls, &wages, &upkeep, &dispatcher, &service, &fines, &reward, &due); err != nil {
 		return err
 	}
 	var paid sim.Money
@@ -323,7 +323,7 @@ func (g *Game) settle(ctx context.Context, tx pgx.Tx, tripID int64) error {
 	if fuel+tolls+wages+upkeep == 0 {
 		return nil // started before version 0.3.0
 	}
-	if paid < sim.Money(fuel+tolls+wages+upkeep+dispatcher+service) {
+	if paid < sim.Money(fuel+tolls+wages+upkeep+dispatcher+service+fines) {
 		if err := send(ctx, tx, companyID, story.FirstLoss, arrived); err != nil {
 			return err
 		}
@@ -334,6 +334,9 @@ func (g *Game) settle(ctx context.Context, tx pgx.Tx, tripID int64) error {
 	}
 	if service > 0 {
 		costs = append(costs, entry{"service", sim.Money(-service)})
+	}
+	if fines > 0 {
+		costs = append(costs, entry{"fines", sim.Money(-fines)})
 	}
 	return book(ctx, tx, companyID, arrived, "trip_costs", &tripID, costs...)
 }

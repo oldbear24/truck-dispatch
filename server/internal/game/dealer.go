@@ -168,6 +168,11 @@ func (g *Game) Acquire(ctx context.Context, companyID int64, in Purchase, key st
 			companyID, model.Type.ID, model.ID, name, home, g.atlas[home].places[0].ID, paid, now).Scan(&id); err != nil {
 			return 0, err
 		}
+		if model.Type.ID == sim.Truck.ID {
+			if err := giveTrailer(ctx, tx, companyID, id, false, now); err != nil {
+				return 0, err
+			}
+		}
 		if isLease {
 			t := *model.Terms
 			if err := g.spend(ctx, tx, companyID, "deposit", &id, entry{"deposits", -t.Deposit}); err != nil {
@@ -279,7 +284,7 @@ func (g *Game) Sell(ctx context.Context, companyID, truckID int64, key string) e
 		if err := bookVehicle(ctx, tx, companyID, g.now(), "sale", &truckID, nil, entry{"vehicles", *value}); err != nil {
 			return err
 		}
-		return letGo(ctx, tx, truckID, w, g.now())
+		return letGo(ctx, tx, companyID, truckID, w, g.now(), false)
 	})
 }
 
@@ -292,7 +297,7 @@ func (g *Game) Return(ctx context.Context, companyID, truckID int64, key string)
 		case p.lease == nil:
 			return ErrNotLeased
 		}
-		return endLease(ctx, tx, companyID, truckID, *p.lease, w, g.now(), nil)
+		return endLease(ctx, tx, companyID, truckID, *p.lease, w, g.now(), nil, false)
 	})
 }
 
@@ -311,8 +316,11 @@ func (g *Game) giveAway(ctx context.Context, companyID, truckID int64, key, how 
 }
 
 // letGo takes a vehicle that stands in a city away from its company. The driver
-// stays in that city.
-func letGo(ctx context.Context, tx pgx.Tx, truckID int64, w whereabouts, at time.Time) error {
+// stays in that city, and a normal trailer goes along with a truck.
+func letGo(ctx context.Context, tx pgx.Tx, companyID, truckID int64, w whereabouts, at time.Time, hasToGo bool) error {
+	if err := takeBack(ctx, tx, companyID, truckID, hasToGo, at); err != nil {
+		return err
+	}
 	if err := getOut(ctx, tx, truckID, w); err != nil {
 		return err
 	}
@@ -322,7 +330,7 @@ func letGo(ctx context.Context, tx pgx.Tx, truckID int64, w whereabouts, at time
 
 // endLease gives a leased vehicle back. The deposit pays what the company still
 // owes, and the company gets the rest.
-func endLease(ctx context.Context, tx pgx.Tx, companyID, truckID int64, l agreement, w whereabouts, at time.Time, reason *string) error {
+func endLease(ctx context.Context, tx pgx.Tx, companyID, truckID int64, l agreement, w whereabouts, at time.Time, reason *string, hasToGo bool) error {
 	entries := []entry{{"deposits", l.deposit}}
 	if owed := l.owed(); owed > 0 {
 		entries = append(entries, entry{"lease", -owed})
@@ -333,7 +341,7 @@ func endLease(ctx context.Context, tx pgx.Tx, companyID, truckID int64, l agreem
 	if _, err := tx.Exec(ctx, `DELETE FROM lease WHERE truck_id = $1`, truckID); err != nil {
 		return err
 	}
-	return letGo(ctx, tx, truckID, w, at)
+	return letGo(ctx, tx, companyID, truckID, w, at, hasToGo)
 }
 
 // owed is what missed payments cost when the vehicle goes back. The deposit is
@@ -414,7 +422,7 @@ func (g *Game) payLease(ctx context.Context, tx pgx.Tx, e leaseDuePayload) (chan
 	}
 	if l.missed >= sim.MissedPayments && !w.onTrip {
 		reason := fmt.Sprintf("%d payments in a row were missed, so the vehicle went back. The deposit paid for them.", l.missed)
-		if err := endLease(ctx, tx, owner, e.TruckID, *l, w, at, &reason); err != nil {
+		if err := endLease(ctx, tx, owner, e.TruckID, *l, w, at, &reason, true); err != nil {
 			return 0, 0, err
 		}
 		text := fmt.Sprintf("%s (%s) went back to the dealer, because %d payments in a row were missed. The deposit paid the missed %s, and %s of it came back to you.",

@@ -82,22 +82,32 @@ type facts struct {
 	Reward       *sim.Money      `json:"reward"` // null without freight
 	Due          time.Time       `json:"due"`
 	ByDispatcher bool            `json:"byDispatcher"`
+
+	// Trips from before there were trailers have none of these.
+	Trailer sim.TrailerKind `json:"trailer"` // empty without one
+	SwapMs  int64           `json:"swapMs"`  // to change it at the start
+	Tonnes  float64         `json:"tonnes"`
 }
 
 func factsOf(p plan) facts {
-	f := facts{Hours: p.hours, Rates: *p.rates, Model: p.crew.Model.ID, Wage: p.crew.Driver.Wage, Traits: p.crew.Driver.Traits, Legs: p.legs, ByDispatcher: p.byDispatcher}
+	f := facts{Hours: p.hours, Rates: *p.rates, Model: p.crew.Model.ID, Wage: p.crew.Driver.Wage, Traits: p.crew.Driver.Traits, Legs: p.legs, ByDispatcher: p.byDispatcher,
+		Trailer: p.crew.Trailer.Kind, SwapMs: p.swap.Milliseconds()}
 	if p.freight != nil {
 		f.HandlingMs, f.Reward, f.Due = p.freight.handling.Milliseconds(), &p.freight.reward, p.freight.dueAt
+		f.Tonnes = p.freight.tonnes
 	}
 	return f
 }
 
 func (f facts) plan(departs time.Time) plan {
-	p := plan{hours: f.Hours, rates: &f.Rates, legs: f.Legs, departs: departs, byDispatcher: f.ByDispatcher, happenings: []happening{},
+	p := plan{hours: f.Hours, rates: &f.Rates, legs: f.Legs, departs: departs, byDispatcher: f.ByDispatcher, happenings: []happening{}, swap: ms(f.SwapMs),
 		crew: sim.Crew{Model: sim.ModelByID(f.Model), Driver: sim.Driver{Wage: f.Wage, Traits: f.Traits}}}
 	p.vehicle = p.crew.Model.Type
+	if f.Trailer != "" {
+		p.crew.Trailer = sim.TrailerOf(f.Trailer)
+	}
 	if f.Reward != nil {
-		p.freight = &freightOrder{reward: *f.Reward, dueAt: f.Due, handling: ms(f.HandlingMs)}
+		p.freight = &freightOrder{reward: *f.Reward, dueAt: f.Due, handling: ms(f.HandlingMs), tonnes: f.Tonnes}
 	}
 	return p
 }
@@ -115,6 +125,7 @@ func (g *Game) calculate(p plan) plan {
 		work[i] = l.work(p.freight)
 		first[i], _ = slices.BinarySearchFunc(p.happenings, i, func(h happening, leg int) int { return cmp.Compare(h.leg, leg) })
 	}
+	work[0].Swap = p.swap
 	departs := g.clock.Game(p.departs)
 	p.costs.Service = 0
 	for _, h := range p.happenings {
@@ -379,8 +390,8 @@ func (g *Game) replan(ctx context.Context, tx pgx.Tx, r running, by time.Time) (
 	if err := g.store(ctx, tx, r.id, p, views); err != nil {
 		return p, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE trip SET arrives_at = $2, hours_after = $3, fuel = $4, tolls = $5, wages = $6, upkeep = $7, service = $8, extra_meters = $9 WHERE id = $1`,
-		r.id, p.arrives(g.clock), p.hoursAfter, int64(p.costs.Fuel), int64(p.costs.Tolls), int64(p.costs.Wages), int64(p.costs.Upkeep), int64(p.costs.Service), p.extra); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE trip SET arrives_at = $2, hours_after = $3, fuel = $4, tolls = $5, wages = $6, upkeep = $7, service = $8, extra_meters = $9, fines = $10 WHERE id = $1`,
+		r.id, p.arrives(g.clock), p.hoursAfter, int64(p.costs.Fuel), int64(p.costs.Tolls), int64(p.costs.Wages), int64(p.costs.Upkeep), int64(p.costs.Service), p.extra, int64(p.costs.Fines)); err != nil {
 		return p, err
 	}
 	if err := g.moveQuestions(ctx, tx, r.id, p, by); err != nil {

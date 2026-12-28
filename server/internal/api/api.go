@@ -187,12 +187,13 @@ func (s *server) book(w http.ResponseWriter, r *http.Request, me account.Me) {
 		TruckID   int64  `json:"truckId"`
 		FreightID int64  `json:"freightId"`
 		Start     string `json:"start"` // see game.Order
+		TrailerID int64  `json:"trailerId"`
 		Key       string `json:"key"`
 	}
 	if !read(w, r, &in) || !validKey(w, in.Key) {
 		return
 	}
-	err := s.game.BookAsSeen(r.Context(), me.Company.ID, in.TruckID, in.FreightID, in.Start, in.Key)
+	err := s.game.BookAsSeen(r.Context(), me.Company.ID, game.Order{TruckID: in.TruckID, FreightID: in.FreightID, Start: in.Start, TrailerID: in.TrailerID}, in.Key)
 	reply(w, r, struct{}{}, err)
 }
 
@@ -222,6 +223,7 @@ type liveMessage struct {
 
 	Troubles []game.TroubleView `json:"troubles"` // on the roads now, always all of them
 	Messages game.MessageCount  `json:"messages"` // of the player's drivers
+	Trailers []game.TrailerView `json:"trailers"` // of the player's own company, always all of them
 }
 
 // live sends all trucks once, then each truck again whenever it changes. It
@@ -286,8 +288,12 @@ func (s *server) sendTrucks(ctx context.Context, conn *websocket.Conn, companyID
 	if err != nil {
 		return err
 	}
+	trailers, err := s.game.Trailers(ctx, companyID)
+	if err != nil {
+		return err
+	}
 	return wsjson.Write(ctx, conn, liveMessage{Now: s.game.Now().UnixMilli(), Balance: balance, UnreadLetters: unread, Trucks: trucks, Gone: goneOf(ids, trucks),
-		Troubles: s.game.Trouble(), Messages: messages})
+		Troubles: s.game.Trouble(), Messages: messages, Trailers: trailers})
 }
 
 func pingWithin(ctx context.Context, conn *websocket.Conn, d time.Duration) error {
@@ -365,6 +371,8 @@ var statusOf = []struct {
 	{game.ErrDriverStays, http.StatusConflict},
 	{game.ErrManyDrivers, http.StatusConflict},
 	{game.ErrStillWaiting, http.StatusConflict},
+	{game.ErrTrailerLeaves, http.StatusConflict},
+	{game.ErrWrongTrailer, http.StatusConflict},
 	{game.ErrApplicant, http.StatusConflict},
 	{routing.ErrNoRoute, http.StatusUnprocessableEntity},
 	{routing.ErrUnavailable, http.StatusServiceUnavailable},
@@ -377,6 +385,12 @@ func reply(w http.ResponseWriter, r *http.Request, v any, err error) {
 		}
 		if invalid, ok := errors.AsType[game.Invalid](err); ok {
 			problem(w, http.StatusUnprocessableEntity, invalid.Error())
+			return
+		}
+		if missing, ok := errors.AsType[game.NoTrailer](err); ok {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusConflict)
+			json.NewEncoder(w).Encode(map[string]any{"error": missing.Error(), "noTrailer": missing})
 			return
 		}
 		if locked, ok := errors.AsType[account.Locked](err); ok {
