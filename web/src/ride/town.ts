@@ -197,6 +197,12 @@ function addStreets({ box, towns, groundAt, isFree, isOnRoad, paint }: Site, has
     return ground === undefined || ground === 'town' || ground === 'works' || ground === 'paved';
   };
   for (const town of towns) {
+    // Between the houses are yards, and little grass.
+    forEachBlock(town, box, (point) => {
+      const [u, v] = [pitch.u / 2, pitch.v / 2];
+      const corners = [point(-u, -v), point(-u, v), point(u, v), point(u, -v)];
+      if (Math.hypot(point(0, 0)[0] - town.x, point(0, 0)[1] - town.z) < coreOf(town) && [point(0, 0), ...corners].every(([x, z]) => !has(x, z) || isBuilt(x, z))) paint(corners.flat(), 'court');
+    });
     forEachBlock(town, box, (point, _, iu, iv) => {
       // Each block paints the two streets on its lower sides, if the street leads through the town and not through a park or a river.
       const { u, v } = { u: pitch.u / 2, v: pitch.v / 2 };

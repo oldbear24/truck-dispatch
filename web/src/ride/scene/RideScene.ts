@@ -190,8 +190,10 @@ export class RideScene {
   }
 
   private draw(now: number): void {
+    // After a pause, such as in a page in the background, the land is somewhere else, and nobody sees a jerk.
+    const wasAway = now - this.last > 300;
     this.last = now;
-    this.place(now, this.options.isCalm);
+    this.place(now, this.options.isCalm || wasAway);
     this.renderer.render(this.scene, this.camera);
   }
 

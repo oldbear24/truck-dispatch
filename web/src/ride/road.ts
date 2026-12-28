@@ -3,6 +3,7 @@ import { average, chance, type Path, spotAt, step } from './path';
 import { type Mesh, MeshBuilder, type Things, ThingsBuilder, type Tone } from './pieces';
 import { hasSign, rowsAt, type Sign, type Stage } from './signs';
 import { type Box, type Country, isInside, type Land, type LineKind } from './tiles';
+import { styleAt } from './town';
 
 // The road of the truck in pieces of some samples: its lanes, lines and rails, the bridges, and what stands right beside it. The map
 // tells which kind of road it is. All widths are real ones, measured from the lane of the truck. Faces are seen from both sides.
@@ -146,7 +147,8 @@ export class Road {
     const parts = lands.flatMap((land) => land.lines.filter((l) => (carRoads.has(l.kind) || l.kind === 'river') && isNear(l.box)).flatMap((line) =>
       Array.from({ length: line.points.length / 2 - 1 }, (_, i) => ({ line, ax: line.points[i * 2]!, az: line.points[i * 2 + 1]!, bx: line.points[i * 2 + 2]!, bz: line.points[i * 2 + 3]! }))
         .filter((p) => isNear([Math.min(p.ax, p.bx), Math.min(p.az, p.bz), Math.max(p.ax, p.bx), Math.max(p.az, p.bz)]))));
-    const areas = lands.flatMap((land) => land.areas.filter((a) => (a.ground === 'water' || a.ground === 'town') && isNear(a.box)));
+    const areas = lands.flatMap((land) => land.areas.filter((a) => (a.ground === 'water' || a.ground === 'town' || a.ground === 'works' || a.ground === 'paved') && isNear(a.box)));
+    const towns = lands.flatMap((land) => land.towns);
     all = Array.from({ length: pieceLength }, (_, k): Known => {
       const { x, z, dx, dz } = spotAt(this.path, from + k);
       let best = 15;
@@ -164,7 +166,7 @@ export class Road {
         }
       }
       return {
-        kind: found ? (found.kind as RoadKind) : null, isBridge: found?.isBridge ?? false, isTunnel: found?.isTunnel ?? false, isWater, isTown: areas.some((a) => a.ground === 'town' && isInside(a.rings, x, z)),
+        kind: found ? (found.kind as RoadKind) : null, isBridge: found?.isBridge ?? false, isTunnel: found?.isTunnel ?? false, isWater, isTown: areas.some((a) => (a.ground === 'town' || (a.ground !== 'water' && styleAt(towns, x, z).kind === 'core')) && isInside(a.rings, x, z)),
         ...(found?.ref && { ref: found.ref }), ...(found?.country && { country: found.country }),
       };
     });
