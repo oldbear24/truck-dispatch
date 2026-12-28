@@ -37,7 +37,7 @@ func TestFleet(t *testing.T) {
 	dealer := anna.wantText("GET", "/api/dealer", nil, `{"models":[
 		{"id":"bozena","type":"truck","price":2000000,"valueAfterYear":1605000,"isUsed":true,"lease":null,"litresPer100Km":30,"upkeepPerKm":5},
 		{"id":"regional","type":"truck","price":4800000,"valueAfterYear":3860000,"isUsed":false,"lease":{"deposit":1100000,"payment":60000,"everyDays":7},"litresPer100Km":26,"upkeepPerKm":4},
-		{"id":"longhaul",*},{"id":"heavy",*,"lease":null,*},{"id":"van","type":"van",*}],"parts":{*"roof-wing":35000,*},"paint":25000}`)
+		{"id":"longhaul",*},{"id":"heavy",*,"lease":null,*},{"id":"van","type":"van",*}],"parts":{*"roof-wing":35000,*},"paint":25000,"trailers":[{"kind":"curtain",*},{"kind":"reefer",*},{"kind":"tipper",*},{"kind":"container",*}]}`)
 	if strings.Contains(dealer, "skirts-trailer") {
 		t.Error("nobody can buy parts for a trailer yet")
 	}
@@ -146,9 +146,9 @@ func TestFleet(t *testing.T) {
 		}
 	}
 	anna.wantText("GET", "/api/finance", nil, `{"balance":5860000,"transactions":[
-		{*"kind":"deposit","from":null,"to":null,"amount":1100000,"balance":5860000,"parts":{"deposits":1100000},"reason":null,"vehicle":"Rosa II"},
-		{*"kind":"decoration",*"amount":-60000,*"parts":{"decoration":-60000},*"vehicle":"Rosa II"},
-		{*"kind":"advert",*"amount":-20000,*"parts":{"adverts":-20000},*"vehicle":null},
+		{*"kind":"deposit","from":null,"to":null,"amount":1100000,"balance":5860000,"parts":{"deposits":1100000},"reason":null,"vehicle":"Rosa II","trailer":null},
+		{*"kind":"decoration",*"amount":-60000,*"parts":{"decoration":-60000},*"vehicle":"Rosa II","trailer":null},
+		{*"kind":"advert",*"amount":-20000,*"parts":{"adverts":-20000},*"vehicle":null,"trailer":null},
 		{*"kind":"lease",*"amount":-60000,*"parts":{"lease":-60000},*},
 		{*"kind":"deposit",*"amount":-1100000,*"parts":{"deposits":-1100000},*},*]}`)
 	anna.want(409, "belongs to the company", "POST", "/api/drivers/3/dismiss", fields{"key": numbered(14)})
