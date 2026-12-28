@@ -43,7 +43,7 @@ const (
 	trouble   = "trouble"
 
 	goAround = "around"
-	wait     = "wait"
+	waitHere = "wait"
 )
 
 // wayAround is another road for a part of a leg. The zero value says that there

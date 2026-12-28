@@ -190,7 +190,7 @@ func (g *Game) beginNextTrouble(ctx context.Context, tx pgx.Tx) error {
 // are left out where there are many.
 func canHaveTrouble(id string) bool {
 	s, ok := stops.ByID(id)
-	return ok && (s.Kind == "services" || s.Kind == "rest_area")
+	return ok && s.Trucks && (s.Kind == "services" || s.Kind == "rest_area")
 }
 
 func (g *Game) beginByChance(ctx context.Context, tx pgx.Tx, stopID string) error {
@@ -534,8 +534,8 @@ const (
 	// it, and comes back as much after it.
 	besideTrouble = 14 * time.Minute
 	// The vehicle has to be able to leave the road after the player has decided.
-	timeToDecide = 5 * time.Minute
-	longestWay   = 90 * time.Minute
+	timeToDecide  = 5 * time.Minute
+	longestAround = 90 * time.Minute
 )
 
 // lookForWays finds other roads around the trouble that vehicles will meet,
@@ -635,6 +635,10 @@ func (g *Game) findWay(ctx context.Context, planner avoider, tripID, incident in
 	if err != nil {
 		return way, until, err
 	}
+	var stopID string
+	if err := g.db.QueryRow(ctx, `SELECT stop_id FROM trouble WHERE id = $1`, h.trouble).Scan(&stopID); err != nil {
+		return way, until, err
+	}
 	a, b := pointAt(points, from), pointAt(points, back)
 	class := roadClass[r.plan.vehicle.ID]
 	road, err := planner.RouteAvoiding(ctx, a, b, pointAt(points, h.at), class)
@@ -643,8 +647,12 @@ func (g *Game) findWay(ctx context.Context, planner avoider, tripID, incident in
 	} else if err != nil {
 		return way, until, err
 	}
+	// Sometimes the only other way leads through the rest area next to the trouble.
+	if _, passes := stopsAtRoad(road.Points, class); slices.Contains(passes, stopID) {
+		return way, until, nil
+	}
 	first, last := road.Points[0].LonLat, road.Points[len(road.Points)-1].LonLat
-	if routing.Distance(a, first) > 150 || routing.Distance(b, last) > 150 || road.Drive > back-from+longestWay {
+	if routing.Distance(a, first) > 150 || routing.Distance(b, last) > 150 || road.Drive > back-from+longestAround {
 		return way, until, nil
 	}
 	way = wayAround{AtMs: from.Milliseconds(), BackMs: back.Milliseconds(), TakeMs: road.Drive.Milliseconds(),

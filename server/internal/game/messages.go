@@ -106,14 +106,14 @@ func choicesOf(kind string) []string {
 	if kind == breakdown {
 		return []string{sim.QuickService.ID, sim.CheapService.ID}
 	}
-	return []string{wait, goAround}
+	return []string{waitHere, goAround}
 }
 
 // choose changes a happening as the player has decided now.
 func (g *Game) choose(h *happening, choice string) error {
 	h.choice = choice
 	switch {
-	case h.kind == trouble && choice == wait:
+	case h.kind == trouble && choice == waitHere:
 	case h.kind == trouble && choice == goAround && h.around != nil && h.around.RoadID != 0:
 	case h.kind == breakdown && (choice == sim.QuickService.ID || choice == sim.CheapService.ID):
 		service := sim.CheapService
