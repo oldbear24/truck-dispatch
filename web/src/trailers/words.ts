@@ -44,8 +44,9 @@ export function keptText(why: Kept, t: Trailer, fleet: readonly Truck[], homeCit
 }
 
 /** What a truck without the right trailer needs, in a few words. */
-export function lacksText({ needs, stands, hasAny }: { needs: TrailerKind; stands: string[]; hasAny: boolean }, city: Names['city']): string {
-  const what = `Needs a ${kindText(needs)}`;
+export function lacksText({ needs, stands, hasAny, begins }: { needs: TrailerKind; stands: string[]; hasAny: boolean; begins?: string }, city: Names['city']): string {
+  // The trailer is changed where the truck begins, and not where the load is.
+  const what = `Needs a ${kindText(needs)}${begins ? ` in ${city(begins)}` : ''}`;
   if (stands.length > 0) return `${what}. ${stands.length > 1 ? 'Yours stand' : 'Yours stands'} in ${listText(stands.map(city))}`;
   return hasAny ? `${what}, and yours is busy` : `${what}, and you have none`;
 }

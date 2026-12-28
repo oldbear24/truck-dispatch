@@ -29,7 +29,9 @@ describe('the trailer for a load', () => {
 
   it('counts where the truck begins, and not where the load is', () => {
     expect(fitOf(truck(1, 'opole', 'curtain'), { freight: load('kiel', 'tipper') }, tippers)).toMatchObject({ kind: 'now', emptyFrom: 'opole' });
-    expect(fitOf(truck(1, 'kiel', 'curtain'), { freight: load('opole', 'tipper') }, tippers)).toEqual({ kind: 'noTrailer', needs: 'tipper', stands: ['opole'], hasAny: true, isNext: false });
+    expect(fitOf(truck(1, 'kiel', 'curtain'), { freight: load('opole', 'tipper') }, tippers)).toEqual({ kind: 'noTrailer', needs: 'tipper', stands: ['opole'], hasAny: true, isNext: false, begins: 'kiel' });
+    const [t, order] = [truck(1, 'kiel', 'curtain'), { freight: load('opole', 'tipper') }];
+    expect(fitText(fitOf(t, order, tippers), t, order, names)).toBe('Needs a tipper in Kiel. Yours stands in Opole');
   });
 
   it('can be missing, and the page says what to do', () => {
