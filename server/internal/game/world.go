@@ -122,7 +122,10 @@ func createWorld(ctx context.Context, db *pgxpool.Pool, now time.Time, speed flo
 		if a, err = readAtlas(ctx, tx); err != nil {
 			return err
 		}
-		return placeOldRows(ctx, tx, a)
+		if err := placeOldRows(ctx, tx, a); err != nil {
+			return err
+		}
+		return giveOffersTheirRoads(ctx, tx)
 	})
 	return clock, a, err
 }

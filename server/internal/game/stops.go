@@ -83,8 +83,19 @@ func hasLongGap(points []routing.Point, class string, list []roadStop) bool {
 // keepLookingForStops looks for the stops of all roads and then, from time to
 // time, for those of new ones.
 func (g *Game) keepLookingForStops(ctx context.Context) {
+	var askedMap time.Time
+	isRenewed := false
 	for ctx.Err() == nil {
 		pause := lookAgain
+		// The shorter roads come first, because they need stops, too.
+		if !isRenewed || int(g.mapLevel.Load()) < len(growths) && time.Since(askedMap) >= askMapAgain {
+			askedMap = time.Now()
+			err := g.renewRoads(ctx)
+			isRenewed = err == nil
+			if err != nil && ctx.Err() == nil {
+				slog.Warn("look for shorter roads", "error", err)
+			}
+		}
 		if err := g.lookForStops(ctx); err != nil && ctx.Err() == nil {
 			slog.Warn("look for stops", "error", err)
 			pause = restAfter

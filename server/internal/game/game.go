@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -42,8 +43,11 @@ type Game struct {
 	records worldRecords
 	roads   openTrouble
 	chances bool
-	wake    chan struct{}
-	look    chan struct{} // for a way around a trouble
+
+	mapLevel atomic.Int32 // of the route planner, see growths
+
+	wake chan struct{}
+	look chan struct{} // for a way around a trouble
 
 	// OnTruckChange is called after a change is committed. Set it before Run.
 	OnTruckChange func(truckID int64)
@@ -313,7 +317,7 @@ func (g *Game) prepare(ctx context.Context, companyID int64, o Order) (plan, err
 		}
 		p.legs = append(p.legs, approach)
 	}
-	main, err := g.road(ctx, way{p.freight.fromPlace, p.freight.toPlace, roadClass[p.vehicle.ID]})
+	main, err := g.offerRoad(ctx, p.freight, roadClass[p.vehicle.ID])
 	main.Loaded = true
 	p.legs = append(p.legs, main)
 	return p, err

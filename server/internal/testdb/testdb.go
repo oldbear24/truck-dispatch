@@ -92,12 +92,25 @@ func admin(ctx context.Context, sql string) error {
 // New returns an empty, migrated database for one test.
 func New(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	// The process is in the name, because several packages can share a server.
-	name := fmt.Sprintf("test_%d_%d", os.Getpid(), databases.Add(1))
 	from, err := template()
 	if err != nil {
 		t.Fatal(err)
 	}
+	return copyOf(t, from)
+}
+
+// Copy returns another database with the same content. Nobody may use the first
+// one at the same time.
+func Copy(t *testing.T, db *pgxpool.Pool) *pgxpool.Pool {
+	t.Helper()
+	db.Reset() // it connects again when somebody needs it
+	return copyOf(t, db.Config().ConnConfig.Database)
+}
+
+func copyOf(t *testing.T, from string) *pgxpool.Pool {
+	t.Helper()
+	// The process is in the name, because several packages can share a server.
+	name := fmt.Sprintf("test_%d_%d", os.Getpid(), databases.Add(1))
 	if err := admin(t.Context(), "CREATE DATABASE "+name+" TEMPLATE "+from); err != nil {
 		t.Fatal(err)
 	}

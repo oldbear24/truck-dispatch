@@ -162,8 +162,8 @@ func (g *Game) beginNextTrouble(ctx context.Context, tx pgx.Tx) error {
 	}
 	// Somewhere on some road, so that busy motorways have it more often.
 	var ids []string
-	err := tx.QueryRow(ctx, `SELECT stop_ids FROM route_cache WHERE stop_ids <> '{}' AND vehicle_class = $1 AND from_place IS NOT NULL ORDER BY id
-		OFFSET floor(random() * (SELECT count(*) FROM route_cache WHERE stop_ids <> '{}' AND vehicle_class = $1 AND from_place IS NOT NULL)) LIMIT 1`, routing.Artic40).Scan(&ids)
+	err := tx.QueryRow(ctx, `SELECT stop_ids FROM route_cache WHERE stop_ids <> '{}' AND vehicle_class = $1 AND from_place IS NOT NULL AND NOT is_replaced ORDER BY id
+		OFFSET floor(random() * (SELECT count(*) FROM route_cache WHERE stop_ids <> '{}' AND vehicle_class = $1 AND from_place IS NOT NULL AND NOT is_replaced)) LIMIT 1`, routing.Artic40).Scan(&ids)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil // no road has any stops yet
 	} else if err != nil {
@@ -659,7 +659,7 @@ func (g *Game) StartTrouble(ctx context.Context, kind, city string, hours, minut
 	}
 	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
 		// The busiest of the places that are on roads from and to this city, and near it.
-		rows, err := tx.Query(ctx, `SELECT stop FROM route_cache, unnest(stop_ids) AS stop WHERE (from_city = $1 OR to_city = $1) AND from_place IS NOT NULL
+		rows, err := tx.Query(ctx, `SELECT stop FROM route_cache, unnest(stop_ids) AS stop WHERE (from_city = $1 OR to_city = $1) AND from_place IS NOT NULL AND NOT is_replaced
 			AND NOT EXISTS (SELECT FROM trouble WHERE stop_id = stop AND ends_at > $2) GROUP BY stop ORDER BY count(*) DESC, stop`, city, g.now())
 		if err != nil {
 			return err

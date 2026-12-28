@@ -31,6 +31,7 @@ type freightOrder struct {
 	to        string
 	fromPlace string
 	toPlace   string
+	road      *int64 // the one for which the offer was made, nil if nobody has noted it
 	reward    sim.Money
 	dueAt     time.Time
 
@@ -56,9 +57,9 @@ const inSight = `(training_for IS NULL OR training_for = $1) AND from_city IN (
 func (g *Game) openFreight(ctx context.Context, q querier, companyID, id int64) (freightOrder, error) {
 	f := freightOrder{id: id}
 	var reward, handling int64
-	err := q.QueryRow(ctx, `SELECT vehicle, handling_ms, from_city, to_city, from_place, to_place, reward, due_at, training_for IS NOT NULL FROM freight
+	err := q.QueryRow(ctx, `SELECT vehicle, handling_ms, from_city, to_city, from_place, to_place, road_id, reward, due_at, training_for IS NOT NULL FROM freight
 		WHERE `+inSight+` AND id = $2 AND company_id IS NULL AND expires_at > $3`, companyID, id, g.now()).
-		Scan(&f.vehicle, &handling, &f.from, &f.to, &f.fromPlace, &f.toPlace, &reward, &f.dueAt, &f.isTraining)
+		Scan(&f.vehicle, &handling, &f.from, &f.to, &f.fromPlace, &f.toPlace, &f.road, &reward, &f.dueAt, &f.isTraining)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return f, ErrFreightGone
 	}
@@ -109,8 +110,8 @@ type Freight struct {
 // Market returns the open offers that a company may know about.
 func (g *Game) Market(ctx context.Context, companyID int64) ([]Freight, error) {
 	rows, err := g.db.Query(ctx, `SELECT id, vehicle, training_for IS NOT NULL, from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters,
-			(SELECT r.public_id::text FROM route_cache r WHERE r.from_place = freight.from_place AND r.to_place = freight.to_place
-				AND r.vehicle_class = $3::jsonb->>freight.vehicle),
+			(SELECT r.public_id::text FROM route_cache r WHERE r.id = coalesce(freight.road_id, (SELECT c.id FROM route_cache c
+				WHERE c.from_place = freight.from_place AND c.to_place = freight.to_place AND c.vehicle_class = $3::jsonb->>freight.vehicle AND NOT c.is_replaced))),
 			expires_at, due_at, (SELECT e.kind FROM world_event e WHERE e.id = freight.event_id)
 		FROM freight WHERE `+inSight+` AND company_id IS NULL AND expires_at > $2 ORDER BY from_city, reward DESC, id`,
 		companyID, g.now(), roadClass)

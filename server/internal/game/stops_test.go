@@ -473,7 +473,7 @@ func TestBrokenRoadHasNoStops(t *testing.T) {
 func TestRunLooksForStops(t *testing.T) {
 	w := newWorld(t)
 	w.knowVanRoads()
-	w.exec(`UPDATE route_cache SET stops = '[]', has_looked = true`)
+	w.exec(`UPDATE route_cache SET stops = '[]', has_looked = true, map_level = $1`, len(growths)) // no road can be shorter
 	m := newMotorway(w.position("prague-malesice"), w.position("hamburg-altenwerder"))
 	w.router = m
 	road := routeAlong(m.junctions...)

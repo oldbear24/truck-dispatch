@@ -1,0 +1,251 @@
+package game
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/routing"
+)
+
+// When the map gets a new part, some roads between the older cities become
+// shorter, because they can lead through it. An existing world gets those, too.
+// It never changes a road that it has: the better one is a new row, and only new
+// offers, trips and bookings use it. Whatever has the old road keeps it.
+
+// growth is one time when the map became larger.
+type growth struct {
+	// inside are two places of the new part. Only a route planner that has this part
+	// finds a road between them.
+	inside [2]string
+	// border is the line between the new part and the older map, with an error of at
+	// most borderError.
+	border []routing.LonLat
+}
+
+// growths are all of them in their order. The level of a map is how many it has.
+// A released one never changes, because the levels are stored with the roads.
+var growths = []growth{
+	{[2]string{"wroclaw-klecina", "wroclaw-zakrzow"}, []routing.LonLat{ // western Poland
+		{Lon: 14.23, Lat: 53.93}, {Lon: 14.44, Lat: 53.27}, {Lon: 14.35, Lat: 53.05}, {Lon: 14.15, Lat: 52.96}, {Lon: 14.12, Lat: 52.84}, {Lon: 14.38, Lat: 52.73},
+		{Lon: 14.63, Lat: 52.50}, {Lon: 14.53, Lat: 52.40}, {Lon: 14.74, Lat: 52.07}, {Lon: 14.59, Lat: 51.84}, {Lon: 14.74, Lat: 51.53}, {Lon: 14.95, Lat: 51.47},
+		{Lon: 15.04, Lat: 51.26}, {Lon: 14.82, Lat: 50.86}, {Lon: 14.99, Lat: 50.87}, {Lon: 14.98, Lat: 51.00}, {Lon: 15.17, Lat: 51.02}, {Lon: 15.37, Lat: 50.78},
+		{Lon: 15.81, Lat: 50.76}, {Lon: 15.86, Lat: 50.67}, {Lon: 15.98, Lat: 50.69}, {Lon: 16.02, Lat: 50.60}, {Lon: 16.10, Lat: 50.66}, {Lon: 16.33, Lat: 50.66},
+		{Lon: 16.44, Lat: 50.58}, {Lon: 16.20, Lat: 50.43}, {Lon: 16.36, Lat: 50.38}, {Lon: 16.69, Lat: 50.10}, {Lon: 16.84, Lat: 50.21}, {Lon: 17.02, Lat: 50.22},
+		{Lon: 16.89, Lat: 50.44}, {Lon: 17.18, Lat: 50.39}, {Lon: 17.43, Lat: 50.26}, {Lon: 17.71, Lat: 50.32}, {Lon: 17.76, Lat: 50.21}, {Lon: 17.59, Lat: 50.16},
+		{Lon: 17.77, Lat: 50.02}, {Lon: 17.91, Lat: 49.98}, {Lon: 18.04, Lat: 50.06}, {Lon: 18.31, Lat: 49.92}, {Lon: 18.56, Lat: 49.92}, {Lon: 18.63, Lat: 49.72},
+		{Lon: 18.79, Lat: 49.68}, {Lon: 18.86, Lat: 49.52},
+	}},
+}
+
+const (
+	borderError = 5_000 // metres
+	borderStep  = 2_000 // between the points of a border that count
+
+	// worthIt is how much shorter a road has to be, in percent. The data of the map
+	// also change a little all the time.
+	worthIt = 1
+
+	// askMapAgain is the pause before another look at a route planner that has an
+	// older map. A server can start before the new one.
+	askMapAgain = 10 * time.Minute
+
+	giveUpAfter  = 5 // failures one after the other, until the next call
+	failurePause = time.Second
+)
+
+// shortestThrough returns less than what any road from a to b through the new
+// part can measure: as the crow flies to the border and on from there.
+func (gr growth) shortestThrough(a, b routing.LonLat) float64 {
+	least := math.Inf(1)
+	for i, to := range gr.border[1:] {
+		from := gr.border[i]
+		n := math.Ceil(routing.Distance(from, to) / borderStep)
+		for k := range int(n) + 1 {
+			p := routing.LonLat{Lon: from.Lon + float64(k)/n*(to.Lon-from.Lon), Lat: from.Lat + float64(k)/n*(to.Lat-from.Lat)}
+			least = min(least, asTheCrowFlies(a, p)+asTheCrowFlies(p, b))
+		}
+	}
+	return least - 2*borderError - borderStep
+}
+
+// asTheCrowFlies is in metres. Unlike routing.Distance, it is also right for
+// hundreds of kilometres.
+func asTheCrowFlies(a, b routing.LonLat) float64 {
+	const rad, earth = math.Pi / 180, 6_371_000
+	north, east := math.Sin((b.Lat-a.Lat)*rad/2), math.Sin((b.Lon-a.Lon)*rad/2)
+	return 2 * earth * math.Asin(math.Sqrt(north*north+math.Cos(a.Lat*rad)*math.Cos(b.Lat*rad)*east*east))
+}
+
+// mapOf asks the route planner how far its map reaches.
+func (g *Game) mapOf(ctx context.Context) (level int, err error) {
+	for _, gr := range growths {
+		a, okA := g.atlas.place(gr.inside[0])
+		b, okB := g.atlas.place(gr.inside[1])
+		if !okA || !okB {
+			break // a world without these cities, which only tests have
+		}
+		_, err := g.router.Route(ctx, a.position(), b.position(), routing.Artic40)
+		if errors.Is(err, routing.ErrNoRoute) {
+			break
+		} else if err != nil {
+			return level, fmt.Errorf("ask for the map: %w", err)
+		}
+		level++
+	}
+	return level, nil
+}
+
+func (p Place) position() routing.LonLat { return routing.LonLat{Lon: p.Lon, Lat: p.Lat} }
+
+func (a atlas) place(id string) (Place, bool) {
+	for _, t := range a {
+		if i := slices.IndexFunc(t.places, func(p Place) bool { return p.ID == id }); i >= 0 {
+			return t.places[i], true
+		}
+	}
+	return Place{}, false
+}
+
+// lookAtMap notes how far the map reaches, for all roads that come from now on.
+func (g *Game) lookAtMap(ctx context.Context) error {
+	level, err := g.mapOf(ctx)
+	if err == nil {
+		g.mapLevel.Store(int32(level))
+	}
+	return err
+}
+
+// oldRoad is one that may be longer than it needs to be.
+type oldRoad struct {
+	id     int64
+	way    way
+	meters int64
+	level  int
+	saving float64 // metres, at most
+}
+
+// renewRoads asks again for the roads that can have become shorter with a larger
+// map, those with the largest possible saving first. It notes every road that is
+// done, so it can end at any time. With an older map in the route planner it does
+// nothing.
+func (g *Game) renewRoads(ctx context.Context) error {
+	if err := g.lookAtMap(ctx); err != nil {
+		return err
+	}
+	level := int(g.mapLevel.Load())
+	list, err := g.oldRoads(ctx, level)
+	if err != nil || len(list) == 0 {
+		return err
+	}
+	started, asked, shorter, inARow := time.Now(), 0, 0, 0
+	var failure error
+	for _, r := range list {
+		isShorter, err := g.renew(ctx, r, level)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		asked++
+		if isShorter {
+			shorter++
+		}
+		if inARow++; err == nil {
+			inARow = 0
+			continue
+		}
+		// One road that always fails must not hold up the others.
+		if failure = fmt.Errorf("the road from %s to %s: %w", r.way.from, r.way.to, err); inARow == giveUpAfter {
+			break
+		}
+		wait(ctx, failurePause)
+	}
+	slog.Info("looked for shorter roads on the larger map", "asked", asked, "of", len(list), "shorter", shorter, "took", time.Since(started).Round(time.Second))
+	return failure
+}
+
+// oldRoads lists the roads to ask for. Those that cannot be shorter are done at
+// once.
+func (g *Game) oldRoads(ctx context.Context, level int) (list []oldRoad, err error) {
+	var classes []string
+	for _, c := range roadClass {
+		classes = append(classes, c)
+	}
+	rows, err := g.db.Query(ctx, `SELECT id, from_place, to_place, vehicle_class, meters, map_level FROM route_cache
+		WHERE NOT is_replaced AND from_place IS NOT NULL AND map_level < $1 AND vehicle_class = ANY ($2) ORDER BY id`, level, classes)
+	if err != nil {
+		return nil, err
+	}
+	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (r oldRoad, err error) {
+		err = row.Scan(&r.id, &r.way.from, &r.way.to, &r.way.class, &r.meters, &r.level)
+		return r, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	var same []int64
+	for _, r := range all {
+		a, _ := g.atlas.place(r.way.from)
+		b, _ := g.atlas.place(r.way.to)
+		for _, gr := range growths[r.level:level] {
+			r.saving = max(r.saving, r.longest()-gr.shortestThrough(a.position(), b.position()))
+		}
+		if r.saving > 0 {
+			list = append(list, r)
+		} else {
+			same = append(same, r.id)
+		}
+	}
+	slices.SortStableFunc(list, func(a, b oldRoad) int { return cmp.Compare(b.saving, a.saving) })
+	if len(same) == 0 {
+		return list, nil
+	}
+	_, err = g.db.Exec(ctx, `UPDATE route_cache SET map_level = $2 WHERE id = ANY ($1)`, same, level)
+	return list, err
+}
+
+// longest is how long a road may be that replaces this one.
+func (r oldRoad) longest() float64 { return float64(r.meters) * (100 - worthIt) / 100 }
+
+// renew asks for one road, and stores it if it is shorter.
+func (g *Game) renew(ctx context.Context, r oldRoad, level int) (isShorter bool, err error) {
+	a, _ := g.atlas.place(r.way.from)
+	b, _ := g.atlas.place(r.way.to)
+	found, err := g.router.Route(ctx, a.position(), b.position(), r.way.class)
+	if err != nil && !errors.Is(err, routing.ErrNoRoute) {
+		return false, err
+	}
+	if err != nil || float64(found.Meters) > r.longest() {
+		_, err = g.db.Exec(ctx, `UPDATE route_cache SET map_level = $2 WHERE id = $1`, r.id, level)
+		return false, err
+	}
+	err = pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE route_cache SET is_replaced = true WHERE id = $1 AND NOT is_replaced`, r.id)
+		if err != nil || tag.RowsAffected() == 0 { // another server was quicker
+			return err
+		}
+		isShorter = true
+		return g.storeRoad(ctx, tx, r.way, found)
+	})
+	return isShorter && err == nil, err
+}
+
+// giveOffersTheirRoads ties the offers of an older version to the roads for which
+// they were made. It also does so for booked loads, which can return to the
+// market. Later it finds nothing to do.
+func giveOffersTheirRoads(ctx context.Context, tx pgx.Tx) error {
+	if _, err := tx.Exec(ctx, `UPDATE freight f SET road_id = r.id FROM booking b JOIN route_cache r ON r.id = b.route_id
+		WHERE b.freight_id = f.id AND b.state = 'waiting' AND f.road_id IS NULL AND r.from_place = f.from_place AND r.to_place = f.to_place`); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `UPDATE freight f SET road_id = r.id FROM route_cache r
+		WHERE f.road_id IS NULL AND f.company_id IS NULL AND NOT r.is_replaced
+			AND r.from_place = f.from_place AND r.to_place = f.to_place AND r.vehicle_class = $1::jsonb->>f.vehicle`, roadClass)
+	return err
+}

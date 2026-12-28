@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
@@ -72,7 +73,19 @@ var roadClass = map[string]string{sim.Truck.ID: routing.Artic40, sim.Van.ID: rou
 func knownRoad(ctx context.Context, q querier, w way) (leg, error) {
 	l := leg{LegView: LegView{FromPlace: &w.from, ToPlace: &w.to}}
 	err := q.QueryRow(ctx, `SELECT id, public_id::text, meters, drive_ms, stops FROM route_cache
-		WHERE from_place = $1 AND to_place = $2 AND vehicle_class = $3`, w.from, w.to, w.class).
+		WHERE from_place = $1 AND to_place = $2 AND vehicle_class = $3 AND NOT is_replaced`, w.from, w.to, w.class).
+		Scan(&l.RoadID, &l.RouteID, &l.Meters, &l.DriveMs, &l.Stops)
+	return l, err
+}
+
+// offerRoad returns the road for which an offer was made. A better one may be
+// there by now, but the reward and the time of the offer do not fit that.
+func (g *Game) offerRoad(ctx context.Context, f *freightOrder, class string) (leg, error) {
+	if f.road == nil {
+		return g.road(ctx, way{f.fromPlace, f.toPlace, class})
+	}
+	l := leg{LegView: LegView{FromPlace: &f.fromPlace, ToPlace: &f.toPlace}}
+	err := g.db.QueryRow(ctx, `SELECT id, public_id::text, meters, drive_ms, stops FROM route_cache WHERE id = $1`, *f.road).
 		Scan(&l.RoadID, &l.RouteID, &l.Meters, &l.DriveMs, &l.Stops)
 	return l, err
 }
@@ -86,10 +99,9 @@ func (g *Game) road(ctx context.Context, w way) (leg, error) {
 	if g.isClosed(w) {
 		return leg{}, routing.ErrNoRoute
 	}
-	var from, to string
 	var a, b routing.LonLat
-	err := g.db.QueryRow(ctx, `SELECT a.city_id, a.lon, a.lat, b.city_id, b.lon, b.lat FROM place a, place b WHERE a.id = $1 AND b.id = $2`, w.from, w.to).
-		Scan(&from, &a.Lon, &a.Lat, &to, &b.Lon, &b.Lat)
+	err := g.db.QueryRow(ctx, `SELECT a.lon, a.lat, b.lon, b.lat FROM place a, place b WHERE a.id = $1 AND b.id = $2`, w.from, w.to).
+		Scan(&a.Lon, &a.Lat, &b.Lon, &b.Lat)
 	if err != nil {
 		return leg{}, fmt.Errorf("road from %s to %s: %w", w.from, w.to, err)
 	}
@@ -100,13 +112,24 @@ func (g *Game) road(ctx context.Context, w way) (leg, error) {
 	if err != nil {
 		return leg{}, err
 	}
-	list, ids := stopsAtRoad(found.Points, w.class)
-	if _, err := g.db.Exec(ctx, `INSERT INTO route_cache (from_city, to_city, from_place, to_place, vehicle_class, meters, drive_ms, points, stops, stop_ids, has_looked)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT DO NOTHING`,
-		from, to, w.from, w.to, w.class, found.Meters, found.Drive.Milliseconds(), found.Points, list, ids, !hasLongGap(found.Points, w.class, list)); err != nil {
+	if err := g.storeRoad(ctx, g.db, w, found); err != nil {
 		return leg{}, err
 	}
 	return knownRoad(ctx, g.db, w) // somebody else may have stored it first
+}
+
+type executor interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+// storeRoad keeps a road from the routing engine with the stops along it, unless
+// there is one already.
+func (g *Game) storeRoad(ctx context.Context, q executor, w way, found routing.Route) error {
+	list, ids := stopsAtRoad(found.Points, w.class)
+	_, err := q.Exec(ctx, `INSERT INTO route_cache (from_city, to_city, from_place, to_place, vehicle_class, meters, drive_ms, points, stops, stop_ids, has_looked, map_level)
+		VALUES ((SELECT city_id FROM place WHERE id = $1), (SELECT city_id FROM place WHERE id = $2), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`,
+		w.from, w.to, w.class, found.Meters, found.Drive.Milliseconds(), found.Points, list, ids, !hasLongGap(found.Points, w.class, list), g.mapLevel.Load())
+	return err
 }
 
 // isClosed reports whether the routing engine said that there is no such road.
@@ -262,7 +285,7 @@ const (
 )
 
 func (g *Game) newRoadPlan(ctx context.Context) (*roadPlan, error) {
-	rows, err := g.db.Query(ctx, `SELECT from_place, to_place, vehicle_class FROM route_cache WHERE from_place IS NOT NULL`)
+	rows, err := g.db.Query(ctx, `SELECT from_place, to_place, vehicle_class FROM route_cache WHERE from_place IS NOT NULL AND NOT is_replaced`)
 	if err != nil {
 		return nil, err
 	}
@@ -433,7 +456,9 @@ func (g *Game) LearnRoads(ctx context.Context) {
 	for more := true; more && ctx.Err() == nil; {
 		var err error
 		if plan == nil {
-			plan, err = g.newRoadPlan(ctx)
+			if plan, err = g.newRoadPlan(ctx); err == nil && len(plan.missing()) > 0 {
+				err = g.lookAtMap(ctx) // or the new roads would count as old, and somebody would ask for them again
+			}
 		}
 		if err == nil {
 			more, err = plan.step(ctx)

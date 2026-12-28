@@ -196,7 +196,7 @@ func (g *Game) lanesFrom(ctx context.Context, q querier, city string) (l lanes, 
 func roadsFrom(ctx context.Context, q querier, city string, within bool, class string) (roads []sim.Road, legs []leg, err error) {
 	rows, err := q.Query(ctx, `SELECT a.id, a.kind, b.id, b.kind, b.city_id, r.id, r.public_id::text, r.meters, r.drive_ms
 		FROM route_cache r JOIN place a ON a.id = r.from_place JOIN place b ON b.id = r.to_place
-		WHERE r.from_city = $1 AND (r.to_city = $1) = $2 AND r.vehicle_class = $3 ORDER BY a.id, b.id`, city, within, class)
+		WHERE r.from_city = $1 AND (r.to_city = $1) = $2 AND r.vehicle_class = $3 AND NOT r.is_replaced ORDER BY a.id, b.id`, city, within, class)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -274,9 +274,9 @@ func (g *Game) publish(ctx context.Context, tx pgx.Tx, city string, now time.Tim
 // publishFor also marks the offers as help in an event.
 func (g *Game) publishFor(ctx context.Context, tx pgx.Tx, event *int64, city string, now time.Time, offers []invention) error {
 	for _, o := range offers {
-		if _, err := tx.Exec(ctx, `INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at, vehicle, handling_ms, training_for, event_id)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) ON CONFLICT (training_for) DO NOTHING`, city, o.to, o.road.FromPlace, o.road.ToPlace, o.Cargo, o.Tonnes, int64(o.Reward), o.road.Meters,
-			now.Add(g.clock.Real(o.OpenFor)), now.Add(g.clock.Real(o.DueIn)), o.vehicle, o.handling.Milliseconds(), o.training, event); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at, vehicle, handling_ms, training_for, event_id, road_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) ON CONFLICT (training_for) DO NOTHING`, city, o.to, o.road.FromPlace, o.road.ToPlace, o.Cargo, o.Tonnes, int64(o.Reward), o.road.Meters,
+			now.Add(g.clock.Real(o.OpenFor)), now.Add(g.clock.Real(o.DueIn)), o.vehicle, o.handling.Milliseconds(), o.training, event, o.road.RoadID); err != nil {
 			return err
 		}
 	}
