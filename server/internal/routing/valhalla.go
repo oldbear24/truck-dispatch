@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"time"
 )
@@ -51,16 +52,30 @@ type Valhalla struct {
 }
 
 func (v *Valhalla) Route(ctx context.Context, from, to LonLat, class string) (Route, error) {
+	return v.route(ctx, from, to, class, nil)
+}
+
+// RouteAvoiding finds the best way that does not use the road at a point. That
+// point has to be right on the road, or the nearest other one is avoided.
+func (v *Valhalla) RouteAvoiding(ctx context.Context, from, to, avoid LonLat, class string) (Route, error) {
+	return v.route(ctx, from, to, class, map[string]any{"exclude_locations": []map[string]float64{lonLat(avoid)}})
+}
+
+func lonLat(p LonLat) map[string]float64 { return map[string]float64{"lon": p.Lon, "lat": p.Lat} }
+
+func (v *Valhalla) route(ctx context.Context, from, to LonLat, class string, more map[string]any) (Route, error) {
 	p, ok := profiles[class]
 	if !ok {
 		return Route{}, fmt.Errorf("unknown vehicle class %q", class)
 	}
-	body, err := json.Marshal(map[string]any{
-		"locations":       []map[string]float64{{"lon": from.Lon, "lat": from.Lat}, {"lon": to.Lon, "lat": to.Lat}},
+	question := map[string]any{
+		"locations":       []map[string]float64{lonLat(from), lonLat(to)},
 		"costing":         p.costing,
 		"costing_options": map[string]any{p.costing: p.options},
 		"units":           "kilometers",
-	})
+	}
+	maps.Copy(question, more)
+	body, err := json.Marshal(question)
 	if err != nil {
 		return Route{}, err
 	}

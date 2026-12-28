@@ -38,20 +38,21 @@ type Route struct {
 
 const earthRadius = 6_371_000.0
 
-// project maps to metres on a plane that is accurate over short distances.
-func project(p, origin LonLat) (x, y float64) {
+// Project maps to metres on a plane that is accurate over short distances.
+func Project(p, origin LonLat) (x, y float64) {
 	rad := math.Pi / 180
 	return (p.Lon - origin.Lon) * rad * earthRadius * math.Cos(origin.Lat*rad), (p.Lat - origin.Lat) * rad * earthRadius
 }
 
-func distance(a, b LonLat) float64 { return math.Hypot(project(b, a)) }
+// Distance is in metres.
+func Distance(a, b LonLat) float64 { return math.Hypot(Project(b, a)) }
 
 // timed spreads a stretch's driving time over its shape by distance.
 func timed(shape []LonLat, start, took time.Duration) []Point {
 	out := make([]Point, len(shape))
 	along := make([]float64, len(shape))
 	for i := 1; i < len(shape); i++ {
-		along[i] = along[i-1] + distance(shape[i-1], shape[i])
+		along[i] = along[i-1] + Distance(shape[i-1], shape[i])
 	}
 	total := along[len(along)-1]
 	for i, p := range shape {
@@ -99,8 +100,8 @@ func Simplify(pts []Point, tolerance float64) []Point {
 }
 
 func offLine(p, a, b LonLat) float64 {
-	px, py := project(p, a)
-	bx, by := project(b, a)
+	px, py := Project(p, a)
+	bx, by := Project(b, a)
 	t := 0.0
 	if l := bx*bx + by*by; l > 0 {
 		t = max(0, min(1, (px*bx+py*by)/l))

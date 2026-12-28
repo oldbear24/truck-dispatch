@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -114,5 +115,30 @@ func TestEveryClassHasItsOwnProfile(t *testing.T) {
 	}
 	if _, err := v.Route(t.Context(), LonLat{14, 50}, LonLat{14.1, 50}, "tank"); err == nil {
 		t.Error("an unknown class must be an error")
+	}
+}
+
+func TestRouteAvoidsAPoint(t *testing.T) {
+	var asked map[string]any
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = nil
+		if err := json.NewDecoder(r.Body).Decode(&asked); err != nil {
+			t.Error(err)
+		}
+		w.Write([]byte(`{"trip":{"legs":[{"shape":"_p~iF~ps|U_ulLnnqC","maneuvers":[{"time":3000,"length":100,"begin_shape_index":0,"end_shape_index":1}]}]}}`))
+	}))
+	defer engine.Close()
+	v := &Valhalla{URL: engine.URL, Client: engine.Client()}
+	if _, err := v.Route(t.Context(), LonLat{14, 50}, LonLat{14.1, 50}, Artic40); err != nil || asked["exclude_locations"] != nil {
+		t.Errorf("a usual route avoids %v, %v", asked["exclude_locations"], err)
+	}
+	usual := asked
+	r, err := v.RouteAvoiding(t.Context(), LonLat{14, 50}, LonLat{14.1, 50}, LonLat{14.05, 50.01}, Artic40)
+	if err != nil || r.Meters != 100_000 || !reflect.DeepEqual(asked["exclude_locations"], []any{map[string]any{"lon": 14.05, "lat": 50.01}}) {
+		t.Errorf("route = %+v, %v, avoids %v", r, err, asked["exclude_locations"])
+	}
+	delete(asked, "exclude_locations")
+	if !reflect.DeepEqual(asked, usual) {
+		t.Errorf("everything else must be the same: %v and %v", asked, usual)
 	}
 }
