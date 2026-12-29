@@ -132,6 +132,8 @@ type fate struct {
 	meets     time.Duration // the same for a trouble
 	waits     time.Duration
 	weighed   time.Duration // and for a check
+	isWarned  bool          // it goes around that one, because somebody has warned on the radio
+	closed    *closings     // stops on the road with the load, nil for none
 }
 
 // betweenTroubles is how long a truck drives from one trouble to the next on
@@ -147,10 +149,11 @@ var betweenChecks = func() time.Duration {
 }()
 
 // fate decides what will happen on some roads.
-func (m *market) fate(legs []sim.Leg) (f fate) {
+func (m *market) fate(legs []sim.Leg, r road) (f fate) {
 	if m.isQuiet {
 		return f
 	}
+	f.closed = m.close(r)
 	drive := driveOf(legs)
 	if !m.isPlain {
 		if at := time.Duration(m.extras.ExpFloat64() * float64(betweenChecks)); at < drive {
@@ -227,7 +230,16 @@ func (m *market) road(legs []sim.Leg, f fate, a answers, tonnes float64) []sim.L
 	if f.breaks > 0 {
 		put(f.breaks, sim.Hold{Kind: sim.Repair, For: a.repair.after + a.repair.Comes + f.breakdown.Takes})
 	}
-	if f.weighed > 0 {
+	if last := &list[len(list)-1]; f.closed != nil {
+		last.Shut = slices.Concat(f.closed.known, f.closed.later)
+	}
+	if f.isWarned {
+		last := &list[len(list)-1]
+		const beside = 14 * time.Minute
+		at := f.weighed - driveOf(legs[:len(legs)-1])
+		last.Around = &sim.Bypass{At: max(at-beside, time.Minute), Back: min(at+beside, last.Drive-time.Minute), Ahead: 20 * time.Minute}
+		last.Around.Take = last.Around.Back - last.Around.At + around
+	} else if f.weighed > 0 {
 		put(f.weighed, sim.Hold{Kind: sim.Check, For: sim.CheckTakes})
 		if empty := driveOf(legs[:len(legs)-1]); f.weighed >= empty && sim.TooHeavy(tonnes) > 0 {
 			put(f.weighed, sim.Hold{Kind: sim.UnloadRest, For: a.help.after + a.help.Comes})

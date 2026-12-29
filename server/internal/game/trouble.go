@@ -135,11 +135,14 @@ func (t TroubleView) on(leg int, at time.Duration) happening {
 
 // startTrouble makes sure that trouble comes and goes, if chance may decide that.
 func (g *Game) startTrouble(ctx context.Context) error {
-	if err := g.loadTrouble(ctx); err != nil || !g.chances {
+	if err := g.loadTrouble(ctx); err != nil {
+		return err
+	}
+	if _, err := g.loadClosures(ctx); err != nil || !g.chances {
 		return err
 	}
 	return pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
-		for kind, start := range map[string]func(context.Context, pgx.Tx) error{nextTrouble: g.scheduleTrouble, nextCheck: g.scheduleCheck} {
+		for kind, start := range map[string]func(context.Context, pgx.Tx) error{nextTrouble: g.scheduleTrouble, nextCheck: g.scheduleCheck, nextClosure: g.scheduleClosure} {
 			var waits bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM game_event WHERE kind = $1 AND done_at IS NULL)`, kind).Scan(&waits); err != nil {
 				return err
@@ -279,6 +282,9 @@ func (g *Game) setOut(ctx context.Context, tx pgx.Tx, companyID, truckID, tripID
 			return err
 		}
 	}
+	if err := g.checkPlaces(ctx, tx, tripID, p); err != nil {
+		return err
+	}
 	if p.freight != nil && p.freight.isTraining {
 		return nil
 	}
@@ -316,7 +322,7 @@ func (g *Game) addTrouble(ctx context.Context, tx pgx.Tx, r running, h happening
 	now := g.now()
 	var id int64
 	err := tx.QueryRow(ctx, `INSERT INTO incident (trip_id, kind, cause, trouble_id, leg, at_ms, happened_at, hold_ms) VALUES ($1, 'trouble', $2, $3, $4, $5, $6, $7)
-		ON CONFLICT (trip_id, trouble_id) DO NOTHING RETURNING id`, r.id, h.cause, h.trouble, h.leg, h.at.Milliseconds(), now, h.hold.Milliseconds()).Scan(&id)
+		ON CONFLICT (trip_id, trouble_id, kind) DO NOTHING RETURNING id`, r.id, h.cause, h.trouble, h.leg, h.at.Milliseconds(), now, h.hold.Milliseconds()).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && !meets {
 		return nil
 	} else if err != nil {
@@ -333,10 +339,7 @@ func (g *Game) addTrouble(ctx context.Context, tx pgx.Tx, r running, h happening
 	if err := g.write(ctx, tx, r, id, h.cause, nearStop(stopID), now, until); err != nil {
 		return err
 	}
-	select {
-	case g.look <- struct{}{}: // for a way around it
-	default:
-	}
+	g.lookAround()
 	return nil
 }
 
@@ -534,6 +537,7 @@ func (g *Game) lookForWays(ctx context.Context) {
 		if err := g.loadTrouble(ctx); err != nil && ctx.Err() == nil {
 			slog.Warn("load the trouble on the roads", "error", err)
 		}
+		g.refreshClosures(ctx)
 		timer := time.NewTimer(maxSleep)
 		select {
 		case <-ctx.Done():
@@ -554,7 +558,7 @@ func (g *Game) findWays(ctx context.Context) error {
 		return nil
 	}
 	rows, err := g.db.Query(ctx, `SELECT i.id, i.trip_id, m.company_id FROM incident i JOIN driver_message m ON m.incident_id = i.id JOIN trip t ON t.id = i.trip_id
-		WHERE i.kind = 'trouble' AND i.choice IS NULL AND i.around IS NULL AND t.state = 'active' AND m.until > $1 ORDER BY i.id`, g.now())
+		WHERE i.kind IN ('trouble', 'radio') AND i.choice IS NULL AND i.around IS NULL AND t.state = 'active' AND m.until > $1 ORDER BY i.id`, g.now())
 	if err != nil {
 		return err
 	}
@@ -655,7 +659,11 @@ func (g *Game) findWay(ctx context.Context, planner avoider, tripID, incident in
 	if routing.Distance(a, first) > 150 || routing.Distance(b, last) > 150 || road.Drive > back-from+longestAround {
 		return way, nil
 	}
-	way = wayAround{AtMs: from.Milliseconds(), BackMs: back.Milliseconds(), TakeMs: road.Drive.Milliseconds(),
+	takes := road.Drive
+	if h.kind == warned {
+		takes = max(takes, back-from) // or others would see that the truck saves time somehow
+	}
+	way = wayAround{AtMs: from.Milliseconds(), BackMs: back.Milliseconds(), TakeMs: takes.Milliseconds(),
 		Meters: max(road.Meters-int64(float64(l.Meters)*float64(back-from)/float64(ms(l.DriveMs))), 0)}
 	if err := g.db.QueryRow(ctx, `INSERT INTO route_cache (from_city, to_city, vehicle_class, meters, drive_ms, points, stops, has_looked, detour_to)
 		SELECT from_city, to_city, vehicle_class, $2, $3, $4, '[]', true, 'around' FROM route_cache WHERE id = $1 RETURNING id, public_id::text`,
@@ -764,5 +772,8 @@ func causes() string {
 	for _, b := range sim.Breakdowns {
 		list = append(list, b.ID)
 	}
-	return strings.Join(append(list, append(TroubleKinds(), tooHeavy)...), " ")
+	for _, c := range ClosingReasons() {
+		list = append(list, story.Closed+c)
+	}
+	return strings.Join(append(list, append(TroubleKinds(), tooHeavy, story.Warned)...), " ")
 }

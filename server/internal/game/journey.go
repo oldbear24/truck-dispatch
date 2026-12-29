@@ -24,7 +24,7 @@ import (
 // or take another road.
 type happening struct {
 	id      int64  // of the incident, 0 before the trip has begun
-	kind    string // breakdown, trouble, check or tooHeavy
+	kind    string // breakdown, trouble, check, tooHeavy or warned
 	cause   string
 	trouble int64
 	leg     int
@@ -68,6 +68,13 @@ type DetourView struct {
 	Meters  int64  `json:"meters"` // longer than the skipped part of the leg
 
 	roadID int64
+	skips  *skipped // only for a way around a check, which others may not see
+}
+
+// skipped is a part of a leg, as driving time.
+type skipped struct {
+	FromMs int64 `json:"from"`
+	ToMs   int64 `json:"to"`
 }
 
 // facts are what a trip is worked out from. They are stored with the trip and
@@ -90,11 +97,12 @@ type facts struct {
 	Tonnes  float64         `json:"tonnes"`
 
 	Fuel *fuelFacts `json:"fuel"` // null for trips from before there were tanks
+	Shut []shut     `json:"shut"` // what the driver knows about closed stops on his road
 }
 
 func factsOf(p plan) facts {
 	f := facts{Hours: p.hours, Rates: *p.rates, Model: p.crew.Model.ID, Wage: p.crew.Driver.Wage, Traits: p.crew.Driver.Traits, Legs: p.legs, ByDispatcher: p.byDispatcher,
-		Trailer: p.crew.Trailer.Kind, SwapMs: p.swap.Milliseconds(), Fuel: p.fuel}
+		Trailer: p.crew.Trailer.Kind, SwapMs: p.swap.Milliseconds(), Fuel: p.fuel, Shut: p.shut}
 	if p.freight != nil {
 		f.HandlingMs, f.Reward, f.Due = p.freight.handling.Milliseconds(), &p.freight.reward, p.freight.dueAt
 		f.Tonnes = p.freight.tonnes
@@ -103,8 +111,11 @@ func factsOf(p plan) facts {
 }
 
 func (f facts) plan(departs time.Time) plan {
-	p := plan{hours: f.Hours, rates: &f.Rates, legs: f.Legs, departs: departs, byDispatcher: f.ByDispatcher, happenings: []happening{}, swap: ms(f.SwapMs), fuel: f.Fuel,
+	p := plan{hours: f.Hours, rates: &f.Rates, legs: f.Legs, departs: departs, byDispatcher: f.ByDispatcher, happenings: []happening{}, swap: ms(f.SwapMs), fuel: f.Fuel, shut: f.Shut,
 		crew: sim.Crew{Model: sim.ModelByID(f.Model), Driver: sim.Driver{Wage: f.Wage, Traits: f.Traits}}}
+	if p.shut == nil {
+		p.shut = []shut{} // from before stops could close, or nobody has told the driver
+	}
 	p.vehicle = p.crew.Model.Type
 	if f.Trailer != "" {
 		p.crew.Trailer = sim.TrailerOf(f.Trailer)
@@ -121,6 +132,9 @@ func (g *Game) calculate(p plan) plan {
 	if p.happenings == nil { // not begun yet, so it meets what everybody can see
 		p.happenings = g.troubleOn(p.legs)
 	}
+	if p.shut == nil {
+		p.shut = g.shutOn(p.legs)
+	}
 	slices.SortStableFunc(p.happenings, func(a, b happening) int { return cmp.Or(cmp.Compare(a.leg, b.leg), cmp.Compare(a.at, b.at)) })
 	work := make([]sim.Leg, len(p.legs))
 	first := make([]int, len(p.legs)) // happening of each leg
@@ -129,7 +143,8 @@ func (g *Game) calculate(p plan) plan {
 		first[i], _ = slices.BinarySearchFunc(p.happenings, i, func(h happening, leg int) int { return cmp.Compare(h.leg, leg) })
 	}
 	work[0].Swap = p.swap
-	fill := p.pump(work)
+	g.goToPump(p, work)
+	g.close(p, work)
 	departs := g.clock.Game(p.departs)
 	p.costs.Service, p.costs.Fines = 0, 0
 	for _, h := range p.happenings {
@@ -145,6 +160,8 @@ func (g *Game) calculate(p plan) plan {
 			if hold.Until <= 0 {
 				hold.For = 0 // it was over before the departure
 			}
+		case warned:
+			hold.Kind = sim.Wait // for nothing, so it leaves no trace
 		}
 		if h.choice == goAround && h.around != nil && h.around.RoadID != 0 && l.Around == nil {
 			l.Around = &sim.Bypass{At: ms(h.around.AtMs), Back: ms(h.around.BackMs), Take: ms(h.around.TakeMs), Ahead: ms(h.around.AheadMs)}
@@ -179,6 +196,9 @@ func (g *Game) calculate(p plan) plan {
 			for _, h := range p.happenings {
 				if h.leg == s.Leg && h.choice == goAround && h.around != nil && h.around.RoadID != 0 {
 					p.detourOf[i] = use(h.around.RoadID, h.around.Route, h.around.Meters)
+					if h.kind == warned {
+						p.detours[p.detourOf[i]].skips = &skipped{h.around.AtMs, h.around.BackMs}
+					}
 					break
 				}
 			}
@@ -188,10 +208,10 @@ func (g *Game) calculate(p plan) plan {
 	p.costs = p.crew.CostOf(*p.rates, p.meters(), p.segments)
 	if p.fuel != nil {
 		p.burns = p.crew.Burns(*p.rates, p.meters())
+		var fill *sim.Fill
+		p.filled, fill = g.filledAt(p)
 		use := p.use()
-		if p.fillsUp() {
-			use.Fill = fill
-		}
+		use.Fill = fill
 		p.used = use.Result()
 		p.tankAfter, p.costs.Fuel = p.used.After, p.used.Costs
 	}
@@ -294,7 +314,11 @@ func (g *Game) store(ctx context.Context, tx pgx.Tx, tripID int64, p plan, views
 	batch.Queue(`DELETE FROM trip_segment WHERE trip_id = $1`, tripID)
 	batch.Queue(`DELETE FROM trip_detour WHERE trip_id = $1`, tripID)
 	for i, d := range p.detours {
-		batch.Queue(`INSERT INTO trip_detour (trip_id, seq, route_id, meters) VALUES ($1, $2, $3, $4)`, tripID, i, d.roadID, d.Meters)
+		var from, to *int64
+		if d.skips != nil {
+			from, to = &d.skips.FromMs, &d.skips.ToMs
+		}
+		batch.Queue(`INSERT INTO trip_detour (trip_id, seq, route_id, meters, skips_from_ms, skips_to_ms) VALUES ($1, $2, $3, $4, $5, $6)`, tripID, i, d.roadID, d.Meters, from, to)
 	}
 	for i, s := range views {
 		var stop *string
@@ -316,7 +340,8 @@ type running struct {
 	facts                  facts
 	departed               time.Time
 	plan                   plan          // as it is now
-	stages                 []SegmentView // as they are stored, and as everybody has seen them
+	stages                 []SegmentView // as they are stored
+	closed                 []shut        // on its road since it began, without what the driver knows
 }
 
 // now returns the stage that a trip is at. A plan that was worked out by another
@@ -369,20 +394,21 @@ func (g *Game) readTrip(ctx context.Context, tx pgx.Tx, tripID int64) (r running
 	if err != nil {
 		return r, err
 	}
-	r.plan = g.withHappenings(r, list)
-	return r, nil
+	r.plan = g.withHappenings(r.facts, r.departed, list)
+	r.closed, err = closedOn(ctx, tx, r.facts, r.departed)
+	return r, err
 }
 
 // withHappenings works out the trip with what has happened.
-func (g *Game) withHappenings(r running, list []happening) plan {
-	p := r.facts.plan(r.departed)
+func (g *Game) withHappenings(f facts, departed time.Time, list []happening) plan {
+	p := f.plan(departed)
 	p.happenings = append(p.happenings, list...)
 	return g.calculate(p)
 }
 
 func happeningsOf(ctx context.Context, q querier, tripID int64) ([]happening, error) {
 	rows, err := q.Query(ctx, `SELECT i.id, i.kind, i.cause, coalesce(i.trouble_id, 0), i.leg, i.at_ms, i.hold_ms, i.price, i.fine, coalesce(i.choice, ''), i.around, i.happened_at, t.starts_at, t.ends_at
-		FROM incident i LEFT JOIN trouble t ON t.id = i.trouble_id WHERE i.trip_id = $1 ORDER BY i.id`, tripID)
+		FROM incident i LEFT JOIN trouble t ON t.id = i.trouble_id WHERE i.trip_id = $1 AND i.kind <> 'closed' ORDER BY i.id`, tripID)
 	if err != nil {
 		return nil, err
 	}
@@ -400,13 +426,14 @@ func happeningsOf(ctx context.Context, q querier, tripID int64) ([]happening, er
 
 // replan works out a locked trip again after its incidents have changed, and
 // stores the result. What had happened by a moment must come out as it was. That
-// is now, or earlier if the server is behind.
+// is now, or earlier if the server is behind. If others see another version of the trip,
+// that ends here, because now something happens that they may see.
 func (g *Game) replan(ctx context.Context, tx pgx.Tx, r running, by time.Time) (plan, error) {
 	list, err := happeningsOf(ctx, tx, r.id)
 	if err != nil {
 		return plan{}, err
 	}
-	p := g.withHappenings(r, list)
+	f, p := g.again(r, list, by)
 	views, now := g.views(p), by.UnixMilli()
 	// Nothing has begun yet if the driver is still on the way to the vehicle.
 	if at, ok := r.now(); !ok || r.current >= len(views) || r.current > 0 && at.StartsAt > now {
@@ -425,8 +452,9 @@ func (g *Game) replan(ctx context.Context, tx pgx.Tx, r running, by time.Time) (
 	if err := g.store(ctx, tx, r.id, p, views); err != nil {
 		return p, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE trip SET arrives_at = $2, hours_after = $3, fuel = $4, tolls = $5, wages = $6, upkeep = $7, service = $8, extra_meters = $9, fines = $10, tank = $11 WHERE id = $1`,
-		r.id, p.arrives(g.clock), p.hoursAfter, int64(p.costs.Fuel), int64(p.costs.Tolls), int64(p.costs.Wages), int64(p.costs.Upkeep), int64(p.costs.Service), p.extra, int64(p.costs.Fines), p.tankUse()); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE trip SET arrives_at = $2, hours_after = $3, fuel = $4, tolls = $5, wages = $6, upkeep = $7, service = $8, extra_meters = $9, fines = $10, tank = $11,
+			plan = $12, cover = NULL WHERE id = $1`,
+		r.id, p.arrives(g.clock), p.hoursAfter, int64(p.costs.Fuel), int64(p.costs.Tolls), int64(p.costs.Wages), int64(p.costs.Upkeep), int64(p.costs.Service), p.extra, int64(p.costs.Fines), p.tankUse(), f); err != nil {
 		return p, err
 	}
 	if err := g.moveQuestions(ctx, tx, r.id, p, by); err != nil {
@@ -435,21 +463,24 @@ func (g *Game) replan(ctx context.Context, tx pgx.Tx, r running, by time.Time) (
 	if err := g.moveSecrets(ctx, tx, r.id, p); err != nil {
 		return p, err
 	}
+	if err := g.writeAboutClosed(ctx, tx, r, p, by); err != nil {
+		return p, err
+	}
 	// The stage that runs now can end at another time. The event for the old end
 	// finds nothing to do.
 	return p, schedule(ctx, tx, time.UnixMilli(views[r.current].EndsAt), segmentEnd, segmentEndPayload{r.id, r.current})
 }
 
-// moveQuestions gives the open questions about trouble a new end, because the
-// vehicle can be there earlier or later now. Trouble that will not be there any
-// more is no question.
+// moveQuestions gives the open questions about trouble and checks a new end, because
+// the vehicle can be there earlier or later now. Trouble that will not be there any
+// more is no question. Whether a check is still there is a secret.
 func (g *Game) moveQuestions(ctx context.Context, tx pgx.Tx, tripID int64, p plan, by time.Time) error {
 	for i, h := range p.happenings {
-		if h.kind != trouble || h.choice != "" {
+		if h.kind != trouble && h.kind != warned || h.choice != "" {
 			continue
 		}
 		until := by
-		if g.meets(p, i) {
+		if h.kind == warned || g.meets(p, i) {
 			point := h.at
 			if h.around != nil && h.around.RoadID != 0 {
 				point = ms(h.around.AtMs)

@@ -237,7 +237,7 @@ func (s Station) Pump(v VehicleType, legs []Leg) []Leg {
 	if s.Stop == 0 {
 		legs[0].Refuel = v.Refuel
 	} else {
-		legs[s.Leg].Pump = &Pump{s.Stop, v.Refuel}
+		legs[s.Leg].Pumps = []Pump{{Stop: s.Stop, For: v.Refuel}}
 	}
 	return legs
 }

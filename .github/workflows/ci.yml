@@ -80,8 +80,9 @@ jobs:
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
-      - run: go test ./internal/sim
-      - run: go test -race -skip 'TestGrowth|TestDestinationMatters|TestVanIsWorthIt|TestHelpingInADrought|TestCompaniesShare|TestDispatcherIsAHelp|TestNobodyBooks|TestTheRoadIs|TestNobodyNeeds|TestAlwaysTooHeavy|TestHelpForAHeavy|TestSpecialTrailersPay|TestTrailersAreNoShortCut' ./internal/sim
+      # The usual limit is 10 minutes, and without fuel and closed stops it took almost 8.
+      - run: go test -timeout 25m ./internal/sim
+      - run: go test -race -skip 'TestGrowth|TestDestinationMatters|TestVanIsWorthIt|TestHelpingInADrought|TestCompaniesShare|TestDispatcherIsAHelp|TestNobodyBooks|TestTheRoadIs|TestNobodyNeeds|TestAlwaysTooHeavy|TestHelpForAHeavy|TestSpecialTrailersPay|TestTrailersAreNoShortCut|TestClosedStopsAre|TestTheRadioMakes|TestHowOftenTheRadio' ./internal/sim
 
   web:
     runs-on: ubuntu-latest

@@ -35,8 +35,8 @@ func (p player) runWith(trucks, worlds, days int, prepare func(*firm), trailers 
 			}
 			companies++
 			wg.Go(inTurn(func() {
-				m := openMarket(cities, seed, calendar{season: wholeYear, isPlain: p.isPlain, noTanks: p.noTanks})
-				f := &firm{market: m, habits: p.habits, seen: make(notes, len(cities)), cash: sim.StartCapital}
+				m := openMarket(cities, seed, calendar{season: wholeYear, isPlain: p.isPlain, noTanks: p.noTanks, isOpen: p.isOpen})
+				f := &firm{market: m, habits: p.habits, seen: make(notes, len(cities)), cash: sim.StartCapital, radio: p.radio()}
 				prepare(f)
 				for range trucks {
 					f.add(home, sim.ModelByID("bozena"))

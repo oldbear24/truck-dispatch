@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -41,6 +43,7 @@ func (e NewPlan) Is(target error) bool { return target == ErrNewPlan }
 
 const (
 	ErrNoPump  NewPlan = "the vehicle cannot fill up at this place on this trip, choose another one"
+	ErrClosed  NewPlan = "this fuel station is closed when the vehicle gets there, choose another one"
 	ErrLowTank NewPlan = "the fuel in the tank is not enough for this trip, choose where to fill up"
 
 	errNoWish Invalid = "choose where to fill up from the list, and how much"
@@ -81,6 +84,22 @@ type fuelFacts struct {
 	Usual  sim.Money `json:"usual"`  // price of a litre
 	Stop   *fuelStop `json:"stop"`   // null for nowhere
 	Chosen bool      `json:"chosen"` // by the player
+
+	Moves []fuelMove `json:"moves,omitempty"` // because stations have closed on the way
+}
+
+// fuelMove is another station to which the driver wants to go from some moment on.
+type fuelMove struct {
+	From time.Time `json:"from"`
+	Stop fuelStop  `json:"stop"`
+}
+
+// last is where the driver wants to fill up now, or has.
+func (f *fuelFacts) last() *fuelStop {
+	if n := len(f.Moves); n > 0 {
+		return &f.Moves[n-1].Stop
+	}
+	return f.Stop
 }
 
 // fuelStop is where a driver fills up.
@@ -257,13 +276,10 @@ type pump struct {
 // pumps lists them: first the station of the city, which is always there, and then
 // those right at the road that the vehicle reaches with what is in the tank. Stops away
 // from the road are only for breaks. The prices are those of the day when the trip
-// begins. Before that, they are those of now, because nobody may learn the prices of
-// tomorrow from a next load.
-func (g *Game) pumps(p plan) []pump {
-	at := g.now()
-	if p.departs.Before(at) {
-		at = p.departs
-	}
+// begins, or of the moment when the driver looks for another one on the way. A next load
+// has those of now, because nobody may learn the prices of tomorrow from it. Stations that
+// will be closed when the vehicle gets there are left out.
+func (g *Game) pumps(p plan, at time.Time) []pump {
 	prices, city := g.pricesOn(g.clock.Day(at)), g.atlas.cityOf(p.start)
 	list := []pump{{sim.Station{Price: prices.in(city)}, inTheCity, city}}
 	before := int64(0) // metres
@@ -276,6 +292,11 @@ func (g *Game) pumps(p plan) []pump {
 			burned := p.crew.Burns(*p.rates, before+l.metersTo(s.At))
 			if !p.use().Reaches(burned) {
 				return list
+			}
+			if len(p.shut) > 0 {
+				if there, ok := g.leaves(p, i, ms(s.At)); ok && p.isShut(s.ID, there) {
+					continue
+				}
 			}
 			list = append(list, pump{sim.Station{Leg: i, Stop: n + 1, At: ms(s.At), Before: burned, Price: prices.at(x)}, x.ID, ""})
 		}
@@ -307,14 +328,19 @@ func (g *Game) refuel(p plan) plan {
 	if w == nil && dry.use().HasReserve(dry.vehicle.Reserve) {
 		return dry // as most trips
 	}
-	list := g.pumps(dry)
+	list := g.pumps(dry, g.priceDay(dry))
 	if w != nil && w.At == nowhere {
 		dry.lost = ErrLowTank
 	} else if w != nil {
 		if i := slices.IndexFunc(list, func(x pump) bool { return x.at == w.At }); i >= 0 {
-			return g.fillingUp(dry, list[i], w.Amount, true)
+			if p := g.fillingUp(dry, list[i], w.Amount, true); p.isPossible() {
+				return p
+			}
 		}
 		dry.lost = ErrNoPump
+		if slices.ContainsFunc(dry.shut, func(x shut) bool { return x.Stop == w.At }) {
+			dry.lost = ErrClosed
+		}
 	}
 	if i := g.suggest(dry, list); i >= 0 {
 		return g.fillingUp(dry, list[i], fillUp, false)
@@ -322,13 +348,31 @@ func (g *Game) refuel(p plan) plan {
 	return dry
 }
 
+// priceDay is a moment on the day whose prices count for a new trip.
+func (g *Game) priceDay(p plan) time.Time {
+	if now := g.now(); now.Before(p.departs) {
+		return now
+	}
+	return p.departs
+}
+
+// isPossible reports whether the driver of a new trip gets the fuel that he wants. He
+// does not if he comes to the station a little later than planned without that stop, and
+// it has closed by then.
+func (p plan) isPossible() bool { return p.fuel.Stop == nil || p.filled != nil }
+
+// amountAt is how much the driver buys at a pump.
+func (p plan) amountAt(x pump, amount string) int64 {
+	if amount == onlyNeeded {
+		return p.use().Needed(x.Before, p.vehicle.Reserve)
+	}
+	return p.use().Room(x.Before)
+}
+
 // fillingUp works out a trip with a stop at a pump. If hardly anything fits into the
 // tank there, or the trip needs nothing more, the driver does not stop.
 func (g *Game) fillingUp(dry plan, x pump, amount string, isChosen bool) plan {
-	ml := dry.use().Room(x.Before)
-	if amount == onlyNeeded {
-		ml = dry.use().Needed(x.Before, dry.vehicle.Reserve)
-	}
+	ml := dry.amountAt(x, amount)
 	f := fuelFacts{Tank: dry.fuel.Tank, Usual: dry.fuel.Usual, Chosen: isChosen}
 	if ml > 0 {
 		f.Stop = &fuelStop{x.at, x.city, x.Leg, x.Price, amount, ml, dry.vehicle.Refuel.Milliseconds()}
@@ -344,44 +388,80 @@ func (g *Game) suggest(dry plan, list []pump) int {
 	for i, x := range list {
 		stations[i] = x.Station
 	}
-	return dry.use().Choose(dry.vehicle.Reserve, stations, func(i int) (sim.Money, bool) {
+	best := dry.use().Choose(dry.vehicle.Reserve, stations, func(i int) (sim.Money, bool) {
 		p := g.fillingUp(dry, list[i], fillUp, false)
+		if !p.isPossible() {
+			return math.MaxInt32, true
+		}
 		return p.costs.Total() - p.costs.Fuel - p.income(g.clock), g.isLate(p)
 	})
+	if best >= 0 && len(dry.shut) > 0 && !g.fillingUp(dry, list[best], fillUp, false).isPossible() {
+		return -1
+	}
+	return best
 }
 
 func (g *Game) isLate(p plan) bool {
 	return p.freight != nil && p.arrives(g.clock).After(p.freight.dueAt)
 }
 
-// pump puts the stop for fuel into the legs of a trip, and returns what the driver
-// buys there.
-func (p plan) pump(work []sim.Leg) *sim.Fill {
+// wanted is a stop for fuel, and the time in which the driver of a trip wants to go
+// there, in game time from the departure. The end is 0 if nothing has changed that.
+type wanted struct {
+	*fuelStop
+	from, until time.Duration
+}
+
+func (g *Game) wantedStops(p plan) []wanted {
 	if p.fuel == nil || p.fuel.Stop == nil {
 		return nil
 	}
-	s := p.fuel.Stop
-	if s.At == inTheCity {
-		work[0].Refuel = ms(s.TakesMs)
-		return &sim.Fill{Ml: s.Ml, Price: s.Price}
+	list := []wanted{{fuelStop: p.fuel.Stop}}
+	for i := range p.fuel.Moves {
+		m := &p.fuel.Moves[i]
+		from := max(g.clock.Game(m.From).Sub(g.clock.Game(p.departs)), 1)
+		list[i].until = from
+		list = append(list, wanted{&m.Stop, from, 0})
 	}
-	before := int64(0)
+	return list
+}
+
+// goToPump puts the stop for fuel into the legs of a trip.
+func (g *Game) goToPump(p plan, work []sim.Leg) {
+	for _, s := range g.wantedStops(p) {
+		if s.At == inTheCity {
+			work[0].Refuel = ms(s.TakesMs)
+			continue
+		}
+		if i := slices.IndexFunc(p.legs[s.Leg].Stops, func(x roadStop) bool { return x.ID == s.At && x.In == 0 }); i >= 0 {
+			work[s.Leg].Pumps = append(work[s.Leg].Pumps, sim.Pump{Stop: i + 1, For: ms(s.TakesMs), From: s.from, Until: s.until})
+		}
+	}
+}
+
+// filledAt returns where a trip that has been worked out really stops for fuel, and what
+// the driver buys there. That is nil without such a stop. A way around a trouble can lead
+// around the station, too.
+func (g *Game) filledAt(p plan) (*fuelStop, *sim.Fill) {
+	i := slices.IndexFunc(p.segments, func(s sim.Segment) bool { return s.Kind == sim.Refuel })
+	if i < 0 {
+		return nil, nil
+	}
+	s := p.segments[i]
+	if s.Stop == 0 {
+		x := p.fuel.Stop
+		return x, &sim.Fill{Ml: x.Ml, Price: x.Price}
+	}
+	stop, before := p.legs[s.Leg].Stops[s.Stop-1], int64(0)
 	for _, l := range p.legs[:s.Leg] {
 		before += l.Meters
 	}
-	l := p.legs[s.Leg]
-	i := slices.IndexFunc(l.Stops, func(x roadStop) bool { return x.ID == s.At && x.In == 0 })
-	if i < 0 {
-		return nil
+	for _, x := range g.wantedStops(p) {
+		if x.At == stop.ID && x.Leg == s.Leg && s.Start >= x.from && (x.until == 0 || s.Start < x.until) {
+			return x.fuelStop, &sim.Fill{Before: p.crew.Burns(*p.rates, before+p.legs[s.Leg].metersTo(stop.At)), Ml: x.Ml, Price: x.Price}
+		}
 	}
-	work[s.Leg].Pump = &sim.Pump{Stop: i + 1, For: ms(s.TakesMs)}
-	return &sim.Fill{Before: p.crew.Burns(*p.rates, before+l.metersTo(l.Stops[i].At)), Ml: s.Ml, Price: s.Price}
-}
-
-// fillsUp reports whether a trip that has been worked out really stops for fuel. A way
-// around a trouble can lead around the station, too.
-func (p plan) fillsUp() bool {
-	return slices.ContainsFunc(p.segments, func(s sim.Segment) bool { return s.Kind == sim.Refuel })
+	return nil, nil
 }
 
 // tankUse is nil for a trip from before there were tanks.
@@ -390,9 +470,7 @@ func (p plan) tankUse() *tankUse {
 		return nil
 	}
 	u := &tankUse{Before: p.fuel.Tank, After: p.tankAfter, Size: p.vehicle.Tank, Burns: p.burns, Costs: p.costs.Fuel, Price: p.used.Price, Extra: p.used.Extra, Chosen: p.fuel.Chosen}
-	if p.fillsUp() {
-		u.Stop = p.fuel.Stop
-	}
+	u.Stop = p.filled
 	return u
 }
 
@@ -406,7 +484,7 @@ func (g *Game) fuelQuote(p plan) *FuelQuote {
 	dry.fuel = &fuelFacts{Tank: p.fuel.Tank, Usual: p.fuel.Usual}
 	dry = g.calculate(dry)
 	q := &FuelQuote{FuelView: *p.tankUse().view(), Options: []FuelOption{}, CanSkip: dry.use().IsEnough()}
-	list := g.pumps(dry)
+	list := g.pumps(dry, g.priceDay(dry))
 	if i := g.suggest(dry, list); i >= 0 {
 		q.Suggested = &list[i].at
 	}
@@ -414,6 +492,9 @@ func (g *Game) fuelQuote(p plan) *FuelQuote {
 		return x.at == inTheCity || q.Suggested != nil && x.at == *q.Suggested || p.fuel.Stop != nil && x.at == p.fuel.Stop.At
 	}) {
 		there := g.fillingUp(dry, x, fillUp, true)
+		if !there.isPossible() {
+			continue
+		}
 		buys := func(ml int64) FuelBuy {
 			return FuelBuy{litres(ml), sim.Money(litres(ml)) * (p.fuel.Usual - x.Price)}
 		}

@@ -149,6 +149,7 @@ type wishFuel struct {
 type filling struct {
 	station sim.Station
 	fill    *sim.Fill
+	needed  bool // buys only what the trip needs
 }
 
 // drive works out a trip with its fuel.
@@ -192,6 +193,7 @@ func (m *market) drive(t tour) (segments []sim.Segment, after sim.DriverHours, c
 		segments, after = plan(nil)
 	} else {
 		segments, after = plan(&f.station)
+		segments, after, f = m.movePumps(t, f, fuel, segments, after)
 	}
 	fuel.Fill = f.fill
 	costs = t.CostOf(sim.StandardRates, meters, segments)
@@ -208,7 +210,7 @@ func fillAt(f sim.Fuel, s sim.Station, needed bool, reserve int64) filling {
 	if ml == 0 {
 		return filling{}
 	}
-	return filling{s, &sim.Fill{Before: s.Before, Ml: ml, Price: s.Price}}
+	return filling{s, &sim.Fill{Before: s.Before, Ml: ml, Price: s.Price}, needed}
 }
 
 // stations lists where a truck can fill up on a trip, the city first.
@@ -222,10 +224,17 @@ func (m *market) stations(t tour) []sim.Station {
 	if t.road.pumps == nil {
 		return list
 	}
+	var dry []sim.Segment // only if it matters when the truck gets there
+	if len(t.legs[last].Shut) > 0 {
+		dry, _ = sim.PlanTrip(sim.EURules, t.hours, t.legs...)
+	}
 	for _, p := range t.road.pumps() {
 		at := t.road.work.Stops[p.stop-1].At
 		way := before + int64(float64(road)*float64(at)/float64(t.legs[last].Drive))
 		list = append(list, sim.Station{Leg: last, Stop: p.stop, At: at, Before: t.Burns(sim.StandardRates, way), Price: m.fuel.price(p.id, p.kind, p.country, t.day)})
+		if there, ok := comesTo(dry, last, at); ok && isShut(t.legs[last], p.stop, there, 0) {
+			list[len(list)-1].Before = math.MaxInt64 / 2 // it keeps its place in the list, but nobody can use it
+		}
 	}
 	return list
 }

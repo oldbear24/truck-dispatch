@@ -261,7 +261,7 @@ func TestFillingUpOnTheWay(t *testing.T) {
 		return list
 	}
 	away := func(at, back, in, out time.Duration) Stop { return Stop{at * m, back * m, in * m, out * m} }
-	pump := func(stop int) *Pump { return &Pump{stop, 15 * m} }
+	pump := func(stop int) []Pump { return []Pump{{Stop: stop, For: 15 * m}} }
 	wait := func(at time.Duration) []Hold { return []Hold{{Wait, at * m, 30 * m, 0, 0}} }
 	for _, tc := range []struct {
 		name  string
@@ -270,16 +270,16 @@ func TestFillingUpOnTheWay(t *testing.T) {
 		want  string
 	}{
 		{"in the city", DriverHours{}, Leg{Swap: 30 * m, Refuel: 15 * m, Load: h, Drive: 2 * h, Unload: h}, "swap30 refuel15 load60 120 unload60"},
-		{"at the road", DriverHours{}, Leg{Drive: 3 * h, Stops: road(60, 90), Pump: pump(2)}, "90 refuel15@2 90"},
-		{"after the break", DriverHours{}, Leg{Drive: 6 * h, Stops: road(100, 260), Pump: pump(2)}, "260 break@2 refuel15@2 100"},
-		{"it is no break", DriverHours{}, Leg{Drive: 6 * h, Stops: road(200, 260), Pump: pump(1)}, "200 refuel15@1 60 break@2 100"},
-		{"before trouble at the same place", DriverHours{}, Leg{Drive: 3 * h, Stops: road(90), Holds: wait(90), Pump: pump(1)}, "90 refuel15@1 wait30 90"},
-		{"the rest comes first if the day is too short", DriverHours{SinceBreak: 0, DrivenToday: h, OnShift: 11 * h}, Leg{Drive: 200 * m, Stops: road(110), Pump: pump(1)}, "110 rest@1 refuel15@1 90"},
+		{"at the road", DriverHours{}, Leg{Drive: 3 * h, Stops: road(60, 90), Pumps: pump(2)}, "90 refuel15@2 90"},
+		{"after the break", DriverHours{}, Leg{Drive: 6 * h, Stops: road(100, 260), Pumps: pump(2)}, "260 break@2 refuel15@2 100"},
+		{"it is no break", DriverHours{}, Leg{Drive: 6 * h, Stops: road(200, 260), Pumps: pump(1)}, "200 refuel15@1 60 break@2 100"},
+		{"before trouble at the same place", DriverHours{}, Leg{Drive: 3 * h, Stops: road(90), Holds: wait(90), Pumps: pump(1)}, "90 refuel15@1 wait30 90"},
+		{"the rest comes first if the day is too short", DriverHours{SinceBreak: 0, DrivenToday: h, OnShift: 11 * h}, Leg{Drive: 200 * m, Stops: road(110), Pumps: pump(1)}, "110 rest@1 refuel15@1 90"},
 		{"and in the city", DriverHours{DrivenToday: h, OnShift: 12*h + 50*m}, Leg{Refuel: 15 * m, Drive: h}, "rest refuel15 60"},
-		{"no detour that leads around the pump", DriverHours{}, Leg{Drive: 6 * h, Stops: append([]Stop{away(260, 275, 8, 8)}, road(272)...), Pump: pump(2)}, "270 break 2 refuel15@2 88"},
-		{"another road leads around it", DriverHours{}, Leg{Drive: 3 * h, Stops: road(75), Holds: wait(75), Around: &Bypass{At: 60 * m, Back: 90 * m, Take: 45 * m}, Pump: pump(1)}, "60 ~45 90"},
-		{"or ends right there", DriverHours{}, Leg{Drive: 3 * h, Stops: road(90), Around: &Bypass{At: 60 * m, Back: 90 * m, Take: 45 * m}, Pump: pump(1)}, "60 ~45 refuel15@1 90"},
-		{"or begins there", DriverHours{}, Leg{Drive: 3 * h, Stops: road(60), Around: &Bypass{At: 60 * m, Back: 90 * m, Take: 45 * m}, Pump: pump(1)}, "60 refuel15@1 ~45 90"},
+		{"no detour that leads around the pump", DriverHours{}, Leg{Drive: 6 * h, Stops: append([]Stop{away(260, 275, 8, 8)}, road(272)...), Pumps: pump(2)}, "270 break 2 refuel15@2 88"},
+		{"another road leads around it", DriverHours{}, Leg{Drive: 3 * h, Stops: road(75), Holds: wait(75), Around: &Bypass{At: 60 * m, Back: 90 * m, Take: 45 * m}, Pumps: pump(1)}, "60 ~45 90"},
+		{"or ends right there", DriverHours{}, Leg{Drive: 3 * h, Stops: road(90), Around: &Bypass{At: 60 * m, Back: 90 * m, Take: 45 * m}, Pumps: pump(1)}, "60 ~45 refuel15@1 90"},
+		{"or begins there", DriverHours{}, Leg{Drive: 3 * h, Stops: road(60), Around: &Bypass{At: 60 * m, Back: 90 * m, Take: 45 * m}, Pumps: pump(1)}, "60 refuel15@1 ~45 90"},
 	} {
 		segs, after := PlanTrip(EURules, tc.hours, tc.leg)
 		if got := sketch(segs); got != tc.want {
@@ -296,7 +296,7 @@ func TestFillingUpOnTheWay(t *testing.T) {
 	if got, _ := PlanTrip(EURules, DriverHours{}, Station{Leg: 0, Stop: 1}.Pump(Truck, legs)...); !slices.Equal(kinds(got), []SegmentKind{Drive, Refuel, Drive, Load, Drive}) || got[1].End-got[1].Start != 10*m {
 		t.Errorf("a truck on the way: %s", sketch(got))
 	}
-	if legs[0].Pump != nil || legs[0].Refuel != 0 {
+	if legs[0].Pumps != nil || legs[0].Refuel != 0 {
 		t.Error("the legs of somebody else have changed")
 	}
 }

@@ -56,7 +56,7 @@ func TestTrailersOnTheRoad(t *testing.T) {
 	if _, text, _ := anna.call("GET", "/api/market", nil); !strings.Contains(text, `"trailer":"tipper","tooHeavy":3`) {
 		t.Errorf("market = %s", text)
 	}
-	behind := fmt.Sprintf(`"trailer":{"id":%d,"number":3,"kind":"tipper","takes":true,"leaves":1},"tooHeavy":3,"check":{"chance":1,"fine":24000,"help":{"quick":22000,"cheap":11000}}`, tipper)
+	behind := fmt.Sprintf(`"trailer":{"id":%d,"number":3,"kind":"tipper","takes":true,"leaves":1},"tooHeavy":3,"check":{"chance":1,"fine":24000,"help":{"quick":22000,"cheap":11000},"heard":null}`, tipper)
 	_, text, _ := anna.call("POST", "/api/quotes", order)
 	if !strings.HasSuffix(strings.TrimSpace(text), behind+"}") || !strings.Contains(text, `"segments":[{"kind":"swap","leg":0,`) || !strings.Contains(text, `"service":0,"fines":0}`) {
 		t.Errorf("quote = %s", text)

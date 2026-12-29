@@ -322,7 +322,9 @@ const nextLoads = `(SELECT json_build_object('loads', x.loads, 'model', k.model,
 		'arrival', t.arrives_at, 'place', t.to_place, 'hours', t.hours_after, 'trailer', ` + behindTruck + `, 'tank', ` + tankAfter + `)
 	FROM (SELECT ` + bookedLoads + ` AS loads) x WHERE x.loads IS NOT NULL AND k.company_id = $2)`
 
-func (g *Game) nextViews(data []byte) ([]*NextView, error) {
+// nextViews works them out. A load that is too heavy says whether the company has heard
+// of a check on its road.
+func (g *Game) nextViews(data []byte, heard []Heard) ([]*NextView, error) {
 	if data == nil {
 		return nil, nil
 	}
@@ -352,6 +354,9 @@ func (g *Game) nextViews(data []byte) ([]*NextView, error) {
 			v.Legs = append(v.Legs, leg.LegView)
 		}
 		v.Segments, v.Detours, v.Behind, v.Fuel = g.views(p), listed(p.detours), p.behind(), p.tankUse().view()
+		if v.Check != nil {
+			v.Check.Heard = heardOn(heard, p.legs)
+		}
 		views[i] = v
 	}
 	return views, nil

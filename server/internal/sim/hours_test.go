@@ -150,11 +150,51 @@ func randomTrip(rng *rand.Rand) (DriverHours, []Leg) {
 		l := &legs[rng.IntN(len(legs))]
 		if n := len(l.Stops); n > 0 {
 			if i := rng.IntN(n); isReal(*l, l.Stops[i]) && !l.Stops[i].isAway() {
-				l.Pump = &Pump{i + 1, 15 * time.Minute}
+				l.Pumps = []Pump{{Stop: i + 1, For: 15 * time.Minute}}
+				if rng.IntN(3) == 0 {
+					movePump(rng, legs, time.Duration(rng.IntN(40*60))*time.Minute)
+				}
 			}
 		}
 	}
+	for i := range legs {
+		for len(legs[i].Stops) > 0 && rng.IntN(3) == 0 {
+			legs[i].Shut = append(legs[i].Shut, randomShut(rng, legs[i]))
+		}
+	}
 	return start, legs
+}
+
+// movePump lets the driver hear at some moment that he has to fill up somewhere else, or
+// nowhere.
+func movePump(rng *rand.Rand, legs []Leg, heard time.Duration) {
+	for i := range legs {
+		for k, x := range legs[i].Pumps {
+			if x.Until > 0 || x.From >= heard {
+				return
+			}
+			legs[i].Pumps = slices.Clone(legs[i].Pumps)
+			legs[i].Pumps[k].Until = max(heard, 1)
+		}
+	}
+	l := &legs[rng.IntN(len(legs))]
+	if n := len(l.Stops); n > 0 {
+		if i := rng.IntN(n); isReal(*l, l.Stops[i]) && !l.Stops[i].isAway() {
+			l.Pumps = append(slices.Clone(l.Pumps), Pump{Stop: i + 1, For: 15 * time.Minute, From: max(heard, 1)})
+		}
+	}
+}
+
+// randomShut closes a stop for some time. Many of them close while the vehicle is on its
+// way.
+func randomShut(rng *rand.Rand, l Leg) Shut {
+	x := Shut{Stop: 1 + rng.IntN(len(l.Stops)), From: time.Duration(rng.IntN(50*60)-10*60) * time.Minute, OnlyFuel: rng.IntN(4) == 0}
+	x.Until = x.From + time.Duration(1+rng.IntN(30*60))*time.Minute
+	x.Heard = max(x.From, 0)
+	if rng.IntN(4) == 0 {
+		x.Heard += time.Duration(rng.IntN(60)) * time.Minute
+	}
+	return x
 }
 
 // pointOn returns a point of a leg, often one where something is.
@@ -218,6 +258,7 @@ func replay(start, end DriverHours, legs []Leg, segs []Segment) error {
 	since, today, shift, extended := start.SinceBreak, start.DrivenToday, start.OnShift, 0
 	var clock, at time.Duration // at is the point on the road of the leg
 	leg, held, wentAround, isFull := 0, map[int]bool{}, false, false
+	var fromClock, leftAt, cameAt time.Duration // when it drove on from there, when it left the road for a stop, and when it came to where it is
 
 	// What the driver knew after the last thing that happened.
 	var from time.Duration
@@ -235,29 +276,59 @@ func replay(start, end DriverHours, legs []Leg, segs []Segment) error {
 			if s.Leg != leg+1 || at != legs[leg].Drive {
 				return wrong(fmt.Sprintf("only %v of leg %d are driven", at, leg))
 			}
-			leg, at, from, held, wentAround, isFull = s.Leg, 0, 0, map[int]bool{}, false, false
+			leg, at, from, fromClock, cameAt, held, wentAround = s.Leg, 0, 0, clock, clock, map[int]bool{}, false
 			couldStand, sinceStand = shift > 0 && since > 0, h
 		}
 		l := legs[leg]
 		clock = s.End
 
-		// Where the driver still wants to fill up on this leg.
-		pump := time.Duration(-1)
-		if l.Pump != nil && !isFull {
-			if pump = l.Stops[l.Pump.Stop-1].At; pump < at || l.Around.leadsSomewhere(l) && (wentAround || hearsAt(l) < at) && pump > l.Around.At && pump < l.Around.Back {
-				pump = -1
+		// Whether a stop is closed at a moment, as far as the driver knew at another one.
+		isShut := func(stop int, at, known time.Duration, forFuel bool) bool {
+			return slices.ContainsFunc(l.Shut, func(x Shut) bool {
+				return x.Stop == stop && x.From <= at && at < x.Until && x.Heard <= known && (forFuel || !x.OnlyFuel)
+			})
+		}
+		// Whether he heard of something new after one moment and until another.
+		hasNews := func(after, until time.Duration) bool {
+			is := func(at time.Duration) bool { return at > after && at <= until }
+			return slices.ContainsFunc(l.Shut, func(x Shut) bool { return is(x.Heard) }) || slices.ContainsFunc(l.Pumps, func(x Pump) bool { return is(x.From) || is(x.Until) })
+		}
+		// Where he still wanted to fill up on this leg at some moment. If he hears of it
+		// right then, it can be both.
+		wants := func(isSure bool, at0, now time.Duration) (list []time.Duration) {
+			for _, x := range l.Pumps {
+				at := l.Stops[x.Stop-1].At
+				if isFull || at < at0 || l.Around.leadsSomewhere(l) && (wentAround || hearsAt(l) < at0) && at > l.Around.At && at < l.Around.Back {
+					continue
+				}
+				if x.From > now || x.Until > 0 && x.Until < now || isSure && (x.From == now && now > 0 || x.Until == now && now > 0 || hasNews(now-1, now)) {
+					continue
+				}
+				if t := now + at - at0; isSure && isShut(x.Stop, t, t, true) {
+					continue
+				}
+				list = append(list, at)
 			}
+			return list
 		}
 		if s.Kind == Refuel {
 			isCity := at == 0 && s.Stop == 0 && d == l.Refuel && (i == 0 || segs[i-1].Kind == Rest || segs[i-1].Kind == Swap || segs[i-1].Leg != leg)
-			isPump := pump >= 0 && at == pump && s.Way == Main && s.Stop == l.Pump.Stop && d == l.Pump.For
-			if !isCity && !isPump || i > 0 && segs[i-1].Hold > 0 && segs[i-1].Leg == leg && l.Holds[segs[i-1].Hold-1].At == at {
+			isPump := s.Way == Main && s.Stop > 0 && d == 15*time.Minute && slices.Contains(wants(false, at, s.Start), at) && !isShut(s.Stop, s.Start, s.Start-1, true)
+			if !isCity && !isPump || i > 0 && segs[i-1].Hold > 0 && segs[i-1].Leg == leg && l.Holds[segs[i-1].Hold-1].At == at && slices.Contains(wants(true, at, cameAt), at) {
 				return wrong("no place to fill up, or something on the road came first")
 			}
 			isFull = true
 		}
-		if s.Kind == Drive && s.Way == Main && pump >= s.DriveFrom && pump < s.DriveTo {
-			return wrong("the driver forgets to fill up")
+		if s.Kind == Drive && s.Way == Main {
+			for _, x := range l.Pumps {
+				at := l.Stops[x.Stop-1].At
+				if passes := s.Start + at - s.DriveFrom; at >= s.DriveFrom && at < s.DriveTo && slices.Contains(wants(true, at, passes), at) && !hasNews(s.Start-1, passes) {
+					return wrong("the driver forgets to fill up")
+				}
+			}
+		}
+		if s.Way == ToStop && (i == 0 || segs[i-1].Way != ToStop) {
+			leftAt = s.Start
 		}
 
 		// Where it is.
@@ -294,8 +365,10 @@ func replay(start, end DriverHours, legs []Leg, segs []Segment) error {
 			if !stop.isAway() || at != stop.At && at != stop.Back || s.DriveTo > stop.Out || s.Kind == Drive && s.DriveFrom == 0 && segs[i-1].Stop != s.Stop {
 				return wrong("not on the way from a stop")
 			}
-			if at == stop.At && pump >= stop.At && pump < stop.Back && hearsAt(l) < 0 {
-				return wrong("the driver misses the pump because of a stop away from the road")
+			for _, pump := range wants(true, stop.At, leftAt) {
+				if at == stop.At && pump < stop.Back && hearsAt(l) < 0 {
+					return wrong("the driver misses the pump because of a stop away from the road")
+				}
 			}
 			at = stop.Back
 		case Around:
@@ -329,12 +402,16 @@ func replay(start, end DriverHours, legs []Leg, segs []Segment) error {
 
 		// The place for a break or rest.
 		if s.Kind == Break || s.Kind == Rest {
-			isWork := s.Kind == Rest && (shift+max(l.Refuel, l.Load, l.Unload) > r.MaxShift && (at == 0 || at == l.Drive) || at == pump && shift+l.Pump.For > r.MaxShift)
+			pumps := wants(false, at, s.Start)
+			isWork := s.Kind == Rest && (shift+max(l.Refuel, l.Load, l.Unload) > r.MaxShift && (at == 0 || at == l.Drive) || slices.Contains(pumps, at) && shift+15*time.Minute > r.MaxShift)
+			if s.Stop > 0 && s.Way == Main && isShut(s.Stop, s.Start, s.Start-1, false) || s.Way == ToStop && s.Kind != Drive && isShut(s.Stop, s.Start, leftAt-1, false) {
+				return wrong("the stop is closed")
+			}
 			// What the driver knows there. At the point itself, it can be both.
 			hears := hearsAt(l)
 			knows := hears >= 0 && at > hears && at <= l.Around.At && !wentAround
 			skips := func(other Stop) bool {
-				if pump >= at && other.isAway() && other.At <= pump && pump < other.Back {
+				if other.isAway() && slices.ContainsFunc(pumps, func(pump time.Duration) bool { return other.At <= pump && pump < other.Back }) {
 					return true
 				}
 				return knows && other.At < l.Around.Back && (other.At > l.Around.At || other.isAway() && other.Back > l.Around.At)
@@ -360,17 +437,17 @@ func replay(start, end DriverHours, legs []Leg, segs []Segment) error {
 			if s.Kind == Break && (today+r.MaxContinuousDrive >= r.DailyDrive || shift+r.MaxContinuousDrive+2*r.Break >= r.MaxShift) {
 				sinceStand = 0 // the next one is a rest
 			}
-			heardOnTheWay := hears >= from && hears <= at
+			heardOnTheWay := hears >= from && hears <= at || hasNews(fromClock-1, s.Start)
 			room := min(r.MaxContinuousDrive-since, r.DailyDrive-today, r.MaxShift-shift)
 			for n, other := range l.Stops {
 				if !isReal(l, other) || isWork || isUnclear || skips(other) {
 					continue
 				}
 				// Sometimes only an extended day makes it possible to go that far.
-				if s.Stop == 0 && at > 0 && !heardOnTheWay && other.At > from && other.At+other.In <= at && today-(at-other.At)+other.In <= r.DailyDrive {
+				if s.Stop == 0 && at > 0 && !heardOnTheWay && other.At > from && other.At+other.In <= at && today-(at-other.At)+other.In <= r.DailyDrive && !isShut(n+1, s.Start-(at-other.At)+other.In, s.Start, false) {
 					return wrong(fmt.Sprintf("stop %d was in reach", n+1))
 				}
-				if s.Stop > 0 && !stop.isAway() && !other.isAway() && other.At > at && wayTo(other.At) <= room {
+				if s.Stop > 0 && !stop.isAway() && !other.isAway() && other.At > at && wayTo(other.At) <= room && !isShut(n+1, s.Start+wayTo(other.At), s.Start, false) && !heardOnTheWay {
 					return wrong(fmt.Sprintf("stop %d is later", n+1))
 				}
 			}
@@ -380,7 +457,11 @@ func replay(start, end DriverHours, legs []Leg, segs []Segment) error {
 		}
 
 		hears := hearsAt(l)
-		surprised = s.Kind != Rest && (surprised || s.Hold > 0 || s.Kind == Refuel || s.Way == Around || s.Way == Main && s.DriveFrom <= hears && hears <= s.DriveTo)
+		surprised = s.Kind != Rest && (surprised || s.Hold > 0 || s.Kind == Refuel || s.Way == Around || s.Way == Main && s.DriveFrom <= hears && hears <= s.DriveTo || hasNews(s.Start-1, s.End))
+
+		if s.Kind == Drive {
+			cameAt = s.End
+		}
 
 		// The hours.
 		switch s.Kind {
@@ -413,8 +494,11 @@ func replay(start, end DriverHours, legs []Leg, segs []Segment) error {
 			at = stop.Back
 		}
 		if s.Kind != Drive || s.Way != Main {
-			from = at
-			isPlace := at == 0 || slices.ContainsFunc(l.Stops, func(s Stop) bool { return s.At == at && !s.isAway() })
+			from, fromClock = at, s.End
+			isPlace := at == 0
+			for n, s := range l.Stops {
+				isPlace = isPlace || s.At == at && !s.isAway() && !isShut(n+1, clock, clock, false)
+			}
 			couldStand = isPlace && since > 0 && shift > 0
 		}
 	}
@@ -487,13 +571,43 @@ func before(segs []Segment, end time.Duration) (list []Segment) {
 // may never change what the vehicle has done already.
 func TestNothingNewChangesWhatWasBefore(t *testing.T) {
 	rng := rand.New(rand.NewPCG(3, 4))
-	changed := 0
-	for i := range 20_000 {
+	changed, closed := 0, 0
+	for i := range 30_000 {
 		start, legs := randomTrip(rng)
 		n := rng.IntN(len(legs))
 		more := slices.Clone(legs)
 		l := &more[n]
 		var at time.Duration
+		if what := rng.IntN(5); what < 2 { // a stop closes, or the pump where the driver wants to go
+			old, _ := PlanTrip(EURules, start, legs...)
+			heard := time.Duration(rng.Int64N(int64(old[len(old)-1].End)))
+			if k := rng.IntN(len(old)); rng.IntN(3) == 0 { // right when something begins or ends
+				heard = old[k].Start
+			}
+			if what == 1 {
+				movePump(rng, more, heard)
+				heard = max(heard, 1)
+			}
+			for i := range more {
+				if m := &more[i]; len(m.Stops) > 0 && (what == 0 || rng.IntN(2) == 0) {
+					x := randomShut(rng, *m)
+					if k := slices.IndexFunc(old, func(s Segment) bool { return s.Leg == i && s.Stop > 0 && s.Start >= heard }); k >= 0 && rng.IntN(4) > 0 {
+						x.Stop, x.From, x.OnlyFuel = old[k].Stop, min(x.From, old[k].Start), false // one that matters
+						x.Until = max(x.Until, old[k].End)
+					}
+					x.Heard = heard
+					m.Shut = append(slices.Clone(m.Shut), x)
+				}
+			}
+			segs, _ := PlanTrip(EURules, start, more...)
+			if !slices.Equal(before(old, heard), before(segs, heard)) {
+				t.Fatalf("case %d: a stop closes at %v and changes what was before %v\nhours %+v\nlegs  %+v%s%s", i, heard, heard, start, more, list(old), list(segs))
+			}
+			if !slices.Equal(old, segs) {
+				closed++
+			}
+			continue
+		}
 		if rng.IntN(3) > 0 {
 			x := randomHold(rng, *l)
 			if at = x.At; at == hearsAt(*l) {
@@ -528,8 +642,8 @@ func TestNothingNewChangesWhatWasBefore(t *testing.T) {
 			t.Fatalf("case %d: a new hold does nothing", i)
 		}
 	}
-	if changed < 5_000 {
-		t.Errorf("only %d plans are different", changed)
+	if changed < 5_000 || closed < 3_000 {
+		t.Errorf("only %d plans are different because of the road, and %d because of a closed stop", changed, closed)
 	}
 }
 

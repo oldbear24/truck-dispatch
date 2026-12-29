@@ -67,6 +67,7 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/bookings/cancel", s.signedIn(s.cancelBooking))
 	mux.HandleFunc("DELETE /api/bookings/{truckId}", s.signedIn(s.cancelBookings)) // from before version 0.9.0
 	mux.HandleFunc("GET /api/fuel", s.signedIn(s.fuel))
+	mux.HandleFunc("GET /api/closures", s.signedIn(s.closures))
 	mux.HandleFunc("GET /api/trucks/{id}/fuel", s.signedIn(s.fuelOf))
 	mux.HandleFunc("POST /api/trucks/{id}/fuel", s.signedIn(s.setFuel))
 	mux.HandleFunc("GET /api/market", s.signedIn(s.market))
@@ -259,6 +260,9 @@ type liveMessage struct {
 	Troubles []game.TroubleView `json:"troubles"` // on the roads now, always all of them
 	Messages game.MessageCount  `json:"messages"` // of the player's drivers
 	Trailers []game.TrailerView `json:"trailers"` // of the player's own company, always all of them
+
+	Closures int64        `json:"closures"` // changes when a stop has closed or was opened. The page asks for the list then.
+	Radio    []game.Heard `json:"radio"`    // only what the player's own company has heard, always all of it
 }
 
 // live sends all trucks once, then each truck again whenever it changes. It
@@ -327,8 +331,12 @@ func (s *server) sendTrucks(ctx context.Context, conn *websocket.Conn, companyID
 	if err != nil {
 		return err
 	}
+	radio, err := s.game.Radio(ctx, companyID)
+	if err != nil {
+		return err
+	}
 	return wsjson.Write(ctx, conn, liveMessage{Now: s.game.Now().UnixMilli(), Balance: balance, UnreadLetters: unread, Trucks: trucks, Gone: goneOf(ids, trucks),
-		Troubles: s.game.Trouble(), Messages: messages, Trailers: trailers})
+		Troubles: s.game.Trouble(), Messages: messages, Trailers: trailers, Closures: s.game.ClosureNews(), Radio: radio})
 }
 
 func pingWithin(ctx context.Context, conn *websocket.Conn, d time.Duration) error {

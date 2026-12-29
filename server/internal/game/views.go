@@ -171,7 +171,8 @@ const tripSegments = `(SELECT json_agg(json_build_object(
 	FROM trip_segment s WHERE s.trip_id = t.id)`
 
 // tripDetours is a subquery for the other roads of trip t.
-const tripDetours = `(SELECT json_agg(json_build_object('routeId', r.public_id, 'meters', o.meters) ORDER BY o.seq)
+const tripDetours = `(SELECT json_agg(json_build_object('routeId', r.public_id, 'meters', o.meters,
+		'skips', CASE WHEN o.skips_from_ms IS NOT NULL THEN json_build_object('from', o.skips_from_ms, 'to', o.skips_to_ms) END) ORDER BY o.seq)
 	FROM trip_detour o JOIN route_cache r ON r.id = o.route_id WHERE o.trip_id = t.id)`
 
 // listed is never null, because the page wants a list.
@@ -186,11 +187,15 @@ func listed(detours []DetourView) []DetourView {
 // what a trip pays and when it is due stays between customer and owner, and
 // only the owner knows a truck's next load.
 func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckView, error) {
+	heard, err := g.Radio(ctx, viewer)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := g.db.Query(ctx, `
 		SELECT k.id, k.number, k.type, k.name, k.company_id, o.name, k.city_id, k.place_id, t.id, t.from_city, t.to_city, t.departed_at, t.arrives_at,
 			f.cargo, CASE WHEN k.company_id = $2 THEN f.tonnes ELSE `+seenTonnes+` END, CASE WHEN k.company_id = $2 THEN f.reward END, CASE WHEN k.company_id = $2 THEN f.due_at END,
 			`+tripLegs+`, `+tripSegments+`, `+nextLoads+`, k.look, d.id, d.name, d.ready_at,
-			`+tripDetours+`, coalesce(t.extra_meters, 0), coalesce(t.by_dispatcher AND k.company_id = $2, false), k.is_planned, k.hands_off_until, k.plan_note, `+behindTruck+`, t.left_trailer, k.tank_ml, k.tank_value, CASE WHEN k.company_id = $2 THEN t.tank END, `+propertyColumns+`
+			`+tripDetours+`, coalesce(t.extra_meters, 0), coalesce(t.by_dispatcher AND k.company_id = $2, false), k.is_planned, k.hands_off_until, k.plan_note, `+behindTruck+`, t.left_trailer, k.tank_ml, k.tank_value, CASE WHEN k.company_id = $2 THEN t.tank END, CASE WHEN k.company_id <> $2 THEN t.cover END, `+propertyColumns+`
 		FROM truck k
 		JOIN company o ON o.id = k.company_id
 		LEFT JOIN trip t ON t.truck_id = k.id AND t.state = 'active'
@@ -202,7 +207,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (TruckView, error) {
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (TruckView, error) {
 		var v TruckView
 		var tripID *int64
 		var from, to *string
@@ -212,8 +217,9 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		var reward *int64
 		var legs []LegView
 		var segments []storedStage
-		var detours []DetourView
+		var detours []storedDetour
 		var extra int64
+		var seen *cover
 		var nextData []byte
 		var driverID *int64
 		var driverName *string
@@ -228,7 +234,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		var p property
 		if err := p.scanLast(row, &v.ID, &v.Number, &v.Type, &v.Name, &v.CompanyID, &v.CompanyName, &v.CityID, &v.PlaceID, &tripID, &from, &to, &departed, &arrives,
 			&cargo, &tonnes, &reward, &due, &legs, &segments, &nextData, &v.Look, &driverID, &driverName, &ready,
-			&detours, &extra, &byDispatcher, &own.IsPlanned, &handsOff, &own.PlanNote, &trailer, &left, &tank.Ml, &tank.Value, &use); err != nil {
+			&detours, &extra, &byDispatcher, &own.IsPlanned, &handsOff, &own.PlanNote, &trailer, &left, &tank.Ml, &tank.Value, &use, &seen); err != nil {
 			return v, err
 		}
 		v.Model, v.Look = p.model.ID, v.Look.Whole()
@@ -251,14 +257,23 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		if tripID == nil {
 			return v, nil
 		}
-		v.Trip = &TripView{ID: *tripID, From: *from, To: *to, Legs: legs, Segments: viewsOf(segments), Detours: listed(detours), Meters: extra,
+		v.Trip = &TripView{ID: *tripID, From: *from, To: *to, Legs: legs, Segments: viewsOf(segments), Detours: []DetourView{}, Meters: extra,
 			DepartedAt: departed.UnixMilli(), ArrivesAt: arrives.UnixMilli(), Cargo: cargo, Tonnes: tonnes, ByDispatcher: byDispatcher, Fuel: use.view()}
 		for _, l := range legs {
 			v.Trip.Meters += l.Meters
 		}
 		if v.CompanyID != viewer {
-			v.Trip.Segments = asOthersSee(v.Trip.Segments)
+			if seen == nil || seen.Until <= g.now().UnixMilli() {
+				seen = new(seenByOthers(v.Trip.Segments, detours, extra))
+			}
+			v.Trip.Segments, v.Trip.Detours, v.Trip.Meters = seen.Segments, seen.Detours, v.Trip.Meters-extra+seen.Extra
+			if n := len(seen.Segments); n > 0 {
+				v.Trip.ArrivesAt = seen.Segments[n-1].EndsAt
+			}
 		} else {
+			for _, d := range detours {
+				v.Trip.Detours = append(v.Trip.Detours, d.DetourView)
+			}
 			if trailer != nil {
 				v.Trip.Trailer = &Hitched{*trailer, slices.ContainsFunc(segments, func(s storedStage) bool { return s.Kind == string(sim.Swap) }), left}
 			}
@@ -278,7 +293,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			v.Trip.Reward, v.Trip.DueAt = new(sim.Money(*reward)), new(due.UnixMilli())
 			v.Trip.Income = new(sim.Payment(sim.Money(*reward), lateness(g.clock, *arrives, *due)))
 		}
-		next, err := g.nextViews(nextData)
+		next, err := g.nextViews(nextData, heard)
 		for i, view := range []**NextView{&v.Next, &v.AfterNext} {
 			if i < len(next) {
 				*view = next[i]
@@ -286,6 +301,51 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		}
 		return v, err
 	})
+	if err != nil {
+		return nil, err
+	}
+	return list, g.markHeard(ctx, list, heard)
+}
+
+// markHeard notes at the trips of the player's own trucks that are too heavy if the
+// company has heard of a check that is still in front of them.
+func (g *Game) markHeard(ctx context.Context, list []TruckView, heard []Heard) error {
+	trips := map[int64]*TripView{}
+	var ids []int64
+	var stops []string
+	for _, h := range heard {
+		stops = append(stops, h.stop)
+	}
+	for _, v := range list {
+		if v.Trip != nil && v.Trip.Check != nil && len(stops) > 0 {
+			trips[v.Trip.ID] = v.Trip
+			ids = append(ids, v.Trip.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := g.db.Query(ctx, `SELECT l.trip_id, l.seq, s->>'id', (s->>'at')::bigint FROM trip_leg l JOIN route_cache r ON r.id = l.route_id, jsonb_array_elements(r.stops) s
+		WHERE l.trip_id = ANY ($1) AND l.loaded AND s->>'id' = ANY ($2) AND NOT s ? 'in' ORDER BY l.trip_id, l.seq, (s->>'at')::bigint`, ids, stops)
+	if err != nil {
+		return err
+	}
+	now := g.now().UnixMilli()
+	var id, at int64
+	var leg int
+	var stop string
+	_, err = pgx.ForEachRow(rows, []any{&id, &leg, &stop, &at}, func() error {
+		t := trips[id]
+		isAhead := slices.ContainsFunc(t.Segments, func(s SegmentView) bool {
+			return s.Leg == leg && s.Kind == string(sim.Drive) && s.Detour == nil && s.DriveFrom <= at && at < s.DriveTo &&
+				s.StartsAt+(s.EndsAt-s.StartsAt)*(at-s.DriveFrom)/(s.DriveTo-s.DriveFrom) > now
+		})
+		if i := slices.IndexFunc(heard, func(h Heard) bool { return h.stop == stop }); isAhead && t.Check.Heard == nil {
+			t.Check.Heard = &HeardNear{heard[i].Near, heard[i].HeardAt}
+		}
+		return nil
+	})
+	return err
 }
 
 // RoutePoints returns a route's line as stored: [[lon, lat, driving ms], ...].
