@@ -180,11 +180,17 @@ driving them until they break, and twenty trucks can be cared for by rules.
 
 **Your own house (new, the owner had the idea on 30 December 2026)**
 - [ ] The player pays themselves a wage from the company. This private money buys everything for the house, so one decides between the company and a good life
-- [ ] First a small flat, then a house with a garden, then a large one, at a real place on the map near the yard
+- [ ] Everybody begins with a small, simple flat. Later comes a new flat, then a house with a garden, then a large house, each at a real place on the map near the yard
+- [ ] Rooms and things have levels, and the owner wants that an upgrade brings some benefit. First ideas, all small:
+  - bed: "You" is rested sooner, and a day on the road can be a little longer within the rules
+  - desk: one more hint for the way back, and experience for own talents comes a little quicker
+  - kitchen: guests come, and drivers who were there are in a better mood
+  - workbench in the garage: small repairs of the own car and the van are cheaper
+  - garden: a calm place, the player is quicker in a good mood after a bad day
 - [ ] One furnishes it in 3D: rooms, colours, furniture, kitchen, garden, a garage with an own car. One sees each thing before paying, as in the yard
 - [ ] Memories have a place there: grandfather's letters on the desk, postcards on the wall, small models of own trucks on the shelf, cups, pictures of the best moments
 - [ ] Colleague can live there or in the yard, and guests come: drivers, neighbours, Uwe from Hamburg
-- [ ] Whoever drives a truck as "You" and sleeps at home is well rested and in a good mood. The house brings no money, and nobody must have one
+- [ ] The benefits are worth having and never needed: in the simulation, a company whose owner stays in the first flat earns at most a few percent less
 - [ ] Others can visit it if the player allows that
 
 ## Step 5: Weather and roads
