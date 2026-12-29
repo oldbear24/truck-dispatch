@@ -87,9 +87,9 @@ func aboutQuestion(kind string, truck int64, name, near string) message {
 	case "too_heavy":
 		return message{name + " is too heavy", "The police has weighed it near " + near + ". Which truck should take the rest? After 30 minutes, the cheap one comes by itself.", "/?messages", tag}
 	case "radio":
-		return message{name + " has heard a warning", "The police was near " + near + " with a scale, and this truck is too heavy. Your driver knows another way.", "/?messages", tag}
+		return message{name + " has heard a warning", "The police was near " + near + " with a scale, and this truck is too heavy. Your driver knows another way. Without an answer, the truck drives on.", "/?messages", tag}
 	}
-	return message{name + " will have to wait", "There is trouble on the road near " + near + ". Your driver knows another way.", "/?messages", tag}
+	return message{name + " will have to wait", "There is trouble on the road near " + near + ". Your driver knows another way. Without an answer, the truck waits.", "/?messages", tag}
 }
 
 func aboutNews(n notice) message {

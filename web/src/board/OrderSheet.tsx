@@ -89,7 +89,7 @@ function Offer({ load, truck, fit, speed, isSending, onSending, onDone, onRefuse
           </>
         )}
       </dl>
-      {quote && !isRefused && <FuelPart quote={quote} chosen={fuel} isBusy={isChanging || isSending} lost={lostFuel} onChoose={chooseFuel} />}
+      {quote && !isRefused && !load.training && <FuelPart quote={quote} chosen={fuel} isBusy={isChanging || isSending} lost={lostFuel} onChoose={chooseFuel} />}
       {quote && <Breakdown caption="What this trip earns" reward={load.reward} penalty={quote.penalty} costs={quote.costs} profit={quote.profit} />}
       <div className="sheet-foot">
         {lacks ? <NoTrailerPart lacks={lacks} truck={truck} /> : error && <p className="notice" role="alert">{error.message}</p>}

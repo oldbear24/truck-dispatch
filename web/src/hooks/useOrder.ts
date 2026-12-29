@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { bookNext, type FuelChoice, getQuote, newKey, NoTrailer, type Order, Outdated, Refused, sendTruck, type Truck } from '../api';
+import { bookNext, type FuelChoice, getQuote, NoTrailer, type Order, Outdated, Refused, sendTruck, type Truck } from '../api';
+import { ChoiceKeys } from '../decision';
 import { whereabouts } from '../fleet';
-import { useFuel } from '../fuel/fuel';
+import { useStations } from '../fuel/fuel';
 import { useTrailers } from '../trailers/trailers';
 import { useLoaded } from './useLoaded';
 
@@ -31,10 +32,9 @@ export function useOrder({ order, truck, isNext, isSending, onSending, onDone, o
   const [lostFuel, setLostFuel] = useState<string | null>(null);
   const wish = JSON.stringify(fuel);
   const wanted: Order = fuel ? { ...order, fuel } : order;
-  // At midnight of the game, there are other prices for fuel.
-  const day = useFuel()?.day;
+  const stations = useStations();
   // Refreshed every minute, because a player who waits delivers later.
-  const { data, error: noQuote, reload } = useLoaded(async () => ({ quote: await getQuote(truck.id, wanted, isNext), wish }), `${plan.current} ${wish} ${day}`);
+  const { data, error: noQuote, reload } = useLoaded(async () => ({ quote: await getQuote(truck.id, wanted, isNext), wish }), `${plan.current} ${wish} ${stations}`);
   const quote = data?.quote ?? null;
   /** The numbers are still those of the choice before. Nobody should send something else than what they say. */
   const isChanging = data !== null && data.wish !== wish;
@@ -51,8 +51,8 @@ export function useOrder({ order, truck, isNext, isSending, onSending, onDone, o
     setNotSent(null);
     setFuel(choice);
   };
-  // One key per plan: sending it twice still starts only one trip.
-  const [key] = useState(newKey);
+  // One key per choice of fuel: sending the same twice still starts only one trip. With another choice, the server must not take it for the first one.
+  const [keys] = useState(() => new ChoiceKeys());
   const [notSent, setNotSent] = useState<Error | null>(null);
   const error = notSent ?? noQuote;
   /** The load needs another trailer. It is still on the market, so nothing has to be loaded again. */
@@ -65,6 +65,7 @@ export function useOrder({ order, truck, isNext, isSending, onSending, onDone, o
     if (isSending || isChanging) return;
     onSending(true);
     setNotSent(null);
+    const key = keys.keyFor(wanted.fuel);
     try {
       if ('freight' in order && isNext) await bookNext(truck.id, order.freight.id, quote?.legs[0]?.fromPlace ?? null, key, quote?.trailer?.id, wanted.fuel);
       else await sendTruck(truck.id, wanted, key, quote?.trailer?.id);

@@ -11,6 +11,9 @@ export const isWaiting = (m: Pick<DriverMessage, 'isOpen' | 'until'>, now: numbe
 export const inOrder = (list: DriverMessage[], now: number): DriverMessage[] =>
   list.toSorted((a, b) => Number(isWaiting(b, now)) - Number(isWaiting(a, now)) || (isWaiting(a, now) ? a.until - b.until : b.id - a.id));
 
+/** What the player has not been asked yet, the oldest first. A message can come first, and get its question a moment later, when there is another road. */
+export const newQuestions = (list: DriverMessage[], known: ReadonlySet<number>): DriverMessage[] => list.filter((m) => m.isOpen && !known.has(m.id)).reverse();
+
 /** "Božena has a flat tyre", "Traffic jam ahead of Božena" */
 export function headline({ kind, cause, truckName }: Pick<DriverMessage, 'kind' | 'cause' | 'truckName'>): string {
   switch (kind) {

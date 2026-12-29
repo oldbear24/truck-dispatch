@@ -35,7 +35,7 @@ function asidesOf(segments: Segment[], speed: number): Aside[] {
       const stand = segments.slice(i).find((d) => d.kind === 'break' || d.kind === 'rest');
       const [before, after] = [segments.slice(0, i).findLast(isMain), segments.slice(i).find(isMain)];
       const skipped = after ? (after.driveFrom - (before?.driveTo ?? 0)) / speed : 0;
-      list.push({ why: s.stop ? `for a ${stand?.kind === 'rest' ? 'daily rest' : 'break'} at ${stopText(s.stop)}` : 'to drive around trouble', takes: -skipped });
+      list.push({ why: s.stop ? `for a ${stand?.kind === 'rest' ? 'daily rest' : 'break'} at ${stopText(s.stop)}` : s.cause === 'weight_check' ? 'to go around the police check' : 'to drive around trouble', takes: -skipped });
     }
     list.at(-1)!.takes += s.endsAt - s.startsAt;
   });
