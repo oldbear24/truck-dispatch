@@ -18,7 +18,7 @@ this file says **when** they come and what belongs to them.
 | 4 | Drivers with a life, with your own talents and your own house | Proposed |
 | 5 | Weather and roads, with a better "Ride along" | Proposed |
 | 6 | Customers and contracts, with own lines | Proposed |
-| 7 | Money and business | Proposed |
+| 7 | Money and business, with a property market | Proposed |
 | 8 | A year in the world, with living cities | Proposed |
 | 9 | Together | Proposed |
 | 10 | Ready for strangers | Proposed |
@@ -297,6 +297,18 @@ on top of each other, and roads beside each other touch. Side roads are only fla
 - [ ] Ten trucks take longer than today: about 6 weeks is the goal of the plan, 2 to 3 weeks is the truth
 
 - [ ] Sponsoring (new): the company pays for a football team or a town festival. Its name is on the wall of the stadium and in "Ride along", and more small customers come from that city
+
+**Property market (new, the owner asked for it on 30 December 2026)**
+- [ ] Finished buildings for sale at real places on the map, a few in each city, also where the company has no yard. The yard is where one builds, and this is what one buys
+- [ ] Admin centre: needed for a really large company. More dispatchers, branch managers for far cities, less work for the player. In the middle of a city, with the name of the company on the roof
+- [ ] Workshop in another city: own service trucks also start there, and vehicles get their repairs there
+- [ ] Warehouse in another city: loads can wait there, and own lines meet there
+- [ ] Truck stop at a motorway: own drivers sleep there safely and for free, others pay. It can get a fuel station, a restaurant and a motel
+- [ ] House with flats for drivers: more and better people apply in that city, and they are happier
+- [ ] Each one has a past: cheap and old, so it needs work first, or new and expensive. An inspection before buying shows hidden problems, as with used trucks
+- [ ] One can improve it, rent it out, or sell it again. The price changes slowly with the city (living cities in step 8), so it can be a good or a bad deal
+- [ ] The bank gives a loan for it. Costs come every week, and without money it sleeps, but nobody loses it
+- [ ] In the simulation, property earns less than good driving, but it is calm. Nobody can live from it alone, and nobody must have any
 
 ## Step 8: A year in the world
 
