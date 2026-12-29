@@ -89,6 +89,13 @@ func (r *region) far(p point) float64 {
 	return least * mapDegree
 }
 
+// isBehindTheMap reports whether the map ends at the border of a country. The files have
+// a few of its stops, but no road of the game leads there. Those of Hungary, Denmark and
+// the Netherlands were released before this rule, so they stay.
+func isBehindTheMap(country string) bool {
+	return slices.Contains([]string{"CH", "IT", "LI", "SI"}, country)
+}
+
 // countryOf says in which country a point is. The files end some kilometres behind
 // the border of their region. There, it is the neighbour that is closest.
 func countryOf(regions []*region, p point) string {

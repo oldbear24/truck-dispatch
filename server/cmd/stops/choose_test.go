@@ -28,6 +28,14 @@ func TestPlaceName(t *testing.T) {
 		"Parking TIR":                        "",
 		"PWC Hohe Schrecke West":             "Hohe Schrecke West",
 		"Rosis Autohof Lederhose":            "Autohof Lederhose",
+		"ASFINAG Parkplatz Klausgraben Ost":  "Parkplatz Klausgraben Ost",
+		"ROSI’S Autohof Gersthofen":          "Autohof Gersthofen",
+		"Autohof Huter":                      "",
+		"Rasthaus Dokl":                      "",
+		"Trucker Hof":                        "",
+		"Kettenanlegeplatz":                  "",
+		"Autohof Hof":                        "Autohof Hof",
+		"Raststation Europabrücke":           "Raststation Europabrücke",
 		"Kynek Score - Smer BA (R1A - Ľavý)": "Kynek",
 	} {
 		if got := placeName(name); got != want {
@@ -56,6 +64,7 @@ func TestStopOf(t *testing.T) {
 		{map[string]string{"highway": "rest_area", "name": "Parking leśny"}, stop{}, false},
 		{map[string]string{"highway": "rest_area", "name": "MOR Uraz"}, stop{}, false},
 		{map[string]string{"highway": "rest_area", "name": "Lavička"}, stop{}, false},
+		{map[string]string{"highway": "rest_area", "name": "Bänke"}, stop{}, false},
 		{map[string]string{"highway": "services", "name": "Pneuservis"}, stop{}, false},
 		{map[string]string{"highway": "services", "operator": "Slovnaft"}, stop{kind: "fuel", fuel: true}, true},
 		{map[string]string{"highway": "services", "operator": "Slovnaft", "name": "Hybe"}, stop{kind: "services", trucks: true, name: "Hybe"}, true},

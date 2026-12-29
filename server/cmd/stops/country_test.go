@@ -67,3 +67,11 @@ func TestRegionOf(t *testing.T) {
 		}
 	}
 }
+
+func TestBehindTheMap(t *testing.T) {
+	for country, want := range map[string]bool{"AT": false, "DE": false, "HU": false, "": false, "SI": true, "IT": true, "CH": true} {
+		if isBehindTheMap(country) != want {
+			t.Errorf("a stop in %q is left out: %v", country, !want)
+		}
+	}
+}

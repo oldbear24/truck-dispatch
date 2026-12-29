@@ -36,6 +36,7 @@ func main() {
 		wg.Go(func() { list[i].country = countryOf(regions, point{list[i].lat, list[i].lon}) })
 	}
 	wg.Wait()
+	list = slices.DeleteFunc(list, func(s stop) bool { return isBehindTheMap(s.country) })
 	out := bufio.NewWriter(os.Stdout)
 	fmt.Fprintf(out, head, *date)
 	w := csv.NewWriter(out)

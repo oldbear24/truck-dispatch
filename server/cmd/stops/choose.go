@@ -57,18 +57,18 @@ func stopOf(tags map[string]string) (stop, bool) {
 var (
 	// A "MOP" is a rest area on a Polish motorway, but a "MOR" is one for
 	// cyclists, and a "miejsce postoju" is a small parking place in a forest.
-	isForHikers = regexp.MustCompile(`(?i)wander|fahrrad|radweg|radler|cyklo|rower|grillplatz|schutzhütte|spielplatz|bushalte|haltestelle|\bMOR\b|leśn|kąpielisk|przystań|miejsce postoju|agroturystyka|ośrodek|^lavička$|^stacja [^p]`)
+	isForHikers = regexp.MustCompile(`(?i)wander|fahrrad|radweg|radler|cyklo|rower|grillplatz|schutzhütte|spielplatz|bushalte|haltestelle|\bMOR\b|leśn|kąpielisk|przystań|miejsce postoju|agroturystyka|ośrodek|^bänke$|hängematten|hügelgräber|waldklassenzimmer|sportheim|^lavička$|^stacja [^p]`)
 	fuelCompany = regexp.MustCompile(`(?i)slovnaft|omv|orlen|oil|fuel`)
 	isWorkshop  = regexp.MustCompile(`(?i)pneuservis|tachogra`)
 	ofForests   = regexp.MustCompile(`(?i)nadleśnictwo|lasy państwowe|\bALP\b`)
 
 	// Brands and companies do not belong into the game. What remains of a name
 	// without them is still the name of the place.
-	company = regexp.MustCompile(`(?i)\b(aral|shell|esso|total(energies)?|omv|jet|mol|orlen|benzina|eni|agip|bp|avia|hem|star|hoyer|serways|tank ?& ?rast|raiffeisen|bft|oil!?|euro ?rastpark|maxi|24|mcdonald'?s|burger king|kfc|subway|nordsee|dinea|marché|starbucks|big ?bistro|motorest|bon ?point|robin ?oil|tank ?ono|eurooil|čepro|lukoil|slovnaft|lotos|bliska|moya|circle ?k|amic|pieprzyk|huzar|citronex|delta ?trans|skd|polcar|dagata|rosis|bz|port ?20[01]0|score)\b`)
+	company = regexp.MustCompile(`(?i)\b(aral|shell|esso|total(energies)?|omv|jet|mol|orlen|benzina|eni|agip|bp|avia|hem|star|hoyer|serways|tank ?& ?rast|raiffeisen|bft|oil!?|euro ?rastpark|maxi|24|mcdonald'?s|burger king|kfc|subway|nordsee|dinea|marché|starbucks|big ?bistro|motorest|bon ?point|robin ?oil|tank ?ono|eurooil|čepro|lukoil|slovnaft|lotos|bliska|moya|circle ?k|amic|pieprzyk|huzar|citronex|delta ?trans|skd|polcar|dagata|rosis|bz|port ?20[01]0|score|asfinag|landzeit|rosenberger|huter|dokl|bergler|rosi[’']s|sortimo)\b`)
 	legal   = regexp.MustCompile(`(?i)\b(gmbh|ag|kg|co|ohg|e\. ?k|s\. ?r\. ?o|spol|a\. ?s|inc|ltd|sp\. ?z ?o\. ?o|sp\. ?j|s\. ?a)\b\.?`)
 
 	// These alone say nothing about where it is.
-	nothing = regexp.MustCompile(`(?i)^(\W|\d|lkw|truck|tir|stop|center|centrum|parking|park|parkplatz|rastplatz|rasthof|raststätte|rastanlage|rest ?area|autohof|odpočívka|odpočívadlo|parkoviště|tankstelle|čerpací stanice|restaurant|restaurace|motel|hotel|bistro|imbiss|p\+?r?|wc|süd|nord|ost|west|links|rechts|vlevo|vpravo|mop|miejsce|odpoczynku|obsługi|podróżnych|postojowe|stacja|paliw|benzynowa|zajazd|restauracja|auto ?port|północ|południe|wschód|zachód|i{1,3})*$`)
+	nothing = regexp.MustCompile(`(?i)^(\W|\d|lkw|truck|tir|stop|center|centrum|parking|park|parkplatz|rastplatz|rasthof|raststätte|rastanlage|raststation|rasthaus|kettenan?legeplatz|kettenablegeplatz|privatparkplatz|trucker hof|service|station|rest ?area|autohof|odpočívka|odpočívadlo|parkoviště|tankstelle|čerpací stanice|restaurant|restaurace|motel|hotel|bistro|imbiss|p\+?r?|wc|süd|nord|ost|west|links|rechts|vlevo|vpravo|mop|miejsce|odpoczynku|obsługi|podróżnych|postojowe|stacja|paliw|benzynowa|zajazd|restauracja|auto ?port|północ|południe|wschód|zachód|i{1,3})*$`)
 
 	// "MOP (III) Mszana Północ A1": how large it is and the number of the road.
 	category = regexp.MustCompile(`^MOP \(?I{1,3}\)? `)
