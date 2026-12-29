@@ -130,6 +130,9 @@ driving them until they break, and twenty trucks can be cared for by rules.
 - [ ] Number plates (new, the owner asked for them on 30 December 2026): every truck, van, trailer and service truck has its own, in the style of its country and region. One sees it in 3D and on its
   card, and other cars in "Ride along" have plates, too
 - [ ] A number plate with a text of the player's choice, for some money
+- [ ] Name sign in the window (new): small and lit, with the name of the truck or of the driver, and it glows at night
+- [ ] Pennants in the window (new): a small flag for each country where the truck has been
+- [ ] Big numbers on the clock (new): at 100,000 km and more, the truck gets a small badge, there is cake in the yard, and its diary has a line about it
 - [ ] Dirt, rust, worn tyres and damage in 3D, a click on a part shows its condition
 - [ ] Accidents: rare, never deadly, with damage and a few days off. A total loss is possible, and the player sees the risk before
 
@@ -158,6 +161,10 @@ driving them until they break, and twenty trucks can be cared for by rules.
 - [ ] Rest-stop meetings: waving to other drivers with ready-made messages (M3)
 - [ ] Driver calls with a risk, such as skipping a break for extra money (M2)
 - [ ] Drivers in 3D: they walk around the yard, drink coffee and wash their trucks (M4)
+- [ ] Clothes in the colours of the company (new): jackets for drivers and mechanics, a hat in winter
+- [ ] Life around the yard (new): the postman comes in the morning, a cat sits on the wall, and Colleague is not happy about it
+- [ ] Drivers of one company greet each other (new): they flash their lights when they meet, seen in "Ride along"
+- [ ] Lunch of the country (new): at a rest area, the driver writes what is for lunch, such as svíčková, currywurst or pierogi. The player collects the menu
 - [ ] Better dispatchers: regions, cargo, home every few days, and vans. With skill, mistakes and character (M3)
 - [ ] The player ("You") can choose a face and a name (known gap)
 - [ ] Relay (new): two trucks meet halfway at a real rest area and change their trailers, so both drivers sleep at home and the load arrives earlier. First with own trucks, with those of friends in step 9
@@ -202,6 +209,8 @@ on top of each other, and roads beside each other touch. Side roads are only fla
 - [ ] Look at every model beside a person of 1.80 m: size, proportions, colours and one style for all
 - [ ] Cars, vans and other trucks in more kinds, with wheels that turn and lights
 - [ ] Fuel stations, rest areas and loading places stand beside the road and not on it, with a way in and out
+- [ ] Real fuel prices on the big signs of the stations (new), those of the day
+- [ ] One sees the cargo (new): coal and sand in the tipper, containers in different colours, pallets, steel or potatoes at the loading place
 - [ ] Trees, fields, houses, farms and factories in more kinds, which fit the country and the season
 - [ ] People who move, and a driver who looks into the mirrors
 - [ ] The own truck leans in bends, and dirt, snow and rain show on it
@@ -230,6 +239,7 @@ on top of each other, and roads beside each other touch. Side roads are only fla
 - [ ] Industries: factories that make and need goods, so that loads follow from them (M5)
 - [ ] Special trailers for more freight: box, tanker, flatbed, low-loader, car carrier (M2)
 - [ ] Hints for the way back, so that fewer trucks drive empty (M2)
+- [ ] Stamp book (new): every new place of a customer gives a stamp on the delivery note, and the player tries to get all of them
 
 **Own lines (new, a large part of this step)**
 - [ ] The player founds a line between two cities or more, with a timetable, such as Prague to Berlin every evening at six
@@ -409,6 +419,7 @@ One or two of these come with every step, because they are small and make people
 - [ ] Weekly challenge (M3)
 - [ ] Stolen truck hunt (M3)
 - [ ] Sounds: engines, rain, the yard at night, quiet music, off by default (M4)
+- [ ] Own horn for each truck (new), when there are sounds
 - [ ] View from the driver's seat in "Ride along"
 - [ ] Own widgets on Home, such as the fuel price or the next delivery (M2)
 - [ ] A logo that the player draws, on trucks, yard and map
@@ -441,7 +452,8 @@ New ideas that nobody has decided yet. They get a step when the owner likes them
 
 *Empty at the moment.* *The first ideas got a step on 29 December 2026: museum, open day and towing truck in step 3, relay in step 4, "What if" in step 5, own lines, the
 evening round and the loading puzzle in step 6, Radio Karel and living cities in step 8, trailers on trains in step 11, opening a country together in
-step 12, and Colleague on tour in S.*
+step 12, and Colleague on tour in S. Eleven small details followed on 30 December: name sign, pennants and big numbers in step 3, clothes, life around the yard, greetings and lunch in step 4,
+fuel prices on signs and cargo that one sees in step 5, the stamp book in step 6, and the horn in S.*
 
 ## Where each idea of the plan is
 
