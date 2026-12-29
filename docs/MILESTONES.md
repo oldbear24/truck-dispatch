@@ -179,6 +179,7 @@ on top of each other, and roads beside each other touch. Side roads are only fla
 - [ ] A slip road joins with a lane of its own that gets narrower, with lines and a painted wedge, and leaves in the same way
 - [ ] Junctions with a stop line and signs, roundabouts, crossings with traffic lights in towns
 - [ ] Side roads look like roads: darker asphalt, white lines, edges with grass and posts, signs and some traffic. They follow the hills, and cross on a real bridge or below one
+- [ ] Bridges never overlap the road (the owner saw it on 29 December 2026): a bridge above has enough room below it and beside it, also where two cross close to each other or at a small angle
 - [ ] No two roads lie on each other or flicker, and nothing grows through a road
 
 *The own road*
