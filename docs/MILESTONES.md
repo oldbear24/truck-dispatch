@@ -91,6 +91,8 @@ sometimes overlap the road
 - [ ] A slip road joins with a lane of its own that gets narrower, with lines and a painted wedge, and leaves in the same way
 - [ ] Side roads look like roads: darker asphalt, white lines, edges with grass and posts, signs and some traffic. They follow the hills, and cross on a real bridge or below one
 - [ ] Bridges never overlap the road (the owner saw it on 29 December 2026): a bridge above has enough room below it and beside it, also where two cross close to each other or at a small angle
+- [ ] The road goes on before the place where the truck loads and behind the place where it unloads. Today it begins and ends right there, so a part of the street is missing, and cars of others drive over
+  nothing (the owner saw it on 29 December 2026)
 - [ ] No two roads lie on each other or flicker, and nothing grows through a road
 
 ## Step 3: Wear, repair and old trucks
