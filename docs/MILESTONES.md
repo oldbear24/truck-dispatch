@@ -171,6 +171,13 @@ driving them until they break, and twenty trucks can be cared for by rules.
 - [ ] The plan of a relay shows both trips together, what it saves, and what happens if one of the two is late
 - [ ] Wages and applicants differ by city and country (M3)
 
+**Your own talents (new, the owner chose it on 30 December 2026)**
+- [ ] The player ("You") gets experience from what the company does well: punctual trips, good plans, helping others
+- [ ] With it, one chooses talents, such as negotiator (better pay), mechanic (cheaper repairs), planner (less time lost), neighbour (more help from others). Nobody can have all of them
+- [ ] A talent can be changed later, for some time or money, so that no choice is wrong for ever
+- [ ] In the simulation, no talent is always the best one, and a company without any earns as much as today
+- [ ] Companies that exist already get experience for what they have done
+
 ## Step 5: Weather and roads
 
 **Goal:** the time of the year changes how one plans. **Done when:** a player who reads the forecast earns more in winter than one who does not.
@@ -241,6 +248,11 @@ on top of each other, and roads beside each other touch. Side roads are only fla
 - [ ] Hints for the way back, so that fewer trucks drive empty (M2)
 - [ ] Stamp book (new): every new place of a customer gives a stamp on the delivery note, and the player tries to get all of them
 
+**Friends in every city (new)**
+- [ ] Whoever serves a city often and on time gets to know people there, in three or four steps that one sees in the Notebook
+- [ ] A friend brings something small and useful: a free parking place, a hint, a small present, a special job. Never so much that one has to do it
+- [ ] It says nothing about the secret character of the city, and nobody loses a friend by being away
+
 **Own lines (new, a large part of this step)**
 - [ ] The player founds a line between two cities or more, with a timetable, such as Prague to Berlin every evening at six
 - [ ] Vehicles are given to a line, and the board shows it. A dispatcher can look after lines
@@ -252,6 +264,7 @@ on top of each other, and roads beside each other touch. Side roads are only fla
 **Small games for active players (new)**
 - [ ] Evening round with the van: about ten addresses in and around one city, and the player finds the best order. The real roads and opening times count, and every evening is different
 - [ ] Loading puzzle: pallets must stand well in the trailer. Whoever does it well saves fuel and damage, and whoever skips it gets the usual result
+- [ ] House moving with the van (new): a family moves to another flat. The player plans boxes, sofa and piano, the order, and where to park. Funny people, fair pay, about ten minutes
 
 ## Step 7: Money and business
 
@@ -267,6 +280,8 @@ on top of each other, and roads beside each other touch. Side roads are only fla
 - [ ] Limits on growth: a large company needs an office and managers (M5)
 - [ ] Headquarters, regional offices and branch managers for 20 to 100 trucks (M4, M5)
 - [ ] Ten trucks take longer than today: about 6 weeks is the goal of the plan, 2 to 3 weeks is the truth
+
+- [ ] Sponsoring (new): the company pays for a football team or a town festival. Its name is on the wall of the stadium and in "Ride along", and more small customers come from that city
 
 ## Step 8: A year in the world
 
@@ -424,6 +439,8 @@ One or two of these come with every step, because they are small and make people
 - [ ] Own widgets on Home, such as the fuel price or the next delivery (M2)
 - [ ] A logo that the player draws, on trucks, yard and map
 - [ ] Fireworks at New Year in the yard
+- [ ] Departure board (new): a large board like at a railway station with all own trucks, where they go, when they arrive and who is late. Good for a second screen, and it needs nobody to click
+- [ ] Film of the yard (new): in about 30 seconds, one sees how the yard has grown since the first day. The page draws it from the history that the server keeps, so no pictures are stored
 - [ ] Colleague on tour (new): the dog rides along with a driver, is seen in "Ride along" with his head out of the window, finds small things and brings them home, for the yard or the museum
 
 ## Done already
@@ -450,7 +467,13 @@ in PLAN.md, section 10.
 
 New ideas that nobody has decided yet. They get a step when the owner likes them.
 
-*Empty at the moment.* *The first ideas got a step on 29 December 2026: museum, open day and towing truck in step 3, relay in step 4, "What if" in step 5, own lines, the
+1. **Buying a small company:** a computer company is in trouble, and one can take it over with its trucks, drivers and yard, but also with its debts.
+2. **Messages to Discord:** the trucks write into a channel of the player when they arrive, break down or ask something.
+3. **"Ride along" as a live background** on the desktop or a second screen, without buttons.
+
+The owner saw these three on 30 December 2026 and did not choose them.
+
+*The first ideas got a step on 29 December 2026: museum, open day and towing truck in step 3, relay in step 4, "What if" in step 5, own lines, the
 evening round and the loading puzzle in step 6, Radio Karel and living cities in step 8, trailers on trains in step 11, opening a country together in
 step 12, and Colleague on tour in S. Eleven small details followed on 30 December: name sign, pennants and big numbers in step 3, clothes, life around the yard, greetings and lunch in step 4,
 fuel prices on signs and cargo that one sees in step 5, the stamp book in step 6, and the horn in S.*
