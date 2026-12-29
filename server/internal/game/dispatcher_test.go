@@ -28,14 +28,14 @@ func newOffice(t *testing.T) *world {
 
 func (w *world) hire(k int) {
 	w.t.Helper()
-	if err := w.HireDispatcher(w.t.Context(), w.ours, key(k)); err != nil {
+	if err := w.HireDispatcher(w.t.Context(), w.ours, 1, key(k)); err != nil {
 		w.t.Fatal(err)
 	}
 }
 
 func (w *world) plans(truck int64, isPlanned bool) {
 	w.t.Helper()
-	if err := w.SetPlanned(w.t.Context(), w.ours, truck, isPlanned); err != nil {
+	if err := w.SetPlanned(w.t.Context(), w.ours, truck, isPlanned, 1); err != nil {
 		w.t.Fatal(err)
 	}
 	w.events()
@@ -43,7 +43,7 @@ func (w *world) plans(truck int64, isPlanned bool) {
 
 func (w *world) rules(perKm sim.Money, emptyKm int64) {
 	w.t.Helper()
-	if err := w.SetDispatchRules(w.t.Context(), w.ours, sim.DispatchRules{MinPerKm: perKm, MaxEmptyKm: emptyKm}); err != nil {
+	if err := w.SetDispatchRules(w.t.Context(), w.ours, 1, sim.DispatchRules{MinPerKm: perKm, MaxEmptyKm: emptyKm}); err != nil {
 		w.t.Fatal(err)
 	}
 	w.events()
@@ -60,7 +60,7 @@ func (w *world) later(hours int) {
 
 func (w *world) office() DispatcherView {
 	w.t.Helper()
-	v, err := w.Dispatcher(w.t.Context(), w.ours)
+	v, err := w.Dispatcher(w.t.Context(), w.ours, 1)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -73,26 +73,26 @@ func TestHireADispatcher(t *testing.T) {
 	if v := w.office(); v.Person != nil || !v.CanHire || v.Rules != sim.UsualRules || v.Terms.Wage != sim.DispatcherWage {
 		t.Errorf("before: %+v", v)
 	}
-	if err := w.SetPlanned(t.Context(), w.ours, 1, true); !errors.Is(err, ErrNoDispatcher) {
+	if err := w.SetPlanned(t.Context(), w.ours, 1, true, 1); !errors.Is(err, ErrNoDispatcher) {
 		t.Errorf("planning without a dispatcher: %v", err)
 	}
-	if err := w.SetDispatchRules(t.Context(), w.ours, sim.UsualRules); !errors.Is(err, ErrNoDispatcher) {
+	if err := w.SetDispatchRules(t.Context(), w.ours, 1, sim.UsualRules); !errors.Is(err, ErrNoDispatcher) {
 		t.Errorf("rules without a dispatcher: %v", err)
 	}
-	if err := w.DismissDispatcher(t.Context(), w.ours, key(9)); !errors.Is(err, ErrNoDispatcher) {
+	if err := w.DismissDispatcher(t.Context(), w.ours, 1, key(9)); !errors.Is(err, ErrNoDispatcher) {
 		t.Errorf("dismissing nobody: %v", err)
 	}
 	w.earn(-sim.StartCapital + sim.DispatcherWage - 1)
 	if v := w.office(); v.CanHire || v.Why == nil {
 		t.Errorf("without money: %+v", v)
 	}
-	if err := w.HireDispatcher(t.Context(), w.ours, key(1)); !errors.Is(err, ErrTooExpensive) {
+	if err := w.HireDispatcher(t.Context(), w.ours, 1, key(1)); !errors.Is(err, ErrTooExpensive) {
 		t.Errorf("hiring without money: %v", err)
 	}
 	w.earn(1)
 	w.hire(2)
 	w.hire(2) // a repetition
-	if err := w.HireDispatcher(t.Context(), w.ours, key(3)); !errors.Is(err, ErrHasDispatcher) {
+	if err := w.HireDispatcher(t.Context(), w.ours, 1, key(3)); !errors.Is(err, ErrHasDispatcher) {
 		t.Errorf("a second one: %v", err)
 	}
 	v := w.office()
@@ -104,11 +104,11 @@ func TestHireADispatcher(t *testing.T) {
 		t.Error("nobody plans a truck before the player says so")
 	}
 	for _, r := range []sim.DispatchRules{{MinPerKm: -1}, {MinPerKm: sim.HighestMinPerKm + 1}, {MaxEmptyKm: -1}, {MaxEmptyKm: sim.HighestMaxEmptyKm + 1}} {
-		if err := w.SetDispatchRules(t.Context(), w.ours, r); !errors.As(err, new(Invalid)) {
+		if err := w.SetDispatchRules(t.Context(), w.ours, 1, r); !errors.As(err, new(Invalid)) {
 			t.Errorf("rules %+v: %v, want them refused", r, err)
 		}
 	}
-	if err := w.SetPlanned(t.Context(), w.rival, 1, true); !errors.Is(err, ErrNotFound) {
+	if err := w.SetPlanned(t.Context(), w.rival, 1, true, 1); !errors.Is(err, ErrNotFound) {
 		t.Errorf("planning the truck of somebody else: %v", err)
 	}
 	w.wantBooksInOrder()
@@ -323,7 +323,7 @@ func TestDismissTheDispatcher(t *testing.T) {
 	w.offer("hamburg", "kiel", 1_200*sim.Euro, 9*day, 9*day)
 	w.later(1)
 	w.wantNext("kiel")
-	if err := errors.Join(w.DismissDispatcher(t.Context(), w.ours, key(2)), w.DismissDispatcher(t.Context(), w.ours, key(2))); err != nil {
+	if err := errors.Join(w.DismissDispatcher(t.Context(), w.ours, 1, key(2)), w.DismissDispatcher(t.Context(), w.ours, 1, key(2))); err != nil {
 		t.Fatal(err)
 	}
 	w.wantNext("kiel") // what is booked stays
@@ -374,7 +374,7 @@ func TestPlayerAndDispatcherAtTheSameTime(t *testing.T) {
 func TestDispatcherPlansOnlyTrucks(t *testing.T) {
 	w := newVanWorld(t)
 	w.hire(1)
-	if err := w.SetPlanned(t.Context(), w.ours, 2, true); !errors.As(err, new(Invalid)) {
+	if err := w.SetPlanned(t.Context(), w.ours, 2, true, 1); !errors.As(err, new(Invalid)) {
 		t.Errorf("planning a van: %v, want it refused", err)
 	}
 	// The training trip is for the player.
@@ -441,7 +441,7 @@ func TestDispatcherEventsCountOnce(t *testing.T) {
 	}
 	// Changing the rules again and again makes no pile of events.
 	for range 5 {
-		if err := w.SetDispatchRules(t.Context(), w.ours, sim.UsualRules); err != nil {
+		if err := w.SetDispatchRules(t.Context(), w.ours, 1, sim.UsualRules); err != nil {
 			t.Fatal(err)
 		}
 	}

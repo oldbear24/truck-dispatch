@@ -28,6 +28,7 @@ import (
 
 const (
 	inTheCity = "city" // the station of the city where a trip begins
+	inTheYard = "yard" // the own one there
 	nowhere   = "none"
 
 	fillUp     = "full"
@@ -111,6 +112,8 @@ type fuelStop struct {
 	Amount  string    `json:"amount"`
 	Ml      int64     `json:"ml"`
 	TakesMs int64     `json:"takesMs"` // game time
+
+	Value sim.Money `json:"value,omitempty"` // of all of it, only from the own station, where the price is not a whole number of cents
 }
 
 // tankUse is what a trip does with the tank, as things are now. It is stored with the
@@ -282,6 +285,9 @@ type pump struct {
 func (g *Game) pumps(p plan, at time.Time) []pump {
 	prices, city := g.pricesOn(g.clock.Day(at)), g.atlas.cityOf(p.start)
 	list := []pump{{sim.Station{Price: prices.in(city)}, inTheCity, city}}
+	if own := p.base.level(sim.FuelStation); own.Tank > 0 && p.base.Tank.Ml >= 1000 {
+		list = append(list, pump{sim.Station{Price: p.base.Tank.Price(), Most: p.base.Tank.Ml}, inTheYard, city})
+	}
 	before := int64(0) // metres
 	for i, l := range p.legs {
 		for n, s := range l.Stops {
@@ -364,9 +370,9 @@ func (p plan) isPossible() bool { return p.fuel.Stop == nil || p.filled != nil }
 // amountAt is how much the driver buys at a pump.
 func (p plan) amountAt(x pump, amount string) int64 {
 	if amount == onlyNeeded {
-		return p.use().Needed(x.Before, p.vehicle.Reserve)
+		return x.Needed(p.use(), p.vehicle.Reserve)
 	}
-	return p.use().Room(x.Before)
+	return x.Room(p.use())
 }
 
 // fillingUp works out a trip with a stop at a pump. If hardly anything fits into the
@@ -375,7 +381,10 @@ func (g *Game) fillingUp(dry plan, x pump, amount string, isChosen bool) plan {
 	ml := dry.amountAt(x, amount)
 	f := fuelFacts{Tank: dry.fuel.Tank, Usual: dry.fuel.Usual, Chosen: isChosen}
 	if ml > 0 {
-		f.Stop = &fuelStop{x.at, x.city, x.Leg, x.Price, amount, ml, dry.vehicle.Refuel.Milliseconds()}
+		f.Stop = &fuelStop{At: x.at, City: x.city, Leg: x.Leg, Price: x.Price, Amount: amount, Ml: ml, TakesMs: dry.vehicle.Refuel.Milliseconds()}
+		if x.at == inTheYard {
+			_, f.Stop.Value = dry.base.Tank.Burn(ml)
+		}
 	}
 	dry.fuel = &f
 	return g.calculate(dry)
@@ -429,7 +438,7 @@ func (g *Game) wantedStops(p plan) []wanted {
 // goToPump puts the stop for fuel into the legs of a trip.
 func (g *Game) goToPump(p plan, work []sim.Leg) {
 	for _, s := range g.wantedStops(p) {
-		if s.At == inTheCity {
+		if s.At == inTheCity || s.At == inTheYard {
 			work[0].Refuel = ms(s.TakesMs)
 			continue
 		}
@@ -450,7 +459,7 @@ func (g *Game) filledAt(p plan) (*fuelStop, *sim.Fill) {
 	s := p.segments[i]
 	if s.Stop == 0 {
 		x := p.fuel.Stop
-		return x, &sim.Fill{Ml: x.Ml, Price: x.Price}
+		return x, &sim.Fill{Ml: x.Ml, Price: x.Price, Value: x.Value}
 	}
 	stop, before := p.legs[s.Leg].Stops[s.Stop-1], int64(0)
 	for _, l := range p.legs[:s.Leg] {
@@ -489,7 +498,7 @@ func (g *Game) fuelQuote(p plan) *FuelQuote {
 		q.Suggested = &list[i].at
 	}
 	for _, x := range fewer(list, func(x pump) bool {
-		return x.at == inTheCity || q.Suggested != nil && x.at == *q.Suggested || p.fuel.Stop != nil && x.at == p.fuel.Stop.At
+		return x.at == inTheCity || x.at == inTheYard || q.Suggested != nil && x.at == *q.Suggested || p.fuel.Stop != nil && x.at == p.fuel.Stop.At
 	}) {
 		there := g.fillingUp(dry, x, fillUp, true)
 		if !there.isPossible() {
@@ -499,7 +508,7 @@ func (g *Game) fuelQuote(p plan) *FuelQuote {
 			return FuelBuy{litres(ml), sim.Money(litres(ml)) * (p.fuel.Usual - x.Price)}
 		}
 		o := FuelOption{FuelPlace: fuelStop{At: x.at, City: x.city, Price: x.Price}.place(), ArrivesAt: there.arrives(g.clock).UnixMilli(),
-			Full: buys(dry.use().Room(x.Before)), Needed: buys(dry.use().Needed(x.Before, p.vehicle.Reserve))}
+			Full: buys(dry.amountAt(x, fillUp)), Needed: buys(dry.amountAt(x, onlyNeeded))}
 		if p.freight != nil {
 			o.IsLate = new(g.isLate(there))
 		}

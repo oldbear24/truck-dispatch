@@ -301,7 +301,7 @@ func (g *Game) nextPump(p plan, by time.Time) *fuelStop {
 	}
 	var next *fuelStop
 	for _, x := range g.pumps(p, by) {
-		if x.at == inTheCity {
+		if x.at == inTheCity || x.at == inTheYard {
 			continue // where the trip has begun
 		}
 		if at, ok := g.leaves(p, x.Leg, x.At); !ok || !at.After(by) {
@@ -311,7 +311,7 @@ func (g *Game) nextPump(p plan, by time.Time) *fuelStop {
 		if ml <= 0 {
 			continue
 		}
-		next = &fuelStop{x.at, "", x.Leg, x.Price, s.Amount, ml, s.TakesMs}
+		next = &fuelStop{At: x.at, Leg: x.Leg, Price: x.Price, Amount: s.Amount, Ml: ml, TakesMs: s.TakesMs}
 		if x.Leg > s.Leg || x.Leg == s.Leg && x.At > place {
 			break
 		}

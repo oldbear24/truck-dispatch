@@ -83,6 +83,7 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	mux.HandleFunc("DELETE /api/away/{until}", s.signedIn(s.putAway))
 	s.addFleet(mux)
 	s.addDispatcher(mux)
+	s.addYards(mux)
 	s.addMessages(mux)
 	s.addPush(mux, g)
 	// Also without the slash, where the redirect would show that there is a panel.
@@ -194,12 +195,13 @@ func (s *server) book(w http.ResponseWriter, r *http.Request, me account.Me) {
 		TrailerID int64  `json:"trailerId"`
 		Key       string `json:"key"`
 
-		Fuel *game.FuelChoice `json:"fuel"`
+		Fuel    *game.FuelChoice `json:"fuel"`
+		Service *bool            `json:"service"`
 	}
 	if !read(w, r, &in) || !validKey(w, in.Key) {
 		return
 	}
-	err := s.game.BookAsSeen(r.Context(), me.Company.ID, game.Order{TruckID: in.TruckID, FreightID: in.FreightID, Start: in.Start, TrailerID: in.TrailerID, Fuel: in.Fuel}, in.Key)
+	err := s.game.BookAsSeen(r.Context(), me.Company.ID, game.Order{TruckID: in.TruckID, FreightID: in.FreightID, Start: in.Start, TrailerID: in.TrailerID, Fuel: in.Fuel, Service: in.Service}, in.Key)
 	reply(w, r, struct{}{}, err)
 }
 
@@ -263,6 +265,9 @@ type liveMessage struct {
 
 	Closures int64        `json:"closures"` // changes when a stop has closed or was opened. The page asks for the list then.
 	Radio    []game.Heard `json:"radio"`    // only what the player's own company has heard, always all of it
+
+	Yards   []game.YardView `json:"yards"`   // of the player's own company, always all of them
+	YardMap int64           `json:"yardMap"` // changes with the yards of everybody. The page asks for the list then.
 }
 
 // live sends all trucks once, then each truck again whenever it changes. It
@@ -335,8 +340,16 @@ func (s *server) sendTrucks(ctx context.Context, conn *websocket.Conn, companyID
 	if err != nil {
 		return err
 	}
+	yards, err := s.game.Yards(ctx, companyID)
+	if err != nil {
+		return err
+	}
+	yardMap, err := s.game.YardNews(ctx)
+	if err != nil {
+		return err
+	}
 	return wsjson.Write(ctx, conn, liveMessage{Now: s.game.Now().UnixMilli(), Balance: balance, UnreadLetters: unread, Trucks: trucks, Gone: goneOf(ids, trucks),
-		Troubles: s.game.Trouble(), Messages: messages, Trailers: trailers, Closures: s.game.ClosureNews(), Radio: radio})
+		Troubles: s.game.Trouble(), Messages: messages, Trailers: trailers, Closures: s.game.ClosureNews(), Radio: radio, Yards: yards, YardMap: yardMap})
 }
 
 func pingWithin(ctx context.Context, conn *websocket.Conn, d time.Duration) error {
@@ -420,6 +433,27 @@ var statusOf = []struct {
 	{game.ErrTrailerAway, http.StatusConflict},
 	{game.ErrTrailerOfTruck, http.StatusConflict},
 	{game.ErrApplicant, http.StatusConflict},
+	{game.ErrPlotTaken, http.StatusConflict},
+	{game.ErrSiteThere, http.StatusConflict},
+	{game.ErrWorkersBusy, http.StatusConflict},
+	{game.ErrHighest, http.StatusConflict},
+	{game.ErrSmallYard, http.StatusConflict},
+	{game.ErrOnlySome, http.StatusConflict},
+	{game.ErrNoSite, http.StatusConflict},
+	{game.ErrNoBuilding, http.StatusConflict},
+	{game.ErrStopFirst, http.StatusConflict},
+	{game.ErrLargestYard, http.StatusConflict},
+	{game.ErrYardGrows, http.StatusConflict},
+	{game.ErrHasYard, http.StatusConflict},
+	{game.ErrNeverThere, http.StatusConflict},
+	{game.ErrYardAtHome, http.StatusConflict},
+	{game.ErrOtherPrice, http.StatusConflict},
+	{game.ErrNoStation, http.StatusConflict},
+	{game.ErrFuelComes, http.StatusConflict},
+	{game.ErrNoDesk, http.StatusConflict},
+	{game.ErrSiteTaken, http.StatusConflict},
+	{game.ErrNoLand, http.StatusConflict},
+	{game.ErrSameSite, http.StatusConflict},
 	{routing.ErrNoRoute, http.StatusUnprocessableEntity},
 	{routing.ErrUnavailable, http.StatusServiceUnavailable},
 }

@@ -319,7 +319,11 @@ func (g *Game) setOut(ctx context.Context, tx pgx.Tx, companyID, truckID, tripID
 	for _, l := range p.legs {
 		drive += ms(l.DriveMs)
 	}
-	if b, at, ok := sim.PickBreakdown(g.rng, drive); ok {
+	b, at, ok := sim.PickBreakdown(g.rng, drive)
+	if ok && p.protection > 0 && sim.Workshop.Level(p.protection).IsAvoided(g.own) {
+		ok = false // because of the last service, and nobody ever learns that
+	}
+	if ok {
 		n := 0
 		for at >= ms(p.legs[n].DriveMs) {
 			at, n = at-ms(p.legs[n].DriveMs), n+1
