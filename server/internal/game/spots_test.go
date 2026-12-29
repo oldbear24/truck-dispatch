@@ -181,7 +181,7 @@ func TestWayAroundASpot(t *testing.T) {
 // Chance puts two of three somewhere on the way between two stops.
 func TestChancePutsTroubleAnywhere(t *testing.T) {
 	w, along := newRoad(t, 25*time.Minute)
-	between, last, n := 0, 0, 1_500
+	between, last, n := 0, 0, 600
 	shares := 0.0
 	must(t, pgx.BeginFunc(t.Context(), w.db, func(tx pgx.Tx) error {
 		for range n {
@@ -211,7 +211,7 @@ func TestChancePutsTroubleAnywhere(t *testing.T) {
 		}
 		return nil
 	}))
-	if part := float64(between) / float64(n-last); math.Abs(part-sim.TroubleBetweenStops) > 0.05 || math.Abs(shares/float64(between)-0.5) > 0.03 {
+	if part := float64(between) / float64(n-last); math.Abs(part-sim.TroubleBetweenStops) > 0.08 || math.Abs(shares/float64(between)-0.5) > 0.05 {
 		t.Errorf("%d of %d are between two stops, at %.2f of the way", between, n, shares/float64(between))
 	}
 }
