@@ -76,6 +76,7 @@ function Choice({ yard, plot, catalogue, balance, speed, now, onPreview }: Props
   const details = kind && terms && (
     <div className="plot-levels">
       <Look levels={terms.map((_, i) => (i + 1) as BuildingLevel)} now={plot.level} shown={shown ?? (plot.kind ? (plot.level as BuildingLevel) : 1)} onShow={(level) => setShown(level === plot.level ? null : level)} />
+      {plot.level > 0 && <h3 className="plot-with">{current > plot.level ? 'With' : 'At'} level {current}</h3>}
       <Facts lines={factsOf(kind, current, terms[current - 1]!, catalogue.billDays)} costs={terms[current - 1]!.costs} billDays={catalogue.billDays} />
       {current > plot.level + 1 && <p className="hint">{current > catalogue.sizes[yard.size].allows[kind].level ? `Level ${current} needs a larger yard.` : `Level ${current} comes later. It begins with level ${plot.level + 1}.`}</p>}
     </div>
@@ -101,7 +102,7 @@ function Choice({ yard, plot, catalogue, balance, speed, now, onPreview }: Props
           </fieldset>
         )}
       </div>
-      {chosen && (
+      {chosen && (chosen.needsLand && plot.kind ? <footer><p className="hint">Level {chosen.level} needs a larger yard.</p></footer> : (
         <footer>
           <Failed failure={failure} />
           {chosen.why && <p className="notice is-calm">{chosen.why}</p>}
@@ -111,7 +112,7 @@ function Choice({ yard, plot, catalogue, balance, speed, now, onPreview }: Props
             {isBusy ? 'One moment…' : `${plot.kind ? `Build level ${chosen.level}` : `Build the ${buildingNames[chosen.kind].toLowerCase()}`} for ${money(chosen.terms.price)}`}
           </button>
         </footer>
-      )}
+      ))}
     </>
   );
 }

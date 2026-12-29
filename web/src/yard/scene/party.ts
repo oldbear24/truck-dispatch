@@ -7,9 +7,9 @@ import { helmets } from '../work';
 /** A building is finished: the workers wave and hop in front of it, and paper flies. */
 export const partySeconds = 7;
 
-const count = 110;
+const count = 150;
 const colours = ['#ffb81c', '#ffffff', '#e5484d', '#2f9f86', '#4a9dff'];
-const paper = new PointsMaterial({ vertexColors: true, size: 0.42 });
+const paper = new PointsMaterial({ vertexColors: true, size: 0.56 });
 
 /** Where a piece of paper is, some seconds after the start. Every piece has its own way, the same every time. */
 export function paperAt(i: number, seconds: number, high: number): [x: number, y: number, z: number] {
@@ -18,7 +18,7 @@ export function paperAt(i: number, seconds: number, high: number): [x: number, y
   const speed = 2 + ((i * 7) % 10) * 0.32;
   const out = speed * (1 - Math.exp(-1.6 * t)) * 0.9;
   const y = high + (4.5 + ((i * 3) % 7) * 0.45) * (1 - Math.exp(-2.2 * t)) - 1.9 * t + 0.25 * Math.sin(t * 5 + i);
-  return [Math.cos(turn) * out + 0.3 * Math.sin(t * 3 + i), Math.max(0.12, y), 1.5 + Math.sin(turn) * out];
+  return [Math.cos(turn) * out + 0.3 * Math.sin(t * 3 + i), Math.max(0.12, y), 4 + Math.sin(turn) * out];
 }
 
 export class Party {

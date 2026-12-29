@@ -33,6 +33,8 @@
 .yard-spot.is-taken::before { display: none; }
 .yard-spot:is(:hover, [aria-pressed='true']) { border-color: var(--amber); }
 .yard-spot[aria-pressed='true'] { background: var(--amber); }
+/* The camera looks at it, so the dot would only cover it. */
+.yard-spot.is-taken[aria-pressed='true']:not(:focus-visible) { opacity: 0; }
 @media (pointer: coarse) { .yard-spot::after { position: absolute; inset: -0.5rem; content: ''; } }
 
 /* Stands in front of the wall and counts the vehicles without a place. */

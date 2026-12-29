@@ -28,7 +28,7 @@ export function DecorPanel({ yard, look, onLook, slot, balance, onDone }: Props)
   const price = priceOf(look, yard.owned);
   const lacks = missing(price, balance);
   const body = useRef<HTMLDivElement>(null);
-  useEffect(() => body.current?.scrollTo(0, 0), [slot]);
+  useEffect(() => { void body.current?.scrollTo(0, 0); }, [slot]); // scrollTo returns a promise in newer browsers
   const change = (next: YardLook) => {
     if (isBusy) return;
     clear();

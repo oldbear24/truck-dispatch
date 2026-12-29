@@ -37,6 +37,7 @@
 .plot-look button:hover { background: var(--raised); }
 .plot-look button[aria-pressed='true'] { color: var(--ink); background: var(--headlight); }
 .plot-look button:focus-visible { outline-offset: -3px; }
+.plot-with { margin: 0.625rem 0 -0.25rem; font-size: 0.9375rem; }
 .plot-look small { font-weight: 400; }
 .plot-facts { display: grid; gap: 0.25rem; margin-top: 0.625rem; padding-left: 1.125rem; list-style: disc; }
 .plot-facts li::marker { color: var(--amber); }

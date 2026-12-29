@@ -54,7 +54,7 @@ const workFor: Record<SiteStep, string> = { 1: 'The workers dig and lay the grou
 const changes: Record<SiteStep, string> = { 1: 'The scaffold is up. The old building works on.', 2: 'The new frame grows around the old building, which works on.', 3: 'It stands. Now it gets its roof and its paint.' };
 export const siteText = (plot: Plot, now: number): string => (plot.level ? changes : workFor)[stepAt(plot.site!, now)];
 
-export interface Offer { kind: BuildingKind; level: BuildingLevel; terms: LevelTerms; /** Why it cannot be built now. */ why: string | null }
+export interface Offer { kind: BuildingKind; level: BuildingLevel; terms: LevelTerms; /** Why it cannot be built now. */ why: string | null; /** Only a larger yard helps, whatever the player has. */ needsLand: boolean }
 
 /** What can be built on a plot next. A free plot offers one of each kind, and a building its next level. */
 export function offersFor(plot: Plot, plots: readonly Plot[], size: YardSize, { sizes, buildings }: YardCatalogue, balance: number | null): Offer[] {
@@ -72,7 +72,7 @@ export function offersFor(plot: Plot, plots: readonly Plot[], size: YardSize, { 
       : !plot.kind && has >= count ? (count === 1 ? 'You have one here already.' : `Only ${count} fit into this yard.`)
       : isBusy ? 'The workers are busy with another building.'
       : missing > 0 ? `You need ${money(missing)} more.` : null;
-    return [{ kind, level, terms, why }];
+    return [{ kind, level, terms, why, needsLand: level > most }];
   });
 }
 

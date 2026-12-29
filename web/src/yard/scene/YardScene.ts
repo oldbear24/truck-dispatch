@@ -61,6 +61,9 @@ const shadows = { small: 50, medium: 66, large: 90 };
 /** Pictures per second while something drives or walks, and while only a crane turns slowly. */
 const rates = { drive: 30, build: 20 };
 
+/** Milliseconds after which a picture will not come any more. */
+const longestPicture = 10_000;
+
 /** The yard in 3D. It draws only when something has changed. */
 export class YardScene {
   private renderer: WebGLRenderer;
@@ -356,7 +359,7 @@ export class YardScene {
   private furnish({ plan, plots, season, growth, party }: Picture): boolean {
     if (party !== this.partyAt) {
       this.partyAt = party;
-      if (party !== null && this.mayMove && plots[party]) this.party.start(plan.plots[party]!, highOf(plots[party]!));
+      if (party !== null && this.mayMove && plots[party]) this.party.start(plan.plots[party]!, 0.4 * highOf(plots[party]!));
     }
     const key = JSON.stringify([plan.size, season, plots, growth]);
     if (key === this.plots?.key) return false;
@@ -444,9 +447,14 @@ export class YardScene {
     const gl = this.renderer.getContext() as WebGL2RenderingContext;
     const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!;
     gl.flush();
-    return new Promise((done) => {
+    const start = performance.now();
+    return new Promise((done, fail) => {
       const look = () => {
-        if (!gl.isContextLost() && gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED) return void setTimeout(look, 1);
+        if (!gl.isContextLost() && gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED) {
+          // A graphics card that hangs would leave the yard empty for ever, so the drawing is shown instead.
+          if (performance.now() - start > longestPicture && !document.hidden) return fail(new Error('The graphics card does not answer.'));
+          return void setTimeout(look, 1);
+        }
         gl.deleteSync(sync);
         done();
       };

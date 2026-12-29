@@ -8,7 +8,7 @@ import { lightFor, type Outside, outsideText, weatherOf } from './outside';
 import { dogName, dogText, homeText, park, type Places, samePlaces, waiting, waitingText } from './places';
 import { type Bed, beds, kinds, plans, type YardPlan, type YardSize } from './plan';
 import { type DecorSlot, decorSlots, type YardLook } from './decor/catalogue';
-import { slotsIn } from './decor/rules';
+import { lookOf, slotsIn } from './decor/rules';
 import { viewOf } from './decor/spots';
 import type { Company } from './models/decor';
 import { craneHeight, heightOf, highOf, type PlotView, plotText, type SiteStep } from './plots';
@@ -157,6 +157,7 @@ function Yard({ gameTime, trucks, trailers = none, free, isPaused = false, outsi
       return { kind, count, at: [Math.max(left + signRoom, Math.min(x, right - signRoom)), y] as const }; // never cut off at the edge
     })
     : [];
+  const taken = lookOf(look, yard, isHome);
   const dogBed = is3d ? still.bed : bed;
   const slots = isReady && is3d && onSelectSlot
     ? slotsIn(yard, isHome).flatMap((slot) => {
@@ -201,7 +202,7 @@ function Yard({ gameTime, trucks, trailers = none, free, isPaused = false, outsi
       {isReady && dogBed && isHome && !onSelectSlot && <DogMark place={is3d ? dogOutline(frame, size, beds[dogBed]) : stillDog(area, dogBed)} dog={dog} onPet={pet} />}
       {fields.map(({ i, text, near, ...place }) => <PlotMark key={i} text={text} near={near} isOpen={i === marked} onSelect={() => onSelectPlot!(i)} {...place} />)}
       {slots.map(({ slot, at: [x, y] }) => (
-        <button key={slot} type="button" className={look[slot] ? 'yard-spot is-taken' : 'yard-spot'} aria-label={decorSlots[slot].name} aria-pressed={slot === openSlot} style={{ left: x, top: y }} onClick={() => onSelectSlot!(slot)} />
+        <button key={slot} type="button" className={taken[slot] ? 'yard-spot is-taken' : 'yard-spot'} aria-label={decorSlots[slot].name} aria-pressed={slot === openSlot} style={{ left: x, top: y }} onClick={() => onSelectSlot!(slot)} />
       ))}
       {!onSelectSlot && marks.map((mark) => <VehicleMark key={mark.vehicle.id} {...mark} />)}
     </div>
