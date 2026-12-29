@@ -9,6 +9,7 @@ import (
 
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+	"github.com/oldbear24/truck-dispatch/server/internal/stops"
 )
 
 // rivalsPage is what a rival has on the map for one truck, and what comes to it.
@@ -62,6 +63,9 @@ func (p *rivalsPage) pass(d time.Duration, isQuiet bool) {
 	for i, s := range p.seen.Segments {
 		if s.Kind == "check" || s.Kind == "unload_rest" || s.Kind == "drive" && s.Detour == nil && max(s.EndsAt-s.StartsAt-(s.DriveTo-s.DriveFrom)/4, (s.DriveTo-s.DriveFrom)/4-s.EndsAt+s.StartsAt) > 3 {
 			p.t.Fatalf("stage %d is %+v", i, s)
+		}
+		if s.Kind == "refuel" && s.EndsAt-s.StartsAt != (sim.Truck.Refuel/4).Milliseconds() {
+			p.t.Fatalf("stage %d takes %d ms: %+v", i, s.EndsAt-s.StartsAt, s)
 		}
 	}
 	if n := len(kindsOf(p.seen.Segments)) - len(slices.DeleteFunc(kindsOf(p.seen.Segments), func(k string) bool { return k == "refuel" })); n > 1 {
@@ -181,7 +185,7 @@ func TestThePastOfARivalNeverChanges(t *testing.T) {
 				w.exec(`UPDATE driver SET hours = '{}', hours_at = $1`, w.clock.now().Add(-day))
 				w.send(w.ours, truck, 20) // it warns the other one
 				w.steps(20 * time.Minute)
-				o := Order{TruckID: 1, FreightID: w.need(sim.Curtain, "prague", "hamburg", float64(20+rng.IntN(9))), Fuel: &FuelChoice{along[2+rng.IntN(9)].ID, fillUp}}
+				o := Order{TruckID: 1, FreightID: w.need(sim.Curtain, "prague", "hamburg", float64(20+8*(i%2))), Fuel: &FuelChoice{along[2+rng.IntN(9)].ID, fillUp}}
 				must(t, w.Dispatch(t.Context(), w.ours, o, key(800+i)))
 				w.putCheck(along[2+rng.IntN(8)].ID, 24*time.Hour)
 				page := w.onThePageOfARival(1)
@@ -221,4 +225,43 @@ func (w *world) newDay() {
 	must(w.t, w.loadTrouble(w.t.Context()))
 	_, err := w.loadClosures(w.t.Context())
 	must(w.t, err)
+}
+
+// The rival sees a truck fill up, but it was weighed before and is not there yet. In that
+// moment, something happens that everybody may see. Filling up still takes as long as
+// always, and it does not come a second time.
+func TestSomethingHappensWhileARivalSeesItFillUp(t *testing.T) {
+	for name, happens := range map[string]func(w *world, along []stops.Stop){
+		"a breakdown":        func(w *world, _ []stops.Stop) { w.breakDownNow(124*time.Minute, "belt") }, // at once
+		"a stop that closes": func(w *world, along []stops.Stop) { w.closeStop(along[9].ID, "power_cut", 10*time.Hour) },
+		"trouble":            func(w *world, along []stops.Stop) { w.putTrouble(along[6].ID, 12*time.Hour, 40*time.Minute) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, along := newPumps(t, 25*time.Minute)
+			w.tank(300)
+			must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: w.need(sim.Curtain, "prague", "hamburg", 20), Fuel: &FuelChoice{along[4].ID, fillUp}}, keyA))
+			w.putCheck(along[2].ID, 24*time.Hour)
+			page := w.onThePageOfARival(1)
+			for w.clock.now().UnixMilli()-page.seen.DepartedAt < ((time.Hour + 129*time.Minute) / 4).Milliseconds() {
+				page.pass(15*time.Second, true)
+			}
+			if s := stageOf(page.seen.Segments, "refuel"); s == nil || s.StartsAt >= page.at || s.EndsAt <= page.at || stageOf(w.truck().Trip.Segments, "refuel").StartsAt <= page.at {
+				t.Fatalf("the rival sees %+v, want it to fill up now", page.seen.Segments)
+			}
+			happens(w, along)
+			for w.truck().Trip != nil {
+				page.pass(10*time.Second, false)
+				if page.seen == nil {
+					break
+				}
+				if s := stageOf(page.seen.Segments, "refuel"); s == nil || s.EndsAt-s.StartsAt != (sim.Truck.Refuel/4).Milliseconds() {
+					t.Fatalf("the rival sees %+v", page.seen.Segments)
+				}
+			}
+			if n := w.count(`SELECT count(*) FROM incident`); n < 1 {
+				t.Error("nothing has happened")
+			}
+			w.wantIn("hamburg")
+		})
+	}
 }

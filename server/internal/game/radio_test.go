@@ -443,7 +443,7 @@ func TestOthersSeeTheMainRoad(t *testing.T) {
 			[]SegmentView{stage("drive", 0, 130, 0, 130, false), stage("break", 130, 185, 130, 130, false), stage("drive", 185, 190, 130, 135, false), stage("unload", 190, 260, 135, 135, false)},
 		},
 	} {
-		got := track{stages: tc.have, detours: detours}.withoutSecrets(nil)
+		got := track{stages: tc.have, detours: detours}.withoutSecrets(false)
 		if !equalJSON(got.Segments, tc.want) || len(got.Detours) != 0 || got.extra() != 0 {
 			t.Errorf("%s: %+v, want %+v", name, got, tc.want)
 		}
@@ -452,7 +452,7 @@ func TestOthersSeeTheMainRoad(t *testing.T) {
 	one := 1
 	s := stage("drive", 0, 10, 0, 10, false)
 	s.Detour = &one
-	got := track{stages: []SegmentView{s}, detours: append(detours, storedDetour{DetourView{RouteID: "public", Meters: 1_000}, nil})}.withoutSecrets(nil)
+	got := track{stages: []SegmentView{s}, detours: append(detours, storedDetour{DetourView{RouteID: "public", Meters: 1_000}, nil})}.withoutSecrets(false)
 	if len(got.Detours) != 1 || got.Detours[0].RouteID != "public" || *got.Segments[0].Detour != 0 || got.extra() != 1_000 {
 		t.Errorf("others see %+v", got)
 	}

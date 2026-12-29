@@ -62,7 +62,7 @@ func (x track) seenAt(now int64) cover {
 	c := x.cover
 	switch {
 	case c == nil:
-		return x.withoutSecrets(nil)
+		return x.withoutSecrets(false)
 	case c.Until > now:
 		return *c
 	}
@@ -72,8 +72,7 @@ func (x track) seenAt(now int64) cover {
 // afterCover is what others see from the end of the cover on: until then what they saw,
 // and after that what is true.
 func (x track) afterCover() cover {
-	c := x.cover
-	var filled *SegmentView
+	c, hasFilled := x.cover, false
 	seen := cover{Until: c.Until, Detours: []DetourView{}}
 	for _, s := range c.Segments {
 		if s.StartsAt >= c.Until {
@@ -82,12 +81,15 @@ func (x track) afterCover() cover {
 		if s.EndsAt > c.Until {
 			s, _ = s.split(c.Until)
 		}
-		if s.Kind == string(sim.Refuel) {
-			filled = &s
-		}
+		hasFilled = hasFilled || s.Kind == string(sim.Refuel)
 		seen.add(s, c.Detours)
 	}
-	real := x.withoutSecrets(filled)
+	// Nobody fills up twice on a trip. If they have seen it somewhere, but the truck has
+	// not been there, or only later, the real stop is as secret as a check.
+	real := x.withoutSecrets(false)
+	if hasFilled && slices.ContainsFunc(real.Segments, func(s SegmentView) bool { return s.Kind == string(sim.Refuel) && s.StartsAt >= c.Until }) {
+		real = x.withoutSecrets(true)
+	}
 	for _, s := range real.Segments {
 		if s.EndsAt <= c.Until {
 			continue
@@ -187,13 +189,19 @@ func (x track) coverUntilItStands(now time.Time) *cover {
 }
 
 // coverUntil keeps what others have seen until now, because something happens now that
-// they may see. It is nil for a trip without secrets, whose past never changes anyway.
+// they may see. It is nil for a trip without secrets, whose past never changes anyway. If
+// they see it fill up now, that goes on to the end, because it always takes the same time.
 func (x track) coverUntil(now time.Time) *cover {
 	if !x.hasSecrets() {
 		return nil
 	}
 	c := x.seenAt(now.UnixMilli())
 	c.Until = now.UnixMilli()
+	for _, s := range c.Segments {
+		if s.Kind == string(sim.Refuel) && s.StartsAt < c.Until && s.EndsAt > c.Until {
+			c.Until = s.EndsAt
+		}
+	}
 	return &c
 }
 
@@ -265,9 +273,8 @@ func (g *Game) movesInSecret(ctx context.Context, tx pgx.Tx, p segmentEndPayload
 }
 
 // withoutSecrets hides all that is secret about the stages of a trip, and the roads that
-// it takes because of that. If others have seen it fill up somewhere, where it has never
-// been, they do not see it fill up a second time.
-func (x track) withoutSecrets(filled *SegmentView) cover {
+// it takes because of that. A stop for fuel can be a secret, too.
+func (x track) withoutSecrets(hidesFuel bool) cover {
 	c := cover{Detours: []DetourView{}}
 	index := make([]int, len(x.detours))
 	for i, d := range x.detours {
@@ -278,8 +285,8 @@ func (x track) withoutSecrets(filled *SegmentView) cover {
 	}
 	list := make([]SegmentView, 0, len(x.stages)+1)
 	for _, s := range x.stages {
-		if filled != nil && s.Kind == filled.Kind && (s.Leg != filled.Leg || s.DriveFrom != filled.DriveFrom) {
-			s.Kind = string(sim.Check) // as secret as that
+		if hidesFuel && s.Kind == string(sim.Refuel) {
+			s.Kind = string(sim.Check)
 		}
 		if s.Detour == nil || *s.Detour >= len(x.detours) {
 			list = append(list, s)
