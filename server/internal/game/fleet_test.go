@@ -18,9 +18,9 @@ func (w *world) anotherTruck(city string) (id int64) {
 func (w *world) has(company int64, model, city string) (id int64) {
 	w.t.Helper()
 	m := sim.ModelByID(model)
-	w.scan(&id, `INSERT INTO truck (company_id, number, type, model, name, city_id, place_id, driver_id, is_inherited, paid, since)
-		VALUES ($1, (SELECT max(number) + 1 FROM truck WHERE company_id = $1), $2, $3, 'Second', $4, $5, $6, false, $7, $8) RETURNING id`,
-		company, m.Type.ID, m.ID, city, w.main(city), w.driver(company, city, 100), int64(max(m.Price, 1)), w.clock.now())
+	w.scan(&id, `INSERT INTO truck (company_id, number, type, model, name, city_id, place_id, driver_id, is_inherited, paid, since, tank_ml, tank_value)
+		VALUES ($1, (SELECT max(number) + 1 FROM truck WHERE company_id = $1), $2, $3, 'Second', $4, $5, $6, false, $7, $8, $9::bigint, $9::bigint * 150 / 1000) RETURNING id`,
+		company, m.Type.ID, m.ID, city, w.main(city), w.driver(company, city, 100), int64(max(m.Price, 1)), w.clock.now(), m.Type.Tank)
 	if m.Type.ID == sim.Truck.ID {
 		w.give(func(tx pgx.Tx) error { return giveTrailer(w.t.Context(), tx, company, id, false, w.clock.now()) })
 	}

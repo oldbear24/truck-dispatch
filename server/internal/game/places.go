@@ -27,6 +27,7 @@ func (p Place) rules() sim.Place { return sim.Place{ID: p.ID, Kind: p.Kind} }
 // what it sends.
 type town struct {
 	name     string
+	country  string
 	lon, lat float64
 	sends    []string // the most common first
 	seasonal []string // what it sends in some seasons
@@ -100,13 +101,13 @@ func addPlaces(ctx context.Context, tx pgx.Tx) error {
 
 func readAtlas(ctx context.Context, q querier) (atlas, error) {
 	a := atlas{}
-	rows, err := q.Query(ctx, `SELECT c.id, c.name, c.lon, c.lat, h.sends FROM city c JOIN city_character h ON h.city_id = c.id ORDER BY c.id`)
+	rows, err := q.Query(ctx, `SELECT c.id, c.name, c.country, c.lon, c.lat, h.sends FROM city c JOIN city_character h ON h.city_id = c.id ORDER BY c.id`)
 	if err != nil {
 		return nil, err
 	}
 	var id string
 	var t town
-	if _, err := pgx.ForEachRow(rows, []any{&id, &t.name, &t.lon, &t.lat, &t.sends}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&id, &t.name, &t.country, &t.lon, &t.lat, &t.sends}, func() error {
 		t.seasonal, t.more, t.isPort = seasonal(id), moreOf(id).Sends, slices.Contains(RiverPorts, id)
 		a[id] = new(t)
 		return nil

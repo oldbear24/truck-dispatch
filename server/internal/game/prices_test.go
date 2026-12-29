@@ -65,6 +65,7 @@ func TestPromisedCostsStay(t *testing.T) {
 
 	// Whatever is planned now has the new costs.
 	w.change(changes{"fuelPerLitre": new(int64(300))})
+	w.fillTanks(300)
 	w.move("hamburg")
 	w.clock.advance(day / 4) // rested, like before the first trip
 	order := Order{TruckID: 1, FreightID: offered}

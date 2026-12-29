@@ -580,8 +580,8 @@ func TestPricesInThePanel(t *testing.T) {
 	}
 	before := quote()
 	p.david.want(200, `"fuelPerLitre","unit":"cents per litre","value":300,"default":150`, "POST", "/api/admin/prices", fields{"changes": fields{"fuelPerLitre": 300, "tollPerKm": 0}, "reason": "Fuel crisis"})
-	if after := quote(); after.Costs.Fuel != 2*before.Costs.Fuel || after.Costs.Tolls != 0 || after.Costs.Wages != before.Costs.Wages {
-		t.Errorf("costs = %+v, want them to follow the prices: before %+v", after.Costs, before.Costs)
+	if after := quote(); after.Costs.Fuel != before.Costs.Fuel || after.Fuel.Options[0].Price < 2*before.Fuel.Options[0].Price-1 || after.Costs.Tolls != 0 || after.Costs.Wages != before.Costs.Wages {
+		t.Errorf("costs = %+v, want them to follow the prices, except for what is in the tank already: before %+v", after.Costs, before.Costs)
 	}
 	p.david.want(422, "must be from 75 to 400", "POST", "/api/admin/prices", fields{"changes": fields{"fuelPerLitre": 3000}})
 	p.david.want(422, "no price with the name", "POST", "/api/admin/prices", fields{"changes": fields{"beer": 3}})

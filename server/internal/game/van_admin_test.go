@@ -20,6 +20,7 @@ func TestPricesCountForVans(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.change(changes{"fuelPerLitre": new(int64(300)), "freightPay": new(int64(200))})
+	w.fillTanks(300)
 	after, err := w.Quote(t.Context(), w.ours, order)
 	if err != nil {
 		t.Fatal(err)

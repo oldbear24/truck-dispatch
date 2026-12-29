@@ -1,6 +1,7 @@
 package game
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -89,9 +90,9 @@ func (g *Game) promise(ctx context.Context, tx pgx.Tx, companyID, truckID int64,
 	if p.takes != nil {
 		takes = &p.takes.ID
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO booking (idempotency_key, truck_id, freight_id, approach_id, route_id, state, booked_at, rates, seq, fee, by_dispatcher, trailer_id)
-		VALUES (coalesce($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) ON CONFLICT (idempotency_key) DO NOTHING`,
-		key, truckID, p.freight.id, approach, p.legs[len(p.legs)-1].RoadID, state, p.ordered, p.rates, p.after+1, int64(sim.CancelFee), p.byDispatcher, takes)
+	tag, err := tx.Exec(ctx, `INSERT INTO booking (idempotency_key, truck_id, freight_id, approach_id, route_id, state, booked_at, rates, seq, fee, by_dispatcher, trailer_id, fuel)
+		VALUES (coalesce($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT (idempotency_key) DO NOTHING`,
+		key, truckID, p.freight.id, approach, p.legs[len(p.legs)-1].RoadID, state, p.ordered, p.rates, p.after+1, int64(sim.CancelFee), p.byDispatcher, takes, cmp.Or(p.wish, &FuelChoice{}))
 	if err != nil {
 		return err
 	}
@@ -218,6 +219,16 @@ type booked struct {
 	ByDispatcher bool      `json:"byDispatcher"`
 	IsTraining   bool      `json:"isTraining"`
 	Takes        *Towed    `json:"takes"` // another trailer, or null
+
+	Fuel *FuelChoice `json:"fuel"` // null if it was booked before there were tanks
+}
+
+// wish is what the player has said about the fuel, or nil.
+func (l booked) wish() *FuelChoice {
+	if l.Fuel == nil || l.Fuel.At == "" {
+		return nil
+	}
+	return l.Fuel
 }
 
 // bookedLegs is a subquery for the roads of booking b. The way to the load is
@@ -230,7 +241,7 @@ const bookedLegs = `(SELECT json_agg(` + planLegJSON + `r.id = b.route_id) ORDER
 const bookedLoads = `(SELECT json_agg(json_build_object(
 		'id', nf.id, 'from', nf.from_city, 'to', nf.to_city, 'fromPlace', nf.from_place, 'toPlace', nf.to_place, 'cargo', nf.cargo, 'tonnes', nf.tonnes,
 		'reward', nf.reward, 'due', nf.due_at, 'handlingMs', nf.handling_ms, 'legs', ` + bookedLegs + `,
-		'booked', b.booked_at, 'rates', b.rates, 'fee', b.fee, 'byDispatcher', b.by_dispatcher, 'isTraining', nf.training_for IS NOT NULL,
+		'booked', b.booked_at, 'rates', b.rates, 'fee', b.fee, 'byDispatcher', b.by_dispatcher, 'isTraining', nf.training_for IS NOT NULL, 'fuel', b.fuel,
 		'takes', (SELECT json_build_object('id', r.id, 'number', r.number, 'kind', r.kind) FROM trailer r WHERE r.id = b.trailer_id)) ORDER BY b.seq)
 	FROM booking b JOIN freight nf ON nf.id = b.freight_id WHERE b.truck_id = k.id AND b.state = 'waiting')`
 
@@ -247,7 +258,7 @@ func (g *Game) follow(w whereabouts, loads []booked) []plan {
 	for i, l := range loads {
 		f := &freightOrder{id: l.ID, vehicle: w.vehicle.ID, handling: time.Duration(l.HandlingMs) * time.Millisecond,
 			from: l.From, to: l.To, fromPlace: l.FromPlace, toPlace: l.ToPlace, reward: l.Reward, dueAt: l.Due, tonnes: l.Tonnes, isTraining: l.IsTraining}
-		plans[i] = g.workOut(plan{from: l.From, to: l.To, start: w.place, legs: l.Legs, freight: f, rates: &l.Rates, byDispatcher: l.ByDispatcher, after: i, takes: l.Takes}, w, l.Booked)
+		plans[i] = g.workOut(plan{from: l.From, to: l.To, start: w.place, legs: l.Legs, freight: f, rates: &l.Rates, byDispatcher: l.ByDispatcher, after: i, takes: l.Takes, wish: l.wish(), isFromBefore: l.Fuel == nil}, w, l.Booked)
 		w = w.then(plans[i], g.clock)
 	}
 	return plans
@@ -256,7 +267,7 @@ func (g *Game) follow(w whereabouts, loads []booked) []plan {
 // then says where a truck is after one more trip with freight.
 func (w whereabouts) then(p plan, c sim.Clock) whereabouts {
 	w.city, w.place, w.since, w.hours = p.freight.to, p.freight.toPlace, p.arrives(c), p.hoursAfter
-	w.trailer = p.trailer
+	w.trailer, w.tank = p.trailer, p.tankAfter
 	return w
 }
 
@@ -301,13 +312,14 @@ type NextView struct {
 	ByDispatcher bool          `json:"byDispatcher"`
 	CancelFee    sim.Money     `json:"cancelFee"` // together with the loads after it, which go too
 	Behind
+	Fuel *FuelView `json:"fuel"` // null if it was booked before there were tanks
 }
 
 // nextLoads is a subquery for the next loads of truck k with driver d on trip t,
 // which only the company in $2 may see. It has the secret of the driver, so it
 // never leaves the server like this.
 const nextLoads = `(SELECT json_build_object('loads', x.loads, 'model', k.model, 'wage', d.wage, 'traits', array_remove(d.traits || d.hidden, NULL),
-		'arrival', t.arrives_at, 'hours', t.hours_after, 'trailer', ` + behindTruck + `)
+		'arrival', t.arrives_at, 'place', t.to_place, 'hours', t.hours_after, 'trailer', ` + behindTruck + `, 'tank', ` + tankAfter + `)
 	FROM (SELECT ` + bookedLoads + ` AS loads) x WHERE x.loads IS NOT NULL AND k.company_id = $2)`
 
 func (g *Game) nextViews(data []byte) ([]*NextView, error) {
@@ -320,14 +332,16 @@ func (g *Game) nextViews(data []byte) ([]*NextView, error) {
 		Wage    int             `json:"wage"`
 		Traits  []string        `json:"traits"`
 		Arrival time.Time       `json:"arrival"`
+		Place   string          `json:"place"`
 		Hours   sim.DriverHours `json:"hours"`
 		Trailer *Towed          `json:"trailer"`
+		Tank    sim.Tank        `json:"tank"`
 	}
 	if err := json.Unmarshal(data, &in); err != nil {
 		return nil, err
 	}
 	model := sim.ModelByID(in.Model)
-	w := whereabouts{vehicle: model.Type, crew: sim.Crew{Model: model, Driver: sim.Driver{Wage: in.Wage, Traits: in.Traits}}, since: in.Arrival, hours: in.Hours, trailer: in.Trailer}
+	w := whereabouts{vehicle: model.Type, crew: sim.Crew{Model: model, Driver: sim.Driver{Wage: in.Wage, Traits: in.Traits}}, place: in.Place, since: in.Arrival, hours: in.Hours, trailer: in.Trailer, tank: in.Tank}
 	views := make([]*NextView, len(in.Loads))
 	for i, p := range g.follow(w, in.Loads) {
 		l := in.Loads[i]
@@ -337,7 +351,7 @@ func (g *Game) nextViews(data []byte) ([]*NextView, error) {
 		for _, leg := range p.legs {
 			v.Legs = append(v.Legs, leg.LegView)
 		}
-		v.Segments, v.Detours, v.Behind = g.views(p), listed(p.detours), p.behind()
+		v.Segments, v.Detours, v.Behind, v.Fuel = g.views(p), listed(p.detours), p.behind(), p.tankUse().view()
 		views[i] = v
 	}
 	return views, nil

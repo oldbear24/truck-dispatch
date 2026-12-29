@@ -30,7 +30,8 @@ func (w *world) wantNext(cities ...string) {
 func TestTwoNextLoadsGoAsQuoted(t *testing.T) {
 	w := newWorld(t)
 	w.quiet()
-	w.dispatch(keyA) // to Hamburg
+	w.exec(`UPDATE truck SET tank_ml = 2000000, tank_value = 300000`) // enough for all of them, because fuel has another price on another day
+	w.dispatch(keyA)                                                  // to Hamburg
 	w.clock.advance(7 * time.Minute)
 	first := w.offer("hamburg", "kiel", 1_000*sim.Euro, 2*day, 3*day)
 	second := w.offer("kiel", "berlin", 1_100*sim.Euro, 2*day, 3*day/2) // will be late
@@ -141,7 +142,8 @@ func TestCancelNextLoads(t *testing.T) {
 func TestLoadInAnotherCity(t *testing.T) {
 	w := newWorld(t)
 	w.quiet()
-	id := w.offer("berlin", "prague", 1_500*sim.Euro, 5*day, 9*day) // back to where the truck is
+	w.exec(`UPDATE truck SET tank_ml = 2000000, tank_value = 300000`) // as above
+	id := w.offer("berlin", "prague", 1_500*sim.Euro, 5*day, 9*day)   // back to where the truck is
 	order := Order{TruckID: 1, FreightID: id}
 	if _, err := w.Quote(t.Context(), w.ours, order); !errors.Is(err, ErrFreightGone) {
 		t.Errorf("a load in a city that nobody sees: %v, want ErrFreightGone", err)

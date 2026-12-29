@@ -298,6 +298,23 @@ func asOthersSee(stages []SegmentView) []SegmentView {
 			i++
 		}
 		took := stages[i].EndsAt - s.StartsAt
+		// Filling up always takes the same time, so it may not seem to take longer. The
+		// truck has left the pump then, and the rest is as if it had not stood there.
+		if list[last].Kind == string(sim.Refuel) {
+			switch {
+			case isHelped:
+				list = append(list, SegmentView{Kind: string(sim.Break), Leg: s.Leg, StartsAt: s.StartsAt, EndsAt: stages[i].EndsAt, DriveFrom: s.DriveFrom, DriveTo: s.DriveTo, Stop: s.Stop})
+			case i+1 < len(stages):
+				stages[i+1].StartsAt -= took
+				if is(i+1, sim.Drive) && i+2 < len(stages) {
+					stages[i+1].EndsAt -= took
+					stages[i+2].StartsAt -= took
+				}
+			default:
+				list[last].EndsAt += took
+			}
+			continue
+		}
 		switch {
 		case list[last].Kind != string(sim.Drive):
 			list[last].EndsAt += took // it stands there already

@@ -51,6 +51,7 @@ type TruckView struct {
 	Own    *OwnView       `json:"own"`    // null for other companies
 
 	Trailer *sim.TrailerKind `json:"trailer"` // behind it. Null without one, and for a van.
+	Fuel    *TankView        `json:"fuel"`    // null for other companies
 }
 
 // DriverName is the driver of a vehicle, as far as its card shows it.
@@ -103,6 +104,7 @@ type TripView struct {
 
 	ByDispatcher bool `json:"byDispatcher"` // false for other companies
 	Behind
+	Fuel *FuelView `json:"fuel"` // null for other companies, and for a trip from before there were tanks
 }
 
 type SegmentView struct {
@@ -131,6 +133,7 @@ type Quote struct {
 	Penalty   sim.Money     `json:"penalty"` // for a late delivery
 	Costs     sim.TripCosts `json:"costs"`
 	Profit    sim.Money     `json:"profit"`
+	Fuel      *FuelQuote    `json:"fuel"`
 	Behind
 }
 
@@ -187,7 +190,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		SELECT k.id, k.number, k.type, k.name, k.company_id, o.name, k.city_id, k.place_id, t.id, t.from_city, t.to_city, t.departed_at, t.arrives_at,
 			f.cargo, CASE WHEN k.company_id = $2 THEN f.tonnes ELSE `+seenTonnes+` END, CASE WHEN k.company_id = $2 THEN f.reward END, CASE WHEN k.company_id = $2 THEN f.due_at END,
 			`+tripLegs+`, `+tripSegments+`, `+nextLoads+`, k.look, d.id, d.name, d.ready_at,
-			`+tripDetours+`, coalesce(t.extra_meters, 0), coalesce(t.by_dispatcher AND k.company_id = $2, false), k.is_planned, k.hands_off_until, k.plan_note, `+behindTruck+`, t.left_trailer, `+propertyColumns+`
+			`+tripDetours+`, coalesce(t.extra_meters, 0), coalesce(t.by_dispatcher AND k.company_id = $2, false), k.is_planned, k.hands_off_until, k.plan_note, `+behindTruck+`, t.left_trailer, k.tank_ml, k.tank_value, CASE WHEN k.company_id = $2 THEN t.tank END, `+propertyColumns+`
 		FROM truck k
 		JOIN company o ON o.id = k.company_id
 		LEFT JOIN trip t ON t.truck_id = k.id AND t.state = 'active'
@@ -220,10 +223,12 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		var handsOff *time.Time
 		var trailer *Towed
 		var left *int64
+		var tank sim.Tank
+		var use *tankUse
 		var p property
 		if err := p.scanLast(row, &v.ID, &v.Number, &v.Type, &v.Name, &v.CompanyID, &v.CompanyName, &v.CityID, &v.PlaceID, &tripID, &from, &to, &departed, &arrives,
 			&cargo, &tonnes, &reward, &due, &legs, &segments, &nextData, &v.Look, &driverID, &driverName, &ready,
-			&detours, &extra, &byDispatcher, &own.IsPlanned, &handsOff, &own.PlanNote, &trailer, &left); err != nil {
+			&detours, &extra, &byDispatcher, &own.IsPlanned, &handsOff, &own.PlanNote, &trailer, &left, &tank.Ml, &tank.Value, &use); err != nil {
 			return v, err
 		}
 		v.Model, v.Look = p.model.ID, v.Look.Whole()
@@ -235,7 +240,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			if handsOff != nil && handsOff.After(g.now()) {
 				own.PlanPausedUntil = new(handsOff.UnixMilli())
 			}
-			v.Own = &own
+			v.Own, v.Fuel = &own, viewOfTank(tank, p.model.Type)
 			if l := p.lease; l != nil {
 				v.Own.Lease = &LeaseNow{l.payment, l.days, l.nextAt.UnixMilli(), l.deposit, l.missed}
 			}
@@ -247,7 +252,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			return v, nil
 		}
 		v.Trip = &TripView{ID: *tripID, From: *from, To: *to, Legs: legs, Segments: viewsOf(segments), Detours: listed(detours), Meters: extra,
-			DepartedAt: departed.UnixMilli(), ArrivesAt: arrives.UnixMilli(), Cargo: cargo, Tonnes: tonnes, ByDispatcher: byDispatcher}
+			DepartedAt: departed.UnixMilli(), ArrivesAt: arrives.UnixMilli(), Cargo: cargo, Tonnes: tonnes, ByDispatcher: byDispatcher, Fuel: use.view()}
 		for _, l := range legs {
 			v.Trip.Meters += l.Meters
 		}

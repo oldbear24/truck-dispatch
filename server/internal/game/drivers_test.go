@@ -372,7 +372,7 @@ func TestHabitsAndModelsChangeTheCosts(t *testing.T) {
 	next, err := w.Quote(t.Context(), w.ours, Order{TruckID: 1, FreightID: freight, Next: true})
 	must(t, err)
 	must(t, w.Book(t.Context(), w.ours, 1, freight, keyB))
-	if got := w.truck().Next; got.Costs != next.Costs || got.Profit != next.Profit || next.Costs.Fuel != want.Fuel {
+	if got := w.truck().Next; got.Costs != next.Costs || got.Profit != next.Profit || next.Costs.Fuel < want.Fuel-1 || next.Costs.Fuel > want.Fuel { // the first trip has taken half a cent more out of the tank
 		t.Errorf("next = %+v, want %+v as in the preview", got.Costs, next.Costs)
 	}
 	before := w.cash()

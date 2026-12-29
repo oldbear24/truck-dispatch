@@ -18,9 +18,18 @@ import (
 type prices struct {
 	rates      sim.Rates
 	freightPay int64 // of new offers, in percent of what the code says
+	fuel       fuelLevels
 }
 
-var standardPrices = prices{rates: sim.StandardRates, freightPay: 100}
+// fuelLevels say what fuel costs in each country, in percent of the usual price.
+type fuelLevels struct{ germany, czechia, poland, slovakia int64 }
+
+func (l fuelLevels) byCountry() map[string]int64 {
+	return map[string]int64{"DE": l.germany, "CZ": l.czechia, "PL": l.poland, "SK": l.slovakia}
+}
+
+var standardPrices = prices{rates: sim.StandardRates, freightPay: 100,
+	fuel: fuelLevels{sim.FuelCountries["DE"], sim.FuelCountries["CZ"], sim.FuelCountries["PL"], sim.FuelCountries["SK"]}}
 
 type priceRule struct {
 	name, unit string
@@ -35,6 +44,10 @@ var priceRules = []priceRule{
 	{"wagePerHour", "cents per hour", 700, 4000, func(p *prices) *int64 { return (*int64)(&p.rates.WagePerHour) }},
 	{"upkeepPerKm", "cents per km", 0, 30, func(p *prices) *int64 { return (*int64)(&p.rates.UpkeepPerKm) }},
 	{"freightPay", "percent", 50, 200, func(p *prices) *int64 { return &p.freightPay }},
+	{"fuelGermany", "percent", 70, 140, func(p *prices) *int64 { return &p.fuel.germany }},
+	{"fuelCzechia", "percent", 70, 140, func(p *prices) *int64 { return &p.fuel.czechia }},
+	{"fuelPoland", "percent", 70, 140, func(p *prices) *int64 { return &p.fuel.poland }},
+	{"fuelSlovakia", "percent", 70, 140, func(p *prices) *int64 { return &p.fuel.slovakia }},
 }
 
 // priceList keeps the current prices at hand. They are stored in the database.

@@ -125,6 +125,10 @@ func (f Fuel) Reaches(before int64) bool { return before <= f.Tank.Ml }
 // IsEnough reports whether nobody has to fill up on this trip.
 func (f Fuel) IsEnough() bool { return f.Burns <= f.Tank.Ml }
 
+// HasReserve reports whether there is something left for the unexpected, too. Then the
+// plan does not fill up.
+func (f Fuel) HasReserve(ml int64) bool { return f.Burns+ml <= f.Tank.Ml }
+
 // Room is how much goes into the tank at a place, in ml. Less than a litre is nothing,
 // because nobody stops for that.
 func (f Fuel) Room(before int64) int64 { return atLeastALitre(f.Size - f.Tank.Ml + before) }
@@ -151,8 +155,10 @@ var Pumps = map[string]int64{"services": 106, "rest_area": 106, "parking": 100, 
 const CityStation = "city"
 
 // FuelCountries is what fuel costs in each country, in percent of the usual price. An
-// admin can change it.
-var FuelCountries = map[string]int64{"DE": 104, "CZ": 96, "PL": 92, "SK": 98}
+// admin can change it. The numbers follow from the simulation. With 104, 96, 92 and 98,
+// the plan found so many cheap stations that nobody had to think: that brought only 1%
+// more, and everybody paid less than before there were tanks.
+var FuelCountries = map[string]int64{"DE": 115, "CZ": 97, "PL": 86, "SK": 98}
 
 const (
 	luck = 300 // of a place, in hundredths of a percent. It never changes.
@@ -244,7 +250,7 @@ func (s Station) Pump(v VehicleType, legs []Leg) []Leg {
 // The function that it gets works out the trip with a stop there, and returns what it
 // costs without the fuel. That takes time, so it asks only about the best places.
 func (f Fuel) Choose(reserve int64, places []Station, try func(i int) (others Money, isLate bool)) int {
-	if f.Burns+reserve <= f.Tank.Ml {
+	if f.HasReserve(reserve) {
 		return -1
 	}
 	type option struct {

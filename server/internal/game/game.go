@@ -47,6 +47,8 @@ type Game struct {
 
 	mapLevel atomic.Int32 // of the route planner, see growths
 
+	fuelSecret []byte // see fuel.go
+
 	wake chan struct{}
 	look chan struct{} // for a way around a trouble
 
@@ -91,7 +93,7 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 		OnTruckChange: func(int64) {},
 		OnNextChange:  func(int64, int64) {},
 	}
-	if err := g.loadPrices(ctx); err != nil {
+	if err := errors.Join(g.loadPrices(ctx), g.loadFuelSecret(ctx)); err != nil {
 		return nil, fmt.Errorf("load prices: %w", err)
 	}
 	if err := g.startDays(ctx); err != nil {
@@ -134,6 +136,8 @@ type Order struct {
 	// Trailer is the kind to take along on an empty trip. Without one, the truck
 	// keeps what it has. A load decides by itself.
 	Trailer sim.TrailerKind `json:"trailer"`
+
+	Fuel *FuelChoice `json:"fuel"` // null lets the plan decide
 }
 
 // whereabouts says where a truck can start its next trip: where it stands, or
@@ -151,6 +155,7 @@ type whereabouts struct {
 	booked   int    // next loads that it has already
 	leaves   bool   // goes back to the dealer as soon as it stands still
 	trailer  *Towed // nil without one
+	tank     sim.Tank
 }
 
 // plan is a trip from one city to another. The legs follow each other without a
@@ -173,6 +178,7 @@ type plan struct {
 	costs      sim.TripCosts
 
 	byDispatcher bool // who gets something for it
+	isFromBefore bool // booked before there were tanks
 	after        int  // next loads that come before this one
 
 	takes   *Towed        // another trailer, at the start. Nil to keep the one that the truck has.
@@ -189,6 +195,14 @@ type plan struct {
 	detourOf []int // for each stage, -1 on the road of the leg
 	firstOf  []int // happening of each leg
 	extra    int64 // meters of the detours
+
+	wish *FuelChoice // of the player, nil if there is none
+	fuel *fuelFacts  // decided when the trip begins. Nil for one from before there were tanks.
+	lost error       // why the wish is not possible
+
+	burns     int64    // ml
+	used      sim.Used // only with facts about the fuel
+	tankAfter sim.Tank
 }
 
 func (p plan) meters() (sum int64) {
@@ -227,8 +241,8 @@ func locate(ctx context.Context, tx pgx.Tx, companyID, truckID int64) (whereabou
 	var w whereabouts
 	var model string
 	var city, place *string
-	err := tx.QueryRow(ctx, `SELECT model, city_id, place_id, driver_id FROM truck WHERE id = $1 AND company_id = $2 AND gone_at IS NULL FOR NO KEY UPDATE`,
-		truckID, companyID).Scan(&model, &city, &place, &w.driverID)
+	err := tx.QueryRow(ctx, `SELECT model, city_id, place_id, driver_id, tank_ml, tank_value FROM truck WHERE id = $1 AND company_id = $2 AND gone_at IS NULL FOR NO KEY UPDATE`,
+		truckID, companyID).Scan(&model, &city, &place, &w.driverID, &w.tank.Ml, &w.tank.Value)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return w, fmt.Errorf("truck: %w", ErrNotFound)
 	} else if err != nil {
@@ -256,9 +270,9 @@ func locate(ctx context.Context, tx pgx.Tx, companyID, truckID int64) (whereabou
 	}
 	w.onTrip = true
 	err = tx.QueryRow(ctx, `SELECT t.to_city, t.to_place, t.hours_after, t.arrives_at,
-			(SELECT count(*) FROM booking b WHERE b.truck_id = t.truck_id AND b.state = 'waiting')
-		FROM trip t WHERE t.truck_id = $1 AND t.state = 'active'`, truckID).
-		Scan(&w.city, &w.place, &w.hours, &w.since, &w.booked)
+			(SELECT count(*) FROM booking b WHERE b.truck_id = t.truck_id AND b.state = 'waiting'), `+tankAfter+`
+		FROM trip t JOIN truck k ON k.id = t.truck_id WHERE t.truck_id = $1 AND t.state = 'active'`, truckID).
+		Scan(&w.city, &w.place, &w.hours, &w.since, &w.booked, &w.tank)
 	return w, err
 }
 
@@ -297,8 +311,12 @@ func (g *Game) prepare(ctx context.Context, companyID int64, o Order) (plan, err
 	if o.Trailer != "" && (o.FreightID != 0 || trailerNames[o.Trailer] == "") {
 		return plan{}, Invalid("choose a trailer from the list, and only for an empty trip")
 	}
+	wish, err := o.Fuel.checked()
+	if err != nil {
+		return plan{}, err
+	}
 	var w whereabouts
-	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) (err error) {
+	err = pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) (err error) {
 		w, err = g.available(ctx, tx, companyID, o)
 		return err
 	})
@@ -308,7 +326,7 @@ func (g *Game) prepare(ctx context.Context, companyID int64, o Order) (plan, err
 	if o.Start != "" && o.Start != w.place {
 		return plan{}, ErrNewPlan
 	}
-	p := plan{vehicle: w.vehicle, from: w.city, to: o.To, start: w.place}
+	p := plan{vehicle: w.vehicle, from: w.city, to: o.To, start: w.place, wish: wish}
 	if o.FreightID != 0 {
 		f, err := g.openFreight(ctx, g.db, companyID, o.FreightID)
 		if err != nil {
@@ -371,7 +389,7 @@ func (g *Game) complete(ctx context.Context, tx pgx.Tx, companyID int64, o Order
 	if o.TrailerID != 0 && (p.trailer == nil || p.trailer.ID != o.TrailerID) {
 		return plan{}, ErrNewPlan
 	}
-	return p, nil
+	return p, p.lost
 }
 
 // workOut fills in the stages, times and costs of a trip. It starts when it is
@@ -394,7 +412,12 @@ func (g *Game) workOut(p plan, w whereabouts, ordered time.Time) plan {
 	if p.rates == nil {
 		p.rates = g.rates()
 	}
-	return g.calculate(p)
+	if p.isFromBefore {
+		p.tankAfter = w.tank
+		return g.calculate(p)
+	}
+	p.fuel = &fuelFacts{Tank: w.tank, Usual: g.rates().FuelPerLitre}
+	return g.refuel(p)
 }
 
 // Quote previews an order without changing anything.
@@ -426,6 +449,7 @@ func (g *Game) Quote(ctx context.Context, companyID int64, o Order) (Quote, erro
 		q.Legs = append(q.Legs, l.LegView)
 	}
 	q.Segments, q.Detours, q.Behind = g.views(p), listed(p.detours), p.behind()
+	q.Fuel = g.fuelQuote(p)
 	return q, nil
 }
 
@@ -572,10 +596,10 @@ func (g *Game) depart(ctx context.Context, tx pgx.Tx, truckID int64, p plan, key
 	}
 	var tripID int64
 	if err := tx.QueryRow(ctx, `INSERT INTO trip (truck_id, from_city, to_city, to_place, idempotency_key, departed_at, arrives_at, hours_after,
-			freight_id, fuel, tolls, wages, upkeep, driver_id, by_dispatcher, dispatcher, extra_meters, plan, trailer_id, left_trailer)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) RETURNING id`,
+			freight_id, fuel, tolls, wages, upkeep, driver_id, by_dispatcher, dispatcher, extra_meters, plan, trailer_id, left_trailer, tank)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21) RETURNING id`,
 		truckID, p.from, p.to, to, key, p.departs, p.arrives(g.clock), p.hoursAfter, freightID,
-		int64(p.costs.Fuel), int64(p.costs.Tolls), int64(p.costs.Wages), int64(p.costs.Upkeep), p.driverID, p.byDispatcher, int64(p.costs.Dispatcher), p.extra, factsOf(p), trailerID, leftID).Scan(&tripID); err != nil {
+		int64(p.costs.Fuel), int64(p.costs.Tolls), int64(p.costs.Wages), int64(p.costs.Upkeep), p.driverID, p.byDispatcher, int64(p.costs.Dispatcher), p.extra, factsOf(p), trailerID, leftID, p.tankUse()).Scan(&tripID); err != nil {
 		return err
 	}
 	for i, l := range p.legs {
