@@ -291,8 +291,8 @@ driving them until they break, and twenty trucks can be cared for by rules.
 - [ ] Hungary, Slovenia and Croatia, about 70 cities: Budapest, Győr, Szeged, Debrecen, Ljubljana, Koper, Zagreb and Rijeka
 - [ ] Switzerland and the north of Italy, about 79 cities: Zurich, Basel, Bern, Milan, Turin, Verona, Bologna, Venice and Trieste
 - [ ] Western Germany, about 91 cities: Cologne, Düsseldorf, Dortmund, Essen, Münster, Frankfurt, Kassel, Mainz, Saarbrücken, Mannheim, Stuttgart and Karlsruhe
-- [ ] The Netherlands, Belgium and Luxembourg, about 100 cities: Rotterdam, Amsterdam, Eindhoven, Groningen, Antwerp, Brussels, Ghent, Liège and Luxembourg
-- [ ] Denmark and the south of Sweden with ferries, about 107 cities: Copenhagen, Aarhus, Odense, Esbjerg, Malmö, Gothenburg and Helsingborg
+- [ ] Denmark and the south of Sweden with ferries, about 98 cities: Copenhagen, Aarhus, Odense, Esbjerg, Malmö, Gothenburg and Helsingborg
+- [ ] The Netherlands, Belgium and Luxembourg, about 107 cities: Rotterdam, Amsterdam, Eindhoven, Groningen, Antwerp, Brussels, Ghent, Liège and Luxembourg
 - [ ] Later, in an order that nobody has decided: the Baltic states, Romania and Bulgaria, France in two or three parts, Great Britain, Spain and Portugal, Norway and Finland
 - Ukraine, Belarus and Russia stay closed because of the war
 
@@ -305,8 +305,8 @@ The order was proposed on 29 December 2026 and can change. The cities are first 
 | Hungary, Slovenia, Croatia | 4 | Ports on the Adriatic Sea, holiday traffic, trips of several days | about 0.9 GB |
 | Switzerland, north of Italy | 5 | High passes that close in winter, a border with customs | about 1.8 GB |
 | Western Germany | 6 | Many large cities close to each other, good for own lines | about 2.3 GB |
-| Netherlands, Belgium, Luxembourg | 11 | The largest sea ports, containers, flowers that must stay cool | about 2.2 GB |
 | Denmark, south of Sweden | 8 | Ferries, large bridges, dark winters | about 1.6 GB |
+| Netherlands, Belgium, Luxembourg | 11 | The largest sea ports, containers, flowers that must stay cool | about 2.2 GB |
 
 **What must be solved on the way**
 - [ ] Learning roads: the number grows faster than the number of cities. A new world must not need hours, so the server learns first what is needed first
