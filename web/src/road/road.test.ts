@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Leg, RoutePoint, Segment, Stop, Trip, TripFuel, Truck } from '../api';
 import type { Names } from '../names';
 import { stageText, troubleOf, truckState } from '../text';
+import type { DriverMessage } from '../api';
+import { withChecks } from './avoided';
 import { breakdownName, troubleName, waitsText } from './causes';
 import { delayTexts, detourText } from './delays';
 import { marksOf } from './marks';
@@ -73,6 +75,17 @@ describe('a way that is longer than the road', () => {
   it('counts each time that the driver leaves the road', () => {
     const around = stages({ kind: 'drive', takes: 10, driveTo: 40 * minute }, { kind: 'drive', takes: 6, driveTo: 24 * minute, detour: 2 }, { kind: 'drive', takes: 5, driveFrom: 48 * minute, driveTo: 60 * minute }, ...aside.map((s) => ({ ...s, takes: (s.endsAt - s.startsAt) / minute })));
     expect(detourText({ ...way, segments: around }, 4)).toMatch(/^The driver leaves the road to drive around trouble and for a break at a rest area near Nossen\./);
+  });
+
+  it('is around the police if the player has sent the driver around it', () => {
+    const around = stages({ kind: 'drive', takes: 10, driveTo: 40 * minute }, { kind: 'drive', takes: 6, driveTo: 24 * minute, detour: 0 }, { kind: 'drive', takes: 5, driveFrom: 48 * minute, driveTo: 60 * minute });
+    const told = (kind: string, answer = 'around', truckId = 3, at = 5) => ({ kind, answer, truckId, at }) as DriverMessage;
+    const why = (...list: DriverMessage[]) => detourText({ ...way, segments: withChecks(around, { truckId: 3, departedAt: 0, arrivedAt: 100 }, list) }, 4)!.split('.')[0];
+    expect(why(told('radio'))).toBe('The driver leaves the road to go around the police check');
+    expect(stageText(withChecks(around, { truckId: 3, departedAt: 0 }, [told('radio')]), 1, legs, placeName)).toBe('Going around the police check');
+    for (const list of [[], [told('trouble')], [told('radio', 'wait')], [told('radio', 'around', 4)], [told('radio', 'around', 3, 200)], [told('radio'), told('trouble')]]) expect(why(...list)).toBe('The driver leaves the road to drive around trouble');
+    expect(withChecks(around, { truckId: 3, departedAt: 0 }, null)).toBe(around);
+    expect(withChecks(aside, { truckId: 3, departedAt: 0 }, [told('radio')])).toBe(aside); // for a break
   });
 
   it('is nothing for most trips, and for those of an old server', () => {

@@ -8,7 +8,7 @@ import { Icon } from '../Icon';
 import './fuel.css';
 import { choiceIn, type Offer, type Offers, offersFor, useFuel, useStations } from './fuel';
 import { BeforeAndAfter } from './Tank';
-import { extraText, litres, perLitre, placeText, planText, savesText, upper } from './words';
+import { extraText, isCalm, litres, perLitre, placeText, planText, savesText, upper } from './words';
 
 interface ChoiceProps {
   fuel: TripFuel;
@@ -42,11 +42,12 @@ function Choice({ fuel, offers, chosen, startsAt, isBusy, onChoose, onOpen, chil
     <section className="fuel-part" aria-label="Fuel" aria-busy={isBusy}>
       <p className="fuel-line" role="status"><Icon name="fuel" /><span>{planText(fuel, planned ?? undefined, cityName)}</span></p>
       {extraText(fuel) && <p className="fuel-line is-extra"><Icon name="warning" /><span>{extraText(fuel)}</span></p>}
-      <BeforeAndAfter fuel={fuel} />
+      {!isCalm(fuel) && <BeforeAndAfter fuel={fuel} />}
       {children}
       {hasChoice && (
         <details onToggle={(e) => onOpen?.(e.currentTarget.open)}>
           <summary>{fuel.stop ? 'Choose where to fill up' : 'Fill up on this trip'}</summary>
+          {isCalm(fuel) && <BeforeAndAfter fuel={fuel} />}
           {!offers ? <p className="hint" role="status">Looking for fuel stations…</p> : <fieldset className="fuel-places">
             <legend>Where</legend>
             <Row name={name} isChecked={now.at === 'none'} isOff={!canSkip} isSuggested={suggested === null} title="Not on this trip" detail={canSkip ? 'The tank is enough.' : 'The tank is not enough for this trip.'} onChoose={() => onChoose({ at: 'none', amount: 'full' })} />

@@ -42,6 +42,7 @@ import { Trips } from './panels/Trips';
 import { Trucks } from './panels/Trucks';
 import { People } from './people/People';
 import { forgetDevice } from './phone/push';
+import { withChecks } from './road/avoided';
 import { UpdateOffer } from './phone/UpdateOffer';
 import { useAway } from './phone/useAway';
 import { gameTime } from './progress';
@@ -82,8 +83,13 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     const isFirstEver = isPaid && isFirstDelivery(await getTrips().catch(() => []), trip.id);
     say(arrivedText({ trip, truck, report, isFirst, isFirstEver }, names));
   };
-  const { trucks, fleet, drop: dropVehicle, trailers, dropTrailer, balance, unreadLetters, troubles, radio, closures, messageCount, isOnline, now, tick } = useLive({ world, companyId: me.company.id, onArrival, onSignedOut: () => onLeave('ended') });
-  const mail = useMail({ count: messageCount, fleet, now: tick, onNew: (m) => { if (!currentAddress().isMessages) say(newMessageText(m)); } });
+  const { trucks, fleet: vehicles, drop: dropVehicle, trailers, dropTrailer, balance, unreadLetters, troubles, radio, closures, messageCount, isOnline, now, tick } = useLive({ world, companyId: me.company.id, onArrival, onSignedOut: () => onLeave('ended') });
+  const mail = useMail({ count: messageCount, fleet: vehicles, now: tick, onNew: (m) => { if (!currentAddress().isMessages) say(newMessageText(m)); } });
+  /** The own vehicles, which also know why they take another road. */
+  const fleet = useMemo(() => vehicles.map((t): Truck => {
+    const segments = t.trip && withChecks(t.trip.segments, { truckId: t.id, departedAt: t.trip.departedAt }, mail.list);
+    return segments && segments !== t.trip!.segments ? { ...t, trip: { ...t.trip!, segments } } : t;
+  }), [vehicles, mail.list]);
   const closed = useClosures(closures, tick);
   const fuel = useFuelPrices(fleet.some((t) => t.fuel), tick);
   const market = useMarket(fleet, trailers, tick);
@@ -159,7 +165,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
       onHired={onHired} onAssigned={(driver, truck) => say(assignedText(truck, driver))} onDismissed={(driver) => { leave({ panel: 'people' }); crew.reload(); say(dismissedText(driver)); }} />,
     trips: address.film !== undefined
       ? <FilmScreen key={address.film} season={address.film} world={world} company={me.company} isPhone={isPhone} />
-      : <Trips chosen={address.trip} isRecords={address.isRecords === true} isPhone={isPhone} balance={balance} speed={world.speed} />,
+      : <Trips messages={mail.list} fleet={fleet} chosen={address.trip} isRecords={address.isRecords === true} isPhone={isPhone} balance={balance} speed={world.speed} />,
     bank: <Bank balance={balance} />,
     notebook: <Notebook notebook={notebook} chosen={address.city} isFuel={address.isFuel === true} isPhone={isPhone} cities={world.cities} market={market} fleet={fleet} />,
     ...(me.admin && { admin: <Admin address={address} me={me} world={world} now={tick} /> }),

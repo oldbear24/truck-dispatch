@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { bookNext, type FuelChoice, getQuote, newKey, NoTrailer, type Order, Outdated, Refused, sendTruck, type Truck } from '../api';
+import { bookNext, type FuelChoice, getQuote, NoTrailer, type Order, Outdated, Refused, sendTruck, type Truck } from '../api';
+import { ChoiceKeys } from '../decision';
 import { whereabouts } from '../fleet';
 import { useStations } from '../fuel/fuel';
 import { useTrailers } from '../trailers/trailers';
@@ -50,8 +51,8 @@ export function useOrder({ order, truck, isNext, isSending, onSending, onDone, o
     setNotSent(null);
     setFuel(choice);
   };
-  // One key per plan: sending it twice still starts only one trip.
-  const [key] = useState(newKey);
+  // One key per choice of fuel: sending the same twice still starts only one trip. With another choice, the server must not take it for the first one.
+  const [keys] = useState(() => new ChoiceKeys());
   const [notSent, setNotSent] = useState<Error | null>(null);
   const error = notSent ?? noQuote;
   /** The load needs another trailer. It is still on the market, so nothing has to be loaded again. */
@@ -64,6 +65,7 @@ export function useOrder({ order, truck, isNext, isSending, onSending, onDone, o
     if (isSending || isChanging) return;
     onSending(true);
     setNotSent(null);
+    const key = keys.keyFor(wanted.fuel);
     try {
       if ('freight' in order && isNext) await bookNext(truck.id, order.freight.id, quote?.legs[0]?.fromPlace ?? null, key, quote?.trailer?.id, wanted.fuel);
       else await sendTruck(truck.id, wanted, key, quote?.trailer?.id);
