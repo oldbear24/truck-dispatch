@@ -6,7 +6,7 @@ import { naturalAt, placeOnMap, type Relief } from './relief';
 import { pieceLength, Road, type RoadPiece, unknown } from './road';
 import type { Stage } from './signs';
 import { Surface } from './surface';
-import { type Box, boxOf, type Land, type Line, type Points, type Town } from './tiles';
+import { type Box, boxOf, isInside, type Land, type Line, type Points, type Town } from './tiles';
 import type { Landmark } from './town';
 
 const nothing: Land = { areas: [], lines: [], towns: [] };
@@ -139,11 +139,13 @@ export class Maker {
     const [x0, z0, x1, z1] = this.boxOfTile(key);
     const wide: Box = [x0 - netMore, z0 - netMore, x1 + netMore, z1 + netMore];
     const lines = [key, ...this.besideTile(key)].flatMap((k) => (this.lands.get(k)?.lines ?? []).flatMap((line) => cutAtTile(line, this.boxOfTile(k), wide)));
+    const waters = [key, ...this.besideTile(key)].flatMap((k) => (this.lands.get(k)?.areas ?? []).filter((a) => a.ground === 'water'));
+    const isWater = (x: number, z: number) => waters.some(({ box, rings }) => x > box[0] && x < box[2] && z > box[1] && z < box[3] && isInside(rings, x, z));
     try {
-      net = createNet(lines, this.path, this.near, this.road);
+      net = createNet(lines, this.path, this.near, this.road, isWater);
     } catch (e) {
       console.warn('The other roads of a tile are left out.', e);
-      net = { ways: [], links: new Map(), metres: { all: 0, gone: 0 } };
+      net = { ways: [], links: new Map(), mouths: [], bends: [], metres: { all: 0, gone: 0 } };
     }
     this.nets.set(key, net);
     for (const old of [...this.nets.keys()].slice(0, -mostTiles)) this.nets.delete(old);
@@ -162,7 +164,7 @@ export class Maker {
         lifted = liftIn(net, this.road, (x, z) => this.surface.heightAt(x, z), from, from + pieceLength);
       } catch (e) {
         console.warn('Some bridges are left out.', e);
-        lifted = { parts: [], above: [], joined: { right: new Set(), far: new Set() } };
+        lifted = { parts: [], above: [], joined: { right: new Set(), far: new Set() }, mouths: [] };
       }
       all.set(piece, lifted);
     }
@@ -170,7 +172,7 @@ export class Maker {
   }
 
   /** Close to the edge of a tile, two nets know a road. The one of the tile that the truck is in there draws it, and the other one leaves it flat. */
-  private isDrawn({ way, at }: Raised, key: string): boolean {
+  private isDrawn({ way, at }: Pick<Raised, 'way' | 'at'>, key: string): boolean {
     return this.tileAt(Math.floor(way.sample[at]!)) === key;
   }
 
@@ -178,7 +180,7 @@ export class Maker {
   private liftedAt(piece: number): Lifted {
     const keys = this.tilesOf(piece);
     const all = keys.map((key) => ({ key, lifted: this.liftIn(key, piece) }));
-    return { parts: all.flatMap(({ key, lifted }) => (keys.length === 1 ? lifted.parts : lifted.parts.filter((p) => this.isDrawn(p, key)))), above: all.flatMap(({ lifted }) => lifted.above), joined: { right: new Set(all.flatMap(({ lifted }) => [...lifted.joined.right])), far: new Set(all.flatMap(({ lifted }) => [...lifted.joined.far])) } };
+    return { parts: all.flatMap(({ key, lifted }) => (keys.length === 1 ? lifted.parts : lifted.parts.filter((p) => this.isDrawn(p, key)))), above: all.flatMap(({ lifted }) => lifted.above), joined: { right: new Set(all.flatMap(({ lifted }) => [...lifted.joined.right])), far: new Set(all.flatMap(({ lifted }) => [...lifted.joined.far])) }, mouths: all.flatMap(({ key, lifted }) => lifted.mouths.filter(({ mouth: { way, atStart } }) => this.isDrawn({ way, at: atStart ? 0 : way.x.length - 1 }, key))) };
   }
 
   private keysIn(box: Box): string[] {

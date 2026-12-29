@@ -33,9 +33,13 @@ function normalsOf(way: Strand): Float64Array {
   return all;
 }
 
-/** A place beside a point of a road: metres to its right. */
-export function besidePoint(way: Strand, i: number, right: number): Spot {
+/** Where a road meets another one, its end gets wider, so that the corners are round. */
+const flareAt = (way: Strand, i: number) => (i === 0 ? way.flares[0] : i === way.x.length - 1 ? way.flares[1] : 0);
+
+/** A place beside a point of a road: metres to its right. What is not on the asphalt makes room for its wider end. */
+export function besidePoint(way: Strand, i: number, beside: number): Spot {
   const all = normalsOf(way);
+  const right = Math.abs(beside) >= way.width / 2 - 0.01 ? beside + Math.sign(beside) * flareAt(way, i) : beside;
   return [way.x[i]! + all[i * 2]! * right, way.z[i]! + all[i * 2 + 1]! * right];
 }
 
@@ -50,10 +54,11 @@ export const linesOf = (kind: LineKind, width: number): { edges: number[]; dashe
     default: return { edges: [], dashed: [] };
   }
 };
-/** What lies beside the asphalt, and how wide it is. */
-export const shoulder = 0.9;
+/** Metres of what lies beside the asphalt: a kerb in towns, and sand beside fields. */
+export const shoulderOf = (isTown: boolean) => (isTown ? 0.45 : 0.9);
+export const sideTone = (isTown: boolean): Tone => (isTown ? 'paved' : 'side');
 export const isPaved = (kind: LineKind) => kind !== 'track' && kind !== 'rail';
-export const toneOfWay = (kind: LineKind): Tone => (kind === 'track' ? 'track' : kind === 'rail' ? 'gravel' : 'lane');
+export const toneOfWay = (kind: LineKind): Tone => (kind === 'track' ? 'track' : kind === 'rail' ? 'gravel' : kind === 'street' ? 'lane' : 'asphalt');
 
 /** A part of a road from one point to the next, as a flat shape: from one line beside its middle to another one. */
 export function stripAt(way: Strand, i: number, left: number, right: number, from = 0, to = 1): Points {
@@ -93,10 +98,13 @@ export function addRaised(mesh: MeshBuilder, parts: readonly Raised[], own: OwnR
         mesh.quad(corner(at, out, from + 0.7), corner(at + 1, out, to + 0.7), corner(at + 1, out, to + 0.85), corner(at, out, from + 0.85), 'steel');
       }
     } else {
-      strip(-half - shoulder / 2, -half, 'side');
-      strip(half, half + shoulder / 2, 'side');
+      const isTown = way.isTown[at] === 1;
+      const wide = isPaved(kind) ? shoulderOf(isTown) : 0.45;
       for (const side of [-1, 1]) {
-        const edge = side * (half + shoulder / 2);
+        // In a junction, the asphalt goes on.
+        if (way.bare[at]! & (side < 0 ? 1 : 2)) continue;
+        strip(side < 0 ? -half - wide : half, side < 0 ? -half : half + wide, sideTone(isTown));
+        const edge = side * (half + wide);
         // A bank needs room. Towards the own road there may be none, and then it becomes a wall.
         const foot = (i: number, high: number) => {
           const wish = 0.5 + high * 1.5;
@@ -104,7 +112,7 @@ export function addRaised(mesh: MeshBuilder, parts: readonly Raised[], own: OwnR
           if (sample < 0) return wish;
           const { far, right } = own.edgesAt(Math.round(sample));
           const isTowards = isFacing(way, i, side);
-          const free = (away > 0 ? away - right : far - away) - half - shoulder / 2 - 0.5;
+          const free = (away > 0 ? away - right : far - away) - half - wide - 0.5;
           return isTowards ? Math.max(0.05, Math.min(wish, free)) : wish;
         };
         const [a, b] = [foot(at, from - low), foot(at + 1, to - end)];

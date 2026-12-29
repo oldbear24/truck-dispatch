@@ -1,7 +1,8 @@
 import { average, chance, type Path, spotAt, step } from './path';
 import { type Mesh, MeshBuilder, type Things, ThingsBuilder, type Tone } from './pieces';
 import { hasSign, rowsAt, type Sign, type Stage } from './signs';
-import { type Lifted, type OwnRoad, type Raised, room } from './net';
+import { addMouth as addOpening } from './mouths';
+import { type Lifted, type OwnRoad, placeAt, type Raised, room } from './net';
 import { addRaised } from './strips';
 import { type Box, type Country, isInside, type Land, type Line, type LineKind } from './tiles';
 import { styleAt } from './town';
@@ -105,7 +106,7 @@ export class Road implements OwnRoad {
   private readonly land: Float64Array;
   private readonly level: Float64Array;
   /** The other roads beside a piece that are not on the land. Whoever knows them sets this. */
-  liftedAt: (piece: number) => Lifted = () => ({ parts: [], above: [], joined: { right: new Set(), far: new Set() } });
+  liftedAt: (piece: number) => Lifted = () => ({ parts: [], above: [], joined: { right: new Set(), far: new Set() }, mouths: [] });
 
   /** `landsAt` gives the land around a box, which has to be loaded already. */
   constructor(private path: Path, private stages: readonly Stage[], private landsAt: (box: Box) => Land[], natural: (x: number, z: number) => number = () => 0) {
@@ -319,6 +320,10 @@ export class Road implements OwnRoad {
     return { far, right };
   }
 
+  isTown(i: number): boolean {
+    return this.at(i).isTown;
+  }
+
   isWide(i: number): boolean {
     return isWide(this.kindAt(i));
   }
@@ -383,15 +388,35 @@ export class Road implements OwnRoad {
     const kind = this.kindAt((from + to) >> 1);
     const lifted = this.liftedAt(piece);
     const { joined } = lifted;
+    // In front of a mouth there is no line, no pavement and no post.
+    const mouths = [piece - 1, piece, piece + 1].flatMap((p) => (p < 0 ? [] : p === piece ? lifted.mouths : this.liftedAt(p).mouths)).map(({ mouth }) => mouth).sort((a, b) => a.from - b.from);
+    /** The shares of a part between two samples where no road opens into this one. */
+    const closed = (isRight: boolean, start: number, end: number): [number, number][] => {
+      const parts: [number, number][] = [];
+      let at = 0;
+      for (const m of mouths) {
+        const [a, b] = [(m.from - start) / (end - start), (m.to - start) / (end - start)];
+        if (m.isRight !== isRight || b <= at || a >= 1) continue;
+        if (a > at + 0.02) parts.push([at, a]);
+        at = b;
+      }
+      if (at < 0.98) parts.push([at, 1]);
+      return parts;
+    };
+    const hasMouth = (isRight: boolean, i: number) => mouths.some((m) => m.isRight === isRight && i > m.from - 0.4 && i < m.to + 0.4);
 
     const stripsOf = (a: Section, b: Section) => {
-      const strip = (left: (s: Section) => number, right: (s: Section) => number, tone: Tone, y = 0) => mesh.quad(a.at(left(a), y), a.at(right(a), y), b.at(right(b), y), b.at(left(b), y), tone);
-      return { strip, line: (side: (s: Section) => number, wide = 0.16) => strip((s) => side(s) - wide / 2, (s) => side(s) + wide / 2, 'line', 0.03) };
+      const strip = (left: (s: Section) => number, right: (s: Section) => number, tone: Tone, y = 0, [from, to]: readonly [number, number] = [0, 1]) => {
+        const mix = (side: (s: Section) => number, t: number) => { const [p, q] = [a.at(side(a), y), b.at(side(b), y)]; return p.map((v, n) => v + (q[n]! - v) * t); };
+        mesh.quad(mix(left, from), mix(right, from), mix(right, to), mix(left, to), tone);
+      };
+      return { strip, line: (side: (s: Section) => number, wide = 0.16, parts: readonly (readonly [number, number])[] = [[0, 1]]) => { for (const part of parts) strip((s) => side(s) - wide / 2, (s) => side(s) + wide / 2, 'line', 0.03, part); } };
     };
     const hasTwoHalves = (a: Section, b: Section) => a.middle - a.far > 4 && b.middle - b.far > 4;
 
     // What goes on along the road. The bends of a motorway are wide, so two samples are one part there.
     for (let k = 1; k < sections.length; k++) {
+      const before = from + k - 1;
       const a = sections[k - 1]!;
       const next = [sections[k]!, sections[k + 1]];
       if (isWide(kind) && next[1] && next.every((s) => s!.isDeck === a.isDeck && s!.isTunnel === a.isTunnel)) k++;
@@ -429,12 +454,12 @@ export class Road implements OwnRoad {
       const isMarked = kind !== 'street';
       if (isMarked) {
         // Where another road joins, the line has gaps.
-        if (!joined.right.has(from + k) || (k >> 1) % 2) line(() => 1.86, isWide(kind) ? 0.26 : 0.14);
-        line((s) => s.left + 0.45, 0.16);
+        if (!joined.right.has(from + k) || (k >> 1) % 2) line(() => 1.86, isWide(kind) ? 0.26 : 0.14, closed(true, before, from + k));
+        line((s) => s.left + 0.45, 0.16, hasTwoHalves(a, b) ? undefined : closed(false, before, from + k));
       }
       if (hasTwoHalves(a, b)) {
         line((s) => s.middle - 0.45);
-        if (!joined.far.has(from + k) || (k >> 1) % 2) line((s) => s.far + (kind === 'motorway' ? 2.9 : 0.6), 0.24);
+        if (!joined.far.has(from + k) || (k >> 1) % 2) line((s) => s.far + (kind === 'motorway' ? 2.9 : 0.6), 0.24, closed(false, before, from + k));
       }
       if (a.left - a.middle > 2 && b.left - b.middle > 2) {
         const at = (s: Section, y: number) => s.at((s.left + s.middle) / 2, y);
@@ -464,17 +489,21 @@ export class Road implements OwnRoad {
       if (isTown && !isDeck && !b.isTunnel) {
         for (const [near, away] of [[(s: Section) => s.right, 3.2], [(s: Section) => s.far, -3.2]] as const) {
           if (joined[away > 0 ? 'right' : 'far'].has(i)) continue;
-          strip((s) => Math.min(near(s), near(s) + away), (s) => Math.max(near(s), near(s) + away), 'paved', 0.13);
-          mesh.quad(a.at(near(a)), b.at(near(b)), b.at(near(b), 0.13), a.at(near(a), 0.13), 'concrete');
+          for (const part of closed(away > 0, i - 1, i)) {
+            strip((s) => Math.min(near(s), near(s) + away), (s) => Math.max(near(s), near(s) + away), 'paved', 0.13, part);
+            const [p, q] = part.map((t) => a.at(near(a)).map((v, n) => v + (b.at(near(b))[n]! - v) * t)) as [number[], number[]];
+            const up = (v: number[]) => [v[0]!, v[1]! + 0.13, v[2]!];
+            mesh.quad(p, q, up(q), up(p), 'concrete');
+          }
         }
       }
       if (a.isTunnel !== b.isTunnel) addMouth(mesh, a.isTunnel ? a : b, a.isTunnel ? sections.slice(Math.max(0, k - 1 - mouth), k) : sections.slice(k, k + mouth + 1));
-      if (!isDeck && !b.isTunnel && !isTown && i % 6 === 0 && kind !== 'street' && !joined.right.has(i)) {
+      if (!isDeck && !b.isTunnel && !isTown && i % 6 === 0 && kind !== 'street' && !joined.right.has(i) && !hasMouth(true, i)) {
         const { dx, dz } = spotAt(path, i);
         const [x, y, z] = b.at(b.right + 0.7);
         things.add('post', x, y - 0.2, z, Math.atan2(-dz, dx), 1, 1, 1, 0);
       }
-      if (isTown && !b.isTunnel && i % 9 === 0) {
+      if (isTown && !b.isTunnel && i % 9 === 0 && !hasMouth(true, i)) {
         const { dx, dz } = spotAt(path, i);
         // Only on the right side, because the camera looks from the left.
         const [x, y, z] = b.at(b.right + 1.2);
@@ -482,6 +511,7 @@ export class Road implements OwnRoad {
       }
     }
 
+    for (const { mouth, y } of lifted.mouths) addOpening(mesh, mouth, y, this, path, placeAt, x0, z0);
     addRaised(mesh, lifted.parts.filter((p) => !this.isInWay(p)), this, x0, z0);
 
     const country = this.countryOf(piece);

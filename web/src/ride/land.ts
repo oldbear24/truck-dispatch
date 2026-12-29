@@ -2,7 +2,7 @@ import earcut from 'three/src/extras/lib/earcut.js';
 import type { Net, Raised, Strand } from './net';
 import { chance, type Frame, type Path } from './path';
 import { besideWay, MeshBuilder, type Near, type Piece, ThingsBuilder, type Tone } from './pieces';
-import { isPaved, linesOf, shoulder, stripAt, toneOfWay } from './strips';
+import { isPaved, linesOf, shoulderOf, sideTone, stripAt, toneOfWay } from './strips';
 import { type Area, type Box, isInside, type Land, type Line, type LineKind, type Points, type Town } from './tiles';
 import type { Surface } from './surface';
 import { addTown, type Landmark } from './town';
@@ -117,9 +117,20 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
   for (const kind of order) each(kind, (way, i) => {
     const half = way.width / 2;
     roads.push([way.x[i]!, way.z[i]!, way.x[i + 1]!, way.z[i + 1]!]);
-    if (isPaved(kind)) paint(stripAt(way, i, -half - shoulder, half + shoulder), 'side', streets);
+    // Nobody sees the kerbs from far away.
+    if (!isPaved(kind) || way.sample[i]! < 0) return;
+    const isTown = way.isTown[i] === 1;
+    const wide = half + shoulderOf(isTown);
+    paint(stripAt(way, i, -wide, wide), sideTone(isTown), detail);
   });
   for (const kind of order) each(kind, (way, i) => paint(stripAt(way, i, -way.width / 2, way.width / 2), toneOfWay(kind), isPaved(kind) ? streets : detail));
+  for (const { x, z, way, at } of around.net?.bends ?? []) {
+    if (x < wide[0] || z < wide[1] || x > wide[2] || z > wide[3] || isRaised.get(way)?.has(at) || isRaised.get(way)?.has(at - 1)) continue;
+    const round = (reach: number): Points => Array.from({ length: 8 }, (_, k) => [x + Math.sin((k * Math.PI) / 4) * reach, z + Math.cos((k * Math.PI) / 4) * reach]).flat();
+    const isTown = way.isTown[at] === 1;
+    if (way.sample[at]! >= 0) paint(round(way.width / 2 + shoulderOf(isTown)), sideTone(isTown), detail);
+    paint(round(way.width / 2), toneOfWay(way.kind), streets);
+  }
   // Nobody sees the lines from far away.
   for (const kind of order) if (isPaved(kind)) each(kind, (way, i) => {
     if (way.sample[i]! < 0) return;
