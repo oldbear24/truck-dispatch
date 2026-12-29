@@ -4,7 +4,7 @@ import { shorter } from './path';
 
 // What the truck does, as the ride needs it: one after the other, on one road.
 
-export type Doing = 'driving' | 'break' | 'rest' | 'trouble' | 'repair' | 'check' | 'loading' | 'unloading' | 'swap';
+export type Doing = 'driving' | 'break' | 'rest' | 'trouble' | 'repair' | 'check' | 'loading' | 'unloading' | 'swap' | 'refuel';
 
 export interface RideStage {
   kind: Doing;
@@ -49,7 +49,7 @@ export function drivenAt(stages: readonly RideStage[], now: number): number {
 }
 
 const kinds: Record<string, Doing> = {
-  drive: 'driving', break: 'break', rest: 'rest', wait: 'trouble', repair: 'repair', check: 'check', unload_rest: 'check', load: 'loading', swap: 'swap', unload: 'unloading',
+  drive: 'driving', break: 'break', rest: 'rest', wait: 'trouble', repair: 'repair', check: 'check', unload_rest: 'check', load: 'loading', swap: 'swap', unload: 'unloading', refuel: 'refuel',
 };
 
 /** Minutes in the game to repair something when the service truck is there, see trouble.go. */

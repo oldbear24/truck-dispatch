@@ -50,12 +50,12 @@ export function standOf({ cityId, placeId, trip }: Truck, row: number, isNear: b
  */
 function shiftAt(trip: Trip, now: number, isNear: boolean, resting: Map<string, number>): [x: number, y: number] {
   const { kind, stop }: Partial<Segment> = trip.segments[stageAt(trip.segments, now)] ?? {};
-  if (stop && (kind === 'break' || kind === 'rest')) {
+  if (stop && (kind === 'break' || kind === 'rest' || kind === 'refuel')) {
     const row = resting.get(stop.id) ?? 0;
     resting.set(stop.id, row + 1);
     return [row * 38, 0];
   }
-  return isNear && (kind === 'load' || kind === 'unload') ? [0, 31] : [0, 0];
+  return isNear && (kind === 'load' || kind === 'unload' || kind === 'refuel') ? [0, 31] : [0, 0];
 }
 
 /** A road is drawn again this often while its truck moves. */

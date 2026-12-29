@@ -10,6 +10,8 @@ export interface Mark {
   kind: StopKind | 'hold' | 'wait' | 'repair';
   at: LngLat;
   text: string;
+  /** Of the stop, if it stands at one. */
+  id?: string;
 }
 
 /** Where a vehicle stands on its way and why. What stands at the same stop twice has one mark, and the places of a load have their own. */
@@ -24,6 +26,14 @@ export function marksOf(plan: { legs: Leg[]; segments?: Segment[]; detours?: Det
       if (at) marks.push({ kind: s.kind === 'repair' ? 'repair' : 'wait', at, text: s.kind === 'repair' ? breakdownName(s.cause) : troubleName(s.kind === 'check' ? 'weight_check' : s.cause) });
       return;
     }
+    if (s.kind === 'refuel' && s.stop) {
+      // A break at the same place says less than the fuel.
+      const { id, lon, lat } = s.stop;
+      if (seen.has(id)) marks.splice(marks.findIndex((m) => m.id === id), 1);
+      seen.add(id);
+      marks.push({ kind: 'fuel', at: [lon, lat], text: `Fuel at ${stopText(s.stop)}`, id });
+      return;
+    }
     if (s.kind !== 'break' && s.kind !== 'rest') return;
     const spot = spotAt(segments, i, legs);
     if (spot === 'road') {
@@ -32,7 +42,7 @@ export function marksOf(plan: { legs: Leg[]; segments?: Segment[]; detours?: Det
     } else if ('stop' in spot && !seen.has(spot.stop.id)) {
       const { id, kind, lon, lat } = spot.stop;
       seen.add(id);
-      marks.push({ kind, at: [lon, lat], text: stopText(spot.stop) });
+      marks.push({ kind, at: [lon, lat], text: stopText(spot.stop), id });
     }
   });
   return marks;

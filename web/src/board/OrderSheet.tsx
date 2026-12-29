@@ -4,6 +4,7 @@ import { useNames } from '../cities';
 import { Dialog } from '../Dialog';
 import { type Fit, canTake, fitOf } from '../fleet';
 import { clock, duration, kilometres, money } from '../format';
+import { FuelPart } from '../fuel/FuelPart';
 import { goodsText, warnings } from '../freight';
 import { useOrder } from '../hooks/useOrder';
 import { approachOf } from '../legs';
@@ -64,7 +65,7 @@ function Offer({ load, truck, fit, speed, isSending, onSending, onDone, onRefuse
   const names = useNames();
   const isNext = fit.kind === 'next';
   const [order] = useState<Order>({ freight: load });
-  const { quote, error, isRefused, lacks, reload, send } = useOrder({ order, truck, isNext, isSending, onSending, onDone, onRefused });
+  const { quote, error, isRefused, lacks, reload, send, fuel, chooseFuel, isChanging, lostFuel } = useOrder({ order, truck, isNext, isSending, onSending, onDone, onRefused });
   const warned = quote && !isRefused ? warnings(quote, false) : [];
   const stops = stopsOf(quote?.segments);
   const approach = quote && approachOf(quote.legs);
@@ -88,6 +89,7 @@ function Offer({ load, truck, fit, speed, isSending, onSending, onDone, onRefuse
           </>
         )}
       </dl>
+      {quote && !isRefused && <FuelPart quote={quote} chosen={fuel} isBusy={isChanging || isSending} lost={lostFuel} onChoose={chooseFuel} />}
       {quote && <Breakdown caption="What this trip earns" reward={load.reward} penalty={quote.penalty} costs={quote.costs} profit={quote.profit} />}
       <div className="sheet-foot">
         {lacks ? <NoTrailerPart lacks={lacks} truck={truck} /> : error && <p className="notice" role="alert">{error.message}</p>}
@@ -96,9 +98,9 @@ function Offer({ load, truck, fit, speed, isSending, onSending, onDone, onRefuse
         {quote && !isRefused && <p className={quote.profit < 0 ? 'sheet-result is-bad' : 'sheet-result'}><span>{resultName(quote.profit)}</span>{money(quote.profit)}</p>}
         <div className="buttons">
           {!isRefused && (quote || !error) && (
-            <button type="button" className="action" aria-disabled={!quote || isSending} onClick={() => { if (quote) send(); }}>{isSending ? 'One moment…' : `${isNext ? 'Book for' : 'Send'} ${truck.name}${riskText(load, quote)}`}</button>
+            <button type="button" className="action" aria-disabled={!quote || isSending || isChanging} onClick={() => { if (quote) send(); }}>{isSending ? 'One moment…' : `${isNext ? 'Book for' : 'Send'} ${truck.name}${riskText(load, quote)}`}</button>
           )}
-          {!isRefused && !quote && error && <button type="button" className="action" onClick={reload}>Plan again</button>}
+          {!isRefused && (!quote || isChanging) && error && <button type="button" className="action" onClick={reload}>Plan again</button>}
           <button type="button" className={isRefused ? 'action' : 'plain'} disabled={isSending} onClick={onClose}>{isRefused ? 'Back to the board' : 'Not now'}</button>
         </div>
       </div>

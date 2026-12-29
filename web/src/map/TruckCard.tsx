@@ -3,6 +3,7 @@ import { useNames, usePlaceName } from '../cities';
 import { cityOf, placeOf } from '../fleet';
 import { clock, duration } from '../format';
 import { cargoName } from '../freight';
+import { TankFact } from '../fuel/Tank';
 import { Icon } from '../Icon';
 import { endsOf, isFetching } from '../legs';
 import { Link } from '../Link';
@@ -47,6 +48,7 @@ export function TruckCard({ truck, isMine, now, isFollowing, onFollow, onClose }
             {place !== null && <><dt>{trip ? 'To' : 'Stands at'}</dt><dd>{place}</dd></>}
             {trip && <><dt>Arrives</dt><dd>{clock(trip.arrivesAt)}{now < trip.arrivesAt && `, in ${duration(trip.arrivesAt - now)}`}</dd></>}
             {trip?.dueAt != null && <><dt>Deliver by</dt><dd><Due dueAt={trip.dueAt} arrivesAt={trip.arrivesAt} /></dd></>}
+            <TankFact truck={truck} now={now} />
             {next && <><dt>Next</dt><dd>{goalsText(truck, names)}</dd></>}
           </dl>
         </>

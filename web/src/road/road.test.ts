@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Leg, RoutePoint, Segment, Stop, Trip, Truck } from '../api';
+import type { Leg, RoutePoint, Segment, Stop, Trip, TripFuel, Truck } from '../api';
 import type { Names } from '../names';
 import { stageText, troubleOf, truckState } from '../text';
 import { breakdownName, troubleName, waitsText } from './causes';
@@ -79,6 +79,26 @@ describe('a way that is longer than the road', () => {
     expect(detourText({ legs, segments: stages({ kind: 'drive', takes: 5 }), meters: 400_000 }, 4)).toBeNull();
     expect(detourText({ legs, meters: 400_000 }, 4)).toBeNull();
     expect(delayTexts({})).toEqual([]);
+  });
+});
+
+describe('a vehicle that fills up', () => {
+  const segments = stages({ kind: 'refuel', takes: 4, stop: null }, { kind: 'load', takes: 5 }, { kind: 'drive', takes: 60, driveTo: 240 * minute }, { kind: 'refuel', takes: 4, driveFrom: 240 * minute, driveTo: 240 * minute, stop: tor }, { kind: 'break', takes: 11, driveFrom: 240 * minute, driveTo: 240 * minute, stop: tor }, { kind: 'drive', takes: 10, driveFrom: 240 * minute, driveTo: 280 * minute });
+  const trip = { from: 'prague', to: 'kiel', legs, segments, departedAt: 0, arrivesAt: 94 * minute } as unknown as Trip;
+
+  it('has a stage of its own, and is not in trouble', () => {
+    expect([0, 3].map((i) => stageText(segments, i, legs, placeName))).toEqual(['Filling up at the station in the city', 'Filling up at Rasthof Dresdner Tor']);
+    const state = (t: Partial<Trip>, now: number) => truckState({ id: 3, trip: { ...trip, ...t } } as Truck, now, names);
+    expect(state({}, minute)).toBe('Fills up at the station in the city, then to Kiel');
+    expect(state({ fuel: { stop: { city: 'prague' } } as TripFuel }, minute)).toBe('Fills up at the station in Kiel, then to Kiel'); // all cities have this name here
+    expect(state({}, 70 * minute)).toBe('Fills up at Rasthof Dresdner Tor, then to Kiel');
+    expect(troubleOf({ trip }, 70 * minute)).toBeNull();
+    expect([stopsOf(segments), delayTexts({ segments })]).toEqual([[tor], []]);
+  });
+
+  it('has one mark on the small map, also with a break at the same stop', () => {
+    expect(marksOf({ legs, segments }, new Map()).map((m) => [m.kind, m.text])).toEqual([['fuel', 'Fuel at Rasthof Dresdner Tor']]);
+    expect(marksOf({ legs, segments: [segments[4]!, segments[3]!] }, new Map()).map((m) => m.kind)).toEqual(['fuel']);
   });
 });
 

@@ -11,7 +11,7 @@ export const propNames = [
   'barrier', 'cone', 'triangle', 'mast', 'lampPost', 'parkSign', 'checkSign', 'worksSign',
   'worker', 'officer', 'mechanic', 'flagman', 'camera', 'crew', 'marcher', 'marcherSign',
   'kiosk', 'bench', 'scaleHouse', 'scale', 'ramp', 'hopper', 'gantry', 'pallets', 'heap',
-  'tree', 'boxes', 'sheep', 'cow', 'fountain', 'puddle', 'pit', 'spotlight', 'trolley', 'rope', 'container', 'grain', 'trailerClosed', 'trailerTipper', 'trailerFrame',
+  'tree', 'boxes', 'sheep', 'cow', 'fountain', 'puddle', 'pit', 'spotlight', 'trolley', 'rope', 'container', 'grain', 'trailerClosed', 'trailerTipper', 'trailerFrame', 'pump', 'canopy', 'fuelSign',
 ] as const;
 export type PropName = (typeof propNames)[number];
 
@@ -60,6 +60,7 @@ export function layoutOf(stage: RideStage, road: Road, trailer: string | null, s
     case 'repair': return breakdown(stage, road);
     case 'loading': case 'unloading': return atRamp(stage.kind, trailer);
     case 'swap': return changing(stage);
+    case 'refuel': return fuelStation();
     case 'trouble': {
       const layout = trouble(stage.cause ?? 'jam', road, seed);
       return { ...layout, movers: [...layout.movers, ...behind(road.isWide, seed)] };
@@ -90,6 +91,17 @@ function restArea(kind: 'break' | 'rest', seed: number): Layout {
       ...spots.flatMap(([ahead, side], i): Placed[] => (chance(seed, i, 101) < 0.86 ? [{ prop: lorries[Math.floor(chance(seed, i, 102) * 3)]!, ahead, side, turn: 0 }] : [])),
       { prop: 'kiosk', ahead: 1, side: 22, turn: 0 }, { prop: 'bench', ahead: -10, side: 21, turn: 90 }, { prop: 'bench', ahead: -15, side: 21.5, turn: 80 },
       { prop: 'car', ahead: 13, side: 20.5, turn: 90 }, { prop: 'lampPost', ahead: -19, side: 18.4, turn: 0 }, { prop: 'lampPost', ahead: 12, side: 18.4, turn: 0 }, { prop: 'parkSign', ahead: -98, side: 7.2, turn: 0 },
+    ],
+  };
+}
+
+/** The pump for trucks stands beside the cab, where one sees it. The roof is over the cars, because nobody would see the truck below it. */
+function fuelStation(): Layout {
+  return {
+    ...plain(), aside: parkedAt(9), pad: { width: 25, from: -40, to: 38 }, driver: 'beside',
+    props: [
+      { prop: 'pump', ahead: 5.4, side: 12.2, turn: 0 }, { prop: 'canopy', ahead: -3, side: 18.4, turn: 0 }, { prop: 'car', ahead: -4.5, side: 16.2, turn: 0 }, { prop: 'car', ahead: 1, side: 20.8, turn: 180 },
+      { prop: 'kiosk', ahead: 15, side: 21.4, turn: 0 }, { prop: 'fuelSign', ahead: -98, side: 7.2, turn: 0 }, { prop: 'lampPost', ahead: 24, side: 18.4, turn: 0 }, { prop: 'lampPost', ahead: -22, side: 18.4, turn: 0 },
     ],
   };
 }

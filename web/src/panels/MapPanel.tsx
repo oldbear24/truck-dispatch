@@ -2,20 +2,24 @@ import { type ComponentProps, type CSSProperties, memo, useContext, useEffect, u
 import type { Address } from '../address';
 import { CityWeather } from '../almanac/AlmanacCards';
 import { disasterIn } from '../almanac/almanac';
-import type { Almanac, City, Driver, Trouble, Truck } from '../api';
+import type { Almanac, City, Closure, Driver, Heard, Trouble, Truck } from '../api';
 import { Cities, Places } from '../cities';
 import { canFetchIn, rowsOf, trucksOnMap, visibleCities } from '../fleet';
 import { plural } from '../format';
+import { useFuel } from '../fuel/fuel';
+import { CityFuel } from '../fuel/Prices';
 import type { Market } from '../hooks/useMarket';
 import { useRoads } from '../hooks/useRoads';
 import { useSize } from '../hooks/useSize';
 import { useSwitch } from '../hooks/useSwitch';
 import { Icon } from '../Icon';
 import { type CityMark, CitySigns } from '../map/CitySigns';
+import { ClosedSigns } from '../map/ClosedSigns';
 import type { Look } from '../map/look';
 import { type Camera, MapView, type View } from '../map/MapView';
 import { useNear } from '../map/near';
 import { PlaceSigns } from '../map/PlaceSigns';
+import { RadioSigns } from '../map/RadioSigns';
 import type { LngLat } from '../map/style';
 import { Traffic, standOf } from '../map/Traffic';
 import { StopSigns } from '../map/StopSigns';
@@ -46,6 +50,10 @@ interface Props {
   almanac: Almanac | null;
   /** What is on the roads. */
   troubles: Trouble[];
+  /** Stops that are closed now. */
+  closed: Closure[];
+  /** What drivers have warned of. */
+  radio: Heard[];
   /** Who works for the company. Empty until it is loaded. */
   crew: Driver[];
   season: Season;
@@ -71,7 +79,7 @@ const troubleCardHeight = 260;
 const settlesIn = { road: 150, camera: 400 };
 
 /** The map with all trucks. It is kept while other panels are open, so that it opens at once and where it was, but it does nothing until then. */
-export const MapPanel = memo(function MapPanel({ isShown, address, cities, trucks, fleet, companyId, market, notes, almanac, troubles, crew, season, gameTimeAt, isPhone, speed, now, tick }: Props) {
+export const MapPanel = memo(function MapPanel({ isShown, address, cities, trucks, fleet, companyId, market, notes, almanac, troubles, closed, radio, crew, season, gameTimeAt, isPhone, speed, now, tick }: Props) {
   const [byId, places] = [useContext(Cities), useContext(Places)];
   const panel = useRef<HTMLElement>(null);
   const size = useSize(panel);
@@ -82,6 +90,8 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
   const onMap = useMemo(() => trucksOnMap(trucks, companyId, hasRivals), [trucks, companyId, hasRivals]);
   const truck = isShown ? onMap.find((t) => t.id === address.truck) : undefined;
   const isRide = address.isRide === true && truck !== undefined;
+  const hasFuel = useFuel() !== null;
+  const [hasPrices, showPrices] = useSwitch(`truck-dispatch-fuel-prices-${companyId}`);
   const [followed, setFollowed] = useState<number | null>(null);
   const toggleRivals = () => {
     if (hasRivals && truck && truck.companyId !== companyId) leave();
@@ -137,12 +147,20 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
 
   const present = troubles.filter((t) => t.endsAt > tick);
   const trouble = isShown ? present.find((t) => t.id === address.trouble) : undefined;
+  const closure = isShown ? closed.find((c) => c.id === address.closed) : undefined;
+  // Old warnings say nothing any more, and nobody tells that they are over.
+  const warnings = radio.filter((h) => h.until > tick);
+  const heard = isShown ? warnings.find((h) => h.id === address.radio) : undefined;
+  const closedIds = useMemo(() => new Set(closed.map((c) => c.stop.id)), [closed]);
+  /** What has a pin at the road and an open card. */
+  const spot = trouble ?? closure?.stop ?? heard;
+  const spotId = trouble ? `trouble-${trouble.id}` : closure ? `closed-${closure.id}` : heard && `radio-${heard.id}`;
   useEffect(() => {
-    if (!camera || !trouble) return;
-    const at: LngLat = [trouble.lon, trouble.lat];
+    if (!camera || !spot) return;
+    const at: LngLat = [spot.lon, spot.lat];
     if (isPhone) camera.goTo(at, [0, Math.max(0, troubleCardHeight - (size?.height ?? 0) / 2)]);
     else camera.reveal([at]);
-  }, [camera, trouble?.id]);
+  }, [camera, spotId]);
 
   const free = useMemo((): View => ({
     left: city && !isPhone ? besideWidth : 0, top: 0, right: size?.width ?? 0, bottom: (size?.height ?? 0) * (city && isPhone ? 1 - besideShare : 1),
@@ -161,15 +179,19 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
       style={{ '--free-left': `${free.left}px`, '--free-bottom': `${(size?.height ?? 0) - free.bottom}px` } as CSSProperties}>
       {size && (
         <MapView ref={setCamera} cities={cities} free={free} className={pointed ? 'has-lit-road' : ''} onMoved={() => setFollowed(null)}
-          tools={(
+          tools={(<>
+            {hasFuel && <button type="button" className="tool map-switch" aria-label="Fuel prices" aria-pressed={hasPrices}
+              title={`Fuel prices from near by: ${hasPrices ? 'shown' : 'hidden'}`} onClick={() => showPrices(!hasPrices)}><Icon name={hasPrices ? 'fuel' : 'noFuel'} /></button>}
             <button type="button" className="tool map-switch" aria-label="Vehicles of other companies" aria-pressed={hasRivals}
               title={`Vehicles of other companies: ${hasRivals ? 'shown' : 'hidden'}`} onClick={toggleRivals}><Icon name={hasRivals ? 'trucks' : 'noRivals'} /></button>
-          )}>
+          </>)}>
           {(map) => (
             <>
               <Signs map={map} cities={cities} marks={marks} trailers={standing} dry={dry} offers={market.usable} lit={pointed} chosen={city?.id} onSelect={(id) => go({ panel: 'map', city: id })} />
-              <StopSigns map={map} isShown={isShown} />
+              <StopSigns map={map} isShown={isShown} hasPrices={hasPrices} closed={closedIds} />
+              <ClosedSigns map={map} list={closed} selected={closure} now={tick} onSelect={(id) => (id === address.closed ? leave() : go({ panel: 'map', closed: id }))} onClose={() => leave()} />
               <TroubleSigns map={map} list={present} selected={trouble} speed={speed} now={tick} onSelect={(id) => (id === address.trouble ? leave() : go({ panel: 'map', trouble: id }))} onClose={() => leave()} />
+              <RadioSigns map={map} list={warnings} selected={heard} now={tick} onSelect={(id) => (id === address.radio ? leave() : go({ panel: 'map', radio: id }))} onClose={() => leave()} />
               <Traffic map={map} isShown={isShown && !isRide} trucks={onMap} companyId={companyId} roads={roads} lit={pointed?.routeId ?? null} selected={truck?.id ?? null}
                 isFollowing={followed !== null && followed === truck?.id} free={free} now={now} tick={tick} onSelect={select}
                 card={truck && !isRide && (
@@ -196,6 +218,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
                 <SendTruck city={city.id} fleet={fleet} />
               </section>
             )}
+            <CityFuel city={city.id} />
             <CityWeather almanac={almanac} city={city.id} />
             {notes?.has(city.id) && <Seen city={city.id} notes={notes} />}
           </div>

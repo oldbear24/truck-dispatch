@@ -3,12 +3,13 @@ import { endOf, nextLoads } from '../fleet';
 import { clock, duration, kilometres, perKm } from '../format';
 import { type Names, standsAt, tripEnds } from '../names';
 import { isWithoutDriver } from '../people/crew';
+import { stopText } from '../road/stops';
 import { loadText } from '../text';
 import { heavyText } from '../trailers/words';
 import type { Block } from './blocks';
 
 /** A trip on the board for somebody who does not see it, or whose block is too narrow for words. */
-export function blockText({ id, load, startsAt, endsAt, lateBy, byDispatcher, delays }: Block, names: Names): string {
+export function blockText({ id, load, startsAt, endsAt, lateBy, byDispatcher, delays, refuel }: Block, names: Names): string {
   const goal = tripEnds(names, load).to.name;
   return [
     id === 'now' ? `Now to ${goal}` : `Next load to ${goal}`,
@@ -16,6 +17,7 @@ export function blockText({ id, load, startsAt, endsAt, lateBy, byDispatcher, de
     lateBy > 0 && `${duration(lateBy)} late`,
     load.tooHeavy && heavyText(load.tooHeavy),
     byDispatcher && 'booked by the dispatcher',
+    refuel && `fills up at ${refuel.stop ? stopText(refuel.stop) : 'the station in the city'}`,
     ...delays.map((d) => d.charAt(0).toLowerCase() + d.slice(1, -1)),
   ].filter(Boolean).join(', ');
 }

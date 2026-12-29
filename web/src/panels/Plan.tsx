@@ -4,6 +4,7 @@ import type { Freight, Order, TrailerKind, Truck } from '../api';
 import { useCityName, useNames } from '../cities';
 import { type Fit, bestTruck, canTake, emptyFrom, fitOf } from '../fleet';
 import { clock, duration, kilometres, money, perKm } from '../format';
+import { FuelPart } from '../fuel/FuelPart';
 import { goodsText, payPerKm, warnings } from '../freight';
 import { useOrder } from '../hooks/useOrder';
 import { type Drive, driveOf, mainMeters } from '../legs';
@@ -134,7 +135,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
   const names = useNames();
   const isNext = fit.kind === 'next' || (fit.kind === 'noTrailer' && fit.isNext);
   const isFar = emptyFrom(fit) !== null;
-  const { quote, error, isRefused, lacks, reload, send } = useOrder({ order, truck, isNext, isSending, onSending, onDone, onRefused });
+  const { quote, error, isRefused, lacks, reload, send, fuel, chooseFuel, isChanging, lostFuel } = useOrder({ order, truck, isNext, isSending, onSending, onDone, onRefused });
   const warned = quote && !isRefused ? warnings(quote, !freight) : [];
   // Until the server has answered, only the road of the load is known.
   const legs: Drive[] = quote?.legs ?? (freight ? [driveOf(freight)] : []);
@@ -147,11 +148,11 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
       {quote && !isRefused && <HeavyLine quote={quote} />}
       {warned.length > 0 && <div className="notice">{warned.map((w) => <p key={w}>{w}</p>)}</div>}
       {isRefused && !lacks && <Link to={{ panel: 'freight' }} className="action">Show other freight</Link>}
-      {!isRefused && !quote && error && <button type="button" className="action" onClick={reload}>Plan again</button>}
+      {!isRefused && (!quote || isChanging) && error && <button type="button" className="action" onClick={reload}>Plan again</button>}
       {!isRefused && (quote || !error) && (
         <div className="result">
           {quote && <p className={quote.profit < 0 ? 'is-bad' : undefined}><span>{resultName(quote.profit)}</span>{money(quote.profit)}</p>}
-          <button type="button" className="action" disabled={!quote} aria-disabled={isSending} onClick={send}>
+          <button type="button" className="action" disabled={!quote} aria-disabled={isSending || isChanging} onClick={send}>
             {isNext ? `Book for ${truck.name}` : freight ? `Send ${truck.name}` : `Drive ${truck.name} empty`}{riskText(freight, quote)}
           </button>
         </div>
@@ -186,6 +187,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
           {freight && <><dt>Deliver by</dt><dd>{quote ? <Due dueAt={freight.dueAt} arrivesAt={quote.arrivesAt} /> : isAnytime(freight.dueAt, Date.now()) ? 'No hurry' : clock(freight.dueAt)}</dd></>}
         </dl>
         {!quote && !error && <p className="hint" role="status">Planning the road…</p>}
+        {quote && !isRefused && <FuelPart quote={quote} chosen={fuel} isBusy={isChanging || isSending} lost={lostFuel} onChoose={chooseFuel} />}
         {instead.length > 0 && (
           <div className="paid">
             <h3>Or get paid for the same trip</h3>

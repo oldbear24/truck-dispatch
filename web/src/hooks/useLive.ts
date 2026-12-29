@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type MessageCount, type Trailer, type Trouble, type Truck, type World, connect } from '../api';
+import { type Heard, type MessageCount, type Trailer, type Trouble, type Truck, type World, connect } from '../api';
 import { type Arrival, type Running, findArrivals } from '../arrivals';
 import { useClock } from './useClock';
 
@@ -11,9 +11,9 @@ interface Options {
   onSignedOut: () => void;
 }
 
-const none: Trouble[] = [];
+const none: never[] = [];
 /** They are in every message, but the map only draws them again after a change. */
-const isSame = (a: Trouble[] | Trailer[] | null, b: Trouble[] | Trailer[] | null) => JSON.stringify(a) === JSON.stringify(b);
+const isSame = (a: Trouble[] | Trailer[] | Heard[] | null, b: Trouble[] | Trailer[] | Heard[] | null) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Everything that the server tells by itself: the trucks, the bank balance and the time. */
 export function useLive(options: Options) {
@@ -28,6 +28,10 @@ export function useLive(options: Options) {
   const [unreadLetters, setUnreadLetters] = useState<number | null>(null);
   /** What is on the roads. It stays empty with a server that does not know it, and the messages null. */
   const [troubles, setTroubles] = useState<Trouble[]>(none);
+  /** What drivers have warned of on the radio. */
+  const [radio, setRadio] = useState<Heard[]>(none);
+  /** Changes with the stops that are closed. Null with a server that closes none. */
+  const [closures, setClosures] = useState<number | null>(null);
   /** Of the own company. Null with a server that has no trailers. */
   const [trailers, setTrailers] = useState<Trailer[] | null>(null);
   const [messageCount, setMessageCount] = useState<MessageCount | null>(null);
@@ -39,6 +43,8 @@ export function useLive(options: Options) {
     setBalance(m.balance);
     setUnreadLetters(m.unreadLetters ?? null);
     setTroubles((old) => (isSame(old, m.troubles ?? none) ? old : m.troubles ?? none));
+    setRadio((old) => (isSame(old, m.radio ?? none) ? old : m.radio ?? none));
+    setClosures(m.closures ?? null);
     setTrailers((old) => (isSame(old, m.trailers ?? null) ? old : m.trailers ?? null));
     setMessageCount(m.messages ?? null);
     setTrucks((old) => {
@@ -58,5 +64,5 @@ export function useLive(options: Options) {
   const drop = useCallback((id: number) => setTrucks((old) => old.filter((t) => t.id !== id)), []);
   /** The same for a trailer. */
   const dropTrailer = useCallback((id: number) => setTrailers((old) => old?.filter((t) => t.id !== id) ?? null), []);
-  return { trucks, fleet, drop, trailers, dropTrailer, balance, unreadLetters, troubles, messageCount, isOnline, now, tick };
+  return { trucks, fleet, drop, trailers, dropTrailer, balance, unreadLetters, troubles, radio, closures, messageCount, isOnline, now, tick };
 }

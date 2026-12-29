@@ -1,0 +1,45 @@
+import type { FuelBuy, FuelPlace, TripFuel } from '../api';
+import { clock, exactMoney, money } from '../format';
+import { stopText } from '../road/stops';
+
+const whole = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
+/** "340 l" */
+export const litres = (n: number) => `${whole.format(n)}\u00a0l`;
+/** "€1.42/l" */
+export const perLitre = (cents: number) => `${exactMoney(cents)}/l`;
+
+type CityName = (id: string) => string;
+export const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** "the station in Prague", "a fuel station near Nossen" */
+export const placeText = ({ city, stop }: Pick<FuelPlace, 'city' | 'stop'>, cityName: CityName): string =>
+  (stop ? stopText(stop) : city !== null ? `the station in ${cityName(city)}` : 'a fuel station');
+
+/** Against the usual price: "saves €37", "costs €12 more". Less than half a euro is nothing. */
+export function savesText(cents: number): string {
+  if (Math.abs(cents) < 50) return 'the usual price';
+  return cents > 0 ? `saves ${money(cents)}` : `costs ${money(-cents)} more`;
+}
+
+/** The whole plan in one line, for somebody who does not want to think about it. */
+export function planText({ stop }: Pick<TripFuel, 'stop'>, buy: Pick<FuelBuy, 'saves'> | undefined, cityName: CityName): string {
+  if (!stop) return 'No fuel stop. The tank is enough for this trip.';
+  return `Fills up at ${placeText(stop, cityName)}: ${litres(stop.litres)} for ${perLitre(stop.price)}${buy ? `, ${savesText(buy.saves)}` : ''}.`;
+}
+
+/** Where and when a trip fills up, before and after that. */
+export const refuelText = (stop: NonNullable<TripFuel['stop']>, at: { startsAt: number; endsAt: number } | undefined, now: number, cityName: CityName): string =>
+  `${at && now >= at.endsAt ? 'Filled up' : at && now >= at.startsAt ? 'Fills up now' : 'Fills up'} at ${placeText(stop, cityName)}${at && now < at.startsAt ? `, ${clock(at.startsAt)}` : ''}: ${litres(stop.litres)} for ${perLitre(stop.price)}.`;
+
+/** Since yesterday, with a sign that does not need a colour. */
+export function changeText(cents: number): { sign: string; short: string; long: string } {
+  if (cents === 0) return { sign: '=', short: 'same', long: 'the same as yesterday' };
+  const n = Math.abs(cents);
+  return { sign: cents > 0 ? '▲' : '▼', short: `${n} ct`, long: `${n} ${n === 1 ? 'cent' : 'cents'} ${cents > 0 ? 'more' : 'less'} than yesterday` };
+}
+
+/** Against the usual price, for one place. */
+export function levelText(price: number, usual: number): string {
+  const percent = Math.round((price / usual - 1) * 100);
+  return percent === 0 ? 'about the usual price' : `${Math.abs(percent)} % ${percent < 0 ? 'below' : 'above'} the usual price`;
+}

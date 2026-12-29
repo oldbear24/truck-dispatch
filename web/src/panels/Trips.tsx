@@ -4,6 +4,7 @@ import { useNames } from '../cities';
 import { FilmLinks } from '../film/FilmLinks';
 import { duration, exactMoney, kilometres, past, roundChange } from '../format';
 import { whyLoss } from '../freight';
+import { ReportFuel } from '../fuel/ReportFuel';
 import { useLoaded } from '../hooks/useLoaded';
 import { mainMeters } from '../legs';
 import { Link } from '../Link';
@@ -115,6 +116,7 @@ function Result({ trip: t, speed }: { trip: TripReport; speed: number }) {
             ? <><dt>Late by</dt><dd className="is-bad">{duration(t.lateBy / speed)}, in the game {duration(t.lateBy)}</dd></>
             : <><dt>Delivery</dt><dd>On time</dd></>)}
         </dl>
+        {t.fuel && <ReportFuel fuel={t.fuel} />}
         <Tachograph segments={t.segments} legs={t.legs} speed={speed} />
       </div>
     </div>

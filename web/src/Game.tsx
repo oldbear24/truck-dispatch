@@ -10,6 +10,9 @@ import { Bar } from './Bar';
 import { Board } from './board/Board';
 import { Nearby, useNames } from './cities';
 import { FilmScreen } from './film/FilmScreen';
+import { Fuel } from './fuel/fuel';
+import { useClosures } from './fuel/useClosures';
+import { useFuelPrices } from './fuel/useFuelPrices';
 import { GameClock } from './GameClock';
 import { BrokenPanel, Guard } from './Guard';
 import { arrivedText, assignedText, cancelledText, dismissedText, dispatcherText, dressedText, goneText, goneTrailerText, hiredText, isFirstDelivery, newTrailerText, newVehicleText, orderedText } from './happenings';
@@ -79,8 +82,10 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     const isFirstEver = isPaid && isFirstDelivery(await getTrips().catch(() => []), trip.id);
     say(arrivedText({ trip, truck, report, isFirst, isFirstEver }, names));
   };
-  const { trucks, fleet, drop: dropVehicle, trailers, dropTrailer, balance, unreadLetters, troubles, messageCount, isOnline, now, tick } = useLive({ world, companyId: me.company.id, onArrival, onSignedOut: () => onLeave('ended') });
+  const { trucks, fleet, drop: dropVehicle, trailers, dropTrailer, balance, unreadLetters, troubles, radio, closures, messageCount, isOnline, now, tick } = useLive({ world, companyId: me.company.id, onArrival, onSignedOut: () => onLeave('ended') });
   const mail = useMail({ count: messageCount, fleet, now: tick, onNew: (m) => { if (!currentAddress().isMessages) say(newMessageText(m)); } });
+  const closed = useClosures(closures, tick);
+  const fuel = useFuelPrices(fleet.some((t) => t.fuel), tick);
   const market = useMarket(fleet, trailers, tick);
   const notebook = useNotebook(fleet);
   const crew = usePeople(fleet);
@@ -156,7 +161,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
       ? <FilmScreen key={address.film} season={address.film} world={world} company={me.company} isPhone={isPhone} />
       : <Trips chosen={address.trip} isRecords={address.isRecords === true} isPhone={isPhone} balance={balance} speed={world.speed} />,
     bank: <Bank balance={balance} />,
-    notebook: <Notebook notebook={notebook} chosen={address.city} isPhone={isPhone} cities={world.cities} market={market} fleet={fleet} />,
+    notebook: <Notebook notebook={notebook} chosen={address.city} isFuel={address.isFuel === true} isPhone={isPhone} cities={world.cities} market={market} fleet={fleet} />,
     ...(me.admin && { admin: <Admin address={address} me={me} world={world} now={tick} /> }),
   };
 
@@ -164,7 +169,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const guarded = (id: PanelId, content: ReactNode) => <Guard key={id} at={id === panel ? formatAddress(address) : null} instead={<BrokenPanel id={id} name={panelName[id]} />}>{content}</Guard>;
 
   return (
-    <Nearby value={mail.near}><Trailers value={trailers}>
+    <Nearby value={mail.near}><Trailers value={trailers}><Fuel value={fuel}>
       <div className="layout">
         <Bar panels={all} current={panel} news={{ ...news, home: panel === 'home' ? 0 : serverNews.unread.length + (unreadLetters ?? 0) }} isPhone={isPhone}
           before={<><h1>{fleet[0]?.companyName ?? me.company.name}</h1>{balance === null ? <p className="balance">…</p> : <Balance cents={balance} />}</>}
@@ -172,7 +177,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
           onSignOut={() => signOut().then(() => { forgetDevice(); go({ panel: 'home' }); onLeave('signedOut'); }, (e) => say({ truck: 0, title: 'You are still signed in', detail: message(e), isBad: true }))} />
         <main className="stage">
           {hasMap && guarded('map',
-            <MapPanel isShown={panel === 'map'} address={address} cities={world.cities} trucks={trucks} fleet={fleet} companyId={me.company.id} market={market} notes={notebook.notes} almanac={almanac} troubles={troubles} crew={crew.data?.drivers ?? nobody} season={calendarAt(world, time).season} gameTimeAt={gameTimeAt}
+            <MapPanel isShown={panel === 'map'} address={address} cities={world.cities} trucks={trucks} fleet={fleet} companyId={me.company.id} market={market} notes={notebook.notes} almanac={almanac} troubles={troubles} closed={closed} radio={radio} crew={crew.data?.drivers ?? nobody} season={calendarAt(world, time).season} gameTimeAt={gameTimeAt}
               isPhone={isPhone} speed={world.speed} now={now} tick={tick} />,
           )}
           {hasHome && guarded('home',
@@ -189,7 +194,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
         </main>
         {address.isMessages && <MailDrawer mail={mail} fleet={fleet} now={tick} onClose={() => leave({ ...currentAddress(), isMessages: undefined })} />}
       </div>
-    </Trailers></Nearby>
+    </Fuel></Trailers></Nearby>
   );
 }
 

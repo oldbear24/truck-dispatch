@@ -1,4 +1,5 @@
 import type { AnswerId, DriverMessage, Option } from '../api';
+import { reasonName } from '../fuel/closed';
 import { clock, duration, money } from '../format';
 import type { Message } from '../Messages';
 import { brokenText, troubleName } from '../road/causes';
@@ -11,13 +12,24 @@ export const inOrder = (list: DriverMessage[], now: number): DriverMessage[] =>
   list.toSorted((a, b) => Number(isWaiting(b, now)) - Number(isWaiting(a, now)) || (isWaiting(a, now) ? a.until - b.until : b.id - a.id));
 
 /** "Božena has a flat tyre", "Traffic jam ahead of Božena" */
-export const headline = ({ kind, cause, truckName }: Pick<DriverMessage, 'kind' | 'cause' | 'truckName'>) =>
-  (kind === 'too_heavy' ? `${truckName} is too heavy` : kind === 'breakdown' ? `${truckName} has ${brokenText(cause)}` : `${troubleName(cause)} ahead of ${truckName}`);
+export function headline({ kind, cause, truckName }: Pick<DriverMessage, 'kind' | 'cause' | 'truckName'>): string {
+  switch (kind) {
+    case 'too_heavy': return `${truckName} is too heavy`;
+    case 'breakdown': return `${truckName} has ${brokenText(cause)}`;
+    case 'closed': return `${reasonName(cause)} at a stop of ${truckName}`;
+    default: return `${troubleName(cause)} ahead of ${truckName}`;
+  }
+}
 
 export const answerName: Record<AnswerId, string> = { quick: 'Quick service truck', cheap: 'Cheap service truck', wait: 'Wait', around: 'Take another road' };
-/** For a truck that is too heavy, the same answers mean another truck that takes what is too much. */
-const helpName: Partial<Record<AnswerId, string>> = { quick: 'A truck that comes soon', cheap: 'A cheaper truck, later' };
-export const nameOfAnswer = (kind: DriverMessage['kind'], id: AnswerId) => (kind === 'too_heavy' && helpName[id]) || (answerName[id] ?? id);
+/** For a truck that is too heavy, the same answers mean another truck that takes what is too much. And nobody waits for a check that may be gone. */
+const otherNames: Partial<Record<DriverMessage['kind'], Partial<Record<AnswerId, string>>>> = {
+  too_heavy: { quick: 'A truck that comes soon', cheap: 'A cheaper truck, later' }, radio: { wait: 'Drive on' },
+};
+export const nameOfAnswer = (kind: DriverMessage['kind'], id: AnswerId) => otherNames[kind]?.[id] ?? answerName[id] ?? id;
+
+/** What somebody should know before the answer to a warning. Null for all other messages. */
+export const radioText = ({ kind }: Pick<DriverMessage, 'kind'>) => (kind === 'radio' ? 'The police may be gone before your truck gets there. Nobody knows. The numbers below do not count a fine.' : null);
 
 /** What the police wanted. It is in the costs of the trip, so nobody pays it here. Null for all other messages. */
 export const fineText = ({ fine }: Pick<DriverMessage, 'fine'>) => (fine ? `The fine is ${money(fine)}, and the numbers below count it already. Now another truck has to take what is too much. The customer still pays in full.` : null);
@@ -26,6 +38,7 @@ export const fineText = ({ fine }: Pick<DriverMessage, 'fine'>) => (fine ? `The 
 export function timeText({ kind, until, options }: Pick<DriverMessage, 'kind' | 'until' | 'options'>, now: number): string {
   const time = `You have ${duration(until - now)} to answer, until ${clock(until)}.`;
   if (kind === 'too_heavy') return `${time} After that, the cheaper truck comes by itself.`;
+  if (kind === 'radio') return options.some((o) => o.id === 'around') ? `${time} After that, the truck drives on.` : 'There is no other road, so the truck drives on.';
   if (kind === 'breakdown') return `${time} After that, the cheap service truck comes by itself.`;
   return options.some((o) => o.id === 'around') ? `${time} After that, there is no way around it, and the truck waits.` : `There is no other road, so the truck has to wait.`;
 }
@@ -37,13 +50,15 @@ export const optionText = ({ arrivesAt, isLate, profit }: Option) => ({
 });
 
 /** What was decided in the end. */
-export function decidedText({ kind, answer, hasWay }: Pick<DriverMessage, 'kind' | 'answer' | 'hasWay'>, chosen?: Option): string {
+export function decidedText({ kind, cause = '', answer, hasWay }: Pick<DriverMessage, 'kind' | 'answer' | 'hasWay'> & { cause?: string }, chosen?: Option): string {
+  if (kind === 'closed') return `${reasonName(cause)}. There is nothing to decide.`;
   if (answer) {
     const name = nameOfAnswer(kind, answer);
     return `Decided: ${name.charAt(0).toLowerCase()}${name.slice(1)}${chosen?.price ? `, ${money(chosen.price)}` : ''}`;
   }
   if (kind === 'too_heavy') return 'Nobody answered, so the cheaper truck came';
   if (kind === 'breakdown') return 'Nobody answered, so the cheap service truck came';
+  if (kind === 'radio') return hasWay ? 'Nobody answered, so the truck drives on' : 'There is no other road, so the truck drives on';
   return hasWay ? 'Nobody answered, so the truck waits there' : 'There is no other road, so the truck waits there';
 }
 
