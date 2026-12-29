@@ -72,10 +72,19 @@ describe('the fuel in a plan', () => {
   it('is one line for somebody who does not care', () => {
     expect(textOf(planText(trip, options[1]!.full, city))).toBe('Fills up at motorway services near Niemodlin: 460 l for €1.42/l, saves €37.');
     expect(planText({ stop: null }, undefined, city)).toBe('No fuel stop. The tank is enough for this trip.');
-    expect([780, 20, -1200].map(savesText)).toEqual(['saves €8', 'the usual price', 'costs €12 more']);
+    expect([780, 20, -1200].map(savesText)).toEqual(['saves €8', 'the usual price', 'costs €12 more than usual']);
     const html = part(quote);
     expect(html).not.toMatch(/<details[^>]* open/);
     expect(textOf(html)).toMatch(/saves €37\. Before 140 l After 405 l/);
+  });
+
+  it('does not promise too much when even a full tank is not enough', () => {
+    // Košice, Hamburg and back, as the server answers it.
+    const far = { ...quote, fuel: { ...quote.fuel!, start: 600, burns: 760, end: 0, stop: null, extra: { litres: 160, price: 173 } } };
+    const text = textOf(part(far));
+    expect(text).toContain('No fuel stop. That is not enough for the whole way. The driver has to buy 160 l more on the road, for €1.73/l.');
+    expect(text).not.toContain('The tank is enough for this trip');
+    expect(textOf(part(quote))).not.toContain('the whole way');
   });
 
   it('has all places, with the suggestion, and says which one is too late', () => {
