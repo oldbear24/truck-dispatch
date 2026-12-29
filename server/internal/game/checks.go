@@ -3,7 +3,9 @@ package game
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -257,6 +259,21 @@ func (g *Game) Checks(ctx context.Context) ([]TroubleView, error) {
 	}
 	return pgx.CollectRows(rows, scanTrouble)
 }
+
+// seenTonnes is the weight of freight f as other companies see it. If it is too heavy,
+// they see one that is as good as any legal one of this cargo, and always the same for
+// the same load. Together with a long break, the real one would tell them where the
+// police stands, and so would the highest legal one, because it would be there too often.
+var seenTonnes = func() string {
+	var legal []string
+	for _, c := range sim.Truck.Cargoes {
+		if sim.CanBeTooHeavy(c.ID) {
+			legal = append(legal, fmt.Sprintf("('%s', %d, %d)", c.ID, int(c.MinTonnes), int(c.MaxTonnes-c.MinTonnes)+1))
+		}
+	}
+	return fmt.Sprintf(`(CASE WHEN f.tonnes <= %d THEN f.tonnes ELSE
+		(SELECT c.least + f.id * 7919 %% 1009 %% c.many FROM (VALUES %s) AS c (cargo, least, many) WHERE c.cargo = f.cargo) END)`, sim.MaxTonnes, strings.Join(legal, ", "))
+}()
 
 // asOthersSee hides where the police stands from everybody but the owner of a truck.
 // A truck that waits for another one seems to take a break at the rest area. If it was

@@ -65,8 +65,8 @@ func TestACheckIsASecret(t *testing.T) {
 	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: heavy}, keyA))
 	told = nil
 	mine, others := w.truck(), w.asRival()
-	if *mine.Trip.Tonnes != 28 || *others.Trip.Tonnes != 25 || others.Trip.TooHeavy != 0 {
-		t.Errorf("we have %g t and others see %g t, want 28 and 25", *mine.Trip.Tonnes, *others.Trip.Tonnes)
+	if *mine.Trip.Tonnes != 28 || *others.Trip.Tonnes > 25 || others.Trip.TooHeavy != 0 {
+		t.Errorf("we have %g t and others see %g t, want 28 and a legal weight", *mine.Trip.Tonnes, *others.Trip.Tonnes)
 	}
 	w.putCheck(along[5].ID, 12*time.Hour) // and one more, for a trip on the road
 	w.clock.advance(time.Millisecond)
@@ -379,6 +379,62 @@ func TestWhoMeetsACheck(t *testing.T) {
 			t.Error("the rest is gone already")
 		}
 	})
+}
+
+// Beverages and paper have at most 24 t, so with 25 t everybody would know. And the
+// highest legal weight must not be there more often than any other.
+func TestOthersSeeAnOrdinaryWeight(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	const each = 400
+	heavy := 0
+	for _, c := range sim.Truck.Cargoes {
+		if !sim.CanBeTooHeavy(c.ID) {
+			continue
+		}
+		heavy++
+		w.exec(`DELETE FROM freight`)
+		w.exec(`INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at, trailer)
+			SELECT 'prague', 'kiel', $1, $2, $3, 26 + n % 5, 100000, 1000, $4, $4, $5 FROM generate_series(1, $6::int) AS n`,
+			w.main("prague"), w.main("kiel"), c.ID, w.clock.now().Add(day), c.Trailer, each)
+		rows, err := w.db.Query(t.Context(), `SELECT (`+seenTonnes+`)::float8 FROM freight f ORDER BY id`)
+		must(t, err)
+		list, err := pgx.CollectRows(rows, pgx.RowTo[float64])
+		must(t, err)
+		seen := map[float64]int{}
+		for _, tonnes := range list {
+			seen[tonnes]++
+			if tonnes < c.MinTonnes || tonnes > c.MaxTonnes || tonnes != math.Trunc(tonnes) {
+				t.Fatalf("others see %g t of %s, which has %g to %g t", tonnes, c.ID, c.MinTonnes, c.MaxTonnes)
+			}
+		}
+		kinds := int(c.MaxTonnes-c.MinTonnes) + 1
+		if len(seen) != kinds || seen[c.MaxTonnes] > 2*each/kinds {
+			t.Errorf("others see %v of %s, want all %d legal weights about as often", seen, c.ID, kinds)
+		}
+		w.exec(`UPDATE freight SET tonnes = $1`, c.MinTonnes)
+		if n := w.count(`SELECT count(*) FROM freight f WHERE ` + seenTonnes + ` <> f.tonnes`); n != 0 {
+			t.Errorf("%d legal loads of %s have another weight for others", n, c.ID)
+		}
+	}
+	if heavy != 9 {
+		t.Errorf("%d kinds of cargo can be too heavy, want all 9 to be tested", heavy)
+	}
+
+	// The same number is on the map and in the record book.
+	load := w.need(sim.Curtain, "prague", "hamburg", 27)
+	w.exec(`UPDATE freight SET cargo = 'beverages' WHERE id = $1`, load)
+	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: load}, keyA))
+	seen := *w.asRival().Trip.Tonnes
+	if seen > 24 || *w.truck().Trip.Tonnes != 27 {
+		t.Errorf("others see %g t of beverages, and we have %g t", seen, *w.truck().Trip.Tonnes)
+	}
+	w.arrive()
+	for _, company := range []int64{w.rival, w.ours} {
+		if best := w.records(company)["most_tonnes"].World; best.Value != int64(seen*1000) {
+			t.Errorf("company %d reads %d kg in the record book, want the %g t from the map", company, best.Value, seen)
+		}
+	}
 }
 
 // Whatever the stages are, the map of others gets a list without gaps, with the same

@@ -3,7 +3,6 @@ package game
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sync"
 	"time"
 
@@ -52,8 +51,8 @@ var recordBook = []struct{ id, best string }{
 			JOIN money_transaction m ON m.trip_id = t.id JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash'
 		WHERE t.state = 'done' AND ($1::bigint IS NULL OR k.company_id = $1)
 		GROUP BY 1, 3 HAVING sum(e.amount) > 0 ORDER BY 2 DESC, 3, 1 LIMIT 1`},
-	// Each load counts with what a truck may carry. Everybody reads this book, and nobody may find out that a truck was too heavy.
-	{"most_tonnes", `SELECT k.company_id, round(sum(least(f.tonnes, ` + fmt.Sprint(sim.MaxTonnes) + `))::numeric * 1000)::bigint, ` + finishedDay + ` / $2::int * $2::int, NULL::text, NULL::text
+	// Everybody reads this book, and it has to fit what they have seen on the road.
+	{"most_tonnes", `SELECT k.company_id, round(sum(` + seenTonnes + `)::numeric * 1000)::bigint, ` + finishedDay + ` / $2::int * $2::int, NULL::text, NULL::text
 		FROM trip t JOIN truck k ON k.id = t.truck_id CROSS JOIN world w JOIN freight f ON f.id = t.freight_id
 		WHERE t.state = 'done' AND ($1::bigint IS NULL OR k.company_id = $1)
 		GROUP BY 1, 3 ORDER BY 2 DESC, 3, 1 LIMIT 1`},
