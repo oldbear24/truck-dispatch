@@ -163,7 +163,7 @@ func TestVanIsWorthItAndTheTruckEarnsMore(t *testing.T) {
 		var mu sync.Mutex
 		var wg sync.WaitGroup
 		for _, c := range game.StartCities {
-			wg.Go(func() {
+			wg.Go(inTurn(func() {
 				for day := range days {
 					e := openErrands(c.ID, day)
 					e.tick()
@@ -173,7 +173,7 @@ func TestVanIsWorthItAndTheTruckEarnsMore(t *testing.T) {
 					worst = min(worst, one.profit)
 					mu.Unlock()
 				}
-			})
+			}))
 		}
 		wg.Wait()
 		n := sim.Money(len(game.StartCities)) * sim.Money(days)

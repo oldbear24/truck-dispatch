@@ -806,12 +806,12 @@ func firmsIn(worlds uint64, p player, days int, wishes ...wish) []*firm {
 			if !p.livesIn(home, seed) {
 				continue
 			}
-			wg.Go(func() {
+			wg.Go(inTurn(func() {
 				f := live(openMarket(cities, seed, calendar{season: wholeYear, isPlain: p.isPlain}), home, p, days, wishes...)
 				mu.Lock()
 				defer mu.Unlock()
 				all = append(all, f)
-			})
+			}))
 		}
 	}
 	wg.Wait()

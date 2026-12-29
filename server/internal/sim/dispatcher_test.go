@@ -33,7 +33,7 @@ func (p player) runWith(trucks, worlds, days int, prepare func(*firm), trailers 
 				continue
 			}
 			companies++
-			wg.Go(func() {
+			wg.Go(inTurn(func() {
 				m := openMarket(cities, seed, calendar{season: wholeYear, isPlain: p.isPlain})
 				f := &firm{market: m, habits: p.habits, seen: make(notes, len(cities)), cash: sim.StartCapital}
 				prepare(f)
@@ -54,7 +54,7 @@ func (p player) runWith(trucks, worlds, days int, prepare func(*firm), trailers 
 				defer mu.Unlock()
 				sum += f.cash - sim.StartCapital
 				o.addAll(f.log)
-			})
+			}))
 		}
 	}
 	wg.Wait()

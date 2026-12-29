@@ -95,7 +95,7 @@ func (c crowd) live() living {
 	results := make([]living, max(24/c.companies, 4))
 	var wg sync.WaitGroup
 	for i := range results {
-		wg.Go(func() { results[i] = c.share(uint64(i)) })
+		wg.Go(inTurn(func() { results[i] = c.share(uint64(i)) }))
 	}
 	wg.Wait()
 	all := living{lowest: math.MaxInt64}

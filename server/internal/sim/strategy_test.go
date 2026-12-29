@@ -5,6 +5,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"os"
+	"runtime"
 	"runtime/debug"
 	"slices"
 	"sync"
@@ -17,10 +18,24 @@ import (
 )
 
 // The companies need little memory but leave a lot of rubbish behind, so clearing
-// it less often saves a quarter of the time.
+// it less often saves a quarter of the time. The limit is for small machines, such as
+// those of GitHub.
 func TestMain(m *testing.M) {
 	debug.SetGCPercent(400)
+	debug.SetMemoryLimit(4 << 30)
 	os.Exit(m.Run())
+}
+
+var atOnce = make(chan struct{}, runtime.GOMAXPROCS(0))
+
+// inTurn lets only as many play at the same time as there are processors. All others
+// would only wait, and need many gigabytes for it. Nothing in f may do so again.
+func inTurn(f func()) func() {
+	return func() {
+		atOnce <- struct{}{}
+		defer func() { <-atOnce }()
+		f()
+	}
 }
 
 type city struct {
@@ -515,7 +530,7 @@ func inWorlds(n int, when calendar, world func(seed uint64) []city) []result {
 	results := make([]result, n)
 	var wg sync.WaitGroup
 	for i := range results {
-		wg.Go(func() { results[i] = compare(world(uint64(i)), uint64(i), when) })
+		wg.Go(inTurn(func() { results[i] = compare(world(uint64(i)), uint64(i), when) }))
 	}
 	wg.Wait()
 	return results
@@ -628,13 +643,13 @@ func TestHelpingInADroughtIsNeitherATrapNorAGoldMine(t *testing.T) {
 	sums := make([]career, len(players)*worlds)
 	var wg sync.WaitGroup
 	for i := range sums {
-		wg.Go(func() {
+		wg.Go(inTurn(func() {
 			seed, p := uint64(i/len(players)), players[i%len(players)]
 			cities := randomWorld(seed)
 			for home := range cities {
 				sums[i].add(play(openMarket(cities, seed, p.when), home, p.plays(cities)))
 			}
-		})
+		}))
 	}
 	wg.Wait()
 	total := make([]career, len(players))
