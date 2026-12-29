@@ -164,24 +164,39 @@ driving them until they break, and twenty trucks can be cared for by rules.
 - [ ] Forbidden shortcuts, with risk, fine and blocked time shown before. Some drivers do it on their own (M2)
 - [ ] Convoys: trucks that go the same way save fuel (M2)
 
-**5.2 "Ride along", second version** (the owner asked for it on 29 December 2026: it sometimes looks bad, with strange roads)
+**5.2 "Ride along", second version** (the owner asked for it on 29 December 2026: weird roads, weird models, and side roads that meet the own road in a strange way. The sharpness of the
+picture is not the problem)
 
 *Why it happens:* the game is 4 times as fast as real time, so the land is drawn 4 times smaller, but the road and the truck have their real size. Bends are then 4 times as tight, exits lie
-on top of each other, and roads beside each other touch. The picture also gets simpler when the device is slow for a
-moment, and stays so until the ride is closed. The yard and the garage even remember it for 30 days.
+on top of each other, and roads beside each other touch. Side roads are only flat strips on the land: they have no lines, no lane to join, and just end at the own road.
 
-- [ ] A list of about 20 bad places on real roads, with pictures before and after. A button "This looks wrong" saves the place and the picture for the admin
-- [ ] Bends: each kind of road has a smallest radius that is drawn, and a motorway never turns like a street
-- [ ] Exits, junctions and roundabouts have shapes of their own, instead of a tight curve in the road of the truck
-- [ ] The width changes slowly, roads beside each other keep their distance, and nothing grows through the road
-- [ ] Bridges and tunnels begin and end softly, without steps and waves, and hills do not cut the road
-- [ ] Markings, lanes, rails, lamps and signs as in each country
-- [ ] The player can choose the quality: automatic, light, normal, high. Automatic tries a better one again when the device has time
-- [ ] Sharper edges and shadows, a wider view, soft fog far away, clouds and a better sky
-- [ ] Land: more kinds of trees, fields and houses, that fit the country and the season. Snow, wet roads, spray, and lights at night
-- [ ] The truck: it leans in bends, wheels and lights are better, and the driver looks into the mirrors. Rain on the window in the view from the seat
+*First: see it as the owner sees it*
+- [ ] A button "This looks wrong" in the ride saves the place and a picture, so that the admin finds it again
+- [ ] A list of about 20 bad places on real roads and of all models, with pictures before and after. The owner looks at them before the release
+
+*Side roads and junctions*
+- [ ] A slip road joins with a lane of its own that gets narrower, with lines and a painted wedge, and leaves in the same way
+- [ ] Junctions with a stop line and signs, roundabouts, crossings with traffic lights in towns
+- [ ] Side roads have lines, edges and traffic, follow the hills, and cross on a real bridge or below one
+- [ ] No two roads lie on each other or flicker, and nothing grows through a road
+
+*The own road*
+- [ ] Each kind of road has a smallest radius that is drawn, and a motorway never turns like a street
+- [ ] The width changes slowly, and bridges and tunnels begin and end without steps and waves
+- [ ] Markings, rails, lamps and signs as in each country
+
+*Models*
+- [ ] Look at every model beside a person of 1.80 m: size, proportions, colours and one style for all
+- [ ] Cars, vans and other trucks in more kinds, with wheels that turn and lights
+- [ ] Fuel stations, rest areas and loading places stand beside the road and not on it, with a way in and out
+- [ ] Trees, fields, houses, farms and factories in more kinds, which fit the country and the season
+- [ ] People who move, and a driver who looks into the mirrors
+- [ ] The own truck leans in bends, and dirt, snow and rain show on it
+
+*Land and light*
+- [ ] Clouds, a better sky and fog far away, wet roads and spray, lights at night
 - [ ] More traffic that overtakes and lets others in
-- [ ] It still runs well on a phone, measured on a real one, and it needs no download for the player beyond the page itself
+- [ ] It still runs well on a phone, measured on a real one
 
 ## Step 6: Customers and contracts
 
