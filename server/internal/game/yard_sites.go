@@ -240,7 +240,7 @@ func (g *Game) YardMap(ctx context.Context) ([]YardOnMap, error) {
 // YardNews changes when something on that map has changed. The page asks for the whole
 // list then.
 func (g *Game) YardNews(ctx context.Context) (n int64, err error) {
-	err = g.db.QueryRow(ctx, `SELECT last_value FROM yard_news`).Scan(&n)
+	err = g.db.QueryRow(ctx, `SELECT last_value + is_called::int FROM yard_news`).Scan(&n)
 	return n, err
 }
 
