@@ -50,6 +50,7 @@ for itself, and nobody who ignores it has lost anything. The exact rules are in 
 - [ ] The yard on Home becomes building land with 3 plots, for everybody and for free
 - [ ] It grows to 6 and to 10 plots, and buildings stay where they are
 - [ ] Yards in other cities, and giving them up again
+- [ ] Every yard has a real place on the map, in a real industrial area (the owner asked for it on 30 December 2026). The player picks it when buying land, service trucks start there, and a tap on its sign opens the yard
 - [ ] A building site with a crane that grows in three steps, stopping it, tearing a building down
 - [ ] Three levels of each building, and each one looks different
 - [ ] Costs and earnings every 7 game days. Without money, buildings sleep, and nothing is taken away
