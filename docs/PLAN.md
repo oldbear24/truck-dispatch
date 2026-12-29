@@ -142,7 +142,7 @@ bank and never loses everything.
   - How many checks there are follows from the roads of the world, so that a truck meets one every 2,000 km on average.
   - A truck that is too heavy pays 80 EUR for each tonne too much, and may go on only when another truck has taken the rest.
     The driver asks which one should come: 45 game minutes for 220 EUR, or 3 game hours for 110 EUR.
-  - Other companies see a truck that takes a break, and never more than 25 t.
+  - Other companies see a truck that takes a break, and a legal weight.
   - Who follows the rules never pays a fine. Driving hours are no topic, because drivers always keep them.
   - Later, an own truck can take the rest, and when vehicles wear out, the police looks at tyres and brakes, too.
   - The admin can start and end a check. The dispatcher never takes a load that is too heavy.
@@ -863,6 +863,11 @@ A released migration never changes. Up to 016 they are released, so a new rule g
 - The background map is a rectangle, so the server also stores countries without roads.
 - The road takes 7.7% of the income of a player who thinks, and the test allows 8%. More trouble needs another look at that.
 - Nobody can send an own truck for the rest of a load that is too heavy, and the police looks only at the weight.
+- Somebody who reads the raw data can find a weight check: a truck of another company that waits for help seems to take a
+  break, but one of 310 or 55 minutes, and real breaks take 45. After a check without help, a rival's truck can jump
+  back on the map by up to 6 game minutes.
+- The table `game_event` is never emptied. With 39 cities it gets about 3,700 rows a day. Finished ones could go after a
+  month.
 - The player ("You") has a random face and cannot choose another one.
 - An offer that another company took can stay in the browser's list for up to a minute.
 - A player learns only when sending that an empty trip is too expensive.
