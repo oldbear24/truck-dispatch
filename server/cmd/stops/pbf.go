@@ -236,3 +236,49 @@ func (b block) ways(do func(way)) {
 		})
 	}
 }
+
+type relation struct {
+	id   int64
+	tags map[string]string
+	ways []int64 // of its border, for an area
+}
+
+func (b block) relations(do func(relation)) {
+	for _, g := range b.groups {
+		g.each(func(n int, _ uint64, data message) {
+			if n != 4 {
+				return
+			}
+			r := relation{tags: map[string]string{}}
+			var keys, values, roles, ids, kinds message
+			data.each(func(n int, v uint64, data message) {
+				switch n {
+				case 1:
+					r.id = int64(v)
+				case 2:
+					keys = data
+				case 3:
+					values = data
+				case 8:
+					roles = data
+				case 9:
+					ids = data
+				case 10:
+					kinds = data
+				}
+			})
+			for len(keys) > 0 {
+				r.tags[b.texts[keys.varint()]] = b.texts[values.varint()]
+			}
+			var id int64
+			for len(ids) > 0 {
+				id += ids.signed()
+				role, isWay := b.texts[roles.varint()], kinds.varint() == 1
+				if isWay && (role == "" || role == "outer" || role == "inner") {
+					r.ways = append(r.ways, id)
+				}
+			}
+			do(r)
+		})
+	}
+}

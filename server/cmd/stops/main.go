@@ -12,7 +12,9 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"maps"
 	"os"
+	"slices"
 	"strconv"
 	"sync"
 )
@@ -24,19 +26,25 @@ func main() {
 		flag.Usage()
 		os.Exit(2)
 	}
-	found, towns, err := search(flag.Args())
+	found, towns, regions, err := search(flag.Args())
 	if err != nil {
 		log.Fatal(err)
 	}
 	list := choose(found, towns)
+	var wg sync.WaitGroup
+	for i := range list {
+		wg.Go(func() { list[i].country = countryOf(regions, point{list[i].lat, list[i].lon}) })
+	}
+	wg.Wait()
 	out := bufio.NewWriter(os.Stdout)
 	fmt.Fprintf(out, head, *date)
 	w := csv.NewWriter(out)
-	w.Write([]string{"id", "kind", "trucks", "fuel", "name", "near", "lon", "lat"})
+	w.Write([]string{"id", "kind", "trucks", "fuel", "name", "near", "country", "lon", "lat"})
 	count := map[string]int{}
 	for _, s := range list {
-		w.Write([]string{s.id, s.kind, yesNo(s.trucks), yesNo(s.fuel), s.name, s.near, strconv.FormatFloat(s.lon, 'f', 5, 64), strconv.FormatFloat(s.lat, 'f', 5, 64)})
+		w.Write([]string{s.id, s.kind, yesNo(s.trucks), yesNo(s.fuel), s.name, s.near, s.country, strconv.FormatFloat(s.lon, 'f', 5, 64), strconv.FormatFloat(s.lat, 'f', 5, 64)})
 		count[s.kind]++
+		count[s.country]++
 		if s.trucks {
 			count["for trucks"]++
 		}
@@ -67,11 +75,12 @@ func yesNo(b bool) string {
 	return "no"
 }
 
-// search reads all files twice: first the tags, and then where the nodes of the
-// ways are that it has found.
-func search(files []string) (found []stop, towns []town, err error) {
+// search reads all files three times: first the tags, then the ways that make the
+// borders, and then where the nodes of all ways are that it has found.
+func search(files []string) (found []stop, towns []town, regions []*region, err error) {
 	var mu sync.Mutex
-	corners := map[int64]*[2]float64{} // of areas
+	regionOfID := map[int64]*region{} // several files have the same one
+	corners := map[int64]*point{}     // of areas and borders
 	var areas [][]int64
 	var areaOf []int // index of the stop
 	for _, file := range files {
@@ -106,11 +115,45 @@ func search(files []string) (found []stop, towns []town, err error) {
 				areas, areaOf = append(areas, w.nodes), append(areaOf, len(found))
 				found = append(found, s)
 				for _, id := range w.nodes {
-					corners[id] = new([2]float64{})
+					corners[id] = new(point{})
+				}
+			})
+			b.relations(func(r relation) {
+				if region, ok := regionOf(r); ok {
+					mu.Lock()
+					defer mu.Unlock()
+					if regionOfID[r.id] == nil {
+						regionOfID[r.id] = &region
+					}
 				}
 			})
 		}); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
+		}
+	}
+	borders := map[int64][]int64{} // nodes of each way
+	for _, r := range regionOfID {
+		for _, id := range r.ways {
+			borders[id] = nil
+		}
+	}
+	for _, file := range files {
+		if err := readFile(file, func(b block) {
+			b.ways(func(w way) {
+				mu.Lock()
+				defer mu.Unlock()
+				if _, isBorder := borders[w.id]; !isBorder {
+					return
+				}
+				borders[w.id] = w.nodes
+				for _, id := range w.nodes {
+					if corners[id] == nil {
+						corners[id] = new(point{})
+					}
+				}
+			})
+		}); err != nil {
+			return nil, nil, nil, err
 		}
 	}
 	for _, file := range files {
@@ -119,23 +162,28 @@ func search(files []string) (found []stop, towns []town, err error) {
 				// The map itself does not change any more, and a file has each node only
 				// once. So this needs no lock.
 				if at := corners[n.id]; at != nil {
-					*at = [2]float64{n.lat, n.lon}
+					*at = point{n.lat, n.lon}
 				}
 			})
 		}); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 	}
 	for i, nodes := range areas {
 		s, n := &found[areaOf[i]], 0.0
 		for _, id := range nodes {
-			if at := corners[id]; at[0] != 0 {
-				s.lat, s.lon, n = s.lat+at[0], s.lon+at[1], n+1
+			if at := corners[id]; at.lat != 0 {
+				s.lat, s.lon, n = s.lat+at.lat, s.lon+at.lon, n+1
 			}
 		}
 		if n > 0 {
 			s.lat, s.lon = s.lat/n, s.lon/n
 		}
 	}
-	return found, towns, nil
+	for _, id := range slices.Sorted(maps.Keys(regionOfID)) {
+		r := regionOfID[id]
+		r.draw(borders, corners)
+		regions = append(regions, r)
+	}
+	return found, towns, regions, nil
 }

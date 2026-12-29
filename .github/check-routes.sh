@@ -60,7 +60,7 @@ done < <(grep ',customer,' <<<"$places")
 # file: here from Hamburg to Berlin, without the motorway near a rest area.
 IFS=, read -r _ _ _ _ lon1 lat1 < <(grep '^hamburg-' <<<"$places" | head -1)
 IFS=, read -r _ _ _ _ lon2 lat2 < <(grep '^berlin-' <<<"$places" | head -1)
-IFS=, read -r _ _ _ _ _ _ lon lat < <(grep 'Stolpe Süd\|Stolpe Nord' server/internal/stops/stops.csv | head -1 | tr -d '\r')
+IFS=, read -r _ _ _ _ _ _ _ lon lat < <(grep 'Stolpe Süd\|Stolpe Nord' server/internal/stops/stops.csv | head -1 | tr -d '\r')
 ring=$(jq -cn --argjson x "$lon" --argjson y "$lat" '[[$x-0.01,$y-0.006],[$x+0.01,$y-0.006],[$x+0.01,$y+0.006],[$x-0.01,$y+0.006],[$x-0.01,$y-0.006]]')
 usual=$(route "$lon1" "$lat1" "$lon2" "$lat2" "$truck" | jq '.trip.summary.length')
 around=$(route "$lon1" "$lat1" "$lon2" "$lat2" "$truck,\"exclude_polygons\":[$ring]" | jq '.trip.summary.length')
