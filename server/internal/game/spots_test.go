@@ -61,11 +61,14 @@ func TestWhichRoadsLeadOverASpot(t *testing.T) {
 		"no stops":                           {leg{}, nil},
 		"twice, on a road with a round trip": {road("a", 20, "b", 60, "a", 100, "b", 140), []time.Duration{30 * time.Minute, 110 * time.Minute}},
 	} {
-		if got := s.on(tc.l); !slices.Equal(got, tc.want) {
+		if got := s.on(tc.l, sim.Truck); !slices.Equal(got, tc.want) {
 			t.Errorf("%s: %v, want %v", name, got, tc.want)
 		}
 	}
-	if got := (spot{stop: "a"}).on(road("x", 10, "a", 20)); !slices.Equal(got, []time.Duration{20 * time.Minute}) {
+	if on, far := s.on(road("a", 20, "b", 46), sim.Van), s.on(road("a", 20, "b", 45), sim.Van); !slices.Equal(on, []time.Duration{26*time.Minute + 30*time.Second}) || far != nil {
+		t.Errorf("a van, which is faster: %v and %v", on, far)
+	}
+	if got := (spot{stop: "a"}).on(road("x", 10, "a", 20), sim.Truck); !slices.Equal(got, []time.Duration{20 * time.Minute}) {
 		t.Errorf("right beside a stop: %v", got)
 	}
 }

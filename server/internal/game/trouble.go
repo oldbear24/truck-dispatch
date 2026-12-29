@@ -130,11 +130,11 @@ func (g *Game) Trouble() []TroubleView {
 
 // troubleOn returns the trouble that some roads pass. Whether a vehicle comes by
 // while it is there depends on the plan. It never returns nil.
-func (g *Game) troubleOn(legs []leg) []happening {
+func (g *Game) troubleOn(v sim.VehicleType, legs []leg) []happening {
 	list := []happening{}
 	for _, t := range g.Trouble() {
 		for i, l := range legs {
-			for _, at := range t.spot.on(l) {
+			for _, at := range t.spot.on(l, v) {
 				list = append(list, t.on(i, at))
 			}
 		}
@@ -397,7 +397,7 @@ func (g *Game) hit(ctx context.Context, tx pgx.Tx, e troublePayload) (changed in
 		return 0, err
 	}
 	for i, l := range r.plan.legs {
-		for _, place := range t.spot.on(l) {
+		for _, place := range t.spot.on(l, r.plan.vehicle) {
 			// Only what is still in front of the vehicle, and really passes it.
 			at, point, ok := g.when(r.plan, i, place)
 			if !ok || point != place || !at.After(g.now()) {

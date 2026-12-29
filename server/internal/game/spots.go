@@ -33,14 +33,22 @@ type spot struct {
 // another road. If it is more than that, the road leads another way between them.
 const aboutTheSame = 0.1
 
+// vansSave is how much less time a van needs on a motorway, where trucks may only drive
+// 85 km/h. The time between two stops is that of trucks.
+const vansSave = 0.25
+
 // atStop is right beside a stop.
 func atStop(id string) (spot, bool) {
 	s, ok := stops.ByID(id)
 	return spot{stop: id, lon: s.Lon, lat: s.Lat, near: s.Near}, ok
 }
 
-// on returns where a leg leads over a spot, in driving time.
-func (s spot) on(l leg) (list []time.Duration) {
+// on returns where the leg of a vehicle leads over a spot, in driving time.
+func (s spot) on(l leg, v sim.VehicleType) (list []time.Duration) {
+	least, most := 1-aboutTheSame, 1+aboutTheSame
+	if v.ID == sim.Van.ID {
+		least -= vansSave
+	}
 	for i, a := range l.Stops {
 		if a.In != 0 || a.ID != s.stop {
 			continue
@@ -53,7 +61,7 @@ func (s spot) on(l leg) (list []time.Duration) {
 			if b.In != 0 || b.ID != s.next {
 				continue
 			}
-			if takes := ms(b.At - a.At); math.Abs(float64(takes-s.between)) <= aboutTheSame*float64(s.between) {
+			if part := float64(ms(b.At-a.At)) / float64(s.between); part >= least && part <= most {
 				list = append(list, ms(a.At+int64(math.Round(s.share*float64(b.At-a.At)))))
 			}
 			break

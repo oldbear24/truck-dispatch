@@ -130,7 +130,7 @@ func (f facts) plan(departs time.Time) plan {
 // begins, with which hours of the driver and what happens on the way.
 func (g *Game) calculate(p plan) plan {
 	if p.happenings == nil { // not begun yet, so it meets what everybody can see
-		p.happenings = g.troubleOn(p.legs)
+		p.happenings = g.troubleOn(p.vehicle, p.legs)
 	}
 	if p.shut == nil {
 		p.shut = g.shutOn(p.legs)
