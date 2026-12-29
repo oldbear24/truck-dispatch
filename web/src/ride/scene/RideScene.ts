@@ -193,6 +193,12 @@ export class RideScene {
     if (this.options.isCalm && this.last) this.draw(performance.now());
   }
 
+  /** The weather changes on the way. Another season has other trees and fields, so that needs a new scene. */
+  setOutside(outside: Outside | undefined): void {
+    this.options.outside = outside;
+    if (this.options.isCalm && this.last) this.draw(performance.now());
+  }
+
   setView(view: View): void {
     if (view === this.view) return;
     this.old = this.options.isCalm ? null : { view: this.view, since: performance.now() };

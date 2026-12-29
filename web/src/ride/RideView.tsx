@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import type { Driver, RoutePoint } from '../api';
 import type { Vehicle } from '../garage/catalogue/vehicles';
 import { VehiclePicture } from '../garage/view/VehiclePicture';
+import { Broken } from '../Guard';
 import { useSize } from '../hooks/useSize';
 import { isCalm } from '../motion';
 import { brokenText, waitsText } from '../road/causes';
 import { recallLevel } from '../yard/device';
 import type { Outside } from '../yard/outside';
 import type { View } from './camera';
+import { lostText, Looking } from './Looking';
 import { shorter } from './path';
 import type { RideScene, Status } from './scene/RideScene';
 import type { GameCity } from './signs';
@@ -67,6 +69,15 @@ function doingText({ kind, cause, isTooHeavy }: RideStage): string {
   }
 }
 
+/** Everything for which the scene has to be built again. A page may work out the same way again and again, and the weather changes on the way. */
+export const startOf = ({ route, vehicle, driver, outside }: Pick<Props, 'route' | 'vehicle' | 'driver' | 'outside'>) =>
+  JSON.stringify([route.length, route[0], route.at(-1), vehicle, driver?.face, driver?.age, outside?.season]);
+
+/** What one sees, and for which start that is. */
+interface Opened { start: string; shown: '3d' | 'picture' | 'lost' }
+/** While something else is built, the last picture says nothing any more. */
+export const shownOf = (opened: Opened | null, start: string) => (opened?.start === start ? opened.shown : 'nothing');
+
 /**
  * A truck on its way in 3D, through the real places on the map. It fills its parent, which needs a position and a size. Load it
  * with `lazy`, because everything that it needs is only for those who open it.
@@ -77,14 +88,14 @@ export function RideView(props: Props) {
   const size = useSize(box);
   const [view, setView] = useState<View>('beside');
   const [status, setStatus] = useState<Status | null>(null);
-  const [shown, setShown] = useState<'nothing' | '3d' | 'picture'>(() => (recallLevel() === 'still' ? 'picture' : 'nothing'));
+  const [isStill] = useState(() => recallLevel() === 'still');
+  const [opened, setOpened] = useState<Opened | null>(null);
   const scene = useRef<RideScene | null>(null);
   const latest = useRef({ props, view });
   latest.current = { props, view };
-  const { route, vehicle, trailer = null, name, state, onClose } = props;
-  // A page may work out the same way again and again.
-  const way = JSON.stringify([route.length, route[0], route.at(-1)]);
-  const look = JSON.stringify([vehicle, props.driver?.face, props.driver?.age, props.outside]);
+  const { vehicle, trailer = null, name, state, onClose } = props;
+  const start = startOf(props);
+  const shown = isStill ? 'picture' : shownOf(opened, start);
 
   useEffect(() => {
     if (recallLevel() === 'still') return;
@@ -92,11 +103,13 @@ export function RideView(props: Props) {
     const giveUp = () => {
       scene.current?.dispose();
       scene.current = null;
-      if (!isGone) setShown('picture');
+      if (!isGone) setOpened({ start, shown: 'picture' });
     };
     (async () => {
-      const { RideScene } = await loadScene();
+      const loaded = await loadScene().catch(() => null);
       if (isGone) return;
+      if (!loaded) return setOpened({ start, shown: 'lost' });
+      const { RideScene } = loaded;
       const { props, view } = latest.current;
       scene.current = await RideScene.open(host.current!, {
         route: props.route, vehicle: props.vehicle, trailer: props.trailer ?? null, driver: props.driver ?? null, cities: props.cities, outside: props.outside, view, isCalm: isCalm(), map: props.map ?? `${location.origin}/tiles/region.pmtiles`, heights: props.heights ?? `${location.origin}/heights`,
@@ -104,7 +117,8 @@ export function RideView(props: Props) {
       }, () => isGone);
       scene.current?.setView(latest.current.view);
       scene.current?.setTrailer(latest.current.props.trailer ?? null);
-      if (scene.current) setShown('3d');
+      scene.current?.setOutside(latest.current.props.outside);
+      if (scene.current) setOpened({ start, shown: '3d' });
     })().catch((e) => {
       console.warn('The ride is shown without 3D.', e);
       giveUp();
@@ -114,9 +128,10 @@ export function RideView(props: Props) {
       scene.current?.dispose();
       scene.current = null;
     };
-  }, [way, look]);
+  }, [start]);
   useEffect(() => scene.current?.setView(view), [view]);
   useEffect(() => scene.current?.setTrailer(trailer), [JSON.stringify(trailer)]);
+  useEffect(() => scene.current?.setOutside(props.outside), [JSON.stringify(props.outside)]);
   useEffect(() => { if (size) scene.current?.resize(size.width, size.height); }, [size]);
 
   const other: View = view === 'beside' ? 'behind' : 'beside';
@@ -124,7 +139,8 @@ export function RideView(props: Props) {
   return (
     <section ref={box} className={`ride is-${shown}`} aria-label={`${name} on the road`}>
       <div ref={host} className="ride-scene" aria-hidden="true" />
-      {shown === 'nothing' && <p className="ride-wait" role="status">Looking for {name} on the road …</p>}
+      {shown === 'nothing' && <Looking name={name} />}
+      {shown === 'lost' && <Broken text={lostText} onClose={onClose} />}
       {shown === 'picture' && (
         <div className="ride-wait">
           <VehiclePicture vehicle={vehicle} trailer={trailer} width={320} height={190} alt="" />
@@ -142,7 +158,7 @@ export function RideView(props: Props) {
       </div>
       <div className="ride-tools">
         {shown === '3d' && <button type="button" className="plain" onClick={() => setView(other)}>View from {other === 'beside' ? 'the side' : 'behind'}</button>}
-        <button type="button" className="plain" onClick={onClose}>Close</button>
+        {shown !== 'lost' && <button type="button" className="plain" onClick={onClose}>Close</button>}
       </div>
       {shown === '3d' && <small className="ride-credit">Land: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>. <abbr title={heightCredit} tabIndex={0}>Heights: Copernicus</abbr></small>}
     </section>

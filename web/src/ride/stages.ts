@@ -30,6 +30,8 @@ export interface RideStage {
 
 /** What a truck with its trailer weighs without any cargo, in tonnes. Together with the most that it may carry, that is the limit on all roads. */
 const ownWeight = 15;
+/** The most cargo that is allowed, in tonnes. A truck has this much when another one has taken the rest. */
+const mostCargo = 25;
 
 export const stands = ({ kind }: Pick<RideStage, 'kind'>) => kind !== 'driving';
 
@@ -74,10 +76,12 @@ export function planOf({ legs, segments, detours, trailer, tonnes }: Pick<Trip, 
   if (current === undefined) return null;
   const route: RoutePoint[] = [];
   const stages: RideStage[] = [];
+  const cargoAt = (time: number) => (segments.some((s) => s.kind === 'unload_rest' && s.endsAt <= time) ? Math.min(mostCargo, tonnes ?? 0) : tonnes ?? 0);
   let last: { segment: Segment; shift: number } | null = null;
-  for (const segment of segments.filter((s) => s.leg === current)) {
+  const own = segments.filter((s) => s.leg === current);
+  for (const [i, segment] of own.entries()) {
     const { kind, startsAt, endsAt, cause, driveFrom, driveTo } = segment;
-    const here = route.at(-1)?.[2] ?? 0;
+    const here = stages.at(-1)?.to ?? 0;
     if (kind !== 'drive') {
       const doing = kinds[kind as string] ?? 'break';
       const before = stages.at(-1);
@@ -86,18 +90,24 @@ export function planOf({ legs, segments, detours, trailer, tonnes }: Pick<Trip, 
         Object.assign(before, { endsAt, isTooHeavy: true, helpAt: Math.max(startsAt, endsAt - (takesOver * 60_000) / speed) });
         continue;
       }
-      stages.push({ kind: doing, startsAt, endsAt, from: here, to: here, cause: cause ?? null, ...(doing === 'repair' && helpFor(startsAt, endsAt, cause, 60_000 / speed)), ...(doing === 'check' && { tonnes: ownWeight + (tonnes ?? 0), isTooHeavy: kind === 'unload_rest' }), ...(doing === 'swap' && { takes: trailer?.kind ?? null, leaves }) });
+      stages.push({ kind: doing, startsAt, endsAt, from: here, to: here, cause: cause ?? null, ...(doing === 'repair' && helpFor(startsAt, endsAt, cause, 60_000 / speed)), ...(doing === 'check' && { tonnes: ownWeight + (legs[current]?.loaded ? cargoAt(startsAt) : 0), isTooHeavy: kind === 'unload_rest' }), ...(doing === 'swap' && { takes: trailer?.kind ?? null, leaves }) });
       continue;
     }
     const detour = segment.detour ?? null;
     const road = roads.get((detour === null ? legs[current]?.routeId : detours?.[detour]?.routeId) ?? '');
     if (!road) return null;
     // It goes on where it was, unless it changes to another road or leaves a part out.
-    const goesOn: boolean = last !== null && (last.segment.detour ?? null) === detour && last.segment.driveTo === driveFrom;
+    const goesOn: boolean = last !== null && follows(last.segment, segment);
     const shift: number = goesOn ? last!.shift : here - driveFrom;
-    const part = partOf(road, driveFrom, driveTo).map(([lon, lat, driven]): RoutePoint => [lon, lat, driven + shift]);
-    if (!goesOn && route.length > 1 && part.length > 1) turnRound(route, part);
-    route.push(...part.slice(route.length ? 1 : 0));
+    if (!goesOn) {
+      // All drives on one road are one part. A stop between them adds no point, so the road stays the same when something happens.
+      const drives = own.slice(i).filter((s) => s.kind === 'drive');
+      const other = drives.findIndex((s, k) => k > 0 && !follows(drives[k - 1]!, s));
+      const end = drives.at(other < 0 ? -1 : other - 1)!.driveTo;
+      const part = partOf(road, driveFrom, end).map(([lon, lat, driven]): RoutePoint => [lon, lat, driven + shift]);
+      if (route.length > 1 && part.length > 1) turnRound(route, part);
+      route.push(...part.slice(route.length ? 1 : 0));
+    }
     stages.push({ kind: 'driving', startsAt, endsAt, from: here, to: driveTo + shift });
     last = { segment, shift };
   }
@@ -106,6 +116,9 @@ export function planOf({ legs, segments, detours, trailer, tonnes }: Pick<Trip, 
   const road = roads.get(legs[current]?.routeId ?? '');
   return road ? { route: [...road], stages } : null;
 }
+
+/** Whether a drive goes on where another one has ended, on the same road. */
+const follows = (a: Segment, b: Segment) => (a.detour ?? null) === (b.detour ?? null) && a.driveTo === b.driveFrom;
 
 /** The points of a road between two driving times, with new ones at both ends. */
 function partOf(road: readonly RoutePoint[], from: number, to: number): RoutePoint[] {

@@ -1,6 +1,6 @@
 import { Activity, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Admin } from './admin/Admin';
-import { type Address, type PanelId, choiceOf, panels } from './address';
+import { type Address, type PanelId, choiceOf, formatAddress, panels } from './address';
 import { type Driver, type Me, type NextLoad, type Order, type Trailer, type Truck, type World, getTrip, getTrips, signOut } from './api';
 import { calendarAt, seasonNumberAt } from './almanac/calendar';
 import { useAlmanac } from './almanac/useAlmanac';
@@ -11,6 +11,7 @@ import { Board } from './board/Board';
 import { Nearby, useNames } from './cities';
 import { FilmScreen } from './film/FilmScreen';
 import { GameClock } from './GameClock';
+import { BrokenPanel, Guard } from './Guard';
 import { arrivedText, assignedText, cancelledText, dismissedText, dispatcherText, dressedText, goneText, goneTrailerText, hiredText, isFirstDelivery, newTrailerText, newVehicleText, orderedText } from './happenings';
 import { forgetDecisions } from './hooks/useDecision';
 import { useKeys } from './hooks/useKeys';
@@ -159,6 +160,9 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     ...(me.admin && { admin: <Admin address={address} me={me} world={world} now={tick} /> }),
   };
 
+  // A mistake in one panel leaves the bar and all others as they are.
+  const guarded = (id: PanelId, content: ReactNode) => <Guard key={id} at={id === panel ? formatAddress(address) : null} instead={<BrokenPanel id={id} name={panelName[id]} />}>{content}</Guard>;
+
   return (
     <Nearby value={mail.near}><Trailers value={trailers}>
       <div className="layout">
@@ -167,14 +171,14 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
           after={<><MailButton open={mail.open} unread={mail.unread} /><GameClock time={time} day={calendarAt(world, time)} /></>}
           onSignOut={() => signOut().then(() => { forgetDevice(); go({ panel: 'home' }); onLeave('signedOut'); }, (e) => say({ truck: 0, title: 'You are still signed in', detail: message(e), isBad: true }))} />
         <main className="stage">
-          {hasMap && (
+          {hasMap && guarded('map',
             <MapPanel isShown={panel === 'map'} address={address} cities={world.cities} trucks={trucks} fleet={fleet} companyId={me.company.id} market={market} notes={notebook.notes} almanac={almanac} troubles={troubles} crew={crew.data?.drivers ?? nobody} season={calendarAt(world, time).season} gameTimeAt={gameTimeAt}
-              isPhone={isPhone} speed={world.speed} now={now} tick={tick} />
+              isPhone={isPhone} speed={world.speed} now={now} tick={tick} />,
           )}
-          {hasHome && (
-            <Home isShown={panel === 'home'} homeCity={me.company.homeCity} me={me} serverNews={serverNews} unreadLetters={unreadLetters} mail={mail.list} absence={absence} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} season={calendarAt(world, time).season} seasonNumber={seasonNumberAt(world, time)} almanac={almanac} />
+          {hasHome && guarded('home',
+            <Home isShown={panel === 'home'} homeCity={me.company.homeCity} me={me} serverNews={serverNews} unreadLetters={unreadLetters} mail={mail.list} absence={absence} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} season={calendarAt(world, time).season} seasonNumber={seasonNumberAt(world, time)} almanac={almanac} />,
           )}
-          {all.map((id) => id in content && <Resting key={id} isShown={id === panel}>{content[id]}</Resting>)}
+          {all.map((id) => id in content && guarded(id, <Resting isShown={id === panel}>{content[id]}</Resting>))}
           <div className="strip">
             <div role="status">
               {!isOnline && <p className="notice">Connection lost. Your vehicles keep driving while the page reconnects.</p>}
