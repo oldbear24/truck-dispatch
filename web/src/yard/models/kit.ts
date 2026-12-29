@@ -242,7 +242,7 @@ export class Builder {
 function castsShadow(position: BufferAttribute | InterleavedBufferAttribute): boolean {
   const { min, max } = new Box3().setFromBufferAttribute(position as BufferAttribute);
   const [thin, middle, long] = [max.x - min.x, max.y - min.y, max.z - min.z].sort((a, b) => a - b) as Vec;
-  return max.y > 0.15 && (long > 8 || (long > 2.2 && middle > 0.15) || (middle > 0.5 && thin > 0.2));
+  return max.y > 0.15 && (long > 8 || (long > 2.2 && middle > 0.15) || (middle > 0.45 && thin > 0.2));
 }
 
 /** Turns around each axis, in degrees. */
