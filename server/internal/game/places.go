@@ -89,8 +89,11 @@ func (a atlas) startsAt(city string, p Place) bool {
 
 // addPlaces stores the places that are not known yet. One that is there never
 // changes, because roads and trips lead to it.
-func addPlaces(ctx context.Context, tx pgx.Tx) error {
+func addPlaces(ctx context.Context, tx pgx.Tx, only []string) error {
 	for _, p := range places.All() {
+		if only != nil && !slices.Contains(only, p.City) {
+			continue
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO place (id, city_id, kind, name, lon, lat) VALUES ($1, $2, $3, $4, $5, $6)
 			ON CONFLICT (id) DO NOTHING`, p.ID, p.City, p.Kind, p.Name, p.Lon, p.Lat); err != nil {
 			return err

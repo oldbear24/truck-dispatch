@@ -298,7 +298,7 @@ func TestRoadPlanTellsNothing(t *testing.T) {
 
 // The ids of roads count up on the server. Players get others.
 func TestRouteIDsCannotBeGuessed(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	w.process(0)
 	offers, err := w.Market(t.Context(), w.ours)
 	if err != nil || len(offers) == 0 {
@@ -414,7 +414,7 @@ func TestBrokenRoadDoesNotStopThePlan(t *testing.T) {
 // If the last roads fail again and again, the server goes on to look for stops
 // away from the others.
 func TestBrokenRoadsLeaveTimeForOthers(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	w.knowVanRoads()
 	w.exec(`DELETE FROM route_cache WHERE from_place = 'prague-malesice' AND to_place = 'usti-predlice' OR from_place = 'usti-predlice' AND to_place = 'prague-malesice'`)
 	w.router = mapRouter{routing.ErrUnavailable}
@@ -432,7 +432,7 @@ func TestBrokenRoadsLeaveTimeForOthers(t *testing.T) {
 // A routing engine that never answers must not hold up trips, markets and
 // players whose roads are known.
 func TestHangingRoutingEngineHoldsNothingUp(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	w.exec(`DELETE FROM route_cache WHERE from_city NOT IN ('prague', 'hamburg')`)
 	w.exec(`DELETE FROM freight`) // what waited for the two new companies
 	w.router = hangingRouter{}
@@ -475,7 +475,7 @@ func TestRunLearnsRoads(t *testing.T) {
 }
 
 func TestEmptyTripEndsAtTheMainPlace(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	q := w.quote(Order{TruckID: 1, To: "hamburg"})
 	if len(q.Legs) != 1 || *q.Legs[0].FromPlace != "prague-malesice" || *q.Legs[0].ToPlace != "hamburg-altenwerder" || q.Legs[0].Loaded {
 		t.Errorf("legs = %+v", q.Legs)
@@ -495,7 +495,7 @@ func TestEmptyTripEndsAtTheMainPlace(t *testing.T) {
 }
 
 func TestEmptyTripWithoutARoadToTheMainPlace(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	ends := func(city string) string {
 		t.Helper()
 		q, err := w.Quote(t.Context(), w.ours, Order{TruckID: 1, To: city})
@@ -525,7 +525,7 @@ func TestEmptyTripWithoutARoadToTheMainPlace(t *testing.T) {
 }
 
 func TestWorldShowsPlaces(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	v, err := w.World(t.Context())
 	if err != nil || len(v.Cities) != len(StartCities) {
 		t.Fatalf("world = %+v, %v", v, err)

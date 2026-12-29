@@ -206,7 +206,7 @@ describe('a truck with a trailer', () => {
     expect(of([...empty, ...loaded], 4500)).toEqual([43, 40]);
   });
 
-  it.each(['check', 'repair', 'wait', 'break'] as const)('stays on the same road when a %s comes', (kind) => {
+  it.each(['check', 'repair', 'wait', 'break', 'refuel'] as const)('stays on the same road when a %s comes', (kind) => {
     const at = route[20]![2] + 1234;
     const way = (...segments: Segment[]) => planOf({ legs: [leg], segments, trailer, tonnes: 20 }, road, 0)!;
     const before = way(segment('drive', 0, 9000, 0, drive));
@@ -231,7 +231,7 @@ describe('a truck with a trailer', () => {
 describe('what stands at the road', () => {
   const stage = (kind: RideStage['kind'], cause?: string): RideStage => ({ kind, cause, startsAt: 0, endsAt: 1, from: 0, to: 0 });
   const causes = ['jam', 'burning_car', 'lost_load', 'fallen_tree', 'animals', 'burst_pipe', 'bridge_joint', 'night_works', 'demonstration', 'film_team', 'slow_transport'];
-  const layouts = (['break', 'rest', 'check', 'repair', 'loading', 'unloading'] as const).map((kind) => layoutOf(stage(kind), open.road, 'curtain', 1)).concat(causes.map((c) => layoutOf(stage('trouble', c), open.road, 'curtain', 1)));
+  const layouts = (['break', 'rest', 'refuel', 'check', 'repair', 'loading', 'unloading'] as const).map((kind) => layoutOf(stage(kind), open.road, 'curtain', 1)).concat(causes.map((c) => layoutOf(stage('trouble', c), open.road, 'curtain', 1)));
 
   it('leaves the place of the truck and its way free', () => {
     for (const layout of layouts) {

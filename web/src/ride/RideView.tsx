@@ -65,6 +65,7 @@ function doingText({ kind, cause, isTooHeavy }: RideStage): string {
     case 'loading': return 'is loading';
     case 'unloading': return 'is unloading';
     case 'swap': return 'changes the trailer';
+    case 'refuel': return 'fills up';
     default: return 'waits';
   }
 }

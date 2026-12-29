@@ -3,6 +3,7 @@ import type { City, CityNotes, Truck } from '../api';
 import { useCityName } from '../cities';
 import { past, perKm, plural } from '../format';
 import { cargoName } from '../freight';
+import { Prices, PricesLink } from '../fuel/Prices';
 import type { Market } from '../hooks/useMarket';
 import type { Notebook as Book } from '../hooks/useNotebook';
 import { Icon } from '../Icon';
@@ -16,6 +17,8 @@ interface Props {
   notebook: Book;
   /** The city in the address. A large screen shows the first one until the player chooses. */
   chosen?: string;
+  /** The fuel prices of all cities are open instead of a city. */
+  isFuel: boolean;
   isPhone: boolean;
   cities: City[];
   market: Market;
@@ -23,14 +26,15 @@ interface Props {
 }
 
 /** What the player's own vehicles have seen. Cities that nobody has visited are only counted. */
-export function Notebook({ notebook: { notes, error, reload }, chosen, isPhone, cities, market, fleet }: Props) {
+export function Notebook({ notebook: { notes, error, reload }, chosen, isFuel, isPhone, cities, market, fleet }: Props) {
   const cityName = useCityName();
   const [sorting, setSorting] = useState<NoteSorting>('lastVisit');
   const left = notes ? cities.filter((c) => !notes.has(c.id)).length : 0;
   const sorted = notes ? sortNotes(notes.values(), sorting, cityName) : [];
-  const shown = chosen !== undefined ? notes?.get(chosen) : isPhone ? undefined : sorted[0];
+  const shown = isFuel ? undefined : chosen !== undefined ? notes?.get(chosen) : isPhone ? undefined : sorted[0];
   const list = (
     <>
+      <PricesLink isOpen={isFuel} />
       {error && <Trouble what="The notebook" isOld={notes !== null} error={error} onRetry={reload} />}
       {!notes && !error && <p className="hint" role="status">Opening the notebook…</p>}
       {notes && (
@@ -68,8 +72,8 @@ export function Notebook({ notebook: { notes, error, reload }, chosen, isPhone, 
     </>
   );
   return (
-    <Split id="notebook" list={list} about={shown ? cityName(shown.city) : 'City'} isChosen={chosen !== undefined} back="All cities">
-      {shown ? <Page note={shown} market={market} fleet={fleet} /> : chosen !== undefined && notes && (
+    <Split id="notebook" list={list} about={isFuel ? 'Fuel prices' : shown ? cityName(shown.city) : 'City'} isChosen={isFuel || chosen !== undefined} back={isFuel ? 'Notebook' : 'All cities'}>
+      {isFuel ? <Prices fleet={fleet} /> : shown ? <Page note={shown} market={market} fleet={fleet} /> : chosen !== undefined && notes && (
         <div className="scroll"><h2>{cityName(chosen)}</h2><Seen city={chosen} notes={notes} /></div>
       )}
     </Split>

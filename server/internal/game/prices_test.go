@@ -133,7 +133,7 @@ func TestChangePrices(t *testing.T) {
 }
 
 func TestFreightPay(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	w.exec(`UPDATE city_character SET sends = '{pallets}', needs = '{}', loads = 5, pay = 1`)
 	const usual = 650*160 + 6_000
 	old := w.offer("prague", "kiel", usual, 3*day, 9*day)

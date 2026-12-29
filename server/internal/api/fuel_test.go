@@ -12,7 +12,7 @@ import (
 
 func TestFuelInThePage(t *testing.T) {
 	clock := newClock(time.Date(2027, 1, 4, 12, 0, 0, 0, time.UTC))
-	site, db, _ := newSiteAt(t, clock.now)
+	site, db, _ := newWholeSite(t, clock.now)
 	anna, bob := newBrowser(t, site, "10.0.0.1"), newBrowser(t, site, "10.0.0.2")
 	anna.want(401, "", "GET", "/api/fuel", nil)
 	anna.want(200, "", "POST", "/api/signup", signUp("anna", "Anna Trans", "prague"))

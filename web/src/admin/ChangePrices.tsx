@@ -5,7 +5,7 @@ import { Trouble } from '../panels/Trouble';
 import { ActionDialog } from './ActionDialog';
 import { type Price, changePrices, getPrices } from './api';
 import { useOutcome } from './Outcome';
-import { changesOf, fromField, inField, nameOf, priceText, priceWith, unitOf } from './prices';
+import { changesOf, fromField, inField, inOrder, nameOf, priceText, priceWith, unitOf } from './prices';
 
 /** The prices of the game. Several can change at once, after a last look at them. */
 export function ChangePrices() {
@@ -23,13 +23,13 @@ export function ChangePrices() {
     <div className="scroll">
       {outcome}
       <h2>Prices</h2>
-      <p className="promise">Trips on the road and booked loads keep the prices that they started with.</p>
+      <p className="promise">Trips on the road and booked loads keep the prices that they started with. Only for fuel, a booked load pays the price of the day when it starts.</p>
       {error && <Trouble what="The prices" isOld={data !== null} error={error} onRetry={reload} />}
       {!data && !error && <p className="hint" role="status">Loading the prices…</p>}
       {data && (
         <form onSubmit={(e) => { e.preventDefault(); if (count > 0 && !isWrong) { clear(); setIsAsking(true); } }}>
           <ul className="rows prices">
-            {data.map((p) => {
+            {inOrder(data).map((p) => {
               const text = fields[p.name] ?? inField(p, p.value);
               const value = fromField(p, text);
               return (
@@ -69,7 +69,7 @@ export function ChangePrices() {
           effect={() => (
             <>
               <ul>{data.filter((p) => p.name in changes).map((p) => <li key={p.name}><b>{nameOf(p.name)}</b>: {priceWith(p.unit, p.value)} → <b>{priceWith(p.unit, goalOf(p))}</b></li>)}</ul>
-              <p>This is for all companies, from now on. Players see it when they plan the next trip{'freightPay' in changes && ', and in the pay of new loads'}. Trips on the road and booked loads keep their prices.</p>
+              <p>This is for all companies, from now on. Players see it when they plan the next trip{'freightPay' in changes && ', and in the pay of new loads'}. Trips on the road and booked loads keep their prices.{data.some((p) => p.name in changes && p.name.startsWith('fuel')) && ' Only for fuel, booked loads pay the new price, too.'}</p>
               <p>The game does not tell anybody. If players should know why, write some news.</p>
             </>
           )} />

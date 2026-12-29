@@ -748,7 +748,7 @@ func isUnexpected(err error) bool {
 }
 
 func TestDealer(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	d := w.Dealer()
 	var ids []string
 	for _, m := range d.Models {

@@ -122,7 +122,7 @@ func (p *panel) everything() map[string]string {
 // On every day until the warning, the answers must be the same to the last
 // letter, whatever the server knows about the future.
 func TestTheFutureNeverLeavesTheServer(t *testing.T) {
-	p := newPanel(t)
+	p := newWholePanel(t)
 	p.game.LearnRoads(t.Context())
 	p.anna.want(200, "", "POST", "/api/trips", fields{"truckId": 3, "to": "dresden", "key": keyA}) // which will send aid loads
 	p.wait(untilSummer)

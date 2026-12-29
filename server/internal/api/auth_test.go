@@ -64,12 +64,24 @@ func newSite(t *testing.T) (*httptest.Server, *pgxpool.Pool) {
 	return site, db
 }
 
-// newSiteAt also takes a clock and returns the game, to let time pass.
+// newSiteAt also takes a clock and returns the game, to let time pass. The map is
+// small. A test about all cities, characters or secrets needs newWholeSite.
 func newSiteAt(t *testing.T, now func() time.Time) (*httptest.Server, *pgxpool.Pool, *game.Game) {
+	t.Helper()
+	return newSiteWith(t, now, testdb.SmallMap)
+}
+
+// newWholeSite is the same with all cities.
+func newWholeSite(t *testing.T, now func() time.Time) (*httptest.Server, *pgxpool.Pool, *game.Game) {
+	t.Helper()
+	return newSiteWith(t, now, nil)
+}
+
+func newSiteWith(t *testing.T, now func() time.Time, cities []string) (*httptest.Server, *pgxpool.Pool, *game.Game) {
 	t.Helper()
 	t.Parallel()
 	db := testdb.New(t)
-	g, err := game.New(t.Context(), db, fakeRouter{}, game.Config{Now: now})
+	g, err := game.New(t.Context(), db, fakeRouter{}, game.Config{Now: now, Cities: cities})
 	if err != nil {
 		t.Fatal(err)
 	}

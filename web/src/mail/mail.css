@@ -27,7 +27,7 @@
 .mail-option[aria-disabled='true'] { opacity: 0.6; }
 .mail-decided { display: flex; gap: 0.5rem; align-items: center; font-weight: 650; }
 .mail-decided .icon { width: 1.25rem; height: 1.25rem; color: var(--work); }
-.mail-decided .icon-hold { color: var(--haze); }
+.mail-decided :is(.icon-hold, .icon-closed) { color: var(--haze); }
 
 .card.mail-card { border-color: var(--amber); }
 .mail-card li { display: grid; grid-template-columns: auto 1fr; gap: 0.75rem; align-items: center; padding: 0.375rem 0.625rem; }

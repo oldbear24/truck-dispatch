@@ -34,6 +34,11 @@ func restAreas(n int) (list []stops.Stop) {
 func newRoad(t *testing.T, every time.Duration) (w *world, along []stops.Stop) {
 	t.Helper()
 	w = newWorld(t)
+	return w, w.addStops(every)
+}
+
+func (w *world) addStops(every time.Duration) (along []stops.Stop) {
+	w.t.Helper()
 	w.quiet()
 	along = restAreas(60)
 	var list []roadStop
@@ -43,7 +48,7 @@ func newRoad(t *testing.T, every time.Duration) (w *world, along []stops.Stop) {
 		list, ids = append(list, roadStop{ID: s.ID, At: at.Milliseconds()}), append(ids, s.ID)
 	}
 	w.setStops(list, ids)
-	return w, along
+	return along
 }
 
 func (w *world) setStops(list []roadStop, ids []string) {

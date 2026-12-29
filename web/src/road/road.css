@@ -29,6 +29,22 @@
 .stop-card { display: grid; padding: 0.4375rem 0.75rem; }
 .stop-card b { font: 700 1rem/1.25 var(--plate); }
 .stop-card span { font-size: 0.875rem; color: var(--haze); }
+.stop-card strong { font-weight: 700; color: var(--headlight); }
 @media (pointer: coarse) {
   .trouble-pin::before { content: ''; position: absolute; inset: -0.5rem; }
+}
+
+/* A stop that is closed: the round sign with a bar. And a warning from the radio, with its age, because it gets old. */
+.closed-pin { position: absolute; top: -0.75rem; left: -0.75rem; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; padding: 0; color: #fff; background: #b8322a; border: 1.5px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1.5px #0d141b; transition: scale var(--quick); }
+.closed-pin .icon { width: 1.0625rem; height: 1.0625rem; stroke-width: 2.25; }
+.closed-pin .icon-closed { width: 1.5rem; height: 1.5rem; stroke-width: 3; }
+.closed-pin:is(:hover, [aria-pressed='true']) { scale: 1.2; }
+.radio-pin { position: absolute; bottom: 0; left: 0; display: grid; justify-items: center; padding: 0; white-space: nowrap; background: none; border: 0; border-radius: 0.5rem; translate: -50% 0; }
+.radio-sign { display: grid; place-items: center; width: 1.875rem; height: 1.875rem; color: var(--ink); background: var(--amber); border: 1.5px solid #0d141b; border-radius: 50%; transition: scale var(--quick); transform-origin: bottom; }
+.radio-sign .icon { width: 1.25rem; height: 1.25rem; stroke-width: 2; }
+.radio-ago { padding: 0 0.3125rem; font: 650 0.8125rem/1.35 var(--plate); font-variant-numeric: tabular-nums; color: var(--headlight); background: #0d141b; border-radius: 0.3125rem; }
+.radio-pin:is(:hover, [aria-pressed='true']) .radio-sign { scale: 1.12; }
+.is-far .radio-ago { display: none; }
+@media (pointer: coarse) {
+  .closed-pin::before { content: ''; position: absolute; inset: -0.625rem; }
 }

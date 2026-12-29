@@ -58,6 +58,10 @@ describe('the plan of a trip', () => {
     expect(textOf(page(<HeavyNote quote={{ ...quote, check: { ...quote.check, help: { quick: 22_000, cheap: 11_000 } } }} />))).toContain('Then another truck takes the rest, for €110 or €220');
     expect(textOf(page(<HeavyLine quote={quote} />))).toContain('5 % chance of a fine of €240');
     expect(riskText(null, quote)).toBe(', 3 t too heavy');
+    const heard = { ...quote, check: { ...quote.check, heard: { near: 'Niemodlin', heardAt: Date.now() - 25 * 60_000 } } };
+    expect(textOf(page(<HeavyNote quote={heard} />))).toContain('a weight check near Niemodlin on this road, heard 25 min ago. It may be gone');
+    expect(textOf(page(<HeavyLine quote={heard} />))).toContain('The radio has warned of a check on this road.');
+    expect(textOf(page(<HeavyNote quote={quote} />))).not.toContain('warned');
     expect(page(<><HeavyNote quote={{ tooHeavy: 0, check: null }} /><HeavyLine quote={{}} /></>)).toBe('');
     expect(riskText(load(1, 'curtain'), null)).toBe('');
   });

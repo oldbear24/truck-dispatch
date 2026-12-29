@@ -168,6 +168,27 @@ On the day:
 > Bratislava to Košice, a long way behind the mountains. Old roads can be shorter from today, so look twice before you
 > choose.
 
+# News for other updates
+
+They follow the same rules: at most 300 characters each, and no secrets.
+
+## Trailers and weight checks
+
+> The dealer has something new behind the shed: trailers for frozen food, coal and containers. They cost money, but their
+> loads pay well. And a word from the police: their new scale is very exact. Who carries too much, meets it sooner or later.
+
+## Fuel and radio
+
+Some days before:
+
+> The fuel stations are painting new prices on their signs, and no two signs are the same. Soon it matters where you fill
+> up. Your tank will be full when it starts. After that, keep your eyes open, and your radio on.
+
+On the day:
+
+> Every truck and van now has a tank, and every station has its own price. Some stops close for a while, so look at the map.
+> And listen to the radio: if a driver sees the scale of the police, the others behind will hear about it.
+
 # Postcards
 
 The first time a truck reaches a city, its driver sends a postcard. The front shows the player's own truck, in its real

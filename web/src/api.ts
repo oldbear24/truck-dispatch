@@ -39,9 +39,9 @@ export interface World {
 
 /**
  * A vehicle waits for trouble on the road, and stands for a repair after it has broken down. A truck can also change its trailer
- * at the start, stand at a weight check, and wait until another truck has taken what was too much.
+ * at the start, stand at a weight check, and wait until another truck has taken what was too much. Every vehicle can fill up.
  */
-export type StageKind = 'load' | 'drive' | 'break' | 'rest' | 'unload' | 'wait' | 'repair' | 'swap' | 'check' | 'unload_rest';
+export type StageKind = 'load' | 'drive' | 'break' | 'rest' | 'unload' | 'wait' | 'repair' | 'swap' | 'check' | 'unload_rest' | 'refuel';
 
 /** What a trailer is good for. Every truck load needs one of them, and curtain is the normal one. */
 export type TrailerKind = TrailerType;
@@ -79,7 +79,47 @@ export interface TripTrailer {
 }
 
 /** What can happen to a truck that is too heavy: how likely it is in percent, what the police wants, and what the truck that takes the rest costs, by answer. */
-export interface WeightCheck { chance: number; fine: number; help?: { quick: number; cheap: number } }
+export interface WeightCheck { chance: number; fine: number; help?: { quick: number; cheap: number }; /** A check on this road of which the company has heard on the radio. Missing on a server from before the radio. */ heard?: { near: string; heardAt: number } | null }
+
+/** What is in the tank of a vehicle that stands. On a trip, it is what the vehicle had at the departure. */
+export interface TankOf { litres: number; tank: number; /** Average price of a litre in it, in cents. */ price: number }
+
+export type FuelAmount = 'full' | 'needed';
+/** Where the driver fills up: the station of the city where the trip begins, the id of a stop at the road, or nowhere. */
+export interface FuelChoice { at: 'city' | 'none' | (string & {}); amount: FuelAmount }
+
+/** A place to fill up: the station of a city, or a stop at the road. The other one is null. */
+export interface FuelPlace { at: string; city: string | null; stop: Stop | null; /** Of a litre, in cents. */ price: number }
+
+/** The fuel of one trip in whole litres. The trip pays for what it burns, and not for what it fills up. */
+export interface TripFuel {
+  start: number;
+  burns: number;
+  end: number;
+  tank: number;
+  /** Average price of what is burned, in cents per litre. */
+  price: number;
+  /** Null if the vehicle does not fill up. */
+  stop: (FuelPlace & { litres: number; amount: FuelAmount }) | null;
+  /** What the driver had to buy on the way, because the tank was empty. */
+  extra?: { litres: number; price: number } | null;
+  /** False if the plan has decided it, and not the player. */
+  chosen: boolean;
+}
+
+/** `saves` is in cents, against the usual price. It is below 0 where fuel is expensive. */
+export interface FuelBuy { litres: number; saves: number }
+export interface FuelOption extends FuelPlace { arrivesAt: number; /** Null for an empty trip. */ isLate: boolean | null; full: FuelBuy; needed: FuelBuy }
+
+/** What the player can choose. Only a quote has it, and the answer about a load that is booked. */
+export interface FuelOptions {
+  /** The station of the city first, then those at the road in their order. */
+  options: FuelOption[];
+  /** The tank is enough without filling up. */
+  canSkip: boolean;
+  /** Where the plan would fill up, or null for nowhere. */
+  suggested: string | null;
+}
 
 /** Parts of a trip and of its plan. All of them are missing on a server from before trailers. */
 interface Pulling {
@@ -89,6 +129,8 @@ interface Pulling {
   tooHeavy?: number | null;
   /** Null unless the truck is too heavy. */
   check?: WeightCheck | null;
+  /** Null for other companies and for trips from before fuel, and missing on a server from before it. */
+  fuel?: TripFuel | null;
 }
 
 export type StopKind = 'services' | 'rest_area' | 'parking' | 'fuel';
@@ -234,6 +276,8 @@ export interface Truck {
   driver: DriverOf | null;
   /** The kind behind it, also of other companies. Null without one and for vans. Missing on a server from before trailers. */
   trailer?: TrailerKind | null;
+  /** Null for other companies. Missing on a server from before fuel. */
+  fuel?: TankOf | null;
   /** Null for other companies. */
   own: Owned | null;
 }
@@ -280,6 +324,7 @@ export interface Quote extends Pulling {
   penalty: number;
   costs: Costs;
   profit: number;
+  fuel?: (TripFuel & FuelOptions) | null;
 }
 
 /** The dispatcher only costs something for the loads that they have booked, and a service truck only after a breakdown. Fines come from weight checks. */
@@ -373,6 +418,8 @@ export interface TripReport extends TripSummary {
   lateBy: number;
   penalty: number;
   costs: Costs;
+  /** Null for a trip from before fuel. */
+  fuel?: TripFuel | null;
 }
 
 export type WeatherKind = 'clear' | 'clouds' | 'rain' | 'storm' | 'heat' | 'fog' | 'frost' | 'snow';
@@ -442,8 +489,8 @@ export interface Almanac {
   events: Disaster[];
 }
 
-/** Take freight where it goes, or drive empty to a city. Then the truck can take another trailer along. */
-export type Order = { freight: Freight } | { to: string; trailer?: TrailerKind };
+/** Take freight where it goes, or drive empty to a city. Then the truck can take another trailer along. Without `fuel`, the plan decides where to fill up. */
+export type Order = ({ freight: Freight } | { to: string; trailer?: TrailerKind }) & { fuel?: FuelChoice };
 
 export interface Transaction {
   id: number;
@@ -497,6 +544,9 @@ export class Unclear extends Error {}
 /** The world has moved on, so trying the same again does not help. */
 export class Refused extends Error {}
 
+/** The server does not know this, or not any more. An older one does not know everything that the page can ask. */
+export class Unknown extends Error {}
+
 /** The load needs another trailer, and no free one stands where the trip begins. */
 export class NoTrailer extends Refused {
   /** @param city Where the nearest free one stands, or null if there is none. */
@@ -523,6 +573,7 @@ export async function request<T>(path: string, body?: unknown, method = body ===
     if (res.status === 409 && data?.noTrailer) throw new NoTrailer(text, data.noTrailer.kind, data.noTrailer.city);
     // The first server that asked for another look had no field for it.
     if (res.status === 409 && (data?.newPlan || /look at it again/.test(text))) throw new Outdated(text);
+    if (res.status === 404) throw new Unknown(text);
     throw res.status === 409 ? new Refused(text) : res.status >= 500 ? new Unclear(text) : new Error(text);
   }
   return data as T;
@@ -530,7 +581,7 @@ export async function request<T>(path: string, body?: unknown, method = body ===
 
 /** Makes a sentence of a reason that the server gives. */
 export const sentence = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}${/[.!?]$/.test(s) ? '' : '.'}`;
-const inBody = (o: Order) => ('freight' in o ? { freightId: o.freight.id } : o);
+const inBody = (o: Order) => ('freight' in o ? { freightId: o.freight.id, ...(o.fuel && { fuel: o.fuel }) } : o);
 
 export const getWorld = () => request<World>('/api/world');
 /** The signed-in player, or null for a visitor. */
@@ -546,6 +597,33 @@ export const getRoute = (id: string) => request<RoutePoint[]>(`/api/routes/${id}
 export const getAlmanac = () => request<Almanac>('/api/outside');
 /** All stops for big trucks. They almost never change. */
 export const getStops = () => request<Stop[]>('/api/stops');
+
+/** What a litre costs on this day of the game, in cents. */
+export interface FuelPrices {
+  day: number;
+  /** Midnight of the game. After that, there are new prices. */
+  until: number;
+  usual: number;
+  /** The station of each city, today and the day before. */
+  cities: Record<string, { price: number; before: number }>;
+  /** All fuel stations for trucks, by the id of the stop. */
+  stations: Record<string, number>;
+}
+export const getFuelPrices = () => request<FuelPrices>('/api/fuel');
+
+/** A stop that is closed for some time. */
+export interface Closure {
+  id: number;
+  stop: Stop;
+  /** See fuel/closed.ts. */
+  reason: string;
+  /** One can still take a break there. */
+  onlyFuel: boolean;
+  startsAt: number;
+  endsAt: number;
+}
+/** Only those of now. */
+export const getClosures = () => request<Closure[]>('/api/closures');
 /** The newest first, at most 50. */
 export const getMessages = () => request<DriverMessage[]>('/api/messages');
 export const answerMessage = (id: number, option: AnswerId) => request<unknown>(`/api/messages/${id}/answer`, { option });
@@ -565,7 +643,11 @@ export const getQuote = (truckId: number, order: Order, isNext = false) => reque
 export const sendTruck = (truckId: number, order: Order, key: string, trailerId?: number) => request<unknown>('/api/trips', { truckId, ...inBody(order), key, ...(trailerId && { trailerId }) });
 /** Adds a load at the end of what the truck has planned. */
 /** @param start The place where the trip begins in the quote. If the dispatcher has booked something since, it is another trip, and the server refuses. */
-export const bookNext = (truckId: number, freightId: number, start: string | null, key: string, trailerId?: number) => request<unknown>('/api/bookings', { truckId, freightId, start: start ?? '', key, ...(trailerId && { trailerId }) });
+export const bookNext = (truckId: number, freightId: number, start: string | null, key: string, trailerId?: number, fuel?: FuelChoice) => request<unknown>('/api/bookings', { truckId, freightId, start: start ?? '', key, ...(trailerId && { trailerId }), ...(fuel && { fuel }) });
+/** Where the truck can fill up for a next load, as it looks now. */
+export const getNextFuel = (truckId: number, freightId: number) => request<{ fuel: TripFuel & FuelOptions }>(`/api/trucks/${truckId}/fuel?freightId=${freightId}`);
+/** Changes where the truck fills up on a trip that is booked. With null, the plan decides again. */
+export const setFuel = (truckId: number, freightId: number, fuel: FuelChoice | null, key: string) => request<unknown>(`/api/trucks/${truckId}/fuel`, { freightId, fuel, key });
 /** Also cancels the loads after it. The fee is the one that the player has seen. If it is another one now, nothing happens. */
 export const cancelNext = (truckId: number, freightId: number, fee: number) => request<unknown>('/api/bookings/cancel', { truckId, freightId, fee });
 
@@ -597,7 +679,14 @@ interface LiveMessage {
   troubles?: Trouble[];
   /** From drivers of the company. */
   messages?: MessageCount;
+  /** Another number means that a stop has closed or was opened again. */
+  closures?: number;
+  /** Everything that the company has heard. */
+  radio?: Heard[];
 }
+
+/** Something of which drivers have warned on the radio. Nobody knows whether it is still there. */
+export interface Heard { id: number; kind: string; lon: number; lat: number; near: string; heardAt: number; /** The warning is too old then. It tells nothing about the end of what is there. */ until: number; /** One of the own drivers has seen it last. */ byOwn: boolean }
 
 export interface MessageCount { open: number; unread: number }
 
@@ -615,7 +704,7 @@ export interface Trouble {
   delayMinutes: number;
 }
 
-/** What the player can answer. A breakdown and a truck that is too heavy have the first two, and trouble the others. */
+/** What the player can answer. A breakdown and a truck that is too heavy have the first two, and trouble and the radio the others. */
 export type AnswerId = 'quick' | 'cheap' | 'wait' | 'around';
 
 /** What the trip will be like with an answer. */
@@ -628,7 +717,8 @@ export interface DriverMessage {
   truckId: number;
   truckName: string;
   driver: { id: number; name: string; face: number; age: number };
-  kind: 'breakdown' | 'trouble' | 'too_heavy';
+  /** `closed` only tells something, and `radio` is about a check of which another driver has warned. */
+  kind: 'breakdown' | 'trouble' | 'too_heavy' | 'closed' | 'radio';
   cause: string;
   text: string;
   near: string;

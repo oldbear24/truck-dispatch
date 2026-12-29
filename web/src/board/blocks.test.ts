@@ -15,6 +15,13 @@ describe('the parts of a trip', () => {
     expect(partsOf(stages, legs, 0, 75).map((p) => p.look)).toEqual(['empty', 'work', 'drive', 'break', 'drive', 'rest', 'drive', 'work']);
   });
 
+  it('count filling up as work', () => {
+    const list = [stage('refuel', 0, 0, 4), ...stages];
+    expect(partsOf(list, legs, 0, 75)[0]!.look).toBe('work');
+    expect(blocksOf({ trip: { ...trip, segments: list }, next: null } as Truck)[0]!.refuel).toEqual({ stop: null });
+    expect(blocksOf(truck).map((b) => b.refuel)).toEqual([null, null, null]);
+  });
+
   it('are together where they look the same', () => {
     expect(partsOf([stage('drive', 1, 0, 10), stage('drive', 1, 10, 25)], legs, 0, 25)).toEqual([{ look: 'drive', startsAt: 0, endsAt: 25 }]);
   });

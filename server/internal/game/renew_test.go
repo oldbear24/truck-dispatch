@@ -124,7 +124,8 @@ func compare(t *testing.T, when string, got, want []string) {
 // waits for the answer of the player and will break down, two next loads of which
 // one waits at another place, and open offers. It has not learned of the update.
 func busy(t *testing.T) (w *world, offers []int64) {
-	w, along := newRoad(t, 25*time.Minute)
+	w = newWholeWorld(t)
+	along := w.addStops(25 * time.Minute)
 	w.onlyRoadsOf("prague", "hamburg", "kiel", "berlin", "ostrava")
 	w.router = &detourRouter{fakeRouter: fakeRouter{drive: drive}}
 	w.dispatch(keyA)
@@ -179,7 +180,7 @@ func (w *world) update(r Router) {
 func TestLargerMapChangesNothingThatIsThere(t *testing.T) {
 	first, offers := busy(t)
 	run := func(hasLargerMap bool) (steps [][]string) {
-		w := &world{t: t, clock: &fakeClock{t: first.clock.now()}, Game: first.Game, ours: first.ours, rival: first.rival}
+		w := &world{t: t, clock: &fakeClock{t: first.clock.now()}, Game: first.Game, ours: first.ours, rival: first.rival, cities: first.cities}
 		steps = append(steps, first.everything())
 		w.start(testdb.Copy(t, first.db))
 		w.router, w.rng = &largerMap{isOld: !hasLargerMap}, rand.New(rand.NewPCG(1, 2))
@@ -342,7 +343,7 @@ func TestNewTripsUseShorterRoads(t *testing.T) {
 // The search can stop at any moment and goes on where it was. One broken road
 // does not hold up the others.
 func TestRenewingSurvivesARestart(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	w.quiet()
 	w.onlyRoadsOf("prague", "hamburg", "kiel", "berlin", "ostrava")
 	want := len(w.wantedAgain())
@@ -401,7 +402,7 @@ func (w *world) wantedAgain() []oldRoad {
 // With the old map in the route planner, nothing happens. When the new one comes
 // while the server runs, the roads get shorter.
 func TestRoadsWaitForTheLargerMap(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	r := &largerMap{isOld: true}
 	w.router = r
 	roads := w.count(`SELECT count(*) FROM route_cache`)
@@ -417,7 +418,7 @@ func TestRoadsWaitForTheLargerMap(t *testing.T) {
 // The map grows more than once. A road that has been asked for with the first new
 // part only counts with those that came later.
 func TestMapGrowsAgain(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	last := len(growths)
 	for _, gr := range growths {
 		for _, id := range gr.inside {

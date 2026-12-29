@@ -55,11 +55,51 @@ func (c *fakeClock) advance(d time.Duration) {
 	c.t = c.t.Add(d)
 }
 
+// The small map has something of everything, so that a test finds there what it
+// would find on the whole one.
+func TestSmallMap(t *testing.T) {
+	var cities []StartCity
+	countries, cargo := map[string]bool{}, map[string]bool{}
+	for _, c := range StartCities {
+		in := slices.Contains(testdb.SmallMap, c.ID)
+		if in {
+			cities = append(cities, c)
+		}
+		countries[c.Country] = countries[c.Country] || in
+		for _, id := range slices.Concat(c.Sends, c.Needs, c.Seasonal, c.Special().Sends, c.Special().Needs) {
+			cargo[id] = cargo[id] || in
+		}
+	}
+	if len(cities) != len(testdb.SmallMap) || len(cities) < nearCities+3 {
+		t.Errorf("%d of %d cities exist, want all, and far ones for each", len(cities), len(testdb.SmallMap))
+	}
+	for id, in := range countries {
+		if !in {
+			t.Errorf("no city in %s", id)
+		}
+	}
+	for id, in := range cargo {
+		if !in {
+			t.Errorf("nobody sends or needs %s", id)
+		}
+	}
+	for _, id := range RiverPorts {
+		if !slices.Contains(testdb.SmallMap, id) {
+			t.Errorf("the river port %s is missing", id)
+		}
+	}
+	w := newSmallEarth(t)
+	if n := w.count(`SELECT count(*) FROM city`); n != len(cities) || len(w.atlas) != n || w.count(`SELECT count(DISTINCT city_id) FROM place`) != n || len(w.characters()) != n {
+		t.Errorf("the world has %d cities, want %d with places and characters", n, len(cities))
+	}
+}
+
 type world struct {
 	*Game
 	t           *testing.T
 	clock       *fakeClock
 	ours, rival int64
+	cities      []string // the only ones on the map, or nil for all
 }
 
 const (
@@ -79,10 +119,21 @@ const (
 
 // newWorld has two companies: ours with truck 1 in Prague, and a rival with
 // truck 2 in Hamburg. All roads for trucks are known. There are no vans, which
-// have a world of their own, see newVanWorld, and no training trips.
+// have a world of their own, see newVanWorld, and no training trips. The map is
+// small. A test about all cities, characters or roads needs newWholeWorld.
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	w := newEarth(t)
+	return withCompanies(newSmallEarth(t))
+}
+
+// newWholeWorld is the same with all cities.
+func newWholeWorld(t *testing.T) *world {
+	t.Helper()
+	return withCompanies(newEarth(t))
+}
+
+func withCompanies(w *world) *world {
+	w.t.Helper()
 	w.knowRoads()
 	w.ours = w.found("Ours", "prague")
 	w.exec(`DELETE FROM truck WHERE type = 'van'`)
@@ -96,11 +147,23 @@ func newWorld(t *testing.T) *world {
 	return w
 }
 
-// newEarth is a world that has just begun, without any roads and companies.
+// newEarth is a world that has just begun, without any roads and companies. It
+// has all cities.
 func newEarth(t *testing.T) *world {
 	t.Helper()
+	return begin(t, nil)
+}
+
+// newSmallEarth is the same with only a few cities.
+func newSmallEarth(t *testing.T) *world {
+	t.Helper()
+	return begin(t, testdb.SmallMap)
+}
+
+func begin(t *testing.T, cities []string) *world {
+	t.Helper()
 	t.Parallel() // every test has its own database
-	w := &world{t: t, clock: &fakeClock{t: time.Date(2027, 1, 4, 12, 0, 0, 0, time.UTC)}}
+	w := &world{t: t, clock: &fakeClock{t: time.Date(2027, 1, 4, 12, 0, 0, 0, time.UTC)}, cities: cities}
 	w.start(testdb.New(t))
 	return w
 }
@@ -156,7 +219,7 @@ func (w *world) found(name, city string) (id int64) {
 // start creates the game server on a database, also after a "crash".
 func (w *world) start(db *pgxpool.Pool) {
 	w.t.Helper()
-	g, err := New(w.t.Context(), db, fakeRouter{drive: drive}, Config{Now: w.clock.now})
+	g, err := New(w.t.Context(), db, fakeRouter{drive: drive}, Config{Now: w.clock.now, Cities: w.cities})
 	if err != nil {
 		w.t.Fatal(err)
 	}

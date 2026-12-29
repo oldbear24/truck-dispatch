@@ -25,15 +25,13 @@ func TestMain(m *testing.M) { testdb.Main(m) }
 // migrations, filled with some rows, and that this version then opened.
 func upgraded(t *testing.T, known int, rows string) *pgxpool.Pool {
 	t.Helper()
-	db := testdb.New(t)
+	db := testdb.Bare(t)
 	exec := func(sql string, args ...any) {
 		t.Helper()
 		if _, err := db.Exec(t.Context(), sql, args...); err != nil {
 			t.Fatal(err)
 		}
 	}
-	exec(`DROP SCHEMA public CASCADE`)
-	exec(`CREATE SCHEMA public`)
 	exec(`CREATE TABLE schema_migration (name text PRIMARY KEY)`)
 	files, err := filepath.Glob("migrations/*.sql")
 	if err != nil || len(files) <= known {
