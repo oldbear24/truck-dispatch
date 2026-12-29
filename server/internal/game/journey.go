@@ -341,6 +341,7 @@ type running struct {
 	departed               time.Time
 	plan                   plan          // as it is now
 	stages                 []SegmentView // as they are stored
+	track                  track         // the same, with what others see
 	closed                 []shut        // on its road since it began, without what the driver knows
 }
 
@@ -378,9 +379,9 @@ func (g *Game) readTrip(ctx context.Context, tx pgx.Tx, tripID int64) (r running
 	r.id = tripID
 	var data []byte
 	var stages []storedStage
-	err = tx.QueryRow(ctx, `SELECT t.truck_id, k.company_id, t.driver_id, t.current_seq, t.plan, t.departed_at, `+tripSegments+` FROM trip t JOIN truck k ON k.id = t.truck_id
+	err = tx.QueryRow(ctx, `SELECT t.truck_id, k.company_id, t.driver_id, t.current_seq, t.plan, t.departed_at, `+tripSegments+`, `+tripDetours+`, t.cover FROM trip t JOIN truck k ON k.id = t.truck_id
 		WHERE t.id = $1 AND t.state = 'active' AND t.plan IS NOT NULL`, tripID).
-		Scan(&r.truckID, &r.companyID, &r.driverID, &r.current, &data, &r.departed, &stages)
+		Scan(&r.truckID, &r.companyID, &r.driverID, &r.current, &data, &r.departed, &stages, &r.track.detours, &r.track.cover)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return r, errNotRunning
 	} else if err != nil {
@@ -390,6 +391,7 @@ func (g *Game) readTrip(ctx context.Context, tx pgx.Tx, tripID int64) (r running
 		return r, err
 	}
 	r.stages = viewsOf(stages)
+	r.track.stages = r.stages
 	list, err := happeningsOf(ctx, tx, tripID)
 	if err != nil {
 		return r, err
@@ -426,14 +428,15 @@ func happeningsOf(ctx context.Context, q querier, tripID int64) ([]happening, er
 
 // replan works out a locked trip again after its incidents have changed, and
 // stores the result. What had happened by a moment must come out as it was. That
-// is now, or earlier if the server is behind. If others see another version of the trip,
-// that ends here, because now something happens that they may see.
+// is now, or earlier if the server is behind. If others see something else, that ends
+// here, because now something happens that they may see. It stays their past.
 func (g *Game) replan(ctx context.Context, tx pgx.Tx, r running, by time.Time) (plan, error) {
 	list, err := happeningsOf(ctx, tx, r.id)
 	if err != nil {
 		return plan{}, err
 	}
 	f, p := g.again(r, list, by)
+	seen := r.track.coverUntil(by)
 	views, now := g.views(p), by.UnixMilli()
 	// Nothing has begun yet if the driver is still on the way to the vehicle.
 	if at, ok := r.now(); !ok || r.current >= len(views) || r.current > 0 && at.StartsAt > now {
@@ -453,8 +456,8 @@ func (g *Game) replan(ctx context.Context, tx pgx.Tx, r running, by time.Time) (
 		return p, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE trip SET arrives_at = $2, hours_after = $3, fuel = $4, tolls = $5, wages = $6, upkeep = $7, service = $8, extra_meters = $9, fines = $10, tank = $11,
-			plan = $12, cover = NULL WHERE id = $1`,
-		r.id, p.arrives(g.clock), p.hoursAfter, int64(p.costs.Fuel), int64(p.costs.Tolls), int64(p.costs.Wages), int64(p.costs.Upkeep), int64(p.costs.Service), p.extra, int64(p.costs.Fines), p.tankUse(), f); err != nil {
+			plan = $12, cover = $13 WHERE id = $1`,
+		r.id, p.arrives(g.clock), p.hoursAfter, int64(p.costs.Fuel), int64(p.costs.Tolls), int64(p.costs.Wages), int64(p.costs.Upkeep), int64(p.costs.Service), p.extra, int64(p.costs.Fines), p.tankUse(), f, seen); err != nil {
 		return p, err
 	}
 	if err := g.moveQuestions(ctx, tx, r.id, p, by); err != nil {
@@ -465,6 +468,11 @@ func (g *Game) replan(ctx context.Context, tx pgx.Tx, r running, by time.Time) (
 	}
 	if err := g.writeAboutClosed(ctx, tx, r, p, by); err != nil {
 		return p, err
+	}
+	if seen != nil {
+		if err := g.tellOthersLater(ctx, tx, r.id, now); err != nil {
+			return p, err
+		}
 	}
 	// The stage that runs now can end at another time. The event for the old end
 	// finds nothing to do.

@@ -173,8 +173,8 @@ func TestNobodyNoticesACheck(t *testing.T) {
 		truck string
 		told  int
 	}
-	watch := func(t *testing.T, hasCheck, isEmpty bool) (list []seen, rest time.Duration) {
-		w, along := newRoad(t, 25*time.Minute)
+	watch := func(t *testing.T, hasCheck bool, what string) (list []seen, rest time.Duration) {
+		w, along := newPumps(t, 25*time.Minute)
 		told := 0
 		w.OnTruckChange = func(int64) { told++ }
 		w.OnNextChange = func(company, _ int64) {
@@ -182,10 +182,14 @@ func TestNobodyNoticesACheck(t *testing.T) {
 				told++
 			}
 		}
-		if isEmpty {
+		switch what {
+		case "empty":
 			w.dispatch(keyA)
-		} else {
+		case "with a load":
 			w.send(w.ours, 1, 20)
+		case "fills up on the way":
+			w.tank(300)
+			must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: w.need(sim.Curtain, "prague", "hamburg", 20), Fuel: &FuelChoice{along[6].ID, fillUp}}, keyA))
 		}
 		if hasCheck {
 			w.putCheck(along[4].ID, 24*time.Hour)
@@ -223,12 +227,12 @@ func TestNobodyNoticesACheck(t *testing.T) {
 		}
 		return list, rest
 	}
-	for name, isEmpty := range map[string]bool{"with a load": false, "empty": true} {
-		t.Run(name, func(t *testing.T) {
+	for _, what := range []string{"with a load", "empty", "fills up on the way"} {
+		t.Run(what, func(t *testing.T) {
 			var without, with []seen
 			t.Run("group", func(t *testing.T) {
-				t.Run("without", func(t *testing.T) { without, _ = watch(t, false, isEmpty) })
-				t.Run("with", func(t *testing.T) { with, _ = watch(t, true, isEmpty) })
+				t.Run("without", func(t *testing.T) { without, _ = watch(t, false, what) })
+				t.Run("with", func(t *testing.T) { with, _ = watch(t, true, what) })
 			})
 			if len(without) == 0 || len(with) != len(without) {
 				t.Fatalf("%d and %d steps", len(without), len(with))
@@ -439,8 +443,8 @@ func TestOthersSeeTheMainRoad(t *testing.T) {
 			[]SegmentView{stage("drive", 0, 130, 0, 130, false), stage("break", 130, 185, 130, 130, false), stage("drive", 185, 190, 130, 135, false), stage("unload", 190, 260, 135, 135, false)},
 		},
 	} {
-		got := seenByOthers(tc.have, detours, 7_000)
-		if !equalJSON(got.Segments, tc.want) || len(got.Detours) != 0 || got.Extra != 2_000 {
+		got := track{stages: tc.have, detours: detours}.withoutSecrets(nil)
+		if !equalJSON(got.Segments, tc.want) || len(got.Detours) != 0 || got.extra() != 0 {
 			t.Errorf("%s: %+v, want %+v", name, got, tc.want)
 		}
 	}
@@ -448,8 +452,8 @@ func TestOthersSeeTheMainRoad(t *testing.T) {
 	one := 1
 	s := stage("drive", 0, 10, 0, 10, false)
 	s.Detour = &one
-	got := seenByOthers([]SegmentView{s}, append(detours, storedDetour{DetourView{RouteID: "public", Meters: 1_000}, nil}), 6_000)
-	if len(got.Detours) != 1 || got.Detours[0].RouteID != "public" || *got.Segments[0].Detour != 0 || got.Extra != 1_000 {
+	got := track{stages: []SegmentView{s}, detours: append(detours, storedDetour{DetourView{RouteID: "public", Meters: 1_000}, nil})}.withoutSecrets(nil)
+	if len(got.Detours) != 1 || got.Detours[0].RouteID != "public" || *got.Segments[0].Detour != 0 || got.extra() != 1_000 {
 		t.Errorf("others see %+v", got)
 	}
 }

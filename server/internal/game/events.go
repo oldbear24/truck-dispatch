@@ -192,6 +192,12 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 			} else {
 				changed, err = g.meetClosure(ctx, tx, p)
 			}
+		case othersSee:
+			var p othersSeePayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			changed, err = g.tellOthers(ctx, tx, p)
 		case radioWarns:
 			var p warningPayload
 			if err := json.Unmarshal(payload, &p); err != nil {
