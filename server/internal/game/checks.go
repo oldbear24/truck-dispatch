@@ -271,7 +271,7 @@ func (r running) isTooHeavy(leg int) bool {
 
 // Checks returns where the police stands now. It is only for admins.
 func (g *Game) Checks(ctx context.Context) ([]TroubleView, error) {
-	rows, err := g.db.Query(ctx, `SELECT id, kind, stop_id, lon, lat, starts_at, ends_at, delay_ms, by_admin FROM trouble WHERE ends_at > $1 AND kind = $2 ORDER BY id`, g.now(), WeightCheck)
+	rows, err := g.db.Query(ctx, `SELECT `+troubleColumns+` FROM trouble WHERE ends_at > $1 AND kind = $2 ORDER BY id`, g.now(), WeightCheck)
 	if err != nil {
 		return nil, err
 	}

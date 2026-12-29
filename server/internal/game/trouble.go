@@ -1,11 +1,11 @@
 package game
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -21,9 +21,9 @@ import (
 )
 
 // Trouble is on the road at a real place, where everybody sees it and everybody
-// who comes by has to wait. It always happens next to a rest area, because the
-// roads know which ones they pass. A breakdown stops only one vehicle. What will
-// happen later is secret: it is only in the events that wait.
+// who comes by has to wait. It stands next to a rest area or somewhere between two of
+// them, see spots.go. A breakdown stops only one vehicle. What will happen later is
+// secret: it is only in the events that wait.
 
 const (
 	nextTrouble = "next_trouble" // starts one somewhere, and decides when the one after it comes
@@ -63,7 +63,7 @@ type TroubleView struct {
 	DelayMinutes int     `json:"delayMinutes"` // of the game
 	ByAdmin      bool    `json:"-"`
 
-	stop         string
+	spot
 	starts, ends time.Time
 	delay        time.Duration
 }
@@ -76,7 +76,7 @@ type openTrouble struct {
 }
 
 func (g *Game) loadTrouble(ctx context.Context) error {
-	rows, err := g.db.Query(ctx, `SELECT id, kind, stop_id, lon, lat, starts_at, ends_at, delay_ms, by_admin FROM trouble WHERE ends_at > $1 AND kind <> $2 ORDER BY id`, g.now(), WeightCheck)
+	rows, err := g.db.Query(ctx, `SELECT `+troubleColumns+` FROM trouble WHERE ends_at > $1 AND kind <> $2 ORDER BY id`, g.now(), WeightCheck)
 	if err != nil {
 		return err
 	}
@@ -90,14 +90,29 @@ func (g *Game) loadTrouble(ctx context.Context) error {
 	return nil
 }
 
+const troubleColumns = `id, kind, stop_id, coalesce(next_stop_id, ''), coalesce(share, 0), coalesce(between_ms, 0), lon, lat, near, starts_at, ends_at, delay_ms, by_admin`
+
 func scanTrouble(row pgx.CollectableRow) (t TroubleView, err error) {
-	var delay int64
-	err = row.Scan(&t.ID, &t.Kind, &t.stop, &t.Lon, &t.Lat, &t.starts, &t.ends, &delay, &t.ByAdmin)
+	var delay, between int64
+	var near *string
+	s := &t.spot
+	err = row.Scan(&t.ID, &t.Kind, &s.stop, &s.next, &s.share, &between, &s.lon, &s.lat, &near, &t.starts, &t.ends, &delay, &t.ByAdmin)
 	t.StartsAt, t.EndsAt, t.delay, t.DelayMinutes = t.starts.UnixMilli(), t.ends.UnixMilli(), ms(delay), int(ms(delay).Minutes())
-	if s, ok := stops.ByID(t.stop); ok {
-		t.Near = s.Near
+	if s.between = ms(between); near != nil {
+		s.near = *near
+	} else if x, ok := stops.ByID(s.stop); ok {
+		s.near = x.Near
 	}
+	t.Lon, t.Lat, t.Near = s.lon, s.lat, s.near
 	return t, err
+}
+
+func troubleByID(ctx context.Context, q querier, id int64) (TroubleView, error) {
+	rows, err := q.Query(ctx, `SELECT `+troubleColumns+` FROM trouble WHERE id = $1`, id)
+	if err != nil {
+		return TroubleView{}, err
+	}
+	return pgx.CollectExactlyOneRow(rows, scanTrouble)
 }
 
 // Trouble returns what is on the roads now, as everybody may see it.
@@ -115,14 +130,12 @@ func (g *Game) Trouble() []TroubleView {
 
 // troubleOn returns the trouble that some roads pass. Whether a vehicle comes by
 // while it is there depends on the plan. It never returns nil.
-func (g *Game) troubleOn(legs []leg) []happening {
+func (g *Game) troubleOn(v sim.VehicleType, legs []leg) []happening {
 	list := []happening{}
 	for _, t := range g.Trouble() {
 		for i, l := range legs {
-			for _, s := range l.Stops {
-				if s.In == 0 && s.ID == t.stop {
-					list = append(list, t.on(i, ms(s.At)))
-				}
+			for _, at := range t.spot.on(l, v) {
+				list = append(list, t.on(i, at))
 			}
 		}
 	}
@@ -189,28 +202,11 @@ func (g *Game) beginNextTrouble(ctx context.Context, tx pgx.Tx) error {
 	if err := g.scheduleTrouble(ctx, tx); err != nil || !g.chances {
 		return err
 	}
-	stopID, err := g.busyPlace(ctx, tx)
-	if err != nil || stopID == "" {
+	s, ok, err := g.busySpot(ctx, tx)
+	if err != nil || !ok {
 		return err
 	}
-	return g.beginByChance(ctx, tx, stopID)
-}
-
-// busyPlace returns a stop somewhere on some road, so that busy motorways have it
-// more often. It is empty if chance has found a road without one.
-func (g *Game) busyPlace(ctx context.Context, tx pgx.Tx) (string, error) {
-	var ids []string
-	err := tx.QueryRow(ctx, `SELECT stop_ids FROM route_cache WHERE stop_ids <> '{}' AND vehicle_class = $1 AND from_place IS NOT NULL AND NOT is_replaced ORDER BY id
-		OFFSET floor(random() * (SELECT count(*) FROM route_cache WHERE stop_ids <> '{}' AND vehicle_class = $1 AND from_place IS NOT NULL AND NOT is_replaced)) LIMIT 1`, routing.Artic40).Scan(&ids)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil // no road has any stops yet
-	} else if err != nil {
-		return "", err
-	}
-	if ids = slices.DeleteFunc(ids, func(id string) bool { return !canHaveTrouble(id) }); len(ids) == 0 {
-		return "", nil
-	}
-	return ids[g.rng.IntN(len(ids))], nil
+	return g.beginByChance(ctx, tx, s)
 }
 
 // canHaveTrouble says whether every road that passes a stop knows it. The others
@@ -220,14 +216,14 @@ func canHaveTrouble(id string) bool {
 	return ok && s.Trucks && (s.Kind == "services" || s.Kind == "rest_area")
 }
 
-func (g *Game) beginByChance(ctx context.Context, tx pgx.Tx, stopID string) error {
+func (g *Game) beginByChance(ctx context.Context, tx pgx.Tx, s spot) error {
 	var open int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM trouble WHERE ends_at > $1 AND kind <> $2`, g.now(), WeightCheck).Scan(&open); err != nil || open >= mostTrouble {
 		return err
 	}
 	t := pickTrouble(g.rng)
 	between := func(r [2]int) int { return r[0] + g.rng.IntN(r[1]-r[0]+1) }
-	_, err := g.beginTrouble(ctx, tx, t.ID, stopID, time.Duration(between(t.Hours))*time.Hour, time.Duration(between(t.Minutes))*time.Minute, false)
+	_, err := g.beginAt(ctx, tx, t.ID, s, time.Duration(between(t.Hours))*time.Hour, time.Duration(between(t.Minutes))*time.Minute, false)
 	return err
 }
 
@@ -245,17 +241,28 @@ func pickTrouble(rng *rand.Rand) sim.Trouble {
 	return sim.Troubles[0]
 }
 
-// beginTrouble puts trouble on the road next to a stop, unless there is some
-// already. Every trip that will come by gets an event of its own.
+// beginTrouble puts trouble on the road next to a stop.
 func (g *Game) beginTrouble(ctx context.Context, tx pgx.Tx, kind, stopID string, lasts, delay time.Duration, byAdmin bool) (id int64, err error) {
-	s, ok := stops.ByID(stopID)
+	s, ok := atStop(stopID)
 	if !ok {
 		return 0, fmt.Errorf("stop: %w", ErrNotFound)
 	}
+	return g.beginAt(ctx, tx, kind, s, lasts, delay, byAdmin)
+}
+
+// beginAt puts trouble somewhere on the road, unless there is some already on the same
+// stretch. Every trip that will come by gets an event of its own.
+func (g *Game) beginAt(ctx context.Context, tx pgx.Tx, kind string, s spot, lasts, delay time.Duration, byAdmin bool) (id int64, err error) {
 	now := g.now()
-	err = tx.QueryRow(ctx, `INSERT INTO trouble (kind, stop_id, lon, lat, starts_at, ends_at, delay_ms, by_admin) SELECT $1, $2, $3, $4, $5, $6, $7, $8
-		WHERE NOT EXISTS (SELECT FROM trouble WHERE stop_id = $2 AND ends_at > $5) RETURNING id`,
-		kind, stopID, s.Lon, s.Lat, now, now.Add(g.clock.Real(lasts)).Truncate(time.Millisecond), delay.Milliseconds(), byAdmin).Scan(&id)
+	var next, near *string
+	var share *float64
+	var between *int64
+	if s.next != "" {
+		next, near, share, between = &s.next, &s.near, &s.share, new(s.between.Milliseconds())
+	}
+	err = tx.QueryRow(ctx, `INSERT INTO trouble (kind, stop_id, lon, lat, starts_at, ends_at, delay_ms, by_admin, next_stop_id, share, between_ms, near) SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+		WHERE NOT EXISTS (SELECT FROM trouble WHERE stop_id = $2 AND next_stop_id IS NOT DISTINCT FROM $9 AND ends_at > $5) RETURNING id`,
+		kind, s.stop, s.lon, s.lat, now, now.Add(g.clock.Real(lasts)).Truncate(time.Millisecond), delay.Milliseconds(), byAdmin, next, share, between, near).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
 	} else if err != nil {
@@ -265,7 +272,7 @@ func (g *Game) beginTrouble(ctx context.Context, tx pgx.Tx, kind, stopID string,
 		return id, g.tellTrips(ctx, tx, checkAhead, id, passesCheck)
 	}
 	return id, g.tellTrips(ctx, tx, troubleHits, id, `EXISTS (SELECT FROM trip_leg l JOIN route_cache r ON r.id = l.route_id
-		WHERE l.trip_id = t.id AND r.stop_ids @> ARRAY[(SELECT stop_id FROM trouble WHERE id = $1)])`)
+		WHERE l.trip_id = t.id AND r.stop_ids @> (SELECT array_remove(ARRAY[stop_id, next_stop_id], NULL) FROM trouble WHERE id = $1))`)
 }
 
 // tellTrips makes an event for each trip on the road that has to do with a
@@ -349,11 +356,11 @@ func (g *Game) addTrouble(ctx context.Context, tx pgx.Tx, r running, h happening
 	if !ok {
 		until = now
 	}
-	var stopID string
-	if err := tx.QueryRow(ctx, `SELECT stop_id FROM trouble WHERE id = $1`, h.trouble).Scan(&stopID); err != nil {
+	t, err := troubleByID(ctx, tx, h.trouble)
+	if err != nil {
 		return err
 	}
-	if err := g.write(ctx, tx, r, id, h.cause, nearStop(stopID), now, until); err != nil {
+	if err := g.write(ctx, tx, r, id, h.cause, cmp.Or(t.Near, "here"), now, until); err != nil {
 		return err
 	}
 	g.lookAround()
@@ -385,24 +392,18 @@ func (g *Game) hit(ctx context.Context, tx pgx.Tx, e troublePayload) (changed in
 	} else if err != nil {
 		return 0, err
 	}
-	var t TroubleView
-	var delay int64
-	if err := tx.QueryRow(ctx, `SELECT id, kind, stop_id, starts_at, ends_at, delay_ms FROM trouble WHERE id = $1`, e.TroubleID).
-		Scan(&t.ID, &t.Kind, &t.stop, &t.starts, &t.ends, &delay); err != nil {
+	t, err := troubleByID(ctx, tx, e.TroubleID)
+	if err != nil {
 		return 0, err
 	}
-	t.delay = ms(delay)
 	for i, l := range r.plan.legs {
-		for _, s := range l.Stops {
-			if s.In != 0 || s.ID != t.stop {
-				continue
-			}
+		for _, place := range t.spot.on(l, r.plan.vehicle) {
 			// Only what is still in front of the vehicle, and really passes it.
-			at, point, ok := g.when(r.plan, i, ms(s.At))
-			if !ok || point != ms(s.At) || !at.After(g.now()) {
+			at, point, ok := g.when(r.plan, i, place)
+			if !ok || point != place || !at.After(g.now()) {
 				continue
 			}
-			return g.change(ctx, tx, r, g.now(), func(tx pgx.Tx) error { return g.addTrouble(ctx, tx, r, t.on(i, ms(s.At)), at.Before(t.ends)) })
+			return g.change(ctx, tx, r, g.now(), func(tx pgx.Tx) error { return g.addTrouble(ctx, tx, r, t.on(i, place), at.Before(t.ends)) })
 		}
 	}
 	return 0, nil
@@ -497,14 +498,7 @@ func (g *Game) nearRoad(ctx context.Context, q querier, l leg, at time.Duration)
 	if err != nil || len(points) == 0 {
 		return "here", err
 	}
-	here := pointAt(points, at)
-	near, least := "here", math.Inf(1)
-	for _, s := range stops.All() {
-		if d := routing.Distance(here, routing.LonLat{Lon: s.Lon, Lat: s.Lat}); d < least && s.Near != "" {
-			near, least = s.Near, d
-		}
-	}
-	return near, nil
+	return nearPoint(pointAt(points, at)), nil
 }
 
 func pointsOf(ctx context.Context, q querier, road int64) (points []routing.Point, err error) {
@@ -656,8 +650,8 @@ func (g *Game) findWay(ctx context.Context, planner avoider, tripID, incident in
 	if err != nil {
 		return way, err
 	}
-	var stopID string
-	if err := g.db.QueryRow(ctx, `SELECT stop_id FROM trouble WHERE id = $1`, h.trouble).Scan(&stopID); err != nil {
+	t, err := troubleByID(ctx, g.db, h.trouble)
+	if err != nil {
 		return way, err
 	}
 	a, b := pointAt(points, from), pointAt(points, back)
@@ -668,8 +662,9 @@ func (g *Game) findWay(ctx context.Context, planner avoider, tripID, incident in
 	} else if err != nil {
 		return way, err
 	}
-	// Sometimes the only other way leads through the rest area next to the trouble.
-	if _, passes := stopsAtRoad(road.Points, class); slices.Contains(passes, stopID) {
+	// Sometimes the only other way leads through the rest area next to the trouble, or
+	// over the same point.
+	if _, passes := stopsAtRoad(road.Points, class); t.spot.next == "" && slices.Contains(passes, t.spot.stop) || t.spot.next != "" && leadsOver(road.Points, points, h.at) {
 		return way, nil
 	}
 	first, last := road.Points[0].LonLat, road.Points[len(road.Points)-1].LonLat
@@ -734,11 +729,29 @@ func (g *Game) StartTrouble(ctx context.Context, kind, city string, hours, minut
 		if kind == WeightCheck {
 			delay = sim.CheckTakes
 		}
-		id, err := g.beginTrouble(ctx, tx, kind, ids[i], lasts, delay, true)
+		s, _ := atStop(ids[i])
+		if kind != WeightCheck {
+			// It stands on one of these roads, beside this stop or somewhere behind it. If only
+			// vans come by here, it is beside the stop, because a spot has the times of trucks.
+			var road int64
+			var list []roadStop
+			err := tx.QueryRow(ctx, `SELECT id, stops FROM route_cache WHERE (from_city = $1 OR to_city = $1) AND vehicle_class = $3 AND from_place IS NOT NULL AND NOT is_replaced AND stop_ids @> ARRAY[$2::text] ORDER BY random() LIMIT 1`,
+				city, ids[i], routing.Artic40).Scan(&road, &list)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			list = known(list)
+			if at := slices.IndexFunc(list, func(x roadStop) bool { return x.ID == ids[i] }); at >= 0 {
+				if s, err = g.spotOn(ctx, tx, road, list, at); err != nil {
+					return err
+				}
+			}
+		}
+		id, err := g.beginAt(ctx, tx, kind, s, lasts, delay, true)
 		if err != nil {
 			return err
 		}
-		return also(tx, TroubleView{ID: id, Kind: kind, Near: nearStop(ids[i])})
+		return also(tx, TroubleView{ID: id, Kind: kind, Near: s.near})
 	})
 	return g.troubleChanged(ctx, kind, err)
 }
@@ -747,13 +760,15 @@ func (g *Game) StartTrouble(ctx context.Context, kind, city string, hours, minut
 func (g *Game) EndTrouble(ctx context.Context, id int64, also func(tx pgx.Tx, t TroubleView) error) error {
 	var t TroubleView
 	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `UPDATE trouble SET ends_at = greatest($2, starts_at) WHERE id = $1 AND ends_at > $2 RETURNING id, kind, stop_id`, id, g.now()).Scan(&t.ID, &t.Kind, &t.stop)
-		if errors.Is(err, pgx.ErrNoRows) {
+		tag, err := tx.Exec(ctx, `UPDATE trouble SET ends_at = greatest($2, starts_at) WHERE id = $1 AND ends_at > $2`, id, g.now())
+		if err != nil {
+			return err
+		} else if tag.RowsAffected() == 0 {
 			return ErrEventEnded
-		} else if err != nil {
+		}
+		if t, err = troubleByID(ctx, tx, id); err != nil {
 			return err
 		}
-		t.Near = nearStop(t.stop)
 		if t.Kind == WeightCheck {
 			return also(tx, t) // whoever is there goes on as planned
 		}
