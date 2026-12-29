@@ -1,6 +1,7 @@
-import type { LevelTerms, Plot, YardCatalogue } from '../api';
+import type { LevelTerms, Plot, Yard, YardCatalogue } from '../api';
 import { money, plural } from '../format';
-import type { YardSize } from '../yard/plan';
+import { type YardSize, yardSizes } from '../yard/plan';
+import type { YardNews } from './useYardNews';
 import { type BuildingKind, type BuildingLevel, buildingKinds, buildingNames, type PlotView, type SiteStep, stepAt } from '../yard/plots';
 
 /** What each building is good for, in one sentence. */
@@ -22,6 +23,28 @@ export function factsOf(kind: BuildingKind, level: BuildingLevel, { does }: Leve
     wash: ['Your vehicles shine after they leave from here'],
   };
   return [...lines[kind], does.earns && `Brings about ${money(does.earns)} every ${billDays} game days`].filter((line): line is string => !!line);
+}
+
+export const sizeNames: Record<YardSize, string> = { small: 'Small yard', medium: 'Medium yard', large: 'Large yard' };
+
+/** What was paid for the land and all buildings of a yard, in cents. The first one was free. */
+export function worthOf({ size, isHome, plots }: Pick<Yard, 'size' | 'isHome' | 'plots'>, { sizes, buildings, land }: YardCatalogue): number {
+  const ground = yardSizes.slice(0, yardSizes.indexOf(size)).reduce((sum, s) => sum + (sizes[s].grow?.price ?? 0), isHome ? 0 : land.price);
+  return plots.reduce((sum, p) => sum + worthOfPlot(p, buildings), ground);
+}
+
+/** The same for one building, with all its finished levels. */
+export const worthOfPlot = ({ kind, level }: Pick<Plot, 'kind' | 'level'>, buildings: YardCatalogue['buildings']): number =>
+  (kind ? buildings[kind].slice(0, level).reduce((sum, { price }) => sum + price, 0) : 0);
+
+/** How far the new land of a yard is, or null when it does not grow. */
+export const growthOf = ({ growsSince, growsUntil }: Pick<Yard, 'growsSince' | 'growsUntil'>, now: number): SiteStep | null =>
+  (growsUntil !== null && growsUntil > now ? stepAt({ startedAt: growsSince ?? now, endsAt: growsUntil }, now) : null);
+
+/** Such as "3 weeks". Nobody can know it better than that. */
+export function paysBackText(gameDays: number, speed: number): string {
+  const days = (gameDays * 24) / speed / 24;
+  return days < 1.5 ? 'about a day' : days < 11 ? `about ${Math.round(days)} days` : `about ${plural(Math.round(days / 7), 'week')}`;
 }
 
 /** What the picture shows of a plot. */
@@ -59,3 +82,6 @@ export function plotLine({ kind, level, site }: Plot): { title: string; state: s
   const name = buildingNames[kind];
   return { title: name, state: site ? (level ? `Level ${level}, level ${site.level} is being built` : 'Is being built') : `Level ${level}` };
 }
+
+/** Such as "The workshop is ready". */
+export const newsText = (n: YardNews): string => (n.what === 'land' ? `Your yard is larger now: ${sizeNames[n.size].toLowerCase()}` : `The ${buildingNames[n.kind].toLowerCase()} is ready${n.level > 1 ? `, level ${n.level}` : ''}`);

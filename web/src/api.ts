@@ -1,5 +1,6 @@
 import type { YardSize } from './yard/plan';
-import type { BuildingKind, BuildingLevel } from './yard/plots';
+import type { Owned as OwnedDecor, YardLook } from './yard/decor/catalogue';
+import type { BuildingKind, BuildingLevel, SiteStep } from './yard/plots';
 import type { PartId, Slot } from './garage/catalogue/parts';
 import type { TrailerType } from './garage/catalogue/trailers';
 import type { Paint, VehicleId } from './garage/catalogue/vehicles';
@@ -247,6 +248,8 @@ export interface Owned {
   lease: Lease | null;
   /** The dispatcher books its next loads. Never for a van. */
   isPlanned?: boolean;
+  /** Which dispatcher plans it. Missing with a server that knows only one. */
+  desk?: number;
   /** Until then the dispatcher leaves it alone, because the player has cancelled a load. */
   planPausedUntil?: number | null;
   /** Why the dispatcher has booked nothing: no load in sight fits the rules. */
@@ -280,6 +283,10 @@ export interface Truck {
   trailer?: TrailerKind | null;
   /** Null for other companies. Missing on a server from before fuel. */
   fuel?: TankOf | null;
+  /** Null for other companies, and without a workshop. Missing on a server from before yards. */
+  service?: { isOn: boolean; /** Until the next one. At 0 it gets one when it leaves from a yard with a workshop. */ kmLeft: number } | null;
+  /** It was washed in the own yard, and shines until then. */
+  shinesUntil?: number | null;
   /** Null for other companies. */
   own: Owned | null;
 }
@@ -340,6 +347,8 @@ export interface Freight {
   vehicle: VehicleType;
   /** The first trip of a new company. Nobody else sees it. */
   training?: boolean;
+  /** From a customer of the own warehouse. Nobody else sees it. */
+  isOwn?: boolean;
   /** Null for a van. Believe it and not the cargo. Missing on a server from before trailers. */
   trailer?: TrailerKind | null;
   /** Tonnes above the limit, 0 for most. */
@@ -946,15 +955,19 @@ export interface Dispatcher {
   canHire: boolean;
   /** Why not. */
   why: string | null;
+  /** How many can work for the company. An office of level 2 has a second desk. Missing on a server from before yards. */
+  desks?: number;
 }
 
-export const getDispatcher = () => request<Dispatcher>('/api/dispatcher');
+/** @param desk The first or the second one. Each has a person with rules of their own. */
+export const getDispatcher = (desk = 1) => request<Dispatcher>(desk === 1 ? '/api/dispatcher' : `/api/dispatcher?desk=${desk}`);
 /** Pays the first wage at once. */
-export const hireDispatcher = (key: string) => request<unknown>('/api/dispatcher/hire', { key });
-export const dismissDispatcher = (key: string) => request<unknown>('/api/dispatcher/dismiss', { key });
-export const setRules = (rules: Rules) => request<unknown>('/api/dispatcher/rules', rules, 'PUT');
+const at = (desk: number) => (desk === 1 ? {} : { desk });
+export const hireDispatcher = (key: string, desk = 1) => request<unknown>('/api/dispatcher/hire', { key, ...at(desk) });
+export const dismissDispatcher = (key: string, desk = 1) => request<unknown>('/api/dispatcher/dismiss', { key, ...at(desk) });
+export const setRules = (rules: Rules, desk = 1) => request<unknown>('/api/dispatcher/rules', { ...rules, ...at(desk) }, 'PUT');
 /** Whether the dispatcher books the next loads of a truck. */
-export const setPlanned = (vehicleId: number, isPlanned: boolean) => request<unknown>(`/api/vehicles/${vehicleId}/planned`, { isPlanned }, 'PUT');
+export const setPlanned = (vehicleId: number, isPlanned: boolean, desk = 1) => request<unknown>(`/api/vehicles/${vehicleId}/planned`, { isPlanned, ...at(desk) }, 'PUT');
 
 // The own yards, see yards/.
 
@@ -967,29 +980,88 @@ export interface Plot {
   /** What is built there now. */
   site: { level: BuildingLevel; startedAt: number; endsAt: number } | null;
 }
+/** The tank of the fuel station in a yard. Amounts are in litres, and prices in cents for one. */
+export interface YardFuel {
+  litres: number;
+  tank: number;
+  /** What the fuel in it has cost on average. */
+  price: number;
+  ordered: { litres: number; price: number; arrivesAt: number } | null;
+  /** What an order costs today, with the discount of the station, and until when. */
+  offer: { price: number; until: number };
+}
 export interface Yard {
   id: number;
   city: string;
   size: YardSize;
   isHome: boolean;
-  /** It gets larger until then. */
+  /** It gets larger between these two moments. Both are null otherwise. */
+  growsSince: number | null;
   growsUntil: number | null;
   /** The money did not reach for its costs, so the buildings do nothing for now. */
   isAsleep: boolean;
+  look: YardLook;
+  /** Everything that was bought for its looks, also what is put away. */
+  owned: OwnedDecor;
   plots: Plot[];
+  /** Null without a fuel station. */
+  fuel: YardFuel | null;
+  /** What all its buildings bring and cost until the next bill, in cents. */
+  books: { earns: number; costs: number; nextAt: number };
 }
 
 /** What one level of a building costs and does. The numbers in `does` depend on the kind, see yards/words.ts. */
-export interface LevelTerms { price: number; hours: number; /** Every so many game days, see `billDays`. */ costs: number; does: Record<string, number> }
+export interface LevelTerms {
+  price: number;
+  hours: number;
+  /** Every so many game days, see `billDays`. */
+  costs: number;
+  does: Record<string, number>;
+  /** Game days until it has paid for itself, with the vehicles that the company has today. An estimate. Null when nobody can say. */
+  paysBackDays?: number | null;
+}
+interface SizeTerms {
+  plots: number;
+  truckPlaces: number;
+  /** How many buildings can be built at the same time. */
+  sites: number;
+  /** The highest level, and how many of them fit. */
+  allows: Record<BuildingKind, { level: BuildingLevel; count: number }>;
+  /** To the next size. Null for the largest one. */
+  grow: { price: number; hours: number } | null;
+}
 export interface YardCatalogue {
-  sizes: Record<YardSize, { plots: number; truckPlaces: number; /** At the same time. */ sites: number; /** The highest level, and how many of them fit. */ allows: Record<BuildingKind, { level: BuildingLevel; count: number }> }>;
+  sizes: Record<YardSize, SizeTerms>;
   buildings: Record<BuildingKind, LevelTerms[]>;
   billDays: number;
   /** Stopping a site gives back everything for some real minutes, and only a part later. */
   stop: { freeMinutes: number; percentLater: number };
+  /** What a small yard in another city costs, and what comes back for a yard or a building that is given up. */
+  land: { price: number; percentBack: number };
 }
 
 export const getYardCatalogue = () => request<YardCatalogue>('/api/yard/catalogue');
 /** A new building, or the next level of the one that is there. */
 export const build = (yard: number, plot: number, kind: BuildingKind, key: string) => request<unknown>(`/api/yards/${yard}/build`, { plot, kind, key });
 export const stopBuilding = (yard: number, plot: number, key: string) => request<{ amount: number }>(`/api/yards/${yard}/stop`, { plot, key });
+export const tearDown = (yard: number, plot: number, key: string) => request<{ amount: number }>(`/api/yards/${yard}/tear-down`, { plot, key });
+export const buyYard = (city: string, key: string) => request<{ id: number }>('/api/yards', { city, key });
+export const growYard = (yard: number, key: string) => request<unknown>(`/api/yards/${yard}/grow`, { key });
+export const leaveYard = (yard: number, key: string) => request<{ amount: number }>(`/api/yards/${yard}/leave`, { key });
+/** @param price What the player has seen. If it is another one by now, the server refuses. */
+export const dressYard = (yard: number, look: YardLook, price: number, key: string) => request<unknown>(`/api/yards/${yard}/look`, { look, price, key });
+export const orderFuel = (yard: number, litres: number, price: number, key: string) => request<unknown>(`/api/yards/${yard}/fuel`, { litres, price, key });
+/** Whether a vehicle gets its service when it leaves from a yard with a workshop. */
+export const setService = (vehicle: number, isOn: boolean) => request<unknown>(`/api/trucks/${vehicle}/service`, { isOn });
+
+/** What everybody sees of a yard: no numbers, no tank, and of a building site only how far it looks. */
+export interface PublicYard {
+  id: number;
+  city: string;
+  size: YardSize;
+  isHome: boolean;
+  look: YardLook;
+  plots: { plot: number; kind: BuildingKind | null; level: 0 | BuildingLevel; site: { level: BuildingLevel; step: SiteStep } | null }[];
+  growth: SiteStep | null;
+}
+export const getYardsOf = (company: number) => request<{ name: string; yards: PublicYard[] }>(`/api/companies/${company}/yards`);

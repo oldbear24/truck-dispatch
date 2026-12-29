@@ -53,3 +53,55 @@
   .cards > .plot-panel { min-height: 0; }
   .plot-panel header { padding-top: 0.5rem; }
 }
+
+/* All yards of the company */
+.yard-ways, .land-ways { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.yard-ways { padding: 0.5rem 0.625rem 0.375rem; }
+.yard-ways > .plain { flex: 1; }
+.yard-card > .notice { margin: 0 0.375rem 0.375rem; }
+.yard-grows { display: grid; grid-template-columns: 1fr auto; padding: 0.375rem 0.75rem 0.25rem; }
+.yard-grows .progress { grid-column: 1 / 3; margin-top: 0.375rem; }
+.yard-news ul { margin: 0 0.625rem 0.25rem; }
+.yard-news > .plain { margin: 0 0.625rem 0.5rem; }
+.yard-tabs { position: absolute; z-index: 2; top: 0.75rem; right: 0.75rem; display: flex; max-width: calc(100% - 1.5rem); overflow-x: auto; scrollbar-width: none; background: var(--asphalt); border: 1px solid var(--line); border-radius: 0.625rem; box-shadow: 0 0.25rem 1rem rgb(5 10 16 / 0.4); }
+.yard-tabs a { position: relative; flex: none; padding: 0.375rem 0.875rem; font-weight: 600; white-space: nowrap; }
+.yard-tabs a:hover { background: var(--raised); }
+.yard-tabs [aria-current] { color: var(--ink); background: var(--headlight); }
+.yard-tabs a:focus-visible { outline-offset: -3px; }
+.yard-tabs .dot { position: absolute; top: 0.25rem; right: 0.25rem; width: 0.5rem; height: 0.5rem; background: var(--amber); border-radius: 50%; }
+
+.land + .land { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.land h3 { font-size: 1.125rem; }
+.land h3 small { font-weight: 400; font-size: 0.875rem; color: var(--haze); }
+.land h3 a { text-decoration: underline; text-decoration-color: var(--worn); text-underline-offset: 0.2em; }
+.land-ways { margin-top: 0.625rem; }
+.land-city select { padding: 0.3125rem 0.5rem; color: inherit; background: var(--raised); border: 1px solid var(--line); border-radius: 0.5rem; }
+.books { width: 100%; margin-top: 0.5rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.books :is(th, td) { padding: 0.25rem 0; text-align: right; }
+.books :is(th:first-child) { font-weight: 400; text-align: left; }
+.books thead th { font-size: 0.875rem; font-weight: 400; color: var(--haze); }
+.books .is-sum > * { font-weight: 700; border-top: 1px solid var(--line); }
+
+/* Decoration */
+.decor-slots a { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.4375rem 0.5rem; border-radius: 0.5rem; }
+.decor-slots a:hover { background: var(--raised); }
+.decor-slots b { font-weight: 600; text-align: right; }
+.decor-slots .is-empty { font-weight: 400; color: var(--worn); }
+.decor-items label { grid-template-columns: 1fr auto; }
+.plot-panel header .with-icon { display: inline-flex; gap: 0.25rem; align-items: center; padding: 0; margin: 0; }
+.plot-panel header .with-icon .icon { width: 1.125rem; height: 1.125rem; }
+.plot-panel footer > .quiet { justify-self: center; }
+
+/* The tank of the fuel station */
+.station { margin: 0.75rem 0; padding: 0.75rem; background: var(--raised); border-radius: 0.625rem; }
+.station h3 { font-size: 1rem; }
+.station-tank b { font: 700 1.375rem/1.3 var(--plate); }
+.station-bar { display: flex; height: 0.625rem; margin: 0.375rem 0 0.5rem; overflow: hidden; background: var(--line); border-radius: 0.3125rem; }
+.station-bar i { background: var(--route, var(--amber)); }
+.station-bar .is-coming { opacity: 0.45; }
+.station-order { display: grid; gap: 0.25rem; margin-top: 0.5rem; }
+.station-order input { width: 100%; accent-color: var(--amber); }
+.station .plain { margin-top: 0.625rem; background: var(--asphalt); }
+.service-switch { grid-template-columns: minmax(0, 1fr) auto; padding-left: 0.875rem; }
+.service-switch > span { grid-column: 1; }
+.service-switch .lever { grid-area: 1 / 2 / 3 / 3; }

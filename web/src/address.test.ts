@@ -32,6 +32,11 @@ const known: [string, Address][] = [
   ['/map?closed=17', { panel: 'map', closed: 17 }],
   ['/map?radio=5', { panel: 'map', radio: 5 }],
   ['/?plot=2', { panel: 'home', plot: 2 }],
+  ['/?yard=3&plot=2', { panel: 'home', yard: 3, plot: 2 }],
+  ['/?decor', { panel: 'home', isDecor: true }],
+  ['/?yard=3&decor=tree-1', { panel: 'home', yard: 3, isDecor: true, slot: 'tree-1' }],
+  ['/?land', { panel: 'home', isLand: true }],
+  ['/?visit=12', { panel: 'home', visit: 12 }],
   ['/trips/45', { panel: 'trips', trip: 45 }],
   ['/trips/film/0', { panel: 'trips', film: 0 }],
   ['/trips/records', { panel: 'trips', isRecords: true }],
@@ -84,7 +89,7 @@ describe('going back', () => {
 
   it('knows what was chosen, but not the truck of a plan', () => {
     expect(known.map(([s]) => choiceOf(at(s)))).toEqual(
-      [null, null, null, 'offer-12', 'offer-12', 'empty', null, 'city-brno', null, null, 'offer-12', 'offer-12', 'truck-3', 'block-3-now', 'block-3-12', 'truck-3', 'look-3', 'dealer', 'model-regional', null, 'driver-5', 'interview', null, 'city-kiel', 'truck-3', 'ride-3', 'trouble-5', 'closed-17', 'radio-5', 'plot-2', 'trip-45', 'film-0', 'records', null, 'city-kiel', 'fuel', null, null, 'offer-12', null, 'player-5', 'trailer-31']);
+      [null, null, null, 'offer-12', 'offer-12', 'empty', null, 'city-brno', null, null, 'offer-12', 'offer-12', 'truck-3', 'block-3-now', 'block-3-12', 'truck-3', 'look-3', 'dealer', 'model-regional', null, 'driver-5', 'interview', null, 'city-kiel', 'truck-3', 'ride-3', 'trouble-5', 'closed-17', 'radio-5', 'plot-2', 'plot-2', 'decor', 'slot-tree-1', 'land', 'visit-12', 'trip-45', 'film-0', 'records', null, 'city-kiel', 'fuel', null, null, 'offer-12', null, 'player-5', 'trailer-31']);
   });
 
   it('does not go through everything that the player looked at in one list', () => {

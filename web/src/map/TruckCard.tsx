@@ -62,6 +62,7 @@ export function TruckCard({ truck, isMine, now, isFollowing, onFollow, onClose }
       <div className="card-actions">
         {canRideAlong(truck, now) && <Link to={{ panel: 'map', truck: truck.id, isRide: true }} className="plain ride-link">Ride along</Link>}
         <button type="button" className={isMine && !isFollowing ? 'action' : 'plain'} aria-pressed={isFollowing} onClick={() => onFollow(!isFollowing)}>{isFollowing ? 'Stop following' : 'Follow'}</button>
+        {!isMine && <Link to={{ panel: 'home', visit: truck.companyId }} className="plain">Visit the yard</Link>}
         {isMine && !next && <Link to={{ panel: 'freight', from: cityOf(truck)!, vehicle: type }} className="plain">{trip ? 'Find next load' : 'Find a load'}</Link>}
       </div>
     </section>

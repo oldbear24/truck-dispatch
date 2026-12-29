@@ -1,13 +1,15 @@
 // Only for development: yards as in the yard contract, on top of a server that has none. main.tsx loads it with
 // `VITE_FAKE_YARD=1 npm run dev`, and it never gets into a build. The number is how many times faster than in the game they build.
-import type { LevelTerms, Plot, World, Yard, YardCatalogue } from '../api';
+import type { Dispatcher, Freight, LevelTerms, Plot, PublicYard, Truck, World, Yard, YardCatalogue } from '../api';
+import { priceOf } from '../yard/decor/rules';
 import type { YardSize } from '../yard/plan';
 import type { BuildingKind, BuildingLevel } from '../yard/plots';
+import { worthOf, worthOfPlot } from '../yards/words';
 
 const real = window.fetch.bind(window);
 const quick = Number(import.meta.env.VITE_FAKE_YARD) || 1;
 const hours = [16, 48, 96];
-const terms = (prices: number[], costs: number[], does: Record<string, number>[]): LevelTerms[] => prices.map((price, i) => ({ price: price * 100, hours: hours[i]!, costs: costs[i]! * 100, does: does[i]! }));
+const terms = (prices: number[], costs: number[], does: Record<string, number>[]): LevelTerms[] => prices.map((price, i) => ({ price: price * 100, hours: hours[i]!, costs: costs[i]! * 100, does: does[i]!, paysBackDays: 120 + 70 * i }));
 const buildings: YardCatalogue['buildings'] = {
   workshop: terms([18_000, 35_000, 70_000], [120, 200, 320], [{ fewerBreakdowns: 50, minutes: 60, serviceTrucks: 1 }, { fewerBreakdowns: 60, minutes: 45, serviceTrucks: 1 }, { fewerBreakdowns: 70, minutes: 30, serviceTrucks: 2 }]),
   warehouse: terms([22_000, 45_000, 90_000], [60, 120, 220], [{ earns: 26_000, loads: 1 }, { earns: 56_000, loads: 2 }, { earns: 105_000, loads: 3 }]),
@@ -18,33 +20,81 @@ const buildings: YardCatalogue['buildings'] = {
 const allows = (levels: number[], stores: number) => Object.fromEntries((['workshop', 'warehouse', 'office', 'fuel', 'wash'] as BuildingKind[]).map((kind, i) => [kind, { level: levels[i] as BuildingLevel, count: kind === 'warehouse' ? stores : 1 }])) as YardCatalogue['sizes']['small']['allows'];
 const catalogue: YardCatalogue = {
   sizes: {
-    small: { plots: 3, truckPlaces: 4, sites: 1, allows: allows([2, 2, 2, 1, 1], 1) },
-    medium: { plots: 6, truckPlaces: 12, sites: 1, allows: allows([3, 3, 3, 2, 2], 2) },
-    large: { plots: 10, truckPlaces: 30, sites: 2, allows: allows([3, 3, 3, 3, 3], 6) },
+    small: { plots: 3, truckPlaces: 4, sites: 1, allows: allows([2, 2, 2, 1, 1], 1), grow: { price: 6_000_000, hours: 48 } },
+    medium: { plots: 6, truckPlaces: 12, sites: 1, allows: allows([3, 3, 3, 2, 2], 2), grow: { price: 18_000_000, hours: 96 } },
+    large: { plots: 10, truckPlaces: 30, sites: 2, allows: allows([3, 3, 3, 3, 3], 6), grow: null },
   },
-  buildings, billDays: 7, stop: { freeMinutes: 10, percentLater: 50 },
+  buildings, billDays: 7, stop: { freeMinutes: 10, percentLater: 50 }, land: { price: 2_500_000, percentBack: 40 },
 };
 
-const key = 'fake-yard';
+const key = 'fake-yards';
 const query = new URLSearchParams(location.search);
 const free = (size: YardSize): Plot[] => Array.from({ length: catalogue.sizes[size].plots }, (_, i) => ({ plot: i + 1, kind: null, level: 0, site: null }));
-interface Saved { yard: Yard; spent: number }
+interface Saved { yards: Yard[]; spent: number; service: Record<number, boolean>; second: Dispatcher['person'] }
 let saved: Saved | null = JSON.parse(localStorage.getItem(key) ?? 'null');
 let world: World | null = null;
+let homeCity = '';
+let companyId = 0;
 let last: Record<string, unknown> | null = null;
 let tell: ((m: unknown) => void) | null = null;
 
-const start_ = (size: YardSize): Saved => ({ yard: { id: 1, city: '', size, isHome: true, growsUntil: null, isAsleep: false, plots: free(size) }, spent: 0 });
+const inReal = (hours: number) => (hours * 3_600_000) / (world?.speed ?? 4) / quick;
+const newYard = (id: number, city: string, size: YardSize, isHome: boolean): Yard => (
+  { id, city, size, isHome, growsSince: null, growsUntil: null, isAsleep: false, look: {}, owned: {}, plots: free(size), fuel: null, books: { earns: 0, costs: 0, nextAt: 0 } }
+);
+const begin = (size: YardSize): Saved => ({ yards: [newYard(1, '', size, true)], spent: 0, service: {}, second: null });
+const bigger = { small: 'medium', medium: 'large', large: 'large' } as const;
+
 /** What is finished follows from the time. */
 function now(): Saved {
-  saved ??= start_((query.get('yard') ?? 'small') as YardSize);
-  for (const p of saved.yard.plots) if (p.site && p.site.endsAt <= Date.now()) Object.assign(p, { level: p.site.level, site: null });
+  saved ??= begin((query.get('size') ?? 'small') as YardSize);
+  const at = Date.now();
+  for (const y of saved.yards) {
+    if (y.isHome) y.city = homeCity;
+    if (y.growsUntil !== null && y.growsUntil <= at) {
+      Object.assign(y, { size: bigger[y.size], growsSince: null, growsUntil: null });
+      y.plots = free(y.size).map((p, i) => y.plots[i] ?? p);
+    }
+    for (const p of y.plots) if (p.site && p.site.endsAt <= at) Object.assign(p, { level: p.site.level, site: null });
+    const station = y.plots.find((p) => p.kind === 'fuel' && p.level > 0);
+    const midnight = at + inReal(6);
+    if (!station) y.fuel = null;
+    else {
+      y.fuel ??= { litres: 0, tank: 0, price: 0, ordered: null, offer: { price: 0, until: 0 } };
+      Object.assign(y.fuel, { tank: buildings.fuel[station.level - 1]!.does.litres, offer: { price: 141, until: midnight } });
+      const { ordered, litres, price } = y.fuel;
+      if (ordered && ordered.arrivesAt <= at) Object.assign(y.fuel, { litres: litres + ordered.litres, price: (litres * price + ordered.litres * ordered.price) / (litres + ordered.litres), ordered: null });
+    }
+    const levels = y.plots.flatMap((p) => (p.kind && p.level ? buildings[p.kind][p.level - 1]! : []));
+    y.books = { earns: levels.reduce((sum, l) => sum + (l.does.earns ?? 0), 0), costs: levels.reduce((sum, l) => sum + l.costs, 0), nextAt: at + 5 * 3_600_000 };
+  }
   localStorage.setItem(key, JSON.stringify(saved));
   return saved;
 }
-const live = (m: Record<string, unknown>) => ({ ...m, now: Date.now(), balance: Number(m.balance) - now().spent, yards: structuredClone([now().yard]) });
-const tellAll = () => { if (last) tell?.({ ...last, trucks: [] }); };
+const has = (kind: BuildingKind, level = 1) => now().yards.some((y) => y.plots.some((p) => p.kind === kind && p.level >= level));
+const withService = (t: Truck): Truck => (t.companyId !== companyId ? t : {
+  ...t, service: has('workshop') ? { isOn: now().service[t.id] ?? true, kmLeft: Math.max(0, 6200 - t.id * 1700) } : null, shinesUntil: has('wash') ? Date.now() + 3_600_000 : null,
+});
+const known = new Map<number, Truck>();
+const live = (m: Record<string, unknown>) => {
+  for (const t of (m.trucks as Truck[] | undefined) ?? []) known.set(t.id, t);
+  return { ...m, now: Date.now(), balance: Number(m.balance) - now().spent, yards: structuredClone(now().yards), trucks: (m.trucks as Truck[]).map(withService) };
+};
+const tellAll = () => { if (last) tell?.({ ...last, trucks: [...known.values()] }); };
+const later = (at: number) => setTimeout(tellAll, at - Date.now() + 50);
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+const refuse = (error: string) => json({ error }, 409);
+
+/** Every other company has a yard, always the same one. */
+function yardsOf(company: number): PublicYard[] {
+  const home = [...known.values()].find((t) => t.companyId === company)?.cityId ?? homeCity;
+  const kinds: BuildingKind[] = ['workshop', 'warehouse', 'office', 'wash', 'fuel', 'warehouse'];
+  const size: YardSize = company % 2 ? 'medium' : 'small';
+  return [{
+    id: company * 100, city: home, size, isHome: true, growth: null, look: { wall: company % 3 ? 'wall-steel' : 'wall-hedge', gate: 'gate-stone', 'large-1': 'fountain', 'tree-1': 'tree-cherry', 'tree-2': 'tree-fir', sign: 'sign-board', flags: 'flags-four' },
+    plots: free(size).map(({ plot }, i) => ({ plot, kind: kinds[(i + company) % 6]!, level: i === 2 ? 0 : 2, site: i === 2 ? { level: 1, step: 2 } : null })),
+  }];
+}
 
 async function answer(path: string, init?: RequestInit): Promise<Response | null> {
   const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
@@ -56,38 +106,98 @@ async function answer(path: string, init?: RequestInit): Promise<Response | null
     if (query.has('hour')) world.epoch += ((hour - Number(query.get('hour'))) * 3_600_000) / (world.speed - 1);
     return json(world);
   }
+  if (path === '/api/me') {
+    const res = await real(path, init);
+    const me = await res.clone().json();
+    if (me?.company) [homeCity, companyId] = [me.company.homeCity, me.company.id];
+    return res;
+  }
   if (path === '/api/yard/catalogue') return json(catalogue);
-  const [, what] = /^\/api\/yards\/1\/(build|stop)$/.exec(path) ?? [];
-  if (!what) return null;
+  if (path.startsWith('/api/market')) {
+    const res = await real(path, init);
+    if (!res.ok || !has('warehouse')) return res;
+    let left = 1;
+    return json((await res.json()).map((f: Freight) => (f.from === homeCity && !f.training && left-- > 0 ? { ...f, isOwn: true } : f)));
+  }
+  const others = /^\/api\/companies\/(\d+)\/yards$/.exec(path);
+  if (others) {
+    const company = Number(others[1]);
+    return json({ name: [...known.values()].find((t) => t.companyId === company)?.companyName ?? 'Somebody', yards: yardsOf(company) });
+  }
+  if (path.startsWith('/api/dispatcher')) return desks(path, init, body);
+  const service = /^\/api\/trucks\/(\d+)\/service$/.exec(path);
+  if (service) now().service[Number(service[1])] = body.isOn;
+  const [, id, what] = /^\/api\/yards(?:\/(\d+)\/([a-z-]+))?$/.exec(path) ?? [];
+  if (!service && !/^\/api\/yards/.test(path)) return null;
   await new Promise((r) => setTimeout(r, 250));
-  const { yard } = now();
-  const plot = yard.plots.find((p) => p.plot === body.plot)!;
-  if (what === 'build') {
-    if (plot.site || yard.plots.filter((p) => p.site).length >= catalogue.sizes[yard.size].sites) return json({ error: 'the workers are busy with another building' }, 409);
-    const level = (plot.level + 1) as BuildingLevel;
-    const { price, hours } = buildings[body.kind as BuildingKind][level - 1]!;
-    Object.assign(plot, { kind: body.kind, site: { level, startedAt: Date.now(), endsAt: Date.now() + (hours * 3_600_000) / (world?.speed ?? 4) / quick } });
-    saved!.spent += price;
-    setTimeout(tellAll, plot.site!.endsAt - Date.now() + 50);
-  } else {
-    if (!plot.site) return json({ error: 'nothing is built there now' }, 409);
-    const { price } = buildings[plot.kind!][plot.site.level - 1]!;
-    const amount = Date.now() - plot.site.startedAt < 600_000 ? price : price / 2;
-    saved!.spent -= amount;
-    Object.assign(plot, { site: null, ...(plot.level === 0 && { kind: null }) });
-    tellAll();
-    return json({ amount });
+  const all = now();
+  const yard = all.yards.find((y) => y.id === Number(id));
+  const pay = (cents: number) => { all.spent += cents; };
+  if (path === '/api/yards') {
+    pay(catalogue.land.price);
+    all.yards.push(newYard(Math.max(...all.yards.map((y) => y.id)) + 1, body.city, 'small', false));
+  } else if (yard) {
+    const plot = yard.plots.find((p) => p.plot === body.plot)!;
+    if (what === 'build') {
+      if (plot.site || yard.plots.filter((p) => p.site).length >= catalogue.sizes[yard.size].sites) return refuse('the workers are busy with another building');
+      const level = (plot.level + 1) as BuildingLevel;
+      const { price, hours } = buildings[body.kind as BuildingKind][level - 1]!;
+      Object.assign(plot, { kind: body.kind, site: { level, startedAt: Date.now(), endsAt: Date.now() + inReal(hours) } });
+      pay(price);
+      later(plot.site!.endsAt);
+    } else if (what === 'stop') {
+      if (!plot.site) return refuse('nothing is built there now');
+      const { price } = buildings[plot.kind!][plot.site.level - 1]!;
+      const amount = Date.now() - plot.site.startedAt < 600_000 ? price : price / 2;
+      pay(-amount);
+      Object.assign(plot, { site: null, ...(plot.level === 0 && { kind: null }) });
+      tellAll();
+      return json({ amount });
+    } else if (what === 'tear-down') {
+      const amount = Math.round(worthOfPlot(plot, buildings) * 0.4);
+      pay(-amount);
+      Object.assign(plot, { kind: null, level: 0, site: null });
+      tellAll();
+      return json({ amount });
+    } else if (what === 'grow') {
+      const { price, hours } = catalogue.sizes[yard.size].grow!;
+      Object.assign(yard, { growsSince: Date.now(), growsUntil: Date.now() + inReal(hours) });
+      pay(price);
+      later(yard.growsUntil!);
+    } else if (what === 'leave') {
+      pay(-Math.round(worthOf(yard, catalogue) * 0.4));
+      all.yards = all.yards.filter((y) => y !== yard);
+    } else if (what === 'look') {
+      const price = priceOf(body.look, yard.owned);
+      if (price !== body.price) return refuse('the price is another one now');
+      pay(price);
+      yard.look = body.look;
+      const used = new Map<string, number>();
+      for (const item of Object.values(body.look) as string[]) used.set(item, (used.get(item) ?? 0) + 1);
+      for (const [item, count] of used) yard.owned = { ...yard.owned, [item]: Math.max(count, (yard.owned as Record<string, number>)[item] ?? 0) };
+    } else if (what === 'fuel') {
+      yard.fuel!.ordered = { litres: body.litres, price: body.price, arrivesAt: Date.now() + inReal(4) };
+      later(yard.fuel!.ordered.arrivesAt);
+    }
   }
   tellAll();
   return json({});
 }
 
+async function desks(path: string, init: RequestInit | undefined, body: { desk?: number } | null): Promise<Response | null> {
+  if (path === '/api/dispatcher') return json({ ...await (await real(path, init)).json(), desks: has('office', 2) ? 2 : 1 });
+  if (path !== '/api/dispatcher?desk=2' && body?.desk !== 2) return null;
+  if (path.endsWith('/hire')) now().second = { name: 'Zdeněk', age: 44, face: 812, hiredAt: Date.now(), nextPayAt: Date.now() + 36e5 * 30, state: 'works' };
+  if (path.endsWith('/dismiss')) now().second = null;
+  if (body) return json({});
+  return json({ ...await (await real('/api/dispatcher')).json(), person: now().second, canHire: true, why: null, desks: 2 });
+}
+
 export function start(): void {
-  // For pictures and tests: another yard, such as fakeYard('medium', [{ plot: 1, kind: 'office', level: 2, site: null }])
+  // For pictures and tests: other yards, such as fakeYards({ spent: -9e6 }, { size: 'medium', plots: [{ plot: 1, kind: 'office', level: 2, site: null }] })
   Object.assign(window, {
-    fakeYard: (size: YardSize, plots: Plot[] = [], spent = 0) => {
-      saved = { ...start_(size), spent };
-      for (const p of plots) saved.yard.plots[p.plot - 1] = p;
+    fakeYards: (more: Partial<Saved>, ...yards: (Partial<Yard> & { size: YardSize })[]) => {
+      saved = { ...begin('small'), ...more, ...(yards.length > 0 && { yards: yards.map((y, i) => ({ ...newYard(i + 1, y.city ?? homeCity, y.size, i === 0), ...y, plots: free(y.size).map((p) => y.plots?.find((q) => q.plot === p.plot) ?? p) })) }) };
       now();
       tellAll();
     },

@@ -1,17 +1,19 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { LevelTerms, Plot, YardCatalogue } from '../api';
+import type { LevelTerms, Plot, Yard, YardCatalogue } from '../api';
 import { type BuildingKind, buildingKinds, plotText, stepAt } from '../yard/plots';
-import { factsOf, offersFor, plotLine, siteText, viewOf } from './words';
+import { newsOf, remember } from './useYardNews';
+import { factsOf, growthOf, newsText, offersFor, paysBackText, plotLine, siteText, viewOf, worthOf } from './words';
 import { YardCard } from './YardCard';
 
 const terms = (price: number, does: Record<string, number> = {}): LevelTerms => ({ price, hours: 16, costs: 12_000, does });
 const allows = (level: 1 | 2 | 3) => Object.fromEntries(buildingKinds.map((kind) => [kind, { level, count: kind === 'warehouse' ? 2 : 1 }])) as YardCatalogue['sizes']['small']['allows'];
 const catalogue: YardCatalogue = {
-  sizes: { small: { plots: 3, truckPlaces: 4, sites: 1, allows: allows(1) }, medium: { plots: 6, truckPlaces: 12, sites: 1, allows: allows(3) }, large: { plots: 10, truckPlaces: 30, sites: 2, allows: allows(3) } },
+  sizes: { small: { plots: 3, truckPlaces: 4, sites: 1, allows: allows(1), grow: { price: 6_000_000, hours: 48 } }, medium: { plots: 6, truckPlaces: 12, sites: 1, allows: allows(3), grow: { price: 18_000_000, hours: 96 } }, large: { plots: 10, truckPlaces: 30, sites: 2, allows: allows(3), grow: null } },
   buildings: Object.fromEntries(buildingKinds.map((kind) => [kind, [terms(1_000_000), terms(2_000_000), terms(3_000_000)]])) as Record<BuildingKind, LevelTerms[]>,
-  billDays: 7, stop: { freeMinutes: 10, percentLater: 50 },
+  billDays: 7, stop: { freeMinutes: 10, percentLater: 50 }, land: { price: 2_500_000, percentBack: 40 },
 };
+const yard = (id: number, more: Partial<Yard> = {}): Yard => ({ id, city: 'prague', size: 'small', isHome: id === 1, growsSince: null, growsUntil: null, isAsleep: false, look: {}, owned: {}, plots: [free(1), free(2), free(3)], fuel: null, books: { earns: 0, costs: 0, nextAt: 0 }, ...more });
 const free = (plot: number): Plot => ({ plot, kind: null, level: 0, site: null });
 const built = (plot: number, kind: BuildingKind, level: 1 | 2 | 3 = 1): Plot => ({ plot, kind, level, site: null });
 const site = { level: 1 as const, startedAt: 0, endsAt: 900 };
@@ -54,7 +56,41 @@ it('says in words what is on a plot', () => {
 });
 
 it('lists every plot as a link, also without the picture', () => {
-  const html = renderToStaticMarkup(<YardCard now={450} yard={{ id: 1, city: 'prague', size: 'small', isHome: true, growsUntil: null, isAsleep: false, plots: [built(1, 'office'), { plot: 2, kind: 'wash', level: 0, site }, free(3)] }} />);
+  const html = renderToStaticMarkup(<YardCard now={450} count={1} yard={yard(1, { plots: [built(1, 'office'), { plot: 2, kind: 'wash', level: 0, site }, free(3)] })} />);
   expect(html.match(/href="\/\?plot=\d"/g)).toEqual(['href="/?plot=1"', 'href="/?plot=2"', 'href="/?plot=3"']);
   expect(html).toContain('scaleX(0.5000)');
+});
+
+describe('news', () => {
+  const [before, after] = [yard(1), yard(1, { plots: [built(1, 'wash'), free(2), free(3)] })];
+
+  it('come once, and not for a yard that nobody knew', () => {
+    expect(newsOf([after], {})).toEqual([]);
+    const seen = remember([before], {}, []);
+    const news = newsOf([after], seen);
+    expect(news.map(newsText)).toEqual(['The truck wash is ready']);
+    // They stay until somebody has looked.
+    expect(newsOf([after], remember([after], seen, []))).toEqual(news);
+    expect(newsOf([after], remember([after], seen, [1]))).toEqual([]);
+  });
+
+  it('come again for a building that was torn down and built again, and for a larger yard', () => {
+    const torn = remember([before], remember([after], {}, []), []);
+    expect(newsOf([after], torn)).toHaveLength(1);
+    expect(newsOf([yard(1, { size: 'medium' })], torn).map((n) => n.what)).toEqual(['land']);
+  });
+});
+
+it('knows what a yard was worth, and that the first land was free', () => {
+  const plots = [built(1, 'office', 2), free(2), free(3)];
+  expect(worthOf(yard(1, { plots }), catalogue)).toBe(3_000_000);
+  expect(worthOf(yard(2, { plots }), catalogue)).toBe(2_500_000 + 3_000_000);
+  expect(worthOf(yard(2, { plots, size: 'large' }), catalogue)).toBe(2_500_000 + 6_000_000 + 18_000_000 + 3_000_000);
+});
+
+it('shows the new land in three steps', () => {
+  const at = (now: number) => growthOf({ growsSince: 0, growsUntil: 900 }, now);
+  expect([at(0), at(400), at(899), at(900)]).toEqual([1, 2, 3, null]);
+  expect(growthOf(yard(1), 0)).toBeNull();
+  expect([paysBackText(4, 4), paysBackText(28, 4), paysBackText(140, 4)]).toEqual(['about a day', 'about 7 days', 'about 5 weeks']);
 });

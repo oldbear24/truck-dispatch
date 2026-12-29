@@ -166,7 +166,7 @@ export const things: Partial<Record<DecorId, (b: Builder, nature: Nature, compan
     b.box([2.3, 0.08, 1.4], [-0.9, 2.4, -1.3], '#f4f6f7', matt, { x: 8 });
     for (const x of [-1.7, -0.9, -0.1]) b.box([0.4, 0.1, 1.42], [x, 2.41, -1.3], main, matt, { x: 8 });
     parasol(b, 0.95, 0.5, '#ffb81c');
-    parasol(b, -1.05, 0.9, main);
+    parasol(b, -1.05, 0.82, main);
     b.lamp([-0.9, 2.2, -0.8], 2.2, '#ffd48a');
     b.lightOnGround([-0.4, 0], [6, 5.5], '#ffc879', 0.6, 0.1);
   },

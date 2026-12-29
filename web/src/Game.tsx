@@ -48,6 +48,8 @@ import { useAway } from './phone/useAway';
 import { gameTime } from './progress';
 import { panelName } from './text';
 import { Trailers } from './trailers/trailers';
+import { useYardNews } from './yards/useYardNews';
+import { newsText } from './yards/words';
 
 const nobody: Driver[] = [];
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -90,6 +92,17 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     const segments = t.trip && withChecks(t.trip.segments, { truckId: t.id, departedAt: t.trip.departedAt }, mail.list);
     return segments && segments !== t.trip!.segments ? { ...t, trip: { ...t.trip!, segments } } : t;
   }), [vehicles, mail.list]);
+  const yardNews = useYardNews(yards);
+  // On Home, the workers say it themselves.
+  const told = useRef(new Set<string>());
+  useEffect(() => {
+    for (const n of yardNews.news) {
+      const text = `${n.yard} ${newsText(n)}`;
+      if (told.current.has(text)) continue;
+      told.current.add(text);
+      if (currentAddress().panel !== 'home') say({ truck: 0, title: newsText(n), detail: `In your yard in ${names.city(n.city)}`, isParty: true, links: [{ text: 'Have a look', to: { panel: 'home', ...(!yards?.find((y) => y.id === n.yard)?.isHome && { yard: n.yard }) } }] });
+    }
+  }, [yardNews.news]);
   const closed = useClosures(closures, tick);
   const fuel = useFuelPrices(fleet.some((t) => t.fuel), tick);
   const market = useMarket(fleet, trailers, tick);
@@ -187,7 +200,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
               isPhone={isPhone} speed={world.speed} now={now} tick={tick} />,
           )}
           {hasHome && guarded('home',
-            <Home isShown={panel === 'home'} yard={yards?.find((y) => y.isHome) ?? null} openPlot={panel === 'home' ? address.plot ?? null : null} speed={world.speed} homeCity={me.company.homeCity} me={me} serverNews={serverNews} unreadLetters={unreadLetters} mail={mail.list} absence={absence} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} season={calendarAt(world, time).season} seasonNumber={seasonNumberAt(world, time)} almanac={almanac} />,
+            <Home isShown={panel === 'home'} address={address} yards={yards} everybody={trucks} notes={notebook.notes} yardNews={yardNews.news} onSeen={yardNews.look} speed={world.speed} homeCity={me.company.homeCity} me={me} serverNews={serverNews} unreadLetters={unreadLetters} mail={mail.list} absence={absence} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} season={calendarAt(world, time).season} seasonNumber={seasonNumberAt(world, time)} almanac={almanac} />,
           )}
           {all.map((id) => id in content && guarded(id, <Resting isShown={id === panel}>{content[id]}</Resting>))}
           <div className="strip">

@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import { isCalm } from '../motion';
-import { build, getYardCatalogue, type Plot, stopBuilding, type Yard, type YardCatalogue } from '../api';
+import { build, getYardCatalogue, type Plot, stopBuilding, tearDown, type Yard, type YardCatalogue } from '../api';
 import { Failed } from '../Failed';
 import { clock, duration, money } from '../format';
 import { useDecision } from '../hooks/useDecision';
@@ -10,8 +10,11 @@ import { leave } from '../navigation';
 import { Trouble } from '../panels/Trouble';
 import { Confirm } from '../shop/Confirm';
 import { type BuildingKind, type BuildingLevel, buildingNames, type PlotView } from '../yard/plots';
+import { Asleep } from './Books';
+import { Ask } from './LandPanel';
+import { Station } from './Station';
 import { Built } from './YardCard';
-import { factsOf, type Offer, offersFor, purposes, siteText } from './words';
+import { factsOf, type Offer, offersFor, paysBackText, purposes, siteText, worthOfPlot } from './words';
 import './yards.css';
 
 interface Props {
@@ -34,12 +37,12 @@ export function PlotPanel({ yard, plot, balance, speed, now, onPreview }: Props)
       <header>
         <p>Plot {plot.plot}</p>
         <h2>{plot.kind ? buildingNames[plot.kind] : 'What do you want to build?'}</h2>
-        <button type="button" className="quiet" onClick={() => leave({ panel: 'home' })}><Icon name="close" /><span className="sr-only">Close</span></button>
+        <button type="button" className="quiet" onClick={() => leave({ panel: 'home', ...(!yard.isHome && { yard: yard.id }) })}><Icon name="close" /><span className="sr-only">Close</span></button>
       </header>
       {error && !catalogue && <Trouble what="The list of buildings" isOld={false} error={error} onRetry={reload} />}
       {catalogue && (state === 'site'
         ? <Site key={plot.plot} yard={yard} plot={plot} catalogue={catalogue} now={now} />
-        : <Choice key={`${plot.plot} ${plot.kind} ${plot.level}`} {...{ yard, plot, catalogue, balance, speed, onPreview }} />)}
+        : <Choice key={`${plot.plot} ${plot.kind} ${plot.level}`} {...{ yard, plot, catalogue, balance, speed, now, onPreview }} />)}
     </section>
   );
 }
@@ -50,7 +53,7 @@ const show = (label: HTMLElement) => requestAnimationFrame(() => label.scrollInt
 const levelText = (level: number) => `Level ${level}`;
 
 /** What can be built here. The chosen one already stands in the picture. */
-function Choice({ yard, plot, catalogue, balance, speed, onPreview }: Omit<Props, 'now'> & { catalogue: YardCatalogue }) {
+function Choice({ yard, plot, catalogue, balance, speed, now, onPreview }: Props & { catalogue: YardCatalogue }) {
   const offers = offersFor(plot, yard.plots, yard.size, catalogue, balance);
   const [kind, setKind] = useState<BuildingKind | null>(plot.kind);
   const chosen = offers.find((o) => o.kind === kind);
@@ -80,7 +83,7 @@ function Choice({ yard, plot, catalogue, balance, speed, onPreview }: Omit<Props
   return (
     <>
       <div className="plot-body">
-        {plot.kind ? <><Now plot={plot} catalogue={catalogue} />{details}</> : (
+        {plot.kind ? <><Now plot={plot} catalogue={catalogue} />{yard.isAsleep && <Asleep />}{plot.kind === 'fuel' && yard.fuel && <Station yard={yard} fuel={yard.fuel} now={now} />}{details}<Away yard={yard} plot={plot} catalogue={catalogue} /></> : (
           <fieldset className="plot-kinds">
             <legend className="sr-only">Building</legend>
             {offers.map((o) => (
@@ -103,12 +106,26 @@ function Choice({ yard, plot, catalogue, balance, speed, onPreview }: Omit<Props
           <Failed failure={failure} />
           {chosen.why && <p className="notice is-calm">{chosen.why}</p>}
           <p className="plot-deal"><span>{levelText(chosen.level)} is ready after</span> <b>{time(chosen.terms.hours)}</b></p>
+          {chosen.terms.paysBackDays != null && <p className="plot-deal"><span>Has paid for itself after</span> <b>{paysBackText(chosen.terms.paysBackDays, speed)}</b></p>}
           <button type="button" className="action" aria-disabled={isBusy || chosen.why !== null} onClick={() => { if (!chosen.why) start(chosen); }}>
             {isBusy ? 'One moment…' : `${plot.kind ? `Build level ${chosen.level}` : `Build the ${buildingNames[chosen.kind].toLowerCase()}`} for ${money(chosen.terms.price)}`}
           </button>
         </footer>
       )}
     </>
+  );
+}
+
+/** The way to get rid of a building. */
+function Away({ yard, plot, catalogue }: { yard: Yard; plot: Plot; catalogue: YardCatalogue }) {
+  const { percentBack } = catalogue.land;
+  const back = Math.round((worthOfPlot(plot, catalogue.buildings) * percentBack) / 100);
+  const name = buildingNames[plot.kind!].toLowerCase();
+  return (
+    <Ask about={`tear-down-${yard.id}-${plot.plot}`} label="Tear it down" title={`Tear the ${name} down?`} submit={`Tear it down for ${money(back)}`} isQuiet action={(key) => tearDown(yard.id, plot.plot, key)}>
+      <p>You get {money(back)}, which is {percentBack}% of what all its levels cost. The plot is free again at once.</p>
+      {plot.kind === 'fuel' && <p>The fuel in its tank is gone. You have not paid for it.</p>}
+    </Ask>
   );
 }
 
