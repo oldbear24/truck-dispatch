@@ -97,10 +97,6 @@ sometimes overlap the road
 - [ ] Roundabouts are round (the owner saw it on 29 December 2026): the truck drives around a green middle, with the other roads that lead in and out
 - [ ] No two roads lie on each other or flicker, and nothing grows through a road
 
-**2.8 Number plates (new)**, the owner asked for them on 30 December 2026
-- [ ] Every truck, van, trailer and service truck has its own number plate, in the style of its country and region. One sees it in 3D and on its card
-- [ ] Other cars in "Ride along" and beside the yard have plates, too
-
 ## Step 3: Wear, repair and old trucks
 
 **Goal:** a truck is something that one cares for, and the workshop gets a real job. **Done when:** looking after trucks earns clearly more than
@@ -131,6 +127,8 @@ driving them until they break, and twenty trucks can be cared for by rules.
 - [ ] 12-tonne trucks for city freight
 - [ ] Upgrades that do something and that one sees in 3D: spoiler, skirts, larger tank, better cab
 - [ ] New trucks need some days until they are delivered, renting for a short time
+- [ ] Number plates (new, the owner asked for them on 30 December 2026): every truck, van, trailer and service truck has its own, in the style of its country and region. One sees it in 3D and on its
+  card, and other cars in "Ride along" have plates, too
 - [ ] A number plate with a text of the player's choice, for some money
 - [ ] Dirt, rust, worn tyres and damage in 3D, a click on a part shows its condition
 - [ ] Accidents: rare, never deadly, with damage and a few days off. A total loss is possible, and the player sees the risk before
