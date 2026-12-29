@@ -31,6 +31,8 @@ func TestPlaceName(t *testing.T) {
 		"ASFINAG Parkplatz Klausgraben Ost":  "Parkplatz Klausgraben Ost",
 		"ROSI’S Autohof Gersthofen":          "Autohof Gersthofen",
 		"Autohof Huter":                      "",
+		"Autohof Bergler Neuhaus":            "Neuhaus",
+		"Rastplatz Bergler Feld Ost":         "Rastplatz Bergler Feld Ost",
 		"Rasthaus Dokl":                      "",
 		"Trucker Hof":                        "",
 		"Kettenanlegeplatz":                  "",
