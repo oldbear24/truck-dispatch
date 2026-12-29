@@ -374,7 +374,7 @@ func (p plan) pump(work []sim.Leg) *sim.Fill {
 	if i < 0 {
 		return nil
 	}
-	work[s.Leg].Pump = &sim.Pump{Stop: i + 1, For: ms(s.TakesMs)}
+	work[s.Leg].Pumps = []sim.Pump{{Stop: i + 1, For: ms(s.TakesMs)}}
 	return &sim.Fill{Before: p.crew.Burns(*p.rates, before+l.metersTo(l.Stops[i].At)), Ml: s.Ml, Price: s.Price}
 }
 

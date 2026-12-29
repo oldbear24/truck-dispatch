@@ -131,16 +131,31 @@ type Leg struct {
 	Stops  []Stop  // where the driver can take a break or rest, by At. Without any, that is possible everywhere.
 	Holds  []Hold  // by At
 	Around *Bypass // nil to stay on the road
-	Pump   *Pump   // where the driver fills up on the way, nil for nowhere
+	Pumps  []Pump  // where the driver fills up on the way, at most once on a trip
+	Shut   []Shut  // stops that are closed
 }
 
-// Pump is a stop right at the road of a leg where the driver wants to fill up. He
-// knows that from the beginning. It is work, so it comes after a break or a rest that
-// is due there, and before everything that happens on the road at the same point. If
-// another road leads around it, there is no fuel.
+// Pump is a stop right at the road of a leg where the driver wants to fill up. It is
+// work, so it comes after a break or a rest that is due there, and before everything
+// that happens on the road at the same point. If another road leads around it, or if
+// it is closed, there is no fuel.
 type Pump struct {
 	Stop int // counted from 1 in the stops of the leg
 	For  time.Duration
+
+	// While the driver wants to go there, in game time from departure. When the place
+	// closes, it is another one from then on. 0 for the whole trip.
+	From, Until time.Duration
+}
+
+// Shut is a time in which a stop is closed. The driver knows nothing of it before he
+// hears of it, and then also how long it takes. Whoever has left the road for a stop
+// still gets in, and whoever stands there finishes the break.
+type Shut struct {
+	Stop        int           // counted from 1 in the stops of the leg
+	From, Until time.Duration // in game time from departure
+	Heard       time.Duration // the same, 0 or less for what everybody knew before the departure
+	OnlyFuel    bool          // one can still stand there
 }
 
 // Stop is a real place where a vehicle can stand. Most are at the road. For the
@@ -200,9 +215,9 @@ const (
 // completion. The legs follow each other without a pause.
 //
 // The driver knows the road and its stops, but nothing of a hold before the
-// vehicle is there, or of a bypass before somebody tells about it. So when one is
-// added to a trip that is already under way, everything before that stays as it
-// was.
+// vehicle is there, or of a bypass or a closed stop before somebody tells about it.
+// So when one is added to a trip that is already under way, everything before that
+// stays as it was.
 func PlanTrip(r HoursRules, h DriverHours, legs ...Leg) ([]Segment, DriverHours) {
 	if len(legs) == 0 {
 		return nil, h
@@ -226,10 +241,13 @@ type planner struct {
 	toDrive  time.Duration // left of the whole trip, as far as the driver knows
 	segments []Segment
 
-	filled   bool // at the pump of this leg
+	filled   bool // at a pump
 	extended bool // this shift may have an extended day
 	charged  bool // and needed it
 	isTrying bool // only to see what would happen
+
+	isGuess bool          // about later, with what the driver knows at some moment
+	knows   time.Duration // that moment
 
 	around *Bypass       // that the driver knows of, as long as it is ahead
 	at     Segment       // the way and stop of what comes next
@@ -268,7 +286,7 @@ func (p *planner) finish() {
 		if p.leg == len(p.legs)-1 {
 			return
 		}
-		p.leg, p.driven, p.filled = p.leg+1, 0, false
+		p.leg, p.driven = p.leg+1, 0
 		p.begin(p.legs[p.leg])
 	}
 }
@@ -364,10 +382,14 @@ func (p *planner) drive(l Leg) {
 		for hold < len(l.Holds) && l.Holds[hold].At < p.driven {
 			hold++ // a way around it, or a stop away from the road
 		}
-		if p.driven == p.pumpAt(l) {
-			p.filled = true
-			p.at.Stop = l.Pump.Stop
-			p.work(Refuel, l.Pump.For)
+		if x, at := p.pump(l); at == p.driven {
+			p.at.Stop = x.Stop
+			if p.hours.OnShift > 0 && p.hours.OnShift+x.For > p.rules.MaxShift {
+				p.rest() // and then look whether there still is fuel
+			} else {
+				p.filled = true
+				p.work(Refuel, x.For)
+			}
 			p.at = Segment{}
 			continue
 		}
@@ -397,7 +419,7 @@ func (p *planner) drive(l Leg) {
 			continue
 		}
 		next := l.Drive // or something on the road before it
-		if at := p.pumpAt(l); at > 0 {
+		if _, at := p.pump(l); at > 0 {
 			next = min(next, at)
 		}
 		if ahead < len(l.Holds) {
@@ -409,10 +431,17 @@ func (p *planner) drive(l Leg) {
 		if p.around != nil {
 			next = min(next, p.around.At)
 		}
-		if stop >= 0 && l.Stops[stop].At <= next {
+		isStopping := stop >= 0 && l.Stops[stop].At <= next
+		if isStopping {
+			next = l.Stops[stop].At
+		}
+		way := min(next-p.driven, room)
+		if news, ok := p.news(l); ok && news < p.now+way {
+			p.roll(news - p.now) // and then look again
+		} else if isStopping {
 			p.takeStop(l, stop, onlyBreak)
 		} else {
-			p.roll(min(next-p.driven, room))
+			p.roll(way)
 		}
 	}
 }
@@ -426,21 +455,70 @@ func (p *planner) wayTo(to time.Duration) time.Duration {
 	return way
 }
 
-// pumpAt returns where the driver still wants to fill up on a leg, or -1.
-func (p *planner) pumpAt(l Leg) time.Duration {
-	if l.Pump == nil || p.filled {
-		return -1
+// known is the moment up to which the driver has heard everything.
+func (p *planner) known() time.Duration {
+	if p.isGuess {
+		return p.knows
 	}
-	at := l.Stops[l.Pump.Stop-1].At
-	if b := p.around; at < p.driven || b != nil && at > b.At && at < b.Back {
-		return -1 // another road leads around it
+	return p.now
+}
+
+// guess lets the driver think about later. He does not know what he will hear then.
+func (p *planner) guess() { p.isGuess, p.knows = true, p.known() }
+
+// news returns when the driver hears of something new about this leg.
+func (p *planner) news(l Leg) (next time.Duration, ok bool) {
+	hear := func(at time.Duration) {
+		if at > p.now && (!ok || at < next) {
+			next, ok = at, true
+		}
 	}
-	return at
+	if p.isGuess {
+		return 0, false
+	}
+	for _, x := range l.Shut {
+		hear(x.Heard)
+	}
+	for _, x := range l.Pumps {
+		hear(x.From)
+		hear(x.Until)
+	}
+	return next, ok
+}
+
+// isShut reports whether a stop will be closed at some moment, as far as the driver
+// knows. Its number is counted from 1.
+func (p *planner) isShut(l Leg, stop int, at time.Duration, forFuel bool) bool {
+	return slices.ContainsFunc(l.Shut, func(x Shut) bool {
+		return x.Stop == stop && x.Heard <= p.known() && x.From <= at && at < x.Until && (forFuel || !x.OnlyFuel)
+	})
+}
+
+// pump returns where the driver still wants to fill up on a leg, and the driving time
+// until there. That is -1 if there is no such place.
+func (p *planner) pump(l Leg) (Pump, time.Duration) {
+	if p.filled {
+		return Pump{}, -1
+	}
+	for _, x := range l.Pumps {
+		if known := p.known(); known < x.From || x.Until > 0 && known >= x.Until {
+			continue
+		}
+		at := l.Stops[x.Stop-1].At
+		if b := p.around; at < p.driven || b != nil && at > b.At && at < b.Back {
+			continue // another road leads around it
+		}
+		if at == p.driven && p.isShut(l, x.Stop, p.now, true) {
+			continue // nobody has told him in time
+		}
+		return x, at
+	}
+	return Pump{}, -1
 }
 
 // passes reports whether the way of the vehicle leads past a stop, and past the pump.
 func (p *planner) passes(l Leg, s Stop) bool {
-	if at := p.pumpAt(l); at > 0 && s.isAway() && s.At <= at && at < s.Back {
+	if _, at := p.pump(l); at > 0 && s.isAway() && s.At <= at && at < s.Back {
 		return false
 	}
 	b := p.around
@@ -456,11 +534,12 @@ func (p *planner) choose(l Leg, room time.Duration) int {
 		if s.At <= p.driven || s.At >= l.Drive || s.isAway() && (s.Back < s.At || s.Back > l.Drive) || !p.passes(l, s) {
 			continue
 		}
-		left := room - p.wayTo(s.At) // of the driving time
+		way := p.wayTo(s.At)
+		left := room - way // of the driving time
 		if left < 0 {
 			break
 		}
-		if left < s.In {
+		if left < s.In || p.isShut(l, i+1, p.now+way+s.In, false) {
 			continue
 		}
 		lost := left
@@ -483,7 +562,7 @@ func (p *planner) place(l Leg) (stop int, ok bool) {
 		return 0, p.at.Way == Main
 	}
 	for i, s := range l.Stops {
-		if s.At == p.driven && !s.isAway() {
+		if s.At == p.driven && !s.isAway() && !p.isShut(l, i+1, p.now, false) {
 			return i + 1, true
 		}
 	}
@@ -517,6 +596,8 @@ func (p *planner) stand(l Leg, onlyBreak bool) {
 // getsOn reports whether a break is worth it here. It is not if the day would be
 // over soon after it, or before the next place.
 func (p planner) getsOn(l Leg) bool {
+	p.guess()
+	p.now += p.rules.Break
 	p.hours.SinceBreak = 0
 	p.hours.OnShift += p.rules.Break
 	p.extend()
@@ -532,6 +613,9 @@ func (p planner) getsOn(l Leg) bool {
 func (p *planner) takeStop(l Leg, i int, onlyBreak bool) {
 	s := l.Stops[i]
 	p.roll(s.At - p.driven)
+	if p.isShut(l, i+1, p.now+s.In, false) {
+		return // the driver hears of it right there, so what now?
+	}
 	if !s.isAway() {
 		p.stand(l, onlyBreak)
 		return
@@ -587,6 +671,7 @@ func (p *planner) extend() {
 		return
 	}
 	try := *p
+	try.guess()
 	try.extended, try.isTrying, try.segments = true, true, nil
 	try.finish()
 	p.extended = !slices.ContainsFunc(try.segments, func(s Segment) bool { return s.Kind == Rest })
