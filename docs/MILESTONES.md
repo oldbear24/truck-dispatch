@@ -14,12 +14,12 @@ this file says **when** they come and what belongs to them.
 |---|---|---|
 | 1 | Fuel and radio | Almost ready, v0.13.0 |
 | 2 | Your own yard, with Bavaria and Austria | Approved on 29 December 2026, in work |
-| 3 | Wear, repair and old trucks | Proposed |
+| 3 | Wear, repair and old trucks, with museum, open day and towing truck | Proposed |
 | 4 | Drivers with a life | Proposed |
 | 5 | Weather and roads | Proposed |
-| 6 | Customers and contracts | Proposed |
+| 6 | Customers and contracts, with own lines | Proposed |
 | 7 | Money and business | Proposed |
-| 8 | A year in the world | Proposed |
+| 8 | A year in the world, with living cities | Proposed |
 | 9 | Together | Proposed |
 | 10 | Ready for strangers | Proposed |
 | 11 | Bigger warehouses and special freight | Proposed |
@@ -112,6 +112,17 @@ driving them until they break, and twenty trucks can be cared for by rules.
 - [ ] Dirt, rust, worn tyres and damage in 3D, a click on a part shows its condition
 - [ ] Accidents: rare, never deadly, with damage and a few days off. A total loss is possible, and the player sees the risk before
 
+**3.5 More for the yard (new, the owner liked it on 29 December 2026)**
+- [ ] Museum: a hall in the yard for old trucks, postcards, trophies and pictures. The player decides what stands where. Visitors come and pay a little
+- [ ] A truck that retires can go into the museum with its diary, and Božena has a place of honour
+- [ ] Open day: once in a season, the player invites everybody. Visitors walk around in 3D, and the look of the yard, shining trucks and the museum decide how many come
+- [ ] The open day brings a present or a new customer (customers in step 6), and other players can visit it, too
+
+**3.6 Towing truck (new)**
+- [ ] The next level of the service trucks: a large recovery truck with a crane, from a workshop of level 3
+- [ ] It pulls own trucks and those of others out of the ditch and brings them to a workshop
+- [ ] Hard jobs with a choice, such as quickly with one truck or safely with two, and a scene in "Ride along"
+
 ## Step 4: Drivers with a life
 
 **Goal:** drivers are people, and the player keeps them because they like them. **Done when:** a good driver who stays is worth more than a cheap new one.
@@ -128,6 +139,8 @@ driving them until they break, and twenty trucks can be cared for by rules.
 - [ ] Drivers in 3D: they walk around the yard, drink coffee and wash their trucks (M4)
 - [ ] Better dispatchers: regions, cargo, home every few days, and vans. With skill, mistakes and character (M3)
 - [ ] The player ("You") can choose a face and a name (known gap)
+- [ ] Relay (new): two trucks meet halfway at a real rest area and change their trailers, so both drivers sleep at home and the load arrives earlier. First with own trucks, with those of friends in step 9
+- [ ] The plan of a relay shows both trips together, what it saves, and what happens if one of the two is late
 - [ ] Wages and applicants differ by city and country (M3)
 
 ## Step 5: Weather and roads
@@ -141,6 +154,7 @@ driving them until they break, and twenty trucks can be cared for by rules.
 - [ ] Condition of roads: they wear out, and they get better after building work (M3)
 - [ ] Driving bans for trucks on Sundays, by country and freight (M2)
 - [ ] Planner with a choice: fastest, cheapest, without tolls (M2)
+- [ ] What if (new): after a trip, the report shows how another road, another load or an earlier start would have gone. It uses only what the company could know, so it never tells a secret
 - [ ] More than one way around trouble on a part of a trip (known gap)
 - [ ] Forbidden shortcuts, with risk, fine and blocked time shown before. Some drivers do it on their own (M2)
 - [ ] Convoys: trucks that go the same way save fuel (M2)
@@ -164,6 +178,18 @@ driving them until they break, and twenty trucks can be cared for by rules.
 - [ ] Industries: factories that make and need goods, so that loads follow from them (M5)
 - [ ] Special trailers for more freight: box, tanker, flatbed, low-loader, car carrier (M2)
 - [ ] Hints for the way back, so that fewer trucks drive empty (M2)
+
+**Own lines (new, a large part of this step)**
+- [ ] The player founds a line between two cities or more, with a timetable, such as Prague to Berlin every evening at six
+- [ ] Vehicles are given to a line, and the board shows it. A dispatcher can look after lines
+- [ ] Parcels and pallets come by themselves. How many follows from punctuality, price and how long the line runs already
+- [ ] Lines show on the map in the colour of the company, and connect with each other in own warehouses
+- [ ] A line can lose money in the beginning, the player sees a forecast before, and can end it at any time
+- [ ] In the simulation, lines are another good way to live, and not the best one for everybody
+
+**Small games for active players (new)**
+- [ ] Evening round with the van: about ten addresses in and around one city, and the player finds the best order. The real roads and opening times count, and every evening is different
+- [ ] Loading puzzle: pallets must stand well in the trailer. Whoever does it well saves fuel and damage, and whoever skips it gets the usual result
 
 ## Step 7: Money and business
 
@@ -195,6 +221,11 @@ driving them until they break, and twenty trucks can be cared for by rules.
 - [ ] Some cities change their character with a new chapter (M5)
 - [ ] Haulier of the month on the sign of a city (M5)
 - [ ] Game newspaper (M5)
+- [ ] Radio Karel (new): a small station with short texts about what happened in the world, jokes, the weather, and greetings between players from a list
+- [ ] Living cities (new): a city grows from what companies bring. Every city has a size and a wish, such as building material or machines
+- [ ] A city that grows gets new houses, factories, places and freight, for everybody and for good. The map and "Ride along" show it
+- [ ] The names of those who helped most stay on the map. Small companies count, too, and no city ever shrinks below its size of today
+- [ ] What a city needs is public, its character stays secret
 - [ ] Look with real players whether the goal of a drought is right (known gap)
 - [ ] Admin can start, move and stop all of it, and begin a chapter
 
@@ -246,6 +277,7 @@ driving them until they break, and twenty trucks can be cared for by rules.
 - [ ] Renting out space to other players (M4)
 - [ ] Driver academy: training and licences (M4)
 - [ ] Rare plots at a port or a railway terminal, with a crane (M4)
+- [ ] Trailers on trains (new): a trailer goes over night by rail between two terminals, and another truck takes it in the morning. With a timetable, a price for a place, and a train that can be full
 
 ## Step 12: The map grows
 
@@ -297,6 +329,7 @@ One or two of these come with every step, because they are small and make people
 - [ ] Own widgets on Home, such as the fuel price or the next delivery (M2)
 - [ ] A logo that the player draws, on trucks, yard and map
 - [ ] Fireworks at New Year in the yard
+- [ ] Colleague on tour (new): the dog rides along with a driver, is seen in "Ride along" with his head out of the window, finds small things and brings them home, for the yard or the museum
 
 ## Done already
 
@@ -322,18 +355,8 @@ in PLAN.md, section 10.
 
 New ideas that nobody has decided yet. They get a step when the owner likes them.
 
-1. **Own lines with a timetable:** the player founds a line, such as Prague to Berlin every evening at six. Parcels come by themselves if it is punctual, and the network grows on the map.
-2. **Living cities:** a city grows from what companies bring. New houses, new factories and new freight appear, and they stay on the map with the names of those who helped.
-3. **Museum in the yard:** a hall for old trucks, postcards, trophies and pictures. Visitors come and pay a little.
-4. **Open day:** once in a season, the player invites everybody to the yard. Decoration and shining trucks bring new customers.
-5. **Relay:** two trucks meet halfway and change their trailers, so both drivers sleep at home, and the load is there earlier.
-6. **Trailers on trains:** a trailer goes over night by rail between two terminals, and another truck takes it in the morning.
-7. **Evening round with the van:** ten addresses in one city, and the player finds the best order. A small puzzle for active players.
-8. **Loading puzzle:** pallets must stand well in the trailer. Whoever does it well saves fuel and damage, and nobody has to.
-9. **Towing service:** a large recovery truck with a crane pulls others out of the ditch. A next step for the service trucks.
-10. **Colleague on tour:** the dog goes along with a driver, finds small things and brings them home.
-11. **What if:** after a trip, the game shows how another load or another road would have gone. So one learns without a teacher.
-12. **Radio Karel:** a small radio station with short texts: what happened in the world, jokes, and greetings between players from a list.
+*Empty at the moment. The first twelve got a step on 29 December 2026: museum, open day and towing truck in step 3, relay in step 4, "What if" in step 5, own lines, the
+evening round and the loading puzzle in step 6, Radio Karel and living cities in step 8, trailers on trains in step 11, and Colleague on tour in S.*
 
 ## Where each idea of the plan is
 
