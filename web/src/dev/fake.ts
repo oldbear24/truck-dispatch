@@ -50,8 +50,11 @@ async function answer(path: string, init?: RequestInit): Promise<Response | null
   const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
   if (path === '/api/world') {
     const res = await real(path, init);
-    world = await res.clone().json();
-    return res;
+    world = (await res.clone().json()) as World;
+    // For pictures: /?hour=11 shows the game at that time of the day.
+    const hour = ((world.epoch + (Date.now() - world.epoch) * world.speed) / 3_600_000) % 24;
+    if (query.has('hour')) world.epoch += ((hour - Number(query.get('hour'))) * 3_600_000) / (world.speed - 1);
+    return json(world);
   }
   if (path === '/api/yard/catalogue') return json(catalogue);
   const [, what] = /^\/api\/yards\/1\/(build|stop)$/.exec(path) ?? [];

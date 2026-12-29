@@ -20,7 +20,8 @@ const isWorking = (plot: PlotView): plot is Working => plot.kind !== null && plo
 export class Sites {
   readonly group = new Group();
   private sites: Site[] = [];
-  private seconds = 6;
+  /** At first, and for good where nothing moves, the crane holds its load over the building. */
+  private seconds = 14;
   private left = 0;
   private shifts = 0;
 
