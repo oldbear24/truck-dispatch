@@ -93,6 +93,7 @@ sometimes overlap the road
 - [ ] Bridges never overlap the road (the owner saw it on 29 December 2026): a bridge above has enough room below it and beside it, also where two cross close to each other or at a small angle
 - [ ] The road goes on before the place where the truck loads and behind the place where it unloads. Today it begins and ends right there, so a part of the street is missing, and cars of others drive over
   nothing (the owner saw it on 29 December 2026)
+- [ ] Roundabouts are round (the owner saw it on 29 December 2026): the truck drives around a green middle, with the other roads that lead in and out
 - [ ] No two roads lie on each other or flicker, and nothing grows through a road
 
 ## Step 3: Wear, repair and old trucks
@@ -186,7 +187,7 @@ on top of each other, and roads beside each other touch. Side roads are only fla
 - [ ] A list of about 20 bad places on real roads and of all models, with pictures before and after. The owner looks at them before the release
 
 *Junctions* (side roads, slip roads and bridges come earlier, in step 2)
-- [ ] Junctions with a stop line and signs, roundabouts, crossings with traffic lights in towns
+- [ ] Junctions with a stop line and signs, and crossings with traffic lights in towns
 
 *The own road*
 - [ ] Each kind of road has a smallest radius that is drawn, and a motorway never turns like a street
