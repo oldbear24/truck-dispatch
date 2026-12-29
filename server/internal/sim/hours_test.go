@@ -143,6 +143,17 @@ func randomTrip(rng *rand.Rand) (DriverHours, []Leg) {
 			l.Around = randomBypass(rng, *l)
 		}
 	}
+	switch rng.IntN(3) { // at most one stop for fuel, in the city or at a road
+	case 0:
+		legs[0].Refuel = 15 * time.Minute
+	case 1:
+		l := &legs[rng.IntN(len(legs))]
+		if n := len(l.Stops); n > 0 {
+			if i := rng.IntN(n); isReal(*l, l.Stops[i]) && !l.Stops[i].isAway() {
+				l.Pump = &Pump{i + 1, 15 * time.Minute}
+			}
+		}
+	}
 	return start, legs
 }
 
@@ -206,7 +217,7 @@ func replay(start, end DriverHours, legs []Leg, segs []Segment) error {
 	r := EURules
 	since, today, shift, extended := start.SinceBreak, start.DrivenToday, start.OnShift, 0
 	var clock, at time.Duration // at is the point on the road of the leg
-	leg, held, wentAround := 0, map[int]bool{}, false
+	leg, held, wentAround, isFull := 0, map[int]bool{}, false, false
 
 	// What the driver knew after the last thing that happened.
 	var from time.Duration
@@ -224,11 +235,30 @@ func replay(start, end DriverHours, legs []Leg, segs []Segment) error {
 			if s.Leg != leg+1 || at != legs[leg].Drive {
 				return wrong(fmt.Sprintf("only %v of leg %d are driven", at, leg))
 			}
-			leg, at, from, held, wentAround = s.Leg, 0, 0, map[int]bool{}, false
+			leg, at, from, held, wentAround, isFull = s.Leg, 0, 0, map[int]bool{}, false, false
 			couldStand, sinceStand = shift > 0 && since > 0, h
 		}
 		l := legs[leg]
 		clock = s.End
+
+		// Where the driver still wants to fill up on this leg.
+		pump := time.Duration(-1)
+		if l.Pump != nil && !isFull {
+			if pump = l.Stops[l.Pump.Stop-1].At; pump < at || l.Around.leadsSomewhere(l) && (wentAround || hearsAt(l) < at) && pump > l.Around.At && pump < l.Around.Back {
+				pump = -1
+			}
+		}
+		if s.Kind == Refuel {
+			isCity := at == 0 && s.Stop == 0 && d == l.Refuel && (i == 0 || segs[i-1].Kind == Rest || segs[i-1].Kind == Swap || segs[i-1].Leg != leg)
+			isPump := pump >= 0 && at == pump && s.Way == Main && s.Stop == l.Pump.Stop && d == l.Pump.For
+			if !isCity && !isPump || i > 0 && segs[i-1].Hold > 0 && segs[i-1].Leg == leg && l.Holds[segs[i-1].Hold-1].At == at {
+				return wrong("no place to fill up, or something on the road came first")
+			}
+			isFull = true
+		}
+		if s.Kind == Drive && s.Way == Main && pump >= s.DriveFrom && pump < s.DriveTo {
+			return wrong("the driver forgets to fill up")
+		}
 
 		// Where it is.
 		var stop Stop
@@ -264,6 +294,9 @@ func replay(start, end DriverHours, legs []Leg, segs []Segment) error {
 			if !stop.isAway() || at != stop.At && at != stop.Back || s.DriveTo > stop.Out || s.Kind == Drive && s.DriveFrom == 0 && segs[i-1].Stop != s.Stop {
 				return wrong("not on the way from a stop")
 			}
+			if at == stop.At && pump >= stop.At && pump < stop.Back && hearsAt(l) < 0 {
+				return wrong("the driver misses the pump because of a stop away from the road")
+			}
 			at = stop.Back
 		case Around:
 			if at != l.Around.At && at != l.Around.Back || s.DriveFrom == 0 && wentAround || s.DriveTo > l.Around.Take {
@@ -296,11 +329,14 @@ func replay(start, end DriverHours, legs []Leg, segs []Segment) error {
 
 		// The place for a break or rest.
 		if s.Kind == Break || s.Kind == Rest {
-			isWork := s.Kind == Rest && shift+max(l.Load, l.Unload) > r.MaxShift && (at == 0 || at == l.Drive)
+			isWork := s.Kind == Rest && (shift+max(l.Refuel, l.Load, l.Unload) > r.MaxShift && (at == 0 || at == l.Drive) || at == pump && shift+l.Pump.For > r.MaxShift)
 			// What the driver knows there. At the point itself, it can be both.
 			hears := hearsAt(l)
 			knows := hears >= 0 && at > hears && at <= l.Around.At && !wentAround
 			skips := func(other Stop) bool {
+				if pump >= at && other.isAway() && other.At <= pump && pump < other.Back {
+					return true
+				}
 				return knows && other.At < l.Around.Back && (other.At > l.Around.At || other.isAway() && other.Back > l.Around.At)
 			}
 			wayTo := func(to time.Duration) time.Duration {
@@ -344,7 +380,7 @@ func replay(start, end DriverHours, legs []Leg, segs []Segment) error {
 		}
 
 		hears := hearsAt(l)
-		surprised = s.Kind != Rest && (surprised || s.Hold > 0 || s.Way == Around || s.Way == Main && s.DriveFrom <= hears && hears <= s.DriveTo)
+		surprised = s.Kind != Rest && (surprised || s.Hold > 0 || s.Kind == Refuel || s.Way == Around || s.Way == Main && s.DriveFrom <= hears && hears <= s.DriveTo)
 
 		// The hours.
 		switch s.Kind {

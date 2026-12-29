@@ -100,6 +100,10 @@ type Crew struct {
 func (c Crew) CostOf(truck Rates, meters int64, segments []Segment) TripCosts {
 	r := c.Model.Type.Rates(truck)
 	r.WagePerHour = c.Driver.WagePerHour(truck.WagePerHour)
+	return costOf(r, c.factors(), meters, segments)
+}
+
+func (c Crew) factors() Factors {
 	habits := c.Driver.habits()
-	return costOf(r, Factors{Fuel: c.Model.Fuel * habits.Fuel * (1 + c.Trailer.ExtraFuel), Wages: habits.Wages, Upkeep: c.Model.Upkeep * habits.Upkeep}, meters, segments)
+	return Factors{Fuel: c.Model.Fuel * habits.Fuel * (1 + c.Trailer.ExtraFuel), Wages: habits.Wages, Upkeep: c.Model.Upkeep * habits.Upkeep}
 }
