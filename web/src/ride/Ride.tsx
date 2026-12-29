@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect, useMemo, useRef } from 'react';
+import { type ComponentType, lazy, Suspense, useEffect, useMemo, useRef } from 'react';
 import type { Almanac, City, Driver, RoutePoint, Truck } from '../api';
 import { useNames } from '../cities';
+import { Broken, Guard } from '../Guard';
 import { useRoads } from '../hooks/useRoads';
 import { positionAt, roadIdsOf } from '../progress';
 import { vehicleOf } from '../shop/vehicle';
@@ -8,10 +9,14 @@ import { truckState } from '../text';
 import type { Season } from '../yard/outside';
 import { useTrailers } from '../trailers/trailers';
 import { canRideAlong, driverOf, isSameWay, leavesOf, pulledAt, weatherAt } from './company';
+import { lostText, Looking } from './Looking';
 import { planOf } from './stages';
 
 const load = () => import('./RideView');
-const RideView = lazy(() => load().then((m) => ({ default: m.RideView })));
+/** After an update, the server does not have the files of an older page any more. Then this part says so. */
+export const orLost = <P extends { onClose: () => void }>(part: Promise<ComponentType<P>>): Promise<{ default: ComponentType<P> }> =>
+  part.then((view) => ({ default: view }), () => ({ default: ({ onClose }: P) => <Broken text={lostText} onClose={onClose} /> }));
+const RideView = lazy(() => orLost(load().then((m) => m.RideView)));
 
 interface Props {
   truck: Truck;
@@ -54,14 +59,21 @@ export function Ride({ truck, isMine, crew, cities, almanac, season, speed, game
   const weather = weatherAt(almanac, cities, place);
   const outside = useMemo(() => ({ season, ...weather }), [season, weather]);
   if (!isOnTheWay) return null;
-  const state = <p className="ride-state" role="status">{truckState(truck, tick, names)}</p>;
+  const name = isMine ? truck.name : truck.companyName;
+  const waits = (
+    <>
+      <p className="ride-state" role="status">{truckState(truck, tick, names)}</p>
+      <Looking name={name} />
+      <div className="ride-tools"><button type="button" className="plain" onClick={onClose}>Close</button></div>
+    </>
+  );
   return (
     <div className="ride-along">
-      {!(plan && way.current) ? state : (
-        <Suspense fallback={state}>
+      {!(plan && way.current) ? waits : (
+        <Guard at={String(truck.id)} instead={<Broken text={lostText} onClose={onClose} />}><Suspense fallback={waits}>
           <RideView route={way.current} stages={plan.stages} speed={speed} now={now} gameTime={() => gameTimeAt(now())} vehicle={vehicle} trailer={trailer}
-            driver={driverOf(truck, crew, isMine)} name={isMine ? truck.name : truck.companyName} cities={cities} outside={outside} state={truckState(truck, tick, names)} onClose={onClose} />
-        </Suspense>
+            driver={driverOf(truck, crew, isMine)} name={name} cities={cities} outside={outside} state={truckState(truck, tick, names)} onClose={onClose} />
+        </Suspense></Guard>
       )}
     </div>
   );

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RoutePoint, Segment } from '../api';
+import { isSameWay } from './company';
 import { Course, type Ground, type Plan } from './course';
 import { move } from './motion';
 import { createPath } from './path';
@@ -192,6 +193,26 @@ describe('a truck with a trailer', () => {
     expect(planOf({ legs: [leg], segments: segments.map((s, i) => (i === 2 ? { ...s, endsAt: 2_000_000 } : s)), trailer, tonnes: 28 }, road, 0, 12)!.stages[1]!.helpAt).toBe(2_000_000 - 75_000);
     const light = planOf({ legs: [leg], segments: [segments[0]!, segments[1]!, segment('drive', 2000, 3000, half, drive)], tonnes: 20 }, road, 0)!;
     expect(light.stages[1]).toMatchObject({ tonnes: 35, isTooHeavy: false });
+  });
+
+  it('weighs only what is on the truck', () => {
+    const legs = [{ ...leg, loaded: false }, leg];
+    const of = (segments: Segment[], now: number) => planOf({ legs, segments, trailer, tonnes: 28 }, road, now)!.stages.filter((s) => s.kind === 'check').map((s) => s.tonnes);
+    const empty = [segment('drive', 0, 1000, 0, half), segment('check', 1000, 2000, half), segment('drive', 2000, 3000, half, drive)];
+    const loaded = [segment('drive', 3000, 4000, 0, half), segment('check', 4000, 5000, half), segment('unload_rest', 5000, 6000, half), segment('drive', 6000, 7000, half, drive / 1.5), segment('check', 7000, 8000, drive / 1.5), segment('drive', 8000, 9000, drive / 1.5, drive)]
+      .map((s) => ({ ...s, leg: 1 }));
+    expect(of([...empty, ...loaded], 1500)).toEqual([15]);
+    // Another truck has the rest after the first check, so at the second one it is exactly at the limit.
+    expect(of([...empty, ...loaded], 4500)).toEqual([43, 40]);
+  });
+
+  it.each(['check', 'repair', 'wait', 'break'] as const)('stays on the same road when a %s comes', (kind) => {
+    const at = route[20]![2] + 1234;
+    const way = (...segments: Segment[]) => planOf({ legs: [leg], segments, trailer, tonnes: 20 }, road, 0)!;
+    const before = way(segment('drive', 0, 9000, 0, drive));
+    const after = way(segment('drive', 0, 4000, 0, at), segment(kind, 4000, 5000, at), segment('drive', 5000, 10_000, at, drive));
+    expect(isSameWay(before.route, after.route)).toBe(true);
+    expect(after.stages.map((s) => [s.from, s.to])).toEqual([[0, at], [at, at], [at, drive]]);
   });
 
   it('changes it, and is loaded at the same place without driving away', () => {
