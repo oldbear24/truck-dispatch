@@ -130,7 +130,7 @@ func (g *Game) stock(ctx context.Context, city string, all bool) error {
 // usualOffer is a condition for freight that every truck can take, without any
 // risk. How many of them a city has follows from its character. Loads for special
 // trailers, those that are too heavy and those that help in an event come on top.
-var usualOffer = fmt.Sprintf(`vehicle = 'truck' AND trailer = '%s' AND tonnes <= %d AND training_for IS NULL AND event_id IS NULL`, sim.Curtain, sim.MaxTonnes)
+var usualOffer = fmt.Sprintf(`vehicle = 'truck' AND trailer = '%s' AND tonnes <= %d AND training_for IS NULL AND own_for IS NULL AND event_id IS NULL`, sim.Curtain, sim.MaxTonnes)
 
 // openOffers counts the usual offers in a city that stay open until some moment.
 func openOffers(ctx context.Context, tx pgx.Tx, city string, until time.Time) (n int, err error) {
@@ -194,6 +194,7 @@ type invention struct {
 	handling time.Duration
 	training *int64 // the company that may see it, or nil for everybody
 	trailer  sim.TrailerKind
+	ownFor   *int64 // the company whose warehouse has it, nil for all others
 }
 
 // lanes is what the offers of a city are made of. It contains secrets.
@@ -267,7 +268,7 @@ func (l lanes) invent(rng *rand.Rand, offer inventor) (invention, bool) {
 	}
 	road := l.legs[c.Road]
 	work := road.work(&freightOrder{handling: sim.Truck.Handling})
-	return invention{offer(rng, sim.EURules, c.Cargo, l.pay*sim.PayFactor(l.from, c.To.Character), road.Meters, work), c.To.ID, road, sim.Truck.ID, sim.Truck.Handling, nil, c.Cargo.Trailer}, true
+	return invention{offer(rng, sim.EURules, c.Cargo, l.pay*sim.PayFactor(l.from, c.To.Character), road.Meters, work), c.To.ID, road, sim.Truck.ID, sim.Truck.Handling, nil, c.Cargo.Trailer, nil}, true
 }
 
 // only keeps a single road.
@@ -328,9 +329,9 @@ func (g *Game) publish(ctx context.Context, tx pgx.Tx, city string, now time.Tim
 // publishFor also marks the offers as help in an event.
 func (g *Game) publishFor(ctx context.Context, tx pgx.Tx, event *int64, city string, now time.Time, offers []invention) error {
 	for _, o := range offers {
-		if _, err := tx.Exec(ctx, `INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at, vehicle, handling_ms, training_for, event_id, road_id, trailer)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) ON CONFLICT (training_for) DO NOTHING`, city, o.to, o.road.FromPlace, o.road.ToPlace, o.Cargo, o.Tonnes, int64(o.Reward), o.road.Meters,
-			now.Add(g.clock.Real(o.OpenFor)), now.Add(g.clock.Real(o.DueIn)), o.vehicle, o.handling.Milliseconds(), o.training, event, o.road.RoadID, o.trailer); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at, vehicle, handling_ms, training_for, event_id, road_id, trailer, own_for)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) ON CONFLICT (training_for) DO NOTHING`, city, o.to, o.road.FromPlace, o.road.ToPlace, o.Cargo, o.Tonnes, int64(o.Reward), o.road.Meters,
+			now.Add(g.clock.Real(o.OpenFor)), now.Add(g.clock.Real(o.DueIn)), o.vehicle, o.handling.Milliseconds(), o.training, event, o.road.RoadID, o.trailer, o.ownFor); err != nil {
 			return err
 		}
 	}

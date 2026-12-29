@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -62,8 +63,12 @@ type yard struct {
 	look       catalogue.YardLook
 	owned      map[string]int
 	books      sums
-	hasLeft    bool
 	buildings  []building // by plot
+
+	tank      sim.Tank   // of the fuel station
+	ordered   sim.Tank   // for it
+	fuelComes *time.Time // nil without an order
+	loadsAt   *time.Time // when the customers of the warehouses have new loads
 }
 
 type building struct {
@@ -100,14 +105,16 @@ func (y *yard) on(plot int) *building {
 
 func (y *yard) terms() sim.YardTerms { return y.size.Terms() }
 
-const yardColumns = `y.id, y.company_id, y.city_id, y.size, y.is_home, y.paid, y.grows_since, y.grows_until, y.look, y.owned, y.earns, y.costs, y.left_at IS NOT NULL,
+const yardColumns = `y.id, y.company_id, y.city_id, y.size, y.is_home, y.paid, y.grows_since, y.grows_until, y.look, y.owned, y.earns, y.costs,
+	y.tank_ml, y.tank_value, coalesce(y.ordered_ml, 0), coalesce(y.ordered_value, 0), y.fuel_comes_at, y.loads_at,
 	(SELECT coalesce(json_agg(json_build_object('plot', b.plot, 'kind', b.kind, 'level', b.level, 'paid', b.paid, 'since', b.site_since, 'until', b.site_until, 'sitePaid', b.site_paid) ORDER BY b.plot), '[]')
 		FROM building b WHERE b.yard_id = y.id)`
 
 func scanYard(row pgx.CollectableRow) (*yard, error) {
 	var y yard
 	var paid int64
-	err := row.Scan(&y.id, &y.companyID, &y.city, &y.size, &y.isHome, &paid, &y.growsSince, &y.growsUntil, &y.look, &y.owned, &y.books.earns, &y.books.costs, &y.hasLeft, &y.buildings)
+	err := row.Scan(&y.id, &y.companyID, &y.city, &y.size, &y.isHome, &paid, &y.growsSince, &y.growsUntil, &y.look, &y.owned, &y.books.earns, &y.books.costs,
+		&y.tank.Ml, &y.tank.Value, &y.ordered.Ml, &y.ordered.Value, &y.fuelComes, &y.loadsAt, &y.buildings)
 	y.paid = sim.Money(paid)
 	return &y, err
 }
@@ -132,39 +139,88 @@ func lockYards(ctx context.Context, tx pgx.Tx, companyID int64) error {
 // same key changes nothing and gives the same result.
 func (g *Game) inYard(ctx context.Context, companyID, yardID int64, key string, request map[string]any, command func(tx pgx.Tx, y *yard) (int64, error)) (int64, error) {
 	request["yard"] = yardID
-	return g.withYards(ctx, companyID, key, request, func(tx pgx.Tx, yards []*yard) (int64, error) {
+	return g.withYards(ctx, companyID, key, request, inOne(yardID, command))
+}
+
+// inOne finds the yard of a command.
+func inOne(yardID int64, command func(tx pgx.Tx, y *yard) (int64, error)) func(tx pgx.Tx, yards []*yard) (int64, error) {
+	return func(tx pgx.Tx, yards []*yard) (int64, error) {
 		i := slices.IndexFunc(yards, func(y *yard) bool { return y.id == yardID })
 		if i < 0 {
 			return 0, fmt.Errorf("yard: %w", ErrNotFound)
 		}
 		return command(tx, yards[i])
+	}
+}
+
+// closing is inYard for a command that takes a building away, or all of them if the plot is
+// 0. If the second dispatcher loses his desk by that, he goes home first, because the locks
+// of the trucks come before those of the yards.
+func (g *Game) closing(ctx context.Context, companyID, yardID int64, plot int, key string, request map[string]any, command func(tx pgx.Tx, y *yard) (int64, error)) (int64, error) {
+	request["yard"] = yardID
+	var trucks []int64
+	result, err := g.once(ctx, companyID, key, request, func(tx pgx.Tx) (int64, error) {
+		var hasOther bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM yard y JOIN building b ON b.yard_id = y.id WHERE y.company_id = $1 AND b.kind = 'office' AND b.level >= 2 AND NOT (y.id = $2 AND $3 IN (0, b.plot)))`,
+			companyID, yardID, plot).Scan(&hasOther); err != nil {
+			return 0, err
+		}
+		if !hasOther {
+			var err error
+			if _, trucks, err = g.clearDesk(ctx, tx, companyID, secondDesk); err != nil {
+				return 0, err
+			}
+		}
+		return g.lockedYards(ctx, tx, companyID, inOne(yardID, command))
 	})
+	if err == nil {
+		g.OnNextChange(companyID, 0)
+		for _, id := range trucks {
+			g.OnNextChange(companyID, id)
+		}
+		g.tellYardLoads(ctx, companyID)
+		g.wakeWorker()
+	}
+	return result, err
+}
+
+// tellYardLoads sends the vehicles of a company again that have a next load, because
+// something in its yards works now or does not any more, and they count with that.
+func (g *Game) tellYardLoads(ctx context.Context, companyID int64) {
+	if err := g.sendNextLoads(ctx, `k.company_id = $1`, companyID); err != nil && ctx.Err() == nil {
+		slog.Warn("tell what is new for the next loads", "company", companyID, "error", err)
+	}
 }
 
 func (g *Game) withYards(ctx context.Context, companyID int64, key string, request map[string]any, command func(tx pgx.Tx, yards []*yard) (int64, error)) (int64, error) {
 	result, err := g.once(ctx, companyID, key, request, func(tx pgx.Tx) (int64, error) {
-		if err := lockYards(ctx, tx, companyID); err != nil {
-			return 0, err
-		}
-		yards, err := yardsOf(ctx, tx, companyID)
-		if err != nil {
-			return 0, err
-		}
-		// Whoever builds is there, also if nobody has seen the page since then. What was
-		// before that does not count again.
-		if err := g.countYards(ctx, tx, companyID, yards, g.now()); err != nil {
-			return 0, err
-		}
-		if _, err := tx.Exec(ctx, `UPDATE yard_books SET active_at = $2 WHERE company_id = $1`, companyID, g.now()); err != nil {
-			return 0, err
-		}
-		return command(tx, yards)
+		return g.lockedYards(ctx, tx, companyID, command)
 	})
 	if err == nil {
 		g.OnNextChange(companyID, 0)
 		g.wakeWorker()
 	}
 	return result, err
+}
+
+// lockedYards runs a command with the locks for it. The caller has the one of the fleet.
+func (g *Game) lockedYards(ctx context.Context, tx pgx.Tx, companyID int64, command func(tx pgx.Tx, yards []*yard) (int64, error)) (int64, error) {
+	if err := lockYards(ctx, tx, companyID); err != nil {
+		return 0, err
+	}
+	yards, err := yardsOf(ctx, tx, companyID)
+	if err != nil {
+		return 0, err
+	}
+	// Whoever builds is there, also if nobody has seen the page since then. What was
+	// before that does not count again.
+	if err := g.countYards(ctx, tx, companyID, yards, g.now()); err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE yard_books SET active_at = $2 WHERE company_id = $1`, companyID, g.now()); err != nil {
+		return 0, err
+	}
+	return command(tx, yards)
 }
 
 func (g *Game) yardPrices() yardLevels { return g.prices.now.Load().yards }
@@ -225,7 +281,7 @@ var sizeNames = map[sim.YardSize]string{sim.SmallYard: "Small yard", sim.MediumY
 // LeaveYard gives up a yard in another city, with everything in it. It returns what the
 // company gets back.
 func (g *Game) LeaveYard(ctx context.Context, companyID, yardID int64, key string) (sim.Money, error) {
-	back, err := g.inYard(ctx, companyID, yardID, key, map[string]any{"do": "leave yard"}, func(tx pgx.Tx, y *yard) (int64, error) {
+	back, err := g.closing(ctx, companyID, yardID, 0, key, map[string]any{"do": "leave yard"}, func(tx pgx.Tx, y *yard) (int64, error) {
 		if y.isHome {
 			return 0, ErrYardAtHome
 		}
@@ -241,6 +297,10 @@ func (g *Game) LeaveYard(ctx context.Context, companyID, yardID int64, key strin
 			return 0, err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE yard SET left_at = $2, grows_since = NULL, grows_until = NULL WHERE id = $1`, y.id, g.now()); err != nil {
+			return 0, err
+		}
+		y.buildings = nil
+		if err := g.closeWhatIsGone(ctx, tx, y); err != nil {
 			return 0, err
 		}
 		return int64(sum), g.getBack(ctx, tx, companyID, "land", about{yard: &y.id, what: sizeNames[y.size]}, sum)
@@ -340,7 +400,7 @@ func (g *Game) StopBuilding(ctx context.Context, companyID, yardID int64, plot i
 
 // TearDown takes a building away. It returns what the company gets back.
 func (g *Game) TearDown(ctx context.Context, companyID, yardID int64, plot int, key string) (sim.Money, error) {
-	back, err := g.inYard(ctx, companyID, yardID, key, map[string]any{"do": "tear down", "plot": plot}, func(tx pgx.Tx, y *yard) (int64, error) {
+	back, err := g.closing(ctx, companyID, yardID, plot, key, map[string]any{"do": "tear down", "plot": plot}, func(tx pgx.Tx, y *yard) (int64, error) {
 		b := y.on(plot)
 		if b == nil {
 			return 0, ErrNoBuilding
@@ -351,9 +411,28 @@ func (g *Game) TearDown(ctx context.Context, companyID, yardID int64, plot int, 
 			return 0, err
 		}
 		sum := b.Paid * sim.PercentBack / 100
-		return int64(sum), g.getBack(ctx, tx, companyID, "building", about{yard: &y.id, what: levelName(b.Kind, b.Level)}, sum)
+		what := levelName(b.Kind, b.Level)
+		y.buildings = slices.DeleteFunc(y.buildings, func(x building) bool { return x.Plot == plot })
+		if err := g.closeWhatIsGone(ctx, tx, y); err != nil {
+			return 0, err
+		}
+		return int64(sum), g.getBack(ctx, tx, companyID, "building", about{yard: &y.id, what: what}, sum)
 	})
 	return sim.Money(back), err
+}
+
+// closeWhatIsGone ends what only went on because of a building that is not there any more.
+// The rest of the fuel is lost, but nobody has paid for it.
+func (g *Game) closeWhatIsGone(ctx context.Context, tx pgx.Tx, y *yard) error {
+	if y.best(sim.FuelStation).Tank == 0 && (y.tank.Ml > 0 || y.fuelComes != nil) {
+		if _, err := tx.Exec(ctx, `UPDATE yard SET tank_ml = 0, tank_value = 0, ordered_ml = NULL, ordered_value = NULL, fuel_comes_at = NULL WHERE id = $1`, y.id); err != nil {
+			return err
+		}
+	}
+	if y.ownLoads() == 0 && y.loadsAt != nil {
+		return g.endOwnLoads(ctx, tx, y)
+	}
+	return nil
 }
 
 // finishInYard lets a building or new land be ready. It returns the company, or 0 if
@@ -395,7 +474,13 @@ func (g *Game) finishInYard(ctx context.Context, tx pgx.Tx, p yardReadyPayload) 
 	if _, err := tx.Exec(ctx, `UPDATE building SET level = level + 1, paid = paid + site_paid, site_since = NULL, site_until = NULL, site_paid = NULL WHERE yard_id = $1 AND plot = $2`, y.id, p.Plot); err != nil {
 		return 0, err
 	}
-	return companyID, g.openBooks(ctx, tx, companyID, at, *b.Since)
+	if err := g.openBooks(ctx, tx, companyID, at, *b.Since); err != nil {
+		return 0, err
+	}
+	if b.Kind == sim.Depot {
+		err = g.beginOwnLoads(ctx, tx, y, at)
+	}
+	return companyID, err
 }
 
 // FinishedYard says what an admin has finished.
@@ -492,9 +577,6 @@ type SiteView struct {
 	EndsAt    int64 `json:"endsAt"`
 }
 
-// YardFuel is the tank of a fuel station.
-type YardFuel struct{}
-
 func milli(t *time.Time) *int64 {
 	if t == nil {
 		return nil
@@ -510,13 +592,13 @@ func (g *Game) Yards(ctx context.Context, companyID int64) ([]YardView, error) {
 	if err != nil {
 		return nil, err
 	}
-	books, err := readBooks(ctx, g.db, companyID, "")
+	books, err := readBooks(ctx, g.db, companyID)
 	if err != nil {
 		return nil, err
 	}
 	for _, y := range yards {
 		v := YardView{ID: y.id, City: y.city, Size: y.size, IsHome: y.isHome, GrowsSince: milli(y.growsSince), GrowsUntil: milli(y.growsUntil),
-			Look: y.look, Owned: y.owned, Books: g.booksOf(y, books)}
+			Look: y.look, Owned: y.owned, Fuel: g.fuelIn(y), Books: g.booksOf(y, books)}
 		v.IsAsleep = books != nil && books.isAsleep && y.isBuilt()
 		for i := range y.terms().Plots {
 			p := PlotView{Plot: i + 1}

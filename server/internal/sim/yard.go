@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"math/rand/v2"
 	"slices"
 	"time"
 )
@@ -156,3 +157,51 @@ func (k BuildingKind) Level(n int) BuildingLevel {
 	}
 	return buildings[k][n-1]
 }
+
+// What the buildings do.
+
+const (
+	// ServiceEvery is how far a vehicle drives from one service to the next, in metres. A
+	// trip that begins before that is still protected to its end.
+	ServiceEvery = 8_000_000
+
+	// OwnLoadPay is what the customers of a warehouse pay, relative to the usual rate. It
+	// does not depend on the city, and neither does anything else about these loads.
+	OwnLoadPay = 1.03
+	// NewOwnLoads is the time from one look for new loads to the next, in game time.
+	NewOwnLoads = 12 * time.Hour
+
+	// ShinesFor is how many game days a vehicle shines that was washed.
+	ShinesFor = 5
+
+	// FuelComes is how long an order for the own fuel station is on its way, in game time.
+	FuelComes = 4 * time.Hour
+)
+
+// PickOwnLoad invents a load for the customers of a warehouse, on one of the roads from
+// its city. Every other city and every usual cargo that fits is as likely as the next one:
+// what a city really sends, and what others need, is a secret, and nobody may find it out
+// from these. It returns false if nothing fits.
+func PickOwnLoad(rng *rand.Rand, roads []Road) (cargo Cargo, road int, ok bool) {
+	possible := map[string][]int{}
+	var cities []string
+	for i, r := range roads {
+		if slices.ContainsFunc(Cargoes, func(c Cargo) bool { return c.Carries(r.From, r.To) }) {
+			if possible[r.City] == nil {
+				cities = append(cities, r.City)
+			}
+			possible[r.City] = append(possible[r.City], i)
+		}
+	}
+	if len(cities) == 0 {
+		return Cargo{}, 0, false
+	}
+	list := possible[cities[rng.IntN(len(cities))]]
+	road = list[rng.IntN(len(list))]
+	fits := slices.DeleteFunc(slices.Clone(Cargoes), func(c Cargo) bool { return !c.Carries(roads[road].From, roads[road].To) })
+	return fits[rng.IntN(len(fits))], road, true
+}
+
+// IsAvoided decides whether a breakdown does not happen because of a service. Nobody may
+// ever learn that.
+func (l BuildingLevel) IsAvoided(rng *rand.Rand) bool { return rng.IntN(100) < l.FewerBreakdowns }

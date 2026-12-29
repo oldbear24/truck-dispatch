@@ -87,6 +87,7 @@ const (
 	Wait   SegmentKind = "wait"   // for example in a traffic jam
 	Repair SegmentKind = "repair" // broken down
 
+	Service    SegmentKind = "service"     // in the own workshop
 	Swap       SegmentKind = "swap"        // takes another trailer
 	Refuel     SegmentKind = "refuel"      // fills up, at the beginning of a leg or at a stop
 	Check      SegmentKind = "check"       // the police weighs the vehicle
@@ -122,7 +123,9 @@ type Segment struct {
 // Leg is one drive of a trip, from one stop to the next, and the work before
 // and after it. Breaks and rests come on top.
 type Leg struct {
-	Swap   time.Duration // to change the trailer, before everything else
+	Service time.Duration // in the own workshop, before everything else
+
+	Swap   time.Duration // to change the trailer, after that
 	Refuel time.Duration // to fill up in the city where the leg begins, after that
 	Load   time.Duration
 	Drive  time.Duration
@@ -293,6 +296,7 @@ func (p *planner) finish() {
 
 // begin does everything before the drive of a leg.
 func (p *planner) begin(l Leg) {
+	p.work(Service, l.Service)
 	p.work(Swap, l.Swap)
 	p.work(Refuel, l.Refuel)
 	p.work(Load, l.Load)

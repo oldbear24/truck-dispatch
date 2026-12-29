@@ -73,9 +73,9 @@ type books struct {
 }
 
 // readBooks returns nil if nothing is built.
-func readBooks(ctx context.Context, q querier, companyID int64, lock string) (*books, error) {
+func readBooks(ctx context.Context, q querier, companyID int64) (*books, error) {
 	var b books
-	err := q.QueryRow(ctx, `SELECT d.counted_at, d.next_at, greatest(d.active_at, `+lastSeen+`), d.is_asleep FROM yard_books d WHERE d.company_id = $1 `+lock, companyID).
+	err := q.QueryRow(ctx, `SELECT d.counted_at, d.next_at, greatest(d.active_at, `+lastSeen+`), d.is_asleep FROM yard_books d WHERE d.company_id = $1`, companyID).
 		Scan(&b.counted, &b.next, &b.seen, &b.isAsleep)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -88,7 +88,7 @@ func lockedBooks(ctx context.Context, tx pgx.Tx, companyID int64) (*books, error
 	if _, err := tx.Exec(ctx, `SELECT FROM yard_books WHERE company_id = $1 FOR UPDATE`, companyID); err != nil {
 		return nil, err
 	}
-	return readBooks(ctx, tx, companyID, "")
+	return readBooks(ctx, tx, companyID)
 }
 
 // worked returns for how long the buildings have worked between the last count and some

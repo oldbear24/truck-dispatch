@@ -96,13 +96,16 @@ type facts struct {
 	SwapMs  int64           `json:"swapMs"`  // to change it at the start
 	Tonnes  float64         `json:"tonnes"`
 
+	ServiceMs int64     `json:"serviceMs,omitempty"` // in the own workshop, before that
+	PerLoad   sim.Money `json:"perLoad,omitempty"`   // for the dispatcher, 0 for the usual amount
+
 	Fuel *fuelFacts `json:"fuel"` // null for trips from before there were tanks
 	Shut []shut     `json:"shut"` // what the driver knows about closed stops on his road
 }
 
 func factsOf(p plan) facts {
 	f := facts{Hours: p.hours, Rates: *p.rates, Model: p.crew.Model.ID, Wage: p.crew.Driver.Wage, Traits: p.crew.Driver.Traits, Legs: p.legs, ByDispatcher: p.byDispatcher,
-		Trailer: p.crew.Trailer.Kind, SwapMs: p.swap.Milliseconds(), Fuel: p.fuel, Shut: p.shut}
+		Trailer: p.crew.Trailer.Kind, SwapMs: p.swap.Milliseconds(), ServiceMs: p.service.Milliseconds(), PerLoad: p.perLoad, Fuel: p.fuel, Shut: p.shut}
 	if p.freight != nil {
 		f.HandlingMs, f.Reward, f.Due = p.freight.handling.Milliseconds(), &p.freight.reward, p.freight.dueAt
 		f.Tonnes = p.freight.tonnes
@@ -111,7 +114,7 @@ func factsOf(p plan) facts {
 }
 
 func (f facts) plan(departs time.Time) plan {
-	p := plan{hours: f.Hours, rates: &f.Rates, legs: f.Legs, departs: departs, byDispatcher: f.ByDispatcher, happenings: []happening{}, swap: ms(f.SwapMs), fuel: f.Fuel, shut: f.Shut,
+	p := plan{hours: f.Hours, rates: &f.Rates, legs: f.Legs, departs: departs, byDispatcher: f.ByDispatcher, happenings: []happening{}, swap: ms(f.SwapMs), service: ms(f.ServiceMs), perLoad: f.PerLoad, fuel: f.Fuel, shut: f.Shut,
 		crew: sim.Crew{Model: sim.ModelByID(f.Model), Driver: sim.Driver{Wage: f.Wage, Traits: f.Traits}}}
 	if p.shut == nil {
 		p.shut = []shut{} // from before stops could close, or nobody has told the driver
@@ -142,7 +145,7 @@ func (g *Game) calculate(p plan) plan {
 		work[i] = l.work(p.freight)
 		first[i], _ = slices.BinarySearchFunc(p.happenings, i, func(h happening, leg int) int { return cmp.Compare(h.leg, leg) })
 	}
-	work[0].Swap = p.swap
+	work[0].Service, work[0].Swap = p.service, p.swap
 	g.goToPump(p, work)
 	g.close(p, work)
 	departs := g.clock.Game(p.departs)
@@ -217,7 +220,7 @@ func (g *Game) calculate(p plan) plan {
 	}
 	p.costs.Service, p.costs.Fines = service, fines
 	if p.byDispatcher {
-		p.costs.Dispatcher = sim.DispatcherPerLoad
+		p.costs.Dispatcher = cmp.Or(p.perLoad, sim.DispatcherPerLoad)
 	}
 	return p
 }

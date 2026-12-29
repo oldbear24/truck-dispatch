@@ -77,6 +77,7 @@ type Fill struct {
 	Before int64 // ml that the trip burns until there
 	Ml     int64
 	Price  Money // of a litre
+	Value  Money // of all of it, if that is known more exactly than by the price. Otherwise 0.
 }
 
 // Used is what has become of the fuel at the end of a trip.
@@ -111,7 +112,11 @@ func (f Fuel) Result() Used {
 	if f.Fill != nil {
 		before = min(f.Fill.Before, f.Burns)
 		burn(before)
-		u.After = u.After.Fill(f.Fill.Ml, f.Fill.Price)
+		if f.Fill.Value > 0 {
+			u.After = u.After.add(Tank{f.Fill.Ml, f.Fill.Value})
+		} else {
+			u.After = u.After.Fill(f.Fill.Ml, f.Fill.Price)
+		}
 	}
 	burn(f.Burns - before)
 	if litres > 0 {
@@ -230,7 +235,22 @@ type Station struct {
 	At        time.Duration // driving time on the leg
 	Before    int64         // ml that the trip burns until there
 	Price     Money
+	Most      int64 // ml that are there, 0 for as much as anybody wants
 }
+
+// has returns how much of some fuel is there, in ml.
+func (s Station) has(ml int64) int64 {
+	if s.Most == 0 {
+		return ml
+	}
+	return atLeastALitre(min(ml, s.Most))
+}
+
+// Room is how much a vehicle can fill up there.
+func (s Station) Room(f Fuel) int64 { return s.has(f.Room(s.Before)) }
+
+// Needed is how much a driver buys there who only wants what the trip needs.
+func (s Station) Needed(f Fuel, reserve int64) int64 { return s.has(f.Needed(s.Before, reserve)) }
 
 // Pump puts a stop for fuel into the legs of a trip, which it copies.
 func (s Station) Pump(v VehicleType, legs []Leg) []Leg {
@@ -260,7 +280,7 @@ func (f Fuel) Choose(reserve int64, places []Station, try func(i int) (others Mo
 	}
 	var list []option
 	for i, s := range places {
-		if ml := f.Room(s.Before); ml > 0 && f.Reaches(s.Before) {
+		if ml := s.Room(f); ml > 0 && f.Reaches(s.Before) {
 			missing := max(f.Burns-f.Tank.Ml-ml, 0)
 			list = append(list, option{i, Money(math.Round(float64(ml)*float64(s.Price-f.Usual)/litre + float64(missing)*float64(f.Usual)*(emergency-100)/100/litre))})
 		}

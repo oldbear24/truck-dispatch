@@ -136,6 +136,8 @@ type tour struct {
 	wish    wishFuel
 	decided *filling // when the trip has begun
 	pays    func(took time.Duration) (income sim.Money, isLate bool)
+
+	atHome sim.Money // price of the own station where it begins, 0 for none
 }
 
 // wishFuel is what a player says about the fuel of a trip.
@@ -221,6 +223,9 @@ func (m *market) stations(t tour) []sim.Station {
 		before += x
 	}
 	list := []sim.Station{{Price: m.fuel.inCity(t.from, t.day)}}
+	if t.atHome > 0 {
+		list[0].Price = min(list[0].Price, t.atHome)
+	}
 	if t.road.pumps == nil {
 		return list
 	}

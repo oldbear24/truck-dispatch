@@ -13,6 +13,7 @@ type outcome struct {
 	perTruck  float64 // EUR in a real day
 	companies int
 	log
+	yard yardLog
 }
 
 // run lets such companies play in some worlds, from every home city.
@@ -55,6 +56,9 @@ func (p player) runWith(trucks, worlds, days int, prepare func(*firm), trailers 
 				defer mu.Unlock()
 				sum += f.cash - sim.StartCapital
 				o.addAll(f.log)
+				if f.yard != nil {
+					o.yard.add(f.yard.yardLog)
+				}
 			}))
 		}
 	}

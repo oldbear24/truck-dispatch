@@ -19,6 +19,8 @@ func (s *server) addYards(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/yards/{id}/stop", s.signedIn(s.stopBuilding))
 	mux.HandleFunc("POST /api/yards/{id}/tear-down", s.signedIn(s.tearDown))
 	mux.HandleFunc("POST /api/yards/{id}/look", s.signedIn(s.dressYard))
+	mux.HandleFunc("POST /api/yards/{id}/fuel", s.signedIn(s.orderFuel))
+	mux.HandleFunc("POST /api/trucks/{id}/service", s.signedIn(s.setService))
 }
 
 func (s *server) yardCatalogue(w http.ResponseWriter, r *http.Request, me account.Me) {
@@ -106,6 +108,27 @@ func (s *server) dressYard(w http.ResponseWriter, r *http.Request, me account.Me
 	}
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
 		reply(w, r, struct{}{}, s.game.DressYard(r.Context(), me.Company.ID, id, in.Look, in.Price, in.Key))
+	}
+}
+
+func (s *server) orderFuel(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Litres int64     `json:"litres"`
+		Price  sim.Money `json:"price"` // of a litre, that the player has seen
+		Key    string    `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.OrderFuel(r.Context(), me.Company.ID, id, in.Litres, in.Price, in.Key))
+	}
+}
+
+// setService needs no key: doing it twice changes nothing.
+func (s *server) setService(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		IsOn bool `json:"isOn"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) {
+		reply(w, r, struct{}{}, s.game.SetService(r.Context(), me.Company.ID, id, in.IsOn))
 	}
 }
 

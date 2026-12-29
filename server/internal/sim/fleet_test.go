@@ -126,6 +126,7 @@ type spot struct {
 	hours sim.DriverHours
 	pulls *trailer
 	tank  sim.Tank
+	served
 }
 
 // order is a trip as a player books it, and what will happen on it.
@@ -185,6 +186,7 @@ type firm struct {
 	log      log
 	study    func(a *asset, stopped journey) // of every breakdown and heavy load, when it is not yet known
 	radio    *radio                          // nil if nobody hears anything
+	yard     *ownYard                        // nil for somebody who never builds
 }
 
 // log counts what has happened to all trucks of a company.
@@ -270,8 +272,11 @@ var gameMonday = time.Date(2027, 1, 4, 0, 0, 0, 0, time.UTC)
 
 func (f *firm) add(home int, m sim.Model) *asset {
 	t := &trailer{Trailer: sim.TrailerOf(sim.Curtain)}
-	a := &asset{model: m, since: f.now, stands: spot{home, f.starts[home], f.now, sim.DriverHours{ExtensionsLeft: sim.EURules.WeeklyExtensions}, t, m.Type.FullTank(sim.StandardRates.FuelPerLitre)}}
+	a := &asset{model: m, since: f.now, stands: spot{home, f.starts[home], f.now, sim.DriverHours{ExtensionsLeft: sim.EURules.WeeklyExtensions}, t, m.Type.FullTank(sim.StandardRates.FuelPerLitre), served{}}}
 	f.trucks, f.trailers = append(f.trucks, a), append(f.trailers, t)
+	if f.yard != nil {
+		f.yard.home = home
+	}
 	return a
 }
 
@@ -322,14 +327,29 @@ func (f *firm) workOut(m sim.Model, from spot, o order, a answers) journey {
 		legs = slices.Clone(legs)
 		legs[0].Swap = sim.SwapTime
 	}
+	serve := f.yard.serves(from)
+	if serve > 0 {
+		legs = slices.Clone(legs)
+		legs[0].Service = serve
+	}
 	t := tour{Crew: sim.Crew{Model: m, Driver: sim.Usual, Trailer: pulls.Trailer}, tank: from.tank, from: f.cities[from.city].City,
 		hours: from.hours.AfterIdle(sim.EURules, gameMonday.Add(from.free), gameMonday.Add(departs)),
 		day:   int(min(departs, max(f.at, f.now)) / (24 * time.Hour)), // nobody knows the prices of later
-		legs:  legs, meters: meters, road: o.road, wish: o.wish, decided: o.decided, pays: o.pays(departs)}
+		legs:  legs, meters: meters, road: o.road, wish: o.wish, decided: o.decided, pays: o.pays(departs), atHome: f.yard.price(from.city)}
 	moved := f.moved
 	segments, after, costs, tank, fuel := f.drive(t)
 	arrives := departs + segments[len(segments)-1].End
-	j := journey{ends: spot{o.to, o.end, arrives, after, pulls, tank}, order: o, fuel: fuel, burned: costs.Fuel, tour: t, trip: segments, isMoved: f.moved > moved}
+	if serve > 0 && arrives > o.deadline {
+		// The plan leaves the service out if a load is late only because of it.
+		x := t
+		x.legs = slices.Clone(legs)
+		x.legs[0].Service = 0
+		if list, h, c, fuelled, y := f.drive(x); departs+list[len(list)-1].End <= o.deadline {
+			t, serve, segments, after, costs, tank, fuel = x, 0, list, h, c, fuelled, y
+			arrives = departs + segments[len(segments)-1].End
+		}
+	}
+	j := journey{ends: spot{o.to, o.end, arrives, after, pulls, tank, from.served.after(serve > 0, c.Meters)}, order: o, fuel: fuel, burned: costs.Fuel, tour: t, trip: segments, isMoved: f.moved > moved}
 	c.Income = sim.Payment(o.Reward, arrives-o.deadline)
 	c.Costs = costs.Total() + onTheRoad(segments, a, o.Tonnes)
 	if f.rules != nil && o.Reward > 0 {
@@ -378,6 +398,7 @@ func (f *firm) depart(a *asset) {
 		known.fate = j.fate.atDeparture()
 		now := f.workOut(a.model, a.stands, known, noAnswer)
 		now.fate, now.decided = j.fate, &now.fuel
+		f.yard.sets(a.stands, now)
 		f.change(a, now)
 		j = &a.trips[0]
 	}
@@ -516,6 +537,7 @@ func (f *firm) until(t time.Duration) {
 		f.cash -= sim.DispatcherWage
 		f.wage += sim.DispatcherWageDays * 24 * time.Hour
 	}
+	f.yard.until(f, t)
 	f.lowest = min(f.lowest, f.cash)
 }
 
@@ -534,6 +556,9 @@ func (f *firm) inSight() (cities []int) {
 		for _, j := range a.trips {
 			add(j.ends.city)
 		}
+	}
+	for _, city := range f.yard.sees() {
+		add(city)
 	}
 	return cities
 }
@@ -635,7 +660,7 @@ func (f *firm) options(a *asset, from spot, cities []int) (list []option) {
 				n.add(city, open, f.now)
 			}
 		}
-		for i, o := range open {
+		for i, o := range slices.Concat(open, f.yard.offers(city, f.now)) {
 			takes, ok := f.trailerFor(a, from, o.trailer)
 			isHeavy := sim.TooHeavy(o.Tonnes) > 0
 			if !ok || isHeavy && (f.weight == neverHeavy || f.rules != nil) {
@@ -689,7 +714,11 @@ func (f *firm) best(a *asset) bool {
 	if best < 0 {
 		return false
 	}
-	f.book(a, f.work(a.model, from, f.take(list[best].from, list[best].index), list[best].takes))
+	o, isOwn := f.yard.take(list[best].from, list[best].index-len(f.open[list[best].from]))
+	if !isOwn {
+		o = f.take(list[best].from, list[best].index)
+	}
+	f.book(a, f.work(a.model, from, o, list[best].takes))
 	return true
 }
 
@@ -707,7 +736,7 @@ func (f *firm) book(a *asset, j journey) {
 		legs = append(legs, sim.Leg{Drive: between[[2]string{from.at, j.offer.at}].work.Drive})
 		slices.Reverse(legs)
 	}
-	j.fate = f.fate(legs, j.road)
+	j.fate = f.yard.spares(f.fate(legs, j.road), from, j)
 	a.trips = append(a.trips, j)
 	if f.plansFuel {
 		f.planFuel(a)

@@ -195,12 +195,13 @@ func (s *server) book(w http.ResponseWriter, r *http.Request, me account.Me) {
 		TrailerID int64  `json:"trailerId"`
 		Key       string `json:"key"`
 
-		Fuel *game.FuelChoice `json:"fuel"`
+		Fuel    *game.FuelChoice `json:"fuel"`
+		Service *bool            `json:"service"`
 	}
 	if !read(w, r, &in) || !validKey(w, in.Key) {
 		return
 	}
-	err := s.game.BookAsSeen(r.Context(), me.Company.ID, game.Order{TruckID: in.TruckID, FreightID: in.FreightID, Start: in.Start, TrailerID: in.TrailerID, Fuel: in.Fuel}, in.Key)
+	err := s.game.BookAsSeen(r.Context(), me.Company.ID, game.Order{TruckID: in.TruckID, FreightID: in.FreightID, Start: in.Start, TrailerID: in.TrailerID, Fuel: in.Fuel, Service: in.Service}, in.Key)
 	reply(w, r, struct{}{}, err)
 }
 
@@ -442,6 +443,9 @@ var statusOf = []struct {
 	{game.ErrNeverThere, http.StatusConflict},
 	{game.ErrYardAtHome, http.StatusConflict},
 	{game.ErrOtherPrice, http.StatusConflict},
+	{game.ErrNoStation, http.StatusConflict},
+	{game.ErrFuelComes, http.StatusConflict},
+	{game.ErrNoDesk, http.StatusConflict},
 	{routing.ErrNoRoute, http.StatusUnprocessableEntity},
 	{routing.ErrUnavailable, http.StatusServiceUnavailable},
 }
