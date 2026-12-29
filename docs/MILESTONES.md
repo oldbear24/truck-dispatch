@@ -85,6 +85,13 @@ for itself, and nobody who ignores it has lost anything. The exact rules are in 
 - [ ] The sign on the map, the message of the driver, the way around and "Ride along" use that point
 - [ ] Trouble in an old world stays where it is. Weight checks stay at rest areas, because the police needs room there
 
+**2.7 Side roads and bridges in "Ride along" (M2)**, the owner wants it together with the yard (29 December 2026): "side roads look like grey ground", they join in a strange way, and bridges
+sometimes overlap the road
+- [ ] A slip road joins with a lane of its own that gets narrower, with lines and a painted wedge, and leaves in the same way
+- [ ] Side roads look like roads: darker asphalt, white lines, edges with grass and posts, signs and some traffic. They follow the hills, and cross on a real bridge or below one
+- [ ] Bridges never overlap the road (the owner saw it on 29 December 2026): a bridge above has enough room below it and beside it, also where two cross close to each other or at a small angle
+- [ ] No two roads lie on each other or flicker, and nothing grows through a road
+
 ## Step 3: Wear, repair and old trucks
 
 **Goal:** a truck is something that one cares for, and the workshop gets a real job. **Done when:** looking after trucks earns clearly more than
@@ -175,12 +182,8 @@ on top of each other, and roads beside each other touch. Side roads are only fla
 - [ ] A button "This looks wrong" in the ride saves the place and a picture, so that the admin finds it again
 - [ ] A list of about 20 bad places on real roads and of all models, with pictures before and after. The owner looks at them before the release
 
-*Side roads and junctions* (the main concern of the owner: "side roads look like grey ground")
-- [ ] A slip road joins with a lane of its own that gets narrower, with lines and a painted wedge, and leaves in the same way
+*Junctions* (side roads, slip roads and bridges come earlier, in step 2)
 - [ ] Junctions with a stop line and signs, roundabouts, crossings with traffic lights in towns
-- [ ] Side roads look like roads: darker asphalt, white lines, edges with grass and posts, signs and some traffic. They follow the hills, and cross on a real bridge or below one
-- [ ] Bridges never overlap the road (the owner saw it on 29 December 2026): a bridge above has enough room below it and beside it, also where two cross close to each other or at a small angle
-- [ ] No two roads lie on each other or flicker, and nothing grows through a road
 
 *The own road*
 - [ ] Each kind of road has a smallest radius that is drawn, and a motorway never turns like a street
