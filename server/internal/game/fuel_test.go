@@ -86,7 +86,12 @@ func TestPlanFillsUpWhereItIsCheap(t *testing.T) {
 		q.Fuel.Options[0].Full != (FuelBuy{}) || q.Costs.Fuel != 29_250 {
 		t.Errorf("fuel = %+v, want a full tank to be enough", q.Fuel)
 	}
-	w.tank(254) // one litre less than the trip and the reserve
+	for litres, want := range map[int]bool{255: false, 254: true} { // the trip and the reserve
+		w.tank(litres)
+		if q := w.quote(order); (q.Fuel.Stop != nil) != want || !q.Fuel.CanSkip {
+			t.Errorf("with %d litres, the plan fills up: %+v", litres, q.Fuel.Stop)
+		}
+	}
 	w.tank(150)
 	q := w.quote(order)
 	f := q.Fuel
@@ -121,8 +126,8 @@ func TestPlanFillsUpWhereItIsCheap(t *testing.T) {
 	must(t, w.Dispatch(t.Context(), w.ours, order, keyA))
 	k := w.truck()
 	stage := stageOf(k.Trip.Segments, "refuel")
-	if stage == nil || time.Duration(stage.EndsAt-stage.StartsAt)*time.Millisecond != 15*time.Minute/4 || (f.Stop.At == "city") != (stage.Stop == nil) || stage.Stop != nil && stage.Stop.ID != f.Stop.At {
-		t.Errorf("stage = %+v, want to fill up at %s for 15 minutes", stage, f.Stop.At)
+	if stage == nil || time.Duration(stage.EndsAt-stage.StartsAt)*time.Millisecond != sim.Truck.Refuel/4 || (f.Stop.At == "city") != (stage.Stop == nil) || stage.Stop != nil && stage.Stop.ID != f.Stop.At {
+		t.Errorf("stage = %+v, want to fill up at %s for ten minutes", stage, f.Stop.At)
 	}
 	if !equalJSON(k.Trip.Fuel, f.FuelView) || !equalJSON(k.Trip.Segments, q.Segments) || k.Fuel.Litres != 150 || k.Fuel.Tank != 600 || k.Fuel.Price != 150 {
 		t.Errorf("trip = %+v, tank = %+v, quoted %+v", k.Trip.Fuel, k.Fuel, f)
@@ -484,27 +489,35 @@ func TestWhatHappensNearThePump(t *testing.T) {
 	}
 }
 
-// Filling up always takes 15 minutes. If the police stands right there, others would
-// see it otherwise.
-func TestCheckAtThePumpStaysASecret(t *testing.T) {
-	for name, tonnes := range map[string]float64{"a legal load": 20, "too heavy": 28} {
+// Filling up always takes the same time. If the police stands right there, or somewhere
+// before it, others would see it otherwise.
+func TestCheckNearThePumpStaysASecret(t *testing.T) {
+	for name, tc := range map[string]struct {
+		tonnes float64
+		before int // so many places before the pump
+	}{"right there": {20, 0}, "right there and too heavy": {28, 0}, "before it": {20, 1}, "before it and too heavy": {28, 1}} {
 		t.Run(name, func(t *testing.T) {
 			w, along := newPumps(t, 25*time.Minute)
-			at := slices.IndexFunc(along, func(s stops.Stop) bool { return s.Kind == "services" })
+			at := 2 // both are services, and there is no break before them
 			w.tank(300)
-			id := w.need(sim.Curtain, "prague", "hamburg", tonnes)
+			id := w.need(sim.Curtain, "prague", "hamburg", tc.tonnes)
 			must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: id, Fuel: &FuelChoice{along[at].ID, "full"}}, keyA))
-			w.putCheck(along[at].ID, 12*time.Hour)
+			w.putCheck(along[at-tc.before].ID, 12*time.Hour)
 			w.clock.advance(5 * time.Hour / 2)
 			w.events()
 			mine, theirs := w.truck().Trip.Segments, w.asRival().Trip.Segments
-			if !slices.Contains(kindsOf(mine), "check") || slices.Contains(kindsOf(mine), "unload_rest") != (tonnes > sim.MaxTonnes) {
+			if !slices.Contains(kindsOf(mine), "check") || slices.Contains(kindsOf(mine), "unload_rest") != (tc.tonnes > sim.MaxTonnes) {
 				t.Fatalf("stages = %v", kindsOf(mine))
 			}
 			wantNoGaps(t, theirs)
 			s := stageOf(theirs, "refuel")
-			if s == nil || time.Duration(s.EndsAt-s.StartsAt)*time.Millisecond != 15*time.Minute/4 || slices.Contains(kindsOf(theirs), "check") || slices.Contains(kindsOf(theirs), "unload_rest") {
+			if s == nil || time.Duration(s.EndsAt-s.StartsAt)*time.Millisecond != sim.Truck.Refuel/4 || slices.Contains(kindsOf(theirs), "check") || slices.Contains(kindsOf(theirs), "unload_rest") {
 				t.Errorf("others see %+v", theirs)
+			}
+			for _, s := range theirs { // nor does it drive slower
+				if s.Kind == "drive" && s.EndsAt-s.StartsAt != (s.DriveTo-s.DriveFrom)/4 {
+					t.Errorf("others see a drive from %d to %d in %d ms", s.DriveFrom, s.DriveTo, s.EndsAt-s.StartsAt)
+				}
 			}
 			if theirs[len(theirs)-1].EndsAt != mine[len(mine)-1].EndsAt {
 				t.Errorf("others see another arrival")
