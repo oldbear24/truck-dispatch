@@ -53,7 +53,7 @@ function Entry({ entry, names }: { entry: LogEntry; names: Names }) {
         {more.map((m) => <p key={m} className="hint">{m}</p>)}
         {entry.reason && <p className="hint">Reason: {entry.reason}</p>}
         {spoilers.length > 0 && (isOpen ? spoilers.map((s) => <p key={s} className="hint">{s}</p>)
-          : <button type="button" className="quiet hidden-part" onClick={() => setIsOpen(true)}><Icon name="warning" />Show the load. It can tell you something about a city.</button>)}
+          : <button type="button" className="quiet hidden-part" onClick={() => setIsOpen(true)}><Icon name="warning" />Show the rest. It tells you something that other players don't know.</button>)}
       </div>
     </li>
   );

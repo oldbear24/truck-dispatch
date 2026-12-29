@@ -17,8 +17,8 @@ export type PropName = (typeof propNames)[number];
 
 export interface Placed { prop: PropName; ahead: number; side: number; /** Degrees to the left. At 0 it looks along the road. */ turn: number }
 
-/** Something that moves: it drives off when the road is free, comes from behind and waits, comes to help, steps aside, or works. */
-export interface Mover extends Placed { way: 'queue' | 'behind' | 'help' | 'mechanic' | 'aside' | 'load' | 'sway' | 'trolley' | 'rope' | 'container' | 'pour' | 'spray' | 'taken' | 'left'; /** Counted from the front, or a number that makes it differ. */ order: number }
+/** Something that moves: it drives off when the road is free, comes from behind and waits, comes to help, takes over what is too much, steps aside, or works. */
+export interface Mover extends Placed { way: 'queue' | 'behind' | 'help' | 'mechanic' | 'aside' | 'load' | 'sway' | 'trolley' | 'rope' | 'container' | 'pour' | 'spray' | 'taken' | 'left' | 'takesOver' | 'carries'; /** Counted from the front, or a number that makes it differ. */ order: number }
 
 /** A lamp that flashes. */
 export interface Flash { ahead: number; side: number; up: number; colour: 'blue' | 'orange' | 'fire'; /** From 0 to 1, when it flashes. */ phase: number; /** The mover on which it is, by its number in the list. */ on?: number }
@@ -101,9 +101,8 @@ function weighStation({ isTooHeavy = false, tonnes = 39.4 }: RideStage): Layout 
       { prop: 'scale', ahead: -1.4, side: 9, turn: 0 }, { prop: 'scaleHouse', ahead: 3, side: 17.4, turn: 0 }, { prop: 'policeVan', ahead: -14, side: 15.4, turn: 0 }, { prop: 'police', ahead: 17, side: 13.6, turn: 28 },
       { prop: 'officer', ahead: 4.2, side: 6.4, turn: -90 }, { prop: 'officer', ahead: 9.4, side: 11.6, turn: 170 }, { prop: 'checkSign', ahead: -96, side: 7.2, turn: 0 }, { prop: 'lampPost', ahead: -20, side: 18.4, turn: 0 },
       { prop: 'cone', ahead: 12, side: 11.4, turn: 0 }, { prop: 'cone', ahead: -12, side: 11.2, turn: 0 }, { prop: 'cone', ahead: -12, side: 6.8, turn: 0 },
-      // Another truck takes what is too much.
-      ...(isTooHeavy ? [{ prop: 'lorryGreen', ahead: -34, side: 13.2, turn: 0 }, { prop: 'forklift', ahead: -20, side: 11.6, turn: 150 }, { prop: 'pallets', ahead: -16.5, side: 13.4, turn: 0 }] satisfies Placed[] : []),
     ],
+    movers: isTooHeavy ? [{ prop: 'lorryGreen', ahead: -32, side: 9, turn: 0, way: 'takesOver', order: 0 }, { prop: 'forklift', ahead: -4, side: 12.8, turn: 0, way: 'carries', order: 0 }] : [],
     flashes: [...blueLights(17, 13.6, 1.62, 28), ...blueLights(-13, 15.4, 2.5, 0)],
     display: { ahead: 11, side: 14.6, text: `${tonnes.toFixed(1)} t`, isBad: isTooHeavy },
   };
@@ -288,6 +287,19 @@ export function moverAt({ way, order, ahead, side, turn }: Mover, { since, left,
       const back = coming * coming * 170;
       const on = going > 0 ? 1.4 * going * going : 0;
       return { ahead: ahead - back + on, side: side - 3.4 * ease(back / 7.5) - 3.2 * ease((on - 6) / 24), turn, size: help > 11 || on > 300 || left !== null ? 0 : 1 };
+    }
+    case 'takesOver': {
+      // It follows the slip road and stops behind the truck. When the truck goes on, it is still there.
+      const coming = Math.max(0, Math.min(1, help / 11));
+      const at = ahead - coming * coming * 170;
+      const way = parkedAt(side);
+      return { ahead: at, side: asideAt(way, at), turn: (-Math.atan(asideAt(way, at + 0.5) - asideAt(way, at - 0.5)) * 180) / Math.PI, size: help > 11 ? 0 : 1 };
+    }
+    case 'carries': {
+      // From one truck to the other and back, and it turns round at both ends.
+      const t = (Math.max(0, -help) / 22) % 1;
+      const [there, back] = [ease(t / 0.4), ease((t - 0.5) / 0.4)];
+      return { ahead: ahead - 22 * (there - back), side, turn: turn + 180 * (1 - ease((t - 0.4) / 0.1) + ease((t - 0.9) / 0.1)), size: ease((-help - 2) / 0.8) * ease((rest - 4) / 0.8) };
     }
     case 'mechanic': return { ahead, side, turn: turn + 8 * Math.sin(now * 1.3), size: ease((-help - 1) / 0.8) * ease((rest - 9.5) / 0.8) };
     case 'aside': {

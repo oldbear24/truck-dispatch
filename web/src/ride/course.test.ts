@@ -4,7 +4,7 @@ import { Course, type Ground, type Plan } from './course';
 import { move } from './motion';
 import { createPath } from './path';
 import { drivenAt, planOf, type RideStage, stageOf } from './stages';
-import { around, layoutOf, moverAt, propNames, sideAt } from './stand';
+import { type Mover, around, layoutOf, moverAt, propNames, sideAt } from './stand';
 
 const minute = 60_000;
 /** 40 km to the east at 85 km/h. */
@@ -189,6 +189,7 @@ describe('a truck with a trailer', () => {
     expect(stages.map((s) => s.kind)).toEqual(['driving', 'check', 'driving']);
     // 28 tonnes of cargo, and the truck with its trailer. The limit is 40.
     expect(stages[1]).toMatchObject({ startsAt: 1000, endsAt: 9000, tonnes: 43, isTooHeavy: true });
+    expect(planOf({ legs: [leg], segments: segments.map((s, i) => (i === 2 ? { ...s, endsAt: 2_000_000 } : s)), trailer, tonnes: 28 }, road, 0, 12)!.stages[1]!.helpAt).toBe(2_000_000 - 75_000);
     const light = planOf({ legs: [leg], segments: [segments[0]!, segments[1]!, segment('drive', 2000, 3000, half, drive)], tonnes: 20 }, road, 0)!;
     expect(light.stages[1]).toMatchObject({ tonnes: 35, isTooHeavy: false });
   });
@@ -278,6 +279,17 @@ describe('what stands at the road', () => {
     for (let h = 11; h > 0; h -= 0.05) if (Math.abs(at(h).ahead + 1) < 9.5) expect(help.side - at(h).side).toBeGreaterThan(2.9);
     expect(at(6).ahead).toBeLessThan(at(1).ahead);
     expect(at(-1)).toMatchObject({ ahead: help.ahead, side: help.side, size: 1 });
+  });
+
+  it('sends the other truck to a scale over the slip road, and the forklift only after it', () => {
+    const [lorry, forklift] = layoutOf({ ...stage('check'), isTooHeavy: true, helpAt: 0 }, open.road, null, 1).movers as [Mover, Mover];
+    const at = (mover: Mover, help: number) => moverAt(mover, { since: 9, left: null, help, rest: 99, gone: 0 }, 0, 0);
+    expect([at(lorry, 20).size, at(forklift, 1).size]).toEqual([0, 0]);
+    expect(at(lorry, 10).side).toBe(0);
+    expect(at(lorry, -1)).toMatchObject({ ahead: -32, size: 1 });
+    expect(at(lorry, -1).side).toBeCloseTo(9, 0);
+    for (let t = 3; t < 60; t += 0.25) expect(at(forklift, -t).ahead).toBeGreaterThan(-27);
+    expect(at(forklift, -5).size).toBe(1);
   });
 });
 

@@ -7,7 +7,7 @@ import { type PushState, type Settings, getPush, isBlocked, refresh, saveSetting
 const reasons = {
   waiting: 'A vehicle has arrived and has no next load',
   moving: 'A vehicle has arrived and goes on by itself',
-  trouble: 'A delivery was late or lost money',
+  trouble: 'A driver needs an answer, or a delivery was late or lost money',
   news: 'There is news from the people who run the game',
 } as const;
 

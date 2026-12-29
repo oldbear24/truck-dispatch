@@ -167,7 +167,7 @@ summary:hover { color: var(--headlight); }
 .truck-head + .action { margin-top: 1rem; }
 .running .sign { margin-top: 1.125rem; }
 .running .progress { margin-top: 0.875rem; }
-.running .is-bad { margin-top: 0.625rem; }
+.running p.is-bad { margin-top: 0.625rem; }
 /* What comes after the running trip. The dashed line is the road that is not driven yet. */
 .next { margin-top: 1.25rem; padding: 0.125rem 0 0.125rem 1rem; border-left: 3px dashed var(--worn); }
 .next .plain { margin-top: 0.75rem; }
