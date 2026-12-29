@@ -62,7 +62,7 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
   const size = squareSize(path.frame);
   const [x0, z0] = [column * size, row * size];
   const box: Box = [x0, z0, x0 + size, z0 + size];
-  const [base, mesh, detail] = [new MeshBuilder(), new MeshBuilder(), new MeshBuilder()];
+  const [base, mesh, detail, streets, lines] = [new MeshBuilder(), new MeshBuilder(), new MeshBuilder(), new MeshBuilder(), new MeshBuilder()];
   surface.lay(base, box, [x0, z0], 'earth');
   const things = new ThingsBuilder();
   const samples = near.within(box, 150);
@@ -88,9 +88,9 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
   }
 
   /** Paints a shape without dents on the land. */
-  const paint = (ring: Points, tone: Tone, isSmall = false) => {
+  const paint = (ring: Points, tone: Tone, to: MeshBuilder = streets) => {
     const points = clip(ring, box);
-    if (points.length >= 6) surface.drape(isSmall ? detail : mesh, points, fan(points), [x0, z0], tone);
+    if (points.length >= 6) surface.drape(to, points, fan(points), [x0, z0], tone);
   };
 
   for (const line of land.lines) {
@@ -101,7 +101,7 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
       const [dx, dz] = [(bx - ax) / long, (bz - az) / long];
       // A little longer than it is, so that bends have no gaps.
       const [ex, ez, sx, sz] = [dx * width * 0.2, dz * width * 0.2, (-dz * width) / 2, (dx * width) / 2];
-      paint([ax - ex - sx, az - ez - sz, ax - ex + sx, az - ez + sz, bx + ex + sx, bz + ez + sz, bx + ex - sx, bz + ez - sz], 'water', line.kind === 'stream');
+      paint([ax - ex - sx, az - ez - sz, ax - ex + sx, az - ez + sz, bx + ex + sx, bz + ez + sz, bx + ex - sx, bz + ez - sz], 'water', line.kind === 'stream' ? detail : mesh);
     });
   }
 
@@ -111,26 +111,22 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
   const isRaised = new Map<Strand, Set<number>>();
   for (const { way, at } of around.raised) isRaised.set(way, (isRaised.get(way) ?? new Set()).add(at));
   const ways = (around.net?.ways ?? []).filter((w) => w.x.some((_, i) => i > 0 && touches(boxOfPart(w, i), wide)));
-  for (const kind of order) {
-    const same = ways.filter((w) => w.kind === kind);
-    const isSmall = !isPaved(kind);
-    const each = (see: (way: Strand, i: number) => void) => {
-      for (const way of same) for (let i = 1; i < way.x.length; i++) if (touches(boxOfPart(way, i), wide) && !isRaised.get(way)?.has(i - 1)) see(way, i - 1);
-    };
-    each((way, i) => {
-      const half = way.width / 2;
-      roads.push([way.x[i]!, way.z[i]!, way.x[i + 1]!, way.z[i + 1]!]);
-      if (!isSmall) paint(stripAt(way, i, -half - shoulder, half + shoulder), 'side', way.sample[i]! < 0);
-    });
-    each((way, i) => paint(stripAt(way, i, -way.width / 2, way.width / 2), toneOfWay(kind), isSmall));
-    // Nobody sees the lines from far away.
-    if (!isSmall) each((way, i) => {
-      if (way.sample[i]! < 0 || way.meets.has(i) || way.meets.has(i + 1)) return;
-      const { edges, dashed } = linesOf(kind, way.width);
-      for (const side of edges) paint(stripAt(way, i, side - 0.1, side + 0.1), 'line', true);
-      if (i % 2 === 0) for (const side of dashed) paint(stripAt(way, i, side - 0.09, side + 0.09, 0.1, 0.8), 'line', true);
-    });
-  }
+  const each = (kind: LineKind, see: (way: Strand, i: number) => void) => {
+    for (const way of ways) if (way.kind === kind) for (let i = 1; i < way.x.length; i++) if (touches(boxOfPart(way, i), wide) && !isRaised.get(way)?.has(i - 1)) see(way, i - 1);
+  };
+  for (const kind of order) each(kind, (way, i) => {
+    const half = way.width / 2;
+    roads.push([way.x[i]!, way.z[i]!, way.x[i + 1]!, way.z[i + 1]!]);
+    if (isPaved(kind)) paint(stripAt(way, i, -half - shoulder, half + shoulder), 'side', streets);
+  });
+  for (const kind of order) each(kind, (way, i) => paint(stripAt(way, i, -way.width / 2, way.width / 2), toneOfWay(kind), isPaved(kind) ? streets : detail));
+  // Nobody sees the lines from far away.
+  for (const kind of order) if (isPaved(kind)) each(kind, (way, i) => {
+    if (way.sample[i]! < 0) return;
+    const { edges, dashed } = linesOf(kind, way.width);
+    edges.forEach((side, k) => { if (!(way.bare[i]! & (1 << k))) paint(stripAt(way, i, side - 0.1, side + 0.1), 'line', lines); });
+    if (i % 2 === 0 && !(way.bare[i]! & 4)) for (const side of dashed) paint(stripAt(way, i, side - 0.09, side + 0.09, 0.1, 0.8), 'line', lines);
+  });
   /** Banks and bridges, with the room that they need. */
   const banks = around.raised.map(({ way, at, from, low, isDeck }) => [way.x[at]!, way.z[at]!, way.x[at + 1]!, way.z[at + 1]!, way.width / 2 + (isDeck ? 3 : 2 + 1.5 * Math.max(0, from - low))]);
 
@@ -188,7 +184,7 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
   addTown({
     box, towns: [...land.towns, ...around.towns], marks: around.marks, roads, groundAt, isFree, isOnRoad, spread,
     waters: areas.flatMap(({ area, rings }) => (area.ground === 'water' ? [rings[0]!] : [])),
-    paint,
+    paint: (ring, tone, isSmall = false) => paint(ring, tone, isSmall ? detail : mesh),
     add: (thing, x, z, turn, width, height, depth, shade) => {
       // On a slope, a building begins at its lowest corner.
       const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
@@ -198,7 +194,7 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
       things.add(thing, x - x0, low, z - z0, turn, width, height + high - low, depth, shade);
     },
   });
-  return { x: x0, z: z0, base: base.build(), mesh: mesh.build(), detail: detail.build(), things: things.build() };
+  return { x: x0, z: z0, base: base.build(), mesh: mesh.build(), detail: detail.build(), roads: streets.build(), lines: lines.build(), things: things.build() };
 }
 
 const boxOfPart = ({ x, z }: Strand, i: number): Box => [Math.min(x[i - 1]!, x[i]!), Math.min(z[i - 1]!, z[i]!), Math.max(x[i - 1]!, x[i]!), Math.max(z[i - 1]!, z[i]!)];

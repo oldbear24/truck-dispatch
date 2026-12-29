@@ -1,7 +1,7 @@
 import { createSquare, squareSize } from './land';
 import { chance, type Path } from './path';
 import { type Mesh, MeshBuilder, Near, type Piece } from './pieces';
-import { createNet, type Lifted, liftIn, type Net, type NetLine } from './net';
+import { createNet, type Raised, type Lifted, liftIn, type Net, type NetLine } from './net';
 import { naturalAt, placeOnMap, type Relief } from './relief';
 import { pieceLength, Road, type RoadPiece, unknown } from './road';
 import type { Stage } from './signs';
@@ -53,7 +53,7 @@ export class Maker {
     const land = this.lands.get(own) ?? nothing;
     const isSame = (a: Town, b: Town) => a.name === b.name && Math.hypot(a.x - b.x, a.z - b.z) < 50;
     const towns = this.keysIn(wide).filter((key) => key !== own).flatMap((key) => this.lands.get(key)?.towns ?? []).filter((town, i, all) => !land.towns.some((t) => isSame(t, town)) && all.findIndex((t) => isSame(t, town)) === i);
-    return createSquare(land, this.path, this.near, this.surface, column, row, { net, raised: parts.flatMap((p) => this.liftIn(own, p).parts), towns, marks: this.marks });
+    return createSquare(land, this.path, this.near, this.surface, column, row, { net, raised: parts.flatMap((p) => this.liftIn(own, p).parts.filter((part) => this.isDrawn(part, own))), towns, marks: this.marks });
   }
 
   /** The land in the distance, without anything on it: a coarse grid around a place. */
@@ -162,18 +162,23 @@ export class Maker {
         lifted = liftIn(net, this.road, (x, z) => this.surface.heightAt(x, z), from, from + pieceLength);
       } catch (e) {
         console.warn('Some bridges are left out.', e);
-        lifted = { parts: [], above: [] };
+        lifted = { parts: [], above: [], joined: { right: new Set(), far: new Set() } };
       }
       all.set(piece, lifted);
     }
     return lifted;
   }
 
+  /** Close to the edge of a tile, two nets know a road. The one of the tile that the truck is in there draws it, and the other one leaves it flat. */
+  private isDrawn({ way, at }: Raised, key: string): boolean {
+    return this.tileAt(Math.floor(way.sample[at]!)) === key;
+  }
+
   /** The same with the net of the tile that each sample is in. */
   private liftedAt(piece: number): Lifted {
     const keys = this.tilesOf(piece);
     const all = keys.map((key) => ({ key, lifted: this.liftIn(key, piece) }));
-    return { parts: all.flatMap(({ key, lifted }) => (keys.length === 1 ? lifted.parts : lifted.parts.filter((p) => this.tileAt(Math.floor(p.way.sample[p.at]!)) === key))), above: all.flatMap(({ lifted }) => lifted.above) };
+    return { parts: all.flatMap(({ key, lifted }) => (keys.length === 1 ? lifted.parts : lifted.parts.filter((p) => this.isDrawn(p, key)))), above: all.flatMap(({ lifted }) => lifted.above), joined: { right: new Set(all.flatMap(({ lifted }) => [...lifted.joined.right])), far: new Set(all.flatMap(({ lifted }) => [...lifted.joined.far])) } };
   }
 
   private keysIn(box: Box): string[] {

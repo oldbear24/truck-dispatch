@@ -242,7 +242,7 @@ export class Scenery {
       () => {
         this.base.fill(squares.map(({ piece: { x, z, base: mesh } }) => ({ x, z, mesh })), base, seen);
         this.bare.geometry = this.base.mesh.geometry;
-        this.land.fill(squares.flatMap(({ piece, isClose }) => [piece, ...(isClose ? [{ x: piece.x, z: piece.z, mesh: piece.detail }] : [])]), base, seen);
+        this.land.fill(squares.flatMap(({ piece: { x, z, mesh, detail, roads, lines }, isClose }) => (isClose ? [mesh, detail, roads, lines] : [mesh, roads]).map((mesh) => ({ x, z, mesh }))), base, seen);
         this.materials.countFrom(base);
       },
       ...this.crowds.map(({ things, isNear, crowd }) => () => {

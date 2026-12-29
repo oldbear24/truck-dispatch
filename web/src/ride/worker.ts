@@ -61,7 +61,7 @@ page.onmessage = async ({ data: order }) => {
       return page.postMessage({ did: 'far', key: order.key, piece }, buffersOf(piece.mesh));
     }
     const piece = await made.square(column, row);
-    page.postMessage({ did: 'square', key: order.key, piece }, [...buffersOf(piece.base), ...buffersOf(piece.mesh), ...buffersOf(piece.detail), ...listsOf(piece.things)]);
+    page.postMessage({ did: 'square', key: order.key, piece }, [...buffersOf(piece.base), ...buffersOf(piece.mesh), ...buffersOf(piece.detail), ...buffersOf(piece.roads), ...buffersOf(piece.lines), ...listsOf(piece.things)]);
   } catch (e) {
     console.warn('A piece of the land is missing.', e);
     page.postMessage({ did: 'failed', order });

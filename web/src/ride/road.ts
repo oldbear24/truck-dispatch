@@ -105,7 +105,7 @@ export class Road implements OwnRoad {
   private readonly land: Float64Array;
   private readonly level: Float64Array;
   /** The other roads beside a piece that are not on the land. Whoever knows them sets this. */
-  liftedAt: (piece: number) => Lifted = () => ({ parts: [], above: [] });
+  liftedAt: (piece: number) => Lifted = () => ({ parts: [], above: [], joined: { right: new Set(), far: new Set() } });
 
   /** `landsAt` gives the land around a box, which has to be loaded already. */
   constructor(private path: Path, private stages: readonly Stage[], private landsAt: (box: Box) => Land[], natural: (x: number, z: number) => number = () => 0) {
@@ -381,6 +381,8 @@ export class Road implements OwnRoad {
       return { ...this.profileAt(from + k), high, low: this.groundAt(from + k), isDeck: this.isBridge(from + k), isTunnel: this.isTunnel(from + k), at: (side, y = 0) => [x - x0 - dz * side, high + y, z - z0 + dx * side] };
     });
     const kind = this.kindAt((from + to) >> 1);
+    const lifted = this.liftedAt(piece);
+    const { joined } = lifted;
 
     const stripsOf = (a: Section, b: Section) => {
       const strip = (left: (s: Section) => number, right: (s: Section) => number, tone: Tone, y = 0) => mesh.quad(a.at(left(a), y), a.at(right(a), y), b.at(right(b), y), b.at(left(b), y), tone);
@@ -419,18 +421,20 @@ export class Road implements OwnRoad {
         // The banks. They reach the ground further out where the road is higher.
         const foot = (s: Section) => 1.4 + (s.high - s.low) * 1.5;
         const down = (s: Section, side: number, out: number): [number, number, number] => { const [x, , z] = s.at(side + out * foot(s)); return [x, s.low - 0.12, z]; };
-        mesh.quad(a.at(a.right), down(a, a.right, 1), down(b, b.right, 1), b.at(b.right), 'bank');
-        mesh.quad(down(a, a.far, -1), a.at(a.far), b.at(b.far), down(b, b.far, -1), 'bank');
+        // They begin a little lower, so that a road that joins is not under them.
+        mesh.quad(a.at(a.right, -0.06), down(a, a.right, 1), down(b, b.right, 1), b.at(b.right, -0.06), 'bank');
+        mesh.quad(down(a, a.far, -1), a.at(a.far, -0.06), b.at(b.far, -0.06), down(b, b.far, -1), 'bank');
       }
 
       const isMarked = kind !== 'street';
       if (isMarked) {
-        line(() => 1.86, isWide(kind) ? 0.26 : 0.14);
+        // Where another road joins, the line has gaps.
+        if (!joined.right.has(from + k) || (k >> 1) % 2) line(() => 1.86, isWide(kind) ? 0.26 : 0.14);
         line((s) => s.left + 0.45, 0.16);
       }
       if (hasTwoHalves(a, b)) {
         line((s) => s.middle - 0.45);
-        line((s) => s.far + (kind === 'motorway' ? 2.9 : 0.6), 0.24);
+        if (!joined.far.has(from + k) || (k >> 1) % 2) line((s) => s.far + (kind === 'motorway' ? 2.9 : 0.6), 0.24);
       }
       if (a.left - a.middle > 2 && b.left - b.middle > 2) {
         const at = (s: Section, y: number) => s.at((s.left + s.middle) / 2, y);
@@ -459,12 +463,13 @@ export class Road implements OwnRoad {
       const isTown = !isWide(kind) && this.at(i).isTown;
       if (isTown && !isDeck && !b.isTunnel) {
         for (const [near, away] of [[(s: Section) => s.right, 3.2], [(s: Section) => s.far, -3.2]] as const) {
+          if (joined[away > 0 ? 'right' : 'far'].has(i)) continue;
           strip((s) => Math.min(near(s), near(s) + away), (s) => Math.max(near(s), near(s) + away), 'paved', 0.13);
           mesh.quad(a.at(near(a)), b.at(near(b)), b.at(near(b), 0.13), a.at(near(a), 0.13), 'concrete');
         }
       }
       if (a.isTunnel !== b.isTunnel) addMouth(mesh, a.isTunnel ? a : b, a.isTunnel ? sections.slice(Math.max(0, k - 1 - mouth), k) : sections.slice(k, k + mouth + 1));
-      if (!isDeck && !b.isTunnel && !isTown && i % 6 === 0 && kind !== 'street') {
+      if (!isDeck && !b.isTunnel && !isTown && i % 6 === 0 && kind !== 'street' && !joined.right.has(i)) {
         const { dx, dz } = spotAt(path, i);
         const [x, y, z] = b.at(b.right + 0.7);
         things.add('post', x, y - 0.2, z, Math.atan2(-dz, dx), 1, 1, 1, 0);
@@ -477,7 +482,6 @@ export class Road implements OwnRoad {
       }
     }
 
-    const lifted = this.liftedAt(piece);
     addRaised(mesh, lifted.parts.filter((p) => !this.isInWay(p)), this, x0, z0);
 
     const country = this.countryOf(piece);

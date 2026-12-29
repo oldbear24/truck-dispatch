@@ -23,7 +23,7 @@ export type Thing =
 export const each = 8;
 export type Things = Partial<Record<Thing, Float32Array>>;
 
-export interface Piece { x: number; z: number; /** The bare land, what is painted on it, and small things that one sees only from near by. */ base: Mesh; mesh: Mesh; detail: Mesh; things: Things }
+export interface Piece { x: number; z: number; /** The bare land, and what is painted on it, one over the other: fields and rivers, small ones that one sees only from near by, roads, and the lines on them, also only from near by. */ base: Mesh; mesh: Mesh; detail: Mesh; roads: Mesh; lines: Mesh; things: Things }
 
 export class MeshBuilder {
   private position: number[] = [];

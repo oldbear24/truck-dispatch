@@ -2,10 +2,9 @@
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { squareSize } from './land';
-import { Maker } from './maker';
 import { createPath, step } from './path';
 import { MeshBuilder, tones } from './pieces';
-import { hasRealRoads, landOf, realRoutes } from './real';
+import { hasRealRoads, makerFor, realRoutes } from './real';
 import { pieceLength } from './road';
 import { addRaised } from './strips';
 
@@ -51,7 +50,7 @@ describe.runIf(hasRealRoads && process.env.RIDE_MEASURE)('along real roads', () 
       if (only && !route.name.includes(only)) continue;
       const path = createPath(route.points);
       const { frame, count, x, z } = path;
-      const maker = new Maker(path, [], [], landOf(path));
+      const maker = await makerFor(path);
       const { road, near } = maker;
       const placeOf = (i) => { const m = 2 ** 12; const [tx, ty] = [frame.left + x[i] / frame.size, frame.top + z[i] / frame.size]; return `${((Math.atan(Math.sinh(Math.PI * (1 - (2 * ty) / m))) * 180) / Math.PI).toFixed(5)},${((tx / m) * 360 - 180).toFixed(5)}`; };
       const note = (text, i) => { if (places.length < 400) places.push(`${text} | ${route.name} ${i} | ${placeOf(i)}`); };
@@ -117,8 +116,8 @@ describe.runIf(hasRealRoads && process.env.RIDE_MEASURE)('along real roads', () 
           const start = performance.now();
           const made = await maker.square(a, c);
           all.ms.land += performance.now() - start;
-          all.triangles.land += (made.mesh.index.length + made.detail.index.length + made.base.index.length) / 3;
-          for (const m of [made.mesh, made.detail, made.base]) for (let t = 0; t < m.index.length; t += 3) { const name = tones[m.tone[m.index[t]]]; tally[name] = (tally[name] ?? 0) + 1; }
+          all.triangles.land += [made.mesh, made.detail, made.roads, made.lines, made.base].reduce((sum, m) => sum + m.index.length, 0) / 3;
+          for (const m of [made.mesh, made.detail, made.roads, made.lines, made.base]) for (let t = 0; t < m.index.length; t += 3) { const name = tones[m.tone[m.index[t]]]; tally[name] = (tally[name] ?? 0) + 1; }
           all.squares++;
         }
         for (let p = Math.floor(middle / pieceLength); p < Math.floor(middle / pieceLength) + 16; p++) {

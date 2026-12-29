@@ -78,10 +78,10 @@ export function addRaised(mesh: MeshBuilder, parts: readonly Raised[], own: OwnR
       mesh.quad(mix(0, left, a), mix(0, right, a), b === 1 ? mix(1, right, 1) : mix(0, right, b), b === 1 ? mix(1, left, 1) : mix(0, left, b), tone);
     };
     strip(-half, half, toneOfWay(kind));
-    if (isPaved(kind) && !way.meets.has(at) && !way.meets.has(at + 1)) {
+    if (isPaved(kind)) {
       const { edges, dashed } = linesOf(kind, width);
-      for (const side of edges) strip(side - 0.09, side + 0.09, 'line', 0.03);
-      if (at % 2 === 0) for (const side of dashed) strip(side - 0.08, side + 0.08, 'line', 0.03, 0.1, 0.8);
+      edges.forEach((side, k) => { if (!(way.bare[at]! & (1 << k))) strip(side - 0.09, side + 0.09, 'line', 0.03); });
+      if (at % 2 === 0 && !(way.bare[at]! & 4)) for (const side of dashed) strip(side - 0.08, side + 0.08, 'line', 0.03, 0.1, 0.8);
     }
     if (isDeck) {
       const thick = 0.9;
