@@ -139,6 +139,7 @@ function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCan
       <Showcase vehicle={vehicle} />
       <Link to={{ panel: 'trucks', truck: truck.id, isLook: true }} className="plain" data-choice={`look-${truck.id}`}>Decorate and rename</Link>
       {isUnpaid && <p className="hint">Your last ideas are still in the workshop.</p>}
+      {truck.shinesUntil != null && truck.shinesUntil > now && <p className="hint">Fresh from your truck wash. It shines until {clock(truck.shinesUntil)}.</p>}
     </section>
   );
   const driver = <DriverPart truck={truck} fleet={fleet} crew={crew} speed={speed} now={now} onDriver={onDriver} />;

@@ -56,9 +56,16 @@ it('says in words what is on a plot', () => {
 });
 
 it('lists every plot as a link, also without the picture', () => {
-  const html = renderToStaticMarkup(<YardCard now={450} count={1} yard={yard(1, { plots: [built(1, 'office'), { plot: 2, kind: 'wash', level: 0, site }, free(3)] })} />);
+  const html = renderToStaticMarkup(<YardCard now={450} count={1} balance={0} yard={yard(1, { plots: [built(1, 'office'), { plot: 2, kind: 'wash', level: 0, site }, free(3)] })} />);
   expect(html.match(/href="\/\?plot=\d"/g)).toEqual(['href="/?plot=1"', 'href="/?plot=2"', 'href="/?plot=3"']);
   expect(html).toContain('scaleX(0.5000)');
+});
+
+it('talks about building only when there is money for it, and nothing stands there yet', () => {
+  const text = (balance: number, more?: Partial<Yard>) => renderToStaticMarkup(<YardCard now={0} count={1} balance={balance} yard={yard(1, more)} />);
+  expect(text(1_499_999)).not.toContain('first building');
+  expect(text(1_500_000)).toContain('first building');
+  expect(text(9_000_000, { plots: [built(1, 'wash'), free(2), free(3)] })).not.toContain('first building');
 });
 
 describe('news', () => {

@@ -256,7 +256,7 @@ function Cards({ me, serverNews, unreadLetters, mail, absence, fleet, market, ba
           })}
         </ul>
       </section>
-      {yard && !step && <YardCard yard={yard} count={yardCount} now={now} />}
+      {yard && !step && <YardCard yard={yard} count={yardCount} balance={balance} now={now} />}
       {!step && <GoalsCard trigger={balance} />}
       <section className="card">
         <h2>Lately</h2>

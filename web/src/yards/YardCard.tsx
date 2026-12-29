@@ -8,8 +8,11 @@ import type { YardNews } from './useYardNews';
 import { newsText, plotLine } from './words';
 import './yards.css';
 
+/** Before the company has this much, nobody talks about building. In cents. */
+const firstBuilding = 1_500_000;
+
 /** All plots of a yard as a list. It does the same as a tap on the picture, for keyboards, screen readers and devices without 3D. */
-export function YardCard({ yard, count, now }: { yard: Yard; /** How many yards the company has. */ count: number; now: number }) {
+export function YardCard({ yard, count, balance, now }: { yard: Yard; /** How many yards the company has. */ count: number; balance: number | null; now: number }) {
   const cityName = useCityName();
   const { isHome, id, plots, growsSince, growsUntil } = yard;
   const at = { panel: 'home', ...(!isHome && { yard: id }) } as const;
@@ -18,6 +21,7 @@ export function YardCard({ yard, count, now }: { yard: Yard; /** How many yards 
     <section className="card yard-card">
       <h2>{count > 1 ? `Your yard in ${cityName(yard.city)}` : 'Your yard'}</h2>
       {yard.isAsleep && <Asleep />}
+      {isHome && plots.every((p) => !p.kind) && (balance ?? 0) >= firstBuilding && <p className="hint">You have enough money for a first building. Choose a free place here or in the picture. You see everything before you pay.</p>}
       <ol>
         {plots.map((p) => {
           const { title, state } = plotLine(p);

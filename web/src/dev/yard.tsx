@@ -1,11 +1,12 @@
 // Only for development: the yard alone, with example data from the address. Open it with `npm run dev` at
-// /src/dev/yard.html?size=medium&fill=full&hour=14&season=winter&snow=0.8&trucks=9&plot=1
+// /src/dev/yard.html?size=medium&fill=full&hour=14&season=winter&snow=0.8&trucks=9&plot=1&look=wall:wall-hedge,large-1:fountain&growth=2
 import '@fontsource-variable/sofia-sans';
 import '@fontsource-variable/sofia-sans-semi-condensed';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { VehicleId } from '../garage/catalogue/vehicles';
 import '../styles.css';
+import type { DecorSlot, YardLook } from '../yard/decor/catalogue';
 import type { Season } from '../yard/outside';
 import { plans, type YardSize } from '../yard/plan';
 import { type BuildingKind, type BuildingLevel, buildingKinds, type PlotView, type SiteStep } from '../yard/plots';
@@ -33,6 +34,7 @@ function plotsOf(fill: string): PlotView[] {
   });
 }
 
+const lookFrom = (text: string): YardLook => Object.fromEntries(text.split(',').filter(Boolean).map((pair) => pair.split(':')));
 const models: VehicleId[] = ['bozena', 'regional', 'longhaul', 'heavy'];
 const trucks = [
   ...Array.from({ length: number('trucks', 2) }, (_, i) => ({ id: i + 1, number: i + 1, isHome: true, vehicle: { model: models[i % 4]!, ...(i % 3 === 1 && { paint: { main: '#2f6db4' } }) } })),
@@ -44,10 +46,15 @@ function Example() {
   const [plot, setPlot] = useState(query.has('plot') ? number('plot') : null);
   const [plots, setPlots] = useState(() => plotsOf(query.get('fill') ?? 'new'));
   const [now, setNow] = useState(0);
-  Object.assign(window, { setNow, setPlot, setFill: (fill: string) => setPlots(plotsOf(fill)) });
+  const [look, setLook] = useState(() => lookFrom(query.get('look') ?? ''));
+  const [slot, setSlot] = useState<DecorSlot | null>((query.get('slot') as DecorSlot | null) || null);
+  const [party, setParty] = useState<number | null>(null);
+  Object.assign(window, { setLook: (text: string) => setLook(lookFrom(text)), setSlot, setParty, setNow, setPlot, setFill: (fill: string) => setPlots(plotsOf(fill)) });
   return (
     <div style={{ position: 'fixed', inset: 0 }}>
       <YardView gameTime={number('hour', 14) * 3_600_000 + now} trucks={trucks} trailers={trailers} yard={size} plots={plots} openPlot={plot} onSelectPlot={(i) => setPlot(i === plot ? null : i)}
+        look={look} party={party} growth={query.has('growth') ? (number('growth') as SiteStep) : null} company={{ name: query.get('name') ?? 'Novák Trans', colours: ['#5fa23f', '#f3e6c3'] }}
+        {...(query.has('slot') && { onSelectSlot: setSlot, openSlot: slot })}
         onSelectTruck={() => {}} onSelectTrailer={() => {}} isChristmas={query.has('christmas')}
         outside={{ season: (query.get('season') ?? 'summer') as Season, snow: number('snow'), snowfall: number('snowfall'), rain: number('rain'), fog: number('fog') }} />
     </div>
