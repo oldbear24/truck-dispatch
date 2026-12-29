@@ -72,7 +72,7 @@ update, because the database is only changed forwards.
 | `VERSION` | `stable` | `stable` is the newest tested version. A number like `0.4.0` stays on that release. |
 | `GAME_SPEED` | `4` | Game hours per real hour. Fixed when the world is first created. |
 | `ADMIN` | empty | Your own username in the game, for the admin panel. Sign up first. Several names are separated by commas. |
-| `MAP_REGION` | `central-europe-4` | Map images to use, see below. Add it by hand if you need it. |
+| `MAP_REGION` | `central-europe-5` | Map images to use, see below. Add it by hand if you need it. |
 
 ## Admin panel
 
@@ -137,7 +137,7 @@ by hand. With Docker Compose, update with `docker compose pull && docker compose
 
 Preparing map data needs far more memory than running the game, so it happens once on GitHub. The workflow
 "Map data" builds, checks and publishes `ghcr.io/oldbear24/truck-dispatch-mapdata` with the tags
-`central-europe-4-map` and `central-europe-4-routes`. Run it by hand to update the roads. For another region, run
+`central-europe-5-map` and `central-europe-5-routes`. Run it by hand to update the roads. For another region, run
 `tools/mapdata/build-images.sh` with your own `REGION`, `EXTRACTS` and `BBOX`.
 
 ## Heights
