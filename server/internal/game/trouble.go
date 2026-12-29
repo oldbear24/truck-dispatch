@@ -731,16 +731,20 @@ func (g *Game) StartTrouble(ctx context.Context, kind, city string, hours, minut
 		}
 		s, _ := atStop(ids[i])
 		if kind != WeightCheck {
-			// It stands on one of these roads, beside this stop or somewhere behind it.
+			// It stands on one of these roads, beside this stop or somewhere behind it. If only
+			// vans come by here, it is beside the stop, because a spot has the times of trucks.
 			var road int64
 			var list []roadStop
-			if err := tx.QueryRow(ctx, `SELECT id, stops FROM route_cache WHERE (from_city = $1 OR to_city = $1) AND from_place IS NOT NULL AND NOT is_replaced AND stop_ids @> ARRAY[$2::text] ORDER BY random() LIMIT 1`,
-				city, ids[i]).Scan(&road, &list); err != nil {
+			err := tx.QueryRow(ctx, `SELECT id, stops FROM route_cache WHERE (from_city = $1 OR to_city = $1) AND vehicle_class = $3 AND from_place IS NOT NULL AND NOT is_replaced AND stop_ids @> ARRAY[$2::text] ORDER BY random() LIMIT 1`,
+				city, ids[i], routing.Artic40).Scan(&road, &list)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
 			list = known(list)
-			if s, err = g.spotOn(ctx, tx, road, list, slices.IndexFunc(list, func(x roadStop) bool { return x.ID == ids[i] })); err != nil {
-				return err
+			if at := slices.IndexFunc(list, func(x roadStop) bool { return x.ID == ids[i] }); at >= 0 {
+				if s, err = g.spotOn(ctx, tx, road, list, at); err != nil {
+					return err
+				}
 			}
 		}
 		id, err := g.beginAt(ctx, tx, kind, s, lasts, delay, true)

@@ -247,4 +247,16 @@ func TestAdminStartsTroubleAnywhere(t *testing.T) {
 	if seen[true] == 0 || seen[false] == 0 {
 		t.Errorf("between two stops: %v", seen)
 	}
+
+	// The time on a road for vans is another one, so it stands right beside the stop there.
+	w.exec(`UPDATE route_cache SET is_replaced = true WHERE vehicle_class = 'van35' AND from_city <> to_city`)
+	w.exec(`UPDATE route_cache SET vehicle_class = 'van35' WHERE vehicle_class = 'artic40' AND from_city <> to_city AND from_place IS NOT NULL AND NOT is_replaced`)
+	for range 12 {
+		must(t, w.StartTrouble(t.Context(), "jam", "prague", 5, 40, quietly))
+		x := w.Trouble()[0]
+		if x.stop != near.ID || x.next != "" || x.Near != near.Near {
+			t.Fatalf("on a road for vans: %+v", x)
+		}
+		must(t, w.EndTrouble(t.Context(), x.ID, quietly))
+	}
 }
