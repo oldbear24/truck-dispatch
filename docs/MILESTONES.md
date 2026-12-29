@@ -66,6 +66,7 @@ for itself, and nobody who ignores it has lost anything. The exact rules are in 
 - [ ] Calls of strangers near the yard, for the evening
 - [ ] Help for other companies for a fee
 - [ ] On the map, in messages and in "Ride along"
+- [ ] A real model for the service truck, inside and outside of the yard. The one in "Ride along" today is only a simple stand-in, and the owner finds it really bad
 
 **2.4 Looks (M4)**
 - [ ] Decoration: fence, gate, sign, flags, lamps, trees, benches, a bigger kennel
@@ -174,10 +175,10 @@ on top of each other, and roads beside each other touch. Side roads are only fla
 - [ ] A button "This looks wrong" in the ride saves the place and a picture, so that the admin finds it again
 - [ ] A list of about 20 bad places on real roads and of all models, with pictures before and after. The owner looks at them before the release
 
-*Side roads and junctions*
+*Side roads and junctions* (the main concern of the owner: "side roads look like grey ground")
 - [ ] A slip road joins with a lane of its own that gets narrower, with lines and a painted wedge, and leaves in the same way
 - [ ] Junctions with a stop line and signs, roundabouts, crossings with traffic lights in towns
-- [ ] Side roads have lines, edges and traffic, follow the hills, and cross on a real bridge or below one
+- [ ] Side roads look like roads: darker asphalt, white lines, edges with grass and posts, signs and some traffic. They follow the hills, and cross on a real bridge or below one
 - [ ] No two roads lie on each other or flicker, and nothing grows through a road
 
 *The own road*
