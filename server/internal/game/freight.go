@@ -148,6 +148,9 @@ type Transaction struct {
 	Vehicle *string        `json:"vehicle"` // name of the one that was bought, leased or decorated, otherwise null
 
 	Trailer *sim.TrailerKind `json:"trailer"` // that was bought, leased or sold, otherwise null
+
+	Yard *string `json:"yard"` // city of the yard that it is about, otherwise null
+	What *string `json:"what"` // in that yard, such as "Workshop, level 2"
 }
 
 type Finance struct {
@@ -164,7 +167,7 @@ func (g *Game) Finance(ctx context.Context, companyID int64) (Finance, error) {
 			SELECT t.id, t.at, t.kind, p.from_city, p.to_city, c.amount,
 				(sum(c.amount) OVER (ORDER BY t.id))::bigint,
 				(SELECT json_object_agg(e.account, -e.amount) FROM ledger_entry e WHERE e.transaction_id = t.id AND e.account <> 'cash'), k.name, t.reason,
-				(SELECT r.kind FROM trailer r WHERE r.id = t.trailer_id)
+				(SELECT r.kind FROM trailer r WHERE r.id = t.trailer_id), (SELECT y.city_id FROM yard y WHERE y.id = t.yard_id), t.what
 			FROM money_transaction t
 			JOIN ledger_entry c ON c.transaction_id = t.id AND c.account = 'cash'
 			LEFT JOIN trip p ON p.id = t.trip_id
@@ -177,7 +180,7 @@ func (g *Game) Finance(ctx context.Context, companyID int64) (Finance, error) {
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (t Transaction, err error) {
 		var at time.Time
 		var amount, after int64
-		err = row.Scan(&t.ID, &at, &t.Kind, &t.From, &t.To, &amount, &after, &t.Parts, &t.Vehicle, &t.Reason, &t.Trailer)
+		err = row.Scan(&t.ID, &at, &t.Kind, &t.From, &t.To, &amount, &after, &t.Parts, &t.Vehicle, &t.Reason, &t.Trailer, &t.Yard, &t.What)
 		t.At, t.Amount, t.Balance = at.UnixMilli(), sim.Money(amount), sim.Money(after)
 		return t, err
 	})

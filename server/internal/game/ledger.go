@@ -30,13 +30,17 @@ func bookVehicle(ctx context.Context, tx pgx.Tx, companyID int64, at time.Time, 
 	return bookAll(ctx, tx, companyID, at, kind, about{truck: truckID}, reason, entries...)
 }
 
-// about says what money is about. Only one of them is set, or none.
-type about struct{ trip, truck, trailer *int64 }
+// about says what money is about. Only one of the ids is set, or none.
+type about struct {
+	trip, truck, trailer, yard *int64
+
+	what string // in a yard, empty for everything else
+}
 
 func bookAll(ctx context.Context, tx pgx.Tx, companyID int64, at time.Time, kind string, a about, reason *string, entries ...entry) error {
 	var id int64
-	if err := tx.QueryRow(ctx, `INSERT INTO money_transaction (company_id, at, kind, trip_id, truck_id, trailer_id, reason) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-		companyID, at, kind, a.trip, a.truck, a.trailer, reason).Scan(&id); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO money_transaction (company_id, at, kind, trip_id, truck_id, trailer_id, reason, yard_id, what) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, nullif($9, '')) RETURNING id`,
+		companyID, at, kind, a.trip, a.truck, a.trailer, reason, a.yard, a.what).Scan(&id); err != nil {
 		return err
 	}
 	var total sim.Money

@@ -90,6 +90,9 @@ func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also fun
 				}
 			}
 		}
+		if _, err := tx.Exec(ctx, `INSERT INTO yard (company_id, city_id, is_home, since) VALUES ($1, $2, true, $3)`, id, homeCity, now); err != nil {
+			return err
+		}
 		if err := book(ctx, tx, id, now, "capital", nil, entry{"capital", sim.StartCapital}); err != nil {
 			return err
 		}

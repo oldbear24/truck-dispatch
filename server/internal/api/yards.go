@@ -1,0 +1,120 @@
+package api
+
+import (
+	"net/http"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/account"
+	"github.com/oldbear24/truck-dispatch/server/internal/catalogue"
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+)
+
+// addYards adds what a player can do with the own yards, and the visits to others.
+func (s *server) addYards(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/yard/catalogue", s.signedIn(s.yardCatalogue))
+	mux.HandleFunc("GET /api/companies/{id}/yards", s.signedIn(s.visitYards))
+	mux.HandleFunc("POST /api/yards", s.signedIn(s.buyYard))
+	mux.HandleFunc("POST /api/yards/{id}/grow", s.signedIn(s.growYard))
+	mux.HandleFunc("POST /api/yards/{id}/leave", s.signedIn(s.leaveYard))
+	mux.HandleFunc("POST /api/yards/{id}/build", s.signedIn(s.build))
+	mux.HandleFunc("POST /api/yards/{id}/stop", s.signedIn(s.stopBuilding))
+	mux.HandleFunc("POST /api/yards/{id}/tear-down", s.signedIn(s.tearDown))
+	mux.HandleFunc("POST /api/yards/{id}/look", s.signedIn(s.dressYard))
+}
+
+func (s *server) yardCatalogue(w http.ResponseWriter, r *http.Request, me account.Me) {
+	c, err := s.game.YardCatalogue(r.Context(), me.Company.ID)
+	reply(w, r, c, err)
+}
+
+func (s *server) visitYards(w http.ResponseWriter, r *http.Request, _ account.Me) {
+	if id, ok := pathID(w, r, "id"); ok {
+		v, err := s.game.VisitYards(r.Context(), id)
+		reply(w, r, v, err)
+	}
+}
+
+func (s *server) buyYard(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		City string `json:"city"`
+		Key  string `json:"key"`
+	}
+	if read(w, r, &in) && validKey(w, in.Key) {
+		id, err := s.game.BuyYard(r.Context(), me.Company.ID, in.City, in.Key)
+		reply(w, r, created{id}, err)
+	}
+}
+
+func (s *server) growYard(w http.ResponseWriter, r *http.Request, me account.Me) {
+	if id, key, ok := keyed(w, r); ok {
+		reply(w, r, struct{}{}, s.game.GrowYard(r.Context(), me.Company.ID, id, key))
+	}
+}
+
+// back is the answer to a command that brings some money back.
+type back struct {
+	Amount sim.Money `json:"amount"`
+}
+
+func (s *server) leaveYard(w http.ResponseWriter, r *http.Request, me account.Me) {
+	if id, key, ok := keyed(w, r); ok {
+		sum, err := s.game.LeaveYard(r.Context(), me.Company.ID, id, key)
+		reply(w, r, back{sum}, err)
+	}
+}
+
+func (s *server) build(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Plot int              `json:"plot"`
+		Kind sim.BuildingKind `json:"kind"`
+		Key  string           `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.Build(r.Context(), me.Company.ID, id, in.Plot, in.Kind, in.Key))
+	}
+}
+
+// onPlot reads the yard from the address, and the plot and the key from the body.
+func onPlot(w http.ResponseWriter, r *http.Request) (id int64, plot int, key string, ok bool) {
+	var in struct {
+		Plot int    `json:"plot"`
+		Key  string `json:"key"`
+	}
+	id, ok = pathID(w, r, "id")
+	ok = ok && read(w, r, &in) && validKey(w, in.Key)
+	return id, in.Plot, in.Key, ok
+}
+
+func (s *server) stopBuilding(w http.ResponseWriter, r *http.Request, me account.Me) {
+	if id, plot, key, ok := onPlot(w, r); ok {
+		sum, err := s.game.StopBuilding(r.Context(), me.Company.ID, id, plot, key)
+		reply(w, r, back{sum}, err)
+	}
+}
+
+func (s *server) tearDown(w http.ResponseWriter, r *http.Request, me account.Me) {
+	if id, plot, key, ok := onPlot(w, r); ok {
+		sum, err := s.game.TearDown(r.Context(), me.Company.ID, id, plot, key)
+		reply(w, r, back{sum}, err)
+	}
+}
+
+func (s *server) dressYard(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Look  catalogue.YardLook `json:"look"`
+		Price sim.Money          `json:"price"` // that the player has seen
+		Key   string             `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.DressYard(r.Context(), me.Company.ID, id, in.Look, in.Price, in.Key))
+	}
+}
+
+func (s *server) adminFinishYard(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Reason string `json:"reason"`
+		Key    string `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.cfg.Admin.FinishYard(r.Context(), me, id, in.Reason, in.Key))
+	}
+}

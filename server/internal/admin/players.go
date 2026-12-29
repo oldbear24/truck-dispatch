@@ -26,6 +26,8 @@ type Player struct {
 	Balance         sim.Money    `json:"balance"`
 	Trucks          []Truck      `json:"trucks"`
 	Trailers        []Trailer    `json:"trailers"`
+
+	Yards []game.PublicYard `json:"yards"` // as every visitor sees them
 }
 
 type Lock struct {
@@ -145,6 +147,11 @@ func (a *Admin) players(ctx context.Context, where string, arg any, offset int) 
 		if err != nil {
 			return list, err
 		}
+		yards, err := a.game.VisitYards(ctx, found[i].Company.ID)
+		if err != nil {
+			return list, err
+		}
+		found[i].Yards = yards.Yards
 		for _, r := range trailers {
 			found[i].Trailers = append(found[i].Trailers, Trailer{r.ID, r.Number, r.Kind, r.City, r.Truck, r.Lease != nil})
 		}

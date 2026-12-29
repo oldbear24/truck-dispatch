@@ -1,0 +1,645 @@
+package game
+
+import (
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/catalogue"
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+)
+
+// home returns the first yard of our company.
+func (w *world) home() YardView {
+	w.t.Helper()
+	list, err := w.Yards(w.t.Context(), w.ours)
+	must(w.t, err)
+	return list[0]
+}
+
+func (w *world) yardIn(city string) YardView {
+	w.t.Helper()
+	list, err := w.Yards(w.t.Context(), w.ours)
+	must(w.t, err)
+	i := slices.IndexFunc(list, func(y YardView) bool { return y.City == city })
+	if i < 0 {
+		w.t.Fatalf("no yard in %s: %+v", city, list)
+	}
+	return list[i]
+}
+
+// passGame lets some game time pass, and handles what happens meanwhile.
+func (w *world) passGame(d time.Duration) {
+	w.t.Helper()
+	w.clock.advance(d / 4)
+	w.events()
+}
+
+// stands puts a finished building into the yard at home, and pays nothing for it.
+func (w *world) stands(plot int, kind sim.BuildingKind, level int) {
+	w.t.Helper()
+	w.standsIn(w.home().ID, plot, kind, level)
+}
+
+func (w *world) standsIn(yardID int64, plot int, kind sim.BuildingKind, level int) {
+	w.t.Helper()
+	paid := sim.Money(0)
+	for _, l := range kind.Levels()[:level-1] {
+		paid += l.Price
+	}
+	now := w.clock.now()
+	must(w.t, pgx.BeginFunc(w.t.Context(), w.db, func(tx pgx.Tx) error {
+		yards, err := yardsOf(w.t.Context(), tx, w.ours)
+		must(w.t, err)
+		return w.countYards(w.t.Context(), tx, w.ours, yards, now)
+	}))
+	w.exec(`INSERT INTO building (yard_id, plot, kind, level, paid, site_since, site_until, site_paid) VALUES ($1, $2, $3, $4, $5, $6, $6, $7)
+		ON CONFLICT (yard_id, plot) DO UPDATE SET level = excluded.level, paid = excluded.paid, site_since = excluded.site_since, site_until = excluded.site_until, site_paid = excluded.site_paid`,
+		yardID, plot, kind, level-1, int64(paid), now, int64(kind.Level(level).Price))
+	must(w.t, pgx.BeginFunc(w.t.Context(), w.db, func(tx pgx.Tx) error {
+		_, err := w.finishInYard(w.t.Context(), tx, yardReadyPayload{yardID, plot, now.UnixMilli()})
+		return err
+	}))
+	w.events()
+}
+
+func TestEverybodyHasAYard(t *testing.T) {
+	w := newWorld(t)
+	data, err := json.Marshal(w.home())
+	must(t, err)
+	if want := `{"id":1,"city":"prague","size":"small","isHome":true,"growsSince":null,"growsUntil":null,"isAsleep":false,"look":{},"owned":{},` +
+		`"plots":[{"plot":1,"kind":null,"level":0,"site":null},{"plot":2,"kind":null,"level":0,"site":null},{"plot":3,"kind":null,"level":0,"site":null}],` +
+		`"fuel":null,"books":{"earns":0,"costs":0,"nextAt":0}}`; string(data) != want {
+		t.Errorf("yard = %s\nwant   %s", data, want)
+	}
+	if list, err := w.Yards(t.Context(), 999); err != nil || list == nil || len(list) != 0 {
+		t.Errorf("a company that does not exist has %+v, %v", list, err)
+	}
+	w.passGame(100 * day)
+	if n := w.count(`SELECT count(*) FROM game_event WHERE kind LIKE 'yard%'`) + w.count(`SELECT count(*) FROM yard_books`) + len(w.lines("yard")); n != 0 {
+		t.Errorf("%d things happen in a yard in which nothing is built", n)
+	}
+}
+
+func TestBuildSomething(t *testing.T) {
+	w := newWorld(t)
+	w.earn(90_000 * sim.Euro) // 100,000 now
+	y := w.home().ID
+	build := func(plot int, kind sim.BuildingKind, k int) error {
+		return w.Build(t.Context(), w.ours, y, plot, kind, key(k))
+	}
+	for range 2 { // a double click
+		must(t, build(2, sim.Depot, 1))
+	}
+	p := w.home().Plots[1]
+	if p.Kind == nil || *p.Kind != sim.Depot || p.Level != 0 || p.Site == nil || p.Site.Level != 1 || p.Site.EndsAt-p.Site.StartedAt != (4*time.Hour).Milliseconds() || p.Site.StartedAt != w.clock.now().UnixMilli() {
+		t.Fatalf("plot = %+v, %+v", p, p.Site)
+	}
+	if line := w.lines("building"); len(line) != 1 || line[0].Amount != -22_000*sim.Euro || *line[0].Yard != "prague" || *line[0].What != "Warehouse, level 1" || line[0].Parts["property"] != -2_200_000 {
+		t.Errorf("statement = %+v", line)
+	}
+	for name, tc := range map[string]struct {
+		err  error
+		want error
+	}{
+		"while the workers are there":  {build(2, sim.Depot, 2), ErrSiteThere},
+		"somewhere else at that time":  {build(1, sim.Wash, 3), ErrWorkersBusy},
+		"on the same plot":             {build(2, sim.Wash, 4), ErrPlotTaken},
+		"a second one":                 {build(1, sim.Depot, 5), ErrOnlySome},
+		"where no plot is":             {build(4, sim.Wash, 6), errNoSuchPlot},
+		"below the first plot":         {build(0, sim.Wash, 7), errNoSuchPlot},
+		"a castle":                     {build(1, "castle", 8), errWhatBuilding},
+		"in the yard of somebody else": {w.Build(t.Context(), w.rival, y, 1, sim.Wash, key(9)), ErrNotFound},
+		"with the key of another":      {w.Build(t.Context(), w.rival, 2, 1, sim.Wash, key(1)), ErrKeyUsed},
+		"with a key for another plot":  {build(1, sim.Depot, 1), ErrKeyUsed},
+	} {
+		if !errors.Is(tc.err, tc.want) {
+			t.Errorf("building %s: %v, want %v", name, tc.err, tc.want)
+		}
+	}
+	w.passGame(16*time.Hour - 4*time.Second)
+	if p := w.home().Plots[1]; p.Level != 0 {
+		t.Error("it is ready too early")
+	}
+	w.passGame(4 * time.Second)
+	if p := w.home().Plots[1]; p.Level != 1 || p.Site != nil {
+		t.Errorf("plot = %+v, want a building", p)
+	}
+
+	// A higher level, while the old one works on.
+	must(t, build(2, sim.Depot, 10))
+	if p := w.home().Plots[1]; p.Level != 1 || p.Site == nil || p.Site.Level != 2 || p.Site.EndsAt-p.Site.StartedAt != (12*time.Hour).Milliseconds() {
+		t.Errorf("plot = %+v, want level 1 and work on level 2", p)
+	}
+	w.passGame(48 * time.Hour)
+	if p := w.home().Plots[1]; p.Level != 2 || p.Site != nil {
+		t.Errorf("plot = %+v, want level 2", p)
+	}
+	if err := build(2, sim.Depot, 11); !errors.Is(err, ErrSmallYard) {
+		t.Errorf("level 3 in a small yard: %v", err)
+	}
+	if got, want := w.cash(), 100_000*sim.Euro-67_000*sim.Euro; got != want {
+		t.Errorf("balance = %d, want %d", got, want)
+	}
+	must(t, build(1, sim.Workshop, 12))
+	w.passGame(16 * time.Hour)
+	if w.cash() != 15_000*sim.Euro {
+		t.Errorf("balance = %d", w.cash())
+	}
+	if err := build(3, sim.FuelStation, 13); err != nil {
+		t.Errorf("with exactly enough money: %v", err)
+	}
+	if err := w.Build(t.Context(), w.rival, 2, 1, sim.Office, key(14)); !errors.Is(err, ErrTooExpensive) {
+		t.Errorf("with 10,000 EUR for 12,000: %v", err)
+	}
+	if n := w.count(`SELECT count(*) FROM building WHERE yard_id = 2`); n != 0 {
+		t.Error("it stands there without money")
+	}
+	w.wantBooksInOrder()
+}
+
+// How much comes back, to the cent, when the player changes his mind.
+func TestStopAndTearDown(t *testing.T) {
+	w := newWorld(t)
+	w.earn(190_000 * sim.Euro)
+	y, k := w.home().ID, 0
+	next := func() string { k++; return key(k) }
+	stop := func(plot int, key string) sim.Money {
+		t.Helper()
+		back, err := w.StopBuilding(t.Context(), w.ours, y, plot, key)
+		must(t, err)
+		return back
+	}
+	cash := w.cash()
+	must(t, w.Build(t.Context(), w.ours, y, 1, sim.Office, next()))
+	w.clock.advance(10 * time.Minute)
+	if back := stop(1, next()); back != 12_000*sim.Euro || w.cash() != cash || w.home().Plots[0].Kind != nil {
+		t.Errorf("after ten minutes, %d came back and the balance is %d of %d", back, w.cash(), cash)
+	}
+	must(t, w.Build(t.Context(), w.ours, y, 1, sim.Office, next()))
+	w.clock.advance(10*time.Minute + time.Millisecond)
+	again := next()
+	for range 2 {
+		if back := stop(1, again); back != 6_000*sim.Euro || w.cash() != cash-6_000*sim.Euro {
+			t.Errorf("later, %d came back and the balance is %d of %d", back, w.cash(), cash)
+		}
+	}
+	if _, err := w.StopBuilding(t.Context(), w.ours, y, 1, next()); !errors.Is(err, ErrNoSite) {
+		t.Errorf("stopping nothing: %v", err)
+	}
+	w.passGame(3 * day) // its event finds nothing
+	if w.home().Plots[0].Kind != nil {
+		t.Error("a building that was stopped is ready")
+	}
+
+	// The old level stays.
+	w.stands(1, sim.Office, 1)
+	must(t, w.Build(t.Context(), w.ours, y, 1, sim.Office, next()))
+	if _, err := w.TearDown(t.Context(), w.ours, y, 1, next()); !errors.Is(err, ErrStopFirst) {
+		t.Errorf("tearing it down with the workers in it: %v", err)
+	}
+	stop(1, next())
+	if p := w.home().Plots[0]; p.Level != 1 || p.Site != nil {
+		t.Errorf("plot = %+v, want level 1", p)
+	}
+	must(t, w.Build(t.Context(), w.ours, y, 1, sim.Office, next()))
+	w.clock.advance(12 * time.Hour) // ready, but the server has not seen it yet
+	if _, err := w.StopBuilding(t.Context(), w.ours, y, 1, next()); !errors.Is(err, ErrNoSite) {
+		t.Errorf("stopping what is ready: %v", err)
+	}
+	w.events()
+	cash = w.cash()
+	back, err := w.TearDown(t.Context(), w.ours, y, 1, next())
+	if want := 40_000 * sim.Euro * 40 / 100; err != nil || back != want || w.cash() != cash+want || w.home().Plots[0].Kind != nil {
+		t.Errorf("tearing down 12,000 + 28,000 EUR brings %d, %v", back, err)
+	}
+	if _, err := w.TearDown(t.Context(), w.ours, y, 1, next()); !errors.Is(err, ErrNoBuilding) {
+		t.Errorf("tearing down nothing: %v", err)
+	}
+	line := w.lines("building")[0]
+	if line.Amount != 16_000*sim.Euro || *line.What != "Office, level 2" {
+		t.Errorf("statement = %+v", line)
+	}
+
+	// An admin changes the prices. What comes back is a part of what was paid.
+	w.change(changes{"yardPrices": new(int64(50))})
+	must(t, w.Build(t.Context(), w.ours, y, 1, sim.Wash, next()))
+	w.passGame(16 * time.Hour)
+	w.change(changes{"yardPrices": new(int64(400))})
+	if back, err := w.TearDown(t.Context(), w.ours, y, 1, next()); err != nil || back != 4_000*sim.Euro*40/100 {
+		t.Errorf("%d, %v came back for 4,000 EUR", back, err)
+	}
+	w.wantBooksInOrder()
+}
+
+func TestYardsGrow(t *testing.T) {
+	w := newWorld(t)
+	w.earn(390_000 * sim.Euro)
+	y := w.home().ID
+	w.stands(3, sim.Wash, 1)
+	for range 2 {
+		must(t, w.GrowYard(t.Context(), w.ours, y, key(1)))
+	}
+	if v := w.home(); v.Size != sim.SmallYard || *v.GrowsUntil-*v.GrowsSince != (12*time.Hour).Milliseconds() || w.cash() != 340_000*sim.Euro {
+		t.Errorf("yard = %+v with %d in the bank", v, w.cash())
+	}
+	if err := w.GrowYard(t.Context(), w.ours, y, key(2)); !errors.Is(err, ErrYardGrows) {
+		t.Errorf("growing twice: %v", err)
+	}
+	must(t, w.Build(t.Context(), w.ours, y, 1, sim.Workshop, key(3))) // meanwhile
+	w.passGame(48 * time.Hour)
+	v := w.home()
+	if v.Size != sim.MediumYard || v.GrowsUntil != nil || len(v.Plots) != 6 || *v.Plots[2].Kind != sim.Wash || *v.Plots[0].Kind != sim.Workshop || v.Plots[0].Level != 1 {
+		t.Errorf("yard = %+v", v)
+	}
+	must(t, w.GrowYard(t.Context(), w.ours, y, key(4)))
+	w.passGame(96 * time.Hour)
+	if v := w.home(); v.Size != sim.LargeYard || len(v.Plots) != 10 {
+		t.Errorf("yard = %+v", v)
+	}
+	if err := w.GrowYard(t.Context(), w.ours, y, key(5)); !errors.Is(err, ErrLargestYard) {
+		t.Errorf("growing the largest one: %v", err)
+	}
+	must(t, w.Build(t.Context(), w.ours, y, 7, sim.Depot, key(6)))
+	must(t, w.Build(t.Context(), w.ours, y, 10, sim.Depot, key(7))) // two at the same time
+	if err := w.Build(t.Context(), w.ours, y, 8, sim.Depot, key(8)); !errors.Is(err, ErrWorkersBusy) {
+		t.Errorf("a third one: %v", err)
+	}
+	if list := w.lines("land"); len(list) != 2 || *list[0].What != "Large yard" || list[1].Amount != -60_000*sim.Euro {
+		t.Errorf("statement = %+v", list)
+	}
+	w.wantBooksInOrder()
+}
+
+func TestYardInAnotherCity(t *testing.T) {
+	w := newWorld(t)
+	w.earn(90_000 * sim.Euro)
+	buy := func(city string, k int) error { _, err := w.BuyYard(t.Context(), w.ours, city, key(k)); return err }
+	for city, want := range map[string]error{"hamburg": ErrNeverThere, "prague": ErrHasYard, "atlantis": Invalid("choose a city from the list")} {
+		if err := buy(city, 1); !errors.Is(err, want) {
+			t.Errorf("in %s: %v, want %v", city, err, want)
+		}
+	}
+	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, To: "hamburg"}, keyA))
+	w.arrive()
+	cash := w.cash()
+	id, err := w.BuyYard(t.Context(), w.ours, "hamburg", key(2))
+	must(t, err)
+	if again, err := w.BuyYard(t.Context(), w.ours, "hamburg", key(2)); err != nil || again != id {
+		t.Errorf("the same key gives %d, %v and not %d", again, err, id)
+	}
+	if err := buy("hamburg", 3); !errors.Is(err, ErrHasYard) {
+		t.Errorf("a second one there: %v", err)
+	}
+	if v := w.yardIn("hamburg"); v.ID != id || v.IsHome || v.Size != sim.SmallYard || w.cash() != cash-25_000*sim.Euro {
+		t.Errorf("yard = %+v", v)
+	}
+	must(t, w.Build(t.Context(), w.ours, id, 1, sim.Wash, key(4)))
+	w.passGame(16 * time.Hour)
+	must(t, w.Build(t.Context(), w.ours, id, 2, sim.Office, key(5)))
+	w.clock.advance(time.Hour)
+	cash = w.cash()
+	if _, err := w.LeaveYard(t.Context(), w.ours, w.home().ID, key(6)); !errors.Is(err, ErrYardAtHome) {
+		t.Errorf("giving up the first one: %v", err)
+	}
+	want := (25_000+8_000)*sim.Euro*40/100 + 6_000*sim.Euro // the office was only a site
+	for range 2 {
+		if back, err := w.LeaveYard(t.Context(), w.ours, id, key(7)); err != nil || back != want || w.cash() != cash+want {
+			t.Errorf("%d, %v came back, and the balance is %d; want %d more", back, err, w.cash(), want)
+		}
+	}
+	if list, err := w.Yards(t.Context(), w.ours); err != nil || len(list) != 1 {
+		t.Errorf("yards = %+v, %v", list, err)
+	}
+	for name, err := range map[string]error{
+		"build": w.Build(t.Context(), w.ours, id, 3, sim.Wash, key(8)),
+		"grow":  w.GrowYard(t.Context(), w.ours, id, key(9)),
+	} {
+		if !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s in a yard that was given up: %v", name, err)
+		}
+	}
+	w.passGame(8 * day) // the last bill comes, and then none
+	if list := w.lines("yard"); len(list) != 1 || w.count(`SELECT count(*) FROM yard_books`) != 0 {
+		t.Errorf("bills = %+v", list)
+	}
+	must(t, buy("hamburg", 10)) // it can come back
+	w.wantBooksInOrder()
+}
+
+// To the cent: every building counts from the moment when it is ready until it is gone.
+func TestBillOfYards(t *testing.T) {
+	w := newWorld(t)
+	w.earn(900_000 * sim.Euro)
+	y := w.home().ID
+	w.stands(1, sim.Depot, 1) // 260 for 60 EUR
+	if b := w.home().Books; b != (BooksView{26_000, 6_000, w.clock.now().Add(paymentEvery).UnixMilli()}) {
+		t.Errorf("books = %+v", b)
+	}
+	w.passGame(3 * day)
+	w.stands(2, sim.Workshop, 2) // costs 200 EUR
+	if b := w.home().Books; b.Earns != 26_000 || b.Costs != 6_000+11_429 {
+		t.Errorf("books = %+v", b)
+	}
+	w.passGame(2 * day)
+	if _, err := w.TearDown(t.Context(), w.ours, y, 1, key(1)); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(w.lines("yard")); n != 0 {
+		t.Errorf("%d bills already", n)
+	}
+	before := w.cash()
+	w.passGame(2 * day)
+	earns, costs := sim.Money(26_000*5/7), sim.Money((6_000*5+20_000*4+3)/7) // rounded: 18,571.4 and 15,714.3
+	list := w.lines("yard")
+	if len(list) != 1 || list[0].Amount != earns-costs || w.cash() != before+earns-costs || list[0].Parts["yard_income"] != int(earns) || list[0].Parts["yard"] != -int(costs) {
+		t.Fatalf("bill = %+v, want %d and %d", list, earns, costs)
+	}
+
+	// The server is away for three bills, and for the end of some work.
+	must(t, w.Build(t.Context(), w.ours, y, 3, sim.Wash, key(2))) // 90 for 30 EUR, from two thirds of a day on
+	before = w.cash()
+	w.passGame(21 * day)
+	part := func(m int64) sim.Money { return sim.Money((m*(7*24-16)*2 + 7*24) / (7 * 24 * 2)) }
+	want := []sim.Money{part(9_000) - sim.Money((20_000*7*24+3_000*(7*24-16)+7*12)/(7*24)), 9_000 - 23_000, 9_000 - 23_000}
+	list = w.lines("yard")
+	if len(list) != 4 || list[2].Amount != want[0] || list[1].Amount != want[1] || list[0].Amount != want[2] {
+		t.Fatalf("bills = %+v, want %v", list, want)
+	}
+	if w.cash() != before+want[0]+want[1]+want[2] {
+		t.Errorf("balance = %d", w.cash())
+	}
+	for i, l := range list[:3] {
+		if l.At != list[3].At+int64(3-i)*paymentEvery.Milliseconds() {
+			t.Errorf("bill %d comes at %d", i, l.At)
+		}
+	}
+	w.change(changes{"yardCosts": new(int64(50)), "yardEarnings": new(int64(200))})
+	w.passGame(7 * day)
+	if l := w.lines("yard")[0]; l.Amount != 18_000-11_500 {
+		t.Errorf("bill = %+v after an admin has changed the prices", l)
+	}
+	w.wantBooksInOrder()
+}
+
+func TestBuildingsSleepWithoutMoney(t *testing.T) {
+	w := newWorld(t)
+	w.stands(1, sim.Workshop, 2) // 200 EUR
+	w.earn(-w.cash() - sim.Overdraft + 19_999)
+	w.passGame(7 * day)
+	v := w.home()
+	if !v.IsAsleep || w.cash() != -sim.Overdraft+19_999 || v.Books.Costs != 20_000 || v.Books.Earns != 0 {
+		t.Fatalf("yard = %+v with %d in the bank, want it asleep, with the bill still open", v, w.cash())
+	}
+	told := `SELECT count(*) FROM news WHERE company_id = 1 AND text LIKE '%They sleep now%'`
+	if n := w.count(told); n != 1 {
+		t.Errorf("told %d times", n)
+	}
+	w.passGame(30 * day) // it gets no worse
+	if v := w.home(); !v.IsAsleep || v.Books.Costs != 20_000 || w.count(told) != 1 || w.cash() != -sim.Overdraft+19_999 {
+		t.Errorf("yard = %+v with %d in the bank after a month", v, w.cash())
+	}
+	w.stands(2, sim.Wash, 1) // no way to wake them up
+	if v := w.home(); !v.IsAsleep || v.Books.Costs != 20_000 || v.Books.Earns != 0 {
+		t.Errorf("yard = %+v", v)
+	}
+	w.exec(`UPDATE yard_books SET active_at = $1`, w.clock.now()) // the player is back
+	w.earn(1)
+	w.passGame(time.Hour)
+	v = w.home()
+	if v.IsAsleep || w.cash() != -sim.Overdraft || v.Books.Costs != 23_000 || v.Books.Earns != 9_000 {
+		t.Errorf("yard = %+v with %d in the bank, want it awake and the bill paid", v, w.cash())
+	}
+	if next := time.UnixMilli(v.Books.NextAt); next.Sub(w.clock.now()) > paymentEvery || next.Sub(w.clock.now()) < paymentEvery-time.Hour/4 {
+		t.Errorf("the next bill comes at %v", next)
+	}
+	w.wantBooksInOrder()
+}
+
+// Somebody who does not come back for a year neither gets rich nor loses anything.
+func TestAwayForAYear(t *testing.T) {
+	w := newWorld(t)
+	w.earn(100_000 * sim.Euro)
+	w.exec(`INSERT INTO account (username, password_hash, company_id, created_at) VALUES ('ours', 'x', $1, now())`, w.ours)
+	seen := func() {
+		w.exec(`INSERT INTO presence (account_id, seen_at) SELECT id, $1 FROM account ON CONFLICT (account_id) DO UPDATE SET seen_at = $1`, w.clock.now())
+	}
+	w.stands(1, sim.Depot, 2)
+	w.stands(2, sim.Workshop, 2)
+	seen()
+	cash := w.cash()
+	perBill := sim.Money(56_000 - 12_000 - 20_000)
+	w.passGame(4 * 7 * day) // one real week, which is still fine
+	if got := w.cash() - cash; got != 4*perBill {
+		t.Errorf("a week without the player brings %d, want %d", got, 4*perBill)
+	}
+	cash = w.cash()
+	w.exec(`DELETE FROM game_event WHERE kind NOT LIKE 'yard%' AND done_at IS NULL`) // quicker
+	w.passGame(4 * 358 * day)
+	if got := w.cash() - cash; got != 0 {
+		t.Errorf("the rest of the year brings %d, want nothing", got)
+	}
+	seen()
+	w.passGame(14 * day)
+	if got := w.cash() - cash; got < perBill || got > 2*perBill || w.home().IsAsleep {
+		t.Errorf("two weeks of the game after the return: %d", got)
+	}
+	w.wantBooksInOrder()
+}
+
+// Two servers and many clicks at the same moment.
+func TestYardRaces(t *testing.T) {
+	w := newWorld(t)
+	w.earn(65_000 * sim.Euro) // 75,000 now
+	other, err := New(t.Context(), w.db, fakeRouter{drive: drive}, Config{Now: w.clock.now, Cities: w.cities})
+	must(t, err)
+	y := w.home().ID
+	together := func(tries ...func(g *Game) error) (worked int) {
+		t.Helper()
+		var wg sync.WaitGroup
+		var mu sync.Mutex
+		for i, try := range tries {
+			wg.Go(func() {
+				err := try([]*Game{w.Game, other}[i%2])
+				mu.Lock()
+				defer mu.Unlock()
+				if err == nil {
+					worked++
+				} else if !errors.Is(err, ErrWorkersBusy) && !errors.Is(err, ErrSiteThere) && !errors.Is(err, ErrPlotTaken) && !errors.Is(err, ErrTooExpensive) && !errors.Is(err, ErrYardGrows) && !errors.Is(err, ErrOnlySome) && !errors.Is(err, ErrNoSite) {
+					t.Errorf("try %d: %v", i, err)
+				}
+			})
+		}
+		wg.Wait()
+		return worked
+	}
+	build := func(plot int, kind sim.BuildingKind, k int) func(*Game) error {
+		return func(g *Game) error { return g.Build(t.Context(), w.ours, y, plot, kind, key(k)) }
+	}
+	if n := together(build(1, sim.Depot, 1), build(1, sim.Depot, 2), build(2, sim.Office, 3), build(1, sim.Wash, 4), build(3, sim.Depot, 5)); n != 1 {
+		t.Errorf("%d of them work at once, want 1", n)
+	}
+	stop := func(k int) func(*Game) error {
+		return func(g *Game) error {
+			for plot := range 3 {
+				if _, err := g.StopBuilding(t.Context(), w.ours, y, plot+1, key(10*k+plot)); err == nil {
+					return nil
+				}
+			}
+			return ErrNoSite
+		}
+	}
+	if n := together(stop(2), stop(3), stop(4)); n != 1 || w.cash() != 75_000*sim.Euro {
+		t.Errorf("%d times the money came back, and there are %d", n, w.cash())
+	}
+	grow := func(k int) func(*Game) error {
+		return func(g *Game) error { return g.GrowYard(t.Context(), w.ours, y, key(k)) }
+	}
+	if n := together(grow(60), grow(61), build(1, sim.Depot, 62), grow(60)); w.cash() < 0 || n < 1 {
+		t.Errorf("%d worked, and there are %d", n, w.cash())
+	}
+	// Both servers handle the end of the work and the bill.
+	w.clock.advance(paymentEvery + 20*time.Hour)
+	together(func(g *Game) error { _, err := g.ProcessDue(t.Context()); return err }, func(g *Game) error { _, err := g.ProcessDue(t.Context()); return err })
+	w.events()
+	if n := w.count(`SELECT count(*) FROM building WHERE site_until IS NOT NULL`) + w.count(`SELECT count(*) FROM yard WHERE grows_until IS NOT NULL`); n != 0 {
+		t.Errorf("%d are not ready", n)
+	}
+	if bills := len(w.lines("yard")); bills > 1 {
+		t.Errorf("%d bills", bills)
+	}
+	w.wantBooksInOrder()
+}
+
+// What somebody sees who visits a yard. A new number would have to be added here, so
+// whoever does that thinks about it.
+func TestVisitorsSeeNoNumbers(t *testing.T) {
+	w := newWorld(t)
+	w.earn(500_000 * sim.Euro)
+	y := w.home().ID
+	w.stands(1, sim.FuelStation, 1)
+	must(t, w.Build(t.Context(), w.ours, y, 2, sim.Depot, key(1)))
+	must(t, w.GrowYard(t.Context(), w.ours, y, key(2)))
+	must(t, w.DressYard(t.Context(), w.ours, y, catalogue.YardLook{"tree-1": "tree-fir"}, 300*sim.Euro, key(3)))
+	w.clock.advance(2 * time.Hour)
+	v, err := w.VisitYards(t.Context(), w.ours)
+	must(t, err)
+	data, err := json.Marshal(v)
+	must(t, err)
+	if want := `{"name":"Ours","yards":[{"id":1,"city":"prague","size":"small","isHome":true,"look":{"tree-1":"tree-fir"},"plots":[{"plot":1,"kind":"fuel","level":1,"site":null},` +
+		`{"plot":2,"kind":"warehouse","level":0,"site":{"level":1,"step":2}},{"plot":3,"kind":null,"level":0,"site":null}],"growth":1}]}`; string(data) != want {
+		t.Errorf("a visitor sees %s\nwant           %s", data, want)
+	}
+	if _, err := w.VisitYards(t.Context(), 999); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a company that does not exist: %v", err)
+	}
+	from := time.UnixMilli(0)
+	for part, want := range map[time.Duration]int{0: 1, 33: 1, 34: 2, 66: 2, 67: 3, 100: 3, 500: 3, -5: 1} {
+		if got := stepOf(from, from.Add(100), from.Add(part)); got != want {
+			t.Errorf("after %d%% it looks like step %d, want %d", part, got, want)
+		}
+	}
+}
+
+func TestDressAYard(t *testing.T) {
+	w := newWorld(t)
+	y := w.home().ID
+	dress := func(price sim.Money, k int, pairs ...string) error {
+		look := catalogue.YardLook{}
+		for i := 0; i < len(pairs); i += 2 {
+			look[pairs[i]] = pairs[i+1]
+		}
+		return w.DressYard(t.Context(), w.ours, y, look, price*sim.Euro, key(k))
+	}
+	cash := w.cash()
+	if err := dress(499, 1, "tree-1", "tree-lime", "tree-2", "tree-lime"); !errors.Is(err, ErrOtherPrice) || w.cash() != cash {
+		t.Errorf("with a wrong price: %v", err)
+	}
+	for range 2 {
+		must(t, dress(500, 2, "tree-1", "tree-lime", "tree-2", "tree-lime", "wall", "wall-brick"))
+	}
+	v := w.home()
+	if len(v.Look) != 2 || v.Look["tree-2"] != "tree-lime" || v.Owned["tree-lime"] != 2 || w.cash() != cash-500*sim.Euro {
+		t.Errorf("yard = %+v, balance %d", v, w.cash())
+	}
+	if l := w.lines("decoration"); len(l) != 1 || *l[0].Yard != "prague" || l[0].What != nil {
+		t.Errorf("statement = %+v", l)
+	}
+	must(t, dress(300, 3, "tree-1", "tree-fir")) // both lime trees are put away
+	must(t, dress(0, 4, "tree-1", "tree-lime", "tree-2", "tree-fir"))
+	must(t, dress(0, 5))
+	if v := w.home(); len(v.Look) != 0 || v.Owned["tree-lime"] != 2 || v.Owned["tree-fir"] != 1 || len(w.lines("decoration")) != 2 {
+		t.Errorf("yard = %+v", v)
+	}
+	if err := dress(3_500, 6, "large-2", "fountain"); err == nil || !strings.Contains(err.Error(), "only a larger yard has this place: Back left") {
+		t.Errorf("in a small yard: %v", err)
+	}
+	if err := dress(0, 7, "gate", "tree-fir"); err == nil || !strings.Contains(err.Error(), "does not fit there") {
+		t.Errorf("a tree as a gate: %v", err)
+	}
+	w.earn(-w.cash() + 1_000*sim.Euro)
+	if err := dress(4_000, 8, "large-1", "statue"); !errors.Is(err, ErrTooExpensive) {
+		t.Errorf("without the money: %v", err)
+	}
+	w.wantBooksInOrder()
+}
+
+func TestAdminFinishesAYard(t *testing.T) {
+	w := newWorld(t)
+	w.earn(400_000 * sim.Euro)
+	y := w.home().ID
+	if err := w.FinishYard(t.Context(), y, func(pgx.Tx, FinishedYard) error { return nil }); !errors.Is(err, ErrNoSite) {
+		t.Errorf("nothing to finish: %v", err)
+	}
+	must(t, w.Build(t.Context(), w.ours, y, 1, sim.Workshop, key(1)))
+	must(t, w.GrowYard(t.Context(), w.ours, y, key(2)))
+	w.clock.advance(time.Minute)
+	var f FinishedYard
+	must(t, w.FinishYard(t.Context(), y, func(_ pgx.Tx, x FinishedYard) error { f = x; return nil }))
+	if v := w.home(); v.Size != sim.MediumYard || v.Plots[0].Level != 1 || v.Plots[0].Site != nil || v.GrowsUntil != nil {
+		t.Errorf("yard = %+v", v)
+	}
+	if !slices.Equal(f.What, []string{"Medium yard", "Workshop, level 1"}) || f.Company != "Ours" || f.City != "prague" {
+		t.Errorf("log = %+v", f)
+	}
+	w.passGame(6 * day) // the events for their real ends find nothing to do
+	if v := w.home(); v.Size != sim.MediumYard || v.Plots[0].Level != 1 {
+		t.Errorf("yard = %+v", v)
+	}
+	if err := w.FinishYard(t.Context(), 999, func(pgx.Tx, FinishedYard) error { return nil }); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a yard that does not exist: %v", err)
+	}
+}
+
+func TestYardCatalogue(t *testing.T) {
+	w := newWorld(t)
+	c, err := w.YardCatalogue(t.Context(), w.ours)
+	must(t, err)
+	if len(c.Sizes) != 3 || len(c.Buildings) != 5 || c.BillDays != 7 || c.Stop != (StopTerms{10, 50}) || c.Land != (LandTerms{25_000 * sim.Euro, 40}) || c.Sizes["large"].Grow != nil || *c.Sizes["small"].Grow != (GrowTerms{60_000 * sim.Euro, 48}) {
+		t.Errorf("catalogue = %+v", c)
+	}
+	for kind, levels := range c.Buildings {
+		if len(levels) != 3 {
+			t.Errorf("%s has %d levels", kind, len(levels))
+		}
+	}
+	data, err := json.Marshal(c.Buildings["fuel"][1])
+	must(t, err)
+	if want := `{"price":3500000,"hours":48,"costs":9000,"does":{"earns":20000,"litres":15000,"percentOff":6},"paysBackDays":null}`; string(data) != want {
+		t.Errorf("fuel = %s, want %s", data, want)
+	}
+	data, err = json.Marshal(c.Sizes["small"].Allows["warehouse"])
+	if want := `{"level":2,"count":1}`; err != nil || string(data) != want {
+		t.Errorf("allows = %s", data)
+	}
+	w.change(changes{"yardPrices": new(int64(50)), "yardEarnings": new(int64(200)), "yardCosts": new(int64(0))})
+	if c, err := w.YardCatalogue(t.Context(), w.ours); err != nil || c.Buildings["wash"][0].Price != 4_000*sim.Euro || c.Buildings["wash"][0].Does["earns"] != 18_000 || c.Buildings["wash"][0].Costs != 0 || c.Land.Price != 12_500*sim.Euro {
+		t.Errorf("catalogue = %+v, %v", c.Buildings["wash"], err)
+	}
+}

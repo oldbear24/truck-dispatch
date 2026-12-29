@@ -1,5 +1,9 @@
 -- Trouble anywhere on the road, and the player's own yard.
 
+-- An older server should not run any more. If one does, it has to wait from here on, see
+-- 018. These are all tables that change, first in the order in which a trip takes them.
+LOCK TABLE trip, truck, booking, freight, trouble, company, money_transaction, ledger_entry;
+
 -- Trouble can stand between two stops that follow each other, at a share of the driving
 -- time from the first to the second one. Every road that passes both, and needs about the
 -- same time between them, meets it there. All of that is null if it stands right beside
@@ -10,3 +14,68 @@ ALTER TABLE trouble
     ADD COLUMN between_ms   bigint CHECK (between_ms > 0),
     ADD COLUMN near         text,
     ADD CONSTRAINT trouble_between CHECK (num_nulls(next_stop_id, share, between_ms, near) IN (0, 4));
+
+-- The yards of companies. Everybody has a small one at home, for ever and for free. It
+-- can grow, and there can be one in each other city. One that was given up stays here,
+-- because the bank statement names it.
+CREATE TABLE yard (
+    id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    company_id  bigint NOT NULL REFERENCES company,
+    city_id     text NOT NULL REFERENCES city,
+    size        text NOT NULL DEFAULT 'small' CHECK (size IN ('small', 'medium', 'large')),
+    is_home     boolean NOT NULL DEFAULT false,
+    since       timestamptz NOT NULL,
+    paid        bigint NOT NULL DEFAULT 0 CHECK (paid >= 0), -- cents for the land, also for what is still to come
+    grows_since timestamptz, -- both are null if it does not
+    grows_until timestamptz,
+    look        jsonb NOT NULL DEFAULT '{}', -- what stands in each place, see the catalogue
+    owned       jsonb NOT NULL DEFAULT '{}', -- how many of each thing were bought for it, also those that are put away
+    -- What its buildings have earned and cost since the last bill. That is cents for a
+    -- whole time between two bills, times milliseconds, so that nothing gets lost.
+    earns       bigint NOT NULL DEFAULT 0 CHECK (earns >= 0),
+    costs       bigint NOT NULL DEFAULT 0 CHECK (costs >= 0),
+    left_at     timestamptz,
+    CHECK (num_nulls(grows_since, grows_until) <> 1),
+    CHECK (left_at IS NULL OR NOT is_home)
+);
+CREATE UNIQUE INDEX yard_in_a_city ON yard (company_id, city_id) WHERE left_at IS NULL;
+CREATE UNIQUE INDEX yard_at_home ON yard (company_id) WHERE is_home;
+CREATE INDEX yard_company ON yard (company_id);
+
+-- What stands on the plots of a yard, or is built there. A free plot has no row.
+CREATE TABLE building (
+    yard_id    bigint NOT NULL REFERENCES yard,
+    plot       int NOT NULL CHECK (plot > 0),
+    kind       text NOT NULL CHECK (kind IN ('workshop', 'warehouse', 'office', 'fuel', 'wash')),
+    level      int NOT NULL DEFAULT 0 CHECK (level BETWEEN 0 AND 3), -- 0 until it is finished for the first time
+    paid       bigint NOT NULL DEFAULT 0 CHECK (paid >= 0), -- for all finished levels
+    site_since timestamptz, -- the next level is built between these two. All three are null if not.
+    site_until timestamptz,
+    site_paid  bigint CHECK (site_paid >= 0),
+    PRIMARY KEY (yard_id, plot),
+    CHECK (num_nulls(site_since, site_until, site_paid) IN (0, 3)),
+    CHECK (level > 0 OR site_until IS NOT NULL)
+);
+
+-- One bill for all buildings of a company. There is no row before the first one is
+-- finished, and none after the last one has gone.
+CREATE TABLE yard_books (
+    company_id bigint PRIMARY KEY REFERENCES company,
+    counted_at timestamptz NOT NULL, -- until when everything is in the yards
+    next_at    timestamptz NOT NULL, -- the next bill, or the next try to pay the last one
+    active_at  timestamptz NOT NULL, -- when the player has done something here, which is also a sign of life
+    is_asleep  boolean NOT NULL DEFAULT false -- because there was not enough money
+);
+
+INSERT INTO yard (company_id, city_id, is_home, since) SELECT id, home_city, true, created_at FROM company ORDER BY id;
+
+ALTER TABLE money_transaction
+    ADD COLUMN yard_id bigint REFERENCES yard, -- that was bought, or where something was built
+    ADD COLUMN what    text, -- such as "Workshop, level 2"
+    DROP CONSTRAINT money_transaction_kind_check,
+    ADD CONSTRAINT money_transaction_kind_check CHECK (kind IN ('capital', 'freight', 'trip_costs', 'correction',
+        'vehicle', 'sale', 'lease', 'deposit', 'decoration', 'advert', 'dispatcher', 'cancel_fee', 'land', 'building', 'yard'));
+ALTER TABLE ledger_entry
+    DROP CONSTRAINT ledger_entry_account_check,
+    ADD CONSTRAINT ledger_entry_account_check CHECK (account IN ('cash', 'capital', 'freight', 'fuel', 'tolls', 'wages', 'upkeep', 'correction',
+        'vehicles', 'lease', 'deposits', 'decoration', 'adverts', 'dispatcher', 'cancel_fees', 'service', 'fines', 'property', 'yard', 'yard_income'));

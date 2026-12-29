@@ -178,6 +178,18 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 				return err
 			}
 			owner, err = g.payDispatcher(ctx, tx, p)
+		case yardReady:
+			var p yardReadyPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			owner, err = g.finishInYard(ctx, tx, p)
+		case yardBill:
+			var p yardBillPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			owner, err = g.billYards(ctx, tx, p)
 		case nextTrouble:
 			err, isPublic = g.beginNextTrouble(ctx, tx), true
 		case nextClosure:
