@@ -3,7 +3,8 @@ import { expect, it } from 'vitest';
 import { lightAt } from './light';
 import { type Season, type Weather, weatherOf } from './outside';
 import type { Bed } from './plan';
-import { Still, stillDog, stillOutline, stillSign } from './Still';
+import { buildingKinds, type PlotView } from './plots';
+import { Still, stillDog, stillField, stillOutline, stillSign } from './Still';
 import { apart, modelsOf, withTrailers } from './vehicle';
 
 const size = { width: 1280, height: 656 };
@@ -55,4 +56,18 @@ it('keeps all places, the dog and the signs beside each other in the free part',
   expect(stillSign(free, 'trailer')[1]).toBeGreaterThan(free.top);
   expect(stillSign(free, 'truck')[1]).toBeLessThan(free.bottom);
   expect(stillSign(free, 'van')[0]).toBeGreaterThan(stillSign(free, 'truck')[0] + 200);
+});
+
+it('shows every building, every step of a building site, and a sign on free land', () => {
+  const look = (...plots: PlotView[]) => renderToStaticMarkup(<Still free={free} size={size} light={lightAt(22)} places={new Map()} models={models} bed="kennel" plots={plots} />);
+  const free1: PlotView = { kind: null, level: 0, site: null };
+  const pictures = [
+    look(), look(free1), look(free1, free1),
+    ...buildingKinds.flatMap((kind) => ([1, 2, 3] as const).flatMap((n) => [look({ kind, level: n, site: null }), look({ kind, level: 0, site: { level: 3, step: n } })])),
+    look({ kind: 'office', level: 1, site: { level: 2, step: 2 } }),
+  ];
+  expect(new Set(pictures).size).toBe(pictures.length);
+  for (const picture of pictures) expect(picture).not.toMatch(/NaN|undefined/);
+  const [first, second] = [0, 1].map((i) => stillField(free, i, free1).outline.map((s) => s[0]));
+  expect(Math.min(...first!)).toBeGreaterThan(Math.max(...second!)); // counted from the right
 });
