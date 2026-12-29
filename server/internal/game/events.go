@@ -103,6 +103,7 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 	var owner int64   // of the changed truck, if nobody else may know about the change
 	isPublic := false // something on the roads that everybody sees
 	inYards := false  // something that vehicles count with that leave from there
+	isOnMap := false  // a yard looks different on the map
 	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) (err error) {
 		var kind string
 		var payload json.RawMessage
@@ -185,7 +186,7 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 				return err
 			}
 			owner, err = g.finishInYard(ctx, tx, p)
-			inYards = true
+			inYards, isOnMap = true, true
 		case yardFuel:
 			var p yardFuelPayload
 			if err := json.Unmarshal(payload, &p); err != nil {
@@ -298,8 +299,10 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 	if owner != 0 {
 		g.OnNextChange(owner, changed)
 		if inYards {
-			if err := g.mapHasChanged(ctx); err != nil {
-				return true, err
+			if isOnMap {
+				if err := g.mapHasChanged(ctx); err != nil {
+					return true, err
+				}
 			}
 			g.tellYardLoads(ctx, owner)
 		}

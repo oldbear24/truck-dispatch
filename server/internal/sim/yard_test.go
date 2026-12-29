@@ -268,7 +268,8 @@ func TestYardNumbersMakeSense(t *testing.T) {
 // The loads of a warehouse go everywhere alike, so they tell nothing about any city.
 func TestOwnLoadsGoEverywhere(t *testing.T) {
 	rng := rand.New(rand.NewPCG(4, 4))
-	for city, roads := range roadsFrom {
+	for _, city := range []string{"prague", "hamburg", "berlin", "kiel"} {
+		roads := roadsFrom[city]
 		cities, cargoes := map[string]int{}, map[string]int{}
 		const n = 4_000
 		for range n {
