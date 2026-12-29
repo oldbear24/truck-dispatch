@@ -101,6 +101,8 @@ export interface TripFuel {
   price: number;
   /** Null if the vehicle does not fill up. */
   stop: (FuelPlace & { litres: number; amount: FuelAmount }) | null;
+  /** What the driver had to buy on the way, because the tank was empty. */
+  extra?: { litres: number; price: number } | null;
   /** False if the plan has decided it, and not the player. */
   chosen: boolean;
 }
@@ -109,7 +111,7 @@ export interface TripFuel {
 export interface FuelBuy { litres: number; saves: number }
 export interface FuelOption extends FuelPlace { arrivesAt: number; /** Null for an empty trip. */ isLate: boolean | null; full: FuelBuy; needed: FuelBuy }
 
-/** What the player can choose. Only a quote has it. */
+/** What the player can choose. Only a quote has it, and the answer about a load that is booked. */
 export interface FuelOptions {
   /** The station of the city first, then those at the road in their order. */
   options: FuelOption[];
@@ -638,6 +640,8 @@ export const sendTruck = (truckId: number, order: Order, key: string, trailerId?
 /** Adds a load at the end of what the truck has planned. */
 /** @param start The place where the trip begins in the quote. If the dispatcher has booked something since, it is another trip, and the server refuses. */
 export const bookNext = (truckId: number, freightId: number, start: string | null, key: string, trailerId?: number, fuel?: FuelChoice) => request<unknown>('/api/bookings', { truckId, freightId, start: start ?? '', key, ...(trailerId && { trailerId }), ...(fuel && { fuel }) });
+/** Where the truck can fill up for a next load, as it looks now. */
+export const getNextFuel = (truckId: number, freightId: number) => request<{ fuel: TripFuel & FuelOptions }>(`/api/trucks/${truckId}/fuel?freightId=${freightId}`);
 /** Changes where the truck fills up on a trip that is booked. With null, the plan decides again. */
 export const setFuel = (truckId: number, freightId: number, fuel: FuelChoice | null, key: string) => request<unknown>(`/api/trucks/${truckId}/fuel`, { freightId, fuel, key });
 /** Also cancels the loads after it. The fee is the one that the player has seen. If it is another one now, nothing happens. */
@@ -678,7 +682,7 @@ interface LiveMessage {
 }
 
 /** Something of which drivers have warned on the radio. Nobody knows whether it is still there. */
-export interface Heard { id: number; kind: string; lon: number; lat: number; near: string; heardAt: number; /** One of the own drivers has seen it last. */ byOwn: boolean }
+export interface Heard { id: number; kind: string; lon: number; lat: number; near: string; heardAt: number; /** The warning is too old then. It tells nothing about the end of what is there. */ until: number; /** One of the own drivers has seen it last. */ byOwn: boolean }
 
 export interface MessageCount { open: number; unread: number }
 

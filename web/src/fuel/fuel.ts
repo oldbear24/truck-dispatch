@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { FuelAmount, FuelBuy, FuelChoice, FuelOption, FuelPrices, Leg, Segment, Trip, TripFuel, Truck } from '../api';
+import type { FuelChoice, FuelOption, FuelPrices, Leg, Segment, Trip, TripFuel, Truck } from '../api';
 import { stageAt } from '../progress';
 
 // Everything here also works with a server from before fuel: then there are no prices, and no vehicle has a tank.
@@ -40,15 +40,6 @@ export function tankAt({ trip, fuel }: Pick<Truck, 'trip' | 'fuel'>, now: number
   return fuel ? { litres: fuel.litres, tank: fuel.tank } : null;
 }
 
-/** Litres that the driver had to buy on the way, because the trip burned more than there was. A little less can come from rounding. */
-export function boughtOnTheWay({ start, burns, end, stop }: TripFuel): number {
-  const missing = burns + end - start - (stop?.litres ?? 0);
-  return missing > 2 ? missing : 0;
-}
-
-/** The part of an option that belongs to an amount. */
-export const buyOf = (o: Pick<FuelOption, FuelAmount>, amount: FuelAmount): FuelBuy => o[amount];
-
 /** What is chosen now: by the player, or else by the plan. */
 export const choiceIn = (fuel: TripFuel, chosen: FuelChoice | null): FuelChoice => chosen ?? (fuel.stop ? { at: fuel.stop.at, amount: fuel.stop.amount } : { at: 'none', amount: 'full' });
 
@@ -57,8 +48,8 @@ export type Offer = Pick<FuelOption, 'at' | 'city' | 'stop' | 'price'> & Partial
 export interface Offers { options: Offer[]; canSkip: boolean; /** Undefined if nobody knows it. */ suggested?: string | null }
 
 /**
- * What the player can choose for a load that is booked. Only a quote has all stations at the road. So here are the station of
- * the city where the trip begins, the place that is planned now, and nowhere.
+ * What the player can choose for a load that is booked, if the server does not tell all places: the station of the city where the
+ * trip begins, the place that is planned now, and nowhere.
  */
 export function offersFor({ start, burns, tank, stop, chosen }: TripFuel, city: string | null, prices: FuelPrices | null): Offers {
   const saves = (litres: number, price: number) => ({ litres, saves: prices ? litres * (prices.usual - price) : 0 });

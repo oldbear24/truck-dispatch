@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { bookNext, type Freight, getQuote, NoTrailer, Outdated, Refused, request, sendTruck, setFuel } from './api';
+import { bookNext, type Freight, getNextFuel, getQuote, NoTrailer, Outdated, Refused, request, sendTruck, setFuel } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -35,4 +35,11 @@ it('sends where to fill up only if the player has chosen it, because an older se
     ['/api/quotes', { truckId: 3, freightId: 12, next: false }], ['/api/quotes', { truckId: 3, freightId: 12, fuel, next: false }], ['/api/trips', { truckId: 3, to: 'kiel', fuel, key: 'k' }],
     ['/api/bookings', { truckId: 3, freightId: 12, start: 'port', key: 'k' }], ['/api/bookings', { truckId: 3, freightId: 12, start: 'port', key: 'k', fuel }], ['/api/trucks/3/fuel', { freightId: 12, fuel: null, key: 'k' }],
   ]);
+});
+
+it('asks for the places of one booked load', async () => {
+  const asked: string[] = [];
+  vi.stubGlobal('fetch', async (path: string) => { asked.push(path); return new Response('{"fuel": {"options": []}}'); });
+  expect(await getNextFuel(7, 812)).toEqual({ fuel: { options: [] } });
+  expect(asked).toEqual(['/api/trucks/7/fuel?freightId=812']);
 });

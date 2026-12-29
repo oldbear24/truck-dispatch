@@ -2,15 +2,13 @@ import type { TripFuel } from '../api';
 import { useCityName } from '../cities';
 import { money } from '../format';
 import './fuel.css';
-import { boughtOnTheWay } from './fuel';
 import { BeforeAndAfter } from './Tank';
 import { litres, perLitre, placeText, upper } from './words';
 
 /** What a finished trip has burned, and where the driver has filled up. */
 export function ReportFuel({ fuel }: { fuel: TripFuel }) {
   const cityName = useCityName();
-  const { burns, price, stop } = fuel;
-  const bought = boughtOnTheWay(fuel);
+  const { burns, price, stop, extra } = fuel;
   return (
     <section className="trip-fuel">
       <h3>Fuel</h3>
@@ -24,9 +22,9 @@ export function ReportFuel({ fuel }: { fuel: TripFuel }) {
             <dt>There</dt><dd>{litres(stop.litres)} for {perLitre(stop.price)}, {money(stop.litres * stop.price)}</dd>
           </>
         )}
-        {bought > 0 && <><dt>Bought on the way</dt><dd>{litres(bought)}</dd></>}
+        {extra && <><dt>Bought on the way</dt><dd>{litres(extra.litres)} for {perLitre(extra.price)}, {money(extra.litres * extra.price)}</dd></>}
       </dl>
-      {bought > 0 ? <p className="hint">The tank was empty before the end, so the driver had to buy the rest on the way. That is expensive.</p>
+      {extra ? <p className="hint">The tank was empty before the end, so the driver had to buy the rest on the way. That is expensive.</p>
         : stop && <p className="hint">The trip only paid for what it burned. The rest is still in the tank.</p>}
     </section>
   );

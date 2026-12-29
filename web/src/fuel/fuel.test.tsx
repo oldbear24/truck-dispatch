@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { City, FuelOption, FuelPrices, Leg, NextLoad, Quote, Segment, Stop, Trip, TripFuel, Truck } from '../api';
 import { Cities } from '../cities';
 import { FuelPart, NextFuel } from './FuelPart';
-import { boughtOnTheWay, byCountry, choiceIn, Fuel, litresAt, offersFor, sortPrices, tankAt } from './fuel';
+import { byCountry, choiceIn, Fuel, litresAt, offersFor, sortPrices, tankAt } from './fuel';
 import { CityFuel, Prices, PricesLink } from './Prices';
 import { ReportFuel } from './ReportFuel';
 import { TankFact, TankPart } from './Tank';
@@ -66,12 +66,6 @@ describe('the tank on the way', () => {
     expect(tankAt({ trip: { ...running, fuel: null }, fuel: { litres: 600, tank: 600, price: 150 } }, 20 * minute)).toEqual({ litres: 600, tank: 600 });
     expect([tankAt({ trip: running && { ...running, fuel: null }, fuel: null }, 0), tankAt({ trip: null }, 0)]).toEqual([null, null]);
   });
-
-  it('tells what the driver had to buy on the way', () => {
-    expect(boughtOnTheWay(trip)).toBe(0);
-    expect(boughtOnTheWay({ ...trip, start: 100, burns: 130, end: 0, stop: null })).toBe(30);
-    expect(boughtOnTheWay({ ...trip, end: 406 })).toBe(0); // only rounding
-  });
 });
 
 describe('the fuel in a plan', () => {
@@ -125,6 +119,15 @@ describe('the fuel of a load that is booked', () => {
     expect(offersFor({ ...trip, stop: null }, 'prague', null).options).toEqual([]);
   });
 
+  it('has the saving in its line before anybody has opened the places', () => {
+    const load = { freightId: 812, legs, departsAt: 0, fuel: trip } as unknown as NextLoad;
+    const html = page(<NextFuel truck={{ id: 7 }} load={load} />);
+    expect(textOf(html)).toContain('460 l for €1.42/l, saves €37.');
+    expect(html).not.toContain('<details open');
+    // Also if the planned place is not among those that the server offers.
+    expect(textOf(part({ ...quote, fuel: { ...quote.fuel!, options: [options[0]!] } }))).toContain('460 l for €1.42/l, saves €37.');
+  });
+
   it('knows what is chosen', () => {
     expect([choiceIn(trip, null), choiceIn({ ...trip, stop: null }, null), choiceIn(trip, { at: 'none', amount: 'full' })].map((c) => c.at)).toEqual([services.id, 'none', 'none']);
     const load = { freightId: 812, legs, departsAt: 0, fuel: { ...trip, chosen: true } } as unknown as NextLoad;
@@ -154,7 +157,8 @@ describe('the report of a trip', () => {
     const text = textOf(page(<ReportFuel fuel={trip} />));
     expect(text).toContain('Burned 195 l Average price €1.45/l Filled up at Motorway services near Niemodlin There 460 l for €1.42/l, €653');
     expect(text).toContain('The rest is still in the tank.');
-    expect(textOf(page(<ReportFuel fuel={{ ...trip, start: 100, burns: 130, end: 0, stop: null }} />))).toMatch(/Bought on the way 30 l .*expensive/);
+    expect(textOf(page(<ReportFuel fuel={{ ...trip, start: 100, burns: 112, end: 0, stop: null, extra: { litres: 12, price: 173 } }} />))).toMatch(/Bought on the way 12 l for €1\.73\/l, €21 .*expensive/);
+    expect(textOf(page(<ReportFuel fuel={{ ...trip, extra: null }} />))).not.toContain('Bought on the way');
   });
 });
 

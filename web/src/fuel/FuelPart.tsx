@@ -1,8 +1,9 @@
 import { type ReactNode, useId, useState } from 'react';
-import { type FuelAmount, type FuelChoice, type NextLoad, type Quote, setFuel, type TripFuel, type Truck } from '../api';
+import { type FuelAmount, type FuelChoice, getNextFuel, type NextLoad, type Quote, setFuel, type TripFuel, type Truck } from '../api';
 import { useCityName, useCityOfPlace } from '../cities';
 import { Failed } from '../Failed';
 import { useDecision } from '../hooks/useDecision';
+import { useLoaded } from '../hooks/useLoaded';
 import { Icon } from '../Icon';
 import './fuel.css';
 import { choiceIn, type Offer, type Offers, offersFor, useFuel } from './fuel';
@@ -11,38 +12,41 @@ import { litres, perLitre, placeText, planText, savesText, upper } from './words
 
 interface ChoiceProps {
   fuel: TripFuel;
-  offers: Offers;
+  /** Null while they are loaded, after the player has opened them. */
+  offers: Offers | null;
   /** Null while the plan decides. */
   chosen: FuelChoice | null;
   /** The trip begins after others, so its day may have other prices. */
   startsAt?: number;
   isBusy: boolean;
   onChoose: (choice: FuelChoice | null) => void;
+  onOpen?: (isOpen: boolean) => void;
   /** What went wrong with the last choice. */
   children?: ReactNode;
 }
 
 /** Where a trip fills up, in one line, and the tank before and after it. Who wants to choose opens the rest. */
-function Choice({ fuel, offers: { options, canSkip, suggested }, chosen, startsAt, isBusy, onChoose, children }: ChoiceProps) {
+function Choice({ fuel, offers, chosen, startsAt, isBusy, onChoose, onOpen, children }: ChoiceProps) {
   const cityName = useCityName();
   const name = useId();
-  const until = useFuel()?.until;
+  const { until, usual } = useFuel() ?? {};
+  const { options = [], canSkip = true, suggested } = offers ?? {};
   const now = choiceIn(fuel, chosen);
   const option = options.find((o) => o.at === now.at);
-  const planned = options.find((o) => o.at === fuel.stop?.at);
-  const hasChoice = options.length > 0;
+  const planned = fuel.stop && (options.find((o) => o.at === fuel.stop!.at)?.[fuel.stop.amount] ?? (usual === undefined ? undefined : { saves: fuel.stop.litres * (usual - fuel.stop.price) }));
+  const hasChoice = onOpen !== undefined || options.length > 0;
   /** Buying nothing is no choice, so a place where the trip needs nothing more fills the tank. */
   const isPossible = (o: Offer, amount: FuelAmount) => o[amount] === undefined || o[amount].litres > 0;
   const place = (o: Offer) => onChoose({ at: o.at, amount: isPossible(o, now.amount) ? now.amount : 'full' });
   return (
     <section className="fuel-part" aria-label="Fuel" aria-busy={isBusy}>
-      <p className="fuel-line" role="status"><Icon name="fuel" /><span>{planText(fuel, fuel.stop ? planned?.[fuel.stop.amount] : undefined, cityName)}</span></p>
+      <p className="fuel-line" role="status"><Icon name="fuel" /><span>{planText(fuel, planned ?? undefined, cityName)}</span></p>
       <BeforeAndAfter fuel={fuel} />
       {children}
       {hasChoice && (
-        <details>
+        <details onToggle={(e) => onOpen?.(e.currentTarget.open)}>
           <summary>{fuel.stop ? 'Choose where to fill up' : 'Fill up on this trip'}</summary>
-          <fieldset className="fuel-places">
+          {!offers ? <p className="hint" role="status">Looking for fuel stations…</p> : <fieldset className="fuel-places">
             <legend>Where</legend>
             <Row name={name} isChecked={now.at === 'none'} isOff={!canSkip} isSuggested={suggested === null} title="Not on this trip" detail={canSkip ? 'The tank is enough.' : 'The tank is not enough for this trip.'} onChoose={() => onChoose({ at: 'none', amount: 'full' })} />
             {options.map((o) => {
@@ -53,7 +57,7 @@ function Choice({ fuel, offers: { options, canSkip, suggested }, chosen, startsA
                   detail={isFull ? 'The tank is full there.' : buy && upper(savesText(buy.saves))} isLate={o.isLate === true} onChoose={() => place(o)} />
               );
             })}
-          </fieldset>
+          </fieldset>}
           {option && (
             <fieldset className="fuel-amounts">
               <legend>How much</legend>
@@ -124,14 +128,20 @@ export function NextFuel({ truck, load }: { truck: Pick<Truck, 'id'>; load: Next
   /** Until the live connection has the new plan. */
   const [wanted, setWanted] = useState<{ choice: FuelChoice | null; before: string } | null>(null);
   const { fuel } = load;
-  if (!fuel) return null;
   const known = JSON.stringify(fuel);
+  const [isOpen, setIsOpen] = useState(false);
+  // Only for somebody who looks at them, and again after the plan of this load has changed.
+  const { data, error } = useLoaded(async () => (isOpen ? (await getNextFuel(truck.id, load.freightId)).fuel : null), isOpen && known);
+  if (!fuel) return null;
+  const some = offersFor(fuel, cityOfPlace(load.legs[0]?.fromPlace ?? null), prices);
+  // An older server does not know the question. Then the page offers what it knows itself.
+  const offers = data?.options ? data : !isOpen || data || error ? some : null;
   const isWaiting = wanted?.before === known;
   const choose = async (choice: FuelChoice | null) => {
     if (await run(choice, (key) => setFuel(truck.id, load.freightId, choice, key)) !== undefined) setWanted({ choice, before: known });
   };
   return (
-    <Choice fuel={fuel} offers={offersFor(fuel, cityOfPlace(load.legs[0]?.fromPlace ?? null), prices)} chosen={isWaiting ? wanted.choice : fuel.chosen ? choiceIn(fuel, null) : null} startsAt={load.departsAt} isBusy={isBusy} onChoose={choose}>
+    <Choice fuel={fuel} offers={offers} chosen={isWaiting ? wanted.choice : fuel.chosen ? choiceIn(fuel, null) : null} startsAt={load.departsAt} isBusy={isBusy} onChoose={choose} onOpen={setIsOpen}>
       <Failed failure={failure} />
     </Choice>
   );
