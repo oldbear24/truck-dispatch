@@ -7,6 +7,7 @@ import { list } from '../phone/away';
 import { about, realTime } from '../shop/words';
 import { ActionDialog, SubmitButton } from './ActionDialog';
 import { type AdminEvent, endEvent, getEvents, startEvent, stopEvent } from './api';
+import { Closures } from './Closures';
 import { useOutcome } from './Outcome';
 import { Troubles } from './Troubles';
 import { useAction } from './useAction';
@@ -17,7 +18,7 @@ const longest = 28;
 const empty = { hasWarning: true, isLong: false, days: '10', reason: '' };
 const stateName: Record<AdminEvent['state'], string> = { warning: 'Announced', active: 'Now', recovery: 'Getting better', over: 'Over' };
 
-/** Events for all players: the drought, and trouble on the roads. */
+/** Events for all players: the drought, trouble on the roads, and stops that are closed. */
 export function Events({ now, speed }: { now: number; speed: number }) {
   const cityName = useCityName();
   const { data, error: failure, reload } = useLoaded(getEvents);
@@ -102,6 +103,7 @@ export function Events({ now, speed }: { now: number; speed: number }) {
         </section>
       </div>
       <Troubles now={now} speed={speed} say={say} />
+      <Closures now={now} speed={speed} say={say} />
       {changing?.how === 'end' && (
         <ActionDialog title="Choose the end of the drought" submit="Save the end" reason="optional" reasonHint="Only for the log." onClose={close}
           action={async ({ reason }) => {

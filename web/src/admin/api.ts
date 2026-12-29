@@ -1,6 +1,6 @@
 // Mirrors the package admin and the admin files of the package game on the
 // server. Money is in euro cents, and times are Unix milliseconds.
-import { type City, type Look, type News, type TrailerKind, type Trouble, type VehicleType, type World, request } from '../api';
+import { type City, type Closure, type Look, type News, type TrailerKind, type Trouble, type VehicleType, type World, request } from '../api';
 import type { VehicleId } from '../garage/catalogue/vehicles';
 
 export interface Place { id: string; name: string; kind: string }
@@ -237,6 +237,14 @@ export const getTroubles = () => request<{ now: AdminTrouble[]; kinds: string[] 
 /** The hours and minutes are in the game. The server looks for a busy road near the city. */
 export const startTrouble = (trouble: { kind: string; city: string; hours: number; delayMinutes: number }, key: string) => request<unknown>('/api/admin/troubles', { ...trouble, key });
 export const endTrouble = (id: number, key: string) => request<unknown>(`/api/admin/troubles/${id}/end`, { key });
+
+/** A stop that is closed now. */
+export type AdminClosure = Closure & { byAdmin: boolean };
+/** What is closed now, and the reasons that an admin can choose. */
+export const getAdminClosures = () => request<{ now: AdminClosure[]; reasons: string[] }>('/api/admin/closures');
+/** The hours are in the game. The server looks for a busy stop near the city. */
+export const closeStop = (closure: { reason: string; city: string; hours: number }, key: string) => request<unknown>('/api/admin/closures', { ...closure, key });
+export const openStop = (id: number, key: string) => request<unknown>(`/api/admin/closures/${id}/end`, { key });
 
 /** Also what no player can see yet. */
 export const getPlannedNews = () => request<News[]>('/api/admin/news');

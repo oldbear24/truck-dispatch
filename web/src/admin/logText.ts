@@ -1,5 +1,6 @@
 import { exactMoney, plural } from '../format';
 import { cargoName, goodsText } from '../freight';
+import { reasonName } from '../fuel/closed';
 import { troubleName } from '../road/causes';
 import type { LogEntry } from './api';
 import { nameOf, priceWith } from './prices';
@@ -75,6 +76,8 @@ export function lineOf(entry: LogEntry, names: Names): Line {
     case 'start_trouble': return subject === 'weight_check' ? line(`${admin} sent the police with a scale.`, [], [`Near ${word(after.near)}`]) : line(`${admin} put trouble on the road near ${word(after.near)}: ${troubleName(subject)}.`,
       [typeof after.hours === 'number' && `It lasts ${plural(after.hours, 'game hour')}`, typeof after.delayMinutes === 'number' && `Each vehicle waits ${after.delayMinutes} game minutes`]);
     case 'end_trouble': return before.kind === 'weight_check' ? line(`${admin} ended a weight check.`, [], [`Near ${word(before.near)}`]) : line(`${admin} ended the trouble near ${word(before.near)}: ${troubleName(word(before.kind))}.`);
+    case 'start_closure': return line(`${admin} closed a stop near ${word(after.near)}: ${reasonName(subject)}.`, [typeof after.hours === 'number' && `It stays closed for ${plural(after.hours, 'game hour')}`]);
+    case 'end_closure': return line(`${admin} opened the stop near ${word(before.near)} again.`, [typeof before.reason === 'string' && `It was closed: ${reasonName(before.reason)}`]);
     case 'start_event': return line(`${admin} started a ${subject}${after.hasWarning === true ? ', one game day after a warning' : ''}.`, [],
       typeof after.days === 'number' ? [`It lasts ${plural(after.days, 'game day')}`] : []);
     case 'end_event': return line(`${admin} chose another end for the ${subject}.`, [], typeof after.endsAt === 'number' ? [`It ends: ${when(after.endsAt)}`] : []);

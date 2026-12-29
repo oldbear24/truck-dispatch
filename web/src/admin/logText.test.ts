@@ -27,6 +27,11 @@ describe('the log', () => {
     expect(tell('money', 'Anna Trans', { balance: 0 }, { amount: -100, balance: -100 }).what).toBe('David took €1.00 from Anna Trans.');
   });
 
+  it('tells which stop an admin has closed or opened', () => {
+    expect(tell('start_closure', 'no_diesel', null, { near: 'Nossen', hours: 6 })).toEqual({ what: 'David closed a stop near Nossen: No diesel.', more: ['It stays closed for 6 game hours'], spoilers: [] });
+    expect(tell('end_closure', '17', { near: 'Nossen', reason: 'power_cut' }, null)).toEqual({ what: 'David opened the stop near Nossen again.', more: ['It was closed: Power cut'], spoilers: [] });
+  });
+
   it('keeps the loads of a moved truck apart as spoilers', () => {
     const load = { freightId: 4, from: 'kiel', to: 'brno', cargo: 'car_parts', reward: 120_000 };
     expect(tell('move_truck', 'truck 1 of Anna Trans', { city: 'kiel', place: 'kiel-east', trip: null, next: null }, { city: 'berlin', place: 'berlin-west' }))
