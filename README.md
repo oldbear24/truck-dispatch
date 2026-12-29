@@ -14,7 +14,12 @@ notebook remembers what they have seen. The start page shows the own yard in 3D,
 
 Every truck pulls a normal trailer, and companies can add a cooling trailer, a tipper or a container trailer for freight
 that pays more. Some loads are too heavy: they pay more, too, but now and then the police stands at a rest area with a
-scale. Anybody can ride along with a truck in 3D, through real hills, forests and towns.
+scale. Drivers who have met it warn the others on the radio. Anybody can ride along with a truck in 3D, through real hills,
+forests and towns.
+
+Every vehicle has a tank, and fuel does not cost the same everywhere: the price depends on the country, the station and the
+day. The driver fills up at a good place without a word, and whoever plans it saves some money. Now and then a rest area or
+a fuel station is closed for a while, and the map shows why and until when.
 
 Companies grow: they buy or lease more vehicles, find drivers in job interviews, and decorate their trucks in 3D. A game
 year takes four real weeks. Each region has its own weather, each season wants other freight, and in some summers the

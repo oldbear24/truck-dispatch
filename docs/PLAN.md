@@ -114,15 +114,19 @@ bank and never loses everything.
     impossible.
   - The big map shows the stops for trucks from near by. The number of parking places does not matter yet.
 - **Stops that are out of order** (the owner's idea, 28 December 2026): some rest areas and fuel stations are closed for a
-  while. The details are proposed:
-  - Reasons are, for example, a power cut, a burst pipe, building work, or a fuel station without diesel. It lasts from some
-    game hours to some game days, and about 1 or 2 of 100 stops are closed at a time *(tune)*.
-  - The map shows a closed stop with its reason and its end, and everybody sees it. The plan of a trip leaves it out, so the
-    driver takes the stop before it or a detour.
-  - If a stop closes while a driver is on the way there, the server works out the rest of the trip again, like for trouble on
-    the road. If the driver has to stop much earlier, a message says so. Who stands there already can finish the break.
-  - There is always another place in reach, so that nobody has to break the rules for driving hours.
-  - The admin can close and open a stop.
+  while. How it works today:
+  - A power cut, a burst pipe or building work closes the whole stop. A station without diesel or with broken pumps sells no
+    fuel, but drivers can still take a break there. It lasts from 3 game hours to 10 game days, and about 1.5 of 100 stops for
+    trucks are closed at a time *(tune)*.
+  - The map shows a closed stop with its reason and its end, and everybody sees it. A new plan leaves it out if it is still
+    closed when the vehicle gets there.
+  - If a stop closes while a driver is on the way there, he hears of it at that moment, and the server works out the rest of
+    the trip again. If he has to stop more than 30 minutes earlier, or to fill up somewhere else, a message says so. Whoever
+    stands there already finishes the break.
+  - Chance never leaves a gap of more than an hour of driving between two places of a road, so nobody has to break the rules
+    for driving hours. An admin can do that, and then a driver stops at the road.
+  - It changes the plan of about 1.5% of all trips, and costs a company 0.1% to 0.3% of its income in the simulation.
+  - The admin can close a busy stop near a city, and open every closed one again.
 - **Fuel stops:** prices differ by country, station and day, so it pays to think about where to fill up. How it works today,
   all numbers *(tune)*:
   - A truck has a tank for 600 litres, a van for 80. A trip pays for the fuel that it burns, at the average price of what is
@@ -151,11 +155,12 @@ bank and never loses everything.
     and 3% more *(tune)*. The plan shows the weight, the risk and the fine before the truck leaves, so it is always a decision
     and never a trap. These loads come on top of the others.
   - The police stands at a real rest area for 3 to 8 game hours. Every truck that comes by loses 10 game minutes. Nobody sees
-    a check before, also not in the plan. Later, drivers who have met one warn the others (radio warnings, 4.7).
+    a check before, also not in the plan. Drivers who have met one warn the others (radio warnings, 4.7).
   - How many checks there are follows from the roads of the world, so that a truck meets one every 2,000 km on average.
   - A truck that is too heavy pays 80 EUR for each tonne too much, and may go on only when another truck has taken the rest.
     The driver asks which one should come: 45 game minutes for 220 EUR, or 3 game hours for 110 EUR.
-  - Other companies see a truck that takes a break, and a legal weight.
+  - Other companies see a truck that takes a break, and a legal weight. If it was only weighed, they notice nothing until it
+    stands still for another reason, and then it seems to have stood there 10 game minutes longer.
   - Who follows the rules never pays a fine. Driving hours are no topic, because drivers always keep them.
   - Later, an own truck can take the rest, and when vehicles wear out, the police looks at tyres and brakes, too.
   - The admin can start and end a check. The dispatcher never takes a load that is too heavy.
@@ -410,9 +415,15 @@ something goes wrong. The game must be fun for a small group, and also for one p
   players who want a calm map.
 - **Helping:** repair another company's truck for a fee, rent out parking places or workshop time, pass on a load and
   share the money, and deliver together for big building projects.
-- **Radio warnings:** a driver who meets a police check, a jam or a breakdown warns the trucks behind on the same road.
-  Other players can slow down or change the route. Only ready-made messages, and who warns often is known as a good
-  neighbour.
+- **Radio warnings:** a driver who meets a weight check warns the trucks behind on the same road, at once and without a word
+  of the player. How it works today:
+  - The own company always hears it, and so does every company with a truck whose way still leads past that place. Nobody else
+    notices anything. Trouble on the road is on the map for everybody anyway.
+  - One hears where the police was and when, and not how long it stays or who was there. The map shows it for 2 game hours
+    after the last warning.
+  - A driver whose truck is too heavy asks whether to drive on or to go around. The police can be gone by then, and without an
+    answer he drives on. Always being too heavy still pays less than following the rules.
+  - Later: who warns often is known as a good neighbour.
 - **Convoys:** trucks that go the same way at the same time can drive together, of one company or of friends. They save
   fuel, and a breakdown is less bad.
 - **Nobody can damage another company.** No stealing, blocking or sabotage between players.
@@ -769,7 +780,7 @@ None at the moment.
 
 ## 10. Where things stand
 
-Last change: 28 December 2026. Update this section whenever something is finished, so that another session can
+Last change: 29 December 2026. Update this section whenever something is finished, so that another session can
 take over.
 
 **Released:** v0.8.0 (accounts and companies with recovery codes, money and freight, booking the next load, trip reports,
@@ -787,20 +798,24 @@ with job interviews, decoration in 3D, first goals, the season as a film, the re
 existing world learns the roads to new cities by itself, and then asks again for old roads that can be shorter through
 the new part. A better road is a new row, and only new offers, trips and bookings use it.
 
-**Ready for the next release, on branch `next`:**
+**In v0.12.0 also:** trailers with new cargo, loads that are too heavy, weight checks, ride along with a truck in 3D, and the
+cities Erfurt, Jena, Gera, Bratislava, Žilina, Košice, Banská Bystrica and Poprad. That makes 39 cities, with the map
+`central-europe-4`. The texts for the news are in `docs/STORY.md`.
 
-- Trailers with new cargo, loads that are too heavy, and weight checks, see 4.1 and 4.2. The migration is 017. Trips, next
-  loads and offers from before end as they were planned, on a normal trailer.
-- Ride along with a truck in 3D, see 4.12, and trailers that stand in the yard.
-- Erfurt, Jena and Gera, and five cities in Slovakia: Bratislava, Žilina, Košice, Banská Bystrica and Poprad. That makes 39
-  cities, with real stops there. The hole between Göttingen, Leipzig and Chemnitz is closed: Göttingen to Chemnitz is 257 km
-  instead of 333. A world with 31 cities learns about 2,800 roads, some of them for the new cargo, and asks again for 1,770
-  old ones, of which 85 get shorter, all because of Thuringia. Both parts share the map images `central-europe-4`, so there is
-  one new Compose file. A server that starts before the new map waits for it and goes on with the old cities. The texts for
-  the news are in `docs/STORY.md`.
+**In v0.13.0 also:** "Fuel and radio".
 
-A test brings a world of 0.10.0 and one of 0.11.0 to all of this in one step. Everything that was going on there ends to the
-cent.
+- A tank for every vehicle, fuel prices by country, station and day, and a choice where to fill up, see 4.1. The migration is
+  018. Every vehicle starts with a full tank. Trips and next loads from before cost what they were planned with.
+- Stops that are closed for a while (4.1), and drivers who warn others of weight checks on the radio (4.7). The migration is
+  019. A trip from before hears of closed stops like a new one.
+- The list of stops knows the country of each one. `server/cmd/stops` reads the borders from the raw map files, so a new map
+  needs no other file for that.
+- The server tests take about a third of the processor time. Tests hand their database on to the next one, most of them have a
+  small map with 12 cities, and GitHub runs them in five parts side by side. A test about the map, the characters or all
+  cities takes the whole one, see `newWholeWorld`.
+
+A test brings a world of 0.10.0, one of 0.11.0 and one of 0.12.0 to all of this in one step. Everything that was going on there
+ends to the cent.
 
 **Ready, but not connected yet:**
 
@@ -816,7 +831,10 @@ stranger can play for a week without help.
 2. Real rest areas, truck parking and fuel stations with detours, together with trouble on the road, breakdowns with a
    choice of service truck, and driver messages: done, v0.10.0.
 3. Trailers and new cargo, with loads that are too heavy and weight checks on the road. Among the cargo is coal, which
-   Katowice and Ostrava send in the whole year. Done, on branch `next`.
+   Katowice and Ostrava send in the whole year: done, v0.12.0.
+4. Fuel prices, choosing where to fill up, stops that are closed for a while, and radio warnings: done, v0.13.0.
+5. Proposed as the next large update: own service trucks together with the larger yards of milestone 4. Austria waits until
+   somebody has measured how much memory the server has.
 
 **Milestone 1, in this order:**
 
@@ -850,7 +868,7 @@ world is never wiped.
 
 The owner wants few, large updates and little talk about version numbers.
 
-A released migration never changes. Up to 016 they are released, so a new rule gets a new file.
+A released migration never changes. Up to 019 they are released, so a new rule gets a new file.
 
 **Known gaps:**
 
@@ -877,11 +895,14 @@ A released migration never changes. Up to 016 they are released, so a new rule g
   less. Far cities do the opposite. With 24, 31 and 34 cities, saving for the largest truck takes 59.8, 60.5 and 60.9
   real days in 48 worlds, and with 39 cities 60.3 in 12 worlds. The test allows 65, which is about two months.
 - The background map is a rectangle, so the server also stores countries without roads.
-- The road takes 7.7% of the income of a player who thinks, and the test allows 8%. More trouble needs another look at that.
+- The road takes 7.8% of the income of a player who thinks, and the test allows 8%. More trouble needs another look at that.
+- If somebody warned of a check in more than about 7 of 10 cases, always being too heavy would be the best plan for a player who
+  only takes the best pay. In the simulation, that happens in 34% of all cases with 150 companies.
+- A trip can hear of a closed stop only if its plan leads there. A player who watches the map can know more than the driver.
 - Nobody can send an own truck for the rest of a load that is too heavy, and the police looks only at the weight.
-- Somebody who reads the raw data can find a weight check: a truck of another company that waits for help seems to take a
-  break, but one of 310 or 55 minutes, and real breaks take 45. After a check without help, a rival's truck can jump
-  back on the map by up to 6 game minutes.
+- Somebody who reads the raw data can find a weight check where a truck of another company has to wait for help: it seems to
+  take a break, but one of 310 or 55 minutes, and real breaks take 45. If a truck that has been weighed, or goes around a check,
+  has a breakdown before its next stop, it jumps back a little on the map of others.
 - The table `game_event` is never emptied. With 39 cities it gets about 3,700 rows a day. Finished ones could go after a
   month.
 - The player ("You") has a random face and cannot choose another one.
