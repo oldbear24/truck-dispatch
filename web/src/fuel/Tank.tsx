@@ -20,8 +20,8 @@ export function Gauge({ label, litres: inside, tank }: { label: string; litres: 
 /** The tank before a trip and after it. */
 export const BeforeAndAfter = ({ fuel: { start, end, tank }, isOver = false }: { fuel: Pick<TripFuel, 'start' | 'end' | 'tank'>; isOver?: boolean }) => (
   <div className="gauges" role="group" aria-label={`Tank of ${litres(tank)}`}>
-    <Gauge label={isOver ? 'At the start' : 'Before'} litres={start} tank={tank} />
-    <Gauge label={isOver ? 'At the end' : 'After'} litres={end} tank={tank} />
+    <Gauge label={isOver ? 'Start' : 'Before'} litres={start} tank={tank} />
+    <Gauge label={isOver ? 'End' : 'After'} litres={end} tank={tank} />
   </div>
 );
 

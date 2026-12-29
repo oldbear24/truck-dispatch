@@ -84,7 +84,7 @@ function Row({ closure: c, now, onOpened }: { closure: AdminClosure; now: number
   const { run, isBusy, error } = useAction();
   return (
     <li>
-      <p><b>{reasonName(c.reason)}</b> at {stopText(c.stop)} {c.byAdmin && <span className="tag">By an admin</span>}{c.onlyFuel && <> <span className="tag">Only fuel</span></>}</p>
+      <p><b>{reasonName(c.reason)}</b> at {stopText(c.stop)}{c.stop.name && c.stop.near && `, near ${c.stop.near}`} {c.byAdmin && <span className="tag">By an admin</span>}{c.onlyFuel && <> <span className="tag">Only fuel</span></>}</p>
       <p>Until {clock(c.endsAt)}, in {duration(c.endsAt - now)}.</p>
       {error && <p className="notice" role="alert"><b>{error.title}</b> {error.text}</p>}
       <div className="buttons"><button type="button" className="plain" aria-disabled={isBusy} onClick={() => run(async (key) => { await openStop(c.id, key); onOpened(); })}>Open it again</button></div>
