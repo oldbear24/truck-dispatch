@@ -101,6 +101,13 @@ function sign(ground: string, mark: Part[], width = 1.5, high = 1.5): Part[] {
 const parkMark = (): Part[] => [[box(0.04, 1, 0.2, [-0.13, 2.25, -0.25]), white], [box(0.04, 0.18, 0.55, [-0.13, 3.07, 0.02]), white], [box(0.04, 0.18, 0.55, [-0.13, 2.66, 0.02]), white], [box(0.04, 0.55, 0.18, [-0.13, 2.68, 0.24]), white]];
 const scaleMark = (): Part[] => [[box(0.04, 0.12, 1, [-0.13, 2.2, 0]), white], [box(0.04, 0.4, 0.62, [-0.13, 2.5, 0.1]), white], [box(0.04, 0.28, 0.22, [-0.13, 2.5, -0.35]), white], [box(0.04, 0.22, 0.08, [-0.13, 2.32, 0]), white], [box(0.04, 0.12, 0.7, [-0.13, 3.05, 0]), white]];
 
+const pumpMark = (): Part[] => [[box(0.04, 0.95, 0.5, [-0.13, 2.25, -0.12]), white], [box(0.05, 0.28, 0.3, [-0.14, 2.8, -0.12]), '#1c57a5'], [box(0.04, 0.1, 0.72, [-0.13, 2.2, -0.12]), white], [box(0.04, 0.75, 0.08, [-0.13, 2.4, 0.4]), white], [box(0.04, 0.08, 0.28, [-0.13, 2.4, 0.26]), white]];
+
+/** A pump with its hose. The display looks to the truck and away from it. */
+const pump = (high = 1.75): Part[] => [
+  [box(0.62, high, 0.5, [0, 0.16, 0]), white], [box(0.64, 0.36, 0.52, [0, high - 0.2, 0]), '#2f7f5f'], [box(0.44, 0.3, 0.54, [0, high - 0.62, 0]), dark], [box(0.06, high * 0.6, 0.06, [0.42, high * 0.36, -0.1]), dark], [box(0.16, 0.22, 0.12, [0.38, high * 0.55, -0.16]), '#2f7f5f'],
+];
+
 function digger(): BufferGeometry {
   const kit = new Kit(true);
   kit.coats[0] = { main: yellow, second: yellow, rims: yellow, scheme: 'plain', area: [0, 0, 1, 1] };
@@ -135,6 +142,7 @@ function parts(name: PropName): Part[] {
     case 'lampPost': return [[rod(0.12, 8, [0, 0, 0], 5, 0.07), grey], [box(0.12, 0.1, 2.6, [0, 7.9, 0]), grey], ...[1.2, -1.2].map((z): Part => [box(0.32, 0.12, 0.8, [0, 7.86, z]), '#fff3d0'])];
     case 'parkSign': return sign('#1c57a5', parkMark());
     case 'checkSign': return sign('#1c57a5', scaleMark());
+    case 'fuelSign': return sign('#1c57a5', pumpMark());
     case 'worksSign': return sign(yellow, [[box(0.04, 0.7, 0.2, [-0.13, 2.45, 0]), dark], [box(0.04, 0.2, 0.2, [-0.13, 2.18, 0]), dark]], 1.3, 1.3);
     case 'worker': return vest(person(orange, '#3c4854', '#2b2320', 'work', yellow));
     case 'mechanic': return person('#2f5d94', '#2f5d94', '#4a3125', 'work', '#2a3c55');
@@ -146,6 +154,12 @@ function parts(name: PropName): Part[] {
     case 'camera': return [...[0, 2.1, 4.2].map((turn): Part => [box(0.05, 1.45, 0.05, [0, 0, 0]).rotateZ(0.3).rotateY(turn).translate(Math.cos(turn) * 0.42, 0, -Math.sin(turn) * 0.42), dark]), [box(0.55, 0.32, 0.26, [0.05, 1.42, 0]), dark], [new CylinderGeometry(0.12, 0.09, 0.3, 8).rotateZ(-Math.PI / 2).translate(0.45, 1.6, 0), '#4a535b'], [new CylinderGeometry(0.17, 0.17, 0.08, 9).rotateX(Math.PI / 2).translate(-0.1, 1.9, 0), dark]];
     case 'spotlight': return [...[0, 2.1, 4.2].map((turn): Part => [box(0.05, 2.6, 0.05, [0, 0, 0]).rotateZ(0.2).rotateY(turn).translate(Math.cos(turn) * 0.5, 0, -Math.sin(turn) * 0.5), dark]), [box(0.4, 0.9, 1.1, [0, 2.5, 0]), dark], [box(0.05, 0.76, 0.96, [0.21, 2.57, 0]), '#fff3d0']];
     case 'kiosk': return [[box(6.5, 2.7, 3.6, [0, 0, 0]), '#e6dcc0'], [box(7.3, 0.22, 4.6, [0, 2.7, 0]), '#a5523c'], [box(2.6, 1.1, 0.06, [-1.2, 1.1, -1.82]), glass], [box(2.8, 0.1, 0.7, [-1.2, 1, -2.1]), '#8c6b48'], [box(1, 2.1, 0.06, [1.9, 0, -1.82]), '#5d6b75'], [box(2.6, 0.5, 0.08, [-1.2, 2.2, -1.86]), '#c9402f'], [box(0.7, 0.9, 0.7, [4.2, 0, -1.4]), '#4d8a55']];
+    case 'pump': return [[box(2.6, 0.16, 0.9, [0, 0, 0]), '#c9c5ba'], ...pump(1.95), ...[1.12, -1.12].map((x): Part => [rod(0.08, 0.95, [x, 0.16, 0]), yellow])];
+    // The roof over the pumps for cars. Nobody pays for a name on it.
+    case 'canopy': return [
+      [box(13, 0.55, 8, [0, 4.6, 0]), white], [box(13.06, 0.22, 8.06, [0, 4.76, 0]), '#2f7f5f'], ...[-3.6, 3.6].map((x): Part => [box(0.34, 4.6, 0.34, [x, 0, 0]), grey]), [box(10.4, 0.16, 0.9, [0, 0, 0]), '#c9c5ba'],
+      ...[-1.6, 1.6].flatMap((x) => pump().map(([shape, colour]): Part => [shape.translate(x, 0, 0), colour])), ...[-4, 0, 4].flatMap((x) => [-2.2, 2.2].map((z): Part => [box(0.9, 0.06, 0.5, [x, 4.56, z]), '#fff3d0'])),
+    ];
     case 'bench': return [[box(1.9, 0.08, 0.7, [0, 0.74, 0]), '#a67d4e'], ...[0.75, -0.75].map((z): Part => [box(1.9, 0.07, 0.3, [0, 0.44, z]), '#a67d4e']), ...[0.7, -0.7].map((x): Part => [box(0.1, 0.74, 1.5, [x, 0, 0]), grey])];
     case 'scaleHouse': return [[box(4.4, 2.8, 2.8, [0, 0, 0]), '#dfe4e7'], [box(5, 0.24, 3.4, [0, 2.8, 0]), '#5d6b75'], [box(2.6, 1.2, 0.06, [-0.5, 1.15, -1.42]), glass], [box(0.06, 1.2, 1.6, [2.22, 1.15, -0.4]), glass], [box(0.9, 2.1, 0.06, [1.5, 0, -1.42]), '#1c57a5'], [box(4.42, 0.2, 2.82, [0, 0.3, 0]), '#1c57a5']];
     // A plate of steel in the ground, in a frame of concrete
