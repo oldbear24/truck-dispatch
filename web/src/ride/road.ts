@@ -53,6 +53,8 @@ export interface RoadPiece {
 
 /** A bridge is at least this high above the land, and the road begins to rise this many samples before it. */
 const [bridgeHigh, rampLong] = [4.2, 26];
+/** It never rises by more than this to a bridge. On the side of a mountain, the land there is cut instead. */
+const rampHigh = 7;
 /** The same for a tunnel below a river: metres from the road to the bottom of the river, and samples. */
 const [tunnelDeep, dipLong] = [9.5, 42];
 /** The land over a tunnel is at least this high above the road, and its hall is this high inside. */
@@ -78,9 +80,14 @@ function mostOf<T>(all: readonly T[]): T | undefined {
 /** How steep a road may be: metres up for each metre ahead. */
 export const steepest = { motorway: 0.057, street: 0.09 };
 
+/** Where a mountain is too steep for a road, the map has a tunnel through it. So the road stays at most this high above a line that
+ *  touches only the valleys, in metres on the screen. Without that, it would climb half of the mountain, on a bank as high as a tower. */
+const mostClimb = 12;
+
 /** Bends a line of heights as little as possible, so that it never rises or falls by more than told from one sample to the next one. */
 export function gentle(heights: Float64Array, most: (i: number) => number): Float64Array {
-  // One line lies over all tops and one under all valleys, and neither is too steep. So their middle is not too steep, either.
+  // One line lies over all tops and one under all valleys, and neither is too steep. So their middle is not too steep, either, and
+  // neither is the lower one of two such lines.
   const [over, under] = [heights.slice(), heights.slice()];
   const pass = (i: number, from: number) => {
     const rise = Math.min(most(i), most(from));
@@ -89,7 +96,7 @@ export function gentle(heights: Float64Array, most: (i: number) => number): Floa
   };
   for (let i = 1; i < heights.length; i++) pass(i, i - 1);
   for (let i = heights.length - 2; i >= 0; i--) pass(i, i + 1);
-  return over.map((v, i) => (v + under[i]!) / 2);
+  return over.map((v, i) => Math.min((v + under[i]!) / 2, under[i]! + mostClimb));
 }
 
 /** Stands for a tile that is not loaded yet. What is worked out with it is not remembered. */
@@ -241,7 +248,7 @@ export class Road {
       for (const there of far ? [k - far, k + far] : [k]) {
         if (there < 0 || there >= this.path.count) continue;
         const over = this.level[there]! - this.land[there]!;
-        if (far < rampLong && this.isBridge(there)) up = Math.max(up, (bridgeHigh - over) * smooth(1 - far / rampLong));
+        if (far < rampLong && this.isBridge(there)) up = Math.max(up, Math.min(bridgeHigh - over, rampHigh) * smooth(1 - far / rampLong));
         if (this.isUnderWater(there)) down = Math.max(down, (tunnelDeep + over) * smooth(1 - far / dipLong));
       }
     }
