@@ -1,4 +1,4 @@
-import { type Bed, beds, parking, type Place } from './plan';
+import { type Bed, beds, type Kind, type Place } from './plan';
 
 // What the dog does, as plain numbers. He sleeps nearly always, because every movement needs new pictures.
 
@@ -18,13 +18,14 @@ export interface DogPose extends Place {
 /** Where he rests, and whether he sleeps. */
 export interface Rest { bed: Bed; isAwake: boolean }
 
+type Parking = Place & { kind: Kind };
 export type Act =
   | { do: 'wake' }
   | { do: 'sleep' }
   /** The answer to a click. */
   | { do: 'wag' }
   /** To a vehicle that has just parked, and back. */
-  | { do: 'greet'; place: number }
+  | { do: 'greet'; at: Parking }
   | { do: 'move'; to: Bed };
 
 interface Step { seconds: number; pose: (t: number) => DogPose }
@@ -54,15 +55,17 @@ const door: Point = [beds.kennel.x, 12.9];
 const entrance = (bed: Bed): Point => (bed === 'kennel' ? door : [beds.blanket.x, beds.blanket.z]);
 
 /** Where he stops to greet a vehicle: beside its nose, so that he is seen from the side. */
-export function greetingAt(place: number): Place {
-  const { kind, x } = parking[place]!;
+export function greetingAt({ kind, x }: Parking): Place {
   return kind === 'truck' ? { x: x + 1, z: front, turn: 180 } : { x: x - 0.9, z: 14.3, turn: 0 };
 }
 
+/** He greets only those that park near the gate. The others are too far away for his short legs. */
+export const isNear = ({ x, z }: Place) => x > -32 && z > 0;
+
 /** The corners of his way from a bed to a vehicle. */
-function wayTo(bed: Bed, place: number): Point[] {
+function wayTo(bed: Bed, place: Parking): Point[] {
   const { x, z } = greetingAt(place);
-  if (parking[place]!.kind === 'van') return [entrance(bed), [2.4, 13.2], [10, 13.2], [x - 1.2, z], [x, z]];
+  if (place.kind === 'van') return [entrance(bed), [2.4, 13.2], [10, 13.2], [x - 1.2, z], [x, z]];
   return [entrance(bed), [-3.4, front - 0.3], [-5, front], [x, z]];
 }
 
@@ -138,10 +141,10 @@ export function scriptFor(rest: Rest, act: Act): Script {
       return script([...out.steps, ...lieDown(act.to, out.turn)], { bed: act.to, isAwake: true }, true);
     }
     case 'greet': {
-      const points = wayTo(bed, act.place);
+      const points = wayTo(bed, act.at);
       const out = leave(rest, points);
-      const back = walk(points.toReversed(), greetingAt(act.place).turn);
-      const there: DogPose = { ...awake, ...greetingAt(act.place), up: 1 };
+      const back = walk(points.toReversed(), greetingAt(act.at).turn);
+      const there: DogPose = { ...awake, ...greetingAt(act.at), up: 1 };
       const towards = there.turn === 180 ? -70 : 70; // vehicles are on the side away from the street
       return script([
         ...out.steps, change({ ...there, turn: out.turn }, there, 0.2), wagging(there, 2.2, towards), ...back.steps, ...lieDown(bed, back.turn),

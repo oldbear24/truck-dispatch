@@ -2,6 +2,7 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 're
 import { isCalm } from '../motion';
 import { type Level, levelAfter, recallLevel, rememberLevel } from './device';
 import { pageIsReady } from './idle';
+import type { YardSize } from './plan';
 import type { Picture, Still, YardScene } from './scene/YardScene';
 
 /** What the player sees: only the sky, the yard in 3D, or a drawing instead of it. */
@@ -17,6 +18,7 @@ interface Options {
   host: RefObject<HTMLElement | null>;
   /** Null until the size of the yard is known. */
   picture: Picture | null;
+  yard: YardSize;
   /** False while nobody can see the yard. Nothing is drawn then. */
   isActive: boolean;
   onStill: (still: Still) => void;
@@ -31,8 +33,8 @@ async function findLevel(scene: YardScene): Promise<Level> {
 }
 
 /** Loads the yard in 3D when the page has nothing better to do, and keeps it up to date. */
-export function useScene({ host, picture, isActive, onStill }: Options): { shown: Shown; pet: () => void } {
-  const [shown, setShown] = useState<Shown>(() => (recallLevel() === 'still' ? 'still' : 'nothing'));
+export function useScene({ host, picture, yard, isActive, onStill }: Options): { shown: Shown; pet: () => void } {
+  const [shown, setShown] = useState<Shown>(() => (recallLevel(yard) === 'still' ? 'still' : 'nothing'));
   const [attempt, setAttempt] = useState(0);
   const isReady = isActive && picture !== null;
   /** Nothing is loaded before the yard is shown for the first time. */
@@ -49,7 +51,9 @@ export function useScene({ host, picture, isActive, onStill }: Options): { shown
   const isAway = useRef(false);
 
   useEffect(() => {
-    if (!isWanted || recallLevel() === 'still') return;
+    if (!isWanted) return;
+    if (recallLevel(yard) === 'still') return setShown('still');
+    setShown((now) => (now === '3d' ? 'nothing' : now)); // the yard has another size now
     let isGone = false;
     let timer: number | undefined;
     const close = () => {
@@ -71,11 +75,11 @@ export function useScene({ host, picture, isActive, onStill }: Options): { shown
       await pageIsReady();
       const { YardScene } = await import('./scene/YardScene');
       if (isGone) return;
-      const known = recallLevel() as 'full' | 'light' | null;
+      const known = recallLevel(yard) as 'full' | 'light' | null;
       wasAway.current = isAway.current;
       timer = window.setTimeout(() => {
         if (wasAway.current) return;
-        rememberLevel('still');
+        rememberLevel('still', yard);
         giveUp();
       }, longestStart);
       const opened = await YardScene.open(host.current!, {
@@ -92,7 +96,7 @@ export function useScene({ host, picture, isActive, onStill }: Options): { shown
       const level = known ?? (await findLevel(opened));
       if (known) await opened.measure(1);
       if (isGone) return;
-      if (!known && !wasAway.current) rememberLevel(level);
+      if (!known && !wasAway.current) rememberLevel(level, yard);
       if (level === 'still' && !wasAway.current) giveUp();
       else setShown('3d');
     };
@@ -102,7 +106,15 @@ export function useScene({ host, picture, isActive, onStill }: Options): { shown
       giveUp();
     });
     return close;
-  }, [isWanted, attempt, host]);
+  }, [isWanted, attempt, host, yard]);
+
+  useEffect(() => {
+    if (!isActive) return;
+    const cheer = () => scene.current?.cheer();
+    const signs = ['pointermove', 'pointerdown', 'keydown'] as const;
+    for (const sign of signs) window.addEventListener(sign, cheer, { passive: true });
+    return () => { for (const sign of signs) window.removeEventListener(sign, cheer); };
+  }, [isActive]);
 
   useLayoutEffect(() => {
     isAway.current = !isReady;

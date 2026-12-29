@@ -1,254 +1,207 @@
-// Only for development: answers as in section 7 of the fuel contract, on top of those of a server from before fuel. main.tsx loads it
-// with `VITE_FAKE_FUEL=1 npm run dev`, and it never gets into a build. The numbers are made up, but they fit together.
-import type { Closure, DriverMessage, FuelChoice, FuelOption, FuelPrices, Heard, Leg, NextLoad, Quote, RoutePoint, Segment, Stop, Trip, TripFuel, TripReport, Truck, VehicleType, World } from '../api';
+// Only for development: yards as in the yard contract, on top of a server that has none. main.tsx loads it with
+// `VITE_FAKE_YARD=1 npm run dev`, and it never gets into a build. The number is how many times faster than in the game they build.
+import type { Dispatcher, Freight, LevelTerms, Plot, PublicYard, Truck, World, Yard, YardCatalogue } from '../api';
+import { priceOf } from '../yard/decor/rules';
+import type { YardSize } from '../yard/plan';
+import type { BuildingKind, BuildingLevel } from '../yard/plots';
+import { worthOf, worthOfPlot } from '../yards/words';
 
 const real = window.fetch.bind(window);
-const minute = 60_000;
-const usual = 150;
-const countries: Record<string, number> = { DE: 113, CZ: 97, PL: 87, SK: 98 };
-const kinds: Record<Stop['kind'] | 'city', number> = { services: 106, rest_area: 106, parking: 100, fuel: 98, city: 101 };
-
-/** Always the same number from 0 to 1 for a text. */
-function chance(text: string): number {
-  let h = 2166136261;
-  for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-  h = Math.imul(h ^ (h >>> 15), 2246822507);
-  return ((h ^ (h >>> 13)) >>> 0) / 2 ** 32;
-}
-
-let world: World | null = null;
-let stops: Stop[] = [];
-let companyId = 0;
-let closures: Closure[] = [];
-let closureVersion = 1;
-const routes = new Map<string, RoutePoint[]>();
-const choices = new Map<string, FuelChoice | null>();
-const percents: Record<string, number> = { fuelGermany: 113, fuelCzechia: 97, fuelPoland: 87, fuelSlovakia: 98 };
-let answered = false;
-
-const clockNow = () => Date.now();
-const day = (add = 0) => Math.floor((world!.epoch + (clockNow() - world!.epoch) * world!.speed) / 86_400_000) + add;
-const midnight = () => world!.epoch + (((day() + 1) * 86_400_000 - world!.epoch) / world!.speed);
-const nearest = (s: { lon: number; lat: number }) => world!.cities.reduce((a, b) => (Math.hypot(a.lon - s.lon, a.lat - s.lat) < Math.hypot(b.lon - s.lon, b.lat - s.lat) ? a : b));
-const priceOf = (id: string, country: string, kind: Stop['kind'] | 'city', add = 0) =>
-  Math.round(usual * (countries[country] ?? 100) / 100 * (kinds[kind] / 100) * (0.97 + 0.06 * chance(id)) * (1 + 0.06 * Math.sin((day(add) + 9 * chance(country)) / 2)));
-const cityPrice = (id: string, add = 0) => priceOf(id, world!.cities.find((c) => c.id === id)?.country ?? 'CZ', 'city', add);
-const stopPrice = (s: Stop) => priceOf(s.id, nearest(s).country, s.kind);
-
-const prices = (): FuelPrices => ({
-  day: day(), until: midnight(), usual,
-  cities: Object.fromEntries(world!.cities.map((c) => [c.id, { price: cityPrice(c.id), before: cityPrice(c.id, -1) }])),
-  stations: Object.fromEntries(stops.filter((s) => s.fuel).map((s) => [s.id, stopPrice(s)])),
-});
-
-/** Fuel stations right at the road of a leg, with the driving time to them. */
-function atRoad(leg: Leg): { stop: Stop; driven: number }[] {
-  const road = routes.get(leg.routeId);
-  if (!road) return [];
-  return stops.filter((s) => s.fuel && !closures.some((c) => c.stop.id === s.id)).flatMap((stop) => {
-    const p = road.find(([lon, lat]) => Math.abs(lat - stop.lat) < 0.004 && Math.abs(lon - stop.lon) < 0.006);
-    return p ? [{ stop, driven: p[2] }] : [];
-  }).sort((a, b) => a.driven - b.driven);
-}
-
-interface Plan { legs: Leg[]; segments?: Segment[]; meters: number; arrivesAt: number; dueAt?: number | null }
-const cityOfPlace = (id: string | null | undefined) => world!.cities.find((c) => c.places.some((p) => p.id === id))?.id ?? null;
-
-function fuelFor(plan: Plan, type: VehicleType, seed: string, choice: FuelChoice | null | undefined, dueAt: number | null): NonNullable<Quote['fuel']> & { leg: number; driven: number | null } {
-  const [tank, reserve] = type === 'van' ? [80, 8] : [600, 60];
-  const start = Math.round(tank * (0.15 + 0.75 * chance(`tank ${seed}`)));
-  const burns = Math.max(1, Math.round((plan.meters / 100_000) * (type === 'van' ? 9 : 30)));
-  const needed = Math.max(0, burns + reserve - start);
-  const city = cityOfPlace(plan.legs[0]?.fromPlace) ?? world!.cities[0]!.id;
-  const arrivesAt = plan.arrivesAt + ((type === 'van' ? 5 : 10) * minute) / world!.speed;
-  const isLate = dueAt === null ? null : arrivesAt > dueAt;
-  const option = (at: string, stop: Stop | null, price: number, full: number): FuelOption =>
-    ({ at, city: stop ? null : city, stop, price, arrivesAt, isLate, full: { litres: full, saves: full * (usual - price) }, needed: { litres: needed, saves: needed * (usual - price) } });
-  const found = plan.legs.flatMap((l, leg) => atRoad(l).map((s) => ({ ...s, leg })));
-  const step = Math.max(1, Math.ceil(found.length / 11));
-  const onRoad = found.filter((_, i) => i % step === 0);
-  const before = (leg: number) => plan.legs.slice(0, leg).reduce((sum, l) => sum + l.meters, 0);
-  const options = [option('city', null, cityPrice(city), tank - start), ...onRoad.map(({ stop, leg, driven }) => {
-    const share = (before(leg) + plan.legs[leg]!.meters * (driven / (routes.get(plan.legs[leg]!.routeId)!.at(-1)![2] || 1))) / plan.meters;
-    return option(stop.id, stop, stopPrice(stop), Math.round(tank - start + burns * share));
-  })];
-  const canSkip = start >= burns;
-  const best = options.toSorted((a, b) => a.price - b.price)[0]!;
-  const suggested = needed === 0 ? null : best.at;
-  const at = choice?.at ?? suggested ?? 'none';
-  const picked = options.find((o) => o.at === at);
-  const amount = choice?.amount ?? 'full';
-  const litres = picked?.[amount].litres ?? 0;
-  const spot = onRoad.find((s) => s.stop.id === at);
-  const missing = Math.max(0, burns - start - litres);
-  const price = Math.round(picked && burns > 0 ? (148 * start + picked.price * litres) / (start + litres) : 148);
-  const stop: TripFuel['stop'] = picked && litres > 0 ? { at, city: picked.city, stop: picked.stop, price: picked.price, litres, amount } : null;
-  return { start, burns, end: Math.max(0, start + litres - burns), tank, price, stop, extra: missing > 0 ? { litres: missing, price: Math.round(usual * 1.15) } : null, chosen: choice != null, options, canSkip, suggested, leg: spot?.leg ?? 0, driven: spot?.driven ?? null };
-}
-
-/** Puts the stage into a plan, and everything after it comes later. */
-function withStage(segments: Segment[], type: VehicleType, { stop, leg, driven }: ReturnType<typeof fuelFor>): Segment[] {
-  if (!stop || !segments.length) return segments;
-  const takes = ((type === 'van' ? 5 : 10) * minute) / world!.speed;
-  const later = (s: Segment): Segment => ({ ...s, startsAt: s.startsAt + takes, endsAt: s.endsAt + takes });
-  const at = driven === null ? (segments[0]!.kind === 'swap' ? 1 : 0) : segments.findIndex((s) => s.leg === leg && s.kind === 'drive' && s.detour == null && s.driveFrom <= driven && s.driveTo >= driven);
-  if (at < 0) return segments;
-  const s = segments[at]!;
-  const pump = (startsAt: number, drive: number): Segment => ({ kind: 'refuel', leg, startsAt, endsAt: startsAt + takes, driveFrom: drive, driveTo: drive, stop: stop.stop });
-  if (driven === null) return [...segments.slice(0, at), pump(s.startsAt, 0), ...segments.slice(at).map(later)];
-  const middle = s.startsAt + (s.endsAt - s.startsAt) * ((driven - s.driveFrom) / (s.driveTo - s.driveFrom || 1));
-  return [...segments.slice(0, at), { ...s, endsAt: middle, driveTo: driven }, pump(middle, driven), later({ ...s, startsAt: middle, driveFrom: driven }), ...segments.slice(at + 1).map(later)];
-}
-
-/** Adds fuel to a plan. */
-function filled<T extends Plan>(plan: T, type: VehicleType, seed: string, choice: FuelChoice | null | undefined, dueAt: number | null, hasOptions = false): T {
-  const all = fuelFor(plan, type, seed, choice, dueAt);
-  const { options, canSkip, suggested, leg: _, driven: __, ...fuel } = all;
-  const segments = withStage(plan.segments ?? [], type, all);
-  const takes = segments.length ? segments.at(-1)!.endsAt - plan.segments!.at(-1)!.endsAt : 0;
-  return { ...plan, ...(plan.segments && { segments }), arrivesAt: plan.arrivesAt + takes, fuel: { ...fuel, ...(hasOptions && { options, canSkip, suggested }) } };
-}
-
-const known = new Map<number, Truck>();
-function truckWithFuel(t: Truck): Truck {
-  known.set(t.id, t);
-  if (t.companyId !== companyId) return { ...t, fuel: null };
-  const [tank, seed] = [t.type === 'van' ? 80 : 600, String(t.id)];
-  const next = <N extends NextLoad | null | undefined>(n: N): N => n && filled(n, t.type, `${seed} ${n.freightId}`, choices.get(`next ${n.freightId}`), n.dueAt);
-  const trip = t.trip && filled<Trip>(t.trip, t.type, seed, choices.get(`now ${t.id}`), t.trip.dueAt);
-  return { ...t, fuel: { litres: Math.round(tank * (0.15 + 0.75 * chance(`tank ${seed}`))), tank, price: 146 }, trip, next: next(t.next), afterNext: next(t.afterNext) };
-}
-
-/** Two hours of the game. */
-const untilOf = (heardAt: number) => heardAt + (120 * minute) / world!.speed;
-const radio = (): Heard[] => {
-  const at = stops[Math.floor(chance('radio') * stops.length)];
-  const other = stops[Math.floor(chance('radio 2') * stops.length)];
-  return at && other ? [{ id: 5, kind: 'weight_check', lon: at.lon, lat: at.lat, near: at.near, heardAt: started - 25 * minute, until: untilOf(started - 25 * minute), byOwn: true }, { id: 6, kind: 'weight_check', lon: other.lon, lat: other.lat, near: other.near, heardAt: started - 4 * minute, until: untilOf(started - 4 * minute), byOwn: false }] : [];
+const quick = Number(import.meta.env.VITE_FAKE_YARD) || 1;
+const hours = [16, 48, 96];
+const terms = (prices: number[], costs: number[], does: Record<string, number>[]): LevelTerms[] => prices.map((price, i) => ({ price: price * 100, hours: hours[i]!, costs: costs[i]! * 100, does: does[i]!, paysBackDays: 120 + 70 * i }));
+const buildings: YardCatalogue['buildings'] = {
+  workshop: terms([18_000, 35_000, 70_000], [120, 200, 320], [{ fewerBreakdowns: 50, minutes: 60, serviceTrucks: 1 }, { fewerBreakdowns: 60, minutes: 45, serviceTrucks: 1 }, { fewerBreakdowns: 70, minutes: 30, serviceTrucks: 2 }]),
+  warehouse: terms([22_000, 45_000, 90_000], [60, 120, 220], [{ earns: 26_000, loads: 1 }, { earns: 56_000, loads: 2 }, { earns: 105_000, loads: 3 }]),
+  office: terms([12_000, 28_000, 60_000], [60, 120, 220], [{}, {}, { cities: 3, perLoad: 3500 }]),
+  fuel: terms([15_000, 35_000, 70_000], [50, 90, 160], [{ litres: 5000, percentOff: 4, earns: 9000 }, { litres: 15_000, percentOff: 6, earns: 20_000 }, { litres: 40_000, percentOff: 8, earns: 42_000 }]),
+  wash: terms([8000, 18_000, 40_000], [30, 60, 110], [{ earns: 9000 }, { earns: 19_000 }, { earns: 38_000 }]),
 };
-const started = clockNow();
+const allows = (levels: number[], stores: number) => Object.fromEntries((['workshop', 'warehouse', 'office', 'fuel', 'wash'] as BuildingKind[]).map((kind, i) => [kind, { level: levels[i] as BuildingLevel, count: kind === 'warehouse' ? stores : 1 }])) as YardCatalogue['sizes']['small']['allows'];
+const catalogue: YardCatalogue = {
+  sizes: {
+    small: { plots: 3, truckPlaces: 4, sites: 1, allows: allows([2, 2, 2, 1, 1], 1), grow: { price: 6_000_000, hours: 48 } },
+    medium: { plots: 6, truckPlaces: 12, sites: 1, allows: allows([3, 3, 3, 2, 2], 2), grow: { price: 18_000_000, hours: 96 } },
+    large: { plots: 10, truckPlaces: 30, sites: 2, allows: allows([3, 3, 3, 3, 3], 6), grow: null },
+  },
+  buildings, billDays: 7, stop: { freeMinutes: 10, percentLater: 50 }, land: { price: 2_500_000, percentBack: 40 },
+};
 
-function messages(): DriverMessage[] {
-  const truck = [...known.values()].find((t) => t.companyId === companyId && t.type === 'truck');
-  if (!truck) return [];
-  const base = { truckId: truck.id, truckName: truck.name, driver: { id: 1, name: 'Marta', face: 4, age: 52 }, fine: null, hasWay: false, isRead: false };
-  const option = (id: 'wait' | 'around', later: number, profit: number) => ({ id, price: 0, arrivesAt: started + later * minute, isLate: false, profit });
-  return [
-    { ...base, id: 9_000_002, at: started - 2 * minute, kind: 'radio', cause: 'weight_check', text: 'Somebody on the radio says that the police stands near Niemodlin with a scale. We have a little more on board than we should. Do I drive on, or go around?', near: 'Niemodlin',
-      isOpen: !answered, until: started + 20 * minute, options: answered ? [] : [option('wait', 95, 41_200), option('around', 128, 33_900)], hasWay: true, answer: answered ? 'around' : null },
-    { ...base, id: 9_000_001, at: started - 40 * minute, kind: 'closed', cause: 'power_cut', text: 'The car park where I wanted to sleep is dark, and the coffee machine, too. I take the next one.', near: 'Nossen', isOpen: false, until: started - 40 * minute, options: [], answer: null },
-  ];
-}
+const key = 'fake-yards';
+const query = new URLSearchParams(location.search);
+const free = (size: YardSize): Plot[] => Array.from({ length: catalogue.sizes[size].plots }, (_, i) => ({ plot: i + 1, kind: null, level: 0, site: null }));
+interface Saved { yards: Yard[]; spent: number; service: Record<number, boolean>; second: Dispatcher['person'] }
+let saved: Saved | null = JSON.parse(localStorage.getItem(key) ?? 'null');
+let world: World | null = null;
+let homeCity = '';
+let companyId = 0;
+let last: Record<string, unknown> | null = null;
+let tell: ((m: unknown) => void) | null = null;
 
-const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
-let last: { trucks: Truck[] } & Record<string, unknown> | null = null;
-let tell: ((data: unknown) => void) | null = null;
-const live = (m: { trucks: Truck[] }) => ({ ...m, trucks: m.trucks.map(truckWithFuel), closures: closureVersion, radio: radio() });
-const tellAll = () => { if (last) tell?.({ ...last, now: clockNow(), trucks: [...known.values()] }); };
+const inReal = (hours: number) => (hours * 3_600_000) / (world?.speed ?? 4) / quick;
+const newYard = (id: number, city: string, size: YardSize, isHome: boolean): Yard => (
+  { id, city, size, isHome, growsSince: null, growsUntil: null, isAsleep: false, look: {}, owned: {}, plots: free(size), fuel: null, books: { earns: 0, costs: 0, nextAt: 0 } }
+);
+const begin = (size: YardSize): Saved => ({ yards: [newYard(1, '', size, true)], spent: 0, service: {}, second: null });
+const bigger = { small: 'medium', medium: 'large', large: 'large' } as const;
 
-async function roadsOf(legs: Leg[]): Promise<void> {
-  await Promise.all(legs.filter((l) => !routes.has(l.routeId)).map(async (l) => { routes.set(l.routeId, await (await real(`/api/routes/${l.routeId}`)).json()); }));
-}
-
-async function prepare(): Promise<void> {
-  if (stops.length) return;
-  world = await (await real('/api/world')).json();
-  const me = await real('/api/me');
-  if (!me.ok) return;
-  companyId = (await me.json()).company.id;
-  stops = await (await real('/api/stops')).json();
-  const reasons = ['power_cut', 'burst_pipe', 'building_work', 'no_diesel', 'pump_repair'];
-  closures = stops.filter((s) => chance(`closed ${s.id}`) < 0.015).map((stop, i) => {
-    const reason = reasons[i % (stop.fuel ? 5 : 3)]!;
-    return { id: i + 1, stop, reason, onlyFuel: i % (stop.fuel ? 5 : 3) > 2, startsAt: started - 30 * minute, endsAt: started + (20 + 300 * chance(`until ${stop.id}`)) * minute };
-  });
-}
-
-async function answer(path: string, init: RequestInit | undefined): Promise<Response | null> {
-  const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
-  const pass = (more: object) => real(path, { ...init, body: JSON.stringify(more) });
-  await prepare();
-  if (!stops.length) return null;
-  if (path === '/api/fuel') return json(prices());
-  if (path === '/api/closures') return json(closures);
-  if (path === '/api/quotes') {
-    const { fuel, ...rest } = body;
-    const res = await pass(rest);
-    if (!res.ok) return res;
-    const quote: Quote = await res.json();
-    await roadsOf(quote.legs);
-    const truck = known.get(rest.truckId);
-    const isNew = truck?.trip || rest.next ? `${rest.truckId} ${rest.freightId}` : String(rest.truckId);
-    if (fuel && fuel.at !== 'none' && closures.some((c) => c.stop.id === fuel.at)) return json({ error: 'this fuel station is closed now', newPlan: true }, 409);
-    const more = filled(quote, truck?.type ?? 'truck', isNew, fuel, quote.penalty > 0 ? 0 : quote.arrivesAt + 200 * minute, true);
-    const saved = more.fuel!.stop ? Math.round((more.fuel!.burns * (usual - more.fuel!.price))) : 0;
-    if (more.check) more.check = { ...more.check, heard: { near: 'Niemodlin', heardAt: started - 25 * minute } };
-    return json({ ...more, costs: { ...more.costs, fuel: more.costs.fuel - saved }, profit: more.profit + saved });
-  }
-  if (path === '/api/trips' && body) {
-    const { fuel, ...rest } = body;
-    choices.set(`now ${rest.truckId}`, fuel ?? null);
-    return pass(rest);
-  }
-  if (path === '/api/bookings') {
-    const { fuel, ...rest } = body;
-    choices.set(`next ${rest.freightId}`, fuel ?? null);
-    return pass(rest);
-  }
-  const asked = /^\/api\/trucks\/(\d+)\/fuel\?freightId=(\d+)$/.exec(path);
-  if (asked) {
-    const t = known.get(Number(asked[1]));
-    const load = [t?.next, t?.afterNext].find((l) => l?.freightId === Number(asked[2]));
-    if (!t || !load || t.companyId !== companyId) return json({ error: 'this truck has no such next load' }, 404);
-    await roadsOf(load.legs);
-    return json({ fuel: filled(load, t.type, `${t.id} ${load.freightId}`, choices.get(`next ${load.freightId}`), load.dueAt, true).fuel });
-  }
-  if (/^\/api\/trucks\/\d+\/fuel$/.test(path)) {
-    choices.set(`next ${body.freightId}`, body.fuel);
-    setTimeout(tellAll, 700);
-    return json({});
-  }
-  if (path === '/api/messages') return json([...messages(), ...await (await real(path)).json()]);
-  if (/^\/api\/messages\/9\d{6}\/answer$/.test(path)) {
-    answered = true;
-    return json({});
-  }
-  if (path === '/api/messages/read' && body.upTo > 9_000_000) return json({});
-  if (/^\/api\/trips\/\d+$/.test(path)) {
-    const res = await real(path, init);
-    if (!res.ok) return res;
-    const t: TripReport = await res.json();
-    await roadsOf(t.legs);
-    return json({ ...t, ...filled({ ...t, arrivesAt: t.arrivedAt }, t.truckType, String(t.id), null, null) });
-  }
-  if (path === '/api/admin/prices') {
-    const names = Object.keys(percents);
-    if (body) for (const n of names) if (n in body.changes) percents[n] = body.changes[n] ?? 100;
-    const res = await real(path, body && { ...init, body: JSON.stringify({ ...body, changes: Object.fromEntries(Object.entries(body.changes).filter(([n]) => !names.includes(n))) }) });
-    const list = res.ok ? await res.json() : [];
-    return json([...list, ...names.map((name) => ({ name, unit: 'percent', value: percents[name], default: { fuelGermany: 113, fuelCzechia: 97, fuelPoland: 87 }[name] ?? 98, min: 70, max: 140 }))]);
-  }
-  if (path === '/api/admin/closures') {
-    if (body) {
-      const c = world!.cities.find((x) => x.id === body.city)!;
-      const stop = stops.reduce((a, b) => (Math.hypot(a.lon - c.lon, a.lat - c.lat) < Math.hypot(b.lon - c.lon, b.lat - c.lat) ? a : b));
-      closures = [{ id: 1000 + closureVersion, stop, reason: body.reason, onlyFuel: ['no_diesel', 'pump_repair'].includes(body.reason), startsAt: clockNow(), endsAt: clockNow() + (body.hours * 60 * minute) / world!.speed }, ...closures];
-      closureVersion++;
-      tellAll();
+/** What is finished follows from the time. */
+function now(): Saved {
+  saved ??= begin((query.get('size') ?? 'small') as YardSize);
+  const at = Date.now();
+  for (const y of saved.yards) {
+    if (y.isHome) y.city = homeCity;
+    if (y.growsUntil !== null && y.growsUntil <= at) {
+      Object.assign(y, { size: bigger[y.size], growsSince: null, growsUntil: null });
+      y.plots = free(y.size).map((p, i) => y.plots[i] ?? p);
     }
-    return json({ now: closures.map((c) => ({ ...c, byAdmin: c.id >= 1000 })), reasons: ['power_cut', 'burst_pipe', 'building_work', 'no_diesel', 'pump_repair'] });
+    for (const p of y.plots) if (p.site && p.site.endsAt <= at) Object.assign(p, { level: p.site.level, site: null });
+    const station = y.plots.find((p) => p.kind === 'fuel' && p.level > 0);
+    const midnight = at + inReal(6);
+    if (!station) y.fuel = null;
+    else {
+      y.fuel ??= { litres: 0, tank: 0, price: 0, ordered: null, offer: { price: 0, until: 0 } };
+      Object.assign(y.fuel, { tank: buildings.fuel[station.level - 1]!.does.litres, offer: { price: 141, until: midnight } });
+      const { ordered, litres, price } = y.fuel;
+      if (ordered && ordered.arrivesAt <= at) Object.assign(y.fuel, { litres: litres + ordered.litres, price: (litres * price + ordered.litres * ordered.price) / (litres + ordered.litres), ordered: null });
+    }
+    const levels = y.plots.flatMap((p) => (p.kind && p.level ? buildings[p.kind][p.level - 1]! : []));
+    y.books = { earns: levels.reduce((sum, l) => sum + (l.does.earns ?? 0), 0), costs: levels.reduce((sum, l) => sum + l.costs, 0), nextAt: at + 5 * 3_600_000 };
   }
-  const ends = /^\/api\/admin\/closures\/(\d+)\/end$/.exec(path);
-  if (ends) {
-    closures = closures.filter((c) => c.id !== Number(ends[1]));
-    closureVersion++;
-    tellAll();
-    return json({});
+  localStorage.setItem(key, JSON.stringify(saved));
+  return saved;
+}
+const has = (kind: BuildingKind, level = 1) => now().yards.some((y) => y.plots.some((p) => p.kind === kind && p.level >= level));
+const withService = (t: Truck): Truck => (t.companyId !== companyId ? t : {
+  ...t, service: has('workshop') ? { isOn: now().service[t.id] ?? true, kmLeft: Math.max(0, 6200 - t.id * 1700) } : null, shinesUntil: has('wash') ? Date.now() + 3_600_000 : null,
+});
+const known = new Map<number, Truck>();
+const live = (m: Record<string, unknown>) => {
+  for (const t of (m.trucks as Truck[] | undefined) ?? []) known.set(t.id, t);
+  return { ...m, now: Date.now(), balance: Number(m.balance) - now().spent, yards: structuredClone(now().yards), trucks: (m.trucks as Truck[]).map(withService) };
+};
+const tellAll = () => { if (last) tell?.({ ...last, trucks: [...known.values()] }); };
+const later = (at: number) => setTimeout(tellAll, at - Date.now() + 50);
+const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+const refuse = (error: string) => json({ error }, 409);
+
+/** Every other company has a yard, always the same one. */
+function yardsOf(company: number): PublicYard[] {
+  const home = [...known.values()].find((t) => t.companyId === company)?.cityId ?? homeCity;
+  const kinds: BuildingKind[] = ['workshop', 'warehouse', 'office', 'wash', 'fuel', 'warehouse'];
+  const size: YardSize = company % 2 ? 'medium' : 'small';
+  return [{
+    id: company * 100, city: home, size, isHome: true, growth: null, look: { wall: company % 3 ? 'wall-steel' : 'wall-hedge', gate: 'gate-stone', 'large-1': 'fountain', 'tree-1': 'tree-cherry', 'tree-2': 'tree-fir', sign: 'sign-board', flags: 'flags-four' },
+    plots: free(size).map(({ plot }, i) => ({ plot, kind: kinds[(i + company) % 6]!, level: i === 2 ? 0 : 2, site: i === 2 ? { level: 1, step: 2 } : null })),
+  }];
+}
+
+async function answer(path: string, init?: RequestInit): Promise<Response | null> {
+  const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
+  if (path === '/api/world') {
+    const res = await real(path, init);
+    world = (await res.clone().json()) as World;
+    // For pictures: /?hour=11 shows the game at that time of the day.
+    const hour = ((world.epoch + (Date.now() - world.epoch) * world.speed) / 3_600_000) % 24;
+    if (query.has('hour')) world.epoch += ((hour - Number(query.get('hour'))) * 3_600_000) / (world.speed - 1);
+    return json(world);
   }
-  return null;
+  if (path === '/api/me') {
+    const res = await real(path, init);
+    const me = await res.clone().json();
+    if (me?.company) [homeCity, companyId] = [me.company.homeCity, me.company.id];
+    return res;
+  }
+  if (path === '/api/yard/catalogue') return json(catalogue);
+  if (path.startsWith('/api/market')) {
+    const res = await real(path, init);
+    if (!res.ok || !has('warehouse')) return res;
+    let left = 1;
+    return json((await res.json()).map((f: Freight) => (f.from === homeCity && !f.training && left-- > 0 ? { ...f, isOwn: true } : f)));
+  }
+  const others = /^\/api\/companies\/(\d+)\/yards$/.exec(path);
+  if (others) {
+    const company = Number(others[1]);
+    return json({ name: [...known.values()].find((t) => t.companyId === company)?.companyName ?? 'Somebody', yards: yardsOf(company) });
+  }
+  if (path.startsWith('/api/dispatcher')) return desks(path, init, body);
+  const service = /^\/api\/trucks\/(\d+)\/service$/.exec(path);
+  if (service) now().service[Number(service[1])] = body.isOn;
+  const [, id, what] = /^\/api\/yards(?:\/(\d+)\/([a-z-]+))?$/.exec(path) ?? [];
+  if (!service && !/^\/api\/yards/.test(path)) return null;
+  await new Promise((r) => setTimeout(r, 250));
+  const all = now();
+  const yard = all.yards.find((y) => y.id === Number(id));
+  const pay = (cents: number) => { all.spent += cents; };
+  if (path === '/api/yards') {
+    pay(catalogue.land.price);
+    all.yards.push(newYard(Math.max(...all.yards.map((y) => y.id)) + 1, body.city, 'small', false));
+  } else if (yard) {
+    const plot = yard.plots.find((p) => p.plot === body.plot)!;
+    if (what === 'build') {
+      if (plot.site || yard.plots.filter((p) => p.site).length >= catalogue.sizes[yard.size].sites) return refuse('the workers are busy with another building');
+      const level = (plot.level + 1) as BuildingLevel;
+      const { price, hours } = buildings[body.kind as BuildingKind][level - 1]!;
+      Object.assign(plot, { kind: body.kind, site: { level, startedAt: Date.now(), endsAt: Date.now() + inReal(hours) } });
+      pay(price);
+      later(plot.site!.endsAt);
+    } else if (what === 'stop') {
+      if (!plot.site) return refuse('nothing is built there now');
+      const { price } = buildings[plot.kind!][plot.site.level - 1]!;
+      const amount = Date.now() - plot.site.startedAt < 600_000 ? price : price / 2;
+      pay(-amount);
+      Object.assign(plot, { site: null, ...(plot.level === 0 && { kind: null }) });
+      tellAll();
+      return json({ amount });
+    } else if (what === 'tear-down') {
+      const amount = Math.round(worthOfPlot(plot, buildings) * 0.4);
+      pay(-amount);
+      Object.assign(plot, { kind: null, level: 0, site: null });
+      tellAll();
+      return json({ amount });
+    } else if (what === 'grow') {
+      const { price, hours } = catalogue.sizes[yard.size].grow!;
+      Object.assign(yard, { growsSince: Date.now(), growsUntil: Date.now() + inReal(hours) });
+      pay(price);
+      later(yard.growsUntil!);
+    } else if (what === 'leave') {
+      pay(-Math.round(worthOf(yard, catalogue) * 0.4));
+      all.yards = all.yards.filter((y) => y !== yard);
+    } else if (what === 'look') {
+      const price = priceOf(body.look, yard.owned);
+      if (price !== body.price) return refuse('the price is another one now');
+      pay(price);
+      yard.look = body.look;
+      const used = new Map<string, number>();
+      for (const item of Object.values(body.look) as string[]) used.set(item, (used.get(item) ?? 0) + 1);
+      for (const [item, count] of used) yard.owned = { ...yard.owned, [item]: Math.max(count, (yard.owned as Record<string, number>)[item] ?? 0) };
+    } else if (what === 'fuel') {
+      yard.fuel!.ordered = { litres: body.litres, price: body.price, arrivesAt: Date.now() + inReal(4) };
+      later(yard.fuel!.ordered.arrivesAt);
+    }
+  }
+  tellAll();
+  return json({});
+}
+
+async function desks(path: string, init: RequestInit | undefined, body: { desk?: number } | null): Promise<Response | null> {
+  if (path === '/api/dispatcher') return json({ ...await (await real(path, init)).json(), desks: has('office', 2) ? 2 : 1 });
+  if (path !== '/api/dispatcher?desk=2' && body?.desk !== 2) return null;
+  if (path.endsWith('/hire')) now().second = { name: 'Zdeněk', age: 44, face: 812, hiredAt: Date.now(), nextPayAt: Date.now() + 36e5 * 30, state: 'works' };
+  if (path.endsWith('/dismiss')) now().second = null;
+  if (body) return json({});
+  return json({ ...await (await real('/api/dispatcher')).json(), person: now().second, canHire: true, why: null, desks: 2 });
 }
 
 export function start(): void {
+  // For pictures and tests: other yards, such as fakeYards({ spent: -9e6 }, { size: 'medium', plots: [{ plot: 1, kind: 'office', level: 2, site: null }] })
+  Object.assign(window, {
+    fakeYards: (more: Partial<Saved>, ...yards: (Partial<Yard> & { size: YardSize })[]) => {
+      saved = { ...begin('small'), ...more, ...(yards.length > 0 && { yards: yards.map((y, i) => ({ ...newYard(i + 1, y.city ?? homeCity, y.size, i === 0), ...y, plots: free(y.size).map((p) => y.plots?.find((q) => q.plot === p.plot) ?? p) })) }) };
+      now();
+      tellAll();
+    },
+  });
   window.fetch = async (input, init) => (typeof input === 'string' && input.startsWith('/api/') && await answer(input, init)) || real(input, init);
   const Real = window.WebSocket;
   window.WebSocket = class extends Real {
@@ -256,15 +209,12 @@ export function start(): void {
       super(url, protocols);
       if (!String(url).endsWith('/api/live')) return;
       let listener: ((e: MessageEvent) => void) | null = null;
-      tell = (m) => listener?.(new MessageEvent('message', { data: JSON.stringify(live(m as { trucks: Truck[] })) }));
+      tell = (m) => listener?.(new MessageEvent('message', { data: JSON.stringify(live(m as Record<string, unknown>)) }));
       Object.defineProperty(this, 'onmessage', { set: (l: typeof listener) => { listener = l; } });
-      this.addEventListener('message', async (e) => {
+      this.addEventListener('message', (e) => {
         const m = JSON.parse(e.data);
-        await prepare();
-        last = m;
+        last = { ...last, ...m };
         tell!(m);
-        const legs = (m.trucks as Truck[]).filter((t) => t.companyId === companyId).flatMap((t) => [t.trip, t.next, t.afterNext].flatMap((p) => p?.legs ?? []));
-        if (legs.some((l) => !routes.has(l.routeId))) roadsOf(legs).then(tellAll, () => {});
       });
     }
   };

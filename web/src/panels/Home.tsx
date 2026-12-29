@@ -3,7 +3,7 @@ import { AccountCard, CodeHint } from '../account/NewCode';
 import { DisasterCards, WeatherCard } from '../almanac/AlmanacCards';
 import { regionOf } from '../almanac/almanac';
 import type { Season } from '../almanac/calendar';
-import { type Almanac, type DriverMessage, type Letter, type Me, type Truck, getTrips } from '../api';
+import { type Almanac, type DriverMessage, type Letter, type Me, type Truck, type Yard, getTrips, getYardsOf } from '../api';
 import { useCityName, useNames, usePlaceName } from '../cities';
 import { trailerLike } from '../garage/catalogue/trailers';
 import { cityOf, nextLoads } from '../fleet';
@@ -19,7 +19,9 @@ import { Sheet } from '../letters/Sheet';
 import { useLetters } from '../letters/useLetters';
 import { Link } from '../Link';
 import { MailCard } from '../mail/MailCard';
-import { go } from '../navigation';
+import { go, leave } from '../navigation';
+import type { Address } from '../address';
+import type { Notes } from '../notebook';
 import { NewsCard } from '../news/NewsCard';
 import type { ServerNews } from '../news/useServerNews';
 import { listText, tripEnds } from '../names';
@@ -35,7 +37,18 @@ import { vehicleOfTrailer } from '../trailers/look';
 import { titleOf } from '../trailers/words';
 import { TruckSign, VehicleName } from '../TruckSign';
 import type { Free } from '../yard/framing';
+import type { PlotView } from '../yard/plots';
 import { YardView } from '../yard/YardView';
+import { type DecorSlot, decorSlots, type YardLook } from '../yard/decor/catalogue';
+import { slotsIn } from '../yard/decor/rules';
+import type { Company } from '../yard/models/decor';
+import { DecorPanel } from '../yards/DecorPanel';
+import { LandPanel } from '../yards/LandPanel';
+import { PlotPanel } from '../yards/PlotPanel';
+import type { YardNews } from '../yards/useYardNews';
+import { VisitPanel } from '../yards/VisitPanel';
+import { growthOf, viewOf } from '../yards/words';
+import { YardCard, YardNewsCard } from '../yards/YardCard';
 import { Progress } from './Trucks';
 import { TripLine } from './Trips';
 import { Trouble } from './Trouble';
@@ -57,10 +70,24 @@ interface CardsProps {
   almanac: Almanac | null;
   /** Since the world began, counted from 0. */
   seasonNumber: number;
+  /** The one in the picture. Null until it is loaded, and with a server that has no yards. */
+  yard: Yard | null;
+  yardCount: number;
+  yardNews: YardNews[];
+  onSeen: (yard: number) => void;
 }
 
-interface Props extends CardsProps {
+interface Props extends Omit<CardsProps, 'yard' | 'yardCount'> {
   isShown: boolean;
+  /** Only its parts for this panel count. */
+  address: Address;
+  /** All of the own company. Null until they are loaded, and with a server that has none. */
+  yards: Yard[] | null;
+  /** Of all companies, for a visit. */
+  everybody: Truck[];
+  notes: Notes | null;
+  /** Game hours for each real one. */
+  speed: number;
   isPhone: boolean;
   /** Now. The weather may come a moment later. */
   season: Season;
@@ -72,7 +99,7 @@ interface Props extends CardsProps {
 const cardsWidth = 416;
 
 /** The yard of the company, with what matters now beside it. The yard is kept while other panels are open, because it takes long to build. */
-export const Home = memo(function Home({ isShown, isPhone, gameTime, season, ...cards }: Props) {
+export const Home = memo(function Home({ isShown, isPhone, gameTime, season, address, yards, everybody, notes, speed, ...cards }: Props) {
   const panel = useRef<HTMLElement>(null);
   const column = useRef<HTMLDivElement>(null);
   const size = useSize(panel);
@@ -80,29 +107,97 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, ...
   const free = useMemo((): Free | undefined => size ? {
     left: isPhone ? 0 : cardsWidth, top: 0, right: size.width, bottom: size.height - (isPhone ? covered : 0),
   } : undefined, [size, covered, isPhone]);
-  const { fleet, homeCity, almanac } = cards;
-  const outside = useMemo(() => ({ season, ...regionOf(almanac, homeCity)?.today }), [season, almanac, homeCity]);
+  const { fleet, homeCity, almanac, now, balance, me, yardNews, onSeen } = cards;
+  const cityName = useCityName();
+
+  // While another panel is open, the yard stays as it was.
+  const last = useRef(address);
+  if (isShown) last.current = address;
+  const { visit, isDecor, isLand, plot: openPlot, slot } = last.current;
+  const yard = yards?.find((y) => y.id === last.current.yard) ?? yards?.find((y) => y.isHome) ?? null;
+  const guest = useVisit(isShown ? visit : undefined);
+  const visited = visit === undefined ? null : guest.yard;
+  const city = visited?.city ?? yard?.city ?? homeCity;
+  const outside = useMemo(() => ({ season, ...regionOf(almanac, city)?.today }), [season, almanac, city]);
+
   const own = useTrailers();
-  const trucks = useMemo(() => fleet.map((t) => {
-    const vehicle = vehicleOf(t);
+  const shown = visit === undefined ? fleet : everybody;
+  const trucks = useMemo(() => shown.filter((t) => visit === undefined || (t.companyId === visit && t.cityId === city)).map((t) => {
+    const vehicle = { ...vehicleOf(t), ...(t.shinesUntil && t.shinesUntil > Date.now() && { dirt: 0 }) };
     // A server from before trailers says nothing, and then the yard chooses one.
-    return { id: t.id, number: t.number, kind: t.type, name: t.name, isHome: t.cityId === homeCity, vehicle, ...(t.trailer !== undefined && { trailer: t.trailer && trailerLike(t.trailer, vehicle) }) };
-  }), [fleet, homeCity]);
-  const trailers = useMemo(() => own?.filter((t) => t.cityId === homeCity).map((t) => ({ id: t.id, number: t.number, name: titleOf(t), vehicle: vehicleOfTrailer(t, fleet) })), [own, fleet, homeCity]);
+    return { id: t.id, number: t.number, kind: t.type, name: t.name, isHome: t.cityId === city, vehicle, ...(t.trailer !== undefined && { trailer: t.trailer && trailerLike(t.trailer, vehicle) }) };
+  }), [shown, visit, city]);
+  const trailers = useMemo(() => (visit === undefined ? own?.filter((t) => t.cityId === city).map((t) => ({ id: t.id, number: t.number, name: titleOf(t), vehicle: vehicleOfTrailer(t, fleet) })) : undefined), [own, fleet, city, visit]);
+
+  const open = (visit === undefined && !isDecor && !isLand && yard?.plots.find((p) => p.plot === openPlot)) || null;
+  const [preview, setPreview] = useState<PlotView | null>(null);
+  // The picture changes only with the steps of a building site, not with every second.
+  const views = JSON.stringify(visited?.plots ?? yard?.plots.map((p) => (preview && p === open ? preview : viewOf(p, now))) ?? []);
+  const plots = useMemo((): PlotView[] => (JSON.parse(views) as PlotView[]).map(({ kind, level, site }) => ({ kind, level, site })), [views]);
+
+  /** What the player tries for the looks of each yard. It outlives the panel, so that nobody loses it. */
+  const [drafts, setDrafts] = useState<ReadonlyMap<number, YardLook>>(new Map());
+  const draft = (yard && drafts.get(yard.id)) ?? yard?.look;
+  const look = visit !== undefined ? visited?.look : isDecor ? draft : yard?.look;
+  const paint = shown.find((t) => t.companyId === (visit ?? me.company.id) && t.type === 'truck');
+  const company = useMemo((): Company => {
+    const { main = '#ffb81c', second = '#f4f6f7' } = (paint && vehicleOf(paint).paint) ?? {};
+    return { name: visit === undefined ? fleet[0]?.companyName ?? me.company.name : guest.name ?? '', colours: [main, second] };
+  }, [paint, fleet[0]?.companyName, visit, guest.name]);
+
+  const at = { panel: 'home', ...(yard && !yard.isHome && { yard: yard.id }) } as const;
+  const news = visit === undefined && yard ? yardNews.find((n) => n.yard === yard.id && n.what === 'building') : undefined;
+  const tabs = visit === undefined && yards && yards.length > 1;
   return (
     <section ref={panel} className={isShown ? 'panel home' : 'panel home is-resting'} aria-label="Home" data-panel="home" tabIndex={-1}>
-      <YardView gameTime={gameTime} trucks={trucks} trailers={trailers} onSelectTrailer={(trailer) => go({ panel: 'trucks', trailer })} free={free} isPaused={!isShown} outside={outside} isChristmas={almanac?.isChristmas} onSelectTruck={(truck) => go({ panel: 'trucks', truck })} />
+      <YardView gameTime={gameTime} trucks={trucks} trailers={trailers} free={free} isPaused={!isShown} outside={outside} isChristmas={almanac?.isChristmas}
+        yard={visited?.size ?? yard?.size} plots={plots} openPlot={open && open.plot - 1} growth={visit !== undefined ? visited?.growth : yard && growthOf(yard, now)} party={news?.what === 'building' ? news.plot - 1 : null}
+        look={look} company={company} isHome={visited?.isHome ?? yard?.isHome} openSlot={isDecor && slot && slot in decorSlots ? (slot as DecorSlot) : null}
+        {...(visit === undefined && {
+          onSelectTrailer: (trailer: number) => go({ panel: 'trucks', trailer }), onSelectTruck: (truck: number) => go({ panel: 'trucks', truck }),
+          onSelectPlot: (i: number) => go({ ...at, ...(open?.plot !== i + 1 && { plot: i + 1 }) }),
+          ...(isDecor && { onSelectSlot: (s: DecorSlot) => go({ ...at, isDecor: true, slot: s }) }),
+        })} />
       <Activity mode={isShown ? 'visible' : 'hidden'}>
-        <div ref={column} className="cards"><Cards {...cards} /></div>
+        {tabs && (
+          <nav className="yard-tabs" aria-label="Your yards">
+            {yards.map((y) => <Link key={y.id} to={{ panel: 'home', ...(!y.isHome && { yard: y.id }), ...(isDecor && { isDecor }) }} aria-current={y === yard ? 'page' : undefined}>{cityName(y.city)}{yardNews.some((n) => n.yard === y.id) && <i className="dot" title="News" />}</Link>)}
+          </nav>
+        )}
+        <div ref={column} className="cards">
+          {visit !== undefined ? <Visited guest={guest} vehicles={trucks.length} />
+            : isLand && yards ? <LandPanel yards={yards} notes={notes} balance={balance} speed={speed} now={now} />
+            : isDecor && yard ? <DecorPanel key={yard.id} yard={yard} look={draft ?? {}} onLook={(next) => setDrafts((old) => new Map(old).set(yard.id, next))} slot={slot && slotsIn(yard.size, yard.isHome).includes(slot as DecorSlot) ? (slot as DecorSlot) : null} balance={balance} onDone={() => leave(at)} />
+            : yard && open ? <PlotPanel yard={yard} plot={open} balance={balance} speed={speed} now={now} onPreview={setPreview} />
+            : <Cards {...cards} yard={yard} yardCount={yards?.length ?? 0} onSeen={onSeen} />}
+        </div>
       </Activity>
     </section>
   );
 }, (a, b) => !a.isShown && !b.isShown);
 
+/** The yards of another company, and the one that is shown. */
+function useVisit(company: number | undefined) {
+  const { data, error, reload } = useLoaded(() => (company === undefined ? Promise.resolve(null) : getYardsOf(company)), company ?? 'nobody');
+  const [chosen, setChosen] = useState<number | null>(null);
+  const yards = company === undefined ? [] : data?.yards ?? [];
+  return { name: data?.name, yards, yard: yards.find((y) => y.id === chosen) ?? yards.find((y) => y.isHome) ?? yards[0] ?? null, error, reload, setChosen };
+}
+
+function Visited({ guest: { name, yards, yard, error, reload, setChosen }, vehicles }: { guest: ReturnType<typeof useVisit>; vehicles: number }) {
+  if (yard && name) return <VisitPanel name={name} yards={yards} yard={yard} vehicles={vehicles} onYard={setChosen} />;
+  return (
+    <section className="card details" tabIndex={-1}>
+      {error ? <Trouble what="This yard" isOld={false} error={error} onRetry={reload} /> : <p className="hint" role="status">On the way there…</p>}
+      <button type="button" className="quiet" onClick={() => leave({ panel: 'home' })}>Back to your yard</button>
+    </section>
+  );
+}
+
 const latest = 5;
 
 /** What the vehicles do and what they need, and what happened lately. Each line leads to its panel. */
-function Cards({ me, serverNews, unreadLetters, mail, absence, fleet, market, balance, now, homeCity, almanac, seasonNumber }: CardsProps) {
+function Cards({ me, serverNews, unreadLetters, mail, absence, fleet, market, balance, now, homeCity, almanac, seasonNumber, yard, yardCount, yardNews, onSeen }: CardsProps) {
   const [hasCode, setHasCode] = useState(me.hasRecoveryCode);
   const onNewCode = () => setHasCode(true);
   const cityName = useCityName();
@@ -129,6 +224,7 @@ function Cards({ me, serverNews, unreadLetters, mail, absence, fleet, market, ba
     <>
       {open && <Sheet letter={open} training={step?.kind === 'training' ? step.load : undefined} onClose={closeLetter} />}
       <MailCard list={mail} now={now} />
+      <YardNewsCard news={yardNews.filter((n) => n.yard === yard?.id)} onSeen={onSeen} />
       {step && <FirstStepCard step={step} first={letters.find((l) => l.id === firstLetter)} onOpen={openLetter} />}
       <NewsCard news={serverNews} />
       {!hasCode && <CodeHint me={me} onNew={onNewCode} />}
@@ -160,6 +256,7 @@ function Cards({ me, serverNews, unreadLetters, mail, absence, fleet, market, ba
           })}
         </ul>
       </section>
+      {yard && !step && <YardCard yard={yard} count={yardCount} balance={balance} now={now} />}
       {!step && <GoalsCard trigger={balance} />}
       <section className="card">
         <h2>Lately</h2>

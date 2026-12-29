@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { beds } from '../plan';
+import { plans } from '../plan';
 import { Dog } from './dog';
 
 function setup() {
@@ -38,7 +39,7 @@ describe('the dog', () => {
 
   it('waits until nobody drives before he walks to a vehicle, but wags his tail at once', () => {
     const { dog, wait, onRest } = setup();
-    dog.wish({ do: 'greet', place: 1 });
+    dog.wish({ do: 'greet', at: plans.small.parking[1]! });
     expect(wait(3, false)).toBe(0);
     dog.wish({ do: 'wag' });
     expect(wait(3, false)).toBeGreaterThan(1);
@@ -74,7 +75,7 @@ describe('the dog', () => {
     const { dog, wait, onRest } = setup();
     dog.setBed('kennel', true);
     wait(1);
-    dog.wish({ do: 'greet', place: 0 });
+    dog.wish({ do: 'greet', at: plans.small.parking[0]! });
     dog.settle();
     expect(wait(10)).toBe(0);
     expect(onRest).toHaveBeenLastCalledWith('kennel');

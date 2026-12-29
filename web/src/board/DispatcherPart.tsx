@@ -16,6 +16,8 @@ import { TruckSign, VehicleName } from '../TruckSign';
 import { isSameRules, planState, ruleText } from './words';
 
 interface Props {
+  /** The first one, or the second one in an office of level 2. */
+  desk?: number;
   office: Office;
   fleet: Truck[];
   balance: number | null;
@@ -27,20 +29,23 @@ interface Props {
   onDismissed: (person: { name: string }) => void;
 }
 
+const isPlannedAt = ({ own }: Truck, desk: number) => own?.isPlanned === true && (own.desk ?? 1) === desk;
+const deskName = (desk: number) => (desk === 1 ? 'dispatcher' : `dispatcher-${desk}`);
+
 /** Somebody who books the next loads by two rules: how to hire them, what they may do, and for which trucks. */
 export function DispatcherPart(props: Props) {
-  const { office, fleet, isPhone } = props;
+  const { office, fleet, isPhone, desk = 1 } = props;
   const { data, error, reload } = office;
   const box = useRef<HTMLDetailsElement>(null);
   const person = data?.person;
-  const planned = fleet.filter((t) => t.own?.isPlanned).length;
+  const planned = fleet.filter((t) => isPlannedAt(t, desk)).length;
   // Its button goes away with a decision, so the keyboard goes on with what comes instead.
   const stay = () => box.current?.querySelector('summary')?.focus();
   return (
-    <details className="office" ref={box} open={!isPhone}>
+    <details className="office" ref={box} open={!isPhone && desk === 1}>
       <summary>
         <Icon name="dispatcher" />
-        <b>Dispatcher</b>
+        <b>{desk === 1 ? 'Dispatcher' : 'Second dispatcher'}</b>
         {data && <span className={person && person.state !== 'works' ? 'is-bad' : undefined}>{!person ? 'Nobody yet' : person.state === 'works' ? `${person.name} plans ${plural(planned, 'truck')}` : `${person.name} does not plan now`}</span>}
       </summary>
       <div className="office-in">
@@ -69,14 +74,14 @@ function Terms({ data: { terms }, speed }: Pick<PartProps, 'data' | 'speed'>) {
   );
 }
 
-function Hire({ data, fleet, balance, speed, office, onHired, onStay }: PartProps) {
+function Hire({ desk = 1, data, fleet, balance, speed, office, onHired, onStay }: PartProps) {
   const { terms, canHire, why } = data;
-  const { run, isBusy, failure } = useDecision('dispatcher');
+  const { run, isBusy, failure } = useDecision(deskName(desk));
   const lacks = missing(terms.wage, balance);
   const isPossible = canHire && lacks === 0 && balance !== null;
   const hire = async () => {
     if (!isPossible) return;
-    if (await run('hire', hireDispatcher) === undefined) return;
+    if (await run('hire', (key) => hireDispatcher(key, desk)) === undefined) return;
     onStay();
     office.reload();
     onHired();
@@ -98,14 +103,14 @@ function Hire({ data, fleet, balance, speed, office, onHired, onStay }: PartProp
   );
 }
 
-function Works({ data, person, fleet, now, office, onDismissed, onStay }: PartProps & { person: NonNullable<Dispatcher['person']> }) {
+function Works({ desk = 1, data, person, fleet, now, office, onDismissed, onStay }: PartProps & { person: NonNullable<Dispatcher['person']> }) {
   const [isAsking, setIsAsking] = useState(false);
-  const { run, isBusy, failure, clear } = useDecision('dispatcher');
+  const { run, isBusy, failure, clear } = useDecision(deskName(desk));
   const { name, age, face, state, nextPayAt } = person;
   const trucks = fleet.filter((t) => t.type === 'truck');
   const knowsTrailers = useTrailers() !== null;
   const dismiss = async () => {
-    if (await run('dismiss', dismissDispatcher) === undefined) return;
+    if (await run('dismiss', (key) => dismissDispatcher(key, desk)) === undefined) return;
     setIsAsking(false);
     onStay();
     office.reload();
@@ -126,12 +131,12 @@ function Works({ data, person, fleet, now, office, onDismissed, onStay }: PartPr
       {state === 'waits' && <p className="notice" role="status">You were away for a week, so {name} has stopped booking. Now that you are back, it goes on soon.</p>}
       <section>
         <h3>Trucks that {name} plans</h3>
-        {trucks.length > 0 ? <ul className="plan-switches">{trucks.map((t) => <PlanSwitch key={t.id} truck={t} person={person} now={now} />)}</ul>
+        {trucks.length > 0 ? <ul className="plan-switches">{trucks.map((t) => <PlanSwitch key={t.id} desk={desk} truck={t} person={person} now={now} />)}</ul>
           : <p className="hint">You have no truck now. Vans are always planned by you. <Link to={{ panel: 'trucks', isDealer: true }}>Get a truck</Link></p>}
         {knowsTrailers && trucks.length > 0 && <p className="hint">{name} never changes a trailer. Each truck gets only loads for the one behind it, and never a load that is too heavy.</p>}
         {trucks.length > 0 && trucks.length < fleet.length && <p className="hint">Vans are always planned by you.</p>}
       </section>
-      <RulesPart data={data} name={name} office={office} />
+      <RulesPart desk={desk} data={data} name={name} office={office} />
       <section>
         <h3>Part ways</h3>
         <button type="button" className="plain" onClick={() => setIsAsking(true)}>Let {name} go</button>
@@ -147,8 +152,9 @@ function Works({ data, person, fleet, now, office, onDismissed, onStay }: PartPr
 }
 
 /** Whether the dispatcher books the next loads of one truck, and what they do with it now. */
-function PlanSwitch({ truck, person, now }: { truck: Truck; person: Dispatcher['person']; now: number }) {
-  const isPlanned = truck.own?.isPlanned === true;
+function PlanSwitch({ desk, truck, person, now }: { desk: number; truck: Truck; person: Dispatcher['person']; now: number }) {
+  const isPlanned = isPlannedAt(truck, desk);
+  const isElsewhere = truck.own?.isPlanned === true && !isPlanned;
   // The switch moves at once, and the live connection tells a moment later that it has worked.
   const [wish, setWish] = useState<boolean | null>(null);
   const { run, isBusy, failure } = useDecision(`planned-${truck.id}`);
@@ -157,7 +163,7 @@ function PlanSwitch({ truck, person, now }: { truck: Truck; person: Dispatcher['
   const turn = async () => {
     if (isBusy) return;
     setWish(!isOn);
-    if (await run(!isOn, () => setPlanned(truck.id, !isOn)) === undefined) setWish(null);
+    if (await run(!isOn, () => setPlanned(truck.id, !isOn, desk)) === undefined) setWish(null);
   };
   const state = planState(truck, person, now);
   return (
@@ -165,7 +171,7 @@ function PlanSwitch({ truck, person, now }: { truck: Truck; person: Dispatcher['
       <button type="button" role="switch" aria-checked={isOn} className="plan-switch" onClick={turn}>
         <TruckSign number={truck.number} type={truck.type} />
         <b><VehicleName vehicle={truck} /></b>
-        <span className={isOn && state?.isBad ? 'is-bad' : undefined}>{!isOn ? 'You plan it.' : state?.text ?? 'One moment…'}</span>
+        <span className={isOn && state?.isBad ? 'is-bad' : undefined}>{!isOn ? (isElsewhere ? 'The other dispatcher plans it.' : 'You plan it.') : state?.text ?? 'One moment…'}</span>
         <i className="lever" aria-hidden="true" />
       </button>
       <Failed failure={failure} />
@@ -176,10 +182,10 @@ function PlanSwitch({ truck, person, now }: { truck: Truck; person: Dispatcher['
 const steps: Rules = { minPerKm: 5, maxEmptyKm: 10 };
 
 /** The two rules. They count only after the button, because a slider passes many values that nobody wants. */
-function RulesPart({ data: { rules, limits }, name, office }: { data: Dispatcher; name: string; office: Office }) {
+function RulesPart({ desk, data: { rules, limits }, name, office }: { desk: number; data: Dispatcher; name: string; office: Office }) {
   const [draft, setDraft] = useState<Rules | null>(null);
   const [saved, setSaved] = useState<Rules | null>(null);
-  const { run, isBusy, failure, clear } = useDecision('dispatcher-rules');
+  const { run, isBusy, failure, clear } = useDecision(`${deskName(desk)}-rules`);
   const shown = draft ?? rules;
   // After saving, the old rules are on this page until the server has answered again.
   const isSaved = saved !== null && isSameRules(shown, saved);
@@ -190,7 +196,7 @@ function RulesPart({ data: { rules, limits }, name, office }: { data: Dispatcher
     clear();
   };
   const save = async () => {
-    if (!isChanged || await run(shown, () => setRules(shown)) === undefined) return;
+    if (!isChanged || await run(shown, () => setRules(shown, desk)) === undefined) return;
     setSaved(shown);
     office.reload();
   };
