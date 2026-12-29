@@ -57,6 +57,8 @@ type yard struct {
 	city       string
 	size       sim.YardSize
 	isHome     bool
+	site       *string // see yard_sites.go
+	moves      int
 	paid       sim.Money // for the land
 	growsSince *time.Time
 	growsUntil *time.Time
@@ -105,7 +107,7 @@ func (y *yard) on(plot int) *building {
 
 func (y *yard) terms() sim.YardTerms { return y.size.Terms() }
 
-const yardColumns = `y.id, y.company_id, y.city_id, y.size, y.is_home, y.paid, y.grows_since, y.grows_until, y.look, y.owned, y.earns, y.costs,
+const yardColumns = `y.id, y.company_id, y.city_id, y.size, y.is_home, y.site_id, y.moves, y.paid, y.grows_since, y.grows_until, y.look, y.owned, y.earns, y.costs,
 	y.tank_ml, y.tank_value, coalesce(y.ordered_ml, 0), coalesce(y.ordered_value, 0), y.fuel_comes_at, y.loads_at,
 	(SELECT coalesce(json_agg(json_build_object('plot', b.plot, 'kind', b.kind, 'level', b.level, 'paid', b.paid, 'since', b.site_since, 'until', b.site_until, 'sitePaid', b.site_paid) ORDER BY b.plot), '[]')
 		FROM building b WHERE b.yard_id = y.id)`
@@ -113,7 +115,7 @@ const yardColumns = `y.id, y.company_id, y.city_id, y.size, y.is_home, y.paid, y
 func scanYard(row pgx.CollectableRow) (*yard, error) {
 	var y yard
 	var paid int64
-	err := row.Scan(&y.id, &y.companyID, &y.city, &y.size, &y.isHome, &paid, &y.growsSince, &y.growsUntil, &y.look, &y.owned, &y.books.earns, &y.books.costs,
+	err := row.Scan(&y.id, &y.companyID, &y.city, &y.size, &y.isHome, &y.site, &y.moves, &paid, &y.growsSince, &y.growsUntil, &y.look, &y.owned, &y.books.earns, &y.books.costs,
 		&y.tank.Ml, &y.tank.Value, &y.ordered.Ml, &y.ordered.Value, &y.fuelComes, &y.loadsAt, &y.buildings)
 	y.paid = sim.Money(paid)
 	return &y, err
@@ -174,12 +176,11 @@ func (g *Game) closing(ctx context.Context, companyID, yardID int64, plot int, k
 		return g.lockedYards(ctx, tx, companyID, inOne(yardID, command))
 	})
 	if err == nil {
-		g.OnNextChange(companyID, 0)
+		g.yardsChanged(ctx, companyID)
 		for _, id := range trucks {
 			g.OnNextChange(companyID, id)
 		}
 		g.tellYardLoads(ctx, companyID)
-		g.wakeWorker()
 	}
 	return result, err
 }
@@ -197,10 +198,18 @@ func (g *Game) withYards(ctx context.Context, companyID int64, key string, reque
 		return g.lockedYards(ctx, tx, companyID, command)
 	})
 	if err == nil {
-		g.OnNextChange(companyID, 0)
-		g.wakeWorker()
+		g.yardsChanged(ctx, companyID)
 	}
 	return result, err
+}
+
+// yardsChanged tells the company, and the map of everybody, about a command that worked.
+func (g *Game) yardsChanged(ctx context.Context, companyID int64) {
+	if err := g.mapHasChanged(ctx); err != nil {
+		slog.Warn("tell about a yard on the map", "company", companyID, "error", err)
+	}
+	g.OnNextChange(companyID, 0)
+	g.wakeWorker()
 }
 
 // lockedYards runs a command with the locks for it. The caller has the one of the fleet.
@@ -230,12 +239,13 @@ func (g *Game) inGameTime(d time.Duration) time.Time {
 	return g.now().Add(g.clock.Real(d)).Truncate(time.Millisecond)
 }
 
-// BuyYard buys a small yard in another city, and returns its id.
-func (g *Game) BuyYard(ctx context.Context, companyID int64, city, key string) (int64, error) {
+// BuyYard buys a small yard in another city, and returns its id. Without a site, it gets
+// the free one nearest to the middle.
+func (g *Game) BuyYard(ctx context.Context, companyID int64, city, site, key string) (int64, error) {
 	if g.atlas[city] == nil {
 		return 0, Invalid("choose a city from the list")
 	}
-	return g.withYards(ctx, companyID, key, map[string]any{"do": "buy yard", "city": city}, func(tx pgx.Tx, yards []*yard) (id int64, err error) {
+	return g.withYards(ctx, companyID, key, map[string]any{"do": "buy yard", "city": city, "site": site}, func(tx pgx.Tx, yards []*yard) (id int64, err error) {
 		if slices.ContainsFunc(yards, func(y *yard) bool { return y.city == city }) {
 			return 0, ErrHasYard
 		}
@@ -246,8 +256,22 @@ func (g *Game) BuyYard(ctx context.Context, companyID int64, city, key string) (
 		if !wasThere {
 			return 0, ErrNeverThere
 		}
+		if err := lockMarket(ctx, tx, city); err != nil {
+			return 0, err
+		}
+		place := &site
+		if site == "" {
+			var isTaken bool
+			if place, isTaken, err = g.siteAtHome(ctx, tx, city); err != nil {
+				return 0, err
+			} else if isTaken {
+				return 0, ErrNoLand
+			}
+		} else if err := freeSite(ctx, tx, city, site); err != nil {
+			return 0, err
+		}
 		price := g.yardPrices().price(sim.YardLand)
-		if err := tx.QueryRow(ctx, `INSERT INTO yard (company_id, city_id, since, paid) VALUES ($1, $2, $3, $4) RETURNING id`, companyID, city, g.now(), int64(price)).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO yard (company_id, city_id, since, paid, site_id) VALUES ($1, $2, $3, $4, $5) RETURNING id`, companyID, city, g.now(), int64(price), place).Scan(&id); err != nil {
 			return 0, err
 		}
 		return id, g.spendOn(ctx, tx, companyID, "land", about{yard: &id, what: "Small yard"}, entry{"property", -price})
@@ -542,8 +566,8 @@ func (g *Game) FinishYard(ctx context.Context, yardID int64, also func(tx pgx.Tx
 		return also(tx, f)
 	})
 	if err == nil {
-		g.OnNextChange(companyID, 0)
-		g.wakeWorker()
+		g.yardsChanged(ctx, companyID)
+		g.tellYardLoads(ctx, companyID)
 	}
 	return err
 }
@@ -554,6 +578,8 @@ type YardView struct {
 	City       string             `json:"city"`
 	Size       sim.YardSize       `json:"size"`
 	IsHome     bool               `json:"isHome"`
+	Site       *SiteView          `json:"site"`       // on the map. Null only in a city without any.
+	MovePrice  sim.Money          `json:"movePrice"`  // for another place in the same city
 	GrowsSince *int64             `json:"growsSince"` // both are null if it does not grow
 	GrowsUntil *int64             `json:"growsUntil"`
 	IsAsleep   bool               `json:"isAsleep"` // the money did not reach for the last bill
@@ -568,10 +594,10 @@ type PlotView struct {
 	Plot  int               `json:"plot"` // from 1
 	Kind  *sim.BuildingKind `json:"kind"` // null if it is free
 	Level int               `json:"level"`
-	Site  *SiteView         `json:"site"` // what is built there now, or null
+	Site  *BuildingSite     `json:"site"` // what is built there now, or null
 }
 
-type SiteView struct {
+type BuildingSite struct {
 	Level     int   `json:"level"`
 	StartedAt int64 `json:"startedAt"`
 	EndsAt    int64 `json:"endsAt"`
@@ -597,7 +623,7 @@ func (g *Game) Yards(ctx context.Context, companyID int64) ([]YardView, error) {
 		return nil, err
 	}
 	for _, y := range yards {
-		v := YardView{ID: y.id, City: y.city, Size: y.size, IsHome: y.isHome, GrowsSince: milli(y.growsSince), GrowsUntil: milli(y.growsUntil),
+		v := YardView{ID: y.id, City: y.city, Size: y.size, IsHome: y.isHome, Site: siteView(y.site), MovePrice: g.movePrice(y), GrowsSince: milli(y.growsSince), GrowsUntil: milli(y.growsUntil),
 			Look: y.look, Owned: y.owned, Fuel: g.fuelIn(y), Books: g.booksOf(y, books)}
 		v.IsAsleep = books != nil && books.isAsleep && y.isBuilt()
 		for i := range y.terms().Plots {
@@ -605,7 +631,7 @@ func (g *Game) Yards(ctx context.Context, companyID int64) ([]YardView, error) {
 			if b := y.on(p.Plot); b != nil {
 				p.Kind, p.Level = &b.Kind, b.Level
 				if b.isSite() {
-					p.Site = &SiteView{b.Level + 1, b.Since.UnixMilli(), b.Until.UnixMilli()}
+					p.Site = &BuildingSite{b.Level + 1, b.Since.UnixMilli(), b.Until.UnixMilli()}
 				}
 			}
 			v.Plots = append(v.Plots, p)
@@ -632,6 +658,7 @@ type PublicYard struct {
 	City   string             `json:"city"`
 	Size   sim.YardSize       `json:"size"`
 	IsHome bool               `json:"isHome"`
+	Site   *SiteView          `json:"site"`
 	Look   catalogue.YardLook `json:"look"`
 	Plots  []PublicPlot       `json:"plots"`
 	Growth *int               `json:"growth"` // how far the new land is, from 1 to 3, or null
@@ -666,7 +693,7 @@ func (g *Game) VisitYards(ctx context.Context, companyID int64) (VisitedYards, e
 	}
 	now := g.now()
 	for _, y := range yards {
-		p := PublicYard{ID: y.id, City: y.city, Size: y.size, IsHome: y.isHome, Look: y.look}
+		p := PublicYard{ID: y.id, City: y.city, Size: y.size, IsHome: y.isHome, Site: siteView(y.site), Look: y.look}
 		if y.growsUntil != nil {
 			p.Growth = new(stepOf(*y.growsSince, *y.growsUntil, now))
 		}

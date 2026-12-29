@@ -12,7 +12,10 @@ import (
 func (s *server) addYards(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/yard/catalogue", s.signedIn(s.yardCatalogue))
 	mux.HandleFunc("GET /api/companies/{id}/yards", s.signedIn(s.visitYards))
+	mux.HandleFunc("GET /api/yards/map", s.signedIn(s.yardMap))
+	mux.HandleFunc("GET /api/cities/{id}/sites", s.signedIn(s.freeSites))
 	mux.HandleFunc("POST /api/yards", s.signedIn(s.buyYard))
+	mux.HandleFunc("POST /api/yards/{id}/move", s.signedIn(s.moveYard))
 	mux.HandleFunc("POST /api/yards/{id}/grow", s.signedIn(s.growYard))
 	mux.HandleFunc("POST /api/yards/{id}/leave", s.signedIn(s.leaveYard))
 	mux.HandleFunc("POST /api/yards/{id}/build", s.signedIn(s.build))
@@ -24,8 +27,10 @@ func (s *server) addYards(mux *http.ServeMux) {
 }
 
 func (s *server) yardCatalogue(w http.ResponseWriter, r *http.Request, me account.Me) {
-	c, err := s.game.YardCatalogue(r.Context(), me.Company.ID)
-	reply(w, r, c, err)
+	if yard, ok := number(w, r, "yard"); ok {
+		c, err := s.game.YardCatalogue(r.Context(), me.Company.ID, yard)
+		reply(w, r, c, err)
+	}
 }
 
 func (s *server) visitYards(w http.ResponseWriter, r *http.Request, _ account.Me) {
@@ -35,13 +40,34 @@ func (s *server) visitYards(w http.ResponseWriter, r *http.Request, _ account.Me
 	}
 }
 
+func (s *server) yardMap(w http.ResponseWriter, r *http.Request, _ account.Me) {
+	list, err := s.game.YardMap(r.Context())
+	reply(w, r, list, err)
+}
+
+func (s *server) freeSites(w http.ResponseWriter, r *http.Request, _ account.Me) {
+	list, err := s.game.FreeSites(r.Context(), r.PathValue("id"))
+	reply(w, r, list, err)
+}
+
+func (s *server) moveYard(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Site string `json:"siteId"`
+		Key  string `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.MoveYard(r.Context(), me.Company.ID, id, in.Site, in.Key))
+	}
+}
+
 func (s *server) buyYard(w http.ResponseWriter, r *http.Request, me account.Me) {
 	var in struct {
 		City string `json:"city"`
+		Site string `json:"siteId"`
 		Key  string `json:"key"`
 	}
 	if read(w, r, &in) && validKey(w, in.Key) {
-		id, err := s.game.BuyYard(r.Context(), me.Company.ID, in.City, in.Key)
+		id, err := s.game.BuyYard(r.Context(), me.Company.ID, in.City, in.Site, in.Key)
 		reply(w, r, created{id}, err)
 	}
 }

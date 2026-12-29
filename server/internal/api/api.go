@@ -266,7 +266,8 @@ type liveMessage struct {
 	Closures int64        `json:"closures"` // changes when a stop has closed or was opened. The page asks for the list then.
 	Radio    []game.Heard `json:"radio"`    // only what the player's own company has heard, always all of it
 
-	Yards []game.YardView `json:"yards"` // of the player's own company, always all of them
+	Yards   []game.YardView `json:"yards"`   // of the player's own company, always all of them
+	YardMap int64           `json:"yardMap"` // changes with the yards of everybody. The page asks for the list then.
 }
 
 // live sends all trucks once, then each truck again whenever it changes. It
@@ -343,8 +344,12 @@ func (s *server) sendTrucks(ctx context.Context, conn *websocket.Conn, companyID
 	if err != nil {
 		return err
 	}
+	yardMap, err := s.game.YardNews(ctx)
+	if err != nil {
+		return err
+	}
 	return wsjson.Write(ctx, conn, liveMessage{Now: s.game.Now().UnixMilli(), Balance: balance, UnreadLetters: unread, Trucks: trucks, Gone: goneOf(ids, trucks),
-		Troubles: s.game.Trouble(), Messages: messages, Trailers: trailers, Closures: s.game.ClosureNews(), Radio: radio, Yards: yards})
+		Troubles: s.game.Trouble(), Messages: messages, Trailers: trailers, Closures: s.game.ClosureNews(), Radio: radio, Yards: yards, YardMap: yardMap})
 }
 
 func pingWithin(ctx context.Context, conn *websocket.Conn, d time.Duration) error {
@@ -446,6 +451,9 @@ var statusOf = []struct {
 	{game.ErrNoStation, http.StatusConflict},
 	{game.ErrFuelComes, http.StatusConflict},
 	{game.ErrNoDesk, http.StatusConflict},
+	{game.ErrSiteTaken, http.StatusConflict},
+	{game.ErrNoLand, http.StatusConflict},
+	{game.ErrSameSite, http.StatusConflict},
 	{routing.ErrNoRoute, http.StatusUnprocessableEntity},
 	{routing.ErrUnavailable, http.StatusServiceUnavailable},
 }

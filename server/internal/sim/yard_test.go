@@ -222,7 +222,7 @@ func TestZZYard(t *testing.T) {
 			worlds := map[int]int{1: 6, 3: 3, 10: 1}[n]
 			none := p.run(n, worlds, 28, func(*firm) {})
 			t.Logf("%d trucks, %s wise %v: %.0f EUR per truck in a real day", n, p.name, p.points != nil, none.perTruck)
-			for _, levels := range []b{{sim.Workshop: 1}, {sim.Workshop: 3}, {sim.FuelStation: 1}, {sim.FuelStation: 3}, {sim.Depot: 1}, {sim.Depot: 3}, {sim.Office: 1}, {sim.Office: 3}} {
+			for _, levels := range []b{{sim.Workshop: 1}, {sim.Workshop: 2}, {sim.Workshop: 3}, {sim.Depot: 1}, {sim.Depot: 2}, {sim.Depot: 3}, {sim.Office: 1}, {sim.Office: 3}, {sim.Workshop: 2, sim.Depot: 2, sim.Office: 2}, {sim.Workshop: 2, sim.Depot: 2, sim.FuelStation: 1}} {
 				o := p.run(n, worlds, 28, build(levels))
 				y, weeks := o.yard, float64(o.companies*4)
 				per := func(m sim.Money) float64 { return float64(m) / 100 / weeks }

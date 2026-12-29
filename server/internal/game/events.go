@@ -298,6 +298,9 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 	if owner != 0 {
 		g.OnNextChange(owner, changed)
 		if inYards {
+			if err := g.mapHasChanged(ctx); err != nil {
+				return true, err
+			}
 			g.tellYardLoads(ctx, owner)
 		}
 	} else if changed != 0 {

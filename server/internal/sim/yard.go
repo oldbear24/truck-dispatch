@@ -38,7 +38,10 @@ var BuildingKinds = []BuildingKind{Workshop, Depot, Office, FuelStation, Wash}
 
 const (
 	// YardLand is what a small yard in another city costs.
-	YardLand = 25_000 * Euro
+	YardLand = 12_000 * Euro
+
+	// YardMove is what another place in the same city costs.
+	YardMove = 5_000 * Euro
 
 	// YardBillDays is how many game days there are from one bill for all buildings to the
 	// next. The costs and the earnings of a level are for that time.
@@ -76,8 +79,8 @@ func allows(workshop, depot, depots, office, fuel, wash int) map[BuildingKind]Al
 }
 
 var yards = map[YardSize]YardTerms{
-	SmallYard:  {Plots: 3, TruckPlaces: 4, Sites: 1, Allows: allows(2, 2, 1, 2, 1, 1), Grow: &Growth{60_000 * Euro, 48 * time.Hour}},
-	MediumYard: {Plots: 6, TruckPlaces: 12, Sites: 1, Allows: allows(3, 3, 2, 3, 2, 2), Grow: &Growth{180_000 * Euro, 96 * time.Hour}},
+	SmallYard:  {Plots: 3, TruckPlaces: 4, Sites: 1, Allows: allows(2, 2, 1, 2, 1, 1), Grow: &Growth{25_000 * Euro, 48 * time.Hour}},
+	MediumYard: {Plots: 6, TruckPlaces: 12, Sites: 1, Allows: allows(3, 3, 2, 3, 2, 2), Grow: &Growth{80_000 * Euro, 96 * time.Hour}},
 	LargeYard:  {Plots: 10, TruckPlaces: 30, Sites: 2, Allows: allows(3, 3, 6, 3, 3, 3)},
 }
 
@@ -121,29 +124,29 @@ func levels(list ...BuildingLevel) []BuildingLevel {
 
 var buildings = map[BuildingKind][]BuildingLevel{
 	Workshop: levels(
-		BuildingLevel{Price: 18_000 * Euro, Costs: 120 * Euro, FewerBreakdowns: 50, Service: 60 * time.Minute, ServiceTrucks: 1},
-		BuildingLevel{Price: 35_000 * Euro, Costs: 200 * Euro, FewerBreakdowns: 60, Service: 45 * time.Minute, ServiceTrucks: 1},
-		BuildingLevel{Price: 70_000 * Euro, Costs: 320 * Euro, FewerBreakdowns: 70, Service: 30 * time.Minute, ServiceTrucks: 2},
+		BuildingLevel{Price: 4_500 * Euro, Costs: 40 * Euro, Earns: 120 * Euro, FewerBreakdowns: 50, Service: 60 * time.Minute, ServiceTrucks: 1},
+		BuildingLevel{Price: 5_500 * Euro, Costs: 70 * Euro, Earns: 260 * Euro, FewerBreakdowns: 60, Service: 45 * time.Minute, ServiceTrucks: 1},
+		BuildingLevel{Price: 10_000 * Euro, Costs: 130 * Euro, Earns: 540 * Euro, FewerBreakdowns: 70, Service: 30 * time.Minute, ServiceTrucks: 2},
 	),
 	Depot: levels(
-		BuildingLevel{Price: 22_000 * Euro, Costs: 60 * Euro, Earns: 260 * Euro, Loads: 1},
-		BuildingLevel{Price: 45_000 * Euro, Costs: 120 * Euro, Earns: 560 * Euro, Loads: 2},
-		BuildingLevel{Price: 90_000 * Euro, Costs: 220 * Euro, Earns: 1_050 * Euro, Loads: 3},
+		BuildingLevel{Price: 6_000 * Euro, Costs: 40 * Euro, Earns: 160 * Euro, Loads: 1},
+		BuildingLevel{Price: 6_000 * Euro, Costs: 70 * Euro, Earns: 340 * Euro, Loads: 2},
+		BuildingLevel{Price: 10_000 * Euro, Costs: 140 * Euro, Earns: 680 * Euro, Loads: 3},
 	),
 	Office: levels(
-		BuildingLevel{Price: 12_000 * Euro, Costs: 60 * Euro},
-		BuildingLevel{Price: 28_000 * Euro, Costs: 120 * Euro},
-		BuildingLevel{Price: 60_000 * Euro, Costs: 220 * Euro, Cities: 3, PerLoad: 35 * Euro},
+		BuildingLevel{Price: 2_500 * Euro, Costs: 20 * Euro, PerLoad: 45 * Euro},
+		BuildingLevel{Price: 4_000 * Euro, Costs: 40 * Euro, PerLoad: 40 * Euro},
+		BuildingLevel{Price: 8_000 * Euro, Costs: 70 * Euro, PerLoad: 35 * Euro, Cities: 3},
 	),
 	FuelStation: levels(
-		BuildingLevel{Price: 15_000 * Euro, Costs: 50 * Euro, Earns: 90 * Euro, Tank: 5_000 * litre, PercentOff: 4},
-		BuildingLevel{Price: 35_000 * Euro, Costs: 90 * Euro, Earns: 200 * Euro, Tank: 15_000 * litre, PercentOff: 6},
-		BuildingLevel{Price: 70_000 * Euro, Costs: 160 * Euro, Earns: 420 * Euro, Tank: 40_000 * litre, PercentOff: 8},
+		BuildingLevel{Price: 5_000 * Euro, Costs: 40 * Euro, Earns: 190 * Euro, Tank: 5_000 * litre, PercentOff: 4},
+		BuildingLevel{Price: 5_500 * Euro, Costs: 70 * Euro, Earns: 380 * Euro, Tank: 15_000 * litre, PercentOff: 6},
+		BuildingLevel{Price: 10_000 * Euro, Costs: 140 * Euro, Earns: 750 * Euro, Tank: 40_000 * litre, PercentOff: 8},
 	),
 	Wash: levels(
-		BuildingLevel{Price: 8_000 * Euro, Costs: 30 * Euro, Earns: 90 * Euro},
-		BuildingLevel{Price: 18_000 * Euro, Costs: 60 * Euro, Earns: 190 * Euro},
-		BuildingLevel{Price: 40_000 * Euro, Costs: 110 * Euro, Earns: 380 * Euro},
+		BuildingLevel{Price: 2_500 * Euro, Costs: 20 * Euro, Earns: 110 * Euro},
+		BuildingLevel{Price: 3_000 * Euro, Costs: 40 * Euro, Earns: 220 * Euro},
+		BuildingLevel{Price: 6_000 * Euro, Costs: 80 * Euro, Earns: 440 * Euro},
 	),
 }
 
@@ -163,7 +166,7 @@ func (k BuildingKind) Level(n int) BuildingLevel {
 const (
 	// ServiceEvery is how far a vehicle drives from one service to the next, in metres. A
 	// trip that begins before that is still protected to its end.
-	ServiceEvery = 8_000_000
+	ServiceEvery = 12_000_000
 
 	// OwnLoadPay is what the customers of a warehouse pay, relative to the usual rate. It
 	// does not depend on the city, and neither does anything else about these loads.

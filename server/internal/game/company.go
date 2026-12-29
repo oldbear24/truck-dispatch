@@ -90,7 +90,15 @@ func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also fun
 				}
 			}
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO yard (company_id, city_id, is_home, since) VALUES ($1, $2, true, $3)`, id, homeCity, now); err != nil {
+		// Two new companies in the same city wait for each other from here on.
+		if err := lockMarket(ctx, tx, homeCity); err != nil {
+			return err
+		}
+		site, isShared, err := g.siteAtHome(ctx, tx, homeCity)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO yard (company_id, city_id, is_home, since, site_id, shares_site) VALUES ($1, $2, true, $3, $4, $5)`, id, homeCity, now, site, isShared); err != nil {
 			return err
 		}
 		if err := book(ctx, tx, id, now, "capital", nil, entry{"capital", sim.StartCapital}); err != nil {
@@ -100,9 +108,6 @@ func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also fun
 			return err
 		}
 		if err := also(tx, id); err != nil {
-			return err
-		}
-		if err := lockMarket(ctx, tx, homeCity); err != nil {
 			return err
 		}
 		if err := g.offerErrands(ctx, tx, homeCity, now, 0); err != nil { // for the new van

@@ -492,7 +492,7 @@ func TestPlayers(t *testing.T) {
 				Model: "bozena", Look: plain, Driver: new("You"), Trailer: new(sim.Curtain)},
 			{ID: 4, Number: 2, Type: "van", Name: "Flea", City: new("prague"), Place: home, Model: "flea", Look: plain, Driver: &helper}},
 		Trailers: []admin.Trailer{{ID: 2, Number: 1, Kind: sim.Curtain, Truck: new(int64(3))}},
-		Yards:    []game.PublicYard{{ID: 2, City: "prague", Size: sim.SmallYard, IsHome: true, Look: catalogue.YardLook{}, Plots: []game.PublicPlot{{Plot: 1}, {Plot: 2}, {Plot: 3}}}}}
+		Yards:    []game.PublicYard{{ID: 2, City: "prague", Size: sim.SmallYard, IsHome: true, Site: p.anna.listen()().Yards[0].Site, Look: catalogue.YardLook{}, Plots: []game.PublicPlot{{Plot: 1}, {Plot: 2}, {Plot: 3}}}}}
 	if got := anna(); !reflect.DeepEqual(got, want) {
 		t.Errorf("anna = %+v, want %+v", got, want)
 	}

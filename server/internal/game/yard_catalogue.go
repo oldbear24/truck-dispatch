@@ -57,13 +57,23 @@ type StopTerms struct {
 type LandTerms struct {
 	Price       sim.Money `json:"price"` // of a small yard in another city
 	PercentBack int       `json:"percentBack"`
+	Move        sim.Money `json:"move"` // to another place in the same city
 }
 
-// YardCatalogue returns what a company can build.
-func (g *Game) YardCatalogue(ctx context.Context, companyID int64) (YardCatalogue, error) {
+// YardCatalogue returns what a company can build. How long that takes to pay for itself is
+// for one of its yards, or for the one at home if the id is 0.
+func (g *Game) YardCatalogue(ctx context.Context, companyID, yardID int64) (YardCatalogue, error) {
 	percent := g.yardPrices()
+	city, err := g.cityOfEstimate(ctx, companyID, yardID)
+	if err != nil {
+		return YardCatalogue{}, err
+	}
+	habits, err := g.habitsOf(ctx, companyID, city)
+	if err != nil {
+		return YardCatalogue{}, err
+	}
 	c := YardCatalogue{Sizes: map[sim.YardSize]SizeTerms{}, Buildings: map[sim.BuildingKind][]LevelForSale{}, BillDays: sim.YardBillDays,
-		Stop: StopTerms{int(sim.StopFree.Minutes()), sim.StopLater}, Land: LandTerms{percent.price(sim.YardLand), sim.PercentBack}}
+		Stop: StopTerms{int(sim.StopFree.Minutes()), sim.StopLater}, Land: LandTerms{percent.price(sim.YardLand), sim.PercentBack, percent.price(sim.YardMove)}}
 	for _, size := range sim.YardSizes {
 		t := size.Terms()
 		s := SizeTerms{Plots: t.Plots, TruckPlaces: t.TruckPlaces, Sites: t.Sites, Allows: map[sim.BuildingKind]AllowedView{}}
@@ -76,8 +86,9 @@ func (g *Game) YardCatalogue(ctx context.Context, companyID int64) (YardCatalogu
 		c.Sizes[size] = s
 	}
 	for _, kind := range sim.BuildingKinds {
-		for _, l := range kind.Levels() {
-			c.Buildings[kind] = append(c.Buildings[kind], LevelForSale{Price: percent.price(l.Price), Hours: l.Takes.Hours(), Costs: l.Costs * sim.Money(percent.costs) / 100, Does: does(l, percent)})
+		for i, l := range kind.Levels() {
+			c.Buildings[kind] = append(c.Buildings[kind], LevelForSale{Price: percent.price(l.Price), Hours: l.Takes.Hours(), Costs: l.Costs * sim.Money(percent.costs) / 100, Does: does(l, percent),
+				PaysBackDays: habits.paysBack(kind, i+1, percent)})
 		}
 	}
 	return c, nil

@@ -37,7 +37,7 @@ func TestServiceInTheWorkshop(t *testing.T) {
 		t.Errorf("without it: %+v, %+v", usual.Segments, usual.Service)
 	}
 	w.dispatch(keyA)
-	if k := w.truck(); k.Trip.Segments[0].Kind != "service" || k.Service.KmLeft != 8_000 {
+	if k := w.truck(); k.Trip.Segments[0].Kind != "service" || k.Service.KmLeft != sim.ServiceEvery/1000 {
 		t.Errorf("trip = %+v, %+v", k.Trip.Segments, k.Service)
 	}
 	if list, err := w.Trucks(t.Context(), w.rival, 1); err != nil || list[0].Service != nil || list[0].Trip.Segments[0].Kind != "service" {
@@ -50,14 +50,14 @@ func TestServiceInTheWorkshop(t *testing.T) {
 	if k := w.truck(); k.Next.Segments[0].Kind == "service" || k.AfterNext.Segments[0].Kind == "service" {
 		t.Error("it needs no other service so soon")
 	}
-	w.exec(`UPDATE truck SET serviced_meters = -6700000 WHERE id = 1`) // two trips more make it 8,000 km
+	w.exec(`UPDATE truck SET serviced_meters = $1 WHERE id = 1`, 2*650_000-sim.ServiceEvery) // it is due after two trips more
 	if k := w.truck(); k.Next.Segments[0].Kind == "service" || k.AfterNext.Segments[0].Kind != "service" || k.AfterNext.DepartsAt != k.Next.ArrivesAt {
 		t.Errorf("next loads = %+v, %+v; want a service before the second one", k.Next.Segments, k.AfterNext.Segments)
 	}
 	planned := w.truck().AfterNext.ArrivesAt
 	w.arrive()
 	w.arrive()
-	if k := w.truck(); k.Trip.Segments[0].Kind != "service" || k.Trip.ArrivesAt != planned || k.Service.KmLeft != 8_000 {
+	if k := w.truck(); k.Trip.Segments[0].Kind != "service" || k.Trip.ArrivesAt != planned || k.Service.KmLeft != sim.ServiceEvery/1000 {
 		t.Errorf("trip = %+v, want it with a service as planned", k.Trip.Segments)
 	}
 	if at := w.count(`SELECT serviced_meters FROM truck WHERE id = 1`); at != 1_300_000 {
@@ -177,16 +177,16 @@ func TestOrderFuelForTheYard(t *testing.T) {
 	if f == nil || f.Litres != 0 || f.Tank != 5_000 || f.Ordered != nil || f.Offer.Price != (city*96+50)/100 || f.Offer.Until != w.FuelToday().Until {
 		t.Fatalf("fuel = %+v, and it costs %d in the city", f, city)
 	}
-	price := f.Offer.Price
+	perLitre := f.Offer.Price
 	for name, tc := range map[string]struct {
 		litres int64
 		price  sim.Money
 		want   string
 	}{
-		"too much":       {5_001, price, "room for 5000 litres"},
-		"hardly any":     {99, price, "100 litres or more"},
-		"less than none": {-5, price, "100 litres or more"},
-		"another price":  {500, price - 1, "another price"},
+		"too much":       {5_001, perLitre, "room for 5000 litres"},
+		"hardly any":     {99, perLitre, "100 litres or more"},
+		"less than none": {-5, perLitre, "100 litres or more"},
+		"another price":  {500, perLitre - 1, "another price"},
 	} {
 		if err := w.OrderFuel(t.Context(), w.ours, y, tc.litres, tc.price, key(2)); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: %v", name, err)
@@ -198,11 +198,11 @@ func TestOrderFuelForTheYard(t *testing.T) {
 	if err := w.order(500, 4); !errors.Is(err, ErrFuelComes) {
 		t.Errorf("a second order: %v", err)
 	}
-	if o := w.home().Fuel.Ordered; o == nil || *o != (FuelOrder{3_000, price, w.clock.now().Add(time.Hour).UnixMilli()}) {
+	if o := w.home().Fuel.Ordered; o == nil || *o != (FuelOrder{3_000, perLitre, w.clock.now().Add(time.Hour).UnixMilli()}) {
 		t.Errorf("order = %+v", o)
 	}
 	w.passGame(4 * time.Hour)
-	if f := w.home().Fuel; f.Litres != 3_000 || f.Price != price || f.Ordered != nil || w.cash() != cash {
+	if f := w.home().Fuel; f.Litres != 3_000 || f.Price != perLitre || f.Ordered != nil || w.cash() != cash {
 		t.Errorf("fuel = %+v, and %d EUR less", f, (cash-w.cash())/sim.Euro)
 	}
 	if err := w.order(2_001, 5); err == nil || !strings.Contains(err.Error(), "room for 2000 litres") {
@@ -212,7 +212,7 @@ func TestOrderFuelForTheYard(t *testing.T) {
 	// paid for it.
 	must(t, w.order(2_000, 6))
 	back, err := w.TearDown(t.Context(), w.ours, y, 1, key(7))
-	if err != nil || w.home().Fuel != nil || w.cash() != cash+back || back != 6_000*sim.Euro {
+	if err != nil || w.home().Fuel != nil || w.cash() != cash+back || back != price(sim.FuelStation, 1)*40/100 {
 		t.Errorf("tearing it down brings %d, %v", back, err)
 	}
 	w.passGame(day)
@@ -553,7 +553,7 @@ func TestSecondDispatcher(t *testing.T) {
 	must(t, err)
 	two, err := w.Dispatcher(t.Context(), w.ours, 2)
 	must(t, err)
-	if one.Person.Name == two.Person.Name || one.Rules == two.Rules || one.Desks != 2 || two.Person.State != "works" || two.Terms.PerLoad != 50*sim.Euro {
+	if one.Person.Name == two.Person.Name || one.Rules == two.Rules || one.Desks != 2 || two.Person.State != "works" || two.Terms.PerLoad != sim.Office.Level(2).PerLoad {
 		t.Errorf("dispatchers = %+v and %+v", one, two)
 	}
 	w.offer("prague", "hamburg", 1_500*sim.Euro, 9*day, 19*day) // 2.30 EUR for a km
@@ -614,13 +614,13 @@ func TestLargeOfficeSavesMoney(t *testing.T) {
 	w.exec(`DELETE FROM freight WHERE company_id IS NULL`)
 	w.offer("prague", "kiel", 1_500*sim.Euro, 9*day, 19*day)
 	w.passGame(time.Hour)
-	if n := w.truck().Next; n == nil || n.Costs.Dispatcher != 35*sim.Euro {
-		t.Fatalf("next = %+v, want 35 EUR for the dispatcher", n)
+	if n := w.truck().Next; n == nil || n.Costs.Dispatcher != sim.Office.Level(3).PerLoad {
+		t.Fatalf("next = %+v, want less for the dispatcher", n)
 	}
 	w.arrive()
 	w.arrive()
-	if n := w.count(`SELECT count(*) FROM trip WHERE state = 'done' AND dispatcher = 3500`); n != 1 {
-		t.Errorf("%d trips paid 35 EUR", n)
+	if n := w.count(`SELECT count(*) FROM trip WHERE state = 'done' AND dispatcher < 5000 AND dispatcher > 0`); n != 1 {
+		t.Errorf("%d trips paid less", n)
 	}
 	w.wantBooksInOrder()
 }

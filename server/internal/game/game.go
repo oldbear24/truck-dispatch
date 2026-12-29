@@ -109,6 +109,9 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 	if err := errors.Join(g.loadPrices(ctx), g.loadFuelSecret(ctx)); err != nil {
 		return nil, fmt.Errorf("load prices: %w", err)
 	}
+	if err := g.giveSites(ctx); err != nil {
+		return nil, fmt.Errorf("give yards a place: %w", err)
+	}
 	if err := g.startDays(ctx); err != nil {
 		return nil, fmt.Errorf("begin the day: %w", err)
 	}

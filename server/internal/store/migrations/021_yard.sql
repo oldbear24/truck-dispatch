@@ -26,6 +26,9 @@ CREATE TABLE yard (
     is_home     boolean NOT NULL DEFAULT false,
     since       timestamptz NOT NULL,
     paid        bigint NOT NULL DEFAULT 0 CHECK (paid >= 0), -- cents for the land, also for what is still to come
+    site_id     text, -- its place on the map, see package sites. Null until the server has given it one.
+    shares_site boolean NOT NULL DEFAULT false, -- because the city had no free one when the company began
+    moves       int NOT NULL DEFAULT 0,
     grows_since timestamptz, -- both are null if it does not
     grows_until timestamptz,
     look        jsonb NOT NULL DEFAULT '{}', -- what stands in each place, see the catalogue
@@ -50,7 +53,9 @@ CREATE TABLE yard (
 );
 CREATE UNIQUE INDEX yard_in_a_city ON yard (company_id, city_id) WHERE left_at IS NULL;
 CREATE UNIQUE INDEX yard_at_home ON yard (company_id) WHERE is_home;
+CREATE UNIQUE INDEX yard_site ON yard (site_id) WHERE left_at IS NULL AND NOT shares_site;
 CREATE INDEX yard_company ON yard (company_id);
+CREATE SEQUENCE yard_news; -- the next number whenever something changes that everybody sees on the map
 
 -- What stands on the plots of a yard, or is built there. A free plot has no row.
 CREATE TABLE building (
