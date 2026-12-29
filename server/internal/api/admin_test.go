@@ -48,10 +48,21 @@ type panel struct {
 
 func newPanel(t *testing.T) *panel {
 	t.Helper()
+	return newPanelOn(t, newSiteAt)
+}
+
+// newWholePanel has all cities, like newWholeSite.
+func newWholePanel(t *testing.T) *panel {
+	t.Helper()
+	return newPanelOn(t, newWholeSite)
+}
+
+func newPanelOn(t *testing.T, newSite func(*testing.T, func() time.Time) (*httptest.Server, *pgxpool.Pool, *game.Game)) *panel {
+	t.Helper()
 	p := &panel{t: t}
 	start := time.Date(2027, 1, 4, 12, 0, 0, 0, time.UTC)
 	var site *httptest.Server
-	site, p.db, p.game = newSiteAt(t, func() time.Time { return start.Add(time.Duration(p.passed.Load())) })
+	site, p.db, p.game = newSite(t, func() time.Time { return start.Add(time.Duration(p.passed.Load())) })
 	p.david, p.anna, p.bob = newBrowser(t, site, "10.0.0.1"), newBrowser(t, site, "10.0.0.2"), newBrowser(t, site, "10.0.0.3")
 	p.david.want(200, "", "POST", "/api/signup", signUp("David", "David Trans", "prague"))
 	p.anna.want(200, "", "POST", "/api/signup", signUp("anna", "Anna Trans", "prague"))
@@ -689,7 +700,7 @@ func TestPlayersAreToldWhatAnAdminChanged(t *testing.T) {
 }
 
 func TestServerState(t *testing.T) {
-	p := newPanel(t)
+	p := newWholePanel(t)
 	if s := get[admin.Server](p, "/api/admin/server"); s.Version != nil {
 		t.Errorf("version = %q, want none", *s.Version)
 	}
@@ -750,7 +761,7 @@ func TestLogPages(t *testing.T) {
 // Uses every action once and then looks for secrets in all that an admin and
 // the owner of the server can read.
 func TestSecretsStaySecret(t *testing.T) {
-	p := newPanel(t)
+	p := newWholePanel(t)
 	p.exec(`UPDATE city_character SET needs = needs || '{xyzzy}', pay = 0.7654321`)
 	p.exec(`UPDATE truck SET look = '{"sign": "Bad words"}'`)
 	p.game.LearnRoads(t.Context()) // fills the markets

@@ -127,7 +127,7 @@ func TestMrNovakLivesNearby(t *testing.T) {
 }
 
 func TestTrainingTripIsOnlyForOneCompany(t *testing.T) {
-	w := newVanWorld(t) // both are in Prague
+	w := newWholeVanWorld(t) // both are in Prague
 	ours, theirs := w.trainingOf(w.ours), w.trainingOf(w.rival)
 	if ours == nil || theirs == nil || ours.ID == theirs.ID {
 		t.Fatalf("training trips = %+v and %+v, want one for each", ours, theirs)

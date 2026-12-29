@@ -77,7 +77,7 @@ func TestEveryCityHasOneRegion(t *testing.T) {
 }
 
 func TestOutsideShowsTheDateAndAForecast(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	epoch := w.clock.now() // at 12:00, so that the first day has only three real hours
 	for _, tc := range []struct {
 		day                       int
@@ -136,7 +136,7 @@ func TestOutsideShowsTheDateAndAForecast(t *testing.T) {
 }
 
 func TestWeatherIsDealtOnce(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	if n := w.count(`SELECT count(*) FROM weather`); n != 4*len(Regions) {
 		t.Errorf("%d rows for the first day, want today and the next three days", n)
 	}
@@ -171,7 +171,7 @@ func TestWeatherIsDealtOnce(t *testing.T) {
 // The server was off for months. It does the work of one day, and the weather
 // fits the season.
 func TestDaysAfterALongDowntime(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	w.due()
 	events := w.count(`SELECT count(*) FROM game_event`)
 	w.clock.advance(w.Game.clock.DayStart(5*28 + 14).Add(time.Hour).Sub(w.clock.now())) // in summer of the second year
@@ -209,7 +209,7 @@ func TestDaysAfterALongDowntime(t *testing.T) {
 
 // Two servers begin the same day at the same time, for example during an update.
 func TestTwoServersAgreeAboutTheWeather(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	w.clock.advance(20 * realDay)
 	other, err := New(t.Context(), w.db, w.router, Config{Now: w.clock.now})
 	if err != nil {
@@ -231,7 +231,7 @@ func TestTwoServersAgreeAboutTheWeather(t *testing.T) {
 }
 
 func TestSeasonsBringTheirCargo(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	w.due()
 	autumn := w.Game.clock.DayStart(56)
 	w.clock.advance(autumn.Sub(w.clock.now()))

@@ -135,7 +135,7 @@ func newWorld(t *testing.T) *world {
 		service: &standIn{browsers: map[string]browser{}}}
 	w.service.answer(http.StatusCreated)
 	var err error
-	if w.game, err = game.New(t.Context(), w.db, fakeRouter{}, game.Config{Now: w.clock.now}); err != nil {
+	if w.game, err = game.New(t.Context(), w.db, fakeRouter{}, game.Config{Now: w.clock.now, Cities: testdb.SmallMap}); err != nil {
 		t.Fatal(err)
 	}
 	w.accounts = account.New(w.db, w.game)

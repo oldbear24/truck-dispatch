@@ -41,7 +41,17 @@ const (
 
 func newVanWorld(t *testing.T) *world {
 	t.Helper()
-	w := newEarth(t)
+	return withVans(newSmallEarth(t))
+}
+
+// newWholeVanWorld is the same with all cities.
+func newWholeVanWorld(t *testing.T) *world {
+	t.Helper()
+	return withVans(newEarth(t))
+}
+
+func withVans(w *world) *world {
+	w.t.Helper()
 	w.knowRoads()
 	w.knowVanRoads()
 	w.ours, w.rival = w.found("Ours", "prague"), w.found("Rival", "prague")
@@ -496,7 +506,7 @@ func TestErrandsAreNearButNotTooNear(t *testing.T) {
 // Everybody sees the small loads of a city with a truck or a van there. They
 // must be the same whatever the character of the city is.
 func TestErrandsTellNothingAboutTheCharacter(t *testing.T) {
-	w := newVanWorld(t)
+	w := newWholeVanWorld(t)
 	invent := func() string {
 		t.Helper()
 		w.quiet()
@@ -528,7 +538,7 @@ func TestErrandsTellNothingAboutTheCharacter(t *testing.T) {
 
 // Small loads neither count as loads for trucks nor get into the notebook.
 func TestErrandsDoNotTouchTheTruckMarket(t *testing.T) {
-	w := newVanWorld(t)
+	w := newWholeVanWorld(t)
 	w.exec(`DELETE FROM freight WHERE vehicle = 'truck'`)
 	w.process(0)
 	w.wantFullMarkets()

@@ -82,7 +82,7 @@ func (w *world) open(city string) int {
 }
 
 func TestMarketFollowsTheCharacters(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	w.exec(`DELETE FROM freight`) // what waited for the two new companies
 	w.process(0)
 	w.wantFullMarkets()
@@ -527,7 +527,7 @@ func TestCompanyIsFoundedWithoutTheRoutingEngine(t *testing.T) {
 // Loads for special trailers come on top of the usual ones, one by one. Whatever
 // happens with them, a truck with a normal trailer always finds a load.
 func TestSpecialLoadsComeOnTop(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	w.exec(`DELETE FROM freight`)
 	w.process(0)
 	w.wantFullMarkets()
@@ -586,7 +586,7 @@ func TestSpecialLoadsComeOnTop(t *testing.T) {
 
 // The city that needs special cargo gets more of it, and coal comes only from two.
 func TestSpecialLoadsGoWhereTheyAreNeeded(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	l, err := w.lanesFrom(t.Context(), w.db, "ostrava")
 	must(t, err)
 	l.goods, l.cities = l.special, l.buyers
