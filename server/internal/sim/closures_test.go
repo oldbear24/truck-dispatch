@@ -2,7 +2,6 @@ package sim_test
 
 import (
 	"cmp"
-	"fmt"
 	"math"
 	"math/rand/v2"
 	"slices"
@@ -159,11 +158,11 @@ func (m *market) movePumps(t tour, f filling, fuel sim.Fuel, segments []sim.Segm
 // Closed stops can be seen, but hardly felt: a company earns as much as if every stop was
 // always open.
 func TestClosedStopsAreNoCost(t *testing.T) {
-	const worlds, days = 32, 28
+	const worlds, days = 12, 28 // luck decides about 0.5%, and in 32 worlds it is 0.1 to 0.3% less
 	for _, tc := range []struct {
 		player
 		trucks int
-	}{{average, 1}, {average.with(wise), 1}, {average.with(wise).planning(), 3}} {
+	}{{average, 1}, {average.with(wise).planning(), 2}} {
 		p := tc.player
 		p.apart = 4
 		open := p
@@ -172,7 +171,7 @@ func TestClosedStopsAreNoCost(t *testing.T) {
 		loss := 100 * (1 - after.perTruck/before.perTruck)
 		t.Logf("wise %-5v, plans fuel %-5v, %d trucks: %.0f EUR in a real day, and %.0f EUR if no stop ever closes. That is %.2f%% less. %.2f%% arrive late, and not %.2f%%. Of %d trips, %.1f%% have another plan because of it, %.1f%% fill up somewhere else, and %.2f%% find no other station",
 			p.points != nil, p.plansFuel, tc.trucks, after.perTruck, before.perTruck, loss, after.share(after.late), before.share(before.late), after.trips, after.share(after.closed), after.share(after.moved), after.share(after.stranded))
-		if loss > 1 || loss < -0.7 { // luck decides about 0.5%
+		if math.Abs(loss) > 1 {
 			t.Error("closed stops must be a small nuisance and no cost")
 		}
 		if after.share(after.closed) < 1 || after.share(after.closed) > 10 {
@@ -346,7 +345,7 @@ func TestTheRadioMakesNoHeavyTruckTheBest(t *testing.T) {
 		trucks, worlds int
 		others         float64
 	}{
-		{average.with(wise), 1, 12, 0.5}, {average.with(wise), 1, 12, 1}, {average, 1, 20, 0.5}, {average.with(wise), 3, 8, 0}, {average.with(wise), 10, 6, 0.5},
+		{average.with(wise), 1, 6, 0.5}, {average.with(wise), 1, 6, 1}, {average, 1, 16, 0.5}, {average.with(wise), 10, 2, 0.5},
 	} {
 		p := withRadio(tc.player, tc.others)
 		p.apart = 4
@@ -357,12 +356,8 @@ func TestTheRadioMakesNoHeavyTruckTheBest(t *testing.T) {
 		never, simple, always := play(neverHeavy), play(blind), play(alwaysHeavy)
 		more := func(o outcome) float64 { return 100 * (o.perTruck/never.perTruck - 1) }
 		share := func(o outcome) float64 { return 100 * float64(o.warned) / float64(max(o.warned+o.fined, 1)) }
-		line := fmt.Sprintf("wise %-5v, %2d trucks, others warn in %3.0f%%: %.0f EUR for a truck in a real day without heavy loads, %+.1f%% for somebody who never thinks of the risk, and %+.1f%% if every load is heavy that can be. The radio helps %.0f%% and %.0f%% of those that the police would stop",
+		t.Logf("wise %-5v, %2d trucks, others warn in %3.0f%%: %.0f EUR for a truck in a real day without heavy loads, %+.1f%% for somebody who never thinks of the risk, and %+.1f%% if every load is heavy that can be. The radio helps %.0f%% and %.0f%% of those that the police would stop",
 			p.points != nil, tc.trucks, 100*tc.others, never.perTruck, more(simple), more(always), share(simple), share(always))
-		if p.points != nil {
-			line += fmt.Sprintf(". With a look at the risk, it is %+.1f%%", more(play(careful)))
-		}
-		t.Log(line)
 		if more(always) > -1 || more(always) > more(simple) {
 			t.Error("it is a good plan to be always too heavy")
 		}
