@@ -138,17 +138,34 @@ func (g *Game) startTrouble(ctx context.Context) error {
 	if err := g.loadTrouble(ctx); err != nil {
 		return err
 	}
-	if _, err := g.loadClosures(ctx); err != nil || !g.chances {
+	if _, err := g.loadClosures(ctx); err != nil {
 		return err
 	}
+	g.shut.takeChanged() // whoever connects from now on sees these already
+	if !g.chances {
+		return nil
+	}
 	return pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
-		for kind, start := range map[string]func(context.Context, pgx.Tx) error{nextTrouble: g.scheduleTrouble, nextCheck: g.scheduleCheck, nextClosure: g.scheduleClosure} {
+		// Only one at a time, also when two servers start together. Each event makes the
+		// next one, so two of a kind would go on for ever, and there would be twice as many.
+		// Before version 0.13.0, that was possible.
+		if _, err := tx.Exec(ctx, `SELECT FROM world FOR NO KEY UPDATE`); err != nil {
+			return err
+		}
+		for _, chain := range []struct {
+			kind  string
+			start func(context.Context, pgx.Tx) error
+		}{{nextTrouble, g.scheduleTrouble}, {nextCheck, g.scheduleCheck}, {nextClosure, g.scheduleClosure}} {
+			if _, err := tx.Exec(ctx, `DELETE FROM game_event WHERE kind = $1 AND done_at IS NULL
+				AND id <> (SELECT id FROM game_event WHERE kind = $1 AND done_at IS NULL ORDER BY run_at, id LIMIT 1)`, chain.kind); err != nil {
+				return err
+			}
 			var waits bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM game_event WHERE kind = $1 AND done_at IS NULL)`, kind).Scan(&waits); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM game_event WHERE kind = $1 AND done_at IS NULL)`, chain.kind).Scan(&waits); err != nil {
 				return err
 			}
 			if !waits {
-				if err := start(ctx, tx); err != nil {
+				if err := chain.start(ctx, tx); err != nil {
 					return err
 				}
 			}

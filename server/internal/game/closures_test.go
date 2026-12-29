@@ -3,6 +3,7 @@ package game
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -856,4 +857,36 @@ func TestEveryStopIsClosed(t *testing.T) {
 	w.arrive()
 	w.wantIn("hamburg")
 	w.wantBooksInOrder()
+}
+
+// A way around a trouble skips the station where the driver wants to fill up. If the tank
+// is not enough without it, he takes the next one, and the answer has shown that already.
+func TestWayAroundThePump(t *testing.T) {
+	for litres, want := range map[int]int{160: 7, 300: 0} {
+		t.Run(fmt.Sprintf("%d litres", litres), func(t *testing.T) {
+			w, along := newPumps(t, 25*time.Minute)
+			w.router = &detourRouter{fakeRouter: fakeRouter{drive: drive}}
+			w.tank(litres)
+			must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: w.offer("prague", "hamburg", 1_500*sim.Euro, 5*day, 9*day), Fuel: &FuelChoice{along[6].ID, fillUp}}, keyA))
+			w.putTrouble(along[6].ID, 12*time.Hour, 60*time.Minute)
+			w.ways()
+			m := w.question()
+			around := option(m, goAround)
+			must(t, w.Answer(t.Context(), w.ours, m.ID, goAround))
+			k := w.truck().Trip
+			adds(t, k.Fuel)
+			if f := k.Fuel; f.Extra != nil || (f.Stop == nil) != (want == 0) || want > 0 && f.Stop.At != along[want].ID || stageOf(k.Segments, "wait") != nil {
+				t.Errorf("fuel = %+v at %+v, want %d", f, f.Stop, want)
+			}
+			if k.ArrivesAt != around.ArrivesAt {
+				t.Errorf("it arrives at %d, promised %d", k.ArrivesAt, around.ArrivesAt)
+			}
+			w.arrive()
+			w.wantIn("hamburg")
+			if r := w.report(w.finished()[0].ID); r.Profit != around.Profit || !equalJSON(r.Fuel, k.Fuel) {
+				t.Errorf("profit = %d with %+v, promised %d", r.Profit, r.Fuel, around.Profit)
+			}
+			w.wantBooksInOrder()
+		})
+	}
 }

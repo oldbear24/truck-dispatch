@@ -71,6 +71,9 @@ type openClosures struct {
 	mu     sync.RWMutex
 	byStop map[string][]shut
 	news   int64
+	// changed are the stops that have closed or opened, until those with a next load past
+	// them have heard of it. See watchNextLoads.
+	changed []string
 }
 
 // closureNews is a number that gets larger with every stop that closes, and with every
@@ -101,9 +104,48 @@ func (g *Game) loadClosures(ctx context.Context) (isNew bool, err error) {
 	if news < g.shut.news {
 		return false, nil // somebody else has read something newer in the meantime
 	}
-	isNew = news > g.shut.news
+	if isNew = news > g.shut.news; isNew {
+		g.shut.changed = append(g.shut.changed, g.shut.changes(byStop, g.now())...)
+	}
 	g.shut.byStop, g.shut.news = byStop, news
+	if isNew {
+		g.loadsChanged()
+	}
 	return isNew, nil
+}
+
+// changes compares a new list with the old one. A stop that opens at the time that
+// everybody knew is no news.
+func (o *openClosures) changes(byStop map[string][]shut, now time.Time) (stops []string) {
+	isIn := func(list []shut, x shut) bool {
+		return slices.ContainsFunc(list, func(y shut) bool { return x.ID == y.ID && x.Until.Equal(y.Until) })
+	}
+	for stop, list := range byStop {
+		if slices.ContainsFunc(list, func(x shut) bool { return !isIn(o.byStop[stop], x) }) {
+			stops = append(stops, stop)
+		}
+	}
+	for stop, list := range o.byStop {
+		if slices.ContainsFunc(list, func(x shut) bool { return x.Until.After(now) && !isIn(byStop[stop], x) }) {
+			stops = append(stops, stop)
+		}
+	}
+	return stops
+}
+
+func (o *openClosures) noteChanged(stops ...string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.changed = append(o.changed, stops...)
+}
+
+// takeChanged returns the stops that have closed or opened since the last time.
+func (o *openClosures) takeChanged() []string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	list := o.changed
+	o.changed = nil
+	return list
 }
 
 const shutColumns = `id, stop_id, reason, starts_at, ends_at, only_fuel`
@@ -240,9 +282,10 @@ func (g *Game) again(r running, list []happening, by time.Time) (facts, plan) {
 }
 
 // nextPump returns where the driver of a trip on the road can fill up instead, if the
-// station where he wants to is closed when he gets there. That is the next open one after
-// it that he reaches with what is in the tank, or else the last one before it. It costs
-// what it costs now. Nil means that there is nothing to change, or no other one.
+// station where he wants to is closed when he gets there, or if he goes around it and the
+// tank is not enough without it. That is the next open one after it that he reaches with
+// what is in the tank, or else the last one before it. It costs what it costs now. Nil
+// means that there is nothing to change, or no other one.
 func (g *Game) nextPump(p plan, by time.Time) *fuelStop {
 	if p.fuel == nil || p.fuel.Stop == nil || p.filled != nil {
 		return nil
@@ -253,7 +296,7 @@ func (g *Game) nextPump(p plan, by time.Time) *fuelStop {
 		return nil
 	}
 	place := ms(p.legs[s.Leg].Stops[i].At)
-	if at, ok := g.leaves(p, s.Leg, place); !ok || at.Before(by) || !p.isShut(s.At, at) {
+	if at, comes := g.leaves(p, s.Leg, place); comes && (at.Before(by) || !p.isShut(s.At, at)) || !comes && (!p.goesAround(s.Leg, place) || p.use().IsEnough()) {
 		return nil
 	}
 	var next *fuelStop
@@ -274,6 +317,13 @@ func (g *Game) nextPump(p plan, by time.Time) *fuelStop {
 		}
 	}
 	return next
+}
+
+// goesAround reports whether the way around a trouble or a check skips a point of a leg.
+func (p plan) goesAround(legNo int, at time.Duration) bool {
+	return slices.ContainsFunc(p.happenings, func(h happening) bool {
+		return h.leg == legNo && h.choice == goAround && h.around != nil && h.around.RoadID != 0 && ms(h.around.AtMs) < at && at < ms(h.around.BackMs)
+	})
 }
 
 // scheduleClosure decides when the next stop closes. A new world and one from before begin
@@ -378,9 +428,13 @@ func leavesGap(drive time.Duration, list []roadStop, stopID string, closed map[s
 	return passes && drive-last > sim.WithoutPlace
 }
 
-// beginClosure closes a stop, unless it is closed already. Every trip that wants to go
-// there gets an event of its own.
+// beginClosure closes a stop, unless it is closed already, and returns 0 then. Every trip
+// that wants to go there gets an event of its own.
 func (g *Game) beginClosure(ctx context.Context, tx pgx.Tx, why sim.Closing, stopID string, lasts time.Duration, byAdmin bool) (id int64, err error) {
+	// Somebody else could close the same one at the same moment, and nobody would see that.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('closure ' || $1, 0))`, stopID); err != nil {
+		return 0, err
+	}
 	now := g.now()
 	err = tx.QueryRow(ctx, `INSERT INTO closure (stop_id, reason, only_fuel, starts_at, ends_at, by_admin) SELECT $1, $2, $3, $4, $5, $6
 		WHERE NOT EXISTS (SELECT FROM closure WHERE stop_id = $1 AND ends_at > $4) RETURNING id`,
@@ -548,21 +602,20 @@ func (g *Game) StartClosure(ctx context.Context, reason, city string, hours int,
 		if err != nil {
 			return err
 		}
-		i := slices.IndexFunc(ids, func(id string) bool {
+		for _, id := range ids {
 			s, ok := stops.ByID(id)
-			return ok && s.Trucks && (s.Fuel || !why.OnlyFuel) && routing.Distance(routing.LonLat{Lon: s.Lon, Lat: s.Lat}, routing.LonLat{Lon: t.lon, Lat: t.lat}) < nearCity
-		})
-		if i < 0 {
-			return Invalid("no road near this city has an open stop for it now")
+			if !ok || !s.Trucks || why.OnlyFuel && !s.Fuel || routing.Distance(routing.LonLat{Lon: s.Lon, Lat: s.Lat}, routing.LonLat{Lon: t.lon, Lat: t.lat}) >= nearCity {
+				continue
+			}
+			closure, err := g.beginClosure(ctx, tx, why, id, time.Duration(hours)*time.Hour, true)
+			if err != nil {
+				return err
+			}
+			if closure != 0 { // or somebody has closed it at this moment
+				return also(tx, ClosureView{ID: closure, Stop: stopRef(id), Reason: reason})
+			}
 		}
-		id, err := g.beginClosure(ctx, tx, why, ids[i], time.Duration(hours)*time.Hour, true)
-		if err != nil {
-			return err
-		}
-		if id == 0 {
-			return Invalid("somebody has closed this stop at the same moment, try it again")
-		}
-		return also(tx, ClosureView{ID: id, Stop: stopRef(ids[i]), Reason: reason})
+		return Invalid("no road near this city has an open stop for it now")
 	})
 	return g.closuresChanged(ctx, err)
 }

@@ -47,7 +47,7 @@ func (g *Game) Run(ctx context.Context) {
 	var background sync.WaitGroup
 	defer background.Wait()
 	background.Go(func() { g.lookForWays(ctx) })
-	background.Go(func() { g.watchFuelPrices(ctx) })
+	background.Go(func() { g.watchNextLoads(ctx) })
 	for first := true; ctx.Err() == nil; first = false {
 		n, err := g.ProcessDue(ctx)
 		if n > 0 {
