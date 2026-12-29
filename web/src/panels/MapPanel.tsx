@@ -148,7 +148,9 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
   const present = troubles.filter((t) => t.endsAt > tick);
   const trouble = isShown ? present.find((t) => t.id === address.trouble) : undefined;
   const closure = isShown ? closed.find((c) => c.id === address.closed) : undefined;
-  const heard = isShown ? radio.find((h) => h.id === address.radio) : undefined;
+  // Old warnings say nothing any more, and nobody tells that they are over.
+  const warnings = radio.filter((h) => h.until > tick);
+  const heard = isShown ? warnings.find((h) => h.id === address.radio) : undefined;
   const closedIds = useMemo(() => new Set(closed.map((c) => c.stop.id)), [closed]);
   /** What has a pin at the road and an open card. */
   const spot = trouble ?? closure?.stop ?? heard;
@@ -189,7 +191,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
               <StopSigns map={map} isShown={isShown} hasPrices={hasPrices} closed={closedIds} />
               <ClosedSigns map={map} list={closed} selected={closure} now={tick} onSelect={(id) => (id === address.closed ? leave() : go({ panel: 'map', closed: id }))} onClose={() => leave()} />
               <TroubleSigns map={map} list={present} selected={trouble} speed={speed} now={tick} onSelect={(id) => (id === address.trouble ? leave() : go({ panel: 'map', trouble: id }))} onClose={() => leave()} />
-              <RadioSigns map={map} list={radio} selected={heard} now={tick} onSelect={(id) => (id === address.radio ? leave() : go({ panel: 'map', radio: id }))} onClose={() => leave()} />
+              <RadioSigns map={map} list={warnings} selected={heard} now={tick} onSelect={(id) => (id === address.radio ? leave() : go({ panel: 'map', radio: id }))} onClose={() => leave()} />
               <Traffic map={map} isShown={isShown && !isRide} trucks={onMap} companyId={companyId} roads={roads} lit={pointed?.routeId ?? null} selected={truck?.id ?? null}
                 isFollowing={followed !== null && followed === truck?.id} free={free} now={now} tick={tick} onSelect={select}
                 card={truck && !isRide && (
