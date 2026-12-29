@@ -456,16 +456,23 @@ func TestAsManyChecksAsPromised(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM game_event WHERE kind = 'next_check'`); n != 1 {
 		t.Errorf("%d events for the next one, want one", n)
 	}
-	open, hours := 0, 24*40
-	for range hours {
-		w.clock.advance(gameHour)
+	// From one to the next, so that there are many, and nothing else happens. With 400, luck
+	// decides about 5%.
+	w.exec(`DELETE FROM game_event WHERE kind <> 'next_check'`)
+	start := w.clock.now()
+	w.checks.until = start.AddDate(10, 0, 0) // the roads stay, so nobody has to look at all of them after every hour
+	for range 400 {
+		var next time.Time
+		w.scan(&next, `SELECT run_at FROM game_event WHERE kind = 'next_check' AND done_at IS NULL`)
+		w.clock.advance(next.Sub(w.clock.now()) + time.Millisecond) // like the worker, because the game counts in milliseconds
 		w.events()
-		list, err := w.Checks(t.Context())
-		must(t, err)
-		open += len(list)
 	}
-	if got := float64(open) / float64(hours); got < 0.7*n || got > 1.3*n {
+	var stood float64 // seconds, all together
+	w.scan(&stood, `SELECT coalesce(sum(extract(epoch FROM ends_at - starts_at)), 0)::float8 FROM trouble WHERE kind = '`+WeightCheck+`'`)
+	if got := stood / w.clock.now().Sub(start).Seconds(); got < 0.7*n || got > 1.3*n {
 		t.Errorf("%g checks at once on average, want about %g", got, n)
+	} else {
+		t.Logf("%.3f checks at once on average, want about %.3f", got, n)
 	}
 }
 
