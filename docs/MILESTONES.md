@@ -79,6 +79,11 @@ for itself, and nobody who ignores it has lost anything. The exact rules are in 
 - [ ] New worlds learn all roads in at most 75 minutes, and players do not have to wait longer meanwhile. The dispatcher then finds loads earlier, too (known gap)
 - [ ] Fuel prices of Austria
 
+**2.6 Trouble anywhere on the road (M2)**, the owner asked for it on 29 December 2026
+- [ ] Jams, burning cars and all the others also happen between two rest areas, at a point that all roads with both of them share
+- [ ] The sign on the map, the message of the driver, the way around and "Ride along" use that point
+- [ ] Trouble in an old world stays where it is. Weight checks stay at rest areas, because the police needs room there
+
 ## Step 3: Wear, repair and old trucks
 
 **Goal:** a truck is something that one cares for, and the workshop gets a real job. **Done when:** looking after trucks earns clearly more than
@@ -150,8 +155,6 @@ driving them until they break, and twenty trucks can be cared for by rules.
 - [ ] Weather changes driving times and wear: snow, ice, storm, heat, fog (M3)
 - [ ] Snow and storms on the map before they arrive: wait, drive around, or take the risk (M3)
 - [ ] Winter tyres, and a check of the cooling in summer (M3)
-- [ ] Trouble anywhere on the road, and not only beside rest areas (the owner asked for it on 29 December 2026): between two places that a road passes one after the other. All roads
-  with both of them meet it at the same point, and the sign on the map, "Ride along" and the way around use that point. Weight checks stay at rest areas, because the police needs room there
 - [ ] Building sites that are announced before, last days or weeks, and need freight (M2)
 - [ ] Condition of roads: they wear out, and they get better after building work (M3)
 - [ ] Driving bans for trucks on Sundays, by country and freight (M2)
