@@ -879,7 +879,7 @@ A released migration never changes. Up to 019 they are released, so a new rule g
 - A vehicle can take only one other road for each part of a trip, so a second trouble there cannot be avoided.
 - Nothing happens to trips that began before v0.10.0.
 - A driver fills up at most once on a trip. Only a very long empty drive to a load and all the way back needs more than one
-  tank. The driver then buys the rest on the way for 115% of the usual price, and the plan says so.
+  tank. The driver then buys the rest on the way for 135% of the usual price, and the plan says so.
 - A next load that begins after midnight of the game is planned with the fuel prices of today, because nobody may learn those
   of tomorrow. So it can cost a little more or less in the end.
 - A rested driver who is in the same city takes over after 2 game hours, which is quicker than a daily rest of 11 hours.
@@ -902,7 +902,11 @@ A released migration never changes. Up to 019 they are released, so a new rule g
 - Nobody can send an own truck for the rest of a load that is too heavy, and the police looks only at the weight.
 - Somebody who reads the raw data can find a weight check where a truck of another company has to wait for help: it seems to
   take a break, but one of 310 or 55 minutes, and real breaks take 45. If a truck that has been weighed, or goes around a check,
-  has a breakdown before its next stop, it jumps back a little on the map of others.
+  has a breakdown before its next stop, it jumps back a little on the map of others. If something else changes its plan before
+  that, such as a closed stop, they can also see too early that its next stop takes longer. And whoever hears a warning can
+  look at the map and guess who was there.
+- Two versions of the server must not work on one database at the same time for longer than some seconds. An old one beside a new
+  one would forget what a trip has burned. The Compose files start only one game server, so the old one stops first.
 - The table `game_event` is never emptied. With 39 cities it gets about 3,700 rows a day. Finished ones could go after a
   month.
 - The player ("You") has a random face and cannot choose another one.
