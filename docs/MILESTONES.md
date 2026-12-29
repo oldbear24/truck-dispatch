@@ -296,7 +296,7 @@ driving them until they break, and twenty trucks can be cared for by rules.
 - [ ] Later, in an order that nobody has decided: the Baltic states, Romania and Bulgaria, France in two or three parts, Great Britain, Spain and Portugal, Norway and Finland
 - Ukraine, Belarus and Russia stay closed because of the war
 
-The order was proposed on 29 December 2026 and can change. The cities are first ideas.
+The owner said yes to this order on 29 December 2026. The cities are first ideas.
 
 | Region | With step | What is new there | Raw map to download |
 |---|---|---|---|
@@ -307,6 +307,14 @@ The order was proposed on 29 December 2026 and can change. The cities are first 
 | Western Germany | 6 | Many large cities close to each other, good for own lines | about 2.3 GB |
 | Denmark, south of Sweden | 8 | Ferries, large bridges, dark winters | about 1.6 GB |
 | Netherlands, Belgium, Luxembourg | 11 | The largest sea ports, containers, flowers that must stay cool | about 2.2 GB |
+
+**Opening a country together** (the owner said yes to the idea on 29 December 2026). It comes for the first time with the rest of Poland.
+- [ ] Some days before, the news tells that a border opens soon, and the map shows the barrier
+- [ ] The cities at that border send for building material, barriers and signs. These loads pay like usual ones
+- [ ] Everybody sees how much is still missing. The goal follows from how many companies play, as in a drought, so it also works alone
+- [ ] When enough has arrived, the barrier goes up for all. If nobody helps, it opens by itself some days later, so no country stays closed for ever
+- [ ] A sign at the border keeps the names of those who helped, and "Ride along" shows it
+- [ ] Admin can start it, change the goal and open the border at once
 
 **What must be solved on the way**
 - [ ] Learning roads: the number grows faster than the number of cities. A new world must not need hours, so the server learns first what is needed first
@@ -379,11 +387,9 @@ in PLAN.md, section 10.
 
 New ideas that nobody has decided yet. They get a step when the owner likes them.
 
-1. **Opening a country together:** before a country opens, the cities at its border need building material, barriers and signs. When all companies have brought enough, the barrier goes up, and a sign
-   there keeps the names of those who helped. The goal follows from how many companies play, as in a drought, so it also works alone.
-
-*The first twelve ideas got a step on 29 December 2026: museum, open day and towing truck in step 3, relay in step 4, "What if" in step 5, own lines, the
-evening round and the loading puzzle in step 6, Radio Karel and living cities in step 8, trailers on trains in step 11, and Colleague on tour in S.*
+*Empty at the moment.* *The first ideas got a step on 29 December 2026: museum, open day and towing truck in step 3, relay in step 4, "What if" in step 5, own lines, the
+evening round and the loading puzzle in step 6, Radio Karel and living cities in step 8, trailers on trains in step 11, opening a country together in
+step 12, and Colleague on tour in S.*
 
 ## Where each idea of the plan is
 
