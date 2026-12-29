@@ -136,7 +136,7 @@ bank and never loses everything.
   - Without a word of the player, the plan fills up only when the tank is not enough for the trip and a small reserve, and
     then takes the cheapest place. The player can choose another place, none at all, and between a full tank and only what
     the trip needs. The price is fixed when the trip begins.
-  - The usual price is 1.50 EUR. Germany is at 113% of that, Slovakia at 98%, Czechia at 97% and Poland at 87%. Services at
+  - The usual price is 1.50 EUR. Germany is at 113% of that, Austria at 108%, Slovakia at 98%, Czechia at 97% and Poland at 87%. Services at
     a motorway cost more, every station is a little above or below others, and every country goes slowly up and down. All of
     it follows from a secret number of the world, and nobody can work out the prices of tomorrow.
   - In the simulation, somebody who never looks at fuel earns as much as before there were tanks, and somebody who plans it
@@ -523,7 +523,7 @@ opens in Magdeburg and many good loads start there. So there is always something
   | Season | Disaster | What it does | How companies help |
   |---|---|---|---|
   | Spring | Flood on a river | Bridges and roads near it close, places at the river stop | Sandbags, pumps, drinking water |
-  | Summer | Drought | Ships cannot sail, so river ports send everything by truck | Many loads in Dresden, Magdeburg, Berlin, Wrocław |
+  | Summer | Drought | Ships cannot sail, so river ports send everything by truck | Many loads in the river ports, such as Dresden and Vienna |
   | Summer | Forest fire | Smoke, closed motorways, long detours | Water, equipment, belongings of people |
   | Autumn | Hurricane | Trees on roads, light vans must stop | Generators, roof material |
   | Winter | Snow chaos | A region is cut off, trucks stand for hours | Salt, food |
@@ -536,7 +536,8 @@ opens in Magdeburg and many good loads start there. So there is always something
   has to close for it.
 
   **The drought today** *(tune)*: in about 3 of 4 summers, on a day that only the server knows, with a warning one game day
-  before. For 8 to 12 game days, Berlin, Dresden, Magdeburg and Wrocław send about twice as many loads. The goal is 60 tonnes for
+  before. For 8 to 12 game days, the river ports send about twice as many loads: Berlin, Bratislava, Dresden, Linz, Magdeburg,
+  Regensburg, Vienna and Wrocław. A drought keeps the cities that it was planned with. The goal is 60 tonnes for
   each active company, all together. When it is reached, the drought ends at once and the recovery is quicker. Aid loads pay
   like those of an ordinary city. The best five helpers are named on the map until the next drought.
 - **Small troubles on the road** happen all the time and at a real place that everybody sees on the map: a burning car,
