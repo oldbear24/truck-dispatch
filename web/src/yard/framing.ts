@@ -142,7 +142,7 @@ export function dogOutline(frame: Frame, size: Size, { x, z }: Place): Outline {
 /** Where the sign is that counts those without a place: on the pavement in front of their first row, or beside the trailers where it hides none. */
 export function signSpot(frame: Frame, size: Size, kind: Kind, { rows }: YardPlan = plans.small): Spot {
   const { x, z } = rows.find((row) => row.kind === kind)!;
-  return project(frame, size, kind !== 'trailer' ? [x - 1, 0, yard.front + 1.6] : [x > 0 ? x - 12.2 : x, 0, z + 7.8]);
+  return project(frame, size, kind !== 'trailer' ? [x - 1, 0, yard.front + 1.6] : x > 0 ? [x - 19.2, 0, z - 7.2] : [x, 0, z + 7.8]);
 }
 
 /** The smallest outline without dents around some points. */
