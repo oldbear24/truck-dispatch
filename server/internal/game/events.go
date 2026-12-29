@@ -132,7 +132,9 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 			if err := json.Unmarshal(payload, &p); err != nil {
 				return err
 			}
-			changed, err = g.endSegment(ctx, tx, p)
+			if changed, err = g.endSegment(ctx, tx, p); err == nil && changed != 0 {
+				owner, err = g.movesInSecret(ctx, tx, p)
+			}
 		case marketTick:
 			var p marketTickPayload
 			if err := json.Unmarshal(payload, &p); err != nil {
@@ -177,6 +179,24 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 			owner, err = g.payDispatcher(ctx, tx, p)
 		case nextTrouble:
 			err, isPublic = g.beginNextTrouble(ctx, tx), true
+		case nextClosure:
+			isPublic, err = g.beginNextClosure(ctx, tx)
+		case closureHits, closureAgain:
+			var p closurePayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			if kind == closureAgain {
+				err = g.tellWhoGoesThere(ctx, tx, p.ClosureID)
+			} else {
+				changed, err = g.meetClosure(ctx, tx, p)
+			}
+		case radioWarns:
+			var p warningPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			owner, err = g.hearWarning(ctx, tx, p)
 		case troubleHits:
 			var p troublePayload
 			if err := json.Unmarshal(payload, &p); err != nil {
@@ -208,7 +228,7 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 			if err := json.Unmarshal(payload, &p); err != nil {
 				return err
 			}
-			changed, err = g.weigh(ctx, tx, p)
+			changed, owner, err = g.weigh(ctx, tx, p)
 		default:
 			err = fmt.Errorf("unknown event kind %q", kind)
 		}
@@ -233,6 +253,9 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 	}
 	if isPublic {
 		if err := g.loadTrouble(ctx); err != nil {
+			return true, err
+		}
+		if _, err := g.loadClosures(ctx); err != nil {
 			return true, err
 		}
 		g.OnTruckChange(0)
@@ -295,7 +318,7 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 		FROM trip t WHERE t.id = $1 AND driver.id = t.driver_id`, p.TripID); err != nil {
 		return 0, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE trip SET state = 'done', plan = NULL WHERE id = $1`, p.TripID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE trip SET state = 'done', plan = NULL, cover = NULL WHERE id = $1`, p.TripID); err != nil {
 		return 0, err
 	}
 	if err := g.settle(ctx, tx, p.TripID); err != nil {

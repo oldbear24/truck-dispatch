@@ -230,7 +230,7 @@ func (g *Game) pullOut(ctx context.Context, tx pgx.Tx, truckID int64) (TruckMove
 		was.Trip = &EndedTrip{ID: tripID, To: w.city, ToPlace: w.place, ArrivesAt: w.since.UnixMilli()}
 		var freightID *int64
 		var costs int64
-		if err := tx.QueryRow(ctx, `UPDATE trip SET state = 'cancelled', plan = NULL WHERE id = $1 RETURNING freight_id, fuel + tolls + wages + upkeep + dispatcher + service + fines`,
+		if err := tx.QueryRow(ctx, `UPDATE trip SET state = 'cancelled', plan = NULL, cover = NULL WHERE id = $1 RETURNING freight_id, fuel + tolls + wages + upkeep + dispatcher + service + fines`,
 			tripID).Scan(&freightID, &costs); err != nil {
 			return was, err
 		}

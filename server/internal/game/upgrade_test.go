@@ -264,7 +264,9 @@ func (w *world) goOnFor(leased, bought int64) {
 		w.clock.advance(12 * time.Minute)
 		w.events()
 		if i < 20 {
-			for n, m := range w.messages(w.ours) {
+			// The old version knew no warnings on the radio, so nobody answers them.
+			list := slices.DeleteFunc(w.messages(w.ours), func(m Message) bool { return m.Kind == warned })
+			for n, m := range list {
 				if m.IsOpen && len(m.Options) > 1 && n%2 == 0 {
 					must(w.t, w.Answer(ctx, w.ours, m.ID, m.Options[0].ID))
 				}
@@ -314,7 +316,7 @@ func (w *world) outcome() (list []string) {
 		`SELECT concat_ws(' ', 'driver', id, hours, extract(epoch FROM hours_at) * 1000, trips, city_id) FROM driver ORDER BY id`,
 		`SELECT concat_ws(' ', 'truck', id, city_id, place_id, meters, gone_at IS NULL) FROM truck ORDER BY id`,
 		`SELECT concat_ws(' ', 'lease', truck_id, extract(epoch FROM next_at) * 1000, missed) FROM lease ORDER BY truck_id`,
-		`SELECT concat_ws(' ', 'incident', id, trip_id, kind, cause, hold_ms, price, choice) FROM incident ORDER BY id`,
+		`SELECT concat_ws(' ', 'incident', id, trip_id, kind, cause, hold_ms, price, choice) FROM incident WHERE kind NOT IN ('radio', 'closed') ORDER BY id`,
 		`SELECT concat_ws(' ', 'booking', truck_id, freight_id, state, seq) FROM booking ORDER BY truck_id, freight_id`,
 	} {
 		rows, err := w.db.Query(w.t.Context(), sql)

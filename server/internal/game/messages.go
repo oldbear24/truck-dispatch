@@ -25,7 +25,7 @@ type Message struct {
 	TruckID   int64    `json:"truckId"`
 	TruckName string   `json:"truckName"`
 	Driver    Writer   `json:"driver"`
-	Kind      string   `json:"kind"` // breakdown, trouble or too_heavy
+	Kind      string   `json:"kind"` // breakdown, trouble, too_heavy, radio, or closed, which is never a question
 	Cause     string   `json:"cause"`
 	Text      string   `json:"text"`
 	Near      string   `json:"near"`
@@ -122,8 +122,8 @@ func choicesOf(kind string) []string {
 func (g *Game) choose(p plan, h *happening, choice string) error {
 	h.choice = choice
 	switch {
-	case h.kind == trouble && choice == waitHere:
-	case h.kind == trouble && choice == goAround && h.around != nil && h.around.RoadID != 0:
+	case h.canGoAround() && choice == waitHere:
+	case h.canGoAround() && choice == goAround && h.around != nil && h.around.RoadID != 0:
 		way := *h.around
 		way.AheadMs = g.leftTo(p, h.leg, ms(way.AtMs)).Milliseconds()
 		h.around = &way
@@ -147,7 +147,11 @@ func (g *Game) choose(p plan, h *happening, choice string) error {
 	return nil
 }
 
-// withChoice works out what a trip will be like with an answer.
+// canGoAround reports whether the driver asks "wait, or go around?".
+func (h happening) canGoAround() bool { return h.kind == trouble || h.kind == warned }
+
+// withChoice works out what a trip will be like with an answer. For a check, that is
+// without the police, because nobody knows whether it will be there.
 func (g *Game) withChoice(r running, incident int64, choice string) (plan, sim.Money, error) {
 	list := slices.Clone(r.plan.happenings)
 	i := slices.IndexFunc(list, func(h happening) bool { return h.id == incident })
@@ -157,12 +161,14 @@ func (g *Game) withChoice(r running, incident int64, choice string) (plan, sim.M
 	if err := g.choose(r.plan, &list[i], choice); err != nil {
 		return plan{}, 0, err
 	}
-	return g.withHappenings(r, list), list[i].price, nil
+	_, p := g.again(r, list, g.now())
+	return p, list[i].price, nil
 }
 
 // Answer tells a driver what to do. The same answer again changes nothing.
 func (g *Game) Answer(ctx context.Context, companyID, messageID int64, choice string) error {
 	var truck int64
+	isSecret := false
 	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
 		var trip, incident int64
 		if err := tx.QueryRow(ctx, `SELECT i.trip_id, i.id FROM driver_message m JOIN incident i ON i.id = m.incident_id WHERE m.id = $1 AND m.company_id = $2`,
@@ -203,23 +209,39 @@ func (g *Game) Answer(ctx context.Context, companyID, messageID int64, choice st
 			return err
 		}
 		truck = r.truckID
+		if isSecret = h.kind == warned; isSecret && choice == waitHere {
+			return nil // as planned
+		}
+		var seen *cover
+		if isSecret {
+			var err error
+			if seen, err = g.coverOf(ctx, tx, r, now); err != nil {
+				return err
+			}
+		}
 		// One other road for a leg is enough, so a second question there has no
 		// other answer any more.
 		if choice == goAround {
-			if _, err := tx.Exec(ctx, `UPDATE incident SET around = '{"road": 0}' WHERE trip_id = $1 AND leg = $2 AND id <> $3 AND kind = 'trouble' AND choice IS NULL`, r.id, h.leg, incident); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE incident SET around = '{"road": 0}' WHERE trip_id = $1 AND leg = $2 AND id <> $3 AND kind IN ('trouble', 'radio') AND choice IS NULL`, r.id, h.leg, incident); err != nil {
 				return err
 			}
 		}
 		_, err := g.replan(ctx, tx, r, now)
 		if errors.Is(err, errPast) {
 			return ErrTooLate
+		} else if err != nil {
+			return err
 		}
-		return err
+		return seen.keep(ctx, tx, r.id)
 	})
 	if err != nil || truck == 0 {
 		return err
 	}
-	g.OnTruckChange(truck)
+	if isSecret { // that there is a check, and that somebody has heard of it
+		g.OnNextChange(companyID, truck)
+	} else {
+		g.OnTruckChange(truck)
+	}
 	g.wakeWorker()
 	return nil
 }

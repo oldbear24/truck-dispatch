@@ -42,6 +42,7 @@ type Game struct {
 	prices  priceList
 	records worldRecords
 	roads   openTrouble
+	shut    openClosures
 	checks  checkRate
 	chances bool
 
@@ -189,6 +190,7 @@ type plan struct {
 	crew       sim.Crew
 	hours      sim.DriverHours // at the departure
 	happenings []happening     // on the way, by leg and place. Nil before somebody has looked.
+	shut       []shut          // stops on its road that the driver knows to be closed. The same.
 
 	// Worked out with the stages.
 	detours  []DetourView
@@ -200,8 +202,9 @@ type plan struct {
 	fuel *fuelFacts  // decided when the trip begins. Nil for one from before there were tanks.
 	lost error       // why the wish is not possible
 
-	burns     int64    // ml
-	used      sim.Used // only with facts about the fuel
+	burns     int64     // ml
+	filled    *fuelStop // where it really fills up
+	used      sim.Used  // only with facts about the fuel
 	tankAfter sim.Tank
 }
 
@@ -450,6 +453,13 @@ func (g *Game) Quote(ctx context.Context, companyID int64, o Order) (Quote, erro
 	}
 	q.Segments, q.Detours, q.Behind = g.views(p), listed(p.detours), p.behind()
 	q.Fuel = g.fuelQuote(p)
+	if q.Check != nil {
+		heard, err := g.Radio(ctx, companyID)
+		if err != nil {
+			return Quote{}, err
+		}
+		q.Check.Heard = heardOn(heard, p.legs)
+	}
 	return q, nil
 }
 
@@ -548,7 +558,7 @@ func (g *Game) canAfford(ctx context.Context, tx pgx.Tx, companyID int64, loss s
 	var data []byte
 	if _, err := pgx.ForEachRow(rows, []any{&costs, &reward, &due, &arrives, &data}, func() error {
 		loss += max(sim.Money(costs)-sim.Payment(sim.Money(reward), lateness(g.clock, arrives, due)), 0)
-		next, err := g.nextViews(data)
+		next, err := g.nextViews(data, nil)
 		for _, n := range next {
 			loss += max(-n.Profit, 0)
 		}

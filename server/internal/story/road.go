@@ -6,6 +6,14 @@ import (
 	"strings"
 )
 
+const (
+	// Closed comes before the reason why a stop is closed. A water pipe can burst on the
+	// road, too.
+	Closed = "closed_"
+	// Warned is for a weight check of which the driver has heard on the radio.
+	Warned = "weight_check"
+)
+
 // What a driver writes when something happens on the road. <place> is a village
 // or town near by. They never tell more than they can know at that moment.
 var fromTheRoad = map[string][]string{
@@ -76,6 +84,29 @@ var fromTheRoad = map[string][]string{
 	},
 	"slow_transport": {
 		"In front of me, near <place>, goes {a piece of a wind turbine|half a house|a very big boat}. It needs the whole road. {It goes slower than my grandmother|Snails overtake us}.",
+	},
+
+	// Heard on the radio
+	Warned: {
+		"Somebody on the radio says that the police stands near <place> with a scale. We have {a little|a bit} more on board than we should.",
+		"The radio says: police with a scale, near <place>. {I have looked at our papers, and I don't like the weight|Our truck feels heavy, and it is}.",
+	},
+
+	// A stop is closed where the driver wanted to go
+	Closed + "power_cut": {
+		"They have no power at the stop near <place>. {The car park is dark, and the coffee machine, too|Not even the vending machine works}. I need another place.",
+	},
+	Closed + "burst_pipe": {
+		"I wanted to stop near <place>, but a water pipe has burst there. {The car park is a lake now|The ducks have parked already}. I look for another place.",
+	},
+	Closed + "building_work": {
+		"The stop near <place> is closed. {There is a big hole where I wanted to park|The sign says that it will be much nicer soon}. I go to another one.",
+	},
+	Closed + "no_diesel": {
+		"The station near <place> has no diesel. {They say that the tank truck is late|They have crisps and ice cream, but the truck does not want them}. I need another one.",
+	},
+	Closed + "pump_repair": {
+		"The pumps near <place> are broken. {A man looks at them and thinks|They say that it takes only a moment, and they say it since the morning}. I need another station.",
 	},
 }
 

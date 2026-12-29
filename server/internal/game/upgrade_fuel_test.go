@@ -1,6 +1,7 @@
 package game
 
 import (
+	"regexp"
 	"slices"
 	"testing"
 	"time"
@@ -17,7 +18,7 @@ func (w *world) outcomeWithTrailers() []string {
 	for _, sql := range []string{
 		`SELECT concat_ws(' ', 'behind', id, trailer_id, left_trailer, fines) FROM trip ORDER BY id`,
 		`SELECT concat_ws(' ', 'trailer', id, kind, city_id, truck_id, comes_with, gone_at IS NULL) FROM trailer ORDER BY id`,
-		`SELECT concat_ws(' ', 'fine', id, fine) FROM incident ORDER BY id`,
+		`SELECT concat_ws(' ', 'fine', id, fine) FROM incident WHERE kind <> 'radio' ORDER BY id`,
 	} {
 		rows, err := w.db.Query(w.t.Context(), sql)
 		must(w.t, err)
@@ -97,7 +98,20 @@ func TestWorldWithoutTanksGoesOn(t *testing.T) {
 	truck := list[at]
 
 	w.goOnFor(o.Leased, o.Bought)
-	same("everything after some days", w.outcomeWithTrailers(), o.After)
+	// Since then, some drivers ask because of what they hear on the radio, so everything
+	// that happens later has got another number.
+	number := regexp.MustCompile(`^(incident|fine) [0-9]+`)
+	withoutNumbers := func(list []string) []string {
+		list = slices.Clone(list)
+		for i := range list {
+			list[i] = number.ReplaceAllString(list[i], "$1")
+		}
+		return list
+	}
+	same("everything after some days", withoutNumbers(w.outcomeWithTrailers()), withoutNumbers(o.After))
+	if n := w.count(`SELECT count(*) FROM closure`); n != 0 {
+		t.Errorf("%d stops have closed", n)
+	}
 	full("after everything old")
 	w.wantBooksInOrder()
 

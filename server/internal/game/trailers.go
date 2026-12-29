@@ -55,6 +55,8 @@ type Weighed struct {
 	Chance int       `json:"chance"` // of a check, in percent
 	Fine   sim.Money `json:"fine"`
 	Help   HelpPrice `json:"help"` // and this comes on top of the fine
+
+	Heard *HeardNear `json:"heard"` // a check on this road, from the radio. Null for most.
 }
 
 // HelpPrice is what the other truck costs that takes what is too heavy.
