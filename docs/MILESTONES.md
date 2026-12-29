@@ -1,0 +1,437 @@
+# Milestones in detail
+
+Every idea of the game has one place here, so that nothing gets lost. [PLAN.md](PLAN.md) says **how** things work and why, and
+this file says **when** they come and what belongs to them.
+
+**How to use it**
+
+- Tick a box when the thing is released. If something changes, change it here, too.
+- One step is one large update. The order can change, and each step needs a yes of the owner before anybody builds it.
+- `(M2)` to `(M7)` is the milestone of PLAN.md, section 7, to which something belongs.
+- What is true for every step is in "Before every release" at the end. The last part says where each idea of the plan is.
+
+| Step | Name | State |
+|---|---|---|
+| 1 | Fuel and radio | Almost ready, v0.13.0 |
+| 2 | Your own yard, with Bavaria and Austria | Approved on 29 December 2026, in work |
+| 3 | Wear, repair and old trucks, with museum, open day and towing truck | Proposed |
+| 4 | Drivers with a life | Proposed |
+| 5 | Weather and roads | Proposed |
+| 6 | Customers and contracts, with own lines | Proposed |
+| 7 | Money and business | Proposed |
+| 8 | A year in the world, with living cities | Proposed |
+| 9 | Together | Proposed |
+| 10 | Ready for strangers | Proposed |
+| 11 | Bigger warehouses and special freight | Proposed |
+| 12 | The map grows | Goes on beside the others |
+| 13 | Ports and the world | Much later |
+| S | Surprises | One or two with every step |
+
+---
+
+## Step 1: Fuel and radio
+
+**Goal:** where a truck fills up and where it stops is a decision. **Done when:** v0.13.0 is out.
+
+- [ ] A tank for every truck and van, and fuel prices by country, station and day (M2)
+- [ ] The player chooses where to fill up and how much, also for a booked load
+- [ ] Stops that are out of order for a while, with reason and end on the map (M2)
+- [ ] Radio warnings about weight checks, and the question "drive on, or go around?" (M2)
+- [ ] Admin: prices of each country, closing and opening stops
+- [ ] News texts for trailers, fuel and radio
+- [ ] Faster tests on GitHub and on the PC
+
+## Step 2: Your own yard, with Bavaria and Austria
+
+**Goal:** the player builds something of their own and sees it grow. **Done when:** a player with three trucks has a full small yard that pays
+for itself, and nobody who ignores it has lost anything. The exact rules are in the contract of the lead (`yard-contract.md`, outside of this repository).
+
+**2.1 Land and building (M4)**
+- [ ] The yard on Home becomes building land with 3 plots, for everybody and for free
+- [ ] It grows to 6 and to 10 plots, and buildings stay where they are
+- [ ] Yards in other cities, and giving them up again
+- [ ] A building site with a crane that grows in three steps, stopping it, tearing a building down
+- [ ] Three levels of each building, and each one looks different
+- [ ] Costs and earnings every 7 game days. Without money, buildings sleep, and nothing is taken away
+
+**2.2 What buildings do (M4)**
+- [ ] Workshop: own service trucks, and a service for vehicles that lowers the chance of a breakdown
+- [ ] Fuel station: a big tank that is filled on a cheap day
+- [ ] Warehouse: rent, and loads that only this company sees
+- [ ] Office: the loads of the city are always visible, and a second dispatcher
+- [ ] Truck wash: a little money, and vehicles that shine
+
+**2.3 Service trucks (M2, M4)**
+- [ ] They drive on real roads to an own vehicle that has broken down
+- [ ] Calls of strangers near the yard, for the evening
+- [ ] Help for other companies for a fee
+- [ ] On the map, in messages and in "Ride along"
+
+**2.4 Looks (M4)**
+- [ ] Decoration: fence, gate, sign, flags, lamps, trees, benches, a bigger kennel
+- [ ] Visiting the yards of others
+- [ ] The large yard runs well on a phone
+
+**2.5 Bavaria and Austria (M6)**
+- [ ] Munich, Nuremberg, Regensburg, Augsburg, Würzburg, Passau, Vienna, Linz, Salzburg, Graz, Innsbruck and Klagenfurt, with real places and stops
+- [ ] Linz, Regensburg and Vienna as river ports in a drought
+- [ ] The Alps and long tunnels in "Ride along"
+- [ ] New worlds learn all roads in at most 75 minutes, and players do not have to wait longer meanwhile. The dispatcher then finds loads earlier, too (known gap)
+- [ ] Fuel prices of Austria
+
+## Step 3: Wear, repair and old trucks
+
+**Goal:** a truck is something that one cares for, and the workshop gets a real job. **Done when:** looking after trucks earns clearly more than
+driving them until they break, and twenty trucks can be cared for by rules.
+
+**3.1 Wear (M3)**
+- [ ] Each part has its own condition: engine, oil and filters, cooling, gearbox and clutch, brakes, tyres of each axle, battery, suspension, body, lights. Trailers have tyres, brakes and body
+- [ ] It depends on distance, load, hills and the habits of the driver (weather comes in step 5)
+- [ ] Effects come before a breakdown: more fuel, slower on hills. The player sees the risk
+- [ ] Which part breaks follows from its condition, and no longer only from chance
+- [ ] Old vehicles start in a fair condition, so nobody gets a bill for the past
+
+**3.2 Repair (M3)**
+- [ ] A workshop in every city, the own one is cheaper and quicker
+- [ ] Original and cheap parts, a small stock of parts in the own workshop, mechanics
+- [ ] Service, new tyres, and one inspection in a game year, with dates
+- [ ] Service book: every repair, the cost per km, a hint when selling is cheaper
+- [ ] Rules instead of clicks, such as "replace parts below 30%, in my own workshop, up to 800 EUR"
+- [ ] The police also looks at tyres and brakes
+
+**3.3 Trucks with a past (M3)**
+- [ ] Used truck ads with photos, sellers who do not always tell the truth, and haggling
+- [ ] An inspection before buying shows the hidden condition
+- [ ] Barn finds: a rusty old truck that is restored part by part in the yard
+- [ ] Truck memories: a diary with the first trip, the longest one and the best month, and a picture after the sale
+
+**3.4 New vehicles and upgrades (M2, M3)**
+- [ ] 12-tonne trucks for city freight
+- [ ] Upgrades that do something and that one sees in 3D: spoiler, skirts, larger tank, better cab
+- [ ] New trucks need some days until they are delivered, renting for a short time
+- [ ] Dirt, rust, worn tyres and damage in 3D, a click on a part shows its condition
+- [ ] Accidents: rare, never deadly, with damage and a few days off. A total loss is possible, and the player sees the risk before
+
+**3.5 More for the yard (new, the owner liked it on 29 December 2026)**
+- [ ] Museum: a hall in the yard for old trucks, postcards, trophies and pictures. The player decides what stands where. Visitors come and pay a little
+- [ ] A truck that retires can go into the museum with its diary, and Božena has a place of honour
+- [ ] Open day: once in a season, the player invites everybody. Visitors walk around in 3D, and the look of the yard, shining trucks and the museum decide how many come
+- [ ] The open day brings a present or a new customer (customers in step 6), and other players can visit it, too
+
+**3.6 Towing truck (new)**
+- [ ] The next level of the service trucks: a large recovery truck with a crane, from a workshop of level 3
+- [ ] It pulls own trucks and those of others out of the ditch and brings them to a workshop
+- [ ] Hard jobs with a choice, such as quickly with one truck or safely with two, and a scene in "Ride along"
+
+## Step 4: Drivers with a life
+
+**Goal:** drivers are people, and the player keeps them because they like them. **Done when:** a good driver who stays is worth more than a cheap new one.
+
+- [ ] Skills that grow: saving fuel, punctuality, care, experience. Licences for dangerous and very large freight (M3)
+- [ ] Tiredness, mood and health, from pay, time at home, the truck and unfair plans (M3)
+- [ ] Holidays, sick days, a favourite truck, a home city. Who is unhappy says so first, and nobody just disappears (M3)
+- [ ] Weekly limits, weekly rest and split breaks for driving hours (M2)
+- [ ] More than one spare driver, and a fair rest when two share a truck (known gap)
+- [ ] Waiting counts as a part of the daily rest, and long driving days come back also for trucks that never stand still (known gaps)
+- [ ] Parking for the night: rest areas fill up in the evening. Book a guarded place, or search late, or risk stolen cargo (M3)
+- [ ] Rest-stop meetings: waving to other drivers with ready-made messages (M3)
+- [ ] Driver calls with a risk, such as skipping a break for extra money (M2)
+- [ ] Drivers in 3D: they walk around the yard, drink coffee and wash their trucks (M4)
+- [ ] Better dispatchers: regions, cargo, home every few days, and vans. With skill, mistakes and character (M3)
+- [ ] The player ("You") can choose a face and a name (known gap)
+- [ ] Relay (new): two trucks meet halfway at a real rest area and change their trailers, so both drivers sleep at home and the load arrives earlier. First with own trucks, with those of friends in step 9
+- [ ] The plan of a relay shows both trips together, what it saves, and what happens if one of the two is late
+- [ ] Wages and applicants differ by city and country (M3)
+
+## Step 5: Weather and roads
+
+**Goal:** the time of the year changes how one plans. **Done when:** a player who reads the forecast earns more in winter than one who does not.
+
+- [ ] Weather changes driving times and wear: snow, ice, storm, heat, fog (M3)
+- [ ] Snow and storms on the map before they arrive: wait, drive around, or take the risk (M3)
+- [ ] Winter tyres, and a check of the cooling in summer (M3)
+- [ ] Building sites that are announced before, last days or weeks, and need freight (M2)
+- [ ] Condition of roads: they wear out, and they get better after building work (M3)
+- [ ] Driving bans for trucks on Sundays, by country and freight (M2)
+- [ ] Planner with a choice: fastest, cheapest, without tolls (M2)
+- [ ] What if (new): after a trip, the report shows how another road, another load or an earlier start would have gone. It uses only what the company could know, so it never tells a secret
+- [ ] More than one way around trouble on a part of a trip (known gap)
+- [ ] Forbidden shortcuts, with risk, fine and blocked time shown before. Some drivers do it on their own (M2)
+- [ ] Convoys: trucks that go the same way save fuel (M2)
+
+## Step 6: Customers and contracts
+
+**Goal:** work that one can rely on, and promises that one must keep. **Done when:** a company with contracts plays differently from one that lives from the market, and both earn a living.
+
+- [ ] Regular customers with a name, a mood and a memory (M5)
+- [ ] Mail: customers, the bank and the police write, and the player answers with a click (M2)
+- [ ] Contracts: the same trip every week, with targets, extra pay and penalties (M5)
+- [ ] Tenders with sealed offers over 12 to 24 real hours (M5)
+- [ ] A name for what one does well: cooled food, steel, city freight, special transports (M5)
+- [ ] Loading times: a booked time at the ramp, and pay for waiting (M2)
+- [ ] Several stops on one trip (M2)
+- [ ] Sensitive cargo: temperature, papers for dangerous goods, securing the load (M2)
+- [ ] Calendar with deliveries, services, holidays and driving bans (M2)
+- [ ] A booked load can move to another vehicle (known gap)
+- [ ] An own truck can take the rest of a load that is too heavy (known gap)
+- [ ] Two fuel stops on a very long trip (known gap)
+- [ ] Industries: factories that make and need goods, so that loads follow from them (M5)
+- [ ] Special trailers for more freight: box, tanker, flatbed, low-loader, car carrier (M2)
+- [ ] Hints for the way back, so that fewer trucks drive empty (M2)
+
+**Own lines (new, a large part of this step)**
+- [ ] The player founds a line between two cities or more, with a timetable, such as Prague to Berlin every evening at six
+- [ ] Vehicles are given to a line, and the board shows it. A dispatcher can look after lines
+- [ ] Parcels and pallets come by themselves. How many follows from punctuality, price and how long the line runs already
+- [ ] Lines show on the map in the colour of the company, and connect with each other in own warehouses
+- [ ] A line can lose money in the beginning, the player sees a forecast before, and can end it at any time
+- [ ] In the simulation, lines are another good way to live, and not the best one for everybody
+
+**Small games for active players (new)**
+- [ ] Evening round with the van: about ten addresses in and around one city, and the player finds the best order. The real roads and opening times count, and every evening is different
+- [ ] Loading puzzle: pallets must stand well in the trailer. Whoever does it well saves fuel and damage, and whoever skips it gets the usual result
+
+## Step 7: Money and business
+
+**Goal:** a large company is a question of money, too. **Done when:** a big company has other problems than a small one, and nobody goes bankrupt.
+
+- [ ] Customers pay after some days, and one sees what comes in when (M5)
+- [ ] Loans, overdraft, selling bills earlier, and a credit rating (M5)
+- [ ] A rescue plan of the bank instead of bankruptcy (M5)
+- [ ] Insurance: cheap or good (M5)
+- [ ] Taxes, simple and explained (M5)
+- [ ] Finance page: forecast, profit by truck, road and customer (M5)
+- [ ] Green transport: electric and gas trucks with their own limits, charging in the own yard, customers who pay for it (M5)
+- [ ] Limits on growth: a large company needs an office and managers (M5)
+- [ ] Headquarters, regional offices and branch managers for 20 to 100 trucks (M4, M5)
+- [ ] Ten trucks take longer than today: about 6 weeks is the goal of the plan, 2 to 3 weeks is the truth
+
+## Step 8: A year in the world
+
+**Goal:** something happens in the world, and it is worth coming back for it. **Done when:** a first chapter has begun and ended with real players.
+
+- [ ] Chapters of three months with titles, a last week, and a page in the story of each company (M2)
+- [ ] Own milestones of each company, with rewards that one sees (M2)
+- [ ] Achievements (M2)
+- [ ] One shared goal of the world in each chapter (M2)
+- [ ] Big building projects that stay on the map with the names of the companies (M5)
+- [ ] Shared events, such as sand for a flooded region (M5)
+- [ ] Disasters: flood, forest fire, hurricane, snow chaos. The drought is there already (M5)
+- [ ] World events: strikes, fuel crises, trade bans, closed borders, invented wars, new tolls (M5, M6)
+- [ ] Some cities change their character with a new chapter (M5)
+- [ ] Haulier of the month on the sign of a city (M5)
+- [ ] Game newspaper (M5)
+- [ ] Radio Karel (new): a small station with short texts about what happened in the world, jokes, the weather, and greetings between players from a list
+- [ ] Living cities (new): a city grows from what companies bring. Every city has a size and a wish, such as building material or machines
+- [ ] A city that grows gets new houses, factories, places and freight, for everybody and for good. The map and "Ride along" show it
+- [ ] The names of those who helped most stay on the map. Small companies count, too, and no city ever shrinks below its size of today
+- [ ] What a city needs is public, its character stays secret
+- [ ] Look with real players whether the goal of a drought is right (known gap)
+- [ ] Admin can start, move and stop all of it, and begin a chapter
+
+## Step 9: Together
+
+**Goal:** other players make the game better. **Done when:** two friends have played for two weeks and helped each other more than once.
+
+- [ ] Company page: looks, yard, titles, what one is good at (M6)
+- [ ] Rankings by profit, punctuality and tonnes, and the share of each city (M6)
+- [ ] Helping: passing on a load and sharing the money, renting out parking and workshop time (M3)
+- [ ] Several people in one company, with different rights (M3)
+- [ ] Computer rivals with a name, a boss and a style (M5)
+- [ ] Computer companies that carry what nobody wants (M5)
+- [ ] Subcontracting between players (M5)
+- [ ] Groups of companies with shared yards and tenders (M6)
+- [ ] Good neighbour: who warns and helps often is known for it (M2)
+- [ ] A market for used trucks between players (M5)
+- [ ] More offers in cities when more trucks are active, so that thinking still pays with 200 trucks (known gap)
+
+## Step 10: Ready for strangers
+
+**Goal:** somebody who does not know the owner can play. **Done when:** five strangers have played for a week without help (M6).
+
+- [ ] A calm start: what a new player sees on the first, second and seventh day
+- [ ] Real phones: dragging loads, notifications, speed of the 3D views, iPhone and Android
+- [ ] Rules for names and reports, blocking somebody, a page about privacy
+- [ ] Protection against robots and several accounts, limits on requests
+- [ ] Watching the server: memory, slow answers, errors, backups that were really tried
+- [ ] Old events and old roads are cleaned up (known gap)
+- [ ] Live data tells no more than the page shows (known gap)
+- [ ] Map fonts and icons come from the own server (known gap)
+- [ ] The licence of the code and of the map data is decided
+- [ ] A load test with 200 companies
+- [ ] A sheltered start: some freight only for new companies, and limits on giving money to others
+- [ ] Small things (known gaps): a message on the phone never covers the send button, the page says before sending that an empty trip is too expensive, offers that are gone
+  disappear at once, the bank names the places of trips inside a city, the numbers on the bar stay after a reload
+- [ ] Stored roads follow new bypasses on the map, not only new regions (known gap)
+- [ ] More languages, if the owner wants them
+
+## Step 11: Bigger warehouses and special freight
+
+**Goal:** a yard is a place where freight changes trucks. **Done when:** a company can live from its warehouses.
+
+- [ ] Loads can wait in the own warehouse (M4)
+- [ ] Groupage: small loads of several customers in one truck (M4)
+- [ ] Splitting a long trip: one truck brings it, another one takes it on (M4)
+- [ ] Cold store, tank farm and container yard for special freight (M4)
+- [ ] Workers and forklifts, more docks, solar roofs (M4)
+- [ ] Renting out space to other players (M4)
+- [ ] Driver academy: training and licences (M4)
+- [ ] Rare plots at a port or a railway terminal, with a crane (M4)
+- [ ] Trailers on trains (new): a trailer goes over night by rail between two terminals, and another truck takes it in the morning. With a timetable, a price for a place, and a train that can be full
+
+## Step 12: The map grows
+
+**Goal:** new places again and again, in small steps. Each region is a checklist of its own, and it can come together with another step.
+
+- [x] Czechia and eastern Germany, 24 cities
+- [x] Western Poland, Liberec and Frankfurt (Oder), 31 cities
+- [x] Thuringia and Slovakia, 39 cities
+- [ ] Bavaria and Austria, 51 cities (step 2)
+- [ ] The rest of Poland, about 62 cities: Warsaw, Łódź, Poznań, Gdańsk, Kraków, Bydgoszcz, Toruń, Lublin, Rzeszów, Białystok and Olsztyn
+- [ ] Hungary, Slovenia and Croatia, about 70 cities: Budapest, Győr, Szeged, Debrecen, Ljubljana, Koper, Zagreb and Rijeka
+- [ ] Switzerland and the north of Italy, about 79 cities: Zurich, Basel, Bern, Milan, Turin, Verona, Bologna, Venice and Trieste
+- [ ] Western Germany, about 91 cities: Cologne, Düsseldorf, Dortmund, Essen, Münster, Frankfurt, Kassel, Mainz, Saarbrücken, Mannheim, Stuttgart and Karlsruhe
+- [ ] Denmark and the south of Sweden with ferries, about 98 cities: Copenhagen, Aarhus, Odense, Esbjerg, Malmö, Gothenburg and Helsingborg
+- [ ] The Netherlands, Belgium and Luxembourg, about 107 cities: Rotterdam, Amsterdam, Eindhoven, Groningen, Antwerp, Brussels, Ghent, Liège and Luxembourg
+- [ ] Later, in an order that nobody has decided: the Baltic states, Romania and Bulgaria, France in two or three parts, Great Britain, Spain and Portugal, Norway and Finland
+- Ukraine, Belarus and Russia stay closed because of the war
+
+The owner said yes to this order on 29 December 2026. The cities are first ideas.
+
+| Region | With step | What is new there | Raw map to download |
+|---|---|---|---|
+| Bavaria and Austria | 2 | Alps, long tunnels, ports on the Danube | 1.7 GB, done |
+| Rest of Poland | 3 | A large port on the Baltic Sea, long and flat roads | about 1.6 GB |
+| Hungary, Slovenia, Croatia | 4 | Ports on the Adriatic Sea, holiday traffic, trips of several days | about 0.9 GB |
+| Switzerland, north of Italy | 5 | High passes that close in winter, a border with customs | about 1.8 GB |
+| Western Germany | 6 | Many large cities close to each other, good for own lines | about 2.3 GB |
+| Denmark, south of Sweden | 8 | Ferries, large bridges, dark winters | about 1.6 GB |
+| Netherlands, Belgium, Luxembourg | 11 | The largest sea ports, containers, flowers that must stay cool | about 2.2 GB |
+
+**Opening a country together** (the owner said yes to the idea on 29 December 2026). It comes for the first time with the rest of Poland.
+- [ ] Some days before, the news tells that a border opens soon, and the map shows the barrier
+- [ ] The cities at that border send for building material, barriers and signs. These loads pay like usual ones
+- [ ] Everybody sees how much is still missing. The goal follows from how many companies play, as in a drought, so it also works alone
+- [ ] When enough has arrived, the barrier goes up for all. If nobody helps, it opens by itself some days later, so no country stays closed for ever
+- [ ] A sign at the border keeps the names of those who helped, and "Ride along" shows it
+- [ ] Admin can start it, change the goal and open the border at once
+
+**What must be solved on the way**
+- [ ] Learning roads: the number grows faster than the number of cities. A new world must not need hours, so the server learns first what is needed first
+- [ ] The build on GitHub needs 61 minutes with Bavaria and Austria, and may take 6 hours at most. The network has about as many bytes as the raw maps, so with all of these it is about 15 GB on
+  the disk of the server, and about 8 GB to download with the background map (estimates)
+- [ ] The background map is a rectangle, so it grows with countries that have no roads yet
+- [ ] More cities with the same number of players: enough freight and life everywhere
+- [ ] Customs and other rules at the borders of the European Union
+
+**For each region:** cities and what they send, real places, real stops, heights, fuel and tolls, weather, driving bans, border for old worlds, time to learn the
+roads, balance, news, memory and size on the server, and the owner's yes before each download.
+
+- [ ] Ferries as a part of a trip, the driver can rest on board (M6)
+- [ ] Closed borders and what they do to trips on the road (M6)
+- [ ] Special rules by country: weight, tolls, emission classes
+
+## Step 13: Ports and the world
+
+**Goal:** a container travels from door to door across an ocean (M7). Much later, and only if the steps before work well with real players.
+
+- [ ] Large sea ports with ships that have a timetable
+- [ ] Containers that change from truck to ship to truck, with several companies
+- [ ] A first small part of another continent
+- [ ] Trading companies per continent
+
+---
+
+## S: Surprises
+
+One or two of these come with every step, because they are small and make people smile.
+
+- [ ] Postcards from drivers, with a wall for them in the Notebook (M2)
+- [ ] Own road map: every road that was driven lights up, with a percentage (M2)
+- [ ] Special jobs: a stage for a band, a wind turbine blade with an escort, the Christmas tree for Prague (M2)
+- [ ] The ghost truck, and grandfather's secret (M2)
+- [ ] More letters: second truck, first winter, the ghost truck, and what the key opens (M2)
+- [ ] Small presents in letters, such as a load from Uwe
+- [ ] Photo mode (M3)
+- [ ] Truck show, where players vote (M3)
+- [ ] Weekly challenge (M3)
+- [ ] Stolen truck hunt (M3)
+- [ ] Sounds: engines, rain, the yard at night, quiet music, off by default (M4)
+- [ ] View from the driver's seat in "Ride along"
+- [ ] Own widgets on Home, such as the fuel price or the next delivery (M2)
+- [ ] A logo that the player draws, on trucks, yard and map
+- [ ] Fireworks at New Year in the yard
+- [ ] Colleague on tour (new): the dog rides along with a driver, is seen in "Ride along" with his head out of the window, finds small things and brings them home, for the yard or the museum
+
+## Done already
+
+Accounts and recovery codes, money in a real ledger, freight and secret characters of cities, notebook, van, training trip, places in cities, dealer and
+leasing, job interviews, decoration of vehicles in 3D, yard with dog and seasons, weather for the mood, drought, goals, film, record book, admin panel, app with
+notifications and summary, board, dispatcher, real stops, trouble, breakdowns, messages, trailers, heavy loads and weight checks, ride along. When each one came is
+in PLAN.md, section 10.
+
+## Before every release
+
+- [ ] The rules are written down first, and the owner has said yes
+- [ ] An old world of the last version goes on: same money, same trips, to the cent
+- [ ] Whoever ignores the new thing earns as much as before
+- [ ] The test companies show no best plan that is always right, and the limits of older tests still hold
+- [ ] Nothing leaks: future events, characters, prices of tomorrow, what others have
+- [ ] Works with two servers, repeated clicks and a server that was away for days
+- [ ] Somebody who did not write it has looked for mistakes
+- [ ] Tried in a real browser, also at phone size and only with the keyboard
+- [ ] Admin can start, change and stop it, and it is in the log
+- [ ] News text, PLAN.md, this file, README, release notes and a short test list for the owner
+
+## Idea box
+
+New ideas that nobody has decided yet. They get a step when the owner likes them.
+
+*Empty at the moment.* *The first ideas got a step on 29 December 2026: museum, open day and towing truck in step 3, relay in step 4, "What if" in step 5, own lines, the
+evening round and the loading puzzle in step 6, Radio Karel and living cities in step 8, trailers on trains in step 11, opening a country together in
+step 12, and Colleague on tour in S.*
+
+## Where each idea of the plan is
+
+| PLAN.md | Here |
+|---|---|
+| 4.1 Load, cargo classes, loading times, sensitive cargo, empty running, places to load and unload | Step 6, places are done |
+| 4.1 Trip with several stops, groupage | Steps 6 and 11 |
+| 4.1 Planner, driving bans, weather on the map | Step 5 |
+| 4.1 Driver hours, parking for the night | Step 4 |
+| 4.1 Ferries | Step 12 |
+| 4.1 Fuel stops, stops that are out of order | Step 1 |
+| 4.1 Service trucks, incidents, how bad and how often, messages of drivers | Step 2, accidents in step 3, theft in steps 4 and S |
+| 4.1 Better dispatchers | Step 4, a second one in step 2 |
+| 4.2 Tractors, vehicle sizes, upgrades, acquisition, used trucks | Step 3, electric ones in step 7 |
+| 4.2 Trailers | Three kinds are done, more in step 6 |
+| 4.2 Condition and maintenance, wear, repairs, service book, regular dates, rules instead of clicks, 3D view | Step 3 |
+| 4.2 Truck memories | Step 3 |
+| 4.2 Make it yours, company colours and logo | Done, own logo in S |
+| 4.3 Drivers, state, life, labour market | Step 4 |
+| 4.3 Staff | Mechanics in step 3, warehouse workers in 11, managers in 7 |
+| 4.4 Depot, workshop, warehouse, fuel station, plots of three sizes | Step 2 |
+| 4.4 Charging station, headquarters, regional office | Step 7 |
+| 4.4 Cross-dock, cold store, tank farm, container yard, driver academy, special place | Step 11 |
+| 4.5 Freight generation, ways to get work, regular customers | Step 6 |
+| 4.5 Costs, cash flow, insurance, green transport, limits on runaway growth, no bankruptcy | Step 7 |
+| 4.5 NPC carriers, when a world is full | Step 9 |
+| 4.6 Going worldwide | Steps 12 and 13 |
+| 4.7 Helping, competing, rankings, alliances, computer rivals, run one company together | Step 9 |
+| 4.7 Radio warnings, convoys | Steps 1 and 5 |
+| 4.7 Protection | Step 10 |
+| 4.8 Chapters, titles, shared goal, last week, own milestones, characters that change | Step 8 |
+| 4.9 Achievements | Step 8, everything else is done |
+| 4.10 Weather and time of the year, road maintenance, building sites, condition of roads | Step 5 |
+| 4.10 Shared events, big building projects, disasters, world events | Step 8 |
+| 4.10 The yard lives through the year | Done, fireworks in S |
+| 4.11 Admin panel | Grows with each step |
+| 4.12 Forbidden shortcuts, driver calls | Steps 5 and 4 |
+| 4.12 Barn finds, drivers in 3D, rest-stop meetings | Steps 3 and 4 |
+| 4.12 Haulier of the month, game newspaper | Step 8 |
+| 4.12 Postcards, own road map, special jobs, ghost truck, story, photo mode, truck show, weekly challenge, stolen truck hunt, sounds and radio | S |
+| 4.13 Mail, calendar | Step 6 |
+| 4.13 Used truck ads | Step 3 |
+| 4.13 Own Home panel | S |
+| 5 Finance, buildings, inbox, load market with tenders | Steps 7, 2 and 6 |
+| 10 Known gaps | In the step that is marked with "known gap", and the small ones in step 10 |

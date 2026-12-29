@@ -166,10 +166,7 @@ func (g *Game) ChangePrices(ctx context.Context, changes map[string]*int64, also
 	})
 	if err == nil {
 		g.prices.now.Store(&next)
-		select {
-		case g.newPrices <- struct{}{}:
-		default:
-		}
+		g.loadsChanged()
 	}
 	return err
 }

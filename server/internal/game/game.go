@@ -53,7 +53,7 @@ type Game struct {
 	wake chan struct{}
 	look chan struct{} // for a way around a trouble
 
-	newPrices chan struct{} // an admin has changed some
+	loadNews chan struct{} // prices or closed stops have changed, see watchNextLoads
 
 	// OnTruckChange is called after a change is committed. Set it before Run.
 	OnTruckChange func(truckID int64)
@@ -96,7 +96,7 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 		now:           func() time.Time { return cfg.Now().Truncate(time.Millisecond) },
 		wake:          make(chan struct{}, 1),
 		look:          make(chan struct{}, 1),
-		newPrices:     make(chan struct{}, 1),
+		loadNews:      make(chan struct{}, 1),
 		chances:       cfg.Chances,
 		OnTruckChange: func(int64) {},
 		OnNextChange:  func(int64, int64) {},

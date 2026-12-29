@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
@@ -116,7 +118,7 @@ func TestNextLoadsWithNewPrices(t *testing.T) {
 	here.listen(w.Game)
 	there.listen(other)
 	var worker sync.WaitGroup
-	worker.Go(func() { w.watchFuelPrices(ctx) })
+	worker.Go(func() { w.watchNextLoads(ctx) })
 	defer worker.Wait()
 	defer cancel()
 	time.Sleep(100 * time.Millisecond) // it knows the prices now
@@ -152,5 +154,119 @@ func TestNextLoadsWithNewPrices(t *testing.T) {
 	must(t, other.refreshPrices(t.Context()))
 	if next, err := other.tellFuelPrices(t.Context(), level); err != nil || next != level || len(here.take()) != 0 {
 		t.Errorf("other prices are told, too, %v", err)
+	}
+}
+
+// A stop closes or opens, and a next load leads past it. Its owner hears that from every
+// server, and nobody else.
+func TestNextLoadsPastAClosedStop(t *testing.T) {
+	w, along := newPumps(t, 25*time.Minute)
+	other, err := New(t.Context(), w.db, fakeRouter{drive: drive}, Config{Now: w.clock.now, Cities: w.cities})
+	must(t, err)
+	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: w.offer("prague", "hamburg", 1_500*sim.Euro, 5*day, 9*day)}, keyA))
+	must(t, w.BookAsSeen(t.Context(), w.ours, Order{TruckID: 1, FreightID: w.offer("hamburg", "prague", 1_500*sim.Euro, 5*day, 9*day), Next: true, Fuel: &FuelChoice{along[6].ID, fillUp}}, keyB))
+	w.exec(`UPDATE route_cache SET stops = '[]', stop_ids = '{}' WHERE from_city = 'prague'`) // the way back has other stops
+	must(t, w.Dispatch(t.Context(), w.rival, Order{TruckID: 2, To: "prague"}, key(1)))        // and nobody has a next load here
+	var here, there told
+	here.listen(w.Game)
+	there.listen(other)
+	stationOf := func(g *Game) string {
+		k, err := g.Trucks(t.Context(), w.ours, 1)
+		must(t, err)
+		if f := k[0].Next.Fuel; f.Stop != nil {
+			return f.Stop.At
+		}
+		return ""
+	}
+	hears := func(what string, want [][2]int64) {
+		t.Helper()
+		must(t, w.tellClosedStops(t.Context()))
+		other.refreshClosures(t.Context())
+		must(t, other.tellClosedStops(t.Context()))
+		for name, n := range map[string]*told{"one server": &here, "the other one": &there} {
+			list := slices.DeleteFunc(n.take(), func(x [2]int64) bool { return x[0] == 0 }) // what everybody may know
+			if !slices.Equal(list, want) {
+				t.Errorf("%s: %s has told %v, want %v", what, name, list, want)
+			}
+		}
+		must(t, w.tellClosedStops(t.Context()))
+		if list := here.take(); len(list) != 0 {
+			t.Errorf("%s: told %v again", what, list)
+		}
+	}
+	if at := stationOf(w.Game); at != along[6].ID {
+		t.Fatalf("it fills up at %q", at)
+	}
+	id := w.closeStop(along[6].ID, "building_work", 240*time.Hour)
+	hears("closed", [][2]int64{{w.ours, 1}})
+	if a, b := stationOf(w.Game), stationOf(other); a == along[6].ID || a != b {
+		t.Errorf("it fills up at %q and %q", a, b)
+	}
+	must(t, w.EndClosure(t.Context(), id, opens))
+	hears("open again", [][2]int64{{w.ours, 1}})
+	if a, b := stationOf(w.Game), stationOf(other); a != along[6].ID || a != b {
+		t.Errorf("it fills up at %q and %q", a, b)
+	}
+	w.closeStop(restAreas(60)[59].ID, "power_cut", 3*time.Hour)
+	hears("somewhere else", nil)
+	w.clock.advance(time.Hour)
+	must(t, w.loadTrouble(t.Context()))
+	_, err = w.loadClosures(t.Context())
+	must(t, err)
+	hears("open again as planned", nil)
+}
+
+// Two servers start together, or a world has two chains from before. Then there would be
+// twice as many troubles, checks and closed stops for ever.
+func TestOneChainOfEachKind(t *testing.T) {
+	w := newWorld(t)
+	other, err := New(t.Context(), w.db, fakeRouter{drive: drive}, Config{Now: w.clock.now, Cities: w.cities})
+	must(t, err)
+	w.chances, other.chances = true, true
+	const chains = `SELECT count(*) FROM game_event WHERE done_at IS NULL AND kind IN ('next_closure', 'next_trouble', 'next_check')`
+	for range 10 {
+		w.exec(`DELETE FROM game_event WHERE kind IN ('next_closure', 'next_trouble', 'next_check')`)
+		var starts sync.WaitGroup
+		for _, g := range []*Game{w.Game, other} {
+			starts.Go(func() {
+				if err := g.startTrouble(t.Context()); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		starts.Wait()
+		if n := w.count(chains); n != 3 {
+			t.Fatalf("%d events wait, want one of each kind", n)
+		}
+	}
+	first := w.count(`SELECT min(id) FROM game_event WHERE kind = 'next_check'`)
+	w.exec(`INSERT INTO game_event (run_at, kind, payload) SELECT run_at + interval '1 minute', kind, payload FROM game_event WHERE kind IN ('next_closure', 'next_check')`)
+	must(t, other.startTrouble(t.Context()))
+	if n := w.count(chains); n != 3 || w.count(`SELECT min(id) FROM game_event WHERE kind = 'next_check'`) != first {
+		t.Errorf("%d events wait, want only the first ones to stay", n)
+	}
+}
+
+// Two admins, or an admin and chance, take the same stop at the same moment.
+func TestNoStopClosesTwice(t *testing.T) {
+	w, along := newPumps(t, 25*time.Minute)
+	other, err := New(t.Context(), w.db, fakeRouter{drive: drive}, Config{Now: w.clock.now, Cities: w.cities})
+	must(t, err)
+	for _, s := range along {
+		var both sync.WaitGroup
+		for _, g := range []*Game{w.Game, other} {
+			both.Go(func() {
+				if err := pgx.BeginFunc(t.Context(), w.db, func(tx pgx.Tx) error {
+					_, err := g.beginClosure(t.Context(), tx, sim.Closings[0], s.ID, 5*time.Hour, true)
+					return err
+				}); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		both.Wait()
+	}
+	if n := w.count(`SELECT count(*) FROM closure`); n != len(along) {
+		t.Errorf("%d closures of %d stops", n, len(along))
 	}
 }

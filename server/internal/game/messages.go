@@ -212,13 +212,7 @@ func (g *Game) Answer(ctx context.Context, companyID, messageID int64, choice st
 		if isSecret = h.kind == warned; isSecret && choice == waitHere {
 			return nil // as planned
 		}
-		var seen *cover
-		if isSecret {
-			var err error
-			if seen, err = g.coverOf(ctx, tx, r, now); err != nil {
-				return err
-			}
-		}
+		seen := r.track.coverUntilItStands(now)
 		// One other road for a leg is enough, so a second question there has no
 		// other answer any more.
 		if choice == goAround {
@@ -229,10 +223,10 @@ func (g *Game) Answer(ctx context.Context, companyID, messageID int64, choice st
 		_, err := g.replan(ctx, tx, r, now)
 		if errors.Is(err, errPast) {
 			return ErrTooLate
-		} else if err != nil {
+		} else if err != nil || !isSecret {
 			return err
 		}
-		return seen.keep(ctx, tx, r.id)
+		return g.hide(ctx, tx, r.id, seen, now)
 	})
 	if err != nil || truck == 0 {
 		return err

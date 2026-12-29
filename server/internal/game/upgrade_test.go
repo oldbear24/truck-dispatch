@@ -73,9 +73,8 @@ func readOldWorld(t *testing.T, version string) (o oldWorld) {
 	return o
 }
 
-// upgraded returns a database with the world as it was, which this version then has
-// opened.
-func (o oldWorld) upgraded(t *testing.T) *pgxpool.Pool {
+// before returns a database with the world as it was.
+func (o oldWorld) before(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	db := testdb.Bare(t)
 	exec := func(tx pgx.Tx, sql string, args ...any) {
@@ -104,7 +103,13 @@ func (o oldWorld) upgraded(t *testing.T) *pgxpool.Pool {
 		}
 		return nil
 	}))
-	current, err := store.Open(t.Context(), db.Config().ConnString())
+	return db
+}
+
+// upgraded is the same after this version has opened it.
+func (o oldWorld) upgraded(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	current, err := store.Open(t.Context(), o.before(t).Config().ConnString())
 	must(t, err)
 	t.Cleanup(current.Close)
 	// The migrations correct what cities send and pay. New ones come only now, with the

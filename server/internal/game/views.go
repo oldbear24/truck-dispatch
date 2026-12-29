@@ -219,7 +219,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		var segments []storedStage
 		var detours []storedDetour
 		var extra int64
-		var seen *cover
+		var hidden *cover
 		var nextData []byte
 		var driverID *int64
 		var driverName *string
@@ -234,7 +234,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		var p property
 		if err := p.scanLast(row, &v.ID, &v.Number, &v.Type, &v.Name, &v.CompanyID, &v.CompanyName, &v.CityID, &v.PlaceID, &tripID, &from, &to, &departed, &arrives,
 			&cargo, &tonnes, &reward, &due, &legs, &segments, &nextData, &v.Look, &driverID, &driverName, &ready,
-			&detours, &extra, &byDispatcher, &own.IsPlanned, &handsOff, &own.PlanNote, &trailer, &left, &tank.Ml, &tank.Value, &use, &seen); err != nil {
+			&detours, &extra, &byDispatcher, &own.IsPlanned, &handsOff, &own.PlanNote, &trailer, &left, &tank.Ml, &tank.Value, &use, &hidden); err != nil {
 			return v, err
 		}
 		v.Model, v.Look = p.model.ID, v.Look.Whole()
@@ -262,18 +262,18 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		for _, l := range legs {
 			v.Trip.Meters += l.Meters
 		}
+		for _, d := range detours {
+			v.Trip.Detours = append(v.Trip.Detours, d.DetourView)
+		}
 		if v.CompanyID != viewer {
-			if seen == nil || seen.Until <= g.now().UnixMilli() {
-				seen = new(seenByOthers(v.Trip.Segments, detours, extra))
-			}
-			v.Trip.Segments, v.Trip.Detours, v.Trip.Meters = seen.Segments, seen.Detours, v.Trip.Meters-extra+seen.Extra
-			if n := len(seen.Segments); n > 0 {
-				v.Trip.ArrivesAt = seen.Segments[n-1].EndsAt
+			if x := (track{v.Trip.Segments, detours, hidden}); x.hasSecrets() {
+				seen := x.seenAt(g.now().UnixMilli())
+				v.Trip.Segments, v.Trip.Detours, v.Trip.Meters = seen.Segments, seen.Detours, v.Trip.Meters-extra+seen.extra()
+				if n := len(seen.Segments); n > 0 {
+					v.Trip.ArrivesAt = seen.Segments[n-1].EndsAt
+				}
 			}
 		} else {
-			for _, d := range detours {
-				v.Trip.Detours = append(v.Trip.Detours, d.DetourView)
-			}
 			if trailer != nil {
 				v.Trip.Trailer = &Hitched{*trailer, slices.ContainsFunc(segments, func(s storedStage) bool { return s.Kind == string(sim.Swap) }), left}
 			}

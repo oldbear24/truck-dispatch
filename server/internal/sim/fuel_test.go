@@ -293,7 +293,7 @@ func (f *firm) planFuel(a *asset) {
 			}
 			worth := float64(x.fill.Ml)/1000*(next-float64(s.Price)) - float64(stop)
 			if missing := fuel.Burns - fuel.Tank.Ml - x.fill.Ml; missing > 0 {
-				worth -= float64(missing) / 1000 * (1.15*float64(fuel.Usual) - next)
+				worth -= float64(missing) / 1000 * (1.35*float64(fuel.Usual) - next)
 			}
 			if worth <= most {
 				continue

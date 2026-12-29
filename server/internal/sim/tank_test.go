@@ -53,9 +53,9 @@ func TestFuelOfATrip(t *testing.T) {
 		{"everything", Fuel{Tank: full, Burns: 600_000}, Used{Costs: 90_000, Price: 150}},
 		{"fills up first", Fuel{Tank: Tank{100_000, 15_000}, Burns: 200_000, Fill: &Fill{0, 500_000, 120}}, Used{After: Tank{400_000, 50_000}, Costs: 25_000, Price: 125}},                   // 100 l for 1.50 and 500 l for 1.20 are 1.25 on average
 		{"fills up on the way", Fuel{Tank: Tank{100_000, 15_000}, Burns: 200_000, Fill: &Fill{50_000, 550_000, 120}}, Used{After: Tank{450_000, 55_125}, Costs: 7_500 + 18_375, Price: 130}}, // then 1.225
-		{"buys some on the way", Fuel{Tank: Tank{100_000, 15_000}, Burns: 110_000, Usual: 150}, Used{Costs: 15_000 + 1_725, Extra: Tank{10_000, 1_725}, Price: 152}},                         // 115%
-		{"gets there with less than planned", Fuel{Tank: Tank{100_000, 15_000}, Burns: 210_000, Usual: 200, Fill: &Fill{50_000, 100_000, 100}}, Used{Costs: 27_300, Extra: Tank{10_000, 2_300}, Price: 130}},
-		{"an empty tank", Fuel{Burns: 1_000, Usual: 150}, Used{Costs: 173, Extra: Tank{1_000, 173}, Price: 173}},
+		{"buys some on the way", Fuel{Tank: Tank{100_000, 15_000}, Burns: 110_000, Usual: 150}, Used{Costs: 15_000 + 2_025, Extra: Tank{10_000, 2_025}, Price: 155}},                         // 135%
+		{"gets there with less than planned", Fuel{Tank: Tank{100_000, 15_000}, Burns: 210_000, Usual: 200, Fill: &Fill{50_000, 100_000, 100}}, Used{Costs: 27_700, Extra: Tank{10_000, 2_700}, Price: 132}},
+		{"an empty tank", Fuel{Burns: 1_000, Usual: 150}, Used{Costs: 203, Extra: Tank{1_000, 203}, Price: 203}},
 	} {
 		tc.fuel.Size = Truck.Tank
 		if got := tc.fuel.Result(); got != tc.want {
@@ -298,5 +298,24 @@ func TestFillingUpOnTheWay(t *testing.T) {
 	}
 	if legs[0].Pumps != nil || legs[0].Refuel != 0 {
 		t.Error("the legs of somebody else have changed")
+	}
+}
+
+// Whoever runs dry pays more than at the most expensive station on the worst day. Or it
+// would be a plan.
+func TestRunningDryIsNeverCheaper(t *testing.T) {
+	p := FuelPrices{Usual: 1_000, Countries: FuelCountries}
+	most, where := Money(0), ""
+	for country := range FuelCountries {
+		for kind := range Pumps {
+			if price := p.At(kind, country, luck, slowWave+dailyWave); price > most {
+				most, where = price, kind+" in "+country
+			}
+		}
+	}
+	dry := Fuel{Burns: 1_000, Usual: p.Usual, Size: Truck.Tank}.Result()
+	t.Logf("at most %d%% of the usual price, for %s, and %d%% for who runs dry", most/10, where, dry.Costs/10)
+	if dry.Costs <= most {
+		t.Error("it is cheaper to run dry")
 	}
 }

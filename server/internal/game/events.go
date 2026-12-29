@@ -47,7 +47,7 @@ func (g *Game) Run(ctx context.Context) {
 	var background sync.WaitGroup
 	defer background.Wait()
 	background.Go(func() { g.lookForWays(ctx) })
-	background.Go(func() { g.watchFuelPrices(ctx) })
+	background.Go(func() { g.watchNextLoads(ctx) })
 	for first := true; ctx.Err() == nil; first = false {
 		n, err := g.ProcessDue(ctx)
 		if n > 0 {
@@ -192,6 +192,12 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 			} else {
 				changed, err = g.meetClosure(ctx, tx, p)
 			}
+		case othersSee:
+			var p othersSeePayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			changed, err = g.tellOthers(ctx, tx, p)
 		case radioWarns:
 			var p warningPayload
 			if err := json.Unmarshal(payload, &p); err != nil {
