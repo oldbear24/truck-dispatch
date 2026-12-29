@@ -287,10 +287,34 @@ driving them until they break, and twenty trucks can be cared for by rules.
 - [x] Western Poland, Liberec and Frankfurt (Oder), 31 cities
 - [x] Thuringia and Slovakia, 39 cities
 - [ ] Bavaria and Austria, 51 cities (step 2)
-- [ ] The middle and the north of Poland: Warsaw, Łódź, Poznań, Gdańsk, Kraków
-- [ ] Western Germany: Frankfurt, Cologne, the Ruhr, Stuttgart, Bremen and its ports
-- [ ] Hungary, Slovenia and Switzerland
-- [ ] Denmark with a ferry, then the Netherlands and Belgium
+- [ ] The rest of Poland, about 62 cities: Warsaw, Łódź, Poznań, Gdańsk, Kraków, Bydgoszcz, Toruń, Lublin, Rzeszów, Białystok and Olsztyn
+- [ ] Hungary, Slovenia and Croatia, about 70 cities: Budapest, Győr, Szeged, Debrecen, Ljubljana, Koper, Zagreb and Rijeka
+- [ ] Switzerland and the north of Italy, about 79 cities: Zurich, Basel, Bern, Milan, Turin, Verona, Bologna, Venice and Trieste
+- [ ] Western Germany, about 91 cities: Cologne, Düsseldorf, Dortmund, Essen, Münster, Frankfurt, Kassel, Mainz, Saarbrücken, Mannheim, Stuttgart and Karlsruhe
+- [ ] The Netherlands, Belgium and Luxembourg, about 100 cities: Rotterdam, Amsterdam, Eindhoven, Groningen, Antwerp, Brussels, Ghent, Liège and Luxembourg
+- [ ] Denmark and the south of Sweden with ferries, about 107 cities: Copenhagen, Aarhus, Odense, Esbjerg, Malmö, Gothenburg and Helsingborg
+- [ ] Later, in an order that nobody has decided: the Baltic states, Romania and Bulgaria, France in two or three parts, Great Britain, Spain and Portugal, Norway and Finland
+- Ukraine, Belarus and Russia stay closed because of the war
+
+The order was proposed on 29 December 2026 and can change. The cities are first ideas.
+
+| Region | With step | What is new there | Raw map to download |
+|---|---|---|---|
+| Bavaria and Austria | 2 | Alps, long tunnels, ports on the Danube | 1.7 GB, done |
+| Rest of Poland | 3 | A large port on the Baltic Sea, long and flat roads | about 1.6 GB |
+| Hungary, Slovenia, Croatia | 4 | Ports on the Adriatic Sea, holiday traffic, trips of several days | about 0.9 GB |
+| Switzerland, north of Italy | 5 | High passes that close in winter, a border with customs | about 1.8 GB |
+| Western Germany | 6 | Many large cities close to each other, good for own lines | about 2.3 GB |
+| Netherlands, Belgium, Luxembourg | 11 | The largest sea ports, containers, flowers that must stay cool | about 2.2 GB |
+| Denmark, south of Sweden | 8 | Ferries, large bridges, dark winters | about 1.6 GB |
+
+**What must be solved on the way**
+- [ ] Learning roads: the number grows faster than the number of cities. A new world must not need hours, so the server learns first what is needed first
+- [ ] The build on GitHub needs 61 minutes with Bavaria and Austria, and may take 6 hours at most. The network has about as many bytes as the raw maps, so with all of these it is about 15 GB on
+  the disk of the server, and about 8 GB to download with the background map (estimates)
+- [ ] The background map is a rectangle, so it grows with countries that have no roads yet
+- [ ] More cities with the same number of players: enough freight and life everywhere
+- [ ] Customs and other rules at the borders of the European Union
 
 **For each region:** cities and what they send, real places, real stops, heights, fuel and tolls, weather, driving bans, border for old worlds, time to learn the
 roads, balance, news, memory and size on the server, and the owner's yes before each download.
@@ -355,7 +379,10 @@ in PLAN.md, section 10.
 
 New ideas that nobody has decided yet. They get a step when the owner likes them.
 
-*Empty at the moment. The first twelve got a step on 29 December 2026: museum, open day and towing truck in step 3, relay in step 4, "What if" in step 5, own lines, the
+1. **Opening a country together:** before a country opens, the cities at its border need building material, barriers and signs. When all companies have brought enough, the barrier goes up, and a sign
+   there keeps the names of those who helped. The goal follows from how many companies play, as in a drought, so it also works alone.
+
+*The first twelve ideas got a step on 29 December 2026: museum, open day and towing truck in step 3, relay in step 4, "What if" in step 5, own lines, the
 evening round and the loading puzzle in step 6, Radio Karel and living cities in step 8, trailers on trains in step 11, and Colleague on tour in S.*
 
 ## Where each idea of the plan is
