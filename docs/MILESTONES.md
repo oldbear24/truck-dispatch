@@ -15,7 +15,7 @@ this file says **when** they come and what belongs to them.
 | 1 | Fuel and radio | Almost ready, v0.13.0 |
 | 2 | Your own yard, with Bavaria and Austria | Approved on 29 December 2026, in work |
 | 3 | Wear, repair and old trucks, with museum, open day and towing truck | Proposed |
-| 4 | Drivers with a life | Proposed |
+| 4 | Drivers with a life, with your own talents and your own house | Proposed |
 | 5 | Weather and roads, with a better "Ride along" | Proposed |
 | 6 | Customers and contracts, with own lines | Proposed |
 | 7 | Money and business | Proposed |
@@ -177,6 +177,15 @@ driving them until they break, and twenty trucks can be cared for by rules.
 - [ ] A talent can be changed later, for some time or money, so that no choice is wrong for ever
 - [ ] In the simulation, no talent is always the best one, and a company without any earns as much as today
 - [ ] Companies that exist already get experience for what they have done
+
+**Your own house (new, the owner had the idea on 30 December 2026)**
+- [ ] The player pays themselves a wage from the company. This private money buys everything for the house, so one decides between the company and a good life
+- [ ] First a small flat, then a house with a garden, then a large one, at a real place on the map near the yard
+- [ ] One furnishes it in 3D: rooms, colours, furniture, kitchen, garden, a garage with an own car. One sees each thing before paying, as in the yard
+- [ ] Memories have a place there: grandfather's letters on the desk, postcards on the wall, small models of own trucks on the shelf, cups, pictures of the best moments
+- [ ] Colleague can live there or in the yard, and guests come: drivers, neighbours, Uwe from Hamburg
+- [ ] Whoever drives a truck as "You" and sleeps at home is well rested and in a good mood. The house brings no money, and nobody must have one
+- [ ] Others can visit it if the player allows that
 
 ## Step 5: Weather and roads
 
