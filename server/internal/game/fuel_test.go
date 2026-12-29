@@ -577,8 +577,10 @@ func TestNoFuelGetsLost(t *testing.T) {
 		if n%5 == 0 {
 			w.ways()
 		}
+		answered := map[int64]bool{} // another road for a truck can take its next question away
 		for i, m := range w.messages(w.ours) {
-			if m.IsOpen && i%2 == 0 {
+			if m.IsOpen && i%2 == 0 && !answered[m.TruckID] {
+				answered[m.TruckID] = true
 				must(t, ignore(w.Answer(t.Context(), w.ours, m.ID, m.Options[len(m.Options)-1].ID), ErrTooLate))
 			}
 		}
@@ -757,7 +759,7 @@ func TestLitresTellNoMoreThanTheCosts(t *testing.T) {
 }
 
 func TestPricesOfADay(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	f := w.FuelToday()
 	if f.Usual != 150 || len(f.Cities) != len(StartCities) || f.Until != w.clock.now().Add(3*time.Hour).UnixMilli() { // it is noon
 		t.Errorf("prices = %+v", f)
