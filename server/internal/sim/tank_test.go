@@ -293,7 +293,7 @@ func TestFillingUpOnTheWay(t *testing.T) {
 	if got, _ := PlanTrip(EURules, DriverHours{}, Station{}.Pump(Van, legs)...); !slices.Equal(kinds(got), []SegmentKind{Refuel, Drive, Load, Drive}) || got[0].End != 5*m {
 		t.Errorf("a van in the city: %s", sketch(got))
 	}
-	if got, _ := PlanTrip(EURules, DriverHours{}, Station{Leg: 0, Stop: 1}.Pump(Truck, legs)...); !slices.Equal(kinds(got), []SegmentKind{Drive, Refuel, Drive, Load, Drive}) || got[1].End-got[1].Start != 15*m {
+	if got, _ := PlanTrip(EURules, DriverHours{}, Station{Leg: 0, Stop: 1}.Pump(Truck, legs)...); !slices.Equal(kinds(got), []SegmentKind{Drive, Refuel, Drive, Load, Drive}) || got[1].End-got[1].Start != 10*m {
 		t.Errorf("a truck on the way: %s", sketch(got))
 	}
 	if legs[0].Pump != nil || legs[0].Refuel != 0 {

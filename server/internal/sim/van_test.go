@@ -19,7 +19,7 @@ func vanRoad(a, b places.Place) road {
 	east := (b.Lon - a.Lon) * math.Cos((a.Lat+b.Lat)/2*math.Pi/180)
 	km := 1.35 * 111.2 * math.Hypot(east, b.Lat-a.Lat)
 	minutes := 5 + km*0.98 // slow in the streets, quick on the roads between the towns
-	return road{int64(km * 1000), sim.Leg{Load: sim.Van.Handling, Drive: time.Duration(minutes * float64(time.Minute)), Unload: sim.Van.Handling}}
+	return road{int64(km * 1000), sim.Leg{Load: sim.Van.Handling, Drive: time.Duration(minutes * float64(time.Minute)), Unload: sim.Van.Handling}, nil}
 }
 
 // errands is what waits for vans in one city, without a database. It follows
@@ -31,6 +31,8 @@ type errands struct {
 	real  []road
 	now   time.Duration
 	open  []errand
+	city  game.City
+	fuel  *fuelMarket
 }
 
 type errand struct {
@@ -40,7 +42,8 @@ type errand struct {
 }
 
 func openErrands(city string, seed uint64) *errands {
-	e := &errands{rng: rand.New(rand.NewPCG(seed, 5)), fates: rand.New(rand.NewPCG(seed, 13))}
+	e := &errands{rng: rand.New(rand.NewPCG(seed, 5)), fates: rand.New(rand.NewPCG(seed, 13)), fuel: openPumps(seed)}
+	e.city = game.StartCities[slices.IndexFunc(game.StartCities, func(c game.StartCity) bool { return c.ID == city })].City
 	for _, a := range places.All() {
 		for _, b := range places.All() {
 			if a.City == city && b.City == city && a.ID != b.ID && sim.Van.Suits(rules(a).Kind) && sim.Van.Suits(rules(b).Kind) {
@@ -84,6 +87,7 @@ func (e *errands) add(at string) {
 func (e *errands) drive(home string, awake time.Duration) (c career, longest time.Duration) {
 	const thinking = 4 * time.Minute // one real minute
 	at, hours, free := home, sim.DriverHours{}, time.Duration(0)
+	flea, tank := sim.Crew{Model: sim.ModelByID("flea"), Driver: sim.Usual}, sim.Van.FullTank(sim.StandardRates.FuelPerLitre)
 	for free < awake {
 		departs := free + thinking
 		for e.now+time.Hour <= departs {
@@ -100,6 +104,7 @@ func (e *errands) drive(home string, awake time.Duration) (c career, longest tim
 			end   time.Duration
 			hours sim.DriverHours
 			rate  float64 // per hour
+			tank  sim.Tank
 		}
 		work := func(load int, holds ...sim.Hold) plan {
 			o := e.open[load]
@@ -112,13 +117,21 @@ func (e *errands) drive(home string, awake time.Duration) (c career, longest tim
 				legs, meters = []sim.Leg{{Drive: way.work.Drive}, main}, meters+way.meters
 				p.short, p.shortMeters = 1, way.meters
 			}
+			fuel := sim.Fuel{Tank: tank, Size: sim.Van.Tank, Burns: flea.Burns(sim.StandardRates, meters), Usual: sim.StandardRates.FuelPerLitre}
+			if !fuel.HasReserve(sim.Van.Reserve) { // there are hardly any stations at the short roads
+				legs = sim.Station{}.Pump(sim.Van, legs)
+				fuel.Fill = &sim.Fill{Ml: fuel.Room(0), Price: e.fuel.inCity(e.city, int(departs/(24*time.Hour)))}
+			}
+			used := fuel.Result()
+			p.tank = used.After
 			segments, after := sim.PlanTrip(sim.EURules, hours.AfterIdle(sim.EURules, time.Unix(0, 0).Add(free), time.Unix(0, 0).Add(departs)), legs...)
 			took := segments[len(segments)-1].End
 			late := departs + took - o.deadline
 			if late > 0 {
 				p.late = 1
 			}
-			p.profit = sim.Payment(o.Reward, late) - sim.CostOf(sim.Van.Rates(sim.StandardRates), meters, segments).Total()
+			costs := sim.CostOf(sim.Van.Rates(sim.StandardRates), meters, segments)
+			p.profit = sim.Payment(o.Reward, late) - costs.Total() + costs.Fuel - used.Costs
 			p.end, p.hours, p.rate = departs+took, after, float64(p.profit)/(took+thinking).Hours()
 			return p
 		}
@@ -140,7 +153,7 @@ func (e *errands) drive(home string, awake time.Duration) (c career, longest tim
 			}
 		}
 		longest = max(longest, best.end-departs)
-		at, hours, free = e.roads[e.open[best.load].road].To.ID, best.hours, best.end
+		at, hours, free, tank = e.roads[e.open[best.load].road].To.ID, best.hours, best.end, best.tank
 		e.open = slices.Delete(e.open, best.load, best.load+1)
 		c.add(best.career)
 		c.lowest = min(c.lowest, c.profit)
