@@ -97,6 +97,10 @@ sometimes overlap the road
 - [ ] Roundabouts are round (the owner saw it on 29 December 2026): the truck drives around a green middle, with the other roads that lead in and out
 - [ ] No two roads lie on each other or flicker, and nothing grows through a road
 
+**2.8 Accessories in their right size, part 1**, the owner asked for it on 30 December 2026: name plates and horns are huge
+- [ ] Name plates in the window and in front, horns and mascots have a real size and stand in the right place
+- [ ] Every other accessory was looked at on every vehicle. What is quick gets fixed now
+
 ## Step 3: Wear, repair and old trucks
 
 **Goal:** a truck is something that one cares for, and the workshop gets a real job. **Done when:** looking after trucks earns clearly more than
@@ -135,6 +139,7 @@ driving them until they break, and twenty trucks can be cared for by rules.
 - [ ] A number plate with a text of the player's choice, for some money
 - [ ] Pennants in the window (new): a small flag for each country where the truck has been
 - [ ] Big numbers on the clock (new): at 100,000 km and more, the truck gets a small badge, there is cake in the yard, and its diary has a line about it
+- [ ] Accessories, part 2: finer models for what is not good after part 1, and accessories that fit each cab
 - [ ] Dirt, rust, worn tyres and damage in 3D, a click on a part shows its condition
 - [ ] Accidents: rare, never deadly, with damage and a few days off. A total loss is possible, and the player sees the risk before
 
