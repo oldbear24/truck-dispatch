@@ -70,9 +70,24 @@ jobs:
   # minutes on all cores, and the race detector would make it many times slower.
   # So that one looks at everything else, which uses goroutines in the same way.
   rules:
+    name: rules (${{ matrix.name }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: simulation 1 of 5, part: 0}
+          - {name: simulation 2 of 5, part: 1}
+          - {name: simulation 3 of 5, part: 2}
+          - {name: simulation 4 of 5, part: 3}
+          - {name: simulation 5 of 5, part: 4}
+          - {name: everything else}
+    env:
+      # The tests in which many companies play for months. Add new ones here.
+      SIMULATIONS: TestGrowth|TestDestinationMatters|TestVanIsWorthIt|TestHelpingInADrought|TestCompaniesShare|TestDispatcherIsAHelp|TestNobodyBooks|TestTheRoadIs|TestNobodyNeeds|TestAlwaysTooHeavy|TestHelpForAHeavy|TestSpecialTrailersPay|TestTrailersAreNoShortCut|TestClosedStopsAre|TestTheRadioMakes|TestHowOftenTheRadio
     defaults:
       run:
+        shell: bash
         working-directory: server
     steps:
       - uses: actions/checkout@v7
@@ -80,9 +95,17 @@ jobs:
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
-      # The usual limit is 10 minutes, and without fuel and closed stops it took almost 8.
-      - run: go test -timeout 25m ./internal/sim
-      - run: go test -race -skip 'TestGrowth|TestDestinationMatters|TestVanIsWorthIt|TestHelpingInADrought|TestCompaniesShare|TestDispatcherIsAHelp|TestNobodyBooks|TestTheRoadIs|TestNobodyNeeds|TestAlwaysTooHeavy|TestHelpForAHeavy|TestSpecialTrailersPay|TestTrailersAreNoShortCut|TestClosedStopsAre|TestTheRadioMakes|TestHowOftenTheRadio' ./internal/sim
+      - if: matrix.name == 'everything else'
+        run: go test -skip "$SIMULATIONS" ./internal/sim
+      - if: matrix.name == 'everything else'
+        run: go test -race -skip "$SIMULATIONS" ./internal/sim
+      - if: matrix.name != 'everything else' # 0 would be the same as no part
+        run: |
+          go test -c -o sim.test ./internal/sim
+          cd internal/sim
+          tests=$(../../sim.test -test.list "$SIMULATIONS" | grep '^Test' | awk 'NR % 5 == ${{ matrix.part }}')
+          echo "$(wc -l <<<"$tests") tests"
+          ../../sim.test -test.v -test.timeout 20m -test.run "^($(paste -sd '|' <<<"$tests"))\$"
 
   web:
     runs-on: ubuntu-latest
