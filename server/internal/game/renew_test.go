@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -27,13 +28,17 @@ type largerMap struct {
 	detourRouter
 	isOld bool
 	fails func(asked int) error
+	mu    sync.Mutex
 	asked int
 }
 
 func (r *largerMap) Route(_ context.Context, from, to routing.LonLat, _ string) (routing.Route, error) {
+	r.mu.Lock()
 	r.asked++
+	asked := r.asked
+	r.mu.Unlock()
 	if r.fails != nil {
-		if err := r.fails(r.asked); err != nil {
+		if err := r.fails(asked); err != nil {
 			return routing.Route{}, err
 		}
 	}

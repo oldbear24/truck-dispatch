@@ -47,6 +47,7 @@ type Game struct {
 	chances bool
 
 	mapLevel atomic.Int32 // of the route planner, see growths
+	planner  planner
 
 	fuelSecret []byte // see fuel.go
 

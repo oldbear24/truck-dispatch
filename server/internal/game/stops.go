@@ -83,6 +83,7 @@ func hasLongGap(points []routing.Point, class string, list []roadStop) bool {
 // keepLookingForStops looks for the stops of all roads and then, from time to
 // time, for those of new ones.
 func (g *Game) keepLookingForStops(ctx context.Context) {
+	ctx = inBackground(ctx)
 	var askedMap time.Time
 	isRenewed := false
 	for ctx.Err() == nil {
@@ -484,7 +485,7 @@ func (s *stopSearch) ask(ctx context.Context, r mainRoad, a aim, p stops.Passed,
 		begin, end = end, begin
 	}
 	s.questions++
-	route, err := s.g.router.Route(ctx, begin, end, r.class)
+	route, err := s.g.planner.ask(ctx, func() (routing.Route, error) { return s.g.router.Route(ctx, begin, end, r.class) })
 	if errors.Is(err, routing.ErrNoRoute) {
 		// The point is on a road that is good for this vehicle, so it is the stop.
 		s.closed[aim{stop: a.stop, class: a.class}] = true
