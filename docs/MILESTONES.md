@@ -150,6 +150,8 @@ driving them until they break, and twenty trucks can be cared for by rules.
 - [ ] Weather changes driving times and wear: snow, ice, storm, heat, fog (M3)
 - [ ] Snow and storms on the map before they arrive: wait, drive around, or take the risk (M3)
 - [ ] Winter tyres, and a check of the cooling in summer (M3)
+- [ ] Trouble anywhere on the road, and not only beside rest areas (the owner asked for it on 29 December 2026): between two places that a road passes one after the other. All roads
+  with both of them meet it at the same point, and the sign on the map, "Ride along" and the way around use that point. Weight checks stay at rest areas, because the police needs room there
 - [ ] Building sites that are announced before, last days or weeks, and need freight (M2)
 - [ ] Condition of roads: they wear out, and they get better after building work (M3)
 - [ ] Driving bans for trucks on Sundays, by country and freight (M2)
