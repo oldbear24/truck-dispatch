@@ -397,7 +397,7 @@ func (w *world) add(in NewFreight) (added MarketOffer, err error) {
 }
 
 func TestAddAnOffer(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	now := w.clock.now()
 	o, err := w.add(NewFreight{From: "prague", To: "kiel", Cargo: "timber", Tonnes: 20, Reward: 777_77, OpenHours: 8})
 	first := func(city string) string { return w.atlas.suitable(city, "timber")[0].ID }

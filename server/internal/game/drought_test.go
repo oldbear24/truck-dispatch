@@ -84,7 +84,7 @@ func (w *world) deliver(city, key string) (tonnes int) {
 }
 
 func TestADroughtFromTheWarningToTheSign(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	w.goTo(summer)
 	w.planned(5, 10)
 	start := w.Game.clock.DayStart(summer + 4)
@@ -575,7 +575,7 @@ func TestWeatherTellsNothingAboutAPlan(t *testing.T) {
 }
 
 func TestItIsDryDuringADrought(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	w.exec(`DELETE FROM game_event WHERE kind = 'market_tick'`)
 	if _, err := w.startDrought(new(20), false); err != nil {
 		t.Fatal(err)

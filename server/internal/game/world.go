@@ -3,6 +3,7 @@ package game
 import (
 	"context"
 	"math/rand/v2"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -161,7 +162,7 @@ var StartCities = []StartCity{
 // createWorld fills an empty database. On an existing one it only adds what is
 // missing and returns the stored clock: speed applies to new worlds, because
 // changing it later would shift every trip already on the road.
-func createWorld(ctx context.Context, db *pgxpool.Pool, now time.Time, speed float64, rng *rand.Rand) (clock sim.Clock, a atlas, err error) {
+func createWorld(ctx context.Context, db *pgxpool.Pool, now time.Time, speed float64, rng *rand.Rand, only []string) (clock sim.Clock, a atlas, err error) {
 	err = pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO world (epoch, speed) VALUES ($1, $2) ON CONFLICT DO NOTHING`, now, speed)
 		if err != nil {
@@ -171,6 +172,9 @@ func createWorld(ctx context.Context, db *pgxpool.Pool, now time.Time, speed flo
 			return err
 		}
 		for _, c := range StartCities {
+			if only != nil && !slices.Contains(only, c.ID) {
+				continue
+			}
 			if _, err := tx.Exec(ctx, `INSERT INTO city (id, name, country, lon, lat) VALUES ($1, $2, $3, $4, $5)
 				ON CONFLICT (id) DO NOTHING`, c.ID, c.Name, c.Country, c.Lon, c.Lat); err != nil {
 				return err
@@ -179,7 +183,7 @@ func createWorld(ctx context.Context, db *pgxpool.Pool, now time.Time, speed flo
 		if err := dealCharacters(ctx, tx, rng); err != nil {
 			return err
 		}
-		if err := addPlaces(ctx, tx); err != nil {
+		if err := addPlaces(ctx, tx, only); err != nil {
 			return err
 		}
 		if a, err = readAtlas(ctx, tx); err != nil {

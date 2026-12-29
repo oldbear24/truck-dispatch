@@ -67,6 +67,10 @@ type Config struct {
 	// Chances makes that things happen on the road: trouble and breakdowns. Tests
 	// want to decide that themselves.
 	Chances bool
+
+	// Cities are the only StartCities that come into the world. Without them, all
+	// do. Only tests use it, because most of them are much quicker on a small map.
+	Cities []string
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Game, error) {
@@ -79,7 +83,7 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 	if cfg.Rand == nil {
 		cfg.Rand = rand.New(globalSource{})
 	}
-	clock, cities, err := createWorld(ctx, db, cfg.Now().Truncate(time.Millisecond), cfg.Speed, cfg.Rand)
+	clock, cities, err := createWorld(ctx, db, cfg.Now().Truncate(time.Millisecond), cfg.Speed, cfg.Rand, cfg.Cities)
 	if err != nil {
 		return nil, fmt.Errorf("create world: %w", err)
 	}

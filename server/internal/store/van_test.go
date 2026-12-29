@@ -11,6 +11,7 @@ import (
 	"github.com/oldbear24/truck-dispatch/server/internal/game"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 	"github.com/oldbear24/truck-dispatch/server/internal/store"
+	"github.com/oldbear24/truck-dispatch/server/internal/testdb"
 )
 
 const (
@@ -71,7 +72,7 @@ func TestVanTrainingAndLettersComeToExistingWorlds(t *testing.T) {
 			start := func() {
 				t.Helper()
 				var err error
-				if g, err = game.New(ctx, db, fakeRouter{}, game.Config{Now: func() time.Time { return now }}); err != nil {
+				if g, err = game.New(ctx, db, fakeRouter{}, game.Config{Now: func() time.Time { return now }, Cities: testdb.SmallMap}); err != nil {
 					t.Fatal(err)
 				}
 			}

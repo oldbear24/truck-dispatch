@@ -123,7 +123,7 @@ func TestChangeDriver(t *testing.T) {
 
 // Nobody is anywhere sooner by changing more often.
 func TestDetoursAreNeverQuicker(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	now := w.clock.now()
 	direct := w.arrival(now, now, "ostrava", "kiel")
 	for via := range w.atlas {

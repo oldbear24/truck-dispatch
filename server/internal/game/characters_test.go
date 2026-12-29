@@ -45,7 +45,7 @@ func (w *world) wantCharacters(want map[string]sim.Character) {
 }
 
 func TestEveryWorldHasItsOwnCharacters(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	other := &world{t: t, clock: w.clock}
 	other.start(testdb.New(t))
 	mine := w.characters()
@@ -74,7 +74,7 @@ func TestEveryWorldHasItsOwnCharacters(t *testing.T) {
 }
 
 func TestCharactersSurviveARestart(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	before := w.characters()
 	w.start(w.db)
 	w.wantCharacters(before)
@@ -87,7 +87,7 @@ func TestCharactersSurviveARestart(t *testing.T) {
 }
 
 func TestAddedCitiesGetACharacter(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	before := w.characters()
 	delete(before, "kiel") // as if a new version had just added it
 	w.exec(`DELETE FROM city_character WHERE city_id = 'kiel'`)
@@ -110,7 +110,7 @@ func TestAddedCitiesGetACharacter(t *testing.T) {
 }
 
 func TestSomeCitiesChangeTheirCharacter(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	w.process(0)
 	offers := w.count(`SELECT count(*) FROM freight`)
 	before := w.characters()

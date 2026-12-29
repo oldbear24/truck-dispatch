@@ -82,7 +82,7 @@ const day = 24 * time.Hour
 // and server owners can read.
 func TestCharactersNeverLeaveTheServer(t *testing.T) {
 	clock := newClock(time.Date(2027, 1, 4, 12, 0, 0, 0, time.UTC))
-	site, db, g := newSiteAt(t, clock.now)
+	site, db, g := newWholeSite(t, clock.now)
 	if _, err := db.Exec(t.Context(), `UPDATE city_character SET needs = needs || '{xyzzy}', pay = 0.7654321`); err != nil {
 		t.Fatal(err)
 	}
