@@ -72,7 +72,7 @@ function Choice({ fuel, offers, chosen, startsAt, isBusy, onChoose, onOpen, chil
             </fieldset>
           )}
           {startsAt !== undefined && until !== undefined && startsAt >= until && <p className="hint">These are the prices of today. The trip starts on a later day of the game, and pays the price of that day.</p>}
-          <p className="hint">A trip only pays for the fuel that it burns. What stays in the tank is for the next one.</p>
+          <p className="hint">{usual !== undefined && `The usual price is ${perLitre(usual)}. `}A trip only pays for the fuel that it burns. What stays in the tank is for the next one.</p>
           {chosen && <button type="button" className="quiet" aria-disabled={isBusy} onClick={(e) => {
             if (isBusy) return;
             // This button goes away, so the keyboard goes on above it.
