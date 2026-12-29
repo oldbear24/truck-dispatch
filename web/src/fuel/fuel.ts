@@ -8,6 +8,14 @@ import { stageAt } from '../progress';
 export const Fuel = createContext<FuelPrices | null>(null);
 export const useFuel = () => useContext(Fuel);
 
+/** Another number whenever a stop has closed or was opened again. Null with a server that closes none. */
+export const ClosureNews = createContext<number | null>(null);
+
+/** Changes with everything after which an open plan can look different: new prices at midnight of the game, and stops that close or open. */
+export function useStations(): string {
+  return `${useFuel()?.day} ${useContext(ClosureNews)}`;
+}
+
 const between = (least: number, value: number, most: number) => Math.min(most, Math.max(least, value));
 
 /** Which part of the road of a leg is done. A stop away from it does not count, because its fuel is counted at the end. */

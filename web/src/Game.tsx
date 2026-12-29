@@ -10,7 +10,7 @@ import { Bar } from './Bar';
 import { Board } from './board/Board';
 import { Nearby, useNames } from './cities';
 import { FilmScreen } from './film/FilmScreen';
-import { Fuel } from './fuel/fuel';
+import { ClosureNews, Fuel } from './fuel/fuel';
 import { useClosures } from './fuel/useClosures';
 import { useFuelPrices } from './fuel/useFuelPrices';
 import { GameClock } from './GameClock';
@@ -169,7 +169,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const guarded = (id: PanelId, content: ReactNode) => <Guard key={id} at={id === panel ? formatAddress(address) : null} instead={<BrokenPanel id={id} name={panelName[id]} />}>{content}</Guard>;
 
   return (
-    <Nearby value={mail.near}><Trailers value={trailers}><Fuel value={fuel}>
+    <Nearby value={mail.near}><Trailers value={trailers}><Fuel value={fuel}><ClosureNews value={closures}>
       <div className="layout">
         <Bar panels={all} current={panel} news={{ ...news, home: panel === 'home' ? 0 : serverNews.unread.length + (unreadLetters ?? 0) }} isPhone={isPhone}
           before={<><h1>{fleet[0]?.companyName ?? me.company.name}</h1>{balance === null ? <p className="balance">…</p> : <Balance cents={balance} />}</>}
@@ -194,7 +194,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
         </main>
         {address.isMessages && <MailDrawer mail={mail} fleet={fleet} now={tick} onClose={() => leave({ ...currentAddress(), isMessages: undefined })} />}
       </div>
-    </Fuel></Trailers></Nearby>
+    </ClosureNews></Fuel></Trailers></Nearby>
   );
 }
 

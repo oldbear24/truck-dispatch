@@ -1,9 +1,8 @@
 import type { Map as MapLibre } from 'maplibre-gl';
 import type { Heard } from '../api';
-import { duration } from '../format';
 import { Icon } from '../Icon';
 import { troubleName } from '../road/causes';
-import { heardAgo, whoWarned } from '../road/radio';
+import { ago, heardAgo, whoWarned } from '../road/radio';
 import { Pin } from './Pin';
 import { PinCard } from './PinCard';
 
@@ -26,7 +25,7 @@ export function RadioSigns({ map, list, selected, now, onSelect, onClose }: Prop
           <Pin key={h.id} map={map} at={[h.lon, h.lat]} layer={2}>
             <button type="button" className="radio-pin" data-choice={`radio-${h.id}`} aria-label={text} title={text} aria-pressed={h.id === selected?.id} onClick={() => onSelect(h.id)}>
               <span className="radio-sign"><Icon name={h.kind === 'weight_check' ? 'scale' : 'radio'} /></span>
-              <span className="radio-ago">{duration(now - h.heardAt)} ago</span>
+              <span className="radio-ago">{ago(h.heardAt, now)}</span>
             </button>
           </Pin>
         );

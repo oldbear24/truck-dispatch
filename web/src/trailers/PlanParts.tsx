@@ -25,13 +25,13 @@ export function HeavyNote({ quote: { tooHeavy, check } }: { quote: Pick<Quote, '
   return (
     <div className="heavy-note">
       <h3><Icon name="scale" />This is {heavyText(tooHeavy)}</h3>
+      {check?.heard && <p className="heavy-heard"><Icon name="radio" /><span>Drivers have warned of a weight check near {check.heard.near} on this road, {heardAgo(check.heard.heardAt, Date.now())}. It may be gone when your truck gets there.</span></p>}
       {check && (
         <dl className="load">
           <dt>Chance of a check</dt><dd>{check.chance} %, {oddsText(check.chance)}</dd>
           <dt>Then the fine is</dt><dd>{money(check.fine)}</dd>
         </dl>
       )}
-      {check?.heard && <p className="heavy-heard"><Icon name="radio" /><span>Drivers have warned of a weight check near {check.heard.near} on this road, {heardAgo(check.heard.heardAt, Date.now())}. It may be gone when your truck gets there.</span></p>}
       <p>{check?.help ? `Then another truck takes the rest, for ${money(check.help.cheap)} or ${money(check.help.quick)}, and you wait for it.` : 'After a check, another truck also has to take the rest, and that costs money and time.'} The numbers of this plan do not count any of it. Without a check, nothing happens.</p>
     </div>
   );
