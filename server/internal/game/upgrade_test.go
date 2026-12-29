@@ -77,15 +77,13 @@ func readOldWorld(t *testing.T, version string) (o oldWorld) {
 // opened.
 func (o oldWorld) upgraded(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	db := testdb.New(t)
+	db := testdb.Bare(t)
 	exec := func(tx pgx.Tx, sql string, args ...any) {
 		t.Helper()
 		_, err := tx.Exec(t.Context(), sql, args...)
 		must(t, err)
 	}
 	must(t, pgx.BeginFunc(t.Context(), db, func(tx pgx.Tx) error {
-		exec(tx, `DROP SCHEMA public CASCADE`)
-		exec(tx, `CREATE SCHEMA public`)
 		exec(tx, `CREATE TABLE schema_migration (name text PRIMARY KEY)`)
 		files, err := filepath.Glob("../store/migrations/*.sql")
 		if err != nil || len(files) <= o.migrations {
