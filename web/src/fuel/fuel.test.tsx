@@ -82,7 +82,7 @@ describe('the fuel in a plan', () => {
     // Košice, Hamburg and back, as the server answers it.
     const far = { ...quote, fuel: { ...quote.fuel!, start: 600, burns: 760, end: 0, stop: null, extra: { litres: 160, price: 173 } } };
     const text = textOf(part(far));
-    expect(text).toContain('No fuel stop. That is not enough for the whole way. The driver has to buy 160 l more on the road, for €1.73/l.');
+    expect(text).toContain('No fuel stop. The fuel is not enough for the whole way. The driver has to buy 160 l more on the road, for €1.73/l.');
     expect(text).not.toContain('The tank is enough for this trip');
     expect(textOf(part(quote))).not.toContain('the whole way');
   });

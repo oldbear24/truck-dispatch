@@ -1,4 +1,5 @@
 import { type FormEvent, useContext, useState } from 'react';
+import { Unknown } from '../api';
 import { Cities, useCityName } from '../cities';
 import { clock, duration } from '../format';
 import { isOnlyFuel, reasonName } from '../fuel/closed';
@@ -43,6 +44,8 @@ export function Closures({ now, speed, say }: Props) {
       say(`${reasonName(reason)} at a stop near ${cityName(form.city)}. All players see it on the map now.`);
     });
   };
+  // A server that closes no stops.
+  if (failure instanceof Unknown && !data) return null;
   return (
     <div className="columns">
       <section>

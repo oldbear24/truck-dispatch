@@ -33,7 +33,7 @@ export const refuelText = (stop: NonNullable<TripFuel['stop']>, at: { startsAt: 
 
 /** What the tank does not have room for on a very long trip. Null for almost all of them. */
 export const extraText = ({ extra }: Pick<TripFuel, 'extra'>): string | null =>
-  (extra ? `That is not enough for the whole way. The driver has to buy ${litres(extra.litres)} more on the road, for ${perLitre(extra.price)}. That is expensive.` : null);
+  (extra ? `The fuel is not enough for the whole way. The driver has to buy ${litres(extra.litres)} more on the road, for ${perLitre(extra.price)}. That is expensive.` : null);
 
 /** Since yesterday, with a sign that does not need a colour. */
 export function changeText(cents: number): { sign: string; short: string; long: string } {

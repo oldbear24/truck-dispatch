@@ -5,7 +5,7 @@ import { Trouble } from '../panels/Trouble';
 import { ActionDialog } from './ActionDialog';
 import { type Price, changePrices, getPrices } from './api';
 import { useOutcome } from './Outcome';
-import { changesOf, fromField, inField, nameOf, priceText, priceWith, unitOf } from './prices';
+import { changesOf, fromField, inField, inOrder, nameOf, priceText, priceWith, unitOf } from './prices';
 
 /** The prices of the game. Several can change at once, after a last look at them. */
 export function ChangePrices() {
@@ -29,7 +29,7 @@ export function ChangePrices() {
       {data && (
         <form onSubmit={(e) => { e.preventDefault(); if (count > 0 && !isWrong) { clear(); setIsAsking(true); } }}>
           <ul className="rows prices">
-            {data.map((p) => {
+            {inOrder(data).map((p) => {
               const text = fields[p.name] ?? inField(p, p.value);
               const value = fromField(p, text);
               return (

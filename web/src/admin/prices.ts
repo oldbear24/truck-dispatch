@@ -14,6 +14,13 @@ export const priceText: Record<string, { name: string; about: string }> = {
   freightPay: { name: 'Pay for freight', about: 'What customers pay for new loads, compared with usual.' },
 };
 
+/** What belongs together stands together. New ones of the server come last. */
+export function inOrder(prices: Price[]): Price[] {
+  const names = Object.keys(priceText);
+  const at = ({ name }: Price) => (names.includes(name) ? names.indexOf(name) : names.length);
+  return prices.toSorted((a, b) => at(a) - at(b));
+}
+
 export const nameOf = (name: string) => priceText[name]?.name ?? name;
 
 const isMoney = (unit: string) => unit.startsWith('cents ');
