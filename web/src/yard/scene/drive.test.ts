@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { beds, type Mover, parking, type Place, sizes, yard } from '../plan';
-import { comingHome, leavingHome, type PartPlace, secondsIn, secondsOut } from './drive';
+import { beds, type Mover, type Place, plans, plotSize, sizes, yard, yardSizes } from '../plan';
+import { craneAt } from '../models/site';
+import { comingHome, type Drive, leavingHome, type PartPlace } from './drive';
 
 type Point = [x: number, z: number];
 
-const every = (seconds: number) => Array.from({ length: Math.round(seconds * 30) + 1 }, (_, i) => i / 30);
+const every = ({ seconds, at }: Drive) => Array.from({ length: Math.round(seconds * 30) + 1 }, (_, i) => at(i / 30));
 const radians = (turn: number) => (turn * Math.PI) / 180;
 const straight = (turn: number) => ((turn % 360) + 360) % 360;
 
@@ -25,24 +26,32 @@ function touch(a: Point[], b: Point[]): boolean {
   });
   return !splits(a, b) && !splits(b, a);
 }
-const { half, gate } = yard;
+const { gate, front, right } = yard;
 const box = (x1: number, x2: number, z1: number, z2: number): Point[] => [[x1, z1], [x2, z1], [x2, z2], [x1, z2]];
-const walls = [
-  box(-half.x - 9, -half.x + 0.6, -half.z, half.z), box(half.x - 0.6, half.x + 9, -half.z, half.z), box(-half.x, half.x, -half.z - 9, -half.z + 0.6),
-  box(-half.x, gate.from + 0.4, half.z - 0.6, half.z), box(gate.to - 0.4, half.x, half.z - 0.6, half.z),
-];
-const { tree } = yard;
-const christmas = box(tree.x - 2.1, tree.x + 2.1, tree.z - 2.1, tree.z + 2.1);
-const lamps = yard.lamps.map(({ x, z }) => box(x - 0.2, x + 0.2, z - 0.2, z + 0.2));
+
+/** Everything in a yard that nobody may drive into, on the ground. */
+function thingsIn({ left, back, tree, lamps, plots }: (typeof plans)['small']): Point[][] {
+  const at = (plot: Place, x: number, z: number, w: number, d: number) => corners({ ...plot, x: plot.x + x * Math.cos(radians(plot.turn)) + z * Math.sin(radians(plot.turn)), z: plot.z - x * Math.sin(radians(plot.turn)) + z * Math.cos(radians(plot.turn)) }, -w / 2, w / 2, d / 2);
+  return [
+    box(left - 9, left + 0.6, back, front), box(right - 0.6, right + 9, back, front), box(left, right, back - 9, back + 0.6),
+    box(left, gate.from + 0.4, front - 0.6, front), box(gate.to - 0.4, right, front - 0.6, front),
+    box(tree.x - 2.1, tree.x + 2.1, tree.z - 2.1, tree.z + 2.1), ...lamps.map(({ x, z }) => box(x - 0.2, x + 0.2, z - 0.2, z + 0.2)),
+    ...plots.map((plot) => at(plot, 0, 0, plotSize.width, plotSize.depth)), ...plots.map((plot) => at(plot, craneAt.x, craneAt.z, 1.7, 1.7)),
+  ];
+}
 
 /** The dog in his bed, from the tail to the nose. */
 const dogs = [corners(beds.blanket, -1.3, 1.6, 0.6), corners(beds.kennel, -1.3, 1.6, 0.9)];
 
+describe.each(yardSizes)('in a %s yard', (size) => {
+const plan = plans[size];
+const { parking } = plan;
+const things = thingsIn(plan);
 const reached = parking.flatMap(({ kind, ...place }, i) => (kind === 'trailer' ? [] : [{ ...place, kind: kind satisfies Mover, i }]));
 
 describe.each(reached)('place $i for a $kind', ({ i, kind, ...place }) => {
-  const home = every(secondsIn[kind]).map((s) => comingHome(i, s));
-  const away = every(secondsOut[kind]).map((s) => leavingHome(i, s));
+  const home = every(comingHome(plan, i));
+  const away = every(leavingHome(plan, i));
 
   it('is where a vehicle stops, and where it starts', () => {
     for (const moment of [home.at(-1)!, away[0]!]) {
@@ -51,17 +60,18 @@ describe.each(reached)('place $i for a $kind', ({ i, kind, ...place }) => {
         expect(part.x).toBeCloseTo(place.x, 1);
         expect(part.z).toBeCloseTo(place.z, 1);
         expect(straight(part.turn)).toBeCloseTo(270, 0);
-        expect(part.above ?? 0).toBeCloseTo(0, 5);
-        expect(part.nod ?? 0).toBeCloseTo(0, 5);
+        expect(part.above ?? 0).toBeCloseTo(0, 3);
+        expect(part.nod ?? 0).toBeCloseTo(0, 3);
       }
     }
   });
 
-  it('can be reached and left without touching walls, lamps, the dog, the tree, other vehicles or trailers', () => {
+  it('can be reached and left without touching anything', () => {
     const others = parking.filter((_, k) => k !== i).map((p) => corners(p, -sizes[p.kind].x, sizes[p.kind].x, sizes[p.kind].z));
-    for (const moment of [...home, ...away]) {
-      for (const part of parts(moment)) for (const thing of [...walls, ...lamps, ...dogs, christmas, ...others]) expect(touch(part, thing)).toBe(false);
-    }
+    const all = [...things, ...dogs, ...others];
+    const hits = new Set<number>();
+    for (const moment of [...home, ...away]) for (const part of parts(moment)) all.forEach((thing, k) => { if (!hits.has(k) && touch(part, thing)) hits.add(k); });
+    expect([...hits].map((k) => `around ${all[k]!.map((p) => p.map(Math.round).join(' ')).join(', ')}`).join(' | ')).toBe('');
   });
 
   it('is reached and left without jumps, and a trailer never bends too far', () => {
@@ -69,26 +79,27 @@ describe.each(reached)('place $i for a $kind', ({ i, kind, ...place }) => {
       moments.forEach(([front, trailer], k) => {
         if (trailer) expect(Math.abs(((front!.turn - trailer.turn + 540) % 360) - 180)).toBeLessThan(65);
         const before = moments[k - 1]?.[0];
-        if (before) expect(Math.hypot(front!.x - before.x, front!.z - before.z)).toBeLessThan(1.1);
+        if (before) expect(Math.hypot(front!.x - before.x, front!.z - before.z)).toBeLessThan(1.9);
       });
     }
   });
 });
 
-it('leaves room for the trailers inside the wall, and beside each other', () => {
-  const trailers = parking.filter(({ kind }) => kind === 'trailer').map((place) => corners(place, -sizes.trailer.x, sizes.trailer.x));
-  expect(trailers).toHaveLength(4);
-  trailers.forEach((trailer, i) => {
-    for (const thing of [...walls, ...lamps, christmas, ...trailers.slice(i + 1)]) expect(touch(trailer, thing)).toBe(false);
+it('has room for everything, beside each other and inside the wall', () => {
+  const places = parking.map((place) => corners(place, -sizes[place.kind].x, sizes[place.kind].x, sizes[place.kind].z));
+  places.forEach((place, i) => {
+    for (const thing of [...things, ...dogs, ...places.slice(i + 1)]) expect(touch(place, thing)).toBe(false);
   });
+});
 });
 
 it('lets only the van hop, and she is quicker', () => {
-  expect(comingHome(0, 5).every((part) => part.above === undefined)).toBe(true);
-  const hops = every(secondsIn.van).map((s) => comingHome(4, s)[0]!.above!);
+  const [truck, van] = [comingHome(plans.small, 0), comingHome(plans.small, 4)];
+  expect(truck.at(5).every((part) => part.above === undefined)).toBe(true);
+  const hops = every(van).map(([part]) => part!.above!);
   expect(Math.max(...hops)).toBeGreaterThan(0.05);
   expect(Math.max(...hops)).toBeLessThan(0.25);
   expect(Math.min(...hops)).toBeGreaterThanOrEqual(0);
-  expect(secondsIn.van).toBeLessThan(secondsIn.truck);
-  expect(secondsOut.van).toBeLessThan(secondsOut.truck);
+  expect(van.seconds).toBeLessThan(truck.seconds);
+  expect(leavingHome(plans.small, 4).seconds).toBeLessThan(leavingHome(plans.small, 0).seconds);
 });

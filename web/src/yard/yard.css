@@ -31,7 +31,7 @@
 
 /* Without a mouse the numbers are always there. The full names would cover each other on a small screen. */
 @media (hover: none) {
-  .yard-mark:not(.yard-dog) > span { min-width: 1.25rem; padding: 0 0.125rem 0.0625rem; font-size: 0.875rem; text-align: center; border-radius: 0.375rem; opacity: 1; }
+  .yard-mark:not(.yard-dog, .yard-plot) > span { min-width: 1.25rem; padding: 0 0.125rem 0.0625rem; font-size: 0.875rem; text-align: center; border-radius: 0.375rem; opacity: 1; }
   .yard-mark:not(:focus-visible) .long { display: none; }
   .yard-mark:not(:focus-visible) .short { display: inline; }
 }

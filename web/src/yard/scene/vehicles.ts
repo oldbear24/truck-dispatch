@@ -4,9 +4,10 @@ import { freeShapes } from '../models/kit';
 import { parked, solid } from '../models/materials';
 import { aheadOf, createPart, freeVehicle, type Part, partsOf } from '../models/vehicle';
 import { type Places, samePlaces } from '../places';
-import { parking } from '../plan';
+import { plans, type YardPlan } from '../plan';
 import type { Model, Models } from '../vehicle';
-import { comingHome, leavingHome, moverAt, type PartPlace, secondsIn, secondsOut } from './drive';
+import { Crowd } from './crowd';
+import { comingHome, type Drive, leavingHome, type PartPlace } from './drive';
 
 interface Move { id: number; place: number; way: 'in' | 'out' }
 
@@ -20,13 +21,14 @@ export function movesBetween(before: Places, after: Places): Move[] {
 const keyOf = (part: Part) => JSON.stringify(part);
 const keysOf = (model: Model) => partsOf(model).map(keyOf);
 const isSame = (a: Model, b: Model) => keysOf(a).join() === keysOf(b).join();
-const isTrailer = ({ place }: Move) => parking[place]!.kind === 'trailer';
 
 interface Shown { model: Model; parts: Group[] }
 
 /** The vehicles of the player. One at a time drives in or out, and the others wait. Trailers that stand alone come and go at once. */
 export class Vehicles {
   readonly group = new Group();
+  readonly crowd = new Crowd();
+  private isScattered = true;
   private shapes = new Map<string, Group>();
   private shown = new Map<number, Shown>();
   private models: Models = new Map();
@@ -34,11 +36,28 @@ export class Vehicles {
   private places: Places = new Map();
   private moves: Move[] = [];
   private seconds = 0;
+  /** The way of the first move. */
+  private line: Drive | null = null;
+  private plan: YardPlan = plans.small;
   /** One string of lights for each kind of vehicle, which all of them share. */
   private fairyLights = new Map<string, Group>();
   private isChristmas = false;
 
   constructor(private onParked: (places: Places) => void) {}
+
+  /** Has to be called before a picture is drawn. In a full yard, those that stand still are drawn as one. */
+  gather(): void {
+    if (!this.isScattered) return;
+    this.isScattered = false;
+    const [first] = this.moves;
+    this.crowd.gather([...this.shown].filter(([id]) => this.places.has(id) && !this.moves.some((m) => m.id === id && (m.way === 'in' || m === first))).map(([, shown]) => shown));
+  }
+
+  private scatter(): void {
+    if (this.isScattered) return;
+    this.isScattered = true;
+    this.crowd.scatter();
+  }
 
   get isMoving(): boolean {
     return this.moves.length > 0;
@@ -51,7 +70,7 @@ export class Vehicles {
 
   /** Builds the shapes for a vehicle before they are needed, because that takes some milliseconds. */
   prepare(model: Model): void {
-    for (const part of partsOf(model)) if (!this.shapes.has(keyOf(part))) this.shapes.set(keyOf(part), createPart(part));
+    for (const part of partsOf(model)) if (!this.shapes.has(keyOf(part))) this.shapes.set(keyOf(part), createPart(part, this.plan.size === 'small' ? 512 : 256));
   }
 
   /** Hangs lights on all vehicles, or takes them down. Returns false when they are already as they should be. */
@@ -79,6 +98,16 @@ export class Vehicles {
     this.fairyLights.clear();
   }
 
+  /** Another yard, or the same one after it has grown. Its places have other numbers, so everybody is put there again. */
+  setPlan(plan: YardPlan): void {
+    this.plan = plan;
+    this.moves = [];
+    this.seconds = 0;
+    this.line = null;
+    this.places = new Map();
+    for (const id of [...this.shown.keys()]) this.remove(id);
+  }
+
   /** Returns false when nothing has changed. */
   setPlaces(places: Places, models: Models, mayDrive: boolean): boolean {
     this.models = models;
@@ -88,6 +117,7 @@ export class Vehicles {
     for (const [id] of repainted) this.repaint(id, models.get(id)!);
     if (samePlaces(places, this.places)) return repainted.length > 0;
     const all = movesBetween(this.places, places);
+    const isTrailer = ({ place }: Move) => this.plan.parking[place]!.kind === 'trailer';
     const next = all.filter((move) => !isTrailer(move));
     this.places = places;
     for (const { id, place, way } of all.filter(isTrailer)) {
@@ -106,6 +136,7 @@ export class Vehicles {
   settle(): void {
     this.moves = [];
     this.seconds = 0;
+    this.line = null;
     for (const id of [...this.shown.keys()]) if (!this.places.has(id)) this.remove(id);
     for (const [id, place] of this.places) this.park(id, place);
     this.report();
@@ -116,11 +147,11 @@ export class Vehicles {
     const [move] = this.moves;
     if (!move) return;
     this.seconds += seconds;
-    const kind = moverAt(move.place);
     this.pose(move);
-    if (this.seconds < (move.way === 'in' ? secondsIn : secondsOut)[kind]) return;
+    if (this.seconds < this.line!.seconds) return;
     this.moves.shift();
     this.seconds = 0;
+    this.line = null;
     if (move.way === 'in') this.park(move.id, move.place);
     else this.remove(move.id);
     this.report();
@@ -128,6 +159,7 @@ export class Vehicles {
   }
 
   dispose(): void {
+    this.crowd.scatter();
     freeVehicle([...this.shapes.values()]);
     this.shapes.clear();
     this.freeFairyLights();
@@ -135,7 +167,9 @@ export class Vehicles {
 
   /** Puts the vehicle that drives where it is now. */
   private pose({ id, place, way }: Move): void {
-    const poses = (way === 'in' ? comingHome : leavingHome)(place, this.seconds);
+    if (!this.line) this.scatter(); // it leaves the others
+    this.line ??= (way === 'in' ? comingHome : leavingHome)(this.plan, place);
+    const poses = this.line.at(this.seconds);
     this.partsOf(id).forEach((part, i) => {
       put(part, poses[i]!);
       switchLights(part, true);
@@ -143,8 +177,9 @@ export class Vehicles {
   }
 
   private park(id: number, place: number): void {
+    this.scatter();
     for (const part of this.partsOf(id)) {
-      put(part, parking[place]!);
+      put(part, this.plan.parking[place]!);
       switchLights(part, false);
     }
   }
@@ -159,6 +194,7 @@ export class Vehicles {
   }
 
   private build(id: number, model: Model): Shown {
+    this.scatter();
     this.prepare(model);
     const parts = keysOf(model).map((key) => this.shapes.get(key)!.clone());
     const lights = this.lightsFor(model);
@@ -182,6 +218,7 @@ export class Vehicles {
   private remove(id: number): void {
     const gone = this.shown.get(id);
     if (!gone) return;
+    this.scatter();
     this.shown.delete(id);
     this.free(gone);
   }

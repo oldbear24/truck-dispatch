@@ -1,4 +1,4 @@
-import { type Kind, type Measures, type Place, rows, sizes, yard } from './plan';
+import { type Kind, type Measures, type Place, plans, plotSize, sizes, yard, type YardPlan } from './plan';
 
 // The camera as plain numbers, so that vehicles can be found on the screen without three.js.
 
@@ -14,6 +14,8 @@ export interface Frame {
   above: number;
   /** Metres from the yard. */
   distance: number;
+  /** The point that the camera looks at. */
+  target: Vec;
   /** Moves the picture on the screen, in pixels, so that the yard is in the free part. */
   shift: Spot;
 }
@@ -23,15 +25,14 @@ export interface Turn { around: number; above: number }
 
 /** The opening of the camera from top to bottom, in degrees. */
 export const lens = 32;
-/** The point that the camera looks at. */
-export const target: Vec = [0, 1.5, 2.5];
+/** The point that the camera looks at. It is a little nearer to the street than the middle of the yard. */
+export const targetOf = ({ left, back }: YardPlan): Vec => [(left + yard.right) / 2, 1.5, (back + yard.front) / 2 + 2.5];
 /** The top of the trailers at the wall stays on the screen, however far the view is turned. */
 const limit = { around: 24, down: -7, up: 8 };
-const [nearest, farthest] = [38, 320];
+const [nearest, farthest] = [30, 620];
 
-const { half } = yard;
 /** What has to be in the free part: the corners of the wall, with the lamps behind it. */
-const corners: Vec[] = [[-half.x, 0, half.z], [half.x, 0, half.z], [-half.x, 5, -half.z], [half.x, 5, -half.z]];
+const cornersOf = ({ left, back }: YardPlan): Vec[] => [[left, 0, yard.front], [yard.right, 0, yard.front], [left, 5, back], [yard.right, 5, back]];
 
 const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(n, high));
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
@@ -43,7 +44,7 @@ export const limitTurn = ({ around, above }: Turn): Turn => ({
 export const turned = (frame: Frame, turn: Turn): Frame => ({ ...frame, around: frame.around + turn.around, above: frame.above + turn.above });
 
 /** Where the camera stands. */
-export function cameraAt({ around, above, distance }: Frame): Vec {
+export function cameraAt({ around, above, distance, target }: Frame): Vec {
   const [a, h] = [radians(around), radians(above)];
   return [target[0] + Math.cos(a) * Math.cos(h) * distance, target[1] + Math.sin(h) * distance, target[2] + Math.sin(a) * Math.cos(h) * distance];
 }
@@ -68,22 +69,40 @@ function boxOf(spots: Spot[]) {
 }
 
 /** Brings the whole yard into the free part of the screen, as large as it fits. */
-export function frameFor(size: Size, free: Free): Frame {
+export const frameFor = (size: Size, free: Free, plan: YardPlan = plans.small): Frame => fit(size, free, targetOf(plan), cornersOf(plan), 1);
+
+/** The same for one plot with what stands on it, and with some of the yard around it. */
+export function frameForPlot(size: Size, free: Free, { x, z, turn }: Place, high: number): Frame {
+  const [w, d] = turn ? [plotSize.depth / 2, plotSize.width / 2] : [plotSize.width / 2, plotSize.depth / 2];
+  const corners = [-w, w].flatMap((dx) => [-d, d].flatMap((dz) => [0, high].map((y): Vec => [x + dx, y, z + dz])));
+  return fit(size, free, [x, high * 0.35, z], corners, 0.74);
+}
+
+function fit(size: Size, free: Free, target: Vec, corners: Vec[], share: number): Frame {
   const [width, height] = [free.right - free.left, free.bottom - free.top];
   // On a narrow screen the camera looks along the yard, which is wider than deep.
   const narrow = clamp((1.5 - width / height) / 0.9, 0, 1);
-  const frame: Frame = { around: 116 + narrow * 34, above: 33 + narrow * 7, distance: farthest, shift: [0, 0] };
+  const frame: Frame = { around: 116 + narrow * 34, above: 33 + narrow * 7, distance: farthest, target, shift: [0, 0] };
   let [low, high] = [nearest, farthest];
   for (let i = 0; i < 20; i++) {
     const distance = (low + high) / 2;
     const box = boxOf(corners.map((c) => project({ ...frame, distance }, size, c)));
-    if (box.right - box.left <= width * 0.96 && box.bottom - box.top <= height * 0.86) high = distance;
+    if (box.right - box.left <= width * 0.96 * share && box.bottom - box.top <= height * 0.86 * share) high = distance;
     else low = distance;
   }
   frame.distance = high;
   const box = boxOf(corners.map((c) => project(frame, size, c)));
   frame.shift = [(free.left + free.right - box.left - box.right) / 2, (free.top + free.bottom - box.top - box.bottom) / 2];
   return frame;
+}
+
+/** A frame on the way from one to another. The distance changes in even steps for the eye. */
+export function between(a: Frame, b: Frame, t: number): Frame {
+  const mix = (from: number, to: number) => from + (to - from) * t;
+  return {
+    around: mix(a.around, b.around), above: mix(a.above, b.above), distance: a.distance * (b.distance / a.distance) ** t,
+    target: a.target.map((v, i) => mix(v, b.target[i]!)) as Vec, shift: [mix(a.shift[0], b.shift[0]), mix(a.shift[1], b.shift[1])],
+  };
 }
 
 /** Higher for places that are closer to the camera. What stands there hides the others, so it also gets the click. */
@@ -94,16 +113,22 @@ export function nearness(frame: Frame, { x, z }: Place): number {
 
 export interface Outline { outline: Spot[]; name: Spot }
 
-/** The outline of a parked vehicle on the screen, and the point above it for its name. */
-export function vehicleOutline(frame: Frame, size: Size, { kind, x, z, turn }: Place & { kind: Kind }, measures: Measures = sizes[kind]): Outline {
+/** The outline of a parked vehicle on the screen, and the point above it for its name, which can be moved aside by some metres. */
+export function vehicleOutline(frame: Frame, size: Size, place: Place & { kind: Kind }, measures: Measures = sizes[place.kind], aside = 0): Outline {
+  return outlineOf(frame, size, place, measures, aside);
+}
+
+/** The same for a plot, with what stands on it. */
+export const plotOutline = (frame: Frame, size: Size, place: Place, high: number): Outline =>
+  outlineOf(frame, size, place, { x: plotSize.width / 2, y: high, z: plotSize.depth / 2 }, 0);
+
+function outlineOf(frame: Frame, size: Size, { x, z, turn }: Place, measures: Measures, aside: number): Outline {
   const [cos, sin] = [Math.cos(radians(turn)), Math.sin(radians(turn))];
   const { x: long, y: high, z: wide, ahead = 0 } = measures;
   const spots = [-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [0, high].map((y) => {
     const [along, across] = [ahead + a * long, b * wide];
     return project(frame, size, [x + along * cos + across * sin, y, z - along * sin + across * cos]);
   })));
-  // Vans are short, so their names would cover each other on a small screen.
-  const aside = kind === 'van' ? Math.sign(x - rows.van.x) * 0.8 : 0;
   return { outline: around(spots), name: project(frame, size, [x + aside + ahead * cos, high, z - ahead * sin]) };
 }
 
@@ -114,9 +139,11 @@ export function dogOutline(frame: Frame, size: Size, { x, z }: Place): Outline {
   return { outline: [[cx - half, cy - half], [cx + half, cy - half], [cx + half, cy + half], [cx - half, cy + half]], name: [cx, cy - half] };
 }
 
-/** Where the sign is that counts those without a place: on the pavement in front of their row, or in the yard where it hides no trailer. */
-export const signSpot = (frame: Frame, size: Size, kind: Kind): Spot =>
-  project(frame, size, kind === 'trailer' ? [4, 0, -4] : [rows[kind].x - 1, 0, yard.half.z + 1.6]);
+/** Where the sign is that counts those without a place: on the pavement in front of their first row, or beside the trailers where it hides none. */
+export function signSpot(frame: Frame, size: Size, kind: Kind, { rows }: YardPlan = plans.small): Spot {
+  const { x, z } = rows.find((row) => row.kind === kind)!;
+  return project(frame, size, kind !== 'trailer' ? [x - 1, 0, yard.front + 1.6] : [x > 0 ? x - 12.2 : x, 0, z + 7.8]);
+}
 
 /** The smallest outline without dents around some points. */
 function around(spots: Spot[]): Spot[] {

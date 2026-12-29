@@ -3,7 +3,7 @@ import { AccountCard, CodeHint } from '../account/NewCode';
 import { DisasterCards, WeatherCard } from '../almanac/AlmanacCards';
 import { regionOf } from '../almanac/almanac';
 import type { Season } from '../almanac/calendar';
-import { type Almanac, type DriverMessage, type Letter, type Me, type Truck, getTrips } from '../api';
+import { type Almanac, type DriverMessage, type Letter, type Me, type Truck, type Yard, getTrips } from '../api';
 import { useCityName, useNames, usePlaceName } from '../cities';
 import { trailerLike } from '../garage/catalogue/trailers';
 import { cityOf, nextLoads } from '../fleet';
@@ -35,7 +35,11 @@ import { vehicleOfTrailer } from '../trailers/look';
 import { titleOf } from '../trailers/words';
 import { TruckSign, VehicleName } from '../TruckSign';
 import type { Free } from '../yard/framing';
+import type { PlotView } from '../yard/plots';
 import { YardView } from '../yard/YardView';
+import { PlotPanel } from '../yards/PlotPanel';
+import { viewOf } from '../yards/words';
+import { YardCard } from '../yards/YardCard';
 import { Progress } from './Trucks';
 import { TripLine } from './Trips';
 import { Trouble } from './Trouble';
@@ -57,10 +61,16 @@ interface CardsProps {
   almanac: Almanac | null;
   /** Since the world began, counted from 0. */
   seasonNumber: number;
+  /** The one in the home city. Null until it is loaded, and with a server that has no yards. */
+  yard: Yard | null;
 }
 
 interface Props extends CardsProps {
   isShown: boolean;
+  /** The plot whose panel is open, counted from 1. */
+  openPlot: number | null;
+  /** Game hours for each real one. */
+  speed: number;
   isPhone: boolean;
   /** Now. The weather may come a moment later. */
   season: Season;
@@ -72,7 +82,7 @@ interface Props extends CardsProps {
 const cardsWidth = 416;
 
 /** The yard of the company, with what matters now beside it. The yard is kept while other panels are open, because it takes long to build. */
-export const Home = memo(function Home({ isShown, isPhone, gameTime, season, ...cards }: Props) {
+export const Home = memo(function Home({ isShown, isPhone, gameTime, season, openPlot, speed, ...cards }: Props) {
   const panel = useRef<HTMLElement>(null);
   const column = useRef<HTMLDivElement>(null);
   const size = useSize(panel);
@@ -89,11 +99,18 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, ...
     return { id: t.id, number: t.number, kind: t.type, name: t.name, isHome: t.cityId === homeCity, vehicle, ...(t.trailer !== undefined && { trailer: t.trailer && trailerLike(t.trailer, vehicle) }) };
   }), [fleet, homeCity]);
   const trailers = useMemo(() => own?.filter((t) => t.cityId === homeCity).map((t) => ({ id: t.id, number: t.number, name: titleOf(t), vehicle: vehicleOfTrailer(t, fleet) })), [own, fleet, homeCity]);
+  const { yard, now, balance } = cards;
+  const open = yard?.plots.find((p) => p.plot === openPlot) ?? null;
+  const [preview, setPreview] = useState<PlotView | null>(null);
+  // The picture changes only with the steps of a building site, not with every second.
+  const views = JSON.stringify(yard?.plots.map((p) => (preview && p === open ? preview : viewOf(p, now))) ?? []);
+  const plots = useMemo((): PlotView[] => JSON.parse(views), [views]);
   return (
     <section ref={panel} className={isShown ? 'panel home' : 'panel home is-resting'} aria-label="Home" data-panel="home" tabIndex={-1}>
-      <YardView gameTime={gameTime} trucks={trucks} trailers={trailers} onSelectTrailer={(trailer) => go({ panel: 'trucks', trailer })} free={free} isPaused={!isShown} outside={outside} isChristmas={almanac?.isChristmas} onSelectTruck={(truck) => go({ panel: 'trucks', truck })} />
+      <YardView gameTime={gameTime} trucks={trucks} trailers={trailers} onSelectTrailer={(trailer) => go({ panel: 'trucks', trailer })} free={free} isPaused={!isShown} outside={outside} isChristmas={almanac?.isChristmas} yard={yard?.size} plots={plots} openPlot={open && open.plot - 1}
+        onSelectPlot={(i) => go({ panel: 'home', ...(open?.plot !== i + 1 && { plot: i + 1 }) })} onSelectTruck={(truck) => go({ panel: 'trucks', truck })} />
       <Activity mode={isShown ? 'visible' : 'hidden'}>
-        <div ref={column} className="cards"><Cards {...cards} /></div>
+        <div ref={column} className="cards">{yard && open ? <PlotPanel yard={yard} plot={open} balance={balance} speed={speed} now={now} onPreview={setPreview} /> : <Cards {...cards} />}</div>
       </Activity>
     </section>
   );
@@ -102,7 +119,7 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, ...
 const latest = 5;
 
 /** What the vehicles do and what they need, and what happened lately. Each line leads to its panel. */
-function Cards({ me, serverNews, unreadLetters, mail, absence, fleet, market, balance, now, homeCity, almanac, seasonNumber }: CardsProps) {
+function Cards({ me, serverNews, unreadLetters, mail, absence, fleet, market, balance, now, homeCity, almanac, seasonNumber, yard }: CardsProps) {
   const [hasCode, setHasCode] = useState(me.hasRecoveryCode);
   const onNewCode = () => setHasCode(true);
   const cityName = useCityName();
@@ -160,6 +177,7 @@ function Cards({ me, serverNews, unreadLetters, mail, absence, fleet, market, ba
           })}
         </ul>
       </section>
+      {yard && !step && <YardCard yard={yard} now={now} />}
       {!step && <GoalsCard trigger={balance} />}
       <section className="card">
         <h2>Lately</h2>

@@ -46,9 +46,23 @@ export class Builder {
   private pools: { corners: Vector3[]; colour: Vec }[] = [];
   private matrix = new Matrix4();
   private warp?: (p: Vector3) => void;
+  private unfinished: { top: number; bare: number } | null = null;
 
   /** `wear` goes from 0 for clean and new to 1 for dirty and rusty. A dry model has no snow on it. */
   constructor(private wear = 0, private isDry = false) {}
+
+  /** True inside `raw`, where nothing stands around yet. */
+  get isRaw(): boolean {
+    return this.unfinished !== null;
+  }
+
+  /** Builds parts as they look before they are finished: only up to some height, without light, and in the colour of concrete. `bare` says how much of it, from 0 to 1. */
+  raw(top: number, bare: number, build: () => void): this {
+    this.unfinished = { top, bare };
+    build();
+    this.unfinished = null;
+    return this;
+  }
 
   /** How many corners there are so far. */
   get corners(): number {
@@ -64,6 +78,17 @@ export class Builder {
         this.warp(p.fromBufferAttribute(position, i));
         position.setXYZ(i, p.x, p.y, p.z);
       }
+    }
+    if (this.unfinished) {
+      const { top, bare } = this.unfinished;
+      const ys = Array.from({ length: position.count }, (_, i) => position.getY(i));
+      if (Math.min(...ys) > top - 0.05) {
+        geometry.dispose();
+        return this;
+      }
+      ys.forEach((y, i) => position.setY(i, Math.min(y, top)));
+      colour = blend(colour, '#b5aa9a', bare);
+      look = { gloss: 0.12 };
     }
     const normal = geometry.getAttribute('normal');
     const start = this.corners;
@@ -128,11 +153,13 @@ export class Builder {
 
   /** The glow around a lamp and, with `ground`, its light on the floor. */
   lamp(at: Vec, size: number, colour: string): this {
+    if (this.unfinished) return this;
     this.halos.push({ at: new Vector3(...at).applyMatrix4(this.matrix), size, colour: linear(colour) });
     return this;
   }
 
   lightOnGround([x, z]: Point, [w, d]: Point, colour: string, power = 1, y = 0.03): this {
+    if (this.unfinished) return this;
     const corners = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([sx, sz]) => new Vector3(x + (sx! * w) / 2, y, z + (sz! * d) / 2).applyMatrix4(this.matrix));
     this.pools.push({ corners, colour: linear(colour).map((v) => v * power) as Vec });
     return this;

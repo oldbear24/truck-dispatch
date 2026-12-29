@@ -1,6 +1,6 @@
 import type { Group } from 'three';
 import { modelOf, type Vehicle, type VehicleId } from '../../garage/catalogue/vehicles';
-import { yard } from '../plan';
+import { yard, type YardPlan } from '../plan';
 import { sizeOf } from '../vehicle';
 import { Builder, type Vec } from './kit';
 import { matt } from './props';
@@ -24,10 +24,10 @@ function string(b: Builder, from: Vec, to: Vec, sag: number, start = 0, size = 0
 }
 
 /** Lights along the wall and the kennel, and a tree at the wall. */
-export function addChristmas(b: Builder): void {
-  const { half, gate } = yard;
-  const [x, z] = [half.x - 0.3, half.z - 0.3];
-  const runs = [[[-x, z], [-x, -z]], [[-x, -z], [x, -z]], [[x, -z], [x, z]], [[x, z], [gate.to, z]], [[gate.from, z], [-x, z]]] as const;
+export function addChristmas(b: Builder, plan: YardPlan): void {
+  const { gate } = yard;
+  const [left, right, back, z] = [plan.left + 0.3, yard.right - 0.3, plan.back + 0.3, yard.front - 0.3];
+  const runs = [[[left, z], [left, back]], [[left, back], [right, back]], [[right, back], [right, z]], [[right, z], [gate.to, z]], [[gate.from, z], [left, z]]] as const;
   runs.forEach(([[x1, z1], [x2, z2]], run) => {
     // As far apart as the posts of the wall
     const spans = Math.round(Math.hypot(x2 - x1, z2 - z1) / 4.6);
@@ -37,7 +37,7 @@ export function addChristmas(b: Builder): void {
     }
   });
   string(b, [gate.from, 3.3, z], [gate.to, 3.3, z], -1.7, 3); // an arch over the gate, high enough for trucks
-  addTree(b, [yard.tree.x, 0, yard.tree.z]);
+  addTree(b, [plan.tree.x, 0, plan.tree.z]);
 }
 
 function addTree(b: Builder, [x, y, z]: Vec): void {

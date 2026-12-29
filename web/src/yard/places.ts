@@ -1,4 +1,4 @@
-import { type Bed, type Kind, kinds, parking } from './plan';
+import { type Bed, type Kind, kinds, plans, type YardPlan } from './plan';
 import { nameOf, type Parked, words } from './vehicle';
 
 /** Ids of vehicles and trailers with the number of the place where they are parked. */
@@ -8,7 +8,7 @@ export type Places = ReadonlyMap<number, number>;
  * Finds a place for every vehicle at home. A parked one stays where it is. The others go to their own place, or to any
  * free one of their kind if a guest stands there. Vehicles for which there is no room are left out, see `waiting`.
  */
-export function park(before: Places, vehicles: readonly Parked[]): Places {
+export function park(before: Places, vehicles: readonly Parked[], { parking }: YardPlan = plans.small): Places {
   const places = new Map<number, number>();
   const taken = new Set<number>();
   const put = (id: number, place: number) => {

@@ -1,11 +1,14 @@
 import type { Mesh } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { parked, solid } from '../models/materials';
-import { parking } from '../plan';
+import { plans } from '../plan';
 import { apart, modelsOf, withTrailers, type YardVehicle } from '../vehicle';
-import { secondsIn, secondsOut } from './drive';
+import { comingHome, leavingHome } from './drive';
 import { movesBetween, Vehicles } from './vehicles';
 
+const { parking } = plans.small;
+const secondsIn = { truck: comingHome(plans.small, 0).seconds, van: comingHome(plans.small, 5).seconds };
+const secondsOut = { truck: leavingHome(plans.small, 0).seconds, van: leavingHome(plans.small, 4).seconds };
 const at = (...places: [id: number, place: number][]) => new Map(places);
 const fleet: YardVehicle[] = [...(['bozena', 'regional', 'longhaul'] as const).map((model, i) => ({ id: i + 1, number: i + 1, isHome: true, vehicle: { model } })), { id: 9, number: 9, isHome: true, kind: 'van' }];
 const models = modelsOf(fleet);

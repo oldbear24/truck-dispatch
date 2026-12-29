@@ -6,7 +6,10 @@ import { buildVehicle } from '../../garage/models/build';
 import { swap } from '../../garage/catalogue/rules';
 import { trailerLike, trailerTypes } from '../../garage/catalogue/trailers';
 import { modelOf, type Vehicle, type VehicleId } from '../../garage/catalogue/vehicles';
-import { rows } from '../plan';
+import { type Kind, plans, plotSize, type YardPlan, yardSizes } from '../plan';
+import { type BuildingLevel, buildingKinds, craneHeight, heights, type PlotView, scaffoldOf, type SiteStep } from '../plots';
+import { createPlots } from './plots';
+import { createArm, createDigger, createWorker } from './site';
 import { sizeOf, trailerOf } from '../vehicle';
 import { createFairyLights } from './christmas';
 import { createDog } from './dog';
@@ -19,7 +22,7 @@ const triangles = (model: Group) => body(model).geometry.getIndex()!.count / 3;
 const all = ['bozena', 'regional', 'longhaul', 'heavy', 'flea', 'van'] as const satisfies VehicleId[];
 const createVehicle = (vehicle: Vehicle, trailer = trailerOf(vehicle)) => partsOf({ vehicle, trailer }).map(createPart);
 const vehicles = new Map(all.map((model) => [model, createVehicle({ model })]));
-const models = { town: createTown(natureOf()), yard: createYard(natureOf()), ...Object.fromEntries([...vehicles].flatMap(([model, parts]) => parts.map((part, i) => [`${model} ${i}`, part]))) };
+const models = { town: createTown(plans.small, natureOf()), yard: createYard(plans.small, natureOf()), ...Object.fromEntries([...vehicles].flatMap(([model, parts]) => parts.map((part, i) => [`${model} ${i}`, part]))) };
 const boxOf = (...parts: Mesh[]) => parts.reduce((box, part) => box.union(new Box3().setFromObject(part, true)), new Box3());
 
 it('makes only numbers that can be drawn', () => {
@@ -36,14 +39,74 @@ it('stays light with a full yard', () => {
 it('stays light when trailers stand there, too', () => {
   const most = (looks: Vehicle[][]) => Math.max(...looks.map((parts) => parts.reduce((sum, vehicle, i) => sum + triangles(createPart({ vehicle, isPulled: i > 0 })), 0)));
   const trailers = trailerTypes.flatMap((type) => [undefined, ...(modelOf(type).cargo ?? [])].map((cargo) => trailerLike(type, { model: 'heavy' }, cargo)));
-  const full = rows.truck.count * most(trailers.map((trailer) => [{ model: 'heavy' }, trailer])) + rows.van.count * most([[{ model: 'flea' }]]) + rows.trailer.count * most(trailers.map((trailer) => [trailer]));
+  const count = (kind: Kind) => plans.small.parking.filter((p) => p.kind === kind).length;
+  const full = count('truck') * most(trailers.map((trailer) => [{ model: 'heavy' }, trailer])) + count('van') * most([[{ model: 'flea' }]]) + count('trailer') * most(trailers.map((trailer) => [trailer]));
   expect(triangles(models.town) + triangles(models.yard) + full).toBeLessThan(52_000);
 });
 
 it.each(['spring', 'summer', 'autumn', 'winter'] satisfies Season[])('stays light in %s, also with Christmas lights', (season) => {
-  const [town, yard] = [createTown(natureOf(season)), createYard(natureOf(season), true)];
+  const [town, yard] = [createTown(plans.small, natureOf(season)), createYard(plans.small, natureOf(season), true)];
   expect(triangles(town) + triangles(yard)).toBeLessThan(30_000);
   for (const model of [town, yard]) expect(body(model).geometry.getAttribute('position').array.every(Number.isFinite)).toBe(true);
+});
+
+const nature = natureOf('summer');
+const levels = [1, 2, 3] as const satisfies BuildingLevel[];
+const steps = [1, 2, 3] as const satisfies SiteStep[];
+/** One plot around the origin. */
+const alonePlan: YardPlan = { ...plans.small, plots: [{ x: 0, z: 0, turn: 0 }] };
+const plotModel = (plot: PlotView) => createPlots(alonePlan, [plot], nature);
+
+describe('on a plot', () => {
+  it.each(buildingKinds)('a %s grows with every level, stays on its plot, and is as high as the camera thinks', (kind) => {
+    const tops = levels.map((level) => {
+      const { min, max } = boxOf(body(plotModel({ kind, level, site: null })));
+      expect(Math.max(-min.x, max.x)).toBeLessThan(plotSize.width / 2 + 0.3);
+      expect(Math.max(-min.z, max.z)).toBeLessThan(plotSize.depth / 2 + 0.3);
+      expect(Math.abs(max.y - heights[kind][level - 1]!), `${kind} ${level} ${max.y}`).toBeLessThan(0.6);
+      return max.y;
+    });
+    expect(tops).toEqual(tops.toSorted((a, b) => a - b));
+  });
+
+  it('every step of every building site looks different, and has a crane that reaches over the building', () => {
+    for (const kind of buildingKinds) {
+      for (const level of levels) {
+        const old = (level - 1) as 0 | 1 | 2;
+        const models = steps.map((step) => plotModel({ kind, level: old, site: { level, step } }));
+        expect(new Set(models.map(triangles)).size).toBe(3);
+        for (const model of models) {
+          expect(triangles(model)).toBeLessThan(9000);
+          const { min, max } = boxOf(body(model));
+          expect(max.y).toBeLessThan(craneHeight(kind, level) + 0.1);
+          expect(min.x).toBeGreaterThan(-plotSize.width / 2 - 0.3);
+          expect(max.x).toBeLessThan(plotSize.step - plotSize.width / 2); // the crane stands between two plots
+          expect(Math.max(-min.z, max.z)).toBeLessThan(plotSize.depth / 2 + 0.3);
+          expect(body(model).geometry.getAttribute('position').array.every(Number.isFinite)).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('a building that is not finished has no light in its windows', () => {
+    const lit = (plot: PlotView) => {
+      const glow = body(plotModel(plot)).geometry.getAttribute('glow');
+      return Array.from({ length: glow.count }, (_, i) => glow.getW(i)).filter((v) => v > 0).length;
+    };
+    expect(lit({ kind: 'office', level: 0, site: { level: 3, step: 3 } })).toBeLessThan(lit({ kind: 'office', level: 3, site: null }) / 4);
+    expect(scaffoldOf({ kind: 'office', level: 0, site: { level: 3, step: 1 } })).toBeNull();
+  });
+
+  it('only small models move', () => {
+    expect(triangles(createArm()) + triangles(createDigger()) + 3 * triangles(createWorker('#ffffff'))).toBeLessThan(1500);
+  });
+});
+
+it.each(yardSizes)('the scenery stays light around a full %s yard', (size) => {
+  const plan = plans[size];
+  const most = plan.plots.map((_, i): PlotView => ({ kind: buildingKinds[Math.min(i, 4)]!, level: 3, site: null }));
+  const all = triangles(createTown(plan, nature)) + triangles(createYard(plan, nature, true)) + triangles(createPlots(plan, most, nature));
+  expect(all).toBeLessThan({ small: 36_000, medium: 48_000, large: 74_000 }[size]);
 });
 
 describe('a vehicle', () => {

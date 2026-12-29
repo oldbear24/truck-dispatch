@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type Heard, type MessageCount, type Trailer, type Trouble, type Truck, type World, connect } from '../api';
+import { type Heard, type MessageCount, type Trailer, type Trouble, type Truck, type World, type Yard, connect } from '../api';
 import { type Arrival, type Running, findArrivals } from '../arrivals';
 import { useClock } from './useClock';
 
@@ -13,7 +13,8 @@ interface Options {
 
 const none: never[] = [];
 /** They are in every message, but the map only draws them again after a change. */
-const isSame = (a: Trouble[] | Trailer[] | Heard[] | null, b: Trouble[] | Trailer[] | Heard[] | null) => JSON.stringify(a) === JSON.stringify(b);
+type Listed = Trouble[] | Trailer[] | Heard[] | Yard[] | null;
+const isSame = (a: Listed, b: Listed) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Everything that the server tells by itself: the trucks, the bank balance and the time. */
 export function useLive(options: Options) {
@@ -34,6 +35,8 @@ export function useLive(options: Options) {
   const [closures, setClosures] = useState<number | null>(null);
   /** Of the own company. Null with a server that has no trailers. */
   const [trailers, setTrailers] = useState<Trailer[] | null>(null);
+  /** The same, with a server that has no yards. */
+  const [yards, setYards] = useState<Yard[] | null>(null);
   const [messageCount, setMessageCount] = useState<MessageCount | null>(null);
   const [isOnline, setIsOnline] = useState(true);
   const running = useRef<Running>(new Map());
@@ -46,6 +49,7 @@ export function useLive(options: Options) {
     setRadio((old) => (isSame(old, m.radio ?? none) ? old : m.radio ?? none));
     setClosures(m.closures ?? null);
     setTrailers((old) => (isSame(old, m.trailers ?? null) ? old : m.trailers ?? null));
+    setYards((old) => (isSame(old, m.yards ?? null) ? old : m.yards ?? null));
     setMessageCount(m.messages ?? null);
     setTrucks((old) => {
       // A vehicle that was sold while the page was offline is missing in the first message.
@@ -64,5 +68,5 @@ export function useLive(options: Options) {
   const drop = useCallback((id: number) => setTrucks((old) => old.filter((t) => t.id !== id)), []);
   /** The same for a trailer. */
   const dropTrailer = useCallback((id: number) => setTrailers((old) => old?.filter((t) => t.id !== id) ?? null), []);
-  return { trucks, fleet, drop, trailers, dropTrailer, balance, unreadLetters, troubles, radio, closures, messageCount, isOnline, now, tick };
+  return { trucks, fleet, drop, trailers, dropTrailer, yards, balance, unreadLetters, troubles, radio, closures, messageCount, isOnline, now, tick };
 }

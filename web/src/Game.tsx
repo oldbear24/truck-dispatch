@@ -83,7 +83,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     const isFirstEver = isPaid && isFirstDelivery(await getTrips().catch(() => []), trip.id);
     say(arrivedText({ trip, truck, report, isFirst, isFirstEver }, names));
   };
-  const { trucks, fleet: vehicles, drop: dropVehicle, trailers, dropTrailer, balance, unreadLetters, troubles, radio, closures, messageCount, isOnline, now, tick } = useLive({ world, companyId: me.company.id, onArrival, onSignedOut: () => onLeave('ended') });
+  const { trucks, fleet: vehicles, drop: dropVehicle, trailers, dropTrailer, yards, balance, unreadLetters, troubles, radio, closures, messageCount, isOnline, now, tick } = useLive({ world, companyId: me.company.id, onArrival, onSignedOut: () => onLeave('ended') });
   const mail = useMail({ count: messageCount, fleet: vehicles, now: tick, onNew: (m) => { if (!currentAddress().isMessages) say(newMessageText(m)); } });
   /** The own vehicles, which also know why they take another road. */
   const fleet = useMemo(() => vehicles.map((t): Truck => {
@@ -187,7 +187,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
               isPhone={isPhone} speed={world.speed} now={now} tick={tick} />,
           )}
           {hasHome && guarded('home',
-            <Home isShown={panel === 'home'} homeCity={me.company.homeCity} me={me} serverNews={serverNews} unreadLetters={unreadLetters} mail={mail.list} absence={absence} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} season={calendarAt(world, time).season} seasonNumber={seasonNumberAt(world, time)} almanac={almanac} />,
+            <Home isShown={panel === 'home'} yard={yards?.find((y) => y.isHome) ?? null} openPlot={panel === 'home' ? address.plot ?? null : null} speed={world.speed} homeCity={me.company.homeCity} me={me} serverNews={serverNews} unreadLetters={unreadLetters} mail={mail.list} absence={absence} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} season={calendarAt(world, time).season} seasonNumber={seasonNumberAt(world, time)} almanac={almanac} />,
           )}
           {all.map((id) => id in content && guarded(id, <Resting isShown={id === panel}>{content[id]}</Resting>))}
           <div className="strip">

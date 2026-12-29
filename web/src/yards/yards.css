@@ -1,0 +1,55 @@
+/* The plots of the yard: the list on the start page, and the panel for one of them. */
+.plot-link { display: grid; grid-template-columns: 2.75rem 1fr auto; gap: 0 0.75rem; align-items: center; padding: 0.375rem 0.75rem 0.4375rem 0.5rem; }
+.plot-link > .icon { grid-row: 1 / 3; justify-self: center; width: 1.5rem; height: 1.5rem; }
+.plot-link.is-free > .icon { color: var(--amber); }
+.plot-link .state { grid-column: 2 / 4; color: var(--haze); }
+.plot-link .progress { grid-column: 2 / 4; margin-top: 0.375rem; }
+
+.cards > .plot-panel { flex: 0 1 auto; padding: 0; background: var(--asphalt); }
+.plot-panel header { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 0.75rem 1rem 0.5rem; }
+.plot-panel header p { color: var(--haze); }
+.cards > .plot-panel h2 { grid-row: 2; padding: 0; font-size: 1.375rem; }
+.plot-panel header .quiet { grid-area: 1 / 2 / 3 / 3; padding: 0.5rem; margin-right: -0.5rem; }
+.plot-panel header .icon { width: 1.5rem; height: 1.5rem; }
+.plot-body { flex: 0 1 auto; min-height: 0; padding: 0.25rem 1rem 1rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.plot-panel footer { display: grid; gap: 0.5rem; padding: 0.75rem 1rem 1rem; border-top: 1px solid var(--line); }
+.plot-panel footer .notice { margin: 0; }
+.notice.is-calm { color: var(--headlight); background: var(--raised); border-color: var(--line); }
+.plot-deal { display: flex; justify-content: space-between; color: var(--haze); }
+.plot-deal b { color: var(--headlight); font-variant-numeric: tabular-nums; }
+
+.plot-kinds { display: grid; gap: 0.375rem; margin: 0; padding: 0; border: 0; }
+.plot-kinds label { position: relative; display: grid; grid-template-columns: 1.75rem 1fr auto; gap: 0 0.625rem; align-items: center; padding: 0.5rem 0.75rem 0.5625rem 0.625rem; border: 1px solid var(--line); border-radius: 0.625rem; cursor: pointer; }
+.plot-kinds label:hover { background: var(--raised); }
+.plot-kinds label:has(:checked) { background: var(--raised); border-color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber); }
+.plot-kinds label:has(:focus-visible) { outline: 3px solid var(--amber); outline-offset: 2px; }
+.plot-kinds input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.plot-kinds .icon { grid-row: 1 / 3; width: 1.5rem; height: 1.5rem; }
+.plot-kinds .purpose { grid-column: 2 / 4; font-size: 0.875rem; line-height: 1.35; color: var(--haze); }
+.plot-kinds .is-off .when { color: var(--worn); }
+
+.plot-levels { margin-top: 0.75rem; }
+.plot-kinds > .plot-levels { margin: 0.125rem 0 0.5rem; padding-inline: 0.125rem; }
+.plot-levels > .hint { margin-top: 0.5rem; }
+.plot-body > .plain { margin-top: 0.75rem; }
+.plot-look { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 1px; overflow: hidden; background: var(--line); border: 1px solid var(--line); border-radius: 0.5rem; }
+.plot-look button { padding: 0.375rem 0.25rem; font-weight: 600; background: var(--asphalt); border: 0; }
+.plot-look button:hover { background: var(--raised); }
+.plot-look button[aria-pressed='true'] { color: var(--ink); background: var(--headlight); }
+.plot-look button:focus-visible { outline-offset: -3px; }
+.plot-look small { font-weight: 400; }
+.plot-facts { display: grid; gap: 0.25rem; margin-top: 0.625rem; padding-left: 1.125rem; list-style: disc; }
+.plot-facts li::marker { color: var(--amber); }
+.plot-facts .is-cost { color: var(--haze); }
+.plot-facts .is-cost::marker { color: var(--worn); }
+.plot-ready { display: grid; grid-template-columns: 1fr auto; gap: 0 0.75rem; align-items: baseline; margin-top: 0.75rem; padding: 0.625rem 0.75rem 0.75rem; background: var(--raised); border-radius: 0.625rem; }
+.plot-ready b { grid-area: 2 / 1; font: 700 1.375rem/1.3 var(--plate); }
+.plot-ready .when { grid-area: 2 / 2; color: var(--haze); }
+.plot-ready .progress { grid-column: 1 / 3; height: 5px; margin-top: 0.5rem; }
+
+@media (max-width: 45rem) {
+  /* The picture keeps enough room to see what is chosen. */
+  .cards:has(> .plot-panel) { max-height: 56%; }
+  .cards > .plot-panel { min-height: 0; }
+  .plot-panel header { padding-top: 0.5rem; }
+}

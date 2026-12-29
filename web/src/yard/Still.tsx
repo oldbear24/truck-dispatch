@@ -4,13 +4,15 @@ import { sheet } from './frontView';
 import { css, type Light, type Rgb } from './light';
 import { natureOf, type Season, type Weather } from './outside';
 import type { Places } from './places';
-import { type Bed, type Kind, type Measures, parking, sizes } from './plan';
+import { type Bed, type Kind, type Measures, plans, sizes } from './plan';
 import { type Model, type Models, sizeOf } from './vehicle';
 
 // The yard as a flat drawing, for devices without 3D. One unit is a metre, and y = 0 is the foot of the wall.
 
 interface Props { free: Free; size: Size; light: Light; places: Places; models: Models; bed: Bed; season?: Season | undefined; isChristmas?: boolean; weather?: Weather; /** Nothing better will come, so the vehicles are drawn at once. */ isFinal?: boolean }
 
+/** The drawing shows only the places that every yard has. */
+const { parking } = plans.small;
 /** Width of the yard that has to be visible. */
 const wide = 36;
 /** How far the lines between the places reach towards the viewer, and where the vehicles stand on them. */

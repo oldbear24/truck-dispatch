@@ -1,4 +1,5 @@
 import type { Size } from './framing';
+import type { YardSize } from './plan';
 
 /** How much a device can do: everything, a simpler picture without moving trucks, or only the still background. */
 export type Level = 'full' | 'light' | 'still';
@@ -33,19 +34,20 @@ export function recall(text: string | null, now: number): Level | null {
   }
 }
 
-const key = 'truck-dispatch-yard-3d';
+/** A larger yard is more work, so each size is measured on its own. The first one has the name from before there were others. */
+const keyFor = (size: YardSize) => (size === 'small' ? 'truck-dispatch-yard-3d' : `truck-dispatch-yard-3d-${size}`);
 
 // Storage can be switched off in the browser. The device is then measured on every visit.
-export function recallLevel(): Level | null {
+export function recallLevel(size: YardSize = 'small'): Level | null {
   try {
-    return recall(localStorage.getItem(key), Date.now());
+    return recall(localStorage.getItem(keyFor(size)), Date.now());
   } catch {
     return null;
   }
 }
 
-export function rememberLevel(level: Level): void {
+export function rememberLevel(level: Level, size: YardSize = 'small'): void {
   try {
-    localStorage.setItem(key, JSON.stringify({ level, at: Date.now() }));
+    localStorage.setItem(keyFor(size), JSON.stringify({ level, at: Date.now() }));
   } catch { /* nothing is remembered */ }
 }

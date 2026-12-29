@@ -1,3 +1,5 @@
+import type { YardSize } from './yard/plan';
+import type { BuildingKind, BuildingLevel } from './yard/plots';
 import type { PartId, Slot } from './garage/catalogue/parts';
 import type { TrailerType } from './garage/catalogue/trailers';
 import type { Paint, VehicleId } from './garage/catalogue/vehicles';
@@ -683,6 +685,8 @@ interface LiveMessage {
   closures?: number;
   /** Everything that the company has heard. */
   radio?: Heard[];
+  /** All of the own company. An older server knows none. */
+  yards?: Yard[];
 }
 
 /** Something of which drivers have warned on the radio. Nobody knows whether it is still there. */
@@ -951,3 +955,41 @@ export const dismissDispatcher = (key: string) => request<unknown>('/api/dispatc
 export const setRules = (rules: Rules) => request<unknown>('/api/dispatcher/rules', rules, 'PUT');
 /** Whether the dispatcher books the next loads of a truck. */
 export const setPlanned = (vehicleId: number, isPlanned: boolean) => request<unknown>(`/api/vehicles/${vehicleId}/planned`, { isPlanned }, 'PUT');
+
+// The own yards, see yards/.
+
+export interface Plot {
+  /** Counted from 1. */
+  plot: number;
+  /** Null for a free one. A building that is new has level 0 until it is finished. */
+  kind: BuildingKind | null;
+  level: 0 | BuildingLevel;
+  /** What is built there now. */
+  site: { level: BuildingLevel; startedAt: number; endsAt: number } | null;
+}
+export interface Yard {
+  id: number;
+  city: string;
+  size: YardSize;
+  isHome: boolean;
+  /** It gets larger until then. */
+  growsUntil: number | null;
+  /** The money did not reach for its costs, so the buildings do nothing for now. */
+  isAsleep: boolean;
+  plots: Plot[];
+}
+
+/** What one level of a building costs and does. The numbers in `does` depend on the kind, see yards/words.ts. */
+export interface LevelTerms { price: number; hours: number; /** Every so many game days, see `billDays`. */ costs: number; does: Record<string, number> }
+export interface YardCatalogue {
+  sizes: Record<YardSize, { plots: number; truckPlaces: number; /** At the same time. */ sites: number; /** The highest level, and how many of them fit. */ allows: Record<BuildingKind, { level: BuildingLevel; count: number }> }>;
+  buildings: Record<BuildingKind, LevelTerms[]>;
+  billDays: number;
+  /** Stopping a site gives back everything for some real minutes, and only a part later. */
+  stop: { freeMinutes: number; percentLater: number };
+}
+
+export const getYardCatalogue = () => request<YardCatalogue>('/api/yard/catalogue');
+/** A new building, or the next level of the one that is there. */
+export const build = (yard: number, plot: number, kind: BuildingKind, key: string) => request<unknown>(`/api/yards/${yard}/build`, { plot, kind, key });
+export const stopBuilding = (yard: number, plot: number, key: string) => request<{ amount: number }>(`/api/yards/${yard}/stop`, { plot, key });
