@@ -87,6 +87,7 @@ for itself, and nobody who ignores it has lost anything. The exact rules are in 
 
 **2.7 Side roads and bridges in "Ride along" (M2)**, the owner wants it together with the yard (29 December 2026): "side roads look like grey ground", they join in a strange way, and bridges
 sometimes overlap the road
+- [ ] One sees all roads of the map around the truck, and not only its own. Roads close beside it move a little to the side instead of vanishing
 - [ ] A slip road joins with a lane of its own that gets narrower, with lines and a painted wedge, and leaves in the same way
 - [ ] Side roads look like roads: darker asphalt, white lines, edges with grass and posts, signs and some traffic. They follow the hills, and cross on a real bridge or below one
 - [ ] Bridges never overlap the road (the owner saw it on 29 December 2026): a bridge above has enough room below it and beside it, also where two cross close to each other or at a small angle
