@@ -551,8 +551,10 @@ opens in Magdeburg and many good loads start there. So there is always something
   another road, and radio warnings tell the others. They belong to the incidents in 4.1.
 
   **Today** there are 11 kinds, always at a rest area, because the roads know which ones they pass. They come by chance,
-  on busy roads more often, and the admin can start and end them. There are 1 or 2 at a time, and about 1 of 10 trips meets
-  one. The way around closes everything within 700 m of the trouble. In a test with 200 real cases there always was one,
+  on busy roads more often, and the admin can start and end them. There are 2.3 at a time on
+  average, so a truck meets one every 90 hours of driving, or on about 1 of 15 trips. On the real roads, one of them is in the
+  way of 4.1% of all trips with 39 cities and of 2.9% with 51. So a larger map needs more of them, or players meet less than
+  before. The way around closes everything within 700 m of the trouble. In a test with 200 real cases there always was one,
   usually 7 minutes longer.
 - **Road maintenance** is planned and known before, so players can prepare:
   - **Condition of roads:** motorways wear out slowly, faster with many trucks, frost and heat. A bad road wears tyres
