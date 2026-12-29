@@ -46,10 +46,10 @@ export function useMail({ count, fleet, now, onNew }: Options) {
     setAnswers((old) => new Map(old).set(id, option));
     reload();
   }, [reload]);
-  /** Only what happened on the trip that a vehicle is on now. */
+  /** Only what happened on the trip that a vehicle is on now. A warning or a closed stop is somewhere else, although its cause can have the same name. */
   const near = useCallback((truckId: number, cause: string) => {
     const since = fleet.find((t) => t.id === truckId)?.trip?.departedAt ?? Infinity;
-    return data?.find((m) => m.truckId === truckId && m.cause === cause && m.at >= since)?.near || undefined;
+    return data?.find((m) => m.truckId === truckId && m.cause === cause && m.at >= since && m.kind !== 'radio' && m.kind !== 'closed')?.near || undefined;
   }, [data, fleet]);
 
   return {

@@ -16,6 +16,8 @@ const tyre: DriverMessage = {
   near: 'Bautzen', isOpen: true, until: now + 24 * minute, options: [quick, cheap], answer: null, isRead: false,
 };
 const jam: DriverMessage = { ...tyre, id: 8, kind: 'trouble', cause: 'jam', until: now + 3 * minute, options: [wait, { ...wait, id: 'around' }] };
+const radio: DriverMessage = { ...tyre, id: 10, kind: 'radio', cause: 'weight_check', near: 'Niemodlin', hasWay: true, options: [wait, { ...wait, id: 'around' }] };
+const closed: DriverMessage = { ...tyre, id: 11, kind: 'closed', cause: 'power_cut', isOpen: false, options: [] };
 const old: DriverMessage = { ...tyre, id: 9, isOpen: false, options: [], answer: 'cheap', isRead: true };
 
 describe('a message of a driver', () => {
@@ -44,6 +46,13 @@ describe('a message of a driver', () => {
     expect(decidedText({ kind: 'trouble', answer: null, hasWay: false })).toBe('There is no other road, so the truck waits there');
   });
 
+  it('is honest about a warning from the radio', () => {
+    expect([radio, closed].map(headline)).toEqual(['Weight check ahead of Božena', 'Power cut at a stop of Božena']);
+    expect(timeText(radio, now)).toMatch(/After that, the truck drives on\.$/);
+    expect(timeText({ ...radio, options: [wait] }, now)).toBe('There is no other road, so the truck drives on.');
+    expect([decidedText({ kind: 'radio', answer: 'wait' }), decidedText({ kind: 'radio', answer: null, hasWay: true }), decidedText(closed)]).toEqual(['Decided: drive on', 'Nobody answered, so the truck drives on', 'Power cut. There is nothing to decide.']);
+  });
+
   it('is counted for the button', () => {
     expect([countText(0, 0), countText(1, 0), countText(2, 3)]).toEqual(['Messages of your drivers', 'Messages of your drivers, 1 needs an answer', 'Messages of your drivers, 2 need an answer, 3 new']);
   });
@@ -58,6 +67,14 @@ describe('the messages on the page', () => {
     expect(drawer(mail([tyre])).match(/class="mail-option"/g)).toHaveLength(2);
     expect(drawer(mail([{ ...tyre, isOpen: false, answer: 'quick' }], { answers: new Map([[7, quick]]) }))).toContain('Decided: quick service truck, €280');
     expect(drawer(mail([old]))).not.toContain('mail-option');
+  });
+
+  it('say that the police may be gone, and ask nothing about a closed stop', () => {
+    const html = drawer(mail([radio, closed]));
+    expect(html).toContain('The police may be gone before your truck gets there.');
+    expect(html).toContain('Drive on');
+    expect(html.match(/class="mail-option"/g)).toHaveLength(2);
+    expect(drawer(mail([tyre]))).not.toContain('police');
   });
 
   it('are friendly also when there is none', () => {

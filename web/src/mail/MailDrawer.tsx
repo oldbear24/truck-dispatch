@@ -10,7 +10,7 @@ import { Trouble } from '../panels/Trouble';
 import { Face } from '../people/Face';
 import './mail.css';
 import type { Mail } from './useMail';
-import { decidedText, fineText, headline, inOrder, isWaiting, nameOfAnswer, optionText, timeText } from './words';
+import { decidedText, fineText, headline, inOrder, isWaiting, nameOfAnswer, optionText, radioText, timeText } from './words';
 
 interface Props {
   mail: Mail;
@@ -84,6 +84,7 @@ function Item({ message: m, isNew, chosen, isMine, now, onAnswered, onRefused }:
       {isOpen && (
         <>
           {fineText(m) && <p>{fineText(m)}</p>}
+          {radioText(m) && <p>{radioText(m)}</p>}
           <p className="mail-time">{timeText(m, now)}</p>
           <div className="mail-options" role="group" aria-label="Your answer">
             {m.options.map((o) => <OptionButton key={o.id} option={o} name={nameOfAnswer(m.kind, o.id)} isBusy={isBusy} onClick={() => answer(o)} />)}
@@ -91,7 +92,7 @@ function Item({ message: m, isNew, chosen, isMine, now, onAnswered, onRefused }:
         </>
       )}
       {failure && <p className="notice" role="alert"><b>{failure.title}</b> {failure.text}</p>}
-      {!isOpen && <p ref={result} className="mail-decided" tabIndex={-1} role={chosen && 'status'}><Icon name={m.answer ? 'done' : 'hold'} />{decidedText(m, chosen)}</p>}
+      {!isOpen && <p ref={result} className="mail-decided" tabIndex={-1} role={chosen && 'status'}><Icon name={m.answer ? 'done' : m.kind === 'closed' ? 'closed' : 'hold'} />{decidedText(m, chosen)}</p>}
       {isMine && <Link to={{ panel: 'map', truck: m.truckId }} className="quiet">Show {m.truckName} on the map</Link>}
     </article>
   );
