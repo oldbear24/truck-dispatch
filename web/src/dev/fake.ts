@@ -80,9 +80,10 @@ function fuelFor(plan: Plan, type: VehicleType, seed: string, choice: FuelChoice
   const amount = choice?.amount ?? 'full';
   const litres = picked?.[amount].litres ?? 0;
   const spot = onRoad.find((s) => s.stop.id === at);
+  const missing = Math.max(0, burns - start - litres);
   const price = Math.round(picked && burns > 0 ? (148 * start + picked.price * litres) / (start + litres) : 148);
   const stop: TripFuel['stop'] = picked && litres > 0 ? { at, city: picked.city, stop: picked.stop, price: picked.price, litres, amount } : null;
-  return { start, burns, end: Math.max(0, start + litres - burns), tank, price, stop, chosen: choice != null, options, canSkip, suggested, leg: spot?.leg ?? 0, driven: spot?.driven ?? null };
+  return { start, burns, end: Math.max(0, start + litres - burns), tank, price, stop, extra: missing > 0 ? { litres: missing, price: Math.round(usual * 1.15) } : null, chosen: choice != null, options, canSkip, suggested, leg: spot?.leg ?? 0, driven: spot?.driven ?? null };
 }
 
 /** Puts the stage into a plan, and everything after it comes later. */
@@ -118,10 +119,12 @@ function truckWithFuel(t: Truck): Truck {
   return { ...t, fuel: { litres: Math.round(tank * (0.15 + 0.75 * chance(`tank ${seed}`))), tank, price: 146 }, trip, next: next(t.next), afterNext: next(t.afterNext) };
 }
 
+/** Two hours of the game. */
+const untilOf = (heardAt: number) => heardAt + (120 * minute) / world!.speed;
 const radio = (): Heard[] => {
   const at = stops[Math.floor(chance('radio') * stops.length)];
   const other = stops[Math.floor(chance('radio 2') * stops.length)];
-  return at && other ? [{ id: 5, kind: 'weight_check', lon: at.lon, lat: at.lat, near: at.near, heardAt: started - 25 * minute, byOwn: true }, { id: 6, kind: 'weight_check', lon: other.lon, lat: other.lat, near: other.near, heardAt: started - 4 * minute, byOwn: false }] : [];
+  return at && other ? [{ id: 5, kind: 'weight_check', lon: at.lon, lat: at.lat, near: at.near, heardAt: started - 25 * minute, until: untilOf(started - 25 * minute), byOwn: true }, { id: 6, kind: 'weight_check', lon: other.lon, lat: other.lat, near: other.near, heardAt: started - 4 * minute, until: untilOf(started - 4 * minute), byOwn: false }] : [];
 };
 const started = clockNow();
 
@@ -191,6 +194,14 @@ async function answer(path: string, init: RequestInit | undefined): Promise<Resp
     const { fuel, ...rest } = body;
     choices.set(`next ${rest.freightId}`, fuel ?? null);
     return pass(rest);
+  }
+  const asked = /^\/api\/trucks\/(\d+)\/fuel\?freightId=(\d+)$/.exec(path);
+  if (asked) {
+    const t = known.get(Number(asked[1]));
+    const load = [t?.next, t?.afterNext].find((l) => l?.freightId === Number(asked[2]));
+    if (!t || !load || t.companyId !== companyId) return json({ error: 'this truck has no such next load' }, 404);
+    await roadsOf(load.legs);
+    return json({ fuel: filled(load, t.type, `${t.id} ${load.freightId}`, choices.get(`next ${load.freightId}`), load.dueAt, true).fuel });
   }
   if (/^\/api\/trucks\/\d+\/fuel$/.test(path)) {
     choices.set(`next ${body.freightId}`, body.fuel);
