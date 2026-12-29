@@ -133,15 +133,18 @@ bank and never loses everything.
   the industrial area. The map shows them when the player zooms in. A truck whose next load waits at another place in
   the same city makes a short drive there first. Markets, characters and the notebook stay per city.
 - **Loading times:** the player books a time at the ramp. Late trucks wait, and slow customers pay for waiting time.
-- **Weight checks** (the owner's idea, 28 December 2026), together with trailers and new cargo, because every load fits its
-  truck until then:
-  - Some loads are a bit too heavy and pay more *(tune)*. The plan shows the weight, the risk and the fine before the truck
-    leaves, so it is always a decision and never a trap.
-  - The police stands at a real rest area or weigh station for some game hours. Every truck that comes by loses a few
-    minutes. Nobody sees a check before, only drivers who have met it warn the others (radio warnings, 4.7).
-  - A truck that is too heavy pays a fine, and may go on only when a second vehicle has taken the extra weight.
+- **Weight checks** (the owner's idea, 28 December 2026). How it works today:
+  - A truck may carry 25 t. About 1 of 12 loads has 26 to 30 t, only of cargo that is really heavy. It pays for its weight
+    and 3% more *(tune)*. The plan shows the weight, the risk and the fine before the truck leaves, so it is always a decision
+    and never a trap. These loads come on top of the others.
+  - The police stands at a real rest area for 3 to 8 game hours. Every truck that comes by loses 10 game minutes. Nobody sees
+    a check before, also not in the plan. Later, drivers who have met one warn the others (radio warnings, 4.7).
+  - How many checks there are follows from the roads of the world, so that a truck meets one every 2,000 km on average.
+  - A truck that is too heavy pays 80 EUR for each tonne too much, and may go on only when another truck has taken the rest.
+    The driver asks which one should come: 45 game minutes for 220 EUR, or 3 game hours for 110 EUR.
+  - Other companies see a truck that takes a break, and never more than 25 t.
   - Who follows the rules never pays a fine. Driving hours are no topic, because drivers always keep them.
-  - Later, when vehicles wear out, the police looks at tyres and brakes, too.
+  - Later, an own truck can take the rest, and when vehicles wear out, the police looks at tyres and brakes, too.
   - The admin can start and end a check. The dispatcher never takes a load that is too heavy.
 - **Sensitive cargo:** cooled goods need the right temperature, dangerous goods need papers and a trained driver,
   and badly secured cargo gets damaged.
@@ -198,7 +201,22 @@ bank and never loses everything.
 
 - **Tractors:** power, consumption, tank/battery range, emission class (affects tolls), cab comfort,
   reliability, purchase price, residual value. Diesel first, then LNG and electric with charging limits.
-- **Trailers:** curtainsider, box, reefer, tipper, tanker, container chassis, flatbed, low-loader, car carrier.
+- **Trailers:** curtainsider, box, reefer, tipper, tanker, container chassis, flatbed, low-loader, car carrier. What there is
+  today *(tune)*:
+
+  | Kind | Buy | Lease | For |
+  |---|---|---|---|
+  | Normal trailer | 12,000 EUR | 3,000 + 120 | Most loads. One comes with every truck. |
+  | Cooling trailer | 26,000 EUR | 6,500 + 290 | Frozen food, milk and fish, and cooled food in summer. The truck burns 5% more. |
+  | Tipper | 19,000 EUR | 5,000 + 210 | Coal, sand and grain, and salt and heating material in winter |
+  | Container trailer | 18,000 EUR | 5,000 + 200 | Containers, and goods from and to ports |
+
+  - Loads for special trailers come on top of the others and pay about half as much again. In the simulation, a special
+    trailer has paid for itself after 6 to 8 real weeks, but the way to ten trucks does not get shorter by one.
+  - A truck changes its trailer in a city in 30 game minutes, if its next load needs another one. The old one stays there. A
+    next load reserves its trailer. Inside a city, a trailer has no place of its own.
+  - All normal trailers are alike. A truck goes back to the dealer with one of them. Who has no normal trailer and no money
+    may always drive to one, so nobody gets stuck.
 - **Condition and maintenance:** detailed, part by part, see below.
 - **Acquisition:** new (delivery lead time), used (hidden condition unless inspected), lease, rent.
   A player-to-player used market comes later.
@@ -212,7 +230,7 @@ bank and never loses everything.
   | Brockhorn Ox | 85,000 EUR | no | Money that should not melt away, because it keeps its value |
   | Passero Largo, a van | 14,000 EUR | 3,500 + 120 | Playing in the evening |
 
-  In the simulation, an average player leases the second truck after 1.7 real days and the third after 6.5.
+  In the simulation, an average player leases the second truck after 1.8 real days and the third after 7.3.
 - **Rules for having vehicles:** nobody buys or leases below zero. What grandfather left can never be sold, so nobody gets
   stuck. A lease payment that would take the company below -2,000 EUR is missed. After two missed ones, the vehicle
   finishes what it has begun and goes back, and the deposit pays. So a player who is away for months has no big debts.
@@ -312,8 +330,8 @@ A yard can grow by buying the land next to it, if it is free. A company can own 
 - **Proof that thinking pays:** in a simulation, a player who looks at the destination earns about 22% more than one
   who always takes the best pay per km. Changes to the economy must keep at least 15%.
 - **When a world is full:** a city replaces its last load at once, so everybody always earns a living, also with 150
-  companies. But in a crowd, everybody takes what is left, and thinking pays less: about 18% more for one company alone
-  in 39 cities, 14% with 30 trucks in the world, 5% with 90 and 2% with 226. So a world has room for about 1 to 2 trucks
+  companies. But in a crowd, everybody takes what is left, and thinking pays less: about 21% more for one company alone
+  in 39 cities, 17% with 30 trucks in the world, 8% with 90 and 2% with 226. So a world has room for about 1 to 2 trucks
   per city. Before that many play, cities should have more offers when more trucks are active.
 - **A city's market is visible only to companies with a truck there, on its way there or with a next load that ends
   there**, later also with a yard, a driver's tip or a regular customer. The server does not send other offers at all, so nobody can read them in the
@@ -362,8 +380,8 @@ Leasing should make the second truck reachable within the first two days.
   planner itself needed about 200 MB with every size of the map, because it reads the roads from the disk, and the
   system can forget them again. So the disk and the time for the roads are probably the limit, and not the memory.
   Nobody has measured that yet in a container on a server with 4 GB, so do it before the next country. A new world asks
-  for about 8,100 roads with 39 cities (68 minutes at half a second each), and about 15,700 with 60 cities (2 hours and
-  a quarter).
+  for about 8,900 roads with 39 cities (74 minutes at half a second each). With 60 cities, that will be about twice as
+  many.
 - Each region is a content pack: cities, industries, plots, driver rules, weight limits, fuel, tolls, trucks.
 - Trucks do not cross oceans. Intercontinental work goes through ports: one company hauls the container to
   the port, a ship leg runs on a schedule, and a branch or partner delivers it on the other side.
@@ -546,7 +564,8 @@ password again. Passwords are never shown.
 - **Ride along:** a click on a truck shows it driving in 3D, in the low-poly style of the yard. The owner chose on
   28 December 2026 that it shows the real places in a simple style:
   - The road bends like the real one. Forests, fields, rivers with bridges, and towns stand where they really are. The page
-    takes them from the map that it has already, so the server needs no new data. There are no real hills and houses.
+    takes them from the map that it has already. The hills are real, from small files with heights. The houses are not, but
+    towns have streets, shops and flats, and there are harbours and industry.
   - The truck has its own look and trailer. Time of day and weather are those of the game, and motorway signs show the next
     city with the real distance.
   - One sees what the truck is doing: driving, a break at the rest area, waiting in trouble, a repair with the service truck
@@ -556,7 +575,8 @@ password again. Passwords are never shown.
     could block the road for all. In a jam or at road works, all stand in a queue, as they do in the game.
   - The game is 4 times as fast as real time. The truck drives at a normal speed on the screen, and the landscape and the signs
     pass a bit faster than they really would.
-  - One looks from beside or from behind. The driver's seat comes later, because each cab needs an inside.
+  - One looks from beside or from behind, and sees the driver behind the wheel. The view from the driver's seat comes later,
+    because each cab needs an inside.
   - It is only for looking. Nobody earns more with it, and it shows nothing that the map does not show.
   - First a small version for the owner to look at: one truck, one real road, day and night.
 - **A small story:** the player's grandfather leaves an old truck, an old van and a box of letters. Letters tell about
@@ -754,12 +774,20 @@ with job interviews, decoration in 3D, first goals, the season as a film, the re
 existing world learns the roads to new cities by itself, and then asks again for old roads that can be shorter through
 the new part. A better road is a new row, and only new offers, trips and bookings use it.
 
-**Ready for the next release, on branch `thuringia`:** Erfurt, Jena and Gera, and five cities in Slovakia: Bratislava,
-Žilina, Košice, Banská Bystrica and Poprad. That makes 39 cities, with real stops there. The hole between Göttingen,
-Leipzig and Chemnitz is closed: Göttingen to Chemnitz is 257 km instead of 333. A world with 31 cities learns about
-2,350 roads and asks again for 1,770 old ones, of which 85 get shorter, all because of Thuringia. Both parts share the
-map images `central-europe-4`, so there is one new Compose file. A server that starts before the new map waits for it
-and goes on with the old cities. The texts for the news are in `docs/STORY.md`.
+**Ready for the next release, on branch `next`:**
+
+- Trailers with new cargo, loads that are too heavy, and weight checks, see 4.1 and 4.2. The migration is 017. Trips, next
+  loads and offers from before end as they were planned, on a normal trailer.
+- Ride along with a truck in 3D, see 4.12, and trailers that stand in the yard.
+- Erfurt, Jena and Gera, and five cities in Slovakia: Bratislava, Žilina, Košice, Banská Bystrica and Poprad. That makes 39
+  cities, with real stops there. The hole between Göttingen, Leipzig and Chemnitz is closed: Göttingen to Chemnitz is 257 km
+  instead of 333. A world with 31 cities learns about 2,800 roads, some of them for the new cargo, and asks again for 1,770
+  old ones, of which 85 get shorter, all because of Thuringia. Both parts share the map images `central-europe-4`, so there is
+  one new Compose file. A server that starts before the new map waits for it and goes on with the old cities. The texts for
+  the news are in `docs/STORY.md`.
+
+A test brings a world of 0.10.0 and one of 0.11.0 to all of this in one step. Everything that was going on there ends to the
+cent.
 
 **Ready, but not connected yet:**
 
@@ -775,8 +803,7 @@ stranger can play for a week without help.
 2. Real rest areas, truck parking and fuel stations with detours, together with trouble on the road, breakdowns with a
    choice of service truck, and driver messages: done, v0.10.0.
 3. Trailers and new cargo, with loads that are too heavy and weight checks on the road. Among the cargo is coal, which
-   some cities such as Katowice and Ostrava then send in the whole year. Today it is only a part of the heating material
-   in winter.
+   Katowice and Ostrava send in the whole year. Done, on branch `next`.
 
 **Milestone 1, in this order:**
 
@@ -795,7 +822,7 @@ stranger can play for a week without help.
    done, v0.7.0. The week as a film: done, v0.8.0.
 9. About 60 cities, and automated test companies that check the balance: 24 cities and the test companies are done, v0.8.0.
    With Thuringia and Slovakia there are 39 cities, see above. A city gets all useful roads to its 8 nearest cities, and
-   to the others one road for each cargo. For 39 cities, that is about 8,100 roads.
+   to the others one road for each cargo. For 39 cities, that is about 8,900 roads.
 10. The record book (4.13): done, v0.8.0.
 
 **How to release:** the owner allows pre-releases without asking, but not anything that deletes player data. The
@@ -824,8 +851,9 @@ A released migration never changes. Up to 016 they are released, so a new rule g
 - A rested driver who is in the same city takes over after 2 game hours, which is quicker than a daily rest of 11 hours.
   Only one spare driver is possible, so this helps one vehicle at a time.
 - Nobody has measured yet whether the goal of a drought is right for real players. With 39 cities, a test company that
-  does not care brings about 29 t in ten game days, and one that only helps about 120 t. The goal is 60 t. The farther
-  the map reaches from the rivers, the less a company can help.
+  does not care brings about 31 t in ten game days, and one that only helps about 120 t. The goal is 60 t. The farther
+  the map reaches from the rivers, the less a company can help, and the test wants 120 t. So there is no reserve left for
+  the next country.
 - The road network ends in the middle of Poland and at the borders of Hesse, Bavaria, Austria, Hungary and southern
   Poland, so a few roads go around them. The check of the roads on GitHub drives from and to Prague, Wrocław, Erfurt and
   Košice.
@@ -833,7 +861,8 @@ A released migration never changes. Up to 016 they are released, so a new rule g
   less. Far cities do the opposite. With 24, 31 and 34 cities, saving for the largest truck takes 59.8, 60.5 and 60.9
   real days in 48 worlds, and with 39 cities 60.3 in 12 worlds. The test allows 65, which is about two months.
 - The background map is a rectangle, so the server also stores countries without roads.
-- Players have no trailers of their own yet, so the yard hangs a curtainsider in the colours of the truck behind each one.
+- The road takes 7.7% of the income of a player who thinks, and the test allows 8%. More trouble needs another look at that.
+- Nobody can send an own truck for the rest of a load that is too heavy, and the police looks only at the weight.
 - The player ("You") has a random face and cannot choose another one.
 - An offer that another company took can stay in the browser's list for up to a minute.
 - A player learns only when sending that an empty trip is too expensive.

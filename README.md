@@ -12,6 +12,10 @@ does and when, and loads are dragged onto it, up to two ahead for each vehicle. 
 rules. Every city has a secret character that is different in every world. Players find it out by driving, and their
 notebook remembers what they have seen. The start page shows the own yard in 3D, with a dog.
 
+Every truck pulls a normal trailer, and companies can add a cooling trailer, a tipper or a container trailer for freight
+that pays more. Some loads are too heavy: they pay more, too, but now and then the police stands at a rest area with a
+scale. Anybody can ride along with a truck in 3D, through real hills, forests and towns.
+
 Companies grow: they buy or lease more vehicles, find drivers in job interviews, and decorate their trucks in 3D. A game
 year takes four real weeks. Each region has its own weather, each season wants other freight, and in some summers the
 rivers run dry and everybody helps the river ports. At the end of a season, the page shows it as a short film.
