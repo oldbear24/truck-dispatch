@@ -107,6 +107,24 @@ func (y *yard) on(plot int) *building {
 
 func (y *yard) terms() sim.YardTerms { return y.size.Terms() }
 
+// yardChange is one step in the history of a yard. Nobody sees it yet.
+type yardChange struct {
+	what  string
+	plot  int
+	kind  sim.BuildingKind
+	level int
+	size  sim.YardSize
+	look  catalogue.YardLook // nil for everything else
+	site  *string
+}
+
+// remember keeps a step for ever.
+func remember(ctx context.Context, tx pgx.Tx, yardID int64, at time.Time, c yardChange) error {
+	_, err := tx.Exec(ctx, `INSERT INTO yard_change (yard_id, at, what, plot, kind, level, size, look, site_id) VALUES ($1, $2, $3, nullif($4, 0), nullif($5, ''), nullif($6, 0), nullif($7, ''), $8, $9)`,
+		yardID, at, c.what, c.plot, string(c.kind), c.level, string(c.size), c.look, c.site)
+	return err
+}
+
 const yardColumns = `y.id, y.company_id, y.city_id, y.size, y.is_home, y.site_id, y.moves, y.paid, y.grows_since, y.grows_until, y.look, y.owned, y.earns, y.costs,
 	y.tank_ml, y.tank_value, coalesce(y.ordered_ml, 0), coalesce(y.ordered_value, 0), y.fuel_comes_at, y.loads_at,
 	(SELECT coalesce(json_agg(json_build_object('plot', b.plot, 'kind', b.kind, 'level', b.level, 'paid', b.paid, 'since', b.site_since, 'until', b.site_until, 'sitePaid', b.site_paid) ORDER BY b.plot), '[]')
@@ -295,6 +313,9 @@ func (g *Game) GrowYard(ctx context.Context, companyID, yardID int64, key string
 		if _, err := tx.Exec(ctx, `UPDATE yard SET paid = paid + $2, grows_since = $3, grows_until = $4 WHERE id = $1`, y.id, int64(price), g.now(), until); err != nil {
 			return 0, err
 		}
+		if err := remember(ctx, tx, y.id, g.now(), yardChange{what: "grows", size: y.size.Next()}); err != nil {
+			return 0, err
+		}
 		return 0, schedule(ctx, tx, until, yardReady, yardReadyPayload{y.id, 0, until.UnixMilli()})
 	})
 	return err
@@ -321,6 +342,9 @@ func (g *Game) LeaveYard(ctx context.Context, companyID, yardID int64, key strin
 			return 0, err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE yard SET left_at = $2, grows_since = NULL, grows_until = NULL WHERE id = $1`, y.id, g.now()); err != nil {
+			return 0, err
+		}
+		if err := remember(ctx, tx, y.id, g.now(), yardChange{what: "left"}); err != nil {
 			return 0, err
 		}
 		y.buildings = nil
@@ -386,6 +410,9 @@ func (g *Game) Build(ctx context.Context, companyID, yardID int64, plot int, kin
 			y.id, plot, kind, g.now(), until, int64(price)); err != nil {
 			return 0, err
 		}
+		if err := remember(ctx, tx, y.id, g.now(), yardChange{what: "site", plot: plot, kind: kind, level: level}); err != nil {
+			return 0, err
+		}
 		return 0, schedule(ctx, tx, until, yardReady, yardReadyPayload{y.id, plot, until.UnixMilli()})
 	})
 	return err
@@ -416,6 +443,9 @@ func (g *Game) StopBuilding(ctx context.Context, companyID, yardID int64, plot i
 		if err != nil {
 			return 0, err
 		}
+		if err := remember(ctx, tx, y.id, g.now(), yardChange{what: "stopped", plot: plot, kind: b.Kind, level: b.Level + 1}); err != nil {
+			return 0, err
+		}
 		sum := b.stopping(g.now())
 		return int64(sum), g.getBack(ctx, tx, companyID, "building", about{yard: &y.id, what: levelName(b.Kind, b.Level+1)}, sum)
 	})
@@ -436,6 +466,9 @@ func (g *Game) TearDown(ctx context.Context, companyID, yardID int64, plot int, 
 		}
 		sum := b.Paid * sim.PercentBack / 100
 		what := levelName(b.Kind, b.Level)
+		if err := remember(ctx, tx, y.id, g.now(), yardChange{what: "torn_down", plot: plot, kind: b.Kind, level: b.Level}); err != nil {
+			return 0, err
+		}
 		y.buildings = slices.DeleteFunc(y.buildings, func(x building) bool { return x.Plot == plot })
 		if err := g.closeWhatIsGone(ctx, tx, y); err != nil {
 			return 0, err
@@ -485,8 +518,10 @@ func (g *Game) finishInYard(ctx context.Context, tx pgx.Tx, p yardReadyPayload) 
 		if y.growsUntil == nil || !y.growsUntil.Equal(at) {
 			return 0, nil
 		}
-		_, err := tx.Exec(ctx, `UPDATE yard SET size = $2, grows_since = NULL, grows_until = NULL WHERE id = $1`, y.id, y.size.Next())
-		return companyID, err
+		if _, err := tx.Exec(ctx, `UPDATE yard SET size = $2, grows_since = NULL, grows_until = NULL WHERE id = $1`, y.id, y.size.Next()); err != nil {
+			return 0, err
+		}
+		return companyID, remember(ctx, tx, y.id, at, yardChange{what: "grown", size: y.size.Next()})
 	}
 	b := y.on(p.Plot)
 	if b == nil || !b.isSite() || !b.Until.Equal(at) {
@@ -496,6 +531,9 @@ func (g *Game) finishInYard(ctx context.Context, tx pgx.Tx, p yardReadyPayload) 
 		return 0, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE building SET level = level + 1, paid = paid + site_paid, site_since = NULL, site_until = NULL, site_paid = NULL WHERE yard_id = $1 AND plot = $2`, y.id, p.Plot); err != nil {
+		return 0, err
+	}
+	if err := remember(ctx, tx, y.id, at, yardChange{what: "built", plot: p.Plot, kind: b.Kind, level: b.Level + 1}); err != nil {
 		return 0, err
 	}
 	if err := g.openBooks(ctx, tx, companyID, at, *b.Since); err != nil {
@@ -730,6 +768,9 @@ func (g *Game) DressYard(ctx context.Context, companyID, yardID int64, look cata
 		}
 		if price > 0 {
 			if err := g.spendOn(ctx, tx, companyID, "decoration", about{yard: &y.id}, entry{"decoration", -price}); err != nil {
+				return 0, err
+			}
+			if err := remember(ctx, tx, y.id, g.now(), yardChange{what: "look", look: clean}); err != nil {
 				return 0, err
 			}
 		}

@@ -72,6 +72,23 @@ CREATE TABLE building (
     CHECK (level > 0 OR site_until IS NOT NULL)
 );
 
+-- How each yard has become what it is, for a film much later. A yard begins at its "since"
+-- as a small one without anything, and nothing here is ever changed or deleted. A look has a
+-- row only if something was bought for it, so nobody can fill this by trying many.
+CREATE TABLE yard_change (
+    id      bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    yard_id bigint NOT NULL REFERENCES yard,
+    at      timestamptz NOT NULL,
+    what    text NOT NULL CHECK (what IN ('grows', 'grown', 'site', 'built', 'stopped', 'torn_down', 'look', 'moved', 'left')),
+    plot    int,
+    kind    text, -- of the building
+    level   int,  -- that is built, was finished, or was there
+    size    text, -- that the land gets
+    look    jsonb,
+    site_id text  -- where the yard was until then
+);
+CREATE INDEX yard_change_yard ON yard_change (yard_id, id);
+
 -- One bill for all buildings of a company. There is no row before the first one is
 -- finished, and none after the last one has gone.
 CREATE TABLE yard_books (

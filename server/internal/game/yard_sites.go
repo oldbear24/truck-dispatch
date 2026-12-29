@@ -194,8 +194,10 @@ func (g *Game) MoveYard(ctx context.Context, companyID, yardID int64, site, key 
 				return 0, err
 			}
 		}
-		_, err := tx.Exec(ctx, `UPDATE yard SET site_id = $2, shares_site = false, moves = moves + 1 WHERE id = $1`, y.id, site)
-		return 0, err
+		if _, err := tx.Exec(ctx, `UPDATE yard SET site_id = $2, shares_site = false, moves = moves + 1 WHERE id = $1`, y.id, site); err != nil {
+			return 0, err
+		}
+		return 0, remember(ctx, tx, y.id, g.now(), yardChange{what: "moved", site: y.site})
 	})
 	return err
 }

@@ -714,3 +714,45 @@ func TestWhenABuildingHasPaidForItself(t *testing.T) {
 		t.Errorf("for the yard of somebody else: %v", err)
 	}
 }
+
+// Everything that has changed in a yard stays, with its time, also when it is gone.
+func TestHistoryOfAYard(t *testing.T) {
+	w := newWorld(t)
+	w.earn(300_000 * sim.Euro)
+	w.visited(w.ours, "hamburg")
+	begin := w.clock.now()
+	id, err := w.BuyYard(t.Context(), w.ours, "hamburg", "", key(1))
+	must(t, err)
+	site := w.yardIn("hamburg").Site.ID
+	must(t, w.Build(t.Context(), w.ours, id, 2, sim.Wash, key(2)))
+	w.passGame(20 * time.Hour) // ready after 16
+	must(t, w.GrowYard(t.Context(), w.ours, id, key(3)))
+	must(t, w.DressYard(t.Context(), w.ours, id, catalogue.YardLook{"tree-1": "tree-fir"}, 300*sim.Euro, key(4)))
+	for i := range 5 { // nothing is bought
+		must(t, w.DressYard(t.Context(), w.ours, id, []catalogue.YardLook{{}, {"tree-2": "tree-fir"}}[i%2], 0, key(10+i)))
+	}
+	w.passGame(48 * time.Hour)
+	must(t, w.Build(t.Context(), w.ours, id, 2, sim.Wash, key(20)))
+	_, err = w.StopBuilding(t.Context(), w.ours, id, 2, key(21))
+	must(t, err)
+	for range 2 { // a double click
+		must(t, w.MoveYard(t.Context(), w.ours, id, w.freeAfter("hamburg", key(22)), key(22)))
+	}
+	_, err = w.TearDown(t.Context(), w.ours, id, 2, key(23))
+	must(t, err)
+	_, err = w.LeaveYard(t.Context(), w.ours, id, key(24))
+	must(t, err)
+	var got []string
+	w.scan(&got, `SELECT array_agg(concat_ws(' ', extract(epoch FROM c.at - $2)::int / 900, c.what, c.plot, c.kind, c.level, c.size, c.look, c.site_id) ORDER BY c.id) FROM yard_change c WHERE c.yard_id = $1`, id, begin)
+	want := []string{"0 site 2 wash 1", "16 built 2 wash 1", "20 grows medium", `20 look {"tree-1": "tree-fir"}`, "68 grown medium", "68 site 2 wash 2", "68 stopped 2 wash 2", "68 moved " + site, "68 torn_down 2 wash 1", "68 left"}
+	if !slices.Equal(got, want) {
+		t.Errorf("history = %q\nwant      %q", got, want)
+	}
+}
+
+// freeAfter is a free place, or the one that a command has got already.
+func (w *world) freeAfter(city, key string) (id string) {
+	w.t.Helper()
+	w.scan(&id, `SELECT coalesce((SELECT request->>'site' FROM fleet_command WHERE key = $1), $2)`, key, w.free(city)[0])
+	return id
+}
