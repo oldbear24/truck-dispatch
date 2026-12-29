@@ -841,7 +841,7 @@ func (f *firm) worth() sim.Money {
 
 // wish is the next vehicle or trailer that a player saves for.
 type wish struct {
-	model    string // or kind of trailer
+	model    string // or kind of trailer, or a building at home such as "office 2"
 	isLeased bool
 }
 
@@ -854,6 +854,9 @@ func (w wish) trailer() (t sim.Trailer, ok bool) {
 }
 
 func (w wish) costs() sim.Money {
+	if k, level := w.building(); level > 0 {
+		return k.Level(level).Price
+	}
 	if t, ok := w.trailer(); ok {
 		if w.isLeased {
 			return t.Terms.Deposit + t.Terms.Payment
@@ -889,6 +892,10 @@ func live(m *market, home int, p player, days int, wishes ...wish) *firm {
 				w := wishes[0]
 				wishes = wishes[1:]
 				f.cash -= w.costs()
+				if k, level := w.building(); level > 0 {
+					f.build(home, k, level)
+					continue
+				}
 				if x, ok := w.trailer(); ok {
 					t := f.addTrailer(home, x.Kind)
 					if w.isLeased {

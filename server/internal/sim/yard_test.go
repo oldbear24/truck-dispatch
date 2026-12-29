@@ -5,6 +5,8 @@ import (
 	"math"
 	"math/rand/v2"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -215,20 +217,187 @@ func (l *yardLog) add(o yardLog) {
 	l.saved, l.more, l.earned, l.costs = l.saved+o.saved, l.more+o.more, l.earned+o.earned, l.costs+o.costs
 }
 
-func TestZZYard(t *testing.T) {
-	type b = map[sim.BuildingKind]int
-	for _, n := range []int{1, 3, 10} {
-		for _, p := range []player{average, average.with(wise)} {
-			worlds := map[int]int{1: 6, 3: 3, 10: 1}[n]
-			none := p.run(n, worlds, 28, func(*firm) {})
-			t.Logf("%d trucks, %s wise %v: %.0f EUR per truck in a real day", n, p.name, p.points != nil, none.perTruck)
-			for _, levels := range []b{{sim.Workshop: 1}, {sim.Workshop: 2}, {sim.Workshop: 3}, {sim.Depot: 1}, {sim.Depot: 2}, {sim.Depot: 3}, {sim.Office: 1}, {sim.Office: 3}, {sim.Workshop: 2, sim.Depot: 2, sim.Office: 2}, {sim.Workshop: 2, sim.Depot: 2, sim.FuelStation: 1}} {
-				o := p.run(n, worlds, 28, build(levels))
-				y, weeks := o.yard, float64(o.companies*4)
-				per := func(m sim.Money) float64 { return float64(m) / 100 / weeks }
-				t.Logf("   %v: %+.0f EUR for the company in a real week. %.1f departures from home, %.2f services, %.0f%% of the km protected, %.2f avoided. %.0f l filled, saves %.0f EUR. %.2f own loads, %.0f EUR more. Earned %.0f, costs %.0f",
-					levels, (o.perTruck-none.perTruck)*7*float64(n), float64(y.departures)/weeks, float64(y.services)/weeks, 100*float64(y.protected)/float64(o.meters), float64(y.avoided)/weeks,
-					float64(y.filled)/1000/weeks, per(y.saved), float64(y.taken)/weeks, per(y.more), per(y.earned), per(y.costs))
+// build is for somebody who builds later.
+func (f *firm) build(home int, k sim.BuildingKind, level int) {
+	if f.yard == nil {
+		build(map[sim.BuildingKind]int{})(f)
+		f.yard.home, f.yard.bill = home, f.now
+	}
+	f.yard.levels[k] = level
+}
+
+// building returns level 0 for a wish that is none.
+func (w wish) building() (k sim.BuildingKind, level int) {
+	name, number, _ := strings.Cut(w.model, " ")
+	level, _ = strconv.Atoi(number)
+	return sim.BuildingKind(name), level
+}
+
+func TestYardNumbersMakeSense(t *testing.T) {
+	for i, size := range sim.YardSizes {
+		y := size.Terms()
+		if (y.Grow == nil) != (i == len(sim.YardSizes)-1) || i > 0 && (y.Plots <= sim.YardSizes[i-1].Terms().Plots || size == sim.YardSizes[i-1] || sim.YardSizes[i-1].Next() != size) {
+			t.Errorf("%s = %+v", size, y)
+		}
+		most := 0
+		for _, k := range sim.BuildingKinds {
+			most += y.Allows[k].Count
+			if y.Allows[k].Level < 1 || y.Allows[k].Level > 3 {
+				t.Errorf("%s in a %s yard: %+v", k, size, y.Allows[k])
+			}
+		}
+		if most < y.Plots {
+			t.Errorf("nobody can fill a %s yard", size)
+		}
+	}
+	for _, k := range sim.BuildingKinds {
+		before := sim.BuildingLevel{}
+		for i, l := range k.Levels() {
+			if l.Price < before.Price || l.Takes <= before.Takes || l.Costs <= before.Costs || l.Earns < before.Earns || l.Earns-l.Costs < before.Earns-before.Costs && k != sim.Office ||
+				l.Tank < before.Tank || l.PercentOff < before.PercentOff || l.Loads < before.Loads || l.FewerBreakdowns < before.FewerBreakdowns || k.Level(i+1) != l {
+				t.Errorf("level %d of the %s = %+v", i+1, k, l)
+			}
+			before = l
+		}
+	}
+	if (sim.Office.Level(0) != sim.BuildingLevel{}) || (sim.Office.Level(4) != sim.BuildingLevel{}) {
+		t.Error("a level that does not exist does something")
+	}
+}
+
+// The loads of a warehouse go everywhere alike, so they tell nothing about any city.
+func TestOwnLoadsGoEverywhere(t *testing.T) {
+	rng := rand.New(rand.NewPCG(4, 4))
+	for city, roads := range roadsFrom {
+		cities, cargoes := map[string]int{}, map[string]int{}
+		const n = 4_000
+		for range n {
+			c, i, ok := sim.PickOwnLoad(rng, roads)
+			if !ok || !c.Carries(roads[i].From, roads[i].To) || c.Trailer != sim.Curtain {
+				t.Fatalf("%s: %+v, %v", city, c, ok)
+			}
+			cities[roads[i].City]++
+			cargoes[c.ID]++
+		}
+		usual := float64(n) / float64(len(cities))
+		if len(cities) != len(roadsFrom)-1 || len(cargoes) != len(sim.Cargoes) {
+			t.Errorf("%s: only %d cities and %d cargoes", city, len(cities), len(cargoes))
+		}
+		for to, count := range cities {
+			if math.Abs(float64(count)-usual) > 6*math.Sqrt(usual) {
+				t.Errorf("%d of %d loads from %s go to %s, want about %.0f", count, n, city, to, usual)
+			}
+		}
+	}
+	if _, _, ok := sim.PickOwnLoad(rng, nil); ok {
+		t.Error("a load without a road")
+	}
+}
+
+// What a building brings in a real week, in EUR, for companies that differ only in it. The
+// simulation knows the bills, the breakdowns, the own loads and what an office sees. What a
+// dispatcher costs less, and the cheap fuel, follow from what these companies did.
+type weekly struct {
+	none  outcome
+	gains map[sim.BuildingKind][]float64 // by level, all together
+	full  map[string]float64             // percent of the income
+}
+
+func (p player) builds(t *testing.T, trucks, worlds int) (w weekly) {
+	const days = 28
+	run := func(prepare func(*firm)) outcome { return p.run(trucks, worlds, days, prepare) }
+	w = weekly{run(func(*firm) {}), map[sim.BuildingKind][]float64{}, map[string]float64{}}
+	usual := w.none.perTruck * 7 * float64(trucks)
+	gain := func(levels map[sim.BuildingKind]int) (float64, outcome) {
+		o := run(build(levels))
+		return o.perTruck*7*float64(trucks) - usual, o
+	}
+	const bills = 4
+	for _, k := range sim.BuildingKinds {
+		for i, l := range k.Levels() {
+			byBill := bills * float64(l.Earns-l.Costs) / float64(sim.Euro)
+			if k == sim.Wash || k == sim.FuelStation || k == sim.Office && p.reach == 0 {
+				w.gains[k] = append(w.gains[k], byBill) // hardly anything more
+				continue
+			}
+			g, _ := gain(map[sim.BuildingKind]int{k: i + 1})
+			w.gains[k] = append(w.gains[k], g)
+		}
+	}
+	for name, levels := range map[string]map[sim.BuildingKind]int{
+		"workshop, warehouse and office":       {sim.Workshop: 2, sim.Depot: 2, sim.Office: 2},
+		"workshop, warehouse and fuel station": {sim.Workshop: 2, sim.Depot: 2, sim.FuelStation: 1},
+	} {
+		g, _ := gain(levels)
+		w.full[name] = 100 * g / usual
+	}
+	return w
+}
+
+// Every building pays for itself after some real weeks for a company with three trucks,
+// none of them in a few days, and a full small yard is a help and no gold mine.
+func TestBuildingsPayForThemselves(t *testing.T) {
+	const trucks, worlds = 3, 2
+	simple, wise := average.builds(t, trucks, worlds), average.with(wise).builds(t, trucks, worlds)
+	// A dispatcher who books all loads.
+	saves := func(l sim.BuildingLevel) float64 {
+		if l.PerLoad == 0 {
+			return 0
+		}
+		loads := float64(simple.none.trips) / float64(simple.none.companies) / 4
+		return loads * float64(sim.DispatcherPerLoad-l.PerLoad) / float64(sim.Euro)
+	}
+	for _, k := range sim.BuildingKinds {
+		before := [3]float64{}
+		for i, l := range k.Levels() {
+			gains := [3]float64{simple.gains[k][i], wise.gains[k][i], simple.gains[k][i] + saves(l)}
+			best := math.Inf(1)
+			var weeks [3]float64
+			for j, g := range gains {
+				weeks[j] = math.Inf(1)
+				if g > before[j] {
+					weeks[j] = float64(l.Price) / float64(sim.Euro) / (g - before[j])
+				}
+				best = min(best, weeks[j])
+			}
+			t.Logf("%-9s level %d costs %6d EUR. It brings %5.0f EUR in a real week for a simple player, %5.0f for a wise one and %5.0f with a dispatcher, and has paid for itself after %.1f, %.1f and %.1f weeks",
+				k, i+1, l.Price/sim.Euro, gains[0], gains[1], gains[2], weeks[0], weeks[1], weeks[2])
+			if best < 3.5 || best > 11 { // 4 to 10, and what chance does in so few worlds
+				t.Errorf("level %d of the %s pays for itself after %.1f real weeks for whoever it is best for", i+1, k, best)
+			}
+			before = gains
+		}
+	}
+	for name := range simple.full {
+		t.Logf("a full small yard with %s brings %.1f%% more for a simple player, and %.1f%% for a wise one", name, simple.full[name], wise.full[name])
+		if simple.full[name] < 7 || simple.full[name] > 16 || wise.full[name] < 5 || wise.full[name] > 15 {
+			t.Errorf("a full small yard with %s brings %.1f%% and %.1f%%", name, simple.full[name], wise.full[name])
+		}
+	}
+}
+
+// Whoever builds first has ten trucks hardly any sooner than somebody who never does.
+func TestYardsAreNoShortCutToTenTrucks(t *testing.T) {
+	const trucks = 10
+	yard := []wish{{"fuel 1", false}, {"warehouse 1", false}, {"workshop 1", false}, {"warehouse 2", false}, {"workshop 2", false}}
+	for _, p := range []player{average, average.with(wise), seldom.with(wise)} {
+		p.apart = 5
+		way := func(first int, extra ...wish) (sum float64) {
+			firms := inFirms(p, untilThen, slices.Insert(slices.Repeat([]wish{{"regional", true}}, trucks-1), first, extra...)...)
+			for _, f := range firms {
+				if len(f.bought) < trucks-1 {
+					t.Fatal("a company never gets ten trucks")
+				}
+				sum += f.bought[trucks-2].Hours() / 24 / sim.DefaultSpeed / float64(len(firms))
+			}
+			return sum
+		}
+		usual := way(0)
+		for _, first := range []int{0, 2, 4} {
+			days := way(first, yard...)
+			t.Logf("%-8s wise %-5v: ten trucks after %.1f real days with a yard after truck %d, and %.1f without one", p.name, p.points != nil, days, first+1, usual)
+			if days < usual-0.5 {
+				t.Errorf("a yard after truck %d is a short cut", first+1)
 			}
 		}
 	}
