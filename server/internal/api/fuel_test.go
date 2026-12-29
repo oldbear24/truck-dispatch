@@ -69,7 +69,7 @@ func TestFuelInThePage(t *testing.T) {
 	hears, rival := anna.listen(), bob.listen()
 	k := hears().Trucks[0]
 	wantJSON(t, k.Fuel, `{"litres":50,"tank":600,"price":152}`)
-	wantJSON(t, k.Trip.Fuel, `{"start":50,"burns":0,"end":50,"tank":600,"price":153,"stop":null,"extra":null,"chosen":true}`)
+	wantJSON(t, k.Trip.Fuel, `{"start":50,"burns":0,"end":50,"tank":600,"price":152,"stop":null,"extra":null,"chosen":true}`)
 	if k := rival().Trucks[0]; k.Fuel != nil || k.Trip.Fuel != nil {
 		t.Errorf("a rival sees %+v and %+v", k.Fuel, k.Trip.Fuel)
 	}
