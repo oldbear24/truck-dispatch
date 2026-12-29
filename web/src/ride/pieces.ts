@@ -5,7 +5,7 @@ import type { Path } from './path';
 
 /** Everything that has a colour of its own. The scene decides which one, because it knows the season. */
 export const tones = [
-  'earth', 'grain', 'straw', 'green', 'fresh', 'soil', 'rape', 'meadow', 'hay', 'park', 'scrub', 'forest', 'town', 'works', 'sand', 'paved', 'water', 'track', 'gravel', 'lane',
+  'earth', 'grain', 'straw', 'green', 'fresh', 'soil', 'rape', 'meadow', 'hay', 'park', 'scrub', 'forest', 'town', 'works', 'sand', 'paved', 'water', 'track', 'gravel', 'lane', 'side',
   'asphalt', 'shoulder', 'line', 'verge', 'bank', 'steel', 'concrete', 'deck', 'tunnel', 'light', 'court',
 ] as const;
 export type Tone = (typeof tones)[number];

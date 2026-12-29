@@ -1,10 +1,11 @@
 """Real roads for tests of "Ride along": the same questions as the game server, and the same shorter lines. Writes routes.json."""
-import csv, json, math, os, random, sys
+import csv, json, math, os, random, sys  # RIDE_PAIRS="passau-pocking passau-vilshofen,..." chooses roads, points are written as 11.39/47.27
 os.environ.setdefault('PYTHONDONTWRITEBYTECODE', '1')
 import valhalla
 G = 'D:/developement/truck-dispatch-thuringia/data/valhalla'
-actor = valhalla.Actor(G + '/config15.json')
-rows = list(csv.reader(l for l in open('D:/developement/truck-dispatch-ride-roads/server/internal/places/places.csv', encoding='utf8') if not l.startswith('#')))
+actor = valhalla.Actor(os.environ.get('RIDE_NETWORK', G + '/config15.json'))
+PLACES = os.environ.get('RIDE_PLACES', 'D:/developement/truck-dispatch-ride-roads/server/internal/places/places.csv')
+rows = list(csv.reader(l for l in open(PLACES, encoding='utf8') if not l.startswith('#')))
 places = {r[0]: (float(r[4]), float(r[5]), r[1]) for r in rows if r[4].replace('.', '').replace('-', '').isdigit()}
 inside = {k: v for k, v in places.items() if 8.6 < v[0] < 16.4 and 49.4 < v[1] < 54.5}
 def decode(s):
@@ -55,9 +56,11 @@ for n in names: cities.setdefault(inside[n][2], []).append(n)
 pairs = []
 short = [(a, b) for c in cities.values() for a in c for b in c if a < b]; random.shuffle(short); pairs += short[:8]
 near = [(a, b) for a in names for b in names if inside[a][2] != inside[b][2] and math.hypot((inside[a][0] - inside[b][0]) * 71, (inside[a][1] - inside[b][1]) * 111) < 110]; random.shuffle(near); pairs += near[:34]
+if os.environ.get('RIDE_PAIRS'): pairs = [tuple(p.split()) for p in os.environ['RIDE_PAIRS'].split(',')]
+spot = lambda n: places[n] if n in places else tuple(map(float, n.split('/')))
 for a, b in pairs:
-    try: pts, km, rounds = route(inside[a], inside[b])
+    try: pts, km, rounds = route(spot(a), spot(b))
     except Exception as e: print(a, b, e); continue
-    if min(p[0] for p in pts) < 8.55 or max(p[0] for p in pts) > 16.45 or min(p[1] for p in pts) < 49.35: continue
+    if not os.environ.get('RIDE_PAIRS') and (min(p[0] for p in pts) < 8.55 or max(p[0] for p in pts) > 16.45 or min(p[1] for p in pts) < 49.35): continue
     out.append({'name': f'{a} {b}', 'km': round(km, 1), 'roundabouts': rounds, 'points': [[round(x, 6), round(y, 6), round(t)] for x, y, t in pts]})
-json.dump(out, open('routes.json', 'w')); print(len(out), 'roads', sum(o['km'] for o in out), 'km', sum(len(o['roundabouts']) for o in out), 'roundabouts'); 
+json.dump(out, open(os.environ.get('RIDE_ROUTES', 'routes.json'), 'w')); print(len(out), 'roads', sum(o['km'] for o in out), 'km', sum(len(o['roundabouts']) for o in out), 'roundabouts'); 

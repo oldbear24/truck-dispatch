@@ -1,11 +1,12 @@
 import { createSquare, squareSize } from './land';
 import { chance, type Path } from './path';
 import { type Mesh, MeshBuilder, Near, type Piece } from './pieces';
+import { createNet, type Lifted, liftIn, type Net, type NetLine } from './net';
 import { naturalAt, placeOnMap, type Relief } from './relief';
 import { pieceLength, Road, type RoadPiece, unknown } from './road';
 import type { Stage } from './signs';
 import { Surface } from './surface';
-import type { Box, Land, Town } from './tiles';
+import { type Box, boxOf, type Land, type Line, type Points, type Town } from './tiles';
 import type { Landmark } from './town';
 
 const nothing: Land = { areas: [], lines: [], towns: [] };
@@ -16,7 +17,9 @@ const townsWithin = 450;
 /** Metres between two points of the land in the distance, and how many of them it goes to each side. */
 export const [farStep, farSteps] = [130, 19];
 /** Tiles that stay in memory. */
-const mostTiles = 12;
+const mostTiles = 14;
+/** Metres around a tile in which other roads can change something in it. */
+const netMore = 200;
 
 /** Makes the land and the road in pieces, and loads the tiles that they need. It runs in a worker, and in tests without one. */
 export class Maker {
@@ -25,6 +28,8 @@ export class Maker {
   private near: Near;
   private road: Road;
   private surface: Surface;
+  private nets = new Map<string, Net>();
+  private lifts = new WeakMap<Net, Map<number, Lifted>>();
 
   /** `load` gives the land of a tile. A tile that is not there is empty land. */
   constructor(private path: Path, stages: readonly Stage[], private marks: readonly Landmark[], private load: (x: number, y: number) => Promise<Land>, private relief: Relief | null = null) {
@@ -32,7 +37,7 @@ export class Maker {
     const landsAt = (box: Box) => this.keysIn(box).map((key) => this.lands.get(key) ?? unknown);
     this.road = new Road(path, stages, landsAt, (x, z) => naturalAt(relief, path.frame, x, z));
     this.surface = new Surface(path, this.near, relief, this.road, landsAt);
-    this.road.surfaceAt = (x, z) => this.surface.heightAt(x, z);
+    this.road.liftedAt = (piece) => this.liftedAt(piece);
   }
 
   async square(column: number, row: number): Promise<Piece> {
@@ -42,12 +47,13 @@ export class Maker {
     const parts = [...new Set(samples.map((i) => Math.floor(i / pieceLength)))];
     const wide: Box = [box[0] - townsWithin, box[1] - townsWithin, box[2] + townsWithin, box[3] + townsWithin];
     // The bed of the road is known where all of its kinds, bridges and tunnels are.
-    await Promise.all([this.ready(wide), ...parts.map((p) => this.ready(this.road.boxOf(p * pieceLength, (p + 1) * pieceLength, around)))]);
     const own = this.keysIn([box[0] + 1, box[1] + 1, box[2] - 1, box[3] - 1])[0]!;
+    await Promise.all([this.ready(wide), ...parts.map((p) => this.ready(this.road.boxOf(p * pieceLength, (p + 1) * pieceLength, around))), this.netReady(own)]);
+    const net = this.netOf(own);
     const land = this.lands.get(own) ?? nothing;
     const isSame = (a: Town, b: Town) => a.name === b.name && Math.hypot(a.x - b.x, a.z - b.z) < 50;
     const towns = this.keysIn(wide).filter((key) => key !== own).flatMap((key) => this.lands.get(key)?.towns ?? []).filter((town, i, all) => !land.towns.some((t) => isSame(t, town)) && all.findIndex((t) => isSame(t, town)) === i);
-    return createSquare(land, this.path, this.near, this.surface, column, row, { bridges: parts.flatMap((p) => this.road.crossingsIn(p)), towns, marks: this.marks });
+    return createSquare(land, this.path, this.near, this.surface, column, row, { net, raised: parts.flatMap((p) => this.liftIn(own, p).parts), towns, marks: this.marks });
   }
 
   /** The land in the distance, without anything on it: a coarse grid around a place. */
@@ -86,9 +92,88 @@ export class Maker {
   }
 
   async piece(number: number): Promise<RoadPiece> {
-    await this.ready(this.road.boxOf(number * pieceLength, (number + 1) * pieceLength, around));
+    const keys = this.tilesOf(number);
+    await Promise.all([this.ready(this.road.boxOf(number * pieceLength, (number + 1) * pieceLength, around)), ...keys.map((key) => this.netReady(key))]);
     this.road.forget(number - 60);
     return this.road.create(number);
+  }
+
+  /** The tiles that the samples of a piece are in. */
+  private tilesOf(piece: number): string[] {
+    const { path } = this;
+    const from = piece * pieceLength;
+    return [...new Set(Array.from({ length: pieceLength + 1 }, (_, k) => this.tileAt(Math.min(path.count - 1, from + k))))];
+  }
+
+  private tileAt(sample: number): string {
+    const { left, top, size } = this.path.frame;
+    return `${left + Math.floor(this.path.x[sample]! / size)} ${top + Math.floor(this.path.z[sample]! / size)}`;
+  }
+
+  private boxOfTile(key: string): Box {
+    const { left, top, size } = this.path.frame;
+    const [x, y] = key.split(' ').map(Number) as [number, number];
+    return [(x - left) * size, (y - top) * size, (x + 1 - left) * size, (y + 1 - top) * size];
+  }
+
+  /** The tiles around one that matter for its roads: only where the own road is near their common edge. */
+  private besideTile(key: string): string[] {
+    const [x0, z0, x1, z1] = this.boxOfTile(key);
+    return this.keysIn([x0 - netMore, z0 - netMore, x1 + netMore, z1 + netMore]).filter((other) => {
+      if (other === key) return false;
+      const b = this.boxOfTile(other);
+      return this.near.within([Math.max(b[0], x0 - netMore), Math.max(b[1], z0 - netMore), Math.min(b[2], x1 + netMore), Math.min(b[3], z1 + netMore)], 140).length > 0;
+    });
+  }
+
+  private async netReady(key: string): Promise<void> {
+    if (this.nets.has(key)) return;
+    await this.ready(this.boxOfTile(key).map((v, i) => v + (i < 2 ? 1 : -1)) as Box);
+    for (const other of this.besideTile(key)) await this.ready(this.boxOfTile(other).map((v, i) => v + (i < 2 ? 1 : -1)) as Box);
+  }
+
+  /** The other roads in a tile. If something in the map makes no sense, there are none, and the ride goes on. */
+  private netOf(key: string): Net {
+    let net = this.nets.get(key);
+    if (net) return net;
+    const [x0, z0, x1, z1] = this.boxOfTile(key);
+    const wide: Box = [x0 - netMore, z0 - netMore, x1 + netMore, z1 + netMore];
+    const lines = [key, ...this.besideTile(key)].flatMap((k) => (this.lands.get(k)?.lines ?? []).flatMap((line) => cutAtTile(line, this.boxOfTile(k), wide)));
+    try {
+      net = createNet(lines, this.path, this.near, this.road);
+    } catch (e) {
+      console.warn('The other roads of a tile are left out.', e);
+      net = { ways: [], links: new Map(), metres: { all: 0, gone: 0 } };
+    }
+    this.nets.set(key, net);
+    for (const old of [...this.nets.keys()].slice(0, -mostTiles)) this.nets.delete(old);
+    return net;
+  }
+
+  /** What rises above the land beside a piece, as the net of one tile has it. */
+  private liftIn(key: string, piece: number): Lifted {
+    const net = this.netOf(key);
+    let all = this.lifts.get(net);
+    if (!all) this.lifts.set(net, all = new Map());
+    let lifted = all.get(piece);
+    if (!lifted) {
+      const from = piece * pieceLength;
+      try {
+        lifted = liftIn(net, this.road, (x, z) => this.surface.heightAt(x, z), from, from + pieceLength);
+      } catch (e) {
+        console.warn('Some bridges are left out.', e);
+        lifted = { parts: [], above: [] };
+      }
+      all.set(piece, lifted);
+    }
+    return lifted;
+  }
+
+  /** The same with the net of the tile that each sample is in. */
+  private liftedAt(piece: number): Lifted {
+    const keys = this.tilesOf(piece);
+    const all = keys.map((key) => ({ key, lifted: this.liftIn(key, piece) }));
+    return { parts: all.flatMap(({ key, lifted }) => (keys.length === 1 ? lifted.parts : lifted.parts.filter((p) => this.tileAt(Math.floor(p.way.sample[p.at]!)) === key))), above: all.flatMap(({ lifted }) => lifted.above) };
   }
 
   private keysIn(box: Box): string[] {
@@ -113,6 +198,7 @@ export class Maker {
         }).then(async (land) => {
           await heights;
           this.lands.set(key, land);
+          this.road.landCame();
           return land;
         });
       }
@@ -126,4 +212,34 @@ export class Maker {
       this.lands.delete(key);
     }
   }
+}
+
+/** The parts of a line that are in its own tile. The map draws each line a little over the edge, and there it would be twice. */
+function cutAtTile(line: Line, [left, top, right, bottom]: Box, wide: Box): NetLine[] {
+  const { points, box } = line;
+  if (box[0] > wide[2] || box[2] < wide[0] || box[1] > wide[3] || box[3] < wide[1]) return [];
+  if (box[0] >= left && box[1] >= top && box[2] <= right && box[3] <= bottom) return [line];
+  const parts: Points[] = [];
+  let now: Points | null = null;
+  for (let i = 2; i < points.length; i += 2) {
+    const [ax, az, bx, bz] = [points[i - 2]!, points[i - 1]!, points[i]!, points[i + 1]!];
+    let [from, to] = [0, 1];
+    for (const [start, way, low, high] of [[ax, bx - ax, left, right], [az, bz - az, top, bottom]] as const) {
+      if (Math.abs(way) < 1e-9) {
+        if (start < low || start > high) to = -1;
+        continue;
+      }
+      const [a, b] = [(low - start) / way, (high - start) / way];
+      from = Math.max(from, Math.min(a, b));
+      to = Math.min(to, Math.max(a, b));
+    }
+    if (to <= from) {
+      now = null;
+      continue;
+    }
+    if (!now || from > 0) parts.push(now = [ax + (bx - ax) * from, az + (bz - az) * from]);
+    now.push(ax + (bx - ax) * to, az + (bz - az) * to);
+    if (to < 1) now = null;
+  }
+  return parts.map((part) => ({ ...line, points: part, box: boxOf(part), whole: line }));
 }

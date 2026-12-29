@@ -1,8 +1,9 @@
-import { free } from './land';
 import { average, chance, type Path, spotAt, step } from './path';
 import { type Mesh, MeshBuilder, type Things, ThingsBuilder, type Tone } from './pieces';
 import { hasSign, rowsAt, type Sign, type Stage } from './signs';
-import { type Box, type Country, isInside, type Land, type LineKind } from './tiles';
+import { type Lifted, type OwnRoad, type Raised, room } from './net';
+import { addRaised } from './strips';
+import { type Box, type Country, isInside, type Land, type Line, type LineKind } from './tiles';
 import { styleAt } from './town';
 
 // The road of the truck in pieces of some samples: its lanes, lines and rails, the bridges, and what stands right beside it. The map
@@ -27,10 +28,7 @@ export const rightOf = (kind: RoadKind) => profiles[kind].right;
 export const isWide = (kind: RoadKind) => kind === 'motorway' || kind === 'dual';
 
 /** What the map says about one sample. */
-interface Known { kind: RoadKind | null; isBridge: boolean; isTunnel: boolean; isWater: boolean; isTown: boolean; ref?: string; country?: Country }
-
-/** A road or a railway that crosses above the truck. */
-export interface Crossing { at: number; x: number; z: number; dx: number; dz: number; width: number }
+interface Known { line?: Line; /** Another road or a railway goes through below. */ isOver?: boolean; kind: RoadKind | null; isBridge: boolean; isTunnel: boolean; isWater: boolean; isTown: boolean; ref?: string; country?: Country }
 
 export interface RoadPiece {
   /** The first sample. The piece also has the first one of the next piece. */
@@ -63,8 +61,6 @@ const bankHigh = 7;
 const mouth = 11;
 /** Samples of a tunnel that is worth its name. */
 const shortTunnel = 34;
-/** The lower side of a bridge above the road. The camera behind the truck has to fit under it, too. */
-const above = 7;
 const carRoads: ReadonlySet<LineKind> = new Set(['motorway', 'dual', 'road', 'street', 'ramp']);
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
@@ -96,9 +92,11 @@ export function gentle(heights: Float64Array, most: (i: number) => number): Floa
 export const unknown: Land = { areas: [], lines: [], towns: [] };
 
 /** Tells about the road wherever the land is known. */
-export class Road {
+export class Road implements OwnRoad {
   private known = new Map<number, Known[]>();
-  private crossed = new Map<number, Crossing[]>();
+  /** What was worked out while a part of the land was missing. It counts only until more land has come. */
+  private guessed = new Map<number, Known[]>();
+  private profiles = new Map<number, Profile>();
   /** Goes up whenever something had to be worked out without its land. */
   private doubts = 0;
   private heights = new Map<number, number>();
@@ -106,12 +104,11 @@ export class Road {
   /** Height of the land at each sample, and of a road that follows it softly. */
   private readonly land: Float64Array;
   private readonly level: Float64Array;
-  /** Height of the finished surface, for the ends of bridges. */
-  surfaceAt: (x: number, z: number) => number;
+  /** The other roads beside a piece that are not on the land. Whoever knows them sets this. */
+  liftedAt: (piece: number) => Lifted = () => ({ parts: [], above: [] });
 
   /** `landsAt` gives the land around a box, which has to be loaded already. */
   constructor(private path: Path, private stages: readonly Stage[], private landsAt: (box: Box) => Land[], natural: (x: number, z: number) => number = () => 0) {
-    this.surfaceAt = natural;
     const { count, x, z, real, driven } = path;
     const every = 4;
     const some = Array.from({ length: Math.ceil(count / every) + 1 }, (_, i) => { const k = Math.min(count - 1, i * every); return natural(x[k]!, z[k]!); });
@@ -144,11 +141,16 @@ export class Road {
   private look(piece: number): Known[] {
     let all = this.known.get(piece);
     if (all) return all;
+    all = this.guessed.get(piece);
+    if (all) {
+      this.doubts++;
+      return all;
+    }
     const from = piece * pieceLength;
     const box = this.boxOf(from, from + pieceLength, 16);
     const lands = this.landsAt(box);
     const isNear = (b: Box) => b[0] < box[2] && box[0] < b[2] && b[1] < box[3] && box[1] < b[3];
-    const parts = lands.flatMap((land) => land.lines.filter((l) => (carRoads.has(l.kind) || l.kind === 'river') && isNear(l.box)).flatMap((line) =>
+    const parts = lands.flatMap((land) => land.lines.filter((l) => (carRoads.has(l.kind) || l.kind === 'river' || l.kind === 'rail') && isNear(l.box)).flatMap((line) =>
       Array.from({ length: line.points.length / 2 - 1 }, (_, i) => ({ line, ax: line.points[i * 2]!, az: line.points[i * 2 + 1]!, bx: line.points[i * 2 + 2]!, bz: line.points[i * 2 + 3]! }))
         .filter((p) => isNear([Math.min(p.ax, p.bx), Math.min(p.az, p.bz), Math.max(p.ax, p.bx), Math.max(p.az, p.bz)]))));
     const areas = lands.flatMap((land) => land.areas.filter((a) => (a.ground === 'water' || a.ground === 'town' || a.ground === 'works' || a.ground === 'paved') && isNear(a.box)));
@@ -164,18 +166,32 @@ export class Road {
         const t = Math.max(0, Math.min(1, ((x - ax) * lx + (z - az) * lz) / (long * long)));
         const far = Math.hypot(ax + lx * t - x, az + lz * t - z);
         if (line.kind === 'river') isWater ||= far < 5;
-        else {
+        else if (line.kind !== 'rail') {
           const cost = far + 14 * Math.abs((lx * dz - lz * dx) / long);
           if (cost < best) [best, found] = [cost, line];
         }
       }
       return {
         kind: found ? (found.kind as RoadKind) : null, isBridge: found?.isBridge ?? false, isTunnel: found?.isTunnel ?? false, isWater, isTown: areas.some((a) => (a.ground === 'town' || (a.ground !== 'water' && styleAt(towns, x, z).kind === 'core')) && isInside(a.rings, x, z)),
-        ...(found?.ref && { ref: found.ref }), ...(found?.country && { country: found.country }),
+        ...(found && { line: found }), ...(found?.ref && { ref: found.ref }), ...(found?.country && { country: found.country }),
       };
     });
-    if (lands.includes(unknown)) this.doubts++;
-    else this.known.set(piece, all);
+    // A bridge is often so short on the screen that it has only one or two samples. If a road goes through, it has to be a real one.
+    const under = parts.filter(({ line }) => !line.isBridge && (line.kind === 'motorway' || line.kind === 'road' || line.kind === 'rail' || line.kind === 'ramp'));
+    all.forEach((known, k) => {
+      if (![-2, -1, 0, 1, 2].some((n) => all![k + n]?.isBridge)) return;
+      const [a, b] = [spotAt(this.path, from + k), spotAt(this.path, from + k + 1)];
+      known.isOver = under.some(({ line, ax, az, bx, bz }) => {
+        if (line === known.line) return false;
+        const cross = (b.x - a.x) * (bz - az) - (b.z - a.z) * (bx - ax);
+        const [t, u] = [((ax - a.x) * (bz - az) - (az - a.z) * (bx - ax)) / cross, ((ax - a.x) * (b.z - a.z) - (az - a.z) * (b.x - a.x)) / cross];
+        return t >= 0 && t < 1 && u >= 0 && u <= 1 && Math.abs(cross) > 0.2 * Math.hypot(b.x - a.x, b.z - a.z) * Math.hypot(bx - ax, bz - az);
+      });
+    });
+    if (lands.includes(unknown)) {
+      this.doubts++;
+      this.guessed.set(piece, all);
+    } else this.known.set(piece, all);
     return all;
   }
 
@@ -194,9 +210,16 @@ export class Road {
     return [...votes].reduce<[RoadKind, number]>((best, vote) => (vote[1] > best[1] ? vote : best), ['street', 0])[0];
   }
 
+  /** The map has a bridge here, but nothing larger than a path or a small street goes through below it. */
+  hasPassage(i: number): boolean {
+    for (let k = -4; k <= 4; k++) if (this.at(i + k).isBridge) return true;
+    return false;
+  }
+
   /** Whether the road leaves the ground here. Small bridges over a path are left out. */
   isBridge(i: number): boolean {
     if (this.isTunnel(i)) return false;
+    for (let k = -2; k <= 2; k++) if (this.at(i + k).isOver) return true;
     let count = 0;
     for (let k = -2; k <= 2; k++) {
       const { isBridge, isWater } = this.at(i + k);
@@ -274,43 +297,62 @@ export class Road {
 
   /** The edges at a sample. Where the kind changes, one profile turns into the other. */
   private profileAt(i: number): Profile {
+    const old = this.profiles.get(i);
+    if (old) return old;
+    const { doubts } = this;
     const reach = 5;
     const sum: Profile = { far: 0, middle: 0, left: 0, right: 0, lane: 0 };
     for (let k = -reach; k <= reach; k++) {
       const profile = profiles[this.kindAt(i + k)];
       for (const edge of Object.keys(sum) as (keyof Profile)[]) sum[edge] += profile[edge] / (2 * reach + 1);
     }
+    if (doubts === this.doubts) this.profiles.set(i, sum);
     return sum;
   }
 
-  /** Where other roads cross above this piece. */
-  crossingsIn(piece: number): Crossing[] {
-    let all = this.crossed.get(piece);
-    if (all) return all;
-    all = [];
-    const { path } = this;
-    const from = piece * pieceLength;
-    const to = Math.min(path.count - 1, from + pieceLength);
-    const box = this.boxOf(from, to, 1);
-    for (const line of this.landsAt(box).flatMap((land) => land.lines)) {
-      const width = line.kind === 'motorway' || line.kind === 'dual' ? 12 : line.kind === 'road' ? 9 : line.kind === 'street' || line.kind === 'rail' ? 6.5 : 0;
-      if (!line.isBridge || !width || line.box[0] > box[2] || line.box[2] < box[0] || line.box[1] > box[3] || line.box[3] < box[1]) continue;
-      for (let k = 2; k < line.points.length; k += 2) {
-        const [ax, az, bx, bz] = [line.points[k - 2]!, line.points[k - 1]!, line.points[k]!, line.points[k + 1]!];
-        for (let i = from; i < to; i++) {
-          const [px, pz, qx, qz] = [path.x[i]!, path.z[i]!, path.x[i + 1]!, path.z[i + 1]!];
-          const cross = (qx - px) * (bz - az) - (qz - pz) * (bx - ax);
-          const [t, u] = [((ax - px) * (bz - az) - (az - pz) * (bx - ax)) / cross, ((ax - px) * (qz - pz) - (az - pz) * (qx - px)) / cross];
-          const long = Math.hypot(bx - ax, bz - az);
-          if (!(t >= 0 && t < 1 && u >= 0 && u <= 1) || Math.abs(cross) < 0.55 * long * Math.hypot(qx - px, qz - pz)) continue;
-          all.push({ at: i, x: px + (qx - px) * t, z: pz + (qz - pz) * t, dx: (bx - ax) / long, dz: (bz - az) / long, width });
-        }
+  lineAt(i: number): Line | undefined {
+    return this.at(i).line;
+  }
+
+  edgesAt(i: number): { far: number; right: number } {
+    const { far, right } = this.profileAt(i);
+    return { far, right };
+  }
+
+  isWide(i: number): boolean {
+    return isWide(this.kindAt(i));
+  }
+
+  /** Whether a part of another road would be in the room of the own one, up to where a truck ends. There is no place for it then. */
+  isInWay(p: Raised): boolean {
+    const { sample, side } = p.way;
+    if (sample[p.at]! < 0 || Math.min(Math.abs(side[p.at]!), Math.abs(side[p.at + 1]!)) > 34) return false;
+    const mesh = new MeshBuilder();
+    addRaised(mesh, [p], this, 0, 0);
+    const { position, index } = mesh.build();
+    const { x, z, count } = this.path;
+    const [first, last] = [Math.max(1, Math.round(Math.min(sample[p.at]!, sample[p.at + 1]!)) - 9), Math.min(count - 2, Math.round(Math.max(sample[p.at]!, sample[p.at + 1]!)) + 9)];
+    for (let t = 0; t < index.length; t += 3) {
+      const corners = [0, 1, 2].map((k) => { const i = index[t + k]! * 3; return [position[i]!, position[i + 1]!, position[i + 2]!] as const; });
+      const long = Math.max(...[0, 1, 2].map((k) => Math.hypot(corners[k]![0] - corners[(k + 1) % 3]![0], corners[k]![2] - corners[(k + 1) % 3]![2])));
+      const parts = Math.max(1, Math.ceil(long / 1.2));
+      for (let u = 0; u <= parts; u++) for (let v = 0; v <= parts - u; v++) {
+        const w = parts - u - v;
+        const [px, py, pz] = [0, 1, 2].map((a) => (corners[0]![a]! * u + corners[1]![a]! * v + corners[2]![a]! * w) / parts) as [number, number, number];
+        let [best, at] = [Infinity, -1];
+        for (let i = first; i <= last; i++) { const d = (x[i]! - px) ** 2 + (z[i]! - pz) ** 2; if (d < best) [best, at] = [d, i]; }
+        if (at < 0 || best > 24 ** 2) continue;
+        const [wx, wz] = [x[at + 1]! - x[at - 1]!, z[at + 1]! - z[at - 1]!];
+        const wide = Math.hypot(wx, wz) || 1;
+        const beside = (wx * (pz - z[at]!) - wz * (px - x[at]!)) / wide;
+        const { far, right } = this.edgesAt(at);
+        if (beside > right - 0.3 || beside < far + 0.3) continue;
+        const ahead = ((px - x[at]!) * wx + (pz - z[at]!) * wz) / wide / step;
+        const high = py - (this.heightAt(at) + (this.heightAt(at + Math.sign(ahead)) - this.heightAt(at)) * Math.min(1, Math.abs(ahead)));
+        if (high > 0.03 && high < room) return true;
       }
     }
-    // Both halves of a wide road are one bridge here, and none stands where the truck itself is on one.
-    all = all.sort((a, b) => a.at - b.at).filter((c, i, list) => (i === 0 || c.at - list[i - 1]!.at > 9) && this.heightAt(c.at) - this.groundAt(c.at) < 3 && !this.isTunnel(c.at));
-    if (!this.landsAt(box).includes(unknown)) this.crossed.set(piece, all);
-    return all;
+    return false;
   }
 
   /** The country that most samples of a piece belong to. Some roads do not tell. */
@@ -435,10 +477,8 @@ export class Road {
       }
     }
 
-    for (const crossing of this.crossingsIn(piece)) {
-      const edges = this.profileAt(crossing.at);
-      addCrossing(mesh, { ...crossing, x: crossing.x - x0, z: crossing.z - z0 }, spotAt(path, crossing.at), edges, this.heightAt(crossing.at) + above, (x, z) => this.surfaceAt(x + x0, z + z0));
-    }
+    const lifted = this.liftedAt(piece);
+    addRaised(mesh, lifted.parts.filter((p) => !this.isInWay(p)), this, x0, z0);
 
     const country = this.countryOf(piece);
     const ref = mostOf(this.look(piece).flatMap(({ ref }) => ref ?? []));
@@ -451,15 +491,19 @@ export class Road {
       if (rows.length) signs.push({ at: i, kind: 'distances', country: country ?? 'DE', isMotorway: kind === 'motorway', rows, ...(ref && { ref }) });
     }
     const tunnel = Uint8Array.from(heights, (_, k) => Number(this.isTunnel(from + k)));
-    const over = [piece - 1, piece, piece + 1].filter((p) => p >= 0 && p * pieceLength < path.count - 1).flatMap((p) => this.crossingsIn(p));
-    const room = Uint8Array.from(heights, (_, k) => Number(!tunnel[k] && !this.isBridge(from + k) && over.every((c) => Math.abs(c.at - from - k) > 11)));
+    const room = Uint8Array.from(heights, (_, k) => Number(!tunnel[k] && !this.isBridge(from + k) && lifted.above.every((at) => Math.abs(at - from - k) > 11)));
     return { from, x: x0, z: z0, mesh: mesh.build(), things: things.build(), heights, tunnel, room, kind, signs, ...(ref && { ref }), ...(country && { country }) };
+  }
+
+  /** More land is known now. */
+  landCame(): void {
+    this.guessed.clear();
   }
 
   /** Forgets what lies far behind the truck. */
   forget(before: number): void {
-    for (const map of [this.heights, this.tunnels]) for (const i of map.keys()) if (i < before * pieceLength) map.delete(i);
-    for (const map of [this.known, this.crossed]) for (const piece of map.keys()) if (piece < before) map.delete(piece);
+    for (const map of [this.heights, this.tunnels, this.profiles]) for (const i of map.keys()) if (i < before * pieceLength) map.delete(i);
+    for (const map of [this.known]) for (const piece of map.keys()) if (piece < before) map.delete(piece);
   }
 }
 
@@ -476,34 +520,5 @@ function addMouth(mesh: MeshBuilder, { far, right, high, low, at }: Hall, inside
     const [a, b] = [inside[i - 1]!, inside[i]!];
     const roof = (s: Hall) => Math.max(s.low - s.high, tunnelHigh) + 0.3;
     mesh.quad(a.at(a.far - 17, roof(a)), a.at(a.right + 17, roof(a)), b.at(b.right + 17, roof(b)), b.at(b.far - 17, roof(b)), 'bank');
-  }
-}
-
-/** A bridge above the road, with banks at both ends. It has no pillars, because they would stand between the camera and the truck. */
-function addCrossing(mesh: MeshBuilder, { x, z, dx, dz, width }: Crossing, way: { dx: number; dz: number }, { far, right }: Profile, above: number, surfaceAt: (x: number, z: number) => number): void {
-  // Along the bridge, the road is wider the more slanted both cross.
-  const side = dz * way.dx - dx * way.dz; // positive when the bridge leads to the right
-  const [ex, ez, slant] = side > 0 ? [dx, dz, side] : [-dx, -dz, -side];
-  const [start, end] = [Math.min(far - 7, 3 - free.left) / slant, (right + 6) / slant];
-  const at = (along: number): [number, number] => [x + ex * along, z + ez * along];
-  const [mx, mz] = at((start + end) / 2);
-  mesh.box([mx, above, mz], [end - start, 0.9, width], [ex, ez], 'deck', false);
-  for (const out of [1, -1]) {
-    const [px, pz] = [mx - ez * out * (width / 2 - 0.1), mz + ex * out * (width / 2 - 0.1)];
-    mesh.box([px, above + 0.9, pz], [end - start, 0.8, 0.12], [ex, ez], 'steel');
-  }
-  const [sx, sz, half, long] = [-ez, ex, width / 2, 62];
-  for (const [edge, out] of [[start, -1], [end, 1]] as const) {
-    const point = (along: number, across: number, y: number) => { const [px, pz] = at(edge + out * along); return [px + sx * across, y, pz + sz * across]; };
-    const top = above + 0.9;
-    const slope = half + 11;
-    const [ex1, ez1] = at(edge + out * long);
-    const [sx1, sz1] = at(edge);
-    // Both ends of the bank lie on the land, however high it is there.
-    const [end0, foot] = [surfaceAt(ex1, ez1) + 0.05, surfaceAt(sx1, sz1) - 1.5];
-    mesh.quad(point(0, -half, top), point(0, half, top), point(long, half, end0), point(long, -half, end0), 'lane');
-    mesh.quad(point(0, half, top), point(0, slope, foot), point(long, half + 2, end0 - 2), point(long, half, end0), 'bank');
-    mesh.quad(point(0, -slope, foot), point(0, -half, top), point(long, -half, end0), point(long, -half - 2, end0 - 2), 'bank');
-    mesh.quad(point(0, half, top), point(0, -half, top), point(0, -slope, foot), point(0, slope, foot), 'concrete');
   }
 }
