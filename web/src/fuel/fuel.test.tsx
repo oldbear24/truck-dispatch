@@ -71,7 +71,12 @@ describe('the tank on the way', () => {
 describe('the fuel in a plan', () => {
   it('is one line for somebody who does not care', () => {
     expect(textOf(planText(trip, options[1]!.full, city))).toBe('Fills up at motorway services near Niemodlin: 460 l for €1.42/l, saves €37.');
-    expect(planText({ stop: null }, undefined, city)).toBe('No fuel stop. The tank is enough for this trip.');
+    const calm = { ...trip, stop: null, start: 599, end: 404 };
+    expect(textOf(planText(calm, undefined, city))).toBe('No fuel stop. The tank is enough: 599 l before and 404 l after this trip.');
+    // Below the reserve, the player should see the tank.
+    expect(planText({ ...calm, end: 40 }, undefined, city)).toBe('No fuel stop. The tank is enough for this trip.');
+    const bars = (end: number) => part({ ...quote, fuel: { ...quote.fuel!, ...calm, end } }).split('<details')[0]!.includes('gauge-bar');
+    expect([bars(404), bars(40), part(quote).split('<details')[0]!.includes('gauge-bar')]).toEqual([false, true, true]);
     expect([780, 20, -1200].map(savesText)).toEqual(['saves €8', 'the usual price', 'costs €12 more than usual']);
     const html = part(quote);
     expect(html).not.toMatch(/<details[^>]* open/);

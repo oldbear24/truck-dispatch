@@ -31,6 +31,19 @@ export class Keys {
   }
 }
 
+/** The keys of one plan, as long as it is open: one for each choice in it. Going back to an earlier choice also goes back to its key. */
+export class ChoiceKeys {
+  private readonly known = new Map<string, string>();
+
+  /** @param choice What the player can still change in the plan. Undefined while the plan decides. */
+  keyFor(choice: unknown): string {
+    const text = JSON.stringify(choice) ?? '';
+    const key = this.known.get(text) ?? newKey();
+    this.known.set(text, key);
+    return key;
+  }
+}
+
 /** Why something did not happen, or that nobody knows. */
 export interface Failure { title: string; text: string; isUnclear: boolean }
 

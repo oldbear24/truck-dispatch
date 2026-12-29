@@ -43,7 +43,7 @@ export function stageText(segments: Segment[], i: number, legs: Drive[], placeNa
     case 'wait': return `${stageName.wait} ${waitsText(kind === 'wait' ? cause : 'too_heavy')}`;
     case 'repair': return `${stageName.repair} with ${brokenText(cause)}`;
     case 'drive':
-      if (detour != null) return !stop ? 'Driving around trouble' : wayOf(segments, i) === 'back' ? 'Back to the road' : `Leaving the road to ${stopText(stop)}`;
+      if (detour != null) return !stop ? (cause === 'weight_check' ? 'Going around the police check' : 'Driving around trouble') : wayOf(segments, i) === 'back' ? 'Back to the road' : `Leaving the road to ${stopText(stop)}`;
       return legs.length > 1 && goal !== null ? `Driving ${loaded ? '' : 'empty '}to ${goal}` : stageName.drive;
   }
 }

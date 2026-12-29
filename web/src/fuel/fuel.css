@@ -16,6 +16,7 @@
 .fuel-part > .gauges { padding-left: 2rem; }
 .fuel-part details { padding-left: 2rem; }
 .fuel-part[aria-busy='true'] .gauges { opacity: 0.6; }
+.fuel-part details .gauges { margin-top: 0.375rem; }
 .fuel-part fieldset { padding: 0; border: 0; }
 .fuel-part legend { padding: 0.375rem 0 0.25rem; font: 700 1rem/1.25 var(--plate); }
 .fuel-part .quiet { min-height: 2.25rem; margin-top: 0.25rem; text-decoration: underline; text-decoration-color: var(--worn); text-underline-offset: 0.25em; }

@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { type TripReport, type TripSummary, getTrip, getTrips } from '../api';
+import { type DriverMessage, type Truck, type TripReport, type TripSummary, getTrip, getTrips } from '../api';
 import { useNames } from '../cities';
 import { FilmLinks } from '../film/FilmLinks';
 import { duration, exactMoney, kilometres, past, roundChange } from '../format';
@@ -9,6 +9,7 @@ import { useLoaded } from '../hooks/useLoaded';
 import { mainMeters } from '../legs';
 import { Link } from '../Link';
 import { laneText, tripEnds } from '../names';
+import { withChecks } from '../road/avoided';
 import { OnTheWay } from '../road/OnTheWay';
 import { RecordBook } from '../records/RecordBook';
 import { loadText } from '../text';
@@ -21,6 +22,9 @@ import { Tachograph } from './Tachograph';
 import { Trouble } from './Trouble';
 
 interface Props {
+  /** Of the drivers. They know why a truck has taken another road. */
+  messages: DriverMessage[] | null;
+  fleet: Truck[];
   /** The trip in the address. A large screen shows the latest one until the player chooses. */
   chosen?: number;
   /** The record book is open instead of a trip. */
@@ -32,7 +36,7 @@ interface Props {
 }
 
 /** The finished trips, and the report of each. */
-export function Trips({ chosen, isRecords, isPhone, balance, speed }: Props) {
+export function Trips({ messages, fleet, chosen, isRecords, isPhone, balance, speed }: Props) {
   const { data, error, reload } = useLoaded(getTrips, balance);
   const known = useRef<number | null>(null);
   if (data) known.current ??= Math.max(0, ...data.map((t) => t.id));
@@ -54,7 +58,7 @@ export function Trips({ chosen, isRecords, isPhone, balance, speed }: Props) {
   return (
     <Split id="trips" list={list} about={isRecords ? 'Record book' : 'Trip report'} isChosen={isRecords || chosen !== undefined} back="All trips">
       {isRecords && <RecordBook trigger={balance} />}
-      {shown !== undefined && <Report key={shown} id={shown} speed={speed} />}
+      {shown !== undefined && <Report key={shown} id={shown} speed={speed} messages={messages} fleet={fleet} />}
     </Split>
   );
 }
@@ -71,13 +75,14 @@ export function TripLine({ trip: t, isChosen = false }: { trip: TripSummary; isC
   );
 }
 
-function Report({ id, speed }: { id: number; speed: number }) {
+function Report({ id, speed, messages, fleet }: { id: number } & Pick<Props, 'speed' | 'messages' | 'fleet'>) {
   const { data, error, reload } = useLoaded(() => getTrip(id), id, true);
+  const truckId = fleet.find((t) => t.number === data?.truckNumber)?.id;
   return (
     <div className="scroll">
       {error && !data && <Trouble what="The report" isOld={false} error={error} onRetry={reload} />}
       {!data && !error && <p className="hint" role="status">Loading the report…</p>}
-      {data && <Result trip={data} speed={speed} />}
+      {data && <Result trip={truckId === undefined ? data : { ...data, segments: withChecks(data.segments, { truckId, departedAt: data.departedAt, arrivedAt: data.arrivedAt }, messages) }} speed={speed} />}
     </div>
   );
 }

@@ -21,8 +21,13 @@ export function savesText(cents: number): string {
   return cents > 0 ? `saves ${money(cents)}` : `costs ${money(-cents)} more than usual`;
 }
 
+/** Nothing to think about: no stop, and in the end there is still a tenth of the tank, which is the reserve of the plan. */
+export const isCalm = ({ stop, extra, end, tank }: Pick<TripFuel, 'stop' | 'extra' | 'end' | 'tank'>): boolean => !stop && !extra && end >= tank / 10;
+
 /** The whole plan in one line, for somebody who does not want to think about it. */
-export function planText({ stop, extra }: Pick<TripFuel, 'stop' | 'extra'>, buy: Pick<FuelBuy, 'saves'> | undefined, cityName: CityName): string {
+export function planText(fuel: Pick<TripFuel, 'stop' | 'extra' | 'start' | 'end' | 'tank'>, buy: Pick<FuelBuy, 'saves'> | undefined, cityName: CityName): string {
+  const { stop, extra, start, end } = fuel;
+  if (isCalm(fuel)) return `No fuel stop. The tank is enough: ${litres(start)} before and ${litres(end)} after this trip.`;
   if (!stop) return extra ? 'No fuel stop.' : 'No fuel stop. The tank is enough for this trip.';
   return `Fills up at ${placeText(stop, cityName)}: ${litres(stop.litres)} for ${perLitre(stop.price)}${buy ? `, ${savesText(buy.saves)}` : ''}.`;
 }
