@@ -10,7 +10,8 @@ import (
 
 // outcome is what companies have done that had some trucks from the start.
 type outcome struct {
-	perTruck float64 // EUR in a real day
+	perTruck  float64 // EUR in a real day
+	companies int
 	log
 }
 
@@ -34,7 +35,7 @@ func (p player) runWith(trucks, worlds, days int, prepare func(*firm), trailers 
 			}
 			companies++
 			wg.Go(inTurn(func() {
-				m := openMarket(cities, seed, calendar{season: wholeYear, isPlain: p.isPlain})
+				m := openMarket(cities, seed, calendar{season: wholeYear, isPlain: p.isPlain, noTanks: p.noTanks})
 				f := &firm{market: m, habits: p.habits, seen: make(notes, len(cities)), cash: sim.StartCapital}
 				prepare(f)
 				for range trucks {
@@ -58,7 +59,7 @@ func (p player) runWith(trucks, worlds, days int, prepare func(*firm), trailers 
 		}
 	}
 	wg.Wait()
-	o.perTruck = float64(sum/sim.Euro) / float64(companies*trucks*days)
+	o.perTruck, o.companies = float64(sum/sim.Euro)/float64(companies*trucks*days), companies
 	return o
 }
 

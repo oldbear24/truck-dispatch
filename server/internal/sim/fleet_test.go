@@ -19,6 +19,7 @@ type player struct {
 	visits  []float64 // hours of the real day
 	evening sim.Money // what the van brings in a real day, on average
 	isPlain bool      // lives in a world as before there were trailers, see calendar
+	noTanks bool      // the same for fuel
 	apart   int       // begins only in every n-th city, so that there can be more worlds. 0 for all cities
 	habits
 }
@@ -37,6 +38,8 @@ type habits struct {
 	peeks     int      // books, looks at the market there and cancels, until so many loads are known
 	fee       sim.Money
 	rules     *sim.DispatchRules // a dispatcher decides by them
+
+	plansFuel bool // looks at the prices of fuel for each trip, and not only at the plan
 
 	weight  attitude
 	isLoyal bool // a truck keeps the trailer that it has got, and never changes it where another one stands
@@ -118,6 +121,7 @@ type spot struct {
 	free  time.Duration // since when, or from when on
 	hours sim.DriverHours
 	pulls *trailer
+	tank  sim.Tank
 }
 
 // order is a trip as a player books it, and what will happen on it.
@@ -126,6 +130,9 @@ type order struct {
 	booked time.Duration
 	takes  *trailer // instead of the one behind the truck. Nil to keep that one.
 	fate            // what nobody knows yet
+
+	wish    wishFuel
+	decided *filling // from the departure on
 }
 
 // journey is a trip with a load that has been worked out, as far as the player
@@ -141,6 +148,10 @@ type journey struct {
 	held   time.Duration // the same because it is too heavy
 	fined  bool
 	told   answers // so far
+
+	fuel   filling
+	burned sim.Money
+	tour   tour
 }
 
 // last is where the truck will be after everything that it has to do.
@@ -155,6 +166,7 @@ type firm struct {
 	*market
 	habits
 	seen     notes
+	expects  float64 // cents for a litre at the next good place, see planFuel
 	special  map[sim.TrailerKind]*specialNotes
 	cash     sim.Money
 	trucks   []*asset
@@ -174,6 +186,10 @@ type log struct {
 	took                                       time.Duration // all trips together
 	meters, emptyMeters                        int64
 	income                                     sim.Money
+
+	fills       int       // stops for fuel
+	fuel        sim.Money // what the trips paid for what they burned
+	emergencies int       // trips that ended with nothing in the tank
 }
 
 // add counts a trip that began, or could have begun, at some time.
@@ -206,6 +222,13 @@ func (l *log) add(j journey, began time.Duration) {
 		l.emptyMeters += j.Meters
 	}
 	l.meters, l.emptyMeters, l.income = l.meters+j.Meters, l.emptyMeters+j.Empty, l.income+j.Income
+	l.fuel += j.burned
+	if j.fuel.fill != nil {
+		l.fills++
+	}
+	if j.ends.tank.Ml == 0 {
+		l.emergencies++
+	}
 }
 
 func (l *log) addAll(o log) {
@@ -213,6 +236,7 @@ func (l *log) addAll(o log) {
 	l.meters, l.emptyMeters, l.income = l.meters+o.meters, l.emptyMeters+o.emptyMeters, l.income+o.income
 	l.trips, l.late, l.breakdowns, l.troubles, l.answers = l.trips+o.trips, l.late+o.late, l.breakdowns+o.breakdowns, l.troubles+o.troubles, l.answers+o.answers
 	l.took += o.took
+	l.fills, l.fuel, l.emergencies = l.fills+o.fills, l.fuel+o.fuel, l.emergencies+o.emergencies
 }
 
 // share is how many of all trips that is, in percent.
@@ -222,7 +246,7 @@ var gameMonday = time.Date(2027, 1, 4, 0, 0, 0, 0, time.UTC)
 
 func (f *firm) add(home int, m sim.Model) *asset {
 	t := &trailer{Trailer: sim.TrailerOf(sim.Curtain)}
-	a := &asset{model: m, since: f.now, stands: spot{home, f.starts[home], f.now, sim.DriverHours{ExtensionsLeft: sim.EURules.WeeklyExtensions}, t}}
+	a := &asset{model: m, since: f.now, stands: spot{home, f.starts[home], f.now, sim.DriverHours{ExtensionsLeft: sim.EURules.WeeklyExtensions}, t, m.Type.FullTank(sim.StandardRates.FuelPerLitre)}}
 	f.trucks, f.trailers = append(f.trucks, a), append(f.trailers, t)
 	return a
 }
@@ -261,10 +285,10 @@ func (f *firm) workOut(m sim.Model, from spot, o order, a answers) journey {
 	if o.takes != nil {
 		pulls = o.takes
 	}
-	legs := []sim.Leg{o.road.work}
+	legs, meters := []sim.Leg{o.road.work}, []int64{o.road.meters}
 	if o.at != from.at {
 		way := between[[2]string{from.at, o.at}]
-		legs, c.Meters = []sim.Leg{{Drive: way.work.Drive}, o.road.work}, c.Meters+way.meters
+		legs, meters, c.Meters = []sim.Leg{{Drive: way.work.Drive}, o.road.work}, []int64{way.meters, o.road.meters}, c.Meters+way.meters
 		if way.work.Load > 0 { // not within the city
 			c.Empty = way.meters
 		}
@@ -274,11 +298,15 @@ func (f *firm) workOut(m sim.Model, from spot, o order, a answers) journey {
 		legs = slices.Clone(legs)
 		legs[0].Swap = sim.SwapTime
 	}
-	segments, after := sim.PlanTrip(sim.EURules, from.hours.AfterIdle(sim.EURules, gameMonday.Add(from.free), gameMonday.Add(departs)), legs...)
+	t := tour{Crew: sim.Crew{Model: m, Driver: sim.Usual, Trailer: pulls.Trailer}, tank: from.tank, from: f.cities[from.city].City,
+		hours: from.hours.AfterIdle(sim.EURules, gameMonday.Add(from.free), gameMonday.Add(departs)),
+		day:   int(min(departs, max(f.at, f.now)) / (24 * time.Hour)), // nobody knows the prices of later
+		legs:  legs, meters: meters, road: o.road, wish: o.wish, decided: o.decided, pays: o.pays(departs)}
+	segments, after, costs, tank, fuel := f.drive(t)
 	arrives := departs + segments[len(segments)-1].End
-	j := journey{ends: spot{o.to, o.end, arrives, after, pulls}, order: o}
+	j := journey{ends: spot{o.to, o.end, arrives, after, pulls, tank}, order: o, fuel: fuel, burned: costs.Fuel, tour: t}
 	c.Income = sim.Payment(o.Reward, arrives-o.deadline)
-	c.Costs = sim.Crew{Model: m, Driver: sim.Usual, Trailer: pulls.Trailer}.CostOf(sim.StandardRates, c.Meters, segments).Total() + onTheRoad(segments, a, o.Tonnes)
+	c.Costs = costs.Total() + onTheRoad(segments, a, o.Tonnes)
 	if f.rules != nil && o.Reward > 0 {
 		c.Costs += sim.DispatcherPerLoad
 	}
@@ -307,6 +335,15 @@ func (f *firm) depart(a *asset) {
 		left := a.stands.pulls
 		left.stands, left.city = true, a.stands.city
 		t.stands, t.isTaken = false, false
+	}
+	if j.decided == nil && !f.noTanks {
+		// From now on, the price of the fuel stays as it is.
+		known := j.order
+		known.fate = fate{}
+		now := f.workOut(a.model, a.stands, known, noAnswer)
+		now.fate, now.decided = j.fate, &now.fuel
+		f.change(a, now)
+		j = &a.trips[0]
 	}
 	if j.real != nil || j.fate == (fate{}) || j.begins > 0 {
 		return
@@ -610,6 +647,9 @@ func (f *firm) book(a *asset, j journey) {
 	}
 	j.fate = f.fate(legs)
 	a.trips = append(a.trips, j)
+	if f.plansFuel {
+		f.planFuel(a)
+	}
 }
 
 // goSomewhere sends a truck away empty that finds no load for its trailer: home to
@@ -807,7 +847,7 @@ func firmsIn(worlds uint64, p player, days int, wishes ...wish) []*firm {
 				continue
 			}
 			wg.Go(inTurn(func() {
-				f := live(openMarket(cities, seed, calendar{season: wholeYear, isPlain: p.isPlain}), home, p, days, wishes...)
+				f := live(openMarket(cities, seed, calendar{season: wholeYear, isPlain: p.isPlain, noTanks: p.noTanks}), home, p, days, wishes...)
 				mu.Lock()
 				defer mu.Unlock()
 				all = append(all, f)

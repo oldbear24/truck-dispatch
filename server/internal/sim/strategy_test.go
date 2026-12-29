@@ -62,6 +62,7 @@ type calendar struct {
 	season  func(now time.Duration) sim.Season
 	isDry   bool // a drought that never ends
 	isPlain bool // no special loads, no heavy ones and no weight checks, as before there were trailers
+	noTanks bool // fuel costs the same everywhere, and nobody has to fill up, as before there were tanks
 }
 
 func only(s sim.Season) calendar {
@@ -113,6 +114,7 @@ type market struct {
 	extras  *rand.Rand // for special and heavy loads. All luck is apart from the other, so that none of it changes the usual freight.
 	fates   *rand.Rand
 	isQuiet bool // nothing happens on the road, and drivers can stop everywhere
+	fuel    *fuelMarket
 }
 
 type offer struct {
@@ -131,6 +133,7 @@ type offer struct {
 type road struct {
 	meters int64
 	work   sim.Leg
+	pumps  func() []pump // nil for none
 }
 
 // between has the roads from place to place.
@@ -153,11 +156,12 @@ func estimate(a, b places.Place) road {
 	km := degree * math.Hypot(east, b.Lat-a.Lat)
 	if a.City == b.City {
 		km *= 1.47
-		return road{int64(km * 1000), sim.Leg{Drive: time.Duration(km / 40 * float64(time.Hour))}}
+		return road{int64(km * 1000), sim.Leg{Drive: time.Duration(km / 40 * float64(time.Hour))}, nil}
 	}
 	km *= 1.25
 	drive := time.Duration(km / 72 * float64(time.Hour))
-	return road{int64(km * 1000), sim.Leg{Load: time.Hour, Drive: drive, Unload: time.Hour, Stops: stopsAlong(a.ID+" "+b.ID, drive)}}
+	list := stopsAlong(a.ID+" "+b.ID, drive)
+	return road{int64(km * 1000), sim.Leg{Load: time.Hour, Drive: drive, Unload: time.Hour, Stops: list}, sync.OnceValue(func() []pump { return pumpsAlong(a, b, drive, list) })} // there are many roads, and most of them have no trips
 }
 
 // near are how many other cities get every road that freight can use. The rest
@@ -221,7 +225,7 @@ func startOf(c city) string {
 }
 
 func openMarket(cities []city, seed uint64, when calendar) *market {
-	m := &market{calendar: when, rng: rand.New(rand.NewPCG(seed, 1)), cities: cities, open: make([][]offer, len(cities)), looked: make([]time.Duration, len(cities)), extras: rand.New(rand.NewPCG(seed, 19)), fates: rand.New(rand.NewPCG(seed, 13))}
+	m := &market{calendar: when, rng: rand.New(rand.NewPCG(seed, 1)), cities: cities, open: make([][]offer, len(cities)), looked: make([]time.Duration, len(cities)), extras: rand.New(rand.NewPCG(seed, 19)), fates: rand.New(rand.NewPCG(seed, 13)), fuel: openPumps(seed)}
 	for from := range cities {
 		var others, buyers []sim.City
 		for to, c := range cities {
@@ -362,6 +366,14 @@ func (m *market) put(rng *rand.Rand, from int, sender sim.Character, goods []sim
 		perKm: float64(o.Reward) / float64(r.meters) * 1000, risk: riskOf(o, r.meters) / float64(r.meters) * 1000, expires: m.now + o.OpenFor, deadline: m.now + o.DueIn})
 }
 
+// pays returns what the customer pays if a trip that begins then takes so long.
+func (o offer) pays(departs time.Duration) func(time.Duration) (sim.Money, bool) {
+	return func(took time.Duration) (sim.Money, bool) {
+		late := departs + took - o.deadline
+		return sim.Payment(o.Reward, late), late > 0
+	}
+}
+
 // riskOf is what a player who thinks expects to pay for the weight, in cents: the
 // fine, the other truck, and some hours that are lost.
 func riskOf(o sim.Offer, meters int64) float64 {
@@ -438,6 +450,8 @@ func play(m *market, home int, points strategy) (c career) {
 	city, free, n := home, time.Duration(0), make(notes, len(m.cities))
 	at := m.starts[home]
 	hours := sim.DriverHours{ExtensionsLeft: sim.EURules.WeeklyExtensions}
+	truck := sim.Crew{Model: sim.ModelByID("bozena"), Driver: sim.Usual}
+	tank := sim.Truck.FullTank(sim.StandardRates.FuelPerLitre)
 	for free < playTime {
 		departs := free + thinking
 		for m.now+time.Hour <= departs {
@@ -452,16 +466,17 @@ func play(m *market, home int, points strategy) (c career) {
 			}
 		}
 		o := m.take(city, best)
-		legs, meters := []sim.Leg{o.road.work}, o.road.meters
+		legs, meters := []sim.Leg{o.road.work}, []int64{o.road.meters}
 		if o.at != at {
 			short := between[[2]string{at, o.at}]
-			legs, meters = []sim.Leg{short.work, o.road.work}, meters+short.meters
+			legs, meters = []sim.Leg{short.work, o.road.work}, []int64{short.meters, o.road.meters}
 			alone, _ := sim.PlanTrip(sim.EURules, sim.DriverHours{}, short.work)
 			c.add(career{short: 1, shortMeters: short.meters, shortCosts: sim.CostOf(sim.StandardRates, short.meters, alone).Total()})
 		}
 		legs = m.road(legs, m.fate(legs), noAnswer, o.Tonnes)
-		segments, after := sim.PlanTrip(sim.EURules, hours.AfterIdle(sim.EURules, monday.Add(free), monday.Add(departs)), legs...)
-		city, at, hours, free = o.to, o.end, after, departs+segments[len(segments)-1].End
+		segments, after, costs, left, _ := m.drive(tour{Crew: truck, tank: tank, hours: hours.AfterIdle(sim.EURules, monday.Add(free), monday.Add(departs)), from: m.cities[city].City,
+			day: int(departs / (24 * time.Hour)), legs: legs, meters: meters, road: o.road, pays: o.pays(departs)})
+		city, at, hours, free, tank = o.to, o.end, after, departs+segments[len(segments)-1].End, left
 		if free > o.deadline {
 			c.late++
 		}
@@ -469,7 +484,7 @@ func play(m *market, home int, points strategy) (c career) {
 		if o.isAid {
 			c.aid += o.Tonnes
 		}
-		c.profit += sim.Payment(o.Reward, free-o.deadline) - sim.CostOf(sim.StandardRates, meters, segments).Total()
+		c.profit += sim.Payment(o.Reward, free-o.deadline) - costs.Total()
 		c.profit -= onTheRoad(segments, noAnswer, o.Tonnes)
 		c.lowest = min(c.lowest, c.profit)
 	}

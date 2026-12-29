@@ -72,14 +72,15 @@ func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also fun
 		}
 		for i, v := range inheritance {
 			model := sim.ModelByID(v.model)
+			tank := model.Type.FullTank(g.rates().FuelPerLitre)
 			driverID, err := g.firstDriver(ctx, tx, id, homeCity, i == 0)
 			if err != nil {
 				return err
 			}
 			var vehicleID int64
-			if err := tx.QueryRow(ctx, `INSERT INTO truck (company_id, number, type, model, name, city_id, place_id, driver_id, is_inherited, since)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, $9) RETURNING id`,
-				id, i+1, model.Type.ID, model.ID, v.name, homeCity, home.places[0].ID, driverID, now).Scan(&vehicleID); err != nil {
+			if err := tx.QueryRow(ctx, `INSERT INTO truck (company_id, number, type, model, name, city_id, place_id, driver_id, is_inherited, since, tank_ml, tank_value)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, $9, $10, $11) RETURNING id`,
+				id, i+1, model.Type.ID, model.ID, v.name, homeCity, home.places[0].ID, driverID, now, tank.Ml, int64(tank.Value)).Scan(&vehicleID); err != nil {
 				return err
 			}
 			vehicles = append(vehicles, vehicleID)

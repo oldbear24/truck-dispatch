@@ -232,8 +232,8 @@ func (p *player) another() int64 {
 	p.w.t.Helper()
 	driver := p.w.number(`INSERT INTO driver (company_id, name, age, face, home_city, is_owner, can_leave, wage, traits, hours, hours_at, ready_at)
 		SELECT company_id, 'Another', 40, 1, home_city, false, true, 100, '{}', hours, hours_at, ready_at FROM driver WHERE id = (SELECT driver_id FROM truck WHERE id = $1) RETURNING id`, p.truck)
-	id := p.w.number(`INSERT INTO truck (company_id, number, type, model, name, city_id, place_id, driver_id, is_inherited, since)
-		SELECT company_id, n, type, model, 'Truck ' || n, city_id, place_id, $3, false, since FROM truck, (SELECT max(number) + 1 AS n FROM truck WHERE company_id = $2) WHERE id = $1 RETURNING id`, p.truck, p.company, driver)
+	id := p.w.number(`INSERT INTO truck (company_id, number, type, model, name, city_id, place_id, driver_id, is_inherited, since, tank_ml, tank_value)
+		SELECT company_id, n, type, model, 'Truck ' || n, city_id, place_id, $3, false, since, tank_ml, tank_value FROM truck, (SELECT max(number) + 1 AS n FROM truck WHERE company_id = $2) WHERE id = $1 RETURNING id`, p.truck, p.company, driver)
 	p.w.exec(`INSERT INTO trailer (company_id, number, kind, truck_id, comes_with, is_inherited, since) VALUES ($1, $2::int, 'curtain', $2::bigint, $2::bigint, false, $3)`, p.company, id, p.w.clock.now())
 	return id
 }

@@ -66,6 +66,9 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/bookings", s.signedIn(s.book))
 	mux.HandleFunc("POST /api/bookings/cancel", s.signedIn(s.cancelBooking))
 	mux.HandleFunc("DELETE /api/bookings/{truckId}", s.signedIn(s.cancelBookings)) // from before version 0.9.0
+	mux.HandleFunc("GET /api/fuel", s.signedIn(s.fuel))
+	mux.HandleFunc("GET /api/trucks/{id}/fuel", s.signedIn(s.fuelOf))
+	mux.HandleFunc("POST /api/trucks/{id}/fuel", s.signedIn(s.setFuel))
 	mux.HandleFunc("GET /api/market", s.signedIn(s.market))
 	mux.HandleFunc("GET /api/outside", s.signedIn(s.outside))
 	mux.HandleFunc("GET /api/notebook", s.signedIn(s.notebook))
@@ -189,12 +192,44 @@ func (s *server) book(w http.ResponseWriter, r *http.Request, me account.Me) {
 		Start     string `json:"start"` // see game.Order
 		TrailerID int64  `json:"trailerId"`
 		Key       string `json:"key"`
+
+		Fuel *game.FuelChoice `json:"fuel"`
 	}
 	if !read(w, r, &in) || !validKey(w, in.Key) {
 		return
 	}
-	err := s.game.BookAsSeen(r.Context(), me.Company.ID, game.Order{TruckID: in.TruckID, FreightID: in.FreightID, Start: in.Start, TrailerID: in.TrailerID}, in.Key)
+	err := s.game.BookAsSeen(r.Context(), me.Company.ID, game.Order{TruckID: in.TruckID, FreightID: in.FreightID, Start: in.Start, TrailerID: in.TrailerID, Fuel: in.Fuel}, in.Key)
 	reply(w, r, struct{}{}, err)
+}
+
+// fuelOf says where a vehicle can fill up with a next load.
+func (s *server) fuelOf(w http.ResponseWriter, r *http.Request, me account.Me) {
+	freight, err := strconv.ParseInt(r.URL.Query().Get("freightId"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if id, ok := pathID(w, r, "id"); ok {
+		fuel, err := s.game.FuelOf(r.Context(), me.Company.ID, id, freight)
+		reply(w, r, map[string]*game.FuelQuote{"fuel": fuel}, err)
+	}
+}
+
+// setFuel changes where a vehicle fills up with a next load.
+func (s *server) setFuel(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		FreightID int64            `json:"freightId"`
+		Fuel      *game.FuelChoice `json:"fuel"` // null lets the plan decide
+		Key       string           `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.SetFuel(r.Context(), me.Company.ID, id, in.FreightID, in.Fuel, in.Key))
+	}
+}
+
+// fuel returns the prices of today. The page asks again when they end.
+func (s *server) fuel(w http.ResponseWriter, r *http.Request, _ account.Me) {
+	reply(w, r, s.game.FuelToday(), nil)
 }
 
 func (s *server) cancelBooking(w http.ResponseWriter, r *http.Request, me account.Me) {
@@ -355,6 +390,7 @@ var statusOf = []struct {
 	{game.ErrNotOnTrip, http.StatusConflict},
 	{game.ErrNextBooked, http.StatusConflict},
 	{game.ErrNoNext, http.StatusConflict},
+	{game.ErrNoBooking, http.StatusConflict},
 	{game.ErrFee, http.StatusConflict},
 	{game.ErrAnswered, http.StatusConflict},
 	{game.ErrTooLate, http.StatusConflict},
@@ -394,7 +430,11 @@ func reply(w http.ResponseWriter, r *http.Request, v any, err error) {
 			return
 		}
 		if errors.Is(err, game.ErrNewPlan) { // the page asks for the new one by itself
-			conflict(w, game.ErrNewPlan, "newPlan", true)
+			text := game.ErrNewPlan
+			if more, ok := errors.AsType[game.NewPlan](err); ok {
+				text = more
+			}
+			conflict(w, text, "newPlan", true)
 			return
 		}
 		if locked, ok := errors.AsType[account.Locked](err); ok {

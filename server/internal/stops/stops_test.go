@@ -29,6 +29,36 @@ func TestTheListMakesSense(t *testing.T) {
 	}
 }
 
+// The price of fuel follows from the country, also in towns that a border cuts in two.
+func TestCountryOfAStop(t *testing.T) {
+	count := map[string]int{}
+	for _, s := range All() {
+		count[s.Country]++
+	}
+	if count["DE"] < 6_000 || count["CZ"] < 3_000 || count["PL"] < 2_000 || count["SK"] < 1_000 || count["DE"]+count["CZ"]+count["PL"]+count["SK"] < len(All())-20 {
+		t.Errorf("stops by country: %v", count)
+	}
+	for id, want := range map[string]string{
+		"n252556210":   "DE", // Görlitz
+		"n3454054583":  "PL", // Zgorzelec
+		"n1320736239":  "PL", // on the Polish side, but Görlitz is nearer
+		"w109706763":   "DE", // Frankfurt (Oder)
+		"w139422283":   "PL", // Słubice, right behind the bridge
+		"w48035784":    "CZ", // Český Těšín
+		"n1431017000":  "PL", // Cieszyn
+		"n2708787717":  "CZ", // Cínovec
+		"n5171323352":  "SK", // Čadca
+		"w745096508":   "CZ", // Rozvadov
+		"n1026517289":  "CZ", // near Prague
+		"n3543524878":  "DE", // near Bremen
+		"n13738225412": "PL", // Ożarowice
+	} {
+		if s, ok := ByID(id); !ok || s.Country != want {
+			t.Errorf("%s near %s is in %s, want %s", id, s.Near, s.Country, want)
+		}
+	}
+}
+
 // The licence asks for it, also when somebody copies only this file.
 func TestTheListNamesItsSource(t *testing.T) {
 	head, _, _ := strings.Cut(file, "\nid,")
@@ -40,13 +70,13 @@ func TestTheListNamesItsSource(t *testing.T) {
 }
 
 func TestBrokenListIsReported(t *testing.T) {
-	const head = "id,kind,trucks,fuel,name,near,lon,lat\n"
-	for _, text := range []string{head + "n1,fuel,yes,yes,,Town,east,50\n", head + "n1,fuel\n"} {
+	const head = "id,kind,trucks,fuel,name,near,country,lon,lat\n"
+	for _, text := range []string{head + "n1,fuel,yes,yes,,Town,DE,east,50\n", head + "n1,fuel\n"} {
 		if got, err := parse(text); err == nil {
 			t.Errorf("%q is read as %+v", text, got)
 		}
 	}
-	if got, err := parse(head + "n1,fuel,yes,no,\"A, B\",Town,10,50\n"); err != nil || !slices.Equal(got, []Stop{{"n1", "fuel", "A, B", "Town", false, true, 10, 50}}) {
+	if got, err := parse(head + "n1,fuel,yes,no,\"A, B\",Town,DE,10,50\n"); err != nil || !slices.Equal(got, []Stop{{"n1", "fuel", "A, B", "Town", false, true, 10, 50, "DE"}}) {
 		t.Errorf("list = %+v, %v", got, err)
 	}
 }

@@ -165,13 +165,14 @@ func (g *Game) Acquire(ctx context.Context, companyID int64, in Purchase, key st
 			return 0, missing("company", err)
 		}
 		now := g.now()
+		tank := model.Type.FullTank(g.rates().FuelPerLitre)
 		var paid *int64
 		if !isLease {
 			paid = new(int64(model.Price))
 		}
-		if err := tx.QueryRow(ctx, `INSERT INTO truck (company_id, number, type, model, name, city_id, place_id, is_inherited, paid, since)
-			VALUES ($1, (SELECT coalesce(max(number), 0) + 1 FROM truck WHERE company_id = $1), $2, $3, $4, $5, $6, false, $7, $8) RETURNING id`,
-			companyID, model.Type.ID, model.ID, name, home, g.atlas[home].places[0].ID, paid, now).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO truck (company_id, number, type, model, name, city_id, place_id, is_inherited, paid, since, tank_ml, tank_value)
+			VALUES ($1, (SELECT coalesce(max(number), 0) + 1 FROM truck WHERE company_id = $1), $2, $3, $4, $5, $6, false, $7, $8, $9, $10) RETURNING id`,
+			companyID, model.Type.ID, model.ID, name, home, g.atlas[home].places[0].ID, paid, now, tank.Ml, int64(tank.Value)).Scan(&id); err != nil {
 			return 0, err
 		}
 		if model.Type.ID == sim.Truck.ID {

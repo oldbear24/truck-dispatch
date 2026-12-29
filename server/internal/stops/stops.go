@@ -25,6 +25,8 @@ type Stop struct {
 	Trucks bool    `json:"trucks"` // big trucks may stop there, not only vans
 	Lon    float64 `json:"lon"`
 	Lat    float64 `json:"lat"`
+
+	Country string `json:"country"` // such as "DE". A few are just behind the border of another country, where no road leads.
 }
 
 type table struct {
@@ -73,12 +75,12 @@ func parse(text string) ([]Stop, error) {
 	}
 	all := make([]Stop, 0, len(rows))
 	for _, row := range rows[1:] { // after the names of the columns
-		lon, errLon := strconv.ParseFloat(row[6], 64)
-		lat, errLat := strconv.ParseFloat(row[7], 64)
+		lon, errLon := strconv.ParseFloat(row[7], 64)
+		lat, errLat := strconv.ParseFloat(row[8], 64)
 		if errLon != nil || errLat != nil {
 			return nil, fmt.Errorf("stops: %s has no position", row[0])
 		}
-		all = append(all, Stop{ID: row[0], Kind: row[1], Trucks: row[2] == "yes", Fuel: row[3] == "yes", Name: row[4], Near: row[5], Lon: lon, Lat: lat})
+		all = append(all, Stop{ID: row[0], Kind: row[1], Trucks: row[2] == "yes", Fuel: row[3] == "yes", Name: row[4], Near: row[5], Country: row[6], Lon: lon, Lat: lat})
 	}
 	return all, nil
 }

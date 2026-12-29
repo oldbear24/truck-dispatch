@@ -298,6 +298,19 @@ func asOthersSee(stages []SegmentView) []SegmentView {
 			i++
 		}
 		took := stages[i].EndsAt - s.StartsAt
+		// Filling up always takes the same time, so it may not seem to take longer. The
+		// truck has left the pump then, and the rest is as if it had not stood there.
+		if list[last].Kind == string(sim.Refuel) {
+			switch {
+			case isHelped:
+				list = append(list, SegmentView{Kind: string(sim.Break), Leg: s.Leg, StartsAt: s.StartsAt, EndsAt: stages[i].EndsAt, DriveFrom: s.DriveFrom, DriveTo: s.DriveTo, Stop: s.Stop})
+			case i+1 < len(stages):
+				earlier(stages[i+1:], took, true)
+			default:
+				list[last].EndsAt += took
+			}
+			continue
+		}
 		switch {
 		case list[last].Kind != string(sim.Drive):
 			list[last].EndsAt += took // it stands there already
@@ -308,7 +321,7 @@ func asOthersSee(stages []SegmentView) []SegmentView {
 			list[last].EndsAt, list[last].DriveTo = stages[i].EndsAt, stages[i].DriveTo
 			if i+1 < len(stages) {
 				list[last].EndsAt -= took
-				stages[i+1].StartsAt -= took
+				earlier(stages[i+1:], took, false)
 			}
 		case i+1 < len(stages) && stages[i+1].Kind != string(sim.Drive):
 			stages[i+1].StartsAt -= took // the driver has to stay there anyway
@@ -317,4 +330,20 @@ func asOthersSee(stages []SegmentView) []SegmentView {
 		}
 	}
 	return list
+}
+
+// earlier lets the next stage begin so much earlier, and so seem to take longer. Filling
+// up cannot do that, so it is earlier as a whole, together with the drive behind it. The
+// same goes for a drive at the beginning if the truck has just filled up.
+func earlier(stages []SegmentView, by int64, isMoving bool) {
+	for i := range stages {
+		s := &stages[i]
+		s.StartsAt -= by
+		isPump := s.Kind == string(sim.Refuel)
+		if i == len(stages)-1 || !isPump && !(isMoving && s.Kind == string(sim.Drive)) {
+			return
+		}
+		s.EndsAt -= by
+		isMoving = true
+	}
 }

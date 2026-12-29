@@ -15,6 +15,10 @@ type VehicleType struct {
 	Cargoes  []Cargo       // what it carries
 	Handling time.Duration // to load it, and the same again to unload it
 
+	Tank    int64         // ml
+	Reserve int64         // ml that a driver wants to have in the end
+	Refuel  time.Duration // to fill up, however much that is
+
 	// Running costs, relative to a big truck. Drivers earn the same.
 	Fuel, Tolls, Upkeep float64
 
@@ -28,6 +32,7 @@ type VehicleType struct {
 
 var Truck = VehicleType{
 	ID: "truck", Cargoes: slices.Concat(Cargoes, SpecialCargoes, SeasonalCargoes), Handling: time.Hour,
+	Tank: 600 * litre, Reserve: 60 * litre, Refuel: 10 * time.Minute,
 	Fuel: 1, Tolls: 1, Upkeep: 1,
 	payPerKm: payPerKm, payPerLoad: payPerLoad, payStep: payStep, weightStep: 1,
 	openFor: [2]int{12, 48}, slack: [2]int{2, 12}, approach: ShortDrive,
@@ -39,6 +44,7 @@ var Truck = VehicleType{
 // evening with the van is worth it, but the truck stays the main income.
 var Van = VehicleType{
 	ID: "van", Cargoes: SmallCargoes, Handling: 20 * time.Minute,
+	Tank: 80 * litre, Reserve: 8 * litre, Refuel: 5 * time.Minute,
 	Fuel: 1.0 / 3, Tolls: 0, Upkeep: 0.6,
 	payPerKm: 55, payPerLoad: 3_000, payStep: 100, weightStep: 0.05,
 	openFor: [2]int{4, 16}, slack: [2]int{1, 4}, approach: 90 * time.Minute,

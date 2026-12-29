@@ -13,6 +13,7 @@ type stop struct {
 	trucks     bool   // a big truck may stop there
 	fuel       bool
 	name, near string // near is the next village or town
+	country    string // such as "DE"
 	lat, lon   float64
 }
 

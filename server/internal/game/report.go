@@ -45,6 +45,7 @@ type TripReport struct {
 	LateBy   int64         `json:"lateBy"` // in game milliseconds, because the penalty counts game hours
 	Penalty  sim.Money     `json:"penalty"`
 	Costs    sim.TripCosts `json:"costs"`
+	Fuel     *FuelView     `json:"fuel"` // null for a trip from before there were tanks
 }
 
 const tripListLength = 50
@@ -83,8 +84,9 @@ func (g *Game) TripReport(ctx context.Context, companyID, tripID int64) (TripRep
 		return r, err
 	}
 	var stages []storedStage
-	err = g.db.QueryRow(ctx, `SELECT `+tripLegs+`, `+tripSegments+`, `+tripDetours+` FROM trip t WHERE t.id = $1`, tripID).Scan(&r.Legs, &stages, &r.Detours)
-	r.Segments, r.Detours = viewsOf(stages), listed(r.Detours)
+	var use *tankUse
+	err = g.db.QueryRow(ctx, `SELECT `+tripLegs+`, `+tripSegments+`, `+tripDetours+`, t.tank FROM trip t WHERE t.id = $1`, tripID).Scan(&r.Legs, &stages, &r.Detours, &use)
+	r.Segments, r.Detours, r.Fuel = viewsOf(stages), listed(r.Detours), use.view()
 	return r, err
 }
 

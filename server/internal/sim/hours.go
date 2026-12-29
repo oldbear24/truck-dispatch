@@ -88,6 +88,7 @@ const (
 	Repair SegmentKind = "repair" // broken down
 
 	Swap       SegmentKind = "swap"        // takes another trailer
+	Refuel     SegmentKind = "refuel"      // fills up, at the beginning of a leg or at a stop
 	Check      SegmentKind = "check"       // the police weighs the vehicle
 	UnloadRest SegmentKind = "unload_rest" // waits for the truck that takes what is too heavy
 )
@@ -122,6 +123,7 @@ type Segment struct {
 // and after it. Breaks and rests come on top.
 type Leg struct {
 	Swap   time.Duration // to change the trailer, before everything else
+	Refuel time.Duration // to fill up in the city where the leg begins, after that
 	Load   time.Duration
 	Drive  time.Duration
 	Unload time.Duration
@@ -129,6 +131,16 @@ type Leg struct {
 	Stops  []Stop  // where the driver can take a break or rest, by At. Without any, that is possible everywhere.
 	Holds  []Hold  // by At
 	Around *Bypass // nil to stay on the road
+	Pump   *Pump   // where the driver fills up on the way, nil for nowhere
+}
+
+// Pump is a stop right at the road of a leg where the driver wants to fill up. He
+// knows that from the beginning. It is work, so it comes after a break or a rest that
+// is due there, and before everything that happens on the road at the same point. If
+// another road leads around it, there is no fuel.
+type Pump struct {
+	Stop int // counted from 1 in the stops of the leg
+	For  time.Duration
 }
 
 // Stop is a real place where a vehicle can stand. Most are at the road. For the
@@ -199,8 +211,7 @@ func PlanTrip(r HoursRules, h DriverHours, legs ...Leg) ([]Segment, DriverHours)
 	for _, l := range legs {
 		p.toDrive += l.Drive
 	}
-	p.work(Swap, legs[0].Swap)
-	p.work(Load, legs[0].Load)
+	p.begin(legs[0])
 	p.finish()
 	return p.segments, p.hours
 }
@@ -215,6 +226,7 @@ type planner struct {
 	toDrive  time.Duration // left of the whole trip, as far as the driver knows
 	segments []Segment
 
+	filled   bool // at the pump of this leg
 	extended bool // this shift may have an extended day
 	charged  bool // and needed it
 	isTrying bool // only to see what would happen
@@ -256,10 +268,16 @@ func (p *planner) finish() {
 		if p.leg == len(p.legs)-1 {
 			return
 		}
-		p.leg, p.driven = p.leg+1, 0
-		p.work(Swap, p.legs[p.leg].Swap)
-		p.work(Load, p.legs[p.leg].Load)
+		p.leg, p.driven, p.filled = p.leg+1, 0, false
+		p.begin(p.legs[p.leg])
 	}
+}
+
+// begin does everything before the drive of a leg.
+func (p *planner) begin(l Leg) {
+	p.work(Swap, l.Swap)
+	p.work(Refuel, l.Refuel)
+	p.work(Load, l.Load)
 }
 
 // work adds loading or unloading, resting first if the shift has no room.
@@ -346,6 +364,13 @@ func (p *planner) drive(l Leg) {
 		for hold < len(l.Holds) && l.Holds[hold].At < p.driven {
 			hold++ // a way around it, or a stop away from the road
 		}
+		if p.driven == p.pumpAt(l) {
+			p.filled = true
+			p.at.Stop = l.Pump.Stop
+			p.work(Refuel, l.Pump.For)
+			p.at = Segment{}
+			continue
+		}
 		ahead := hold
 		for ahead < len(l.Holds) && l.Holds[ahead].At == p.driven && !l.Holds[ahead].stops(p.now) {
 			ahead++
@@ -372,6 +397,9 @@ func (p *planner) drive(l Leg) {
 			continue
 		}
 		next := l.Drive // or something on the road before it
+		if at := p.pumpAt(l); at > 0 {
+			next = min(next, at)
+		}
 		if ahead < len(l.Holds) {
 			next = min(next, l.Holds[ahead].At)
 		}
@@ -398,8 +426,23 @@ func (p *planner) wayTo(to time.Duration) time.Duration {
 	return way
 }
 
-// passes reports whether the way of the vehicle leads past a stop.
-func (p *planner) passes(s Stop) bool {
+// pumpAt returns where the driver still wants to fill up on a leg, or -1.
+func (p *planner) pumpAt(l Leg) time.Duration {
+	if l.Pump == nil || p.filled {
+		return -1
+	}
+	at := l.Stops[l.Pump.Stop-1].At
+	if b := p.around; at < p.driven || b != nil && at > b.At && at < b.Back {
+		return -1 // another road leads around it
+	}
+	return at
+}
+
+// passes reports whether the way of the vehicle leads past a stop, and past the pump.
+func (p *planner) passes(l Leg, s Stop) bool {
+	if at := p.pumpAt(l); at > 0 && s.isAway() && s.At <= at && at < s.Back {
+		return false
+	}
 	b := p.around
 	return b == nil || s.At >= b.Back || s.At <= b.At && (!s.isAway() || s.Back <= b.At)
 }
@@ -410,7 +453,7 @@ func (p *planner) passes(s Stop) bool {
 func (p *planner) choose(l Leg, room time.Duration) int {
 	best, least := -1, time.Duration(0)
 	for i, s := range l.Stops {
-		if s.At <= p.driven || s.At >= l.Drive || s.isAway() && (s.Back < s.At || s.Back > l.Drive) || !p.passes(s) {
+		if s.At <= p.driven || s.At >= l.Drive || s.isAway() && (s.Back < s.At || s.Back > l.Drive) || !p.passes(l, s) {
 			continue
 		}
 		left := room - p.wayTo(s.At) // of the driving time
