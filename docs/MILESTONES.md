@@ -167,7 +167,8 @@ driving them until they break, and twenty trucks can be cared for by rules.
 **5.2 "Ride along", second version** (the owner asked for it on 29 December 2026: it sometimes looks bad, with strange roads)
 
 *Why it happens:* the game is 4 times as fast as real time, so the land is drawn 4 times smaller, but the road and the truck have their real size. Bends are then 4 times as tight, exits lie
-on top of each other, and roads beside each other touch. The page also draws less sharp when the device was slow before, and remembers that for a while.
+on top of each other, and roads beside each other touch. The picture also gets simpler when the device is slow for a
+moment, and stays so until the ride is closed. The yard and the garage even remember it for 30 days.
 
 - [ ] A list of about 20 bad places on real roads, with pictures before and after. A button "This looks wrong" saves the place and the picture for the admin
 - [ ] Bends: each kind of road has a smallest radius that is drawn, and a motorway never turns like a street
