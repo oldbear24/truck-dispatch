@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"math/rand/v2"
 	"slices"
 	"testing"
 	"time"
@@ -75,5 +76,33 @@ func TestClosedStops(t *testing.T) {
 	away.Shut = shut(2, 254, 600, 254)
 	if got, _ := PlanTrip(EURules, DriverHours{}, away); slices.ContainsFunc(got, func(s Segment) bool { return s.Way != Main }) {
 		t.Errorf("%s, want him to stay on the road", sketch(got))
+	}
+}
+
+// About 1.5 of 100 stops are closed at a time, whatever part of them has fuel.
+func TestHowManyStopsAreClosed(t *testing.T) {
+	for _, withFuel := range []int{3_600, 2_000, 100} {
+		const stops, days = 3_600, 2_000
+		rng := rand.New(rand.NewPCG(1, 2))
+		pause := PauseBetweenClosures(stops, withFuel)
+		closed, onlyFuel, fewest := 0.0, 0.0, time.Hour*24*365
+		for now := time.Duration(0); now < days*24*time.Hour; {
+			why, lasts := PickClosing(rng)
+			if why.OnlyFuel && rng.IntN(stops) >= withFuel {
+				continue // this stop has none, so chance takes another one
+			}
+			now += time.Duration(rng.ExpFloat64() * float64(pause))
+			if closed += lasts.Hours(); why.OnlyFuel {
+				onlyFuel += lasts.Hours()
+			}
+			if fewest = min(fewest, lasts); lasts > ClosureHours*time.Hour {
+				t.Fatalf("%s lasts for %v", why.ID, lasts)
+			}
+		}
+		share := closed / (days * 24) / stops
+		t.Logf("%d of %d have fuel: one closes every %v, and %.2f%% are closed, %.2f%% only for fuel", withFuel, stops, pause.Round(time.Minute), 100*share, 100*onlyFuel/(days*24)/stops)
+		if share < 0.0145 || share > 0.0155 || fewest < 3*time.Hour {
+			t.Errorf("%.2f%% are closed", 100*share)
+		}
 	}
 }

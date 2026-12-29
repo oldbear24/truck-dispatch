@@ -63,6 +63,7 @@ type calendar struct {
 	isDry   bool // a drought that never ends
 	isPlain bool // no special loads, no heavy ones and no weight checks, as before there were trailers
 	noTanks bool // fuel costs the same everywhere, and nobody has to fill up, as before there were tanks
+	isOpen  bool // no stop ever closes
 }
 
 func only(s sim.Season) calendar {
@@ -115,6 +116,9 @@ type market struct {
 	fates   *rand.Rand
 	isQuiet bool // nothing happens on the road, and drivers can stop everywhere
 	fuel    *fuelMarket
+
+	closings *rand.Rand // for closed stops and the radio
+	moved    int        // drivers who had to fill up somewhere else
 }
 
 type offer struct {
@@ -225,7 +229,7 @@ func startOf(c city) string {
 }
 
 func openMarket(cities []city, seed uint64, when calendar) *market {
-	m := &market{calendar: when, rng: rand.New(rand.NewPCG(seed, 1)), cities: cities, open: make([][]offer, len(cities)), looked: make([]time.Duration, len(cities)), extras: rand.New(rand.NewPCG(seed, 19)), fates: rand.New(rand.NewPCG(seed, 13)), fuel: openPumps(seed)}
+	m := &market{calendar: when, rng: rand.New(rand.NewPCG(seed, 1)), cities: cities, open: make([][]offer, len(cities)), looked: make([]time.Duration, len(cities)), extras: rand.New(rand.NewPCG(seed, 19)), fates: rand.New(rand.NewPCG(seed, 13)), fuel: openPumps(seed), closings: rand.New(rand.NewPCG(seed, 29))}
 	for from := range cities {
 		var others, buyers []sim.City
 		for to, c := range cities {
@@ -473,7 +477,7 @@ func play(m *market, home int, points strategy) (c career) {
 			alone, _ := sim.PlanTrip(sim.EURules, sim.DriverHours{}, short.work)
 			c.add(career{short: 1, shortMeters: short.meters, shortCosts: sim.CostOf(sim.StandardRates, short.meters, alone).Total()})
 		}
-		legs = m.road(legs, m.fate(legs), noAnswer, o.Tonnes)
+		legs = m.road(legs, m.fate(legs, o.road), noAnswer, o.Tonnes)
 		segments, after, costs, left, _ := m.drive(tour{Crew: truck, tank: tank, hours: hours.AfterIdle(sim.EURules, monday.Add(free), monday.Add(departs)), from: m.cities[city].City,
 			day: int(departs / (24 * time.Hour)), legs: legs, meters: meters, road: o.road, pays: o.pays(departs)})
 		city, at, hours, free, tank = o.to, o.end, after, departs+segments[len(segments)-1].End, left

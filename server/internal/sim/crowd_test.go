@@ -34,9 +34,19 @@ type living struct {
 
 const crowdDays = 20 // real ones
 
-// share lets average players live in one world. Everybody looks at the game at
-// hours of his own.
+// share lets average players live in one world.
 func (c crowd) share(seed uint64) living {
+	all := living{lowest: math.MaxInt64}
+	for _, f := range c.play(seed, nothing) {
+		all.perTruck = append(all.perTruck, (f.cash-sim.StartCapital)/sim.Money(crowdDays*len(f.trucks)))
+		all.lowest = min(all.lowest, f.lowest)
+		all.trucks += len(f.trucks)
+	}
+	return all
+}
+
+// play does that. Everybody looks at the game at hours of his own.
+func (c crowd) play(seed uint64, prepare func(*firm)) []*firm {
 	const day = 24 * sim.DefaultSpeed * float64(time.Hour)
 	type look struct {
 		at time.Duration
@@ -61,6 +71,7 @@ func (c crowd) share(seed uint64) living {
 				looks = append(looks, look{time.Duration((float64(d) + (h-early)/24) * day), f})
 			}
 		}
+		prepare(f)
 		firms[i] = f
 	}
 	slices.SortStableFunc(looks, func(a, b look) int { return cmp.Compare(a.at, b.at) })
@@ -68,14 +79,10 @@ func (c crowd) share(seed uint64) living {
 		l.by.until(l.at)
 		l.by.visit(l.at)
 	}
-	all := living{lowest: math.MaxInt64}
 	for _, f := range firms {
 		f.until(time.Duration(crowdDays * day))
-		all.perTruck = append(all.perTruck, (f.cash-sim.StartCapital)/sim.Money(crowdDays*len(f.trucks)))
-		all.lowest = min(all.lowest, f.lowest)
-		all.trucks += len(f.trucks)
 	}
-	return all
+	return firms
 }
 
 // worldOf deals characters to some of the real cities.

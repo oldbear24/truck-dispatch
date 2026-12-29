@@ -124,7 +124,7 @@ func TestChecksComeAsOftenAsThePlanSays(t *testing.T) {
 			continue
 		}
 		r := between[id]
-		if m.fate([]sim.Leg{r.work}).weighed > 0 {
+		if m.fate([]sim.Leg{r.work}, r).weighed > 0 {
 			met++
 		}
 		expected, n = expected+sim.CheckChance(r.meters), n+1
