@@ -1,5 +1,5 @@
 import type { BlockId } from '../address';
-import type { Leg, NextLoad, Segment, Trip, Truck } from '../api';
+import type { Leg, NextLoad, Segment, Stop, Trip, Truck } from '../api';
 import { nextLoads } from '../fleet';
 import { delayTexts } from '../road/delays';
 
@@ -16,6 +16,8 @@ interface Shared {
   byDispatcher: boolean;
   /** Why and how long it stands on the road, one text for each time. */
   delays: string[];
+  /** Where it fills up, or null. The station of a city has no stop. */
+  refuel: { stop: Stop | null } | null;
 }
 
 /** One trip in the row of a vehicle. */
@@ -24,7 +26,7 @@ export type Block = Shared & ({ id: 'now'; load: Trip } | { id: number; load: Ne
 function lookOf({ kind, leg }: Segment, legs: Leg[]): PartLook {
   if (kind === 'drive') return legs[leg]?.loaded ? 'drive' : 'empty';
   if (kind === 'break' || kind === 'rest') return kind;
-  return kind === 'load' || kind === 'unload' || kind === 'swap' ? 'work' : 'trouble';
+  return kind === 'load' || kind === 'unload' || kind === 'swap' || kind === 'refuel' ? 'work' : 'trouble';
 }
 
 /** The parts of a trip, where stages that look the same are one. A server from before the board sends no stages of next loads. */
@@ -40,9 +42,14 @@ export function partsOf(segments: Segment[] | undefined, legs: Leg[], startsAt: 
   return parts;
 }
 
+function refuelOf(segments: Segment[] = []): Shared['refuel'] {
+  const stage = segments.find((s) => s.kind === 'refuel');
+  return stage ? { stop: stage.stop ?? null } : null;
+}
+
 const shared = (load: Trip | NextLoad, startsAt: number): Shared => ({
   startsAt, endsAt: load.arrivesAt, parts: partsOf(load.segments, load.legs, startsAt, load.arrivesAt),
-  lateBy: load.dueAt === null ? 0 : Math.max(0, load.arrivesAt - load.dueAt), byDispatcher: load.byDispatcher === true, delays: delayTexts(load),
+  lateBy: load.dueAt === null ? 0 : Math.max(0, load.arrivesAt - load.dueAt), byDispatcher: load.byDispatcher === true, delays: delayTexts(load), refuel: refuelOf(load.segments),
 });
 
 /** The running trip of a vehicle and its next loads. */

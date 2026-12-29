@@ -136,7 +136,7 @@ function Row({ truck, now, axis, person, picked, isOver, isChosen, block, onPick
 
 function BlockLink({ truck, block, axis, now, isOpen }: { truck: Truck; block: Block; axis: Axis; now: number; isOpen: boolean }) {
   const names = useNames();
-  const { id, load, startsAt, endsAt, parts, lateBy, byDispatcher, delays } = block;
+  const { id, load, startsAt, endsAt, parts, lateBy, byDispatcher, delays, refuel } = block;
   const trouble = id === 'now' ? troubleOf(truck, now) : null;
   // What was driven before the board begins is out of sight.
   const from = Math.max(axis.start, startsAt);
@@ -156,6 +156,7 @@ function BlockLink({ truck, block, axis, now, isOpen }: { truck: Truck; block: B
           )}
           {room !== 'all' && (lateBy > 0 || trouble) && <Icon name="warning" />}
           {!trouble && delays.length > 0 && room !== 'none' && <Icon name="hold" />}
+          {refuel && room === 'all' && <Icon name="fuel" />}
           {byDispatcher && room !== 'none' && <Icon name="dispatcher" />}
           <span className="parts">
             {parts.filter((p) => p.endsAt > from).map((p) => (
@@ -173,7 +174,7 @@ export const Legend = () => (
   <ul className="legend" aria-label="What the colours mean">
     <li><i className="part is-drive" />With a load</li>
     <li><i className="part is-empty" />Empty</li>
-    <li><i className="part is-work" />Loading</li>
+    <li><i className="part is-work" />Loading, filling up</li>
     <li><i className="part is-break" />Break</li>
     <li><i className="part is-rest" />Daily rest</li>
     <li><i className="part is-trouble" />Trouble</li>

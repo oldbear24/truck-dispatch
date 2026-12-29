@@ -18,7 +18,7 @@ export const panelName: Record<PanelId, string> = {
   home: 'Home', freight: 'Freight', board: 'Board', trucks: 'Vehicles', map: 'Map', people: 'People', trips: 'Trips', bank: 'Bank', notebook: 'Notebook', admin: 'Admin',
 };
 
-export const stageName: Record<StageKind, string> = { load: 'Loading', drive: 'Driving', break: 'Break', rest: 'Daily rest', unload: 'Unloading', wait: 'Waiting', repair: 'Broken down', swap: 'Changing the trailer', check: 'Weight check', unload_rest: 'Waiting' };
+export const stageName: Record<StageKind, string> = { load: 'Loading', drive: 'Driving', break: 'Break', rest: 'Daily rest', unload: 'Unloading', wait: 'Waiting', repair: 'Broken down', swap: 'Changing the trailer', check: 'Weight check', unload_rest: 'Waiting', refuel: 'Filling up' };
 
 /** What a vehicle carries. Empty trips have no cargo. */
 export const loadText = (t: { cargo: string | null; tonnes: number | null }) => (t.cargo === null ? 'Empty' : goodsText(t.cargo, t.tonnes ?? 0));
@@ -37,6 +37,7 @@ export function stageText(segments: Segment[], i: number, legs: Drive[], placeNa
     case 'break':
     case 'rest': return stageName[kind] + spotText(spotAt(segments, i, legs), placeName);
     case 'swap': return stageName.swap;
+    case 'refuel': return `${stageName.refuel} at ${stop ? stopText(stop) : 'the station in the city'}`;
     case 'check': return stageName.check + (stop ? ` at ${stopText(stop)}` : '');
     case 'unload_rest':
     case 'wait': return `${stageName.wait} ${waitsText(kind === 'wait' ? cause : 'too_heavy')}`;
@@ -71,6 +72,7 @@ function standText({ id, trip }: Truck, now: number, names: Names): string | nul
   const near = names.near?.(id, cause ?? '') ?? s.stop?.near;
   switch (kind) {
     case 'swap': return 'Changes the trailer';
+    case 'refuel': return `Fills up at ${s.stop ? stopText(s.stop) : trip!.fuel?.stop?.city ? `the station in ${names.city(trip!.fuel.stop.city)}` : 'the station in the city'}`;
     case 'check': return `Stands ${waitsText('weight_check')}${near ? ` near ${near}` : ''}`;
     case 'unload_rest': return `Waits${near ? ` near ${near}` : ''} ${waitsText('too_heavy')}`;
     case 'wait': return `Waits ${waitsText(cause)}${near ? ` near ${near}` : ''}`;

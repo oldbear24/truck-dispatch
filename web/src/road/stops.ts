@@ -21,7 +21,7 @@ export const stopLines = ({ name, kind, near, fuel }: Stop): [title: string, det
 /** Where a vehicle stands during a stage: at a real stop, at a place of the trip, or somewhere on the road. */
 export type Spot = { stop: Stop } | { place: string | null } | 'road';
 
-const isStanding = ({ kind }: Segment) => kind === 'break' || kind === 'rest';
+const isStanding = ({ kind }: Segment) => kind === 'break' || kind === 'rest' || kind === 'refuel';
 
 export function spotAt(segments: Segment[], i: number, legs: Pick<Leg, 'fromPlace' | 'toPlace'>[]): Spot {
   const s = segments[i]!;

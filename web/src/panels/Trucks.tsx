@@ -4,6 +4,8 @@ import type { Driver, How, NextLoad, Offered, OfferedTrailer, Trailer, Trip, Tru
 import { useCityName, useNames, usePlaceName } from '../cities';
 import { endOf, nextLoads, placeOf, trailerAfter } from '../fleet';
 import { clock, duration, exactMoney, kilometres, money } from '../format';
+import { NextFuel } from '../fuel/FuelPart';
+import { TankPart } from '../fuel/Tank';
 import type { Market } from '../hooks/useMarket';
 import type { Crew } from '../hooks/usePeople';
 import { Icon } from '../Icon';
@@ -166,6 +168,7 @@ function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCan
             <Link to={{ panel: 'freight', from: city, vehicle: type }} className="plain">{find}</Link>
           </section>
         )}
+        <TankPart truck={truck} now={now} />
         <ItsTrailer truck={truck} then={trailerAfter(truck) === truck.trailer ? undefined : trailerAfter(truck)} />
         {driver}
         <Ownership truck={truck} balance={balance} onGone={onGone} />
@@ -258,6 +261,7 @@ function Next({ truck, load, speed, isFirst, onCancelled }: { truck: Truck; load
         <dt>Deliver by</dt><dd><Due dueAt={load.dueAt} arrivesAt={load.arrivesAt} /></dd>
         <dt>Expected {resultName(load.profit).toLowerCase()}</dt><dd className={load.profit < 0 ? 'is-bad' : undefined}>{money(load.profit)}</dd>
       </dl>
+      <NextFuel truck={truck} load={load} />
       <CancelLoad truck={truck} load={load} onCancelled={onCancelled} />
     </section>
   );
