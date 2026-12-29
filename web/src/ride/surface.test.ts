@@ -33,19 +33,20 @@ describe('the heights', () => {
     expect(slope.heightAt(14.5, 50.5)).toBeCloseTo(850, 0);
     expect(slope.heightAt(14.503, 50.7013)).toBeCloseTo(653.9 + 280.5, 0);
     await slope.ready([[14.999, 50.5]]);
-    expect(loaded.sort()).toEqual(['N50E014', 'N50E015']);
-    expect(slope.heightAt(15.5, 50.5)).toBe(0); // sea, or not there
+    expect(loaded.slice(0, 2)).toEqual(['N50E014', 'N50E015']);
+    expect(new Set(loaded).size).toBe(loaded.length);
+    expect(slope.heightAt(15.5, 50.5)).toBeCloseTo(1500, 0); // that one has no file, so the land goes on
   });
 
   it('are tried again after a failure, and a wrong answer is no height', async () => {
     let tries = 0;
-    const shaky = new Relief(async () => { if (++tries === 1) throw new Error('offline'); return tries === 2 ? fileOf(50, 14, () => 77) : new ArrayBuffer(10); });
+    const shaky = new Relief(async (name) => { if (++tries === 1) throw new Error('offline'); return name === 'N50E014' ? fileOf(50, 14, () => 77) : new ArrayBuffer(10); });
     await shaky.ready([[14.5, 50.5]]);
     expect(shaky.heightAt(14.5, 50.5)).toBe(0);
     await shaky.ready([[14.5, 50.5]]);
     expect(shaky.heightAt(14.5, 50.5)).toBeCloseTo(77, 5);
-    await shaky.ready([[16.5, 50.5]]);
-    expect(shaky.heightAt(16.5, 50.5)).toBe(0);
+    await shaky.ready([[17.5, 50.5]]);
+    expect(shaky.heightAt(17.5, 50.5)).toBe(0); // no square near by has a file
   });
 
   it('knows the place on the map for metres on the screen', () => {

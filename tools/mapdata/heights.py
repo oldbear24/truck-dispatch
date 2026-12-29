@@ -7,6 +7,8 @@ import math, os, re, struct, sys, zlib
 import numpy as np
 
 ROWS, COLUMNS = 201, 131
+# These squares are nothing but sea, so there is no file for them. Any other missing one is land that nobody has asked for.
+SEA = {(55, 16), (55, 17), (55, 18), (55, 19)}
 
 def read(path):
     """One float32 TIFF with tiles, deflate and predictor 3 (or none)."""
@@ -46,23 +48,32 @@ def main(raw, target):
             v, scale, tie = read(os.path.join(raw, name))
             assert np.isfinite(v).all() and -100 < v.min() and v.max() < 3000, (name, v.min(), v.max())
             squares[int(m[1]), int(m[2])] = (v, scale, tie)
-    # An evenly spaced picture of everything first, so that the average at an edge also sees the neighbour. No file means sea.
+    # An evenly spaced picture of everything first, so that the average at an edge also sees the neighbour. Land
+    # without a file does not count, or it would pull the edge down.
     norths, easts = [n for n, _ in squares], [e for _, e in squares]
     n0, n1, e0, e1 = min(norths), max(norths) + 1, min(easts), max(easts) + 1
     fine = 10  # cells for each step of the result, in both directions
     cells = np.zeros(((n1 - n0) * (ROWS - 1) * fine // 2, (e1 - e0) * (COLUMNS - 1) * fine // 2), np.float32)
+    known = np.zeros_like(cells)
     step = fine // 2
+    for n, e in SEA:
+        if n0 <= n < n1 and e0 <= e < e1:
+            r, c = (ROWS - 1) * step, (COLUMNS - 1) * step
+            known[(n1 - 1 - n) * r:(n1 - n) * r, (e - e0) * c:(e - e0 + 1) * c] = 1
     for (n, e), (v, _, _) in squares.items():
         r, c = (ROWS - 1) * step, (COLUMNS - 1) * step
         y = ((np.arange(r) + 0.5) / r * v.shape[0]).astype(int); x = ((np.arange(c) + 0.5) / c * v.shape[1]).astype(int)
         top, left = (n1 - 1 - n) * r, (e - e0) * c
         cells[top:top + r, left:left + c] = v[y][:, x]
+        known[top:top + r, left:left + c] = 1
     # The mean of the cells around each point, one step wide in each direction.
-    total = np.pad(cells, ((1, 0), (1, 0))).astype(np.float64).cumsum(0).cumsum(1)
+    sums = [np.pad(a, ((1, 0), (1, 0))).astype(np.float64).cumsum(0).cumsum(1) for a in (cells, known)]
     ys, xs = np.arange((n1 - n0) * (ROWS - 1) + 1) * step, np.arange((e1 - e0) * (COLUMNS - 1) + 1) * step
     y0, y1 = np.clip(ys - step, 0, cells.shape[0]), np.clip(ys + step, 0, cells.shape[0])
     x0, x1 = np.clip(xs - step, 0, cells.shape[1]), np.clip(xs + step, 0, cells.shape[1])
-    mean = (total[y1][:, x1] - total[y0][:, x1] - total[y1][:, x0] + total[y0][:, x0]) / ((y1 - y0)[:, None] * (x1 - x0)[None])
+    around = lambda s: s[y1][:, x1] - s[y0][:, x1] - s[y1][:, x0] + s[y0][:, x0]
+    height, count = map(around, sums)
+    mean = height / np.maximum(count, 1)
     os.makedirs(target, exist_ok=True)
     for n, e in squares:
         top, left = (n1 - 1 - n) * (ROWS - 1), (e - e0) * (COLUMNS - 1)

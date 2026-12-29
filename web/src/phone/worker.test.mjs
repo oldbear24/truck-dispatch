@@ -47,7 +47,7 @@ function start({ stores = {}, server = () => new Response('from the server'), wi
 describe('the service worker', () => {
   it('never answers for the API, live data, the map or other websites', async () => {
     const w = start({ stores: { 'truck-dispatch-v3': { '/api/me': new Response('old'), '/tiles/region.pmtiles': new Response('old') } } });
-    for (const path of ['/api/me', '/api/live', '/tiles/region.pmtiles', '/healthz', '/manifest.json', '/', 'https://protomaps.github.io/assets/font.pbf']) {
+    for (const path of ['/api/me', '/api/live', '/tiles/region.pmtiles', '/heights/N49E020.bin', '/healthz', '/manifest.json', '/', 'https://protomaps.github.io/assets/font.pbf']) {
       expect(await w.ask(path), path).toBeUndefined();
     }
     expect(await w.ask('/api/trips', { method: 'POST' })).toBeUndefined();

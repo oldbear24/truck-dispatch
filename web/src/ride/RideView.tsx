@@ -37,7 +37,7 @@ interface Props {
   cities: readonly GameCity[];
   /** The address of the map. */
   map?: string;
-  /** The address of the folder with the heights of the land, see relief.ts. Where a file is missing, the land is flat. */
+  /** The address of the folder with the heights of the land, see relief.ts. Where a file is missing, the land goes on from its nearest edge. */
   heights?: string;
   /** The time of the year and the weather, as for the yard. */
   outside?: Outside;

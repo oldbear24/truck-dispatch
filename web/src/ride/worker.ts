@@ -23,7 +23,7 @@ export type Answer = { did: 'square'; key: string; piece: Piece } | { did: 'far'
 const page = self as unknown as { onmessage: (e: MessageEvent<Order>) => void; postMessage: (answer: Answer, transfer?: Transferable[]) => void };
 let maker: Promise<Maker>;
 
-/** The file of a square with heights. Where there is none, the server may also answer with the page of the game. */
+/** The file of a square with heights. If there is none, the server may also answer with the page of the game. */
 const heightsFrom = (folder: string) => async (name: string): Promise<ArrayBuffer | null> => {
   const answer = await fetch(`${folder}/${name}.bin`);
   if (answer.ok) return answer.arrayBuffer();

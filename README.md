@@ -138,12 +138,15 @@ Preparing map data needs far more memory than running the game, so it happens on
 ## Heights
 
 The ride along with a truck shows real hills. Their heights are in `web/public/heights/`, one small file for each square
-degree with a point about every 500 metres. The page loads only those along the road. To make them again, download the
-squares N48 to N55 and E008 to E019 of the Copernicus DEM GLO-90 from `https://copernicus-dem-90m.s3.amazonaws.com`
-(such as `Copernicus_DSM_COG_30_N50_00_E014_00_DEM/Copernicus_DSM_COG_30_N50_00_E014_00_DEM.tif`) into one folder. Squares
-that are only sea do not exist. Then run this with Python and NumPy:
+degree with a point about every 500 metres. The page loads only those along the road. To make them again, download these
+squares of the Copernicus DEM GLO-90 from `https://copernicus-dem-90m.s3.amazonaws.com` (such as
+`Copernicus_DSM_COG_30_N50_00_E014_00_DEM/Copernicus_DSM_COG_30_N50_00_E014_00_DEM.tif`) into one folder: N48 to N55 for
+E008 to E019, N47 for E016 to E022, and N48 and N49 for E020 to E022. Four squares in the Baltic Sea do not exist. Then run
+this with Python and NumPy:
 
     python -I tools/mapdata/heights.py FOLDER web/public/heights
+
+For a new country, also add its squares to `files` in `web/src/ride/relief.ts`. A test finds places without heights.
 
 ## Development
 
