@@ -39,7 +39,7 @@ func TestWeightCheck(t *testing.T) {
 		t.Fatalf("troubles = %+v", list)
 	}
 
-	p.anna.want(200, `"tooHeavy":3,"check":{"chance":1,"fine":24000,"help":{"quick":22000,"cheap":11000}}`, "POST", "/api/quotes", quote)
+	p.anna.want(200, `"tooHeavy":3,"check":{"chance":1,"fine":24000,"help":{"quick":22000,"cheap":11000},"heard":null}`, "POST", "/api/quotes", quote)
 	p.anna.want(200, "{}", "POST", "/api/trips", fields{"truckId": 3, "freightId": load, "key": keyB})
 	secret := func(who string, texts ...string) {
 		t.Helper()
