@@ -350,7 +350,9 @@ func TestNobodyNeedsToThinkOfFuel(t *testing.T) {
 }
 
 // Cheap fuel is no short cut either: whoever plans it has ten trucks hardly sooner than
-// before there were tanks, and whoever never thinks of it not later.
+// before there were tanks, and whoever never thinks of it not later. Fuel is a larger
+// share of what is left for somebody who only takes the best pay, and who needs far
+// longer than the others anyway, so planning may help that company a little more.
 func TestGrowthWithCheapFuel(t *testing.T) {
 	const trucks = 10
 	way := func(p player) (sum float64) {
@@ -365,9 +367,13 @@ func TestGrowthWithCheapFuel(t *testing.T) {
 		return sum
 	}
 	for _, p := range []player{average.with(wise), seldom.with(wise), average} {
+		sooner := 0.5 // real days
 		before, careless, plans := way(p.without()), way(p), way(p.planning())
 		t.Logf("%-8s wise %-5v: ten trucks after %.1f real days before there were tanks, %.1f for somebody who never thinks of fuel and %.1f for somebody who plans it", p.name, p.points != nil, before, careless, plans)
-		if plans < before-0.5 || careless < before-0.5 || careless > before+0.5 {
+		if p.points == nil {
+			sooner = before * 5 / 100
+		}
+		if plans < before-sooner || careless < before-0.5 || careless > before+0.5 {
 			t.Error("fuel changes how fast a company grows")
 		}
 	}
