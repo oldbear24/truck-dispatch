@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, LatheGeometry, LineSegments, Matrix4,
+  Box3, BoxGeometry, type BufferAttribute, BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, type InterleavedBufferAttribute, LatheGeometry, LineSegments, Matrix4,
   Mesh, type Object3D, Points, Shape, Uint8BufferAttribute, Vector2, Vector3,
 } from 'three';
 import { halo, pool, solid } from './materials';
@@ -18,6 +18,8 @@ export interface Look {
   rust?: number;
   /** Neither snow nor rain reaches it. Only for models without wear. */
   isDry?: boolean;
+  /** Something else is around it or above it, so its own shadow does not show. */
+  isInside?: boolean;
   /** Colour of the light it gives when the lamps are on. */
   glow?: string;
   glowPower?: number;
@@ -41,7 +43,13 @@ export class Builder {
   private color: number[] = [];
   private surface: number[] = [];
   private glow: number[] = [];
-  private index: number[] = [];
+  /**
+   * The corners of all triangles, in three groups. The picture needs the first two and shadows the last two: small and flat things throw
+   * no shadow that anybody sees, and nobody looks from below.
+   */
+  private small: number[] = [];
+  private large: number[] = [];
+  private below: number[] = [];
   private halos: { at: Vector3; size: number; colour: Vec }[] = [];
   private pools: { corners: Vector3[]; colour: Vec }[] = [];
   private matrix = new Matrix4();
@@ -105,7 +113,13 @@ export class Builder {
     }
     const index = geometry.getIndex();
     const count = index?.count ?? position.count;
-    for (let i = 0; i < count; i++) this.index.push(start + (index ? index.getX(i) : i));
+    const seen = !look.isInside && castsShadow(position) ? this.large : this.small;
+    for (let i = 0; i < count; i += 3) {
+      const corners = [0, 1, 2].map((k) => (index ? index.getX(i + k) : i + k));
+      const isBelow = corners.every((c) => normal.getY(c) < -0.95);
+      if (isBelow && seen === this.small) continue;
+      (isBelow ? this.below : seen).push(...corners.map((c) => start + c));
+    }
     geometry.dispose();
     return this;
   }
@@ -190,8 +204,12 @@ export class Builder {
     geometry.setAttribute('color', new Float32BufferAttribute(this.color, 3));
     geometry.setAttribute('surface', new Uint8BufferAttribute(this.surface, 4, true));
     geometry.setAttribute('glow', new Uint8BufferAttribute(this.glow, 4, true));
-    geometry.setIndex(this.index);
+    const [small, large, below] = [this.small.length, this.large.length, this.below.length];
+    geometry.setIndex([...this.small, ...this.large, ...this.below]);
+    geometry.setDrawRange(0, small + large);
     const mesh = new Mesh(geometry, solid);
+    mesh.onBeforeShadow = () => geometry.setDrawRange(small, large + below);
+    mesh.onAfterShadow = () => geometry.setDrawRange(0, small + large);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
@@ -218,6 +236,13 @@ export class Builder {
     mesh.renderOrder = 1;
     return mesh;
   }
+}
+
+/** Windows, lines on the ground and thin bars are left out, because their shadows are too small to see. */
+function castsShadow(position: BufferAttribute | InterleavedBufferAttribute): boolean {
+  const { min, max } = new Box3().setFromBufferAttribute(position as BufferAttribute);
+  const [thin, middle, long] = [max.x - min.x, max.y - min.y, max.z - min.z].sort((a, b) => a - b) as Vec;
+  return max.y > 0.15 && (long > 8 || (long > 2.2 && middle > 0.15) || (middle > 0.5 && thin > 0.2));
 }
 
 /** Turns around each axis, in degrees. */

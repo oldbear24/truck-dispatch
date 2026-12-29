@@ -17,9 +17,9 @@ export function createTown(plan: YardPlan, nature: Nature): Group {
   addStreet(b);
 
   // The houses on the right are the same in every size.
-  terrace(b, -30, front + 1, (along) => ({ at: [right + 5.2, -0.1, along], turn: -90 }), 5);
+  terrace(b, -30, front + 1, (along) => ({ at: [right + 5.2, -0.1, along], turn: -90 }), 5, [1]);
   terrace(b, right + 2, 62, (x) => ({ at: [x, -0.1, z + 11.5], turn: 180 }), 4);
-  if (size !== 'large') terrace(b, isSmall ? -62 : -27, 62, (x) => ({ at: [x, -0.1, back - 5.2], turn: 0 }), isSmall ? 0 : 4);
+  if (size !== 'large') terrace(b, isSmall ? -62 : -27, 62, (x) => ({ at: [x, -0.1, back - 5.2], turn: 0 }), isSmall ? 0 : 4, [1]);
   if (isSmall) {
     terrace(b, back - 2, front + 1, (along) => ({ at: [left - 5.2, -0.1, along], turn: 90 }), 3);
     terrace(b, -62, left - 6, (x) => ({ at: [x, -0.1, z + 11.5], turn: 180 }), 2);
@@ -90,7 +90,7 @@ function lorry(b: Builder, at: Vec, turn: number, index: number): void {
     b.block([2, 2.7, 2.36], [4.7, 0.7, 0], paint, { gloss: 0.6 }, 0.14);
     b.box([0.06, 0.95, 2], [5.7, 2, 0], window, { gloss: 1 });
     b.box([9, 0.5, 1.2], [-0.6, 0.6, 0], dark, plastic);
-    for (const x of [4.4, 1.6, -3, -4.2, -5.4]) b.rod(0.52, 2.36, [x, 0.52, 0], 'z', '#22262b', matt, 8);
+    for (const x of [4.4, 1.6, -3, -4.2, -5.4]) b.rod(0.52, 2.36, [x, 0.52, 0], 'z', '#22262b', { ...matt, isInside: true }, 8);
     b.box([0.06, 0.2, 2], [5.72, 0.85, 0], '#f1f5f8', { gloss: 0.9, glow: '#fff1cc' });
     b.box([0.06, 0.2, 2.1], [-6.22, 0.85, 0], '#b3261e', { gloss: 0.8, glow: '#ff2a1a', glowPower: 0.8 });
     b.lightOnGround([9.5, 0], [8, 4], '#ffe2ae', 0.5);
@@ -129,7 +129,7 @@ const fronts = ['#e8d3b0', '#d9a58b', '#c9d3c0', '#e6e0d4', '#c98f74', '#b9c8d6'
 const roofs = ['#a5523c', '#8c4a3a', '#6b5a55', '#b0603f'];
 
 /** A town house with its front along Z. Only hinted: walls, roof and a few windows. */
-function house(b: Builder, at: Vec, turn: number, index: number, width: number): void {
+function house(b: Builder, at: Vec, turn: number, index: number, width: number, sides: readonly number[]): void {
   const storeys = 2 + (index % 2);
   const h = storeys * 2.7 + 0.5;
   const d = 8;
@@ -145,7 +145,7 @@ function house(b: Builder, at: Vec, turn: number, index: number, width: number):
         const x = (i - (across - 1) / 2) * (width / across);
         const isDoor = floor === 0 && i === index % across;
         const lit = (index * 5 + floor * 3 + i * 7) % 5 < 2 ? 0.5 : 0.03;
-        for (const side of [1, -1]) {
+        for (const side of sides) {
           if (isDoor && side > 0) b.box([1.1, 2.1, 0.1], [x, 0.05, d / 2], '#6b4a36', matt);
           else b.box([1.05, 1.35, 0.1], [x, 0.95 + floor * 2.7, (side * d) / 2], '#33475a', { ...glass, glow: warm, glowPower: lit });
         }
@@ -154,13 +154,13 @@ function house(b: Builder, at: Vec, turn: number, index: number, width: number):
   });
 }
 
-/** Houses side by side, from one end of a street to the other. */
-function terrace(b: Builder, from: number, to: number, place: (along: number) => { at: Vec; turn: number }, seed: number): void {
+/** Houses side by side, from one end of a street to the other. Nobody ever sees the back of those at the back and on the right of the yard. */
+function terrace(b: Builder, from: number, to: number, place: (along: number) => { at: Vec; turn: number }, seed: number, sides: readonly number[] = [1, -1]): void {
   let at = from;
   for (let i = seed; at < to - 6; i++) {
     const width = Math.min(to - at, 7 + ((i * 3) % 4));
     const { at: spot, turn } = place(at + width / 2);
-    house(b, spot, turn, i, width);
+    house(b, spot, turn, i, width, sides);
     at += width;
   }
 }
@@ -172,7 +172,7 @@ function car(b: Builder, at: Vec, turn: number, index: number): void {
     b.block([4.1, 0.7, 1.75], [0, 0.3, 0], carPaints[index % carPaints.length]!, { gloss: 0.7 }, 0.14);
     b.profile([[-1.65, 0.95], [1.05, 0.95], [0.5, 1.55], [-1.3, 1.55]], 1.5, window, { gloss: 1 }, 0.05);
     b.block([1.6, 0.08, 1.42], [-0.4, 1.52, 0], carPaints[index % carPaints.length]!, { gloss: 0.7 }, 0.03);
-    for (const x of [-1.25, 1.25]) b.rod(0.33, 1.8, [x, 0.33, 0], 'z', '#22262b', matt, 10);
+    for (const x of [-1.25, 1.25]) b.rod(0.33, 1.8, [x, 0.33, 0], 'z', '#22262b', { ...matt, isInside: true }, 8);
     b.box([0.05, 0.16, 1.4], [2.04, 0.62, 0], '#f1f5f8', { gloss: 0.9 });
     b.box([0.05, 0.14, 1.4], [-2.04, 0.64, 0], '#b3261e', { gloss: 0.8 });
   });

@@ -127,7 +127,7 @@ function brickWall(b: Builder, length: number): void {
   const posts = Math.round(length / 4.6);
   for (let i = 0; i <= posts; i++) {
     b.box([0.56, 2.3, 0.56], [(i * length) / posts, -0.05, 0], '#a2573f', matt);
-    b.block([0.7, 0.16, 0.7], [(i * length) / posts, 2.25, 0], '#cfc6b8', matt, 0.03);
+    b.box([0.7, 0.16, 0.7], [(i * length) / posts, 2.25, 0], '#cfc6b8', matt);
   }
 }
 

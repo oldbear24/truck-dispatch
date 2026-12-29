@@ -96,7 +96,7 @@ export function fuelPark(b: Builder): void {
 
 function brush(b: Builder, x: number, z: number, height: number): void {
   b.rod(0.08, height + 0.5, [x, height / 2 + 0.25, z], 'y', '#8d979f', steel, 6);
-  for (let i = 0; i < 5; i++) b.rod(0.62, height / 5 - 0.04, [x, 0.3 + (i + 0.5) * (height / 5), z], 'y', i % 2 ? '#f4f6f7' : cyan, matt, 9);
+  for (let i = 0; i < 5; i++) b.rod(0.62, height / 5 - 0.04, [x, 0.3 + (i + 0.5) * (height / 5), z], 'y', i % 2 ? '#f4f6f7' : cyan, { ...matt, isInside: true }, 9);
 }
 
 function washFloor(b: Builder, z: number, d: number): void {

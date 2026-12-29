@@ -50,7 +50,8 @@ export class Vehicles {
     if (!this.isScattered) return;
     this.isScattered = false;
     const [first] = this.moves;
-    this.crowd.gather([...this.shown].filter(([id]) => this.places.has(id) && !this.moves.some((m) => m.id === id && (m.way === 'in' || m === first))).map(([, shown]) => shown));
+    this.crowd.gather([...this.shown].filter(([id]) => this.places.has(id) && !this.moves.some((m) => m.id === id && (m.way === 'in' || m === first)))
+      .map(([, shown]) => shown), { small: 0, medium: 0.3, large: 0.5 }[this.plan.size]);
   }
 
   private scatter(): void {

@@ -14,6 +14,7 @@ import { sizeOf, trailerOf } from '../vehicle';
 import { createFairyLights } from './christmas';
 import { createDog } from './dog';
 import { createTown } from './town';
+import { Crowd } from '../scene/crowd';
 import { aheadOf, createPart, partsOf } from './vehicle';
 import { createYard } from './yard';
 
@@ -102,11 +103,43 @@ describe('on a plot', () => {
   });
 });
 
-it.each(yardSizes)('the scenery stays light around a full %s yard', (size) => {
+/** Triangles in the picture, and those that throw shadows. */
+const costs = (model: Group) => {
+  const mesh = body(model);
+  const { geometry } = mesh;
+  const count = () => geometry.drawRange.count / 3;
+  const seen = count();
+  mesh.onBeforeShadow(...([] as never as Parameters<Mesh['onBeforeShadow']>));
+  const shadow = count();
+  mesh.onAfterShadow(...([] as never as Parameters<Mesh['onAfterShadow']>));
+  expect(count()).toBe(seen);
+  return { seen, shadow };
+};
+
+const known = new Map<string, Group>();
+const built = (part: Parameters<typeof createPart>[0]) => {
+  const key = JSON.stringify(part);
+  if (!known.has(key)) known.set(key, createPart(part));
+  return known.get(key)!;
+};
+
+it.each(yardSizes)('a full %s yard is not too much for a phone', (size) => {
   const plan = plans[size];
   const most = plan.plots.map((_, i): PlotView => ({ kind: buildingKinds[Math.min(i, 4)]!, level: 3, site: null }));
-  const all = triangles(createTown(plan, nature)) + triangles(createYard(plan, nature, true)) + triangles(createPlots(plan, most, nature));
-  expect(all).toBeLessThan({ small: 36_000, medium: 48_000, large: 74_000 }[size]);
+  const scenery = [createTown(plan, nature), createYard(plan, nature, true), createPlots(plan, most, nature)].map(costs);
+  const crowd = new Crowd();
+  crowd.gather(plan.parking.map(({ kind }, i) => {
+    const vehicle: Vehicle = kind === 'van' ? { model: 'van' } : kind === 'truck' ? { model: (['bozena', 'regional', 'longhaul', 'heavy'] as const)[i % 4]! } : trailerLike('reefer', { model: 'heavy' });
+    const trailer = kind === 'truck' ? trailerOf(vehicle) : null;
+    return { model: { kind, vehicle, trailer }, parts: partsOf({ vehicle, trailer }).map(built) };
+  }), { small: 0, medium: 0.3, large: 0.5 }[size]);
+  const [vehicles, shadow] = [crowd.group.children[0]!, crowd.group.children.at(-1)!].map((mesh) => (mesh as Mesh).geometry.getIndex()!.count / 3) as [number, number];
+  const seen = scenery.reduce((n, c) => n + c.seen, vehicles + shadow);
+  const all = seen + scenery.reduce((n, c) => n + c.shadow, shadow);
+  // Before yards could grow, a full one had 40,000, and 80,000 with new shadows.
+  const [mostSeen, mostAll] = { small: [50_000, 65_000], medium: [72_000, 95_000], large: [128_000, 160_000] }[size] as [number, number];
+  expect(seen, JSON.stringify({ scenery, vehicles })).toBeLessThan(mostSeen);
+  expect(all, JSON.stringify({ scenery, vehicles })).toBeLessThan(mostAll);
 });
 
 describe('a vehicle', () => {
