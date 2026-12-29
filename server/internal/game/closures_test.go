@@ -617,7 +617,7 @@ func TestAdminClosesAStop(t *testing.T) {
 // truck there before it has heard of it.
 func TestTripSetsOutWhileAStopCloses(t *testing.T) {
 	w, along := newPumps(t, 25*time.Minute)
-	other, err := New(t.Context(), w.db, fakeRouter{drive: drive}, Config{Now: w.clock.now})
+	other, err := New(t.Context(), w.db, fakeRouter{drive: drive}, Config{Now: w.clock.now, Cities: w.cities})
 	must(t, err)
 	order := Order{TruckID: 1, FreightID: w.offer("prague", "hamburg", 1_500*sim.Euro, 5*day, 9*day)}
 	why := sim.Closings[0]
@@ -693,7 +693,7 @@ func TestLeavesGap(t *testing.T) {
 // Chance never closes a stop without which a road has no other place for more than an
 // hour. How many are closed is in the tests of the rules.
 func TestChanceClosesStops(t *testing.T) {
-	w := newWorld(t)
+	w := newWholeWorld(t)
 	w.quiet()
 	w.exec(`DELETE FROM game_event`)
 	all := forTrucks()

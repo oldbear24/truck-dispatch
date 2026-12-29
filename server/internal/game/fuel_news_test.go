@@ -59,7 +59,7 @@ func withNextLoads(t *testing.T) (w *world, other *Game, want [][2]int64) {
 	send(w.ours, idle, 4, false)
 	send(w.rival, 2, 5, true)
 	w.exec(`UPDATE booking SET fuel = NULL WHERE truck_id = $1`, old)
-	other, err := New(t.Context(), w.db, fakeRouter{drive: drive}, Config{Now: w.clock.now})
+	other, err := New(t.Context(), w.db, fakeRouter{drive: drive}, Config{Now: w.clock.now, Cities: w.cities})
 	must(t, err)
 	return w, other, [][2]int64{{w.ours, 1}, {w.ours, second}, {w.rival, 2}}
 }
