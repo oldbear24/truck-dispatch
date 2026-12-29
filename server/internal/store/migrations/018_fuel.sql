@@ -1,5 +1,9 @@
 -- Tanks, and fuel that does not cost the same everywhere.
 
+-- An older server should not run any more. If one does, it has to wait from here on. These
+-- are all tables that 018 and 019 change, first in the order in which a trip takes them.
+LOCK TABLE trip, truck, booking, trip_segment, trip_detour, incident, route_cache, trouble, company, world;
+
 -- All prices follow from this and from the day of the game, so nobody has to store
 -- them. Whoever knows it knows the prices of tomorrow, so it never leaves the server.
 ALTER TABLE world ADD COLUMN fuel_secret uuid NOT NULL DEFAULT gen_random_uuid();
