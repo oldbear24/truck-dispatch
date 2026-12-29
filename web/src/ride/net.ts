@@ -623,6 +623,8 @@ function pointsOver(s: Strand, c: number, own: OwnRoad): number[] {
     else over.push(i);
     const { far, right } = own.edgesAt(Math.round(s.sample[i]!));
     if (s.side[i]! > right + 4 + (s.width / 2) * (1 - s.turn[i]!) || s.side[i]! < Math.min(far - 6, -sight)) break;
+    // It can run beside the own road for a long way before it crosses. There it is no bridge yet.
+    if (Math.abs(s.along[i]! - s.along[c]!) > 45 && s.side[i]! < far - 3 - s.width / 2) break;
   }
   return over;
 }
@@ -634,7 +636,7 @@ function toOwn({ along, start, end }: Strand, i: number): number {
 
 /** A road that joins at a small angle, as slip roads do. */
 function isSlip(s: Strand, atStart: boolean): boolean {
-  if (atStart ? !s.start : !s.end) return false;
+  if ((atStart ? !s.start : !s.end) || s.kind === 'street' || s.kind === 'track') return false;
   let [sum, count] = [0, 0];
   s.along.forEach((a, i) => {
     const away = atStart ? a : s.along.at(-1)! - a;
@@ -1040,7 +1042,7 @@ export function liftIn({ ways, links, mouths }: Net, own: OwnRoad, landAt: (x: n
       for (let k = i; k >= 0 && k < s.x.length && s.sample[k]! >= 0; k += way) {
         const at = Math.round(s.sample[k]!);
         const { far, right } = own.edgesAt(at);
-        const isBeside = s.side[k]! < right + s.width / 2 + 0.4 && s.side[k]! > far - s.width / 2 - 0.4;
+        const isBeside = s.side[k]! < right + s.width / 2 + 0.7 && s.side[k]! > far - s.width / 2 - 0.7;
         if (!isBeside && k !== i) break;
         limits.push([lowOn(own, s.sample[k]!, s.width) - under, n, k]);
         if (!(way > 0 ? s.slips.start : s.slips.end)) continue;

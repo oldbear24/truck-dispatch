@@ -447,8 +447,13 @@ export class Road implements OwnRoad {
         const foot = (s: Section) => 1.4 + (s.high - s.low) * 1.5;
         const down = (s: Section, side: number, out: number): [number, number, number] => { const [x, , z] = s.at(side + out * foot(s)); return [x, s.low - 0.12, z]; };
         // They begin a little lower, so that a road that joins is not under them.
-        mesh.quad(a.at(a.right, -0.06), down(a, a.right, 1), down(b, b.right, 1), b.at(b.right, -0.06), 'bank');
-        mesh.quad(down(a, a.far, -1), a.at(a.far, -0.06), b.at(b.far, -0.06), down(b, b.far, -1), 'bank');
+        const mix = (p: readonly number[], q: readonly number[], t: number) => p.map((v, n) => v + (q[n]! - v) * t);
+        for (const [edge, side] of [['right', 1], ['far', -1]] as const) for (const [t, u] of closed(side > 0, before, from + k)) {
+          const [near, away] = [[a.at(a[edge], -0.06), b.at(b[edge], -0.06)], [down(a, a[edge], side), down(b, b[edge], side)]] as const;
+          const [p, q, r, v] = [mix(near[0], near[1], t), mix(away[0], away[1], t), mix(away[0], away[1], u), mix(near[0], near[1], u)];
+          if (side > 0) mesh.quad(p, q, r, v, 'bank');
+          else mesh.quad(q, p, v, r, 'bank');
+        }
       }
 
       const isMarked = kind !== 'street';
