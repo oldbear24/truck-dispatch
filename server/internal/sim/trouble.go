@@ -83,6 +83,8 @@ var Troubles = []Trouble{
 }
 
 // TroublesAtOnce is how many there are in the world on average. They are on busy
-// roads more often: on the real roads between the 24 cities, one of them is in the
-// way of 6% of all trips. So about 1 of 10 trips meets one.
-const TroublesAtOnce = 1.6
+// roads more often, but the larger the map is, the fewer trips come by: on the real
+// roads, one of them is in the way of 6% of all trips with 24 cities, of 4.1% with 39
+// and of 2.9% with 51. So about 1 of 15 trips meets one, or a truck every 90 hours of
+// driving. That is as much as with 1.6 of them and 39 cities.
+const TroublesAtOnce = 2.3

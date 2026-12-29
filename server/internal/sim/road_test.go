@@ -137,8 +137,9 @@ type fate struct {
 }
 
 // betweenTroubles is how long a truck drives from one trouble to the next on
-// average, so that about 1 of 10 trips meets one.
-const betweenTroubles = 50 * time.Hour
+// average, as measured on the real roads of the game, see sim.TroublesAtOnce. So
+// about 1 of 15 trips meets one.
+const betweenTroubles = 90 * time.Hour
 
 // betweenChecks makes the chance that the rules tell the player come true.
 var betweenChecks = func() time.Duration {
