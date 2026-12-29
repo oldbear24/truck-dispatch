@@ -16,7 +16,7 @@ export interface RideStage {
   to: number;
   /** What the trouble is or what is broken, see trouble.go. A kind that nobody knows here looks like a traffic jam. */
   cause?: string | null;
-  /** For a repair: when the service truck is there. Null while nobody has called one. */
+  /** For a repair: when the service truck is there. Null while nobody has called one. For a check: when the truck is there that takes the rest. */
   helpAt?: number | null;
   /** The quick service has a modern truck, and the cheap one an old one. */
   isQuick?: boolean;
@@ -52,6 +52,8 @@ const kinds: Record<string, Doing> = {
 
 /** Minutes in the game to repair something when the service truck is there, see trouble.go. */
 const repairs: Record<string, number> = { flat_tyre: 20, battery: 15, hose: 30, belt: 40, lights: 15 };
+/** Minutes in the game to take over what is too much. */
+const takesOver = 15;
 /** Minutes in the game: the cheap service never comes earlier than this. */
 const cheapComes = 75;
 
@@ -81,7 +83,7 @@ export function planOf({ legs, segments, detours, trailer, tonnes }: Pick<Trip, 
       const before = stages.at(-1);
       // At the scale, the truck stays where it is until another one has the rest.
       if (kind === 'unload_rest' && before?.kind === 'check') {
-        Object.assign(before, { endsAt, isTooHeavy: true });
+        Object.assign(before, { endsAt, isTooHeavy: true, helpAt: Math.max(startsAt, endsAt - (takesOver * 60_000) / speed) });
         continue;
       }
       stages.push({ kind: doing, startsAt, endsAt, from: here, to: here, cause: cause ?? null, ...(doing === 'repair' && helpFor(startsAt, endsAt, cause, 60_000 / speed)), ...(doing === 'check' && { tonnes: ownWeight + (tonnes ?? 0), isTooHeavy: kind === 'unload_rest' }), ...(doing === 'swap' && { takes: trailer?.kind ?? null, leaves }) });

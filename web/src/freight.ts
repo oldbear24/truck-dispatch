@@ -49,7 +49,7 @@ export function whyLoss({ profit, penalty, reward, costs }: Pick<TripReport, 'pr
   if (profit >= 0) return null;
   if (reward === null) return 'Nobody pays for an empty trip, so everything it cost is a loss.';
   const check = costs?.fines ? costs.fines + (costs.service ?? 0) : 0;
-  if (check > 0 && profit + check + penalty >= 0) return `The truck was too heavy, and that made the loss. Without the check, this trip would have earned ${money(profit + check)}.`;
+  if (check > 0 && profit + check + penalty >= 0) return `The truck was too heavy, and that made the loss. Without the fine and the help, this trip would have earned ${money(profit + check)}.`;
   if (penalty === 0) return 'The customer paid less than the trip cost.';
   const onTime = profit + penalty;
   return onTime < 0

@@ -166,7 +166,7 @@ describe('a truck that is too heavy', () => {
     expect(costLines(costs).map((c) => c.name)).toEqual(['Fuel', 'Tolls', 'Wages', 'Maintenance', 'Fine', 'Help on the road']);
     expect(costLines({ service: 5, fines: 0 }).map((c) => c.name)).toContain('Service truck');
     const loss = (profit: number, penalty = 0) => whyLoss({ profit, penalty, reward: 50_000, costs } as unknown as TripReport);
-    expect(loss(-5_000)).toBe('The truck was too heavy, and that made the loss. Without the check, this trip would have earned €300.');
+    expect(loss(-5_000)).toBe('The truck was too heavy, and that made the loss. Without the fine and the help, this trip would have earned €300.');
     expect(loss(-50_000)).toBe('The customer paid less than the trip cost.');
   });
 
