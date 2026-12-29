@@ -4,15 +4,22 @@ import type { Price } from './api';
 
 export const priceText: Record<string, { name: string; about: string }> = {
   fuelPerLitre: { name: 'Fuel', about: 'The usual price. Every fuel station is a little above or below it. A truck needs 30 litres for 100 km.' },
-  fuelGermany: { name: 'Fuel in Germany', about: 'Compared with the usual price.' },
-  fuelCzechia: { name: 'Fuel in Czechia', about: 'Compared with the usual price.' },
-  fuelPoland: { name: 'Fuel in Poland', about: 'Compared with the usual price.' },
-  fuelSlovakia: { name: 'Fuel in Slovakia', about: 'Compared with the usual price.' },
+  fuelGermany: { name: 'Fuel in Germany', about: 'In percent of the fuel price above. 100 % is the same, and 110 % is a tenth more.' },
+  fuelCzechia: { name: 'Fuel in Czechia', about: 'In percent of the fuel price above. 100 % is the same, and 110 % is a tenth more.' },
+  fuelPoland: { name: 'Fuel in Poland', about: 'In percent of the fuel price above. 100 % is the same, and 110 % is a tenth more.' },
+  fuelSlovakia: { name: 'Fuel in Slovakia', about: 'In percent of the fuel price above. 100 % is the same, and 110 % is a tenth more.' },
   tollPerKm: { name: 'Tolls', about: 'For each km of a trip.' },
   wagePerHour: { name: 'Wages', about: 'For each paid hour of the driver.' },
   upkeepPerKm: { name: 'Maintenance', about: 'For each km of a trip.' },
   freightPay: { name: 'Pay for freight', about: 'What customers pay for new loads, compared with usual.' },
 };
+
+/** What belongs together stands together. New ones of the server come last. */
+export function inOrder(prices: Price[]): Price[] {
+  const names = Object.keys(priceText);
+  const at = ({ name }: Price) => (names.includes(name) ? names.indexOf(name) : names.length);
+  return prices.toSorted((a, b) => at(a) - at(b));
+}
 
 export const nameOf = (name: string) => priceText[name]?.name ?? name;
 

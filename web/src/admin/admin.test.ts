@@ -5,7 +5,7 @@ import { cargoes, suitable } from './cargo';
 import { lockedText, movedText, renamedText } from './effects';
 import { failureOf } from './failure';
 import { failureText, problemsOf, size } from './health';
-import { changesOf, fromField, inField, priceWith } from './prices';
+import { changesOf, fromField, inField, inOrder, priceWith } from './prices';
 
 describe('an amount of money', () => {
   it('is read as cents', () => {
@@ -25,6 +25,11 @@ describe('prices', () => {
   it('are written in the units that people use', () => {
     expect([priceWith(fuel.unit, 150), priceWith(pay.unit, 100)]).toEqual(['€1.50 per litre', '100 %']);
     expect([inField(fuel, 150), inField(pay, 100)]).toEqual(['1.50', '100']);
+  });
+
+  it('of fuel stand together, and new ones come last', () => {
+    const names = ['fuelPerLitre', 'tollPerKm', 'freightPay', 'fuelGermany', 'parking', 'fuelPoland'];
+    expect(inOrder(names.map((name) => ({ ...pay, name }))).map((p) => p.name)).toEqual(['fuelPerLitre', 'fuelGermany', 'fuelPoland', 'tollPerKm', 'freightPay', 'parking']);
   });
 
   it('stay within their limits', () => {

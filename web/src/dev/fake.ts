@@ -5,7 +5,7 @@ import type { Closure, DriverMessage, FuelChoice, FuelOption, FuelPrices, Heard,
 const real = window.fetch.bind(window);
 const minute = 60_000;
 const usual = 150;
-const countries: Record<string, number> = { DE: 104, CZ: 96, PL: 92, SK: 98 };
+const countries: Record<string, number> = { DE: 113, CZ: 97, PL: 87, SK: 98 };
 const kinds: Record<Stop['kind'] | 'city', number> = { services: 106, rest_area: 106, parking: 100, fuel: 98, city: 101 };
 
 /** Always the same number from 0 to 1 for a text. */
@@ -23,7 +23,7 @@ let closures: Closure[] = [];
 let closureVersion = 1;
 const routes = new Map<string, RoutePoint[]>();
 const choices = new Map<string, FuelChoice | null>();
-const percents: Record<string, number> = { fuelGermany: 104, fuelCzechia: 96, fuelPoland: 92, fuelSlovakia: 98 };
+const percents: Record<string, number> = { fuelGermany: 113, fuelCzechia: 97, fuelPoland: 87, fuelSlovakia: 98 };
 let answered = false;
 
 const clockNow = () => Date.now();
@@ -60,7 +60,7 @@ function fuelFor(plan: Plan, type: VehicleType, seed: string, choice: FuelChoice
   const burns = Math.max(1, Math.round((plan.meters / 100_000) * (type === 'van' ? 9 : 30)));
   const needed = Math.max(0, burns + reserve - start);
   const city = cityOfPlace(plan.legs[0]?.fromPlace) ?? world!.cities[0]!.id;
-  const arrivesAt = plan.arrivesAt + 3.75 * minute;
+  const arrivesAt = plan.arrivesAt + ((type === 'van' ? 5 : 10) * minute) / world!.speed;
   const isLate = dueAt === null ? null : arrivesAt > dueAt;
   const option = (at: string, stop: Stop | null, price: number, full: number): FuelOption =>
     ({ at, city: stop ? null : city, stop, price, arrivesAt, isLate, full: { litres: full, saves: full * (usual - price) }, needed: { litres: needed, saves: needed * (usual - price) } });
@@ -89,7 +89,7 @@ function fuelFor(plan: Plan, type: VehicleType, seed: string, choice: FuelChoice
 /** Puts the stage into a plan, and everything after it comes later. */
 function withStage(segments: Segment[], type: VehicleType, { stop, leg, driven }: ReturnType<typeof fuelFor>): Segment[] {
   if (!stop || !segments.length) return segments;
-  const takes = ((type === 'van' ? 5 : 15) * minute) / world!.speed;
+  const takes = ((type === 'van' ? 5 : 10) * minute) / world!.speed;
   const later = (s: Segment): Segment => ({ ...s, startsAt: s.startsAt + takes, endsAt: s.endsAt + takes });
   const at = driven === null ? (segments[0]!.kind === 'swap' ? 1 : 0) : segments.findIndex((s) => s.leg === leg && s.kind === 'drive' && s.detour == null && s.driveFrom <= driven && s.driveTo >= driven);
   if (at < 0) return segments;
@@ -226,7 +226,7 @@ async function answer(path: string, init: RequestInit | undefined): Promise<Resp
     if (body) for (const n of names) if (n in body.changes) percents[n] = body.changes[n] ?? 100;
     const res = await real(path, body && { ...init, body: JSON.stringify({ ...body, changes: Object.fromEntries(Object.entries(body.changes).filter(([n]) => !names.includes(n))) }) });
     const list = res.ok ? await res.json() : [];
-    return json([...list, ...names.map((name) => ({ name, unit: 'percent', value: percents[name], default: { fuelGermany: 104, fuelCzechia: 96, fuelPoland: 92 }[name] ?? 98, min: 70, max: 140 }))]);
+    return json([...list, ...names.map((name) => ({ name, unit: 'percent', value: percents[name], default: { fuelGermany: 113, fuelCzechia: 97, fuelPoland: 87 }[name] ?? 98, min: 70, max: 140 }))]);
   }
   if (path === '/api/admin/closures') {
     if (body) {

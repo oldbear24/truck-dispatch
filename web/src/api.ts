@@ -544,6 +544,9 @@ export class Unclear extends Error {}
 /** The world has moved on, so trying the same again does not help. */
 export class Refused extends Error {}
 
+/** The server does not know this, or not any more. An older one does not know everything that the page can ask. */
+export class Unknown extends Error {}
+
 /** The load needs another trailer, and no free one stands where the trip begins. */
 export class NoTrailer extends Refused {
   /** @param city Where the nearest free one stands, or null if there is none. */
@@ -570,6 +573,7 @@ export async function request<T>(path: string, body?: unknown, method = body ===
     if (res.status === 409 && data?.noTrailer) throw new NoTrailer(text, data.noTrailer.kind, data.noTrailer.city);
     // The first server that asked for another look had no field for it.
     if (res.status === 409 && (data?.newPlan || /look at it again/.test(text))) throw new Outdated(text);
+    if (res.status === 404) throw new Unknown(text);
     throw res.status === 409 ? new Refused(text) : res.status >= 500 ? new Unclear(text) : new Error(text);
   }
   return data as T;

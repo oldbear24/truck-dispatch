@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { bookNext, type Freight, getNextFuel, getQuote, NoTrailer, Outdated, Refused, request, sendTruck, setFuel } from './api';
+import { bookNext, type Freight, getNextFuel, getQuote, NoTrailer, Outdated, Refused, request, sendTruck, setFuel, Unknown } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -18,6 +18,8 @@ it('tells apart why the server refuses a trip', async () => {
   const gone = await refused({ error: 'this freight is gone' });
   expect(gone).toBeInstanceOf(Refused);
   expect(gone).not.toBeInstanceOf(Outdated);
+  vi.stubGlobal('fetch', async () => new Response('404 page not found', { status: 404 }));
+  expect(await request('/api/closures').catch((e: unknown) => e)).toBeInstanceOf(Unknown);
 });
 
 it('sends where to fill up only if the player has chosen it, because an older server does not know it', async () => {
