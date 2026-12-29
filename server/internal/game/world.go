@@ -159,40 +159,40 @@ var StartCities = []StartCity{
 		sim.Flavour{Sends: []string{"dairy", "sand"}, Needs: []string{"fish", "grain"}}},
 	{City{"munich", "Munich", "DE", 11.7000, 48.2000}, sim.Flavour{
 		Sends: []string{"car_parts", "beverages", "machinery", "parcels"}, Needs: []string{"steel", "paper", "furniture", "food"}}, []string{"cooled_food", "plants"},
-		sim.Flavour{Sends: []string{"sea_goods", "dairy"}, Needs: []string{"fish", "frozen_food", "sand"}}},
+		sim.Flavour{Sends: []string{"sea_goods", "dairy"}, Needs: []string{"containers", "fish", "frozen_food"}}},
 	{City{"nuremberg", "Nuremberg", "DE", 11.0700, 49.4000}, sim.Flavour{
 		Sends: []string{"parcels", "machinery", "pallets", "food"}, Needs: []string{"steel", "beverages", "paper", "timber"}}, []string{"building_material", "cooled_food"},
 		sim.Flavour{Sends: []string{"sea_goods"}, Needs: []string{"containers", "fish", "sand"}}},
 	{City{"regensburg", "Regensburg", "DE", 12.1500, 49.0200}, sim.Flavour{
 		Sends: []string{"car_parts", "machinery", "pallets"}, Needs: []string{"steel", "food", "paper", "furniture"}}, []string{"building_material", "potatoes"},
-		sim.Flavour{Sends: []string{"grain", "sand"}, Needs: []string{"coal", "containers"}}},
+		sim.Flavour{Sends: []string{"grain", "sea_goods"}, Needs: []string{"coal", "containers"}}},
 	{City{"augsburg", "Augsburg", "DE", 10.8900, 48.4100}, sim.Flavour{
 		Sends: []string{"machinery", "paper", "car_parts"}, Needs: []string{"steel", "timber", "beverages", "parcels"}}, []string{"cooled_food", "potatoes"},
-		sim.Flavour{Sends: []string{"sand", "dairy"}, Needs: []string{"coal", "containers"}}},
+		sim.Flavour{Sends: []string{"sand", "dairy"}, Needs: []string{"coal", "frozen_food"}}},
 	{City{"wuerzburg", "Würzburg", "DE", 9.9600, 49.8000}, sim.Flavour{
 		Sends: []string{"machinery", "beverages", "furniture"}, Needs: []string{"steel", "paper", "parcels", "food"}}, []string{"plants", "potatoes"},
-		sim.Flavour{Sends: []string{"grain", "sand"}, Needs: []string{"coal", "containers"}}},
+		sim.Flavour{Sends: []string{"grain", "sand"}, Needs: []string{"coal", "dairy"}}},
 	{City{"passau", "Passau", "DE", 13.4000, 48.5800}, sim.Flavour{
 		Sends: []string{"timber", "car_parts", "machinery"}, Needs: []string{"steel", "food", "furniture", "parcels"}}, []string{"heating_material", "cooled_food"},
 		sim.Flavour{Sends: []string{"sand"}, Needs: []string{"grain", "frozen_food"}}},
 	{City{"vienna", "Vienna", "AT", 16.4500, 48.1500}, sim.Flavour{
 		Sends: []string{"parcels", "food", "pallets", "machinery"}, Needs: []string{"beverages", "furniture", "paper", "car_parts"}}, []string{"plants", "cooled_food"},
-		sim.Flavour{Sends: []string{"frozen_food", "sea_goods"}, Needs: []string{"fish", "dairy", "grain"}}},
+		sim.Flavour{Sends: []string{"sea_goods", "frozen_food"}, Needs: []string{"containers", "fish", "dairy"}}},
 	{City{"linz", "Linz", "AT", 14.3300, 48.2800}, sim.Flavour{
 		Sends: []string{"steel", "machinery", "food"}, Needs: []string{"timber", "car_parts", "beverages", "paper"}}, []string{"salt", "building_material"},
-		sim.Flavour{Sends: []string{"containers", "grain"}, Needs: []string{"coal", "sand"}}},
+		sim.Flavour{Sends: []string{"containers", "grain"}, Needs: []string{"coal", "sea_goods"}}},
 	{City{"salzburg", "Salzburg", "AT", 13.0300, 47.8300}, sim.Flavour{
 		Sends: []string{"beverages", "parcels", "timber"}, Needs: []string{"machinery", "paper", "food", "steel"}}, []string{"salt", "cooled_food"},
-		sim.Flavour{Sends: []string{"dairy"}, Needs: []string{"frozen_food", "grain", "containers"}}},
+		sim.Flavour{Sends: []string{"dairy"}, Needs: []string{"frozen_food", "grain", "fish"}}},
 	{City{"graz", "Graz", "AT", 15.4400, 47.0200}, sim.Flavour{
 		Sends: []string{"car_parts", "paper", "machinery"}, Needs: []string{"steel", "food", "timber", "beverages"}}, []string{"plants", "building_material"},
 		sim.Flavour{Sends: []string{"sand", "sea_goods"}, Needs: []string{"coal", "containers"}}},
 	{City{"innsbruck", "Innsbruck", "AT", 11.4300, 47.2700}, sim.Flavour{
 		Sends: []string{"timber", "machinery", "food"}, Needs: []string{"beverages", "furniture", "parcels", "steel"}}, []string{"heating_material", "building_material"},
-		sim.Flavour{Sends: []string{"sand", "dairy"}, Needs: []string{"frozen_food", "containers"}}},
+		sim.Flavour{Sends: []string{"sand", "dairy"}, Needs: []string{"frozen_food", "fish"}}},
 	{City{"klagenfurt", "Klagenfurt", "AT", 14.3200, 46.6300}, sim.Flavour{
 		Sends: []string{"timber", "pallets", "machinery"}, Needs: []string{"food", "car_parts", "furniture", "paper"}}, []string{"heating_material", "cooled_food"},
-		sim.Flavour{Sends: []string{"sand", "dairy"}, Needs: []string{"frozen_food", "grain"}}},
+		sim.Flavour{Sends: []string{"dairy", "containers"}, Needs: []string{"frozen_food", "sea_goods"}}},
 }
 
 // createWorld fills an empty database. On an existing one it only adds what is
