@@ -158,7 +158,7 @@ const CityStation = "city"
 // admin can change it. The numbers follow from the simulation. With 104, 96, 92 and 98,
 // the plan found so many cheap stations that nobody had to think: that brought only 1%
 // more, and everybody paid less than before there were tanks.
-var FuelCountries = map[string]int64{"DE": 113, "CZ": 97, "PL": 87, "SK": 98}
+var FuelCountries = map[string]int64{"DE": 113, "CZ": 97, "PL": 87, "SK": 98, "AT": 108}
 
 const (
 	luck = 300 // of a place, in hundredths of a percent. It never changes.

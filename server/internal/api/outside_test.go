@@ -47,8 +47,13 @@ func TestOutsideAnswer(t *testing.T) {
 		`{"id":"moravia","name":"Moravia","cities":["brno","jihlava","olomouc","ostrava"],`+region+`,`+
 		`{"id":"silesia","name":"Silesia","cities":["katowice","opole","wroclaw","zielonagora"],`+region+`,`+
 		`{"id":"thuringia","name":"Thuringia","cities":["erfurt","gera","jena"],`+region+`,`+
-		`{"id":"danube","name":"Danube Lowland","cities":["bratislava"],`+region+`,`+
-		`{"id":"carpathians","name":"Slovak Carpathians","cities":["banskabystrica","kosice","poprad","zilina"],`+region+`],"events":[]}`+"\n",
+		`{"id":"danube","name":"Danube Lowland","cities":["bratislava","vienna"],`+region+`,`+
+		`{"id":"carpathians","name":"Slovak Carpathians","cities":["banskabystrica","kosice","poprad","zilina"],`+region+`,`+
+		`{"id":"franconia","name":"Franconia","cities":["nuremberg","wuerzburg"],`+region+`,`+
+		`{"id":"bavaria","name":"Southern Bavaria","cities":["augsburg","munich"],`+region+`,`+
+		`{"id":"upperdanube","name":"Upper Danube","cities":["linz","passau","regensburg"],`+region+`,`+
+		`{"id":"alps","name":"Northern Alps","cities":["innsbruck","salzburg"],`+region+`,`+
+		`{"id":"southalps","name":"Styria and Carinthia","cities":["graz","klagenfurt"],`+region+`],"events":[]}`+"\n",
 		p.game.Now().Add(gameDay).UnixMilli(), p.game.Now().Add(26*gameDay).UnixMilli())
 	if text != want {
 		t.Errorf("got\n%s\nwant\n%s", text, want)

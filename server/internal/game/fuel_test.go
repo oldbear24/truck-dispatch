@@ -235,7 +235,7 @@ func TestPlanIsNotLateBecauseOfCheapFuel(t *testing.T) {
 	w, _ := newPumps(t, 25*time.Minute)
 	w.tank(150)
 	w.exec(`UPDATE driver SET hours = jsonb_build_object('sinceBreak', 0, 'drivenToday', 0, 'extensionsLeft', 0, 'onShift', $1::bigint) WHERE id = (SELECT driver_id FROM truck WHERE id = 1)`, (690 * time.Minute).Nanoseconds())
-	w.change(changes{"fuelCzechia": new(int64(70)), "fuelGermany": new(int64(140)), "fuelPoland": new(int64(140)), "fuelSlovakia": new(int64(140))})
+	w.change(changes{"fuelCzechia": new(int64(70)), "fuelGermany": new(int64(140)), "fuelPoland": new(int64(140)), "fuelSlovakia": new(int64(140)), "fuelAustria": new(int64(140))})
 	quote := func(due time.Duration) Quote {
 		return w.quote(Order{TruckID: 1, FreightID: w.offer("prague", "hamburg", 1_500*sim.Euro, 5*day, due)})
 	}
@@ -452,7 +452,7 @@ func TestWhatHappensNearThePump(t *testing.T) {
 			must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: id, Fuel: &FuelChoice{along[at].ID, "full"}}, keyA))
 			planned := w.truck()
 			happens(w, along[at].ID)
-			w.change(changes{"fuelPerLitre": new(int64(400)), "fuelGermany": new(int64(140)), "fuelPoland": new(int64(140)), "fuelCzechia": new(int64(140)), "fuelSlovakia": new(int64(140))})
+			w.change(changes{"fuelPerLitre": new(int64(400)), "fuelGermany": new(int64(140)), "fuelPoland": new(int64(140)), "fuelCzechia": new(int64(140)), "fuelSlovakia": new(int64(140)), "fuelAustria": new(int64(140))})
 			w.exec(`UPDATE world SET fuel_secret = gen_random_uuid()`) // so all other prices change, too
 			w.start(w.db)
 			seen := planned.Trip.Segments

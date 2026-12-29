@@ -127,7 +127,7 @@ func TestNextLoadsWithNewPrices(t *testing.T) {
 		}
 		return list
 	}
-	for _, name := range []string{"fuelPerLitre", "fuelGermany", "fuelCzechia", "fuelPoland", "fuelSlovakia"} {
+	for _, name := range []string{"fuelPerLitre", "fuelGermany", "fuelCzechia", "fuelPoland", "fuelSlovakia", "fuelAustria"} {
 		w.change(changes{name: new(int64(131))})
 		if list := hears(); !slices.Equal(list, want) {
 			t.Errorf("%s: told %v, want %v", name, list, want)

@@ -5,7 +5,7 @@ import type { Closure, DriverMessage, FuelChoice, FuelOption, FuelPrices, Heard,
 const real = window.fetch.bind(window);
 const minute = 60_000;
 const usual = 150;
-const countries: Record<string, number> = { DE: 113, CZ: 97, PL: 87, SK: 98 };
+const countries: Record<string, number> = { DE: 113, CZ: 97, PL: 87, SK: 98, AT: 108 };
 const kinds: Record<Stop['kind'] | 'city', number> = { services: 106, rest_area: 106, parking: 100, fuel: 98, city: 101 };
 
 /** Always the same number from 0 to 1 for a text. */
@@ -23,7 +23,7 @@ let closures: Closure[] = [];
 let closureVersion = 1;
 const routes = new Map<string, RoutePoint[]>();
 const choices = new Map<string, FuelChoice | null>();
-const percents: Record<string, number> = { fuelGermany: 113, fuelCzechia: 97, fuelPoland: 87, fuelSlovakia: 98 };
+const percents: Record<string, number> = { fuelGermany: 113, fuelCzechia: 97, fuelPoland: 87, fuelSlovakia: 98, fuelAustria: 108 };
 let answered = false;
 
 const clockNow = () => Date.now();
@@ -226,7 +226,7 @@ async function answer(path: string, init: RequestInit | undefined): Promise<Resp
     if (body) for (const n of names) if (n in body.changes) percents[n] = body.changes[n] ?? 100;
     const res = await real(path, body && { ...init, body: JSON.stringify({ ...body, changes: Object.fromEntries(Object.entries(body.changes).filter(([n]) => !names.includes(n))) }) });
     const list = res.ok ? await res.json() : [];
-    return json([...list, ...names.map((name) => ({ name, unit: 'percent', value: percents[name], default: { fuelGermany: 113, fuelCzechia: 97, fuelPoland: 87 }[name] ?? 98, min: 70, max: 140 }))]);
+    return json([...list, ...names.map((name) => ({ name, unit: 'percent', value: percents[name], default: { fuelGermany: 113, fuelCzechia: 97, fuelPoland: 87, fuelAustria: 108 }[name] ?? 98, min: 70, max: 140 }))]);
   }
   if (path === '/api/admin/closures') {
     if (body) {

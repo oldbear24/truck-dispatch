@@ -318,3 +318,101 @@ poprad-kezmarok,poprad,town,Kežmarok town centre,20.42965,49.13623
 poprad-levoca,poprad,town,Levoča town centre,20.58617,49.02445
 poprad-spisska,poprad,town,Spišská Nová Ves town centre,20.56320,48.94530
 poprad-novak,poprad,customer,Mr. Novák,20.27387,49.06409
+munich-riem,munich,rail,Riem rail terminal,11.69368,48.14346
+munich-milbertshofen,munich,industrial,Milbertshofen industrial area,11.55758,48.19319
+munich-allach,munich,industrial,Allach industrial area,11.48107,48.21768
+munich-feldkirchen,munich,warehouse,Feldkirchen warehouse district,11.74136,48.15167
+munich-sendling,munich,market,Sendling wholesale market,11.55038,48.11767
+munich-dachau,munich,town,Dachau town centre,11.43556,48.25982
+munich-erding,munich,town,Erding town centre,11.90767,48.30623
+munich-freising,munich,town,Freising town centre,11.74260,48.40175
+munich-novak,munich,customer,Mr. Novák,11.56983,48.20133
+nuremberg-hafen,nuremberg,port,Nuremberg canal port,11.05660,49.39850
+nuremberg-gibitzenhof,nuremberg,industrial,Gibitzenhof industrial area,11.06869,49.42480
+nuremberg-schmalau,nuremberg,industrial,Schmalau industrial area,11.00488,49.51429
+nuremberg-moorenbrunn,nuremberg,warehouse,Moorenbrunn warehouse district,11.17227,49.38618
+nuremberg-leyh,nuremberg,market,Leyh wholesale market,11.01310,49.45723
+nuremberg-erlangen,nuremberg,town,Erlangen town centre,11.00231,49.59789
+nuremberg-lauf,nuremberg,town,Lauf an der Pegnitz town centre,11.27877,49.51166
+nuremberg-schwabach,nuremberg,town,Schwabach town centre,11.02221,49.32927
+nuremberg-novak,nuremberg,customer,Mr. Novák,11.17635,49.39427
+regensburg-osthafen,regensburg,port,Osthafen river port,12.15407,49.01603
+regensburg-burgweinting,regensburg,rail,Burgweinting rail terminal,12.14658,48.99956
+regensburg-harting,regensburg,industrial,Harting industrial area,12.18063,48.97799
+regensburg-neutraubling,regensburg,warehouse,Neutraubling warehouse district,12.21839,48.99178
+regensburg-kelheim,regensburg,town,Kelheim town centre,11.87261,48.91933
+regensburg-burglengenfeld,regensburg,town,Burglengenfeld town centre,12.03953,49.20801
+regensburg-straubing,regensburg,town,Straubing town centre,12.56926,48.88284
+regensburg-novak,regensburg,customer,Mr. Novák,12.15659,48.97488
+augsburg-oberhausen,augsburg,rail,Oberhausen rail terminal,10.86545,48.40257
+augsburg-lechhausen,augsburg,industrial,Lechhausen industrial area,10.93104,48.38746
+augsburg-herbertshofen,augsburg,industrial,Herbertshofen industrial area,10.85126,48.51793
+augsburg-gersthofen,augsburg,warehouse,Gersthofen warehouse district,10.86476,48.43268
+augsburg-aichach,augsburg,town,Aichach town centre,11.13110,48.45914
+augsburg-schwabmuenchen,augsburg,town,Schwabmünchen town centre,10.75796,48.18061
+augsburg-wertingen,augsburg,town,Wertingen town centre,10.68263,48.56199
+augsburg-novak,augsburg,customer,Mr. Novák,10.92736,48.37140
+wuerzburg-neuer-hafen,wuerzburg,port,Neuer Hafen river port,9.88892,49.80060
+wuerzburg-heuchelhof,wuerzburg,industrial,Heuchelhof industrial area,9.96621,49.73327
+wuerzburg-rottendorf,wuerzburg,industrial,Rottendorf industrial area,10.03438,49.79415
+wuerzburg-lengfeld,wuerzburg,warehouse,Lengfeld warehouse district,9.99742,49.80015
+wuerzburg-karlstadt,wuerzburg,town,Karlstadt town centre,9.76431,49.95958
+wuerzburg-kitzingen,wuerzburg,town,Kitzingen town centre,10.16002,49.73818
+wuerzburg-ochsenfurt,wuerzburg,town,Ochsenfurt town centre,10.06482,49.66269
+wuerzburg-novak,wuerzburg,customer,Mr. Novák,9.97028,49.71982
+passau-racklau,passau,port,Racklau river port,13.38253,48.59330
+passau-haidenhof,passau,industrial,Haidenhof industrial area,13.42339,48.57195
+passau-kohlbruck,passau,industrial,Kohlbruck industrial area,13.41543,48.55769
+passau-sperrwies,passau,warehouse,Sperrwies warehouse district,13.38021,48.55885
+passau-pocking,passau,town,Pocking town centre,13.30949,48.40151
+passau-vilshofen,passau,town,Vilshofen town centre,13.18690,48.63380
+passau-waldkirchen,passau,town,Waldkirchen town centre,13.60119,48.73095
+passau-novak,passau,customer,Mr. Novák,13.43919,48.56342
+vienna-freudenau,vienna,port,Freudenau river port,16.46410,48.18428
+vienna-rothneusiedl,vienna,rail,Rothneusiedl rail terminal,16.36298,48.13368
+vienna-leopoldau,vienna,industrial,Leopoldau industrial area,16.42651,48.26917
+vienna-wiener-neudorf,vienna,warehouse,Wiener Neudorf warehouse district,16.32360,48.07498
+vienna-inzersdorf,vienna,market,Inzersdorf wholesale market,16.35658,48.14007
+vienna-baden,vienna,town,Baden town centre,16.23581,48.00771
+vienna-korneuburg,vienna,town,Korneuburg town centre,16.33225,48.34424
+vienna-tulln,vienna,town,Tulln town centre,16.05173,48.33029
+vienna-novak,vienna,customer,Mr. Novák,16.35188,48.06967
+linz-stadthafen,linz,port,Stadthafen river port,14.32174,48.30490
+linz-st-peter,linz,industrial,St. Peter industrial area,14.32066,48.28210
+linz-ennsdorf,linz,industrial,Ennsdorf industrial area,14.50135,48.22437
+linz-hoersching,linz,warehouse,Hörsching warehouse district,14.13935,48.19465
+linz-freistadt,linz,town,Freistadt town centre,14.50497,48.51129
+linz-steyr,linz,town,Steyr town centre,14.41903,48.03896
+linz-wels,linz,town,Wels town centre,14.02442,48.15658
+linz-novak,linz,customer,Mr. Novák,14.29658,48.28486
+salzburg-liefering,salzburg,rail,Liefering rail terminal,13.00564,47.81779
+salzburg-bergheim,salzburg,industrial,Bergheim industrial area,13.01772,47.84503
+salzburg-siezenheim,salzburg,warehouse,Siezenheim warehouse district,12.98613,47.81494
+salzburg-hallein,salzburg,town,Hallein town centre,13.09659,47.68210
+salzburg-neumarkt,salzburg,town,Neumarkt am Wallersee town centre,13.22529,47.94498
+salzburg-oberndorf,salzburg,town,Oberndorf town centre,12.94607,47.93986
+salzburg-novak,salzburg,customer,Mr. Novák,12.98633,47.79324
+graz-werndorf,graz,rail,Werndorf rail terminal,15.47276,46.93762
+graz-thondorf,graz,industrial,Thondorf industrial area,15.47211,47.01971
+graz-gratkorn,graz,industrial,Gratkorn industrial area,15.33526,47.13542
+graz-kalsdorf,graz,warehouse,Kalsdorf warehouse district,15.45600,46.96648
+graz-gleisdorf,graz,town,Gleisdorf town centre,15.71125,47.10447
+graz-leibnitz,graz,town,Leibnitz town centre,15.54080,46.78128
+graz-voitsberg,graz,town,Voitsberg town centre,15.15036,47.04855
+graz-novak,graz,customer,Mr. Novák,15.46805,47.03857
+innsbruck-hall,innsbruck,rail,Hall in Tirol rail terminal,11.49559,47.27680
+innsbruck-rossau,innsbruck,industrial,Roßau industrial area,11.43400,47.26780
+innsbruck-voels,innsbruck,industrial,Völs industrial area,11.32411,47.25726
+innsbruck-thaur,innsbruck,warehouse,Thaur warehouse district,11.47709,47.27364
+innsbruck-jenbach,innsbruck,town,Jenbach town centre,11.77033,47.39240
+innsbruck-schwaz,innsbruck,town,Schwaz town centre,11.70830,47.34484
+innsbruck-telfs,innsbruck,town,Telfs town centre,11.07155,47.30486
+innsbruck-novak,innsbruck,customer,Mr. Novák,11.40560,47.27040
+klagenfurt-st-ruprecht,klagenfurt,rail,St. Ruprecht rail terminal,14.32788,46.61552
+klagenfurt-viktring,klagenfurt,industrial,Viktring industrial area,14.30515,46.60480
+klagenfurt-ebenthal,klagenfurt,industrial,Ebenthal industrial area,14.33978,46.61046
+klagenfurt-hoertendorf,klagenfurt,warehouse,Hörtendorf warehouse district,14.37102,46.63256
+klagenfurt-st-veit,klagenfurt,town,St. Veit an der Glan town centre,14.35649,46.76809
+klagenfurt-villach,klagenfurt,town,Villach town centre,13.85137,46.61758
+klagenfurt-feldkirchen,klagenfurt,town,Feldkirchen town centre,14.09656,46.72285
+klagenfurt-novak,klagenfurt,customer,Mr. Novák,14.29379,46.59126
