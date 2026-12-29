@@ -299,7 +299,7 @@ func TestTheRoadIsANuisanceAndNoDisaster(t *testing.T) {
 		tc.weight = neverHeavy // the police is a part of the road, but the weight is a choice
 		quiet, real := tc.run(1, tc.worlds, days, func(f *firm) { f.isQuiet = true }), tc.run(1, tc.worlds, days, study)
 		loss := 100 * (1 - real.perTruck/quiet.perTruck)
-		longer := 100 * (real.took.Hours()/float64(real.trips)/(quiet.took.Hours()/float64(quiet.trips)) - 1)
+		longer := 100 * (real.hours/float64(real.trips)/(quiet.hours/float64(quiet.trips)) - 1)
 		t.Logf("%-8s wise %-5v: a truck earns %.0f EUR in a real day and %.0f EUR on a quiet road, which is %.1f%% more. Trips take %.1f%% longer, %.1f%% arrive late and not %.1f%%. %.1f%% break down, and %.1f%% meet a trouble",
 			tc.name, tc.points != nil, real.perTruck, quiet.perTruck, 100*(quiet.perTruck/real.perTruck-1), longer, real.share(real.late), quiet.share(quiet.late), real.share(real.breakdowns), real.share(real.troubles))
 		if loss > tc.most || loss < 2 {

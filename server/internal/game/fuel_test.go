@@ -33,17 +33,7 @@ func (w *world) tank(litres int) {
 func newPumps(t *testing.T, every time.Duration) (w *world, along []stops.Stop) {
 	t.Helper()
 	w, _ = newRoad(t, every)
-	var others []stops.Stop
-	for i, s := range stops.All() {
-		if s.Trucks && s.Fuel && s.Near != "" && s.Kind == "services" && i%11 == 0 {
-			along = append(along, s)
-		} else if s.Trucks && s.Fuel && s.Near != "" && s.Kind != "services" && i%41 == 0 {
-			others = append(others, s)
-		}
-	}
-	for i := 3; i < len(along); i += 4 { // most are services, as on the real roads
-		along[i] = others[i/4]
-	}
+	along = stopsOf("fuel stations") // most are services, as on the real roads
 	var list []roadStop
 	var ids []string
 	for at := every; at < drive; at += every {

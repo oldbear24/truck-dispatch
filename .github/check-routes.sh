@@ -24,10 +24,14 @@ route() { # lon lat lon lat vehicle
 }
 
 check() { # from lon lat to lon lat vehicle
+  local most=1.9
+  # The short road from Passau to Prague leads over two bridges near Vimperk that carry
+  # only 20 and 22 t. So a 40 t truck drives by Regensburg and Plzeň, 380 to 410 km.
+  case "$1 $4" in prague-*passau-* | passau-*prague-*) most=2.2 ;; esac
   route "$2" "$3" "$5" "$6" "$7" |
-    jq -er --arg way "$1 to $4" --argjson lon "[$2,$5]" --argjson lat "[$3,$6]" '
+    jq -er --arg way "$1 to $4" --argjson lon "[$2,$5]" --argjson lat "[$3,$6]" --argjson most $most '
       ([($lon[1] - $lon[0]) * 71, ($lat[1] - $lat[0]) * 111] | map(. * .) | add | sqrt) as $straight | .trip.summary |
-      select(.length > 0.9 * $straight and .length < 1.9 * $straight + 20) | "\($way): \(.length | round) km, \(.time / 3600 * 10 | round / 10) h"' ||
+      select(.length > 0.9 * $straight and .length < $most * $straight + 20) | "\($way): \(.length | round) km, \(.time / 3600 * 10 | round / 10) h"' ||
     { echo "FAILED: no direct route from $1 to $4"; exit 1; }
 }
 
