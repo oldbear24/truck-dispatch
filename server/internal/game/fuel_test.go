@@ -397,8 +397,8 @@ func TestTankIsNotEnough(t *testing.T) {
 			if (f.Extra != nil) != needsExtra || f.Burns < before.Fuel.Burns || (name != "with a full tank") != (f.Stop == nil) {
 				t.Fatalf("fuel = %+v, before %+v", f, before.Fuel)
 			}
-			if f.Extra != nil && (f.Extra.Price < 172 || f.Extra.Price > 173 || f.End != 0) {
-				t.Errorf("fuel = %+v, want to pay 115%% for what is missing", f)
+			if f.Extra != nil && (f.Extra.Price < 202 || f.Extra.Price > 203 || f.End != 0) {
+				t.Errorf("fuel = %+v, want to pay 135%% for what is missing", f)
 			}
 			cash := w.cash()
 			w.arrive()

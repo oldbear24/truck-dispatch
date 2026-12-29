@@ -295,7 +295,7 @@ func TestNoOpenPumpInReach(t *testing.T) {
 	}
 	if f.Stop != nil { // the one before it, as long as that is in front of the truck
 		w.closeStop(along[11].ID, "power_cut", 10*time.Hour)
-		if f = w.truck().Trip.Fuel; f.Stop != nil || f.Extra == nil || f.Extra.Litres != 65 || f.Extra.Price != 173 || f.End != 0 {
+		if f = w.truck().Trip.Fuel; f.Stop != nil || f.Extra == nil || f.Extra.Litres != 65 || f.Extra.Price != 203 || f.End != 0 {
 			t.Errorf("fuel = %+v, want 65 litres on the way", f)
 		}
 		adds(t, f)
