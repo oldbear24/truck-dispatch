@@ -422,8 +422,8 @@ func TestMoney(t *testing.T) {
 	if m := hears(); m.Balance != 1_025_050 {
 		t.Errorf("live message = %+v, want the new balance", m)
 	}
-	p.anna.want(200, `"kind":"correction","from":null,"to":null,"amount":25050,"balance":1025050,"parts":{"correction":25050},"reason":"The truck was stuck","vehicle":null,"trailer":null}`, "GET", "/api/finance", nil)
-	p.anna.want(200, `"kind":"capital","from":null,"to":null,"amount":1000000,"balance":1000000,"parts":{"capital":1000000},"reason":null,"vehicle":null,"trailer":null}`, "GET", "/api/finance", nil)
+	p.anna.want(200, `"kind":"correction","from":null,"to":null,"amount":25050,"balance":1025050,"parts":{"correction":25050},"reason":"The truck was stuck","vehicle":null,"trailer":null,"yard":null,"what":null}`, "GET", "/api/finance", nil)
+	p.anna.want(200, `"kind":"capital","from":null,"to":null,"amount":1000000,"balance":1000000,"parts":{"capital":1000000},"reason":null,"vehicle":null,"trailer":null,"yard":null,"what":null}`, "GET", "/api/finance", nil)
 
 	for _, tc := range [][2]any{{25_051, "The truck was stuck"}, {25_050, "Something else"}} {
 		if status, text := give(tc[0].(int), tc[1].(string), keyA); status != 409 || !strings.Contains(text, "used for something else") {
@@ -491,7 +491,8 @@ func TestPlayers(t *testing.T) {
 			{ID: 3, Number: 1, Type: "truck", Name: "Božena", Trip: &admin.Trip{From: "prague", To: "kiel", FromPlace: home, ToPlace: main, ArrivesAt: arrives}, HasNext: true,
 				Model: "bozena", Look: plain, Driver: new("You"), Trailer: new(sim.Curtain)},
 			{ID: 4, Number: 2, Type: "van", Name: "Flea", City: new("prague"), Place: home, Model: "flea", Look: plain, Driver: &helper}},
-		Trailers: []admin.Trailer{{ID: 2, Number: 1, Kind: sim.Curtain, Truck: new(int64(3))}}}
+		Trailers: []admin.Trailer{{ID: 2, Number: 1, Kind: sim.Curtain, Truck: new(int64(3))}},
+		Yards:    []game.PublicYard{{ID: 2, City: "prague", Size: sim.SmallYard, IsHome: true, Look: catalogue.YardLook{}, Plots: []game.PublicPlot{{Plot: 1}, {Plot: 2}, {Plot: 3}}}}}
 	if got := anna(); !reflect.DeepEqual(got, want) {
 		t.Errorf("anna = %+v, want %+v", got, want)
 	}

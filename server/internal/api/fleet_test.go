@@ -146,9 +146,9 @@ func TestFleet(t *testing.T) {
 		}
 	}
 	anna.wantText("GET", "/api/finance", nil, `{"balance":5860000,"transactions":[
-		{*"kind":"deposit","from":null,"to":null,"amount":1100000,"balance":5860000,"parts":{"deposits":1100000},"reason":null,"vehicle":"Rosa II","trailer":null},
-		{*"kind":"decoration",*"amount":-60000,*"parts":{"decoration":-60000},*"vehicle":"Rosa II","trailer":null},
-		{*"kind":"advert",*"amount":-20000,*"parts":{"adverts":-20000},*"vehicle":null,"trailer":null},
+		{*"kind":"deposit","from":null,"to":null,"amount":1100000,"balance":5860000,"parts":{"deposits":1100000},"reason":null,"vehicle":"Rosa II","trailer":null,"yard":null,"what":null},
+		{*"kind":"decoration",*"amount":-60000,*"parts":{"decoration":-60000},*"vehicle":"Rosa II","trailer":null,"yard":null,"what":null},
+		{*"kind":"advert",*"amount":-20000,*"parts":{"adverts":-20000},*"vehicle":null,"trailer":null,"yard":null,"what":null},
 		{*"kind":"lease",*"amount":-60000,*"parts":{"lease":-60000},*},
 		{*"kind":"deposit",*"amount":-1100000,*"parts":{"deposits":-1100000},*},*]}`)
 	anna.want(409, "belongs to the company", "POST", "/api/drivers/3/dismiss", fields{"key": numbered(14)})
