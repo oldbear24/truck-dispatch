@@ -123,8 +123,21 @@ bank and never loses everything.
     the road. If the driver has to stop much earlier, a message says so. Who stands there already can finish the break.
   - There is always another place in reach, so that nobody has to break the rules for driving hours.
   - The admin can close and open a stop.
-- **Fuel stops:** prices differ by country, station and day. The player chooses where to fill up, so a bigger tank
-  or an own fuel station pays off.
+- **Fuel stops:** prices differ by country, station and day, so it pays to think about where to fill up. How it works today,
+  all numbers *(tune)*:
+  - A truck has a tank for 600 litres, a van for 80. A trip pays for the fuel that it burns, at the average price of what is
+    in the tank. No money leaves at the pump, so nobody can get stuck, and a trip still costs what its plan said.
+  - A driver fills up at the station of the city where the trip begins, or at a real fuel station right at the road, at most
+    once on a trip. That takes 10 game minutes, or 5 with a van.
+  - Without a word of the player, the plan fills up only when the tank is not enough for the trip and a small reserve, and
+    then takes the cheapest place. The player can choose another place, none at all, and between a full tank and only what
+    the trip needs. The price is fixed when the trip begins.
+  - The usual price is 1.50 EUR. Germany is at 113% of that, Slovakia at 98%, Czechia at 97% and Poland at 87%. Services at
+    a motorway cost more, every station is a little above or below others, and every country goes slowly up and down. All of
+    it follows from a secret number of the world, and nobody can work out the prices of tomorrow.
+  - In the simulation, somebody who never looks at fuel earns as much as before there were tanks, and somebody who plans it
+    earns 2.5% to 4.3% more. The admin can change the usual price and the level of each country.
+  - Later, a bigger tank or an own fuel station pays off, too.
 - **Parking for the night:** the real rest areas fill up in the evening. Book a guarded place, or risk a late search or
   stolen cargo.
 - **Places to load and unload:** every city has several real places, such as a port, an industrial area, a warehouse
@@ -847,7 +860,10 @@ A released migration never changes. Up to 016 they are released, so a new rule g
 - A booked load cannot move to another truck. The player cancels it, which costs the fee, and books it again.
 - A vehicle can take only one other road for each part of a trip, so a second trouble there cannot be avoided.
 - Nothing happens to trips that began before v0.10.0.
-- Fuel prices and choosing where to fill up are missing. Fuel stations are only places to stop.
+- A driver fills up at most once on a trip. Only a very long empty drive to a load and all the way back needs more than one
+  tank. The driver then buys the rest on the way for 115% of the usual price, and the plan says so.
+- A next load that begins after midnight of the game is planned with the fuel prices of today, because nobody may learn those
+  of tomorrow. So it can cost a little more or less in the end.
 - A rested driver who is in the same city takes over after 2 game hours, which is quicker than a daily rest of 11 hours.
   Only one spare driver is possible, so this helps one vehicle at a time.
 - Nobody has measured yet whether the goal of a drought is right for real players. With 39 cities, a test company that
