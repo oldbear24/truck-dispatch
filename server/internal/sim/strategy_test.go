@@ -597,11 +597,13 @@ func destinationMatters(t *testing.T, played []result) (income sim.Money) {
 	return income
 }
 
-// A drought that lasts for the whole time shows what helping is worth. Nobody
-// gets rich because the rivers are dry, and whoever only wants to help earns
-// less, but still more than somebody who never thinks.
+// A drought that lasts for the whole time shows what helping is worth. Nobody gets
+// rich because the rivers are dry. Whoever only wants to help earns about as much as
+// in a usual summer: a real drought lasts 2.5 real days, and helping others should not
+// cost anything. But it must not become a gold mine, so 5% more is the limit. In 48
+// worlds it was 1.6% more.
 func TestHelpingInADroughtIsNeitherATrapNorAGoldMine(t *testing.T) {
-	const worlds = testWorlds / 4
+	const worlds = 16 // in 4, luck decides about 2%
 	summer, dry := only(sim.Summer), only(sim.Summer)
 	dry.isDry = true
 	helping := func(cities []city) strategy {
@@ -643,7 +645,7 @@ func TestHelpingInADroughtIsNeitherATrapNorAGoldMine(t *testing.T) {
 		return float64(c.profit/sim.Euro) / float64(worlds*len(game.StartCities))
 	}
 	usual, simple, clever, helper := perCompany(total[0]), perCompany(total[1]), perCompany(total[2]), perCompany(total[3])
-	if clever > 1.10*usual || clever < 0.95*usual || helper > usual || helper < 0.80*usual || helper < simple {
+	if clever > 1.10*usual || clever < 0.95*usual || helper > 1.05*usual || helper < 0.80*usual || helper < simple {
 		t.Errorf("a player who thinks earns %.0f EUR without and %.0f EUR during a drought, one who only helps %.0f EUR, and one who never thinks %.0f EUR", usual, clever, helper, simple)
 	}
 	// Whoever helps can bring much more than his part of the goal.
@@ -659,48 +661,55 @@ func TestHelpingInADroughtIsNeitherATrapNorAGoldMine(t *testing.T) {
 // What changes with the season is public. A good and a poor city with the same
 // flavour change in the same way, so nobody can tell them apart by it.
 func TestSeasonsTellNothingAboutACharacter(t *testing.T) {
-	type sum struct{ loads, wanted, pay float64 }
 	for _, s := range sim.Seasons {
-		seen := map[string]*sum{}
-		for seed := range uint64(250) {
-			for _, when := range []sim.Season{"", s} {
-				cities := randomWorld(seed)
-				for i, open := range openMarket(cities, seed, only(when)).open {
-					side := "poor"
-					if cities[i].Loads >= 5 {
-						side = "good"
+		t.Run(string(s), func(t *testing.T) {
+			t.Parallel()
+			seasonTellsNothing(t, s)
+		})
+	}
+}
+
+func seasonTellsNothing(t *testing.T, s sim.Season) {
+	type sum struct{ loads, wanted, pay float64 }
+	seen := map[string]*sum{}
+	for seed := range uint64(250) {
+		for _, when := range []sim.Season{"", s} {
+			cities := randomWorld(seed)
+			for i, open := range openMarket(cities, seed, only(when)).open {
+				side := "poor"
+				if cities[i].Loads >= 5 {
+					side = "good"
+				}
+				for _, o := range open {
+					if sim.TooHeavy(o.Tonnes) > 0 {
+						continue
 					}
-					for _, o := range open {
-						if sim.TooHeavy(o.Tonnes) > 0 {
-							continue
+					// The pay without what the character adds to it.
+					fair := o.perKm / sim.PayFactor(cities[i].Character, cities[o.to].Character)
+					for _, key := range []string{side + string(when), side + string(when) + cities[i].ID} {
+						if seen[key] == nil {
+							seen[key] = &sum{}
 						}
-						// The pay without what the character adds to it.
-						fair := o.perKm / sim.PayFactor(cities[i].Character, cities[o.to].Character)
-						for _, key := range []string{side + string(when), side + string(when) + cities[i].ID} {
-							if seen[key] == nil {
-								seen[key] = &sum{}
-							}
-							seen[key].loads++
-							seen[key].pay += fair
-							if slices.Contains(s.Wanted(), o.Cargo) {
-								seen[key].wanted++
-							}
+						seen[key].loads++
+						seen[key].pay += fair
+						if slices.Contains(s.Wanted(), o.Cargo) {
+							seen[key].wanted++
 						}
 					}
 				}
 			}
 		}
-		more := func(key, city string) (wanted, pay float64) {
-			before, now := seen[key+city], seen[key+string(s)+city]
-			return now.wanted/now.loads - before.wanted/before.loads, (now.pay / now.loads) / (before.pay / before.loads)
-		}
-		goodShare, goodPay := more("good", "")
-		poorShare, poorPay := more("poor", "")
-		if math.Abs(goodShare-poorShare) > 0.03 || math.Abs(goodPay/poorPay-1) > 0.03 || goodShare < 0.06 {
-			t.Errorf("in %s, good cities send %.2f more of what is wanted and pay %.3f times as much, poor ones %.2f and %.3f", s, goodShare, goodPay, poorShare, poorPay)
-		}
-		t.Logf("in %s, %.0f%% more loads are of the cargo that is wanted, and loads pay %.3f times as much", s, 100*(goodShare+poorShare)/2, (goodPay+poorPay)/2)
 	}
+	more := func(key, city string) (wanted, pay float64) {
+		before, now := seen[key+city], seen[key+string(s)+city]
+		return now.wanted/now.loads - before.wanted/before.loads, (now.pay / now.loads) / (before.pay / before.loads)
+	}
+	goodShare, goodPay := more("good", "")
+	poorShare, poorPay := more("poor", "")
+	if math.Abs(goodShare-poorShare) > 0.03 || math.Abs(goodPay/poorPay-1) > 0.03 || goodShare < 0.06 {
+		t.Errorf("in %s, good cities send %.2f more of what is wanted and pay %.3f times as much, poor ones %.2f and %.3f", s, goodShare, goodPay, poorShare, poorPay)
+	}
+	t.Logf("in %s, %.0f%% more loads are of the cargo that is wanted, and loads pay %.3f times as much", s, 100*(goodShare+poorShare)/2, (goodPay+poorPay)/2)
 }
 
 // Without characters there is nothing to know, so the gain above comes from

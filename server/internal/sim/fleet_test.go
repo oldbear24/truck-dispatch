@@ -852,7 +852,11 @@ func TestGrowth(t *testing.T) {
 		t.Error("want the second truck after about 2 real days and the third after about a week")
 	}
 	for _, w := range []wish{{"bozena", false}, {"regional", false}, {"longhaul", false}, {"heavy", false}, {"van", true}, {"longhaul", true}} {
-		when, _ := middle(firmsIn(12, average, untilThen, w), realDays(0))
+		worlds := uint64(3)
+		if w.model == "heavy" {
+			worlds = 12 // the only one near the limit
+		}
+		when, _ := middle(firmsIn(worlds, average, untilThen, w), realDays(0))
 		how := "bought"
 		if w.isLeased {
 			how = "leased"

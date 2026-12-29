@@ -144,7 +144,7 @@ func TestChecksComeAsOftenAsThePlanSays(t *testing.T) {
 func TestSpecialTrailersPayForThemselves(t *testing.T) {
 	const trucks, worlds, days = 3, 24, 28 // with fewer worlds, a third of the difference is chance
 	p := average.with(wise)
-	p.apart, p.isLoyal = 4, true
+	p.apart, p.isLoyal = 5, true
 	without := p.run(trucks, worlds, days, nothing)
 	for _, k := range specialTrailers {
 		with := p.runWith(trucks, worlds, days, nothing, k)
@@ -182,7 +182,7 @@ func TestTrailersAreNoShortCutToTenTrucks(t *testing.T) {
 		chance = 0.5 // days
 	)
 	way := func(p player, first int, extra ...wish) (sum float64) {
-		p.apart, p.isLoyal = 4, true
+		p.apart, p.isLoyal = 5, true
 		firms := inFirms(p, untilThen, slices.Insert(slices.Repeat([]wish{{"regional", true}}, trucks-1), first, extra...)...)
 		for _, f := range firms {
 			if len(f.bought) < trucks-1 {

@@ -253,11 +253,12 @@ func driveOf(legs []sim.Leg) (sum time.Duration) {
 // decision: an answer always helps, and sometimes the quick service is the better
 // one and sometimes the cheap one.
 func TestTheRoadIsANuisanceAndNoDisaster(t *testing.T) {
-	const worlds, days = 6, 30
+	const days = 30
 	for _, tc := range []struct {
 		player
-		most float64 // percent of the income
-	}{{average, 10}, {seldom, 8}, {average.with(wise), 8}} {
+		most   float64 // percent of the income
+		worlds int
+	}{{average, 10, 6}, {seldom, 8, 6}, {average.with(wise), 8, 36}} { // in 128 worlds, the last one loses 7.7%, and 8 worlds are up to 0.8 more or less
 		// What each choice costs, compared with the same trips without a breakdown.
 		var mu sync.Mutex
 		var none, cheap, quick, better []float64
@@ -284,7 +285,7 @@ func TestTheRoadIsANuisanceAndNoDisaster(t *testing.T) {
 			}
 		}
 		tc.weight = neverHeavy // the police is a part of the road, but the weight is a choice
-		quiet, real := tc.run(1, worlds, days, func(f *firm) { f.isQuiet = true }), tc.run(1, worlds, days, study)
+		quiet, real := tc.run(1, tc.worlds, days, func(f *firm) { f.isQuiet = true }), tc.run(1, tc.worlds, days, study)
 		loss := 100 * (1 - real.perTruck/quiet.perTruck)
 		longer := 100 * (real.took.Hours()/float64(real.trips)/(quiet.took.Hours()/float64(quiet.trips)) - 1)
 		t.Logf("%-8s wise %-5v: a truck earns %.0f EUR in a real day and %.0f EUR on a quiet road, which is %.1f%% more. Trips take %.1f%% longer, %.1f%% arrive late and not %.1f%%. %.1f%% break down, and %.1f%% meet a trouble",

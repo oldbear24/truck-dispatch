@@ -66,7 +66,7 @@ func (p player) runWith(trucks, worlds, days int, prepare func(*firm), trailers 
 func perTruck(p player, trucks int) float64 {
 	worlds := 2
 	if trucks >= 10 {
-		worlds = 1 // that is as much work, and enough trucks for an average
+		worlds, p.apart = 1, 2 // that is as much work, and enough trucks for an average
 	}
 	return p.run(trucks, worlds, 20, func(*firm) {}).perTruck
 }
