@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { beds, type Mover, type Place, plans, plotSize, sizes, yard, yardSizes } from '../plan';
+import { beds, type Mover, type Place, plans, plotSize, sizes, yard, type YardSize, yardSizes } from '../plan';
+import { type DecorSlot, decorSlots } from '../decor/catalogue';
+import { room, spots } from '../decor/spots';
 import { craneAt } from '../models/site';
 import { comingHome, type Drive, leavingHome, type PartPlace } from './drive';
 
@@ -29,13 +31,20 @@ function touch(a: Point[], b: Point[]): boolean {
 const { gate, front, right } = yard;
 const box = (x1: number, x2: number, z1: number, z2: number): Point[] => [[x1, z1], [x2, z1], [x2, z2], [x1, z2]];
 
+/** The room of everything that a player can put on the ground. */
+const decorIn = (size: YardSize): Point[][] => Object.entries(spots[size]).map(([slot, { x, z }]) => {
+  const { x: w, z: d } = room[decorSlots[slot as DecorSlot].kind as keyof typeof room];
+  return box(x - w / 2, x + w / 2, z - d / 2, z + d / 2);
+});
+
 /** Everything in a yard that nobody may drive into, on the ground. */
-function thingsIn({ left, back, tree, lamps, plots }: (typeof plans)['small']): Point[][] {
+function thingsIn({ size, left, back, tree, lamps, plots }: (typeof plans)['small']): Point[][] {
   const at = (plot: Place, x: number, z: number, w: number, d: number) => corners({ ...plot, x: plot.x + x * Math.cos(radians(plot.turn)) + z * Math.sin(radians(plot.turn)), z: plot.z - x * Math.sin(radians(plot.turn)) + z * Math.cos(radians(plot.turn)) }, -w / 2, w / 2, d / 2);
   return [
     box(left - 9, left + 0.6, back, front), box(right - 0.6, right + 9, back, front), box(left, right, back - 9, back + 0.6),
     box(left, gate.from + 0.4, front - 0.6, front), box(gate.to - 0.4, right, front - 0.6, front),
     box(tree.x - 2.1, tree.x + 2.1, tree.z - 2.1, tree.z + 2.1), ...lamps.map(({ x, z }) => box(x - 0.2, x + 0.2, z - 0.2, z + 0.2)),
+    ...decorIn(size),
     ...plots.map((plot) => at(plot, 0, 0, plotSize.width, plotSize.depth)), ...plots.map((plot) => at(plot, craneAt.x, craneAt.z, 1.7, 1.7)),
   ];
 }
@@ -86,6 +95,8 @@ describe.each(reached)('place $i for a $kind', ({ i, kind, ...place }) => {
 });
 
 it('has room for everything, beside each other and inside the wall', () => {
+  const own = decorIn(size);
+  own.forEach((one, i) => { for (const other of [...things.filter((thing) => !own.some((o) => String(o) === String(thing))), ...dogs, ...own.slice(i + 1)]) expect(touch(one, other), `${one} and ${other}`).toBe(false); });
   const places = parking.map((place) => corners(place, -sizes[place.kind].x, sizes[place.kind].x, sizes[place.kind].z));
   places.forEach((place, i) => {
     for (const thing of [...things, ...dogs, ...places.slice(i + 1)]) expect(touch(place, thing)).toBe(false);

@@ -29,10 +29,10 @@ export const lens = 32;
 export const targetOf = ({ left, back }: YardPlan): Vec => [(left + yard.right) / 2, 1.5, (back + yard.front) / 2 + 2.5];
 /** The top of the trailers at the wall stays on the screen, however far the view is turned. */
 const limit = { around: 24, down: -7, up: 8 };
-const [nearest, farthest] = [30, 620];
+const [nearest, farthest] = [20, 620];
 
 /** What has to be in the free part: the corners of the wall, with the lamps behind it. */
-const cornersOf = ({ left, back }: YardPlan): Vec[] => [[left, 0, yard.front], [yard.right, 0, yard.front], [left, 5, back], [yard.right, 5, back]];
+const cornersOf = ({ left, back }: YardPlan, land: number): Vec[] => [[left - land, 0, yard.front], [yard.right, 0, yard.front], [left - land, 5, back], [yard.right, 5, back]];
 
 const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(n, high));
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
@@ -68,12 +68,15 @@ function boxOf(spots: Spot[]) {
   return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
 }
 
-/** Brings the whole yard into the free part of the screen, as large as it fits. */
-export const frameFor = (size: Size, free: Free, plan: YardPlan = plans.small): Frame => fit(size, free, targetOf(plan), cornersOf(plan), 1);
+/** Brings the whole yard into the free part of the screen, as large as it fits. `land` is how many metres beside it are shown, too. */
+export const frameFor = (size: Size, free: Free, plan: YardPlan = plans.small, land = 0): Frame => fit(size, free, targetOf(plan), cornersOf(plan, land), 1);
 
 /** The same for one plot with what stands on it, and with some of the yard around it. */
-export function frameForPlot(size: Size, free: Free, { x, z, turn }: Place, high: number): Frame {
-  const [w, d] = turn ? [plotSize.depth / 2, plotSize.width / 2] : [plotSize.width / 2, plotSize.depth / 2];
+export const frameForPlot = (size: Size, free: Free, at: Place, high: number): Frame => frameAround(size, free, at, plotSize.width, plotSize.depth, high);
+
+/** The same for anything else. */
+export function frameAround(size: Size, free: Free, { x, z, turn }: Place, wide: number, deep: number, high: number): Frame {
+  const [w, d] = turn ? [deep / 2, wide / 2] : [wide / 2, deep / 2];
   const corners = [-w, w].flatMap((dx) => [-d, d].flatMap((dz) => [0, high].map((y): Vec => [x + dx, y, z + dz])));
   return fit(size, free, [x, high * 0.35, z], corners, 0.74);
 }

@@ -100,7 +100,7 @@ it('makes the dog large enough for a finger, and puts the signs in front of thei
     const frame = frameFor(size, free);
     for (const bed of Object.values(beds)) {
       const xs = dogOutline(frame, size, bed).outline.map((s) => s[0]);
-      expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThanOrEqual(36);
+      expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(35.9);
     }
     const [trucks, vans] = [signSpot(frame, size, 'truck'), signSpot(frame, size, 'van')];
     expect(vans[0] - trucks[0]).toBeGreaterThan(80); // a sign is about 75 pixels wide

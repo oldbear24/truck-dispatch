@@ -55,7 +55,7 @@ export function leavesAround(b: Builder, [x, y, z]: Vec, reach: number, count: n
   }
 }
 
-/** A street lamp. Its arm points along Z before it is turned. */
+/** A street lamp. Its arm points along Z before it is turned. Other kinds are in decor.ts. */
 export function lampPost(b: Builder, at: Vec, turn: number): void {
   b.place(at, { y: turn }, () => {
     b.rod(0.24, 0.5, [0, 0.25, 0], 'y', '#8d979f', matt, 8);

@@ -45,7 +45,7 @@ export function craneAt(plot: Working, seconds: number): CranePose {
 export const diggerTurn = (seconds: number): number => -10 + 26 * Math.sin((seconds / round) * Math.PI * 6);
 
 /** Walks between two points, and stands still for a moment at both ends. */
-function stroll([x1, x2]: readonly [number, number], y: number, z: number, seconds: number, every: number, delay = 0): WorkerPose {
+export function strollAt([x1, x2]: readonly [number, number], y: number, z: number, seconds: number, every: number, delay = 0): WorkerPose {
   const t = ((seconds + delay) % every) / every;
   const isBack = t >= 0.5;
   const share = Math.min(1, (t % 0.5) / 0.36);
@@ -54,16 +54,24 @@ function stroll([x1, x2]: readonly [number, number], y: number, z: number, secon
   return { x: isBack ? mix(x2, x1, share) : mix(x1, x2, share), y: y + 0.05 * step, z, turn: isWalking ? (isBack ? 180 : 0) : 90, nod: 0 };
 }
 
+/** The roller goes up and down on the new land: metres along Z, and where it looks. */
+export function rollerAt(from: number, to: number, seconds: number): { z: number; turn: number } {
+  const t = (seconds / 26) % 1;
+  const share = t < 0.5 ? t * 2 : 2 - t * 2;
+  // It does not turn around, like a real one.
+  return { z: mix(from, to, ease(share)), turn: 90 };
+}
+
 export const helmets = ['#ffd23f', '#f4f6f7', '#ffd23f'];
 
 /** One walks in front, one works on the scaffold or beside the pit, and one hammers. */
 export function workersAt(plot: Working, seconds: number): WorkerPose[] {
   const scaffold = scaffoldOf(plot);
   const front = plotSize.depth / 2 - 0.75;
-  const onDeck = (deck: number, delay: number) => stroll([-4.9, -1], scaffold!.decks.at(deck)!, scaffold!.z + 0.5, seconds, round / 2, delay);
+  const onDeck = (deck: number, delay: number) => strollAt([-4.9, -1], scaffold!.decks.at(deck)!, scaffold!.z + 0.5, seconds, round / 2, delay);
   const hammering = { x: 5.5, y: 0.05, z: front, turn: 200, nod: -14 * Math.max(0, Math.sin(seconds * 6)) };
   return [
-    stroll([plot.level ? -0.4 : -3.6, 2.9], 0.05, front, seconds, round / 2),
+    strollAt([plot.level ? -0.4 : -3.6, 2.9], 0.05, front, seconds, round / 2),
     scaffold ? onDeck(-1, 5) : { x: -0.2, y: 0.08, z: -1 + Math.sin(seconds * 0.3), turn: 90, nod: -12 * Math.abs(Math.sin(seconds * 2.4)) },
     scaffold && scaffold.decks.length > 2 ? onDeck(0, 11) : hammering,
   ];

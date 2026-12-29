@@ -75,13 +75,13 @@ export const plans: Record<YardSize, YardPlan> = {
   small: planOf({
     size: 'small', left: -24, back: -28, rows: first, plots: along(3, -21.6),
     lamps: [...firstLamps, { x: -22.7, z: -3.2, turn: 90 }, { x: 7.5, z: -15, turn: 0 }, { x: -7.5, z: -27, turn: 0 }],
-    lights: [{ x: -13, z: 3 }, { x: 6, z: -9 }], tree: { x: 6.3, z: -10.2 },
+    lights: [{ x: -13, z: 3 }, { x: 6, z: -9 }], tree: { x: 6.5, z: -12.2 },
   }),
   medium: planOf({
     size: 'medium', left: -69, back: -28, plots: along(6, -21.6),
     rows: [...first, { kind: 'truck', x: -38.2, z: 7.7, count: 8, isFromRight: true }, { kind: 'trailer', x: -62.3, z: 7.7, count: 3, isFromRight: true }],
     lamps: [...firstLamps, { x: 7.5, z: -15, turn: 0 }, { x: -22.5, z: -15, turn: 0 }, { x: -52.5, z: -15, turn: 0 }, { x: -67.7, z: -3, turn: 90 }, { x: -30, z: 16.4, turn: 180 }],
-    lights: [{ x: -38, z: -4 }, { x: 2, z: -8 }], tree: { x: 6.3, z: -10.2 },
+    lights: [{ x: -38, z: -4 }, { x: 2, z: -8 }], tree: { x: 6.5, z: -12.2 },
   }),
   // Two plots on the right look at the lane from the gate, so trailers wait on the left here.
   large: planOf({

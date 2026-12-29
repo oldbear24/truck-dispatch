@@ -16,7 +16,7 @@ import { createDog } from './dog';
 import { createTown } from './town';
 import { Crowd } from '../scene/crowd';
 import { aheadOf, createPart, partsOf } from './vehicle';
-import { createYard } from './yard';
+import { createYard, plainDress } from './yard';
 
 const body = (model: Group) => model.children[0] as Mesh;
 const triangles = (model: Group) => body(model).geometry.getIndex()!.count / 3;
@@ -46,7 +46,7 @@ it('stays light when trailers stand there, too', () => {
 });
 
 it.each(['spring', 'summer', 'autumn', 'winter'] satisfies Season[])('stays light in %s, also with Christmas lights', (season) => {
-  const [town, yard] = [createTown(plans.small, natureOf(season)), createYard(plans.small, natureOf(season), true)];
+  const [town, yard] = [createTown(plans.small, natureOf(season)), createYard(plans.small, natureOf(season), { ...plainDress, isChristmas: true })];
   expect(triangles(town) + triangles(yard)).toBeLessThan(30_000);
   for (const model of [town, yard]) expect(body(model).geometry.getAttribute('position').array.every(Number.isFinite)).toBe(true);
 });
@@ -126,7 +126,7 @@ const built = (part: Parameters<typeof createPart>[0]) => {
 it.each(yardSizes)('a full %s yard is not too much for a phone', (size) => {
   const plan = plans[size];
   const most = plan.plots.map((_, i): PlotView => ({ kind: buildingKinds[Math.min(i, 4)]!, level: 3, site: null }));
-  const scenery = [createTown(plan, nature), createYard(plan, nature, true), createPlots(plan, most, nature)].map(costs);
+  const scenery = [createTown(plan, nature), createYard(plan, nature, { ...plainDress, isChristmas: true }), createPlots(plan, most, nature)].map(costs);
   const crowd = new Crowd();
   crowd.gather(plan.parking.map(({ kind }, i) => {
     const vehicle: Vehicle = kind === 'van' ? { model: 'van' } : kind === 'truck' ? { model: (['bozena', 'regional', 'longhaul', 'heavy'] as const)[i % 4]! } : trailerLike('reefer', { model: 'heavy' });

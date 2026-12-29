@@ -2,12 +2,16 @@ import { type CSSProperties, memo, type PointerEvent, useEffect, useMemo, useRef
 import { useSize } from '../hooks/useSize';
 import { recallLevel } from './device';
 import { bedFor } from './dog';
-import { dogOutline, type Free, frameFor, frameForPlot, limitTurn, nearness, type Outline, plotOutline, signSpot, turned, vehicleOutline } from './framing';
+import { dogOutline, type Free, frameAround, frameFor, frameForPlot, limitTurn, nearness, type Outline, plotOutline, project, signSpot, turned, vehicleOutline } from './framing';
 import { css, hourOf, type Light } from './light';
 import { lightFor, type Outside, outsideText, weatherOf } from './outside';
 import { dogName, dogText, homeText, park, type Places, samePlaces, waiting, waitingText } from './places';
 import { type Bed, beds, kinds, plans, type YardPlan, type YardSize } from './plan';
-import { craneHeight, heightOf, highOf, type PlotView, plotText } from './plots';
+import { type DecorSlot, decorSlots, type YardLook } from './decor/catalogue';
+import { slotsIn } from './decor/rules';
+import { viewOf } from './decor/spots';
+import type { Company } from './models/decor';
+import { craneHeight, heightOf, highOf, type PlotView, plotText, type SiteStep } from './plots';
 import { Still, stillDog, stillOutline, stillSign } from './Still';
 import { useGlide } from './useGlide';
 import { useScene } from './useScene';
@@ -39,6 +43,18 @@ interface Props {
   /** The plot that is open in the page, counted from 0. The camera goes there, and it has a mark on the ground. */
   openPlot?: number | null;
   onSelectPlot?: (plot: number) => void;
+  /** How far the new land beside the yard is, while it grows. */
+  growth?: SiteStep | null;
+  /** The plot where a building has just been finished. The workers are glad when this changes. */
+  party?: number | null;
+  /** What the player has put into the yard for its looks. */
+  look?: YardLook;
+  company?: Company;
+  /** The dog lives only in the first yard. */
+  isHome?: boolean;
+  /** Set this while the player decorates. Every place then has a button instead of the plots, and the camera goes to the open one. */
+  onSelectSlot?: (slot: DecorSlot) => void;
+  openSlot?: DecorSlot | null;
 }
 
 /**
@@ -65,12 +81,16 @@ const signRoom = 48;
 
 const none: readonly YardTrailer[] = [];
 const noPlots: readonly PlotView[] = [];
+const nothing: YardLook = {};
+const nobody: Company = { name: '', colours: ['#ffb81c', '#f4f6f7'] };
+/** Metres of new land that the picture shows beside a yard that grows. */
+const landShown = 15;
 
 const steps: Record<string, { around: number; above: number }> = {
   ArrowLeft: { around: 6, above: 0 }, ArrowRight: { around: -6, above: 0 }, ArrowUp: { around: 0, above: 3 }, ArrowDown: { around: 0, above: -3 },
 };
 
-function Yard({ gameTime, trucks, trailers = none, free, isPaused = false, outside, isChristmas = false, dog = dogName, onSelectTruck, onSelectTrailer, yard = 'small', plots = noPlots, openPlot = null, onSelectPlot }: Props) {
+function Yard({ gameTime, trucks, trailers = none, free, isPaused = false, outside, isChristmas = false, dog = dogName, onSelectTruck, onSelectTrailer, yard = 'small', plots = noPlots, openPlot = null, onSelectPlot, growth = null, party = null, look = nothing, company = nobody, isHome = true, onSelectSlot, openSlot = null }: Props) {
   const plan = plans[yard];
   const box = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
@@ -100,13 +120,19 @@ function Yard({ gameTime, trucks, trailers = none, free, isPaused = false, outsi
   const marked = openPlot !== null && openPlot < plots.length ? openPlot : null;
   const openView = marked === null ? null : plots[marked]!;
   const openHigh = openView && (!openView.kind ? 5 : openView.site ? craneHeight(openView.kind, openView.site.level) : heightOf(openView.kind, openView.level || 1));
-  const base = useMemo(() => size && (marked === null || !openHigh ? frameFor(size, { left, top, right, bottom }, plan) : frameForPlot(size, { left, top, right, bottom }, plan.plots[marked]!, openHigh)), [size, left, top, right, bottom, plan, marked, openHigh]);
+  const base = useMemo(() => {
+    if (!size) return null;
+    const area = { left, top, right, bottom };
+    const view = openSlot && viewOf(openSlot, plan.size);
+    if (view) return frameAround(size, area, view.at, view.wide, view.wide * 0.6, view.high);
+    return marked === null || !openHigh ? frameFor(size, area, plan, growth ? landShown : 0) : frameForPlot(size, area, plan.plots[marked]!, openHigh);
+  }, [size, left, top, right, bottom, plan, marked, openHigh, openSlot, growth !== null]);
   const goal = useMemo(() => base && turned(base, turn), [base, turn]);
-  const frame = useGlide(goal, `${yard} ${marked}`, recallLevel(yard) !== 'still');
+  const frame = useGlide(goal, `${yard} ${marked} ${openSlot}`, recallLevel(yard) !== 'still');
 
   /** Who can be clicked now. Those who move cannot. */
   const [still, setStill] = useState<{ places: Places; bed: Bed | null }>({ places, bed });
-  const { shown, pet } = useScene({ host, picture: size && frame && { plan, plots, marked, size, frame, light, places, models, bed, season, isChristmas, weather }, yard, isActive: !isPaused && !isHidden, onStill: setStill });
+  const { shown, pet } = useScene({ host, picture: size && frame && { plan, plots, marked, growth, party, look, company, isHome, size, frame, light, places, models, bed, season, isChristmas, weather }, yard, isActive: !isPaused && !isHidden, onStill: setStill });
   const is3d = shown === '3d';
   const area: Free = { left, top, right, bottom };
   const isReady = size && frame && shown !== 'nothing';
@@ -132,7 +158,13 @@ function Yard({ gameTime, trucks, trailers = none, free, isPaused = false, outsi
     })
     : [];
   const dogBed = is3d ? still.bed : bed;
-  const fields = isReady && is3d && onSelectPlot
+  const slots = isReady && is3d && onSelectSlot
+    ? slotsIn(yard, isHome).flatMap((slot) => {
+      const view = viewOf(slot, yard);
+      return view ? { slot, at: project(frame, size, [view.at.x, slot === 'sign' || slot === 'gate' || slot === 'flags' ? 3 : 0.6, view.at.z]) } : [];
+    })
+    : [];
+  const fields = isReady && is3d && onSelectPlot && !onSelectSlot
     ? plots.map((plot, i) => ({ i, text: plotText(i, plot), near: nearness(frame, plan.plots[i]!), ...plotOutline(frame, size, plan.plots[i]!, highOf(plot)) }))
     : [];
 
@@ -164,11 +196,14 @@ function Yard({ gameTime, trucks, trailers = none, free, isPaused = false, outsi
       })}>
       <div ref={host} className="yard-scene" aria-hidden="true" />
       {size && !is3d && <Still free={area} size={size} light={light} places={drawn} models={models} bed={bed} season={season} isChristmas={isChristmas} weather={weather} isFinal={shown === 'still'} />}
-      <p className="sr-only">{homeText(all, drawn)} {dogText(dog, bed)} {outsideText(outside, isChristmas)}</p>
+      <p className="sr-only">{homeText(all, drawn)} {isHome && dogText(dog, bed)} {outsideText(outside, isChristmas)}</p>
       {signs.map(({ kind, count, at: [x, y] }) => <p key={kind} className="yard-sign" aria-hidden="true" style={{ left: x, top: y }}>{waitingText(count, kind)}</p>)}
-      {isReady && dogBed && <DogMark place={is3d ? dogOutline(frame, size, beds[dogBed]) : stillDog(area, dogBed)} dog={dog} onPet={pet} />}
+      {isReady && dogBed && isHome && !onSelectSlot && <DogMark place={is3d ? dogOutline(frame, size, beds[dogBed]) : stillDog(area, dogBed)} dog={dog} onPet={pet} />}
       {fields.map(({ i, text, near, ...place }) => <PlotMark key={i} text={text} near={near} isOpen={i === marked} onSelect={() => onSelectPlot!(i)} {...place} />)}
-      {marks.map((mark) => <VehicleMark key={mark.vehicle.id} {...mark} />)}
+      {slots.map(({ slot, at: [x, y] }) => (
+        <button key={slot} type="button" className={look[slot] ? 'yard-spot is-taken' : 'yard-spot'} aria-label={decorSlots[slot].name} aria-pressed={slot === openSlot} style={{ left: x, top: y }} onClick={() => onSelectSlot!(slot)} />
+      ))}
+      {!onSelectSlot && marks.map((mark) => <VehicleMark key={mark.vehicle.id} {...mark} />)}
     </div>
   );
 }

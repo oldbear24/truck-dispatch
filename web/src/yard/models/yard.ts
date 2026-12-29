@@ -1,28 +1,59 @@
 import type { Group } from 'three';
 import type { Nature } from '../outside';
 import { beds, placeSize, plotSize, type Row, yard, type YardPlan } from '../plan';
+import { type YardLook } from '../decor/catalogue';
+import { lookOf } from '../decor/rules';
 import { addChristmas } from './christmas';
+import { addDecor, type Company, createSignText, dogVilla, gates, lampKinds, walls } from './decor';
 import { Builder, type Point } from './kit';
 import { bollard, lampPost, leavesAround, matt } from './props';
 
 const paint = '#f4f6f7';
 const { gate, front, right } = yard;
 
+/** What makes one yard different from another of the same size. */
+export interface Dress {
+  look: YardLook;
+  company: Company;
+  /** The dog and his kennel are only in the first yard. */
+  isHome: boolean;
+  /** While the yard grows, a part of its left wall is gone after some time. */
+  isOpen: boolean;
+  isChristmas: boolean;
+}
+export const plainDress: Dress = { look: {}, company: { name: '', colours: ['#ffb81c', '#f4f6f7'] }, isHome: true, isOpen: false, isChristmas: false };
+
 /** The yard inside its wall. What stands on its plots is a model of its own. */
-export function createYard(plan: YardPlan, nature: Nature, isChristmas = false): Group {
+export function createYard(plan: YardPlan, nature: Nature, dress: Dress = plainDress): Group {
+  const { company, isHome, isOpen, isChristmas } = dress;
+  const look = lookOf(dress.look, plan.size, isHome);
   const b = new Builder();
   addGround(b, plan);
   for (const row of plan.rows) addParking(b, row);
   plan.plots.forEach(({ x, z, turn }, i) => b.place([x, 0, z], { y: turn }, () => b.place([0, 0, plotSize.depth / 2 + 1.1], { y: -turn }, () => number(b, i + 1))));
-  addWall(b, plan);
-  addGate(b);
-  addKennel(b);
-  addBlanket(b);
-  for (const { x, z, turn } of plan.lamps) lampPost(b, [x, 0, z], turn);
+  addWall(b, plan, walls[look.wall!]!, nature, isOpen);
+  addGate(b, gates[look.gate!]);
+  if (isHome) {
+    if (look.kennel === 'kennel-villa') dogVilla(b);
+    else addKennel(b);
+    addBlanket(b);
+  }
+  const lamp = lampKinds[look.lamps!];
+  for (const { x, z, turn } of plan.lamps) {
+    if (lamp) b.place([x, 0, z], { y: turn }, () => lamp(b));
+    else lampPost(b, [x, 0, z], turn);
+  }
+  addDecor(b, plan, look, nature, company);
   if (nature.fallen) addLeaves(b, plan, nature);
   if (isChristmas) addChristmas(b, plan);
-  return b.build();
+  const yard = b.build();
+  const text = createSignText(look, company);
+  if (text) yard.add(text);
+  return yard;
 }
+
+/** Where the left wall opens for the new land, along Z. */
+export const opening = { from: -9, to: 0 };
 
 /** The wind has blown the leaves into the corners. */
 function addLeaves(b: Builder, { left, back }: YardPlan, nature: Nature): void {
@@ -110,30 +141,20 @@ function addBlanket(b: Builder): void {
   });
 }
 
-function addWall(b: Builder, plan: YardPlan): void {
+function addWall(b: Builder, plan: YardPlan, wall: NonNullable<(typeof walls)['wall-brick']>, nature: Nature, isOpen: boolean): void {
   const [left, x, back, z] = [plan.left + 0.3, right - 0.3, plan.back + 0.3, front - 0.3];
-  const runs: [Point, Point][] = [[[left, z], [left, back]], [[left, back], [x, back]], [[x, back], [x, z]], [[x, z], [gate.to, z]], [[gate.from, z], [left, z]]];
+  const onLeft: [Point, Point][] = isOpen ? [[[left, z], [left, opening.to]], [[left, opening.from], [left, back]]] : [[[left, z], [left, back]]];
+  const runs: [Point, Point][] = [...onLeft, [[left, back], [x, back]], [[x, back], [x, z]], [[x, z], [gate.to, z]], [[gate.from, z], [left, z]]];
   for (const [from, to] of runs) {
     const [dx, dz] = [to[0] - from[0], to[1] - from[1]];
-    b.place([from[0], 0, from[1]], { y: (-Math.atan2(dz, dx) * 180) / Math.PI }, () => brickWall(b, Math.hypot(dx, dz)));
+    b.place([from[0], 0, from[1]], { y: (-Math.atan2(dz, dx) * 180) / Math.PI }, () => wall(b, Math.hypot(dx, dz), nature));
   }
 }
 
-function brickWall(b: Builder, length: number): void {
-  b.box([length, 2.1, 0.3], [length / 2, -0.05, 0], '#b0644a', matt);
-  b.box([length, 0.5, 0.36], [length / 2, -0.05, 0], '#8b4a38', { ...matt, isDry: true }); // too narrow for snow
-  for (const y of [0.85, 1.35]) b.box([length, 0.05, 0.32], [length / 2, y, 0], '#c98a70', { ...matt, isDry: true });
-  b.box([length, 0.14, 0.5], [length / 2, 2.05, 0], '#cfc6b8', matt);
-  const posts = Math.round(length / 4.6);
-  for (let i = 0; i <= posts; i++) {
-    b.box([0.56, 2.3, 0.56], [(i * length) / posts, -0.05, 0], '#a2573f', matt);
-    b.box([0.7, 0.16, 0.7], [(i * length) / posts, 2.25, 0], '#cfc6b8', matt);
-  }
-}
-
-function addGate(b: Builder): void {
+function addGate(b: Builder, other: ((b: Builder) => void) | undefined): void {
   const z = front - 0.3;
-  for (const x of [gate.from, gate.to]) {
+  if (other) other(b);
+  else for (const x of [gate.from, gate.to]) {
     b.block([0.8, 2.9, 0.8], [x, 0, z], '#a2573f', matt, 0.06);
     b.block([0.9, 0.24, 0.9], [x, 2.9, z], '#cfc6b8', { gloss: 0.4 }, 0.05);
     b.box([0.3, 0.3, 0.3], [x, 3.14, z], '#fff4da', { gloss: 0.6, glow: '#ffe0a3' });

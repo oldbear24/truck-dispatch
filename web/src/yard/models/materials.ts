@@ -184,6 +184,9 @@ export function setLamps(amount: number): void {
   }
 }
 
+/** How much the lamps are switched on now. */
+export const lampsAre = (): number => lamps.value;
+
 /** Sets how much snow lies on everything and how wet it is, from 0 to 1. Puddles and drops have a colour of the sky. */
 export function setWeather(snow: number, wet: number, sky: Rgb): void {
   outdoors.uSnow.value = snow;

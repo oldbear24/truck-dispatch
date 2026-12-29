@@ -26,6 +26,15 @@
 .yard-mark:focus-visible > span { outline: 3px solid var(--amber); outline-offset: 2px; }
 .is-held .yard-mark { cursor: grabbing; }
 
+/* A place for something nice, while the player decorates. */
+.yard-spot { position: absolute; z-index: 901; width: 2rem; height: 2rem; padding: 0; translate: -50% -50%; background: var(--asphalt); border: 2px solid var(--headlight); border-radius: 50%; box-shadow: 0 0.125rem 0.5rem rgb(5 10 16 / 0.5); cursor: pointer; }
+.yard-spot::before { position: absolute; inset: 0; margin: auto; width: 0.875rem; height: 0.875rem; content: ''; background: linear-gradient(var(--headlight), var(--headlight)) center / 100% 2px no-repeat, linear-gradient(var(--headlight), var(--headlight)) center / 2px 100% no-repeat; }
+.yard-spot.is-taken { width: 1.25rem; height: 1.25rem; background: var(--headlight); }
+.yard-spot.is-taken::before { display: none; }
+.yard-spot:is(:hover, [aria-pressed='true']) { border-color: var(--amber); }
+.yard-spot[aria-pressed='true'] { background: var(--amber); }
+@media (pointer: coarse) { .yard-spot::after { position: absolute; inset: -0.5rem; content: ''; } }
+
 /* Stands in front of the wall and counts the vehicles without a place. */
 .yard-sign { position: absolute; translate: -50% -50%; padding: 0.0625rem 0.5rem 0.125rem; color: var(--ink); background: var(--headlight); pointer-events: none; }
 

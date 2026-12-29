@@ -15,7 +15,11 @@ import { createTown } from '../models/town';
 import { createYard } from '../models/yard';
 import type { Places } from '../places';
 import type { Bed, YardPlan } from '../plan';
-import type { PlotView } from '../plots';
+import { highOf, type PlotView, type SiteStep } from '../plots';
+import type { YardLook } from '../decor/catalogue';
+import type { Company } from '../models/decor';
+import { freeVehicle } from '../models/vehicle';
+import { Party } from './party';
 import type { Models } from '../vehicle';
 import { Dog } from './dog';
 import { Falling } from './falling';
@@ -30,6 +34,13 @@ export interface Picture {
   plots: readonly PlotView[];
   /** The plot that is open. */
   marked: number | null;
+  /** How far the new land beside the yard is, while it grows. */
+  growth: SiteStep | null;
+  /** The plot where a building has just been finished. */
+  party: number | null;
+  look: YardLook;
+  company: Company;
+  isHome: boolean;
   size: Size; frame: Frame; light: Light; places: Places; models: Models; bed: Bed; season: Season | undefined; isChristmas: boolean; weather: Weather;
 }
 
@@ -66,9 +77,11 @@ export class YardScene {
   private dog: Dog;
   private falling = new Falling();
   /** The town and the yard, as they are in one season. */
-  private scenery: { town: Group; yard: Group; plan: YardPlan; season: Season | undefined; isChristmas: boolean } | null = null;
+  private scenery: { town: Group; townKey: string; yard: Group; yardKey: string; plan: YardPlan } | null = null;
   private plots: { model: Group; key: string } | null = null;
   private sites = new Sites();
+  private party = new Party();
+  private partyAt: number | null = null;
   private mark = createMark();
   private weather?: Weather;
   private still: Still = { places: new Map(), bed: 'blanket' };
@@ -88,14 +101,12 @@ export class YardScene {
   static async open(host: HTMLElement, options: Options, isGone: () => boolean): Promise<YardScene | null> {
     const yardScene = new YardScene(host, options);
     const { scene, renderer, camera, vehicles, dog } = yardScene;
-    const { places, models, season, isChristmas, plan } = options.picture;
-    const nature = natureOf(season);
-    let town: Group;
+    const { places, models } = options.picture;
     const steps = [
-      () => { town = createTown(plan, nature); },
-      () => yardScene.place({ town, yard: createYard(plan, nature, isChristmas), plan, season, isChristmas }),
+      () => yardScene.prepareTown(options.picture),
+      () => yardScene.surround(options.picture),
       () => yardScene.furnish(options.picture),
-      () => scene.add(vehicles.group, vehicles.crowd.group, dog.mesh, yardScene.falling.group, yardScene.sites.group, yardScene.mark),
+      () => scene.add(vehicles.group, vehicles.crowd.group, dog.mesh, yardScene.falling.group, yardScene.sites.group, yardScene.party.group, yardScene.mark),
       ...[...places.keys()].map((id) => () => vehicles.prepare(models.get(id)!)),
       () => yardScene.set(options.picture, false),
       () => renderer.compileAsync(scene, camera),
@@ -191,6 +202,7 @@ export class YardScene {
     clearTimeout(this.shift);
     this.shift = 0;
     this.sites.rest();
+    this.party.rest();
   }
 
   /** Draws nothing until the next call of show. */
@@ -236,6 +248,8 @@ export class YardScene {
     const { domElement } = this.renderer;
     domElement.removeEventListener('webglcontextlost', this.options.onLost);
     domElement.remove();
+    if (this.scenery) freeVehicle([this.scenery.yard]);
+    this.party.dispose();
     freeShapes(this.scene);
     this.vehicles.dispose();
     this.sky.mesh.material.dispose();
@@ -247,12 +261,12 @@ export class YardScene {
 
   /** Returns true when a new picture is needed. */
   private set(picture: Picture, mayMove: boolean): boolean {
-    const { plan, marked, size, frame, light, places, models, bed, season, isChristmas, weather } = picture;
-    let isChanged = false;
+    const { plan, marked, size, frame, light, places, models, bed, isChristmas, weather, isHome } = picture;
     const isNewPlan = plan !== this.scenery?.plan;
-    if (isNewPlan || season !== this.scenery?.season || isChristmas !== this.scenery?.isChristmas) {
-      const nature = natureOf(season);
-      this.place({ town: createTown(plan, nature), yard: createYard(plan, nature, isChristmas), plan, season, isChristmas });
+    let isChanged = this.surround(picture);
+    if (isChanged) this.renderer.shadowMap.needsUpdate = true;
+    if (this.dog.mesh.visible !== isHome) {
+      this.dog.mesh.visible = isHome;
       isChanged = this.renderer.shadowMap.needsUpdate = true;
     }
     if (this.furnish(picture)) isChanged = this.renderer.shadowMap.needsUpdate = true;
@@ -296,16 +310,32 @@ export class YardScene {
     return isChanged;
   }
 
-  /** Puts the town and the yard of a season in the place of the old ones. */
-  private place(scenery: NonNullable<YardScene['scenery']>): void {
-    for (const old of this.scenery ? [this.scenery.town, this.scenery.yard] : []) {
-      old.removeFromParent();
-      freeShapes(old);
+  /** The town takes longest, so it is built in a step of its own before the first picture. */
+  private ready: { key: string; town: Group } | null = null;
+  private prepareTown({ plan, season, growth }: Picture): void {
+    this.ready = { key: JSON.stringify([plan.size, season, growth]), town: createTown(plan, natureOf(season), growth) };
+  }
+
+  /** Builds the town and the yard, each only when something in it is new. Returns false when both stay as they are. */
+  private surround({ plan, season, isChristmas, growth, look, company, isHome }: Picture): boolean {
+    const nature = natureOf(season);
+    const [townKey, yardKey] = [[plan.size, season, growth], [plan.size, season, isChristmas, look, company, isHome, growth !== null && growth > 1]].map((k) => JSON.stringify(k)) as [string, string];
+    const old = this.scenery;
+    if (old?.townKey === townKey && old.yardKey === yardKey) return false;
+    const town = old?.townKey === townKey ? old.town : this.ready?.key === townKey ? this.ready.town : createTown(plan, nature, growth);
+    this.ready = null;
+    const yard = old?.yardKey === yardKey ? old.yard : createYard(plan, nature, { look, company, isHome, isOpen: growth !== null && growth > 1, isChristmas });
+    for (const [before, now] of [[old?.town, town], [old?.yard, yard]] as const) {
+      if (before === now) continue;
+      if (before) {
+        before.removeFromParent();
+        freeVehicle([before]); // with the picture on the sign
+      }
+      this.scene.add(now);
     }
-    this.scene.add(scenery.town, scenery.yard);
-    const { plan } = scenery;
-    if (plan !== this.scenery?.plan) this.setPlan(plan);
-    this.scenery = scenery;
+    if (plan !== old?.plan) this.setPlan(plan);
+    this.scenery = { town, townKey, yard, yardKey, plan };
+    return true;
   }
 
   /** Lamps, shadows and vehicles depend on the size of the yard. */
@@ -323,8 +353,12 @@ export class YardScene {
   }
 
   /** Builds what stands on the plots. Returns false when nothing has changed there. */
-  private furnish({ plan, plots, season }: Picture): boolean {
-    const key = JSON.stringify([plan.size, season, plots]);
+  private furnish({ plan, plots, season, growth, party }: Picture): boolean {
+    if (party !== this.partyAt) {
+      this.partyAt = party;
+      if (party !== null && this.mayMove && plots[party]) this.party.start(plan.plots[party]!, highOf(plots[party]!));
+    }
+    const key = JSON.stringify([plan.size, season, plots, growth]);
     if (key === this.plots?.key) return false;
     if (this.plots) {
       this.plots.model.removeFromParent();
@@ -332,7 +366,7 @@ export class YardScene {
     }
     this.plots = { key, model: createPlots(plan, plots, natureOf(season)) };
     this.scene.add(this.plots.model);
-    this.sites.set(plan, plots);
+    this.sites.set(plan, plots, growth);
     return true;
   }
 
@@ -385,17 +419,18 @@ export class YardScene {
   };
 
   private get isMoving(): boolean {
-    return this.vehicles.isMoving || this.dog.isMoving;
+    return this.vehicles.isMoving || this.dog.isMoving || this.party.isMoving;
   }
 
   private move(seconds: number): void {
     const { vehicles, dog } = this;
     dog.move(seconds);
+    this.party.move(seconds);
     // The dog looks up when somebody drives. Nobody starts while he walks around.
     if (vehicles.isMoving && !vehicles.isUnderWay && !dog.isWalking) dog.wish({ do: 'wake' });
     const arrived = vehicles.isUnderWay || !dog.isWalking ? vehicles.drive(seconds) : undefined;
     const at = arrived === undefined ? undefined : this.scenery!.plan.parking[arrived]!;
-    if (at && isNear(at)) dog.wish({ do: 'greet', at });
+    if (at && isNear(at) && dog.mesh.visible) dog.wish({ do: 'greet', at });
     dog.start(!vehicles.isMoving);
   }
 

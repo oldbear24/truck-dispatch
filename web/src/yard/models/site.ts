@@ -224,13 +224,16 @@ export function createDigger(): Group {
   return b.build();
 }
 
-/** Somebody who works here. He looks along X. */
-export function createWorker(helmet: string): Group {
+/** Somebody who works here. He looks along X. When he is glad, both arms are up. */
+export function createWorker(helmet: string, isGlad = false): Group {
   const b = new Builder();
   for (const z of [0.11, -0.11]) b.box([0.2, 0.82, 0.18], [0, 0, z], '#2f4a6b', matt);
   b.block([0.32, 0.68, 0.5], [0, 0.8, 0], '#ff7a1f', matt, 0.06);
   b.box([0.34, 0.09, 0.52], [0, 1.02, 0], '#f3f0b0', { gloss: 0.6 });
-  for (const z of [0.33, -0.33]) b.box([0.15, 0.62, 0.15], [0.05, 0.84, z], '#ff7a1f', matt, { z: 12 });
+  for (const side of [1, -1]) {
+    if (isGlad) b.bar([0, 1.4, side * 0.28], [0.05, 2, side * 0.55], 0.15, '#ff7a1f', matt);
+    else b.box([0.15, 0.62, 0.15], [0.05, 0.84, side * 0.33], '#ff7a1f', matt, { z: 12 });
+  }
   b.box([0.24, 0.26, 0.24], [0.01, 1.5, 0], '#e3b08c', matt);
   b.rod(0.2, 0.17, [0, 1.79, 0], 'y', helmet, { gloss: 0.6 }, 8, 0.11);
   b.rod(0.24, 0.04, [0.04, 1.71, 0], 'y', helmet, { gloss: 0.6 }, 8);

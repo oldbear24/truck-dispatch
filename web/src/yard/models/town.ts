@@ -3,12 +3,14 @@ import type { Nature } from '../outside';
 import { yard, type YardPlan, type YardSize } from '../plan';
 import { blend, Builder, type Vec } from './kit';
 import { dark, glass, plastic, steel, window } from './looks';
+import type { SiteStep } from '../plots';
+import { addGrowth, newLand } from './growth';
 import { leavesAround, matt, tree, warm } from './props';
 
 type Tree = readonly [x: number, z: number, size: number];
 
 /** What stands around the yard: the street in front of it, and the town on all sides. A yard that has grown has open land beside it, and a large one a motorway behind it. */
-export function createTown(plan: YardPlan, nature: Nature): Group {
+export function createTown(plan: YardPlan, nature: Nature, growth: SiteStep | null = null): Group {
   const b = new Builder();
   const { front, right, gate, street: { z } } = yard;
   const { size, left, back } = plan;
@@ -19,8 +21,9 @@ export function createTown(plan: YardPlan, nature: Nature): Group {
   // The houses on the right are the same in every size.
   terrace(b, -30, front + 1, (along) => ({ at: [right + 5.2, -0.1, along], turn: -90 }), 5, [1]);
   terrace(b, right + 2, 62, (x) => ({ at: [x, -0.1, z + 11.5], turn: 180 }), 4);
-  if (size !== 'large') terrace(b, isSmall ? -62 : -27, 62, (x) => ({ at: [x, -0.1, back - 5.2], turn: 0 }), isSmall ? 0 : 4, [1]);
-  if (isSmall) {
+  if (size !== 'large') terrace(b, isSmall && !growth ? -62 : isSmall ? left : -27, 62, (x) => ({ at: [x, -0.1, back - 5.2], turn: 0 }), isSmall ? 0 : 4, [1]);
+  // The houses on the left go away for the new land.
+  if (isSmall && !growth) {
     terrace(b, back - 2, front + 1, (along) => ({ at: [left - 5.2, -0.1, along], turn: 90 }), 3);
     terrace(b, -62, left - 6, (x) => ({ at: [x, -0.1, z + 11.5], turn: 180 }), 2);
   }
@@ -29,7 +32,8 @@ export function createTown(plan: YardPlan, nature: Nature): Group {
   for (const [i, x] of [-33, -22, -10, 27, 38].entries()) car(b, [x, -0.03, z + 2.9], 0, i);
   const beside = [-28, -14, 16, 32];
   for (const [i, x] of beside.entries()) tree(b, [x, 0, z + 5.4], 0.8, i * 2 + 1, nature);
-  const trees: Tree[] = [[-6, z + 12, 1.3], [4, z + 14, 1.5], [15, z + 12, 1.2], [-17, z + 14, 1.4], [47, 3, 1.7], ...land[size]];
+  const trees: Tree[] = [[-6, z + 12, 1.3], [4, z + 14, 1.5], [15, z + 12, 1.2], [-17, z + 14, 1.4], [47, 3, 1.7], ...land[size].filter(([x, along]) => !growth || x > left || x < left - newLand - 2 || along > front || along < back)];
+  if (growth) addGrowth(b, plan, growth);
   trees.forEach(([x, along, tall], i) => tree(b, [x, -0.05, along], tall, i, nature));
   if (size === 'large') motorway(b, back - 27);
   if (nature.fallen) {
