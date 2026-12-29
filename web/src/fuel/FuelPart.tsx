@@ -6,7 +6,7 @@ import { useDecision } from '../hooks/useDecision';
 import { useLoaded } from '../hooks/useLoaded';
 import { Icon } from '../Icon';
 import './fuel.css';
-import { choiceIn, type Offer, type Offers, offersFor, useFuel } from './fuel';
+import { choiceIn, type Offer, type Offers, offersFor, useFuel, useStations } from './fuel';
 import { BeforeAndAfter } from './Tank';
 import { extraText, litres, perLitre, placeText, planText, savesText, upper } from './words';
 
@@ -72,7 +72,7 @@ function Choice({ fuel, offers, chosen, startsAt, isBusy, onChoose, onOpen, chil
             </fieldset>
           )}
           {startsAt !== undefined && until !== undefined && startsAt >= until && <p className="hint">These are the prices of today. The trip starts on a later day of the game, and pays the price of that day.</p>}
-          <p className="hint">A trip only pays for the fuel that it burns. What stays in the tank is for the next one.</p>
+          <p className="hint">{usual !== undefined && `The usual price is ${perLitre(usual)}. `}A trip only pays for the fuel that it burns. What stays in the tank is for the next one.</p>
           {chosen && <button type="button" className="quiet" aria-disabled={isBusy} onClick={(e) => {
             if (isBusy) return;
             // This button goes away, so the keyboard goes on above it.
@@ -130,6 +130,7 @@ export function FuelPart({ quote: { fuel, departsAt }, chosen, isBusy, lost, onC
 export function NextFuel({ truck, load }: { truck: Pick<Truck, 'id'>; load: NextLoad }) {
   const cityOfPlace = useCityOfPlace();
   const prices = useFuel();
+  const stations = useStations();
   const { run, isBusy, failure } = useDecision(`fuel-of-${truck.id}-${load.freightId}`);
   /** Until the live connection has the new plan. */
   const [wanted, setWanted] = useState<{ choice: FuelChoice | null; before: string } | null>(null);
@@ -137,7 +138,7 @@ export function NextFuel({ truck, load }: { truck: Pick<Truck, 'id'>; load: Next
   const known = JSON.stringify(fuel);
   const [isOpen, setIsOpen] = useState(false);
   // Only for somebody who looks at them, and again after the plan of this load has changed.
-  const { data, error } = useLoaded(async () => (isOpen ? (await getNextFuel(truck.id, load.freightId)).fuel : null), isOpen && `${prices?.day} ${known}`);
+  const { data, error } = useLoaded(async () => (isOpen ? (await getNextFuel(truck.id, load.freightId)).fuel : null), isOpen && `${stations} ${known}`);
   if (!fuel) return null;
   const some = offersFor(fuel, cityOfPlace(load.legs[0]?.fromPlace ?? null), prices);
   // An older server does not know the question. Then the page offers what it knows itself.

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { bookNext, type FuelChoice, getQuote, newKey, NoTrailer, type Order, Outdated, Refused, sendTruck, type Truck } from '../api';
 import { whereabouts } from '../fleet';
-import { useFuel } from '../fuel/fuel';
+import { useStations } from '../fuel/fuel';
 import { useTrailers } from '../trailers/trailers';
 import { useLoaded } from './useLoaded';
 
@@ -31,10 +31,9 @@ export function useOrder({ order, truck, isNext, isSending, onSending, onDone, o
   const [lostFuel, setLostFuel] = useState<string | null>(null);
   const wish = JSON.stringify(fuel);
   const wanted: Order = fuel ? { ...order, fuel } : order;
-  // At midnight of the game, there are other prices for fuel.
-  const day = useFuel()?.day;
+  const stations = useStations();
   // Refreshed every minute, because a player who waits delivers later.
-  const { data, error: noQuote, reload } = useLoaded(async () => ({ quote: await getQuote(truck.id, wanted, isNext), wish }), `${plan.current} ${wish} ${day}`);
+  const { data, error: noQuote, reload } = useLoaded(async () => ({ quote: await getQuote(truck.id, wanted, isNext), wish }), `${plan.current} ${wish} ${stations}`);
   const quote = data?.quote ?? null;
   /** The numbers are still those of the choice before. Nobody should send something else than what they say. */
   const isChanging = data !== null && data.wish !== wish;

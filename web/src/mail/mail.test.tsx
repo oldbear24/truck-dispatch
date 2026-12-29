@@ -4,7 +4,7 @@ import type { DriverMessage, Option, Truck } from '../api';
 import { MailCard } from './MailCard';
 import { MailDrawer } from './MailDrawer';
 import type { Mail } from './useMail';
-import { countText, decidedText, headline, inOrder, isWaiting, newMessageText, optionText, timeText } from './words';
+import { countText, decidedText, headline, inOrder, isWaiting, newMessageText, newQuestions, optionText, timeText } from './words';
 
 const minute = 60_000;
 const now = new Date().setHours(12, 0, 0, 0);
@@ -51,6 +51,12 @@ describe('a message of a driver', () => {
     expect(timeText(radio, now)).toMatch(/After that, the truck drives on\.$/);
     expect(timeText({ ...radio, options: [wait] }, now)).toBe('There is no other road, so the truck drives on.');
     expect([decidedText({ kind: 'radio', answer: 'wait' }), decidedText({ kind: 'radio', answer: null, hasWay: true }), decidedText(closed)]).toEqual(['Decided: drive on', 'Nobody answered, so the truck drives on', 'Power cut. There is nothing to decide.']);
+  });
+
+  it('is news when it can be answered, also if it came a moment before', () => {
+    const later = { ...jam, isOpen: false };
+    expect(newQuestions([later, tyre], new Set([7]))).toEqual([]);
+    expect(newQuestions([radio, jam, tyre, old], new Set([7])).map((m) => m.id)).toEqual([8, 10]);
   });
 
   it('is counted for the button', () => {

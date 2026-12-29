@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type DriverMessage, type MessageCount, type Option, type Truck, getMessages, readMessages } from '../api';
 import { useLoaded } from '../hooks/useLoaded';
-import { isWaiting } from './words';
+import { isWaiting, newQuestions } from './words';
 
 interface Options {
   /** From the live connection. Null with a server that has no messages. */
@@ -27,13 +27,13 @@ export function useMail({ count, fleet, now, onNew }: Options) {
 
   const latest = useRef(onNew);
   latest.current = onNew;
-  /** Null until the first list, because what is in it is not news. */
-  const known = useRef<number | null>(null);
+  /** The questions that the player knows of. Null until the first list, because what is in it is not news. */
+  const known = useRef<ReadonlySet<number> | null>(null);
   useEffect(() => {
     if (!data) return;
     const before = known.current;
-    known.current = Math.max(before ?? 0, ...data.map((m) => m.id));
-    if (before !== null) data.filter((m) => m.id > before && m.isOpen).reverse().forEach((m) => latest.current(m));
+    known.current = new Set([...(before ?? []), ...data.filter((m) => m.isOpen).map((m) => m.id)]);
+    if (before) newQuestions(data, before).forEach((m) => latest.current(m));
   }, [data]);
 
   const markRead = useCallback(() => {

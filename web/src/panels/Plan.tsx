@@ -187,7 +187,8 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
           {freight && <><dt>Deliver by</dt><dd>{quote ? <Due dueAt={freight.dueAt} arrivesAt={quote.arrivesAt} /> : isAnytime(freight.dueAt, Date.now()) ? 'No hurry' : clock(freight.dueAt)}</dd></>}
         </dl>
         {!quote && !error && <p className="hint" role="status">Planning the road…</p>}
-        {quote && !isRefused && <FuelPart quote={quote} chosen={fuel} isBusy={isChanging || isSending} lost={lostFuel} onChoose={chooseFuel} />}
+        {/* The very first trip is only around the corner, and there is enough to learn. */}
+        {quote && !isRefused && !freight?.training && <FuelPart quote={quote} chosen={fuel} isBusy={isChanging || isSending} lost={lostFuel} onChoose={chooseFuel} />}
         {instead.length > 0 && (
           <div className="paid">
             <h3>Or get paid for the same trip</h3>
