@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { NoTrailer, Outdated, Refused, request } from './api';
+import { bookNext, type Freight, getQuote, NoTrailer, Outdated, Refused, request, sendTruck, setFuel } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -18,4 +18,21 @@ it('tells apart why the server refuses a trip', async () => {
   const gone = await refused({ error: 'this freight is gone' });
   expect(gone).toBeInstanceOf(Refused);
   expect(gone).not.toBeInstanceOf(Outdated);
+});
+
+it('sends where to fill up only if the player has chosen it, because an older server does not know it', async () => {
+  const sent: unknown[] = [];
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => { sent.push([path, JSON.parse(String(init.body))]); return new Response('{}'); });
+  const freight = { id: 12 } as Freight;
+  const fuel = { at: 'n1026517289', amount: 'needed' } as const;
+  await getQuote(3, { freight });
+  await getQuote(3, { freight, fuel });
+  await sendTruck(3, { to: 'kiel', fuel }, 'k');
+  await bookNext(3, 12, 'port', 'k');
+  await bookNext(3, 12, 'port', 'k', undefined, fuel);
+  await setFuel(3, 12, null, 'k');
+  expect(sent).toEqual([
+    ['/api/quotes', { truckId: 3, freightId: 12, next: false }], ['/api/quotes', { truckId: 3, freightId: 12, fuel, next: false }], ['/api/trips', { truckId: 3, to: 'kiel', fuel, key: 'k' }],
+    ['/api/bookings', { truckId: 3, freightId: 12, start: 'port', key: 'k' }], ['/api/bookings', { truckId: 3, freightId: 12, start: 'port', key: 'k', fuel }], ['/api/trucks/3/fuel', { freightId: 12, fuel: null, key: 'k' }],
+  ]);
 });
