@@ -63,6 +63,23 @@ func TestWeightCheck(t *testing.T) {
 		text, _ := json.Marshal(b.live())
 		return string(text)
 	}
+	// Everything that a player can read. The list grows with the game, and nothing in it may tell a rival that a truck was too heavy.
+	everything := func(who string, b *browser) {
+		t.Helper()
+		texts := []string{live(b)}
+		for _, path := range []string{"world", "me", "trips", "records", "films", "films/0", "market", "outside", "notebook", "finance", "goals", "letters", "news", "dispatcher", "dealer", "people", "messages", "push"} {
+			_, text, _ := b.call("GET", "/api/"+path, nil)
+			texts = append(texts, text)
+		}
+		secret(who, texts...)
+		for _, text := range texts {
+			for _, weight := range []string{`"tonnes":28`, `"value":28000`, `43 tonnes`} {
+				if strings.Contains(text, weight) {
+					t.Errorf("%s can read %s in %s", who, weight, text)
+				}
+			}
+		}
+	}
 	secret("the owner of the truck, before it happens,", live(p.anna), read(p.anna, "/api/market"), read(p.anna, "/api/outside"), read(p.anna, "/api/messages"))
 	secret("an admin", read(p.david, "/api/admin/server"), read(p.david, "/api/admin/players"))
 
@@ -77,7 +94,8 @@ func TestWeightCheck(t *testing.T) {
 	if err := json.Unmarshal([]byte(read(p.anna, "/api/messages")), &messages); err != nil || len(messages) != 1 || messages[0].Kind != "too_heavy" || *messages[0].Fine != 24_000 || len(messages[0].Options) != 2 {
 		t.Fatalf("messages = %+v, %v", messages, err)
 	}
-	secret("a rival", string(first), live(p.bob), read(p.bob, "/api/market"), read(p.bob, "/api/messages"), read(p.bob, "/api/outside"))
+	secret("a rival", string(first))
+	everything("a rival", p.bob)
 	if seen := p.bob.live().Trucks[2].Trip; *trip.Tonnes != 28 || *seen.Tonnes != 25 || seen.ArrivesAt != trip.ArrivesAt || !slices.ContainsFunc(seen.Segments, func(s game.SegmentView) bool { return s.Kind == "break" && s.Stop.ID == stop.ID }) {
 		t.Errorf("a rival sees %+v, want a break at the rest area", seen)
 	}
@@ -90,5 +108,12 @@ func TestWeightCheck(t *testing.T) {
 	}
 	p.anna.want(200, `"service":22000,"fines":24000}`, "GET", fmt.Sprintf("/api/trips/%d", trips[0].ID), nil)
 	p.anna.want(200, `"fines":-24000`, "GET", "/api/finance", nil)
+	everything("a rival, after the trip,", p.bob)
+	p.bob.want(404, "not found", "GET", fmt.Sprintf("/api/trips/%d", trips[0].ID), nil)
+	for _, b := range []*browser{p.anna, p.bob} { // the book is the same for all, and counts what a truck may carry
+		if _, text, _ := b.call("GET", "/api/records", nil); !strings.Contains(text, `"value":25000`) {
+			t.Errorf("records = %s", text)
+		}
+	}
 	p.david.want(200, `"now":[]`, "GET", "/api/admin/troubles", nil)
 }
