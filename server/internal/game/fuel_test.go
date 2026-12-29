@@ -370,9 +370,10 @@ func TestLostWishOfANextLoad(t *testing.T) {
 	check(w.truck().Trip.Fuel)
 }
 
-// Nobody gets stuck: what is missing in the end was bought on the way, for a bit more.
+// Nobody gets stuck: what is missing in the end was bought on the way, for much more. If
+// the way around a trouble skips the place for fuel, the driver takes the next one.
 func TestTankIsNotEnough(t *testing.T) {
-	for name, needsExtra := range map[string]bool{"around the pump": true, "without a stop": true, "with a full tank": false} {
+	for name, needsExtra := range map[string]bool{"around the pump": false, "without a stop": true, "with a full tank": false} {
 		t.Run(name, func(t *testing.T) {
 			w, along := newPumps(t, 25*time.Minute)
 			w.router = &detourRouter{fakeRouter: fakeRouter{drive: drive}}
@@ -394,11 +395,11 @@ func TestTankIsNotEnough(t *testing.T) {
 			must(t, w.Answer(t.Context(), w.ours, m.ID, "around"))
 			f := w.truck().Trip.Fuel
 			adds(t, f)
-			if (f.Extra != nil) != needsExtra || f.Burns < before.Fuel.Burns || (name != "with a full tank") != (f.Stop == nil) {
+			if (f.Extra != nil) != needsExtra || f.Burns < before.Fuel.Burns || (f.Stop == nil) != needsExtra || name == "around the pump" && f.Stop.At != along[8].ID {
 				t.Fatalf("fuel = %+v, before %+v", f, before.Fuel)
 			}
-			if f.Extra != nil && (f.Extra.Price < 172 || f.Extra.Price > 173 || f.End != 0) {
-				t.Errorf("fuel = %+v, want to pay 115%% for what is missing", f)
+			if f.Extra != nil && (f.Extra.Price < 202 || f.Extra.Price > 203 || f.End != 0) {
+				t.Errorf("fuel = %+v, want to pay 135%% for what is missing", f)
 			}
 			cash := w.cash()
 			w.arrive()
