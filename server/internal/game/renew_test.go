@@ -441,7 +441,7 @@ func TestMapGrowsAgain(t *testing.T) {
 		{0, map[string]bool{"berlin szczecin": true, "goettingen chemnitz": true, "brno katowice": true, "hamburg kiel": false}},
 		{1, map[string]bool{"berlin szczecin": false, "goettingen chemnitz": true, "leipzig goettingen": true, "brno katowice": true, "wroclaw opole": false}},
 		{2, map[string]bool{"goettingen chemnitz": true, "brno katowice": true, "prague plzen": false, "hamburg kiel": false}}, // the first one now through Franconia
-		{3, map[string]bool{"plzen dresden": true, "erfurt prague": true, "brno bratislava": true, "brno katowice": false, "poprad kosice": false, "hamburg kiel": false}},
+		{3, map[string]bool{"plzen dresden": true, "erfurt prague": true, "brno bratislava": true, "ostrava katowice": false, "poprad kosice": false, "hamburg kiel": false}},
 	} {
 		w.exec(`UPDATE route_cache SET map_level = $1`, tc.level)
 		again := map[string]bool{}

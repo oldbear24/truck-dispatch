@@ -270,7 +270,7 @@ func TestAdminEvents(t *testing.T) {
 	now := p.game.Now()
 	started := fields{"kind": "drought", "reason": "For fun", "key": keyA}
 	for range 2 { // a double click
-		p.david.want(200, fmt.Sprintf(`[{"id":1,"kind":"drought","state":"active","cities":["berlin","bratislava","dresden","magdeburg","wroclaw"],"startsAt":%d,"endsAt":null,"overAt":null,"goalTonnes":60,"tonnes":0,"helpers":[]}]`, now.UnixMilli()),
+		p.david.want(200, fmt.Sprintf(`[{"id":1,"kind":"drought","state":"active","cities":["berlin","bratislava","dresden","linz","magdeburg","regensburg","vienna","wroclaw"],"startsAt":%d,"endsAt":null,"overAt":null,"goalTonnes":60,"tonnes":0,"helpers":[]}]`, now.UnixMilli()),
 			"POST", "/api/admin/events", started)
 	}
 	p.david.want(409, "this request key was used for something else", "POST", "/api/admin/events", fields{"kind": "drought", "days": 3, "key": keyA})
@@ -293,7 +293,7 @@ func TestAdminEvents(t *testing.T) {
 	if len(marks) != 2 || marks["drought"] == 0 || marks[nil] == 0 {
 		t.Errorf("marks = %v", marks)
 	}
-	p.bob.want(200, fmt.Sprintf(`"events":[{"id":1,"kind":"drought","state":"active","cities":["berlin","bratislava","dresden","magdeburg","wroclaw"],"startsAt":%d,"endsAt":null,"goalTonnes":60,"tonnes":0,"ownTonnes":0,"helpers":[]}]`, now.UnixMilli()),
+	p.bob.want(200, fmt.Sprintf(`"events":[{"id":1,"kind":"drought","state":"active","cities":["berlin","bratislava","dresden","linz","magdeburg","regensburg","vienna","wroclaw"],"startsAt":%d,"endsAt":null,"goalTonnes":60,"tonnes":0,"ownTonnes":0,"helpers":[]}]`, now.UnixMilli()),
 		"GET", "/api/outside", nil)
 
 	end := now.Add(3 * gameDay)
@@ -301,7 +301,7 @@ func TestAdminEvents(t *testing.T) {
 	p.david.want(422, "the end must be after now", "POST", "/api/admin/events/1/end", fields{})
 	p.david.want(404, "not found", "POST", "/api/admin/events/2/end", fields{"endsAt": end.UnixMilli()})
 	p.david.want(200, fmt.Sprintf(`"endsAt":%d,"overAt":%d`, end.UnixMilli(), end.Add(4*gameDay).UnixMilli()), "POST", "/api/admin/events/1/end", fields{"endsAt": end.UnixMilli(), "reason": "Rain"})
-	p.bob.want(200, `"state":"active","cities":["berlin","bratislava","dresden","magdeburg","wroclaw"],"startsAt":`+fmt.Sprint(now.UnixMilli())+`,"endsAt":null`, "GET", "/api/outside", nil)
+	p.bob.want(200, `"state":"active","cities":["berlin","bratislava","dresden","linz","magdeburg","regensburg","vienna","wroclaw"],"startsAt":`+fmt.Sprint(now.UnixMilli())+`,"endsAt":null`, "GET", "/api/outside", nil)
 	p.wait(gameDay)
 	stopped := p.game.Now()
 	p.david.want(200, `"state":"over"`, "POST", "/api/admin/events/1/stop", fields{})
