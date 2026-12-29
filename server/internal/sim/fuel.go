@@ -59,8 +59,9 @@ func (t Tank) Burn(ml int64) (left Tank, cost Money) {
 func share(a, b, c int64) int64 { return (2*a*b + c) / (2 * c) }
 
 // emergency is what a litre costs that the driver has to buy somewhere on the way,
-// in percent of the usual price.
-const emergency = 115
+// in percent of the usual price. No station is more expensive, see
+// TestRunningDryIsNeverCheaper. With 115, it was cheaper than some in Germany.
+const emergency = 135
 
 // Fuel is what a trip does with the tank.
 type Fuel struct {

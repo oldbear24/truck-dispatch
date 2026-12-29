@@ -741,7 +741,8 @@ economy change gets checked for bankruptcy rate, growth curve, best cargo, and d
 
 ## 7. Milestones
 
-Each one ends with something playable or visible.
+Each one ends with something playable or visible. This is the short view. [MILESTONES.md](MILESTONES.md) has every idea of this plan in
+detailed steps with boxes to tick, in the order in which they are built, and new ideas that nobody has decided yet.
 
 | # | Name | Contents | Done when |
 |---|---|---|---|
@@ -834,8 +835,8 @@ stranger can play for a week without help.
 3. Trailers and new cargo, with loads that are too heavy and weight checks on the road. Among the cargo is coal, which
    Katowice and Ostrava send in the whole year: done, v0.12.0.
 4. Fuel prices, choosing where to fill up, stops that are closed for a while, and radio warnings: done, v0.13.0.
-5. Proposed as the next large update: own service trucks together with the larger yards of milestone 4. Austria waits until
-   somebody has measured how much memory the server has.
+5. The next large update: the player's own yard with buildings and service trucks, together with Bavaria and Austria. The owner said
+   yes on 29 December 2026. The server of the owner has about 3 GB of memory and over 100 GB of disk free.
 
 **Milestone 1, in this order:**
 

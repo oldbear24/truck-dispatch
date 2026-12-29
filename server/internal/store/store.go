@@ -4,11 +4,14 @@ package store
 import (
 	"context"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -35,11 +38,28 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
-	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return migrate(ctx, tx) }); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("migrate: %w", err)
+	for n := 1; ; n++ {
+		err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return migrate(ctx, tx) })
+		if err == nil {
+			return db, nil
+		}
+		if n == migrationTries || !isDeadlock(err) || ctx.Err() != nil {
+			db.Close()
+			return nil, fmt.Errorf("migrate: %w", err)
+		}
+		slog.Warn("the migrations and another server wait for each other, so they begin again", "error", err)
+		time.Sleep(time.Duration(n) * 200 * time.Millisecond)
 	}
-	return db, nil
+}
+
+// migrationTries is how often the migrations can begin again. They change tables that an
+// older server may be using, if it was not stopped before. Then PostgreSQL ends one of the
+// two, and nothing of what that one has done stays.
+const migrationTries = 10
+
+func isDeadlock(err error) bool {
+	pg, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pg.Code == "40P01"
 }
 
 func migrate(ctx context.Context, tx pgx.Tx) error {
