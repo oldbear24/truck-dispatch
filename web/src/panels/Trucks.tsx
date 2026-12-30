@@ -42,6 +42,7 @@ import { Flag } from '../diary/Flag';
 import { GoneVehicles } from '../diary/Gone';
 import { Steps } from '../trailers/Steps';
 import { Stopped } from '../stop/Stopped';
+import { marketText } from '../stop/later';
 import { StopTrip } from '../stop/StopTrip';
 import { TruckSign, VehicleName } from '../TruckSign';
 import { typeName } from '../vehicles';
@@ -182,7 +183,7 @@ function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCan
             <StopTrip truck={truck} balance={balance} now={now} />
           </div>
         </header>
-        <Stopped truck={truck} balance={balance} now={now} />
+        <Stopped truck={truck} balance={balance} speed={speed} now={now} />
         {!trip && !truck.at && !isWithoutDriver(truck) && <Link to={{ panel: 'freight', from: city, vehicle: type }} className="action">{find}</Link>}
       </div>
       {!trip && <div className="plan-side">{look}</div>}
@@ -243,6 +244,7 @@ function Running({ trip, speed, now }: { trip: Trip; speed: number; now: number 
   const cityName = useCityName();
   const ends = tripEnds(useNames(), trip);
   const { reward, income, dueAt, arrivesAt } = trip;
+  const market = marketText(trip, now);
   return (
     <section className="running">
       <div className="sign">
@@ -256,6 +258,7 @@ function Running({ trip, speed, now }: { trip: Trip; speed: number; now: number 
       <Steps quote={trip} load={cargoOf(trip)} />
       {!trip.fetches && isFetching(trip, now) && <Approach legs={trip.legs}>The load waits there.</Approach>}
       <OnTheWay {...trip} speed={speed} />
+      {market && <p className="hint">{market}</p>}
       {dueAt !== null && dueAt < arrivesAt && reward !== null && income !== null && (
         <p className="is-bad">Will be late, so the customer pays {money(reward - income)} less.</p>
       )}

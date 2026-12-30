@@ -222,12 +222,12 @@ export interface Trip extends Pulling {
   stopsAt?: { choice: StopChoice['id']; stop: Stop | null; city: string | null; at: number } | null;
   /** Where it has begun, if that was at the road. */
   fromStop?: Stop | null;
-  /** False if the player sees the loads of its goal only when it arrives. Missing on an older server. */
-  opensMarket?: boolean;
+  /** When the player sees the loads of its goal, if that is still to come. See stop/later.ts. Missing on an older server. */
+  marketAt?: number | null;
 }
 
 /** A vehicle that was stopped on its way stands at a real stop beside the road. Only its owner sees the load that is still on it. */
-export interface Standing { stop: Stop; since: number; /** The road on which it came, and how far it has driven on it. Missing on an older server. */ routeId?: string; drivenMs?: number; /** False if the loads of its next goal stay hidden until it is there. */ opensMarket?: boolean | null; load: Pick<Freight, 'from' | 'to' | 'fromPlace' | 'toPlace' | 'cargo' | 'tonnes' | 'reward' | 'dueAt'> | null }
+export interface Standing { stop: Stop; since: number; /** The road on which it came, and how far it has driven on it. Missing on an older server. */ routeId?: string; drivenMs?: number; load: Pick<Freight, 'from' | 'to' | 'fromPlace' | 'toPlace' | 'cargo' | 'tonnes' | 'reward' | 'dueAt'> | null }
 
 /** What the player can do with a trip that runs, see stop/. */
 export interface StopChoice {
@@ -252,10 +252,8 @@ export interface StopPlan {
   city: string | null;
   stopsAt: number | null;
   choices: StopChoice[];
-  /** False if the player sees the loads of its next goal only when it is there. */
-  opensMarket?: boolean;
-  /** Why not. Null if it does. */
-  whyNoMarket?: 'justLeft' | 'turnedAround' | (string & {}) | null;
+  /** It has only just left. Until then, the player sees the loads of its goals only so many minutes after it leaves. Null for most. */
+  looksLater?: { until: number; minutes: number } | null;
 }
 
 /** Says what a vehicle can carry. Every load is for one type. */
@@ -303,6 +301,8 @@ export interface Owned {
   desk?: number;
   /** Until then the dispatcher leaves it alone, because the player has cancelled a load. */
   planPausedUntil?: number | null;
+  /** Until then, the player sees the loads of its goals only some time after it leaves, because it was stopped too soon. Null for most. */
+  looksLaterUntil?: number | null;
   /** Why the dispatcher has booked nothing: no load in sight fits the rules. */
   planNote?: 'noLoad' | null;
   /** It stands and has something to do until then. It can get an order in the meantime. Null for most. */
@@ -403,7 +403,8 @@ export interface Quote extends Pulling {
   /** A service in the own workshop that is due where the trip begins, in minutes of the game. It is not in if the player does not want it, or if only that would make the load late. */
   service?: { minutes: number; isIn: boolean } | null;
   fromStop?: Stop | null;
-  opensMarket?: boolean;
+  /** When the player sees the loads of its goal. Null if that is as soon as it leaves. */
+  marketAt?: number | null;
   /** Only for giving a load up. */
   price?: number;
   /** Worn parts that count on this trip, and repairs that come first. Null if there is nothing to say. */

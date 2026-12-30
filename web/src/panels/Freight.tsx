@@ -11,7 +11,7 @@ import { Link } from '../Link';
 import { Icon } from '../Icon';
 import { type Look, byKeyboard, lights } from '../map/look';
 import { LoadsMap } from '../map/RoadMap';
-import { isLocal, loadEnds } from '../names';
+import { isLocal, listText, loadEnds } from '../names';
 import { go } from '../navigation';
 import { type Notes, shortNote } from '../notebook';
 import { shortPlaceName } from '../places';
@@ -256,6 +256,7 @@ const nearest = 8;
 function Start({ fleet, vehicle, cities, notes, from, loads, pointed }: Pick<Props, 'fleet' | 'cities' | 'notes'> & { vehicle: VehicleType; from?: string; loads: Offer[]; pointed: Look | null }) {
   const names = useNames();
   const parked = fleet.filter((t) => t.cityId || (t.at && !t.at.load));
+  const late = parked.filter((t) => (t.own?.looksLaterUntil ?? 0) > Date.now());
   const goals = emptyGoals(cities.filter((c) => !isNotOpen(c)), parked);
   const closed = cities.filter(isNotOpen).map((c) => c.name);
   const goal = ({ city: c, truck }: (typeof goals)[number]) => (
@@ -278,7 +279,7 @@ function Start({ fleet, vehicle, cities, notes, from, loads, pointed }: Pick<Pro
       {goals.length > 0 ? (
         <section className="plan-facts to-cities">
           <h2>Drive empty to another city</h2>
-          <p className="hint">You pay for this trip yourself, and you see the freight as soon as the {vehicle} is on its way. The nearest cities come first, and the notes are from earlier visits.</p>
+          <p className="hint">You pay for this trip yourself, and you see the freight as soon as the {vehicle} is on its way{late.length > 0 && `, but a little later with ${listText(late.map((t) => t.name))}`}. The nearest cities come first, and the notes are from earlier visits.</p>
           <ul className="places">
             {goals.slice(0, nearest).map(goal)}
           </ul>

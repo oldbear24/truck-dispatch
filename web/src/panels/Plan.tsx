@@ -16,7 +16,7 @@ import { OnTheWay } from '../road/OnTheWay';
 import { stopText, stopsOf } from '../road/stops';
 import { endsAt, fitText } from '../text';
 import { HeavyLine, HeavyNote, NoTrailerPart, riskText, Swap, TakeAlong, TakeThere, TrailerFact } from '../trailers/PlanParts';
-import { hiddenText } from '../stop/StopTrip';
+import { marketText } from '../stop/later';
 import { WearLine } from '../care/CarePart';
 import { Steps } from '../trailers/Steps';
 import { LoadTags } from '../trailers/Tags';
@@ -148,6 +148,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
   // Until the server has answered, only the road of the load is known.
   const legs: Drive[] = quote?.legs ?? (freight ? [driveOf(freight)] : []);
   const stops = stopsOf(quote?.segments);
+  const market = quote && marketText(quote, Date.now());
   const instead = freight ? [] : paid.filter((f) => f.from === truck.cityId && f.vehicle === truck.type);
 
   const actions: ReactNode = (
@@ -181,7 +182,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
         {quote?.fetches ? <Steps quote={quote} load={freight} /> : !isRefused && quote && <Swap trailer={quote.trailer} city={quote.from} />}
         {!quote?.fetches && <Approach legs={legs}>The load waits there. {isFar ? 'Nobody pays for this drive, but it costs as much as any other. The numbers below include it.' : 'Nobody pays for this short drive, so the trip costs a little more.'}</Approach>}
         {quote && <WearLine wear={quote.wear} truck={truck} speed={speed} />}
-        {quote?.opensMarket === false && <p className="hint">{hiddenText}</p>}
+        {market && <p className="hint">{market}</p>}
         {quote && <OnTheWay {...quote} speed={speed} />}
         <dl className="load">
           {freight && <><dt>Cargo</dt><dd>{goodsText(freight.cargo, freight.tonnes)}<LoadTags load={freight} /></dd></>}
