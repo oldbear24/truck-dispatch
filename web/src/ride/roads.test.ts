@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { findCovers } from './cover';
+import { findCovers, findGaps } from './cover';
 import { Maker } from './maker';
 import { createPath, seenMore, step } from './path';
 import { pieceLength } from './road';
@@ -35,6 +35,18 @@ describe.each(['junction', 'motorway', 'town'])('the roads of the real map: %s',
     // In the middle of a junction, some centimetres can remain between two roads that touch.
     expect(hit / points, covers.sort((a, b) => b.points - a.points).slice(0, 5).map((c) => `${c.what} at ${c.sample}, ${c.high.toFixed(1)} m`).join('; ')).toBeLessThan(0.008);
     expect(covers.filter((c) => c.what.endsWith('own lane') && c.high > 0.5)).toEqual([]);
+  });
+
+  it('look like a road from above, and are not too steep', async () => {
+    const { gaps, points, halves, steep } = await findGaps(real.maker, real.path);
+    const list = (all) => all.sort((a, b) => b.high - a.high).slice(0, 4).map((c) => `${c.what} at ${c.sample}, ${c.high.toFixed(2)}`).join('; ');
+    expect(points).toBeGreaterThan(1000);
+    expect(gaps.reduce((sum, c) => sum + c.points, 0) / points, list(gaps)).toBeLessThan(0.004);
+    expect(gaps.filter((c) => /^(track|gravel) in/.test(c.what))).toEqual([]);
+    // Slip roads and halves between two crossings may need more than others, but nothing is as steep as a wall.
+    expect(steep.filter((c) => c.high > 0.33), list(steep)).toEqual([]);
+    // The own road can leave one half and go through below the other one. Everywhere else, both have the same height.
+    expect(halves.filter((c) => c.high > 4), list(halves)).toEqual([]);
   });
 
   it('are sound numbers everywhere', () => {
