@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { type Truck, returnVehicle, sellVehicle } from '../api';
+import { getCare, type Truck, returnVehicle, sellVehicle } from '../api';
 import { clock, money, plural } from '../format';
 import { useDecision } from '../hooks/useDecision';
+import { useLoaded } from '../hooks/useLoaded';
 import { isFree } from '../people/crew';
 import { typeName } from '../vehicles';
+import { amount as exact } from './Bill';
 import { Confirm } from './Confirm';
 
 interface Props {
@@ -18,10 +20,15 @@ export function Ownership({ truck, balance, onGone }: Props) {
   const [isAsking, setIsAsking] = useState(false);
   const { own, name, type, driver } = truck;
   const { run, isBusy, failure, clear } = useDecision(`vehicle-${truck.id}`);
+  const wears = isAsking && own?.lease != null && own.care != null && own.care.way !== 'all';
+  const { data: worn, error } = useLoaded(async () => (wears ? (await getCare(truck.id)).toAll : null), `${wears} ${JSON.stringify(own?.care)}`);
   if (!own) return null;
   const { lease, value, isInherited } = own;
-  // Missed payments come out of the deposit.
-  const amount = lease ? Math.max(0, lease.deposit - lease.missed * lease.payment) : value ?? 0;
+  // Missed payments come out of the deposit, and then what the dealer has to repair. It is never more than the deposit.
+  const left = lease ? Math.max(0, lease.deposit - lease.missed * lease.payment) : 0;
+  const repairs = Math.min(worn ?? 0, left);
+  const isCounting = wears && worn === null;
+  const amount = lease ? left - repairs : value ?? 0;
   const part = async () => {
     const done = await run(lease ? 'return' : 'sell', (key) => (lease ? returnVehicle : sellVehicle)(truck.id, key));
     if (done === undefined) return;
@@ -52,13 +59,14 @@ export function Ownership({ truck, balance, onGone }: Props) {
       {!isInherited && (isFree(truck) && !lacksTrailer && (lease || value !== null)
         ? <button type="button" className="plain" onClick={() => setIsAsking(true)}>{lease ? 'Give it back' : 'Sell it'}</button> : wait)}
       {isAsking && (
-        <Confirm title={lease ? `Give ${name} back?` : `Sell ${name}?`} submit={lease ? `Give ${name} back` : `Sell for ${money(amount)}`} isBusy={isBusy} failure={failure} onSubmit={part} onClose={() => { setIsAsking(false); clear(); }}>
+        <Confirm title={lease ? `Give ${name} back?` : `Sell ${name}?`} submit={lease ? `Give ${name} back` : `Sell for ${money(amount)}`} isBusy={isBusy} failure={failure} canSubmit={!isCounting} onSubmit={part} onClose={() => { setIsAsking(false); clear(); }}>
           <p>{typeName[type]} {truck.number} leaves your company, with everything that you have put on it.{driver && ` ${driver.name === 'You' ? 'You stay' : `${driver.name} stays`} with you, without a vehicle.`}</p>
-          {lease ? <p>You get the deposit of {money(lease.deposit)} back{lease.missed > 0 && `, less the ${plural(lease.missed, 'payment')} that you still have to pay`}. There are no more payments.</p>
+          {lease ? <p>You get the deposit of {money(lease.deposit)} back{lease.missed > 0 && `, less the ${plural(lease.missed, 'payment')} that you still have to pay`}{repairs > 0 && `, less ${exact(repairs)} for its worn parts`}. There are no more payments.</p>
             : <p>You get {money(amount)}. That is less than it has cost, and it gets less with every kilometre.</p>}
+          {error && isCounting && <p className="notice" role="alert">{error.message}</p>}
           <dl className="bill">
-            <div><dt>{lease ? 'Deposit back' : 'You get'}</dt><dd>{money(amount)}</dd></div>
-            <div><dt>Then in the bank</dt><dd>{balance === null ? '…' : money(balance + amount)}</dd></div>
+            <div><dt>{lease ? 'Deposit back' : 'You get'}</dt><dd>{isCounting ? '…' : exact(amount)}</dd></div>
+            <div><dt>Then in the bank</dt><dd>{balance === null || isCounting ? '…' : money(balance + amount)}</dd></div>
           </dl>
         </Confirm>
       )}
