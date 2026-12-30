@@ -112,6 +112,12 @@ yearly inspection and the police that looks at tyres. The exact rules are in the
 
 - [ ] The letter "Two trucks" of the grandfather leads to the yard. It comes with the second truck, and with the update for whoever has two already (approved by the owner on 30 December 2026, built)
 
+**3.0 Wishes of the owner from playing v0.14.0** (30 December 2026)
+- [ ] Stop a trip: the truck drives to the next stop on its way and waits there for a new order. Without a load that is free, a load that is not on board yet goes back for the usual fee, and one on board
+  can go on later or be given up in the nearest city
+- [ ] From a stop on the road, a truck can drive to any city or fetch a load
+- [ ] Fetch a trailer: a trip to the city where it stands, and the change at the end. Also as the first part of a load that needs this trailer
+
 **3.1 Wear (M3)**
 - [ ] Each part has its own condition: engine, oil and filters, cooling, gearbox and clutch, brakes, tyres of each axle, battery, suspension, body, lights. Trailers have tyres, brakes and body
 - [ ] It depends on distance, load, hills and the habits of the driver (weather comes in step 5)
