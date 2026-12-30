@@ -239,6 +239,7 @@ on top of each other, and roads beside each other touch. Side roads are only fla
 - [ ] All roundabouts are round. Today 9 of 14 are, because the map data of the others is harder to read
 - [ ] Dresden: green gaps in the wall and light plates. Jihlava: a small bridge with nothing below it. A hole in the pavement at a loading place
 - [ ] Cars from the other side on a road with two separate halves
+- [ ] Loading ramps look for a straight place, as workshops do (Munich Allach is crooked), and no bank covers their asphalt (Leipzig, near the start towards Delitzsch)
 
 *Junctions* (side roads, slip roads and bridges come earlier, in step 2)
 - [ ] Junctions with a stop line and signs, and crossings with traffic lights in towns
