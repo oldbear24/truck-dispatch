@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import type { PanelId } from './address';
 import { Icon, type IconName } from './Icon';
 import { Link } from './Link';
@@ -7,6 +7,35 @@ import { panelName } from './text';
 
 /** A phone has room for the panels that players need all the time. */
 const firstOnPhone = 5;
+
+/** How many panels have their own switch when there is so much room for them. If not all fit, one switch opens the others. */
+export const switchesIn = (room: number, width: number, panels: number): number =>
+  (panels * width <= room ? panels : Math.max(1, Math.floor(room / width) - 1));
+
+/** The balance and what stands at the right always keep their room, and the switches get the rest. */
+function useSwitches(bar: RefObject<HTMLElement | null>, panels: number): number {
+  const [count, setCount] = useState(panels);
+  const measure = () => {
+    const el = bar.current!;
+    const { paddingLeft, paddingRight, columnGap } = getComputedStyle(el);
+    const boxes = [...el.querySelectorAll('.bar-after > *')].map((c) => c.getBoundingClientRect());
+    const right = Math.max(...boxes.map((b) => b.right)) - Math.min(...boxes.map((b) => b.left));
+    const money = el.querySelector('.balance')?.getBoundingClientRect().width ?? 0;
+    const socket = 6; // the edge around all switches. Between two of them there are 2 pixels.
+    const room = el.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight) - 2 * parseFloat(columnGap) - money - right - socket;
+    setCount(switchesIn(room, el.querySelector<HTMLElement>('.switch')!.offsetWidth + 2, panels));
+  };
+  // The bar is drawn again once a second, so a new balance is seen soon.
+  useLayoutEffect(measure);
+  const latest = useRef(measure);
+  latest.current = measure;
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(() => latest.current());
+    observer.observe(bar.current!);
+    return () => observer.disconnect();
+  }, [bar]);
+  return count;
+}
 
 interface Props {
   /** In their order. */
@@ -25,11 +54,13 @@ const keyOf = (i: number) => (i + 1) % 10;
 
 /** The switches of the dashboard. The one of the open panel is pressed, and its lamp is on. */
 export function Bar({ panels, current, news, isPhone, before, after, onSignOut }: Props) {
-  const shown = isPhone ? panels.slice(0, firstOnPhone) : panels;
+  const bar = useRef<HTMLElement>(null);
+  const fitting = useSwitches(bar, panels.length);
+  const shown = panels.slice(0, isPhone ? firstOnPhone : fitting);
   const rest = panels.slice(shown.length);
   const hidden = rest.reduce((sum, id) => sum + (news[id] ?? 0), 0);
   return (
-    <header className="bar">
+    <header ref={bar} className="bar">
       <div className="bar-before">{before}</div>
       <nav className="switches" aria-label="Panels">
         {shown.map((id, i) => (
@@ -49,7 +80,7 @@ export function Bar({ panels, current, news, isPhone, before, after, onSignOut }
                     </Link>
                   </div>
                 ))}
-                <button type="button" onClick={onSignOut}>Sign out</button>
+                {isPhone && <button type="button" onClick={onSignOut}>Sign out</button>}
               </>
             )}
           </Menu>
