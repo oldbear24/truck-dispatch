@@ -120,10 +120,16 @@ describe('the road', () => {
     expect(a.from + pieceLength).toBe(b.from);
   });
 
-  it('goes under the bridges of other roads only', () => {
-    const crossings = Array.from({ length: road.pieces }, (_, i) => road.crossingsIn(i)).flat();
-    expect(crossings).toHaveLength(1);
-    expect(Math.abs(crossings[0]!.at - (middle - 100))).toBeLessThanOrEqual(1);
+  it('goes under the bridges of other roads only, with room for a truck', async () => {
+    const maker = new Maker(path, stages, [], async () => land);
+    const piece = Math.floor((middle - 100) / pieceLength);
+    await maker.piece(piece);
+    const parts = maker.surfacesOf(piece).filter(({ way, at }) => Math.abs(way.sample[at]! - (middle - 100)) < 2 && Math.abs(way.side[at]!) < 8);
+    expect(parts.length).toBeGreaterThan(1);
+    for (const { from, to } of parts) expect(Math.min(from, to) - road.heightAt(middle - 100)).toBeGreaterThan(5);
+    const below = Math.floor((middle - 150) / pieceLength);
+    await maker.piece(below);
+    for (const { from, way, at } of maker.surfacesOf(below)) if (Math.abs(way.sample[at]! - (middle - 150)) < 2) expect(from).toBeLessThan(0.1);
   });
 
   it('stays light', () => {
@@ -167,5 +173,25 @@ describe('other cars', () => {
   it('are not there on small streets, and nobody overtakes on a narrow road', () => {
     expect(carsAt(500, 9, () => 'street')).toEqual([]);
     expect(carsAt(500, 9, () => 'road').every((car) => car.way === -1)).toBe(true);
+  });
+});
+
+describe('a way that goes over itself', () => {
+  // To the north, around to the east, and back to the west over the first part, where the map has a bridge
+  const loop = createPath([[14.4, 50.1, 0], [14.4, 50.14, 200_000], [14.44, 50.14, 330_000], [14.44, 50.12, 430_000], [14.36, 50.12, 700_000]]);
+  const { x, z, count } = loop;
+  let [low, crossing, best] = [0, 0, Infinity];
+  for (let i = 0; i < count; i++) for (let k = i + 100; k < count; k++) {
+    const away = Math.hypot(x[k]! - x[i]!, z[k]! - z[i]!);
+    if (away < best) [low, crossing, best] = [i, k, away];
+  }
+  const flat = (from: number, to: number, isBridge: boolean) => line('road', Array.from({ length: to - from + 1 }, (_, k) => [x[from + k]!, z[from + k]!]).flat(), { isBridge });
+  const itself: Land = { areas: [], lines: [flat(0, crossing - 6, false), flat(crossing - 6, crossing + 6, true), flat(crossing + 6, count - 1, false)], towns: [] };
+  const over = new Road(loop, [{ name: 'Dresden', at: count - 1 }], () => [itself]);
+
+  it('leaves enough room for a truck, and rises to that evenly', () => {
+    expect(best).toBeLessThan(step);
+    expect(over.heightAt(crossing) - over.heightAt(low)).toBeGreaterThan(5.5);
+    for (let i = 1; i < count; i++) expect(Math.abs(over.heightAt(i) - over.heightAt(i - 1)) / step).toBeLessThan(0.13);
   });
 });

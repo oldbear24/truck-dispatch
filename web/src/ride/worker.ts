@@ -4,6 +4,7 @@ import { type Path, zoom } from './path';
 import type { Mesh, Piece, Things } from './pieces';
 import { placeOnMap, Relief } from './relief';
 import type { RoadPiece } from './road';
+import type { Ring } from './round';
 import type { Stage } from './signs';
 import { decode } from './tiles';
 import type { Landmark } from './town';
@@ -18,7 +19,7 @@ export type Order =
 
 export interface Far { x: number; z: number; mesh: Mesh }
 
-export type Answer = { did: 'square'; key: string; piece: Piece } | { did: 'far'; key: string; piece: Far } | { did: 'road'; number: number; piece: RoadPiece } | { did: 'failed'; order: Order };
+export type Answer = { did: 'square'; key: string; piece: Piece } | { did: 'far'; key: string; piece: Far } | { did: 'road'; number: number; piece: RoadPiece } | /** New places for some samples, because the way goes around a ring or along the streets at its ends. */ { did: 'way'; from: number; ring?: Ring; x: Float64Array; z: Float64Array } | { did: 'failed'; order: Order };
 
 const page = self as unknown as { onmessage: (e: MessageEvent<Order>) => void; postMessage: (answer: Answer, transfer?: Transferable[]) => void };
 let maker: Promise<Maker>;
@@ -45,7 +46,7 @@ page.onmessage = async ({ data: order }) => {
       return new Maker(path, stages, marks, async (x, y) => {
         const tile = await tiles.getZxy(zoom, x, y);
         return tile ? decode(tile.data, x, y, path.frame) : { areas: [], lines: [], towns: [] };
-      }, relief);
+      }, relief, (change) => page.postMessage({ did: 'way', ...change }));
     })();
     return;
   }
@@ -61,7 +62,7 @@ page.onmessage = async ({ data: order }) => {
       return page.postMessage({ did: 'far', key: order.key, piece }, buffersOf(piece.mesh));
     }
     const piece = await made.square(column, row);
-    page.postMessage({ did: 'square', key: order.key, piece }, [...buffersOf(piece.base), ...buffersOf(piece.mesh), ...buffersOf(piece.detail), ...listsOf(piece.things)]);
+    page.postMessage({ did: 'square', key: order.key, piece }, [...buffersOf(piece.base), ...buffersOf(piece.mesh), ...buffersOf(piece.detail), ...buffersOf(piece.roads), ...buffersOf(piece.lines), ...listsOf(piece.things)]);
   } catch (e) {
     console.warn('A piece of the land is missing.', e);
     page.postMessage({ did: 'failed', order });

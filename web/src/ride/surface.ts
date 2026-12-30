@@ -269,7 +269,7 @@ function cut(points: Points, a: number, b: number, c: number): Points {
     const k = (i + 2) % points.length;
     const [x, z, qx, qz] = [points[i]!, points[i + 1]!, points[k]!, points[k + 1]!];
     const [p, q] = [a * x + b * z + c, a * qx + b * qz + c];
-    if (p >= 0) next.push(x, z);
+    if (p >= -1e-9) next.push(x, z);
     if (p > 1e-9 && q < -1e-9 || p < -1e-9 && q > 1e-9) {
       const t = p / (p - q);
       next.push(x + (qx - x) * t, z + (qz - z) * t);

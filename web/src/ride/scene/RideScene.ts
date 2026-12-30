@@ -9,8 +9,9 @@ import { createSky } from '../../yard/scene/sky';
 import { between, type Eye, type Look, moved, placeOf, type Pose, poseAt, poseFor, poseInTunnel, type View } from '../camera';
 import { Course, type Plan } from '../course';
 import { coloursFor } from '../looks';
-import { createPath, type Path, realAt, shorter, type Spot, spotAt, step } from '../path';
+import { createPath, type Path, realAt, seenMore, shorter, type Spot, spotAt, step } from '../path';
 import { type GameCity, landmarksOf, rowsAt, type Sign, stagesOf, type Stage } from '../signs';
+import { onBack } from '../round';
 import { carsAt, isBetween } from '../traffic';
 import { Crowd, Glow, type Origin } from './batches';
 import { Materials } from './materials';
@@ -135,7 +136,7 @@ export class RideScene {
   private constructor(private options: Options, private reach: number) {
     const { route, cities, vehicle, trailer, driver, map, heights, outside, view } = options;
     this.view = view;
-    this.path = createPath(route);
+    this.path = createPath(route, seenMore);
     this.stages = stagesOf(this.path, cities);
     this.truck = new Truck(vehicle, trailer, driver);
     const { renderer, scene, sun, materials } = this;
@@ -308,7 +309,7 @@ export class RideScene {
     this.lastLook = now;
     if (!scenery.isHungry) scenery.order(at, origin);
     const { ref } = scenery.aboutRoad(at) ?? {};
-    options.onStatus({ stop: course.isStanding ? course.stop!.stage : null, kmh: Math.round((speed * 3.6 * shorter) / options.speed), next: rowsAt(path, this.stages, Math.floor(at), 2), kmLeft: (path.real[path.count - 1]! - realAt(path, at)) / 1000, ...(ref && { ref }) });
+    options.onStatus({ stop: course.isStanding ? course.stop!.stage : null, kmh: Math.round((speed * 3.6 * shorter) / options.speed), next: rowsAt(path, this.stages, Math.floor(at), 2), kmLeft: (path.real[path.last]! - realAt(path, at)) / 1000, ...(ref && { ref }) });
   }
 
   /** The truck cannot always drive to its place in time. Then the picture gets dark, and shows it there. Tells whether everything is new. */
@@ -377,8 +378,12 @@ export class RideScene {
       const isStopped = stop?.layout.isBlocked && (way > 0 || !stop.layout.isWide);
       const size = (isStopped ? Math.max(0, Math.min(1, (stop.at - 40 - at - ahead) / 20)) : 1) * (isBetween({ side }) ? 1 - sideways : 1);
       if (size < 0.05) return [];
-      const { x, z, dx, dz } = spotAt(path, at + ahead);
-      const [px, py, pz] = [x - dz * side - origin.x, scenery.heightAt(at + ahead) - origin.y, z + dx * side - origin.z];
+      const ring = way < 0 ? scenery.ringAt(at + ahead) : undefined;
+      // Whoever comes towards the truck goes around the other part of a ring.
+      const there = ring && onBack(ring, (ring.close - at - ahead) / (ring.close - ring.open));
+      const { x, z, dx, dz } = there ? { ...there, dx: -there.dx, dz: -there.dz } : spotAt(path, at + ahead);
+      const beside = there ? 0 : side;
+      const [px, py, pz] = [x - dz * beside - origin.x, scenery.heightAt(at + ahead) - origin.y, z + dx * beside - origin.z];
       for (const across of [0.62, -0.62]) {
         const lamp = (along: number, colour: Color, width: number) => carLights.add(px + dx * along - dz * across, py + 0.7, pz + dz * along + dx * across, width, colour);
         lamp(2.2 * way, lampColours.head, way < 0 ? 2.4 : 1.2);

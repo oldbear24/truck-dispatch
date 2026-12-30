@@ -153,7 +153,7 @@ export class Course {
     if (!ground) return;
     const spot = this.find(Math.max(wish, least), least, next, at);
     if (spot === undefined) return;
-    const place = spot ?? { at: Math.max(least, Math.min(wish, this.path.count - 1)), ground: { ...ground, isFree: false } };
+    const place = spot ?? { at: Math.max(least, Math.min(wish, this.path.last)), ground: { ...ground, isFree: false } };
     const layout = layoutOf(next, place.ground.road, this.trailer, Math.round(place.at), place.ground.isFree || next.kind === 'trouble');
     const metres = (place.at - at) * step;
     const { aside } = layout;
@@ -175,12 +175,12 @@ export class Course {
     // On a motorway, a breakdown needs only the hard shoulder, which bridges have, too.
     const isFine = ({ isFree, isTunnel, road }: Ground) => isFree || stage.kind === 'trouble' || (stage.kind === 'repair' && road.isWide && !isTunnel);
     const reach = stage.kind === 'repair' ? 6 : 26;
-    const last = this.path.count - 1;
+    const { last, count } = this.path;
     let isUnknown = false;
     for (let far = 0; far <= 136; far += 2) {
       for (const at of far ? [wish - far, wish + far * 0.7] : [wish]) {
         if (at < least || at > last) continue;
-        const spots = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1].map((part) => Math.max(0, Math.min(last, at + part * reach)));
+        const spots = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1].map((part) => Math.max(0, Math.min(count - 1, at + part * reach)));
         const around = spots.map((i) => this.groundAt(i));
         if (around.every((g) => g && isFine(g))) return { at, ground: around[4]! };
         // The road behind the truck is already forgotten.

@@ -5,7 +5,7 @@ import type { Path } from './path';
 
 /** Everything that has a colour of its own. The scene decides which one, because it knows the season. */
 export const tones = [
-  'earth', 'grain', 'straw', 'green', 'fresh', 'soil', 'rape', 'meadow', 'hay', 'park', 'scrub', 'forest', 'town', 'works', 'sand', 'paved', 'water', 'track', 'gravel', 'lane',
+  'earth', 'grain', 'straw', 'green', 'fresh', 'soil', 'rape', 'meadow', 'hay', 'park', 'scrub', 'forest', 'town', 'works', 'sand', 'paved', 'water', 'track', 'gravel', 'lane', 'side',
   'asphalt', 'shoulder', 'line', 'verge', 'bank', 'steel', 'concrete', 'deck', 'tunnel', 'light', 'court',
 ] as const;
 export type Tone = (typeof tones)[number];
@@ -23,7 +23,7 @@ export type Thing =
 export const each = 8;
 export type Things = Partial<Record<Thing, Float32Array>>;
 
-export interface Piece { x: number; z: number; /** The bare land, what is painted on it, and small things that one sees only from near by. */ base: Mesh; mesh: Mesh; detail: Mesh; things: Things }
+export interface Piece { x: number; z: number; /** The bare land, and what is painted on it, one over the other: fields and rivers, small ones that one sees only from near by, roads, and the lines on them, also only from near by. */ base: Mesh; mesh: Mesh; detail: Mesh; roads: Mesh; lines: Mesh; things: Things }
 
 export class MeshBuilder {
   private position: number[] = [];
@@ -74,9 +74,9 @@ export class ThingsBuilder {
 
 /** Finds the way of the truck near a place. The samples are sorted into large squares, because a road can have many thousands. */
 export class Near {
-  private squares = new Map<string, number[]>();
+  private squares = new Map<number, number[]>();
 
-  constructor(private path: Path, private size = 128) {
+  constructor(private path: Path, private size = 48) {
     for (let i = 0; i < path.count; i++) {
       const key = this.keyOf(path.x[i]!, path.z[i]!);
       const list = this.squares.get(key);
@@ -85,8 +85,31 @@ export class Near {
     }
   }
 
-  private keyOf(x: number, z: number): string {
-    return `${Math.floor(x / this.size)} ${Math.floor(z / this.size)}`;
+  /** Some samples have got another place. */
+  move(from: number, to: number, change: () => void): void {
+    for (let i = from; i <= to; i++) { const list = this.squares.get(this.keyOf(this.path.x[i]!, this.path.z[i]!))!; list.splice(list.indexOf(i), 1); }
+    change();
+    for (let i = from; i <= to; i++) { const key = this.keyOf(this.path.x[i]!, this.path.z[i]!); const list = this.squares.get(key); if (list) list.push(i); else this.squares.set(key, [i]); }
+  }
+
+  private keyOf(x: number, z: number): number {
+    return Math.floor(x / this.size) * 1_000_003 + Math.floor(z / this.size);
+  }
+
+  /** The closest sample to a place, or -1 if none is within `most` metres. It looks around the place in larger and larger rings. */
+  closest(px: number, pz: number, most: number): number {
+    const { x, z } = this.path;
+    let [best, at] = [most * most, -1];
+    const [a, b] = [Math.floor(px / this.size), Math.floor(pz / this.size)];
+    for (let ring = 0; (ring - 1) * this.size < Math.sqrt(best); ring++) {
+      for (let u = -ring; u <= ring; u++) for (let v = -ring; v <= ring; v += Math.abs(u) === ring || !ring ? 1 : 2 * ring) {
+        for (const i of this.squares.get((a + u) * 1_000_003 + b + v) ?? []) {
+          const d = (x[i]! - px) ** 2 + (z[i]! - pz) ** 2;
+          if (d < best || (d === best && i < at)) [best, at] = [d, i];
+        }
+      }
+    }
+    return at;
   }
 
   /** All samples in a box and up to `more` metres around it. */
@@ -95,7 +118,7 @@ export class Near {
     const { x, z } = this.path;
     for (let a = Math.floor((left - more) / this.size); a <= Math.floor((right + more) / this.size); a++) {
       for (let b = Math.floor((top - more) / this.size); b <= Math.floor((bottom + more) / this.size); b++) {
-        for (const i of this.squares.get(`${a} ${b}`) ?? []) if (x[i]! > left - more && x[i]! < right + more && z[i]! > top - more && z[i]! < bottom + more) found.push(i);
+        for (const i of this.squares.get(a * 1_000_003 + b) ?? []) if (x[i]! > left - more && x[i]! < right + more && z[i]! > top - more && z[i]! < bottom + more) found.push(i);
       }
     }
     return found;

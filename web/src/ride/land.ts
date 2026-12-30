@@ -1,6 +1,8 @@
 import earcut from 'three/src/extras/lib/earcut.js';
+import type { Net, Raised, Strand } from './net';
 import { chance, type Frame, type Path } from './path';
 import { besideWay, MeshBuilder, type Near, type Piece, ThingsBuilder, type Tone } from './pieces';
+import { isPaved, linesOf, type Run, runsOf, shoulderOf, sideTone, stopsOf, stripAt, toneOfWay } from './strips';
 import { type Area, type Box, isInside, type Land, type Line, type LineKind, type Points, type Town } from './tiles';
 import type { Surface } from './surface';
 import { addTown, type Landmark } from './town';
@@ -23,11 +25,11 @@ const toneOf = ({ ground, shade }: Area): Tone => {
   }
 };
 
-/** Width of other roads and rivers, their tone, and what lies on top. */
-const lines: Partial<Record<LineKind, { width: number; tone: Tone; order: number }>> = {
-  stream: { width: 2, tone: 'water', order: 0 }, river: { width: 7, tone: 'water', order: 1 }, track: { width: 2.6, tone: 'track', order: 2 }, rail: { width: 4, tone: 'gravel', order: 3 },
-  street: { width: 5, tone: 'lane', order: 4 }, ramp: { width: 5, tone: 'lane', order: 5 }, road: { width: 7, tone: 'lane', order: 6 }, dual: { width: 8, tone: 'lane', order: 7 }, motorway: { width: 10, tone: 'lane', order: 8 },
-};
+const waters = { stream: 2, river: 7 } as const;
+/** What lies on top of what. */
+/** Metres beside the way of the truck up to which streets have kerbs and lines. */
+const linesSeen = 90;
+const order: LineKind[] = ['track', 'rail', 'street', 'ramp', 'road', 'dual', 'motorway'];
 
 /** Cuts off everything outside of a box. What remains can have edges on top of each other, which nobody sees. */
 export function clip(ring: Points, box: Box): Points {
@@ -51,34 +53,21 @@ export function clip(ring: Points, box: Box): Points {
 
 const touches = (a: Box, b: Box) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
-/** Whether a line runs beside the way of the truck. The map has both halves of a motorway, but the ride draws its own road there. */
-function isOwnRoad(path: Path, samples: readonly number[], x: number, z: number, dx: number, dz: number, reach: number): boolean {
-  for (const i of samples) {
-    if ((path.x[i]! - x) ** 2 + (path.z[i]! - z) ** 2 > reach * reach) continue;
-    const k = Math.min(path.count - 1, i + 1);
-    const [wx, wz] = [path.x[k]! - path.x[k - 1]!, path.z[k]! - path.z[k - 1]!];
-    if (Math.abs(wx * dz - wz * dx) < 0.5 * Math.hypot(wx, wz)) return true;
-  }
-  return false;
-}
-
-/** What a square has to know about its surroundings: places where a road crosses above the truck, which the road draws itself, towns on other tiles, and harbours and mines. */
-export interface Around { bridges: readonly { x: number; z: number }[]; towns: readonly Town[]; marks: readonly Landmark[] }
+/** What a square has to know about its surroundings: the other roads, their parts that are not on the land, which the own road draws, towns on other tiles, and harbours and mines. */
+export interface Around { net: Net | null; raised: readonly Raised[]; towns: readonly Town[]; marks: readonly Landmark[] }
 
 /** Triangles for a shape without dents, which goes against the clock as seen from above. */
 const fan = (points: Points) => Array.from({ length: points.length / 2 - 2 }, (_, i) => [0, i + 1, i + 2]).flat();
 
 /** The land of one square. */
-export function createSquare(land: Land, path: Path, near: Near, surface: Surface, column: number, row: number, around: Around = { bridges: [], towns: [], marks: [] }): Piece {
-  const { bridges } = around;
+export function createSquare(land: Land, path: Path, near: Near, surface: Surface, column: number, row: number, around: Around = { net: null, raised: [], towns: [], marks: [] }): Piece {
   const size = squareSize(path.frame);
   const [x0, z0] = [column * size, row * size];
   const box: Box = [x0, z0, x0 + size, z0 + size];
-  const [base, mesh, detail] = [new MeshBuilder(), new MeshBuilder(), new MeshBuilder()];
+  const [base, mesh, detail, streets, lines] = [new MeshBuilder(), new MeshBuilder(), new MeshBuilder(), new MeshBuilder(), new MeshBuilder()];
   surface.lay(base, box, [x0, z0], 'earth');
   const things = new ThingsBuilder();
   const samples = near.within(box, 150);
-  const close = near.within(box, 40);
 
   const areas: { area: Area; rings: Points[] }[] = [];
   for (const area of land.areas) {
@@ -101,40 +90,78 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
   }
 
   /** Paints a shape without dents on the land. */
-  const paint = (ring: Points, tone: Tone, isSmall = false) => {
+  const paint = (ring: Points, tone: Tone, to: MeshBuilder = streets) => {
     const points = clip(ring, box);
-    if (points.length >= 6) surface.drape(isSmall ? detail : mesh, points, fan(points), [x0, z0], tone);
+    if (points.length >= 6) surface.drape(to, points, fan(points), [x0, z0], tone);
   };
 
-  // Other roads and rivers
-  const roads: number[][] = [];
-  const known = land.lines.filter((l) => lines[l.kind] && !l.isTunnel && touches(l.box, [box[0] - 10, box[1] - 10, box[2] + 10, box[3] + 10])).sort((a, b) => lines[a.kind]!.order - lines[b.kind]!.order);
-  for (const line of known) {
-    const { width, tone } = lines[line.kind]!;
-    const isRoad = tone !== 'water';
+  for (const line of land.lines) {
+    if ((line.kind !== 'river' && line.kind !== 'stream') || line.isTunnel || !touches(line.box, [box[0] - 10, box[1] - 10, box[2] + 10, box[3] + 10])) continue;
+    const width = waters[line.kind];
     forEachPart(line, box, 24, (ax, az, bx, bz) => {
       const long = Math.hypot(bx - ax, bz - az);
       const [dx, dz] = [(bx - ax) / long, (bz - az) / long];
-      const [mx, mz] = [(ax + bx) / 2, (az + bz) / 2];
-      if (isRoad && line.kind !== 'rail' && isOwnRoad(path, close, mx, mz, dx, dz, line.kind === 'ramp' || line.kind === 'motorway' || line.kind === 'dual' ? 34 : 12)) return;
-      if (isRoad && line.isBridge && bridges.some((b) => Math.hypot(b.x - mx, b.z - mz) < 75)) return;
-      if (isRoad) roads.push([ax, az, bx, bz]);
       // A little longer than it is, so that bends have no gaps.
       const [ex, ez, sx, sz] = [dx * width * 0.2, dz * width * 0.2, (-dz * width) / 2, (dx * width) / 2];
-      paint([ax - ex - sx, az - ez - sz, ax - ex + sx, az - ez + sz, bx + ex + sx, bz + ez + sz, bx + ex - sx, bz + ez - sz], tone, line.kind === 'track' || line.kind === 'stream' || line.kind === 'rail');
+      paint([ax - ex - sx, az - ez - sz, ax - ex + sx, az - ez + sz, bx + ex + sx, bz + ez + sz, bx + ex - sx, bz + ez - sz], 'water', line.kind === 'stream' ? detail : mesh);
     });
   }
+
+  // Other roads. Smaller ones come first, so that a large one goes on through a junction.
+  const roads: number[][] = [];
+  const wide: Box = [box[0] - 12, box[1] - 12, box[2] + 12, box[3] + 12];
+  const isRaised = new Map<Strand, Set<number>>();
+  for (const { way, at } of around.raised) isRaised.set(way, (isRaised.get(way) ?? new Set()).add(at));
+  const ways = (around.net?.ways ?? []).filter((w) => w.x.some((_, i) => i > 0 && touches(boxOfPart(w, i), wide)));
+  /** Kerbs and lines are only there close to the way of the truck. */
+  const isClose = (way: Strand, i: number) => way.sample[i]! >= 0 && Math.abs(way.side[i]!) < linesSeen;
+  const flat = ways.map((way) => {
+    const ats: number[] = [];
+    for (let i = 0; i + 1 < way.x.length; i++) if (touches(boxOfPart(way, i + 1), wide) && !isRaised.get(way)?.has(i) && !way.hidden[i]) ats.push(i);
+    return { way, ats, runs: runsOf(way, ats, (p, q) => isClose(way, p) === isClose(way, q) && (!isClose(way, p) || way.bare[p] === way.bare[q])) };
+  });
+  const each = (kind: LineKind, see: (way: Strand, run: Run) => void) => { for (const { way, runs } of flat) if (way.kind === kind) for (const run of runs) see(way, run); };
+  for (const kind of order) each(kind, (way, { at, until }) => {
+    const half = way.width / 2;
+    roads.push([way.x[at]!, way.z[at]!, way.x[until]!, way.z[until]!]);
+    if (!isPaved(kind) || !isClose(way, at)) return;
+    const isTown = way.isTown[at] === 1;
+    const wide = half + shoulderOf(isTown);
+    paint(stripAt(way, at, -wide, wide, 0, 1, until), sideTone(isTown), detail);
+  });
+  for (const kind of order) each(kind, (way, { at, until }) => paint(stripAt(way, at, -way.width / 2, way.width / 2, 0, 1, until), toneOfWay(kind), isPaved(kind) ? streets : detail));
+  for (const { x, z, way, at } of around.net?.bends ?? []) {
+    if (x < wide[0] || z < wide[1] || x > wide[2] || z > wide[3] || isRaised.get(way)?.has(at) || isRaised.get(way)?.has(at - 1)) continue;
+    const round = (reach: number): Points => Array.from({ length: 8 }, (_, k) => [x + Math.sin((k * Math.PI) / 4) * reach, z + Math.cos((k * Math.PI) / 4) * reach]).flat();
+    const isTown = way.isTown[at] === 1;
+    if (isClose(way, at)) paint(round(way.width / 2 + shoulderOf(isTown)), sideTone(isTown), detail);
+    paint(round(way.width / 2), toneOfWay(way.kind), streets);
+  }
+  for (const { way, ats, runs } of flat) {
+    if (!isPaved(way.kind)) continue;
+    const { edges, dashed } = linesOf(way.kind, way.width);
+    for (const { at, until } of runs) if (isClose(way, at)) edges.forEach((side, k) => { if (!(way.bare[at]! & (1 << k))) paint(stripAt(way, at, side - 0.1, side + 0.1, 0, 1, until), 'line', lines); });
+    const stops = stopsOf(way);
+    for (const i of ats) {
+      if (!isClose(way, i)) continue;
+      for (const stop of stops) if (stop.at === i) {
+        const share = 0.5 / Math.max(1, Math.hypot(way.x[i + 1]! - way.x[i]!, way.z[i + 1]! - way.z[i]!));
+        const a = Math.min(1 - share, stop.share);
+        const half = way.width / 2 - 0.1;
+        paint(stripAt(way, i, stop.way > 0 ? 0 : -half, stop.way > 0 ? half : 0, a, a + share), 'line', lines);
+      }
+      if (i % 2 === 0 && !(way.bare[i]! & 4)) for (const side of dashed) paint(stripAt(way, i, side - 0.09, side + 0.09, 0.1, 0.8), 'line', lines);
+    }
+  }
+  /** Banks and bridges, with the room that they need. */
+  const banks = around.raised.map(({ way, at, from, low, isDeck }) => [way.x[at]!, way.z[at]!, way.x[at + 1]!, way.z[at + 1]!, way.width / 2 + (isDeck ? 3 : 2 + 1.5 * Math.max(0, from - low))]);
 
   const isFree = (x: number, z: number, more = 0) => {
     const beside = besideWay(path, samples, x, z);
     // Nothing stands in the banks of a bridge, either.
-    return (beside > free.right + more || beside < -free.left - more) && !bridges.some((b) => Math.hypot(b.x - x, b.z - z) < 68);
+    return (beside > free.right + more || beside < -free.left - more) && !banks.some(([ax, az, bx, bz, reach]) => away(ax!, az!, bx!, bz!, x, z) < (reach! + more) ** 2);
   };
-  const isOnRoad = (x: number, z: number, reach: number) => roads.some(([ax, az, bx, bz]) => {
-    const [dx, dz] = [bx! - ax!, bz! - az!];
-    const t = Math.max(0, Math.min(1, ((x - ax!) * dx + (z - az!) * dz) / (dx * dx + dz * dz || 1)));
-    return (ax! + dx * t - x) ** 2 + (az! + dz * t - z) ** 2 < reach * reach;
-  });
+  const isOnRoad = (x: number, z: number, reach: number) => roads.some(([ax, az, bx, bz]) => away(ax!, az!, bx!, bz!, x, z) < reach * reach);
   /** The land on top at a place. */
   const groundAt = (x: number, z: number) => areas.findLast(({ rings }) => isInside(rings, x, z))?.area;
 
@@ -183,7 +210,7 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
   addTown({
     box, towns: [...land.towns, ...around.towns], marks: around.marks, roads, groundAt, isFree, isOnRoad, spread,
     waters: areas.flatMap(({ area, rings }) => (area.ground === 'water' ? [rings[0]!] : [])),
-    paint,
+    paint: (ring, tone, isSmall = false) => paint(ring, tone, isSmall ? detail : mesh),
     add: (thing, x, z, turn, width, height, depth, shade) => {
       // On a slope, a building begins at its lowest corner.
       const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
@@ -193,7 +220,16 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
       things.add(thing, x - x0, low, z - z0, turn, width, height + high - low, depth, shade);
     },
   });
-  return { x: x0, z: z0, base: base.build(), mesh: mesh.build(), detail: detail.build(), things: things.build() };
+  return { x: x0, z: z0, base: base.build(), mesh: mesh.build(), detail: detail.build(), roads: streets.build(), lines: lines.build(), things: things.build() };
+}
+
+const boxOfPart = ({ x, z }: Strand, i: number): Box => [Math.min(x[i - 1]!, x[i]!), Math.min(z[i - 1]!, z[i]!), Math.max(x[i - 1]!, x[i]!), Math.max(z[i - 1]!, z[i]!)];
+
+/** The square of the metres from a place to a line between two points. */
+function away(ax: number, az: number, bx: number, bz: number, x: number, z: number): number {
+  const [dx, dz] = [bx - ax, bz - az];
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+  return (ax + dx * t - x) ** 2 + (az + dz * t - z) ** 2;
 }
 
 /** Cuts a line into parts that lie in a box and are not longer than told. */
