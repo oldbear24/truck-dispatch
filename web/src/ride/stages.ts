@@ -55,7 +55,7 @@ export function drivenAt(stages: readonly RideStage[], now: number): number {
 }
 
 export const kinds: Record<StageKind, Doing> = {
-  drive: 'driving', break: 'break', rest: 'rest', wait: 'trouble', repair: 'repair', check: 'check', unload_rest: 'check', load: 'loading', swap: 'swap', unload: 'unloading', refuel: 'refuel', service: 'service',
+  drive: 'driving', break: 'break', rest: 'rest', wait: 'trouble', repair: 'repair', check: 'check', unload_rest: 'check', load: 'loading', swap: 'swap', unload: 'unloading', refuel: 'refuel', service: 'service', park: 'rest',
 };
 
 /** Minutes in the game to repair something when the service truck is there, see trouble.go. */

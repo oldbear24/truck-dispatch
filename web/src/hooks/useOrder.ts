@@ -32,7 +32,7 @@ export function useOrder({ order, truck, isNext, isSending, onSending, onDone, o
   const [lostFuel, setLostFuel] = useState<string | null>(null);
   /** Whether the truck gets the service that is due. Null while the plan decides. */
   const [service, setService] = useState<boolean | null>(null);
-  const wish = JSON.stringify([fuel, service]);
+  const wish = JSON.stringify([fuel, service, order.fetch?.id]);
   const wishes: Wishes = { ...(fuel && { fuel }), ...(service !== null && { service }) };
   const wanted: Order = { ...order, ...wishes };
   const stations = useStations();
@@ -77,7 +77,7 @@ export function useOrder({ order, truck, isNext, isSending, onSending, onDone, o
     if (isSending || isChanging) return;
     onSending(true);
     setNotSent(null);
-    const key = keys.keyFor(wishes);
+    const key = keys.keyFor({ ...wishes, fetch: order.fetch?.id });
     try {
       if ('freight' in order && isNext) await bookNext(truck.id, order.freight.id, quote?.legs[0]?.fromPlace ?? null, key, quote?.trailer?.id, { ...wishes, fetch: order.fetch });
       else await sendTruck(truck.id, wanted, key, quote?.trailer?.id);

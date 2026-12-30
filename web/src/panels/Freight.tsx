@@ -11,11 +11,11 @@ import { Link } from '../Link';
 import { Icon } from '../Icon';
 import { type Look, byKeyboard, lights } from '../map/look';
 import { LoadsMap } from '../map/RoadMap';
-import { isLocal, loadEnds, standsAt } from '../names';
+import { isLocal, loadEnds } from '../names';
 import { go } from '../navigation';
 import { type Notes, shortNote } from '../notebook';
 import { shortPlaceName } from '../places';
-import { whereNext } from '../text';
+import { endsAt, whereNext } from '../text';
 import { LoadTags, OtherLoads } from '../trailers/Tags';
 import { isForOthers, isFree, useTrailers } from '../trailers/trailers';
 import { TruckSign, VehicleName } from '../TruckSign';
@@ -253,7 +253,7 @@ const nearest = 8;
 /** Beside the list, before the player has chosen a load: where the vehicles of one type are, and the trips without a load. */
 function Start({ fleet, vehicle, cities, notes, from, loads, pointed }: Pick<Props, 'fleet' | 'cities' | 'notes'> & { vehicle: VehicleType; from?: string; loads: Offer[]; pointed: Look | null }) {
   const names = useNames();
-  const parked = fleet.filter((t) => t.cityId);
+  const parked = fleet.filter((t) => t.cityId || (t.at && !t.at.load));
   const goals = emptyGoals(cities.filter((c) => !isNotOpen(c)), parked);
   const closed = cities.filter(isNotOpen).map((c) => c.name);
   const goal = ({ city: c, truck }: (typeof goals)[number]) => (
@@ -297,7 +297,7 @@ function Start({ fleet, vehicle, cities, notes, from, loads, pointed }: Pick<Pro
 /** The vehicles that could go to a city now, for a player who looks at one without freight in sight. */
 export function SendTruck({ city, fleet }: { city: string; fleet: Truck[] }) {
   const names = useNames();
-  const parked = fleet.filter((t) => t.cityId);
+  const parked = fleet.filter((t) => t.cityId || (t.at && !t.at.load));
   const coming = fleet.filter((t) => nextLoads(t).some((l) => l.to === city));
   const there = useContext(Cities).get(city);
   if (isNotOpen(there)) return <p>{notOpenText([there!.name])} You can send vehicles here when it is open.</p>;
@@ -308,7 +308,7 @@ export function SendTruck({ city, fleet }: { city: string; fleet: Truck[] }) {
       {parked.map((t) => (
         <div key={t.id} className="empty-trip">
           <TruckSign number={t.number} type={t.type} />
-          <p><VehicleName vehicle={t} /> waits {standsAt(names, t.cityId!, t.placeId).at}.</p>
+          <p><VehicleName vehicle={t} /> waits {endsAt(t, names)}.</p>
           <Link to={{ panel: 'freight', isEmpty: true, city, truck: t.id }} className="plain">Plan an empty trip here</Link>
         </div>
       ))}

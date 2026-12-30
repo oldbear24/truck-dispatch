@@ -19,12 +19,14 @@ interface Props {
   /** Null for an empty trip. */
   reward: number | null;
   penalty: number;
+  /** For a load that the player has given up. */
+  gaveUp?: number;
   costs: Costs;
   profit: number;
 }
 
 /** Everything a trip earns and costs. The lines add up to the last one. */
-export function Breakdown({ caption, reward, penalty, costs, profit }: Props) {
+export function Breakdown({ caption, reward, penalty, gaveUp, costs, profit }: Props) {
   return (
     <table className="breakdown">
       <caption>{caption}</caption>
@@ -33,6 +35,7 @@ export function Breakdown({ caption, reward, penalty, costs, profit }: Props) {
         {reward !== null && penalty > 0 && (
           <tr className="is-bad"><th scope="row">Late penalty, {Math.round((penalty / reward) * 100)} %</th><td>{exactMoney(-penalty)}</td></tr>
         )}
+        {!!gaveUp && <tr className="is-bad"><th scope="row">Penalty for the load</th><td>{exactMoney(-gaveUp)}</td></tr>}
         {costLines(costs).map((c) => <tr key={c.name}><th scope="row">{c.name}</th><td>{exactMoney(-c.cents)}</td></tr>)}
       </tbody>
       <tfoot>

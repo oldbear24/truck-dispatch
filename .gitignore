@@ -3,6 +3,7 @@
 /.tools/
 node_modules/
 dist/
+*.tsbuildinfo
 
 # downloaded and generated map data (rebuilt by scripts)
 /data/osm/

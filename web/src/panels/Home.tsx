@@ -51,6 +51,7 @@ import { VisitPanel } from '../yards/VisitPanel';
 import { growthOf, viewOf } from '../yards/words';
 import { CallCard } from '../service/CallCard';
 import { isAtHome, type Service } from '../service/service';
+import { BadgeCard, feastOf } from '../diary/BadgeCard';
 import { YardCard, YardNewsCard } from '../yards/YardCard';
 import { Progress } from './Trucks';
 import { TripLine } from './Trips';
@@ -125,11 +126,14 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
 
   const own = useTrailers();
   const shown = visit === undefined ? fleet : everybody;
+  // It is over after a day, also when no news comes.
+  const party = shown.filter((t) => feastOf(t, now)).map((t) => t.id).join();
+  const feasts = useMemo(() => new Set(party.split(',').filter(Boolean).map(Number)), [party]);
   const trucks = useMemo(() => shown.filter((t) => visit === undefined || (t.companyId === visit && t.cityId === city)).map((t) => {
     const vehicle = { ...vehicleOf(t), ...(t.shinesUntil && t.shinesUntil > Date.now() && { dirt: 0 }) };
     // A server from before trailers says nothing, and then the yard chooses one.
-    return { id: t.id, number: t.number, kind: t.type, name: t.name, isHome: t.cityId === city, vehicle, ...(t.trailer !== undefined && { trailer: t.trailer && { ...trailerLike(t.trailer, vehicle), ...(t.trailerPlate && { plate: t.trailerPlate }) } }) };
-  }), [shown, visit, city]);
+    return { id: t.id, number: t.number, kind: t.type, name: t.name, isHome: t.cityId === city, vehicle, ...(feasts.has(t.id) && { feast: t.badge!.km }), ...(t.trailer !== undefined && { trailer: t.trailer && { ...trailerLike(t.trailer, vehicle), ...(t.trailerPlate && { plate: t.trailerPlate }) } }) };
+  }), [shown, visit, city, feasts]);
   const trailers = useMemo(() => (visit === undefined ? own?.filter((t) => t.cityId === city).map((t) => ({ id: t.id, number: t.number, name: titleOf(t), vehicle: vehicleOfTrailer(t, fleet) })) : undefined), [own, fleet, city, visit]);
 
   const open = (visit === undefined && !isDecor && !isLand && yard?.plots.find((p) => p.plot === openPlot)) || null;
@@ -233,6 +237,7 @@ function Cards({ me, serverNews, unreadLetters, mail, absence, fleet, market, ba
       <MailCard list={mail} now={now} />
       {yards && <CallCard service={service} yards={yards} now={now} />}
       <YardNewsCard news={yardNews.filter((n) => n.yard === yard?.id)} onSeen={onSeen} />
+      <BadgeCard fleet={fleet} now={now} />
       {step && <FirstStepCard step={step} first={letters.find((l) => l.id === firstLetter)} onOpen={openLetter} />}
       <NewsCard news={serverNews} />
       {!hasCode && <CodeHint me={me} onNew={onNewCode} />}
@@ -244,7 +249,7 @@ function Cards({ me, serverNews, unreadLetters, mail, absence, fleet, market, ba
         <h2>Your vehicles</h2>
         <ul>
           {fleet.map((t) => {
-            const city = cityOf(t)!;
+            const city = cityOf(t) ?? '';
             const offers = market.usable.get(city)?.filter((f) => f.vehicle === t.type).length ?? 0;
             return (
               <li key={t.id}>

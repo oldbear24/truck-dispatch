@@ -1,4 +1,4 @@
-import type { Freight, NoTrailer, Quote, Trailer, TrailerKind, Truck, TripTrailer } from '../api';
+import type { Fetched, Freight, NoTrailer, Quote, Trailer, TrailerKind, Truck, TripTrailer } from '../api';
 import { useCityName } from '../cities';
 import { money } from '../format';
 import { Icon } from '../Icon';
@@ -47,9 +47,7 @@ export function NoTrailerPart({ lacks: { kind, city, message, id }, truck, onFet
   return (
     <div className="no-trailer">
       <p role="alert"><Icon name={kind} />{message}</p>
-      {city !== null && !isThere && (truck.trip
-        ? <p className="hint">{truck.name} is on the road. When it has nothing to do, it can fetch the {kindText(kind)} there.</p>
-        : onFetch && free && <><p>{truck.name} can fetch {calledIn(free)} in {cityName(city)} first, and then take this load.</p><button type="button" className="action" onClick={() => onFetch(free)}>Show me that plan</button></>)}
+      {city !== null && !isThere && (onFetch && free && <><p>{truck.name} can fetch {calledIn(free)} in {cityName(city)} first, and then take this load.</p><button type="button" className="action" onClick={() => onFetch(free)}>Show me that plan</button></>)}
       {city === null && <p className="hint">{hasAny ? `Your ${kindText(kind)} has other work now.` : `Nobody needs a ${kindText(kind)} to do well here. But if you like such loads, the dealer has one.`}</p>}
       <Link to={{ panel: 'trucks', isDealer: true, model: kind }} className="plain">Look at the {kindText(kind)} at the dealer</Link>
     </div>
@@ -95,8 +93,9 @@ export function TakeThere({ list, chosen, city, isBusy, onChoose }: { list: read
 }
 
 /** One line for the facts of a trip. A normal trailer is nothing special, so it is left out. */
-export function TrailerFact({ trailer }: { trailer: TripTrailer | null | undefined }) {
-  if (!trailer || trailer.kind === 'curtain') return null;
+export function TrailerFact({ trailer, fetches }: { trailer?: Pick<TripTrailer, 'kind' | 'number'> | null; fetches?: Fetched | null }) {
+  // What it fetches is told in the steps.
+  if (fetches || !trailer || trailer.kind === 'curtain') return null;
   return <><dt>Trailer</dt><dd>{titleOf(trailer)}</dd></>;
 }
 
