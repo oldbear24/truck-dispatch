@@ -393,8 +393,8 @@ export class YardScene {
   /** Vehicles in the museum come and go. Returns false when nothing is new. */
   private invite({ plan, plots }: Picture): boolean {
     const { museum } = this;
-    // While somebody works on the building, everybody is somewhere else.
-    const all = plots.flatMap(({ kind, level, site, guests = [] }, i) => (kind === 'museum' && level && !site ? [{ i, level, guests }] : []));
+    // The old hall stays open while a larger one grows around it. Only when that stands, everybody is somewhere else for a while.
+    const all = plots.flatMap(({ kind, level, site, guests = [] }, i) => (kind === 'museum' && level && site?.step !== 3 ? [{ i, level, guests }] : []));
     const key = JSON.stringify(all.length ? [plan.size, all] : []);
     if (key === museum.key) return false;
     museum.key = key;

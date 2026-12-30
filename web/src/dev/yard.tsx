@@ -23,7 +23,7 @@ let names: (string | null)[] = ['Helper', 'Wrench'].slice(0, number('helpers', 2
 /** With guests=murmel,,bozena, somebody stands in the museum. */
 const guests = (query.get('guests') ?? 'bozena,murmel,pelikan,flea,longhaul,heavy').split(',').map((model) => (model ? { model: model as VehicleId, plate: inventedPlate('CZ', 3) } : null));
 const built = (kind: BuildingKind, level: number): PlotView => ({ kind, level: level as BuildingLevel, site: null, ...(kind === 'workshop' && { helpers: names }), ...(kind === 'museum' && { guests }) });
-const site = (kind: BuildingKind, step: number, level = 1, old = 0): PlotView => ({ kind, level: old as BuildingLevel, site: { level: level as BuildingLevel, step: step as SiteStep } });
+const site = (kind: BuildingKind, step: number, level = 1, old = 0): PlotView => ({ ...(kind === 'museum' && { guests }), kind, level: old as BuildingLevel, site: { level: level as BuildingLevel, step: step as SiteStep } });
 
 /** `fill` is new, full, growing, or a list such as "workshop2,,office0-3-2": from level 0 to 3, step 2. */
 function plotsOf(fill: string): PlotView[] {

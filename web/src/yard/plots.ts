@@ -40,7 +40,7 @@ export function stepAt({ startedAt, endsAt }: { startedAt: number; endsAt: numbe
 
 /** Metres from the ground to the highest point of each level. */
 export const heights: Record<BuildingKind, readonly [number, number, number]> = {
-  workshop: [5.6, 7, 11.3], warehouse: [5.7, 7.6, 12.5], office: [6, 8.8, 17], fuel: [3.8, 5.7, 7.8], wash: [4.8, 6.4, 8.1], museum: [5.9, 7, 11.5],
+  workshop: [5.6, 7, 11.3], warehouse: [5.7, 7.6, 12.5], office: [6, 8.8, 17], fuel: [3.8, 5.7, 7.8], wash: [4.8, 6.4, 8.1], museum: [5.9, 7, 12.47],
 };
 export const heightOf = (kind: BuildingKind, level: BuildingLevel): number => heights[kind][level - 1]!;
 /** Over the plot, with room for its load above the new building. */

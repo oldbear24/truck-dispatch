@@ -21,7 +21,7 @@ interface Vault { x: Point; z: Point; foot: number; wall: number; rise: number; 
 const vaults: Record<BuildingLevel, Vault | null> = {
   1: { x: [-5.6, 2.9], z: [-4.9, 2.9], foot: 0, wall: 2.5, rise: 2.0, steps: 8, ribs: 4 },
   2: null,
-  3: { x: [-6.1, 6.1], z: [-4.9, 2.7], foot: 4.45, wall: 2.0, rise: 2.7, steps: 10, ribs: 6 },
+  3: { x: [-6.1, 6.1], z: [-4.9, 2.7], foot: 4.7, wall: 3.0, rise: 2.4, steps: 10, ribs: 6 },
 };
 /** The line of a rib, from the right foot over the top to the left one. */
 function line({ x: [from, to], foot, wall, rise, steps }: Vault): Point[] {
@@ -215,7 +215,7 @@ export interface Stand { x: number; y: number; z: number; turn: number }
 const standHigh = 0.2;
 /** The concrete under every building is this high. */
 const base = 0.1;
-const row = (y: number, z: number): Stand[] => [-4, 0, 4].map((x) => ({ x, y, z, turn: -90 }));
+const row = (y: number, z: number): Stand[] => [-3.85, 0, 3.85].map((x) => ({ x, y, z, turn: -90 }));
 export const standsOf = (level: BuildingLevel): readonly Stand[] => (level === 1 ? [{ x: -1.35, y: standHigh + 0.02, z: -1.0, turn: -58 }] : level === 2 ? row(standHigh + 0.05, -1.0) : [...row(standHigh + 0.29, -1.0), ...row(vaults[3]!.foot + standHigh, -1.1)]);
 /** The same with the concrete below. */
 export const placesIn = (level: BuildingLevel): readonly Stand[] => standsOf(level).map((s) => ({ ...s, y: s.y + base }));

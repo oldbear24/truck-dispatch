@@ -1,3 +1,4 @@
+import { modelOf } from '../garage/catalogue/vehicles';
 import type { Outline } from './framing';
 import type { Company } from './models/decor';
 import { baysOf, type BuildingKind, heightOf, type PlotView } from './plots';
@@ -30,7 +31,8 @@ export function StillPlots({ plots, marked, lit, open, lamp, colours }: { plots:
       {i === marked && <rect x={-wide / 2 - 0.4} y={-0.1} width={wide + 0.8} height={0.35} fill="#ffb81c" />}
       {!plot.kind ? <Sign lit={lit} open={open} /> : (
         <>
-          {plot.level > 0 && <Building kind={plot.kind} high={tall(heightOf(plot.kind, plot.level as 1 | 2 | 3))} level={plot.level} lit={lit} open={open} lamp={lamp} />}
+          {plot.level > 0 && plot.kind === 'museum' && <Museum level={plot.level as 1 | 2 | 3} guests={plot.site?.step === 3 ? [] : plot.guests ?? []} lit={lit} open={open} lamp={lamp} />}
+          {plot.level > 0 && plot.kind !== 'museum' && <Building kind={plot.kind} high={tall(heightOf(plot.kind, plot.level as 1 | 2 | 3))} level={plot.level} lit={lit} open={open} lamp={lamp} />}
           {plot.site && <Site plot={plot} lit={lit} lamp={lamp} />}
           {baysOf(plot).map(({ turn }) => <g key={turn} transform={turn === 180 ? 'translate(2.6 -0.05)' : 'translate(-2.5 0.12)'}><ServiceTruck lit={lit} colours={colours} /></g>)}
         </>
@@ -103,6 +105,49 @@ function Building({ kind, high, level, lit, open, lamp }: { kind: BuildingKind; 
         <rect key={i} x={-half + 0.7 + (i % 5) * ((half * 2 - 1) / 5)} y={-high + 0.95 + Math.floor(i / 5) * ((high - 0.9) / floors)} width={(half * 2) / 5 - 0.7} height={1.1} fill={(i * 7) % 5 < 3 ? glow('#2c4257') : lit('#2c4257')} />
       ))}
     </>
+  );
+}
+
+/** Halls of glass, through which one sees from the front who stands in them. */
+function Museum({ level, guests, lit, open, lamp }: { level: 1 | 2 | 3; guests: NonNullable<PlotView['guests']>; lit: Lit; open: Lit; lamp: number }) {
+  const { wall, band, roof } = paints.museum;
+  const glow = (colour: string) => `color-mix(in srgb, #ffcf8f ${Math.round(lamp * 55)}%, ${lit(colour)})`;
+  const [half, top] = [(level === 1 ? 7.4 : wide) / 2, tall(heightOf('museum', level))];
+  // The hall under the glass: its foot, and the line of its roof
+  const [foot, high] = level === 3 ? [3.7, top - 1.9] : [0, level === 2 ? 4.3 : 4.6];
+  // It is light around them, also at night.
+  const shine: Lit = (colour) => `color-mix(in srgb, ${colour} ${Math.round(lamp * 70)}%, ${lit(colour)})`;
+  const vault = level === 2 ? `M${-half} 0V${-high}H${half}V0Z` : `M${-half} ${-foot}V${-foot - (high - foot) * 0.45}Q${-half} ${-high} 0 ${-high}T${half} ${-foot - (high - foot) * 0.45}V${-foot}Z`;
+  const places = level === 1 ? [0] : [-1, 0, 1].map((k) => k * (half * 0.64));
+  return (
+    <>
+      {level === 3 && <rect x={-half} y={-foot} width={half * 2} height={foot} fill={glow(wall)} />}
+      <path d={vault} fill={glow(roof)} />
+      {guests.slice(0, [1, 3, 6][level - 1]).map((guest, i) => guest && <Guest key={i} at={[places[i % places.length]!, i > 2 ? -foot - 0.1 : -0.15]} vehicle={guest} lit={shine} />)}
+      <path d={vault} fill="#dff1f8" opacity={0.16} />
+      <path d={vault} stroke={open('#eef1f3')} strokeWidth={0.2} fill="none" />
+      {[-0.5, 0, 0.5].map((part) => <path key={part} d={`M${half * part} ${-foot}V${-high + (level === 2 ? 0 : 0.5 * Math.abs(part))}`} stroke={open('#eef1f3')} strokeWidth={0.08} />)}
+      {level === 2 && <rect x={-half - 0.15} y={-high - 0.3} width={half * 2 + 0.3} height={0.7} fill={lit(band)} />}
+      {level === 3 && <rect x={-half - 0.15} y={-foot - 0.1} width={half * 2 + 0.3} height={0.7} fill={lit(band)} />}
+      {level === 3 && [-half + 0.25, -half * 0.33, half * 0.33, half - 0.25].map((x) => <rect key={x} x={x - 0.16} y={-foot + 0.6} width={0.32} height={foot - 0.6} fill={lit('#d6a33c')} />)}
+      <rect x={-half} y={-0.16} width={half * 2} height={0.16} fill={lit('#c3bdb0')} />
+      <g transform={`translate(0 ${-high - 0.65})`} stroke={lit('#d6a33c')} strokeWidth={0.2} fill="none"><circle r={0.6} /><path d="M0 0V-0.6M0 0L0.52 0.3M0 0L-0.52 0.3" /></g>
+    </>
+  );
+}
+
+/** A truck or a van from the front, in its own colours. */
+function Guest({ at: [x, y], vehicle, lit }: { at: [number, number]; vehicle: NonNullable<NonNullable<PlotView['guests']>[number]>; lit: Lit }) {
+  const { main, second } = { ...modelOf(vehicle.model).paint, ...vehicle.paint };
+  const high = modelOf(vehicle.model).kind === 'van' ? 2.0 : 2.5;
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      {[-0.95, 0.62].map((left) => <rect key={left} x={left} y={-0.55} width={0.33} height={0.55} fill={lit('#1b1f23')} />)}
+      <rect x={-1.05} y={-high} width={2.1} height={high - 0.35} rx={0.35} fill={lit(main)} />
+      <rect x={-0.86} y={-high + 0.35} width={1.72} height={high * 0.3} rx={0.12} fill={lit('#223445')} />
+      <rect x={-1.05} y={-0.62} width={2.1} height={0.3} rx={0.1} fill={lit(second)} />
+      {[-0.7, 0.7].map((z) => <circle key={z} cx={z} cy={-0.92} r={0.17} fill={lit('#fff6df')} />)}
+    </g>
   );
 }
 
