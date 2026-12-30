@@ -1,5 +1,5 @@
 import type { Look } from './camera';
-import { type Helper, workAt } from './helper';
+import { type Ends, type Helper, workAt } from './helper';
 import { type Aside, asideAt } from './motion';
 import { chance } from './path';
 import type { RideStage } from './stages';
@@ -54,13 +54,16 @@ const plain = (): Layout => ({ isWide: true, aside: straight, pad: null, props: 
 
 export interface Road { /** Edge of the asphalt on the right. */ right: number; /** Whether there is a second lane on the left for the same direction. */ isWide: boolean }
 
-/** What belongs to a stage. `seed` makes two rest areas differ. On a long bridge there is no room beside the road. */
-export function layoutOf(stage: RideStage, road: Road, trailer: string | null, seed: number, hasRoom = true): Layout {
-  if (!hasRoom) return onTheRoad(stage, road, trailer !== null);
+/** A normal truck with its trailer. */
+const usual: Ends = [4.8, -7.5];
+
+/** What belongs to a stage. `seed` makes two rest areas differ. On a long bridge there is no room beside the road. `ends` are those of the vehicle that stops. */
+export function layoutOf(stage: RideStage, road: Road, trailer: string | null, seed: number, hasRoom = true, ends = usual): Layout {
+  if (!hasRoom) return onTheRoad(stage, road, ends);
   switch (stage.kind) {
     case 'break': case 'rest': return restArea(stage.kind, seed);
     case 'check': return weighStation(stage);
-    case 'repair': return breakdown(stage, road, trailer !== null);
+    case 'repair': return breakdown(stage, road, ends);
     case 'loading': case 'unloading': return atRamp(stage.kind, trailer);
     case 'swap': return changing(stage);
     case 'refuel': return fuelStation();
@@ -73,10 +76,10 @@ export function layoutOf(stage: RideStage, road: Road, trailer: string | null, s
 }
 
 /** Without room for a car park, the truck stands at the edge of the road. */
-function onTheRoad(stage: RideStage, { right, isWide }: Road, hasTrailer: boolean): Layout {
+function onTheRoad(stage: RideStage, { right, isWide }: Road, ends: Ends): Layout {
   if (stage.kind === 'driving') return plain();
   const side = isWide ? 3.1 : Math.max(0, right - 1.3);
-  if (stage.kind === 'repair') { const layout = breakdown(stage, { right, isWide }, hasTrailer); return { ...layout, pad: null }; }
+  if (stage.kind === 'repair') { const layout = breakdown(stage, { right, isWide }, ends); return { ...layout, pad: null }; }
   const layout: Layout = { ...plain(), aside: { side, enter: [-62, -14], leave: [22, 80] }, hasWarning: true, look: 'help' };
   if (stage.kind !== 'check') return layout;
   return { ...layout, props: [{ prop: 'police', ahead: 15, side: side + 0.2, turn: 0 }, { prop: 'officer', ahead: 7.4, side: side - 0.8, turn: 180 }], flashes: blueLights(15, side + 0.2, 1.62, 0) };
@@ -128,20 +131,20 @@ function blueLights(ahead: number, side: number, up: number, turn: number): Flas
   return [0.5, -0.5].map((across, i) => ({ ahead: ahead + across * sin - 0.2 * cos, side: side + across * cos, up, colour: 'blue', phase: i * 0.5 }));
 }
 
-/** The service truck stops this far behind the origin of the broken truck, so that its lights warn everybody who comes. */
-const behindTruck = { long: 22.5, short: 14.5 };
+/** From the end of the broken vehicle to the origin of the service truck. So its lights warn everybody who comes. */
+const behindIt = 15;
 
-function breakdown({ helpAt = null, isQuick = true, cause, help }: RideStage, { right, isWide }: Road, hasTrailer: boolean): Layout {
+function breakdown({ helpAt = null, isQuick = true, cause, help }: RideStage, { right, isWide }: Road, ends: Ends): Layout {
   // On a motorway there is room beside the lane. Elsewhere, two wheels stand in the grass.
   const side = isWide ? 3.1 : Math.max(2.4, right);
-  const ahead = -(hasTrailer ? behindTruck.long : behindTruck.short);
+  const ahead = ends[1] - behindIt;
   const look = help ?? { kind: isQuick ? 'quick' as const : 'cheap' as const };
-  const cones = [[ahead - 7, side - 1.5], [ahead - 11.5, side - 0.9], [ahead - 16, side - 0.3], [1.2, side - 3.1], [6.4, side - 2.9]] as const;
+  const cones = [[ahead - 7, side - 1.5], [ahead - 11.5, side - 0.9], [ahead - 16, side - 0.3], [ends[0] - 3.6, side - 3.1], [ends[0] + 1.6, side - 2.9]] as const;
   return {
     ...plain(), aside: { side, enter: [-62, -14], leave: [22, 80] }, pad: isWide ? null : { width: right + 4, from: ahead - 6, to: 14 }, driver: 'beside', hasWarning: true, look: 'help',
     props: [{ prop: 'triangle', ahead: ahead - 34, side: side + 0.4, turn: 0 }],
     movers: helpAt === null ? [] : cones.map(([ahead, side], order): Mover => ({ prop: 'cone', ahead, side, turn: 0, way: 'placed', order })),
-    helper: helpAt === null ? null : { look, ahead, side: side + 0.1, work: workAt(cause, side, [4.8, -7.5]) },
+    helper: helpAt === null ? null : { look, ahead, side: side + 0.1, work: workAt(cause, side, ends) },
   };
 }
 

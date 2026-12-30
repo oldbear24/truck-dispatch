@@ -148,7 +148,7 @@ export class RideScene {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFShadowMap;
     this.scenery = new Scenery(this.path, this.stages, landmarksOf(this.path, cities), map, heights, materials, outside?.season, reach, lampColours.head);
-    this.course = new Course(this.path, options.plan, (at) => this.scenery.groundAt(at), trailer?.model ?? null, options.speed / shorter);
+    this.course = new Course(this.path, options.plan, (at) => this.scenery.groundAt(at), trailer?.model ?? null, options.speed / shorter, this.truck.ends);
     this.walker = driver && new Walker(driver);
     this.cars = new Crowd(createShape('car', true, false), materials.things, coloursFor('car'));
     this.carLights = new Glow(materials.halo, 40);
@@ -193,6 +193,7 @@ export class RideScene {
     this.truck.group.removeFromParent();
     this.truck.dispose();
     this.truck = new Truck(this.options.vehicle, trailer, this.options.driver);
+    this.course.ends = this.truck.ends;
     this.scene.add(this.truck.group);
     this.version = -1; // what stands there has to know where the truck ends now
     if (this.options.isCalm && this.last) this.draw(performance.now());

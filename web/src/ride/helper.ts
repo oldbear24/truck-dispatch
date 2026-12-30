@@ -61,8 +61,11 @@ export function mechanicAt({ ahead, side, work }: Helper, { help, rest, left }: 
   return { ahead: x + (tx - x) * t, side: z + (tz - z) * t, turn, doing: 'walk', low: 0, walked: isBack ? 2 * long - walked : walked };
 }
 
-/** Where something is broken. `ends` are the front and the back end of the broken vehicle. Everything on the left side is where one can see it. */
-export function workAt(cause: string | null | undefined, side: number, [front]: readonly [front: number, back: number]): Helper['work'] {
+/** The front and the back end of a vehicle, in metres ahead of its origin. */
+export type Ends = readonly [front: number, back: number];
+
+/** Where something is broken. Everything on the left side is where one can see it. */
+export function workAt(cause: string | null | undefined, side: number, [front]: Ends): Helper['work'] {
   const isTruck = front > 3;
   const beside = side - 1.95;
   switch (cause) {

@@ -297,7 +297,19 @@ describe('what stands at the road', () => {
     expect(helper!.ahead + 3.3).toBeLessThan(-7.5 - 6);
     expect(movers.filter((m) => m.prop === 'cone' && m.ahead < helper!.ahead - 4)).toHaveLength(3);
     expect([layoutFor({ helpAt: 0 }).helper!.look.kind, layoutFor({ helpAt: 0, help: own }).helper!.look]).toEqual(['quick', own]);
-    expect(layoutFor({ helpAt: 0 }, null).helper!.ahead).toBeGreaterThan(helper!.ahead);
+  });
+
+  it('helps a van and a truck without a trailer as near as a long one', () => {
+    for (const [cause, ends] of ['flat_tyre', 'battery', 'belt'].flatMap((c) => [[c, [2.3, -2.9]], [c, [4.8, -1.9]], [c, [4.8, -7.5]]] as const)) {
+      const { helper, movers } = layoutOf({ ...stage('repair'), cause, helpAt: 0 }, open.road, null, 1, true, ends);
+      const [front, back] = ends;
+      const name = `${cause} ${ends.join()}`;
+      expect(helper!.ahead - back, name).toBeCloseTo(-15);
+      // He works beside the vehicle or right in front of it, and one cone stands beside its front end and one ahead of it.
+      expect(helper!.work.ahead - front, name).toBeLessThan(0.7);
+      expect(helper!.work.ahead, name).toBeGreaterThan(back);
+      expect(movers.filter((m) => m.prop === 'cone' && m.ahead > back).map((m) => m.ahead > front), name).toEqual([false, true]);
+    }
   });
 
   it('lets a queue drive off from the front', () => {
