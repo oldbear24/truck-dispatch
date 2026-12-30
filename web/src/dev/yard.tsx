@@ -16,7 +16,7 @@ const query = new URLSearchParams(location.search);
 const number = (name: string, otherwise = 0) => Number(query.get(name) ?? otherwise);
 const size = (query.get('size') ?? 'small') as YardSize;
 const free: PlotView = { kind: null, level: 0, site: null };
-const names = ['Helper', 'Wrench'].slice(0, number('helpers', 2));
+let names: (string | null)[] = ['Helper', 'Wrench'].slice(0, number('helpers', 2));
 const built = (kind: BuildingKind, level: number): PlotView => ({ kind, level: level as BuildingLevel, site: null, ...(kind === 'workshop' && { helpers: names }) });
 const site = (kind: BuildingKind, step: number, level = 1, old = 0): PlotView => ({ kind, level: old as BuildingLevel, site: { level: level as BuildingLevel, step: step as SiteStep } });
 
@@ -50,7 +50,7 @@ function Example() {
   const [look, setLook] = useState(() => lookFrom(query.get('look') ?? ''));
   const [slot, setSlot] = useState<DecorSlot | null>((query.get('slot') as DecorSlot | null) || null);
   const [party, setParty] = useState<number | null>(null);
-  Object.assign(window, { setLook: (text: string) => setLook(lookFrom(text)), setSlot, setParty, setNow, setPlot, setFill: (fill: string) => setPlots(plotsOf(fill)) });
+  Object.assign(window, { setLook: (text: string) => setLook(lookFrom(text)), setSlot, setParty, setNow, setPlot, setFill: (fill: string) => setPlots(plotsOf(fill)), setHelpers: (list: (string | null)[]) => { names = list; setPlots(plotsOf(query.get('fill') ?? 'new')); } });
   return (
     <div style={{ position: 'fixed', inset: 0 }}>
       <YardView gameTime={number('hour', 14) * 3_600_000 + now} trucks={trucks} trailers={trailers} yard={size} plots={plots} openPlot={plot} onSelectPlot={(i) => setPlot(i === plot ? null : i)}

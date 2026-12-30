@@ -1,3 +1,4 @@
+import type { Ends } from './helper';
 import { comfort, move, type Motion } from './motion';
 import { ease, type Path, placeAt, sampleAt, shorter, speedAt, step } from './path';
 import { type Clock, type Layout, layoutOf, type Road, sideAt } from './stand';
@@ -42,7 +43,7 @@ export class Course {
   private isFar = false;
 
   /** `groundAt` tells about a sample, and `trailer` is the model behind the truck. */
-  constructor(private path: Path, private plan: Plan, private groundAt: (at: number) => Ground | null, /** The model behind the truck. It decides how the truck is loaded. */ public trailer: string | null, private pace = 1) {
+  constructor(private path: Path, private plan: Plan, private groundAt: (at: number) => Ground | null, /** The model behind the truck. It decides how the truck is loaded. */ public trailer: string | null, private pace = 1, /** Where the vehicle ends, for those who come to help it. */ public ends?: Ends) {
     this.stages = plan.stages ?? (() => []);
   }
 
@@ -116,7 +117,7 @@ export class Course {
       if (fresher && looksOf(fresher) !== looksOf(this.stop.stage)) {
         const ground = this.groundAt(this.stop.at);
         // The truck is already on its way to the side, so this stays.
-        if (ground) this.set({ ...this.stop, stage: fresher, layout: { ...layoutOf(fresher, ground.road, this.trailer, Math.round(this.stop.at), ground.isFree), aside: this.stop.layout.aside } });
+        if (ground) this.set({ ...this.stop, stage: fresher, layout: { ...layoutOf(fresher, ground.road, this.trailer, Math.round(this.stop.at), ground.isFree, this.ends), aside: this.stop.layout.aside } });
       } else if (fresher) this.stop.stage = fresher;
       // A stop that is gone from the plan is over.
       else if (this.stop.stage.endsAt > now) this.stop.stage = { ...this.stop.stage, endsAt: now };
@@ -125,7 +126,7 @@ export class Course {
       const after = now >= ending.endsAt && this.isStanding ? stages.find((s) => stands(s) && s.from === ending.from && s.startsAt >= ending.endsAt && s.startsAt < ending.endsAt + atOnce && s.endsAt > now) : undefined;
       const ground = after && this.groundAt(here);
       if (after && ground) {
-        const layout = layoutOf(after, ground.road, this.trailer, Math.round(here), ground.isFree || after.kind === 'trouble');
+        const layout = layoutOf(after, ground.road, this.trailer, Math.round(here), ground.isFree || after.kind === 'trouble', this.ends);
         if (layout.aside.side === old.aside.side) {
           this.set({ ...this.stop, key: keyOf(after), stage: after, layout });
           this.arrived = after.startsAt;
@@ -154,7 +155,7 @@ export class Course {
     const spot = this.find(Math.max(wish, least), least, next, at);
     if (spot === undefined) return;
     const place = spot ?? { at: Math.max(least, Math.min(wish, this.path.last)), ground: { ...ground, isFree: false } };
-    const layout = layoutOf(next, place.ground.road, this.trailer, Math.round(place.at), place.ground.isFree || next.kind === 'trouble');
+    const layout = layoutOf(next, place.ground.road, this.trailer, Math.round(place.at), place.ground.isFree || next.kind === 'trouble', this.ends);
     const metres = (place.at - at) * step;
     const { aside } = layout;
     const isThere = isFirst && isNow;

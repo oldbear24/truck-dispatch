@@ -49,6 +49,8 @@ export function poseFor(view: View, aspect: number): Pose {
 
 /** In a tunnel, the camera has to stay under its roof. */
 export const poseInTunnel = (aspect: number): Pose => ({ from: { ahead: -24, side: -3.6, up: 4.3 }, to: { ahead: 18, side: -0.4, up: 1.4 }, lens: aspect < 1 ? 54 : 46 });
+/** The same behind a service truck, past which one sees the broken one. */
+export const poseBehindHelpInTunnel = (aspect: number): Pose => ({ from: { ahead: -44, side: -3.6, up: 4.9 }, to: { ahead: -4, side: 0.6, up: 1.2 }, lens: aspect < 1 ? 46 : 37 });
 
 /** Between two views. `t` goes from 0 to 1. */
 export function between(a: Pose, b: Pose, t: number): Pose {

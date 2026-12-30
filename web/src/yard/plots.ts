@@ -12,16 +12,17 @@ export interface PlotView {
   /** 0 when nothing is finished yet. */
   level: 0 | BuildingLevel;
   site: { level: BuildingLevel; step: SiteStep } | null;
-  /** The names of the service trucks that are at home in this workshop now. */
-  helpers?: readonly string[];
+  /** The names of the service trucks of this workshop. Null for one that is on its way, because its bay stays free. */
+  helpers?: readonly (string | null)[];
 }
 
 /** Where they stand on the plot, by the level of the workshop: along the front, and with the front out of a bay. During work on the building, they are inside. */
 const bays: Record<BuildingLevel, readonly { x: number; z: number; turn: number }[]> = {
   1: [{ x: -0.4, z: 3.5, turn: 180 }], 2: [{ x: -0.6, z: 4.4, turn: 180 }], 3: [{ x: -1.4, z: 4.45, turn: 180 }, { x: 4, z: 1.1, turn: -90 }],
 };
-export const baysOf = ({ kind, level, site, helpers = [] }: PlotView): readonly { x: number; z: number; turn: number }[] =>
-  (kind === 'workshop' && level && !site ? bays[level].slice(0, helpers.length) : []);
+/** Those who are at home, each in the own bay. */
+export const baysOf = ({ kind, level, site, helpers = [] }: PlotView): readonly { x: number; z: number; turn: number; name: string }[] =>
+  (kind === 'workshop' && level && !site ? bays[level].flatMap((bay, i) => (helpers[i] ? [{ ...bay, name: helpers[i] }] : [])) : []);
 
 /** The step of a building site at some moment. All three take the same time. */
 export function stepAt({ startedAt, endsAt }: { startedAt: number; endsAt: number }, now: number): SiteStep {
@@ -59,8 +60,8 @@ export const buildingNames: Record<BuildingKind, string> = { workshop: 'Workshop
 
 /** Such as "Plot 2, free" or "Plot 1, Workshop, level 2, building level 3". */
 export function plotText(index: number, plot: PlotView): string {
-  const { kind, level, site, helpers } = plot;
-  const names = baysOf(plot).map((_, i) => helpers![i]!);
+  const { kind, level, site } = plot;
+  const names = baysOf(plot).map(({ name }) => name);
   const parts = [`Plot ${index + 1}`, kind ? buildingNames[kind] : 'free', kind && level > 0 && `level ${level}`, site && (level ? `building level ${site.level}` : 'building site'), names.length > 0 && `${names.join(' and ')} ${names.length > 1 ? 'are' : 'is'} at home`];
   return parts.filter(Boolean).join(', ');
 }

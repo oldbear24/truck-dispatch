@@ -443,6 +443,11 @@ export class Road implements OwnRoad {
     return side < right + 13 && side > far - 13 && this.behindMouth(i) < mouth;
   }
 
+  /** Behind the mouth the land is below the road, up to where the hole in it begins. It is cut out in squares of up to 9 metres. */
+  lidAt(i: number): number | null {
+    return this.behindMouth(i) > 3 ? null : this.heightAt(i) - 0.35;
+  }
+
   /** The edges at a sample. Where the kind changes, one profile turns into the other. */
   private profileAt(i: number): Profile {
     const old = this.profiles.get(i);

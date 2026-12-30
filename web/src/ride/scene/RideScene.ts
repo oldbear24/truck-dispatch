@@ -6,7 +6,7 @@ import { sharpness } from '../../yard/device';
 import { hourOf } from '../../yard/light';
 import { lightFor, type Outside, weatherOf } from '../../yard/outside';
 import { createSky } from '../../yard/scene/sky';
-import { between, type Eye, type Look, moved, placeOf, type Pose, poseAt, poseFor, poseInTunnel, poseOverHelp, type View } from '../camera';
+import { between, type Eye, type Look, moved, placeOf, type Pose, poseAt, poseBehindHelpInTunnel, poseFor, poseInTunnel, poseOverHelp, type View } from '../camera';
 import { Course, type Plan } from '../course';
 import { coloursFor } from '../looks';
 import { createPath, type Path, realAt, seenMore, shorter, type Spot, spotAt, step } from '../path';
@@ -148,7 +148,7 @@ export class RideScene {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFShadowMap;
     this.scenery = new Scenery(this.path, this.stages, landmarksOf(this.path, cities), map, heights, materials, outside?.season, reach, lampColours.head);
-    this.course = new Course(this.path, options.plan, (at) => this.scenery.groundAt(at), trailer?.model ?? null, options.speed / shorter);
+    this.course = new Course(this.path, options.plan, (at) => this.scenery.groundAt(at), trailer?.model ?? null, options.speed / shorter, this.truck.ends);
     this.walker = driver && new Walker(driver);
     this.cars = new Crowd(createShape('car', true, false), materials.things, coloursFor('car'));
     this.carLights = new Glow(materials.halo, 40);
@@ -193,6 +193,7 @@ export class RideScene {
     this.truck.group.removeFromParent();
     this.truck.dispose();
     this.truck = new Truck(this.options.vehicle, trailer, this.options.driver);
+    this.course.ends = this.truck.ends;
     this.scene.add(this.truck.group);
     this.version = -1; // what stands there has to know where the truck ends now
     if (this.options.isCalm && this.last) this.draw(performance.now());
@@ -286,9 +287,11 @@ export class RideScene {
     const t = this.old ? (now - this.old.since) / swing : 1;
     if (t >= 1) this.old = null;
     // Before a tunnel, the camera goes behind the truck in time.
-    const inside = scenery.tunnelAt(at + 10, 10);
     const free = this.old ? between(poseOf(this.old.view), pose, t) : pose;
-    const shown = inside ? between(free, poseInTunnel(aspect), inside) : free;
+    // Behind a service truck, it can still be in the tunnel that the truck has left.
+    const helped = this.look === 'help' ? this.focus : 0;
+    const inside = Math.max(scenery.tunnelAt(at + 10, 10), helped * scenery.tunnelAt(at + free.from.ahead / step, 4));
+    const shown = inside ? between(free, helped ? between(poseInTunnel(aspect), poseBehindHelpInTunnel(aspect), helped) : poseInTunnel(aspect), inside) : free;
     const [from, to] = [placeOf(path, at, shown.from, scenery.heightAt), placeOf(path, at, shown.to, scenery.heightAt)];
     camera.position.set(from[0] - origin.x, from[1] - origin.y, from[2] - origin.z);
     camera.lookAt(to[0] - origin.x, to[1] - origin.y, to[2] - origin.z);
@@ -305,7 +308,7 @@ export class RideScene {
       return { x, z, dx: (tx - x) / long, dz: (tz - z) / long, half: Math.atan(Math.tan((pose.lens * Math.PI) / 360) * aspect) };
     };
     const isSoonInside = scenery.tunnelAt(at + 25, 20) > 0;
-    scenery.refresh(origin, [eyeOf(pose), ...(this.old ? [eyeOf(shown)] : []), ...(isSoonInside ? [{ ...eyeOf(poseInTunnel(aspect)), far: 210 }] : [])], isAll);
+    scenery.refresh(origin, [eyeOf(pose), ...(this.old ? [eyeOf(shown)] : []), ...(isSoonInside ? [{ ...eyeOf(poseInTunnel(aspect)), far: 210 }] : []), ...(helped && inside ? [eyeOf(poseBehindHelpInTunnel(aspect))] : [])], isAll);
     scenery.place(origin, (i) => spotAt(path, i));
     const beside = (view: View) => (view === 'beside' ? 1 : 0);
     this.drive(at, origin, now / 1000, this.old ? beside(this.old.view) + (beside(this.view) - beside(this.old.view)) * Math.min(1, t) : beside(this.view));

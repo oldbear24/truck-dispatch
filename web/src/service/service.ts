@@ -15,6 +15,9 @@ export const stageOf = ({ startsAt, thereAt, readyAt, backAt }: Times, now: numb
 /** The job that is not over yet. The server tells of its end a moment later. */
 export const jobOf = ({ job }: Pick<ServiceTruck, 'job'>, now: number): ServiceJob | null => (job && now < job.backAt ? job : null);
 
+/** Whether it stands in its yard. It waits there until it sets off, and it is back before the server tells of it. */
+export const isAtHome = (truck: Pick<ServiceTruck, 'job'>, now: number): boolean => { const job = jobOf(truck, now); return !job || now < job.startsAt; };
+
 /** Where a service truck is on its road, which it drives there and back. */
 export function positionOf(job: Times, road: RoutePoint[], now: number): [number, number] {
   const { startsAt, thereAt, readyAt, backAt } = job;

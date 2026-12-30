@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { between, placeOf, poseFor } from './camera';
+import { between, placeOf, poseBehindHelpInTunnel, poseFor } from './camera';
 import { free } from './land';
 import { createPath } from './path';
 
@@ -25,4 +25,14 @@ it('stays under the bridges, and swings from one view to the other', () => {
   expect(between(a, b, 0)).toEqual(a);
   expect(between(a, b, 1)).toEqual(b);
   expect(between(a, b, 0.5).from.ahead).toBeCloseTo((a.from.ahead + b.from.ahead) / 2);
+});
+
+it.each([1.6, 0.5])('stays below the roof of a tunnel and behind the service truck that stands in it, at a width of %f times the height', (aspect) => {
+  const { from, to } = poseBehindHelpInTunnel(aspect);
+  // The hall is 6.6 metres high, and the service truck ends about 27 metres behind the origin of a truck with a trailer.
+  expect(from.up).toBeLessThan(6);
+  expect(from.ahead).toBeLessThan(-35);
+  // It stands on the right side of the road, and the line to the broken one goes past it.
+  const sideAt = (ahead: number) => from.side + ((to.side - from.side) * (ahead - from.ahead)) / (to.ahead - from.ahead);
+  expect(sideAt(-20)).toBeLessThan(1.5);
 });

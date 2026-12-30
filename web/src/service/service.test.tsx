@@ -5,7 +5,7 @@ import { lineName } from '../panels/Bank';
 import { NextTruck } from '../yards/PlotPanel';
 import { CallCard } from './CallCard';
 import { CallOffer } from './CallOffer';
-import { callsToAnswer, callTitle, doesText, freeFor, helpedText, keepsOf, openCalls, positionOf, stageOf, whyNobody } from './service';
+import { callsToAnswer, callTitle, doesText, freeFor, helpedText, isAtHome, keepsOf, openCalls, positionOf, stageOf, whyNobody } from './service';
 import { ServiceStation } from './ServiceStation';
 
 const minute = 60_000;
@@ -20,6 +20,11 @@ describe('a service truck', () => {
     const road: RoutePoint[] = [[10, 50, 0], [11, 50, 100]];
     expect([-1, 5, 15, 25, 31].map((m) => stageOf(job, now + m * minute))).toEqual(['ready', 'goes', 'works', 'returns', 'home']);
     expect([-1, 5, 15, 25, 31].map((m) => positionOf(job, road, now + m * minute)[0])).toEqual([10, 10.5, 11, 10.5, 10]);
+  });
+
+  it('stands in the yard until it sets off, and from the moment when it is back', () => {
+    expect([-1, 0, 5, 15, 25, 29.9, 30, 40].map((m) => isAtHome(truck({ job }), now + m * minute))).toEqual([true, false, false, false, false, false, true, true]);
+    expect(isAtHome(truck(), now)).toBe(true);
   });
 
   it('says what it does and whom it helps', () => {
