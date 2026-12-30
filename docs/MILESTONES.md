@@ -14,7 +14,7 @@ this file says **when** they come and what belongs to them.
 |---|---|---|
 | 1 | Fuel and radio | Released on 29 December 2026, v0.13.0 |
 | 2 | Your own yard, with Bavaria and Austria | Released on 30 December 2026, v0.14.0 |
-| 3 | "A truck with a life": wear, repair, number plates, old trucks and a museum | First half approved on 30 December 2026, in work |
+| 3 | "A truck with a life": wear, repair, number plates, old trucks and a museum | First half released on 30 December 2026, v0.15.0. The second half is proposed |
 | 4 | Drivers with a life, with your own talents and your own house | Proposed |
 | 5 | Weather and roads, with a better "Ride along" | Proposed |
 | 6 | Customers and contracts, with own lines | Proposed |
@@ -106,7 +106,7 @@ sometimes overlap the road
 **Goal:** a truck is something that one cares for, and the workshop gets a real job. **Done when:** looking after trucks earns clearly more than
 driving them until they break, and twenty trucks can be cared for by rules.
 
-**The owner said yes on 30 December 2026 to the first half,** "A truck with a life": 3.1, 3.2, 3.3, number plates, pennants, big numbers, dirt and rust from 3.4, and the
+**The first half, "A truck with a life", is released** with v0.15.0, the owner said yes to it on 30 December 2026: 3.1, 3.2, 3.3, number plates, pennants, big numbers, dirt and rust from 3.4, and the
 museum from 3.5. The second half is an update of its own: 12-tonne trucks, upgrades with effects, delivery times and renting, accidents, the open day, the towing truck, the
 yearly inspection and the police that looks at tyres. The exact rules are in the contract of the lead (`truck-life-contract.md`, outside of this repository).
 
