@@ -107,6 +107,7 @@ sometimes overlap the road
 driving them until they break, and twenty trucks can be cared for by rules.
 
 **3.1 Wear (M3)**
+- [ ] The letter "Two trucks" of the grandfather leads to the yard. It comes with the second truck, and with the update for whoever has two already (approved by the owner on 30 December 2026, built)
 - [ ] Each part has its own condition: engine, oil and filters, cooling, gearbox and clutch, brakes, tyres of each axle, battery, suspension, body, lights. Trailers have tyres, brakes and body
 - [ ] It depends on distance, load, hills and the habits of the driver (weather comes in step 5)
 - [ ] Effects come before a breakdown: more fuel, slower on hills. The player sees the risk

@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 	"github.com/oldbear24/truck-dispatch/server/internal/story"
 )
 
@@ -21,9 +22,13 @@ type Letter struct {
 }
 
 // sendFirstLetters gives the first letter to companies from before there were
-// letters.
+// letters, and the one about the second truck to those that had two before it was written.
 func (g *Game) sendFirstLetters(ctx context.Context) error {
-	_, err := g.db.Exec(ctx, `INSERT INTO letter (company_id, id, at) SELECT id, $1, $2 FROM company ON CONFLICT DO NOTHING`, story.Start, g.now())
+	if _, err := g.db.Exec(ctx, `INSERT INTO letter (company_id, id, at) SELECT id, $1, $2 FROM company ON CONFLICT DO NOTHING`, story.Start, g.now()); err != nil {
+		return err
+	}
+	_, err := g.db.Exec(ctx, `INSERT INTO letter (company_id, id, at) SELECT company_id, $1, $2 FROM truck WHERE type = $3 AND gone_at IS NULL GROUP BY company_id HAVING count(*) > 1 ON CONFLICT DO NOTHING`,
+		story.SecondTruck, g.now(), sim.Truck.ID)
 	return err
 }
 

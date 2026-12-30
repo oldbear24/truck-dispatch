@@ -229,6 +229,8 @@ func TestOrderFuelForTheYard(t *testing.T) {
 // costs of a trip.
 func TestFillUpAtHome(t *testing.T) {
 	w, _ := newPumps(t, 25*time.Minute)
+	w.exec(`UPDATE world SET fuel_secret = '00000000-0000-4000-8000-000000000001'`) // or a station at the road could be the better one
+	w.start(w.db)
 	w.stands(1, sim.FuelStation, 1)
 	w.exec(`UPDATE yard SET tank_ml = 1000000, tank_value = 130033 WHERE id = 1`) // 1.30033 EUR for a litre
 	w.tank(100)
@@ -754,6 +756,8 @@ func TestOrderAFullTank(t *testing.T) {
 func TestNewPriceOfTheStation(t *testing.T) {
 	w := newWorld(t)
 	w.quiet()
+	w.exec(`UPDATE world SET fuel_secret = '00000000-0000-4000-8000-000000000001'`) // or it could cost the same on two days
+	w.start(w.db)
 	w.stands(1, sim.FuelStation, 1)
 	told := map[int64]int{}
 	w.OnNextChange = func(company, _ int64) { told[company]++ }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/oldbear24/truck-dispatch/server/internal/catalogue"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+	"github.com/oldbear24/truck-dispatch/server/internal/story"
 )
 
 var (
@@ -178,6 +179,15 @@ func (g *Game) Acquire(ctx context.Context, companyID int64, in Purchase, key st
 		if model.Type.ID == sim.Truck.ID {
 			if err := giveTrailer(ctx, tx, companyID, id, false, now); err != nil {
 				return 0, err
+			}
+			var trucks int
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM truck WHERE company_id = $1 AND type = $2 AND gone_at IS NULL`, companyID, sim.Truck.ID).Scan(&trucks); err != nil {
+				return 0, err
+			}
+			if trucks > 1 {
+				if err := send(ctx, tx, companyID, story.SecondTruck, now); err != nil {
+					return 0, err
+				}
 			}
 		}
 		if isLease {

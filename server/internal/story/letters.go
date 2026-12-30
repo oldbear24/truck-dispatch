@@ -18,6 +18,7 @@ const (
 	FirstLoss = "first_loss" // after the first trip that lost money, also an empty one
 
 	FirstBreakdown = "first_breakdown" // when a vehicle breaks down for the first time
+	SecondTruck    = "second_truck"    // when a company has two trucks, vans do not count
 )
 
 // Letters are all of them, in the order of the story.
@@ -85,4 +86,16 @@ I bought her ten pairs. She never let me forget the eleventh.
 Call somebody who can do it. And while you wait, share your bread with the driver.
 
 Your grandfather`},
+
+	{SecondTruck, "Two trucks", `My dear,
+
+so you have a second truck now. Jana said two trucks are two worries. She was right, but she smiled when she said it.
+
+Look at the yard behind the house. There is more room than you think. I always wanted to build a workshop there. I only built a kennel, because the dog asked more often.
+
+Start small. A roof, a light, a place for the tools. The rest comes by itself, and most of it on a Monday.
+
+Your grandfather
+
+P.S. The small key does not open anything in the yard. I know that you tried.`},
 }

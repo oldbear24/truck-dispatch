@@ -43,7 +43,7 @@ At good moments, not by the calendar. Every letter teaches or shows one thing:
 | First trip to another city | How Uwe and he raced to Hamburg | Every city is different |
 | First loss | 600 km with an empty truck, and Jana did not speak to him for a week | Look at the way back before leaving |
 | First breakdown | How he repaired Božena with a stocking | Service trucks and repairs |
-| Second truck | Now you have to trust somebody | Hiring drivers |
+| Second truck | He always wanted to build a workshop, and only built a kennel | The yard, after the second truck |
 | First winter | The night when the motorway stood still and everybody shared soup | Snow, and helping others |
 | After the ghost truck was seen | He saw a white truck once, too, and never told Jana | The secret comes closer |
 | Much later | What the key opens | The secret |
@@ -136,6 +136,23 @@ It leads to the training trip, and the key begins the secret.
 > Call somebody who can do it. And while you wait, share your bread with the driver.
 >
 > Your grandfather
+
+## The second truck
+
+The owner approved it on 30 December 2026. It leads to the yard, but only when a second truck earns the money for it.
+
+> My dear,
+>
+> so you have a second truck now. Jana said two trucks are two worries. She was right, but she smiled when she said it.
+>
+> Look at the yard behind the house. There is more room than you think. I always wanted to build a workshop there. I
+> only built a kennel, because the dog asked more often.
+>
+> Start small. A roof, a light, a place for the tools. The rest comes by itself, and most of it on a Monday.
+>
+> Your grandfather
+>
+> P.S. The small key does not open anything in the yard. I know that you tried.
 
 # News when the map grows
 
