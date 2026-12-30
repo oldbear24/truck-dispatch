@@ -75,7 +75,7 @@ export function StopDialog({ truck, balance, now, onClose }: Props & { onClose: 
             <span><b>{goal.name}</b>{goal.detail && <small>{goal.detail}</small>}</span>
             <span>{goal.at > now ? <><b>{clock(goal.at)}</b><small>in {duration(goal.at - now)}</small></> : <b>Now</b>}</span>
           </p>
-          {choices.length > 1 ? (
+          {choices.some((c) => c.id !== 'stop') ? (
             <fieldset className="stop-choices">
               <legend>What happens to the load</legend>
               {choices.map((c) => <Choice key={c.id} choice={c} truck={truck} isChecked={c === chosen} onChoose={() => setId(c.id)} />)}

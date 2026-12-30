@@ -29,7 +29,7 @@ export function Book({ truck }: { truck: Truck }) {
             <div><dt>All repairs</dt><dd>{amount(data.total)}</dd></div>
             {data.per100Km !== null && <div><dt>Each 100 km</dt><dd>{exactMoney(data.per100Km)}</dd></div>}
           </dl>}
-          {truck.own?.care?.way !== 'all' && !truck.own?.isInherited && <p className="hint">{data.isComplete ? 'The book is complete. That is worth a little more at a sale.' : 'Some parts were driven for too long, and a buyer sees that.'}</p>}
+          {truck.own?.care?.way !== 'all' && !truck.own?.isInherited && <p className="hint">{data.isComplete ? data.kmToBonus ? `The book is complete so far. After ${kmText(data.kmToBonus)} more, that is worth a little more at a sale.` : 'The book is complete. That is worth a little more at a sale.' : 'Some parts were driven for too long, and a buyer sees that.'}</p>}
           {data.isOld && <p className="hint">{truck.name} had another life before you. Nobody has written down what was done then.</p>}
           <ol>
             {data.entries.map((e) => (

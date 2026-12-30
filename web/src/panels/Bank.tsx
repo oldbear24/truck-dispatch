@@ -25,6 +25,7 @@ export function lineName({ kind, amount, trailer, yard }: Pick<Transaction, 'kin
   if (kind === 'deposit' && amount > 0) return 'Lease deposit back';
   if (amount > 0 && kind === 'land') return 'Money back for a yard';
   if (amount > 0 && kind === 'building') return 'Money back for a building';
+  if (amount > 0 && kind === 'repair') return 'Money back for new parts';
   if (kind === 'decoration' && yard) return 'Decoration of the yard';
   return (trailer && aboutTrailer[kind]) || (kindName[kind] ?? 'Something new');
 }
