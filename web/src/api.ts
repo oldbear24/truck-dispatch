@@ -48,7 +48,7 @@ export interface World {
  * A vehicle waits for trouble on the road, and stands for a repair after it has broken down. A truck can also change its trailer
  * at the start, stand at a weight check, and wait until another truck has taken what was too much. Every vehicle can fill up.
  */
-export type StageKind = 'load' | 'drive' | 'break' | 'rest' | 'unload' | 'wait' | 'repair' | 'swap' | 'check' | 'unload_rest' | 'refuel' | 'service' | 'park';
+export type StageKind = 'load' | 'drive' | 'break' | 'rest' | 'unload' | 'wait' | 'repair' | 'swap' | 'check' | 'unload_rest' | 'refuel' | 'service' | 'park' | 'workshop';
 
 /** What a trailer is good for. Every truck load needs one of them, and curtain is the normal one. */
 export type TrailerKind = TrailerType;
@@ -311,8 +311,8 @@ export interface Owned {
   /** Small flags for all countries where it has been. */
   showsFlags?: boolean;
   /** How its parts are looked after. Missing on an older server. */
-  care?: { way: CareWay; /** The parts that wait for a decision of the player, the worst first. Those on the list are not among them. */ needs: CarePart[]; /** So many parts are on the list for the next departure. */ planned: number } | null;
-  busy?: { with: 'trailer' | (string & {}); until: number } | null;
+  care?: { way: CareWay; /** The parts that wait for a decision of the player, the worst first. Those on the list are not among them. */ due: CarePart[]; /** So many parts are on the list for the next departure. */ planned: number } | null;
+  busy?: { with: 'trailer' | 'workshop' | (string & {}); until: number } | null;
 }
 
 /** A vehicle of any type. */
@@ -347,6 +347,8 @@ export interface Truck {
   /** It was washed in the own yard, and shines until then. */
   shinesUntil?: number | null;
   plate?: Plate | null;
+  /** How it looks from outside, in steps of 10 percent, also for others. */
+  shape?: { body: number; tyres: number };
   /** Of the trailer behind it. Null without one. */
   trailerPlate?: Plate | null;
   /** It stands at the road. Then it is in no city and on no trip. */
@@ -384,6 +386,7 @@ export interface NextLoad extends Pulling {
   byDispatcher?: boolean;
   /** What it costs to cancel this load together with those after it. */
   cancelFee?: number;
+  wear?: Wear | null;
 }
 
 export interface Quote extends Pulling {
@@ -410,7 +413,20 @@ export interface Quote extends Pulling {
   /** Only for giving a load up. */
   price?: number;
   /** Worn parts that count on this trip, and repairs that come first. Null if there is nothing to say. */
-  wear?: { moreFuel: number; risk: 'usual' | 'higher' | 'high'; because: CarePart[]; repairs: { parts: CarePart[]; price: number; minutes: number } | null } | null;
+  wear?: Wear | null;
+}
+
+export interface Wear {
+  /** Percent. */
+  moreFuel: number;
+  risk: 'usual' | 'higher' | 'high';
+  because: CarePart[];
+  /** Before it leaves. The price is in the maintenance of the trip. The minutes are only what is left of the work, because it begins at the arrival. */
+  repairs: Work | null;
+  /** Only the work would make the load late, so it waits for another trip. */
+  isLeftOut?: boolean;
+  /** So many percent of the usual breakdowns do not happen, because the parts are good. */
+  breaksLess?: number;
 }
 
 /** The dispatcher only costs something for the loads that they have booked, and a service truck only after a breakdown. Fines come from weight checks. */
@@ -595,7 +611,7 @@ export interface Wishes { fuel?: FuelChoice; service?: boolean }
 export interface Transaction {
   id: number;
   at: number;
-  kind: 'capital' | 'freight' | 'trip_costs' | 'correction' | 'vehicle' | 'sale' | 'lease' | 'deposit' | 'decoration' | 'advert' | 'dispatcher' | 'cancel_fee' | 'land' | 'building' | 'yard' | 'service_job' | 'plate' | 'penalty';
+  kind: 'capital' | 'freight' | 'trip_costs' | 'correction' | 'vehicle' | 'sale' | 'lease' | 'deposit' | 'decoration' | 'advert' | 'dispatcher' | 'cancel_fee' | 'land' | 'building' | 'yard' | 'service_job' | 'plate' | 'penalty' | 'repair' | 'inspection';
   /** Cities of the trip, if there was one. */
   from: string | null;
   to: string | null;
@@ -992,40 +1008,50 @@ export type CareWay = 'all' | 'rules' | 'self';
 export type Quality = 'original' | 'cheap';
 /** The workshop in the own yard, or the one that every city has. */
 export type Workshop = 'own' | 'city';
-export interface PartCare { part: CarePart; percent: number; /** Until it matters. */ kmLeft: number }
+/** A part to be replaced, and by what. */
+export interface NewPart { part: CarePart; quality: Quality }
+/** Takes so many minutes of the game. */
+export interface Work { shop: Workshop; items: NewPart[]; price: number; minutes: number }
+export interface PartCare { part: CarePart; percent: number; /** Until it matters. Null with "all", because the percent are only a picture then. */ kmLeft: number | null; /** What is in it now. */ quality?: Quality }
 /** What a new part costs somewhere, how long that takes in minutes of the game, and how many km each kind lasts. */
 export interface Job { minutes: number; original: { price: number; km: number }; cheap: { price: number; km: number } }
 export interface Care {
   way: CareWay;
   /** Of all parts. With "all", it is only for the picture. */
   parts: PartCare[];
-  /** Where it stands, or where its trip ends. The own one is first. */
-  shops: { id: Workshop; city: string; /** Less than in a normal one. */ percentOff: number; jobs: Partial<Record<CarePart, Job>> }[];
+  /** The own one is first, in the city of its yard. It works only when the vehicle leaves from there. The other one is where the vehicle is, or where its trip ends. */
+  shops: { id: Workshop; city: string; /** Less than usual, such as 12.5. With an own workshop, parts cost less in every city, too. */ percentOff: number; jobs: Partial<Record<CarePart, Job>> }[];
   /** Happens before the next departure. The price is the most that it can cost. */
-  planned: { shop: Workshop; items: { part: CarePart; quality: Quality }[]; price: number; minutes: number } | null;
+  planned: Work | null;
   /** It stands in a city, so that somebody can begin at once. */
   canNow: boolean;
   /** What each way costs for 100 km. Only the first one is exact. */
   ways: Record<CareWay, number>;
   /** What a normal workshop wants to bring all parts to 80 %, when the player goes back to "all". */
   toAll: number;
+  /** What selling pays now, and what it would pay with "all". Null for one that nobody can sell. */
+  value?: { now: number; kept: number } | null;
+  /** So many percent of the usual breakdowns do not happen, because the parts are good. 0 with "all". */
+  breaksLess?: number;
+  /** What the seller of a used vehicle has left out, in the words of a mechanic. The first repair of that part is a big one. */
+  defect?: { part: CarePart; price: number; words: string } | null;
 }
 /** Replaces parts below so many percent, up to an amount for one visit. */
 export interface CareRule { below: number; where: 'own' | 'any'; upTo: number }
 export interface FleetCare {
   rule: CareRule;
-  vehicles: { id: number; way: CareWay; /** What the player has to decide, the worst first. */ needs: PartCare[]; /** Why the rule has not done it. */ why: 'price' | 'place' | null }[];
+  vehicles: { id: number; way: CareWay; /** What the player has to decide, the worst first. */ due: PartCare[]; /** Why the rule has not done it. */ why: 'price' | 'place' | null }[];
   /** What a normal workshop wants when everything is done for all vehicles again. */
   toAll: number;
 }
-export interface BookEntry { id: number; at: number; meters: number; city: string; shop: Workshop; items: { part: CarePart; quality: Quality }[]; price: number; /** Who wanted it. */ by: 'you' | 'rule' | 'change' }
-export interface ServiceBook { entries: BookEntry[]; total: number; per100Km: number; /** Nothing was forgotten, which is good for a sale. */ isComplete: boolean; /** Another one would be cheaper by now. */ isOld: boolean }
+export interface BookEntry { id: number; at: number; meters: number; /** Both are null where the book begins, after everything was done for the player. */ city: string | null; shop: Workshop | null; items: NewPart[]; price: number; /** Who wanted it. */ by: 'you' | 'rule' | 'change' }
+export interface ServiceBook { entries: BookEntry[]; total: number; /** Null before the first km. */ per100Km: number | null; /** No part was ever driven for too long, which is good for a sale. */ isComplete: boolean; /** It had another life before, of which nobody knows. */ isOld: boolean }
 
 export const getCare = (id: number) => request<Care>(`/api/trucks/${id}/care`);
 export const getBook = (id: number) => request<ServiceBook>(`/api/trucks/${id}/book`);
 export const setCare = (id: number, way: CareWay, price: number, key: string) => request<unknown>(`/api/vehicles/${id}/care`, { way, price, key });
 /** @param isNow Otherwise it waits for the next departure. An empty list takes everything off again. */
-export const planRepairs = (id: number, shop: Workshop, items: { part: CarePart; quality: Quality }[], price: number, isNow: boolean, key: string) => request<unknown>(`/api/vehicles/${id}/repairs`, { shop, items, price, isNow, key });
+export const planRepairs = (id: number, shop: Workshop, items: NewPart[], price: number, isNow: boolean, key: string) => request<unknown>(`/api/vehicles/${id}/repairs`, { shop, items, price, isNow, key });
 export const getFleetCare = () => request<FleetCare>('/api/care');
 /** The same way for every vehicle. */
 export const setCareForAll = (way: CareWay, price: number, key: string) => request<unknown>('/api/care/all', { way, price, key });
@@ -1042,7 +1068,10 @@ export interface GoneTruck extends Pick<Truck, 'id' | 'number' | 'type' | 'model
   goneAt: number | null;
   /** Null for one that went back to the dealer, too. */
   soldFor: number | null;
+  /** For this company. */
   meters: number;
+  /** What it had done before, for one from an ad. Years of the game. */
+  before?: { meters: number; years: number } | null;
 }
 /** The diary of a vehicle, also of one that is gone. */
 export interface Life extends GoneTruck {

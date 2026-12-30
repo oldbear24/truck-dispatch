@@ -1,6 +1,5 @@
 import type { CareWay } from '../api';
 import type { CarePart } from '../garage/catalogue/maintenance';
-import { money } from '../format';
 
 const whole = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
 
@@ -14,7 +13,8 @@ export const stateOf = (percent: number): PartState => (percent < limit ? 'worn'
 export const stateName: Record<PartState, string> = { good: 'Good', soon: 'Soon', worn: 'Too worn' };
 
 /** "1,900 km left" */
-export function leftText(percent: number, kmLeft: number): string {
+export function leftText(percent: number, kmLeft: number | null): string {
+  if (kmLeft === null) return '';
   if (percent < limit) return 'Time for a new one';
   // Nobody can know it better than that.
   const round = kmLeft >= 10_000 ? 1000 : 100;
@@ -42,6 +42,9 @@ export const shortName: Record<CarePart, string> = {
   engine: 'engine', oil: 'oil', cooling: 'cooling', gearbox: 'gearbox', brakes: 'brakes', 'tyres-1': 'front tyres', 'tyres-2': 'tyres of the second axle', 'tyres-3': 'tyres of the third axle', battery: 'battery', suspension: 'suspension', tyres: 'tyres', body: 'body',
 };
 
+/** What the rule costs for 100 km if it replaces parts at another condition. Earlier means more new parts. */
+export const ruleCost = (cents: number, saved: number, below: number) => (cents * (100 - saved)) / (100 - below);
+
 export const wayName: Record<CareWay, string> = { all: 'Everything is done for me', rules: 'By a rule', self: 'I decide each repair' };
 export const wayText: Record<CareWay, string> = {
   all: 'The workshop keeps all parts in order. You pay for it by the km, with each trip, and never have to think about it.',
@@ -50,4 +53,3 @@ export const wayText: Record<CareWay, string> = {
 };
 /** "about €3.60 for 100 km" */
 export const perKmText = (centsPer100Km: number, isExact = false) => `${isExact ? '' : 'about '}€${(centsPer100Km / 100).toFixed(2)} for 100 km`;
-export const listPrice = (cents: number) => (cents === 0 ? 'Free' : money(cents));

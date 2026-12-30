@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { type Care, type CareWay, getCare, type PartCare, planRepairs, type Quality, setCare, type Truck, type Workshop } from '../api';
+import { type Care, type CareWay, getCare, type NewPart, type PartCare, planRepairs, type Quality, setCare, type Truck, type Workshop } from '../api';
 import { useCityName } from '../cities';
 import { Failed } from '../Failed';
 import { duration, money } from '../format';
@@ -11,7 +11,7 @@ import { Link } from '../Link';
 import { listText } from '../names';
 import { leave } from '../navigation';
 import { Trouble } from '../panels/Trouble';
-import { Bill, missing } from '../shop/Bill';
+import { amount, Bill, missing } from '../shop/Bill';
 import { Confirm } from '../shop/Confirm';
 import { vehicleOf } from '../shop/vehicle';
 import '../shop/shop.css';
@@ -54,9 +54,10 @@ export function CarePage({ truck, balance, speed }: Props) {
                   <ul className="part-lines">
                     {care.parts.toSorted((a, b) => a.percent - b.percent).map((p) => <PartLine key={p.part} care={p} isChosen={false} isPlanned={care.planned?.items.some((i) => i.part === p.part) ?? false} onChoose={() => setPart(p.part)} />)}
                   </ul>
-                  <p className="hint">Until the white line, nothing happens to a part. After it, a worn one costs fuel or breaks down more often.</p>
+                  <p className="hint">Good parts break down less often{care.breaksLess ? `, now ${care.breaksLess}% less than usual` : ''}. Below the white line, a worn one costs fuel and breaks down more often.</p>
                 </section>
               )}
+              {isOpen && care.value && care.value.now !== care.value.kept && <p className="hint">Selling pays {money(care.value.now)} now. With everything done for you, it would be {money(care.value.kept)}.</p>}
               <section><Link to={{ panel: 'trucks', truck: truck.id, isBook: true }} className="plain">Open the service book</Link></section>
             </>
           ))}
@@ -95,10 +96,10 @@ function Ways({ truck, care, balance, onDone }: { truck: Truck; care: Care; bala
       </fieldset>
       {care.way === 'rules' && <p className="hint"><Link to={{ panel: 'trucks', isCare: true }}>Your rule is the same for all vehicles.</Link></p>}
       {asks && (
-        <Confirm title={asks === 'all' ? 'Let everything be done?' : asks === 'rules' ? 'Look after it by your rule?' : 'Decide each repair yourself?'} submit={price ? `Do it for ${money(price)}` : asks === 'rules' ? 'Use my rule' : asks === 'self' ? 'Let me decide' : 'Yes, please'} isBusy={isBusy} failure={failure} canSubmit={missing(price, balance) === 0} onSubmit={send} onClose={() => { setAsks(null); clear(); }}>
+        <Confirm title={asks === 'all' ? 'Let everything be done?' : asks === 'rules' ? 'Look after it by your rule?' : 'Decide each repair yourself?'} submit={price ? `Do it for ${amount(price)}` : asks === 'rules' ? 'Use my rule' : asks === 'self' ? 'Let me decide' : 'Yes, please'} isBusy={isBusy} failure={failure} canSubmit={missing(price, balance) === 0} onSubmit={send} onClose={() => { setAsks(null); clear(); }}>
           {asks === 'all' ? (
             <>
-              <p>{price ? 'First a normal workshop brings all parts to 80%. After' : 'From'} the next departure on, you pay {perKmText(care.ways.all, true)} again, and never have to think about it.</p>
+              <p>{price ? 'First a normal workshop brings all parts to 80%. ' : ''}From the next departure on, you pay {perKmText(care.ways.all, true)} again, and never have to think about it.</p>
               <Bill what="It costs once" price={price} balance={balance} />
             </>
           ) : (
@@ -113,6 +114,10 @@ function Ways({ truck, care, balance, onDone }: { truck: Truck; care: Care; bala
 const qualities: Record<Quality, string> = { original: 'Original part', cheap: 'Cheap part' };
 const shopName = (id: Workshop, city: string) => (id === 'own' ? `Your workshop in ${city}` : `Workshop in ${city}`);
 
+const priceOf = ({ jobs }: Care['shops'][number], items: NewPart[]) => items.reduce((sum, i) => sum + (jobs[i.part]?.[i.quality].price ?? 0), 0);
+/** The own workshop does not come to another city, so the list waits until the vehicle leaves from there. */
+const waitsFor = ({ shops }: Care, id: Workshop) => id === 'own' && shops.find((s) => s.id === 'own')?.city !== shops.find((s) => s.id === 'city')?.city;
+
 /** One part: what it is for, how long it lasts, and what a new one costs. */
 function PartSheet({ care, chosen, truck, speed, onBack, onDone }: { care: Care; chosen: PartCare; truck: Truck; speed: number; onBack: () => void; onDone: () => void }) {
   const cityName = useCityName();
@@ -120,16 +125,16 @@ function PartSheet({ care, chosen, truck, speed, onBack, onDone }: { care: Care;
   const state = stateOf(percent);
   const { planned } = care;
   const listed = planned?.items.find((i) => i.part === part);
-  const [shopId, setShop] = useState<Workshop>(planned?.shop ?? care.shops[0]?.id ?? 'city');
+  const [shopId, setShop] = useState<Workshop>(planned?.shop ?? (waitsFor(care, 'own') ? 'city' : 'own'));
   const [quality, setQuality] = useState<Quality>(listed?.quality ?? 'original');
   const { run, isBusy, failure } = useDecision(`repairs-${truck.id}`);
   const shop = care.shops.find((s) => s.id === shopId) ?? care.shops[0];
   const job = shop?.jobs[part];
   const words = about[part as keyof typeof about];
   const others = planned?.items.filter((i) => i.part !== part) ?? [];
-  const totalOf = (items: { part: CarePart; quality: Quality }[]) => items.reduce((sum, i) => sum + (shop?.jobs[i.part]?.[i.quality].price ?? 0), 0);
-  const send = async (items: { part: CarePart; quality: Quality }[]) => {
-    if (await run([shop!.id, items], (key) => planRepairs(truck.id, shop!.id, items, totalOf(items), false, key)) !== undefined) onDone();
+  const send = async (items: NewPart[]) => {
+    const price = priceOf(shop!, items);
+    if (await run([shop!.id, items, price], (key) => planRepairs(truck.id, shop!.id, items, price, false, key)) !== undefined) onDone();
   };
   return (
     <section className={`part-sheet is-${state}`}>
@@ -137,15 +142,17 @@ function PartSheet({ care, chosen, truck, speed, onBack, onDone }: { care: Care;
       <header><StateMark state={state} /><h2>{careParts[part]}</h2><b>{stateName[state]}</b></header>
       <WearBar percent={percent} />
       <p><b>{Math.round(percent)}%. {leftText(percent, kmLeft)}{state !== 'worn' && ' until it matters'}.</b></p>
+      {care.defect?.part === part && <p className="notice"><b>{care.defect.words}</b> The seller has not told you. The first repair is a big one, but only once.</p>}
+      {chosen.quality === 'cheap' && <p>The one in it is a cheap part.</p>}
       {words && <p>{words.does} {state === 'worn' ? 'Now it means' : 'Too worn, it means'} {words.below}.</p>}
-      {job && shop ? (
+      {percent >= 100 ? <p className="hint">This one is new.</p> : job && shop ? (
         <>
           <fieldset className="care-ways">
             <legend>A new one</legend>
             {(['original', 'cheap'] as const).map((q) => (
               <label key={q}>
                 <input type="radio" name="quality" className="sr-only" checked={quality === q} onChange={() => setQuality(q)} />
-                <b>{qualities[q]}</b><span>{money(job[q].price)}</span>
+                <b>{qualities[q]}</b><span>{amount(job[q].price)}</span>
                 <small>Lasts about {kmText(job[q].km)}</small>
               </label>
             ))}
@@ -156,16 +163,19 @@ function PartSheet({ care, chosen, truck, speed, onBack, onDone }: { care: Care;
               {care.shops.map((s) => (
                 <label key={s.id}>
                   <input type="radio" name="shop" className="sr-only" checked={shop.id === s.id} onChange={() => setShop(s.id)} />
-                  <b>{shopName(s.id, cityName(s.city))}</b><span>{money(s.jobs[part]![quality].price)}</span>
+                  <b>{shopName(s.id, cityName(s.city))}</b><span>{amount(s.jobs[part]![quality].price)}</span>
                   <small>{s.jobs[part]!.minutes} min in the game{s.percentOff > 0 && `, ${s.percentOff}% cheaper`}</small>
                 </label>
               ))}
             </fieldset>
           )}
+          {care.shops.some((s) => s.id === 'city' && s.percentOff > 0) && <p className="hint">Your workshop orders the parts, so they cost less in every city.</p>}
           <Failed failure={failure} />
-          <button type="button" className="action" aria-disabled={isBusy} onClick={() => { if (!isBusy) send([...others, { part, quality }]); }}>{isBusy ? 'One moment…' : `${listed ? 'Change the list' : 'Put it on the list'}, ${money(job[quality].price)}`}</button>
-          {listed && <button type="button" className="plain" onClick={() => send(others)}>Take it off the list</button>}
-          <p className="hint">{truck.name} gets it before its next trip, which starts {duration((job.minutes * 60_000) / speed)} later then. You pay when it is done.</p>
+          <div className="buttons">
+            <button type="button" className="action" aria-disabled={isBusy} onClick={() => { if (!isBusy) send([...others, { part, quality }]); }}>{isBusy ? 'One moment…' : `${listed ? 'Change the list' : 'Put it on the list'}, ${amount(job[quality].price)}`}</button>
+            {listed && <button type="button" className="plain" onClick={() => send(others)}>Take it off the list</button>}
+          </div>
+          <p className="hint">{truck.name} gets it {waitsFor(care, shop.id) ? `when it leaves from ${cityName(shop.city)}` : 'before its next trip'}. The work takes {duration((job.minutes * 60_000) / speed)}, and the time that it stands there counts. You pay when it is done.</p>
         </>
       ) : <p className="hint">You can choose a new one when {truck.name} is on its way to a city, or stands in one.</p>}
     </section>
@@ -176,23 +186,28 @@ function PartSheet({ care, chosen, truck, speed, onBack, onDone }: { care: Care;
 function Planned({ truck, care, planned, speed, onDone }: { truck: Truck; care: Care; planned: NonNullable<Care['planned']>; speed: number; onDone: () => void }) {
   const cityName = useCityName();
   const { run, isBusy, failure } = useDecision(`repairs-${truck.id}`);
-  const send = async (items: typeof planned.items, isNow: boolean) => {
-    if (await run([planned.shop, items, isNow], (key) => planRepairs(truck.id, planned.shop, items, isNow ? planned.price : 0, isNow, key)) !== undefined) onDone();
-  };
   const shop = care.shops.find((s) => s.id === planned.shop);
+  const waits = waitsFor(care, planned.shop);
+  // The price of the list is the most that it costs later. A better workshop can be cheaper by now.
+  const price = shop ? priceOf(shop, planned.items) : planned.price;
+  const send = async (items: NewPart[], isNow: boolean) => {
+    const pays = isNow ? price : 0;
+    await run([planned.shop, items, isNow, pays], (key) => planRepairs(truck.id, planned.shop, items, pays, isNow, key));
+    onDone();
+  };
   return (
     <div className="actions">
-      <p><b>Before the next trip:</b> {listText(planned.items.map((i) => shortName[i.part]))}{shop && `, in ${planned.shop === 'own' ? 'your workshop' : `a workshop in ${cityName(shop.city)}`}`}</p>
+      <p><b>{waits && shop ? `When it leaves from ${cityName(shop.city)}` : 'Before the next trip'}:</b> {listText(planned.items.map((i) => shortName[i.part]))}{shop && `, in ${planned.shop === 'own' ? 'your workshop' : `a workshop in ${cityName(shop.city)}`}`}</p>
       <dl className="bill">
-        <div><dt>Together</dt><dd>{money(planned.price)}</dd></div>
+        <div><dt>Together</dt><dd>{amount(planned.price)}</dd></div>
         <div><dt>Takes</dt><dd>{duration((planned.minutes * 60_000) / speed)}</dd></div>
       </dl>
       <Failed failure={failure} />
       <div className="buttons">
-        {care.canNow && <button type="button" className="action" aria-disabled={isBusy} onClick={() => send(planned.items, true)}>{isBusy ? 'One moment…' : 'Do it now'}</button>}
+        {care.canNow && !waits && <button type="button" className="action" aria-disabled={isBusy} onClick={() => send(planned.items, true)}>{isBusy ? 'One moment…' : `Do it now${price === planned.price ? '' : ` for ${amount(price)}`}`}</button>}
         <button type="button" className="plain" aria-disabled={isBusy} onClick={() => send([], false)}>Clear the list</button>
       </div>
-      <p className="hint">You do not have to do anything else. It is done by itself before the next trip.</p>
+      <p className="hint">You do not have to do anything else. It is done by itself {waits ? 'then' : 'before the next trip'}.</p>
     </div>
   );
 }

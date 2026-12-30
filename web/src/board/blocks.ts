@@ -27,7 +27,7 @@ function lookOf({ kind, leg }: Segment, legs: Leg[]): PartLook {
   if (kind === 'drive') return legs[leg]?.loaded ? 'drive' : 'empty';
   if (kind === 'break' || kind === 'rest') return kind;
   if (kind === 'park') return 'rest';
-  return kind === 'load' || kind === 'unload' || kind === 'swap' || kind === 'refuel' || kind === 'service' ? 'work' : 'trouble';
+  return kind === 'load' || kind === 'unload' || kind === 'swap' || kind === 'refuel' || kind === 'service' || kind === 'workshop' ? 'work' : 'trouble';
 }
 
 /** The parts of a trip, where stages that look the same are one. A server from before the board sends no stages of next loads. */

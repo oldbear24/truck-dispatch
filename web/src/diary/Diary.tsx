@@ -34,7 +34,7 @@ export function Diary({ id, truck }: { id: number; /** Undefined after it was so
 
 export function Pages({ life, isHere }: { life: Life; isHere: boolean }) {
   const cityName = useCityName();
-  const { id, name, type, number, plate, since, goneAt, soldFor, meters, isInherited, trips, income, profit, first, longest, bestMonth, countries, cities, badges, nextBadge } = life;
+  const { id, name, type, number, plate, since, goneAt, soldFor, meters, isInherited, trips, income, profit, before, first, longest, bestMonth, countries, cities, badges, nextBadge } = life;
   const far = farText(meters);
   const lane = ({ id, from, to, cargo, meters, arrivedAt }: NonNullable<Life['first']>) => (
     <><Link to={{ panel: 'trips', trip: id }}>{cityName(from)} to {cityName(to)}</Link><small>{kilometres(meters)}, {cargo === null ? 'empty' : cargoName(cargo).toLowerCase()}, {past(arrivedAt)}</small></>
@@ -50,6 +50,7 @@ export function Pages({ life, isHere }: { life: Life; isHere: boolean }) {
       <div className="plan-side"><Showcase vehicle={vehicleOf({ ...life, flags: life.showsFlags ? countries.map((c) => c.where) : [] })} /></div>
       <div className="plan-facts">
         <p className="diary-km"><b>{kilometres(meters)}</b>{far && <small>{far}</small>}</p>
+        {before && <p>Before you, it had {kilometres(before.meters)} in {plural(before.years, 'year')}. Together, that is {kilometres(before.meters + meters)}.</p>}
         {(badges.length > 0 || (nextBadge && isHere)) && (
           <section aria-label="Badges">
             <ul className="badges">
