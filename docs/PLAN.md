@@ -333,6 +333,30 @@ Plots have different sizes, and each size looks different and can do different t
 
 A yard can grow by buying the land next to it, if it is free. A company can own several yards in different cities.
 
+**Today** (v0.14.0; the numbers are in `server/internal/sim/yard.go` and `service.go`, and the page gets them from the server):
+
+- **Land:** everybody has a small yard at home for free, for ever. It grows to medium for 25,000 EUR and to large for 80,000. A
+  small one in another city costs 12,000 EUR everywhere, needs a city that the company knows, and gives 40% back. Every yard stands
+  at a real place, which belongs to one company only. The first move at home is free, later ones cost 5,000 EUR.
+- **Buildings** have three levels, which take 16, 48 and 96 game hours to build. One bill every 7 game days books costs and earnings of
+  all yards. Without money, the buildings sleep and cost nothing. After 7 real days away, they neither earn nor cost anything.
+
+  | Building | Price of levels 1, 2 and 3 in EUR | What it does |
+  |---|---|---|
+  | Workshop | 7,500 / 7,500 / 12,000 | 50 / 60 / 70% fewer breakdowns for 12,000 km after a service, 1 / 1 / 2 service trucks |
+  | Warehouse | 6,000 / 6,000 / 10,000 | Rent, and 1 / 2 / 3 loads that only this company sees |
+  | Office | 2,500 / 4,000 / 5,000 | The loads of the city are always visible, a second dispatcher from level 2, the 3 nearest cities with level 3, and a cheaper dispatcher |
+  | Fuel station | 5,000 / 5,500 / 10,000 | A tank of 5,000 / 15,000 / 40,000 l, 4 / 6 / 8% cheaper than the city, and it sells to strangers |
+  | Truck wash | 2,500 / 3,000 / 6,000 | Earns a little, and vehicles shine |
+
+- **Own loads** of a warehouse do not follow the character of the city, because they would tell it.
+- **Service trucks** drive on real roads. They help own vehicles (10 EUR and 0.60 EUR for each km there), those of other companies near by (40 EUR
+  and 0.50 EUR), and strangers who call, at most 3 for each service truck in a game day. All times of a job are fixed when it starts.
+- **Balance:** whoever ignores the yard has the same game to the cent. Each level pays for itself after about 4 to 11 real weeks for
+  whoever it is best for, with three trucks. A full small yard brings 6 to 18% more. It is never a short cut: ten trucks come later with a yard, and the
+  page tells a new player to get a second truck first.
+- **Decoration** is only for the eye. Everybody can visit the yards of others.
+
 ### 4.5 Economy and finance
 
 - **Freight generation:** cities have industries that produce and consume goods. Loads come from real
@@ -554,7 +578,7 @@ opens in Magdeburg and many good loads start there. So there is always something
   another road, and radio warnings tell the others. They belong to the incidents in 4.1.
 
   **Today** there are 11 kinds, always at a rest area, because the roads know which ones they pass. They come by chance,
-  on busy roads more often, and the admin can start and end them. There are 2.3 at a time on
+  on busy roads more often, and the admin can start and end them. There are 2.5 at a time on
   average, so a truck meets one every 90 hours of driving, or on about 1 of 15 trips. On the real roads, one of them is in the
   way of 4.1% of all trips with 39 cities and of 2.9% with 51. So a larger map needs more of them, or players meet less than
   before. The way around closes everything within 700 m of the trouble. In a test with 200 real cases there always was one,
@@ -828,10 +852,20 @@ cities Erfurt, Jena, Gera, Bratislava, Žilina, Košice, Banská Bystrica and Po
 A test brings a world of 0.10.0, one of 0.11.0 and one of 0.12.0 to all of this in one step. Everything that was going on there
 ends to the cent.
 
-**Ready, but not connected yet:**
+**In v0.14.0 also:** "Your own yard", with Bavaria and Austria.
 
-- The 3D models for larger yards and buildings are on branch `sample-3d` in `samples/yard3d`. The medium yard still needs
-  12 truck places, and the speed on phones is checked in the real game.
+- Land, buildings, building sites, decoration, visits and real places for all yards (4.4). The migration is 021. Every company from
+  before gets its small yard at home, at a free place near the middle of the city.
+- Own service trucks, help for other companies, and calls of strangers (4.4). The migration is 022.
+- Trouble can stand between two stops (021). Trouble from before stays where it is.
+- Bavaria and Austria with 12 cities, 51 in all, and the map `central-europe-5`. With an old map, the new version waits with
+  the new cities until the new map is there.
+- "Ride along" shows all roads around the truck, see `web/src/ride/net.ts`.
+- A driver waits 20 and not 30 real minutes for an answer. Open questions keep their time.
+- If an old server is still running, the migrations end what it holds up, see `endDeadlocks` in `store.go`.
+
+A world of 0.13.0 was opened with both versions. Everything that 8 players see was the same, apart from the new cities and the new list
+of stops. Five game days with the same clock, luck and commands gave the same 42,854,885 values.
 
 **Next:** milestone 2. Milestone 1 is built, except the later steps to about 60 cities. Nobody has tried yet whether a
 stranger can play for a week without help.
@@ -844,8 +878,8 @@ stranger can play for a week without help.
 3. Trailers and new cargo, with loads that are too heavy and weight checks on the road. Among the cargo is coal, which
    Katowice and Ostrava send in the whole year: done, v0.12.0.
 4. Fuel prices, choosing where to fill up, stops that are closed for a while, and radio warnings: done, v0.13.0.
-5. The next large update: the player's own yard with buildings and service trucks, together with Bavaria and Austria. The owner said
-   yes on 29 December 2026. The server of the owner has about 3 GB of memory and over 100 GB of disk free.
+5. The player's own yard with buildings and service trucks, together with Bavaria and Austria: done, v0.14.0. The server of the
+   owner has about 3 GB of memory and over 100 GB of disk free.
 
 **Milestone 1, in this order:**
 
@@ -879,7 +913,7 @@ world is never wiped.
 
 The owner wants few, large updates and little talk about version numbers.
 
-A released migration never changes. Up to 019 they are released, so a new rule gets a new file.
+A released migration never changes. Up to 022 they are released, so a new rule gets a new file.
 
 **Known gaps:**
 
@@ -932,7 +966,7 @@ A released migration never changes. Up to 019 they are released, so a new rule g
   browser, because it needs them to move the trucks.
 - The numbers on the bar are forgotten on reload.
 - Companies from before v0.5.0 start with an empty notebook, also for cities that they know.
-- The yard on Home has four places for trucks, two for vans and four for trailers that stand there alone. More at home are
+- A small yard has four places for trucks, two for vans and four for trailers that stand there alone. More at home are
   only counted on a sign. A trailer does not drive: it appears in its place, or goes, when a truck leaves or takes it.
 - Notifications were tried with a stand-in for the push services and in Chrome, but not yet on real phones.
 - The bank says "In and around Prague" for trips inside a city, because its transactions have no places.
