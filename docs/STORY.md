@@ -279,10 +279,10 @@ Afterwards they are real people in the company:
 
 # Ads for used trucks
 
-**A proposal. The owner has not approved these texts yet.**
+**The owner approved these texts on 30 December 2026.** Whoever changes one, changes it here first, and never in the code only.
 
-The ads stand in a small newspaper that lies on the counter of the dealer: **The Lay-by**. "Found by the road, read in
-every cab." Everybody reads the same ads.
+The ads stand in a small newspaper that lies on the counter of the dealer: **The Truck Stop**. "Found by the road, read
+in every cab." Everybody reads the same ads.
 
 **What a seller says is true, but not everything,** as in the job interviews. Whoever reads twice, can guess the rest.
 The line below each text says what is true, too, and what nobody tells the player. The server gives a text only to a
@@ -434,3 +434,46 @@ near the offer was. `<price>` is what the seller wants now, `<offer>` what the p
   on the seat."
 - Stays at the price: "<price>. My cakes are good, but I cannot live on them."
 - Ends the talk: "That was not so funny any more. I will keep it. Bye!"
+
+# Barn finds
+
+**A proposal. The owner has not approved these texts yet.**
+
+Now and then, at most about once in two real weeks, somebody has seen something under a blanket. It costs little, nobody
+knows what it is, and it does not drive. The player hears of it from a driver or in a letter, takes it home, and pulls
+the blanket away in the own yard.
+
+## Who tells about it
+
+A driver:
+
+> I asked for the way, and a farmer asked me if I know old trucks. Something big stands in his barn, under a blanket. He
+> does not know what it is. The hens like it.
+
+Another driver:
+
+> I stopped for a coffee, and the lady at the next table wants her barn back. There is something under a blanket in it.
+> It was there when she bought the farm, and it has never moved.
+
+A letter:
+
+> Dear neighbour, I am selling the old farm. In the barn there is something under a blanket. My father never talked
+> about it, and now nobody can ask him. Would you like to have it?
+
+## In the yard
+
+On its way:
+
+> A friend with a low-loader brings it. He drives very slowly, because he does not know what it is, either.
+
+Before the blanket is gone:
+
+> It stands in your yard. Everybody has stopped working and looks at the blanket. Even the dog is awake.
+
+## The first look
+
+> A Grantl H 55! From the fifties, with a long nose and a serious face. Everybody calls it Murmel, because it whistles
+> on the way up and sleeps all winter. This time it has slept a little longer.
+
+> A Zorza Pelikan! From the sixties, round like a drop of water. Only a few hundred were built, and most of them carried
+> fish. You can still smell it a little.
