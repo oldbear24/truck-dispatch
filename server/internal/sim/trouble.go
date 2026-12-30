@@ -42,9 +42,10 @@ var (
 
 const (
 	// DecideWithin is how long a driver waits for an answer, in real time. After
-	// that, the cheap service comes by itself, so nobody has to stay awake. These 2
-	// game hours are the larger part of what a breakdown costs somebody who sleeps.
-	DecideWithin = 30 * time.Minute
+	// that, the cheap service comes by itself, so nobody has to stay awake. These 80
+	// game minutes are a large part of what a breakdown costs somebody who sleeps. With
+	// 30 minutes and 51 cities, the road took 8.1% of what a player earns who thinks.
+	DecideWithin = 20 * time.Minute
 
 	// driveBetweenBreakdowns makes that about 1 of 15 trips of a truck.
 	driveBetweenBreakdowns = 75 * time.Hour

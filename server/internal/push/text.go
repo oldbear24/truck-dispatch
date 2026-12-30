@@ -8,6 +8,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
 // message is what a device gets. It is short on purpose, because it can stand on
@@ -78,14 +81,16 @@ func aboutArrival(o Settings, a arrival) message {
 	return message{a.name + " has arrived in " + a.to, next, "/trucks/" + strconv.FormatInt(a.truck, 10), tag}
 }
 
+var cheapOne = fmt.Sprintf("After %d minutes, the cheap one comes by itself.", sim.DecideWithin/time.Minute)
+
 // aboutQuestion is for a driver who waits for an answer.
 func aboutQuestion(kind string, truck int64, name, near string) message {
 	tag := "question-" + strconv.FormatInt(truck, 10)
 	switch kind {
 	case "breakdown":
-		return message{name + " has broken down", "Near " + near + ". Which service truck should come? After 30 minutes, the cheap one comes by itself.", "/?messages", tag}
+		return message{name + " has broken down", "Near " + near + ". Which service truck should come? " + cheapOne, "/?messages", tag}
 	case "too_heavy":
-		return message{name + " is too heavy", "The police has weighed it near " + near + ". Which truck should take the rest? After 30 minutes, the cheap one comes by itself.", "/?messages", tag}
+		return message{name + " is too heavy", "The police has weighed it near " + near + ". Which truck should take the rest? " + cheapOne, "/?messages", tag}
 	case "radio":
 		return message{name + " has heard a warning", "The police was near " + near + " with a scale, and this truck is too heavy. Your driver knows another way. Without an answer, the truck drives on.", "/?messages", tag}
 	}
