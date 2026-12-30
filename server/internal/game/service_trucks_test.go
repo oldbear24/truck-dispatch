@@ -738,3 +738,43 @@ func TestCallsTellNothingAboutTheRoad(t *testing.T) {
 		t.Errorf("calls = %s\nand with trouble on the road %s", before, after)
 	}
 }
+
+// An admin moves a truck that waits for the service truck of a neighbour. That one gets its
+// money all the same, so the company of the truck has to pay it, and nothing else of the trip.
+func TestSomebodyPaysTheNeighbour(t *testing.T) {
+	w, _ := newWorkshop(t, 1)
+	w.park(2, "prague")
+	all := func() (sum int64) {
+		w.scan(&sum, `SELECT coalesce(sum(e.amount), 0)::bigint FROM ledger_entry e WHERE account = 'cash'`)
+		return sum
+	}
+	must(t, w.Dispatch(t.Context(), w.rival, Order{TruckID: 2, To: "hamburg"}, keyA))
+	w.exec(`INSERT INTO game_event (run_at, kind, payload) SELECT $1, 'break_down', jsonb_build_object('tripId', id, 'leg', 0, 'at', 2400000, 'cause', 'battery') FROM trip`, w.clock.now().Add(10*time.Minute))
+	w.passGame(40 * time.Minute)
+	must(t, w.findHelp(t.Context()))
+	m := w.messages(w.rival)[0]
+	price := option(m, neighbourHelp).Price
+	must(t, w.Answer(t.Context(), w.rival, m.ID, neighbourHelp))
+	job := w.serviceTrucks(w.ours)[0].Job
+	before, whole := all(), w.count(`SELECT fuel + tolls + wages + upkeep + dispatcher + service + fines FROM trip`)
+	var ended *EndedTrip
+	must(t, w.MoveTruck(t.Context(), 2, "berlin", "", func(_ pgx.Tx, m TruckMove, _ string) error { ended = m.Trip; return nil }))
+	if got := all() - before; got != -int64(price) || ended.Costs != sim.Money(whole)-price {
+		t.Errorf("the move costs %d, and %d of %d are for free, want %d for the help", got, ended.Costs, whole, price)
+	}
+	f, err := w.Finance(t.Context(), w.rival)
+	must(t, err)
+	if l := f.Transactions[0]; l.Kind != "trip_costs" || l.Amount != -price || l.Parts["service"] != -int(price) || *l.To != "hamburg" {
+		t.Errorf("statement = %+v", l)
+	}
+	w.clock.advance(time.UnixMilli(job.ReadyAt).Sub(w.clock.now()))
+	w.events()
+	if got := all() - before; got != -int64(*job.Costs) {
+		t.Errorf("both books together have changed by %d, want only the drive for %d", got, *job.Costs)
+	}
+	must(t, w.MoveTruck(t.Context(), 2, "prague", "", func(pgx.Tx, TruckMove, string) error { return nil })) // now it stands still
+	if got := all() - before; got != -int64(*job.Costs) {
+		t.Errorf("somebody pays again: %d", got)
+	}
+}
+
