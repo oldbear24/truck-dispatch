@@ -133,7 +133,7 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
 
   const own = useTrailers();
   // The picture changes only with what one sees, and not with every answer of the server.
-  const inBarn = JSON.stringify(visit === undefined && yard?.id === barnYard(yards ?? []) ? finds.list?.flatMap((f) => (f.state === 'here' && f.truckId === null ? [{ id: f.id, name: f.known?.name ?? 'Something under a blanket', vehicle: findVehicle(f) }] : [])) ?? [] : []);
+  const inBarn = JSON.stringify(visit === undefined && yard ? finds.list?.flatMap((f) => (f.state === 'here' && f.truckId === null && (f.yard ?? barnYard(yards ?? [])) === yard.id ? [{ id: f.id, name: f.known?.name ?? 'Something under a blanket', vehicle: findVehicle(f) }] : [])) ?? [] : []);
   const fromBarn = useMemo(() => (JSON.parse(inBarn) as { id: number; name: string; vehicle: Vehicle }[]).map(({ id, name, vehicle }) => ({ id: inYard(id), number: inYard(id), kind: 'truck' as const, name, short: '?', isHome: true, vehicle, trailer: null })), [inBarn]);
   const shown = visit === undefined ? fleet : everybody;
   // It is over after a day, also when no news comes.
