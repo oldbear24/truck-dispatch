@@ -18,7 +18,13 @@ export interface ServerState {
   waitingEvents: WaitingEvents[];
   /** That the server still tries again, at most 50. */
   failedEvents: FailedEvent[];
-  router: { answers: boolean; error: string | null; tookMs: number };
+  router: {
+    answers: boolean; error: string | null; tookMs: number;
+    /** Whether its map lacks a part that this version knows. Null if the server has not looked yet. */
+    hasOldMap?: boolean | null;
+    /** Names of the cities that wait for their part of the map. */
+    notOpen?: string[];
+  };
   backup: { lastAt: number | null; note: string };
 }
 
