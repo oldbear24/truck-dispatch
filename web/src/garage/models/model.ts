@@ -34,8 +34,8 @@ export function paintPictures(kit: Kit, side = 1024): Texture | null {
   // The same picture on both sides, or in front and behind, is painted only once.
   const keys = kit.arts.map(({ art, size }) => JSON.stringify([art, size]));
   const each = [...new Set(keys)];
-  // Large letters need fewer points, and the small ones on a number plate more.
-  const spots = arrange(each.map((key): [number, number] => { const { art, size: [w, h] } = kit.arts[keys.indexOf(key)]!; const fine = art.kind === 'number' ? 1.9 : w > 1.5 ? 0.5 : 1; return [w * fine, h * fine]; }), side);
+  // Large letters need fewer points, and the small ones on a number plate more, if somebody can come close to them.
+  const spots = arrange(each.map((key): [number, number] => { const { art, size: [w, h] } = kit.arts[keys.indexOf(key)]!; const fine = art.kind === 'number' && side >= 1024 ? 1.9 : w > 1.5 ? 0.5 : 1; return [w * fine, h * fine]; }), side);
   each.forEach((key, i) => { const { x, y, w, h } = spots[i]!; drawArt(pen, x, y, w, h, kit.arts[keys.indexOf(key)]!.art); });
   kit.arts.forEach(({ start }, i) => {
     const { x, y, w, h } = spots[each.indexOf(keys[i]!)]!;

@@ -10,12 +10,13 @@ import { between, type Eye, type Look, moved, placeOf, type Pose, poseAt, poseBe
 import { Course, type Plan } from '../course';
 import { coloursFor } from '../looks';
 import { createPath, type Path, realAt, seenMore, shorter, type Spot, spotAt, step } from '../path';
-import { type GameCity, landmarksOf, rowsAt, type Sign, stagesOf, type Stage } from '../signs';
+import { countryNear, type GameCity, landmarksOf, rowsAt, type Sign, stagesOf, type Stage } from '../signs';
 import { onBack } from '../round';
 import { spaceOf } from '../space';
 import { carsAt, isBetween } from '../traffic';
 import { Crowd, Glow, type Origin } from './batches';
 import { Materials } from './materials';
+import { Numbers } from './numbers';
 import type { RideStage } from '../stages';
 import { type Person, Walker } from './driver';
 import { Scenery, sight } from './scenery';
@@ -80,6 +81,8 @@ export class RideScene {
   private scenery: Scenery;
   private cars: Crowd;
   private carLights: Glow;
+  /** The number plates of all others. */
+  private numbers: Numbers;
   private level: 'full' | 'light' = 'full';
   private size = { width: 1, height: 1 };
   private view: View;
@@ -153,6 +156,7 @@ export class RideScene {
     this.walker = driver && new Walker(driver);
     this.cars = new Crowd(createShape('car', true, false), materials.things, coloursFor('car'));
     this.carLights = new Glow(materials.halo, 40);
+    this.numbers = new Numbers(materials);
 
     sun.castShadow = true;
     sun.shadow.mapSize.setScalar(1024);
@@ -162,7 +166,7 @@ export class RideScene {
     scene.fog = this.fog;
     scene.environment = createReflections(renderer);
     this.sky.mesh.renderOrder = -20;
-    scene.add(this.sky.mesh, sun, sun.target, this.soft, this.room, this.scenery.group, this.truck.group, this.cars.mesh, this.carLights.mesh, ...(this.walker ? [this.walker.group] : []));
+    scene.add(this.sky.mesh, sun, sun.target, this.soft, this.room, this.scenery.group, this.truck.group, this.cars.mesh, this.carLights.mesh, this.numbers.mesh, ...(this.walker ? [this.walker.group] : []));
   }
 
   /** Loads the road and the closest land before the first picture. The rest grows around it later, but not without movement. */
@@ -268,6 +272,7 @@ export class RideScene {
     const origin = { ...spotAt(path, at), y: scenery.heightAt(at) };
     const wayOf = (i: number): Spot => { const spot = spotAt(path, i); const side = course.sideAt(i); return { ...spot, x: spot.x - spot.dz * side, z: spot.z + spot.dx * side }; };
     truck.put(wayOf, motion, origin, scenery.heightAt, now / 1000);
+    this.numbers.clear();
     this.stand(origin, time, now, options.isCalm ? Infinity : passed);
 
     const aspect = size.width / size.height;
@@ -358,7 +363,7 @@ export class RideScene {
     }
     const { stop } = course;
     const clock = stop && course.clock(time);
-    if (this.around && clock) this.around.update(origin, clock, now / 1000, this.night, this.lights);
+    if (this.around && clock) this.around.update(origin, clock, now / 1000, this.night, this.lights, (prop, id, place, turn, size) => this.numbers.add(prop, id, () => this.countryAt(stop.at), place, turn, size));
     // The driver gets out some moments after the truck has stopped, and is back in time.
     const isOut = stop !== null && clock !== null && course.isStanding && stop.layout.driver !== 'in' && clock.since > 2.5 && clock.rest > 3;
     truck.setDriver(!isOut);
@@ -378,11 +383,16 @@ export class RideScene {
     this.lit = approach(this.lit, isDark ? 0 : 1, passed);
   }
 
+  private countryAt(at: number): string | undefined {
+    const { x, z } = spotAt(this.path, at);
+    return this.scenery.aboutRoad(at)?.country ?? countryNear(this.path, this.options.cities, x, z);
+  }
+
   /** The other cars. `sideways` goes from 0 behind the truck to 1 beside it, where those in between shrink to nothing. */
   private drive(at: number, origin: Origin, seconds: number, sideways: number): void {
     const { path, scenery, carLights } = this;
     carLights.clear();
-    const list = carsAt(at, this.options.isCalm ? 0 : seconds, (i) => scenery.aboutRoad(i)?.kind).flatMap(({ ahead, side, way, shade }) => {
+    const list = carsAt(at, this.options.isCalm ? 0 : seconds, (i) => scenery.aboutRoad(i)?.kind).flatMap(({ ahead, side, way, shade, id }) => {
       const { stop } = this.course;
       // Nobody drives through a barrier.
       const isStopped = stop?.layout.isBlocked && (way > 0 || !stop.layout.isWide);
@@ -399,9 +409,12 @@ export class RideScene {
         lamp(2.2 * way, lampColours.head, way < 0 ? 2.4 : 1.2);
         lamp(-2.2 * way, lampColours.tail, 0.9);
       }
-      return [px, py, pz, Math.atan2(-dz * way, dx * way), size, size, size, shade];
+      const turn = Math.atan2(-dz * way, dx * way);
+      this.numbers.add('car', id, () => this.countryAt(at + ahead), { x: px, y: py, z: pz }, turn, size);
+      return [px, py, pz, turn, size, size, size, shade];
     });
     carLights.finish();
+    this.numbers.finish();
     this.cars.fill([{ x: 0, z: 0, list: new Float32Array(list) }], { x: 0, z: 0 });
   }
 
@@ -455,6 +468,7 @@ export class RideScene {
     this.truck.dispose();
     this.cars.dispose();
     this.carLights.dispose();
+    this.numbers.dispose();
     this.sky.mesh.geometry.dispose();
     this.sky.mesh.material.dispose();
     this.materials.dispose();

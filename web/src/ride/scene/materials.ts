@@ -1,4 +1,4 @@
-import { AdditiveBlending, CanvasTexture, Color, DoubleSide, type Material, MeshBasicMaterial, MeshLambertMaterial, type MeshLambertMaterialParameters, PointsMaterial, RepeatWrapping, SRGBColorSpace, Vector2 } from 'three';
+import { AdditiveBlending, CanvasTexture, Color, DoubleSide, type Material, MeshBasicMaterial, MeshLambertMaterial, type MeshLambertMaterialParameters, PointsMaterial, RepeatWrapping, SRGBColorSpace, type Texture, Vector2 } from 'three';
 import { spot } from '../../garage/models/material';
 import type { Light } from '../../yard/light';
 import type { Weather } from '../../yard/outside';
@@ -102,6 +102,11 @@ export class Materials {
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (mark > 0.75) totalEmissiveRadiance += uWater * 0.3;\nif (mark > 0.3 && mark < 0.4) totalEmissiveRadiance += diffuseColor.rgb * 1.6;');
     };
     return material;
+  }
+
+  /** Something with a picture on it, such as the number plates of all cars. Whoever asks for it has to free it. */
+  picture(map: Texture): MeshLambertMaterial {
+    return this.create({ map });
   }
 
   /** One picture of a window is on a wall many times: one for each three metres of width and height. */
