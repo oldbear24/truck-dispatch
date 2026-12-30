@@ -5,7 +5,7 @@ import { ads, answerTo, findingsOf } from '../dev/fakeUsed';
 import { sellers } from '../dev/sellers';
 import { AdPage } from './AdPage';
 import type { Ad } from './api';
-import { lastOffer, offerOf, ownOffer, partsOf, repairsOf, steps, vehicleIn } from './words';
+import { columnsFor, lastOffer, offerOf, ownOffer, partsOf, repairsOf, steps, vehicleIn } from './words';
 
 const page = (ad: Ad, balance = 10_000_000) => renderToStaticMarkup(<AdPage ad={ad} balance={balance} speed={4} taken={[]} onChanged={() => {}} onBought={() => {}} />);
 const [first] = ads as [Ad];
@@ -14,6 +14,7 @@ describe('an ad', () => {
   it('says nothing about hidden parts before the check, and everything afterwards', () => {
     const before = page(first);
     expect(before).toContain('What nobody has told you');
+    expect(before).toContain('The dealer would give you');
     expect(before).not.toContain('bad');
     expect(vehicleIn(first).condition).toEqual({ body: first.body });
     const findings = findingsOf(first.id);
@@ -43,6 +44,10 @@ describe('an ad', () => {
     expect(page(first, first.price)).not.toContain('more.');
     expect(page(first, first.price - 10_000)).toContain('You need €100 more.');
   });
+});
+
+it('has room for one ad and for many, and one place for the newspaper itself', () => {
+  expect([0, 1, 2, 3, 5, 6, 8].map(columnsFor)).toEqual([2, 2, 3, 3, 3, 4, 4]);
 });
 
 describe('the talk about the price', () => {

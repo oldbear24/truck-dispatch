@@ -3,6 +3,7 @@ import { useCityName } from '../cities';
 import { plural } from '../format';
 import { Icon } from '../Icon';
 import { Link } from '../Link';
+import { listText } from '../names';
 import { leave } from '../navigation';
 import { SmallPlate } from '../numbers/SmallPlate';
 import { TruckSign, VehicleName } from '../TruckSign';
@@ -31,7 +32,7 @@ export function VisitPanel({ name, yards, yard, vehicles, onYard }: { name: stri
         {yard.site && <p><Link to={{ panel: 'map', yard: yard.id }} className="place-link" aria-label={`${yard.site.name}, show on the map`}><Icon name="map" />{yard.site.name}</Link></p>}
         {there.length > 0 ? (
           <ul className="plot-facts">
-            {there.map(({ plot, kind, level, site }) => <li key={plot}>{buildingNames[kind!]}{level > 0 && `, level ${level}`}{site && (level ? `, level ${site.level} is being built` : ' is being built')}</li>)}
+            {there.map(({ plot, kind, level, site, guests }) => <li key={plot}>{buildingNames[kind!]}{level > 0 && `, level ${level}`}{site && (level ? `, level ${site.level} is being built` : ' is being built')}{guests?.some(Boolean) && `. There you see ${listText(guests.flatMap((g) => g?.name ?? []))}`}</li>)}
           </ul>
         ) : <p>Nothing is built here yet.</p>}
         {vehicles.length > 0 && (

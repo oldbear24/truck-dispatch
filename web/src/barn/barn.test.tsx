@@ -5,7 +5,9 @@ import { finds } from '../dev/fakeUsed';
 import { restoreSteps } from '../garage/catalogue/barn';
 import { vehicleModels } from '../garage/catalogue/vehicles';
 import type { Find } from './api';
-import { BarnCard, BarnFind } from './BarnFind';
+import type { Yard } from '../api';
+import { BarnCard, BarnFind, BarnList } from './BarnFind';
+import { barnYard, dueNow, findOf, inYard } from './useFinds';
 import { firstLook, stepText } from './words';
 
 const [heard, covered, started, working, done, without] = finds as [Find, Find, Find, Find, Find, Find];
@@ -45,6 +47,33 @@ describe('something from a barn', () => {
     expect(card(heard)).toContain('Hear more');
     expect(card(covered)).toContain('Go and look');
     expect(card(started)).toBe('');
+  });
+
+  it('is in the list of vehicles from the purchase until it drives', () => {
+    const list = renderToStaticMarkup(<BarnList finds={finds} chosen={undefined} />);
+    expect(list).toContain('Nobody has looked under it yet');
+    expect(list).toContain('1 of 5 steps are done');
+    expect(list).toContain('Your mechanics repair it: engine');
+    expect(list.match(/<li>/g)).toHaveLength(finds.filter((f) => f.state !== 'heard' && f.truckId === null).length);
+    expect(renderToStaticMarkup(<BarnList finds={[heard, done]} chosen={undefined} />)).toBe('');
+  });
+
+  it('is asked for again when a step should be finished, and not for ever', () => {
+    const { endsAt } = working.work!;
+    expect(dueNow(finds, endsAt - 1)).toBeNull();
+    const asked = Array.from({ length: 600 }, (_, i) => dueNow([working], endsAt + i * 500));
+    expect(asked[0]).not.toBeNull();
+    expect(new Set(asked).size).toBe(9);
+  });
+
+  it('stands in the yard with the best workshop, or at home', () => {
+    const yard = (id: number, isHome: boolean, level: number) => ({ id, isHome, plots: [{ kind: level ? 'workshop' : null, level }] }) as unknown as Yard;
+    expect(barnYard([yard(5, false, 0), yard(7, true, 0)])).toBe(7);
+    expect(barnYard([yard(5, false, 2), yard(7, true, 1)])).toBe(5);
+    expect(barnYard([])).toBeUndefined();
+    expect(findOf(inYard(3))).toBe(3);
+    expect(findOf(-4)).toBeNull();
+    expect(findOf(12)).toBeNull();
   });
 
   it('has an address', () => {

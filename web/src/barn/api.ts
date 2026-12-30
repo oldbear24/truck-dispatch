@@ -1,4 +1,4 @@
-// Old trucks from barns. This is a proposal for the server, which does not have it yet: `dev/fakeUsed.ts` answers instead.
+// Old trucks from barns, as in barn.go. Example data for them are in `dev/fakeUsed.ts`.
 import { request } from '../api';
 import type { Barn, RestoreStep } from '../garage/catalogue/barn';
 import type { VehicleId } from '../garage/catalogue/vehicles';
@@ -22,13 +22,15 @@ export interface Find {
   /** How it looks under its blanket. Nothing else about it is told before the blanket is gone. */
   shape: 'long' | 'round';
   /** Null until then. */
-  known: { model: VehicleId; name: string; plate: Plate } | null;
+  known: { model: VehicleId; name: string; plate: Plate | null } | null;
   barn: Barn;
   /** What each open step costs, and how many game hours it takes. None while it is covered. */
   steps: { step: RestoreStep; price: number; hours: number }[];
   work: { step: RestoreStep; startedAt: number; endsAt: number } | null;
   /** Why the work cannot begin now, such as "you need a workshop". Null if it can. */
   why: string | null;
+  /** The vehicle that it has become, when it drives again. */
+  truckId: number | null;
 }
 
 export const getFinds = () => request<Find[]>('/api/barn');

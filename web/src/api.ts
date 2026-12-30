@@ -342,6 +342,8 @@ export interface Truck {
   trailer?: TrailerKind | null;
   /** Null for other companies. Missing on a server from before fuel. */
   fuel?: TankOf | null;
+  /** It stands in the museum of a yard in its city, and does not drive. Missing on a server from before museums. */
+  isShown?: boolean;
   /** Null for other companies, and without a workshop. Missing on a server from before yards. */
   service?: { isOn: boolean; /** Until the next one. At 0 it gets one when it leaves from a yard with a workshop. */ kmLeft: number } | null;
   /** It was washed in the own yard, and shines until then. */
@@ -611,7 +613,7 @@ export interface Wishes { fuel?: FuelChoice; service?: boolean }
 export interface Transaction {
   id: number;
   at: number;
-  kind: 'capital' | 'freight' | 'trip_costs' | 'correction' | 'vehicle' | 'sale' | 'lease' | 'deposit' | 'decoration' | 'advert' | 'dispatcher' | 'cancel_fee' | 'land' | 'building' | 'yard' | 'service_job' | 'plate' | 'penalty' | 'repair' | 'inspection';
+  kind: 'capital' | 'freight' | 'trip_costs' | 'correction' | 'vehicle' | 'sale' | 'lease' | 'deposit' | 'decoration' | 'advert' | 'dispatcher' | 'cancel_fee' | 'land' | 'building' | 'yard' | 'service_job' | 'plate' | 'penalty' | 'repair' | 'inspection' | 'barn';
   /** Cities of the trip, if there was one. */
   from: string | null;
   to: string | null;
@@ -1212,6 +1214,8 @@ export interface Site {
 /** Money that comes back. The first entry counts that is not over yet, and the last one has no end. The amount can change while the page is open. */
 export type Back = readonly { amount: number; until: number | null }[];
 
+/** A vehicle in a museum, as everybody sees it. */
+export interface Guest extends Pick<Truck, 'id' | 'name' | 'type' | 'model' | 'look'> { plate: Plate | null }
 export interface Plot {
   /** Counted from 1. */
   plot: number;
@@ -1222,6 +1226,8 @@ export interface Plot {
   site: { level: BuildingLevel; startedAt: number; endsAt: number; /** For stopping it. */ back: Back } | null;
   /** For tearing the building down. Null as long as no level is finished. */
   back: Back | null;
+  /** Who stands in this museum, in the order of its stands, with null for a free one. Null for all other buildings, and missing on an older server. */
+  guests?: (Guest | null)[] | null;
 }
 /** The tank of the fuel station in a yard. Amounts are in litres, and prices in cents for one. */
 export interface YardFuel {
@@ -1318,7 +1324,7 @@ export interface PublicYard {
   isHome: boolean;
   site: Site | null;
   look: YardLook;
-  plots: { plot: number; kind: BuildingKind | null; level: 0 | BuildingLevel; site: { level: BuildingLevel; step: SiteStep } | null }[];
+  plots: { plot: number; kind: BuildingKind | null; level: 0 | BuildingLevel; site: { level: BuildingLevel; step: SiteStep } | null; guests?: (Guest | null)[] | null }[];
   growth: SiteStep | null;
 }
 export const getYardsOf = (company: number) => request<{ name: string; yards: PublicYard[] }>(`/api/companies/${company}/yards`);

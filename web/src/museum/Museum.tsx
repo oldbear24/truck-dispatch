@@ -1,35 +1,48 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Failed } from '../Failed';
 import { exactMoney, money } from '../format';
-import { modelOf, type Vehicle, VehiclePicture } from '../garage';
+import { modelOf, VehiclePicture } from '../garage';
 import { useDecision } from '../hooks/useDecision';
 import { Icon } from '../Icon';
-import { vehicleOf } from '../shop/vehicle';
-import { type Exhibit, type Museum, setStands } from './api';
+import { useLoaded } from '../hooks/useLoaded';
+import { Trouble } from '../panels/Trouble';
+import { useRefused } from '../used/useRefused';
+import { type Exhibit, getMuseum, type Museum, setStands } from './api';
 import './museum.css';
-import { earnsOf, standName, ticketOf, withExhibit } from './words';
+import { earnsOf, guestOf, standName, ticketOf, withExhibit } from './words';
 
-export const guestOf = ({ model, type, look, name, plate }: Exhibit): Vehicle => vehicleOf({ model, type, look, name, plate });
+/** @param trigger Changes when the vehicles of the company have done something, because then others can go in. */
+export function MuseumStation({ yard, trigger }: { yard: number; trigger: string }) {
+  const { data, error, reload } = useLoaded(() => getMuseum(yard), `${yard} ${trigger}`);
+  if (!data) return error ? <Trouble what="The museum" isOld={false} error={error} onRetry={reload} /> : <p className="hint" role="status">Looking for the light switch…</p>;
+  return <MuseumPart yard={yard} museum={data} onChanged={reload} />;
+}
 
 interface Props {
   yard: number;
   museum: Museum;
-  onChanged: (museum: Museum) => void;
+  onChanged: () => void;
 }
 
 /** Who stands where in the museum, and what visitors pay to see them. */
-export function MuseumPart({ yard, museum, onChanged }: Props) {
+export function MuseumPart({ yard, museum: known, onChanged }: Props) {
+  // An answer of the server is newer than what was loaded before.
+  const [latest, setLatest] = useState<Museum | null>(null);
+  useEffect(() => setLatest(null), [known]);
+  const museum = latest ?? known;
   const { stands, exhibits, entrance, visitors, costs, billDays } = museum;
   const [open, setOpen] = useState<number | null>(null);
   const { run, isBusy, failure, clear } = useDecision(`museum-${yard}`);
+  useRefused(failure, onChanged);
   const at = (id: number | null) => exhibits.find((e) => e.id === id);
   const ticket = ticketOf(museum, stands);
   const put = async (place: number, id: number | null) => {
     const next = withExhibit(stands, place, id);
     const answer = await run(next, (key) => setStands(yard, next, key));
     if (!answer) return;
-    onChanged(answer);
+    setLatest(answer);
     setOpen(null);
+    onChanged();
   };
   const shown = stands.flatMap((id) => at(id) ?? []);
   return (
@@ -41,7 +54,7 @@ export function MuseumPart({ yard, museum, onChanged }: Props) {
           {shown.map((e) => <div key={e.id}><dt>For {e.name}</dt><dd>{exactMoney(e.adds)}</dd></div>)}
         </dl>
       ) : <p className="notice is-calm">Nobody pays to see empty stands. Choose who gets the first place.</p>}
-      <p className="hint">About {visitors} visitors come every game day. That is {money(earnsOf(museum))} in {billDays} game days, and the building costs {money(costs)}.</p>
+      <p className="hint">{ticket > 0 ? `About ${visitors} visitors come every game day. That is ${money(earnsOf(museum))} in ${billDays} game days, and the building costs ${money(costs)}.` : `The building costs ${money(costs)} in ${billDays} game days.`}</p>
       <h3>On the stands</h3>
       <ul className="stands">
         {stands.map((id, i) => {

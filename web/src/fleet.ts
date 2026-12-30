@@ -66,6 +66,9 @@ export function rowsOf(trucks: Truck[], companyId: number, withPlaces: boolean):
   return rows;
 }
 
+/** Those that can drive. A vehicle in a museum still belongs to the company, but it gets no load and has no sign on the map. */
+export const onlyDriving = (trucks: Truck[]): Truck[] => (trucks.some((t) => t.isShown) ? trucks.filter((t) => !t.isShown) : trucks);
+
 /** Changes with every departure, every arrival, every next load and every goal that opens later, also when the visible cities stay the same. */
 export const whereabouts = (fleet: Truck[]) => fleet.map((t) => [t.id, t.trip?.id ?? t.cityId, t.trip?.opensMarket === false ? 'hidden' : '', ...nextLoads(t).map((l) => l.freightId)].join(':')).join();
 

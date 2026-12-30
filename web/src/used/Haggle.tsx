@@ -6,12 +6,14 @@ import { isCalm } from '../motion';
 import { Face } from '../people/Face';
 import '../people/people.css';
 import { type Ad, talkTo } from './api';
+import { useRefused } from './useRefused';
 import { lastOffer, offerOf, offersText, ownOffer, steps } from './words';
 
 /** A short talk about the price: three offers at most, and the seller answers each of them at once. */
-export function Haggle({ ad, onChanged }: { ad: Ad; onChanged: (ad: Ad) => void }) {
+export function Haggle({ ad, onChanged, onRefused }: { ad: Ad; onChanged: (ad: Ad) => void; onRefused: () => void }) {
   const { seller, talk } = ad;
   const { run, isBusy, failure, clear } = useDecision(`talk-${ad.id}`);
+  useRefused(failure, onRefused);
   const [own, setOwn] = useState('');
   const [why, setWhy] = useState<string | null>(null);
   const ownId = useId();

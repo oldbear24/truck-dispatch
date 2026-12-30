@@ -10,6 +10,7 @@ import { Link } from '../Link';
 import { leave } from '../navigation';
 import { Trouble } from '../panels/Trouble';
 import type { Service } from '../service/service';
+import { MuseumStation } from '../museum/Museum';
 import { ServiceStation } from '../service/ServiceStation';
 import { about, dueNow, realTime } from '../shop/words';
 import { type BuildingKind, type BuildingLevel, buildingNames, type PlotView } from '../yard/plots';
@@ -44,7 +45,11 @@ export function PlotPanel({ yard, plot, balance, speed, now, onPreview, service,
   const trucks = trucksOf(everybody, companyId);
   const first = !plot.kind && catalogue && (trucks === 1 ? <SecondTruck catalogue={catalogue} balance={balance} /> : <NextTruck catalogue={catalogue} />);
   /** It works on while its next level is built. */
-  const station = plot.kind === 'workshop' && plot.level > 0 && !yard.isAsleep && <ServiceStation yard={yard.id} {...{ service, everybody, companyId, speed, now, balance }} />;
+  const works = plot.level > 0 && !yard.isAsleep;
+  /** Changes when one of the own vehicles can go into the museum, or cannot any more. */
+  const moves = everybody.filter((t) => t.companyId === companyId).map((t) => `${t.id} ${t.cityId} ${t.isShown} ${t.next?.freightId}`).join();
+  const station = works && (plot.kind === 'workshop' ? <ServiceStation yard={yard.id} {...{ service, everybody, companyId, speed, now, balance }} />
+    : plot.kind === 'museum' && <MuseumStation yard={yard.id} trigger={`${plot.level} ${moves}`} />);
   return (
     <section className="card details plot-panel" tabIndex={-1} aria-label={`Plot ${plot.plot}`}>
       <header>

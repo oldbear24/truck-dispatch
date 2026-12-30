@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Address } from '../address';
-import type { Driver, How, NextLoad, Offered, OfferedTrailer, Trailer, Trip, Truck } from '../api';
+import type { Driver, How, NextLoad, Offered, OfferedTrailer, Trailer, Trip, Truck, Yard } from '../api';
 import { useCityName, useNames, usePlaceName } from '../cities';
 import { endOf, nextLoads, placeOf, trailerAfter } from '../fleet';
 import { clock, duration, exactMoney, kilometres, money } from '../format';
@@ -34,6 +34,10 @@ import { OwnPlate } from '../numbers/PlatePart';
 import { SmallPlate } from '../numbers/SmallPlate';
 import { stopText } from '../road/stops';
 import { Book } from '../care/Book';
+import { BarnFind, BarnList } from '../barn/BarnFind';
+import type { Finds } from '../barn/useFinds';
+import { museumOf } from '../museum/words';
+import { Ads } from '../used/Ads';
 import { CarePage } from '../care/CarePage';
 import { CareShort, WearLine } from '../care/CarePart';
 import { FleetCare } from '../care/FleetCare';
@@ -59,7 +63,11 @@ export function Progress({ trip, now }: { trip: Trip; now: number }) {
 }
 
 interface Props {
+  /** Also those that stand in a museum. */
   fleet: Truck[];
+  /** Null until they are loaded. */
+  yards: Yard[] | null;
+  finds: Finds;
   market: Market;
   /** The truck in it is the chosen one. A large screen shows the first one until the player chooses. */
   address: Address;
@@ -73,6 +81,8 @@ interface Props {
   onTrailerGone: (trailer: Trailer, how: 'sold' | 'returned', amount: number, isOther: boolean) => void;
   onCancelled: (truck: Truck, load: NextLoad) => void;
   onNew: (vehicle: { id: number; name: string }, model: Offered, how: How) => void;
+  /** Somebody has sold the company a used one. Its page says what comes next. */
+  onUsed: (vehicle: { id: number; name: string }) => void;
   onGone: (truck: Truck, how: 'sold' | 'returned', amount: number) => void;
   onDressed: (truck: Truck, name: string, price: number) => void;
   onDriver: (truck: Truck, driver: Driver | null) => void;
@@ -80,13 +90,18 @@ interface Props {
 
 /** The company's trucks and vans, and what the chosen one is doing. From here the player also gets to the dealer and to the workshop. */
 export function Trucks(props: Props) {
-  const { fleet, address, isPhone, balance, crew, speed, market, homeCity, onNew, onNewTrailer, onDressed } = props;
+  const { fleet, address, isPhone, balance, crew, speed, market, homeCity, finds, onNew, onNewTrailer, onDressed } = props;
   // What the player tries on a vehicle stays until it is paid or the page is loaded again.
   const [drafts, setDrafts] = useState<ReadonlyMap<number, Draft>>(new Map());
   const setDraft = (id: number, draft: Draft) => setDrafts((old) => new Map(old).set(id, draft));
   const [newest, setNewest] = useState<number | null>(null);
+  /** Just bought from an ad, so nobody looks after it yet. */
+  const [bought, setBought] = useState<number | null>(null);
   if (address.isDealer) {
     return <Dealer chosen={address.model} isPhone={isPhone} fleet={fleet} balance={balance} crew={crew} speed={speed} market={market} homeCity={homeCity} onNewTrailer={onNewTrailer} onNew={(vehicle, model, how) => { setNewest(vehicle.id); onNew(vehicle, model, how); }} />;
+  }
+  if (address.isUsed) {
+    return <Ads chosen={address.ad} balance={balance} speed={speed} now={props.now} taken={fleet.map((t) => t.name)} onBought={(vehicle) => { setNewest(vehicle.id); setBought(vehicle.id); props.onUsed(vehicle); }} />;
   }
   const dressed = address.isLook && fleet.find((t) => t.id === address.truck);
   if (dressed) {
@@ -96,12 +111,18 @@ export function Trucks(props: Props) {
     );
   }
   const cared = address.isCare && fleet.find((t) => t.id === address.truck);
-  if (cared) return <CarePage key={cared.id} truck={cared} balance={balance} speed={speed} />;
+  if (address.find !== undefined) {
+    const find = finds.list?.find((f) => f.id === address.find);
+    if (find) return <BarnFind key={find.id} find={find} balance={balance} speed={speed} now={props.now} onChanged={finds.onChanged} />;
+    return <section className="panel" aria-label="From a barn" data-panel="trucks" tabIndex={-1}><div className="scroll"><p className="hint" role="status">{finds.list ? 'This is not there any more. The farmer has not waited, or it drives again.' : 'Looking for the key of the barn…'}</p><Link to={{ panel: 'trucks' }} className="plain">Your vehicles</Link></div></section>;
+  }
+  if (cared) return <CarePage key={cared.id} truck={cared} balance={balance} speed={speed} isNew={cared.id === bought} />;
+  if (address.isCare && address.truck !== undefined && address.truck === newest) return <section className="panel" aria-label="Care" data-panel="trucks" tabIndex={-1}><div className="scroll"><p className="hint" role="status">Somebody hands you the keys…</p></div></section>;
   return <Fleet {...props} drafts={drafts} newest={newest} />;
 }
 
 /** @param newest The vehicle that the company has just got. The live connection may need a moment to know it. */
-function Fleet({ fleet, market, address, isPhone, now, drafts, newest, homeCity, onTrailerGone, ...rest }: Props & { drafts: ReadonlyMap<number, Draft>; newest: number | null }) {
+function Fleet({ fleet, finds, market, address, isPhone, now, drafts, newest, homeCity, onTrailerGone, ...rest }: Props & { drafts: ReadonlyMap<number, Draft>; newest: number | null }) {
   const names = useNames();
   const placeName = usePlaceName();
   const { truck: chosen, trailer: chosenTrailer } = address;
@@ -125,6 +146,7 @@ function Fleet({ fleet, market, address, isPhone, now, drafts, newest, homeCity,
         ))}
       </ul>
       {fleet.some((t) => t.own?.care) && <Link to={{ panel: 'trucks', isCare: true }} className="care-all" data-choice="care-all" aria-current={address.isCare || undefined}><Icon name="wrench" />Care for all vehicles{needing > 0 && <b>{needing}</b>}</Link>}
+      <BarnList finds={finds.list ?? []} chosen={address.find} />
       <TrailerList fleet={fleet} chosen={chosenTrailer} />
       {fleet.length > 0 && <GoneVehicles count={fleet.length} chosen={address.isDiary && !fleet.some((t) => t.id === chosen) ? chosen : undefined} />}
       <Link to={{ panel: 'trucks', isDealer: true }} className="plain with-icon get-another" data-choice="dealer"><Icon name="in" />Get another vehicle</Link>
@@ -143,9 +165,9 @@ function Fleet({ fleet, market, address, isPhone, now, drafts, newest, homeCity,
   );
 }
 
-type DetailsProps = { truck: Truck; offers: number; draft: Draft } & Pick<Props, 'fleet' | 'speed' | 'now' | 'balance' | 'crew' | 'onCancelled' | 'onGone' | 'onDriver'>;
+type DetailsProps = { truck: Truck; offers: number; draft: Draft } & Pick<Props, 'fleet' | 'yards' | 'speed' | 'now' | 'balance' | 'crew' | 'onCancelled' | 'onGone' | 'onDriver'>;
 
-function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCancelled, onGone, onDriver }: DetailsProps) {
+function Details({ truck, fleet, yards, offers, draft, speed, now, balance, crew, onCancelled, onGone, onDriver }: DetailsProps) {
   const cityName = useCityName();
   const names = useNames();
   const { trip, number, type } = truck;
@@ -166,6 +188,29 @@ function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCan
       {truck.shinesUntil != null && truck.shinesUntil > now && <p className="hint">Fresh from your truck wash. It shines until {clock(truck.shinesUntil)}.</p>}
     </section>
   );
+  if (truck.isShown) {
+    const at = museumOf(yards, truck.id);
+    return (
+      <div className="scroll plan">
+        <div className="plan-head">
+          <header className="truck-head">
+            <TruckSign number={number} type={type} />
+            <div>
+              <h2>{truck.name} <small>{typeName[type]} {number}</small></h2>
+              <p>{truckState(truck, now, names)}</p>
+              <span className="plate-and-flags"><SmallPlate plate={truck.plate} /></span>
+            </div>
+          </header>
+        </div>
+        <div className="plan-side">{look}</div>
+        <div className="plan-facts">
+          <p className="on-show">{truck.name} does not drive any more, and visitors pay to see it. It costs nothing, and its driver is free for another vehicle.</p>
+          <p className="hint">To let it drive again or to sell it, take it out of the museum first.</p>
+          {at && <Link to={{ panel: 'home', ...(!at.yard.isHome && { yard: at.yard.id }), plot: at.plot }} className="action">Go to the museum</Link>}
+        </div>
+      </div>
+    );
+  }
   const driver = <DriverPart truck={truck} fleet={fleet} crew={crew} speed={speed} now={now} onDriver={onDriver} />;
   return (
     <div className="scroll plan">

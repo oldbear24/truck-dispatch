@@ -15,7 +15,7 @@ import { Trouble } from '../panels/Trouble';
 import { TrailerDeal, TrailerModels } from '../trailers/TrailerDeal';
 import { trailerName } from '../trailers/words';
 import { TruckSign } from '../TruckSign';
-import type { Ad } from '../used/api';
+import { getAds } from '../used/api';
 import { AdsLink } from '../used/AdsLink';
 import { typeName, vehicleTypes } from '../vehicles';
 import { Bill, missing } from './Bill';
@@ -35,16 +35,16 @@ interface Props {
   speed: number;
   market: Market;
   homeCity: string;
-  /** The ads for used vehicles. Without them, nobody hears of the newspaper. */
-  used?: readonly Pick<Ad, 'price'>[];
   /** The company has a new vehicle. */
   onNew: (vehicle: { id: number; name: string }, model: Offered, how: How) => void;
   onNewTrailer: (id: number, offer: OfferedTrailer, how: How) => void;
 }
 
 /** Where a company gets another vehicle: the models on the left, and everything about one of them on the right. */
-export function Dealer({ chosen, isPhone, fleet, balance, crew, speed, market, homeCity, used, onNew, onNewTrailer }: Props) {
+export function Dealer({ chosen, isPhone, fleet, balance, crew, speed, market, homeCity, onNew, onNewTrailer }: Props) {
   const { data, error, reload } = useLoaded(getDealer, undefined, true);
+  // An older server has no ads, and then nobody hears of the newspaper.
+  const { data: used } = useLoaded(getAds);
   const all = (data?.models ?? []).toSorted((a, b) => vehicleTypes.indexOf(a.type) - vehicleTypes.indexOf(b.type) || a.price - b.price);
   const trailer = data?.trailers?.find((t) => t.kind === chosen);
   const model = trailer ? undefined : all.find((m) => m.id === chosen) ?? (isPhone ? undefined : all[0]);
@@ -91,7 +91,7 @@ function Line({ model, isChosen, balance }: { model: Offered; isChosen: boolean;
   );
 }
 
-function Details({ model, all, fleet, balance, crew, speed, onNew }: { model: Offered; all: Offered[] } & Omit<Props, 'chosen' | 'isPhone' | 'used' | 'market' | 'homeCity' | 'onNewTrailer'>) {
+function Details({ model, all, fleet, balance, crew, speed, onNew }: { model: Offered; all: Offered[] } & Omit<Props, 'chosen' | 'isPhone' | 'market' | 'homeCity' | 'onNewTrailer'>) {
   const { id, lease, price, type } = model;
   const taken = fleet.map((t) => t.name);
   // Proposed as soon as the company is known. After that nothing changes under the player's hand.

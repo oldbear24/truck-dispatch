@@ -1,4 +1,18 @@
+import type { Guest, Plot, Yard } from '../api';
+import type { Vehicle } from '../garage/catalogue/vehicles';
+import { vehicleOf } from '../shop/vehicle';
+import type { PlotView } from '../yard/plots';
 import type { Museum } from './api';
+
+export const guestOf = ({ model, type, look, name, plate }: Guest): Vehicle => vehicleOf({ model, type, look, name, plate });
+/** What the picture of a yard shows of those in its museum. */
+export const guestsIn = ({ guests }: Pick<Plot, 'guests'>): Pick<PlotView, 'guests'> => (guests ? { guests: guests.map((g) => g && guestOf(g)) } : {});
+
+/** The plot where a vehicle stands on show, or null. */
+export function museumOf(yards: readonly Yard[] | null, truckId: number): { yard: Yard; plot: number } | null {
+  for (const yard of yards ?? []) for (const { plot, guests } of yard.plots) if (guests?.some((g) => g?.id === truckId)) return { yard, plot };
+  return null;
+}
 
 /** What one visitor pays with these vehicles on the stands. */
 export const ticketOf = ({ entrance, exhibits }: Pick<Museum, 'entrance' | 'exhibits'>, stands: Museum['stands']): number =>

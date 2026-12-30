@@ -1,5 +1,6 @@
 /* The museum on its plot. The ticket is the one thing that a visitor holds in the hand. */
 .museum { margin-top: 0.5rem; }
+.museum + p { margin-top: 1rem; }
 .museum h3 { margin-top: 1rem; }
 .museum .notice { margin: 0; }
 .ticket { position: relative; display: grid; gap: 0.0625rem; padding: 0.625rem 1.25rem 0.6875rem; color: #22211e; background: radial-gradient(circle at 0 50%, transparent 0.4375rem, #e6c987 0.46rem) left / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, transparent 0.4375rem, #e6c987 0.46rem) right / 51% 100% no-repeat; border-radius: 0.25rem; }
@@ -26,3 +27,6 @@
 .exhibits .adds { font-weight: 600; font-variant-numeric: tabular-nums; }
 .exhibits .because { grid-column: 1 / 3; font-size: 0.875rem; line-height: 1.35; color: var(--haze); }
 .exhibits [aria-disabled='true'] small { color: inherit; }
+
+/* On the page of a vehicle that stands in it. On a phone, its buttons are above. */
+.on-show { margin-top: 1rem; text-wrap: pretty; }

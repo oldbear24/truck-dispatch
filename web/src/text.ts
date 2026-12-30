@@ -92,6 +92,7 @@ function standText({ id, trip, own }: Truck, now: number, names: Names): string 
 
 export function truckState(truck: Truck, now: number, names: Names): string {
   const { cityId, placeId, trip } = truck;
+  if (truck.isShown) return `Stands in the museum in ${names.city(cityId!)}`;
   if (truck.at) return `Waits at ${stopText(truck.at.stop)}${truck.at.load ? `, with a load for ${names.city(truck.at.load.to)}` : ''}`;
   if (!trip && truck.own?.busy && truck.own.busy.until > now) return truck.own.busy.with === 'workshop' ? `Gets new parts in a workshop in ${names.city(cityId!)}` : `Changes its trailer ${standsAt(names, cityId!, placeId).at}`;
   if (!trip) return `Waits ${standsAt(names, cityId!, placeId).at}${isWithoutDriver(truck) ? ', without a driver' : ''}`;
@@ -110,6 +111,7 @@ export function truckState(truck: Truck, now: number, names: Names): string {
 
 /** When a vehicle can go on, in one or two words. */
 export function whenReady(t: Truck, now: number): string {
+  if (t.isShown) return 'Museum';
   if (t.trip) return clock(t.trip.stopsAt?.at ?? t.trip.arrivesAt);
   if (isWithoutDriver(t)) return 'No driver';
   const readyAt = Math.max(t.driver?.readyAt ?? 0, t.own?.busy?.until ?? 0);
@@ -118,6 +120,7 @@ export function whenReady(t: Truck, now: number): string {
 
 /** Where in its city a truck without a trip stands. */
 export function standsText(truck: Truck, placeName: PlaceName): string {
+  if (truck.isShown) return 'Visitors look at it';
   if (truck.at) return 'Give it something to do';
   const place = placeName(placeOf(truck));
   return place === null ? 'No load' : `At ${place}`;

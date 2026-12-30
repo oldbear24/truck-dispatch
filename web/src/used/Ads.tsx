@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { useCityName } from '../cities';
 import { kilometres, money } from '../format';
 import { modelOf, UsedPicture } from '../garage';
@@ -9,11 +10,11 @@ import { Trouble } from '../panels/Trouble';
 import { type Ad, getAds } from './api';
 import { AdPage } from './AdPage';
 import './used.css';
-import { newspaper, untilText, vehicleIn, yearsText } from './words';
+import { columnsFor, newspaper, untilText, vehicleIn, yearsText } from './words';
 
 interface Props {
   /** The ad in the address. */
-  chosen?: number;
+  chosen: number | undefined;
   balance: number | null;
   /** Game hours per real hour. */
   speed: number;
@@ -36,14 +37,21 @@ export function Ads({ chosen, balance, speed, now, taken, onBought }: Props) {
         {error && <Trouble what="The newspaper" isOld={data !== null} error={error} onRetry={reload} />}
         {!data && !error && <p className="hint" role="status">Looking for the page with the ads…</p>}
         {ads && (
-          <div className="newspaper">
+          <div className="newspaper" style={{ '--columns': columnsFor(ads.length) } as CSSProperties}>
             <header>
               <p>Found by the road, read in every cab</p>
               <h2>{newspaper}</h2>
-              <p>{ads.length === 0 ? 'Used trucks and vans' : `${ads.length} used trucks and vans`}. Everybody reads the same ads, so be quick.</p>
+              <p>{ads.length === 0 ? 'Used trucks and vans.' : ads.length === 1 ? 'One used vehicle.' : `${ads.length} used vehicles.`} Everybody reads the same ads, so be quick.</p>
             </header>
             {chosen !== undefined && <p className="gone" role="status">That one is gone. Somebody was quicker, or the ad has ended.</p>}
-            {ads.length === 0 ? <p className="gone">No ads today. The next ones come soon.</p> : <ul>{ads.map((a) => <li key={a.id}><SmallAd ad={a} balance={balance} /></li>)}</ul>}
+            {ads.length === 0 ? (
+              <div className="no-ads"><h3>Nobody sells anything today</h3><p>That happens. Everybody seems to be happy with their trucks. The next ad comes in some hours.</p></div>
+            ) : (
+              <ul>
+                {ads.map((a) => <li key={a.id}><SmallAd ad={a} balance={balance} /></li>)}
+                {ads.length !== 4 && ads.length < 8 && <li className="more-soon"><p>That was all for now. New ads come every day.</p></li>}
+              </ul>
+            )}
           </div>
         )}
       </div>

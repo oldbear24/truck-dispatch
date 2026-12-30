@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useCityName } from '../cities';
 import { Failed } from '../Failed';
 import { duration, kilometres, money } from '../format';
@@ -15,6 +15,7 @@ import { longestName, nextName } from '../shop/vehicle';
 import { type Ad, buyUsed, checkAd, type Findings } from './api';
 import { Haggle } from './Haggle';
 import './used.css';
+import { useRefused } from './useRefused';
 import { outsideText, partsOf, repairsOf, untilText, vehicleIn, yearsText } from './words';
 
 interface Props {
@@ -31,6 +32,7 @@ export function AdPage({ ad: known, balance, speed, taken, onChanged, onBought }
   const cityName = useCityName();
   // An answer of the server is newer than the list.
   const [latest, setLatest] = useState<Ad | null>(null);
+  useEffect(() => setLatest(null), [known]); // the next list knows it, too
   const ad = latest ?? known;
   const { model, city, seller, headline, text, talk, check, until, newPrice, plate, type } = ad;
   const [isBuying, setIsBuying] = useState(false);
@@ -54,7 +56,7 @@ export function AdPage({ ad: known, balance, speed, taken, onChanged, onBought }
         <div className="about-ad">
           <header>
             <h2>{modelOf(model).name} <small>Used {type}</small></h2>
-            <NumberPlate plate={plate} className="plate" />
+            {plate && <NumberPlate plate={plate} className="plate" />}
           </header>
           <dl className="load">
             <dt>Has driven</dt><dd>{kilometres(ad.meters)}</dd>
@@ -64,9 +66,10 @@ export function AdPage({ ad: known, balance, speed, taken, onChanged, onBought }
             <dt>The ad stays</dt><dd>{untilText(until)}</dd>
             {newPrice !== null && <><dt>A new one costs</dt><dd>{money(newPrice)}</dd></>}
           </dl>
-          {check.findings ? <Found findings={check.findings} price={price} newPrice={newPrice} speed={speed} /> : <Unknown ad={ad} cityText={cityName(city)} balance={balance} onChecked={change} />}
+          <p className="dealer-pays">The dealer would give you {money(ad.dealerPays)} for it, if nothing is wrong.</p>
+          {check.findings ? <Found findings={check.findings} price={price} newPrice={newPrice} speed={speed} /> : <Unknown ad={ad} cityText={cityName(city)} balance={balance} onChecked={change} onRefused={onChanged} />}
         </div>
-        <Haggle ad={ad} onChanged={change} />
+        <Haggle ad={ad} onChanged={change} onRefused={onChanged} />
       </div>
       <div className="actions">
         {lacks > 0 && <p className="notice">You need {money(Math.ceil(lacks / 100) * 100)} more.</p>}
@@ -75,14 +78,15 @@ export function AdPage({ ad: known, balance, speed, taken, onChanged, onBought }
           <button type="button" className="action" aria-disabled={lacks > 0 || balance === null} onClick={() => { if (lacks === 0 && balance !== null) setIsBuying(true); }}>Buy it</button>
         </div>
       </div>
-      {isBuying && <Buy ad={ad} price={price} balance={balance} speed={speed} taken={taken} onClose={() => setIsBuying(false)} onBought={onBought} />}
+      {isBuying && <Buy ad={ad} price={price} balance={balance} speed={speed} taken={taken} onClose={() => setIsBuying(false)} onBought={onBought} onRefused={onChanged} />}
     </section>
   );
 }
 
 /** The parts that nobody has looked at, with the two ways to go on. */
-function Unknown({ ad, cityText, balance, onChecked }: { ad: Ad; cityText: string; balance: number | null; onChecked: (ad: Ad) => void }) {
+function Unknown({ ad, cityText, balance, onChecked, onRefused }: { ad: Ad; cityText: string; balance: number | null; onChecked: (ad: Ad) => void; onRefused: () => void }) {
   const { run, isBusy, failure } = useDecision(`check-${ad.id}`);
+  useRefused(failure, onRefused);
   const { kind, axles } = modelOf(ad.model);
   const { price } = ad.check;
   const lacks = missing(price, balance);
@@ -140,10 +144,11 @@ function Found({ findings, price, newPrice, speed }: { findings: Findings; price
   );
 }
 
-function Buy({ ad, price, balance, speed, taken, onClose, onBought }: { ad: Ad; price: number; balance: number | null; speed: number; onClose: () => void } & Pick<Props, 'taken' | 'onBought'>) {
+function Buy({ ad, price, balance, speed, taken, onClose, onBought, onRefused }: { ad: Ad; price: number; balance: number | null; speed: number; onClose: () => void; onRefused: () => void } & Pick<Props, 'taken' | 'onBought'>) {
   const cityName = useCityName();
   const [name, setName] = useState(() => nextName(taken));
   const { run, isBusy, failure } = useDecision(`buy-used-${ad.id}`);
+  useRefused(failure, onRefused);
   const nameId = useId();
   const send = async () => {
     const wished = name.trim();
@@ -154,6 +159,7 @@ function Buy({ ad, price, balance, speed, taken, onClose, onBought }: { ad: Ad; 
     <Confirm title={`Buy the ${modelOf(ad.model).name}?`} submit={`Buy it for ${money(price)}`} isBusy={isBusy} failure={failure} canSubmit={name.trim() !== ''} onSubmit={send} onClose={onClose}>
       <p>{ad.check.findings ? 'You know what is worn, and it stays like that until you repair it.' : 'Nobody has checked it for you. After you have paid, there is no way back.'}</p>
       <p>It stands in {cityName(ad.city)} then, without a driver. One of yours can come by train, which takes {trainText(speed)}. Until you have paid, somebody else can be quicker, also when you have a deal.</p>
+      <p>Nobody looks after it until you choose who does. You can do that right after you have paid.</p>
       <div className="fields"><label htmlFor={nameId}>Its name</label><input id={nameId} value={name} maxLength={longestName} autoComplete="off" disabled={isBusy} onChange={(e) => setName(e.target.value)} /></div>
       <Bill what="Price" price={price} balance={balance} />
     </Confirm>
