@@ -778,3 +778,39 @@ func TestSomebodyPaysTheNeighbour(t *testing.T) {
 	}
 }
 
+// As long as a player waits for a road, nobody looks for places where strangers could stand.
+// The roads to a breakdown are for a player who waits, too.
+func TestPlayersAskBeforeStrangers(t *testing.T) {
+	w, router := newWorkshop(t, 1)
+	answer, begun, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() {
+		w.planner.ask(t.Context(), func() (routing.Route, error) { close(begun); <-answer; return routing.Route{}, nil })
+		close(done)
+	}()
+	<-begun
+	found := make(chan error)
+	go func() { found <- w.findSpots(t.Context()) }()
+	select {
+	case err := <-found:
+		t.Fatalf("it does not wait for the player: %v", err)
+	case <-time.After(500 * time.Millisecond):
+	}
+	router.mu.Lock()
+	if n := len(*router.roads); n != 0 {
+		t.Errorf("it has asked for %d roads", n)
+	}
+	router.mu.Unlock()
+	m := w.breaksDown(40 * time.Minute) // asks while the other player waits
+	if option(m, ownHelp).ID == "" {
+		t.Errorf("options = %+v", m.Options)
+	}
+	close(answer)
+	<-done
+	must(t, <-found)
+	for w.count(`SELECT count(*) FROM call_spot`) == 0 {
+		must(t, w.findSpots(t.Context()))
+	}
+	if n, spots := w.count(`SELECT count(*) FROM route_cache WHERE detour_to = 'service' AND id NOT IN (SELECT route_id FROM help_road WHERE route_id IS NOT NULL)`), w.count(`SELECT count(*) FROM call_spot`); n != spots {
+		t.Errorf("%d roads are stored for %d places", n, spots)
+	}
+}
