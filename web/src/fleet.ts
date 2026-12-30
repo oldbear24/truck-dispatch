@@ -132,14 +132,15 @@ export function fitOf(truck: Truck, order: Order, trailers: readonly Trailer[] |
   const { type, cityId, trip } = truck;
   if ('freight' in order && order.freight.vehicle !== type) return { kind: 'wrongType', needs: order.freight.vehicle };
   if ('to' in order && trip) return { kind: 'onRoad', until: trip.arrivesAt };
-  if ('to' in order && order.to === cityId) return { kind: 'there' };
+  if (order.fetch && type !== 'truck') return { kind: 'wrongType', needs: 'truck' };
+  if ('to' in order && order.to === cityId && !order.fetch) return { kind: 'there' };
   if (!trip && isWithoutDriver(truck)) return { kind: 'noDriver' };
   if ('to' in order) return { kind: 'now' };
   if (nextLoads(truck).length >= mostNext) return { kind: 'taken' };
   const { city, at } = endOf(truck);
   const isThere = city === order.freight.from;
   if (!isThere && !canFetchIn(truck, order.freight.from)) return { kind: trip ? 'elsewhere' : 'away', city: city! };
-  const pull = pullFor(truck, order.freight, trailers);
+  const pull: Pull = order.fetch ? { kind: 'has' } : pullFor(truck, order.freight, trailers);
   if (pull.kind === 'missing') return { kind: 'noTrailer', needs: order.freight.trailer!, stands: pull.stands, hasAny: pull.hasAny, isNext: trip !== null, ...(!isThere && { begins: city! }) };
   return { ...(trip ? { kind: 'next', at } : { kind: 'now' }), ...(!isThere && { emptyFrom: city! }) };
 }

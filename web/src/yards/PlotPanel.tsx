@@ -44,7 +44,7 @@ export function PlotPanel({ yard, plot, balance, speed, now, onPreview, service,
   const trucks = trucksOf(everybody, companyId);
   const first = !plot.kind && catalogue && (trucks === 1 ? <SecondTruck catalogue={catalogue} balance={balance} /> : <NextTruck catalogue={catalogue} />);
   /** It works on while its next level is built. */
-  const station = plot.kind === 'workshop' && plot.level > 0 && !yard.isAsleep && <ServiceStation yard={yard.id} {...{ service, everybody, companyId, speed, now }} />;
+  const station = plot.kind === 'workshop' && plot.level > 0 && !yard.isAsleep && <ServiceStation yard={yard.id} {...{ service, everybody, companyId, speed, now, balance }} />;
   return (
     <section className="card details plot-panel" tabIndex={-1} aria-label={`Plot ${plot.plot}`}>
       <header>

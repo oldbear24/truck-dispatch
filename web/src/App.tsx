@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { type Me, type World, getMe, getWorld } from './api';
-import { Cities, Places } from './cities';
+import { Cities, isNotOpen, Places } from './cities';
 import { Entrance } from './Entrance';
 import { Game } from './Game';
+
+const asksAgain = 3 * 60_000;
 
 export function App() {
   const [world, setWorld] = useState<World | null>(null);
@@ -20,6 +22,14 @@ export function App() {
     }, (e) => current && setFailure(e instanceof Error ? e.message : String(e)));
     return () => { current = false; };
   }, [attempt]);
+
+  // A city opens when somebody has given the server the new map, and nobody has to load the page again for that.
+  const isWaiting = world?.cities.some(isNotOpen) === true;
+  useEffect(() => {
+    if (!isWaiting) return;
+    const timer = setInterval(() => { getWorld().then(({ cities }) => setWorld((old) => old && { ...old, cities }), () => {}); }, asksAgain);
+    return () => clearInterval(timer);
+  }, [isWaiting]);
 
   const cities = useMemo(() => new Map(world?.cities.map((c) => [c.id, c])), [world]);
   const places = useMemo(() => new Map(world?.cities.flatMap((c) => c.places.map((p) => [p.id, p] as const))), [world]);

@@ -6,11 +6,13 @@ import { VehiclePicture } from '../garage';
 import { useDecision } from '../hooks/useDecision';
 import { Icon } from '../Icon';
 import { Link } from '../Link';
+import { OwnPlate } from '../numbers/PlatePart';
+import { SmallPlate } from '../numbers/SmallPlate';
 import { Confirm } from '../shop/Confirm';
 import { Showcase } from '../shop/Showcase';
 import { vehicleOfTrailer } from './look';
 import './trailers.css';
-import { hasSpecial, standInFor, useTrailers, whyKept } from './trailers';
+import { hasSpecial, isFree, standInFor, useTrailers, whyKept } from './trailers';
 import { aboutTrailer, keptText, titleOf, trailerName, whereText } from './words';
 
 /** All trailers of the company, below the vehicles. Whoever has only the ones behind the trucks finds it closed. */
@@ -28,7 +30,7 @@ export function TrailerList({ fleet, chosen }: { fleet: Truck[]; chosen?: number
             <Link to={{ panel: 'trucks', trailer: t.id }} data-choice={`trailer-${t.id}`} aria-current={t.id === chosen || undefined}>
               <VehiclePicture vehicle={vehicleOfTrailer(t, fleet)} width={64} height={42} alt="" />
               <span className="called">{titleOf(t)}</span>
-              <span className="state">{whereText(t, fleet, cityName)}</span>
+              <span className="state">{whereText(t, fleet, cityName)}<SmallPlate plate={t.plate} /></span>
             </Link>
           </li>
         ))}
@@ -55,12 +57,13 @@ export function TrailerDetails({ trailer: t, fleet, homeCity, balance, onGone }:
       <div className="plan-head">
         <h2>{titleOf(t)}</h2>
         <p>{whereText(t, fleet, cityName)}.</p>
+        <SmallPlate plate={t.plate} />
       </div>
-      <div className="plan-side"><Showcase vehicle={vehicleOfTrailer(t, fleet)} /></div>
+      <div className="plan-side"><section className="its-look" aria-label="Its look"><Showcase vehicle={vehicleOfTrailer(t, fleet)} /><OwnPlate of="trailers" id={t.id} name={titleOf(t).toLowerCase()} plate={t.plate} balance={balance} /></section></div>
       <div className="plan-facts">
         <p className="about-trailer">{aboutTrailer[t.kind]}</p>
         {truck ? <Link to={{ panel: 'trucks', truck: truck.id }} className="plain">Show {truck.name}</Link>
-          : t.cityId && <p className="hint">A truck takes it by itself in {cityName(t.cityId)}, when a load needs it. On an empty trip from there, you can take it along.</p>}
+          : t.cityId && <><p className="hint">A truck in {cityName(t.cityId)} takes it by itself when a load needs it. A truck from another city can fetch it.</p>{isFree(t) && <Link to={{ panel: 'freight', isEmpty: true, city: t.cityId, vehicle: 'truck', fetch: t.id }} className="action">Fetch it with a truck</Link>}</>}
         <PartWith trailer={t} fleet={fleet} homeCity={homeCity} balance={balance} onGone={onGone} />
       </div>
     </div>
@@ -119,7 +122,7 @@ export function ItsTrailer({ truck, then }: { truck: Truck; /** After its loads,
     <section className="trailer-part">
       <h3>Trailer</h3>
       {own ? (
-        <Link to={{ panel: 'trucks', trailer: own.id }} className="its-trailer"><Icon name={own.kind} /><span><b>{titleOf(own)}</b>{own.kind === 'curtain' ? 'For most loads' : 'For special loads'}</span></Link>
+        <Link to={{ panel: 'trucks', trailer: own.id }} className="its-trailer"><Icon name={own.kind} /><span><b>{titleOf(own)}</b>{own.kind === 'curtain' ? 'For most loads' : 'For special loads'}<SmallPlate plate={own.plate} /></span></Link>
       ) : <p>{truck.name} has no trailer now. It can drive empty, and it takes one by itself where a load needs one and a free one stands.</p>}
       {then !== undefined && <p className="hint">{then === null ? 'After its next loads, it has none.' : `After its next loads, it has a ${trailerName[then].toLowerCase()}.`}</p>}
     </section>

@@ -378,7 +378,7 @@ export class YardScene {
       const place = new Group();
       place.position.set(at.x, 0, at.z);
       place.rotation.y = (at.turn * Math.PI) / 180;
-      const truck = createServiceTruck({ kind: 'own', colours: company.colours, name: bay.name, sign: company.name });
+      const truck = createServiceTruck({ kind: 'own', colours: company.colours, name: bay.name, sign: company.name, ...(bay.plate && { plate: bay.plate }) });
       truck.position.set(bay.x, 0, bay.z);
       truck.rotation.y = (bay.turn * Math.PI) / 180;
       place.add(truck);

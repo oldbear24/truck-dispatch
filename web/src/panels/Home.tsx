@@ -128,16 +128,17 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
   const trucks = useMemo(() => shown.filter((t) => visit === undefined || (t.companyId === visit && t.cityId === city)).map((t) => {
     const vehicle = { ...vehicleOf(t), ...(t.shinesUntil && t.shinesUntil > Date.now() && { dirt: 0 }) };
     // A server from before trailers says nothing, and then the yard chooses one.
-    return { id: t.id, number: t.number, kind: t.type, name: t.name, isHome: t.cityId === city, vehicle, ...(t.trailer !== undefined && { trailer: t.trailer && trailerLike(t.trailer, vehicle) }) };
+    return { id: t.id, number: t.number, kind: t.type, name: t.name, isHome: t.cityId === city, vehicle, ...(t.trailer !== undefined && { trailer: t.trailer && { ...trailerLike(t.trailer, vehicle), ...(t.trailerPlate && { plate: t.trailerPlate }) } }) };
   }), [shown, visit, city]);
   const trailers = useMemo(() => (visit === undefined ? own?.filter((t) => t.cityId === city).map((t) => ({ id: t.id, number: t.number, name: titleOf(t), vehicle: vehicleOfTrailer(t, fleet) })) : undefined), [own, fleet, city, visit]);
 
   const open = (visit === undefined && !isDecor && !isLand && yard?.plots.find((p) => p.plot === openPlot)) || null;
   const [preview, setPreview] = useState<PlotView | null>(null);
-  const helpers = cards.service.trucks.filter((t) => t.yardId === yard?.id && t.companyId === me.company.id).map((t) => (isAtHome(t, now) ? t.name : null));
+  const stand = cards.service.trucks.filter((t) => t.yardId === yard?.id && t.companyId === me.company.id);
+  const [helpers, plates] = [stand.map((t) => (isAtHome(t, now) ? t.name : null)), stand.map((t) => t.plate ?? null)];
   // The picture changes only with the steps of a building site, not with every second.
-  const views = JSON.stringify(visited?.plots ?? yard?.plots.map((p) => (preview && p === open ? preview : { ...viewOf(p, now), ...(p.kind === 'workshop' && { helpers }) })) ?? []);
-  const plots = useMemo((): PlotView[] => (JSON.parse(views) as PlotView[]).map(({ kind, level, site, helpers }) => ({ kind, level, site, ...(helpers && { helpers }) })), [views]);
+  const views = JSON.stringify(visited?.plots ?? yard?.plots.map((p) => (preview && p === open ? preview : { ...viewOf(p, now), ...(p.kind === 'workshop' && { helpers, plates }) })) ?? []);
+  const plots = useMemo((): PlotView[] => (JSON.parse(views) as PlotView[]).map(({ kind, level, site, helpers, plates }) => ({ kind, level, site, ...(helpers && { helpers, plates }) })), [views]);
 
   /** What the player tries for the looks of each yard. It outlives the panel, so that nobody loses it. */
   const [drafts, setDrafts] = useState<ReadonlyMap<number, YardLook>>(new Map());
@@ -171,7 +172,7 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
           </nav>
         )}
         <div ref={column} className="cards">
-          {visit !== undefined ? <Visited guest={guest} vehicles={trucks.length} />
+          {visit !== undefined ? <Visited guest={guest} vehicles={everybody.filter((t) => t.companyId === visit && t.cityId === city)} />
             : isLand && yards ? <LandPanel yards={yards} notes={notes} balance={balance} speed={speed} now={now} />
             : isDecor && yard ? <DecorPanel key={yard.id} yard={yard} look={draft ?? {}} onLook={(next) => setDrafts((old) => new Map(old).set(yard.id, next))} slot={slot && slotsIn(yard.size, yard.isHome).includes(slot as DecorSlot) ? (slot as DecorSlot) : null} balance={balance} onDone={() => leave(at)} />
             : yard && open ? <PlotPanel yard={yard} plot={open} balance={balance} speed={speed} now={now} onPreview={setPreview} service={cards.service} everybody={everybody} companyId={me.company.id} />
@@ -190,7 +191,7 @@ function useVisit(company: number | undefined, yard: number | undefined) {
   return { name: data?.name, yards, yard: yards.find((y) => y.id === chosen) ?? yards.find((y) => y.id === yard) ?? yards.find((y) => y.isHome) ?? yards[0] ?? null, error, reload, setChosen };
 }
 
-function Visited({ guest: { name, yards, yard, error, reload, setChosen }, vehicles }: { guest: ReturnType<typeof useVisit>; vehicles: number }) {
+function Visited({ guest: { name, yards, yard, error, reload, setChosen }, vehicles }: { guest: ReturnType<typeof useVisit>; vehicles: readonly Truck[] }) {
   if (yard && name) return <VisitPanel name={name} yards={yards} yard={yard} vehicles={vehicles} onYard={setChosen} />;
   return (
     <section className="card details" tabIndex={-1}>
@@ -256,6 +257,7 @@ function Cards({ me, serverNews, unreadLetters, mail, absence, fleet, market, ba
                   {t.trip && <Progress trip={t.trip} now={now} />}
                 </Link>
                 {t.next ? <p className="hint">Goes on by itself, {listText(nextLoads(t).map((l) => `to ${tripEnds(names, l).to.name} at ${clock(l.departsAt)}`))}.</p>
+                  : t.at ? <Link to={{ panel: 'trucks', truck: t.id }} className="action">Give it something to do</Link>
                   : isWithoutDriver(t) && !t.trip ? <Link to={{ panel: 'trucks', truck: t.id }} className="plain">Choose a driver</Link>
                   : <Link to={{ panel: 'freight', from: city, vehicle: t.type }} className={t.trip || step ? 'plain' : 'action'}>{findText(offers, t.type, cityName(city))}</Link>}
               </li>

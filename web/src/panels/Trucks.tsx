@@ -30,6 +30,10 @@ import { HeavyFact, Swap, TrailerFact } from '../trailers/PlanParts';
 import { ItsTrailer, TrailerDetails, TrailerList } from '../trailers/TrailerList';
 import { useTrailers } from '../trailers/trailers';
 import { titleOf } from '../trailers/words';
+import { OwnPlate } from '../numbers/PlatePart';
+import { SmallPlate } from '../numbers/SmallPlate';
+import { Stopped } from '../stop/Stopped';
+import { StopTrip } from '../stop/StopTrip';
 import { TruckSign, VehicleName } from '../TruckSign';
 import { typeName } from '../vehicles';
 import { ByDispatcher } from './ByDispatcher';
@@ -138,6 +142,7 @@ function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCan
     <section className="its-look" aria-label="Its look">
       <Showcase vehicle={vehicle} />
       <Link to={{ panel: 'trucks', truck: truck.id, isLook: true }} className="plain" data-choice={`look-${truck.id}`}>Decorate and rename</Link>
+      <OwnPlate of="vehicles" id={truck.id} name={truck.name} plate={truck.plate} balance={balance} />
       {isUnpaid && <p className="hint">Your last ideas are still in the workshop.</p>}
       {truck.shinesUntil != null && truck.shinesUntil > now && <p className="hint">Fresh from your truck wash. It shines until {clock(truck.shinesUntil)}.</p>}
     </section>
@@ -151,13 +156,16 @@ function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCan
           <div>
             <h2>{truck.name} <small>{typeName[type]} {number}</small></h2>
             <p>{truckState(truck, now, names)}{!trip && goal !== null && `, at ${goal}`}</p>
+            <SmallPlate plate={truck.plate} />
           </div>
           <div className="ways-out">
             <Link to={{ panel: 'board', truck: truck.id }} className="plain">Show on the board</Link>
             <Link to={{ panel: 'map', truck: truck.id }} className="plain">Show on the map</Link>
+            <StopTrip truck={truck} balance={balance} now={now} />
           </div>
         </header>
-        {!trip && !isWithoutDriver(truck) && <Link to={{ panel: 'freight', from: city, vehicle: type }} className="action">{find}</Link>}
+        <Stopped truck={truck} now={now} />
+        {!trip && !truck.at && !isWithoutDriver(truck) && <Link to={{ panel: 'freight', from: city, vehicle: type }} className="action">{find}</Link>}
       </div>
       {!trip && <div className="plan-side">{look}</div>}
       <div className="plan-facts">

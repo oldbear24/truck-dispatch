@@ -2,7 +2,7 @@ import { type CSSProperties, type FormEvent, useMemo, useRef, useState } from 'r
 import { Recover } from './account/Recover';
 import { RecoveryCode } from './account/RecoveryCode';
 import { type Me, type World, signIn, signUp } from './api';
-import { useCityName } from './cities';
+import { isNotOpen, notOpenText, useCityName } from './cities';
 import { calendarAt } from './almanac/calendar';
 import { GameClock } from './GameClock';
 import { useClock } from './hooks/useClock';
@@ -40,13 +40,20 @@ export function Entrance({ world, left, onEnter }: Props) {
   /** Signed in already, but the recovery code is still on the screen. */
   const [entered, setEntered] = useState<{ me: Me; code: string } | null>(null);
   const [company, setCompany] = useState('');
-  const [homeCity, setHomeCity] = useState('prague');
+  const [homeCity, setHomeCity] = useState(() => (isNotOpen(world.cities.find((c) => c.id === 'prague')) ? world.cities.find((c) => !isNotOpen(c))?.id : undefined) ?? 'prague');
+  /** A city that somebody has tried, but that is not open yet. */
+  const [tried, setTried] = useState<string | null>(null);
+  const choose = (id: string) => {
+    const isOff = isNotOpen(world.cities.find((c) => c.id === id));
+    setTried(isOff ? id : null);
+    if (!isOff) setHomeCity(id);
+  };
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(left === 'ended' ? 'You have been signed out. Sign in again to go on.' : null);
   const [busy, setBusy] = useState(false);
   const free: View | null = area && { left: isPhone ? 0 : formWidth, top: 0, right: area.width, bottom: area.height * (isPhone ? 1 - formShare : 1) };
-  const marks = useMemo(() => new Map(world.cities.map((c): [string, CityMark] => [c.id, { label: 'choose as home city' }])), [world]);
+  const marks = useMemo(() => new Map(world.cities.filter((c) => !isNotOpen(c)).map((c): [string, CityMark] => [c.id, { label: 'choose as home city' }])), [world]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -103,10 +110,11 @@ export function Entrance({ world, left, onEnter }: Props) {
                 </label>
                 <label>
                   Home city
-                  <select value={homeCity} onChange={(e) => setHomeCity(e.target.value)}>
-                    {world.cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  <select value={homeCity} onChange={(e) => choose(e.target.value)}>
+                    <HomeCities cities={world.cities} />
                   </select>
                   <small>Your truck and your van start here. You can also choose on the map.</small>
+                  {tried !== null && <small className="is-bad" role="alert">{notOpenText([cityName(tried)])} Choose another one.</small>}
                 </label>
               </>
             )}
@@ -133,10 +141,12 @@ export function Entrance({ world, left, onEnter }: Props) {
         </section>
         {free && (
           <MapView cities={world.cities} free={free} className="is-choice">
-            {(map) => <CitySigns map={map} cities={world.cities} marks={marks} unmarked="" lit={isNew && !entered ? { from: null, to: homeCity } : null} onSelect={setHomeCity} />}
+            {(map) => <CitySigns map={map} cities={world.cities} marks={marks} unmarked="" lit={isNew && !entered ? { from: null, to: homeCity } : null} onSelect={choose} />}
           </MapView>
         )}
       </main>
     </div>
   );
 }
+
+export const HomeCities = ({ cities }: Pick<World, 'cities'>) => cities.map((c) => <option key={c.id} value={c.id} disabled={isNotOpen(c)}>{`${c.name}${isNotOpen(c) ? ', not open yet' : ''}`}</option>);

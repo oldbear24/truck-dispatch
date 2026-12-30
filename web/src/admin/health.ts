@@ -29,6 +29,12 @@ export function problemsOf({ router, failedEvents, waitingEvents }: ServerState)
       text: 'Trips on roads that the game knows already still work. For other roads, players get an error. Check whether the service "valhalla" is running. After an update it can need a while.',
     });
   }
+  if (router.hasOldMap) {
+    list.push({
+      title: 'The old map is still running',
+      text: `${router.notOpen?.length ? `Nobody can drive to ${listOf(router.notOpen)} yet, because these cities are not on it. ` : ''}Everything else works. Open the Compose file of the server, write the newest map from the release notes at "mapdata" and at "valhalla", and check the variable MAP_REGION, if there is one. Then deploy again. The cities open some minutes after the new map is there.`,
+    });
+  }
   if (failedEvents.length > 0) {
     const isMany = failedEvents.length >= 50;
     list.push({
@@ -46,6 +52,8 @@ export function problemsOf({ router, failedEvents, waitingEvents }: ServerState)
   }
   return list;
 }
+
+const listOf = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
 /** "12.3 MB" */
 export function size(bytes: number): string {

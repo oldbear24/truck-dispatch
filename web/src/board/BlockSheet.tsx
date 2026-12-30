@@ -13,6 +13,7 @@ import { Breakdown, Due } from '../panels/Money';
 import { Approach, Ends } from '../panels/Places';
 import { Tachograph } from '../panels/Tachograph';
 import { OnTheWay } from '../road/OnTheWay';
+import { StopTrip } from '../stop/StopTrip';
 import { loadText, truckState } from '../text';
 import { HeavyFact, Swap, TrailerFact } from '../trailers/PlanParts';
 import type { Block } from './blocks';
@@ -23,12 +24,13 @@ interface Props {
   /** Game hours per real hour. */
   speed: number;
   now: number;
+  balance: number | null;
   onCancelled: (truck: Truck, load: NextLoad) => void;
   onClose: () => void;
 }
 
 /** Everything about one trip on the board. A next load can be cancelled here. */
-export function BlockSheet({ truck, block, speed, now, onCancelled, onClose }: Props) {
+export function BlockSheet({ truck, block, speed, now, balance, onCancelled, onClose }: Props) {
   const names = useNames();
   const { from, to } = tripEnds(names, block.load);
   return (
@@ -45,6 +47,7 @@ export function BlockSheet({ truck, block, speed, now, onCancelled, onClose }: P
         <button type="button" className="plain" onClick={onClose}>Close</button>
         <Link to={{ panel: 'trucks', truck: truck.id }} className="plain">Show {truck.name}</Link>
         {block.id === 'now' && <Link to={{ panel: 'map', truck: truck.id }} className="plain">Show on the map</Link>}
+        {block.id === 'now' && <StopTrip truck={truck} balance={balance} now={now} />}
       </div>
     </Dialog>
   );

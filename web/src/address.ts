@@ -60,6 +60,8 @@ export interface Address {
   film?: number;
   /** Trips: the best that this company and all others have done. */
   isRecords?: boolean;
+  /** Freight and board: the trailer that the truck takes on the way. */
+  fetch?: number;
   /** Freight and board: only loads from this city. */
   from?: string;
   /** Freight and board: loads for this type of vehicle. */
@@ -100,6 +102,7 @@ export function parseAddress(text: string): Address {
     else found.offer = number(first);
     found.truck = number(more.get('truck'));
     found.from = more.get('from') ?? undefined;
+    found.fetch = number(more.get('fetch'));
     found.vehicle = vehicleTypes.find((v) => v === more.get('vehicle'));
   }
   if (panel === 'board' && found.offer === undefined && found.truck !== undefined) found.block = more.get('block') === 'now' ? 'now' : number(more.get('block'));
@@ -133,7 +136,7 @@ export function parseAddress(text: string): Address {
   return Object.fromEntries(Object.entries(found).filter(([, v]) => v !== undefined)) as unknown as Address;
 }
 
-export function formatAddress({ panel, offer, isEmpty, city, truck, trailer, block, isLook, isDealer, model, driver, isInterview, trip, film, isRecords, from, vehicle, trouble, closed, radio, isFuel, isRide, isMessages, part, player, plot, yard, isDecor, slot, isLand, visit, landIn, moves, site, call, service }: Address): string {
+export function formatAddress({ panel, offer, isEmpty, city, truck, trailer, block, isLook, isDealer, model, driver, isInterview, trip, film, isRecords, from, vehicle, trouble, closed, radio, isFuel, isRide, isMessages, part, player, plot, yard, isDecor, slot, isLand, visit, landIn, moves, site, call, service, fetch }: Address): string {
   const word = isFuel ? 'fuel' : isEmpty ? 'empty' : isDealer ? 'dealer' : isInterview ? 'interview' : film !== undefined ? 'film' : isRecords ? 'records' : trailer !== undefined ? 'trailer' : undefined;
   const first = part ?? word ?? offer ?? trip ?? driver ?? (panel === 'trucks' ? truck : undefined);
   const path = [panel === 'home' ? '' : panel, first, city, player, model, film, trailer, isLook ? 'look' : undefined].filter((p) => p !== undefined).join('/');
@@ -154,6 +157,7 @@ export function formatAddress({ panel, offer, isEmpty, city, truck, trailer, blo
   if (landIn !== undefined) more.set('land', landIn);
   if (moves !== undefined) more.set('move', String(moves));
   if (site !== undefined) more.set('site', site);
+  if (fetch !== undefined) more.set('fetch', String(fetch));
   const query = [more.toString(), isDecor && slot === undefined && 'decor', isLand && 'land', isRide && 'ride', isMessages && 'messages'].filter(Boolean).join('&');
   return `/${path}${query && `?${query}`}`;
 }

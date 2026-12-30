@@ -79,7 +79,7 @@ export function useOrder({ order, truck, isNext, isSending, onSending, onDone, o
     setNotSent(null);
     const key = keys.keyFor(wishes);
     try {
-      if ('freight' in order && isNext) await bookNext(truck.id, order.freight.id, quote?.legs[0]?.fromPlace ?? null, key, quote?.trailer?.id, wishes);
+      if ('freight' in order && isNext) await bookNext(truck.id, order.freight.id, quote?.legs[0]?.fromPlace ?? null, key, quote?.trailer?.id, { ...wishes, fetch: order.fetch });
       else await sendTruck(truck.id, wanted, key, quote?.trailer?.id);
       onDone(order, truck, isNext);
     } catch (e) {
