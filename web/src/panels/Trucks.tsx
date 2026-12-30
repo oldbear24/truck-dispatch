@@ -183,7 +183,7 @@ function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCan
             <StopTrip truck={truck} balance={balance} now={now} />
           </div>
         </header>
-        <Stopped truck={truck} balance={balance} speed={speed} now={now} />
+        <Stopped truck={truck} balance={balance} now={now} />
         {!trip && !truck.at && !isWithoutDriver(truck) && <Link to={{ panel: 'freight', from: city, vehicle: type }} className="action">{find}</Link>}
       </div>
       {!trip && <div className="plan-side">{look}</div>}

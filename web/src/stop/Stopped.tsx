@@ -13,7 +13,7 @@ import './stop.css';
 export const vansText = 'Vans take loads only in the city where they stand.';
 
 /** A vehicle that stands at the road and waits for its next order. */
-export function Stopped({ truck, balance, speed, now }: { truck: Truck; balance: number | null; speed: number; now: number }) {
+export function Stopped({ truck, balance, now }: { truck: Truck; balance: number | null; now: number }) {
   const cityName = useCityName();
   const [asks, setAsks] = useState<OnwardKind | null>(null);
   if (!truck.at) return null;
@@ -36,7 +36,7 @@ export function Stopped({ truck, balance, speed, now }: { truck: Truck; balance:
         <>
           <p>{truck.name} waits here as long as you like, and that costs nothing. The driver rests in the meantime.</p>
           {truck.type === 'van' && <p>{vansText}</p>}
-          {later != null && later > now && <p className="hint">{looksLaterText(later, speed)}</p>}
+          {later != null && later > now && <p className="hint">{looksLaterText(later)}</p>}
           <div className="buttons">
             {/* A van takes only what waits where it is, and nothing waits at the road. */}
             {truck.type === 'truck' && <Link to={{ panel: 'freight', vehicle: truck.type, truck: truck.id }} className="action">Choose a load</Link>}
