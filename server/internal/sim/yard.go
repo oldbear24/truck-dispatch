@@ -124,9 +124,9 @@ func levels(list ...BuildingLevel) []BuildingLevel {
 
 var buildings = map[BuildingKind][]BuildingLevel{
 	Workshop: levels(
-		BuildingLevel{Price: 4_500 * Euro, Costs: 40 * Euro, Earns: 120 * Euro, FewerBreakdowns: 50, Service: 60 * time.Minute, ServiceTrucks: 1},
-		BuildingLevel{Price: 5_500 * Euro, Costs: 70 * Euro, Earns: 260 * Euro, FewerBreakdowns: 60, Service: 45 * time.Minute, ServiceTrucks: 1},
-		BuildingLevel{Price: 10_000 * Euro, Costs: 130 * Euro, Earns: 540 * Euro, FewerBreakdowns: 70, Service: 30 * time.Minute, ServiceTrucks: 2},
+		BuildingLevel{Price: 7_500 * Euro, Costs: 40 * Euro, Earns: 60 * Euro, FewerBreakdowns: 50, Service: 60 * time.Minute, ServiceTrucks: 1},
+		BuildingLevel{Price: 7_500 * Euro, Costs: 70 * Euro, Earns: 240 * Euro, FewerBreakdowns: 60, Service: 45 * time.Minute, ServiceTrucks: 1},
+		BuildingLevel{Price: 12_000 * Euro, Costs: 130 * Euro, Earns: 380 * Euro, FewerBreakdowns: 70, Service: 30 * time.Minute, ServiceTrucks: 2},
 	),
 	Depot: levels(
 		BuildingLevel{Price: 6_000 * Euro, Costs: 40 * Euro, Earns: 160 * Euro, Loads: 1},
@@ -136,7 +136,7 @@ var buildings = map[BuildingKind][]BuildingLevel{
 	Office: levels(
 		BuildingLevel{Price: 2_500 * Euro, Costs: 20 * Euro, PerLoad: 45 * Euro},
 		BuildingLevel{Price: 4_000 * Euro, Costs: 40 * Euro, PerLoad: 40 * Euro},
-		BuildingLevel{Price: 8_000 * Euro, Costs: 70 * Euro, PerLoad: 35 * Euro, Cities: 3},
+		BuildingLevel{Price: 5_000 * Euro, Costs: 70 * Euro, PerLoad: 35 * Euro, Cities: 3},
 	),
 	FuelStation: levels(
 		BuildingLevel{Price: 5_000 * Euro, Costs: 40 * Euro, Earns: 190 * Euro, Tank: 5_000 * litre, PercentOff: 4},

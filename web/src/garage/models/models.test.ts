@@ -1,8 +1,8 @@
-import type { BufferGeometry } from 'three';
+import { Box3, type BufferGeometry, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { careAt, careIndex, carePartsOf } from '../catalogue/maintenance';
-import type { Slot } from '../catalogue/parts';
-import { slotsOf, swap } from '../catalogue/rules';
+import { type PartId, partOf, type Slot } from '../catalogue/parts';
+import { partsFor, slotsOf, swap } from '../catalogue/rules';
 import { modelOf, type Vehicle, vehicleModels } from '../catalogue/vehicles';
 import { buildVehicle } from './build';
 import { flickering, floating } from './check';
@@ -103,6 +103,27 @@ describe('many parts at once', () => {
       let vehicle: Vehicle = { model: id, name: 'Marta', sign: 'NOVAK' };
       for (const slot of slotsOf(id)) vehicle = swap(vehicle, slot, (lots[slot] ?? null) as never)?.vehicle ?? vehicle;
       expect(triangles(buildVehicle(vehicle).body.build()), id).toBeLessThan(12_000);
+    }
+  });
+});
+
+/** The largest real size of what a player can put on or into a cab, in metres: along the vehicle, up, and across. */
+const largest: Partial<Record<PartId, readonly [number, number, number]>> = {
+  'plate-window': [0.06, 0.14, 0.55], 'plate-front': [0.14, 0.16, 0.56],
+  'horns-twin': [0.5, 0.18, 1.1], 'horns-train': [0.55, 0.18, 0.95],
+  'mascot-dog': [0.18, 0.25, 0.18], 'mascot-cactus': [0.1, 0.2, 0.14], 'mascot-duck': [0.14, 0.13, 0.12], 'mascot-dice': [0.12, 0.34, 0.24],
+};
+
+describe('the size of accessories', () => {
+  it.each(Object.entries(largest) as [PartId, readonly [number, number, number]][])('%s is not larger than a real one', (part, most) => {
+    const { slots: [slot] } = partOf(part)!;
+    for (const { id: model } of vehicleModels) {
+      if (!partsFor(model, slot!).some((p) => p.id === part)) continue;
+      const plain = new Set(corners(buildVehicle({ model, name: 'Marta' })).map((c) => c.toArray().join()));
+      const added = corners(buildVehicle({ model, name: 'Marta', parts: { [slot!]: part } })).filter((c) => !plain.has(c.toArray().join()));
+      expect(added.length, model).toBeGreaterThan(0);
+      const size = new Box3().setFromPoints(added).getSize(new Vector3()).toArray();
+      size.forEach((metres, axis) => expect(metres, `${model}, ${'xyz'[axis]}`).toBeLessThanOrEqual(most[axis]!));
     }
   });
 });

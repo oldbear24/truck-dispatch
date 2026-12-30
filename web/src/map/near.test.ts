@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { City, Place } from '../api';
-import { type CityName, citySides, headingOf, sidesOf } from './near';
+import { type CityName, citySides, headingOf, roomsOf, siteSides, sidesOf } from './near';
 
 const place = (id: string, name: string, lon: number, lat: number): Place => ({ id, name, kind: 'port', lon, lat });
 const moabit = place('moabit', 'Moabit wholesale market', 13.327, 52.536);
@@ -12,6 +12,13 @@ describe('the names of places', () => {
 
   it('stand on the right, or on the left where the right is taken', () => {
     expect(sides(11, moabit, westhafen, south)).toEqual({ moabit: 'left', westhafen: 'right', south: 'right' });
+  });
+
+  it('for a yard are only there where they fit, but always for the chosen one', () => {
+    const site = (id: string, lon: number) => ({ id, name: 'Industrial Park', lon, lat: 52.4, motorwayMinutes: 3 });
+    const list = [site('a', 13.3), site('b', 13.32), site('c', 13.34)];
+    expect(siteSides(list, undefined, 10).has('b')).toBe(false);
+    expect(siteSides(list, 'b', 10).has('b')).toBe(true);
   });
 
   it('are missing where they would cover something, but come back from nearer', () => {
@@ -34,6 +41,20 @@ describe('the names of cities', () => {
     const between = city('x', 'Between them', 11.1, 52.22);
     expect(sides(5, magdeburg, braunschweig, { ...between, hasNumber: true }).x).toBe('right');
     expect(sides(5, magdeburg, braunschweig, between)).not.toHaveProperty('x');
+  });
+
+  it('are always there at home and where an own vehicle is', () => {
+    const between = city('x', 'Between them', 11.1, 52.22);
+    expect(sides(5, { ...magdeburg, isMarked: true }, { ...braunschweig, isMarked: true }, { ...between, isMarked: true })).not.toHaveProperty('x');
+    expect(sides(5, magdeburg, braunschweig, { ...between, isOwn: true }).x).toBe('right');
+  });
+
+  it('keep the background away from what they cover', () => {
+    const list = [magdeburg, braunschweig, city('x', 'Between them', 11.1, 52.22)];
+    const [right, left, nameless] = roomsOf(list, citySides(list, 5));
+    expect([right!.side, left!.side]).toEqual(['right', 'left']);
+    expect(left!.width).toBeGreaterThan(right!.width);
+    expect(nameless!.width).toBe(16);
   });
 
   it('give way to the large sign of a goal, which is always there and hides as little as possible', () => {

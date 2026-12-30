@@ -291,6 +291,49 @@ func TestBreakdown(t *testing.T) {
 	}
 }
 
+// Up to version 0.13.0, a driver waited for an answer for 30 minutes. Whoever has such a
+// question when the new version starts still has all of them.
+func TestAnOpenQuestionKeepsItsTime(t *testing.T) {
+	for _, answer := range []string{"quick", ""} {
+		t.Run("answer "+answer, func(t *testing.T) {
+			w, _ := newRoad(t, 25*time.Minute)
+			w.dispatch(keyA)
+			w.decideWithin = 30 * time.Minute
+			w.breakDownAfter(2*time.Hour, "belt")
+			happens := time.UnixMilli(w.truck().Trip.DepartedAt).Add(2 * time.Hour / 4)
+			w.clock.advance(happens.Sub(w.clock.now()))
+			w.events()
+			promised := w.truck()
+
+			w.clock.advance(5 * time.Minute)
+			w.start(w.db)
+			if w.decideWithin != sim.DecideWithin || w.decideWithin >= 25*time.Minute {
+				t.Fatalf("a new question gets %v, so this test shows nothing", w.decideWithin)
+			}
+			w.clock.advance(20 * time.Minute)
+			w.events()
+			m := w.question()
+			if m.Until != happens.Add(30*time.Minute).UnixMilli() || w.truck().Trip.ArrivesAt != promised.Trip.ArrivesAt {
+				t.Errorf("after the update, the question ends at %d and the truck arrives at %d, want %d and %d",
+					m.Until, w.truck().Trip.ArrivesAt, happens.Add(30*time.Minute).UnixMilli(), promised.Trip.ArrivesAt)
+			}
+			want := promised.Trip.ArrivesAt
+			if answer != "" {
+				want = option(m, answer).ArrivesAt
+				must(t, w.Answer(t.Context(), w.ours, m.ID, answer))
+			}
+			w.clock.advance(10 * time.Minute)
+			w.events()
+			if got := w.truck().Trip.ArrivesAt; got != want || got > promised.Trip.ArrivesAt || answer != "" && got == promised.Trip.ArrivesAt {
+				t.Errorf("with the answer %q, the truck arrives at %d, want %d", answer, got, want)
+			}
+			w.arrive()
+			w.wantIn("hamburg")
+			w.wantBooksInOrder()
+		})
+	}
+}
+
 // The server was down when it happened. What came after it is worked out from
 // that moment and not from now.
 func TestBreakdownDuringDowntime(t *testing.T) {

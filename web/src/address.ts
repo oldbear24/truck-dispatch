@@ -21,7 +21,7 @@ export interface Address {
   isEmpty?: boolean;
   /** Map and notebook: the chosen city. Freight: where an empty trip goes. */
   city?: string;
-  /** Home: one of the other yards. Without it, the one at home. */
+  /** Home: one of the other yards. Without it, the one at home. Map: the yard of anybody that is shown there. */
   yard?: number;
   /** Home: the open plot of the yard, counted from 1. */
   plot?: number;
@@ -33,6 +33,12 @@ export interface Address {
   isLand?: boolean;
   /** Home: the yards of another company. */
   visit?: number;
+  /** Map: the city where the player looks for a place for a new yard. */
+  landIn?: string;
+  /** Map: the own yard for which the player looks for another place. */
+  moves?: number;
+  /** The place that is chosen for one of them. */
+  site?: string;
   /** Trucks and map: the chosen truck. Freight and board: the truck that the player wants for the trip. */
   truck?: number;
   /** Board: the open trip of the truck. It is the one that runs now, or the freight of a next one. */
@@ -101,7 +107,11 @@ export function parseAddress(text: string): Address {
   }
   if (panel === 'people') Object.assign(found, first === 'interview' ? { isInterview: true } : { driver: number(first) });
   if (panel === 'map') Object.assign(found, { city: first, truck: first ? undefined : number(more.get('truck')), trouble: first || more.has('truck') ? undefined : number(more.get('trouble')) });
-  if (panel === 'map' && found.city === undefined && found.truck === undefined && found.trouble === undefined) Object.assign(found, more.has('closed') ? { closed: number(more.get('closed')) } : { radio: number(more.get('radio')) });
+  if (panel === 'map' && found.city === undefined && found.truck === undefined && found.trouble === undefined) {
+    const site = more.get('site') || undefined;
+    Object.assign(found, more.has('closed') ? { closed: number(more.get('closed')) } : more.has('radio') ? { radio: number(more.get('radio')) }
+      : more.get('land') ? { landIn: more.get('land'), site } : number(more.get('move')) !== undefined ? { moves: number(more.get('move')), site } : { yard: number(more.get('yard')) });
+  }
   if (panel === 'map' && found.truck !== undefined && more.has('ride')) found.isRide = true;
   if (panel === 'trips') Object.assign(found, first === 'film' ? { film: number(second) } : first === 'records' ? { isRecords: true } : { trip: number(first) });
   if (panel === 'notebook') Object.assign(found, first === 'fuel' ? { isFuel: true } : { city: first });
@@ -117,7 +127,7 @@ export function parseAddress(text: string): Address {
   return Object.fromEntries(Object.entries(found).filter(([, v]) => v !== undefined)) as unknown as Address;
 }
 
-export function formatAddress({ panel, offer, isEmpty, city, truck, trailer, block, isLook, isDealer, model, driver, isInterview, trip, film, isRecords, from, vehicle, trouble, closed, radio, isFuel, isRide, isMessages, part, player, plot, yard, isDecor, slot, isLand, visit }: Address): string {
+export function formatAddress({ panel, offer, isEmpty, city, truck, trailer, block, isLook, isDealer, model, driver, isInterview, trip, film, isRecords, from, vehicle, trouble, closed, radio, isFuel, isRide, isMessages, part, player, plot, yard, isDecor, slot, isLand, visit, landIn, moves, site }: Address): string {
   const word = isFuel ? 'fuel' : isEmpty ? 'empty' : isDealer ? 'dealer' : isInterview ? 'interview' : film !== undefined ? 'film' : isRecords ? 'records' : trailer !== undefined ? 'trailer' : undefined;
   const first = part ?? word ?? offer ?? trip ?? driver ?? (panel === 'trucks' ? truck : undefined);
   const path = [panel === 'home' ? '' : panel, first, city, player, model, film, trailer, isLook ? 'look' : undefined].filter((p) => p !== undefined).join('/');
@@ -133,12 +143,15 @@ export function formatAddress({ panel, offer, isEmpty, city, truck, trailer, blo
   if (trouble !== undefined) more.set('trouble', String(trouble));
   if (closed !== undefined) more.set('closed', String(closed));
   if (radio !== undefined) more.set('radio', String(radio));
+  if (landIn !== undefined) more.set('land', landIn);
+  if (moves !== undefined) more.set('move', String(moves));
+  if (site !== undefined) more.set('site', site);
   const query = [more.toString(), isDecor && slot === undefined && 'decor', isLand && 'land', isRide && 'ride', isMessages && 'messages'].filter(Boolean).join('&');
   return `/${path}${query && `?${query}`}`;
 }
 
 /** What is chosen in a panel, as one word, or null. The truck for a trip is only a detail of the plan. */
-export function choiceOf({ panel, offer, isEmpty, city, truck, trailer, block, isLook, isDealer, model, driver, isInterview, trip, film, isRecords, trouble, closed, radio, isFuel, isRide, player, plot, isDecor, slot, isLand, visit }: Address): string | null {
+export function choiceOf({ panel, offer, isEmpty, city, truck, trailer, block, isLook, isDealer, model, driver, isInterview, trip, film, isRecords, trouble, closed, radio, isFuel, isRide, player, plot, yard, isDecor, slot, isLand, visit, landIn, moves }: Address): string | null {
   if (visit !== undefined) return `visit-${visit}`;
   if (isLand) return 'land';
   if (slot !== undefined) return `slot-${slot}`;
@@ -158,6 +171,9 @@ export function choiceOf({ panel, offer, isEmpty, city, truck, trailer, block, i
   if (trouble !== undefined) return `trouble-${trouble}`;
   if (closed !== undefined) return `closed-${closed}`;
   if (radio !== undefined) return `radio-${radio}`;
+  if (landIn !== undefined) return `land-${landIn}`;
+  if (moves !== undefined) return `move-${moves}`;
+  if (panel === 'map' && yard !== undefined) return `yard-${yard}`;
   if (isFuel) return 'fuel';
   if (trailer !== undefined) return `trailer-${trailer}`;
   if (isLook) return `look-${truck}`;
@@ -166,8 +182,8 @@ export function choiceOf({ panel, offer, isEmpty, city, truck, trailer, block, i
 }
 
 /** One step back from the details: to the list that they belong to. */
-export function above({ panel, yard, slot, isEmpty, city, truck, isLook, isRide, isDealer, model, from, vehicle, part }: Address): Address {
-  return { panel, ...(yard !== undefined && { yard }), ...(slot !== undefined && { isDecor: true }), ...(part && { part }), ...(isEmpty && city !== undefined && { isEmpty }), ...(isDealer && model !== undefined && { isDealer }), ...((isLook || isRide) && { truck }), ...(from !== undefined && { from }), ...(vehicle && { vehicle }) };
+export function above({ panel, yard, visit, slot, isEmpty, city, truck, isLook, isRide, isDealer, model, from, vehicle, part }: Address): Address {
+  return { panel, ...(yard !== undefined && panel === 'home' && visit === undefined && { yard }), ...(slot !== undefined && { isDecor: true }), ...(part && { part }), ...(isEmpty && city !== undefined && { isEmpty }), ...(isDealer && model !== undefined && { isDealer }), ...((isLook || isRide) && { truck }), ...(from !== undefined && { from }), ...(vehicle && { vehicle }) };
 }
 
 /**

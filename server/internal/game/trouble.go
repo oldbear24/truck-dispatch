@@ -453,18 +453,19 @@ func (g *Game) breakVehicle(ctx context.Context, tx pgx.Tx, e breakDownPayload) 
 	if i < 0 {
 		return 0, fmt.Errorf("unknown breakdown %q", e.Cause)
 	}
-	hold := g.gameTime(sim.DecideWithin) + sim.CheapService.Comes + sim.Breakdowns[i].Takes
+	hold := g.gameTime(g.decideWithin) + sim.CheapService.Comes + sim.Breakdowns[i].Takes
 	near, err := g.nearRoad(ctx, tx, r.plan.legs[e.Leg], point)
 	if err != nil {
 		return 0, err
 	}
+	g.lookAround() // for a service truck that could come
 	return g.change(ctx, tx, r, at, func(tx pgx.Tx) error {
 		var id int64
 		if err := tx.QueryRow(ctx, `INSERT INTO incident (trip_id, kind, cause, leg, at_ms, happened_at, hold_ms, price) VALUES ($1, 'breakdown', $2, $3, $4, $5, $6, $7) RETURNING id`,
 			r.id, e.Cause, e.Leg, point.Milliseconds(), at, hold.Milliseconds(), int64(sim.CheapService.Price)).Scan(&id); err != nil {
 			return err
 		}
-		if err := g.write(ctx, tx, r, id, e.Cause, near, at, at.Add(sim.DecideWithin)); err != nil {
+		if err := g.write(ctx, tx, r, id, e.Cause, near, at, at.Add(g.decideWithin)); err != nil {
 			return err
 		}
 		return send(ctx, tx, r.companyID, story.FirstBreakdown, at)
@@ -548,6 +549,7 @@ func (g *Game) lookForWays(ctx context.Context) {
 		if err := g.findWays(ctx); err != nil && ctx.Err() == nil {
 			slog.Warn("look for a way around a trouble", "error", err)
 		}
+		g.lookForHelp(ctx)
 		// Another server on the same database can have started some.
 		if err := g.loadTrouble(ctx); err != nil && ctx.Err() == nil {
 			slog.Warn("load the trouble on the roads", "error", err)

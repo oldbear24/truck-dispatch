@@ -50,6 +50,7 @@ func (s *server) adminSite() http.Handler {
 	handle("POST /api/admin/troubles", s.adminStartTrouble)
 	handle("POST /api/admin/troubles/{id}/end", s.adminEndTrouble)
 	handle("POST /api/admin/yards/{id}/finish", s.adminFinishYard)
+	handle("POST /api/admin/yards/{id}/call", s.adminAddCall)
 	handle("GET /api/admin/closures", s.adminClosures)
 	handle("POST /api/admin/closures", s.adminStartClosure)
 	handle("POST /api/admin/closures/{id}/end", s.adminEndClosure)

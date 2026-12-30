@@ -71,6 +71,7 @@ type yard struct {
 	ordered   sim.Tank   // for it
 	fuelComes *time.Time // nil without an order
 	loadsAt   *time.Time // when the customers of the warehouses have new loads
+	callsAt   *time.Time // when strangers can call the workshop
 }
 
 type building struct {
@@ -126,7 +127,7 @@ func remember(ctx context.Context, tx pgx.Tx, yardID int64, at time.Time, c yard
 }
 
 const yardColumns = `y.id, y.company_id, y.city_id, y.size, y.is_home, y.site_id, y.moves, y.paid, y.grows_since, y.grows_until, y.look, y.owned, y.earns, y.costs,
-	y.tank_ml, y.tank_value, coalesce(y.ordered_ml, 0), coalesce(y.ordered_value, 0), y.fuel_comes_at, y.loads_at,
+	y.tank_ml, y.tank_value, coalesce(y.ordered_ml, 0), coalesce(y.ordered_value, 0), y.fuel_comes_at, y.loads_at, y.calls_at,
 	(SELECT coalesce(json_agg(json_build_object('plot', b.plot, 'kind', b.kind, 'level', b.level, 'paid', b.paid, 'since', b.site_since, 'until', b.site_until, 'sitePaid', b.site_paid) ORDER BY b.plot), '[]')
 		FROM building b WHERE b.yard_id = y.id)`
 
@@ -134,7 +135,7 @@ func scanYard(row pgx.CollectableRow) (*yard, error) {
 	var y yard
 	var paid int64
 	err := row.Scan(&y.id, &y.companyID, &y.city, &y.size, &y.isHome, &y.site, &y.moves, &paid, &y.growsSince, &y.growsUntil, &y.look, &y.owned, &y.books.earns, &y.books.costs,
-		&y.tank.Ml, &y.tank.Value, &y.ordered.Ml, &y.ordered.Value, &y.fuelComes, &y.loadsAt, &y.buildings)
+		&y.tank.Ml, &y.tank.Value, &y.ordered.Ml, &y.ordered.Value, &y.fuelComes, &y.loadsAt, &y.callsAt, &y.buildings)
 	y.paid = sim.Money(paid)
 	return &y, err
 }
@@ -486,6 +487,14 @@ func (g *Game) closeWhatIsGone(ctx context.Context, tx pgx.Tx, y *yard) error {
 			return err
 		}
 	}
+	if y.best(sim.Workshop).ServiceTrucks == 0 && y.callsAt != nil {
+		if err := endCalls(ctx, tx, y.id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE yard SET calls_at = NULL WHERE id = $1`, y.id); err != nil {
+			return err
+		}
+	}
 	if y.ownLoads() == 0 && y.loadsAt != nil {
 		return g.endOwnLoads(ctx, tx, y)
 	}
@@ -539,8 +548,14 @@ func (g *Game) finishInYard(ctx context.Context, tx pgx.Tx, p yardReadyPayload) 
 	if err := g.openBooks(ctx, tx, companyID, at, *b.Since); err != nil {
 		return 0, err
 	}
-	if b.Kind == sim.Depot {
+	switch b.Kind {
+	case sim.Depot:
 		err = g.beginOwnLoads(ctx, tx, y, at)
+	case sim.Workshop:
+		if err = giveServiceTrucks(ctx, tx, y.id, sim.Workshop.Level(b.Level+1).ServiceTrucks); err == nil {
+			err = g.nextCalls(ctx, tx, y.id, at)
+		}
+		g.lookAround()
 	}
 	return companyID, err
 }

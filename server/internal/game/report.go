@@ -46,6 +46,16 @@ type TripReport struct {
 	Penalty  sim.Money     `json:"penalty"`
 	Costs    sim.TripCosts `json:"costs"`
 	Fuel     *FuelView     `json:"fuel"` // null for a trip from before there were tanks
+
+	Helpers []HelperOfTrip `json:"serviceTrucks"` // that came from a yard after a breakdown, never null
+}
+
+// HelperOfTrip is a service truck that has helped on a trip.
+type HelperOfTrip struct {
+	Kind        string `json:"kind"` // "own" or "neighbour"
+	Name        string `json:"name"`
+	CompanyID   int64  `json:"companyId"`
+	CompanyName string `json:"companyName"`
 }
 
 const tripListLength = 50
@@ -85,7 +95,9 @@ func (g *Game) TripReport(ctx context.Context, companyID, tripID int64) (TripRep
 	}
 	var stages []storedStage
 	var use *tankUse
-	err = g.db.QueryRow(ctx, `SELECT `+tripLegs+`, `+tripSegments+`, `+tripDetours+`, t.tank FROM trip t WHERE t.id = $1`, tripID).Scan(&r.Legs, &stages, &r.Detours, &use)
+	err = g.db.QueryRow(ctx, `SELECT `+tripLegs+`, `+tripSegments+`, `+tripDetours+`, t.tank, (SELECT coalesce(json_agg(json_build_object('kind', j.kind, 'name', s.name, 'companyId', c.id, 'companyName', c.name) ORDER BY j.id), '[]')
+			FROM service_job j JOIN incident i ON i.id = j.incident_id JOIN service_truck s ON s.id = j.service_truck_id JOIN yard y ON y.id = s.yard_id JOIN company c ON c.id = y.company_id WHERE i.trip_id = t.id)
+		FROM trip t WHERE t.id = $1`, tripID).Scan(&r.Legs, &stages, &r.Detours, &use, &r.Helpers)
 	r.Segments, r.Detours, r.Fuel = viewsOf(stages), listed(r.Detours), use.view()
 	return r, err
 }

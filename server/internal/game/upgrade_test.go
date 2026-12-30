@@ -126,6 +126,7 @@ func (o oldWorld) open(t *testing.T) *world {
 	t.Helper()
 	w := &world{t: t, clock: &fakeClock{t: o.Now.UTC()}, ours: o.Company}
 	w.start(o.upgraded(t))
+	w.decideWithin = 30 * time.Minute // as in all versions up to 0.13.0, and what they have promised counts with it
 	w.router = &detourRouter{fakeRouter: fakeRouter{drive: drive}}
 	return w
 }

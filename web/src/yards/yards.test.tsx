@@ -11,9 +11,9 @@ const allows = (level: 1 | 2 | 3) => Object.fromEntries(buildingKinds.map((kind)
 const catalogue: YardCatalogue = {
   sizes: { small: { plots: 3, truckPlaces: 4, sites: 1, allows: allows(1), grow: { price: 6_000_000, hours: 48 } }, medium: { plots: 6, truckPlaces: 12, sites: 1, allows: allows(3), grow: { price: 18_000_000, hours: 96 } }, large: { plots: 10, truckPlaces: 30, sites: 2, allows: allows(3), grow: null } },
   buildings: Object.fromEntries(buildingKinds.map((kind) => [kind, [terms(1_000_000), terms(2_000_000), terms(3_000_000)]])) as Record<BuildingKind, LevelTerms[]>,
-  billDays: 7, stop: { freeMinutes: 10, percentLater: 50 }, land: { price: 2_500_000, percentBack: 40 },
+  billDays: 7, stop: { freeMinutes: 10, percentLater: 50 }, land: { price: 2_500_000, percentBack: 40, move: 500_000 },
 };
-const yard = (id: number, more: Partial<Yard> = {}): Yard => ({ id, city: 'prague', size: 'small', isHome: id === 1, growsSince: null, growsUntil: null, isAsleep: false, look: {}, owned: {}, plots: [free(1), free(2), free(3)], fuel: null, books: { earns: 0, costs: 0, nextAt: 0 }, ...more });
+const yard = (id: number, more: Partial<Yard> = {}): Yard => ({ id, city: 'prague', size: 'small', isHome: id === 1, site: null, movePrice: 0, growsSince: null, growsUntil: null, isAsleep: false, look: {}, owned: {}, plots: [free(1), free(2), free(3)], fuel: null, books: { earns: 0, costs: 0, nextAt: 0 }, ...more });
 const free = (plot: number): Plot => ({ plot, kind: null, level: 0, site: null });
 const built = (plot: number, kind: BuildingKind, level: 1 | 2 | 3 = 1): Plot => ({ plot, kind, level, site: null });
 const site = { level: 1 as const, startedAt: 0, endsAt: 900 };

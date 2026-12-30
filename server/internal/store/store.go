@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -39,7 +40,10 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 		time.Sleep(500 * time.Millisecond)
 	}
 	for n := 1; ; n++ {
-		err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return migrate(ctx, tx) })
+		err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+			defer endDeadlocks(ctx, db, tx.Conn().PgConn().PID())()
+			return migrate(ctx, tx)
+		})
 		if err == nil {
 			return db, nil
 		}
@@ -56,6 +60,31 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 // older server may be using, if it was not stopped before. Then PostgreSQL ends one of the
 // two, and nothing of what that one has done stays.
 const migrationTries = 10
+
+// endDeadlocks cancels what another server does if it holds up the migrations and waits for
+// them at the same time. PostgreSQL also notices that, but only after a second, and then it
+// can end the migrations instead. The function that it returns stops it.
+func endDeadlocks(ctx context.Context, db *pgxpool.Pool, migrations uint32) func() {
+	ctx, cancel := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(100 * time.Millisecond):
+			}
+			// An error here is no problem, because then PostgreSQL ends one of the two.
+			_, _ = db.Exec(ctx, `
+				WITH RECURSIVE ahead (pid) AS (
+					SELECT unnest(pg_blocking_pids($1))
+					UNION SELECT unnest(pg_blocking_pids(pid)) FROM ahead
+				)
+				SELECT pg_cancel_backend(pid) FROM ahead WHERE pid <> $1 AND $1 = ANY (pg_blocking_pids(pid))`, int32(migrations))
+		}
+	})
+	return func() { cancel(); wg.Wait() }
+}
 
 func isDeadlock(err error) bool {
 	pg, ok := errors.AsType[*pgconn.PgError](err)

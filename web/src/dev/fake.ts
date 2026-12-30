@@ -1,6 +1,6 @@
 // Only for development: yards as in the yard contract, on top of a server that has none. main.tsx loads it with
 // `VITE_FAKE_YARD=1 npm run dev`, and it never gets into a build. The number is how many times faster than in the game they build.
-import type { Dispatcher, Freight, LevelTerms, Plot, PublicYard, Truck, World, Yard, YardCatalogue } from '../api';
+import type { Dispatcher, Freight, LevelTerms, Plot, PublicYard, Site, Truck, World, Yard, YardCatalogue, YardOnMap } from '../api';
 import { priceOf } from '../yard/decor/rules';
 import type { YardSize } from '../yard/plan';
 import type { BuildingKind, BuildingLevel } from '../yard/plots';
@@ -24,7 +24,7 @@ const catalogue: YardCatalogue = {
     medium: { plots: 6, truckPlaces: 12, sites: 1, allows: allows([3, 3, 3, 2, 2], 2), grow: { price: 18_000_000, hours: 96 } },
     large: { plots: 10, truckPlaces: 30, sites: 2, allows: allows([3, 3, 3, 3, 3], 6), grow: null },
   },
-  buildings, billDays: 7, stop: { freeMinutes: 10, percentLater: 50 }, land: { price: 2_500_000, percentBack: 40 },
+  buildings, billDays: 7, stop: { freeMinutes: 10, percentLater: 50 }, land: { price: 2_500_000, percentBack: 40, move: 500_000 },
 };
 
 const key = 'fake-yards';
@@ -40,10 +40,29 @@ let tell: ((m: unknown) => void) | null = null;
 
 const inReal = (hours: number) => (hours * 3_600_000) / (world?.speed ?? 4) / quick;
 const newYard = (id: number, city: string, size: YardSize, isHome: boolean): Yard => (
-  { id, city, size, isHome, growsSince: null, growsUntil: null, isAsleep: false, look: {}, owned: {}, plots: free(size), fuel: null, books: { earns: 0, costs: 0, nextAt: 0 } }
+  { id, city, size, isHome, site: null, movePrice: isHome ? 0 : catalogue.land.move, growsSince: null, growsUntil: null, isAsleep: false, look: {}, owned: {}, plots: free(size), fuel: null, books: { earns: 0, costs: 0, nextAt: 0 } }
 );
 const begin = (size: YardSize): Saved => ({ yards: [newYard(1, '', size, true)], spent: 0, service: {}, second: null });
 const bigger = { small: 'medium', medium: 'large', large: 'large' } as const;
+
+const streets = ['Old Station Road', 'Canal Street', 'Industrial Park North', 'Mill Lane', 'Brickworks Road', 'Ring Road', 'Harbour Way', 'Gravel Pit Road', 'Field Street', 'Gasworks Lane', 'Long Meadow', 'Quarry Road'];
+/** Around the middle of a city, always the same ones. The last city of the world has no land, and in each city somebody takes the fifth one just before the player. */
+function sitesOf(id: string): Site[] {
+  const city = world?.cities.find((c) => c.id === id);
+  if (!city) return [];
+  return Array.from({ length: 24 }, (_, i): Site => {
+    const [turn, far] = [i * 2.4, 0.02 + 0.0045 * i];
+    return { id: `${id}-${i + 1}`, name: `${streets[i % 12]}${i > 11 ? ', new part' : ''}`, lon: city.lon + far * 1.5 * Math.cos(turn), lat: city.lat + far * Math.sin(turn), motorwayMinutes: 1 + ((i * 7) % 19) };
+  });
+}
+const isFull = (city: string) => city === world?.cities.at(-1)?.id;
+const lost = new Set<string>();
+let yardMap = 1;
+const freeSites = (city: string) => (isFull(city) ? [] : sitesOf(city).filter((s) => !lost.has(s.id) && !now().yards.some((y) => y.site?.id === s.id) && !others().some((y) => y.site.id === s.id)));
+/** The yards of all other companies. */
+const others = (): YardOnMap[] => [...new Map([...known.values()].filter((t) => t.companyId !== companyId).map((t) => [t.companyId, t.companyName])).entries()].flatMap(([id, name]) =>
+  yardsOf(id).flatMap(({ id: yard, city, size, site }) => (site ? [{ id: yard, companyId: id, name, city, size, site, colours: [['#2f6db4', '#f4f6f7'], ['#b8322a', '#f3e6c3'], ['#3f8f5a', '#1d2730']][id % 3] as [string, string], isBuilding: true }] : [])));
+const everyYard = (): YardOnMap[] => [...now().yards.flatMap((y) => (y.site ? [{ id: y.id, companyId, name: 'You', city: y.city, size: y.size, site: y.site, colours: ['#5fa23f', '#f3e6c3'] as [string, string], isBuilding: y.growsUntil !== null || y.plots.some((p) => p.site) }] : [])), ...others()];
 
 /** What is finished follows from the time. */
 function now(): Saved {
@@ -51,6 +70,8 @@ function now(): Saved {
   const at = Date.now();
   for (const y of saved.yards) {
     if (y.isHome) y.city = homeCity;
+    y.site ??= sitesOf(y.city)[y.id % 24] ?? null;
+    y.movePrice ??= y.isHome ? 0 : catalogue.land.move; // from before there were places
     if (y.growsUntil !== null && y.growsUntil <= at) {
       Object.assign(y, { size: bigger[y.size], growsSince: null, growsUntil: null });
       y.plots = free(y.size).map((p, i) => y.plots[i] ?? p);
@@ -78,9 +99,9 @@ const withService = (t: Truck): Truck => (t.companyId !== companyId ? t : {
 const known = new Map<number, Truck>();
 const live = (m: Record<string, unknown>) => {
   for (const t of (m.trucks as Truck[] | undefined) ?? []) known.set(t.id, t);
-  return { ...m, now: Date.now(), balance: Number(m.balance) - now().spent, yards: structuredClone(now().yards), trucks: (m.trucks as Truck[]).map(withService) };
+  return { ...m, now: Date.now(), balance: Number(m.balance) - now().spent, yards: structuredClone(now().yards), yardMap, trucks: (m.trucks as Truck[]).map(withService) };
 };
-const tellAll = () => { if (last) tell?.({ ...last, trucks: [...known.values()] }); };
+const tellAll = () => { yardMap++; if (last) tell?.({ ...last, trucks: [...known.values()] }); };
 const later = (at: number) => setTimeout(tellAll, at - Date.now() + 50);
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 const refuse = (error: string) => json({ error }, 409);
@@ -91,7 +112,7 @@ function yardsOf(company: number): PublicYard[] {
   const kinds: BuildingKind[] = ['workshop', 'warehouse', 'office', 'wash', 'fuel', 'warehouse'];
   const size: YardSize = company % 2 ? 'medium' : 'small';
   return [{
-    id: company * 100, city: home, size, isHome: true, growth: null, look: { wall: company % 3 ? 'wall-steel' : 'wall-hedge', gate: 'gate-stone', 'large-1': 'fountain', 'tree-1': 'tree-cherry', 'tree-2': 'tree-fir', sign: 'sign-board', flags: 'flags-four' },
+    id: company * 100, city: home, size, isHome: true, site: sitesOf(home)[(company * 5 + 2) % 24] ?? null, growth: null, look: { wall: company % 3 ? 'wall-steel' : 'wall-hedge', gate: 'gate-stone', 'large-1': 'fountain', 'tree-1': 'tree-cherry', 'tree-2': 'tree-fir', sign: 'sign-board', flags: 'flags-four' },
     plots: free(size).map(({ plot }, i) => ({ plot, kind: kinds[(i + company) % 6]!, level: i === 2 ? 0 : 2, site: i === 2 ? { level: 1, step: 2 } : null })),
   }];
 }
@@ -127,18 +148,30 @@ async function answer(path: string, init?: RequestInit): Promise<Response | null
   if (path.startsWith('/api/dispatcher')) return desks(path, init, body);
   const service = /^\/api\/trucks\/(\d+)\/service$/.exec(path);
   if (service) now().service[Number(service[1])] = body.isOn;
+  if (path === '/api/yards/map') return json(everyYard());
+  const wanted = /^\/api\/cities\/([^/]+)\/sites$/.exec(path);
+  if (wanted) return json(freeSites(wanted[1]!));
   const [, id, what] = /^\/api\/yards(?:\/(\d+)\/([a-z-]+))?$/.exec(path) ?? [];
   if (!service && !/^\/api\/yards/.test(path)) return null;
   await new Promise((r) => setTimeout(r, 250));
   const all = now();
   const yard = all.yards.find((y) => y.id === Number(id));
   const pay = (cents: number) => { all.spent += cents; };
+  if (body.siteId?.endsWith('-5')) lost.add(body.siteId);
+  const place = body.siteId && freeSites(yard?.city ?? body.city).find((s) => s.id === body.siteId);
+  if (body.siteId && !place) return refuse('somebody else has this place by now, choose another one');
   if (path === '/api/yards') {
     pay(catalogue.land.price);
-    all.yards.push(newYard(Math.max(...all.yards.map((y) => y.id)) + 1, body.city, 'small', false));
+    const id = Math.max(...all.yards.map((y) => y.id)) + 1;
+    all.yards.push({ ...newYard(id, body.city, 'small', false), site: place });
+    tellAll();
+    return json({ id });
   } else if (yard) {
     const plot = yard.plots.find((p) => p.plot === body.plot)!;
-    if (what === 'build') {
+    if (what === 'move') {
+      pay(yard.movePrice);
+      Object.assign(yard, { site: place, movePrice: catalogue.land.move });
+    } else if (what === 'build') {
       if (plot.site || yard.plots.filter((p) => p.site).length >= catalogue.sizes[yard.size].sites) return refuse('the workers are busy with another building');
       const level = (plot.level + 1) as BuildingLevel;
       const { price, hours } = buildings[body.kind as BuildingKind][level - 1]!;

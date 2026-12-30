@@ -4,6 +4,7 @@ import { duration } from '../format';
 import { Icon } from '../Icon';
 import { Link } from '../Link';
 import { Asleep } from './Books';
+import { wayOf } from './sites';
 import type { YardNews } from './useYardNews';
 import { newsText, plotLine } from './words';
 import './yards.css';
@@ -20,6 +21,7 @@ export function YardCard({ yard, count, balance, now }: { yard: Yard; /** How ma
   return (
     <section className="card yard-card">
       <h2>{count > 1 ? `Your yard in ${cityName(yard.city)}` : 'Your yard'}</h2>
+      {yard.site && <p className="hint">{yard.site.name}, {wayOf(yard.site)}</p>}
       {yard.isAsleep && <Asleep />}
       {isHome && plots.every((p) => !p.kind) && (balance ?? 0) >= firstBuilding && <p className="hint">You have enough money for a first building. Choose a free place here or in the picture. You see everything before you pay.</p>}
       <ol>
@@ -42,6 +44,7 @@ export function YardCard({ yard, count, balance, now }: { yard: Yard; /** How ma
       <div className="yard-ways">
         <Link to={{ ...at, isDecor: true }} data-choice="decor" className="plain">Decorate</Link>
         <Link to={{ panel: 'home', isLand: true }} data-choice="land" className="plain">Your land</Link>
+        {yard.site && <Link to={{ panel: 'map', yard: id }} className="plain">Show on the map</Link>}
       </div>
     </section>
   );
