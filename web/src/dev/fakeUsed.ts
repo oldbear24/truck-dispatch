@@ -1,0 +1,87 @@
+// Only for development: answers for used trucks, barn finds and the museum, until the server has them. The page never sees `secrets`.
+import type { CarePart, Condition } from '../garage/catalogue/maintenance';
+import { carePartsOf } from '../garage/catalogue/maintenance';
+import { modelOf, type VehicleId } from '../garage/catalogue/vehicles';
+import { inventedPlate } from '../plates/plate';
+import type { Ad, Findings, Line, Talk } from '../used/api';
+import { answers, sellers } from './sellers';
+
+const now = Date.now();
+const hour = 3_600_000;
+/** Which seller, which vehicle, its age and km, city, price, hours until the ad ends, and what is really wrong. */
+const all: [seller: number, model: VehicleId, years: number, km: number, city: string, country: string, price: number, hours: number, condition: Condition, more?: Partial<Pick<Ad, 'dirt' | 'look'>>][] = [
+  [0, 'regional', 9, 612_000, 'plzen', 'CZ', 21_500, 5, { gearbox: 24, brakes: 58, oil: 61, 'tyres-2': 55, body: 62 }, { dirt: 0.25 }],
+  [5, 'longhaul', 6, 488_000, 'dresden', 'DE', 38_900, 3, { oil: 66, brakes: 71, 'tyres-1': 74, 'tyres-2': 68, body: 81 }, { look: { parts: { bullbar: 'bullbar-full' }, paint: { main: '#d8dcdf' }, sign: '' } }],
+  [7, 'city', 11, 395_000, 'wroclaw', 'PL', 14_200, 17, { body: 38, engine: 63, battery: 52, suspension: 57 }, { dirt: 0.15, look: { parts: {}, paint: { main: '#d9669a', second: '#f6e3ea' }, sign: '' } }],
+  [8, 'heavy', 14, 1_140_000, 'ostrava', 'CZ', 19_800, 9, { engine: 14, oil: 31, cooling: 48, brakes: 60, body: 33 }, { dirt: 0.8 }],
+  [4, 'van', 7, 274_000, 'linz', 'AT', 8_400, 12, { cooling: 17, engine: 55, 'tyres-1': 44, 'tyres-2': 47, body: 64 }, { dirt: 0.4 }],
+  [11, 'regional', 8, 540_000, 'bratislava', 'SK', 23_700, 21, { oil: 6, engine: 41, brakes: 66, body: 70 }, { dirt: 0.5, look: { parts: {}, paint: { main: '#3d7a58' }, sign: '' } }],
+  [14, 'longhaul', 5, 420_000, 'leipzig', 'DE', 44_500, 15, { engine: 70, gearbox: 68, brakes: 62, 'tyres-1': 58, 'tyres-2': 61, suspension: 72, body: 78 }],
+  [12, 'heavy', 12, 905_000, 'jihlava', 'CZ', 27_300, 7, { gearbox: 11, engine: 52, 'tyres-2': 39, 'tyres-3': 41, body: 55 }, { dirt: 0.6, look: { parts: {}, paint: { main: '#2f5f8f' }, sign: '' } }],
+];
+const newPrices: Partial<Record<VehicleId, number>> = { regional: 88_000, longhaul: 124_000, heavy: 146_000, city: 62_000, van: 34_000 };
+/** For a truck. A van is cheaper. */
+const costs: Partial<Record<CarePart, [price: number, hours: number]>> = {
+  engine: [7800, 16], oil: [350, 2], cooling: [900, 5], gearbox: [4200, 12], brakes: [1100, 5], 'tyres-1': [900, 2], 'tyres-2': [1600, 3], 'tyres-3': [1600, 3], battery: [420, 1], suspension: [1500, 7], body: [2400, 14],
+};
+
+const secrets = new Map(all.map(([seller, model, , , , , price, , condition], i) => [i + 1, { condition, tone: answers[sellers[seller]!.tone], name: model, lowest: Math.round((price * (0.9 + ((i * 5) % 7) / 100)) / 50) * 50 * 100 }]));
+export const ads: Ad[] = all.map(([who, model, years, km, city, country, price, hours, condition, more], i) => {
+  const { name, age, headline, text } = sellers[who]!;
+  const type = modelOf(model).kind === 'van' ? 'van' : 'truck';
+  return {
+    id: i + 1, seller: { name, age, face: 40 + who * 34 + (['Katrin', 'Renate', 'Silvia', 'Hana'].includes(name) ? 0 : 1) }, headline, text: text.replaceAll('<truck>', type), type, model,
+    look: { parts: {}, paint: {}, sign: '' }, plate: inventedPlate(country, i + 5), dirt: 0.3, body: condition.body ?? 100, meters: km * 1000, years, city, price: price * 100, newPrice: newPrices[model] ? newPrices[model] * 100 : null,
+    until: now + hours * hour, check: { price: 9000, findings: null }, talk: null, ...more,
+  };
+});
+
+/** What a mechanic finds, with prices for everything that is worn. */
+export function findingsOf(id: number): Findings {
+  const { condition, name } = secrets.get(id)!;
+  const { kind, axles } = modelOf(name);
+  const parts = Object.fromEntries(carePartsOf(kind, axles).map((part, i) => [part, condition[part] ?? 86 + ((i * 7 + id) % 13)])) as Findings['parts'];
+  const share = kind === 'van' ? 0.4 : 1;
+  return { parts, repairs: (Object.entries(parts) as [CarePart, number][]).filter(([, percent]) => percent < 60).map(([part]) => ({ part, price: Math.round((costs[part]![0] * share) / 10) * 1000, hours: costs[part]![1] })) };
+}
+
+const euros = (cents: number) => `€${(cents / 100).toLocaleString('en-GB')}`;
+/** The seller answers an offer. Null only begins the talk. */
+export function answerTo(ad: Ad, offer: number | null): Talk {
+  const { tone, lowest } = secrets.get(ad.id)!;
+  const old: Talk = ad.talk ?? { price: ad.price, offersLeft: 3, state: 'open', lines: [{ offer: null, answer: null, words: tone.greets }] };
+  if (offer === null || old.state !== 'open' || old.offersLeft === 0) return old;
+  const tried = 3 - old.offersLeft;
+  const say = (answer: NonNullable<Line['answer']>, price: number, words: string): Talk => ({
+    price, offersLeft: old.offersLeft - 1, state: answer === 'takes' ? 'agreed' : answer === 'ends' ? 'over' : 'open',
+    lines: [...old.lines, { offer, answer, words: words.replace('<price>', euros(price)).replace('<offer>', euros(offer)) }],
+  });
+  if (offer >= old.price || offer >= lowest) return say('takes', Math.min(offer, old.price), tone.takes);
+  if (offer < ad.price * 0.7) return say('ends', ad.price, tone.ends);
+  const next = Math.max(lowest, Math.round((old.price * 0.55 + Math.max(offer, lowest) * 0.45) / 10_000) * 10_000);
+  return old.offersLeft === 1 || next >= old.price ? say('stays', old.price, tone.stays) : say('counters', next, tone.counters[tried]!);
+}
+
+const dealer = (Object.entries({ ...newPrices, bozena: 18_000, flea: 4500 }) as [VehicleId, number][]).map(([id, euros]) => ({
+  id, type: modelOf(id).kind === 'van' ? 'van' : 'truck', price: euros * 100, isUsed: euros < 20_000, lease: euros < 20_000 ? null : { deposit: euros * 10, payment: euros * 2, everyDays: 28 }, litresPer100Km: 28, upkeepPerKm: 11,
+}));
+
+const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+
+export function start(): void {
+  const real = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    if (typeof input !== 'string' || !input.startsWith('/api/')) return real(input, init);
+    const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
+    await new Promise((r) => setTimeout(r, 200));
+    if (input === '/api/used') return json(ads);
+    if (input === '/api/dealer') return json({ models: dealer, parts: {}, paint: 0 });
+    const [, id, what] = /^\/api\/used\/(\d+)\/(\w+)$/.exec(input) ?? [];
+    const ad = ads.find((a) => a.id === Number(id));
+    if (!ad) return json({ error: 'there is no such thing' }, 404);
+    if (what === 'check') ad.check.findings = findingsOf(ad.id);
+    if (what === 'offer') ad.talk = answerTo(ad, body.offer);
+    if (what === 'buy') return json({ id: 90 + ad.id });
+    return json(ad);
+  };
+}

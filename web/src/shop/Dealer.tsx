@@ -15,6 +15,8 @@ import { Trouble } from '../panels/Trouble';
 import { TrailerDeal, TrailerModels } from '../trailers/TrailerDeal';
 import { trailerName } from '../trailers/words';
 import { TruckSign } from '../TruckSign';
+import type { Ad } from '../used/api';
+import { AdsLink } from '../used/AdsLink';
 import { typeName, vehicleTypes } from '../vehicles';
 import { Bill, missing } from './Bill';
 import { Showcase } from './Showcase';
@@ -33,13 +35,15 @@ interface Props {
   speed: number;
   market: Market;
   homeCity: string;
+  /** The ads for used vehicles. Without them, nobody hears of the newspaper. */
+  used?: readonly Pick<Ad, 'price'>[];
   /** The company has a new vehicle. */
   onNew: (vehicle: { id: number; name: string }, model: Offered, how: How) => void;
   onNewTrailer: (id: number, offer: OfferedTrailer, how: How) => void;
 }
 
 /** Where a company gets another vehicle: the models on the left, and everything about one of them on the right. */
-export function Dealer({ chosen, isPhone, fleet, balance, crew, speed, market, homeCity, onNew, onNewTrailer }: Props) {
+export function Dealer({ chosen, isPhone, fleet, balance, crew, speed, market, homeCity, used, onNew, onNewTrailer }: Props) {
   const { data, error, reload } = useLoaded(getDealer, undefined, true);
   const all = (data?.models ?? []).toSorted((a, b) => vehicleTypes.indexOf(a.type) - vehicleTypes.indexOf(b.type) || a.price - b.price);
   const trailer = data?.trailers?.find((t) => t.kind === chosen);
@@ -49,6 +53,7 @@ export function Dealer({ chosen, isPhone, fleet, balance, crew, speed, market, h
       <button type="button" className="quiet way-back" onClick={() => leave({ panel: 'trucks' })}><Icon name="back" />Your vehicles</button>
       <h2>Get another vehicle</h2>
       {balance !== null && <p className="hint">You have {money(balance)} in the bank.</p>}
+      {used && <AdsLink ads={used} />}
       {error && <Trouble what="The dealer" isOld={data !== null} error={error} onRetry={reload} />}
       {!data && !error && <p className="hint" role="status">Opening the gate of the dealer…</p>}
       {vehicleTypes.filter((type) => all.some((m) => m.type === type)).map((type) => (
@@ -86,7 +91,7 @@ function Line({ model, isChosen, balance }: { model: Offered; isChosen: boolean;
   );
 }
 
-function Details({ model, all, fleet, balance, crew, speed, onNew }: { model: Offered; all: Offered[] } & Omit<Props, 'chosen' | 'isPhone' | 'market' | 'homeCity' | 'onNewTrailer'>) {
+function Details({ model, all, fleet, balance, crew, speed, onNew }: { model: Offered; all: Offered[] } & Omit<Props, 'chosen' | 'isPhone' | 'used' | 'market' | 'homeCity' | 'onNewTrailer'>) {
   const { id, lease, price, type } = model;
   const taken = fleet.map((t) => t.name);
   // Proposed as soon as the company is known. After that nothing changes under the player's hand.

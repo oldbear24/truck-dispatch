@@ -1,0 +1,58 @@
+import { clock, money, plural } from '../format';
+import { careParts, type CarePart } from '../garage/catalogue/maintenance';
+import type { Vehicle } from '../garage/catalogue/vehicles';
+import { vehicleOf } from '../shop/vehicle';
+import type { Ad, Findings, Talk } from './api';
+
+/** Only what one can see from outside. */
+export const vehicleIn = ({ model, type, look, plate, dirt, body }: Ad): Vehicle => ({ ...vehicleOf({ model, type, look, plate, name: '' }), dirt, condition: { body } });
+
+export const yearsText = (years: number) => `${plural(years, 'year')} old`;
+
+/** Such as "until 15:00", or "until Thu 09:00". */
+export const untilText = (until: number) => `until ${clock(until)}`;
+
+/** What the photo shows, in words. */
+export function outsideText({ body, dirt }: Pick<Ad, 'body' | 'dirt'>): string {
+  const rust = body >= 75 ? 'No rust that one can see' : body >= 55 ? 'A little rust' : body >= 35 ? 'Rust and some dents' : 'A lot of rust';
+  return `${rust}${dirt > 0.6 ? ', and very dirty' : dirt > 0.35 ? ', and dirty' : ''}`;
+}
+
+/** The three ways to ask for less. */
+export const steps = [{ id: 'friendly', name: 'Friendly', share: 0.2 }, { id: 'fair', name: 'Fair', share: 0.5 }, { id: 'bold', name: 'Bold', share: 0.85 }] as const;
+/** So much below the price would be all of the way, before the player has said a number. */
+const widest = 0.22;
+
+/** Whole amounts that somebody would say. */
+const round = (cents: number) => {
+  const step = cents >= 1_000_000 ? 10_000 : 5000;
+  return Math.round(cents / step) * step;
+};
+/** What the player has offered last, or null. */
+export const lastOffer = ({ lines }: Pick<Talk, 'lines'>): number | null => lines.findLast(({ offer }) => offer !== null)?.offer ?? null;
+/**
+ * An offer somewhere between what the seller wants and what the player has said last. It is made only from these two numbers, which both of them
+ * know, so it is the same for every seller and says nothing about how low this one would go.
+ */
+export const offerOf = (price: number, last: number | null, share: number) => round(price - (price - (last ?? price * (1 - widest))) * share);
+
+/** An own amount in euros as cents, or why it is not one. */
+export function ownOffer(text: string, price: number, last: number | null): { cents: number } | { why: string } {
+  const digits = text.replace(/[\s.,€]/g, '');
+  if (!/^\d{1,9}$/.test(digits) || Number(digits) === 0) return { why: 'Write a whole amount in euros, such as 18500.' };
+  const cents = Number(digits) * 100;
+  if (last !== null && cents <= last) return { why: `You have offered ${money(last)} already. Say more than that.` };
+  return cents >= price ? { why: `The seller wants only ${money(price)}. Offer less, or buy it.` } : { cents };
+}
+
+export const offersText = ({ state, offersLeft }: Pick<Talk, 'state' | 'offersLeft'>) =>
+  (state === 'agreed' ? 'You have a deal' : state === 'over' ? 'The talk is over' : offersLeft === 0 ? 'No more offers' : plural(offersLeft, 'more offer'));
+
+/** What is worn, the worst first, and what all of it would cost. */
+export function repairsOf({ parts, repairs }: Findings) {
+  const list = repairs.map((r) => ({ ...r, percent: parts[r.part] ?? 100 })).toSorted((a, b) => a.percent - b.percent);
+  return { list, price: list.reduce((sum, r) => sum + r.price, 0), hours: list.reduce((sum, r) => sum + r.hours, 0) };
+}
+
+/** Parts in the order of the worst first. */
+export const partsOf = ({ parts }: Findings) => (Object.entries(parts) as [CarePart, number][]).map(([part, percent]) => ({ part, name: careParts[part], percent })).toSorted((a, b) => a.percent - b.percent);
