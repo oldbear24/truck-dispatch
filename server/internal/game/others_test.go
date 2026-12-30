@@ -181,7 +181,8 @@ func TestThePastOfARivalNeverChanges(t *testing.T) {
 			w, along := newPumps(t, 25*time.Minute)
 			w.router = slowRouter{fakeRouter{drive: drive}, time.Duration(30+rng.IntN(50)) * time.Minute}
 			truck, around, weighed := w.has(w.ours, "bozena", "prague"), 0, 0
-			for i := range 8 {
+			// Whether a truck finds a way around depends on luck, so it can take some days more.
+			for i := 0; i < 8 || i < 60 && (weighed == 0 || around == 0); i++ {
 				w.newDay()
 				w.exec(`UPDATE truck SET tank_ml = $1::int * 1000, tank_value = $1::int * 150`, 120+rng.IntN(100))
 				w.park(truck, "prague")
