@@ -1529,7 +1529,7 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
   /** Goes along the net from some points, and gives each other one the best value that reaches it. */
   const twins = twinsOf(ways);
   const rank = ways.map((s) => order.indexOf(s.kind));
-  const spread = (sources: readonly [value: number, way: number, point: number][], change: number, isBetter: (a: number, b: number) => boolean, isLimit = false): Heights => {
+  const spread = (sources: readonly [value: number, way: number, point: number][], change: number, isBetter: (a: number, b: number) => boolean): Heights => {
     const best: Heights = new Map();
     // The best one is always on top, as in a heap.
     const open: Point[] = [];
@@ -1574,9 +1574,9 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
         const hill = (land(s, k) - land(s, i)) * Math.sign(change) + 0.03 * long;
         set(value + Math.sign(change) * Math.max(Math.abs(change) * long, hill), n, k, origin);
       }
-      // A smaller road never pulls a larger one down.
-      if (s.node[i]! >= 0) for (const [m, k] of links.get(s.node[i]!) ?? []) if ((m !== n || k !== i) && !(isLimit && rank[m]! < rank[n]!)) set(value, m, k, origin);
-      for (const { way, at } of ties.get(s)?.get(i) ?? []) if (!(isLimit && rank[way]! < rank[n]!)) set(value, way, at, origin);
+      // A smaller road never pulls a larger one up or down.
+      if (s.node[i]! >= 0) for (const [m, k] of links.get(s.node[i]!) ?? []) if ((m !== n || k !== i) && rank[m]! >= rank[n]!) set(value, m, k, origin);
+      for (const { way, at } of ties.get(s)?.get(i) ?? []) if (rank[way]! >= rank[n]!) set(value, way, at, origin);
       const twin = twins.get(s)?.[i];
       if (twin && twin.share > 0.5) set(value, twin.way, twin.at + Math.round(twin.t), origin);
     }
@@ -1652,7 +1652,7 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
   const byOrder = ways.map((_, n) => n).sort((a, b) => (isFirst(ways, a, b) ? -1 : 1));
   const lift = () => {
     up = spread(tops, -slope, (a, b) => a > b);
-    down = spread(limits, steep, (a, b) => a < b, true);
+    down = spread(limits, steep, (a, b) => a < b);
     meet = spread([...limits, ...banks], -steep, (a, b) => a > b);
     plains = ways.map((s, n) => lineOf(s, n));
     settle();
@@ -1680,25 +1680,26 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
       const weights = new Float64Array(s.x.length).fill(1);
       for (let i = 0; i < s.x.length; i++) {
         if (s.sample[i]! < 0) continue;
+        const isFixedHere = decks.get(s)?.has(i) || grounded.get(s)?.has(i);
+        // Beside the own road, or on it, there is no other height than its own.
+        const at = Math.round(s.sample[i]!);
+        const edges = road.edgesAt(at);
+        const beside = Math.max(s.side[i]! - edges.right, edges.far - s.side[i]!) - (s.width / 2) * (1 - 0.8 * s.turn[i]!);
+        const there = lowOn(road, s.sample[i]!, s.width) - under;
+        if (!isFixedHere && beside < 1.5 && Math.abs(there - own[i]!) < 3.4 && !road.isTunnel(at)) {
+          pulls.push({ at: i, by: there - own[i]! });
+          weights[i] = 3000;
+          continue;
+        }
         const other = twin?.[i];
         if (other && other.share > 0.98 && settled[other.way]) {
           pulls.push({ at: i, by: 0 });
           weights[i] = 300;
           continue;
         }
-        if (decks.get(s)?.has(i) || grounded.get(s)?.has(i)) {
+        if (isFixedHere) {
           pulls.push({ at: i, by: grounded.get(s)?.has(i) ? land(s, i) + 0.05 - own[i]! : 0 });
           weights[i] = 4;
-          continue;
-        }
-        // Beside the own road, or on it, there is no other height than its own.
-        const at = Math.round(s.sample[i]!);
-        const edges = road.edgesAt(at);
-        const beside = Math.max(s.side[i]! - edges.right, edges.far - s.side[i]!) - (s.width / 2) * (1 - 0.8 * s.turn[i]!);
-        const there = lowOn(road, s.sample[i]!, s.width) - under;
-        if (beside < 1.5 && Math.abs(there - own[i]!) < 3.4 && !road.isTunnel(at)) {
-          pulls.push({ at: i, by: there - own[i]! });
-          weights[i] = 3000;
           continue;
         }
         let [best, by]: [number, number | null] = [Infinity, null];
