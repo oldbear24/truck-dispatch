@@ -165,6 +165,9 @@ func TestAnotherWarning(t *testing.T) {
 // anyRoad is the public id of one, which is another one in every world.
 var anyRoad = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f-]{27}`)
 
+// anyPlate is the text on a number plate, which every world invents. Nothing else.
+var anyPlate = regexp.MustCompile(`("(?:plate|trailerPlate)":\{"country":"CZ","text":)"[^"]*"`)
+
 // A truck that is only weighed. Whoever has not heard it must not notice anything, not
 // even that something has happened: in no list, and in no message at that moment.
 func TestNobodyNoticesACheck(t *testing.T) {
@@ -205,7 +208,7 @@ func TestNobodyNoticesACheck(t *testing.T) {
 			w.steps(2 * time.Minute)
 			data, err := json.Marshal(w.asRival())
 			must(t, err)
-			list = append(list, seen{at, anyRoad.ReplaceAllString(string(data), "road"), told})
+			list = append(list, seen{at, anyPlate.ReplaceAllString(anyRoad.ReplaceAllString(string(data), "road"), "$1"), told})
 			if n := len(w.heard(w.rival)); n != 0 {
 				t.Fatalf("the rival has heard %d warnings", n)
 			}
