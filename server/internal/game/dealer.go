@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -243,6 +244,8 @@ type property struct {
 	since       time.Time
 	meters      int64
 	lease       *agreement
+	wear        *wearing // nil if the maintenance is paid with every kilometre
+	isNeglected bool     // somebody has replaced a part too late
 }
 
 // agreement is a lease as it stands now.
@@ -253,7 +256,7 @@ type agreement struct {
 	missed           int
 }
 
-const propertyColumns = `k.model, k.name, k.is_inherited, k.paid, k.since, k.meters, l.deposit, l.payment, l.days, l.next_at, l.missed`
+var propertyColumns = `k.model, k.name, k.is_inherited, k.paid, k.since, k.meters, ` + wearOf + `, ` + wasNeglected + `, l.deposit, l.payment, l.days, l.next_at, l.missed`
 
 func (p *property) scan(row pgx.Row) error { return p.scanLast(row) }
 
@@ -263,7 +266,7 @@ func (p *property) scanLast(row pgx.Row, others ...any) error {
 	var deposit, payment *int64
 	var days, missed *int
 	var next *time.Time
-	if err := row.Scan(append(others, &model, &p.name, &p.isInherited, &p.paid, &p.since, &p.meters, &deposit, &payment, &days, &next, &missed)...); err != nil {
+	if err := row.Scan(append(others, &model, &p.name, &p.isInherited, &p.paid, &p.since, &p.meters, &p.wear, &p.isNeglected, &deposit, &payment, &days, &next, &missed)...); err != nil {
 		return err
 	}
 	p.model = sim.ModelByID(model)
@@ -279,7 +282,17 @@ func (g *Game) value(p property) *sim.Money {
 		return nil
 	}
 	age := g.clock.Game(g.now()).Sub(g.clock.Game(p.since))
-	return new(p.model.Value(sim.Money(*p.paid), age, p.meters))
+	usual := p.model.Value(sim.Money(*p.paid), age, p.meters)
+	if p.wear != nil {
+		return new(sim.ValueWith(usual, owedCare(p.wear, p.model, *g.rates()), p.hasCompleteBook()))
+	}
+	return &usual
+}
+
+// hasCompleteBook reports whether somebody has always looked after the vehicle in time, and
+// does so now.
+func (p property) hasCompleteBook() bool {
+	return p.wear != nil && !p.isNeglected && slices.Min(p.wear.conditions(p.model)) >= sim.WornAt
 }
 
 // standing locks a vehicle that has to stand still, without a next load.
@@ -321,7 +334,7 @@ func (g *Game) Return(ctx context.Context, companyID, truckID int64, key string)
 		case p.lease == nil:
 			return ErrNotLeased
 		}
-		return endLease(ctx, tx, companyID, truckID, *p.lease, w, g.now(), nil, false)
+		return g.endLease(ctx, tx, companyID, truckID, *p.lease, w, g.now(), nil, false)
 	})
 }
 
@@ -354,10 +367,14 @@ func letGo(ctx context.Context, tx pgx.Tx, companyID, truckID int64, w whereabou
 
 // endLease gives a leased vehicle back. The deposit pays what the company still
 // owes, and the company gets the rest.
-func endLease(ctx context.Context, tx pgx.Tx, companyID, truckID int64, l agreement, w whereabouts, at time.Time, reason *string, hasToGo bool) error {
+func (g *Game) endLease(ctx context.Context, tx pgx.Tx, companyID, truckID int64, l agreement, w whereabouts, at time.Time, reason *string, hasToGo bool) error {
 	entries := []entry{{"deposits", l.deposit}}
 	if owed := l.owed(); owed > 0 {
 		entries = append(entries, entry{"lease", -owed})
+	}
+	// The dealer wants it back as it is with the usual care, but never more than the deposit.
+	if care := min(owedCare(w.wear, w.crew.Model, *g.rates()), l.deposit-l.owed()); care > 0 {
+		entries = append(entries, entry{"upkeep", -care})
 	}
 	if err := bookVehicle(ctx, tx, companyID, at, "deposit", &truckID, reason, entries...); err != nil {
 		return err
@@ -459,7 +476,7 @@ func (g *Game) payLease(ctx context.Context, tx pgx.Tx, e leaseDuePayload) (chan
 	}
 	if l.missed >= sim.MissedPayments && !w.onTrip {
 		reason := fmt.Sprintf("%d payments in a row were missed, so the vehicle went back. The deposit paid for them.", l.missed)
-		if err := endLease(ctx, tx, owner, e.TruckID, *l, w, at, &reason, true); err != nil {
+		if err := g.endLease(ctx, tx, owner, e.TruckID, *l, w, at, &reason, true); err != nil {
 			return 0, 0, err
 		}
 		text := fmt.Sprintf("%s (%s) went back to the dealer, because %d payments in a row were missed. The deposit paid the missed %s, and %s of it came back to you.",

@@ -19,6 +19,13 @@ func (s *server) addFleet(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/vehicles/{id}/look/price", s.signedIn(s.priceLook))
 	mux.HandleFunc("PUT /api/vehicles/{id}/driver", s.signedIn(s.setDriver))
 	mux.HandleFunc("POST /api/vehicles/{id}/trailer", s.signedIn(s.changeTrailer))
+	mux.HandleFunc("GET /api/care", s.signedIn(s.fleetCare))
+	mux.HandleFunc("PUT /api/care/rule", s.signedIn(s.setCareRule))
+	mux.HandleFunc("POST /api/care/all", s.signedIn(s.setAllCare))
+	mux.HandleFunc("GET /api/trucks/{id}/care", s.signedIn(s.care))
+	mux.HandleFunc("GET /api/trucks/{id}/book", s.signedIn(s.serviceBook))
+	mux.HandleFunc("POST /api/vehicles/{id}/care", s.signedIn(s.setCare))
+	mux.HandleFunc("POST /api/vehicles/{id}/repairs", s.signedIn(s.repair))
 	mux.HandleFunc("GET /api/trucks/{id}/stop", s.signedIn(s.stopQuote))
 	mux.HandleFunc("POST /api/trucks/{id}/stop", s.signedIn(s.stopTrip))
 	mux.HandleFunc("GET /api/trucks/{id}/life", s.signedIn(s.life))
@@ -138,6 +145,63 @@ func (s *server) changeTrailer(w http.ResponseWriter, r *http.Request, me accoun
 	}
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
 		reply(w, r, struct{}{}, s.game.ChangeTrailer(r.Context(), me.Company.ID, id, in.TrailerID, in.Key))
+	}
+}
+
+func (s *server) fleetCare(w http.ResponseWriter, r *http.Request, me account.Me) {
+	v, err := s.game.FleetCare(r.Context(), me.Company.ID)
+	reply(w, r, v, err)
+}
+
+func (s *server) setCareRule(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in game.RuleView
+	if read(w, r, &in) {
+		reply(w, r, struct{}{}, s.game.SetCareRule(r.Context(), me.Company.ID, in))
+	}
+}
+
+// careOrder is another way to look after one vehicle or all of them.
+type careOrder struct {
+	Way   sim.Care  `json:"way"`
+	Price sim.Money `json:"price"` // that the player has seen
+	Key   string    `json:"key"`
+}
+
+func (s *server) setAllCare(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in careOrder
+	if read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.SetAllCare(r.Context(), me.Company.ID, in.Way, in.Price, in.Key))
+	}
+}
+
+func (s *server) setCare(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in careOrder
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.SetCare(r.Context(), me.Company.ID, id, in.Way, in.Price, in.Key))
+	}
+}
+
+func (s *server) care(w http.ResponseWriter, r *http.Request, me account.Me) {
+	if id, ok := pathID(w, r, "id"); ok {
+		v, err := s.game.Care(r.Context(), me.Company.ID, id)
+		reply(w, r, v, err)
+	}
+}
+
+func (s *server) serviceBook(w http.ResponseWriter, r *http.Request, me account.Me) {
+	if id, ok := pathID(w, r, "id"); ok {
+		v, err := s.game.ServiceBook(r.Context(), me.Company.ID, id)
+		reply(w, r, v, err)
+	}
+}
+
+func (s *server) repair(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		game.RepairOrder
+		Key string `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.Repair(r.Context(), me.Company.ID, id, in.RepairOrder, in.Key))
 	}
 }
 

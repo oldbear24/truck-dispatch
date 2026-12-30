@@ -406,7 +406,7 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 	}
 	if err := tx.QueryRow(ctx, `UPDATE truck SET city_id = CASE WHEN NOT $2 THEN t.to_city END, place_id = CASE WHEN NOT $2 THEN t.to_place END,
 			tank_ml = coalesce((t.tank->'after'->>'ml')::bigint, truck.tank_ml), tank_value = coalesce((t.tank->'after'->>'value')::bigint, truck.tank_value),
-			meters = truck.meters + t.way
+			meters = truck.meters + t.way, worn_meters = truck.worn_meters + t.worn_meters, worn_meter_tonnes = truck.worn_meter_tonnes + t.worn_meter_tonnes
 		FROM (SELECT t.*, (SELECT coalesce(sum(r.meters), 0) FROM trip_leg l JOIN route_cache r ON r.id = l.route_id WHERE l.trip_id = t.id)::bigint + t.extra_meters AS way FROM trip t WHERE t.id = $1) t
 		WHERE truck.id = t.truck_id RETURNING truck.meters, t.way`, p.TripID, turn.isOnRoad()).Scan(&meters, &way); err != nil {
 		return 0, err

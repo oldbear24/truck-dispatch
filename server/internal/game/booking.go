@@ -277,7 +277,8 @@ func (g *Game) follow(w whereabouts, loads []booked) []plan {
 // then says where a truck is after one more trip with freight.
 func (w whereabouts) then(p plan, c sim.Clock) whereabouts {
 	w.city, w.place, w.since, w.hours = p.freight.to, p.freight.toPlace, p.arrives(c), p.hoursAfter
-	w.trailer, w.tank, w.service = p.trailer, p.tankAfter, w.service.after(p)
+	w.arrived, w.busy = w.since, nil
+	w.trailer, w.tank, w.service, w.wear = p.trailer, p.tankAfter, w.service.after(p), w.wear.after(p)
 	if p.fetch != nil {
 		w.trailer = &p.fetch.Towed
 	}
@@ -333,14 +334,15 @@ type NextView struct {
 	ByDispatcher bool          `json:"byDispatcher"`
 	CancelFee    sim.Money     `json:"cancelFee"` // together with the loads after it, which go too
 	Behind
-	Fuel *FuelView `json:"fuel"` // null if it was booked before there were tanks
+	Fuel *FuelView  `json:"fuel"` // null if it was booked before there were tanks
+	Wear *WearQuote `json:"wear"` // null if there is nothing to say
 }
 
 // nextLoads is a subquery for the next loads of truck k with driver d on trip t,
 // which only the company in $2 may see. It has the secret of the driver, so it
 // never leaves the server like this.
-const nextLoads = `(SELECT json_build_object('loads', x.loads, 'model', k.model, 'wage', d.wage, 'traits', array_remove(d.traits || d.hidden, NULL),
-		'arrival', t.arrives_at, 'place', t.to_place, 'hours', t.hours_after, 'trailer', ` + trailerAfter + `, 'tank', ` + tankAfter + `, 'service', ` + serviceAfter + `, 'bases', ` + basesOf + `)
+var nextLoads = `(SELECT json_build_object('loads', x.loads, 'model', k.model, 'wage', d.wage, 'traits', array_remove(d.traits || d.hidden, NULL),
+		'arrival', t.arrives_at, 'place', t.to_place, 'hours', t.hours_after, 'trailer', ` + trailerAfter + `, 'tank', ` + tankAfter + `, 'service', ` + serviceAfter + `, 'wear', ` + wearAfter + `, 'bases', ` + basesOf + `)
 	FROM (SELECT ` + bookedLoads + ` AS loads) x WHERE x.loads IS NOT NULL AND k.company_id = $2)`
 
 // nextViews works them out. A load that is too heavy says whether the company has heard
@@ -363,6 +365,7 @@ func (g *Game) nextViews(data []byte, heard []Heard, paused *plan) ([]*NextView,
 		Tank    sim.Tank        `json:"tank"`
 		Service servicing       `json:"service"`
 		Bases   bases           `json:"bases"`
+		Wear    *wearing        `json:"wear"`
 	}
 	if err := json.Unmarshal(data, &in); err != nil {
 		return nil, err
@@ -371,7 +374,7 @@ func (g *Game) nextViews(data []byte, heard []Heard, paused *plan) ([]*NextView,
 		in.Arrival, in.Hours, in.Tank = paused.arrives(g.clock), paused.hoursAfter, paused.tankAfter
 	}
 	model := sim.ModelByID(in.Model)
-	w := whereabouts{vehicle: model.Type, crew: sim.Crew{Model: model, Driver: sim.Driver{Wage: in.Wage, Traits: in.Traits}}, place: in.Place, since: in.Arrival, hours: in.Hours, trailer: in.Trailer, tank: in.Tank, service: in.Service, bases: in.Bases,
+	w := whereabouts{vehicle: model.Type, crew: sim.Crew{Model: model, Driver: sim.Driver{Wage: in.Wage, Traits: in.Traits}}, place: in.Place, since: in.Arrival, arrived: in.Arrival, hours: in.Hours, trailer: in.Trailer, tank: in.Tank, service: in.Service, bases: in.Bases, wear: in.Wear,
 		city: g.atlas.cityOf(in.Place)}
 	views := make([]*NextView, len(in.Loads))
 	for i, p := range g.follow(w, in.Loads) {
@@ -382,7 +385,7 @@ func (g *Game) nextViews(data []byte, heard []Heard, paused *plan) ([]*NextView,
 		for _, leg := range p.legs {
 			v.Legs = append(v.Legs, leg.LegView)
 		}
-		v.Segments, v.Detours, v.Behind, v.Fuel = g.views(p), listed(p.detours), p.behind(), p.tankUse().view()
+		v.Segments, v.Detours, v.Behind, v.Fuel, v.Wear = g.views(p), listed(p.detours), p.behind(), p.tankUse().view(), p.wearQuote()
 		if v.Check != nil {
 			v.Check.Heard = heardOn(heard, p.legs)
 		}

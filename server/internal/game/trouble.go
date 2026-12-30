@@ -323,6 +323,12 @@ func (g *Game) setOut(ctx context.Context, tx pgx.Tx, companyID, truckID, tripID
 	if ok && p.protection > 0 && sim.Workshop.Level(p.protection).IsAvoided(g.own) {
 		ok = false // because of the last service, and nobody ever learns that
 	}
+	if ok && p.care != nil && p.wear().IsSpared(g.worn) {
+		ok = false // because of good parts, and nobody learns that either
+	}
+	if !ok && p.care != nil {
+		b, at, ok = sim.PickWornBreakdown(g.worn, p.wear(), drive)
+	}
 	if ok {
 		n := 0
 		for at >= ms(p.legs[n].DriveMs) {
