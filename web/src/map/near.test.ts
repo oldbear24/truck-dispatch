@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { City, Place } from '../api';
-import { type CityName, citySides, headingOf, roomsOf, sidesOf } from './near';
+import { type CityName, citySides, headingOf, roomsOf, siteSides, sidesOf } from './near';
 
 const place = (id: string, name: string, lon: number, lat: number): Place => ({ id, name, kind: 'port', lon, lat });
 const moabit = place('moabit', 'Moabit wholesale market', 13.327, 52.536);
@@ -12,6 +12,13 @@ describe('the names of places', () => {
 
   it('stand on the right, or on the left where the right is taken', () => {
     expect(sides(11, moabit, westhafen, south)).toEqual({ moabit: 'left', westhafen: 'right', south: 'right' });
+  });
+
+  it('for a yard are only there where they fit, but always for the chosen one', () => {
+    const site = (id: string, lon: number) => ({ id, name: 'Industrial Park', lon, lat: 52.4, motorwayMinutes: 3 });
+    const list = [site('a', 13.3), site('b', 13.32), site('c', 13.34)];
+    expect(siteSides(list, undefined, 10).has('b')).toBe(false);
+    expect(siteSides(list, 'b', 10).has('b')).toBe(true);
   });
 
   it('are missing where they would cover something, but come back from nearer', () => {
