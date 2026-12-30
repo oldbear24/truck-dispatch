@@ -95,16 +95,17 @@ func TestARivalWatches(t *testing.T) {
 		around bool
 		ahead  time.Duration // how long the truck that warns it has been on the way
 	}{
-		"weighed":                            {tonnes: 20, check: 4},
-		"weighed before the pump":            {tonnes: 20, check: 2, pump: 4, litres: 300},
-		"weighed at the pump":                {tonnes: 20, check: 4, pump: 4, litres: 300},
-		"weighed where it takes a break":     {tonnes: 20, check: 9},
-		"goes around":                        {tonnes: 28, check: 7, slow: 40 * time.Minute, around: true},
-		"goes around the pump":               {tonnes: 28, check: 4, pump: 4, litres: 300, slow: 40 * time.Minute, around: true},
-		"goes around the pump, and needs it": {tonnes: 28, check: 4, pump: 4, litres: 160, slow: 40 * time.Minute, around: true},
-		"goes around the last pump":          {tonnes: 28, check: 12, pump: 12, litres: 160, slow: 40 * time.Minute, around: true},
-		"goes around the break":              {tonnes: 28, check: 9, slow: 40 * time.Minute, around: true, ahead: 80 * time.Minute},
-		"a long way around":                  {tonnes: 28, check: 4, slow: 75 * time.Minute, around: true},
+		"weighed":                               {tonnes: 20, check: 4},
+		"weighed before the pump":               {tonnes: 20, check: 2, pump: 4, litres: 300},
+		"weighed at the pump":                   {tonnes: 20, check: 4, pump: 4, litres: 300},
+		"weighed where it takes a break":        {tonnes: 20, check: 9},
+		"goes around":                           {tonnes: 28, check: 7, slow: 40 * time.Minute, around: true},
+		"goes around the pump":                  {tonnes: 28, check: 4, pump: 4, litres: 300, slow: 40 * time.Minute, around: true},
+		"goes around the pump, and needs it":    {tonnes: 28, check: 4, pump: 4, litres: 160, slow: 40 * time.Minute, around: true},
+		"goes around the last pump":             {tonnes: 28, check: 12, pump: 12, litres: 160, slow: 40 * time.Minute, around: true},
+		"goes around the break":                 {tonnes: 28, check: 9, slow: 40 * time.Minute, around: true, ahead: 80 * time.Minute},
+		"a long way around":                     {tonnes: 28, check: 4, slow: 75 * time.Minute, around: true},
+		"empty, weighed shortly before the end": {check: 21},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w, along := newPumps(t, 25*time.Minute)
@@ -114,7 +115,10 @@ func TestARivalWatches(t *testing.T) {
 				w.send(w.ours, 1, 20)
 				w.steps(max(tc.ahead, 30*time.Minute))
 			}
-			o := Order{TruckID: truck, FreightID: w.need(sim.Curtain, "prague", "hamburg", tc.tonnes)}
+			o := Order{TruckID: truck, To: "hamburg"}
+			if tc.tonnes > 0 {
+				o = Order{TruckID: truck, FreightID: w.need(sim.Curtain, "prague", "hamburg", tc.tonnes)}
+			}
 			if tc.pump > 0 {
 				w.exec(`UPDATE truck SET tank_ml = $2::int * 1000, tank_value = $2::int * 150 WHERE id = $1`, truck, tc.litres)
 				o.Fuel = &FuelChoice{along[tc.pump].ID, fillUp}

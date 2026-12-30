@@ -463,6 +463,7 @@ var statusOf = []struct {
 	{game.ErrSameSite, http.StatusConflict},
 	{game.ErrServiceBusy, http.StatusConflict},
 	{game.ErrServiceGone, http.StatusConflict},
+	{game.ErrServiceTired, http.StatusConflict},
 	{game.ErrCallGone, http.StatusConflict},
 	{game.ErrNoSpot, http.StatusConflict},
 	{routing.ErrNoRoute, http.StatusUnprocessableEntity},

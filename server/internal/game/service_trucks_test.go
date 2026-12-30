@@ -241,7 +241,9 @@ func TestOneServiceTruckForOneVehicle(t *testing.T) {
 	for i, id := range trucks {
 		must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: id, To: "hamburg", Service: new(false)}, key(i+1)))
 	}
-	must(t, w.findSpots(t.Context()))
+	for w.count(`SELECT count(*) FROM call_spot`) == 0 { // not every road leads somewhere near
+		must(t, w.findSpots(t.Context()))
+	}
 	w.exec(`INSERT INTO game_event (run_at, kind, payload) SELECT $1, 'break_down', jsonb_build_object('tripId', id, 'leg', 0, 'at', 2400000, 'cause', 'belt') FROM trip`, w.clock.now().Add(10*time.Minute))
 	w.passGame(40 * time.Minute)
 	must(t, w.findHelp(t.Context()))
@@ -518,6 +520,176 @@ func TestHowManyStrangersCall(t *testing.T) {
 	w.stands(1, sim.Workshop, 1)
 	if list := w.serviceTrucks(w.ours); len(list) != 1 || list[0].ID != trucks[0].ID {
 		t.Errorf("service trucks = %+v, want the same as before", list)
+	}
+}
+
+// waits puts strangers on the road, however many are there already, and returns all of them.
+func (w *world) waits(n int) []CallView {
+	w.t.Helper()
+	must(w.t, pgx.BeginFunc(w.t.Context(), w.db, func(tx pgx.Tx) error {
+		for range n {
+			if err := w.addCall(w.t.Context(), tx, 1, w.home().Site.ID); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+	return w.calls()
+}
+
+// A mechanic helps three strangers in a day of the game and not one more, whatever the
+// player does with the workshop and the yard. Vehicles that wait get help all the same.
+func TestAMechanicNeedsARest(t *testing.T) {
+	w, _ := newWorkshop(t, 1)
+	for range 6 {
+		must(t, w.findSpots(t.Context()))
+	}
+	_, midnight := w.midnights(w.clock.now())
+	w.clock.advance(midnight.Sub(w.clock.now()))
+	w.events()
+	_, midnight = w.midnights(w.clock.now())
+	helper, keys := w.serviceTrucks(w.ours)[0].ID, 100
+	left := func(when string, want int, text string) {
+		t.Helper()
+		v := w.serviceTrucks(w.ours)[0]
+		if v.ID != helper || *v.CallsLeft != want || *v.CallsText != text || *v.MoreCallsAt != midnight.UnixMilli() {
+			t.Errorf("%s: %d calls left, %q, more at %d, want %d, %q, %d", when, *v.CallsLeft, *v.CallsText, *v.MoreCallsAt, want, text, midnight.UnixMilli())
+		}
+	}
+	take := func() error {
+		keys++
+		return w.TakeCall(t.Context(), w.ours, w.waits(1)[0].ID, helper, key(keys))
+	}
+	home := func() { // it is back at once
+		w.exec(`UPDATE service_job SET starts_at = $1, there_at = $1, ready_at = $1, back_at = $1 WHERE back_at > $1`, w.clock.now())
+	}
+	const enough = "The mechanic has done enough for today. New calls come after midnight."
+	left("in the morning", 3, "3 more calls today.")
+	must(t, take())
+	left("on the way to the first one", 2, "2 more calls today.")
+	w.clock.advance(time.Minute)
+	home()
+	must(t, take())
+	w.clock.advance(time.Minute)
+	home()
+	left("after two", 1, "1 more call today.")
+
+	// The third one is the last one.
+	w.clock.advance(midnight.Add(-time.Hour).Sub(w.clock.now()))
+	w.events()
+	w.waits(1)
+	must(t, take())
+	left("after three", 0, enough)
+	if n := w.count(`SELECT count(*) FROM service_call WHERE taken_at IS NULL`); n != 0 {
+		t.Errorf("%d strangers still wait", n)
+	}
+	home()
+	nobody := func(when string) {
+		t.Helper()
+		for range 3 {
+			w.clock.advance(time.Minute)
+			w.events()
+		}
+		if n := len(w.calls()); n != 0 {
+			t.Errorf("%s: %d calls", when, n)
+		}
+		left(when, 0, enough)
+		if err := w.AddCall(t.Context(), 1, func(pgx.Tx, FinishedYard) error { return nil }); !errors.Is(err, ErrServiceTired) {
+			t.Errorf("%s, a call by an admin: %v", when, err)
+		}
+	}
+	nobody("later")
+	if err := take(); !errors.Is(err, ErrServiceTired) {
+		t.Errorf("a fourth one: %v", err)
+	}
+	w.exec(`DELETE FROM service_call WHERE taken_at IS NULL`)
+	must(t, w.MoveYard(t.Context(), w.ours, 1, w.free("prague")[1], key(70)))
+	nobody("in another place")
+	_, err := w.TearDown(t.Context(), w.ours, 1, 1, key(71))
+	must(t, err)
+	w.stands(1, sim.Workshop, 1)
+	nobody("in a new workshop")
+
+	// Nobody who waits on the road has to do without it.
+	w.breaksDown(40 * time.Minute)
+	must(t, w.Answer(t.Context(), w.ours, w.question().ID, ownHelp))
+	if j := w.serviceTrucks(w.ours)[0].Job; j == nil || j.Kind != ownHelp {
+		t.Errorf("job = %+v, want the own truck", j)
+	}
+
+	// A new day.
+	w.clock.advance(midnight.Sub(w.clock.now()))
+	w.events()
+	_, midnight = w.midnights(w.clock.now())
+	left("on the next day", 3, "3 more calls today.")
+	home()
+	w.callsNow(1)
+	if list := w.serviceTrucks(w.rival); len(list) != 0 {
+		t.Fatalf("a rival sees %+v", list)
+	}
+	must(t, take())
+	if v := w.serviceTrucks(w.rival)[0]; v.CallsLeft != nil || v.MoreCallsAt != nil || v.CallsText != nil {
+		t.Errorf("a rival knows that %q", *v.CallsText)
+	}
+
+	// What begins before midnight counts for that day, although it is done on the next one.
+	w.clock.advance(midnight.Add(-time.Minute).Sub(w.clock.now()))
+	w.events()
+	home()
+	must(t, take())
+	left("a minute before midnight", 1, "1 more call today.")
+	w.clock.advance(time.Minute)
+	w.events()
+	_, midnight = w.midnights(w.clock.now())
+	left("at midnight", 3, "3 more calls today.")
+	if w.serviceTrucks(w.ours)[0].Job == nil {
+		t.Error("it is back already")
+	}
+	w.wantBooksInOrder()
+}
+
+// Two service trucks, two servers and many taps at once: each truck gets its last call for
+// today, and then nobody waits any more.
+func TestNoFourthStrangerFromTwoServers(t *testing.T) {
+	w, _ := newWorkshop(t, 3)
+	other, err := New(t.Context(), w.db, w.router, Config{Now: w.clock.now, Cities: w.cities})
+	must(t, err)
+	for range 12 {
+		must(t, w.findSpots(t.Context()))
+	}
+	trucks := w.serviceTrucks(w.ours)
+	for i := range 2 * (sim.CallsEachDay - 1) {
+		must(t, w.TakeCall(t.Context(), w.ours, w.waits(1)[0].ID, trucks[i%2].ID, key(100+i)))
+		w.exec(`UPDATE service_job SET starts_at = $1, there_at = $1, ready_at = $1, back_at = $1 WHERE back_at > $1`, w.clock.now())
+		w.clock.advance(time.Second)
+	}
+	calls := w.waits(6)
+	w.exec(`DELETE FROM game_event WHERE kind = 'new_calls' AND done_at IS NULL`)
+	w.exec(`UPDATE yard SET calls_at = $1 WHERE id = 1`, w.clock.now())
+	w.exec(`INSERT INTO game_event (run_at, kind, payload) VALUES ($1, 'new_calls', $2)`, w.clock.now(), newCallsPayload{1, w.clock.now().UnixMilli()})
+	var wg sync.WaitGroup
+	for i := range 12 {
+		wg.Go(func() {
+			err := []*Game{w.Game, other}[i%2].TakeCall(t.Context(), w.ours, calls[i%len(calls)].ID, trucks[i/6].ID, key(200+i))
+			if err != nil && !errors.Is(err, ErrServiceBusy) && !errors.Is(err, ErrServiceTired) && !errors.Is(err, ErrCallGone) {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Go(func() {
+		if _, err := other.ProcessDue(t.Context()); err != nil {
+			t.Error(err)
+		}
+	})
+	wg.Wait()
+	for _, v := range w.serviceTrucks(w.ours) {
+		if *v.CallsLeft != 0 || w.count(`SELECT count(*) FROM service_job WHERE service_truck_id = `+fmt.Sprint(v.ID)) != sim.CallsEachDay {
+			t.Errorf("%s has %d calls left", v.Name, *v.CallsLeft)
+		}
+	}
+	w.events()
+	if n := w.count(`SELECT count(*) FROM service_call WHERE taken_at IS NULL`); n != 0 {
+		t.Errorf("%d strangers still wait", n)
 	}
 }
 

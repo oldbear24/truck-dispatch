@@ -454,7 +454,8 @@ func TestAsOthersSee(t *testing.T) {
 	for _, tc := range []struct{ have, want []string }{
 		{[]string{"load", "drive", "check", "drive", "unload"}, []string{"load", "drive", "unload"}},
 		{[]string{"load", "drive", "check", "unload_rest", "drive", "unload"}, []string{"load", "drive", "break", "drive", "unload"}},
-		{[]string{"load", "drive", "check", "drive"}, []string{"load", "drive"}},
+		{[]string{"load", "drive", "check", "drive"}, []string{"load", "drive", "break"}},
+		{[]string{"drive", "check", "drive", "check", "drive"}, []string{"drive", "break"}},
 		{[]string{"load", "drive", "break", "check", "drive", "unload"}, []string{"load", "drive", "break", "drive", "unload"}},
 		{[]string{"load", "drive", "check", "rest", "drive", "unload"}, []string{"load", "drive", "rest", "drive", "unload"}},
 		{[]string{"load", "drive", "check", "drive", "check", "drive", "unload"}, []string{"load", "drive", "unload"}},

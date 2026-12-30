@@ -222,6 +222,23 @@ type ServiceTruckView struct {
 	City        string   `json:"city"`
 	HelpsOthers *bool    `json:"helpsOthers"` // null for other companies
 	Job         *JobView `json:"job"`         // null while it stands in the yard
+
+	// How many strangers it can still help today, from when on it can help new ones, and the
+	// same in words. All are null for other companies.
+	CallsLeft   *int    `json:"callsLeft"`
+	MoreCallsAt *int64  `json:"moreCallsAt"`
+	CallsText   *string `json:"callsText"`
+}
+
+// callsText says how many strangers a service truck can still help today.
+func callsText(left int) string {
+	switch left {
+	case 0:
+		return "The mechanic has done enough for today. New calls come after midnight."
+	case 1:
+		return "1 more call today."
+	}
+	return fmt.Sprintf("%d more calls today.", left)
 }
 
 // JobView is what a service truck does now. On the way back, it drives the same road the
@@ -244,11 +261,13 @@ type JobView struct {
 
 // ServiceTrucks returns all of a company, and those of others that are on the road.
 func (g *Game) ServiceTrucks(ctx context.Context, viewer int64) ([]ServiceTruckView, error) {
-	rows, err := g.db.Query(ctx, `SELECT s.id, y.id, y.company_id, c.name, s.name, y.city_id, s.helps_others, j.kind, t.truck_id, a.vehicle, j.cause, j.near, r.public_id::text, j.starts_at, j.there_at, j.ready_at, j.back_at, j.pays, j.costs
+	now := g.now()
+	midnight, tomorrow := g.midnights(now)
+	rows, err := g.db.Query(ctx, `SELECT s.id, y.id, y.company_id, c.name, s.name, y.city_id, s.helps_others, j.kind, t.truck_id, a.vehicle, j.cause, j.near, r.public_id::text, j.starts_at, j.there_at, j.ready_at, j.back_at, j.pays, j.costs, `+takenToday("$3")+`
 		FROM service_truck s JOIN yard y ON y.id = s.yard_id JOIN company c ON c.id = y.company_id
 		LEFT JOIN service_job j ON j.service_truck_id = s.id AND j.back_at > $1
 		LEFT JOIN route_cache r ON r.id = j.route_id LEFT JOIN incident i ON i.id = j.incident_id LEFT JOIN trip t ON t.id = i.trip_id LEFT JOIN service_call a ON a.id = j.call_id
-		WHERE j.id IS NOT NULL OR y.company_id = $2 AND s.number <= `+trucksAt+` ORDER BY s.id`, g.now(), viewer)
+		WHERE j.id IS NOT NULL OR y.company_id = $2 AND s.number <= `+trucksAt+` ORDER BY s.id`, now, viewer, midnight)
 	if err != nil {
 		return nil, err
 	}
@@ -258,11 +277,13 @@ func (g *Game) ServiceTrucks(ctx context.Context, viewer int64) ([]ServiceTruckV
 		var j JobView
 		var starts, there, ready, back *time.Time
 		var pays, costs *int64
-		if err := row.Scan(&v.ID, &v.YardID, &v.CompanyID, &v.CompanyName, &v.Name, &v.City, &helps, &kind, &j.TruckID, &j.Vehicle, &cause, &near, &route, &starts, &there, &ready, &back, &pays, &costs); err != nil {
+		var taken int
+		if err := row.Scan(&v.ID, &v.YardID, &v.CompanyID, &v.CompanyName, &v.Name, &v.City, &helps, &kind, &j.TruckID, &j.Vehicle, &cause, &near, &route, &starts, &there, &ready, &back, &pays, &costs, &taken); err != nil {
 			return v, err
 		}
 		if v.CompanyID == viewer {
-			v.HelpsOthers = &helps
+			left := max(sim.CallsEachDay-taken, 0)
+			v.HelpsOthers, v.CallsLeft, v.MoreCallsAt, v.CallsText = &helps, &left, new(tomorrow.UnixMilli()), new(callsText(left))
 		}
 		if kind == nil {
 			return v, nil

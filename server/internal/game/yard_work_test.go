@@ -427,6 +427,36 @@ func TestOwnLoads(t *testing.T) {
 	w.wantBooksInOrder()
 }
 
+// A next load from the own warehouse stays when the warehouse goes. If nobody wants it any
+// more then, it is gone, because nobody has it.
+func TestOwnLoadWithoutAWarehouse(t *testing.T) {
+	for name, tearsDown := range map[string]bool{"the warehouse is there": false, "the warehouse has gone": true} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.stands(1, sim.Depot, 2)
+			list := w.ownLoadsOf(w.ours)
+			w.park(1, "berlin")
+			must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, To: "prague"}, keyA))
+			must(t, w.BookAsSeen(t.Context(), w.ours, Order{TruckID: 1, FreightID: list[0].ID}, keyB))
+			want := 2
+			if tearsDown {
+				_, err := w.TearDown(t.Context(), w.ours, w.home().ID, 1, key(3))
+				must(t, err)
+				want = 0
+			}
+			k := w.truck()
+			if k.Next == nil || k.Next.FreightID != list[0].ID {
+				t.Fatalf("next = %+v, want the own load", k.Next)
+			}
+			must(t, w.Cancel(t.Context(), w.ours, 1, list[0].ID, k.Next.CancelFee))
+			if n := w.count(`SELECT count(*) FROM freight WHERE own_for IS NOT NULL AND company_id IS NULL`); n != want || len(w.ownLoadsOf(w.ours)) != want {
+				t.Errorf("%d own loads are open, want %d", n, want)
+			}
+			w.wantBooksInOrder()
+		})
+	}
+}
+
 // Two warehouses have room for more, and nobody gets more than there is room for.
 func TestOwnLoadsOfManyWarehouses(t *testing.T) {
 	w := newWorld(t)

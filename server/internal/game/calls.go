@@ -29,7 +29,9 @@ type newCallsPayload struct {
 
 var (
 	ErrCallGone = errors.New("somebody else has helped by now")
-	ErrNoSpot   = errors.New("no road to a place near by is known yet, try it again in a minute")
+	// ErrServiceTired is only for strangers. Vehicles that wait always get help.
+	ErrServiceTired = errors.New("the mechanic has done enough for today, new calls come after midnight")
+	ErrNoSpot       = errors.New("no road to a place near by is known yet, try it again in a minute")
 )
 
 const (
@@ -46,6 +48,27 @@ const (
 	// nobodyThere is the same for one that nobody looks after.
 	nobodyThere = time.Hour
 )
+
+// takenToday is a subquery for how many strangers a service truck s has gone to since the
+// last midnight of the game, which is the given parameter. What counts is when the player
+// has sent it. These rows stay whatever happens to the workshop or to the yard, so nobody
+// gets new ones by building it again or by moving.
+func takenToday(midnight string) string {
+	return `(SELECT count(*) FROM service_job n JOIN service_call m ON m.id = n.call_id WHERE n.service_truck_id = s.id AND n.back_at > ` + midnight + ` AND m.taken_at >= ` + midnight + `)`
+}
+
+// midnights returns the last and the next one of the game.
+func (g *Game) midnights(now time.Time) (last, next time.Time) {
+	day := g.clock.Day(now)
+	return g.clock.DayStart(day), g.clock.DayStart(day + 1)
+}
+
+// canTakeMore says whether a service truck of a yard may go to one more stranger today.
+func (g *Game) canTakeMore(ctx context.Context, tx pgx.Tx, yardID int64) (can bool, err error) {
+	midnight, _ := g.midnights(g.now())
+	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM service_truck s JOIN yard y ON y.id = s.yard_id WHERE y.id = $1 AND s.number <= `+trucksAt+` AND `+takenToday("$2")+` < $3)`, yardID, midnight, sim.CallsEachDay).Scan(&can)
+	return can, err
+}
 
 func (g *Game) nextCalls(ctx context.Context, tx pgx.Tx, yardID int64, at time.Time) error {
 	if _, err := tx.Exec(ctx, `UPDATE yard SET calls_at = $2 WHERE id = $1`, yardID, at); err != nil {
@@ -72,21 +95,28 @@ func (g *Game) bringCalls(ctx context.Context, tx pgx.Tx, p newCallsPayload) (ow
 	var callsAt *time.Time
 	var site *string
 	var trucks, free int
-	if err := tx.QueryRow(ctx, `SELECT y.calls_at, y.site_id, x.n, (SELECT count(*) FROM service_truck s WHERE s.yard_id = y.id AND s.number <= x.n AND NOT `+isAway+`)
-		FROM yard y, LATERAL (SELECT `+trucksAt+` AS n) x WHERE y.id = $2`, g.now(), p.YardID).Scan(&callsAt, &site, &trucks, &free); err != nil {
+	now := g.now()
+	midnight, tomorrow := g.midnights(now)
+	if err := tx.QueryRow(ctx, `SELECT y.calls_at, y.site_id, x.n, (SELECT count(*) FROM service_truck s WHERE s.yard_id = y.id AND s.number <= x.n AND NOT `+isAway+` AND `+takenToday("$3")+` < $4)
+		FROM yard y, LATERAL (SELECT `+trucksAt+` AS n) x WHERE y.id = $2`, now, p.YardID, midnight, sim.CallsEachDay).Scan(&callsAt, &site, &trucks, &free); err != nil {
 		return 0, err
 	}
 	if callsAt == nil || !callsAt.Equal(time.UnixMilli(p.At)) {
 		return 0, nil
 	}
-	now := g.now()
-	next := func(d time.Duration) error { return g.nextCalls(ctx, tx, p.YardID, now.Add(d)) }
+	next := func(d time.Duration) error {
+		at := now.Add(d)
+		if at.After(tomorrow) {
+			at = tomorrow // when everybody may take new ones
+		}
+		return g.nextCalls(ctx, tx, p.YardID, at)
+	}
 	tag, err := tx.Exec(ctx, `DELETE FROM service_call WHERE yard_id = $1 AND taken_at IS NULL AND until <= $2`, p.YardID, now)
 	if err != nil {
 		return 0, err
 	}
-	if tag.RowsAffected() > 0 {
-		owner = companyID
+	if tag.RowsAffected() > 0 || callsAt.Equal(midnight) {
+		owner = companyID // at midnight, the page has to count from the beginning
 	}
 	b, err := readBooks(ctx, tx, companyID)
 	if err != nil {
@@ -94,6 +124,11 @@ func (g *Game) bringCalls(ctx context.Context, tx pgx.Tx, p newCallsPayload) (ow
 	}
 	if trucks == 0 || site == nil || b == nil || now.After(b.seen.Add(sim.CallsWait)) {
 		return owner, next(nobodyThere)
+	}
+	if can, err := g.canTakeMore(ctx, tx, p.YardID); err != nil {
+		return 0, err
+	} else if !can {
+		return owner, next(tomorrow.Sub(now)) // TakeCall has closed the open ones
 	}
 	if free == 0 {
 		return owner, next(sim.NewCalls)
@@ -154,6 +189,11 @@ func (g *Game) AddCall(ctx context.Context, yardID int64, also func(tx pgx.Tx, f
 		}
 		if err := lockYards(ctx, tx, companyID); err != nil {
 			return err
+		}
+		if can, err := g.canTakeMore(ctx, tx, yardID); err != nil {
+			return err
+		} else if !can {
+			return ErrServiceTired
 		}
 		if err := g.addCall(ctx, tx, yardID, *site); err != nil {
 			return err
@@ -218,7 +258,10 @@ func (g *Game) TakeCall(ctx context.Context, companyID, callID, truckID int64, k
 		var yardID, meters, drive, work, pays int64
 		var until time.Time
 		var taken *time.Time
-		// First the call and then the service truck, like everybody.
+		// First the yard, then the call and then the service truck, like everybody.
+		if err := lockYards(ctx, tx, companyID); err != nil {
+			return 0, err
+		}
 		err := tx.QueryRow(ctx, `SELECT c.yard_id, c.cause, p.near, p.route_id, r.meters, r.drive_ms, c.work_ms, c.pays, c.until, c.taken_at
 			FROM service_call c JOIN yard y ON y.id = c.yard_id JOIN call_spot p ON p.id = c.spot_id JOIN route_cache r ON r.id = p.route_id
 			WHERE c.id = $1 AND y.company_id = $2 FOR UPDATE OF c`, callID, companyID).Scan(&yardID, &j.cause, &j.near, &j.road, &meters, &drive, &work, &pays, &until, &taken)
@@ -235,8 +278,9 @@ func (g *Game) TakeCall(ctx context.Context, companyID, callID, truckID int64, k
 		} else if tag.RowsAffected() == 0 {
 			return 0, fmt.Errorf("service truck: %w", ErrNotFound)
 		}
-		var works, away bool
-		if err := tx.QueryRow(ctx, `SELECT s.number <= `+trucksAt+`, `+isAway+` FROM service_truck s JOIN yard y ON y.id = s.yard_id WHERE s.id = $2`, now, truckID).Scan(&works, &away); err != nil {
+		var works, away, tired bool
+		midnight, _ := g.midnights(now)
+		if err := tx.QueryRow(ctx, `SELECT s.number <= `+trucksAt+`, `+isAway+`, `+takenToday("$3")+` >= $4 FROM service_truck s JOIN yard y ON y.id = s.yard_id WHERE s.id = $2`, now, truckID, midnight, sim.CallsEachDay).Scan(&works, &away, &tired); err != nil {
 			return 0, err
 		}
 		switch {
@@ -244,6 +288,8 @@ func (g *Game) TakeCall(ctx context.Context, companyID, callID, truckID int64, k
 			return 0, ErrServiceGone
 		case away:
 			return 0, ErrServiceBusy
+		case tired:
+			return 0, ErrServiceTired
 		}
 		after := func(t time.Time, d time.Duration) time.Time { return t.Add(g.clock.Real(d)).Truncate(time.Millisecond) }
 		j.pays, j.costs = sim.Money(pays), sim.ServiceDrive(meters)
@@ -254,7 +300,15 @@ func (g *Game) TakeCall(ctx context.Context, companyID, callID, truckID int64, k
 		if _, err := tx.Exec(ctx, `UPDATE service_call SET taken_at = $2 WHERE id = $1`, callID, now); err != nil {
 			return 0, err
 		}
-		return g.beginJob(ctx, tx, j)
+		id, err := g.beginJob(ctx, tx, j)
+		if err != nil {
+			return 0, err
+		}
+		// After the last one for today, nobody calls any more.
+		if can, err := g.canTakeMore(ctx, tx, yardID); err != nil || can {
+			return id, err
+		}
+		return id, endCalls(ctx, tx, yardID)
 	})
 	if err == nil {
 		g.OnTruckChange(0) // everybody sees it
