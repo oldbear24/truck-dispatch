@@ -109,6 +109,8 @@
 .service-switch { grid-template-columns: minmax(0, 1fr) auto; padding-left: 0.875rem; }
 .service-switch > span { grid-column: 1; }
 .service-switch .lever { grid-area: 1 / 2 / 3 / 3; }
+.service-switch.in-plan { margin-top: 0.75rem; }
+.in-plan b { font-size: 1rem; }
 /* The place of a yard, which leads to the map */
 .place-link { display: inline-flex; gap: 0.3125rem; align-items: center; text-decoration: underline; text-decoration-color: var(--worn); text-underline-offset: 0.2em; }
 .place-link .icon { width: 1.125rem; height: 1.125rem; }

@@ -1,11 +1,12 @@
-import type { RoutePoint, Segment, TrailerKind, Trip } from '../api';
+import type { RoutePoint, Segment, StageKind, TrailerKind, Trip } from '../api';
 import type { ServiceLook } from '../garage/models/service';
 import type { Roads } from '../progress';
+import type { BuildingLevel } from '../yard/plots';
 import { shorter } from './path';
 
 // What the truck does, as the ride needs it: one after the other, on one road.
 
-export type Doing = 'driving' | 'break' | 'rest' | 'trouble' | 'repair' | 'check' | 'loading' | 'unloading' | 'swap' | 'refuel';
+export type Doing = 'driving' | 'break' | 'rest' | 'trouble' | 'repair' | 'check' | 'loading' | 'unloading' | 'swap' | 'refuel' | 'service';
 
 export interface RideStage {
   kind: Doing;
@@ -29,6 +30,8 @@ export interface RideStage {
   /** For a change of the trailer: the one that the truck takes, and the one that stays. */
   takes?: TrailerKind | null;
   leaves?: TrailerKind | null;
+  /** For a service: the level of the workshop. */
+  level?: BuildingLevel;
 }
 
 /** What a truck with its trailer weighs without any cargo, in tonnes. Together with the most that it may carry, that is the limit on all roads. */
@@ -51,8 +54,8 @@ export function drivenAt(stages: readonly RideStage[], now: number): number {
   return stage.from + (stage.to - stage.from) * share;
 }
 
-const kinds: Record<string, Doing> = {
-  drive: 'driving', break: 'break', rest: 'rest', wait: 'trouble', repair: 'repair', check: 'check', unload_rest: 'check', load: 'loading', swap: 'swap', unload: 'unloading', refuel: 'refuel',
+export const kinds: Record<StageKind, Doing> = {
+  drive: 'driving', break: 'break', rest: 'rest', wait: 'trouble', repair: 'repair', check: 'check', unload_rest: 'check', load: 'loading', swap: 'swap', unload: 'unloading', refuel: 'refuel', service: 'service',
 };
 
 /** Minutes in the game to repair something when the service truck is there, see trouble.go. */
@@ -61,6 +64,13 @@ const repairs: Record<string, number> = { flat_tyre: 20, battery: 15, hose: 30, 
 const takesOver = 15;
 /** Minutes in the game: the cheap service never comes earlier than this. */
 const cheapComes = 75;
+
+/** Minutes in the game for a service. A better workshop is faster, so everybody can see the level of one that is not their own. */
+const services = [60, 45, 30] as const;
+function levelFor(minutes: number): BuildingLevel {
+  const far = services.map((m) => Math.abs(m - minutes));
+  return (far.indexOf(Math.min(...far)) + 1) as BuildingLevel;
+}
 
 function helpFor(startsAt: number, endsAt: number, cause: string | null | undefined, minute: number): Pick<RideStage, 'helpAt' | 'isQuick'> {
   const helpAt = Math.max(startsAt, endsAt - (repairs[cause ?? ''] ?? 24) * minute);
@@ -86,14 +96,14 @@ export function planOf({ legs, segments, detours, trailer, tonnes }: Pick<Trip, 
     const { kind, startsAt, endsAt, cause, driveFrom, driveTo } = segment;
     const here = stages.at(-1)?.to ?? 0;
     if (kind !== 'drive') {
-      const doing = kinds[kind as string] ?? 'break';
+      const doing = kinds[kind] ?? 'break';
       const before = stages.at(-1);
       // At the scale, the truck stays where it is until another one has the rest.
       if (kind === 'unload_rest' && before?.kind === 'check') {
         Object.assign(before, { endsAt, isTooHeavy: true, helpAt: Math.max(startsAt, endsAt - (takesOver * 60_000) / speed) });
         continue;
       }
-      stages.push({ kind: doing, startsAt, endsAt, from: here, to: here, cause: cause ?? null, ...(doing === 'repair' && helpFor(startsAt, endsAt, cause, 60_000 / speed)), ...(doing === 'check' && { tonnes: ownWeight + (legs[current]?.loaded ? cargoAt(startsAt) : 0), isTooHeavy: kind === 'unload_rest' }), ...(doing === 'swap' && { takes: trailer?.kind ?? null, leaves }) });
+      stages.push({ kind: doing, startsAt, endsAt, from: here, to: here, cause: cause ?? null, ...(doing === 'repair' && helpFor(startsAt, endsAt, cause, 60_000 / speed)), ...(doing === 'check' && { tonnes: ownWeight + (legs[current]?.loaded ? cargoAt(startsAt) : 0), isTooHeavy: kind === 'unload_rest' }), ...(doing === 'service' && { level: levelFor(((endsAt - startsAt) * speed) / 60_000) }), ...(doing === 'swap' && { takes: trailer?.kind ?? null, leaves }) });
       continue;
     }
     const detour = segment.detour ?? null;

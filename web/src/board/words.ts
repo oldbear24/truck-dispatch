@@ -17,7 +17,7 @@ export function blockText({ id, load, startsAt, endsAt, lateBy, byDispatcher, de
     lateBy > 0 && `${duration(lateBy)} late`,
     load.tooHeavy && heavyText(load.tooHeavy),
     byDispatcher && 'booked by the dispatcher',
-    refuel && `fills up at ${refuel.stop ? stopText(refuel.stop) : 'the station in the city'}`,
+    refuel && `fills up at ${refuel.stop ? stopText(refuel.stop) : refuel.isOwn ? 'your fuel station' : 'the station in the city'}`,
     ...delays.map((d) => d.charAt(0).toLowerCase() + d.slice(1, -1)),
   ].filter(Boolean).join(', ');
 }

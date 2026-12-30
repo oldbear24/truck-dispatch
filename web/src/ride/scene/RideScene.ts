@@ -373,7 +373,7 @@ export class RideScene {
       }
     }
     // Who takes a break needs no light.
-    const isDark = course.isStanding && stop !== null && ['break', 'rest', 'swap', 'refuel', 'loading', 'unloading'].includes(stop.stage.kind) && clock!.since > 1.5 && clock!.rest > 1.5;
+    const isDark = course.isStanding && stop !== null && ['break', 'rest', 'swap', 'refuel', 'service', 'loading', 'unloading'].includes(stop.stage.kind) && clock!.since > 1.5 && clock!.rest > 1.5;
     this.lit = approach(this.lit, isDark ? 0 : 1, passed);
   }
 

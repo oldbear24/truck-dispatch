@@ -18,7 +18,8 @@ describe('the parts of a trip', () => {
   it('count filling up as work', () => {
     const list = [stage('refuel', 0, 0, 4), ...stages];
     expect(partsOf(list, legs, 0, 75)[0]!.look).toBe('work');
-    expect(blocksOf({ trip: { ...trip, segments: list }, next: null } as Truck)[0]!.refuel).toEqual({ stop: null });
+    expect(blocksOf({ trip: { ...trip, segments: list }, next: null } as Truck)[0]!.refuel).toEqual({ stop: null, isOwn: false });
+    expect(blocksOf({ trip: { ...trip, segments: list, fuel: { stop: { at: 'yard' } } }, next: null } as unknown as Truck)[0]!.refuel).toEqual({ stop: null, isOwn: true });
     expect(blocksOf(truck).map((b) => b.refuel)).toEqual([null, null, null]);
   });
 

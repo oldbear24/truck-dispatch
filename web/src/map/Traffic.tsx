@@ -45,7 +45,7 @@ export function standOf({ cityId, placeId, trip }: Truck, row: number, isNear: b
 }
 
 /**
- * On the road, a truck covers its position. While it loads or unloads, it stands below the sign of the place, because parked trucks stand above it.
+ * On the road, a truck covers its position. While it loads, unloads or gets a service, it stands below the sign of the place, because parked trucks stand above it.
  * Those that rest at the same stop stand in a row, and the map counts them.
  */
 function shiftAt(trip: Trip, now: number, isNear: boolean, resting: Map<string, number>): [x: number, y: number] {
@@ -55,7 +55,7 @@ function shiftAt(trip: Trip, now: number, isNear: boolean, resting: Map<string, 
     resting.set(stop.id, row + 1);
     return [row * 38, 0];
   }
-  return isNear && (kind === 'load' || kind === 'unload' || kind === 'refuel') ? [0, 31] : [0, 0];
+  return isNear && (kind === 'load' || kind === 'unload' || kind === 'refuel' || kind === 'service') ? [0, 31] : [0, 0];
 }
 
 /** A road is drawn again this often while its truck moves. */

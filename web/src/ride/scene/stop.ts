@@ -6,6 +6,8 @@ import { type Path, spotAt, step } from '../path';
 import { MeshBuilder } from '../pieces';
 import { around, type Clock, flashAt, type Mover, moverAt, type Placed, type PropName, slip } from '../stand';
 import { Crowd, follow, Glow, Ground, type Origin } from './batches';
+import { fitterAt } from '../helper';
+import { Mechanic } from './driver';
 import { Helper } from './helper';
 import type { Materials } from './materials';
 import { createProp } from './props';
@@ -29,6 +31,7 @@ export class StopScene {
   private readonly flashes: Glow;
   private readonly display: Display | null = null;
   private readonly helper: Helper | null = null;
+  private readonly fitter: Mechanic | null = null;
   private readonly base: Origin;
   private readonly circles: [x: number, z: number, reach: number][] = [];
   private readonly queue: number;
@@ -58,6 +61,7 @@ export class StopScene {
     this.flashes = new Glow(materials.beacon, 60);
     this.group.add(...this.moving.map((m) => m.crowd.mesh), this.flashes.mesh);
     if (layout.helper) this.group.add((this.helper = new Helper(layout.helper)).group);
+    if (layout.fitter) this.group.add((this.fitter = new Mechanic({ face: 4711, age: 44 }, '#2f5d94')).group);
     if (layout.display) {
       this.display = new Display();
       this.group.add(this.display.group);
@@ -164,6 +168,13 @@ export class StopScene {
       this.helper.group.position.set(this.base.x - origin.x, -origin.y, this.base.z - origin.z);
       this.helper.update(clock, (ahead, side) => { const spot = this.place(ahead, side); return { ...spot, x: spot.x - this.base.x, z: spot.z - this.base.z }; }, this.flashes, now, lights);
     }
+    if (this.fitter) {
+      const pose = fitterAt(layout.fitter!, clock);
+      const { x, y, z, turn } = this.place(pose.ahead, pose.side);
+      this.fitter.group.position.set(x - origin.x, y - origin.y + 0.03, z - origin.z);
+      this.fitter.group.rotation.y = turn + (pose.turn * Math.PI) / 180;
+      this.fitter.move(pose, now);
+    }
     this.flashes.finish();
     follow(this.pools, origin);
     follow(this.flashes, origin);
@@ -185,6 +196,7 @@ export class StopScene {
     this.pools.dispose();
     this.display?.dispose();
     this.helper?.dispose();
+    this.fitter?.dispose();
   }
 }
 

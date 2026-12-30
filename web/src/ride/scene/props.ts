@@ -1,7 +1,11 @@
-import { BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, Float32BufferAttribute, IcosahedronGeometry, SphereGeometry } from 'three';
+import { BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, Float32BufferAttribute, IcosahedronGeometry, Mesh, SphereGeometry } from 'three';
 import { Kit } from '../../garage/models/kit';
 import { addDigger } from '../../garage/models/cargo';
 import { buildService } from '../../garage/models/service';
+import { natureOf } from '../../yard/outside';
+import { addBuilding } from '../../yard/models/buildings';
+import { Builder } from '../../yard/models/kit';
+import type { BuildingLevel } from '../../yard/plots';
 import { chance } from '../path';
 import type { PropName } from '../stand';
 import { createShape, join, tapered } from './shapes';
@@ -105,9 +109,20 @@ function digger(): BufferGeometry {
   return plainShape(kit);
 }
 
+/** A workshop from the yard. Its front looks to the right. */
+function workshop(level: BuildingLevel): BufferGeometry {
+  const b = new Builder();
+  addBuilding(b, 'workshop', level, natureOf());
+  const all = b.build().children as Mesh[];
+  // The others are the light around its lamps.
+  for (const { geometry } of all.slice(1)) geometry.dispose();
+  return withoutLook(all[0]!.geometry);
+}
+
 /** A simple model of the garage without its materials. */
-function plainShape(kit: Kit): BufferGeometry {
-  const shape = kit.body.build();
+const plainShape = (kit: Kit) => withoutLook(kit.body.build());
+
+function withoutLook(shape: BufferGeometry): BufferGeometry {
   const plain = shape.toNonIndexed();
   shape.dispose();
   for (const name of ['normal', 'surface', 'glow', 'care']) plain.deleteAttribute(name);
@@ -185,6 +200,7 @@ function parts(name: PropName): Part[] {
 /** The shape of a prop. Its colours are in its corners. */
 export function createProp(name: PropName): BufferGeometry {
   if (name === 'digger') return digger();
+  if (name === 'workshop1' || name === 'workshop2' || name === 'workshop3') return workshop(Number(name.at(-1)) as BuildingLevel);
   if (name === 'worksVan' || name === 'worksLorry') return plainShape(buildService({ kind: name === 'worksVan' ? 'quick' : 'cheap' }, true));
   if (name === 'car') return createShape('car', true, false);
   return join(parts(name));

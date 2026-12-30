@@ -68,6 +68,24 @@ describe('the tank on the way', () => {
   });
 });
 
+describe('the own fuel station', () => {
+  const stop = { at: 'yard', city: 'prague', stop: null, price: 131, litres: 300, amount: 'full' } as const;
+
+  it('has another name than the station of the city, before and after the trip', () => {
+    const own = { ...options[0]!, at: 'yard', price: 131 };
+    const plan = textOf(part({ ...quote, fuel: { ...quote.fuel!, stop, options: [options[0]!, own], suggested: 'yard' } }));
+    expect(plan).toContain('Fills up at your fuel station: 300 l for €1.31/l');
+    expect(plan).toContain('Your fuel station Suggested €1.31/l');
+    expect(plan).toContain('The station in Prague €1.47/l');
+    expect(textOf(refuelText(stop, undefined, 0, city))).toBe('Fills up at your fuel station: 300 l for €1.31/l.');
+    expect(textOf(page(<ReportFuel fuel={{ ...trip, stop }} />))).toContain('Filled up at Your fuel station');
+  });
+
+  it('can also be left for that of the city with a load that is booked', () => {
+    expect(offersFor({ ...trip, stop }, 'prague', prices).options.map((o) => [o.at, o.price])).toEqual([['city', 142], ['yard', 131]]);
+  });
+});
+
 describe('the fuel in a plan', () => {
   it('is one line for somebody who does not care', () => {
     expect(textOf(planText(trip, options[1]!.full, city))).toBe('Fills up at motorway services near Niemodlin: 460 l for €1.42/l, saves €37.');

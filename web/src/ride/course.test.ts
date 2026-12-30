@@ -231,7 +231,7 @@ describe('a truck with a trailer', () => {
 describe('what stands at the road', () => {
   const stage = (kind: RideStage['kind'], cause?: string): RideStage => ({ kind, cause, startsAt: 0, endsAt: 1, from: 0, to: 0 });
   const causes = ['jam', 'burning_car', 'lost_load', 'fallen_tree', 'animals', 'burst_pipe', 'bridge_joint', 'night_works', 'demonstration', 'film_team', 'slow_transport'];
-  const layouts = (['break', 'rest', 'refuel', 'check', 'repair', 'loading', 'unloading'] as const).map((kind) => layoutOf(stage(kind), open.road, 'curtain', 1)).concat(causes.map((c) => layoutOf(stage('trouble', c), open.road, 'curtain', 1)));
+  const layouts = (['break', 'rest', 'refuel', 'check', 'repair', 'loading', 'unloading', 'service'] as const).map((kind) => layoutOf(stage(kind), open.road, 'curtain', 1)).concat(causes.map((c) => layoutOf(stage('trouble', c), open.road, 'curtain', 1)));
 
   it('leaves the place of the truck and its way free', () => {
     for (const layout of layouts) {
@@ -285,6 +285,16 @@ describe('what stands at the road', () => {
     const texts = causes.map((c) => JSON.stringify(layoutOf(stage('trouble', c), open.road, null, 1)));
     expect(new Set(texts).size).toBe(causes.length);
     expect(JSON.stringify(layoutOf(stage('trouble', 'moon_landing'), open.road, null, 1))).toBe(texts[0]);
+  });
+
+  it('shows the workshop of the right level, and nobody else parks there', () => {
+    const minutes = (long: number) => planOf({ legs: [{ fromPlace: null, toPlace: null, routeId: 'r', meters: 1, loaded: false }], segments: [{ kind: 'service', leg: 0, startsAt: 0, endsAt: (long * minute) / 4, driveFrom: 0, driveTo: 0 }], trailer: null }, new Map([['r', route]]), 1, 4)!.stages[0]!;
+    expect([60, 45, 30].map((m) => minutes(m).level)).toEqual([1, 2, 3]);
+    const layout = layoutOf(minutes(45), open.road, 'curtain', 1);
+    expect(layout.props.map((p) => p.prop)).toContain('workshop2');
+    expect(layout.props.some((p) => p.prop.startsWith('lorry'))).toBe(false);
+    // On a bridge there is no room for it, but the truck still has no breakdown.
+    expect(layoutOf(minutes(45), open.road, 'curtain', 1, false)).toMatchObject({ props: [], hasWarning: false, helper: null });
   });
 
   it('lets the service truck stand behind the broken one, with its cones behind it', () => {

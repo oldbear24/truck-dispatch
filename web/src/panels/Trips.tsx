@@ -124,7 +124,7 @@ function Result({ trip: t, speed }: { trip: TripReport; speed: number }) {
             : <><dt>Delivery</dt><dd>On time</dd></>)}
         </dl>
         {t.fuel && <ReportFuel fuel={t.fuel} />}
-        <Tachograph segments={t.segments} legs={t.legs} speed={speed} />
+        <Tachograph segments={t.segments} legs={t.legs} fuel={t.fuel} speed={speed} />
       </div>
     </div>
   );

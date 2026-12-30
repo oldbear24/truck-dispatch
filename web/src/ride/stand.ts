@@ -1,5 +1,5 @@
 import type { Look } from './camera';
-import { type Ends, type Helper, workAt } from './helper';
+import { type Ends, type Fitter, type Helper, workAt } from './helper';
 import { type Aside, asideAt } from './motion';
 import { chance } from './path';
 import type { RideStage } from './stages';
@@ -12,7 +12,7 @@ export const propNames = [
   'barrier', 'cone', 'triangle', 'mast', 'lampPost', 'parkSign', 'checkSign', 'worksSign',
   'worker', 'officer', 'flagman', 'camera', 'crew', 'marcher', 'marcherSign',
   'kiosk', 'bench', 'scaleHouse', 'scale', 'ramp', 'hopper', 'gantry', 'pallets', 'heap',
-  'tree', 'boxes', 'sheep', 'cow', 'fountain', 'puddle', 'pit', 'spotlight', 'trolley', 'rope', 'container', 'grain', 'trailerClosed', 'trailerTipper', 'trailerFrame', 'pump', 'canopy', 'fuelSign',
+  'tree', 'boxes', 'sheep', 'cow', 'fountain', 'puddle', 'pit', 'spotlight', 'trolley', 'rope', 'container', 'grain', 'trailerClosed', 'trailerTipper', 'trailerFrame', 'pump', 'canopy', 'fuelSign', 'workshop1', 'workshop2', 'workshop3',
 ] as const;
 export type PropName = (typeof propNames)[number];
 
@@ -42,6 +42,8 @@ export interface Layout {
   look: Look;
   /** Who comes to repair it. */
   helper: Helper | null;
+  /** Who works at it in the workshop. */
+  fitter: Fitter | null;
   /** The text of the display of a scale. */
   display: { ahead: number; side: number; text: string; isBad: boolean } | null;
 }
@@ -50,7 +52,7 @@ export interface Layout {
 export const slip = 58;
 const straight: Aside = { side: 0, enter: [-2, -1], leave: [1, 2] };
 
-const plain = (): Layout => ({ isWide: true, aside: straight, pad: null, props: [], movers: [], flashes: [], clears: 0.6, isBlocked: false, driver: 'in', hasWarning: false, look: 'around', helper: null, display: null });
+const plain = (): Layout => ({ isWide: true, aside: straight, pad: null, props: [], movers: [], flashes: [], clears: 0.6, isBlocked: false, driver: 'in', hasWarning: false, look: 'around', helper: null, fitter: null, display: null });
 
 export interface Road { /** Edge of the asphalt on the right. */ right: number; /** Whether there is a second lane on the left for the same direction. */ isWide: boolean }
 
@@ -67,6 +69,7 @@ export function layoutOf(stage: RideStage, road: Road, trailer: string | null, s
     case 'loading': case 'unloading': return atRamp(stage.kind, trailer);
     case 'swap': return changing(stage);
     case 'refuel': return fuelStation();
+    case 'service': return workshop(stage, ends);
     case 'trouble': {
       const layout = trouble(stage.cause ?? 'jam', road, seed);
       return { ...layout, movers: [...layout.movers, ...behind(road.isWide, seed)] };
@@ -80,6 +83,7 @@ function onTheRoad(stage: RideStage, { right, isWide }: Road, ends: Ends): Layou
   if (stage.kind === 'driving') return plain();
   const side = isWide ? 3.1 : Math.max(0, right - 1.3);
   if (stage.kind === 'repair') { const layout = breakdown(stage, { right, isWide }, ends); return { ...layout, pad: null }; }
+  if (stage.kind === 'service') return { ...workshop(stage, ends, side), aside: { side, enter: [-62, -14], leave: [22, 80] }, pad: null, props: [] };
   const layout: Layout = { ...plain(), aside: { side, enter: [-62, -14], leave: [22, 80] }, hasWarning: true, look: 'help' };
   if (stage.kind !== 'check') return layout;
   return { ...layout, props: [{ prop: 'police', ahead: 15, side: side + 0.2, turn: 0 }, { prop: 'officer', ahead: 7.4, side: side - 0.8, turn: 180 }], flashes: blueLights(15, side + 0.2, 1.62, 0) };
@@ -108,6 +112,17 @@ function fuelStation(): Layout {
     props: [
       { prop: 'pump', ahead: 5.4, side: 12.2, turn: 0 }, { prop: 'canopy', ahead: -3, side: 18.4, turn: 0 }, { prop: 'car', ahead: -4.5, side: 16.2, turn: 0 }, { prop: 'car', ahead: 1, side: 20.8, turn: 180 },
       { prop: 'kiosk', ahead: 15, side: 21.4, turn: 0 }, { prop: 'fuelSign', ahead: -98, side: 7.2, turn: 0 }, { prop: 'lampPost', ahead: 24, side: 18.4, turn: 0 }, { prop: 'lampPost', ahead: -22, side: 18.4, turn: 0 },
+    ],
+  };
+}
+
+/** The own workshop as it looks in the yard. Its doors look at the truck, and the mechanic works in front of it. */
+function workshop({ level = 1 }: RideStage, ends: Ends, side = 9): Layout {
+  return {
+    ...plain(), aside: parkedAt(side), pad: { width: 25, from: -40, to: 38 }, driver: 'beside', fitter: { side, work: workAt(null, side, ends) },
+    props: [
+      { prop: `workshop${level}`, ahead: -1, side: 18.6, turn: 180 }, { prop: 'pallets', ahead: -17, side: 21, turn: 0 },
+      { prop: 'lampPost', ahead: 13, side: 18.4, turn: 0 }, { prop: 'lampPost', ahead: -21, side: 18.4, turn: 0 },
     ],
   };
 }

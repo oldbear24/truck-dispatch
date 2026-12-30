@@ -44,7 +44,7 @@ export interface World {
  * A vehicle waits for trouble on the road, and stands for a repair after it has broken down. A truck can also change its trailer
  * at the start, stand at a weight check, and wait until another truck has taken what was too much. Every vehicle can fill up.
  */
-export type StageKind = 'load' | 'drive' | 'break' | 'rest' | 'unload' | 'wait' | 'repair' | 'swap' | 'check' | 'unload_rest' | 'refuel';
+export type StageKind = 'load' | 'drive' | 'break' | 'rest' | 'unload' | 'wait' | 'repair' | 'swap' | 'check' | 'unload_rest' | 'refuel' | 'service';
 
 /** What a trailer is good for. Every truck load needs one of them, and curtain is the normal one. */
 export type TrailerKind = TrailerType;
@@ -88,10 +88,10 @@ export interface WeightCheck { chance: number; fine: number; help?: { quick: num
 export interface TankOf { litres: number; tank: number; /** Average price of a litre in it, in cents. */ price: number }
 
 export type FuelAmount = 'full' | 'needed';
-/** Where the driver fills up: the station of the city where the trip begins, the id of a stop at the road, or nowhere. */
-export interface FuelChoice { at: 'city' | 'none' | (string & {}); amount: FuelAmount }
+/** Where the driver fills up: the station of the city where the trip begins, the own one there, the id of a stop at the road, or nowhere. */
+export interface FuelChoice { at: 'city' | 'yard' | 'none' | (string & {}); amount: FuelAmount }
 
-/** A place to fill up: the station of a city, or a stop at the road. The other one is null. */
+/** A place to fill up: the station of a city, the own one there (`at` is "yard"), or a stop at the road. Either the city or the stop is null. */
 export interface FuelPlace { at: string; city: string | null; stop: Stop | null; /** Of a litre, in cents. */ price: number }
 
 /** The fuel of one trip in whole litres. The trip pays for what it burns, and not for what it fills up. */
@@ -334,6 +334,8 @@ export interface Quote extends Pulling {
   costs: Costs;
   profit: number;
   fuel?: (TripFuel & FuelOptions) | null;
+  /** A service in the own workshop that is due where the trip begins, in minutes of the game. It is not in if the player does not want it, or if only that would make the load late. */
+  service?: { minutes: number; isIn: boolean } | null;
 }
 
 /** The dispatcher only costs something for the loads that they have booked, and a service truck only after a breakdown. Fines come from weight checks. */
@@ -502,8 +504,10 @@ export interface Almanac {
   events: Disaster[];
 }
 
-/** Take freight where it goes, or drive empty to a city. Then the truck can take another trailer along. Without `fuel`, the plan decides where to fill up. */
-export type Order = ({ freight: Freight } | { to: string; trailer?: TrailerKind }) & { fuel?: FuelChoice };
+/** Take freight where it goes, or drive empty to a city. Then the truck can take another trailer along. Without `fuel`, the plan decides where to fill up, and without `service`, whether there is time for one. */
+export type Order = ({ freight: Freight } | { to: string; trailer?: TrailerKind }) & Wishes;
+/** What the player has chosen in a plan. */
+export interface Wishes { fuel?: FuelChoice; service?: boolean }
 
 export interface Transaction {
   id: number;
@@ -598,7 +602,8 @@ export async function request<T>(path: string, body?: unknown, method = body ===
 
 /** Makes a sentence of a reason that the server gives. */
 export const sentence = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}${/[.!?]$/.test(s) ? '' : '.'}`;
-const inBody = (o: Order) => ('freight' in o ? { freightId: o.freight.id, ...(o.fuel && { fuel: o.fuel }) } : o);
+const wishesIn = ({ fuel, service }: Wishes): Wishes => ({ ...(fuel && { fuel }), ...(service !== undefined && { service }) });
+export const inBody = (o: Order) => ({ ...('freight' in o ? { freightId: o.freight.id } : { to: o.to, ...(o.trailer && { trailer: o.trailer }) }), ...wishesIn(o) });
 
 export const getWorld = () => request<World>('/api/world');
 /** The signed-in player, or null for a visitor. */
@@ -661,7 +666,7 @@ export const getQuote = (truckId: number, order: Order, isNext = false) => reque
 export const sendTruck = (truckId: number, order: Order, key: string, trailerId?: number) => request<unknown>('/api/trips', { truckId, ...inBody(order), key, ...(trailerId && { trailerId }) });
 /** Adds a load at the end of what the truck has planned. */
 /** @param start The place where the trip begins in the quote. If the dispatcher has booked something since, it is another trip, and the server refuses. */
-export const bookNext = (truckId: number, freightId: number, start: string | null, key: string, trailerId?: number, fuel?: FuelChoice) => request<unknown>('/api/bookings', { truckId, freightId, start: start ?? '', key, ...(trailerId && { trailerId }), ...(fuel && { fuel }) });
+export const bookNext = (truckId: number, freightId: number, start: string | null, key: string, trailerId?: number, wishes: Wishes = {}) => request<unknown>('/api/bookings', { truckId, freightId, start: start ?? '', key, ...(trailerId && { trailerId }), ...wishesIn(wishes) });
 /** Where the truck can fill up for a next load, as it looks now. */
 export const getNextFuel = (truckId: number, freightId: number) => request<{ fuel: TripFuel & FuelOptions }>(`/api/trucks/${truckId}/fuel?freightId=${freightId}`);
 /** Changes where the truck fills up on a trip that is booked. With null, the plan decides again. */

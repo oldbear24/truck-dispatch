@@ -1,8 +1,9 @@
 import type { PanelId } from './address';
-import type { Order, Segment, StageKind, Truck, VehicleType } from './api';
+import type { Order, Segment, StageKind, Trip, Truck, VehicleType } from './api';
 import { type Fit, cityOf, isAtLoad, nextLoads, placeOf } from './fleet';
 import { clock, kilometres, money, plural } from './format';
 import { goodsText } from './freight';
+import { ownStation, placeText } from './fuel/words';
 import { type Drive, isFetching } from './legs';
 import { type Names, listText, standsAt, tripEnds } from './names';
 import { isWithoutDriver } from './people/crew';
@@ -18,7 +19,7 @@ export const panelName: Record<PanelId, string> = {
   home: 'Home', freight: 'Freight', board: 'Board', trucks: 'Vehicles', map: 'Map', people: 'People', trips: 'Trips', bank: 'Bank', notebook: 'Notebook', admin: 'Admin',
 };
 
-export const stageName: Record<StageKind, string> = { load: 'Loading', drive: 'Driving', break: 'Break', rest: 'Daily rest', unload: 'Unloading', wait: 'Waiting', repair: 'Broken down', swap: 'Changing the trailer', check: 'Weight check', unload_rest: 'Waiting', refuel: 'Filling up' };
+export const stageName: Record<StageKind, string> = { load: 'Loading', drive: 'Driving', break: 'Break', rest: 'Daily rest', unload: 'Unloading', wait: 'Waiting', repair: 'Broken down', swap: 'Changing the trailer', check: 'Weight check', unload_rest: 'Waiting', refuel: 'Filling up', service: 'Service' };
 
 /** What a vehicle carries. Empty trips have no cargo. */
 export const loadText = (t: { cargo: string | null; tonnes: number | null }) => (t.cargo === null ? 'Empty' : goodsText(t.cargo, t.tonnes ?? 0));
@@ -27,7 +28,7 @@ export const loadText = (t: { cargo: string | null; tonnes: number | null }) => 
 const at = (place: string | null) => (place === null ? '' : ` at ${place}`);
 
 /** A stage of a trip with its place. With several drives, each one says where it goes. */
-export function stageText(segments: Segment[], i: number, legs: Drive[], placeName: PlaceName): string {
+export function stageText(segments: Segment[], i: number, legs: Drive[], placeName: PlaceName, fuel?: Trip['fuel']): string {
   const { kind, leg, stop, cause, detour } = segments[i]!;
   const { fromPlace = null, toPlace = null, loaded = false } = legs[leg] ?? {};
   const goal = placeName(toPlace);
@@ -37,7 +38,8 @@ export function stageText(segments: Segment[], i: number, legs: Drive[], placeNa
     case 'break':
     case 'rest': return stageName[kind] + spotText(spotAt(segments, i, legs), placeName);
     case 'swap': return stageName.swap;
-    case 'refuel': return `${stageName.refuel} at ${stop ? stopText(stop) : 'the station in the city'}`;
+    case 'refuel': return `${stageName.refuel} at ${stop ? stopText(stop) : fuel?.stop?.at === 'yard' ? ownStation : 'the station in the city'}`;
+    case 'service': return `${stageName.service} in the workshop`;
     case 'check': return stageName.check + (stop ? ` at ${stopText(stop)}` : '');
     case 'unload_rest':
     case 'wait': return `${stageName.wait} ${waitsText(kind === 'wait' ? cause : 'too_heavy')}`;
@@ -64,7 +66,7 @@ export function troubleOf({ trip }: Pick<Truck, 'trip'>, now: number): Segment |
 }
 
 /** What a vehicle that stands on its way is doing, or null while it drives or works. */
-function standText({ id, trip }: Truck, now: number, names: Names): string | null {
+function standText({ id, trip, own }: Truck, now: number, names: Names): string | null {
   const i = stageAt(trip!.segments, now);
   const s = trip!.segments[i];
   if (!s) return null;
@@ -72,7 +74,8 @@ function standText({ id, trip }: Truck, now: number, names: Names): string | nul
   const near = names.near?.(id, cause ?? '') ?? s.stop?.near;
   switch (kind) {
     case 'swap': return 'Changes the trailer';
-    case 'refuel': return `Fills up at ${s.stop ? stopText(s.stop) : trip!.fuel?.stop?.city ? `the station in ${names.city(trip!.fuel.stop.city)}` : 'the station in the city'}`;
+    case 'service': return `Gets a service in ${own ? 'your' : 'its own'} workshop`;
+    case 'refuel': return `Fills up at ${s.stop ? stopText(s.stop) : trip!.fuel?.stop ? placeText(trip!.fuel.stop, names.city) : 'the station in the city'}`;
     case 'check': return `Stands ${waitsText('weight_check')}${near ? ` near ${near}` : ''}`;
     case 'unload_rest': return `Waits${near ? ` near ${near}` : ''} ${waitsText('too_heavy')}`;
     case 'wait': return `Waits ${waitsText(cause)}${near ? ` near ${near}` : ''}`;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Helper, helperAt, mechanicAt, sideOf, workAt } from './helper';
+import { fitterAt, type Helper, helperAt, mechanicAt, sideOf, workAt } from './helper';
 
 const helper: Helper = { look: { kind: 'own' }, ahead: -22.5, side: 3.1, work: workAt('flat_tyre', 3.1, [4.8, -7.5]) };
 /** The help is there for 100 seconds until the broken truck goes on. */
@@ -47,5 +47,16 @@ describe('the mechanic', () => {
       expect(poses.some((p) => p.doing === 'work'), `${cause} ${long}`).toBe(true);
       for (const { ahead, side } of poses) expect((ahead > -7.6 && ahead < 4.9 && Math.abs(side - 3.1) < 1.25) || (ahead > -26 && ahead < -19 && Math.abs(side - 3.2) < 1.2), `${cause} ${ahead} ${side}`).toBe(false);
     }
+  });
+});
+
+describe('the mechanic in the workshop', () => {
+  it('works in front of the truck, and is out of its way before it drives off', () => {
+    const fitter = { side: 9, work: workAt(null, 9, [4.8, -7.5]) };
+    const at = (rest: number) => fitterAt(fitter, { rest, left: rest < 0 ? -rest : null });
+    expect(at(60)).toMatchObject({ doing: 'work', side: 8.65 });
+    expect(at(3).side - 9).toBeGreaterThan(2);
+    expect(at(-5)).toEqual(at(1));
+    for (let rest = 10; rest > -2; rest -= 0.1) expect(Math.hypot(at(rest).side - at(rest - 0.1).side, at(rest).ahead - at(rest - 0.1).ahead)).toBeLessThan(0.2);
   });
 });

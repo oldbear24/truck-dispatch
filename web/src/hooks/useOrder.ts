@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { bookNext, type FuelChoice, getQuote, NoTrailer, type Order, Outdated, Refused, sendTruck, type Truck } from '../api';
+import { bookNext, type FuelChoice, getQuote, NoTrailer, type Order, Outdated, Refused, sendTruck, type Truck, type Wishes } from '../api';
 import { ChoiceKeys } from '../decision';
 import { whereabouts } from '../fleet';
 import { useStations } from '../fuel/fuel';
@@ -30,14 +30,26 @@ export function useOrder({ order, truck, isNext, isSending, onSending, onDone, o
   const [fuel, setFuel] = useState<FuelChoice | null>(null);
   /** Why the last wish was not possible any more. */
   const [lostFuel, setLostFuel] = useState<string | null>(null);
-  const wish = JSON.stringify(fuel);
-  const wanted: Order = fuel ? { ...order, fuel } : order;
+  /** Whether the truck gets the service that is due. Null while the plan decides. */
+  const [service, setService] = useState<boolean | null>(null);
+  const wish = JSON.stringify([fuel, service]);
+  const wishes: Wishes = { ...(fuel && { fuel }), ...(service !== null && { service }) };
+  const wanted: Order = { ...order, ...wishes };
   const stations = useStations();
   // Refreshed every minute, because a player who waits delivers later.
   const { data, error: noQuote, reload } = useLoaded(async () => ({ quote: await getQuote(truck.id, wanted, isNext), wish }), `${plan.current} ${wish} ${stations}`);
   const quote = data?.quote ?? null;
   /** The numbers are still those of the choice before. Nobody should send something else than what they say. */
   const isChanging = data !== null && data.wish !== wish;
+  /** What the plan does about the service by itself. */
+  const byItself = useRef<boolean | null>(null);
+  if (quote && !isChanging && service === null) byItself.current = quote.service?.isIn ?? null;
+  const chooseService = (isIn: boolean) => {
+    if (isSending) return;
+    setNotSent(null);
+    // The wish of the plan is no wish of the player, because the plan can still think again.
+    setService(isIn === byItself.current ? null : isIn);
+  };
   // The station has closed, or the truck comes by another road now. Then the plan decides again.
   const cannotFill = fuel !== null && noQuote instanceof Outdated ? noQuote.message : null;
   useEffect(() => {
@@ -51,7 +63,7 @@ export function useOrder({ order, truck, isNext, isSending, onSending, onDone, o
     setNotSent(null);
     setFuel(choice);
   };
-  // One key per choice of fuel: sending the same twice still starts only one trip. With another choice, the server must not take it for the first one.
+  // One key per choice: sending the same twice still starts only one trip. With another choice, the server must not take it for the first one.
   const [keys] = useState(() => new ChoiceKeys());
   const [notSent, setNotSent] = useState<Error | null>(null);
   const error = notSent ?? noQuote;
@@ -65,9 +77,9 @@ export function useOrder({ order, truck, isNext, isSending, onSending, onDone, o
     if (isSending || isChanging) return;
     onSending(true);
     setNotSent(null);
-    const key = keys.keyFor(wanted.fuel);
+    const key = keys.keyFor(wishes);
     try {
-      if ('freight' in order && isNext) await bookNext(truck.id, order.freight.id, quote?.legs[0]?.fromPlace ?? null, key, quote?.trailer?.id, wanted.fuel);
+      if ('freight' in order && isNext) await bookNext(truck.id, order.freight.id, quote?.legs[0]?.fromPlace ?? null, key, quote?.trailer?.id, wishes);
       else await sendTruck(truck.id, wanted, key, quote?.trailer?.id);
       onDone(order, truck, isNext);
     } catch (e) {
@@ -76,5 +88,7 @@ export function useOrder({ order, truck, isNext, isSending, onSending, onDone, o
       if (e instanceof Refused) reload(); // the plan may be another one now
     }
   };
-  return { quote, error, isRefused, lacks, reload, send, fuel, chooseFuel, isChanging, lostFuel };
+  /** For the switch, which moves at once. */
+  const isServiceIn = service ?? (isChanging ? byItself.current : quote?.service?.isIn) ?? false;
+  return { quote, error, isRefused, lacks, reload, send, fuel, chooseFuel, isServiceIn, chooseService, isServiceChosen: service !== null, isChanging, lostFuel };
 }

@@ -20,6 +20,7 @@ import { LoadTags } from '../trailers/Tags';
 import { useTrailers } from '../trailers/trailers';
 import { TruckSign, VehicleName } from '../TruckSign';
 import { typeName } from '../vehicles';
+import { ServiceChoice } from '../yards/ServicePart';
 import { Breakdown, Due, isAnytime, resultName } from './Money';
 import { Seen } from './Notebook';
 import { Approach, Ends } from './Places';
@@ -135,7 +136,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
   const names = useNames();
   const isNext = fit.kind === 'next' || (fit.kind === 'noTrailer' && fit.isNext);
   const isFar = emptyFrom(fit) !== null;
-  const { quote, error, isRefused, lacks, reload, send, fuel, chooseFuel, isChanging, lostFuel } = useOrder({ order, truck, isNext, isSending, onSending, onDone, onRefused });
+  const { quote, error, isRefused, lacks, reload, send, fuel, chooseFuel, isServiceIn, chooseService, isServiceChosen, isChanging, lostFuel } = useOrder({ order, truck, isNext, isSending, onSending, onDone, onRefused });
   const warned = quote && !isRefused ? warnings(quote, !freight) : [];
   // Until the server has answered, only the road of the load is known.
   const legs: Drive[] = quote?.legs ?? (freight ? [driveOf(freight)] : []);
@@ -189,6 +190,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
         {!quote && !error && <p className="hint" role="status">Planning the road…</p>}
         {/* The very first trip is only around the corner, and there is enough to learn. */}
         {quote && !isRefused && !freight?.training && <FuelPart quote={quote} chosen={fuel} isBusy={isChanging || isSending} lost={lostFuel} onChoose={chooseFuel} />}
+        {quote && !isRefused && <ServiceChoice quote={quote} truck={truck} speed={speed} isIn={isServiceIn} isChosen={isServiceChosen} isBusy={isChanging || isSending} onChoose={chooseService} />}
         {instead.length > 0 && (
           <div className="paid">
             <h3>Or get paid for the same trip</h3>
@@ -203,7 +205,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
       </div>
       <div className="plan-side">
         <RoadMap from={freight?.from ?? truck.cityId!} to={freight ? freight.to : (order as { to: string }).to} legs={legs} plan={quote ?? undefined} />
-        {quote && <Tachograph segments={quote.segments} legs={quote.legs} speed={speed} />}
+        {quote && <Tachograph segments={quote.segments} legs={quote.legs} fuel={quote.fuel} speed={speed} />}
       </div>
       {foot && createPortal(actions, foot)}
     </>

@@ -29,13 +29,14 @@ it('sends where to fill up only if the player has chosen it, because an older se
   const fuel = { at: 'n1026517289', amount: 'needed' } as const;
   await getQuote(3, { freight });
   await getQuote(3, { freight, fuel });
+  await getQuote(3, { freight, service: true });
   await sendTruck(3, { to: 'kiel', fuel }, 'k');
   await bookNext(3, 12, 'port', 'k');
-  await bookNext(3, 12, 'port', 'k', undefined, fuel);
+  await bookNext(3, 12, 'port', 'k', undefined, { fuel, service: false });
   await setFuel(3, 12, null, 'k');
   expect(sent).toEqual([
-    ['/api/quotes', { truckId: 3, freightId: 12, next: false }], ['/api/quotes', { truckId: 3, freightId: 12, fuel, next: false }], ['/api/trips', { truckId: 3, to: 'kiel', fuel, key: 'k' }],
-    ['/api/bookings', { truckId: 3, freightId: 12, start: 'port', key: 'k' }], ['/api/bookings', { truckId: 3, freightId: 12, start: 'port', key: 'k', fuel }], ['/api/trucks/3/fuel', { freightId: 12, fuel: null, key: 'k' }],
+    ['/api/quotes', { truckId: 3, freightId: 12, next: false }], ['/api/quotes', { truckId: 3, freightId: 12, fuel, next: false }], ['/api/quotes', { truckId: 3, freightId: 12, service: true, next: false }], ['/api/trips', { truckId: 3, to: 'kiel', fuel, key: 'k' }],
+    ['/api/bookings', { truckId: 3, freightId: 12, start: 'port', key: 'k' }], ['/api/bookings', { truckId: 3, freightId: 12, start: 'port', key: 'k', fuel, service: false }], ['/api/trucks/3/fuel', { freightId: 12, fuel: null, key: 'k' }],
   ]);
 });
 

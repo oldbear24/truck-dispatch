@@ -17,6 +17,7 @@ import { endsAt, fitText } from '../text';
 import { HeavyLine, HeavyNote, NoTrailerPart, riskText, Swap } from '../trailers/PlanParts';
 import { LoadTags } from '../trailers/Tags';
 import { useTrailers } from '../trailers/trailers';
+import { ServiceChoice } from '../yards/ServicePart';
 
 interface Props {
   load: Freight;
@@ -65,7 +66,7 @@ function Offer({ load, truck, fit, speed, isSending, onSending, onDone, onRefuse
   const names = useNames();
   const isNext = fit.kind === 'next';
   const [order] = useState<Order>({ freight: load });
-  const { quote, error, isRefused, lacks, reload, send, fuel, chooseFuel, isChanging, lostFuel } = useOrder({ order, truck, isNext, isSending, onSending, onDone, onRefused });
+  const { quote, error, isRefused, lacks, reload, send, fuel, chooseFuel, isServiceIn, chooseService, isServiceChosen, isChanging, lostFuel } = useOrder({ order, truck, isNext, isSending, onSending, onDone, onRefused });
   const warned = quote && !isRefused ? warnings(quote, false) : [];
   const stops = stopsOf(quote?.segments);
   const approach = quote && approachOf(quote.legs);
@@ -90,6 +91,7 @@ function Offer({ load, truck, fit, speed, isSending, onSending, onDone, onRefuse
         )}
       </dl>
       {quote && !isRefused && !load.training && <FuelPart quote={quote} chosen={fuel} isBusy={isChanging || isSending} lost={lostFuel} onChoose={chooseFuel} />}
+      {quote && !isRefused && <ServiceChoice quote={quote} truck={truck} speed={speed} isIn={isServiceIn} isChosen={isServiceChosen} isBusy={isChanging || isSending} onChoose={chooseService} />}
       {quote && <Breakdown caption="What this trip earns" reward={load.reward} penalty={quote.penalty} costs={quote.costs} profit={quote.profit} />}
       <div className="sheet-foot">
         {lacks ? <NoTrailerPart lacks={lacks} truck={truck} /> : error && <p className="notice" role="alert">{error.message}</p>}

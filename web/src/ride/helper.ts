@@ -36,6 +36,8 @@ export interface MechanicPose { ahead: number; side: number; /** Degrees to the 
 
 /** Metres in a second. */
 const walks = 1.5;
+/** The legs swing by this much for each metre. */
+export const strides = 4.1;
 
 /** He gets out, walks along the side of the truck, works, and is back in his cab before it leaves. Null while he sits in it. */
 export function mechanicAt({ ahead, side, work }: Helper, { help, rest, left }: Pick<Clock, 'help' | 'rest' | 'left'>): MechanicPose | null {
@@ -59,6 +61,21 @@ export function mechanicAt({ ahead, side, work }: Helper, { help, rest, left }: 
   const t = rest_ / (parts[i] || 1);
   const turn = (Math.atan2(-(tz - z), tx - x) * 180) / Math.PI + (isBack ? 180 : 0);
   return { ahead: x + (tx - x) * t, side: z + (tz - z) * t, turn, doing: 'walk', low: 0, walked: isBack ? 2 * long - walked : walked };
+}
+
+/** A mechanic of a workshop. `side` is that of the vehicle at which he works. */
+export interface Fitter { side: number; work: Helper['work'] }
+
+/** He is at work when the truck comes, and steps aside before it drives off. */
+export function fitterAt({ side, work }: Fitter, { rest, left }: Pick<Clock, 'rest' | 'left'>): MechanicPose {
+  const [ahead, across] = [1.3, 2.9];
+  const long = Math.hypot(ahead, side + across - work.side);
+  // The last step ends with both feet on the ground.
+  const pace = Math.round((long * strides) / Math.PI) * (Math.PI / strides / long);
+  const walked = left !== null ? long : Math.max(0, Math.min(long, (7 - rest) * walks));
+  if (walked === 0) return { ahead: work.ahead, side: work.side, turn: work.turn, doing: 'work', low: 0, walked: 0 };
+  const t = walked / long;
+  return { ahead: work.ahead + ahead * t, side: work.side + (side + across - work.side) * t, turn: t < 1 ? -65 : 100, doing: 'walk', low: 0, walked: walked * pace };
 }
 
 /** The front and the back end of a vehicle, in metres ahead of its origin. */

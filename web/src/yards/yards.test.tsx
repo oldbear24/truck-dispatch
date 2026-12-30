@@ -1,10 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { LevelTerms, Plot, Yard, YardCatalogue } from '../api';
+import type { LevelTerms, Plot, Quote, Yard, YardCatalogue } from '../api';
 import { type BuildingKind, buildingKinds, plotText, stepAt } from '../yard/plots';
 import { newsOf, remember } from './useYardNews';
 import { factsOf, growthOf, newsText, offersFor, paysBackText, plotLine, siteText, viewOf } from './words';
 import { SecondTruckText } from './PlotPanel';
+import { ServiceChoice } from './ServicePart';
 import { YardCard } from './YardCard';
 
 const terms = (price: number, does: Record<string, number> = {}): LevelTerms => ({ price, hours: 16, costs: 12_000, does });
@@ -106,4 +107,22 @@ it('shows the new land in three steps', () => {
   expect([at(0), at(400), at(899), at(900)]).toEqual([1, 2, 3, null]);
   expect(growthOf(yard(1), 0)).toBeNull();
   expect([paysBackText(4, 4), paysBackText(28, 4), paysBackText(140, 4)]).toEqual(['about a day', 'about 7 days', 'about 5 weeks']);
+});
+
+describe('a service in the plan of a trip', () => {
+  const nothing = () => {};
+  const line = (service: Quote['service'], more: Partial<Parameters<typeof ServiceChoice>[0]> = {}) => renderToStaticMarkup(
+    <ServiceChoice quote={{ service }} truck={{ name: 'Božena', service: { isOn: true, kmLeft: 0 } }} speed={4} isIn={service?.isIn ?? false} isChosen={false} isBusy={false} onChoose={nothing} {...more} />);
+
+  it('is there only when one is due', () => {
+    expect([line(null), line(undefined)]).toEqual(['', '']);
+    expect(line({ minutes: 60, isIn: true })).toMatch(/aria-checked="true".*Service in your workshop, 60 min.*That is 15 min for you/);
+  });
+
+  it('says why it is left out', () => {
+    const out = { minutes: 60, isIn: false };
+    expect(line(out)).toContain('Left out, because the load would be late with it.');
+    expect(line(out, { isChosen: true })).toContain('Not on this trip.');
+    expect(line(out, { truck: { name: 'Božena', service: { isOn: false, kmLeft: 0 } } })).toContain('Switched off for Božena.');
+  });
 });

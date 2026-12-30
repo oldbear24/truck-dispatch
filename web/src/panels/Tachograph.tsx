@@ -1,4 +1,4 @@
-import type { Leg, Segment, StageKind } from '../api';
+import type { Leg, Segment, StageKind, TripFuel } from '../api';
 import { usePlaceName } from '../cities';
 import { clock, duration } from '../format';
 import { shortPlaceName } from '../places';
@@ -6,7 +6,7 @@ import { stageAt } from '../progress';
 import { stageText } from '../text';
 
 // As on a tachograph printout, taller blocks mean more demanding work.
-const height: Record<StageKind, number> = { rest: 14, break: 22, wait: 30, repair: 30, check: 30, unload_rest: 30, swap: 40, refuel: 40, load: 40, unload: 40, drive: 64 };
+export const height: Record<StageKind, number> = { rest: 14, break: 22, wait: 30, repair: 30, check: 30, unload_rest: 30, service: 40, swap: 40, refuel: 40, load: 40, unload: 40, drive: 64 };
 /** A drive to the load is not the real work yet. */
 const emptyHeight = 48;
 const width = 1000;
@@ -15,6 +15,8 @@ const top = 64;
 interface Props {
   segments: Segment[];
   legs: Leg[];
+  /** Tells which station of the city it is. */
+  fuel?: TripFuel | null;
   /** Game hours per real hour. */
   speed: number;
   /** Omit for a trip that is not running. */
@@ -22,7 +24,7 @@ interface Props {
 }
 
 /** The trip drawn like a tachograph strip. The same stages follow as a list. */
-export function Tachograph({ segments, legs, speed, now }: Props) {
+export function Tachograph({ segments, legs, fuel, speed, now }: Props) {
   const placeName = usePlaceName();
   /** The column is narrow, and the full names are among the facts of the trip. */
   const shortName = (id: string | null) => {
@@ -53,7 +55,7 @@ export function Tachograph({ segments, legs, speed, now }: Props) {
           {stages.map((s, i) => (
             <li key={s.startsAt} className={i < current ? 'is-past' : undefined} aria-current={i === current ? 'step' : undefined}>
               <span className={`swatch ${s.look}`} aria-hidden="true" />
-              <span>{stageText(segments, i, legs, shortName)}</span>
+              <span>{stageText(segments, i, legs, shortName, fuel)}</span>
               <span className="number">{duration(s.endsAt - s.startsAt)}</span>
               <span className="number">until {clock(s.endsAt)}</span>
             </li>

@@ -179,7 +179,7 @@ function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCan
       {trip && (
         <div className="plan-side">
           <RoadMap from={trip.from} to={trip.to} legs={trip.legs} plan={trip} truck={{ number, type, trip, now }} />
-          <Tachograph segments={trip.segments} legs={trip.legs} speed={speed} now={now} />
+          <Tachograph segments={trip.segments} legs={trip.legs} fuel={trip.fuel} speed={speed} now={now} />
           {look}
         </div>
       )}

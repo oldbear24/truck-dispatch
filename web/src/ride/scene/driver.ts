@@ -1,7 +1,7 @@
 import { BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshLambertMaterial, Quaternion, SphereGeometry, Vector3 } from 'three';
 import type { Kit } from '../../garage/models/kit';
 import { faceLook, type FaceLook, type Hair, tone } from '../../people/faces';
-import type { MechanicPose } from '../helper';
+import { type MechanicPose, strides } from '../helper';
 import { join } from './shapes';
 
 // The driver behind the wheel. The colours, the hair and what is on the head are those of the portrait that the game draws for the
@@ -194,10 +194,10 @@ export class Mechanic {
   /** `low` goes from 0 for standing to 1 for one knee on the ground. */
   move({ doing, low, walked }: Pick<MechanicPose, 'doing' | 'low' | 'walked'>, seconds: number): void {
     const isWalking = doing === 'walk';
-    const stride = isWalking ? Math.sin(walked * 4.1) : 0;
+    const stride = isWalking ? Math.sin(walked * strides) : 0;
     const [turns, looks] = [Math.sin(seconds * 3.1), Math.sin(seconds * 0.43)];
     const down = 0.46 * low;
-    this.upper.position.y = 0.9 - down + (isWalking ? 0.02 * Math.abs(Math.cos(walked * 4.1)) : 0);
+    this.upper.position.y = 0.9 - down + (isWalking ? 0.02 * Math.abs(Math.cos(walked * strides)) : 0);
     // He bends over his work, and looks up from time to time.
     const bent = isWalking ? 0.05 : 0.32 + 0.12 * (1 - low);
     this.upper.rotation.z = -bent;

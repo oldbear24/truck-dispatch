@@ -39,7 +39,7 @@ export function BlockSheet({ truck, block, speed, now, onCancelled, onClose }: P
       <Approach legs={block.load.legs} />
       <OnTheWay {...block.load} speed={speed} />
       {block.id === 'now' ? <Running truck={truck} trip={block.load} now={now} /> : <Next truck={truck} load={block.load} />}
-      {!!block.load.segments?.length && <Tachograph segments={block.load.segments} legs={block.load.legs} speed={speed} now={block.id === 'now' ? now : undefined} />}
+      {!!block.load.segments?.length && <Tachograph segments={block.load.segments} legs={block.load.legs} fuel={block.load.fuel} speed={speed} now={block.id === 'now' ? now : undefined} />}
       {block.id !== 'now' && <CancelLoad key={block.id} truck={truck} load={block.load} onCancelled={onCancelled} />}
       <div className="buttons">
         <button type="button" className="plain" onClick={onClose}>Close</button>
