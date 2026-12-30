@@ -131,7 +131,7 @@ func TestEverybodyHasAYard(t *testing.T) {
 	site, err := json.Marshal(w.home().Site)
 	must(t, err)
 	if want := `{"id":1,"city":"prague","size":"small","isHome":true,"site":` + string(site) + `,"movePrice":0,"growsSince":null,"growsUntil":null,"isAsleep":false,"look":{},"owned":{},` +
-		`"plots":[{"plot":1,"kind":null,"level":0,"site":null,"back":null},{"plot":2,"kind":null,"level":0,"site":null,"back":null},{"plot":3,"kind":null,"level":0,"site":null,"back":null}],` +
+		`"plots":[{"plot":1,"kind":null,"level":0,"site":null,"back":null,"guests":null},{"plot":2,"kind":null,"level":0,"site":null,"back":null,"guests":null},{"plot":3,"kind":null,"level":0,"site":null,"back":null,"guests":null}],` +
 		`"fuel":null,"books":{"earns":0,"costs":0,"nextAt":0},"back":null}`; string(data) != want {
 		t.Errorf("yard = %s\nwant   %s", data, want)
 	}
