@@ -45,8 +45,10 @@ func TestYards(t *testing.T) {
 		anna.wantText("POST", path("build"), build, `{}`)
 	}
 	now := p.game.Now().UnixMilli()
+	// A message reads the money before the yards, so one can have the new building and
+	// still the old balance. The next one is right.
 	m := hears()
-	for m.Yards[0].Plots[1].Site == nil {
+	for m.Yards[0].Plots[1].Site == nil || m.Balance == 21_000_000 {
 		m = hears()
 	}
 	wantJSON(t, m.Yards[0].Plots, fmt.Sprintf(`[%s,{"plot":2,"kind":"wash","level":0,"site":{"level":1,"startedAt":%[2]d,"endsAt":%[3]d,"back":[{"amount":%[4]d,"until":%[5]d},{"amount":%[6]d,"until":null}]},"back":null}%[7]s]`,
