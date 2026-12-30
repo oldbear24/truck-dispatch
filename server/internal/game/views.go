@@ -90,6 +90,7 @@ type OwnView struct {
 	Desk            int     `json:"desk"`            // of the dispatcher who plans it, 1 or 2
 	ShowsFlags      bool    `json:"showsFlags"`      // see TruckView.Flags, which is empty before the first trip
 	Busy            *Busy   `json:"busy"`            // it stands and has something to do, null for most
+	LooksLaterUntil *int64  `json:"looksLaterUntil"` // until then, the company sees the loads of its goals only some time after it leaves. Null for most.
 }
 
 // LeaseNow is a lease that is running.
@@ -129,6 +130,7 @@ type TripView struct {
 	FromStop    *StopRef `json:"fromStop"`    // where it began, for one from a stop on the road
 	StopsAt     *StopsAt `json:"stopsAt"`     // null for most, and for other companies
 	OpensMarket bool     `json:"opensMarket"` // the company sees the loads of its goal already
+	MarketAt    *int64   `json:"marketAt"`    // when it will, for one that opens it later. Null for most, and for other companies.
 }
 
 type SegmentView struct {
@@ -160,9 +162,9 @@ type Quote struct {
 	Fuel      *FuelQuote    `json:"fuel"`
 	Service   *ServiceQuote `json:"service"` // null if none is due where the trip begins
 
-	FromStop    *StopRef  `json:"fromStop"`    // where it begins, for one from a stop on the road
-	OpensMarket bool      `json:"opensMarket"` // the company sees the loads of its goal at once
-	Price       sim.Money `json:"price"`       // of giving a load up, with the next loads that go back. 0 for everything else.
+	FromStop *StopRef  `json:"fromStop"` // where it begins, for one from a stop on the road
+	MarketAt *int64    `json:"marketAt"` // when the company sees the loads of its goal, null for at once
+	Price    sim.Money `json:"price"`    // of giving a load up, with the next loads that go back. 0 for everything else.
 	Behind
 }
 
@@ -226,7 +228,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			`+tripLegs+`, `+tripSegments+`, `+nextLoads+`, k.look, d.id, d.name, d.ready_at,
 			`+tripDetours+`, coalesce(t.extra_meters, 0), coalesce(t.by_dispatcher AND k.company_id = $2, false), k.is_planned, k.hands_off_until, k.plan_note, `+behindTruck+`, t.left_trailer, CASE WHEN k.company_id = $2 THEN t.plan->'fetch' END, k.tank_ml, k.tank_value, CASE WHEN k.company_id = $2 THEN t.tank END, CASE WHEN k.company_id <> $2 THEN t.cover END,
 			`+plateFor(PlateOfTruck, "k.id")+`, (SELECT `+plateFor(PlateOfTrailer, "r.id")+` FROM trailer r WHERE r.truck_id = k.id), k.busy_with, k.busy_until, k.badge_at, k.countries, k.shows_flags, k.shines_until, k.desk, CASE WHEN k.company_id = $2 THEN `+serviceOf+` END, k.company_id = $2 AND EXISTS (SELECT FROM yard y JOIN building b ON b.yard_id = y.id WHERE y.company_id = $2 AND b.kind = 'workshop' AND b.level > 0),
-			t.state = 'paused', k.at_stop, k.turns, t.from_stop, coalesce(t.opens_market, true), CASE WHEN k.company_id = $2 THEN t.plan->'turn' END,
+			t.state = 'paused', k.at_stop, k.looks_later_until, t.from_stop, coalesce(t.opens_market, true), t.market_at, CASE WHEN k.company_id = $2 THEN t.plan->'turn' END,
 			CASE WHEN k.company_id = $2 AND t.state = 'paused' THEN json_build_object('from', f.from_city, 'to', f.to_city, 'fromPlace', f.from_place, 'toPlace', f.to_place) END,
 			`+propertyColumns+`
 		FROM truck k
@@ -273,7 +275,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		var hasWorkshop bool
 		var isPaused *bool
 		var at, fromStop *standing
-		var turns int
+		var looksLater, marketAt *time.Time
 		var opensMarket bool
 		var turn *turning
 		var load *OnBoard
@@ -282,7 +284,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			&cargo, &tonnes, &reward, &due, &legs, &segments, &nextData, &v.Look, &driverID, &driverName, &ready,
 			&detours, &extra, &byDispatcher, &own.IsPlanned, &handsOff, &own.PlanNote, &trailer, &left, &fetch, &tank.Ml, &tank.Value, &use, &hidden,
 			&v.Plate, &v.TrailerPlate, &busyWith, &busyUntil, &badge, &countries, &own.ShowsFlags, &shines, &own.Desk, &service, &hasWorkshop,
-			&isPaused, &at, &turns, &fromStop, &opensMarket, &turn, &load); err != nil {
+			&isPaused, &at, &looksLater, &fromStop, &opensMarket, &marketAt, &turn, &load); err != nil {
 			return v, err
 		}
 		v.Model, v.Look = p.model.ID, v.Look.Whole()
@@ -306,6 +308,9 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			if busyUntil != nil && busyUntil.After(g.now()) {
 				own.Busy = &Busy{*busyWith, busyUntil.UnixMilli()}
 			}
+			if looksLater != nil && looksLater.After(g.now()) {
+				own.LooksLaterUntil = milli(looksLater)
+			}
 			v.Own, v.Fuel = &own, viewOfTank(tank, p.model.Type)
 			if l := p.lease; l != nil {
 				v.Own.Lease = &LeaseNow{l.payment, l.days, l.nextAt.UnixMilli(), l.deposit, l.missed}
@@ -317,7 +322,6 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		if at != nil {
 			v.At = &AtStop{Stop: at.StopRef, City: at.City, Since: at.Since, RouteID: at.RouteID, DrivenMs: at.DrivenMs}
 			if v.CompanyID == viewer {
-				v.At.OpensMarket = new(turns < lookTurns)
 				if load != nil {
 					load.Cargo, load.Tonnes, load.Reward, load.DueAt = *cargo, *tonnes, sim.Money(*reward), due.UnixMilli()
 					v.At.Load = load
@@ -373,6 +377,9 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		if reward != nil {
 			v.Trip.Reward, v.Trip.DueAt = new(sim.Money(*reward)), new(due.UnixMilli())
 			v.Trip.Income = new(sim.Payment(sim.Money(*reward), lateness(g.clock, *arrives, *due)))
+		}
+		if v.CompanyID == viewer && !opensMarket && turn == nil {
+			v.Trip.MarketAt = milli(marketAt)
 		}
 		if turn != nil && turn.Choice == giveUp {
 			v.Trip.Income = new(-turn.Penalty)

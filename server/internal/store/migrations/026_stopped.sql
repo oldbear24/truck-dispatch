@@ -6,7 +6,7 @@ LOCK TABLE trip, truck, freight, trip_leg, route_cache, money_transaction;
 
 ALTER TABLE truck
     ADD COLUMN at_stop jsonb, -- its name and position, the nearest city, and since when. Null in a city and on a trip.
-    ADD COLUMN turns   int NOT NULL DEFAULT 0 CHECK (turns >= 0), -- trips that were stopped on the road since the last arrival in a city
+    ADD COLUMN looks_later_until timestamptz, -- its company sees the loads of its goals only some time after it leaves, because it has stopped shortly after a departure
     ADD CHECK (at_stop IS NULL OR city_id IS NULL AND gone_at IS NULL);
 
 -- A trip that is paused has its load on board and waits at a stop, until the player lets
@@ -20,7 +20,8 @@ ALTER TABLE trip
     ADD COLUMN stopped      jsonb,   -- where and how the player has ended it before its goal
     ADD COLUMN gave_up      bigint UNIQUE REFERENCES freight, -- its load until the player gave that up
     ADD COLUMN penalty      bigint NOT NULL DEFAULT 0 CHECK (penalty >= 0), -- for that
-    ADD COLUMN opens_market boolean NOT NULL DEFAULT true; -- the company sees the loads of its goal already
+    ADD COLUMN opens_market boolean NOT NULL DEFAULT true, -- the company sees the loads of its goal already
+    ADD COLUMN market_at    timestamptz; -- when it sees them, for one that did not open them at once
 
 ALTER TABLE trip_leg ADD COLUMN until_ms bigint CHECK (until_ms >= 0); -- the driving time where the trip has left it. Null at its end.
 

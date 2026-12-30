@@ -56,7 +56,7 @@ func TestFleet(t *testing.T) {
 	if first.Gone == nil || len(first.Gone) != 0 {
 		t.Errorf("gone = %v, want an empty list", first.Gone)
 	}
-	wantJSON(t, first.Trucks[2].Own, `{"isInherited":true,"value":null,"lease":null,"isPlanned":false,"planPausedUntil":null,"planNote":null,"desk":1,"showsFlags":false,"busy":null}`)
+	wantJSON(t, first.Trucks[2].Own, `{"isInherited":true,"value":null,"lease":null,"isPlanned":false,"planPausedUntil":null,"planNote":null,"desk":1,"showsFlags":false,"busy":null,"looksLaterUntil":null}`)
 	wantJSON(t, first.Trucks[2].Look, `{"parts":{},"paint":{},"sign":""}`)
 	wantJSON(t, first.Trucks[2].Driver, fmt.Sprintf(`{"id":3,"name":"You","readyAt":%d}`, now))
 	if k := first.Trucks[0]; k.Own != nil || k.Driver != nil || k.Model != "bozena" {
@@ -79,7 +79,7 @@ func TestFleet(t *testing.T) {
 	if m.Balance != 6_000_000-1_160_000 || m.Trucks[0].Driver != nil || m.Trucks[0].Number != 3 {
 		t.Errorf("message = %+v", m)
 	}
-	wantJSON(t, m.Trucks[0].Own, fmt.Sprintf(`{"isInherited":false,"value":null,"lease":{"payment":60000,"everyDays":7,"nextAt":%d,"deposit":1100000,"missed":0},"isPlanned":false,"planPausedUntil":null,"planNote":null,"desk":1,"showsFlags":false,"busy":null}`, now+42*3_600_000))
+	wantJSON(t, m.Trucks[0].Own, fmt.Sprintf(`{"isInherited":false,"value":null,"lease":{"payment":60000,"everyDays":7,"nextAt":%d,"deposit":1100000,"missed":0},"isPlanned":false,"planPausedUntil":null,"planNote":null,"desk":1,"showsFlags":false,"busy":null,"looksLaterUntil":null}`, now+42*3_600_000))
 	if m = bobHears(); m.Trucks[0].ID != 7 || m.Trucks[0].Own != nil || m.Trucks[0].Name != "Rosa" {
 		t.Errorf("a rival hears %+v", m)
 	}

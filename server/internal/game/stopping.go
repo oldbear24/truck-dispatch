@@ -46,20 +46,19 @@ const (
 	GiveUpPercent = 20
 
 	// A company sees the loads of a city as soon as a truck leaves for it. So somebody could
-	// send it, look, stop it and send it to look at another city. That may not be worth it:
-	//
-	//   - lookTurns is how many trips in a row can be stopped before the company does not see
-	//     the loads of the next goal any more until the vehicle is in some city.
-	//   - leastDrive is how long an empty truck has to drive before it can stop. With the very
-	//     next stop, one look before each load brought 8% more to somebody who is always
-	//     there, and with half an hour nothing, see look_test.go in the package sim.
-	lookTurns  = 2
-	leastDrive = 30 * time.Minute
+	// send it, look, let it stop at the next place and drive back to take the better one of
+	// both. Before each load, that brought up to 8% more to somebody who is always there,
+	// see look_test.go in the package sim. A truck can still stop at the next place. But if
+	// it has driven for less than lookAfter by then, its company sees the loads of its goals
+	// only so long after it leaves, for the time of lookPause.
+	lookAfter = 30 * time.Minute   // of driving, in game time
+	lookPause = 2 * 24 * time.Hour // real time
 
 	// soon is game time that the driver needs to hear of it.
 	soon = 2 * time.Minute
 
-	waitsLong   = "waits_long" // an event: a vehicle stands at a stop for more than a real day
+	marketOpens = "market_opens" // an event: from now on, the company sees the loads of the goal of a trip
+	waitsLong   = "waits_long"   // an event: a vehicle stands at a stop for more than a real day
 	longWaiting = 24 * time.Hour
 )
 
@@ -90,29 +89,22 @@ type parking struct {
 
 // turning is where and how a trip leaves its plan because the player wants that.
 type turning struct {
-	Choice  string    `json:"choice"`
-	Leg     int       `json:"leg"`
-	Stop    *StopRef  `json:"stop"`    // null in a city
-	StopNo  int       `json:"stopNo"`  // counted from 1 in the stops of the leg, 0 for its beginning or end
-	City    string    `json:"city"`    // where it stays, or the nearest one to the stop
-	Place   string    `json:"place"`   // empty at a stop
-	UntilMs int64     `json:"untilMs"` // driving time on the leg, -1 for all of it
-	CutMs   int64     `json:"cutMs"`   // game time from the departure if it stands there already. 0 if it still has to get there.
-	Then    *leg      `json:"then"`    // to the nearest city, only for giving up
-	Penalty sim.Money `json:"penalty"` // the same
-	Counts  int       `json:"counts"`  // as so many turns, see lookTurns
-	FreeMs  int64     `json:"freeMs"`  // game time from the departure since when the driver is free, if that was before the end. Otherwise 0.
+	Choice   string    `json:"choice"`
+	Leg      int       `json:"leg"`
+	Stop     *StopRef  `json:"stop"`               // null in a city
+	StopNo   int       `json:"stopNo"`             // counted from 1 in the stops of the leg, 0 for its beginning or end
+	City     string    `json:"city"`               // where it stays, or the nearest one to the stop
+	Place    string    `json:"place"`              // empty at a stop
+	UntilMs  int64     `json:"untilMs"`            // driving time on the leg, -1 for all of it
+	CutMs    int64     `json:"cutMs"`              // game time from the departure if it stands there already. 0 if it still has to get there.
+	Then     *leg      `json:"then"`               // to the nearest city, only for giving up
+	Penalty  sim.Money `json:"penalty"`            // the same
+	JustLeft bool      `json:"justLeft,omitempty"` // it has driven for less than lookAfter
+	FreeMs   int64     `json:"freeMs"`             // game time from the departure since when the driver is free, if that was before the end. Otherwise 0.
 }
 
 // isOnRoad reports whether the vehicle stands at a stop in the end.
 func (t *turning) isOnRoad() bool { return t != nil && t.Stop != nil && t.Choice != giveUp }
-
-func (t *turning) counts() int {
-	if t == nil || t.Choice != stopHere {
-		return 0
-	}
-	return t.Counts
-}
 
 // drive lets the planner work out the stages of a trip.
 func (p plan) drive(work []sim.Leg) plan {
@@ -180,7 +172,14 @@ type StopQuote struct {
 	StopsAt *int64       `json:"stopsAt"`
 	Choices []StopChoice `json:"choices"`
 
-	OpensMarket bool `json:"opensMarket"` // false if the company does not see the loads of its next goal any more before it gets there
+	LooksLater *LooksLater `json:"looksLater"` // null for most
+}
+
+// LooksLater is what a stop shortly after the departure means for the next goals of the
+// vehicle.
+type LooksLater struct {
+	Until   int64 `json:"until"`   // from then on, everything is as usual
+	Minutes int   `json:"minutes"` // of real driving after a departure, until the company sees the loads there
 }
 
 // StopOrder is what the player has chosen, and what the quote said then.
@@ -235,7 +234,7 @@ func (g *Game) whereToStop(p plan, fromStop *standing, now time.Time) (t turning
 		x := p.segments[no]
 		t = turning{Leg: x.Leg, UntilMs: 0, CutMs: end.Milliseconds()}
 		if p.freight == nil {
-			t.Counts = lookTurns // a look without a single kilometre. With a load, it costs a fee.
+			t.JustLeft = true // with a load, it costs a fee
 		}
 		where := p.legs[x.Leg].FromPlace
 		if x.DriveFrom >= drive(x.Leg) {
@@ -259,11 +258,14 @@ func (g *Game) whereToStop(p plan, fromStop *standing, now time.Time) (t turning
 		if stop == nil {
 			return turning{}
 		}
-		return turning{Leg: s.Leg, Stop: stop, StopNo: no, City: g.nearestCities(*stop)[0], UntilMs: until, Counts: 1}
+		return turning{Leg: s.Leg, Stop: stop, StopNo: no, City: g.nearestCities(*stop)[0], UntilMs: until}
 	}
-	// For an empty truck, only what comes after some time on the road counts.
-	enough := func(there time.Duration) bool { return isLoaded || p.drivenBy(there) >= leastDrive }
-	if s.Stop > 0 && s.Way != sim.FromStop && enough(at) && (s.Kind == sim.Break || s.Kind == sim.Rest || s.Kind == sim.Refuel || s.Way == sim.ToStop) {
+	// It stops there in any case, but shortly after the departure somebody has only looked.
+	from := func(t turning, there time.Duration) turning {
+		t.JustLeft = !isLoaded && p.drivenBy(there) < lookAfter
+		return t
+	}
+	if s.Stop > 0 && s.Way != sim.FromStop && (s.Kind == sim.Break || s.Kind == sim.Rest || s.Kind == sim.Refuel || s.Way == sim.ToStop) {
 		if t = atStop(s.Stop, p.legs[s.Leg].Stops[s.Stop-1].At); t.Stop != nil {
 			if s.Kind != sim.Drive && !isLoaded {
 				t.CutMs = p.moment(i, at-soon).Milliseconds()
@@ -271,7 +273,7 @@ func (g *Game) whereToStop(p plan, fromStop *standing, now time.Time) (t turning
 					t.CutMs = s.End.Milliseconds()
 				}
 			}
-			return t, isLoaded, nil
+			return from(t, at), isLoaded, nil
 		}
 	}
 	// The next stop right at the road that is open then.
@@ -288,7 +290,7 @@ func (g *Game) whereToStop(p plan, fromStop *standing, now time.Time) (t turning
 		}
 		for n, stop := range p.legs[leg].Stops {
 			there := x.Start + ms(stop.At) - x.DriveFrom
-			if stop.In != 0 || ms(stop.At) <= x.DriveFrom || ms(stop.At) > x.DriveTo || ms(stop.At) >= drive(leg) || there < at || !enough(there) {
+			if stop.In != 0 || ms(stop.At) <= x.DriveFrom || ms(stop.At) > x.DriveTo || ms(stop.At) >= drive(leg) || there < at {
 				continue
 			}
 			when := p.departs.Add(g.clock.Real(there))
@@ -296,7 +298,7 @@ func (g *Game) whereToStop(p plan, fromStop *standing, now time.Time) (t turning
 				continue
 			}
 			if t = atStop(n+1, stop.At); t.Stop != nil {
-				return t, isLoaded, nil
+				return from(t, there), isLoaded, nil
 			}
 		}
 	}
@@ -417,13 +419,12 @@ func (g *Game) empty(ctx context.Context, w whereabouts, city string) (leg, erro
 
 // AtStop is where a vehicle stands on the road.
 type AtStop struct {
-	Stop        StopRef  `json:"stop"`
-	City        string   `json:"city"` // the nearest one
-	Since       int64    `json:"since"`
-	RouteID     string   `json:"routeId"`     // the road on which it came, for the picture
-	DrivenMs    int64    `json:"drivenMs"`    // driving time on it until there
-	Load        *OnBoard `json:"load"`        // null without one, and for other companies
-	OpensMarket *bool    `json:"opensMarket"` // whether the company sees the loads of its next goal at once. Null for other companies.
+	Stop     StopRef  `json:"stop"`
+	City     string   `json:"city"` // the nearest one
+	Since    int64    `json:"since"`
+	RouteID  string   `json:"routeId"`  // the road on which it came, for the picture
+	DrivenMs int64    `json:"drivenMs"` // driving time on it until there
+	Load     *OnBoard `json:"load"`     // null without one, and for other companies
 }
 
 // OnBoard is a load that waits with its vehicle.
@@ -539,10 +540,9 @@ func (g *Game) stopOptions(ctx context.Context, tx pgx.Tx, r running, then *leg)
 		return g.afterChoice(r, *t), nil
 	}
 	var from *standing
-	var turns int
 	var isTraining bool
-	if err := tx.QueryRow(ctx, `SELECT t.from_stop, k.turns, EXISTS (SELECT FROM freight f WHERE f.id = t.freight_id AND f.training_for IS NOT NULL) FROM trip t JOIN truck k ON k.id = t.truck_id WHERE t.id = $1`, r.id).
-		Scan(&from, &turns, &isTraining); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT t.from_stop, EXISTS (SELECT FROM freight f WHERE f.id = t.freight_id AND f.training_for IS NOT NULL) FROM trip t JOIN truck k ON k.id = t.truck_id WHERE t.id = $1`, r.id).
+		Scan(&from, &isTraining); err != nil {
 		return o, err
 	}
 	t, isLoaded, err := g.whereToStop(r.plan, from, g.now())
@@ -560,7 +560,9 @@ func (g *Game) stopOptions(ctx context.Context, tx pgx.Tx, r running, then *leg)
 	}
 	q := &o.quote
 	q.CanStop, q.Stop = true, t.Stop
-	q.OpensMarket = turns+t.Counts < lookTurns
+	if t.JustLeft {
+		q.LooksLater = &LooksLater{g.now().Add(lookPause).UnixMilli(), int(math.Ceil(g.clock.Real(lookAfter).Minutes()))}
+	}
 	if t.Stop == nil {
 		q.City = &t.City
 	}
@@ -624,7 +626,7 @@ func (g *Game) withTurn(r running, t *turning) plan {
 // taken back.
 func (g *Game) afterChoice(r running, t turning) (o stopOptions) {
 	o.turns = map[string]*turning{driveOn: nil}
-	o.quote = StopQuote{Stop: t.Stop, StopsAt: new(r.plan.arrives(g.clock).UnixMilli()), Choices: []StopChoice{}, OpensMarket: true}
+	o.quote = StopQuote{Stop: t.Stop, StopsAt: new(r.plan.arrives(g.clock).UnixMilli()), Choices: []StopChoice{}}
 	if t.Stop == nil {
 		o.quote.City = &t.City
 	}
@@ -805,6 +807,11 @@ func (g *Game) turn(ctx context.Context, tx pgx.Tx, r running, t *turning, c Sto
 	if _, err := tx.Exec(ctx, `UPDATE truck SET hands_off_until = $2 WHERE id = $1 AND is_planned`, r.truckID, now.Add(g.clock.Real(sim.HandsOff))); err != nil {
 		return err
 	}
+	if t.JustLeft {
+		if _, err := tx.Exec(ctx, `UPDATE truck SET looks_later_until = $2 WHERE id = $1`, r.truckID, now.Add(lookPause)); err != nil {
+			return err
+		}
+	}
 	p, err := g.replan(ctx, tx, r, now)
 	if err != nil || t.Then == nil {
 		return err
@@ -942,7 +949,7 @@ func (g *Game) quoteOn(ctx context.Context, companyID int64, o Order) (q Quote, 
 		if err != nil {
 			return err
 		}
-		q = Quote{From: g.atlas.cityOf(p.start), Meters: p.meters(), DepartsAt: g.now().UnixMilli(), ArrivesAt: p.arrives(g.clock).UnixMilli(), Income: p.income(g.clock), Costs: p.costs, Profit: p.profit(g.clock), Price: c.Price, OpensMarket: true}
+		q = Quote{From: g.atlas.cityOf(p.start), Meters: p.meters(), DepartsAt: g.now().UnixMilli(), ArrivesAt: p.arrives(g.clock).UnixMilli(), Income: p.income(g.clock), Costs: p.costs, Profit: p.profit(g.clock), Price: c.Price}
 		if err := tx.QueryRow(ctx, `SELECT from_city, to_city FROM trip WHERE id = $1`, r.id).Scan(&q.From, &q.To); err != nil {
 			return err
 		}
@@ -1046,4 +1053,38 @@ func (g *Game) meetNew(ctx context.Context, tx pgx.Tx, tripID int64, p plan) err
 		return err
 	}
 	return g.meetChecks(ctx, tx, tripID, p)
+}
+
+// opensAt is when the company sees the loads of the goal of a new trip, for a vehicle that
+// has stopped too soon the last time. Nil is at once.
+func (g *Game) opensAt(p plan, later *time.Time) *time.Time {
+	if later == nil || !later.After(p.departs) {
+		return nil
+	}
+	left := lookAfter
+	for _, s := range p.segments {
+		if s.Kind != sim.Drive {
+			continue
+		}
+		if way := s.End - s.Start; way < left {
+			left -= way
+			continue
+		}
+		return new(p.departs.Add(g.clock.Real(s.Start + left)).Truncate(time.Millisecond))
+	}
+	return new(p.arrives(g.clock)) // it is there before that
+}
+
+type marketOpensPayload struct {
+	TripID int64 `json:"tripId"`
+}
+
+// openMarketOf lets the company see the loads of the goal of a trip, if it still goes there.
+func openMarketOf(ctx context.Context, tx pgx.Tx, p marketOpensPayload) (truckID, owner int64, err error) {
+	err = tx.QueryRow(ctx, `UPDATE trip t SET opens_market = true FROM truck k WHERE t.id = $1 AND k.id = t.truck_id AND t.state IN ('active', 'paused') AND (t.stopped IS NULL OR t.stopped->>'choice' = $2)
+		RETURNING k.id, k.company_id`, p.TripID, giveUp).Scan(&truckID, &owner)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, 0, nil
+	}
+	return truckID, owner, err
 }

@@ -201,6 +201,12 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 			}
 			err = tx.QueryRow(ctx, `SELECT company_id FROM yard WHERE id = $1`, p.YardID).Scan(&owner)
 			inYards = true
+		case marketOpens:
+			var p marketOpensPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			changed, owner, err = openMarketOf(ctx, tx, p)
 		case waitsLong:
 			var p waitsLongPayload
 			if err := json.Unmarshal(payload, &p); err != nil {
@@ -398,11 +404,11 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 	if turn != nil && turn.Choice == later {
 		return truckID, g.arriveAtStop(ctx, tx, companyID, truckID, p.TripID, *turn, arrived, arrived)
 	}
-	if err := tx.QueryRow(ctx, `UPDATE truck SET city_id = CASE WHEN NOT $2 THEN t.to_city END, place_id = CASE WHEN NOT $2 THEN t.to_place END, turns = CASE WHEN $2 OR t.way = 0 THEN turns + $3 ELSE 0 END,
+	if err := tx.QueryRow(ctx, `UPDATE truck SET city_id = CASE WHEN NOT $2 THEN t.to_city END, place_id = CASE WHEN NOT $2 THEN t.to_place END,
 			tank_ml = coalesce((t.tank->'after'->>'ml')::bigint, truck.tank_ml), tank_value = coalesce((t.tank->'after'->>'value')::bigint, truck.tank_value),
 			meters = truck.meters + t.way
 		FROM (SELECT t.*, (SELECT coalesce(sum(r.meters), 0) FROM trip_leg l JOIN route_cache r ON r.id = l.route_id WHERE l.trip_id = t.id)::bigint + t.extra_meters AS way FROM trip t WHERE t.id = $1) t
-		WHERE truck.id = t.truck_id RETURNING truck.meters, t.way`, p.TripID, turn.isOnRoad(), turn.counts()).Scan(&meters, &way); err != nil {
+		WHERE truck.id = t.truck_id RETURNING truck.meters, t.way`, p.TripID, turn.isOnRoad()).Scan(&meters, &way); err != nil {
 		return 0, err
 	}
 	if turn.isOnRoad() {

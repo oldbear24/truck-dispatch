@@ -27,7 +27,7 @@ func TestStopATripInThePage(t *testing.T) {
 
 	// The roads of this test have no stops, so there is no place on the way.
 	p.wait(2 * time.Minute)
-	text := anna.wantText("GET", stop, nil, `{"canStop":false,"why":"There is no place to stop any more before it gets there.","freeAt":*,"stop":null,"city":null,"stopsAt":null,"choices":[],"opensMarket":false}`)
+	text := anna.wantText("GET", stop, nil, `{"canStop":false,"why":"There is no place to stop any more before it gets there.","freeAt":*,"stop":null,"city":null,"stopsAt":null,"choices":[],"looksLater":null}`)
 	if strings.Contains(text, "null,\"stop\"") {
 		t.Errorf("nobody says when it is free: %s", text)
 	}
@@ -49,15 +49,15 @@ func TestStopATripInThePage(t *testing.T) {
 		}
 	}
 	k := find(hears)
-	wantJSON(t, k.At, `{"stop":`+place+`,"city":"prague","since":1798999999000,"routeId":"r","drivenMs":5,"load":null,"opensMarket":true}`)
+	wantJSON(t, k.At, `{"stop":`+place+`,"city":"prague","since":1798999999000,"routeId":"r","drivenMs":5,"load":null}`)
 	if k.CityID != nil || k.PlaceID != nil || k.Trip != nil {
 		t.Errorf("truck = %+v", k)
 	}
-	wantJSON(t, find(bobHears).At, `{"stop":`+place+`,"city":"prague","since":1798999999000,"routeId":"r","drivenMs":5,"load":null,"opensMarket":null}`)
+	wantJSON(t, find(bobHears).At, `{"stop":`+place+`,"city":"prague","since":1798999999000,"routeId":"r","drivenMs":5,"load":null}`)
 	anna.want(200, `"stopped":{"choice":"stop","stop":`+place+`,"city":"prague"}`, "GET", "/api/trips", nil)
 	anna.want(200, `"gaveUp":null`, "GET", fmt.Sprintf("/api/trips/%d", trip), nil)
 	anna.want(409, "does not wait with a load", "POST", quote, fields{"truckId": 3, "giveUp": true})
-	anna.want(200, `"fromStop":`+place+`,"opensMarket":true,"price":0,`, "POST", quote, fields{"truckId": 3, "to": "berlin", "start": "w1"})
+	anna.want(200, `"fromStop":`+place+`,"marketAt":null,"price":0,`, "POST", quote, fields{"truckId": 3, "to": "berlin", "start": "w1"})
 	anna.want(http.StatusOK, "{}", "POST", "/api/trips", fields{"truckId": 3, "to": "berlin", "start": "w1", "key": numbered(3)})
 	if status, text, _ := p.david.call("GET", "/api/admin/players", nil); status != 200 || strings.Contains(text, "neither in a city") {
 		t.Errorf("admin: %d %s", status, text)

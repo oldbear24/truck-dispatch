@@ -189,7 +189,7 @@ func (g *Game) MoveTruck(ctx context.Context, truckID int64, city, place string,
 }
 
 func park(ctx context.Context, tx pgx.Tx, truckID int64, city, place string) error {
-	_, err := tx.Exec(ctx, `UPDATE truck SET city_id = $2, place_id = $3, at_stop = NULL, turns = 0 WHERE id = $1`, truckID, city, place)
+	_, err := tx.Exec(ctx, `UPDATE truck SET city_id = $2, place_id = $3, at_stop = NULL WHERE id = $1`, truckID, city, place)
 	return err
 }
 

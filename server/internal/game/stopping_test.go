@@ -12,7 +12,6 @@ import (
 
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 	"github.com/oldbear24/truck-dispatch/server/internal/stops"
-	"github.com/oldbear24/truck-dispatch/server/internal/testdb"
 )
 
 func (w *world) stopQuote() StopQuote {
@@ -70,7 +69,7 @@ func TestStopAnEmptyTrip(t *testing.T) {
 	rival := w.asRival().Trip
 	q := w.stopQuote()
 	next := along[2] // after 75 minutes
-	if !q.CanStop || q.Why != nil || q.Stop == nil || q.Stop.ID != next.ID || q.City != nil || len(q.Choices) != 1 || q.Choices[0].ID != stopHere || q.Choices[0].Price != 0 || !q.OpensMarket {
+	if !q.CanStop || q.Why != nil || q.Stop == nil || q.Stop.ID != next.ID || q.City != nil || len(q.Choices) != 1 || q.Choices[0].ID != stopHere || q.Choices[0].Price != 0 || q.LooksLater != nil {
 		t.Fatalf("quote = %+v", q)
 	}
 	if want := before.DepartedAt + (75 * time.Minute / 4).Milliseconds(); *q.StopsAt != want {
@@ -90,7 +89,7 @@ func TestStopAnEmptyTrip(t *testing.T) {
 		must(t, w.StopTrip(t.Context(), w.ours, 1, o, key(3)))
 	}
 	trip := w.truck().Trip
-	if s := trip.StopsAt; s == nil || s.Choice != stopHere || s.Stop.ID != next.ID || s.At != *q.StopsAt || trip.ArrivesAt != *q.StopsAt || trip.OpensMarket {
+	if s := trip.StopsAt; s == nil || s.Choice != stopHere || s.Stop.ID != next.ID || s.At != *q.StopsAt || trip.ArrivesAt != *q.StopsAt || trip.OpensMarket || trip.MarketAt != nil {
 		t.Errorf("trip = %+v, %+v", trip, trip.StopsAt)
 	}
 	if !slices.Equal(trip.Segments[:0], before.Segments[:0]) || trip.Segments[0].StartsAt != before.Segments[0].StartsAt || len(trip.Segments) != 1 || *trip.Legs[0].UntilMs != (75*time.Minute).Milliseconds() {
@@ -108,7 +107,7 @@ func TestStopAnEmptyTrip(t *testing.T) {
 	if at.RouteID != trip.Legs[0].RouteID || at.DrivenMs != *trip.Legs[0].UntilMs {
 		t.Errorf("it came on road %s for %d ms", at.RouteID, at.DrivenMs)
 	}
-	if at.Load != nil || at.Since != *q.StopsAt || !*at.OpensMarket || at.Stop.Name != next.Name || w.asRival().At == nil || w.asRival().At.OpensMarket != nil {
+	if at.Load != nil || at.Since != *q.StopsAt || at.Stop.Name != next.Name || w.asRival().At == nil {
 		t.Errorf("at = %+v", at)
 	}
 	r, err := w.TripReport(t.Context(), w.ours, w.finished()[0].ID)
@@ -132,7 +131,7 @@ func TestStopAnEmptyTrip(t *testing.T) {
 	w.events()
 	order := Order{TruckID: 1, To: "berlin", Start: next.ID}
 	b := w.quote(order)
-	if b.FromStop == nil || b.FromStop.ID != next.ID || len(b.Legs) != 1 || b.Legs[0].FromPlace != nil || *b.Legs[0].ToPlace != w.main("berlin") || b.DepartsAt != w.clock.now().UnixMilli() || !b.OpensMarket || kindsOf(b.Segments)[0] != "drive" {
+	if b.FromStop == nil || b.FromStop.ID != next.ID || len(b.Legs) != 1 || b.Legs[0].FromPlace != nil || *b.Legs[0].ToPlace != w.main("berlin") || b.DepartsAt != w.clock.now().UnixMilli() || b.MarketAt != nil || kindsOf(b.Segments)[0] != "drive" {
 		t.Errorf("quote from there = %+v", b)
 	}
 	order.Start = "w1"
@@ -148,9 +147,6 @@ func TestStopAnEmptyTrip(t *testing.T) {
 	w.wantIn("berlin")
 	if r := w.finished()[0]; r.FromPlace != nil || r.To != "berlin" || r.Stopped != nil || r.Profit != b.Profit {
 		t.Errorf("report = %+v", r)
-	}
-	if n := w.count(`SELECT turns FROM truck WHERE id = 1`); n != 0 {
-		t.Errorf("%d turns after an arrival", n)
 	}
 	w.wantDiaries()
 	w.wantBooksInOrder()
@@ -406,55 +402,92 @@ func TestStoppingIsRefused(t *testing.T) {
 	}
 }
 
-// Whoever turns around again and again to look at markets sees nothing any more.
-func TestTurningAroundOpensNoMarkets(t *testing.T) {
-	w, _ := newRoad(t, 25*time.Minute)
+func (w *world) seesLoadsOf(city string) bool {
+	w.t.Helper()
+	offers, err := w.Market(w.t.Context(), w.ours)
+	must(w.t, err)
+	return slices.ContainsFunc(offers, func(o Freight) bool { return o.From == city })
+}
+
+// Somebody could send a truck away only to look at a market, and turn around at the next
+// stop. So the next goals open later then.
+func TestTurningAroundTooSoon(t *testing.T) {
+	w, along := newRoad(t, 10*time.Minute)
 	w.quiet()
-	sees := func(city string) bool {
-		t.Helper()
-		offers, err := w.Market(t.Context(), w.ours)
-		must(t, err)
-		return slices.ContainsFunc(offers, func(o Freight) bool { return o.From == city })
-	}
 	for _, city := range []string{"hamburg", "berlin", "kiel"} {
 		w.offer(city, "prague", 500*sim.Euro, 5*day, 9*day)
 	}
 	w.dispatch(keyA)
-	if !sees("hamburg") {
+	if !w.seesLoadsOf("hamburg") {
 		t.Fatal("nobody sees the goal of a trip")
 	}
-	w.steps(30 * time.Minute)
+	w.steps(4 * time.Minute)
 	q := w.stop(stopHere, 1)
-	if sees("hamburg") {
+	until := w.clock.now().Add(lookPause)
+	if q.Stop == nil || q.Stop.ID != along[0].ID || q.LooksLater == nil || *q.LooksLater != (LooksLater{until.UnixMilli(), 8}) {
+		t.Errorf("quote = %+v, want the stop after 10 minutes", q)
+	}
+	if w.seesLoadsOf("hamburg") || *w.truck().Own.LooksLaterUntil != until.UnixMilli() {
 		t.Error("the market of the old goal is still open")
 	}
 	w.untilThere(q)
+	w.wantAtStop(along[0].ID)
+
+	// The next goal opens after half an hour on the road, and the page hears of it.
+	b := w.quote(Order{TruckID: 1, To: "berlin"})
+	if b.MarketAt == nil || *b.MarketAt != b.DepartsAt+(lookAfter/4).Milliseconds() {
+		t.Fatalf("quote = %+v", b)
+	}
 	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, To: "berlin"}, keyB))
-	if !sees("berlin") {
-		t.Error("the first stop changes nothing, but nobody sees the loads in Berlin")
+	if k := w.truck().Trip; k.OpensMarket || *k.MarketAt != *b.MarketAt || w.seesLoadsOf("berlin") || w.asRival().Trip.MarketAt != nil {
+		t.Errorf("trip = %+v", k)
 	}
+	w.steps(lookAfter - 2*time.Minute)
+	if w.seesLoadsOf("berlin") {
+		t.Error("it opens too early")
+	}
+	var told []int64
+	w.OnNextChange = func(_, truck int64) { told = append(told, truck) }
+	w.steps(4 * time.Minute)
+	if k := w.truck().Trip; !w.seesLoadsOf("berlin") || !k.OpensMarket || k.MarketAt != nil || !slices.Equal(told, []int64{1}) {
+		t.Errorf("after half an hour: %+v, told %v", k, told)
+	}
+
+	// An hour later, it can stop without any consequence. After two days, all is as before.
 	w.steps(30 * time.Minute)
-	if q = w.stopQuote(); !q.CanStop {
-		t.Skip("no stop on that road") // the roads of the test have stops only on the first one
-	}
-	if q.OpensMarket {
+	if q = w.stopQuote(); !q.CanStop || q.LooksLater != nil {
 		t.Errorf("quote = %+v", q)
 	}
-	w.stop(stopHere, 2)
-	w.untilThere(q)
-	if *w.truck().At.OpensMarket {
-		t.Error("the truck still opens a market")
-	}
-	if b := w.quote(Order{TruckID: 1, To: "kiel"}); b.OpensMarket {
-		t.Error("the quote does not say it")
-	}
-	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, To: "kiel"}, key(9)))
-	if sees("kiel") || w.truck().Trip.OpensMarket {
-		t.Error("the third goal is open")
-	}
 	w.arrive()
-	if !sees("kiel") {
-		t.Error("there, nobody sees the loads")
+	w.clock.advance(lookPause)
+	w.events()
+	w.offer("kiel", "prague", 500*sim.Euro, 5*day, 9*day)
+	if b := w.quote(Order{TruckID: 1, To: "kiel"}); b.MarketAt != nil || w.truck().Own.LooksLaterUntil != nil {
+		t.Errorf("after two days: %+v", b)
+	}
+	w.dispatch(key(9))
+	if !w.truck().Trip.OpensMarket {
+		t.Error("after two days, the goal is closed")
+	}
+}
+
+// The same goes for one that has not even left, and that has seen its goal for nothing. A
+// load on board or a fee is another thing.
+func TestStoppingBeforeItLeavesIsTooSoon(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	tipper := w.trailer(sim.Tipper, "prague")
+	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, To: "hamburg", Trailer: sim.Tipper}, keyA)) // changes the trailer first
+	w.steps(4 * time.Minute)
+	q := w.stop(stopHere, 1)
+	if q.City == nil || *q.City != "prague" || q.LooksLater == nil || *q.StopsAt != w.truck().Trip.DepartedAt+(sim.SwapTime/4).Milliseconds() {
+		t.Errorf("quote = %+v", q)
+	}
+	w.untilThere(q)
+	w.wantIn("prague")
+	w.wantBehind(tipper, 1)
+	if b := w.quote(Order{TruckID: 1, To: "kiel"}); b.MarketAt == nil {
+		t.Error("the next goal is open at once")
 	}
 }
 
@@ -882,46 +915,4 @@ func (w *world) wantOnePlace() {
 	if n := w.count(`SELECT count(*) FROM freight f WHERE f.company_id IS NOT NULL AND NOT EXISTS (SELECT FROM trip t WHERE f.id IN (t.freight_id, t.gave_up)) AND NOT EXISTS (SELECT FROM booking b WHERE b.freight_id = f.id AND b.state = 'waiting')`); n != 0 {
 		w.t.Fatalf("%d loads belong to nobody's trip", n)
 	}
-}
-
-// An empty truck has to drive for a while before it can stop, and one that has not left
-// yet has seen its next goal for nothing.
-func TestNobodyLooksForNothing(t *testing.T) {
-	w, along := newRoad(t, 10*time.Minute)
-	w.quiet()
-	w.dispatch(keyA)
-	w.steps(4 * time.Minute)
-	if q := w.stopQuote(); q.Stop == nil || q.Stop.ID != along[2].ID || !q.OpensMarket {
-		t.Errorf("quote = %+v, want the stop after 30 minutes", q)
-	}
-	w.untilThere(w.stop(stopHere, 1))
-	w.wantAtStop(along[2].ID)
-
-	w = again(t)
-	w.quiet()
-	tipper := w.trailer(sim.Tipper, "prague")
-	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, To: "hamburg", Trailer: sim.Tipper}, keyA)) // changes the trailer first
-	w.steps(4 * time.Minute)
-	q := w.stop(stopHere, 1)
-	if q.City == nil || *q.City != "prague" || q.OpensMarket || *q.StopsAt != w.truck().Trip.DepartedAt+(sim.SwapTime/4).Milliseconds() {
-		t.Errorf("quote = %+v", q)
-	}
-	w.untilThere(q)
-	w.wantIn("prague")
-	w.wantBehind(tipper, 1)
-	if b := w.quote(Order{TruckID: 1, To: "kiel"}); b.OpensMarket {
-		t.Error("the next goal is open, too")
-	}
-	w.visit("kiel")
-	if b := w.quote(Order{TruckID: 1, To: "berlin"}); !b.OpensMarket {
-		t.Error("after an arrival, it still opens no market")
-	}
-}
-
-// again is another world for the same test, which runs in parallel already.
-func again(t *testing.T) *world {
-	t.Helper()
-	w := &world{t: t, clock: &fakeClock{t: time.Date(2027, 1, 4, 12, 0, 0, 0, time.UTC)}, cities: testdb.SmallMap}
-	w.start(testdb.New(t))
-	return withCompanies(w)
 }

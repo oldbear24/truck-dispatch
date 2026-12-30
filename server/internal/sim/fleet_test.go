@@ -43,8 +43,8 @@ type habits struct {
 	fee       sim.Money
 	rules     *sim.DispatchRules // a dispatcher decides by them
 
-	turnsBack time.Duration // before a truck takes a load, it leaves for another city, looks at the market there and turns around after this time if that is no better. See look_test.go.
-	oneByOne  bool          // books no next loads, so that it can do that every time
+	looks    int  // before a truck takes a load, it leaves for another city, looks at the market there and turns around if that is no better, so many times. See look_test.go.
+	oneByOne bool // books no next loads, so that it can do that every time
 
 	plansFuel bool // looks at the prices of fuel for each trip, and not only at the plan
 
@@ -106,6 +106,7 @@ type asset struct {
 	meters   int64
 	isLeased bool
 	fetches  sim.TrailerKind // the trailer that it has to get at home
+	turned   time.Duration   // when it has turned around shortly after it had left, 0 for never
 }
 
 // trailer is one of a simulated company.
@@ -696,13 +697,10 @@ func (f *firm) best(a *asset) bool {
 	if f.reach > 0 {
 		cities = f.inSight()
 	}
-	look := -1
-	if f.turnsBack > 0 && len(a.trips) == 0 {
-		look = f.anotherMarket(from, cities)
-	}
 	list := f.options(a, from, cities)
-	if look >= 0 {
-		list = append(f.afterTurning(list), f.options(a, from, []int{look})...)
+	lost := time.Duration(0)
+	if f.looks > 0 && len(a.trips) == 0 {
+		list, lost = f.lookAround(a, from, cities, list)
 	}
 	if f.peeks > 1 {
 		list = f.peek(a, list)
@@ -724,8 +722,8 @@ func (f *firm) best(a *asset) bool {
 	if best < 0 {
 		return false
 	}
-	if look >= 0 && list[best].from != look {
-		f.turnAround(a)
+	if lost > 0 {
+		f.driveAbout(a, lost)
 		from = a.last()
 	}
 	o, isOwn := f.yard.take(list[best].from, list[best].index-len(f.open[list[best].from]))
