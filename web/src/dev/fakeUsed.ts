@@ -18,7 +18,7 @@ const all: [seller: number, model: VehicleId, years: number, km: number, city: s
   [7, 'van', 10, 395_000, 'wroclaw', 'PL', 4900, 17, { body: 38, engine: 63, battery: 52, suspension: 57 }, { dirt: 0.15, look: { parts: {}, paint: { main: '#d9669a', second: '#f6e3ea' }, sign: '' } }],
   [8, 'heavy', 14, 1_140_000, 'ostrava', 'CZ', 38_500, 9, { engine: 14, oil: 31, cooling: 48, brakes: 60, body: 33 }, { dirt: 0.8 }],
   [4, 'van', 7, 274_000, 'linz', 'AT', 6200, 12, { cooling: 17, engine: 55, 'tyres-1': 44, 'tyres-2': 47, body: 64 }, { dirt: 0.4 }],
-  [11, 'regional', 8, 540_000, 'bratislava', 'SK', 16_400, 21, { oil: 6, engine: 41, brakes: 66, body: 70 }, { dirt: 0.5, look: { parts: {}, paint: { main: '#3d7a58' }, sign: '' } }],
+  [11, 'regional', 8, 540_000, 'bratislava', 'SK', 16_400, 21, { oil: 6, engine: 22, brakes: 66, body: 70 }, { dirt: 0.5, look: { parts: {}, paint: { main: '#3d7a58' }, sign: '' } }],
   [14, 'longhaul', 5, 420_000, 'leipzig', 'DE', 33_500, 15, { engine: 70, gearbox: 68, brakes: 62, 'tyres-1': 58, 'tyres-2': 61, suspension: 72, body: 78 }],
   [12, 'heavy', 12, 905_000, 'jihlava', 'CZ', 45_800, 7, { gearbox: 11, engine: 52, 'tyres-2': 39, 'tyres-3': 41, body: 55 }, { dirt: 0.6, look: { parts: {}, paint: { main: '#2f5f8f' }, sign: '' } }],
 ];
@@ -31,13 +31,10 @@ const costs: Partial<Record<CarePart, [price: number, minutes: number]>> = {
   engine: [1200, 240], oil: [84, 20], cooling: [150, 40], gearbox: [600, 120], brakes: [180, 40], 'tyres-1': [120, 20], 'tyres-2': [120, 20], 'tyres-3': [120, 20], battery: [100, 10], suspension: [350, 60], body: [200, 60],
 };
 
-/** What each seller has left out: the part, why, and the share of the price of a new one that its first repair costs. Nobody gets this before the check. */
-const defects: Record<number, [part: CarePart, why: string, share: number]> = {
-  0: ['gearbox', 'worn out by the mountains', 0.065], 7: ['body', 'full of rust under the fourth coat of paint', 0.09], 8: ['engine', 'worn out after too many early mornings', 0.12], 4: ['cooling', 'so weak that the engine heats the cab', 0.06],
-  11: ['engine', 'damaged, because it has driven without oil', 0.1], 12: ['gearbox', 'the clutch slips since the day with the house', 0.05],
-};
+/** The first repair of what each seller has left out, as a share of the price of a new one. Nobody gets this before the check. */
+const shares: Record<number, number> = { 0: 0.065, 4: 0.06, 7: 0.09, 8: 0.12, 11: 0.1, 12: 0.05 };
 
-const secrets = new Map(all.map(([seller, model, , , , , price, , condition], i) => [i + 1, { condition, defect: defects[seller], tone: answers[sellers[seller]!.tone], name: model, lowest: Math.round((price * (0.9 + ((i * 5) % 7) / 100)) / 50) * 50 * 100 }]));
+const secrets = new Map(all.map(([seller, model, , , , , price, , condition], i) => [i + 1, { condition, mechanic: sellers[seller]!.mechanic, share: shares[seller] ?? 0, tone: answers[sellers[seller]!.tone], name: model, lowest: Math.round((price * (0.9 + ((i * 5) % 7) / 100)) / 50) * 50 * 100 }]));
 export const ads: Ad[] = all.map(([who, model, years, km, city, country, price, hours, condition, more], i) => {
   const { name, age, headline, text } = sellers[who]!;
   const type = modelOf(model).kind === 'van' ? 'van' : 'truck';
@@ -50,13 +47,13 @@ export const ads: Ad[] = all.map(([who, model, years, km, city, country, price, 
 
 /** What a mechanic finds, with prices for everything that is worn. */
 export function findingsOf(id: number): Findings {
-  const { condition, name, defect } = secrets.get(id)!;
+  const { condition, name, mechanic, share } = secrets.get(id)!;
   const { kind, axles } = modelOf(name);
   const parts = Object.fromEntries(carePartsOf(kind, axles).map((part, i) => [part, condition[part] ?? 86 + ((i * 7 + id) % 13)])) as Findings['parts'];
   const { rate, price: isNew } = models[name]!;
-  return { parts, repairs: (Object.entries(parts) as [CarePart, number][]).filter(([part, percent]) => percent < 60 || part === defect?.[0]).map(([part]) => {
-    const isBig = part === defect?.[0];
-    return { part, price: isBig ? Math.round((isNew * defect![2]) / 50) * 5000 : Math.round(costs[part]![0] * rate) * 100, minutes: costs[part]![1] * (isBig ? 3 : 1), defect: isBig ? defect![1] : null };
+  return { parts, words: mechanic.part ? null : mechanic.words, repairs: (Object.entries(parts) as [CarePart, number][]).filter(([part, percent]) => percent < 60 || part === mechanic.part).map(([part]) => {
+    const isBig = part === mechanic.part;
+    return { part, price: isBig ? Math.round((isNew * share) / 50) * 5000 : Math.round(costs[part]![0] * rate) * 100, minutes: costs[part]![1] * (isBig ? 3 : 1), defect: isBig ? mechanic.words : null };
   }) };
 }
 

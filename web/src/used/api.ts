@@ -10,8 +10,10 @@ export interface Seller { name: string; /** Null for more than one person. */ ag
 export interface Findings {
   /** Percent for every part. */
   parts: Partial<Record<CarePart, number>>;
+  /** What the mechanic writes when there is no such defect. */
+  words: string | null;
   /** What it costs to make each worn part new, in a workshop of the city or the own one, and how many game minutes it takes. */
-  repairs: { part: CarePart; price: number; minutes: number; /** What the seller has left out, such as "worn out by the mountains". The first repair of this part is a big one, once. */ defect: string | null }[];
+  repairs: { part: CarePart; price: number; minutes: number; /** What the mechanic writes about something that the seller has left out, such as "Worn out by the mountains." The first repair of this part is a big one, once. */ defect: string | null }[];
 }
 
 /** Whether the seller has taken an offer, has named another price, does not go down, or does not want to talk any more. */

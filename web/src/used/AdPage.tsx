@@ -3,7 +3,6 @@ import { useCityName } from '../cities';
 import { Failed } from '../Failed';
 import { duration, kilometres, money } from '../format';
 import { carePartsOf, careParts, conditionText, modelOf, UsedPicture } from '../garage';
-import { sentence } from '../api';
 import { useDecision } from '../hooks/useDecision';
 import { Icon } from '../Icon';
 import { leave } from '../navigation';
@@ -117,6 +116,7 @@ function Found({ findings, price, newPrice, speed }: { findings: Findings; price
   return (
     <section className="found">
       <h3>What the mechanic has found</h3>
+      {findings.words && <p className="all-well">{findings.words}</p>}
       <ul>
         {partsOf(findings).map(({ part, name, percent, price: repair, defect }) => (
           <li key={part} className={percent < 30 ? 'is-low' : percent < 60 ? 'is-worn' : undefined}>
@@ -124,7 +124,7 @@ function Found({ findings, price, newPrice, speed }: { findings: Findings; price
             <span className="track" aria-hidden="true"><span style={{ width: `${percent}%` }} /></span>
             <span className="percent">{Math.round(percent)}% <small>{conditionText(percent)}</small></span>
             <span className="cost">{repair !== null && money(repair)}</span>
-            {defect && <span className="defect"><b>{sentence(defect)}</b> The seller has not told you. The first repair is a big one, but only once.</span>}
+            {defect && <span className="defect"><b>{defect}</b> The seller has not told you. The first repair is a big one, but only once.</span>}
           </li>
         ))}
       </ul>
