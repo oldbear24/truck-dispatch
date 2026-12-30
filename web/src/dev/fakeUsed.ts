@@ -31,7 +31,13 @@ const costs: Partial<Record<CarePart, [price: number, minutes: number]>> = {
   engine: [1200, 240], oil: [84, 20], cooling: [150, 40], gearbox: [600, 120], brakes: [180, 40], 'tyres-1': [120, 20], 'tyres-2': [120, 20], 'tyres-3': [120, 20], battery: [100, 10], suspension: [350, 60], body: [200, 60],
 };
 
-const secrets = new Map(all.map(([seller, model, , , , , price, , condition], i) => [i + 1, { condition, tone: answers[sellers[seller]!.tone], name: model, lowest: Math.round((price * (0.9 + ((i * 5) % 7) / 100)) / 50) * 50 * 100 }]));
+/** What each seller has left out: the part, why, and the share of the price of a new one that its first repair costs. Nobody gets this before the check. */
+const defects: Record<number, [part: CarePart, why: string, share: number]> = {
+  0: ['gearbox', 'worn out by the mountains', 0.065], 7: ['body', 'full of rust under the fourth coat of paint', 0.09], 8: ['engine', 'worn out after too many early mornings', 0.12], 4: ['cooling', 'so weak that the engine heats the cab', 0.06],
+  11: ['engine', 'damaged, because it has driven without oil', 0.1], 12: ['gearbox', 'the clutch slips since the day with the house', 0.05],
+};
+
+const secrets = new Map(all.map(([seller, model, , , , , price, , condition], i) => [i + 1, { condition, defect: defects[seller], tone: answers[sellers[seller]!.tone], name: model, lowest: Math.round((price * (0.9 + ((i * 5) % 7) / 100)) / 50) * 50 * 100 }]));
 export const ads: Ad[] = all.map(([who, model, years, km, city, country, price, hours, condition, more], i) => {
   const { name, age, headline, text } = sellers[who]!;
   const type = modelOf(model).kind === 'van' ? 'van' : 'truck';
@@ -44,11 +50,14 @@ export const ads: Ad[] = all.map(([who, model, years, km, city, country, price, 
 
 /** What a mechanic finds, with prices for everything that is worn. */
 export function findingsOf(id: number): Findings {
-  const { condition, name } = secrets.get(id)!;
+  const { condition, name, defect } = secrets.get(id)!;
   const { kind, axles } = modelOf(name);
   const parts = Object.fromEntries(carePartsOf(kind, axles).map((part, i) => [part, condition[part] ?? 86 + ((i * 7 + id) % 13)])) as Findings['parts'];
-  const { rate } = models[name]!;
-  return { parts, repairs: (Object.entries(parts) as [CarePart, number][]).filter(([, percent]) => percent < 60).map(([part]) => ({ part, price: Math.round(costs[part]![0] * rate) * 100, minutes: costs[part]![1] })) };
+  const { rate, price: isNew } = models[name]!;
+  return { parts, repairs: (Object.entries(parts) as [CarePart, number][]).filter(([part, percent]) => percent < 60 || part === defect?.[0]).map(([part]) => {
+    const isBig = part === defect?.[0];
+    return { part, price: isBig ? Math.round((isNew * defect![2]) / 50) * 5000 : Math.round(costs[part]![0] * rate) * 100, minutes: costs[part]![1] * (isBig ? 3 : 1), defect: isBig ? defect![1] : null };
+  }) };
 }
 
 const euros = (cents: number) => `€${(cents / 100).toLocaleString('en-GB')}`;
@@ -74,11 +83,13 @@ const dealer = (Object.entries(models) as [VehicleId, NonNullable<(typeof models
 
 const steps: Record<RestoreStep, [price: number, hours: number]> = { body: [2400, 30], paint: [900, 12], engine: [3100, 36], cab: [1300, 16], wheels: [1100, 8] };
 const openSteps = (done: readonly RestoreStep[]): Find['steps'] => restoreSteps.filter((step) => !done.includes(step)).map((step) => ({ step, price: steps[step][0] * 100, hours: steps[step][1] }));
+const murmel: Find['known'] = { model: 'murmel', name: 'Murmel', plate: { country: 'CZ', text: 'TD 0055' } };
+const pelikan: Find['known'] = { model: 'pelikan', name: 'Pelikan', plate: { country: 'PL', text: 'TD 0062' } };
 const find = (id: number, more: Partial<Find>): Find => {
   const one: Find = {
-    id, state: 'here', from: null, words: '', city: 'plzen', price: 150_000, until: null, wayHours: 12, arrivesAt: null, model: 'murmel', name: 'Murmel', plate: { country: 'CZ', text: 'TD 0055' }, barn: { isCovered: true, done: [] }, steps: [], work: null, why: null, ...more,
+    id, state: 'here', from: null, words: '', city: 'plzen', price: 150_000, until: null, wayHours: 12, arrivesAt: null, shape: 'long', known: murmel, barn: { isCovered: true, done: [] }, steps: [], work: null, why: null, ...more,
   };
-  return { ...one, steps: openSteps(one.barn.done) };
+  return { ...one, ...(one.barn.isCovered && { known: null }), steps: one.barn.isCovered ? [] : openSteps(one.barn.done) };
 };
 /** 1 is only heard of, 2 is under its blanket in the yard, 3 has some steps behind it, 4 is under repair, 5 is nearly done, 6 has no workshop, and 7 came with a letter. */
 export const finds: Find[] = [
@@ -87,15 +98,15 @@ export const finds: Find[] = [
   find(3, { barn: { done: ['body'] } }),
   find(4, { barn: { done: ['body', 'paint'] }, work: { step: 'engine', startedAt: now - 3 * hour, endsAt: now + 6 * hour } }),
   find(5, { barn: { done: ['body', 'paint', 'engine', 'cab', 'wheels'] } }),
-  find(6, { barn: { done: [] }, model: 'pelikan', name: 'Pelikan', plate: { country: 'PL', text: 'TD 0062' }, why: 'You need a workshop in your yard for this.' }),
-  find(7, { state: 'heard', model: 'pelikan', until: now + 60 * hour, city: 'jihlava', words: heard.letter }),
+  find(6, { barn: { done: [] }, shape: 'round', known: pelikan, why: 'You need a workshop in your yard for this.' }),
+  find(7, { state: 'heard', shape: 'round', until: now + 60 * hour, city: 'jihlava', words: heard.letter }),
 ];
 
 const plain = { parts: {}, paint: {}, sign: '' };
 const exhibit = (id: number, name: string, model: VehicleId, adds: number, because: string[], why: string | null = null): Exhibit => (
   { id, name, model, type: modelOf(model).kind === 'van' ? 'van' : 'truck', look: plain, plate: inventedPlate('CZ', id), adds, because, why });
 export const museum: Museum = {
-  stands: [3, null, 4], entrance: 200, visitors: 60, costs: 11_000, billDays: 7,
+  stands: [3, null, 4], entrance: 200, visitors: 8, costs: 11_000, billDays: 7,
   exhibits: [
     exhibit(1, 'Bo\u017eena', 'bozena', 180, ['The first truck of your company'], 'You need two other trucks that drive before she can rest'),
     exhibit(2, 'Flea', 'flea', 90, ['The first van of your company']),
@@ -120,7 +131,7 @@ export function start(): void {
     const [, findId, act] = /^\/api\/barn\/(\d+)\/(\w+)$/.exec(input) ?? [];
     const f = finds.find((one) => one.id === Number(findId));
     if (f && act === 'buy') Object.assign(f, { state: 'coming', until: null, arrivesAt: Date.now() + 3 * hour });
-    if (f && act === 'uncover') Object.assign(f, { state: 'here', barn: { done: [] } });
+    if (f && act === 'uncover') Object.assign(f, { state: 'here', barn: { done: [] }, known: f.shape === 'long' ? murmel : pelikan, steps: openSteps([]) });
     if (f && act === 'restore') f.work = { step: body.step, startedAt: Date.now(), endsAt: Date.now() + (steps[body.step as RestoreStep][1] * hour) / 4 };
     if (f) return json(f);
     if (/^\/api\/yards\/\d+\/museum$/.test(input)) return json(body ? Object.assign(museum, { stands: body.stands }) : museum);

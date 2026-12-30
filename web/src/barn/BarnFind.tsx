@@ -2,7 +2,7 @@ import { type CSSProperties, useEffect, useState } from 'react';
 import { useCityName } from '../cities';
 import { Failed } from '../Failed';
 import { clock, duration, money } from '../format';
-import { type Aim, blanketPicture, firstLookAt, modelOf, type Vehicle, VehicleView } from '../garage';
+import { type Aim, blanketPicture, firstLookAt, modelOf, type Vehicle, type VehicleId, VehicleView } from '../garage';
 import { type RestoreStep, restoreSteps } from '../garage/catalogue/barn';
 import { useDecision } from '../hooks/useDecision';
 import { Icon } from '../Icon';
@@ -26,7 +26,9 @@ interface Props {
   onChanged: (find: Find) => void;
 }
 
-const vehicleOf = ({ model, name, plate, barn }: Pick<Find, 'model' | 'name' | 'plate' | 'barn'>): Vehicle => ({ model, name, plate, barn });
+/** A blanket needs something to lie on. For the page, this is only a shape. */
+const shapes = { long: 'murmel', round: 'pelikan' } as const satisfies Record<Find['shape'], VehicleId>;
+const vehicleOf = ({ shape, known, barn }: Pick<Find, 'shape' | 'known' | 'barn'>): Vehicle => (known && !barn.isCovered ? { ...known, barn } : { model: shapes[shape], plate: { country: '', text: '' }, barn: { isCovered: true, done: [] } });
 const hour = 3_600_000;
 /** How long the blanket flies, in milliseconds. */
 const flight = 1500;
@@ -63,7 +65,7 @@ export function BarnFind(props: Props) {
     setIsNew(false);
   };
   return (
-    <section className="panel studio barn" aria-label={isCovered ? 'Something under a blanket' : modelOf(find.model).name} data-panel="trucks" tabIndex={-1}>
+    <section className="panel studio barn" aria-label={find.known && !isCovered ? modelOf(find.known.model).name : 'Something under a blanket'} data-panel="trucks" tabIndex={-1}>
       <div className="studio-view">
         <VehicleView vehicle={vehicleOf(shown)} areLampsOn={false} aim={aim} />
         {blanket && <><img src={blanket} alt="" className="blanket" />{Array.from({ length: 7 }, (_, i) => <i key={i} className="dust" style={{ '--i': i } as CSSProperties} />)}</>}
@@ -75,7 +77,7 @@ export function BarnFind(props: Props) {
         )}
       </div>
       <div className="studio-tools details">
-        {find.state === 'heard' ? <Heard {...props} /> : isCovered ? <Covered {...props} onUncovered={onUncovered} /> : <Restore {...props} step={chosen} isNew={isNew} onStep={choose} />}
+        {find.state === 'heard' ? <Heard {...props} /> : isCovered || !find.known ? <Covered {...props} onUncovered={onUncovered} /> : <Restore {...props} known={find.known} step={chosen} isNew={isNew} onStep={choose} />}
       </div>
     </section>
   );
@@ -147,9 +149,9 @@ function Covered({ find, now, onUncovered }: Props & { onUncovered: (next: Find,
   );
 }
 
-function Restore({ find, balance, speed, now, step, isNew, onStep, onChanged }: Props & { step: RestoreStep | null; isNew: boolean; onStep: (step: RestoreStep) => void }) {
+function Restore({ find, known: { model, name }, balance, speed, now, step, isNew, onStep, onChanged }: Props & { known: NonNullable<Find['known']>; step: RestoreStep | null; isNew: boolean; onStep: (step: RestoreStep) => void }) {
   const { run, isBusy, failure, clear } = useDecision(`barn-${find.id}`);
-  const { barn: { done }, steps, work, model, why, name } = find;
+  const { barn: { done }, steps, work, why } = find;
   const look = firstLook[model];
   const offer = steps.find((s) => s.step === step);
   const lacks = missing(offer?.price ?? null, balance);

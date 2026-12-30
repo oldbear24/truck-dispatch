@@ -57,5 +57,8 @@ export function repairsOf({ parts, repairs }: Findings) {
   return { list, price: list.reduce((sum, r) => sum + r.price, 0), minutes: list.reduce((sum, r) => sum + r.minutes, 0) };
 }
 
-/** Parts in the order of the worst first. */
-export const partsOf = ({ parts }: Findings) => (Object.entries(parts) as [CarePart, number][]).map(([part, percent]) => ({ part, name: careParts[part], percent })).toSorted((a, b) => a.percent - b.percent);
+/** What the seller has left out comes first, and then the worst parts. */
+export const partsOf = ({ parts, repairs }: Findings) => (Object.entries(parts) as [CarePart, number][]).map(([part, percent]) => {
+  const repair = repairs.find((r) => r.part === part);
+  return { part, name: careParts[part], percent, price: repair?.price ?? null, defect: repair?.defect ?? null };
+}).toSorted((a, b) => Number(b.defect !== null) - Number(a.defect !== null) || a.percent - b.percent);

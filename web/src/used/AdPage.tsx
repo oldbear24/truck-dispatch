@@ -3,6 +3,7 @@ import { useCityName } from '../cities';
 import { Failed } from '../Failed';
 import { duration, kilometres, money } from '../format';
 import { carePartsOf, careParts, conditionText, modelOf, UsedPicture } from '../garage';
+import { sentence } from '../api';
 import { useDecision } from '../hooks/useDecision';
 import { Icon } from '../Icon';
 import { leave } from '../navigation';
@@ -113,17 +114,17 @@ function Unknown({ ad, cityText, balance, onChecked }: { ad: Ad; cityText: strin
 
 function Found({ findings, price, newPrice, speed }: { findings: Findings; price: number; newPrice: number | null; speed: number }) {
   const repairs = repairsOf(findings);
-  const priceOf = new Map(repairs.list.map((r) => [r.part, r.price]));
   return (
     <section className="found">
       <h3>What the mechanic has found</h3>
       <ul>
-        {partsOf(findings).map(({ part, name, percent }) => (
+        {partsOf(findings).map(({ part, name, percent, price: repair, defect }) => (
           <li key={part} className={percent < 30 ? 'is-low' : percent < 60 ? 'is-worn' : undefined}>
             <span>{name}</span>
             <span className="track" aria-hidden="true"><span style={{ width: `${percent}%` }} /></span>
             <span className="percent">{Math.round(percent)}% <small>{conditionText(percent)}</small></span>
-            <span className="cost">{priceOf.has(part) ? money(priceOf.get(part)!) : ''}</span>
+            <span className="cost">{repair !== null && money(repair)}</span>
+            {defect && <span className="defect"><b>{sentence(defect)}</b> The seller has not told you. The first repair is a big one, but only once.</span>}
           </li>
         ))}
       </ul>
