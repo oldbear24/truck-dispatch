@@ -1,3 +1,4 @@
+import { learnLoads, readAnswer } from './cards/special';
 import type { YardSize } from './yard/plan';
 import type { Owned as OwnedDecor, YardLook } from './yard/decor/catalogue';
 import type { BuildingKind, BuildingLevel, SiteStep } from './yard/plots';
@@ -26,7 +27,7 @@ export interface City {
 }
 
 /** What a place is made for. There is a symbol for each kind, see Icon.tsx. */
-export type PlaceKind = 'port' | 'rail' | 'industrial' | 'warehouse' | 'market' | 'town' | 'customer';
+export type PlaceKind = 'port' | 'rail' | 'industrial' | 'warehouse' | 'market' | 'town' | 'customer' | 'special';
 
 /** Where vehicles load and unload. */
 export interface Place {
@@ -42,6 +43,40 @@ export interface World {
   epoch: number;
   speed: number;
   cities: City[];
+  /** Not in the lists of the cities, because no usual load goes there. */
+  specialPlaces?: SpecialPlace[];
+}
+
+/** A beautiful place near a city. Only a van with a special load gets there. */
+export interface SpecialPlace {
+  id: string;
+  name: string;
+  /** That it belongs to. */
+  city: string;
+  country: string;
+  lon: number;
+  lat: number;
+  /** What somebody needs there. */
+  load: string;
+  /** Seasons. */
+  closedIn: string[];
+}
+
+/** From the first delivery of the company at a special place. Driver and van are as they were then. */
+export interface Postcard {
+  place: string;
+  at: number;
+  words: string;
+  driver: { name: string; face: number };
+  van: Pick<Truck, 'look'> & { model: string; plate: Truck['plate'] };
+}
+export interface Postcards {
+  /** The newest first. */
+  cards: Postcard[];
+  /** Loads that the company can see now. */
+  open: { place: string; until: number }[];
+  /** Places that nobody can reach now. */
+  closed: { place: string; until: number }[];
 }
 
 /**
@@ -688,7 +723,7 @@ export async function request<T>(path: string, body?: unknown, method = body ===
   } catch {
     throw new Unclear('The server cannot be reached. Check your connection and try again.');
   }
-  const data = await res.json().catch(() => null);
+  const data = await res.text().then(readAnswer).catch(() => null) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
   if (res.status === 401) throw new NotSignedIn('You are signed out. Reload the page and sign in again.');
   if (!res.ok) {
     const text = data?.error ? sentence(data.error) : `The server answered with error ${res.status}.`;
@@ -706,7 +741,11 @@ export const sentence = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)
 const wishesIn = ({ fuel, service, fetch }: Wishes & Pick<Order, 'fetch'>) => ({ ...(fetch && { fetch: fetch.id }), ...(fuel && { fuel }), ...(service !== undefined && { service }) });
 export const inBody = (o: Order) => ({ ...('freight' in o ? { freightId: o.freight.id } : o.fetch ? {} : { to: o.to, ...(o.trailer && { trailer: o.trailer }) }), ...wishesIn(o) });
 
-export const getWorld = () => request<World>('/api/world');
+export const getWorld = async () => {
+  const world = await request<World>('/api/world');
+  learnLoads(world.specialPlaces ?? []);
+  return world;
+};
 /** The signed-in player, or null for a visitor. */
 export const getMe = () => request<Me>('/api/me').catch((e) => {
   if (e instanceof NotSignedIn) return null;
@@ -756,6 +795,7 @@ export const readMessages = (upTo: number) => request<unknown>('/api/messages/re
 /** Only from cities where a truck of the player stands, where it is on its way to, or where one of its next loads ends. */
 export const getMarket = () => request<Freight[]>('/api/market');
 /** Only cities that were visited, the latest visit first. */
+export const getPostcards = () => request<Postcards>('/api/postcards');
 export const getNotebook = () => request<CityNotes[]>('/api/notebook');
 export const getFinance = () => request<Finance>('/api/finance');
 /** The latest finished trips, newest first, at most 50. */
@@ -860,8 +900,10 @@ export interface DriverMessage {
   truckId: number;
   truckName: string;
   driver: { id: number; name: string; face: number; age: number };
-  /** `closed` only tells something, and `radio` is about a check of which another driver has warned. */
-  kind: 'breakdown' | 'trouble' | 'too_heavy' | 'closed' | 'radio';
+  /** `closed` and `postcard` only tell something, and `radio` is about a check of which another driver has warned. */
+  kind: 'breakdown' | 'trouble' | 'too_heavy' | 'closed' | 'radio' | 'postcard';
+  /** The special place of a postcard. Null for all others, and `near` has its name. */
+  place?: string | null;
   cause: string;
   text: string;
   near: string;
@@ -896,7 +938,7 @@ export function connect(onMessage: (m: LiveMessage, isFirst: boolean) => void, o
     socket.onmessage = (e) => {
       delay = 1000;
       onStatus(true);
-      onMessage(JSON.parse(e.data), isFirst);
+      onMessage(readAnswer(e.data) as LiveMessage, isFirst);
       isFirst = false;
     };
     socket.onclose = () => {

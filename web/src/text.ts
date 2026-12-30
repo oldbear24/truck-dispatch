@@ -5,7 +5,7 @@ import { clock, kilometres, money, plural } from './format';
 import { goodsText } from './freight';
 import { hereStation, ownStation, placeText } from './fuel/words';
 import { type Drive, isFetching, isGivenUp } from './legs';
-import { type Names, listText, standsAt, tripEnds } from './names';
+import { isOutside, type Names, listText, standsAt, tripEnds } from './names';
 import { isWithoutDriver } from './people/crew';
 import { stageAt } from './progress';
 import { brokenText, waitsText } from './road/causes';
@@ -142,7 +142,7 @@ export function whereNext(truck: Truck, names: Names): string {
   if (truck.at) return truckState(truck, 0, names);
   const spot = standsAt(names, cityOf(truck)!, placeOf(truck)).at;
   const place = names.place(placeOf(truck));
-  const detail = place && place.kind !== 'town' ? `, at ${place.name}` : '';
+  const detail = place && !isOutside(place) ? `, at ${place.name}` : '';
   if (!trip) return `${isWithoutDriver(truck) ? 'Without a driver' : 'Ready'} ${spot}${detail}`;
   return `Arrives ${spot}, ${clock(trip.arrivesAt)}${next ? `, and goes on to ${goalsText(truck, names)}` : detail}`;
 }

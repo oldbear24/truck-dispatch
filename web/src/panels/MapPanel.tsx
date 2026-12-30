@@ -13,6 +13,8 @@ import { useRoads } from '../hooks/useRoads';
 import { useSize } from '../hooks/useSize';
 import { useSwitch } from '../hooks/useSwitch';
 import { Icon } from '../Icon';
+import { usePostcards } from '../cards/postcards';
+import { SightSigns } from '../cards/SightSigns';
 import { type CityMark, CitySigns } from '../map/CitySigns';
 import { ClosedSigns } from '../map/ClosedSigns';
 import type { Look } from '../map/look';
@@ -208,9 +210,11 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
   const warnings = radio.filter((h) => h.until > tick);
   const heard = isShown ? warnings.find((h) => h.id === address.radio) : undefined;
   const closedIds = useMemo(() => new Set(closed.map((c) => c.stop.id)), [closed]);
+  const { places: sights } = usePostcards();
+  const sight = isShown ? sights.find((p) => p.id === address.place) : undefined;
   /** What has a pin at the road and an open card. */
-  const spot = trouble ?? closure?.stop ?? heard;
-  const spotId = trouble ? `trouble-${trouble.id}` : closure ? `closed-${closure.id}` : heard && `radio-${heard.id}`;
+  const spot = trouble ?? closure?.stop ?? heard ?? sight;
+  const spotId = trouble ? `trouble-${trouble.id}` : closure ? `closed-${closure.id}` : heard ? `radio-${heard.id}` : sight && `place-${sight.id}`;
   useEffect(() => {
     if (!camera || !spot) return;
     const at: LngLat = [spot.lon, spot.lat];
@@ -250,6 +254,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
               {wish && land.sites && <SiteSigns map={map} sites={land.sites} chosen={siteId} left={free.left} onSelect={pick} />}
               {/* Whoever looks for a place sees only what matters for it. */}
               {!wish && <>
+              <SightSigns map={map} selected={sight} now={tick} onSelect={(id) => (id === address.place ? leave() : go({ panel: 'map', place: id }))} onClose={() => leave()} />
               <StopSigns map={map} isShown={isShown} hasPrices={hasPrices} closed={closedIds} />
               <ClosedSigns map={map} list={closed} selected={closure} now={tick} onSelect={(id) => (id === address.closed ? leave() : go({ panel: 'map', closed: id }))} onClose={() => leave()} />
               <TroubleSigns map={map} list={present} selected={trouble} speed={speed} now={tick} onSelect={(id) => (id === address.trouble ? leave() : go({ panel: 'map', trouble: id }))} onClose={() => leave()} />

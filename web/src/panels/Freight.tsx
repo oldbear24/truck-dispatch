@@ -257,7 +257,7 @@ function Start({ fleet, vehicle, cities, notes, from, loads, pointed }: Pick<Pro
   const names = useNames();
   const parked = fleet.filter((t) => t.cityId || (t.at && !t.at.load));
   const late = parked.filter((t) => (t.own?.looksLaterUntil ?? 0) > Date.now());
-  const goals = emptyGoals(cities.filter((c) => !isNotOpen(c)), parked);
+  const goals = emptyGoals(cities.filter((c) => !isNotOpen(c)), parked, (t) => names.place(t.placeId)?.kind === 'special');
   const closed = cities.filter(isNotOpen).map((c) => c.name);
   const goal = ({ city: c, truck }: (typeof goals)[number]) => (
     <li key={c.id}>

@@ -200,11 +200,11 @@ function adrspach(b: Kit, random: Random): void {
     const x = -33 + i * 2.3 + random();
     tower(b, random, [x, 0, -34 - random() * 14], 3.4 + random() * 2, 10 + random() * 11, blend(stone, '#7f8478', random() * 0.35), true);
   }
-  for (const [x, z, wide, high] of [[-12.5, -20, 4.4, 15], [-7.4, -23, 3.4, 11.5], [12.4, -21, 4.2, 19], [18.6, -20, 5, 13]] as const) tower(b, random, [x, 0, z], wide, high, stone, true);
+  for (const [x, z, wide, high] of [[-12.5, -20, 4.4, 15], [-7.4, -23, 3.4, 8.6], [12.4, -21, 4.2, 19], [18.6, -20, 5, 13]] as const) tower(b, random, [x, 0, z], wide, high, stone, true);
   // The Lovers: two that lean together. The Mayor has a hat.
   for (const [x, lean] of [[4.1, -4], [6.7, 4]] as const) b.place([x, 0, -23], { z: lean }, () => { tower(b, random, [0, 0, 0], 2.4, 12, stone); b.ball([2.3, 2.6, 2.3], [0, 13, 0], blend(stone, '#ffffff', 0.12), dull, {}, 7); });
-  b.rod(3, 0.7, [-7.4, 12.6, -23], 'y', '#8b8069', dull, 8);
-  b.rod(1.7, 1.8, [-7.4, 13.8, -23], 'y', '#8b8069', dull, 8);
+  b.rod(2.2, 0.45, [-7.4, 8.9, -23], 'y', '#8b8069', dull, 8);
+  b.rod(1.3, 1.6, [-7.4, 9.9, -23], 'y', '#8b8069', dull, 8);
   // The small lake with the new boat
   b.place([1, 0, -11.5], {}, () => b.scaled([2.9, 1, 1], () => b.rod(4.6, 0.05, [0, 0.02, 0], 'y', '#3f8f7c', dull, 14)));
   for (const [x, z, w] of [[-4, -10, 3], [6, -12.5, 4], [1, -13.5, 3]] as const) b.box([w, 0.05, 0.1], [x, 0.01, z], '#8fc9b6', dull);
@@ -220,10 +220,10 @@ function snezka(b: Kit, random: Random): void {
   mountain(b, random, [-38, -80], 34, 15, '#7f9a72', { sharp: 0.7 });
   mountain(b, random, [54, -78], 30, 13, '#86a078', { sharp: 0.7 });
   // The round house on the top: three plates
-  for (const [dx, y, r] of [[-1.7, 0, 1.7], [0.4, 0.9, 2.1], [2.5, 0.1, 1.5]] as const) { b.rod(r, 0.9, [x + dx, high + y, z + 5], 'y', '#e9ecee', dull, 12, r * 1.25); b.rod(r * 1.27, 0.3, [x + dx, high + y + 0.5, z + 5], 'y', '#3c4a58', dull, 12); }
+  for (const [dx, y, r] of [[-1.7, 0, 1.7], [0.4, 0.9, 2.1], [2.5, 0.1, 1.5]] as const) { b.rod(r, 0.9, [x + dx, high - 1.9 + y, z + 3], 'y', '#e9ecee', dull, 12, r * 1.25); b.rod(r * 1.27, 0.3, [x + dx, high - 1.4 + y, z + 3], 'y', '#3c4a58', dull, 12); }
   firs(b, random, 120, [-44, 52], [-30, -44], 7.5);
   // The cable car
-  const stops: Vec[] = [[19, 4.6, -15], [15.5, 11, -33], [12, 18, -50], [x + 2, high, z + 6]];
+  const stops: Vec[] = [[19, 4.6, -15], [15.5, 11, -33], [12, 18, -50], [x + 2, high - 1.6, z + 4]];
   b.pipe(stops, 0.07, '#2e3439', dull, 4);
   b.pipe(stops.map(([a, h, d]): Vec => [a + 1.6, h, d]), 0.07, '#2e3439', dull, 4);
   for (const [a, h, d] of stops.slice(1, 3)) { b.rod(0.5, h, [a + 0.8, h / 2, d], 'y', '#8d979f', dull, 6, 0.25); b.box([2.6, 0.35, 0.5], [a + 0.8, h - 0.1, d], '#6d7880', dull); }

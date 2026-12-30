@@ -94,12 +94,12 @@ export function usableOffers(byCity: ReadonlyMap<string, Freight[]>, fleet: Truc
 }
 
 /** Where a parked truck can drive without a load, with the one that has the shortest way. The nearest city comes first, as the crow flies. */
-export function emptyGoals(cities: City[], fleet: Truck[]): { city: City; truck: Truck }[] {
+export function emptyGoals(cities: City[], fleet: Truck[], /** At a special place, from where it can also drive to its own city. */ isAway: (t: Truck) => boolean = () => false): { city: City; truck: Truck }[] {
   const spots = new Map(cities.map((c) => [c.id, flat([c.lon, c.lat])]));
   return cities.flatMap((city) => {
     const goal = spots.get(city.id)!;
     const ways = fleet.flatMap((truck) => {
-      const at = truck.at && !truck.at.load ? flat([truck.at.stop.lon, truck.at.stop.lat]) : truck.cityId !== city.id && spots.get(truck.cityId ?? '');
+      const at = truck.at && !truck.at.load ? flat([truck.at.stop.lon, truck.at.stop.lat]) : (truck.cityId !== city.id || isAway(truck)) && spots.get(truck.cityId ?? '');
       return at ? [{ city, truck, far: Math.hypot(at.x - goal.x, at.y - goal.y) }] : [];
     });
     return ways.sort((a, b) => a.far - b.far).slice(0, 1);
