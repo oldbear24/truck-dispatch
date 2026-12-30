@@ -912,6 +912,9 @@ A released migration never changes. Up to 019 they are released, so a new rule g
 - If somebody warned of a check in more than about 7 of 10 cases, always being too heavy would be the best plan for a player who
   only takes the best pay. In the simulation, that happens in 34% of all cases with 150 companies.
 - A trip can hear of a closed stop only if its plan leads there. A player who watches the map can know more than the driver.
+- If the empty drive to a load and the drive with it pass the same trouble, the trip notes it only once.
+- If an admin sets the fuel price of a country above about 116%, a station at a motorway there can cost more than the 135%
+  that a driver pays for fuel in an emergency.
 - Nobody can send an own truck for the rest of a load that is too heavy, and the police looks only at the weight.
 - Somebody who reads the raw data can find a weight check where a truck of another company has to wait for help: it seems to
   take a break, but one of 310 or 55 minutes, and real breaks take 45. If a truck that has been weighed, or goes around a check,

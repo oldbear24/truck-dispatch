@@ -31,15 +31,15 @@ this file says **when** they come and what belongs to them.
 
 ## Step 1: Fuel and radio
 
-**Goal:** where a truck fills up and where it stops is a decision. **Done when:** v0.13.0 is out.
+**Goal:** where a truck fills up and where it stops is a decision. **Done when:** v0.13.0 is out. It is out since 29 December 2026.
 
-- [ ] A tank for every truck and van, and fuel prices by country, station and day (M2)
-- [ ] The player chooses where to fill up and how much, also for a booked load
-- [ ] Stops that are out of order for a while, with reason and end on the map (M2)
-- [ ] Radio warnings about weight checks, and the question "drive on, or go around?" (M2)
-- [ ] Admin: prices of each country, closing and opening stops
-- [ ] News texts for trailers, fuel and radio
-- [ ] Faster tests on GitHub and on the PC
+- [x] A tank for every truck and van, and fuel prices by country, station and day (M2)
+- [x] The player chooses where to fill up and how much, also for a booked load
+- [x] Stops that are out of order for a while, with reason and end on the map (M2)
+- [x] Radio warnings about weight checks, and the question "drive on, or go around?" (M2)
+- [x] Admin: prices of each country, closing and opening stops
+- [x] News texts for trailers, fuel and radio
+- [x] Faster tests on GitHub and on the PC
 
 ## Step 2: Your own yard, with Bavaria and Austria
 
