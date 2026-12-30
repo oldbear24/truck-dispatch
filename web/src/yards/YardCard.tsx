@@ -13,17 +13,19 @@ import './yards.css';
 const firstBuilding = 1_500_000;
 
 /** All plots of a yard as a list. It does the same as a tap on the picture, for keyboards, screen readers and devices without 3D. */
-export function YardCard({ yard, count, balance, now }: { yard: Yard; /** How many yards the company has. */ count: number; balance: number | null; now: number }) {
+export function YardCard({ yard, count, trucks, balance, now }: { yard: Yard; /** How many yards the company has. */ count: number; /** How many trucks, without vans. */ trucks: number; balance: number | null; now: number }) {
   const cityName = useCityName();
   const { isHome, id, plots, growsSince, growsUntil } = yard;
   const at = { panel: 'home', ...(!isHome && { yard: id }) } as const;
   const isGrowing = growsUntil !== null && growsUntil > now;
+  const isEmpty = plots.every((p) => !p.kind);
   return (
     <section className="card yard-card">
       <h2>{count > 1 ? `Your yard in ${cityName(yard.city)}` : 'Your yard'}</h2>
       {yard.site && <p className="hint">{yard.site.name}, {wayOf(yard.site)}</p>}
       {yard.isAsleep && <Asleep />}
-      {isHome && plots.every((p) => !p.kind) && (balance ?? 0) >= firstBuilding && <p className="hint">You have enough money for a first building. Choose a free place here or in the picture. You see everything before you pay.</p>}
+      {isHome && isEmpty && trucks < 2 && <p className="hint">Here you can build a workshop, a warehouse and more. A second truck brings more, so get that one first.</p>}
+      {isHome && isEmpty && trucks > 1 && (balance ?? 0) >= firstBuilding && <p className="hint">You have enough money for a first building. Choose a free place here or in the picture. You see everything before you pay.</p>}
       <ol>
         {plots.map((p) => {
           const { title, state } = plotLine(p);

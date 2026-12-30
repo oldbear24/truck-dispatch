@@ -1,6 +1,6 @@
 // Mirrors the package admin and the admin files of the package game on the
 // server. Money is in euro cents, and times are Unix milliseconds.
-import { type City, type Closure, type Look, type News, type TrailerKind, type Trouble, type VehicleType, type World, request } from '../api';
+import { type City, type Closure, type Look, type News, type PublicYard, type TrailerKind, type Trouble, type VehicleType, type World, request } from '../api';
 import type { VehicleId } from '../garage/catalogue/vehicles';
 
 export interface Place { id: string; name: string; kind: string }
@@ -56,6 +56,8 @@ export interface Player {
   trucks: PlayerTruck[];
   /** Missing on a server from before trailers. */
   trailers?: PlayerTrailer[];
+  /** As every visitor sees them. Missing on an older server. */
+  yards?: PublicYard[];
 }
 
 export interface PlayerTrailer {
@@ -193,6 +195,8 @@ export const givePassword = (id: number, c: Confirmation) => request<{ password:
 export const lockPlayer = (id: number, c: Confirmation) => request<Player>(`/api/admin/players/${id}/lock`, c);
 export const unlockPlayer = (id: number, c: Confirmation) => request<Player>(`/api/admin/players/${id}/unlock`, c);
 export const renameCompany = (id: number, name: string, reason: string) => request<Player>(`/api/admin/companies/${id}/name`, { name, reason });
+/** Everything that is built in a yard is ready now, also new land. */
+export const finishYard = (id: number, reason: string, key: string) => request<unknown>(`/api/admin/yards/${id}/finish`, { reason, key });
 export const correctMoney = (id: number, amount: number, key: string, c: Confirmation) => request<Player>(`/api/admin/companies/${id}/money`, { ...c, amount, key });
 export const moveTruck = (id: number, city: string, place: string, reason: string) => request<Player>(`/api/admin/trucks/${id}/move`, { city, place, reason });
 /** Takes away what others should not read or see on a vehicle. */

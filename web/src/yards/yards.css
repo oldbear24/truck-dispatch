@@ -53,6 +53,9 @@
   .cards:has(> .plot-panel) { max-height: 56%; }
   .cards > .plot-panel { min-height: 0; }
   .plot-panel header { padding-top: 0.5rem; }
+  /* The calls matter more than the next level, until the player looks at it. */
+  .plot-panel footer.is-aside { padding-block: 0.5rem; }
+  .plot-panel footer.is-aside :is(.is-calm, .plot-deal) { display: none; }
 }
 
 /* All yards of the company */

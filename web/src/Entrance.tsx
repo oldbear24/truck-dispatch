@@ -34,7 +34,7 @@ export function Entrance({ world, left, onEnter }: Props) {
   const surface = useRef<HTMLElement>(null);
   const area = useSize(surface);
   const { tick } = useClock(world.now);
-  const about = <p className="about">Run a haulage company on real roads. Trips take real hours and go on while you are away.</p>;
+  const about = <p className="about">Run your own truck company on real roads. Trips take real hours and go on while you are away.</p>;
   const [mode, setMode] = useState<Mode>(left ? 'signIn' : 'new');
   const isNew = mode === 'new';
   /** Signed in already, but the recovery code is still on the screen. */

@@ -4,6 +4,7 @@ import type { LevelTerms, Plot, Yard, YardCatalogue } from '../api';
 import { type BuildingKind, buildingKinds, plotText, stepAt } from '../yard/plots';
 import { newsOf, remember } from './useYardNews';
 import { factsOf, growthOf, newsText, offersFor, paysBackText, plotLine, siteText, viewOf, worthOf } from './words';
+import { SecondTruckText } from './PlotPanel';
 import { YardCard } from './YardCard';
 
 const terms = (price: number, does: Record<string, number> = {}): LevelTerms => ({ price, hours: 16, costs: 12_000, does });
@@ -45,7 +46,7 @@ it('goes through three equal steps, and tells them apart for a building that wor
 
 it('leaves out what the server does not say', () => {
   expect(factsOf('warehouse', 1, terms(1), 7)).toEqual([]);
-  expect(factsOf('warehouse', 2, terms(1, { loads: 2, earns: 56_000 }), 7)).toEqual(['2 loads of your own', 'Brings about €560 every 7 game days']);
+  expect(factsOf('warehouse', 2, terms(1, { loads: 2, earns: 56_000 }), 7)).toEqual(['2 more loads that only you see', 'Brings about €560 every 7 game days']);
   expect(factsOf('office', 1, terms(1), 7)).toEqual([]);
 });
 
@@ -56,16 +57,28 @@ it('says in words what is on a plot', () => {
 });
 
 it('lists every plot as a link, also without the picture', () => {
-  const html = renderToStaticMarkup(<YardCard now={450} count={1} balance={0} yard={yard(1, { plots: [built(1, 'office'), { plot: 2, kind: 'wash', level: 0, site }, free(3)] })} />);
+  const html = renderToStaticMarkup(<YardCard now={450} count={1} trucks={2} balance={0} yard={yard(1, { plots: [built(1, 'office'), { plot: 2, kind: 'wash', level: 0, site }, free(3)] })} />);
   expect(html.match(/href="\/\?plot=\d"/g)).toEqual(['href="/?plot=1"', 'href="/?plot=2"', 'href="/?plot=3"']);
   expect(html).toContain('scaleX(0.5000)');
 });
 
 it('talks about building only when there is money for it, and nothing stands there yet', () => {
-  const text = (balance: number, more?: Partial<Yard>) => renderToStaticMarkup(<YardCard now={0} count={1} balance={balance} yard={yard(1, more)} />);
+  const text = (balance: number, more?: Partial<Yard>) => renderToStaticMarkup(<YardCard now={0} count={1} trucks={2} balance={balance} yard={yard(1, more)} />);
   expect(text(1_499_999)).not.toContain('first building');
   expect(text(1_500_000)).toContain('first building');
   expect(text(9_000_000, { plots: [built(1, 'wash'), free(2), free(3)] })).not.toContain('first building');
+});
+
+it('tells a player with one truck to get a second one before a building', () => {
+  const card = (trucks: number, balance: number) => renderToStaticMarkup(<YardCard now={0} count={1} trucks={trucks} balance={balance} yard={yard(1)} />);
+  expect(card(1, 9_000_000)).toContain('A second truck brings more, so get that one first.');
+  expect(card(1, 9_000_000)).not.toContain('enough money for a first building');
+  expect(card(2, 9_000_000)).not.toContain('second truck');
+  const text = (price: number | null, balance: number, brings: number | null = null) => renderToStaticMarkup(<SecondTruckText price={price} brings={brings} billDays={7} balance={balance} />);
+  expect(text(1_160_000, 1_000_000)).toContain('You can lease one with €11,600, so you need €1,600 more.');
+  expect(text(1_160_000, 1_200_000)).toContain('You can lease one with €11,600.');
+  expect(text(null, 0)).not.toContain('€');
+  expect(text(1_160_000, 0, 379_400)).toContain('It brings you about €3,794 every 7 game days, which is much more than a building.');
 });
 
 describe('news', () => {

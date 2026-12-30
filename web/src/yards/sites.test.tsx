@@ -58,10 +58,10 @@ describe('the choice', () => {
 });
 
 it('shows on the panels of a yard where it stands, and leads to the map', () => {
-  const own = renderToStaticMarkup(<YardCard now={0} count={1} balance={0} yard={yard()} />);
+  const own = renderToStaticMarkup(<YardCard now={0} count={1} trucks={2} balance={0} yard={yard()} />);
   expect(own).toContain('Old Road, 4 min to the motorway');
   expect(own).toContain('href="/map?yard=1"');
-  expect(renderToStaticMarkup(<YardCard now={0} count={1} balance={0} yard={yard({ site: null })} />)).not.toContain('/map');
+  expect(renderToStaticMarkup(<YardCard now={0} count={1} trucks={2} balance={0} yard={yard({ site: null })} />)).not.toContain('/map');
   const other = { id: 30, city: 'kiel', size: 'small' as const, isHome: true, site: quay, look: {}, plots: [], growth: null };
   expect(renderToStaticMarkup(<VisitPanel name="Kiel Express" yards={[other]} yard={other} vehicles={0} onYard={() => {}} />)).toContain('href="/map?yard=30"');
 });
