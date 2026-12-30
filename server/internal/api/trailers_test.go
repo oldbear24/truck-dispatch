@@ -71,9 +71,9 @@ func TestTrailersOnTheRoad(t *testing.T) {
 	annaHears, bobHears := anna.listen(), bob.listen()
 	mine := annaHears()
 	wantJSON(t, mine.Trailers, fmt.Sprintf(`[
-		{"id":1,"number":1,"kind":"curtain","cityId":"prague","truckId":null,"reservedBy":null,"isInherited":true,"comesWith":1,"value":null,"lease":null},
-		{"id":%d,"number":2,"kind":"tipper","cityId":"kiel","truckId":null,"reservedBy":null,"isInherited":false,"comesWith":null,"value":1710000,"lease":null},
-		{"id":%d,"number":3,"kind":"tipper","cityId":null,"truckId":1,"reservedBy":null,"isInherited":false,"comesWith":null,"value":1710000,"lease":null}]`, tipper-1, tipper))
+		{"id":1,"number":1,"kind":"curtain","cityId":"prague","truckId":null,"reservedBy":null,"isInherited":true,"comesWith":1,"value":null,"lease":null,"plate":{"country":"CZ","text":%q}},
+		{"id":%d,"number":2,"kind":"tipper","cityId":"kiel","truckId":null,"reservedBy":null,"isInherited":false,"comesWith":null,"value":1710000,"lease":null,"plate":null},
+		{"id":%d,"number":3,"kind":"tipper","cityId":null,"truckId":1,"reservedBy":null,"isInherited":false,"comesWith":null,"value":1710000,"lease":null,"plate":null}]`, mine.Trailers[0].Plate.Text, tipper-1, tipper)) // the test has made the last two without plates
 	wantJSON(t, mine.Trucks[0].Trip.Behind, "{"+behind+"}")
 	if mine.Trucks[0].Trailer == nil || *mine.Trucks[0].Trailer != "tipper" || mine.Trucks[1].Trailer != nil {
 		t.Errorf("trucks = %+v", mine.Trucks)

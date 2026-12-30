@@ -371,10 +371,15 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 	// Arrival counts from the planned time, not from when the server got to it.
 	// This also locks the truck, so a booking under way is finished first.
 	var arrived time.Time
+	var meters, way int64
 	if err := tx.QueryRow(ctx, `UPDATE truck SET city_id = t.to_city, place_id = t.to_place,
 			tank_ml = coalesce((t.tank->'after'->>'ml')::bigint, truck.tank_ml), tank_value = coalesce((t.tank->'after'->>'value')::bigint, truck.tank_value),
-			meters = truck.meters + (SELECT coalesce(sum(r.meters), 0) FROM trip_leg l JOIN route_cache r ON r.id = l.route_id WHERE l.trip_id = t.id) + t.extra_meters
-		FROM trip t WHERE t.id = $1 AND truck.id = t.truck_id RETURNING t.arrives_at`, p.TripID).Scan(&arrived); err != nil {
+			meters = truck.meters + t.way
+		FROM (SELECT t.*, (SELECT coalesce(sum(r.meters), 0) FROM trip_leg l JOIN route_cache r ON r.id = l.route_id WHERE l.trip_id = t.id)::bigint + t.extra_meters AS way FROM trip t WHERE t.id = $1) t
+		WHERE truck.id = t.truck_id RETURNING t.arrives_at, truck.meters, t.way`, p.TripID).Scan(&arrived, &meters, &way); err != nil {
+		return 0, err
+	}
+	if err := noteTrip(ctx, tx, p.TripID, meters-way, meters); err != nil {
 		return 0, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE driver SET hours = t.hours_after, hours_at = t.arrives_at, trips = trips + 1

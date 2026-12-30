@@ -18,6 +18,9 @@ func (s *server) addFleet(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/vehicles/{id}/look", s.signedIn(s.decorate))
 	mux.HandleFunc("POST /api/vehicles/{id}/look/price", s.signedIn(s.priceLook))
 	mux.HandleFunc("PUT /api/vehicles/{id}/driver", s.signedIn(s.setDriver))
+	mux.HandleFunc("GET /api/trucks/{id}/life", s.signedIn(s.life))
+	mux.HandleFunc("GET /api/trucks/gone", s.signedIn(s.oldVehicles))
+	mux.HandleFunc("PUT /api/vehicles/{id}/flags", s.signedIn(s.showFlags))
 	mux.HandleFunc("POST /api/vehicles/{id}/plate", s.signedIn(s.setPlate(game.PlateOfTruck)))
 	mux.HandleFunc("POST /api/trailers/{id}/plate", s.signedIn(s.setPlate(game.PlateOfTrailer)))
 	mux.HandleFunc("POST /api/service-trucks/{id}/plate", s.signedIn(s.setPlate(game.PlateOfServiceTruck)))
@@ -121,6 +124,28 @@ func (s *server) setDriver(w http.ResponseWriter, r *http.Request, me account.Me
 	}
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) {
 		reply(w, r, struct{}{}, s.game.SetDriver(r.Context(), me.Company.ID, id, in.DriverID))
+	}
+}
+
+// life is the diary of a vehicle, also of one that the company has sold.
+func (s *server) life(w http.ResponseWriter, r *http.Request, me account.Me) {
+	if id, ok := pathID(w, r, "id"); ok {
+		v, err := s.game.Life(r.Context(), me.Company.ID, id)
+		reply(w, r, v, err)
+	}
+}
+
+func (s *server) oldVehicles(w http.ResponseWriter, r *http.Request, me account.Me) {
+	v, err := s.game.OldVehicles(r.Context(), me.Company.ID)
+	reply(w, r, v, err)
+}
+
+func (s *server) showFlags(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		IsOn bool `json:"isOn"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) {
+		reply(w, r, struct{}{}, s.game.ShowFlags(r.Context(), me.Company.ID, id, in.IsOn))
 	}
 }
 

@@ -121,6 +121,9 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return g.givePlates(ctx, tx, 0) }); err != nil {
 		return nil, fmt.Errorf("give vehicles their number plates: %w", err)
 	}
+	if err := g.beginDiaries(ctx); err != nil {
+		return nil, fmt.Errorf("begin the diaries: %w", err)
+	}
 	if err := g.startDays(ctx); err != nil {
 		return nil, fmt.Errorf("begin the day: %w", err)
 	}

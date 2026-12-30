@@ -56,7 +56,7 @@ func TestFleet(t *testing.T) {
 	if first.Gone == nil || len(first.Gone) != 0 {
 		t.Errorf("gone = %v, want an empty list", first.Gone)
 	}
-	wantJSON(t, first.Trucks[2].Own, `{"isInherited":true,"value":null,"lease":null,"isPlanned":false,"planPausedUntil":null,"planNote":null,"desk":1}`)
+	wantJSON(t, first.Trucks[2].Own, `{"isInherited":true,"value":null,"lease":null,"isPlanned":false,"planPausedUntil":null,"planNote":null,"desk":1,"showsFlags":false}`)
 	wantJSON(t, first.Trucks[2].Look, `{"parts":{},"paint":{},"sign":""}`)
 	wantJSON(t, first.Trucks[2].Driver, fmt.Sprintf(`{"id":3,"name":"You","readyAt":%d}`, now))
 	if k := first.Trucks[0]; k.Own != nil || k.Driver != nil || k.Model != "bozena" {
@@ -79,7 +79,7 @@ func TestFleet(t *testing.T) {
 	if m.Balance != 6_000_000-1_160_000 || m.Trucks[0].Driver != nil || m.Trucks[0].Number != 3 {
 		t.Errorf("message = %+v", m)
 	}
-	wantJSON(t, m.Trucks[0].Own, fmt.Sprintf(`{"isInherited":false,"value":null,"lease":{"payment":60000,"everyDays":7,"nextAt":%d,"deposit":1100000,"missed":0},"isPlanned":false,"planPausedUntil":null,"planNote":null,"desk":1}`, now+42*3_600_000))
+	wantJSON(t, m.Trucks[0].Own, fmt.Sprintf(`{"isInherited":false,"value":null,"lease":{"payment":60000,"everyDays":7,"nextAt":%d,"deposit":1100000,"missed":0},"isPlanned":false,"planPausedUntil":null,"planNote":null,"desk":1,"showsFlags":false}`, now+42*3_600_000))
 	if m = bobHears(); m.Trucks[0].ID != 7 || m.Trucks[0].Own != nil || m.Trucks[0].Name != "Rosa" {
 		t.Errorf("a rival hears %+v", m)
 	}
@@ -273,4 +273,30 @@ func TestCityThatIsNotOpenYet(t *testing.T) {
 			t.Errorf("got %d %s", rec.Code, rec.Body)
 		}
 	}
+}
+
+func TestDiaryInThePage(t *testing.T) {
+	p := newPanel(t)
+	anna, bob := p.anna, p.bob
+	hears := bob.listen()
+	hears()
+	since := p.game.Now().UnixMilli()
+	text := anna.wantText("GET", "/api/trucks/3/life", nil, fmt.Sprintf(`{"id":3,"number":1,"type":"truck","model":"bozena","name":"Božena","look":{"parts":{},"paint":{},"sign":""},"plate":{"country":"CZ","text":"*"},
+		"since":%d,"goneAt":null,"soldFor":null,"meters":0,"isInherited":true,"trips":0,"income":0,"profit":0,"first":null,"longest":null,"bestMonth":null,"countries":[],"cities":[],
+		"breakdowns":0,"workshopMs":0,"badges":[],"nextBadge":{"km":10000,"kmLeft":10000},"showsFlags":false}`, since))
+	if strings.Contains(text, "secret") {
+		t.Error(text)
+	}
+	bob.want(404, "not found", "GET", "/api/trucks/3/life", nil)
+	anna.wantText("GET", "/api/trucks/gone", nil, `[]`)
+	bob.want(404, "not found", "PUT", "/api/vehicles/3/flags", fields{"isOn": true})
+	anna.wantText("PUT", "/api/vehicles/3/flags", fields{"isOn": true}, `{}`)
+	m := hears()
+	for len(m.Trucks) == 0 {
+		m = hears()
+	}
+	if k := m.Trucks[0]; k.ID != 3 || k.Badge != nil || k.Flags == nil || len(k.Flags) != 0 || k.Own != nil {
+		t.Errorf("a rival hears %+v", k)
+	}
+	anna.want(200, `"showsFlags":true`, "GET", "/api/trucks/3/life", nil)
 }

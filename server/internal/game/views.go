@@ -59,6 +59,9 @@ type TruckView struct {
 
 	Plate        *Plate `json:"plate"`
 	TrailerPlate *Plate `json:"trailerPlate"` // of the trailer behind it, null without one
+
+	Badge *Badge   `json:"badge"` // the highest one for its distance, null without one
+	Flags []string `json:"flags"` // countries in its window, empty unless the player wants that
 }
 
 // DriverName is the driver of a vehicle, as far as its card shows it.
@@ -78,6 +81,7 @@ type OwnView struct {
 	PlanPausedUntil *int64  `json:"planPausedUntil"` // the dispatcher does not touch it until then
 	PlanNote        *string `json:"planNote"`        // "noLoad" if none fits the rules, otherwise null
 	Desk            int     `json:"desk"`            // of the dispatcher who plans it, 1 or 2
+	ShowsFlags      bool    `json:"showsFlags"`      // see TruckView.Flags, which is empty before the first trip
 }
 
 // LeaseNow is a lease that is running.
@@ -185,11 +189,11 @@ const tripDetours = `(SELECT json_agg(json_build_object('routeId', r.public_id, 
 	FROM trip_detour o JOIN route_cache r ON r.id = o.route_id WHERE o.trip_id = t.id)`
 
 // listed is never null, because the page wants a list.
-func listed(detours []DetourView) []DetourView {
-	if detours == nil {
-		return []DetourView{}
+func listed[T any](list []T) []T {
+	if list == nil {
+		return []T{}
 	}
-	return detours
+	return list
 }
 
 // Trucks returns all trucks, or only the given ones, as one company sees them:
@@ -205,7 +209,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			f.cargo, CASE WHEN k.company_id = $2 THEN f.tonnes ELSE `+seenTonnes+` END, CASE WHEN k.company_id = $2 THEN f.reward END, CASE WHEN k.company_id = $2 THEN f.due_at END,
 			`+tripLegs+`, `+tripSegments+`, `+nextLoads+`, k.look, d.id, d.name, d.ready_at,
 			`+tripDetours+`, coalesce(t.extra_meters, 0), coalesce(t.by_dispatcher AND k.company_id = $2, false), k.is_planned, k.hands_off_until, k.plan_note, `+behindTruck+`, t.left_trailer, k.tank_ml, k.tank_value, CASE WHEN k.company_id = $2 THEN t.tank END, CASE WHEN k.company_id <> $2 THEN t.cover END,
-			`+plateFor(PlateOfTruck, "k.id")+`, (SELECT `+plateFor(PlateOfTrailer, "r.id")+` FROM trailer r WHERE r.truck_id = k.id), k.shines_until, k.desk, CASE WHEN k.company_id = $2 THEN `+serviceOf+` END, k.company_id = $2 AND EXISTS (SELECT FROM yard y JOIN building b ON b.yard_id = y.id WHERE y.company_id = $2 AND b.kind = 'workshop' AND b.level > 0),
+			`+plateFor(PlateOfTruck, "k.id")+`, (SELECT `+plateFor(PlateOfTrailer, "r.id")+` FROM trailer r WHERE r.truck_id = k.id), k.badge_at, k.countries, k.shows_flags, k.shines_until, k.desk, CASE WHEN k.company_id = $2 THEN `+serviceOf+` END, k.company_id = $2 AND EXISTS (SELECT FROM yard y JOIN building b ON b.yard_id = y.id WHERE y.company_id = $2 AND b.kind = 'workshop' AND b.level > 0),
 			`+propertyColumns+`
 		FROM truck k
 		JOIN company o ON o.id = k.company_id
@@ -242,19 +246,23 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		var left *int64
 		var tank sim.Tank
 		var use *tankUse
-		var shines *time.Time
+		var shines, badge *time.Time
+		var countries []string
 		var service *servicing
 		var hasWorkshop bool
 		var p property
 		if err := p.scanLast(row, &v.ID, &v.Number, &v.Type, &v.Name, &v.CompanyID, &v.CompanyName, &v.CityID, &v.PlaceID, &tripID, &from, &to, &departed, &arrives,
 			&cargo, &tonnes, &reward, &due, &legs, &segments, &nextData, &v.Look, &driverID, &driverName, &ready,
 			&detours, &extra, &byDispatcher, &own.IsPlanned, &handsOff, &own.PlanNote, &trailer, &left, &tank.Ml, &tank.Value, &use, &hidden,
-			&v.Plate, &v.TrailerPlate, &shines, &own.Desk, &service, &hasWorkshop); err != nil {
+			&v.Plate, &v.TrailerPlate, &badge, &countries, &own.ShowsFlags, &shines, &own.Desk, &service, &hasWorkshop); err != nil {
 			return v, err
 		}
 		v.Model, v.Look = p.model.ID, v.Look.Whole()
 		if trailer != nil {
 			v.Trailer = &trailer.Kind
+		}
+		if v.Flags = flagsOf(own.ShowsFlags, countries); badge != nil {
+			v.Badge = &Badge{sim.BadgeFor(p.meters), badge.UnixMilli()}
 		}
 		if shines != nil && shines.After(g.now()) {
 			v.ShinesUntil = milli(shines)
