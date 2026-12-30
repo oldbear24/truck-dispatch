@@ -15,6 +15,7 @@ import { OnTheWay } from '../road/OnTheWay';
 import { stopText, stopsOf } from '../road/stops';
 import { endsAt, fitText } from '../text';
 import { HeavyLine, HeavyNote, NoTrailerPart, riskText, Swap } from '../trailers/PlanParts';
+import { WearLine } from '../care/CarePart';
 import { Steps } from '../trailers/Steps';
 import { LoadTags } from '../trailers/Tags';
 import { useTrailers } from '../trailers/trailers';
@@ -77,6 +78,7 @@ function Offer({ load, truck, fit, speed, isSending, onSending, onDone, onRefuse
       {quote && !isRefused && <><HeavyNote quote={quote} /><Swap trailer={quote.trailer} city={quote.from} /></>}
       {quote && <Steps quote={quote} load={load} />}
       {quote && !quote.fetches && <Approach legs={quote.legs}>Nobody pays for that, but its costs are in the numbers below.</Approach>}
+      {quote && <WearLine wear={quote.wear} truck={truck} speed={speed} />}
       {quote && <OnTheWay {...quote} speed={speed} />}
       {!quote && !error && <p className="hint" role="status">Planning the road…</p>}
       <dl className="load">
