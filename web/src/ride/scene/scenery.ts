@@ -11,6 +11,7 @@ import type { Ring } from '../round';
 import type { Season } from '../../yard/outside';
 import { natureOf } from '../../yard/outside';
 import type { Sign, Stage } from '../signs';
+import type { Space } from '../space';
 import type { Landmark } from '../town';
 import type { Answer, Order } from '../worker';
 import { type Corner, Crowd, follow, Glow, Ground, type Origin } from './batches';
@@ -164,17 +165,17 @@ export class Scenery {
     return { road: { right: rightOf(piece.kind), isWide: isWide(piece.kind) }, isFree: piece.room[k] === 1, isTunnel: piece.tunnel[k] === 1 };
   }
 
-  /** Clears the land where something else is paved. */
-  clear(covers: ((x: number, z: number) => boolean) | null): void {
-    this.covers = covers;
+  /** Clears the land where a stop needs it. */
+  clear(space: Space | null): void {
+    this.space = space;
     this.shown = '';
   }
-  private covers: ((x: number, z: number) => boolean) | null = null;
+  private space: Space | null = null;
 
   /** Whether the place of a sign is paved. */
   private isPaved(at: number): boolean {
     const { x, z, dx, dz } = spotAt(this.path, at);
-    return this.covers?.(x - dz * 7, z + dx * 7) ?? false;
+    return this.space?.has(x - dz * 7, z + dx * 7) ?? false;
   }
 
   /** What the road is at a sample. */
@@ -260,7 +261,7 @@ export class Scenery {
         const from = things[0] === 'post' || things[0] === 'lamp' ? roads.map(([, piece]) => piece) : squares.map((s) => s.piece);
         // Whatever is further away than the reach lies below the land, see materials.ts. Only a chimney is higher than that.
         const reach = this.reach + (things[0] === 'chimney' ? 100 : stride);
-        const isThere = (px: number, pz: number) => Math.hypot(px - x, pz - z) < reach && seen.hasThing(px, pz) && !this.covers?.(px, pz) && (isNear === null || isNear === Math.hypot(px - x, pz - z) < nearby);
+        const isThere = (px: number, pz: number, turn: number, wide: number, deep: number) => Math.hypot(px - x, pz - z) < reach && seen.hasThing(px, pz) && !this.space?.isTouchedBy(things[0]!, px, pz, turn, wide, deep) && (isNear === null || isNear === Math.hypot(px - x, pz - z) < nearby);
         crowd.fill(from.flatMap((piece) => things.flatMap((thing) => { const list = piece.things[thing]; return list ? { x: piece.x, z: piece.z, list } : []; })), base, isThere);
       }),
       () => this.light(roads.map(([, piece]) => piece), base),
@@ -276,6 +277,7 @@ export class Scenery {
       const list = things.lamp ?? [];
       for (let i = 0; i < list.length; i += 8) {
         const turn = list[i + 3]!;
+        if (this.space?.isTouchedBy('lamp', list[i]! + x, list[i + 2]! + z, turn, 1, 1)) continue;
         this.glow.add(list[i]! + x - base.x - Math.sin(turn) * 2, list[i + 1]! + 7.3, list[i + 2]! + z - base.z - Math.cos(turn) * 2, 5, this.lampColour);
       }
     }

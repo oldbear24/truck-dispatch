@@ -7,13 +7,15 @@ import { drivenAt, type RideStage, stageOf, stands } from './stages';
 // Brings the plan of a trip onto the road: where the truck is, where it stops, and what stands there. All of it is plain numbers.
 
 /** A place where the truck stops, with everything around it. */
-export interface Stop { key: string; stage: RideStage; layout: Layout; /** The sample where the truck stands. */ at: number; /** How hard the truck brakes for it. */ brake: number; /** When it has to stand there, in milliseconds. */ until: number }
+export interface Stop { key: string; stage: RideStage; layout: Layout; /** The sample where the truck stands. */ at: number; /** How hard the truck brakes for it. */ brake: number; /** When it has to stand there, in milliseconds. */ until: number; /** It was chosen when one could already see the place well. */ isSudden: boolean }
 
 /** Tells about the road at a sample, and null where it is not loaded yet. */
 export interface Ground { road: Road; /** There is room beside the road, without a bridge or a tunnel. */ isFree: boolean; isTunnel?: boolean }
 
 /** Samples: from this far away, one can see what stands at the road. */
 const sight = 125;
+/** Metres: closer than this, one would see that a house vanishes. */
+const near = 150;
 /** Milliseconds: whoever sees a stop that began less than this ago, sees the truck brake. */
 const fresh = 25_000;
 /** Milliseconds from the moment when something happens until the truck stands. */
@@ -165,7 +167,7 @@ export class Course {
     const enter = isThere ? aside.enter : [Math.max(aside.enter[0], 1 - metres), Math.max(aside.enter[1], Math.min(-2, 26 - metres))] as const;
     const isTight = !isThere && enter[1] - enter[0] < 2.2 * Math.abs(aside.side) && aside.enter[1] < 0;
     this.leave();
-    this.set({ key: keyOf(next), stage: next, layout: { ...layout, aside: { ...aside, enter } }, at: place.at, brake: Math.max(soft, (speed * speed) / (2 * Math.max(1, metres))), until: Math.max(next.startsAt, now) + longest });
+    this.set({ key: keyOf(next), stage: next, layout: { ...layout, aside: { ...aside, enter } }, at: place.at, brake: Math.max(soft, (speed * speed) / (2 * Math.max(1, metres))), until: Math.max(next.startsAt, now) + longest, isSudden: !isThere && metres < near });
     // Half of its speed is the mean while it brakes, and it does not drive faster to get there.
     this.isFar = isNow && !isThere && (isTight || metres > Math.max(30, speed * 0.55 * (longest / 1000)));
   }

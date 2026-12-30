@@ -118,7 +118,7 @@ export class Crowd {
   }
 
   /** Takes only what is told to be there. */
-  fill(pieces: readonly { x: number; z: number; list: Float32Array }[], base: Corner, isThere?: (x: number, z: number) => boolean): void {
+  fill(pieces: readonly { x: number; z: number; list: Float32Array }[], base: Corner, isThere?: (x: number, z: number, turn: number, wide: number, deep: number) => boolean): void {
     this.base = base;
     const count = pieces.reduce((sum, p) => sum + p.list.length / each, 0);
     if (count > this.mesh.instanceMatrix.count) {
@@ -134,7 +134,7 @@ export class Crowd {
     for (const { x, z, list } of pieces) {
       for (let i = 0; i < list.length; i += each) {
         const [px, py, pz, turn, wide, high, deep, shade] = [list[i]!, list[i + 1]!, list[i + 2]!, list[i + 3]!, list[i + 4]!, list[i + 5]!, list[i + 6]!, list[i + 7]!];
-        if (isThere && !isThere(px + x, pz + z)) continue;
+        if (isThere && !isThere(px + x, pz + z, turn, wide, deep)) continue;
         const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
         const [tall, foot] = this.roof ? [this.roof(deep), py + high] : [high, py];
         matrix.set(cos * wide, 0, sin * deep, px + x - base.x, 0, tall, 0, foot, -sin * wide, 0, cos * deep, pz + z - base.z, 0, 0, 0, 1);

@@ -97,6 +97,22 @@ describe('the way of a truck that stops', () => {
     }
   });
 
+  it('is chosen before one sees the place well, but not when nobody knew of it', () => {
+    const known = new Course(path, { stages: () => plan() }, () => open, 'curtain');
+    let now = start;
+    while (!known.stop) known.advance((now += 33), 1 / 30);
+    expect((known.stop.at - known.motion!.at) * 4).toBeGreaterThan(300);
+    expect(known.stop.isSudden).toBe(false);
+
+    let stages = [{ ...plan()[0]!, endsAt: start + 400_000, to: 10 * minute + 1_600_000 }];
+    const sudden = new Course(path, { stages: () => stages }, () => open, 'curtain');
+    for (now = start; now < start + 20_000; now += 33) sudden.advance(now, 1 / 30);
+    expect(sudden.stop).toBeNull();
+    stages = [{ ...stages[0]!, endsAt: now, to: 10 * minute + 80_000 }, { kind: 'repair', startsAt: now, endsAt: now + 100_000, from: 10 * minute + 80_000, to: 10 * minute + 80_000 }];
+    sudden.advance(now + 33, 1 / 30);
+    expect(sudden.stop?.isSudden).toBe(true);
+  });
+
   it('is put to its place when it breaks down in a long tunnel', () => {
     const at = breakDown(1).stood!;
     const { cutAt, stood } = breakDown(1, (i) => ({ ...open, isFree: i > 1230, isTunnel: i <= 1230 }));

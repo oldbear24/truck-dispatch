@@ -12,6 +12,7 @@ import { coloursFor } from '../looks';
 import { createPath, type Path, realAt, seenMore, shorter, type Spot, spotAt, step } from '../path';
 import { type GameCity, landmarksOf, rowsAt, type Sign, stagesOf, type Stage } from '../signs';
 import { onBack } from '../round';
+import { spaceOf } from '../space';
 import { carsAt, isBetween } from '../traffic';
 import { Crowd, Glow, type Origin } from './batches';
 import { Materials } from './materials';
@@ -353,7 +354,7 @@ export class RideScene {
       this.around?.dispose();
       this.around = course.stop && new StopScene(path, course.stop, scenery.heightAt, scenery.groundAt(course.stop.at)?.road.right ?? 2.3, truck.ends, this.materials, options.outside?.season);
       if (this.around) this.scene.add(this.around.group);
-      scenery.clear(this.around ? (x, z) => this.around!.covers(x, z) : null);
+      scenery.clear(course.stop && spaceOf(path, course.stop, scenery.groundAt(course.stop.at)?.road.right ?? 2.3, truck.ends));
     }
     const { stop } = course;
     const clock = stop && course.clock(time);

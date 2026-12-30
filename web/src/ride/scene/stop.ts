@@ -4,7 +4,8 @@ import type { Stop } from '../course';
 import { coloursFor } from '../looks';
 import { type Path, spotAt, step } from '../path';
 import { MeshBuilder } from '../pieces';
-import { around, type Clock, flashAt, type Mover, moverAt, type Placed, type PropName, slip } from '../stand';
+import { besideRoad, besideStop, edgeOf, slipOf } from '../space';
+import { around, type Clock, flashAt, type Mover, moverAt, type Placed, type PropName } from '../stand';
 import { Crowd, follow, Glow, Ground, type Origin } from './batches';
 import { fitterAt } from '../helper';
 import { Mechanic } from './driver';
@@ -36,7 +37,6 @@ export class StopScene {
   private readonly helper: Helper | null = null;
   private readonly fitter: Mechanic | null = null;
   private readonly base: Origin;
-  private readonly circles: [x: number, z: number, reach: number][] = [];
   private readonly queue: number;
   /** Light on the ground below the lamps. */
   private readonly pools: Crowd;
@@ -71,21 +71,14 @@ export class StopScene {
     }
   }
 
-  /** A place in metres around the stop. Beside a workshop, the metres do not bend with the road, because a building and its mechanic belong to the truck. */
+  /** A place in metres around the stop, on the ground. */
   private place(ahead: number, side: number): Spot {
-    const { fitter } = this.stop.layout;
-    if (!fitter) return this.along(ahead, side);
-    const [from, to] = [this.along(0, fitter.side), this.along(3.5, fitter.side)];
-    const long = Math.hypot(to.x - from.x, to.z - from.z) || 1;
-    const [dx, dz, across] = [(to.x - from.x) / long, (to.z - from.z) / long, side - fitter.side];
-    return { x: from.x + dx * ahead - dz * across, y: this.along(ahead, side).y, z: from.z + dz * ahead + dx * across, turn: Math.atan2(-dz, dx) };
+    return { ...besideStop(this.path, this.stop, ahead, side), y: this.heightAt(Math.max(0, this.stop.at + ahead / step)) };
   }
 
   /** The same along the road, with all of its bends. */
   private along(ahead: number, side: number): Spot {
-    const at = this.stop.at + ahead / step;
-    const { x, z, dx, dz } = spotAt(this.path, at);
-    return { x: x - dz * side, y: this.heightAt(Math.max(0, at)), z: z + dx * side, turn: Math.atan2(-dz, dx) };
+    return { ...besideRoad(this.path, this.stop.at, ahead, side), y: this.heightAt(Math.max(0, this.stop.at + ahead / step)) };
   }
 
   private merge(props: readonly Placed[]): BufferGeometry {
@@ -109,15 +102,15 @@ export class StopScene {
   }
 
   /** Asphalt beside the road, with a slip road at both ends and lines between the places. */
-  private pave({ width, from, to }: NonNullable<Stop['layout']['pad']>, right: number) {
+  private pave(pad: NonNullable<Stop['layout']['pad']>, right: number) {
+    const { width, from, to } = pad;
     const mesh = new MeshBuilder();
     const corner = (ahead: number, side: number, up: number) => {
       const { x, y, z } = this.along(ahead, side);
       return [x - this.base.x, y + up, z - this.base.z];
     };
-    const long = width > 12 ? slip : 14;
-    const soft = (t: number) => { const v = Math.max(0, Math.min(1, t)); return v * v * (3 - 2 * v); };
-    const edge = (ahead: number) => right - 0.05 + (width - right) * soft(ahead < 0 ? (ahead - from + long) / long : (to + long - ahead) / long);
+    const long = slipOf(pad);
+    const edge = (ahead: number) => edgeOf(pad, right, ahead);
     const strip = (a: number, b: number, inner: (at: number) => number, outer: (at: number) => number, tone: Parameters<MeshBuilder['quad']>[4], up: number, down = up) =>
       mesh.quad(corner(a, inner(a), up), corner(a, outer(a), down), corner(b, outer(b), down), corner(b, inner(b), up), tone);
     const every = 6;
@@ -126,18 +119,11 @@ export class StopScene {
       strip(a, b, () => right - 0.3, edge, 'asphalt', 0.025);
       strip(a, b, edge, (at) => edge(at) + 0.5, 'concrete', 0.03, 0.12);
       strip(a, b, (at) => edge(at) + 0.5, (at) => edge(at) + 9, 'bank', 0.12, -6);
-      const { x, z } = this.along((a + b) / 2, (right + edge((a + b) / 2)) / 2);
-      this.circles.push([x, z, (edge((a + b) / 2) - right) / 2 + 2.6]);
     }
     if (width > 12) {
       for (const side of [5.7, 12.2, 17.2]) for (let a = from + 6; a < to - 4; a += 8) strip(a, a + (side < 6 ? 4 : 8), () => side - 0.07, () => side + 0.07, 'line', 0.05);
     }
     return mesh.build();
-  }
-
-  /** Whether nothing else may stand at a place, because it is paved here. */
-  covers(x: number, z: number): boolean {
-    return this.circles.some(([a, b, reach]) => (a - x) ** 2 + (b - z) ** 2 < reach * reach);
   }
 
   /** `now` is in real seconds. `lights` tells how much the lamps of vehicles are on, and how large their glow is for the camera. */
