@@ -154,7 +154,7 @@ type Parking struct {
 // stands already. The driver goes on planning with the whole trip until then, so nothing
 // before that changes.
 type Turn struct {
-	Stop   int   // counted from 1 in the stops of the leg
+	Stop   int   // counted from 1 in the stops of the leg. 0 for the end of the leg.
 	AtOnce bool  // the trip is over when the vehicle gets there. Otherwise the driver first takes a break or rest that is due.
 	Then   []Leg // in place of the rest of the trip. Without any, it is over.
 }
@@ -349,6 +349,8 @@ func (p *planner) finish() {
 			p.leg, p.driven, p.at, p.side = p.leg+1, 0, Segment{}, 0
 			p.begin(p.legs[p.leg])
 			continue
+		} else if turn := p.legs[p.leg].Turn; turn != nil && turn.Stop == 0 && !p.isTrying {
+			return
 		}
 		p.work(Unload, p.legs[p.leg].Unload)
 		p.work(Swap, p.legs[p.leg].SwapAt)
@@ -423,7 +425,7 @@ func (p *planner) drive(l Leg) *Turn {
 	}
 	parked := 0               // of those right at the road
 	turn := time.Duration(-1) // the point where it turns, right at the road
-	if l.Turn != nil && !l.Stops[l.Turn.Stop-1].isAway() {
+	if l.Turn != nil && l.Turn.Stop > 0 && !l.Stops[l.Turn.Stop-1].isAway() {
 		turn = l.Stops[l.Turn.Stop-1].At
 	}
 	for {

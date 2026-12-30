@@ -111,11 +111,24 @@ func (g *Game) OldVehicles(ctx context.Context, companyID int64) ([]OldVehicle, 
 	return listed(list), err
 }
 
+// hasArrived is a condition for a finished trip t that has ended in the city of its row. One
+// that the player has stopped on the road has not.
+const hasArrived = `(t.stopped IS NULL OR t.stopped->>'choice' = '` + giveUp + `' OR jsonb_typeof(t.stopped->'stop') = 'null')`
+
+// wasIn are the cities of trip t in which the vehicle has really been, with the time and
+// their order. The first one is where the trip began, or where its load waited. One that
+// began at a stop on the road and has no load names only the nearest city.
+const wasIn = `(VALUES (1, CASE WHEN t.from_stop IS NULL OR coalesce(t.freight_id, t.gave_up) IS NOT NULL THEN t.from_city END, t.departed_at),
+	(2, CASE WHEN ` + hasArrived + ` THEN t.to_city END, t.arrives_at)) v (n, city, at)`
+
+// firstVisit orders cities and countries by the first one of these for a group of trips.
+const firstVisit = `min(ARRAY[extract(epoch FROM t.arrives_at), t.id, v.n])`
+
 // lifeTrips are the finished trips of a vehicle, with the whole way of each and the way up
 // to its end. $1 is the vehicle.
-const lifeTrips = `WITH done AS (
+var lifeTrips = `WITH done AS (
 		SELECT t.id, t.from_city, t.to_city, t.freight_id, t.departed_at, t.arrives_at,
-			(SELECT coalesce(sum(r.meters), 0) FROM trip_leg l JOIN route_cache r ON r.id = l.route_id WHERE l.trip_id = t.id)::bigint + t.extra_meters AS meters
+			(SELECT coalesce(sum(r.meters), 0) FROM trip_leg l JOIN route_cache r ON r.id = l.route_id WHERE l.trip_id = t.id)::bigint + t.extra_meters AS meters, ` + hasArrived + ` AS has_arrived
 		FROM trip t WHERE t.truck_id = $1 AND t.state = 'done'
 	), t AS (SELECT *, sum(meters) OVER (ORDER BY arrives_at, id)::bigint AS so_far FROM done) `
 
@@ -177,7 +190,7 @@ func (g *Game) Life(ctx context.Context, companyID, truckID int64) (v Life, err 
 func lifeTrip(ctx context.Context, tx pgx.Tx, truckID int64, order string) (*LifeTrip, error) {
 	var l LifeTrip
 	var at time.Time
-	err := tx.QueryRow(ctx, lifeTrips+`SELECT t.id, t.from_city, t.to_city, f.cargo, t.meters, t.arrives_at FROM t LEFT JOIN freight f ON f.id = t.freight_id ORDER BY `+order+` LIMIT 1`, truckID).
+	err := tx.QueryRow(ctx, lifeTrips+`SELECT t.id, t.from_city, t.to_city, f.cargo, t.meters, t.arrives_at FROM t LEFT JOIN freight f ON f.id = t.freight_id WHERE t.has_arrived ORDER BY `+order+` LIMIT 1`, truckID).
 		Scan(&l.ID, &l.From, &l.To, &l.Cargo, &l.Meters, &at)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -200,8 +213,8 @@ func bestMonth(ctx context.Context, tx pgx.Tx, companyID, truckID int64) (*Month
 
 func visits(ctx context.Context, tx pgx.Tx, truckID int64, what string) ([]Visits, error) {
 	rows, err := tx.Query(ctx, `SELECT `+what+`, count(DISTINCT t.id), min(v.at) FROM trip t
-			CROSS JOIN LATERAL (VALUES (t.from_city, t.departed_at), (t.to_city, t.arrives_at)) v (city, at) JOIN city c ON c.id = v.city
-		WHERE t.truck_id = $1 AND t.state = 'done' GROUP BY 1 ORDER BY 3, 1`, truckID)
+			CROSS JOIN LATERAL `+wasIn+` JOIN city c ON c.id = v.city
+		WHERE t.truck_id = $1 AND t.state = 'done' GROUP BY 1 ORDER BY `+firstVisit+`, 1`, truckID)
 	if err != nil {
 		return nil, err
 	}
@@ -219,7 +232,7 @@ func visits(ctx context.Context, tx pgx.Tx, truckID int64, what string) ([]Visit
 // and after the trip.
 func noteTrip(ctx context.Context, tx pgx.Tx, tripID, before, after int64) error {
 	_, err := tx.Exec(ctx, `UPDATE truck k SET badge_at = CASE WHEN $2 THEN t.arrives_at ELSE k.badge_at END,
-			countries = k.countries || ARRAY(SELECT c.country FROM (VALUES (1, t.from_city), (2, t.to_city)) v (n, city) JOIN city c ON c.id = v.city
+			countries = k.countries || ARRAY(SELECT c.country FROM `+wasIn+` JOIN city c ON c.id = v.city
 				WHERE c.country <> ALL (k.countries) GROUP BY c.country ORDER BY min(v.n))
 		FROM trip t WHERE t.id = $1 AND k.id = t.truck_id`, tripID, sim.BadgeFor(after) > sim.BadgeFor(before))
 	return err
@@ -235,8 +248,8 @@ func (g *Game) beginDiaries(ctx context.Context) error {
 		), way AS (SELECT truck_id, arrives_at, sum(meters) OVER (PARTITION BY truck_id ORDER BY arrives_at, id) AS so_far FROM done)
 		UPDATE truck k SET
 			badge_at = (SELECT min(w.arrives_at) FROM way w WHERE w.truck_id = k.id AND w.so_far >= (SELECT max(b.km) * 1000 FROM unnest($1::bigint[]) b (km) WHERE b.km * 1000 <= k.meters)),
-			countries = ARRAY(SELECT c.country FROM trip t CROSS JOIN LATERAL (VALUES (t.from_city, t.departed_at), (t.to_city, t.arrives_at)) v (city, at) JOIN city c ON c.id = v.city
-				WHERE t.truck_id = k.id AND t.state = 'done' GROUP BY c.country ORDER BY min(v.at), c.country)
+			countries = ARRAY(SELECT c.country FROM trip t CROSS JOIN LATERAL `+wasIn+` JOIN city c ON c.id = v.city
+				WHERE t.truck_id = k.id AND t.state = 'done' GROUP BY c.country ORDER BY `+firstVisit+`, c.country)
 		WHERE k.countries = '{}' AND EXISTS (SELECT FROM done d WHERE d.truck_id = k.id)`, sim.BadgesAt)
 	return err
 }

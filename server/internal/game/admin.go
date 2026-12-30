@@ -111,6 +111,7 @@ type TruckMove struct {
 	Name    string     `json:"-"`
 	City    *string    `json:"city"` // where it stood
 	Place   *string    `json:"place"`
+	Stop    *StopRef   `json:"stop"` // or on the road
 	Trip    *EndedTrip `json:"trip"` // or what it was on
 	Next    *EndedLoad `json:"next"`
 
@@ -188,7 +189,7 @@ func (g *Game) MoveTruck(ctx context.Context, truckID int64, city, place string,
 }
 
 func park(ctx context.Context, tx pgx.Tx, truckID int64, city, place string) error {
-	_, err := tx.Exec(ctx, `UPDATE truck SET city_id = $2, place_id = $3 WHERE id = $1`, truckID, city, place)
+	_, err := tx.Exec(ctx, `UPDATE truck SET city_id = $2, place_id = $3, at_stop = NULL, turns = 0 WHERE id = $1`, truckID, city, place)
 	return err
 }
 
@@ -199,7 +200,7 @@ func (g *Game) pullOut(ctx context.Context, tx pgx.Tx, truckID int64) (TruckMove
 	// The trip first and then the truck, like when a trip ends. The other way
 	// round, both could wait for each other.
 	active := func(lock string) (id int64, err error) {
-		err = tx.QueryRow(ctx, `SELECT id FROM trip WHERE truck_id = $1 AND state = 'active' `+lock, truckID).Scan(&id)
+		err = tx.QueryRow(ctx, `SELECT id FROM trip WHERE truck_id = $1 AND state IN ('active', 'paused') `+lock, truckID).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return 0, nil
 		}
@@ -223,8 +224,15 @@ func (g *Game) pullOut(ctx context.Context, tx pgx.Tx, truckID int64) (TruckMove
 	} else if again != tripID {
 		return was, errMovedOn
 	}
-	if !w.onTrip {
+	if w.stop != nil {
+		was.Stop = &w.stop.StopRef
+	} else if !w.onTrip {
 		was.City, was.Place = &w.city, &w.place
+	}
+	if w.paused {
+		if err := tx.QueryRow(ctx, `SELECT to_city, to_place, arrives_at FROM trip WHERE id = $1`, tripID).Scan(&w.city, &w.place, &w.since); err != nil {
+			return was, err
+		}
 	}
 	if tripID != 0 {
 		was.Trip = &EndedTrip{ID: tripID, To: w.city, ToPlace: w.place, ArrivesAt: w.since.UnixMilli()}

@@ -154,7 +154,7 @@ func (g *Game) cancel(ctx context.Context, tx pgx.Tx, companyID, truckID int64, 
 	from := slices.IndexFunc(loads, first)
 	// On the planned departure the next trip has begun, even if the server is
 	// behind and has yet to record it.
-	if from < 0 || !g.follow(w, loads)[from].departs.After(now) {
+	if from < 0 || !w.paused && !g.follow(w, loads)[from].departs.After(now) {
 		return ErrNoNext
 	}
 	if feeOf(loads[from:]) != fee {
@@ -345,7 +345,9 @@ const nextLoads = `(SELECT json_build_object('loads', x.loads, 'model', k.model,
 
 // nextViews works them out. A load that is too heavy says whether the company has heard
 // of a check on its road.
-func (g *Game) nextViews(data []byte, heard []Heard) ([]*NextView, error) {
+//
+// For a trip that waits at a stop, paused is how it would go on now.
+func (g *Game) nextViews(data []byte, heard []Heard, paused *plan) ([]*NextView, error) {
 	if data == nil {
 		return nil, nil
 	}
@@ -364,6 +366,9 @@ func (g *Game) nextViews(data []byte, heard []Heard) ([]*NextView, error) {
 	}
 	if err := json.Unmarshal(data, &in); err != nil {
 		return nil, err
+	}
+	if paused != nil {
+		in.Arrival, in.Hours, in.Tank = paused.arrives(g.clock), paused.hoursAfter, paused.tankAfter
 	}
 	model := sim.ModelByID(in.Model)
 	w := whereabouts{vehicle: model.Type, crew: sim.Crew{Model: model, Driver: sim.Driver{Wage: in.Wage, Traits: in.Traits}}, place: in.Place, since: in.Arrival, hours: in.Hours, trailer: in.Trailer, tank: in.Tank, service: in.Service, bases: in.Bases,

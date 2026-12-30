@@ -49,6 +49,7 @@ type TruckView struct {
 	CityID      *string   `json:"cityId"`
 	PlaceID     *string   `json:"placeId"` // both are null while it is on a trip
 	Trip        *TripView `json:"trip"`
+	At          *AtStop   `json:"at"`   // where it stands on the road. Null in a city and on a trip.
 	Next        *NextView `json:"next"` // null when there is none, and for other companies
 	AfterNext   *NextView `json:"afterNext"`
 
@@ -124,6 +125,10 @@ type TripView struct {
 	ByDispatcher bool `json:"byDispatcher"` // false for other companies
 	Behind
 	Fuel *FuelView `json:"fuel"` // null for other companies, and for a trip from before there were tanks
+
+	FromStop    *StopRef `json:"fromStop"`    // where it began, for one from a stop on the road
+	StopsAt     *StopsAt `json:"stopsAt"`     // null for most, and for other companies
+	OpensMarket bool     `json:"opensMarket"` // the company sees the loads of its goal already
 }
 
 type SegmentView struct {
@@ -154,6 +159,10 @@ type Quote struct {
 	Profit    sim.Money     `json:"profit"`
 	Fuel      *FuelQuote    `json:"fuel"`
 	Service   *ServiceQuote `json:"service"` // null if none is due where the trip begins
+
+	FromStop    *StopRef  `json:"fromStop"`    // where it begins, for one from a stop on the road
+	OpensMarket bool      `json:"opensMarket"` // the company sees the loads of its goal at once
+	Price       sim.Money `json:"price"`       // of giving a load up, with the next loads that go back. 0 for everything else.
 	Behind
 }
 
@@ -179,7 +188,7 @@ func (g *Game) World(ctx context.Context) (WorldView, error) {
 }
 
 // tripLegs is a subquery for the roads of trip t.
-const tripLegs = `(SELECT json_agg(` + legJSON + `l.loaded) ORDER BY l.seq)
+const tripLegs = `(SELECT json_agg(` + legJSON + `l.loaded, 'untilMs', l.until_ms) ORDER BY l.seq)
 	FROM trip_leg l JOIN route_cache r ON r.id = l.route_id WHERE l.trip_id = t.id)`
 
 // tripSegments is a subquery for the stages of trip t.
@@ -213,15 +222,17 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 	}
 	rows, err := g.db.Query(ctx, `
 		SELECT k.id, k.number, k.type, k.name, k.company_id, o.name, k.city_id, k.place_id, t.id, t.from_city, t.to_city, t.departed_at, t.arrives_at,
-			f.cargo, CASE WHEN k.company_id = $2 THEN f.tonnes ELSE `+seenTonnes+` END, CASE WHEN k.company_id = $2 THEN f.reward END, CASE WHEN k.company_id = $2 THEN f.due_at END,
+			f.cargo, CASE WHEN k.company_id = $2 THEN f.tonnes ELSE `+seenTonnes+` END, CASE WHEN k.company_id = $2 AND t.gave_up IS NULL THEN f.reward END, CASE WHEN k.company_id = $2 AND t.gave_up IS NULL THEN f.due_at END,
 			`+tripLegs+`, `+tripSegments+`, `+nextLoads+`, k.look, d.id, d.name, d.ready_at,
 			`+tripDetours+`, coalesce(t.extra_meters, 0), coalesce(t.by_dispatcher AND k.company_id = $2, false), k.is_planned, k.hands_off_until, k.plan_note, `+behindTruck+`, t.left_trailer, CASE WHEN k.company_id = $2 THEN t.plan->'fetch' END, k.tank_ml, k.tank_value, CASE WHEN k.company_id = $2 THEN t.tank END, CASE WHEN k.company_id <> $2 THEN t.cover END,
 			`+plateFor(PlateOfTruck, "k.id")+`, (SELECT `+plateFor(PlateOfTrailer, "r.id")+` FROM trailer r WHERE r.truck_id = k.id), k.busy_with, k.busy_until, k.badge_at, k.countries, k.shows_flags, k.shines_until, k.desk, CASE WHEN k.company_id = $2 THEN `+serviceOf+` END, k.company_id = $2 AND EXISTS (SELECT FROM yard y JOIN building b ON b.yard_id = y.id WHERE y.company_id = $2 AND b.kind = 'workshop' AND b.level > 0),
+			t.state = 'paused', k.at_stop, k.turns, t.from_stop, coalesce(t.opens_market, true), CASE WHEN k.company_id = $2 THEN t.plan->'turn' END,
+			CASE WHEN k.company_id = $2 AND t.state = 'paused' THEN json_build_object('from', f.from_city, 'to', f.to_city, 'fromPlace', f.from_place, 'toPlace', f.to_place) END,
 			`+propertyColumns+`
 		FROM truck k
 		JOIN company o ON o.id = k.company_id
-		LEFT JOIN trip t ON t.truck_id = k.id AND t.state = 'active'
-		LEFT JOIN freight f ON f.id = t.freight_id
+		LEFT JOIN trip t ON t.truck_id = k.id AND t.state IN ('active', 'paused')
+		LEFT JOIN freight f ON f.id = coalesce(t.freight_id, t.gave_up)
 		LEFT JOIN driver d ON d.id = k.driver_id AND k.company_id = $2
 		LEFT JOIN lease l ON l.truck_id = k.id AND k.company_id = $2
 		WHERE ($1::bigint[] IS NULL OR k.id = ANY ($1)) AND k.gone_at IS NULL
@@ -229,6 +240,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 	if err != nil {
 		return nil, err
 	}
+	waits := map[int64]pausedTrip{} // with next loads
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (TruckView, error) {
 		var v TruckView
 		var tripID *int64
@@ -259,11 +271,18 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		var countries []string
 		var service *servicing
 		var hasWorkshop bool
+		var isPaused *bool
+		var at, fromStop *standing
+		var turns int
+		var opensMarket bool
+		var turn *turning
+		var load *OnBoard
 		var p property
 		if err := p.scanLast(row, &v.ID, &v.Number, &v.Type, &v.Name, &v.CompanyID, &v.CompanyName, &v.CityID, &v.PlaceID, &tripID, &from, &to, &departed, &arrives,
 			&cargo, &tonnes, &reward, &due, &legs, &segments, &nextData, &v.Look, &driverID, &driverName, &ready,
 			&detours, &extra, &byDispatcher, &own.IsPlanned, &handsOff, &own.PlanNote, &trailer, &left, &fetch, &tank.Ml, &tank.Value, &use, &hidden,
-			&v.Plate, &v.TrailerPlate, &busyWith, &busyUntil, &badge, &countries, &own.ShowsFlags, &shines, &own.Desk, &service, &hasWorkshop); err != nil {
+			&v.Plate, &v.TrailerPlate, &busyWith, &busyUntil, &badge, &countries, &own.ShowsFlags, &shines, &own.Desk, &service, &hasWorkshop,
+			&isPaused, &at, &turns, &fromStop, &opensMarket, &turn, &load); err != nil {
 			return v, err
 		}
 		v.Model, v.Look = p.model.ID, v.Look.Whole()
@@ -295,11 +314,31 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		if driverID != nil {
 			v.Driver = &DriverName{*driverID, *driverName, ready.UnixMilli()}
 		}
+		if at != nil {
+			v.At = &AtStop{Stop: at.StopRef, City: at.City, Since: at.Since, RouteID: at.RouteID, DrivenMs: at.DrivenMs}
+			if v.CompanyID == viewer {
+				v.At.OpensMarket = new(turns < lookTurns)
+				if load != nil {
+					load.Cargo, load.Tonnes, load.Reward, load.DueAt = *cargo, *tonnes, sim.Money(*reward), due.UnixMilli()
+					v.At.Load = load
+				}
+			}
+		}
 		if tripID == nil {
 			return v, nil
 		}
+		if isPaused != nil && *isPaused {
+			if nextData != nil {
+				waits[v.ID] = pausedTrip{*tripID, nextData}
+			}
+			return v, nil
+		}
 		v.Trip = &TripView{ID: *tripID, From: *from, To: *to, Legs: legs, Segments: viewsOf(segments), Detours: []DetourView{}, Meters: extra,
-			DepartedAt: departed.UnixMilli(), ArrivesAt: arrives.UnixMilli(), Cargo: cargo, Tonnes: tonnes, ByDispatcher: byDispatcher, Fuel: use.view()}
+			DepartedAt: departed.UnixMilli(), ArrivesAt: arrives.UnixMilli(), Cargo: cargo, Tonnes: tonnes, ByDispatcher: byDispatcher, Fuel: use.view(), OpensMarket: opensMarket}
+		if fromStop != nil {
+			v.Trip.FromStop = &fromStop.StopRef
+		}
+		v.Trip.StopsAt = turn.stopsAt(v.Trip, g.now().UnixMilli())
 		for _, l := range legs {
 			v.Trip.Meters += l.Meters
 		}
@@ -309,7 +348,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		if v.CompanyID != viewer {
 			if x := (track{v.Trip.Segments, detours, hidden}); x.hasSecrets() {
 				seen := x.seenAt(g.now().UnixMilli())
-				v.Trip.Segments, v.Trip.Detours, v.Trip.Meters = seen.Segments, seen.Detours, v.Trip.Meters-extra+seen.extra()
+				v.Trip.Segments, v.Trip.Detours, v.Trip.Meters = seen.Segments, seen.Detours, v.Trip.Meters-(cover{Detours: v.Trip.Detours}).extra()+seen.extra()
 				if n := len(seen.Segments); n > 0 {
 					v.Trip.ArrivesAt = seen.Segments[n-1].EndsAt
 				}
@@ -335,7 +374,10 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			v.Trip.Reward, v.Trip.DueAt = new(sim.Money(*reward)), new(due.UnixMilli())
 			v.Trip.Income = new(sim.Payment(sim.Money(*reward), lateness(g.clock, *arrives, *due)))
 		}
-		next, err := g.nextViews(nextData, heard)
+		if turn != nil && turn.Choice == giveUp {
+			v.Trip.Income = new(-turn.Penalty)
+		}
+		next, err := g.nextViews(nextData, heard, nil)
 		for i, view := range []**NextView{&v.Next, &v.AfterNext} {
 			if i < len(next) {
 				*view = next[i]
@@ -345,6 +387,13 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 	})
 	if err != nil {
 		return nil, err
+	}
+	for i := range list {
+		if x, ok := waits[list[i].ID]; ok {
+			if err := g.nextAfterPause(ctx, &list[i], x, heard); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return list, g.markHeard(ctx, list, heard)
 }

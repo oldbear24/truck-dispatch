@@ -111,7 +111,7 @@ type NoTrailer struct {
 func (e NoTrailer) Error() string { return e.text }
 
 // noTrailer says where the nearest one is.
-func (g *Game) noTrailer(ctx context.Context, tx pgx.Tx, companyID int64, kind sim.TrailerKind, here string) error {
+func (g *Game) noTrailer(ctx context.Context, tx pgx.Tx, companyID int64, kind sim.TrailerKind, w whereabouts) error {
 	rows, err := tx.Query(ctx, `SELECT r.city_id, r.id FROM trailer r WHERE r.company_id = $1 AND r.kind = $2 AND `+freeTrailer+` ORDER BY r.number DESC`, companyID, kind)
 	if err != nil {
 		return err
@@ -122,8 +122,13 @@ func (g *Game) noTrailer(ctx context.Context, tx pgx.Tx, companyID int64, kind s
 	if _, err := pgx.ForEachRow(rows, []any{&city, &id}, func() error { first[city] = id; return nil }); err != nil {
 		return err
 	}
-	e := NoTrailer{Kind: kind, text: fmt.Sprintf("This needs a %s, and no free one stands in %s.", trailerNames[kind], g.atlas[here].name)}
-	for _, city := range g.atlas[here].others { // the nearest first
+	e := NoTrailer{Kind: kind, text: fmt.Sprintf("This needs a %s, and no free one stands in %s.", trailerNames[kind], g.atlas[w.city].name)}
+	near := g.atlas[w.city].others // the nearest first
+	if w.stop != nil {
+		e.text = fmt.Sprintf("This needs a %s, and there is none on the road.", trailerNames[kind])
+		near = g.nearestCities(w.stop.StopRef)
+	}
+	for _, city := range near {
 		if id, ok := first[city]; ok {
 			e.City, e.ID = &city, &id
 			e.text += fmt.Sprintf(" The nearest one is in %s.", g.atlas[city].name)
@@ -159,11 +164,14 @@ func (g *Game) hitch(ctx context.Context, tx pgx.Tx, companyID int64, w whereabo
 	if err := lockTrailers(ctx, tx, companyID); err != nil {
 		return nil, err
 	}
+	if w.stop != nil {
+		return nil, g.noTrailer(ctx, tx, companyID, kind, w)
+	}
 	var t Towed
 	err := tx.QueryRow(ctx, `SELECT r.id, r.number, r.kind FROM trailer r WHERE r.company_id = $1 AND r.kind = $2 AND r.city_id = $3 AND $4::bigint IN (0, r.id) AND `+freeTrailer+`
 		ORDER BY r.number LIMIT 1`, companyID, kind, w.city, id).Scan(&t.ID, &t.Number, &t.Kind)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, g.noTrailer(ctx, tx, companyID, kind, w.city)
+		return nil, g.noTrailer(ctx, tx, companyID, kind, w)
 	}
 	return &t, err
 }
@@ -184,9 +192,10 @@ func swap(ctx context.Context, tx pgx.Tx, truckID int64, p plan) error {
 	return err
 }
 
-// leaveTrailer puts the trailer of a truck into the city where that one stands.
+// leaveTrailer puts the trailer of a truck into the city where that one stands, or into the
+// nearest one if it stands on the road.
 func leaveTrailer(ctx context.Context, tx pgx.Tx, truckID int64) error {
-	_, err := tx.Exec(ctx, `UPDATE trailer SET city_id = (SELECT city_id FROM truck WHERE id = $1), truck_id = NULL WHERE truck_id = $1`, truckID)
+	_, err := tx.Exec(ctx, `UPDATE trailer SET city_id = (SELECT coalesce(city_id, at_stop->>'city') FROM truck WHERE id = $1), truck_id = NULL WHERE truck_id = $1`, truckID)
 	return err
 }
 
@@ -202,6 +211,9 @@ const trailerAfter = `(SELECT json_build_object('id', r.id, 'number', r.number, 
 // come with one, so there always is one for each of them, and nobody can get stuck.
 // From there it goes on with a load, so nobody drives without money again and again.
 func (g *Game) isWayOut(ctx context.Context, tx pgx.Tx, companyID int64, p plan) (is bool, err error) {
+	if p.fromStop != nil && p.to == p.fromStop.City {
+		return true, nil // from a stop on the road, there is no other way to earn something
+	}
 	has := p.trailer // before the trip
 	if p.takes != nil {
 		has = p.left

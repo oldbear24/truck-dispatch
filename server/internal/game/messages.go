@@ -88,7 +88,7 @@ func (g *Game) Messages(ctx context.Context, companyID int64) ([]Message, error)
 			if !m.IsOpen {
 				continue
 			}
-			r, err := g.readTrip(ctx, tx, m.trip)
+			r, err := g.readTrip(ctx, tx, m.trip, "active")
 			if errors.Is(err, errNotRunning) {
 				m.IsOpen = false
 				continue
@@ -223,6 +223,9 @@ func (g *Game) AnswerWith(ctx context.Context, companyID, messageID int64, choic
 			return ErrTooLate
 		}
 		h := r.plan.happenings[i]
+		if t := r.facts.Turn; choice == goAround && t != nil && h.around != nil && t.UntilMs >= 0 && h.leg == t.Leg && h.around.BackMs > t.UntilMs {
+			return ErrTooLate // that road does not lead to where the vehicle stops
+		}
 		var sent *helper
 		if h.kind == breakdown && (choice == ownHelp || choice == neighbourHelp) {
 			list, err := g.lockHelpers(ctx, tx, incident, companyID)

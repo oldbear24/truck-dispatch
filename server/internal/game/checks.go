@@ -266,7 +266,7 @@ func (g *Game) weigh(ctx context.Context, tx pgx.Tx, e weighPayload) (changed, o
 // isTooHeavy reports whether a truck has too much on it on a leg. That ends when
 // another truck has taken the rest.
 func (r running) isTooHeavy(leg int) bool {
-	return r.facts.Legs[leg].Loaded && sim.TooHeavy(r.facts.Tonnes) > 0 && !slices.ContainsFunc(r.plan.happenings, func(h happening) bool { return h.kind == tooHeavy })
+	return r.plan.legs[leg].Loaded && sim.TooHeavy(r.facts.Tonnes) > 0 && !slices.ContainsFunc(r.plan.happenings, func(h happening) bool { return h.kind == tooHeavy })
 }
 
 // Checks returns where the police stands now. It is only for admins.

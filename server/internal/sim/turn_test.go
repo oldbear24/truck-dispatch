@@ -187,3 +187,36 @@ func TestPlanTripUntil(t *testing.T) {
 		}
 	}
 }
+
+// A trip that ends where one of its legs ends. Until then, the driver plans as before.
+func TestTurnAtTheEndOfALeg(t *testing.T) {
+	rng := rand.New(rand.NewPCG(9, 10))
+	n := 0
+	for i := range 20_000 {
+		start, legs := randomTrip(rng)
+		if len(legs) < 2 {
+			continue
+		}
+		k := rng.IntN(len(legs) - 1)
+		old, _ := PlanTrip(EURules, start, legs...)
+		at := time.Duration(-1) // when it is there and has done everything on the road
+		for _, s := range old {
+			if s.Leg == k && s.DriveTo == legs[k].Drive && s.Way == Main && (s.Kind == Drive || s.Hold > 0) {
+				at = s.End
+			}
+		}
+		if at < 0 {
+			continue
+		}
+		with := slices.Clone(legs)
+		with[k].Turn = &Turn{}
+		segs, _ := PlanTrip(EURules, start, with...)
+		if !slices.Equal(before(old, at), before(segs, at)) || segs[len(segs)-1].Leg != k {
+			t.Fatalf("case %d: ending after leg %d changes what was before\nhours %+v\nlegs  %+v%s%s", i, k, start, with, list(old), list(segs))
+		}
+		n++
+	}
+	if n < 5_000 {
+		t.Errorf("only %d trips", n)
+	}
+}

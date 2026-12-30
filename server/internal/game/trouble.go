@@ -601,7 +601,7 @@ func (g *Game) findWays(ctx context.Context) error {
 			if tag, err := tx.Exec(ctx, `UPDATE incident SET around = $2 WHERE id = $1 AND choice IS NULL AND around IS NULL`, t.ID, way); err != nil || tag.RowsAffected() == 0 {
 				return err
 			}
-			r, err := g.readTrip(ctx, tx, t.Trip)
+			r, err := g.readTrip(ctx, tx, t.Trip, "active")
 			if err != nil {
 				return err
 			}
@@ -632,6 +632,9 @@ func (g *Game) findWay(ctx context.Context, planner avoider, tripID, incident in
 		return way, nil // one other road for a leg is enough
 	}
 	h := r.plan.happenings[i]
+	if h.leg >= len(r.plan.legs) {
+		return way, nil // the player has stopped it before that
+	}
 	l := r.plan.legs[h.leg]
 	// Where the vehicle can still leave the road.
 	from := max(h.at-besideTrouble, 0)

@@ -287,7 +287,9 @@ func (g *Game) standing(ctx context.Context, tx pgx.Tx, companyID, truckID int64
 	if w, err = locate(ctx, tx, companyID, truckID); err != nil {
 		return p, w, err
 	}
-	if w.onTrip {
+	if w.paused {
+		return p, w, ErrPaused
+	} else if w.onTrip {
 		return p, w, ErrBusy
 	}
 	return p, w, p.scan(tx.QueryRow(ctx, `SELECT `+propertyColumns+` FROM truck k LEFT JOIN lease l ON l.truck_id = k.id WHERE k.id = $1`, truckID))
@@ -346,7 +348,7 @@ func letGo(ctx context.Context, tx pgx.Tx, companyID, truckID int64, w whereabou
 	if err := getOut(ctx, tx, truckID, w); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `UPDATE truck SET city_id = NULL, place_id = NULL, gone_at = $2 WHERE id = $1`, truckID, at)
+	_, err := tx.Exec(ctx, `UPDATE truck SET city_id = NULL, place_id = NULL, at_stop = NULL, gone_at = $2 WHERE id = $1`, truckID, at)
 	return err
 }
 
@@ -398,7 +400,7 @@ func sendBack(ctx context.Context, tx pgx.Tx, truckID int64, at time.Time) error
 	}
 	var isOver bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM lease l JOIN truck k ON k.id = l.truck_id
-		WHERE k.id = $1 AND k.city_id IS NOT NULL AND l.missed >= $2)`, truckID, sim.MissedPayments).Scan(&isOver); err != nil || !isOver {
+		WHERE k.id = $1 AND (k.city_id IS NOT NULL OR k.at_stop IS NOT NULL AND NOT EXISTS (SELECT FROM trip t WHERE t.truck_id = k.id AND t.state = 'paused')) AND l.missed >= $2)`, truckID, sim.MissedPayments).Scan(&isOver); err != nil || !isOver {
 		return err
 	}
 	// The end of a lease needs the lock of the fleet, which comes before that of
