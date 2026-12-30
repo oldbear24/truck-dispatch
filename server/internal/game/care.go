@@ -160,7 +160,7 @@ type careFacts struct {
 	Conditions []float64   `json:"conditions"` // on the road, after the work, in the order of Model.Parts
 	Items      []pricedJob `json:"items"`      // that are replaced before it leaves
 	Price      sim.Money   `json:"price"`      // of all of them
-	TakesMs    int64       `json:"takesMs"`    // game time
+	TakesMs    int64       `json:"takesMs"`    // game time that the vehicle waits for them. The rest was done while it stood there.
 	Shop       string      `json:"shop"`
 	By         string      `json:"by"`
 	IsLeftOut  bool        `json:"isLeftOut,omitempty"` // the load would be late with the work
@@ -228,7 +228,7 @@ func (g *Game) withCare(p plan, w whereabouts) plan {
 	if len(c.Items) == 0 {
 		return g.withService(p, w)
 	}
-	c.TakesMs = takes.Milliseconds()
+	c.TakesMs = g.left(takes, w, p.departs).Milliseconds()
 	with := p
 	with.care = &c
 	with = g.withService(with, w)
@@ -239,6 +239,27 @@ func (g *Game) withCare(p plan, w whereabouts) plan {
 		}
 	}
 	return with
+}
+
+// begins is when a workshop could begin to work on a vehicle: when it has arrived in this
+// city, or when something else was done. If nobody knows that, it is now.
+func (w whereabouts) begins(now time.Time) time.Time {
+	begins := now
+	if !w.arrived.IsZero() {
+		begins = w.arrived
+	}
+	if w.busy != nil && w.busy.After(begins) {
+		return *w.busy
+	}
+	return begins
+}
+
+// left is how much of some work a vehicle still waits for when it wants to leave, in game
+// time. It has begun as soon as the vehicle was there, so whoever leaves it there for a
+// while loses nothing.
+func (g *Game) left(takes time.Duration, w whereabouts, departs time.Time) time.Duration {
+	stood := max(g.clock.Game(departs).Sub(g.clock.Game(w.begins(departs))), 0)
+	return max((takes - stood + time.Minute - 1).Truncate(time.Minute), 0)
 }
 
 // dueWork is what should be done at the next departure of a vehicle, the worst part first.

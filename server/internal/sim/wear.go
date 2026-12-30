@@ -69,9 +69,10 @@ var wearParts = []WearPart{
 
 const (
 	// usualTonnes is the average load of a truck over all its kilometres, also the empty
-	// ones, and usualVanTonnes that of a van.
-	usualTonnes    = 13
-	usualVanTonnes = 0.6
+	// ones, and usualVanTonnes that of a van. Both are from the simulation, where all models
+	// of trucks carry the same.
+	usualTonnes    = 17
+	usualVanTonnes = 0.4
 
 	// partPrice is what the parts cost together, as a share of the usual maintenance for the
 	// way that they last. Nobody uses them up completely, and it is some trouble, so without
@@ -89,6 +90,10 @@ const (
 	mostPull   = 0.05 // more with a load of more than heavyLoad
 	heavyLoad  = 15   // tonnes
 	mostBreaks = 4    // times as many breakdowns
+
+	// The best that good ones can do: with all of them new, so many of the breakdowns do
+	// not happen that everybody has. It falls to nothing with all of them at WornAt.
+	mostSpared = 0.30
 )
 
 // twoAxles are the parts of most vehicles. Their tyres cost as much together as three pairs.
@@ -215,6 +220,9 @@ type Wear struct {
 	Pull float64 // the same on top of that with a heavy one
 	Risk float64 // times as many breakdowns, 1 for as many as usual
 
+	// Spared is the share of the usual breakdowns that do not happen because of good parts.
+	Spared float64
+
 	parts  []WearPart
 	causes []float64 // how much each of them adds to the risk
 }
@@ -228,6 +236,7 @@ func WearOf(parts []WearPart, conditions []float64) Wear {
 		w.Pull += mostPull * p.pull * bad
 		w.causes[i] = (mostBreaks - 1) * p.risk * bad
 		w.Risk += w.causes[i]
+		w.Spared += mostSpared * max(conditions[i]-WornAt, 0) / (100 - WornAt) / float64(len(parts))
 	}
 	return w
 }
@@ -257,6 +266,10 @@ func (w Wear) MoreFuel(tonnes float64) float64 {
 	}
 	return w.Fuel
 }
+
+// IsSpared decides whether good parts keep a vehicle from a breakdown that would happen
+// otherwise. Nobody may ever learn that. It takes a number from the rng only if they can.
+func (w Wear) IsSpared(rng *rand.Rand) bool { return w.Spared > 0 && rng.Float64() < w.Spared }
 
 // PickWornBreakdown decides whether a worn part stops a vehicle on a trip where nothing else
 // does, see PickBreakdown. With good parts it never does, and takes nothing from the rng.

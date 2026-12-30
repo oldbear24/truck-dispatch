@@ -442,12 +442,15 @@ type career struct {
 	short          int     // drives within a city, before a load
 	shortMeters    int64
 	shortCosts     sim.Money
+	meters         int64   // of a van
+	weight         float64 // the same times the tonnes on board
 }
 
 func (c *career) add(o career) {
 	c.profit, c.lowest = c.profit+o.profit, min(c.lowest, o.lowest)
 	c.trips, c.late, c.aid = c.trips+o.trips, c.late+o.late, c.aid+o.aid
 	c.short, c.shortMeters, c.shortCosts = c.short+o.short, c.shortMeters+o.shortMeters, c.shortCosts+o.shortCosts
+	c.meters, c.weight = c.meters+o.meters, c.weight+o.weight
 }
 
 func play(m *market, home int, points strategy) (c career) {

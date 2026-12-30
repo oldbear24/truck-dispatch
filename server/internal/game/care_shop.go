@@ -127,9 +127,12 @@ type CareView struct {
 	Planned *WorkView  `json:"planned"` // for the next departure, or null
 	CanNow  bool       `json:"canNow"`  // it stands in a city and can be there for a while
 	Ways    WaysPer100 `json:"ways"`
-	ToAll   sim.Money  `json:"toAll"`  // what a normal workshop wants to give it back to the usual way
-	Value   *ValueCare `json:"value"`  // null for one that cannot be sold
-	Defect  *DefectNow `json:"defect"` // null for most
+	ToAll   sim.Money  `json:"toAll"` // what a normal workshop wants to give it back to the usual way
+	Value   *ValueCare `json:"value"` // null for one that cannot be sold
+
+	BreaksLess int `json:"breaksLess"` // percent of the usual breakdowns that good parts keep away, 0 with the usual way
+
+	Defect *DefectNow `json:"defect"` // null for most
 }
 
 // DefectNow is what the seller of a used vehicle has left out. The first repair of that part is
@@ -247,6 +250,7 @@ func (g *Game) Care(ctx context.Context, companyID, truckID int64) (v CareView, 
 		rule := usualRule
 		if w.wear != nil {
 			v.Way, rule = w.wear.Way, w.wear.rule()
+			v.BreaksLess = int(math.Round(100 * sim.WearOf(m.Parts(), w.wear.conditions(m)).Spared))
 			if d := w.wear.Defect; d != nil {
 				v.Defect = &DefectNow{d.Part, d.Price, story.SellerByID(d.Seller).Mechanic}
 			}
@@ -491,11 +495,8 @@ func (g *Game) Repair(ctx context.Context, companyID, truckID int64, o RepairOrd
 				return 0, err
 			}
 		}
-		begins := now
-		if w.busy != nil && w.busy.After(now) {
-			begins = *w.busy
-		}
-		_, err = tx.Exec(ctx, `UPDATE truck SET busy_with = 'workshop', busy_until = $2 WHERE id = $1`, truckID, begins.Add(g.clock.Real(takes)).Truncate(time.Millisecond))
+		// The time that it has stood here counts, but not for two things.
+		_, err = tx.Exec(ctx, `UPDATE truck SET busy_with = 'workshop', busy_until = $2 WHERE id = $1`, truckID, w.begins(now).Add(g.clock.Real(takes)).Truncate(time.Millisecond))
 		return 0, err
 	})
 	if err == nil {
@@ -643,6 +644,8 @@ type WearQuote struct {
 	Because   []string  `json:"because"`   // parts
 	Repairs   *WorkView `json:"repairs"`   // before it leaves, null for nothing
 	IsLeftOut bool      `json:"isLeftOut"` // only the work would make the load late, so it comes at another departure
+
+	BreaksLess int `json:"breaksLess"` // percent of the usual breakdowns that good parts keep away
 }
 
 // wearQuote returns nil if there is nothing to say.
@@ -655,7 +658,7 @@ func (p plan) wearQuote() *WearQuote {
 		tonnes = p.freight.tonnes
 	}
 	x := p.wear()
-	q := &WearQuote{MoreFuel: math.Round(1000*x.MoreFuel(tonnes)) / 10, Risk: "usual", Because: []string{}, IsLeftOut: p.care.IsLeftOut}
+	q := &WearQuote{MoreFuel: math.Round(1000*x.MoreFuel(tonnes)) / 10, Risk: "usual", Because: []string{}, IsLeftOut: p.care.IsLeftOut, BreaksLess: int(math.Round(100 * x.Spared))}
 	switch {
 	case x.Risk >= 2:
 		q.Risk = "high"

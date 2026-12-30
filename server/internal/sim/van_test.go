@@ -117,6 +117,7 @@ func (e *errands) drive(home string, awake time.Duration) (c career, longest tim
 				legs, meters = []sim.Leg{{Drive: way.work.Drive}, main}, meters+way.meters
 				p.short, p.shortMeters = 1, way.meters
 			}
+			p.meters, p.weight = meters, float64(e.real[o.road].meters)*o.Tonnes
 			fuel := sim.Fuel{Tank: tank, Size: sim.Van.Tank, Burns: flea.Burns(sim.StandardRates, meters), Usual: sim.StandardRates.FuelPerLitre}
 			if !fuel.HasReserve(sim.Van.Reserve) { // there are hardly any stations at the short roads
 				legs = sim.Station{}.Pump(sim.Van, legs)
@@ -197,6 +198,7 @@ func TestVanIsWorthItAndTheTruckEarnsMore(t *testing.T) {
 	evening, worst := play(3*time.Hour, evenings)
 	always, _ := play(24*time.Hour, 5)
 	n := float64(len(game.StartCities) * evenings)
+	t.Logf("a van has %.2f t on board on average, also without a load", evening.weight/float64(evening.meters))
 	t.Logf("the truck earns %d EUR in a real day, and %d EUR in 3 hours", truck/sim.Euro, truck/8/sim.Euro)
 	t.Logf("the van earns %d EUR in an evening of 3 real hours with %.1f trips, which is %.0f%% of the truck's day. The worst evening brings %d EUR, %.0f%% of the trips begin with a short drive, and %.1f%% are late",
 		evening.profit/sim.Euro, float64(evening.trips)/n, 100*float64(evening.profit)/float64(truck), worst/sim.Euro,
