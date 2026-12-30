@@ -1,11 +1,12 @@
 import {
   CircleGeometry, Color, DirectionalLight, Float32BufferAttribute, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, NeutralToneMapping, PCFShadowMap,
-  PerspectiveCamera, PlaneGeometry, PMREMGenerator, Raycaster, Scene, ShadowMaterial, type Texture, Vector2, Vector3, WebGLRenderer,
+  type Object3D, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Raycaster, Scene, ShadowMaterial, type Texture, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import type { Vehicle } from '../catalogue/vehicles';
 import type { Vec } from '../models/kit';
 import { Model } from '../models/model';
-import { type Box, cameraFor, lens, type Look, type Size } from './camera';
+import { type Box, cameraFor, lens, type Look, phoneLens, type Size, standFor } from './camera';
+import type { Shot } from './photo';
 
 /** Plain bright panels in a dark hall, for reflections in paint, glass and chrome. */
 export function createReflections(renderer: WebGLRenderer): Texture {
@@ -146,6 +147,53 @@ export class Stage {
   draw({ look, focus }: Shown): void {
     this.aim({ look, focus });
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** One picture somewhere outside, in the light of that place. Afterwards everything is as before. */
+  shoot(shot: Shot, place: Object3D, size: Size): void {
+    const { scene, camera, sun, rim, fill, soft, floor, renderer, model } = this;
+    const { light } = shot.place;
+    const { at, target, middle } = standFor(shot, this.box, size.width / size.height);
+    const lights = [sun, rim, fill, soft].map((one) => ({ one, power: one.intensity, colour: one.color.clone() }));
+    const [shine, exposure] = [scene.environmentIntensity, renderer.toneMappingExposure];
+    model!.setLamps(0);
+    // What the place calls +Z is where the camera stands.
+    const towards = Math.PI / 2 - (shot.around * Math.PI) / 180;
+    place.position.set(...middle);
+    place.rotation.y = towards + (shot.slant * Math.PI) / 180;
+    scene.add(place);
+    floor.visible = false;
+    const [colour, power, from] = light.sun;
+    sun.color.set(colour);
+    sun.intensity = power;
+    sun.position.set(...from).applyAxisAngle(new Vector3(0, 1, 0), towards).add(new Vector3(...middle));
+    rim.intensity = fill.intensity = 0;
+    soft.intensity = light.soft;
+    scene.environmentIntensity = light.shine;
+    renderer.toneMappingExposure = light.exposure;
+    renderer.shadowMap.needsUpdate = true;
+    this.resize(size, 1);
+    camera.fov = phoneLens;
+    camera.aspect = size.width / size.height;
+    camera.near = 0.3;
+    camera.far = 120;
+    camera.position.set(...at);
+    camera.lookAt(...target);
+    camera.rotateZ((shot.roll * Math.PI) / 180);
+    camera.setViewOffset(size.width, size.height, shot.aside[0] * size.width, shot.aside[1] * size.height, size.width, size.height);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    renderer.render(scene, camera);
+    camera.clearViewOffset();
+    camera.fov = lens;
+    renderer.toneMappingExposure = exposure;
+    scene.environmentIntensity = shine;
+    for (const { one, power: before, colour: old } of lights) {
+      one.intensity = before;
+      one.color.copy(old);
+    }
+    floor.visible = true;
+    place.removeFromParent();
   }
 
   private aim({ look, focus }: Shown): void {
