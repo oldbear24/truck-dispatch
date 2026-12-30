@@ -48,7 +48,7 @@ describe.runIf(hasRealRoads && process.env.RIDE_MEASURE)('along real roads', () 
     const only = process.env.RIDE_ONLY;
     for (const [n, route] of realRoutes().entries()) {
       if (only && !route.name.includes(only)) continue;
-      const path = createPath(route.points);
+      const path = createPath(route.points, 60);
       const { frame, count, x, z } = path;
       const maker = await makerFor(path);
       const { road, near } = maker;

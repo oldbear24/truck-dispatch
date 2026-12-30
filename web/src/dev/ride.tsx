@@ -10,7 +10,7 @@ import type { Season } from '../yard/outside';
 const query = new URLSearchParams(location.search);
 const number = (name: string, otherwise = 0) => Number(query.get(name) ?? otherwise);
 const { way, map } = window as unknown as { way: RoutePoint[]; map?: string };
-const path = createPath(way);
+const path = createPath(way, 60);
 const at = number('at');
 const view = query.get('view') ?? 'behind';
 const host = document.getElementById('root')!;

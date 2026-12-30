@@ -9,7 +9,7 @@ import { createSky } from '../../yard/scene/sky';
 import { between, type Eye, type Look, moved, placeOf, type Pose, poseAt, poseFor, poseInTunnel, type View } from '../camera';
 import { Course, type Plan } from '../course';
 import { coloursFor } from '../looks';
-import { createPath, type Path, realAt, shorter, type Spot, spotAt, step } from '../path';
+import { createPath, type Path, realAt, seenMore, shorter, type Spot, spotAt, step } from '../path';
 import { type GameCity, landmarksOf, rowsAt, type Sign, stagesOf, type Stage } from '../signs';
 import { onBack } from '../round';
 import { carsAt, isBetween } from '../traffic';
@@ -136,7 +136,7 @@ export class RideScene {
   private constructor(private options: Options, private reach: number) {
     const { route, cities, vehicle, trailer, driver, map, heights, outside, view } = options;
     this.view = view;
-    this.path = createPath(route);
+    this.path = createPath(route, seenMore);
     this.stages = stagesOf(this.path, cities);
     this.truck = new Truck(vehicle, trailer, driver);
     const { renderer, scene, sun, materials } = this;
@@ -309,7 +309,7 @@ export class RideScene {
     this.lastLook = now;
     if (!scenery.isHungry) scenery.order(at, origin);
     const { ref } = scenery.aboutRoad(at) ?? {};
-    options.onStatus({ stop: course.isStanding ? course.stop!.stage : null, kmh: Math.round((speed * 3.6 * shorter) / options.speed), next: rowsAt(path, this.stages, Math.floor(at), 2), kmLeft: (path.real[path.count - 1]! - realAt(path, at)) / 1000, ...(ref && { ref }) });
+    options.onStatus({ stop: course.isStanding ? course.stop!.stage : null, kmh: Math.round((speed * 3.6 * shorter) / options.speed), next: rowsAt(path, this.stages, Math.floor(at), 2), kmLeft: (path.real[path.last]! - realAt(path, at)) / 1000, ...(ref && { ref }) });
   }
 
   /** The truck cannot always drive to its place in time. Then the picture gets dark, and shows it there. Tells whether everything is new. */

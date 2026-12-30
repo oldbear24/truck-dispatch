@@ -18,6 +18,9 @@ export interface Frame { left: number; top: number; /** Of one tile. */ size: nu
 export interface Path {
   frame: Frame;
   count: number;
+  /** Where the truck begins and ends. The road goes on there, but no time passes. */
+  first: number;
+  last: number;
   x: Float64Array;
   z: Float64Array;
   /** The same without soft bends, as the route planner gave it. */
@@ -45,7 +48,11 @@ export const toScreen = ({ left, top, size }: Frame, place: readonly [number, nu
 /** How far bends are drawn out, in samples: more on a motorway, and less in a town, where the truck turns at a corner. */
 const softness = (kmh: number) => Math.max(1.8, Math.min((kmh / 85) * 9, 9));
 
-export function createPath(route: readonly RoutePoint[]): Path {
+/** Samples of the road before the start and behind the end that one sees while the truck stands there. */
+export const seenMore = 60;
+
+/** `more` samples come in front of the way and behind it. */
+export function createPath(route: readonly RoutePoint[], more = 0): Path {
   const middle = route[Math.floor(route.length / 2)]!;
   const size = (around * Math.cos(radians(middle[1]))) / 2 ** zoom / shorter;
   const [startX, startY] = tileOf(route[0]!);
@@ -61,13 +68,15 @@ export function createPath(route: readonly RoutePoint[]): Path {
     real.push(real[i]! + (long * shorter * Math.cos(radians((route[i]![1] + route[i + 1]![1]) / 2))) / Math.cos(radians(middle[1])));
   });
 
-  const count = Math.max(2, Math.floor(along.at(-1)! / step) + 1);
+  const inner = Math.max(2, Math.floor(along.at(-1)! / step) + 1);
+  const count = inner + 2 * more;
+  const [first, last] = [more, more + inner - 1];
   const raw = { x: new Float64Array(count), z: new Float64Array(count) };
-  const path: Path = { frame, count, raw, x: new Float64Array(count), z: new Float64Array(count), real: new Float64Array(count), driven: new Float64Array(count) };
+  const path: Path = { frame, count, first, last, raw, x: new Float64Array(count), z: new Float64Array(count), real: new Float64Array(count), driven: new Float64Array(count) };
   const soft = new Float64Array(count);
   let k = 1;
-  for (let i = 0; i < count; i++) {
-    const at = i * step;
+  for (let i = first; i <= last; i++) {
+    const at = (i - first) * step;
     while (k < along.length - 1 && along[k]! < at) k++;
     const long = along[k]! - along[k - 1]! || 1;
     const t = Math.min(1, (at - along[k - 1]!) / long);
@@ -79,9 +88,23 @@ export function createPath(route: readonly RoutePoint[]): Path {
     path.driven[i] = mix(a[2], b[2]);
     soft[i] = softness(((real[k]! - real[k - 1]!) / Math.max(1, b[2] - a[2])) * 3600);
   }
+  // Before the start and after the end, the road goes on straight until the streets are known, see extend.ts.
+  for (const [from, to, inner] of [[first - 1, -1, first + 1], [last + 1, count, last - 1]] as const) {
+    const edge = from < to ? last : first;
+    for (let i = from; i !== to; i += Math.sign(to - from)) {
+      const far = Math.abs(i - edge);
+      raw.x[i] = raw.x[edge]! + (raw.x[edge]! - raw.x[inner]!) * far;
+      raw.z[i] = raw.z[edge]! + (raw.z[edge]! - raw.z[inner]!) * far;
+      path.real[i] = path.real[edge]!;
+      path.driven[i] = path.driven[edge]!;
+      soft[i] = 1.8;
+    }
+  }
   // Two rounds of a plain average are nearly as soft as a bell curve.
   const wide = average(soft, () => 12);
-  for (const axis of ['x', 'z'] as const) path[axis].set(average(average(raw[axis], (i) => wide[i]!), (i) => wide[i]!));
+  // The truck stands at the first and at the last place, so they stay where they are.
+  const reach = (i: number) => Math.min(wide[i]!, i < first || i > last ? Infinity : Math.min(i - first, last - i));
+  for (const axis of ['x', 'z'] as const) path[axis].set(average(average(raw[axis], reach), reach));
   return path;
 }
 
@@ -101,10 +124,10 @@ export function average(values: Float64Array, reach: (i: number) => number): Flo
 }
 
 /** The sample that the truck has reached after some driving time, with a fraction. */
-export function sampleAt({ driven, count }: Path, time: number): number {
-  if (time <= driven[0]!) return 0;
-  if (time >= driven[count - 1]!) return count - 1;
-  let [low, high] = [0, count - 1];
+export function sampleAt({ driven, first, last }: Path, time: number): number {
+  if (time <= driven[first]!) return first;
+  if (time >= driven[last]!) return last;
+  let [low, high] = [first, last];
   while (high - low > 1) {
     const middle = (low + high) >> 1;
     if (driven[middle]! <= time) low = middle;

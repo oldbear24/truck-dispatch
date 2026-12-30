@@ -120,7 +120,7 @@ export function goAround(path: Path, circle: Circle): Ring | null {
   while (from > 0 && away(from) < reach) from--;
   while (to < path.count - 1 && away(to) < reach) to++;
   // At its first and its last place, the truck is loaded, and there is no time to go around anything.
-  if (from < 4 || to > path.count - 5 || to - from > 60) return null;
+  if (from <= path.first + 2 || to >= path.last - 2 || to - from > 60) return null;
   const angleOf = (way: 1 | -1) => {
     let i = way > 0 ? to : from;
     while (i !== middle && away(i) > radius + 14) i -= way;

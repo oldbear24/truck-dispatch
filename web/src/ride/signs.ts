@@ -25,15 +25,15 @@ export const signEvery = 5000;
 
 /** All cities on the way, without the one where it starts. */
 export function stagesOf(path: Path, cities: readonly Pick<City, 'name' | 'lon' | 'lat'>[]): Stage[] {
-  const perSample = (path.real[path.count - 1]! - path.real[0]!) / path.count;
+  const perSample = (path.real[path.last]! - path.real[path.first]!) / (path.last - path.first + 1);
   const stages = cities.flatMap(({ name, lon, lat }) => {
     const [x, z] = toScreen(path.frame, [lon, lat]);
     let [best, at] = [Infinity, 0];
-    for (let i = 0; i < path.count; i += 5) {
+    for (let i = path.first; i <= path.last; i += 5) {
       const d = Math.hypot(path.x[i]! - x, path.z[i]! - z);
       if (d < best) [best, at] = [d, i];
     }
-    const isStart = path.real[at]! < byTheRoad && path.real[path.count - 1]! > 2 * byTheRoad;
+    const isStart = path.real[at]! < byTheRoad && path.real[path.last]! > 2 * byTheRoad;
     return (best / step) * perSample < byTheRoad && !isStart ? [{ name, at }] : [];
   });
   return stages.sort((a, b) => a.at - b.at);

@@ -19,7 +19,7 @@ export type Order =
 
 export interface Far { x: number; z: number; mesh: Mesh }
 
-export type Answer = { did: 'square'; key: string; piece: Piece } | { did: 'far'; key: string; piece: Far } | { did: 'road'; number: number; piece: RoadPiece } | /** The way goes around a ring now, and these are the new places of its samples. */ { did: 'way'; ring: Ring; x: Float64Array; z: Float64Array } | { did: 'failed'; order: Order };
+export type Answer = { did: 'square'; key: string; piece: Piece } | { did: 'far'; key: string; piece: Far } | { did: 'road'; number: number; piece: RoadPiece } | /** New places for some samples, because the way goes around a ring or along the streets at its ends. */ { did: 'way'; from: number; ring?: Ring; x: Float64Array; z: Float64Array } | { did: 'failed'; order: Order };
 
 const page = self as unknown as { onmessage: (e: MessageEvent<Order>) => void; postMessage: (answer: Answer, transfer?: Transferable[]) => void };
 let maker: Promise<Maker>;
@@ -46,7 +46,7 @@ page.onmessage = async ({ data: order }) => {
       return new Maker(path, stages, marks, async (x, y) => {
         const tile = await tiles.getZxy(zoom, x, y);
         return tile ? decode(tile.data, x, y, path.frame) : { areas: [], lines: [], towns: [] };
-      }, relief, (ring, x, z) => page.postMessage({ did: 'way', ring, x, z }));
+      }, relief, (change) => page.postMessage({ did: 'way', ...change }));
     })();
     return;
   }

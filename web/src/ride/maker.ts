@@ -1,7 +1,8 @@
+import { alongStreets } from './extend';
 import { createSquare, squareSize } from './land';
 import { type Circle, findRings } from './rings';
 import { goAround, type Ring, withRings } from './round';
-import { chance, type Path } from './path';
+import { chance, type Path, seenMore, step } from './path';
 import { type Mesh, MeshBuilder, Near, type Piece } from './pieces';
 import { createNet, type Lifted, liftIn, type Net, type NetLine, type Raised, type Strand } from './net';
 import { naturalAt, placeOnMap, type Relief } from './relief';
@@ -22,6 +23,10 @@ export const [farStep, farSteps] = [130, 19];
 const mostTiles = 22;
 /** Metres around a tile in which a roundabout can change something in it. */
 const ringMore = 70;
+/** Metres around a tile in which the first or the last place can matter for it. */
+const endMore = 520;
+/** Some samples of the way have got other places. */
+export interface Change { from: number; x: Float64Array; z: Float64Array; ring?: Ring }
 /** Metres around a tile in which other roads can change something in it. */
 const netMore = 200;
 
@@ -46,10 +51,12 @@ export class Maker {
   /** Tiles as the map has them, and the roundabouts that were found so far. */
   private plain = new Map<string, Promise<Land>>();
   readonly rings: Ring[] = [];
+  /** The start and the end of the way, as soon as the streets there are known. */
+  private ends: [Promise<void>?, Promise<void>?] = [];
   private lifts = new WeakMap<Net, Map<number, Lifted>>();
 
   /** `load` gives the land of a tile. A tile that is not there is empty land. */
-  constructor(private path: Path, stages: readonly Stage[], private marks: readonly Landmark[], private load: (x: number, y: number) => Promise<Land>, private relief: Relief | null = null, private onWay: (ring: Ring, x: Float64Array, z: Float64Array) => void = () => {}) {
+  constructor(private path: Path, stages: readonly Stage[], private marks: readonly Landmark[], private load: (x: number, y: number) => Promise<Land>, private relief: Relief | null = null, private onWay: (change: Change) => void = () => {}) {
     this.near = new Near(path);
     const landsAt = (box: Box) => this.keysIn(box).map((key) => this.lands.get(key) ?? unknown);
     this.road = new Road(path, stages, landsAt, (x, z) => naturalAt(relief, path.frame, x, z));
@@ -255,6 +262,7 @@ export class Maker {
     // A ring can lie on the edge of two tiles, or close to it.
     const wide: Box = [box[0] - ringMore, box[1] - ringMore, box[2] + ringMore, box[3] + ringMore];
     const { x: px, z: pz } = this.path;
+    await this.extend([box[0] - endMore, box[1] - endMore, box[2] + endMore, box[3] + endMore]);
     const samples = this.near.within(wide, 0);
     const isClose = (b: Box) => samples.some((i) => px[i]! > b[0] - ringMore && px[i]! < b[2] + ringMore && pz[i]! > b[1] - ringMore && pz[i]! < b[3] + ringMore);
     const keys = this.keysIn(wide).filter((k) => k === key || isClose(this.boxOfTile(k)));
@@ -276,13 +284,33 @@ export class Maker {
     const ring = goAround(trial, circle);
     // Two rings cannot share a part of the way.
     if (!ring || this.rings.some((r) => ring.from <= r.to && ring.to >= r.from)) return;
-    const [x, z] = [trial.x.slice(ring.from, ring.to + 1), trial.z.slice(ring.from, ring.to + 1)];
-    this.near.move(ring.from, ring.to, () => {
-      path.x.set(x, ring.from);
-      path.z.set(z, ring.from);
-    });
     this.rings.push(ring);
-    this.onWay(ring, x, z);
+    this.change({ from: ring.from, x: trial.x.slice(ring.from, ring.to + 1), z: trial.z.slice(ring.from, ring.to + 1), ring });
+  }
+
+  private change(change: Change): void {
+    const { from, x, z } = change;
+    this.near.move(from, from + x.length - 1, () => {
+      this.path.x.set(x, from);
+      this.path.z.set(z, from);
+    });
+    this.onWay(change);
+  }
+
+  /** Lets the road go on along the streets of the map where the truck begins and ends. */
+  private async extend(box: Box): Promise<void> {
+    const { path } = this;
+    await Promise.all(([[path.first, false], [path.last, true]] as const).map(async ([at, isEnd]) => {
+      const [x, z] = [path.x[at]!, path.z[at]!];
+      if (x < box[0] || x > box[2] || z < box[1] || z > box[3]) return;
+      await (this.ends[isEnd ? 1 : 0] ??= (async () => {
+        const more = seenMore * step + 20;
+        const around: Box = [x - more, z - more, x + more, z + more];
+        const lands = await Promise.all(this.keysIn(around).map((k) => this.plainOf(k).then((land) => land.lines.flatMap((line) => cutAtTile(line, this.boxOfTile(k), around)), () => [])));
+        const change = alongStreets(path, lands.flat(), isEnd);
+        if (change) this.change(change);
+      })());
+    }));
   }
 
   private async ready(box: Box): Promise<void> {

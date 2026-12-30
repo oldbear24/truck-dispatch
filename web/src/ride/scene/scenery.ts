@@ -112,9 +112,9 @@ export class Scenery {
   private take(answer: Answer): void {
     for (const done of this.waiting.splice(0)) done();
     if (answer.did === 'way') {
-      this.path.x.set(answer.x, answer.ring.from);
-      this.path.z.set(answer.z, answer.ring.from);
-      this.rings.push(answer.ring);
+      this.path.x.set(answer.x, answer.from);
+      this.path.z.set(answer.z, answer.from);
+      if (answer.ring) this.rings.push(answer.ring);
     } else if (answer.did === 'square') {
       this.orders.delete(answer.key);
       this.squares.set(answer.key, answer.piece);
