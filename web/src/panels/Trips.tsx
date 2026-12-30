@@ -115,6 +115,7 @@ function Result({ trip: t, speed }: { trip: TripReport; speed: number }) {
           <dt>Cargo</dt><dd>{loadText(t)}</dd>
           {!!t.tooHeavy && <><dt>Weight at the start</dt><dd>{heavyText(t.tooHeavy)}</dd></>}
           {t.trailer && t.trailer !== 'curtain' && <><dt>Trailer</dt><dd>{trailerName[t.trailer]}</dd></>}
+          {t.fetched && <><dt>Fetched on the way</dt><dd>{trailerName[t.fetched]}</dd></>}
           <Ends legs={t.legs} />
           <dt>Left</dt><dd>{past(t.departedAt)}</dd>
           <dt>Arrived</dt><dd>{past(t.arrivedAt)}</dd>

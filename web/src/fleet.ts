@@ -82,9 +82,12 @@ export function offersByCity(offers: Freight[], cities: Iterable<string>, now: n
 /** Whether a vehicle can fetch loads in a city that the player sees. A truck drives there empty if it has to, but a van only takes what waits where it is. */
 export const canFetchIn = (t: Truck, city: string) => t.type === 'truck' || endOf(t).city === city;
 
+/** Also when it has to fetch the trailer in another city first. */
+const canPull = (pull: Pull) => pull.kind !== 'missing' || pull.stands.length > 0;
+
 /** The loads that a vehicle of the player can take. The others in sight are for the wrong type, for a trailer that is not there, or too far away for a van. */
 export function usableOffers(byCity: ReadonlyMap<string, Freight[]>, fleet: Truck[], trailers: readonly Trailer[] | null = null): Map<string, Freight[]> {
-  return new Map([...byCity].map(([city, offers]) => [city, offers.filter((f) => fleet.some((t) => t.type === f.vehicle && canFetchIn(t, city) && pullFor(t, f, trailers).kind !== 'missing'))]));
+  return new Map([...byCity].map(([city, offers]) => [city, offers.filter((f) => fleet.some((t) => t.type === f.vehicle && canFetchIn(t, city) && canPull(pullFor(t, f, trailers))))]));
 }
 
 /** Where a parked truck can drive without a load, with the one that has the shortest way. The nearest city comes first, as the crow flies. */
@@ -123,6 +126,8 @@ export type Fit =
   | { kind: 'wrongType'; needs: VehicleType };
 
 export const canTake = (fit: Fit) => fit.kind === 'now' || fit.kind === 'next';
+/** It can take the load after it has fetched a trailer in another city. */
+export const canFetchFor = (fit: Fit) => fit.kind === 'noTrailer' && fit.stands.length > 0;
 /** The city from which the truck would have to drive to the load empty, if there is one. */
 export const emptyFrom = (fit: Fit): string | null => ('emptyFrom' in fit ? fit.emptyFrom ?? null : null);
 /** It can take the load, and will be in the city where that waits anyway. */
@@ -133,7 +138,7 @@ export function fitOf(truck: Truck, order: Order, trailers: readonly Trailer[] |
   if ('freight' in order && order.freight.vehicle !== type) return { kind: 'wrongType', needs: order.freight.vehicle };
   if (order.fetch && type !== 'truck') return { kind: 'wrongType', needs: 'truck' };
   if ('to' in order && trip) return { kind: 'onRoad', until: trip.arrivesAt };
-  if ('to' in order && order.to === cityId && !order.fetch) return { kind: 'there' };
+  if ('to' in order && order.to === cityId) return { kind: 'there' };
   if (!trip && isWithoutDriver(truck)) return { kind: 'noDriver' };
   if ('to' in order) return { kind: 'now' };
   if (nextLoads(truck).length >= mostNext) return { kind: 'taken' };

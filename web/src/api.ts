@@ -47,7 +47,7 @@ export interface World {
  * A vehicle waits for trouble on the road, and stands for a repair after it has broken down. A truck can also change its trailer
  * at the start, stand at a weight check, and wait until another truck has taken what was too much. Every vehicle can fill up.
  */
-export type StageKind = 'load' | 'drive' | 'break' | 'rest' | 'unload' | 'wait' | 'repair' | 'swap' | 'check' | 'unload_rest' | 'refuel' | 'service';
+export type StageKind = 'load' | 'drive' | 'break' | 'rest' | 'unload' | 'wait' | 'repair' | 'swap' | 'check' | 'unload_rest' | 'refuel' | 'service' | 'park';
 
 /** What a trailer is good for. Every truck load needs one of them, and curtain is the normal one. */
 export type TrailerKind = TrailerType;
@@ -291,6 +291,8 @@ export interface Owned {
   planPausedUntil?: number | null;
   /** Why the dispatcher has booked nothing: no load in sight fits the rules. */
   planNote?: 'noLoad' | null;
+  /** It stands and has something to do until then. It can get an order in the meantime. Null for most. */
+  busy?: { with: 'trailer' | (string & {}); until: number } | null;
 }
 
 /** A vehicle of any type. */
@@ -477,6 +479,8 @@ export interface TripReport extends TripSummary {
   fuel?: TripFuel | null;
   /** Those from a yard that came after a breakdown. Missing on an older server. */
   serviceTrucks?: { kind: 'own' | 'neighbour'; name: string; companyId: number; companyName: string }[];
+  /** The kind of trailer that the truck has fetched on the way. Null for most. */
+  fetched?: TrailerKind | null;
 }
 
 export type WeatherKind = 'clear' | 'clouds' | 'rain' | 'storm' | 'heat' | 'fog' | 'frost' | 'snow';
@@ -706,6 +710,8 @@ export const getTrip = (id: number) => request<TripReport>(`/api/trips/${id}`);
 export const getQuote = (truckId: number, order: Order, isNext = false) => request<Quote>('/api/quotes', { truckId, ...inBody(order), next: isNext });
 /** @param trailerId The one in the plan that the player has seen. An older server refuses what it does not know, so nothing is sent without one. */
 export const sendTruck = (truckId: number, order: Order, key: string, trailerId?: number) => request<unknown>('/api/trips', { truckId, ...inBody(order), key, ...(trailerId && { trailerId }) });
+/** Changes the trailer for another one in the same city, for free. */
+export const changeTrailer = (truckId: number, trailerId: number, key: string) => request<unknown>(`/api/vehicles/${truckId}/trailer`, { trailerId, key });
 export const getStopPlan = (truckId: number) => request<StopPlan>(`/api/trucks/${truckId}/stop`);
 /** @param price What the player has seen. If it is another one by now, nothing happens. */
 export const stopTrip = (truckId: number, choice: StopChoice['id'], price: number, key: string) => request<unknown>(`/api/trucks/${truckId}/stop`, { choice, price, key });

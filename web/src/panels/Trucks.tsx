@@ -32,6 +32,7 @@ import { useTrailers } from '../trailers/trailers';
 import { titleOf } from '../trailers/words';
 import { OwnPlate } from '../numbers/PlatePart';
 import { SmallPlate } from '../numbers/SmallPlate';
+import { Steps } from '../trailers/Steps';
 import { Stopped } from '../stop/Stopped';
 import { StopTrip } from '../stop/StopTrip';
 import { TruckSign, VehicleName } from '../TruckSign';
@@ -217,6 +218,8 @@ function DriverPart({ truck, fleet, crew, speed, now, onDriver }: Pick<DetailsPr
   );
 }
 
+const cargoOf = ({ cargo, tonnes }: Trip) => (cargo === null ? null : { cargo, tonnes: tonnes ?? 0 });
+
 /** What the running trip pays, and whether it is in time. */
 function Running({ trip, speed, now }: { trip: Trip; speed: number; now: number }) {
   const ends = tripEnds(useNames(), trip);
@@ -231,14 +234,15 @@ function Running({ trip, speed, now }: { trip: Trip; speed: number; now: number 
       <Progress trip={trip} now={now} />
       {trip.byDispatcher && <ByDispatcher />}
       <Swap trailer={now < (trip.segments.find((s) => s.kind === 'swap')?.endsAt ?? 0) ? trip.trailer : null} city={trip.from} />
-      {isFetching(trip, now) && <Approach legs={trip.legs}>The load waits there.</Approach>}
+      <Steps quote={trip} load={cargoOf(trip)} />
+      {!trip.fetches && isFetching(trip, now) && <Approach legs={trip.legs}>The load waits there.</Approach>}
       <OnTheWay {...trip} speed={speed} />
       {dueAt !== null && dueAt < arrivesAt && reward !== null && income !== null && (
         <p className="is-bad">Will be late, so the customer pays {money(reward - income)} less.</p>
       )}
       <dl className="load">
         <Ends legs={trip.legs} />
-        <TrailerFact trailer={trip.trailer} />
+        <TrailerFact {...trip} />
         <HeavyFact tonnes={trip.tooHeavy} />
         <dt>Arrives</dt><dd>{clock(arrivesAt)}{now < arrivesAt && `, in ${duration(arrivesAt - now)}`}</dd>
         {income !== null && dueAt !== null && (
@@ -261,11 +265,12 @@ function Next({ truck, load, speed, isFirst, onCancelled }: { truck: Truck; load
       {load.byDispatcher && <ByDispatcher />}
       <p>{loadText(load)}, {kilometres(mainMeters(load.legs))}</p>
       <Swap trailer={load.trailer} city={null} />
-      <Approach legs={load.legs} />
+      <Steps quote={{ ...load, segments: load.segments ?? [] }} load={load} />
+      {!load.fetches && <Approach legs={load.legs} />}
       <OnTheWay {...load} speed={speed} />
       <dl className="load">
         <Ends legs={load.legs} />
-        <TrailerFact trailer={load.trailer} />
+        <TrailerFact {...load} />
         <HeavyFact tonnes={load.tooHeavy} />
         <dt>Leaves by itself</dt><dd>{clock(load.departsAt)}</dd>
         <dt>Arrives</dt><dd>{clock(load.arrivesAt)}</dd>

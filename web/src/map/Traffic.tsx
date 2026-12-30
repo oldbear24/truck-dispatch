@@ -52,7 +52,7 @@ export function standOf({ cityId, placeId, trip, at }: Truck, row: number, isNea
  */
 function shiftAt(trip: Trip, now: number, isNear: boolean, resting: Map<string, number>): [x: number, y: number] {
   const { kind, stop }: Partial<Segment> = trip.segments[stageAt(trip.segments, now)] ?? {};
-  if (stop && (kind === 'break' || kind === 'rest' || kind === 'refuel')) {
+  if (stop && (kind === 'break' || kind === 'rest' || kind === 'park' || kind === 'refuel')) {
     const row = resting.get(stop.id) ?? 0;
     resting.set(stop.id, row + 1);
     return [row * 38, 0];

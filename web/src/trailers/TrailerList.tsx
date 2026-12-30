@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { returnTrailer, sellTrailer, type Trailer, type TrailerKind, type Truck } from '../api';
+import { changeTrailer, returnTrailer, sellTrailer, type Trailer, type TrailerKind, type Truck } from '../api';
 import { useCityName } from '../cities';
 import { clock, money, plural } from '../format';
+import { Failed } from '../Failed';
 import { VehiclePicture } from '../garage';
 import { useDecision } from '../hooks/useDecision';
 import { Icon } from '../Icon';
@@ -63,10 +64,33 @@ export function TrailerDetails({ trailer: t, fleet, homeCity, balance, onGone }:
       <div className="plan-facts">
         <p className="about-trailer">{aboutTrailer[t.kind]}</p>
         {truck ? <Link to={{ panel: 'trucks', truck: truck.id }} className="plain">Show {truck.name}</Link>
-          : t.cityId && <><p className="hint">A truck in {cityName(t.cityId)} takes it by itself when a load needs it. A truck from another city can fetch it.</p>{isFree(t) && <Link to={{ panel: 'freight', isEmpty: true, city: t.cityId, vehicle: 'truck', fetch: t.id }} className="action">Fetch it with a truck</Link>}</>}
+          : t.cityId && <><p className="hint">A truck in {cityName(t.cityId)} takes it by itself when a load needs it. A truck from another city can fetch it.</p>{isFree(t) && <TakeIt trailer={t} fleet={fleet} />}</>}
         <PartWith trailer={t} fleet={fleet} homeCity={homeCity} balance={balance} onGone={onGone} />
       </div>
     </div>
+  );
+}
+
+/** Free for now: a truck in the same city changes to it at once, and one from another city can fetch it. */
+function TakeIt({ trailer: t, fleet }: Pick<Props, 'trailer' | 'fleet'>) {
+  const here = fleet.filter((f) => f.type === 'truck' && f.cityId === t.cityId && !(f.own?.busy && f.own.busy.until > Date.now()));
+  return (
+    <div className="take-it">
+      {here.map((f) => <ChangeTo key={f.id} truck={f} trailer={t} text={`Put it behind ${f.name}`} />)}
+      {here.length > 0 && <p className="hint">That is free, and takes the driver 30 minutes in the game.</p>}
+      {fleet.some((f) => f.type === 'truck' && !here.includes(f)) && <Link to={{ panel: 'freight', isEmpty: true, city: t.cityId!, vehicle: 'truck', fetch: t.id }} className={here.length ? 'plain' : 'action'}>Fetch it with {here.length ? 'another' : 'a'} truck</Link>}
+    </div>
+  );
+}
+
+/** Changes the trailer of a truck at once. */
+function ChangeTo({ truck, trailer, text }: { truck: Truck; trailer: Trailer; text: string }) {
+  const { run, isBusy, failure } = useDecision(`change-${truck.id}`);
+  return (
+    <>
+      <button type="button" className="plain" aria-disabled={isBusy} onClick={() => run(trailer.id, (key) => changeTrailer(truck.id, trailer.id, key))}>{isBusy ? 'One moment…' : text}</button>
+      <Failed failure={failure} />
+    </>
   );
 }
 
@@ -118,12 +142,17 @@ export function ItsTrailer({ truck, then }: { truck: Truck; /** After its loads,
   const trailers = useTrailers();
   if (truck.type !== 'truck' || truck.trailer === undefined || !trailers) return null;
   const own = trailers.find((t) => t.truckId === truck.id);
+  const isBusy = truck.own?.busy != null && truck.own.busy.until > Date.now();
+  const others = truck.cityId && !isBusy ? trailers.filter((t) => t.cityId === truck.cityId && isFree(t)) : [];
   return (
     <section className="trailer-part">
       <h3>Trailer</h3>
       {own ? (
         <Link to={{ panel: 'trucks', trailer: own.id }} className="its-trailer"><Icon name={own.kind} /><span><b>{titleOf(own)}</b>{own.kind === 'curtain' ? 'For most loads' : 'For special loads'}<SmallPlate plate={own.plate} /></span></Link>
       ) : <p>{truck.name} has no trailer now. It can drive empty, and it takes one by itself where a load needs one and a free one stands.</p>}
+      {isBusy && <p className="hint">The driver is changing it now, until {clock(truck.own!.busy!.until)}. You can already give {truck.name} an order.</p>}
+      {others.map((t) => <ChangeTo key={t.id} truck={truck} trailer={t} text={`Change to ${titleOf(t).toLowerCase()}`} />)}
+      {others.length > 0 && <p className="hint">A change here is free, and takes the driver 30 minutes in the game.</p>}
       {then !== undefined && <p className="hint">{then === null ? 'After its next loads, it has none.' : `After its next loads, it has a ${trailerName[then].toLowerCase()}.`}</p>}
     </section>
   );

@@ -175,8 +175,8 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
         )}
         {fit.kind === 'now' && truck.driver && truck.driver.readyAt > Date.now() && <p className="by-itself">{truck.driver.name} can start at <b>{clock(truck.driver.readyAt)}</b>.</p>}
         {!isRefused && quote && <HeavyNote quote={quote} />}
-        {quote && order.fetch ? <Steps quote={quote} load={freight} /> : !isRefused && quote && <Swap trailer={quote.trailer} city={quote.from} />}
-        {!order.fetch && <Approach legs={legs}>The load waits there. {isFar ? 'Nobody pays for this drive, but it costs as much as any other. The numbers below include it.' : 'Nobody pays for this short drive, so the trip costs a little more.'}</Approach>}
+        {quote?.fetches ? <Steps quote={quote} load={freight} /> : !isRefused && quote && <Swap trailer={quote.trailer} city={quote.from} />}
+        {!quote?.fetches && <Approach legs={legs}>The load waits there. {isFar ? 'Nobody pays for this drive, but it costs as much as any other. The numbers below include it.' : 'Nobody pays for this short drive, so the trip costs a little more.'}</Approach>}
         {quote && <OnTheWay {...quote} speed={speed} />}
         <dl className="load">
           {freight && <><dt>Cargo</dt><dd>{goodsText(freight.cargo, freight.tonnes)}<LoadTags load={freight} /></dd></>}

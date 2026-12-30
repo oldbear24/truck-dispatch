@@ -70,7 +70,7 @@ describe('the plan of a trip', () => {
     const say = (city: string | null, t = truck, own: Trailer[] = []) => page(<NoTrailerPart lacks={{ kind: 'tipper', city, id: city === null ? null : 5, message: 'This load needs a tipper.' }} truck={t} onFetch={nothing} />, own);
     const free = [trailer(5, 'tipper', 'opole')];
     expect(textOf(say('opole', truck, free))).toMatch(/can fetch tipper 5 in .* first, and then take this load\.\s+Show me that plan/);
-    expect(say('opole', { ...truck, cityId: null, trip: {} } as Truck, free)).not.toContain('<button');
+    expect(say('opole', { ...truck, cityId: null, trip: {} } as Truck, free)).toContain('<button');
     expect(textOf(say(null))).toContain('Nobody needs a tipper to do well here.');
     expect(textOf(say(null, truck, [trailer(2, 'tipper', 8)]))).toContain('Your tipper has other work now.');
     expect(say(null)).toContain('href="/trucks/dealer/tipper"');

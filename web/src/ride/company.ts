@@ -35,7 +35,8 @@ export function pulledAt(truck: Pick<Truck, 'trip' | 'trailer'>, vehicle: Vehicl
   if (trailer === undefined) return trailerOf(vehicle); // a server from before trailers
   const stage = (kind: Segment['kind']) => trip?.segments.find((s) => s.kind === kind);
   const [swap, load, unload] = [stage('swap'), stage('load'), stage('unload')];
-  const kind = swap && now < middle(swap) ? leaves : trailer;
+  // On the way to another trailer, the old one is still behind the truck, and the server says so.
+  const kind = swap && !trip?.fetches && now < middle(swap) ? leaves : trailer;
   if (kind === null) return null;
   const isLoaded = trip?.cargo != null && (!load || now >= middle(load)) && (!unload || now < middle(unload));
   return trailerLike(kind, vehicle, isLoaded ? cargoOn(trip.cargo) : undefined);

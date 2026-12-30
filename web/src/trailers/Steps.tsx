@@ -39,7 +39,7 @@ export function Steps({ quote: { legs, segments, trailer, fetches }, load }: Pro
             <Icon name={kind === 'swap' ? fetches?.kind ?? 'curtain' : kind === 'loaded' ? 'freight' : 'trucks'} />
             <span>
               <b>{kind === 'swap' ? `Changes to ${fetches ? calledIn(fetches) : 'the trailer'}` : kind === 'empty' ? `Drives empty to ${legs[leg + 1]?.loaded ? `the load${goal && ` in ${goal}`}` : goal}` : `Takes the load to ${goal}`}</b>
-              <small>{kind === 'swap' ? (trailer ? `${titleOf(trailer)} stays there, until a truck takes it again` : 'The truck had none before') : `${kilometres(legs[leg]!.meters)}${kind === 'loaded' && load ? `, ${goodsText(load.cargo, load.tonnes)}` : ''}`}</small>
+              <small>{kind === 'swap' ? (!trailer ? 'The truck had none before' : `${trailer.id === fetches?.id ? 'The old one' : titleOf(trailer)} stays there, until a truck takes it again`) : `${kilometres(legs[leg]!.meters)}${kind === 'loaded' && load ? `, ${goodsText(load.cargo, load.tonnes)}` : ''}`}</small>
             </span>
             <time>{clock(at)}</time>
           </li>
