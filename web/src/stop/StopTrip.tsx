@@ -67,7 +67,7 @@ export function StopDialog({ truck, balance, now, onClose }: Props & { onClose: 
     <Dialog title={`Stop ${name}?`} className="stop-dialog" isHeld={isBusy} onClose={onClose}>
       {!plan && !error && <p className="hint" role="status">Looking for the next place to stop…</p>}
       {error && <p className="notice" role="alert">{error.message}</p>}
-      {plan?.why && <p>{plan.why}</p>}
+      {plan?.why && <p>{plan.why}{plan.freeAt != null && plan.freeAt > now && ` It is free at ${clock(plan.freeAt)}, in ${duration(plan.freeAt - now)}.`}</p>}
       {chosen && goal && (
         <>
           <p className="stop-where">

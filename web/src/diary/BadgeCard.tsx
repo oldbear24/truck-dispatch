@@ -29,7 +29,7 @@ export function BadgeCard({ fleet, now }: { fleet: readonly Truck[]; now: number
   };
   return (
     <section className="card badge-card" aria-label={`${truck.name} has a new badge`}>
-      <Badge km={truck.badge!.km} /><Confetti />
+      <span className="party-badge"><Badge km={truck.badge!.km} /><Confetti /></span>
       <div>
         <h2>{kmText(truck.badge!.km)} with {truck.name}</h2>
         <p>There is a new badge on the grille, and cake in the yard. The dog has had some, too.</p>

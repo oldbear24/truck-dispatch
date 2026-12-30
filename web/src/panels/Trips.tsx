@@ -5,6 +5,7 @@ import { FilmLinks } from '../film/FilmLinks';
 import { duration, exactMoney, kilometres, money, past, roundChange } from '../format';
 import { goodsText, whyLoss } from '../freight';
 import { stopText } from '../road/stops';
+import { Steps } from '../trailers/Steps';
 import { ReportFuel } from '../fuel/ReportFuel';
 import { useLoaded } from '../hooks/useLoaded';
 import { mainMeters } from '../legs';
@@ -72,7 +73,7 @@ export function TripLine({ trip: t, isChosen = false }: { trip: TripSummary; isC
       <TruckSign number={t.truckNumber} type={t.truckType} />
       <span className="lane">{laneText(names, t)}</span>
       <span className={t.profit < 0 ? 'amount is-bad' : 'amount'}>{roundChange(t.profit)}</span>
-      <span className="more"><span><VehicleName vehicle={{ type: t.truckType, name: t.truckName }} />: {loadText(t)}</span> <span>{t.late && <b className="late">Late</b>} {past(t.arrivedAt)}</span></span>
+      <span className="more"><span><VehicleName vehicle={{ type: t.truckType, name: t.truckName }} />: {loadText(t)}</span> <span>{t.stopped ? <b className="late">{t.stopped.choice === 'giveUp' ? 'Load given up' : 'Stopped'}</b> : t.late && <b className="late">Late</b>} {past(t.arrivedAt)}</span></span>
     </Link>
   );
 }
@@ -107,7 +108,7 @@ function Result({ trip: t, speed }: { trip: TripReport; speed: number }) {
       </div>
       <div className="plan-facts">
         <Breakdown caption={t.reward === null ? 'What this trip cost' : 'What this trip earned'} reward={t.reward} penalty={t.penalty} costs={t.costs} profit={t.profit} />
-        <Approach legs={t.legs}>The load waited there, and nobody paid for this short drive.</Approach>
+        {t.fetched ? <Steps quote={{ ...t, trailer: null }} load={t.cargo === null ? null : { cargo: t.cargo, tonnes: t.tonnes ?? 0 }} kind={t.fetched} /> : <Approach legs={t.legs}>The load waited there, and nobody paid for this short drive.</Approach>}
         <OnTheWay {...t} speed={speed} isOver />
         {t.gaveUp && <p className="on-the-way"><Icon name="parking" /><span>You gave up the load to {names.city(t.gaveUp.to)}: {goodsText(t.gaveUp.cargo, t.gaveUp.tonnes)}. That cost {money(t.gaveUp.penalty)}, and it would have paid {money(t.gaveUp.reward)}.</span></p>}
         {t.stopped && !t.gaveUp && <p className="on-the-way"><Icon name="parking" /><span>You stopped this trip {t.stopped.stop ? `at ${stopText(t.stopped.stop)}` : `in ${names.city(t.stopped.city)}`}.</span></p>}
@@ -119,7 +120,6 @@ function Result({ trip: t, speed }: { trip: TripReport; speed: number }) {
           <dt>Cargo</dt><dd>{loadText(t)}</dd>
           {!!t.tooHeavy && <><dt>Weight at the start</dt><dd>{heavyText(t.tooHeavy)}</dd></>}
           {t.trailer && t.trailer !== 'curtain' && <><dt>Trailer</dt><dd>{trailerName[t.trailer]}</dd></>}
-          {t.fetched && <><dt>Fetched on the way</dt><dd>{trailerName[t.fetched]}</dd></>}
           <Ends legs={t.legs} />
           <dt>Left</dt><dd>{past(t.departedAt)}</dd>
           <dt>Arrived</dt><dd>{past(t.arrivedAt)}</dd>

@@ -1,10 +1,13 @@
 import type { Life } from '../api';
 import { daysInSeason, seasonAt, seasonName } from '../almanac/calendar';
-import { duration, money, plural } from '../format';
+import { duration, money, past, plural } from '../format';
 
 const whole = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
 /** "10,000 km" */
 export const kmText = (km: number) => `${whole.format(km)} km`;
+
+/** A moment in the middle of a sentence: "today, 14:20" */
+export const said = (t: number) => past(t).replace(/^(Today|Yesterday)/, (word) => word.toLowerCase());
 
 /** The best 28 days are always a season: "Spring of year 2: €4,200 with 31 trips" */
 export function bestText({ day, profit, trips }: NonNullable<Life['bestMonth']>): string {

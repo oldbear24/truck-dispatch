@@ -96,7 +96,7 @@ export type FuelAmount = 'full' | 'needed';
 /** Where the driver fills up: the station of the city where the trip begins, the own one there, the id of a stop at the road, or nowhere. */
 export interface FuelChoice { at: 'city' | 'yard' | 'none' | (string & {}); amount: FuelAmount }
 
-/** A place to fill up: the station of a city, the own one there (`at` is "yard"), or a stop at the road. Either the city or the stop is null. */
+/** A place to fill up: the station of a city, the own one there (`at` is "yard"), the one where the vehicle stands at the road ("here"), or a stop on the way. Either the city or the stop is null. */
 export interface FuelPlace { at: string; city: string | null; stop: Stop | null; /** Of a litre, in cents. */ price: number }
 
 /** The fuel of one trip in whole litres. The trip pays for what it burns, and not for what it fills up. */
@@ -174,6 +174,8 @@ export interface Leg {
   meters: number;
   /** Carries freight. */
   loaded: boolean;
+  /** The driving time where the vehicle has left the road before its end. Missing for all others. */
+  untilMs?: number;
 }
 
 export interface Segment {
@@ -242,6 +244,8 @@ export interface StopChoice {
 export interface StopPlan {
   /** Why it cannot stop, in a sentence. */
   why: string | null;
+  /** When it is free without that, if it cannot. */
+  freeAt?: number | null;
   /** One of both, if it can. */
   stop: Stop | null;
   city: string | null;
@@ -474,6 +478,8 @@ export interface TripSummary {
   income: number;
   profit: number;
   late: boolean;
+  /** The player has ended it before its goal. The city is that where it was, or the nearest one. Null for most. */
+  stopped?: { choice: StopChoice['id']; stop: Stop | null; city: string } | null;
   /** Null for a van, without a trailer and for a trip from before trailers. */
   trailer?: TrailerKind | null;
   /** Tonnes above the limit at the start. */
@@ -498,8 +504,6 @@ export interface TripReport extends TripSummary {
   serviceTrucks?: { kind: 'own' | 'neighbour'; name: string; companyId: number; companyName: string }[];
   /** The kind of trailer that the truck has fetched on the way. Null for most. */
   fetched?: TrailerKind | null;
-  /** The player has ended it before its goal. The city is that where it was, or the nearest one. */
-  stopped?: { choice: StopChoice['id']; stop: Stop | null; city: string } | null;
   /** Where it has begun, if that was at the road. */
   fromStop?: Stop | null;
   /** The load that the player has given up, and what that has cost. */

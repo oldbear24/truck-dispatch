@@ -3,7 +3,7 @@ import type { Order, Segment, StageKind, Trip, Truck, VehicleType } from './api'
 import { type Fit, cityOf, isAtLoad, nextLoads, placeOf } from './fleet';
 import { clock, kilometres, money, plural } from './format';
 import { goodsText } from './freight';
-import { ownStation, placeText } from './fuel/words';
+import { hereStation, ownStation, placeText } from './fuel/words';
 import { type Drive, isFetching } from './legs';
 import { type Names, listText, standsAt, tripEnds } from './names';
 import { isWithoutDriver } from './people/crew';
@@ -39,7 +39,7 @@ export function stageText(segments: Segment[], i: number, legs: Drive[], placeNa
     case 'rest': return stageName[kind] + spotText(spotAt(segments, i, legs), placeName);
     case 'swap': return stageName.swap;
     case 'park': return `Waiting for you${stop ? ` at ${stopText(stop)}` : ''}`;
-    case 'refuel': return `${stageName.refuel} at ${stop ? stopText(stop) : fuel?.stop?.at === 'yard' ? ownStation : 'the station in the city'}`;
+    case 'refuel': return `${stageName.refuel} at ${stop ? stopText(stop) : fuel?.stop?.at === 'yard' ? ownStation : fuel?.stop?.at === 'here' ? hereStation : 'the station in the city'}`;
     case 'service': return `${stageName.service} in the workshop`;
     case 'check': return stageName.check + (stop ? ` at ${stopText(stop)}` : '');
     case 'unload_rest':

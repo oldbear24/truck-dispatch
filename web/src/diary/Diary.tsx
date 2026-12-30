@@ -17,7 +17,7 @@ import { typeName } from '../vehicles';
 import { Badge } from './Badge';
 import './diary.css';
 import { Flag } from './Flag';
-import { bestText, farText, kmText, troubleText } from './words';
+import { bestText, farText, kmText, said, troubleText } from './words';
 
 /** Everything that a vehicle has seen, also of one that is not here any more. */
 export function Diary({ id, truck }: { id: number; /** Undefined after it was sold. */ truck: Truck | undefined }) {
@@ -44,17 +44,17 @@ export function Pages({ life, isHere }: { life: Life; isHere: boolean }) {
       <div className="plan-head">
         {isHere && <Link to={{ panel: 'trucks', truck: id }} className="quiet diary-back"><Icon name="back" />{name}</Link>}
         <h2>The diary of {name} <small>{typeName[type]} {number}</small></h2>
-        <p>{isInherited ? 'From your grandfather. With you from the first day' : `With you since ${past(since)}`}{goneAt !== null && `, until ${past(goneAt)}. ${soldFor === null ? 'It went back to the dealer' : `Sold for ${money(soldFor)}`}`}.</p>
+        <p>{isInherited ? 'From your grandfather. With you from the first day' : `With you since ${said(since)}`}{goneAt !== null && `, until ${said(goneAt)}. ${soldFor === null ? 'It went back to the dealer' : `Sold for ${money(soldFor)}`}`}.</p>
         <SmallPlate plate={plate} />
       </div>
       <div className="plan-side"><Showcase vehicle={vehicleOf(life)} /></div>
       <div className="plan-facts">
         <p className="diary-km"><b>{kilometres(meters)}</b>{far && <small>{far}</small>}</p>
-        {(badges.length > 0 || nextBadge) && (
+        {(badges.length > 0 || (nextBadge && isHere)) && (
           <section aria-label="Badges">
             <ul className="badges">
               {badges.map((b) => <li key={b.km}><Badge km={b.km} /><small>{past(b.at)}</small></li>)}
-              {nextBadge && <li className="is-next"><Badge km={nextBadge.km} isOpen /><small>{kmText(nextBadge.kmLeft)} left</small></li>}
+              {nextBadge && isHere && <li className="is-next"><Badge km={nextBadge.km} isOpen /><small>{kmText(nextBadge.kmLeft)} left</small></li>}
             </ul>
           </section>
         )}
@@ -72,7 +72,7 @@ export function Pages({ life, isHere }: { life: Life; isHere: boolean }) {
         {countries.length > 0 && (
           <section>
             <h3>Been in {plural(countries.length, 'country', 'countries')} and {plural(cities.length, 'city', 'cities')}</h3>
-            <ul className="been">{countries.map((c) => <li key={c.where}><Flag country={c.where} /><span><b>{countryOf(c.where).name}</b><small>first {past(c.firstAt)}, {plural(c.trips, 'trip')}</small></span></li>)}</ul>
+            <ul className="been">{countries.map((c) => <li key={c.where}><Flag country={c.where} /><span><b>{countryOf(c.where).name}</b><small>{plural(c.trips, 'trip')} since {said(c.firstAt)}</small></span></li>)}</ul>
             <p className="hint">{cities.map((c) => cityName(c.where)).join(', ')}</p>
           </section>
         )}

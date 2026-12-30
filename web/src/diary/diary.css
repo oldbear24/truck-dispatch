@@ -2,6 +2,7 @@
 .diary-back { display: inline-flex; gap: 0.25rem; align-items: center; margin-bottom: 0.375rem; }
 .diary-back .icon { width: 1.125rem; height: 1.125rem; }
 .diary .small-plate { margin-top: 0.375rem; }
+.diary-km { margin-top: 1rem; }
 .diary-km b { display: block; font: 750 2.25rem/1.15 var(--plate); font-variant-numeric: tabular-nums; }
 .diary-km small { font-size: 0.9375rem; color: var(--haze); }
 .diary section { margin-top: 1.5rem; }
@@ -31,4 +32,5 @@
 .fleet.is-gone a { color: var(--haze); }
 .trailer-list .fleet.is-gone a { grid-template-columns: 2.75rem 1fr; }
 .badge-card { position: relative; display: grid; grid-template-columns: auto 1fr; gap: 0.875rem; align-items: start; }
+.party-badge { position: relative; }
 .badge-card .buttons { margin-top: 0.75rem; }
