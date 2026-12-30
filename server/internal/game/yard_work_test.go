@@ -874,3 +874,28 @@ func TestAYardWakesUp(t *testing.T) {
 	})
 }
 
+// A small office looks at no other city, because that costs time for every player.
+func TestSmallOfficeSeesOnlyItsCity(t *testing.T) {
+	w := newWorld(t)
+	w.exec(`UPDATE yard SET size = 'large' WHERE id = 1`)
+	for level, want := range []int{0, 1, 1, 4} {
+		if level > 0 {
+			w.stands(1, sim.Office, level)
+		}
+		var list []string
+		w.scan(&list, `SELECT coalesce(array_agg(id), '{}') FROM (`+strings.Replace(officeSees, "$1", "1", 1)+`) x`)
+		if len(list) != want || level > 0 && !slices.Contains(list, "prague") {
+			t.Errorf("level %d sees %v, want %d cities", level, list, want)
+		}
+	}
+	w.exec(`UPDATE building SET level = 1`)
+	rows, err := w.db.Query(t.Context(), `EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF) `+strings.Replace(officeSees, "$1", "1", 1))
+	must(t, err)
+	lines, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	must(t, err)
+	for i, l := range lines {
+		if strings.Contains(l, "route_cache") && !strings.Contains(l, "never executed") {
+			t.Errorf("line %d of the plan reads roads:\n%s", i, strings.Join(lines, "\n"))
+		}
+	}
+}

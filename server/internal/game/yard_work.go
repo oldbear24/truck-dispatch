@@ -180,16 +180,18 @@ type fuelTakenPayload struct {
 
 // officeSees is a query for the cities whose loads the company in $1 always sees: those
 // with an office, and around a large one also the nearest others. Which ones those are
-// follows only from the map.
+// follows only from the map. A smaller office does not look at any other city, because
+// that means looking for a road from each of them.
 var officeSees = func() string {
 	var around []string
 	for _, l := range sim.Office.Levels() {
 		around = append(around, fmt.Sprint(l.Cities))
 	}
+	others := `(ARRAY[` + strings.Join(around, ", ") + `])[b.level]`
 	return `SELECT c.id FROM yard_books w JOIN yard y ON y.company_id = w.company_id AND y.left_at IS NULL JOIN building b ON b.yard_id = y.id AND b.kind = 'office' AND b.level > 0
 			JOIN city h ON h.id = y.city_id
-			CROSS JOIN LATERAL (SELECT o.id FROM city o WHERE o.id = h.id OR EXISTS (SELECT FROM route_cache r WHERE r.from_city = o.id)
-				ORDER BY power((o.lon - h.lon) * cos(radians(h.lat)), 2) + power(o.lat - h.lat, 2), o.id LIMIT 1 + (ARRAY[` + strings.Join(around, ", ") + `])[b.level]) c
+			CROSS JOIN LATERAL (SELECT h.id UNION ALL (SELECT o.id FROM city o WHERE ` + others + ` > 0 AND o.id <> h.id AND EXISTS (SELECT FROM route_cache r WHERE r.from_city = o.id)
+				ORDER BY power((o.lon - h.lon) * cos(radians(h.lat)), 2) + power(o.lat - h.lat, 2), o.id LIMIT ` + others + `)) c
 		WHERE w.company_id = $1 AND NOT w.is_asleep`
 }()
 
