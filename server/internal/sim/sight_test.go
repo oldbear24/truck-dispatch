@@ -13,6 +13,7 @@ import (
 var sightWays = map[string]struct{ km, minutes float64 }{
 	"grossglockner": {149, 116}, "hallstatt": {89, 59}, "bastei": {43, 43}, "koenigsstuhl": {61, 47},
 	"adrspach": {77, 72}, "snezka": {68, 54}, "strbske-pleso": {30, 22}, "ksiaz": {80, 79},
+	"koenigssee": {40, 31}, "cesky-krumlov": {34, 22}, "neuschwanstein": {130, 88},
 }
 
 // A load for a sight is worth it, but nobody gets rich with it. A good errand is the best one

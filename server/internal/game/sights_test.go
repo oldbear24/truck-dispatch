@@ -19,7 +19,7 @@ import (
 
 const aDay = 24 * time.Hour // real time
 
-// inSalzburg is a small world with our van 2 and the rival's van 4 in Salzburg, where two of the
+// inSalzburg is a small world with our van 2 and the rival's van 4 in Salzburg, where three of the
 // sights are. All roads for vans are 14 km long.
 func inSalzburg(t *testing.T) *world {
 	t.Helper()
@@ -66,7 +66,7 @@ func TestVanBringsSomethingToASight(t *testing.T) {
 	began := w.clock.now()
 	// The loads come within half a real day, one for each place.
 	seen := map[string]Freight{}
-	for len(seen) < 2 {
+	for len(seen) < 3 {
 		if w.clock.advance(marketInterval / 4); w.clock.now().Sub(began) > aDay/2+time.Hour {
 			t.Fatalf("only %+v after half a day", seen)
 		}
@@ -79,11 +79,11 @@ func TestVanBringsSomethingToASight(t *testing.T) {
 			seen[f.ToPlace] = f
 		}
 	}
-	if len(forSights(w.errands(w.rival))) != 2 || len(forSights(w.errands(other))) != 0 {
+	if len(forSights(w.errands(w.rival))) != 3 || len(forSights(w.errands(other))) != 0 {
 		t.Error("everybody who sees the loads of the city sees these, and nobody else")
 	}
 	p := w.postcards(w.ours)
-	if len(p.Cards) != 0 || len(p.Open) != 2 || p.Open[0] != (SightUntil{"grossglockner", seen["grossglockner"].ExpiresAt}) || len(p.Closed) != 0 {
+	if len(p.Cards) != 0 || len(p.Open) != 3 || p.Open[0] != (SightUntil{"grossglockner", seen["grossglockner"].ExpiresAt}) || len(p.Closed) != 0 {
 		t.Errorf("before: %+v", p)
 	}
 	f := seen["hallstatt"]
@@ -95,7 +95,7 @@ func TestVanBringsSomethingToASight(t *testing.T) {
 	}
 	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: van, FreightID: f.ID}, key(2)))
 	taken := w.clock.now()
-	if n := len(forSights(w.errands(w.rival))); n != 1 {
+	if n := len(forSights(w.errands(w.rival))); n != 2 {
 		t.Errorf("the rival sees %d loads, and one is taken", n)
 	}
 	before := w.cash()
@@ -349,7 +349,7 @@ func TestTheWorldNamesItsSights(t *testing.T) {
 	w := newEarth(t)
 	view, err := w.World(t.Context())
 	must(t, err)
-	if len(view.SpecialPlaces) != 8 {
+	if len(view.SpecialPlaces) != 11 {
 		t.Fatalf("%d places", len(view.SpecialPlaces))
 	}
 	for i, s := range places.Sights() {

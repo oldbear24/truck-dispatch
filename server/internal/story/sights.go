@@ -32,4 +32,10 @@ var Sights = []Sight{
 		"The air is so fresh here that I have put some of it into the tyres."},
 	{"ksiaz", "A knight's armour",
 		"The knight sat beside me the whole way. He did not talk much, but he was a good listener."},
+	{"koenigssee", "A trumpet for the boat captain",
+		"The captain played the trumpet, and the mountain played it back. I tried it with the horn. Now we have to leave."},
+	{"cesky-krumlov", "Honey for the bears at the castle",
+		"The bears looked at the honey, then at me, then at the honey again. I left quickly."},
+	{"neuschwanstein", "400 candles",
+		"The king who built this castle did not think of a parking place. I have been driving around it for half an hour."},
 }
