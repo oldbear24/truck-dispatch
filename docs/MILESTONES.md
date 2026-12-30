@@ -506,7 +506,7 @@ One or two of these come with every step, because they are small and make people
 
 - [ ] Postcards from drivers, with a wall for them in the Notebook (M2)
 - [ ] A complete country of postcards brings something for the yard
-- [ ] **Special places for vans** (the owner's idea of 30 December 2026: "note Grossglockner for later, I would like to have some places where a van can go, tied to some postcards, some cargo"). Beautiful places on the
+- [x] **Special places for vans** (the owner's idea of 30 December 2026: "note Grossglockner for later, I would like to have some places where a van can go, tied to some postcards, some cargo"). Beautiful places on the
   map that no truck reaches, with a sign of their own. The first one is the Großglockner with its mountain road in Austria
   - **Decided by the owner on 30 December 2026:** this is the next update after v0.15.0. It starts with about 8 places, a special load for the van at each one and a postcard for the first visit. The
     owner sees the list of places and all texts before anybody builds them
@@ -515,6 +515,8 @@ One or two of these come with every step, because they are small and make people
   - Some are open only in summer, as the real mountain road, and some loads come only in one season
   - More places to look at: Hallstatt and the Königssee, the Bastei and the Pravčice Gate, the Brocken, the chalk cliffs of Rügen, the Adršpach rocks, the High Tatras, the Sněžka
   - Questions for the plan: are toll roads and closed roads right in the map, how do the bends look in "Ride along", and does a van have the heights for it
+  - **Released** with v0.16.0 on 31 December 2026: Großglockner, Hallstatt, Bastei, Königsstuhl, Adršpach, Sněžka, Štrbské Pleso and Książ Castle, with a wall of postcards in the Notebook. More places that a van can
+    reach: Königssee, Český Krumlov, Neuschwanstein. The Brocken has no public road
 - [ ] Own road map: every road that was driven lights up, with a percentage (M2)
 - [ ] Special jobs: a stage for a band, a wind turbine blade with an escort, the Christmas tree for Prague (M2)
 - [ ] The ghost truck, and grandfather's secret (M2)

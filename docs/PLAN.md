@@ -896,6 +896,12 @@ of stops. Five game days with the same clock, luck and commands gave the same 42
   each load to look at other markets brought up to 8% more.
 - What needs new luck has a source of its own, so an old world goes on with the same luck as before.
 
+**In v0.16.0:** "Beautiful places" (migration 031).
+
+- Eight places that only vans reach (`server/internal/places/sights.go`, texts in STORY.md). Each belongs to a city, as the towns do, and the usual market never
+  sends anything there. A special load for it comes 1 to 2 real days after the last one and pays about 23 EUR an hour with the way back, a usual van load 22.
+- The first delivery of a company there brings a postcard, which keeps the van and the driver as they were. Großglockner is closed in winter.
+
 **Next:** milestone 2. Milestone 1 is built, except the later steps to about 60 cities. Nobody has tried yet whether a
 stranger can play for a week without help.
 
