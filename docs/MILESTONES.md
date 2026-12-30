@@ -506,6 +506,8 @@ One or two of these come with every step, because they are small and make people
 - [ ] A complete country of postcards brings something for the yard
 - [ ] **Special places for vans** (the owner's idea of 30 December 2026: "note Grossglockner for later, I would like to have some places where a van can go, tied to some postcards, some cargo"). Beautiful places on the
   map that no truck reaches, with a sign of their own. The first one is the Großglockner with its mountain road in Austria
+  - **Decided by the owner on 30 December 2026:** this is the next update after v0.15.0. It starts with about 8 places, a special load for the van at each one and a postcard for the first visit. The
+    owner sees the list of places and all texts before anybody builds them
   - A van gets a small special load there: food for the mountain hut, a new telescope, a wedding cake. It has to arrive in one piece, and pays with more than money
   - The first visit brings a postcard with the own van in front of the place, for the wall in the Notebook and the museum
   - Some are open only in summer, as the real mountain road, and some loads come only in one season
