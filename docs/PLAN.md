@@ -405,6 +405,9 @@ Leasing should make the second truck reachable within the first two days.
   the matrix function of Valhalla can help: it finds lengths about 35 times faster, but no line for the map, so the game would ask
   for the line of a road only when somebody needs it.
 - Each region is a content pack: cities, industries, plots, driver rules, weight limits, fuel, tolls, trucks.
+- Every city has 20 to 30 real sites for the yards of companies, in areas for industry and trade that a 40 t truck reaches:
+  `server/internal/sites/sites.csv`, 1,454 in all. `server/cmd/sites` makes them out of the raw map files with a route
+  planner. It keeps the cities that the list already has, because a site with a yard never moves.
 - Trucks do not cross oceans. Intercontinental work goes through ports: one company hauls the container to
   the port, a ship leg runs on a schedule, and a branch or partner delivers it on the other side.
 

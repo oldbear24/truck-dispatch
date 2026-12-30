@@ -187,3 +187,10 @@ func btoi(b bool) int {
 	}
 	return 0
 }
+
+// isBehindTheMap reports whether the map ends at the border of a country. The files have
+// a few of its stops, but no road of the game leads there. Those of Hungary, Denmark and
+// the Netherlands were released before this rule, so they stay.
+func isBehindTheMap(country string) bool {
+	return slices.Contains([]string{"CH", "IT", "LI", "SI"}, country)
+}

@@ -17,6 +17,8 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/osm"
 )
 
 func main() {
@@ -33,7 +35,7 @@ func main() {
 	list := choose(found, towns)
 	var wg sync.WaitGroup
 	for i := range list {
-		wg.Go(func() { list[i].country = countryOf(regions, point{list[i].lat, list[i].lon}) })
+		wg.Go(func() { list[i].country = osm.CountryOf(regions, osm.Point{Lat: list[i].lat, Lon: list[i].lon}) })
 	}
 	wg.Wait()
 	list = slices.DeleteFunc(list, func(s stop) bool { return isBehindTheMap(s.country) })
@@ -78,53 +80,53 @@ func yesNo(b bool) string {
 
 // search reads all files three times: first the tags, then the ways that make the
 // borders, and then where the nodes of all ways are that it has found.
-func search(files []string) (found []stop, towns []town, regions []*region, err error) {
+func search(files []string) (found []stop, towns []town, regions []*osm.Region, err error) {
 	var mu sync.Mutex
-	regionOfID := map[int64]*region{} // several files have the same one
-	corners := map[int64]*point{}     // of areas and borders
+	regionOfID := map[int64]*osm.Region{} // several files have the same one
+	corners := map[int64]*osm.Point{}     // of areas and borders
 	var areas [][]int64
 	var areaOf []int // index of the stop
 	for _, file := range files {
-		if err := readFile(file, func(b block) {
-			b.nodes(func(n node) {
-				if n.tags == nil {
+		if err := osm.ReadFile(file, func(b osm.Block) {
+			b.Nodes(func(n osm.Node) {
+				if n.Tags == nil {
 					return
 				}
-				s, isStop := stopOf(n.tags)
-				isTown := n.tags["name"] != "" && (n.tags["place"] == "city" || n.tags["place"] == "town" || n.tags["place"] == "village")
+				s, isStop := stopOf(n.Tags)
+				isTown := n.Tags["name"] != "" && (n.Tags["place"] == "city" || n.Tags["place"] == "town" || n.Tags["place"] == "village")
 				if !isStop && !isTown {
 					return
 				}
 				mu.Lock()
 				defer mu.Unlock()
 				if isTown {
-					towns = append(towns, town{n.tags["name"], n.lat, n.lon})
+					towns = append(towns, town{n.Tags["name"], n.Lat, n.Lon})
 				}
 				if isStop {
-					s.id, s.lat, s.lon = fmt.Sprintf("n%d", n.id), n.lat, n.lon
+					s.id, s.lat, s.lon = fmt.Sprintf("n%d", n.ID), n.Lat, n.Lon
 					found = append(found, s)
 				}
 			})
-			b.ways(func(w way) {
-				s, isStop := stopOf(w.tags)
-				if !isStop || len(w.nodes) == 0 {
+			b.Ways(func(w osm.Way) {
+				s, isStop := stopOf(w.Tags)
+				if !isStop || len(w.Nodes) == 0 {
 					return
 				}
 				mu.Lock()
 				defer mu.Unlock()
-				s.id = fmt.Sprintf("w%d", w.id)
-				areas, areaOf = append(areas, w.nodes), append(areaOf, len(found))
+				s.id = fmt.Sprintf("w%d", w.ID)
+				areas, areaOf = append(areas, w.Nodes), append(areaOf, len(found))
 				found = append(found, s)
-				for _, id := range w.nodes {
-					corners[id] = new(point{})
+				for _, id := range w.Nodes {
+					corners[id] = new(osm.Point{})
 				}
 			})
-			b.relations(func(r relation) {
-				if region, ok := regionOf(r); ok {
+			b.Relations(func(r osm.Relation) {
+				if region, ok := osm.RegionOf(r); ok {
 					mu.Lock()
 					defer mu.Unlock()
-					if regionOfID[r.id] == nil {
-						regionOfID[r.id] = &region
+					if regionOfID[r.ID] == nil {
+						regionOfID[r.ID] = &region
 					}
 				}
 			})
@@ -134,22 +136,22 @@ func search(files []string) (found []stop, towns []town, regions []*region, err 
 	}
 	borders := map[int64][]int64{} // nodes of each way
 	for _, r := range regionOfID {
-		for _, id := range r.ways {
+		for _, id := range r.Ways {
 			borders[id] = nil
 		}
 	}
 	for _, file := range files {
-		if err := readFile(file, func(b block) {
-			b.ways(func(w way) {
+		if err := osm.ReadFile(file, func(b osm.Block) {
+			b.Ways(func(w osm.Way) {
 				mu.Lock()
 				defer mu.Unlock()
-				if _, isBorder := borders[w.id]; !isBorder {
+				if _, isBorder := borders[w.ID]; !isBorder {
 					return
 				}
-				borders[w.id] = w.nodes
-				for _, id := range w.nodes {
+				borders[w.ID] = w.Nodes
+				for _, id := range w.Nodes {
 					if corners[id] == nil {
-						corners[id] = new(point{})
+						corners[id] = new(osm.Point{})
 					}
 				}
 			})
@@ -158,12 +160,12 @@ func search(files []string) (found []stop, towns []town, regions []*region, err 
 		}
 	}
 	for _, file := range files {
-		if err := readFile(file, func(b block) {
-			b.nodes(func(n node) {
+		if err := osm.ReadFile(file, func(b osm.Block) {
+			b.Nodes(func(n osm.Node) {
 				// The map itself does not change any more, and a file has each node only
 				// once. So this needs no lock.
-				if at := corners[n.id]; at != nil {
-					*at = point{n.lat, n.lon}
+				if at := corners[n.ID]; at != nil {
+					*at = osm.Point{Lat: n.Lat, Lon: n.Lon}
 				}
 			})
 		}); err != nil {
@@ -173,8 +175,8 @@ func search(files []string) (found []stop, towns []town, regions []*region, err 
 	for i, nodes := range areas {
 		s, n := &found[areaOf[i]], 0.0
 		for _, id := range nodes {
-			if at := corners[id]; at.lat != 0 {
-				s.lat, s.lon, n = s.lat+at.lat, s.lon+at.lon, n+1
+			if at := corners[id]; at.Lat != 0 {
+				s.lat, s.lon, n = s.lat+at.Lat, s.lon+at.Lon, n+1
 			}
 		}
 		if n > 0 {
@@ -183,7 +185,7 @@ func search(files []string) (found []stop, towns []town, regions []*region, err 
 	}
 	for _, id := range slices.Sorted(maps.Keys(regionOfID)) {
 		r := regionOfID[id]
-		r.draw(borders, corners)
+		r.Draw(borders, corners)
 		regions = append(regions, r)
 	}
 	return found, towns, regions, nil
