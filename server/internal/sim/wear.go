@@ -252,6 +252,9 @@ func WearOf(parts []WearPart, conditions []float64) Wear {
 const (
 	WreckPercent    = 20
 	BookMorePercent = 1
+	// BookMoreAfter is how far somebody has to look after it for that, in metres. Otherwise
+	// a click before the sale would be enough.
+	BookMoreAfter = 5_000_000
 )
 
 // ValueWith returns the value of a vehicle whose parts need some money first.

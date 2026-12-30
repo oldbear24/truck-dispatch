@@ -133,6 +133,10 @@ type CareView struct {
 	BreaksLess int `json:"breaksLess"` // percent of the usual breakdowns that good parts keep away, 0 with the usual way
 
 	Defect *DefectNow `json:"defect"` // null for most
+
+	// Undo is what comes back if the player looks after it again before the next departure.
+	// Null if he has not just gone back to the usual way.
+	Undo *sim.Money `json:"undo"`
 }
 
 // DefectNow is what the seller of a used vehicle has left out. The first repair of that part is
@@ -278,8 +282,12 @@ func (g *Game) Care(ctx context.Context, companyID, truckID int64) (v CareView, 
 			}
 		} else if r, err := readRule(ctx, tx, companyID); err != nil {
 			return err
+		} else if since, paid, err := undoCare(ctx, tx, truckID); err != nil {
+			return err
 		} else {
-			rule = r
+			if rule = r; since != nil {
+				v.Undo = &paid
+			}
 		}
 		r := m.Type.Rates(*g.rates())
 		v.Ways = WaysPer100{All: sim.Money(math.Round(100 * float64(r.UpkeepPerKm) * m.Upkeep)), Rules: g.per100Km(m, own, float64(rule.Below)), Self: g.per100Km(m, own, sim.WornAt+2)}
@@ -335,14 +343,17 @@ func (g *Game) setCare(ctx context.Context, companyID int64, what map[string]any
 			return 0, err
 		}
 		var sum sim.Money
-		costs := map[int64]sim.Money{}
+		costs, back := map[int64]sim.Money{}, map[int64]sim.Money{}
 		for _, id := range trucks {
-			paid, isNew, err := g.changeCare(ctx, tx, companyID, id, way)
+			paid, returned, isNew, err := g.changeCare(ctx, tx, companyID, id, way)
 			if err != nil {
 				return 0, err
 			}
 			if sum += paid; paid > 0 {
 				costs[id] = paid
+			}
+			if returned > 0 {
+				back[id] = returned
 			}
 			if isNew {
 				changed = append(changed, id)
@@ -357,6 +368,11 @@ func (g *Game) setCare(ctx context.Context, companyID int64, what map[string]any
 					return 0, err
 				}
 			}
+			if back[id] > 0 {
+				if err := bookVehicle(ctx, tx, companyID, g.now(), "repair", &id, nil, entry{"upkeep", back[id]}); err != nil {
+					return 0, err
+				}
+			}
 		}
 		return 0, nil
 	})
@@ -368,25 +384,46 @@ func (g *Game) setCare(ctx context.Context, companyID int64, what map[string]any
 	return err
 }
 
-// changeCare does so for one vehicle and returns the price, which nobody has paid yet.
-func (g *Game) changeCare(ctx context.Context, tx pgx.Tx, companyID, truckID int64, way sim.Care) (price sim.Money, isNew bool, err error) {
+// changeCare does so for one vehicle. It returns the price, which nobody has paid yet, and
+// what comes back.
+//
+// Whoever goes back to the usual way pays for everything that the parts have gone through,
+// also on the trip that the vehicle is on. So nobody can do that while it is not certain how
+// long that trip gets. And whoever takes the care over again before the next departure has
+// changed nothing: he gets his money and the old parts back.
+func (g *Game) changeCare(ctx context.Context, tx pgx.Tx, companyID, truckID int64, way sim.Care) (price, back sim.Money, isNew bool, err error) {
 	w, err := locate(ctx, tx, companyID, truckID)
 	if err != nil {
-		return 0, false, err
+		return 0, 0, false, err
 	}
 	before := sim.CareAll
 	if w.wear != nil {
 		before = w.wear.Way
 	}
-	if before == way {
-		return 0, false, nil
+	switch {
+	case before == way:
+		return 0, 0, false, nil
+	case way == sim.CareAll && (w.paused || w.turn.isWait()):
+		return 0, 0, false, ErrWaits
+	case before == sim.CareAll:
+		since, back, err := undoCare(ctx, tx, truckID)
+		if err != nil {
+			return 0, 0, false, err
+		}
+		if since != nil {
+			if _, err := tx.Exec(ctx, `UPDATE truck SET care = $2, care_since = NULL, care_trip = NULL, defect = coalesce((SELECT defect FROM part_work WHERE truck_id = $1 AND at = $3 AND done_by = $4 AND defect IS NOT NULL LIMIT 1), defect) WHERE id = $1`, truckID, way, *since, byChange); err != nil {
+				return 0, 0, false, err
+			}
+			_, err := tx.Exec(ctx, `DELETE FROM part_work WHERE truck_id = $1 AND at = $2 AND done_by = $3 AND price > 0`, truckID, *since, byChange)
+			return 0, back, true, err
+		}
 	}
 	note := workNote{at: g.now(), becomes: sim.KeptAt, by: byChange}
 	switch {
 	case before == sim.CareAll:
 		for _, p := range w.crew.Model.Parts() {
 			if err := addWork(ctx, tx, truckID, pricedJob{workItem: workItem{Part: p.ID}, Was: sim.KeptAt}, note); err != nil {
-				return 0, false, err
+				return 0, 0, false, err
 			}
 		}
 	case way == sim.CareAll:
@@ -400,13 +437,25 @@ func (g *Game) changeCare(ctx context.Context, tx pgx.Tx, companyID, truckID int
 			if one > 0 {
 				price += one
 				if err := addWork(ctx, tx, truckID, pricedJob{workItem: workItem{Part: p.ID}, Price: one, Was: c}, note); err != nil {
-					return 0, false, err
+					return 0, 0, false, err
 				}
 			}
 		}
 	}
-	_, err = tx.Exec(ctx, `UPDATE truck SET care = $2, repairs = CASE WHEN $2 = 'all' THEN NULL ELSE repairs END WHERE id = $1`, truckID, way)
-	return price, true, err
+	_, err = tx.Exec(ctx, `UPDATE truck SET care = $2, repairs = CASE WHEN $2 = 'all' THEN NULL ELSE repairs END, care_since = CASE WHEN $2 = 'all' THEN $3::timestamptz END,
+		care_trip = CASE WHEN $2 = 'all' THEN (SELECT coalesce(max(id), 0) FROM trip WHERE truck_id = $1) END WHERE id = $1`, truckID, way, note.at)
+	return price, 0, true, err
+}
+
+// undoCare returns when somebody has gone back to the usual way for a vehicle, and what that
+// has cost, if it has not left since then. Otherwise the time is nil.
+func undoCare(ctx context.Context, q querier, truckID int64) (since *time.Time, paid sim.Money, err error) {
+	err = q.QueryRow(ctx, `SELECT k.care_since, (SELECT coalesce(sum(p.price), 0)::bigint FROM part_work p WHERE p.truck_id = k.id AND p.at = k.care_since AND p.done_by = $2 AND p.price > 0)
+		FROM truck k WHERE k.id = $1 AND NOT EXISTS (SELECT FROM trip t WHERE t.truck_id = k.id AND t.id > k.care_trip)`, truckID, byChange).Scan(&since, &paid)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, 0, nil
+	}
+	return since, paid, err
 }
 
 // RepairOrder is work that a player wants.
@@ -511,8 +560,10 @@ func (g *Game) Repair(ctx context.Context, companyID, truckID int64, o RepairOrd
 		_, err = tx.Exec(ctx, `UPDATE truck SET busy_with = 'workshop', busy_until = $2 WHERE id = $1`, truckID, w.begins(now).Add(g.clock.Real(takes)).Truncate(time.Millisecond))
 		return 0, err
 	})
-	if err == nil {
-		g.OnTruckChange(truckID)
+	if err == nil && o.IsNow {
+		g.OnTruckChange(truckID) // everybody sees new parts
+	} else if err == nil {
+		g.OnNextChange(companyID, truckID)
 	}
 	return err
 }
@@ -611,6 +662,7 @@ type ServiceBook struct {
 	Total      sim.Money   `json:"total"`
 	Per100Km   *sim.Money  `json:"per100Km"`   // null before it has driven anything
 	IsComplete bool        `json:"isComplete"` // no part was ever driven too far
+	KmToBonus  int64       `json:"kmToBonus"`  // of own care, until a complete one makes the vehicle worth more. 0 if it does so now.
 	IsOld      bool        `json:"isOld"`      // it had another life before, of which nobody knows
 }
 
@@ -635,6 +687,9 @@ func (g *Game) ServiceBook(ctx context.Context, companyID, truckID int64) (b Ser
 	}
 	if wear != nil && slices.Min(wear.conditions(sim.ModelByID(model))) < sim.WornAt {
 		b.IsComplete = false // nobody has replaced it yet, but it is too late already
+	}
+	if wear != nil {
+		b.KmToBonus = (max(sim.BookMoreAfter-wear.since(sim.ModelByID(model)), 0) + 999) / 1000
 	}
 	b.IsOld = b.IsOld || sim.ModelByID(model).IsUsed || sim.ModelByID(model).IsOld
 	rows, err := g.db.Query(ctx, `SELECT min(id), at, min(meters), min(city_id), min(shop), done_by, sum(price)::bigint, json_agg(json_build_object('part', part, 'quality', CASE WHEN is_cheap THEN 'cheap' ELSE 'original' END) ORDER BY id)

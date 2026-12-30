@@ -134,7 +134,7 @@ type TripView struct {
 
 	FromStop    *StopRef `json:"fromStop"`    // where it began, for one from a stop on the road
 	StopsAt     *StopsAt `json:"stopsAt"`     // null for most, and for other companies
-	OpensMarket bool     `json:"opensMarket"` // the company sees the loads of its goal already
+	OpensMarket *bool    `json:"opensMarket"` // the company sees the loads of its goal already. Null for other companies.
 	MarketAt    *int64   `json:"marketAt"`    // when it will, for one that opens it later. Null for most, and for other companies.
 }
 
@@ -348,12 +348,12 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		}
 		if isPaused != nil && *isPaused {
 			if nextData != nil {
-				waits[v.ID] = pausedTrip{*tripID, nextData}
+				waits[v.ID] = pausedTrip{*tripID, paused, nextData}
 			}
 			return v, nil
 		}
 		v.Trip = &TripView{ID: *tripID, From: *from, To: *to, Legs: legs, Segments: viewsOf(segments), Detours: []DetourView{}, Meters: extra,
-			DepartedAt: departed.UnixMilli(), ArrivesAt: arrives.UnixMilli(), Cargo: cargo, Tonnes: tonnes, ByDispatcher: byDispatcher, Fuel: use.view(), OpensMarket: opensMarket}
+			DepartedAt: departed.UnixMilli(), ArrivesAt: arrives.UnixMilli(), Cargo: cargo, Tonnes: tonnes, ByDispatcher: byDispatcher, Fuel: use.view()}
 		if fromStop != nil {
 			v.Trip.FromStop = &fromStop.StopRef
 		}
@@ -376,7 +376,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			if trailer != nil {
 				v.Trip.Trailer = &Hitched{*trailer, fetch == nil && slices.ContainsFunc(segments, func(s storedStage) bool { return s.Kind == string(sim.Swap) }), left}
 			}
-			v.Trip.Fetches = fetch
+			v.Trip.Fetches, v.Trip.OpensMarket = fetch, &opensMarket
 			if tonnes != nil && v.Type == sim.Truck.ID {
 				v.Trip.weigh(*tonnes, legs[len(legs)-1].Meters)
 				for _, s := range v.Trip.Segments {
@@ -398,6 +398,10 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		}
 		if turn != nil && turn.Choice == giveUp {
 			v.Trip.Income = new(-turn.Penalty)
+		}
+		if turn.isWait() && nextData != nil {
+			waits[v.ID] = pausedTrip{*tripID, "active", nextData}
+			return v, nil
 		}
 		next, err := g.nextViews(nextData, heard, nil)
 		for i, view := range []**NextView{&v.Next, &v.AfterNext} {

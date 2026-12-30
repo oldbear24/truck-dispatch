@@ -183,19 +183,19 @@ func (g *Game) closing(ctx context.Context, companyID, yardID int64, plot int, k
 	request["yard"] = yardID
 	var trucks, guests []int64
 	result, err := g.once(ctx, companyID, key, request, func(tx pgx.Tx) (_ int64, err error) {
-		if guests, err = allComeOut(ctx, tx, companyID, yardID, plot); err != nil {
-			return 0, err
-		}
 		var hasOther bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM yard y JOIN building b ON b.yard_id = y.id WHERE y.company_id = $1 AND b.kind = 'office' AND b.level >= 2 AND NOT (y.id = $2 AND $3 IN (0, b.plot)))`,
 			companyID, yardID, plot).Scan(&hasOther); err != nil {
 			return 0, err
 		}
 		if !hasOther {
-			var err error
 			if _, trucks, err = g.clearDesk(ctx, tx, companyID, secondDesk); err != nil {
 				return 0, err
 			}
+		}
+		// The trailers come after the trucks, like everywhere.
+		if guests, err = allComeOut(ctx, tx, companyID, yardID, plot); err != nil {
+			return 0, err
 		}
 		return g.lockedYards(ctx, tx, companyID, inOne(yardID, command))
 	})

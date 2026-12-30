@@ -89,7 +89,7 @@ func TestStopAnEmptyTrip(t *testing.T) {
 		must(t, w.StopTrip(t.Context(), w.ours, 1, o, key(3)))
 	}
 	trip := w.truck().Trip
-	if s := trip.StopsAt; s == nil || s.Choice != stopHere || s.Stop.ID != next.ID || s.At != *q.StopsAt || trip.ArrivesAt != *q.StopsAt || trip.OpensMarket || trip.MarketAt != nil {
+	if s := trip.StopsAt; s == nil || s.Choice != stopHere || s.Stop.ID != next.ID || s.At != *q.StopsAt || trip.ArrivesAt != *q.StopsAt || *trip.OpensMarket || trip.MarketAt != nil {
 		t.Errorf("trip = %+v, %+v", trip, trip.StopsAt)
 	}
 	if !slices.Equal(trip.Segments[:0], before.Segments[:0]) || trip.Segments[0].StartsAt != before.Segments[0].StartsAt || len(trip.Segments) != 1 || *trip.Legs[0].UntilMs != (75*time.Minute).Milliseconds() {
@@ -140,7 +140,7 @@ func TestStopAnEmptyTrip(t *testing.T) {
 	}
 	order.Start = next.ID
 	must(t, w.Dispatch(t.Context(), w.ours, order, keyB))
-	if k := w.truck(); k.At != nil || k.Trip.FromStop.ID != next.ID || k.Trip.ArrivesAt != b.ArrivesAt || !k.Trip.OpensMarket {
+	if k := w.truck(); k.At != nil || k.Trip.FromStop.ID != next.ID || k.Trip.ArrivesAt != b.ArrivesAt || !*k.Trip.OpensMarket {
 		t.Errorf("trip = %+v", k.Trip)
 	}
 	w.arrive()
@@ -200,7 +200,7 @@ func TestWaitWithALoadAndDriveOn(t *testing.T) {
 	}
 	// As long as it is not there, the player can take it back.
 	w.stop(later, 1)
-	if s := w.truck().Trip.StopsAt; s == nil || s.Choice != later || !w.truck().Trip.OpensMarket {
+	if s := w.truck().Trip.StopsAt; s == nil || s.Choice != later || !*w.truck().Trip.OpensMarket {
 		t.Errorf("stops at %+v", s)
 	}
 	back := w.stopQuote()
@@ -257,7 +257,7 @@ func TestWaitWithALoadAndDriveOn(t *testing.T) {
 		w.arrive()
 	}
 	list := w.finished()
-	if len(list) != 1 || list[0].Stopped != nil || list[0].Meters != usual.Meters || list[0].Cargo == nil || !w.truck().Trip.OpensMarket {
+	if len(list) != 1 || list[0].Stopped != nil || list[0].Meters != usual.Meters || list[0].Cargo == nil || !*w.truck().Trip.OpensMarket {
 		t.Errorf("finished = %+v", list)
 	}
 	w.wantBooksInOrder()
@@ -439,7 +439,7 @@ func TestTurningAroundTooSoon(t *testing.T) {
 		t.Fatalf("quote = %+v", b)
 	}
 	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, To: "berlin"}, keyB))
-	if k := w.truck().Trip; k.OpensMarket || *k.MarketAt != *b.MarketAt || w.seesLoadsOf("berlin") || w.asRival().Trip.MarketAt != nil {
+	if k := w.truck().Trip; *k.OpensMarket || *k.MarketAt != *b.MarketAt || w.seesLoadsOf("berlin") || w.asRival().Trip.MarketAt != nil {
 		t.Errorf("trip = %+v", k)
 	}
 	w.steps(lookAfter - 2*time.Minute)
@@ -449,7 +449,7 @@ func TestTurningAroundTooSoon(t *testing.T) {
 	var told []int64
 	w.OnNextChange = func(_, truck int64) { told = append(told, truck) }
 	w.steps(4 * time.Minute)
-	if k := w.truck().Trip; !w.seesLoadsOf("berlin") || !k.OpensMarket || k.MarketAt != nil || !slices.Equal(told, []int64{1}) {
+	if k := w.truck().Trip; !w.seesLoadsOf("berlin") || !*k.OpensMarket || k.MarketAt != nil || !slices.Equal(told, []int64{1}) {
 		t.Errorf("after that time: %+v, told %v", k, told)
 	}
 
@@ -466,7 +466,7 @@ func TestTurningAroundTooSoon(t *testing.T) {
 		t.Errorf("after the pause: %+v", b)
 	}
 	w.dispatch(key(9))
-	if !w.truck().Trip.OpensMarket {
+	if !*w.truck().Trip.OpensMarket {
 		t.Error("after the pause, the goal is closed")
 	}
 }
@@ -838,7 +838,7 @@ func stopAtRandom(t *testing.T, seed uint64) map[string]int {
 		var none NoTrailer
 		var inv Invalid
 		return err == nil || errors.As(err, &no) || errors.As(err, &none) || errors.As(err, &inv) || slices.ContainsFunc([]error{ErrBusy, ErrPaused, ErrNotPaused, ErrNotOnTrip, ErrSameCity, ErrFreightGone, ErrNoMoney,
-			ErrNextBooked, ErrNoNext, ErrFee, ErrOtherPrice, ErrOtherStop, ErrTrailerBusy, ErrTrailerHere, ErrAnswered, ErrTooLate, ErrNewPlan, ErrNoDriver, ErrAllCare, ErrPartGone, ErrNoBuilding, ErrTooExpensive}, func(x error) bool { return errors.Is(err, x) })
+			ErrNextBooked, ErrNoNext, ErrFee, ErrOtherPrice, ErrOtherStop, ErrTrailerBusy, ErrTrailerHere, ErrAnswered, ErrTooLate, ErrNewPlan, ErrNoDriver, ErrAllCare, ErrPartGone, ErrNoBuilding, ErrTooExpensive, ErrStopsSoon, ErrWaits}, func(x error) bool { return errors.Is(err, x) })
 	}
 	did := map[string]int{}
 	cities := []string{"prague", "hamburg", "berlin", "kiel"}

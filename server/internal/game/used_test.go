@@ -371,6 +371,7 @@ func TestTheUsualWayRepairsADefect(t *testing.T) {
 	if paid := before - w.cash(); paid != v.ToAll || paid < secret.Defect.Price {
 		t.Errorf("paid %d, want %d", paid, v.ToAll)
 	}
+	w.exec(`UPDATE truck SET care_since = NULL WHERE id = $1`, id) // as after a departure
 	must(t, w.SetCare(t.Context(), w.ours, id, sim.CareSelf, 0, key(3)))
 	if v, err = w.Care(t.Context(), w.ours, id); err != nil || v.Defect != nil || v.part("engine").Percent != sim.KeptAt {
 		t.Errorf("care = %+v, %v", v, err)

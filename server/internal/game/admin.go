@@ -162,6 +162,9 @@ func (g *Game) MoveTruck(ctx context.Context, truckID int64, city, place string,
 			if was.City != nil && *was.City == city && (place == "" || *was.Place == place) {
 				return ErrSameCity
 			}
+			if err := g.leaveMuseum(ctx, tx, was.Company.ID, truckID); err != nil {
+				return err
+			}
 			if err := park(ctx, tx, truckID, city, to); err != nil {
 				return err
 			}
@@ -188,10 +191,28 @@ func (g *Game) MoveTruck(ctx context.Context, truckID int64, city, place string,
 	}
 }
 
-func park(ctx context.Context, tx pgx.Tx, truckID int64, city, place string) error {
-	if _, err := tx.Exec(ctx, `DELETE FROM museum_stand WHERE truck_id = $1`, truckID); err != nil {
+// leaveMuseum takes a vehicle away from its stand, if it has one. What visitors have paid until
+// now stays in the books.
+func (g *Game) leaveMuseum(ctx context.Context, tx pgx.Tx, companyID, truckID int64) error {
+	var isShown bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM museum_stand WHERE truck_id = $1)`, truckID).Scan(&isShown); err != nil || !isShown {
 		return err
 	}
+	if err := lockYards(ctx, tx, companyID); err != nil {
+		return err
+	}
+	yards, err := yardsOf(ctx, tx, companyID)
+	if err != nil {
+		return err
+	}
+	if err := g.countYards(ctx, tx, companyID, yards, g.now()); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `DELETE FROM museum_stand WHERE truck_id = $1`, truckID)
+	return err
+}
+
+func park(ctx context.Context, tx pgx.Tx, truckID int64, city, place string) error {
 	_, err := tx.Exec(ctx, `UPDATE truck SET city_id = $2, place_id = $3, at_stop = NULL WHERE id = $1`, truckID, city, place)
 	return err
 }
