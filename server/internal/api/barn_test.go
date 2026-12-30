@@ -7,9 +7,11 @@ func TestBarnFindsInThePage(t *testing.T) {
 	p := newPanel(t)
 	anna := p.anna
 	anna.wantText("GET", "/api/barn", nil, `[]`)
-	p.exec(`INSERT INTO driver (company_id, name, age, face, home_city, city_id, is_owner, can_leave, wage, traits, hours, hours_at, ready_at) VALUES (2, 'Marta', 52, 4, 'prague', 'prague', false, true, 100, '{}', '{"extensionsLeft": 2}', $1, $1)`, p.game.Now())
-	p.exec(`INSERT INTO barn_find (company_id, model, told_by, city_id, price, way_ms, heard_at, until, driver_id)
-		SELECT 2, 'pelikan', 'other', 'kiel', 150000, 3600000 * 8, $1::timestamptz, $1::timestamptz + interval '1 hour', id FROM driver WHERE name = 'Marta'`, p.game.Now())
+	// Another driver can have the same name by chance, so this has to be exactly the new one.
+	p.exec(`WITH marta AS (INSERT INTO driver (company_id, name, age, face, home_city, city_id, is_owner, can_leave, wage, traits, hours, hours_at, ready_at)
+			VALUES (2, 'Marta', 52, 4, 'prague', 'prague', false, true, 100, '{}', '{"extensionsLeft": 2}', $1::timestamptz, $1::timestamptz) RETURNING id)
+		INSERT INTO barn_find (company_id, model, told_by, city_id, price, way_ms, heard_at, until, driver_id)
+		SELECT 2, 'pelikan', 'other', 'kiel', 150000, 3600000 * 8, $1::timestamptz, $1::timestamptz + interval '1 hour', id FROM marta`, p.game.Now())
 	const words = `I stopped for a coffee, and the lady at the next table wants her barn back. There is something under a blanket in it. It was there when she bought the farm, and it has never moved.`
 	begin := func(state string) string {
 		return `{"id":1,"state":"` + state + `","from":{"name":"Marta","age":52,"face":4},"words":"` + words + `","city":"kiel","price":150000,`
