@@ -1,4 +1,4 @@
-import { armsOf, choose } from './choose';
+import { armsOf, choose, partOf } from './choose';
 import { cornerOf, createMouth, type Edge, type Mouth, outlineOf } from './mouths';
 import { type Path, step } from './path';
 import { type Arm, armOf, isAtRing, isSameArm, type Ring } from './round';
@@ -833,12 +833,14 @@ function makeRoom(parts: readonly Strand[], path: Path, own: OwnRoad, metres: Ne
     const moves = soft.map((v, i) => v + must[i]! * Math.max(0, push[i]! - v));
     s.moved = moves;
     // Where really nothing fits, a road is left out rather than drawn through others.
-    if (moves.some((v) => v > farthest)) {
+    const isGone = (i: number) => { for (let k = Math.max(0, i - 4); k <= Math.min(last, i + 4); k++) if (moves[k]! > farthest) return true; return false; };
+    const gone = moves.map((_, i) => Number(isGone(i)));
+    if (gone.includes(1) && along[last]! < 160) {
       if (isCarRoad(kind)) for (let i = 1; i <= last; i++) if (sample[i]! >= 0 && Math.abs(side[i]!) < 40) metres.gone += along[i]! - along[i - 1]!;
       continue;
     }
     for (let i = 0; i <= last; i++) {
-      if (sample[i]! < 0) continue;
+      if (sample[i]! < 0 || gone[i]) continue;
       const isRight = sideOf(i);
       const away = (side[i]! > 0 === isRight ? Math.abs(side[i]!) : -Math.abs(side[i]!)) + moves[i]!;
       if (moves[i]! > 0.01) {
@@ -854,7 +856,22 @@ function makeRoom(parts: readonly Strand[], path: Path, own: OwnRoad, metres: Ne
         if (q - p < 12) for (let k = p; k <= q; k++) map.set(k, Math.max(map.get(k) ?? 0, away + width / 2));
       }
     }
-    kept.push(s);
+    if (!gone.includes(1)) {
+      kept.push(s);
+      continue;
+    }
+    // A long line is missing only where it has no room.
+    for (let i = 0; i <= last;) {
+      if (gone[i]) {
+        if (i && isCarRoad(kind) && sample[i]! >= 0 && Math.abs(side[i]!) < 40) metres.gone += along[i]! - along[i - 1]!;
+        i++;
+        continue;
+      }
+      let to = i;
+      while (to < last && !gone[to + 1]) to++;
+      if (to - i > 5) kept.push({ ...partOf(s, i, to), moved: moves.slice(i, to + 1) });
+      i = to + 1;
+    }
   }
   return kept;
 }
@@ -1351,10 +1368,13 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings }: Net, own: 
   });
   // What goes through below a bridge stays on the ground there, or all roads of a junction would push each other up.
   const grounded = new Map<Strand, Set<number>>();
-  const isUpper = new Set(bridges.map(({ upper }) => `${upper.way} ${upper.at}`));
+  const uppers = new Map<number, number[]>();
+  for (const { upper: { way, at } } of bridges) { const list = uppers.get(way); if (list) list.push(at); else uppers.set(way, [at]); }
+  /** It is on a bridge itself close to there. */
+  const isUpper = (way: number, i: number) => uppers.get(way)?.some((at) => Math.abs(ways[way]!.along[at]! - ways[way]!.along[i]!) < 36) ?? false;
   for (const { lower } of bridges) for (const i of [lower.at, lower.at + 1]) {
     const s = ways[lower.way]!;
-    if (s.sample[i]! < 0 || !isHere(s.sample[i]!, around) || isUpper.has(`${lower.way} ${i}`) || decks.get(s)?.has(i)) continue;
+    if (s.sample[i]! < 0 || !isHere(s.sample[i]!, around) || isUpper(lower.way, i) || decks.get(s)?.has(i)) continue;
     let of = grounded.get(s);
     if (!of) grounded.set(s, of = new Set());
     if (of.has(i)) continue;
@@ -1442,7 +1462,7 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings }: Net, own: 
     const s = ways[n]!;
     if (s.sample[i]! < 0) return null;
     const high = settled[n]![i]!;
-    return high > land(s, i) + 0.08 || decks.get(s)?.has(i) ? high : null;
+    return high > land(s, i) + 0.18 || decks.get(s)?.has(i) ? high : null;
   };
   const wishOf = (n: number, i: number): number | null => {
     const s = ways[n]!;
