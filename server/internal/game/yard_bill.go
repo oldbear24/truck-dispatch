@@ -243,12 +243,96 @@ func (g *Game) billYards(ctx context.Context, tx pgx.Tx, p yardBillPayload) (own
 	if _, err := tx.Exec(ctx, `UPDATE yard_books SET is_asleep = false, next_at = $2 WHERE company_id = $1`, p.CompanyID, next); err != nil {
 		return 0, err
 	}
+	if b.isAsleep {
+		if err := g.wakeYards(ctx, tx, p.CompanyID); err != nil {
+			return 0, err
+		}
+	}
 	return p.CompanyID, schedule(ctx, tx, next, yardBill, p.on(next))
 }
 
 func (p yardBillPayload) on(at time.Time) yardBillPayload {
 	p.At = at.UnixMilli()
 	return p
+}
+
+// restYard notes that nobody brings anything to a yard any more, because the player has been
+// away for long or the buildings sleep. Then it only looks from time to time.
+func restYard(ctx context.Context, tx pgx.Tx, yardID int64) error {
+	_, err := tx.Exec(ctx, `UPDATE yard SET is_resting = true WHERE id = $1`, yardID)
+	return err
+}
+
+// wakeYards lets customers and strangers come at once to the yards of a company that rest.
+// The caller has locked them.
+func (g *Game) wakeYards(ctx context.Context, tx pgx.Tx, companyID int64) error {
+	rows, err := tx.Query(ctx, `UPDATE yard SET is_resting = false WHERE company_id = $1 AND is_resting RETURNING id, loads_at IS NOT NULL, calls_at IS NOT NULL`, companyID)
+	if err != nil {
+		return err
+	}
+	type sleeper struct {
+		ID                 int64
+		HasLoads, HasCalls bool
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[sleeper])
+	if err != nil {
+		return err
+	}
+	now := g.now().Truncate(time.Millisecond)
+	for _, s := range list {
+		if s.HasLoads {
+			if err := g.nextOwnLoads(ctx, tx, s.ID, now); err != nil {
+				return err
+			}
+		}
+		if s.HasCalls {
+			if err := g.nextCalls(ctx, tx, s.ID, now); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// PlayerIsHere wakes the yards of a player who was away for long. If their buildings sleep,
+// they look at once whether there is enough money now, and wake up with the bill. The page
+// tells once a minute that somebody is there, so for nearly everybody there is nothing to do.
+func (g *Game) PlayerIsHere(ctx context.Context, companyID int64) error {
+	now := g.now().Truncate(time.Millisecond)
+	const state = `SELECT w.is_asleep, w.is_asleep AND w.next_at > $2, EXISTS (SELECT FROM yard y WHERE y.company_id = w.company_id AND y.is_resting) FROM yard_books w WHERE w.company_id = $1`
+	soon := now.Add(g.clock.Real(askForMoney))
+	var isAsleep, waitsLong, rests bool
+	err := g.db.QueryRow(ctx, state, companyID, soon).Scan(&isAsleep, &waitsLong, &rests)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	} else if err != nil || !waitsLong && (isAsleep || !rests) {
+		return err
+	}
+	err = pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
+		if err := lockYards(ctx, tx, companyID); err != nil {
+			return err
+		}
+		// Another device can have been quicker, or they have just fallen asleep.
+		err := tx.QueryRow(ctx, state+` FOR UPDATE`, companyID, soon).Scan(&isAsleep, &waitsLong, &rests)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return nil
+		case err != nil:
+			return err
+		case waitsLong:
+			if _, err := tx.Exec(ctx, `UPDATE yard_books SET next_at = $2 WHERE company_id = $1`, companyID, now); err != nil {
+				return err
+			}
+			return schedule(ctx, tx, now, yardBill, yardBillPayload{companyID, now.UnixMilli()})
+		case !isAsleep && rests:
+			return g.wakeYards(ctx, tx, companyID)
+		}
+		return nil
+	})
+	if err == nil {
+		g.wakeWorker()
+	}
+	return err
 }
 
 // BooksView is what the buildings of a yard bring and cost with the next bill, as it looks

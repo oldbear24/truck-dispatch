@@ -473,7 +473,7 @@ func TestOwnLoadsOfManyWarehouses(t *testing.T) {
 		t.Errorf("%d events wait", n)
 	}
 	// Asleep, or without a player, nobody brings any.
-	w.exec(`UPDATE yard_books SET is_asleep = true`)
+	w.exec(`UPDATE yard_books SET is_asleep = true, next_at = next_at + interval '100 days'`) // no bill wakes them
 	w.passGame(5 * day)
 	if n := len(w.ownLoadsOf(w.ours)); n != 0 {
 		t.Errorf("%d own loads while the buildings sleep", n)
@@ -807,5 +807,70 @@ func TestTheLastOwnFuel(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM game_event WHERE kind = 'fuel_taken'`); n != 0 {
 		t.Errorf("%d events stay for ever", n)
 	}
+}
+
+// Nobody brings anything to a yard whose player is away for long. When he is back, or when
+// buildings that slept have paid their bill, everything begins at once, and only once.
+func TestAYardWakesUp(t *testing.T) {
+	begin := func(t *testing.T) (*world, func(string, bool)) {
+		w, _ := newWorkshop(t, 2)
+		w.stands(2, sim.Depot, 1)
+		for range 6 {
+			must(t, w.findSpots(t.Context()))
+		}
+		return w, func(when string, wants bool) {
+			t.Helper()
+			w.events()
+			if loads, calls := len(w.ownLoadsOf(w.ours)), len(w.calls()); (loads > 0) != wants || (calls > 0) != wants {
+				t.Errorf("%s: %d own loads and %d calls", when, loads, calls)
+			}
+		}
+	}
+	t.Run("the player is back", func(t *testing.T) {
+		w, bring := begin(t)
+		w.exec(`UPDATE yard_books SET active_at = $1`, w.clock.now())
+		w.passGame(40 * day)
+		bring("after ten real days", false)
+		w.exec(`UPDATE yard_books SET active_at = $1`, w.clock.now()) // as if somebody had seen him
+		must(t, w.PlayerIsHere(t.Context(), w.ours))
+		bring("he is back", true)
+		load := w.ownLoadsOf(w.ours)[0]
+		w.park(1, "prague")
+		must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: load.ID}, keyA))
+		must(t, w.PlayerIsHere(t.Context(), w.ours))
+		w.events()
+		if n := len(w.ownLoadsOf(w.ours)); n != 0 {
+			t.Errorf("%d new loads, and he has only looked again", n)
+		}
+	})
+	t.Run("the bill is paid", func(t *testing.T) {
+		w, bring := begin(t)
+		w.earn(-w.cash() - sim.Overdraft + 1)
+		w.exec(`UPDATE yard SET costs = 604800000 * 100000::bigint WHERE id = 1`)
+		w.passGame(9 * day)
+		if !w.home().IsAsleep {
+			t.Fatal("they do not sleep")
+		}
+		w.exec(`DELETE FROM freight WHERE own_for IS NOT NULL`) // from before
+		bring("asleep", false)
+		must(t, w.PlayerIsHere(t.Context(), w.ours))
+		bring("he is there, but has no money", false)
+		w.earn(50_000 * sim.Euro)
+		w.passGame(time.Hour)
+		bring("paid", true)
+	})
+	t.Run("asleep, and away for long", func(t *testing.T) {
+		w, bring := begin(t)
+		w.earn(-w.cash() - sim.Overdraft + 1)
+		w.exec(`UPDATE yard SET costs = 604800000 * 100000::bigint WHERE id = 1`)
+		w.passGame(50*day + 6*time.Hour) // the next try is in 18 hours
+		w.earn(50_000 * sim.Euro)
+		w.exec(`UPDATE yard_books SET active_at = $1`, w.clock.now())
+		must(t, w.PlayerIsHere(t.Context(), w.ours))
+		bring("he is back", true)
+		if w.home().IsAsleep {
+			t.Error("they still sleep")
+		}
+	})
 }
 

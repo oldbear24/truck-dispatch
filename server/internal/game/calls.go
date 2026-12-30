@@ -123,6 +123,9 @@ func (g *Game) bringCalls(ctx context.Context, tx pgx.Tx, p newCallsPayload) (ow
 		return 0, err
 	}
 	if trucks == 0 || site == nil || b == nil || now.After(b.seen.Add(sim.CallsWait)) {
+		if err := restYard(ctx, tx, p.YardID); err != nil {
+			return 0, err
+		}
 		return owner, next(nobodyThere)
 	}
 	if can, err := g.canTakeMore(ctx, tx, p.YardID); err != nil {

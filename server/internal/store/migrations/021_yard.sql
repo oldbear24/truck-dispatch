@@ -45,6 +45,7 @@ CREATE TABLE yard (
     ordered_value bigint CHECK (ordered_value >= 0),
     fuel_comes_at timestamptz,
     loads_at    timestamptz, -- when the customers of its warehouses have new loads. Null without one.
+    is_resting  boolean NOT NULL DEFAULT false, -- nobody brings anything there until the player is back, or can pay
     left_at     timestamptz,
     CHECK (num_nulls(grows_since, grows_until) <> 1),
     CHECK (num_nulls(ordered_ml, ordered_value, fuel_comes_at) IN (0, 3)),
