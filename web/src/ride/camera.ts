@@ -11,7 +11,7 @@ const looks: Record<Look, [wide: Pose, narrow: Pose]> = {
   trouble: [{ from: { ahead: -8, side: -15.5, up: 6.6 }, to: { ahead: 20, side: 0.5, up: 0.3 }, lens: 40 }, { from: { ahead: -19, side: -9, up: 8 }, to: { ahead: 19, side: 0, up: 0 }, lens: 50 }],
   around: [{ from: { ahead: 21, side: -16, up: 9.5 }, to: { ahead: -0.5, side: 3, up: 0.9 }, lens: 40 }, { from: { ahead: 26, side: -15, up: 10.5 }, to: { ahead: 5, side: 3, up: 0.5 }, lens: 57 }],
   ramp: [{ from: { ahead: 25, side: -1.5, up: 9 }, to: { ahead: 1, side: 3.4, up: 1.4 }, lens: 42 }, { from: { ahead: 27, side: -3, up: 11 }, to: { ahead: 0, side: 3, up: 0.8 }, lens: 50 }],
-  help: [{ from: { ahead: 21, side: -19, up: 5.2 }, to: { ahead: 7, side: 0, up: 1.4 }, lens: 42 }, { from: { ahead: 32, side: -14, up: 8.5 }, to: { ahead: 13.5, side: 0, up: 0.6 }, lens: 56 }],
+  help: [{ from: { ahead: 10, side: -21, up: 6 }, to: { ahead: -8.5, side: 1, up: 1.3 }, lens: 43 }, { from: { ahead: 27, side: -14, up: 9 }, to: { ahead: -7, side: 0.5, up: 0.8 }, lens: 54 }],
 };
 
 /** The view from the side while the truck stands. */
@@ -19,6 +19,9 @@ export function poseAt(look: Look, aspect: number): Pose {
   const [wide, narrow] = looks[look];
   return between(wide, narrow, clamp((1.5 - aspect) / 0.95, 0, 1));
 }
+
+/** From behind, but over the service truck that stands behind the broken one. */
+export const poseOverHelp = (aspect: number): Pose => between({ from: { ahead: -44, side: -8.5, up: 8.6 }, to: { ahead: -4, side: 0.4, up: 0.8 }, lens: 37 }, { from: { ahead: -47, side: -6.5, up: 10 }, to: { ahead: -6, side: 0.4, up: 0.4 }, lens: 46 }, clamp((1.5 - aspect) / 0.95, 0, 1));
 
 /** Moves a view to the side with the truck, and slowly to and fro while it stands. */
 export function moved(pose: Pose, side: number, sway: number): Pose {

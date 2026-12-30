@@ -141,7 +141,7 @@ export function addSides({ b, fitted }: Job, { room: [rear, front] }: Frame): vo
 export function addLines(b: Kit, x: number): void {
   b.fine(() => {
     for (const [z, colour] of [[0.26, '#d8362c'], [0.1, '#e8b92e'], [-0.08, '#23282d']] as const) {
-      b.pipe([[x + 0.01, 1.78, z], [x - 0.1, 1.62, z], [x - 0.12, 1.3, z], [x - 0.08, 1.0, z]] as Vec[], 0.022, colour, { gloss: 0.4 }, 5);
+      b.pipe([[x - 0.022, 1.78, z], [x - 0.1, 1.62, z], [x - 0.12, 1.3, z], [x - 0.08, 1.0, z]] as Vec[], 0.022, colour, { gloss: 0.4 }, 5);
     }
   });
 }

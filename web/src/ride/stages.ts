@@ -1,4 +1,5 @@
 import type { RoutePoint, Segment, TrailerKind, Trip } from '../api';
+import type { ServiceLook } from '../garage/models/service';
 import type { Roads } from '../progress';
 import { shorter } from './path';
 
@@ -20,6 +21,8 @@ export interface RideStage {
   helpAt?: number | null;
   /** The quick service has a modern truck, and the cheap one an old one. */
   isQuick?: boolean;
+  /** Which service truck comes, if it belongs to a company. */
+  help?: ServiceLook | null;
   /** For a check: the weight on the display in tonnes, and whether it is too much. Then another truck takes the rest. */
   tonnes?: number;
   isTooHeavy?: boolean;

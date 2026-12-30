@@ -117,11 +117,11 @@ export function addDoor(b: Kit, { shell, door, window }: Cab, colour: string, ha
   });
 }
 
-/** Two wipers on a flat windscreen. */
+/** Two wipers at rest, along the lower edge of the windscreen, where they hide nothing behind it. */
 export function addWipers(b: Kit, { shell, windscreen: { low, high, half } }: Cab): void {
   if (b.isSmall) return;
   for (const z of [-half * 0.62, half * 0.12]) {
-    b.bar(shell.front(low + 0.03, z, 0.03), shell.front(low + (high - low) * 0.22, z + half * 0.55, 0.03), 0.025, '#0d1013');
+    b.bar(shell.front(low + 0.03, z, 0.03), shell.front(low + (high - low) * 0.075, z + half * 0.55, 0.03), 0.025, '#0d1013');
   }
 }
 

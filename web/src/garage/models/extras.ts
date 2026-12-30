@@ -46,12 +46,12 @@ const deck = ({ fitted }: Job, { roof }: Cab) => (fitted.roof === 'roof-fairing'
 
 function addLightbar({ b, fitted }: Job, { roof: { y, front, half } }: Cab): void {
   if (fitted.lightbar === 'lightbar-round') {
-    const [x, high] = [front - 0.02, y + 0.19];
+    const [x, high] = [front - 0.02, y + 0.155];
     b.pipe([[x, y - 0.1, half * 0.9], [x, y + 0.03, half * 0.84], [x, y + 0.03, -half * 0.84], [x, y - 0.1, -half * 0.9]], 0.032, bright, chrome, 8);
     for (const part of [-0.72, -0.24, 0.24, 0.72]) {
       const z = part * half;
-      b.rod(0.115, 0.13, [x, high, z], 'x', bright, chrome, 14, 0.155);
-      b.rod(0.135, 0.02, [x + 0.07, high, z], 'x', '#f4f9fc', white, 14);
+      b.rod(0.08, 0.11, [x, high, z], 'x', bright, chrome, 14, 0.112);
+      b.rod(0.097, 0.02, [x + 0.058, high, z], 'x', '#f4f9fc', white, 14);
       b.lamp([x + 0.16, high, z], 0.75, '#ffe9bf');
     }
     b.shine([front + 5, 0], [8, 6], '#ffe2ae', 0.3);
@@ -76,11 +76,11 @@ function addFrontLamps({ b, fitted }: Job, { bumper: { x, low, high } }: Cab): v
   }
   if (frontlamps === 'lamps-long') {
     // On a bar they stand on its pipe, otherwise on the bumper.
-    const at: Point = bullbar === 'bullbar-full' ? [x + 0.2, high + 0.18] : [x + 0.06, high + 0.17];
+    const at: Point = bullbar === 'bullbar-full' ? [x + 0.2, high + 0.13] : [x + 0.06, high + 0.13];
     b.mirrored(() => {
-      b.rod(0.025, 0.12, [at[0] - 0.03, at[1] - 0.16, 0.36], 'y', dark, steel, 6);
-      b.rod(0.13, 0.11, [at[0] - 0.02, at[1], 0.36], 'x', bright, chrome, 16, 0.165);
-      b.rod(0.148, 0.02, [at[0] + 0.04, at[1], 0.36], 'x', '#f4f9fc', white, 16);
+      b.rod(0.025, 0.12, [at[0] - 0.03, at[1] - 0.12, 0.36], 'y', dark, steel, 6);
+      b.rod(0.085, 0.11, [at[0] - 0.02, at[1], 0.36], 'x', bright, chrome, 16, 0.115);
+      b.rod(0.1, 0.02, [at[0] + 0.04, at[1], 0.36], 'x', '#f4f9fc', white, 16);
       b.lamp([at[0] + 0.14, at[1], 0.36], 0.85, '#ffe9bf');
     });
     b.shine([x + 4.5, 0], [8, 4], '#ffe2ae', 0.3);
@@ -111,8 +111,8 @@ function addBeacons(job: Job, cab: Cab): void {
   if (fitted.beacons === 'beacons-twin') {
     b.mirrored(() => {
       const z = half * (isFairing ? 0.6 : 0.78);
-      b.rod(0.1, 0.05, [x, y + 0.02, z], 'y', '#1b2026', plastic, 12);
-      b.rod(0.085, 0.17, [x, y + 0.12, z], 'y', orange, { ...lens, glow: '#ff8a14' }, 12, 0.07);
+      b.rod(0.078, 0.05, [x, y + 0.02, z], 'y', '#1b2026', plastic, 12);
+      b.rod(0.068, 0.15, [x, y + 0.11, z], 'y', orange, { ...lens, glow: '#ff8a14' }, 12, 0.056);
       b.lamp([x, y + 0.14, z], 0.95, '#ff8a14');
     });
   } else {
@@ -244,9 +244,11 @@ function addStickers({ b, fitted, vehicle }: Job, { shell, door, window }: Cab):
     const z = y < shell.rings[0]!.y ? shell.rings[0]!.half + 0.012 : shell.side(x, y, 0.014)[2];
     return void b.mirrored(() => b.picture({ kind: 'sticker', id }, [size, size], [x, y, z], [1, 0, 0], [0, 1, y > 1 ? shell.at(y + 0.5).half - shell.at(y - 0.5).half : 0]));
   }
-  const y = (window.low - 0.12 + door.low) / 2 + 0.02;
+  // Marker lamps run along below it.
+  const more = fitted.sidelamps ? 0.08 : 0;
+  const y = (window.low - 0.12 + door.low) / 2 + 0.02 + more;
   const x = (door.back + window.front) / 2 + 0.06;
-  const size = Math.min(0.44, window.low - door.low - 0.1);
+  const size = Math.min(0.44, window.low - door.low - 0.1) - more * 1.4;
   const lean = shell.at(y + 0.1).half - shell.at(y - 0.1).half;
   b.mirrored(() => b.picture({ kind: 'sticker', id }, [size, size], shell.side(x, y, 0.012), [1, 0, 0], [0, 0.2, lean]));
 }
@@ -255,12 +257,13 @@ function addPlate({ b, fitted, vehicle }: Job, { shell, plate, windscreen }: Cab
   if (!fitted.plate) return;
   const text = vehicle.name || 'No name';
   if (fitted.plate === 'plate-window') {
-    // It stands on the dashboard, right behind the glass and on the side of the passenger.
+    // It stands on the dashboard, right behind the glass and on the side of the passenger. The frame of the window and the wipers are below it.
     const [wide, high] = [Math.min(0.5, windscreen.half * 0.62), 0.11];
-    const [y, z] = [windscreen.low + high / 2 - 0.01, windscreen.half * 0.06 + wide / 2];
+    const [y, z] = [windscreen.low + high / 2 + 0.085, windscreen.half * 0.06 + wide / 2];
     // The glass leans back and has round corners, so the upper corner on the outside is the narrowest place.
     const x = Math.min(shell.at(y).front - 0.05, shell.frontAt(y + high / 2 + 0.01, z + wide / 2 + 0.02) - 0.025);
     b.box([0.03, high + 0.02, wide + 0.03], [x - 0.02, y - high / 2 - 0.01, z], '#2a1a14', plastic);
+    b.box([0.02, 0.1, wide * 0.5], [x - 0.022, y - high / 2 - 0.1, z], '#1b1f23', plastic); // its foot
     b.faces([[[x, y - high / 2, z + wide / 2], [x, y - high / 2, z - wide / 2], [x, y + high / 2, z - wide / 2], [x, y + high / 2, z + wide / 2]]], '#fff6d8', { gloss: 0.2, dirt: 0, glow: '#ffdf9a', glowPower: 0.5 });
     b.picture({ kind: 'text', text, style: 'lit' }, [wide, high], [x + 0.008, y, z], [0, 0, -1], [0, 1, 0]);
     return;
@@ -268,7 +271,8 @@ function addPlate({ b, fitted, vehicle }: Job, { shell, plate, windscreen }: Cab
   const { y } = plate;
   const [width, high] = [Math.min(0.52, plate.width), 0.12];
   const lean = shell.at(y + 0.05).front - shell.at(y - 0.05).front;
-  const x = shell.at(y).front;
+  // On a bonnet, it lies back, and its lower edge is further in front.
+  const x = shell.at(y - high / 2).front;
   b.place([x + 0.035, y - high / 2 - 0.01, 0], { z: (Math.atan2(-lean, 0.1) * 180) / Math.PI }, () => {
     b.block([0.05, high + 0.02, width + 0.02], [0, 0, 0], '#26313d', { gloss: 0.6 }, 0.015);
     b.picture({ kind: 'text', text, style: 'plate' }, [width, high], [0.03, high / 2 + 0.01, 0], [0, 0, -1], [0, 1, 0]);
@@ -321,7 +325,7 @@ function addMascot(job: Job, cab: Cab): void {
 
 function buildMascot({ b, fitted }: Job, { shell, windscreen: { low, high, half } }: Cab): void {
   // Further to the side than a lit name plate
-  const spot: Vec = [shell.at(low).front - 0.12, low - 0.02, half * 0.76];
+  const spot: Vec = [shell.at(low).front - 0.12, low + 0.03, half * 0.76];
   switch (fitted.mascot) {
     case 'mascot-dog': return void b.place(spot, {}, () => b.scaled([0.44, 0.44, 0.44], () => addDog(b)));
     case 'mascot-cactus': return void b.place(spot, {}, () => b.scaled([0.48, 0.48, 0.48], () => {
@@ -331,7 +335,7 @@ function buildMascot({ b, fitted }: Job, { shell, windscreen: { low, high, half 
       b.ball([0.06, 0.11, 0.06], [0, 0.25, -0.09], '#5fae57', cloth, { x: -25 });
       b.ball([0.06, 0.05, 0.06], [0, 0.34, 0], '#ef6fa0', cloth);
     }));
-    case 'mascot-duck': return void b.place(spot, { y: -20 }, () => b.scaled([0.4, 0.4, 0.4], () => {
+    case 'mascot-duck': return void b.place(spot, { y: -20 }, () => b.scaled([0.43, 0.43, 0.43], () => {
       b.ball([0.24, 0.16, 0.18], [0, 0.08, 0], '#ffd02e', { gloss: 0.5 });
       b.ball([0.14, 0.14, 0.13], [0.06, 0.2, 0], '#ffd02e', { gloss: 0.5 });
       b.ball([0.09, 0.03, 0.08], [0.14, 0.19, 0], '#f0741e', { gloss: 0.5 });

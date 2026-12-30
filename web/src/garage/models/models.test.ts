@@ -107,10 +107,11 @@ describe('many parts at once', () => {
   });
 });
 
-/** The largest real size of what a player can put on or into a cab, in metres: along the vehicle, up, and across. */
+/** The largest real size of what a player can put on or into a cab, in metres: along the vehicle, up, and across. The lit plate stands on a foot. */
 const largest: Partial<Record<PartId, readonly [number, number, number]>> = {
-  'plate-window': [0.06, 0.14, 0.55], 'plate-front': [0.14, 0.16, 0.56],
+  'plate-window': [0.06, 0.23, 0.55], 'plate-front': [0.14, 0.16, 0.56],
   'horns-twin': [0.5, 0.18, 1.1], 'horns-train': [0.55, 0.18, 0.95],
+  'lightbar-round': [0.2, 0.42, 1.9], 'beacons-twin': [0.17, 0.25, 1.9],
   'mascot-dog': [0.18, 0.25, 0.18], 'mascot-cactus': [0.1, 0.2, 0.14], 'mascot-duck': [0.14, 0.13, 0.12], 'mascot-dice': [0.12, 0.34, 0.24],
 };
 

@@ -287,19 +287,25 @@ describe('what stands at the road', () => {
     expect(JSON.stringify(layoutOf(stage('trouble', 'moon_landing'), open.road, null, 1))).toBe(texts[0]);
   });
 
-  it('lets a queue drive off from the front, and the service truck come from behind', () => {
+  it('lets the service truck stand behind the broken one, with its cones behind it', () => {
+    const own = { kind: 'own', name: 'Helper' } as const;
+    const layoutFor = (more: Partial<RideStage>, trailer: string | null = 'curtain') => layoutOf({ ...stage('repair'), ...more }, open.road, trailer, 1);
+    expect(layoutFor({ helpAt: null }).helper).toBeNull();
+    const { helper, movers } = layoutFor({ helpAt: 0, isQuick: false });
+    expect(helper).toMatchObject({ look: { kind: 'cheap' } });
+    // The trailer ends 7.5 metres behind the origin of the truck, and the service truck begins 3.3 metres ahead of its own.
+    expect(helper!.ahead + 3.3).toBeLessThan(-7.5 - 6);
+    expect(movers.filter((m) => m.prop === 'cone' && m.ahead < helper!.ahead - 4)).toHaveLength(3);
+    expect([layoutFor({ helpAt: 0 }).helper!.look.kind, layoutFor({ helpAt: 0, help: own }).helper!.look]).toEqual(['quick', own]);
+    expect(layoutFor({ helpAt: 0 }, null).helper!.ahead).toBeGreaterThan(helper!.ahead);
+  });
+
+  it('lets a queue drive off from the front', () => {
     const { movers } = layoutOf(stage('trouble', 'jam'), open.road, null, 1);
     const [first, last] = [movers.findLast((m) => m.side > -1 && m.way === 'queue')!, movers[0]!];
     const clock = { since: 50, left: 1.5, help: Infinity, rest: -1.5, gone: 0 };
     expect(moverAt(first, clock, 0, 11).ahead).toBeGreaterThan(first.ahead);
     expect(moverAt(last, clock, 0, 11).ahead).toBe(last.ahead);
-    const help = layoutOf({ ...stage('repair'), helpAt: 0 }, open.road, null, 1).movers[0]!;
-    const at = (help_: number) => moverAt(help, { since: 9, left: null, help: help_, rest: 99, gone: 0 }, 0, 0);
-    expect(at(20).size).toBe(0);
-    // It passes the truck, and not through it.
-    for (let h = 11; h > 0; h -= 0.05) if (Math.abs(at(h).ahead + 1) < 9.5) expect(help.side - at(h).side).toBeGreaterThan(2.9);
-    expect(at(6).ahead).toBeLessThan(at(1).ahead);
-    expect(at(-1)).toMatchObject({ ahead: help.ahead, side: help.side, size: 1 });
   });
 
   it('sends the other truck to a scale over the slip road, and the forklift only after it', () => {

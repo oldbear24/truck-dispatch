@@ -72,7 +72,7 @@ function makeCab(s: Shape, kind: Fitted['cab']): Cab {
   return {
     shell: new Shell(rings), windscreen: { low, high, half: half - round[1] * 0.45 }, window: { back: pillar, front: window, low, high }, door: { back: door + 0.03, low: s.foot + 0.05 },
     roof: { y: top - 0.01, front: front - lean - (isHigh ? 0.62 : 0.4), back: back + 0.06, half: half - 0.26 },
-    bumper: { x: front + s.bumper.out - 0.03, low: s.bumper.low, high: s.bumper.high, half: half + 0.03 }, plate: { y: low - 0.115, width: 0.8 },
+    bumper: { x: front + s.bumper.out - 0.03, low: s.bumper.low, high: s.bumper.high, half: half + 0.03 }, plate: { y: low - 0.085, width: 0.8 },
     floor: s.foot + 0.05, sill: s.sill, waist: [s.foot + 0.16, low - 0.04],
   };
 }

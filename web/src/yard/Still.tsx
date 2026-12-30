@@ -11,7 +11,7 @@ import { type Model, type Models, sizeOf } from './vehicle';
 
 // The yard as a flat drawing, for devices without 3D. One unit is a metre, and y = 0 is the foot of the wall.
 
-interface Props { free: Free; size: Size; light: Light; places: Places; models: Models; bed: Bed; season?: Season | undefined; isChristmas?: boolean; weather?: Weather; plots?: readonly PlotView[]; marked?: number | null; wall?: string | undefined; hasDog?: boolean; /** Nothing better will come, so the vehicles are drawn at once. */ isFinal?: boolean }
+interface Props { free: Free; size: Size; light: Light; places: Places; models: Models; bed: Bed; season?: Season | undefined; isChristmas?: boolean; weather?: Weather; plots?: readonly PlotView[]; marked?: number | null; colours?: readonly [string, string]; wall?: string | undefined; hasDog?: boolean; /** Nothing better will come, so the vehicles are drawn at once. */ isFinal?: boolean }
 
 /** The drawing shows only the places that every yard has. */
 const { parking } = plans.small;
@@ -42,6 +42,7 @@ const fronts = ['#e8d3b0', '#d9a58b', '#c9d3c0', '#e6e0d4', '#c98f74', '#b9c8d6'
 const roofs = ['#a5523c', '#8c4a3a', '#6b5a55', '#b0603f'];
 
 const noPlots: readonly PlotView[] = [];
+const plainColours = ['#ffb81c', '#f4f6f7'] as const;
 /** The border: its colour, its foot and its top. */
 const borders: Record<string, readonly [string, string, string]> = {
   'wall-brick': ['#b0644a', '#8b4a38', '#cfc6b8'], 'wall-wood': ['#b98149', '#8a5c34', '#aa7440'], 'wall-steel': ['#3d4853', '#b9c0c4', '#2f3943'], 'wall-hedge': ['#5b8a4b', '#4a7c4d', '#6f9a55'],
@@ -90,7 +91,7 @@ export function stillSign(free: Free, kind: Kind): Spot {
   return [x + lineX(kind, (rows[kind].count - 1) / 2, kind === 'trailer' ? 0 : front) * scale, y + at * scale];
 }
 
-export function Still({ free, size, light, places, models, bed, season, isChristmas = false, weather = dry, plots = noPlots, marked = null, wall = 'wall-brick', hasDog = true, isFinal = false }: Props) {
+export function Still({ free, size, light, places, models, bed, season, isChristmas = false, weather = dry, plots = noPlots, marked = null, colours = plainColours, wall = 'wall-brick', hasDog = true, isFinal = false }: Props) {
   const { scale, x, y } = placing(free);
   const { snow, snowfall, rain, fog } = weather;
   const drawn = useFronts([...places.keys()].map((id) => models.get(id)!), snow, isFinal);
@@ -132,7 +133,7 @@ export function Still({ free, size, light, places, models, bed, season, isChrist
         <rect x={-far} y={-0.45} width={far * 2} height={0.45} fill={lit(border[1])} />
         <rect x={-far} y={-2.3} width={far * 2} height={0.25} fill={open(border[2])} />
         {season && <Trees season={season} far={far} open={open} lit={lit} />}
-        <StillPlots plots={plots} marked={marked} lit={lit} open={open} lamp={lamp} />
+        <StillPlots plots={plots} marked={marked} lit={lit} open={open} lamp={lamp} colours={colours} />
         {(['truck', 'van'] as const).flatMap((kind) => Array.from({ length: rows[kind].count + 1 }, (_, i) => {
           const [back, close] = [lineX(kind, i - 0.5, 0.7), lineX(kind, i - 0.5, front)];
           return <path key={kind + i} d={`M${back - 0.08} 0.7H${back + 0.08}L${close + 0.12} ${front}H${close - 0.12}Z`} fill={lit('#f4f6f7')} opacity={1 - 0.7 * snow} />;

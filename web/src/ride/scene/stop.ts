@@ -6,6 +6,7 @@ import { type Path, spotAt, step } from '../path';
 import { MeshBuilder } from '../pieces';
 import { around, type Clock, flashAt, type Mover, moverAt, type Placed, type PropName, slip } from '../stand';
 import { Crowd, follow, Glow, Ground, type Origin } from './batches';
+import { Helper } from './helper';
 import type { Materials } from './materials';
 import { createProp } from './props';
 import { createShape } from './shapes';
@@ -27,6 +28,7 @@ export class StopScene {
   private readonly moving: Moving[];
   private readonly flashes: Glow;
   private readonly display: Display | null = null;
+  private readonly helper: Helper | null = null;
   private readonly base: Origin;
   private readonly circles: [x: number, z: number, reach: number][] = [];
   private readonly queue: number;
@@ -55,6 +57,7 @@ export class StopScene {
     this.queue = layout.movers.filter((m) => m.way === 'queue').length;
     this.flashes = new Glow(materials.beacon, 60);
     this.group.add(...this.moving.map((m) => m.crowd.mesh), this.flashes.mesh);
+    if (layout.helper) this.group.add((this.helper = new Helper(layout.helper)).group);
     if (layout.display) {
       this.display = new Display();
       this.group.add(this.display.group);
@@ -118,17 +121,15 @@ export class StopScene {
     return this.circles.some(([a, b, reach]) => (a - x) ** 2 + (b - z) ** 2 < reach * reach);
   }
 
-  /** `now` is in real seconds. */
-  update(origin: Origin, clock: Clock, now: number, night: number): void {
+  /** `now` is in real seconds. `lights` tells how much the lamps of vehicles are on, and how large their glow is for the camera. */
+  update(origin: Origin, clock: Clock, now: number, night: number, lights: { lamps: number; glow: number }): void {
     const size = 0.75 + 0.6 * night;
     const { layout } = this.stop;
     this.still.position.set(this.base.x - origin.x, -origin.y, this.base.z - origin.z);
     if (this.pad) follow(this.pad, origin);
     const poses = layout.movers.map((mover) => {
       const pose = moverAt(mover, clock, now, this.queue);
-      if (mover.way === 'queue') return { ...pose, side: pose.side + around(layout, mover.ahead, pose.ahead) };
-      // A van ends earlier than a truck.
-      return mover.way === 'mechanic' ? { ...pose, ahead: pose.ahead + this.ends[0] - 4.8 } : pose;
+      return mover.way === 'queue' ? { ...pose, side: pose.side + around(layout, mover.ahead, pose.ahead) } : pose;
     });
     for (const { crowd, movers } of this.moving) {
       const list = movers.flatMap(({ mover, index }) => {
@@ -159,6 +160,10 @@ export class StopScene {
       for (const [ahead, up] of [[this.ends[0] - 0.05, 0.95], [this.ends[1], 0.95]] as const) for (const side of [1.12, -1.12]) shine(ahead, layout.aside.side + side, up, warning, 1.1, on);
     }
     for (const { prop, ahead, side } of layout.props) for (const across of posts[prop]?.[1] ?? []) shine(ahead, side + across, posts[prop]![0], lampLight, 3.4, night);
+    if (this.helper) {
+      this.helper.group.position.set(this.base.x - origin.x, -origin.y, this.base.z - origin.z);
+      this.helper.update(clock, (ahead, side) => { const spot = this.place(ahead, side); return { ...spot, x: spot.x - this.base.x, z: spot.z - this.base.z }; }, this.flashes, now, lights);
+    }
     this.flashes.finish();
     follow(this.pools, origin);
     follow(this.flashes, origin);
@@ -179,6 +184,7 @@ export class StopScene {
     this.flashes.dispose();
     this.pools.dispose();
     this.display?.dispose();
+    this.helper?.dispose();
   }
 }
 

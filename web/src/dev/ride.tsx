@@ -15,6 +15,10 @@ const path = createPath(way, 60);
 const at = number('at');
 const view = query.get('view') ?? 'behind';
 const stage = query.get('stage');
+// With stage=repair: by=own, neighbour, quick or cheap, and help=-60 for a minute after it has come
+const helps: Record<string, RideStage['help']> = {
+  own: { kind: 'own', colours: ['#2f6fb8', '#ffd23c'], name: 'Helper', sign: 'Novak Transport' }, neighbour: { kind: 'neighbour', colours: ['#5fa23f', '#f3e6c3'], name: 'Lucy', sign: 'Green Wheels' },
+};
 const host = document.getElementById('root')!;
 Object.assign(host.style, { position: 'fixed', inset: '0' });
 
@@ -24,7 +28,7 @@ const isLive = query.has('live');
 const start = performance.now();
 const scene = await RideScene.open(host, {
   route: way, vehicle: { model: 'regional' }, trailer: { model: 'curtain' }, driver: null, cities: [], outside: { season: (query.get('season') ?? 'summer') as Season }, view: view === 'beside' ? 'beside' : 'behind', isCalm: !isLive,
-  map: map ?? `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights`, plan: { driven: () => path.driven[at]! + (isLive ? (performance.now() - start) * 4 : 0), ...(stage && { stages: () => [{ kind: stage, startsAt: 0, endsAt: 2e12, from: path.driven[at]!, to: path.driven[at]! } as unknown as RideStage] }) }, speed: 4, now: () => (isLive ? Date.now() : 1e12), gameTime: () => number('hour', 14) * 3_600_000,
+  map: map ?? `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights`, plan: { driven: () => path.driven[at]! + (isLive ? (performance.now() - start) * 4 : 0), ...(stage && { stages: () => [{ kind: stage, startsAt: 0, endsAt: 1e12 + number('rest', 200) * 1000, from: path.driven[at]!, to: path.driven[at]!, ...(stage === 'repair' && { cause: query.get('cause') ?? 'flat_tyre', helpAt: 1e12 + number('help', -60) * 1000, isQuick: query.get('by') !== 'cheap', help: helps[query.get('by') ?? ''] }) } as unknown as RideStage] }) }, speed: 4, now: () => (isLive ? Date.now() : 1e12), gameTime: () => number('hour', 14) * 3_600_000,
   onStatus: () => {}, onLost: () => console.error('lost'),
 }, () => false);
 const opened = performance.now() - start;

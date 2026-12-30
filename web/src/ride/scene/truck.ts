@@ -1,6 +1,7 @@
 import { type BufferGeometry, Color, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, Points, type PointsMaterial, SpotLight } from 'three';
 import type { Vehicle } from '../../garage/catalogue/vehicles';
 import { buildVehicle } from '../../garage/models/build';
+import type { Kit } from '../../garage/models/kit';
 import { Model } from '../../garage/models/model';
 import { trucks } from '../../yard/plan';
 import { Driver, type Person } from './driver';
@@ -13,14 +14,44 @@ const axles = { truck: { drive: 0, steer: 3.36, front: 4.8 }, van: { drive: -1.4
 /** The middle of the three axles of a trailer. */
 const bogie = -5;
 
-const radius = 0.5;
+export const radius = 0.5;
+
+/** Lets the shader turn all wheels, so that they need no meshes of their own. */
+export function letRoll({ body, wheels }: Model, roll: { value: number }): void {
+  const geometry = body.geometry as BufferGeometry;
+  const middles = new Float32Array(geometry.getAttribute('position').count * 3);
+  for (const { from, to, middle } of wheels) for (let i = from; i < to; i++) middles.set([middle[0], middle[1], 1], i * 3);
+  geometry.setAttribute('wheel', new Float32BufferAttribute(middles, 3));
+  const material = body.material as Mesh['material'] & { onBeforeCompile: (shader: Parameters<MeshBasicMaterial['onBeforeCompile']>[0], renderer: Parameters<MeshBasicMaterial['onBeforeCompile']>[1]) => void };
+  const before = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
+    shader.uniforms.uRoll = roll;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 wheel;\nuniform float uRoll;\nvec2 rolled(vec2 v) { float s = sin(uRoll), c = cos(uRoll); return vec2(c * v.x + s * v.y, c * v.y - s * v.x); }')
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nif (wheel.z > 0.5) objectNormal.xy = rolled(objectNormal.xy);')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (wheel.z > 0.5) transformed.xy = wheel.xy + rolled(position.xy - wheel.xy);');
+  };
+}
+
+/** The shadow comes from the simple model, because nobody sees the difference. It has no triangles in the picture itself. */
+export function castShadow(model: Model, simple: Kit): Mesh<BufferGeometry, MeshBasicMaterial> {
+  const mesh = new Mesh(simple.body.build(), new MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+  mesh.castShadow = true;
+  mesh.geometry.setDrawRange(0, 0);
+  mesh.onBeforeShadow = () => mesh.geometry.setDrawRange(0, Infinity);
+  mesh.onAfterShadow = () => mesh.geometry.setDrawRange(0, 0);
+  model.body.castShadow = false;
+  model.group.add(mesh);
+  return mesh;
+}
 
 /** The vehicle on the road, with its trailer, wheels that turn and lamps. */
 export class Truck {
   readonly group = new Group();
   readonly headlight = new SpotLight('#ffe2b0', 0, 95, 0.5, 0.8, 1.1);
   private readonly parts: Model[];
-  private readonly shadows: Mesh[];
+  private readonly shadows: Mesh<BufferGeometry, MeshBasicMaterial>[];
   private readonly roll = { value: 0 };
   private readonly axles;
   /** The front end and the back end, in metres ahead of the origin. */
@@ -30,47 +61,18 @@ export class Truck {
 
   constructor(vehicle: Vehicle, trailer: Vehicle | null, person: Person | null) {
     this.axles = trucks.has(vehicle.model) ? axles.truck : axles.van;
-    this.parts = [new Model(vehicle), ...(trailer ? [new Model(trailer, null, true)] : [])];
+    this.parts = [Model.of(vehicle), ...(trailer ? [Model.of(trailer, null, true)] : [])];
     const boxOf = ({ body: { geometry } }: Model) => { geometry.computeBoundingBox(); return geometry.boundingBox!; };
     this.ends = [boxOf(this.parts[0]!).max.x, boxOf(this.parts.at(-1)!).min.x];
-    for (const part of this.parts) this.letRoll(part);
+    for (const part of this.parts) letRoll(part, this.roll);
     const { cockpit, group } = this.parts[0]!;
     if (person && cockpit) group.add((this.driver = new Driver(person, cockpit)).group);
-    // The shadow comes from the simple model, because nobody sees the difference. It has no triangles in the picture itself.
-    const unseen = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-    this.shadows = [vehicle, ...(trailer ? [trailer] : [])].map((v, i) => {
-      const mesh = new Mesh(buildVehicle(v, null, true, i > 0).body.build(), unseen);
-      mesh.castShadow = true;
-      mesh.geometry.setDrawRange(0, 0);
-      mesh.onBeforeShadow = () => mesh.geometry.setDrawRange(0, Infinity);
-      mesh.onAfterShadow = () => mesh.geometry.setDrawRange(0, 0);
-      this.parts[i]!.body.castShadow = false;
-      this.parts[i]!.group.add(mesh);
-      return mesh;
-    });
+    this.shadows = [vehicle, ...(trailer ? [trailer] : [])].map((v, i) => castShadow(this.parts[i]!, buildVehicle(v, null, true, i > 0)));
     this.group.add(...this.parts.map((p) => p.group));
     const { front } = this.axles;
     this.headlight.position.set(front - 0.1, 1.15, 0);
     this.headlight.target.position.set(front + 40, -1.5, 0.6);
     this.parts[0]!.group.add(this.headlight, this.headlight.target);
-  }
-
-  /** Lets the shader turn all wheels, so that they need no meshes of their own. */
-  private letRoll({ body, wheels }: Model): void {
-    const geometry = body.geometry as BufferGeometry;
-    const middles = new Float32Array(geometry.getAttribute('position').count * 3);
-    for (const { from, to, middle } of wheels) for (let i = from; i < to; i++) middles.set([middle[0], middle[1], 1], i * 3);
-    geometry.setAttribute('wheel', new Float32BufferAttribute(middles, 3));
-    const material = body.material as Mesh['material'] & { onBeforeCompile: (shader: Parameters<MeshBasicMaterial['onBeforeCompile']>[0], renderer: Parameters<MeshBasicMaterial['onBeforeCompile']>[1]) => void };
-    const before = material.onBeforeCompile;
-    material.onBeforeCompile = (shader, renderer) => {
-      before.call(material, shader, renderer);
-      shader.uniforms.uRoll = this.roll;
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec3 wheel;\nuniform float uRoll;\nvec2 rolled(vec2 v) { float s = sin(uRoll), c = cos(uRoll); return vec2(c * v.x + s * v.y, c * v.y - s * v.x); }')
-        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nif (wheel.z > 0.5) objectNormal.xy = rolled(objectNormal.xy);')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (wheel.z > 0.5) transformed.xy = wheel.xy + rolled(position.xy - wheel.xy);');
-    };
   }
 
   /** Puts it on its way. `spotOf` gives the way of the truck and `heightAt` the height of the road at a sample, and X and Z are counted from `origin`. */
@@ -113,8 +115,10 @@ export class Truck {
 
   dispose(): void {
     for (const part of this.parts) part.dispose();
-    for (const { geometry } of this.shadows) geometry.dispose();
-    (this.shadows[0]!.material as MeshBasicMaterial).dispose();
+    for (const { geometry, material } of this.shadows) {
+      geometry.dispose();
+      material.dispose();
+    }
     this.driver?.dispose();
     this.headlight.dispose();
   }

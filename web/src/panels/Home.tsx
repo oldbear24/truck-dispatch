@@ -6,6 +6,7 @@ import type { Season } from '../almanac/calendar';
 import { type Almanac, type DriverMessage, type Letter, type Me, type Truck, type Yard, getTrips, getYardsOf } from '../api';
 import { useCityName, useNames, usePlaceName } from '../cities';
 import { trailerLike } from '../garage/catalogue/trailers';
+import { modelOf } from '../garage/catalogue/vehicles';
 import { cityOf, nextLoads } from '../fleet';
 import { FilmCard } from '../film/FilmLinks';
 import { clock } from '../format';
@@ -133,9 +134,10 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
 
   const open = (visit === undefined && !isDecor && !isLand && yard?.plots.find((p) => p.plot === openPlot)) || null;
   const [preview, setPreview] = useState<PlotView | null>(null);
+  const atHome = cards.service.trucks.filter((t) => t.yardId === yard?.id && t.companyId === me.company.id && !(t.job && now >= t.job.startsAt)).map((t) => t.name);
   // The picture changes only with the steps of a building site, not with every second.
-  const views = JSON.stringify(visited?.plots ?? yard?.plots.map((p) => (preview && p === open ? preview : viewOf(p, now))) ?? []);
-  const plots = useMemo((): PlotView[] => (JSON.parse(views) as PlotView[]).map(({ kind, level, site }) => ({ kind, level, site })), [views]);
+  const views = JSON.stringify(visited?.plots ?? yard?.plots.map((p) => (preview && p === open ? preview : { ...viewOf(p, now), ...(p.kind === 'workshop' && { helpers: atHome }) })) ?? []);
+  const plots = useMemo((): PlotView[] => (JSON.parse(views) as PlotView[]).map(({ kind, level, site, helpers }) => ({ kind, level, site, ...(helpers && { helpers }) })), [views]);
 
   /** What the player tries for the looks of each yard. It outlives the panel, so that nobody loses it. */
   const [drafts, setDrafts] = useState<ReadonlyMap<number, YardLook>>(new Map());
@@ -143,7 +145,9 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
   const look = visit !== undefined ? visited?.look : isDecor ? draft : yard?.look;
   const paint = shown.find((t) => t.companyId === (visit ?? me.company.id) && t.type === 'truck');
   const company = useMemo((): Company => {
-    const { main = '#ffb81c', second = '#f4f6f7' } = (paint && vehicleOf(paint).paint) ?? {};
+    // Those of its first truck, as on the map. Without one, those of the game.
+    const worn = paint && vehicleOf(paint);
+    const { main, second } = worn ? { ...modelOf(worn.model).paint, ...worn.paint } : { main: '#ffb81c', second: '#f4f6f7' };
     return { name: visit === undefined ? fleet[0]?.companyName ?? me.company.name : guest.name ?? '', colours: [main, second] };
   }, [paint, fleet[0]?.companyName, visit, guest.name]);
 

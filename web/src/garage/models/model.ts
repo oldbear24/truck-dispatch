@@ -61,8 +61,13 @@ export class Model {
   private readonly materials: Materials;
   private readonly texture: Texture | null;
 
-  constructor(vehicle: Vehicle, trailer?: Vehicle | null, isPulled = false) {
-    const kit = buildVehicle(vehicle, trailer, false, isPulled);
+  /** A vehicle with its trailer, or alone. */
+  static of(vehicle: Vehicle, trailer?: Vehicle | null, isPulled = false): Model {
+    return new Model(buildVehicle(vehicle, trailer, false, isPulled), [vehicle, ...(trailer ? [trailer] : [])]);
+  }
+
+  /** `worn` tells how dirty and how old each of the two is. */
+  constructor(kit: Kit, worn: readonly Vehicle[]) {
     this.anchors = kit.anchors;
     this.wheels = kit.wheels;
     this.cockpit = kit.cockpit;
@@ -84,8 +89,7 @@ export class Model {
     if (kit.halos.length) this.group.add(ordered(new Points(haloShape(kit), halo), 3));
     this.body.geometry.computeBoundingBox();
     this.box = this.body.geometry.boundingBox!.clone();
-    this.wear(vehicle, 0);
-    if (trailer) this.wear(trailer, 1);
+    worn.forEach((vehicle, unit) => this.wear(vehicle, unit as 0 | 1));
   }
 
   private wear({ condition, dirt = 0 }: Vehicle, unit: 0 | 1): void {

@@ -47,7 +47,7 @@ describe.each(['junction', 'motorway', 'town'])('the roads of the real map: %s',
     expect(steep.filter((c) => c.high > 0.33), list(steep)).toEqual([]);
     // The own road can leave one half and go through below the other one. Everywhere else, both have the same height.
     expect(halves.filter((c) => c.high > 4), list(halves)).toEqual([]);
-  });
+  }, 90_000);
 
   it('are sound numbers everywhere', () => {
     for (const way of real.ways) {

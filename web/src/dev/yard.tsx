@@ -16,7 +16,8 @@ const query = new URLSearchParams(location.search);
 const number = (name: string, otherwise = 0) => Number(query.get(name) ?? otherwise);
 const size = (query.get('size') ?? 'small') as YardSize;
 const free: PlotView = { kind: null, level: 0, site: null };
-const built = (kind: BuildingKind, level: number): PlotView => ({ kind, level: level as BuildingLevel, site: null });
+const names = ['Helper', 'Wrench'].slice(0, number('helpers', 2));
+const built = (kind: BuildingKind, level: number): PlotView => ({ kind, level: level as BuildingLevel, site: null, ...(kind === 'workshop' && { helpers: names }) });
 const site = (kind: BuildingKind, step: number, level = 1, old = 0): PlotView => ({ kind, level: old as BuildingLevel, site: { level: level as BuildingLevel, step: step as SiteStep } });
 
 /** `fill` is new, full, growing, or a list such as "workshop2,,office0-3-2": from level 0 to 3, step 2. */

@@ -22,7 +22,7 @@ const quick = 3.2;
 const keyOf = ({ kind, startsAt }: RideStage) => `${kind} ${startsAt}`;
 /** Milliseconds between two stages that follow without a drive. */
 const atOnce = 1000;
-const looksOf = ({ cause, helpAt, isQuick, tonnes, isTooHeavy }: RideStage) => JSON.stringify([cause, helpAt, isQuick, tonnes, isTooHeavy]);
+const looksOf = ({ cause, helpAt, isQuick, help, tonnes, isTooHeavy }: RideStage) => JSON.stringify([cause, helpAt, isQuick, help, tonnes, isTooHeavy]);
 
 /** What the page knows about the trip: all of its stages, or only the driving time that the truck has behind it. */
 export interface Plan { stages?: () => readonly RideStage[]; driven?: () => number }

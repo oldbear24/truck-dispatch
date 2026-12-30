@@ -1,6 +1,7 @@
 import { BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshLambertMaterial, Quaternion, SphereGeometry, Vector3 } from 'three';
 import type { Kit } from '../../garage/models/kit';
 import { faceLook, type FaceLook, type Hair, tone } from '../../people/faces';
+import type { MechanicPose } from '../helper';
 import { join } from './shapes';
 
 // The driver behind the wheel. The colours, the hair and what is on the head are those of the portrait that the game draws for the
@@ -130,6 +131,95 @@ export class Walker {
 
   dispose(): void {
     for (const { geometry } of this.parts) geometry.dispose();
+    this.material.dispose();
+  }
+}
+
+/** The mechanic of a service truck. He walks, gets down on one knee, and works. */
+export class Mechanic {
+  readonly group = new Group();
+  private readonly material = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  private readonly upper = new Group();
+  private readonly head: Mesh;
+  private readonly arms: { shoulder: Group; elbow: Group }[];
+  private readonly legs: { hip: Group; knee: Group }[];
+  private readonly shapes: BufferGeometry[] = [];
+
+  /** `overall` is the colour of the company. */
+  constructor({ face, age }: Person, overall: string) {
+    const look: FaceLook = { ...faceLook(face, age), onHead: 'cap', jacket: overall };
+    const { skin } = look;
+    const [vest, stripe, boot] = ['#f0801c', '#eef2d0', '#23292f'];
+    const mesh = (parts: Part[], at: Vec, into: Group) => {
+      const one = new Mesh(join(parts), this.material);
+      this.shapes.push(one.geometry);
+      one.position.set(...at);
+      into.add(one);
+      return one;
+    };
+    const joint = (at: Vec, into: Group) => {
+      const one = new Group();
+      one.position.set(...at);
+      into.add(one);
+      return one;
+    };
+    this.upper.position.y = 0.9;
+    this.group.add(this.upper);
+    mesh([
+      [new CylinderGeometry(0.2, 0.165, 0.56, 8).scale(0.74, 1, 1.05).translate(0, 0.27, 0), vest], [ball(0.28, 0.18, 0.46, [0, 0.52, 0], 0), vest],
+      [new CylinderGeometry(0.187, 0.178, 0.055, 8).scale(0.77, 1, 1.07).translate(0, 0.16, 0), stripe], [new CylinderGeometry(0.2, 0.194, 0.055, 8).scale(0.77, 1, 1.07).translate(0, 0.36, 0), stripe],
+      [new CylinderGeometry(0.168, 0.15, 0.12, 8).scale(0.8, 1, 1.05).translate(0, -0.02, 0), overall],
+    ], [0, 0, 0], this.upper);
+    this.head = mesh([], [0.02, 0.78, 0], this.upper);
+    this.shapes.pop()!.dispose();
+    this.head.geometry = createHead(look);
+    this.shapes.push(this.head.geometry);
+    this.head.scale.setScalar(1.12);
+    this.arms = [1, -1].map((side) => {
+      const shoulder = joint([0, 0.5, side * 0.23], this.upper);
+      mesh([[limb([0, 0, 0], [0, -0.29, side * 0.03], 0.062, 0.05), overall]], [0, 0, 0], shoulder);
+      const elbow = joint([0, -0.29, side * 0.03], shoulder);
+      mesh([[limb([0, 0, 0], [0, -0.24, 0], 0.05, 0.04), overall], [ball(0.085, 0.1, 0.075, [0, -0.28, 0], 0), skin]], [0, 0, 0], elbow);
+      return { shoulder, elbow };
+    });
+    this.legs = [1, -1].map((side) => {
+      const hip = joint([0, 0.9, side * 0.1], this.group);
+      mesh([[limb([0, 0.02, 0], [0, -0.43, 0], 0.092, 0.07), overall]], [0, 0, 0], hip);
+      const knee = joint([0, -0.43, 0], hip);
+      mesh([[limb([0, 0.02, 0], [0, -0.4, 0], 0.07, 0.055), overall], [box(0.27, 0.09, 0.11, [0.05, -0.425, 0]), boot], [new CylinderGeometry(0.064, 0.062, 0.05, 6).translate(0, -0.22, 0), stripe]], [0, 0, 0], knee);
+      return { hip, knee };
+    });
+  }
+
+  /** `low` goes from 0 for standing to 1 for one knee on the ground. */
+  move({ doing, low, walked }: Pick<MechanicPose, 'doing' | 'low' | 'walked'>, seconds: number): void {
+    const isWalking = doing === 'walk';
+    const stride = isWalking ? Math.sin(walked * 4.1) : 0;
+    const [turns, looks] = [Math.sin(seconds * 3.1), Math.sin(seconds * 0.43)];
+    const down = 0.46 * low;
+    this.upper.position.y = 0.9 - down + (isWalking ? 0.02 * Math.abs(Math.cos(walked * 4.1)) : 0);
+    // He bends over his work, and looks up from time to time.
+    const bent = isWalking ? 0.05 : 0.32 + 0.12 * (1 - low);
+    this.upper.rotation.z = -bent;
+    this.upper.rotation.y = isWalking ? 0.08 * stride : 0.06 * looks;
+    this.head.rotation.z = isWalking ? 0 : 0.1 - 0.16 * Math.max(0, looks);
+    this.head.rotation.y = isWalking ? 0 : 0.35 * Math.max(0, looks - 0.4);
+    this.legs.forEach(({ hip, knee }, i) => {
+      const way = i ? -stride : stride;
+      hip.position.y = 0.9 - down;
+      // The front leg stands bent, and the other knee is on the ground.
+      hip.rotation.z = isWalking ? 0.42 * way : (i ? 0.05 : 1.42) * low;
+      knee.rotation.z = isWalking ? -0.5 * Math.max(0, -way) - 0.06 : (i ? -1.5 : -1.42) * low;
+    });
+    this.arms.forEach(({ shoulder, elbow }, i) => {
+      const way = i ? stride : -stride;
+      shoulder.rotation.z = isWalking ? 0.4 * way : bent + 0.75 + (i ? 0.1 * turns : -0.06 * turns);
+      elbow.rotation.z = isWalking ? 0.25 + 0.15 * way : 0.55 + (i ? 0.28 * turns : 0.05 * turns);
+    });
+  }
+
+  dispose(): void {
+    for (const shape of this.shapes) shape.dispose();
     this.material.dispose();
   }
 }

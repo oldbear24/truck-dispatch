@@ -1,6 +1,7 @@
 import { BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, Float32BufferAttribute, IcosahedronGeometry, SphereGeometry } from 'three';
 import { Kit } from '../../garage/models/kit';
 import { addDigger } from '../../garage/models/cargo';
+import { buildService } from '../../garage/models/service';
 import { chance } from '../path';
 import type { PropName } from '../stand';
 import { createShape, join, tapered } from './shapes';
@@ -33,17 +34,6 @@ const van = (body: string, stripe: string, long = 5.9, high = 2.35): Part[] => [
 ];
 const policeVan = (): Part[] => [...van(white, '#1f5fae'), [box(0.4, 0.15, 1.3, [1, 2.36, 0]), '#2558c7'], [box(1.4, 0.7, 2.02, [-0.9, 1.25, 0]), glass]];
 
-/** The quick service: a modern van with a ladder and tools. */
-const serviceNew = (): Part[] => [
-  ...van(yellow, '#e0561b', 6.2, 2.5), [box(0.4, 0.17, 1.4, [1.2, 2.5, 0]), orange], [box(3.4, 0.08, 0.5, [-1.2, 2.56, 0.3]), steel], [box(1.9, 0.9, 2.05, [-1.5, 1.15, 0]), '#d9dde0'], [box(0.06, 0.8, 1.5, [-3.13, 1.2, 0]), '#d9dde0'],
-];
-/** The cheap one: an old round truck with a crane, which has seen better days. */
-const serviceOld = (): Part[] => [
-  [box(7, 0.3, 0.9, [-0.3, 0.6, 0]), dark], [tapered(1.9, 1.5, 0.95, 2, 1.8, [1.7, 0.8, 0]), '#7f9a86'], [tapered(1.6, 1.15, 0.75, 1.9, 1.6, [1.5, 1.75, 0]), glass], [tapered(1.3, 1.1, 0.14, 1.72, 1.5, [1.5, 2.48, 0]), '#e3d9bf'],
-  [tapered(1.2, 0.8, 0.62, 1.5, 1.2, [3, 0.75, 0]), '#7f9a86'], [box(0.08, 0.4, 0.9, [3.6, 0.82, 0]), steel], ...[0.62, -0.62].map((z): Part => [ball(0.16, 0.34, 0.34, [3.45, 1.14, z]), '#f4f1df']),
-  [box(3.9, 0.5, 2.1, [-1.75, 0.95, 0]), '#8c6b48'], [box(1.1, 0.7, 1.9, [-0.5, 1.45, 0]), '#b5563c'], [box(0.24, 1.9, 0.24, [-1.6, 1.45, 0]), orange], [box(2.9, 0.2, 0.2, [0, 0, 0]).rotateZ(-0.42).translate(-2.7, 3.7, 0), orange], [box(0.05, 1.3, 0.05, [-4, 2.9, 0]), dark],
-  [box(0.3, 0.16, 1.3, [1.45, 2.6, 0]), orange], ...wheels([2.35, -2.5], 0.47, 1, '#b8a06a'),
-];
 const fireEngine = (): Part[] => [
   [box(7.6, 0.5, 2.3, [0, 0.55, 0]), dark], [box(1.9, 1.9, 2.35, [2.8, 0.9, 0]), red], [box(1.2, 0.75, 2.4, [3.2, 1.85, 0]), glass], [box(5.5, 2.05, 2.35, [-1, 0.95, 0]), red], [box(5.2, 0.8, 2.4, [-1, 1.15, 0]), '#c9d0d4'], [box(5.3, 0.16, 2.42, [-1, 2.1, 0]), white],
   [box(5.6, 0.14, 0.7, [-0.6, 3.1, 0]), steel], [box(0.4, 0.2, 1.7, [2.7, 2.8, 0]), '#2558c7'], ...wheels([2.5, -2.4], 0.5, 1.17),
@@ -112,8 +102,14 @@ function digger(): BufferGeometry {
   const kit = new Kit(true);
   kit.coats[0] = { main: yellow, second: yellow, rims: yellow, scheme: 'plain', area: [0, 0, 1, 1] };
   addDigger(kit, [0, 0, 0]);
+  return plainShape(kit);
+}
+
+/** A simple model of the garage without its materials. */
+function plainShape(kit: Kit): BufferGeometry {
   const shape = kit.body.build();
   const plain = shape.toNonIndexed();
+  shape.dispose();
   for (const name of ['normal', 'surface', 'glow', 'care']) plain.deleteAttribute(name);
   plain.setAttribute('uv', new Float32BufferAttribute(new Float32Array(plain.getAttribute('position').count * 2), 2));
   return plain;
@@ -123,8 +119,6 @@ function parts(name: PropName): Part[] {
   switch (name) {
     case 'police': return police();
     case 'policeVan': return policeVan();
-    case 'serviceNew': return serviceNew();
-    case 'serviceOld': return serviceOld();
     case 'fireEngine': return fireEngine();
     case 'lorry': return lorry('#b8453a', '#e4e8eb');
     case 'lorryBlue': return lorry('#e4e8eb', '#3a6ea5');
@@ -145,7 +139,6 @@ function parts(name: PropName): Part[] {
     case 'fuelSign': return sign('#1c57a5', pumpMark());
     case 'worksSign': return sign(yellow, [[box(0.04, 0.7, 0.2, [-0.13, 2.45, 0]), dark], [box(0.04, 0.2, 0.2, [-0.13, 2.18, 0]), dark]], 1.3, 1.3);
     case 'worker': return vest(person(orange, '#3c4854', '#2b2320', 'work', yellow));
-    case 'mechanic': return person('#2f5d94', '#2f5d94', '#4a3125', 'work', '#2a3c55');
     case 'officer': return person('#25395c', '#25395c', '#2b2320', 'stand', '#1b2a47', '#eebb95');
     case 'flagman': return [...vest(person(orange, '#3c4854', '#6f4526', 'halt', yellow)), [rod(0.03, 0.9, [-0.36, 1.55, 0.28]), grey], [new CylinderGeometry(0.3, 0.3, 0.04, 8).rotateZ(Math.PI / 2).translate(-0.38, 2.6, 0.28), red]];
     case 'crew': return person('#2e3338', '#4b5a6a', '#9c6433', 'stand');
@@ -192,6 +185,7 @@ function parts(name: PropName): Part[] {
 /** The shape of a prop. Its colours are in its corners. */
 export function createProp(name: PropName): BufferGeometry {
   if (name === 'digger') return digger();
+  if (name === 'worksVan' || name === 'worksLorry') return plainShape(buildService({ kind: name === 'worksVan' ? 'quick' : 'cheap' }, true));
   if (name === 'car') return createShape('car', true, false);
   return join(parts(name));
 }
