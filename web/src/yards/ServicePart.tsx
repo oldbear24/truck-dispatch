@@ -23,7 +23,7 @@ export function ServicePart({ truck }: { truck: Truck }) {
   const text = !isOn ? `${truck.name} gets no service, and breaks down as often as others.`
     : service.kmLeft > 0 ? `The next one in ${service.kmLeft.toLocaleString('en-GB')} km.` : `It is due. ${truck.name} gets it when it leaves from a yard with a workshop.`;
   return (
-    <section>
+    <section className="service-part">
       <h3>Service</h3>
       <button type="button" role="switch" aria-checked={isOn} className="plan-switch service-switch" onClick={turn}><b>In your workshop</b><span>{text}</span><i className="lever" aria-hidden="true" /></button>
       <Failed failure={failure} />

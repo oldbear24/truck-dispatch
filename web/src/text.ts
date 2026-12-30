@@ -88,10 +88,12 @@ function standText({ id, trip, own }: Truck, now: number, names: Names): string 
 
 export function truckState(truck: Truck, now: number, names: Names): string {
   const { cityId, placeId, trip } = truck;
+  if (truck.at) return `Waits at ${stopText(truck.at.stop)}${truck.at.load ? `, with a load for ${names.city(truck.at.load.to)}` : ''}`;
   if (!trip) return `Waits ${standsAt(names, cityId!, placeId).at}${isWithoutDriver(truck) ? ', without a driver' : ''}`;
   const goal = tripEnds(names, trip).to.name;
   // The driver still sits in the train. Nobody knows the drivers of other companies.
   if (now < trip.departedAt) return `Waits for ${truck.driver === null || truck.driver === undefined ? 'its driver' : truck.driver.name === 'You' ? 'you' : truck.driver.name}, then to ${goal}`;
+  if (trip.stopsAt) return `Drives to ${trip.stopsAt.stop ? stopText(trip.stopsAt.stop) : goal} and stops there`;
   const stand = standText(truck, now, names);
   if (stand !== null) return `${stand}, then to ${goal}`;
   if (isFetching(trip, now)) return `Fetching a load, to ${goal}`;
@@ -100,13 +102,14 @@ export function truckState(truck: Truck, now: number, names: Names): string {
 
 /** When a vehicle can go on, in one or two words. */
 export function whenReady(t: Truck, now: number): string {
-  if (t.trip) return clock(t.trip.arrivesAt);
+  if (t.trip) return clock(t.trip.stopsAt?.at ?? t.trip.arrivesAt);
   if (isWithoutDriver(t)) return 'No driver';
   return t.driver && t.driver.readyAt > now ? clock(t.driver.readyAt) : 'Ready';
 }
 
 /** Where in its city a truck without a trip stands. */
 export function standsText(truck: Truck, placeName: PlaceName): string {
+  if (truck.at) return 'Give it something to do';
   const place = placeName(placeOf(truck));
   return place === null ? 'No load' : `At ${place}`;
 }

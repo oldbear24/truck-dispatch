@@ -1,3 +1,4 @@
+import '../stop/stop.css';
 import { type Map as MapLibre, type Marker, Popup } from 'maplibre-gl';
 import { type ReactNode, useContext, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -37,7 +38,8 @@ interface Props {
 }
 
 /** Where a parked truck stands on the map: its city, or its place from near by. The shift is in pixels, so that it does not cover the sign. */
-export function standOf({ cityId, placeId, trip }: Truck, row: number, isNear: boolean, cities: ReadonlyMap<string, City>, places: ReadonlyMap<string, Place>) {
+export function standOf({ cityId, placeId, trip, at }: Truck, row: number, isNear: boolean, cities: ReadonlyMap<string, City>, places: ReadonlyMap<string, Place>) {
+  if (at) return { at: [at.stop.lon, at.stop.lat] as LngLat, shift: [0, 0] as [x: number, y: number] };
   // While the road of a trip is not loaded, the truck stays where it was.
   const place = isNear ? places.get((trip ? trip.legs[0]?.fromPlace : placeId) ?? '') : undefined;
   const spot = place ?? cities.get((trip ? trip.from : cityId) ?? '');
@@ -58,6 +60,8 @@ function shiftAt(trip: Trip, now: number, isNear: boolean, resting: Map<string, 
   return isNear && (kind === 'load' || kind === 'unload' || kind === 'refuel' || kind === 'service') ? [0, 31] : [0, 0];
 }
 
+/** So long after a card has opened, the map makes room for it. */
+const settles = 1500;
 /** A road is drawn again this often while its truck moves. */
 const redrawEvery = 1000;
 
@@ -75,12 +79,18 @@ export function Traffic(props: Props) {
     if (selected === null || !isShown) return;
     const popup = new Popup({ closeButton: false, closeOnClick: false, focusAfterOpen: false, maxWidth: 'none', offset: 20, className: 'truck-popup' });
     popup.setDOMContent(card);
-    let frame = requestAnimationFrame(function stay() {
+    let opened = 0;
+    let frame = requestAnimationFrame(function stay(time) {
       frame = requestAnimationFrame(stay);
       const pin = pins.current.get(selected);
       if (!pin) return;
       popup.setLngLat(map.unproject(map.project(pin.getLngLat()).add(pin.getOffset())));
-      if (popup.isOpen()) return;
+      if (popup.isOpen()) {
+        // The map may still go to its first place when the card opens.
+        if (time < opened + settles && !map.isMoving()) makeRoom(map, card, latest.current.free);
+        return;
+      }
+      opened = time;
       popup.addTo(map);
       card.querySelector<HTMLElement>('.truck-card')?.focus({ preventScroll: true });
     });
@@ -152,6 +162,7 @@ export function Traffic(props: Props) {
               className="truck-pin" onClick={() => onSelect(t.id)}>
               <TruckSign number={t.number} type={t.type} isForeign={!isMine} />
               {stuck && <span className={`stuck is-${stuck.kind}`}><Icon name={stuck.kind === 'repair' ? 'warning' : 'hold'} /></span>}
+              {t.at && isMine && <span className="parked-at-road">P</span>}
             </button>
           </Pin>
         );
@@ -159,6 +170,16 @@ export function Traffic(props: Props) {
       {createPortal(props.card, card)}
     </>
   );
+}
+
+/** Moves the map a little when a card has opened beyond the free part, because all of its buttons have to be in reach. */
+function makeRoom(map: MapLibre, card: HTMLElement, free: View): void {
+  const [{ top: from }, { top, bottom }] = [map.getContainer().getBoundingClientRect(), card.getBoundingClientRect()];
+  const below = bottom - from - (free.bottom - 10);
+  const above = free.top + 10 - (top - from);
+  // When it is too high for the map, its beginning counts.
+  const by = above > 0 ? -above : below > 0 ? Math.min(below, -above) : 0;
+  if (by) map.panBy([0, by], { animate: !isCalm() });
 }
 
 /** Keeps a truck in the middle of the free part of the map, and catches up softly. */

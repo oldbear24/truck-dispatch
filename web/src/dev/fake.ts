@@ -4,6 +4,7 @@ import type { Call, Dispatcher, DriverMessage, Freight, LevelTerms, Plot, Public
 import { priceOf } from '../yard/decor/rules';
 import { type YardSize, yardSizes } from '../yard/plan';
 import type { BuildingKind, BuildingLevel } from '../yard/plots';
+import { answerRoad, onRoad } from './fakeRoad';
 
 const real = window.fetch.bind(window);
 const quick = Number(import.meta.env.VITE_FAKE_YARD) || 1;
@@ -168,7 +169,7 @@ const withService = (t: Truck): Truck => (t.companyId !== companyId ? t : {
 const known = new Map<number, Truck>();
 const live = (m: Record<string, unknown>) => {
   for (const t of (m.trucks as Truck[] | undefined) ?? []) known.set(t.id, t);
-  return { ...m, now: Date.now(), balance: Number(m.balance) - now().spent, yards: structuredClone(now().yards), yardMap, serviceTrucks: serviceTrucks(), calls: calls(), ...(query.has('broken') && { messages: { open: now().answered ? 0 : 1, unread: now().answered ? 0 : 1 } }), trucks: (m.trucks as Truck[]).map(withService) };
+  return onRoad({ ...m, now: Date.now(), balance: Number(m.balance) - now().spent, yards: structuredClone(now().yards), yardMap, serviceTrucks: serviceTrucks(), calls: calls(), ...(query.has('broken') && { messages: { open: now().answered ? 0 : 1, unread: now().answered ? 0 : 1 } }), trucks: (m.trucks as Truck[]).map(withService) }, companyId);
 };
 const tellAll = () => { yardMap++; if (last) tell?.({ ...last, trucks: [...known.values()] }); };
 const later = (at: number) => setTimeout(tellAll, at - Date.now() + 50);
@@ -196,6 +197,8 @@ async function answer(path: string, init?: RequestInit): Promise<Response | null
     if (query.has('hour')) world.epoch += ((hour - Number(query.get('hour'))) * 3_600_000) / (world.speed - 1);
     return json(world);
   }
+  const road = await answerRoad(path, init, body, real, world, homeCity, known, tellAll);
+  if (road) return road;
   if (path === '/api/me') {
     const res = await real(path, init);
     const me = await res.clone().json();

@@ -17,7 +17,7 @@ import { type Notes, shortNote } from '../notebook';
 import { shortPlaceName } from '../places';
 import { whereNext } from '../text';
 import { LoadTags, OtherLoads } from '../trailers/Tags';
-import { isForOthers, useTrailers } from '../trailers/trailers';
+import { isForOthers, isFree, useTrailers } from '../trailers/trailers';
 import { TruckSign, VehicleName } from '../TruckSign';
 import { firstType, typeName, typesOf } from '../vehicles';
 import { Lane } from './Places';
@@ -52,7 +52,9 @@ export function Freight({ address, market, notes, cities, fleet, speed, onDone }
   // A city that the last truck has left has nothing to show any more.
   const from = visible.find((c) => c === address.from);
 
-  const order: Order | null = offer ? { freight: offer } : address.city !== undefined ? { to: address.city } : null;
+  const wanted = useTrailers()?.find((t) => t.id === address.fetch && isFree(t));
+  const fetch = wanted && (offer || wanted.cityId === address.city) ? { fetch: wanted } : {};
+  const order: Order | null = offer ? { freight: offer, ...fetch } : address.city !== undefined ? { to: address.city, ...fetch } : null;
   /** Where a vehicle can load without driving there empty first. */
   const has = (city: string) => own.some((t) => endOf(t).city === city);
   /** What only others can take, or only after an empty drive. */
@@ -102,10 +104,10 @@ export function Freight({ address, market, notes, cities, fleet, speed, onDone }
     <Split id="freight" list={list} about={order ? 'Trip plan' : 'Your vehicles'} isChosen={address.offer !== undefined || address.isEmpty === true} hasOwnStart
       back={address.city !== undefined ? 'All cities' : 'All loads'}>
       {order && fleet.length > 0 ? (
-        <Plan key={'to' in order ? order.to : order.freight.id} order={order} truckId={address.truck} fleet={fleet} notes={notes} speed={speed}
+        <Plan key={`${'to' in order ? order.to : order.freight.id} ${order.fetch?.id}`} order={order} truckId={address.truck} fleet={fleet} notes={notes} speed={speed}
           isOpen={!offer || (market.byCity.get(offer.from)?.some((f) => f.id === offer.id) ?? true)}
           paid={'to' in order ? [...market.byCity.values()].flat().filter((f) => f.to === order.to) : []}
-          onPlan={(o, truck) => go({ panel: 'freight', from, vehicle: fleet.find((t) => t.id === truck)?.type, ...('to' in o ? { isEmpty: true, city: o.to } : { offer: o.freight.id }), truck })}
+          onPlan={(o, truck) => go({ panel: 'freight', from, vehicle: fleet.find((t) => t.id === truck)?.type, ...('to' in o ? { isEmpty: true, city: o.to } : { offer: o.freight.id }), truck, fetch: o.fetch?.id })}
           onDone={onDone} onRefused={market.reload} />
       ) : address.offer !== undefined ? (
         <div className="scroll">{isLoading ? <p className="hint" role="status">Looking for this load…</p> : <Gone />}</div>
