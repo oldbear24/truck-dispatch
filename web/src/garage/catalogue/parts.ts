@@ -91,7 +91,7 @@ const list = [
   { id: 'beacons-twin', name: 'Two beacons', slots: ['beacons'], fits: cabs, description: 'Orange lamps on both sides of the roof, for wide and slow work.' },
   { id: 'beacons-bar', name: 'Beacon bar', slots: ['beacons'], fits: cabs, excludes: ['roof-rack'], description: 'A long orange bar across the roof.' },
   { id: 'horns-twin', name: 'Twin horns', slots: ['horns'], fits: cabs, excludes: ['roof-rack'], description: 'Two long chrome trumpets. Please not at night.' },
-  { id: 'horns-train', name: 'Train horns', slots: ['horns'], fits: trucks, excludes: ['roof-fairing'], description: 'Five trumpets that were made for something much bigger. They need the whole roof.' },
+  { id: 'horns-train', name: 'Train horns', slots: ['horns'], fits: trucks, excludes: ['roof-fairing'], description: 'Five trumpets that were made for something much bigger. A roof spoiler leaves no room for them.' },
 
   { id: 'visor-dark', name: 'Dark visor', slots: ['visor'], fits: cabs, description: 'Keeps the evening sun out of the eyes.' },
   { id: 'visor-painted', name: 'Painted visor', slots: ['visor'], fits: cabs, description: 'A deep visor in the second colour.' },
