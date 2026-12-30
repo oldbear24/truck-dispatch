@@ -1,0 +1,28 @@
+/* The museum on its plot. The ticket is the one thing that a visitor holds in the hand. */
+.museum { margin-top: 0.5rem; }
+.museum h3 { margin-top: 1rem; }
+.museum .notice { margin: 0; }
+.ticket { position: relative; display: grid; gap: 0.0625rem; padding: 0.625rem 1.25rem 0.6875rem; color: #22211e; background: radial-gradient(circle at 0 50%, transparent 0.4375rem, #e6c987 0.46rem) left / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, transparent 0.4375rem, #e6c987 0.46rem) right / 51% 100% no-repeat; border-radius: 0.25rem; }
+.ticket div { display: flex; gap: 1rem; justify-content: space-between; font-size: 0.9375rem; line-height: 1.4; }
+.ticket dd { margin: 0; font-variant-numeric: tabular-nums; }
+.ticket .price { align-items: baseline; padding-bottom: 0.25rem; margin-bottom: 0.25rem; border-bottom: 1px dashed #8d7540; }
+.ticket .price dt { font: 700 1.0625rem/1.3 var(--plate); }
+.ticket .price dd { font: 800 1.5rem/1.15 var(--plate); }
+
+.stands { display: grid; gap: 0.375rem; margin-top: 0.375rem; }
+.stand { display: grid; grid-template-columns: 5.25rem 1fr auto; gap: 0 0.75rem; align-items: center; width: 100%; padding: 0.3125rem 0.75rem 0.3125rem 0.375rem; text-align: left; background: var(--raised); border: 1px solid var(--line); border-radius: 0.75rem; }
+.stand:hover, .stand[aria-expanded='true'] { border-color: var(--haze); }
+.stand :is(img, [role='img'], .empty-stand) { grid-row: 1 / 3; }
+.stand .empty-stand { display: grid; place-items: center; height: 54px; color: var(--amber); border: 1px dashed var(--worn); border-radius: 0.5rem; }
+.stand .stand-name { align-self: end; font-size: 0.875rem; line-height: 1.3; color: var(--haze); }
+.stand b { grid-column: 2; align-self: start; font: 700 1.0625rem/1.3 var(--plate); }
+.stand.is-free b { color: var(--haze); }
+.stand .what { grid-area: 1 / 3 / 3 / 4; font-size: 0.9375rem; color: var(--haze); }
+.exhibits { display: grid; gap: 0.125rem; margin: 0.25rem 0 0.5rem; padding-left: 0.75rem; border-left: 2px solid var(--line); }
+.exhibits button { display: grid; grid-template-columns: 1fr auto; gap: 0 0.75rem; width: 100%; padding: 0.375rem 0.625rem 0.4375rem; text-align: left; background: none; border: 0; border-radius: 0.5rem; }
+.exhibits button:hover:not([aria-disabled='true']) { background: var(--raised); }
+.exhibits button[aria-disabled='true'] { color: var(--worn); }
+.exhibits small { margin-left: 0.125rem; font-size: 0.875rem; font-weight: 400; color: var(--haze); }
+.exhibits .adds { font-weight: 600; font-variant-numeric: tabular-nums; }
+.exhibits .because { grid-column: 1 / 3; font-size: 0.875rem; line-height: 1.35; color: var(--haze); }
+.exhibits [aria-disabled='true'] small { color: inherit; }

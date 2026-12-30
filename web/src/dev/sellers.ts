@@ -101,3 +101,10 @@ export const answers: Record<Tone, { greets: string; takes: string; counters: re
     ends: 'That was not so funny any more. I will keep it. Bye!',
   },
 };
+
+/** Who tells about something in a barn, as proposed in docs/STORY.md. */
+export const heard = {
+  driver: 'I asked for the way, and a farmer asked me if I know old trucks. Something big stands in his barn, under a blanket. He does not know what it is. The hens like it.',
+  other: 'I stopped for a coffee, and the lady at the next table wants her barn back. There is something under a blanket in it. It was there when she bought the farm, and it has never moved.',
+  letter: 'Dear neighbour, I am selling the old farm. In the barn there is something under a blanket. My father never talked about it, and now nobody can ask him. Would you like to have it?',
+};

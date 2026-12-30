@@ -4,7 +4,10 @@ import { carePartsOf } from '../garage/catalogue/maintenance';
 import { modelOf, type VehicleId } from '../garage/catalogue/vehicles';
 import { inventedPlate } from '../plates/plate';
 import type { Ad, Findings, Line, Talk } from '../used/api';
-import { answers, sellers } from './sellers';
+import type { Find } from '../barn/api';
+import { type RestoreStep, restoreSteps } from '../garage/catalogue/barn';
+import type { Exhibit, Museum } from '../museum/api';
+import { answers, heard, sellers } from './sellers';
 
 const now = Date.now();
 const hour = 3_600_000;
@@ -69,6 +72,40 @@ const dealer = (Object.entries(models) as [VehicleId, NonNullable<(typeof models
   id, type: modelOf(id).kind === 'van' ? 'van' : 'truck', price: price * 100, isUsed: id === 'bozena', lease: deposit && payment ? { deposit: deposit * 100, payment: payment * 100, everyDays: 7 } : null, litresPer100Km: 28, upkeepPerKm: 11,
 }));
 
+const steps: Record<RestoreStep, [price: number, hours: number]> = { body: [2400, 30], paint: [900, 12], engine: [3100, 36], cab: [1300, 16], wheels: [1100, 8] };
+const openSteps = (done: readonly RestoreStep[]): Find['steps'] => restoreSteps.filter((step) => !done.includes(step)).map((step) => ({ step, price: steps[step][0] * 100, hours: steps[step][1] }));
+const find = (id: number, more: Partial<Find>): Find => {
+  const one: Find = {
+    id, state: 'here', from: null, words: '', city: 'plzen', price: 150_000, until: null, wayHours: 12, arrivesAt: null, model: 'murmel', name: 'Murmel', plate: { country: 'CZ', text: 'TD 0055' }, barn: { isCovered: true, done: [] }, steps: [], work: null, why: null, ...more,
+  };
+  return { ...one, steps: openSteps(one.barn.done) };
+};
+/** 1 is only heard of, 2 is under its blanket in the yard, 3 has some steps behind it, 4 is under repair, 5 is nearly done, 6 has no workshop, and 7 came with a letter. */
+export const finds: Find[] = [
+  find(1, { state: 'heard', until: now + 60 * hour, from: { name: 'Marta', age: 52, face: 4 }, words: heard.driver }),
+  find(2, {}),
+  find(3, { barn: { done: ['body'] } }),
+  find(4, { barn: { done: ['body', 'paint'] }, work: { step: 'engine', startedAt: now - 3 * hour, endsAt: now + 6 * hour } }),
+  find(5, { barn: { done: ['body', 'paint', 'engine', 'cab', 'wheels'] } }),
+  find(6, { barn: { done: [] }, model: 'pelikan', name: 'Pelikan', plate: { country: 'PL', text: 'TD 0062' }, why: 'You need a workshop in your yard for this.' }),
+  find(7, { state: 'heard', model: 'pelikan', until: now + 60 * hour, city: 'jihlava', words: heard.letter }),
+];
+
+const plain = { parts: {}, paint: {}, sign: '' };
+const exhibit = (id: number, name: string, model: VehicleId, adds: number, because: string[], why: string | null = null): Exhibit => (
+  { id, name, model, type: modelOf(model).kind === 'van' ? 'van' : 'truck', look: plain, plate: inventedPlate('CZ', id), adds, because, why });
+export const museum: Museum = {
+  stands: [3, null, 4], entrance: 200, visitors: 60, costs: 11_000, billDays: 7,
+  exhibits: [
+    exhibit(1, 'Bo\u017eena', 'bozena', 180, ['The first truck of your company'], 'You need two other trucks that drive before she can rest'),
+    exhibit(2, 'Flea', 'flea', 90, ['The first van of your company']),
+    exhibit(3, 'Murmel', 'murmel', 150, ['Only a few are left, and you have repaired it']),
+    exhibit(4, 'Pelikan', 'pelikan', 150, ['Only a few are left, and you have repaired it']),
+    exhibit(5, 'Rosie', 'regional', 40, ['It has driven 250,000 km for you'], 'It is on the road'),
+    exhibit(6, 'Olga', 'heavy', 10, ['One sees many of them on the road']),
+  ],
+};
+
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 
 export function start(): void {
@@ -79,6 +116,14 @@ export function start(): void {
     await new Promise((r) => setTimeout(r, 200));
     if (input === '/api/used') return json(ads);
     if (input === '/api/dealer') return json({ models: dealer, parts: {}, paint: 0 });
+    if (input === '/api/barn') return json(finds);
+    const [, findId, act] = /^\/api\/barn\/(\d+)\/(\w+)$/.exec(input) ?? [];
+    const f = finds.find((one) => one.id === Number(findId));
+    if (f && act === 'buy') Object.assign(f, { state: 'coming', until: null, arrivesAt: Date.now() + 3 * hour });
+    if (f && act === 'uncover') Object.assign(f, { state: 'here', barn: { done: [] } });
+    if (f && act === 'restore') f.work = { step: body.step, startedAt: Date.now(), endsAt: Date.now() + (steps[body.step as RestoreStep][1] * hour) / 4 };
+    if (f) return json(f);
+    if (/^\/api\/yards\/\d+\/museum$/.test(input)) return json(body ? Object.assign(museum, { stands: body.stands }) : museum);
     const [, id, what] = /^\/api\/used\/(\d+)\/(\w+)$/.exec(input) ?? [];
     const ad = ads.find((a) => a.id === Number(id));
     if (!ad) return json({ error: 'there is no such thing' }, 404);
