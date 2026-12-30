@@ -129,8 +129,13 @@ export interface FuelOptions {
   suggested: string | null;
 }
 
+/** A trailer that a truck takes on the way: at the end of the leg `after`, in that city. */
+export interface Fetched { id: number; number: number; kind: TrailerKind; city: string; after: number }
+
 /** Parts of a trip and of its plan. All of them are missing on a server from before trailers. */
 interface Pulling {
+  /** Null for most. Until then the truck pulls `trailer`. */
+  fetches?: Fetched | null;
   /** Null without a trailer, for vans and for other companies. */
   trailer?: TripTrailer | null;
   /** Tonnes above the limit, now. It is 0 again after another truck has taken the rest. Null for other companies. */
@@ -210,6 +215,33 @@ export interface Trip extends Pulling {
   income: number | null;
   /** The dispatcher has chosen the load. Always false for other companies. */
   byDispatcher?: boolean;
+  /** The player has stopped it, and the vehicle drives only as far as this. */
+  stopsAt?: { stop: Stop | null; at: number } | null;
+}
+
+/** A vehicle that was stopped on its way stands at a real stop beside the road. Only its owner sees the load that is still on it. */
+export interface Standing { stop: Stop; since: number; load: Pick<Freight, 'from' | 'to' | 'fromPlace' | 'toPlace' | 'cargo' | 'tonnes' | 'reward' | 'dueAt'> | null }
+
+/** What the player can do with a trip that runs, see stop/. */
+export interface StopChoice {
+  /** End it there, keep the load and drive on another time, or give the load up. */
+  id: 'stop' | 'later' | 'giveUp';
+  price: number;
+  parts: { load?: number; next?: number; penalty?: number };
+  /** Where the load goes then, and how far that is from the stop. */
+  giveUpCity?: string;
+  giveUpMeters?: number;
+  /** When it is there. */
+  giveUpAt?: number;
+}
+export interface StopPlan {
+  /** Why it cannot stop, in a sentence. */
+  why: string | null;
+  /** One of both, if it can. */
+  stop: Stop | null;
+  city: string | null;
+  stopsAt: number;
+  choices: StopChoice[];
 }
 
 /** Says what a vehicle can carry. Every load is for one type. */
@@ -295,6 +327,8 @@ export interface Truck {
   plate?: Plate | null;
   /** Of the trailer behind it. Null without one. */
   trailerPlate?: Plate | null;
+  /** It stands at the road. Then it is in no city and on no trip. */
+  at?: Standing | null;
   /** Null for other companies. */
   own: Owned | null;
 }
@@ -513,7 +547,7 @@ export interface Almanac {
 }
 
 /** Take freight where it goes, or drive empty to a city. Then the truck can take another trailer along. Without `fuel`, the plan decides where to fill up, and without `service`, whether there is time for one. */
-export type Order = ({ freight: Freight } | { to: string; trailer?: TrailerKind }) & Wishes;
+export type Order = ({ freight: Freight } | { to: string; trailer?: TrailerKind }) & { /** The truck drives to this free trailer first and takes it. Without a load, it then waits there. */ fetch?: Trailer } & Wishes;
 /** What the player has chosen in a plan. */
 export interface Wishes { fuel?: FuelChoice; service?: boolean }
 
@@ -578,8 +612,8 @@ export class Unknown extends Error {}
 
 /** The load needs another trailer, and no free one stands where the trip begins. */
 export class NoTrailer extends Refused {
-  /** @param city Where the nearest free one stands, or null if there is none. */
-  constructor(text: string, readonly kind: TrailerKind, readonly city: string | null) { super(text); }
+  /** @param city Where the nearest free one stands, or null if there is none. @param id That one. An older server does not say it. */
+  constructor(text: string, readonly kind: TrailerKind, readonly city: string | null, readonly id: number | null = null) { super(text); }
 }
 
 /** The plan is another one than the player has seen. After another look, the same can be sent again. */
@@ -599,7 +633,7 @@ export async function request<T>(path: string, body?: unknown, method = body ===
   if (res.status === 401) throw new NotSignedIn('You are signed out. Reload the page and sign in again.');
   if (!res.ok) {
     const text = data?.error ? sentence(data.error) : `The server answered with error ${res.status}.`;
-    if (res.status === 409 && data?.noTrailer) throw new NoTrailer(text, data.noTrailer.kind, data.noTrailer.city);
+    if (res.status === 409 && data?.noTrailer) throw new NoTrailer(text, data.noTrailer.kind, data.noTrailer.city, data.noTrailer.id);
     // The first server that asked for another look had no field for it.
     if (res.status === 409 && (data?.newPlan || /look at it again/.test(text))) throw new Outdated(text);
     if (res.status === 404) throw new Unknown(text);
@@ -610,8 +644,8 @@ export async function request<T>(path: string, body?: unknown, method = body ===
 
 /** Makes a sentence of a reason that the server gives. */
 export const sentence = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}${/[.!?]$/.test(s) ? '' : '.'}`;
-const wishesIn = ({ fuel, service }: Wishes): Wishes => ({ ...(fuel && { fuel }), ...(service !== undefined && { service }) });
-export const inBody = (o: Order) => ({ ...('freight' in o ? { freightId: o.freight.id } : { to: o.to, ...(o.trailer && { trailer: o.trailer }) }), ...wishesIn(o) });
+const wishesIn = ({ fuel, service, fetch }: Wishes & Pick<Order, 'fetch'>) => ({ ...(fetch && { fetch: fetch.id }), ...(fuel && { fuel }), ...(service !== undefined && { service }) });
+export const inBody = (o: Order) => ({ ...('freight' in o ? { freightId: o.freight.id } : o.fetch ? {} : { to: o.to, ...(o.trailer && { trailer: o.trailer }) }), ...wishesIn(o) });
 
 export const getWorld = () => request<World>('/api/world');
 /** The signed-in player, or null for a visitor. */
@@ -672,9 +706,12 @@ export const getTrip = (id: number) => request<TripReport>(`/api/trips/${id}`);
 export const getQuote = (truckId: number, order: Order, isNext = false) => request<Quote>('/api/quotes', { truckId, ...inBody(order), next: isNext });
 /** @param trailerId The one in the plan that the player has seen. An older server refuses what it does not know, so nothing is sent without one. */
 export const sendTruck = (truckId: number, order: Order, key: string, trailerId?: number) => request<unknown>('/api/trips', { truckId, ...inBody(order), key, ...(trailerId && { trailerId }) });
+export const getStopPlan = (truckId: number) => request<StopPlan>(`/api/trucks/${truckId}/stop`);
+/** @param price What the player has seen. If it is another one by now, nothing happens. */
+export const stopTrip = (truckId: number, choice: StopChoice['id'], price: number, key: string) => request<unknown>(`/api/trucks/${truckId}/stop`, { choice, price, key });
 /** Adds a load at the end of what the truck has planned. */
 /** @param start The place where the trip begins in the quote. If the dispatcher has booked something since, it is another trip, and the server refuses. */
-export const bookNext = (truckId: number, freightId: number, start: string | null, key: string, trailerId?: number, wishes: Wishes = {}) => request<unknown>('/api/bookings', { truckId, freightId, start: start ?? '', key, ...(trailerId && { trailerId }), ...wishesIn(wishes) });
+export const bookNext = (truckId: number, freightId: number, start: string | null, key: string, trailerId?: number, wishes: Wishes & Pick<Order, 'fetch'> = {}) => request<unknown>('/api/bookings', { truckId, freightId, start: start ?? '', key, ...(trailerId && { trailerId }), ...wishesIn(wishes) });
 /** Where the truck can fill up for a next load, as it looks now. */
 export const getNextFuel = (truckId: number, freightId: number) => request<{ fuel: TripFuel & FuelOptions }>(`/api/trucks/${truckId}/fuel?freightId=${freightId}`);
 /** Changes where the truck fills up on a trip that is booked. With null, the plan decides again. */

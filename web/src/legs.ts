@@ -13,9 +13,9 @@ export function approachOf<T extends Drive>(legs: T[]): T | null {
   return first && !first.loaded && legs.some((l) => l.loaded) ? first : null;
 }
 
-/** Whether a truck still drives to its load. */
+/** Whether a truck still drives to its load. It can have several empty drives, when it fetches a trailer first. */
 export const isFetching = ({ legs, segments }: Pick<Trip, 'legs' | 'segments'>, now: number) =>
-  approachOf(legs) !== null && reachedAt(segments, now).leg === 0;
+  reachedAt(segments, now).leg < legs.findIndex((l) => l.loaded);
 
 const mainLegs = (legs: Drive[]) => {
   const loaded = legs.filter((l) => l.loaded);

@@ -18,6 +18,9 @@ export const hasSpecial = (trailers: readonly Trailer[] | null) => trailers?.som
 export const freeIn = (trailers: readonly Trailer[], kind: TrailerKind, city: string | null) =>
   trailers.filter((t) => t.kind === kind && t.cityId !== null && t.cityId === city && t.truckId === null && t.reservedBy === null).sort((a, b) => a.number - b.number);
 
+/** A free one that a truck could fetch, wherever it stands. */
+export const isFree = (t: Trailer): boolean => t.cityId !== null && t.truckId === null && t.reservedBy === null;
+
 /** The kinds of free trailers in each city, for the map. Nothing for a company with normal ones only, because then nobody looks for them. */
 export function standingIn(trailers: readonly Trailer[] | null): Map<string, TrailerKind[]> {
   const cities = new Map<string, TrailerKind[]>();

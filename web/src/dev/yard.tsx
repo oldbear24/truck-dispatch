@@ -4,6 +4,7 @@ import '@fontsource-variable/sofia-sans';
 import '@fontsource-variable/sofia-sans-semi-condensed';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import type { RestoreStep } from '../garage/catalogue/barn';
 import type { VehicleId } from '../garage/catalogue/vehicles';
 import '../styles.css';
 import type { DecorSlot, YardLook } from '../yard/decor/catalogue';
@@ -11,6 +12,7 @@ import type { Season } from '../yard/outside';
 import { inventedPlate } from '../plates/plate';
 import { plans, type YardSize } from '../yard/plan';
 import { type BuildingKind, type BuildingLevel, buildingKinds, type PlotView, type SiteStep } from '../yard/plots';
+import type { YardVehicle } from '../yard/vehicle';
 import { YardView } from '../yard/YardView';
 
 const query = new URLSearchParams(location.search);
@@ -38,10 +40,18 @@ function plotsOf(fill: string): PlotView[] {
 
 const lookFrom = (text: string): YardLook => Object.fromEntries(text.split(',').filter(Boolean).map((pair) => pair.split(':')));
 const models: VehicleId[] = ['bozena', 'regional', 'longhaul', 'heavy'];
-const trucks = [
-  ...Array.from({ length: number('trucks', 2) }, (_, i) => ({ id: i + 1, number: i + 1, isHome: true, vehicle: { model: models[i % 4]!, plate: inventedPlate(query.get('country') ?? 'CZ', i), sign: 'Novák Trans', ...(i % 3 === 1 && { paint: { main: '#2f6db4' } }) } })),
+/** With finds=murmel--,pelikan-body.paint, there are trucks from a barn, too: what is done on them, nothing, or -- for the blanket. */
+const finds = (query.get('finds') ?? '').split(',').filter(Boolean).map((text, i) => {
+  const [model, done = '', covered] = text.split('-') as [VehicleId, string?, string?];
+  const barn = { ...(covered !== undefined && { isCovered: true }), done: done.split('.').filter(Boolean) as RestoreStep[] };
+  return { id: 200 + i, number: 20 + i, isHome: true, name: model, vehicle: { model, ...(done !== 'all' && { barn }) } };
+});
+const fit = query.has('fit') ? Object.fromEntries(['body', 'brakes', 'tyres-1', 'tyres-2'].map((part) => [part, number('fit')])) : undefined;
+const trucks: YardVehicle[] = [
+  ...Array.from({ length: number('trucks', 2) }, (_, i) => ({ id: i + 1, number: i + 1, isHome: true, vehicle: { model: models[i % 4]!, plate: inventedPlate(query.get('country') ?? 'CZ', i), sign: 'Novák Trans', ...(fit && { condition: fit, dirt: 0.5 }), ...(i % 3 === 1 && { paint: { main: '#2f6db4' } }) } })),
   ...Array.from({ length: number('vans', 1) }, (_, i) => ({ id: 100 + i, number: 100 + i, isHome: true, kind: 'van' as const })),
 ];
+trucks.push(...finds);
 const trailers = Array.from({ length: number('trailers', 1) }, (_, i) => ({ id: i + 1, number: i + 1, vehicle: { model: (['reefer', 'curtain', 'tipper'] as const)[i % 3]! } }));
 
 function Example() {

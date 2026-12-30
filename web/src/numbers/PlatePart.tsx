@@ -50,11 +50,11 @@ export function PlateDialog({ of, id, name, plate, balance, onClose }: Props & {
     <Dialog title={`Number plate of ${name}`} className="plate-dialog" isHeld={isBusy} onClose={onClose}>
       <form className="confirm" onSubmit={(e) => { e.preventDefault(); if (canPay) send(text, price); }}>
         <NumberPlate plate={text ? { ...plate, text } : plate} className="large-plate" />
-        <label>
+        <div className="fields"><label>
           Your text
           <input value={text} autoFocus autoComplete="off" autoCapitalize="characters" spellCheck={false} disabled={isBusy} onChange={(e) => { setText(plateText(e.target.value)); clear(); }} />
           <small>{shortest} to {longest} letters and numbers. The country stays. Everybody can read it, and no other vehicle in the game can have the same text.</small>
-        </label>
+        </label></div>
         <Failed failure={failure} />
         {lacks > 0 && <p className="notice">There is not enough money in the bank for that.</p>}
         <Bill what="An own text" price={price} balance={balance} />

@@ -42,7 +42,7 @@ export function RoadMap({ from, to, legs, plan, truck }: RoadProps) {
   if (!start || !goal) return null;
   const ends = endsOf(legs);
   const approach = approachOf(legs);
-  const kindOf = (l: Drive) => (l === approach ? 'is-empty' : '');
+  const kindOf = (l: Drive) => (approach && !l.loaded ? 'is-empty' : '');
   const parts = truck && splitTrip(truck.trip, roads, truck.now);
   const ways = plan?.segments && waysOf({ ...plan, segments: plan.segments }, roads);
   const whole = legs.map((l, i): Line => ({ kind: kindOf(l), points: ways?.[i] ?? lineOf(roads.get(l.routeId ?? '') ?? []) }));

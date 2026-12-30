@@ -1,4 +1,5 @@
 import type { Plate } from '../../plates/plate';
+import type { Barn } from './barn';
 import type { Condition } from './maintenance';
 import type { PartId, Slot } from './parts';
 
@@ -22,6 +23,14 @@ export const brands = {
     name: 'Passero', character: 'Small, quick and cheerful vehicles for narrow streets. The name means sparrow.',
     face: 'Big slanted eyes and a small beak.',
   },
+  grantl: {
+    name: 'Grantl', character: 'Built in the mountains until 1961 by three brothers who never agreed. The trucks climb every pass, and they let everybody know it.',
+    face: 'A long bonnet, a frown over the grille, and lids over both lamps.',
+  },
+  zorza: {
+    name: 'Zorza', character: 'A small factory by the sea in the sixties that wanted to build aeroplanes, and was only allowed to build trucks.',
+    face: 'A round window on the world, and a light chin like the pouch of a pelican.',
+  },
 } as const;
 export type Brand = keyof typeof brands;
 
@@ -34,7 +43,7 @@ export interface Paint {
 }
 
 export type VehicleId =
-  | 'bozena' | 'regional' | 'longhaul' | 'heavy' | 'city' | 'flea' | 'van'
+  | 'bozena' | 'murmel' | 'pelikan' | 'regional' | 'longhaul' | 'heavy' | 'city' | 'flea' | 'van'
   | 'curtain' | 'box' | 'reefer' | 'tipper' | 'tanker' | 'container' | 'flatbed' | 'lowloader';
 
 export interface VehicleModel {
@@ -44,6 +53,8 @@ export interface VehicleModel {
   kind: Kind;
   axles: number;
   description: string;
+  /** No dealer has it. Somebody finds it in a barn. */
+  isOld?: boolean;
   paint: Paint;
   /** What it has when it is new. A place that is missing here is empty, and one that is not in `slotsOf` does not exist. */
   standard: Partial<Record<Slot, PartId>>;
@@ -67,6 +78,16 @@ export const vehicleModels: readonly VehicleModel[] = [
     id: 'bozena', name: 'Vltan 41', brand: 'vltan', kind: 'tractor', axles: 2,
     description: 'Grandfather\'s old truck. Loud, always right, and better not angry. She is green, because the paint was cheap.',
     paint: { main: '#5fa23f', second: '#f3e6c3', rims: '#b8402f' }, standard: { ...truck, exhaust: 'exhaust-stack', scheme: 'scheme-roof', visor: 'visor-chrome' },
+  },
+  {
+    id: 'murmel', name: 'Grantl H 55', brand: 'grantl', kind: 'tractor', axles: 2, isOld: true,
+    description: 'Everybody calls it Murmel, because it whistles on the way up and sleeps all winter. No dealer has one. They only turn up in barns.',
+    paint: { main: '#8e2f2a', second: '#1f2328', rims: '#e6d9b2' }, standard: { ...truck, scheme: 'scheme-plain', mirrors: 'mirrors-chrome' },
+  },
+  {
+    id: 'pelikan', name: 'Zorza Pelikan', brand: 'zorza', kind: 'tractor', axles: 2, isOld: true,
+    description: 'Round like a drop of water and never in a hurry. Only a few hundred were built, and most of them carried fish.',
+    paint: { main: '#3c9296', second: '#f3e8cd', rims: '#c9502f' }, standard: { ...truck, scheme: 'scheme-plain', mirrors: 'mirrors-chrome' },
   },
   {
     id: 'regional', name: 'Vltan Rovina', brand: 'vltan', kind: 'tractor', axles: 2,
@@ -133,7 +154,7 @@ export const vehicleModels: readonly VehicleModel[] = [
 ];
 
 /** What stands on the plates of vehicles that have no number yet. Two of them are older than the company. */
-const firstPlates: Partial<Record<VehicleId, string>> = { bozena: 'TD 0041', flea: 'TD 0001' };
+const firstPlates: Partial<Record<VehicleId, string>> = { bozena: 'TD 0041', flea: 'TD 0001', murmel: 'TD 0055', pelikan: 'TD 0062' };
 export const plateOf = ({ model, plate }: Pick<Vehicle, 'model' | 'plate'>): Plate => plate ?? { country: '', text: firstPlates[model] ?? 'TD 2041' };
 
 const byId = new Map(vehicleModels.map((m) => [m.id, m]));
@@ -152,6 +173,8 @@ export interface Vehicle {
   /** Free text on the mudguards, such as the name of the company. */
   sign?: string;
   condition?: Condition;
+  /** Only for a truck from a barn that is not finished yet. */
+  barn?: Barn;
   /** From 0 for washed to 1 for very dirty. */
   dirt?: number;
   cargo?: CargoId;

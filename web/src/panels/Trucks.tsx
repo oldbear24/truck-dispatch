@@ -32,6 +32,8 @@ import { useTrailers } from '../trailers/trailers';
 import { titleOf } from '../trailers/words';
 import { OwnPlate } from '../numbers/PlatePart';
 import { SmallPlate } from '../numbers/SmallPlate';
+import { Stopped } from '../stop/Stopped';
+import { StopTrip } from '../stop/StopTrip';
 import { TruckSign, VehicleName } from '../TruckSign';
 import { typeName } from '../vehicles';
 import { ByDispatcher } from './ByDispatcher';
@@ -159,9 +161,11 @@ function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCan
           <div className="ways-out">
             <Link to={{ panel: 'board', truck: truck.id }} className="plain">Show on the board</Link>
             <Link to={{ panel: 'map', truck: truck.id }} className="plain">Show on the map</Link>
+            <StopTrip truck={truck} balance={balance} now={now} />
           </div>
         </header>
-        {!trip && !isWithoutDriver(truck) && <Link to={{ panel: 'freight', from: city, vehicle: type }} className="action">{find}</Link>}
+        <Stopped truck={truck} now={now} />
+        {!trip && !truck.at && !isWithoutDriver(truck) && <Link to={{ panel: 'freight', from: city, vehicle: type }} className="action">{find}</Link>}
       </div>
       {!trip && <div className="plan-side">{look}</div>}
       <div className="plan-facts">

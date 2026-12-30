@@ -1,5 +1,6 @@
 import { Box3, BufferGeometry, CanvasTexture, Float32BufferAttribute, Group, Mesh, Points, SRGBColorSpace, type Texture } from 'three';
 import { careAt, careIndex, type CarePart, careParts, conditionOf, insideParts } from '../catalogue/maintenance';
+import { asFound } from '../catalogue/barn';
 import type { Vehicle } from '../catalogue/vehicles';
 import { arrange, drawArt } from './art';
 import { buildVehicle } from './build';
@@ -68,7 +69,7 @@ export class Model {
 
   /** A vehicle with its trailer, or alone. */
   static of(vehicle: Vehicle, trailer?: Vehicle | null, isPulled = false): Model {
-    return new Model(buildVehicle(vehicle, trailer, false, isPulled), [vehicle, ...(trailer ? [trailer] : [])]);
+    return new Model(buildVehicle(vehicle, trailer, false, isPulled), [asFound(vehicle), ...(trailer ? [trailer] : [])]);
   }
 
   /** `worn` tells how dirty and how old each of the two is. */

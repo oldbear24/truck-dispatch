@@ -6,7 +6,7 @@ import { Link } from '../Link';
 import { heardAgo } from '../road/radio';
 import './trailers.css';
 import { kindsToTake, useTrailers } from './trailers';
-import { heavyText, kindText, oddsText, swapText, titleOf, trailerName } from './words';
+import { calledIn, heavyText, kindText, oddsText, swapText, titleOf, trailerName } from './words';
 
 /** Tells that the driver changes the trailer first. Without a change there is nothing to tell. */
 export function Swap({ trailer, city }: { trailer: TripTrailer | null | undefined; city: string | null }) {
@@ -38,16 +38,18 @@ export function HeavyNote({ quote: { tooHeavy, check } }: { quote: Pick<Quote, '
 }
 
 /** No trailer for this load stands where the truck begins: where the nearest one is, and how to get one. */
-export function NoTrailerPart({ lacks: { kind, city, message }, truck, onFetch }: { lacks: Pick<NoTrailer, 'kind' | 'city' | 'message'>; truck: Pick<Truck, 'name' | 'trip' | 'cityId'>; onFetch?: (city: string) => void }) {
+export function NoTrailerPart({ lacks: { kind, city, message, id }, truck, onFetch }: { lacks: Pick<NoTrailer, 'kind' | 'city' | 'message' | 'id'>; truck: Pick<Truck, 'name' | 'trip' | 'cityId'>; onFetch?: (trailer: Trailer) => void }) {
   const cityName = useCityName();
   const isThere = city !== null && city === truck.cityId;
-  const hasAny = useTrailers()?.some((t) => t.kind === kind) ?? false;
+  const trailers = useTrailers();
+  const hasAny = trailers?.some((t) => t.kind === kind) ?? false;
+  const free = trailers?.find((t) => t.id === id);
   return (
     <div className="no-trailer">
       <p role="alert"><Icon name={kind} />{message}</p>
       {city !== null && !isThere && (truck.trip
         ? <p className="hint">{truck.name} is on the road. When it has nothing to do, it can fetch the {kindText(kind)} there.</p>
-        : onFetch && <button type="button" className="action" onClick={() => onFetch(city)}>Fetch it in {cityName(city)}</button>)}
+        : onFetch && free && <><p>{truck.name} can fetch {calledIn(free)} in {cityName(city)} first, and then take this load.</p><button type="button" className="action" onClick={() => onFetch(free)}>Show me that plan</button></>)}
       {city === null && <p className="hint">{hasAny ? `Your ${kindText(kind)} has other work now.` : `Nobody needs a ${kindText(kind)} to do well here. But if you like such loads, the dealer has one.`}</p>}
       <Link to={{ panel: 'trucks', isDealer: true, model: kind }} className="plain">Look at the {kindText(kind)} at the dealer</Link>
     </div>
@@ -72,6 +74,22 @@ export function TakeAlong({ truck, chosen, isBusy, onChoose }: { truck: Truck; c
       <legend>Trailer</legend>
       {line(null, own ? `Keep ${titleOf(own).toLowerCase()}` : 'Drive without a trailer', own?.kind)}
       {kinds.map((kind) => line(kind, `Take a ${kindText(kind)} along`, kind))}
+    </fieldset>
+  );
+}
+
+/** For an empty trip to a city where free trailers stand: the truck can change to one of them at the end. */
+export function TakeThere({ list, chosen, city, isBusy, onChoose }: { list: readonly Trailer[]; chosen: Trailer | null; city: string; isBusy: boolean; onChoose: (trailer: Trailer | null) => void }) {
+  return (
+    <fieldset className="choose-truck take-along">
+      <legend>When it is in {city}</legend>
+      {[null, ...list].map((t) => (
+        <label key={t?.id ?? 0}>
+          <input type="radio" name="take-there" className="sr-only" checked={(chosen?.id ?? null) === (t?.id ?? null)} disabled={isBusy} onChange={() => onChoose(t)} />
+          {t ? <Icon name={t.kind} /> : <i />}
+          <span>{t ? `Change to ${calledIn(t)}` : 'Keep its trailer'}</span>
+        </label>
+      ))}
     </fieldset>
   );
 }

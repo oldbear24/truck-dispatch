@@ -253,7 +253,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
               <Traffic map={map} isShown={isShown && !isRide} trucks={onMap} companyId={companyId} roads={roads} lit={pointed?.routeId ?? helpRoad} selected={truck?.id ?? null}
                 isFollowing={followed !== null && followed === truck?.id} free={free} now={now} tick={tick} onSelect={select}
                 card={truck && !isRide && (
-                  <TruckCard key={truck.id} truck={truck} isMine={truck.companyId === companyId} now={tick} isFollowing={followed === truck.id}
+                  <TruckCard key={truck.id} truck={truck} isMine={truck.companyId === companyId} now={tick} balance={balance} isFollowing={followed === truck.id}
                     onFollow={(on) => setFollowed(on ? truck.id : null)} onClose={() => leave()} />
                 )} />
               </>}

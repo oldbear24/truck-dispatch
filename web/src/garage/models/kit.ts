@@ -72,6 +72,8 @@ export interface Coat {
   area: [x: number, y: number, length: number, height: number];
   /** Colour of the wheels. */
   rims: string;
+  /** Only the ground is on it, which does not shine. */
+  isDull?: boolean;
 }
 
 export interface PlacedArt { art: Art; /** Width and height in metres. */ size: Point; /** Where its four corners are in the list of corners. */ start: number }
@@ -114,6 +116,11 @@ export class Kit {
 
   /** `isSmall` leaves out everything that nobody sees from far away. */
   constructor(readonly isSmall = false) {}
+
+  /** Metres by which all tyres are pressed flat. */
+  flat = 0;
+  /** Without glass, a window is only its frame. */
+  hasGlass = true;
 
   get coat(): Coat {
     return this.coats[this.unit]!;
@@ -248,7 +255,9 @@ export class Kit {
     const start = positions.length / 3;
     target.pieces.push(start);
     const byte = (v: number) => Math.round(v * 255);
-    const surfaces = [look.gloss ?? 0.15, look.metal ?? 0, look.dirt ?? 1, look.rust ?? 0].map(byte);
+    const coat = this.coats[this.unit];
+    const isDull = coat?.isDull && (look.kind === 'paint' || colour === coat.second);
+    const surfaces = [isDull ? 0.06 : look.gloss ?? 0.15, look.metal ?? 0, look.dirt ?? 1, look.rust ?? 0].map(byte);
     const glows = [...light(look.glow ?? '#000000'), look.glow ? (look.glowPower ?? 1) : 0].map(byte);
     const kind = kinds[look.kind ?? 'plain'];
     const extra = (look.extra ?? [0, 0]).map(byte);
@@ -371,6 +380,7 @@ export class Kit {
     const inside = inset(corners, frame);
     const rim = corners.map((_, i) => [corners[i]!, corners[(i + 1) % 4]!, inside[(i + 1) % 4]!, inside[i]!] as [Vec, Vec, Vec, Vec]).filter((_, i) => frame[i]! > 0);
     this.faces(rim, '#1c2127', { gloss: 0.4 });
+    if (!this.hasGlass) return this.isSmall ? this.faces([inside], '#0b0e11', { gloss: 0.05 }) : this.faces(rim.map(turnOver), '#1c2127');
     if (this.isSmall) return this.faces([inside], '#1b2a39', { gloss: 1, metal: 0.1 });
     this.faces(rim.map(turnOver), '#1c2127');
     return this.faces([inside], '#223445', { gloss: 1, metal: 0.1, dirt: 0.6 }, this.glass);

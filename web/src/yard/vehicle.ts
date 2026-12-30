@@ -1,4 +1,5 @@
 import { trailerLike } from '../garage/catalogue/trailers';
+import { isRestored } from '../garage/catalogue/barn';
 import { modelOf, type Vehicle, type VehicleId } from '../garage/catalogue/vehicles';
 import { type Kind, type Measures, type Mover, sizes, trucks } from './plan';
 
@@ -43,7 +44,7 @@ export type Models = ReadonlyMap<number, Model>;
 const inherited: Record<Mover, Vehicle> = { truck: { model: 'bozena' }, van: { model: 'flea' } };
 
 /** The trailer behind a truck when nobody says which one it is. It wears the colours of the truck. Vans have none. */
-export const trailerOf = (vehicle: Vehicle): Vehicle | null => (trucks.has(vehicle.model) ? trailerLike('curtain', vehicle) : null);
+export const trailerOf = (vehicle: Vehicle): Vehicle | null => (trucks.has(vehicle.model) && isRestored(vehicle) ? trailerLike('curtain', vehicle) : null);
 
 /** Grandfather's van is smaller than the others. */
 const flea: Measures = { x: 2.35, y: 2.3, z: 0.95 };
@@ -65,5 +66,5 @@ export const nameOf = ({ kind = 'truck', number, name }: Pick<Parked, 'kind' | '
 
 export const modelsOf = (all: readonly Parked[]): Models => new Map(all.map(({ id, kind = 'truck', vehicle: known, trailer }) => {
   const vehicle = known ?? inherited[kind === 'van' ? 'van' : 'truck'];
-  return [id, { kind, vehicle, trailer: trailer && trucks.has(vehicle.model) ? trailer : trailer === undefined ? trailerOf(vehicle) : null }];
+  return [id, { kind, vehicle, trailer: trailer && trucks.has(vehicle.model) && isRestored(vehicle) ? trailer : trailer === undefined ? trailerOf(vehicle) : null }];
 }));

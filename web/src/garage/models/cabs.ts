@@ -27,7 +27,10 @@ interface Shape {
   bumper: { out: number; low: number; high: number; colour: string; look: Look };
 }
 
-const shapes: Record<'vltan' | 'fjellmark' | 'brockhorn' | 'passero', Shape> = {
+/** Those who still build trucks. The others have a file of their own for each cab. */
+export type ModernBrand = Exclude<Brand, 'grantl' | 'zorza'>;
+
+const shapes: Record<ModernBrand, Shape> = {
   vltan: {
     front: 1.38, half: 1.22, round: [0.34, 0.36], low: 1.94, high: 2.84, lean: 0.24, roof: 3.12, highRoof: 3.72, back: -0.5, bedBack: -0.98, sill: 0.62, foot: 1.24,
     bumper: { out: 0.1, low: 0.34, high: 0.72, colour: dark, look: plastic },
@@ -79,7 +82,7 @@ function makeCab(s: Shape, kind: Fitted['cab']): Cab {
 }
 
 /** A modern cab with the face of its maker. */
-export function addModernCab({ b, vehicle, fitted, damage }: Job, brand: Brand): Cab {
+export function addModernCab({ b, vehicle, fitted, damage }: Job, brand: ModernBrand): Cab {
   const s = shapes[brand];
   const cab = makeCab(s, fitted.cab);
   const { shell } = cab;
@@ -118,7 +121,7 @@ export function addModernCab({ b, vehicle, fitted, damage }: Job, brand: Brand):
 
 interface Face { b: Kit; s: Shape; cab: Cab }
 
-const faces: Record<Brand, (face: Face) => void> = {
+const faces: Record<ModernBrand, (face: Face) => void> = {
   /** Two round eyes and a grille that smiles. */
   vltan: ({ b, s: { front, foot, low } }) => {
     const y = foot - 0.12;

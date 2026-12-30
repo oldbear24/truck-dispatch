@@ -15,9 +15,11 @@ import type { Notes } from '../notebook';
 import { OnTheWay } from '../road/OnTheWay';
 import { stopText, stopsOf } from '../road/stops';
 import { endsAt, fitText } from '../text';
-import { HeavyLine, HeavyNote, NoTrailerPart, riskText, Swap, TakeAlong, TrailerFact } from '../trailers/PlanParts';
+import { HeavyLine, HeavyNote, NoTrailerPart, riskText, Swap, TakeAlong, TakeThere, TrailerFact } from '../trailers/PlanParts';
+import { Steps } from '../trailers/Steps';
 import { LoadTags } from '../trailers/Tags';
-import { useTrailers } from '../trailers/trailers';
+import { isFree, useTrailers } from '../trailers/trailers';
+import { calledIn } from '../trailers/words';
 import { TruckSign, VehicleName } from '../TruckSign';
 import { typeName } from '../vehicles';
 import { ServiceChoice } from '../yards/ServicePart';
@@ -58,7 +60,7 @@ export function Plan(props: Props) {
   // Another truck may become a better choice, but the plan must not change under the player's hand.
   const [first] = useState(() => bestTruck(fleet, wanted, trailers)!.id);
   const truck = fleet.find((t) => t.id === truckId) ?? fleet.find((t) => t.id === first) ?? fleet[0]!;
-  const kind = !freight && take?.truck === truck.id ? take.kind : null;
+  const kind = !freight && !wanted.fetch && take?.truck === truck.id ? take.kind : null;
   const order = useMemo((): Order => (kind && 'to' in wanted ? { to: wanted.to, trailer: kind } : wanted), [wanted, kind]);
   // The live connection can be faster than the answer to an order. Until then nothing here changes.
   const latest = useRef({ fits: new Map<number, Fit>(), isOpen: true });
@@ -70,13 +72,14 @@ export function Plan(props: Props) {
   const [foot, setFoot] = useState<HTMLElement | null>(null);
   const ends = freight && loadEnds(names, freight);
   // The others can never take this load, so nobody has to read about them.
-  const choices = freight ? fleet.filter((t) => t.type === freight.vehicle) : fleet;
+  const choices = freight || order.fetch ? fleet.filter((t) => t.type === (freight?.vehicle ?? 'truck')) : fleet;
+  const there = freight ? [] : trailers?.filter((t) => t.cityId === to && isFree(t)) ?? [];
 
   const sign = (
     <div className="sign">
       <h2>{ends?.to.name ?? cityName(to)}</h2>
       {freight && <p className="distance">{kilometres(freight.meters)}</p>}
-      <p className="detail">{[ends ? `from ${ends.from.name}` : from && `from ${cityName(from)}`, freight ? `for a ${freight.vehicle}` : `in a ${truck.type}`, !freight && 'without a load'].filter(Boolean).join(', ')}</p>
+      <p className="detail">{[ends ? `from ${ends.from.name}` : from && `from ${cityName(from)}`, freight ? `for a ${freight.vehicle}` : `in a ${truck.type}`, !freight && (order.fetch ? `to fetch ${calledIn(order.fetch)}` : 'without a load')].filter(Boolean).join(', ')}</p>
     </div>
   );
   if (!isOpen) return <div className="scroll">{sign}<Gone /></div>;
@@ -96,7 +99,8 @@ export function Plan(props: Props) {
               </label>
             ))}
           </fieldset>
-          {!freight && fit.kind === 'now' && <TakeAlong truck={truck} chosen={kind} isBusy={isSending} onChoose={(k) => setTake(k && { truck: truck.id, kind: k })} />}
+          {!freight && !order.fetch && fit.kind === 'now' && <TakeAlong truck={truck} chosen={kind} isBusy={isSending} onChoose={(k) => setTake(k && { truck: truck.id, kind: k })} />}
+          {truck.type === 'truck' && there.length > 0 && <TakeThere list={there} chosen={order.fetch ?? null} city={cityName(to)} isBusy={isSending} onChoose={(t) => onPlan({ to, ...(t && { fetch: t }) }, truck.id)} />}
         </div>
         {/* The server knows best whether there is a trailer, and where the nearest one stands. */}
         {canTake(fit) || fit.kind === 'noTrailer' ? <Trip key={`${truck.id}/${fit.kind}/${kind}`} {...props} order={order} truck={truck} freight={freight} fit={fit} foot={foot} isSending={isSending} onSending={setIsSending} /> : (
@@ -145,7 +149,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
 
   const actions: ReactNode = (
     <div className="actions">
-      {lacks ? <NoTrailerPart lacks={lacks} truck={truck} onFetch={(city) => onPlan({ to: city }, truck.id)} /> : error && <p className="notice" role="alert">{error.message}</p>}
+      {lacks ? <NoTrailerPart lacks={lacks} truck={truck} onFetch={(t) => onPlan(freight ? { freight, fetch: t } : { to: t.cityId!, fetch: t }, truck.id)} /> : error && <p className="notice" role="alert">{error.message}</p>}
       {quote && !isRefused && <HeavyLine quote={quote} />}
       {warned.length > 0 && <div className="notice">{warned.map((w) => <p key={w}>{w}</p>)}</div>}
       {isRefused && !lacks && <Link to={{ panel: 'freight' }} className="action">Show other freight</Link>}
@@ -154,7 +158,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
         <div className="result">
           {quote && <p className={quote.profit < 0 ? 'is-bad' : undefined}><span>{resultName(quote.profit)}</span>{money(quote.profit)}</p>}
           <button type="button" className="action" disabled={!quote} aria-disabled={isSending || isChanging} onClick={send}>
-            {isNext ? `Book for ${truck.name}` : freight ? `Send ${truck.name}` : `Drive ${truck.name} empty`}{riskText(freight, quote)}
+            {isNext ? `Book for ${truck.name}` : !freight && order.fetch ? `Fetch ${calledIn(order.fetch)}` : freight ? `Send ${truck.name}` : `Drive ${truck.name} empty`}{riskText(freight, quote)}
           </button>
         </div>
       )}
@@ -170,8 +174,9 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
           </p>
         )}
         {fit.kind === 'now' && truck.driver && truck.driver.readyAt > Date.now() && <p className="by-itself">{truck.driver.name} can start at <b>{clock(truck.driver.readyAt)}</b>.</p>}
-        {!isRefused && quote && <><HeavyNote quote={quote} /><Swap trailer={quote.trailer} city={quote.from} /></>}
-        <Approach legs={legs}>The load waits there. {isFar ? 'Nobody pays for this drive, but it costs as much as any other. The numbers below include it.' : 'Nobody pays for this short drive, so the trip costs a little more.'}</Approach>
+        {!isRefused && quote && <HeavyNote quote={quote} />}
+        {quote && order.fetch ? <Steps quote={quote} load={freight} /> : !isRefused && quote && <Swap trailer={quote.trailer} city={quote.from} />}
+        {!order.fetch && <Approach legs={legs}>The load waits there. {isFar ? 'Nobody pays for this drive, but it costs as much as any other. The numbers below include it.' : 'Nobody pays for this short drive, so the trip costs a little more.'}</Approach>}
         {quote && <OnTheWay {...quote} speed={speed} />}
         <dl className="load">
           {freight && <><dt>Cargo</dt><dd>{goodsText(freight.cargo, freight.tonnes)}<LoadTags load={freight} /></dd></>}

@@ -26,15 +26,21 @@ export const axleHeight = (radius: number, sides = normal) => radius * Math.cos(
 export function addWheels(b: Kit, { x, outer, radius: r, width: w, hub, style, tyres, sides = normal }: Wheel): void {
   // The simple wheel has fewer corners, so its middle is lower.
   const y = axleHeight(r, b.isSmall ? 10 : sides);
+  // Without air, the tyre lies on the ground with its sides pressed out.
+  const ground = b.flat - y;
+  const flat = (build: () => void, above = 0) => (b.flat ? b.shaped((p) => { if (p.y < ground + above) { p.z += (ground - p.y) * (p.z > -w / 2 ? 0.7 : -0.7); p.y = ground + above; } }, build) : build());
   b.mirrored(() => b.place([x, y, outer], {}, () => b.wheel([0, 0, 0], () => {
     const rim = r * 0.64;
-    b.part(tyres, () => {
+    b.part(tyres, () => flat(() => {
       const rubber: Look = { gloss: 0.12, dirt: 0.8 };
       if (!b.isSmall) b.turned([[rim, -w], [r, -w + 0.05]], [0, 0, 0], '#23272c', rubber, sides);
       b.turned([[r, b.isSmall ? -w : -w + 0.05], [r, -0.07]], [0, 0, 0], '#25292e', { ...rubber, kind: 'tread' }, sides);
       b.turned([[r, -0.07], [r - 0.07, 0], [rim + 0.05, 0.02], [rim, -0.005]], [0, 0, 0], '#23272c', rubber, sides);
-      if (w > 0.5) b.turned([[r + 0.002, -w / 2 - 0.045], [r + 0.002, -w / 2 + 0.045]], [0, 0, 0], '#0b0d10', { gloss: 0, dirt: 0.3 }, sides); // between two wheels
-    });
+    }));
+    // Between two wheels
+    if (w > 0.5) b.part(tyres, () => flat(() => {
+      b.turned([[r + 0.002, -w / 2 - 0.045], [r + 0.002, -w / 2 + 0.045]], [0, 0, 0], '#0b0d10', { gloss: 0, dirt: 0.3 }, sides);
+    }, 0.004));
     b.part('brakes', () => addRim(b, rim, hub, style, sides));
   })));
 }

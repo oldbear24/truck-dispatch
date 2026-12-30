@@ -11,6 +11,7 @@ import { SmallPlate } from '../numbers/SmallPlate';
 import { Due } from '../panels/Money';
 import { Progress } from '../panels/Trucks';
 import { canRideAlong } from '../ride/company';
+import { StopTrip } from '../stop/StopTrip';
 import { goalsText, loadText, truckState } from '../text';
 import { trailerName } from '../trailers/words';
 import { typeName } from '../vehicles';
@@ -19,13 +20,14 @@ interface Props {
   truck: Truck;
   isMine: boolean;
   now: number;
+  balance: number | null;
   isFollowing: boolean;
   onFollow: (on: boolean) => void;
   onClose: () => void;
 }
 
 /** What a truck on the map is doing. Of a rival, only what is written on the truck. */
-export function TruckCard({ truck, isMine, now, isFollowing, onFollow, onClose }: Props) {
+export function TruckCard({ truck, isMine, now, balance, isFollowing, onFollow, onClose }: Props) {
   const names = useNames();
   const { trip, next, type, name, number } = truck;
   const placeName = usePlaceName();
@@ -44,7 +46,7 @@ export function TruckCard({ truck, isMine, now, isFollowing, onFollow, onClose }
           <p>{truckState(truck, now, names)}</p>
           {trip && <Progress trip={trip} now={now} />}
           <dl className="load">
-            <dt>Cargo</dt><dd>{trip ? loadText(trip) : 'None'}</dd>
+            <dt>Cargo</dt><dd>{trip ? loadText(trip) : truck.at?.load ? loadText(truck.at.load) : 'None'}</dd>
             {trip && isFetching(trip, now) && <><dt>Loads at</dt><dd>{placeName(endsOf(trip.legs).from)}</dd></>}
             {special && <><dt>Trailer</dt><dd>{special}</dd></>}
             {place !== null && <><dt>{trip ? 'To' : 'Stands at'}</dt><dd>{place}</dd></>}
@@ -65,7 +67,9 @@ export function TruckCard({ truck, isMine, now, isFollowing, onFollow, onClose }
         {canRideAlong(truck, now) && <Link to={{ panel: 'map', truck: truck.id, isRide: true }} className="plain ride-link">Ride along</Link>}
         <button type="button" className={isMine && !isFollowing ? 'action' : 'plain'} aria-pressed={isFollowing} onClick={() => onFollow(!isFollowing)}>{isFollowing ? 'Stop following' : 'Follow'}</button>
         {!isMine && <Link to={{ panel: 'home', visit: truck.companyId }} className="plain">Visit the yard</Link>}
-        {isMine && !next && <Link to={{ panel: 'freight', from: cityOf(truck)!, vehicle: type }} className="plain">{trip ? 'Find next load' : 'Find a load'}</Link>}
+        {isMine && <StopTrip truck={truck} balance={balance} now={now} />}
+        {isMine && truck.at && <Link to={{ panel: 'trucks', truck: truck.id }} className="action">Give it something to do</Link>}
+        {isMine && !next && !truck.at && <Link to={{ panel: 'freight', from: cityOf(truck)!, vehicle: type }} className="plain">{trip ? 'Find next load' : 'Find a load'}</Link>}
       </div>
     </section>
   );
