@@ -58,6 +58,7 @@ export class Model {
   readonly anchors: Kit['anchors'];
   readonly body: Mesh;
   readonly wheels: Kit['wheels'];
+  readonly outlets: Kit['outlets'];
   readonly cockpit: Kit['cockpit'];
   private readonly inner: Mesh;
   private lamps = 1;
@@ -74,6 +75,7 @@ export class Model {
   constructor(kit: Kit, worn: readonly Vehicle[]) {
     this.anchors = kit.anchors;
     this.wheels = kit.wheels;
+    this.outlets = kit.outlets;
     this.cockpit = kit.cockpit;
     this.values = createValues(kit.coats);
     this.texture = paintPictures(kit);

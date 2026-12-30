@@ -167,6 +167,7 @@ function addTail({ b, fitted, vehicle, damage }: Job, { cab: { shell, window }, 
     b.lamp([back - 0.14, 0.78, half - 0.11], 0.6, '#ff2a1a');
   });
   const isLoose = damage > 1;
+  b.rod(0.035, 0.36, [back + 0.05, 0.285, half * 0.55], 'x', '#59626b', steel, 8).outlet([back - 0.14, 0.285, half * 0.55]);
   b.block([0.14, 0.14, half * 2], [back - 0.05, 0.32, 0], ...(isOld ? ['#cfd7dc', { gloss: 0.7, metal: 0.5, rust: 0.9 }] as [string, Look] : [dark, plastic] as [string, Look]), 0.04, { x: isLoose ? -4 : 0 });
   addNumber(b, plateOf(vehicle), [back - 0.024, 0.62, 0], -1, 0.03);
   const id = fitted['sticker-back'];

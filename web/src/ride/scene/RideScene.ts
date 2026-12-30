@@ -12,6 +12,7 @@ import { coloursFor } from '../looks';
 import { createPath, type Path, realAt, seenMore, shorter, type Spot, spotAt, step } from '../path';
 import { countryNear, type GameCity, landmarksOf, rowsAt, type Sign, stagesOf, type Stage } from '../signs';
 import { onBack } from '../round';
+import { smokeOf } from '../smoke';
 import { spaceOf } from '../space';
 import { carsAt, isBetween } from '../traffic';
 import { Crowd, Glow, type Origin } from './batches';
@@ -21,6 +22,7 @@ import type { RideStage } from '../stages';
 import { type Person, Walker } from './driver';
 import { Scenery, sight } from './scenery';
 import { createShape } from './shapes';
+import { Smoke } from './smoke';
 import { StopScene } from './stop';
 import { lampColours, Truck } from './truck';
 
@@ -81,6 +83,8 @@ export class RideScene {
   private scenery: Scenery;
   private cars: Crowd;
   private carLights: Glow;
+  /** Behind an engine that nobody has cared for. */
+  private smoke: Smoke | null = null;
   /** The number plates of all others. */
   private numbers: Numbers;
   private level: 'full' | 'light' = 'full';
@@ -157,6 +161,8 @@ export class RideScene {
     this.cars = new Crowd(createShape('car', true, false), materials.things, coloursFor('car'));
     this.carLights = new Glow(materials.halo, 40);
     this.numbers = new Numbers(materials);
+    const amount = smokeOf(vehicle);
+    if (amount) scene.add((this.smoke = new Smoke(materials.smoke, this.truck.outlets, amount)).mesh);
 
     sun.castShadow = true;
     sun.shadow.mapSize.setScalar(1024);
@@ -272,6 +278,10 @@ export class RideScene {
     const origin = { ...spotAt(path, at), y: scenery.heightAt(at) };
     const wayOf = (i: number): Spot => { const spot = spotAt(path, i); const side = course.sideAt(i); return { ...spot, x: spot.x - spot.dz * side, z: spot.z + spot.dx * side }; };
     truck.put(wayOf, motion, origin, scenery.heightAt, now / 1000);
+    this.smoke?.update((ahead, side) => {
+      const { x, z, dx, dz } = wayOf(at + ahead / step);
+      return [x - dz * side - origin.x, scenery.heightAt(at + ahead / step) - origin.y, z + dx * side - origin.z];
+    }, options.isCalm ? 3 : now / 1000, speed, this.night, this.lit);
     this.numbers.clear();
     this.stand(origin, time, now, options.isCalm ? Infinity : passed);
 
@@ -469,6 +479,7 @@ export class RideScene {
     this.cars.dispose();
     this.carLights.dispose();
     this.numbers.dispose();
+    this.smoke?.dispose();
     this.sky.mesh.geometry.dispose();
     this.sky.mesh.material.dispose();
     this.materials.dispose();

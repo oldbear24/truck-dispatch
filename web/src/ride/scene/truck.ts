@@ -56,6 +56,8 @@ export class Truck {
   private readonly axles;
   /** The front end and the back end, in metres ahead of the origin. */
   readonly ends: readonly [front: number, back: number];
+  /** Where the smoke of its engine comes out. */
+  readonly outlets: Model['outlets'];
 
   private readonly driver: Driver | null = null;
 
@@ -64,6 +66,7 @@ export class Truck {
     this.parts = [Model.of(vehicle), ...(trailer ? [Model.of(trailer, null, true)] : [])];
     const boxOf = ({ body: { geometry } }: Model) => { geometry.computeBoundingBox(); return geometry.boundingBox!; };
     this.ends = [boxOf(this.parts[0]!).max.x, boxOf(this.parts.at(-1)!).min.x];
+    this.outlets = this.parts[0]!.outlets;
     for (const part of this.parts) letRoll(part, this.roll);
     const { cockpit, group } = this.parts[0]!;
     if (person && cockpit) group.add((this.driver = new Driver(person, cockpit)).group);
