@@ -57,6 +57,15 @@ func TestYards(t *testing.T) {
 	anna.want(409, "the workers are busy with another building", "POST", path("build"), fields{"plot": 1, "kind": "office", "price": price("office"), "key": numbered(2)})
 	anna.want(422, "no such plot", "POST", path("build"), fields{"plot": 9, "kind": "office", "price": price("office"), "key": numbered(2)})
 	anna.want(422, "from the list", "POST", path("build"), fields{"plot": 1, "kind": "castle", "key": numbered(2)})
+	anna.want(422, "no such plot", "POST", path("tear-down"), fields{"plot": 1 << 40, "key": numbered(2)})
+	anna.want(409, "nothing is built there now", "POST", path("stop"), fields{"plot": 1 << 40, "key": numbered(2)})
+	anna.want(422, "no such plot", "POST", path("build"), fields{"plot": 1 << 40, "kind": "office", "price": price("office"), "key": numbered(2)})
+	for _, body := range []fields{{"siteId": "a\x00b", "price": 0, "key": numbered(2)}, {"city": "prague", "siteId": "\x00", "price": 0, "key": numbered(2)}, {"look": fields{"tree\x00": "tree-fir"}, "price": 0, "key": numbered(2)}, {"name": "\x00"}} {
+		for _, where := range []string{path("move"), "/api/yards", path("look"), "/api/service-trucks/1"} {
+			anna.want(400, "invalid request body", "POST", where, body)
+		}
+	}
+	anna.want(404, "", "GET", "/api/cities/a%00b/sites", nil)
 	anna.want(400, "UUID", "POST", path("build"), fields{"plot": 1, "kind": "office", "key": "x"})
 	anna.wantText("POST", path("stop"), fields{"plot": 2, "key": numbered(3)}, fmt.Sprintf(`{"amount":%d}`, sim.Wash.Level(1).Price))
 	anna.want(409, "nothing is built there now", "POST", path("stop"), fields{"plot": 2, "key": numbered(4)})
