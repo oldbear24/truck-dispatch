@@ -1,4 +1,5 @@
 import type { NextLoad, Trip, Truck } from '../api';
+import { WearLine } from '../care/CarePart';
 import { useNames } from '../cities';
 import { Dialog } from '../Dialog';
 import { clock, duration, exactMoney, kilometres, money } from '../format';
@@ -41,6 +42,7 @@ export function BlockSheet({ truck, block, speed, now, balance, onCancelled, onC
       <Swap trailer={block.id !== 'now' || now < (block.load.segments.find((s) => s.kind === 'swap')?.endsAt ?? 0) ? block.load.trailer : null} city={null} />
       <Steps quote={{ ...block.load, segments: block.load.segments ?? [] }} load={block.load.cargo === null ? null : { cargo: block.load.cargo, tonnes: block.load.tonnes ?? 0 }} />
       {!block.load.fetches && <Approach legs={block.load.legs} />}
+      {block.id !== 'now' && <WearLine wear={block.load.wear} truck={truck} speed={speed} />}
       <OnTheWay {...block.load} speed={speed} />
       {block.id === 'now' ? <Running truck={truck} trip={block.load} now={now} /> : <Next truck={truck} load={block.load} />}
       {!!block.load.segments?.length && <Tachograph segments={block.load.segments} legs={block.load.legs} fuel={block.load.fuel} speed={speed} now={block.id === 'now' ? now : undefined} />}

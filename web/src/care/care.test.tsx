@@ -2,8 +2,10 @@ import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { formatAddress, parseAddress } from '../address';
-import type { Quote, Truck } from '../api';
+import type { Truck, Wear } from '../api';
 import { carePartsOf, careParts, type CarePart } from '../garage/catalogue/maintenance';
+import { lineName } from '../panels/Bank';
+import { truckState } from '../text';
 import { CareShort, WearLine } from './CarePart';
 import { PartLine, StateMark } from './Wear';
 import { about, leftText, shortName, stateOf } from './words';
@@ -22,7 +24,7 @@ describe('the parts of a vehicle', () => {
 
   it('have a friendly word from 40 on, and matter only below 30', () => {
     expect([100, 40, 39.9, 30, 29.9, 0].map(stateOf)).toEqual(['good', 'good', 'soon', 'soon', 'worn', 'worn']);
-    expect([leftText(35, 1870), leftText(31, 20), leftText(80, 86_600), leftText(12, 0)]).toEqual(['1,900 km left', '100 km left', '87,000 km left', 'Time for a new one']);
+    expect([leftText(35, 1870), leftText(31, 20), leftText(80, 86_600), leftText(12, 0), leftText(70, null)]).toEqual(['1,900 km left', '100 km left', '87,000 km left', 'Time for a new one', '']);
   });
 
   it('differ by more than their colour', () => {
@@ -44,16 +46,27 @@ describe('the care for a vehicle', () => {
 
   it('says what waits for a decision', () => {
     expect(short({ way: 'self', needs: ['tyres-1', 'oil'], planned: 0 })).toContain('Front tyres and oil: look at it soon.');
+    expect(short({ way: 'rules', needs: ['gearbox'], planned: 0 })).toContain('Too worn: gearbox. Your rule replaces that before the next trip, if it may.');
     expect(short({ way: 'self', needs: ['oil'], planned: 1 })).toContain('1 new part before the next trip. Also look at: oil.');
   });
 
   it('is one line in a plan, and only if there is something to say', () => {
-    const line = (wear: Quote['wear']) => textOf(page(<WearLine wear={wear} truck={{ id: 1, name: 'Božena' }} speed={4} />));
+    const line = (wear: Wear | null | undefined) => textOf(page(<WearLine wear={wear} truck={{ id: 1, name: 'Božena' }} speed={4} />));
     const calm = { moreFuel: 0, risk: 'usual', because: [] as CarePart[], repairs: null } as const;
     expect([line(null), line(undefined), line(calm)]).toEqual(['', '', '']);
     expect(line({ ...calm, moreFuel: 3, risk: 'higher', because: ['tyres-1', 'oil'] })).toBe('It breaks down more easily and needs 3% more fuel, because of its front tyres and oil. Look after Božena');
     expect(line({ ...calm, moreFuel: 1, because: ['oil'] })).toContain('It needs 1% more fuel, because of its oil.');
-    expect(line({ ...calm, repairs: { parts: ['brakes'], price: 13_500, minutes: 28 } })).toBe('First the workshop: brakes. That takes 7 min and costs €135, which is in the numbers below.');
+    expect(line({ ...calm, repairs: { shop: 'city', items: [{ part: 'brakes', quality: 'original' }], price: 13_500, minutes: 28 } })).toBe('First the workshop: brakes. That takes 7 min and costs €135, which is in the numbers below.');
+    expect(line({ ...calm, repairs: { shop: 'own', items: [{ part: 'oil', quality: 'cheap' }], price: 4000, minutes: 12 } })).toContain('First your workshop: oil.');
+    expect(line({ ...calm, isLeftOut: true })).toBe('New parts wait for another trip, because this load would be late with them.');
+  });
+
+  it('is a stage of a trip, and holds up a vehicle that has it at once', () => {
+    const names = { city: (id: string) => id, place: () => undefined } as unknown as Parameters<typeof truckState>[2];
+    const truck = (more: object) => ({ id: 1, name: 'Božena', cityId: 'jena', placeId: null, trip: null, driver: { id: 1, name: 'Eva', readyAt: 0 }, own: {}, ...more }) as unknown as Truck;
+    expect(truckState(truck({ own: { busy: { with: 'workshop', until: 50 } } }), 10, names)).toBe('Gets new parts in a workshop in jena');
+    expect(truckState(truck({ own: { busy: { with: 'workshop', until: 50 } } }), 60, names)).toMatch(/^Waits/);
+    expect(lineName({ kind: 'repair', amount: -100 })).toBe('New parts');
   });
 
   it('has addresses of its own', () => {

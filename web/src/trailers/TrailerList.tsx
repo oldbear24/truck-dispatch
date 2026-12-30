@@ -150,7 +150,7 @@ export function ItsTrailer({ truck, then }: { truck: Truck; /** After its loads,
       {own ? (
         <Link to={{ panel: 'trucks', trailer: own.id }} className="its-trailer"><Icon name={own.kind} /><span><b>{titleOf(own)}</b>{own.kind === 'curtain' ? 'For most loads' : 'For special loads'}<SmallPlate plate={own.plate} /></span></Link>
       ) : <p>{truck.name} has no trailer now. It can drive empty, and it takes one by itself where a load needs one and a free one stands.</p>}
-      {isBusy && <p className="hint">The driver is changing it now, until {clock(truck.own!.busy!.until)}. You can already give {truck.name} an order.</p>}
+      {isBusy && <p className="hint">{truck.own!.busy!.with === 'workshop' ? `${truck.name} gets new parts` : 'The driver is changing it now,'} until {clock(truck.own!.busy!.until)}. You can already give {truck.name} an order.</p>}
       {others.map((t) => <ChangeTo key={t.id} truck={truck} trailer={t} text={`Change to ${titleOf(t).toLowerCase()}`} />)}
       {others.length > 0 && <p className="hint">A change here is free, and takes the driver 30 minutes in the game.</p>}
       {then !== undefined && <p className="hint">{then === null ? 'After its next loads, it has none.' : `After its next loads, it has a ${trailerName[then].toLowerCase()}.`}</p>}

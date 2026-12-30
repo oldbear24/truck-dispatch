@@ -53,7 +53,7 @@ export function standOf({ cityId, placeId, trip, at }: Truck, row: number, isNea
 function shiftAt(trip: Trip, now: number, isNear: boolean, resting: Map<string, number>): [x: number, y: number] {
   const { kind, stop }: Partial<Segment> = trip.segments[stageAt(trip.segments, now)] ?? {};
   if (stop && (kind === 'break' || kind === 'rest' || kind === 'park' || kind === 'refuel')) return rowAt(stop.id, resting);
-  return isNear && (kind === 'load' || kind === 'unload' || kind === 'refuel' || kind === 'service') ? [0, 31] : [0, 0];
+  return isNear && (kind === 'load' || kind === 'unload' || kind === 'refuel' || kind === 'service' || kind === 'workshop') ? [0, 31] : [0, 0];
 }
 
 function rowAt(stop: string, resting: Map<string, number>): [x: number, y: number] {
