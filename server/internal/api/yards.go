@@ -54,29 +54,35 @@ func (s *server) freeSites(w http.ResponseWriter, r *http.Request, _ account.Me)
 
 func (s *server) moveYard(w http.ResponseWriter, r *http.Request, me account.Me) {
 	var in struct {
-		Site string `json:"siteId"`
-		Key  string `json:"key"`
+		Site  string    `json:"siteId"`
+		Price sim.Money `json:"price"` // that the player has seen
+		Key   string    `json:"key"`
 	}
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
-		reply(w, r, struct{}{}, s.game.MoveYard(r.Context(), me.Company.ID, id, in.Site, in.Key))
+		reply(w, r, struct{}{}, s.game.MoveYard(r.Context(), me.Company.ID, id, in.Site, in.Price, in.Key))
 	}
 }
 
 func (s *server) buyYard(w http.ResponseWriter, r *http.Request, me account.Me) {
 	var in struct {
-		City string `json:"city"`
-		Site string `json:"siteId"`
-		Key  string `json:"key"`
+		City  string    `json:"city"`
+		Site  string    `json:"siteId"`
+		Price sim.Money `json:"price"` // that the player has seen
+		Key   string    `json:"key"`
 	}
 	if read(w, r, &in) && validKey(w, in.Key) {
-		id, err := s.game.BuyYard(r.Context(), me.Company.ID, in.City, in.Site, in.Key)
+		id, err := s.game.BuyYard(r.Context(), me.Company.ID, in.City, in.Site, in.Price, in.Key)
 		reply(w, r, created{id}, err)
 	}
 }
 
 func (s *server) growYard(w http.ResponseWriter, r *http.Request, me account.Me) {
-	if id, key, ok := keyed(w, r); ok {
-		reply(w, r, struct{}{}, s.game.GrowYard(r.Context(), me.Company.ID, id, key))
+	var in struct {
+		Price sim.Money `json:"price"` // that the player has seen
+		Key   string    `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.GrowYard(r.Context(), me.Company.ID, id, in.Price, in.Key))
 	}
 }
 
@@ -94,12 +100,13 @@ func (s *server) leaveYard(w http.ResponseWriter, r *http.Request, me account.Me
 
 func (s *server) build(w http.ResponseWriter, r *http.Request, me account.Me) {
 	var in struct {
-		Plot int              `json:"plot"`
-		Kind sim.BuildingKind `json:"kind"`
-		Key  string           `json:"key"`
+		Plot  int              `json:"plot"`
+		Kind  sim.BuildingKind `json:"kind"`
+		Price sim.Money        `json:"price"` // that the player has seen
+		Key   string           `json:"key"`
 	}
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
-		reply(w, r, struct{}{}, s.game.Build(r.Context(), me.Company.ID, id, in.Plot, in.Kind, in.Key))
+		reply(w, r, struct{}{}, s.game.Build(r.Context(), me.Company.ID, id, in.Plot, in.Kind, in.Price, in.Key))
 	}
 }
 

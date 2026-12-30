@@ -249,6 +249,11 @@ func (y *yard) best(k sim.BuildingKind) sim.BuildingLevel {
 	return k.Level(most)
 }
 
+// room is how many whole litres can still be ordered.
+func (y *yard) room() int64 {
+	return max(y.best(sim.FuelStation).Tank-y.tank.Ml-y.ordered.Ml, 0) / 1000
+}
+
 // OrderFuel buys fuel for the tank of the own station. The player has to know the price,
 // or nothing happens. As with the tank of a vehicle, no money leaves now: the trips pay
 // for what they burn.
@@ -259,7 +264,7 @@ func (g *Game) OrderFuel(ctx context.Context, companyID, yardID, litres int64, p
 		if err != nil {
 			return 0, err
 		}
-		room := (l.Tank - y.tank.Ml) / 1000
+		room := y.room()
 		switch {
 		case l.Tank == 0 || books == nil || books.isAsleep:
 			return 0, ErrNoStation
@@ -298,6 +303,7 @@ type YardFuel struct {
 	Litres  int64      `json:"litres"`
 	Tank    int64      `json:"tank"`
 	Price   sim.Money  `json:"price"`   // average one of a litre in it
+	Room    int64      `json:"room"`    // for an order. The numbers above are rounded, so nobody else can say that.
 	Ordered *FuelOrder `json:"ordered"` // null for none
 	Offer   FuelOffer  `json:"offer"`   // for an order
 }
@@ -318,7 +324,7 @@ func (g *Game) fuelIn(y *yard) *YardFuel {
 	if l.Tank == 0 {
 		return nil
 	}
-	v := &YardFuel{Litres: litres(y.tank.Ml), Tank: litres(l.Tank), Price: y.tank.Price(), Offer: FuelOffer{g.stationPrice(y.city, l), g.clock.DayStart(g.clock.Day(g.now()) + 1).UnixMilli()}}
+	v := &YardFuel{Litres: litres(y.tank.Ml), Tank: litres(l.Tank), Price: y.tank.Price(), Room: y.room(), Offer: FuelOffer{g.stationPrice(y.city, l), g.clock.DayStart(g.clock.Day(g.now()) + 1).UnixMilli()}}
 	if y.fuelComes != nil {
 		v.Ordered = &FuelOrder{litres(y.ordered.Ml), y.ordered.Price(), y.fuelComes.UnixMilli()}
 	}

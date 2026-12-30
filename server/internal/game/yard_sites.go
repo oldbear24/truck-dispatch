@@ -180,8 +180,8 @@ func (g *Game) movePrice(y *yard) sim.Money {
 }
 
 // MoveYard moves a yard with everything in it to a free place in the same city.
-func (g *Game) MoveYard(ctx context.Context, companyID, yardID int64, site, key string) error {
-	_, err := g.inYard(ctx, companyID, yardID, key, map[string]any{"do": "move yard", "site": site}, func(tx pgx.Tx, y *yard) (int64, error) {
+func (g *Game) MoveYard(ctx context.Context, companyID, yardID int64, site string, price sim.Money, key string) error {
+	_, err := g.inYard(ctx, companyID, yardID, key, map[string]any{"do": "move yard", "site": site, "price": price}, func(tx pgx.Tx, y *yard) (int64, error) {
 		if y.site != nil && *y.site == site {
 			return 0, ErrSameSite
 		}
@@ -191,7 +191,10 @@ func (g *Game) MoveYard(ctx context.Context, companyID, yardID int64, site, key 
 		if err := freeSite(ctx, tx, y.city, site); err != nil {
 			return 0, err
 		}
-		if price := g.movePrice(y); price > 0 {
+		if price != g.movePrice(y) {
+			return 0, ErrOtherPrice
+		}
+		if price > 0 {
 			if err := g.spendOn(ctx, tx, companyID, "land", about{yard: &y.id, what: "Move"}, entry{"property", -price}); err != nil {
 				return 0, err
 			}

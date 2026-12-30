@@ -724,3 +724,25 @@ func TestYardsLeaveTheLuckOfOthersAlone(t *testing.T) {
 		t.Errorf("a trip asks %d times, and %d times when it begins in the workshop", without, with)
 	}
 }
+
+// Whatever is left in the tank, an order for all the room that the page shows works, and one
+// litre more does not.
+func TestOrderAFullTank(t *testing.T) {
+	w := newWorld(t)
+	w.stands(1, sim.FuelStation, 1)
+	n := 0
+	for ml := int64(1_234_000); ml < 1_235_000; ml += 100 {
+		w.exec(`UPDATE yard SET tank_ml = $1, tank_value = 170000, ordered_ml = NULL, ordered_value = NULL, fuel_comes_at = NULL WHERE id = 1`, ml)
+		f := w.home().Fuel
+		for _, more := range []int64{1, 0} {
+			n++
+			if err := w.OrderFuel(t.Context(), w.ours, 1, f.Room+more, f.Offer.Price, key(n)); (err == nil) != (more == 0) {
+				t.Fatalf("%d ml in the tank, room for %d, %d ordered: %v", ml, f.Room, f.Room+more, err)
+			}
+		}
+		if f := w.home().Fuel; f.Room != 0 {
+			t.Fatalf("room for %d after an order for everything", f.Room)
+		}
+	}
+}
+
