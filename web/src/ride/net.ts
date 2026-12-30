@@ -987,7 +987,8 @@ function makeRoom(parts: readonly Strand[], path: Path, own: OwnRoad, metres: Ne
       must[i] = smooth((hold - 0.45) / 0.45);
     }
     const soft = Float64Array.from(push, (_, i) => mean(push as unknown as number[], i, 5, (v) => v));
-    const moves = soft.map((v, i) => v + must[i]! * Math.max(0, push[i]! - v));
+    // Rails have no sharp bends. They stay almost where they are, and end at a road that has no room for them.
+    const moves = soft.map((v, i) => Math.min(kind === 'rail' ? 2.5 : Infinity, v + must[i]! * Math.max(0, push[i]! - v)));
     s.moved = moves;
     // Where really nothing fits, a road is left out rather than drawn through others.
     const isGone = (i: number) => { for (let k = Math.max(0, i - 4); k <= Math.min(last, i + 4); k++) if (moves[k]! > farthest) return true; return false; };
