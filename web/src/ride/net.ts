@@ -1708,7 +1708,8 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
         const edges = road.edgesAt(at);
         const beside = Math.max(s.side[i]! - edges.right, edges.far - s.side[i]!) - (s.width / 2) * (1 - 0.8 * s.turn[i]!);
         const there = lowOn(road, s.sample[i]!, s.width) - under;
-        if (!isFixedHere && beside < 1.5 && Math.abs(there - own[i]!) < 3.4 && !road.isTunnel(at)) {
+        const isEnd = (i === 0 && s.start === 'own') || (i === s.x.length - 1 && s.end === 'own');
+        if (!isFixedHere && (isEnd || (beside < 1.5 && Math.abs(there - own[i]!) < 3.4)) && !road.isTunnel(at)) {
           pulls.push({ at: i, by: there - own[i]! });
           weights[i] = 3000;
           continue;
@@ -1826,6 +1827,26 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
   }
   const [topsOfOwn, limitsOfOwn] = [tops.length, limits.length];
   const decksOfOwn = new Map([...decks].map(([s, all]) => [s, new Set(all)]));
+  /** Halves that begin at the own road, but cannot come down to it from the height of the other one, are released there. */
+  const released = new Set<string>();
+  const release = (): boolean => {
+    const before = released.size;
+    ways.forEach((s, n) => {
+      if (twins.has(s)) for (const [is, i, way] of [[s.start, 0, 1], [s.end, s.x.length - 1, -1]] as const) {
+        if (is !== 'own' || s.sample[i]! < 0 || released.has(`${n} ${i}`)) continue;
+        const away = (k: number) => Math.abs(s.along[k]! - s.along[i]!);
+        let isSteep = false;
+        for (let k = i + way; k >= 0 && k < s.x.length && away(k) < 90 && !isSteep; k += way) if (s.sample[k]! >= 0) isSteep = Math.abs(settled[n]![k]! - settled[n]![k - way]!) / Math.max(2.5, away(k) - away(k - way)) > 0.2;
+        if (!isSteep) continue;
+        released.add(`${n} ${i}`);
+        const share = (k: number) => smooth((away(k) - 120) / 60);
+        const pairs = twins.get(s)!;
+        pairs.forEach((t) => { if (t) for (const o of twins.get(ways[t.way]!) ?? []) if (o && ways[o.way] === s) o.share = Math.min(o.share, share(o.at)); });
+        pairs.forEach((t, k) => { if (t) t.share = Math.min(t.share, share(k)); });
+      }
+    });
+    return released.size > before;
+  };
   const isLargeRoad = (n: number) => ways[n]!.kind === 'motorway' || ways[n]!.kind === 'dual' || ways[n]!.isHalf;
   const dropped = new Set<Net['bridges'][number]>();
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -1885,8 +1906,7 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
       });
       if (isBad) dropped.add(bridge);
     }
-    if (dropped.size === before && attempt) break;
-    if (dropped.size === 0) break;
+    if (!release() && (dropped.size === before)) break;
   }
   /** The heights do not change any more. */
   const highs = ways.map((s) => new Float64Array(s.x.length).fill(NaN));
@@ -1900,6 +1920,8 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
     const s = mouth.way;
     if (s.hidden[mouth.atStart ? 0 : s.x.length - 2]) return [];
     const i = mouth.atStart ? 0 : s.x.length - 1;
+    // Two roads at different heights do not meet.
+    if (s.sample[i]! >= 0 && Math.abs(highAt(ways.indexOf(s), i) - own.heightAt(Math.round(s.sample[i]!))) > 1.2) return [];
     return s.sample[i]! >= first && s.sample[i]! < last ? [{ mouth, y: heightOf(ways.indexOf(s), i) ?? land(s, i) + 0.03 }] : [];
   });
   dropLoose({ ways, links, ties, arms: met }, own, highAt);
