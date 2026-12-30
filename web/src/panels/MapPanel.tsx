@@ -150,6 +150,8 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
   // All free places of the city first, and then the chosen one if it is not in sight.
   const hasSites = Boolean(land.sites?.length);
   useEffect(() => { if (camera && hasSites) camera.reveal(land.sites!.map((s) => [s.lon, s.lat]), true); }, [camera, wish?.city, hasSites, isPhone]);
+  const fullCity = land.sites?.length === 0 ? wish?.city : undefined;
+  useEffect(() => { if (camera && fullCity) camera.goTo(placesOf([fullCity])[0]!, undefined, true); }, [camera, fullCity]);
   const chosenSite = land.sites?.find((s) => s.id === siteId);
   useEffect(() => { if (camera && chosenSite) camera.reveal([[chosenSite.lon, chosenSite.lat]]); }, [camera, chosenSite?.id]);
   useEffect(() => { if (camera && shownYard) camera.goClose([shownYard.site.lon, shownYard.site.lat]); }, [camera, shownYard?.id, shownYard?.site.id]);
@@ -222,8 +224,8 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
           </>)}>
           {(map) => (
             <>
-              <Signs map={map} cities={cities} marks={marks} trailers={standing} own={own} dry={dry} offers={market.usable} lit={pointed} chosen={city?.id ?? wish?.city} isBare={wish !== null} onSelect={(id) => { if (!wish) go({ panel: 'map', city: id }); }} />
-              <YardSigns map={map} cities={cities} list={everyYard} companyId={companyId} chosen={wish?.yard?.id ?? shownYard?.id} onSelect={wish ? null : openYard} />
+              <Signs map={map} cities={cities} marks={marks} trailers={standing} own={own} dry={dry} offers={market.usable} lit={pointed} chosen={city?.id} isBare={wish !== null} onSelect={(id) => { if (!wish) go({ panel: 'map', city: id }); }} />
+              <YardSigns map={map} cities={cities} list={everyYard} companyId={companyId} chosen={shownYard?.id} onSelect={wish ? null : openYard} />
               {wish && land.sites && <SiteSigns map={map} sites={land.sites} chosen={siteId} left={free.left} onSelect={pick} />}
               {/* Whoever looks for a place sees only what matters for it. */}
               {!wish && <>

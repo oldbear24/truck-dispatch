@@ -62,7 +62,7 @@ function Land({ yard, catalogue, balance, speed, now }: PartProps & { yard: Yard
     <section className="land">
       <h3><Link to={{ panel: 'home', ...(!isHome && { yard: yard.id }) }}>{city}</Link> <small>{sizeNames[size]}{isHome && ', your first yard'}</small></h3>
       <p>{plots} plots, {truckPlaces} places for trucks</p>
-      {yard.site && <p><Link to={{ panel: 'map', yard: yard.id }} className="place-link" aria-label={`${yard.site.name}, show on the map`}><Icon name="map" />{yard.site.name}</Link>, {wayOf(yard.site)}</p>}
+      {yard.site && <p className="land-place"><Link to={{ panel: 'map', yard: yard.id }} className="place-link" aria-label={`${yard.site.name}, show on the map`}><Icon name="map" />{yard.site.name}</Link><span>{wayOf(yard.site)}</span></p>}
       {isGrowing && more && (
         <div className="plot-ready">
           <span>Larger with {more.plots} plots</span><b>{clock(growsUntil)}</b><span className="when">in {duration(growsUntil - now)}</span>

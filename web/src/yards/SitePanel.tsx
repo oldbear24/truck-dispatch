@@ -62,6 +62,7 @@ export function SiteChoice({ wish, sites, error, onReload, chosen, onChoose, yar
     return (
       <div className="site-body">
         <p className="notice" role="status"><b>There is no land left in {city}.</b> {wish.yard ? 'Your yard can only move when another company gives up its place.' : 'Choose another city, or wait until a company gives up its yard here.'}</p>
+        <Link to={{ panel: 'home', isLand: true }} className="plain">Back to your land</Link>
       </div>
     );
   }
@@ -69,7 +70,7 @@ export function SiteChoice({ wish, sites, error, onReload, chosen, onChoose, yar
   return (
     <>
       <div className="site-body">
-        <p>Choose a place here or on the map. {wish.yard ? 'Everything in your yard comes with it, and all work goes on.' : 'All places cost the same.'} You get the same loads wherever your yard stands. Only the way to the motorway is different: from a place near it, your service trucks are quicker.</p>
+        <p>{wish.yard?.site && <>Your yard stands here now: <b>{wish.yard.site.name}</b>. Everything in it comes along. </>}All places cost the same and bring the same loads. Near a motorway, your service trucks are quicker.</p>
         <fieldset ref={list} className="site-list">
           <legend><span>{sites.length === 1 ? 'The last free place' : `${sites.length} free places`}</span><span>To the motorway</span></legend>
           {sites.map((s) => (
