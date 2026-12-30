@@ -130,6 +130,7 @@ type Leg struct {
 	Load   time.Duration
 	Drive  time.Duration
 	Unload time.Duration
+	SwapAt time.Duration // to change the trailer where the leg ends, after that
 
 	Stops  []Stop  // where the driver can take a break or rest, by At. Without any, that is possible everywhere.
 	Holds  []Hold  // by At
@@ -286,6 +287,7 @@ func (p *planner) finish() {
 	for {
 		p.drive(p.legs[p.leg])
 		p.work(Unload, p.legs[p.leg].Unload)
+		p.work(Swap, p.legs[p.leg].SwapAt)
 		if p.leg == len(p.legs)-1 {
 			return
 		}
