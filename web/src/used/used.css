@@ -70,6 +70,7 @@
 .found .is-low .percent { font-weight: 700; color: var(--warn); }
 .found .is-low small { color: inherit; font-weight: 400; }
 .found .defect { grid-column: 1 / -1; padding: 0.4375rem 0.75rem 0.5rem; margin-top: -0.25rem; font-size: 0.9375rem; line-height: 1.4; background: #3a2526; border-radius: 0.625rem; text-wrap: pretty; }
+.found .all-well { margin: 0 0 0.5rem; padding: 0.4375rem 0.75rem 0.5rem; background: #21382b; border-radius: 0.625rem; }
 .found .defect b { color: var(--warn); }
 .found .cost { font-weight: 600; text-align: right; }
 .found > p { margin-top: 0.5rem; }

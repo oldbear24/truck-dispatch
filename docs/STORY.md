@@ -299,11 +299,15 @@ The text alone decides nothing: the photo shows rust, dirt and dents, and a mech
 
 Not said: The market is 600 km away, behind two mountains. The gearbox knows them well.
 
+The mechanic writes: "Worn out by the mountains." (gearbox) *Not approved yet.*
+
 **Katrin, 44: "Best radio in town"** (cheerful)
 
 > The radio is wonderful. Loud and clear, on all stations. I always had it on. Very loud.
 
 Not said: Without the radio, one hears the gearbox.
+
+The mechanic writes: "One hears it without the radio." (gearbox) *Not approved yet.*
 
 **Bruno, 52: "Brakes hardly used"** (proud)
 
@@ -311,11 +315,15 @@ Not said: Without the radio, one hears the gearbox.
 
 Not said: Brakes that nobody uses get rusty.
 
+The mechanic writes: "Rusty, because nobody ever used them." (brakes) *Not approved yet.*
+
 **Miloš, 37: "Kept in a dry garage"** (calm)
 
 > It stood in a dry garage for two years. No rain, no snow, no sun. It was very quiet in there.
 
 Not said: Nobody has started it in these two years. The battery is empty, and the tyres are hard.
+
+The mechanic writes: "Empty after two years without a start." (battery) *Not approved yet.*
 
 **Renate, 59: "The warmest cab of all"** (cheerful)
 
@@ -323,11 +331,15 @@ Not said: Nobody has started it in these two years. The battery is empty, and th
 
 Not said: The warm air comes from the engine. The cooling is nearly gone.
 
+The mechanic writes: "Nearly gone. The heat comes from the engine." (cooling) *Not approved yet.*
+
 **Radim, 29: "Must go this week"** (in a hurry)
 
 > I have bought a boat. The <truck> is fine, the boat is not. Please come soon, it is raining into the boat.
 
 Not said: Nothing about the truck. It really is fine, and he needs the money. Sometimes an ad is just honest.
+
+The mechanic writes: "No big repair. It really is fine." (no hidden defect) *Not approved yet.*
 
 **Jan and Pavel: "Two owners, one opinion"** (cheerful)
 
@@ -335,11 +347,15 @@ Not said: Nothing about the truck. It really is fine, and he needs the money. So
 
 Not said: The suspension and the front tyres are worn. On both sides.
 
+The mechanic writes: "Worn out on both sides." (suspension) *Not approved yet.*
+
 **Silvia, 33: "Fresh paint"** (proud)
 
 > Freshly painted in spring, by hand, by me. Three coats of paint. In some places even four.
 
 Not said: Why some places needed four. There is rust below.
+
+The mechanic writes: "Rust under the fourth coat of paint." (body) *Not approved yet.*
 
 **Egon, 61: "It runs!"** (proud)
 
@@ -347,11 +363,15 @@ Not said: Why some places needed four. There is rust below.
 
 Not said: The engine is worn out, and that is why it is so loud.
 
+The mechanic writes: "Worn out, and the whole street hears it." (engine) *Not approved yet.*
+
 **Hana, 47: "All papers included"** (exact)
 
 > I have every bill since the first day, sorted by colour. You get the folder, too. It is quite heavy.
 
 Not said: Why there are so many bills. But everything in them has been repaired, so this truck is better than it sounds.
+
+The mechanic writes: "No big repair. Everything has been repaired already." (no hidden defect) *Not approved yet.*
 
 **Detlef, 55: "Two new tyres!"** (cheerful)
 
@@ -359,11 +379,15 @@ Not said: Why there are so many bills. But everything in them has been repaired,
 
 Not said: How old the other tyres are, and everything else.
 
+The mechanic writes: "Much older than the two new ones." (tyres-2) *Not approved yet.*
+
 **Ivo, 41: "No oil on the floor"** (in a hurry)
 
 > There is not one drop of oil under this <truck>. I looked this morning. You can look, too.
 
 Not said: There is hardly any oil in the truck, either.
+
+The mechanic writes: "There is hardly any oil in it." (engine) *Not approved yet.*
 
 **Viktor, 50: "Strong as a bear"** (proud)
 
@@ -371,17 +395,23 @@ Not said: There is hardly any oil in the truck, either.
 
 Not said: Since the house, the clutch slips, and it cannot go any faster.
 
+The mechanic writes: "The clutch slips since the house." (gearbox) *Not approved yet.*
+
 **The fire brigade of Lhota: "Four fires in thirty years"** (calm)
 
 > We used it for four fires and all parades. It is very clean, and it can drive slowly for hours.
 
 Not said: Hours of slow parades in the sun are hard work for the cooling and the clutch.
 
+The mechanic writes: "Tired from hours of slow parades." (cooling) *Not approved yet.*
+
 **Nordfracht, vehicle sales: "Usual signs of use"** (exact)
 
 > The vehicle has the usual signs of use for its age. We cannot say more by phone, by letter or in person.
 
 Not said: Everything, but very politely. Many parts are worn a little, and none of them is broken.
+
+The mechanic writes: "Many parts are a little worn, none broken." (no hidden defect) *Not approved yet.*
 
 `<truck>` is "truck" or "van".
 

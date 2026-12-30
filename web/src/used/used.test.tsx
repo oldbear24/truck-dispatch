@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { formatAddress, parseAddress } from '../address';
 import { ads, answerTo, findingsOf } from '../dev/fakeUsed';
+import { sellers } from '../dev/sellers';
 import { AdPage } from './AdPage';
 import type { Ad } from './api';
 import { lastOffer, offerOf, ownOffer, partsOf, repairsOf, steps, vehicleIn } from './words';
@@ -20,13 +21,22 @@ describe('an ad', () => {
     expect(after).toContain('What the mechanic has found');
     expect(after).toContain('24% <small>bad</small>');
     // What the seller has left out stands on top, with its big price.
-    expect(partsOf(findings)[0]).toMatchObject({ part: 'gearbox', defect: 'worn out by the mountains', price: 310_000 });
+    expect(partsOf(findings)[0]).toMatchObject({ part: 'gearbox', defect: 'Worn out by the mountains.', price: 310_000 });
     expect(before).not.toContain('mountains');
     expect(JSON.stringify(ads)).not.toContain('mountains');
     expect(after).toContain('Worn out by the mountains.');
     const { list, price } = repairsOf(findings);
     expect(price).toBe(list.reduce((sum, r) => sum + r.price, 0));
     expect(list.every(({ percent }) => percent < 60)).toBe(true);
+  });
+
+  it('says so when there is no hidden defect', () => {
+    const honest = ads.find((ad) => ad.seller.name === 'Radim')!;
+    const findings = findingsOf(honest.id);
+    expect(findings.repairs.every(({ defect }) => defect === null)).toBe(true);
+    expect(page({ ...honest, check: { ...honest.check, findings } })).toContain('No big repair. It really is fine.');
+    expect(page(honest)).not.toContain('No big repair');
+    for (const { mechanic } of sellers) expect(mechanic.words.split(' ').length).toBeLessThanOrEqual(8);
   });
 
   it('can only be bought with enough money', () => {
