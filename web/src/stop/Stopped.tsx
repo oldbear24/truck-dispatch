@@ -34,8 +34,9 @@ export function Stopped({ truck, balance, now }: { truck: Truck; balance: number
           <p>{truck.name} waits here as long as you like, and that costs nothing. The driver rests in the meantime.</p>
           {truck.at.opensMarket === false && <p className="hint">{turnedText}</p>}
           <div className="buttons">
-            <Link to={{ panel: 'freight', vehicle: truck.type, truck: truck.id }} className="action">Choose a load</Link>
-            <Link to={{ panel: 'freight', isEmpty: true, vehicle: truck.type, truck: truck.id }} className="plain">Drive to a city</Link>
+            {/* A van takes only what waits where it is, and nothing waits at the road. */}
+            {truck.type === 'truck' && <Link to={{ panel: 'freight', vehicle: truck.type, truck: truck.id }} className="action">Choose a load</Link>}
+            <Link to={{ panel: 'freight', isEmpty: true, vehicle: truck.type, truck: truck.id }} className={truck.type === 'truck' ? 'plain' : 'action'}>Drive to a city</Link>
           </div>
         </>
       )}

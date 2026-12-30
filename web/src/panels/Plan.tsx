@@ -227,7 +227,7 @@ function CannotTake({ fit, truck, freight, hasOthers, onPlan }: { fit: Fit; truc
   if (fit.kind === 'away' && freight) {
     return (
       <div className="plan-facts empty">
-        <p>{name} waits in {cityName(fit.city)}, but this load is in {cityName(freight.from)}. It has to drive there first, without pay.{hasOthers && ` Or choose another ${truck.type}.`}</p>
+        <p>{name} waits {truck.at ? `at ${stopText(truck.at.stop)}` : `in ${cityName(fit.city)}`}, but this load is in {cityName(freight.from)}. It has to drive there first, without pay.{hasOthers && ` Or choose another ${truck.type}.`}</p>
         <button type="button" className="action" onClick={() => onPlan({ to: freight.from }, truck.id)}>Plan the empty trip</button>
       </div>
     );

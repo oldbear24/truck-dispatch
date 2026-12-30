@@ -147,8 +147,7 @@ export function fitOf(truck: Truck, order: Order, trailers: readonly Trailer[] |
   if (nextLoads(truck).length >= mostNext) return { kind: 'taken' };
   const { city, at } = endOf(truck);
   const isThere = city === order.freight.from;
-  // From a stop at the road, also a van drives to any load.
-  if (!isThere && !truck.at && !canFetchIn(truck, order.freight.from)) return { kind: trip ? 'elsewhere' : 'away', city: city! };
+  if (!isThere && !canFetchIn(truck, order.freight.from)) return { kind: trip ? 'elsewhere' : 'away', city: city ?? '' };
   const pull: Pull = order.fetch ? { kind: 'has' } : pullFor(truck, order.freight, trailers);
   if (pull.kind === 'missing') return { kind: 'noTrailer', needs: order.freight.trailer!, stands: pull.stands, hasAny: pull.hasAny, isNext: trip !== null, ...(!isThere && city && { begins: city }) };
   return { ...(trip ? { kind: 'next', at } : { kind: 'now' }), ...(!isThere && { emptyFrom: city ?? '' }) };
