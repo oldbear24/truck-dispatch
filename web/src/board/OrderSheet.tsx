@@ -7,7 +7,7 @@ import { clock, duration, kilometres, money } from '../format';
 import { FuelPart } from '../fuel/FuelPart';
 import { goodsText, warnings } from '../freight';
 import { useOrder } from '../hooks/useOrder';
-import { approachOf } from '../legs';
+import { emptyMeters } from '../legs';
 import { listText, loadEnds } from '../names';
 import { Breakdown, Due, resultName } from '../panels/Money';
 import { Approach } from '../panels/Places';
@@ -70,7 +70,7 @@ function Offer({ load, truck, fit, speed, isSending, onSending, onDone, onRefuse
   const { quote, error, isRefused, lacks, reload, send, fuel, chooseFuel, isServiceIn, chooseService, isServiceChosen, isChanging, lostFuel } = useOrder({ order, truck, isNext, isSending, onSending, onDone, onRefused });
   const warned = quote && !isRefused ? warnings(quote, false) : [];
   const stops = stopsOf(quote?.segments);
-  const approach = quote && approachOf(quote.legs);
+  const empty = quote ? emptyMeters(quote.legs) : 0;
   return (
     <>
       {isNext && <p className="by-itself">Starts by itself {quote ? <>at <b>{clock(quote.departsAt)}</b></> : 'later'}, right after {truck.name} arrives {endsAt(truck, names)}.</p>}
@@ -84,7 +84,7 @@ function Offer({ load, truck, fit, speed, isSending, onSending, onDone, onRefuse
         <dt>With the load</dt><dd>{kilometres(load.meters)}</dd>
         {quote && (
           <>
-            <dt>Empty</dt><dd>{approach ? kilometres(approach.meters) : 'Nothing'}</dd>
+            <dt>Empty</dt><dd>{empty ? kilometres(empty) : 'Nothing'}</dd>
             <dt>Takes</dt><dd>{duration(quote.arrivesAt - quote.departsAt)} with all stops</dd>
             {stops.length > 0 && <><dt>{stops.length === 1 ? 'Stop' : 'Stops'}</dt><dd>{listText(stops.map(stopText))}</dd></>}
             <dt>Arrives</dt><dd>{clock(quote.arrivesAt)}</dd>
@@ -105,7 +105,7 @@ function Offer({ load, truck, fit, speed, isSending, onSending, onDone, onRefuse
             <button type="button" className="action" aria-disabled={!quote || isSending || isChanging} onClick={() => { if (quote) send(); }}>{isSending ? 'One moment…' : `${isNext ? 'Book for' : 'Send'} ${truck.name}${riskText(load, quote)}`}</button>
           )}
           {!isRefused && (!quote || isChanging) && error && <button type="button" className="action" onClick={reload}>Plan again</button>}
-          <button type="button" className={isRefused ? 'action' : 'plain'} disabled={isSending} onClick={onClose}>{isRefused ? 'Back to the board' : 'Not now'}</button>
+          <button type="button" className={isRefused && !lacks ? 'action' : 'plain'} disabled={isSending} onClick={onClose}>{isRefused ? 'Back to the board' : 'Not now'}</button>
         </div>
       </div>
     </>

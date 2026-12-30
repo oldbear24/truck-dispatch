@@ -13,6 +13,9 @@ export function approachOf<T extends Drive>(legs: T[]): T | null {
   return first && !first.loaded && legs.some((l) => l.loaded) ? first : null;
 }
 
+/** All that a truck drives without the load, also to a trailer that it needs for it. */
+export const emptyMeters = (legs: readonly Drive[]) => legs.reduce((sum, l) => sum + (l.loaded ? 0 : l.meters), 0);
+
 /** Whether a truck still drives to its load. It can have several empty drives, when it fetches a trailer first. */
 export const isFetching = ({ legs, segments }: Pick<Trip, 'legs' | 'segments'>, now: number) =>
   reachedAt(segments, now).leg < legs.findIndex((l) => l.loaded);

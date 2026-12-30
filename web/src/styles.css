@@ -452,7 +452,7 @@ summary:hover { color: var(--headlight); }
 .ride-wait { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 0.75rem; margin: 0; padding: 1rem; text-align: center; color: var(--haze); }
 .ride-tools { position: absolute; right: 0.75rem; bottom: 0.75rem; display: flex; gap: 0.5rem; }
 .card-actions { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
-.card-actions > button { flex: 1; padding: 0.4375rem 0.25rem; border-radius: 0.625rem; }
+.card-actions > :is(button, a) { flex: 1 0 auto; padding: 0.4375rem 0.625rem; text-align: center; white-space: nowrap; border-radius: 0.625rem; }
 .card-actions { flex-wrap: wrap; }
 .card-actions > .ride-link { flex: 1 0 100%; text-align: center; }
 
