@@ -51,8 +51,10 @@ export interface RoadPiece {
   signs: Sign[];
 }
 
-/** A bridge is at least this high above the land, and the road begins to rise this many samples before it. */
-const [bridgeHigh, rampLong] = [5.2, 40];
+/** A bridge is at least this high above the land. The road rises to it by this much with each sample, and begins at most this many samples before it. */
+const [bridgeHigh, rampSlope, rampLong] = [5.2, 0.24, 66];
+/** The way up begins and ends with a curve: metres of height at its foot, and samples at its top. */
+const [foot, crest] = [0.9, 7];
 /** It never rises by more than this to a bridge. On the side of a mountain, the land there is cut instead. */
 const rampHigh = 7.5;
 /** The same for a tunnel below a river: metres from the road to the bottom of the river, and samples. */
@@ -307,18 +309,28 @@ export class Road implements OwnRoad {
     }
     const { doubts } = this;
     let [up, down] = [0, 0];
-    for (let far = 0; far < dipLong; far++) {
+    for (let far = 0; far < Math.max(dipLong, rampLong); far++) {
       for (const there of far ? [k - far, k + far] : [k]) {
         if (there < 0 || there >= this.path.count) continue;
         const over = this.level[there]! - this.land[there]!;
-        if (far < rampLong && this.isBridge(there)) up = Math.max(up, Math.min(bridgeHigh - over, rampHigh) * smooth(1 - far / rampLong));
-        if (this.isUnderWater(there)) down = Math.max(down, (tunnelDeep + over) * smooth(1 - far / dipLong));
+        if (far < rampLong && this.isBridge(there)) up = Math.max(up, this.riseTo(there, far, over, this.level[k]!));
+        if (far < dipLong && this.isUnderWater(there)) down = Math.max(down, (tunnelDeep + over) * smooth(1 - far / dipLong));
       }
     }
     height = this.level[k]! + (down ? -down : up);
     if (doubts === this.doubts) this.heights.set(k, height);
     else this.guessedHeights.set(k, height);
     return height;
+  }
+
+  /** How much higher than its level a road is, some samples before a bridge. */
+  private riseTo(bridge: number, far: number, over: number, level: number): number {
+    const top = this.level[bridge]! + Math.min(bridgeHigh - over, rampHigh);
+    const line = top - rampSlope * (far < crest ? (far * far) / (2 * crest) : far - crest / 2);
+    const more = line - level;
+    const soft = more > foot ? more : more < -foot ? 0 : (more + foot) ** 2 / (4 * foot);
+    // Down a long hill, it would never meet its level.
+    return soft * smooth(Math.min(1, (rampLong - far) / 40));
   }
 
   /** Height of the land under the road. */

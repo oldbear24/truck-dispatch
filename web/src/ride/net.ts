@@ -75,7 +75,7 @@ export const widths: Partial<Record<LineKind, number>> = { track: 2.6, rail: 4, 
 const isCarRoad = (kind: LineKind) => kind !== 'track' && kind !== 'rail';
 
 /** Beyond this distance to the own road, nothing is moved, and beyond the second one nothing is looked at. */
-const [reach, seenTo] = [66, 135];
+const [reach, seenTo] = [66, 230];
 /** Lines are cut into parts of this length near the own road. */
 const part = 5;
 /** Free ground between two roads side by side. */
@@ -564,7 +564,7 @@ function cutAtOwn(s: Strand, isOwn: readonly boolean[], ownNodes: ReadonlySet<nu
     }
   };
   /** The own road is so close that no bridge could come down before it, as in the loops of a large junction. */
-  const tight = s.kind === 'motorway' || s.kind === 'dual' || s.kind === 'road' ? 18 : 34;
+  const tight = s.kind === 'motorway' || s.kind === 'dual' || s.kind === 'road' ? 48 : 40;
   const isTight = (i: number) => {
     for (const way of [-1, 1]) for (let k = i + way; k >= 0 && k <= last && Math.abs(s.along[k]! - s.along[i]!) < tight; k += way) if (isOwn[k] || (s.node[k]! >= 0 && ownNodes.has(s.node[k]!))) return true;
     return false;
@@ -1567,7 +1567,13 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
       const [value, n, i, origin] = pop();
       if (best.get(n)!.get(i)![0] !== value) continue;
       const s = ways[n]!;
-      for (const k of [i - 1, i + 1]) if (k >= 0 && k < s.x.length) set(value + change * Math.hypot(s.x[k]! - s.x[i]!, s.z[k]! - s.z[i]!), n, k, origin);
+      for (const k of [i - 1, i + 1]) {
+        if (k < 0 || k >= s.x.length || s.sample[k]! < 0) continue;
+        const long = Math.hypot(s.x[k]! - s.x[i]!, s.z[k]! - s.z[i]!);
+        // On a hill, a road is a little steeper than the land. Otherwise it would never come back to it.
+        const hill = (land(s, k) - land(s, i)) * Math.sign(change) + 0.03 * long;
+        set(value + Math.sign(change) * Math.max(Math.abs(change) * long, hill), n, k, origin);
+      }
       // A smaller road never pulls a larger one down.
       if (s.node[i]! >= 0) for (const [m, k] of links.get(s.node[i]!) ?? []) if ((m !== n || k !== i) && !(isLimit && rank[m]! < rank[n]!)) set(value, m, k, origin);
       for (const { way, at } of ties.get(s)?.get(i) ?? []) if (!(isLimit && rank[way]! < rank[n]!)) set(value, way, at, origin);
@@ -1750,7 +1756,7 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
       if (!isFlat) curved(s.along.slice(from, to + 1), own.slice(from, to + 1), weights.slice(from, to + 1)).forEach((v, k) => {
         const i = from + k;
         // In the distance it comes back to the land, because nothing is known behind that.
-        const share = smooth((136 - Math.abs(s.side[i]!)) / 40);
+        const share = smooth((seenTo - 5 - Math.abs(s.side[i]!)) / 50);
         own[i] = land(s, i) + (v - land(s, i)) * share;
       });
       from = to + 1;

@@ -28,7 +28,7 @@ const endMore = 520;
 /** Some samples of the way have got other places. */
 export interface Change { from: number; x: Float64Array; z: Float64Array; ring?: Ring }
 /** Metres around a tile in which other roads can change something in it. */
-const netMore = 200;
+const netMore = 270;
 
 /** The smallest value of each sample. */
 const closest = (all: readonly ReadonlyMap<number, number>[]) => {
@@ -69,7 +69,7 @@ export class Maker {
   async square(column: number, row: number): Promise<Piece> {
     const size = squareSize(this.path.frame);
     const box: Box = [column * size, row * size, (column + 1) * size, (row + 1) * size];
-    const samples = this.near.within(box, 180);
+    const samples = this.near.within(box, 235);
     const parts = [...new Set(samples.map((i) => Math.floor(i / pieceLength)))];
     const wide: Box = [box[0] - townsWithin, box[1] - townsWithin, box[2] + townsWithin, box[3] + townsWithin];
     // The bed of the road is known where all of its kinds, bridges and tunnels are.
@@ -148,7 +148,7 @@ export class Maker {
     return this.keysIn([x0 - netMore, z0 - netMore, x1 + netMore, z1 + netMore]).filter((other) => {
       if (other === key) return false;
       const b = this.boxOfTile(other);
-      return this.near.within([Math.max(b[0], x0 - netMore), Math.max(b[1], z0 - netMore), Math.min(b[2], x1 + netMore), Math.min(b[3], z1 + netMore)], 140).length > 0;
+      return this.near.within([Math.max(b[0], x0 - netMore), Math.max(b[1], z0 - netMore), Math.min(b[2], x1 + netMore), Math.min(b[3], z1 + netMore)], 230).length > 0;
     });
   }
 
