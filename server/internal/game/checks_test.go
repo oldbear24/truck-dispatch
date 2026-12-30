@@ -316,13 +316,13 @@ func TestWhoMeetsACheck(t *testing.T) {
 		w, along := newRoad(t, 25*time.Minute)
 		w.dispatch(keyA)
 		w.putCheck(along[5].ID, 12*time.Hour)
-		w.breakDownAfter(time.Hour, "belt")
+		w.breakDownAfter(2*time.Hour, "belt") // half an hour before the check
 		w.clock.advance(2 * time.Hour / 4)
 		w.events()
 		w.clock.advance(10 * time.Minute) // without the breakdown, it would have been there by now
 		w.events()
 		must(t, w.Answer(t.Context(), w.ours, w.question().ID, "quick"))
-		at := time.UnixMilli(stageOf(w.truck().Trip.Segments, "repair").EndsAt).Add(90 * time.Minute / 4)
+		at := time.UnixMilli(stageOf(w.truck().Trip.Segments, "repair").EndsAt).Add(30 * time.Minute / 4)
 		w.clock.advance(at.Sub(w.clock.now()))
 		w.events()
 		if s := stageOf(w.truck().Trip.Segments, "check"); s == nil || s.StartsAt != at.UnixMilli() {

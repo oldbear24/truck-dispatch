@@ -453,7 +453,7 @@ func (g *Game) breakVehicle(ctx context.Context, tx pgx.Tx, e breakDownPayload) 
 	if i < 0 {
 		return 0, fmt.Errorf("unknown breakdown %q", e.Cause)
 	}
-	hold := g.gameTime(sim.DecideWithin) + sim.CheapService.Comes + sim.Breakdowns[i].Takes
+	hold := g.gameTime(g.decideWithin) + sim.CheapService.Comes + sim.Breakdowns[i].Takes
 	near, err := g.nearRoad(ctx, tx, r.plan.legs[e.Leg], point)
 	if err != nil {
 		return 0, err
@@ -465,7 +465,7 @@ func (g *Game) breakVehicle(ctx context.Context, tx pgx.Tx, e breakDownPayload) 
 			r.id, e.Cause, e.Leg, point.Milliseconds(), at, hold.Milliseconds(), int64(sim.CheapService.Price)).Scan(&id); err != nil {
 			return err
 		}
-		if err := g.write(ctx, tx, r, id, e.Cause, near, at, at.Add(sim.DecideWithin)); err != nil {
+		if err := g.write(ctx, tx, r, id, e.Cause, near, at, at.Add(g.decideWithin)); err != nil {
 			return err
 		}
 		return send(ctx, tx, r.companyID, story.FirstBreakdown, at)
