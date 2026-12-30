@@ -1,5 +1,5 @@
 import type { Vehicle } from '../catalogue/vehicles';
-import { limitLook, type Look, type Size, start } from './camera';
+import { limitLook, type Look, project, type Size, start } from './camera';
 import { recallLevel } from './device';
 import type { Stage } from './Stage';
 
@@ -74,6 +74,49 @@ async function draw(vehicle: Vehicle, { trailer, width = 320, height = 200, look
     shape.dispose();
   }
   return canvas.toDataURL('image/webp', 0.9);
+}
+
+/** Only the blanket over a truck from a barn, as the view shows it at first, on a clear background. Null for a device without 3D. */
+export async function blanketPicture(vehicle: Vehicle, size: Size): Promise<string | null> {
+  if (recallLevel() === 'still') return null;
+  const [current, { blanketRoom }, { frameOf }] = await Promise.all([openStage(), import('../models/found'), import('../models/tractors')]);
+  const look = start;
+  current.show({ ...vehicle, barn: { isCovered: true, done: [] } });
+  current.setFloor(false);
+  current.model!.setLamps(0);
+  current.resize(size, 1);
+  current.draw({ look });
+  const canvas = document.createElement('canvas');
+  Object.assign(canvas, size);
+  const pen = canvas.getContext('2d')!;
+  const { min, max } = blanketRoom(vehicle.model);
+  const { steer } = frameOf(vehicle.model);
+  // What stands out of it stays where it is, so the picture ends at the outline of its room.
+  const corners = Array.from({ length: 8 }, (_, i) => project([(i & 1 ? max : min)[0] + steer, (i & 2 ? max : min)[1], (i & 4 ? max : min)[2]], look, current.box, size));
+  pen.beginPath();
+  for (const [x, y] of hull(corners.map(([x, y]) => [x, y]))) pen.lineTo(x, y);
+  pen.clip();
+  pen.drawImage(current.renderer.domElement, 0, 0);
+  timer = setTimeout(close, keepFor);
+  return canvas.toDataURL('image/webp', 0.9);
+}
+
+/** The outline around some points, without those inside. */
+export function hull(points: readonly (readonly [number, number])[]): (readonly [number, number])[] {
+  const sorted = points.toSorted((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const half = (list: typeof sorted) => {
+    const line: (readonly [number, number])[] = [];
+    for (const p of list) {
+      while (line.length > 1) {
+        const [a, b] = line.slice(-2) as [(typeof line)[0], (typeof line)[0]];
+        if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 0) break;
+        line.pop();
+      }
+      line.push(p);
+    }
+    return line.slice(0, -1);
+  };
+  return [...half(sorted), ...half(sorted.toReversed())];
 }
 
 async function takePhoto(vehicle: Vehicle, ad: number, size: Size): Promise<string> {
