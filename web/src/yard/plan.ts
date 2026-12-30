@@ -100,7 +100,7 @@ export const plans: Record<YardSize, YardPlan> = {
 };
 
 /** The models of the garage that pull a trailer. All others here are vans. */
-export const trucks: ReadonlySet<VehicleId> = new Set(['bozena', 'regional', 'longhaul', 'heavy'] satisfies VehicleId[]);
+export const trucks: ReadonlySet<VehicleId> = new Set(['bozena', 'murmel', 'pelikan', 'regional', 'longhaul', 'heavy'] satisfies VehicleId[]);
 /** How far the middle of a truck with its trailer is behind the point where both are joined, which is the origin of their models. */
 export const middleOfTruck = 1.4;
 /** The same for a trailer alone. */
