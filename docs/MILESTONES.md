@@ -498,6 +498,13 @@ One or two of these come with every step, because they are small and make people
 
 - [ ] Postcards from drivers, with a wall for them in the Notebook (M2)
 - [ ] A complete country of postcards brings something for the yard
+- [ ] **Special places for vans** (the owner's idea of 30 December 2026: "note Grossglockner for later, I would like to have some places where a van can go, tied to some postcards, some cargo"). Beautiful places on the
+  map that no truck reaches, with a sign of their own. The first one is the Großglockner with its mountain road in Austria
+  - A van gets a small special load there: food for the mountain hut, a new telescope, a wedding cake. It has to arrive in one piece, and pays with more than money
+  - The first visit brings a postcard with the own van in front of the place, for the wall in the Notebook and the museum
+  - Some are open only in summer, as the real mountain road, and some loads come only in one season
+  - More places to look at: Hallstatt and the Königssee, the Bastei and the Pravčice Gate, the Brocken, the chalk cliffs of Rügen, the Adršpach rocks, the High Tatras, the Sněžka
+  - Questions for the plan: are toll roads and closed roads right in the map, how do the bends look in "Ride along", and does a van have the heights for it
 - [ ] Own road map: every road that was driven lights up, with a percentage (M2)
 - [ ] Special jobs: a stage for a band, a wind turbine blade with an escort, the Christmas tree for Prague (M2)
 - [ ] The ghost truck, and grandfather's secret (M2)

@@ -160,6 +160,10 @@ export const plateOf = ({ model, plate }: Pick<Vehicle, 'model' | 'plate'>): Pla
 const byId = new Map(vehicleModels.map((m) => [m.id, m]));
 export const modelOf = (id: VehicleId) => byId.get(id)!;
 
+/** The countries of the map that have a flag for the dashboard. */
+export const flagIds = ['CZ', 'DE', 'PL', 'SK', 'AT'] as const;
+export type FlagId = (typeof flagIds)[number];
+
 /** One vehicle or trailer of a player, with everything that shows on it. Only `model` is needed. */
 export interface Vehicle {
   model: VehicleId;
@@ -172,6 +176,8 @@ export interface Vehicle {
   plate?: Plate;
   /** Free text on the mudguards, such as the name of the company. */
   sign?: string;
+  /** Small flags on the dashboard, in the order in which the truck has seen the countries. */
+  flags?: readonly FlagId[];
   condition?: Condition;
   /** Only for a truck from a barn that is not finished yet. */
   barn?: Barn;

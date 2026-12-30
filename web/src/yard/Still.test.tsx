@@ -23,6 +23,14 @@ it('draws the vehicles at home, in light for the time of day', () => {
   expect(draw(5.6, [[1, 0], [2, 1], [3, 4]])).not.toMatch(/NaN|undefined/);
 });
 
+it('puts a banner with the number in front of a vehicle that has got a badge', () => {
+  const feast = (km?: number) => renderToStaticMarkup(<Still free={free} size={size} light={lightAt(13)} places={new Map([[1, 0]])} models={modelsOf([{ id: 1, number: 1, isHome: true, ...(km && { feast: km }) }])} bed="blanket" />);
+  expect(feast()).not.toContain(' km');
+  expect(feast(100_000)).toContain('100,000 km');
+  expect(feast(1_000_000).length).toBeGreaterThan(feast(10_000).length);
+  expect(feast(1_000_000)).not.toMatch(/NaN|undefined/);
+});
+
 it('puts the dog on his blanket or into his kennel', () => {
   expect(draw(23, [], 'kennel')).not.toBe(draw(23, [], 'blanket'));
 });

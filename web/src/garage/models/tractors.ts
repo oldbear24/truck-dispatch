@@ -47,7 +47,7 @@ export function addTractor(job: Job): void {
     addSides(job, frame);
     addExhaust(job, steer + back, cab.roof.y, frame.room);
     addFins(job, cab, steer);
-    addLines(b, steer + back);
+    addLines(b, steer + cab.shell.at(1.78).back);
   });
   addRearEnd(job, frame);
   addUnder(b, { front: steer + cab.bumper.x - 0.15, steer, drive, radius: wheelRadius, outer: 1.19, height: 1.05, size: 1, battery: [frame.room[0] + 0.3, 0.5, 0.9] });

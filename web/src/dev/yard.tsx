@@ -49,9 +49,11 @@ const finds = (query.get('finds') ?? '').split(',').filter(Boolean).map((text, i
   return { id: 200 + i, number: 20 + i, isHome: true, name: model, vehicle: { model, ...(done !== 'all' && { barn }) } };
 });
 const fit = query.has('fit') ? Object.fromEntries(['body', 'brakes', 'tyres-1', 'tyres-2'].map((part) => [part, number('fit')])) : undefined;
+/** With feast=10000,,1000000 the first and the third truck have a badge since today, and with vanfeast=50000 the first van. */
+const feasts = (query.get('feast') ?? '').split(',');
 const trucks: YardVehicle[] = [
-  ...Array.from({ length: number('trucks', 2) }, (_, i) => ({ id: i + 1, number: i + 1, isHome: true, vehicle: { model: models[i % 4]!, plate: inventedPlate(query.get('country') ?? 'CZ', i), sign: 'Novák Trans', ...(fit && { condition: fit, dirt: 0.5 }), ...(i % 3 === 1 && { paint: { main: '#2f6db4' } }) } })),
-  ...Array.from({ length: number('vans', 1) }, (_, i) => ({ id: 100 + i, number: 100 + i, isHome: true, kind: 'van' as const })),
+  ...Array.from({ length: number('trucks', 2) }, (_, i) => ({ id: i + 1, number: i + 1, isHome: true, vehicle: { model: models[i % 4]!, plate: inventedPlate(query.get('country') ?? 'CZ', i), sign: 'Novák Trans', ...(fit && { condition: fit, dirt: 0.5 }), ...(i % 3 === 1 && { paint: { main: '#2f6db4' } }) }, ...(feasts[i] && { feast: Number(feasts[i]) }) })),
+  ...Array.from({ length: number('vans', 1) }, (_, i) => ({ id: 100 + i, number: 100 + i, isHome: true, kind: 'van' as const, ...(!i && query.has('vanfeast') && { feast: number('vanfeast') }) })),
 ];
 trucks.push(...finds);
 const trailers = Array.from({ length: number('trailers', 1) }, (_, i) => ({ id: i + 1, number: i + 1, vehicle: { model: (['reefer', 'curtain', 'tipper'] as const)[i % 3]! } }));
