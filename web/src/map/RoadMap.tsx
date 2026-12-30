@@ -1,5 +1,6 @@
 import { type ReactNode, useContext, useRef } from 'react';
-import type { City, Detour, Freight, Leg, Place, Segment, Trip, VehicleType } from '../api';
+import type { City, Detour, Freight, Leg, Place, Segment, Stop, Trip, VehicleType } from '../api';
+import { stopLines } from '../road/stops';
 import { Cities, Places, useCityOfPlace, usePlaceName } from '../cities';
 import { type Label, type Point, fitInto, freeCorner, labelsThatFit } from '../drawing';
 import { kilometres } from '../format';
@@ -24,6 +25,8 @@ const placeEnd = (p: Place): End => ({ name: shortPlaceName(p.name), at: pointOf
 interface RoadProps {
   /** Cities. */
   from: string;
+  /** It begins at the road, and not in a city. */
+  fromStop?: Stop | null;
   to: string;
   legs: Drive[];
   /** How the server has planned it: with the stops, and the roads to them. */
@@ -33,16 +36,19 @@ interface RoadProps {
 }
 
 /** A drawing of the road of one trip with the cities around it. A short drive to the load is also shown from near by. */
-export function RoadMap({ from, to, legs, plan, truck }: RoadProps) {
+export function RoadMap({ from: city, fromStop, to, legs, plan, truck }: RoadProps) {
   const [cities, places] = [useContext(Cities), useContext(Places)];
   const placeName = usePlaceName();
   const cityOfPlace = useCityOfPlace();
   const roads = useRoads([...legs, ...(plan?.detours ?? [])].map((l) => l.routeId));
-  const [start, goal] = [cities.get(from), cities.get(to)];
+  // An empty trip from a stop at the road begins only there.
+  const isStop = fromStop != null && !legs.some((l) => l.loaded);
+  const from = isStop ? '' : city;
+  const [start, goal] = [isStop ? { ...cities.get(to)!, name: stopLines(fromStop)[0], lon: fromStop.lon, lat: fromStop.lat, places: [] } : cities.get(from), cities.get(to)];
   if (!start || !goal) return null;
   const ends = endsOf(legs);
   const approach = approachOf(legs);
-  const kindOf = (l: Drive) => (l === approach ? 'is-empty' : '');
+  const kindOf = (l: Drive) => (approach && !l.loaded ? 'is-empty' : '');
   const parts = truck && splitTrip(truck.trip, roads, truck.now);
   const ways = plan?.segments && waysOf({ ...plan, segments: plan.segments }, roads);
   const whole = legs.map((l, i): Line => ({ kind: kindOf(l), points: ways?.[i] ?? lineOf(roads.get(l.routeId ?? '') ?? []) }));

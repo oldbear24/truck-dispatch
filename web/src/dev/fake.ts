@@ -4,6 +4,7 @@ import type { Call, Dispatcher, DriverMessage, Freight, LevelTerms, Plot, Public
 import { priceOf } from '../yard/decor/rules';
 import { type YardSize, yardSizes } from '../yard/plan';
 import type { BuildingKind, BuildingLevel } from '../yard/plots';
+import { answerRoad, onRoad } from './fakeRoad';
 
 const real = window.fetch.bind(window);
 const quick = Number(import.meta.env.VITE_FAKE_YARD) || 1;
@@ -14,14 +15,15 @@ const buildings: YardCatalogue['buildings'] = {
   warehouse: terms([22_000, 45_000, 90_000], [60, 120, 220], [{ earns: 26_000, loads: 1 }, { earns: 56_000, loads: 2 }, { earns: 105_000, loads: 3 }]),
   office: terms([12_000, 28_000, 60_000], [60, 120, 220], [{}, {}, { cities: 3, perLoad: 3500 }]),
   fuel: terms([15_000, 35_000, 70_000], [50, 90, 160], [{ litres: 5000, percentOff: 4, earns: 9000 }, { litres: 15_000, percentOff: 6, earns: 20_000 }, { litres: 40_000, percentOff: 8, earns: 42_000 }]),
+  museum: terms([30_000, 80_000, 190_000], [60, 110, 190], [{ stands: 1, earns: 6000 }, { stands: 3, earns: 17_000 }, { stands: 6, earns: 40_000 }]),
   wash: terms([8000, 18_000, 40_000], [30, 60, 110], [{ earns: 9000 }, { earns: 19_000 }, { earns: 38_000 }]),
 };
-const allows = (levels: number[], stores: number) => Object.fromEntries((['workshop', 'warehouse', 'office', 'fuel', 'wash'] as BuildingKind[]).map((kind, i) => [kind, { level: levels[i] as BuildingLevel, count: kind === 'warehouse' ? stores : 1 }])) as YardCatalogue['sizes']['small']['allows'];
+const allows = (levels: number[], stores: number) => Object.fromEntries((['workshop', 'warehouse', 'office', 'fuel', 'wash', 'museum'] as BuildingKind[]).map((kind, i) => [kind, { level: levels[i] as BuildingLevel, count: kind === 'warehouse' ? stores : 1 }])) as YardCatalogue['sizes']['small']['allows'];
 const catalogue: YardCatalogue = {
   sizes: {
-    small: { plots: 3, truckPlaces: 4, sites: 1, allows: allows([2, 2, 2, 1, 1], 1), grow: { price: 6_000_000, hours: 48 } },
-    medium: { plots: 6, truckPlaces: 12, sites: 1, allows: allows([3, 3, 3, 2, 2], 2), grow: { price: 18_000_000, hours: 96 } },
-    large: { plots: 10, truckPlaces: 30, sites: 2, allows: allows([3, 3, 3, 3, 3], 6), grow: null },
+    small: { plots: 3, truckPlaces: 4, sites: 1, allows: allows([2, 2, 2, 1, 1, 1], 1), grow: { price: 6_000_000, hours: 48 } },
+    medium: { plots: 6, truckPlaces: 12, sites: 1, allows: allows([3, 3, 3, 2, 2, 2], 2), grow: { price: 18_000_000, hours: 96 } },
+    large: { plots: 10, truckPlaces: 30, sites: 2, allows: allows([3, 3, 3, 3, 3, 3], 6), grow: null },
   },
   buildings, billDays: 7, nextTruck: { price: 145_000, brings: 238_000 }, land: { price: 2_500_000, percentBack: 40, move: 500_000 },
 };
@@ -168,7 +170,7 @@ const withService = (t: Truck): Truck => (t.companyId !== companyId ? t : {
 const known = new Map<number, Truck>();
 const live = (m: Record<string, unknown>) => {
   for (const t of (m.trucks as Truck[] | undefined) ?? []) known.set(t.id, t);
-  return { ...m, now: Date.now(), balance: Number(m.balance) - now().spent, yards: structuredClone(now().yards), yardMap, serviceTrucks: serviceTrucks(), calls: calls(), ...(query.has('broken') && { messages: { open: now().answered ? 0 : 1, unread: now().answered ? 0 : 1 } }), trucks: (m.trucks as Truck[]).map(withService) };
+  return onRoad({ ...m, now: Date.now(), balance: Number(m.balance) - now().spent, yards: structuredClone(now().yards), yardMap, serviceTrucks: serviceTrucks(), calls: calls(), ...(query.has('broken') && { messages: { open: now().answered ? 0 : 1, unread: now().answered ? 0 : 1 } }), trucks: (m.trucks as Truck[]).map(withService) }, companyId);
 };
 const tellAll = () => { yardMap++; if (last) tell?.({ ...last, trucks: [...known.values()] }); };
 const later = (at: number) => setTimeout(tellAll, at - Date.now() + 50);
@@ -196,6 +198,8 @@ async function answer(path: string, init?: RequestInit): Promise<Response | null
     if (query.has('hour')) world.epoch += ((hour - Number(query.get('hour'))) * 3_600_000) / (world.speed - 1);
     return json(world);
   }
+  const road = await answerRoad(path, init, body, real, world, homeCity, known, tellAll);
+  if (road) return road;
   if (path === '/api/me') {
     const res = await real(path, init);
     const me = await res.clone().json();

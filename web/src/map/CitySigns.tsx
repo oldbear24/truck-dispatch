@@ -1,6 +1,7 @@
 import type { Map as MapLibre } from 'maplibre-gl';
 import { useEffect, useMemo } from 'react';
 import type { City, TrailerKind } from '../api';
+import { isNotOpen } from '../cities';
 import { kilometres } from '../format';
 import { Icon } from '../Icon';
 import { kindText } from '../trailers/words';
@@ -58,7 +59,7 @@ export function CitySigns({ map, cities, marks, trailers, own, dry, unmarked, li
     const side = isHeading ? '' : ` is-${sides.get(c.id) ?? 'nameless'}`;
     return (
       <Pin key={c.id} map={map} at={isHeading ? headingOf(c) : [c.lon, c.lat]} layer={isGoal || mark ? 3 : 1}>
-        <button type="button" className={`city${mark ? '' : ' is-unseen'}${kind}${isHeading ? ' is-heading' : ''}${side}`} aria-label={`${c.name}, ${mark?.label ?? unmarked}${dry?.has(c.id) ? ', drought' : ''}${trailers?.get(c.id)?.map((k) => `, your ${kindText(k)} stands here`).join('') ?? ''}`} data-choice={`city-${c.id}`} onClick={() => onSelect(c.id)}>
+        <button type="button" className={`city${mark ? '' : ' is-unseen'}${isNotOpen(c) ? ' is-closed' : ''}${kind}${isHeading ? ' is-heading' : ''}${side}`} aria-label={`${c.name}, ${isNotOpen(c) ? 'not open yet' : mark?.label ?? unmarked}${dry?.has(c.id) ? ', drought' : ''}${trailers?.get(c.id)?.map((k) => `, your ${kindText(k)} stands here`).join('') ?? ''}`} data-choice={`city-${c.id}`} onClick={() => onSelect(c.id)}>
           <span className="name">{c.name}</span>
           {dry?.has(c.id) && <Icon name="drought" />}
           {trailers?.has(c.id) && <span className="standing">{trailers.get(c.id)!.map((k) => <Icon key={k} name={k} />)}</span>}

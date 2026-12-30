@@ -66,13 +66,24 @@ export const coloursOf = ({ country, isMotorway }: Pick<Sign, 'country' | 'isMot
 export const countryNames: Record<Country, string> = { AT: 'Österreich', CZ: 'Česko', DE: 'Deutschland', PL: 'Polska', SK: 'Slovensko' };
 
 /** What the ride has to know about a city of the game. Its places tell where a harbour is. */
-export type GameCity = Pick<City, 'name' | 'lon' | 'lat'> & { id?: string; places?: readonly Pick<City['places'][number], 'kind' | 'lon' | 'lat'>[] };
+export type GameCity = Pick<City, 'name' | 'lon' | 'lat'> & { id?: string; country?: string; places?: readonly Pick<City['places'][number], 'kind' | 'lon' | 'lat'>[] };
 
 /** Around these cities, people have dug for coal for a long time. */
 const mining: ReadonlySet<string> = new Set(['ostrava', 'katowice']);
 
 /** All sea ports are north of here, and all river ports are south of it. */
 const coast = 52.9;
+
+/** The country of the nearest city, for a road of which the map does not tell it. */
+export function countryNear({ frame }: Pick<Path, 'frame'>, cities: readonly GameCity[], x: number, z: number): string | undefined {
+  let [found, least]: [string | undefined, number] = [undefined, Infinity];
+  for (const { lon, lat, country } of cities) {
+    const [cx, cz] = toScreen(frame, [lon, lat]);
+    const far = Math.hypot(cx - x, cz - z);
+    if (country && far < least) [found, least] = [country, far];
+  }
+  return found;
+}
 
 export function landmarksOf({ frame }: Path, cities: readonly GameCity[]): Landmark[] {
   return cities.flatMap(({ id, lon, lat, places = [] }) => {

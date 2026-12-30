@@ -12,7 +12,7 @@ const kindName: Record<Transaction['kind'], string> = {
   capital: 'Start capital', freight: 'Paid freight', trip_costs: 'Trip costs', correction: 'Correction by an admin',
   vehicle: 'Vehicle bought', sale: 'Vehicle sold', lease: 'Lease payment', deposit: 'Lease deposit', decoration: 'Parts and paint', advert: 'Job advert',
   dispatcher: 'Wage of the dispatcher', cancel_fee: 'Fee for a cancelled load', land: 'Land for a yard', building: 'Building in the yard', yard: 'Bill of your yards',
-  service_job: 'Work of your service truck',
+  service_job: 'Work of your service truck', plate: 'Own number plate', penalty: 'Penalty for a load that you gave up',
 };
 
 const aboutTrailer: Partial<Record<Transaction['kind'], string>> = { vehicle: 'Trailer bought', sale: 'Trailer sold' };

@@ -10,7 +10,7 @@ import { matt } from './props';
 const colours = ['#ff4d3d', '#ffc23d', '#4fc26b', '#4a9dff', '#ff8ad0'];
 
 /** A string of lamps between two points, which hangs through a little. */
-function string(b: Builder, from: Vec, to: Vec, sag: number, start = 0, size = 0.15): void {
+export function string(b: Builder, from: Vec, to: Vec, sag: number, start = 0, size = 0.15): void {
   const length = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
   const count = Math.max(1, Math.round(length / 0.95));
   for (let i = 0; i < count; i++) {

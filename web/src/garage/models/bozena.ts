@@ -1,7 +1,9 @@
-import { addDoor, addFloorOfCab, addIndicator, addInside, addLower, addWipers, type Cab, type Job } from './cab';
+import { plateOf } from '../catalogue/vehicles';
+import { addDoor, addFloorOfCab, addIndicator, addInside, addLower, addWipers, type Cab, type Job, onBumper } from './cab';
 import type { Point } from './kit';
 import { bright, chrome, dark, plastic, white } from './looks';
 import { type Column, Shell, type Skin } from './shell';
+import { addNumber } from './number';
 
 const round: Point = [0.46, 0.5];
 
@@ -22,7 +24,7 @@ const cab: Cab = {
 };
 
 /** The cab of Božena: a round face with big eyes, a split windscreen and a grille that smiles. */
-export function addBozenaCab({ b, damage }: Job): Cab {
+export function addBozenaCab({ b, vehicle, damage }: Job): Cab {
   const window = 2; // the row with the windows
   const skin = (row: number, column: Column): Skin => {
     if (row === window) {
@@ -47,11 +49,11 @@ export function addBozenaCab({ b, damage }: Job): Cab {
   addInside(b, cab);
   addDoor(b, cab, '#1f3315', [bright, chrome]);
   addWipers(b, cab);
-  addFace(b, damage);
+  addFace(b, vehicle, damage);
   return cab;
 }
 
-function addFace(b: Job['b'], damage: Job['damage']): void {
+function addFace(b: Job['b'], vehicle: Job['vehicle'], damage: Job['damage']): void {
   const smile: Point[] = [[-0.56, 0.5], [0.56, 0.5], [0.6, 0.38], [0.5, 0.17], [0.3, 0.05], [0, 0], [-0.3, 0.05], [-0.5, 0.17], [-0.6, 0.38]];
   const small = smile.map(([z, y]): Point => [z * 0.88, 0.05 + y * 0.82]);
   b.part('cooling', () => {
@@ -68,16 +70,18 @@ function addFace(b: Job['b'], damage: Job['damage']): void {
     b.lamp([1.4, 1.02, 0.83], 1.1, '#ffe9bf');
     addIndicator(b, [1.08, 1.5, 0.98], [0.16, 0.1, 0.16]);
   });
-  if (damage) {
-    // A dent in the bumper, held by tape
-    b.place([1.356, 0.6, -0.55], {}, () => {
-      b.box([0.02, 0.3, 0.07], [0, -0.15, 0], '#b8bcc0', { gloss: 0.3 }, { x: 24 });
-      b.box([0.03, 0.3, 0.07], [0, -0.15, 0], '#a9adb1', { gloss: 0.3 }, { x: -24 });
+  onBumper(b, { high: 0.76, half: 1.24 }, damage > 1, () => {
+    if (damage) {
+      // A dent in the bumper, held by tape
+      b.place([1.356, 0.6, -0.55], {}, () => {
+        b.box([0.02, 0.3, 0.07], [0, -0.15, 0], '#b8bcc0', { gloss: 0.3 }, { x: 24 });
+        b.box([0.03, 0.3, 0.07], [0, -0.15, 0], '#a9adb1', { gloss: 0.3 }, { x: -24 });
+      });
+    }
+    b.fine(() => {
+      for (const z of [0.42, -0.42]) b.box([0.06, 0.1, 0.09], [1.38, 0.5, z], dark, plastic);
     });
-  }
-  b.fine(() => {
-    for (const z of [0.42, -0.42]) b.box([0.06, 0.1, 0.09], [1.38, 0.5, z], dark, plastic);
+    addNumber(b, plateOf(vehicle), [1.374, 0.57, 0], 1, 0.03);
   });
-  b.picture({ kind: 'text', text: 'TD 0041', style: 'number' }, [0.52, 0.12], [1.372, 0.57, 0], [0, 0, -1], [0, 1, 0]);
   b.shine([4.6, 0], [6.4, 4.6], '#ffe2ae', 0.6);
 }

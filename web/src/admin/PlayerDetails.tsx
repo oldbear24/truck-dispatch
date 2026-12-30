@@ -66,6 +66,7 @@ export function PlayerDetails({ id, username, me, world, onChange }: Props) {
         <button type="button" className="plain" onClick={() => start({ kind: 'give' })}>Give money</button>
         <Danger onClick={() => start({ kind: 'take' })}>Take money</Danger>
         <button type="button" className="plain" onClick={() => start({ kind: 'rename' })}>Rename the company</button>
+        <button type="button" className="plain" onClick={() => start({ kind: 'plate' })}>Take back a number plate</button>
       </div>
       <section>
         <h3>Vehicles</h3>

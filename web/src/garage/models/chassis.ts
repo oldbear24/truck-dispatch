@@ -1,7 +1,9 @@
+import { plateOf } from '../catalogue/vehicles';
 import type { Job } from './cab';
 import { arc, cutCorners, type Kit, type Look, type Vec } from './kit';
 import { bright, chrome, dark, iron, plastic, red, steel, tail } from './looks';
 import { addWheels, axleHeight } from './wheel';
+import { addNumber } from './number';
 
 export const wheelRadius = 0.56;
 
@@ -44,7 +46,7 @@ export function addChassis(job: Job, { front, rear, steer, drive, room, outer = 
 }
 
 /** Mudguards over the driven wheels, flaps behind them, and the rear lamps. */
-export function addRearEnd({ b, fitted, vehicle, damage }: Job, { rear, drive }: Frame, isLow = false): void {
+export function addRearEnd({ b, fitted, vehicle, damage }: Job, { rear, drive }: Frame, isLow = false, plateAt: Vec = [rear - 0.053, 0.84, 0]): void {
   const r = wheelRadius + 0.1;
   const axle = axleHeight(wheelRadius);
   const last = Math.min(...drive);
@@ -56,6 +58,7 @@ export function addRearEnd({ b, fitted, vehicle, damage }: Job, { rear, drive }:
     addTailLamp(b, [rear - 0.02, 0.74, 0.72], damage > 1);
   });
   b.box([0.1, 0.17, 1.9], [rear, 0.755, 0], iron, steel);
+  addNumber(b, plateOf(vehicle), plateAt, -1);
 }
 
 /** A rubber flap behind a wheel, with a small sign if there is a text for it. It hangs on the frame, whose height is `from`. */
@@ -158,15 +161,18 @@ export function addExhaust({ b, fitted }: Job, cabBack: number, top: number, [re
       });
       b.pipe([[x, 1.0, z - 0.3], [x, 1.12, z], [x, top + 0.02, z], [x - 0.12, top + 0.22, z]] as Vec[], 0.065, bright, chrome, 10);
       b.box([0.15, 0.015, 0.14], [x - 0.13, top + 0.25, z], '#8d979f', chrome, { z: 28 });
+      b.outlet([x - 0.16, top + 0.28, z]);
     };
     switch (fitted.exhaust) {
       case 'exhaust-stack': return void b.onLeft(stack);
       case 'exhaust-stacks': return void b.mirrored(stack);
       case 'exhaust-side': return void b.mirrored(() => {
+        b.outlet([rear, 0.33, 1.28]);
         for (const y of [0.24, 0.33]) b.pipe([[front + 0.02, y + 0.05, 0.95], [front - 0.1, y, 1.12], [rear + 0.12, y, 1.12], [rear + 0.02, y, 1.24]] as Vec[], 0.048, bright, chrome, 8);
         for (const x of [rear + 0.35, front - 0.35]) b.box([0.05, 0.68, 0.04], [x, 0.3, 0.73], iron, steel).box([0.05, 0.05, 0.4], [x, 0.28, 0.92], iron, steel);
       });
       default:
+        b.outlet([rear + 0.08, 0.4, 0.68]);
         b.rod(0.2, 0.62, [front - 0.5, 0.57, 0.25], 'x', '#59626b', steel, 10);
         b.pipe([[front - 0.8, 0.52, 0.25], [rear + 0.2, 0.42, 0.3], [rear + 0.1, 0.4, 0.62]] as Vec[], 0.05, '#4a525a', steel, 6);
     }

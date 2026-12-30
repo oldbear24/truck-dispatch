@@ -2,12 +2,12 @@ import { useRef, useState } from 'react';
 import type { Freight, Order, Truck } from '../api';
 import { useNames } from '../cities';
 import { Dialog } from '../Dialog';
-import { type Fit, canTake, fitOf } from '../fleet';
+import { type Fit, canFetchFor, canTake, fitOf } from '../fleet';
 import { clock, duration, kilometres, money } from '../format';
 import { FuelPart } from '../fuel/FuelPart';
 import { goodsText, warnings } from '../freight';
 import { useOrder } from '../hooks/useOrder';
-import { approachOf } from '../legs';
+import { emptyMeters } from '../legs';
 import { listText, loadEnds } from '../names';
 import { Breakdown, Due, resultName } from '../panels/Money';
 import { Approach } from '../panels/Places';
@@ -15,6 +15,7 @@ import { OnTheWay } from '../road/OnTheWay';
 import { stopText, stopsOf } from '../road/stops';
 import { endsAt, fitText } from '../text';
 import { HeavyLine, HeavyNote, NoTrailerPart, riskText, Swap } from '../trailers/PlanParts';
+import { Steps } from '../trailers/Steps';
 import { LoadTags } from '../trailers/Tags';
 import { useTrailers } from '../trailers/trailers';
 import { ServiceChoice } from '../yards/ServicePart';
@@ -44,7 +45,7 @@ export function OrderSheet({ load, truck: latest, isOpen, speed, onDone, onRefus
   const fit = fitOf(truck, { freight: load }, trailers);
   return (
     <Dialog title={`${truck.name}: ${loadEnds(names, load).from.name} to ${loadEnds(names, load).to.name}`} className="order-sheet" isHeld={isSending} onClose={onClose}>
-      {held.current.isOpen && canTake(fit) ? (
+      {held.current.isOpen && (canTake(fit) || canFetchFor(fit)) ? (
         <Offer key={fit.kind} load={load} truck={truck} fit={fit} speed={speed} isSending={isSending} onSending={setIsSending} onDone={onDone} onRefused={onRefused} onClose={onClose} />
       ) : (
         <>
@@ -64,17 +65,18 @@ interface OfferProps extends Omit<Props, 'isOpen'> {
 
 function Offer({ load, truck, fit, speed, isSending, onSending, onDone, onRefused, onClose }: OfferProps) {
   const names = useNames();
-  const isNext = fit.kind === 'next';
-  const [order] = useState<Order>({ freight: load });
+  const isNext = fit.kind === 'next' || (fit.kind === 'noTrailer' && fit.isNext);
+  const [order, setOrder] = useState<Order>({ freight: load });
   const { quote, error, isRefused, lacks, reload, send, fuel, chooseFuel, isServiceIn, chooseService, isServiceChosen, isChanging, lostFuel } = useOrder({ order, truck, isNext, isSending, onSending, onDone, onRefused });
   const warned = quote && !isRefused ? warnings(quote, false) : [];
   const stops = stopsOf(quote?.segments);
-  const approach = quote && approachOf(quote.legs);
+  const empty = quote ? emptyMeters(quote.legs) : 0;
   return (
     <>
       {isNext && <p className="by-itself">Starts by itself {quote ? <>at <b>{clock(quote.departsAt)}</b></> : 'later'}, right after {truck.name} arrives {endsAt(truck, names)}.</p>}
       {quote && !isRefused && <><HeavyNote quote={quote} /><Swap trailer={quote.trailer} city={quote.from} /></>}
-      {quote && <Approach legs={quote.legs}>Nobody pays for that, but its costs are in the numbers below.</Approach>}
+      {quote && <Steps quote={quote} load={load} />}
+      {quote && !quote.fetches && <Approach legs={quote.legs}>Nobody pays for that, but its costs are in the numbers below.</Approach>}
       {quote && <OnTheWay {...quote} speed={speed} />}
       {!quote && !error && <p className="hint" role="status">Planning the road…</p>}
       <dl className="load">
@@ -82,7 +84,7 @@ function Offer({ load, truck, fit, speed, isSending, onSending, onDone, onRefuse
         <dt>With the load</dt><dd>{kilometres(load.meters)}</dd>
         {quote && (
           <>
-            <dt>Empty</dt><dd>{approach ? kilometres(approach.meters) : 'Nothing'}</dd>
+            <dt>Empty</dt><dd>{empty ? kilometres(empty) : 'Nothing'}</dd>
             <dt>Takes</dt><dd>{duration(quote.arrivesAt - quote.departsAt)} with all stops</dd>
             {stops.length > 0 && <><dt>{stops.length === 1 ? 'Stop' : 'Stops'}</dt><dd>{listText(stops.map(stopText))}</dd></>}
             <dt>Arrives</dt><dd>{clock(quote.arrivesAt)}</dd>
@@ -94,7 +96,7 @@ function Offer({ load, truck, fit, speed, isSending, onSending, onDone, onRefuse
       {quote && !isRefused && <ServiceChoice quote={quote} truck={truck} speed={speed} isIn={isServiceIn} isChosen={isServiceChosen} isBusy={isChanging || isSending} onChoose={chooseService} />}
       {quote && <Breakdown caption="What this trip earns" reward={load.reward} penalty={quote.penalty} costs={quote.costs} profit={quote.profit} />}
       <div className="sheet-foot">
-        {lacks ? <NoTrailerPart lacks={lacks} truck={truck} /> : error && <p className="notice" role="alert">{error.message}</p>}
+        {lacks ? <NoTrailerPart lacks={lacks} truck={truck} onFetch={(t) => setOrder({ freight: load, fetch: t })} /> : error && <p className="notice" role="alert">{error.message}</p>}
         {quote && !isRefused && <HeavyLine quote={quote} />}
         {warned.length > 0 && <div className="notice">{warned.map((w) => <p key={w}>{w}</p>)}</div>}
         {quote && !isRefused && <p className={quote.profit < 0 ? 'sheet-result is-bad' : 'sheet-result'}><span>{resultName(quote.profit)}</span>{money(quote.profit)}</p>}
@@ -103,7 +105,7 @@ function Offer({ load, truck, fit, speed, isSending, onSending, onDone, onRefuse
             <button type="button" className="action" aria-disabled={!quote || isSending || isChanging} onClick={() => { if (quote) send(); }}>{isSending ? 'One moment…' : `${isNext ? 'Book for' : 'Send'} ${truck.name}${riskText(load, quote)}`}</button>
           )}
           {!isRefused && (!quote || isChanging) && error && <button type="button" className="action" onClick={reload}>Plan again</button>}
-          <button type="button" className={isRefused ? 'action' : 'plain'} disabled={isSending} onClick={onClose}>{isRefused ? 'Back to the board' : 'Not now'}</button>
+          <button type="button" className={isRefused && !lacks ? 'action' : 'plain'} disabled={isSending} onClick={onClose}>{isRefused ? 'Back to the board' : 'Not now'}</button>
         </div>
       </div>
     </>

@@ -1,9 +1,14 @@
 import { createContext, useCallback, useContext, useMemo } from 'react';
 import type { City, Place } from './api';
-import type { Names } from './names';
+import { listText, type Names } from './names';
 
 /** The cities of the world by id. */
 export const Cities = createContext<ReadonlyMap<string, City>>(new Map());
+
+/** A city for which the game has no roads yet. An older server does not say it, and then all are open. */
+export const isNotOpen = (city: Pick<City, 'isOpen'> | undefined): boolean => city?.isOpen === false;
+export const notOpenText = (names: readonly string[]): string =>
+  `${listText(names)} ${names.length === 1 ? 'is' : 'are'} not open yet, because the game still waits for ${names.length === 1 ? 'its' : 'their'} part of the map.`;
 
 /** The places of all cities by id. */
 export const Places = createContext<ReadonlyMap<string, Place>>(new Map());

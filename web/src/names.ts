@@ -28,7 +28,7 @@ export function standsAt(names: Names, city: string, placeId: string | null): Sp
 interface Between { from: string; to: string; fromPlace?: string | null; toPlace?: string | null }
 
 /** "Kiel", "Kiel and Brno" */
-export const listText = (words: string[]) => words.join(', ').replace(/, ([^,]*)$/, ' and $1');
+export const listText = (words: readonly string[]) => words.join(', ').replace(/, ([^,]*)$/, ' and $1');
 
 /** Whether a trip or a load stays in and around one city. */
 export const isLocal = ({ from, to }: Pick<Between, 'from' | 'to'>) => from === to;

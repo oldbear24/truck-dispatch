@@ -26,10 +26,11 @@ export function blockText({ id, load, startsAt, endsAt, lateBy, byDispatcher, de
 export function freeText(truck: Truck, names: Names, now: number): { at: number; text: string; isBad: boolean } {
   const { city, place, at } = endOf(truck);
   const last = nextLoads(truck).at(-1) ?? truck.trip;
+  if (!last && truck.at) return { at: now, text: `Stands on the road, at ${stopText(truck.at.stop)}`, isBad: true };
   const spot = last ? tripEnds(names, last).to.at : standsAt(names, city!, place).at;
   if (last) return { at, text: `Waits ${spot} from ${clock(at)}`, isBad: false };
   if (isWithoutDriver(truck)) return { at: now, text: `Nobody drives it. It waits ${spot}`, isBad: true };
-  const readyAt = truck.driver?.readyAt ?? 0;
+  const readyAt = Math.max(truck.driver?.readyAt ?? 0, truck.own?.busy?.until ?? 0);
   return { at: now, text: readyAt > now ? `Waits ${spot}, ready from ${clock(readyAt)}` : `Ready ${spot}`, isBad: false };
 }
 

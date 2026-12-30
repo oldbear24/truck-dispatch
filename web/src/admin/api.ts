@@ -1,6 +1,6 @@
 // Mirrors the package admin and the admin files of the package game on the
 // server. Money is in euro cents, and times are Unix milliseconds.
-import { type City, type Closure, type Look, type News, type PublicYard, type TrailerKind, type Trouble, type VehicleType, type World, request } from '../api';
+import { type City, type Closure, type Look, type News, type PublicYard, type Stop, type TrailerKind, type Trouble, type VehicleType, type World, request } from '../api';
 import type { VehicleId } from '../garage/catalogue/vehicles';
 
 export interface Place { id: string; name: string; kind: string }
@@ -18,7 +18,13 @@ export interface ServerState {
   waitingEvents: WaitingEvents[];
   /** That the server still tries again, at most 50. */
   failedEvents: FailedEvent[];
-  router: { answers: boolean; error: string | null; tookMs: number };
+  router: {
+    answers: boolean; error: string | null; tookMs: number;
+    /** Whether its map lacks a part that this version knows. Null if the server has not looked yet. */
+    hasOldMap?: boolean | null;
+    /** Names of the cities that wait for their part of the map. */
+    notOpen?: string[];
+  };
   backup: { lastAt: number | null; note: string };
 }
 
@@ -89,6 +95,8 @@ export interface PlayerTruck {
   /** The name, null when nobody drives it. */
   driver: string | null;
   isLeased: boolean;
+  /** Where it stands at the road. Null in a city and on a trip. */
+  stop?: Stop | null;
   /** Null without one and for vans. */
   trailer?: TrailerKind | null;
 }
@@ -201,6 +209,9 @@ export const correctMoney = (id: number, amount: number, key: string, c: Confirm
 export const moveTruck = (id: number, city: string, place: string, reason: string) => request<Player>(`/api/admin/trucks/${id}/move`, { city, place, reason });
 /** Takes away what others should not read or see on a vehicle. */
 export const resetVehicle = (id: number, what: { name: boolean; sign: boolean; look: boolean }, reason: string) => request<Player>(`/api/admin/trucks/${id}/reset`, { ...what, reason });
+
+/** The vehicle gets a usual plate again. Every text is there only once in the whole game, so it is enough. */
+export const resetPlate = (text: string, reason: string) => request<Player>('/api/admin/plates/reset', { text, reason });
 
 export const getOffers = (city: string) => request<{ spoiler: string; offers: Offer[] }>(`/api/admin/freight?${new URLSearchParams({ city })}`);
 export const addOffer = (offer: NewOffer, reason: string, key: string) => request<unknown>('/api/admin/freight', { ...offer, reason, key });

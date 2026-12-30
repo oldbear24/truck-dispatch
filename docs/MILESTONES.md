@@ -112,6 +112,12 @@ yearly inspection and the police that looks at tyres. The exact rules are in the
 
 - [ ] The letter "Two trucks" of the grandfather leads to the yard. It comes with the second truck, and with the update for whoever has two already (approved by the owner on 30 December 2026, built)
 
+**3.0 Wishes of the owner from playing v0.14.0** (approved on 30 December 2026, they come with the first half)
+- [ ] Stop a trip: the truck drives to the next stop on its way and waits there for a new order. Without a load that is free, a load that is not on board yet goes back for the usual fee, and one on board
+  can go on later or be given up in the nearest city, for a penalty of 20% of its pay
+- [ ] From a stop on the road, a truck can drive to any city or fetch a load
+- [ ] Fetch a trailer: a trip to the city where it stands, and the change at the end. Also as the first part of a load that needs this trailer
+
 **3.1 Wear (M3)**
 - [ ] Each part has its own condition: engine, oil and filters, cooling, gearbox and clutch, brakes, tyres of each axle, battery, suspension, body, lights. Trailers have tyres, brakes and body
 - [ ] It depends on distance, load, hills and the habits of the driver (weather comes in step 5)
@@ -238,6 +244,8 @@ on top of each other, and roads beside each other touch. Side roads are only fla
 - [ ] A list of about 20 bad places on real roads and of all models, with pictures before and after. The owner looks at them before the release
 
 *Left over from step 2* (measured on nine roads with 769 km on 30 December 2026; the owner found the look good enough)
+- [ ] Austria and other places, seen by the owner while playing v0.14.0 on 30 December 2026: some surfaces are missing, and some roads that join the main road still look strange. Look at real
+  roads in the Alps first (Salzburg, Innsbruck, Klagenfurt, the tunnels), with the counts from above and for loose ends
 - [ ] The first picture comes faster. It takes 0.7 to 1.4 seconds on a fast PC, and took 0.3 to 0.7 before. Nobody has measured a slow one or a phone
 - [ ] Something hangs lower than 4 m over the truck's lane in three short places: near Gera (gera-greiz, samples 4800 and 4856) and near Göttingen (sample 5825)
 - [ ] The truck's own road is steeper than 12% in 19 short places, at most 21%
@@ -490,6 +498,13 @@ One or two of these come with every step, because they are small and make people
 
 - [ ] Postcards from drivers, with a wall for them in the Notebook (M2)
 - [ ] A complete country of postcards brings something for the yard
+- [ ] **Special places for vans** (the owner's idea of 30 December 2026: "note Grossglockner for later, I would like to have some places where a van can go, tied to some postcards, some cargo"). Beautiful places on the
+  map that no truck reaches, with a sign of their own. The first one is the Großglockner with its mountain road in Austria
+  - A van gets a small special load there: food for the mountain hut, a new telescope, a wedding cake. It has to arrive in one piece, and pays with more than money
+  - The first visit brings a postcard with the own van in front of the place, for the wall in the Notebook and the museum
+  - Some are open only in summer, as the real mountain road, and some loads come only in one season
+  - More places to look at: Hallstatt and the Königssee, the Bastei and the Pravčice Gate, the Brocken, the chalk cliffs of Rügen, the Adršpach rocks, the High Tatras, the Sněžka
+  - Questions for the plan: are toll roads and closed roads right in the map, how do the bends look in "Ride along", and does a van have the heights for it
 - [ ] Own road map: every road that was driven lights up, with a percentage (M2)
 - [ ] Special jobs: a stage for a band, a wind turbine blade with an escort, the Christmas tree for Prague (M2)
 - [ ] The ghost truck, and grandfather's secret (M2)

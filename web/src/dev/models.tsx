@@ -4,6 +4,7 @@ import { Vector3 } from 'three';
 import type { Vehicle } from '../garage/catalogue/vehicles';
 import { Model } from '../garage/models/model';
 import { buildService, type ServiceLook, wornBy } from '../garage/models/service';
+import { paintPhoto } from '../garage/view/photo';
 import { Stage } from '../garage/view/Stage';
 import { Walker } from '../ride/scene/driver';
 
@@ -21,6 +22,10 @@ interface Item {
   /** Where the person stands, and where he looks to. */
   person?: [x: number, z: number, turn: number];
   lamps?: number;
+  /** The number of an ad: the photo of its seller instead. */
+  ad?: number;
+  /** The same without a graphics card. */
+  isFlat?: boolean;
 }
 const { items, columns = 3, size = [480, 320] } = window as unknown as { items: Item[]; columns?: number; size?: [number, number] };
 
@@ -34,7 +39,19 @@ Object.assign(document.body.style, { margin: '0', background: '#e9edf0', font: '
 Object.assign(root.style, { display: 'grid', gridTemplateColumns: `repeat(${columns}, ${wide}px)`, gap: '4px' });
 const { scene, camera, renderer } = stage as unknown as { scene: import('three').Scene; camera: import('three').PerspectiveCamera; renderer: import('three').WebGLRenderer };
 
-for (const { title, vehicle, trailer, service, around = 35, above = 14, zoom = 1, at, person, lamps = 0 } of items) {
+for (const { title, vehicle, ad, isFlat } of items) {
+  if (ad === undefined) continue;
+  const shown = document.createElement('canvas');
+  const start = performance.now();
+  paintPhoto(shown, isFlat ? null : stage, vehicle!, ad, { width: wide, height: high });
+  const time = performance.now() - start;
+  shown.style.display = 'block';
+  shown.title = `${title} ${Math.round(time)} ms`;
+  root.append(shown);
+}
+
+for (const { title, vehicle, trailer, service, around = 35, above = 14, zoom = 1, at, person, lamps = 0, ad } of items) {
+  if (ad !== undefined) continue;
   const model = service ? new Model(buildService(service), [wornBy(service)]) : Model.of(vehicle!, trailer);
   stage.put(model);
   model.setLamps(lamps);

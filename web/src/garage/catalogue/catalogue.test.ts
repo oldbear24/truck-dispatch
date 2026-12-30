@@ -35,9 +35,11 @@ describe('the catalogue', () => {
   });
 
   it('gives every truck and van something to choose for each wish', () => {
-    for (const { id, kind } of vehicleModels) {
+    for (const { id, kind, isOld } of vehicleModels) {
       if (kind === 'trailer') continue;
-      for (const slot of ['scheme', 'wheels', 'lightbar', 'beacons', 'visor', 'mirrors', 'curtains', 'plate', 'mascot'] as const) expect(partsFor(id, slot).length, `${slot} of ${id}`).toBeGreaterThan(1);
+      // Nobody made light bars, visors or beacons for a truck of 1955. There is less to choose for one from a barn.
+      if (isOld) for (const slot of ['scheme', 'wheels', 'mirrors', 'curtains', 'plate', 'mascot', 'exhaust'] as const) expect(partsFor(id, slot).length, `${slot} of ${id}`).toBeGreaterThan(1);
+      else for (const slot of ['scheme', 'wheels', 'lightbar', 'beacons', 'visor', 'mirrors', 'curtains', 'plate', 'mascot'] as const) expect(partsFor(id, slot).length, `${slot} of ${id}`).toBeGreaterThan(1);
     }
   });
 });

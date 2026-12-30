@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { beds, type Mover, type Place, plans, plotSize, sizes, yard, type YardSize, yardSizes } from '../plan';
 import { type DecorSlot, decorSlots } from '../decor/catalogue';
 import { room, spots } from '../decor/spots';
+import { partyAt } from '../feast';
 import { craneAt } from '../models/site';
 import { comingHome, type Drive, leavingHome, type PartPlace } from './drive';
 
@@ -56,6 +57,14 @@ describe.each(yardSizes)('in a %s yard', (size) => {
 const plan = plans[size];
 const { parking } = plan;
 const things = thingsIn(plan);
+/** The ground of the largest feast in front of every place, from one end to the other. */
+const feasts = parking.flatMap(({ kind, x, z }, place) => {
+  if (kind === 'trailer') return [];
+  const { nose, people, poles, isInLane } = partyAt(plan, { place, km: 1_000_000 });
+  if (isInLane) return []; // they step aside
+  const xs = [...people.map((p) => p.x), ...poles];
+  return [box(x + Math.min(...xs) - 0.3, x + Math.max(...xs) + 0.3, z + nose, z + nose + 1.8)];
+});
 const reached = parking.flatMap(({ kind, ...place }, i) => (kind === 'trailer' ? [] : [{ ...place, kind: kind satisfies Mover, i }]));
 
 describe.each(reached)('place $i for a $kind', ({ i, kind, ...place }) => {
@@ -77,7 +86,7 @@ describe.each(reached)('place $i for a $kind', ({ i, kind, ...place }) => {
 
   it('can be reached and left without touching anything', () => {
     const others = parking.filter((_, k) => k !== i).map((p) => corners(p, -sizes[p.kind].x, sizes[p.kind].x, sizes[p.kind].z));
-    const all = [...things, ...dogs, ...others];
+    const all = [...things, ...dogs, ...others, ...feasts];
     const hits = new Set<number>();
     for (const moment of [...home, ...away]) for (const part of parts(moment)) all.forEach((thing, k) => { if (!hits.has(k) && touch(part, thing)) hits.add(k); });
     expect([...hits].map((k) => `around ${all[k]!.map((p) => p.map(Math.round).join(' ')).join(', ')}`).join(' | ')).toBe('');
