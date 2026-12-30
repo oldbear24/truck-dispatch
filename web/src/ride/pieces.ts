@@ -74,9 +74,9 @@ export class ThingsBuilder {
 
 /** Finds the way of the truck near a place. The samples are sorted into large squares, because a road can have many thousands. */
 export class Near {
-  private squares = new Map<string, number[]>();
+  private squares = new Map<number, number[]>();
 
-  constructor(private path: Path, private size = 128) {
+  constructor(private path: Path, private size = 48) {
     for (let i = 0; i < path.count; i++) {
       const key = this.keyOf(path.x[i]!, path.z[i]!);
       const list = this.squares.get(key);
@@ -92,8 +92,24 @@ export class Near {
     for (let i = from; i <= to; i++) { const key = this.keyOf(this.path.x[i]!, this.path.z[i]!); const list = this.squares.get(key); if (list) list.push(i); else this.squares.set(key, [i]); }
   }
 
-  private keyOf(x: number, z: number): string {
-    return `${Math.floor(x / this.size)} ${Math.floor(z / this.size)}`;
+  private keyOf(x: number, z: number): number {
+    return Math.floor(x / this.size) * 1_000_003 + Math.floor(z / this.size);
+  }
+
+  /** The closest sample to a place, or -1 if none is within `most` metres. It looks around the place in larger and larger rings. */
+  closest(px: number, pz: number, most: number): number {
+    const { x, z } = this.path;
+    let [best, at] = [most * most, -1];
+    const [a, b] = [Math.floor(px / this.size), Math.floor(pz / this.size)];
+    for (let ring = 0; (ring - 1) * this.size < Math.sqrt(best); ring++) {
+      for (let u = -ring; u <= ring; u++) for (let v = -ring; v <= ring; v += Math.abs(u) === ring || !ring ? 1 : 2 * ring) {
+        for (const i of this.squares.get((a + u) * 1_000_003 + b + v) ?? []) {
+          const d = (x[i]! - px) ** 2 + (z[i]! - pz) ** 2;
+          if (d < best || (d === best && i < at)) [best, at] = [d, i];
+        }
+      }
+    }
+    return at;
   }
 
   /** All samples in a box and up to `more` metres around it. */
@@ -102,7 +118,7 @@ export class Near {
     const { x, z } = this.path;
     for (let a = Math.floor((left - more) / this.size); a <= Math.floor((right + more) / this.size); a++) {
       for (let b = Math.floor((top - more) / this.size); b <= Math.floor((bottom + more) / this.size); b++) {
-        for (const i of this.squares.get(`${a} ${b}`) ?? []) if (x[i]! > left - more && x[i]! < right + more && z[i]! > top - more && z[i]! < bottom + more) found.push(i);
+        for (const i of this.squares.get(a * 1_000_003 + b) ?? []) if (x[i]! > left - more && x[i]! < right + more && z[i]! > top - more && z[i]! < bottom + more) found.push(i);
       }
     }
     return found;

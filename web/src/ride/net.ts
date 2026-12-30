@@ -74,8 +74,11 @@ const [halvesApart, halvesTaper] = [1.8, 75];
 export const widths: Partial<Record<LineKind, number>> = { track: 2.6, rail: 4, street: 5, ramp: 4.6, road: 6.6, dual: 8.4, motorway: 10.4 };
 const isCarRoad = (kind: LineKind) => kind !== 'track' && kind !== 'rail';
 
-/** Beyond this distance to the own road, nothing is moved, and beyond the second one nothing is looked at. */
-const [reach, seenTo] = [66, 230];
+/** Beyond this distance to the own road, nothing is moved. */
+const reach = 66;
+/** Beyond this distance, nothing is looked at. Large roads need more, because they come down from a bridge slowly, and one sees it from far away. */
+const seenTo = 230;
+const seenToOf = (kind: LineKind) => (kind === 'motorway' || kind === 'dual' || kind === 'road' ? seenTo : 135);
 /** Lines are cut into parts of this length near the own road. */
 const part = 5;
 /** Free ground between two roads side by side. */
@@ -179,11 +182,7 @@ class Nodes {
 
 /** Where a place is as seen from the own road. Null if it is far away. */
 function seenFrom({ x, z, count }: Path, near: Near, px: number, pz: number, most: number): { sample: number; side: number; dx: number; dz: number } | null {
-  let [best, at] = [most * most, -1];
-  for (const i of near.within([px, pz, px, pz], most)) {
-    const d = (x[i]! - px) ** 2 + (z[i]! - pz) ** 2;
-    if (d < best) [best, at] = [d, i];
-  }
+  const at = near.closest(px, pz, most);
   if (at < 0) return null;
   // Between which two samples it is, so that the values change evenly
   let found = { sample: at, side: Infinity, dx: 0, dz: 1 };
@@ -341,11 +340,12 @@ function strandOf({ points, kind, from }: Chained, path: Path, near: Near, nodes
   const s: Strand = { kind, width: widths[kind]!, from: [], x: [], z: [], node: [], sample: [], side: [], turn: [], along: [], start: null, end: null, slips: { start: false, end: false }, over: [], under: [], bare: new Uint8Array(0), isTown: new Uint8Array(0), edges: { start: null, end: null }, flares: [0, 0], stops: [0, 0], isHalf: false, free: [new Float32Array(0), new Float32Array(0)], hidden: new Uint8Array(0) };
   const [xs, zs] = [points.filter((_, i) => i % 2 === 0), points.filter((_, i) => i % 2)];
   const box: Box = [xs.reduce((a, b) => Math.min(a, b)), zs.reduce((a, b) => Math.min(a, b)), xs.reduce((a, b) => Math.max(a, b)), zs.reduce((a, b) => Math.max(a, b))];
-  const isNear = near.within(box, seenTo).length > 0;
+  const most = seenToOf(kind);
+  const isNear = near.within(box, most).length > 0;
   let along = 0;
   const add = (x: number, z: number, node: number, dx: number, dz: number, line: NetLine) => {
     s.from.push(line);
-    const seen = isNear ? seenFrom(path, near, x, z, seenTo) : null;
+    const seen = isNear ? seenFrom(path, near, x, z, most) : null;
     s.x.push(x);
     s.z.push(z);
     s.node.push(node);
@@ -784,7 +784,8 @@ function clearLines(ways: readonly Strand[], own: OwnRoad, heightAt: (n: number,
   const cell = 14;
   const cells = new Map<number, [way: number, at: number][]>();
   const keyOf = (x: number, z: number) => Math.floor(x / cell) * 100_003 + Math.floor(z / cell);
-  const isSeen = (s: Strand, i: number) => isCarRoad(s.kind) && s.hidden[i] !== 2;
+  // Farther away, no lines are drawn.
+  const isSeen = (s: Strand, i: number) => isCarRoad(s.kind) && s.hidden[i] !== 2 && s.sample[i]! >= 0 && Math.abs(s.side[i]!) < 125;
   ways.forEach((s, n) => {
     s.bare = new Uint8Array(s.x.length);
     for (let i = 0; i + 1 < s.x.length; i++) {
@@ -1660,6 +1661,9 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
     return line;
   };
   const byOrder = ways.map((_, n) => n).sort((a, b) => (isFirst(ways, a, b) ? -1 : 1));
+  /** It does not come close to the own road. */
+  const isAlone = ways.map((s) => s.side.every((v, i) => s.sample[i]! < 0 || Math.abs(v) > 26));
+  const neighbours = ways.map((s) => [...new Set([...(ties.get(s)?.values() ?? [])].flatMap((list) => list.map(({ way }) => way)))]);
   const lift = () => {
     up = spread(tops, -slope, (a, b) => a > b);
     down = spread(limits, steep, (a, b) => a < b);
@@ -1670,11 +1674,19 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
   /** The larger road decides about the height where two touch each other, and the other one is there in time. */
   const settle = () => {
     settled = [];
+    /** On the land from one end to the other, and so is everything that touches it. */
+    const flat = new Uint8Array(ways.length);
+    const limited = new Set(limits.map(([, n]) => n));
     const road = own;
     const has = (n: number) => decks.has(ways[n]!);
     const kindOf = (n: number) => order.indexOf(ways[n]!.kind);
     for (const n of byOrder.toSorted((a, b) => kindOf(a) - kindOf(b) || Number(has(b)) - Number(has(a)) || a - b)) {
       const s = ways[n]!;
+      if (isAlone[n] && !limited.has(n) && !decks.has(s) && !up.has(n) && !meet.has(n) && !twins.has(s) && neighbours[n]!.every((m) => flat[m] || !settled[m])) {
+        flat[n] = 1;
+        settled[n] = plains[n]!;
+        continue;
+      }
       const plain = (m: number, i: number) => plains[m]![i]!;
       const twin = twins.get(s);
       const own = Float64Array.from(s.x, (_, i) => {
@@ -1767,7 +1779,7 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
       if (!isFlat) curved(s.along.slice(from, to + 1), own.slice(from, to + 1), weights.slice(from, to + 1)).forEach((v, k) => {
         const i = from + k;
         // In the distance it comes back to the land, because nothing is known behind that.
-        const share = smooth((seenTo - 5 - Math.abs(s.side[i]!)) / 50);
+        const share = smooth((seenToOf(s.kind) - 5 - Math.abs(s.side[i]!)) / 50);
         own[i] = land(s, i) + (v - land(s, i)) * share;
       });
       from = to + 1;
@@ -1876,17 +1888,23 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
     if (dropped.size === before && attempt) break;
     if (dropped.size === 0) break;
   }
+  /** The heights do not change any more. */
+  const highs = ways.map((s) => new Float64Array(s.x.length).fill(NaN));
+  const highAt = (n: number, i: number) => {
+    const known = highs[n]![i]!;
+    return Number.isNaN(known) ? (highs[n]![i] = heightOf(n, i) ?? land(ways[n]!, i)) : known;
+  };
   endAtFirstHalf({ ways, ties });
-  hideConflicts(ways, links, ties, bridges, own, (n, i) => heightOf(n, i) ?? land(ways[n]!, i), (n, i) => land(ways[n]!, i));
+  hideConflicts(ways, links, ties, bridges, own, highAt, (n, i) => land(ways[n]!, i));
   const open: Lifted['mouths'] = mouths.flatMap((mouth) => {
     const s = mouth.way;
     if (s.hidden[mouth.atStart ? 0 : s.x.length - 2]) return [];
     const i = mouth.atStart ? 0 : s.x.length - 1;
     return s.sample[i]! >= first && s.sample[i]! < last ? [{ mouth, y: heightOf(ways.indexOf(s), i) ?? land(s, i) + 0.03 }] : [];
   });
-  dropLoose({ ways, links, ties, arms: met }, own, (n, i) => heightOf(n, i) ?? land(ways[n]!, i));
+  dropLoose({ ways, links, ties, arms: met }, own, highAt);
   dropLinks({ ways, links, ties });
-  clearLines(ways, own, (n, i) => heightOf(n, i) ?? land(ways[n]!, i));
+  clearLines(ways, own, highAt);
   const arms: Lifted['arms'] = ways.flatMap((s, n) => ([[s.start, 0, 1], [s.end, s.x.length - 1, -1]] as const).flatMap(([is, i, way]) => {
     if (is !== 'ring' || s.x.length < 2 || s.hidden[way > 0 ? 0 : i - 1] === 2) return [];
     const ring = ringOf(rings, s, i, way);
@@ -1908,5 +1926,5 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
       parts.push({ way: s, at: i, from: a ?? low + 0.03, to: b ?? end + 0.03, low, end, isDeck: Boolean(deck?.has(i) && deck.has(i + 1)) || isAbove(s, i, a ?? low, own) || isAbove(s, i + 1, b ?? end, own) });
     }
   }
-  return { parts, above: [...new Set(found)].sort((a, b) => a - b), joined, arms, ...besideOwn(ways, own, (n, i) => heightOf(n, i) ?? land(ways[n]!, i)), mouths: open };
+  return { parts, above: [...new Set(found)].sort((a, b) => a - b), joined, arms, ...besideOwn(ways, own, highAt), mouths: open };
 }
