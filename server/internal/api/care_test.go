@@ -29,7 +29,7 @@ func TestCareInThePage(t *testing.T) {
 	}
 	job := `{"minutes":*,"original":{"price":*,"km":*},"cheap":{"price":*,"km":*}}`
 	anna.wantText("GET", "/api/trucks/3/care", nil, `{"way":"all","parts":[{"part":"engine","percent":100,"kmLeft":null,"quality":"original"},*],
-		"shops":[{"id":"city","city":"prague","percentOff":0,"jobs":{"battery":`+job+`,*}}],"planned":null,"canNow":true,"ways":{"all":500,"rules":*,"self":*},"toAll":0,"value":null}`)
+		"shops":[{"id":"city","city":"prague","percentOff":0,"jobs":{"battery":`+job+`,*}}],"planned":null,"canNow":true,"ways":{"all":500,"rules":*,"self":*},"toAll":0,"value":null,"breaksLess":0}`)
 	anna.wantText("GET", "/api/care", nil, `{"rule":{"below":35,"where":"any","upTo":100000},"vehicles":[{"id":3,"way":"all","due":[],"why":null},{"id":4,"way":"all","due":[],"why":null}],"toAll":0}`)
 	anna.wantText("GET", "/api/trucks/3/book", nil, `{"entries":[],"total":0,"per100Km":null,"isComplete":true,"isOld":true}`)
 
@@ -43,7 +43,7 @@ func TestCareInThePage(t *testing.T) {
 	for range 2 {
 		anna.wantText("POST", care, fields{"way": "self", "price": 0, "key": numbered(1)}, `{}`)
 	}
-	p.exec(`UPDATE truck SET worn_meters = 7000000, worn_meter_tonnes = 91000000, meters = 7000000 WHERE id = 3`)
+	p.exec(`UPDATE truck SET worn_meters = 7000000, worn_meter_tonnes = 119000000, meters = 7000000 WHERE id = 3`)
 	k := find(hears())
 	for k == nil || k.Own.Care.Way != "self" {
 		k = find(hears())
@@ -59,7 +59,7 @@ func TestCareInThePage(t *testing.T) {
 	wantJSON(t, k.Own.Busy, fmt.Sprintf(`{"with":"workshop","until":%d}`, p.game.Now().Add(20*time.Minute/4).UnixMilli()))
 	anna.wantText("POST", repairs, fields{"shop": "city", "items": []fields{{"part": "tyres-1", "quality": "cheap"}}, "price": 9900, "isNow": false, "key": numbered(4)}, `{}`)
 	anna.want(200, `"planned":{"shop":"city","items":[{"part":"tyres-1","quality":"cheap"}],"price":9900,"minutes":20}`, "GET", "/api/trucks/3/care", nil)
-	anna.want(200, `"wear":{"moreFuel":0,"risk":"usual","because":[],"repairs":{"shop":"city","items":[{"part":"tyres-1","quality":"cheap"}],"price":9900,"minutes":20},"isLeftOut":false}`, "POST", "/api/quotes", fields{"truckId": 3, "to": "kiel"})
+	anna.want(200, `"wear":{"moreFuel":0,"risk":"usual","because":[],"repairs":{"shop":"city","items":[{"part":"tyres-1","quality":"cheap"}],"price":9900,"minutes":20},"isLeftOut":false,"breaksLess":20}`, "POST", "/api/quotes", fields{"truckId": 3, "to": "kiel"})
 	anna.wantText("PUT", "/api/care/rule", fields{"below": 40, "where": "own", "upTo": 50000}, `{}`)
 	anna.want(422, "the rule needs", "PUT", "/api/care/rule", fields{"below": 10, "where": "own", "upTo": 50000})
 	anna.want(200, `"rule":{"below":40,"where":"own","upTo":50000}`, "GET", "/api/care", nil)

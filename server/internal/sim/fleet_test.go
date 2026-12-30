@@ -217,6 +217,7 @@ type log struct {
 	closed, moved, stranded, warned int
 
 	parts  sim.Money     // what new parts cost
+	weight float64       // metres times tonnes on board
 	inShop time.Duration // for them
 }
 
@@ -250,7 +251,7 @@ func (l *log) add(j journey, began time.Duration) {
 		l.emptyMeters += j.Meters
 	}
 	l.meters, l.emptyMeters, l.income = l.meters+j.Meters, l.emptyMeters+j.Empty, l.income+j.Income
-	l.fuel, l.parts, l.inShop = l.fuel+j.burned, l.parts+j.shop, l.inShop+j.takesShop
+	l.fuel, l.parts, l.inShop, l.weight = l.fuel+j.burned, l.parts+j.shop, l.inShop+j.takesShop, l.weight+float64(j.road.meters)*j.Tonnes
 	if j.fuel.fill != nil {
 		l.fills++
 	}
@@ -274,7 +275,7 @@ func (l *log) addAll(o log) {
 	l.heavy, l.fined, l.checks, l.swaps, l.empties = l.heavy+o.heavy, l.fined+o.fined, l.checks+o.checks, l.swaps+o.swaps, l.empties+o.empties
 	l.meters, l.emptyMeters, l.income = l.meters+o.meters, l.emptyMeters+o.emptyMeters, l.income+o.income
 	l.trips, l.late, l.breakdowns, l.troubles, l.answers = l.trips+o.trips, l.late+o.late, l.breakdowns+o.breakdowns, l.troubles+o.troubles, l.answers+o.answers
-	l.hours, l.parts, l.inShop = l.hours+o.hours, l.parts+o.parts, l.inShop+o.inShop
+	l.hours, l.parts, l.inShop, l.weight = l.hours+o.hours, l.parts+o.parts, l.inShop+o.inShop, l.weight+o.weight
 	l.fills, l.fuel, l.emergencies = l.fills+o.fills, l.fuel+o.fuel, l.emergencies+o.emergencies
 	l.closed, l.moved, l.stranded, l.warned = l.closed+o.closed, l.moved+o.moved, l.stranded+o.stranded, l.warned+o.warned
 }
@@ -349,7 +350,7 @@ func (f *firm) workOut(m sim.Model, from spot, o order, a answers) journey {
 		legs = slices.Clone(legs)
 		legs[0].Service = serve
 	}
-	shop := f.care.shop(f, m, from)
+	shop := f.care.shop(f, m, from, departs)
 	if shop.takes > 0 {
 		legs = slices.Clone(legs)
 		legs[0].Shop = shop.takes

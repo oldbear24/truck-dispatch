@@ -42,7 +42,7 @@ func (v CareView) shop(id string) ShopView {
 // wearOut lets the parts of our truck go through some kilometres with a usual load.
 func (w *world) wearOut(km int64) {
 	w.t.Helper()
-	w.exec(`UPDATE truck SET worn_meters = worn_meters + $1, worn_meter_tonnes = worn_meter_tonnes + $1 * 13, meters = meters + $1 WHERE id = 1`, km*1000)
+	w.exec(`UPDATE truck SET worn_meters = worn_meters + $1, worn_meter_tonnes = worn_meter_tonnes + $1 * 17, meters = meters + $1 WHERE id = 1`, km*1000)
 }
 
 // counted is a source of luck that knows how often somebody has asked it.
@@ -439,4 +439,79 @@ func TestNoFreePartsFromAnAdmin(t *testing.T) {
 	if now := w.care(); now.part("oil") != before.part("oil") && *now.part("oil").KmLeft != *before.part("oil").KmLeft {
 		t.Errorf("the oil is %+v, and before %+v", now.part("oil"), before.part("oil"))
 	}
+}
+
+// A workshop begins as soon as a truck arrives in its city. So whoever leaves it there for a
+// while does not wait for the work, and a truck that goes on at once does.
+func TestTheWorkshopBeginsWithTheArrival(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	w.earn(20_000 * sim.Euro)
+	w.looksAfter(sim.CareSelf, 1)
+	w.visit("hamburg")
+	w.wearOut(12_000)
+	jobs := w.care().shop(cityShop).Jobs
+	list := RepairOrder{Shop: cityShop, Items: []ItemView{{"gearbox", original}, {"oil", original}}, Price: jobs["gearbox"].Original.Price + jobs["oil"].Original.Price}
+	w.clock.advance(5 * time.Minute) // 20 of the game
+	must(t, w.Repair(t.Context(), w.ours, 1, list, key(2)))
+	waits := func(q Quote) (minutes int) {
+		for _, s := range q.Segments {
+			if s.Kind == string(sim.Shop) {
+				minutes += int(4 * (s.EndsAt - s.StartsAt) / 60_000)
+			}
+		}
+		if q.Wear.Repairs == nil || q.Wear.Repairs.Minutes != minutes || q.Costs.Upkeep != list.Price {
+			t.Errorf("quote = %+v, upkeep %d", q.Wear, q.Costs.Upkeep)
+		}
+		return minutes
+	}
+	if n := waits(w.quote(Order{TruckID: 1, To: "berlin"})); n != 120 {
+		t.Errorf("after 20 minutes, it waits %d minutes for work that takes 140", n)
+	}
+	if n := w.care().Planned.Minutes; n != 140 {
+		t.Errorf("the list says %d minutes", n)
+	}
+	w.clock.advance(30 * time.Minute)
+	if n := waits(w.quote(Order{TruckID: 1, To: "berlin"})); n != 0 {
+		t.Errorf("after 140 minutes, it still waits %d", n)
+	}
+	// Two things at once use that time only once.
+	at := func(part string, k int) *Busy {
+		t.Helper()
+		must(t, w.Repair(t.Context(), w.ours, 1, RepairOrder{Shop: cityShop, Items: []ItemView{{part, original}}, Price: jobs[part].Original.Price, IsNow: true}, key(k)))
+		return w.truck().Own.Busy
+	}
+	if b := at("suspension", 3); b != nil { // 60 of 140
+		t.Errorf("busy = %+v", b)
+	}
+	if b := at("body", 4); b != nil { // 60 more
+		t.Errorf("busy = %+v", b)
+	}
+	if b := at("brakes", 5); b == nil || b.Until != w.clock.now().Add(5*time.Minute).UnixMilli() { // 40, but only 20 are left
+		t.Errorf("busy = %+v", b)
+	}
+	if n := waits(w.quote(Order{TruckID: 1, To: "berlin"})); n != 140 {
+		t.Errorf("the list waits %d minutes after all that", n)
+	}
+	must(t, w.Repair(t.Context(), w.ours, 1, RepairOrder{Shop: cityShop, Items: []ItemView{}}, key(6)))
+	w.visit("berlin")
+
+	// With a next load, the work comes after the arrival, and all of it counts.
+	jobs = w.care().shop(cityShop).Jobs
+	list = RepairOrder{Shop: cityShop, Items: []ItemView{{"cooling", original}}, Price: jobs["cooling"].Original.Price}
+	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, To: "kiel"}, key(7)))
+	next := w.offer("kiel", "berlin", 1_500*sim.Euro, day, 9*day)
+	w.clock.advance(time.Minute)
+	if w.truck().Own.Care.Planned != 0 {
+		t.Fatal("there is a list already")
+	}
+	q := w.quote(Order{TruckID: 1, FreightID: next, Next: true})
+	if q.Wear.Repairs != nil {
+		t.Errorf("repairs = %+v", q.Wear.Repairs)
+	}
+	must(t, w.Repair(t.Context(), w.ours, 1, list, key(8)))
+	if n := waits(w.quote(Order{TruckID: 1, FreightID: next, Next: true})); n != 40 {
+		t.Errorf("the next load waits %d minutes", n)
+	}
+	w.wantBooksInOrder()
 }

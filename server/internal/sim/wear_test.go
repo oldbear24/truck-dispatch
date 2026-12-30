@@ -2,6 +2,7 @@ package sim_test
 
 import (
 	"math"
+	"math/rand/v2"
 	"testing"
 	"time"
 
@@ -13,7 +14,6 @@ import (
 type caring struct {
 	below   float64 // it replaces every part in a worse condition
 	atHome  float64 // the same for the own workshop, where it is cheaper. 0 for the same.
-	isLazy  bool    // goes only there
 	isCheap bool    // parts
 }
 
@@ -46,7 +46,7 @@ func (c *caring) nothing(m sim.Model, from spot) shopping {
 	return shopping{parts: parts, wear: sim.WearOf(m.Parts(), conditions)}
 }
 
-func (c *caring) shop(f *firm, m sim.Model, from spot) shopping {
+func (c *caring) shop(f *firm, m sim.Model, from spot, departs time.Duration) shopping {
 	if c == nil {
 		return shopping{}
 	}
@@ -61,7 +61,7 @@ func (c *caring) shop(f *firm, m sim.Model, from spot) shopping {
 		if isHome {
 			limit = max(limit, c.atHome)
 		}
-		if conditions[i] >= limit || c.isLazy && !isHome {
+		if conditions[i] >= limit {
 			continue
 		}
 		price, takes := p.Price(m, sim.StandardRates, c.isCheap), p.Takes
@@ -71,6 +71,7 @@ func (c *caring) shop(f *firm, m sim.Model, from spot) shopping {
 		s.price, s.takes = s.price+price, s.takes+takes
 		parts[i], conditions[i] = sim.PartState{From: 100, IsCheap: c.isCheap}, 100
 	}
+	s.takes = max(s.takes-max(departs-from.free, 0), 0) // it has begun when the truck arrived
 	s.parts, s.wear = parts, sim.WearOf(m.Parts(), conditions)
 	return s
 }
@@ -91,6 +92,9 @@ func (s shopping) after(meters, loaded int64, tonnes float64) []sim.PartState {
 
 // strikes lets a worn part break where nothing else happens.
 func (c *caring) strikes(m *market, f fate, w sim.Wear, drive time.Duration) fate {
+	if c != nil && f.breaks > 0 && w.IsSpared(m.worn) {
+		f.breaks, f.breakdown = 0, sim.Breakdown{}
+	}
 	if c == nil || f.breaks > 0 || m.isQuiet {
 		return f
 	}
@@ -159,54 +163,125 @@ func TestPartsAreALittleCheaperThanTheUsualWay(t *testing.T) {
 // careResult is what one way of care means for a truck.
 type careResult struct {
 	perKm  float64 // cents for the parts, with what it costs to give the truck back as it was
-	shop   float64 // hours in the workshop for each 1,000 km
+	shop   float64 // hours that it waits in the workshop for each 1,000 km
 	broken float64 // percent of the trips
-	perDay float64 // EUR that a truck earns in a real day
+	tonnes float64 // on board on average, also without a load
+	outcome
 }
 
-func (p player) looksAfter(model string, trucks, level int, c *caring, worlds, days int) careResult {
-	o := p.run(trucks, worlds, days, func(f *firm) {
+func (p player) looksAfter(model string, level int, c *caring, worlds, days int) careResult {
+	o := p.run(1, worlds, days, func(f *firm) {
 		if level > 0 {
 			build(map[sim.BuildingKind]int{sim.Workshop: level})(f)
 		}
 		f.drives, f.care = model, c
 	})
-	km := float64(o.meters) / 1000
-	m := sim.ModelByID(model)
-	r := careResult{float64(o.parts) / km, o.inShop.Hours() / km * 1000, o.share(o.breakdowns), o.perTruck}
+	km, m := float64(o.meters)/1000, sim.ModelByID(model)
+	r := careResult{float64(o.parts) / km, o.inShop.Hours() / km * 1000, o.share(o.breakdowns), o.weight / float64(o.meters), o}
 	if c == nil {
 		r.perKm = float64(m.Type.Rates(sim.StandardRates).UpkeepPerKm) * m.Upkeep
 	}
 	return r
 }
 
-// Looking after a truck is a small gain for somebody who has a workshop and thinks of it,
-// and neglect is a clear loss. Nobody has to do it.
-func TestCareIsWorthALittle(t *testing.T) {
-	const worlds, days = 2, 40
-	ways := map[int][]struct {
-		name string
-		caring
-	}{
-		0: {{"rule at 35%", caring{below: 35}}, {"in time at 32%", caring{below: 32}}, {"cheap parts", caring{below: 35, isCheap: true}}, {"never", caring{}}},
-		1: {{"rule at 35%", caring{below: 35}}, {"35%, at home 50%", caring{below: 35, atHome: 50}}, {"only at home, 50%", caring{below: 50, isLazy: true}}},
-		3: {{"rule at 35%", caring{below: 35}}, {"35%, at home 50%", caring{below: 35, atHome: 50}}},
+// against compares the income with that of the same companies that do something else, in
+// percent, and says how large the error by chance is (one sigma).
+func (o outcome) against(other outcome) (more, sigma float64) {
+	n, sum, squares := float64(len(o.each)), 0.0, 0.0
+	for i, x := range o.each {
+		d := x - other.each[i]
+		sum, squares = sum+d, squares+d*d
 	}
-	for _, p := range []player{average, average.with(wise)} {
-		for _, model := range []string{"bozena", "heavy"} {
-			for _, level := range []int{0, 1, 3} {
-				all := p.looksAfter(model, 1, level, nil, worlds, days)
-				t.Logf("wise %-5v %-7s workshop %d: the usual way costs %.2f cents for each km, %.1f%% of the trips break down, and the truck earns %.0f EUR in a real day", p.points != nil, model, level, all.perKm, all.broken, all.perDay)
-				for _, w := range ways[level] {
-					r := p.looksAfter(model, 1, level, &w.caring, worlds, days)
-					more := 100 * (r.perDay/all.perDay - 1)
-					t.Logf("wise %-5v %-7s workshop %d, %-18s: %.2f cents, %+5.1f%%. %.2f hours in the workshop for 1,000 km, %4.1f%% break down, and it earns %+.0f EUR, %+.1f%%",
-						p.points != nil, model, level, w.name, r.perKm, 100*(r.perKm/all.perKm-1), r.shop, r.broken, r.perDay-all.perDay, more)
-					if w.name == "never" && (more > -5 || more < -16) {
-						t.Errorf("neglect changes the income by %.1f%%, want about -10%%", more)
-					}
-				}
-			}
+	mean := sum / n
+	return 100 * mean / other.perTruck, 100 * math.Sqrt((squares/n-mean*mean)/(n-1)) / other.perTruck
+}
+
+// careWay is one that a company can take, with what it should bring against the usual one, in
+// percent of the income.
+type careWay struct {
+	name string
+	caring
+	least, most float64
+	fewer       int // only every n-th world, because it is clear enough
+}
+
+func (p player) compareCare(t *testing.T, model string, level, worlds, days int, ways ...careWay) {
+	t.Helper()
+	name := "average"
+	if p.points != nil {
+		name = "wise"
+	}
+	all := p.looksAfter(model, level, nil, worlds, days)
+	t.Logf("%-7s %-8s workshop %d: the usual way costs %.2f cents for each km, %.1f%% of the trips break down, there are %.1f t on board, and a truck earns %.0f EUR in a real day", name, model, level, all.perKm, all.broken, all.tonnes, all.perTruck)
+	for _, w := range ways {
+		some := all
+		if w.fewer > 1 {
+			some = p.looksAfter(model, level, nil, worlds/w.fewer, days)
 		}
+		r := p.looksAfter(model, level, &w.caring, worlds/max(w.fewer, 1), days)
+		more, sigma := r.against(some.outcome)
+		t.Logf("%-7s %-8s workshop %d, %-17s: %.2f cents, %+5.1f%%. It waits %.2f hours for each 1,000 km, %4.1f%% break down, and it earns %+5.1f%% (%.1f to %.1f are the goal, chance is %.2f, %d companies)",
+			name, model, level, w.name, r.perKm, 100*(r.perKm/some.perKm-1), r.shop, r.broken, more, w.least, w.most, sigma, len(r.each))
+		if more < w.least-2*sigma || more > w.most+2*sigma {
+			t.Errorf("%s, %s with workshop %d, %s: it earns %+.1f%%, want %+.1f to %+.1f%%", name, model, level, w.name, more, w.least, w.most)
+		}
+	}
+}
+
+// Looking after a truck is a small gain for somebody who has a workshop or thinks of it, and
+// neglect is a clear loss. Nobody has to do it, and more work never earns less.
+func TestCareIsWorthALittle(t *testing.T) {
+	const worlds, days = 16, 40
+	for _, p := range []player{average, average.with(wise)} {
+		p.compareCare(t, "bozena", 0, worlds, days,
+			careWay{"rule at 35%", caring{below: 35}, -0.5, 0.5, 1},
+			careWay{"in time at 32%", caring{below: 32}, 0, 1.5, 1},
+			careWay{"never", caring{}, -10, -6, 4})
+		p.compareCare(t, "bozena", 1, worlds, days,
+			careWay{"rule at 35%", caring{below: 35}, 0.5, 2, 1})
+	}
+}
+
+// The other models cost less for each kilometre, so there is less to save.
+func TestCareIsWorthALittleWithAnyTruck(t *testing.T) {
+	const worlds, days = 4, 40
+	for _, model := range []string{"regional", "longhaul", "heavy"} {
+		average.compareCare(t, model, 0, worlds, days,
+			careWay{"rule at 35%", caring{below: 35}, -0.5, 1, 1},
+			careWay{"rule at 60%", caring{below: 60}, -3, 1, 2},
+			careWay{"never", caring{}, -12, -5, 4})
+		average.compareCare(t, model, 3, worlds, days,
+			careWay{"rule at 35%", caring{below: 35}, 0, 3, 1},
+			careWay{"35%, at home 50%", caring{below: 35, atHome: 50}, 0, 3, 1})
+	}
+}
+
+// Good parts keep away some of the breakdowns that everybody has, and nobody loses anything
+// above the white line.
+func TestGoodPartsBreakLessOften(t *testing.T) {
+	parts := sim.ModelByID("bozena").Parts()
+	at := func(c float64) sim.Wear {
+		list := make([]float64, len(parts))
+		for i := range list {
+			list[i] = c
+		}
+		return sim.WearOf(parts, list)
+	}
+	for c, want := range map[float64]float64{100: 0.3, 65: 0.15, 30: 0, 10: 0} {
+		if w := at(c); math.Abs(w.Spared-want) > 1e-9 || (w.Risk > 1) != (c < sim.WornAt) {
+			t.Errorf("at %.0f%%: %+v, want %.2f", c, w, want)
+		}
+	}
+	rng, n := rand.New(rand.NewPCG(1, 1)), 0
+	for range 10_000 {
+		if at(100).IsSpared(rng) {
+			n++
+		}
+	}
+	if n < 2_850 || n > 3_150 {
+		t.Errorf("%d of 10,000 are spared", n)
+	}
+	if at(20).IsSpared(nil) { // it asks nobody then
+		t.Error("worn parts spare something")
 	}
 }
