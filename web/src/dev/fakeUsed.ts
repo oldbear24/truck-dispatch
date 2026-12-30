@@ -84,7 +84,7 @@ const murmel: Find['known'] = { model: 'murmel', name: 'Murmel', plate: { countr
 const pelikan: Find['known'] = { model: 'pelikan', name: 'Pelikan', plate: { country: 'PL', text: 'TD 0062' } };
 const find = (id: number, more: Partial<Find>): Find => {
   const one: Find = {
-    id, state: 'here', from: null, words: '', city: 'plzen', price: 150_000, until: null, wayHours: 12, arrivesAt: null, shape: 'long', known: murmel, barn: { isCovered: true, done: [] }, steps: [], work: null, why: null, truckId: null, ...more,
+    id, state: 'here', from: null, words: '', city: 'plzen', price: 150_000, until: null, wayHours: 12, yard: more.state === 'heard' ? null : 1, arrivesAt: null, shape: 'long', known: murmel, barn: { isCovered: true, done: [] }, steps: [], work: null, why: null, truckId: null, ...more,
   };
   return { ...one, ...(one.barn.isCovered && { known: null }), steps: one.barn.isCovered ? [] : openSteps(one.barn.done) };
 };
@@ -130,7 +130,7 @@ export function start(): void {
     if (input === '/api/barn') return json(finds);
     const [, findId, act] = /^\/api\/barn\/(\d+)\/(\w+)$/.exec(input) ?? [];
     const f = finds.find((one) => one.id === Number(findId));
-    if (f && act === 'buy') Object.assign(f, { state: 'coming', until: null, arrivesAt: Date.now() + 3 * hour });
+    if (f && act === 'buy') Object.assign(f, { state: 'coming', yard: 1, until: null, arrivesAt: Date.now() + 3 * hour });
     if (f && act === 'uncover') Object.assign(f, { state: 'here', barn: { done: [] }, known: f.shape === 'long' ? murmel : pelikan, steps: openSteps([]) });
     if (f && act === 'restore') f.work = { step: body.step, startedAt: Date.now(), endsAt: Date.now() + (steps[body.step as RestoreStep][1] * hour) / 4 };
     if (f) return json(f);
