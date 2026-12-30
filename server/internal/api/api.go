@@ -2,9 +2,11 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"path/filepath"
@@ -382,9 +384,11 @@ func validKey(w http.ResponseWriter, key string) bool {
 }
 
 func read(w http.ResponseWriter, r *http.Request, into any) bool {
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	d := json.NewDecoder(bytes.NewReader(body))
 	d.DisallowUnknownFields()
-	if err := d.Decode(into); err != nil {
+	// No page sends the character with the number 0, and the database has no place for it.
+	if err != nil || bytes.Contains(body, []byte(`\u0000`)) || d.Decode(into) != nil {
 		problem(w, http.StatusBadRequest, "invalid request body")
 		return false
 	}

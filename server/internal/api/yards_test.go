@@ -23,21 +23,23 @@ func TestYards(t *testing.T) {
 	data, _ := json.Marshal(first.Yards[0].Site)
 	site := string(data)
 	path := func(what string) string { return fmt.Sprintf("/api/yards/%d/%s", yard, what) }
-	free := func(plots ...int) string {
+	price := func(kind string) sim.Money { return sim.BuildingKind(kind).Level(1).Price }
+	free := func(end string, plots ...int) string { // the owner also sees what comes back
 		list := ""
 		for _, i := range plots {
-			list += fmt.Sprintf(`,{"plot":%d,"kind":null,"level":0,"site":null}`, i)
+			list += fmt.Sprintf(`,{"plot":%d,"kind":null,"level":0,"site":null%s}`, i, end)
 		}
 		return list
 	}
-	wantJSON(t, first.Yards[0], fmt.Sprintf(`{"id":%d,"city":"prague","size":"small","isHome":true,"site":%s,"movePrice":0,"growsSince":null,"growsUntil":null,"isAsleep":false,"look":{},"owned":{},"plots":[%s],"fuel":null,"books":{"earns":0,"costs":0,"nextAt":0}}`,
-		yard, site, free(1, 2, 3)[1:]))
+	const back = `,"back":null`
+	wantJSON(t, first.Yards[0], fmt.Sprintf(`{"id":%d,"city":"prague","size":"small","isHome":true,"site":%s,"movePrice":0,"growsSince":null,"growsUntil":null,"isAsleep":false,"look":{},"owned":{},"plots":[%s],"fuel":null,"books":{"earns":0,"costs":0,"nextAt":0},"back":null}`,
+		yard, site, free(back, 1, 2, 3)[1:]))
 	anna.wantText("GET", "/api/yard/catalogue", nil, `{"sizes":{"large":{"plots":10,"truckPlaces":30,"sites":2,"allows":{*},"grow":null},"medium":{*},
 		"small":{"plots":3,"truckPlaces":4,"sites":1,"allows":{"fuel":{"level":1,"count":1},"office":{"level":2,"count":1},"warehouse":{"level":2,"count":1},"wash":{"level":1,"count":1},"workshop":{"level":2,"count":1}},"grow":{"price":*,"hours":48}}},
 		"buildings":{"fuel":[*],"office":[*],"warehouse":[*],"wash":[*],"workshop":[*]},"billDays":7,"stop":{"freeMinutes":10,"percentLater":50},"land":{"price":*,"percentBack":40,"move":*},"nextTruck":null}`)
 
 	p.david.want(200, "", "POST", "/api/admin/companies/2/money", fields{"adminPassword": secret, "amount": 20_000_000, "reason": "For the test", "key": keyA})
-	build := fields{"plot": 2, "kind": "wash", "key": numbered(1)}
+	build := fields{"plot": 2, "kind": "wash", "price": price("wash"), "key": numbered(1)}
 	bob.want(404, "not found", "POST", path("build"), build)
 	for range 2 {
 		anna.wantText("POST", path("build"), build, `{}`)
@@ -47,31 +49,44 @@ func TestYards(t *testing.T) {
 	for m.Yards[0].Plots[1].Site == nil {
 		m = hears()
 	}
-	wantJSON(t, m.Yards[0].Plots, fmt.Sprintf(`[{"plot":1,"kind":null,"level":0,"site":null},{"plot":2,"kind":"wash","level":0,"site":{"level":1,"startedAt":%d,"endsAt":%d}}%s]`, now, now+4*3_600_000, free(3)))
+	wantJSON(t, m.Yards[0].Plots, fmt.Sprintf(`[%s,{"plot":2,"kind":"wash","level":0,"site":{"level":1,"startedAt":%[2]d,"endsAt":%[3]d,"back":[{"amount":%[4]d,"until":%[5]d},{"amount":%[6]d,"until":null}]},"back":null}%[7]s]`,
+		free(back, 1)[1:], now, now+4*3_600_000, price("wash"), now+600_000, price("wash")/2, free(back, 3)))
 	if m.Balance != 21_000_000-sim.Wash.Level(1).Price {
 		t.Errorf("balance = %d", m.Balance)
 	}
-	anna.want(409, "the workers are busy with another building", "POST", path("build"), fields{"plot": 1, "kind": "office", "key": numbered(2)})
-	anna.want(422, "no such plot", "POST", path("build"), fields{"plot": 9, "kind": "office", "key": numbered(2)})
+	anna.want(409, "the workers are busy with another building", "POST", path("build"), fields{"plot": 1, "kind": "office", "price": price("office"), "key": numbered(2)})
+	anna.want(422, "no such plot", "POST", path("build"), fields{"plot": 9, "kind": "office", "price": price("office"), "key": numbered(2)})
 	anna.want(422, "from the list", "POST", path("build"), fields{"plot": 1, "kind": "castle", "key": numbered(2)})
+	anna.want(422, "no such plot", "POST", path("tear-down"), fields{"plot": 1 << 40, "key": numbered(2)})
+	anna.want(409, "nothing is built there now", "POST", path("stop"), fields{"plot": 1 << 40, "key": numbered(2)})
+	anna.want(422, "no such plot", "POST", path("build"), fields{"plot": 1 << 40, "kind": "office", "price": price("office"), "key": numbered(2)})
+	for _, body := range []fields{{"siteId": "a\x00b", "price": 0, "key": numbered(2)}, {"city": "prague", "siteId": "\x00", "price": 0, "key": numbered(2)}, {"look": fields{"tree\x00": "tree-fir"}, "price": 0, "key": numbered(2)}, {"name": "\x00"}} {
+		for _, where := range []string{path("move"), "/api/yards", path("look"), "/api/service-trucks/1"} {
+			anna.want(400, "invalid request body", "POST", where, body)
+		}
+	}
+	anna.want(404, "", "GET", "/api/cities/a%00b/sites", nil)
 	anna.want(400, "UUID", "POST", path("build"), fields{"plot": 1, "kind": "office", "key": "x"})
 	anna.wantText("POST", path("stop"), fields{"plot": 2, "key": numbered(3)}, fmt.Sprintf(`{"amount":%d}`, sim.Wash.Level(1).Price))
 	anna.want(409, "nothing is built there now", "POST", path("stop"), fields{"plot": 2, "key": numbered(4)})
-	anna.wantText("POST", path("build"), fields{"plot": 2, "kind": "wash", "key": numbered(5)}, `{}`)
-	anna.wantText("POST", path("grow"), fields{"key": numbered(6)}, `{}`)
-	anna.want(409, "growing already", "POST", path("grow"), fields{"key": numbered(7)})
+	anna.want(409, "another price", "POST", path("build"), fields{"plot": 2, "kind": "wash", "key": numbered(5)}) // a page that does not know it
+	anna.wantText("POST", path("build"), fields{"plot": 2, "kind": "wash", "price": price("wash"), "key": numbered(5)}, `{}`)
+	land := sim.SmallYard.Terms().Grow.Price
+	anna.want(409, "another price", "POST", path("grow"), fields{"price": land - 1, "key": numbered(6)})
+	anna.wantText("POST", path("grow"), fields{"price": land, "key": numbered(6)}, `{}`)
+	anna.want(409, "growing already", "POST", path("grow"), fields{"price": land, "key": numbered(7)})
 	look := fields{"look": fields{"tree-1": "tree-fir"}, "price": 30_000, "key": numbered(8)}
 	anna.wantText("POST", path("look"), look, `{}`)
 	anna.want(409, "another price", "POST", path("look"), fields{"look": fields{"sign": "sign-board"}, "price": 1, "key": numbered(9)})
 	anna.want(422, "does not fit", "POST", path("look"), fields{"look": fields{"sign": "tree-fir"}, "price": 1, "key": numbered(9)})
-	anna.want(409, "in this city already", "POST", "/api/yards", fields{"city": "prague", "key": numbered(10)})
-	anna.want(409, "none of your vehicles", "POST", "/api/yards", fields{"city": "hamburg", "key": numbered(10)})
+	anna.want(409, "in this city already", "POST", "/api/yards", fields{"city": "prague", "price": 1_200_000, "key": numbered(10)})
+	anna.want(409, "none of your vehicles", "POST", "/api/yards", fields{"city": "hamburg", "price": 1_200_000, "key": numbered(10)})
 	anna.want(409, "stays yours for ever", "POST", path("leave"), fields{"key": numbered(11)})
 	anna.want(409, "stop the work", "POST", path("tear-down"), fields{"plot": 2, "key": numbered(12)})
 
 	// The rival sees what stands there, and nothing else. Nobody else sees anything.
-	visit := fmt.Sprintf(`{"name":"%s","yards":[{"id":%d,"city":"prague","size":"small","isHome":true,"site":%s,"look":{"tree-1":"tree-fir"},"plots":[{"plot":1,"kind":null,"level":0,"site":null},
-		{"plot":2,"kind":"wash","level":0,"site":{"level":1,"step":1}}%s],"growth":1}]}`, first.Trucks[2].CompanyName, yard, site, free(3))
+	visit := fmt.Sprintf(`{"name":"%s","yards":[{"id":%d,"city":"prague","size":"small","isHome":true,"site":%s,"look":{"tree-1":"tree-fir"},"plots":[%s,
+		{"plot":2,"kind":"wash","level":0,"site":{"level":1,"step":1}}%s],"growth":1}]}`, first.Trucks[2].CompanyName, yard, site, free("", 1)[1:], free("", 3))
 	bob.wantText("GET", "/api/companies/2/yards", nil, visit)
 	bob.want(404, "not found", "GET", "/api/companies/99/yards", nil)
 	newBrowser(t, anna.site, "10.0.0.9").want(401, "", "GET", "/api/companies/2/yards", nil)
@@ -82,9 +97,9 @@ func TestYards(t *testing.T) {
 		t.Errorf("free sites = %s", list)
 	}
 	anna.want(404, "not found", "GET", "/api/cities/atlantis/sites", nil)
-	bob.want(404, "not found", "POST", path("move"), fields{"siteId": first.Yards[0].Site.ID, "key": numbered(20)})
-	anna.want(409, "there already", "POST", path("move"), fields{"siteId": first.Yards[0].Site.ID, "key": numbered(20)})
-	anna.want(422, "from the map", "POST", path("move"), fields{"siteId": "nowhere", "key": numbered(20)})
+	bob.want(404, "not found", "POST", path("move"), fields{"siteId": first.Yards[0].Site.ID, "price": 0, "key": numbered(20)})
+	anna.want(409, "there already", "POST", path("move"), fields{"siteId": first.Yards[0].Site.ID, "price": 0, "key": numbered(20)})
+	anna.want(422, "from the map", "POST", path("move"), fields{"siteId": "nowhere", "price": 0, "key": numbered(20)})
 
 	// An admin finishes it.
 	anna.want(404, "", "POST", fmt.Sprintf("/api/admin/yards/%d/finish", yard), fields{"key": numbered(13), "reason": ""})
@@ -105,13 +120,13 @@ func TestYards(t *testing.T) {
 	anna.wantText("POST", path("tear-down"), fields{"plot": 2, "key": numbered(15)}, fmt.Sprintf(`{"amount":%d}`, sim.Wash.Level(1).Price*40/100))
 	// What only shows with some buildings.
 	for i, kind := range []string{"fuel", "workshop", "office"} {
-		anna.wantText("POST", path("build"), fields{"plot": i + 1, "kind": kind, "key": numbered(30 + i)}, `{}`)
+		anna.wantText("POST", path("build"), fields{"plot": i + 1, "kind": kind, "price": price(kind), "key": numbered(30 + i)}, `{}`)
 		p.david.want(200, "{}", "POST", fmt.Sprintf("/api/admin/yards/%d/finish", yard), fields{"key": numbered(40 + i), "reason": ""})
 	}
 	for m = hears(); m.Yards[0].Fuel == nil || m.Yards[0].Plots[2].Level == 0; m = hears() {
 	}
 	offer := m.Yards[0].Fuel.Offer
-	wantJSON(t, m.Yards[0].Fuel, fmt.Sprintf(`{"litres":0,"tank":5000,"price":0,"ordered":null,"offer":{"price":%d,"until":%d}}`, offer.Price, offer.Until))
+	wantJSON(t, m.Yards[0].Fuel, fmt.Sprintf(`{"litres":0,"tank":5000,"price":0,"room":5000,"ordered":null,"offer":{"price":%d,"until":%d}}`, offer.Price, offer.Until))
 	anna.want(409, "another price", "POST", path("fuel"), fields{"litres": 500, "price": offer.Price + 1, "key": numbered(50)})
 	anna.wantText("POST", path("fuel"), fields{"litres": 500, "price": offer.Price, "key": numbered(50)}, `{}`)
 	anna.want(409, "still on its way", "POST", path("fuel"), fields{"litres": 500, "price": offer.Price, "key": numbered(51)})

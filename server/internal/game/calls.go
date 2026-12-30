@@ -123,6 +123,9 @@ func (g *Game) bringCalls(ctx context.Context, tx pgx.Tx, p newCallsPayload) (ow
 		return 0, err
 	}
 	if trucks == 0 || site == nil || b == nil || now.After(b.seen.Add(sim.CallsWait)) {
+		if err := restYard(ctx, tx, p.YardID); err != nil {
+			return 0, err
+		}
 		return owner, next(nobodyThere)
 	}
 	if can, err := g.canTakeMore(ctx, tx, p.YardID); err != nil {
@@ -320,6 +323,7 @@ func (g *Game) TakeCall(ctx context.Context, companyID, callID, truckID int64, k
 // findSpots looks for places where strangers can stand, for sites that do not have enough
 // of them yet. It asks the route planner, so it is no timed event.
 func (g *Game) findSpots(ctx context.Context) error {
+	ctx = inBackground(ctx) // nobody waits for them
 	rows, err := g.db.Query(ctx, `SELECT site, city FROM (SELECT y.site_id AS site, y.city_id AS city, (SELECT count(*) FROM call_spot p WHERE p.site_id = y.site_id) AS spots
 			FROM yard y WHERE y.calls_at IS NOT NULL AND y.site_id IS NOT NULL AND `+trucksAt+` > 0 GROUP BY y.site_id, y.city_id) x
 		WHERE spots < $1 ORDER BY spots, random() LIMIT $2`, spotsOfSite, sitesAtOnce) // first those that have none
@@ -345,11 +349,11 @@ func (g *Game) findSpots(ctx context.Context) error {
 			if !ok {
 				continue
 			}
-			id, road, err := g.serviceRoad(ctx, t.City, at, place, sim.LongestCall)
+			id, road, err := g.serviceRoad(ctx, t.City, at, place, shortestCall, sim.LongestCall)
 			if err != nil {
 				return err
 			}
-			if id == 0 || road.Drive < shortestCall {
+			if id == 0 {
 				continue
 			}
 			end := road.Points[len(road.Points)-1]

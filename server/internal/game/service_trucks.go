@@ -420,7 +420,7 @@ func (g *Game) findHelpFor(ctx context.Context, tripID, incident, companyID int6
 		}
 		slices.SortStableFunc(starts, func(a, b start) int { return int(a.far - b.far) })
 		for _, s := range starts[:min(len(starts), yardsAsked)] {
-			road, _, err := g.serviceRoad(ctx, s.City, s.at, place, longest)
+			road, _, err := g.serviceRoad(ctx, s.City, s.at, place, 0, longest)
 			if err != nil {
 				return false, err
 			}
@@ -434,15 +434,15 @@ func (g *Game) findHelpFor(ctx context.Context, tripID, incident, companyID int6
 }
 
 // serviceRoad asks for the road of a service truck and stores it. The id is 0 if there is
-// none, or if it takes too long.
-func (g *Game) serviceRoad(ctx context.Context, city string, from, to routing.LonLat, longest time.Duration) (id int64, road routing.Route, err error) {
-	road, err = g.router.Route(ctx, from, to, routing.Van35)
+// none, or if it is too short or too long.
+func (g *Game) serviceRoad(ctx context.Context, city string, from, to routing.LonLat, shortest, longest time.Duration) (id int64, road routing.Route, err error) {
+	road, err = g.planner.ask(ctx, func() (routing.Route, error) { return g.router.Route(ctx, from, to, routing.Van35) })
 	if errors.Is(err, routing.ErrNoRoute) {
 		return 0, road, nil
 	} else if err != nil {
 		return 0, road, err
 	}
-	if road.Drive > longest || len(road.Points) < 2 || routing.Distance(road.Points[len(road.Points)-1].LonLat, to) > besideRoad {
+	if road.Drive < shortest || road.Drive > longest || len(road.Points) < 2 || routing.Distance(road.Points[len(road.Points)-1].LonLat, to) > besideRoad {
 		return 0, road, nil
 	}
 	err = g.db.QueryRow(ctx, `INSERT INTO route_cache (from_city, to_city, vehicle_class, meters, drive_ms, points, stops, has_looked, detour_to)

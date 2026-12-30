@@ -234,7 +234,11 @@ func (g *Game) pullOut(ctx context.Context, tx pgx.Tx, truckID int64) (TruckMove
 			tripID).Scan(&freightID, &costs); err != nil {
 			return was, err
 		}
-		was.Trip.Costs = sim.Money(costs)
+		help, err := payNeighbours(ctx, tx, was.Company.ID, tripID, g.now())
+		if err != nil {
+			return was, err
+		}
+		was.Trip.Costs = sim.Money(costs) - help
 		if freightID != nil {
 			if was.Trip.Load, err = endedLoad(ctx, tx, *freightID); err != nil {
 				return was, err
@@ -253,6 +257,16 @@ func (g *Game) pullOut(ctx context.Context, tx pgx.Tx, truckID int64) (TruckMove
 		}
 	}
 	return was, dropNext(ctx, tx, truckID, 0, g.now())
+}
+
+// payNeighbours books what a trip owes to other companies whose service trucks have helped it
+// or are on their way. They get their money whatever happens to the trip, so somebody has
+// to pay it, also if nobody pays for the rest of the trip.
+func payNeighbours(ctx context.Context, tx pgx.Tx, companyID, tripID int64, at time.Time) (sum sim.Money, err error) {
+	if err := tx.QueryRow(ctx, `SELECT coalesce(sum(j.pays), 0)::bigint FROM service_job j JOIN incident i ON i.id = j.incident_id WHERE i.trip_id = $1 AND j.kind = 'neighbour'`, tripID).Scan(&sum); err != nil || sum == 0 {
+		return 0, err
+	}
+	return sum, book(ctx, tx, companyID, at, "trip_costs", &tripID, entry{"service", -sum})
 }
 
 func endedLoad(ctx context.Context, tx pgx.Tx, freightID int64) (*EndedLoad, error) {

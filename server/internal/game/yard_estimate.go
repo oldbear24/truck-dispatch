@@ -44,6 +44,8 @@ type habits struct {
 	calls      float64 // cents that one service truck has earned, or would earn if there is none yet
 }
 
+// habitsOf reads all trips of a company, which takes 50 ms for somebody with 300,000 of them.
+// That is fine, because the page asks only when a player opens the list of buildings.
 func (g *Game) habitsOf(ctx context.Context, companyID int64, city string) (h habits, err error) {
 	since := g.now().Add(-g.clock.Real(lookBack * 24 * time.Hour))
 	err = g.db.QueryRow(ctx, `SELECT

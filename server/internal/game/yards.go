@@ -218,6 +218,8 @@ func (g *Game) withYards(ctx context.Context, companyID int64, key string, reque
 	})
 	if err == nil {
 		g.yardsChanged(ctx, companyID)
+	} else if errors.Is(err, ErrOtherPrice) {
+		g.OnNextChange(companyID, 0) // the page has an old one
 	}
 	return result, err
 }
@@ -259,12 +261,13 @@ func (g *Game) inGameTime(d time.Duration) time.Time {
 }
 
 // BuyYard buys a small yard in another city, and returns its id. Without a site, it gets
-// the free one nearest to the middle.
-func (g *Game) BuyYard(ctx context.Context, companyID int64, city, site, key string) (int64, error) {
+// the free one nearest to the middle. As with everything for a yard, the player has to know
+// the price, or nothing happens.
+func (g *Game) BuyYard(ctx context.Context, companyID int64, city, site string, price sim.Money, key string) (int64, error) {
 	if g.atlas[city] == nil {
 		return 0, Invalid("choose a city from the list")
 	}
-	return g.withYards(ctx, companyID, key, map[string]any{"do": "buy yard", "city": city, "site": site}, func(tx pgx.Tx, yards []*yard) (id int64, err error) {
+	return g.withYards(ctx, companyID, key, map[string]any{"do": "buy yard", "city": city, "site": site, "price": price}, func(tx pgx.Tx, yards []*yard) (id int64, err error) {
 		if slices.ContainsFunc(yards, func(y *yard) bool { return y.city == city }) {
 			return 0, ErrHasYard
 		}
@@ -289,7 +292,9 @@ func (g *Game) BuyYard(ctx context.Context, companyID int64, city, site, key str
 		} else if err := freeSite(ctx, tx, city, site); err != nil {
 			return 0, err
 		}
-		price := g.yardPrices().price(sim.YardLand)
+		if price != g.yardPrices().price(sim.YardLand) {
+			return 0, ErrOtherPrice
+		}
 		if err := tx.QueryRow(ctx, `INSERT INTO yard (company_id, city_id, since, paid, site_id) VALUES ($1, $2, $3, $4, $5) RETURNING id`, companyID, city, g.now(), int64(price), place).Scan(&id); err != nil {
 			return 0, err
 		}
@@ -298,16 +303,18 @@ func (g *Game) BuyYard(ctx context.Context, companyID int64, city, site, key str
 }
 
 // GrowYard makes a yard larger after some time. Until then, everything goes on.
-func (g *Game) GrowYard(ctx context.Context, companyID, yardID int64, key string) error {
-	_, err := g.inYard(ctx, companyID, yardID, key, map[string]any{"do": "grow yard"}, func(tx pgx.Tx, y *yard) (int64, error) {
+func (g *Game) GrowYard(ctx context.Context, companyID, yardID int64, price sim.Money, key string) error {
+	_, err := g.inYard(ctx, companyID, yardID, key, map[string]any{"do": "grow yard", "price": price}, func(tx pgx.Tx, y *yard) (int64, error) {
 		grow := y.terms().Grow
 		switch {
 		case y.growsUntil != nil:
 			return 0, ErrYardGrows
 		case grow == nil:
 			return 0, ErrLargestYard
+		case price != g.yardPrices().price(grow.Price):
+			return 0, ErrOtherPrice
 		}
-		price, until := g.yardPrices().price(grow.Price), g.inGameTime(grow.Takes)
+		until := g.inGameTime(grow.Takes)
 		if err := g.spendOn(ctx, tx, companyID, "land", about{yard: &y.id, what: sizeNames[y.size.Next()]}, entry{"property", -price}); err != nil {
 			return 0, err
 		}
@@ -331,14 +338,7 @@ func (g *Game) LeaveYard(ctx context.Context, companyID, yardID int64, key strin
 		if y.isHome {
 			return 0, ErrYardAtHome
 		}
-		sum, stopped := y.paid, sim.Money(0)
-		for _, b := range y.buildings {
-			sum += b.Paid
-			if b.isSite() {
-				stopped += b.stopping(g.now())
-			}
-		}
-		sum = sum*sim.PercentBack/100 + stopped
+		sum := y.leaving(g.now())
 		if _, err := tx.Exec(ctx, `DELETE FROM building WHERE yard_id = $1`, y.id); err != nil {
 			return 0, err
 		}
@@ -357,6 +357,39 @@ func (g *Game) LeaveYard(ctx context.Context, companyID, yardID int64, key strin
 	return sim.Money(back), err
 }
 
+// leaving is what comes back when a yard is given up at some moment, with everything in it.
+func (y *yard) leaving(at time.Time) sim.Money {
+	sum, stopped := y.paid, sim.Money(0)
+	for _, b := range y.buildings {
+		sum += b.Paid
+		if b.isSite() {
+			stopped += b.stopping(at)
+		}
+	}
+	return sum*sim.PercentBack/100 + stopped
+}
+
+// tearing is the same for a building without its site.
+func (b building) tearing() sim.Money { return b.Paid * sim.PercentBack / 100 }
+
+// Back is what a player gets back until some moment. Lists of them are in the order of the
+// time, and the first one counts that is not over yet, so the page needs no formula.
+type Back struct {
+	Amount sim.Money `json:"amount"`
+	Until  *int64    `json:"until"` // null for the last one
+}
+
+// backs lists what comes back from now on, if the work on these buildings can still be
+// stopped for free until some moment.
+func backs(now time.Time, sites []building, at func(time.Time) sim.Money) (list []Back) {
+	for _, b := range slices.SortedFunc(slices.Values(sites), func(a, b building) int { return a.Since.Compare(*b.Since) }) {
+		if until := b.Since.Add(sim.StopFree); !until.Before(now) && (len(list) == 0 || *list[len(list)-1].Until < until.UnixMilli()) {
+			list = append(list, Back{at(until), new(until.UnixMilli())})
+		}
+	}
+	return append(list, Back{at(now.Add(sim.StopFree + time.Millisecond)), nil})
+}
+
 // getBack books a part of what was paid before.
 func (g *Game) getBack(ctx context.Context, tx pgx.Tx, companyID int64, kind string, a about, sum sim.Money) error {
 	if sum == 0 {
@@ -366,11 +399,11 @@ func (g *Game) getBack(ctx context.Context, tx pgx.Tx, companyID int64, kind str
 }
 
 // Build begins a new building, or the next level of the one that stands there.
-func (g *Game) Build(ctx context.Context, companyID, yardID int64, plot int, kind sim.BuildingKind, key string) error {
+func (g *Game) Build(ctx context.Context, companyID, yardID int64, plot int, kind sim.BuildingKind, price sim.Money, key string) error {
 	if !slices.Contains(sim.BuildingKinds, kind) {
 		return errWhatBuilding
 	}
-	_, err := g.inYard(ctx, companyID, yardID, key, map[string]any{"do": "build", "plot": plot, "kind": kind}, func(tx pgx.Tx, y *yard) (int64, error) {
+	_, err := g.inYard(ctx, companyID, yardID, key, map[string]any{"do": "build", "plot": plot, "kind": kind, "price": price}, func(tx pgx.Tx, y *yard) (int64, error) {
 		terms := y.terms()
 		if plot < 1 || plot > terms.Plots {
 			return 0, errNoSuchPlot
@@ -402,7 +435,10 @@ func (g *Game) Build(ctx context.Context, companyID, yardID int64, plot int, kin
 			return 0, ErrWorkersBusy
 		}
 		next := kind.Level(level)
-		price, until := g.yardPrices().price(next.Price), g.inGameTime(next.Takes)
+		if price != g.yardPrices().price(next.Price) {
+			return 0, ErrOtherPrice
+		}
+		until := g.inGameTime(next.Takes)
 		if err := g.spendOn(ctx, tx, companyID, "building", about{yard: &y.id, what: levelName(kind, level)}, entry{"property", -price}); err != nil {
 			return 0, err
 		}
@@ -455,6 +491,9 @@ func (g *Game) StopBuilding(ctx context.Context, companyID, yardID int64, plot i
 
 // TearDown takes a building away. It returns what the company gets back.
 func (g *Game) TearDown(ctx context.Context, companyID, yardID int64, plot int, key string) (sim.Money, error) {
+	if plot < 1 || plot > sim.LargeYard.Terms().Plots {
+		return 0, errNoSuchPlot
+	}
 	back, err := g.closing(ctx, companyID, yardID, plot, key, map[string]any{"do": "tear down", "plot": plot}, func(tx pgx.Tx, y *yard) (int64, error) {
 		b := y.on(plot)
 		if b == nil {
@@ -465,7 +504,7 @@ func (g *Game) TearDown(ctx context.Context, companyID, yardID int64, plot int, 
 		if _, err := tx.Exec(ctx, `DELETE FROM building WHERE yard_id = $1 AND plot = $2`, y.id, plot); err != nil {
 			return 0, err
 		}
-		sum := b.Paid * sim.PercentBack / 100
+		sum := b.tearing()
 		what := levelName(b.Kind, b.Level)
 		if err := remember(ctx, tx, y.id, g.now(), yardChange{what: "torn_down", plot: plot, kind: b.Kind, level: b.Level}); err != nil {
 			return 0, err
@@ -641,6 +680,7 @@ type YardView struct {
 	Plots      []PlotView         `json:"plots"` // all of them
 	Fuel       *YardFuel          `json:"fuel"`  // null without a fuel station
 	Books      BooksView          `json:"books"`
+	Back       []Back             `json:"back"` // for giving it up. Null for the one at home.
 }
 
 type PlotView struct {
@@ -648,12 +688,14 @@ type PlotView struct {
 	Kind  *sim.BuildingKind `json:"kind"` // null if it is free
 	Level int               `json:"level"`
 	Site  *BuildingSite     `json:"site"` // what is built there now, or null
+	Back  []Back            `json:"back"` // for tearing it down. Null as long as nothing is finished.
 }
 
 type BuildingSite struct {
-	Level     int   `json:"level"`
-	StartedAt int64 `json:"startedAt"`
-	EndsAt    int64 `json:"endsAt"`
+	Level     int    `json:"level"`
+	StartedAt int64  `json:"startedAt"`
+	EndsAt    int64  `json:"endsAt"`
+	Back      []Back `json:"back"` // for stopping the work
 }
 
 func milli(t *time.Time) *int64 {
@@ -675,16 +717,23 @@ func (g *Game) Yards(ctx context.Context, companyID int64) ([]YardView, error) {
 	if err != nil {
 		return nil, err
 	}
+	now := g.now()
 	for _, y := range yards {
 		v := YardView{ID: y.id, City: y.city, Size: y.size, IsHome: y.isHome, Site: siteView(y.site), MovePrice: g.movePrice(y), GrowsSince: milli(y.growsSince), GrowsUntil: milli(y.growsUntil),
 			Look: y.look, Owned: y.owned, Fuel: g.fuelIn(y), Books: g.booksOf(y, books)}
 		v.IsAsleep = books != nil && books.isAsleep && y.isBuilt()
+		if !y.isHome {
+			v.Back = backs(now, slices.DeleteFunc(slices.Clone(y.buildings), func(b building) bool { return !b.isSite() }), y.leaving)
+		}
 		for i := range y.terms().Plots {
 			p := PlotView{Plot: i + 1}
 			if b := y.on(p.Plot); b != nil {
 				p.Kind, p.Level = &b.Kind, b.Level
 				if b.isSite() {
-					p.Site = &BuildingSite{b.Level + 1, b.Since.UnixMilli(), b.Until.UnixMilli()}
+					p.Site = &BuildingSite{b.Level + 1, b.Since.UnixMilli(), b.Until.UnixMilli(), backs(now, []building{*b}, b.stopping)}
+				}
+				if b.Level > 0 {
+					p.Back = []Back{{b.tearing(), nil}}
 				}
 			}
 			v.Plots = append(v.Plots, p)

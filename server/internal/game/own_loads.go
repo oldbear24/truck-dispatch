@@ -38,14 +38,14 @@ func (y *yard) ownLoads() (n int) {
 func (g *Game) beginOwnLoads(ctx context.Context, tx pgx.Tx, y *yard, at time.Time) error {
 	// Another warehouse there, or a larger one, has new loads at once, too. The event from
 	// before does not count any more.
-	return g.nextOwnLoads(ctx, tx, y, at)
+	return g.nextOwnLoads(ctx, tx, y.id, at)
 }
 
-func (g *Game) nextOwnLoads(ctx context.Context, tx pgx.Tx, y *yard, at time.Time) error {
-	if _, err := tx.Exec(ctx, `UPDATE yard SET loads_at = $2 WHERE id = $1`, y.id, at); err != nil {
+func (g *Game) nextOwnLoads(ctx context.Context, tx pgx.Tx, yardID int64, at time.Time) error {
+	if _, err := tx.Exec(ctx, `UPDATE yard SET loads_at = $2 WHERE id = $1`, yardID, at); err != nil {
 		return err
 	}
-	return schedule(ctx, tx, at, ownLoads, ownLoadsPayload{y.id, at.UnixMilli()})
+	return schedule(ctx, tx, at, ownLoads, ownLoadsPayload{yardID, at.UnixMilli()})
 }
 
 // endOwnLoads takes back what nobody has booked, when the last warehouse has gone.
@@ -97,7 +97,10 @@ func (g *Game) bringOwnLoads(ctx context.Context, tx pgx.Tx, p ownLoadsPayload) 
 		return 0, err
 	}
 	if b == nil || b.isAsleep || now.After(b.seen.Add(sim.DispatcherWaits)) {
-		return 0, g.nextOwnLoads(ctx, tx, y, g.inGameTime(askAgain)) // nobody would take them
+		if err := restYard(ctx, tx, y.id); err != nil {
+			return 0, err
+		}
+		return 0, g.nextOwnLoads(ctx, tx, y.id, g.inGameTime(askAgain)) // nobody would take them
 	}
 	if err := lockMarket(ctx, tx, y.city); err != nil {
 		return 0, err
@@ -128,5 +131,5 @@ func (g *Game) bringOwnLoads(ctx context.Context, tx pgx.Tx, p ownLoadsPayload) 
 			owner = companyID
 		}
 	}
-	return owner, g.nextOwnLoads(ctx, tx, y, g.inGameTime(sim.NewOwnLoads))
+	return owner, g.nextOwnLoads(ctx, tx, y.id, g.inGameTime(sim.NewOwnLoads))
 }

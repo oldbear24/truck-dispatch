@@ -473,7 +473,7 @@ func TestOwnLoadsOfManyWarehouses(t *testing.T) {
 		t.Errorf("%d events wait", n)
 	}
 	// Asleep, or without a player, nobody brings any.
-	w.exec(`UPDATE yard_books SET is_asleep = true`)
+	w.exec(`UPDATE yard_books SET is_asleep = true, next_at = next_at + interval '100 days'`) // no bill wakes them
 	w.passGame(5 * day)
 	if n := len(w.ownLoadsOf(w.ours)); n != 0 {
 		t.Errorf("%d own loads while the buildings sleep", n)
@@ -722,5 +722,180 @@ func TestYardsLeaveTheLuckOfOthersAlone(t *testing.T) {
 	with := asks(func() { must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: second, To: "hamburg"}, keyB)) })
 	if without != with || with == 0 || w.as(w.ours, second).Trip.Segments[0].Kind != "service" {
 		t.Errorf("a trip asks %d times, and %d times when it begins in the workshop", without, with)
+	}
+}
+
+// Whatever is left in the tank, an order for all the room that the page shows works, and one
+// litre more does not.
+func TestOrderAFullTank(t *testing.T) {
+	w := newWorld(t)
+	w.stands(1, sim.FuelStation, 1)
+	n := 0
+	for ml := int64(1_234_000); ml < 1_235_000; ml += 100 {
+		w.exec(`UPDATE yard SET tank_ml = $1, tank_value = 170000, ordered_ml = NULL, ordered_value = NULL, fuel_comes_at = NULL WHERE id = 1`, ml)
+		f := w.home().Fuel
+		for _, more := range []int64{1, 0} {
+			n++
+			if err := w.OrderFuel(t.Context(), w.ours, 1, f.Room+more, f.Offer.Price, key(n)); (err == nil) != (more == 0) {
+				t.Fatalf("%d ml in the tank, room for %d, %d ordered: %v", ml, f.Room, f.Room+more, err)
+			}
+		}
+		if f := w.home().Fuel; f.Room != 0 {
+			t.Fatalf("room for %d after an order for everything", f.Room)
+		}
+	}
+}
+
+// An order for the own station has another price at midnight, and whenever an admin says so.
+// Whoever has a station hears of it, and nobody else.
+func TestNewPriceOfTheStation(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	w.stands(1, sim.FuelStation, 1)
+	told := map[int64]int{}
+	w.OnNextChange = func(company, _ int64) { told[company]++ }
+	old, level := w.home().Fuel.Offer, w.fuelLevel()
+	next := func(when string, ours, rivals int) {
+		t.Helper()
+		clear(told)
+		var err error
+		if level, err = w.tellFuelPrices(t.Context(), level); err != nil || told[w.ours] != ours || told[w.rival] != rivals {
+			t.Errorf("%s: %v, %v, want %d for us and %d for the rival", when, told, err, ours, rivals)
+		}
+	}
+	next("nothing is new", 0, 0)
+	w.clock.advance(time.UnixMilli(old.Until).Sub(w.clock.now()))
+	next("at midnight", 1, 0)
+	if now := w.home().Fuel.Offer; now.Price == old.Price || now.Until <= old.Until {
+		t.Errorf("offer = %+v, and before %+v", now, old)
+	}
+	clear(told)
+	if err := w.OrderFuel(t.Context(), w.ours, 1, 1000, old.Price, key(1)); !errors.Is(err, ErrOtherPrice) || told[w.ours] != 1 {
+		t.Errorf("an order for the old price: %v, told %v", err, told)
+	}
+	w.change(changes{"fuelCzechia": new(int64(120))})
+	next("an admin makes fuel dearer", 1, 0)
+	w.change(changes{"yardCosts": new(int64(120))})
+	next("an admin changes what yards cost", 1, 1)
+}
+
+// A truck takes the last fuel of the own station along, and the next load of another one has
+// counted with it. Its page hears of that at once.
+func TestTheLastOwnFuel(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	w.stands(1, sim.FuelStation, 1)
+	w.exec(`UPDATE yard SET tank_ml = 500000, tank_value = 40000 WHERE id = 1`) // cheap
+	other := w.has(w.ours, "bozena", "hamburg")
+	w.exec(`UPDATE truck SET tank_ml = 260000, tank_value = 39000 WHERE id = $1`, other)
+	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: other, To: "prague", Fuel: &FuelChoice{At: nowhere}}, keyA))
+	must(t, w.Book(t.Context(), w.ours, other, w.need(sim.Curtain, "prague", "hamburg", 20), keyB))
+	before := w.as(w.ours, other).Next
+	if before.Fuel.Stop == nil || before.Fuel.Stop.At != inTheYard {
+		t.Fatalf("next load = %+v, want it to fill up at home", before.Fuel)
+	}
+	w.events()
+	told := map[int64]int{}
+	w.OnNextChange = func(_, truck int64) { told[truck]++ }
+	w.exec(`UPDATE truck SET tank_ml = 100000, tank_value = 15000 WHERE id = 1`)
+	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, To: "hamburg", Fuel: &FuelChoice{At: inTheYard, Amount: fillUp}}, key(5)))
+	w.events()
+	after := w.as(w.ours, other).Next
+	if told[other] != 1 || after.Fuel.Stop != nil && after.Fuel.Stop.At == inTheYard || after.Costs.Fuel == before.Costs.Fuel {
+		t.Errorf("told %v, and the next load costs %d and then %d: %+v", told, before.Costs.Fuel, after.Costs.Fuel, after.Fuel.Stop)
+	}
+	if n := w.count(`SELECT count(*) FROM game_event WHERE kind = 'fuel_taken'`); n != 0 {
+		t.Errorf("%d events stay for ever", n)
+	}
+}
+
+// Nobody brings anything to a yard whose player is away for long. When he is back, or when
+// buildings that slept have paid their bill, everything begins at once, and only once.
+func TestAYardWakesUp(t *testing.T) {
+	begin := func(t *testing.T) (*world, func(string, bool)) {
+		w, _ := newWorkshop(t, 2)
+		w.stands(2, sim.Depot, 1)
+		for range 6 {
+			must(t, w.findSpots(t.Context()))
+		}
+		return w, func(when string, wants bool) {
+			t.Helper()
+			w.events()
+			if loads, calls := len(w.ownLoadsOf(w.ours)), len(w.calls()); (loads > 0) != wants || (calls > 0) != wants {
+				t.Errorf("%s: %d own loads and %d calls", when, loads, calls)
+			}
+		}
+	}
+	t.Run("the player is back", func(t *testing.T) {
+		w, bring := begin(t)
+		w.exec(`UPDATE yard_books SET active_at = $1`, w.clock.now())
+		w.passGame(40 * day)
+		bring("after ten real days", false)
+		w.exec(`UPDATE yard_books SET active_at = $1`, w.clock.now()) // as if somebody had seen him
+		must(t, w.PlayerIsHere(t.Context(), w.ours))
+		bring("he is back", true)
+		load := w.ownLoadsOf(w.ours)[0]
+		w.park(1, "prague")
+		must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: load.ID}, keyA))
+		must(t, w.PlayerIsHere(t.Context(), w.ours))
+		w.events()
+		if n := len(w.ownLoadsOf(w.ours)); n != 0 {
+			t.Errorf("%d new loads, and he has only looked again", n)
+		}
+	})
+	t.Run("the bill is paid", func(t *testing.T) {
+		w, bring := begin(t)
+		w.earn(-w.cash() - sim.Overdraft + 1)
+		w.exec(`UPDATE yard SET costs = 604800000 * 100000::bigint WHERE id = 1`)
+		w.passGame(9 * day)
+		if !w.home().IsAsleep {
+			t.Fatal("they do not sleep")
+		}
+		w.exec(`DELETE FROM freight WHERE own_for IS NOT NULL`) // from before
+		bring("asleep", false)
+		must(t, w.PlayerIsHere(t.Context(), w.ours))
+		bring("he is there, but has no money", false)
+		w.earn(50_000 * sim.Euro)
+		w.passGame(time.Hour)
+		bring("paid", true)
+	})
+	t.Run("asleep, and away for long", func(t *testing.T) {
+		w, bring := begin(t)
+		w.earn(-w.cash() - sim.Overdraft + 1)
+		w.exec(`UPDATE yard SET costs = 604800000 * 100000::bigint WHERE id = 1`)
+		w.passGame(50*day + 6*time.Hour) // the next try is in 18 hours
+		w.earn(50_000 * sim.Euro)
+		w.exec(`UPDATE yard_books SET active_at = $1`, w.clock.now())
+		must(t, w.PlayerIsHere(t.Context(), w.ours))
+		bring("he is back", true)
+		if w.home().IsAsleep {
+			t.Error("they still sleep")
+		}
+	})
+}
+
+// A small office looks at no other city, because that costs time for every player.
+func TestSmallOfficeSeesOnlyItsCity(t *testing.T) {
+	w := newWorld(t)
+	w.exec(`UPDATE yard SET size = 'large' WHERE id = 1`)
+	for level, want := range []int{0, 1, 1, 4} {
+		if level > 0 {
+			w.stands(1, sim.Office, level)
+		}
+		var list []string
+		w.scan(&list, `SELECT coalesce(array_agg(id), '{}') FROM (`+strings.Replace(officeSees, "$1", "1", 1)+`) x`)
+		if len(list) != want || level > 0 && !slices.Contains(list, "prague") {
+			t.Errorf("level %d sees %v, want %d cities", level, list, want)
+		}
+	}
+	w.exec(`UPDATE building SET level = 1`)
+	rows, err := w.db.Query(t.Context(), `EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF) `+strings.Replace(officeSees, "$1", "1", 1))
+	must(t, err)
+	lines, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	must(t, err)
+	for i, l := range lines {
+		if strings.Contains(l, "route_cache") && !strings.Contains(l, "never executed") {
+			t.Errorf("line %d of the plan reads roads:\n%s", i, strings.Join(lines, "\n"))
+		}
 	}
 }

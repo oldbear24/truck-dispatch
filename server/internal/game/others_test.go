@@ -181,7 +181,8 @@ func TestThePastOfARivalNeverChanges(t *testing.T) {
 			w, along := newPumps(t, 25*time.Minute)
 			w.router = slowRouter{fakeRouter{drive: drive}, time.Duration(30+rng.IntN(50)) * time.Minute}
 			truck, around, weighed := w.has(w.ours, "bozena", "prague"), 0, 0
-			for i := range 8 {
+			// Whether a truck finds a way around depends on luck, so it can take some days more.
+			for i := 0; i < 8 || i < 60 && (weighed == 0 || around == 0); i++ {
 				w.newDay()
 				w.exec(`UPDATE truck SET tank_ml = $1::int * 1000, tank_value = $1::int * 150`, 120+rng.IntN(100))
 				w.park(truck, "prague")
@@ -267,5 +268,21 @@ func TestSomethingHappensWhileARivalSeesItFillUp(t *testing.T) {
 			}
 			w.wantIn("hamburg")
 		})
+	}
+}
+
+// Two things of the same kind right after each other at the same place stay two for others,
+// also when something secret begins later. What only goes on at that moment stays one.
+func TestWhatOthersHaveSeenStaysInPieces(t *testing.T) {
+	stage := func(kind string, starts, ends, from, to int64) SegmentView {
+		return SegmentView{Kind: kind, StartsAt: starts, EndsAt: ends, DriveFrom: from, DriveTo: to}
+	}
+	stages := []SegmentView{stage("drive", 0, 100, 0, 400), stage("repair", 100, 200, 400, 400), stage("repair", 200, 300, 400, 400), stage("drive", 300, 500, 400, 1200), stage("unload", 500, 560, 1200, 1200)}
+	saw := track{stages: slices.Clone(stages)}.seenAt(0)
+	for _, until := range []int64{50, 150, 200, 250, 300, 400, 520} {
+		c := cover{Until: until, Segments: slices.Clone(saw.Segments), Detours: saw.Detours}
+		if now := (track{stages: slices.Clone(stages), cover: &c}).seenAt(until); !equalJSON(now.Segments, saw.Segments) {
+			t.Errorf("until %d, they see %+v, and before %+v", until, now.Segments, saw.Segments)
+		}
 	}
 }

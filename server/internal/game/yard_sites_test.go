@@ -156,7 +156,7 @@ func TestOnePlaceForOneCompany(t *testing.T) {
 	got := 0
 	for i, id := range companies {
 		wg.Go(func() {
-			_, err := []*Game{w.Game, other}[i%2].BuyYard(t.Context(), id, "berlin", site, key(10+i))
+			_, err := []*Game{w.Game, other}[i%2].BuyYard(t.Context(), id, "berlin", site, w.yardPrices().price(sim.YardLand), key(10+i))
 			mu.Lock()
 			defer mu.Unlock()
 			if err == nil {

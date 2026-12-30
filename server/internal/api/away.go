@@ -11,6 +11,9 @@ import (
 // during the last longer absence, or with null if there is nothing to tell.
 func (s *server) here(w http.ResponseWriter, r *http.Request, me account.Me) {
 	absence, err := s.accounts.Here(r.Context(), me.AccountID)
+	if err == nil {
+		err = s.game.PlayerIsHere(r.Context(), me.Company.ID)
+	}
 	if err != nil || absence == nil {
 		reply(w, r, nil, err)
 		return

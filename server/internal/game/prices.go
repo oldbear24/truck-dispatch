@@ -142,6 +142,10 @@ func (g *Game) ChangePrices(ctx context.Context, changes map[string]*int64, also
 	defer g.prices.change.Unlock()
 	var next prices
 	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
+		// One change at a time, also on two servers. Everybody can still read them.
+		if _, err := tx.Exec(ctx, `LOCK TABLE price IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+			return err
+		}
 		now, err := readPrices(ctx, tx)
 		if err != nil {
 			return err
@@ -162,17 +166,28 @@ func (g *Game) ChangePrices(ctx context.Context, changes map[string]*int64, also
 			}
 			before[r.name], after[r.name] = *r.of(&now), *value
 			*r.of(&next) = *value
-			if *value == *r.of(&standard) {
+		}
+		if len(after) == 0 {
+			return nil
+		}
+		if next.yards.costs != now.yards.costs || next.yards.earnings != now.yards.earnings {
+			if err := g.countAllYards(ctx, tx); err != nil { // with the old ones
+				return err
+			}
+		}
+		for _, r := range priceRules {
+			value, changes := after[r.name]
+			if !changes {
+				continue
+			}
+			if value == *r.of(&standard) {
 				_, err = tx.Exec(ctx, `DELETE FROM price WHERE name = $1`, r.name)
 			} else {
-				_, err = tx.Exec(ctx, `INSERT INTO price (name, value) VALUES ($1, $2) ON CONFLICT (name) DO UPDATE SET value = $2`, r.name, *value)
+				_, err = tx.Exec(ctx, `INSERT INTO price (name, value) VALUES ($1, $2) ON CONFLICT (name) DO UPDATE SET value = $2`, r.name, value)
 			}
 			if err != nil {
 				return err
 			}
-		}
-		if len(after) == 0 {
-			return nil
 		}
 		return also(tx, before, after)
 	})

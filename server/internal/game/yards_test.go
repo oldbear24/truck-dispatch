@@ -1,6 +1,7 @@
 package game
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,6 +24,53 @@ func earns(k sim.BuildingKind, level int) sim.Money { return k.Level(level).Earn
 func costs(k sim.BuildingKind, level int) sim.Money { return k.Level(level).Costs }
 
 // home returns the first yard of our company.
+// These four do something in a yard with the price of now, like a page that was loaded a
+// moment ago. For another price, there are the same ones of the game.
+
+func (w *world) Build(ctx context.Context, companyID, yardID int64, plot int, kind sim.BuildingKind, key string) error {
+	w.t.Helper()
+	level := 1
+	if b := w.yardOf(companyID, yardID).on(plot); b != nil {
+		level = b.Level + 1
+	}
+	var price sim.Money
+	if slices.Contains(sim.BuildingKinds, kind) && level <= len(kind.Levels()) {
+		price = w.yardPrices().price(kind.Level(level).Price)
+	}
+	return w.Game.Build(ctx, companyID, yardID, plot, kind, price, key)
+}
+
+func (w *world) GrowYard(ctx context.Context, companyID, yardID int64, key string) error {
+	w.t.Helper()
+	var price sim.Money
+	if grow := w.yardOf(companyID, yardID).terms().Grow; grow != nil {
+		price = w.yardPrices().price(grow.Price)
+	}
+	return w.Game.GrowYard(ctx, companyID, yardID, price, key)
+}
+
+func (w *world) BuyYard(ctx context.Context, companyID int64, city, site, key string) (int64, error) {
+	return w.Game.BuyYard(ctx, companyID, city, site, w.yardPrices().price(sim.YardLand), key)
+}
+
+func (w *world) MoveYard(ctx context.Context, companyID, yardID int64, site, key string) error {
+	w.t.Helper()
+	return w.Game.MoveYard(ctx, companyID, yardID, site, w.movePrice(w.yardOf(companyID, yardID)), key)
+}
+
+// yardOf returns a yard of a company, or an empty one if it has no such yard.
+func (w *world) yardOf(companyID, yardID int64) *yard {
+	w.t.Helper()
+	list, err := yardsOf(w.t.Context(), w.db, companyID)
+	must(w.t, err)
+	for _, y := range list {
+		if y.id == yardID {
+			return y
+		}
+	}
+	return &yard{size: sim.SmallYard}
+}
+
 func (w *world) home() YardView {
 	w.t.Helper()
 	list, err := w.Yards(w.t.Context(), w.ours)
@@ -83,8 +131,8 @@ func TestEverybodyHasAYard(t *testing.T) {
 	site, err := json.Marshal(w.home().Site)
 	must(t, err)
 	if want := `{"id":1,"city":"prague","size":"small","isHome":true,"site":` + string(site) + `,"movePrice":0,"growsSince":null,"growsUntil":null,"isAsleep":false,"look":{},"owned":{},` +
-		`"plots":[{"plot":1,"kind":null,"level":0,"site":null},{"plot":2,"kind":null,"level":0,"site":null},{"plot":3,"kind":null,"level":0,"site":null}],` +
-		`"fuel":null,"books":{"earns":0,"costs":0,"nextAt":0}}`; string(data) != want {
+		`"plots":[{"plot":1,"kind":null,"level":0,"site":null,"back":null},{"plot":2,"kind":null,"level":0,"site":null,"back":null},{"plot":3,"kind":null,"level":0,"site":null,"back":null}],` +
+		`"fuel":null,"books":{"earns":0,"costs":0,"nextAt":0},"back":null}`; string(data) != want {
 		t.Errorf("yard = %s\nwant   %s", data, want)
 	}
 	if list, err := w.Yards(t.Context(), 999); err != nil || list == nil || len(list) != 0 {
@@ -501,7 +549,9 @@ func TestYardRaces(t *testing.T) {
 		return worked
 	}
 	build := func(plot int, kind sim.BuildingKind, k int) func(*Game) error {
-		return func(g *Game) error { return g.Build(t.Context(), w.ours, y, plot, kind, key(k)) }
+		return func(g *Game) error {
+			return g.Build(t.Context(), w.ours, y, plot, kind, w.yardPrices().price(kind.Level(1).Price), key(k))
+		}
 	}
 	if n := together(build(1, sim.Depot, 1), build(1, sim.Depot, 2), build(2, sim.Office, 3), build(1, sim.Wash, 4), build(3, sim.Depot, 5)); n != 1 {
 		t.Errorf("%d of them work at once, want 1", n)
@@ -520,7 +570,9 @@ func TestYardRaces(t *testing.T) {
 		t.Errorf("%d times the money came back, and there are %d", n, w.cash())
 	}
 	grow := func(k int) func(*Game) error {
-		return func(g *Game) error { return g.GrowYard(t.Context(), w.ours, y, key(k)) }
+		return func(g *Game) error {
+			return g.GrowYard(t.Context(), w.ours, y, w.yardPrices().price(sim.SmallYard.Terms().Grow.Price), key(k))
+		}
 	}
 	if n := together(grow(60), grow(61), build(1, sim.Depot, 62), grow(60)); w.cash() < 0 || n < 1 {
 		t.Errorf("%d worked, and there are %d", n, w.cash())
@@ -789,5 +841,133 @@ func TestWhatTheNextTruckBrings(t *testing.T) {
 	w.clock.advance(8 * 24 * time.Hour)
 	if x := next(); x != nil {
 		t.Errorf("after a real week without a trip, it brings %+v", x)
+	}
+}
+
+// An admin changes what everything costs while a player looks at the old prices. Then nothing
+// happens, and the page gets the new ones.
+func TestNobodyPaysAPriceThatHeHasNotSeen(t *testing.T) {
+	w := newWorld(t)
+	w.earn(200_000 * sim.Euro)
+	w.visited(w.ours, "berlin")
+	must(t, w.MoveYard(t.Context(), w.ours, 1, w.free("prague")[0], key(1))) // the first time is free
+	usual := func(m sim.Money) sim.Money { return m }
+	told := 0
+	w.OnNextChange = func(company, truck int64) {
+		if company == w.ours && truck == 0 {
+			told++
+		}
+	}
+	place := w.free("prague")[0]
+	try := func(k int, price func(sim.Money) sim.Money) map[string]error {
+		_, buys := w.Game.BuyYard(t.Context(), w.ours, "berlin", "", price(sim.YardLand), key(k))
+		return map[string]error{
+			"build": w.Game.Build(t.Context(), w.ours, 1, 1, sim.Wash, price(sim.Wash.Level(1).Price), key(k+1)),
+			"grow":  w.Game.GrowYard(t.Context(), w.ours, 1, price(sim.SmallYard.Terms().Grow.Price), key(k+2)),
+			"move":  w.Game.MoveYard(t.Context(), w.ours, 1, place, price(sim.YardMove), key(k+3)),
+			"buy":   buys,
+		}
+	}
+	w.change(changes{"yardPrices": new(int64(150))})
+	cash := w.cash()
+	for what, err := range try(10, usual) {
+		if !errors.Is(err, ErrOtherPrice) {
+			t.Errorf("%s for the old price: %v", what, err)
+		}
+	}
+	if told != 4 || w.cash() != cash {
+		t.Errorf("the page was told %d times, and %d are paid", told, cash-w.cash())
+	}
+	for what, err := range try(20, func(m sim.Money) sim.Money { return m * 3 / 2 }) {
+		if err != nil {
+			t.Errorf("%s for the new price: %v", what, err)
+		}
+	}
+	if paid := cash - w.cash(); paid != (sim.YardLand+sim.Wash.Level(1).Price+sim.SmallYard.Terms().Grow.Price+sim.YardMove)*3/2 {
+		t.Errorf("all together costs %d", paid)
+	}
+}
+
+// Whatever an admin has done with the prices in the meantime: the page says exactly what
+// comes back, and until when.
+func TestThePageKnowsWhatComesBack(t *testing.T) {
+	w := newWorld(t)
+	w.earn(900_000 * sim.Euro)
+	w.visited(w.ours, "berlin")
+	set := func(percent int64) { w.change(changes{"yardPrices": &percent}) }
+	now := func(list []Back) sim.Money { // like the page
+		for _, b := range list {
+			if b.Until == nil || *b.Until >= w.clock.now().UnixMilli() {
+				return b.Amount
+			}
+		}
+		t.Fatalf("nothing in %+v", list)
+		return 0
+	}
+	set(50)
+	id, err := w.BuyYard(t.Context(), w.ours, "berlin", "", key(1))
+	must(t, err)
+	w.exec(`UPDATE yard SET size = 'large' WHERE id = $1`, id)
+	must(t, w.Build(t.Context(), w.ours, id, 1, sim.FuelStation, key(2)))
+	w.passGame(17 * time.Hour)
+	if y := w.yardIn("berlin"); y.Plots[0].Level != 1 || y.Plots[0].Site != nil || y.Plots[1].Back != nil || w.home().Back != nil {
+		t.Fatalf("yard = %+v", y)
+	}
+	set(133)
+	must(t, w.Build(t.Context(), w.ours, id, 1, sim.FuelStation, key(3)))
+	w.clock.advance(4 * time.Minute)
+	must(t, w.Build(t.Context(), w.ours, id, 2, sim.Wash, key(4)))
+	set(100)
+	look := func(when string, stops int) YardView {
+		t.Helper()
+		y := w.yardIn("berlin")
+		if len(y.Back) != stops || y.Back[stops-1].Until != nil {
+			t.Errorf("%s, a yard brings back %+v, want %d steps", when, y.Back, stops)
+		}
+		return y
+	}
+	tear := look("in the first minutes", 3).Plots[0].Back
+
+	// Everything is tried in a copy of now and then taken back.
+	try := func(what string, says []Back, do func(key string) (sim.Money, error)) {
+		t.Helper()
+		k := key(1000 + w.count(`SELECT count(*) FROM fleet_command`))
+		if gives, err := do(k); err != nil || gives != now(says) {
+			t.Errorf("%s: the page says %d of %+v, and the server gives %d, %v", what, now(says), says, gives, err)
+		}
+	}
+	w.clock.advance(7 * time.Minute) // only the second one is still free
+	y := look("after 11 minutes", 2)
+	try("stopping the first one", y.Plots[0].Site.Back, func(k string) (sim.Money, error) { return w.StopBuilding(t.Context(), w.ours, id, 1, k) })
+	try("tearing it down", tear, func(k string) (sim.Money, error) { return w.TearDown(t.Context(), w.ours, id, 1, k) })
+	until := *y.Plots[1].Site.Back[0].Until
+	w.clock.advance(time.UnixMilli(until).Sub(w.clock.now()))
+	y = look("in the last free millisecond", 2)
+	if now(y.Plots[1].Site.Back) != sim.Wash.Level(1).Price*133/100 {
+		t.Errorf("stopping gives back %+v", y.Plots[1].Site.Back)
+	}
+	w.clock.advance(time.Millisecond)
+	if after := look("one later", 1); now(after.Back) != now(y.Back) || now(after.Plots[1].Site.Back) != sim.Wash.Level(1).Price*133/100/2 {
+		t.Errorf("before %+v, after %+v", y.Back, after.Back)
+	}
+	try("giving it all up", y.Back, func(k string) (sim.Money, error) { return w.LeaveYard(t.Context(), w.ours, id, k) })
+	w.wantBooksInOrder()
+}
+
+// New costs and earnings count from the moment in which an admin changes them.
+func TestNewCostsDoNotCountBackwards(t *testing.T) {
+	w := newWorld(t)
+	w.exec(`DELETE FROM game_event WHERE kind NOT LIKE 'yard%'`)
+	w.stands(1, sim.Office, 2)
+	w.stands(2, sim.Wash, 1)
+	w.passGame(3 * day)
+	w.change(changes{"yardCosts": new(int64(400)), "yardEarnings": new(int64(50))})
+	w.passGame(3 * day)
+	w.change(changes{"yardCosts": new(int64(0))})
+	w.passGame(day)
+	c, e := float64(costs(sim.Office, 2)+costs(sim.Wash, 1)), float64(earns(sim.Wash, 1))
+	want := (e*3+e/2*4)/7 - (c*3+c*4*3)/7
+	if l := w.lines("yard"); len(l) != 1 || math.Abs(float64(l[0].Amount)-want) > 2 {
+		t.Errorf("bill = %+v, want %.1f", l, want)
 	}
 }

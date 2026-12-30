@@ -165,22 +165,33 @@ func (g *Game) leaveYard(ctx context.Context, tx pgx.Tx, truckID int64, p plan) 
 		if tag.RowsAffected() == 0 {
 			return ErrNewPlan // somebody was quicker
 		}
+		return schedule(ctx, tx, g.now(), fuelTaken, fuelTakenPayload{p.base.YardID})
 	}
 	return nil
 }
 
+// fuelTaken comes when a truck has left with fuel of the own station. The next loads of the
+// others may have counted with it.
+const fuelTaken = "fuel_taken"
+
+type fuelTakenPayload struct {
+	YardID int64 `json:"yardId"`
+}
+
 // officeSees is a query for the cities whose loads the company in $1 always sees: those
 // with an office, and around a large one also the nearest others. Which ones those are
-// follows only from the map.
+// follows only from the map. A smaller office does not look at any other city, because
+// that means looking for a road from each of them.
 var officeSees = func() string {
 	var around []string
 	for _, l := range sim.Office.Levels() {
 		around = append(around, fmt.Sprint(l.Cities))
 	}
+	others := `(ARRAY[` + strings.Join(around, ", ") + `])[b.level]`
 	return `SELECT c.id FROM yard_books w JOIN yard y ON y.company_id = w.company_id AND y.left_at IS NULL JOIN building b ON b.yard_id = y.id AND b.kind = 'office' AND b.level > 0
 			JOIN city h ON h.id = y.city_id
-			CROSS JOIN LATERAL (SELECT o.id FROM city o WHERE o.id = h.id OR EXISTS (SELECT FROM route_cache r WHERE r.from_city = o.id)
-				ORDER BY power((o.lon - h.lon) * cos(radians(h.lat)), 2) + power(o.lat - h.lat, 2), o.id LIMIT 1 + (ARRAY[` + strings.Join(around, ", ") + `])[b.level]) c
+			CROSS JOIN LATERAL (SELECT h.id UNION ALL (SELECT o.id FROM city o WHERE ` + others + ` > 0 AND o.id <> h.id AND EXISTS (SELECT FROM route_cache r WHERE r.from_city = o.id)
+				ORDER BY power((o.lon - h.lon) * cos(radians(h.lat)), 2) + power(o.lat - h.lat, 2), o.id LIMIT ` + others + `)) c
 		WHERE w.company_id = $1 AND NOT w.is_asleep`
 }()
 
@@ -249,6 +260,11 @@ func (y *yard) best(k sim.BuildingKind) sim.BuildingLevel {
 	return k.Level(most)
 }
 
+// room is how many whole litres can still be ordered.
+func (y *yard) room() int64 {
+	return max(y.best(sim.FuelStation).Tank-y.tank.Ml-y.ordered.Ml, 0) / 1000
+}
+
 // OrderFuel buys fuel for the tank of the own station. The player has to know the price,
 // or nothing happens. As with the tank of a vehicle, no money leaves now: the trips pay
 // for what they burn.
@@ -259,7 +275,7 @@ func (g *Game) OrderFuel(ctx context.Context, companyID, yardID, litres int64, p
 		if err != nil {
 			return 0, err
 		}
-		room := (l.Tank - y.tank.Ml) / 1000
+		room := y.room()
 		switch {
 		case l.Tank == 0 || books == nil || books.isAsleep:
 			return 0, ErrNoStation
@@ -298,6 +314,7 @@ type YardFuel struct {
 	Litres  int64      `json:"litres"`
 	Tank    int64      `json:"tank"`
 	Price   sim.Money  `json:"price"`   // average one of a litre in it
+	Room    int64      `json:"room"`    // for an order. The numbers above are rounded, so nobody else can say that.
 	Ordered *FuelOrder `json:"ordered"` // null for none
 	Offer   FuelOffer  `json:"offer"`   // for an order
 }
@@ -318,7 +335,7 @@ func (g *Game) fuelIn(y *yard) *YardFuel {
 	if l.Tank == 0 {
 		return nil
 	}
-	v := &YardFuel{Litres: litres(y.tank.Ml), Tank: litres(l.Tank), Price: y.tank.Price(), Offer: FuelOffer{g.stationPrice(y.city, l), g.clock.DayStart(g.clock.Day(g.now()) + 1).UnixMilli()}}
+	v := &YardFuel{Litres: litres(y.tank.Ml), Tank: litres(l.Tank), Price: y.tank.Price(), Room: y.room(), Offer: FuelOffer{g.stationPrice(y.city, l), g.clock.DayStart(g.clock.Day(g.now()) + 1).UnixMilli()}}
 	if y.fuelComes != nil {
 		v.Ordered = &FuelOrder{litres(y.ordered.Ml), y.ordered.Price(), y.fuelComes.UnixMilli()}
 	}
