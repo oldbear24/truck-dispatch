@@ -1,12 +1,14 @@
 // What the messages say about the player's vehicles.
 import type { Driver, How, NextLoad, Offered, OfferedTrailer, Order, Trailer, Trip, TripReport, TripSummary, Truck } from './api';
 import { endOf, isAtLoad, nextLoads, placeOf } from './fleet';
-import { money, plural, roundChange } from './format';
+import { clock, money, plural, roundChange } from './format';
 import type { Message } from './Messages';
 import { isWithoutDriver } from './people/crew';
 import { dueNow } from './shop/words';
 import { typeName } from './vehicles';
+import { isGivenUp } from './legs';
 import { type Names, listText, loadEnds, standsAt, tripEnds } from './names';
+import { stopText } from './road/stops';
 import { endsAt } from './text';
 import { calledIn, kindText, titleOf } from './trailers/words';
 
@@ -21,17 +23,29 @@ export function isFirstDelivery(trips: TripSummary[], trip: number): boolean {
   return paid.length === 1 && paid[0]!.id === trip;
 }
 
+/** A vehicle has come to the stop where the player wanted it to wait. */
+export function stoppedText({ id, name, at }: Truck, names: Names): Text {
+  const { stop, load } = at!;
+  return {
+    truck: id, title: `${name} waits at ${stopText(stop)}`,
+    detail: load ? `The load for ${names.city(load.to)} is still on board. Deliver it by ${clock(load.dueAt)}.` : 'It is free for something else.',
+    links: [{ text: `Show ${name}`, to: { panel: 'trucks', truck: id } }],
+  };
+}
+
 /** A trip is over. The report is missing if it could not be loaded. */
 export function arrivedText({ trip, truck, report, isFirst, isFirstEver = false }: { trip: Trip; truck: Truck; report: TripReport | null; isFirst: boolean; isFirstEver?: boolean }, names: Names): Text {
   const { id, name, type } = truck;
   const city = names.city(trip.to);
   const goal = tripEnds(names, trip).to;
   const place = names.place(placeOf(truck));
-  const isPaid = trip.cargo !== null;
+  const gaveUp = isGivenUp(trip);
+  const isPaid = trip.cargo !== null && !gaveUp;
   return {
     truck: id, title: isFirstEver ? 'Your first delivery!' : `${name} ${isPaid ? 'delivered' : 'arrived'} ${goal.at}`, ...(isFirstEver && { isParty: true }), ...(report && { amount: roundChange(report.profit) }),
     detail: [
       isFirstEver && (place?.kind === 'customer' ? `${place.name} has his boxes, and nobody asks which Tuesday it is.` : `${name} delivered ${goal.at}.`),
+      gaveUp && `The load that you gave up is unloaded. The penalty was ${money(-trip.income!)}.`,
       report?.late && `It was late, so the customer paid ${money(report.penalty)} less.`,
       report?.costs?.fines && `It was too heavy, and the police took ${money(report.costs.fines)}.`,
       isFirst && `First visit to ${city}. It is in your notebook now.`,
