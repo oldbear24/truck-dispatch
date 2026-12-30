@@ -91,7 +91,7 @@ function bodyShape(kit: Kit, { condition, dirt = 0 }: Pick<Vehicle, 'condition' 
 export const hasPictures = ({ arts, pictures }: Kit): boolean => arts.some(({ art, start }) => art.kind !== 'number' || pictures.normal[start * 3]! > 0);
 
 /** Stickers, names and signs. They are in a group of their own, which stays visible while the lamps are off. */
-function createPictures(kit: Kit, sheet: number): Group | null {
+export function createPictures(kit: Kit, sheet: number): Group | null {
   const map = paintPictures(kit, sheet);
   if (!map) return null;
   const material = new MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });

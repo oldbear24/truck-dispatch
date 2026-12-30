@@ -94,3 +94,19 @@ export function project(spot: Vec, look: Look, box: Box, { width, height }: Size
   const scale = height / 2 / (Math.tan((lens / 2) * (Math.PI / 180)) * depth);
   return [width / 2 + dot(way, right) * scale, height / 2 - dot(way, up) * scale, depth];
 }
+
+/** The lens of an old phone, in degrees from the lower to the upper edge of a picture. */
+export const phoneLens = 40;
+
+/** Where the camera stands, and what it looks at. The vehicle fills the picture, and is never cut off by much. */
+export function standFor({ around, eye }: { around: number; eye: number }, { min, max }: Box, aspect: number): { at: Vec; target: Vec; middle: Vec } {
+  const a = (around * Math.PI) / 180;
+  const middle: Vec = [(min[0] + max[0]) / 2, 0, (min[2] + max[2]) / 2];
+  const [long, wide, high] = [max[0] - min[0], max[2] - min[2], max[1]];
+  const tan = Math.tan((phoneLens / 2) * (Math.PI / 180));
+  // Its width as one sees it from here, and how much nearer its front corner is
+  const seen = Math.abs(Math.sin(a)) * long + Math.abs(Math.cos(a)) * wide;
+  const nearer = (Math.abs(Math.cos(a)) * long + Math.abs(Math.sin(a)) * wide) / 2;
+  const distance = Math.max((seen / 2 / (tan * aspect)) * 1.14 + nearer * 0.72, (high / 2 / tan) * 1.14 + nearer);
+  return { at: [middle[0] + Math.cos(a) * distance, eye, middle[2] + Math.sin(a) * distance], target: [middle[0], high * 0.52, middle[2]], middle };
+}

@@ -6,6 +6,7 @@ import { dogOutline, type Free, frameAround, frameFor, frameForPlot, limitTurn, 
 import { css, hourOf, type Light } from './light';
 import { lightFor, type Outside, outsideText, weatherOf } from './outside';
 import { dogName, dogText, homeText, park, type Places, samePlaces, waiting, waitingText } from './places';
+import { feastText } from './feast';
 import { type Bed, beds, kinds, plans, type YardPlan, type YardSize } from './plan';
 import { type DecorSlot, decorSlots, type YardLook } from './decor/catalogue';
 import { lookOf, slotsIn } from './decor/rules';
@@ -197,7 +198,7 @@ function Yard({ gameTime, trucks, trailers = none, free, isPaused = false, outsi
       })}>
       <div ref={host} className="yard-scene" aria-hidden="true" />
       {size && !is3d && <Still free={area} size={size} light={light} places={drawn} models={models} bed={bed} season={season} isChristmas={isChristmas} weather={weather} plots={plots} marked={marked} colours={company.colours} wall={look.wall} hasDog={isHome} isFinal={shown === 'still'} />}
-      <p className="sr-only">{homeText(all, drawn)} {isHome && dogText(dog, bed)} {outsideText(outside, isChristmas)}</p>
+      <p className="sr-only">{homeText(all, drawn)} {all.filter(({ id, feast }) => feast && drawn.has(id)).map((v) => feastText(nameOf(v), v.feast!)).join(' ')} {isHome && dogText(dog, bed)} {outsideText(outside, isChristmas)}</p>
       {signs.map(({ kind, count, at: [x, y] }) => <p key={kind} className="yard-sign" aria-hidden="true" style={{ left: x, top: y }}>{waitingText(count, kind)}</p>)}
       {isReady && dogBed && isHome && !onSelectSlot && <DogMark place={is3d ? dogOutline(frame, size, beds[dogBed]) : stillDog(area, dogBed)} dog={dog} onPet={pet} />}
       {fields.map(({ i, text, near, ...place }) => <PlotMark key={i} text={text} near={near} isOpen={i === marked} onSelect={() => onSelectPlot!(i)} {...place} />)}

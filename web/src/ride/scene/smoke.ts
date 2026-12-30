@@ -25,9 +25,10 @@ export class Smoke {
       for (const { behind, up, side, wide, thick } of puffsAt(seconds, speed, amount, k)) {
         const [px, py, pz] = place(x - behind, z + side * (z < 0 ? -1 : 1));
         position.setXYZ(i, px, py + y + up, pz);
-        // Blue at first, and black when nearly nothing is left of the engine
-        const tone = (0.62 - 0.595 * this.amount) * (1 - 0.85 * night);
-        color.setXYZW(i, tone, tone * 1.03, tone * 1.12, thick);
+        // Blue at first, and black when nearly nothing is left of the engine. It is always darker than the road, or one would not see it there.
+        const tone = (0.085 - 0.06 * this.amount) * (1 - 0.85 * night);
+        const blue = 1 - this.amount;
+        color.setXYZW(i, tone, tone * (1.03 + 0.12 * blue), tone * (1.12 + 0.5 * blue), thick);
         width.setX(i++, wide);
       }
     });
