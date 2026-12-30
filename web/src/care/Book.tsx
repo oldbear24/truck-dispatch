@@ -1,13 +1,14 @@
 import { type BookEntry, getBook, type Truck } from '../api';
 import { useCityName } from '../cities';
 import { careParts } from '../garage/catalogue/maintenance';
-import { exactMoney, money, past } from '../format';
+import { exactMoney, past } from '../format';
 import { useLoaded } from '../hooks/useLoaded';
 import { Icon } from '../Icon';
 import { Link } from '../Link';
 import { Trouble } from '../panels/Trouble';
+import { amount } from '../shop/Bill';
 import './care.css';
-import { kmText, perKmText } from './words';
+import { kmText } from './words';
 
 const by: Record<BookEntry['by'], string> = { you: 'You wanted it', rule: 'By your rule', change: 'When everything was done for you again' };
 
@@ -24,17 +25,24 @@ export function Book({ truck }: { truck: Truck }) {
       {data?.entries.length === 0 && <p>No stamp yet. {truck.own?.care?.way === 'all' ? 'Everything is done for you with each trip, so there is nothing to write down.' : 'The first repair is the first page.'}</p>}
       {data && data.entries.length > 0 && (
         <>
-          <dl className="book-sum">
-            <div><dt>All repairs</dt><dd>{money(data.total)}</dd></div>
-            <div><dt>Each 100 km</dt><dd>{exactMoney(data.per100Km)}</dd></div>
-          </dl>
-          {data.isOld && <p className="notice">Its repairs cost {perKmText(data.per100Km)} by now. A new vehicle would need less.</p>}
-          <p className="hint">{data.isComplete ? 'The book is complete. That is worth a little more at a sale.' : 'Some parts were driven for too long, and a buyer sees that.'}</p>
+          {data.total > 0 && <dl className="book-sum">
+            <div><dt>All repairs</dt><dd>{amount(data.total)}</dd></div>
+            {data.per100Km !== null && <div><dt>Each 100 km</dt><dd>{exactMoney(data.per100Km)}</dd></div>}
+          </dl>}
+          {truck.own?.care?.way !== 'all' && !truck.own?.isInherited && <p className="hint">{data.isComplete ? 'The book is complete. That is worth a little more at a sale.' : 'Some parts were driven for too long, and a buyer sees that.'}</p>}
+          {data.isOld && <p className="hint">{truck.name} had another life before you. Nobody has written down what was done then.</p>}
           <ol>
             {data.entries.map((e) => (
               <li key={e.id} className="book-page">
-                <b>{e.items.map((i) => `${careParts[i.part]}${i.quality === 'cheap' ? ' (cheap)' : ''}`).join(', ')}</b><b>{money(e.price)}</b>
-                <small>{e.shop === 'own' ? 'Your workshop' : 'Workshop'} in {cityName(e.city)}, at {kmText(e.meters / 1000)}. {by[e.by]}.</small><small>{past(e.at)}</small>
+                {e.shop === null || e.city === null ? (
+                  <><b>The book begins</b><b /><small>All parts at 80%, at {kmText(e.meters / 1000)}. You look after it since then.</small></>
+                ) : (
+                  <>
+                    <b>{e.by === 'change' ? 'Everything back to 80%' : e.items.map((i) => `${careParts[i.part]}${i.quality === 'cheap' ? ' (cheap)' : ''}`).join(', ')}</b><b>{amount(e.price)}</b>
+                    <small>{e.shop === 'own' ? 'Your workshop' : 'Workshop'} in {cityName(e.city)}, at {kmText(e.meters / 1000)}. {by[e.by]}.</small>
+                  </>
+                )}
+                <small>{past(e.at)}</small>
               </li>
             ))}
           </ol>

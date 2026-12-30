@@ -35,7 +35,7 @@ import { SmallPlate } from '../numbers/SmallPlate';
 import { stopText } from '../road/stops';
 import { Book } from '../care/Book';
 import { CarePage } from '../care/CarePage';
-import { CareShort } from '../care/CarePart';
+import { CareShort, WearLine } from '../care/CarePart';
 import { FleetCare } from '../care/FleetCare';
 import { Diary } from '../diary/Diary';
 import { Flag } from '../diary/Flag';
@@ -107,7 +107,7 @@ function Fleet({ fleet, market, address, isPhone, now, drafts, newest, homeCity,
   const { truck: chosen, trailer: chosenTrailer } = address;
   const trailer = useTrailers()?.find((t) => t.id === chosenTrailer);
   const truck = chosenTrailer !== undefined ? undefined : fleet.find((t) => t.id === chosen) ?? (isPhone ? undefined : fleet[0]);
-  const needing = fleet.filter((t) => (t.own?.care?.needs.length ?? 0) > 0).length;
+  const needing = fleet.filter((t) => (t.own?.care?.due.length ?? 0) > 0).length;
   const list = (
     <>
       <ul className="fleet">
@@ -290,6 +290,7 @@ function Next({ truck, load, speed, isFirst, onCancelled }: { truck: Truck; load
       <Swap trailer={load.trailer} city={null} />
       <Steps quote={{ ...load, segments: load.segments ?? [] }} load={load} />
       {!load.fetches && <Approach legs={load.legs} />}
+      <WearLine wear={load.wear} truck={truck} speed={speed} />
       <OnTheWay {...load} speed={speed} />
       <dl className="load">
         <Ends legs={load.legs} />

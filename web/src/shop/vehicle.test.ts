@@ -20,6 +20,11 @@ describe('the vehicle of a player', () => {
     expect(vehicleOf({ ...newer, type: 'van' }).model).toBe('flea');
   });
 
+  it('shows how it looks from outside, on all axles', () => {
+    expect(vehicleOf({ ...truck({}), shape: { body: 50, tyres: 70 } }).condition).toEqual({ body: 50, 'tyres-1': 70, 'tyres-2': 70, 'tyres-3': 70 });
+    expect(vehicleOf(truck({})).condition).toBeUndefined();
+  });
+
   it('is stored without anything that is standard', () => {
     const vehicle: Vehicle = { ...now, name: ' Rosie ', parts: { exhaust: 'exhaust-low', horns: 'horns-twin' }, paint: { main: '#ffab1a', rims: '#000000' }, sign: '  ' };
     expect(dressOf(vehicle)).toEqual({ name: 'Rosie', look: { parts: { horns: 'horns-twin' }, paint: { rims: '#000000' }, sign: '' } });

@@ -34,6 +34,11 @@ describe('the diary of a vehicle', () => {
     expect(page({ goneAt: 5 }, false)).toContain('It went back to the dealer');
   });
 
+  it('knows what a used vehicle had done before', () => {
+    expect(page({ before: { meters: 412_000_000, years: 9 } })).toMatch(/Before you, it had 412,000 km in 9 years\. Together, that is 473,000 km\./);
+    expect(page({})).not.toContain('Before you');
+  });
+
   it('is empty before the first trip, and has no last badge to reach at some point', () => {
     expect(page({ trips: 0, meters: 0, first: null, longest: null, bestMonth: null, countries: [], cities: [], badges: [] })).toContain('The first trip is the first line.');
     expect(page({ nextBadge: null })).not.toContain('not reached yet');
