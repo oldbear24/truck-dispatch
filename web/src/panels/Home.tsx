@@ -50,7 +50,7 @@ import type { YardNews } from '../yards/useYardNews';
 import { VisitPanel } from '../yards/VisitPanel';
 import { growthOf, viewOf } from '../yards/words';
 import { CallCard } from '../service/CallCard';
-import type { Service } from '../service/service';
+import { isAtHome, type Service } from '../service/service';
 import { YardCard, YardNewsCard } from '../yards/YardCard';
 import { Progress } from './Trucks';
 import { TripLine } from './Trips';
@@ -134,7 +134,7 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
 
   const open = (visit === undefined && !isDecor && !isLand && yard?.plots.find((p) => p.plot === openPlot)) || null;
   const [preview, setPreview] = useState<PlotView | null>(null);
-  const helpers = cards.service.trucks.filter((t) => t.yardId === yard?.id && t.companyId === me.company.id).map((t) => (t.job && now >= t.job.startsAt ? null : t.name));
+  const helpers = cards.service.trucks.filter((t) => t.yardId === yard?.id && t.companyId === me.company.id).map((t) => (isAtHome(t, now) ? t.name : null));
   // The picture changes only with the steps of a building site, not with every second.
   const views = JSON.stringify(visited?.plots ?? yard?.plots.map((p) => (preview && p === open ? preview : { ...viewOf(p, now), ...(p.kind === 'workshop' && { helpers }) })) ?? []);
   const plots = useMemo((): PlotView[] => (JSON.parse(views) as PlotView[]).map(({ kind, level, site, helpers }) => ({ kind, level, site, ...(helpers && { helpers }) })), [views]);
