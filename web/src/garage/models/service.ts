@@ -32,7 +32,7 @@ const hired = { quick: { main: '#f2f5f6', second: '#f0801c', rims: '#c3c9cd' }, 
 
 /** What the garage knows about such a truck: its cab, its colours and its lamps. */
 export function wornBy({ kind, colours, name, dirt, plate }: ServiceLook): Vehicle {
-  if (kind === 'cheap') return { model: 'bozena', ...(plate && { plate }), paint: hired.cheap, dirt: dirt ?? 0.6, condition: { body: 52 }, parts: { beacons: 'beacons-twin', exhaust: 'exhaust-low', visor: null, scheme: 'scheme-roof' } };
+  if (kind === 'cheap') return { model: 'bozena', ...(plate && { plate }), paint: hired.cheap, dirt: dirt ?? 0.6, condition: { body: 34 }, parts: { beacons: 'beacons-twin', exhaust: 'exhaust-low', visor: null, scheme: 'scheme-roof' } };
   const paint = kind === 'quick' || !colours ? hired.quick : { main: colours[0], second: colours[1], rims: '#c3c9cd' };
   return { model: 'city', paint, dirt: dirt ?? 0.15, ...(name && { name }), ...(plate && { plate }), parts: { beacons: 'beacons-bar', ...(name && { plate: 'plate-front' }), sidelamps: 'lamps-marker', scheme: 'scheme-twotone' } };
 }

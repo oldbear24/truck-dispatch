@@ -1,5 +1,5 @@
 import { plateOf } from '../catalogue/vehicles';
-import { addDoor, addFloorOfCab, addIndicator, addInside, addLower, addWipers, type Cab, type Job } from './cab';
+import { addDoor, addFloorOfCab, addIndicator, addInside, addLower, addWipers, type Cab, type Job, onBumper } from './cab';
 import type { Point } from './kit';
 import { bright, chrome, dark, plastic, white } from './looks';
 import { type Column, Shell, type Skin } from './shell';
@@ -70,16 +70,18 @@ function addFace(b: Job['b'], vehicle: Job['vehicle'], damage: Job['damage']): v
     b.lamp([1.4, 1.02, 0.83], 1.1, '#ffe9bf');
     addIndicator(b, [1.08, 1.5, 0.98], [0.16, 0.1, 0.16]);
   });
-  if (damage) {
-    // A dent in the bumper, held by tape
-    b.place([1.356, 0.6, -0.55], {}, () => {
-      b.box([0.02, 0.3, 0.07], [0, -0.15, 0], '#b8bcc0', { gloss: 0.3 }, { x: 24 });
-      b.box([0.03, 0.3, 0.07], [0, -0.15, 0], '#a9adb1', { gloss: 0.3 }, { x: -24 });
+  onBumper(b, { high: 0.76, half: 1.24 }, damage > 1, () => {
+    if (damage) {
+      // A dent in the bumper, held by tape
+      b.place([1.356, 0.6, -0.55], {}, () => {
+        b.box([0.02, 0.3, 0.07], [0, -0.15, 0], '#b8bcc0', { gloss: 0.3 }, { x: 24 });
+        b.box([0.03, 0.3, 0.07], [0, -0.15, 0], '#a9adb1', { gloss: 0.3 }, { x: -24 });
+      });
+    }
+    b.fine(() => {
+      for (const z of [0.42, -0.42]) b.box([0.06, 0.1, 0.09], [1.38, 0.5, z], dark, plastic);
     });
-  }
-  b.fine(() => {
-    for (const z of [0.42, -0.42]) b.box([0.06, 0.1, 0.09], [1.38, 0.5, z], dark, plastic);
+    addNumber(b, plateOf(vehicle), [1.374, 0.57, 0], 1, 0.03);
   });
-  addNumber(b, plateOf(vehicle), [1.374, 0.57, 0], 1, 0.03);
   b.shine([4.6, 0], [6.4, 4.6], '#ffe2ae', 0.6);
 }

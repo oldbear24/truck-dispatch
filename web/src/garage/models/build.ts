@@ -2,7 +2,7 @@ import { conditionOf } from '../catalogue/maintenance';
 import { fittedOn } from '../catalogue/rules';
 import { modelOf, type Vehicle } from '../catalogue/vehicles';
 import type { Job } from './cab';
-import { Kit } from './kit';
+import { Kit, light } from './kit';
 import type { Scheme } from './schemes';
 import { addRigid } from './rigid';
 import { addTractor } from './tractors';
@@ -35,6 +35,9 @@ function addUnit(b: Kit, vehicle: Vehicle, unit: 0 | 1, isAlone: boolean): void 
   b.coats[unit] = { ...paint, scheme: (fitted.scheme?.slice('scheme-'.length) ?? 'plain') as Scheme, area: [0, 0, 1, 1] };
   const job: Job = { b, vehicle, fitted, damage: damageOf(vehicle), isAlone };
   const build = { tractor: addTractor, rigid: addRigid, van: addVan, trailer: addTrailer }[model.kind];
+  const lamps = b.halos.length;
   b.part('body', () => build(job));
+  // A wreck has only one eye left, see material.ts for its glass.
+  if (job.damage > 1) b.halos.splice(lamps, Infinity, ...b.halos.slice(lamps).filter(({ at, colour }) => !(at[2] < 0 && light(colour)[2]! > 0.35)));
 }
 

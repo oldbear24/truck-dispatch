@@ -1,5 +1,5 @@
 import { plateOf } from '../catalogue/vehicles';
-import { addDoor, addFloorOfCab, addIndicator, addInside, addLower, addWipers, type Cab, type Job } from './cab';
+import { addDoor, addFloorOfCab, addIndicator, addInside, addLower, addWipers, type Cab, type Job, onBumper } from './cab';
 import { addExtras } from './extras';
 import { arc, blend, type Kit, type Look, type Point } from './kit';
 import { bright, chrome, dark, iron, plastic, red, steel, tail, white } from './looks';
@@ -193,12 +193,12 @@ function addFleaFace({ b, vehicle, damage }: Job, { front, bumper, half }: Van):
     b.facing([[-0.1, 0.09], [0.1, 0.09], [0, -0.08]], 0.09, [front + 0.055, 0.86, 0], b.coat.second, { gloss: 0.7, rust: 0.4 }, 0.014);
   });
   // Somebody has parked by ear.
-  addNumber(b, plateOf(vehicle), [front + bumper.out + 0.018, 0.375, 0], 1, 0.04, damage > 1 ? 4 : 0);
+  onBumper(b, { high: bumper.high, half }, damage > 1, () => addNumber(b, plateOf(vehicle), [front + bumper.out + 0.018, 0.375, 0], 1, 0.04));
   b.shine([front + 2.9, 0], [4.8, 3.6], '#ffe2ae', 0.55);
 }
 
 /** Big slanted eyes that reach around the corner, and a beak between them. */
-function addLargoFace({ b, vehicle }: Job, { front, bumper, cab }: Van): void {
+function addLargoFace({ b, vehicle, damage }: Job, { front, bumper, half, cab }: Van): void {
   b.mirrored(() => {
     b.place([front - 0.06, 0.66, 0.66], { y: -34 }, () => {
       const eye: Point[] = [[-0.26, 0.05], [0.14, 0.0], [0.34, 0.16], [0.3, 0.36], [-0.1, 0.24]];
@@ -215,7 +215,7 @@ function addLargoFace({ b, vehicle }: Job, { front, bumper, cab }: Van): void {
     b.fine(() => { for (const [y, w] of [[0.27, 0.56], [0.19, 0.5], [0.11, 0.38]] as const) b.box([0.02, 0.025, w], [front + 0.036, 0.6 + y, 0], '#8b98a5', chrome); });
     b.facing([[-0.13, 0.1], [0.13, 0.1], [0, -0.08]], 0.07, [front + 0.06, 0.9, 0], b.coat.second, { gloss: 0.7 }, 0.012);
   });
-  addNumber(b, plateOf(vehicle), [front + bumper.out + 0.018, 0.42, 0], 1, 0.04);
+  onBumper(b, { high: bumper.high, half }, damage > 1, () => addNumber(b, plateOf(vehicle), [front + bumper.out + 0.018, 0.42, 0], 1, 0.04));
   const seam = blend(b.coat.main, '#0c1118', 0.6);
   // A sliding door on the right side
   cab.shell.seam(b, [[-2.35, 2.36], [-2.35, 1.0]], seam);

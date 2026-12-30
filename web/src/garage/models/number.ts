@@ -6,10 +6,10 @@ export const numberSize: [number, number] = [0.52, 0.11];
 
 /**
  * A number plate. `at` is the middle of its face, and `way` is 1 at the front end and -1 behind. `deep` is how far its holder reaches
- * back to the vehicle, and without one it lies flat on something. `lean` is how much it hangs down on one side, in degrees.
+ * back to the vehicle, and without one it lies flat on something.
  */
-export function addNumber(b: Kit, plate: Plate, [x, y, z]: Vec, way: 1 | -1, deep = 0, lean = 0): void {
-  b.place([x, y, z], { x: lean }, () => {
+export function addNumber(b: Kit, plate: Plate, [x, y, z]: Vec, way: 1 | -1, deep = 0): void {
+  b.place([x, y, z], {}, () => {
     if (deep) {
       // Only the sides that one can see: nobody looks from below, and the plate itself is in front.
       const [half, up, back] = [numberSize[0] / 2, numberSize[1] / 2, -way * deep];
