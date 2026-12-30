@@ -1,5 +1,5 @@
 import { average, chance, type Path, spotAt, step } from './path';
-import { type Mesh, MeshBuilder, type Things, ThingsBuilder, type Tone } from './pieces';
+import { besideWay, type Mesh, MeshBuilder, type Things, ThingsBuilder, type Tone } from './pieces';
 import { hasSign, rowsAt, type Sign, type Stage } from './signs';
 import { addMouth as addOpening } from './mouths';
 import { type Lifted, type OwnRoad, placeAt, type Raised, room } from './net';
@@ -67,6 +67,9 @@ const bankHigh = 7;
 const mouth = 11;
 /** Samples of a tunnel that is worth its name. */
 const shortTunnel = 34;
+/** Where the road goes over itself, metres from one lane to the other one. */
+const loopHigh = 6.3;
+const loopSquare = 24;
 const carRoads: ReadonlySet<LineKind> = new Set(['motorway', 'dual', 'road', 'street', 'ramp']);
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
@@ -143,6 +146,35 @@ export class Road implements OwnRoad {
     const wide = average(Float64Array.from({ length: count }, (_, i) => reach(i)), () => 30);
     const soft = average(average(this.land, (i) => wide[i]!), (i) => wide[i]!);
     this.level = average(gentle(soft, (i) => step * (wide[i]! > 30 ? steepest.motorway : steepest.street)), () => 9);
+    this.loops = this.findLoops();
+  }
+
+  /** The places where the way crosses itself, with both samples in both orders. */
+  private readonly loops: { low: number; high: number }[];
+
+  private readonly squares = new Map<number, number[]>();
+
+  private findLoops(): Road['loops'] {
+    const { x, z, count } = this.path;
+    const size = loopSquare;
+    const { squares } = this;
+    const found: Road['loops'] = [];
+    for (let i = 0; i + 1 < count; i++) {
+      const [a, b] = [Math.floor(x[i]! / size), Math.floor(z[i]! / size)];
+      for (let u = a - 1; u <= a + 1; u++) for (let v = b - 1; v <= b + 1; v++) for (const k of squares.get(u * 1_000_003 + v) ?? []) {
+        if (i - k < 12) continue;
+        const [ax, az, bx, bz] = [x[i + 1]! - x[i]!, z[i + 1]! - z[i]!, x[k + 1]! - x[k]!, z[k + 1]! - z[k]!];
+        const across = ax * bz - az * bx;
+        const [cx, cz] = [x[k]! - x[i]!, z[k]! - z[i]!];
+        const [s, t] = [(cx * bz - cz * bx) / across, (cx * az - cz * ax) / across];
+        if (s >= 0 && s < 1 && t >= 0 && t < 1) found.push({ low: k, high: i }, { low: i, high: k });
+      }
+      const key = a * 1_000_003 + b;
+      const list = squares.get(key);
+      if (list) list.push(i);
+      else squares.set(key, [i]);
+    }
+    return found;
   }
 
   get pieces(): number {
@@ -297,8 +329,21 @@ export class Road implements OwnRoad {
     return own + (sum / Math.max(1, count) - own) * smooth(1 - away / flattens);
   }
 
-  /** Height of the road without roundabouts: softly along the land, up to bridges and down into tunnels below a river. */
+  /** Height of the road without roundabouts. Where it goes over itself, as in the loop of a junction, the upper part is high enough for a truck. */
   private plainHeightAt(i: number): number {
+    let height = this.baseHeightAt(i);
+    for (const { low, high } of this.loops) {
+      const long = Math.min(48, (high > low ? high - low : low - high) * 0.85);
+      if (Math.abs(i - high) >= long) continue;
+      const between = this.baseHeightAt(high) - this.baseHeightAt(low);
+      // Almost at the same height, it is a junction.
+      if (between > 1.5) height += Math.max(0, loopHigh - between) * smooth(1 - Math.abs(i - high) / long);
+    }
+    return height;
+  }
+
+  /** The height softly along the land, up to bridges and down into tunnels below a river. */
+  private baseHeightAt(i: number): number {
     const k = Math.max(0, Math.min(this.path.count - 1, i));
     let height = this.heights.get(k);
     if (height !== undefined) return height;
@@ -331,6 +376,28 @@ export class Road implements OwnRoad {
     const soft = more > foot ? more : more < -foot ? 0 : (more + foot) ** 2 / (4 * foot);
     // Down a long hill, it would never meet its level.
     return soft * smooth(Math.min(1, (rampLong - far) / 40));
+  }
+
+  /** What the banks of a piece have to leave free, together with other parts of the same way that come by lower down, as in a loop. */
+  private withItself({ below, beside }: Pick<Lifted, 'below' | 'beside'>, piece: number): Pick<Lifted, 'below' | 'beside'> {
+    const { x, z, count } = this.path;
+    const all = { below: new Set(below), beside: { right: new Map(beside.right), far: new Map(beside.far) } };
+    for (let i = Math.max(0, piece * pieceLength - 1); i <= Math.min(count - 1, (piece + 1) * pieceLength + 1); i++) {
+      const [a, b] = [Math.floor(x[i]! / loopSquare), Math.floor(z[i]! / loopSquare)];
+      for (let u = a - 1; u <= a + 1; u++) for (let v = b - 1; v <= b + 1; v++) for (const k of this.squares.get(u * 1_000_003 + v) ?? []) {
+        if (Math.abs(k - i) < 12 || this.heightAt(i) - this.heightAt(k) < 2.5) continue;
+        const side = besideWay(this.path, [i], x[k]!, z[k]!);
+        const [own, other] = [this.edgesAt(i), this.edgesAt(k)];
+        // Only what is beside this sample, and not in front of it
+        if (Math.abs(side) > 26 || Math.hypot(x[k]! - x[i]!, z[k]! - z[i]!) > 26) continue;
+        const wide = Math.max(-other.far, other.right);
+        const [toRight, toFar] = [side - wide - own.right, own.far - side - wide];
+        if (toRight < 0.3 && toFar < 0.3) all.below.add(i);
+        else if (toRight > 0) all.beside.right.set(i, Math.min(all.beside.right.get(i) ?? 99, toRight));
+        else all.beside.far.set(i, Math.min(all.beside.far.get(i) ?? 99, toFar));
+      }
+    }
+    return all;
   }
 
   /** Height of the land under the road. */
@@ -486,7 +553,8 @@ export class Road implements OwnRoad {
     const heights = Float32Array.from({ length: to - from + 1 }, (_, k) => this.heightAt(from + k));
 
     const lifted = this.liftedAt(piece);
-    const { joined, below, beside, level } = lifted;
+    const { joined, level } = lifted;
+    const { below, beside } = this.withItself(lifted, piece);
     interface Section extends Profile { at: (side: number, y?: number) => [number, number, number]; high: number; /** Height of the land. */ low: number; isDeck: boolean; isTunnel: boolean }
     const sectionAt = (i: number): Section => {
       const { x, z, dx, dz } = spotAt(path, i);
