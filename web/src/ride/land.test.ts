@@ -191,7 +191,7 @@ describe('a way that goes over itself', () => {
 
   it('leaves enough room for a truck, and rises to that evenly', () => {
     expect(best).toBeLessThan(step);
-    expect(over.heightAt(crossing) - over.heightAt(low)).toBeGreaterThan(6);
+    expect(over.heightAt(crossing) - over.heightAt(low)).toBeGreaterThan(5.5);
     for (let i = 1; i < count; i++) expect(Math.abs(over.heightAt(i) - over.heightAt(i - 1)) / step).toBeLessThan(0.13);
   });
 });

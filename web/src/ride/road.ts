@@ -68,7 +68,7 @@ const mouth = 11;
 /** Samples of a tunnel that is worth its name. */
 const shortTunnel = 34;
 /** Where the road goes over itself, metres from one lane to the other one. */
-const loopHigh = 6.3;
+const loopHigh = 5.7;
 const loopSquare = 24;
 const carRoads: ReadonlySet<LineKind> = new Set(['motorway', 'dual', 'road', 'street', 'ramp']);
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -333,7 +333,8 @@ export class Road implements OwnRoad {
   private plainHeightAt(i: number): number {
     let height = this.baseHeightAt(i);
     for (const { low, high } of this.loops) {
-      const long = Math.min(48, (high > low ? high - low : low - high) * 0.85);
+      // On the way to the lower part there can be less room than on the other side.
+      const long = i > high === low > high ? Math.min(52, Math.abs(high - low) * 0.95) : 52;
       if (Math.abs(i - high) >= long) continue;
       const between = this.baseHeightAt(high) - this.baseHeightAt(low);
       // Almost at the same height, it is a junction.
@@ -376,6 +377,21 @@ export class Road implements OwnRoad {
     const soft = more > foot ? more : more < -foot ? 0 : (more + foot) ** 2 / (4 * foot);
     // Down a long hill, it would never meet its level.
     return soft * smooth(Math.min(1, (rampLong - far) / 40));
+  }
+
+  /** Whether a lower part of the same way comes closer to the middle of a sample than told. */
+  private hasItselfBelow(i: number, reach: number): boolean {
+    const { x, z } = this.path;
+    const { far, right } = this.edgesAt(i);
+    const [px, pz] = placeAt(this.path, i, (far + right) / 2);
+    const [a, b] = [Math.floor(px / loopSquare), Math.floor(pz / loopSquare)];
+    for (let u = a - 1; u <= a + 1; u++) for (let v = b - 1; v <= b + 1; v++) for (const k of this.squares.get(u * 1_000_003 + v) ?? []) {
+      if (Math.abs(k - i) < 12 || this.heightAt(i) - this.heightAt(k) < 2.5) continue;
+      const other = this.edgesAt(k);
+      const side = besideWay(this.path, [k], px, pz);
+      if (Math.hypot(x[k]! - px, z[k]! - pz) < Math.max(-other.far, other.right) + reach && side > other.far - reach && side < other.right + reach) return true;
+    }
+    return false;
   }
 
   /** What the banks of a piece have to leave free, together with other parts of the same way that come by lower down, as in a loop. */
@@ -670,7 +686,8 @@ export class Road implements OwnRoad {
       const isDashed = isWide(kind) ? i % 4 === 0 : i % 2 === 0;
       if (isDashed && kind !== 'ramp') line((s) => s.lane, 0.15);
       if (isDashed && hasTwoHalves(a, b)) line((s) => s.middle - 4.4, 0.15);
-      if (isDeck && i % 7 === 0 && b.high - b.low > 2) {
+      // A pillar never stands on a road.
+      if (isDeck && i % 7 === 0 && b.high - b.low > 2 && !below.has(i) && !this.hasItselfBelow(i, (b.right - b.far) * 0.35 + 0.8)) {
         const { dx, dz } = spotAt(path, i);
         const [px, , pz] = b.at((b.right + b.far) / 2);
         mesh.box([px, b.low - 1, pz], [1.6, b.high - b.low, (b.right - b.far) * 0.7], [dx, dz], 'concrete');
