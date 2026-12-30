@@ -38,7 +38,7 @@ interface Props {
 
 /** One plot: what stands there, what happens there, and what can be built. */
 export function PlotPanel({ yard, plot, balance, speed, now, onPreview, service, everybody, companyId }: Props) {
-  const { data: catalogue, error, reload } = useLoaded(getYardCatalogue, 'catalogue');
+  const { data: catalogue, error, reload } = useLoaded(() => getYardCatalogue(yard.id), yard.id);
   const state = plot.site ? 'site' : plot.kind ? 'building' : 'free';
   /** A player with only one truck should hear of a second one before the money is gone. */
   const trucks = trucksOf(everybody, companyId);

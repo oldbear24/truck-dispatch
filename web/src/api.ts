@@ -1081,7 +1081,8 @@ export interface YardCatalogue {
   land: { price: number; percentBack: number; /** What a move costs after the free one. */ move: number };
 }
 
-export const getYardCatalogue = () => request<YardCatalogue>('/api/yard/catalogue');
+/** @param yard For which the buildings pay back. Without one, that is the yard at home. */
+export const getYardCatalogue = (yard?: number) => request<YardCatalogue>(`/api/yard/catalogue${yard === undefined ? '' : `?yard=${yard}`}`);
 /** A new building, or the next level of the one that is there. As with everything here that costs money, the price is the one that the player has seen. If it is another one by now, the server refuses, see Outdated. */
 export const build = (yard: number, plot: number, kind: BuildingKind, price: number, key: string) => request<unknown>(`/api/yards/${yard}/build`, { plot, kind, price, key });
 export const stopBuilding = (yard: number, plot: number, key: string) => request<{ amount: number }>(`/api/yards/${yard}/stop`, { plot, key });

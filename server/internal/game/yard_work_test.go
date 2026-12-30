@@ -84,7 +84,7 @@ func TestServiceInTheWorkshop(t *testing.T) {
 	}
 }
 
-// A load that is late only because of the service gets its truck without one.
+// A load that is late with a service gets its truck without one, also if it is late anyway.
 func TestServiceMakesNoLoadLate(t *testing.T) {
 	w := newWorld(t)
 	w.stands(1, sim.Workshop, 2)
@@ -103,8 +103,11 @@ func TestServiceMakesNoLoadLate(t *testing.T) {
 		t.Errorf("quote = %+v, want the service that the player wants", q)
 	}
 	late := w.offer("prague", "hamburg", 1_500*sim.Euro, 9*day, due-2*time.Hour)
-	if q := w.quote(Order{TruckID: 1, FreightID: late}); q.Segments[0].Kind != "service" {
-		t.Errorf("quote = %+v; it is late anyway", q.Segments)
+	if q := w.quote(Order{TruckID: 1, FreightID: late}); q.Segments[0].Kind == "service" || q.Penalty == 0 || *q.Service != (ServiceQuote{45, false}) {
+		t.Errorf("quote = %+v, %+v; it is late anyway, and should not get any later", q.Segments, q.Service)
+	}
+	if q := w.quote(Order{TruckID: 1, FreightID: late, Service: new(true)}); q.Segments[0].Kind != "service" {
+		t.Errorf("quote = %+v, want the service that the player wants", q)
 	}
 	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: quick}, keyA))
 	if k := w.truck(); k.Trip.Segments[0].Kind == "service" || k.Service.KmLeft != 0 {

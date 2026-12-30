@@ -101,8 +101,8 @@ func (s servicing) after(p plan) servicing {
 }
 
 // withService works out a trip, with a service at its beginning if one is due and there is a
-// workshop. The plan leaves it out if the load is late only because of it, unless the player
-// has asked for it. The vehicle gets it before another trip then.
+// workshop. The plan leaves it out if the load is late with it, unless the player has asked
+// for it: a late load costs more with every hour. The vehicle gets it before another trip.
 func (g *Game) withService(p plan, w whereabouts) plan {
 	p.service, p.protection, p.leftOut = 0, 0, 0
 	if !w.service.isDue() {
@@ -125,9 +125,7 @@ func (g *Game) withService(p plan, w whereabouts) plan {
 	with = g.refuel(with)
 	if g.isLate(with) && p.wantsService == nil {
 		p.leftOut = here.Service
-		if p = g.refuel(p); !g.isLate(p) {
-			return p
-		}
+		return g.refuel(p)
 	}
 	return with
 }

@@ -29,7 +29,7 @@ interface Props {
 
 /** All yards of the company: how large they are, how they grow, and land in other cities. */
 export function LandPanel({ yards, notes, balance, speed, now }: Props) {
-  const { data: catalogue, error, reload } = useLoaded(getYardCatalogue, 'catalogue');
+  const { data: catalogue, error, reload } = useLoaded(() => getYardCatalogue(), 'catalogue');
   return (
     <section className="card details plot-panel" tabIndex={-1} aria-label="Your land">
       <header>

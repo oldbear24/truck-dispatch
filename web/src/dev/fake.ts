@@ -202,7 +202,7 @@ async function answer(path: string, init?: RequestInit): Promise<Response | null
     if (me?.company) [homeCity, companyId] = [me.company.homeCity, me.company.id];
     return res;
   }
-  if (path === '/api/yard/catalogue') return json(catalogue);
+  if (path.startsWith('/api/yard/catalogue')) return json(catalogue);
   if (path.startsWith('/api/routes/fake-')) return json(roadOf(path.slice('/api/routes/'.length)));
   if (path === '/api/messages') return json([...broken(), ...((await (await real(path, init)).json().catch(() => [])) as DriverMessage[])]);
   if (path === '/api/messages/99999/answer') {

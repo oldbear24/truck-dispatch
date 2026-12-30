@@ -44,7 +44,7 @@ export function SitePanel({ onClose, ...props }: Props) {
 }
 
 export function SiteChoice({ wish, sites, error, onReload, chosen, onChoose, yards, balance, onDone }: Omit<Props, 'onClose'>) {
-  const { data: catalogue, error: noPrices, reload } = useLoaded(getYardCatalogue, 'catalogue');
+  const { data: catalogue, error: noPrices, reload } = useLoaded(() => getYardCatalogue(), 'catalogue');
   const cityName = useCityName();
   const list = useRef<HTMLFieldSetElement>(null);
   // The name of a place that is not free any more.
