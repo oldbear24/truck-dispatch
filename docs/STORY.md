@@ -299,7 +299,7 @@ The text alone decides nothing: the photo shows rust, dirt and dents, and a mech
 
 Not said: The market is 600 km away, behind two mountains. The gearbox knows them well.
 
-The mechanic writes: "Worn out by the mountains." (gearbox) *Not approved yet.*
+The mechanic writes: "Worn out by the mountains." (gearbox)
 
 **Katrin, 44: "Best radio in town"** (cheerful)
 
@@ -307,7 +307,7 @@ The mechanic writes: "Worn out by the mountains." (gearbox) *Not approved yet.*
 
 Not said: Without the radio, one hears the gearbox.
 
-The mechanic writes: "One hears it without the radio." (gearbox) *Not approved yet.*
+The mechanic writes: "One hears it without the radio." (gearbox)
 
 **Bruno, 52: "Brakes hardly used"** (proud)
 
@@ -315,7 +315,7 @@ The mechanic writes: "One hears it without the radio." (gearbox) *Not approved y
 
 Not said: Brakes that nobody uses get rusty.
 
-The mechanic writes: "Rusty, because nobody ever used them." (brakes) *Not approved yet.*
+The mechanic writes: "Rusty, because nobody ever used them." (brakes)
 
 **Miloš, 37: "Kept in a dry garage"** (calm)
 
@@ -323,7 +323,7 @@ The mechanic writes: "Rusty, because nobody ever used them." (brakes) *Not appro
 
 Not said: Nobody has started it in these two years. The battery is empty, and the tyres are hard.
 
-The mechanic writes: "Empty after two years without a start." (battery) *Not approved yet.*
+The mechanic writes: "Empty after two years without a start." (battery)
 
 **Renate, 59: "The warmest cab of all"** (cheerful)
 
@@ -331,7 +331,7 @@ The mechanic writes: "Empty after two years without a start." (battery) *Not app
 
 Not said: The warm air comes from the engine. The cooling is nearly gone.
 
-The mechanic writes: "Nearly gone. The heat comes from the engine." (cooling) *Not approved yet.*
+The mechanic writes: "Nearly gone. The heat comes from the engine." (cooling)
 
 **Radim, 29: "Must go this week"** (in a hurry)
 
@@ -339,7 +339,7 @@ The mechanic writes: "Nearly gone. The heat comes from the engine." (cooling) *N
 
 Not said: Nothing about the truck. It really is fine, and he needs the money. Sometimes an ad is just honest.
 
-The mechanic writes: "No big repair. It really is fine." (no hidden defect) *Not approved yet.*
+The mechanic writes: "No big repair. It really is fine." (no hidden defect)
 
 **Jan and Pavel: "Two owners, one opinion"** (cheerful)
 
@@ -347,7 +347,7 @@ The mechanic writes: "No big repair. It really is fine." (no hidden defect) *Not
 
 Not said: The suspension and the front tyres are worn. On both sides.
 
-The mechanic writes: "Worn out on both sides." (suspension) *Not approved yet.*
+The mechanic writes: "Worn out on both sides." (suspension)
 
 **Silvia, 33: "Fresh paint"** (proud)
 
@@ -355,7 +355,7 @@ The mechanic writes: "Worn out on both sides." (suspension) *Not approved yet.*
 
 Not said: Why some places needed four. There is rust below.
 
-The mechanic writes: "Rust under the fourth coat of paint." (body) *Not approved yet.*
+The mechanic writes: "Rust under the fourth coat of paint." (body)
 
 **Egon, 61: "It runs!"** (proud)
 
@@ -363,7 +363,7 @@ The mechanic writes: "Rust under the fourth coat of paint." (body) *Not approved
 
 Not said: The engine is worn out, and that is why it is so loud.
 
-The mechanic writes: "Worn out, and the whole street hears it." (engine) *Not approved yet.*
+The mechanic writes: "Worn out, and the whole street hears it." (engine)
 
 **Hana, 47: "All papers included"** (exact)
 
@@ -371,7 +371,7 @@ The mechanic writes: "Worn out, and the whole street hears it." (engine) *Not ap
 
 Not said: Why there are so many bills. But everything in them has been repaired, so this truck is better than it sounds.
 
-The mechanic writes: "No big repair. Everything has been repaired already." (no hidden defect) *Not approved yet.*
+The mechanic writes: "No big repair. Everything has been repaired already." (no hidden defect)
 
 **Detlef, 55: "Two new tyres!"** (cheerful)
 
@@ -379,7 +379,7 @@ The mechanic writes: "No big repair. Everything has been repaired already." (no 
 
 Not said: How old the other tyres are, and everything else.
 
-The mechanic writes: "Much older than the two new ones." (tyres-2) *Not approved yet.*
+The mechanic writes: "Much older than the two new ones." (tyres-2)
 
 **Ivo, 41: "No oil on the floor"** (in a hurry)
 
@@ -387,7 +387,7 @@ The mechanic writes: "Much older than the two new ones." (tyres-2) *Not approved
 
 Not said: There is hardly any oil in the truck, either.
 
-The mechanic writes: "There is hardly any oil in it." (engine) *Not approved yet.*
+The mechanic writes: "There is hardly any oil in it." (engine)
 
 **Viktor, 50: "Strong as a bear"** (proud)
 
@@ -395,7 +395,7 @@ The mechanic writes: "There is hardly any oil in it." (engine) *Not approved yet
 
 Not said: Since the house, the clutch slips, and it cannot go any faster.
 
-The mechanic writes: "The clutch slips since the house." (gearbox) *Not approved yet.*
+The mechanic writes: "The clutch slips since the house." (gearbox)
 
 **The fire brigade of Lhota: "Four fires in thirty years"** (calm)
 
@@ -403,7 +403,7 @@ The mechanic writes: "The clutch slips since the house." (gearbox) *Not approved
 
 Not said: Hours of slow parades in the sun are hard work for the cooling and the clutch.
 
-The mechanic writes: "Tired from hours of slow parades." (cooling) *Not approved yet.*
+The mechanic writes: "Tired from hours of slow parades." (cooling)
 
 **Nordfracht, vehicle sales: "Usual signs of use"** (exact)
 
@@ -411,7 +411,7 @@ The mechanic writes: "Tired from hours of slow parades." (cooling) *Not approved
 
 Not said: Everything, but very politely. Many parts are worn a little, and none of them is broken.
 
-The mechanic writes: "Many parts are a little worn, none broken." (no hidden defect) *Not approved yet.*
+The mechanic writes: "Many parts are a little worn, none broken." (no hidden defect)
 
 `<truck>` is "truck" or "van".
 
@@ -467,7 +467,7 @@ near the offer was. `<price>` is what the seller wants now, `<offer>` what the p
 
 # Barn finds
 
-**A proposal. The owner has not approved these texts yet.**
+**The owner approved these texts on 30 December 2026.** Whoever changes one, changes it here first, and never in the code only.
 
 Now and then, at most about once in two real weeks, somebody has seen something under a blanket. It costs little, nobody
 knows what it is, and it does not drive. The player hears of it from a driver or in a letter, takes it home, and pulls
