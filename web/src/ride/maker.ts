@@ -238,6 +238,11 @@ export class Maker {
     });
   }
 
+  /** The height of the land, without any road on it. Only tests need it. */
+  landAt(x: number, z: number): number {
+    return this.surface.heightAt(x, z);
+  }
+
   /** Where another road beside a piece just stops, without a junction, a house or a yard. Only tests need it. */
   looseEndsOf(piece: number): { way: Strand; at: number; long: number }[] {
     return this.tilesOf(piece).flatMap((key) => {

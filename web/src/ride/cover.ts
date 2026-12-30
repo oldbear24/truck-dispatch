@@ -101,21 +101,23 @@ export async function findCovers(maker: Maker, path: Path): Promise<{ covers: Co
 const roadTones: ReadonlySet<Tone> = new Set(['asphalt', 'lane', 'line', 'shoulder', 'light']);
 
 /** A part of a road from above: its middle line, its height at both ends, and how far its edges are from the line. */
-interface Part { road: unknown; kind: string; ax: number; az: number; bx: number; bz: number; from: number; to: number; left: number; right: number; sample: number }
+interface Part { road: unknown; kind: string; ax: number; az: number; bx: number; bz: number; from: number; to: number; left: number; right: number; sample: number; isHalf: boolean }
 
 /**
  * Looks down at all roads: what is not road between their outer lines, edge lines of a road that lie in the middle of another one, and roads that
  * just stop somewhere. It goes along the way in parts, because the land takes much memory.
  */
-export async function findGaps(maker: Maker, path: Path): Promise<{ gaps: Cover[]; points: number; lines: Cover[]; ends: Cover[] }> {
+export async function findGaps(maker: Maker, path: Path): Promise<{ gaps: Cover[]; points: number; lines: Cover[]; ends: Cover[]; steep: Cover[]; halves: Cover[] }> {
   const near = new Near(path);
   const size = squareSize(path.frame);
-  const [gaps, lines, ends] = [new Map<string, Cover>(), new Map<string, Cover>(), new Map<string, Cover>()];
+  const [gaps, lines, ends, steep, halves] = Array.from({ length: 5 }, () => new Map<string, Cover>()) as [Map<string, Cover>, Map<string, Cover>, Map<string, Cover>, Map<string, Cover>, Map<string, Cover>];
   const add = (to: Map<string, Cover>, what: string, x: number, z: number, sample: number, high: number) => {
     const key = `${what} ${Math.floor(x / 25)} ${Math.floor(z / 25)}`;
     const known = to.get(key);
-    if (known) known.points++;
-    else to.set(key, { what, x, z, sample, high, points: 1 });
+    if (known) {
+      known.points++;
+      if (Math.abs(high) > Math.abs(known.high)) [known.high, known.sample] = [high, sample];
+    } else to.set(key, { what, x, z, sample, high, points: 1 });
   };
   let points = 0;
   const together = 6;
@@ -158,11 +160,11 @@ export async function findGaps(maker: Maker, path: Path): Promise<{ gaps: Cover[
       const [from, to] = [piece * pieceLength, Math.min(path.count - 1, (piece + 1) * pieceLength)];
       for (let i = from; i < to; i++) {
         const { far, right } = maker.road.edgesAt(i);
-        parts.push({ road: path, kind: 'own road', ax: path.x[i]!, az: path.z[i]!, bx: path.x[i + 1]!, bz: path.z[i + 1]!, from: maker.road.heightAt(i), to: maker.road.heightAt(i + 1), left: far, right, sample: i });
+        parts.push({ road: path, kind: 'own road', ax: path.x[i]!, az: path.z[i]!, bx: path.x[i + 1]!, bz: path.z[i + 1]!, from: maker.road.heightAt(i), to: maker.road.heightAt(i + 1), left: far, right, sample: i, isHalf: false });
         for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) squares.add(`${Math.floor((path.x[i]! + a * 40) / size)} ${Math.floor((path.z[i]! + b * 40) / size)}`);
       }
       for (const { way, at: i, from: low, to: high } of maker.surfacesOf(piece)) {
-        if (isPaved(way.kind)) parts.push({ road: way, kind: way.kind, ax: way.x[i]!, az: way.z[i]!, bx: way.x[i + 1]!, bz: way.z[i + 1]!, from: low, to: high, left: -way.width / 2, right: way.width / 2, sample: Math.round(way.sample[i]!) });
+        if (isPaved(way.kind)) parts.push({ road: way, kind: way.kind, ax: way.x[i]!, az: way.z[i]!, bx: way.x[i + 1]!, bz: way.z[i + 1]!, from: low, to: high, left: -way.width / 2, right: way.width / 2, sample: Math.round(way.sample[i]!), isHalf: way.isHalf });
       }
       if (piece >= first && piece < first + together) for (const { way, at: i, long } of maker.looseEndsOf(piece)) add(ends, `${way.kind}${way.isHalf ? ' half' : ''}, ${long > 200 ? 'long' : long > 90 ? 'middle' : 'short'}`, way.x[i]!, way.z[i]!, Math.round(way.sample[i]!), 0);
     }
@@ -206,6 +208,26 @@ export async function findGaps(maker: Maker, path: Path): Promise<{ gaps: Cover[
         else byCell.set(key, [part]);
       }
     }
+    for (const part of parts) {
+      if (!isHere(part)) continue;
+      const [x, z, y] = [(part.ax + part.bx) / 2, (part.az + part.bz) / 2, (part.from + part.to) / 2];
+      const long = Math.hypot(part.bx - part.ax, part.bz - part.az);
+      const up = long > 1.5 ? Math.abs(part.to - part.from) / long : 0;
+      // Where the land itself is steeper, the road may be, too.
+      const [a, b] = part.road === path ? [0, 0] : [maker.landAt(part.ax, part.az), maker.landAt(part.bx, part.bz)];
+      if (up > 0.075) add(steep, `${part.kind}${Math.abs(b - a) / long > up * 0.7 ? ' on a hill' : ''}, ${up > 0.25 ? 'over 25%' : up > 0.12 ? '12 to 25%' : '7 to 12%'}`, x, z, part.sample, up);
+      if (!part.isHalf) continue;
+      const [dx, dz] = [(part.bx - part.ax) / (long || 1), (part.bz - part.az) / (long || 1)];
+      for (const o of byCell.get(Math.floor(x / 16) * 200_003 + Math.floor(z / 16)) ?? []) {
+        if (o.road === part.road || o.road === path || !o.isHalf || o.kind !== part.kind) continue;
+        const l = Math.hypot(o.bx - o.ax, o.bz - o.az) || 1;
+        const t = ((x - o.ax) * (o.bx - o.ax) + (z - o.az) * (o.bz - o.az)) / l / l;
+        if (t < 0 || t > 1 || Math.abs((o.bx - o.ax) * dx + (o.bz - o.az) * dz) / l < 0.95) continue;
+        const away = Math.abs((x - o.ax) * (o.bz - o.az) - (z - o.az) * (o.bx - o.ax)) / l - (part.right + o.right);
+        const other = Math.abs(o.from + (o.to - o.from) * t - y);
+        if (away < 20 && other > 0.5) add(halves, `${part.kind}, ${other > 2 ? 'over 2 m' : 'up to 2 m'}`, x, z, part.sample, other);
+      }
+    }
     looks.forEach(({ tone }, id) => {
       if (tone !== 'line') return;
       const c = corners.slice(id * 9, id * 9 + 9);
@@ -227,5 +249,5 @@ export async function findGaps(maker: Maker, path: Path): Promise<{ gaps: Cover[
       if (edge && other && isHere(edge.part)) add(lines, `line of ${edge.part.kind} in ${other.part.kind}`, x, z, edge.part.sample, other.deep);
     });
   }
-  return { gaps: [...gaps.values()], points, lines: [...lines.values()], ends: [...ends.values()] };
+  return { gaps: [...gaps.values()], points, lines: [...lines.values()], ends: [...ends.values()], steep: [...steep.values()], halves: [...halves.values()] };
 }
