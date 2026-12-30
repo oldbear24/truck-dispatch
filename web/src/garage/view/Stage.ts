@@ -109,8 +109,12 @@ export class Stage {
   }
 
   show(vehicle: Vehicle, trailer?: Vehicle | null): void {
+    this.put(Model.of(vehicle, trailer));
+  }
+
+  put(model: Model): void {
     this.model?.dispose();
-    this.model = new Model(vehicle, trailer);
+    this.model = model;
     this.scene.add(this.model.group);
     const { min, max } = this.model.box;
     const middle = new Vector3((min.x + max.x) / 2, 0, 0);

@@ -30,7 +30,7 @@ export class Truck {
 
   constructor(vehicle: Vehicle, trailer: Vehicle | null, person: Person | null) {
     this.axles = trucks.has(vehicle.model) ? axles.truck : axles.van;
-    this.parts = [new Model(vehicle), ...(trailer ? [new Model(trailer, null, true)] : [])];
+    this.parts = [Model.of(vehicle), ...(trailer ? [Model.of(trailer, null, true)] : [])];
     const boxOf = ({ body: { geometry } }: Model) => { geometry.computeBoundingBox(); return geometry.boundingBox!; };
     this.ends = [boxOf(this.parts[0]!).max.x, boxOf(this.parts.at(-1)!).min.x];
     for (const part of this.parts) this.letRoll(part);
