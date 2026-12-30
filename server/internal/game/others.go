@@ -82,7 +82,7 @@ func (x track) afterCover() cover {
 			s, _ = s.split(c.Until)
 		}
 		hasFilled = hasFilled || s.Kind == string(sim.Refuel)
-		seen.add(s, c.Detours)
+		seen.add(s, c.Detours, false)
 	}
 	// Nobody fills up twice on a trip. If they have seen it somewhere, but the truck has
 	// not been there, or only later, the real stop is as secret as a check.
@@ -94,17 +94,19 @@ func (x track) afterCover() cover {
 		if s.EndsAt <= c.Until {
 			continue
 		}
-		if s.StartsAt < c.Until {
+		isCut := s.StartsAt < c.Until
+		if isCut {
 			_, s = s.split(c.Until)
 		}
-		seen.add(s, real.Detours)
+		seen.add(s, real.Detours, isCut)
 	}
 	return seen
 }
 
 // add puts one more stage at the end, which has its other road in another list. It
-// belongs to the last one if the vehicle goes on with the same thing at the same point.
-func (c *cover) add(s SegmentView, detours []DetourView) {
+// belongs to the last one if the vehicle goes on with the same thing at the same point. If it
+// stands there, that is only so for a stage that was cut in two.
+func (c *cover) add(s SegmentView, detours []DetourView, isCut bool) {
 	if s.Detour != nil && *s.Detour < len(detours) {
 		d := detours[*s.Detour]
 		i := slices.IndexFunc(c.Detours, func(x DetourView) bool { return x.RouteID == d.RouteID })
@@ -118,7 +120,8 @@ func (c *cover) add(s SegmentView, detours []DetourView) {
 		last := &c.Segments[n-1]
 		isSameRoad := (last.Detour == nil) == (s.Detour == nil) && (s.Detour == nil || *last.Detour == *s.Detour)
 		isSameStop := (last.Stop == nil) == (s.Stop == nil) && (s.Stop == nil || last.Stop.ID == s.Stop.ID)
-		if gap := s.DriveFrom - last.DriveTo; last.Kind == s.Kind && last.Leg == s.Leg && isSameRoad && isSameStop && gap <= rounding && gap >= -rounding {
+		goesOn := isCut || s.Kind == string(sim.Drive)
+		if gap := s.DriveFrom - last.DriveTo; goesOn && last.Kind == s.Kind && last.Leg == s.Leg && isSameRoad && isSameStop && gap <= rounding && gap >= -rounding {
 			last.EndsAt, last.DriveTo = s.EndsAt, s.DriveTo
 			return
 		}
