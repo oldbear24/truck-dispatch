@@ -37,7 +37,7 @@ export function Ads({ chosen, balance, speed, now, taken, onBought }: Props) {
         {error && <Trouble what="The newspaper" isOld={data !== null} error={error} onRetry={reload} />}
         {!data && !error && <p className="hint" role="status">Looking for the page with the ads…</p>}
         {ads && (
-          <div className="newspaper" style={{ '--columns': columnsFor(ads.length) } as CSSProperties}>
+          <div className={columnsFor(ads.length) % 2 ? 'newspaper is-flat' : 'newspaper'} style={{ '--columns': columnsFor(ads.length) } as CSSProperties}>
             <header>
               <p>Found by the road, read in every cab</p>
               <h2>{newspaper}</h2>

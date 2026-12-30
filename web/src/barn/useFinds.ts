@@ -39,7 +39,7 @@ const first = 1e9;
 export const inYard = (find: number) => first + find;
 export const findOf = (id: number): number | null => (id >= first ? id - first : null);
 
-/** Where it stands: in the yard with the best workshop, or at home. The server chooses in the same way when somebody buys one. */
+/** For a server that does not say where a find stands: the yard with the best workshop, or the one at home, as it chooses at the purchase. */
 export function barnYard(yards: readonly Yard[]): number | undefined {
   const workshop = ({ plots }: Yard) => Math.max(0, ...plots.map((p) => (p.kind === 'workshop' ? p.level : 0)));
   return yards.toSorted((a, b) => workshop(b) - workshop(a) || Number(b.isHome) - Number(a.isHome) || a.id - b.id)[0]?.id;
