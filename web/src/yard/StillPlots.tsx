@@ -20,7 +20,7 @@ export function stillPlot(scale: number, x: number, y: number, i: number, plot: 
 type Lit = (colour: string) => string;
 const paints: Record<BuildingKind, { wall: string; band: string; roof: string }> = {
   workshop: { wall: '#f0e8d8', band: '#e8683a', roof: '#57636e' }, warehouse: { wall: '#d6e2ec', band: '#3b7fcb', roof: '#87929b' },
-  office: { wall: '#f4f6f7', band: '#2f9f86', roof: '#87929b' }, fuel: { wall: '#f4f6f7', band: '#d6403a', roof: '#87929b' }, wash: { wall: '#d9ecf2', band: '#2bb3cf', roof: '#dfe5ea' },
+  office: { wall: '#f4f6f7', band: '#2f9f86', roof: '#87929b' }, fuel: { wall: '#f4f6f7', band: '#d6403a', roof: '#87929b' }, wash: { wall: '#d9ecf2', band: '#2bb3cf', roof: '#dfe5ea' }, museum: { wall: '#f3ece0', band: '#8c3a5e', roof: '#cfe3ec' },
 };
 
 /** @param open A surface that looks up, with the snow on it. `lamp` is how much the lamps are on, from 0 to 1. */

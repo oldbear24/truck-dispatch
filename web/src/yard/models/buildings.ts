@@ -3,6 +3,7 @@ import { type BuildingKind, type BuildingLevel, type PlotView } from '../plots';
 import { plotSize } from '../plan';
 import { blend, type Builder, type Look, type Point } from './kit';
 import { dark, glass, plastic, shiny, steel } from './looks';
+import { museums } from './museum';
 import { barrel, bollard, chimney, door, forklift, matt, pallet, pane, rollerDoor, roofUnit, solarRoof, tree, tyreStack, wallLamp, warm } from './props';
 import { fuelPark, fuelPoint, fuelStation, washGantry, washHall, washPad } from './service';
 import { addFreePlot, addSite } from './site';
@@ -34,6 +35,7 @@ const levels: Record<BuildingKind, ((b: Builder, nature: Nature) => void)[]> = {
   office: [cabin, officeHouse, headOffice],
   fuel: [fuelPoint, fuelStation, fuelPark],
   wash: [washPad, washGantry, washHall],
+  museum: [museums[1], museums[2], museums[3]],
 };
 
 /** Walls with a darker foot. */

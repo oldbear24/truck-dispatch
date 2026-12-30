@@ -9,7 +9,7 @@ import { haloShape, paintPictures, poolShape } from '../../garage/models/model';
 import { middleOfTrailer, middleOfTruck, trucks } from '../plan';
 import type { Model } from '../vehicle';
 import { freeShapes } from './kit';
-import { halo, parked, pool, solid } from './materials';
+import { halo, parked, pool, shown, solid } from './materials';
 
 // The vehicles of the yard are those of the garage, so everything that a player has put on them is there, too. From this far
 // away, the simple shapes are enough. Only the pictures come from the detailed model, because the simple one has none.
@@ -45,6 +45,21 @@ export function createServiceTruck(look: ServiceLook): Group {
   const truck = assemble(buildService(look, true), buildService(look), wornBy(look), false, 256);
   (truck.children[0] as Mesh).material = parked;
   return truck;
+}
+
+/** A vehicle in the museum. Its origin is in its middle, it is always clean, and no snow falls on it. */
+export function createGuest(vehicle: Vehicle): Group {
+  const [part] = partsOf({ vehicle: { ...vehicle, dirt: 0 }, trailer: null }) as [Part];
+  const guest = createPart(part, 256);
+  const body = guest.children[0] as Mesh;
+  body.material = shown;
+  const surface = body.geometry.getAttribute('surface');
+  for (let i = 0; i < surface.count; i++) surface.setZ(i, 0).setW(i, 1);
+  for (const lamp of guest.children.slice(1)) if (!(lamp instanceof Group)) lamp.visible = false;
+  body.geometry.computeBoundingBox();
+  const { min, max } = body.geometry.boundingBox!;
+  for (const child of guest.children) child.position.x = -(min.x + max.x) / 2;
+  return guest;
 }
 
 /** The shapes come from the simple model, and the pictures from the detailed one. */

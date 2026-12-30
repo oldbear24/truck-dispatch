@@ -1,4 +1,4 @@
-import { AdditiveBlending, Color, DataTexture, LinearFilter, LineBasicMaterial, type Material, MeshBasicMaterial, MeshStandardMaterial, PointsMaterial, SRGBColorSpace, Vector2 } from 'three';
+import { AdditiveBlending, Color, DataTexture, LinearFilter, LineBasicMaterial, type Material, MeshBasicMaterial, MeshStandardMaterial, DoubleSide, PointsMaterial, SRGBColorSpace, Vector2 } from 'three';
 import type { Rgb } from '../light';
 import { yard, type YardPlan } from '../plan';
 
@@ -81,12 +81,12 @@ const weather = /* glsl */ `
 
 /**
  * A material for solid parts. Colour, gloss, metal, wear and glow are stored in the vertices, so a whole yard is a single
- * draw call. `lamps` says how much its lights are switched on, from 0 to 1. The weather is the same for all.
+ * draw call. `lamps` says how much its lights are switched on, from 0 to 1, and `light` how much light falls on all of it. The weather is the same for all.
  */
-function createSolid(lamps: { value: number }): MeshStandardMaterial {
+function createSolid(lamps: { value: number }, light: { value: number } = { value: 0 }): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ vertexColors: true });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uLamps: lamps, ...outdoors });
+    Object.assign(shader.uniforms, { uLamps: lamps, uLight: light, ...outdoors });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec4 surface;
@@ -105,6 +105,7 @@ function createSolid(lamps: { value: number }): MeshStandardMaterial {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uLamps;
+        uniform float uLight;
         uniform float uSnow;
         uniform float uWet;
         uniform vec3 uSky;
@@ -122,7 +123,7 @@ function createSolid(lamps: { value: number }): MeshStandardMaterial {
       // Snow on thin edges on the ground is as bright as the snow beside them.
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         normal = normalize(mix(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, snow * isGround));`)
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vGlow.rgb * vGlow.a * uLamps * 1.5 + uSky * puddle * 0.24;');
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vGlow.rgb * vGlow.a * uLamps * 1.5 + uSky * puddle * 0.24 + diffuseColor.rgb * uLight;');
   };
   return material;
 }
@@ -154,6 +155,11 @@ const shine = { map, vertexColors: true, transparent: true, depthWrite: false, b
 export const solid = createSolid(lamps);
 /** The same for vehicles that are parked, with their lights off. */
 export const parked = createSolid({ value: 0 });
+const museumLight = { value: 0 };
+/** For vehicles in the museum: their own lamps are off, and at night there is light on them from above. */
+export const shown = createSolid({ value: 0 }, museumLight);
+/** Glass that one can look through. All other windows here are only painted. */
+export const museumGlass = new MeshStandardMaterial({ color: '#bfe0ef', transparent: true, opacity: 0.17, roughness: 0.08, metalness: 0.2, side: DoubleSide, depthWrite: false });
 
 /** Light around a lamp that always faces the camera. The size makes widths metres at the 32 degree lens of the scene. */
 export const halo = new PointsMaterial({ ...shine, size: 1 / Math.tan((16 * Math.PI) / 180) });
@@ -173,11 +179,12 @@ flakes.onBeforeCompile = (shader) => { // round instead of square
   shader.fragmentShader = shader.fragmentShader.replace('#include <map_particle_fragment>', 'if (distance(gl_PointCoord, vec2(0.5)) > 0.5) discard;');
 };
 
-const shared: Material[] = [solid, parked, halo, pool, drops, flakes];
+const shared: Material[] = [solid, parked, shown, museumGlass, halo, pool, drops, flakes];
 
 /** Switches all lamps, from 0 for off to 1 for on. */
 export function setLamps(amount: number): void {
   lamps.value = amount;
+  museumLight.value = 0.6 * amount;
   for (const material of [halo, pool]) {
     material.opacity = amount;
     material.visible = amount > 0.01;
