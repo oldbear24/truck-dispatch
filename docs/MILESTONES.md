@@ -12,7 +12,7 @@ this file says **when** they come and what belongs to them.
 
 | Step | Name | State |
 |---|---|---|
-| 1 | Fuel and radio | Almost ready, v0.13.0 |
+| 1 | Fuel and radio | Released on 29 December 2026, v0.13.0 |
 | 2 | Your own yard, with Bavaria and Austria | Approved on 29 December 2026, in work |
 | 3 | Wear, repair and old trucks, with museum, open day and towing truck | Proposed |
 | 4 | Drivers with a life, with your own talents and your own house | Proposed |
@@ -228,6 +228,15 @@ on top of each other, and roads beside each other touch. Side roads are only fla
 *First: see it as the owner sees it*
 - [ ] A button "This looks wrong" in the ride saves the place and a picture, so that the admin finds it again
 - [ ] A list of about 20 bad places on real roads and of all models, with pictures before and after. The owner looks at them before the release
+
+*Left over from step 2* (measured on nine roads with 769 km on 30 December 2026; the owner found the look good enough)
+- [ ] The first picture comes faster. It takes 0.7 to 1.4 seconds on a fast PC, and took 0.3 to 0.7 before. Nobody has measured a slow one or a phone
+- [ ] Something hangs lower than 4 m over the truck's lane in three short places: near Gera (gera-greiz, samples 4800 and 4856) and near Göttingen (sample 5825)
+- [ ] The truck's own road is steeper than 12% in 19 short places, at most 21%
+- [ ] Edge lines inside of another road (1,717 pieces), loose ends of roads and railways (430), and about 0.9% of all points that are no road between the lines of a road
+- [ ] All roundabouts are round. Today 9 of 14 are, because the map data of the others is harder to read
+- [ ] Dresden: green gaps in the wall and light plates. Jihlava: a small bridge with nothing below it. A hole in the pavement at a loading place
+- [ ] Cars from the other side on a road with two separate halves
 
 *Junctions* (side roads, slip roads and bridges come earlier, in step 2)
 - [ ] Junctions with a stop line and signs, and crossings with traffic lights in towns
