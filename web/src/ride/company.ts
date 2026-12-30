@@ -30,15 +30,17 @@ export function leavesOf({ trip, trailer }: Pick<Truck, 'trip' | 'trailer'>, tra
 const middle = ({ startsAt, endsAt }: Segment) => (startsAt + endsAt) / 2;
 
 /** What is behind a truck at a moment. It changes in the middle of the stage in which that happens, like the cargo that one can see. */
-export function pulledAt(truck: Pick<Truck, 'trip' | 'trailer'>, vehicle: Vehicle, leaves: TrailerKind | null, now: number): Vehicle | null {
-  const { trip, trailer } = truck;
+export function pulledAt(truck: Pick<Truck, 'trip' | 'trailer' | 'trailerPlate'>, vehicle: Vehicle, leaves: TrailerKind | null, now: number): Vehicle | null {
+  const { trip, trailer, trailerPlate } = truck;
   if (trailer === undefined) return trailerOf(vehicle); // a server from before trailers
   const stage = (kind: Segment['kind']) => trip?.segments.find((s) => s.kind === kind);
   const [swap, load, unload] = [stage('swap'), stage('load'), stage('unload')];
-  const kind = swap && now < middle(swap) ? leaves : trailer;
+  const isOther = swap !== undefined && now < middle(swap);
+  const kind = isOther ? leaves : trailer;
   if (kind === null) return null;
   const isLoaded = trip?.cargo != null && (!load || now >= middle(load)) && (!unload || now < middle(unload));
-  return trailerLike(kind, vehicle, isLoaded ? cargoOn(trip.cargo) : undefined);
+  // The number plate is that of the trailer after a change.
+  return { ...trailerLike(kind, vehicle, isLoaded ? cargoOn(trip.cargo) : undefined), ...(trailerPlate && !isOther && { plate: trailerPlate }) };
 }
 
 /** The weather of today where a truck is: that of the region of the next city. */
@@ -55,7 +57,7 @@ export function helpOf({ id, companyId }: Pick<Truck, 'id' | 'companyId'>, helpe
   const helper = helpers.find(({ job }) => job?.truckId === id);
   if (!helper) return null;
   const colours = yards?.find((y) => y.companyId === helper.companyId)?.colours;
-  return { look: { kind: helper.companyId === companyId ? 'own' : 'neighbour', name: helper.name, sign: helper.companyName, ...(colours && { colours }) }, thereAt: helper.job!.thereAt, readyAt: helper.job!.readyAt };
+  return { look: { kind: helper.companyId === companyId ? 'own' : 'neighbour', name: helper.name, sign: helper.companyName, ...(colours && { colours }), ...(helper.plate && { plate: helper.plate }) }, thereAt: helper.job!.thereAt, readyAt: helper.job!.readyAt };
 }
 
 /** The stages of a ride with the service truck that really comes. */
