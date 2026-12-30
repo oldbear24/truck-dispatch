@@ -10,7 +10,7 @@ import { YardSign } from './YardSign';
 
 const site = (id: string, name: string, motorwayMinutes: number): Site => ({ id, name, lon: 10, lat: 54, motorwayMinutes });
 const [quay, mill, park] = [site('kiel-1', 'Quay Road', 9), site('kiel-2', 'Mill Lane', 2), site('kiel-3', 'Park Street', 2)];
-const yard = (more: Partial<Yard> = {}): Yard => ({ id: 1, city: 'prague', size: 'small', isHome: true, site: site('prague-1', 'Old Road', 4), movePrice: 0, growsSince: null, growsUntil: null, isAsleep: false, look: {}, owned: {}, plots: [], fuel: null, books: { earns: 0, costs: 0, nextAt: 0 }, ...more });
+const yard = (more: Partial<Yard> = {}): Yard => ({ id: 1, city: 'prague', size: 'small', isHome: true, site: site('prague-1', 'Old Road', 4), movePrice: 0, back: null, growsSince: null, growsUntil: null, isAsleep: false, look: {}, owned: {}, plots: [], fuel: null, books: { earns: 0, costs: 0, nextAt: 0 }, ...more });
 const cities = new Map(['kiel', 'prague'].map((id) => [id, { id, name: id === 'kiel' ? 'Kiel' : 'Prague' } as City]));
 const kiel: Wish = { city: 'kiel', yard: null };
 

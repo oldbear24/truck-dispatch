@@ -6,7 +6,8 @@ import { useLoaded } from '../hooks/useLoaded';
 import { Icon } from '../Icon';
 import { Link } from '../Link';
 import { Trouble } from '../panels/Trouble';
-import { Ask } from './LandPanel';
+import { orReload } from './amounts';
+import { Ask } from './Ask';
 import { type Wish, minutesOf, obstacleOf, wayOf } from './sites';
 import './yards.css';
 import './sites.css';
@@ -86,19 +87,19 @@ export function SiteChoice({ wish, sites, error, onReload, chosen, onChoose, yar
         {!site && !obstacle && <p className="hint">You have not chosen a place yet.</p>}
         {noPrices && !catalogue && <Trouble what="The prices for land" isOld={false} error={noPrices} onRetry={reload} />}
         {site && <p className="site-chosen"><b>{site.name}</b><span>{wayOf(site)}</span></p>}
-        {site && catalogue && <Deal key={site.id} {...{ wish, site, catalogue, balance, onDone, onReload }} />}
+        {site && catalogue && <Deal key={site.id} {...{ wish, site, catalogue, balance, onDone, onReload }} onPrices={reload} />}
       </footer>
     </>
   );
 }
 
-function Deal({ wish: { city, yard }, site, catalogue, balance, onDone, onReload }: Pick<Props, 'wish' | 'balance' | 'onDone' | 'onReload'> & { site: Site; catalogue: YardCatalogue }) {
+function Deal({ wish: { city, yard }, site, catalogue, balance, onDone, onReload, onPrices }: Pick<Props, 'wish' | 'balance' | 'onDone' | 'onReload'> & { site: Site; catalogue: YardCatalogue; onPrices: () => void }) {
   const cityName = useCityName()(city);
   const { land, sizes } = catalogue;
   /** If somebody else was quicker, the list says so. */
-  const orReload = async <T,>(answer: Promise<T>): Promise<T> => {
+  const orLook = async <T,>(answer: Promise<T>): Promise<T> => {
     try {
-      return await answer;
+      return await orReload(answer, onPrices);
     } catch (e) {
       if (e instanceof Refused) onReload();
       throw e;
@@ -108,7 +109,7 @@ function Deal({ wish: { city, yard }, site, catalogue, balance, onDone, onReload
     const price = yard.movePrice;
     return (
       <Ask about={`move-${yard.id}`} decision={site.id} label={price ? `Move here for ${money(price)}` : 'Move here for free'} title={`Move your yard to ${site.name}?`} submit={price ? `Pay ${money(price)}` : 'Move for free'} price={price} balance={balance} isMain
-        action={async (key) => { await orReload(moveYard(yard.id, site.id, key)); onDone(yard.id); return true; }}>
+        action={async (key) => { await orLook(moveYard(yard.id, site.id, price, key)); onDone(yard.id); return true; }}>
         <p>It is {wayOf(site)}. Everything in the yard comes with it, and all work goes on.</p>
         {!price && land.move > 0 && <p>This move is free. After it, each move costs {money(land.move)}.</p>}
       </Ask>
@@ -116,7 +117,7 @@ function Deal({ wish: { city, yard }, site, catalogue, balance, onDone, onReload
   }
   return (
     <Ask about="new-yard" decision={{ city, site: site.id }} label={`Buy it for ${money(land.price)}`} title={`Buy a yard in ${cityName}?`} submit={`Pay ${money(land.price)}`} price={land.price} balance={balance} isMain
-      action={async (key) => { const { id } = await orReload(buyYard(city, site.id, key)); onDone(id); return true; }}>
+      action={async (key) => { const { id } = await orLook(buyYard(city, site.id, land.price, key)); onDone(id); return true; }}>
       <p>It stands here: <b>{site.name}</b>, {wayOf(site)}.</p>
       <p>You get a small yard with {sizes.small.plots} plots. It is empty at first, and you can build there at once.</p>
       <p>If you give it up again, you get {land.percentBack}% back. You can move it later for {money(land.move)}.</p>

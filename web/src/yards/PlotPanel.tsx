@@ -11,14 +11,14 @@ import { leave } from '../navigation';
 import { Trouble } from '../panels/Trouble';
 import type { Service } from '../service/service';
 import { ServiceStation } from '../service/ServiceStation';
-import { Confirm } from '../shop/Confirm';
 import { about, dueNow, realTime } from '../shop/words';
 import { type BuildingKind, type BuildingLevel, buildingNames, type PlotView } from '../yard/plots';
 import { Asleep } from './Books';
-import { Ask } from './LandPanel';
+import { backNow, orReload, stopText, useSeenAmount } from './amounts';
+import { Ask, Changed } from './Ask';
 import { Station } from './Station';
 import { Built } from './YardCard';
-import { factsOf, type Offer, offersFor, paysBackText, purposes, siteText, worthOfPlot } from './words';
+import { factsOf, type Offer, offersFor, paysBackText, purposes, siteText } from './words';
 import './yards.css';
 
 interface Props {
@@ -55,7 +55,7 @@ export function PlotPanel({ yard, plot, balance, speed, now, onPreview, service,
       {error && !catalogue && <Trouble what="The list of buildings" isOld={false} error={error} onRetry={reload} />}
       {catalogue && (state === 'site'
         ? <Site key={plot.plot} yard={yard} plot={plot} catalogue={catalogue} now={now} speed={speed} station={station} />
-        : <Choice station={station} first={first} key={`${plot.plot} ${plot.kind} ${plot.level}`} {...{ yard, plot, catalogue, balance, speed, now, onPreview }} />)}
+        : <Choice station={station} first={first} onReload={reload} key={`${plot.plot} ${plot.kind} ${plot.level}`} {...{ yard, plot, catalogue, balance, speed, now, onPreview }} />)}
     </section>
   );
 }
@@ -66,7 +66,7 @@ const show = (label: HTMLElement) => requestAnimationFrame(() => label.scrollInt
 const levelText = (level: number) => `Level ${level}`;
 
 /** What can be built here. The chosen one already stands in the picture. */
-function Choice({ yard, plot, catalogue, balance, speed, now, onPreview, station, first }: Omit<Props, 'service' | 'everybody' | 'companyId'> & { catalogue: YardCatalogue; station: ReactNode; first: ReactNode }) {
+function Choice({ yard, plot, catalogue, balance, speed, now, onPreview, station, first, onReload }: Omit<Props, 'service' | 'everybody' | 'companyId'> & { catalogue: YardCatalogue; station: ReactNode; first: ReactNode; /** Asks for the prices again. */ onReload: () => void }) {
   const offers = offersFor(plot, yard.plots, yard.size, catalogue, balance);
   const [kind, setKind] = useState<BuildingKind | null>(plot.kind);
   const chosen = offers.find((o) => o.kind === kind);
@@ -82,7 +82,12 @@ function Choice({ yard, plot, catalogue, balance, speed, now, onPreview, station
     setShown(null);
     clear();
   };
-  const start = ({ kind, level }: Offer) => run({ kind, level }, (key) => build(yard.id, plot.plot, kind, key));
+  const { old, accept } = useSeenAmount(`${chosen?.kind} ${chosen?.level}`, chosen?.terms.price ?? 0);
+  const start = ({ kind, level, terms: { price } }: Offer) => {
+    if (old === null) return run({ kind, level, price }, (key) => orReload(build(yard.id, plot.plot, kind, price, key), onReload));
+    clear();
+    accept();
+  };
   const time = (hours: number) => duration((hours * 3_600_000) / speed);
   const terms = kind && catalogue.buildings[kind];
   const current = (shown ?? (plot.level || 1)) as BuildingLevel;
@@ -98,7 +103,7 @@ function Choice({ yard, plot, catalogue, balance, speed, now, onPreview, station
   return (
     <>
       <div className="plot-body">
-        {plot.kind ? <>{station}<Now plot={plot} catalogue={catalogue} />{yard.isAsleep && <Asleep />}{plot.kind === 'fuel' && yard.fuel && <Station yard={yard} fuel={yard.fuel} now={now} />}{details}<Away yard={yard} plot={plot} catalogue={catalogue} /></> : (
+        {plot.kind ? <>{station}<Now plot={plot} catalogue={catalogue} />{yard.isAsleep && <Asleep />}{plot.kind === 'fuel' && yard.fuel && <Station yard={yard} fuel={yard.fuel} now={now} />}{details}<Away yard={yard} plot={plot} now={now} /></> : (
           <>
           {first}
           <fieldset className="plot-kinds">
@@ -121,12 +126,12 @@ function Choice({ yard, plot, catalogue, balance, speed, now, onPreview, station
       </div>
       {chosen && (chosen.needsLand && plot.kind ? <footer><p className="hint">Level {chosen.level} needs a larger yard.</p></footer> : (
         <footer className={station && !shown ? 'is-aside' : undefined}>
-          <Failed failure={failure} />
+          {old === null ? <Failed failure={failure} /> : <Changed old={old} now={chosen.terms.price} />}
           {chosen.why && <p className="notice is-calm">{chosen.why}</p>}
           <p className="plot-deal"><span>{levelText(chosen.level)} is ready after</span> <b>{time(chosen.terms.hours)}</b></p>
           {chosen.terms.paysBackDays != null && <p className="plot-deal"><span>Pays for itself after</span> <b>{paysBackText(chosen.terms.paysBackDays, speed)}</b></p>}
           <button type="button" className="action" aria-disabled={isBusy || chosen.why !== null} onClick={() => { if (!chosen.why) start(chosen); }}>
-            {isBusy ? 'One moment…' : `${plot.kind ? `Build level ${chosen.level}` : `Build the ${buildingNames[chosen.kind].toLowerCase()}`} for ${money(chosen.terms.price)}`}
+            {isBusy ? 'One moment…' : old !== null ? 'I have seen it' : `${plot.kind ? `Build level ${chosen.level}` : `Build the ${buildingNames[chosen.kind].toLowerCase()}`} for ${money(chosen.terms.price)}`}
           </button>
         </footer>
       ))}
@@ -159,13 +164,13 @@ export function NextTruck({ catalogue: { nextTruck, billDays } }: { catalogue: P
 }
 
 /** The way to get rid of a building. */
-function Away({ yard, plot, catalogue }: { yard: Yard; plot: Plot; catalogue: YardCatalogue }) {
-  const { percentBack } = catalogue.land;
-  const back = Math.round((worthOfPlot(plot, catalogue.buildings) * percentBack) / 100);
+function Away({ yard, plot, now }: { yard: Yard; plot: Plot; now: number }) {
+  if (!plot.back) return null;
+  const back = backNow(plot.back, now);
   const name = buildingNames[plot.kind!].toLowerCase();
   return (
-    <Ask about={`tear-down-${yard.id}-${plot.plot}`} label="Tear it down" title={`Tear the ${name} down?`} submit={`Tear it down for ${money(back)}`} isQuiet action={(key) => tearDown(yard.id, plot.plot, key)}>
-      <p>You get {money(back)}, which is {percentBack}% of what all its levels cost. The plot is free again at once.</p>
+    <Ask about={`tear-down-${yard.id}-${plot.plot}`} label="Tear it down" title={`Tear the ${name} down?`} submit={`Tear it down for ${money(back)}`} back={back} isQuiet action={(key) => tearDown(yard.id, plot.plot, key)}>
+      <p>You get {money(back)} back. The plot is free again at once.</p>
       {plot.kind === 'fuel' && <p>The fuel in its tank is gone. You have not paid for it.</p>}
     </Ask>
   );
@@ -200,15 +205,7 @@ function Facts({ lines, today = null, costs, billDays, speed }: { lines: string[
 /** A building site: how far it is, when it is finished, and the way back. */
 function Site({ yard, plot, catalogue, now, speed, station }: { yard: Yard; plot: Plot; catalogue: YardCatalogue; now: number; speed: number; station: ReactNode }) {
   const site = plot.site!;
-  const { price } = catalogue.buildings[plot.kind!][site.level - 1]!;
-  const { freeMinutes, percentLater } = catalogue.stop;
-  const freeUntil = site.startedAt + freeMinutes * 60_000;
-  const back = now < freeUntil ? price : Math.round((price * percentLater) / 100);
-  const [isAsking, setIsAsking] = useState(false);
-  const { run, isBusy, failure, clear } = useDecision(`stop-${yard.id}-${plot.plot}`);
-  const stop = async () => {
-    if (await run({ level: site.level }, (key) => stopBuilding(yard.id, plot.plot, key))) setIsAsking(false);
-  };
+  const back = backNow(site.back, now);
   return (
     <div className="plot-body">
       {station}
@@ -218,13 +215,10 @@ function Site({ yard, plot, catalogue, now, speed, station }: { yard: Yard; plot
         <Built site={site} now={now} />
       </div>
       <Facts lines={factsOf(plot.kind!, site.level, catalogue.buildings[plot.kind!][site.level - 1]!, catalogue.billDays)} costs={catalogue.buildings[plot.kind!][site.level - 1]!.costs} billDays={catalogue.billDays} speed={speed} />
-      <p className="hint">{now < freeUntil ? `If you stop until ${clock(freeUntil)}, you get all of the money back.` : `If you stop now, you get ${money(back)} back.`}</p>
-      <button type="button" className="plain" onClick={() => setIsAsking(true)}>Stop building</button>
-      {isAsking && (
-        <Confirm title="Stop building?" submit="Stop building" isBusy={isBusy} failure={failure} onSubmit={stop} onClose={() => { setIsAsking(false); clear(); }}>
-          <p>You get {money(back)} of {money(price)} back. {plot.level ? `The building stays at level ${plot.level}.` : 'The plot is free again.'}</p>
-        </Confirm>
-      )}
+      <p className="hint">{stopText(site.back, now, money, clock)}</p>
+      <Ask about={`stop-${yard.id}-${plot.plot}`} decision={{ level: site.level }} label="Stop building" title="Stop building?" submit={`Stop for ${money(back)}`} back={back} action={(key) => stopBuilding(yard.id, plot.plot, key)}>
+        <p>You get {money(back)} back. {plot.level ? `The building stays at level ${plot.level}.` : 'The plot is free again.'}</p>
+      </Ask>
     </div>
   );
 }
