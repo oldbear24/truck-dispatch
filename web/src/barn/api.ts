@@ -1,0 +1,38 @@
+// Old trucks from barns. This is a proposal for the server, which does not have it yet: `dev/fakeUsed.ts` answers instead.
+import { request } from '../api';
+import type { Barn, RestoreStep } from '../garage/catalogue/barn';
+import type { VehicleId } from '../garage/catalogue/vehicles';
+import type { Plate } from '../plates/plate';
+
+export interface Find {
+  id: number;
+  /** `heard` until the player has bought it, `coming` on its way to the yard, and `here` until it drives again. */
+  state: 'heard' | 'coming' | 'here';
+  /** Who has told about it. Null for a letter. */
+  from: { name: string; age: number; face: number } | null;
+  words: string;
+  city: string;
+  price: number;
+  /** While it is only heard of: how long the farmer waits. */
+  until: number | null;
+  /** Game hours of the way to the yard. */
+  wayHours: number;
+  /** On its way. */
+  arrivesAt: number | null;
+  /** It decides the shape under the blanket. The page tells its name only when the blanket is gone. */
+  model: VehicleId;
+  name: string;
+  plate: Plate;
+  barn: Barn;
+  /** What each open step costs, and how many game hours it takes. */
+  steps: { step: RestoreStep; price: number; hours: number }[];
+  work: { step: RestoreStep; startedAt: number; endsAt: number } | null;
+  /** Why the work cannot begin now, such as "you need a workshop". Null if it can. */
+  why: string | null;
+}
+
+export const getFinds = () => request<Find[]>('/api/barn');
+export const takeHome = (id: number, price: number, key: string) => request<Find>(`/api/barn/${id}/buy`, { price, key });
+/** Pulls the blanket away. */
+export const uncover = (id: number) => request<Find>(`/api/barn/${id}/uncover`, {});
+export const restore = (id: number, step: RestoreStep, price: number, key: string) => request<Find>(`/api/barn/${id}/restore`, { step, price, key });

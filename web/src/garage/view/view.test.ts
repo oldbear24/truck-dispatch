@@ -7,6 +7,7 @@ import { createFlatModel } from '../models/flatModel';
 import { type Box, cameraFor, limitLook, lookAtPart, project, spotIn, start, turnTo } from './camera';
 import { levelAfter, recallLevel, sharpness } from './device';
 import { drawFlat } from './flat';
+import { hull } from './picture';
 import { VehicleView } from './VehicleView';
 import { colourName, vehicleText } from './words';
 
@@ -121,4 +122,10 @@ describe('in words', () => {
     expect(page.match(/<button/g)).toHaveLength(10);
     expect(renderToStaticMarkup(createElement(VehicleView, { vehicle: { model: 'flea' } }))).not.toContain('<button');
   });
+});
+
+it('finds the outline around some points', () => {
+  const around = hull([[0, 0], [10, 0], [5, 5], [10, 10], [0, 10], [2, 7]]);
+  expect(around).toHaveLength(4);
+  expect(new Set(around.map(String))).toEqual(new Set(['0,0', '10,0', '10,10', '0,10']));
 });
