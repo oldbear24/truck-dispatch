@@ -52,7 +52,7 @@ export interface RoadPiece {
 }
 
 /** A bridge is at least this high above the land, and the road begins to rise this many samples before it. */
-const [bridgeHigh, rampLong] = [5.2, 28];
+const [bridgeHigh, rampLong] = [5.2, 40];
 /** It never rises by more than this to a bridge. On the side of a mountain, the land there is cut instead. */
 const rampHigh = 7.5;
 /** The same for a tunnel below a river: metres from the road to the bottom of the river, and samples. */

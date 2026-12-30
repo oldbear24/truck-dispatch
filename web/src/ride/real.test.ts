@@ -17,8 +17,8 @@ const triangles = (...meshes) => meshes.reduce((sum, m) => sum + m.index.length 
 
 describe.runIf(hasRealRoads && process.env.RIDE_MEASURE)('along real roads', () => {
   it('nothing lies over a road, and roundabouts are round', async () => {
-    const all = { km: 0, points: 0, hit: 0, places: 0, roundabouts: 0, round: 0, squares: 0, near: 0, far: 0, pieces: 0, piece: 0, seen: 0, gaps: 0, lines: 0, ends: 0, steep: 0, halves: 0 };
-    const sorts = { gaps: {}, lines: {}, ends: {}, steep: {}, halves: {} };
+    const all = { km: 0, points: 0, hit: 0, places: 0, roundabouts: 0, round: 0, squares: 0, near: 0, far: 0, pieces: 0, piece: 0, seen: 0, gaps: 0, lines: 0, ends: 0, steep: 0, halves: 0, edges: 0 };
+    const sorts = { gaps: {}, lines: {}, ends: {}, steep: {}, halves: {}, edges: {} };
     const kinds = {};
     const places = [];
     for (const [n, route] of realRoutes().entries()) {
@@ -28,12 +28,12 @@ describe.runIf(hasRealRoads && process.env.RIDE_MEASURE)('along real roads', () 
       const { covers, points } = await findCovers(maker, path);
       const seen = await findGaps(maker, path);
       all.seen += seen.points;
-      for (const [name, list] of [['gaps', seen.gaps], ['lines', seen.lines], ['ends', seen.ends], ['steep', seen.steep], ['halves', seen.halves]]) for (const one of list) {
+      for (const [name, list] of [['gaps', seen.gaps], ['lines', seen.lines], ['ends', seen.ends], ['steep', seen.steep], ['halves', seen.halves], ['edges', seen.edges]]) for (const one of list) {
         all[name] += one.points;
         (sorts[name][one.what] ??= { points: 0, places: 0, worst: null }).points += one.points;
         const sort = sorts[name][one.what];
         sort.places++;
-        if (!sort.worst || (['steep', 'halves'].includes(name) ? one.high > sort.worst.high : one.points > sort.worst.points)) sort.worst = { ...one, route: route.name };
+        if (!sort.worst || (['steep', 'halves', 'edges'].includes(name) ? one.high > sort.worst.high : one.points > sort.worst.points)) sort.worst = { ...one, route: route.name };
       }
       all.km += route.km;
       all.points += points;

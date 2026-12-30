@@ -107,10 +107,10 @@ interface Part { road: unknown; kind: string; ax: number; az: number; bx: number
  * Looks down at all roads: what is not road between their outer lines, edge lines of a road that lie in the middle of another one, and roads that
  * just stop somewhere. It goes along the way in parts, because the land takes much memory.
  */
-export async function findGaps(maker: Maker, path: Path): Promise<{ gaps: Cover[]; points: number; lines: Cover[]; ends: Cover[]; steep: Cover[]; halves: Cover[] }> {
+export async function findGaps(maker: Maker, path: Path): Promise<{ gaps: Cover[]; points: number; lines: Cover[]; ends: Cover[]; steep: Cover[]; halves: Cover[]; edges: Cover[] }> {
   const near = new Near(path);
   const size = squareSize(path.frame);
-  const [gaps, lines, ends, steep, halves] = Array.from({ length: 5 }, () => new Map<string, Cover>()) as [Map<string, Cover>, Map<string, Cover>, Map<string, Cover>, Map<string, Cover>, Map<string, Cover>];
+  const [gaps, lines, ends, steep, halves, edges] = Array.from({ length: 6 }, () => new Map<string, Cover>()) as [Map<string, Cover>, Map<string, Cover>, Map<string, Cover>, Map<string, Cover>, Map<string, Cover>, Map<string, Cover>];
   const add = (to: Map<string, Cover>, what: string, x: number, z: number, sample: number, high: number) => {
     const key = `${what} ${Math.floor(x / 25)} ${Math.floor(z / 25)}`;
     const known = to.get(key);
@@ -194,6 +194,8 @@ export async function findGaps(maker: Maker, path: Path): Promise<{ gaps: Cover[
         if (!cells.has(keyOf(x, z)) || !squares.has(`${Math.floor(x / size)} ${Math.floor(z / size)}`)) continue;
         points++;
         const [top] = at(x, z).filter(({ high }) => high > y - 0.5 && high < y + least).sort((a, b) => b.high + b.rank - a.high - a.rank);
+        // The strip between two halves belongs to the own road.
+        if (top?.tone === 'verge' && part.road === path) continue;
         if (!top || !roadTones.has(top.tone)) add(gaps, `${top?.tone ?? 'nothing'} in ${part.kind}`, x, z, part.sample, top ? top.high - y : 0);
       }
     }
@@ -207,6 +209,19 @@ export async function findGaps(maker: Maker, path: Path): Promise<{ gaps: Cover[
         if (list) list.push(part);
         else byCell.set(key, [part]);
       }
+    }
+    // Where the slope changes at once, one sees an edge across the road.
+    const ends2 = new Map<unknown, Map<string, Part>>();
+    const nameOf = (x: number, z: number) => `${x.toFixed(1)} ${z.toFixed(1)}`;
+    for (const part of parts) { let of = ends2.get(part.road); if (!of) ends2.set(part.road, of = new Map()); of.set(nameOf(part.ax, part.az), part); }
+    for (const part of parts) {
+      const next = ends2.get(part.road)!.get(nameOf(part.bx, part.bz));
+      if (!next || !isHere(part)) continue;
+      const [a, b] = [part, next].map((p) => Math.hypot(p.bx - p.ax, p.bz - p.az)) as [number, number];
+      if (a < 1 || b < 1) continue;
+      const change = Math.abs((part.to - part.from) / a - (next.to - next.from) / b) * Math.min(1, 5 / ((a + b) / 2)) + Math.abs(next.from - part.to) / 5;
+      const isLand = part.road !== path && Math.abs(maker.landAt(part.bx, part.bz) - part.to) < 0.06;
+      if (change > 0.02) add(edges, `${part.kind}${isLand ? ' on the land' : ''}, ${change > 0.06 ? 'over 6%' : change > 0.035 ? '3.5 to 6%' : '2 to 3.5%'}`, part.bx, part.bz, part.sample, change);
     }
     for (const part of parts) {
       if (!isHere(part)) continue;
@@ -249,5 +264,5 @@ export async function findGaps(maker: Maker, path: Path): Promise<{ gaps: Cover[
       if (edge && other && isHere(edge.part)) add(lines, `line of ${edge.part.kind} in ${other.part.kind}`, x, z, edge.part.sample, other.deep);
     });
   }
-  return { gaps: [...gaps.values()], points, lines: [...lines.values()], ends: [...ends.values()], steep: [...steep.values()], halves: [...halves.values()] };
+  return { gaps: [...gaps.values()], points, lines: [...lines.values()], ends: [...ends.values()], steep: [...steep.values()], halves: [...halves.values()], edges: [...edges.values()] };
 }
