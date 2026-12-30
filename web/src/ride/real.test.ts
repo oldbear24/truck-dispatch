@@ -1,7 +1,7 @@
 // @ts-nocheck There are no types for Node in this project, and only tests need it.
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { findCovers } from './cover';
+import { findCovers, findGaps } from './cover';
 import { squareSize } from './land';
 import { createPath, seenMore, toScreen } from './path';
 import { hasRealRoads, makerFor, realRoutes } from './real';
@@ -17,7 +17,8 @@ const triangles = (...meshes) => meshes.reduce((sum, m) => sum + m.index.length 
 
 describe.runIf(hasRealRoads && process.env.RIDE_MEASURE)('along real roads', () => {
   it('nothing lies over a road, and roundabouts are round', async () => {
-    const all = { km: 0, points: 0, hit: 0, places: 0, roundabouts: 0, round: 0, squares: 0, near: 0, far: 0, pieces: 0, piece: 0 };
+    const all = { km: 0, points: 0, hit: 0, places: 0, roundabouts: 0, round: 0, squares: 0, near: 0, far: 0, pieces: 0, piece: 0, seen: 0, gaps: 0, lines: 0, ends: 0 };
+    const sorts = { gaps: {}, lines: {}, ends: {} };
     const kinds = {};
     const places = [];
     for (const [n, route] of realRoutes().entries()) {
@@ -25,6 +26,15 @@ describe.runIf(hasRealRoads && process.env.RIDE_MEASURE)('along real roads', () 
       const path = createPath(route.points, seenMore);
       const maker = await makerFor(path);
       const { covers, points } = await findCovers(maker, path);
+      const seen = await findGaps(maker, path);
+      all.seen += seen.points;
+      for (const [name, list] of [['gaps', seen.gaps], ['lines', seen.lines], ['ends', seen.ends]]) for (const one of list) {
+        all[name] += one.points;
+        (sorts[name][one.what] ??= { points: 0, places: 0, worst: null }).points += one.points;
+        const sort = sorts[name][one.what];
+        sort.places++;
+        if (!sort.worst || one.points > sort.worst.points) sort.worst = { ...one, route: route.name };
+      }
       all.km += route.km;
       all.points += points;
       all.places += covers.length;
@@ -52,7 +62,7 @@ describe.runIf(hasRealRoads && process.env.RIDE_MEASURE)('along real roads', () 
       }
     }
     places.sort((a, b) => b.points - a.points);
-    writeFileSync(process.env.RIDE_MEASURE, JSON.stringify({ ...all, share: all.hit / all.points, kinds, places }, null, 1));
+    writeFileSync(process.env.RIDE_MEASURE, JSON.stringify({ ...all, share: all.hit / all.points, kinds, sorts, places }, null, 1));
     expect(all.hit / all.points).toBeLessThan(0.005);
     expect(all.near / all.squares).toBeLessThan(2600);
   }, 3_600_000);

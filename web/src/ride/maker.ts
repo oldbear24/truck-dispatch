@@ -4,7 +4,7 @@ import { type Circle, findRings } from './rings';
 import { goAround, type Ring, withRings } from './round';
 import { chance, type Path, seenMore, step } from './path';
 import { type Mesh, MeshBuilder, Near, type Piece } from './pieces';
-import { createNet, type Lifted, liftIn, type Net, type NetLine, type Raised, type Strand } from './net';
+import { createNet, isLoose, runsSeen, type Lifted, liftIn, type Net, type NetLine, type Raised, type Strand } from './net';
 import { naturalAt, placeOnMap, type Relief } from './relief';
 import { pieceLength, Road, type RoadPiece, unknown } from './road';
 import type { Stage } from './signs';
@@ -235,6 +235,19 @@ export class Maker {
         if (part) return !this.road.fitting(part) ? [] : [{ way, at, from: part.from, to: part.to }];
         return [{ way, at, from: this.surface.heightAt(way.x[at]!, way.z[at]!), to: this.surface.heightAt(way.x[at + 1]!, way.z[at + 1]!) }];
       }));
+    });
+  }
+
+  /** Where another road beside a piece just stops, without a junction, a house or a yard. Only tests need it. */
+  looseEndsOf(piece: number): { way: Strand; at: number; long: number }[] {
+    return this.tilesOf(piece).flatMap((key) => {
+      const net = this.netOf(key);
+      const high = new Map<Strand, Map<number, number>>();
+      for (const { parts } of this.liftAll(key).values()) for (const { way, at, from } of parts) high.set(way, (high.get(way) ?? new Map()).set(at, from));
+      const heightAt = (n: number, i: number) => { const way = net.ways[n]!; return high.get(way)?.get(i) ?? high.get(way)?.get(i - 1) ?? this.surface.heightAt(way.x[i]!, way.z[i]!); };
+      return net.ways.flatMap((way, n) => runsSeen(way).flatMap(([from, to]) => ([[from, 1], [to, -1]] as const)
+        .filter(([at, side]) => way.sample[at]! >= 0 && Math.floor(way.sample[at]! / pieceLength) === piece && this.isDrawn({ way, at }, key) && isLoose(net, this.road, heightAt, n, at, side))
+        .map(([at]) => ({ way, at, long: way.along[to]! - way.along[from]! }))));
     });
   }
 

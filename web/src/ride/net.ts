@@ -767,7 +767,7 @@ function clearLines(ways: readonly Strand[], own: OwnRoad, heightAt: (n: number,
 }
 
 /** Which parts of a road one can see, from the first point of each one to its last point. */
-function runsSeen(s: Strand): [from: number, to: number][] {
+export function runsSeen(s: Strand): [from: number, to: number][] {
   const runs: [number, number][] = [];
   for (let i = 0; i + 1 < s.x.length; i++) {
     if (s.hidden[i]) continue;

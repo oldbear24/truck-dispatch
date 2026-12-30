@@ -1,10 +1,11 @@
+import { squareSize } from './land';
 import type { Maker } from './maker';
 import type { Path } from './path';
 import { besideWay, Near, tones, type Tone } from './pieces';
 import { pieceLength, type RoadPiece } from './road';
 import { besidePoint, isPaved } from './strips';
 
-// Only for tests: what lies over a road, although a truck has to fit under it. It looks straight up from many points on all roads.
+// Only for tests: what lies over a road, although a truck has to fit under it, and what a road looks like from above.
 
 /** A place where something is in the way. */
 export interface Cover { what: string; x: number; z: number; sample: number; high: number; points: number }
@@ -94,4 +95,137 @@ export async function findCovers(maker: Maker, path: Path): Promise<{ covers: Co
     } else found.set(key, { what, x, z, sample, high: best, points: 1 });
   }
   return { covers: [...found.values()], points: spots.length };
+}
+
+/** What a road looks like from above. */
+const roadTones: ReadonlySet<Tone> = new Set(['asphalt', 'lane', 'line', 'shoulder', 'light']);
+
+/** A part of a road from above: its middle line, its height at both ends, and how far its edges are from the line. */
+interface Part { road: unknown; kind: string; ax: number; az: number; bx: number; bz: number; from: number; to: number; left: number; right: number; sample: number }
+
+/**
+ * Looks down at all roads: what is not road between their outer lines, edge lines of a road that lie in the middle of another one, and roads that
+ * just stop somewhere. It goes along the way in parts, because the land takes much memory.
+ */
+export async function findGaps(maker: Maker, path: Path): Promise<{ gaps: Cover[]; points: number; lines: Cover[]; ends: Cover[] }> {
+  const near = new Near(path);
+  const size = squareSize(path.frame);
+  const [gaps, lines, ends] = [new Map<string, Cover>(), new Map<string, Cover>(), new Map<string, Cover>()];
+  const add = (to: Map<string, Cover>, what: string, x: number, z: number, sample: number, high: number) => {
+    const key = `${what} ${Math.floor(x / 25)} ${Math.floor(z / 25)}`;
+    const known = to.get(key);
+    if (known) known.points++;
+    else to.set(key, { what, x, z, sample, high, points: 1 });
+  };
+  let points = 0;
+  const together = 6;
+  const count = Math.ceil((path.count - 1) / pieceLength);
+  for (let first = 0; first < count; first += together) {
+    const corners: number[] = [];
+    const looks: { tone: Tone; rank: number }[] = [];
+    const cells = new Map<number, number[]>();
+    const take = ({ position, index, tone }: Pick<RoadPiece['mesh'], 'position' | 'index' | 'tone'>, x: number, z: number, rank: number) => {
+      for (let t = 0; t < index.length; t += 3) {
+        const c = [0, 1, 2].map((k) => { const i = index[t + k]! * 3; return [position[i]! + x, position[i + 1]!, position[i + 2]! + z] as const; });
+        const [left, right] = [Math.min(...c.map((p) => p[0])), Math.max(...c.map((p) => p[0]))];
+        const [top, bottom] = [Math.min(...c.map((p) => p[2])), Math.max(...c.map((p) => p[2]))];
+        const id = looks.length;
+        looks.push({ tone: tones[tone[index[t]!]!]!, rank });
+        corners.push(...c.flat());
+        for (let a = Math.floor(left / cell); a <= Math.floor(right / cell); a++) for (let b = Math.floor(top / cell); b <= Math.floor(bottom / cell); b++) {
+          const key = a * 200_003 + b;
+          const list = cells.get(key);
+          if (list) list.push(id);
+          else cells.set(key, [id]);
+        }
+      }
+    };
+    /** The heights of everything above and below a point. */
+    const at = (x: number, z: number) => (cells.get(keyOf(x, z)) ?? []).flatMap((id) => {
+      const [ax, ay, az, bx, by, bz, cx, cy, cz] = corners.slice(id * 9, id * 9 + 9) as [number, number, number, number, number, number, number, number, number];
+      const whole = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+      if (Math.abs(whole) < 1e-9) return [];
+      const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / whole;
+      const v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / whole;
+      return u < 0 || v < 0 || u + v > 1 ? [] : [{ high: ay * u + by * v + cy * (1 - u - v), ...looks[id]! }];
+    });
+
+    const parts: Part[] = [];
+    const squares = new Set<string>();
+    for (let piece = Math.max(0, first - 2); piece < Math.min(count, first + together + 2); piece++) {
+      const { mesh, x, z } = await maker.piece(piece);
+      take(mesh, x, z, 0.15);
+      const [from, to] = [piece * pieceLength, Math.min(path.count - 1, (piece + 1) * pieceLength)];
+      for (let i = from; i < to; i++) {
+        const { far, right } = maker.road.edgesAt(i);
+        parts.push({ road: path, kind: 'own road', ax: path.x[i]!, az: path.z[i]!, bx: path.x[i + 1]!, bz: path.z[i + 1]!, from: maker.road.heightAt(i), to: maker.road.heightAt(i + 1), left: far, right, sample: i });
+        for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) squares.add(`${Math.floor((path.x[i]! + a * 40) / size)} ${Math.floor((path.z[i]! + b * 40) / size)}`);
+      }
+      for (const { way, at: i, from: low, to: high } of maker.surfacesOf(piece)) {
+        if (isPaved(way.kind)) parts.push({ road: way, kind: way.kind, ax: way.x[i]!, az: way.z[i]!, bx: way.x[i + 1]!, bz: way.z[i + 1]!, from: low, to: high, left: -way.width / 2, right: way.width / 2, sample: Math.round(way.sample[i]!) });
+      }
+      if (piece >= first && piece < first + together) for (const { way, at: i, long } of maker.looseEndsOf(piece)) add(ends, `${way.kind}${way.isHalf ? ' half' : ''}, ${long > 200 ? 'long' : long > 90 ? 'middle' : 'short'}`, way.x[i]!, way.z[i]!, Math.round(way.sample[i]!), 0);
+    }
+    for (const key of squares) {
+      const [column, row] = key.split(' ').map(Number) as [number, number];
+      const { base, mesh, detail, roads, lines: thin, x, z } = await maker.square(column, row);
+      [base, mesh, detail, roads, thin].forEach((layer, i) => take(layer, x, z, i * 0.03));
+    }
+    const isHere = ({ sample }: Part) => sample >= first * pieceLength && sample < (first + together) * pieceLength;
+
+    for (const part of parts) {
+      if (!isHere(part) || (part.road === path && part.sample % 2)) continue;
+      const [dx, dz] = [part.bx - part.ax, part.bz - part.az];
+      const long = Math.hypot(dx, dz) || 1;
+      const inner = part.road === path ? Array.from({ length: Math.floor((part.right - part.left - 0.8) / 2.4) + 1 }, (_, k) => part.left + 0.5 + k * 2.4) : [part.left + 0.4, 0, part.right - 0.4];
+      for (const side of inner) {
+        const [x, y, z] = [(part.ax + part.bx) / 2 - (dz / long) * side, (part.from + part.to) / 2, (part.az + part.bz) / 2 + (dx / long) * side];
+        const close = near.within([x, z, x, z], 45);
+        if (part.road !== path) {
+          const i = nearest(close, path, x, z);
+          if (i >= 0) {
+            const { far, right } = maker.road.edgesAt(i);
+            const beside = besideWay(path, [i], x, z);
+            if (beside > far - 0.1 && beside < right + 0.1 && Math.abs(maker.road.heightAt(i) - y) < 1.2) continue;
+          }
+        }
+        if (!cells.has(keyOf(x, z)) || !squares.has(`${Math.floor(x / size)} ${Math.floor(z / size)}`)) continue;
+        points++;
+        const [top] = at(x, z).filter(({ high }) => high > y - 0.5 && high < y + least).sort((a, b) => b.high + b.rank - a.high - a.rank);
+        if (!top || !roadTones.has(top.tone)) add(gaps, `${top?.tone ?? 'nothing'} in ${part.kind}`, x, z, part.sample, top ? top.high - y : 0);
+      }
+    }
+
+    const byCell = new Map<number, Part[]>();
+    for (const part of parts) {
+      const [x, z] = [Math.floor((part.ax + part.bx) / 2 / 16), Math.floor((part.az + part.bz) / 2 / 16)];
+      for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) {
+        const key = (x + a) * 200_003 + z + b;
+        const list = byCell.get(key);
+        if (list) list.push(part);
+        else byCell.set(key, [part]);
+      }
+    }
+    looks.forEach(({ tone }, id) => {
+      if (tone !== 'line') return;
+      const c = corners.slice(id * 9, id * 9 + 9);
+      const [x, y, z] = [0, 1, 2].map((k) => (c[k]! + c[k + 3]! + c[k + 6]!) / 3) as [number, number, number];
+      const sides = [[0, 3], [3, 6], [6, 0]].map(([p, q]) => [c[q!]! - c[p!]!, c[q! + 2]! - c[p! + 2]!] as const);
+      const [lx, lz] = sides.reduce((a, b) => (Math.hypot(...b) > Math.hypot(...a) ? b : a));
+      const length = Math.hypot(lx, lz) || 1;
+      const on = (byCell.get(Math.floor(x / 16) * 200_003 + Math.floor(z / 16)) ?? []).flatMap((part) => {
+        const [dx, dz] = [part.bx - part.ax, part.bz - part.az];
+        const long = Math.hypot(dx, dz) || 1;
+        const t = ((x - part.ax) * dx + (z - part.az) * dz) / long / long;
+        if (t < 0 || t > 1 || Math.abs(part.from + (part.to - part.from) * t - y) > 0.5) return [];
+        const side = ((z - part.az) * dx - (x - part.ax) * dz) / long;
+        const deep = Math.min(side - part.left, part.right - side);
+        return deep < 0 ? [] : [{ part, deep, isAlong: Math.abs(lx * dx + lz * dz) / long / length > 0.94 }];
+      });
+      const edge = on.find(({ deep, isAlong }) => isAlong && deep > 0.1 && deep < 0.65);
+      const other = edge && on.find(({ part, deep }) => part.road !== edge.part.road && deep > 1);
+      if (edge && other && isHere(edge.part)) add(lines, `line of ${edge.part.kind} in ${other.part.kind}`, x, z, edge.part.sample, other.deep);
+    });
+  }
+  return { gaps: [...gaps.values()], points, lines: [...lines.values()], ends: [...ends.values()] };
 }
