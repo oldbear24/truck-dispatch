@@ -140,6 +140,7 @@ driving them until they break, and twenty trucks can be cared for by rules.
 - [ ] Pennants in the window (new): a small flag for each country where the truck has been
 - [ ] Big numbers on the clock (new): at 100,000 km and more, the truck gets a small badge, there is cake in the yard, and its diary has a line about it
 - [ ] Accessories, part 2: finer models for what is not good after part 1, and accessories that fit each cab
+- [ ] Left over from part 1: the red heart is hard to see on a red truck, train horns hide behind the round roof lamps on Božena, and upright pipes on the high Fjellmark end above 4 m
 - [ ] Dirt, rust, worn tyres and damage in 3D, a click on a part shows its condition
 - [ ] Accidents: rare, never deadly, with damage and a few days off. A total loss is possible, and the player sees the risk before
 
