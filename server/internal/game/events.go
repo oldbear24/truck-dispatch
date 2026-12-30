@@ -115,7 +115,7 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 		}
 		// There are many of these, and nobody needs them afterwards. It goes first,
 		// so that the same truck can get a new one. After a failure it is back.
-		isBrief := kind == dispatcherLooks || kind == planTruck
+		isBrief := kind == dispatcherLooks || kind == planTruck || kind == fuelTaken
 		if isBrief {
 			if _, err := tx.Exec(ctx, `DELETE FROM game_event WHERE id = $1`, id); err != nil {
 				return err
@@ -193,6 +193,13 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 				return err
 			}
 			owner, err = g.fillStation(ctx, tx, p)
+			inYards = true
+		case fuelTaken:
+			var p fuelTakenPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			err = tx.QueryRow(ctx, `SELECT company_id FROM yard WHERE id = $1`, p.YardID).Scan(&owner)
 			inYards = true
 		case ownLoads:
 			var p ownLoadsPayload

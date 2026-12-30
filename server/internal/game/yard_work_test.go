@@ -779,3 +779,33 @@ func TestNewPriceOfTheStation(t *testing.T) {
 	next("an admin changes what yards cost", 1, 1)
 }
 
+// A truck takes the last fuel of the own station along, and the next load of another one has
+// counted with it. Its page hears of that at once.
+func TestTheLastOwnFuel(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	w.stands(1, sim.FuelStation, 1)
+	w.exec(`UPDATE yard SET tank_ml = 500000, tank_value = 40000 WHERE id = 1`) // cheap
+	other := w.has(w.ours, "bozena", "hamburg")
+	w.exec(`UPDATE truck SET tank_ml = 260000, tank_value = 39000 WHERE id = $1`, other)
+	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: other, To: "prague", Fuel: &FuelChoice{At: nowhere}}, keyA))
+	must(t, w.Book(t.Context(), w.ours, other, w.need(sim.Curtain, "prague", "hamburg", 20), keyB))
+	before := w.as(w.ours, other).Next
+	if before.Fuel.Stop == nil || before.Fuel.Stop.At != inTheYard {
+		t.Fatalf("next load = %+v, want it to fill up at home", before.Fuel)
+	}
+	w.events()
+	told := map[int64]int{}
+	w.OnNextChange = func(_, truck int64) { told[truck]++ }
+	w.exec(`UPDATE truck SET tank_ml = 100000, tank_value = 15000 WHERE id = 1`)
+	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, To: "hamburg", Fuel: &FuelChoice{At: inTheYard, Amount: fillUp}}, key(5)))
+	w.events()
+	after := w.as(w.ours, other).Next
+	if told[other] != 1 || after.Fuel.Stop != nil && after.Fuel.Stop.At == inTheYard || after.Costs.Fuel == before.Costs.Fuel {
+		t.Errorf("told %v, and the next load costs %d and then %d: %+v", told, before.Costs.Fuel, after.Costs.Fuel, after.Fuel.Stop)
+	}
+	if n := w.count(`SELECT count(*) FROM game_event WHERE kind = 'fuel_taken'`); n != 0 {
+		t.Errorf("%d events stay for ever", n)
+	}
+}
+

@@ -165,8 +165,17 @@ func (g *Game) leaveYard(ctx context.Context, tx pgx.Tx, truckID int64, p plan) 
 		if tag.RowsAffected() == 0 {
 			return ErrNewPlan // somebody was quicker
 		}
+		return schedule(ctx, tx, g.now(), fuelTaken, fuelTakenPayload{p.base.YardID})
 	}
 	return nil
+}
+
+// fuelTaken comes when a truck has left with fuel of the own station. The next loads of the
+// others may have counted with it.
+const fuelTaken = "fuel_taken"
+
+type fuelTakenPayload struct {
+	YardID int64 `json:"yardId"`
 }
 
 // officeSees is a query for the cities whose loads the company in $1 always sees: those
