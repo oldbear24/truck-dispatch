@@ -1494,6 +1494,15 @@ function hideConflicts(ways: readonly Strand[], links: Net['links'], ties: Net['
     if (middle(upper.way, upper.at) - middle(lower.way, lower.at) < room) clash(upper.way, upper.at, lower.way, lower.at, -1);
   }
   ways.forEach((s, n) => ties.get(s)?.forEach((list, i) => { for (const { way: m, at: k } of list) if (n < m) clash(n, i, m, k, 0.7); }));
+  // Tracks and rails never lie on the asphalt of a road. They end at its edge and go on behind it.
+  ways.forEach((s, n) => {
+    if (isCarRoad(s.kind)) return;
+    ties.get(s)?.forEach((list, i) => {
+      if (!isKnown(s, i) || s.hidden[i]) return;
+      const [x, z] = [(s.x[i]! + s.x[i + 1]!) / 2, (s.z[i]! + s.z[i + 1]!) / 2];
+      if (list.some(({ way: m, at: k }) => isCarRoad(ways[m]!.kind) && !isOut(m, k) && Math.abs(middle(n, i) - middle(m, k)) < 1.5 && toPart(ways[m]!, k, x, z) < ways[m]!.width / 2)) s.hidden[i] = 1;
+    });
+  });
   // What lost its other end in this way is no road any more.
   for (let round = 0; round < 4; round++) {
     let isSame = true;

@@ -19,13 +19,17 @@ const host = document.getElementById('root')!;
 Object.assign(host.style, { position: 'fixed', inset: '0' });
 
 if (view === 'above') Seen.prototype.has = () => true; // it leaves out what its own camera does not see
+// With live=1 the truck drives as in the game, to measure the time to the first picture and the frames.
+const isLive = query.has('live');
+const start = performance.now();
 const scene = await RideScene.open(host, {
-  route: way, vehicle: { model: 'regional' }, trailer: { model: 'curtain' }, driver: null, cities: [], outside: { season: (query.get('season') ?? 'summer') as Season }, view: view === 'beside' ? 'beside' : 'behind', isCalm: true,
-  map: map ?? `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights`, plan: { driven: () => path.driven[at]!, ...(stage && { stages: () => [{ kind: stage, startsAt: 0, endsAt: 2e12, from: path.driven[at]!, to: path.driven[at]! } as unknown as RideStage] }) }, speed: 4, now: () => 1e12, gameTime: () => number('hour', 14) * 3_600_000,
+  route: way, vehicle: { model: 'regional' }, trailer: { model: 'curtain' }, driver: null, cities: [], outside: { season: (query.get('season') ?? 'summer') as Season }, view: view === 'beside' ? 'beside' : 'behind', isCalm: !isLive,
+  map: map ?? `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights`, plan: { driven: () => path.driven[at]! + (isLive ? (performance.now() - start) * 4 : 0), ...(stage && { stages: () => [{ kind: stage, startsAt: 0, endsAt: 2e12, from: path.driven[at]!, to: path.driven[at]! } as unknown as RideStage] }) }, speed: 4, now: () => (isLive ? Date.now() : 1e12), gameTime: () => number('hour', 14) * 3_600_000,
   onStatus: () => {}, onLost: () => console.error('lost'),
 }, () => false);
+const opened = performance.now() - start;
 // The ride begins after some seconds, even if the land is not there yet. On a slow computer a picture has to wait longer.
-if (scene) {
+if (scene && !isLive) {
   const inner = scene as unknown as { prepare: () => boolean; scenery: { news: () => Promise<unknown> } };
   while (!inner.prepare()) await inner.scenery.news();
   scene.resize(innerWidth, innerHeight);
@@ -45,4 +49,4 @@ if (view === 'above' && scene) {
   };
   scene.resize(innerWidth, innerHeight);
 }
-Object.assign(window, { isOpen: scene !== null });
+Object.assign(window, { isOpen: scene !== null, opened });
