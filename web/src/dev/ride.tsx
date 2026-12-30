@@ -5,6 +5,7 @@ import type { RoutePoint } from '../api';
 import { placeOf, Seen } from '../ride/camera';
 import { createPath } from '../ride/path';
 import { RideScene } from '../ride/scene/RideScene';
+import type { RideStage } from '../ride/stages';
 import type { Season } from '../yard/outside';
 
 const query = new URLSearchParams(location.search);
@@ -13,15 +14,22 @@ const { way, map } = window as unknown as { way: RoutePoint[]; map?: string };
 const path = createPath(way, 60);
 const at = number('at');
 const view = query.get('view') ?? 'behind';
+const stage = query.get('stage');
 const host = document.getElementById('root')!;
 Object.assign(host.style, { position: 'fixed', inset: '0' });
 
 if (view === 'above') Seen.prototype.has = () => true; // it leaves out what its own camera does not see
 const scene = await RideScene.open(host, {
   route: way, vehicle: { model: 'regional' }, trailer: { model: 'curtain' }, driver: null, cities: [], outside: { season: (query.get('season') ?? 'summer') as Season }, view: view === 'beside' ? 'beside' : 'behind', isCalm: true,
-  map: map ?? `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights`, plan: { driven: () => path.driven[at]! }, speed: 4, now: () => 1e12, gameTime: () => number('hour', 14) * 3_600_000,
+  map: map ?? `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights`, plan: { driven: () => path.driven[at]!, ...(stage && { stages: () => [{ kind: stage, startsAt: 0, endsAt: 2e12, from: path.driven[at]!, to: path.driven[at]! } as unknown as RideStage] }) }, speed: 4, now: () => 1e12, gameTime: () => number('hour', 14) * 3_600_000,
   onStatus: () => {}, onLost: () => console.error('lost'),
 }, () => false);
+// The ride begins after some seconds, even if the land is not there yet. On a slow computer a picture has to wait longer.
+if (scene) {
+  const inner = scene as unknown as { prepare: () => boolean; scenery: { news: () => Promise<unknown> } };
+  while (!inner.prepare()) await inner.scenery.news();
+  scene.resize(innerWidth, innerHeight);
+}
 if (view === 'above' && scene) {
   // The scene does not know this view, so its camera goes there after everything else is in its place.
   const inner = scene as unknown as { place: (now: number, isAll: boolean) => void; scenery: { heightAt: (at: number) => number }; camera: { position: { set: (x: number, y: number, z: number) => void }; lookAt: (x: number, y: number, z: number) => void; fov: number; updateProjectionMatrix: () => void } };
