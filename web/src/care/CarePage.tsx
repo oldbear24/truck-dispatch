@@ -169,6 +169,7 @@ function PartSheet({ care, chosen, truck, speed, onBack, onDone }: { care: Care;
               ))}
             </fieldset>
           )}
+          {care.shops.some((s) => s.id === 'city' && s.percentOff > 0) && <p className="hint">Your workshop orders the parts, so they cost less in every city.</p>}
           <Failed failure={failure} />
           <div className="buttons">
             <button type="button" className="action" aria-disabled={isBusy} onClick={() => { if (!isBusy) send([...others, { part, quality }]); }}>{isBusy ? 'One moment…' : `${listed ? 'Change the list' : 'Put it on the list'}, ${amount(job[quality].price)}`}</button>

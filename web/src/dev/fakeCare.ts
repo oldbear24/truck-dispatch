@@ -68,9 +68,9 @@ export async function answerCare(path: string, init: RequestInit | undefined, bo
     const job = (percentOff: number) => Object.fromEntries(partsOf(t).map((p) => {
       const [km, price, minutes] = lives[p]!;
       const now = Math.round((price * (100 - percentOff)) / 100);
-      return [p, { minutes: Math.round(minutes * (percentOff ? 0.7 : 1)), original: { price: now, km }, cheap: { price: Math.round(now * 0.6), km: Math.round(km * 0.65) } }];
+      return [p, { minutes: Math.round(minutes * (percentOff >= 25 ? 0.7 : 1)), original: { price: now, km }, cheap: { price: Math.round(now * 0.6), km: Math.round(km * 0.65) } }];
     }));
-    return [...(hasWorkshop ? [{ id: 'own' as const, city: homeCity, percentOff: 25, jobs: job(25) }] : []), { id: 'city', city: t.cityId ?? homeCity, percentOff: 0, jobs: job(0) }];
+    return [...(hasWorkshop ? [{ id: 'own' as const, city: homeCity, percentOff: 25, jobs: job(25) }] : []), { id: 'city', city: t.cityId ?? homeCity, percentOff: hasWorkshop ? 12.5 : 0, jobs: job(hasWorkshop ? 12.5 : 0) }];
   };
   const sumOf = (t: Truck, shop: Workshop, items: NewPart[]) => {
     const { jobs } = shopsOf(t).find((s) => s.id === shop)!;

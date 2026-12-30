@@ -8,7 +8,8 @@ import { lineName } from '../panels/Bank';
 import { truckState } from '../text';
 import { CareShort, WearLine } from './CarePart';
 import { PartLine, StateMark } from './Wear';
-import { about, leftText, shortName, stateOf } from './words';
+import { Rule } from './FleetCare';
+import { about, leftText, ruleCost, shortName, stateOf } from './words';
 
 const page = (content: ReactNode) => renderToStaticMarkup(content);
 const textOf = (html: string) => html.replace(/<svg.*?<\/svg>/gs, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -63,6 +64,13 @@ describe('the care for a vehicle', () => {
     // Nobody says that it is better and worse at the same time.
     expect(line({ ...calm, repairs: { ...oil, items: [...oil.items] }, breaksLess: 10, risk: 'higher', because: ['brakes'] })).not.toContain('less often');
     expect(line({ ...calm, isLeftOut: true })).toBe('New parts wait for another trip, because this load would be late with them.');
+  });
+
+  it('says what the rule costs, and more for an earlier one', () => {
+    expect([ruleCost(480, 35, 35), ruleCost(480, 35, 50)]).toEqual([480, 624]);
+    const rule = textOf(page(<Rule rule={{ below: 35, where: 'any', upTo: 100_000 }} example={{ name: 'Božena', cents: 480 }} count={1} onDone={() => {}} />));
+    expect(rule).toContain('For Božena, that is about €4.80 for 100 km.');
+    expect(rule).toMatch(/30% 35% 40% 45% 50% in/);
   });
 
   it('is a stage of a trip, and holds up a vehicle that has it at once', () => {

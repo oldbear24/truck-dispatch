@@ -42,6 +42,9 @@ export const shortName: Record<CarePart, string> = {
   engine: 'engine', oil: 'oil', cooling: 'cooling', gearbox: 'gearbox', brakes: 'brakes', 'tyres-1': 'front tyres', 'tyres-2': 'tyres of the second axle', 'tyres-3': 'tyres of the third axle', battery: 'battery', suspension: 'suspension', tyres: 'tyres', body: 'body',
 };
 
+/** What the rule costs for 100 km if it replaces parts at another condition. Earlier means more new parts. */
+export const ruleCost = (cents: number, saved: number, below: number) => (cents * (100 - saved)) / (100 - below);
+
 export const wayName: Record<CareWay, string> = { all: 'Everything is done for me', rules: 'By a rule', self: 'I decide each repair' };
 export const wayText: Record<CareWay, string> = {
   all: 'The workshop keeps all parts in order. You pay for it by the km, with each trip, and never have to think about it.',

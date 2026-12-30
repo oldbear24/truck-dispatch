@@ -1020,7 +1020,7 @@ export interface Care {
   /** Of all parts. With "all", it is only for the picture. */
   parts: PartCare[];
   /** The own one is first, in the city of its yard. It works only when the vehicle leaves from there. The other one is where the vehicle is, or where its trip ends. */
-  shops: { id: Workshop; city: string; /** Less than in a normal one. */ percentOff: number; jobs: Partial<Record<CarePart, Job>> }[];
+  shops: { id: Workshop; city: string; /** Less than usual, such as 12.5. With an own workshop, parts cost less in every city, too. */ percentOff: number; jobs: Partial<Record<CarePart, Job>> }[];
   /** Happens before the next departure. The price is the most that it can cost. */
   planned: Work | null;
   /** It stands in a city, so that somebody can begin at once. */

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { type CareRule, type CareWay, type FleetCare as Fleet, getFleetCare, setCareForAll, setCareRule, type Truck } from '../api';
+import { type CareRule, type CareWay, type FleetCare as Fleet, getCare, getFleetCare, setCareForAll, setCareRule, type Truck } from '../api';
 import { Failed } from '../Failed';
 import { careParts } from '../garage/catalogue/maintenance';
 import { money, plural } from '../format';
@@ -12,13 +12,21 @@ import { Confirm } from '../shop/Confirm';
 import { TruckSign, VehicleName } from '../TruckSign';
 import './care.css';
 import { StateMark } from './Wear';
-import { leftText, stateOf, wayName } from './words';
+import { leftText, perKmText, ruleCost, stateOf, wayName } from './words';
 
 const why = { price: 'It costs more than your rule may pay.', place: 'It has not been in a city with your workshop.' } as const;
 
 /** One rule for all vehicles, and below it only those that need the player. */
 export function FleetCare({ fleet, balance }: { fleet: readonly Truck[]; balance: number | null }) {
-  const { data, error, reload } = useLoaded(getFleetCare, fleet.map((t) => `${t.trip?.id} ${JSON.stringify(t.own?.care)}`).join());
+  const { data: loaded, error, reload } = useLoaded(async () => {
+    const care = await getFleetCare();
+    // What a rule costs is not the same for all models, so one vehicle is the example.
+    const id = (care.vehicles.find((v) => v.way === 'rules') ?? care.vehicles[0])?.id;
+    const cents = id === undefined ? undefined : (await getCare(id).catch(() => null))?.ways.rules;
+    return { care, example: id === undefined || cents === undefined ? null : { id, cents } };
+  }, fleet.map((t) => `${t.trip?.id} ${JSON.stringify(t.own?.care)}`).join());
+  const data = loaded?.care ?? null;
+  const example = loaded?.example;
   const waiting = data?.vehicles.filter((v) => v.due.length > 0) ?? [];
   const calm = (data?.vehicles.length ?? 0) - waiting.length;
   return (
@@ -45,7 +53,7 @@ export function FleetCare({ fleet, balance }: { fleet: readonly Truck[]; balance
             </ul>
             {calm > 0 && <p className="hint">{plural(calm, 'vehicle is', 'vehicles are')} fine without you.</p>}
           </section>
-          <Rule key={JSON.stringify(data.rule)} rule={data.rule} count={data.vehicles.filter((v) => v.way === 'rules').length} onDone={reload} />
+          <Rule key={JSON.stringify(data.rule)} rule={data.rule} example={example ? { name: fleet.find((t) => t.id === example.id)?.name ?? '', cents: example.cents } : null} count={data.vehicles.filter((v) => v.way === 'rules').length} onDone={reload} />
           <section>
             <h3>Who looks after them</h3>
             <ForAll data={data} balance={balance} onDone={reload} />
@@ -91,7 +99,7 @@ function ForAll({ data, balance, onDone }: { data: Fleet; balance: number | null
 const choicesFor = (usual: number[], now: number) => [...new Set([...usual, now])].sort((a, b) => a - b);
 
 /** The rule as one sentence with three gaps. */
-function Rule({ rule, count, onDone }: { rule: CareRule; count: number; onDone: () => void }) {
+export function Rule({ rule, example, count, onDone }: { rule: CareRule; /** What it costs one of the vehicles for 100 km. */ example: { name: string; cents: number } | null; count: number; onDone: () => void }) {
   const [wish, setWish] = useState(rule);
   const { run, isBusy, failure } = useDecision('care-rule');
   useEffect(() => setWish(rule), [rule]);
@@ -102,13 +110,14 @@ function Rule({ rule, count, onDone }: { rule: CareRule; count: number; onDone: 
       <h3>Your rule</h3>
       <div className="rule-line">
         Replace a part when it is below
-        <select aria-label="Below" value={wish.below} onChange={(e) => setWish({ ...wish, below: Number(e.target.value) })}>{choicesFor([30, 35, 40, 50, 60, 70], rule.below).map((n) => <option key={n} value={n}>{n}%</option>)}</select>
+        <select aria-label="Below" value={wish.below} onChange={(e) => setWish({ ...wish, below: Number(e.target.value) })}>{choicesFor([30, 35, 40, 45, 50], rule.below).map((n) => <option key={n} value={n}>{n}%</option>)}</select>
         in
         <select aria-label="Where" value={wish.where} onChange={(e) => setWish({ ...wish, where: e.target.value as CareRule['where'] })}><option value="any">any workshop</option><option value="own">my own workshop</option></select>
         for up to
         <select aria-label="Up to" value={wish.upTo} onChange={(e) => setWish({ ...wish, upTo: Number(e.target.value) })}>{choicesFor([20_000, 50_000, 100_000, 200_000], rule.upTo).map((n) => <option key={n} value={n}>{money(n)}</option>)}</select>
         at a time.
       </div>
+      {example?.name && <p>For {example.name}, that is {perKmText(ruleCost(example.cents, rule.below, wish.below))}.{wish.below > rule.below && ' Earlier means more new parts.'}</p>}
       <p className="hint">{count ? `It looks after ${plural(count, 'vehicle')} now.` : 'No vehicle uses it yet. Choose “By a rule” for one of them below.'} It never makes a load late.</p>
       <Failed failure={failure} />
       {isChanged && <div className="buttons"><button type="button" className="action" aria-disabled={isBusy} onClick={save}>{isBusy ? 'One moment…' : 'Keep this rule'}</button><button type="button" className="plain" onClick={() => setWish(rule)}>Back</button></div>}
