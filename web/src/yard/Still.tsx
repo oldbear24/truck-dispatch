@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { kmText, rankOf } from './feast';
 import type { Free, Outline, Size, Spot } from './framing';
 import { sheet } from './frontView';
 import { css, type Light, type Rgb } from './light';
@@ -108,6 +109,7 @@ export function Still({ free, size, light, places, models, bed, season, isChrist
       <g key={id} transform={`translate(${standAt(place).join(' ')}) scale(${rowOf(place).size})`}>
         <Shadow width={sizeOf(model).z + 0.5} />
         {picture && <image href={picture} x={-sheet.width / 2} y={sheet.below - sheet.height} width={sheet.width} height={sheet.height} filter="url(#yard-light)" />}
+        {model.feast && <Feast km={model.feast} half={sizeOf(model).z + 0.45} high={sizeOf(model).y} colour={colours[0]} lit={lit} />}
       </g>
     );
   });
@@ -223,6 +225,31 @@ function Trees({ season, far, open, lit }: { season: Season; far: number; open: 
       </g>
     );
   });
+}
+
+/** The banner, the pennants and the cake in front of a vehicle that has got a badge. */
+function Feast({ km, half, high, colour, lit }: { km: number; half: number; high: number; colour: string; lit: Lit }) {
+  const isLargest = rankOf(km) === 5;
+  const [paper, pennants] = [isLargest ? '#f5b92e' : '#fbf6e8', isLargest ? ['#f5b92e', '#ffffff', colour] : [colour, '#ffffff', '#e5484d', '#ffb81c']];
+  const count = Math.round(half * 5);
+  const floors = [1, 1, 2, 2, 3, 4][rankOf(km)]!;
+  return (
+    <g transform="translate(0 0.45)">
+      {[-half, half].map((x) => <g key={x}><rect x={x - 0.04} y={-high - 0.75} width={0.08} height={high + 0.75} fill={lit('#e9edf0')} /><circle cx={x} cy={-high - 0.8} r={rankOf(km) > 1 ? 0.24 : 0.1} fill={lit(isLargest ? '#f5b92e' : '#e5484d')} /></g>)}
+      <rect x={-half + 0.1} y={-high - 0.7} width={2 * half - 0.2} height={0.6} fill={lit(paper)} stroke={lit(isLargest ? '#ffffff' : colour)} strokeWidth={0.06} />
+      <text y={-high - 0.24} textAnchor="middle" fontSize={0.46} fontWeight={700} textLength={half * 1.6} lengthAdjust="spacingAndGlyphs" fill={lit(isLargest ? '#5a2a0c' : '#26313d')}>{kmText(km)}</text>
+      {Array.from({ length: count }, (_, i) => {
+        const t = (i + 0.5) / count;
+        const [x, y, w] = [(t * 2 - 1) * half, -high - 0.02 + 0.9 * t * (1 - t), half / count];
+        return <path key={i} d={`M${x - w * 0.85} ${y}H${x + w * 0.85}L${x} ${y + 0.3}Z`} fill={lit(pennants[i % pennants.length]!)} />;
+      })}
+      <rect x={-0.8} y={-0.8} width={1.6} height={0.8} fill={lit('#ffffff')} />
+      <rect x={-0.8} y={-0.42} width={1.6} height={0.07} fill={lit(colour)} />
+      {Array.from({ length: floors }, (_, i) => <rect key={i} x={-0.13 - 0.1 * (floors - i)} y={-1 - i * 0.2} width={0.26 + 0.2 * (floors - i)} height={0.2} rx={0.03} fill={lit(isLargest ? (i % 2 ? '#f7c9d3' : '#ffffff') : i % 2 ? '#f7c9d3' : '#7a4a2e')} />)}
+      <rect x={-0.02} y={-0.95 - floors * 0.2} width={0.04} height={0.15} fill={lit('#e5484d')} />
+      <circle cy={-1 - floors * 0.2} r={0.05} fill="#ffd257" />
+    </g>
+  );
 }
 
 const Shadow = ({ width }: { width: number }) => <ellipse cy={0.05} rx={width} ry={0.35} fill="#0c1118" opacity={0.3} />;

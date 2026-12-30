@@ -20,6 +20,8 @@ import type { YardLook } from '../decor/catalogue';
 import type { Company } from '../models/decor';
 import { createGlass, placesIn } from '../models/museum';
 import { createGuest, createServiceTruck, freeVehicle } from '../models/vehicle';
+import { createFeast } from '../models/feast';
+import { type Feast, partyAt } from '../feast';
 import { Party } from './party';
 import type { Models } from '../vehicle';
 import { Dog } from './dog';
@@ -87,6 +89,9 @@ export class YardScene {
   private museum = { group: new Group(), key: '[]' };
   /** The service trucks at their workshop. */
   private helpers = { group: new Group(), key: '[]' };
+  /** What stands in front of the vehicles that have a badge since today. */
+  private feasts = { group: new Group(), key: '[]' };
+  private picture?: Picture;
   private sites = new Sites();
   private party = new Party();
   private partyAt: number | null = null;
@@ -114,7 +119,7 @@ export class YardScene {
       () => yardScene.prepareTown(options.picture),
       () => yardScene.surround(options.picture),
       () => yardScene.furnish(options.picture),
-      () => scene.add(vehicles.group, vehicles.crowd.group, dog.mesh, yardScene.helpers.group, yardScene.museum.group, yardScene.falling.group, yardScene.sites.group, yardScene.party.group, yardScene.mark),
+      () => scene.add(vehicles.group, vehicles.crowd.group, dog.mesh, yardScene.helpers.group, yardScene.museum.group, yardScene.feasts.group, yardScene.falling.group, yardScene.sites.group, yardScene.party.group, yardScene.mark),
       ...[...places.keys()].map((id) => () => vehicles.prepare(models.get(id)!)),
       () => yardScene.set(options.picture, false),
       () => renderer.compileAsync(scene, camera),
@@ -144,7 +149,10 @@ export class YardScene {
     this.renderer.domElement.addEventListener('webglcontextlost', options.onLost);
     host.append(this.renderer.domElement);
     const tell = (news: Partial<Still>) => options.onStill(this.still = { ...this.still, ...news });
-    this.vehicles = new Vehicles((places) => tell({ places }));
+    this.vehicles = new Vehicles((places) => {
+      tell({ places });
+      this.celebrate(this.mayMove && !this.isResting);
+    });
     this.dog = new Dog((bed) => tell({ bed }));
 
     const { sun } = this;
@@ -257,7 +265,7 @@ export class YardScene {
     domElement.removeEventListener('webglcontextlost', this.options.onLost);
     domElement.remove();
     if (this.scenery) freeVehicle([this.scenery.yard]);
-    freeVehicle([...this.helpers.group.children, ...this.museum.group.children]);
+    freeVehicle([...this.helpers.group.children, ...this.museum.group.children, ...this.feasts.group.children]);
     this.party.dispose();
     freeShapes(this.scene);
     this.vehicles.dispose();
@@ -271,6 +279,7 @@ export class YardScene {
   /** Returns true when a new picture is needed. */
   private set(picture: Picture, mayMove: boolean): boolean {
     const { plan, marked, size, frame, light, places, models, bed, isChristmas, weather, isHome } = picture;
+    this.picture = picture;
     const isNewPlan = plan !== this.scenery?.plan;
     let isChanged = this.surround(picture);
     if (isChanged) this.renderer.shadowMap.needsUpdate = true;
@@ -315,6 +324,7 @@ export class YardScene {
     }
     if (this.vehicles.setChristmas(isChristmas)) isChanged = true;
     if (this.vehicles.setPlaces(places, models, mayMove && !isNewPlan)) isChanged = this.renderer.shadowMap.needsUpdate = true;
+    if (this.celebrate(mayMove)) isChanged = this.renderer.shadowMap.needsUpdate = true;
     if (this.dog.setBed(bed, mayMove)) isChanged = this.renderer.shadowMap.needsUpdate = true;
     return isChanged;
   }
@@ -386,6 +396,30 @@ export class YardScene {
       truck.rotation.y = (bay.turn * Math.PI) / 180;
       place.add(truck);
       helpers.group.add(place);
+    }
+    return true;
+  }
+
+  /** A feast begins when its vehicle stands in its place, and is over when it drives away. Returns false when nothing is new. */
+  private celebrate(mayMove: boolean): boolean {
+    const { feasts, picture, still } = this;
+    if (!picture) return false;
+    const { plan, models, company } = picture;
+    const all = [...still.places].flatMap(([id, place]): Feast[] => { const km = models.get(id)?.feast; return km && plan.parking[place] ? [{ place, km }] : []; });
+    const key = JSON.stringify(all.length ? [plan.size, all, company.colours] : []);
+    if (key === feasts.key) return false;
+    const isFirst = feasts.key === '[]';
+    feasts.key = key;
+    freeVehicle(feasts.group.children);
+    feasts.group.clear();
+    for (const feast of all) {
+      const { x, z } = plan.parking[feast.place]!;
+      const party = partyAt(plan, feast, all.map(({ place }) => place));
+      const one = createFeast(feast, party, company);
+      one.position.set(x, 0, z);
+      one.userData.isInLane = party.isInLane;
+      feasts.group.add(one);
+      if (isFirst && mayMove && feast === all[0]) this.party.start({ x, z: z + party.nose - 3, turn: 0 }, 2.4, false);
     }
     return true;
   }
@@ -502,6 +536,7 @@ export class YardScene {
 
   private draw(): void {
     this.vehicles.gather();
+    for (const feast of this.feasts.group.children) feast.visible = !feast.userData.isInLane || !this.vehicles.isMoving;
     this.renderer.render(this.scene, this.camera);
   }
 
