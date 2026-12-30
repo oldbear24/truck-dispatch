@@ -1,4 +1,5 @@
-import { addDoor, addFloorOfCab, addIndicator, addInside, addLower, addWipers, type Cab, type Job } from './cab';
+import { plateOf } from '../catalogue/vehicles';
+import { addDoor, addFloorOfCab, addIndicator, addInside, addLower, addWipers, type Cab, type Job, onBumper } from './cab';
 import { addExtras } from './extras';
 import { arc, blend, type Kit, type Look, type Point } from './kit';
 import { bright, chrome, dark, iron, plastic, red, steel, tail, white } from './looks';
@@ -6,6 +7,7 @@ import { type Column, Shell, type Skin } from './shell';
 import { onSprings, setArea } from './area';
 import { addUnder } from './under';
 import { addWheels, axleHeight } from './wheel';
+import { addNumber } from './number';
 
 interface Van {
   cab: Cab;
@@ -166,13 +168,13 @@ function addTail({ b, fitted, vehicle, damage }: Job, { cab: { shell, window }, 
   });
   const isLoose = damage > 1;
   b.block([0.14, 0.14, half * 2], [back - 0.05, 0.32, 0], ...(isOld ? ['#cfd7dc', { gloss: 0.7, metal: 0.5, rust: 0.9 }] as [string, Look] : [dark, plastic] as [string, Look]), 0.04, { x: isLoose ? -4 : 0 });
-  b.picture({ kind: 'text', text: isOld ? 'TD 0001' : 'TD 2041', style: 'number' }, [0.44, 0.1], [back - 0.02, 0.62, 0], [0, 0, 1], [0, 1, 0]);
+  addNumber(b, plateOf(vehicle), [back - 0.024, 0.62, 0], -1, 0.03);
   const id = fitted['sticker-back'];
   if (id) b.picture({ kind: 'sticker', id }, [0.36, 0.36], [back - 0.016, 0.84, -half * 0.46], [0, 0, 1], [0, 1, 0]);
 }
 
 /** Two big eyes and a small beak that looks like a smile. One door comes from another van. */
-function addFleaFace({ b, damage }: Job, { front, bumper, half }: Van): void {
+function addFleaFace({ b, vehicle, damage }: Job, { front, bumper, half }: Van): void {
   flea.cab.shell.trim(b, [1.105, 1.135], 0.014, bright, chrome, true);
   const mended = '#d98a3a';
   b.box([0.88, 0.55, 0.012], [-0.29, 0.45, half + 0.001], mended, { gloss: 0.5, rust: 0.7 });
@@ -191,12 +193,12 @@ function addFleaFace({ b, damage }: Job, { front, bumper, half }: Van): void {
     b.facing([[-0.1, 0.09], [0.1, 0.09], [0, -0.08]], 0.09, [front + 0.055, 0.86, 0], b.coat.second, { gloss: 0.7, rust: 0.4 }, 0.014);
   });
   // Somebody has parked by ear.
-  b.picture({ kind: 'text', text: 'TD 0001', style: 'number' }, [0.42, 0.1], [front + bumper.out + 0.008, 0.375, 0], [0, 0, -1], [0, 1, damage > 1 ? 0.06 : 0]);
+  onBumper(b, { high: bumper.high, half }, damage > 1, () => addNumber(b, plateOf(vehicle), [front + bumper.out + 0.018, 0.375, 0], 1, 0.04));
   b.shine([front + 2.9, 0], [4.8, 3.6], '#ffe2ae', 0.55);
 }
 
 /** Big slanted eyes that reach around the corner, and a beak between them. */
-function addLargoFace({ b }: Job, { front, bumper, cab }: Van): void {
+function addLargoFace({ b, vehicle, damage }: Job, { front, bumper, half, cab }: Van): void {
   b.mirrored(() => {
     b.place([front - 0.06, 0.66, 0.66], { y: -34 }, () => {
       const eye: Point[] = [[-0.26, 0.05], [0.14, 0.0], [0.34, 0.16], [0.3, 0.36], [-0.1, 0.24]];
@@ -213,7 +215,7 @@ function addLargoFace({ b }: Job, { front, bumper, cab }: Van): void {
     b.fine(() => { for (const [y, w] of [[0.27, 0.56], [0.19, 0.5], [0.11, 0.38]] as const) b.box([0.02, 0.025, w], [front + 0.036, 0.6 + y, 0], '#8b98a5', chrome); });
     b.facing([[-0.13, 0.1], [0.13, 0.1], [0, -0.08]], 0.07, [front + 0.06, 0.9, 0], b.coat.second, { gloss: 0.7 }, 0.012);
   });
-  b.picture({ kind: 'text', text: 'TD 2041', style: 'number' }, [0.48, 0.11], [front + bumper.out + 0.008, 0.42, 0], [0, 0, -1], [0, 1, 0]);
+  onBumper(b, { high: bumper.high, half }, damage > 1, () => addNumber(b, plateOf(vehicle), [front + bumper.out + 0.018, 0.42, 0], 1, 0.04));
   const seam = blend(b.coat.main, '#0c1118', 0.6);
   // A sliding door on the right side
   cab.shell.seam(b, [[-2.35, 2.36], [-2.35, 1.0]], seam);

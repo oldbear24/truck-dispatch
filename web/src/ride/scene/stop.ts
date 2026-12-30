@@ -11,6 +11,7 @@ import { fitterAt } from '../helper';
 import { Mechanic } from './driver';
 import { Helper } from './helper';
 import type { Materials } from './materials';
+import { hasNumber } from './numbers';
 import { createProp } from './props';
 import { createShape } from './shapes';
 
@@ -126,8 +127,8 @@ export class StopScene {
     return mesh.build();
   }
 
-  /** `now` is in real seconds. `lights` tells how much the lamps of vehicles are on, and how large their glow is for the camera. */
-  update(origin: Origin, clock: Clock, now: number, night: number, lights: { lamps: number; glow: number }): void {
+  /** `now` is in real seconds. `lights` tells how much the lamps of vehicles are on, and how large their glow is for the camera. `number` puts plates on a car. */
+  update(origin: Origin, clock: Clock, now: number, night: number, lights: { lamps: number; glow: number }, number: (prop: PropName, id: number, place: Origin, turn: number, size: number) => void): void {
     const size = 0.75 + 0.6 * night;
     const { layout } = this.stop;
     this.still.position.set(this.base.x - origin.x, -origin.y, this.base.z - origin.z);
@@ -136,17 +137,23 @@ export class StopScene {
       const pose = moverAt(mover, clock, now, this.queue);
       return mover.way === 'queue' ? { ...pose, side: pose.side + around(layout, mover.ahead, pose.ahead) } : pose;
     });
-    for (const { crowd, movers } of this.moving) {
+    for (const { prop, crowd, movers } of this.moving) {
       const list = movers.flatMap(({ mover, index }) => {
         const pose = poses[index]!;
         if (pose.size < 0.02) return [];
         const spot = this.place(pose.ahead, pose.side);
+        if (hasNumber(prop)) number(prop, Math.round(this.stop.at) * 100 + index, { x: spot.x - origin.x, y: spot.y + 0.03 - origin.y, z: spot.z - origin.z }, spot.turn + (pose.turn * Math.PI) / 180, pose.size);
         return [spot.x - this.base.x, spot.y + 0.03 + (pose.up ?? 0), spot.z - this.base.z, spot.turn + (pose.turn * Math.PI) / 180, pose.size, pose.tall ?? pose.size, pose.size, (mover.order * 0.37 + mover.ahead * 0.013) % 1];
       });
       crowd.fill([{ x: 0, z: 0, list: new Float32Array(list) }], { x: 0, z: 0 });
       crowd.base = this.base;
       follow(crowd, origin);
     }
+    layout.props.forEach(({ prop, ahead, side, turn }, index) => {
+      if (!hasNumber(prop)) return;
+      const spot = this.place(ahead, side);
+      number(prop, Math.round(this.stop.at) * 100 + 50 + index, { x: spot.x - origin.x, y: spot.y + 0.03 - origin.y, z: spot.z - origin.z }, spot.turn + (turn * Math.PI) / 180, 1);
+    });
     this.flashes.base = this.base;
     this.flashes.clear();
     const shine = (ahead: number, side: number, up: number, colour: Color, width: number, bright: number) => {

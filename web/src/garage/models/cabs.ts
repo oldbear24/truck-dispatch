@@ -1,9 +1,10 @@
 import type { Fitted } from '../catalogue/rules';
-import type { Brand } from '../catalogue/vehicles';
-import { addDoor, addFloorOfCab, addIndicator, addInside, addLower, addWipers, type Cab, type Job } from './cab';
+import { type Brand, plateOf } from '../catalogue/vehicles';
+import { addDoor, addFloorOfCab, addIndicator, addInside, addLower, addWipers, type Cab, type Job, onBumper } from './cab';
 import { blend, type Kit, type Look, type Point } from './kit';
 import { bright, chrome, dark, plastic, white } from './looks';
 import { type Column, type Ring, Shell, type Skin } from './shell';
+import { addNumber } from './number';
 
 /** The shape of the modern cabs of one maker. X is measured from the front axle. */
 interface Shape {
@@ -78,7 +79,7 @@ function makeCab(s: Shape, kind: Fitted['cab']): Cab {
 }
 
 /** A modern cab with the face of its maker. */
-export function addModernCab({ b, fitted, damage }: Job, brand: Brand): Cab {
+export function addModernCab({ b, vehicle, fitted, damage }: Job, brand: Brand): Cab {
   const s = shapes[brand];
   const cab = makeCab(s, fitted.cab);
   const { shell } = cab;
@@ -100,16 +101,18 @@ export function addModernCab({ b, fitted, damage }: Job, brand: Brand): Cab {
   addDoor(b, cab, blend(b.coat.main, '#0c1118', 0.6));
   addWipers(b, cab);
   faces[brand]({ b, s, cab });
-  b.picture({ kind: 'text', text: 'TD 2041', style: 'number' }, [0.52, 0.12], [s.front + s.bumper.out + 0.006, (s.bumper.low + s.bumper.high) / 2, 0], [0, 0, -1], [0, 1, 0]);
   b.shine([s.front + 3.5, 0], [6.6, 4.8], '#ffeccb', 0.6);
-  if (damage) {
-    // A dent in the bumper, held by tape
-    b.place([s.front + s.bumper.out - 0.006, (s.bumper.low + s.bumper.high) / 2, -0.6], {}, () => {
-      const long = s.bumper.high - s.bumper.low - 0.06;
-      b.box([0.02, long, 0.07], [0, -long / 2, 0], '#b8bcc0', { gloss: 0.3 }, { x: 24 });
-      b.box([0.03, long, 0.07], [0, -long / 2, 0], '#a9adb1', { gloss: 0.3 }, { x: -24 });
-    });
-  }
+  onBumper(b, { high: s.bumper.high, half: s.half - 0.01 }, damage > 1, () => {
+    addNumber(b, plateOf(vehicle), [s.front + s.bumper.out + 0.012, (s.bumper.low + s.bumper.high) / 2, 0], 1, 0.04);
+    if (damage) {
+      // A dent in the bumper, held by tape
+      b.place([s.front + s.bumper.out - 0.006, (s.bumper.low + s.bumper.high) / 2, -0.6], {}, () => {
+        const long = s.bumper.high - s.bumper.low - 0.06;
+        b.box([0.02, long, 0.07], [0, -long / 2, 0], '#b8bcc0', { gloss: 0.3 }, { x: 24 });
+        b.box([0.03, long, 0.07], [0, -long / 2, 0], '#a9adb1', { gloss: 0.3 }, { x: -24 });
+      });
+    }
+  });
   return cab;
 }
 

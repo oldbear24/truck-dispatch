@@ -8,6 +8,7 @@ import type { VehicleId } from '../garage/catalogue/vehicles';
 import '../styles.css';
 import type { DecorSlot, YardLook } from '../yard/decor/catalogue';
 import type { Season } from '../yard/outside';
+import { inventedPlate } from '../plates/plate';
 import { plans, type YardSize } from '../yard/plan';
 import { type BuildingKind, type BuildingLevel, buildingKinds, type PlotView, type SiteStep } from '../yard/plots';
 import { YardView } from '../yard/YardView';
@@ -38,7 +39,7 @@ function plotsOf(fill: string): PlotView[] {
 const lookFrom = (text: string): YardLook => Object.fromEntries(text.split(',').filter(Boolean).map((pair) => pair.split(':')));
 const models: VehicleId[] = ['bozena', 'regional', 'longhaul', 'heavy'];
 const trucks = [
-  ...Array.from({ length: number('trucks', 2) }, (_, i) => ({ id: i + 1, number: i + 1, isHome: true, vehicle: { model: models[i % 4]!, ...(i % 3 === 1 && { paint: { main: '#2f6db4' } }) } })),
+  ...Array.from({ length: number('trucks', 2) }, (_, i) => ({ id: i + 1, number: i + 1, isHome: true, vehicle: { model: models[i % 4]!, plate: inventedPlate(query.get('country') ?? 'CZ', i), sign: 'Novák Trans', ...(i % 3 === 1 && { paint: { main: '#2f6db4' } }) } })),
   ...Array.from({ length: number('vans', 1) }, (_, i) => ({ id: 100 + i, number: 100 + i, isHome: true, kind: 'van' as const })),
 ];
 const trailers = Array.from({ length: number('trailers', 1) }, (_, i) => ({ id: i + 1, number: i + 1, vehicle: { model: (['reefer', 'curtain', 'tipper'] as const)[i % 3]! } }));

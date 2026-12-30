@@ -1,10 +1,12 @@
+import { drawPlate, type Plate } from '../../plates/plate';
 import type { PartId } from '../catalogue/parts';
 
 /** A picture or text on a vehicle. It is painted in the browser when the vehicle is shown, so no file is loaded. */
 export type Art =
   | { kind: 'sticker'; id: PartId }
-  /** `plate` is enamel, `lit` shines in the dark, `rubber` is for mudguards, `number` for number plates and `bare` has no plate. */
-  | { kind: 'text'; text: string; style: 'plate' | 'lit' | 'rubber' | 'number' | 'bare'; colours?: [paper: string, ink: string] };
+  | { kind: 'number'; plate: Plate }
+  /** `plate` is enamel, `lit` shines in the dark, `rubber` is for mudguards and `bare` has no plate. */
+  | { kind: 'text'; text: string; style: 'plate' | 'lit' | 'rubber' | 'bare'; colours?: [paper: string, ink: string] };
 
 const font = (size: number) => `700 ${size}px "Sofia Sans Semi Condensed Variable", "Arial Narrow", system-ui, sans-serif`;
 
@@ -19,7 +21,7 @@ function box(pen: Pen, x: number, y: number, w: number, h: number, r: number, co
 
 function drawText(pen: Pen, w: number, h: number, art: Extract<Art, { kind: 'text' }>): void {
   const styles = {
-    plate: ['#f7f1de', '#26313d', 0.12], lit: ['#fff6d8', '#7a1f14', 0.12], rubber: ['#e9edf0', '#1f262e', 0.08], number: ['#f3f6f8', '#1b2229', 0.12], bare: ['', '#ffffff', 0],
+    plate: ['#f7f1de', '#26313d', 0.12], lit: ['#fff6d8', '#7a1f14', 0.12], rubber: ['#e9edf0', '#1f262e', 0.08], bare: ['', '#ffffff', 0],
   } as const;
   const [paper, ink, corner] = styles[art.style];
   const [back, front] = art.colours ?? [paper, ink];
@@ -31,9 +33,7 @@ function drawText(pen: Pen, w: number, h: number, art: Extract<Art, { kind: 'tex
     pen.roundRect(h * 0.08, h * 0.08, w - h * 0.16, h - h * 0.16, h * 0.08);
     pen.stroke();
   }
-  if (art.style === 'number') box(pen, 0, 0, h * 0.45, h, h * corner, '#1660bf');
-  const left = art.style === 'number' ? h * 0.45 : 0;
-  const room = w - left - h * 0.4;
+  const room = w - h * 0.4;
   let size = h * 0.7;
   pen.font = font(size);
   const width = pen.measureText(art.text).width;
@@ -44,7 +44,7 @@ function drawText(pen: Pen, w: number, h: number, art: Extract<Art, { kind: 'tex
   pen.fillStyle = front;
   pen.textAlign = 'center';
   pen.textBaseline = 'middle';
-  pen.fillText(art.text, left + (w - left) / 2, h * 0.53, room);
+  pen.fillText(art.text, w / 2, h * 0.53, room);
 }
 
 /** Every sticker is drawn on a square from -1 to 1 with a white edge, like a real one. */
@@ -143,7 +143,8 @@ export const hasSticker = (id: PartId) => id in stickers;
 export function drawArt(pen: Pen, x: number, y: number, w: number, h: number, art: Art): void {
   pen.save();
   pen.translate(x, y);
-  if (art.kind === 'text') drawText(pen, w, h, art);
+  if (art.kind === 'number') drawPlate(pen, 0, 0, w, h, art.plate);
+  else if (art.kind === 'text') drawText(pen, w, h, art);
   else {
     pen.translate(w / 2, h / 2);
     pen.scale(w * 0.46, h * 0.46);

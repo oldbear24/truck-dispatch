@@ -55,6 +55,12 @@ interface Lower {
   hasSteps?: boolean;
 }
 
+/** Everything on a bumper. One that is hanging is held only at its right end, and all of it hangs with it. */
+export function onBumper(b: Kit, { high, half }: { high: number; half: number }, isHanging: boolean, build: () => void): void {
+  if (!isHanging) return build();
+  b.place([0, high, -half], { x: 4 }, () => b.place([0, -high, half], {}, build));
+}
+
 /** The part of a truck cab around the front wheels: arches, steps and bumper. */
 export function addLower(b: Kit, { front, back, half, sill, top, round, arch, axle, shade = 0.1, bumper, cut: edges = 0.03, isHanging, hasSteps = true }: Lower): void {
   const [paint, look] = b.paint(shade);
@@ -73,11 +79,11 @@ export function addLower(b: Kit, { front, back, half, sill, top, round, arch, ax
   new Shell([sill + 0.004, top].map((y) => ({ y, front, back: edge, half, round }))).build(b, (_, column) => (column === 'back' ? null : [paint, look]), { bottom: [dark, plastic] });
   b.box([arch * 2 + 0.1, top - 0.47, half * 1.24], [0, 0.45, 0], '#14181c', plastic);
   const { out, low, high, colour, look: shine } = bumper;
-  b.place([front, high, 0], { x: isHanging ? 3.5 : 0, z: isHanging ? -3 : 0 }, () => {
+  onBumper(b, { high, half }, isHanging ?? false, () => b.place([front, high, 0], {}, () => {
     const cut = Math.min(0.06, (high - low) / 3);
     const ring = (y: number, less: number): Ring => ({ y: y - high, front: out - less, back: edge + 0.03 - front, half: half + 0.03 - less, round: [round[0] + 0.05, round[1] + 0.05] });
     new Shell([ring(low, cut), ring(low + cut, 0), ring(high - cut, 0), ring(high, cut)]).build(b, () => [colour, shine], { top: [colour, shine], bottom: [colour, shine] });
-  });
+  }));
 }
 
 /** Seats, dashboard and steering wheel, which one sees through the windows. */

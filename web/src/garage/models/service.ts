@@ -1,3 +1,4 @@
+import type { Plate } from '../../plates/plate';
 import { fittedOn } from '../catalogue/rules';
 import type { Vehicle } from '../catalogue/vehicles';
 import { onSprings, setArea } from './area';
@@ -18,6 +19,8 @@ export interface ServiceLook {
   kind: ServiceKind;
   /** The colours of the company. Those who anybody can call have their own. */
   colours?: readonly [main: string, second: string];
+  /** Its number plate. */
+  plate?: Plate;
   /** Such as "Helper", on the plate below the windscreen. */
   name?: string;
   /** The name of the company, on both sides. */
@@ -28,10 +31,10 @@ export interface ServiceLook {
 const hired = { quick: { main: '#f2f5f6', second: '#f0801c', rims: '#c3c9cd' }, cheap: { main: '#7f9a86', second: '#e3d9bf', rims: '#b8a06a' } } as const;
 
 /** What the garage knows about such a truck: its cab, its colours and its lamps. */
-export function wornBy({ kind, colours, name, dirt }: ServiceLook): Vehicle {
-  if (kind === 'cheap') return { model: 'bozena', paint: hired.cheap, dirt: dirt ?? 0.6, condition: { body: 52 }, parts: { beacons: 'beacons-twin', exhaust: 'exhaust-low', visor: null, scheme: 'scheme-roof' } };
+export function wornBy({ kind, colours, name, dirt, plate }: ServiceLook): Vehicle {
+  if (kind === 'cheap') return { model: 'bozena', ...(plate && { plate }), paint: hired.cheap, dirt: dirt ?? 0.6, condition: { body: 34 }, parts: { beacons: 'beacons-twin', exhaust: 'exhaust-low', visor: null, scheme: 'scheme-roof' } };
   const paint = kind === 'quick' || !colours ? hired.quick : { main: colours[0], second: colours[1], rims: '#c3c9cd' };
-  return { model: 'city', paint, dirt: dirt ?? 0.15, ...(name && { name }), parts: { beacons: 'beacons-bar', ...(name && { plate: 'plate-front' }), sidelamps: 'lamps-marker', scheme: 'scheme-twotone' } };
+  return { model: 'city', paint, dirt: dirt ?? 0.15, ...(name && { name }), ...(plate && { plate }), parts: { beacons: 'beacons-bar', ...(name && { plate: 'plate-front' }), sidelamps: 'lamps-marker', scheme: 'scheme-twotone' } };
 }
 
 /** The middle of the cab floor is over the front axle. The origin is between both axles, as for all trucks with a body of their own. */
@@ -65,7 +68,12 @@ export function buildService(look: ServiceLook, isSmall = false): Kit {
       else addWorkshop(b, frame.steer + back - 0.1, look);
       addExhaust(job, frame.steer + back, 2.4, frame.room);
     });
-    addRearEnd(job, frame, true);
+    // On a new one, the lift is in the middle, so the plate hangs below the lamps on the left.
+    if (isOld(look)) addRearEnd(job, frame, true);
+    else {
+      addRearEnd(job, frame, true, [frame.rear - 0.053, 0.55, 0.66]);
+      for (const z of [0.5, 0.82]) b.box([0.012, 0.262, 0.04], [frame.rear - 0.045, 0.49, z], iron, steel);
+    }
     addUnder(b, { front: frame.steer + 1.15, steer: frame.steer, drive: frame.drive, radius: wheelRadius, outer: 1.12, height: 1.0, size: 0.85, battery: [-0.5, 0.5, 0.9] });
   });
   b.paintFaces();

@@ -7,7 +7,7 @@ import { besideWay, each, Near, tones } from './pieces';
 import { pieceLength, Road } from './road';
 import { hasSign, rowsAt, type Stage, stagesOf } from './signs';
 import { type Area, boxOf, type Ground, isInside, type Land, type Line, type LineKind, namesOf, type Points, thin } from './tiles';
-import { carsAt } from './traffic';
+import { carsAt, nationOf, nations } from './traffic';
 
 /** 44 km straight to the north on a motorway, which are 11 km on the screen. */
 const hour = 3_600_000;
@@ -168,6 +168,25 @@ describe('other cars', () => {
       });
       before = now;
     }
+  });
+
+  it('are the same ones as long as one sees them, and most of them are from here', () => {
+    let before = carsAt(500, 100, () => 'motorway');
+    expect(new Set(before.map((c) => c.id)).size).toBe(before.length);
+    let changes = 0;
+    for (let i = 1; i < 600; i++) {
+      const now = carsAt(500 + (i / 30) * 5.9, 100 + i / 30, () => 'motorway');
+      now.forEach((car, k) => {
+        const isNew = Math.abs(car.ahead - before[k]!.ahead) > 200;
+        expect(car.id !== before[k]!.id).toBe(isNew);
+        if (isNew) changes++;
+      });
+      before = now;
+    }
+    expect(changes).toBeGreaterThan(3);
+    const from = (here: string) => Array.from({ length: 1000 }, (_, i) => nationOf(i - 500, here));
+    for (const here of nations) expect(from(here).filter((n) => n === here).length).toBeGreaterThan(780);
+    expect(new Set(from('AT'))).toEqual(new Set(nations));
   });
 
   it('are not there on small streets, and nobody overtakes on a narrow road', () => {

@@ -86,23 +86,46 @@ const colour = /* glsl */ `
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.26, 0.2) * (0.6 + 0.4 * step(0.5, fract(vExtra.y * 14.0))), bald * step(abs(vExtra.y - 0.5), 0.42));
   }
   float tired = 1.0 - fit;
+  // Down to 60 % somebody still cares for it, and only then it gets old: 0.5 at 30 %, and 1 for a wreck.
+  float worn = clamp((0.6 - fit) / 0.6, 0.0, 1.0);
+  bool isLens = vGlow.a > 0.0 && min(vGlow.r, min(vGlow.g, vGlow.b)) > 0.4;
   if (uDirt[unit] > 0.0 || tired > 0.02) {
     float wide = blotch(vSpot * 1.2);
     float fine = blotch(vSpot * 5.5);
     float low = 1.0 - smoothstep(0.3, 3.4, vSpot.y);
     float dirty = min(1.0, uDirt[unit] + 0.3 * tired);
     grime = vSurface.z * min(0.82, dirty * (0.12 + 0.95 * low) * (0.35 + 0.75 * wide + 0.35 * fine));
-    if (kind == 1 && tired > 0.2) {
-      // Scratches that show the light ground under the paint
-      float line = abs(fract(vSpot.y * 2.3 + vSpot.x * 0.35 + 0.35 * blotch(vSpot * 1.6)) - 0.5);
-      float scratch = (1.0 - smoothstep(0.008, 0.014 + fwidth(line), line)) * step(1.06 - 0.6 * tired, blotch(vSpot * vec3(1.7, 6.0, 1.7) + 3.0) + 0.12);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.52, 0.54), scratch * 0.8);
+    if (kind == 1 && worn > 0.0) {
+      // Old paint has lost its colour, more in some places than in others.
+      float pale = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(pale) * 1.04 + 0.016, worn * (0.2 + 0.3 * wide));
+      // Short scratches that show the light ground under the paint
+      vec2 place = vec2(vSpot.x + 0.9 * vSpot.z, vSpot.y + 0.3 * vSpot.z) * vec2(1.7, 2.6);
+      vec2 cell = floor(place);
+      float luck = corner(vec3(cell, 3.0));
+      vec2 from = place - cell - vec2(0.3 + 0.4 * corner(vec3(cell, 5.0)), 0.25 + 0.5 * corner(vec3(cell, 9.0)));
+      float lean = 0.7 * corner(vec3(cell, 13.0)) - 0.35;
+      float across = abs(from.y - from.x * lean);
+      float scratch = step(luck, 0.75 * worn - 0.08) * step(abs(from.x), 0.06 + 0.22 * corner(vec3(cell, 17.0))) * (1.0 - smoothstep(0.012, 0.018 + fwidth(across), across));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.46, 0.47, 0.47), scratch * 0.75);
     }
-    float edge = mix(1.02, 0.47, tired) - 0.09 * low + 0.2 * (1.0 - vSurface.w);
-    float spread = 0.42 * blotch(vSpot * 1.9 + 7.0) + 0.33 * fine + 0.25 * blotch(vSpot * 13.0);
-    rust = step(0.01, vSurface.w) * step(0.05, tired) * smoothstep(edge, edge + 0.05, spread);
+    if (isLens && worn > 0.0) {
+      // Lamps get yellow and blind.
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.34, 0.17) * (0.7 + 0.5 * fine), min(0.85, worn * 1.15));
+    }
+    if (worn > 0.0 && vSurface.w > 0.01) {
+      // Rust begins below, where the road throws up water and salt, and it is eaten into the paint in many small steps.
+      float crumbs = 0.46 * blotch(vSpot * 2.1 + 7.0) + 0.3 * fine + 0.24 * blotch(vSpot * 17.0);
+      float below = 1.0 - smoothstep(0.45, 1.9, vSpot.y);
+      float edge = mix(0.86, 0.6, worn) - (0.04 + 0.17 * worn) * below + 0.16 * (1.0 - vSurface.w);
+      rust = smoothstep(edge, edge + 0.035, crumbs);
+      // Around it the paint is blistered and stained, and brown water has run down.
+      float stain = smoothstep(edge - 0.1, edge + 0.01, crumbs) * 0.45;
+      float run = smoothstep(0.66, 0.9, blotch(vec3(vSpot.x * 11.0, vSpot.y * 0.8, vSpot.z * 11.0))) * smoothstep(edge - 0.3, edge, 0.6 * blotch(vSpot * vec3(2.1, 0.7, 2.1) + 7.0) + 0.3) * 0.6;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.085, 0.03), max(stain, run * worn) * vSurface.w);
+    }
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.135, 0.095), grime);
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.052, 0.018) * (0.55 + 0.8 * fine), rust);
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.24, 0.078, 0.022), vec3(0.11, 0.043, 0.02), smoothstep(0.35, 0.8, blotch(vSpot * 11.0))), rust);
   }
   bool isPicked = abs(vCare.x - uPicked) < 0.5;
   bool isHot = abs(vCare.x - uHot) < 0.5;
@@ -110,7 +133,9 @@ const colour = /* glsl */ `
 `;
 
 const shine = /* glsl */ `
-  totalEmissiveRadiance += vGlow.rgb * vGlow.a * uLamps * 1.5 * (1.0 - 0.6 * grime) * (1.0 - uDim);
+  // A wreck has only one eye left.
+  float seen = isLens ? (worn > 0.5 && vSpot.z < 0.0 ? 0.0 : 1.0 - 0.6 * worn) : 1.0;
+  totalEmissiveRadiance += vGlow.rgb * vGlow.a * uLamps * 1.5 * seen * (1.0 - 0.6 * grime) * (1.0 - uDim);
   if (isPicked || isHot) {
     float rim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.0);
     totalEmissiveRadiance += vec3(1.0, 0.48, 0.03) * (isPicked ? 0.05 + 0.1 * uDim + 0.6 * rim : 0.02 + 0.06 * uDim + 0.4 * rim);
@@ -144,7 +169,7 @@ export function createSkin(values: Values, options: ConstructorParameters<typeof
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${head}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${colour}`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(0.9, 0.16, vSurface.x), 0.95, max(grime, rust));')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(0.9, 0.16, vSurface.x * (1.0 - 0.45 * worn)), 0.95, max(grime, rust));')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurface.y * (1.0 - max(grime, rust));')
       .replace('#include <emissivemap_fragment>', shine);
   };

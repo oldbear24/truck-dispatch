@@ -1,7 +1,9 @@
+import { plateOf } from '../catalogue/vehicles';
 import type { Job } from './cab';
 import { arc, cutCorners, type Kit, type Look, type Vec } from './kit';
 import { bright, chrome, dark, iron, plastic, red, steel, tail } from './looks';
 import { addWheels, axleHeight } from './wheel';
+import { addNumber } from './number';
 
 export const wheelRadius = 0.56;
 
@@ -44,7 +46,7 @@ export function addChassis(job: Job, { front, rear, steer, drive, room, outer = 
 }
 
 /** Mudguards over the driven wheels, flaps behind them, and the rear lamps. */
-export function addRearEnd({ b, fitted, vehicle, damage }: Job, { rear, drive }: Frame, isLow = false): void {
+export function addRearEnd({ b, fitted, vehicle, damage }: Job, { rear, drive }: Frame, isLow = false, plateAt: Vec = [rear - 0.053, 0.84, 0]): void {
   const r = wheelRadius + 0.1;
   const axle = axleHeight(wheelRadius);
   const last = Math.min(...drive);
@@ -56,6 +58,7 @@ export function addRearEnd({ b, fitted, vehicle, damage }: Job, { rear, drive }:
     addTailLamp(b, [rear - 0.02, 0.74, 0.72], damage > 1);
   });
   b.box([0.1, 0.17, 1.9], [rear, 0.755, 0], iron, steel);
+  addNumber(b, plateOf(vehicle), plateAt, -1);
 }
 
 /** A rubber flap behind a wheel, with a small sign if there is a text for it. It hangs on the frame, whose height is `from`. */
