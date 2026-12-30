@@ -1,5 +1,6 @@
 import { modelOf, type VehicleId } from '../catalogue/vehicles';
 import type { Cab, Job } from './cab';
+import { addFlags } from './flags';
 import { arc, type Kit, type Look, type Point, turnOver, type Vec } from './kit';
 import { bright, chrome, cloth, dark, iron, lens, orange, plastic, steel, white } from './looks';
 import type { Ring } from './shell';
@@ -20,6 +21,7 @@ export function addExtras(job: Job, cab: Cab): void {
   addPlate(job, cab);
   addCurtains(job, cab);
   addMascot(job, cab);
+  addFlags(job, cab);
 }
 
 function addRoof({ b, fitted, vehicle }: Job, { shell, roof }: Cab): void {

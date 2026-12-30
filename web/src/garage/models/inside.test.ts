@@ -1,8 +1,8 @@
 import { Box3, BufferGeometry, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import type { PartId, Slot } from '../catalogue/parts';
+import type { Slot } from '../catalogue/parts';
 import { partsFor } from '../catalogue/rules';
-import { type VehicleId, vehicleModels } from '../catalogue/vehicles';
+import { flagIds, type Vehicle, type VehicleId, vehicleModels } from '../catalogue/vehicles';
 import { buildVehicle } from './build';
 import type { Kit } from './kit';
 
@@ -50,8 +50,8 @@ function wallsAround(model: VehicleId, corners: Vector3[]): Mesh {
 }
 
 /** How far a part sticks out through the windows, in metres, and how many of its corners do. */
-function sticksOut(model: VehicleId, slot: Slot, part: PartId): { most: number; share: number } {
-  const corners = added(plainVehicle(model).kit, buildVehicle({ model, name: 'Marta', parts: { [slot]: part } }));
+function sticksOut(model: VehicleId, more: Partial<Vehicle>): { most: number; share: number } {
+  const corners = added(plainVehicle(model).kit, buildVehicle({ model, name: 'Marta', ...more }));
   const walls = wallsAround(model, corners);
   const ray = new Raycaster();
   // From the front, both sides and above, one has to look through a window or the cab to see it.
@@ -73,6 +73,10 @@ function sticksOut(model: VehicleId, slot: Slot, part: PartId): { most: number; 
 
 describe('what is inside of a cab', () => {
   it.each(choices)('%s: %s %s stays behind the windows', (model, slot, part) => {
-    expect(sticksOut(model, slot, part)).toEqual({ most: 0, share: 0 });
+    expect(sticksOut(model, { parts: { [slot]: part } })).toEqual({ most: 0, share: 0 });
+  });
+
+  it.each(vehicleModels.filter(({ kind }) => kind !== 'trailer').map(({ id }) => id))('%s: the flags stay behind the windows', (model) => {
+    for (const flags of [flagIds.slice(0, 1), flagIds]) expect(sticksOut(model, { flags })).toEqual({ most: 0, share: 0 });
   });
 });
