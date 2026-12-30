@@ -100,8 +100,10 @@ export function choose(ways: readonly Strand[], own: OwnRoad, isWater: (x: numbe
     if (isSame) break;
   }
 
+  const byWay = new Map<Strand, Reach[]>();
+  for (const r of reaches) { const list = byWay.get(r.way); if (list) list.push(r); else byWay.set(r.way, [r]); }
   return ways.flatMap((way) => {
-    const mine = reaches.filter((r) => r.way === way).sort((a, b) => a.from - b.from);
+    const mine = byWay.get(way)!.sort((a, b) => a.from - b.from);
     if (mine.every((r) => !r.isOut && !r.opens.includes(true))) return [way];
     const parts: { from: number; to: number; opens: [boolean, boolean] }[] = [];
     for (const { from, to, isOut, opens } of mine) {

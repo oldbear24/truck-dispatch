@@ -17,7 +17,7 @@ const townsWithin = 450;
 /** Metres between two points of the land in the distance, and how many of them it goes to each side. */
 export const [farStep, farSteps] = [130, 19];
 /** Tiles that stay in memory. */
-const mostTiles = 14;
+const mostTiles = 22;
 /** Metres around a tile in which other roads can change something in it. */
 const netMore = 200;
 
@@ -140,6 +140,9 @@ export class Maker {
     if (this.nets.has(key)) return;
     await this.ready(this.boxOfTile(key).map((v, i) => v + (i < 2 ? 1 : -1)) as Box);
     for (const other of this.besideTile(key)) await this.ready(this.boxOfTile(other).map((v, i) => v + (i < 2 ? 1 : -1)) as Box);
+    // The road rises long before a bridge, so what comes behind the tile matters, too.
+    const pieces = new Set(this.near.within(this.boxOfTile(key), 0).flatMap((i) => [-6, 0, 6].map((more) => Math.floor(i / pieceLength) + more)));
+    await Promise.all([...pieces].filter((p) => p >= 0 && p * pieceLength < this.path.count).map((p) => this.ready(this.road.boxOf(p * pieceLength, (p + 1) * pieceLength, around))));
   }
 
   /** The other roads in a tile. If something in the map makes no sense, there are none, and the ride goes on. */

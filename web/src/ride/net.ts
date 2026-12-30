@@ -601,7 +601,8 @@ function touches(ways: readonly Strand[], links: Net['links']): Pick<Net, 'ties'
         if (middle > s.width / 2 + widestBank) continue;
         if (middle < s.width / 2) {
           const across = Math.abs((bx - ax) * dz - (bz - az) * dx) / (long * Math.sqrt(square));
-          if (n !== m) contacts.push({ n, i, m, k, is: isBridge(s, i) === isBridge(o, k) || across < 0.25 || isJoined(n, i, m, k) ? 0 : isBridge(s, i) ? 1 : -1 });
+          // A railway yard has hundreds of tracks beside each other, and they all lie on the land.
+          if (n !== m && (isCarRoad(s.kind) || isCarRoad(o.kind))) contacts.push({ n, i, m, k, is: isBridge(s, i) === isBridge(o, k) || across < 0.25 || isJoined(n, i, m, k) ? 0 : isBridge(s, i) ? 1 : -1 });
           if (isFirst(ways, m, n) && isCarRoad(o.kind)) {
             // Where it only crosses, its middle is enough. Beside the other one, all of it has to be inside.
             const inside = across > 0.5 ? -0.3 : -s.width / 2;
@@ -623,9 +624,9 @@ function touches(ways: readonly Strand[], links: Net['links']): Pick<Net, 'ties'
     if (list) list.push(c);
     else pairs.set(key, [c]);
   }
-  for (const list of pairs.values()) for (const c of list) {
+  for (const list of pairs.values()) { const sure = list.filter((c) => c.is); for (const c of list) {
     const { along } = ways[c.n]!;
-    const is = c.is || list.find((d) => d.is && Math.abs(along[d.i]! - along[c.i]!) < 32 && Math.abs(ways[c.m]!.along[d.k]! - ways[c.m]!.along[c.k]!) < 32)?.is || 0;
+    const is = c.is || sure.find((d) => Math.abs(along[d.i]! - along[c.i]!) < 32 && Math.abs(ways[c.m]!.along[d.k]! - ways[c.m]!.along[c.k]!) < 32)?.is || 0;
     if (is && !isJoined(c.n, c.i, c.m, c.k)) {
       if (is > 0) bridges.push({ upper: { way: c.n, at: c.i }, lower: { way: c.m, at: c.k } });
       continue;
@@ -636,7 +637,7 @@ function touches(ways: readonly Strand[], links: Net['links']): Pick<Net, 'ties'
     const at = of.get(c.i);
     if (at) at.push({ way: c.m, at: c.k });
     else of.set(c.i, [{ way: c.m, at: c.k }]);
-  }
+  } }
   return { ties, bridges };
 }
 
@@ -1107,7 +1108,7 @@ function besideOwn(ways: readonly Strand[], own: OwnRoad, heightAt: (n: number, 
 }
 
 /** Steeper than this, nobody would build a road. */
-const steepest = 0.34;
+const steepest = 0.5;
 
 /**
  * In the middle of large junctions, there is no place for everything. Where two roads are neither at the same height nor far enough above
@@ -1121,8 +1122,10 @@ function hideConflicts(ways: readonly Strand[], links: Net['links'], ties: Net['
     const s = ways[n]!;
     const isJunction = (k: number) => s.node[k]! >= 0 && (links.get(s.node[k]!)?.length ?? 0) > 1;
     let [from, to] = [i, i + 1];
-    while (from > 0 && !isJunction(from)) from--;
-    while (to < s.x.length - 1 && !isJunction(to)) to++;
+    // A motorway goes on. Only what is really in the way is missing.
+    const isLarge = s.kind === 'motorway' || s.kind === 'dual' || s.isHalf;
+    while (!isLarge && from > 0 && !isJunction(from)) from--;
+    while (!isLarge && to < s.x.length - 1 && !isJunction(to)) to++;
     for (let k = from; k < to; k++) s.hidden[k] ||= 2;
   };
   const isOut = (n: number, i: number) => ways[n]!.hidden[i] === 2;
@@ -1320,6 +1323,19 @@ export function liftIn({ ways, links, mouths, ties, bridges }: Net, own: OwnRoad
         const reachOf = (p: { by: number }) => 14 + Math.abs(p.by) / 0.12;
         const [u, v] = [a, b].map((p) => (p ? smooth(1 - Math.abs(s.along[p.at]! - s.along[i]!) / reachOf(p)) : 0)) as [number, number];
         if (u + v > 0) own[i] = before[i]! + ((a?.by ?? 0) * u + (b?.by ?? 0) * v) / Math.max(1, u + v);
+      }
+      // Between two places that are fixed, the slope is as even as it can be.
+      const isFixed = new Set(pulls.map((p) => p.at));
+      for (let round = 0; round < 24; round++) {
+        let isSteep = false;
+        for (let i = 1; i + 1 < own.length; i++) {
+          if (isFixed.has(i) || s.sample[i - 1]! < 0 || s.sample[i + 1]! < 0) continue;
+          const [p, q] = [s.along[i]! - s.along[i - 1]! || 1, s.along[i + 1]! - s.along[i]! || 1];
+          if (Math.max(Math.abs(own[i]! - own[i - 1]!) / p, Math.abs(own[i + 1]! - own[i]!) / q) < 0.2) continue;
+          own[i] = (own[i - 1]! * q + own[i + 1]! * p) / (p + q);
+          isSteep = true;
+        }
+        if (!isSteep) break;
       }
     }
   };

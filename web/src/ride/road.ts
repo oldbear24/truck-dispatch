@@ -97,6 +97,8 @@ export class Road implements OwnRoad {
   private known = new Map<number, Known[]>();
   /** What was worked out while a part of the land was missing. It counts only until more land has come. */
   private guessed = new Map<number, Known[]>();
+  private guessedHeights = new Map<number, number>();
+  private guessedTunnels = new Map<number, boolean>();
   private profiles = new Map<number, Profile>();
   /** Goes up whenever something had to be worked out without its land. */
   private doubts = 0;
@@ -234,6 +236,11 @@ export class Road implements OwnRoad {
   isTunnel(i: number): boolean {
     let is = this.tunnels.get(i);
     if (is !== undefined) return is;
+    is = this.guessedTunnels.get(i);
+    if (is !== undefined) {
+      this.doubts++;
+      return is;
+    }
     const { doubts } = this;
     const isBelow = (at: number) => {
       let count = 0;
@@ -244,6 +251,7 @@ export class Road implements OwnRoad {
     if (isBelow(i)) for (const way of [1, -1]) for (let k = 0; k < shortTunnel && isBelow(i + k * way); k++) long++;
     is = long > shortTunnel;
     if (doubts === this.doubts) this.tunnels.set(i, is);
+    else this.guessedTunnels.set(i, is);
     return is;
   }
 
@@ -259,6 +267,11 @@ export class Road implements OwnRoad {
     const k = Math.max(0, Math.min(this.path.count - 1, i));
     let height = this.heights.get(k);
     if (height !== undefined) return height;
+    height = this.guessedHeights.get(k);
+    if (height !== undefined) {
+      this.doubts++;
+      return height;
+    }
     const { doubts } = this;
     let [up, down] = [0, 0];
     for (let far = 0; far < dipLong; far++) {
@@ -271,6 +284,7 @@ export class Road implements OwnRoad {
     }
     height = this.level[k]! + (down ? -down : up);
     if (doubts === this.doubts) this.heights.set(k, height);
+    else this.guessedHeights.set(k, height);
     return height;
   }
 
@@ -543,6 +557,8 @@ export class Road implements OwnRoad {
   /** More land is known now. */
   landCame(): void {
     this.guessed.clear();
+    this.guessedHeights.clear();
+    this.guessedTunnels.clear();
   }
 
   /** Forgets what lies far behind the truck. */
