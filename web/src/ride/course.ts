@@ -1,6 +1,6 @@
 import type { Ends } from './helper';
 import { comfort, move, type Motion } from './motion';
-import { ease, type Path, placeAt, sampleAt, shorter, speedAt, step } from './path';
+import { ease, type Path, placeAt, sampleAt, shorter, speedAt, type Spot, spotAt, step } from './path';
 import { type Clock, type Layout, layoutOf, type Road, sideAt } from './stand';
 import { drivenAt, type RideStage, stageOf, stands } from './stages';
 
@@ -152,7 +152,9 @@ export class Course {
     if (!isNow && wish - at > sight) return;
     const ground = this.groundAt(Math.max(wish, least));
     if (!ground) return;
-    const spot = this.find(Math.max(wish, least), least, next, at);
+    // A workshop needs a straight place, if there is one.
+    const straight = next.kind === 'service' ? this.find(Math.max(wish, least), least, next, at, true) : null;
+    const spot = straight === null ? this.find(Math.max(wish, least), least, next, at) : straight;
     if (spot === undefined) return;
     const place = spot ?? { at: Math.max(least, Math.min(wish, this.path.last)), ground: { ...ground, isFree: false } };
     const layout = layoutOf(next, place.ground.road, this.trailer, Math.round(place.at), place.ground.isFree || next.kind === 'trouble', this.ends);
@@ -172,7 +174,7 @@ export class Course {
    * The closest place with enough room beside the road, better a little earlier than later. Null if there is none, and undefined
    * while a part of the road is not loaded.
    */
-  private find(wish: number, least: number, stage: RideStage, from: number): { at: number; ground: Ground } | null | undefined {
+  private find(wish: number, least: number, stage: RideStage, from: number, isStraight = false): { at: number; ground: Ground } | null | undefined {
     // On a motorway, a breakdown needs only the hard shoulder, which bridges have, too.
     const isFine = ({ isFree, isTunnel, road }: Ground) => isFree || stage.kind === 'trouble' || (stage.kind === 'repair' && road.isWide && !isTunnel);
     const reach = stage.kind === 'repair' ? 6 : 26;
@@ -180,7 +182,7 @@ export class Course {
     let isUnknown = false;
     for (let far = 0; far <= 136; far += 2) {
       for (const at of far ? [wish - far, wish + far * 0.7] : [wish]) {
-        if (at < least || at > last) continue;
+        if (at < least || at > last || (isStraight && this.bendAt(at) > 0.12)) continue;
         const spots = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1].map((part) => Math.max(0, Math.min(count - 1, at + part * reach)));
         const around = spots.map((i) => this.groundAt(i));
         if (around.every((g) => g && isFine(g))) return { at, ground: around[4]! };
@@ -189,6 +191,13 @@ export class Course {
       }
     }
     return isUnknown ? undefined : null;
+  }
+
+  /** How much the road turns around a place, in radians. */
+  private bendAt(at: number): number {
+    const [a, b, c] = [-24, 0, 24].map((metres) => spotAt(this.path, Math.max(0, Math.min(this.path.last, at + metres / step)))) as [Spot, Spot, Spot];
+    const turn = (p: Spot, q: Spot) => Math.abs(Math.atan2(p.dx * q.dz - p.dz * q.dx, p.dx * q.dx + p.dz * q.dz));
+    return turn(a, b) + turn(b, c);
   }
 
   private leave(): void {

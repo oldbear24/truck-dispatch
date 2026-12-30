@@ -1,4 +1,4 @@
-import { BoxGeometry, type BufferGeometry, BufferGeometry as Geometry, CanvasTexture, Color, Float32BufferAttribute, Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
+import { BoxGeometry, type BufferGeometry, BufferGeometry as Geometry, CanvasTexture, Color, Euler, Float32BufferAttribute, Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
 import type { Season } from '../../yard/outside';
 import type { Stop } from '../course';
 import { coloursFor } from '../looks';
@@ -17,9 +17,12 @@ const colours = { blue: new Color('#2f6bff'), orange: new Color('#ff8a1c'), fire
 const lampLight = new Color('#ffe9bd');
 /** Lamps on posts: how high they are, and how far to both sides of the post. */
 const posts: Partial<Record<PropName, [up: number, sides: readonly number[]]>> = { lampPost: [7.85, [1.2, -1.2]], mast: [6.4, [0]], spotlight: [2.95, [0]] };
+/** How long buildings are along the road, in metres. */
+const wide: Partial<Record<PropName, number>> = { workshop1: 12, workshop2: 12, workshop3: 12 };
 const widths = { blue: 3.4, orange: 2, fire: 2.6 };
 const warning = new Color('#ff9620');
 
+interface Spot { x: number; y: number; z: number; turn: number }
 interface Moving { prop: PropName; crowd: Crowd; movers: { mover: Mover; index: number }[] }
 
 /** Everything around a stop: what stands there is one mesh, and what moves is one for each kind. */
@@ -68,8 +71,18 @@ export class StopScene {
     }
   }
 
-  /** A place in metres around the stop. */
-  private place(ahead: number, side: number): { x: number; y: number; z: number; turn: number } {
+  /** A place in metres around the stop. Beside a workshop, the metres do not bend with the road, because a building and its mechanic belong to the truck. */
+  private place(ahead: number, side: number): Spot {
+    const { fitter } = this.stop.layout;
+    if (!fitter) return this.along(ahead, side);
+    const [from, to] = [this.along(0, fitter.side), this.along(3.5, fitter.side)];
+    const long = Math.hypot(to.x - from.x, to.z - from.z) || 1;
+    const [dx, dz, across] = [(to.x - from.x) / long, (to.z - from.z) / long, side - fitter.side];
+    return { x: from.x + dx * ahead - dz * across, y: this.along(ahead, side).y, z: from.z + dz * ahead + dx * across, turn: Math.atan2(-dz, dx) };
+  }
+
+  /** The same along the road, with all of its bends. */
+  private along(ahead: number, side: number): Spot {
     const at = this.stop.at + ahead / step;
     const { x, z, dx, dz } = spotAt(this.path, at);
     return { x: x - dz * side, y: this.heightAt(Math.max(0, at)), z: z + dx * side, turn: Math.atan2(-dz, dx) };
@@ -81,7 +94,9 @@ export class StopScene {
     for (const { prop, ahead, side, turn } of props) {
       if (!shapes.has(prop)) shapes.set(prop, createProp(prop));
       const spot = this.place(ahead, side);
-      const shape = shapes.get(prop)!.clone().applyMatrix4(new Matrix4().makeRotationY(spot.turn + (turn * Math.PI) / 180).setPosition(spot.x - this.base.x, spot.y + 0.03, spot.z - this.base.z));
+      // The ground of a building is as steep as the road beside it.
+      const lean = wide[prop] ? Math.atan2(this.place(ahead + wide[prop] / 2, side).y - this.place(ahead - wide[prop] / 2, side).y, wide[prop]) : 0;
+      const shape = shapes.get(prop)!.clone().applyMatrix4(new Matrix4().makeRotationFromEuler(new Euler(0, spot.turn, lean, 'YZX')).multiply(new Matrix4().makeRotationY((turn * Math.PI) / 180)).setPosition(spot.x - this.base.x, spot.y + 0.03, spot.z - this.base.z));
       for (const [list, name] of [[position, 'position'], [color, 'color'], [uv, 'uv']] as const) for (const v of shape.getAttribute(name).array) list.push(v);
       shape.dispose();
     }
@@ -97,7 +112,7 @@ export class StopScene {
   private pave({ width, from, to }: NonNullable<Stop['layout']['pad']>, right: number) {
     const mesh = new MeshBuilder();
     const corner = (ahead: number, side: number, up: number) => {
-      const { x, y, z } = this.place(ahead, side);
+      const { x, y, z } = this.along(ahead, side);
       return [x - this.base.x, y + up, z - this.base.z];
     };
     const long = width > 12 ? slip : 14;
@@ -111,7 +126,7 @@ export class StopScene {
       strip(a, b, () => right - 0.3, edge, 'asphalt', 0.025);
       strip(a, b, edge, (at) => edge(at) + 0.5, 'concrete', 0.03, 0.12);
       strip(a, b, (at) => edge(at) + 0.5, (at) => edge(at) + 9, 'bank', 0.12, -6);
-      const { x, z } = this.place((a + b) / 2, (right + edge((a + b) / 2)) / 2);
+      const { x, z } = this.along((a + b) / 2, (right + edge((a + b) / 2)) / 2);
       this.circles.push([x, z, (edge((a + b) / 2) - right) / 2 + 2.6]);
     }
     if (width > 12) {

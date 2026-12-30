@@ -3,7 +3,7 @@ import type { RoutePoint, Segment } from '../api';
 import { isSameWay } from './company';
 import { Course, type Ground, type Plan } from './course';
 import { move } from './motion';
-import { createPath } from './path';
+import { createPath, spotAt } from './path';
 import { drivenAt, planOf, type RideStage, stageOf } from './stages';
 import { type Mover, around, layoutOf, moverAt, propNames, sideAt } from './stand';
 
@@ -225,6 +225,27 @@ describe('a truck with a trailer', () => {
     const { movers } = layoutOf(stages[0]!, open.road, 'curtain', 1);
     const sizes = (since: number) => movers.map((m) => moverAt(m, { since, left: null, help: Infinity, rest: 20 - since, gone: 0 }, 0, 0).size);
     expect([sizes(2), sizes(18)]).toEqual([[1, 0], [0, 1]]);
+  });
+});
+
+describe('a service at the beginning of a trip', () => {
+  /** A bend to the right for 300 metres, and then a straight road. */
+  const bent = createPath(Array.from({ length: 400 }, (_, i): RoutePoint => {
+    const long = i * 20;
+    const [turn, radius] = [Math.min(1.5, long / 200), 200];
+    const [east, north] = [radius * Math.sin(turn) + Math.max(0, long - 300) * Math.cos(turn), -radius * (1 - Math.cos(turn)) - Math.max(0, long - 300) * Math.sin(turn)];
+    return [14 + east / (111_195 * Math.cos((50 * Math.PI) / 180)), 50 + north / 111_195, long * 40];
+  }));
+  const standsAt = (kind: 'service' | 'loading') => {
+    const course = new Course(bent, { stages: () => [{ kind, startsAt: 0, endsAt: 900_000, from: 0, to: 0 }] }, () => open, null);
+    course.advance(1000, 0);
+    return course.stop!.at;
+  };
+
+  it('is at a straight part of the road, because a building does not bend', () => {
+    const turns = (at: number) => { const [a, b] = [spotAt(bent, Math.max(0, at - 6)), spotAt(bent, at + 6)]; return Math.abs(Math.atan2(a.dx * b.dz - a.dz * b.dx, a.dx * b.dx + a.dz * b.dz)); };
+    expect(turns(standsAt('loading'))).toBeGreaterThan(0.3);
+    expect(turns(standsAt('service'))).toBeLessThan(0.125);
   });
 });
 

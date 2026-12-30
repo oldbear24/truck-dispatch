@@ -174,7 +174,7 @@ export const Legend = () => (
   <ul className="legend" aria-label="What the colours mean">
     <li><i className="part is-drive" />With a load</li>
     <li><i className="part is-empty" />Empty</li>
-    <li><i className="part is-work" />Loading, filling up</li>
+    <li><i className="part is-work" />Loading, filling up, service</li>
     <li><i className="part is-break" />Break</li>
     <li><i className="part is-rest" />Daily rest</li>
     <li><i className="part is-trouble" />Trouble</li>
