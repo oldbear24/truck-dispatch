@@ -95,6 +95,7 @@ function Ways({ truck, care, balance, onDone }: { truck: Truck; care: Care; bala
           </label>
         ))}
       </fieldset>
+      {care.way === 'all' && care.undo != null && <p className="hint">If you choose another way before {truck.name} leaves, its old parts come back{care.undo > 0 && `, and you get ${amount(care.undo)} back`}.</p>}
       {care.way === 'rules' && <p className="hint"><Link to={{ panel: 'trucks', isCare: true }}>Your rule is the same for all vehicles.</Link></p>}
       {asks && (
         <Confirm title={asks === 'all' ? 'Let everything be done?' : asks === 'rules' ? 'Look after it by your rule?' : 'Decide each repair yourself?'} submit={price ? `Do it for ${amount(price)}` : asks === 'rules' ? 'Use my rule' : asks === 'self' ? 'Let me decide' : 'Yes, please'} isBusy={isBusy} failure={failure} canSubmit={missing(price, balance) === 0} onSubmit={send} onClose={() => { setAsks(null); clear(); }}>
@@ -105,7 +106,7 @@ function Ways({ truck, care, balance, onDone }: { truck: Truck; care: Care; bala
               <Bill what="It costs once" price={price} balance={balance} />
             </>
           ) : (
-            <p>{care.way === 'all' ? 'From the next departure on, you do not pay for maintenance by the km any more. All parts begin at 80%. ' : ''}{asks === 'rules' ? 'Your rule has worn parts replaced before a trip, and each repair stands in the service book.' : 'We tell you when a part needs you, long before anything happens.'} You can go back at any time.</p>
+            <p>{care.way === 'all' ? 'From the next departure on, you do not pay for maintenance by the km any more. ' : ''}{care.way === 'all' && (care.undo == null ? 'All parts begin at 80%. ' : `The old parts come back${care.undo > 0 ? `, and so do ${amount(care.undo)}` : ''}. `)}{asks === 'rules' ? 'Your rule has worn parts replaced before a trip, and each repair stands in the service book.' : 'We tell you when a part needs you, long before anything happens.'} You can go back at any time.</p>
           )}
         </Confirm>
       )}

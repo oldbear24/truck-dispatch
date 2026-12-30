@@ -1035,6 +1035,8 @@ export interface Care {
   value?: { now: number; kept: number } | null;
   /** So many percent of the usual breakdowns do not happen, because the parts are good. 0 with "all". */
   breaksLess?: number;
+  /** Whoever has just gone back to "all" can take that back until the next departure. Then the old parts and this money return. Otherwise null. */
+  undo?: number | null;
   /** What the seller of a used vehicle has left out, in the words of a mechanic. The first repair of that part is a big one. */
   defect?: { part: CarePart; price: number; words: string } | null;
 }
@@ -1047,7 +1049,7 @@ export interface FleetCare {
   toAll: number;
 }
 export interface BookEntry { id: number; at: number; meters: number; /** Both are null where the book begins, after everything was done for the player. */ city: string | null; shop: Workshop | null; items: NewPart[]; price: number; /** Who wanted it. */ by: 'you' | 'rule' | 'change' }
-export interface ServiceBook { entries: BookEntry[]; total: number; /** Null before the first km. */ per100Km: number | null; /** No part was ever driven for too long, which is good for a sale. */ isComplete: boolean; /** It had another life before, of which nobody knows. */ isOld: boolean }
+export interface ServiceBook { entries: BookEntry[]; total: number; /** Null before the first km. */ per100Km: number | null; /** No part was ever driven for too long, which is good for a sale. */ isComplete: boolean; /** So far it still has to drive with own care, until a complete book is worth more. */ kmToBonus?: number; /** It had another life before, of which nobody knows. */ isOld: boolean }
 
 export const getCare = (id: number) => request<Care>(`/api/trucks/${id}/care`);
 export const getBook = (id: number) => request<ServiceBook>(`/api/trucks/${id}/book`);
