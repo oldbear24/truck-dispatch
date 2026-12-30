@@ -121,7 +121,7 @@ export class Road implements OwnRoad {
   /** The other roads beside a piece that are not on the land. Whoever knows them sets this. */
   /** The height of the land around, with everything that was changed for the road. */
   surfaceAt: (x: number, z: number) => number;
-  liftedAt: (piece: number) => Lifted = () => ({ parts: [], above: [], joined: { right: new Set(), far: new Set() }, below: new Set(), beside: { right: new Map(), far: new Map() }, mouths: [], arms: [] });
+  liftedAt: (piece: number) => Lifted = () => ({ parts: [], above: [], joined: { right: new Set(), far: new Set() }, below: new Set(), beside: { right: new Map(), far: new Map() }, level: { right: new Set(), far: new Set() }, mouths: [], arms: [] });
   /** The roundabouts on the way. More are found while the land is loading. */
   rings: readonly Ring[] = [];
 
@@ -381,6 +381,25 @@ export class Road implements OwnRoad {
     return isWide(this.kindAt(i));
   }
 
+  /** Where another road begins on the own one and leaves it on one side, it does not stick out on the other side. */
+  private besideOwn(p: Raised): Raised {
+    const { way, at } = p;
+    const last = way.x.length - 1;
+    for (const [is, end, inner] of [[way.start === 'own' && way.slips.start, 0, Math.min(last, 9)], [way.end === 'own' && way.slips.end, last, Math.max(0, last - 9)]] as const) {
+      if (!is || Math.abs(at - end) > 10 || way.sample[at]! < 0 || way.sample[at + 1]! < 0 || way.turn[at]! > 0.6) continue;
+      const toRight = way.side[inner]! > way.side[end]!;
+      const by = Math.max(...[at, at + 1].map((i) => {
+        const { far, right } = this.edgesAt(Math.round(way.sample[i]!));
+        const half = (way.width / 2) * Math.sqrt(1 - way.turn[i]! ** 2);
+        return toRight ? far - (way.side[i]! - half) : way.side[i]! + half - right;
+      }));
+      if (by < 0.15 || by > way.width * 0.8) continue;
+      const isSame = way.sample[at + 1]! >= way.sample[at]!;
+      return { ...p, slim: toRight === isSame ? [by, 0] : [0, by] };
+    }
+    return p;
+  }
+
   /** A part of another road as it has room beside the own one: as it is, narrower on the side of the own road, or not at all. */
   fitting(p: Raised): Raised | null {
     let fits = this.fits.get(p);
@@ -388,7 +407,7 @@ export class Road implements OwnRoad {
     fits = null;
     const { way, at } = p;
     const at0 = Math.round(way.sample[at]!);
-    if (!this.isInWay(p)) fits = p;
+    if (!this.isInWay(p)) fits = this.besideOwn(p);
     else if (at0 >= 0 && way.turn[at]! < 0.6) {
       const { far, right } = this.edgesAt(at0);
       const isRight = way.side[at]! > (far + right) / 2;
@@ -455,7 +474,7 @@ export class Road implements OwnRoad {
     const heights = Float32Array.from({ length: to - from + 1 }, (_, k) => this.heightAt(from + k));
 
     const lifted = this.liftedAt(piece);
-    const { joined, below, beside } = lifted;
+    const { joined, below, beside, level } = lifted;
     interface Section extends Profile { at: (side: number, y?: number) => [number, number, number]; high: number; /** Height of the land. */ low: number; isDeck: boolean; isTunnel: boolean }
     const sectionAt = (i: number): Section => {
       const { x, z, dx, dz } = spotAt(path, i);
@@ -531,6 +550,8 @@ export class Road implements OwnRoad {
         // They begin a little lower, so that a road that joins is not under them.
         const mix = (p: readonly number[], q: readonly number[], t: number) => p.map((v, n) => v + (q[n]! - v) * t);
         for (const [edge, side] of [['right', 1], ['far', -1]] as const) for (const [t, u] of closed(side > 0, before, from + k)) {
+          // Where the edge lies on another road, both are one surface.
+          if (level[edge].has(before) || level[edge].has(from + k)) continue;
           const [near, away] = [[a.at(a[edge], -0.06), b.at(b[edge], -0.06)], [down(a, before, a[edge], side), down(b, from + k, b[edge], side)]] as const;
           const isWall = [[a, before], [b, from + k]].some(([s, i]) => (s as Section).high - (s as Section).low > 0.7 && foot(s as Section, i as number, side) < ((s as Section).high - (s as Section).low) * 0.8);
           const tone = isWall ? 'concrete' : 'bank';
@@ -544,11 +565,11 @@ export class Road implements OwnRoad {
       if (isMarked) {
         // Where another road joins, the line has gaps.
         if (!joined.right.has(from + k) || (k >> 1) % 2) line(() => 1.86, isWide(kind) ? 0.26 : 0.14, closed(true, before, from + k));
-        line((s) => s.left + 0.45, 0.16, hasTwoHalves(a, b) ? undefined : closed(false, before, from + k));
+        if (hasTwoHalves(a, b) || !(level.far.has(before) || level.far.has(from + k)) || (k >> 1) % 2) line((s) => s.left + 0.45, 0.16, hasTwoHalves(a, b) ? undefined : closed(false, before, from + k));
       }
       if (hasTwoHalves(a, b)) {
         line((s) => s.middle - 0.45);
-        if (!joined.far.has(from + k) || (k >> 1) % 2) line((s) => s.far + (kind === 'motorway' ? 2.9 : 0.6), 0.24, closed(false, before, from + k));
+        if (!level.far.has(before) && !level.far.has(from + k) && (!joined.far.has(from + k) || (k >> 1) % 2)) line((s) => s.far + (kind === 'motorway' ? 2.9 : 0.6), 0.24, closed(false, before, from + k));
       }
       if (a.left - a.middle > 2 && b.left - b.middle > 2) {
         const at = (s: Section, y: number) => s.at((s.left + s.middle) / 2, y);
@@ -578,7 +599,7 @@ export class Road implements OwnRoad {
       const isTown = !isWide(kind) && this.at(i).isTown;
       if (isTown && !isDeck && !b.isTunnel) {
         for (const [near, away] of [[(s: Section) => s.right, 3.2], [(s: Section) => s.far, -3.2]] as const) {
-          if (joined[away > 0 ? 'right' : 'far'].has(i)) continue;
+          if (joined[away > 0 ? 'right' : 'far'].has(i) || level[away > 0 ? 'right' : 'far'].has(i)) continue;
           for (const part of closed(away > 0, i - 1, i)) {
             strip((s) => Math.min(near(s), near(s) + away), (s) => Math.max(near(s), near(s) + away), 'paved', 0.13, part);
             const [p, q] = part.map((t) => a.at(near(a)).map((v, n) => v + (b.at(near(b))[n]! - v) * t)) as [number[], number[]];

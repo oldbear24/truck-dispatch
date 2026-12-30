@@ -38,7 +38,7 @@ const closest = (all: readonly ReadonlyMap<number, number>[]) => {
   for (const map of others) for (const [i, v] of map) sum.set(i, Math.min(sum.get(i) ?? Infinity, v));
   return sum;
 };
-const noneLifted = (): Lifted => ({ parts: [], above: [], joined: { right: new Set(), far: new Set() }, below: new Set(), beside: { right: new Map(), far: new Map() }, mouths: [], arms: [] });
+const noneLifted = (): Lifted => ({ parts: [], above: [], joined: { right: new Set(), far: new Set() }, below: new Set(), beside: { right: new Map(), far: new Map() }, level: { right: new Set(), far: new Set() }, mouths: [], arms: [] });
 
 /** Makes the land and the road in pieces, and loads the tiles that they need. It runs in a worker, and in tests without one. */
 export class Maker {
@@ -174,7 +174,7 @@ export class Maker {
       net = createNet(lines, this.path, this.near, this.road, isWater, this.rings);
     } catch (e) {
       console.warn('The other roads of a tile are left out.', e);
-      net = { ways: [], links: new Map(), mouths: [], bends: [], ties: new Map(), bridges: [], rings: [], metres: { all: 0, gone: 0 } };
+      net = { ways: [], links: new Map(), mouths: [], bends: [], ties: new Map(), bridges: [], rings: [], arms: new Map(), metres: { all: 0, gone: 0 } };
     }
     this.nets.set(key, net);
     for (const old of [...this.nets.keys()].slice(0, -mostTiles)) this.nets.delete(old);
@@ -221,7 +221,7 @@ export class Maker {
   private liftedAt(piece: number): Lifted {
     const keys = this.tilesOf(piece);
     const all = keys.map((key) => ({ key, lifted: this.liftIn(key, piece) }));
-    return { parts: all.flatMap(({ key, lifted }) => (keys.length === 1 ? lifted.parts : lifted.parts.filter((p) => this.isDrawn(p, key)))), above: all.flatMap(({ lifted }) => lifted.above), joined: { right: new Set(all.flatMap(({ lifted }) => [...lifted.joined.right])), far: new Set(all.flatMap(({ lifted }) => [...lifted.joined.far])) }, below: new Set(all.flatMap(({ lifted }) => [...lifted.below])), beside: { right: closest(all.map(({ lifted }) => lifted.beside.right)), far: closest(all.map(({ lifted }) => lifted.beside.far)) }, arms: all[0]!.lifted.arms, mouths: all.flatMap(({ key, lifted }) => lifted.mouths.filter(({ mouth: { way, atStart } }) => this.isDrawn({ way, at: atStart ? 0 : way.x.length - 1 }, key))) };
+    return { parts: all.flatMap(({ key, lifted }) => (keys.length === 1 ? lifted.parts : lifted.parts.filter((p) => this.isDrawn(p, key)))), above: all.flatMap(({ lifted }) => lifted.above), joined: { right: new Set(all.flatMap(({ lifted }) => [...lifted.joined.right])), far: new Set(all.flatMap(({ lifted }) => [...lifted.joined.far])) }, below: new Set(all.flatMap(({ lifted }) => [...lifted.below])), beside: { right: closest(all.map(({ lifted }) => lifted.beside.right)), far: closest(all.map(({ lifted }) => lifted.beside.far)) }, level: { right: new Set(all.flatMap(({ lifted }) => [...lifted.level.right])), far: new Set(all.flatMap(({ lifted }) => [...lifted.level.far])) }, arms: all[0]!.lifted.arms, mouths: all.flatMap(({ key, lifted }) => lifted.mouths.filter(({ mouth: { way, atStart } }) => this.isDrawn({ way, at: atStart ? 0 : way.x.length - 1 }, key))) };
   }
 
   /** The surfaces of all other roads beside a piece, with their heights, as they are drawn. Only tests need it. */
