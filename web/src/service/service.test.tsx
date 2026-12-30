@@ -67,7 +67,7 @@ describe('a call', () => {
 });
 
 describe('the workshop', () => {
-  const html = (trucks: ServiceTruck[], calls: Call[] = []) => renderToStaticMarkup(<ServiceStation yard={1} service={{ trucks, calls }} everybody={fleet} companyId={1} speed={4} now={now} />);
+  const html = (trucks: ServiceTruck[], calls: Call[] = []) => renderToStaticMarkup(<ServiceStation yard={1} service={{ trucks, calls }} everybody={fleet} companyId={1} speed={4} now={now} balance={0} />);
 
   it('lists the calls of its yard and its service trucks', () => {
     const text = html([truck(), truck({ id: 5, yardId: 2, name: 'Elsewhere' })], [call(), call({ id: 10, yardId: 2, near: 'Far away' })]);

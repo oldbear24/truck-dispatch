@@ -6,11 +6,12 @@ import { Dialog } from '../Dialog';
 import { Secret } from '../Secret';
 import { ActionDialog } from './ActionDialog';
 import { inEuros, maxCorrection, parseEuros } from './amount';
-import { type Player, type PlayerTruck, correctMoney, finishYard, givePassword, lockPlayer, moveTruck, placesOf, renameCompany, resetVehicle, unlockPlayer } from './api';
+import { type Player, type PlayerTruck, correctMoney, finishYard, givePassword, lockPlayer, moveTruck, placesOf, renameCompany, resetPlate, resetVehicle, unlockPlayer } from './api';
 import { sitesOf } from './yards';
-import { lockedText, movedText, renamedText, resetText } from './effects';
+import { plateText } from '../numbers/plates';
+import { lockedText, movedText, plateTakenText, renamedText, resetText } from './effects';
 
-export type Act = { kind: 'give' | 'take' | 'rename' | 'password' | 'lock' | 'unlock' } | { kind: 'move' | 'reset'; truck: PlayerTruck } | { kind: 'finish'; yard: PublicYard };
+export type Act = { kind: 'give' | 'take' | 'rename' | 'password' | 'lock' | 'unlock' | 'plate' } | { kind: 'move' | 'reset'; truck: PlayerTruck } | { kind: 'finish'; yard: PublicYard };
 
 interface Props {
   act: Act;
@@ -30,6 +31,7 @@ export function PlayerAction(props: Props) {
     case 'give': return <Money {...props} isGift />;
     case 'take': return <Money {...props} isGift={false} />;
     case 'rename': return <Rename {...props} />;
+    case 'plate': return <TakePlate {...props} />;
     case 'password': return <NewPassword {...props} />;
     case 'lock': return <Lock {...props} />;
     case 'unlock': return <Unlock {...props} />;
@@ -102,6 +104,31 @@ function Rename({ player: { company, username }, onClose, onChange, onDone }: Pr
       <label>
         New name
         <input value={name} onChange={(e) => setName(e.target.value)} required minLength={3} maxLength={40} autoComplete="off" />
+      </label>
+    </ActionDialog>
+  );
+}
+
+/** For a text on a number plate that others should not have to read. */
+function TakePlate({ player: { username }, onClose, onChange, onDone }: Props) {
+  const [typed, setTyped] = useState('');
+  const text = plateText(typed);
+  return (
+    <ActionDialog title="Take back a number plate" submit="Take it back" isDangerous reason="optional" reasonHint="The player reads it in the news." onClose={onClose}
+      action={async ({ reason }) => {
+        const { username: owner } = await resetPlate(text, reason);
+        onChange();
+        onDone(`The vehicle of ${owner} has a usual number plate again.`);
+      }}
+      effect={(reason) => (
+        <>
+          <p>This works for every truck, van, trailer and service truck in the game, also if it does not belong to {username}. The price does not come back. The player finds this in the news:</p>
+          <Reads>{plateTakenText(text || '…', reason)}</Reads>
+        </>
+      )}>
+      <label>
+        Text on the number plate
+        <input value={typed} onChange={(e) => setTyped(e.target.value)} required autoComplete="off" />
       </label>
     </ActionDialog>
   );

@@ -7,10 +7,10 @@ const paintKeys = ['main', 'second', 'rims'] as const satisfies readonly (keyof 
 const slotNames = Object.keys(slots) as Slot[];
 
 /** A page that was open for days may not know the newest model or part. Then it shows what it knows. */
-export function vehicleOf({ model, type, look, name }: Pick<Truck, 'model' | 'type' | 'look' | 'name'>): Vehicle {
+export function vehicleOf({ model, type, look, name, plate }: Pick<Truck, 'model' | 'type' | 'look' | 'name' | 'plate'>): Vehicle {
   const known: VehicleId = vehicleModels.some((m) => m.id === model) ? model : type === 'van' ? 'flea' : 'bozena';
   const parts = Object.fromEntries(Object.entries(look?.parts ?? {}).filter(([slot, id]) => slot in slots && (id === null || partOf(id))));
-  return { model: known, name, parts, paint: look?.paint ?? {}, sign: look?.sign || undefined };
+  return { model: known, name, parts, paint: look?.paint ?? {}, sign: look?.sign || undefined, ...(plate && { plate }) };
 }
 
 /** All colours of a vehicle, also those that nobody has changed. */

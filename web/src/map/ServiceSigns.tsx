@@ -4,6 +4,7 @@ import type { Call, ServiceTruck, Truck } from '../api';
 import { clock, duration, money } from '../format';
 import { Icon } from '../Icon';
 import { Link } from '../Link';
+import { SmallPlate } from '../numbers/SmallPlate';
 import type { Roads } from '../progress';
 import { CallOffer } from '../service/CallOffer';
 import { type Service, callTitle, doesText, jobOf, keepsOf, openCalls, positionOf, stageOf } from '../service/service';
@@ -90,6 +91,7 @@ export function ServiceSigns({ map, isShown, service, companyId, everybody, road
       )}
       {truck && job && at && (
         <PinCard map={map} id={truck.id} lon={at[0]} lat={at[1]} title={isOwn ? truck.name : truck.companyName} onClose={onClose}>
+          <SmallPlate plate={truck.plate} />
           <p>{doesText(truck, tick, everybody, companyId)}</p>
           <dl className="load">
             <dt>Service truck</dt><dd>{isOwn ? 'Yours' : truck.name}</dd>
