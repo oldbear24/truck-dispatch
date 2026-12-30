@@ -203,6 +203,18 @@ On the day:
 > Every truck and van now has a tank, and every station has its own price. Some stops close for a while, so look at the map.
 > And listen to the radio: if a driver sees the scale of the police, the others behind will hear about it.
 
+## Your own yard
+
+Some days before:
+
+> Behind your house, somebody has been measuring the ground with a string and a serious face. Soon you can build there:
+> a workshop, a warehouse, even a fuel station of your own. Start to save a little. The first plot is a present.
+
+On the day:
+
+> Your yard is building land from today, with three plots for free. Whoever owns a workshop also has a service truck,
+> and somebody on the road always needs help. A tip from the old ones: get a second truck first, then build.
+
 # Postcards
 
 The first time a truck reaches a city, its driver sends a postcard. The front shows the player's own truck, in its real
