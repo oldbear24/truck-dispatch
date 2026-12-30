@@ -70,7 +70,7 @@ function assemble(kit: Kit, detailed: Kit, worn: Pick<Vehicle, 'condition' | 'di
   group.add(body);
   if (hasLight && kit.halos.length) group.add(ordered(new Points(haloShape(kit), halo), 2));
   if (hasLight && kit.pools.length) group.add(ordered(new Mesh(poolShape(kit), pool), 1));
-  const pictures = createPictures(detailed, sheet);
+  const pictures = hasPictures(detailed) ? createPictures(detailed, sheet) : null;
   if (pictures) group.add(pictures);
   return group;
 }
@@ -86,6 +86,9 @@ function bodyShape(kit: Kit, { condition, dirt = 0 }: Pick<Vehicle, 'condition' 
   shape.deleteAttribute('care');
   return shape;
 }
+
+/** A trailer has its number plate behind, where nobody sees it from up here, and each sheet of pictures costs time in a full yard. */
+export const hasPictures = ({ arts, pictures }: Kit): boolean => arts.some(({ art, start }) => art.kind !== 'number' || pictures.normal[start * 3]! > 0);
 
 /** Stickers, names and signs. They are in a group of their own, which stays visible while the lamps are off. */
 function createPictures(kit: Kit, sheet: number): Group | null {
