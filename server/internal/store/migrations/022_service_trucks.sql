@@ -1,8 +1,8 @@
 -- Service trucks of companies, and strangers who call them.
 
 -- An older server should not run any more. If one does, it has to wait from here on, see
--- 018. These are all tables that change, first in the order in which a trip takes them.
-LOCK TABLE incident, yard, money_transaction, ledger_entry;
+-- 018. These are all tables that change or get a new reference, in the order in which a trip takes them.
+LOCK TABLE incident, route_cache, yard, money_transaction, ledger_entry;
 
 -- They belong to a workshop. How many of them there are follows from its level. The rows
 -- stay when it is torn down, so they have the same names if it comes back.
