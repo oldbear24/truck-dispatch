@@ -22,8 +22,13 @@ func TestWorldWithYardGoesOn(t *testing.T) {
 		}
 	}
 	same("plans", w.promised(), o.Promised)
+	// Its roads are on the map after the update, and that changes nothing else.
+	if m := w.roadMap(w.ours); m.Meters == 0 || m.Percent.All == 0 || len(m.Lines) == 0 {
+		t.Errorf("the road map of an old company is %+v", m)
+	}
 	w.wantDiaries()
 	w.goOnFor(o.Leased, o.Bought)
+	w.draws()
 	same("everything after some days", w.outcomeWithYard(), o.After)
 	if n := w.count(`SELECT count(*) FROM truck WHERE care <> 'all' OR worn_meters > 0 OR at_stop IS NOT NULL`) + w.count(`SELECT count(*) FROM part_work`); n != 0 {
 		t.Errorf("%d things have begun to wear", n)

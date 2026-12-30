@@ -79,6 +79,7 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/goals", s.signedIn(s.goals))
 	mux.HandleFunc("GET /api/letters", s.signedIn(s.letters))
 	mux.HandleFunc("GET /api/postcards", s.signedIn(s.postcards))
+	mux.HandleFunc("GET /api/road-map", s.signedIn(s.roadMap))
 	mux.HandleFunc("POST /api/letters/{id}/read", s.signedIn(s.readLetter))
 	mux.HandleFunc("GET /api/live", s.signedIn(s.live))
 	mux.HandleFunc("GET /api/news", s.signedIn(s.news))
@@ -161,6 +162,11 @@ func (s *server) finance(w http.ResponseWriter, r *http.Request, me account.Me) 
 func (s *server) goals(w http.ResponseWriter, r *http.Request, me account.Me) {
 	goals, err := s.game.Goals(r.Context(), me.Company.ID)
 	reply(w, r, goals, err)
+}
+
+func (s *server) roadMap(w http.ResponseWriter, r *http.Request, me account.Me) {
+	roads, err := s.game.RoadMap(r.Context(), me.Company.ID)
+	reply(w, r, roads, err)
 }
 
 func (s *server) postcards(w http.ResponseWriter, r *http.Request, me account.Me) {

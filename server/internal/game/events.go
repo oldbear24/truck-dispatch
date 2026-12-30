@@ -48,10 +48,12 @@ func (g *Game) Run(ctx context.Context) {
 	defer background.Wait()
 	background.Go(func() { g.lookForWays(ctx) })
 	background.Go(func() { g.watchNextLoads(ctx) })
+	background.Go(func() { g.keepRoadMap(ctx) })
 	for first := true; ctx.Err() == nil; first = false {
 		n, err := g.ProcessDue(ctx)
 		if n > 0 {
 			slog.Info("processed events", "count", n)
+			g.tellRoadMap()
 		}
 		if err != nil && ctx.Err() == nil {
 			slog.Error("process events", "error", err)
