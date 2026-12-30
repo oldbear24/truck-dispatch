@@ -74,7 +74,7 @@ function Line({ transaction: t, isNew }: { transaction: Transaction; isNew: bool
       {t.kind === 'trip_costs' && (
         <ul>{costLines(t.parts).map((c) => <li key={c.name}>{c.name} {exactMoney(-c.cents)}</li>)}</ul>
       )}
-      {(t.kind === 'yard' || t.kind === 'service_job') && <ul>{Object.entries(t.parts).filter(([part, cents]) => partName[part] && cents !== 0).map(([part, cents]) => <li key={part}>{partName[part]} {exactMoney(Math.abs(cents))}</li>)}</ul>}
+      {(t.kind === 'yard' || t.kind === 'service_job') && <ul>{Object.entries(partName).filter(([part]) => t.parts[part]).map(([part, name]) => <li key={part}>{name} {exactMoney(Math.abs(t.parts[part]!))}</li>)}</ul>}
       <span className="when">{past(t.at)}</span>
       <span className="after">Balance {exactMoney(t.balance)}</span>
     </li>
