@@ -172,26 +172,40 @@ func (g *Game) ChangeTrailer(ctx context.Context, companyID, truckID, trailerID 
 }
 
 // towing is the crew of a trip for its costs. With two trailers one after the other, each
-// counts for its part of the way.
+// counts for its part of the way. Worn parts need more fuel, some of them only with a load.
 func (p plan) towing() sim.Crew {
 	c := p.crew
-	if p.fetch == nil {
+	if p.fetch == nil && p.care == nil {
 		return c
 	}
-	var before, all float64
+	var before, all, heavy float64
 	for i, l := range p.legs {
 		way := float64(l.Meters)
 		if p.turn != nil && i == p.turn.Leg {
 			way += float64(p.cut())
 		}
-		if all += way; i <= p.fetch.After {
+		all += way
+		if p.fetch != nil && i <= p.fetch.After {
 			before += way
+		}
+		if l.Loaded {
+			heavy += way
 		}
 	}
 	if all == 0 {
 		return c // it has not left
 	}
-	c.Trailer.ExtraFuel = (before*c.Trailer.ExtraFuel + (all-before)*sim.TrailerOf(p.fetch.Kind).ExtraFuel) / all
+	if p.fetch != nil {
+		c.Trailer.ExtraFuel = (before*c.Trailer.ExtraFuel + (all-before)*sim.TrailerOf(p.fetch.Kind).ExtraFuel) / all
+	}
+	if p.care != nil {
+		x, tonnes := p.wear(), 0.0
+		if p.freight != nil {
+			tonnes = p.freight.tonnes
+		}
+		more := ((all-heavy)*x.MoreFuel(0) + heavy*x.MoreFuel(tonnes)) / all
+		c.Trailer.ExtraFuel = (1+c.Trailer.ExtraFuel)*(1+more) - 1
+	}
 	return c
 }
 

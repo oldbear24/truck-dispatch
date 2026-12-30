@@ -227,7 +227,7 @@ func (g *Game) whereToStop(p plan, fromStop *standing, now time.Time) (t turning
 		}
 		end, no := p.moment(i, at), i
 		for n := i; n < len(p.segments) && p.segments[n].Kind != sim.Drive; n++ {
-			if k := p.segments[n].Kind; k == sim.Service || k == sim.Swap || k == sim.Refuel {
+			if k := p.segments[n].Kind; k == sim.Shop || k == sim.Service || k == sim.Swap || k == sim.Refuel {
 				end, no = p.segments[n].End, n // that is paid or promised already
 			}
 		}

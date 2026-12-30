@@ -66,6 +66,7 @@ type TruckView struct {
 
 	Plate        *Plate `json:"plate"`
 	TrailerPlate *Plate `json:"trailerPlate"` // of the trailer behind it, null without one
+	Shape        Shape  `json:"shape"`        // how it looks from outside
 
 	Badge *Badge   `json:"badge"` // the highest one for its distance, null without one
 	Flags []string `json:"flags"` // countries in its window, empty unless the player wants that
@@ -91,6 +92,8 @@ type OwnView struct {
 	ShowsFlags      bool    `json:"showsFlags"`      // see TruckView.Flags, which is empty before the first trip
 	Busy            *Busy   `json:"busy"`            // it stands and has something to do, null for most
 	LooksLaterUntil *int64  `json:"looksLaterUntil"` // until then, the company sees the loads of its goals only some time after it leaves. Null for most.
+
+	Care *CareNow `json:"care"` // how the company looks after its parts
 }
 
 // LeaseNow is a lease that is running.
@@ -162,9 +165,10 @@ type Quote struct {
 	Fuel      *FuelQuote    `json:"fuel"`
 	Service   *ServiceQuote `json:"service"` // null if none is due where the trip begins
 
-	FromStop *StopRef  `json:"fromStop"` // where it begins, for one from a stop on the road
-	MarketAt *int64    `json:"marketAt"` // when the company sees the loads of its goal, null for at once
-	Price    sim.Money `json:"price"`    // of giving a load up, with the next loads that go back. 0 for everything else.
+	FromStop *StopRef   `json:"fromStop"` // where it begins, for one from a stop on the road
+	Wear     *WearQuote `json:"wear"`     // null if there is nothing to say
+	MarketAt *int64     `json:"marketAt"` // when the company sees the loads of its goal, null for at once
+	Price    sim.Money  `json:"price"`    // of giving a load up, with the next loads that go back. 0 for everything else.
 	Behind
 }
 
@@ -287,7 +291,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			&isPaused, &at, &looksLater, &fromStop, &opensMarket, &marketAt, &turn, &load); err != nil {
 			return v, err
 		}
-		v.Model, v.Look = p.model.ID, v.Look.Whole()
+		v.Model, v.Look, v.Shape = p.model.ID, v.Look.Whole(), shapeOf(p.wear, p.model, p.meters)
 		if trailer != nil {
 			v.Trailer = &trailer.Kind
 		}
@@ -311,6 +315,13 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			if looksLater != nil && looksLater.After(g.now()) {
 				own.LooksLaterUntil = milli(looksLater)
 			}
+			next := "" // where it leaves the next time
+			if v.CityID != nil {
+				next = *v.CityID
+			} else if to != nil {
+				next = *to
+			}
+			own.Care = p.wear.now(p.model, *g.rates(), next)
 			v.Own, v.Fuel = &own, viewOfTank(tank, p.model.Type)
 			if l := p.lease; l != nil {
 				v.Own.Lease = &LeaseNow{l.payment, l.days, l.nextAt.UnixMilli(), l.deposit, l.missed}

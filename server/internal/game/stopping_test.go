@@ -815,7 +815,7 @@ func TestStoppingAtRandom(t *testing.T) {
 		}
 	}
 	t.Logf("%v", did)
-	for _, x := range []string{stopHere, later, giveUp, "from a wait", "load"} {
+	for _, x := range []string{stopHere, later, giveUp, "from a wait", "load", "parts", "care"} {
 		if did[x] < worlds/2 {
 			t.Errorf("only %d times %q", did[x], x)
 		}
@@ -829,19 +829,23 @@ func stopAtRandom(t *testing.T, seed uint64) map[string]int {
 	trucks := []int64{1, w.has(w.ours, "bozena", "prague"), w.has(w.ours, "regional", "hamburg")}
 	w.trailer(sim.Tipper, "berlin")
 	rng := rand.New(rand.NewPCG(seed, 1))
+	must(t, w.SetCare(t.Context(), w.ours, trucks[1], sim.CareRules, 0, key(1)))
+	must(t, w.SetCare(t.Context(), w.ours, trucks[2], sim.CareSelf, 0, key(2)))
+	w.stands(1, sim.Workshop, 1)
+	w.exec(`UPDATE truck SET worn_meters = 8000000, worn_meter_tonnes = 100000000 WHERE care <> 'all'`)
 	fine := func(err error) bool {
 		var no CannotStop
 		var none NoTrailer
 		var inv Invalid
 		return err == nil || errors.As(err, &no) || errors.As(err, &none) || errors.As(err, &inv) || slices.ContainsFunc([]error{ErrBusy, ErrPaused, ErrNotPaused, ErrNotOnTrip, ErrSameCity, ErrFreightGone, ErrNoMoney,
-			ErrNextBooked, ErrNoNext, ErrFee, ErrOtherPrice, ErrOtherStop, ErrTrailerBusy, ErrTrailerHere, ErrAnswered, ErrTooLate, ErrNewPlan, ErrNoDriver}, func(x error) bool { return errors.Is(err, x) })
+			ErrNextBooked, ErrNoNext, ErrFee, ErrOtherPrice, ErrOtherStop, ErrTrailerBusy, ErrTrailerHere, ErrAnswered, ErrTooLate, ErrNewPlan, ErrNoDriver, ErrAllCare, ErrPartGone, ErrNoBuilding, ErrTooExpensive}, func(x error) bool { return errors.Is(err, x) })
 	}
 	did := map[string]int{}
 	cities := []string{"prague", "hamburg", "berlin", "kiel"}
 	for i := range 260 {
 		truck, k, what := trucks[rng.IntN(3)], key(1000+i), ""
 		var err error
-		switch rng.IntN(9) {
+		switch rng.IntN(11) {
 		case 0, 1, 2:
 			var q StopQuote
 			if q, err = w.StopQuote(t.Context(), w.ours, truck); err == nil && q.CanStop {
@@ -881,6 +885,31 @@ func stopAtRandom(t *testing.T, seed uint64) map[string]int {
 			} else {
 				w.putTrouble(along[rng.IntN(12)].ID, time.Duration(1+rng.IntN(6))*time.Hour, time.Duration(10+rng.IntN(60))*time.Minute)
 			}
+		case 9: // parts for the next departure, or at once
+			v, failed := w.Care(t.Context(), w.ours, truck)
+			must(t, failed)
+			shop := v.Shops[rng.IntN(len(v.Shops))]
+			o := RepairOrder{Shop: shop.ID, IsNow: rng.IntN(2) == 0}
+			for _, i := range rng.Perm(len(v.Parts))[:1+rng.IntN(3)] {
+				part := v.Parts[i].Part
+				if rng.IntN(2) == 0 {
+					o.Items, o.Price = append(o.Items, ItemView{part, original}), o.Price+shop.Jobs[part].Original.Price
+				} else {
+					o.Items, o.Price = append(o.Items, ItemView{part, cheap}), o.Price+shop.Jobs[part].Cheap.Price
+				}
+			}
+			what, err = "parts", w.Repair(t.Context(), w.ours, truck, o, k)
+		case 10:
+			if rng.IntN(3) == 0 {
+				way := []sim.Care{sim.CareAll, sim.CareRules, sim.CareSelf}[rng.IntN(3)]
+				price := sim.Money(0)
+				if v, failed := w.Care(t.Context(), w.ours, truck); failed != nil {
+					t.Fatal(failed)
+				} else if way == sim.CareAll {
+					price = v.ToAll
+				}
+				what, err = "care", w.SetCare(t.Context(), w.ours, truck, way, price, k)
+			}
 		case 8:
 			if list := w.messages(w.ours); len(list) > 0 && list[0].IsOpen && len(list[0].Options) > 0 {
 				what, err = "answer", w.Answer(t.Context(), w.ours, list[0].ID, list[0].Options[rng.IntN(len(list[0].Options))].ID)
@@ -908,6 +937,14 @@ func (w *world) wantOnePlace() {
 		FROM truck k WHERE k.gone_at IS NULL AND 1 <> (k.city_id IS NOT NULL)::int + (k.at_stop IS NOT NULL)::int + (EXISTS (SELECT FROM trip t WHERE t.truck_id = k.id AND t.state = 'active'))::int`)
 	if bad != "" {
 		w.t.Fatalf("vehicles are nowhere or twice: %s", bad)
+	}
+	// What the parts have gone through is what the finished trips have done, and the trips with
+	// the usual care pay for each kilometre.
+	if n := w.count(`SELECT count(*) FROM trip WHERE (worn_meters > 0) <> (plan->'care' IS NOT NULL) AND state = 'active' AND plan IS NOT NULL AND stopped IS NULL`); n != 0 {
+		w.t.Fatalf("%d trips count wear without a reason, or none", n)
+	}
+	if n := w.count(`SELECT count(*) FROM trip t WHERE t.state = 'done' AND t.upkeep = 0 AND t.worn_meters = 0 AND t.stopped IS NULL`); n != 0 {
+		w.t.Fatalf("%d trips pay nothing for the maintenance and wear nothing", n)
 	}
 	if n := w.count(`SELECT count(*) FROM trip t JOIN truck k ON k.id = t.truck_id WHERE t.state = 'paused' AND k.at_stop IS NULL`); n != 0 {
 		w.t.Fatalf("%d trips are paused, and the vehicle is not at a stop", n)

@@ -478,7 +478,7 @@ func (g *Game) planTruck(ctx context.Context, tx pgx.Tx, truckID int64) (changed
 	}
 	trips := make([]sim.Candidate, len(plans))
 	for i, p := range plans {
-		trips[i] = sim.Candidate{Income: p.income(g.clock), Costs: p.costs.Total(), Meters: p.meters()}
+		trips[i] = sim.Candidate{Income: p.income(g.clock), Costs: p.costs.Total() - p.careCosts(), Meters: p.meters()}
 		if g.isAway(p) {
 			trips[i].Empty = p.legs[0].Meters
 		}

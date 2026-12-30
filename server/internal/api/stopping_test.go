@@ -57,7 +57,7 @@ func TestStopATripInThePage(t *testing.T) {
 	anna.want(200, `"stopped":{"choice":"stop","stop":`+place+`,"city":"prague"}`, "GET", "/api/trips", nil)
 	anna.want(200, `"gaveUp":null`, "GET", fmt.Sprintf("/api/trips/%d", trip), nil)
 	anna.want(409, "does not wait with a load", "POST", quote, fields{"truckId": 3, "giveUp": true})
-	anna.want(200, `"fromStop":`+place+`,"marketAt":null,"price":0,`, "POST", quote, fields{"truckId": 3, "to": "berlin", "start": "w1"})
+	anna.want(200, `"fromStop":`+place+`,`, "POST", quote, fields{"truckId": 3, "to": "berlin", "start": "w1"})
 	anna.want(http.StatusOK, "{}", "POST", "/api/trips", fields{"truckId": 3, "to": "berlin", "start": "w1", "key": numbered(3)})
 	if status, text, _ := p.david.call("GET", "/api/admin/players", nil); status != 200 || strings.Contains(text, "neither in a city") {
 		t.Errorf("admin: %d %s", status, text)

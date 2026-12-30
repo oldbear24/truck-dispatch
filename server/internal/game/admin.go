@@ -242,6 +242,10 @@ func (g *Game) pullOut(ctx context.Context, tx pgx.Tx, truckID int64) (TruckMove
 			tripID).Scan(&freightID, &costs); err != nil {
 			return was, err
 		}
+		// Nobody pays for the parts of a trip that ends like this, so they are the old ones.
+		if _, err := tx.Exec(ctx, `DELETE FROM part_work WHERE trip_id = $1`, tripID); err != nil {
+			return was, err
+		}
 		help, err := payNeighbours(ctx, tx, was.Company.ID, tripID, g.now())
 		if err != nil {
 			return was, err
