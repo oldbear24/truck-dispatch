@@ -126,8 +126,8 @@ export function addMouth(mesh: MeshBuilder, mouth: Mouth, y: number, own: OwnRoa
   const long = Math.hypot(dx, dz) || 1;
   const [hx, hz] = [dx / long, dz / long];
   const spot = (ahead: number, side: number): Corner => [way.x[i]! + hx * ahead - hz * side - x0, y + 0.03, way.z[i]! + hz * ahead + hx * side - z0];
-  const half = way.width / 2 - 0.3;
-  const [p, q, r, s] = [spot(0.1, 0.1), spot(0.1, half), spot(0.5, half), spot(0.5, 0.1)];
+  const half = way.width / 2 - 0.1;
+  const [p, q, r, s] = [spot(0.1, 0), spot(0.1, half), spot(0.6, half), spot(0.6, 0)];
   triangle(p, q, r, 'line');
   triangle(p, r, s, 'line');
 }

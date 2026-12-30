@@ -2,7 +2,7 @@ import earcut from 'three/src/extras/lib/earcut.js';
 import type { Net, Raised, Strand } from './net';
 import { chance, type Frame, type Path } from './path';
 import { besideWay, MeshBuilder, type Near, type Piece, ThingsBuilder, type Tone } from './pieces';
-import { isPaved, linesOf, shoulderOf, sideTone, stripAt, toneOfWay } from './strips';
+import { isPaved, linesOf, shoulderOf, sideTone, stopsOf, stripAt, toneOfWay } from './strips';
 import { type Area, type Box, isInside, type Land, type Line, type LineKind, type Points, type Town } from './tiles';
 import type { Surface } from './surface';
 import { addTown, type Landmark } from './town';
@@ -136,6 +136,12 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
     if (way.sample[i]! < 0) return;
     const { edges, dashed } = linesOf(kind, way.width);
     edges.forEach((side, k) => { if (!(way.bare[i]! & (1 << k))) paint(stripAt(way, i, side - 0.1, side + 0.1), 'line', lines); });
+    for (const stop of stopsOf(way)) if (stop.at === i) {
+      const share = 0.5 / Math.max(1, Math.hypot(way.x[i + 1]! - way.x[i]!, way.z[i + 1]! - way.z[i]!));
+      const a = Math.min(1 - share, stop.share);
+      const half = way.width / 2 - 0.1;
+      paint(stripAt(way, i, stop.way > 0 ? 0 : -half, stop.way > 0 ? half : 0, a, a + share), 'line', lines);
+    }
     if (i % 2 === 0 && !(way.bare[i]! & 4)) for (const side of dashed) paint(stripAt(way, i, side - 0.09, side + 0.09, 0.1, 0.8), 'line', lines);
   });
   /** Banks and bridges, with the room that they need. */

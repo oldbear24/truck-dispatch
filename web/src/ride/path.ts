@@ -20,6 +20,8 @@ export interface Path {
   count: number;
   x: Float64Array;
   z: Float64Array;
+  /** The same without soft bends, as the route planner gave it. */
+  raw: { x: Float64Array; z: Float64Array };
   /** Real metres since the start. */
   real: Float64Array;
   /** Driving time since the start, in milliseconds of the game. */
@@ -61,7 +63,7 @@ export function createPath(route: readonly RoutePoint[]): Path {
 
   const count = Math.max(2, Math.floor(along.at(-1)! / step) + 1);
   const raw = { x: new Float64Array(count), z: new Float64Array(count) };
-  const path: Path = { frame, count, x: new Float64Array(count), z: new Float64Array(count), real: new Float64Array(count), driven: new Float64Array(count) };
+  const path: Path = { frame, count, raw, x: new Float64Array(count), z: new Float64Array(count), real: new Float64Array(count), driven: new Float64Array(count) };
   const soft = new Float64Array(count);
   let k = 1;
   for (let i = 0; i < count; i++) {

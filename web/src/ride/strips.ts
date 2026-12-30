@@ -67,6 +67,19 @@ export function stripAt(way: Strand, i: number, left: number, right: number, fro
   return [...mix(a, d, from), ...mix(b, c, from), ...mix(b, c, to), ...mix(a, d, to)];
 }
 
+/** Where the stop lines of a road are: the part that each one is on, its share of that part, and which way one comes. */
+export function stopsOf(way: Strand): { at: number; share: number; way: 1 | -1 }[] {
+  return ([0, 1] as const).flatMap((end) => {
+    const from = way.stops[end];
+    if (!from) return [];
+    const last = way.x.length - 1;
+    const goal = end ? way.along[last]! - from : way.along[0]! + from;
+    let at = 0;
+    while (at < last - 1 && way.along[at + 1]! < goal) at++;
+    return [{ at, share: Math.max(0, Math.min(1, (goal - way.along[at]!) / (way.along[at + 1]! - way.along[at]! || 1))), way: end ? 1 as const : -1 as const }];
+  });
+}
+
 /** Roads that lie on banks and bridges. All corners are counted from `x0` and `z0`. */
 export function addRaised(mesh: MeshBuilder, parts: readonly Raised[], own: OwnRoad, x0: number, z0: number): void {
   const isThere = new Set(parts.map((p) => key(p.way, p.at)));
@@ -82,11 +95,21 @@ export function addRaised(mesh: MeshBuilder, parts: readonly Raised[], own: OwnR
       };
       mesh.quad(mix(0, left, a), mix(0, right, a), b === 1 ? mix(1, right, 1) : mix(0, right, b), b === 1 ? mix(1, left, 1) : mix(0, left, b), tone);
     };
+    /** A line across, on one half of the asphalt. */
+    const stopLine = (left: number, right: number, a: number, b: number) => {
+      const across = (side: number, t: number): [number, number, number] => { const [u, v] = [corner(at, side, from + 0.035), corner(at + 1, side, to + 0.035)]; return [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t, u[2] + (v[2] - u[2]) * t]; };
+      mesh.quad(across(left, a), across(right, a), across(right, b), across(left, b), 'line');
+    };
     strip(-half, half, toneOfWay(kind));
     if (isPaved(kind)) {
       const { edges, dashed } = linesOf(kind, width);
       edges.forEach((side, k) => { if (!(way.bare[at]! & (1 << k))) strip(side - 0.09, side + 0.09, 'line', 0.03); });
       if (at % 2 === 0 && !(way.bare[at]! & 4)) for (const side of dashed) strip(side - 0.08, side + 0.08, 'line', 0.03, 0.1, 0.8);
+    }
+    for (const stop of stopsOf(way)) if (stop.at === at && isPaved(kind)) {
+      const share = 0.5 / Math.max(1, Math.hypot(way.x[at + 1]! - way.x[at]!, way.z[at + 1]! - way.z[at]!));
+      const a = Math.min(1 - share, stop.share);
+      stopLine(stop.way > 0 ? 0 : 0.1 - half, stop.way > 0 ? half - 0.1 : 0, a, a + share);
     }
     if (isDeck) {
       const thick = 0.9;

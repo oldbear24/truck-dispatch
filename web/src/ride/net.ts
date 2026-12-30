@@ -1,6 +1,7 @@
 import { armsOf, choose } from './choose';
 import { cornerOf, createMouth, type Edge, type Mouth, outlineOf } from './mouths';
 import { type Path, step } from './path';
+import { type Arm, armOf, isAtRing, isSameArm, type Ring } from './round';
 import type { Near } from './pieces';
 import type { Box, Line, LineKind } from './tiles';
 
@@ -33,6 +34,7 @@ export interface Net {
   /** Which points of which ways are at a junction. */
   links: ReadonlyMap<number, readonly [way: number, point: number][]>;
   mouths: Mouth[];
+  rings: readonly Ring[];
   /** Parts of two roads that touch each other: at the same height, or the first one on a bridge over the second one. */
   ties: ReadonlyMap<Strand, ReadonlyMap<number, readonly Touch[]>>;
   bridges: { upper: Touch; lower: Touch }[];
@@ -57,6 +59,8 @@ export interface Lifted { parts: Raised[]; /** The samples at which something cr
   beside: { right: Map<number, number>; far: Map<number, number> };
   /** Roads that open into the own one, with their height. */
   mouths: { mouth: Mouth; y: number }[];
+  /** The ends of roads at roundabouts. */
+  arms: { ring: Ring; arm: Arm }[];
 }
 
 /** Metres between the two halves of a large road, and how slowly that changes. */
@@ -90,7 +94,7 @@ const sight = 24;
 const smooth = (t: number) => { const v = Math.max(0, Math.min(1, t)); return v * v * (3 - 2 * v); };
 
 /** What a road meets at an end: the own one, or its bank, under which it goes through. */
-type Meeting = 'own' | 'bank' | null;
+type Meeting = 'own' | 'bank' | 'ring' | null;
 
 /** Height of the own road between two samples. */
 function heightOn(own: OwnRoad, sample: number): number {
@@ -138,6 +142,8 @@ export interface Strand {
   /** It is half of a larger road, and was moved to make room for the other one. */
   /** Metres that its first and its last point are wider on each side. */
   flares: [number, number];
+  /** Where those who come to its first and its last point stop: metres from there, or 0 if nobody has to. */
+  stops: [number, number];
   isHalf: boolean;
   /** Parts that lie inside a larger road, where nobody sees them. */
   hidden: Uint8Array;
@@ -205,7 +211,7 @@ export function placeAt({ x, z, count }: Path, sample: number, side: number): [n
 }
 
 /** Everything about the other roads in a box. `lines` holds the lines of all tiles there, each cut at the edge of its tile. */
-export function createNet(lines: readonly NetLine[], path: Path, near: Near, own: OwnRoad, isWater: (x: number, z: number) => boolean = () => false): Net {
+export function createNet(lines: readonly NetLine[], path: Path, near: Near, own: OwnRoad, isWater: (x: number, z: number) => boolean = () => false, rings: readonly Ring[] = []): Net {
   const nodes = new Nodes();
   const metres = { all: 0, gone: 0 };
   const known = lines.filter((l) => widths[l.kind] && !l.isTunnel && l.points.length >= 4 && l.points.every(Number.isFinite));
@@ -223,16 +229,17 @@ export function createNet(lines: readonly NetLine[], path: Path, near: Near, own
   // What belongs to the own road is not drawn again. The places where others meet it are remembered.
   const ownNodes = new Set<number>();
   const isOwn = strands.map((s) => s.x.map((_, i) => {
-    const is = isOwnPart(s, i, own);
+    const is = isOwnPart(s, i, own) || isAtRing(rings, s.x[i]!, s.z[i]!) !== undefined;
     if (is && s.node[i]! >= 0) ownNodes.add(s.node[i]!);
     return is;
   }));
   const parts = strands.flatMap((s, k) => cutAtOwn(s, isOwn[k]!, ownNodes, own, arms));
-  let ways = makeRoom(parts.filter((s) => !isInside(s, own) && !isLoop(s, own)), path, own, metres).filter((s) => s.x.length > 1);
+  if (rings.length) oneArmEach(parts, rings, arms);
+  let ways = makeRoom(parts.filter((s) => s.x.length > 1).filter((s) => !isInside(s, own) && !isLoop(s, own)), path, own, metres).filter((s) => s.x.length > 1);
   for (const [s, i] of [...keepTogether(ways, own, path), ...soften(ways)]) look(s, i);
   ways = choose(ways, own, isWater, arms);
   for (const s of ways) {
-    for (const atStart of [true, false]) if (atStart ? s.start : s.end) {
+    for (const atStart of [true, false]) if ((atStart ? s.start : s.end) && (atStart ? s.start : s.end) !== 'ring') {
       if (atStart ? s.slips.start : s.slips.end) endInLane(s, own, path, atStart);
       else {
         straighten(s, own, atStart, ways);
@@ -253,7 +260,7 @@ export function createNet(lines: readonly NetLine[], path: Path, near: Near, own
   const mouths = ways.flatMap((s) => [true, false].flatMap((atStart) => { const edge = atStart ? s.edges.start : s.edges.end; return edge ? [createMouth(s, atStart, edge, own, (sample, side) => placeAt(path, sample, side))] : []; }));
   clearJunctions(ways, mouths);
   const bends = roundCorners(ways, links);
-  return { ways, links, mouths, bends, ...touches(ways, links), metres };
+  return { ways, links, mouths, bends, ...touches(ways, links), rings, metres };
 }
 
 /** Some lines one after the other, with the points of all of them. */
@@ -325,7 +332,7 @@ function chain(lines: readonly NetLine[], nodes: Nodes): Chained[] {
 }
 
 function strandOf({ points, kind, from }: Chained, path: Path, near: Near, nodes: Nodes): Strand {
-  const s: Strand = { kind, width: widths[kind]!, from: [], x: [], z: [], node: [], sample: [], side: [], turn: [], along: [], start: null, end: null, slips: { start: false, end: false }, over: [], under: [], bare: new Uint8Array(0), isTown: new Uint8Array(0), edges: { start: null, end: null }, flares: [0, 0], isHalf: false, free: [new Float32Array(0), new Float32Array(0)], hidden: new Uint8Array(0) };
+  const s: Strand = { kind, width: widths[kind]!, from: [], x: [], z: [], node: [], sample: [], side: [], turn: [], along: [], start: null, end: null, slips: { start: false, end: false }, over: [], under: [], bare: new Uint8Array(0), isTown: new Uint8Array(0), edges: { start: null, end: null }, flares: [0, 0], stops: [0, 0], isHalf: false, free: [new Float32Array(0), new Float32Array(0)], hidden: new Uint8Array(0) };
   const [xs, zs] = [points.filter((_, i) => i % 2 === 0), points.filter((_, i) => i % 2)];
   const box: Box = [xs.reduce((a, b) => Math.min(a, b)), zs.reduce((a, b) => Math.min(a, b)), xs.reduce((a, b) => Math.max(a, b)), zs.reduce((a, b) => Math.max(a, b))];
   const isNear = near.within(box, seenTo).length > 0;
@@ -468,7 +475,7 @@ function cutAtOwn(s: Strand, isOwn: readonly boolean[], ownNodes: ReadonlySet<nu
       const some = <T>(all: readonly T[]) => all.slice(from, to + 1);
       const offset = s.along[from]!;
       const inside = (all: readonly number[]) => all.filter((i) => i >= from && i <= to).map((i) => i - from);
-      parts.push({ ...s, from: some(s.from), x: some(s.x), z: some(s.z), node: some(s.node), sample: some(s.sample), side: some(s.side), turn: some(s.turn), along: some(s.along).map((v) => v - offset), start, end, slips: { start: false, end: false }, over: inside(s.over), under: inside(s.under), bare: new Uint8Array(0), isTown: new Uint8Array(0), edges: { start: null, end: null }, flares: [0, 0] });
+      parts.push({ ...s, from: some(s.from), x: some(s.x), z: some(s.z), node: some(s.node), sample: some(s.sample), side: some(s.side), turn: some(s.turn), along: some(s.along).map((v) => v - offset), start, end, slips: { start: false, end: false }, over: inside(s.over), under: inside(s.under), bare: new Uint8Array(0), isTown: new Uint8Array(0), edges: { start: null, end: null }, flares: [0, 0], stops: [0, 0] });
     }
   };
   /** The own road is so close that no bridge could come down before it, as in the loops of a large junction. */
@@ -663,7 +670,12 @@ function roundCorners(ways: readonly Strand[], links: Net['links']): Net['bends'
       // Something goes across there.
       const others = list.filter(([m]) => m !== n && isCarRoad(ways[m]!.kind));
       const isAcross = others.some(([m, k]) => { const [ox, oz] = awayFrom(ways[m]!, k === 0 || k === ways[m]!.x.length - 1 ? k : 0); const [px, pz] = k > 0 && k < ways[m]!.x.length - 1 ? [ways[m]!.x[k + 1]! - ways[m]!.x[k - 1]!, ways[m]!.z[k + 1]! - ways[m]!.z[k - 1]!] : [ox, oz]; return Math.abs(dx * pz - dz * px) / (Math.hypot(px, pz) || 1) > 0.6; });
-      if (isAcross && list.length + ends.length !== 4 && s.along.at(-1)! > 9) s.flares[i === 0 ? 0 : 1] = s.kind === 'street' ? 2.4 : 3.4;
+      if (isAcross && list.length + ends.length !== 4 && s.along.at(-1)! > 9) {
+        const flare = s.kind === 'street' ? 2.4 : 3.4;
+        s.flares[i === 0 ? 0 : 1] = flare;
+        const wide = Math.max(...others.map(([m]) => ways[m]!.width));
+        if (s.along.at(-1)! > wide + 9) s.stops[i === 0 ? 0 : 1] = wide / 2 + flare * 0.7;
+      }
     }
     if (ends.length === 2 && list.length === 2) {
       const [[n, i], [m, k]] = [ends[0]!, ends[1]!];
@@ -679,6 +691,7 @@ function clearJunctions(ways: readonly Strand[], mouths: readonly Mouth[]): void
   const cell = 14;
   const cells = new Map<number, [way: Strand, at: number][]>();
   const keyOf = (x: number, z: number) => Math.floor(x / cell) * 100_003 + Math.floor(z / cell);
+  const number = new Map(ways.map((s, n) => [s, n]));
   const paved = ways.filter((s) => isCarRoad(s.kind));
   for (const s of paved) for (let i = 0; i + 1 < s.x.length; i++) {
     const key = keyOf((s.x[i]! + s.x[i + 1]!) / 2, (s.z[i]! + s.z[i + 1]!) / 2);
@@ -713,6 +726,8 @@ function clearJunctions(ways: readonly Strand[], mouths: readonly Mouth[]): void
       const square = dx * dx + dz * dz || 1;
       [-1, 1, 0].forEach((side, bit) => {
         if (s.bare[i]! & (1 << bit)) return;
+        // The dashed line of the larger road goes on through a junction.
+        if (bit === 2 && isFirst(ways, number.get(s)!, number.get(o)!)) return;
         for (const t of [0.1, 0.5, 0.9]) {
           const [px, pz] = [ax + (bx - ax) * t + nx * side * (s.width / 2 - 0.35), az + (bz - az) * t + nz * side * (s.width / 2 - 0.35)];
           const q = Math.max(0, Math.min(1, ((px - cx) * dx + (pz - cz) * dz) / square));
@@ -744,7 +759,7 @@ function toOwn({ along, start, end }: Strand, i: number): number {
 
 /** A road that joins at a small angle, as slip roads do. */
 function isSlip(s: Strand, atStart: boolean): boolean {
-  if ((atStart ? !s.start : !s.end) || s.kind === 'street' || s.kind === 'track') return false;
+  if ((atStart ? !s.start || s.start === 'ring' : !s.end || s.end === 'ring') || s.kind === 'street' || s.kind === 'track') return false;
   let [sum, count] = [0, 0];
   s.along.forEach((a, i) => {
     const away = atStart ? a : s.along.at(-1)! - a;
@@ -889,6 +904,55 @@ function makeCorners(s: Strand, own: OwnRoad, atStart: boolean): void {
   } else keep(s, atStart ? i : 0, atStart ? s.x.length : i + 1);
   if (atStart) s.edges.start = edge;
   else s.edges.end = edge;
+}
+
+/** All roads end in front of a ring. In front of it, the map often has a line for each direction of one road, and only one of them stays. */
+function oneArmEach(parts: readonly Strand[], rings: readonly Ring[], arms: ReadonlyMap<number, number>): void {
+  for (const s of parts) endAtRing(s, rings);
+  const taken = new Map<Ring, number[]>(rings.map((r) => [r, [r.arrives, r.leaves]]));
+  const kindOf = (s: Strand) => order.indexOf(s.kind);
+  for (const s of parts.toSorted((a, b) => kindOf(a) - kindOf(b) || b.along.at(-1)! - a.along.at(-1)!)) for (const atStart of [true, false]) {
+    if ((atStart ? s.start : s.end) !== 'ring' || s.x.length < 2) continue;
+    const i = atStart ? 0 : s.x.length - 1;
+    const ring = ringOf(rings, s, i, atStart ? 1 : -1);
+    if (!ring) continue;
+    const angle = Math.atan2(s.z[i]! - ring.z, s.x[i]! - ring.x);
+    const all = taken.get(ring)!;
+    if (!all.some((a) => isSameArm(a, angle))) {
+      all.push(angle);
+      continue;
+    }
+    // It is gone up to the place where both lines are one road.
+    const points = s.x.map((_, k) => k);
+    if (!atStart) points.reverse();
+    const k = points.find((p, n) => n > 0 && s.node[p]! >= 0 && (arms.get(s.node[p]!) ?? 0) > 2) ?? (atStart ? s.x.length - 1 : 0);
+    keep(s, atStart ? k : 0, atStart ? s.x.length : k + 1);
+    if (atStart) s.start = null;
+    else s.end = null;
+  }
+}
+
+/** What was cut in front of a ring ends there, and not at the own road. */
+function endAtRing(s: Strand, rings: readonly Ring[]): void {
+  for (const atStart of [true, false]) {
+    if ((atStart ? s.start : s.end) !== 'own') continue;
+    const order = s.x.map((_, i) => i);
+    if (!atStart) order.reverse();
+    if (!isAtRing(rings, s.x[order[0]!]!, s.z[order[0]!]!)) continue;
+    const k = order.findIndex((i) => !isAtRing(rings, s.x[i]!, s.z[i]!));
+    if (k < 1) continue;
+    // The last point in the ring moves back to the place where the road ends.
+    const [inside, outside] = [order[k - 1]!, order[k]!];
+    for (let t = 0; t < 1; t += 0.1) {
+      if (isAtRing(rings, s.x[inside]! + (s.x[outside]! - s.x[inside]!) * t, s.z[inside]! + (s.z[outside]! - s.z[inside]!) * t)) continue;
+      for (const list of [s.x, s.z, s.sample, s.side, s.turn, s.along]) list[inside] = list[inside]! + (list[outside]! - list[inside]!) * t;
+      break;
+    }
+    s.node[inside] = -1;
+    keep(s, atStart ? inside : 0, atStart ? s.x.length : inside + 1);
+    if (atStart) s.start = 'ring';
+    else s.end = 'ring';
+  }
 }
 
 /** One more point at an end of a road. */
@@ -1175,7 +1239,10 @@ function hideConflicts(ways: readonly Strand[], links: Net['links'], ties: Net['
   }
 }
 
-export function liftIn({ ways, links, mouths, ties, bridges }: Net, own: OwnRoad, landAt: (x: number, z: number) => number, first: number, last: number): Lifted {
+/** The ring at the end of a road. It begins a little further on. */
+const ringOf = (rings: readonly Ring[], s: Strand, i: number, way: 1 | -1) => isAtRing(rings, s.x[i]! + (s.x[i]! - s.x[i + way]!) * 0.5, s.z[i]! + (s.z[i]! - s.z[i + way]!) * 0.5);
+
+export function liftIn({ ways, links, mouths, ties, bridges, rings }: Net, own: OwnRoad, landAt: (x: number, z: number) => number, first: number, last: number): Lifted {
   const found: number[] = [];
   const lands = new Map<Strand, Float64Array>();
   const land = (s: Strand, i: number) => {
@@ -1259,6 +1326,8 @@ export function liftIn({ ways, links, mouths, ties, bridges }: Net, own: OwnRoad
       }
     }
     for (const [is, i, way] of [[s.start, 0, 1], [s.end, s.x.length - 1, -1]] as const) {
+      const ring = is === 'ring' && s.sample[i]! >= 0 ? ringOf(rings, s, i, way) : undefined;
+      if (ring) limits.push([own.heightAt(ring.enter) - under, n, i]);
       if (is !== 'own' || !isHere(s.sample[i]!, around)) continue;
       for (let k = i; k >= 0 && k < s.x.length && s.sample[k]! >= 0; k += way) {
         const at = Math.round(s.sample[k]!);
@@ -1393,6 +1462,11 @@ export function liftIn({ ways, links, mouths, ties, bridges }: Net, own: OwnRoad
     const i = mouth.atStart ? 0 : s.x.length - 1;
     return s.sample[i]! >= first && s.sample[i]! < last ? [{ mouth, y: heightOf(ways.indexOf(s), i) ?? land(s, i) + 0.03 }] : [];
   });
+  const arms: Lifted['arms'] = ways.flatMap((s, n) => ([[s.start, 0, 1], [s.end, s.x.length - 1, -1]] as const).flatMap(([is, i, way]) => {
+    if (is !== 'ring' || s.x.length < 2 || s.hidden[way > 0 ? 0 : i - 1] === 2) return [];
+    const ring = ringOf(rings, s, i, way);
+    return ring ? [{ ring, arm: armOf(s, way > 0, s.sample[i]! < 0 ? own.heightAt(ring.enter) : heightOf(n, i) ?? land(s, i) + 0.03) }] : [];
+  }));
   const parts: Raised[] = [];
   for (let n = 0; n < ways.length; n++) {
     const s = ways[n]!;
@@ -1409,5 +1483,5 @@ export function liftIn({ ways, links, mouths, ties, bridges }: Net, own: OwnRoad
       parts.push({ way: s, at: i, from: a ?? low + 0.03, to: b ?? end + 0.03, low, end, isDeck: Boolean(deck?.has(i) && deck.has(i + 1)) || isAbove(s, i, a ?? low, own) || isAbove(s, i + 1, b ?? end, own) });
     }
   }
-  return { parts, above: [...new Set(found)].sort((a, b) => a - b), joined, ...besideOwn(ways, own, (n, i) => heightOf(n, i) ?? land(ways[n]!, i)), mouths: open };
+  return { parts, above: [...new Set(found)].sort((a, b) => a - b), joined, arms, ...besideOwn(ways, own, (n, i) => heightOf(n, i) ?? land(ways[n]!, i)), mouths: open };
 }

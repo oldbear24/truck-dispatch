@@ -11,6 +11,7 @@ import { Course, type Plan } from '../course';
 import { coloursFor } from '../looks';
 import { createPath, type Path, realAt, shorter, type Spot, spotAt, step } from '../path';
 import { type GameCity, landmarksOf, rowsAt, type Sign, stagesOf, type Stage } from '../signs';
+import { onBack } from '../round';
 import { carsAt, isBetween } from '../traffic';
 import { Crowd, Glow, type Origin } from './batches';
 import { Materials } from './materials';
@@ -377,8 +378,12 @@ export class RideScene {
       const isStopped = stop?.layout.isBlocked && (way > 0 || !stop.layout.isWide);
       const size = (isStopped ? Math.max(0, Math.min(1, (stop.at - 40 - at - ahead) / 20)) : 1) * (isBetween({ side }) ? 1 - sideways : 1);
       if (size < 0.05) return [];
-      const { x, z, dx, dz } = spotAt(path, at + ahead);
-      const [px, py, pz] = [x - dz * side - origin.x, scenery.heightAt(at + ahead) - origin.y, z + dx * side - origin.z];
+      const ring = way < 0 ? scenery.ringAt(at + ahead) : undefined;
+      // Whoever comes towards the truck goes around the other part of a ring.
+      const there = ring && onBack(ring, (ring.close - at - ahead) / (ring.close - ring.open));
+      const { x, z, dx, dz } = there ? { ...there, dx: -there.dx, dz: -there.dz } : spotAt(path, at + ahead);
+      const beside = there ? 0 : side;
+      const [px, py, pz] = [x - dz * beside - origin.x, scenery.heightAt(at + ahead) - origin.y, z + dx * beside - origin.z];
       for (const across of [0.62, -0.62]) {
         const lamp = (along: number, colour: Color, width: number) => carLights.add(px + dx * along - dz * across, py + 0.7, pz + dz * along + dx * across, width, colour);
         lamp(2.2 * way, lampColours.head, way < 0 ? 2.4 : 1.2);

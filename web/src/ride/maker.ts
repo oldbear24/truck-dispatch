@@ -1,4 +1,6 @@
 import { createSquare, squareSize } from './land';
+import { type Circle, findRings } from './rings';
+import { goAround, type Ring, withRings } from './round';
 import { chance, type Path } from './path';
 import { type Mesh, MeshBuilder, Near, type Piece } from './pieces';
 import { createNet, type Lifted, liftIn, type Net, type NetLine, type Raised, type Strand } from './net';
@@ -18,6 +20,8 @@ const townsWithin = 450;
 export const [farStep, farSteps] = [130, 19];
 /** Tiles that stay in memory. */
 const mostTiles = 22;
+/** Metres around a tile in which a roundabout can change something in it. */
+const ringMore = 70;
 /** Metres around a tile in which other roads can change something in it. */
 const netMore = 200;
 
@@ -29,7 +33,7 @@ const closest = (all: readonly ReadonlyMap<number, number>[]) => {
   for (const map of others) for (const [i, v] of map) sum.set(i, Math.min(sum.get(i) ?? Infinity, v));
   return sum;
 };
-const noneLifted = (): Lifted => ({ parts: [], above: [], joined: { right: new Set(), far: new Set() }, below: new Set(), beside: { right: new Map(), far: new Map() }, mouths: [] });
+const noneLifted = (): Lifted => ({ parts: [], above: [], joined: { right: new Set(), far: new Set() }, below: new Set(), beside: { right: new Map(), far: new Map() }, mouths: [], arms: [] });
 
 /** Makes the land and the road in pieces, and loads the tiles that they need. It runs in a worker, and in tests without one. */
 export class Maker {
@@ -39,14 +43,18 @@ export class Maker {
   readonly road: Road;
   private surface: Surface;
   private nets = new Map<string, Net>();
+  /** Tiles as the map has them, and the roundabouts that were found so far. */
+  private plain = new Map<string, Promise<Land>>();
+  readonly rings: Ring[] = [];
   private lifts = new WeakMap<Net, Map<number, Lifted>>();
 
   /** `load` gives the land of a tile. A tile that is not there is empty land. */
-  constructor(private path: Path, stages: readonly Stage[], private marks: readonly Landmark[], private load: (x: number, y: number) => Promise<Land>, private relief: Relief | null = null) {
+  constructor(private path: Path, stages: readonly Stage[], private marks: readonly Landmark[], private load: (x: number, y: number) => Promise<Land>, private relief: Relief | null = null, private onWay: (ring: Ring, x: Float64Array, z: Float64Array) => void = () => {}) {
     this.near = new Near(path);
     const landsAt = (box: Box) => this.keysIn(box).map((key) => this.lands.get(key) ?? unknown);
     this.road = new Road(path, stages, landsAt, (x, z) => naturalAt(relief, path.frame, x, z));
     this.surface = new Surface(path, this.near, relief, this.road, landsAt);
+    this.road.rings = this.rings;
     this.road.surfaceAt = (x, z) => this.surface.heightAt(x, z);
     this.road.liftedAt = (piece) => this.liftedAt(piece);
   }
@@ -156,10 +164,10 @@ export class Maker {
     const waters = [key, ...this.besideTile(key)].flatMap((k) => (this.lands.get(k)?.areas ?? []).filter((a) => a.ground === 'water'));
     const isWater = (x: number, z: number) => waters.some(({ box, rings }) => x > box[0] && x < box[2] && z > box[1] && z < box[3] && isInside(rings, x, z));
     try {
-      net = createNet(lines, this.path, this.near, this.road, isWater);
+      net = createNet(lines, this.path, this.near, this.road, isWater, this.rings);
     } catch (e) {
       console.warn('The other roads of a tile are left out.', e);
-      net = { ways: [], links: new Map(), mouths: [], bends: [], ties: new Map(), bridges: [], metres: { all: 0, gone: 0 } };
+      net = { ways: [], links: new Map(), mouths: [], bends: [], ties: new Map(), bridges: [], rings: [], metres: { all: 0, gone: 0 } };
     }
     this.nets.set(key, net);
     for (const old of [...this.nets.keys()].slice(0, -mostTiles)) this.nets.delete(old);
@@ -183,11 +191,12 @@ export class Maker {
     }
     const at = (sample: number): Lifted => {
       const piece = Math.floor(sample / pieceLength);
-      if (!all.has(piece)) all.set(piece, { ...lifted, parts: [], mouths: [] });
+      if (!all.has(piece)) all.set(piece, { ...lifted, parts: [], mouths: [], arms: [] });
       return all.get(piece)!;
     };
     for (const i of samples) at(i);
     for (const part of lifted.parts) at(part.way.sample[part.at]!).parts.push(part);
+    for (const arm of lifted.arms) at(arm.ring.enter).arms.push(arm);
     for (const mouth of lifted.mouths) at(mouth.mouth.way.sample[mouth.mouth.atStart ? 0 : mouth.mouth.way.x.length - 1]!).mouths.push(mouth);
     return all;
   }
@@ -205,7 +214,7 @@ export class Maker {
   private liftedAt(piece: number): Lifted {
     const keys = this.tilesOf(piece);
     const all = keys.map((key) => ({ key, lifted: this.liftIn(key, piece) }));
-    return { parts: all.flatMap(({ key, lifted }) => (keys.length === 1 ? lifted.parts : lifted.parts.filter((p) => this.isDrawn(p, key)))), above: all.flatMap(({ lifted }) => lifted.above), joined: { right: new Set(all.flatMap(({ lifted }) => [...lifted.joined.right])), far: new Set(all.flatMap(({ lifted }) => [...lifted.joined.far])) }, below: new Set(all.flatMap(({ lifted }) => [...lifted.below])), beside: { right: closest(all.map(({ lifted }) => lifted.beside.right)), far: closest(all.map(({ lifted }) => lifted.beside.far)) }, mouths: all.flatMap(({ key, lifted }) => lifted.mouths.filter(({ mouth: { way, atStart } }) => this.isDrawn({ way, at: atStart ? 0 : way.x.length - 1 }, key))) };
+    return { parts: all.flatMap(({ key, lifted }) => (keys.length === 1 ? lifted.parts : lifted.parts.filter((p) => this.isDrawn(p, key)))), above: all.flatMap(({ lifted }) => lifted.above), joined: { right: new Set(all.flatMap(({ lifted }) => [...lifted.joined.right])), far: new Set(all.flatMap(({ lifted }) => [...lifted.joined.far])) }, below: new Set(all.flatMap(({ lifted }) => [...lifted.below])), beside: { right: closest(all.map(({ lifted }) => lifted.beside.right)), far: closest(all.map(({ lifted }) => lifted.beside.far)) }, arms: all[0]!.lifted.arms, mouths: all.flatMap(({ key, lifted }) => lifted.mouths.filter(({ mouth: { way, atStart } }) => this.isDrawn({ way, at: atStart ? 0 : way.x.length - 1 }, key))) };
   }
 
   /** The surfaces of all other roads beside a piece, with their heights, as they are drawn. Only tests need it. */
@@ -229,6 +238,53 @@ export class Maker {
     return keys;
   }
 
+  /** A tile as the map has it. */
+  private plainOf(key: string): Promise<Land> {
+    let land = this.plain.get(key);
+    if (!land) {
+      const [x, y] = key.split(' ').map(Number) as [number, number];
+      this.plain.set(key, land = this.load(x, y));
+      for (const old of [...this.plain.keys()].slice(0, -mostTiles)) this.plain.delete(old);
+    }
+    return land;
+  }
+
+  /** A tile with room for the roundabouts on the way. They are found before anything else is made of it, because the way changes with them. */
+  private async withRings(key: string): Promise<Land> {
+    const box = this.boxOfTile(key);
+    // A ring can lie on the edge of two tiles, or close to it.
+    const wide: Box = [box[0] - ringMore, box[1] - ringMore, box[2] + ringMore, box[3] + ringMore];
+    const { x: px, z: pz } = this.path;
+    const samples = this.near.within(wide, 0);
+    const isClose = (b: Box) => samples.some((i) => px[i]! > b[0] - ringMore && px[i]! < b[2] + ringMore && pz[i]! > b[1] - ringMore && pz[i]! < b[3] + ringMore);
+    const keys = this.keysIn(wide).filter((k) => k === key || isClose(this.boxOfTile(k)));
+    const lands = await Promise.all(keys.map((k) => (k === key ? this.plainOf(k) : this.plainOf(k).catch(() => nothing))));
+    if (samples.length) {
+      const everywhere: Box = [-Infinity, -Infinity, Infinity, Infinity];
+      const lines = lands.flatMap((land, i) => land.lines.filter((l) => this.near.within(l.box, 60).length > 0).flatMap((line) => cutAtTile(line, this.boxOfTile(keys[i]!), everywhere)));
+      for (const circle of findRings(lines)) {
+        if (circle.x < wide[0] || circle.x > wide[2] || circle.z < wide[1] || circle.z > wide[3] || this.rings.some((r) => Math.hypot(r.x - circle.x, r.z - circle.z) < r.reach + 20)) continue;
+        this.addRing(circle);
+      }
+    }
+    return withRings(lands[keys.indexOf(key)]!, this.rings, boxOf);
+  }
+
+  private addRing(circle: Circle): void {
+    const { path } = this;
+    const trial: Path = { ...path, x: path.x.slice(), z: path.z.slice() };
+    const ring = goAround(trial, circle);
+    // Two rings cannot share a part of the way.
+    if (!ring || this.rings.some((r) => ring.from <= r.to && ring.to >= r.from)) return;
+    const [x, z] = [trial.x.slice(ring.from, ring.to + 1), trial.z.slice(ring.from, ring.to + 1)];
+    this.near.move(ring.from, ring.to, () => {
+      path.x.set(x, ring.from);
+      path.z.set(z, ring.from);
+    });
+    this.rings.push(ring);
+    this.onWay(ring, x, z);
+  }
+
   private async ready(box: Box): Promise<void> {
     await Promise.all(this.keysIn(box).map((key) => {
       let tile = this.tiles.get(key);
@@ -238,8 +294,9 @@ export class Maker {
         const [x0, z0] = [(x - left) * size, (y - top) * size];
         // A river is as long as its tile, so all heights of the tile have to be there.
         const heights = this.relief?.ready(this.cornersOf([x0 - 150, z0 - 150, x0 + size + 150, z0 + size + 150]));
-        tile = this.load(x, y).catch(() => {
+        tile = this.withRings(key).catch(() => {
           this.tiles.delete(key); // the next piece tries again
+          this.plain.delete(key);
           return nothing;
         }).then(async (land) => {
           await heights;
@@ -261,7 +318,7 @@ export class Maker {
 }
 
 /** The parts of a line that are in its own tile. The map draws each line a little over the edge, and there it would be twice. */
-function cutAtTile(line: Line, [left, top, right, bottom]: Box, wide: Box): NetLine[] {
+export function cutAtTile(line: Line, [left, top, right, bottom]: Box, wide: Box): NetLine[] {
   const { points, box } = line;
   if (box[0] > wide[2] || box[2] < wide[0] || box[1] > wide[3] || box[3] < wide[1]) return [];
   if (box[0] >= left && box[1] >= top && box[2] <= right && box[3] <= bottom) return [line];

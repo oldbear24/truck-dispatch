@@ -5,6 +5,7 @@ import { addMouth as addOpening } from './mouths';
 import { type Lifted, type OwnRoad, placeAt, type Raised, room } from './net';
 import { addRaised } from './strips';
 import { type Box, type Country, isInside, type Land, type Line, type LineKind } from './tiles';
+import { addRing, type Arm, flattens, isRound, type Ring } from './round';
 import { styleAt } from './town';
 
 // The road of the truck in pieces of some samples: its lanes, lines and rails, the bridges, and what stands right beside it. The map
@@ -119,7 +120,9 @@ export class Road implements OwnRoad {
   /** The other roads beside a piece that are not on the land. Whoever knows them sets this. */
   /** The height of the land around, with everything that was changed for the road. */
   surfaceAt: (x: number, z: number) => number;
-  liftedAt: (piece: number) => Lifted = () => ({ parts: [], above: [], joined: { right: new Set(), far: new Set() }, below: new Set(), beside: { right: new Map(), far: new Map() }, mouths: [] });
+  liftedAt: (piece: number) => Lifted = () => ({ parts: [], above: [], joined: { right: new Set(), far: new Set() }, below: new Set(), beside: { right: new Map(), far: new Map() }, mouths: [], arms: [] });
+  /** The roundabouts on the way. More are found while the land is loading. */
+  rings: readonly Ring[] = [];
 
   /** `landsAt` gives the land around a box, which has to be loaded already. */
   constructor(private path: Path, private stages: readonly Stage[], private landsAt: (box: Box) => Land[], natural: (x: number, z: number) => number = () => 0) {
@@ -187,7 +190,8 @@ export class Road implements OwnRoad {
         }
       }
       return {
-        kind: found ? (found.kind as RoadKind) : null, isBridge: found?.isBridge ?? false, isTunnel: found?.isTunnel ?? false, isWater, isTown: areas.some((a) => (a.ground === 'town' || (a.ground !== 'water' && styleAt(towns, x, z).kind === 'core')) && isInside(a.rings, x, z)),
+        kind: found ? (found.kind as RoadKind) : null, isBridge: found?.isBridge ?? false, isTunnel: found?.isTunnel ?? false, isWater, // In the middle of a town, houses stand on both sides, also where the map has no area for it.
+        isTown: !isWater && (styleAt(towns, x, z).kind === 'core' || areas.some((a) => a.ground === 'town' && isInside(a.rings, x, z))),
         ...(found && { line: found }), ...(found?.ref && { ref: found.ref }), ...(found?.country && { country: found.country }),
       };
     });
@@ -213,6 +217,11 @@ export class Road implements OwnRoad {
   private at(i: number): Known {
     const k = Math.max(0, Math.min(this.path.count - 1, i));
     return this.look(Math.floor(k / pieceLength))[k % pieceLength]!;
+  }
+
+  /** The ring that a sample belongs to, with some samples around it. */
+  private ringAt(i: number, more = 0): Ring | undefined {
+    return this.rings.length ? this.rings.find((r) => i > r.open - more && i < r.close + more) : undefined;
   }
 
   /** The kind that most samples around this one have, because the map has short gaps and mistakes. */
@@ -274,8 +283,19 @@ export class Road implements OwnRoad {
     return false;
   }
 
-  /** Height of the road: softly along the land, up to bridges and down into tunnels below a river. */
+  /** Height of the road. A roundabout is flat, and the road comes to its height in time. */
   heightAt(i: number): number {
+    const own = this.plainHeightAt(i);
+    const ring = this.ringAt(i, flattens);
+    if (!ring) return own;
+    let [sum, count] = [0, 0];
+    for (let k = ring.enter; k <= ring.leave; k += 2, count++) sum += this.plainHeightAt(k);
+    const away = Math.max(0, ring.open - i, i - ring.close);
+    return own + (sum / Math.max(1, count) - own) * smooth(1 - away / flattens);
+  }
+
+  /** Height of the road without roundabouts: softly along the land, up to bridges and down into tunnels below a river. */
+  private plainHeightAt(i: number): number {
     const k = Math.max(0, Math.min(this.path.count - 1, i));
     let height = this.heights.get(k);
     if (height !== undefined) return height;
@@ -335,7 +355,8 @@ export class Road implements OwnRoad {
     const reach = 5;
     const sum: Profile = { far: 0, middle: 0, left: 0, right: 0, lane: 0 };
     for (let k = -reach; k <= reach; k++) {
-      const profile = profiles[this.kindAt(i + k)];
+      const ring = this.ringAt(i + k);
+      const profile = profiles[ring && i + k > ring.enter - 4 && i + k < ring.leave + 4 ? 'ramp' : this.kindAt(i + k)];
       for (const edge of Object.keys(sum) as (keyof Profile)[]) sum[edge] += profile[edge] / (2 * reach + 1);
     }
     if (doubts === this.doubts) this.profiles.set(i, sum);
@@ -453,6 +474,8 @@ export class Road implements OwnRoad {
       const next = [sections[k]!, sections[k + 1]];
       if (isWide(kind) && next[1] && next.every((s) => s!.isDeck === a.isDeck && s!.isTunnel === a.isTunnel)) k++;
       const b = sections[k]!;
+      // The ring is one shape, with the ends of all roads that come to it.
+      if (isRound(this.rings, from + k - 0.5) || isRound(this.rings, before + 0.5)) continue;
       const { strip, line } = stripsOf(a, b);
       const isDeck = a.isDeck && b.isDeck;
 
@@ -519,6 +542,7 @@ export class Road implements OwnRoad {
       const { strip, line } = stripsOf(a, b);
       const isDeck = a.isDeck && b.isDeck;
       const i = from + k;
+      if (isRound(this.rings, i - 0.5)) continue;
       const isDashed = isWide(kind) ? i % 4 === 0 : i % 2 === 0;
       if (isDashed && kind !== 'ramp') line((s) => s.lane, 0.15);
       if (isDashed && hasTwoHalves(a, b)) line((s) => s.middle - 4.4, 0.15);
@@ -554,6 +578,11 @@ export class Road implements OwnRoad {
       }
     }
 
+    for (const ring of this.rings) {
+      if (ring.enter < from || ring.enter >= to) continue;
+      const own = [ring.open, ring.close].map((i): Arm => { const { far, right } = this.edgesAt(i); return { left: placeAt(path, i, far), right: placeAt(path, i, right), high: this.heightAt(i), isOwn: true, tone: 'asphalt' }; });
+      addRing(mesh, things, ring, [...own, ...lifted.arms.filter((a) => a.ring === ring).map(({ arm }) => arm)], this.heightAt(ring.enter), this.isTown(ring.enter), x0, z0);
+    }
     for (const { mouth, y } of lifted.mouths) addOpening(mesh, mouth, y, this, path, placeAt, x0, z0);
     addRaised(mesh, lifted.parts.filter((p) => !this.isInWay(p)), this, x0, z0);
 

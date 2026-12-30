@@ -171,6 +171,6 @@ export function partOf(s: Strand, from: number, to: number): Strand {
   const isLast = to === s.x.length - 1;
   return {
     ...s, from: some(s.from), x: some(s.x), z: some(s.z), node: some(s.node), sample: some(s.sample), side: some(s.side), turn: some(s.turn), along: some(s.along).map((v) => v - s.along[from]!),
-    start: isFirst ? s.start : null, end: isLast ? s.end : null, slips: { start: isFirst && s.slips.start, end: isLast && s.slips.end }, over: inside(s.over), under: inside(s.under), bare: new Uint8Array(0), isTown: new Uint8Array(0), edges: { start: null, end: null }, flares: [0, 0],
+    start: isFirst ? s.start : null, end: isLast ? s.end : null, slips: { start: isFirst && s.slips.start, end: isLast && s.slips.end }, over: inside(s.over), under: inside(s.under), bare: new Uint8Array(0), isTown: new Uint8Array(0), edges: { start: null, end: null }, flares: [0, 0], stops: [0, 0],
   };
 }

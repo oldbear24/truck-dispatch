@@ -1,107 +1,122 @@
-import type { Path } from './path';
-import type { Land, LineKind } from './tiles';
+import type { Line, LineKind } from './tiles';
 
-// Roundabouts. On the map they are small rings, and here they would be four times smaller still. This part finds those on the way of the truck.
+// Roundabouts. On the map they are small rings with five to twelve corners, and here they would be four times smaller still. This part finds
+// them: it goes around each closed block between the roads, and those that are small and round are roundabouts.
 
 /** A roundabout of the map, with its middle and the radius of its line. */
 export interface Circle { x: number; z: number; radius: number }
 
-/** The radius that a ring of the map can have, in metres on the screen. */
-const [least, most] = [1.6, 17];
-const roads: ReadonlySet<LineKind> = new Set(['street', 'ramp', 'road', 'dual', 'motorway']);
+/** The radius that a ring can have, in metres on the screen. Larger round things are the loops of motorway junctions. */
+const [least, most] = [1.5, 9.5];
+const roads: ReadonlySet<LineKind> = new Set(['street', 'ramp', 'road', 'dual']);
+/** How round it has to be: 1 is a circle, and a square block of a town has 0.79. */
+const roundest = 0.82;
+/** Metres that can be missing in a ring. */
+const gap = 2.6;
 
-/** A piece of a line that bends evenly: its circle, and the directions from the middle that it covers. */
-interface Arc extends Circle { from: number; sweep: number }
-
-/** The circle that fits some points best. */
-function circleOf(points: readonly number[], from: number, to: number): Circle | null {
-  const count = to - from + 1;
-  let [mx, mz] = [0, 0];
-  for (let i = from; i <= to; i++) {
-    mx += points[i * 2]! / count;
-    mz += points[i * 2 + 1]! / count;
+/** All small rings among some lines, which end at the edges of their tiles. */
+export function findRings(lines: readonly Pick<Line, 'kind' | 'points' | 'isBridge' | 'isTunnel'>[]): Circle[] {
+  // The map rounds, so points that are very close are the same.
+  const cells = new Map<string, number[]>();
+  const [x, z]: [number[], number[]] = [[], []];
+  const nodeAt = (px: number, pz: number): number => {
+    const [a, b] = [Math.floor(px), Math.floor(pz)];
+    for (let i = a - 1; i <= a + 1; i++) for (let k = b - 1; k <= b + 1; k++) for (const n of cells.get(`${i} ${k}`) ?? []) if (Math.hypot(x[n]! - px, z[n]! - pz) < 0.45) return n;
+    const key = `${a} ${b}`;
+    const list = cells.get(key);
+    if (list) list.push(x.length);
+    else cells.set(key, [x.length]);
+    x.push(px);
+    z.push(pz);
+    return x.length - 1;
+  };
+  /** All corners around one, as far as a line of a ring can be long. */
+  const near = (n: number): number[] => {
+    const all: number[] = [];
+    for (let i = Math.floor(x[n]!) - 9; i <= x[n]! + 9; i++) for (let k = Math.floor(z[n]!) - 9; k <= z[n]! + 9; k++) all.push(...(cells.get(`${i} ${k}`) ?? []));
+    return all;
+  };
+  const next = new Map<number, { to: number; kind: LineKind }[]>();
+  const join = (a: number, b: number, kind: LineKind) => {
+    const list = next.get(a);
+    if (!list) next.set(a, [{ to: b, kind }]);
+    else if (!list.some((e) => e.to === b)) list.push({ to: b, kind });
+  };
+  for (const { kind, points, isBridge, isTunnel } of lines) {
+    if (!roads.has(kind) || isBridge || isTunnel) continue;
+    let before = nodeAt(points[0]!, points[1]!);
+    for (let i = 2; i < points.length; i += 2) {
+      const now = nodeAt(points[i]!, points[i + 1]!);
+      if (now === before) continue;
+      join(before, now, kind);
+      join(now, before, kind);
+      before = now;
+    }
   }
-  let [uu, uv, vv, p, q] = [0, 0, 0, 0, 0];
-  for (let i = from; i <= to; i++) {
-    const [u, v] = [points[i * 2]! - mx, points[i * 2 + 1]! - mz];
-    uu += u * u;
-    uv += u * v;
-    vv += v * v;
-    p += (u * (u * u + v * v)) / 2;
-    q += (v * (u * u + v * v)) / 2;
+  // A road can end on another one between two of its corners, or some centimetres before it, because the map has been made simpler.
+  for (const [n, list] of [...next]) {
+    if (list.length !== 1) continue;
+    let [best, a, b] = [gap, -1, -1];
+    for (const m of near(n)) for (const { to } of next.get(m) ?? []) {
+      if (m > to || m === n || to === n || m === list[0]!.to || to === list[0]!.to) continue;
+      const [dx, dz] = [x[to]! - x[m]!, z[to]! - z[m]!];
+      const t = Math.max(0, Math.min(1, ((x[n]! - x[m]!) * dx + (z[n]! - z[m]!) * dz) / (dx * dx + dz * dz || 1)));
+      const away = Math.hypot(x[m]! + dx * t - x[n]!, z[m]! + dz * t - z[n]!);
+      if (away < best) [best, a, b] = [away, t > 0.85 ? to : m, t > 0.15 && t < 0.85 ? to : -1];
+    }
+    if (a < 0) continue;
+    const { kind } = list[0]!;
+    for (const other of b < 0 ? [a] : [a, b]) {
+      join(n, other, kind);
+      join(other, n, kind);
+    }
+    // The part between both goes over the new corner now.
+    if (b >= 0) for (const [p, q] of [[a, b], [b, a]] as const) next.set(p, next.get(p)!.filter((e) => e.to !== q));
   }
-  const whole = uu * vv - uv * uv;
-  if (Math.abs(whole) < 1e-6) return null;
-  const [cu, cv] = [(p * vv - q * uv) / whole, (q * uu - p * uv) / whole];
-  return { x: mx + cu, z: mz + cv, radius: Math.sqrt(cu * cu + cv * cv + (uu + vv) / count) };
-}
+  // At each junction, the roads in the order of their directions
+  const angle = (from: number, to: number) => Math.atan2(z[to]! - z[from]!, x[to]! - x[from]!);
+  for (const [n, list] of next) list.sort((a, b) => angle(n, a.to) - angle(n, b.to));
 
-/** The angle at a middle from one point of a line to the next one. */
-const angleAt = (points: readonly number[], i: number, x: number, z: number) => {
-  const [ax, az, bx, bz] = [points[i * 2 - 2]! - x, points[i * 2 - 1]! - z, points[i * 2]! - x, points[i * 2 + 1]! - z];
-  return Math.atan2(ax * bz - az * bx, ax * bx + az * bz);
-};
-
-/** All pieces of a line that could belong to a ring. */
-function arcsOf(points: readonly number[]): Arc[] {
-  const count = points.length / 2;
-  const arcs: Arc[] = [];
-  let from = 0;
-  while (from + 2 < count) {
-    // As long as the line goes on around the same middle
-    let best: { to: number; circle: Circle } | null = null;
-    for (let to = from + 2; to < count; to++) {
-      const circle = circleOf(points, from, to);
-      if (!circle || circle.radius < least || circle.radius > most) break;
-      const { x, z, radius } = circle;
-      let [isRound, turn] = [true, 0];
-      for (let i = from; i <= to && isRound; i++) {
-        isRound = Math.abs(Math.hypot(points[i * 2]! - x, points[i * 2 + 1]! - z) - radius) < 0.35 + radius * 0.07;
-        if (i === from) continue;
-        const angle = angleAt(points, i, x, z);
-        if (turn && Math.sign(angle) !== Math.sign(turn)) isRound = false;
-        turn += angle;
+  const used = new Set<string>();
+  const found: Circle[] = [];
+  for (const [first, list] of next) for (const { to: second } of list) {
+    if (used.has(`${first} ${second}`)) continue;
+    const ring = [first];
+    let [from, at, long, ramps] = [first, second, 0, 0];
+    let isClosed = false;
+    // Always the next road on the same side, until one is back
+    for (let count = 0; count < 40 && long < 2 * Math.PI * most * 1.15; count++) {
+      used.add(`${from} ${at}`);
+      const all = next.get(at)!;
+      const part = Math.hypot(x[at]! - x[from]!, z[at]! - z[from]!);
+      long += part;
+      const back = all.findIndex((e) => e.to === from);
+      if (all[back]!.kind === 'ramp') ramps += part;
+      if (at === first) {
+        isClosed = true;
+        break;
       }
-      if (!isRound) break;
-      best = { to, circle };
+      ring.push(at);
+      [from, at] = [at, all[(back + 1) % all.length]!.to];
     }
-    if (!best) {
-      from++;
-      continue;
-    }
-    const { x, z } = best.circle;
-    let sweep = 0;
-    for (let i = from + 1; i <= best.to; i++) sweep += angleAt(points, i, x, z);
-    if (Math.abs(sweep) > 0.7) arcs.push({ ...best.circle, from: Math.atan2(points[from * 2 + 1]! - z, points[from * 2]! - x), sweep });
-    from = best.to;
+    if (!isClosed || ring.length < 5 || new Set(ring).size !== ring.length || ramps > long * 0.4) continue;
+    let [area, mx, mz] = [0, 0, 0];
+    ring.forEach((a, i) => {
+      const b = ring[(i + 1) % ring.length]!;
+      // Counted from the first corner, because the numbers are large.
+      const [ax, az, bx, bz] = [x[a]! - x[first]!, z[a]! - z[first]!, x[b]! - x[first]!, z[b]! - z[first]!];
+      const cross = ax * bz - bx * az;
+      area += cross / 2;
+      mx += ((ax + bx) * cross) / 6;
+      mz += ((az + bz) * cross) / 6;
+    });
+    // The other side of the same ring is the whole world around it.
+    if (Math.abs(area) < 4) continue;
+    const radius = Math.sqrt(Math.abs(area) / Math.PI);
+    if (radius < least || radius > most || (4 * Math.PI * Math.abs(area)) / long ** 2 < roundest) continue;
+    const middle = { x: x[first]! + mx / area, z: z[first]! + mz / area };
+    if (ring.some((n) => Math.abs(Math.hypot(x[n]! - middle.x, z[n]! - middle.z) / radius - 1) > 0.42)) continue;
+    if (!found.some((c) => Math.hypot(c.x - middle.x, c.z - middle.z) < 3)) found.push({ ...middle, radius });
   }
-  return arcs;
-}
-
-/** The rings that the truck goes around. They can be cut at the edge of a tile, so all tiles around come together. */
-export function findRings(lands: readonly Pick<Land, 'lines'>[], path: Path, near: (box: readonly [number, number, number, number], more: number) => number[]): Circle[] {
-  const groups: { arcs: Arc[]; x: number; z: number; radius: number }[] = [];
-  for (const { lines } of lands) for (const { kind, points, box, isBridge, isTunnel } of lines) {
-    if (!roads.has(kind) || isBridge || isTunnel || points.length < 6 || !near(box, 24).length) continue;
-    for (const arc of arcsOf(points)) {
-      const same = (g: Circle) => 0.8 + 0.25 * Math.min(g.radius, arc.radius);
-      const group = groups.find((g) => Math.hypot(g.x - arc.x, g.z - arc.z) < same(g) && Math.abs(g.radius - arc.radius) < same(g));
-      if (!group) {
-        groups.push({ arcs: [arc], x: arc.x, z: arc.z, radius: arc.radius });
-        continue;
-      }
-      group.arcs.push(arc);
-      const sum = group.arcs.reduce((s, a) => s + Math.abs(a.sweep), 0);
-      for (const key of ['x', 'z', 'radius'] as const) group[key] = group.arcs.reduce((s, a) => s + a[key] * Math.abs(a.sweep), 0) / sum;
-    }
-  }
-  return groups.flatMap(({ arcs, x, z, radius }) => {
-    // How much of the circle there is
-    const parts = new Set<number>();
-    for (const { from, sweep } of arcs) for (let k = 0; k <= 24; k++) parts.add(Math.floor((((((from + (sweep * k) / 24) / (2 * Math.PI)) % 1) + 1) % 1) * 24));
-    if (parts.size < 15) return [];
-    let closest = Infinity;
-    for (const i of near([x, z, x, z], radius + 6)) closest = Math.min(closest, Math.hypot(path.x[i]! - x, path.z[i]! - z));
-    return closest < radius + 2.5 ? [{ x, z, radius }] : [];
-  });
+  return found;
 }

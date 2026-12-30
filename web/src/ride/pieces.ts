@@ -85,6 +85,13 @@ export class Near {
     }
   }
 
+  /** Some samples have got another place. */
+  move(from: number, to: number, change: () => void): void {
+    for (let i = from; i <= to; i++) { const list = this.squares.get(this.keyOf(this.path.x[i]!, this.path.z[i]!))!; list.splice(list.indexOf(i), 1); }
+    change();
+    for (let i = from; i <= to; i++) { const key = this.keyOf(this.path.x[i]!, this.path.z[i]!); const list = this.squares.get(key); if (list) list.push(i); else this.squares.set(key, [i]); }
+  }
+
   private keyOf(x: number, z: number): string {
     return `${Math.floor(x / this.size)} ${Math.floor(z / this.size)}`;
   }
