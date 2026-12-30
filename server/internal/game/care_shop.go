@@ -628,7 +628,7 @@ func (g *Game) ServiceBook(ctx context.Context, companyID, truckID int64) (b Ser
 	if err := g.db.QueryRow(ctx, `SELECT model, is_inherited OR before_meters > 0, worn_meters, NOT `+wasNeglected+` FROM truck k WHERE id = $1 AND company_id = $2`, truckID, companyID).Scan(&model, &b.IsOld, &worn, &b.IsComplete); err != nil {
 		return b, missing("vehicle", err)
 	}
-	b.IsOld = b.IsOld || sim.ModelByID(model).IsUsed
+	b.IsOld = b.IsOld || sim.ModelByID(model).IsUsed || sim.ModelByID(model).IsOld
 	rows, err := g.db.Query(ctx, `SELECT min(id), at, min(meters), min(city_id), min(shop), done_by, sum(price)::bigint, json_agg(json_build_object('part', part, 'quality', CASE WHEN is_cheap THEN 'cheap' ELSE 'original' END) ORDER BY id)
 		FROM part_work WHERE truck_id = $1 AND done_by <> 'before' GROUP BY at, done_by, trip_id ORDER BY at DESC, 1 DESC`, truckID)
 	if err != nil {

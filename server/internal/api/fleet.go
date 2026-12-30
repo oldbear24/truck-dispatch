@@ -41,6 +41,10 @@ func (s *server) addFleet(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/used/{id}/check", s.signedIn(s.checkAd))
 	mux.HandleFunc("POST /api/used/{id}/offer", s.signedIn(s.offer))
 	mux.HandleFunc("POST /api/used/{id}/buy", s.signedIn(s.buyUsed))
+	mux.HandleFunc("GET /api/barn", s.signedIn(s.finds))
+	mux.HandleFunc("POST /api/barn/{id}/buy", s.signedIn(s.takeHome))
+	mux.HandleFunc("POST /api/barn/{id}/uncover", s.signedIn(s.uncover))
+	mux.HandleFunc("POST /api/barn/{id}/restore", s.signedIn(s.restore))
 	mux.HandleFunc("GET /api/people", s.signedIn(s.people))
 	mux.HandleFunc("POST /api/adverts", s.signedIn(s.advertise))
 	mux.HandleFunc("POST /api/applicants/{id}/hire", s.signedIn(s.hire))
@@ -286,6 +290,44 @@ func (s *server) buyUsed(w http.ResponseWriter, r *http.Request, me account.Me) 
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
 		truck, err := s.game.BuyUsed(r.Context(), me.Company.ID, id, in.Price, in.Name, in.Key)
 		reply(w, r, created{truck}, err)
+	}
+}
+
+// finds are the old trucks that a company has heard of, or is restoring.
+func (s *server) finds(w http.ResponseWriter, r *http.Request, me account.Me) {
+	v, err := s.game.Finds(r.Context(), me.Company.ID)
+	reply(w, r, v, err)
+}
+
+func (s *server) takeHome(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Price sim.Money `json:"price"` // that the player has seen
+		Key   string    `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		v, err := s.game.TakeHome(r.Context(), me.Company.ID, id, in.Price, in.Key)
+		reply(w, r, v, err)
+	}
+}
+
+// uncover needs no key: the blanket is gone after the first time.
+func (s *server) uncover(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct{}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) {
+		v, err := s.game.Uncover(r.Context(), me.Company.ID, id)
+		reply(w, r, v, err)
+	}
+}
+
+func (s *server) restore(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Step  sim.BarnStep `json:"step"`
+		Price sim.Money    `json:"price"` // that the player has seen
+		Key   string       `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		v, err := s.game.Restore(r.Context(), me.Company.ID, id, in.Step, in.Price, in.Key)
+		reply(w, r, v, err)
 	}
 }
 

@@ -18,7 +18,8 @@ type Model struct {
 	ID     string // in web/src/garage/catalogue and in the database, so it may never disappear
 	Type   VehicleType
 	IsUsed bool
-	Axles  int // 0 for two, see web/src/garage/catalogue/vehicles.ts
+	IsOld  bool // no dealer has it, and it is worth more when somebody has restored it, see barn.go
+	Axles  int  // 0 for two, see web/src/garage/catalogue/vehicles.ts
 
 	// Running costs, relative to its type.
 	Fuel, Upkeep float64
@@ -64,6 +65,8 @@ var Models = []Model{
 		Price: 72_000 * Euro, Terms: &Lease{17_000 * Euro, 840 * Euro, 7}, firstLoss: 0.10, yearLoss: 0.06, roadLoss: 0.08, usedLoss: 0.25},
 	{ID: "heavy", Type: Truck, Axles: 3, Fuel: 28.0 / 30, Upkeep: 0.2,
 		Price: 85_000 * Euro, firstLoss: 0.05, yearLoss: 0.02, roadLoss: 0.03, usedLoss: 0.06},
+	{ID: "murmel", Type: Truck, IsOld: true, Fuel: 1, Upkeep: 1, firstLoss: -0.10, roadLoss: 0.03},
+	{ID: "pelikan", Type: Truck, IsOld: true, Fuel: 1, Upkeep: 1, firstLoss: -0.10, roadLoss: 0.03},
 	{ID: "flea", Type: Van, IsUsed: true, Fuel: 1, Upkeep: 1},
 	{ID: "van", Type: Van, Fuel: 0.85, Upkeep: 2.0 / 3,
 		Price: 14_000 * Euro, Terms: &Lease{3_500 * Euro, 120 * Euro, 7}, firstLoss: 0.10, yearLoss: 0.06, roadLoss: 0.08, usedLoss: 0.25},
@@ -75,7 +78,8 @@ func ModelByID(id string) Model {
 }
 
 // Value is what the dealer pays for a vehicle that a company has bought. It is
-// always less than what the company paid.
+// always less than what the company paid, but a restored old one is worth a little more
+// than all the work.
 func (m Model) Value(paid Money, age time.Duration, meters int64) Money {
 	years := max(float64(age)/float64(GameYear), 0)
 	road := max(float64(meters), 0) / 100_000_000
