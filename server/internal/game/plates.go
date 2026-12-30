@@ -99,7 +99,9 @@ func usualPlate(rng *rand.Rand, country, city string) Plate {
 			numbers = number(2 + rng.IntN(min(3, 7-len([]rune(begin))-len(letters))))
 			text = begin + " " + letters + " " + numbers
 		}
-		if !containsAny(begin[len(begin)-1:]+letters, refusedPairs) && !containsAny(numbers, refusedNumbers) {
+		// The numbers are looked at in the whole text, because "1A8 8123" has an 88, too.
+		all := plain(text)
+		if !containsAny(begin[len(begin)-1:]+letters, refusedPairs) && !containsAny(all, refusedNumbers) && !containsAny(likeLetters.Replace(all), refusedWords) {
 			return Plate{country, text}
 		}
 	}

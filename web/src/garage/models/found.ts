@@ -23,6 +23,12 @@ const outlines: Partial<Record<VehicleId, readonly Station[]>> = {
 };
 
 /** A blanket over the whole cab. It ends above the ground, so that one sees the flat tyres. */
+/** The room of the blanket from its rope up, from the front axle. */
+export function blanketRoom(model: VehicleId): { min: Vec; max: Vec } {
+  const line = outlines[model] ?? outlines.pelikan!;
+  return { min: [line[0]![0] + 0.14, 0.4, -1.3], max: [line.at(-1)![0], Math.max(...line.map(([, high]) => high)) + 0.05, 1.3] };
+}
+
 export function addBlanket(b: Kit, model: VehicleId): void {
   const line = outlines[model] ?? outlines.pelikan!;
   const [from, to] = [line[0]![0], line.at(-1)![0]];
