@@ -146,7 +146,7 @@ func TestNextLoadAndReport(t *testing.T) {
 			{"kind":"drive","leg":1,"startsAt":%[3]d,"endsAt":%[4]d,"driveFrom":0,"driveTo":3600000,"detour":null,"stop":null,"cause":null},
 			{"kind":"unload","leg":1,"startsAt":%[4]d,"endsAt":%[5]d,"driveFrom":3600000,"driveTo":3600000,"detour":null,"stop":null,"cause":null}],
 		"reward":123400,"dueAt":%[6]d,"lateBy":0,"penalty":0,"costs":{"fuel":90,"tolls":40,"wages":5600,"upkeep":10,"dispatcher":0,"service":0,"fines":0},
-		"fuel":{"start":600,"burns":1,"end":599,"tank":600,"price":150,"stop":null,"extra":null,"chosen":false}}`,
+		"fuel":{"start":600,"burns":1,"end":599,"tank":600,"price":150,"stop":null,"extra":null,"chosen":false},"serviceTrucks":[]}`,
 		arrival, there, loaded, driven, end, start.Add(24*time.Hour).UnixMilli(), legs))
 }
 
