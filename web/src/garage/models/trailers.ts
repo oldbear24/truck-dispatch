@@ -1,3 +1,4 @@
+import { plateOf } from '../catalogue/vehicles';
 import { onSprings, setArea } from './area';
 import type { Job } from './cab';
 import { addBoiler, addContainer, addDigger, addHeap, addPipes, addSteel, addTimber, isBulk } from './cargo';
@@ -5,6 +6,7 @@ import { addFlap, addTailLamp } from './chassis';
 import { blend, type Kit, type Look, type Point, type Vec } from './kit';
 import { amber, bright, chrome, dark, iron, orange, plastic, red, steel } from './looks';
 import { addWheels, axleHeight } from './wheel';
+import { addNumber } from './number';
 
 /** Front and rear end of all trailers. They turn around the pin at the origin. */
 const nose = 1.92;
@@ -58,6 +60,9 @@ function addRunningGear(job: Job, { radius, floor, colour = [iron, steel], neck 
   b.box([0.1, 0.12, 2.3], [tail + 0.1, 0.46, 0], '#c7ced4', steel);
   b.box([0.06, 0.1, 2.2], [tail + 0.12, floor - 0.38, 0], iron, steel);
   for (const z of [0.5, -0.5]) b.box([0.08, floor - 0.78, 0.1], [tail + 0.1, 0.55, z], iron, steel);
+  // The plate hangs from the bar with the lamps.
+  b.mirrored(() => b.box([0.012, 0.16, 0.04], [tail + 0.084, floor - 0.52, 0.16], iron, steel));
+  addNumber(b, plateOf(vehicle), [tail + 0.074, floor - 0.52, 0], -1);
   b.shine([tail - 1.1, 0], [3, 3.4], '#ff3a22', 0.3);
   if (fitted.skirts === 'skirts-trailer') {
     const [paint, look] = b.paint(0.06);
@@ -394,6 +399,9 @@ function addLowLoader(job: Job): void {
       for (const x of [nose + 0.02, tail - 0.1]) for (let i = 0; i < 4; i++) b.box([0.02, 0.09, 0.3], [x, 1.02 + i * 0.09 + (x > 0 ? 0.22 : 0), 1.08], i % 2 ? '#f4f6f7' : red, { gloss: 0.5 });
     });
   });
+  // The plate is on a bar between the ramps.
+  b.box([0.03, 0.05, 0.7], [tail - 0.03, high + 0.05, 0], iron, steel);
+  addNumber(b, plateOf(vehicle), [tail - 0.047, high + 0.075, 0], -1, 0.006);
   if (fitted.sidelamps === 'lamps-marker') {
     b.mirrored(() => {
       for (let i = 0; i < 4; i++) {

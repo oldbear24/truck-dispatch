@@ -1,3 +1,4 @@
+import type { Plate } from '../../plates/plate';
 import type { Condition } from './maintenance';
 import type { PartId, Slot } from './parts';
 
@@ -131,6 +132,10 @@ export const vehicleModels: readonly VehicleModel[] = [
   },
 ];
 
+/** What stands on the plates of vehicles that have no number yet. Two of them are older than the company. */
+const firstPlates: Partial<Record<VehicleId, string>> = { bozena: 'TD 0041', flea: 'TD 0001' };
+export const plateOf = ({ model, plate }: Pick<Vehicle, 'model' | 'plate'>): Plate => plate ?? { country: '', text: firstPlates[model] ?? 'TD 2041' };
+
 const byId = new Map(vehicleModels.map((m) => [m.id, m]));
 export const modelOf = (id: VehicleId) => byId.get(id)!;
 
@@ -142,6 +147,8 @@ export interface Vehicle {
   paint?: Readonly<Partial<Paint>>;
   /** Free text on the name plate, such as Božena. */
   name?: string;
+  /** The number plate. Without one, it is a vehicle at the dealer. */
+  plate?: Plate;
   /** Free text on the mudguards, such as the name of the company. */
   sign?: string;
   condition?: Condition;

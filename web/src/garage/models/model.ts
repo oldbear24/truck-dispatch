@@ -31,10 +31,14 @@ export function paintPictures(kit: Kit, side = 1024): Texture | null {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = side;
   const pen = canvas.getContext('2d')!;
-  const spots = arrange(kit.arts.map(({ size: [w, h] }): [number, number] => (w > 1.5 ? [w / 2, h / 2] : [w, h])), side) // large letters need fewer points;
-  kit.arts.forEach(({ art, start }, i) => {
-    const { x, y, w, h } = spots[i]!;
-    drawArt(pen, x, y, w, h, art);
+  // The same picture on both sides, or in front and behind, is painted only once.
+  const keys = kit.arts.map(({ art, size }) => JSON.stringify([art, size]));
+  const each = [...new Set(keys)];
+  // Large letters need fewer points, and the small ones on a number plate more, if somebody can come close to them.
+  const spots = arrange(each.map((key): [number, number] => { const { art, size: [w, h] } = kit.arts[keys.indexOf(key)]!; const fine = art.kind === 'number' && side >= 1024 ? 1.9 : w > 1.5 ? 0.5 : 1; return [w * fine, h * fine]; }), side);
+  each.forEach((key, i) => { const { x, y, w, h } = spots[i]!; drawArt(pen, x, y, w, h, kit.arts[keys.indexOf(key)]!.art); });
+  kit.arts.forEach(({ start }, i) => {
+    const { x, y, w, h } = spots[each.indexOf(keys[i]!)]!;
     for (let corner = start; corner < start + 4; corner++) {
       const { uv } = kit.pictures;
       uv[corner * 2] = (x + uv[corner * 2]! * w) / side;
@@ -43,7 +47,7 @@ export function paintPictures(kit: Kit, side = 1024): Texture | null {
   });
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
   return texture;
 }
 
@@ -54,6 +58,7 @@ export class Model {
   readonly anchors: Kit['anchors'];
   readonly body: Mesh;
   readonly wheels: Kit['wheels'];
+  readonly outlets: Kit['outlets'];
   readonly cockpit: Kit['cockpit'];
   private readonly inner: Mesh;
   private lamps = 1;
@@ -70,6 +75,7 @@ export class Model {
   constructor(kit: Kit, worn: readonly Vehicle[]) {
     this.anchors = kit.anchors;
     this.wheels = kit.wheels;
+    this.outlets = kit.outlets;
     this.cockpit = kit.cockpit;
     this.values = createValues(kit.coats);
     this.texture = paintPictures(kit);

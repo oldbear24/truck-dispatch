@@ -99,6 +99,8 @@ export class Kit {
   readonly pools: Pool[] = [];
   /** The corners of each wheel in the body, and its middle, for a view in which wheels turn. */
   readonly wheels: { from: number; to: number; middle: Vec }[] = [];
+  /** Where the smoke of the engine comes out. */
+  readonly outlets: Vec[] = [];
   /** Where a part is, for its mark in the view. */
   readonly anchors = new Map<string, Vec>();
   coats: Coat[] = [];
@@ -144,6 +146,11 @@ export class Kit {
   }
 
   /** Marks where a part is. */
+  outlet(at: Vec): this {
+    this.outlets.push(new Vector3(...at).applyMatrix4(this.matrix).toArray() as Vec);
+    return this;
+  }
+
   anchor(part: CarePart, at: Vec): this {
     this.anchors.set(`${this.unit}:${part}`, new Vector3(...at).applyMatrix4(this.matrix).toArray() as Vec);
     return this;
