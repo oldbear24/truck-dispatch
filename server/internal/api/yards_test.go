@@ -31,12 +31,12 @@ func TestYards(t *testing.T) {
 		}
 		return list
 	}
-	const back = `,"back":null`
+	const back = `,"back":null,"guests":null`
 	wantJSON(t, first.Yards[0], fmt.Sprintf(`{"id":%d,"city":"prague","size":"small","isHome":true,"site":%s,"movePrice":0,"growsSince":null,"growsUntil":null,"isAsleep":false,"look":{},"owned":{},"plots":[%s],"fuel":null,"books":{"earns":0,"costs":0,"nextAt":0},"back":null}`,
 		yard, site, free(back, 1, 2, 3)[1:]))
 	anna.wantText("GET", "/api/yard/catalogue", nil, `{"sizes":{"large":{"plots":10,"truckPlaces":30,"sites":2,"allows":{*},"grow":null},"medium":{*},
-		"small":{"plots":3,"truckPlaces":4,"sites":1,"allows":{"fuel":{"level":1,"count":1},"office":{"level":2,"count":1},"warehouse":{"level":2,"count":1},"wash":{"level":1,"count":1},"workshop":{"level":2,"count":1}},"grow":{"price":*,"hours":48}}},
-		"buildings":{"fuel":[*],"office":[*],"warehouse":[*],"wash":[*],"workshop":[*]},"billDays":7,"stop":{"freeMinutes":10,"percentLater":50},"land":{"price":*,"percentBack":40,"move":*},"nextTruck":null}`)
+		"small":{"plots":3,"truckPlaces":4,"sites":1,"allows":{"fuel":{"level":1,"count":1},"museum":{"level":1,"count":1},"office":{"level":2,"count":1},"warehouse":{"level":2,"count":1},"wash":{"level":1,"count":1},"workshop":{"level":2,"count":1}},"grow":{"price":*,"hours":48}}},
+		"buildings":{"fuel":[*],"museum":[*,"does":{"stands":6},"paysBackDays":null}],"office":[*],"warehouse":[*],"wash":[*],"workshop":[*]},"billDays":7,"stop":{"freeMinutes":10,"percentLater":50},"land":{"price":*,"percentBack":40,"move":*},"nextTruck":null}`)
 
 	p.david.want(200, "", "POST", "/api/admin/companies/2/money", fields{"adminPassword": secret, "amount": 20_000_000, "reason": "For the test", "key": keyA})
 	build := fields{"plot": 2, "kind": "wash", "price": price("wash"), "key": numbered(1)}
@@ -49,7 +49,7 @@ func TestYards(t *testing.T) {
 	for m.Yards[0].Plots[1].Site == nil {
 		m = hears()
 	}
-	wantJSON(t, m.Yards[0].Plots, fmt.Sprintf(`[%s,{"plot":2,"kind":"wash","level":0,"site":{"level":1,"startedAt":%[2]d,"endsAt":%[3]d,"back":[{"amount":%[4]d,"until":%[5]d},{"amount":%[6]d,"until":null}]},"back":null}%[7]s]`,
+	wantJSON(t, m.Yards[0].Plots, fmt.Sprintf(`[%s,{"plot":2,"kind":"wash","level":0,"site":{"level":1,"startedAt":%[2]d,"endsAt":%[3]d,"back":[{"amount":%[4]d,"until":%[5]d},{"amount":%[6]d,"until":null}]},"back":null,"guests":null}%[7]s]`,
 		free(back, 1)[1:], now, now+4*3_600_000, price("wash"), now+600_000, price("wash")/2, free(back, 3)))
 	if m.Balance != 21_000_000-sim.Wash.Level(1).Price {
 		t.Errorf("balance = %d", m.Balance)
@@ -86,7 +86,7 @@ func TestYards(t *testing.T) {
 
 	// The rival sees what stands there, and nothing else. Nobody else sees anything.
 	visit := fmt.Sprintf(`{"name":"%s","yards":[{"id":%d,"city":"prague","size":"small","isHome":true,"site":%s,"look":{"tree-1":"tree-fir"},"plots":[%s,
-		{"plot":2,"kind":"wash","level":0,"site":{"level":1,"step":1}}%s],"growth":1}]}`, first.Trucks[2].CompanyName, yard, site, free("", 1)[1:], free("", 3))
+		{"plot":2,"kind":"wash","level":0,"site":{"level":1,"step":1},"guests":null}%s],"growth":1}]}`, first.Trucks[2].CompanyName, yard, site, free(`,"guests":null`, 1)[1:], free(`,"guests":null`, 3))
 	bob.wantText("GET", "/api/companies/2/yards", nil, visit)
 	bob.want(404, "not found", "GET", "/api/companies/99/yards", nil)
 	newBrowser(t, anna.site, "10.0.0.9").want(401, "", "GET", "/api/companies/2/yards", nil)

@@ -316,6 +316,8 @@ func (g *Game) standing(ctx context.Context, tx pgx.Tx, companyID, truckID int64
 		return p, w, ErrPaused
 	} else if w.onTrip {
 		return p, w, ErrBusy
+	} else if w.isShown {
+		return p, w, ErrInMuseum
 	}
 	return p, w, p.scan(tx.QueryRow(ctx, `SELECT `+propertyColumns+` FROM truck k LEFT JOIN lease l ON l.truck_id = k.id WHERE k.id = $1`, truckID))
 }

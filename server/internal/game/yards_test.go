@@ -607,8 +607,8 @@ func TestVisitorsSeeNoNumbers(t *testing.T) {
 	must(t, err)
 	site, err := json.Marshal(w.home().Site)
 	must(t, err)
-	if want := `{"name":"Ours","yards":[{"id":1,"city":"prague","size":"small","isHome":true,"site":` + string(site) + `,"look":{"tree-1":"tree-fir"},"plots":[{"plot":1,"kind":"fuel","level":1,"site":null},` +
-		`{"plot":2,"kind":"warehouse","level":0,"site":{"level":1,"step":2}},{"plot":3,"kind":null,"level":0,"site":null}],"growth":1}]}`; string(data) != want {
+	if want := `{"name":"Ours","yards":[{"id":1,"city":"prague","size":"small","isHome":true,"site":` + string(site) + `,"look":{"tree-1":"tree-fir"},"plots":[{"plot":1,"kind":"fuel","level":1,"site":null,"guests":null},` +
+		`{"plot":2,"kind":"warehouse","level":0,"site":{"level":1,"step":2},"guests":null},{"plot":3,"kind":null,"level":0,"site":null,"guests":null}],"growth":1}]}`; string(data) != want {
 		t.Errorf("a visitor sees %s\nwant           %s", data, want)
 	}
 	if _, err := w.VisitYards(t.Context(), 999); !errors.Is(err, ErrNotFound) {
@@ -696,7 +696,7 @@ func TestYardCatalogue(t *testing.T) {
 	w := newWorld(t)
 	c, err := w.YardCatalogue(t.Context(), w.ours, 0)
 	must(t, err)
-	if len(c.Sizes) != 3 || len(c.Buildings) != 5 || c.BillDays != 7 || c.Stop != (StopTerms{10, 50}) || c.Land != (LandTerms{sim.YardLand, 40, sim.YardMove}) || c.Sizes["large"].Grow != nil || *c.Sizes["small"].Grow != (GrowTerms{sim.SmallYard.Terms().Grow.Price, 48}) {
+	if len(c.Sizes) != 3 || len(c.Buildings) != 6 || c.BillDays != 7 || c.Stop != (StopTerms{10, 50}) || c.Land != (LandTerms{sim.YardLand, 40, sim.YardMove}) || c.Sizes["large"].Grow != nil || *c.Sizes["small"].Grow != (GrowTerms{sim.SmallYard.Terms().Grow.Price, 48}) {
 		t.Errorf("catalogue = %+v", c)
 	}
 	for kind, levels := range c.Buildings {

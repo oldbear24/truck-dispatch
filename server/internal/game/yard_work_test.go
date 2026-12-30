@@ -715,10 +715,10 @@ func TestYardsLeaveTheLuckOfOthersAlone(t *testing.T) {
 		for i, kind := range sim.BuildingKinds {
 			w.stands(i+1, kind, 3)
 		}
-		must(t, w.Build(t.Context(), w.ours, y, 6, sim.Depot, key(100)))
+		must(t, w.Build(t.Context(), w.ours, y, 7, sim.Depot, key(100)))
 		must(t, w.order(20_000, 101))
 		w.passGame(9 * day)
-		_, err := w.TearDown(t.Context(), w.ours, y, 6, key(103))
+		_, err := w.TearDown(t.Context(), w.ours, y, 7, key(103))
 		must(t, err)
 	}); n != 0 || len(w.ownLoadsOf(w.ours)) < 3 || len(w.lines("yard")) != 1 {
 		t.Errorf("the yards have asked %d times for luck", n)

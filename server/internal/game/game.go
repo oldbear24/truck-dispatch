@@ -204,6 +204,7 @@ type whereabouts struct {
 	stop     *standing       // where it stands on the road, nil for most. Then the city is only the nearest one.
 	later    *time.Time      // its company sees the loads of its goals only some time after it leaves, until then. See lookAfter.
 	paused   bool            // with a load on board
+	isShown  bool            // in the museum
 	since    time.Time       // the arrival there, or the last one of the driver
 	arrived  time.Time       // that of the vehicle itself, the zero time if nobody knows
 	hours    sim.DriverHours // of the driver, at that moment
@@ -332,7 +333,7 @@ func locate(ctx context.Context, tx pgx.Tx, companyID, truckID int64) (whereabou
 	}
 	w.crew = sim.Crew{Model: sim.ModelByID(model), Driver: sim.Usual}
 	w.vehicle = w.crew.Model.Type
-	if err := tx.QueryRow(ctx, `SELECT `+behindTruck+`, `+serviceOf+`, `+basesOf+`, `+wearOf+` FROM truck k WHERE k.id = $1`, truckID).Scan(&w.trailer, &w.service, &w.bases, &w.wear); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT `+behindTruck+`, `+serviceOf+`, `+basesOf+`, `+wearOf+`, EXISTS (SELECT FROM museum_stand s WHERE s.truck_id = k.id) FROM truck k WHERE k.id = $1`, truckID).Scan(&w.trailer, &w.service, &w.bases, &w.wear, &w.isShown); err != nil {
 		return w, err
 	}
 	w.homes, w.busy = w.bases, busy
@@ -386,6 +387,8 @@ func (g *Game) available(ctx context.Context, tx pgx.Tx, companyID int64, o Orde
 		return w, err
 	case w.paused:
 		return w, ErrPaused
+	case w.isShown:
+		return w, ErrInMuseum
 	case !o.Next && w.onTrip:
 		return w, ErrBusy
 	case o.Next && w.booked >= sim.NextLoads:

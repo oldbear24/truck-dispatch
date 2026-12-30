@@ -84,6 +84,8 @@ type building struct {
 	Since    *time.Time `json:"since"`
 	Until    *time.Time `json:"until"`
 	SitePaid *sim.Money `json:"sitePaid"`
+
+	Guests []guest `json:"guests"` // on the stands of a museum
 }
 
 func (b building) isSite() bool { return b.Until != nil }
@@ -91,7 +93,7 @@ func (b building) isSite() bool { return b.Until != nil }
 // terms are what the finished level costs and does.
 func (b building) terms() sim.BuildingLevel { return b.Kind.Level(b.Level) }
 
-var buildingNames = map[sim.BuildingKind]string{sim.Workshop: "Workshop", sim.Depot: "Warehouse", sim.Office: "Office", sim.FuelStation: "Fuel station", sim.Wash: "Truck wash"}
+var buildingNames = map[sim.BuildingKind]string{sim.Workshop: "Workshop", sim.Depot: "Warehouse", sim.Office: "Office", sim.FuelStation: "Fuel station", sim.Wash: "Truck wash", sim.Museum: "Museum"}
 
 // levelName is such as "Workshop, level 2".
 func levelName(k sim.BuildingKind, level int) string {
@@ -126,9 +128,9 @@ func remember(ctx context.Context, tx pgx.Tx, yardID int64, at time.Time, c yard
 	return err
 }
 
-const yardColumns = `y.id, y.company_id, y.city_id, y.size, y.is_home, y.site_id, y.moves, y.paid, y.grows_since, y.grows_until, y.look, y.owned, y.earns, y.costs,
+var yardColumns = `y.id, y.company_id, y.city_id, y.size, y.is_home, y.site_id, y.moves, y.paid, y.grows_since, y.grows_until, y.look, y.owned, y.earns, y.costs,
 	y.tank_ml, y.tank_value, coalesce(y.ordered_ml, 0), coalesce(y.ordered_value, 0), y.fuel_comes_at, y.loads_at, y.calls_at,
-	(SELECT coalesce(json_agg(json_build_object('plot', b.plot, 'kind', b.kind, 'level', b.level, 'paid', b.paid, 'since', b.site_since, 'until', b.site_until, 'sitePaid', b.site_paid) ORDER BY b.plot), '[]')
+	(SELECT coalesce(json_agg(json_build_object('plot', b.plot, 'kind', b.kind, 'level', b.level, 'paid', b.paid, 'since', b.site_since, 'until', b.site_until, 'sitePaid', b.site_paid, 'guests', ` + guestsOf + `) ORDER BY b.plot), '[]')
 		FROM building b WHERE b.yard_id = y.id)`
 
 func scanYard(row pgx.CollectableRow) (*yard, error) {
@@ -179,8 +181,11 @@ func inOne(yardID int64, command func(tx pgx.Tx, y *yard) (int64, error)) func(t
 // of the trucks come before those of the yards.
 func (g *Game) closing(ctx context.Context, companyID, yardID int64, plot int, key string, request map[string]any, command func(tx pgx.Tx, y *yard) (int64, error)) (int64, error) {
 	request["yard"] = yardID
-	var trucks []int64
-	result, err := g.once(ctx, companyID, key, request, func(tx pgx.Tx) (int64, error) {
+	var trucks, guests []int64
+	result, err := g.once(ctx, companyID, key, request, func(tx pgx.Tx) (_ int64, err error) {
+		if guests, err = allComeOut(ctx, tx, companyID, yardID, plot); err != nil {
+			return 0, err
+		}
 		var hasOther bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM yard y JOIN building b ON b.yard_id = y.id WHERE y.company_id = $1 AND b.kind = 'office' AND b.level >= 2 AND NOT (y.id = $2 AND $3 IN (0, b.plot)))`,
 			companyID, yardID, plot).Scan(&hasOther); err != nil {
@@ -198,6 +203,9 @@ func (g *Game) closing(ctx context.Context, companyID, yardID int64, plot int, k
 		g.yardsChanged(ctx, companyID)
 		for _, id := range trucks {
 			g.OnNextChange(companyID, id)
+		}
+		for _, id := range guests {
+			g.OnTruckChange(id)
 		}
 		g.tellYardLoads(ctx, companyID)
 	}
@@ -692,6 +700,8 @@ type PlotView struct {
 	Level int               `json:"level"`
 	Site  *BuildingSite     `json:"site"` // what is built there now, or null
 	Back  []Back            `json:"back"` // for tearing it down. Null as long as nothing is finished.
+
+	Guests []*GuestView `json:"guests"` // one for each stand of a museum, null for a free one. Null for other buildings.
 }
 
 type BuildingSite struct {
@@ -731,7 +741,7 @@ func (g *Game) Yards(ctx context.Context, companyID int64) ([]YardView, error) {
 		for i := range y.terms().Plots {
 			p := PlotView{Plot: i + 1}
 			if b := y.on(p.Plot); b != nil {
-				p.Kind, p.Level = &b.Kind, b.Level
+				p.Kind, p.Level, p.Guests = &b.Kind, b.Level, b.guestViews()
 				if b.isSite() {
 					p.Site = &BuildingSite{b.Level + 1, b.Since.UnixMilli(), b.Until.UnixMilli(), backs(now, []building{*b}, b.stopping)}
 				}
@@ -774,6 +784,8 @@ type PublicPlot struct {
 	Kind  *sim.BuildingKind `json:"kind"`
 	Level int               `json:"level"`
 	Site  *PublicSite       `json:"site"`
+
+	Guests []*GuestView `json:"guests"` // the same as for the owner
 }
 
 type PublicSite struct {
@@ -805,7 +817,7 @@ func (g *Game) VisitYards(ctx context.Context, companyID int64) (VisitedYards, e
 		for i := range y.terms().Plots {
 			plot := PublicPlot{Plot: i + 1}
 			if b := y.on(plot.Plot); b != nil {
-				plot.Kind, plot.Level = &b.Kind, b.Level
+				plot.Kind, plot.Level, plot.Guests = &b.Kind, b.Level, b.guestViews()
 				if b.isSite() {
 					plot.Site = &PublicSite{b.Level + 1, stepOf(*b.Since, *b.Until, now)}
 				}
