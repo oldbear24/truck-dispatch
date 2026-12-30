@@ -48,6 +48,8 @@ import { PlotPanel } from '../yards/PlotPanel';
 import type { YardNews } from '../yards/useYardNews';
 import { VisitPanel } from '../yards/VisitPanel';
 import { growthOf, viewOf } from '../yards/words';
+import { CallCard } from '../service/CallCard';
+import type { Service } from '../service/service';
 import { YardCard, YardNewsCard } from '../yards/YardCard';
 import { Progress } from './Trucks';
 import { TripLine } from './Trips';
@@ -73,6 +75,8 @@ interface CardsProps {
   /** The one in the picture. Null until it is loaded, and with a server that has no yards. */
   yard: Yard | null;
   yardCount: number;
+  service: Service;
+  yards: Yard[] | null;
   yardNews: YardNews[];
   onSeen: (yard: number) => void;
 }
@@ -81,8 +85,6 @@ interface Props extends Omit<CardsProps, 'yard' | 'yardCount'> {
   isShown: boolean;
   /** Only its parts for this panel count. */
   address: Address;
-  /** All of the own company. Null until they are loaded, and with a server that has none. */
-  yards: Yard[] | null;
   /** Of all companies, for a visit. */
   everybody: Truck[];
   notes: Notes | null;
@@ -168,8 +170,8 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
           {visit !== undefined ? <Visited guest={guest} vehicles={trucks.length} />
             : isLand && yards ? <LandPanel yards={yards} notes={notes} balance={balance} speed={speed} now={now} />
             : isDecor && yard ? <DecorPanel key={yard.id} yard={yard} look={draft ?? {}} onLook={(next) => setDrafts((old) => new Map(old).set(yard.id, next))} slot={slot && slotsIn(yard.size, yard.isHome).includes(slot as DecorSlot) ? (slot as DecorSlot) : null} balance={balance} onDone={() => leave(at)} />
-            : yard && open ? <PlotPanel yard={yard} plot={open} balance={balance} speed={speed} now={now} onPreview={setPreview} />
-            : <Cards {...cards} yard={yard} yardCount={yards?.length ?? 0} onSeen={onSeen} />}
+            : yard && open ? <PlotPanel yard={yard} plot={open} balance={balance} speed={speed} now={now} onPreview={setPreview} service={cards.service} everybody={everybody} companyId={me.company.id} />
+            : <Cards {...cards} yards={yards} yard={yard} yardCount={yards?.length ?? 0} onSeen={onSeen} />}
         </div>
       </Activity>
     </section>
@@ -197,7 +199,7 @@ function Visited({ guest: { name, yards, yard, error, reload, setChosen }, vehic
 const latest = 5;
 
 /** What the vehicles do and what they need, and what happened lately. Each line leads to its panel. */
-function Cards({ me, serverNews, unreadLetters, mail, absence, fleet, market, balance, now, homeCity, almanac, seasonNumber, yard, yardCount, yardNews, onSeen }: CardsProps) {
+function Cards({ me, serverNews, unreadLetters, mail, absence, fleet, market, balance, now, homeCity, almanac, seasonNumber, yards, yard, yardCount, yardNews, onSeen, service }: CardsProps) {
   const [hasCode, setHasCode] = useState(me.hasRecoveryCode);
   const onNewCode = () => setHasCode(true);
   const cityName = useCityName();
@@ -224,6 +226,7 @@ function Cards({ me, serverNews, unreadLetters, mail, absence, fleet, market, ba
     <>
       {open && <Sheet letter={open} training={step?.kind === 'training' ? step.load : undefined} onClose={closeLetter} />}
       <MailCard list={mail} now={now} />
+      {yards && <CallCard service={service} yards={yards} now={now} />}
       <YardNewsCard news={yardNews.filter((n) => n.yard === yard?.id)} onSeen={onSeen} />
       {step && <FirstStepCard step={step} first={letters.find((l) => l.id === firstLetter)} onOpen={openLetter} />}
       <NewsCard news={serverNews} />

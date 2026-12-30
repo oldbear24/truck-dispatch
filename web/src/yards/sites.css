@@ -60,5 +60,7 @@ button.yard-pin:hover .hall-sign, .yard-pin.is-chosen .hall-sign { scale: 1.2; }
   /* The map needs more room than beside a city. The share is known to MapPanel.tsx. */
   .beside.site-panel { height: 52%; }
   .site-panel header { padding-block: 0.5rem 0.25rem; }
+  /* More places fit below a smaller text. */
+  .site-body > p:first-child { font-size: 0.875rem; line-height: 1.35; color: var(--haze); }
   .site-panel footer { padding-block: 0.625rem 0.75rem; }
 }

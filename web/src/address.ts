@@ -70,6 +70,10 @@ export interface Address {
   closed?: number;
   /** Map: the chosen warning from the radio. */
   radio?: number;
+  /** Map: somebody who waits for a service truck. */
+  call?: number;
+  /** Map: the chosen service truck. */
+  service?: number;
   /** Notebook: what fuel costs in all cities. */
   isFuel?: boolean;
   /** Map: the chosen truck is shown on its way in 3D. */
@@ -110,6 +114,8 @@ export function parseAddress(text: string): Address {
   if (panel === 'map' && found.city === undefined && found.truck === undefined && found.trouble === undefined) {
     const site = more.get('site') || undefined;
     Object.assign(found, more.has('closed') ? { closed: number(more.get('closed')) } : more.has('radio') ? { radio: number(more.get('radio')) }
+      
+      : more.has('call') ? { call: number(more.get('call')) } : more.has('service') ? { service: number(more.get('service')) }
       : more.get('land') ? { landIn: more.get('land'), site } : number(more.get('move')) !== undefined ? { moves: number(more.get('move')), site } : { yard: number(more.get('yard')) });
   }
   if (panel === 'map' && found.truck !== undefined && more.has('ride')) found.isRide = true;
@@ -127,7 +133,7 @@ export function parseAddress(text: string): Address {
   return Object.fromEntries(Object.entries(found).filter(([, v]) => v !== undefined)) as unknown as Address;
 }
 
-export function formatAddress({ panel, offer, isEmpty, city, truck, trailer, block, isLook, isDealer, model, driver, isInterview, trip, film, isRecords, from, vehicle, trouble, closed, radio, isFuel, isRide, isMessages, part, player, plot, yard, isDecor, slot, isLand, visit, landIn, moves, site }: Address): string {
+export function formatAddress({ panel, offer, isEmpty, city, truck, trailer, block, isLook, isDealer, model, driver, isInterview, trip, film, isRecords, from, vehicle, trouble, closed, radio, isFuel, isRide, isMessages, part, player, plot, yard, isDecor, slot, isLand, visit, landIn, moves, site, call, service }: Address): string {
   const word = isFuel ? 'fuel' : isEmpty ? 'empty' : isDealer ? 'dealer' : isInterview ? 'interview' : film !== undefined ? 'film' : isRecords ? 'records' : trailer !== undefined ? 'trailer' : undefined;
   const first = part ?? word ?? offer ?? trip ?? driver ?? (panel === 'trucks' ? truck : undefined);
   const path = [panel === 'home' ? '' : panel, first, city, player, model, film, trailer, isLook ? 'look' : undefined].filter((p) => p !== undefined).join('/');
@@ -143,6 +149,8 @@ export function formatAddress({ panel, offer, isEmpty, city, truck, trailer, blo
   if (trouble !== undefined) more.set('trouble', String(trouble));
   if (closed !== undefined) more.set('closed', String(closed));
   if (radio !== undefined) more.set('radio', String(radio));
+  if (call !== undefined) more.set('call', String(call));
+  if (service !== undefined) more.set('service', String(service));
   if (landIn !== undefined) more.set('land', landIn);
   if (moves !== undefined) more.set('move', String(moves));
   if (site !== undefined) more.set('site', site);
@@ -151,7 +159,7 @@ export function formatAddress({ panel, offer, isEmpty, city, truck, trailer, blo
 }
 
 /** What is chosen in a panel, as one word, or null. The truck for a trip is only a detail of the plan. */
-export function choiceOf({ panel, offer, isEmpty, city, truck, trailer, block, isLook, isDealer, model, driver, isInterview, trip, film, isRecords, trouble, closed, radio, isFuel, isRide, player, plot, yard, isDecor, slot, isLand, visit, landIn, moves }: Address): string | null {
+export function choiceOf({ panel, offer, isEmpty, city, truck, trailer, block, isLook, isDealer, model, driver, isInterview, trip, film, isRecords, trouble, closed, radio, isFuel, isRide, player, plot, yard, isDecor, slot, isLand, visit, landIn, moves, call, service }: Address): string | null {
   if (visit !== undefined) return `visit-${visit}`;
   if (isLand) return 'land';
   if (slot !== undefined) return `slot-${slot}`;
@@ -171,6 +179,8 @@ export function choiceOf({ panel, offer, isEmpty, city, truck, trailer, block, i
   if (trouble !== undefined) return `trouble-${trouble}`;
   if (closed !== undefined) return `closed-${closed}`;
   if (radio !== undefined) return `radio-${radio}`;
+  if (call !== undefined) return `call-${call}`;
+  if (service !== undefined) return `service-${service}`;
   if (landIn !== undefined) return `land-${landIn}`;
   if (moves !== undefined) return `move-${moves}`;
   if (panel === 'map' && yard !== undefined) return `yard-${yard}`;

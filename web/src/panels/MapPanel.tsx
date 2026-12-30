@@ -22,6 +22,7 @@ import { PlaceSigns } from '../map/PlaceSigns';
 import { RadioSigns } from '../map/RadioSigns';
 import type { LngLat } from '../map/style';
 import { Traffic, standOf } from '../map/Traffic';
+import { ServiceSigns } from '../map/ServiceSigns';
 import { SiteSigns } from '../map/SiteSigns';
 import { StopSigns } from '../map/StopSigns';
 import { TroubleSigns } from '../map/TroubleSigns';
@@ -32,6 +33,7 @@ import { go, leave } from '../navigation';
 import type { Notes } from '../notebook';
 import { lineOf, positionAt, roadIdsOf } from '../progress';
 import { Ride } from '../ride/Ride';
+import { type Service, jobOf, openCalls, positionOf } from '../service/service';
 import { standingIn, useTrailers } from '../trailers/trailers';
 import { typeName, vehicleTypes } from '../vehicles';
 import type { Season } from '../yard/outside';
@@ -53,6 +55,8 @@ interface Props {
   yards: Yard[] | null;
   /** Changes with the yards of everybody. */
   yardMap: number | null;
+  /** Service trucks, and who waits for them. */
+  service: Service;
   balance: number | null;
   market: Market;
   notes: Notes | null;
@@ -86,12 +90,13 @@ const sitesShare = 0.52;
 /** With the space above it. See .truck-card. */
 const cardHeight = 420;
 const troubleCardHeight = 260;
+const callCardHeight = 460;
 
 /** The mouse can run over a long list. Only where it stays, the road is loaded and the map moves. */
 const settlesIn = { road: 150, camera: 400 };
 
 /** The map with all trucks. It is kept while other panels are open, so that it opens at once and where it was, but it does nothing until then. */
-export const MapPanel = memo(function MapPanel({ isShown, address, cities, trucks, fleet, companyId, homeCity, yards, yardMap, balance, market, notes, almanac, troubles, closed, radio, crew, season, gameTimeAt, isPhone, speed, now, tick }: Props) {
+export const MapPanel = memo(function MapPanel({ isShown, address, cities, trucks, fleet, companyId, homeCity, yards, yardMap, service, balance, market, notes, almanac, troubles, closed, radio, crew, season, gameTimeAt, isPhone, speed, now, tick }: Props) {
   const [byId, places] = [useContext(Cities), useContext(Places)];
   const panel = useRef<HTMLElement>(null);
   const size = useSize(panel);
@@ -129,7 +134,11 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
   const [pointed, setPointed] = useState<Look | null>(null);
   useEffect(() => () => setPointed(null), [city]); // a list that closes gets no more pointer events
   const settled = useSettled(pointed, settlesIn.road);
-  const roads = useRoads(isShown ? [...onMap.flatMap((t) => (t.trip ? roadIdsOf(t.trip) : [])), settled?.routeId] : []);
+  const call = isShown ? openCalls(service.calls, tick).find((c) => c.id === address.call) : undefined;
+  const helper = isShown ? service.trucks.find((t) => t.id === address.service && jobOf(t, tick)) : undefined;
+  const roads = useRoads(isShown ? [...onMap.flatMap((t) => (t.trip ? roadIdsOf(t.trip) : [])), settled?.routeId, call?.routeId, ...service.trucks.map((t) => t.job?.routeId)] : []);
+  /** The road of a call or of a service truck that the player looks at. */
+  const helpRoad = call?.routeId ?? helper?.job?.routeId ?? null;
   const stays = useSettled(pointed, settlesIn.camera);
   useEffect(() => {
     if (!stays) return;
@@ -155,6 +164,12 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
   const chosenSite = land.sites?.find((s) => s.id === siteId);
   useEffect(() => { if (camera && chosenSite) camera.reveal([[chosenSite.lon, chosenSite.lat]]); }, [camera, chosenSite?.id]);
   useEffect(() => { if (camera && shownYard) camera.goClose([shownYard.site.lon, shownYard.site.lat]); }, [camera, shownYard?.id, shownYard?.site.id]);
+  const hasHelpRoad = helper !== undefined && roads.has(helper.job!.routeId);
+  useEffect(() => {
+    if (!camera || !(call || (helper && hasHelpRoad))) return;
+    const at: LngLat = call ? [call.lon, call.lat] : positionOf(helper!.job!, roads.get(helper!.job!.routeId)!, now());
+    camera.goTo(at, [0, Math.max(0, callCardHeight - (size?.height ?? 0) / 2)], true); // their roads are short
+  }, [camera, call?.id, helper?.id, hasHelpRoad]);
   /** The truck that the player has found on the map already, or that the map has gone to. */
   const seen = useRef<number | undefined>(undefined);
   const onRoad = truck?.trip ? positionAt(truck.trip, roads, now()) : undefined;
@@ -233,7 +248,9 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
               <ClosedSigns map={map} list={closed} selected={closure} now={tick} onSelect={(id) => (id === address.closed ? leave() : go({ panel: 'map', closed: id }))} onClose={() => leave()} />
               <TroubleSigns map={map} list={present} selected={trouble} speed={speed} now={tick} onSelect={(id) => (id === address.trouble ? leave() : go({ panel: 'map', trouble: id }))} onClose={() => leave()} />
               <RadioSigns map={map} list={warnings} selected={heard} now={tick} onSelect={(id) => (id === address.radio ? leave() : go({ panel: 'map', radio: id }))} onClose={() => leave()} />
-              <Traffic map={map} isShown={isShown && !isRide} trucks={onMap} companyId={companyId} roads={roads} lit={pointed?.routeId ?? null} selected={truck?.id ?? null}
+              <ServiceSigns map={map} isShown={isShown && !isRide} service={service} companyId={companyId} everybody={trucks} roads={roads} call={call} truck={helper} speed={speed} now={now} tick={tick}
+                onCall={(id) => (id === address.call ? leave() : go({ panel: 'map', call: id }))} onTruck={(id) => (id === address.service ? leave() : go({ panel: 'map', service: id }))} onClose={() => leave()} />
+              <Traffic map={map} isShown={isShown && !isRide} trucks={onMap} companyId={companyId} roads={roads} lit={pointed?.routeId ?? helpRoad} selected={truck?.id ?? null}
                 isFollowing={followed !== null && followed === truck?.id} free={free} now={now} tick={tick} onSelect={select}
                 card={truck && !isRide && (
                   <TruckCard key={truck.id} truck={truck} isMine={truck.companyId === companyId} now={tick} isFollowing={followed === truck.id}

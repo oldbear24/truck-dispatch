@@ -431,6 +431,8 @@ export interface TripReport extends TripSummary {
   costs: Costs;
   /** Null for a trip from before fuel. */
   fuel?: TripFuel | null;
+  /** Those from a yard that came after a breakdown. Missing on an older server. */
+  serviceTrucks?: { kind: 'own' | 'neighbour'; name: string; companyId: number; companyName: string }[];
 }
 
 export type WeatherKind = 'clear' | 'clouds' | 'rain' | 'storm' | 'heat' | 'fog' | 'frost' | 'snow';
@@ -506,7 +508,7 @@ export type Order = ({ freight: Freight } | { to: string; trailer?: TrailerKind 
 export interface Transaction {
   id: number;
   at: number;
-  kind: 'capital' | 'freight' | 'trip_costs' | 'correction' | 'vehicle' | 'sale' | 'lease' | 'deposit' | 'decoration' | 'advert' | 'dispatcher' | 'cancel_fee';
+  kind: 'capital' | 'freight' | 'trip_costs' | 'correction' | 'vehicle' | 'sale' | 'lease' | 'deposit' | 'decoration' | 'advert' | 'dispatcher' | 'cancel_fee' | 'land' | 'building' | 'yard' | 'service_job';
   /** Cities of the trip, if there was one. */
   from: string | null;
   to: string | null;
@@ -521,6 +523,10 @@ export interface Transaction {
   vehicle: string | null;
   /** The kind, if it is about a trailer. */
   trailer?: TrailerKind | null;
+  /** The city, if it is about a yard. */
+  yard?: string | null;
+  /** Such as "Workshop, level 2", if it is about something in a yard. */
+  what?: string | null;
 }
 
 export interface Finance {
@@ -637,7 +643,8 @@ export interface Closure {
 export const getClosures = () => request<Closure[]>('/api/closures');
 /** The newest first, at most 50. */
 export const getMessages = () => request<DriverMessage[]>('/api/messages');
-export const answerMessage = (id: number, option: AnswerId) => request<unknown>(`/api/messages/${id}/answer`, { option });
+/** @param serviceTruckId The one that the player has seen. If it has got something else to do by now, the server refuses. */
+export const answerMessage = (id: number, option: AnswerId, serviceTruckId?: number) => request<unknown>(`/api/messages/${id}/answer`, { option, ...(serviceTruckId !== undefined && { serviceTruckId }) });
 /** All up to this one. */
 export const readMessages = (upTo: number) => request<unknown>('/api/messages/read', { upTo });
 /** Only from cities where a truck of the player stands, where it is on its way to, or where one of its next loads ends. */
@@ -698,6 +705,10 @@ interface LiveMessage {
   yards?: Yard[];
   /** Another number means that the map of all yards has changed. */
   yardMap?: number;
+  /** All of the own company, and those of others that are on the road. */
+  serviceTrucks?: ServiceTruck[];
+  /** Strangers who wait for one of the own service trucks. */
+  calls?: (Omit<Call, 'takes'> & { /** For a service truck that starts now. */ thereAt: number })[];
 }
 
 /** Something of which drivers have warned on the radio. Nobody knows whether it is still there. */
@@ -720,10 +731,10 @@ export interface Trouble {
 }
 
 /** What the player can answer. A breakdown and a truck that is too heavy have the first two, and trouble and the radio the others. */
-export type AnswerId = 'quick' | 'cheap' | 'wait' | 'around';
+export type AnswerId = 'quick' | 'cheap' | 'own' | 'neighbour' | 'wait' | 'around';
 
 /** What the trip will be like with an answer. */
-export interface Option { id: AnswerId; price: number; arrivesAt: number; /** Null for an empty trip, for which nobody waits. */ isLate: boolean | null; profit: number }
+export interface Option { id: AnswerId; price: number; arrivesAt: number; /** Null for an empty trip, for which nobody waits. */ isLate: boolean | null; profit: number; /** The one that comes from a yard, of the own company or of another one. Missing on an older server. */ serviceTruck?: { id: number; companyId: number; name: string; comesAt: number } | null }
 
 /** A driver tells what has happened on the road, and asks what to do. */
 export interface DriverMessage {
@@ -1050,6 +1061,8 @@ export interface YardCatalogue {
   sizes: Record<YardSize, SizeTerms>;
   buildings: Record<BuildingKind, LevelTerms[]>;
   billDays: number;
+  /** What it costs to lease one more truck, and what that would bring in `billDays` game days. Null when nobody can say. Missing on an older server. */
+  nextTruck?: { price: number; brings: number } | null;
   /** Stopping a site gives back everything for some real minutes, and only a part later. */
   stop: { freeMinutes: number; percentLater: number };
   /** What a small yard in another city costs, and what comes back for a yard or a building that is given up. */
@@ -1102,3 +1115,72 @@ export interface YardOnMap {
   isBuilding: boolean;
 }
 export const getYardMap = () => request<YardOnMap[]>('/api/yards/map');
+
+// Service trucks, see service/.
+
+/** A service truck of a workshop. It has its own work and is no vehicle of the company. */
+export interface ServiceTruck {
+  id: number;
+  yardId: number;
+  companyId: number;
+  companyName: string;
+  name: string;
+  city: string;
+  /** Null for other companies, like the last three. */
+  helpsOthers: boolean | null;
+  /** Null while it stands in the yard. */
+  job: ServiceJob | null;
+  /** How many strangers it can still help today. */
+  callsLeft: number | null;
+  /** The next midnight of the game. */
+  moreCallsAt: number | null;
+  /** The same in words. */
+  callsText: string | null;
+}
+
+/** It gets ready until `startsAt`, drives along the road until `thereAt`, works until `readyAt`, and drives the same road back until `backAt`. */
+export interface ServiceJob {
+  kind: 'own' | 'neighbour' | 'stranger';
+  /** The one that is broken. Null for a stranger. */
+  truckId: number | null;
+  /** Of a stranger, such as "camper". */
+  vehicle: string | null;
+  cause: string;
+  near: string;
+  routeId: string;
+  startsAt: number;
+  thereAt: number;
+  readyAt: number;
+  backAt: number;
+  /** What the owner gets, and what the drive costs. Null for other companies. */
+  pays: number | null;
+  costs: number | null;
+}
+
+/** Somebody stands beside the road and waits for help. */
+export interface Call {
+  id: number;
+  yardId: number;
+  cause: string;
+  vehicle: string;
+  near: string;
+  lon: number;
+  lat: number;
+  routeId: string;
+  /** Only there. */
+  km: number;
+  /** The same in the game. */
+  driveMinutes: number;
+  workMinutes: number;
+  pays: number;
+  /** Of the drive there and back. */
+  costs: number;
+  /** After that, somebody else helps. */
+  until: number;
+  /** Real milliseconds until a service truck is there that starts now. */
+  takes: number;
+}
+
+export const takeCall = (call: number, serviceTruckId: number, key: string) => request<unknown>(`/api/calls/${call}`, { serviceTruckId, key });
+/** What is missing stays as it is. */
+export const setServiceTruck = (id: number, change: { name?: string; helpsOthers?: boolean }) => request<unknown>(`/api/service-trucks/${id}`, change);

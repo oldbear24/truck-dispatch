@@ -1,13 +1,16 @@
 import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import { isCalm } from '../motion';
-import { build, getYardCatalogue, type Plot, stopBuilding, tearDown, type Yard, type YardCatalogue } from '../api';
+import { build, getYardCatalogue, type Plot, stopBuilding, tearDown, type Truck, type Yard, type YardCatalogue } from '../api';
 import { Failed } from '../Failed';
 import { clock, duration, money } from '../format';
 import { useDecision } from '../hooks/useDecision';
 import { useLoaded } from '../hooks/useLoaded';
 import { Icon } from '../Icon';
+import { Link } from '../Link';
 import { leave } from '../navigation';
 import { Trouble } from '../panels/Trouble';
+import type { Service } from '../service/service';
+import { ServiceStation } from '../service/ServiceStation';
 import { Confirm } from '../shop/Confirm';
 import { type BuildingKind, type BuildingLevel, buildingNames, type PlotView } from '../yard/plots';
 import { Asleep } from './Books';
@@ -26,12 +29,18 @@ interface Props {
   now: number;
   /** The picture shows this building on the plot before it is there. */
   onPreview: (view: PlotView | null) => void;
+  service: Service;
+  /** Vehicles of all companies. */
+  everybody: Truck[];
+  companyId: number;
 }
 
 /** One plot: what stands there, what happens there, and what can be built. */
-export function PlotPanel({ yard, plot, balance, speed, now, onPreview }: Props) {
+export function PlotPanel({ yard, plot, balance, speed, now, onPreview, service, everybody, companyId }: Props) {
   const { data: catalogue, error, reload } = useLoaded(getYardCatalogue, 'catalogue');
   const state = plot.site ? 'site' : plot.kind ? 'building' : 'free';
+  /** It works on while its next level is built. */
+  const station = plot.kind === 'workshop' && plot.level > 0 && !yard.isAsleep && <ServiceStation yard={yard.id} {...{ service, everybody, companyId, speed, now }} />;
   return (
     <section className="card details plot-panel" tabIndex={-1} aria-label={`Plot ${plot.plot}`}>
       <header>
@@ -41,8 +50,8 @@ export function PlotPanel({ yard, plot, balance, speed, now, onPreview }: Props)
       </header>
       {error && !catalogue && <Trouble what="The list of buildings" isOld={false} error={error} onRetry={reload} />}
       {catalogue && (state === 'site'
-        ? <Site key={plot.plot} yard={yard} plot={plot} catalogue={catalogue} now={now} />
-        : <Choice key={`${plot.plot} ${plot.kind} ${plot.level}`} {...{ yard, plot, catalogue, balance, speed, now, onPreview }} />)}
+        ? <Site key={plot.plot} yard={yard} plot={plot} catalogue={catalogue} now={now} station={station} />
+        : <Choice station={station} key={`${plot.plot} ${plot.kind} ${plot.level}`} {...{ yard, plot, catalogue, balance, speed, now, onPreview }} />)}
     </section>
   );
 }
@@ -53,7 +62,7 @@ const show = (label: HTMLElement) => requestAnimationFrame(() => label.scrollInt
 const levelText = (level: number) => `Level ${level}`;
 
 /** What can be built here. The chosen one already stands in the picture. */
-function Choice({ yard, plot, catalogue, balance, speed, now, onPreview }: Props & { catalogue: YardCatalogue }) {
+function Choice({ yard, plot, catalogue, balance, speed, now, onPreview, station }: Omit<Props, 'service' | 'everybody' | 'companyId'> & { catalogue: YardCatalogue; station: ReactNode }) {
   const offers = offersFor(plot, yard.plots, yard.size, catalogue, balance);
   const [kind, setKind] = useState<BuildingKind | null>(plot.kind);
   const chosen = offers.find((o) => o.kind === kind);
@@ -85,7 +94,9 @@ function Choice({ yard, plot, catalogue, balance, speed, now, onPreview }: Props
   return (
     <>
       <div className="plot-body">
-        {plot.kind ? <><Now plot={plot} catalogue={catalogue} />{yard.isAsleep && <Asleep />}{plot.kind === 'fuel' && yard.fuel && <Station yard={yard} fuel={yard.fuel} now={now} />}{details}<Away yard={yard} plot={plot} catalogue={catalogue} /></> : (
+        {plot.kind ? <>{station}<Now plot={plot} catalogue={catalogue} />{yard.isAsleep && <Asleep />}{plot.kind === 'fuel' && yard.fuel && <Station yard={yard} fuel={yard.fuel} now={now} />}{details}<Away yard={yard} plot={plot} catalogue={catalogue} /></> : (
+          <>
+          <NextTruck catalogue={catalogue} />
           <fieldset className="plot-kinds">
             <legend className="sr-only">Building</legend>
             {offers.map((o) => (
@@ -101,6 +112,7 @@ function Choice({ yard, plot, catalogue, balance, speed, now, onPreview }: Props
               </Fragment>
             ))}
           </fieldset>
+          </>
         )}
       </div>
       {chosen && (chosen.needsLand && plot.kind ? <footer><p className="hint">Level {chosen.level} needs a larger yard.</p></footer> : (
@@ -116,6 +128,12 @@ function Choice({ yard, plot, catalogue, balance, speed, now, onPreview }: Props
       ))}
     </>
   );
+}
+
+/** For a player who thinks about a building: one more truck is a way to use the money, too. */
+export function NextTruck({ catalogue: { nextTruck, billDays } }: { catalogue: Pick<YardCatalogue, 'nextTruck' | 'billDays'> }) {
+  if (!nextTruck || nextTruck.brings <= 0) return null;
+  return <p className="hint next-truck">One more truck brings you about {money(nextTruck.brings)} every {billDays} game days. <Link to={{ panel: 'trucks', isDealer: true }}>Lease one from {money(nextTruck.price)}</Link></p>;
 }
 
 /** The way to get rid of a building. */
@@ -158,7 +176,7 @@ function Facts({ lines, today = null, costs, billDays }: { lines: string[]; toda
 }
 
 /** A building site: how far it is, when it is finished, and the way back. */
-function Site({ yard, plot, catalogue, now }: { yard: Yard; plot: Plot; catalogue: YardCatalogue; now: number }) {
+function Site({ yard, plot, catalogue, now, station }: { yard: Yard; plot: Plot; catalogue: YardCatalogue; now: number; station: ReactNode }) {
   const site = plot.site!;
   const { price } = catalogue.buildings[plot.kind!][site.level - 1]!;
   const { freeMinutes, percentLater } = catalogue.stop;
@@ -171,6 +189,7 @@ function Site({ yard, plot, catalogue, now }: { yard: Yard; plot: Plot; catalogu
   };
   return (
     <div className="plot-body">
+      {station}
       <p>{siteText(plot, now)}</p>
       <div className="plot-ready">
         <span>Level {site.level} is ready</span><b>{clock(site.endsAt)}</b><span className="when">in {duration(site.endsAt - now)}</span>
