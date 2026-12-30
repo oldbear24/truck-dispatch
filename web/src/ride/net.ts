@@ -45,7 +45,7 @@ export interface Net {
 }
 
 /** A part of a way between two of its points that is not on the land, with the height of both ends. */
-export interface Raised { way: Strand; at: number; from: number; to: number; /** The land at both ends. */ low: number; end: number; /** It is a bridge over the own road. */ isDeck: boolean }
+export interface Raised { way: Strand; at: number; from: number; to: number; /** The land at both ends. */ low: number; end: number; /** It is a bridge over the own road. */ isDeck: boolean; /** Metres that are missing on its left or on its right, because the own road is there. */ slim?: [left: number, right: number] }
 
 /** A point of a way. */
 export interface Touch { way: number; at: number }
@@ -479,8 +479,9 @@ function cutAtOwn(s: Strand, isOwn: readonly boolean[], ownNodes: ReadonlySet<nu
     }
   };
   /** The own road is so close that no bridge could come down before it, as in the loops of a large junction. */
+  const tight = s.kind === 'motorway' || s.kind === 'dual' || s.kind === 'road' ? 18 : 34;
   const isTight = (i: number) => {
-    for (const way of [-1, 1]) for (let k = i + way; k >= 0 && k <= last && Math.abs(s.along[k]! - s.along[i]!) < 42; k += way) if (isOwn[k] || (s.node[k]! >= 0 && ownNodes.has(s.node[k]!))) return true;
+    for (const way of [-1, 1]) for (let k = i + way; k >= 0 && k <= last && Math.abs(s.along[k]! - s.along[i]!) < tight; k += way) if (isOwn[k] || (s.node[k]! >= 0 && ownNodes.has(s.node[k]!))) return true;
     return false;
   };
   const isLevel = (i: number) => {
@@ -635,8 +636,15 @@ function touches(ways: readonly Strand[], links: Net['links']): Pick<Net, 'ties'
     const { along } = ways[c.n]!;
     const is = c.is || sure.find((d) => Math.abs(along[d.i]! - along[c.i]!) < 32 && Math.abs(ways[c.m]!.along[d.k]! - ways[c.m]!.along[c.k]!) < 32)?.is || 0;
     if (is && !isJoined(c.n, c.i, c.m, c.k)) {
-      if (is > 0) bridges.push({ upper: { way: c.n, at: c.i }, lower: { way: c.m, at: c.k } });
-      continue;
+      if (is < 0) continue;
+      let isLevel = false;
+      const [s, o] = [ways[c.n]!, ways[c.m]!];
+      const toOwnRoad = (w: Strand, i: number) => Math.min(w.start === 'own' ? w.along[i]! : Infinity, w.end === 'own' ? w.along.at(-1)! - w.along[i]! : Infinity);
+      // So close to the own road, nothing can rise over a railway. The rails go through below the asphalt, where nobody sees them.
+      if (toOwnRoad(s, c.i) < 50 && !isCarRoad(o.kind)) o.hidden[c.k] = 2;
+      else if (toOwnRoad(s, c.i) < 50 && toOwnRoad(o, c.k) < 60) isLevel = true;
+      else bridges.push({ upper: { way: c.n, at: c.i }, lower: { way: c.m, at: c.k } });
+      if (!isLevel) continue;
     }
     const s = ways[c.n]!;
     let of = ties.get(s);
@@ -1187,7 +1195,7 @@ function hideConflicts(ways: readonly Strand[], links: Net['links'], ties: Net['
     const isJunction = (k: number) => s.node[k]! >= 0 && (links.get(s.node[k]!)?.length ?? 0) > 1;
     let [from, to] = [i, i + 1];
     // A motorway goes on. Only what is really in the way is missing.
-    const isLarge = s.kind === 'motorway' || s.kind === 'dual' || s.isHalf;
+    const isLarge = s.kind === 'motorway' || s.kind === 'dual' || s.kind === 'rail' || s.isHalf;
     while (!isLarge && from > 0 && !isJunction(from)) from--;
     while (!isLarge && to < s.x.length - 1 && !isJunction(to)) to++;
     for (let k = from; k < to; k++) s.hidden[k] ||= 2;
@@ -1341,6 +1349,18 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings }: Net, own: 
       }
     }
   });
+  // What goes through below a bridge stays on the ground there, or all roads of a junction would push each other up.
+  const grounded = new Map<Strand, Set<number>>();
+  const isUpper = new Set(bridges.map(({ upper }) => `${upper.way} ${upper.at}`));
+  for (const { lower } of bridges) for (const i of [lower.at, lower.at + 1]) {
+    const s = ways[lower.way]!;
+    if (s.sample[i]! < 0 || !isHere(s.sample[i]!, around) || isUpper.has(`${lower.way} ${i}`) || decks.get(s)?.has(i)) continue;
+    let of = grounded.get(s);
+    if (!of) grounded.set(s, of = new Set());
+    if (of.has(i)) continue;
+    of.add(i);
+    limits.push([land(s, i) + 0.05, lower.way, i]);
+  }
   let up: Heights, down: Heights, meet: Heights;
   let settled: Float64Array[] = [];
   const byOrder = ways.map((_, n) => n).sort((a, b) => (isFirst(ways, a, b) ? -1 : 1));
@@ -1353,6 +1373,7 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings }: Net, own: 
   /** The larger road decides about the height where two touch each other, and the other one is there in time. */
   const settle = () => {
     settled = [];
+    const road = own;
     const has = (n: number) => decks.has(ways[n]!);
     const kindOf = (n: number) => order.indexOf(ways[n]!.kind);
     for (const n of byOrder.toSorted((a, b) => kindOf(a) - kindOf(b) || Number(has(b)) - Number(has(a)) || a - b)) {
@@ -1364,8 +1385,17 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings }: Net, own: 
       const pulls: { at: number; by: number }[] = [];
       for (let i = 0; i < s.x.length; i++) {
         if (s.sample[i]! < 0) continue;
-        if (decks.get(s)?.has(i)) {
-          pulls.push({ at: i, by: 0 });
+        if (decks.get(s)?.has(i) || grounded.get(s)?.has(i)) {
+          pulls.push({ at: i, by: grounded.get(s)?.has(i) ? land(s, i) + 0.05 - own[i]! : 0 });
+          continue;
+        }
+        // Beside the own road, or on it, there is no other height than its own.
+        const at = Math.round(s.sample[i]!);
+        const edges = road.edgesAt(at);
+        const beside = Math.max(s.side[i]! - edges.right, edges.far - s.side[i]!) - (s.width / 2) * (1 - 0.8 * s.turn[i]!);
+        const there = lowOn(road, s.sample[i]!, s.width) - under;
+        if (beside < 1.5 && Math.abs(there - own[i]!) < 3.4 && !road.isTunnel(at)) {
+          pulls.push({ at: i, by: there - own[i]! });
           continue;
         }
         let [best, by]: [number, number | null] = [Infinity, null];
@@ -1395,7 +1425,7 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings }: Net, own: 
       }
       // Between two places that are fixed, the slope is as even as it can be.
       const isFixed = new Set(pulls.map((p) => p.at));
-      for (let round = 0; round < 24; round++) {
+      for (let round = 0; round < 90; round++) {
         let isSteep = false;
         for (let i = 1; i + 1 < own.length; i++) {
           if (isFixed.has(i) || s.sample[i - 1]! < 0 || s.sample[i + 1]! < 0) continue;

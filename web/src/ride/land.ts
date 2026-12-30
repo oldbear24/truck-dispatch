@@ -2,7 +2,7 @@ import earcut from 'three/src/extras/lib/earcut.js';
 import type { Net, Raised, Strand } from './net';
 import { chance, type Frame, type Path } from './path';
 import { besideWay, MeshBuilder, type Near, type Piece, ThingsBuilder, type Tone } from './pieces';
-import { isPaved, linesOf, shoulderOf, sideTone, stopsOf, stripAt, toneOfWay } from './strips';
+import { isPaved, linesOf, type Run, runsOf, shoulderOf, sideTone, stopsOf, stripAt, toneOfWay } from './strips';
 import { type Area, type Box, isInside, type Land, type Line, type LineKind, type Points, type Town } from './tiles';
 import type { Surface } from './surface';
 import { addTown, type Landmark } from './town';
@@ -27,6 +27,8 @@ const toneOf = ({ ground, shade }: Area): Tone => {
 
 const waters = { stream: 2, river: 7 } as const;
 /** What lies on top of what. */
+/** Metres beside the way of the truck up to which streets have kerbs and lines. */
+const linesSeen = 90;
 const order: LineKind[] = ['track', 'rail', 'street', 'ramp', 'road', 'dual', 'motorway'];
 
 /** Cuts off everything outside of a box. What remains can have edges on top of each other, which nobody sees. */
@@ -111,39 +113,46 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
   const isRaised = new Map<Strand, Set<number>>();
   for (const { way, at } of around.raised) isRaised.set(way, (isRaised.get(way) ?? new Set()).add(at));
   const ways = (around.net?.ways ?? []).filter((w) => w.x.some((_, i) => i > 0 && touches(boxOfPart(w, i), wide)));
-  const each = (kind: LineKind, see: (way: Strand, i: number) => void) => {
-    for (const way of ways) if (way.kind === kind) for (let i = 1; i < way.x.length; i++) if (touches(boxOfPart(way, i), wide) && !isRaised.get(way)?.has(i - 1) && !way.hidden[i - 1]) see(way, i - 1);
-  };
-  for (const kind of order) each(kind, (way, i) => {
-    const half = way.width / 2;
-    roads.push([way.x[i]!, way.z[i]!, way.x[i + 1]!, way.z[i + 1]!]);
-    // Nobody sees the kerbs from far away.
-    if (!isPaved(kind) || way.sample[i]! < 0) return;
-    const isTown = way.isTown[i] === 1;
-    const wide = half + shoulderOf(isTown);
-    paint(stripAt(way, i, -wide, wide), sideTone(isTown), detail);
+  /** Kerbs and lines are only there close to the way of the truck. */
+  const isClose = (way: Strand, i: number) => way.sample[i]! >= 0 && Math.abs(way.side[i]!) < linesSeen;
+  const flat = ways.map((way) => {
+    const ats: number[] = [];
+    for (let i = 0; i + 1 < way.x.length; i++) if (touches(boxOfPart(way, i + 1), wide) && !isRaised.get(way)?.has(i) && !way.hidden[i]) ats.push(i);
+    return { way, ats, runs: runsOf(way, ats, (p, q) => isClose(way, p) === isClose(way, q) && (!isClose(way, p) || way.bare[p] === way.bare[q])) };
   });
-  for (const kind of order) each(kind, (way, i) => paint(stripAt(way, i, -way.width / 2, way.width / 2), toneOfWay(kind), isPaved(kind) ? streets : detail));
+  const each = (kind: LineKind, see: (way: Strand, run: Run) => void) => { for (const { way, runs } of flat) if (way.kind === kind) for (const run of runs) see(way, run); };
+  for (const kind of order) each(kind, (way, { at, until }) => {
+    const half = way.width / 2;
+    roads.push([way.x[at]!, way.z[at]!, way.x[until]!, way.z[until]!]);
+    if (!isPaved(kind) || !isClose(way, at)) return;
+    const isTown = way.isTown[at] === 1;
+    const wide = half + shoulderOf(isTown);
+    paint(stripAt(way, at, -wide, wide, 0, 1, until), sideTone(isTown), detail);
+  });
+  for (const kind of order) each(kind, (way, { at, until }) => paint(stripAt(way, at, -way.width / 2, way.width / 2, 0, 1, until), toneOfWay(kind), isPaved(kind) ? streets : detail));
   for (const { x, z, way, at } of around.net?.bends ?? []) {
     if (x < wide[0] || z < wide[1] || x > wide[2] || z > wide[3] || isRaised.get(way)?.has(at) || isRaised.get(way)?.has(at - 1)) continue;
     const round = (reach: number): Points => Array.from({ length: 8 }, (_, k) => [x + Math.sin((k * Math.PI) / 4) * reach, z + Math.cos((k * Math.PI) / 4) * reach]).flat();
     const isTown = way.isTown[at] === 1;
-    if (way.sample[at]! >= 0) paint(round(way.width / 2 + shoulderOf(isTown)), sideTone(isTown), detail);
+    if (isClose(way, at)) paint(round(way.width / 2 + shoulderOf(isTown)), sideTone(isTown), detail);
     paint(round(way.width / 2), toneOfWay(way.kind), streets);
   }
-  // Nobody sees the lines from far away.
-  for (const kind of order) if (isPaved(kind)) each(kind, (way, i) => {
-    if (way.sample[i]! < 0) return;
-    const { edges, dashed } = linesOf(kind, way.width);
-    edges.forEach((side, k) => { if (!(way.bare[i]! & (1 << k))) paint(stripAt(way, i, side - 0.1, side + 0.1), 'line', lines); });
-    for (const stop of stopsOf(way)) if (stop.at === i) {
-      const share = 0.5 / Math.max(1, Math.hypot(way.x[i + 1]! - way.x[i]!, way.z[i + 1]! - way.z[i]!));
-      const a = Math.min(1 - share, stop.share);
-      const half = way.width / 2 - 0.1;
-      paint(stripAt(way, i, stop.way > 0 ? 0 : -half, stop.way > 0 ? half : 0, a, a + share), 'line', lines);
+  for (const { way, ats, runs } of flat) {
+    if (!isPaved(way.kind)) continue;
+    const { edges, dashed } = linesOf(way.kind, way.width);
+    for (const { at, until } of runs) if (isClose(way, at)) edges.forEach((side, k) => { if (!(way.bare[at]! & (1 << k))) paint(stripAt(way, at, side - 0.1, side + 0.1, 0, 1, until), 'line', lines); });
+    const stops = stopsOf(way);
+    for (const i of ats) {
+      if (!isClose(way, i)) continue;
+      for (const stop of stops) if (stop.at === i) {
+        const share = 0.5 / Math.max(1, Math.hypot(way.x[i + 1]! - way.x[i]!, way.z[i + 1]! - way.z[i]!));
+        const a = Math.min(1 - share, stop.share);
+        const half = way.width / 2 - 0.1;
+        paint(stripAt(way, i, stop.way > 0 ? 0 : -half, stop.way > 0 ? half : 0, a, a + share), 'line', lines);
+      }
+      if (i % 2 === 0 && !(way.bare[i]! & 4)) for (const side of dashed) paint(stripAt(way, i, side - 0.09, side + 0.09, 0.1, 0.8), 'line', lines);
     }
-    if (i % 2 === 0 && !(way.bare[i]! & 4)) for (const side of dashed) paint(stripAt(way, i, side - 0.09, side + 0.09, 0.1, 0.8), 'line', lines);
-  });
+  }
   /** Banks and bridges, with the room that they need. */
   const banks = around.raised.map(({ way, at, from, low, isDeck }) => [way.x[at]!, way.z[at]!, way.x[at + 1]!, way.z[at + 1]!, way.width / 2 + (isDeck ? 3 : 2 + 1.5 * Math.max(0, from - low))]);
 

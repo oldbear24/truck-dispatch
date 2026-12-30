@@ -109,6 +109,7 @@ export class Road implements OwnRoad {
   private guessed = new Map<number, Known[]>();
   private guessedHeights = new Map<number, number>();
   private guessedTunnels = new Map<number, boolean>();
+  private fits = new WeakMap<Raised, Raised | null>();
   private profiles = new Map<number, Profile>();
   /** Goes up whenever something had to be worked out without its land. */
   private doubts = 0;
@@ -380,6 +381,28 @@ export class Road implements OwnRoad {
     return isWide(this.kindAt(i));
   }
 
+  /** A part of another road as it has room beside the own one: as it is, narrower on the side of the own road, or not at all. */
+  fitting(p: Raised): Raised | null {
+    let fits = this.fits.get(p);
+    if (fits !== undefined) return fits;
+    fits = null;
+    const { way, at } = p;
+    const at0 = Math.round(way.sample[at]!);
+    if (!this.isInWay(p)) fits = p;
+    else if (at0 >= 0 && way.turn[at]! < 0.6) {
+      const { far, right } = this.edgesAt(at0);
+      const isRight = way.side[at]! > (far + right) / 2;
+      const room = Math.min(...[at, at + 1].map((i) => (isRight ? way.side[i]! - right : far - way.side[i]!)));
+      const by = way.width / 2 - room + 0.2;
+      // Which side of the other road looks to the own one depends on where it leads.
+      const isSame = way.sample[at + 1]! >= way.sample[at]!;
+      const slim: Raised = { ...p, slim: isRight === isSame ? [by, 0] : [0, by] };
+      if (by > 0 && by < way.width * 0.7 && !this.isInWay(slim)) fits = slim;
+    }
+    this.fits.set(p, fits);
+    return fits;
+  }
+
   /** Whether a part of another road would be in the room of the own one, up to where a truck ends. There is no place for it then. */
   isInWay(p: Raised): boolean {
     const { sample, side } = p.way;
@@ -584,7 +607,7 @@ export class Road implements OwnRoad {
       addRing(mesh, things, ring, [...own, ...lifted.arms.filter((a) => a.ring === ring).map(({ arm }) => arm)], this.heightAt(ring.enter), this.isTown(ring.enter), x0, z0);
     }
     for (const { mouth, y } of lifted.mouths) addOpening(mesh, mouth, y, this, path, placeAt, x0, z0);
-    addRaised(mesh, lifted.parts.filter((p) => !this.isInWay(p)), this, x0, z0);
+    addRaised(mesh, lifted.parts.flatMap((p) => this.fitting(p) ?? []), this, x0, z0);
 
     const country = this.countryOf(piece);
     const ref = mostOf(this.look(piece).flatMap(({ ref }) => ref ?? []));

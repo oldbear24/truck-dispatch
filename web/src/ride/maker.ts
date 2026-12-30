@@ -232,7 +232,7 @@ export class Maker {
       return this.netOf(key).ways.flatMap((way) => way.x.slice(1).flatMap((_, at) => {
         if (way.sample[at]! < 0 || Math.floor(way.sample[at]! / pieceLength) !== piece || !this.isDrawn({ way, at }, key) || way.hidden[at]) return [];
         const part = raised.get(way)?.get(at);
-        if (part) return this.road.isInWay(part) ? [] : [{ way, at, from: part.from, to: part.to }];
+        if (part) return !this.road.fitting(part) ? [] : [{ way, at, from: part.from, to: part.to }];
         return [{ way, at, from: this.surface.heightAt(way.x[at]!, way.z[at]!), to: this.surface.heightAt(way.x[at + 1]!, way.z[at + 1]!) }];
       }));
     });
