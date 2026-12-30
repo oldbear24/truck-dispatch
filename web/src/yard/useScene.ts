@@ -62,12 +62,14 @@ export function useScene({ host, picture, yard, isActive, onStill }: Options): {
       scene.current?.dispose();
       scene.current = null;
     };
-    const giveUp = () => {
+    /** Shows the drawing instead, and says why, because nobody can see the reason in the picture. */
+    const giveUp = (why: string) => {
+      console.warn(`The yard is shown as a drawing: ${why}.`);
       close();
       setShown('still');
     };
     const onLost = () => {
-      giveUp();
+      giveUp('the graphics card has dropped the picture');
       if (attempt + 1 < attempts) timer = window.setTimeout(() => setAttempt(attempt + 1), retryAfter);
     };
 
@@ -80,7 +82,7 @@ export function useScene({ host, picture, yard, isActive, onStill }: Options): {
       timer = window.setTimeout(() => {
         if (wasAway.current) return;
         rememberLevel('still', yard);
-        giveUp();
+        giveUp(`nothing was ready after ${longestStart / 1000} seconds`);
       }, longestStart);
       const opened = await YardScene.open(host.current!, {
         level: known ?? 'full', isCalm: isCalm(), picture: latest.current.picture!, onStill: (still) => latest.current.onStill(still), onLost,
@@ -97,13 +99,12 @@ export function useScene({ host, picture, yard, isActive, onStill }: Options): {
       if (known) await opened.measure(1);
       if (isGone) return;
       if (!known && !wasAway.current) rememberLevel(level, yard);
-      if (level === 'still' && !wasAway.current) giveUp();
+      if (level === 'still' && !wasAway.current) giveUp('this device is too slow for 3D');
       else setShown('3d');
     };
     start().catch((e) => {
       if (isGone) return;
-      console.warn('The yard is shown without 3D.', e);
-      giveUp();
+      giveUp(String(e));
     });
     return close;
   }, [isWanted, attempt, host, yard]);

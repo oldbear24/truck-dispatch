@@ -72,12 +72,13 @@ function Choice({ yard, plot, catalogue, balance, speed, now, onPreview }: Props
   const start = ({ kind, level }: Offer) => run({ kind, level }, (key) => build(yard.id, plot.plot, kind, key));
   const time = (hours: number) => duration((hours * 3_600_000) / speed);
   const terms = kind && catalogue.buildings[kind];
-  const current = (shown ?? chosen?.level ?? plot.level) as BuildingLevel;
+  const current = (shown ?? (plot.level || 1)) as BuildingLevel;
+  /** What it does today, to see what another level changes. */
+  const today = kind && terms && plot.level > 0 && current > plot.level ? factsOf(kind, plot.level as BuildingLevel, terms[plot.level - 1]!, catalogue.billDays) : null;
   const details = kind && terms && (
     <div className="plot-levels">
-      <Look levels={terms.map((_, i) => (i + 1) as BuildingLevel)} now={plot.level} shown={shown ?? (plot.kind ? (plot.level as BuildingLevel) : 1)} onShow={(level) => setShown(level === plot.level ? null : level)} />
-      {plot.level > 0 && <h3 className="plot-with">{current > plot.level ? 'With' : 'At'} level {current}</h3>}
-      <Facts lines={factsOf(kind, current, terms[current - 1]!, catalogue.billDays)} costs={terms[current - 1]!.costs} billDays={catalogue.billDays} />
+      <Look levels={terms.map((_, i) => (i + 1) as BuildingLevel)} now={plot.level} shown={current} onShow={(level) => setShown(level === plot.level ? null : level)} />
+      <Facts lines={factsOf(kind, current, terms[current - 1]!, catalogue.billDays)} today={today} costs={terms[current - 1]!.costs} billDays={catalogue.billDays} />
       {current > plot.level + 1 && <p className="hint">{current > catalogue.sizes[yard.size].allows[kind].level ? `Level ${current} needs a larger yard.` : `Level ${current} comes later. It begins with level ${plot.level + 1}.`}</p>}
     </div>
   );
@@ -146,10 +147,11 @@ function Look({ levels, now, shown, onShow }: { levels: BuildingLevel[]; now: nu
   );
 }
 
-function Facts({ lines, costs, billDays }: { lines: string[]; costs: number; billDays: number }): ReactNode {
+/** What a level does. `today` holds the same lines of the level that stands there, and what is not among them gets better. */
+function Facts({ lines, today = null, costs, billDays }: { lines: string[]; today?: string[] | null; costs: number; billDays: number }): ReactNode {
   return (
     <ul className="plot-facts">
-      {lines.map((line) => <li key={line}>{line}</li>)}
+      {lines.map((line) => <li key={line} className={today && !today.includes(line) ? 'is-better' : undefined}>{line}{today && !today.includes(line) && <span className="better">Better</span>}</li>)}
       <li className="is-cost">Costs {money(costs)} every {billDays} game days</li>
     </ul>
   );
