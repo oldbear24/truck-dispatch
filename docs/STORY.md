@@ -168,6 +168,20 @@ On the day:
 > Bratislava to Košice, a long way behind the mountains. Old roads can be shorter from today, so look twice before you
 > choose.
 
+## Bavaria and Austria
+
+Some days before:
+
+> The map gets mountains, real ones, with snow on top and tunnels inside. Soon you can drive to Bavaria and Austria: from
+> Nuremberg to Munich, along the Danube to Vienna, and through the Alps to Klagenfurt. Check your brakes twice, and pack a
+> warm jacket.
+
+On the day:
+
+> Twelve new cities are open: Munich, Nuremberg, Regensburg, Augsburg, Würzburg, Passau, Vienna, Linz, Salzburg, Graz,
+> Innsbruck and Klagenfurt. Some old roads can be shorter from today. Nobody has written down yet which city gives a lot.
+> Is your pencil sharp?
+
 # News for other updates
 
 They follow the same rules: at most 300 characters each, and no secrets.

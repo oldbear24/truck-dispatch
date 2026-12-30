@@ -547,8 +547,12 @@ func TestSpecialLoadsComeOnTop(t *testing.T) {
 		if n, most := special(c.ID), w.character(c.ID).SpecialLoads(); n > most {
 			t.Errorf("%s has %d special loads, want at most %d", c.Name, n, most)
 		}
-		if n := w.open(c.ID); n < 1 || n > w.character(c.ID).Loads {
-			t.Errorf("%s has %d usual loads of %d", c.Name, n, w.character(c.ID).Loads)
+		// When all of them end soon, the market adds one more, so that nobody gets stuck
+		// there. Then the city has too many for a moment.
+		lasting := w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE from_city = '%s' AND `+usualOffer+` AND company_id IS NULL AND expires_at > '%s'`,
+			c.ID, w.clock.now().Add(w.Game.clock.Real(alwaysOpen)).Format(time.RFC3339Nano)))
+		if n, most := w.open(c.ID), w.character(c.ID).Loads; n < 1 || n > most && (n > most+1 || lasting > 1) {
+			t.Errorf("%s has %d usual loads of %d, and %d of them stay for a while", c.Name, n, most, lasting)
 		}
 		_, seasonal := sim.Split(c.Seasonal)
 		if n := w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE from_city = '%s' AND trailer <> 'curtain' AND NOT cargo = ANY ('{%s}')`, c.ID, joined(slices.Concat(c.Special().Sends, seasonal)))); n != 0 {

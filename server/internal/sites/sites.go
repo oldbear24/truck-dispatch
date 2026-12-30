@@ -1,12 +1,13 @@
-// Package sites knows the real places where companies can have a yard. The list comes
-// from OpenStreetMap and has a licence of its own, see sites.csv, so it is kept apart
-// from the game rules.
+// Package sites knows the real places where companies can have their yards. The list
+// comes from OpenStreetMap and has a licence of its own, see sites.csv, so it is kept
+// apart from the game rules. The command sites makes it.
 package sites
 
 import (
 	_ "embed"
 	"encoding/csv"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -15,66 +16,74 @@ import (
 //go:embed sites.csv
 var file string
 
-// Site is a piece of land beside a road that every truck may use.
+// Site is a piece of land at a public road that a 40 t truck may use.
 type Site struct {
-	ID      string
-	City    string
-	Name    string // of the area or the street, never of a company
-	Lon     float64
-	Lat     float64
-	Country string
+	ID   string  `json:"id"`
+	City string  `json:"city"`
+	Name string  `json:"name"` // of the street and the area, never of a company
+	Lon  float64 `json:"lon"`
+	Lat  float64 `json:"lat"`
 
-	Motorway int // minutes to the next one
+	// MotorwayMinutes is how long a truck drives to the next entrance of a motorway.
+	MotorwayMinutes int    `json:"motorwayMinutes"`
+	Country         string `json:"country"` // such as "DE"
 }
 
 type table struct {
 	all    []Site
-	byID   map[string]Site
+	byID   map[string]int
 	byCity map[string][]Site
 }
 
 var load = sync.OnceValue(func() table {
-	all, err := parse(file)
+	all, err := Parse(file)
 	if err != nil {
 		panic(err) // the list is a part of the program, and a test reads it
 	}
-	t := table{all, make(map[string]Site, len(all)), map[string][]Site{}}
-	for _, s := range all {
-		t.byID[s.ID] = s
+	t := table{all, make(map[string]int, len(all)), map[string][]Site{}}
+	for i, s := range all {
+		t.byID[s.ID] = i
 		t.byCity[s.City] = append(t.byCity[s.City], s)
 	}
 	return t
 })
 
-// All returns every site. Nobody may change the list.
-func All() []Site { return load().all }
+// All returns every site, those of one city together.
+func All() []Site { return slices.Clone(load().all) }
 
-// ByID finds a site. One that a newer list does not have any more is not found.
+// In returns the sites of a city.
+func In(city string) []Site { return slices.Clone(load().byCity[city]) }
+
+// ByID finds a site.
 func ByID(id string) (Site, bool) {
-	s, ok := load().byID[id]
-	return s, ok
+	t := load()
+	i, ok := t.byID[id]
+	if !ok {
+		return Site{}, false
+	}
+	return t.all[i], true
 }
 
-// In returns the sites of a city, always in the same order. Nobody may change the list.
-func In(city string) []Site { return load().byCity[city] }
-
-func parse(text string) ([]Site, error) {
+// Parse reads a list. The command sites needs it, too, to keep what is there.
+func Parse(text string) ([]Site, error) {
 	r := csv.NewReader(strings.NewReader(text))
 	r.Comment = '#'
-	r.FieldsPerRecord = 7
 	rows, err := r.ReadAll()
 	if err != nil {
 		return nil, fmt.Errorf("sites: %w", err)
 	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("sites: the list has no names of its columns")
+	}
 	var all []Site
-	for _, row := range rows[1:] { // after the names of the columns
+	for _, row := range rows[1:] {
 		lon, errLon := strconv.ParseFloat(row[3], 64)
 		lat, errLat := strconv.ParseFloat(row[4], 64)
 		minutes, errMinutes := strconv.Atoi(row[5])
 		if errLon != nil || errLat != nil || errMinutes != nil {
-			return nil, fmt.Errorf("sites: %s has no place", row[0])
+			return nil, fmt.Errorf("sites: %s has a wrong number", row[0])
 		}
-		all = append(all, Site{ID: row[0], City: row[1], Name: row[2], Lon: lon, Lat: lat, Motorway: minutes, Country: row[6]})
+		all = append(all, Site{ID: row[0], City: row[1], Name: row[2], Lon: lon, Lat: lat, MotorwayMinutes: minutes, Country: row[6]})
 	}
 	return all, nil
 }

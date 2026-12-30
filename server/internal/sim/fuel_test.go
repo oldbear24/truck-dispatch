@@ -445,7 +445,7 @@ func TestPumpsAreLikeTheRealOnes(t *testing.T) {
 	if every := 100 * float64(n) / km; every < 1.8 || every > 2.3 || gaps[len(gaps)/2] < 20 || gaps[len(gaps)/2] > 32 || none > roads/20 {
 		t.Error("want 2.0, 25 minutes and 2%")
 	}
-	if kinds["services"] < n*7/10 || kinds["fuel"] < n/12 || countries["DE"] < n/3 || countries["CZ"] < n/8 || countries["PL"] < n/8 || countries["SK"] < n/50 {
+	if kinds["services"] < n*7/10 || kinds["fuel"] < n/12 || countries["DE"] < n/3 || countries["CZ"] < n/8 || countries["PL"] < n/12 || countries["AT"] < n/15 || countries["SK"] < n/50 { // about as many as cities
 		t.Errorf("%v in %v", kinds, countries)
 	}
 }

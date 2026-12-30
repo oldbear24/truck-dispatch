@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -27,13 +28,17 @@ type largerMap struct {
 	detourRouter
 	isOld bool
 	fails func(asked int) error
+	mu    sync.Mutex
 	asked int
 }
 
 func (r *largerMap) Route(_ context.Context, from, to routing.LonLat, _ string) (routing.Route, error) {
+	r.mu.Lock()
 	r.asked++
+	asked := r.asked
+	r.mu.Unlock()
 	if r.fails != nil {
-		if err := r.fails(r.asked); err != nil {
+		if err := r.fails(asked); err != nil {
 			return routing.Route{}, err
 		}
 	}
@@ -440,7 +445,8 @@ func TestMapGrowsAgain(t *testing.T) {
 	}{
 		{0, map[string]bool{"berlin szczecin": true, "goettingen chemnitz": true, "brno katowice": true, "hamburg kiel": false}},
 		{1, map[string]bool{"berlin szczecin": false, "goettingen chemnitz": true, "leipzig goettingen": true, "brno katowice": true, "wroclaw opole": false}},
-		{2, map[string]bool{"goettingen chemnitz": false, "brno katowice": true, "prague plzen": false, "hamburg kiel": false}},
+		{2, map[string]bool{"goettingen chemnitz": true, "brno katowice": true, "prague plzen": false, "hamburg kiel": false}}, // the first one now through Franconia
+		{3, map[string]bool{"plzen dresden": true, "erfurt prague": true, "brno bratislava": true, "ostrava katowice": false, "poprad kosice": false, "hamburg kiel": false}},
 	} {
 		w.exec(`UPDATE route_cache SET map_level = $1`, tc.level)
 		again := map[string]bool{}
@@ -582,13 +588,15 @@ func (r *ending) Route(ctx context.Context, from, to routing.LonLat, class strin
 // A server with two more parts of the map starts while the route planner still has
 // the map of the version before. One world has never seen that one either.
 func TestTwoPartsComeAtOnce(t *testing.T) {
-	for _, before := range []struct{ cities, level int }{{24, 0}, {31, 1}} {
+	for _, before := range []struct{ cities, level int }{{24, 0}, {31, 1}, {39, 3}} {
 		t.Run(fmt.Sprint(before.cities, " cities"), func(t *testing.T) {
 			w := newEarth(t)
 			r := &ending{fakeRouter: fakeRouter{drive: drive}, parts: map[routing.LonLat]int{}}
 			for i, c := range StartCities {
 				for _, p := range w.atlas[c.ID].places {
 					switch {
+					case i >= 39:
+						r.parts[p.position()] = 4 // Bavaria and Austria
 					case i >= 34:
 						r.parts[p.position()] = 3 // Slovakia
 					case i >= 31:
@@ -609,7 +617,7 @@ func TestTwoPartsComeAtOnce(t *testing.T) {
 			w.exec(`UPDATE route_cache r SET meters = least(600000, 111200 * sqrt(((a.lon - b.lon) * cos(radians(a.lat))) ^ 2 + (a.lat - b.lat) ^ 2))
 				FROM place a, place b WHERE a.id = r.from_place AND b.id = r.to_place AND r.from_city <> r.to_city`)
 			w.exec(`UPDATE route_cache SET map_level = $1`, before.level)
-			w.exec(`UPDATE route_cache SET meters = 900000 WHERE from_city = 'goettingen' AND to_city = 'chemnitz'`)
+			w.exec(`UPDATE route_cache SET meters = 900000 WHERE from_city = 'goettingen' AND to_city = 'chemnitz'`) // through Thuringia, or through Upper Franconia
 			company := w.found("Old Company", "prague")
 
 			r.level.Store(int32(before.level))

@@ -2,6 +2,7 @@ package game
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,15 +20,26 @@ import (
 	"github.com/oldbear24/truck-dispatch/server/internal/story"
 )
 
-// restAreas are some real ones, where trouble can be, too.
-func restAreas(n int) (list []stops.Stop) {
-	for _, s := range stops.All() {
-		if s.Kind == "rest_area" && s.Trucks && s.Near != "" && len(list) < n {
-			list = append(list, s)
+// testStops has real stops by their ids, which never change. A part of the list of all
+// stops would be another one with every new region of the map.
+//
+//go:embed testdata/stops-of-the-tests.txt
+var testStops string
+
+func stopsOf(heading string) (list []stops.Stop) {
+	_, text, _ := strings.Cut(testStops, heading+"\n")
+	for _, id := range strings.Fields(text) {
+		s, ok := stops.ByID(id)
+		if !ok {
+			break // the next heading
 		}
+		list = append(list, s)
 	}
 	return list
 }
+
+// restAreas are some real ones, where trouble can be, too.
+func restAreas(n int) []stops.Stop { return stopsOf("rest areas")[:n] }
 
 // newRoad has roads from Prague to Hamburg and on to Kiel with stops at the road,
 // one every so often, and with points, so that somebody can break down there.

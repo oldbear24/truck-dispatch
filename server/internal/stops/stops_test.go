@@ -9,7 +9,7 @@ import (
 func TestTheListMakesSense(t *testing.T) {
 	ids, kinds, trucks := map[string]bool{}, map[string]int{}, 0
 	for _, s := range All() {
-		if ids[s.ID] || s.ID == "" || s.Lon < 5 || s.Lon > 23 || s.Lat < 47 || s.Lat > 56 {
+		if ids[s.ID] || s.ID == "" || s.Lon < 5 || s.Lon > 23 || s.Lat < 46 || s.Lat > 56 {
 			t.Errorf("%+v needs an id of its own and a position on the map", s)
 		}
 		ids[s.ID] = true
@@ -35,7 +35,7 @@ func TestCountryOfAStop(t *testing.T) {
 	for _, s := range All() {
 		count[s.Country]++
 	}
-	if count["DE"] < 6_000 || count["CZ"] < 3_000 || count["PL"] < 2_000 || count["SK"] < 1_000 || count["DE"]+count["CZ"]+count["PL"]+count["SK"] < len(All())-20 {
+	if count["DE"] < 6_000 || count["CZ"] < 3_000 || count["PL"] < 2_000 || count["SK"] < 1_000 || count["AT"] < 2_500 || count["DE"]+count["CZ"]+count["PL"]+count["SK"]+count["AT"] < len(All())-20 {
 		t.Errorf("stops by country: %v", count)
 	}
 	for id, want := range map[string]string{
@@ -52,6 +52,10 @@ func TestCountryOfAStop(t *testing.T) {
 		"n1026517289":  "CZ", // near Prague
 		"n3543524878":  "DE", // near Bremen
 		"n13738225412": "PL", // Ożarowice
+		"w322551671":   "AT", // Walserberg, on the side to Salzburg
+		"w322551672":   "DE", // Walserberg, over the motorway
+		"w316864148":   "DE", // Kiefersfelden, right before Kufstein
+		"w533020665":   "AT", // Suben
 	} {
 		if s, ok := ByID(id); !ok || s.Country != want {
 			t.Errorf("%s near %s is in %s, want %s", id, s.Near, s.Country, want)

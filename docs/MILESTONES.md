@@ -97,6 +97,10 @@ sometimes overlap the road
 - [ ] Roundabouts are round (the owner saw it on 29 December 2026): the truck drives around a green middle, with the other roads that lead in and out
 - [ ] No two roads lie on each other or flicker, and nothing grows through a road
 
+**2.8 Accessories in their right size, part 1**, the owner asked for it on 30 December 2026: name plates and horns are huge
+- [ ] Name plates in the window and in front, horns and mascots have a real size and stand in the right place
+- [ ] Every other accessory was looked at on every vehicle. What is quick gets fixed now
+
 ## Step 3: Wear, repair and old trucks
 
 **Goal:** a truck is something that one cares for, and the workshop gets a real job. **Done when:** looking after trucks earns clearly more than
@@ -116,6 +120,8 @@ driving them until they break, and twenty trucks can be cared for by rules.
 - [ ] Service book: every repair, the cost per km, a hint when selling is cheaper
 - [ ] Rules instead of clicks, such as "replace parts below 30%, in my own workshop, up to 800 EUR"
 - [ ] The police also looks at tyres and brakes
+- [ ] When a truck breaks down badly, another own truck can come and take over its load
+- [ ] The player can lower a risk before the trip: with a service, with insurance (step 7), or with a safer road
 
 **3.3 Trucks with a past (M3)**
 - [ ] Used truck ads with photos, sellers who do not always tell the truth, and haggling
@@ -127,12 +133,13 @@ driving them until they break, and twenty trucks can be cared for by rules.
 - [ ] 12-tonne trucks for city freight
 - [ ] Upgrades that do something and that one sees in 3D: spoiler, skirts, larger tank, better cab
 - [ ] New trucks need some days until they are delivered, renting for a short time
+- [ ] Trucks differ in more than price: power, fuel, comfort of the cab, how reliable they are, what they are still worth, and the emission class that counts for tolls
 - [ ] Number plates (new, the owner asked for them on 30 December 2026): every truck, van, trailer and service truck has its own, in the style of its country and region. One sees it in 3D and on its
   card, and other cars in "Ride along" have plates, too
 - [ ] A number plate with a text of the player's choice, for some money
-- [ ] Name sign in the window (new): small and lit, with the name of the truck or of the driver, and it glows at night
 - [ ] Pennants in the window (new): a small flag for each country where the truck has been
 - [ ] Big numbers on the clock (new): at 100,000 km and more, the truck gets a small badge, there is cake in the yard, and its diary has a line about it
+- [ ] Accessories, part 2: finer models for what is not good after part 1, and accessories that fit each cab
 - [ ] Dirt, rust, worn tyres and damage in 3D, a click on a part shows its condition
 - [ ] Accidents: rare, never deadly, with damage and a few days off. A total loss is possible, and the player sees the risk before
 
@@ -170,6 +177,9 @@ driving them until they break, and twenty trucks can be cared for by rules.
 - [ ] Relay (new): two trucks meet halfway at a real rest area and change their trailers, so both drivers sleep at home and the load arrives earlier. First with own trucks, with those of friends in step 9
 - [ ] The plan of a relay shows both trips together, what it saves, and what happens if one of the two is late
 - [ ] Wages and applicants differ by city and country (M3)
+- [ ] Languages of drivers: whoever speaks the language of a country has fewer problems there
+- [ ] Unhappy drivers can be hired away by other companies, and good ones can be won
+- [ ] A driver can surprise in a good way, for example calm down a nervous customer (STORY.md)
 
 **Your own talents (new, the owner chose it on 30 December 2026)**
 - [ ] The player ("You") gets experience from what the company does well: punctual trips, good plans, helping others
@@ -251,6 +261,7 @@ on top of each other, and roads beside each other touch. Side roads are only fla
 - [ ] Contracts: the same trip every week, with targets, extra pay and penalties (M5)
 - [ ] Tenders with sealed offers over 12 to 24 real hours (M5)
 - [ ] A name for what one does well: cooled food, steel, city freight, special transports (M5)
+- [ ] A good reputation: some loads, customers and tenders come only to companies that are punctual and careful (M5)
 - [ ] Loading times: a booked time at the ramp, and pay for waiting (M2)
 - [ ] Several stops on one trip (M2)
 - [ ] Sensitive cargo: temperature, papers for dangerous goods, securing the load (M2)
@@ -259,8 +270,13 @@ on top of each other, and roads beside each other touch. Side roads are only fla
 - [ ] An own truck can take the rest of a load that is too heavy (known gap)
 - [ ] Two fuel stops on a very long trip (known gap)
 - [ ] Industries: factories that make and need goods, so that loads follow from them (M5)
+- [ ] Prices follow supply and demand on each road, and a road that everybody uses pays less for some time (M5)
+- [ ] More kinds of cargo: liquids, cars, large machines, building material, and freight of high value that thieves like
+- [ ] Trouble with cargo: a customer rejects damaged goods, or something was stolen. A good lock, a guarded place and a careful driver help
 - [ ] Special trailers for more freight: box, tanker, flatbed, low-loader, car carrier (M2)
 - [ ] Hints for the way back, so that fewer trucks drive empty (M2)
+- [ ] Map of good roads: where the own company earned most for each km, as colours on the map (M2)
+- [ ] Freight as a table with filters for large companies
 - [ ] Stamp book (new): every new place of a customer gives a stamp on the delivery note, and the player tries to get all of them
 
 **Friends in every city (new)**
@@ -293,14 +309,16 @@ on top of each other, and roads beside each other touch. Side roads are only fla
 - [ ] Finance page: forecast, profit by truck, road and customer (M5)
 - [ ] Green transport: electric and gas trucks with their own limits, charging in the own yard, customers who pay for it (M5)
 - [ ] Limits on growth: a large company needs an office and managers (M5)
-- [ ] Headquarters, regional offices and branch managers for 20 to 100 trucks (M4, M5)
+- [ ] Branch managers for 20 to 100 trucks, who plan a whole region by rules (M5). Headquarters and regional offices of PLAN.md 4.4 are the admin centre of the property market below, so they are planned only once
+- [ ] More people in the office: sales finds customers, an accountant watches the costs (M5)
 - [ ] Ten trucks take longer than today: about 6 weeks is the goal of the plan, 2 to 3 weeks is the truth
 
 - [ ] Sponsoring (new): the company pays for a football team or a town festival. Its name is on the wall of the stadium and in "Ride along", and more small customers come from that city
 
 **Property market (new, the owner asked for it on 30 December 2026)**
 - [ ] Finished buildings for sale at real places on the map, a few in each city, also where the company has no yard. The yard is where one builds, and this is what one buys
-- [ ] Admin centre: needed for a really large company. More dispatchers, branch managers for far cities, less work for the player. In the middle of a city, with the name of the company on the roof
+- [ ] Admin centre: the headquarters of PLAN.md. It is needed for a really large company: more dispatchers, branch managers for far cities, less work for the player. In the middle of a city, with the name of the company on the roof.
+  In another country, it is the regional office that helps with the rules there
 - [ ] Workshop in another city: own service trucks also start there, and vehicles get their repairs there
 - [ ] Warehouse in another city: loads can wait there, and own lines meet there
 - [ ] Truck stop at a motorway: own drivers sleep there safely and for free, others pay. It can get a fuel station, a restaurant and a motel
@@ -377,7 +395,7 @@ on top of each other, and roads beside each other touch. Side roads are only fla
 - [ ] Groupage: small loads of several customers in one truck (M4)
 - [ ] Splitting a long trip: one truck brings it, another one takes it on (M4)
 - [ ] Cold store, tank farm and container yard for special freight (M4)
-- [ ] Workers and forklifts, more docks, solar roofs (M4)
+- [ ] Workers and forklifts, and modules for buildings: more docks, solar roof, rest room, a charging place (M4)
 - [ ] Renting out space to other players (M4)
 - [ ] Driver academy: training and licences (M4)
 - [ ] Rare plots at a port or a railway terminal, with a crane (M4)
@@ -433,6 +451,8 @@ roads, balance, news, memory and size on the server, and the owner's yes before 
 
 - [ ] Ferries as a part of a trip, the driver can rest on board (M6)
 - [ ] Closed borders and what they do to trips on the road (M6)
+- [ ] Waiting at a border with customs, such as Switzerland, and papers that make it quicker
+- [ ] Other currencies: today everything is in euros. Exchange rates only if they make the game better, and not only harder
 - [ ] Special rules by country: weight, tolls, emission classes
 
 ## Step 13: Ports and the world
@@ -451,6 +471,7 @@ roads, balance, news, memory and size on the server, and the owner's yes before 
 One or two of these come with every step, because they are small and make people smile.
 
 - [ ] Postcards from drivers, with a wall for them in the Notebook (M2)
+- [ ] A complete country of postcards brings something for the yard
 - [ ] Own road map: every road that was driven lights up, with a percentage (M2)
 - [ ] Special jobs: a stage for a band, a wind turbine blade with an escort, the Christmas tree for Prague (M2)
 - [ ] The ghost truck, and grandfather's secret (M2)
@@ -502,20 +523,20 @@ The owner saw these three on 30 December 2026 and did not choose them.
 
 *The first ideas got a step on 29 December 2026: museum, open day and towing truck in step 3, relay in step 4, "What if" in step 5, own lines, the
 evening round and the loading puzzle in step 6, Radio Karel and living cities in step 8, trailers on trains in step 11, opening a country together in
-step 12, and Colleague on tour in S. Eleven small details followed on 30 December: name sign, pennants and big numbers in step 3, clothes, life around the yard, greetings and lunch in step 4,
+step 12, and Colleague on tour in S. Ten small details followed on 30 December: pennants and big numbers in step 3, clothes, life around the yard, greetings and lunch in step 4,
 fuel prices on signs and cargo that one sees in step 5, the stamp book in step 6, and the horn in S.*
 
 ## Where each idea of the plan is
 
 | PLAN.md | Here |
 |---|---|
-| 4.1 Load, cargo classes, loading times, sensitive cargo, empty running, places to load and unload | Step 6, places are done |
+| 4.1 Load, cargo classes, reputation, loading times, sensitive cargo, rejected and stolen cargo, empty running, places to load and unload | Step 6, places are done |
 | 4.1 Trip with several stops, groupage | Steps 6 and 11 |
 | 4.1 Planner, driving bans, weather on the map | Step 5 |
 | 4.1 Driver hours, parking for the night | Step 4 |
 | 4.1 Ferries | Step 12 |
 | 4.1 Fuel stops, stops that are out of order | Step 1 |
-| 4.1 Service trucks, incidents, how bad and how often, messages of drivers | Step 2, accidents in step 3, theft in steps 4 and S |
+| 4.1 Service trucks, incidents, how bad and how often, messages of drivers | Step 2, accidents and another truck that takes over in step 3, border delay in step 12, theft in steps 4, 6 and S |
 | 4.1 Better dispatchers | Step 4, a second one in step 2 |
 | 4.2 Tractors, vehicle sizes, upgrades, acquisition, used trucks | Step 3, electric ones in step 7 |
 | 4.2 Trailers | Three kinds are done, more in step 6 |
@@ -523,11 +544,12 @@ fuel prices on signs and cargo that one sees in step 5, the stamp book in step 6
 | 4.2 Truck memories | Step 3 |
 | 4.2 Make it yours, company colours and logo | Done, own logo in S |
 | 4.3 Drivers, state, life, labour market | Step 4 |
-| 4.3 Staff | Mechanics in step 3, warehouse workers in 11, managers in 7 |
+| 4.3 Staff | Mechanics in step 3, warehouse workers in 11, managers, sales and accountant in 7 |
 | 4.4 Depot, workshop, warehouse, fuel station, plots of three sizes | Step 2 |
-| 4.4 Charging station, headquarters, regional office | Step 7 |
+| 4.4 Charging station, headquarters, regional office | Step 7, the last two as the admin centre of the property market |
 | 4.4 Cross-dock, cold store, tank farm, container yard, driver academy, special place | Step 11 |
 | 4.5 Freight generation, ways to get work, regular customers | Step 6 |
+| 4.5 Supply and demand, roads that pay less when all use them | Step 6 |
 | 4.5 Costs, cash flow, insurance, green transport, limits on runaway growth, no bankruptcy | Step 7 |
 | 4.5 NPC carriers, when a world is full | Step 9 |
 | 4.6 Going worldwide | Steps 12 and 13 |
@@ -547,5 +569,6 @@ fuel prices on signs and cargo that one sees in step 5, the stamp book in step 6
 | 4.13 Mail, calendar | Step 6 |
 | 4.13 Used truck ads | Step 3 |
 | 4.13 Own Home panel | S |
-| 5 Finance, buildings, inbox, load market with tenders | Steps 7, 2 and 6 |
+| 1 Currency | Step 12 |
+| 5 Finance, buildings, inbox, load market with tenders and filters, map of good roads | Steps 7, 2 and 6 |
 | 10 Known gaps | In the step that is marked with "known gap", and the small ones in step 10 |

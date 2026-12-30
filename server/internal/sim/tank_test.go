@@ -117,7 +117,7 @@ func TestFuelPrices(t *testing.T) {
 	p, q := testPrices("one world"), testPrices("another world")
 	const days = 4 * 28 * 5
 	same := 0
-	for _, country := range []string{"DE", "CZ", "PL", "SK"} {
+	for _, country := range []string{"DE", "CZ", "PL", "SK", "AT"} {
 		low, high, was := int64(math.MaxInt64), int64(math.MinInt64), int64(0)
 		var steps, guesses []float64
 		for day := range days {

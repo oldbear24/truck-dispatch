@@ -1,4 +1,4 @@
-package main
+package osm
 
 import (
 	"math"
@@ -6,53 +6,55 @@ import (
 	"strings"
 )
 
-// region is a country or a part of one, such as Saxony, as it is on the map. The
+const degree = 111.195 // km
+
+// Region is a country or a part of one, such as Saxony, as it is on the map. The
 // files have the whole border of the regions that they are made for, and pieces of
 // those around them.
-type region struct {
+type Region struct {
 	country string // such as "DE"
 	isAll   bool   // of the country, and not only a part
-	ways    []int64
-	border  [][2]point
+	Ways    []int64
+	border  [][2]Point
 	isWhole bool // the whole border is there, so one can say what is inside
 
-	low, high point
+	low, high Point
 }
 
-type point struct{ lat, lon float64 }
+type Point struct{ Lat, Lon float64 }
 
-// regionOf reads the country from the code that a region has on the map: "DE" for
+// RegionOf reads the country from the code that a region has on the map: "DE" for
 // Germany and "DE-SN" for Saxony.
-func regionOf(r relation) (region, bool) {
-	if r.tags["boundary"] != "administrative" || len(r.ways) == 0 {
-		return region{}, false
+func RegionOf(r Relation) (Region, bool) {
+	if r.Tags["boundary"] != "administrative" || len(r.Ways) == 0 {
+		return Region{}, false
 	}
 	for _, key := range []string{"ISO3166-1", "ISO3166-1:alpha2", "ISO3166-2"} {
-		if country, _, _ := strings.Cut(r.tags[key], "-"); len(country) == 2 {
-			return region{country: country, isAll: key != "ISO3166-2", ways: r.ways}, true
+		if country, _, _ := strings.Cut(r.Tags[key], "-"); len(country) == 2 {
+			return Region{country: country, isAll: key != "ISO3166-2", Ways: r.Ways}, true
 		}
 	}
-	return region{}, false
+	return Region{}, false
 }
 
-// draw makes the border out of the ways that there are.
-func (r *region) draw(ways map[int64][]int64, places map[int64]*point) {
+// Draw makes the border out of the ways that there are.
+func (r *Region) Draw(ways map[int64][]int64, places map[int64]*Point) {
 	r.isWhole = true
-	r.low, r.high = point{90, 180}, point{-90, -180}
-	for _, id := range r.ways {
+	r.low, r.high = Point{90, 180}, Point{-90, -180}
+	for _, id := range r.Ways {
 		nodes := ways[id]
 		if len(nodes) == 0 {
 			r.isWhole = false
 		}
 		for i := range nodes {
 			b := *places[nodes[i]]
-			if b == (point{}) {
+			if b == (Point{}) {
 				r.isWhole = false
 				continue
 			}
-			r.low, r.high = point{min(r.low.lat, b.lat), min(r.low.lon, b.lon)}, point{max(r.high.lat, b.lat), max(r.high.lon, b.lon)}
-			if i > 0 && *places[nodes[i-1]] != (point{}) {
-				r.border = append(r.border, [2]point{*places[nodes[i-1]], b})
+			r.low, r.high = Point{min(r.low.Lat, b.Lat), min(r.low.Lon, b.Lon)}, Point{max(r.high.Lat, b.Lat), max(r.high.Lon, b.Lon)}
+			if i > 0 && *places[nodes[i-1]] != (Point{}) {
+				r.border = append(r.border, [2]Point{*places[nodes[i-1]], b})
 			}
 		}
 	}
@@ -60,13 +62,13 @@ func (r *region) draw(ways map[int64][]int64, places map[int64]*point) {
 
 // has reports whether a point is inside: a line from there to the north crosses the
 // border an odd number of times.
-func (r *region) has(p point) (is bool) {
-	if p.lat < r.low.lat || p.lat > r.high.lat || p.lon < r.low.lon || p.lon > r.high.lon {
+func (r *Region) has(p Point) (is bool) {
+	if p.Lat < r.low.Lat || p.Lat > r.high.Lat || p.Lon < r.low.Lon || p.Lon > r.high.Lon {
 		return false
 	}
 	for _, s := range r.border {
 		a, b := s[0], s[1]
-		if (a.lon > p.lon) != (b.lon > p.lon) && p.lat < a.lat+(p.lon-a.lon)/(b.lon-a.lon)*(b.lat-a.lat) {
+		if (a.Lon > p.Lon) != (b.Lon > p.Lon) && p.Lat < a.Lat+(p.Lon-a.Lon)/(b.Lon-a.Lon)*(b.Lat-a.Lat) {
 			is = !is
 		}
 	}
@@ -74,24 +76,24 @@ func (r *region) has(p point) (is bool) {
 }
 
 // far is how many km a point is away from the border.
-func (r *region) far(p point) float64 {
+func (r *Region) far(p Point) float64 {
 	least := math.Inf(1)
-	shrink := math.Cos(p.lat * math.Pi / 180)
+	shrink := math.Cos(p.Lat * math.Pi / 180)
 	for _, s := range r.border {
-		ax, ay := (s[0].lon-p.lon)*shrink, s[0].lat-p.lat
-		dx, dy := (s[1].lon-p.lon)*shrink-ax, s[1].lat-p.lat-ay
+		ax, ay := (s[0].Lon-p.Lon)*shrink, s[0].Lat-p.Lat
+		dx, dy := (s[1].Lon-p.Lon)*shrink-ax, s[1].Lat-p.Lat-ay
 		share := 0.0
 		if length := dx*dx + dy*dy; length > 0 {
 			share = min(max(-(ax*dx+ay*dy)/length, 0), 1)
 		}
 		least = min(least, math.Hypot(ax+share*dx, ay+share*dy))
 	}
-	return least * mapDegree
+	return least * degree
 }
 
-// countryOf says in which country a point is. The files end some kilometres behind
+// CountryOf says in which country a point is. The files end some kilometres behind
 // the border of their region. There, it is the neighbour that is closest.
-func countryOf(regions []*region, p point) string {
+func CountryOf(regions []*Region, p Point) string {
 	for _, r := range regions {
 		if r.isWhole && r.has(p) {
 			return r.country

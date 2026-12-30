@@ -324,7 +324,25 @@ type TrailerView struct {
 
 // Trailers returns all trailers of a company.
 func (g *Game) Trailers(ctx context.Context, companyID int64) ([]TrailerView, error) {
-	rows, err := g.db.Query(ctx, `SELECT r.id, r.number, r.kind, r.city_id, r.truck_id, (SELECT b.truck_id FROM booking b WHERE b.trailer_id = r.id AND b.state = 'waiting'),
+	return g.trailers(ctx, g.db, companyID)
+}
+
+// BalanceAndTrailers reads both at the same moment. Otherwise, somebody who has just
+// bought a trailer could see it for a moment with the money from before, or the other
+// way round.
+func (g *Game) BalanceAndTrailers(ctx context.Context, companyID int64) (money sim.Money, list []TrailerView, err error) {
+	err = pgx.BeginTxFunc(ctx, g.db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		if money, err = balance(ctx, tx, companyID); err != nil {
+			return err
+		}
+		list, err = g.trailers(ctx, tx, companyID)
+		return err
+	})
+	return money, list, err
+}
+
+func (g *Game) trailers(ctx context.Context, q querier, companyID int64) ([]TrailerView, error) {
+	rows, err := q.Query(ctx, `SELECT r.id, r.number, r.kind, r.city_id, r.truck_id, (SELECT b.truck_id FROM booking b WHERE b.trailer_id = r.id AND b.state = 'waiting'),
 			r.is_inherited, r.comes_with, r.paid, r.since, l.payment, l.days, l.next_at, l.deposit, l.missed
 		FROM trailer r LEFT JOIN lease l ON l.trailer_id = r.id WHERE r.company_id = $1 AND r.gone_at IS NULL ORDER BY r.number`, companyID)
 	if err != nil {

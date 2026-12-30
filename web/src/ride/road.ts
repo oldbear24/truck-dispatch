@@ -53,6 +53,8 @@ export interface RoadPiece {
 
 /** A bridge is at least this high above the land, and the road begins to rise this many samples before it. */
 const [bridgeHigh, rampLong] = [4.2, 26];
+/** It never rises by more than this to a bridge. On the side of a mountain, the land there is cut instead. */
+const rampHigh = 7;
 /** The same for a tunnel below a river: metres from the road to the bottom of the river, and samples. */
 const [tunnelDeep, dipLong] = [9.5, 42];
 /** The land over a tunnel is at least this high above the road, and its hall is this high inside. */
@@ -78,18 +80,25 @@ function mostOf<T>(all: readonly T[]): T | undefined {
 /** How steep a road may be: metres up for each metre ahead. */
 export const steepest = { motorway: 0.057, street: 0.09 };
 
+/** How high the road lies above a line that touches only the valleys, in metres on the screen. In hills, it is in the middle between
+ *  the tops and the valleys. Where a mountain is too steep for a road, the map has a tunnel through it. Then the road stays in the
+ *  valley. Without that, it would climb half of the mountain, on a bank as high as a tower. */
+const climb = (hill: number) => (hill < 20 ? hill / 2 : Math.max(2, 10 - (hill - 20) / 5));
+
 /** Bends a line of heights as little as possible, so that it never rises or falls by more than told from one sample to the next one. */
 export function gentle(heights: Float64Array, most: (i: number) => number): Float64Array {
   // One line lies over all tops and one under all valleys, and neither is too steep. So their middle is not too steep, either.
   const [over, under] = [heights.slice(), heights.slice()];
-  const pass = (i: number, from: number) => {
-    const rise = Math.min(most(i), most(from));
-    over[i] = Math.max(over[i]!, over[from]! - rise);
-    under[i] = Math.min(under[i]!, under[from]! + rise);
+  const eachWay = (pass: (i: number, from: number) => void) => {
+    for (let i = 1; i < heights.length; i++) pass(i, i - 1);
+    for (let i = heights.length - 2; i >= 0; i--) pass(i, i + 1);
   };
-  for (let i = 1; i < heights.length; i++) pass(i, i - 1);
-  for (let i = heights.length - 2; i >= 0; i--) pass(i, i + 1);
-  return over.map((v, i) => (v + under[i]!) / 2);
+  const lower = (line: Float64Array) => (i: number, from: number) => { line[i] = Math.min(line[i]!, line[from]! + Math.min(most(i), most(from))); };
+  eachWay((i, from) => { over[i] = Math.max(over[i]!, over[from]! - Math.min(most(i), most(from))); });
+  eachWay(lower(under));
+  const road = over.map((v, i) => under[i]! + climb(v - under[i]!));
+  eachWay(lower(road)); // on its way down to a valley, it can be too steep
+  return road;
 }
 
 /** Stands for a tile that is not loaded yet. What is worked out with it is not remembered. */
@@ -241,7 +250,7 @@ export class Road {
       for (const there of far ? [k - far, k + far] : [k]) {
         if (there < 0 || there >= this.path.count) continue;
         const over = this.level[there]! - this.land[there]!;
-        if (far < rampLong && this.isBridge(there)) up = Math.max(up, (bridgeHigh - over) * smooth(1 - far / rampLong));
+        if (far < rampLong && this.isBridge(there)) up = Math.max(up, Math.min(bridgeHigh - over, rampHigh) * smooth(1 - far / rampLong));
         if (this.isUnderWater(there)) down = Math.max(down, (tunnelDeep + over) * smooth(1 - far / dipLong));
       }
     }
@@ -263,6 +272,11 @@ export class Road {
   private behindMouth(i: number): number {
     for (let k = 1; k <= mouth; k++) if (!this.isTunnel(i - k) || !this.isTunnel(i + k)) return k;
     return mouth + 1;
+  }
+
+  /** The samples from a mouth into the mountain, as far as the roof goes, which is a little longer than the hole. They can lie in the next piece. */
+  private behind(i: number, way: 1 | -1): number[] {
+    return Array.from({ length: mouth + 4 }, (_, k) => i + k * way).filter((k) => k >= 0 && k < this.path.count && this.isTunnel(k));
   }
 
   /** Where the land rises over a tunnel, it would cut through the hall. The roof hides the hole. */
@@ -333,11 +347,12 @@ export class Road {
     const heights = Float32Array.from({ length: to - from + 1 }, (_, k) => this.heightAt(from + k));
 
     interface Section extends Profile { at: (side: number, y?: number) => [number, number, number]; high: number; /** Height of the land. */ low: number; isDeck: boolean; isTunnel: boolean }
-    const sections = Array.from({ length: to - from + 1 }, (_, k): Section => {
-      const { x, z, dx, dz } = spotAt(path, from + k);
-      const high = heights[k]!;
-      return { ...this.profileAt(from + k), high, low: this.groundAt(from + k), isDeck: this.isBridge(from + k), isTunnel: this.isTunnel(from + k), at: (side, y = 0) => [x - x0 - dz * side, high + y, z - z0 + dx * side] };
-    });
+    const sectionAt = (i: number): Section => {
+      const { x, z, dx, dz } = spotAt(path, i);
+      const high = this.heightAt(i);
+      return { ...this.profileAt(i), high, low: this.groundAt(i), isDeck: this.isBridge(i), isTunnel: this.isTunnel(i), at: (side, y = 0) => [x - x0 - dz * side, high + y, z - z0 + dx * side] };
+    };
+    const sections = Array.from({ length: to - from + 1 }, (_, k) => sectionAt(from + k));
     const kind = this.kindAt((from + to) >> 1);
 
     const stripsOf = (a: Section, b: Section) => {
@@ -421,7 +436,7 @@ export class Road {
           mesh.quad(a.at(near(a)), b.at(near(b)), b.at(near(b), 0.13), a.at(near(a), 0.13), 'concrete');
         }
       }
-      if (a.isTunnel !== b.isTunnel) addMouth(mesh, a.isTunnel ? a : b, a.isTunnel ? sections.slice(Math.max(0, k - 1 - mouth), k) : sections.slice(k, k + mouth + 1));
+      if (a.isTunnel !== b.isTunnel) addMouth(mesh, a.isTunnel ? a : b, this.behind(a.isTunnel ? from + k - 1 : from + k, a.isTunnel ? -1 : 1).map(sectionAt), (x, z) => this.surfaceAt(x + x0, z + z0));
       if (!isDeck && !b.isTunnel && !isTown && i % 6 === 0 && kind !== 'street') {
         const { dx, dz } = spotAt(path, i);
         const [x, y, z] = b.at(b.right + 0.7);
@@ -465,18 +480,32 @@ export class Road {
 
 interface Hall { far: number; right: number; high: number; low: number; at: (side: number, y?: number) => [number, number, number] }
 
-/** The mouth of a tunnel: a wall with an opening for the road, and a roof over the first part of the hall. */
-function addMouth(mesh: MeshBuilder, { far, right, high, low, at }: Hall, inside: readonly Hall[]): void {
+/** The mouth of a tunnel: a wall with an opening for the road, and a roof over the first part of the hall. `inside` goes from the
+ *  mouth into the mountain. On a steep slope, the land around the hole is higher or lower than the roof, so there is a bank between them. */
+function addMouth(mesh: MeshBuilder, { far, right, high, low, at }: Hall, inside: readonly Hall[], surfaceAt: (x: number, z: number) => number): void {
+  const wide = 22; // on both sides of the road. In a bend, the hole is wider than on a straight road.
   const [left, end, top] = [far - 1.4, right + 1.4, Math.max(low - high, tunnelHigh) + 1];
   const wall = (from: number, to: number, bottom: number) => mesh.quad(at(from, bottom), at(to, bottom), at(to, top), at(from, top), 'concrete');
-  wall(left - 16, left, -2);
-  wall(end, end + 16, -2);
+  /** From below the road, or below the land where that is lower. */
+  const foot = (...sides: number[]) => Math.min(-2, ...sides.map((side) => { const [x, , z] = at(side); return surfaceAt(x, z) - high - 3; }));
+  wall(left - wide, left, foot(left - wide, left - wide / 2, left));
+  wall(end, end + wide, foot(end, end + wide / 2, end + wide));
+  mesh.quad(at(left, foot(left, end)), at(end, foot(left, end)), at(end, -0.1), at(left, -0.1), 'concrete');
   wall(left, end, tunnelHigh);
+  const roof = (s: Hall) => Math.max(s.low - s.high, tunnelHigh) + 0.3;
+  /** A place on the edge of the roof, and the land above or below it. */
+  const bank = (s: Hall, side: number) => {
+    const foot = s.at(side, roof(s));
+    return [foot, [foot[0], surfaceAt(foot[0], foot[2]), foot[2]]] as const;
+  };
+  const fill = ([a, over]: ReturnType<typeof bank>, [b, above]: ReturnType<typeof bank>) => mesh.quad(a, b, above, over, 'bank');
   for (let i = 1; i < inside.length; i++) {
     const [a, b] = [inside[i - 1]!, inside[i]!];
-    const roof = (s: Hall) => Math.max(s.low - s.high, tunnelHigh) + 0.3;
-    mesh.quad(a.at(a.far - 17, roof(a)), a.at(a.right + 17, roof(a)), b.at(b.right + 17, roof(b)), b.at(b.far - 17, roof(b)), 'bank');
+    mesh.quad(a.at(a.far - wide, roof(a)), a.at(a.right + wide, roof(a)), b.at(b.right + wide, roof(b)), b.at(b.far - wide, roof(b)), 'bank');
+    for (const side of [(s: Hall) => s.far - wide, (s: Hall) => s.right + wide]) fill(bank(a, side(a)), bank(b, side(b)));
   }
+  const last = inside.at(-1);
+  if (last) for (let i = 0; i < 6; i++) fill(bank(last, last.far - wide + (i / 6) * (last.right - last.far + 2 * wide)), bank(last, last.far - wide + ((i + 1) / 6) * (last.right - last.far + 2 * wide)));
 }
 
 /** A bridge above the road, with banks at both ends. It has no pillars, because they would stand between the camera and the truck. */
