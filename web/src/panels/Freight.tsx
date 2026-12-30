@@ -1,7 +1,7 @@
-import { type FocusEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type FocusEvent, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
 import type { City, Freight as Offer, Order, Truck, VehicleType } from '../api';
 import type { Address } from '../address';
-import { useCityName, useNames, usePlaceName } from '../cities';
+import { Cities, isNotOpen, notOpenText, useCityName, useNames, usePlaceName } from '../cities';
 import { countryOf } from '../country';
 import { emptyGoals, endOf, nextLoads } from '../fleet';
 import { clock, kilometres, money, perKm, plural } from '../format';
@@ -252,7 +252,8 @@ const nearest = 8;
 function Start({ fleet, vehicle, cities, notes, from, loads, pointed }: Pick<Props, 'fleet' | 'cities' | 'notes'> & { vehicle: VehicleType; from?: string; loads: Offer[]; pointed: Look | null }) {
   const names = useNames();
   const parked = fleet.filter((t) => t.cityId);
-  const goals = emptyGoals(cities, parked);
+  const goals = emptyGoals(cities.filter((c) => !isNotOpen(c)), parked);
+  const closed = cities.filter(isNotOpen).map((c) => c.name);
   const goal = ({ city: c, truck }: (typeof goals)[number]) => (
     <li key={c.id}>
       <Link to={{ panel: 'freight', isEmpty: true, city: c.id, from, vehicle, truck: truck.id }} data-choice={`city-${c.id}`}>
@@ -283,6 +284,7 @@ function Start({ fleet, vehicle, cities, notes, from, loads, pointed }: Pick<Pro
               <ul className="places">{goals.slice(nearest).map(goal)}</ul>
             </details>
           )}
+          {closed.length > 0 && <p className="hint">{notOpenText(closed)}</p>}
         </section>
       ) : <p className="plan-facts hint">Empty trips start from a city, so they have to wait until a {vehicle} arrives.</p>}
       {loads.length > 0 && <div className="plan-side for-loads"><LoadsMap from={loads[0]!.from} loads={loads.filter((f) => f.from === (pointed?.from ?? loads[0]!.from))} pointed={pointed} /></div>}
@@ -295,6 +297,8 @@ export function SendTruck({ city, fleet }: { city: string; fleet: Truck[] }) {
   const names = useNames();
   const parked = fleet.filter((t) => t.cityId);
   const coming = fleet.filter((t) => nextLoads(t).some((l) => l.to === city));
+  const there = useContext(Cities).get(city);
+  if (isNotOpen(there)) return <p>{notOpenText([there!.name])} You can send vehicles here when it is open.</p>;
   return (
     <>
       <p>Send a truck or a van here to see the freight.</p>
