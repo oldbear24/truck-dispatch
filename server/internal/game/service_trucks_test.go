@@ -241,7 +241,9 @@ func TestOneServiceTruckForOneVehicle(t *testing.T) {
 	for i, id := range trucks {
 		must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: id, To: "hamburg", Service: new(false)}, key(i+1)))
 	}
-	must(t, w.findSpots(t.Context()))
+	for w.count(`SELECT count(*) FROM call_spot`) == 0 { // not every road leads somewhere near
+		must(t, w.findSpots(t.Context()))
+	}
 	w.exec(`INSERT INTO game_event (run_at, kind, payload) SELECT $1, 'break_down', jsonb_build_object('tripId', id, 'leg', 0, 'at', 2400000, 'cause', 'belt') FROM trip`, w.clock.now().Add(10*time.Minute))
 	w.passGame(40 * time.Minute)
 	must(t, w.findHelp(t.Context()))
