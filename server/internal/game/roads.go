@@ -93,6 +93,12 @@ func (g *Game) offerRoad(ctx context.Context, f *freightOrder, class string) (le
 // road returns a stored road, asking the routing engine only the first time. It
 // runs outside any transaction because that call can take seconds.
 func (g *Game) road(ctx context.Context, w way) (leg, error) {
+	return g.roadBy(ctx, w, nil)
+}
+
+// roadBy does the same, but takes the answer to a question that somebody has asked
+// already, if there is one.
+func (g *Game) roadBy(ctx context.Context, w way, asked *question) (leg, error) {
 	if l, err := knownRoad(ctx, g.db, w); !errors.Is(err, pgx.ErrNoRows) {
 		return l, err
 	}
@@ -105,7 +111,12 @@ func (g *Game) road(ctx context.Context, w way) (leg, error) {
 	if err != nil {
 		return leg{}, fmt.Errorf("road from %s to %s: %w", w.from, w.to, err)
 	}
-	found, err := g.ask(ctx, a, b, w.class)
+	var found routing.Route
+	if asked != nil {
+		found, err = asked.answer(ctx)
+	} else {
+		found, err = g.ask(ctx, a, b, w.class)
+	}
 	if errors.Is(err, routing.ErrNoRoute) {
 		g.closed.Store(w, true)
 	}
@@ -126,7 +137,7 @@ const besideThePlace = 1_000
 // point by many kilometres if its map ends before, and then the road leads to
 // another town. Such a road is none.
 func (g *Game) ask(ctx context.Context, a, b routing.LonLat, class string) (routing.Route, error) {
-	found, err := g.router.Route(ctx, a, b, class)
+	found, err := g.planner.ask(ctx, func() (routing.Route, error) { return g.router.Route(ctx, a, b, class) })
 	if n := len(found.Points); err == nil && n > 0 &&
 		(routing.Distance(a, found.Points[0].LonLat) > besideThePlace || routing.Distance(b, found.Points[n-1].LonLat) > besideThePlace) {
 		return routing.Route{}, routing.ErrNoRoute
@@ -286,10 +297,21 @@ type roadPlan struct {
 	queue    []way
 	failures map[way]int
 	learned  int
+
+	ahead  map[way]*question // asked already, and not needed yet
+	atOnce int               // how many questions may be open at the same time
+	good   int               // answers since the last trouble
 }
 
 const (
 	setBack = 100 // places in the queue, after every failure
+
+	// learnAtOnce is how many roads the plan asks for at the same time. The route
+	// planner has two workers. After trouble it is only one, until there were some good
+	// answers.
+	learnAtOnce = 2
+	goodAgain   = 20
+	slowAnswer  = 10 * time.Second // counts as trouble: the server may have too little memory
 
 	// enoughCities are how many others, the nearest ones, a market has to reach
 	// before it gets all its offers. Waiting for every city would take longer with
@@ -307,7 +329,7 @@ func (g *Game) newRoadPlan(ctx context.Context) (*roadPlan, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &roadPlan{g: g, known: map[way]bool{}, open: map[string]bool{}, starts: map[string]bool{}, stocked: map[string]bool{}, failures: map[way]int{}}
+	p := &roadPlan{g: g, known: map[way]bool{}, open: map[string]bool{}, starts: map[string]bool{}, stocked: map[string]bool{}, failures: map[way]int{}, ahead: map[way]*question{}, atOnce: learnAtOnce}
 	var w way
 	if _, err := pgx.ForEachRow(rows, []any{&w.from, &w.to, &w.class}, func() error {
 		p.known[w] = true
@@ -415,6 +437,81 @@ func (p *roadPlan) onlyFailures() bool {
 	return !slices.ContainsFunc(p.missing(), func(w way) bool { return p.failures[w] == 0 })
 }
 
+// question is one to the route planner, with the answer when it is there.
+type question struct {
+	done  chan struct{}
+	found routing.Route
+	took  time.Duration
+	err   error
+}
+
+func (q *question) answer(ctx context.Context) (routing.Route, error) {
+	select {
+	case <-q.done:
+		return q.found, q.err
+	case <-ctx.Done():
+		return routing.Route{}, ctx.Err()
+	}
+}
+
+func (q *question) isOpen() bool {
+	select {
+	case <-q.done:
+		return false
+	default:
+		return true
+	}
+}
+
+// askFor returns the question for the first road of the queue. If nobody has asked it,
+// it does so now, and the same for the roads after it, as many as may be open at the
+// same time. The plan still takes the roads one after the other, so everything in the
+// world happens in the same order, only sooner.
+func (p *roadPlan) askFor(ctx context.Context) *question {
+	open := 0
+	for _, q := range p.ahead {
+		if q.isOpen() {
+			open++
+		}
+	}
+	for i, w := range p.queue[:min(p.atOnce, len(p.queue))] {
+		a, okA := p.g.atlas.place(w.from)
+		b, okB := p.g.atlas.place(w.to)
+		if p.ahead[w] != nil || i > 0 && open >= p.atOnce || !okA || !okB {
+			continue
+		}
+		q := &question{done: make(chan struct{})}
+		p.ahead[w] = q
+		open++
+		go func() {
+			defer close(q.done)
+			began := time.Now()
+			q.found, q.err = p.g.ask(ctx, a.position(), b.position(), w.class)
+			q.took = time.Since(began)
+		}()
+	}
+	return p.ahead[p.queue[0]]
+}
+
+// learnFrom decides from an answer how many questions may be open from now on. After an
+// error it waits for all others, so that there really is only one.
+func (p *roadPlan) learnFrom(ctx context.Context, q *question, err error) {
+	isGood := err == nil || errors.Is(err, routing.ErrNoRoute)
+	if isGood && (q == nil || q.isOpen() || q.took < slowAnswer) {
+		if p.good++; p.good >= goodAgain {
+			p.atOnce = learnAtOnce
+		}
+		return
+	}
+	p.good, p.atOnce = 0, 1
+	if !isGood {
+		for _, other := range p.ahead {
+			other.answer(ctx)
+		}
+		clear(p.ahead)
+	}
+}
+
 // step learns one road and puts the offers on the market that it makes possible.
 // It returns false when there is nothing left to do.
 func (p *roadPlan) step(ctx context.Context) (bool, error) {
@@ -431,9 +528,11 @@ func (p *roadPlan) step(ctx context.Context) (bool, error) {
 			return false, nil
 		}
 	}
-	w := p.queue[0]
+	w, asked := p.queue[0], p.askFor(ctx)
 	p.queue = p.queue[1:]
-	_, err := p.g.road(ctx, w)
+	_, err := p.g.roadBy(ctx, w, asked)
+	delete(p.ahead, w)
+	p.learnFrom(ctx, asked, err)
 	switch {
 	case errors.Is(err, routing.ErrNoRoute):
 		p.queue = nil // another road has to serve the same cargo
@@ -466,6 +565,7 @@ func (p *roadPlan) step(ctx context.Context) (bool, error) {
 // LearnRoads works through the plan until every road is known or ctx ends. Before
 // that, it finds the stops at the roads of an older world.
 func (g *Game) LearnRoads(ctx context.Context) {
+	ctx = inBackground(ctx)
 	if err := g.lookAtRoads(ctx); err != nil && ctx.Err() == nil {
 		slog.Warn("look for stops", "error", err) // tried again after the roads
 	}

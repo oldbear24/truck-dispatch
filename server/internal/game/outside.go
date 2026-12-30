@@ -33,8 +33,13 @@ var Regions = []Region{
 	{"moravia", "Moravia", []string{"brno", "jihlava", "olomouc", "ostrava"}, sim.Climate{Warmth: 0.5, Swing: 1.15, Wind: 0.7}},
 	{"silesia", "Silesia", []string{"katowice", "opole", "wroclaw", "zielonagora"}, sim.Climate{Warmth: 1, Swing: 1.1, Wind: 0.8}},
 	{"thuringia", "Thuringia", []string{"erfurt", "gera", "jena"}, sim.Climate{Warmth: -0.5, Swing: 1.05, Wind: 0.9}},
-	{"danube", "Danube Lowland", []string{"bratislava"}, sim.Climate{Warmth: 1.5, Swing: 1.15, Wind: 1.2}},
+	{"danube", "Danube Lowland", []string{"bratislava", "vienna"}, sim.Climate{Warmth: 1.5, Swing: 1.15, Wind: 1.2}},
 	{"carpathians", "Slovak Carpathians", []string{"banskabystrica", "kosice", "poprad", "zilina"}, sim.Climate{Warmth: -1, Swing: 1.2, Wind: 0.8}},
+	{"franconia", "Franconia", []string{"nuremberg", "wuerzburg"}, sim.Climate{Warmth: 0.5, Swing: 1.05, Wind: 0.8}},
+	{"bavaria", "Southern Bavaria", []string{"augsburg", "munich"}, sim.Climate{Warmth: -0.5, Swing: 1.05, Wind: 1}},
+	{"upperdanube", "Upper Danube", []string{"linz", "passau", "regensburg"}, sim.Climate{Warmth: 0, Swing: 1.1, Wind: 0.8}},
+	{"alps", "Northern Alps", []string{"innsbruck", "salzburg"}, sim.Climate{Warmth: -1, Swing: 1.05, Wind: 1}},
+	{"southalps", "Styria and Carinthia", []string{"graz", "klagenfurt"}, sim.Climate{Warmth: 0.5, Swing: 1.2, Wind: 0.6}},
 }
 
 const (

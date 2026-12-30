@@ -56,6 +56,17 @@ var growths = []growth{
 		{Lon: 18.37, Lat: 49.41}, {Lon: 18.45, Lat: 49.39}, {Lon: 18.56, Lat: 49.51}, {Lon: 18.94, Lat: 49.52}, {Lon: 18.97, Lat: 49.40}, {Lon: 19.02, Lat: 49.39},
 		{Lon: 19.18, Lat: 49.41}, {Lon: 19.23, Lat: 49.51}, {Lon: 19.36, Lat: 49.54}, {Lon: 19.45, Lat: 49.61}, {Lon: 19.52, Lat: 49.57},
 	}},
+	{[2]string{"munich-riem", "salzburg-siezenheim"}, []routing.LonLat{ // Bavaria and Austria, with their borders to Thuringia, Saxony, Czechia and Slovakia
+		{Lon: 10.04, Lat: 50.51}, {Lon: 10.20, Lat: 50.55}, {Lon: 10.72, Lat: 50.20}, {Lon: 10.73, Lat: 50.25}, {Lon: 10.85, Lat: 50.25}, {Lon: 10.71, Lat: 50.33},
+		{Lon: 10.83, Lat: 50.39}, {Lon: 11.12, Lat: 50.37}, {Lon: 11.15, Lat: 50.29}, {Lon: 11.25, Lat: 50.27}, {Lon: 11.25, Lat: 50.48}, {Lon: 11.35, Lat: 50.52},
+		{Lon: 11.43, Lat: 50.51}, {Lon: 11.52, Lat: 50.37}, {Lon: 11.93, Lat: 50.42}, {Lon: 12.13, Lat: 50.31}, {Lon: 12.09, Lat: 50.25}, {Lon: 12.26, Lat: 50.06},
+		{Lon: 12.55, Lat: 49.92}, {Lon: 12.40, Lat: 49.75}, {Lon: 12.52, Lat: 49.69}, {Lon: 12.66, Lat: 49.43}, {Lon: 12.79, Lat: 49.35}, {Lon: 13.03, Lat: 49.30},
+		{Lon: 13.43, Lat: 48.97}, {Lon: 13.58, Lat: 48.97}, {Lon: 13.74, Lat: 48.89}, {Lon: 13.81, Lat: 48.77}, {Lon: 14.06, Lat: 48.67}, {Lon: 14.07, Lat: 48.59},
+		{Lon: 14.33, Lat: 48.55}, {Lon: 14.47, Lat: 48.65}, {Lon: 14.70, Lat: 48.58}, {Lon: 14.81, Lat: 48.78}, {Lon: 14.98, Lat: 48.77}, {Lon: 15.02, Lat: 49.02},
+		{Lon: 15.16, Lat: 48.99}, {Lon: 15.16, Lat: 48.94}, {Lon: 15.28, Lat: 48.99}, {Lon: 15.69, Lat: 48.86}, {Lon: 15.84, Lat: 48.88}, {Lon: 16.09, Lat: 48.75},
+		{Lon: 16.38, Lat: 48.73}, {Lon: 16.54, Lat: 48.81}, {Lon: 16.68, Lat: 48.73}, {Lon: 16.90, Lat: 48.72}, {Lon: 16.95, Lat: 48.54}, {Lon: 16.84, Lat: 48.35},
+		{Lon: 17.09, Lat: 48.10}, {Lon: 17.07, Lat: 48.03}, {Lon: 17.16, Lat: 48.01},
+	}},
 }
 
 const (

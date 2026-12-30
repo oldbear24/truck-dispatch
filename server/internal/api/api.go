@@ -320,7 +320,7 @@ func (s *server) sendTrucks(ctx context.Context, conn *websocket.Conn, companyID
 	if err != nil {
 		return err
 	}
-	balance, err := s.game.Balance(ctx, companyID)
+	balance, trailers, err := s.game.BalanceAndTrailers(ctx, companyID)
 	if err != nil {
 		return err
 	}
@@ -329,10 +329,6 @@ func (s *server) sendTrucks(ctx context.Context, conn *websocket.Conn, companyID
 		return err
 	}
 	messages, err := s.game.CountMessages(ctx, companyID)
-	if err != nil {
-		return err
-	}
-	trailers, err := s.game.Trailers(ctx, companyID)
 	if err != nil {
 		return err
 	}

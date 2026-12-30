@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Asks a routes image for truck routes from one place in Prague, Wrocław, Erfurt
-# and Košice to every other place where trucks load and unload, and back, so that
-# many roads lead from one part of the map to another. Towns are only for vans, so
+# Asks a routes image for truck routes from one place in Prague, Wrocław, Erfurt,
+# Košice and Innsbruck to every other place where trucks load and unload, and back,
+# so that many roads lead from one part of the map to another. Towns are only for vans, so
 # they need a route for a van, and one from Prague is enough. It rejects
 # detours: real roads are at most 1.9 times as long as a straight line, and a few
 # kilometres more where a truck has to drive around a city. The customer of the
@@ -24,14 +24,18 @@ route() { # lon lat lon lat vehicle
 }
 
 check() { # from lon lat to lon lat vehicle
+  local most=1.9
+  # The short road from Passau to Prague leads over two bridges near Vimperk that carry
+  # only 20 and 22 t. So a 40 t truck drives by Regensburg and Plzeň, 380 to 410 km.
+  case "$1 $4" in prague-*passau-* | passau-*prague-*) most=2.2 ;; esac
   route "$2" "$3" "$5" "$6" "$7" |
-    jq -er --arg way "$1 to $4" --argjson lon "[$2,$5]" --argjson lat "[$3,$6]" '
+    jq -er --arg way "$1 to $4" --argjson lon "[$2,$5]" --argjson lat "[$3,$6]" --argjson most $most '
       ([($lon[1] - $lon[0]) * 71, ($lat[1] - $lat[0]) * 111] | map(. * .) | add | sqrt) as $straight | .trip.summary |
-      select(.length > 0.9 * $straight and .length < 1.9 * $straight + 20) | "\($way): \(.length | round) km, \(.time / 3600 * 10 | round / 10) h"' ||
+      select(.length > 0.9 * $straight and .length < $most * $straight + 20) | "\($way): \(.length | round) km, \(.time / 3600 * 10 | round / 10) h"' ||
     { echo "FAILED: no direct route from $1 to $4"; exit 1; }
 }
 
-for city in prague wroclaw erfurt kosice; do
+for city in prague wroclaw erfurt kosice innsbruck; do
   IFS=, read -r start _ _ _ lon0 lat0 < <(grep "^$city-" <<<"$places")
   [ -n "$start" ] || { echo "FAILED: no place in $city"; exit 1; }
   while IFS=, read -r id _ kind _ lon lat; do

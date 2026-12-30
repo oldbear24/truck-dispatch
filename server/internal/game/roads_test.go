@@ -112,10 +112,13 @@ func (w *world) wantSuitablePlaces(except ...string) {
 // countingRouter remembers what it was asked for.
 type countingRouter struct {
 	mapRouter
+	mu    *sync.Mutex
 	asked *[]routing.LonLat // from and to, one after the other
 }
 
 func (c countingRouter) Route(ctx context.Context, from, to routing.LonLat, class string) (routing.Route, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	*c.asked = append(*c.asked, from, to)
 	return c.mapRouter.Route(ctx, from, to, class)
 }
@@ -124,12 +127,20 @@ func (c countingRouter) Route(ctx context.Context, from, to routing.LonLat, clas
 // second for a road: every city has a load as soon as the server has asked for one
 // road for each, and all of them after 10 roads for each, a few minutes in all. The
 // rest comes in the background. Each step of the map makes that longer, because
-// every city has a road to every other one. With 39 cities, it takes 68 minutes.
+// every city has a road to every other one. The plan asks for two roads at the same
+// time, see TestTheServerAsksForTwoRoadsAtOnce. So with 51 cities, it takes 56 minutes,
+// and otherwise it would be 113.
 func TestFirstLoadsComeSoon(t *testing.T) {
 	const perRoad = time.Second / 2
 	w := newEarth(t)
 	var asked []routing.LonLat
-	w.router = countingRouter{asked: &asked}
+	var mu sync.Mutex
+	count := func() time.Duration { // roads
+		mu.Lock()
+		defer mu.Unlock()
+		return time.Duration(len(asked) / 2)
+	}
+	w.router = countingRouter{mu: &mu, asked: &asked}
 	w.process(0) // the markets are due at once, but there are no roads yet
 	if len(asked) != 0 {
 		t.Fatalf("the markets asked for %d roads", len(asked)/2)
@@ -141,7 +152,7 @@ func TestFirstLoadsComeSoon(t *testing.T) {
 		if more, err = plan.step(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		took := time.Duration(len(asked)/2) * perRoad
+		took := count() * perRoad / learnAtOnce
 		with, all := 0, 0
 		if full == 0 {
 			for _, c := range StartCities {
@@ -160,7 +171,7 @@ func TestFirstLoadsComeSoon(t *testing.T) {
 			full = took
 		}
 	}
-	whole := time.Duration(len(asked)/2) * perRoad
+	whole := count() * perRoad / learnAtOnce
 	t.Logf("at %v for each of %d roads: a load in every city after %v, full markets after %v, all roads after %v", perRoad, len(asked)/2, first, full, whole)
 	if first == 0 || first > time.Duration(len(StartCities))*perRoad || full == 0 || full > time.Duration(10*len(StartCities))*perRoad || whole > 75*time.Minute {
 		t.Error("that takes too long")
@@ -196,7 +207,7 @@ func TestFirstLoadsComeSoon(t *testing.T) {
 
 	before := len(asked)
 	w.start(w.db)
-	w.router = countingRouter{asked: &asked}
+	w.router = countingRouter{mu: &mu, asked: &asked}
 	offers := w.count(`SELECT count(*) FROM freight`)
 	w.learn()
 	if len(asked) != before || w.count(`SELECT count(*) FROM freight`) != offers {
@@ -534,7 +545,7 @@ func TestWorldShowsPlaces(t *testing.T) {
 	for _, c := range v.Cities {
 		names = append(names, c.Name)
 	}
-	if got := strings.Join(names[:6], ", ") + ", ..., " + strings.Join(names[len(names)-3:], ", "); got != "Banská Bystrica, Berlin, Bratislava, Braunschweig, Bremen, Brno, ..., Wrocław, Zielona Góra, Žilina" {
+	if got := strings.Join(names[:6], ", ") + ", ..., " + strings.Join(names[len(names)-3:], ", "); got != "Augsburg, Banská Bystrica, Berlin, Bratislava, Braunschweig, Bremen, ..., Würzburg, Zielona Góra, Žilina" {
 		t.Errorf("the cities are in the order %s", got)
 	}
 	for _, c := range v.Cities {

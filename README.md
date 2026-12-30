@@ -4,8 +4,8 @@ A persistent multiplayer browser game about building a road haulage company, fro
 worldwide group. Real map, real roads, and trips that take real hours.
 
 **Status: early technical preview.** Every player inherits a green truck and an old van from their grandfather, and runs
-a company with them. The truck delivers freight between 39 cities in Czechia, Germany, Slovakia and western Poland on
-real roads, with legal driver breaks and rests at real rest areas. Now and then there is trouble on the road, or a truck
+a company with them. The truck delivers freight between 51 cities in Czechia, Germany, Austria, Slovakia and western
+Poland on real roads, with legal driver breaks and rests at real rest areas. Now and then there is trouble on the road, or a truck
 breaks down, and the driver asks what to do. The van takes small loads in and around a city. Deliveries earn money,
 trips cost fuel, tolls, wages and maintenance, and a bank statement explains every euro. A board shows what each vehicle
 does and when, and loads are dragged onto it, up to two ahead for each vehicle. A hired dispatcher can book by simple
@@ -72,7 +72,7 @@ update, because the database is only changed forwards.
 | `VERSION` | `stable` | `stable` is the newest tested version. A number like `0.4.0` stays on that release. |
 | `GAME_SPEED` | `4` | Game hours per real hour. Fixed when the world is first created. |
 | `ADMIN` | empty | Your own username in the game, for the admin panel. Sign up first. Several names are separated by commas. |
-| `MAP_REGION` | `central-europe-4` | Map images to use, see below. Add it by hand if you need it. |
+| `MAP_REGION` | `central-europe-5` | Map images to use, see below. Add it by hand if you need it. |
 
 ## Admin panel
 
@@ -137,7 +137,7 @@ by hand. With Docker Compose, update with `docker compose pull && docker compose
 
 Preparing map data needs far more memory than running the game, so it happens once on GitHub. The workflow
 "Map data" builds, checks and publishes `ghcr.io/oldbear24/truck-dispatch-mapdata` with the tags
-`central-europe-4-map` and `central-europe-4-routes`. Run it by hand to update the roads. For another region, run
+`central-europe-5-map` and `central-europe-5-routes`. Run it by hand to update the roads. For another region, run
 `tools/mapdata/build-images.sh` with your own `REGION`, `EXTRACTS` and `BBOX`.
 
 ## Heights
@@ -146,8 +146,8 @@ The ride along with a truck shows real hills. Their heights are in `web/public/h
 degree with a point about every 500 metres. The page loads only those along the road. To make them again, download these
 squares of the Copernicus DEM GLO-90 from `https://copernicus-dem-90m.s3.amazonaws.com` (such as
 `Copernicus_DSM_COG_30_N50_00_E014_00_DEM/Copernicus_DSM_COG_30_N50_00_E014_00_DEM.tif`) into one folder: N48 to N55 for
-E008 to E019, N47 for E016 to E022, and N48 and N49 for E020 to E022. Four squares in the Baltic Sea do not exist. Then run
-this with Python and NumPy:
+E008 to E019, N46 for E009 to E016, N47 for E009 to E022, and N48 and N49 for E020 to E022. Four squares in the Baltic Sea do
+not exist. Then run this with Python and NumPy:
 
     python -I tools/mapdata/heights.py FOLDER web/public/heights
 

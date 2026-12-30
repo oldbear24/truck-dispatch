@@ -91,21 +91,21 @@ func TestAddedCitiesGetACharacter(t *testing.T) {
 	before := w.characters()
 	delete(before, "kiel") // as if a new version had just added it
 	w.exec(`DELETE FROM city_character WHERE city_id = 'kiel'`)
-	w.exec(`INSERT INTO city VALUES ('vienna', 'Vienna', 'AT', 16.37, 48.21)`) // not in the list of this version
-	w.exec(`INSERT INTO place VALUES ('vienna-freudenau', 'vienna', 'port', 'Freudenau', 16.47, 48.18), ('vienna-inzersdorf', 'vienna', 'market', 'Inzersdorf', 16.34, 48.14)`)
+	w.exec(`INSERT INTO city VALUES ('budapest', 'Budapest', 'HU', 19.04, 47.50)`) // not in the list of this version
+	w.exec(`INSERT INTO place VALUES ('budapest-csepel', 'budapest', 'port', 'Csepel', 19.07, 47.44), ('budapest-soroksar', 'budapest', 'market', 'Soroksár', 19.12, 47.40)`)
 	w.start(w.db)
 	w.knowRoads()
 	after := w.characters()
-	if len(after) != len(StartCities)+1 || after["kiel"].Loads == 0 || !slices.Equal(after["kiel"].Sends, flavourOf("kiel").Sends) || len(after["vienna"].Sends) == 0 {
-		t.Errorf("Kiel is %+v and Vienna is %+v, want a character for each", after["kiel"], after["vienna"])
+	if len(after) != len(StartCities)+1 || after["kiel"].Loads == 0 || !slices.Equal(after["kiel"].Sends, flavourOf("kiel").Sends) || len(after["budapest"].Sends) == 0 {
+		t.Errorf("Kiel is %+v and Budapest is %+v, want a character for each", after["kiel"], after["budapest"])
 	}
-	kiel, vienna := after["kiel"], after["vienna"]
-	before["kiel"], before["vienna"] = kiel, vienna
+	kiel, budapest := after["kiel"], after["budapest"]
+	before["kiel"], before["budapest"] = kiel, budapest
 	w.wantCharacters(before) // the others are as they were
 
 	w.process(0)
-	if n := w.open("vienna"); n != vienna.Loads {
-		t.Errorf("Vienna has %d offers, want %d", n, vienna.Loads)
+	if n := w.open("budapest"); n != budapest.Loads {
+		t.Errorf("Budapest has %d offers, want %d", n, budapest.Loads)
 	}
 }
 

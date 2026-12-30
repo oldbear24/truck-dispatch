@@ -137,8 +137,9 @@ type fate struct {
 }
 
 // betweenTroubles is how long a truck drives from one trouble to the next on
-// average, so that about 1 of 10 trips meets one.
-const betweenTroubles = 50 * time.Hour
+// average, as measured on the real roads of the game, see sim.TroublesAtOnce. So
+// about 1 of 15 trips meets one.
+const betweenTroubles = 90 * time.Hour
 
 // betweenChecks makes the chance that the rules tell the player come true.
 var betweenChecks = func() time.Duration {
@@ -299,7 +300,7 @@ func TestTheRoadIsANuisanceAndNoDisaster(t *testing.T) {
 		tc.weight = neverHeavy // the police is a part of the road, but the weight is a choice
 		quiet, real := tc.run(1, tc.worlds, days, func(f *firm) { f.isQuiet = true }), tc.run(1, tc.worlds, days, study)
 		loss := 100 * (1 - real.perTruck/quiet.perTruck)
-		longer := 100 * (real.took.Hours()/float64(real.trips)/(quiet.took.Hours()/float64(quiet.trips)) - 1)
+		longer := 100 * (real.hours/float64(real.trips)/(quiet.hours/float64(quiet.trips)) - 1)
 		t.Logf("%-8s wise %-5v: a truck earns %.0f EUR in a real day and %.0f EUR on a quiet road, which is %.1f%% more. Trips take %.1f%% longer, %.1f%% arrive late and not %.1f%%. %.1f%% break down, and %.1f%% meet a trouble",
 			tc.name, tc.points != nil, real.perTruck, quiet.perTruck, 100*(quiet.perTruck/real.perTruck-1), longer, real.share(real.late), quiet.share(quiet.late), real.share(real.breakdowns), real.share(real.troubles))
 		if loss > tc.most || loss < 2 {

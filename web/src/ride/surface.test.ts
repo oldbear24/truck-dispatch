@@ -206,6 +206,18 @@ describe('a tunnel', () => {
     expect(road.isOpen(from + 5, 60)).toBe(false);
   });
 
+  it('leads straight through a mountain, and the road does not climb it first', () => {
+    // About as long and as high as the tunnel below the Tauern.
+    const [first, last] = [1000, 1500];
+    const mountain = (_: number, z: number) => 400 * Math.exp(-(((z - path.z[(first + last) / 2]!) / 400) ** 2));
+    const alps: Land = { areas: [], lines: [line(way(0, first), false), line(way(first, last), true), line(way(last, path.count - 21), false)], towns: [] };
+    const below = new Road(path, [], () => [alps], mountain);
+    const all = Array.from({ length: path.count }, (_, i) => below.heightAt(i));
+    expect(Math.max(...all.filter((_, i) => i < first || i > last))).toBeLessThan(25);
+    for (let i = 1; i < path.count; i++) expect(Math.abs(all[i]! - all[i - 1]!) / step).toBeLessThan(0.1);
+    expect(below.groundAt((first + last) / 2)).toBeGreaterThan(350); // the mountain is still there
+  });
+
   it('tells the scene where it is', () => {
     const { tunnel } = road.create(Math.floor((from + 50) / pieceLength));
     expect([...tunnel].every((v) => v === 1)).toBe(true);

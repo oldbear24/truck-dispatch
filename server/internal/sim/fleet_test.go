@@ -193,7 +193,7 @@ type firm struct {
 type log struct {
 	trips, late, breakdowns, troubles, answers int
 	heavy, fined, checks, swaps, empties       int
-	took                                       time.Duration // all trips together
+	hours                                      float64 // of all trips together, more than a time.Duration can count
 	meters, emptyMeters                        int64
 	income                                     sim.Money
 
@@ -218,7 +218,7 @@ func (l *log) add(j journey, began time.Duration) {
 	if j.begins > 0 && j.waits > 0 {
 		l.troubles++
 	}
-	l.took += j.ends.free - max(began, j.booked)
+	l.hours += (j.ends.free - max(began, j.booked)).Hours()
 	if sim.TooHeavy(j.Tonnes) > 0 {
 		l.heavy++
 		if j.fined {
@@ -260,7 +260,7 @@ func (l *log) addAll(o log) {
 	l.heavy, l.fined, l.checks, l.swaps, l.empties = l.heavy+o.heavy, l.fined+o.fined, l.checks+o.checks, l.swaps+o.swaps, l.empties+o.empties
 	l.meters, l.emptyMeters, l.income = l.meters+o.meters, l.emptyMeters+o.emptyMeters, l.income+o.income
 	l.trips, l.late, l.breakdowns, l.troubles, l.answers = l.trips+o.trips, l.late+o.late, l.breakdowns+o.breakdowns, l.troubles+o.troubles, l.answers+o.answers
-	l.took += o.took
+	l.hours += o.hours
 	l.fills, l.fuel, l.emergencies = l.fills+o.fills, l.fuel+o.fuel, l.emergencies+o.emergencies
 	l.closed, l.moved, l.stranded, l.warned = l.closed+o.closed, l.moved+o.moved, l.stranded+o.stranded, l.warned+o.warned
 }

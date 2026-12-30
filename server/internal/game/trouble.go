@@ -660,7 +660,7 @@ func (g *Game) findWay(ctx context.Context, planner avoider, tripID, incident in
 	}
 	a, b := pointAt(points, from), pointAt(points, back)
 	class := roadClass[r.plan.vehicle.ID]
-	road, err := planner.RouteAvoiding(ctx, a, b, pointAt(points, h.at), class)
+	road, err := g.planner.ask(ctx, func() (routing.Route, error) { return planner.RouteAvoiding(ctx, a, b, pointAt(points, h.at), class) })
 	if errors.Is(err, routing.ErrNoRoute) {
 		return way, nil
 	} else if err != nil {

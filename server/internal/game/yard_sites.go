@@ -39,7 +39,9 @@ type SiteView struct {
 	MotorwayMinutes int     `json:"motorwayMinutes"`
 }
 
-func viewOfSite(s sites.Site) SiteView { return SiteView{s.ID, s.Name, s.Lon, s.Lat, s.Motorway} }
+func viewOfSite(s sites.Site) SiteView {
+	return SiteView{s.ID, s.Name, s.Lon, s.Lat, s.MotorwayMinutes}
+}
 
 // siteView returns nil for a yard without a place, which only happens in a city that the
 // list does not know.
