@@ -80,7 +80,7 @@ function Row({ truck, everybody, companyId, now }: { truck: ServiceTruck } & Pic
       )}
       <p>{doesText(truck, now, everybody, companyId)}{job && <> <span className="when">Back at {clock(job.backAt)}, in {duration(job.backAt - now)}.</span> <Link to={{ panel: 'map', service: truck.id }} className="quiet"><Icon name="map" />Show on the map</Link></>}</p>
       {truck.callsLeft !== 0 && truck.callsText && <p className="hint">{truck.callsText}</p>}
-      <button type="button" role="switch" aria-checked={helps} className="plan-switch service-switch" onClick={turn}><b>Helps other companies</b><span>{helps ? 'Their drivers can ask for it. You get what they pay.' : 'Only you and callers can send it.'}</span><i className="lever" aria-hidden="true" /></button>
+      <button type="button" role="switch" aria-checked={helps} className="plan-switch service-switch" onClick={turn}><b>Helps other companies</b><span>{helps ? 'Their drivers can ask for it. You get what they pay.' : 'Only you can send it.'}</span><i className="lever" aria-hidden="true" /></button>
       <Failed failure={failure} />
     </div>
   );

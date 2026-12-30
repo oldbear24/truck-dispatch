@@ -168,7 +168,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
   useEffect(() => {
     if (!camera || !(call || (helper && hasHelpRoad))) return;
     const at: LngLat = call ? [call.lon, call.lat] : positionOf(helper!.job!, roads.get(helper!.job!.routeId)!, now());
-    camera.goTo(at, [0, Math.max(0, callCardHeight - (size?.height ?? 0) / 2)]);
+    camera.goTo(at, [0, Math.max(0, callCardHeight - (size?.height ?? 0) / 2)], true); // their roads are short
   }, [camera, call?.id, helper?.id, hasHelpRoad]);
   /** The truck that the player has found on the map already, or that the map has gone to. */
   const seen = useRef<number | undefined>(undefined);

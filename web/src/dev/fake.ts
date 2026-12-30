@@ -219,7 +219,7 @@ async function answer(path: string, init?: RequestInit): Promise<Response | null
     tellAll();
     return json({});
   }
-  const trip = init?.method ? null : /^\/api\/trips\/\d+$/.exec(path);
+  const trip = (init?.method ?? 'GET') !== 'GET' ? null : /^\/api\/trips\/\d+$/.exec(path);
   if (trip) {
     const res = await real(path, init);
     return res.ok ? json({ ...(await res.json()), serviceTrucks: [{ kind: 'own', name: 'Helper', companyId, companyName: 'You' }] }) : res;
