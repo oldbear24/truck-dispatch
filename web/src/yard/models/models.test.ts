@@ -17,7 +17,7 @@ import { createFairyLights } from './christmas';
 import { createDog } from './dog';
 import { createTown } from './town';
 import { Crowd } from '../scene/crowd';
-import { aheadOf, createGuest, createPart, createServiceTruck, partsOf } from './vehicle';
+import { aheadOf, createGuest, createPart, createServiceTruck, hasPictures, partsOf } from './vehicle';
 import { createYard, plainDress } from './yard';
 
 const body = (model: Group) => model.children[0] as Mesh;
@@ -160,6 +160,13 @@ describe('a vehicle', () => {
     for (const vehicle of [{ model }, shaped]) expect(count(vehicle)).toBe(buildVehicle(vehicle, null, true).body.position.length / 3);
     expect(count(shaped)).toBeGreaterThan(count({ model }));
   });
+});
+
+it('only what one sees from above gets a picture: a sign and a plate in front, but not a plate behind', () => {
+  const plate = { country: 'CZ', text: '1A2 3456' };
+  const has = (vehicle: Vehicle) => hasPictures(buildVehicle(vehicle));
+  expect([has({ model: 'curtain', plate }), has({ model: 'reefer', plate }), has({ model: 'lowloader', plate })]).toEqual([false, false, false]);
+  expect([has({ model: 'curtain', plate, sign: 'Novak' }), has({ model: 'bozena', plate }), has({ model: 'flea', plate })]).toEqual([true, true, true]);
 });
 
 describe('a trailer that stands alone', () => {
