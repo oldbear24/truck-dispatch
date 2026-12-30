@@ -37,11 +37,11 @@ const riskText = { usual: '', higher: 'It breaks down more easily', high: 'It br
 /** With a trip that is planned, and only if there is something to say. */
 export function WearLine({ wear, truck, speed }: { wear: Wear | null | undefined; truck: Pick<Truck, 'id' | 'name'>; speed: number }) {
   if (!wear) return null;
-  const { moreFuel, risk, because, repairs, isLeftOut } = wear;
+  const { moreFuel, risk, because, repairs, isLeftOut, breaksLess = 0 } = wear;
   const effects = [riskText[risk], moreFuel > 0 && `${riskText[risk] ? 'needs' : 'It needs'} ${moreFuel}% more fuel`].filter(Boolean).join(' and ');
   return (
     <>
-      {repairs && <p className="wear-line is-repair"><Icon name="wrench" /><span>First {repairs.shop === 'own' ? 'your' : 'the'} workshop: {listText(repairs.items.map((i) => shortName[i.part]))}. That takes {duration((repairs.minutes * 60_000) / speed)} and costs {amount(repairs.price)}, which is in the numbers below.</span></p>}
+      {repairs && <p className="wear-line is-repair"><Icon name="wrench" /><span>First {repairs.shop === 'own' ? 'your' : 'the'} workshop: {listText(repairs.items.map((i) => shortName[i.part]))}. {repairs.minutes > 0 ? `That takes ${duration((repairs.minutes * 60_000) / speed)} and costs` : `${truck.name} has stood there long enough for that, so you do not wait. It costs`} {amount(repairs.price)}, which is in the numbers below.{breaksLess > 0 && !effects && ` After that, it breaks down ${breaksLess}% less often than usual.`}</span></p>}
       {isLeftOut && <p className="wear-line is-repair"><Icon name="wrench" /><span>New parts wait for another trip, because this load would be late with them.</span></p>}
       {effects && <p className="wear-line"><Icon name="warning" /><span>{effects}, because of its {listText(because.map((p) => shortName[p]))}. <Link to={{ panel: 'trucks', truck: truck.id, isCare: true }}>Look after {truck.name}</Link></span></p>}
     </>

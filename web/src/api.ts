@@ -421,10 +421,12 @@ export interface Wear {
   moreFuel: number;
   risk: 'usual' | 'higher' | 'high';
   because: CarePart[];
-  /** Before it leaves. The price is in the maintenance of the trip. */
+  /** Before it leaves. The price is in the maintenance of the trip. The minutes are only what is left of the work, because it begins at the arrival. */
   repairs: Work | null;
   /** Only the work would make the load late, so it waits for another trip. */
   isLeftOut?: boolean;
+  /** So many percent of the usual breakdowns do not happen, because the parts are good. */
+  breaksLess?: number;
 }
 
 /** The dispatcher only costs something for the loads that they have booked, and a service truck only after a breakdown. Fines come from weight checks. */
@@ -609,7 +611,7 @@ export interface Wishes { fuel?: FuelChoice; service?: boolean }
 export interface Transaction {
   id: number;
   at: number;
-  kind: 'capital' | 'freight' | 'trip_costs' | 'correction' | 'vehicle' | 'sale' | 'lease' | 'deposit' | 'decoration' | 'advert' | 'dispatcher' | 'cancel_fee' | 'land' | 'building' | 'yard' | 'service_job' | 'plate' | 'penalty' | 'repair';
+  kind: 'capital' | 'freight' | 'trip_costs' | 'correction' | 'vehicle' | 'sale' | 'lease' | 'deposit' | 'decoration' | 'advert' | 'dispatcher' | 'cancel_fee' | 'land' | 'building' | 'yard' | 'service_job' | 'plate' | 'penalty' | 'repair' | 'inspection';
   /** Cities of the trip, if there was one. */
   from: string | null;
   to: string | null;
@@ -1029,6 +1031,10 @@ export interface Care {
   toAll: number;
   /** What selling pays now, and what it would pay with "all". Null for one that nobody can sell. */
   value?: { now: number; kept: number } | null;
+  /** So many percent of the usual breakdowns do not happen, because the parts are good. 0 with "all". */
+  breaksLess?: number;
+  /** What the seller of a used vehicle has left out, in the words of a mechanic. The first repair of that part is a big one. */
+  defect?: { part: CarePart; price: number; words: string } | null;
 }
 /** Replaces parts below so many percent, up to an amount for one visit. */
 export interface CareRule { below: number; where: 'own' | 'any'; upTo: number }
@@ -1062,7 +1068,10 @@ export interface GoneTruck extends Pick<Truck, 'id' | 'number' | 'type' | 'model
   goneAt: number | null;
   /** Null for one that went back to the dealer, too. */
   soldFor: number | null;
+  /** For this company. */
   meters: number;
+  /** What it had done before, for one from an ad. Years of the game. */
+  before?: { meters: number; years: number } | null;
 }
 /** The diary of a vehicle, also of one that is gone. */
 export interface Life extends GoneTruck {

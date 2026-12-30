@@ -54,7 +54,7 @@ export function CarePage({ truck, balance, speed }: Props) {
                   <ul className="part-lines">
                     {care.parts.toSorted((a, b) => a.percent - b.percent).map((p) => <PartLine key={p.part} care={p} isChosen={false} isPlanned={care.planned?.items.some((i) => i.part === p.part) ?? false} onChoose={() => setPart(p.part)} />)}
                   </ul>
-                  <p className="hint">Until the white line, nothing happens to a part. After it, a worn one costs fuel or breaks down more often.</p>
+                  <p className="hint">Good parts break down less often{care.breaksLess ? `, now ${care.breaksLess}% less than usual` : ''}. Below the white line, a worn one costs fuel and breaks down more often.</p>
                 </section>
               )}
               {isOpen && care.value && care.value.now !== care.value.kept && <p className="hint">Selling pays {money(care.value.now)} now. With everything done for you, it would be {money(care.value.kept)}.</p>}
@@ -142,6 +142,7 @@ function PartSheet({ care, chosen, truck, speed, onBack, onDone }: { care: Care;
       <header><StateMark state={state} /><h2>{careParts[part]}</h2><b>{stateName[state]}</b></header>
       <WearBar percent={percent} />
       <p><b>{Math.round(percent)}%. {leftText(percent, kmLeft)}{state !== 'worn' && ' until it matters'}.</b></p>
+      {care.defect?.part === part && <p className="notice"><b>{care.defect.words}</b> The seller has not told you. The first repair is a big one, but only once.</p>}
       {chosen.quality === 'cheap' && <p>The one in it is a cheap part.</p>}
       {words && <p>{words.does} {state === 'worn' ? 'Now it means' : 'Too worn, it means'} {words.below}.</p>}
       {percent >= 100 ? <p className="hint">This one is new.</p> : job && shop ? (
@@ -173,7 +174,7 @@ function PartSheet({ care, chosen, truck, speed, onBack, onDone }: { care: Care;
             <button type="button" className="action" aria-disabled={isBusy} onClick={() => { if (!isBusy) send([...others, { part, quality }]); }}>{isBusy ? 'One moment…' : `${listed ? 'Change the list' : 'Put it on the list'}, ${amount(job[quality].price)}`}</button>
             {listed && <button type="button" className="plain" onClick={() => send(others)}>Take it off the list</button>}
           </div>
-          <p className="hint">{truck.name} gets it {waitsFor(care, shop.id) ? `when it leaves from ${cityName(shop.city)}. That trip` : 'before its next trip, which'} starts {duration((job.minutes * 60_000) / speed)} later then. You pay when it is done.</p>
+          <p className="hint">{truck.name} gets it {waitsFor(care, shop.id) ? `when it leaves from ${cityName(shop.city)}` : 'before its next trip'}. The work takes {duration((job.minutes * 60_000) / speed)}, and the time that it stands there counts. You pay when it is done.</p>
         </>
       ) : <p className="hint">You can choose a new one when {truck.name} is on its way to a city, or stands in one.</p>}
     </section>

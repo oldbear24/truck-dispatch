@@ -58,6 +58,10 @@ describe('the care for a vehicle', () => {
     expect(line({ ...calm, moreFuel: 1, because: ['oil'] })).toContain('It needs 1% more fuel, because of its oil.');
     expect(line({ ...calm, repairs: { shop: 'city', items: [{ part: 'brakes', quality: 'original' }], price: 13_500, minutes: 28 } })).toBe('First the workshop: brakes. That takes 7 min and costs €135, which is in the numbers below.');
     expect(line({ ...calm, repairs: { shop: 'own', items: [{ part: 'oil', quality: 'cheap' }], price: 4000, minutes: 12 } })).toContain('First your workshop: oil.');
+    const oil = { shop: 'city', items: [{ part: 'oil', quality: 'original' }], price: 7700, minutes: 0 } as const;
+    expect(line({ ...calm, repairs: { ...oil, items: [...oil.items] }, breaksLess: 26 })).toBe('First the workshop: oil. Božena has stood there long enough for that, so you do not wait. It costs €77, which is in the numbers below. After that, it breaks down 26% less often than usual.');
+    // Nobody says that it is better and worse at the same time.
+    expect(line({ ...calm, repairs: { ...oil, items: [...oil.items] }, breaksLess: 10, risk: 'higher', because: ['brakes'] })).not.toContain('less often');
     expect(line({ ...calm, isLeftOut: true })).toBe('New parts wait for another trip, because this load would be late with them.');
   });
 
@@ -66,7 +70,7 @@ describe('the care for a vehicle', () => {
     const truck = (more: object) => ({ id: 1, name: 'Božena', cityId: 'jena', placeId: null, trip: null, driver: { id: 1, name: 'Eva', readyAt: 0 }, own: {}, ...more }) as unknown as Truck;
     expect(truckState(truck({ own: { busy: { with: 'workshop', until: 50 } } }), 10, names)).toBe('Gets new parts in a workshop in jena');
     expect(truckState(truck({ own: { busy: { with: 'workshop', until: 50 } } }), 60, names)).toMatch(/^Waits/);
-    expect(lineName({ kind: 'repair', amount: -100 })).toBe('New parts');
+    expect(['repair', 'inspection'].map((kind) => lineName({ kind: kind as 'repair', amount: -100 }))).toEqual(['New parts', 'Mechanic for a used vehicle']);
   });
 
   it('has addresses of its own', () => {

@@ -98,7 +98,7 @@ export async function answerCare(path: string, init: RequestInit | undefined, bo
     return json({
       way: one.way, parts: partsOf(truck).map((part) => ({ part, percent: one.parts[part]!, kmLeft: one.way === 'all' ? null : kmLeft(part, one.parts[part]!), quality: qualityOf(one, part) })), shops, canNow: truck.cityId !== null,
       planned: one.planned && { ...one.planned, ...sumOf(truck, one.planned.shop, one.planned.items) }, ways: { all: 500, rules: hasWorkshop ? 360 : 490, self: hasWorkshop ? 340 : 470 },
-      toAll: toAllOf(truck), value: truck.own!.value === null ? null : { now: truck.own!.value - (one.way === 'all' ? 0 : toAllOf(truck)), kept: truck.own!.value },
+      toAll: toAllOf(truck), breaksLess: one.way === 'all' ? 0 : Math.round(partsOf(truck).reduce((sum, p) => sum + Math.max(0, one.parts[p]! - 30), 0) / partsOf(truck).length * 0.43), defect: null, value: truck.own!.value === null ? null : { now: truck.own!.value - (one.way === 'all' ? 0 : toAllOf(truck)), kept: truck.own!.value },
     } satisfies Care);
   }
   if (what === 'trucks' && more === 'book') {
