@@ -243,13 +243,13 @@ func (g *Game) weigh(ctx context.Context, tx pgx.Tx, e weighPayload) (changed, o
 		}
 		// The driver asks as soon as the police has looked at the scale.
 		weighed := at.Add(g.clock.Real(sim.CheckTakes)).Truncate(time.Millisecond)
-		hold := g.gameTime(sim.DecideWithin) + sim.CheapHelp.Comes
+		hold := g.gameTime(g.decideWithin) + sim.CheapHelp.Comes
 		var id int64
 		if err := tx.QueryRow(ctx, `INSERT INTO incident (trip_id, kind, cause, leg, at_ms, happened_at, hold_ms, price, fine) VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
 			r.id, tooHeavy, e.Leg, e.AtMs, weighed, hold.Milliseconds(), int64(sim.CheapHelp.Price), int64(sim.Fine(r.facts.Tonnes))).Scan(&id); err != nil {
 			return err
 		}
-		return g.write(ctx, tx, r, id, tooHeavy, nearStop(stop), at, weighed.Add(sim.DecideWithin))
+		return g.write(ctx, tx, r, id, tooHeavy, nearStop(stop), at, weighed.Add(g.decideWithin))
 	})
 	if err != nil || changed == 0 || !isWeighed {
 		return changed, r.companyID, err

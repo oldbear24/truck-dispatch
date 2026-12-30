@@ -47,6 +47,8 @@ type Game struct {
 	checks  checkRate
 	chances bool
 
+	decideWithin time.Duration // what a new question gets, see sim. Tests of old worlds use another one.
+
 	mapLevel atomic.Int32 // of the route planner, see growths
 	planner  planner
 
@@ -104,6 +106,7 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 		look:          make(chan struct{}, 1),
 		loadNews:      make(chan struct{}, 1),
 		chances:       cfg.Chances,
+		decideWithin:  sim.DecideWithin,
 		OnTruckChange: func(int64) {},
 		OnNextChange:  func(int64, int64) {},
 	}

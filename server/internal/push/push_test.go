@@ -930,8 +930,8 @@ func TestDriverWaitsForAnAnswer(t *testing.T) {
 	if len(d) != 1 || d[0].Title != "Božena has broken down" || !strings.HasPrefix(d[0].Body, "Near ") || d[0].Open != "/?messages" {
 		t.Fatalf("got %+v, want one message about the breakdown", d)
 	}
-	// It is of use for 30 minutes, of which 45 seconds have passed.
-	if d[0].header.Get("Urgency") != "high" || d[0].header.Get("TTL") != "1755" {
+	// It is of use for 20 minutes, of which 45 seconds have passed.
+	if d[0].header.Get("Urgency") != "high" || d[0].header.Get("TTL") != "1155" {
 		t.Errorf("header = %+v", d[0].header)
 	}
 	w.want() // only once
