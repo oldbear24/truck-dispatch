@@ -37,6 +37,8 @@ export function useLive(options: Options) {
   const [trailers, setTrailers] = useState<Trailer[] | null>(null);
   /** The same, with a server that has no yards. */
   const [yards, setYards] = useState<Yard[] | null>(null);
+  /** Changes with the yards of everybody. Null with a server that has none. */
+  const [yardMap, setYardMap] = useState<number | null>(null);
   const [messageCount, setMessageCount] = useState<MessageCount | null>(null);
   const [isOnline, setIsOnline] = useState(true);
   const running = useRef<Running>(new Map());
@@ -50,6 +52,7 @@ export function useLive(options: Options) {
     setClosures(m.closures ?? null);
     setTrailers((old) => (isSame(old, m.trailers ?? null) ? old : m.trailers ?? null));
     setYards((old) => (isSame(old, m.yards ?? null) ? old : m.yards ?? null));
+    setYardMap(m.yardMap ?? null);
     setMessageCount(m.messages ?? null);
     setTrucks((old) => {
       // A vehicle that was sold while the page was offline is missing in the first message.
@@ -68,5 +71,5 @@ export function useLive(options: Options) {
   const drop = useCallback((id: number) => setTrucks((old) => old.filter((t) => t.id !== id)), []);
   /** The same for a trailer. */
   const dropTrailer = useCallback((id: number) => setTrailers((old) => old?.filter((t) => t.id !== id) ?? null), []);
-  return { trucks, fleet, drop, trailers, dropTrailer, yards, balance, unreadLetters, troubles, radio, closures, messageCount, isOnline, now, tick };
+  return { trucks, fleet, drop, trailers, dropTrailer, yards, yardMap, balance, unreadLetters, troubles, radio, closures, messageCount, isOnline, now, tick };
 }

@@ -31,6 +31,11 @@ const known: [string, Address][] = [
   ['/map?trouble=5', { panel: 'map', trouble: 5 }],
   ['/map?closed=17', { panel: 'map', closed: 17 }],
   ['/map?radio=5', { panel: 'map', radio: 5 }],
+  ['/map?yard=3', { panel: 'map', yard: 3 }],
+  ['/map?land=kiel', { panel: 'map', landIn: 'kiel' }],
+  ['/map?land=kiel&site=kiel-am-kai', { panel: 'map', landIn: 'kiel', site: 'kiel-am-kai' }],
+  ['/map?move=3&site=kiel-am-kai', { panel: 'map', moves: 3, site: 'kiel-am-kai' }],
+  ['/?visit=12&yard=30', { panel: 'home', visit: 12, yard: 30 }],
   ['/?plot=2', { panel: 'home', plot: 2 }],
   ['/?yard=3&plot=2', { panel: 'home', yard: 3, plot: 2 }],
   ['/?decor', { panel: 'home', isDecor: true }],
@@ -83,13 +88,13 @@ describe('going back', () => {
   const at = parseAddress;
 
   it('leads from the details to their list', () => {
-    const steps = ['/freight/12?truck=3&from=kiel', '/freight/12?vehicle=van', '/freight/empty/brno', '/freight/empty', '/map?truck=3', '/map?truck=3&ride', '/notebook/kiel', '/trips', '/admin/players/5', '/trucks/3/look', '/trucks/dealer/regional', '/trucks/dealer', '/people/interview', '/trips/film/3', '/trips/records', '/board/12?truck=3&from=kiel', '/board?truck=3&block=now', '/trucks/trailer/31'];
-    expect(steps.map((s) => formatAddress(above(at(s))))).toEqual(['/freight?from=kiel', '/freight?vehicle=van', '/freight/empty', '/freight', '/map', '/map?truck=3', '/notebook', '/trips', '/admin/players', '/trucks/3', '/trucks/dealer', '/trucks', '/people', '/trips', '/trips', '/board?from=kiel', '/board', '/trucks']);
+    const steps = ['/freight/12?truck=3&from=kiel', '/freight/12?vehicle=van', '/freight/empty/brno', '/freight/empty', '/map?truck=3', '/map?truck=3&ride', '/notebook/kiel', '/trips', '/admin/players/5', '/trucks/3/look', '/trucks/dealer/regional', '/trucks/dealer', '/people/interview', '/trips/film/3', '/trips/records', '/board/12?truck=3&from=kiel', '/board?truck=3&block=now', '/trucks/trailer/31', '/map?yard=3', '/map?land=kiel&site=kiel-am-kai', '/?visit=12&yard=30'];
+    expect(steps.map((s) => formatAddress(above(at(s))))).toEqual(['/freight?from=kiel', '/freight?vehicle=van', '/freight/empty', '/freight', '/map', '/map?truck=3', '/notebook', '/trips', '/admin/players', '/trucks/3', '/trucks/dealer', '/trucks', '/people', '/trips', '/trips', '/board?from=kiel', '/board', '/trucks', '/map', '/map', '/']);
   });
 
   it('knows what was chosen, but not the truck of a plan', () => {
     expect(known.map(([s]) => choiceOf(at(s)))).toEqual(
-      [null, null, null, 'offer-12', 'offer-12', 'empty', null, 'city-brno', null, null, 'offer-12', 'offer-12', 'truck-3', 'block-3-now', 'block-3-12', 'truck-3', 'look-3', 'dealer', 'model-regional', null, 'driver-5', 'interview', null, 'city-kiel', 'truck-3', 'ride-3', 'trouble-5', 'closed-17', 'radio-5', 'plot-2', 'plot-2', 'decor', 'slot-tree-1', 'land', 'visit-12', 'trip-45', 'film-0', 'records', null, 'city-kiel', 'fuel', null, null, 'offer-12', null, 'player-5', 'trailer-31']);
+      [null, null, null, 'offer-12', 'offer-12', 'empty', null, 'city-brno', null, null, 'offer-12', 'offer-12', 'truck-3', 'block-3-now', 'block-3-12', 'truck-3', 'look-3', 'dealer', 'model-regional', null, 'driver-5', 'interview', null, 'city-kiel', 'truck-3', 'ride-3', 'trouble-5', 'closed-17', 'radio-5', 'yard-3', 'land-kiel', 'land-kiel', 'move-3', 'visit-12', 'plot-2', 'plot-2', 'decor', 'slot-tree-1', 'land', 'visit-12', 'trip-45', 'film-0', 'records', null, 'city-kiel', 'fuel', null, null, 'offer-12', null, 'player-5', 'trailer-31']);
   });
 
   it('does not go through everything that the player looked at in one list', () => {
@@ -100,6 +105,7 @@ describe('going back', () => {
     expect(step('/freight?vehicle=truck', '/freight?vehicle=van')).toBe(false);
     expect(step('/freight/12?vehicle=truck', '/freight/13?vehicle=van')).toBe(false);
     expect(step('/map/kiel', '/map?truck=3')).toBe(false);
+    expect(step('/map?land=kiel', '/map?land=kiel&site=kiel-am-kai')).toBe(false);
     expect(step('/freight/empty/brno', '/freight/empty/kiel')).toBe(false);
   });
 
@@ -124,6 +130,7 @@ describe('going back', () => {
     expect(step('/trucks/dealer/van', '/trucks/dealer/heavy')).toBe(false);
     expect(step('/people/5', '/people/interview')).toBe(false);
     expect(step('/map', '/map?trouble=5')).toBe(true);
+    expect(step('/?land', '/map?land=kiel')).toBe(true);
   });
 
   it('closes the messages first, and then what was open below them', () => {

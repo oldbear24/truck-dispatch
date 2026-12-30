@@ -47,9 +47,12 @@ type Drawn = 'own' | 'behind' | 'ahead' | 'lit';
 /** A part of the map that a sign covers, in pixels. It begins a little beside its point and goes to one side. */
 export interface Room { at: LngLat; side: 'right' | 'left'; width: number; height: number }
 
+/** Each kind of sign keeps its own rooms. */
+const roomsOf = ['cities', 'sites'] as const;
+
 /** Empty pictures that keep the names of the background away. */
-export function keepFree(map: MapLibre, rooms: Room[]): void {
-  const source = map.getSource<GeoJSONSource>('rooms');
+export function keepFree(map: MapLibre, rooms: Room[], of: (typeof roomsOf)[number] = 'cities'): void {
+  const source = map.getSource<GeoJSONSource>(`rooms-${of}`);
   if (!source) return;
   const features = rooms.map(({ at, side, width, height }) => {
     const wide = Math.ceil(width / 8) * 8; // so that there are not too many of them
@@ -70,11 +73,13 @@ export function addRoads(map: MapLibre): void {
   map.addLayer({ id: 'lit-edge', type: 'line', source: 'lit', layout, paint: { 'line-color': '#0d141b', 'line-width': 11 } });
   map.addLayer({ id: 'lit', type: 'line', source: 'lit', layout, paint: { 'line-color': '#fff', 'line-width': 5 } });
   // The last layer gets its place first, and the names of the background only what is left.
-  map.addSource('rooms', { type: 'geojson', data: nothing });
-  map.addLayer({
-    id: 'rooms', type: 'symbol', source: 'rooms',
-    layout: { 'icon-image': ['get', 'picture'], 'icon-anchor': ['get', 'side'], 'icon-offset': ['match', ['get', 'side'], 'left', ['literal', [-8, 0]], ['literal', [8, 0]]], 'icon-allow-overlap': true, 'icon-padding': 0 },
-  });
+  for (const of of roomsOf) {
+    map.addSource(`rooms-${of}`, { type: 'geojson', data: nothing });
+    map.addLayer({
+      id: `rooms-${of}`, type: 'symbol', source: `rooms-${of}`,
+      layout: { 'icon-image': ['get', 'picture'], 'icon-anchor': ['get', 'side'], 'icon-offset': ['match', ['get', 'side'], 'left', ['literal', [-8, 0]], ['literal', [8, 0]]], 'icon-allow-overlap': true, 'icon-padding': 0 },
+    });
+  }
 }
 
 export function drawRoads(map: MapLibre, kind: Drawn, lines: LngLat[][]): void {

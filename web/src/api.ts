@@ -696,6 +696,8 @@ interface LiveMessage {
   radio?: Heard[];
   /** All of the own company. An older server knows none. */
   yards?: Yard[];
+  /** Another number means that the map of all yards has changed. */
+  yardMap?: number;
 }
 
 /** Something of which drivers have warned on the radio. Nobody knows whether it is still there. */
@@ -971,6 +973,16 @@ export const setPlanned = (vehicleId: number, isPlanned: boolean, desk = 1) => r
 
 // The own yards, see yards/.
 
+/** A real place where a yard stands or can stand. */
+export interface Site {
+  id: string;
+  /** Of the street or the area. */
+  name: string;
+  lon: number;
+  lat: number;
+  motorwayMinutes: number;
+}
+
 export interface Plot {
   /** Counted from 1. */
   plot: number;
@@ -995,6 +1007,10 @@ export interface Yard {
   city: string;
   size: YardSize;
   isHome: boolean;
+  /** Null in a city for which the server knows no places. */
+  site: Site | null;
+  /** What another place in the same city costs, in cents. The first move of the yard at home is free. */
+  movePrice: number;
   /** It gets larger between these two moments. Both are null otherwise. */
   growsSince: number | null;
   growsUntil: number | null;
@@ -1037,7 +1053,7 @@ export interface YardCatalogue {
   /** Stopping a site gives back everything for some real minutes, and only a part later. */
   stop: { freeMinutes: number; percentLater: number };
   /** What a small yard in another city costs, and what comes back for a yard or a building that is given up. */
-  land: { price: number; percentBack: number };
+  land: { price: number; percentBack: number; /** What a move costs after the free one. */ move: number };
 }
 
 export const getYardCatalogue = () => request<YardCatalogue>('/api/yard/catalogue');
@@ -1045,7 +1061,11 @@ export const getYardCatalogue = () => request<YardCatalogue>('/api/yard/catalogu
 export const build = (yard: number, plot: number, kind: BuildingKind, key: string) => request<unknown>(`/api/yards/${yard}/build`, { plot, kind, key });
 export const stopBuilding = (yard: number, plot: number, key: string) => request<{ amount: number }>(`/api/yards/${yard}/stop`, { plot, key });
 export const tearDown = (yard: number, plot: number, key: string) => request<{ amount: number }>(`/api/yards/${yard}/tear-down`, { plot, key });
-export const buyYard = (city: string, key: string) => request<{ id: number }>('/api/yards', { city, key });
+/** Where nobody has a yard yet. */
+export const getFreeSites = (city: string) => request<Site[]>(`/api/cities/${encodeURIComponent(city)}/sites`);
+export const buyYard = (city: string, siteId: string, key: string) => request<{ id: number }>('/api/yards', { city, siteId, key });
+/** With everything in it, to a free place in the same city. */
+export const moveYard = (yard: number, siteId: string, key: string) => request<unknown>(`/api/yards/${yard}/move`, { siteId, key });
 export const growYard = (yard: number, key: string) => request<unknown>(`/api/yards/${yard}/grow`, { key });
 export const leaveYard = (yard: number, key: string) => request<{ amount: number }>(`/api/yards/${yard}/leave`, { key });
 /** @param price What the player has seen. If it is another one by now, the server refuses. */
@@ -1060,8 +1080,25 @@ export interface PublicYard {
   city: string;
   size: YardSize;
   isHome: boolean;
+  site: Site | null;
   look: YardLook;
   plots: { plot: number; kind: BuildingKind | null; level: 0 | BuildingLevel; site: { level: BuildingLevel; step: SiteStep } | null }[];
   growth: SiteStep | null;
 }
 export const getYardsOf = (company: number) => request<{ name: string; yards: PublicYard[] }>(`/api/companies/${company}/yards`);
+
+/** A yard of any company, as the map shows it. */
+export interface YardOnMap {
+  id: number;
+  companyId: number;
+  /** Of the company. */
+  name: string;
+  city: string;
+  size: YardSize;
+  site: Site;
+  /** The main one and the second one of the company. */
+  colours: [string, string];
+  /** Something is built there now. */
+  isBuilding: boolean;
+}
+export const getYardMap = () => request<YardOnMap[]>('/api/yards/map');

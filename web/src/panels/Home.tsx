@@ -115,7 +115,7 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
   if (isShown) last.current = address;
   const { visit, isDecor, isLand, plot: openPlot, slot } = last.current;
   const yard = yards?.find((y) => y.id === last.current.yard) ?? yards?.find((y) => y.isHome) ?? null;
-  const guest = useVisit(isShown ? visit : undefined);
+  const guest = useVisit(isShown ? visit : undefined, last.current.yard);
   const visited = visit === undefined ? null : guest.yard;
   const city = visited?.city ?? yard?.city ?? homeCity;
   const outside = useMemo(() => ({ season, ...regionOf(almanac, city)?.today }), [season, almanac, city]);
@@ -177,11 +177,11 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
 }, (a, b) => !a.isShown && !b.isShown);
 
 /** The yards of another company, and the one that is shown. */
-function useVisit(company: number | undefined) {
+function useVisit(company: number | undefined, yard: number | undefined) {
   const { data, error, reload } = useLoaded(() => (company === undefined ? Promise.resolve(null) : getYardsOf(company)), company ?? 'nobody');
   const [chosen, setChosen] = useState<number | null>(null);
   const yards = company === undefined ? [] : data?.yards ?? [];
-  return { name: data?.name, yards, yard: yards.find((y) => y.id === chosen) ?? yards.find((y) => y.isHome) ?? yards[0] ?? null, error, reload, setChosen };
+  return { name: data?.name, yards, yard: yards.find((y) => y.id === chosen) ?? yards.find((y) => y.id === yard) ?? yards.find((y) => y.isHome) ?? yards[0] ?? null, error, reload, setChosen };
 }
 
 function Visited({ guest: { name, yards, yard, error, reload, setChosen }, vehicles }: { guest: ReturnType<typeof useVisit>; vehicles: number }) {
