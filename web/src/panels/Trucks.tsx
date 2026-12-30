@@ -194,7 +194,7 @@ function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCan
           <section className="next">
             <h3>{loads.length > 0 ? 'After that' : 'Next'}: nothing yet</h3>
             <p>{truck.name} waits {endsAt(truck, names)} then. With {loads.length > 0 ? 'one more' : 'a next'} load it goes on by itself.</p>
-            <Link to={{ panel: 'freight', from: city, vehicle: type }} className="plain">{find}</Link>
+            {(loads.length > 0 || trip.opensMarket !== false) && <Link to={{ panel: 'freight', from: city, vehicle: type }} className="plain">{find}</Link>}
           </section>
         )}
         <TankPart truck={truck} now={now} />

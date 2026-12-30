@@ -222,7 +222,9 @@ export interface Trip extends Pulling {
   stopsAt?: { choice: StopChoice['id']; stop: Stop | null; city: string | null; at: number } | null;
   /** Where it has begun, if that was at the road. */
   fromStop?: Stop | null;
-  /** When the player sees the loads of its goal, if that is still to come. See stop/later.ts. Missing on an older server. */
+  /** False while the player does not see the loads of its goal. Missing on an older server. */
+  opensMarket?: boolean;
+  /** When that changes, if it does before the arrival. See stop/later.ts. Missing on an older server. */
   marketAt?: number | null;
 }
 
