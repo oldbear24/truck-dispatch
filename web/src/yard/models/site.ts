@@ -97,6 +97,7 @@ const floors: Partial<Record<BuildingKind, readonly (readonly [x1: number, x2: n
   workshop: [[-4.7, 1.5, -4.6, 1.4], [-6, 3, -5.2, 2], [-6, 6, -5.5, 2.1]],
   warehouse: [[-5, 2.2, -4.8, 0.8], [-5.8, 5.8, -5.5, 1.5], [-6.1, 6.1, -5.4, 2]],
   office: [[-5.1, 1.5, -3.5, -0.5], [-5.6, 3.8, -5, 0.6], [-3.6, 5.4, -5.1, 1.1]],
+  museum: [[-5.6, 2.9, -4.9, 2.9], [-6.1, 6.1, -4.9, 2.8], [-6.1, 6.1, -4.9, 2.7]],
 };
 
 /** The first storey stands, and on its ceiling the iron for the next one. */

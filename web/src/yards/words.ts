@@ -11,6 +11,7 @@ export const purposes: Record<BuildingKind, string> = {
   office: 'You always see the loads of this city, also without a truck there.',
   fuel: 'You fill up at home for less than in the city, and sell fuel to others.',
   wash: 'Others pay for a wash, and your own trucks shine.',
+  museum: 'Old friends that do not drive any more get a place of honour, and visitors pay to see them.',
 };
 
 /** What a level does, as short lines. A number that the server does not send is left out. */
@@ -21,6 +22,7 @@ export function factsOf(kind: BuildingKind, level: BuildingLevel, { does }: Leve
     office: [level > 1 && 'A second dispatcher can work for you', does.cities && `You also see the loads of the ${does.cities} nearest cities`, does.perLoad && `A dispatcher costs ${money(does.perLoad)} for a load`].filter((l) => l !== false),
     fuel: [does.litres && `A tank of ${does.litres.toLocaleString('en-GB')} l, for ${does.percentOff}% less than in the city`],
     wash: ['Your vehicles shine after they leave from here'],
+    museum: [does.stands && `Room for ${plural(does.stands, 'vehicle')}`],
   };
   return [...lines[kind], does.earns && `Brings about ${money(does.earns)} every ${billDays} game days`].filter((line): line is string => !!line);
 }
@@ -53,7 +55,8 @@ export function offersFor(plot: Plot, plots: readonly Plot[], size: YardSize, { 
   return buildingKinds.flatMap((kind): Offer[] => {
     if (plot.site || (plot.kind && plot.kind !== kind)) return [];
     const level = (plot.level + 1) as BuildingLevel;
-    const terms = buildings[kind][level - 1];
+    // A server from before the museum does not know it.
+    const terms = buildings[kind]?.[level - 1];
     if (!terms) return [];
     const { level: most, count } = allows[kind];
     const has = plots.filter((p) => p.kind === kind).length;
