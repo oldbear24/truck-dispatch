@@ -30,7 +30,7 @@ interface Props {
   onClose: () => void;
 }
 
-/** While it works, it stands beside the one that is broken. */
+/** While it helps a vehicle that is on the map, it stands beside it. */
 const beside: [number, number] = [34, 12];
 
 /** Strangers who wait for help, and all service trucks on the road. */
@@ -48,7 +48,7 @@ export function ServiceSigns({ map, isShown, service, companyId, everybody, road
         const pin = pins.current.get(id);
         if (!pin || !job) continue;
         pin.setLngLat(positionOf(job, roads.get(job.routeId)!, now()));
-        pin.setOffset(stageOf(job, now()) === 'works' ? beside : [0, 0]);
+        pin.setOffset(job.truckId !== null && stageOf(job, now()) === 'works' ? beside : [0, 0]);
       }
     });
     return () => cancelAnimationFrame(frame);
