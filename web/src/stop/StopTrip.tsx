@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { getStopPlan, type StopChoice, stopTrip, type Truck } from '../api';
+import { getStopPlan, keepDriving, type StopChoice, stopTrip, type Truck } from '../api';
 import { useCityName, useNames } from '../cities';
 import { Dialog } from '../Dialog';
 import { Failed } from '../Failed';
@@ -21,6 +21,7 @@ const canAsk = ({ trip, own }: Truck, now: number) => own !== null && trip !== n
 /** The button on a card of a vehicle, and the question before anything happens. */
 export function StopTrip(props: Props) {
   const [isOpen, setIsOpen] = useState(false);
+  if (props.truck.trip?.stopsAt?.choice === 'later' && props.truck.own) return <KeepDriving truck={props.truck} />;
   if (!canAsk(props.truck, props.now)) return null;
   return (
     <>
@@ -29,6 +30,20 @@ export function StopTrip(props: Props) {
     </>
   );
 }
+
+/** Somebody who only wanted to wait with the load can still change that. */
+function KeepDriving({ truck }: { truck: Truck }) {
+  const { run, isBusy, failure } = useDecision(`stop-${truck.id}`);
+  const { stopsAt } = truck.trip!;
+  return (
+    <>
+      <button type="button" className="plain" aria-disabled={isBusy} onClick={() => run(['driveOn', truck.trip!.id, stopsAt!.at], (key) => keepDriving(truck.id, stopsAt!, key))}>{isBusy ? 'One moment…' : 'Do not stop'}</button>
+      <Failed failure={failure} />
+    </>
+  );
+}
+
+export const turnedText = 'This truck has turned around too often. You see the loads there when it arrives.';
 
 /** Where the truck stops and when, what happens to its loads, and what it costs. */
 export function StopDialog({ truck, balance, now, onClose }: Props & { onClose: () => void }) {
@@ -41,11 +56,11 @@ export function StopDialog({ truck, balance, now, onClose }: Props & { onClose: 
   const chosen = choices.find((c) => c.id === id) ?? choices[0];
   const lacks = missing(chosen?.price ?? null, balance);
   // Whoever gives the load up does not stop at the road, but where the load goes then.
-  const goal = !plan || !chosen ? null : chosen.id === 'giveUp' ? { icon: 'warehouse' as const, name: cityName(chosen.giveUpCity!), detail: `${kilometres(chosen.giveUpMeters!)} from here`, at: chosen.giveUpAt! }
-    : { icon: 'parking' as const, name: plan.stop ? stopLines(plan.stop)[0] : cityName(plan.city!), detail: plan.stop && stopLines(plan.stop)[1], at: plan.stopsAt };
+  const goal = !plan || !chosen ? null : chosen.id === 'giveUp' ? { icon: 'warehouse' as const, name: cityName(chosen.giveUpCity!), detail: `${kilometres(chosen.giveUpMeters!)} from here`, at: chosen.arrivesAt! }
+    : { icon: 'parking' as const, name: plan.stop ? stopLines(plan.stop)[0] : cityName(plan.city!), detail: plan.stop && stopLines(plan.stop)[1], at: plan.stopsAt ?? now };
   const send = async () => {
     if (!chosen || isBusy) return;
-    if (await run([chosen.id, chosen.price], (key) => stopTrip(truck.id, chosen.id, chosen.price, key)) !== undefined) onClose();
+    if (await run([chosen.id, plan!.stop?.id, plan!.city, chosen.price], (key) => stopTrip(truck.id, chosen.id, plan!, chosen.price, key)) !== undefined) onClose();
     else reload(); // it may have driven past the stop by now
   };
   return (
@@ -65,7 +80,8 @@ export function StopDialog({ truck, balance, now, onClose }: Props & { onClose: 
               <legend>What happens to the load</legend>
               {choices.map((c) => <Choice key={c.id} choice={c} truck={truck} isChecked={c === chosen} onChoose={() => setId(c.id)} />)}
             </fieldset>
-          ) : <p>{chosen.parts.load ? `The load to ${cityName(truck.trip!.to)} goes back to the market, for the usual fee.` : `${name} ends its trip there. You pay only for the km that it has driven.`} It waits there as long as you like, and that costs nothing.</p>}
+          ) : <p>{chosen.parts.load ? `The load to ${cityName(truck.trip!.to)} goes back to the market, for the usual fee.` : `${name} ends its trip there. You pay only for the km that it has driven.`} It waits there as long as you like, and that costs nothing. This is final.</p>}
+          {plan!.opensMarket === false && <p className="hint">{turnedText}</p>}
           <NextLoads truck={truck} chosen={chosen} />
           <Bill what="It costs" price={chosen.price} balance={balance} />
           {lacks > 0 && <p className="notice">There is not enough money in the bank for that.</p>}
@@ -88,8 +104,8 @@ function Choice({ choice: { id, price, giveUpCity }, truck: { name, trip }, isCh
       <b>{id === 'later' ? 'Drive on later' : 'Give the load up'}</b>
       <b>{price ? money(price) : 'Free'}</b>
       <small>{id === 'later'
-        ? `It stays on the truck. You still have to deliver it by ${clock(trip!.dueAt!)}.`
-        : `${name} takes it to ${cityName(giveUpCity!)} instead and unloads it there. The customer pays nothing.`}</small>
+        ? `It stays on the truck. You still have to deliver it by ${clock(trip!.dueAt!)}. You can change your mind until it is there.`
+        : `${name} takes it to ${cityName(giveUpCity!)} instead and unloads it there. The customer pays nothing. This is final.`}</small>
     </label>
   );
 }

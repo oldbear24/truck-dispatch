@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
-import type { Standing, Trip, Truck } from '../api';
+import { describe, expect, it, vi } from 'vitest';
+import { type Freight, getOnward, keepDriving, sendOnward, type Standing, stopTrip, type Trip, type Truck } from '../api';
+import { canTake, fitOf } from '../fleet';
 import type { Names } from '../names';
 import { standsText, truckState } from '../text';
 import { Stopped } from './Stopped';
@@ -20,7 +21,7 @@ describe('a vehicle that was stopped', () => {
   });
 
   it('can take a new order, or drive on and give the load up', () => {
-    const page = (t: Truck) => renderToStaticMarkup(<Stopped truck={t} now={10} />);
+    const page = (t: Truck) => renderToStaticMarkup(<Stopped truck={t} balance={0} now={10} />);
     expect(page(at())).toMatch(/Choose a load.*Drive to a city/);
     expect(page(at({ load }))).toMatch(/Coal, 22 t.*Drive on to.*Give the load up/);
     expect(page(truck({}))).toBe('');
@@ -31,5 +32,36 @@ it('can be stopped only while it is on its way, and only once', () => {
   const button = (more: Partial<Truck>) => renderToStaticMarkup(<StopTrip truck={truck(more)} balance={0} now={10} />);
   const trip = { arrivesAt: 100, segments: [] } as unknown as Trip;
   expect(button({ trip })).toContain('Stop this trip');
-  expect([button({}), button({ trip, own: null }), button({ trip: { ...trip, arrivesAt: 5 } }), button({ trip: { ...trip, stopsAt: { stop, at: 50 } } })]).toEqual(['', '', '', '']);
+  expect([button({}), button({ trip, own: null }), button({ trip: { ...trip, arrivesAt: 5 } }), button({ trip: { ...trip, stopsAt: { choice: 'stop', stop, city: null, at: 50 } } })]).toEqual(['', '', '', '']);
+  // Only somebody who waits with the load can still think again.
+  expect(button({ trip: { ...trip, stopsAt: { choice: 'later', stop, city: null, at: 50 } } })).toContain('Do not stop');
+});
+
+describe('what a stopped vehicle can do next', () => {
+  const order = { freight: { vehicle: 'truck', from: 'jena', trailer: 'curtain', fromPlace: 'x' } as Freight };
+
+  it('is nothing else while its load is on it', () => {
+    expect(fitOf(at({ load }), order)).toEqual({ kind: 'loaded' });
+    expect(fitOf(at({ load }), { to: 'kiel' })).toEqual({ kind: 'loaded' });
+  });
+
+  it('is every load and every city without one, also for a van', () => {
+    expect(fitOf(at(), { to: 'kiel' })).toEqual({ kind: 'now' });
+    expect(canTake(fitOf(at(), order))).toBe(true);
+    expect(canTake(fitOf({ ...at(), type: 'van' }, { freight: { ...order.freight, vehicle: 'van', trailer: null } }))).toBe(true);
+  });
+
+  it('is sent with the stop and the price that the player has seen', async () => {
+    const sent: unknown[] = [];
+    vi.stubGlobal('fetch', async (path: string, init: RequestInit) => { sent.push([path, JSON.parse(String(init.body))]); return new Response('{}'); });
+    await stopTrip(1, 'giveUp', { stop, city: null }, 9000, 'k');
+    await keepDriving(1, { stop: null, city: 'jena' }, 'k');
+    await getOnward(1, 'goOn');
+    await sendOnward(1, 'giveUp', 9000, 'n1', 'k');
+    vi.unstubAllGlobals();
+    expect(sent).toEqual([
+      ['/api/trucks/1/stop', { choice: 'giveUp', stop: 'n1', city: '', price: 9000, key: 'k' }], ['/api/trucks/1/stop', { choice: 'driveOn', stop: '', city: 'jena', price: 0, key: 'k' }],
+      ['/api/quotes', { truckId: 1, goOn: true, next: false }], ['/api/trips', { truckId: 1, giveUp: true, price: 9000, start: 'n1', key: 'k' }],
+    ]);
+  });
 });

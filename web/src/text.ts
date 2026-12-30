@@ -125,12 +125,14 @@ export const goalsText = (truck: Truck, names: Names) => listText(nextLoads(truc
 /** Where a truck arrives when it has done everything that is planned, such as "in Kiel". */
 export function endsAt(truck: Truck, names: Names): string {
   const last = nextLoads(truck).at(-1) ?? truck.trip;
+  if (!last && truck.at) return `at ${stopText(truck.at.stop)}`;
   return last ? tripEnds(names, last).to.at : standsAt(names, truck.cityId!, truck.placeId).at;
 }
 
 /** Where a truck can take its next load. */
 export function whereNext(truck: Truck, names: Names): string {
   const { trip, next } = truck;
+  if (truck.at) return truckState(truck, 0, names);
   const spot = standsAt(names, cityOf(truck)!, placeOf(truck)).at;
   const place = names.place(placeOf(truck));
   const detail = place && place.kind !== 'town' ? `, at ${place.name}` : '';
@@ -149,13 +151,14 @@ export const cancelText = (loads: number, fee: number) =>
 /** What a truck can do with an order, in a few words. */
 export function fitText(fit: Fit, truck: Truck, order: Order, names: Names): string {
   const { city: cityName } = names;
-  const spot = standsAt(names, cityOf(truck)!, placeOf(truck)).at;
+  const spot = truck.at ? `at ${stopText(truck.at.stop)}` : standsAt(names, cityOf(truck)!, placeOf(truck)).at;
   switch (fit.kind) {
     case 'now': return fit.emptyFrom !== undefined && 'freight' in order ? `Ready ${spot}, drives empty to ${cityName(order.freight.from)} first` : `Ready ${spot}${'to' in order ? '' : isAtLoad(truck, order) ? ', at the load' : ', but not at the load'}`;
     case 'noDriver': return `Nobody drives it. It waits ${spot}`;
     case 'next': return `Arrives ${endsAt(truck, names)}, ${clock(fit.at)}${fit.emptyFrom !== undefined && 'freight' in order ? `, then drives empty to ${cityName(order.freight.from)}` : ''}`;
     case 'away': return `Waits in ${cityName(fit.city)}`;
     case 'elsewhere': return `Drives to ${cityName(fit.city)}`;
+    case 'loaded': return `Waits ${spot} with a load. It has to deliver that first`;
     case 'taken': return `Has two next loads already, to ${goalsText(truck, names)}`;
     case 'onRoad': return `On the road until ${clock(fit.until)}`;
     case 'there': return `Is already in ${cityName(cityOf(truck)!)}`;

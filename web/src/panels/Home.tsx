@@ -246,7 +246,7 @@ function Cards({ me, serverNews, unreadLetters, mail, absence, fleet, market, ba
         <h2>Your vehicles</h2>
         <ul>
           {fleet.map((t) => {
-            const city = cityOf(t)!;
+            const city = cityOf(t) ?? '';
             const offers = market.usable.get(city)?.filter((f) => f.vehicle === t.type).length ?? 0;
             return (
               <li key={t.id}>

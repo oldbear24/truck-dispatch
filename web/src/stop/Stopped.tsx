@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Truck } from '../api';
 import { useCityName } from '../cities';
 import { clock, past } from '../format';
@@ -5,11 +6,14 @@ import { goodsText } from '../freight';
 import { Icon } from '../Icon';
 import { Link } from '../Link';
 import { stopLines } from '../road/stops';
+import { OnwardDialog, type OnwardKind } from './Onward';
+import { turnedText } from './StopTrip';
 import './stop.css';
 
 /** A vehicle that stands at the road and waits for its next order. */
-export function Stopped({ truck, now }: { truck: Truck; now: number }) {
+export function Stopped({ truck, balance, now }: { truck: Truck; balance: number | null; now: number }) {
   const cityName = useCityName();
+  const [asks, setAsks] = useState<OnwardKind | null>(null);
   if (!truck.at) return null;
   const { stop, since, load } = truck.at;
   const [title, detail] = stopLines(stop);
@@ -20,13 +24,15 @@ export function Stopped({ truck, now }: { truck: Truck; now: number }) {
         <>
           <p><b>{goodsText(load.cargo, load.tonnes)}</b> for {cityName(load.to)} is still on the truck. Deliver by {load.dueAt < now ? <strong className="is-bad">{past(load.dueAt)}, that is over</strong> : clock(load.dueAt)}.</p>
           <div className="buttons">
-            <Link to={{ panel: 'freight', isEmpty: true, city: load.to, truck: truck.id }} className="action">Drive on to {cityName(load.to)}</Link>
-            <Link to={{ panel: 'trucks', truck: truck.id }} className="plain">Give the load up</Link>
+            <button type="button" className="action" onClick={() => setAsks('goOn')}>Drive on to {cityName(load.to)}</button>
+            <button type="button" className="plain" onClick={() => setAsks('giveUp')}>Give the load up</button>
           </div>
+          {asks && <OnwardDialog key={asks} truck={truck} kind={asks} balance={balance} onClose={() => setAsks(null)} />}
         </>
       ) : (
         <>
           <p>{truck.name} waits here as long as you like, and that costs nothing. The driver rests in the meantime.</p>
+          {truck.at.opensMarket === false && <p className="hint">{turnedText}</p>}
           <div className="buttons">
             <Link to={{ panel: 'freight', vehicle: truck.type, truck: truck.id }} className="action">Choose a load</Link>
             <Link to={{ panel: 'freight', isEmpty: true, vehicle: truck.type, truck: truck.id }} className="plain">Drive to a city</Link>

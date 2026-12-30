@@ -2,8 +2,9 @@ import { useRef } from 'react';
 import { type DriverMessage, type Truck, type TripReport, type TripSummary, getTrip, getTrips } from '../api';
 import { useNames } from '../cities';
 import { FilmLinks } from '../film/FilmLinks';
-import { duration, exactMoney, kilometres, past, roundChange } from '../format';
-import { whyLoss } from '../freight';
+import { duration, exactMoney, kilometres, money, past, roundChange } from '../format';
+import { goodsText, whyLoss } from '../freight';
+import { stopText } from '../road/stops';
 import { ReportFuel } from '../fuel/ReportFuel';
 import { useLoaded } from '../hooks/useLoaded';
 import { mainMeters } from '../legs';
@@ -90,8 +91,9 @@ function Report({ id, speed, messages, fleet }: { id: number } & Pick<Props, 'sp
 
 /** What happened on a trip, and why it made or lost money. */
 function Result({ trip: t, speed }: { trip: TripReport; speed: number }) {
-  const ends = tripEnds(useNames(), t);
-  const loss = whyLoss(t);
+  const names = useNames();
+  const ends = tripEnds(names, t);
+  const loss = t.gaveUp ? null : whyLoss(t);
   return (
     <div className="plan">
       <div className="plan-head">
@@ -107,6 +109,8 @@ function Result({ trip: t, speed }: { trip: TripReport; speed: number }) {
         <Breakdown caption={t.reward === null ? 'What this trip cost' : 'What this trip earned'} reward={t.reward} penalty={t.penalty} costs={t.costs} profit={t.profit} />
         <Approach legs={t.legs}>The load waited there, and nobody paid for this short drive.</Approach>
         <OnTheWay {...t} speed={speed} isOver />
+        {t.gaveUp && <p className="on-the-way"><Icon name="parking" /><span>You gave up the load to {names.city(t.gaveUp.to)}: {goodsText(t.gaveUp.cargo, t.gaveUp.tonnes)}. That cost {money(t.gaveUp.penalty)}, and it would have paid {money(t.gaveUp.reward)}.</span></p>}
+        {t.stopped && !t.gaveUp && <p className="on-the-way"><Icon name="parking" /><span>You stopped this trip {t.stopped.stop ? `at ${stopText(t.stopped.stop)}` : `in ${names.city(t.stopped.city)}`}.</span></p>}
         {t.serviceTrucks?.map((s, i) => <p key={i} className="on-the-way"><Icon name="wrench" /><span>{s.kind === 'own' ? `${s.name} came from your yard to help.` : `${s.name} of ${s.companyName} came to help.`}</span></p>)}
         {t.late && <p className="hint">Customers count a delay in game hours.</p>}
       </div>

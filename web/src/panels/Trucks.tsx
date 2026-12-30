@@ -32,6 +32,7 @@ import { useTrailers } from '../trailers/trailers';
 import { titleOf } from '../trailers/words';
 import { OwnPlate } from '../numbers/PlatePart';
 import { SmallPlate } from '../numbers/SmallPlate';
+import { stopText } from '../road/stops';
 import { Diary } from '../diary/Diary';
 import { Flag } from '../diary/Flag';
 import { GoneVehicles } from '../diary/Gone';
@@ -125,7 +126,7 @@ function Fleet({ fleet, market, address, isPhone, now, drafts, newest, homeCity,
       {address.isDiary && chosen !== undefined ? <Diary key={chosen} id={chosen} truck={fleet.find((t) => t.id === chosen)} />
         : trailer ? <TrailerDetails key={trailer.id} trailer={trailer} fleet={fleet} homeCity={homeCity} balance={rest.balance} onGone={onTrailerGone} />
         : chosenTrailer !== undefined ? <div className="scroll"><p className="hint" role="status">{fleet.length === 0 ? 'Looking for this trailer…' : 'This trailer is not here. Maybe it needs a moment to roll through the gate.'}</p></div>
-        : truck ? <Details key={truck.id} truck={truck} offers={market.usable.get(endOf(truck).city!)?.filter((f) => f.vehicle === truck.type).length ?? 0} fleet={fleet} now={now} draft={drafts.get(truck.id) ?? empty} {...rest} />
+        : truck ? <Details key={truck.id} truck={truck} offers={market.usable.get(endOf(truck).city ?? '')?.filter((f) => f.vehicle === truck.type).length ?? 0} fleet={fleet} now={now} draft={drafts.get(truck.id) ?? empty} {...rest} />
         : fleet.length > 0 && <div className="scroll"><p className="hint" role="status">{chosen === newest ? 'Your new vehicle drives through the gate…' : 'This vehicle does not belong to your company.'}</p></div>}
     </Split>
   );
@@ -139,8 +140,8 @@ function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCan
   const { trip, number, type } = truck;
   const loads = nextLoads(truck);
   const placeName = usePlaceName();
-  const city = endOf(truck).city!;
-  const find = findText(offers, type, cityName(city));
+  const city = endOf(truck).city ?? undefined;
+  const find = city === undefined ? '' : findText(offers, type, cityName(city));
   const goal = placeName(placeOf(truck));
   const vehicle = vehicleOf(truck);
   const isUnpaid = !isSame(shownIn(draft, vehicle), vehicle);
@@ -171,7 +172,7 @@ function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCan
             <StopTrip truck={truck} balance={balance} now={now} />
           </div>
         </header>
-        <Stopped truck={truck} now={now} />
+        <Stopped truck={truck} balance={balance} now={now} />
         {!trip && !truck.at && !isWithoutDriver(truck) && <Link to={{ panel: 'freight', from: city, vehicle: type }} className="action">{find}</Link>}
       </div>
       {!trip && <div className="plan-side">{look}</div>}
@@ -193,7 +194,7 @@ function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCan
       </div>
       {trip && (
         <div className="plan-side">
-          <RoadMap from={trip.from} to={trip.to} legs={trip.legs} plan={trip} truck={{ number, type, trip, now }} />
+          <RoadMap from={trip.from} fromStop={trip.fromStop} to={trip.to} legs={trip.legs} plan={trip} truck={{ number, type, trip, now }} />
           <Tachograph segments={trip.segments} legs={trip.legs} fuel={trip.fuel} speed={speed} now={now} />
           {look}
         </div>
@@ -235,7 +236,7 @@ function Running({ trip, speed, now }: { trip: Trip; speed: number; now: number 
       <div className="sign">
         <h3>{ends.to.name}</h3>
         <p className="distance">{kilometres(mainMeters(trip.legs))}</p>
-        <p className="detail">from {ends.from.name}, {trip.cargo === null ? 'without a load' : loadText(trip)}</p>
+        <p className="detail">from {trip.fromStop ? stopText(trip.fromStop) : ends.from.name}, {trip.cargo === null ? 'without a load' : loadText(trip)}</p>
       </div>
       <Progress trip={trip} now={now} />
       {trip.byDispatcher && <ByDispatcher />}

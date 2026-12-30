@@ -215,12 +215,16 @@ export interface Trip extends Pulling {
   income: number | null;
   /** The dispatcher has chosen the load. Always false for other companies. */
   byDispatcher?: boolean;
-  /** The player has stopped it, and the vehicle drives only as far as this. */
-  stopsAt?: { stop: Stop | null; at: number } | null;
+  /** The player has stopped it, and the vehicle drives only as far as this. Either the stop or the city is null. */
+  stopsAt?: { choice: StopChoice['id']; stop: Stop | null; city: string | null; at: number } | null;
+  /** Where it has begun, if that was at the road. */
+  fromStop?: Stop | null;
+  /** False if the player sees the loads of its goal only when it arrives. Missing on an older server. */
+  opensMarket?: boolean;
 }
 
 /** A vehicle that was stopped on its way stands at a real stop beside the road. Only its owner sees the load that is still on it. */
-export interface Standing { stop: Stop; since: number; load: Pick<Freight, 'from' | 'to' | 'fromPlace' | 'toPlace' | 'cargo' | 'tonnes' | 'reward' | 'dueAt'> | null }
+export interface Standing { stop: Stop; since: number; /** False if the loads of its next goal stay hidden until it is there. */ opensMarket?: boolean | null; load: Pick<Freight, 'from' | 'to' | 'fromPlace' | 'toPlace' | 'cargo' | 'tonnes' | 'reward' | 'dueAt'> | null }
 
 /** What the player can do with a trip that runs, see stop/. */
 export interface StopChoice {
@@ -228,11 +232,12 @@ export interface StopChoice {
   id: 'stop' | 'later' | 'giveUp';
   price: number;
   parts: { load?: number; next?: number; penalty?: number };
-  /** Where the load goes then, and how far that is from the stop. */
-  giveUpCity?: string;
-  giveUpMeters?: number;
-  /** When it is there. */
-  giveUpAt?: number;
+  /** Next loads that go back to the market. */
+  nextLoads?: number;
+  /** Where the load goes then, how far that is from the stop, and when it is there. Null for the others. */
+  giveUpCity?: string | null;
+  giveUpMeters?: number | null;
+  arrivesAt?: number | null;
 }
 export interface StopPlan {
   /** Why it cannot stop, in a sentence. */
@@ -240,8 +245,10 @@ export interface StopPlan {
   /** One of both, if it can. */
   stop: Stop | null;
   city: string | null;
-  stopsAt: number;
+  stopsAt: number | null;
   choices: StopChoice[];
+  /** False if the player sees the loads of its next goal only when it is there. */
+  opensMarket?: boolean;
 }
 
 /** Says what a vehicle can carry. Every load is for one type. */
@@ -386,6 +393,10 @@ export interface Quote extends Pulling {
   fuel?: (TripFuel & FuelOptions) | null;
   /** A service in the own workshop that is due where the trip begins, in minutes of the game. It is not in if the player does not want it, or if only that would make the load late. */
   service?: { minutes: number; isIn: boolean } | null;
+  fromStop?: Stop | null;
+  opensMarket?: boolean;
+  /** Only for giving a load up. */
+  price?: number;
 }
 
 /** The dispatcher only costs something for the loads that they have booked, and a service truck only after a breakdown. Fines come from weight checks. */
@@ -487,6 +498,12 @@ export interface TripReport extends TripSummary {
   serviceTrucks?: { kind: 'own' | 'neighbour'; name: string; companyId: number; companyName: string }[];
   /** The kind of trailer that the truck has fetched on the way. Null for most. */
   fetched?: TrailerKind | null;
+  /** The player has ended it before its goal. The city is that where it was, or the nearest one. */
+  stopped?: { choice: StopChoice['id']; stop: Stop | null; city: string } | null;
+  /** Where it has begun, if that was at the road. */
+  fromStop?: Stop | null;
+  /** The load that the player has given up, and what that has cost. */
+  gaveUp?: { cargo: string; tonnes: number; from: string; to: string; reward: number; penalty: number } | null;
 }
 
 export type WeatherKind = 'clear' | 'clouds' | 'rain' | 'storm' | 'heat' | 'fog' | 'frost' | 'snow';
@@ -564,7 +581,7 @@ export interface Wishes { fuel?: FuelChoice; service?: boolean }
 export interface Transaction {
   id: number;
   at: number;
-  kind: 'capital' | 'freight' | 'trip_costs' | 'correction' | 'vehicle' | 'sale' | 'lease' | 'deposit' | 'decoration' | 'advert' | 'dispatcher' | 'cancel_fee' | 'land' | 'building' | 'yard' | 'service_job' | 'plate';
+  kind: 'capital' | 'freight' | 'trip_costs' | 'correction' | 'vehicle' | 'sale' | 'lease' | 'deposit' | 'decoration' | 'advert' | 'dispatcher' | 'cancel_fee' | 'land' | 'building' | 'yard' | 'service_job' | 'plate' | 'penalty';
   /** Cities of the trip, if there was one. */
   from: string | null;
   to: string | null;
@@ -720,7 +737,13 @@ export const sendTruck = (truckId: number, order: Order, key: string, trailerId?
 export const changeTrailer = (truckId: number, trailerId: number, key: string) => request<unknown>(`/api/vehicles/${truckId}/trailer`, { trailerId, key });
 export const getStopPlan = (truckId: number) => request<StopPlan>(`/api/trucks/${truckId}/stop`);
 /** @param price What the player has seen. If it is another one by now, nothing happens. */
-export const stopTrip = (truckId: number, choice: StopChoice['id'], price: number, key: string) => request<unknown>(`/api/trucks/${truckId}/stop`, { choice, price, key });
+export const stopTrip = (truckId: number, choice: StopChoice['id'], { stop, city }: Pick<StopPlan, 'stop' | 'city'>, price: number, key: string) => request<unknown>(`/api/trucks/${truckId}/stop`, { choice, stop: stop?.id ?? '', city: city ?? '', price, key });
+/** Takes back that a loaded vehicle waits, as long as it is not there yet. */
+export const keepDriving = (truckId: number, { stop, city }: Pick<StopPlan, 'stop' | 'city'>, key: string) => request<unknown>(`/api/trucks/${truckId}/stop`, { choice: 'driveOn', stop: stop?.id ?? '', city: city ?? '', price: 0, key });
+/** A vehicle that waits at the road with its load drives on, or gives the load up. */
+export const getOnward = (truckId: number, kind: 'goOn' | 'giveUp') => request<Quote>('/api/quotes', { truckId, [kind]: true, next: false });
+/** @param start The stop where the player has seen it. */
+export const sendOnward = (truckId: number, kind: 'goOn' | 'giveUp', price: number, start: string, key: string) => request<unknown>('/api/trips', { truckId, [kind]: true, price, start, key });
 /** Adds a load at the end of what the truck has planned. */
 /** @param start The place where the trip begins in the quote. If the dispatcher has booked something since, it is another trip, and the server refuses. */
 export const bookNext = (truckId: number, freightId: number, start: string | null, key: string, trailerId?: number, wishes: Wishes & Pick<Order, 'fetch'> = {}) => request<unknown>('/api/bookings', { truckId, freightId, start: start ?? '', key, ...(trailerId && { trailerId }), ...wishesIn(wishes) });
