@@ -16,6 +16,7 @@ import { OnTheWay } from '../road/OnTheWay';
 import { stopText, stopsOf } from '../road/stops';
 import { endsAt, fitText } from '../text';
 import { HeavyLine, HeavyNote, NoTrailerPart, riskText, Swap, TakeAlong, TakeThere, TrailerFact } from '../trailers/PlanParts';
+import { turnedText } from '../stop/StopTrip';
 import { Steps } from '../trailers/Steps';
 import { LoadTags } from '../trailers/Tags';
 import { isFree, useTrailers } from '../trailers/trailers';
@@ -68,6 +69,7 @@ export function Plan(props: Props) {
   const { fits, isOpen } = latest.current;
   const fit = fits.get(truck.id) ?? fitOf(truck, order, trailers);
   const from = freight?.from ?? truck.cityId;
+  const stop = truck.at?.stop;
   const to = freight ? freight.to : (order as { to: string }).to;
   const [foot, setFoot] = useState<HTMLElement | null>(null);
   const ends = freight && loadEnds(names, freight);
@@ -79,7 +81,7 @@ export function Plan(props: Props) {
     <div className="sign">
       <h2>{ends?.to.name ?? cityName(to)}</h2>
       {freight && <p className="distance">{kilometres(freight.meters)}</p>}
-      <p className="detail">{[ends ? `from ${ends.from.name}` : from && `from ${cityName(from)}`, freight ? `for a ${freight.vehicle}` : `in a ${truck.type}`, !freight && (order.fetch ? `to fetch ${calledIn(order.fetch)}` : 'without a load')].filter(Boolean).join(', ')}</p>
+      <p className="detail">{[ends ? `from ${ends.from.name}` : stop ? `from ${stopText(stop)}` : from && `from ${cityName(from)}`, freight ? `for a ${freight.vehicle}` : `in a ${truck.type}`, !freight && (order.fetch ? `to fetch ${calledIn(order.fetch)}` : 'without a load')].filter(Boolean).join(', ')}</p>
     </div>
   );
   if (!isOpen) return <div className="scroll">{sign}<Gone /></div>;
@@ -175,8 +177,9 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
         )}
         {fit.kind === 'now' && truck.driver && truck.driver.readyAt > Date.now() && <p className="by-itself">{truck.driver.name} can start at <b>{clock(truck.driver.readyAt)}</b>.</p>}
         {!isRefused && quote && <HeavyNote quote={quote} />}
-        {quote && order.fetch ? <Steps quote={quote} load={freight} /> : !isRefused && quote && <Swap trailer={quote.trailer} city={quote.from} />}
-        {!order.fetch && <Approach legs={legs}>The load waits there. {isFar ? 'Nobody pays for this drive, but it costs as much as any other. The numbers below include it.' : 'Nobody pays for this short drive, so the trip costs a little more.'}</Approach>}
+        {quote?.fetches ? <Steps quote={quote} load={freight} /> : !isRefused && quote && <Swap trailer={quote.trailer} city={quote.from} />}
+        {!quote?.fetches && <Approach legs={legs}>The load waits there. {isFar ? 'Nobody pays for this drive, but it costs as much as any other. The numbers below include it.' : 'Nobody pays for this short drive, so the trip costs a little more.'}</Approach>}
+        {quote?.opensMarket === false && <p className="hint">{turnedText}</p>}
         {quote && <OnTheWay {...quote} speed={speed} />}
         <dl className="load">
           {freight && <><dt>Cargo</dt><dd>{goodsText(freight.cargo, freight.tonnes)}<LoadTags load={freight} /></dd></>}
@@ -209,7 +212,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
         {quote && <Breakdown caption={freight ? 'What this trip earns' : 'What this trip costs'} reward={freight?.reward ?? null} penalty={quote.penalty} costs={quote.costs} profit={quote.profit} />}
       </div>
       <div className="plan-side">
-        <RoadMap from={freight?.from ?? truck.cityId!} to={freight ? freight.to : (order as { to: string }).to} legs={legs} plan={quote ?? undefined} />
+        <RoadMap from={freight?.from ?? truck.cityId ?? ''} fromStop={truck.at?.stop} to={freight ? freight.to : (order as { to: string }).to} legs={legs} plan={quote ?? undefined} />
         {quote && <Tachograph segments={quote.segments} legs={quote.legs} fuel={quote.fuel} speed={speed} />}
       </div>
       {foot && createPortal(actions, foot)}
@@ -224,12 +227,13 @@ function CannotTake({ fit, truck, freight, hasOthers, onPlan }: { fit: Fit; truc
   if (fit.kind === 'away' && freight) {
     return (
       <div className="plan-facts empty">
-        <p>{name} waits in {cityName(fit.city)}, but this load is in {cityName(freight.from)}. It has to drive there first, without pay.{hasOthers && ` Or choose another ${truck.type}.`}</p>
+        <p>{name} waits {truck.at ? `at ${stopText(truck.at.stop)}` : `in ${cityName(fit.city)}`}, but this load is in {cityName(freight.from)}. It has to drive there first, without pay.{hasOthers && ` Or choose another ${truck.type}.`}</p>
         <button type="button" className="action" onClick={() => onPlan({ to: freight.from }, truck.id)}>Plan the empty trip</button>
       </div>
     );
   }
   const reasons: Partial<Record<Fit['kind'], string>> = {
+    loaded: `${name} waits at the road with a load. Let it drive on, or give the load up first.`,
     taken: `${name} already has two next loads. Wait until the ${truck.type} has started one of them, or cancel one.`,
     elsewhere: `${name} is on its way to another city, so it cannot pick up this load.`,
     onRoad: `${name} is on the road. Only paid loads can be booked ahead, not empty trips.`,
@@ -241,7 +245,7 @@ function CannotTake({ fit, truck, freight, hasOthers, onPlan }: { fit: Fit; truc
     <div className="plan-facts empty">
       <p>{reasons[fit.kind]}{hasOthers ? ` ${fit.kind === 'noDriver' ? 'Or choose' : 'Choose'} ${fit.kind === 'wrongType' ? `a ${fit.needs}` : 'another vehicle'}.` : fit.kind === 'wrongType' && ` You do not have a ${fit.needs}.`}</p>
       {fit.kind === 'noDriver' && <Link to={{ panel: 'trucks', truck: truck.id }} className="action">Choose a driver</Link>}
-      {fit.kind === 'taken' && <Link to={{ panel: 'trucks', truck: truck.id }} className="plain">Show {truck.name}</Link>}
+      {(fit.kind === 'taken' || fit.kind === 'loaded') && <Link to={{ panel: 'trucks', truck: truck.id }} className="plain">Show {truck.name}</Link>}
     </div>
   );
 }

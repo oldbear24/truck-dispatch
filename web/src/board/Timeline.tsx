@@ -2,7 +2,7 @@ import { type CSSProperties, type Ref, useEffect, useImperativeHandle, useLayout
 import type { Address } from '../address';
 import type { Dispatcher, Freight, Truck } from '../api';
 import { useNames } from '../cities';
-import { canTake, emptyFrom, endOf, fitOf, trailerAfter } from '../fleet';
+import { canFetchFor, canTake, emptyFrom, endOf, fitOf, trailerAfter } from '../fleet';
 import { clock, duration } from '../format';
 import { useSize } from '../hooks/useSize';
 import { Icon } from '../Icon';
@@ -107,8 +107,8 @@ function Row({ truck, now, axis, person, picked, isOver, isChosen, block, onPick
   // With normal trailers only, all rows would say the same.
   const pulls = truck.trailer !== undefined && truck.type === 'truck' && (hasSpecial(trailers) || truck.trailer !== 'curtain');
   const fit = picked && fitOf(truck, { freight: picked }, trailers);
-  const isFit = fit !== null && canTake(fit);
-  const isEmptyFirst = fit !== null && emptyFrom(fit) !== null;
+  const isFit = fit !== null && (canTake(fit) || canFetchFor(fit));
+  const isEmptyFirst = fit !== null && (emptyFrom(fit) !== null || canFetchFor(fit));
   const fits = fit && picked && fitText(fit, truck, { freight: picked }, names);
   const look = ['row', isChosen && 'is-chosen', fit && (isFit ? 'is-fit' : 'is-unfit'), isOver && 'is-over'].filter(Boolean).join(' ');
   return (

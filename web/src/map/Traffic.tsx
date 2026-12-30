@@ -52,12 +52,14 @@ export function standOf({ cityId, placeId, trip, at }: Truck, row: number, isNea
  */
 function shiftAt(trip: Trip, now: number, isNear: boolean, resting: Map<string, number>): [x: number, y: number] {
   const { kind, stop }: Partial<Segment> = trip.segments[stageAt(trip.segments, now)] ?? {};
-  if (stop && (kind === 'break' || kind === 'rest' || kind === 'refuel')) {
-    const row = resting.get(stop.id) ?? 0;
-    resting.set(stop.id, row + 1);
-    return [row * 38, 0];
-  }
+  if (stop && (kind === 'break' || kind === 'rest' || kind === 'park' || kind === 'refuel')) return rowAt(stop.id, resting);
   return isNear && (kind === 'load' || kind === 'unload' || kind === 'refuel' || kind === 'service') ? [0, 31] : [0, 0];
+}
+
+function rowAt(stop: string, resting: Map<string, number>): [x: number, y: number] {
+  const row = resting.get(stop) ?? 0;
+  resting.set(stop, row + 1);
+  return [row * 38, 0];
 }
 
 /** So long after a card has opened, the map makes room for it. */
@@ -117,7 +119,7 @@ export function Traffic(props: Props) {
         const pin = pins.current.get(truck.id);
         if (!pin) continue;
         const onRoad = truck.trip && positionAt(truck.trip, roads, t);
-        const stand = onRoad ? { at: onRoad, shift: shiftAt(truck.trip!, t, isClose, resting) } : standOf(truck, rows[isClose ? 'near' : 'far'].get(truck.id) ?? 0, isClose, cities, places);
+        const stand = truck.at ? { at: [truck.at.stop.lon, truck.at.stop.lat] as LngLat, shift: rowAt(truck.at.stop.id, resting) } : onRoad ? { at: onRoad, shift: shiftAt(truck.trip!, t, isClose, resting) } : standOf(truck, rows[isClose ? 'near' : 'far'].get(truck.id) ?? 0, isClose, cities, places);
         if (stand) put(pin, stand.at, ...stand.shift);
       }
       if (latest.current.isFollowing && selected !== null && !map.isZooming()) follow(map, pins.current.get(selected), latest.current.free);

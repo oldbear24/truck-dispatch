@@ -1,6 +1,6 @@
 // Mirrors the package admin and the admin files of the package game on the
 // server. Money is in euro cents, and times are Unix milliseconds.
-import { type City, type Closure, type Look, type News, type PublicYard, type TrailerKind, type Trouble, type VehicleType, type World, request } from '../api';
+import { type City, type Closure, type Look, type News, type PublicYard, type Stop, type TrailerKind, type Trouble, type VehicleType, type World, request } from '../api';
 import type { VehicleId } from '../garage/catalogue/vehicles';
 
 export interface Place { id: string; name: string; kind: string }
@@ -95,6 +95,8 @@ export interface PlayerTruck {
   /** The name, null when nobody drives it. */
   driver: string | null;
   isLeased: boolean;
+  /** Where it stands at the road. Null in a city and on a trip. */
+  stop?: Stop | null;
   /** Null without one and for vans. */
   trailer?: TrailerKind | null;
 }

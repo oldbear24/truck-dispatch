@@ -16,6 +16,7 @@ import { OnTheWay } from '../road/OnTheWay';
 import { StopTrip } from '../stop/StopTrip';
 import { loadText, truckState } from '../text';
 import { HeavyFact, Swap, TrailerFact } from '../trailers/PlanParts';
+import { Steps } from '../trailers/Steps';
 import type { Block } from './blocks';
 
 interface Props {
@@ -38,7 +39,8 @@ export function BlockSheet({ truck, block, speed, now, balance, onCancelled, onC
       <p>{block.id === 'now' ? `${truckState(truck, now, names)}.` : `Starts by itself at ${clock(block.startsAt)}.`} {loadText(block.load)}, {kilometres(mainMeters(block.load.legs))}.</p>
       {block.byDispatcher && <ByDispatcher />}
       <Swap trailer={block.id !== 'now' || now < (block.load.segments.find((s) => s.kind === 'swap')?.endsAt ?? 0) ? block.load.trailer : null} city={null} />
-      <Approach legs={block.load.legs} />
+      <Steps quote={{ ...block.load, segments: block.load.segments ?? [] }} load={block.load.cargo === null ? null : { cargo: block.load.cargo, tonnes: block.load.tonnes ?? 0 }} />
+      {!block.load.fetches && <Approach legs={block.load.legs} />}
       <OnTheWay {...block.load} speed={speed} />
       {block.id === 'now' ? <Running truck={truck} trip={block.load} now={now} /> : <Next truck={truck} load={block.load} />}
       {!!block.load.segments?.length && <Tachograph segments={block.load.segments} legs={block.load.legs} fuel={block.load.fuel} speed={speed} now={block.id === 'now' ? now : undefined} />}
@@ -58,7 +60,7 @@ function Running({ truck, trip, now }: { truck: Truck; trip: Trip; now: number }
   return (
     <dl className="load">
       <Ends legs={legs} />
-      <TrailerFact trailer={trip.trailer} />
+      <TrailerFact {...trip} />
       <HeavyFact tonnes={trip.tooHeavy} />
       <TankFact truck={truck} now={now} />
       <dt>Arrives</dt><dd>{clock(arrivesAt)}{now < arrivesAt && `, in ${duration(arrivesAt - now)}`}</dd>
@@ -74,7 +76,7 @@ function Next({ truck, load }: { truck: Truck; load: NextLoad }) {
     <>
       <dl className="load">
         <Ends legs={legs} />
-        <TrailerFact trailer={load.trailer} />
+        <TrailerFact {...load} />
         <HeavyFact tonnes={load.tooHeavy} />
         <dt>Arrives</dt><dd>{clock(arrivesAt)}</dd>
         <dt>Deliver by</dt><dd><Due dueAt={dueAt} arrivesAt={arrivesAt} /></dd>

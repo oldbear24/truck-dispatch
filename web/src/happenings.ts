@@ -8,7 +8,7 @@ import { dueNow } from './shop/words';
 import { typeName } from './vehicles';
 import { type Names, listText, loadEnds, standsAt, tripEnds } from './names';
 import { endsAt } from './text';
-import { kindText, titleOf } from './trailers/words';
+import { calledIn, kindText, titleOf } from './trailers/words';
 
 type Text = Omit<Message, 'id'>;
 
@@ -49,12 +49,13 @@ export function arrivedText({ trip, truck, report, isFirst, isFirstEver = false 
 export function orderedText(order: Order, truck: Truck, isNext: boolean, names: Names): Text {
   const { id, name } = truck;
   const links: Text['links'] = [{ text: `Show ${name}`, to: { panel: 'trucks', truck: id } }];
+  if (order.fetch && !('freight' in order)) return { truck: id, title: `${name} fetches ${calledIn(order.fetch)}`, detail: `It drives empty to ${names.city(order.to)}, changes the trailer, and waits there.`, links };
   if (!('freight' in order)) return { truck: id, title: `${name} drives to ${names.city(order.to)}`, detail: 'It is empty, so nobody pays for this trip.', links };
   const { freight } = order;
   const goal = loadEnds(names, freight).to.name;
   const start = isAtLoad(truck, order) ? undefined : names.place(freight.fromPlace);
   const { city } = endOf(truck);
-  const first = city !== null && city !== freight.from ? ` It drives empty from ${names.city(city)} to ${names.city(freight.from)} first.`
+  const first = order.fetch ? ` It fetches ${calledIn(order.fetch)} in ${names.city(order.fetch.cityId!)} first.` : city !== null && city !== freight.from ? ` It drives empty from ${names.city(city)} to ${names.city(freight.from)} first.`
     : start ? ` It fetches the load ${start.kind === 'town' ? standsAt(names, freight.from, start.id).at : `at ${start.name}`} first.` : '';
   if (isNext) {
     return {

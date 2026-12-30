@@ -26,6 +26,7 @@ export type Block = Shared & ({ id: 'now'; load: Trip } | { id: number; load: Ne
 function lookOf({ kind, leg }: Segment, legs: Leg[]): PartLook {
   if (kind === 'drive') return legs[leg]?.loaded ? 'drive' : 'empty';
   if (kind === 'break' || kind === 'rest') return kind;
+  if (kind === 'park') return 'rest';
   return kind === 'load' || kind === 'unload' || kind === 'swap' || kind === 'refuel' || kind === 'service' ? 'work' : 'trouble';
 }
 

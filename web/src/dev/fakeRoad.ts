@@ -92,7 +92,7 @@ async function stopPlan({ name, trip, next }: Truck, real: Real, world: World, i
     const fee = next ? 5000 : 0;
     const load = trip.legs[leg]!.loaded || query.has('loaded');
     const choices: StopChoice[] = load && trip.reward !== null
-      ? [{ id: 'later', price: 0, parts: {} }, { id: 'giveUp', price: Math.round(trip.reward * 0.2) + fee, parts: { penalty: Math.round(trip.reward * 0.2), next: fee }, giveUpCity: 'usti', giveUpMeters: 23_400, giveUpAt: now + (at - driven) / world.speed + inGame(95) }]
+      ? [{ id: 'later', price: 0, parts: {} }, { id: 'giveUp', price: Math.round(trip.reward * 0.2) + fee, parts: { penalty: Math.round(trip.reward * 0.2), next: fee }, giveUpCity: 'usti', giveUpMeters: 23_400, arrivesAt: now + (at - driven) / world.speed + inGame(95) }]
       : [{ id: 'stop', price: (trip.cargo ? 5000 : 0) + fee, parts: { ...(trip.cargo && { load: 5000 }), next: fee } }];
     return { why: null, stop: found, city: null, stopsAt: now + (at - driven) / world.speed + inGame(2), choices };
   }

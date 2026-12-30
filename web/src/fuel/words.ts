@@ -12,9 +12,10 @@ type CityName = (id: string) => string;
 export const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export const ownStation = 'your fuel station';
+export const hereStation = 'the station where it stands now';
 /** "the station in Prague", "your fuel station", "a fuel station near Nossen" */
 export const placeText = ({ at, city, stop }: Pick<FuelPlace, 'at' | 'city' | 'stop'>, cityName: CityName): string =>
-  (stop ? stopText(stop) : at === 'yard' ? ownStation : city !== null ? `the station in ${cityName(city)}` : 'a fuel station');
+  (stop ? stopText(stop) : at === 'yard' ? ownStation : at === 'here' ? hereStation : city !== null ? `the station in ${cityName(city)}` : 'a fuel station');
 
 /** Against the usual price: "saves €37", "costs €12 more than usual". Less than half a euro is nothing. */
 export function savesText(cents: number): string {
