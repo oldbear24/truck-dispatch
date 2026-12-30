@@ -5,7 +5,7 @@ import { vehicleOf } from '../shop/vehicle';
 import type { Ad, Findings, Talk } from './api';
 
 /** The name of the newspaper with the ads. */
-export const newspaper = 'The Lay-by';
+export const newspaper = 'The Truck Stop';
 
 /** Only what one can see from outside. */
 export const vehicleIn = ({ model, type, look, plate, dirt, body }: Ad): Vehicle => ({ ...vehicleOf({ model, type, look, plate, name: '' }), dirt, condition: { body } });
