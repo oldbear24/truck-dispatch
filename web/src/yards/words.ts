@@ -1,6 +1,6 @@
 import type { LevelTerms, Plot, Yard, YardCatalogue } from '../api';
 import { money, plural } from '../format';
-import { type YardSize, yardSizes } from '../yard/plan';
+import type { YardSize } from '../yard/plan';
 import type { YardNews } from './useYardNews';
 import { type BuildingKind, type BuildingLevel, buildingKinds, buildingNames, type PlotView, type SiteStep, stepAt } from '../yard/plots';
 
@@ -26,16 +26,6 @@ export function factsOf(kind: BuildingKind, level: BuildingLevel, { does }: Leve
 }
 
 export const sizeNames: Record<YardSize, string> = { small: 'Small yard', medium: 'Medium yard', large: 'Large yard' };
-
-/** What was paid for the land and all buildings of a yard, in cents. The first one was free. */
-export function worthOf({ size, isHome, plots }: Pick<Yard, 'size' | 'isHome' | 'plots'>, { sizes, buildings, land }: YardCatalogue): number {
-  const ground = yardSizes.slice(0, yardSizes.indexOf(size)).reduce((sum, s) => sum + (sizes[s].grow?.price ?? 0), isHome ? 0 : land.price);
-  return plots.reduce((sum, p) => sum + worthOfPlot(p, buildings), ground);
-}
-
-/** The same for one building, with all its finished levels. */
-export const worthOfPlot = ({ kind, level }: Pick<Plot, 'kind' | 'level'>, buildings: YardCatalogue['buildings']): number =>
-  (kind ? buildings[kind].slice(0, level).reduce((sum, { price }) => sum + price, 0) : 0);
 
 /** How far the new land of a yard is, or null when it does not grow. */
 export const growthOf = ({ growsSince, growsUntil }: Pick<Yard, 'growsSince' | 'growsUntil'>, now: number): SiteStep | null =>

@@ -994,6 +994,9 @@ export interface Site {
   motorwayMinutes: number;
 }
 
+/** Money that comes back. The first entry counts that is not over yet, and the last one has no end. The amount can change while the page is open. */
+export type Back = readonly { amount: number; until: number | null }[];
+
 export interface Plot {
   /** Counted from 1. */
   plot: number;
@@ -1001,12 +1004,16 @@ export interface Plot {
   kind: BuildingKind | null;
   level: 0 | BuildingLevel;
   /** What is built there now. */
-  site: { level: BuildingLevel; startedAt: number; endsAt: number } | null;
+  site: { level: BuildingLevel; startedAt: number; endsAt: number; /** For stopping it. */ back: Back } | null;
+  /** For tearing the building down. Null as long as no level is finished. */
+  back: Back | null;
 }
 /** The tank of the fuel station in a yard. Amounts are in litres, and prices in cents for one. */
 export interface YardFuel {
   litres: number;
   tank: number;
+  /** So much can be ordered now. */
+  room: number;
   /** What the fuel in it has cost on average. */
   price: number;
   ordered: { litres: number; price: number; arrivesAt: number } | null;
@@ -1022,6 +1029,8 @@ export interface Yard {
   site: Site | null;
   /** What another place in the same city costs, in cents. The first move of the yard at home is free. */
   movePrice: number;
+  /** For giving it up with everything in it. Null for the one at home. */
+  back: Back | null;
   /** It gets larger between these two moments. Both are null otherwise. */
   growsSince: number | null;
   growsUntil: number | null;
@@ -1063,23 +1072,21 @@ export interface YardCatalogue {
   billDays: number;
   /** What it costs to lease one more truck, and what that would bring in `billDays` game days. Null when nobody can say. Missing on an older server. */
   nextTruck?: { price: number; brings: number } | null;
-  /** Stopping a site gives back everything for some real minutes, and only a part later. */
-  stop: { freeMinutes: number; percentLater: number };
-  /** What a small yard in another city costs, and what comes back for a yard or a building that is given up. */
+  /** What a small yard in another city costs, and how much of what was paid comes back later. */
   land: { price: number; percentBack: number; /** What a move costs after the free one. */ move: number };
 }
 
 export const getYardCatalogue = () => request<YardCatalogue>('/api/yard/catalogue');
-/** A new building, or the next level of the one that is there. */
-export const build = (yard: number, plot: number, kind: BuildingKind, key: string) => request<unknown>(`/api/yards/${yard}/build`, { plot, kind, key });
+/** A new building, or the next level of the one that is there. As with everything here that costs money, the price is the one that the player has seen. If it is another one by now, the server refuses, see Outdated. */
+export const build = (yard: number, plot: number, kind: BuildingKind, price: number, key: string) => request<unknown>(`/api/yards/${yard}/build`, { plot, kind, price, key });
 export const stopBuilding = (yard: number, plot: number, key: string) => request<{ amount: number }>(`/api/yards/${yard}/stop`, { plot, key });
 export const tearDown = (yard: number, plot: number, key: string) => request<{ amount: number }>(`/api/yards/${yard}/tear-down`, { plot, key });
 /** Where nobody has a yard yet. */
 export const getFreeSites = (city: string) => request<Site[]>(`/api/cities/${encodeURIComponent(city)}/sites`);
-export const buyYard = (city: string, siteId: string, key: string) => request<{ id: number }>('/api/yards', { city, siteId, key });
+export const buyYard = (city: string, siteId: string, price: number, key: string) => request<{ id: number }>('/api/yards', { city, siteId, price, key });
 /** With everything in it, to a free place in the same city. */
-export const moveYard = (yard: number, siteId: string, key: string) => request<unknown>(`/api/yards/${yard}/move`, { siteId, key });
-export const growYard = (yard: number, key: string) => request<unknown>(`/api/yards/${yard}/grow`, { key });
+export const moveYard = (yard: number, siteId: string, price: number, key: string) => request<unknown>(`/api/yards/${yard}/move`, { siteId, price, key });
+export const growYard = (yard: number, price: number, key: string) => request<unknown>(`/api/yards/${yard}/grow`, { price, key });
 export const leaveYard = (yard: number, key: string) => request<{ amount: number }>(`/api/yards/${yard}/leave`, { key });
 /** @param price What the player has seen. If it is another one by now, the server refuses. */
 export const dressYard = (yard: number, look: YardLook, price: number, key: string) => request<unknown>(`/api/yards/${yard}/look`, { look, price, key });

@@ -2,9 +2,8 @@
 // `VITE_FAKE_YARD=1 npm run dev`, and it never gets into a build. The number is how many times faster than in the game they build.
 import type { Call, Dispatcher, DriverMessage, Freight, LevelTerms, Plot, PublicYard, RoutePoint, ServiceJob, ServiceTruck, Site, Truck, World, Yard, YardCatalogue, YardOnMap } from '../api';
 import { priceOf } from '../yard/decor/rules';
-import type { YardSize } from '../yard/plan';
+import { type YardSize, yardSizes } from '../yard/plan';
 import type { BuildingKind, BuildingLevel } from '../yard/plots';
-import { worthOf, worthOfPlot } from '../yards/words';
 
 const real = window.fetch.bind(window);
 const quick = Number(import.meta.env.VITE_FAKE_YARD) || 1;
@@ -24,12 +23,17 @@ const catalogue: YardCatalogue = {
     medium: { plots: 6, truckPlaces: 12, sites: 1, allows: allows([3, 3, 3, 2, 2], 2), grow: { price: 18_000_000, hours: 96 } },
     large: { plots: 10, truckPlaces: 30, sites: 2, allows: allows([3, 3, 3, 3, 3], 6), grow: null },
   },
-  buildings, billDays: 7, nextTruck: { price: 145_000, brings: 238_000 }, stop: { freeMinutes: 10, percentLater: 50 }, land: { price: 2_500_000, percentBack: 40, move: 500_000 },
+  buildings, billDays: 7, nextTruck: { price: 145_000, brings: 238_000 }, land: { price: 2_500_000, percentBack: 40, move: 500_000 },
 };
 
 const key = 'fake-yards';
 const query = new URLSearchParams(location.search);
-const free = (size: YardSize): Plot[] => Array.from({ length: catalogue.sizes[size].plots }, (_, i) => ({ plot: i + 1, kind: null, level: 0, site: null }));
+const free = (size: YardSize): Plot[] => Array.from({ length: catalogue.sizes[size].plots }, (_, i) => ({ plot: i + 1, kind: null, level: 0, site: null, back: null }));
+/** What was paid for all finished levels of a building, and for a whole yard. */
+const worthOfPlot = ({ kind, level }: Pick<Plot, 'kind' | 'level'>) => (kind ? buildings[kind].slice(0, level).reduce((sum, l) => sum + l.price, 0) : 0);
+const worthOf = ({ size, plots }: Yard) => yardSizes.slice(0, yardSizes.indexOf(size)).reduce((sum, s) => sum + (catalogue.sizes[s].grow?.price ?? 0), catalogue.land.price) + plots.reduce((sum, p) => sum + worthOfPlot(p), 0);
+const later40 = (cents: number) => [{ amount: Math.round(cents * 0.4), until: null }];
+const stopBack = (price: number, startedAt: number) => [{ amount: price, until: startedAt + 600_000 }, { amount: price / 2, until: null }];
 interface Saved { yards: Yard[]; spent: number; service: Record<number, boolean>; second: Dispatcher['person']; helpers?: Record<number, { name: string; helpsOthers: boolean; job: ServiceJob | null; done: number }>; taken?: number[]; answered?: boolean }
 let saved: Saved | null = JSON.parse(localStorage.getItem(key) ?? 'null');
 let world: World | null = null;
@@ -40,7 +44,7 @@ let tell: ((m: unknown) => void) | null = null;
 
 const inReal = (hours: number) => (hours * 3_600_000) / (world?.speed ?? 4) / quick;
 const newYard = (id: number, city: string, size: YardSize, isHome: boolean): Yard => (
-  { id, city, size, isHome, site: null, movePrice: isHome ? 0 : catalogue.land.move, growsSince: null, growsUntil: null, isAsleep: false, look: {}, owned: {}, plots: free(size), fuel: null, books: { earns: 0, costs: 0, nextAt: 0 } }
+  { id, city, size, isHome, site: null, movePrice: isHome ? 0 : catalogue.land.move, back: null, growsSince: null, growsUntil: null, isAsleep: false, look: {}, owned: {}, plots: free(size), fuel: null, books: { earns: 0, costs: 0, nextAt: 0 } }
 );
 const begin = (size: YardSize): Saved => ({ yards: [newYard(1, '', size, true)], spent: 0, service: {}, second: null });
 const bigger = { small: 'medium', medium: 'large', large: 'large' } as const;
@@ -140,10 +144,16 @@ function now(): Saved {
     const midnight = at + inReal(6);
     if (!station) y.fuel = null;
     else {
-      y.fuel ??= { litres: 0, tank: 0, price: 0, ordered: null, offer: { price: 0, until: 0 } };
+      y.fuel ??= { litres: 0, tank: 0, room: 0, price: 0, ordered: null, offer: { price: 0, until: 0 } };
       Object.assign(y.fuel, { tank: buildings.fuel[station.level - 1]!.does.litres, offer: { price: 141, until: midnight } });
       const { ordered, litres, price } = y.fuel;
       if (ordered && ordered.arrivesAt <= at) Object.assign(y.fuel, { litres: litres + ordered.litres, price: (litres * price + ordered.litres * ordered.price) / (litres + ordered.litres), ordered: null });
+    }
+    if (y.fuel) y.fuel.room = Math.max(0, Math.floor(y.fuel.tank - y.fuel.litres - (y.fuel.ordered?.litres ?? 0)));
+    y.back = y.isHome ? null : later40(worthOf(y));
+    for (const p of y.plots) {
+      p.back = p.level ? later40(worthOfPlot(p)) : null;
+      if (p.site) p.site.back = stopBack(buildings[p.kind!][p.site.level - 1]!.price, p.site.startedAt);
     }
     const levels = y.plots.flatMap((p) => (p.kind && p.level ? buildings[p.kind][p.level - 1]! : []));
     y.books = { earns: levels.reduce((sum, l) => sum + (l.does.earns ?? 0), 0), costs: levels.reduce((sum, l) => sum + l.costs, 0), nextAt: at + 5 * 3_600_000 };
@@ -250,7 +260,10 @@ async function answer(path: string, init?: RequestInit): Promise<Response | null
   if (body.siteId?.endsWith('-5')) lost.add(body.siteId);
   const place = body.siteId && freeSites(yard?.city ?? body.city).find((s) => s.id === body.siteId);
   if (body.siteId && !place) return refuse('somebody else has this place by now, choose another one');
+  const isPrice = (price: number) => body.price === price;
+  const another = () => refuse('this has another price now, look at it again');
   if (path === '/api/yards') {
+    if (!isPrice(catalogue.land.price)) return another();
     pay(catalogue.land.price);
     const id = Math.max(...all.yards.map((y) => y.id)) + 1;
     all.yards.push({ ...newYard(id, body.city, 'small', false), site: place });
@@ -259,13 +272,15 @@ async function answer(path: string, init?: RequestInit): Promise<Response | null
   } else if (yard) {
     const plot = yard.plots.find((p) => p.plot === body.plot)!;
     if (what === 'move') {
+      if (!isPrice(yard.movePrice)) return another();
       pay(yard.movePrice);
       Object.assign(yard, { site: place, movePrice: catalogue.land.move });
     } else if (what === 'build') {
       if (plot.site || yard.plots.filter((p) => p.site).length >= catalogue.sizes[yard.size].sites) return refuse('the workers are busy with another building');
       const level = (plot.level + 1) as BuildingLevel;
       const { price, hours } = buildings[body.kind as BuildingKind][level - 1]!;
-      Object.assign(plot, { kind: body.kind, site: { level, startedAt: Date.now(), endsAt: Date.now() + inReal(hours) } });
+      if (!isPrice(price)) return another();
+      Object.assign(plot, { kind: body.kind, site: { level, startedAt: Date.now(), endsAt: Date.now() + inReal(hours), back: stopBack(price, Date.now()) } });
       pay(price);
       later(plot.site!.endsAt);
     } else if (what === 'stop') {
@@ -277,18 +292,19 @@ async function answer(path: string, init?: RequestInit): Promise<Response | null
       tellAll();
       return json({ amount });
     } else if (what === 'tear-down') {
-      const amount = Math.round(worthOfPlot(plot, buildings) * 0.4);
+      const amount = Math.round(worthOfPlot(plot) * 0.4);
       pay(-amount);
       Object.assign(plot, { kind: null, level: 0, site: null });
       tellAll();
       return json({ amount });
     } else if (what === 'grow') {
       const { price, hours } = catalogue.sizes[yard.size].grow!;
+      if (!isPrice(price)) return another();
       Object.assign(yard, { growsSince: Date.now(), growsUntil: Date.now() + inReal(hours) });
       pay(price);
       later(yard.growsUntil!);
     } else if (what === 'leave') {
-      pay(-Math.round(worthOf(yard, catalogue) * 0.4));
+      pay(-Math.round(worthOf(yard) * 0.4));
       all.yards = all.yards.filter((y) => y !== yard);
     } else if (what === 'look') {
       const price = priceOf(body.look, yard.owned);
@@ -319,6 +335,12 @@ async function desks(path: string, init: RequestInit | undefined, body: { desk?:
 export function start(): void {
   // For pictures and tests: other yards, such as fakeYards({ spent: -9e6 }, { size: 'medium', plots: [{ plot: 1, kind: 'office', level: 2, site: null }] })
   Object.assign(window, {
+    /** All prices for land and buildings are so much of what they are now, as when an admin changes them: fakePrices(1.5) */
+    fakePrices: (times: number) => {
+      for (const l of Object.values(buildings).flat()) l.price *= times;
+      for (const s of Object.values(catalogue.sizes)) if (s.grow) s.grow.price *= times;
+      catalogue.land.price *= times;
+    },
     fakeYards: (more: Partial<Saved>, ...yards: (Partial<Yard> & { size: YardSize })[]) => {
       saved = { ...begin('small'), ...more, ...(yards.length > 0 && { yards: yards.map((y, i) => ({ ...newYard(i + 1, y.city ?? homeCity, y.size, i === 0), ...y, plots: free(y.size).map((p) => y.plots?.find((q) => q.plot === p.plot) ?? p) })) }) };
       now();

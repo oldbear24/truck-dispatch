@@ -1,20 +1,19 @@
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import { getYardCatalogue, growYard, leaveYard, type Yard, type YardCatalogue } from '../api';
 import { useCityName } from '../cities';
 import { clock, duration, money, plural } from '../format';
-import { useDecision } from '../hooks/useDecision';
 import { useLoaded } from '../hooks/useLoaded';
 import { Icon } from '../Icon';
 import { Link } from '../Link';
 import { leave } from '../navigation';
 import type { Notes } from '../notebook';
 import { Trouble } from '../panels/Trouble';
-import { missing } from '../shop/Bill';
-import { Confirm } from '../shop/Confirm';
 import { yardSizes } from '../yard/plan';
+import { backNow, orReload } from './amounts';
+import { Ask } from './Ask';
 import { BooksPart } from './Books';
 import { wayOf } from './sites';
-import { sizeNames, worthOf } from './words';
+import { sizeNames } from './words';
 import { Built } from './YardCard';
 import './yards.css';
 
@@ -40,7 +39,7 @@ export function LandPanel({ yards, notes, balance, speed, now }: Props) {
       </header>
       <div className="plot-body">
         {error && !catalogue && <Trouble what="The prices for land" isOld={false} error={error} onRetry={reload} />}
-        {catalogue && yards.map((yard) => <Land key={yard.id} {...{ yard, catalogue, balance, speed, now }} />)}
+        {catalogue && yards.map((yard) => <Land key={yard.id} {...{ yard, catalogue, balance, speed, now }} onReload={reload} />)}
         <BooksPart yards={yards} billDays={catalogue?.billDays ?? 7} />
         {catalogue && <NewLand {...{ yards, notes, catalogue }} />}
       </div>
@@ -48,16 +47,16 @@ export function LandPanel({ yards, notes, balance, speed, now }: Props) {
   );
 }
 
-type PartProps = Pick<Props, 'balance' | 'speed' | 'now'> & { catalogue: YardCatalogue };
+type PartProps = Pick<Props, 'balance' | 'speed' | 'now'> & { catalogue: YardCatalogue; /** Asks for the prices again. */ onReload: () => void };
 
-function Land({ yard, catalogue, balance, speed, now }: PartProps & { yard: Yard }) {
+function Land({ yard, catalogue, balance, speed, now, onReload }: PartProps & { yard: Yard }) {
   const city = useCityName()(yard.city);
   const { size, isHome, growsSince, growsUntil } = yard;
   const { plots, truckPlaces, grow } = catalogue.sizes[size];
   const next = yardSizes[yardSizes.indexOf(size) + 1];
   const more = next && catalogue.sizes[next];
   const isGrowing = growsUntil !== null && growsUntil > now;
-  const worth = Math.round((worthOf(yard, catalogue) * catalogue.land.percentBack) / 100);
+  const back = backNow(yard.back, now);
   return (
     <section className="land">
       <h3><Link to={{ panel: 'home', ...(!isHome && { yard: yard.id }) }}>{city}</Link> <small>{sizeNames[size]}{isHome && ', your first yard'}</small></h3>
@@ -71,15 +70,15 @@ function Land({ yard, catalogue, balance, speed, now }: PartProps & { yard: Yard
       )}
       <div className="land-ways">
         {!isGrowing && grow && more && (
-          <Ask about={`grow-${yard.id}`} label={`Make it larger, ${money(grow.price)}`} title={`Make the yard in ${city} larger?`} submit={`Pay ${money(grow.price)}`} price={grow.price} balance={balance} action={(key) => growYard(yard.id, key)}>
+          <Ask about={`grow-${yard.id}`} label={`Make it larger, ${money(grow.price)}`} title={`Make the yard in ${city} larger?`} submit={`Pay ${money(grow.price)}`} price={grow.price} balance={balance} action={(key) => orReload(growYard(yard.id, grow.price, key), onReload)}>
             <p>It gets {more.plots} plots and {more.truckPlaces} places for trucks. All buildings and all decoration stay, and everything works on.</p>
             <p>It takes {duration((grow.hours * 3_600_000) / speed)}. You cannot stop it, and the money does not come back.</p>
           </Ask>
         )}
         {yard.site && <Link to={{ panel: 'map', moves: yard.id }} className="plain">{yard.movePrice ? `Move it, ${money(yard.movePrice)}` : 'Move it for free'}</Link>}
-        {!isHome && (
-          <Ask about={`leave-${yard.id}`} label="Give it up" title={`Give up the yard in ${city}?`} submit={`Give it up for ${money(worth)}`} isQuiet action={(key) => leaveYard(yard.id, key)}>
-            <p>You get {money(worth)}, which is {catalogue.land.percentBack}% of what you paid for the land and its buildings. All buildings and all decoration there are gone for good.</p>
+        {yard.back && (
+          <Ask about={`leave-${yard.id}`} label="Give it up" title={`Give up the yard in ${city}?`} submit={`Give it up for ${money(back)}`} back={back} isQuiet action={(key) => leaveYard(yard.id, key)}>
+            <p>You get {money(back)} back for the land and its buildings. All buildings and all decoration there are gone for good.</p>
             <p>Vehicles that stand in {city} stay there.</p>
           </Ask>
         )}
@@ -109,42 +108,5 @@ function NewLand({ yards, notes, catalogue }: Pick<Props, 'yards' | 'notes'> & {
         </div>
       )}
     </section>
-  );
-}
-
-interface AskProps {
-  about: string;
-  /** What is decided, if there is more than one way. */
-  decision?: unknown;
-  label: string;
-  title: string;
-  submit: string;
-  price?: number;
-  balance?: number | null;
-  isQuiet?: boolean;
-  /** The one thing to do here. */
-  isMain?: boolean;
-  action: (key: string) => Promise<unknown>;
-  children: ReactNode;
-}
-
-/** A button that first says what happens. */
-export function Ask({ about, decision = about, label, title, submit, price = 0, balance = null, isQuiet, isMain, action, children }: AskProps) {
-  const [isOpen, setIsOpen] = useState(false);
-  const { run, isBusy, failure, clear } = useDecision(about);
-  const lacks = price > 0 ? missing(price, balance) : 0;
-  const go = async () => {
-    if (await run(decision, action) !== undefined) setIsOpen(false);
-  };
-  return (
-    <>
-      <button type="button" className={isMain ? 'action' : isQuiet ? 'quiet' : 'plain'} onClick={() => setIsOpen(true)}>{label}</button>
-      {isOpen && (
-        <Confirm title={title} submit={submit} isBusy={isBusy} failure={failure} canSubmit={lacks === 0} onSubmit={go} onClose={() => { setIsOpen(false); clear(); }}>
-          {children}
-          {lacks > 0 && <p className="notice">You need {money(Math.ceil(lacks / 100) * 100)} more.</p>}
-        </Confirm>
-      )}
-    </>
   );
 }
