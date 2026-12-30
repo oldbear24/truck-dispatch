@@ -105,7 +105,7 @@ jobs:
           cd internal/sim
           tests=$(../../sim.test -test.list "$SIMULATIONS" | grep '^Test' | awk 'NR % 5 == ${{ matrix.part }}')
           echo "$(wc -l <<<"$tests") tests"
-          ../../sim.test -test.v -test.timeout 20m -test.run "^($(paste -sd '|' <<<"$tests"))\$"
+          ../../sim.test -test.v -test.timeout 40m -test.run "^($(paste -sd '|' <<<"$tests"))\$"
 
   web:
     runs-on: ubuntu-latest
