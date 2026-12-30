@@ -136,6 +136,8 @@ func (g *Game) ChangeTrailer(ctx context.Context, companyID, truckID, trailerID 
 			return 0, ErrBusy
 		case w.leaves:
 			return 0, ErrLeaves
+		case w.isShown:
+			return 0, ErrInMuseum
 		case w.driverID == nil:
 			return 0, ErrNoDriver
 		}

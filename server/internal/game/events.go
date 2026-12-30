@@ -282,6 +282,22 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 				return err
 			}
 			changed, err = g.breakVehicle(ctx, tx, p)
+		case nextFinds:
+			err = g.lookForFinds(ctx, tx)
+		case hearOfFind:
+			var p hearPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			owner, err = g.hearOfFind(ctx, tx, p.CompanyID)
+		case barnReady:
+			var p barnPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			changed, owner, err = g.finishStep(ctx, tx, p)
+		case nextAd:
+			err = g.bringAds(ctx, tx)
 		case nextCheck:
 			err = g.beginNextCheck(ctx, tx)
 		case checkAhead:

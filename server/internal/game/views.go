@@ -70,6 +70,8 @@ type TruckView struct {
 
 	Badge *Badge   `json:"badge"` // the highest one for its distance, null without one
 	Flags []string `json:"flags"` // countries in its window, empty unless the player wants that
+
+	IsShown bool `json:"isShown"` // in the museum of its company, so it does not stand in the yard and does not drive
 }
 
 // DriverName is the driver of a vehicle, as far as its card shows it.
@@ -232,7 +234,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			`+tripLegs+`, `+tripSegments+`, `+nextLoads+`, k.look, d.id, d.name, d.ready_at,
 			`+tripDetours+`, coalesce(t.extra_meters, 0), coalesce(t.by_dispatcher AND k.company_id = $2, false), k.is_planned, k.hands_off_until, k.plan_note, `+behindTruck+`, t.left_trailer, CASE WHEN k.company_id = $2 THEN t.plan->'fetch' END, k.tank_ml, k.tank_value, CASE WHEN k.company_id = $2 THEN t.tank END, CASE WHEN k.company_id <> $2 THEN t.cover END,
 			`+plateFor(PlateOfTruck, "k.id")+`, (SELECT `+plateFor(PlateOfTrailer, "r.id")+` FROM trailer r WHERE r.truck_id = k.id), k.busy_with, k.busy_until, k.badge_at, k.countries, k.shows_flags, k.shines_until, k.desk, CASE WHEN k.company_id = $2 THEN `+serviceOf+` END, k.company_id = $2 AND EXISTS (SELECT FROM yard y JOIN building b ON b.yard_id = y.id WHERE y.company_id = $2 AND b.kind = 'workshop' AND b.level > 0),
-			t.state = 'paused', k.at_stop, k.looks_later_until, t.from_stop, coalesce(t.opens_market, true), t.market_at, CASE WHEN k.company_id = $2 THEN t.plan->'turn' END,
+			EXISTS (SELECT FROM museum_stand s WHERE s.truck_id = k.id), t.state = 'paused', k.at_stop, k.looks_later_until, t.from_stop, coalesce(t.opens_market, true), t.market_at, CASE WHEN k.company_id = $2 THEN t.plan->'turn' END,
 			CASE WHEN k.company_id = $2 AND t.state = 'paused' THEN json_build_object('from', f.from_city, 'to', f.to_city, 'fromPlace', f.from_place, 'toPlace', f.to_place) END,
 			`+propertyColumns+`
 		FROM truck k
@@ -288,7 +290,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			&cargo, &tonnes, &reward, &due, &legs, &segments, &nextData, &v.Look, &driverID, &driverName, &ready,
 			&detours, &extra, &byDispatcher, &own.IsPlanned, &handsOff, &own.PlanNote, &trailer, &left, &fetch, &tank.Ml, &tank.Value, &use, &hidden,
 			&v.Plate, &v.TrailerPlate, &busyWith, &busyUntil, &badge, &countries, &own.ShowsFlags, &shines, &own.Desk, &service, &hasWorkshop,
-			&isPaused, &at, &looksLater, &fromStop, &opensMarket, &marketAt, &turn, &load); err != nil {
+			&v.IsShown, &isPaused, &at, &looksLater, &fromStop, &opensMarket, &marketAt, &turn, &load); err != nil {
 			return v, err
 		}
 		v.Model, v.Look, v.Shape = p.model.ID, v.Look.Whole(), shapeOf(p.wear, p.model, p.meters)
@@ -321,7 +323,9 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			} else if to != nil {
 				next = *to
 			}
-			own.Care = p.wear.now(p.model, *g.rates(), next)
+			if own.Care = p.wear.now(p.model, *g.rates(), next); v.IsShown {
+				own.Care.Due = []string{} // it needs nothing there
+			}
 			v.Own, v.Fuel = &own, viewOfTank(tank, p.model.Type)
 			if l := p.lease; l != nil {
 				v.Own.Lease = &LeaseNow{l.payment, l.days, l.nextAt.UnixMilli(), l.deposit, l.missed}

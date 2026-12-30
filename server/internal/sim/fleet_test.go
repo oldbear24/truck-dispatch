@@ -1109,7 +1109,7 @@ func TestEveryModelIsTheBestForSomebody(t *testing.T) {
 				var choice wish
 				least := sim.Money(math.MaxInt64)
 				for _, m := range sim.Models {
-					if m.Type.ID != sim.Truck.ID {
+					if m.Type.ID != sim.Truck.ID || m.IsOld { // nobody can buy those
 						continue
 					}
 					road := sim.Crew{Model: m, Driver: sim.Usual}.CostOf(sim.StandardRates, km*1000, nil).Total()
@@ -1131,7 +1131,7 @@ func TestEveryModelIsTheBestForSomebody(t *testing.T) {
 		}
 	}
 	for _, m := range sim.Models {
-		if m.Type.ID == sim.Truck.ID && !best[wish{m.ID, false}] && !best[wish{m.ID, true}] {
+		if m.Type.ID == sim.Truck.ID && !m.IsOld && !best[wish{m.ID, false}] && !best[wish{m.ID, true}] {
 			t.Errorf("%s is never the best choice", m.ID)
 		}
 	}

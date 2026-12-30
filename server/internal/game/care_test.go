@@ -373,7 +373,19 @@ func TestNeglect(t *testing.T) {
 	load := w.offer("prague", "hamburg", 900*sim.Euro, day, 9*day)
 	usual := w.quote(Order{TruckID: 1, FreightID: load})
 	w.looksAfter(sim.CareSelf, 1)
+	complete := func() bool {
+		t.Helper()
+		b, err := w.ServiceBook(t.Context(), w.ours, 1)
+		must(t, err)
+		return b.IsComplete
+	}
+	if !complete() {
+		t.Error("the book has just begun, and is not complete")
+	}
 	w.wearOut(40_000)
+	if complete() {
+		t.Error("nobody has replaced anything, and the book is complete")
+	}
 	q := w.quote(Order{TruckID: 1, FreightID: load})
 	if q.Wear == nil || q.Wear.Risk != "high" || q.Wear.MoreFuel < 3 || q.Wear.MoreFuel > 11 || len(q.Wear.Because) < 5 || q.Costs.Fuel <= usual.Costs.Fuel || q.Costs.Upkeep != 0 || q.ArrivesAt != usual.ArrivesAt {
 		t.Errorf("wear = %+v, fuel %d and usually %d", q.Wear, q.Costs.Fuel, usual.Costs.Fuel)

@@ -39,6 +39,7 @@ type Game struct {
 	rng     *rand.Rand
 	own     *rand.Rand // for everything in the yards, so that nobody else has other luck because of them
 	worn    *rand.Rand // the same for breakdowns because of worn parts
+	used    *rand.Rand // and for used vehicles
 	atlas   atlas
 	closed  sync.Map // ways without a road
 	prices  priceList
@@ -75,6 +76,7 @@ type Config struct {
 	Rand  *rand.Rand       // defaults to a random seed
 	Own   *rand.Rand       // the same for the yards
 	Worn  *rand.Rand       // and for worn parts
+	Used  *rand.Rand       // and for used vehicles
 
 	// Chances makes that things happen on the road: trouble and breakdowns. Tests
 	// want to decide that themselves.
@@ -101,12 +103,15 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 	if cfg.Worn == nil {
 		cfg.Worn = rand.New(globalSource{})
 	}
+	if cfg.Used == nil {
+		cfg.Used = rand.New(globalSource{})
+	}
 	clock, cities, err := createWorld(ctx, db, cfg.Now().Truncate(time.Millisecond), cfg.Speed, cfg.Rand, cfg.Cities)
 	if err != nil {
 		return nil, fmt.Errorf("create world: %w", err)
 	}
 	g := &Game{
-		db: db, router: router, clock: clock, rng: cfg.Rand, own: cfg.Own, worn: cfg.Worn, atlas: cities,
+		db: db, router: router, clock: clock, rng: cfg.Rand, own: cfg.Own, worn: cfg.Worn, used: cfg.Used, atlas: cities,
 		// Milliseconds everywhere, so browser, server and database agree exactly.
 		now:           func() time.Time { return cfg.Now().Truncate(time.Millisecond) },
 		wake:          make(chan struct{}, 1),
@@ -199,6 +204,7 @@ type whereabouts struct {
 	stop     *standing       // where it stands on the road, nil for most. Then the city is only the nearest one.
 	later    *time.Time      // its company sees the loads of its goals only some time after it leaves, until then. See lookAfter.
 	paused   bool            // with a load on board
+	isShown  bool            // in the museum
 	since    time.Time       // the arrival there, or the last one of the driver
 	arrived  time.Time       // that of the vehicle itself, the zero time if nobody knows
 	hours    sim.DriverHours // of the driver, at that moment
@@ -327,7 +333,7 @@ func locate(ctx context.Context, tx pgx.Tx, companyID, truckID int64) (whereabou
 	}
 	w.crew = sim.Crew{Model: sim.ModelByID(model), Driver: sim.Usual}
 	w.vehicle = w.crew.Model.Type
-	if err := tx.QueryRow(ctx, `SELECT `+behindTruck+`, `+serviceOf+`, `+basesOf+`, `+wearOf+` FROM truck k WHERE k.id = $1`, truckID).Scan(&w.trailer, &w.service, &w.bases, &w.wear); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT `+behindTruck+`, `+serviceOf+`, `+basesOf+`, `+wearOf+`, EXISTS (SELECT FROM museum_stand s WHERE s.truck_id = k.id) FROM truck k WHERE k.id = $1`, truckID).Scan(&w.trailer, &w.service, &w.bases, &w.wear, &w.isShown); err != nil {
 		return w, err
 	}
 	w.homes, w.busy = w.bases, busy
@@ -381,6 +387,8 @@ func (g *Game) available(ctx context.Context, tx pgx.Tx, companyID int64, o Orde
 		return w, err
 	case w.paused:
 		return w, ErrPaused
+	case w.isShown:
+		return w, ErrInMuseum
 	case !o.Next && w.onTrip:
 		return w, ErrBusy
 	case o.Next && w.booked >= sim.NextLoads:

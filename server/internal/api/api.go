@@ -473,6 +473,16 @@ var statusOf = []struct {
 	{game.ErrTrailerHere, http.StatusConflict},
 	{game.ErrOtherStop, http.StatusConflict},
 	{game.ErrPartGone, http.StatusConflict},
+	{game.ErrAdGone, http.StatusConflict},
+	{game.ErrTalkOver, http.StatusConflict},
+	{game.ErrFindGone, http.StatusConflict},
+	{game.ErrNotHere, http.StatusConflict},
+	{game.ErrCovered, http.StatusConflict},
+	{game.ErrStepDone, http.StatusConflict},
+	{game.ErrMechanics, http.StatusConflict},
+	{game.ErrNoWorkshop, http.StatusConflict},
+	{game.ErrInMuseum, http.StatusConflict},
+	{game.ErrNoMuseum, http.StatusConflict},
 	{game.ErrAllCare, http.StatusConflict},
 	{game.ErrPaused, http.StatusConflict},
 	{game.ErrNotPaused, http.StatusConflict},
@@ -493,6 +503,10 @@ func reply(w http.ResponseWriter, r *http.Request, v any, err error) {
 		}
 		if invalid, ok := errors.AsType[game.Invalid](err); ok {
 			problem(w, http.StatusUnprocessableEntity, invalid.Error())
+			return
+		}
+		if no, ok := errors.AsType[game.CannotShow](err); ok {
+			problem(w, http.StatusConflict, no.Error())
 			return
 		}
 		if no, ok := errors.AsType[game.CannotStop](err); ok {

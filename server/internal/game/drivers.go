@@ -152,6 +152,8 @@ func (g *Game) changeable(ctx context.Context, tx pgx.Tx, companyID, truckID int
 		return w, ErrPaused
 	case w.onTrip:
 		return w, ErrBusy
+	case w.isShown:
+		return w, ErrInMuseum
 	}
 	return w, nil
 }

@@ -15,6 +15,8 @@ func (s *server) addYards(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/yards/map", s.signedIn(s.yardMap))
 	mux.HandleFunc("GET /api/cities/{id}/sites", s.signedIn(s.freeSites))
 	mux.HandleFunc("POST /api/yards", s.signedIn(s.buyYard))
+	mux.HandleFunc("GET /api/yards/{id}/museum", s.signedIn(s.museum))
+	mux.HandleFunc("PUT /api/yards/{id}/museum", s.signedIn(s.setStands))
 	mux.HandleFunc("POST /api/yards/{id}/move", s.signedIn(s.moveYard))
 	mux.HandleFunc("POST /api/yards/{id}/grow", s.signedIn(s.growYard))
 	mux.HandleFunc("POST /api/yards/{id}/leave", s.signedIn(s.leaveYard))
@@ -201,5 +203,23 @@ func (s *server) adminFinishYard(w http.ResponseWriter, r *http.Request, me acco
 	}
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
 		reply(w, r, struct{}{}, s.cfg.Admin.FinishYard(r.Context(), me, id, in.Reason, in.Key))
+	}
+}
+
+func (s *server) museum(w http.ResponseWriter, r *http.Request, me account.Me) {
+	if id, ok := pathID(w, r, "id"); ok {
+		v, err := s.game.Museum(r.Context(), me.Company.ID, id)
+		reply(w, r, v, err)
+	}
+}
+
+func (s *server) setStands(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Stands []*int64 `json:"stands"` // vehicles, null for a free one
+		Key    string   `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		v, err := s.game.SetStands(r.Context(), me.Company.ID, id, in.Stands, in.Key)
+		reply(w, r, v, err)
 	}
 }

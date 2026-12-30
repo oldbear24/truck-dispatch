@@ -37,6 +37,14 @@ func (s *server) addFleet(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/trailers", s.signedIn(s.acquireTrailer))
 	mux.HandleFunc("POST /api/trailers/{id}/sell", s.signedIn(s.sellTrailer))
 	mux.HandleFunc("POST /api/trailers/{id}/return", s.signedIn(s.giveTrailerBack))
+	mux.HandleFunc("GET /api/used", s.signedIn(s.ads))
+	mux.HandleFunc("POST /api/used/{id}/check", s.signedIn(s.checkAd))
+	mux.HandleFunc("POST /api/used/{id}/offer", s.signedIn(s.offer))
+	mux.HandleFunc("POST /api/used/{id}/buy", s.signedIn(s.buyUsed))
+	mux.HandleFunc("GET /api/barn", s.signedIn(s.finds))
+	mux.HandleFunc("POST /api/barn/{id}/buy", s.signedIn(s.takeHome))
+	mux.HandleFunc("POST /api/barn/{id}/uncover", s.signedIn(s.uncover))
+	mux.HandleFunc("POST /api/barn/{id}/restore", s.signedIn(s.restore))
 	mux.HandleFunc("GET /api/people", s.signedIn(s.people))
 	mux.HandleFunc("POST /api/adverts", s.signedIn(s.advertise))
 	mux.HandleFunc("POST /api/applicants/{id}/hire", s.signedIn(s.hire))
@@ -242,6 +250,84 @@ func (s *server) showFlags(w http.ResponseWriter, r *http.Request, me account.Me
 	}
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) {
 		reply(w, r, struct{}{}, s.game.ShowFlags(r.Context(), me.Company.ID, id, in.IsOn))
+	}
+}
+
+// ads are those for used vehicles, the same for everybody.
+func (s *server) ads(w http.ResponseWriter, r *http.Request, me account.Me) {
+	v, err := s.game.Ads(r.Context(), me.Company.ID)
+	reply(w, r, v, err)
+}
+
+func (s *server) checkAd(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Price sim.Money `json:"price"` // that the player has seen
+		Key   string    `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		v, err := s.game.CheckAd(r.Context(), me.Company.ID, id, in.Price, in.Key)
+		reply(w, r, v, err)
+	}
+}
+
+func (s *server) offer(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Offer *sim.Money `json:"offer"` // null only begins the talk
+		Key   string     `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		v, err := s.game.Offer(r.Context(), me.Company.ID, id, in.Offer, in.Key)
+		reply(w, r, v, err)
+	}
+}
+
+func (s *server) buyUsed(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Price sim.Money `json:"price"` // that the seller wants from this company
+		Name  string    `json:"name"`
+		Key   string    `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		truck, err := s.game.BuyUsed(r.Context(), me.Company.ID, id, in.Price, in.Name, in.Key)
+		reply(w, r, created{truck}, err)
+	}
+}
+
+// finds are the old trucks that a company has heard of, or is restoring.
+func (s *server) finds(w http.ResponseWriter, r *http.Request, me account.Me) {
+	v, err := s.game.Finds(r.Context(), me.Company.ID)
+	reply(w, r, v, err)
+}
+
+func (s *server) takeHome(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Price sim.Money `json:"price"` // that the player has seen
+		Key   string    `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		v, err := s.game.TakeHome(r.Context(), me.Company.ID, id, in.Price, in.Key)
+		reply(w, r, v, err)
+	}
+}
+
+// uncover needs no key: the blanket is gone after the first time.
+func (s *server) uncover(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct{}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) {
+		v, err := s.game.Uncover(r.Context(), me.Company.ID, id)
+		reply(w, r, v, err)
+	}
+}
+
+func (s *server) restore(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Step  sim.BarnStep `json:"step"`
+		Price sim.Money    `json:"price"` // that the player has seen
+		Key   string       `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		v, err := s.game.Restore(r.Context(), me.Company.ID, id, in.Step, in.Price, in.Key)
+		reply(w, r, v, err)
 	}
 }
 
