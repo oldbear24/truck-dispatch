@@ -225,6 +225,22 @@ func noteTrip(ctx context.Context, tx pgx.Tx, tripID, before, after int64) error
 	return err
 }
 
+// beginDiaries does the same for all trips from before there were diaries. Whoever has
+// finished a trip has been in a country, so it finds a vehicle only once.
+func (g *Game) beginDiaries(ctx context.Context) error {
+	_, err := g.db.Exec(ctx, `WITH done AS (
+			SELECT t.id, t.truck_id, t.arrives_at,
+				(SELECT coalesce(sum(r.meters), 0) FROM trip_leg l JOIN route_cache r ON r.id = l.route_id WHERE l.trip_id = t.id) + t.extra_meters AS meters
+			FROM trip t WHERE t.state = 'done'
+		), way AS (SELECT truck_id, arrives_at, sum(meters) OVER (PARTITION BY truck_id ORDER BY arrives_at, id) AS so_far FROM done)
+		UPDATE truck k SET
+			badge_at = (SELECT min(w.arrives_at) FROM way w WHERE w.truck_id = k.id AND w.so_far >= (SELECT max(b.km) * 1000 FROM unnest($1::bigint[]) b (km) WHERE b.km * 1000 <= k.meters)),
+			countries = ARRAY(SELECT c.country FROM trip t CROSS JOIN LATERAL (VALUES (t.from_city, t.departed_at), (t.to_city, t.arrives_at)) v (city, at) JOIN city c ON c.id = v.city
+				WHERE t.truck_id = k.id AND t.state = 'done' GROUP BY c.country ORDER BY min(v.at), c.country)
+		WHERE k.countries = '{}' AND EXISTS (SELECT FROM done d WHERE d.truck_id = k.id)`, sim.BadgesAt)
+	return err
+}
+
 // ShowFlags puts small flags into the window of a vehicle, for the countries where it has
 // been, or takes them away.
 func (g *Game) ShowFlags(ctx context.Context, companyID, truckID int64, isOn bool) error {
