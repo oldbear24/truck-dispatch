@@ -5,9 +5,8 @@ import { finds } from '../dev/fakeUsed';
 import { restoreSteps } from '../garage/catalogue/barn';
 import { vehicleModels } from '../garage/catalogue/vehicles';
 import type { Find } from './api';
-import type { Yard } from '../api';
 import { BarnCard, BarnFind, BarnList } from './BarnFind';
-import { barnYard, dueNow, findOf, inYard } from './useFinds';
+import { dueNow, findOf, inYard } from './useFinds';
 import { firstLook, stepText } from './words';
 
 const [heard, covered, started, working, done, without] = finds as [Find, Find, Find, Find, Find, Find];
@@ -66,11 +65,7 @@ describe('something from a barn', () => {
     expect(new Set(asked).size).toBe(9);
   });
 
-  it('stands in the yard with the best workshop, or at home', () => {
-    const yard = (id: number, isHome: boolean, level: number) => ({ id, isHome, plots: [{ kind: level ? 'workshop' : null, level }] }) as unknown as Yard;
-    expect(barnYard([yard(5, false, 0), yard(7, true, 0)])).toBe(7);
-    expect(barnYard([yard(5, false, 2), yard(7, true, 1)])).toBe(5);
-    expect(barnYard([])).toBeUndefined();
+  it('has a number of its own in the picture of the yard', () => {
     expect(findOf(inYard(3))).toBe(3);
     expect(findOf(-4)).toBeNull();
     expect(findOf(12)).toBeNull();

@@ -17,8 +17,8 @@ export interface Find {
   until: number | null;
   /** Game hours of the way to the yard. */
   wayHours: number;
-  /** The yard to which it goes, or where it stands. Null before the purchase, and missing on an older server. */
-  yard?: number | null;
+  /** The yard to which it goes, or where it stands. Null before the purchase. */
+  yard: number | null;
   /** On its way. */
   arrivesAt: number | null;
   /** How it looks under its blanket. Nothing else about it is told before the blanket is gone. */

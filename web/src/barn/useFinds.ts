@@ -1,6 +1,5 @@
 import { useCallback, useState } from 'react';
 import { useLoaded } from '../hooks/useLoaded';
-import type { Yard } from '../api';
 import { type Find, getFinds } from './api';
 
 export interface Finds {
@@ -38,9 +37,3 @@ export function useFinds(now: number): Finds {
 const first = 1e9;
 export const inYard = (find: number) => first + find;
 export const findOf = (id: number): number | null => (id >= first ? id - first : null);
-
-/** For a server that does not say where a find stands: the yard with the best workshop, or the one at home, as it chooses at the purchase. */
-export function barnYard(yards: readonly Yard[]): number | undefined {
-  const workshop = ({ plots }: Yard) => Math.max(0, ...plots.map((p) => (p.kind === 'workshop' ? p.level : 0)));
-  return yards.toSorted((a, b) => workshop(b) - workshop(a) || Number(b.isHome) - Number(a.isHome) || a.id - b.id)[0]?.id;
-}
