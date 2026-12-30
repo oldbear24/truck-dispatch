@@ -592,6 +592,9 @@ func (g *Game) finishInYard(ctx context.Context, tx pgx.Tx, p yardReadyPayload) 
 		err = g.beginOwnLoads(ctx, tx, y, at)
 	case sim.Workshop:
 		if err = giveServiceTrucks(ctx, tx, y.id, sim.Workshop.Level(b.Level+1).ServiceTrucks); err == nil {
+			err = g.givePlates(ctx, tx, companyID)
+		}
+		if err == nil {
 			err = g.nextCalls(ctx, tx, y.id, at)
 		}
 		g.lookAround()

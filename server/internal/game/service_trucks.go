@@ -219,6 +219,7 @@ type ServiceTruckView struct {
 	CompanyID   int64    `json:"companyId"`
 	CompanyName string   `json:"companyName"`
 	Name        string   `json:"name"`
+	Plate       *Plate   `json:"plate"`
 	City        string   `json:"city"`
 	HelpsOthers *bool    `json:"helpsOthers"` // null for other companies
 	Job         *JobView `json:"job"`         // null while it stands in the yard
@@ -263,7 +264,7 @@ type JobView struct {
 func (g *Game) ServiceTrucks(ctx context.Context, viewer int64) ([]ServiceTruckView, error) {
 	now := g.now()
 	midnight, tomorrow := g.midnights(now)
-	rows, err := g.db.Query(ctx, `SELECT s.id, y.id, y.company_id, c.name, s.name, y.city_id, s.helps_others, j.kind, t.truck_id, a.vehicle, j.cause, j.near, r.public_id::text, j.starts_at, j.there_at, j.ready_at, j.back_at, j.pays, j.costs, `+takenToday("$3")+`
+	rows, err := g.db.Query(ctx, `SELECT s.id, y.id, y.company_id, c.name, s.name, y.city_id, s.helps_others, j.kind, t.truck_id, a.vehicle, j.cause, j.near, r.public_id::text, j.starts_at, j.there_at, j.ready_at, j.back_at, j.pays, j.costs, `+takenToday("$3")+`, `+plateFor(PlateOfServiceTruck, "s.id")+`
 		FROM service_truck s JOIN yard y ON y.id = s.yard_id JOIN company c ON c.id = y.company_id
 		LEFT JOIN service_job j ON j.service_truck_id = s.id AND j.back_at > $1
 		LEFT JOIN route_cache r ON r.id = j.route_id LEFT JOIN incident i ON i.id = j.incident_id LEFT JOIN trip t ON t.id = i.trip_id LEFT JOIN service_call a ON a.id = j.call_id
@@ -278,7 +279,7 @@ func (g *Game) ServiceTrucks(ctx context.Context, viewer int64) ([]ServiceTruckV
 		var starts, there, ready, back *time.Time
 		var pays, costs *int64
 		var taken int
-		if err := row.Scan(&v.ID, &v.YardID, &v.CompanyID, &v.CompanyName, &v.Name, &v.City, &helps, &kind, &j.TruckID, &j.Vehicle, &cause, &near, &route, &starts, &there, &ready, &back, &pays, &costs, &taken); err != nil {
+		if err := row.Scan(&v.ID, &v.YardID, &v.CompanyID, &v.CompanyName, &v.Name, &v.City, &helps, &kind, &j.TruckID, &j.Vehicle, &cause, &near, &route, &starts, &there, &ready, &back, &pays, &costs, &taken, &v.Plate); err != nil {
 			return v, err
 		}
 		if v.CompanyID == viewer {

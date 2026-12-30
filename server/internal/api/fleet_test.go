@@ -2,13 +2,17 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/game"
+	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
@@ -37,7 +41,7 @@ func TestFleet(t *testing.T) {
 	dealer := anna.wantText("GET", "/api/dealer", nil, `{"models":[
 		{"id":"bozena","type":"truck","price":2000000,"valueAfterYear":1605000,"isUsed":true,"lease":null,"litresPer100Km":30,"upkeepPerKm":5},
 		{"id":"regional","type":"truck","price":4800000,"valueAfterYear":3860000,"isUsed":false,"lease":{"deposit":1100000,"payment":60000,"everyDays":7},"litresPer100Km":26,"upkeepPerKm":4},
-		{"id":"longhaul",*},{"id":"heavy",*,"lease":null,*},{"id":"van","type":"van",*}],"parts":{*"roof-wing":35000,*},"paint":25000,"trailers":[{"kind":"curtain",*},{"kind":"reefer",*},{"kind":"tipper",*},{"kind":"container",*}]}`)
+		{"id":"longhaul",*},{"id":"heavy",*,"lease":null,*},{"id":"van","type":"van",*}],"parts":{*"roof-wing":35000,*},"paint":25000,"trailers":[{"kind":"curtain",*},{"kind":"reefer",*},{"kind":"tipper",*},{"kind":"container",*}],"plate":15000}`)
 	if strings.Contains(dealer, "skirts-trailer") {
 		t.Error("nobody can buy parts for a trailer yet")
 	}
@@ -203,6 +207,70 @@ func TestHiddenTraitsNeverLeaveTheServer(t *testing.T) {
 	for name, b := range map[string]*browser{"bob": p.bob, "david": p.david} {
 		if _, text, _ := b.call("GET", "/api/people", nil); strings.Contains(text, "wrong_turns") {
 			t.Errorf("%s reads what only the owner may know", name)
+		}
+	}
+}
+
+func TestPlatesInThePage(t *testing.T) {
+	p := newPanel(t)
+	anna, bob := p.anna, p.bob
+	p.exec(`INSERT INTO building (yard_id, plot, kind, site_since, site_until, site_paid) VALUES (2, 1, 'workshop', $1, $1, 0)`, p.game.Now())
+	p.david.want(200, "{}", "POST", "/api/admin/yards/2/finish", fields{"key": numbered(1), "reason": ""})
+	annaHears, bobHears := anna.listen(), bob.listen()
+	first := annaHears()
+	bobHears()
+	truck := first.Trucks[slices.IndexFunc(first.Trucks, func(k game.TruckView) bool { return k.ID == 3 })]
+	trailer := first.Trailers[0]
+	for _, x := range []*game.Plate{truck.Plate, truck.TrailerPlate, trailer.Plate, first.ServiceTrucks[0].Plate} {
+		if x == nil || !regexp.MustCompile(`^[1-9]A[0-9] [0-9]{4}$`).MatchString(x.Text) || x.Country != "CZ" {
+			t.Fatalf("a plate from Prague = %+v", x)
+		}
+	}
+	wantJSON(t, truck.Plate, fmt.Sprintf(`{"country":"CZ","text":%q}`, truck.Plate.Text))
+
+	own := fields{"text": "bozena7", "price": 15000, "key": numbered(2)}
+	bob.want(404, "not found", "POST", "/api/vehicles/3/plate", own)
+	anna.want(400, "UUID", "POST", "/api/vehicles/3/plate", fields{"text": "BOZENA7", "price": 15000, "key": "no uuid"})
+	anna.want(422, "3 to 8 letters", "POST", "/api/vehicles/3/plate", fields{"text": "B 7", "price": 15000, "key": numbered(3)})
+	anna.want(422, "not allowed", "POST", "/api/vehicles/3/plate", fields{"text": "NAZI", "price": 15000, "key": numbered(3)})
+	anna.want(409, "", "POST", "/api/vehicles/3/plate", fields{"text": "BOZENA7", "price": 10000, "key": numbered(3)})
+	for range 2 {
+		anna.wantText("POST", "/api/vehicles/3/plate", own, `{}`)
+	}
+	m := bobHears()
+	for len(m.Trucks) == 0 || m.Trucks[0].Plate.Text != "BOZENA7" {
+		m = bobHears()
+	}
+	bob.want(409, "another vehicle has this number plate", "POST", "/api/vehicles/5/plate", fields{"text": "bozena7", "price": 15000, "key": numbered(7)})
+	anna.wantText("POST", fmt.Sprintf("/api/trailers/%d/plate", trailer.ID), fields{"text": "TRAILER7", "price": 15000, "key": numbered(4)}, `{}`)
+	for m = bobHears(); len(m.Trucks) == 0 || m.Trucks[0].TrailerPlate.Text != "TRAILER7"; m = bobHears() {
+	}
+	anna.wantText("POST", "/api/service-trucks/1/plate", fields{"text": "HELP7", "price": 15000, "key": numbered(5)}, `{}`)
+	for m = annaHears(); m.ServiceTrucks[0].Plate.Text != "HELP7"; m = annaHears() { // the others see it only on the road
+	}
+	anna.want(200, `"kind":"plate"`, "GET", "/api/finance", nil)
+	anna.want(200, `"what":"BOZENA7"`, "GET", "/api/finance", nil)
+	anna.wantText("POST", "/api/service-trucks/1/plate", fields{"text": "", "price": 0, "key": numbered(6)}, `{}`)
+
+	anna.want(404, "", "POST", "/api/admin/plates/reset", fields{"text": "BOZENA7"})
+	p.david.want(404, "not found", "POST", "/api/admin/plates/reset", fields{"text": "HELP7"})
+	p.david.want(422, "nobody has chosen this text", "POST", "/api/admin/plates/reset", fields{"text": first.ServiceTrucks[0].Plate.Text})
+	p.david.want(200, `"username":"anna"`, "POST", "/api/admin/plates/reset", fields{"text": "BOZENA7", "reason": "Not nice"})
+	for m = bobHears(); len(m.Trucks) == 0 || m.Trucks[0].Plate.Text != truck.Plate.Text; m = bobHears() {
+	}
+	anna.want(200, fmt.Sprintf("An admin has taken back the number plate BOZENA7. The vehicle has the usual one %s again. Reason: Not nice", truck.Plate.Text), "GET", "/api/news", nil)
+	if e := p.log()[0]; e.Action != "reset_plate" || e.Subject != "Anna Trans" || e.Reason != "Not nice" || !strings.Contains(fmt.Sprint(e.Before), "BOZENA7") {
+		t.Errorf("log = %+v", e)
+	}
+}
+
+// Somebody wants to go to a city, and the route planner still has the map without it.
+func TestCityThatIsNotOpenYet(t *testing.T) {
+	for _, err := range []error{game.ErrNotOpen, game.ErrNotOpenHere} {
+		rec := httptest.NewRecorder()
+		reply(rec, httptest.NewRequest("POST", "/api/quotes", nil), nil, errors.Join(err, routing.ErrNoRoute))
+		if rec.Code != 422 || !strings.Contains(rec.Body.String(), "is not open yet") || strings.Contains(rec.Body.String(), "no road") {
+			t.Errorf("got %d %s", rec.Code, rec.Body)
 		}
 	}
 }

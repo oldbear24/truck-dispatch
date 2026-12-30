@@ -50,6 +50,8 @@ type Game struct {
 	decideWithin time.Duration // what a new question gets, see sim. Tests of old worlds use another one.
 
 	mapLevel atomic.Int32 // of the route planner, see growths
+	mapSeen  atomic.Bool  // the level is known, because the route planner has answered
+	notOpen  sync.Map     // ids of the cities that are not on its map yet
 	planner  planner
 
 	fuelSecret []byte // see fuel.go
@@ -115,6 +117,9 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 	}
 	if err := g.giveSites(ctx); err != nil {
 		return nil, fmt.Errorf("give yards a place: %w", err)
+	}
+	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return g.givePlates(ctx, tx, 0) }); err != nil {
+		return nil, fmt.Errorf("give vehicles their number plates: %w", err)
 	}
 	if err := g.startDays(ctx); err != nil {
 		return nil, fmt.Errorf("begin the day: %w", err)
@@ -383,7 +388,7 @@ func (g *Game) prepare(ctx context.Context, companyID int64, o Order) (plan, err
 		}
 		empty, err := g.emptyRoad(ctx, p.vehicle, p.start, p.to)
 		p.legs = []leg{empty}
-		return p, err
+		return p, g.whyNoRoad(err, p.from, p.to)
 	}
 	if p.freight.fromPlace != p.start {
 		approach, err := g.road(ctx, way{p.start, p.freight.fromPlace, roadClass[p.vehicle.ID]})

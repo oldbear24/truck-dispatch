@@ -150,7 +150,7 @@ func TestTrailersAtTheDealer(t *testing.T) {
 		t.Fatalf("message = %+v", m)
 	}
 	wantJSON(t, m.Trailers[1], fmt.Sprintf(`{"id":4,"number":2,"kind":"container","cityId":"prague","truckId":null,"reservedBy":null,"isInherited":false,"comesWith":null,"value":null,
-		"lease":{"payment":20000,"everyDays":7,"nextAt":%d,"deposit":500000,"missed":0}}`, m.Trailers[1].Lease.NextAt))
+		"lease":{"payment":20000,"everyDays":7,"nextAt":%d,"deposit":500000,"missed":0},"plate":{"country":"CZ","text":%q}}`, m.Trailers[1].Lease.NextAt, m.Trailers[1].Plate.Text))
 	_, text, _ = anna.call("GET", "/api/finance", nil)
 	if !strings.Contains(text, `"kind":"lease","from":null,"to":null,"amount":-20000`) || !strings.Contains(text, `"trailer":"container"`) {
 		t.Errorf("statement = %s", text)

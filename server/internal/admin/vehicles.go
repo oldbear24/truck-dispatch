@@ -59,3 +59,23 @@ func (a *Admin) ResetVehicle(ctx context.Context, me account.Me, truckID int64, 
 	}
 	return a.byCompany(ctx, companyID)
 }
+
+// ResetPlate takes back the own text on the number plate of any vehicle. The player gets a
+// letter about it.
+func (a *Admin) ResetPlate(ctx context.Context, me account.Me, plate, reason string) (Player, error) {
+	reason, err := optional(reason)
+	if err != nil {
+		return Player{}, err
+	}
+	companyID, err := a.game.ResetPlate(ctx, plate, func(tx pgx.Tx, r game.PlateReset) error {
+		text := fmt.Sprintf("An admin has taken back the number plate %s. The vehicle has the usual one %s again.", r.Before, r.After)
+		if err := a.game.Tell(ctx, tx, r.CompanyID, because(text, reason)); err != nil {
+			return err
+		}
+		return a.record(ctx, tx, me, Entry{Action: "reset_plate", Subject: r.Company, Before: map[string]any{"plate": r.Before}, After: map[string]any{"plate": r.After, "of": r.Of, "id": r.ID}, Reason: reason})
+	})
+	if err != nil {
+		return Player{}, err
+	}
+	return a.byCompany(ctx, companyID)
+}
