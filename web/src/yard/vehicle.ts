@@ -13,6 +13,8 @@ export interface YardVehicle {
   kind?: Mover;
   /** Such as Božena. Otherwise the yard calls it by its number. */
   name?: string;
+  /** For a small screen, instead of its number. */
+  short?: string;
   /** How it looks in the garage. Without it, it is one of the vehicles that every company has. */
   vehicle?: Vehicle;
   /** What a truck pulls now, and null for nothing. If it is missing, the truck gets a curtainsider in its own colours. */

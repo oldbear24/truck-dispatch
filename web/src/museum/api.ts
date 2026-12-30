@@ -1,16 +1,8 @@
-// Who stands in the own museum. This is a proposal for the server, which does not have it yet: `dev/fakeUsed.ts` answers instead.
-import { request, type Look, type VehicleType } from '../api';
-import type { VehicleId } from '../garage/catalogue/vehicles';
-import type { Plate } from '../plates/plate';
+// Who stands in the own museum, as in museum.go. Example data for it are in `dev/fakeUsed.ts`.
+import { type Guest, request } from '../api';
 
 /** An own vehicle, with what visitors pay to see it. */
-export interface Exhibit {
-  id: number;
-  name: string;
-  model: VehicleId;
-  type: VehicleType;
-  look: Look;
-  plate: Plate;
+export interface Exhibit extends Guest {
   /** In cents, for each visitor, on top of the entrance. */
   adds: number;
   /** Why, such as "only a few are left" or "it has driven 400,000 km for you". The most important one first. */

@@ -3,8 +3,8 @@ import type { Driver, People, Truck } from '../api';
 /** Only then it can change its driver, be sold or be given back. */
 export const isFree = (t: Truck) => !t.trip && !t.next;
 
-/** One of the own vehicles that cannot drive, because nobody sits in it. */
-export const isWithoutDriver = (t: Truck) => t.own !== null && t.own !== undefined && t.driver === null;
+/** One of the own vehicles that cannot drive, because nobody sits in it. In a museum, nobody has to. */
+export const isWithoutDriver = (t: Truck) => !t.isShown && t.own !== null && t.own !== undefined && t.driver === null;
 
 /** "You drive", but "Marta drives". */
 export const verb = ({ isOwner }: Pick<Driver, 'isOwner'>, you: string, they = `${you}s`) => (isOwner ? you : they);

@@ -84,7 +84,7 @@ const murmel: Find['known'] = { model: 'murmel', name: 'Murmel', plate: { countr
 const pelikan: Find['known'] = { model: 'pelikan', name: 'Pelikan', plate: { country: 'PL', text: 'TD 0062' } };
 const find = (id: number, more: Partial<Find>): Find => {
   const one: Find = {
-    id, state: 'here', from: null, words: '', city: 'plzen', price: 150_000, until: null, wayHours: 12, arrivesAt: null, shape: 'long', known: murmel, barn: { isCovered: true, done: [] }, steps: [], work: null, why: null, ...more,
+    id, state: 'here', from: null, words: '', city: 'plzen', price: 150_000, until: null, wayHours: 12, arrivesAt: null, shape: 'long', known: murmel, barn: { isCovered: true, done: [] }, steps: [], work: null, why: null, truckId: null, ...more,
   };
   return { ...one, ...(one.barn.isCovered && { known: null }), steps: one.barn.isCovered ? [] : openSteps(one.barn.done) };
 };
@@ -94,7 +94,7 @@ export const finds: Find[] = [
   find(2, {}),
   find(3, { barn: { done: ['body'] } }),
   find(4, { barn: { done: ['body', 'paint'] }, work: { step: 'engine', startedAt: now - 3 * hour, endsAt: now + 6 * hour } }),
-  find(5, { barn: { done: ['body', 'paint', 'engine', 'cab', 'wheels'] } }),
+  find(5, { barn: { done: ['body', 'paint', 'engine', 'cab', 'wheels'] }, truckId: 3 }),
   find(6, { barn: { done: [] }, shape: 'round', known: pelikan, why: 'You need a workshop in your yard for this.' }),
   find(7, { state: 'heard', shape: 'round', until: now + 60 * hour, city: 'jihlava', words: heard.letter }),
 ];

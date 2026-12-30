@@ -13,6 +13,7 @@ import { Face } from '../people/Face';
 import '../people/people.css';
 import { Bill, missing } from '../shop/Bill';
 import '../shop/shop.css';
+import { useRefused } from '../used/useRefused';
 import { type Find, restore, takeHome, uncover } from './api';
 import './barn.css';
 import { firstLook, stepText } from './words';
@@ -23,12 +24,13 @@ interface Props {
   /** Game hours per real hour. */
   speed: number;
   now: number;
-  onChanged: (find: Find) => void;
+  /** The answer of the server, or null when it has refused something, because then it knows more than this page. */
+  onChanged: (find: Find | null) => void;
 }
 
 /** A blanket needs something to lie on. For the page, this is only a shape. */
 const shapes = { long: 'murmel', round: 'pelikan' } as const satisfies Record<Find['shape'], VehicleId>;
-const vehicleOf = ({ shape, known, barn }: Pick<Find, 'shape' | 'known' | 'barn'>): Vehicle => (known && !barn.isCovered ? { ...known, barn } : { model: shapes[shape], plate: { country: '', text: '' }, barn: { isCovered: true, done: [] } });
+export const vehicleOf = ({ shape, known, barn }: Pick<Find, 'shape' | 'known' | 'barn'>): Vehicle => (known && !barn.isCovered ? { model: known.model, name: known.name, ...(known.plate && { plate: known.plate }), barn } : { model: shapes[shape], plate: { country: '', text: '' }, barn: { isCovered: true, done: [] } });
 const hour = 3_600_000;
 /** How long the blanket flies, in milliseconds. */
 const flight = 1500;
@@ -94,6 +96,7 @@ const Story = ({ from, words, size }: Pick<Find, 'from' | 'words'> & { size: num
 function Heard({ find, balance, speed, onChanged }: Props) {
   const cityName = useCityName();
   const { run, isBusy, failure } = useDecision(`barn-${find.id}`);
+  useRefused(failure, () => onChanged(null));
   const { city, price, until, wayHours } = find;
   const lacks = missing(price, balance);
   const buy = async () => {
@@ -126,8 +129,9 @@ function Heard({ find, balance, speed, onChanged }: Props) {
   );
 }
 
-function Covered({ find, now, onUncovered }: Props & { onUncovered: (next: Find, box: Box | null) => void }) {
+function Covered({ find, now, onChanged, onUncovered }: Props & { onUncovered: (next: Find, box: Box | null) => void }) {
   const { run, isBusy, failure } = useDecision(`barn-${find.id}`);
+  useRefused(failure, () => onChanged(null));
   const arrivesAt = find.state === 'coming' && find.arrivesAt !== null && find.arrivesAt > now ? find.arrivesAt : null;
   const pull = async () => {
     const view = document.querySelector('.barn .studio-view')?.getBoundingClientRect();
@@ -151,6 +155,7 @@ function Covered({ find, now, onUncovered }: Props & { onUncovered: (next: Find,
 
 function Restore({ find, known: { model, name }, balance, speed, now, step, isNew, onStep, onChanged }: Props & { known: NonNullable<Find['known']>; step: RestoreStep | null; isNew: boolean; onStep: (step: RestoreStep) => void }) {
   const { run, isBusy, failure, clear } = useDecision(`barn-${find.id}`);
+  useRefused(failure, () => onChanged(null));
   const { barn: { done }, steps, work, why } = find;
   const look = firstLook[model];
   const offer = steps.find((s) => s.step === step);
@@ -190,7 +195,7 @@ function Restore({ find, known: { model, name }, balance, speed, now, step, isNe
         </fieldset>
         {steps.length > 1 && !work && <p className="hint">Everything that is left costs {money(steps.reduce((sum, s) => sum + s.price, 0))} together.</p>}
       </div>
-      {isFinished ? <div className="actions"><Link to={{ panel: 'trucks' }} className="action">Show it with your vehicles</Link></div> : (
+      {isFinished ? <div className="actions"><Link to={{ panel: 'trucks', ...(find.truckId !== null && { truck: find.truckId }) }} className="action">Go to {name || modelOf(model).name}</Link></div> : (
         <div className="actions">
           <Failed failure={failure} />
           {why && !work && <p className="notice">{why} <Link to={{ panel: 'home' }} className="quiet">Go to the yard</Link></p>}
@@ -204,6 +209,29 @@ function Restore({ find, known: { model, name }, balance, speed, now, step, isNe
         </div>
       )}
     </>
+  );
+}
+
+/** In the list of vehicles: everything from a barn that does not drive yet. */
+export function BarnList({ finds, chosen }: { finds: readonly Find[]; chosen: number | undefined }) {
+  const own = finds.filter((f) => f.truckId === null && f.state !== 'heard');
+  if (own.length === 0) return null;
+  return (
+    <section className="from-barn" aria-label="From a barn">
+      <h3>From a barn</h3>
+      <ul className="fleet">
+        {own.map((f) => (
+          <li key={f.id}>
+            <Link to={{ panel: 'trucks', find: f.id }} data-choice={`find-${f.id}`} aria-current={f.id === chosen || undefined}>
+              <Icon name="wrench" />
+              <span className="called">{f.known?.name ?? 'Something under a blanket'}</span>
+              <span className="when">{f.work ? clock(f.work.endsAt) : f.arrivesAt ? clock(f.arrivesAt) : ''}</span>
+              <span className="state">{f.work ? `Your mechanics repair it: ${stepText[f.work.step].name.toLowerCase()}` : f.state === 'coming' ? 'On its way to your yard' : f.known ? `${f.barn.done.length} of ${restoreSteps.length} steps are done` : 'Nobody has looked under it yet'}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

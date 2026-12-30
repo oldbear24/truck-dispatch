@@ -10,6 +10,8 @@ import { Bar } from './Bar';
 import { Board } from './board/Board';
 import { Nearby, useNames } from './cities';
 import { FilmScreen } from './film/FilmScreen';
+import { useFinds } from './barn/useFinds';
+import { onlyDriving } from './fleet';
 import { ClosureNews, Fuel } from './fuel/fuel';
 import { useClosures } from './fuel/useClosures';
 import { useFuelPrices } from './fuel/useFuelPrices';
@@ -107,8 +109,12 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const closed = useClosures(closures, tick);
   const service = useMemo(() => ({ trucks: serviceTrucks, calls }), [serviceTrucks, calls]);
   const fuel = useFuelPrices(fleet.some((t) => t.fuel), tick);
-  const market = useMarket(fleet, trailers, tick);
-  const notebook = useNotebook(fleet);
+  /** Without those in a museum, of the own company and of all. */
+  const driving = useMemo(() => onlyDriving(fleet), [fleet]);
+  const onRoad = useMemo(() => onlyDriving(trucks), [trucks]);
+  const finds = useFinds(tick);
+  const market = useMarket(driving, trailers, tick);
+  const notebook = useNotebook(driving);
   const crew = usePeople(fleet);
   const serverNews = useServerNews(me.company.id, fleet);
   const absence = useAway();
@@ -168,10 +174,10 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   if (panel === 'map' && !hasMap) setHasMap(true);
   if (panel === 'home' && !hasHome) setHasHome(true);
   const content: Partial<Record<PanelId, ReactNode>> = {
-    freight: <Freight address={address} market={market} notes={notebook.notes} cities={world.cities} fleet={fleet} speed={world.speed} onDone={onDone} />,
-    board: <Board address={address} market={market} fleet={fleet} balance={balance} isPhone={isPhone} speed={world.speed} now={tick} onDone={onDone} onCancelled={onCancelled}
+    freight: <Freight address={address} market={market} notes={notebook.notes} cities={world.cities} fleet={driving} speed={world.speed} onDone={onDone} />,
+    board: <Board address={address} market={market} fleet={driving} balance={balance} isPhone={isPhone} speed={world.speed} now={tick} onDone={onDone} onCancelled={onCancelled}
       onHired={() => say(dispatcherText)} onDismissed={(person) => say(dismissedText(person))} />,
-    trucks: <Trucks fleet={fleet} market={market} address={address} isPhone={isPhone} balance={balance} crew={crew} speed={world.speed} now={tick} homeCity={me.company.homeCity} onCancelled={onCancelled} onGone={onGone} onTrailerGone={onTrailerGone}
+    trucks: <Trucks fleet={fleet} yards={yards} finds={finds} market={market} address={address} isPhone={isPhone} balance={balance} crew={crew} speed={world.speed} now={tick} homeCity={me.company.homeCity} onCancelled={onCancelled} onGone={onGone} onTrailerGone={onTrailerGone}
       onNewTrailer={(id, trailer, how) => { leave({ panel: 'trucks', trailer: id }); say(newTrailerText(id, trailer, how)); }}
       onNew={(vehicle, model, how) => { leave({ panel: 'trucks', truck: vehicle.id }); say(newVehicleText(vehicle, model, how)); }}
       onUsed={(vehicle) => leave({ panel: 'trucks', truck: vehicle.id, isCare: true })}
@@ -183,7 +189,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
       ? <FilmScreen key={address.film} season={address.film} world={world} company={me.company} isPhone={isPhone} />
       : <Trips messages={mail.list} fleet={fleet} chosen={address.trip} isRecords={address.isRecords === true} isPhone={isPhone} balance={balance} speed={world.speed} />,
     bank: <Bank balance={balance} />,
-    notebook: <Notebook notebook={notebook} chosen={address.city} isFuel={address.isFuel === true} isPhone={isPhone} cities={world.cities} market={market} fleet={fleet} />,
+    notebook: <Notebook notebook={notebook} chosen={address.city} isFuel={address.isFuel === true} isPhone={isPhone} cities={world.cities} market={market} fleet={driving} />,
     ...(me.admin && { admin: <Admin address={address} me={me} world={world} now={tick} /> }),
   };
 
@@ -199,11 +205,11 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
           onSignOut={() => signOut().then(() => { forgetDevice(); go({ panel: 'home' }); onLeave('signedOut'); }, (e) => say({ truck: 0, title: 'You are still signed in', detail: message(e), isBad: true }))} />
         <main className="stage">
           {hasMap && guarded('map',
-            <MapPanel isShown={panel === 'map'} address={address} cities={world.cities} trucks={trucks} fleet={fleet} companyId={me.company.id} homeCity={me.company.homeCity} yards={yards} yardMap={yardMap} service={service} balance={balance} market={market} notes={notebook.notes} almanac={almanac} troubles={troubles} closed={closed} radio={radio} crew={crew.data?.drivers ?? nobody} season={calendarAt(world, time).season} gameTimeAt={gameTimeAt}
+            <MapPanel isShown={panel === 'map'} address={address} cities={world.cities} trucks={onRoad} fleet={driving} companyId={me.company.id} homeCity={me.company.homeCity} yards={yards} yardMap={yardMap} service={service} balance={balance} market={market} notes={notebook.notes} almanac={almanac} troubles={troubles} closed={closed} radio={radio} crew={crew.data?.drivers ?? nobody} season={calendarAt(world, time).season} gameTimeAt={gameTimeAt}
               isPhone={isPhone} speed={world.speed} now={now} tick={tick} />,
           )}
           {hasHome && guarded('home',
-            <Home isShown={panel === 'home'} address={address} yards={yards} service={service} everybody={trucks} notes={notebook.notes} yardNews={yardNews.news} onSeen={yardNews.look} speed={world.speed} homeCity={me.company.homeCity} me={me} serverNews={serverNews} unreadLetters={unreadLetters} mail={mail.list} absence={absence} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} season={calendarAt(world, time).season} seasonNumber={seasonNumberAt(world, time)} almanac={almanac} />,
+            <Home isShown={panel === 'home'} finds={finds} address={address} yards={yards} service={service} everybody={trucks} notes={notebook.notes} yardNews={yardNews.news} onSeen={yardNews.look} speed={world.speed} homeCity={me.company.homeCity} me={me} serverNews={serverNews} unreadLetters={unreadLetters} mail={mail.list} absence={absence} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} season={calendarAt(world, time).season} seasonNumber={seasonNumberAt(world, time)} almanac={almanac} />,
           )}
           {all.map((id) => id in content && guarded(id, <Resting isShown={id === panel}>{content[id]}</Resting>))}
           <div className="strip">

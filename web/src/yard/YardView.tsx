@@ -225,7 +225,7 @@ function VehicleMark({ vehicle, near, onSelect, ...place }: Outline & { vehicle:
   return (
     <button type="button" className="yard-mark" aria-label={name} style={{ left: place.name[0], top: place.name[1], '--near': near } as CSSProperties} onClick={onSelect}>
       <i style={areaOf(place)} />
-      <span><span className="long">{name}</span><span className="short">{vehicle.kind === 'trailer' ? `T${vehicle.number}` : vehicle.number}</span></span>
+      <span><span className="long">{name}</span><span className="short">{vehicle.short ?? (vehicle.kind === 'trailer' ? `T${vehicle.number}` : vehicle.number)}</span></span>
     </button>
   );
 }

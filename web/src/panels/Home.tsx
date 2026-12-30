@@ -7,7 +7,8 @@ import { type Almanac, type DriverMessage, type Letter, type Me, type Truck, typ
 import { useCityName, useNames, usePlaceName } from '../cities';
 import { trailerLike } from '../garage/catalogue/trailers';
 import { modelOf } from '../garage/catalogue/vehicles';
-import { cityOf, nextLoads } from '../fleet';
+import { cityOf, nextLoads, onlyDriving } from '../fleet';
+import type { Vehicle } from '../garage/catalogue/vehicles';
 import { FilmCard } from '../film/FilmLinks';
 import { clock } from '../format';
 import { GoalsCard } from '../goals/GoalsCard';
@@ -21,6 +22,9 @@ import { useLetters } from '../letters/useLetters';
 import { Link } from '../Link';
 import { MailCard } from '../mail/MailCard';
 import { go, leave } from '../navigation';
+import { BarnCard, vehicleOf as findVehicle } from '../barn/BarnFind';
+import { barnYard, type Finds, findOf, inYard } from '../barn/useFinds';
+import { guestsIn } from '../museum/words';
 import type { Address } from '../address';
 import type { Notes } from '../notebook';
 import { NewsCard } from '../news/NewsCard';
@@ -64,7 +68,10 @@ interface CardsProps {
   unreadLetters: number | null;
   /** From the drivers. Null until they are loaded. */
   mail: DriverMessage[] | null;
+  /** Also those that stand in a museum. */
   fleet: Truck[];
+  /** From barns. */
+  finds: Finds;
   market: Market;
   /** From the live connection. A change means that a trip may have ended. */
   balance: number | null;
@@ -103,7 +110,7 @@ interface Props extends Omit<CardsProps, 'yard' | 'yardCount'> {
 const cardsWidth = 416;
 
 /** The yard of the company, with what matters now beside it. The yard is kept while other panels are open, because it takes long to build. */
-export const Home = memo(function Home({ isShown, isPhone, gameTime, season, address, yards, everybody, notes, speed, ...cards }: Props) {
+export const Home = memo(function Home({ isShown, isPhone, gameTime, season, address, yards, everybody, notes, speed, finds, ...cards }: Props) {
   const panel = useRef<HTMLElement>(null);
   const column = useRef<HTMLDivElement>(null);
   const size = useSize(panel);
@@ -125,15 +132,19 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
   const outside = useMemo(() => ({ season, ...regionOf(almanac, city)?.today }), [season, almanac, city]);
 
   const own = useTrailers();
+  // The picture changes only with what one sees, and not with every answer of the server.
+  const inBarn = JSON.stringify(visit === undefined && yard?.id === barnYard(yards ?? []) ? finds.list?.flatMap((f) => (f.state === 'here' && f.truckId === null ? [{ id: f.id, name: f.known?.name ?? 'Something under a blanket', vehicle: findVehicle(f) }] : [])) ?? [] : []);
+  const fromBarn = useMemo(() => (JSON.parse(inBarn) as { id: number; name: string; vehicle: Vehicle }[]).map(({ id, name, vehicle }) => ({ id: inYard(id), number: inYard(id), kind: 'truck' as const, name, short: '?', isHome: true, vehicle, trailer: null })), [inBarn]);
   const shown = visit === undefined ? fleet : everybody;
   // It is over after a day, also when no news comes.
   const party = shown.filter((t) => feastOf(t, now)).map((t) => t.id).join();
   const feasts = useMemo(() => new Set(party.split(',').filter(Boolean).map(Number)), [party]);
-  const trucks = useMemo(() => shown.filter((t) => visit === undefined || (t.companyId === visit && t.cityId === city)).map((t) => {
+  // Whoever stands in the museum is in the picture already.
+  const trucks = useMemo(() => [...shown.filter((t) => !t.isShown && (visit === undefined || (t.companyId === visit && t.cityId === city))).map((t) => {
     const vehicle = { ...vehicleOf(t), ...(t.shinesUntil && t.shinesUntil > Date.now() && { dirt: 0 }) };
     // A server from before trailers says nothing, and then the yard chooses one.
     return { id: t.id, number: t.number, kind: t.type, name: t.name, isHome: t.cityId === city, vehicle, ...(feasts.has(t.id) && { feast: t.badge!.km }), ...(t.trailer !== undefined && { trailer: t.trailer && { ...trailerLike(t.trailer, vehicle), ...(t.trailerPlate && { plate: t.trailerPlate }) } }) };
-  }), [shown, visit, city, feasts]);
+  }), ...fromBarn], [shown, visit, city, feasts, fromBarn]);
   const trailers = useMemo(() => (visit === undefined ? own?.filter((t) => t.cityId === city).map((t) => ({ id: t.id, number: t.number, name: titleOf(t), vehicle: vehicleOfTrailer(t, fleet) })) : undefined), [own, fleet, city, visit]);
 
   const open = (visit === undefined && !isDecor && !isLand && yard?.plots.find((p) => p.plot === openPlot)) || null;
@@ -141,8 +152,8 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
   const stand = cards.service.trucks.filter((t) => t.yardId === yard?.id && t.companyId === me.company.id);
   const [helpers, plates] = [stand.map((t) => (isAtHome(t, now) ? t.name : null)), stand.map((t) => t.plate ?? null)];
   // The picture changes only with the steps of a building site, not with every second.
-  const views = JSON.stringify(visited?.plots ?? yard?.plots.map((p) => (preview && p === open ? preview : { ...viewOf(p, now), ...(p.kind === 'workshop' && { helpers, plates }) })) ?? []);
-  const plots = useMemo((): PlotView[] => (JSON.parse(views) as PlotView[]).map(({ kind, level, site, helpers, plates }) => ({ kind, level, site, ...(helpers && { helpers, plates }) })), [views]);
+  const views = JSON.stringify(visited?.plots.map((p) => ({ kind: p.kind, level: p.level, site: p.site, ...guestsIn(p) })) ?? yard?.plots.map((p) => (preview && p === open ? { ...preview, ...(preview.kind === p.kind && guestsIn(p)) } : { ...viewOf(p, now), ...guestsIn(p), ...(p.kind === 'workshop' && { helpers, plates }) })) ?? []);
+  const plots = useMemo((): PlotView[] => (JSON.parse(views) as PlotView[]).map(({ kind, level, site, helpers, plates, guests }) => ({ kind, level, site, ...(helpers && { helpers, plates }), ...(guests && { guests }) })), [views]);
 
   /** What the player tries for the looks of each yard. It outlives the panel, so that nobody loses it. */
   const [drafts, setDrafts] = useState<ReadonlyMap<number, YardLook>>(new Map());
@@ -165,7 +176,8 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
         yard={visited?.size ?? yard?.size} plots={plots} openPlot={open && open.plot - 1} growth={visit !== undefined ? visited?.growth : yard && growthOf(yard, now)} party={news?.what === 'building' ? news.plot - 1 : null}
         look={look} company={company} isHome={visited?.isHome ?? yard?.isHome} openSlot={isDecor && slot && slot in decorSlots ? (slot as DecorSlot) : null}
         {...(visit === undefined && {
-          onSelectTrailer: (trailer: number) => go({ panel: 'trucks', trailer }), onSelectTruck: (truck: number) => go({ panel: 'trucks', truck }),
+          onSelectTrailer: (trailer: number) => go({ panel: 'trucks', trailer }), 
+          onSelectTruck: (id: number) => { const find = findOf(id); go({ panel: 'trucks', ...(find === null ? { truck: id } : { find }) }); },
           onSelectPlot: (i: number) => go({ ...at, ...(open?.plot !== i + 1 && { plot: i + 1 }) }),
           ...(isDecor && { onSelectSlot: (s: DecorSlot) => go({ ...at, isDecor: true, slot: s }) }),
         })} />
@@ -176,11 +188,11 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
           </nav>
         )}
         <div ref={column} className="cards">
-          {visit !== undefined ? <Visited guest={guest} vehicles={everybody.filter((t) => t.companyId === visit && t.cityId === city)} />
+          {visit !== undefined ? <Visited guest={guest} vehicles={everybody.filter((t) => t.companyId === visit && t.cityId === city && !t.isShown)} />
             : isLand && yards ? <LandPanel yards={yards} notes={notes} balance={balance} speed={speed} now={now} />
             : isDecor && yard ? <DecorPanel key={yard.id} yard={yard} look={draft ?? {}} onLook={(next) => setDrafts((old) => new Map(old).set(yard.id, next))} slot={slot && slotsIn(yard.size, yard.isHome).includes(slot as DecorSlot) ? (slot as DecorSlot) : null} balance={balance} onDone={() => leave(at)} />
             : yard && open ? <PlotPanel yard={yard} plot={open} balance={balance} speed={speed} now={now} onPreview={setPreview} service={cards.service} everybody={everybody} companyId={me.company.id} />
-            : <Cards {...cards} yards={yards} yard={yard} yardCount={yards?.length ?? 0} onSeen={onSeen} />}
+            : <Cards {...cards} finds={finds} yards={yards} yard={yard} yardCount={yards?.length ?? 0} onSeen={onSeen} />}
         </div>
       </Activity>
     </section>
@@ -208,7 +220,8 @@ function Visited({ guest: { name, yards, yard, error, reload, setChosen }, vehic
 const latest = 5;
 
 /** What the vehicles do and what they need, and what happened lately. Each line leads to its panel. */
-function Cards({ me, serverNews, unreadLetters, mail, absence, fleet, market, balance, now, homeCity, almanac, seasonNumber, yards, yard, yardCount, yardNews, onSeen, service }: CardsProps) {
+function Cards({ me, serverNews, unreadLetters, mail, absence, fleet: all, finds, market, balance, now, homeCity, almanac, seasonNumber, yards, yard, yardCount, yardNews, onSeen, service }: CardsProps) {
+  const fleet = onlyDriving(all);
   const [hasCode, setHasCode] = useState(me.hasRecoveryCode);
   const onNewCode = () => setHasCode(true);
   const cityName = useCityName();
@@ -238,6 +251,7 @@ function Cards({ me, serverNews, unreadLetters, mail, absence, fleet, market, ba
       {yards && <CallCard service={service} yards={yards} now={now} />}
       <YardNewsCard news={yardNews.filter((n) => n.yard === yard?.id)} onSeen={onSeen} />
       <BadgeCard fleet={fleet} now={now} />
+      {finds.list?.map((f) => <BarnCard key={f.id} find={f} now={now} />)}
       {step && <FirstStepCard step={step} first={letters.find((l) => l.id === firstLetter)} onOpen={openLetter} />}
       <NewsCard news={serverNews} />
       {!hasCode && <CodeHint me={me} onNew={onNewCode} />}

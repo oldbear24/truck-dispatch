@@ -13,8 +13,9 @@ import { GameClock } from '../GameClock';
 import { useMedia } from '../hooks/useMedia';
 import { useSize } from '../hooks/useSize';
 import { Icon } from '../Icon';
-import type { Museum } from '../museum/api';
-import { guestOf, MuseumPart } from '../museum/Museum';
+import { getMuseum, type Museum } from '../museum/api';
+import { MuseumPart } from '../museum/Museum';
+import { guestOf } from '../museum/words';
 import { go, leave, useAddress } from '../navigation';
 import type { BuildingLevel, PlotView } from '../yard/plots';
 import { YardView } from '../yard/YardView';
@@ -37,13 +38,13 @@ const cities = new Map(Object.entries(names).map(([id, name]) => [id, { id, name
 /** A page with one thing that the player changes. */
 function Finds({ id, ...rest }: { id: number; balance: number; now: number }) {
   const [find, setFind] = useState(() => finds.find((f) => f.id === id)!);
-  return <BarnFind key={id} find={find} speed={4} onChanged={(next) => setFind({ ...next })} {...rest} />;
+  return <BarnFind key={id} find={find} speed={4} onChanged={(next) => setFind((old) => ({ ...(next ?? old) }))} {...rest} />;
 }
 
 const levels = { 1: 1, 3: 2, 6: 3 } as const;
 /** The start page with only the yard. ?plot=1 opens the museum, and otherwise the cards tell about a barn. ?stands=6 is the largest museum. */
 function Yard({ plot, now }: { plot: number | undefined; now: number }) {
-  const [shown, setShown] = useState<Museum>(() => { const room = Number(query.get('stands') ?? 3); return { ...museum, stands: Array.from({ length: room }, (_, i) => museum.stands[i] ?? null) }; });
+  const [shown, setShown] = useState<Museum>(() => { const room = Number(query.get('stands') ?? 3); return { ...Object.assign(museum, { stands: Array.from({ length: room }, (_, i) => museum.stands[i] ?? null) }) }; });
   const box = useRef<HTMLDivElement>(null);
   const size = useSize(box);
   const isPhone = useMedia('(max-width: 45rem)');
@@ -60,7 +61,7 @@ function Yard({ plot, now }: { plot: number | undefined; now: number }) {
         {plot === undefined ? <BarnCard find={heard} now={now} /> : (
           <section className="card plot-panel details" tabIndex={-1}>
             <header><p>Plot {plot}</p><h2>Museum, level {level}</h2><button type="button" className="quiet" aria-label="Close" onClick={() => leave()}><Icon name="close" /></button></header>
-            <div className="plot-body"><p>{purposes.museum}</p><MuseumPart yard={1} museum={shown} onChanged={setShown} /></div>
+            <div className="plot-body"><p>{purposes.museum}</p><MuseumPart yard={1} museum={shown} onChanged={() => getMuseum(1).then((next) => setShown({ ...next }))} /></div>
           </section>
         )}
       </div>
