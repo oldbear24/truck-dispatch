@@ -243,6 +243,9 @@ func (g *Game) pullOut(ctx context.Context, tx pgx.Tx, truckID int64) (TruckMove
 			return was, err
 		}
 		// Nobody pays for the parts of a trip that ends like this, so they are the old ones.
+		if _, err := tx.Exec(ctx, `UPDATE truck SET defect = p.defect FROM part_work p WHERE p.trip_id = $1 AND p.defect IS NOT NULL AND truck.id = p.truck_id`, tripID); err != nil {
+			return was, err
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM part_work WHERE trip_id = $1`, tripID); err != nil {
 			return was, err
 		}

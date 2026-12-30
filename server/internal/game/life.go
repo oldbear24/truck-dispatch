@@ -82,18 +82,25 @@ type OldVehicle struct {
 	Since   int64          `json:"since"`
 	GoneAt  *int64         `json:"goneAt"`  // null as long as the company has it
 	SoldFor *sim.Money     `json:"soldFor"` // null for one that went back to the dealer
-	Meters  int64          `json:"meters"`
+	Meters  int64          `json:"meters"`  // for this company
+	Before  *LifeBefore    `json:"before"`  // null for one that nobody else had, as far as anybody knows
+}
+
+// LifeBefore is what a used vehicle had done before somebody bought it from an ad.
+type LifeBefore struct {
+	Meters int64 `json:"meters"`
+	Years  int   `json:"years"` // of the game
 }
 
 const oldVehicles = `SELECT k.id, k.number, k.type, k.model, k.name, k.look, %s, k.since, k.gone_at, k.meters,
 		(SELECT sum(e.amount)::bigint FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.company_id = k.company_id AND m.truck_id = k.id AND m.kind = 'sale'),
-		k.is_inherited, k.shows_flags
+		CASE WHEN k.before_meters > 0 THEN json_build_object('meters', k.before_meters, 'years', k.before_years) END, k.is_inherited, k.shows_flags
 	FROM truck k WHERE k.company_id = $1`
 
 func scanOld(row pgx.Row) (v OldVehicle, isInherited, showsFlags bool, err error) {
 	var since time.Time
 	var gone *time.Time
-	err = row.Scan(&v.ID, &v.Number, &v.Type, &v.Model, &v.Name, &v.Look, &v.Plate, &since, &gone, &v.Meters, &v.SoldFor, &isInherited, &showsFlags)
+	err = row.Scan(&v.ID, &v.Number, &v.Type, &v.Model, &v.Name, &v.Look, &v.Plate, &since, &gone, &v.Meters, &v.SoldFor, &v.Before, &isInherited, &showsFlags)
 	v.Look, v.Since, v.GoneAt = v.Look.Whole(), since.UnixMilli(), milli(gone)
 	return v, isInherited, showsFlags, err
 }

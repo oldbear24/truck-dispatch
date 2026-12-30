@@ -29,6 +29,8 @@ type Model struct {
 	// What it loses: as soon as it leaves the dealer, in every game year, and with
 	// every 100,000 km. Each is a share of what is left.
 	firstLoss, yearLoss, roadLoss float64
+	// usedLoss is instead of firstLoss for one that comes from an ad and not from the dealer.
+	usedLoss float64
 }
 
 // Lease is an agreement with the dealer. Every payment is for the time that
@@ -55,16 +57,16 @@ const (
 // were models.
 var Models = []Model{
 	{ID: "bozena", Type: Truck, IsUsed: true, Fuel: 1, Upkeep: 1,
-		Price: 20_000 * Euro, firstLoss: 0.10, yearLoss: 0.06, roadLoss: 0.08},
+		Price: 20_000 * Euro, firstLoss: 0.10, yearLoss: 0.06, roadLoss: 0.08, usedLoss: 0.25},
 	{ID: "regional", Type: Truck, Fuel: 26.0 / 30, Upkeep: 0.8,
-		Price: 48_000 * Euro, Terms: &Lease{11_000 * Euro, 600 * Euro, 7}, firstLoss: 0.10, yearLoss: 0.06, roadLoss: 0.08},
+		Price: 48_000 * Euro, Terms: &Lease{11_000 * Euro, 600 * Euro, 7}, firstLoss: 0.10, yearLoss: 0.06, roadLoss: 0.08, usedLoss: 0.25},
 	{ID: "longhaul", Type: Truck, Fuel: 22.5 / 30, Upkeep: 0.5,
-		Price: 72_000 * Euro, Terms: &Lease{17_000 * Euro, 840 * Euro, 7}, firstLoss: 0.10, yearLoss: 0.06, roadLoss: 0.08},
+		Price: 72_000 * Euro, Terms: &Lease{17_000 * Euro, 840 * Euro, 7}, firstLoss: 0.10, yearLoss: 0.06, roadLoss: 0.08, usedLoss: 0.25},
 	{ID: "heavy", Type: Truck, Axles: 3, Fuel: 28.0 / 30, Upkeep: 0.2,
-		Price: 85_000 * Euro, firstLoss: 0.05, yearLoss: 0.02, roadLoss: 0.03},
+		Price: 85_000 * Euro, firstLoss: 0.05, yearLoss: 0.02, roadLoss: 0.03, usedLoss: 0.06},
 	{ID: "flea", Type: Van, IsUsed: true, Fuel: 1, Upkeep: 1},
 	{ID: "van", Type: Van, Fuel: 0.85, Upkeep: 2.0 / 3,
-		Price: 14_000 * Euro, Terms: &Lease{3_500 * Euro, 120 * Euro, 7}, firstLoss: 0.10, yearLoss: 0.06, roadLoss: 0.08},
+		Price: 14_000 * Euro, Terms: &Lease{3_500 * Euro, 120 * Euro, 7}, firstLoss: 0.10, yearLoss: 0.06, roadLoss: 0.08, usedLoss: 0.25},
 }
 
 // ModelByID returns a model that exists.

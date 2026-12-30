@@ -473,6 +473,8 @@ var statusOf = []struct {
 	{game.ErrTrailerHere, http.StatusConflict},
 	{game.ErrOtherStop, http.StatusConflict},
 	{game.ErrPartGone, http.StatusConflict},
+	{game.ErrAdGone, http.StatusConflict},
+	{game.ErrTalkOver, http.StatusConflict},
 	{game.ErrAllCare, http.StatusConflict},
 	{game.ErrPaused, http.StatusConflict},
 	{game.ErrNotPaused, http.StatusConflict},

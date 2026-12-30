@@ -66,8 +66,9 @@ type wearing struct {
 	Sum     sim.Strain         `json:"sum"`
 	Parts   map[string]partRow `json:"parts"`
 	Planned *plannedWork       `json:"planned"`
-	Rule    *careRule          `json:"rule"`  // null for the usual one
-	Homes   bases              `json:"homes"` // all yards of the company
+	Rule    *careRule          `json:"rule"`   // null for the usual one
+	Homes   bases              `json:"homes"`  // all yards of the company
+	Defect  *defect            `json:"defect"` // that a seller has left out, until the first repair
 }
 
 // wearOf is a subquery for that of truck k that stands still, and wearAfter for one on trip
@@ -75,7 +76,7 @@ type wearing struct {
 var wearOf, wearAfter = wearQuery("k.worn_meters", "k.worn_meter_tonnes"), wearQuery("k.worn_meters + t.worn_meters", "k.worn_meter_tonnes + t.worn_meter_tonnes")
 
 func wearQuery(meters, tonnes string) string {
-	return `CASE WHEN k.care <> 'all' THEN json_build_object('way', k.care, 'sum', json_build_object('meters', ` + meters + `, 'meterTonnes', ` + tonnes + `), 'planned', k.repairs, 'homes', ` + basesOf + `,
+	return `CASE WHEN k.care <> 'all' THEN json_build_object('way', k.care, 'sum', json_build_object('meters', ` + meters + `, 'meterTonnes', ` + tonnes + `), 'planned', k.repairs, 'defect', k.defect, 'homes', ` + basesOf + `,
 		'parts', (SELECT json_object_agg(x.part, json_build_object('becomes', x.becomes, 'isCheap', x.is_cheap, 'sum', json_build_object('meters', x.worn_meters, 'meterTonnes', x.worn_meter_tonnes)))
 			FROM (SELECT DISTINCT ON (part) * FROM part_work p WHERE p.truck_id = k.id ORDER BY part, id DESC) x),
 		'rule', (SELECT json_build_object('below', r.below, 'ownOnly', r.own_only, 'upTo', r.up_to) FROM care_rule r WHERE r.company_id = k.company_id)) END`
@@ -111,7 +112,7 @@ func (w *wearing) waits(p sim.WearPart, m sim.Model, r sim.Rates, city string) s
 	if rule.OwnOnly && own.here.PartsOff == 0 {
 		return notThere
 	}
-	if price, _ := jobIn(p, m, r, own, false); price > rule.UpTo {
+	if price, _ := w.jobIn(p, m, r, own, false); price > rule.UpTo {
 		return tooExpensive
 	}
 	return ""
@@ -136,6 +137,9 @@ func (w *wearing) after(p plan) *wearing {
 	}
 	for _, i := range p.care.Items {
 		x.Parts[i.Part] = partRow{Becomes: 100, Sum: w.Sum, IsCheap: i.IsCheap}
+		if w.hasDefect(i.Part) {
+			x.Defect = nil
+		}
 	}
 	if len(p.care.Items) > 0 && p.care.By == byPlayer {
 		x.Planned = nil
@@ -148,6 +152,7 @@ const (
 	byPlayer = "you"
 	byRule   = "rule"
 	byChange = "change" // of the way
+	byOthers = "before" // the condition in which it came from an ad
 )
 
 // careFacts are what a trip has to do with the parts. They are part of its facts.
@@ -171,9 +176,18 @@ type pricedJob struct {
 // wear is what the parts do to a trip that has facts about them.
 func (p plan) wear() sim.Wear { return sim.WearOf(p.crew.Model.Parts(), p.care.Conditions) }
 
-// jobIn says what a part costs in a workshop, and how long that takes.
-func jobIn(p sim.WearPart, m sim.Model, r sim.Rates, s shops, isCheap bool) (sim.Money, time.Duration) {
+// hasDefect reports whether a part has a hidden defect that nobody has repaired yet.
+func (w *wearing) hasDefect(part string) bool {
+	return w != nil && w.Defect != nil && w.Defect.Part == part
+}
+
+// jobIn says what a part costs in a workshop, and how long that takes. The first repair of a
+// hidden defect is a big one.
+func (w *wearing) jobIn(p sim.WearPart, m sim.Model, r sim.Rates, s shops, isCheap bool) (sim.Money, time.Duration) {
 	price, takes := p.Price(m, r, isCheap), p.Takes
+	if w.hasDefect(p.ID) {
+		price, takes = w.Defect.Price-(p.Price(m, r, false)-price), takes*sim.BigRepairTakes
+	}
 	if s.here.PartsOff > 0 {
 		return s.here.Own(price, takes)
 	}
@@ -210,7 +224,7 @@ func (g *Game) withCare(p plan, w whereabouts) plan {
 	parts := w.crew.Model.Parts()
 	for _, x := range items {
 		n := slices.IndexFunc(parts, func(q sim.WearPart) bool { return q.ID == x.Part })
-		price, t := jobIn(parts[n], w.crew.Model, *p.rates, own, x.IsCheap)
+		price, t := w.wear.jobIn(parts[n], w.crew.Model, *p.rates, own, x.IsCheap)
 		if c.Price+price > most && by == byRule {
 			continue // another part can still be within the limit
 		}
@@ -331,10 +345,23 @@ type workNote struct {
 	trip     *int64
 }
 
+// addWork writes one line of the service book. A hidden defect of that part is gone then,
+// unless the line only says in which condition the vehicle came. The caller has locked it.
 func addWork(ctx context.Context, tx pgx.Tx, truckID int64, x pricedJob, n workNote) error {
-	_, err := tx.Exec(ctx, `INSERT INTO part_work (truck_id, part, at, meters, was, becomes, is_cheap, price, city_id, shop, done_by, trip_id, worn_meters, worn_meter_tonnes)
-		SELECT k.id, $2, $3, k.meters, $4, $5, $6, $7, coalesce((SELECT city_id FROM place WHERE id = $8), nullif($9, '')), nullif($10, ''), $11, $12, k.worn_meters, k.worn_meter_tonnes FROM truck k WHERE k.id = $1`,
-		truckID, x.Part, n.at, x.Was, n.becomes, x.IsCheap, int64(x.Price), n.start, n.city, n.shop, n.by, n.trip)
+	var was *defect
+	if n.by != byOthers {
+		if err := tx.QueryRow(ctx, `SELECT CASE WHEN defect->>'part' = $2 THEN defect END FROM truck WHERE id = $1`, truckID, x.Part).Scan(&was); err != nil {
+			return err
+		}
+		if was != nil {
+			if _, err := tx.Exec(ctx, `UPDATE truck SET defect = NULL WHERE id = $1`, truckID); err != nil {
+				return err
+			}
+		}
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO part_work (truck_id, part, at, meters, was, becomes, is_cheap, price, city_id, shop, done_by, trip_id, worn_meters, worn_meter_tonnes, defect)
+		SELECT k.id, $2, $3, k.meters, $4, $5, $6, $7, coalesce((SELECT city_id FROM place WHERE id = $8), nullif($9, '')), nullif($10, ''), $11, $12, k.worn_meters, k.worn_meter_tonnes, $13 FROM truck k WHERE k.id = $1`,
+		truckID, x.Part, n.at, x.Was, n.becomes, x.IsCheap, int64(x.Price), n.start, n.city, n.shop, n.by, n.trip, was)
 	return err
 }
 
@@ -345,6 +372,10 @@ func owedCare(w *wearing, m sim.Model, r sim.Rates) (sum sim.Money) {
 		return 0
 	}
 	for _, p := range m.Parts() {
+		if w.hasDefect(p.ID) {
+			sum += w.Defect.Price
+			continue
+		}
 		sum += p.ToKept(m, r, p.Condition(m.Type, w.state(p.ID)))
 	}
 	return sum

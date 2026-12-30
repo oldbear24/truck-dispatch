@@ -168,7 +168,7 @@ func (g *Game) startTrouble(ctx context.Context) error {
 		for _, chain := range []struct {
 			kind  string
 			start func(context.Context, pgx.Tx) error
-		}{{nextTrouble, g.scheduleTrouble}, {nextCheck, g.scheduleCheck}, {nextClosure, g.scheduleClosure}} {
+		}{{nextTrouble, g.scheduleTrouble}, {nextCheck, g.scheduleCheck}, {nextClosure, g.scheduleClosure}, {nextAd, g.startAds}} {
 			if _, err := tx.Exec(ctx, `DELETE FROM game_event WHERE kind = $1 AND done_at IS NULL
 				AND id <> (SELECT id FROM game_event WHERE kind = $1 AND done_at IS NULL ORDER BY run_at, id LIMIT 1)`, chain.kind); err != nil {
 				return err
