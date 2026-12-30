@@ -42,9 +42,11 @@ type FailedEvent struct {
 }
 
 type RouterState struct {
-	Answers bool    `json:"answers"`
-	Error   *string `json:"error"`
-	TookMs  int64   `json:"tookMs"`
+	Answers   bool     `json:"answers"`
+	Error     *string  `json:"error"`
+	TookMs    int64    `json:"tookMs"`
+	HasOldMap *bool    `json:"hasOldMap"` // a part of the map is missing that this version knows. Null if nobody knows yet.
+	NotOpen   []string `json:"notOpen"`   // names of the cities that wait for the new map
 }
 
 type Backup struct {
@@ -109,6 +111,8 @@ func (a *Admin) Server(ctx context.Context) (Server, error) {
 }
 
 func (a *Admin) askRouter(ctx context.Context) (r RouterState) {
+	m := a.game.MapState()
+	r.HasOldMap, r.NotOpen = m.IsOld, m.NotOpen
 	if a.cfg.Router == nil {
 		r.Error = new("there is no routing engine")
 		return r

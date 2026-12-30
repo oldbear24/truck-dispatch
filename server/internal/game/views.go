@@ -29,6 +29,7 @@ type WorldView struct {
 type CityView struct {
 	City
 	Places []Place `json:"places"` // first the one where empty trips to the city end
+	IsOpen bool    `json:"isOpen"` // false while the route planner has an older map without this city
 }
 
 // TruckView is a vehicle of any type.
@@ -150,7 +151,7 @@ func (g *Game) World(ctx context.Context) (WorldView, error) {
 	}
 	w.Cities, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (c CityView, err error) {
 		err = row.Scan(&c.ID, &c.Name, &c.Country, &c.Lon, &c.Lat)
-		c.Places = []Place{}
+		c.Places, c.IsOpen = []Place{}, g.isOpen(c.ID)
 		if t := g.atlas[c.ID]; t != nil && len(t.places) > 0 {
 			c.Places = t.places
 		}

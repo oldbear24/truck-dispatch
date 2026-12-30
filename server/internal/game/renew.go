@@ -8,9 +8,12 @@ import (
 	"log/slog"
 	"math"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/text/collate"
+	"golang.org/x/text/language"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
@@ -151,8 +154,58 @@ func (g *Game) lookAtMap(ctx context.Context) (hasGrown bool, err error) {
 	}
 	if hasGrown = int(g.mapLevel.Swap(int32(level))) < level; hasGrown {
 		g.closed.Clear()
+		g.notOpen.Clear()
 	}
+	g.mapSeen.Store(true)
 	return hasGrown, nil
+}
+
+// MapState says whether the route planner has the whole map that this version knows, at
+// the last look. IsOld is null before the first one.
+type MapState struct {
+	IsOld   *bool
+	NotOpen []string // names of the cities that wait for a newer map
+}
+
+func (g *Game) MapState() MapState {
+	s := MapState{NotOpen: []string{}}
+	if !g.mapSeen.Load() {
+		return s
+	}
+	s.IsOld = new(int(g.mapLevel.Load()) < len(growths))
+	for _, c := range StartCities {
+		if !g.isOpen(c.ID) {
+			s.NotOpen = append(s.NotOpen, c.Name)
+		}
+	}
+	slices.SortFunc(s.NotOpen, collate.New(language.English).CompareString)
+	return s
+}
+
+var (
+	ErrNotOpen     = errors.New("this city is not open yet, because the game still waits for its part of the map")
+	ErrNotOpenHere = errors.New("the city where it stands is not open yet, because the game still waits for its part of the map")
+)
+
+// isOpen reports whether a city is on the map of the route planner. All of them count
+// as open until the first look.
+func (g *Game) isOpen(city string) bool {
+	_, waits := g.notOpen.Load(city)
+	return !waits
+}
+
+// whyNoRoad tells more about a missing road if one of the cities is not on the map yet.
+func (g *Game) whyNoRoad(err error, from, to string) error {
+	if !errors.Is(err, routing.ErrNoRoute) {
+		return err
+	}
+	if !g.isOpen(to) {
+		return errors.Join(ErrNotOpen, err)
+	}
+	if !g.isOpen(from) {
+		return errors.Join(ErrNotOpenHere, err)
+	}
+	return err
 }
 
 // followMap does what a larger map makes possible. A server can run before its new
@@ -184,6 +237,7 @@ func (g *Game) leaveOut(ctx context.Context) error {
 		} else if isThere {
 			continue
 		}
+		g.notOpen.Store(city, true)
 		for other, o := range g.atlas {
 			for _, a := range t.places {
 				for _, b := range o.places {
@@ -195,6 +249,9 @@ func (g *Game) leaveOut(ctx context.Context) error {
 				}
 			}
 		}
+	}
+	if s := g.MapState(); len(s.NotOpen) > 0 {
+		slog.Warn("the route planner has an older map, and some cities wait for the new one", "cities", strings.Join(s.NotOpen, ", "))
 	}
 	return nil
 }

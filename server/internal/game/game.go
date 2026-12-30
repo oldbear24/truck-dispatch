@@ -50,6 +50,8 @@ type Game struct {
 	decideWithin time.Duration // what a new question gets, see sim. Tests of old worlds use another one.
 
 	mapLevel atomic.Int32 // of the route planner, see growths
+	mapSeen  atomic.Bool  // the level is known, because the route planner has answered
+	notOpen  sync.Map     // ids of the cities that are not on its map yet
 	planner  planner
 
 	fuelSecret []byte // see fuel.go
@@ -383,7 +385,7 @@ func (g *Game) prepare(ctx context.Context, companyID int64, o Order) (plan, err
 		}
 		empty, err := g.emptyRoad(ctx, p.vehicle, p.start, p.to)
 		p.legs = []leg{empty}
-		return p, err
+		return p, g.whyNoRoad(err, p.from, p.to)
 	}
 	if p.freight.fromPlace != p.start {
 		approach, err := g.road(ctx, way{p.start, p.freight.fromPlace, roadClass[p.vehicle.ID]})

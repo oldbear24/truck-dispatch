@@ -470,6 +470,8 @@ var statusOf = []struct {
 	{game.ErrServiceTired, http.StatusConflict},
 	{game.ErrCallGone, http.StatusConflict},
 	{game.ErrNoSpot, http.StatusConflict},
+	{game.ErrNotOpen, http.StatusUnprocessableEntity}, // before ErrNoRoute, which is in it
+	{game.ErrNotOpenHere, http.StatusUnprocessableEntity},
 	{routing.ErrNoRoute, http.StatusUnprocessableEntity},
 	{routing.ErrUnavailable, http.StatusServiceUnavailable},
 }

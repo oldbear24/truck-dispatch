@@ -716,7 +716,7 @@ func TestServerState(t *testing.T) {
 		s.Players != 3 || s.PlayersToday != 2 || s.TrucksOnTheRoad != 1 || s.DatabaseBytes < 1_000_000 {
 		t.Errorf("server = %+v", s)
 	}
-	if !s.Router.Answers || s.Router.Error != nil {
+	if !s.Router.Answers || s.Router.Error != nil || s.Router.HasOldMap != nil || s.Router.NotOpen == nil { // it has not looked at the map yet
 		t.Errorf("router = %+v", s.Router)
 	}
 	if s.Backup.LastAt != nil || !strings.Contains(s.Backup.Note, "cannot see the backups") {
