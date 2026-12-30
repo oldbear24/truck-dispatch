@@ -52,7 +52,9 @@ func TestWorldWithFuelGoesOn(t *testing.T) {
 	if n := w.count(`SELECT (SELECT count(*) FROM truck) + (SELECT count(*) FROM trailer) + (SELECT count(*) FROM service_truck) - (SELECT count(*) FROM plate)`); n != 0 {
 		t.Errorf("%d vehicles have no number plate", n)
 	}
+	w.wantDiaries()
 	w.goOnFor(o.Leased, o.Bought)
+	w.wantDiaries()
 	same("everything after some days", w.outcomeWithFuel(), o.After)
 	w.wantBooksInOrder()
 }
