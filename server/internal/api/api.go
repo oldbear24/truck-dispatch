@@ -484,6 +484,8 @@ var statusOf = []struct {
 	{game.ErrInMuseum, http.StatusConflict},
 	{game.ErrNoMuseum, http.StatusConflict},
 	{game.ErrAllCare, http.StatusConflict},
+	{game.ErrWaits, http.StatusConflict},
+	{game.ErrStopsSoon, http.StatusConflict},
 	{game.ErrPaused, http.StatusConflict},
 	{game.ErrNotPaused, http.StatusConflict},
 	{game.ErrNoCityNear, http.StatusServiceUnavailable},

@@ -9,6 +9,8 @@ ALTER TABLE truck
     -- What it has gone through while its parts wore, see Strain. Only finished trips.
     ADD COLUMN worn_meters       bigint NOT NULL DEFAULT 0 CHECK (worn_meters >= 0),
     ADD COLUMN worn_meter_tonnes bigint NOT NULL DEFAULT 0 CHECK (worn_meter_tonnes >= 0),
+    ADD COLUMN care_since timestamptz, -- when the player has gone back to the usual way. He can take that back until the next trip
+    ADD COLUMN care_trip  bigint,      -- after this one, which was the last one then. 0 for none.
     ADD COLUMN repairs jsonb, -- what the player wants at the next departure, with the price that he has seen
     DROP CONSTRAINT truck_busy_with_check,
     ADD CONSTRAINT truck_busy_with_check CHECK (busy_with IN ('trailer', 'workshop'));

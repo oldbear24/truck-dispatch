@@ -301,10 +301,10 @@ func (g *Game) value(p property) *sim.Money {
 	return &usual
 }
 
-// hasCompleteBook reports whether somebody has always looked after the vehicle in time, and
-// does so now.
+// hasCompleteBook reports whether somebody has looked after the vehicle for a while, always in
+// time, and does so now.
 func (p property) hasCompleteBook() bool {
-	return p.wear != nil && !p.isNeglected && slices.Min(p.wear.conditions(p.model)) >= sim.WornAt
+	return p.wear != nil && !p.isNeglected && slices.Min(p.wear.conditions(p.model)) >= sim.WornAt && p.wear.since(p.model) >= sim.BookMoreAfter
 }
 
 // standing locks a vehicle that has to stand still, without a next load.

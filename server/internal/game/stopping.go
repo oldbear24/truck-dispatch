@@ -67,6 +67,7 @@ var (
 	ErrPaused     = errors.New("this vehicle has a load on board, so let it drive on or give the load up first")
 	ErrNotPaused  = errors.New("this vehicle does not wait with a load")
 	ErrNoCityNear = errors.New("no road leads from there to a city now, try again later")
+	ErrStopsSoon  = errors.New("this vehicle is going to stop on the road, so it can take no next load now")
 )
 
 // standing is a stop on the road where a vehicle stands. All of it is stored with the
@@ -105,6 +106,9 @@ type turning struct {
 
 // isOnRoad reports whether the vehicle stands at a stop in the end.
 func (t *turning) isOnRoad() bool { return t != nil && t.Stop != nil && t.Choice != giveUp }
+
+// isWait reports whether it is going to wait there with its load.
+func (t *turning) isWait() bool { return t != nil && t.Choice == later }
 
 // drive lets the planner work out the stages of a trip.
 func (p plan) drive(work []sim.Leg) plan {
@@ -223,10 +227,16 @@ func (g *Game) whereToStop(p plan, fromStop *standing, now time.Time) (t turning
 	// It is in a city, at the beginning or at the end of a leg.
 	if isEnd := s.DriveFrom >= drive(s.Leg); stands && s.Stop == 0 && s.Hold == 0 && (isEnd || s.DriveFrom == 0) {
 		if isEnd && s.Leg == last {
-			return t, false, cannot{"It is there already and has only a little more to do.", arrives}
+			return t, false, cannot{alreadyThere, arrives}
+		}
+		if s.Kind == sim.Swap && isEnd {
+			return t, false, cannot{alreadyThere, p.departs.Add(g.clock.Real(s.End))} // it has let the old trailer go
 		}
 		end, no := p.moment(i, at), i
 		for n := i; n < len(p.segments) && p.segments[n].Kind != sim.Drive; n++ {
+			if x := p.segments[n]; x.Kind == sim.Swap && x.DriveFrom >= drive(x.Leg) {
+				break // the trailer that it was going to fetch stays there
+			}
 			if k := p.segments[n].Kind; k == sim.Shop || k == sim.Service || k == sim.Swap || k == sim.Refuel {
 				end, no = p.segments[n].End, n // that is paid or promised already
 			}
@@ -514,7 +524,9 @@ func (g *Game) StopQuote(ctx context.Context, companyID, truckID int64) (q StopQ
 		}
 		// Outside of any transaction, because the routing engine can take seconds.
 		l, err := g.wayToCity(ctx, *ask, v)
-		if err != nil {
+		if errors.Is(err, routing.ErrUnavailable) || errors.Is(err, ErrNoCityNear) {
+			return q, nil // the load can still wait there, which needs no road
+		} else if err != nil {
 			return q, err
 		}
 		then = &l
@@ -655,6 +667,8 @@ func (g *Game) StopTrip(ctx context.Context, companyID, truckID int64, o StopOrd
 			var then leg
 			if then, err = g.storedWayToCity(ctx, tx, *options.needsWay, r.plan.vehicle); err == nil {
 				options, err = g.stopOptions(ctx, tx, r, &then)
+			} else if errors.Is(err, ErrOtherStop) && o.Choice == later {
+				err = nil // no road is known, and it needs none
 			}
 		}
 		if err != nil {
@@ -676,6 +690,8 @@ func (g *Game) StopTrip(ctx context.Context, companyID, truckID int64, o StopOrd
 	}
 	return err
 }
+
+const alreadyThere = "It is there already and has only a little more to do."
 
 // CannotStop is a refusal with a text that says why.
 type CannotStop string
@@ -850,7 +866,7 @@ func (g *Game) arriveAtStop(ctx context.Context, tx pgx.Tx, companyID, truckID, 
 		return err
 	}
 	if isOver {
-		return nil
+		return dropNext(ctx, tx, truckID, 0, g.now()) // there are none, see available
 	}
 	if _, err := tx.Exec(ctx, `UPDATE trip SET state = $2 WHERE id = $1`, tripID, paused); err != nil {
 		return err
@@ -1001,21 +1017,21 @@ func (g *Game) dispatchOn(ctx context.Context, companyID int64, o Order, key str
 
 // pausedTrip is one that waits, together with what its next loads need.
 type pausedTrip struct {
-	id   int64
-	next []byte
+	id    int64
+	state string // "active" as long as it is on its way to the stop
+	next  []byte
 }
 
 // nextAfterPause works out the next loads of a vehicle that waits with a load, as if it
 // would drive on now.
 func (g *Game) nextAfterPause(ctx context.Context, v *TruckView, x pausedTrip, heard []Heard) error {
 	return pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
-		r, err := g.readTrip(ctx, tx, x.id, paused)
+		p, err := g.withoutWait(ctx, tx, x.id, x.state)
 		if errors.Is(err, errNotRunning) {
-			return nil // it has just left, and a new message comes
+			return nil // it has just left or come, and a new message comes
 		} else if err != nil {
 			return err
 		}
-		p := g.drivingOn(&r)
 		next, err := g.nextViews(x.next, heard, &p)
 		for i, view := range []**NextView{&v.Next, &v.AfterNext} {
 			if i < len(next) {
@@ -1024,6 +1040,19 @@ func (g *Game) nextAfterPause(ctx context.Context, v *TruckView, x pausedTrip, h
 		}
 		return err
 	})
+}
+
+// withoutWait works out a trip that waits at a stop, or is going to, as if it would drive on
+// now, or not stop at all.
+func (g *Game) withoutWait(ctx context.Context, tx pgx.Tx, tripID int64, state string) (plan, error) {
+	r, err := g.readTrip(ctx, tx, tripID, state)
+	if err != nil {
+		return plan{}, err
+	}
+	if state == paused {
+		return g.drivingOn(&r), nil
+	}
+	return g.withTurn(r, nil), nil
 }
 
 // drivingOn puts the wait until now into the facts of a trip that waits, and works it out.

@@ -342,7 +342,9 @@ func TestBackToTheUsualCare(t *testing.T) {
 	if v := w.care(); w.cash() != cash-price || v.Way != sim.CareAll || v.ToAll != 0 || w.count(`SELECT count(*) FROM part_work WHERE done_by = 'change' AND price > 0`) != 10 {
 		t.Errorf("care = %+v, it has cost %d of %d", v.Way, cash-w.cash(), price)
 	}
-	// And again it begins with the same.
+	// After the next departure, it begins with the same again.
+	w.visit("hamburg")
+	cash = w.cash() + price
 	w.looksAfter(sim.CareRules, 4)
 	if v := w.care(); v.part("engine").Percent != sim.KeptAt || v.part("oil").Percent != sim.KeptAt || w.cash() != cash-price {
 		t.Errorf("parts = %+v", v.Parts)
@@ -422,8 +424,8 @@ func TestConditionAndTheDealer(t *testing.T) {
 	for i, id := range []int64{bought, leased} {
 		must(t, w.SetCare(t.Context(), w.ours, id, sim.CareSelf, 0, key(10+i)))
 	}
-	if v := *w.view(bought).Own.Value; v != usual+usual/100 {
-		t.Errorf("with a complete book, it is worth %d, want 1%% more than %d", v, usual)
+	if v := *w.view(bought).Own.Value; v != usual {
+		t.Errorf("after a click, it is worth %d, and before %d", v, usual)
 	}
 	w.exec(`UPDATE truck SET worn_meters = 30000000, worn_meter_tonnes = 390000000 WHERE id IN ($1, $2)`, bought, leased)
 	v, err := w.Care(t.Context(), w.ours, bought)

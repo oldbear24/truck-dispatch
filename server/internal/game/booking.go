@@ -142,7 +142,7 @@ func (g *Game) giveUp(ctx context.Context, companyID, truckID int64, fee sim.Mon
 }
 
 func (g *Game) cancel(ctx context.Context, tx pgx.Tx, companyID, truckID int64, fee sim.Money, first func(booked) bool) error {
-	w, err := locate(ctx, tx, companyID, truckID)
+	w, err := g.beforeNext(ctx, tx, companyID, truckID)
 	if err != nil {
 		return err
 	}
@@ -154,7 +154,7 @@ func (g *Game) cancel(ctx context.Context, tx pgx.Tx, companyID, truckID int64, 
 	from := slices.IndexFunc(loads, first)
 	// On the planned departure the next trip has begun, even if the server is
 	// behind and has yet to record it.
-	if from < 0 || !w.paused && !g.follow(w, loads)[from].departs.After(now) {
+	if from < 0 || !g.follow(w, loads)[from].departs.After(now) {
 		return ErrNoNext
 	}
 	if feeOf(loads[from:]) != fee {
@@ -295,6 +295,9 @@ func (g *Game) startNext(ctx context.Context, tx pgx.Tx, companyID, truckID int6
 	w, err := locate(ctx, tx, companyID, truckID)
 	if err != nil {
 		return err
+	}
+	if w.stop != nil {
+		return nil // its next loads begin in a city, and it never got there
 	}
 	if loads[0].Takes != nil {
 		if err := lockTrailers(ctx, tx, companyID); err != nil {

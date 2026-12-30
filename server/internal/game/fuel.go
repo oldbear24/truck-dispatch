@@ -288,7 +288,7 @@ func (g *Game) pumps(p plan, at time.Time) []pump {
 	list := []pump{{sim.Station{Price: prices.in(city)}, inTheCity, city}}
 	if p.fromStop != nil {
 		list = nil
-		if x, ok := stops.ByID(p.fromStop.ID); ok && x.Fuel {
+		if x, ok := stops.ByID(p.fromStop.ID); ok && x.Fuel && !g.hasNoFuel(x.ID, p.departs) {
 			list = []pump{{sim.Station{Price: prices.at(x)}, whereItIs, ""}}
 		}
 	}
@@ -316,6 +316,13 @@ func (g *Game) pumps(p plan, at time.Time) []pump {
 		before += l.Meters
 	}
 	return list
+}
+
+// hasNoFuel reports whether a stop is closed at some moment, as far as anybody knows.
+func (g *Game) hasNoFuel(stop string, at time.Time) bool {
+	g.shut.mu.RLock()
+	defer g.shut.mu.RUnlock()
+	return slices.ContainsFunc(g.shut.byStop[stop], func(x shut) bool { return x.isAt(at) })
 }
 
 // metersTo is how far a vehicle is on a leg after some driving time. The fuel counts
@@ -549,7 +556,7 @@ func fewer(list []pump, isImportant func(pump) bool) []pump {
 // looks now.
 func (g *Game) FuelOf(ctx context.Context, companyID, truckID, freightID int64) (q *FuelQuote, err error) {
 	err = pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
-		w, err := locate(ctx, tx, companyID, truckID)
+		w, err := g.beforeNext(ctx, tx, companyID, truckID)
 		if err != nil {
 			return err
 		}
@@ -577,7 +584,7 @@ func (g *Game) SetFuel(ctx context.Context, companyID, truckID, freightID int64,
 		return err
 	}
 	_, err = g.once(ctx, companyID, key, map[string]any{"do": "fuel", "vehicle": truckID, "load": freightID, "fuel": wish}, func(tx pgx.Tx) (int64, error) {
-		w, err := locate(ctx, tx, companyID, truckID)
+		w, err := g.beforeNext(ctx, tx, companyID, truckID)
 		if err != nil {
 			return 0, err
 		}

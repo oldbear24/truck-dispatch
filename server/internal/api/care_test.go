@@ -29,9 +29,9 @@ func TestCareInThePage(t *testing.T) {
 	}
 	job := `{"minutes":*,"original":{"price":*,"km":*},"cheap":{"price":*,"km":*}}`
 	anna.wantText("GET", "/api/trucks/3/care", nil, `{"way":"all","parts":[{"part":"engine","percent":100,"kmLeft":null,"quality":"original"},*],
-		"shops":[{"id":"city","city":"prague","percentOff":0,"jobs":{"battery":`+job+`,*}}],"planned":null,"canNow":true,"ways":{"all":500,"rules":*,"self":*},"toAll":0,"value":null,"breaksLess":0,"defect":null}`)
+		"shops":[{"id":"city","city":"prague","percentOff":0,"jobs":{"battery":`+job+`,*}}],"planned":null,"canNow":true,"ways":{"all":500,"rules":*,"self":*},"toAll":0,"value":null,"breaksLess":0,"defect":null,"undo":null}`)
 	anna.wantText("GET", "/api/care", nil, `{"rule":{"below":35,"where":"any","upTo":100000},"vehicles":[{"id":3,"way":"all","due":[],"why":null},{"id":4,"way":"all","due":[],"why":null}],"toAll":0}`)
-	anna.wantText("GET", "/api/trucks/3/book", nil, `{"entries":[],"total":0,"per100Km":null,"isComplete":true,"isOld":true}`)
+	anna.wantText("GET", "/api/trucks/3/book", nil, `{"entries":[],"total":0,"per100Km":null,"isComplete":true,"kmToBonus":*,"isOld":true}`)
 
 	bob.want(404, "not found", "GET", "/api/trucks/3/care", nil)
 	bob.want(404, "not found", "GET", "/api/trucks/3/book", nil)
@@ -64,7 +64,7 @@ func TestCareInThePage(t *testing.T) {
 	anna.want(422, "the rule needs", "PUT", "/api/care/rule", fields{"below": 10, "where": "own", "upTo": 50000})
 	anna.want(200, `"rule":{"below":40,"where":"own","upTo":50000}`, "GET", "/api/care", nil)
 	anna.wantText("GET", "/api/trucks/3/book", nil, `{"entries":[{"id":*,"at":*,"meters":7000000,"city":"prague","shop":"city","items":[{"part":"oil","quality":"original"}],"price":7700,"by":"you"},
-		{"id":*,"at":*,"meters":0,"city":null,"shop":null,"items":[*],"price":0,"by":"change"}],"total":7700,"per100Km":110,"isComplete":true,"isOld":true}`)
+		{"id":*,"at":*,"meters":0,"city":null,"shop":null,"items":[*],"price":0,"by":"change"}],"total":7700,"per100Km":110,"isComplete":true,"kmToBonus":*,"isOld":true}`)
 	anna.want(200, `"kind":"repair"`, "GET", "/api/finance", nil)
 	anna.want(409, "another price", "POST", "/api/care/all", fields{"way": "all", "price": 0, "key": numbered(5)})
 }

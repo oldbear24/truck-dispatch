@@ -157,7 +157,7 @@ func (g *Game) Life(ctx context.Context, companyID, truckID int64) (v Life, err 
 			return err
 		}
 		if err := tx.QueryRow(ctx, `SELECT coalesce(sum(extract(epoch FROM s.ends_at - s.starts_at)) * 1000 * (SELECT speed FROM world)::numeric, 0)::bigint
-			FROM trip_segment s JOIN trip t ON t.id = s.trip_id WHERE t.truck_id = $1 AND t.state = 'done' AND s.kind = $2`, truckID, sim.Service).Scan(&v.WorkshopMs); err != nil {
+			FROM trip_segment s JOIN trip t ON t.id = s.trip_id WHERE t.truck_id = $1 AND t.state = 'done' AND s.kind IN ($2, $3)`, truckID, sim.Service, sim.Shop).Scan(&v.WorkshopMs); err != nil {
 			return err
 		}
 		if v.First, err = lifeTrip(ctx, tx, truckID, `t.arrives_at, t.id`); err != nil {

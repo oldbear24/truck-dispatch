@@ -205,6 +205,7 @@ type whereabouts struct {
 	later    *time.Time      // its company sees the loads of its goals only some time after it leaves, until then. See lookAfter.
 	paused   bool            // with a load on board
 	isShown  bool            // in the museum
+	turn     *turning        // how the player lets its trip end on the way, nil for most
 	since    time.Time       // the arrival there, or the last one of the driver
 	arrived  time.Time       // that of the vehicle itself, the zero time if nobody knows
 	hours    sim.DriverHours // of the driver, at that moment
@@ -363,19 +364,57 @@ func locate(ctx context.Context, tx pgx.Tx, companyID, truckID int64) (whereabou
 	}
 	if w.stop != nil {
 		w.city, w.bases = w.stop.City, bases{} // it is not in a yard there
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM trip WHERE truck_id = $1 AND state = 'paused')`, truckID).Scan(&w.paused); err != nil {
+		// What a trip that waits has done to the parts is not in the books of the vehicle yet.
+		if err := tx.QueryRow(ctx, `SELECT `+wearAfter+` FROM trip t JOIN truck k ON k.id = t.truck_id WHERE t.truck_id = $1 AND t.state = 'paused'`, truckID).Scan(&w.wear); err == nil {
+			w.paused = true
+		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return w, err
 		}
 		w.onTrip = w.paused
 		return w, nil
 	}
 	w.onTrip = true
-	err = tx.QueryRow(ctx, `SELECT t.to_city, t.to_place, t.hours_after, t.arrives_at,
-			(SELECT count(*) FROM booking b WHERE b.truck_id = t.truck_id AND b.state = 'waiting'), `+tankAfter+`, `+serviceAfter+`, `+trailerAfter+`, `+wearAfter+`
-		FROM trip t JOIN truck k ON k.id = t.truck_id WHERE t.truck_id = $1 AND t.state = 'active'`, truckID).
-		Scan(&w.city, &w.place, &w.hours, &w.since, &w.booked, &w.tank, &w.service, &w.trailer, &w.wear)
+	return w, w.afterTrip(ctx, tx, truckID, "active")
+}
+
+// afterTrip reads where a trip leads that is on the road or waits at a stop, and how
+// everything is there. The caller has locked the truck.
+func (w *whereabouts) afterTrip(ctx context.Context, tx pgx.Tx, truckID int64, state string) error {
+	err := tx.QueryRow(ctx, `SELECT t.to_city, t.to_place, t.hours_after, t.arrives_at,
+			(SELECT count(*) FROM booking b WHERE b.truck_id = t.truck_id AND b.state = 'waiting'), `+tankAfter+`, `+serviceAfter+`, `+trailerAfter+`, `+wearAfter+`, t.plan->'turn'
+		FROM trip t JOIN truck k ON k.id = t.truck_id WHERE t.truck_id = $1 AND t.state = $2`, truckID, state).
+		Scan(&w.city, &w.place, &w.hours, &w.since, &w.booked, &w.tank, &w.service, &w.trailer, &w.wear, &w.turn)
 	w.arrived = w.since
-	return w, err
+	return err
+}
+
+// beforeNext is where the next loads of a vehicle begin. That is not where it will stand, if
+// it waits at a stop with a load or is going to: then it counts as if it would drive on.
+func (g *Game) beforeNext(ctx context.Context, tx pgx.Tx, companyID, truckID int64) (whereabouts, error) {
+	w, err := locate(ctx, tx, companyID, truckID)
+	if err != nil || !w.paused && !w.turn.isWait() {
+		return w, err
+	}
+	state := "active"
+	if w.paused {
+		state = paused
+	}
+	var trip int64
+	if err := tx.QueryRow(ctx, `SELECT id FROM trip WHERE truck_id = $1 AND state = $2`, truckID, state).Scan(&trip); err != nil {
+		return w, err
+	}
+	p, err := g.withoutWait(ctx, tx, trip, state)
+	if err != nil {
+		return w, err
+	}
+	bases := w.homes
+	if err := w.afterTrip(ctx, tx, truckID, state); err != nil {
+		return w, err
+	}
+	w.stop, w.bases, w.paused, w.turn = nil, bases, false, nil
+	w.since, w.hours, w.tank = p.arrives(g.clock), p.hoursAfter, p.tankAfter
+	w.arrived = w.since
+	return w, nil
 }
 
 // available locates the truck for an order and checks that it can take it. For a
@@ -389,6 +428,8 @@ func (g *Game) available(ctx context.Context, tx pgx.Tx, companyID int64, o Orde
 		return w, ErrPaused
 	case w.isShown:
 		return w, ErrInMuseum
+	case o.Next && w.turn.isOnRoad():
+		return w, ErrStopsSoon // it never gets to its old goal, or only after a wait
 	case !o.Next && w.onTrip:
 		return w, ErrBusy
 	case o.Next && w.booked >= sim.NextLoads:

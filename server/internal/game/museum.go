@@ -227,9 +227,9 @@ func (g *Game) Museum(ctx context.Context, companyID, yardID int64) (v MuseumVie
 }
 
 // comeOut puts the normal trailer that belongs to a truck behind it again, if it still stands
-// in that city. The caller has locked the trailers.
+// in that city and nobody else is going to take it. The caller has locked the trailers.
 func comeOut(ctx context.Context, tx pgx.Tx, truckID int64, city string) error {
-	_, err := tx.Exec(ctx, `UPDATE trailer SET truck_id = $1, city_id = NULL WHERE comes_with = $1 AND city_id = $2 AND gone_at IS NULL`, truckID, city)
+	_, err := tx.Exec(ctx, `UPDATE trailer r SET truck_id = $1, city_id = NULL WHERE r.comes_with = $1 AND r.city_id = $2 AND r.gone_at IS NULL AND `+freeTrailer, truckID, city)
 	return err
 }
 
@@ -257,7 +257,7 @@ func allComeOut(ctx context.Context, tx pgx.Tx, companyID, yardID int64, plot in
 
 // SetStands decides who stands where in the museum of a yard. It is free, and happens at once:
 // the driver of a vehicle gets out, and its trailer stays in the city. The normal one that
-// belongs to a truck waits for it, and is behind it again when it comes out.
+// belongs to a truck is behind it again when it comes out, if it is still free there.
 func (g *Game) SetStands(ctx context.Context, companyID, yardID int64, stands []*int64, key string) (MuseumView, error) {
 	var changed []int64
 	_, err := g.once(ctx, companyID, key, map[string]any{"do": "museum", "yard": yardID, "stands": stands}, func(tx pgx.Tx) (int64, error) {

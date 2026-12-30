@@ -23,6 +23,7 @@ var (
 	ErrPartGone = errors.New("this part does not need anything now, look at it again")
 	errPart     = Invalid("choose parts from the list, each one once")
 	errCare     = Invalid("choose one of the three ways")
+	ErrWaits    = errors.New("a vehicle that waits on its way with a load cannot change this, so let it drive on first")
 	ErrAllCare  = errors.New("this vehicle pays for everything with the kilometres, so change that first")
 )
 
@@ -89,6 +90,15 @@ func (w *wearing) state(part string) sim.PartState {
 		return sim.PartState{From: sim.KeptAt}
 	}
 	return sim.PartState{From: x.Becomes, Since: w.Sum.Minus(x.Sum), IsCheap: x.IsCheap}
+}
+
+// since is how far the vehicle has driven since the player looks after it, in metres. Every
+// part has begun with that, and one of them is nearly always still the same.
+func (w *wearing) since(m sim.Model) (meters int64) {
+	for _, p := range m.Parts() {
+		meters = max(meters, w.state(p.ID).Since.Meters)
+	}
+	return meters
 }
 
 func (w *wearing) conditions(m sim.Model) []float64 {
