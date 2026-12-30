@@ -60,6 +60,19 @@ func (g *Game) endOwnLoads(ctx context.Context, tx pgx.Tx, y *yard) error {
 	return err
 }
 
+// dropOwnLoads deletes those of some loads that a truck has just given back and whose
+// warehouse has gone in the meantime. Whoever tears one down holds the lock of the yard, so
+// one of the two always sees what the other one has done.
+func dropOwnLoads(ctx context.Context, tx pgx.Tx, loads []int64) error {
+	const ours = `FROM yard y JOIN freight f ON f.own_for = y.company_id AND f.from_city = y.city_id WHERE f.id = ANY ($1) AND f.company_id IS NULL AND y.left_at IS NULL`
+	if _, err := tx.Exec(ctx, `SELECT FROM yard WHERE id IN (SELECT y.id `+ours+`) ORDER BY id FOR NO KEY UPDATE`, loads); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `DELETE FROM freight WHERE id = ANY ($1) AND own_for IS NOT NULL AND company_id IS NULL
+		AND id NOT IN (SELECT f.id `+ours+` AND EXISTS (SELECT FROM building b WHERE b.yard_id = y.id AND b.kind = 'warehouse' AND b.level > 0))`, loads)
+	return err
+}
+
 // bringOwnLoads adds new ones until there are as many as the warehouses have room for. It
 // returns the company if there are some.
 func (g *Game) bringOwnLoads(ctx context.Context, tx pgx.Tx, p ownLoadsPayload) (owner int64, err error) {
