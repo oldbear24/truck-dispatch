@@ -1,22 +1,22 @@
 /* The yards on the map, and the choice of a place for one. */
-.yard-sign { --size: 1.5rem; display: block; flex: none; width: auto; height: var(--size); overflow: visible; }
-.yard-sign .edge { fill: none; stroke: #0d141b; stroke-width: 6; stroke-linejoin: round; }
-.yard-sign .body { stroke: #fff; stroke-width: 2.25; stroke-linejoin: round; }
-.yard-sign .gate { stroke: #0d141b; stroke-width: 1.25; }
-.yard-sign :is(.crane, .crane-edge) { fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.yard-sign .crane-edge { stroke: #0d141b; stroke-width: 5.5; }
-.yard-sign .crane { stroke: var(--amber); stroke-width: 2.25; }
+.hall-sign { --size: 1.875rem; display: block; flex: none; width: auto; height: var(--size); overflow: visible; }
+.hall-sign .edge { fill: none; stroke: #0d141b; stroke-width: 6; stroke-linejoin: round; }
+.hall-sign .body { stroke: #fff; stroke-width: 2.25; stroke-linejoin: round; }
+.hall-sign .gate { stroke: #0d141b; stroke-width: 1.25; }
+.hall-sign :is(.crane, .crane-edge) { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.hall-sign .crane-edge { stroke: #0d141b; stroke-width: 5.5; }
+.hall-sign .crane { stroke: var(--amber); stroke-width: 2.25; }
 
 /* It stands on its place. From far away it hangs below the sign of its city, because the trucks are above. */
 .yard-pin { position: absolute; bottom: 0; left: 0; display: grid; justify-items: center; padding: 0; white-space: nowrap; background: none; border: 0; border-radius: 0.375rem; translate: -50% 0; }
-.yard-pin.is-below { top: 0.75rem; bottom: auto; }
-.yard-pin:not(.is-own) .yard-sign { --size: 1.1875rem; }
-.yard-pin .yard-sign { transition: scale var(--quick); transform-origin: bottom; }
-.yard-pin.is-below .yard-sign { transform-origin: top; }
-button.yard-pin:hover .yard-sign, .yard-pin.is-chosen .yard-sign { scale: 1.2; }
+.yard-pin.is-below { top: 1.125rem; bottom: auto; }
+.yard-pin:not(.is-own) .hall-sign { --size: 1.4375rem; }
+.yard-pin .hall-sign { transition: scale var(--quick); transform-origin: bottom; }
+.yard-pin.is-below .hall-sign { transform-origin: top; }
+button.yard-pin:hover .hall-sign, .yard-pin.is-chosen .hall-sign { scale: 1.2; }
 .yard-pin .name { position: absolute; top: 100%; margin-top: 0.1875rem; font: 600 0.875rem/1 var(--plate); text-shadow: 0 0 3px #121a23, 0 0 3px #121a23, 0 0 6px #121a23; }
 .yard-pin.is-chosen .name { padding: 0.25rem 0.4375rem; margin-top: 0.3125rem; color: var(--ink); text-shadow: none; background: var(--headlight); border-radius: 0.375rem; }
-.is-far .yard-pin .yard-sign { scale: 0.8; }
+.is-far .yard-pin .hall-sign { scale: 0.8; }
 
 /* A free place is a peg in the ground. */
 .site-pin { position: absolute; top: -0.875rem; left: -0.75rem; display: flex; gap: 0.1875rem; align-items: center; height: 1.75rem; padding: 0; white-space: nowrap; background: none; border: 0; border-radius: 0.5rem; }

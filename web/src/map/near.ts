@@ -104,6 +104,10 @@ export const sidesOf = (places: Place[], loads: ReadonlyMap<string, number>, zoo
 export const siteSides = (sites: Site[], chosen: string | undefined, zoom: number, view?: Span) =>
   sidesAt(sites.toSorted((a, b) => Number(b.id === chosen) - Number(a.id === chosen)).map(({ id, name, lon, lat }) => ({ id, lon, lat, width: name.length * perLetter + 46, ...(id === chosen && { fixed: { height: 28 } }) })), zoom, 24, view);
 
+/** What the signs of those places cover. */
+export const siteRooms = (sites: Site[], sides: ReadonlyMap<string, Side>): Room[] =>
+  sites.map((s) => ({ at: [s.lon, s.lat], side: sides.get(s.id) ?? 'right', width: 16 + (sides.has(s.id) ? s.name.length * perLetter + 50 : 0), height: 20 }));
+
 /** What decides about the name of a city: one with a mark comes first, and the goal of a road has a large sign. */
 export interface CityName extends Pick<City, 'id' | 'name' | 'lon' | 'lat'> { isGoal: boolean; isStart: boolean; isMarked: boolean; hasNumber: boolean; /** The home of the player, or a vehicle is there. */ isOwn?: boolean }
 

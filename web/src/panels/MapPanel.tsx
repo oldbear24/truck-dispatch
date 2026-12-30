@@ -152,7 +152,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
   useEffect(() => { if (camera && hasSites) camera.reveal(land.sites!.map((s) => [s.lon, s.lat]), true); }, [camera, wish?.city, hasSites, isPhone]);
   const chosenSite = land.sites?.find((s) => s.id === siteId);
   useEffect(() => { if (camera && chosenSite) camera.reveal([[chosenSite.lon, chosenSite.lat]]); }, [camera, chosenSite?.id]);
-  useEffect(() => { if (camera && shownYard) camera.goTo([shownYard.site.lon, shownYard.site.lat], undefined, true); }, [camera, shownYard?.id, shownYard?.site.id]);
+  useEffect(() => { if (camera && shownYard) camera.goClose([shownYard.site.lon, shownYard.site.lat]); }, [camera, shownYard?.id, shownYard?.site.id]);
   /** The truck that the player has found on the map already, or that the map has gone to. */
   const seen = useRef<number | undefined>(undefined);
   const onRoad = truck?.trip ? positionAt(truck.trip, roads, now()) : undefined;
@@ -224,7 +224,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
             <>
               <Signs map={map} cities={cities} marks={marks} trailers={standing} own={own} dry={dry} offers={market.usable} lit={pointed} chosen={city?.id ?? wish?.city} isBare={wish !== null} onSelect={(id) => { if (!wish) go({ panel: 'map', city: id }); }} />
               <YardSigns map={map} cities={cities} list={everyYard} companyId={companyId} chosen={wish?.yard?.id ?? shownYard?.id} onSelect={wish ? null : openYard} />
-              {wish && land.sites && <SiteSigns map={map} sites={land.sites} chosen={siteId} onSelect={pick} />}
+              {wish && land.sites && <SiteSigns map={map} sites={land.sites} chosen={siteId} left={free.left} onSelect={pick} />}
               {/* Whoever looks for a place sees only what matters for it. */}
               {!wish && <>
               <StopSigns map={map} isShown={isShown} hasPrices={hasPrices} closed={closedIds} />

@@ -7,7 +7,7 @@ export function YardSign({ size, colours: [main, second], isBuilding }: { size: 
   const body = `M4 24V11${halls.map((x) => `L${x + 8} 4.5 ${x + 16} 11`).join('')}V24z`;
   const crane = `M${width - 9} 9V-7M${width - 18}-7h20M${width - 1}-7v5`;
   return (
-    <svg className="yard-sign" viewBox={`0 0 ${width} 28`} aria-hidden="true">
+    <svg className="hall-sign" viewBox={`0 0 ${width} 28`} aria-hidden="true">
       <path className="edge" d={body} />
       {isBuilding && <><path className="crane-edge" d={crane} /><path className="crane" d={crane} /></>}
       <path className="body" d={body} style={{ fill: main }} />
