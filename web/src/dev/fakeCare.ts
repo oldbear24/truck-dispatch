@@ -44,7 +44,7 @@ const caresFor = (one: One) => (Object.entries(one.parts) as [CarePart, number][
 const qualityOf = (one: One, part: CarePart): Quality => (one.cheap?.includes(part) ? 'cheap' : 'original');
 const kmLeft = (part: CarePart, percent: number) => Math.max(0, Math.round((lives[part]![0] * (percent - 30)) / 70));
 /** The rule has done its work already, but not what is too expensive for it. */
-const needsOf = (one: One) => (one.way === 'all' ? [] : caresFor(one).filter((p) => !one.planned?.items.some((i) => i.part === p.part)).filter((p) => one.way === 'self' || lives[p.part]![1] > saved.rule.upTo));
+const dueOf = (one: One) => (one.way === 'all' ? [] : caresFor(one).filter((p) => !one.planned?.items.some((i) => i.part === p.part)).filter((p) => one.way === 'self' || lives[p.part]![1] > saved.rule.upTo));
 
 const toAllOf = (t: Truck) => partsOf(t).reduce((sum, p) => sum + Math.round((lives[p]![1] * Math.max(0, 80 - oneOf(t).parts[p]!)) / 70), 0);
 function change(t: Truck, way: CareWay): void {
@@ -57,7 +57,7 @@ export const withCare = (t: Truck): Truck => {
   if (!t.own) return t;
   const one = oneOf(t);
   const shape = { body: Math.ceil(one.parts.body! / 10) * 10, tyres: Math.ceil(Math.min(...partsOf(t).filter((p) => p.startsWith('tyres')).map((p) => one.parts[p]!)) / 10) * 10 };
-  return { ...t, shape, own: { ...t.own, care: { way: one.way, needs: needsOf(one).map((p) => p.part), planned: one.planned?.items.length ?? 0 } } };
+  return { ...t, shape, own: { ...t.own, care: { way: one.way, due: dueOf(one).map((p) => p.part), planned: one.planned?.items.length ?? 0 } } };
 };
 
 export async function answerCare(path: string, init: RequestInit | undefined, body: Record<string, unknown> | null, real: typeof fetch, homeCity: string, companyId: number, known: ReadonlyMap<number, Truck>, hasWorkshop: boolean, tellAll: () => void): Promise<Response | null> {
@@ -76,7 +76,7 @@ export async function answerCare(path: string, init: RequestInit | undefined, bo
     const { jobs } = shopsOf(t).find((s) => s.id === shop)!;
     return { price: items.reduce((sum, i) => sum + jobs[i.part]![i.quality].price, 0), minutes: items.reduce((sum, i) => sum + jobs[i.part]!.minutes, 0) };
   };
-  if (path === '/api/care') return json({ rule: saved.rule, vehicles: own.map((t) => { const one = oneOf(t); return { id: t.id, way: one.way, needs: needsOf(one), why: one.way === 'rules' && needsOf(one).length ? 'price' : null }; }), toAll: own.filter((t) => oneOf(t).way !== 'all').reduce((sum, t) => sum + toAllOf(t), 0) } satisfies FleetCare);
+  if (path === '/api/care') return json({ rule: saved.rule, vehicles: own.map((t) => { const one = oneOf(t); return { id: t.id, way: one.way, due: dueOf(one), why: one.way === 'rules' && dueOf(one).length ? 'price' : null }; }), toAll: own.filter((t) => oneOf(t).way !== 'all').reduce((sum, t) => sum + toAllOf(t), 0) } satisfies FleetCare);
   if (path === '/api/care/all') { for (const t of own) change(t, body!.way as CareWay); keep(); tellAll(); return json({}); }
   if (path === '/api/care/rule') { saved.rule = body as unknown as CareRule; keep(); return json({}); }
   if (path === '/api/quotes' && truck === undefined && body) {

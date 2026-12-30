@@ -311,7 +311,7 @@ export interface Owned {
   /** Small flags for all countries where it has been. */
   showsFlags?: boolean;
   /** How its parts are looked after. Missing on an older server. */
-  care?: { way: CareWay; /** The parts that wait for a decision of the player, the worst first. Those on the list are not among them. */ needs: CarePart[]; /** So many parts are on the list for the next departure. */ planned: number } | null;
+  care?: { way: CareWay; /** The parts that wait for a decision of the player, the worst first. Those on the list are not among them. */ due: CarePart[]; /** So many parts are on the list for the next departure. */ planned: number } | null;
   busy?: { with: 'trailer' | 'workshop' | (string & {}); until: number } | null;
 }
 
@@ -1034,7 +1034,7 @@ export interface Care {
 export interface CareRule { below: number; where: 'own' | 'any'; upTo: number }
 export interface FleetCare {
   rule: CareRule;
-  vehicles: { id: number; way: CareWay; /** What the player has to decide, the worst first. */ needs: PartCare[]; /** Why the rule has not done it. */ why: 'price' | 'place' | null }[];
+  vehicles: { id: number; way: CareWay; /** What the player has to decide, the worst first. */ due: PartCare[]; /** Why the rule has not done it. */ why: 'price' | 'place' | null }[];
   /** What a normal workshop wants when everything is done for all vehicles again. */
   toAll: number;
 }

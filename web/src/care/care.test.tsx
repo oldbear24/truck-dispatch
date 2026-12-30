@@ -40,14 +40,14 @@ describe('the care for a vehicle', () => {
   const short = (care: NonNullable<Truck['own']>['care']) => textOf(page(<CareShort truck={{ id: 1, name: 'Božena', own: { care } } as unknown as Truck} />));
 
   it('wants nothing from somebody for whom everything is done', () => {
-    expect(short({ way: 'all', needs: [], planned: 0 })).toBe('Care Everything is done for me All parts are kept in order, and you pay for it with each trip. Look at its parts');
+    expect(short({ way: 'all', due: [], planned: 0 })).toBe('Care Everything is done for me All parts are kept in order, and you pay for it with each trip. Look at its parts');
     expect(page(<CareShort truck={{ id: 1, own: {} } as unknown as Truck} />)).toBe('');
   });
 
   it('says what waits for a decision', () => {
-    expect(short({ way: 'self', needs: ['tyres-1', 'oil'], planned: 0 })).toContain('Front tyres and oil: look at it soon.');
-    expect(short({ way: 'rules', needs: ['gearbox'], planned: 0 })).toContain('Too worn: gearbox. Your rule replaces that before the next trip, if it may.');
-    expect(short({ way: 'self', needs: ['oil'], planned: 1 })).toContain('1 new part before the next trip. Also look at: oil.');
+    expect(short({ way: 'self', due: ['tyres-1', 'oil'], planned: 0 })).toContain('Front tyres and oil: look at it soon.');
+    expect(short({ way: 'rules', due: ['gearbox'], planned: 0 })).toContain('Your rule cannot replace: gearbox. Please look at that.');
+    expect(short({ way: 'self', due: ['oil'], planned: 1 })).toContain('1 new part before the next trip. Also look at: oil.');
   });
 
   it('is one line in a plan, and only if there is something to say', () => {

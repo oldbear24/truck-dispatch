@@ -19,8 +19,7 @@ const why = { price: 'It costs more than your rule may pay.', place: 'It has not
 /** One rule for all vehicles, and below it only those that need the player. */
 export function FleetCare({ fleet, balance }: { fleet: readonly Truck[]; balance: number | null }) {
   const { data, error, reload } = useLoaded(getFleetCare, fleet.map((t) => `${t.trip?.id} ${JSON.stringify(t.own?.care)}`).join());
-  // Without a reason, the rule does it before the next trip.
-  const waiting = data?.vehicles.filter((v) => v.needs.length > 0 && (v.way !== 'rules' || v.why)) ?? [];
+  const waiting = data?.vehicles.filter((v) => v.due.length > 0) ?? [];
   const calm = (data?.vehicles.length ?? 0) - waiting.length;
   return (
     <div className="scroll fleet-care">
@@ -38,7 +37,7 @@ export function FleetCare({ fleet, balance }: { fleet: readonly Truck[]; balance
                   <li key={v.id}>
                     <TruckSign number={truck.number} type={truck.type} /><b><VehicleName vehicle={truck} /></b>
                     <Link to={{ panel: 'trucks', truck: v.id, isCare: true }} className="plain">Look after it</Link>
-                    <p>{v.needs.slice(0, 3).map((p) => <span key={p.part}><StateMark state={stateOf(p.percent)} />{careParts[p.part]}, {leftText(p.percent, p.kmLeft).toLowerCase()}</span>)}{v.needs.length > 3 && <span>and {v.needs.length - 3} more</span>}</p>
+                    <p>{v.due.slice(0, 3).map((p) => <span key={p.part}><StateMark state={stateOf(p.percent)} />{careParts[p.part]}, {leftText(p.percent, p.kmLeft).toLowerCase()}</span>)}{v.due.length > 3 && <span>and {v.due.length - 3} more</span>}</p>
                     {v.why && <p className="hint">{why[v.why]}</p>}
                   </li>
                 );

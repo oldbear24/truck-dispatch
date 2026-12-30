@@ -12,19 +12,19 @@ import { shortName, wayName } from './words';
 export function CareShort({ truck }: { truck: Truck }) {
   const care = truck.own?.care;
   if (!care) return null;
-  const { way, needs, planned } = care;
-  const list = listText(needs.map((p) => shortName[p]));
+  const { way, due, planned } = care;
+  const list = listText(due.map((p) => shortName[p]));
   return (
     <section className="care-part">
       <h3>Care</h3>
       <div className="care-short">
-        {needs.length > 0 ? <StateMark state={way === 'rules' ? 'worn' : 'soon'} /> : <Icon name="wrench" />}
+        {due.length > 0 ? <StateMark state={way === 'rules' ? 'worn' : 'soon'} /> : <Icon name="wrench" />}
         <p>
           <b>{wayName[way]}</b>
           <small>{way === 'all' ? 'All parts are kept in order, and you pay for it with each trip.'
-            : planned > 0 ? `${plural(planned, 'new part')} before the next trip.${needs.length > 0 ? ` Also look at: ${list}.` : ''}`
-              : way === 'rules' && needs.length > 0 ? `Too worn: ${list}. Your rule replaces that before the next trip, if it may.`
-                : needs.length > 0 ? `${list.replace(/^./, (c) => c.toUpperCase())}: look at it soon.` : 'All parts are good.'}</small>
+            : planned > 0 ? `${plural(planned, 'new part')} before the next trip.${due.length > 0 ? ` Also look at: ${list}.` : ''}`
+              : way === 'rules' && due.length > 0 ? `Your rule cannot replace: ${list}. Please look at that.`
+                : due.length > 0 ? `${list.replace(/^./, (c) => c.toUpperCase())}: look at it soon.` : 'All parts are good.'}</small>
         </p>
       </div>
       <Link to={{ panel: 'trucks', truck: truck.id, isCare: true }} className="plain" data-choice={`care-${truck.id}`}>{way === 'all' ? 'Look at its parts' : 'Look after it'}</Link>
