@@ -133,9 +133,10 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
 
   const open = (visit === undefined && !isDecor && !isLand && yard?.plots.find((p) => p.plot === openPlot)) || null;
   const [preview, setPreview] = useState<PlotView | null>(null);
+  const atHome = cards.service.trucks.filter((t) => t.yardId === yard?.id && t.companyId === me.company.id && !(t.job && now >= t.job.startsAt)).map((t) => t.name);
   // The picture changes only with the steps of a building site, not with every second.
-  const views = JSON.stringify(visited?.plots ?? yard?.plots.map((p) => (preview && p === open ? preview : viewOf(p, now))) ?? []);
-  const plots = useMemo((): PlotView[] => (JSON.parse(views) as PlotView[]).map(({ kind, level, site }) => ({ kind, level, site })), [views]);
+  const views = JSON.stringify(visited?.plots ?? yard?.plots.map((p) => (preview && p === open ? preview : { ...viewOf(p, now), ...(p.kind === 'workshop' && { helpers: atHome }) })) ?? []);
+  const plots = useMemo((): PlotView[] => (JSON.parse(views) as PlotView[]).map(({ kind, level, site, helpers }) => ({ kind, level, site, ...(helpers && { helpers }) })), [views]);
 
   /** What the player tries for the looks of each yard. It outlives the panel, so that nobody loses it. */
   const [drafts, setDrafts] = useState<ReadonlyMap<number, YardLook>>(new Map());

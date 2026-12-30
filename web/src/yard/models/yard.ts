@@ -30,7 +30,7 @@ export function createYard(plan: YardPlan, nature: Nature, dress: Dress = plainD
   const b = new Builder();
   addGround(b, plan);
   for (const row of plan.rows) addParking(b, row);
-  plan.plots.forEach(({ x, z, turn }, i) => b.place([x, 0, z], { y: turn }, () => b.place([0, 0, plotSize.depth / 2 + 1.1], { y: 180 - turn }, () => number(b, i + 1))));
+  plan.plots.forEach(({ x, z, turn }, i) => b.place([x, 0, z], { y: turn }, () => b.place([0, 0, plotSize.depth / 2 + 1.1], { y: -turn }, () => number(b, i + 1))));
   addWall(b, plan, walls[look.wall!]!, nature, isOpen);
   addGate(b, gates[look.gate!]);
   if (isHome) {
@@ -88,7 +88,7 @@ const bars: Record<string, readonly [x: number, z: number, isFlat: boolean]> = {
 };
 const digits = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgedc', 'abc', 'abcdefg', 'abcdfg'];
 
-/** The number of a plot, painted on the ground in front of it. One reads it from the street, where the camera is. */
+/** The number of a plot, painted on the ground in front of it. One reads it from where the camera is, on the side of the street. */
 function number(b: Builder, value: number): void {
   const text = [...String(value)];
   text.forEach((digit, i) => {

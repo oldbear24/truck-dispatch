@@ -7,7 +7,7 @@ import { swap } from '../../garage/catalogue/rules';
 import { trailerLike, trailerTypes } from '../../garage/catalogue/trailers';
 import { modelOf, type Vehicle, type VehicleId } from '../../garage/catalogue/vehicles';
 import { type Kind, plans, plotSize, type YardPlan, yardSizes } from '../plan';
-import { type BuildingLevel, buildingKinds, craneHeight, heights, type PlotView, scaffoldOf, type SiteStep } from '../plots';
+import { baysOf, type BuildingLevel, buildingKinds, craneHeight, heights, type PlotView, scaffoldOf, type SiteStep } from '../plots';
 import { createPlots } from './plots';
 import { createArm, createDigger, createWorker } from './site';
 import { sizeOf, trailerOf } from '../vehicle';
@@ -15,7 +15,7 @@ import { createFairyLights } from './christmas';
 import { createDog } from './dog';
 import { createTown } from './town';
 import { Crowd } from '../scene/crowd';
-import { aheadOf, createPart, partsOf } from './vehicle';
+import { aheadOf, createPart, createServiceTruck, partsOf } from './vehicle';
 import { createYard, plainDress } from './yard';
 
 const body = (model: Group) => model.children[0] as Mesh;
@@ -231,5 +231,40 @@ describe('the dog', () => {
     pose(poses.trotting);
     pose(poses.sleeping);
     expect([...mesh.geometry.getAttribute('position').array]).toEqual(before);
+  });
+});
+
+describe('service trucks at their workshop', () => {
+  const helpers = ['Helper', 'Wrench', 'Old Reliable'];
+  const truck = createServiceTruck({ kind: 'own', colours: ['#5fa23f', '#f3e6c3'], name: 'Helper', sign: 'Novak' });
+
+  it('have a place for each one that a level has, and are inside while somebody works on the building', () => {
+    const at = (level: 0 | BuildingLevel, more: Partial<PlotView> = {}) => baysOf({ kind: 'workshop', level, site: null, helpers, ...more }).length;
+    expect([at(0), at(1), at(2), at(3)]).toEqual([0, 1, 1, 2]);
+    expect([at(3, { helpers: ['Helper'] }), at(3, { helpers: [] }), at(2, { site: { level: 3, step: 1 } }), at(3, { kind: 'office' })]).toEqual([1, 0, 0, 0]);
+  });
+
+  it.each([1, 2, 3] as const)('stand on their plot and not in anything, at level %i', (level) => {
+    const plan = { ...plans.small, plots: [{ x: 0, z: 0, turn: 0 }] };
+    const building = body(createPlots(plan, [{ kind: 'workshop', level, site: null }], natureOf())).geometry.getAttribute('position');
+    const boxes = baysOf({ kind: 'workshop', level, site: null, helpers }).map(({ x, z, turn }) => {
+      truck.position.set(x, 0, z);
+      truck.rotation.y = (turn * Math.PI) / 180;
+      truck.updateMatrixWorld(true);
+      return boxOf(body(truck));
+    });
+    for (const [i, box] of boxes.entries()) {
+      expect(Math.max(-box.min.x, box.max.x)).toBeLessThan(plotSize.width / 2 + 0.05);
+      expect(box.max.z).toBeLessThan(plotSize.depth / 2 + 0.3);
+      if (i) expect(box.intersectsBox(boxes[0]!)).toBe(false);
+      // The second one stands half inside, behind the open door. What lies on the ground is not in the way.
+      const [near, low] = [Math.max(box.min.z, i ? 2.4 : -9), 0.3];
+      let hits = 0;
+      for (let k = 0; k < building.count; k++) {
+        const [px, py, pz] = [building.getX(k), building.getY(k), building.getZ(k)];
+        if (px > box.min.x + 0.12 && px < box.max.x - 0.12 && py > low && py < box.max.y && pz > near && pz < box.max.z - 0.12) hits++;
+      }
+      expect(hits).toBe(0);
+    }
   });
 });

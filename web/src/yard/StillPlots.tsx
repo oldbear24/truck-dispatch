@@ -1,5 +1,6 @@
 import type { Outline } from './framing';
-import { type BuildingKind, heightOf, type PlotView } from './plots';
+import type { Company } from './models/decor';
+import { baysOf, type BuildingKind, heightOf, type PlotView } from './plots';
 
 // What stands on the plots, in the flat drawing. One unit is a metre, and y = 0 is the foot of the wall.
 
@@ -23,7 +24,7 @@ const paints: Record<BuildingKind, { wall: string; band: string; roof: string }>
 };
 
 /** @param open A surface that looks up, with the snow on it. `lamp` is how much the lamps are on, from 0 to 1. */
-export function StillPlots({ plots, marked, lit, open, lamp }: { plots: readonly PlotView[]; marked: number | null; lit: Lit; open: Lit; lamp: number }) {
+export function StillPlots({ plots, marked, lit, open, lamp, colours }: { plots: readonly PlotView[]; marked: number | null; lit: Lit; open: Lit; lamp: number; colours: Company['colours'] }) {
   return plots.map((plot, i) => (
     <g key={i} transform={`translate(${plotX(i)} 0)`}>
       {i === marked && <rect x={-wide / 2 - 0.4} y={-0.1} width={wide + 0.8} height={0.35} fill="#ffb81c" />}
@@ -31,10 +32,30 @@ export function StillPlots({ plots, marked, lit, open, lamp }: { plots: readonly
         <>
           {plot.level > 0 && <Building kind={plot.kind} high={tall(heightOf(plot.kind, plot.level as 1 | 2 | 3))} level={plot.level} lit={lit} open={open} lamp={lamp} />}
           {plot.site && <Site plot={plot} lit={lit} lamp={lamp} />}
+          {baysOf(plot).map((_, k) => <g key={k} transform={`translate(${k ? -2.5 : 2.6} ${k ? 0.12 : -0.05})`}><ServiceTruck lit={lit} colours={colours} /></g>)}
         </>
       )}
     </g>
   ));
+}
+
+/** From the side, with its boom and its beacon. It looks to the left, like the vehicles in the yard. */
+function ServiceTruck({ lit, colours: [main, second] }: { lit: Lit; colours: Company['colours'] }) {
+  return (
+    <g transform="scale(0.72)">
+      <path d="M-3.2 -0.6H3.3V-1H-3.2Z" fill={lit('#3a4149')} />
+      <path d="M-3.35 -0.62V-1.6L-3 -2.6Q-2.95 -2.75 -2.75 -2.75H-1.5V-0.62Z" fill={lit(main)} />
+      <path d="M-3.08 -1.65L-2.82 -2.5H-2V-1.65Z" fill={lit('#223445')} />
+      <rect x={-3.4} y={-1.25} width={1.9} height={0.5} fill={lit(second)} />
+      <rect x={-1.4} y={-2.5} width={1.9} height={1.7} fill={lit(main)} />
+      <rect x={-1.4} y={-2.35} width={1.9} height={0.22} fill={lit(second)} />
+      {[-1.28, -0.4].map((x) => <rect key={x} x={x} y={-2} width={0.78} height={0.95} fill={lit('#c9d0d6')} />)}
+      <rect x={0.5} y={-1.35} width={2.8} height={0.4} fill={lit(main)} />
+      <path d="M0.9 -1.5L3.3 -2.9L3.4 -2.7L1.1 -1.3ZM3.3 -2.8V-1.9" fill={lit(second)} stroke={lit(second)} strokeWidth={0.08} />
+      <rect x={-2.7} y={-2.95} width={0.8} height={0.2} rx={0.08} fill={lit('#ff9620')} />
+      {[-2.1, 1.7].map((x) => <g key={x}><circle cx={x} cy={-0.55} r={0.55} fill={lit('#1b1f23')} /><circle cx={x} cy={-0.55} r={0.28} fill={lit('#c3c9cd')} /></g>)}
+    </g>
+  );
 }
 
 function Sign({ lit, open }: { lit: Lit; open: Lit }) {

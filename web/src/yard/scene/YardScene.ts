@@ -1,5 +1,5 @@
 import {
-  AmbientLight, DirectionalLight, Fog, type Group, HemisphereLight, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, PointLight, Scene, Vector3, WebGLRenderer,
+  AmbientLight, DirectionalLight, Fog, Group, HemisphereLight, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, PointLight, Scene, Vector3, WebGLRenderer,
 } from 'three';
 import { sharpness } from '../device';
 import { cameraAt, type Frame, lens, type Size, targetOf } from '../framing';
@@ -15,10 +15,10 @@ import { createTown } from '../models/town';
 import { createYard } from '../models/yard';
 import type { Places } from '../places';
 import type { Bed, YardPlan } from '../plan';
-import { highOf, type PlotView, type SiteStep } from '../plots';
+import { baysOf, highOf, type PlotView, type SiteStep } from '../plots';
 import type { YardLook } from '../decor/catalogue';
 import type { Company } from '../models/decor';
-import { freeVehicle } from '../models/vehicle';
+import { createServiceTruck, freeVehicle } from '../models/vehicle';
 import { Party } from './party';
 import type { Models } from '../vehicle';
 import { Dog } from './dog';
@@ -82,6 +82,8 @@ export class YardScene {
   /** The town and the yard, as they are in one season. */
   private scenery: { town: Group; townKey: string; yard: Group; yardKey: string; plan: YardPlan } | null = null;
   private plots: { model: Group; key: string } | null = null;
+  /** The service trucks at their workshop. */
+  private helpers = { group: new Group(), key: '[]' };
   private sites = new Sites();
   private party = new Party();
   private partyAt: number | null = null;
@@ -109,7 +111,7 @@ export class YardScene {
       () => yardScene.prepareTown(options.picture),
       () => yardScene.surround(options.picture),
       () => yardScene.furnish(options.picture),
-      () => scene.add(vehicles.group, vehicles.crowd.group, dog.mesh, yardScene.falling.group, yardScene.sites.group, yardScene.party.group, yardScene.mark),
+      () => scene.add(vehicles.group, vehicles.crowd.group, dog.mesh, yardScene.helpers.group, yardScene.falling.group, yardScene.sites.group, yardScene.party.group, yardScene.mark),
       ...[...places.keys()].map((id) => () => vehicles.prepare(models.get(id)!)),
       () => yardScene.set(options.picture, false),
       () => renderer.compileAsync(scene, camera),
@@ -252,6 +254,7 @@ export class YardScene {
     domElement.removeEventListener('webglcontextlost', this.options.onLost);
     domElement.remove();
     if (this.scenery) freeVehicle([this.scenery.yard]);
+    freeVehicle(this.helpers.group.children);
     this.party.dispose();
     freeShapes(this.scene);
     this.vehicles.dispose();
@@ -356,12 +359,40 @@ export class YardScene {
   }
 
   /** Builds what stands on the plots. Returns false when nothing has changed there. */
-  private furnish({ plan, plots, season, growth, party }: Picture): boolean {
+  private furnish(picture: Picture): boolean {
+    const areHelpersNew = this.park(picture);
+    return this.build(picture) || areHelpersNew;
+  }
+
+  /** Service trucks come and go, and the buildings stay. Returns false when nothing is new. */
+  private park({ plan, plots, company }: Picture): boolean {
+    const { helpers } = this;
+    const all = plots.flatMap((plot, i) => baysOf(plot).map((bay, k) => ({ i, bay, name: plot.helpers![k]! })));
+    const key = JSON.stringify(all.length ? [plan.size, all, company] : []);
+    if (key === helpers.key) return false;
+    helpers.key = key;
+    freeVehicle(helpers.group.children);
+    helpers.group.clear();
+    for (const { i, bay, name } of all) {
+      const at = plan.plots[i]!;
+      const place = new Group();
+      place.position.set(at.x, 0, at.z);
+      place.rotation.y = (at.turn * Math.PI) / 180;
+      const truck = createServiceTruck({ kind: 'own', colours: company.colours, name, sign: company.name });
+      truck.position.set(bay.x, 0, bay.z);
+      truck.rotation.y = (bay.turn * Math.PI) / 180;
+      place.add(truck);
+      helpers.group.add(place);
+    }
+    return true;
+  }
+
+  private build({ plan, plots, season, growth, party }: Picture): boolean {
     if (party !== this.partyAt) {
       this.partyAt = party;
       if (party !== null && this.mayMove && plots[party]) this.party.start(plan.plots[party]!, 0.4 * highOf(plots[party]!));
     }
-    const key = JSON.stringify([plan.size, season, plots, growth]);
+    const key = JSON.stringify([plan.size, season, plots.map(({ kind, level, site }) => [kind, level, site]), growth]);
     if (key === this.plots?.key) return false;
     if (this.plots) {
       this.plots.model.removeFromParent();

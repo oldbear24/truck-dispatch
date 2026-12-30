@@ -136,15 +136,15 @@ function truckCentre(b: Builder): void {
   chimney(b, [4.1, h + 0.2, -4.4], 2.1);
   for (const x of [-2, 2]) wallLamp(b, [x, 5.3, 2.1], 7.5);
   for (const x of [-6, -2, 2, 6]) bollard(b, [x, 0, 2.8]);
-  tyreStack(b, [5.5, 0, 4.6], 5);
-  tyreStack(b, [4.4, 0, 4.8], 3);
+  tyreStack(b, [-5.8, 0, 5], 5);
+  tyreStack(b, [-5.9, 0, 3.8], 3);
   for (const x of [-2.2, 0, 2.2, 4.4]) pane(b, [x, 2.4, -5.52], [1.6, 1], x > 1 ? 0.6 : 0.2, 180);
   for (const z of [-3.2, -0.6]) pane(b, [6.02, 2.4, z], [1.7, 1], 0.55, 90);
   // A small crane for engines
-  b.box([0.18, 2.5, 0.18], [-5.6, 0, 4.4], '#ffc22e', coat);
-  b.box([1.9, 0.18, 0.18], [-4.8, 2.4, 4.4], '#ffc22e', coat);
-  b.box([0.05, 0.9, 0.05], [-4.1, 1.5, 4.4], dark, steel);
-  b.block([0.9, 0.7, 0.6], [-4.1, 0.85, 4.4], '#8d979f', steel, 0.1);
+  b.box([0.18, 2.5, 0.18], [6.2, 0, 3.4], '#ffc22e', coat);
+  b.box([0.18, 0.18, 1.9], [6.2, 2.4, 4.2], '#ffc22e', coat);
+  b.box([0.05, 0.9, 0.05], [6.2, 1.5, 4.9], dark, steel);
+  b.block([0.5, 0.7, 0.9], [6.2, 0.85, 4.9], '#8d979f', steel, 0.1);
 }
 
 // Warehouse: blue

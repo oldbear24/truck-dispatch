@@ -196,7 +196,7 @@ function Yard({ gameTime, trucks, trailers = none, free, isPaused = false, outsi
         },
       })}>
       <div ref={host} className="yard-scene" aria-hidden="true" />
-      {size && !is3d && <Still free={area} size={size} light={light} places={drawn} models={models} bed={bed} season={season} isChristmas={isChristmas} weather={weather} plots={plots} marked={marked} wall={look.wall} hasDog={isHome} isFinal={shown === 'still'} />}
+      {size && !is3d && <Still free={area} size={size} light={light} places={drawn} models={models} bed={bed} season={season} isChristmas={isChristmas} weather={weather} plots={plots} marked={marked} colours={company.colours} wall={look.wall} hasDog={isHome} isFinal={shown === 'still'} />}
       <p className="sr-only">{homeText(all, drawn)} {isHome && dogText(dog, bed)} {outsideText(outside, isChristmas)}</p>
       {signs.map(({ kind, count, at: [x, y] }) => <p key={kind} className="yard-sign" aria-hidden="true" style={{ left: x, top: y }}>{waitingText(count, kind)}</p>)}
       {isReady && dogBed && isHome && !onSelectSlot && <DogMark place={is3d ? dogOutline(frame, size, beds[dogBed]) : stillDog(area, dogBed)} dog={dog} onPet={pet} />}

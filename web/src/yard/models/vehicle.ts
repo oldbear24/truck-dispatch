@@ -1,6 +1,7 @@
 import { type BufferGeometry, Group, Mesh, MeshStandardMaterial, type Object3D, Points, type Texture, Uint8BufferAttribute } from 'three';
 import { modelOf, type Vehicle } from '../../garage/catalogue/vehicles';
 import { buildVehicle } from '../../garage/models/build';
+import { buildService, type ServiceLook, wornBy } from '../../garage/models/service';
 import type { Kit } from '../../garage/models/kit';
 import { haloShape, paintPictures, poolShape } from '../../garage/models/model';
 import { middleOfTrailer, middleOfTruck, trucks } from '../plan';
@@ -23,18 +24,25 @@ export const aheadOf = ({ vehicle: { model }, isPulled }: Part): number =>
 /** The origin is in the middle of the place, on the ground. `sheet` is how many points each side of the sheet with all pictures of a vehicle has. */
 export function createPart(part: Part, sheet = 512): Group {
   const { vehicle, isPulled } = part;
+  // Nobody switches on the lamps of a trailer that stands alone.
+  const group = assemble(buildVehicle(vehicle, null, true, isPulled), buildVehicle(vehicle), vehicle.dirt ?? 0, isPulled || modelOf(vehicle.model).kind !== 'trailer', sheet);
+  group.traverse((shape) => { if (shape instanceof Mesh || shape instanceof Points) shape.geometry.translate(aheadOf(part), 0, 0); });
+  return group;
+}
+
+/** A service truck of the workshop. Its origin is between its axles. */
+export const createServiceTruck = (look: ServiceLook): Group => assemble(buildService(look, true), buildService(look), wornBy(look).dirt ?? 0, true, 256);
+
+/** The shapes come from the simple model, and the pictures from the detailed one. */
+function assemble(kit: Kit, detailed: Kit, dirt: number, hasLight: boolean, sheet: number): Group {
   const group = new Group();
-  const kit = buildVehicle(vehicle, null, true, isPulled);
-  const body = new Mesh(bodyShape(kit, vehicle.dirt ?? 0), solid);
+  const body = new Mesh(bodyShape(kit, dirt), solid);
   body.castShadow = body.receiveShadow = true;
   group.add(body);
-  // Nobody switches on the lamps of a trailer that stands alone.
-  const hasLight = isPulled || modelOf(vehicle.model).kind !== 'trailer';
   if (hasLight && kit.halos.length) group.add(ordered(new Points(haloShape(kit), halo), 2));
   if (hasLight && kit.pools.length) group.add(ordered(new Mesh(poolShape(kit), pool), 1));
-  const pictures = createPictures(vehicle, sheet);
+  const pictures = createPictures(detailed, sheet);
   if (pictures) group.add(pictures);
-  group.traverse((shape) => { if (shape instanceof Mesh || shape instanceof Points) shape.geometry.translate(aheadOf(part), 0, 0); });
   return group;
 }
 
@@ -48,8 +56,7 @@ function bodyShape(kit: Kit, dirt: number): BufferGeometry {
 }
 
 /** Stickers, names and signs. They are in a group of their own, which stays visible while the lamps are off. */
-function createPictures(vehicle: Vehicle, sheet: number): Group | null {
-  const kit = buildVehicle(vehicle);
+function createPictures(kit: Kit, sheet: number): Group | null {
   const map = paintPictures(kit, sheet);
   if (!map) return null;
   const material = new MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
