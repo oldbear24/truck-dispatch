@@ -10,7 +10,7 @@ import { useOrder } from '../hooks/useOrder';
 import { type Drive, driveOf, mainMeters } from '../legs';
 import { Link } from '../Link';
 import { RoadMap } from '../map/RoadMap';
-import { isLocal, listText, loadEnds } from '../names';
+import { isLocal, listText, loadEnds, standsAt } from '../names';
 import type { Notes } from '../notebook';
 import { OnTheWay } from '../road/OnTheWay';
 import { stopText, stopsOf } from '../road/stops';
@@ -82,7 +82,7 @@ export function Plan(props: Props) {
     <div className="sign">
       <h2>{ends?.to.name ?? cityName(to)}</h2>
       {freight && <p className="distance">{kilometres(freight.meters)}</p>}
-      <p className="detail">{[ends ? `from ${ends.from.name}` : stop ? `from ${stopText(stop)}` : from && `from ${cityName(from)}`, freight ? `for a ${freight.vehicle}` : `in a ${truck.type}`, !freight && (order.fetch ? `to fetch ${calledIn(order.fetch)}` : 'without a load')].filter(Boolean).join(', ')}</p>
+      <p className="detail">{[ends ? `from ${ends.from.name}` : stop ? `from ${stopText(stop)}` : from && `from ${standsAt(names, from, truck.placeId).name}`, freight ? `for a ${freight.vehicle}` : `in a ${truck.type}`, !freight && (order.fetch ? `to fetch ${calledIn(order.fetch)}` : 'without a load')].filter(Boolean).join(', ')}</p>
     </div>
   );
   if (!isOpen) return <div className="scroll">{sign}<Gone /></div>;

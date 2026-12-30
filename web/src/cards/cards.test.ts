@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import type { Mesh } from 'three';
 import { describe, expect, it } from 'vitest';
 import { formatAddress, parseAddress } from '../address';
-import type { DriverMessage, Postcard, Place, World } from '../api';
+import type { City, DriverMessage, Postcard, Place, Truck, World } from '../api';
+import { emptyGoals, fitOf } from '../fleet';
 import { clear } from '../garage/models/places';
 import { sights } from '../garage/models/sights';
 import { createPlace } from '../garage/view/photo';
@@ -39,6 +40,14 @@ describe('a special place', () => {
     // The diary of a vehicle knows only the city.
     expect(read({ cargo: 'special', to: 'wroclaw' })).toEqual({ cargo: 'special load', to: 'wroclaw' });
     expect(read({ cargo: null })).toEqual({ cargo: null });
+  });
+
+  it('lets a van drive back to its own city, which no other place does', () => {
+    learnLoads([{ id: 'ksiaz', load: 'x' }] as NonNullable<World['specialPlaces']>);
+    const van = (placeId: string) => ({ id: 1, type: 'van', cityId: 'wroclaw', placeId, trip: null, own: { driver: {} } }) as unknown as Truck;
+    const wroclaw = { id: 'wroclaw', lon: 17, lat: 51 } as City;
+    expect(['ksiaz', 'wroclaw-bielany'].map((p) => emptyGoals([wroclaw], [van(p)]).length)).toEqual([1, 0]);
+    expect(['ksiaz', 'wroclaw-bielany'].map((p) => fitOf(van(p), { to: 'wroclaw' }).kind)).toEqual(['now', 'there']);
   });
 
   it('has its own name in a sentence', () => {

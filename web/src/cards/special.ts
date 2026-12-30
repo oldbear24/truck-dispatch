@@ -8,6 +8,8 @@ export function learnLoads(places: readonly SpecialPlace[]): void {
   for (const { id, load } of places) loads.set(id, load);
 }
 
+export const isSpecial = (place: string | null | undefined): boolean => loads.has(place ?? '');
+
 type Loaded = { cargo?: unknown; toPlace?: string | null; legs?: { toPlace?: string | null }[] };
 
 /** Reads an answer of the server. */
