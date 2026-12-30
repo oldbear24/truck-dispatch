@@ -32,6 +32,9 @@ import { useTrailers } from '../trailers/trailers';
 import { titleOf } from '../trailers/words';
 import { OwnPlate } from '../numbers/PlatePart';
 import { SmallPlate } from '../numbers/SmallPlate';
+import { Diary } from '../diary/Diary';
+import { Flag } from '../diary/Flag';
+import { GoneVehicles } from '../diary/Gone';
 import { Steps } from '../trailers/Steps';
 import { Stopped } from '../stop/Stopped';
 import { StopTrip } from '../stop/StopTrip';
@@ -113,12 +116,14 @@ function Fleet({ fleet, market, address, isPhone, now, drafts, newest, homeCity,
         ))}
       </ul>
       <TrailerList fleet={fleet} chosen={chosenTrailer} />
+      {fleet.length > 0 && <GoneVehicles count={fleet.length} chosen={address.isDiary && !fleet.some((t) => t.id === chosen) ? chosen : undefined} />}
       <Link to={{ panel: 'trucks', isDealer: true }} className="plain with-icon get-another" data-choice="dealer"><Icon name="in" />Get another vehicle</Link>
     </>
   );
   return (
-    <Split id="trucks" list={list} about={trailer ? titleOf(trailer) : truck ? truck.name : 'Vehicle'} isChosen={chosen !== undefined || chosenTrailer !== undefined} back="All vehicles">
-      {trailer ? <TrailerDetails key={trailer.id} trailer={trailer} fleet={fleet} homeCity={homeCity} balance={rest.balance} onGone={onTrailerGone} />
+    <Split id="trucks" list={list} about={address.isDiary ? 'Diary' : trailer ? titleOf(trailer) : truck ? truck.name : 'Vehicle'} isChosen={chosen !== undefined || chosenTrailer !== undefined} back="All vehicles">
+      {address.isDiary && chosen !== undefined ? <Diary key={chosen} id={chosen} truck={fleet.find((t) => t.id === chosen)} />
+        : trailer ? <TrailerDetails key={trailer.id} trailer={trailer} fleet={fleet} homeCity={homeCity} balance={rest.balance} onGone={onTrailerGone} />
         : chosenTrailer !== undefined ? <div className="scroll"><p className="hint" role="status">{fleet.length === 0 ? 'Looking for this trailer…' : 'This trailer is not here. Maybe it needs a moment to roll through the gate.'}</p></div>
         : truck ? <Details key={truck.id} truck={truck} offers={market.usable.get(endOf(truck).city!)?.filter((f) => f.vehicle === truck.type).length ?? 0} fleet={fleet} now={now} draft={drafts.get(truck.id) ?? empty} {...rest} />
         : fleet.length > 0 && <div className="scroll"><p className="hint" role="status">{chosen === newest ? 'Your new vehicle drives through the gate…' : 'This vehicle does not belong to your company.'}</p></div>}
@@ -143,6 +148,7 @@ function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCan
     <section className="its-look" aria-label="Its look">
       <Showcase vehicle={vehicle} />
       <Link to={{ panel: 'trucks', truck: truck.id, isLook: true }} className="plain" data-choice={`look-${truck.id}`}>Decorate and rename</Link>
+      <Link to={{ panel: 'trucks', truck: truck.id, isDiary: true }} className="plain" data-choice={`diary-${truck.id}`}>Read its diary</Link>
       <OwnPlate of="vehicles" id={truck.id} name={truck.name} plate={truck.plate} balance={balance} />
       {isUnpaid && <p className="hint">Your last ideas are still in the workshop.</p>}
       {truck.shinesUntil != null && truck.shinesUntil > now && <p className="hint">Fresh from your truck wash. It shines until {clock(truck.shinesUntil)}.</p>}
@@ -157,7 +163,7 @@ function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCan
           <div>
             <h2>{truck.name} <small>{typeName[type]} {number}</small></h2>
             <p>{truckState(truck, now, names)}{!trip && goal !== null && `, at ${goal}`}</p>
-            <SmallPlate plate={truck.plate} />
+            <span className="plate-and-flags"><SmallPlate plate={truck.plate} />{truck.flags?.map((c) => <Flag key={c} country={c} />)}</span>
           </div>
           <div className="ways-out">
             <Link to={{ panel: 'board', truck: truck.id }} className="plain">Show on the board</Link>

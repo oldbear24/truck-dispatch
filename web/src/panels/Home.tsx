@@ -51,6 +51,7 @@ import { VisitPanel } from '../yards/VisitPanel';
 import { growthOf, viewOf } from '../yards/words';
 import { CallCard } from '../service/CallCard';
 import { isAtHome, type Service } from '../service/service';
+import { BadgeCard } from '../diary/BadgeCard';
 import { YardCard, YardNewsCard } from '../yards/YardCard';
 import { Progress } from './Trucks';
 import { TripLine } from './Trips';
@@ -233,6 +234,7 @@ function Cards({ me, serverNews, unreadLetters, mail, absence, fleet, market, ba
       <MailCard list={mail} now={now} />
       {yards && <CallCard service={service} yards={yards} now={now} />}
       <YardNewsCard news={yardNews.filter((n) => n.yard === yard?.id)} onSeen={onSeen} />
+      <BadgeCard fleet={fleet} now={now} />
       {step && <FirstStepCard step={step} first={letters.find((l) => l.id === firstLetter)} onOpen={openLetter} />}
       <NewsCard news={serverNews} />
       {!hasCode && <CodeHint me={me} onNew={onNewCode} />}

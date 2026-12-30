@@ -292,6 +292,8 @@ export interface Owned {
   /** Why the dispatcher has booked nothing: no load in sight fits the rules. */
   planNote?: 'noLoad' | null;
   /** It stands and has something to do until then. It can get an order in the meantime. Null for most. */
+  /** Small flags for all countries where it has been. */
+  showsFlags?: boolean;
   busy?: { with: 'trailer' | (string & {}); until: number } | null;
 }
 
@@ -333,6 +335,10 @@ export interface Truck {
   at?: Standing | null;
   /** Null for other companies. */
   own: Owned | null;
+  /** For the km that it has driven for its company, the highest one. Null without one. */
+  badge?: { km: number; at: number } | null;
+  /** Countries whose flags are in its window. Empty if its company does not want that. */
+  flags?: string[];
 }
 
 /** A load that a truck on the road takes after its trip, or after another load, as it looks from now. */
@@ -944,6 +950,43 @@ export interface OfferedTrailer {
 /** Vehicles, trailers and service trucks have number plates. */
 export type PlateOf = 'vehicles' | 'trailers' | 'service-trucks';
 /** An own text on a number plate. An empty one brings a usual plate back, for free. */
+/** One line of a diary that leads to the report of the trip. */
+interface LifeTrip { id: number; from: string; to: string; /** Null for an empty one. */ cargo: string | null; meters: number; arrivedAt: number }
+interface Been { where: string; trips: number; firstAt: number }
+/** A vehicle that the company had. */
+export interface GoneTruck extends Pick<Truck, 'id' | 'number' | 'type' | 'model' | 'name' | 'look'> {
+  plate: Plate | null;
+  since: number;
+  /** Null as long as the company has it. */
+  goneAt: number | null;
+  /** Null for one that went back to the dealer, too. */
+  soldFor: number | null;
+  meters: number;
+}
+/** The diary of a vehicle, also of one that is gone. */
+export interface Life extends GoneTruck {
+  isInherited: boolean;
+  trips: number;
+  /** What the freight has paid, and the same without the costs of the trips. */
+  income: number;
+  profit: number;
+  first: LifeTrip | null;
+  longest: LifeTrip | null;
+  /** 28 days of the game from this one on, counted from 0. */
+  bestMonth: { day: number; profit: number; trips: number } | null;
+  /** In the order of the first visit. */
+  countries: Been[];
+  cities: Been[];
+  breakdowns: number;
+  /** In game milliseconds. */
+  workshopMs: number;
+  badges: { km: number; at: number }[];
+  nextBadge: { km: number; kmLeft: number } | null;
+  showsFlags: boolean;
+}
+export const getLife = (id: number) => request<Life>(`/api/trucks/${id}/life`);
+export const getGoneTrucks = () => request<GoneTruck[]>('/api/trucks/gone');
+export const setFlags = (id: number, isOn: boolean) => request<unknown>(`/api/vehicles/${id}/flags`, { isOn }, 'PUT');
 export const setPlate = (of: PlateOf, id: number, text: string, price: number, key: string) => request<unknown>(`/api/${of}/${id}/plate`, { text, price, key });
 export const getDealer = () => request<Prices>('/api/dealer');
 export type How = 'buy' | 'lease';

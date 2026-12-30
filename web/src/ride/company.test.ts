@@ -44,6 +44,13 @@ describe('riding along with a truck', () => {
     expect(pulledAt({ trip: null }, { model: 'flea' }, null, 0)).toBeNull();
   });
 
+  it('has the number plate of the trailer, and nobody knows that of one that stays behind', () => {
+    const plate = { country: 'CZ', text: '1A2 3456' };
+    const truck = { trailer: 'tipper', trailerPlate: plate, trip: { segments: [{ kind: 'swap', startsAt: 0, endsAt: 100 }] } } as unknown as Truck;
+    const at = (now: number) => pulledAt(truck, { model: 'bozena', plate: { country: 'DE', text: 'M TD 1' } }, 'curtain', now)?.plate;
+    expect([at(10), at(60), at(400)]).toEqual([undefined, plate, plate]);
+  });
+
   it('has the weather of the place where the truck is', () => {
     const cities = [{ id: 'prague', lon: 14.4, lat: 50.1 }, { id: 'hamburg', lon: 10, lat: 53.5 }] as City[];
     const almanac = { regions: [{ cities: ['prague'], today: { kind: 'snow' } }, { cities: ['hamburg'], today: { kind: 'rain' } }] } as unknown as Almanac;
@@ -63,6 +70,8 @@ describe('the service truck that comes', () => {
     expect(helpOf({ id: 7, companyId: 1 }, helpers, yards)).toEqual({ look: { kind: 'neighbour', name: 'Lucy', sign: 'Green Wheels', colours: ['#5fa23f', '#f3e6c3'] }, thereAt: 500, readyAt: 800 });
     expect(helpOf({ id: 7, companyId: 3 }, helpers, null)?.look).toEqual({ kind: 'own', name: 'Lucy', sign: 'Green Wheels' });
     expect(helpOf({ id: 8, companyId: 1 }, helpers, yards)).toBeNull();
+    const plate = { country: 'AT', text: 'W 12345 A' };
+    expect(helpOf({ id: 7, companyId: 1 }, helpers.map((h) => ({ ...h, plate })), yards)?.look.plate).toEqual(plate);
   });
 
   it('is there when the server says so, and only at the stop where it is needed', () => {

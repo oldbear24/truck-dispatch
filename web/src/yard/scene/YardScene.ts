@@ -18,7 +18,8 @@ import type { Bed, YardPlan } from '../plan';
 import { baysOf, highOf, type PlotView, type SiteStep } from '../plots';
 import type { YardLook } from '../decor/catalogue';
 import type { Company } from '../models/decor';
-import { createServiceTruck, freeVehicle } from '../models/vehicle';
+import { createGlass, placesIn } from '../models/museum';
+import { createGuest, createServiceTruck, freeVehicle } from '../models/vehicle';
 import { Party } from './party';
 import type { Models } from '../vehicle';
 import { Dog } from './dog';
@@ -82,6 +83,8 @@ export class YardScene {
   /** The town and the yard, as they are in one season. */
   private scenery: { town: Group; townKey: string; yard: Group; yardKey: string; plan: YardPlan } | null = null;
   private plots: { model: Group; key: string } | null = null;
+  /** Who stands in the museum, with the glass around it. */
+  private museum = { group: new Group(), key: '[]' };
   /** The service trucks at their workshop. */
   private helpers = { group: new Group(), key: '[]' };
   private sites = new Sites();
@@ -111,7 +114,7 @@ export class YardScene {
       () => yardScene.prepareTown(options.picture),
       () => yardScene.surround(options.picture),
       () => yardScene.furnish(options.picture),
-      () => scene.add(vehicles.group, vehicles.crowd.group, dog.mesh, yardScene.helpers.group, yardScene.falling.group, yardScene.sites.group, yardScene.party.group, yardScene.mark),
+      () => scene.add(vehicles.group, vehicles.crowd.group, dog.mesh, yardScene.helpers.group, yardScene.museum.group, yardScene.falling.group, yardScene.sites.group, yardScene.party.group, yardScene.mark),
       ...[...places.keys()].map((id) => () => vehicles.prepare(models.get(id)!)),
       () => yardScene.set(options.picture, false),
       () => renderer.compileAsync(scene, camera),
@@ -254,7 +257,7 @@ export class YardScene {
     domElement.removeEventListener('webglcontextlost', this.options.onLost);
     domElement.remove();
     if (this.scenery) freeVehicle([this.scenery.yard]);
-    freeVehicle(this.helpers.group.children);
+    freeVehicle([...this.helpers.group.children, ...this.museum.group.children]);
     this.party.dispose();
     freeShapes(this.scene);
     this.vehicles.dispose();
@@ -360,8 +363,8 @@ export class YardScene {
 
   /** Builds what stands on the plots. Returns false when nothing has changed there. */
   private furnish(picture: Picture): boolean {
-    const areHelpersNew = this.park(picture);
-    return this.build(picture) || areHelpersNew;
+    const [areHelpersNew, areGuestsNew] = [this.park(picture), this.invite(picture)];
+    return this.build(picture) || areHelpersNew || areGuestsNew;
   }
 
   /** Service trucks come and go, and the buildings stay. Returns false when nothing is new. */
@@ -383,6 +386,35 @@ export class YardScene {
       truck.rotation.y = (bay.turn * Math.PI) / 180;
       place.add(truck);
       helpers.group.add(place);
+    }
+    return true;
+  }
+
+  /** Vehicles in the museum come and go. Returns false when nothing is new. */
+  private invite({ plan, plots }: Picture): boolean {
+    const { museum } = this;
+    // The old hall stays open while a larger one grows around it. Only when that stands, everybody is somewhere else for a while.
+    const all = plots.flatMap(({ kind, level, site, guests = [] }, i) => (kind === 'museum' && level && site?.step !== 3 ? [{ i, level, guests }] : []));
+    const key = JSON.stringify(all.length ? [plan.size, all] : []);
+    if (key === museum.key) return false;
+    museum.key = key;
+    freeVehicle(museum.group.children);
+    museum.group.clear();
+    for (const { i, level, guests } of all) {
+      const at = plan.plots[i]!;
+      const hall = new Group();
+      hall.position.set(at.x, 0, at.z);
+      hall.rotation.y = (at.turn * Math.PI) / 180;
+      hall.add(createGlass(level));
+      placesIn(level).forEach(({ x, y, z, turn }, k) => {
+        const vehicle = guests[k];
+        if (!vehicle) return;
+        const guest = createGuest(vehicle);
+        guest.position.set(x, y, z);
+        guest.rotation.y = (turn * Math.PI) / 180;
+        hall.add(guest);
+      });
+      museum.group.add(hall);
     }
     return true;
   }
