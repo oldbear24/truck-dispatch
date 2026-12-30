@@ -249,6 +249,44 @@ A grumpy driver writes: "Kiel. Wind."
 The cards hang on a wall in the Notebook, with empty places for cities that nobody has seen yet. A complete country
 brings something for the yard.
 
+## Special places for vans
+
+**The owner approved these texts on 30 December 2026.** Whoever changes one, changes it here first, and never in the code only.
+
+A place that no truck reaches. The first van of a company that unloads there sends this card, with the van in the picture.
+
+**Großglockner** (`grossglockner`). The load: "A telescope for the mountain hut"
+
+> At 2,369 metres, even the van needs a break. A marmot has looked at our tyres. It seemed satisfied.
+
+**Hallstatt** (`hallstatt`). The load: "A wedding cake"
+
+> The lake is so still that I saw two vans. I waved to the other one.
+
+**Bastei** (`bastei`). The load: "Ropes for a climbing school"
+
+> These rocks have stood here for millions of years. I have stood here for ten minutes, and I am cold already.
+
+**Königsstuhl** (`koenigsstuhl`). The load: "40 pairs of rubber boots"
+
+> White rocks, green sea, grey van. Please let us wash it before the next picture.
+
+**Adršpach** (`adrspach`). The load: "A new boat for the small lake"
+
+> The rocks here have names: the Lovers, the Mayor, the Sugar Loaf. None of them looks like a van yet. I keep looking.
+
+**Sněžka** (`snezka`). The load: "Stamps for the post office at the top"
+
+> The cable car took our boxes to the top. The van wanted to go, too, but it has no ticket.
+
+**Štrbské Pleso** (`strbske-pleso`). The load: "Blankets for the hotel by the lake"
+
+> The air is so fresh here that I have put some of it into the tyres.
+
+**Książ Castle** (`ksiaz`). The load: "A knight's armour"
+
+> The knight sat beside me the whole way. He did not talk much, but he was a good listener.
+
 # Job interviews and drivers
 
 Three people come to the yard when the player wants a driver. The player sees a face, reads a few words and chooses.
