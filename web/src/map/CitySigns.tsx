@@ -1,11 +1,12 @@
 import type { Map as MapLibre } from 'maplibre-gl';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { City, TrailerKind } from '../api';
 import { kilometres } from '../format';
 import { Icon } from '../Icon';
 import { kindText } from '../trailers/words';
-import { type Near, citySides, headingOf, useView } from './near';
+import { type Near, citySides, headingOf, roomsOf, useView } from './near';
 import { Pin } from './Pin';
+import { keepFree } from './style';
 
 /** What a city shows next to its name. */
 export interface CityMark {
@@ -27,6 +28,8 @@ interface Props {
   /** Cities without a mark are shown in grey. */
   marks: ReadonlyMap<string, CityMark>;
   trailers?: Standing;
+  /** The own city and those with own vehicles, which always have their name. */
+  own?: ReadonlySet<string>;
   /** Cities whose river has no water for ships. */
   dry?: ReadonlySet<string>;
   /** What the grey ones say to screen readers. */
@@ -39,12 +42,14 @@ interface Props {
   onSelect: (id: string) => void;
 }
 
-export function CitySigns({ map, cities, marks, trailers, dry, unmarked, lit, chosen, near, onSelect }: Props) {
+export function CitySigns({ map, cities, marks, trailers, own, dry, unmarked, lit, chosen, near, onSelect }: Props) {
   const { zoom, view } = useView(map);
   const [goal, start] = [lit ? lit.to : chosen, lit?.from];
-  const sides = useMemo(() => citySides(cities.map((c) => ({
-    ...c, isGoal: c.id === goal, isStart: c.id === start, isMarked: marks.has(c.id), hasNumber: c.id === goal ? lit?.meters !== undefined : marks.get(c.id)?.offers !== undefined || trailers?.has(c.id) === true,
-  })), zoom, view), [cities, marks, trailers, goal, start, lit?.meters, zoom, view]);
+  const names = useMemo(() => cities.map((c) => ({
+    ...c, isGoal: c.id === goal, isStart: c.id === start, isMarked: marks.has(c.id), isOwn: own?.has(c.id) === true, hasNumber: c.id === goal ? lit?.meters !== undefined : marks.get(c.id)?.offers !== undefined || trailers?.has(c.id) === true,
+  })), [cities, marks, trailers, own, goal, start, lit?.meters]);
+  const sides = useMemo(() => citySides(names, zoom, view), [names, zoom, view]);
+  useEffect(() => keepFree(map, roomsOf(names.filter((c) => !near?.cities.some((n) => n.id === c.id)), sides)), [map, names, sides, near]);
   return cities.map((c) => {
     const mark = marks.get(c.id);
     const isGoal = goal === c.id;

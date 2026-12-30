@@ -2,7 +2,7 @@ import type { Map as MapLibre } from 'maplibre-gl';
 import { useEffect, useState } from 'react';
 import type { City, Place } from '../api';
 import { type Label, flat, labelsThatFit } from '../drawing';
-import type { LngLat } from './style';
+import type { LngLat, Room } from './style';
 
 /** From this zoom on, the map shows the places of a city. Further out they would lie on top of each other. */
 const nearFrom = 9;
@@ -101,17 +101,27 @@ export const sidesOf = (places: Place[], loads: ReadonlyMap<string, number>, zoo
   sidesAt(places.map(({ id, name, lon, lat }) => ({ id, lon, lat, width: name.length * perLetter + (loads.has(id) ? perNumber : 0) })), zoom, 2 * (beside - 4));
 
 /** What decides about the name of a city: one with a mark comes first, and the goal of a road has a large sign. */
-export interface CityName extends Pick<City, 'id' | 'name' | 'lon' | 'lat'> { isGoal: boolean; isStart: boolean; isMarked: boolean; hasNumber: boolean }
+export interface CityName extends Pick<City, 'id' | 'name' | 'lon' | 'lat'> { isGoal: boolean; isStart: boolean; isMarked: boolean; hasNumber: boolean; /** The home of the player, or a vehicle is there. */ isOwn?: boolean }
 
-const matters = (c: CityName) => (c.isGoal ? 3 : c.isStart ? 2 : c.isMarked ? 1 : 0);
+const matters = (c: CityName) => (c.isGoal ? 3 : c.isStart ? 2 : c.isMarked || c.isOwn ? 1 : 0);
 
-/** The names of cities. That of a goal is always there, because it is what the player looks for, and so are those with loads for the own vehicles. */
+/** Pixels: how wide the name of a city is, with what stands behind it. */
+const widthOf = ({ name, isGoal, hasNumber }: CityName) => (isGoal ? name.length * 10 + 28 + (hasNumber ? 70 : 0) : name.length * 7.5 + (hasNumber ? perNumber : 0));
+
+/** The names of cities. That of a goal is always there, because it is what the player looks for, and so are those of the own city and where the own vehicles are. */
 export function citySides(cities: CityName[], zoom: number, view?: Span): Map<string, Side> {
-  const sides = sidesAt(cities.toSorted((a, b) => matters(b) - matters(a)).map(({ id, name, lon, lat, isGoal, hasNumber }) => ({
-    id, lon, lat, width: isGoal ? name.length * 10 + 28 + (hasNumber ? 70 : 0) : name.length * 7.5 + (hasNumber ? perNumber : 0), ...(isGoal && { fixed: { height: 36 } }),
+  const sides = sidesAt(cities.toSorted((a, b) => matters(b) - matters(a)).map((c) => ({
+    id: c.id, lon: c.lon, lat: c.lat, width: widthOf(c), ...(c.isGoal && { fixed: { height: 36 } }),
   })), zoom, 14, view);
-  for (const c of cities) if (c.hasNumber && !c.isGoal && !sides.has(c.id)) sides.set(c.id, 'right');
+  for (const c of cities) if ((c.hasNumber || c.isOwn) && !c.isGoal && !sides.has(c.id)) sides.set(c.id, 'right');
   return sides;
+}
+
+/** What the sign of a city covers with its name, where the background may not write anything. */
+export function roomsOf(cities: CityName[], sides: ReadonlyMap<string, Side>): Room[] {
+  return cities.map((c) => ({
+    at: [c.lon, c.lat], side: sides.get(c.id) ?? 'right', width: 2 * (beside - 9) + (sides.has(c.id) ? 4 + widthOf(c) : 0), height: c.isGoal ? 36 : 20,
+  }));
 }
 
 /** The zoom and the edges of the map in small steps, so that names do not jump all the time while it moves. */
