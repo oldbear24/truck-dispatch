@@ -257,7 +257,10 @@ func (g *Game) tellOthers(ctx context.Context, tx pgx.Tx, e othersSeePayload) (c
 	if isMoment(x.moments(), e.At) {
 		changed = truckID
 	}
-	return changed, g.tellOthersLater(ctx, tx, e.TripID, e.At)
+	if err := g.tellOthersLater(ctx, tx, e.TripID, e.At); err != nil && !errors.Is(err, errNotRunning) {
+		return changed, err // it can arrive just now
+	}
+	return changed, nil
 }
 
 // movesInSecret looks at a trip that has just come to its next stage. If others see
