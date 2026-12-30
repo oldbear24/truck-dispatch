@@ -15,6 +15,16 @@ type YardCatalogue struct {
 	BillDays  int                                 `json:"billDays"` // game days
 	Stop      StopTerms                           `json:"stop"`
 	Land      LandTerms                           `json:"land"`
+
+	// NextTruck is what another truck would bring, so that nobody believes that a building
+	// is the quickest way to more money. Null if nobody can say that.
+	NextTruck *NextTruck `json:"nextTruck"`
+}
+
+// NextTruck is an estimate from what the trucks of the company have earned in the last days.
+type NextTruck struct {
+	Price  sim.Money `json:"price"`  // to lease the cheapest one, with its deposit
+	Brings sim.Money `json:"brings"` // in the time between two bills, after its lease
 }
 
 type SizeTerms struct {
@@ -72,7 +82,11 @@ func (g *Game) YardCatalogue(ctx context.Context, companyID, yardID int64) (Yard
 	if err != nil {
 		return YardCatalogue{}, err
 	}
-	c := YardCatalogue{Sizes: map[sim.YardSize]SizeTerms{}, Buildings: map[sim.BuildingKind][]LevelForSale{}, BillDays: sim.YardBillDays,
+	next, err := g.nextTruck(ctx, companyID)
+	if err != nil {
+		return YardCatalogue{}, err
+	}
+	c := YardCatalogue{NextTruck: next, Sizes: map[sim.YardSize]SizeTerms{}, Buildings: map[sim.BuildingKind][]LevelForSale{}, BillDays: sim.YardBillDays,
 		Stop: StopTerms{int(sim.StopFree.Minutes()), sim.StopLater}, Land: LandTerms{percent.price(sim.YardLand), sim.PercentBack, percent.price(sim.YardMove)}}
 	for _, size := range sim.YardSizes {
 		t := size.Terms()

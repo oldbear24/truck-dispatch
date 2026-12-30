@@ -34,7 +34,7 @@ func TestYards(t *testing.T) {
 		yard, site, free(1, 2, 3)[1:]))
 	anna.wantText("GET", "/api/yard/catalogue", nil, `{"sizes":{"large":{"plots":10,"truckPlaces":30,"sites":2,"allows":{*},"grow":null},"medium":{*},
 		"small":{"plots":3,"truckPlaces":4,"sites":1,"allows":{"fuel":{"level":1,"count":1},"office":{"level":2,"count":1},"warehouse":{"level":2,"count":1},"wash":{"level":1,"count":1},"workshop":{"level":2,"count":1}},"grow":{"price":*,"hours":48}}},
-		"buildings":{"fuel":[*],"office":[*],"warehouse":[*],"wash":[*],"workshop":[*]},"billDays":7,"stop":{"freeMinutes":10,"percentLater":50},"land":{"price":*,"percentBack":40,"move":*}}`)
+		"buildings":{"fuel":[*],"office":[*],"warehouse":[*],"wash":[*],"workshop":[*]},"billDays":7,"stop":{"freeMinutes":10,"percentLater":50},"land":{"price":*,"percentBack":40,"move":*},"nextTruck":null}`)
 
 	p.david.want(200, "", "POST", "/api/admin/companies/2/money", fields{"adminPassword": secret, "amount": 20_000_000, "reason": "For the test", "key": keyA})
 	build := fields{"plot": 2, "kind": "wash", "key": numbered(1)}

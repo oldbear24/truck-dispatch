@@ -136,7 +136,7 @@ var buildings = map[BuildingKind][]BuildingLevel{
 	Office: levels(
 		BuildingLevel{Price: 2_500 * Euro, Costs: 20 * Euro, PerLoad: 45 * Euro},
 		BuildingLevel{Price: 4_000 * Euro, Costs: 40 * Euro, PerLoad: 40 * Euro},
-		BuildingLevel{Price: 8_000 * Euro, Costs: 70 * Euro, PerLoad: 35 * Euro, Cities: 3},
+		BuildingLevel{Price: 5_000 * Euro, Costs: 70 * Euro, PerLoad: 35 * Euro, Cities: 3},
 	),
 	FuelStation: levels(
 		BuildingLevel{Price: 5_000 * Euro, Costs: 40 * Euro, Earns: 190 * Euro, Tank: 5_000 * litre, PercentOff: 4},

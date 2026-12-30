@@ -756,3 +756,38 @@ func (w *world) freeAfter(city, key string) (id string) {
 	w.scan(&id, `SELECT coalesce((SELECT request->>'site' FROM fleet_command WHERE key = $1), $2)`, key, w.free(city)[0])
 	return id
 }
+
+// The catalogue also says what another truck would bring, from what those of the company
+// have earned.
+func TestWhatTheNextTruckBrings(t *testing.T) {
+	w := newWorld(t)
+	next := func() *NextTruck {
+		c, err := w.YardCatalogue(t.Context(), w.ours, 0)
+		must(t, err)
+		return c.NextTruck
+	}
+	if x := next(); x != nil {
+		t.Errorf("before the first trip, it brings %+v", x)
+	}
+	cash := w.cash()
+	cities := []string{"prague", "hamburg"}
+	for i := range 4 {
+		must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, FreightID: w.need(sim.Curtain, cities[i%2], cities[(i+1)%2], 20)}, key(i+1)))
+		w.arrive()
+	}
+	began := w.clock.now().Sub(time.Date(2027, 1, 4, 12, 0, 0, 0, time.UTC)).Seconds()
+	perBill := float64(w.cash()-cash) * paymentEvery.Seconds() / began
+	lease := sim.ModelByID("regional").Terms
+	x := next()
+	if x == nil || x.Price != lease.Deposit+lease.Payment || math.Abs(float64(x.Brings+lease.Payment)-perBill) > perBill/100 {
+		t.Errorf("another truck brings %+v, want %.0f less the lease of %d", x, perBill, lease.Payment)
+	}
+	w.has(w.ours, "bozena", "prague") // which has not earned anything
+	if y := next(); y == nil || math.Abs(float64(y.Brings+lease.Payment)-perBill/2) > perBill/100 {
+		t.Errorf("with two trucks, another one brings %+v", y)
+	}
+	w.clock.advance(8 * 24 * time.Hour)
+	if x := next(); x != nil {
+		t.Errorf("after a real week without a trip, it brings %+v", x)
+	}
+}

@@ -35,7 +35,8 @@ var (
 const (
 	// spotsOfSite is how many places a site has. More would only be more roads to store.
 	spotsOfSite = 24
-	spotsAtOnce = 3 // in one round, because other roads wait for the route planner, too
+	// In one round, because other roads wait for the route planner, too.
+	spotsAtOnce, sitesAtOnce = 3, 4
 
 	nearestSpot, farthestSpot = 3_000.0, 75_000.0 // metres, as the crow flies
 	shortestCall              = 5 * time.Minute
@@ -265,8 +266,9 @@ func (g *Game) TakeCall(ctx context.Context, companyID, callID, truckID int64, k
 // findSpots looks for places where strangers can stand, for sites that do not have enough
 // of them yet. It asks the route planner, so it is no timed event.
 func (g *Game) findSpots(ctx context.Context) error {
-	rows, err := g.db.Query(ctx, `SELECT DISTINCT y.site_id, y.city_id FROM yard y WHERE y.calls_at IS NOT NULL AND y.site_id IS NOT NULL AND `+trucksAt+` > 0
-		AND (SELECT count(*) FROM call_spot p WHERE p.site_id = y.site_id) < $1 ORDER BY 1`, spotsOfSite)
+	rows, err := g.db.Query(ctx, `SELECT site, city FROM (SELECT y.site_id AS site, y.city_id AS city, (SELECT count(*) FROM call_spot p WHERE p.site_id = y.site_id) AS spots
+			FROM yard y WHERE y.calls_at IS NOT NULL AND y.site_id IS NOT NULL AND `+trucksAt+` > 0 GROUP BY y.site_id, y.city_id) x
+		WHERE spots < $1 ORDER BY spots, random() LIMIT $2`, spotsOfSite, sitesAtOnce) // first those that have none
 	if err != nil {
 		return err
 	}

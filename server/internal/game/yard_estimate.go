@@ -27,6 +27,11 @@ const (
 	// anHour is what the time of a truck is worth that stands on the road.
 	anHour = 15 * sim.Euro
 
+	// usualCalls is what a service truck earns with strangers in lookBack days, for somebody
+	// who has no workshop yet: about two calls in a real day, as in the simulation for a
+	// player who looks that often.
+	usualCalls = 560 * sim.Euro
+
 	// tooLong is when the answer is that nobody can say, in game days.
 	tooLong = 4 * 365
 )
@@ -36,7 +41,7 @@ type habits struct {
 	breakdowns float64 // cents, with the time
 	fuel       float64 // cents, bought in the city of the yard
 	booked     float64 // loads, by a dispatcher
-	calls      float64 // cents that one service truck has earned
+	calls      float64 // cents that one service truck has earned, or would earn if there is none yet
 }
 
 func (g *Game) habitsOf(ctx context.Context, companyID int64, city string) (h habits, err error) {
@@ -47,9 +52,10 @@ func (g *Game) habitsOf(ctx context.Context, companyID int64, city string) (h ha
 			(SELECT coalesce(sum((t.tank->'stop'->>'ml')::float8 / 1000 * (t.tank->'stop'->>'price')::float8), 0) FROM trip t JOIN truck k ON k.id = t.truck_id
 				WHERE k.company_id = $1 AND t.departed_at > $2 AND t.tank->'stop'->>'city' = $3),
 			(SELECT count(*)::float8 FROM trip t JOIN truck k ON k.id = t.truck_id WHERE k.company_id = $1 AND t.departed_at > $2 AND t.by_dispatcher),
-			(SELECT coalesce(sum(j.pays - j.costs) / count(DISTINCT s.id), 0)::float8 FROM service_job j JOIN service_truck s ON s.id = j.service_truck_id JOIN yard y ON y.id = s.yard_id
-				WHERE y.company_id = $1 AND y.city_id = $3 AND j.kind <> 'own' AND j.starts_at > $2)`,
-		companyID, since, city, int64(anHour)).Scan(&h.breakdowns, &h.fuel, &h.booked, &h.calls)
+			CASE WHEN EXISTS (SELECT FROM yard y JOIN building b ON b.yard_id = y.id WHERE y.company_id = $1 AND y.city_id = $3 AND b.kind = 'workshop' AND b.level > 0)
+				THEN (SELECT coalesce(sum(j.pays - j.costs) / count(DISTINCT s.id), 0)::float8 FROM service_job j JOIN service_truck s ON s.id = j.service_truck_id JOIN yard y ON y.id = s.yard_id
+					WHERE y.company_id = $1 AND y.city_id = $3 AND j.kind <> 'own' AND j.starts_at > $2) ELSE $5::float8 END`,
+		companyID, since, city, int64(anHour), float64(usualCalls)).Scan(&h.breakdowns, &h.fuel, &h.booked, &h.calls)
 	return h, err
 }
 
@@ -94,4 +100,34 @@ func (g *Game) cityOfEstimate(ctx context.Context, companyID, yardID int64) (str
 		return "", fmt.Errorf("yard: %w", ErrNotFound)
 	}
 	return yards[i].city, nil
+}
+
+// nextTruck says what a leased truck would bring if it earned as much as those that the
+// company has. A young company has fewer days to look at.
+func (g *Game) nextTruck(ctx context.Context, companyID int64) (*NextTruck, error) {
+	var model sim.Model
+	for _, m := range sim.Models {
+		if m.Type.ID == sim.Truck.ID && m.Terms != nil && (model.Terms == nil || m.Terms.Deposit+m.Terms.Payment < model.Terms.Deposit+model.Terms.Payment) {
+			model = m
+		}
+	}
+	since := g.now().Add(-g.clock.Real(lookBack * 24 * time.Hour))
+	var earned, trucks, trips int64
+	var begin *time.Time
+	if err := g.db.QueryRow(ctx, `SELECT coalesce(sum(e.amount), 0)::bigint, (SELECT count(*) FROM truck WHERE company_id = $1 AND type = 'truck' AND gone_at IS NULL), count(DISTINCT t.id), greatest((SELECT created_at FROM company WHERE id = $1), $2)
+		FROM trip t JOIN truck k ON k.id = t.truck_id AND k.type = 'truck' JOIN money_transaction m ON m.trip_id = t.id JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash'
+		WHERE k.company_id = $1 AND t.state = 'done' AND t.arrives_at > $2`, companyID, since).Scan(&earned, &trucks, &trips, &begin); err != nil {
+		return nil, err
+	}
+	const between = sim.YardBillDays * 24 * time.Hour
+	days := g.gameTime(g.now().Sub(*begin))
+	if trips < 3 || trucks == 0 || days < 24*time.Hour {
+		return nil, nil // too little to say anything
+	}
+	each := sim.Money(float64(earned) / float64(trucks) * float64(between) / float64(days))
+	lease := model.Terms.Payment * sim.YardBillDays / sim.Money(model.Terms.Days)
+	if each <= lease {
+		return nil, nil
+	}
+	return &NextTruck{model.Terms.Deposit + model.Terms.Payment, each - lease}, nil
 }
