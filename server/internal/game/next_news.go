@@ -22,11 +22,12 @@ type fuelLevel struct {
 	day       int
 	perLitre  sim.Money
 	countries fuelLevels
+	yards     yardLevels // and those of the yards, which only an admin changes
 }
 
 func (g *Game) fuelLevel() fuelLevel {
 	now := g.prices.now.Load()
-	return fuelLevel{g.clock.Day(g.now()), now.rates.FuelPerLitre, now.fuel}
+	return fuelLevel{g.clock.Day(g.now()), now.rates.FuelPerLitre, now.fuel, now.yards}
 }
 
 // watchNextLoads tells about new prices and closed stops until ctx ends.
@@ -59,13 +60,24 @@ func (g *Game) watchNextLoads(ctx context.Context) {
 }
 
 // tellFuelPrices sends all vehicles again that have a next load with a tank, if fuel has
-// another price than what was told before. It returns what is told now.
+// another price than what was told before, and the yards with a station of their own, where
+// it can be ordered. If an admin has changed what yards cost, it sends all of them. It
+// returns what is told now.
 func (g *Game) tellFuelPrices(ctx context.Context, told fuelLevel) (fuelLevel, error) {
 	now := g.fuelLevel()
 	if now == told {
 		return told, nil
 	}
-	if err := g.sendNextLoads(ctx, `b.fuel IS NOT NULL`); err != nil {
+	if now.yards != told.yards {
+		if err := g.sendAgain(ctx, `SELECT DISTINCT company_id, 0::bigint FROM yard WHERE left_at IS NULL ORDER BY 1`); err != nil {
+			return told, err
+		}
+		if told.yards = now.yards; now == told {
+			return now, nil
+		}
+	}
+	if err := g.sendAgain(ctx, `SELECT k.company_id, k.id FROM truck k WHERE EXISTS (SELECT FROM booking b WHERE b.truck_id = k.id AND b.state = 'waiting' AND b.fuel IS NOT NULL)
+		UNION SELECT y.company_id, 0 FROM yard y JOIN building b ON b.yard_id = y.id AND b.kind = 'fuel' AND b.level > 0 ORDER BY 1, 2`); err != nil {
 		return told, err
 	}
 	return now, nil
@@ -87,7 +99,13 @@ func (g *Game) tellClosedStops(ctx context.Context) error {
 
 // sendNextLoads sends all vehicles again that have some next load b.
 func (g *Game) sendNextLoads(ctx context.Context, which string, args ...any) error {
-	rows, err := g.db.Query(ctx, `SELECT k.company_id, k.id FROM truck k WHERE EXISTS (SELECT FROM booking b WHERE b.truck_id = k.id AND b.state = 'waiting' AND `+which+`) ORDER BY k.company_id, k.id`, args...)
+	return g.sendAgain(ctx, `SELECT k.company_id, k.id FROM truck k WHERE EXISTS (SELECT FROM booking b WHERE b.truck_id = k.id AND b.state = 'waiting' AND `+which+`) ORDER BY k.company_id, k.id`, args...)
+}
+
+// sendAgain sends what a query returns: a company and one of its vehicles, or 0 for only
+// what belongs to the company, in the order of the companies.
+func (g *Game) sendAgain(ctx context.Context, query string, args ...any) error {
+	rows, err := g.db.Query(ctx, query, args...)
 	if err != nil {
 		return err
 	}

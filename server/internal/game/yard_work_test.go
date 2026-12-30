@@ -746,3 +746,36 @@ func TestOrderAFullTank(t *testing.T) {
 	}
 }
 
+// An order for the own station has another price at midnight, and whenever an admin says so.
+// Whoever has a station hears of it, and nobody else.
+func TestNewPriceOfTheStation(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	w.stands(1, sim.FuelStation, 1)
+	told := map[int64]int{}
+	w.OnNextChange = func(company, _ int64) { told[company]++ }
+	old, level := w.home().Fuel.Offer, w.fuelLevel()
+	next := func(when string, ours, rivals int) {
+		t.Helper()
+		clear(told)
+		var err error
+		if level, err = w.tellFuelPrices(t.Context(), level); err != nil || told[w.ours] != ours || told[w.rival] != rivals {
+			t.Errorf("%s: %v, %v, want %d for us and %d for the rival", when, told, err, ours, rivals)
+		}
+	}
+	next("nothing is new", 0, 0)
+	w.clock.advance(time.UnixMilli(old.Until).Sub(w.clock.now()))
+	next("at midnight", 1, 0)
+	if now := w.home().Fuel.Offer; now.Price == old.Price || now.Until <= old.Until {
+		t.Errorf("offer = %+v, and before %+v", now, old)
+	}
+	clear(told)
+	if err := w.OrderFuel(t.Context(), w.ours, 1, 1000, old.Price, key(1)); !errors.Is(err, ErrOtherPrice) || told[w.ours] != 1 {
+		t.Errorf("an order for the old price: %v, told %v", err, told)
+	}
+	w.change(changes{"fuelCzechia": new(int64(120))})
+	next("an admin makes fuel dearer", 1, 0)
+	w.change(changes{"yardCosts": new(int64(120))})
+	next("an admin changes what yards cost", 1, 1)
+}
+
