@@ -90,7 +90,7 @@ const sitesShare = 0.52;
 /** With the space above it. See .truck-card. */
 const cardHeight = 420;
 const troubleCardHeight = 260;
-const callCardHeight = 400;
+const callCardHeight = 460;
 
 /** The mouse can run over a long list. Only where it stays, the road is loaded and the map moves. */
 const settlesIn = { road: 150, camera: 400 };

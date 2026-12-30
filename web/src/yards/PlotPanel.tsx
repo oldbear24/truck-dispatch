@@ -94,7 +94,7 @@ function Choice({ yard, plot, catalogue, balance, speed, now, onPreview, station
   return (
     <>
       <div className="plot-body">
-        {plot.kind ? <><Now plot={plot} catalogue={catalogue} />{yard.isAsleep && <Asleep />}{plot.kind === 'fuel' && yard.fuel && <Station yard={yard} fuel={yard.fuel} now={now} />}{station}{details}<Away yard={yard} plot={plot} catalogue={catalogue} /></> : (
+        {plot.kind ? <>{station}<Now plot={plot} catalogue={catalogue} />{yard.isAsleep && <Asleep />}{plot.kind === 'fuel' && yard.fuel && <Station yard={yard} fuel={yard.fuel} now={now} />}{details}<Away yard={yard} plot={plot} catalogue={catalogue} /></> : (
           <>
           <NextTruck catalogue={catalogue} />
           <fieldset className="plot-kinds">

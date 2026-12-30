@@ -32,6 +32,8 @@
 .call-line span, .call-card li span { font-size: 0.9375rem; color: var(--haze); font-variant-numeric: tabular-nums; }
 .calls .quiet { display: inline-block; margin: 0 0.75rem 0.625rem; }
 .call-offer { display: grid; gap: 0.625rem; }
+.call-offer .load { margin: 0; }
+:is(.call-line, .call-card li) > :is(.amount, .when) { justify-self: end; }
 .calls .call-offer { padding: 0 0.75rem 0.625rem; }
 .call-sum { display: flex; flex-wrap: wrap; gap: 0 0.75rem; align-items: baseline; justify-content: space-between; }
 .call-sum span { color: var(--haze); }

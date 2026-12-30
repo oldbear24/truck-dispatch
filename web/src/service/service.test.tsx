@@ -54,7 +54,7 @@ describe('a call', () => {
     const html = renderToStaticMarkup(<CallOffer call={call()} trucks={[truck()]} speed={4} now={now} />);
     expect(html).toContain('Pays €66, and the drive costs €23.');
     expect(html).toContain('<b>You keep €43</b>');
-    expect(html).toContain('12:12, after 48 km');
+    expect(html).toContain('12:12, 48 km');
     expect(html).toContain('12:32'); // 12 minutes there, 10 of work and 10 back
     expect(html).toContain('Send Helper');
     expect(renderToStaticMarkup(<CallOffer call={call()} trucks={[truck({ job })]} speed={4} now={now} />)).not.toContain('<button');

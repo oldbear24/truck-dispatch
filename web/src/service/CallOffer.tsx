@@ -27,8 +27,9 @@ export function CallOffer({ call, trucks, speed, now, onSent }: Props) {
   return (
     <div className="call-offer">
       <dl className="load">
-        <dt>There at</dt><dd>{clock(there)}, after {call.km} km</dd>
-        <dt>Back at</dt><dd>{clock(there + work + (call.driveMinutes * 60_000) / speed)}, after {duration(work)} of work</dd>
+        <dt>There at</dt><dd>{clock(there)}, {call.km} km</dd>
+        <dt>Work</dt><dd>{duration(work)}</dd>
+        <dt>Back at</dt><dd>{clock(there + work + (call.driveMinutes * 60_000) / speed)}</dd>
         <dt>Waits until</dt><dd>{clock(call.until)}, {duration(call.until - now)} left</dd>
       </dl>
       <p className="call-sum"><span>Pays {money(call.pays)}, and the drive costs {money(call.costs)}.</span> <b>You keep {money(keepsOf(call))}</b></p>
