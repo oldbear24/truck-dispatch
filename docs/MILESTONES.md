@@ -13,7 +13,7 @@ this file says **when** they come and what belongs to them.
 | Step | Name | State |
 |---|---|---|
 | 1 | Fuel and radio | Released on 29 December 2026, v0.13.0 |
-| 2 | Your own yard, with Bavaria and Austria | Approved on 29 December 2026, in work |
+| 2 | Your own yard, with Bavaria and Austria | Released on 30 December 2026, v0.14.0 |
 | 3 | Wear, repair and old trucks, with museum, open day and towing truck | Proposed |
 | 4 | Drivers with a life, with your own talents and your own house | Proposed |
 | 5 | Weather and roads, with a better "Ride along" | Proposed |
@@ -43,63 +43,63 @@ this file says **when** they come and what belongs to them.
 
 ## Step 2: Your own yard, with Bavaria and Austria
 
-**Goal:** the player builds something of their own and sees it grow. **Done when:** a player with three trucks has a full small yard that pays
+**Goal:** the player builds something of their own and sees it grow. **Released** with v0.14.0. **Done when:** a player with three trucks has a full small yard that pays
 for itself, and nobody who ignores it has lost anything. The exact rules are in the contract of the lead (`yard-contract.md`, outside of this repository).
 
 **2.1 Land and building (M4)**
-- [ ] The yard on Home becomes building land with 3 plots, for everybody and for free
-- [ ] It grows to 6 and to 10 plots, and buildings stay where they are
-- [ ] Yards in other cities, and giving them up again
-- [ ] Every yard has a real place on the map, in a real industrial area (the owner asked for it on 30 December 2026). The player picks it when buying land, service trucks start there, and a tap on its sign opens the yard
-- [ ] A building site with a crane that grows in three steps, stopping it, tearing a building down
-- [ ] Three levels of each building, and each one looks different
-- [ ] Costs and earnings every 7 game days. Without money, buildings sleep, and nothing is taken away
+- [x] The yard on Home becomes building land with 3 plots, for everybody and for free
+- [x] It grows to 6 and to 10 plots, and buildings stay where they are
+- [x] Yards in other cities, and giving them up again
+- [x] Every yard has a real place on the map, in a real industrial area (the owner asked for it on 30 December 2026). The player picks it when buying land, service trucks start there, and a tap on its sign opens the yard
+- [x] A building site with a crane that grows in three steps, stopping it, tearing a building down
+- [x] Three levels of each building, and each one looks different
+- [x] Costs and earnings every 7 game days. Without money, buildings sleep, and nothing is taken away
 
 **2.2 What buildings do (M4)**
-- [ ] Workshop: own service trucks, and a service for vehicles that lowers the chance of a breakdown
-- [ ] Fuel station: a big tank that is filled on a cheap day
-- [ ] Warehouse: rent, and loads that only this company sees
-- [ ] Office: the loads of the city are always visible, and a second dispatcher
-- [ ] Truck wash: a little money, and vehicles that shine
+- [x] Workshop: own service trucks, and a service for vehicles that lowers the chance of a breakdown
+- [x] Fuel station: a big tank that is filled on a cheap day
+- [x] Warehouse: rent, and loads that only this company sees
+- [x] Office: the loads of the city are always visible, and a second dispatcher
+- [x] Truck wash: a little money, and vehicles that shine
 
 **2.3 Service trucks (M2, M4)**
-- [ ] They drive on real roads to an own vehicle that has broken down
-- [ ] Calls of strangers near the yard, for the evening
-- [ ] Help for other companies for a fee
-- [ ] On the map, in messages and in "Ride along"
-- [ ] A real model for the service truck, inside and outside of the yard. The one in "Ride along" today is only a simple stand-in, and the owner finds it really bad
+- [x] They drive on real roads to an own vehicle that has broken down
+- [x] Calls of strangers near the yard, for the evening
+- [x] Help for other companies for a fee
+- [x] On the map, in messages and in "Ride along"
+- [x] A real model for the service truck, inside and outside of the yard. The one in "Ride along" today is only a simple stand-in, and the owner finds it really bad
 
 **2.4 Looks (M4)**
-- [ ] Decoration: fence, gate, sign, flags, lamps, trees, benches, a bigger kennel
-- [ ] Visiting the yards of others
-- [ ] The large yard runs well on a phone
+- [x] Decoration: fence, gate, sign, flags, lamps, trees, benches, a bigger kennel
+- [x] Visiting the yards of others
+- [ ] The large yard runs well on a phone. Measured only with a phone size and a processor made 6 times slower (8 ms for a picture), nobody has tried a real one
 
 **2.5 Bavaria and Austria (M6)**
-- [ ] Munich, Nuremberg, Regensburg, Augsburg, Würzburg, Passau, Vienna, Linz, Salzburg, Graz, Innsbruck and Klagenfurt, with real places and stops
-- [ ] Linz, Regensburg and Vienna as river ports in a drought
-- [ ] The Alps and long tunnels in "Ride along"
-- [ ] New worlds learn all roads in at most 75 minutes, and players do not have to wait longer meanwhile. The dispatcher then finds loads earlier, too (known gap)
-- [ ] Fuel prices of Austria
+- [x] Munich, Nuremberg, Regensburg, Augsburg, Würzburg, Passau, Vienna, Linz, Salzburg, Graz, Innsbruck and Klagenfurt, with real places and stops
+- [x] Linz, Regensburg and Vienna as river ports in a drought
+- [x] The Alps and long tunnels in "Ride along"
+- [x] New worlds learn all roads in at most 75 minutes, and players do not have to wait longer meanwhile. The dispatcher then finds loads earlier, too (known gap)
+- [x] Fuel prices of Austria
 
 **2.6 Trouble anywhere on the road (M2)**, the owner asked for it on 29 December 2026
-- [ ] Jams, burning cars and all the others also happen between two rest areas, at a point that all roads with both of them share
-- [ ] The sign on the map, the message of the driver, the way around and "Ride along" use that point
-- [ ] Trouble in an old world stays where it is. Weight checks stay at rest areas, because the police needs room there
+- [x] Jams, burning cars and all the others also happen between two rest areas, at a point that all roads with both of them share
+- [x] The sign on the map, the message of the driver, the way around and "Ride along" use that point
+- [x] Trouble in an old world stays where it is. Weight checks stay at rest areas, because the police needs room there
 
 **2.7 Side roads and bridges in "Ride along" (M2)**, the owner wants it together with the yard (29 December 2026): "side roads look like grey ground", they join in a strange way, and bridges
 sometimes overlap the road
-- [ ] One sees all roads of the map around the truck, and not only its own. Roads close beside it move a little to the side instead of vanishing
-- [ ] A slip road joins with a lane of its own that gets narrower, with lines and a painted wedge, and leaves in the same way
-- [ ] Side roads look like roads: darker asphalt, white lines, edges with grass and posts, signs and some traffic. They follow the hills, and cross on a real bridge or below one
-- [ ] Bridges never overlap the road (the owner saw it on 29 December 2026): a bridge above has enough room below it and beside it, also where two cross close to each other or at a small angle
-- [ ] The road goes on before the place where the truck loads and behind the place where it unloads. Today it begins and ends right there, so a part of the street is missing, and cars of others drive over
+- [x] One sees all roads of the map around the truck, and not only its own. Roads close beside it move a little to the side instead of vanishing
+- [x] A slip road joins with a lane of its own that gets narrower, with lines and a painted wedge, and leaves in the same way
+- [x] Side roads look like roads: darker asphalt, white lines, edges with grass and posts, signs and some traffic. They follow the hills, and cross on a real bridge or below one
+- [x] Bridges never overlap the road (the owner saw it on 29 December 2026): a bridge above has enough room below it and beside it, also where two cross close to each other or at a small angle
+- [x] The road goes on before the place where the truck loads and behind the place where it unloads. Today it begins and ends right there, so a part of the street is missing, and cars of others drive over
   nothing (the owner saw it on 29 December 2026)
-- [ ] Roundabouts are round (the owner saw it on 29 December 2026): the truck drives around a green middle, with the other roads that lead in and out
-- [ ] No two roads lie on each other or flicker, and nothing grows through a road
+- [ ] Roundabouts are round (the owner saw it on 29 December 2026; 9 of 14 are, the rest is in 5.2): the truck drives around a green middle, with the other roads that lead in and out
+- [x] No two roads lie on each other or flicker, and nothing grows through a road
 
 **2.8 Accessories in their right size, part 1**, the owner asked for it on 30 December 2026: name plates and horns are huge
-- [ ] Name plates in the window and in front, horns and mascots have a real size and stand in the right place
-- [ ] Every other accessory was looked at on every vehicle. What is quick gets fixed now
+- [x] Name plates in the window and in front, horns and mascots have a real size and stand in the right place
+- [ ] Every other accessory was looked at on every vehicle. Most were, but not all stickers, curtains and trailers
 
 ## Step 3: Wear, repair and old trucks
 

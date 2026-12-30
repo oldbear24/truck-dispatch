@@ -949,6 +949,8 @@ A released migration never changes. Up to 022 they are released, so a new rule g
 - If the empty drive to a load and the drive with it pass the same trouble, the trip notes it only once.
 - If an admin sets the fuel price of a country above about 116%, a station at a motorway there can cost more than the 135%
   that a driver pays for fuel in an emergency.
+- Whether a booked load begins with a service in the own workshop cannot be changed later. The player cancels it and books it again.
+- The roads of service trucks to breakdowns stay in the database for ever, like those of detours.
 - Nobody can send an own truck for the rest of a load that is too heavy, and the police looks only at the weight.
 - Somebody who reads the raw data can find a weight check where a truck of another company has to wait for help: it seems to
   take a break, but one of 310 or 55 minutes, and real breaks take 45. If a truck that has been weighed, or goes around a check,
