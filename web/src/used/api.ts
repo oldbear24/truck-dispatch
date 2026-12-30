@@ -1,4 +1,4 @@
-// Ads for used trucks. This is a proposal for the server, which does not have it yet: `dev/fakeUsed.ts` answers instead.
+// Ads for used trucks, as in used.go. Example data for them are in `dev/fakeUsed.ts`.
 import { request, type Look, type VehicleType } from '../api';
 import type { CarePart } from '../garage/catalogue/maintenance';
 import type { VehicleId } from '../garage/catalogue/vehicles';
@@ -36,7 +36,7 @@ export interface Ad {
   type: VehicleType;
   model: VehicleId;
   look: Look;
-  plate: Plate;
+  plate: Plate | null;
   /** What one sees from outside: from 0 to 1, and in percent. */
   dirt: number;
   body: number;
@@ -48,6 +48,8 @@ export interface Ad {
   price: number;
   /** The price of the same model at the dealer, new. */
   newPrice: number | null;
+  /** What the dealer would pay right after the purchase, if nothing is wrong with it. It follows from what this company has to pay now. */
+  dealerPays: number;
   until: number;
   check: { price: number; findings: Findings | null };
   talk: Talk | null;

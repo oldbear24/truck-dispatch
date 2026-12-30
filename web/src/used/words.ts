@@ -15,6 +15,9 @@ export const yearsText = (years: number) => `${plural(years, 'year')} old`;
 /** Such as "until 15:00", or "until Thu 09:00". */
 export const untilText = (until: number) => `until ${clock(until)}`;
 
+/** So few ads look like a small page, and many like a large one: how many columns there are at most. One place is for a line of the newspaper. */
+export const columnsFor = (ads: number) => (ads < 3 ? Math.max(2, ads + 1) : ads < 6 ? 3 : 4);
+
 /** What the photo shows, in words. */
 export function outsideText({ body, dirt }: Pick<Ad, 'body' | 'dirt'>): string {
   const rust = body >= 75 ? 'No rust that one can see' : body >= 55 ? 'A little rust' : body >= 35 ? 'Rust and some dents' : 'A lot of rust';

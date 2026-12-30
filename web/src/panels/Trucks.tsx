@@ -34,6 +34,7 @@ import { OwnPlate } from '../numbers/PlatePart';
 import { SmallPlate } from '../numbers/SmallPlate';
 import { stopText } from '../road/stops';
 import { Book } from '../care/Book';
+import { Ads } from '../used/Ads';
 import { CarePage } from '../care/CarePage';
 import { CareShort, WearLine } from '../care/CarePart';
 import { FleetCare } from '../care/FleetCare';
@@ -73,6 +74,8 @@ interface Props {
   onTrailerGone: (trailer: Trailer, how: 'sold' | 'returned', amount: number, isOther: boolean) => void;
   onCancelled: (truck: Truck, load: NextLoad) => void;
   onNew: (vehicle: { id: number; name: string }, model: Offered, how: How) => void;
+  /** Somebody has sold the company a used one. Its page says what comes next. */
+  onUsed: (vehicle: { id: number; name: string }) => void;
   onGone: (truck: Truck, how: 'sold' | 'returned', amount: number) => void;
   onDressed: (truck: Truck, name: string, price: number) => void;
   onDriver: (truck: Truck, driver: Driver | null) => void;
@@ -85,8 +88,13 @@ export function Trucks(props: Props) {
   const [drafts, setDrafts] = useState<ReadonlyMap<number, Draft>>(new Map());
   const setDraft = (id: number, draft: Draft) => setDrafts((old) => new Map(old).set(id, draft));
   const [newest, setNewest] = useState<number | null>(null);
+  /** Just bought from an ad, so nobody looks after it yet. */
+  const [bought, setBought] = useState<number | null>(null);
   if (address.isDealer) {
     return <Dealer chosen={address.model} isPhone={isPhone} fleet={fleet} balance={balance} crew={crew} speed={speed} market={market} homeCity={homeCity} onNewTrailer={onNewTrailer} onNew={(vehicle, model, how) => { setNewest(vehicle.id); onNew(vehicle, model, how); }} />;
+  }
+  if (address.isUsed) {
+    return <Ads chosen={address.ad} balance={balance} speed={speed} now={props.now} taken={fleet.map((t) => t.name)} onBought={(vehicle) => { setNewest(vehicle.id); setBought(vehicle.id); props.onUsed(vehicle); }} />;
   }
   const dressed = address.isLook && fleet.find((t) => t.id === address.truck);
   if (dressed) {
@@ -96,7 +104,8 @@ export function Trucks(props: Props) {
     );
   }
   const cared = address.isCare && fleet.find((t) => t.id === address.truck);
-  if (cared) return <CarePage key={cared.id} truck={cared} balance={balance} speed={speed} />;
+  if (cared) return <CarePage key={cared.id} truck={cared} balance={balance} speed={speed} isNew={cared.id === bought} />;
+  if (address.isCare && address.truck !== undefined && address.truck === newest) return <section className="panel" aria-label="Care" data-panel="trucks" tabIndex={-1}><div className="scroll"><p className="hint" role="status">Somebody hands you the keys…</p></div></section>;
   return <Fleet {...props} drafts={drafts} newest={newest} />;
 }
 

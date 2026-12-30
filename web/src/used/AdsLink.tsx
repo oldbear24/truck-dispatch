@@ -9,7 +9,7 @@ export function AdsLink({ ads }: { ads: readonly Pick<Ad, 'price'>[] }) {
   return (
     <Link to={{ panel: 'trucks', isUsed: true }} className="to-ads" data-choice="used">
       <b>{newspaper}</b>
-      <span>{ads.length === 0 ? 'No used trucks today' : `${plural(ads.length, 'used vehicle')}, from ${money(Math.min(...ads.map((ad) => ad.price)))}`}</span>
+      <span>{ads.length === 0 ? 'No ads today' : `${plural(ads.length, 'used vehicle')}, from ${money(Math.min(...ads.map((ad) => ad.price)))}`}</span>
       <span>Cheaper than new, but look twice.</span>
     </Link>
   );

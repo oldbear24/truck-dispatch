@@ -174,6 +174,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     trucks: <Trucks fleet={fleet} market={market} address={address} isPhone={isPhone} balance={balance} crew={crew} speed={world.speed} now={tick} homeCity={me.company.homeCity} onCancelled={onCancelled} onGone={onGone} onTrailerGone={onTrailerGone}
       onNewTrailer={(id, trailer, how) => { leave({ panel: 'trucks', trailer: id }); say(newTrailerText(id, trailer, how)); }}
       onNew={(vehicle, model, how) => { leave({ panel: 'trucks', truck: vehicle.id }); say(newVehicleText(vehicle, model, how)); }}
+      onUsed={(vehicle) => leave({ panel: 'trucks', truck: vehicle.id, isCare: true })}
       onDressed={(truck, name, price) => { leave({ panel: 'trucks', truck: truck.id }); say(dressedText(truck, name, price)); }}
       onDriver={(truck, driver) => say(assignedText(truck, driver))} />,
     people: <People chosen={address.driver} isInterview={address.isInterview === true} isPhone={isPhone} crew={crew} fleet={fleet} balance={balance} speed={world.speed} now={tick}

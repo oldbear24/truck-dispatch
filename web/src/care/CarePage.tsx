@@ -19,10 +19,10 @@ import './care.css';
 import { PartLine, StateMark, WearBar } from './Wear';
 import { about, kmText, leftText, perKmText, shortName, stateName, stateOf, wayName, wayText } from './words';
 
-interface Props { truck: Truck; balance: number | null; /** Game time per real time. */ speed: number }
+interface Props { truck: Truck; balance: number | null; /** Game time per real time. */ speed: number; /** It comes from an ad, so nobody looks after it until the player chooses. */ isNew?: boolean }
 
 /** The vehicle with its parts: how they are, what a new one costs, and who looks after them. */
-export function CarePage({ truck, balance, speed }: Props) {
+export function CarePage({ truck, balance, speed, isNew = false }: Props) {
   // An arrival and each repair change it.
   const { data: care, error, reload } = useLoaded(() => getCare(truck.id), `${truck.id} ${truck.trip?.id} ${JSON.stringify(truck.own?.care)}`);
   const [part, setPart] = useState<CarePart | null>(null);
@@ -47,7 +47,8 @@ export function CarePage({ truck, balance, speed }: Props) {
           {care && (chosen ? <PartSheet key={chosen.part} care={care} chosen={chosen} truck={truck} speed={speed} onBack={() => setPart(null)} onDone={() => { setPart(null); reload(); }} /> : (
             <>
               {!isOpen && <Ways truck={truck} care={care} balance={balance} onDone={reload} />}
-              {isOpen && <details key={care.way} className="care-who"><summary>{wayName[care.way]}<small>Change</small></summary><Ways truck={truck} care={care} balance={balance} onDone={reload} /></details>}
+              {isNew && care.way === 'self' && <p className="care-new">{truck.name} is yours now, but nobody looks after it yet. Who should do that? If you change nothing, you decide each repair yourself.</p>}
+              {isOpen && <details key={care.way} className="care-who" open={(isNew && care.way === 'self') || undefined}><summary>{wayName[care.way]}<small>Change</small></summary><Ways truck={truck} care={care} balance={balance} onDone={reload} /></details>}
               {isOpen && (
                 <section>
                   <h3>The parts</h3>
@@ -99,6 +100,7 @@ function Ways({ truck, care, balance, onDone }: { truck: Truck; care: Care; bala
         <Confirm title={asks === 'all' ? 'Let everything be done?' : asks === 'rules' ? 'Look after it by your rule?' : 'Decide each repair yourself?'} submit={price ? `Do it for ${amount(price)}` : asks === 'rules' ? 'Use my rule' : asks === 'self' ? 'Let me decide' : 'Yes, please'} isBusy={isBusy} failure={failure} canSubmit={missing(price, balance) === 0} onSubmit={send} onClose={() => { setAsks(null); clear(); }}>
           {asks === 'all' ? (
             <>
+              {care.defect && <p className="notice"><b>{careParts[care.defect.part]}: {care.defect.words}</b> This big repair has to be done first. It costs {amount(care.defect.price)}, and it is in the price below.</p>}
               <p>{price ? 'First a normal workshop brings all parts to 80%. ' : ''}From the next departure on, you pay {perKmText(care.ways.all, true)} again, and never have to think about it.</p>
               <Bill what="It costs once" price={price} balance={balance} />
             </>

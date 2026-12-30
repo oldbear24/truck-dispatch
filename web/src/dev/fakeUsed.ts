@@ -41,7 +41,7 @@ export const ads: Ad[] = all.map(([who, model, years, km, city, country, price, 
   return {
     id: i + 1, seller: { name, age, face: 40 + who * 34 + (['Katrin', 'Renate', 'Silvia', 'Hana'].includes(name) ? 0 : 1) }, headline, text: text.replaceAll('<truck>', type), type, model,
     look: { parts: {}, paint: {}, sign: '' }, plate: inventedPlate(country, i + 5), dirt: 0.3, body: condition.body ?? 100, meters: km * 1000, years, city, price: price * 100, newPrice: (models[model]?.price ?? 0) * 100 || null,
-    until: now + hours * hour, check: { price: 9000, findings: null }, talk: null, ...more,
+    dealerPays: Math.round((price * 0.78) / 50) * 5000, until: now + hours * hour, check: { price: 9000, findings: null }, talk: null, ...more,
   };
 });
 
@@ -116,13 +116,16 @@ export const museum: Museum = {
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 
+/** As many as the server usually has. `?ads=1` shows fewer. */
+let shownAds = 5;
 export function start(): void {
+  shownAds = Number(new URLSearchParams(location.search).get('ads') ?? shownAds);
   const real = window.fetch.bind(window);
   window.fetch = async (input, init) => {
     if (typeof input !== 'string' || !input.startsWith('/api/')) return real(input, init);
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
     await new Promise((r) => setTimeout(r, 200));
-    if (input === '/api/used') return json(ads);
+    if (input === '/api/used') return json(ads.slice(0, shownAds));
     if (input === '/api/dealer') return json({ models: dealer, parts: {}, paint: 0 });
     if (input === '/api/barn') return json(finds);
     const [, findId, act] = /^\/api\/barn\/(\d+)\/(\w+)$/.exec(input) ?? [];
