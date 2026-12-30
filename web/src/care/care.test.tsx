@@ -79,6 +79,7 @@ describe('the care for a vehicle', () => {
     expect(truckState(truck({ own: { busy: { with: 'workshop', until: 50 } } }), 10, names)).toBe('Gets new parts in a workshop in jena');
     expect(truckState(truck({ own: { busy: { with: 'workshop', until: 50 } } }), 60, names)).toMatch(/^Waits/);
     expect(['repair', 'inspection'].map((kind) => lineName({ kind: kind as 'repair', amount: -100 }))).toEqual(['New parts', 'Mechanic for a used vehicle']);
+    expect(lineName({ kind: 'repair', amount: 3691 })).toBe('Money back for new parts');
   });
 
   it('has addresses of its own', () => {
