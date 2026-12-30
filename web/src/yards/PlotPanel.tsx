@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import { isCalm } from '../motion';
-import { build, getYardCatalogue, type Plot, stopBuilding, tearDown, type Truck, type Yard, type YardCatalogue } from '../api';
+import { build, getDealer, getYardCatalogue, type Plot, stopBuilding, tearDown, type Truck, type Yard, type YardCatalogue } from '../api';
 import { Failed } from '../Failed';
 import { clock, duration, money } from '../format';
 import { useDecision } from '../hooks/useDecision';
@@ -12,6 +12,7 @@ import { Trouble } from '../panels/Trouble';
 import type { Service } from '../service/service';
 import { ServiceStation } from '../service/ServiceStation';
 import { Confirm } from '../shop/Confirm';
+import { about, dueNow, realTime } from '../shop/words';
 import { type BuildingKind, type BuildingLevel, buildingNames, type PlotView } from '../yard/plots';
 import { Asleep } from './Books';
 import { Ask } from './LandPanel';
@@ -39,6 +40,8 @@ interface Props {
 export function PlotPanel({ yard, plot, balance, speed, now, onPreview, service, everybody, companyId }: Props) {
   const { data: catalogue, error, reload } = useLoaded(getYardCatalogue, 'catalogue');
   const state = plot.site ? 'site' : plot.kind ? 'building' : 'free';
+  /** A player with only one truck should hear of a second one before the money is gone. */
+  const first = !plot.kind && <SecondTruck trucks={trucksOf(everybody, companyId)} balance={balance} />;
   /** It works on while its next level is built. */
   const station = plot.kind === 'workshop' && plot.level > 0 && !yard.isAsleep && <ServiceStation yard={yard.id} {...{ service, everybody, companyId, speed, now }} />;
   return (
@@ -50,8 +53,8 @@ export function PlotPanel({ yard, plot, balance, speed, now, onPreview, service,
       </header>
       {error && !catalogue && <Trouble what="The list of buildings" isOld={false} error={error} onRetry={reload} />}
       {catalogue && (state === 'site'
-        ? <Site key={plot.plot} yard={yard} plot={plot} catalogue={catalogue} now={now} station={station} />
-        : <Choice station={station} key={`${plot.plot} ${plot.kind} ${plot.level}`} {...{ yard, plot, catalogue, balance, speed, now, onPreview }} />)}
+        ? <Site key={plot.plot} yard={yard} plot={plot} catalogue={catalogue} now={now} speed={speed} station={station} />
+        : <Choice station={station} first={first} key={`${plot.plot} ${plot.kind} ${plot.level}`} {...{ yard, plot, catalogue, balance, speed, now, onPreview }} />)}
     </section>
   );
 }
@@ -62,7 +65,7 @@ const show = (label: HTMLElement) => requestAnimationFrame(() => label.scrollInt
 const levelText = (level: number) => `Level ${level}`;
 
 /** What can be built here. The chosen one already stands in the picture. */
-function Choice({ yard, plot, catalogue, balance, speed, now, onPreview, station }: Omit<Props, 'service' | 'everybody' | 'companyId'> & { catalogue: YardCatalogue; station: ReactNode }) {
+function Choice({ yard, plot, catalogue, balance, speed, now, onPreview, station, first }: Omit<Props, 'service' | 'everybody' | 'companyId'> & { catalogue: YardCatalogue; station: ReactNode; first: ReactNode }) {
   const offers = offersFor(plot, yard.plots, yard.size, catalogue, balance);
   const [kind, setKind] = useState<BuildingKind | null>(plot.kind);
   const chosen = offers.find((o) => o.kind === kind);
@@ -87,7 +90,7 @@ function Choice({ yard, plot, catalogue, balance, speed, now, onPreview, station
   const details = kind && terms && (
     <div className="plot-levels">
       <Look levels={terms.map((_, i) => (i + 1) as BuildingLevel)} now={plot.level} shown={current} onShow={(level) => setShown(level === plot.level ? null : level)} />
-      <Facts lines={factsOf(kind, current, terms[current - 1]!, catalogue.billDays)} today={today} costs={terms[current - 1]!.costs} billDays={catalogue.billDays} />
+      <Facts lines={factsOf(kind, current, terms[current - 1]!, catalogue.billDays)} today={today} costs={terms[current - 1]!.costs} billDays={catalogue.billDays} speed={speed} />
       {current > plot.level + 1 && <p className="hint">{current > catalogue.sizes[yard.size].allows[kind].level ? `Level ${current} needs a larger yard.` : `Level ${current} comes later. It begins with level ${plot.level + 1}.`}</p>}
     </div>
   );
@@ -96,6 +99,7 @@ function Choice({ yard, plot, catalogue, balance, speed, now, onPreview, station
       <div className="plot-body">
         {plot.kind ? <>{station}<Now plot={plot} catalogue={catalogue} />{yard.isAsleep && <Asleep />}{plot.kind === 'fuel' && yard.fuel && <Station yard={yard} fuel={yard.fuel} now={now} />}{details}<Away yard={yard} plot={plot} catalogue={catalogue} /></> : (
           <>
+          {first}
           <NextTruck catalogue={catalogue} />
           <fieldset className="plot-kinds">
             <legend className="sr-only">Building</legend>
@@ -120,13 +124,31 @@ function Choice({ yard, plot, catalogue, balance, speed, now, onPreview, station
           <Failed failure={failure} />
           {chosen.why && <p className="notice is-calm">{chosen.why}</p>}
           <p className="plot-deal"><span>{levelText(chosen.level)} is ready after</span> <b>{time(chosen.terms.hours)}</b></p>
-          {chosen.terms.paysBackDays != null && <p className="plot-deal"><span>Has paid for itself after</span> <b>{paysBackText(chosen.terms.paysBackDays, speed)}</b></p>}
+          {chosen.terms.paysBackDays != null && <p className="plot-deal"><span>Pays for itself after</span> <b>{paysBackText(chosen.terms.paysBackDays, speed)}</b></p>}
           <button type="button" className="action" aria-disabled={isBusy || chosen.why !== null} onClick={() => { if (!chosen.why) start(chosen); }}>
             {isBusy ? 'One moment…' : `${plot.kind ? `Build level ${chosen.level}` : `Build the ${buildingNames[chosen.kind].toLowerCase()}`} for ${money(chosen.terms.price)}`}
           </button>
         </footer>
       ))}
     </>
+  );
+}
+
+/** Vans do not count: they earn much less. */
+export const trucksOf = (everybody: readonly Truck[], companyId: number) => everybody.filter((t) => t.companyId === companyId && t.type === 'truck').length;
+
+/** The money of the first days is enough for a building, but not for a truck, and a truck brings much more. */
+function SecondTruck({ trucks, balance }: { trucks: number; balance: number | null }) {
+  const { data } = useLoaded(getDealer, 'dealer', true);
+  if (trucks !== 1) return null;
+  const prices = data?.models.flatMap((m) => (m.type === 'truck' && m.lease ? dueNow(m, 'lease') : [])) ?? [];
+  return <SecondTruckText price={prices.length ? Math.min(...prices) : null} balance={balance} />;
+}
+
+export function SecondTruckText({ price, balance }: { /** To lease the cheapest one, or null when nobody knows. */ price: number | null; balance: number | null }) {
+  const missing = price === null ? 0 : price - (balance ?? 0);
+  return (
+    <p className="notice is-calm next-truck">Get a second truck first. It brings much more than a building.{price !== null && ` You can lease one with ${money(price)}${missing > 0 ? `, so you need ${money(Math.ceil(missing / 100) * 100)} more` : ''}.`} <Link to={{ panel: 'trucks', isDealer: true }}>Look at the trucks</Link></p>
   );
 }
 
@@ -166,17 +188,17 @@ function Look({ levels, now, shown, onShow }: { levels: BuildingLevel[]; now: nu
 }
 
 /** What a level does. `today` holds the same lines of the level that stands there, and what is not among them gets better. */
-function Facts({ lines, today = null, costs, billDays }: { lines: string[]; today?: string[] | null; costs: number; billDays: number }): ReactNode {
+function Facts({ lines, today = null, costs, billDays, speed }: { lines: string[]; today?: string[] | null; costs: number; billDays: number; /** Game hours for each real one. */ speed: number }): ReactNode {
   return (
     <ul className="plot-facts">
       {lines.map((line) => <li key={line} className={today && !today.includes(line) ? 'is-better' : undefined}>{line}{today && !today.includes(line) && <span className="better">Better</span>}</li>)}
-      <li className="is-cost">Costs {money(costs)} every {billDays} game days</li>
+      <li className="is-cost">Costs {money(costs)} every {billDays} game days, which are {about(realTime(billDays, speed))}</li>
     </ul>
   );
 }
 
 /** A building site: how far it is, when it is finished, and the way back. */
-function Site({ yard, plot, catalogue, now, station }: { yard: Yard; plot: Plot; catalogue: YardCatalogue; now: number; station: ReactNode }) {
+function Site({ yard, plot, catalogue, now, speed, station }: { yard: Yard; plot: Plot; catalogue: YardCatalogue; now: number; speed: number; station: ReactNode }) {
   const site = plot.site!;
   const { price } = catalogue.buildings[plot.kind!][site.level - 1]!;
   const { freeMinutes, percentLater } = catalogue.stop;
@@ -195,7 +217,7 @@ function Site({ yard, plot, catalogue, now, station }: { yard: Yard; plot: Plot;
         <span>Level {site.level} is ready</span><b>{clock(site.endsAt)}</b><span className="when">in {duration(site.endsAt - now)}</span>
         <Built site={site} now={now} />
       </div>
-      <Facts lines={factsOf(plot.kind!, site.level, catalogue.buildings[plot.kind!][site.level - 1]!, catalogue.billDays)} costs={catalogue.buildings[plot.kind!][site.level - 1]!.costs} billDays={catalogue.billDays} />
+      <Facts lines={factsOf(plot.kind!, site.level, catalogue.buildings[plot.kind!][site.level - 1]!, catalogue.billDays)} costs={catalogue.buildings[plot.kind!][site.level - 1]!.costs} billDays={catalogue.billDays} speed={speed} />
       <p className="hint">{now < freeUntil ? `If you stop until ${clock(freeUntil)}, you get all of the money back.` : `If you stop now, you get ${money(back)} back.`}</p>
       <button type="button" className="plain" onClick={() => setIsAsking(true)}>Stop building</button>
       {isAsking && (

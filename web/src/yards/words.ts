@@ -16,8 +16,8 @@ export const purposes: Record<BuildingKind, string> = {
 /** What a level does, as short lines. A number that the server does not send is left out. */
 export function factsOf(kind: BuildingKind, level: BuildingLevel, { does }: LevelTerms, billDays: number): string[] {
   const lines: Record<BuildingKind, (string | undefined | 0)[]> = {
-    workshop: [does.fewerBreakdowns && `${does.fewerBreakdowns}% fewer breakdowns after a service of ${does.minutes} min`, does.serviceTrucks && plural(does.serviceTrucks, 'service truck')],
-    warehouse: [does.loads && plural(does.loads, 'load of your own', 'loads of your own')],
+    workshop: [does.fewerBreakdowns && `${does.fewerBreakdowns}% fewer breakdowns for trucks that get a service here. It takes ${does.minutes} min in the game`, does.serviceTrucks && plural(does.serviceTrucks, 'service truck')],
+    warehouse: [does.loads && plural(does.loads, 'more load that only you see', 'more loads that only you see')],
     office: [level > 1 && 'A second dispatcher can work for you', does.cities && `You also see the loads of the ${does.cities} nearest cities`, does.perLoad && `A dispatcher costs ${money(does.perLoad)} for a load`].filter((l) => l !== false),
     fuel: [does.litres && `A tank of ${does.litres.toLocaleString('en-GB')} l, for ${does.percentOff}% less than in the city`],
     wash: ['Your vehicles shine after they leave from here'],

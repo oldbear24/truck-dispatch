@@ -9,6 +9,7 @@ import { CallOffer } from '../service/CallOffer';
 import { type Service, callTitle, doesText, jobOf, keepsOf, openCalls, positionOf, stageOf } from '../service/service';
 import { ServiceSign } from '../service/ServiceSign';
 import '../service/service.css';
+import { isNear } from './near';
 import { Pin } from './Pin';
 import { PinCard } from './PinCard';
 
@@ -32,6 +33,8 @@ interface Props {
 
 /** While it helps a vehicle that is on the map, it stands beside it. */
 const beside: [number, number] = [34, 12];
+/** From far away, the yard lies under the sign of its city. There, a service truck stands to the left: trucks are above, the yard is below and the name is at the right. */
+const aside = 36;
 
 /** Strangers who wait for help, and all service trucks on the road. */
 export function ServiceSigns({ map, isShown, service, companyId, everybody, roads, call, truck, speed, now, tick, onCall, onTruck, onClose }: Props) {
@@ -47,12 +50,16 @@ export function ServiceSigns({ map, isShown, service, companyId, everybody, road
       for (const { id, job } of away) {
         const pin = pins.current.get(id);
         if (!pin || !job) continue;
-        pin.setLngLat(positionOf(job, roads.get(job.routeId)!, now()));
-        pin.setOffset(job.truckId !== null && stageOf(job, now()) === 'works' ? beside : [0, 0]);
+        const road = roads.get(job.routeId)!;
+        const at = positionOf(job, road, now());
+        pin.setLngLat(at);
+        // It comes back to its road softly while it drives away.
+        const far = isNear(map) ? aside : map.project(at).dist(map.project([road[0]![0], road[0]![1]]));
+        pin.setOffset(job.truckId !== null && stageOf(job, now()) === 'works' ? beside : [Math.min(0, far - aside), 0]);
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [isShown]);
+  }, [map, isShown]);
   const job = truck && jobOf(truck, tick);
   const road = job && roads.get(job.routeId);
   const at = job && road && positionOf(job, road, tick);
