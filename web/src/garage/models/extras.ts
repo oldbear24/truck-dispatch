@@ -125,18 +125,20 @@ function addBeacons(job: Job, cab: Cab): void {
 
 function addHorns(job: Job, cab: Cab): void {
   const { b, fitted } = job;
-  const { y, front, back, half } = deck(job, cab);
-  const trumpet = (x: number, z: number, long: number, wide: number, high = y + 0.13) => {
+  const { y, front, half } = deck(job, cab);
+  const trumpet = (x: number, z: number, all: number, wide: number) => {
+    const high = y + 0.09;
+    const long = all / 1.28; // the bell reaches out in front of `x`
     b.rod(wide * 0.3, long, [x - long / 2, high, z], 'x', bright, chrome, 10, wide * 0.42);
     b.rod(wide * 0.42, long * 0.28, [x + long * 0.13, high, z], 'x', bright, chrome, 12, wide);
     b.rod(wide * 0.8, 0.012, [x + long * 0.27, high, z], 'x', '#2a3037', steel, 10);
-    for (const at of [0.2, 0.8]) b.box([0.05, high - y, 0.05], [x - long * at, y, z], dark, plastic);
+    for (const at of [0.2, 0.8]) b.box([0.03, high - y, 0.03], [x - long * at, y, z], dark, plastic);
   };
   const x = front - (fitted.lightbar ? 0.22 : 0.12);
-  if (fitted.horns === 'horns-twin') b.mirrored(() => trumpet(x, half * 0.36, Math.min(0.62, Math.max(0.42, front - back - 0.3)), 0.12));
+  if (fitted.horns === 'horns-twin') b.mirrored(() => trumpet(x, half * 0.36, 0.45, 0.07));
   if (fitted.horns === 'horns-train') {
-    [-0.56, -0.28, 0, 0.28, 0.56].forEach((part, i) => trumpet(x - Math.abs(i - 2) * 0.05, part * half, [0.42, 0.6, 0.78, 0.66, 0.5][i]!, 0.13));
-    b.box([0.12, 0.05, half * 1.3], [x - 0.42, y + 0.014, 0], iron, steel);
+    [0.3, 0.37, 0.45, 0.4, 0.33].forEach((long, i) => trumpet(x - Math.abs(i - 2) * 0.03, (i - 2) * 0.19, long, 0.065));
+    b.box([0.1, 0.04, 0.86], [x - 0.19, y + 0.014, 0], iron, steel);
   }
 }
 
@@ -253,22 +255,23 @@ function addPlate({ b, fitted, vehicle }: Job, { shell, plate, windscreen }: Cab
   if (!fitted.plate) return;
   const text = vehicle.name || 'No name';
   if (fitted.plate === 'plate-window') {
-    // Behind the glass, a bit above the dashboard
-    const y = windscreen.low + 0.15;
-    const wide = Math.min(0.95, windscreen.half * 1.1);
-    // The glass leans back, so its upper corners are the narrowest places.
-    const x = Math.min(shell.at(y).front - 0.07, shell.frontAt(y + 0.1, wide / 2 + 0.02) - 0.025);
-    b.box([0.03, 0.2, wide + 0.04], [x - 0.02, y - 0.1, 0], '#2a1a14', plastic);
-    b.faces([[[x, y - 0.085, wide / 2], [x, y - 0.085, -wide / 2], [x, y + 0.085, -wide / 2], [x, y + 0.085, wide / 2]]], '#fff6d8', { gloss: 0.2, dirt: 0, glow: '#ffdf9a', glowPower: 0.5 });
-    b.picture({ kind: 'text', text, style: 'lit' }, [wide, 0.17], [x + 0.008, y, 0], [0, 0, -1], [0, 1, 0]);
+    // It stands on the dashboard, right behind the glass and on the side of the passenger.
+    const [wide, high] = [Math.min(0.5, windscreen.half * 0.62), 0.11];
+    const [y, z] = [windscreen.low + high / 2 - 0.01, windscreen.half * 0.06 + wide / 2];
+    // The glass leans back and has round corners, so the upper corner on the outside is the narrowest place.
+    const x = Math.min(shell.at(y).front - 0.05, shell.frontAt(y + high / 2 + 0.01, z + wide / 2 + 0.02) - 0.025);
+    b.box([0.03, high + 0.02, wide + 0.03], [x - 0.02, y - high / 2 - 0.01, z], '#2a1a14', plastic);
+    b.faces([[[x, y - high / 2, z + wide / 2], [x, y - high / 2, z - wide / 2], [x, y + high / 2, z - wide / 2], [x, y + high / 2, z + wide / 2]]], '#fff6d8', { gloss: 0.2, dirt: 0, glow: '#ffdf9a', glowPower: 0.5 });
+    b.picture({ kind: 'text', text, style: 'lit' }, [wide, high], [x + 0.008, y, z], [0, 0, -1], [0, 1, 0]);
     return;
   }
-  const { y, width } = plate;
+  const { y } = plate;
+  const [width, high] = [Math.min(0.52, plate.width), 0.12];
   const lean = shell.at(y + 0.05).front - shell.at(y - 0.05).front;
   const x = shell.at(y).front;
-  b.place([x + 0.035, y - 0.095, 0], { z: (Math.atan2(-lean, 0.1) * 180) / Math.PI }, () => {
-    b.block([0.05, 0.19, width + 0.03], [0, 0, 0], '#26313d', { gloss: 0.6 }, 0.015);
-    b.picture({ kind: 'text', text, style: 'plate' }, [width, 0.165], [0.03, 0.095, 0], [0, 0, -1], [0, 1, 0]);
+  b.place([x + 0.035, y - high / 2 - 0.01, 0], { z: (Math.atan2(-lean, 0.1) * 180) / Math.PI }, () => {
+    b.block([0.05, high + 0.02, width + 0.02], [0, 0, 0], '#26313d', { gloss: 0.6 }, 0.015);
+    b.picture({ kind: 'text', text, style: 'plate' }, [width, high], [0.03, high / 2 + 0.01, 0], [0, 0, -1], [0, 1, 0]);
   });
 }
 
@@ -317,34 +320,34 @@ function addMascot(job: Job, cab: Cab): void {
 }
 
 function buildMascot({ b, fitted }: Job, { shell, windscreen: { low, high, half } }: Cab): void {
-  const x = shell.at(low).front - 0.24;
-  const spot: Vec = [x, low - 0.02, half * 0.52];
+  // Further to the side than a lit name plate
+  const spot: Vec = [shell.at(low).front - 0.12, low - 0.02, half * 0.76];
   switch (fitted.mascot) {
-    case 'mascot-dog': return addDog(b, spot);
-    case 'mascot-cactus': return void b.place(spot, {}, () => {
+    case 'mascot-dog': return void b.place(spot, {}, () => b.scaled([0.44, 0.44, 0.44], () => addDog(b)));
+    case 'mascot-cactus': return void b.place(spot, {}, () => b.scaled([0.48, 0.48, 0.48], () => {
       b.rod(0.07, 0.1, [0, 0.05, 0], 'y', '#b5562f', cloth, 10, 0.09);
       b.ball([0.13, 0.26, 0.13], [0, 0.2, 0], '#4f9a4a', cloth);
       b.ball([0.07, 0.13, 0.07], [0, 0.22, 0.09], '#5fae57', cloth, { x: 25 });
       b.ball([0.06, 0.11, 0.06], [0, 0.25, -0.09], '#5fae57', cloth, { x: -25 });
       b.ball([0.06, 0.05, 0.06], [0, 0.34, 0], '#ef6fa0', cloth);
-    });
-    case 'mascot-duck': return void b.place(spot, { y: -20 }, () => {
+    }));
+    case 'mascot-duck': return void b.place(spot, { y: -20 }, () => b.scaled([0.4, 0.4, 0.4], () => {
       b.ball([0.24, 0.16, 0.18], [0, 0.08, 0], '#ffd02e', { gloss: 0.5 });
       b.ball([0.14, 0.14, 0.13], [0.06, 0.2, 0], '#ffd02e', { gloss: 0.5 });
       b.ball([0.09, 0.03, 0.08], [0.14, 0.19, 0], '#f0741e', { gloss: 0.5 });
       b.mirrored(() => b.ball([0.025, 0.03, 0.02], [0.115, 0.225, 0.04], '#12161a', { gloss: 0.8 }, {}, 5));
       b.ball([0.07, 0.07, 0.05], [-0.12, 0.13, 0], '#ffd02e', { gloss: 0.5 }, { z: -30 });
-    });
+    }));
     case 'mascot-dice': {
       const top = high + 0.03;
       const back = shell.at(high).front - 0.11;
-      for (const [z, long, turn] of [[0.02, 0.32, 20], [0.15, 0.4, -15]] as const) {
-        b.pipe([[back, top, 0.08], [back, top - long, z]], 0.006, '#f3ead8', cloth, 4);
-        b.place([back, top - long - 0.12, z], { y: turn }, () => {
+      for (const [z, long, turn] of [[0.035, 0.17, 20], [0.115, 0.22, -15]] as const) {
+        b.pipe([[back, top, 0.075], [back, top - long, z]], 0.004, '#f3ead8', cloth, 4);
+        b.place([back, top - long - 0.07, z], { y: turn }, () => b.scaled([0.58, 0.58, 0.58], () => {
           b.block([0.12, 0.12, 0.12], [0, 0, 0], '#f6f1e4', { gloss: 0.4 }, 0.018);
           for (const [u, v] of [[-0.03, 0.03], [-0.03, 0.06], [-0.03, 0.09], [0.03, 0.03], [0.03, 0.06], [0.03, 0.09]] as const) b.box([0.004, 0.02, 0.02], [0.061, v - 0.01, u], '#a3201c');
           for (const [u, v] of [[0, 0.06], [-0.03, 0.03], [0.03, 0.09]] as const) b.mirrored(() => b.box([0.02, 0.02, 0.004], [u, v - 0.01, 0.061], '#a3201c'));
-        });
+        }));
       }
       return;
     }
@@ -373,9 +376,9 @@ function buildMascot({ b, fitted }: Job, { shell, windscreen: { low, high, half 
 }
 
 /** A brown dog with one white ear, who looks out of the windscreen. */
-function addDog(b: Kit, [x, y, z]: Vec): void {
+function addDog(b: Kit): void {
   const [fur, white] = ['#a8703a', '#f3e6d2'];
-  b.place([x, y, z], { y: 14 }, () => {
+  b.place([0, 0, 0], { y: 14 }, () => {
     b.ball([0.24, 0.3, 0.24], [-0.05, 0.1, 0], fur, cloth);
     b.ball([0.1, 0.22, 0.16], [0.05, 0.1, 0], white, cloth);
     b.ball([0.24, 0.22, 0.23], [0.02, 0.33, 0], fur, cloth);
