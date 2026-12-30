@@ -19,7 +19,11 @@ describe('an ad', () => {
     const after = page({ ...first, check: { ...first.check, findings } });
     expect(after).toContain('What the mechanic has found');
     expect(after).toContain('24% <small>bad</small>');
-    expect(partsOf(findings)[0]!.part).toBe('gearbox');
+    // What the seller has left out stands on top, with its big price.
+    expect(partsOf(findings)[0]).toMatchObject({ part: 'gearbox', defect: 'worn out by the mountains', price: 310_000 });
+    expect(before).not.toContain('mountains');
+    expect(JSON.stringify(ads)).not.toContain('mountains');
+    expect(after).toContain('Worn out by the mountains.');
     const { list, price } = repairsOf(findings);
     expect(price).toBe(list.reduce((sum, r) => sum + r.price, 0));
     expect(list.every(({ percent }) => percent < 60)).toBe(true);

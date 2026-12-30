@@ -11,7 +11,7 @@ export interface Findings {
   /** Percent for every part. */
   parts: Partial<Record<CarePart, number>>;
   /** What it costs to make each worn part new, in a workshop of the city or the own one, and how many game minutes it takes. */
-  repairs: { part: CarePart; price: number; minutes: number }[];
+  repairs: { part: CarePart; price: number; minutes: number; /** What the seller has left out, such as "worn out by the mountains". The first repair of this part is a big one, once. */ defect: string | null }[];
 }
 
 /** Whether the seller has taken an offer, has named another price, does not go down, or does not want to talk any more. */

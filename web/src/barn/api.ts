@@ -19,12 +19,12 @@ export interface Find {
   wayHours: number;
   /** On its way. */
   arrivesAt: number | null;
-  /** It decides the shape under the blanket. The page tells its name only when the blanket is gone. */
-  model: VehicleId;
-  name: string;
-  plate: Plate;
+  /** How it looks under its blanket. Nothing else about it is told before the blanket is gone. */
+  shape: 'long' | 'round';
+  /** Null until then. */
+  known: { model: VehicleId; name: string; plate: Plate } | null;
   barn: Barn;
-  /** What each open step costs, and how many game hours it takes. */
+  /** What each open step costs, and how many game hours it takes. None while it is covered. */
   steps: { step: RestoreStep; price: number; hours: number }[];
   work: { step: RestoreStep; startedAt: number; endsAt: number } | null;
   /** Why the work cannot begin now, such as "you need a workshop". Null if it can. */

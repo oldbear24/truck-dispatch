@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { formatAddress, parseAddress } from '../address';
 import { finds } from '../dev/fakeUsed';
 import { restoreSteps } from '../garage/catalogue/barn';
-import { modelOf, vehicleModels } from '../garage/catalogue/vehicles';
+import { vehicleModels } from '../garage/catalogue/vehicles';
 import type { Find } from './api';
 import { BarnCard, BarnFind } from './BarnFind';
 import { firstLook, stepText } from './words';
@@ -21,10 +21,14 @@ describe('something from a barn', () => {
     for (const find of [heard, { ...heard, state: 'coming' as const, arrivesAt: Date.now() + 1e6 }, covered]) {
       const text = page(find);
       expect(text).toContain('Something large under a brown blanket.');
-      expect(text).not.toContain(modelOf(find.model).name);
-      expect(text).not.toContain(find.name);
+      // Neither the page nor the data say what it is.
+      const old = vehicleModels.filter((m) => m.isOld);
+      for (const word of [...old.flatMap((m) => [m.name, m.id]), 'Murmel', 'TD 00']) {
+        expect(text).not.toContain(word);
+        expect(JSON.stringify(find)).not.toContain(word);
+      }
     }
-    expect(page({ ...covered, barn: { done: [] } })).toContain(firstLook[covered.model]!.called);
+    expect(page({ ...covered, barn: { done: [] }, known: started.known })).toContain(firstLook[started.known!.model]!.called);
   });
 
   it('can only be repaired with money, with a workshop and one step after the other', () => {
