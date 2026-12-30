@@ -171,6 +171,7 @@ driving them until they break, and twenty trucks can be cared for by rules.
 - [ ] Drivers in 3D: they walk around the yard, drink coffee and wash their trucks (M4)
 - [ ] Clothes in the colours of the company (new): jackets for drivers and mechanics, a hat in winter
 - [ ] Life around the yard (new): the postman comes in the morning, a cat sits on the wall, and Colleague is not happy about it
+- [ ] Service trucks and trucks drive in and out through the gate of the yard. Today they appear and disappear at their place
 - [ ] Drivers of one company greet each other (new): they flash their lights when they meet, seen in "Ride along"
 - [ ] Lunch of the country (new): at a rest area, the driver writes what is for lunch, such as svíčková, currywurst or pierogi. The player collects the menu
 - [ ] Better dispatchers: regions, cargo, home every few days, and vans. With skill, mistakes and character (M3)
