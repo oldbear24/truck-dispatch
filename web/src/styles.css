@@ -609,5 +609,7 @@ summary:hover { color: var(--headlight); }
 
 @media (prefers-reduced-motion: reduce) {
   .confetti { display: none; }
-  *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
+  /* No duration for transitions, not even 1ms: with one, everything that changes gets a transition, also the width of
+     a switch, and Bar.tsx measured the old one again and again. */
+  *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 0s !important; transition-delay: 0s !important; }
 }

@@ -15,7 +15,12 @@ export const switchesIn = (room: number, width: number, panels: number): number 
 /** The balance and what stands at the right always keep their room, and the switches get the rest. */
 function useSwitches(bar: RefObject<HTMLElement | null>, panels: number): number {
   const [count, setCount] = useState(panels);
+  const tries = useRef(0);
   const measure = () => {
+    // Only a few times for each picture. If the number does not settle, such as while a width is still moving, the next
+    // drawing measures again. Without a limit, React would give up, and the whole page would be empty.
+    if (tries.current === 0) requestAnimationFrame(() => { tries.current = 0; });
+    if (++tries.current > 4) return;
     const el = bar.current!;
     const { paddingLeft, paddingRight, columnGap } = getComputedStyle(el);
     const boxes = [...el.querySelectorAll('.bar-after > *')].map((c) => c.getBoundingClientRect());
