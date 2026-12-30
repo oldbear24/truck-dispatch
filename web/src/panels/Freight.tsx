@@ -1,7 +1,7 @@
-import { type FocusEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type FocusEvent, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
 import type { City, Freight as Offer, Order, Truck, VehicleType } from '../api';
 import type { Address } from '../address';
-import { useCityName, useNames, usePlaceName } from '../cities';
+import { Cities, isNotOpen, notOpenText, useCityName, useNames, usePlaceName } from '../cities';
 import { countryOf } from '../country';
 import { emptyGoals, endOf, nextLoads } from '../fleet';
 import { clock, kilometres, money, perKm, plural } from '../format';
@@ -11,13 +11,14 @@ import { Link } from '../Link';
 import { Icon } from '../Icon';
 import { type Look, byKeyboard, lights } from '../map/look';
 import { LoadsMap } from '../map/RoadMap';
-import { isLocal, loadEnds, standsAt } from '../names';
+import { isLocal, listText, loadEnds } from '../names';
 import { go } from '../navigation';
 import { type Notes, shortNote } from '../notebook';
 import { shortPlaceName } from '../places';
-import { whereNext } from '../text';
+import { vansText } from '../stop/Stopped';
+import { endsAt, whereNext } from '../text';
 import { LoadTags, OtherLoads } from '../trailers/Tags';
-import { isForOthers, useTrailers } from '../trailers/trailers';
+import { isForOthers, isFree, useTrailers } from '../trailers/trailers';
 import { TruckSign, VehicleName } from '../TruckSign';
 import { firstType, typeName, typesOf } from '../vehicles';
 import { Lane } from './Places';
@@ -52,7 +53,9 @@ export function Freight({ address, market, notes, cities, fleet, speed, onDone }
   // A city that the last truck has left has nothing to show any more.
   const from = visible.find((c) => c === address.from);
 
-  const order: Order | null = offer ? { freight: offer } : address.city !== undefined ? { to: address.city } : null;
+  const wanted = useTrailers()?.find((t) => t.id === address.fetch && isFree(t));
+  const fetch = wanted && (offer || wanted.cityId === address.city) ? { fetch: wanted } : {};
+  const order: Order | null = offer ? { freight: offer, ...fetch } : address.city !== undefined ? { to: address.city, ...fetch } : null;
   /** Where a vehicle can load without driving there empty first. */
   const has = (city: string) => own.some((t) => endOf(t).city === city);
   /** What only others can take, or only after an empty drive. */
@@ -92,6 +95,7 @@ export function Freight({ address, market, notes, cities, fleet, speed, onDone }
         {others.length > 0 && (
           <details className="out-of-reach">
             <summary>{vehicle === 'truck' && own.length > 0 ? 'After an empty drive' : `Where no ${vehicle} of yours can load`} ({plural(others.length, 'city', 'cities')})</summary>
+            {vehicle === 'van' && <p className="hint">{vansText}</p>}
             {others.map(cityLoads)}
           </details>
         )}
@@ -102,10 +106,10 @@ export function Freight({ address, market, notes, cities, fleet, speed, onDone }
     <Split id="freight" list={list} about={order ? 'Trip plan' : 'Your vehicles'} isChosen={address.offer !== undefined || address.isEmpty === true} hasOwnStart
       back={address.city !== undefined ? 'All cities' : 'All loads'}>
       {order && fleet.length > 0 ? (
-        <Plan key={'to' in order ? order.to : order.freight.id} order={order} truckId={address.truck} fleet={fleet} notes={notes} speed={speed}
+        <Plan key={`${'to' in order ? order.to : order.freight.id} ${order.fetch?.id}`} order={order} truckId={address.truck} fleet={fleet} notes={notes} speed={speed}
           isOpen={!offer || (market.byCity.get(offer.from)?.some((f) => f.id === offer.id) ?? true)}
           paid={'to' in order ? [...market.byCity.values()].flat().filter((f) => f.to === order.to) : []}
-          onPlan={(o, truck) => go({ panel: 'freight', from, vehicle: fleet.find((t) => t.id === truck)?.type, ...('to' in o ? { isEmpty: true, city: o.to } : { offer: o.freight.id }), truck })}
+          onPlan={(o, truck) => go({ panel: 'freight', from, vehicle: fleet.find((t) => t.id === truck)?.type, ...('to' in o ? { isEmpty: true, city: o.to } : { offer: o.freight.id }), truck, fetch: o.fetch?.id })}
           onDone={onDone} onRefused={market.reload} />
       ) : address.offer !== undefined ? (
         <div className="scroll">{isLoading ? <p className="hint" role="status">Looking for this load…</p> : <Gone />}</div>
@@ -251,8 +255,10 @@ const nearest = 8;
 /** Beside the list, before the player has chosen a load: where the vehicles of one type are, and the trips without a load. */
 function Start({ fleet, vehicle, cities, notes, from, loads, pointed }: Pick<Props, 'fleet' | 'cities' | 'notes'> & { vehicle: VehicleType; from?: string; loads: Offer[]; pointed: Look | null }) {
   const names = useNames();
-  const parked = fleet.filter((t) => t.cityId);
-  const goals = emptyGoals(cities, parked);
+  const parked = fleet.filter((t) => t.cityId || (t.at && !t.at.load));
+  const late = parked.filter((t) => (t.own?.looksLaterUntil ?? 0) > Date.now());
+  const goals = emptyGoals(cities.filter((c) => !isNotOpen(c)), parked);
+  const closed = cities.filter(isNotOpen).map((c) => c.name);
   const goal = ({ city: c, truck }: (typeof goals)[number]) => (
     <li key={c.id}>
       <Link to={{ panel: 'freight', isEmpty: true, city: c.id, from, vehicle, truck: truck.id }} data-choice={`city-${c.id}`}>
@@ -273,7 +279,7 @@ function Start({ fleet, vehicle, cities, notes, from, loads, pointed }: Pick<Pro
       {goals.length > 0 ? (
         <section className="plan-facts to-cities">
           <h2>Drive empty to another city</h2>
-          <p className="hint">You pay for this trip yourself, and you see the freight as soon as the {vehicle} is on its way. The nearest cities come first, and the notes are from earlier visits.</p>
+          <p className="hint">You pay for this trip yourself, and you see the freight as soon as the {vehicle} is on its way{late.length > 0 && `, but a little later with ${listText(late.map((t) => t.name))}`}. The nearest cities come first, and the notes are from earlier visits.</p>
           <ul className="places">
             {goals.slice(0, nearest).map(goal)}
           </ul>
@@ -283,6 +289,7 @@ function Start({ fleet, vehicle, cities, notes, from, loads, pointed }: Pick<Pro
               <ul className="places">{goals.slice(nearest).map(goal)}</ul>
             </details>
           )}
+          {closed.length > 0 && <p className="hint">{notOpenText(closed)}</p>}
         </section>
       ) : <p className="plan-facts hint">Empty trips start from a city, so they have to wait until a {vehicle} arrives.</p>}
       {loads.length > 0 && <div className="plan-side for-loads"><LoadsMap from={loads[0]!.from} loads={loads.filter((f) => f.from === (pointed?.from ?? loads[0]!.from))} pointed={pointed} /></div>}
@@ -293,8 +300,10 @@ function Start({ fleet, vehicle, cities, notes, from, loads, pointed }: Pick<Pro
 /** The vehicles that could go to a city now, for a player who looks at one without freight in sight. */
 export function SendTruck({ city, fleet }: { city: string; fleet: Truck[] }) {
   const names = useNames();
-  const parked = fleet.filter((t) => t.cityId);
+  const parked = fleet.filter((t) => t.cityId || (t.at && !t.at.load));
   const coming = fleet.filter((t) => nextLoads(t).some((l) => l.to === city));
+  const there = useContext(Cities).get(city);
+  if (isNotOpen(there)) return <p>{notOpenText([there!.name])} You can send vehicles here when it is open.</p>;
   return (
     <>
       <p>Send a truck or a van here to see the freight.</p>
@@ -302,7 +311,7 @@ export function SendTruck({ city, fleet }: { city: string; fleet: Truck[] }) {
       {parked.map((t) => (
         <div key={t.id} className="empty-trip">
           <TruckSign number={t.number} type={t.type} />
-          <p><VehicleName vehicle={t} /> waits {standsAt(names, t.cityId!, t.placeId).at}.</p>
+          <p><VehicleName vehicle={t} /> waits {endsAt(t, names)}.</p>
           <Link to={{ panel: 'freight', isEmpty: true, city, truck: t.id }} className="plain">Plan an empty trip here</Link>
         </div>
       ))}

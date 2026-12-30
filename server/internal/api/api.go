@@ -195,6 +195,7 @@ func (s *server) book(w http.ResponseWriter, r *http.Request, me account.Me) {
 		FreightID int64  `json:"freightId"`
 		Start     string `json:"start"` // see game.Order
 		TrailerID int64  `json:"trailerId"`
+		Fetch     int64  `json:"fetch"`
 		Key       string `json:"key"`
 
 		Fuel    *game.FuelChoice `json:"fuel"`
@@ -203,7 +204,7 @@ func (s *server) book(w http.ResponseWriter, r *http.Request, me account.Me) {
 	if !read(w, r, &in) || !validKey(w, in.Key) {
 		return
 	}
-	err := s.game.BookAsSeen(r.Context(), me.Company.ID, game.Order{TruckID: in.TruckID, FreightID: in.FreightID, Start: in.Start, TrailerID: in.TrailerID, Fuel: in.Fuel, Service: in.Service}, in.Key)
+	err := s.game.BookAsSeen(r.Context(), me.Company.ID, game.Order{TruckID: in.TruckID, FreightID: in.FreightID, Start: in.Start, TrailerID: in.TrailerID, Fetch: in.Fetch, Fuel: in.Fuel, Service: in.Service}, in.Key)
 	reply(w, r, struct{}{}, err)
 }
 
@@ -468,8 +469,31 @@ var statusOf = []struct {
 	{game.ErrServiceBusy, http.StatusConflict},
 	{game.ErrServiceGone, http.StatusConflict},
 	{game.ErrServiceTired, http.StatusConflict},
+	{game.ErrPlateTaken, http.StatusConflict},
+	{game.ErrTrailerHere, http.StatusConflict},
+	{game.ErrOtherStop, http.StatusConflict},
+	{game.ErrPartGone, http.StatusConflict},
+	{game.ErrAdGone, http.StatusConflict},
+	{game.ErrTalkOver, http.StatusConflict},
+	{game.ErrFindGone, http.StatusConflict},
+	{game.ErrNotHere, http.StatusConflict},
+	{game.ErrCovered, http.StatusConflict},
+	{game.ErrStepDone, http.StatusConflict},
+	{game.ErrMechanics, http.StatusConflict},
+	{game.ErrNoWorkshop, http.StatusConflict},
+	{game.ErrInMuseum, http.StatusConflict},
+	{game.ErrNoMuseum, http.StatusConflict},
+	{game.ErrAllCare, http.StatusConflict},
+	{game.ErrWaits, http.StatusConflict},
+	{game.ErrStopsSoon, http.StatusConflict},
+	{game.ErrPaused, http.StatusConflict},
+	{game.ErrNotPaused, http.StatusConflict},
+	{game.ErrNoCityNear, http.StatusServiceUnavailable},
+	{game.ErrBadPlate, http.StatusUnprocessableEntity},
 	{game.ErrCallGone, http.StatusConflict},
 	{game.ErrNoSpot, http.StatusConflict},
+	{game.ErrNotOpen, http.StatusUnprocessableEntity}, // before ErrNoRoute, which is in it
+	{game.ErrNotOpenHere, http.StatusUnprocessableEntity},
 	{routing.ErrNoRoute, http.StatusUnprocessableEntity},
 	{routing.ErrUnavailable, http.StatusServiceUnavailable},
 }
@@ -481,6 +505,14 @@ func reply(w http.ResponseWriter, r *http.Request, v any, err error) {
 		}
 		if invalid, ok := errors.AsType[game.Invalid](err); ok {
 			problem(w, http.StatusUnprocessableEntity, invalid.Error())
+			return
+		}
+		if no, ok := errors.AsType[game.CannotShow](err); ok {
+			problem(w, http.StatusConflict, no.Error())
+			return
+		}
+		if no, ok := errors.AsType[game.CannotStop](err); ok {
+			problem(w, http.StatusConflict, no.Error())
 			return
 		}
 		if missing, ok := errors.AsType[game.NoTrailer](err); ok {

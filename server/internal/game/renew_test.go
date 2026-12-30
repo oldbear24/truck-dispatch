@@ -552,6 +552,19 @@ func TestNewCitiesOpenWhenTheirMapComes(t *testing.T) {
 	if _, err := w.road(t.Context(), way{"berlin-westhafen", "szczecin-police", routing.Artic40}); !errors.Is(err, routing.ErrNoRoute) {
 		t.Errorf("a road that ends elsewhere: %v, want ErrNoRoute", err)
 	}
+	// Players and admins hear why.
+	if s := w.MapState(); s.IsOld == nil || !*s.IsOld || !slices.Equal(s.NotOpen, []string{"Szczecin", "Wrocław"}) {
+		t.Errorf("map = %+v", s)
+	}
+	truck := w.count(`SELECT id FROM truck WHERE type = 'truck' ORDER BY id LIMIT 1`)
+	w.exec(`UPDATE truck SET city_id = 'berlin', place_id = 'berlin-westhafen' WHERE id = $1`, truck)
+	quote := func(to string) error {
+		_, err := w.Quote(t.Context(), early, Order{TruckID: int64(truck), To: to})
+		return err
+	}
+	if err := quote("wroclaw"); !errors.Is(err, ErrNotOpen) {
+		t.Errorf("a trip to a city that is not on the map: %v, want ErrNotOpen", err)
+	}
 
 	r.hasGrown.Store(true)
 	if err := w.followMap(t.Context()); err != nil {
@@ -559,6 +572,12 @@ func TestNewCitiesOpenWhenTheirMapComes(t *testing.T) {
 	}
 	if n := len(w.plan().missing()); n != 0 {
 		t.Errorf("%d roads are still missing", n)
+	}
+	if s := w.MapState(); s.IsOld == nil || *s.IsOld || len(s.NotOpen) != 0 {
+		t.Errorf("map = %+v", s)
+	}
+	if err := quote("wroclaw"); err != nil {
+		t.Errorf("a trip to a city that is open now: %v", err)
 	}
 	if old, now := w.roadsOf("wroclaw", 0), w.roadsOf("wroclaw", len(growths)); old != 0 || now == 0 {
 		t.Errorf("%d new roads count as old, and %d as new", old, now)
@@ -643,7 +662,18 @@ func TestTwoPartsComeAtOnce(t *testing.T) {
 			if offers, err := w.Market(t.Context(), company); err != nil || len(offers) == 0 {
 				t.Errorf("the old company sees %d offers, %v", len(offers), err)
 			}
-			early := w.found("Early Bird", "kosice")
+			// Nobody can begin where no road leads.
+			nobody := func(pgx.Tx, int64) error { t.Error("somebody has founded a company in Munich"); return nil }
+			if err := w.FoundCompany(t.Context(), "Early Bird", "munich", nobody); !errors.Is(err, ErrNotOpen) {
+				t.Errorf("a company in a city that is not on the map: %v, want ErrNotOpen", err)
+			}
+			world, err := w.World(t.Context())
+			must(t, err)
+			for _, c := range world.Cities {
+				if isThere := r.parts[c.Places[0].position()] <= before.level; c.IsOpen != isThere {
+					t.Errorf("open is %v for %s", c.IsOpen, c.Name)
+				}
+			}
 
 			r.level.Store(int32(len(growths)))
 			if err := w.followMap(t.Context()); err != nil {
@@ -662,11 +692,12 @@ func TestTwoPartsComeAtOnce(t *testing.T) {
 					t.Errorf("%s has no loads", city)
 				}
 			}
+			early := w.found("Early Bird", "munich")
 			if n := w.count(`SELECT count(*) FROM route_cache WHERE is_replaced AND from_city = 'goettingen' AND to_city = 'chemnitz'`); n == 0 || n != w.count(`SELECT count(*) FROM route_cache WHERE is_replaced`) {
 				t.Errorf("%d roads from Göttingen to Chemnitz are replaced, want them and no others", n)
 			}
 			if offers, err := w.Market(t.Context(), early); err != nil || len(offers) == 0 {
-				t.Errorf("a company in Košice sees %d offers, %v", len(offers), err)
+				t.Errorf("a company in Munich sees %d offers, %v", len(offers), err)
 			}
 		})
 	}

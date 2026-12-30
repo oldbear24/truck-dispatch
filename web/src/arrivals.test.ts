@@ -41,4 +41,12 @@ describe('finished trips', () => {
     // The old one is forgotten, so it does not come up later either.
     expect(play(before, { trucks: [parked(1), parked(2)], now: 90 * minute, isReconnected: true }, { trucks: [parked(1), parked(2)] })).toEqual([[], [], []]);
   });
+
+  it('are over at a stop, but not reported when the player ends one in a city', () => {
+    const waits = { id: 1, cityId: null, trip: null, at: { load: null } } as unknown as Truck;
+    expect(play({ trucks: [on(1, 10, 5 * minute)] }, { trucks: [waits], now: 5 * minute })).toEqual([[], [10]]);
+    expect(play({ trucks: [on(1, 10, 5 * minute)] }, { trucks: [parked(1)], now: minute })).toEqual([[], []]);
+    // With a load, the same trip goes on later and arrives once more.
+    expect(play({ trucks: [on(1, 10, 5 * minute)] }, { trucks: [waits], now: 5 * minute }, { trucks: [on(1, 10, 9 * minute)], now: 6 * minute }, { trucks: [parked(1)], now: 9 * minute })).toEqual([[], [10], [], [10]]);
+  });
 });

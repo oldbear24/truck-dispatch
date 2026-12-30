@@ -291,6 +291,9 @@ func (g *Game) nextPump(p plan, by time.Time) *fuelStop {
 		return nil
 	}
 	s := *p.fuel.last()
+	if s.Leg >= len(p.legs) {
+		return nil // the player has stopped it before that
+	}
 	i := slices.IndexFunc(p.legs[s.Leg].Stops, func(x roadStop) bool { return x.ID == s.At && x.In == 0 })
 	if i < 0 {
 		return nil
@@ -301,7 +304,7 @@ func (g *Game) nextPump(p plan, by time.Time) *fuelStop {
 	}
 	var next *fuelStop
 	for _, x := range g.pumps(p, by) {
-		if x.at == inTheCity || x.at == inTheYard {
+		if x.at == inTheCity || x.at == inTheYard || x.at == whereItIs {
 			continue // where the trip has begun
 		}
 		if at, ok := g.leaves(p, x.Leg, x.At); !ok || !at.After(by) {

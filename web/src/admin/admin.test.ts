@@ -58,6 +58,10 @@ describe('the state of the server', () => {
 
   it('names each problem once', () => {
     expect(titles({ router: { answers: false, error: 'status 501', tookMs: 5 } })).toEqual(['The routing engine does not answer']);
+    const router = { answers: true, error: null, tookMs: 8 };
+    expect(titles({ router: { ...router, hasOldMap: null, notOpen: [] } })).toEqual([]); // nobody has looked yet
+    expect(titles({ router: { ...router, hasOldMap: false, notOpen: [] } })).toEqual([]);
+    expect(titles({ router: { ...router, hasOldMap: true, notOpen: ['Graz', 'Innsbruck', 'Vienna'] } })).toEqual(['The old map is still running']);
     expect(titles({ waitingEvents: late })).toEqual(['2 events should have happened already']);
     expect(titles({ waitingEvents: late, failedEvents: [failed] })).toEqual(['1 event failed']);
     expect(titles({ failedEvents: Array(50).fill(failed) })).toEqual(['At least 50 events failed']);

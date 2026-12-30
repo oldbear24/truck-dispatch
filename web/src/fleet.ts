@@ -39,9 +39,9 @@ export function pullFor(t: Truck, { trailer: needs }: Pick<Freight, 'trailer'>, 
   return { kind: 'missing', stands: [...new Set(all.flatMap((o) => (o.truckId === null && o.reservedBy === null ? o.cityId ?? [] : [])))], hasAny: all.length > 0 };
 }
 
-/** A city shows its freight while a truck of the player is there or on its way, also with a next load. Soonest first. */
+/** A city shows its freight while a truck of the player is there or on its way, also with a next load. Soonest first. Some trips show their goal only later, see stop/later.ts. */
 export function visibleCities(fleet: Truck[]): Set<string> {
-  const stops = fleet.flatMap((t) => [{ city: cityOf(t), at: t.trip?.arrivesAt ?? 0 }, ...nextLoads(t).map((l) => ({ city: l.to, at: l.arrivesAt }))]);
+  const stops = fleet.flatMap((t) => [...(t.trip?.opensMarket === false ? [] : [{ city: cityOf(t), at: t.trip?.arrivesAt ?? 0 }]), ...nextLoads(t).map((l) => ({ city: l.to, at: l.arrivesAt }))]);
   return new Set(stops.sort((a, b) => a.at - b.at).flatMap((s) => s.city ?? []));
 }
 
@@ -66,8 +66,11 @@ export function rowsOf(trucks: Truck[], companyId: number, withPlaces: boolean):
   return rows;
 }
 
-/** Changes with every departure, every arrival and every next load, also when the visible cities stay the same. */
-export const whereabouts = (fleet: Truck[]) => fleet.map((t) => [t.id, t.trip?.id ?? t.cityId, ...nextLoads(t).map((l) => l.freightId)].join(':')).join();
+/** Those that can drive. A vehicle in a museum still belongs to the company, but it gets no load and has no sign on the map. */
+export const onlyDriving = (trucks: Truck[]): Truck[] => (trucks.some((t) => t.isShown) ? trucks.filter((t) => !t.isShown) : trucks);
+
+/** Changes with every departure, every arrival, every next load and every goal that opens later, also when the visible cities stay the same. */
+export const whereabouts = (fleet: Truck[]) => fleet.map((t) => [t.id, t.trip?.id ?? t.cityId, t.trip?.opensMarket === false ? 'hidden' : '', ...nextLoads(t).map((l) => l.freightId)].join(':')).join();
 
 /**
  * The open offers of the given cities. A city without offers has an empty
@@ -82,9 +85,12 @@ export function offersByCity(offers: Freight[], cities: Iterable<string>, now: n
 /** Whether a vehicle can fetch loads in a city that the player sees. A truck drives there empty if it has to, but a van only takes what waits where it is. */
 export const canFetchIn = (t: Truck, city: string) => t.type === 'truck' || endOf(t).city === city;
 
+/** Also when it has to fetch the trailer in another city first. */
+const canPull = (pull: Pull) => pull.kind !== 'missing' || pull.stands.length > 0;
+
 /** The loads that a vehicle of the player can take. The others in sight are for the wrong type, for a trailer that is not there, or too far away for a van. */
 export function usableOffers(byCity: ReadonlyMap<string, Freight[]>, fleet: Truck[], trailers: readonly Trailer[] | null = null): Map<string, Freight[]> {
-  return new Map([...byCity].map(([city, offers]) => [city, offers.filter((f) => fleet.some((t) => t.type === f.vehicle && canFetchIn(t, city) && pullFor(t, f, trailers).kind !== 'missing'))]));
+  return new Map([...byCity].map(([city, offers]) => [city, offers.filter((f) => fleet.some((t) => t.type === f.vehicle && canFetchIn(t, city) && canPull(pullFor(t, f, trailers))))]));
 }
 
 /** Where a parked truck can drive without a load, with the one that has the shortest way. The nearest city comes first, as the crow flies. */
@@ -93,7 +99,7 @@ export function emptyGoals(cities: City[], fleet: Truck[]): { city: City; truck:
   return cities.flatMap((city) => {
     const goal = spots.get(city.id)!;
     const ways = fleet.flatMap((truck) => {
-      const at = truck.cityId !== city.id && spots.get(truck.cityId ?? '');
+      const at = truck.at && !truck.at.load ? flat([truck.at.stop.lon, truck.at.stop.lat]) : truck.cityId !== city.id && spots.get(truck.cityId ?? '');
       return at ? [{ city, truck, far: Math.hypot(at.x - goal.x, at.y - goal.y) }] : [];
     });
     return ways.sort((a, b) => a.far - b.far).slice(0, 1);
@@ -112,6 +118,8 @@ export type Fit =
   | { kind: 'elsewhere'; city: string }
   /** It has as many next loads as possible. */
   | { kind: 'taken' }
+  /** It waits at the road, and its load is still on it. */
+  | { kind: 'loaded' }
   /** Empty trips cannot be booked ahead. */
   | { kind: 'onRoad'; until: number }
   | { kind: 'there' }
@@ -123,6 +131,8 @@ export type Fit =
   | { kind: 'wrongType'; needs: VehicleType };
 
 export const canTake = (fit: Fit) => fit.kind === 'now' || fit.kind === 'next';
+/** It can take the load after it has fetched a trailer in another city. */
+export const canFetchFor = (fit: Fit) => fit.kind === 'noTrailer' && fit.stands.length > 0;
 /** The city from which the truck would have to drive to the load empty, if there is one. */
 export const emptyFrom = (fit: Fit): string | null => ('emptyFrom' in fit ? fit.emptyFrom ?? null : null);
 /** It can take the load, and will be in the city where that waits anyway. */
@@ -131,6 +141,8 @@ export const isReadyFor = (fit: Fit) => canTake(fit) && emptyFrom(fit) === null;
 export function fitOf(truck: Truck, order: Order, trailers: readonly Trailer[] | null = null): Fit {
   const { type, cityId, trip } = truck;
   if ('freight' in order && order.freight.vehicle !== type) return { kind: 'wrongType', needs: order.freight.vehicle };
+  if (order.fetch && type !== 'truck') return { kind: 'wrongType', needs: 'truck' };
+  if (truck.at?.load) return { kind: 'loaded' };
   if ('to' in order && trip) return { kind: 'onRoad', until: trip.arrivesAt };
   if ('to' in order && order.to === cityId) return { kind: 'there' };
   if (!trip && isWithoutDriver(truck)) return { kind: 'noDriver' };
@@ -138,13 +150,13 @@ export function fitOf(truck: Truck, order: Order, trailers: readonly Trailer[] |
   if (nextLoads(truck).length >= mostNext) return { kind: 'taken' };
   const { city, at } = endOf(truck);
   const isThere = city === order.freight.from;
-  if (!isThere && !canFetchIn(truck, order.freight.from)) return { kind: trip ? 'elsewhere' : 'away', city: city! };
-  const pull = pullFor(truck, order.freight, trailers);
-  if (pull.kind === 'missing') return { kind: 'noTrailer', needs: order.freight.trailer!, stands: pull.stands, hasAny: pull.hasAny, isNext: trip !== null, ...(!isThere && { begins: city! }) };
-  return { ...(trip ? { kind: 'next', at } : { kind: 'now' }), ...(!isThere && { emptyFrom: city! }) };
+  if (!isThere && !canFetchIn(truck, order.freight.from)) return { kind: trip ? 'elsewhere' : 'away', city: city ?? '' };
+  const pull: Pull = order.fetch ? { kind: 'has' } : pullFor(truck, order.freight, trailers);
+  if (pull.kind === 'missing') return { kind: 'noTrailer', needs: order.freight.trailer!, stands: pull.stands, hasAny: pull.hasAny, isNext: trip !== null, ...(!isThere && city && { begins: city }) };
+  return { ...(trip ? { kind: 'next', at } : { kind: 'now' }), ...(!isThere && { emptyFrom: city ?? '' }) };
 }
 
-const ranks: Fit['kind'][] = ['now', 'next', 'noTrailer', 'away', 'elsewhere', 'onRoad', 'taken', 'noDriver', 'there', 'wrongType'];
+const ranks: Fit['kind'][] = ['now', 'next', 'noTrailer', 'away', 'elsewhere', 'onRoad', 'taken', 'loaded', 'noDriver', 'there', 'wrongType'];
 /** A truck that is where the load waits comes before all that have to drive there empty. */
 function rankOf(fit: Fit): number {
   const rank = ranks.indexOf(fit.kind);

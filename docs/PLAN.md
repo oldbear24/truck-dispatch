@@ -282,6 +282,24 @@ bank and never loses everything.
   can be managed by hand, twenty trucks run by rules.
 - **3D view:** dirt, rust, worn tyres and damage are visible. A click on a part shows its condition.
 
+**Today** (v0.15.0; the numbers are in `server/internal/sim/wear.go`, `used.go` and `barn.go`):
+
+- **Three ways to look after a vehicle.** "Everything is done for me" is the way of every vehicle, old and new, and costs the same for each
+  km as before, to the cent. With "By a rule", new parts come by themselves before a trip. With "I decide each repair", the player does it.
+  Whoever leaves the first way begins with all parts at 80%, and pays to bring them back to 80% later.
+- **Parts** wear with distance, load and the habits of the driver. Above 30%, a part has no bad effect, and good parts mean up to 30% fewer
+  breakdowns. Below it, all worn parts together cost up to 6% more fuel, 5% more with more than 15 t, and up to four times as many breakdowns.
+- **Repairs** belong to a departure: the player makes a list, or the rule does. The time that the vehicle has stood in the city counts, so it
+  seldom waits. Cheap parts cost 60% and last 65% as long. The own workshop is 25 / 30 / 35% cheaper at home and half of that in every
+  other city. A load is never late because of a rule.
+- **Balance** (816 companies for each line, one truck, 40 days, against "Everything is done for me"): a rule earns 0.5% less without a workshop
+  and 0.6% more with one, repairing in time 0.3% more, and never repairing 6 to 7% less.
+- **Used trucks** stand in the newspaper "The Truck Stop", about five ads for everybody. 12 of the 15 sellers hide a part whose first repair costs 4
+  to 12% of the price of a new vehicle, and in one of three of their ads it has been repaired already. A mechanic finds it for 90 EUR. Each
+  seller has decided the lowest price before anybody comes, so no answer says how near an offer was.
+- **Barn finds:** a company hears of one at most every 14 real days. It costs 1,500 EUR, and nobody knows the model before the blanket is gone,
+  also not the page. Five steps in the own workshop make it drive again.
+
 ### 4.3 Drivers and staff
 
 - **Drivers:** experience, eco-driving, punctuality, care, licences (ADR, oversized), languages, home city.
@@ -348,6 +366,7 @@ A yard can grow by buying the land next to it, if it is free. A company can own 
   | Office | 2,500 / 4,000 / 5,000 | The loads of the city are always visible, a second dispatcher from level 2, the 3 nearest cities with level 3, and a cheaper dispatcher |
   | Fuel station | 5,000 / 5,500 / 10,000 | A tank of 5,000 / 15,000 / 40,000 l, 4 / 6 / 8% cheaper than the city, and it sells to strangers |
   | Truck wash | 2,500 / 3,000 / 6,000 | Earns a little, and vehicles shine |
+  | Museum (v0.15.0) | 4,500 / 6,000 / 10,000 | 1 / 3 / 6 stands for own vehicles. About 5 to 9 visitors in a game day, and rare vehicles make the ticket dearer |
 
 - **Own loads** of a warehouse do not follow the character of the city, because they would tell it.
 - **Service trucks** drive on real roads. They help own vehicles (10 EUR and 0.60 EUR for each km there), those of other companies near by (40 EUR
@@ -866,6 +885,16 @@ ends to the cent.
 
 A world of 0.13.0 was opened with both versions. Everything that 8 players see was the same, apart from the new cities and the new list
 of stops. Five game days with the same clock, luck and commands gave the same 42,854,885 values.
+
+**In v0.15.0 also:** "A truck with a life".
+
+- Number plates (023), diary, flags and badges (024), fetching a trailer (025), stopping a trip (026), wear and repairs (027), used trucks (028),
+  barn finds (029) and the museum (030).
+- **Stopping a trip:** the truck turns to the nearest rest stop on its way and waits there. Without a load that is free, a load that is not on
+  board yet costs 50 EUR, and one on board can go on later or be given up for 20% of its pay in the nearest city. An empty truck that stops with less than
+  60 game minutes of driving sees the loads of its goals 60 game minutes later for 4 real days. Without that, turning around before
+  each load to look at other markets brought up to 8% more.
+- What needs new luck has a source of its own, so an old world goes on with the same luck as before.
 
 **Next:** milestone 2. Milestone 1 is built, except the later steps to about 60 cities. Nobody has tried yet whether a
 stranger can play for a week without help.

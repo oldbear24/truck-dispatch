@@ -99,13 +99,19 @@ type facts struct {
 	ServiceMs int64     `json:"serviceMs,omitempty"` // in the own workshop, before that
 	PerLoad   sim.Money `json:"perLoad,omitempty"`   // for the dispatcher, 0 for the usual amount
 
+	Fetch *fetching `json:"fetch,omitempty"` // another trailer on the way
+	Turn  *turning  `json:"turn,omitempty"`  // the player ends the trip before its goal, or lets it wait
+	Parks []parking `json:"parks,omitempty"` // where it has waited because of that
+
+	Care *careFacts `json:"care,omitempty"` // null if the maintenance is paid with every kilometre
+
 	Fuel *fuelFacts `json:"fuel"` // null for trips from before there were tanks
 	Shut []shut     `json:"shut"` // what the driver knows about closed stops on his road
 }
 
 func factsOf(p plan) facts {
 	f := facts{Hours: p.hours, Rates: *p.rates, Model: p.crew.Model.ID, Wage: p.crew.Driver.Wage, Traits: p.crew.Driver.Traits, Legs: p.legs, ByDispatcher: p.byDispatcher,
-		Trailer: p.crew.Trailer.Kind, SwapMs: p.swap.Milliseconds(), ServiceMs: p.service.Milliseconds(), PerLoad: p.perLoad, Fuel: p.fuel, Shut: p.shut}
+		Trailer: p.crew.Trailer.Kind, SwapMs: p.swap.Milliseconds(), ServiceMs: p.service.Milliseconds(), PerLoad: p.perLoad, Fetch: p.fetch, Care: p.care, Fuel: p.fuel, Shut: p.shut}
 	if p.freight != nil {
 		f.HandlingMs, f.Reward, f.Due = p.freight.handling.Milliseconds(), &p.freight.reward, p.freight.dueAt
 		f.Tonnes = p.freight.tonnes
@@ -114,7 +120,7 @@ func factsOf(p plan) facts {
 }
 
 func (f facts) plan(departs time.Time) plan {
-	p := plan{hours: f.Hours, rates: &f.Rates, legs: f.Legs, departs: departs, byDispatcher: f.ByDispatcher, happenings: []happening{}, swap: ms(f.SwapMs), service: ms(f.ServiceMs), perLoad: f.PerLoad, fuel: f.Fuel, shut: f.Shut,
+	p := plan{hours: f.Hours, rates: &f.Rates, legs: f.Legs, departs: departs, byDispatcher: f.ByDispatcher, happenings: []happening{}, swap: ms(f.SwapMs), service: ms(f.ServiceMs), perLoad: f.PerLoad, fetch: f.Fetch, turn: f.Turn, parks: f.Parks, care: f.Care, fuel: f.Fuel, shut: f.Shut,
 		crew: sim.Crew{Model: sim.ModelByID(f.Model), Driver: sim.Driver{Wage: f.Wage, Traits: f.Traits}}}
 	if p.shut == nil {
 		p.shut = []shut{} // from before stops could close, or nobody has told the driver
@@ -139,6 +145,10 @@ func (g *Game) calculate(p plan) plan {
 		p.shut = g.shutOn(p.legs)
 	}
 	slices.SortStableFunc(p.happenings, func(a, b happening) int { return cmp.Or(cmp.Compare(a.leg, b.leg), cmp.Compare(a.at, b.at)) })
+	planned := p.legs
+	if p.turn != nil && p.turn.Then != nil {
+		p.legs = append(slices.Clone(p.legs[:p.turn.Leg+1]), *p.turn.Then) // a load on board is always on the last leg
+	}
 	work := make([]sim.Leg, len(p.legs))
 	first := make([]int, len(p.legs)) // happening of each leg
 	for i, l := range p.legs {
@@ -146,6 +156,12 @@ func (g *Game) calculate(p plan) plan {
 		first[i], _ = slices.BinarySearchFunc(p.happenings, i, func(h happening, leg int) int { return cmp.Compare(h.leg, leg) })
 	}
 	work[0].Service, work[0].Swap = p.service, p.swap
+	if p.care != nil {
+		work[0].Shop = ms(p.care.TakesMs)
+	}
+	if p.fetch != nil {
+		work[p.fetch.After].SwapAt = sim.SwapTime
+	}
 	g.goToPump(p, work)
 	g.close(p, work)
 	departs := g.clock.Game(p.departs)
@@ -173,7 +189,8 @@ func (g *Game) calculate(p plan) plan {
 		p.costs.Service, p.costs.Fines = p.costs.Service+h.price, p.costs.Fines+h.fine
 	}
 	service, fines := p.costs.Service, p.costs.Fines
-	p.segments, p.hoursAfter = sim.PlanTrip(sim.EURules, p.hours, work...)
+	p.legs = planned
+	p = p.drive(work)
 
 	// Which other roads it takes.
 	p.detours, p.detourOf, p.extra = nil, make([]int, len(p.segments)), 0
@@ -207,10 +224,14 @@ func (g *Game) calculate(p plan) plan {
 			}
 		}
 	}
+	p.extra += p.cut()
 	p.firstOf = first
-	p.costs = p.crew.CostOf(*p.rates, p.meters(), p.segments)
+	p.costs = p.towing().CostOf(*p.rates, p.meters(), p.segments)
+	if p.care != nil {
+		p.costs.Upkeep = p.care.Price // of the parts, and nothing for the kilometres
+	}
 	if p.fuel != nil {
-		p.burns = p.crew.Burns(*p.rates, p.meters())
+		p.burns = p.towing().Burns(*p.rates, p.meters())
 		var fill *sim.Fill
 		p.filled, fill = g.filledAt(p)
 		use := p.use()
@@ -367,6 +388,10 @@ var (
 // lockTrip reads a trip on the road and locks it, and then the truck, like when a
 // trip ends.
 func (g *Game) lockTrip(ctx context.Context, tx pgx.Tx, tripID int64) (r running, err error) {
+	return g.lockTripIn(ctx, tx, tripID, "active")
+}
+
+func (g *Game) lockTripIn(ctx context.Context, tx pgx.Tx, tripID int64, state string) (r running, err error) {
 	var truckID int64
 	err = tx.QueryRow(ctx, `SELECT truck_id FROM trip WHERE id = $1 FOR UPDATE`, tripID).Scan(&truckID)
 	if err == nil {
@@ -375,16 +400,16 @@ func (g *Game) lockTrip(ctx context.Context, tx pgx.Tx, tripID int64) (r running
 	if err != nil {
 		return r, err
 	}
-	return g.readTrip(ctx, tx, tripID)
+	return g.readTrip(ctx, tx, tripID, state)
 }
 
 // readTrip does so without a lock, for somebody who only looks.
-func (g *Game) readTrip(ctx context.Context, tx pgx.Tx, tripID int64) (r running, err error) {
+func (g *Game) readTrip(ctx context.Context, tx pgx.Tx, tripID int64, state string) (r running, err error) {
 	r.id = tripID
 	var data []byte
 	var stages []storedStage
 	err = tx.QueryRow(ctx, `SELECT t.truck_id, k.company_id, t.driver_id, t.current_seq, t.plan, t.departed_at, `+tripSegments+`, `+tripDetours+`, t.cover FROM trip t JOIN truck k ON k.id = t.truck_id
-		WHERE t.id = $1 AND t.state = 'active' AND t.plan IS NOT NULL`, tripID).
+		WHERE t.id = $1 AND t.state = $2 AND t.plan IS NOT NULL`, tripID, state).
 		Scan(&r.truckID, &r.companyID, &r.driverID, &r.current, &data, &r.departed, &stages, &r.track.detours, &r.track.cover)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return r, errNotRunning
@@ -459,9 +484,10 @@ func (g *Game) replan(ctx context.Context, tx pgx.Tx, r running, by time.Time) (
 	if err := g.store(ctx, tx, r.id, p, views); err != nil {
 		return p, err
 	}
+	worn := p.strain()
 	if _, err := tx.Exec(ctx, `UPDATE trip SET arrives_at = $2, hours_after = $3, fuel = $4, tolls = $5, wages = $6, upkeep = $7, service = $8, extra_meters = $9, fines = $10, tank = $11,
-			plan = $12, cover = $13 WHERE id = $1`,
-		r.id, p.arrives(g.clock), p.hoursAfter, int64(p.costs.Fuel), int64(p.costs.Tolls), int64(p.costs.Wages), int64(p.costs.Upkeep), int64(p.costs.Service), p.extra, int64(p.costs.Fines), p.tankUse(), f, seen); err != nil {
+			plan = $12, cover = $13, worn_meters = $14, worn_meter_tonnes = $15 WHERE id = $1`,
+		r.id, p.arrives(g.clock), p.hoursAfter, int64(p.costs.Fuel), int64(p.costs.Tolls), int64(p.costs.Wages), int64(p.costs.Upkeep), int64(p.costs.Service), p.extra, int64(p.costs.Fines), p.tankUse(), f, seen, worn.Meters, worn.MeterTonnes); err != nil {
 		return p, err
 	}
 	if err := g.moveQuestions(ctx, tx, r.id, p, by); err != nil {
@@ -564,6 +590,15 @@ func (g *Game) leaves(p plan, legNo int, at time.Duration) (time.Time, bool) {
 	for _, s := range p.segments {
 		if s.Leg == legNo && s.Kind == sim.Drive && s.Way == sim.Main && s.DriveFrom <= at && s.DriveTo > at {
 			return p.departs.Add(g.clock.Real(s.Start + at - s.DriveFrom)).Truncate(time.Millisecond), true
+		}
+	}
+	// It does not drive on from there, because the player wants that. Then it is the moment
+	// when everything else is done.
+	if t := p.turn; t != nil && t.StopNo > 0 && t.Leg == legNo && ms(t.UntilMs) == at && p.legs[legNo].Stops[t.StopNo-1].In == 0 {
+		for i := len(p.segments) - 1; i >= 0; i-- {
+			if s := p.segments[i]; s.Leg == legNo && s.DriveTo == at {
+				return p.departs.Add(g.clock.Real(s.End)).Truncate(time.Millisecond), true
+			}
 		}
 	}
 	return time.Time{}, false

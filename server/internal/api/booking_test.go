@@ -88,8 +88,8 @@ func TestNextLoadAndReport(t *testing.T) {
 				{"kind":"unload","leg":1,"startsAt":%[8]d,"endsAt":%[5]d,"driveFrom":3600000,"driveTo":3600000,"detour":null,"stop":null,"cause":null}],
 			"cargo":"steel","tonnes":24,"meters":2000,
 			"reward":123400,"income":123400,"costs":{"fuel":90,"tolls":40,"wages":5600,"upkeep":10,"dispatcher":0,"service":0,"fines":0},"profit":117660,
-			"dueAt":%[3]d,"departsAt":%[4]d,"arrivesAt":%[5]d,"byDispatcher":false,"cancelFee":5000,"trailer":{"id":1,"number":1,"kind":"curtain","takes":false,"leaves":null},"tooHeavy":0,"check":null,
-			"fuel":{"start":600,"burns":1,"end":599,"tank":600,"price":150,"stop":null,"extra":null,"chosen":false}}`,
+			"dueAt":%[3]d,"departsAt":%[4]d,"arrivesAt":%[5]d,"byDispatcher":false,"cancelFee":5000,"trailer":{"id":1,"number":1,"kind":"curtain","takes":false,"leaves":null},"tooHeavy":0,"check":null,"fetches":null,
+			"fuel":{"start":600,"burns":1,"end":599,"tank":600,"price":150,"stop":null,"extra":null,"chosen":false},"wear":null}`,
 			second, legs, start.Add(24*time.Hour).UnixMilli(), arrival, end, loads, drives, unloads))
 	}
 	anna.want(200, "{}", "POST", "/api/bookings", booking)
@@ -128,7 +128,7 @@ func TestNextLoadAndReport(t *testing.T) {
 		t.Errorf("truck = %+v, want it where the load went", k)
 	}
 	anna.want(200, fmt.Sprintf(`[{"id":2,"truckNumber":1,"truckType":"truck","truckName":"Božena","from":"kiel","to":"rostock","fromPlace":"kiel-wellsee","toPlace":"rostock-marienehe","cargo":"steel","tonnes":24,"meters":2000,"departedAt":%d,"arrivedAt":%d,`+
-		`"income":123400,"profit":117660,"late":false,"trailer":"curtain","tooHeavy":0},{"id":1,`, arrival, end), "GET", "/api/trips", nil)
+		`"income":123400,"profit":117660,"late":false,"trailer":"curtain","tooHeavy":0,"stopped":null,"gaveUp":null},{"id":1,`, arrival, end), "GET", "/api/trips", nil)
 	bob.want(200, "[]", "GET", "/api/trips", nil)
 	bob.want(404, "not found", "GET", "/api/trips/2", nil)
 	anna.want(404, "not found", "GET", "/api/trips/3", nil)
@@ -140,13 +140,13 @@ func TestNextLoadAndReport(t *testing.T) {
 	}
 	there, loaded, driven := start.Add(60*time.Minute).UnixMilli(), start.Add(75*time.Minute).UnixMilli(), start.Add(90*time.Minute).UnixMilli()
 	wantJSON(t, json.RawMessage(text), fmt.Sprintf(`{"id":2,"truckNumber":1,"truckType":"truck","truckName":"Božena","from":"kiel","to":"rostock","fromPlace":"kiel-wellsee","toPlace":"rostock-marienehe","cargo":"steel","tonnes":24,"meters":2000,
-		"departedAt":%[1]d,"arrivedAt":%[5]d,"income":123400,"profit":117660,"late":false,"trailer":"curtain","tooHeavy":0,"legs":%[7]s,"detours":[],
+		"departedAt":%[1]d,"arrivedAt":%[5]d,"income":123400,"profit":117660,"late":false,"trailer":"curtain","tooHeavy":0,"stopped":null,"gaveUp":null,"legs":%[7]s,"detours":[],
 		"segments":[{"kind":"drive","leg":0,"startsAt":%[1]d,"endsAt":%[2]d,"driveFrom":0,"driveTo":3600000,"detour":null,"stop":null,"cause":null},
 			{"kind":"load","leg":1,"startsAt":%[2]d,"endsAt":%[3]d,"driveFrom":0,"driveTo":0,"detour":null,"stop":null,"cause":null},
 			{"kind":"drive","leg":1,"startsAt":%[3]d,"endsAt":%[4]d,"driveFrom":0,"driveTo":3600000,"detour":null,"stop":null,"cause":null},
 			{"kind":"unload","leg":1,"startsAt":%[4]d,"endsAt":%[5]d,"driveFrom":3600000,"driveTo":3600000,"detour":null,"stop":null,"cause":null}],
 		"reward":123400,"dueAt":%[6]d,"lateBy":0,"penalty":0,"costs":{"fuel":90,"tolls":40,"wages":5600,"upkeep":10,"dispatcher":0,"service":0,"fines":0},
-		"fuel":{"start":600,"burns":1,"end":599,"tank":600,"price":150,"stop":null,"extra":null,"chosen":false},"serviceTrucks":[]}`,
+		"fuel":{"start":600,"burns":1,"end":599,"tank":600,"price":150,"stop":null,"extra":null,"chosen":false},"fetched":null,"fromStop":null,"serviceTrucks":[]}`,
 		arrival, there, loaded, driven, end, start.Add(24*time.Hour).UnixMilli(), legs))
 }
 

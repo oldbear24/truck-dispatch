@@ -232,3 +232,51 @@ func (w *world) wantReadAfterRestart() {
 		w.t.Errorf("letters after a restart = %+v", list)
 	}
 }
+
+// The letter about the yard comes with the second truck, whether it is bought or leased. A
+// van is no truck, and nobody gets the letter twice.
+func TestLetterWithTheSecondTruck(t *testing.T) {
+	for _, how := range []string{"buy", "lease"} {
+		t.Run(how, func(t *testing.T) {
+			w := newWorld(t)
+			w.earn(500_000 * sim.Euro)
+			get := func(kind sim.VehicleType, how string, k int) (int64, error) {
+				for _, m := range sim.Models {
+					if m.Type.ID == kind.ID && m.Price > 0 && (how == "buy" || m.Terms != nil) {
+						return w.Acquire(t.Context(), w.ours, Purchase{m.ID, how, "Rosa"}, key(k))
+					}
+				}
+				t.Fatalf("nobody can %s a %s", how, kind.ID)
+				return 0, nil
+			}
+			_, err := get(sim.Van, "buy", 1)
+			must(t, err)
+			w.wantLetters(story.Start)
+			for range 2 { // and once more with the same key
+				_, err := get(sim.Truck, how, 2)
+				must(t, err)
+			}
+			w.wantLetters(story.SecondTruck, story.Start)
+			must(t, w.ReadLetter(t.Context(), w.ours, story.SecondTruck))
+			_, err = get(sim.Truck, how, 3)
+			must(t, err)
+			w.start(w.db)
+			if l := w.letters(w.ours); len(l) != 2 || !l[0].Read || len(w.letters(w.rival)) != 1 {
+				t.Errorf("letters = %+v, and %+v for the rival", l, w.letters(w.rival))
+			}
+		})
+	}
+}
+
+// Whoever had two trucks before the letter was written gets it with the update.
+func TestLetterForOldCompaniesWithTwoTrucks(t *testing.T) {
+	w := newWorld(t)
+	w.has(w.ours, "bozena", "prague")
+	w.has(w.rival, "bozena", "hamburg")
+	w.exec(`UPDATE truck SET gone_at = now(), city_id = NULL, place_id = NULL, driver_id = NULL WHERE id = (SELECT max(id) FROM truck WHERE company_id = $1)`, w.rival)
+	w.start(w.db)
+	w.wantLetters(story.SecondTruck, story.Start)
+	if l := w.letters(w.rival); len(l) != 1 {
+		t.Errorf("a company with one truck and a sold one has %+v", l)
+	}
+}

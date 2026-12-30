@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -70,6 +69,8 @@ type Behind struct {
 	Trailer  *Hitched `json:"trailer"`  // null without one, for a van and for other companies
 	TooHeavy float64  `json:"tooHeavy"` // tonnes above the limit that are still on it, 0 for other companies
 	Check    *Weighed `json:"check"`    // null if it is not too heavy
+
+	Fetches *fetching `json:"fetches"` // the one that it takes on the way, null for most and for other companies
 }
 
 func (p plan) behind() (b Behind) {
@@ -79,6 +80,7 @@ func (p plan) behind() (b Behind) {
 			b.Trailer.Leaves = &p.left.ID
 		}
 	}
+	b.Fetches = p.fetch
 	if p.freight != nil && p.vehicle.ID == sim.Truck.ID {
 		b.weigh(p.freight.tonnes, p.legs[len(p.legs)-1].Meters)
 	}
@@ -101,6 +103,7 @@ var trailerNames = map[sim.TrailerKind]string{sim.Curtain: "normal trailer", sim
 type NoTrailer struct {
 	Kind sim.TrailerKind `json:"kind"`
 	City *string         `json:"city"` // where the nearest free one stands, or null
+	ID   *int64          `json:"id"`   // of that one, so that the truck can fetch it
 
 	text string
 }
@@ -108,19 +111,26 @@ type NoTrailer struct {
 func (e NoTrailer) Error() string { return e.text }
 
 // noTrailer says where the nearest one is.
-func (g *Game) noTrailer(ctx context.Context, tx pgx.Tx, companyID int64, kind sim.TrailerKind, here string) error {
-	rows, err := tx.Query(ctx, `SELECT DISTINCT r.city_id FROM trailer r WHERE r.company_id = $1 AND r.kind = $2 AND `+freeTrailer, companyID, kind)
+func (g *Game) noTrailer(ctx context.Context, tx pgx.Tx, companyID int64, kind sim.TrailerKind, w whereabouts) error {
+	rows, err := tx.Query(ctx, `SELECT r.city_id, r.id FROM trailer r WHERE r.company_id = $1 AND r.kind = $2 AND `+freeTrailer+` ORDER BY r.number DESC`, companyID, kind)
 	if err != nil {
 		return err
 	}
-	cities, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
+	var city string
+	var id int64
+	first := map[string]int64{} // of each city
+	if _, err := pgx.ForEachRow(rows, []any{&city, &id}, func() error { first[city] = id; return nil }); err != nil {
 		return err
 	}
-	e := NoTrailer{Kind: kind, text: fmt.Sprintf("This needs a %s, and no free one stands in %s.", trailerNames[kind], g.atlas[here].name)}
-	for _, city := range g.atlas[here].others { // the nearest first
-		if slices.Contains(cities, city) {
-			e.City = &city
+	e := NoTrailer{Kind: kind, text: fmt.Sprintf("This needs a %s, and no free one stands in %s.", trailerNames[kind], g.atlas[w.city].name)}
+	near := g.atlas[w.city].others // the nearest first
+	if w.stop != nil {
+		e.text = fmt.Sprintf("This needs a %s, and there is none on the road.", trailerNames[kind])
+		near = g.nearestCities(w.stop.StopRef)
+	}
+	for _, city := range near {
+		if id, ok := first[city]; ok {
+			e.City, e.ID = &city, &id
 			e.text += fmt.Sprintf(" The nearest one is in %s.", g.atlas[city].name)
 			break
 		}
@@ -130,16 +140,17 @@ func (g *Game) noTrailer(ctx context.Context, tx pgx.Tx, companyID int64, kind s
 
 // freeTrailer is a condition for trailer r that any truck in its city can take.
 var freeTrailer = fmt.Sprintf(`r.city_id IS NOT NULL AND NOT EXISTS (SELECT FROM booking b WHERE b.trailer_id = r.id AND b.state = 'waiting')
+	AND NOT EXISTS (SELECT FROM trip f WHERE f.fetches = r.id AND f.state = 'active')
 	AND NOT EXISTS (SELECT FROM lease l WHERE l.trailer_id = r.id AND l.missed >= %d)`, sim.MissedPayments)
 
 // hitch returns the trailer that a truck has to take for its next trip, or nil if
 // it goes with the one that it has. An empty kind means that any will do, also none.
-// The caller has locked the truck.
-func (g *Game) hitch(ctx context.Context, tx pgx.Tx, companyID int64, w whereabouts, kind sim.TrailerKind) (*Towed, error) {
+// With an id, it has to be this one. The caller has locked the truck.
+func (g *Game) hitch(ctx context.Context, tx pgx.Tx, companyID int64, w whereabouts, kind sim.TrailerKind, id int64) (*Towed, error) {
 	if w.vehicle.ID != sim.Truck.ID {
 		return nil, nil
 	}
-	if kind == "" || w.trailer != nil && w.trailer.Kind == kind {
+	if kind == "" || w.trailer != nil && w.trailer.Kind == kind && id == 0 {
 		if w.trailer == nil {
 			return nil, nil
 		}
@@ -153,11 +164,14 @@ func (g *Game) hitch(ctx context.Context, tx pgx.Tx, companyID int64, w whereabo
 	if err := lockTrailers(ctx, tx, companyID); err != nil {
 		return nil, err
 	}
+	if w.stop != nil {
+		return nil, g.noTrailer(ctx, tx, companyID, kind, w)
+	}
 	var t Towed
-	err := tx.QueryRow(ctx, `SELECT r.id, r.number, r.kind FROM trailer r WHERE r.company_id = $1 AND r.kind = $2 AND r.city_id = $3 AND `+freeTrailer+`
-		ORDER BY r.number LIMIT 1`, companyID, kind, w.city).Scan(&t.ID, &t.Number, &t.Kind)
+	err := tx.QueryRow(ctx, `SELECT r.id, r.number, r.kind FROM trailer r WHERE r.company_id = $1 AND r.kind = $2 AND r.city_id = $3 AND $4::bigint IN (0, r.id) AND `+freeTrailer+`
+		ORDER BY r.number LIMIT 1`, companyID, kind, w.city, id).Scan(&t.ID, &t.Number, &t.Kind)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, g.noTrailer(ctx, tx, companyID, kind, w.city)
+		return nil, g.noTrailer(ctx, tx, companyID, kind, w)
 	}
 	return &t, err
 }
@@ -178,14 +192,18 @@ func swap(ctx context.Context, tx pgx.Tx, truckID int64, p plan) error {
 	return err
 }
 
-// leaveTrailer puts the trailer of a truck into the city where that one stands.
+// leaveTrailer puts the trailer of a truck into the city where that one stands, or into the
+// nearest one if it stands on the road.
 func leaveTrailer(ctx context.Context, tx pgx.Tx, truckID int64) error {
-	_, err := tx.Exec(ctx, `UPDATE trailer SET city_id = (SELECT city_id FROM truck WHERE id = $1), truck_id = NULL WHERE truck_id = $1`, truckID)
+	_, err := tx.Exec(ctx, `UPDATE trailer SET city_id = (SELECT coalesce(city_id, at_stop->>'city') FROM truck WHERE id = $1), truck_id = NULL WHERE truck_id = $1`, truckID)
 	return err
 }
 
 // behindTruck is a subquery for the trailer behind truck k, or null.
 const behindTruck = `(SELECT json_build_object('id', r.id, 'number', r.number, 'kind', r.kind) FROM trailer r WHERE r.truck_id = k.id)`
+
+// trailerAfter is the same for truck k on trip t, at its end.
+const trailerAfter = `(SELECT json_build_object('id', r.id, 'number', r.number, 'kind', r.kind) FROM trailer r WHERE r.id = coalesce(t.fetches, (SELECT b.id FROM trailer b WHERE b.truck_id = k.id)))`
 
 // isWayOut reports whether an empty trip leads a truck that cannot have a normal
 // trailer where it is to a free one. Such a trip is always possible, also without
@@ -193,6 +211,9 @@ const behindTruck = `(SELECT json_build_object('id', r.id, 'number', r.number, '
 // come with one, so there always is one for each of them, and nobody can get stuck.
 // From there it goes on with a load, so nobody drives without money again and again.
 func (g *Game) isWayOut(ctx context.Context, tx pgx.Tx, companyID int64, p plan) (is bool, err error) {
+	if p.fromStop != nil && p.to == p.fromStop.City {
+		return true, nil // from a stop on the road, there is no other way to earn something
+	}
 	has := p.trailer // before the trip
 	if p.takes != nil {
 		has = p.left
@@ -320,6 +341,7 @@ type TrailerView struct {
 	ComesWith   *int64     `json:"comesWith"` // the truck with which it goes back, null for one that was bought or leased alone
 	Value       *sim.Money `json:"value"`     // what selling pays now, null if it cannot be sold alone
 	Lease       *LeaseNow  `json:"lease"`     // null if it is not leased alone
+	Plate       *Plate     `json:"plate"`
 }
 
 // Trailers returns all trailers of a company.
@@ -342,8 +364,9 @@ func (g *Game) BalanceAndTrailers(ctx context.Context, companyID int64) (money s
 }
 
 func (g *Game) trailers(ctx context.Context, q querier, companyID int64) ([]TrailerView, error) {
-	rows, err := q.Query(ctx, `SELECT r.id, r.number, r.kind, r.city_id, r.truck_id, (SELECT b.truck_id FROM booking b WHERE b.trailer_id = r.id AND b.state = 'waiting'),
-			r.is_inherited, r.comes_with, r.paid, r.since, l.payment, l.days, l.next_at, l.deposit, l.missed
+	rows, err := q.Query(ctx, `SELECT r.id, r.number, r.kind, r.city_id, r.truck_id, coalesce((SELECT b.truck_id FROM booking b WHERE b.trailer_id = r.id AND b.state = 'waiting'),
+				(SELECT t.truck_id FROM trip t WHERE t.fetches = r.id AND t.state = 'active' AND r.city_id IS NOT NULL)),
+			r.is_inherited, r.comes_with, r.paid, r.since, l.payment, l.days, l.next_at, l.deposit, l.missed, `+plateFor(PlateOfTrailer, "r.id")+`
 		FROM trailer r LEFT JOIN lease l ON l.trailer_id = r.id WHERE r.company_id = $1 AND r.gone_at IS NULL ORDER BY r.number`, companyID)
 	if err != nil {
 		return nil, err
@@ -353,7 +376,7 @@ func (g *Game) trailers(ctx context.Context, q querier, companyID int64) ([]Trai
 		var since time.Time
 		var days, missed *int
 		var next *time.Time
-		if err := row.Scan(&v.ID, &v.Number, &v.Kind, &v.City, &v.Truck, &v.ReservedBy, &v.IsInherited, &v.ComesWith, &paid, &since, &payment, &days, &next, &deposit, &missed); err != nil {
+		if err := row.Scan(&v.ID, &v.Number, &v.Kind, &v.City, &v.Truck, &v.ReservedBy, &v.IsInherited, &v.ComesWith, &paid, &since, &payment, &days, &next, &deposit, &missed, &v.Plate); err != nil {
 			return v, err
 		}
 		if paid != nil {

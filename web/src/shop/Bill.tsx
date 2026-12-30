@@ -10,7 +10,7 @@ interface Props {
 }
 
 /** Prices are whole euros, but if one is not, nobody may wonder about a cent. The balance is written like on the bar. */
-const amount = (cents: number) => (cents % 100 === 0 ? money(cents) : exactMoney(cents));
+export const amount = (cents: number) => (cents % 100 === 0 ? money(cents) : exactMoney(cents));
 
 export const missing = (price: number | null, balance: number | null) => (price === null || balance === null ? 0 : Math.max(0, price - Math.max(0, balance)));
 

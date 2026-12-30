@@ -15,6 +15,12 @@ describe('the cities that a player can see', () => {
     expect([...visibleCities(fleet)]).toEqual(['prague', 'brno', 'berlin', 'rostock', 'plzen']);
   });
 
+  it('are not the goal of a trip that shows it only later, but the one of its next load', () => {
+    const later = (t: Truck): Truck => ({ ...t, trip: { ...t.trip!, opensMarket: false } });
+    expect([...visibleCities([later(driving(1, 'berlin', 300, 'rostock')), later(driving(2, 'brno', 200)), driving(3, 'plzen', 350)])]).toEqual(['plzen', 'rostock']);
+    expect(whereabouts([later(driving(1, 'berlin', 300))])).not.toBe(whereabouts([driving(1, 'berlin', 300)]));
+  });
+
   it('are none without trucks', () => {
     expect(visibleCities([]).size).toBe(0);
   });

@@ -15,6 +15,8 @@ import { Trouble } from '../panels/Trouble';
 import { TrailerDeal, TrailerModels } from '../trailers/TrailerDeal';
 import { trailerName } from '../trailers/words';
 import { TruckSign } from '../TruckSign';
+import { getAds } from '../used/api';
+import { AdsLink } from '../used/AdsLink';
 import { typeName, vehicleTypes } from '../vehicles';
 import { Bill, missing } from './Bill';
 import { Showcase } from './Showcase';
@@ -41,6 +43,8 @@ interface Props {
 /** Where a company gets another vehicle: the models on the left, and everything about one of them on the right. */
 export function Dealer({ chosen, isPhone, fleet, balance, crew, speed, market, homeCity, onNew, onNewTrailer }: Props) {
   const { data, error, reload } = useLoaded(getDealer, undefined, true);
+  // An older server has no ads, and then nobody hears of the newspaper.
+  const { data: used } = useLoaded(getAds);
   const all = (data?.models ?? []).toSorted((a, b) => vehicleTypes.indexOf(a.type) - vehicleTypes.indexOf(b.type) || a.price - b.price);
   const trailer = data?.trailers?.find((t) => t.kind === chosen);
   const model = trailer ? undefined : all.find((m) => m.id === chosen) ?? (isPhone ? undefined : all[0]);
@@ -49,6 +53,7 @@ export function Dealer({ chosen, isPhone, fleet, balance, crew, speed, market, h
       <button type="button" className="quiet way-back" onClick={() => leave({ panel: 'trucks' })}><Icon name="back" />Your vehicles</button>
       <h2>Get another vehicle</h2>
       {balance !== null && <p className="hint">You have {money(balance)} in the bank.</p>}
+      {used && <AdsLink ads={used} />}
       {error && <Trouble what="The dealer" isOld={data !== null} error={error} onRetry={reload} />}
       {!data && !error && <p className="hint" role="status">Opening the gate of the dealer…</p>}
       {vehicleTypes.filter((type) => all.some((m) => m.type === type)).map((type) => (

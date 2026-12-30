@@ -34,6 +34,7 @@ func (s *server) adminSite() http.Handler {
 	handle("POST /api/admin/companies/{id}/money", s.adminMoney)
 	handle("POST /api/admin/trucks/{id}/move", s.adminMove)
 	handle("POST /api/admin/trucks/{id}/reset", s.adminResetVehicle)
+	handle("POST /api/admin/plates/reset", s.adminResetPlate)
 	handle("GET /api/admin/freight", s.adminMarket)
 	handle("POST /api/admin/freight", s.adminAddFreight)
 	handle("POST /api/admin/freight/{id}/remove", s.adminRemoveFreight)
@@ -180,6 +181,17 @@ func (s *server) adminResetVehicle(w http.ResponseWriter, r *http.Request, me ac
 	}
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) {
 		p, err := s.cfg.Admin.ResetVehicle(r.Context(), me, id, in.ResetLook, in.Reason)
+		reply(w, r, p, err)
+	}
+}
+
+func (s *server) adminResetPlate(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Text   string `json:"text"` // that stands on it now
+		Reason string `json:"reason"`
+	}
+	if read(w, r, &in) {
+		p, err := s.cfg.Admin.ResetPlate(r.Context(), me, in.Text, in.Reason)
 		reply(w, r, p, err)
 	}
 }

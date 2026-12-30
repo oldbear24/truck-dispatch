@@ -49,7 +49,12 @@ func TestWorldWithFuelGoesOn(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM yard y JOIN company c ON c.id = y.company_id AND c.home_city = y.city_id WHERE y.is_home AND y.size = 'small' AND y.paid = 0`); n == 0 || n != w.count(`SELECT count(*) FROM company`) || n != w.count(`SELECT count(*) FROM yard`) {
 		t.Errorf("%d companies have their small yard at home", n)
 	}
+	if n := w.count(`SELECT (SELECT count(*) FROM truck) + (SELECT count(*) FROM trailer) + (SELECT count(*) FROM service_truck) - (SELECT count(*) FROM plate)`); n != 0 {
+		t.Errorf("%d vehicles have no number plate", n)
+	}
+	w.wantDiaries()
 	w.goOnFor(o.Leased, o.Bought)
+	w.wantDiaries()
 	same("everything after some days", w.outcomeWithFuel(), o.After)
 	w.wantBooksInOrder()
 }

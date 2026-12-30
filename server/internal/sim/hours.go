@@ -86,7 +86,9 @@ const (
 	Unload SegmentKind = "unload"
 	Wait   SegmentKind = "wait"   // for example in a traffic jam
 	Repair SegmentKind = "repair" // broken down
+	Park   SegmentKind = "park"   // waits because the player wants that
 
+	Shop       SegmentKind = "workshop"    // gets new parts
 	Service    SegmentKind = "service"     // in the own workshop
 	Swap       SegmentKind = "swap"        // takes another trailer
 	Refuel     SegmentKind = "refuel"      // fills up, at the beginning of a leg or at a stop
@@ -123,19 +125,40 @@ type Segment struct {
 // Leg is one drive of a trip, from one stop to the next, and the work before
 // and after it. Breaks and rests come on top.
 type Leg struct {
-	Service time.Duration // in the own workshop, before everything else
+	Shop    time.Duration // to replace worn parts, before everything else
+	Service time.Duration // in the own workshop, after that
 
 	Swap   time.Duration // to change the trailer, after that
 	Refuel time.Duration // to fill up in the city where the leg begins, after that
 	Load   time.Duration
 	Drive  time.Duration
 	Unload time.Duration
+	SwapAt time.Duration // to change the trailer where the leg ends, after that
 
-	Stops  []Stop  // where the driver can take a break or rest, by At. Without any, that is possible everywhere.
-	Holds  []Hold  // by At
-	Around *Bypass // nil to stay on the road
-	Pumps  []Pump  // where the driver fills up on the way, at most once on a trip
-	Shut   []Shut  // stops that are closed
+	Stops  []Stop    // where the driver can take a break or rest, by At. Without any, that is possible everywhere.
+	Holds  []Hold    // by At
+	Around *Bypass   // nil to stay on the road
+	Pumps  []Pump    // where the driver fills up on the way, at most once on a trip
+	Shut   []Shut    // stops that are closed
+	Parks  []Parking // where it has waited because the player wanted that, by the way to there
+	Turn   *Turn     // nil to drive to the end
+}
+
+// Parking is a wait at a stop of a leg, after a break or rest that is due there, and
+// after everything else that happens at the same point. For the driver, it is the same as
+// standing still in a city, see AfterIdle.
+type Parking struct {
+	Stop int // counted from 1 in the stops of the leg
+	For  time.Duration
+}
+
+// Turn takes a vehicle off its way at a stop of a leg: right at the road, or where it
+// stands already. The driver goes on planning with the whole trip until then, so nothing
+// before that changes.
+type Turn struct {
+	Stop   int   // counted from 1 in the stops of the leg. 0 for the end of the leg.
+	AtOnce bool  // the trip is over when the vehicle gets there. Otherwise the driver first takes a break or rest that is due.
+	Then   []Leg // in place of the rest of the trip. Without any, it is over.
 }
 
 // Pump is a stop right at the road of a leg where the driver wants to fill up. It is
@@ -225,13 +248,44 @@ func PlanTrip(r HoursRules, h DriverHours, legs ...Leg) ([]Segment, DriverHours)
 	if len(legs) == 0 {
 		return nil, h
 	}
-	p := planner{rules: r, hours: h, legs: legs, segments: make([]Segment, 0, 8)}
+	p := plan(r, h, legs)
+	return p.segments, p.hours
+}
+
+func plan(r HoursRules, h DriverHours, legs []Leg) planner {
+	p := planner{rules: r, hours: h, legs: legs, segments: make([]Segment, 0, 8), before: make([]DriverHours, 0, 8)}
 	for _, l := range legs {
 		p.toDrive += l.Drive
 	}
 	p.begin(legs[0])
 	p.finish()
-	return p.segments, p.hours
+	return p
+}
+
+// PlanTripUntil is the same for a trip that ends at some moment while the vehicle stands
+// still. If that is in the middle of a stage, the driver has been free since it began. The
+// hours are those of then, and since says when that was.
+func PlanTripUntil(r HoursRules, h DriverHours, end time.Duration, legs ...Leg) (segments []Segment, hours DriverHours, since time.Duration) {
+	p := plan(r, h, legs)
+	for i, s := range p.segments {
+		if s.End < end {
+			continue
+		}
+		if s.End == end || s.Start >= end {
+			break
+		}
+		segments = slices.Clone(p.segments[:i+1])
+		segments[i].End = end
+		return segments, p.before[i], s.Start
+	}
+	n := 0
+	for n < len(p.segments) && p.segments[n].End <= end {
+		n++
+	}
+	if n == len(p.segments) {
+		return p.segments, p.hours, end
+	}
+	return p.segments[:n], p.before[n], end
 }
 
 type planner struct {
@@ -243,6 +297,7 @@ type planner struct {
 	driven   time.Duration // on the road of this leg. On another road, where that one is back.
 	toDrive  time.Duration // left of the whole trip, as far as the driver knows
 	segments []Segment
+	before   []DriverHours // each stage, except on the road
 
 	filled   bool // at a pump
 	extended bool // this shift may have an extended day
@@ -277,15 +332,30 @@ func (p *planner) add(k SegmentKind, d time.Duration) {
 			return
 		}
 	}
-	p.segments = append(p.segments, s)
+	p.segments, p.before = append(p.segments, s), append(p.before, p.hours)
 }
 
 // finish does everything from a point on the road of a leg to the end of the
 // trip.
 func (p *planner) finish() {
 	for {
-		p.drive(p.legs[p.leg])
+		if turn := p.drive(p.legs[p.leg]); turn != nil {
+			if len(turn.Then) == 0 {
+				return
+			}
+			p.legs = append(slices.Clone(p.legs[:p.leg+1]), turn.Then...)
+			p.toDrive, p.around = 0, nil
+			for _, l := range turn.Then {
+				p.toDrive += l.Drive
+			}
+			p.leg, p.driven, p.at, p.side = p.leg+1, 0, Segment{}, 0
+			p.begin(p.legs[p.leg])
+			continue
+		} else if turn := p.legs[p.leg].Turn; turn != nil && turn.Stop == 0 && !p.isTrying {
+			return
+		}
 		p.work(Unload, p.legs[p.leg].Unload)
+		p.work(Swap, p.legs[p.leg].SwapAt)
 		if p.leg == len(p.legs)-1 {
 			return
 		}
@@ -296,6 +366,7 @@ func (p *planner) finish() {
 
 // begin does everything before the drive of a leg.
 func (p *planner) begin(l Leg) {
+	p.work(Shop, l.Shop)
 	p.work(Service, l.Service)
 	p.work(Swap, l.Swap)
 	p.work(Refuel, l.Refuel)
@@ -349,11 +420,16 @@ func (p *planner) room() (d time.Duration, onlyBreak bool) {
 }
 
 // drive brings the vehicle to the end of a leg. The driver stops where a place
-// for it is, before the hours run out.
-func (p *planner) drive(l Leg) {
+// for it is, before the hours run out. If the vehicle turns before the end, it returns how.
+func (p *planner) drive(l Leg) *Turn {
 	hold, hears := 0, l.Around.leadsSomewhere(l) // of a way around, later
 	if p.isTrying {
-		hears, l.Holds = false, nil
+		hears, l.Holds, l.Parks, l.Turn = false, nil, nil, nil
+	}
+	parked := 0               // of those right at the road
+	turn := time.Duration(-1) // the point where it turns, right at the road
+	if l.Turn != nil && l.Turn.Stop > 0 && !l.Stops[l.Turn.Stop-1].isAway() {
+		turn = l.Stops[l.Turn.Stop-1].At
 	}
 	for {
 		if p.at.Way != Main && p.side <= 0 {
@@ -361,6 +437,9 @@ func (p *planner) drive(l Leg) {
 		}
 		isMain := p.at.Way == Main
 		isThere := isMain && p.driven >= l.Drive
+		if isMain && p.driven == turn && l.Turn.AtOnce && p.isDone(l, hold) {
+			return l.Turn
+		}
 
 		p.extend()
 		room, onlyBreak := p.room()
@@ -406,8 +485,20 @@ func (p *planner) drive(l Leg) {
 			p.wait(l.Holds[ahead], hold)
 			continue
 		}
+		for parked < len(l.Parks) && (l.Stops[l.Parks[parked].Stop-1].isAway() || l.Stops[l.Parks[parked].Stop-1].At < p.driven) {
+			parked++
+		}
+		if parked < len(l.Parks) && l.Stops[l.Parks[parked].Stop-1].At == p.driven {
+			p.at.Stop = l.Parks[parked].Stop
+			p.park(l.Parks[parked].For)
+			p.at, parked = Segment{}, parked+1
+			continue // and then look again what is there now
+		}
+		if p.driven == turn {
+			return l.Turn
+		}
 		if isThere {
-			return
+			return nil
 		}
 		if hears && p.driven >= l.Around.At-l.Around.Ahead {
 			// Too late if the driver has just left the road there for a stop.
@@ -435,6 +526,12 @@ func (p *planner) drive(l Leg) {
 		if p.around != nil {
 			next = min(next, p.around.At)
 		}
+		if parked < len(l.Parks) {
+			next = min(next, l.Stops[l.Parks[parked].Stop-1].At)
+		}
+		if turn > p.driven {
+			next = min(next, turn)
+		}
 		isStopping := stop >= 0 && l.Stops[stop].At <= next
 		if isStopping {
 			next = l.Stops[stop].At
@@ -443,7 +540,9 @@ func (p *planner) drive(l Leg) {
 		if news, ok := p.news(l); ok && news < p.now+way {
 			p.roll(news - p.now) // and then look again
 		} else if isStopping {
-			p.takeStop(l, stop, onlyBreak)
+			if p.takeStop(l, stop, onlyBreak) {
+				return l.Turn
+			}
 		} else {
 			p.roll(way)
 		}
@@ -613,24 +712,49 @@ func (p planner) getsOn(l Leg) bool {
 	return next >= 0 && p.wayTo(l.Stops[next].At) > hardlyWorthIt
 }
 
-// takeStop lets the driver take a break or rest at a stop that is in reach.
-func (p *planner) takeStop(l Leg, i int, onlyBreak bool) {
+// takeStop lets the driver take a break or rest at a stop that is in reach. It reports
+// whether the vehicle turns there. Right at the road, drive looks for that.
+func (p *planner) takeStop(l Leg, i int, onlyBreak bool) (turns bool) {
 	s := l.Stops[i]
 	p.roll(s.At - p.driven)
 	if p.isShut(l, i+1, p.now+s.In, false) {
-		return // the driver hears of it right there, so what now?
+		return false // the driver hears of it right there, so what now?
 	}
+	turns = l.Turn != nil && l.Turn.Stop == i+1
 	if !s.isAway() {
-		p.stand(l, onlyBreak)
-		return
+		if !turns || !l.Turn.AtOnce {
+			p.stand(l, onlyBreak)
+		}
+		return false
 	}
 	p.leave(ToStop, s.In, s.Back)
 	p.at.Stop = i + 1
 	p.toDrive += s.extra()
 	p.roll(s.In)
 	p.side = s.Out
+	if turns && l.Turn.AtOnce {
+		return true
+	}
 	p.stand(l, onlyBreak)
+	for _, x := range l.Parks {
+		if x.Stop == i+1 {
+			p.park(x.For)
+		}
+	}
+	if turns {
+		return true
+	}
 	p.at.Way, p.aside = FromStop, 0
+	return false
+}
+
+// isDone reports whether nothing else happens at this point of the road, where the
+// vehicle turns.
+func (p *planner) isDone(l Leg, hold int) bool {
+	if _, at := p.pump(l); at == p.driven {
+		return false
+	}
+	return !slices.ContainsFunc(l.Holds[min(hold, len(l.Holds)):], func(h Hold) bool { return h.At == p.driven && h.stops(p.now) })
 }
 
 // leave turns off the road of the leg, to another one that takes so long.
@@ -659,6 +783,23 @@ func (p *planner) wait(h Hold, number int) {
 	}
 }
 
+func (p *planner) park(d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	p.add(Park, d)
+	switch {
+	case p.hours.OnShift == 0:
+	case d >= p.rules.DailyRest:
+		p.newDay()
+	default:
+		if d >= p.rules.Break {
+			p.hours.SinceBreak = 0
+		}
+		p.hours.OnShift += d
+	}
+}
+
 func (p *planner) dailyLimit() time.Duration {
 	if p.extended {
 		return p.rules.ExtendedDailyDrive
@@ -676,7 +817,7 @@ func (p *planner) extend() {
 	}
 	try := *p
 	try.guess()
-	try.extended, try.isTrying, try.segments = true, true, nil
+	try.extended, try.isTrying, try.segments, try.before = true, true, nil, nil
 	try.finish()
 	p.extended = !slices.ContainsFunc(try.segments, func(s Segment) bool { return s.Kind == Rest })
 }

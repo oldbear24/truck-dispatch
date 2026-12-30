@@ -28,6 +28,7 @@ import (
 
 const (
 	inTheCity = "city" // the station of the city where a trip begins
+	whereItIs = "here" // that of the stop on the road where it begins
 	inTheYard = "yard" // the own one there
 	nowhere   = "none"
 
@@ -285,6 +286,12 @@ type pump struct {
 func (g *Game) pumps(p plan, at time.Time) []pump {
 	prices, city := g.pricesOn(g.clock.Day(at)), g.atlas.cityOf(p.start)
 	list := []pump{{sim.Station{Price: prices.in(city)}, inTheCity, city}}
+	if p.fromStop != nil {
+		list = nil
+		if x, ok := stops.ByID(p.fromStop.ID); ok && x.Fuel && !g.hasNoFuel(x.ID, p.departs) {
+			list = []pump{{sim.Station{Price: prices.at(x)}, whereItIs, ""}}
+		}
+	}
 	if own := p.base.level(sim.FuelStation); own.Tank > 0 && p.base.Tank.Ml >= 1000 {
 		list = append(list, pump{sim.Station{Price: p.base.Tank.Price(), Most: p.base.Tank.Ml}, inTheYard, city})
 	}
@@ -295,7 +302,7 @@ func (g *Game) pumps(p plan, at time.Time) []pump {
 			if !ok || !x.Fuel || s.In != 0 || s.At <= 0 || s.At >= l.DriveMs || slices.ContainsFunc(list, func(p pump) bool { return p.at == s.ID }) {
 				continue
 			}
-			burned := p.crew.Burns(*p.rates, before+l.metersTo(s.At))
+			burned := p.towing().Burns(*p.rates, before+l.metersTo(s.At))
 			if !p.use().Reaches(burned) {
 				return list
 			}
@@ -309,6 +316,13 @@ func (g *Game) pumps(p plan, at time.Time) []pump {
 		before += l.Meters
 	}
 	return list
+}
+
+// hasNoFuel reports whether a stop is closed at some moment, as far as anybody knows.
+func (g *Game) hasNoFuel(stop string, at time.Time) bool {
+	g.shut.mu.RLock()
+	defer g.shut.mu.RUnlock()
+	return slices.ContainsFunc(g.shut.byStop[stop], func(x shut) bool { return x.isAt(at) })
 }
 
 // metersTo is how far a vehicle is on a leg after some driving time. The fuel counts
@@ -438,7 +452,7 @@ func (g *Game) wantedStops(p plan) []wanted {
 // goToPump puts the stop for fuel into the legs of a trip.
 func (g *Game) goToPump(p plan, work []sim.Leg) {
 	for _, s := range g.wantedStops(p) {
-		if s.At == inTheCity || s.At == inTheYard {
+		if s.At == inTheCity || s.At == inTheYard || s.At == whereItIs {
 			work[0].Refuel = ms(s.TakesMs)
 			continue
 		}
@@ -467,7 +481,7 @@ func (g *Game) filledAt(p plan) (*fuelStop, *sim.Fill) {
 	}
 	for _, x := range g.wantedStops(p) {
 		if x.At == stop.ID && x.Leg == s.Leg && s.Start >= x.from && (x.until == 0 || s.Start < x.until) {
-			return x.fuelStop, &sim.Fill{Before: p.crew.Burns(*p.rates, before+p.legs[s.Leg].metersTo(stop.At)), Ml: x.Ml, Price: x.Price}
+			return x.fuelStop, &sim.Fill{Before: p.towing().Burns(*p.rates, before+p.legs[s.Leg].metersTo(stop.At)), Ml: x.Ml, Price: x.Price}
 		}
 	}
 	return nil, nil
@@ -498,7 +512,7 @@ func (g *Game) fuelQuote(p plan) *FuelQuote {
 		q.Suggested = &list[i].at
 	}
 	for _, x := range fewer(list, func(x pump) bool {
-		return x.at == inTheCity || x.at == inTheYard || q.Suggested != nil && x.at == *q.Suggested || p.fuel.Stop != nil && x.at == p.fuel.Stop.At
+		return x.at == inTheCity || x.at == inTheYard || x.at == whereItIs || q.Suggested != nil && x.at == *q.Suggested || p.fuel.Stop != nil && x.at == p.fuel.Stop.At
 	}) {
 		there := g.fillingUp(dry, x, fillUp, true)
 		if !there.isPossible() {
@@ -542,7 +556,7 @@ func fewer(list []pump, isImportant func(pump) bool) []pump {
 // looks now.
 func (g *Game) FuelOf(ctx context.Context, companyID, truckID, freightID int64) (q *FuelQuote, err error) {
 	err = pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
-		w, err := locate(ctx, tx, companyID, truckID)
+		w, err := g.beforeNext(ctx, tx, companyID, truckID)
 		if err != nil {
 			return err
 		}
@@ -570,7 +584,7 @@ func (g *Game) SetFuel(ctx context.Context, companyID, truckID, freightID int64,
 		return err
 	}
 	_, err = g.once(ctx, companyID, key, map[string]any{"do": "fuel", "vehicle": truckID, "load": freightID, "fuel": wish}, func(tx pgx.Tx) (int64, error) {
-		w, err := locate(ctx, tx, companyID, truckID)
+		w, err := g.beforeNext(ctx, tx, companyID, truckID)
 		if err != nil {
 			return 0, err
 		}

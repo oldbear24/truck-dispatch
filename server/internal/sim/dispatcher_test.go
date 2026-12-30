@@ -1,6 +1,7 @@
 package sim_test
 
 import (
+	"cmp"
 	"sync"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ type outcome struct {
 	companies int
 	log
 	yard yardLog
+	each []float64 // the same for each company, always in the same order
 }
 
 // run lets such companies play in some worlds, from every home city.
@@ -28,19 +30,21 @@ func (p player) runWith(trucks, worlds, days int, prepare func(*firm), trailers 
 	var wg sync.WaitGroup
 	var sum sim.Money
 	companies := 0
+	each := map[int]float64{}
 	for seed := range uint64(worlds) {
 		cities := randomWorld(seed)
 		for home := range cities {
 			if !p.livesIn(home, seed) {
 				continue
 			}
+			number := companies
 			companies++
 			wg.Go(inTurn(func() {
 				m := openMarket(cities, seed, calendar{season: wholeYear, isPlain: p.isPlain, noTanks: p.noTanks, isOpen: p.isOpen})
 				f := &firm{market: m, habits: p.habits, seen: make(notes, len(cities)), cash: sim.StartCapital, radio: p.radio()}
 				prepare(f)
 				for range trucks {
-					f.add(home, sim.ModelByID("bozena"))
+					f.add(home, sim.ModelByID(cmp.Or(f.drives, "bozena")))
 				}
 				for _, k := range trailers {
 					f.addTrailer(home, k)
@@ -54,7 +58,10 @@ func (p player) runWith(trucks, worlds, days int, prepare func(*firm), trailers 
 				f.until(time.Duration(float64(days) * day))
 				mu.Lock()
 				defer mu.Unlock()
-				sum += f.cash - sim.StartCapital
+				owes := f.owesCare()
+				sum += f.cash - sim.StartCapital - owes
+				each[number] = float64((f.cash-sim.StartCapital-owes)/sim.Euro) / float64(trucks*days)
+				f.log.parts += owes
 				o.addAll(f.log)
 				if f.yard != nil {
 					o.yard.add(f.yard.yardLog)
@@ -64,6 +71,9 @@ func (p player) runWith(trucks, worlds, days int, prepare func(*firm), trailers 
 	}
 	wg.Wait()
 	o.perTruck, o.companies = float64(sum/sim.Euro)/float64(companies*trucks*days), companies
+	for i := range companies {
+		o.each = append(o.each, each[i])
+	}
 	return o
 }
 

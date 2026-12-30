@@ -43,7 +43,7 @@ At good moments, not by the calendar. Every letter teaches or shows one thing:
 | First trip to another city | How Uwe and he raced to Hamburg | Every city is different |
 | First loss | 600 km with an empty truck, and Jana did not speak to him for a week | Look at the way back before leaving |
 | First breakdown | How he repaired Božena with a stocking | Service trucks and repairs |
-| Second truck | Now you have to trust somebody | Hiring drivers |
+| Second truck | He always wanted to build a workshop, and only built a kennel | The yard, after the second truck |
 | First winter | The night when the motorway stood still and everybody shared soup | Snow, and helping others |
 | After the ghost truck was seen | He saw a white truck once, too, and never told Jana | The secret comes closer |
 | Much later | What the key opens | The secret |
@@ -136,6 +136,23 @@ It leads to the training trip, and the key begins the secret.
 > Call somebody who can do it. And while you wait, share your bread with the driver.
 >
 > Your grandfather
+
+## The second truck
+
+The owner approved it on 30 December 2026. It leads to the yard, but only when a second truck earns the money for it.
+
+> My dear,
+>
+> so you have a second truck now. Jana said two trucks are two worries. She was right, but she smiled when she said it.
+>
+> Look at the yard behind the house. There is more room than you think. I always wanted to build a workshop there. I
+> only built a kennel, because the dog asked more often.
+>
+> Start small. A roof, a light, a place for the tools. The rest comes by itself, and most of it on a Monday.
+>
+> Your grandfather
+>
+> P.S. The small key does not open anything in the yard. I know that you tried.
 
 # News when the map grows
 
@@ -259,3 +276,237 @@ Afterwards they are real people in the company:
 - They get better at what they do often.
 - They have a favourite truck and do not like to give it away.
 - Who is unhappy for a long time says so first. Nobody just disappears.
+
+# Ads for used trucks
+
+**The owner approved these texts on 30 December 2026.** Whoever changes one, changes it here first, and never in the code only.
+
+The ads stand in a small newspaper that lies on the counter of the dealer: **The Truck Stop**. "Found by the road, read
+in every cab." Everybody reads the same ads.
+
+**What a seller says is true, but not everything,** as in the job interviews. Whoever reads twice, can guess the rest.
+The line below each text says what is true, too, and what nobody tells the player. The server gives a text only to a
+truck that it fits to, so no ad is a lie. Now and then an ad is simply honest, and once it is even better than it
+sounds. No jokes about origin, gender, age or bodies.
+
+The text alone decides nothing: the photo shows rust, dirt and dents, and a mechanic finds everything for 90 EUR.
+
+In about one of three ads with something not said, somebody has repaired it before, so nobody can learn the sellers by
+heart. The mechanic writes then, for all of them: "Somebody has repaired this not long ago."
+
+## The sellers
+
+**Alois, 68: "Only driven on Sundays"** (calm)
+
+> I only drove it on Sundays. To the market and back, for many years. It knows the way alone.
+
+Not said: The market is 600 km away, behind two mountains. The gearbox knows them well.
+
+The mechanic writes: "Worn out by the mountains." (gearbox)
+
+**Katrin, 44: "Best radio in town"** (cheerful)
+
+> The radio is wonderful. Loud and clear, on all stations. I always had it on. Very loud.
+
+Not said: Without the radio, one hears the gearbox.
+
+The mechanic writes: "One hears it without the radio." (gearbox)
+
+**Bruno, 52: "Brakes hardly used"** (proud)
+
+> I look far ahead when I drive, so I hardly ever used the brakes. The horn works very well, too.
+
+Not said: Brakes that nobody uses get rusty.
+
+The mechanic writes: "Rusty, because nobody ever used them." (brakes)
+
+**Miloš, 37: "Kept in a dry garage"** (calm)
+
+> It stood in a dry garage for two years. No rain, no snow, no sun. It was very quiet in there.
+
+Not said: Nobody has started it in these two years. The battery is empty, and the tyres are hard.
+
+The mechanic writes: "Empty after two years without a start." (battery)
+
+**Renate, 59: "The warmest cab of all"** (cheerful)
+
+> In this <truck>, you will never be cold. The heater is so good that I did not even have to switch it on.
+
+Not said: The warm air comes from the engine. The cooling is nearly gone.
+
+The mechanic writes: "Nearly gone. The heat comes from the engine." (cooling)
+
+**Radim, 29: "Must go this week"** (in a hurry)
+
+> I have bought a boat. The <truck> is fine, the boat is not. Please come soon, it is raining into the boat.
+
+Not said: Nothing about the truck. It really is fine, and he needs the money. Sometimes an ad is just honest.
+
+The mechanic writes: "No big repair. It really is fine." (no hidden defect)
+
+**Jan and Pavel: "Two owners, one opinion"** (cheerful)
+
+> My brother says that it pulls to the left. I say that it pulls to the right. So it drives straight.
+
+Not said: The suspension and the front tyres are worn. On both sides.
+
+The mechanic writes: "Worn out on both sides." (suspension)
+
+**Silvia, 33: "Fresh paint"** (proud)
+
+> Freshly painted in spring, by hand, by me. Three coats of paint. In some places even four.
+
+Not said: Why some places needed four. There is rust below.
+
+The mechanic writes: "Rust under the fourth coat of paint." (body)
+
+**Egon, 61: "It runs!"** (proud)
+
+> The engine runs, every morning at five. The whole street can tell you. We do not talk much any more.
+
+Not said: The engine is worn out, and that is why it is so loud.
+
+The mechanic writes: "Worn out, and the whole street hears it." (engine)
+
+**Hana, 47: "All papers included"** (exact)
+
+> I have every bill since the first day, sorted by colour. You get the folder, too. It is quite heavy.
+
+Not said: Why there are so many bills. But everything in them has been repaired, so this truck is better than it sounds.
+
+The mechanic writes: "No big repair. Everything has been repaired already." (no hidden defect)
+
+**Detlef, 55: "Two new tyres!"** (cheerful)
+
+> Two new tyres, only a month old! I am very happy with them. The <truck> comes with them for free.
+
+Not said: How old the other tyres are, and everything else.
+
+The mechanic writes: "Much older than the two new ones." (tyres-2)
+
+**Ivo, 41: "No oil on the floor"** (in a hurry)
+
+> There is not one drop of oil under this <truck>. I looked this morning. You can look, too.
+
+Not said: There is hardly any oil in the truck, either.
+
+The mechanic writes: "There is hardly any oil in it." (engine)
+
+**Viktor, 50: "Strong as a bear"** (proud)
+
+> It pulled a house once. A small one. Since then we take it slowly, and that saves a lot of diesel.
+
+Not said: Since the house, the clutch slips, and it cannot go any faster.
+
+The mechanic writes: "The clutch slips since the house." (gearbox)
+
+**The fire brigade of Lhota: "Four fires in thirty years"** (calm)
+
+> We used it for four fires and all parades. It is very clean, and it can drive slowly for hours.
+
+Not said: Hours of slow parades in the sun are hard work for the cooling and the clutch.
+
+The mechanic writes: "Tired from hours of slow parades." (cooling)
+
+**Nordfracht, vehicle sales: "Usual signs of use"** (exact)
+
+> The vehicle has the usual signs of use for its age. We cannot say more by phone, by letter or in person.
+
+Not said: Everything, but very politely. Many parts are worn a little, and none of them is broken.
+
+The mechanic writes: "Many parts are a little worn, none broken." (no hidden defect)
+
+`<truck>` is "truck" or "van".
+
+## How they talk about the price
+
+The player can make three offers. There are five characters, and every seller has one of them. **The words follow only
+from what happens** (the seller agrees, names another price, stays at the price, or ends the talk), and never from how
+near the offer was. `<price>` is what the seller wants now, `<offer>` what the player has said.
+
+**Calm**
+
+- Begins: "Sit down first. Do you take sugar? So, what do you say?"
+- Agrees: "<offer>. All right. Be nice to it."
+- Names another price: "Hm. Let me look out of the window for a moment. <price>." Or: "I have slept on it. A short
+  sleep. <price>."
+- Stays at the price: "<price>. I do not need to sell today. I can also just look at it."
+- Ends the talk: "No. I think it stays here with me. Have a safe way home."
+
+**Proud**
+
+- Begins: "You will not find a second one like this. I am listening."
+- Agrees: "<offer>. You know a good thing when you see it. Agreed."
+- Names another price: "For this one? Look at it again, from the front. <price>." Or: "It heard that. Now we both need a
+  moment. <price>."
+- Stays at the price: "<price>, and that is my last word. We both agree on that, it and I."
+- Ends the talk: "I do not think that you two would be happy together. Goodbye."
+
+**In a hurry**
+
+- Begins: "Hello, yes, it is still here. How much? I have to go soon."
+- Agrees: "<offer>? Yes. Good. Where do I sign?"
+- Names another price: "No no no. <price>, and you take it today." Or: "I am already in my coat. <price>."
+- Stays at the price: "<price>. Really. My bus comes in four minutes."
+- Ends the talk: "For that I would miss my bus. No. Goodbye!"
+
+**Exact**
+
+- Begins: "Good day. The price is in the ad. You may name another one."
+- Agrees: "<offer>. I have written that down. We have a deal."
+- Names another price: "I have looked at my list. The list says <price>." Or: "I have corrected my list, with a ruler.
+  <price>."
+- Stays at the price: "<price>. There is no other list."
+- Ends the talk: "There is no line on my form for this offer. I will close the folder now."
+
+**Cheerful**
+
+- Begins: "Oh, how nice, a visitor! So, what is it worth to you?"
+- Agrees: "<offer>, wonderful! I will wave when you drive off."
+- Names another price: "Ha! That was a good one. Now a real one: <price>." Or: "You are fun. <price>, and I put a cake
+  on the seat."
+- Stays at the price: "<price>. My cakes are good, but I cannot live on them."
+- Ends the talk: "That was not so funny any more. I will keep it. Bye!"
+
+# Barn finds
+
+**The owner approved these texts on 30 December 2026.** Whoever changes one, changes it here first, and never in the code only.
+
+Now and then, at most about once in two real weeks, somebody has seen something under a blanket. It costs little, nobody
+knows what it is, and it does not drive. The player hears of it from a driver or in a letter, takes it home, and pulls
+the blanket away in the own yard.
+
+## Who tells about it
+
+A driver:
+
+> I asked for the way, and a farmer asked me if I know old trucks. Something big stands in his barn, under a blanket. He
+> does not know what it is. The hens like it.
+
+Another driver:
+
+> I stopped for a coffee, and the lady at the next table wants her barn back. There is something under a blanket in it.
+> It was there when she bought the farm, and it has never moved.
+
+A letter:
+
+> Dear neighbour, I am selling the old farm. In the barn there is something under a blanket. My father never talked
+> about it, and now nobody can ask him. Would you like to have it?
+
+## In the yard
+
+On its way:
+
+> A friend with a low-loader brings it. He drives very slowly, because he does not know what it is, either.
+
+Before the blanket is gone:
+
+> It stands in your yard. Everybody has stopped working and looks at the blanket. Even the dog is awake.
+
+## The first look
+
+> A Grantl H 55! From the fifties, with a long nose and a serious face. Everybody calls it Murmel, because it whistles
+> on the way up and sleeps all winter. This time it has slept a little longer.
+
+> A Zorza Pelikan! From the sixties, round like a drop of water. Only a few hundred were built, and most of them carried
+> fish. You can still smell it a little.

@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/catalogue"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+	"github.com/oldbear24/truck-dispatch/server/internal/story"
 )
 
 var (
@@ -107,6 +109,8 @@ type Dealer struct {
 	Paint  sim.Money            `json:"paint"`
 
 	Trailers []TrailerOffer `json:"trailers"`
+
+	Plate sim.Money `json:"plate"` // an own text on the number plate of any vehicle
 }
 
 // normalUse is what a truck of an average player drives in a game year, from the
@@ -115,7 +119,7 @@ const normalUse = 60_000_000 // metres
 
 // Dealer returns all vehicles and parts with their prices.
 func (g *Game) Dealer() Dealer {
-	d := Dealer{Parts: partPrices, Paint: paintPrice, Trailers: g.trailerOffers()}
+	d := Dealer{Parts: partPrices, Paint: paintPrice, Trailers: g.trailerOffers(), Plate: PlatePrice}
 	for _, m := range sim.Models {
 		if m.Price == 0 {
 			continue
@@ -165,20 +169,15 @@ func (g *Game) Acquire(ctx context.Context, companyID int64, in Purchase, key st
 			return 0, missing("company", err)
 		}
 		now := g.now()
-		tank := model.Type.FullTank(g.rates().FuelPerLitre)
-		var paid *int64
+		var paid *sim.Money
 		if !isLease {
-			paid = new(int64(model.Price))
+			paid = &model.Price
 		}
-		if err := tx.QueryRow(ctx, `INSERT INTO truck (company_id, number, type, model, name, city_id, place_id, is_inherited, paid, since, tank_ml, tank_value)
-			VALUES ($1, (SELECT coalesce(max(number), 0) + 1 FROM truck WHERE company_id = $1), $2, $3, $4, $5, $6, false, $7, $8, $9, $10) RETURNING id`,
-			companyID, model.Type.ID, model.ID, name, home, g.atlas[home].places[0].ID, paid, now, tank.Ml, int64(tank.Value)).Scan(&id); err != nil {
+		if id, err = g.receive(ctx, tx, companyID, *model, name, home, paid); err != nil {
 			return 0, err
 		}
-		if model.Type.ID == sim.Truck.ID {
-			if err := giveTrailer(ctx, tx, companyID, id, false, now); err != nil {
-				return 0, err
-			}
+		if err := g.givePlates(ctx, tx, companyID); err != nil {
+			return 0, err
 		}
 		if isLease {
 			t := *model.Terms
@@ -199,20 +198,45 @@ func (g *Game) Acquire(ctx context.Context, companyID int64, in Purchase, key st
 		} else if err := g.spend(ctx, tx, companyID, "vehicle", &id, entry{"vehicles", -model.Price}); err != nil {
 			return 0, err
 		}
-		// Work has to wait for it, like for a vehicle that has just arrived.
-		if err := lockMarket(ctx, tx, home); err != nil {
-			return 0, err
-		}
-		if model.Type.ID == sim.Van.ID {
-			return id, g.offerErrands(ctx, tx, home, now, 0)
-		}
-		return id, g.keepOneOpen(ctx, tx, home, now)
+		return id, g.offerWork(ctx, tx, *model, home)
 	})
 	if err == nil {
 		g.OnTruckChange(id)
 		g.wakeWorker()
 	}
 	return id, err
+}
+
+// receive puts a vehicle into a city that a company gets there, with a full tank, and a truck
+// with a normal trailer. It has no driver and no number plate yet. Without a price, it is
+// leased.
+func (g *Game) receive(ctx context.Context, tx pgx.Tx, companyID int64, m sim.Model, name, city string, paid *sim.Money) (id int64, err error) {
+	now, tank := g.now(), m.Type.FullTank(g.rates().FuelPerLitre)
+	if err := tx.QueryRow(ctx, `INSERT INTO truck (company_id, number, type, model, name, city_id, place_id, is_inherited, paid, since, tank_ml, tank_value)
+		VALUES ($1, (SELECT coalesce(max(number), 0) + 1 FROM truck WHERE company_id = $1), $2, $3, $4, $5, $6, false, $7, $8, $9, $10) RETURNING id`,
+		companyID, m.Type.ID, m.ID, name, city, g.atlas[city].places[0].ID, (*int64)(paid), now, tank.Ml, int64(tank.Value)).Scan(&id); err != nil || m.Type.ID != sim.Truck.ID {
+		return id, err
+	}
+	if err := giveTrailer(ctx, tx, companyID, id, false, now); err != nil {
+		return 0, err
+	}
+	var trucks int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM truck WHERE company_id = $1 AND type = $2 AND gone_at IS NULL`, companyID, sim.Truck.ID).Scan(&trucks); err != nil || trucks < 2 {
+		return id, err
+	}
+	return id, send(ctx, tx, companyID, story.SecondTruck, now)
+}
+
+// offerWork makes work wait for a vehicle that has just come to a company, like for one that
+// has just arrived.
+func (g *Game) offerWork(ctx context.Context, tx pgx.Tx, m sim.Model, city string) error {
+	if err := lockMarket(ctx, tx, city); err != nil {
+		return err
+	}
+	if m.Type.ID == sim.Van.ID {
+		return g.offerErrands(ctx, tx, city, g.now(), 0)
+	}
+	return g.keepOneOpen(ctx, tx, city, g.now())
 }
 
 func (g *Game) nextPayment(from time.Time, days int) time.Time {
@@ -228,6 +252,9 @@ type property struct {
 	since       time.Time
 	meters      int64
 	lease       *agreement
+	wear        *wearing // nil if the maintenance is paid with every kilometre
+	isNeglected bool     // somebody has replaced a part too late
+	isUsed      bool     // from an ad
 }
 
 // agreement is a lease as it stands now.
@@ -238,7 +265,7 @@ type agreement struct {
 	missed           int
 }
 
-const propertyColumns = `k.model, k.name, k.is_inherited, k.paid, k.since, k.meters, l.deposit, l.payment, l.days, l.next_at, l.missed`
+var propertyColumns = `k.model, k.name, k.is_inherited, k.paid, k.since, k.meters, ` + wearOf + `, ` + wasNeglected + `, k.before_meters > 0, l.deposit, l.payment, l.days, l.next_at, l.missed`
 
 func (p *property) scan(row pgx.Row) error { return p.scanLast(row) }
 
@@ -248,7 +275,7 @@ func (p *property) scanLast(row pgx.Row, others ...any) error {
 	var deposit, payment *int64
 	var days, missed *int
 	var next *time.Time
-	if err := row.Scan(append(others, &model, &p.name, &p.isInherited, &p.paid, &p.since, &p.meters, &deposit, &payment, &days, &next, &missed)...); err != nil {
+	if err := row.Scan(append(others, &model, &p.name, &p.isInherited, &p.paid, &p.since, &p.meters, &p.wear, &p.isNeglected, &p.isUsed, &deposit, &payment, &days, &next, &missed)...); err != nil {
 		return err
 	}
 	p.model = sim.ModelByID(model)
@@ -264,7 +291,20 @@ func (g *Game) value(p property) *sim.Money {
 		return nil
 	}
 	age := g.clock.Game(g.now()).Sub(g.clock.Game(p.since))
-	return new(p.model.Value(sim.Money(*p.paid), age, p.meters))
+	usual := p.model.Value(sim.Money(*p.paid), age, p.meters)
+	if p.isUsed {
+		usual = p.model.ValueUsed(sim.Money(*p.paid), age, p.meters)
+	}
+	if p.wear != nil {
+		return new(sim.ValueWith(usual, owedCare(p.wear, p.model, *g.rates()), p.hasCompleteBook()))
+	}
+	return &usual
+}
+
+// hasCompleteBook reports whether somebody has looked after the vehicle for a while, always in
+// time, and does so now.
+func (p property) hasCompleteBook() bool {
+	return p.wear != nil && !p.isNeglected && slices.Min(p.wear.conditions(p.model)) >= sim.WornAt && p.wear.since(p.model) >= sim.BookMoreAfter
 }
 
 // standing locks a vehicle that has to stand still, without a next load.
@@ -272,8 +312,12 @@ func (g *Game) standing(ctx context.Context, tx pgx.Tx, companyID, truckID int64
 	if w, err = locate(ctx, tx, companyID, truckID); err != nil {
 		return p, w, err
 	}
-	if w.onTrip {
+	if w.paused {
+		return p, w, ErrPaused
+	} else if w.onTrip {
 		return p, w, ErrBusy
+	} else if w.isShown {
+		return p, w, ErrInMuseum
 	}
 	return p, w, p.scan(tx.QueryRow(ctx, `SELECT `+propertyColumns+` FROM truck k LEFT JOIN lease l ON l.truck_id = k.id WHERE k.id = $1`, truckID))
 }
@@ -304,7 +348,7 @@ func (g *Game) Return(ctx context.Context, companyID, truckID int64, key string)
 		case p.lease == nil:
 			return ErrNotLeased
 		}
-		return endLease(ctx, tx, companyID, truckID, *p.lease, w, g.now(), nil, false)
+		return g.endLease(ctx, tx, companyID, truckID, *p.lease, w, g.now(), nil, false)
 	})
 }
 
@@ -331,16 +375,20 @@ func letGo(ctx context.Context, tx pgx.Tx, companyID, truckID int64, w whereabou
 	if err := getOut(ctx, tx, truckID, w); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `UPDATE truck SET city_id = NULL, place_id = NULL, gone_at = $2 WHERE id = $1`, truckID, at)
+	_, err := tx.Exec(ctx, `UPDATE truck SET city_id = NULL, place_id = NULL, at_stop = NULL, gone_at = $2 WHERE id = $1`, truckID, at)
 	return err
 }
 
 // endLease gives a leased vehicle back. The deposit pays what the company still
 // owes, and the company gets the rest.
-func endLease(ctx context.Context, tx pgx.Tx, companyID, truckID int64, l agreement, w whereabouts, at time.Time, reason *string, hasToGo bool) error {
+func (g *Game) endLease(ctx context.Context, tx pgx.Tx, companyID, truckID int64, l agreement, w whereabouts, at time.Time, reason *string, hasToGo bool) error {
 	entries := []entry{{"deposits", l.deposit}}
 	if owed := l.owed(); owed > 0 {
 		entries = append(entries, entry{"lease", -owed})
+	}
+	// The dealer wants it back as it is with the usual care, but never more than the deposit.
+	if care := min(owedCare(w.wear, w.crew.Model, *g.rates()), l.deposit-l.owed()); care > 0 {
+		entries = append(entries, entry{"upkeep", -care})
 	}
 	if err := bookVehicle(ctx, tx, companyID, at, "deposit", &truckID, reason, entries...); err != nil {
 		return err
@@ -383,7 +431,7 @@ func sendBack(ctx context.Context, tx pgx.Tx, truckID int64, at time.Time) error
 	}
 	var isOver bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM lease l JOIN truck k ON k.id = l.truck_id
-		WHERE k.id = $1 AND k.city_id IS NOT NULL AND l.missed >= $2)`, truckID, sim.MissedPayments).Scan(&isOver); err != nil || !isOver {
+		WHERE k.id = $1 AND (k.city_id IS NOT NULL OR k.at_stop IS NOT NULL AND NOT EXISTS (SELECT FROM trip t WHERE t.truck_id = k.id AND t.state = 'paused')) AND l.missed >= $2)`, truckID, sim.MissedPayments).Scan(&isOver); err != nil || !isOver {
 		return err
 	}
 	// The end of a lease needs the lock of the fleet, which comes before that of
@@ -442,7 +490,7 @@ func (g *Game) payLease(ctx context.Context, tx pgx.Tx, e leaseDuePayload) (chan
 	}
 	if l.missed >= sim.MissedPayments && !w.onTrip {
 		reason := fmt.Sprintf("%d payments in a row were missed, so the vehicle went back. The deposit paid for them.", l.missed)
-		if err := endLease(ctx, tx, owner, e.TruckID, *l, w, at, &reason, true); err != nil {
+		if err := g.endLease(ctx, tx, owner, e.TruckID, *l, w, at, &reason, true); err != nil {
 			return 0, 0, err
 		}
 		text := fmt.Sprintf("%s (%s) went back to the dealer, because %d payments in a row were missed. The deposit paid the missed %s, and %s of it came back to you.",

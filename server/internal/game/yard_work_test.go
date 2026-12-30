@@ -229,6 +229,8 @@ func TestOrderFuelForTheYard(t *testing.T) {
 // costs of a trip.
 func TestFillUpAtHome(t *testing.T) {
 	w, _ := newPumps(t, 25*time.Minute)
+	w.exec(`UPDATE world SET fuel_secret = '00000000-0000-4000-8000-000000000001'`) // or a station at the road could be the better one
+	w.start(w.db)
 	w.stands(1, sim.FuelStation, 1)
 	w.exec(`UPDATE yard SET tank_ml = 1000000, tank_value = 130033 WHERE id = 1`) // 1.30033 EUR for a litre
 	w.tank(100)
@@ -713,10 +715,10 @@ func TestYardsLeaveTheLuckOfOthersAlone(t *testing.T) {
 		for i, kind := range sim.BuildingKinds {
 			w.stands(i+1, kind, 3)
 		}
-		must(t, w.Build(t.Context(), w.ours, y, 6, sim.Depot, key(100)))
+		must(t, w.Build(t.Context(), w.ours, y, 7, sim.Depot, key(100)))
 		must(t, w.order(20_000, 101))
 		w.passGame(9 * day)
-		_, err := w.TearDown(t.Context(), w.ours, y, 6, key(103))
+		_, err := w.TearDown(t.Context(), w.ours, y, 7, key(103))
 		must(t, err)
 	}); n != 0 || len(w.ownLoadsOf(w.ours)) < 3 || len(w.lines("yard")) != 1 {
 		t.Errorf("the yards have asked %d times for luck", n)
@@ -754,6 +756,8 @@ func TestOrderAFullTank(t *testing.T) {
 func TestNewPriceOfTheStation(t *testing.T) {
 	w := newWorld(t)
 	w.quiet()
+	w.exec(`UPDATE world SET fuel_secret = '00000000-0000-4000-8000-000000000001'`) // or it could cost the same on two days
+	w.start(w.db)
 	w.stands(1, sim.FuelStation, 1)
 	told := map[int64]int{}
 	w.OnNextChange = func(company, _ int64) { told[company]++ }

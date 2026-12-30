@@ -8,11 +8,11 @@ import { laneText } from '../names';
 import { trailerName } from '../trailers/words';
 import { Trouble } from './Trouble';
 
-const kindName: Record<Transaction['kind'], string> = {
+export const kindName: Record<Transaction['kind'], string> = {
   capital: 'Start capital', freight: 'Paid freight', trip_costs: 'Trip costs', correction: 'Correction by an admin',
   vehicle: 'Vehicle bought', sale: 'Vehicle sold', lease: 'Lease payment', deposit: 'Lease deposit', decoration: 'Parts and paint', advert: 'Job advert',
   dispatcher: 'Wage of the dispatcher', cancel_fee: 'Fee for a cancelled load', land: 'Land for a yard', building: 'Building in the yard', yard: 'Bill of your yards',
-  service_job: 'Work of your service truck',
+  service_job: 'Work of your service truck', plate: 'Own number plate', penalty: 'Penalty for a load that you gave up', repair: 'New parts', inspection: 'Mechanic for a used vehicle', barn: 'Old truck from a barn',
 };
 
 const aboutTrailer: Partial<Record<Transaction['kind'], string>> = { vehicle: 'Trailer bought', sale: 'Trailer sold' };
@@ -25,6 +25,7 @@ export function lineName({ kind, amount, trailer, yard }: Pick<Transaction, 'kin
   if (kind === 'deposit' && amount > 0) return 'Lease deposit back';
   if (amount > 0 && kind === 'land') return 'Money back for a yard';
   if (amount > 0 && kind === 'building') return 'Money back for a building';
+  if (amount > 0 && kind === 'repair') return 'Money back for new parts';
   if (kind === 'decoration' && yard) return 'Decoration of the yard';
   return (trailer && aboutTrailer[kind]) || (kindName[kind] ?? 'Something new');
 }
@@ -74,6 +75,7 @@ function Line({ transaction: t, isNew }: { transaction: Transaction; isNew: bool
       {t.kind === 'trip_costs' && (
         <ul>{costLines(t.parts).map((c) => <li key={c.name}>{c.name} {exactMoney(-c.cents)}</li>)}</ul>
       )}
+      {t.kind === 'deposit' && !!t.parts.upkeep && <ul><li>The dealer took {exactMoney(-t.parts.upkeep)} for worn parts</li></ul>}
       {(t.kind === 'yard' || t.kind === 'service_job') && <ul>{Object.entries(partName).filter(([part]) => t.parts[part]).map(([part, name]) => <li key={part}>{name} {exactMoney(Math.abs(t.parts[part]!))}</li>)}</ul>}
       <span className="when">{past(t.at)}</span>
       <span className="after">Balance {exactMoney(t.balance)}</span>

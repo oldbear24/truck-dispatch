@@ -84,7 +84,7 @@ jobs:
           - {name: everything else}
     env:
       # The tests in which many companies play for months. Add new ones here.
-      SIMULATIONS: TestGrowth|TestDestinationMatters|TestVanIsWorthIt|TestHelpingInADrought|TestCompaniesShare|TestDispatcherIsAHelp|TestNobodyBooks|TestTheRoadIs|TestNobodyNeeds|TestAlwaysTooHeavy|TestHelpForAHeavy|TestSpecialTrailersPay|TestTrailersAreNoShortCut|TestClosedStopsAre|TestTheRadioMakes|TestHowOftenTheRadio|TestBuildingsPay|TestYardsAreNoShortCut
+      SIMULATIONS: TestGrowth|TestDestinationMatters|TestVanIsWorthIt|TestHelpingInADrought|TestCompaniesShare|TestDispatcherIsAHelp|TestNobodyBooks|TestTheRoadIs|TestNobodyNeeds|TestAlwaysTooHeavy|TestHelpForAHeavy|TestSpecialTrailersPay|TestTrailersAreNoShortCut|TestClosedStopsAre|TestTheRadioMakes|TestHowOftenTheRadio|TestBuildingsPay|TestYardsAreNoShortCut|TestALookAt|TestCareIsWorth
     defaults:
       run:
         shell: bash

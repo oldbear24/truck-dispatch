@@ -5,6 +5,8 @@ import { clock, duration, money } from '../format';
 import { useDecision } from '../hooks/useDecision';
 import { Icon } from '../Icon';
 import { Link } from '../Link';
+import { OwnPlate } from '../numbers/PlatePart';
+import { SmallPlate } from '../numbers/SmallPlate';
 import { longestName } from '../shop/vehicle';
 import { CallOffer } from './CallOffer';
 import './service.css';
@@ -19,10 +21,11 @@ interface Props {
   companyId: number;
   speed: number;
   now: number;
+  balance: number | null;
 }
 
 /** In the panel of the workshop: who waits for help, and what its service trucks do. */
-export function ServiceStation({ yard, service, everybody, companyId, speed, now }: Props) {
+export function ServiceStation({ yard, service, everybody, companyId, speed, now, balance }: Props) {
   const trucks = service.trucks.filter((t) => t.yardId === yard && t.companyId === companyId);
   const calls = openCalls(service.calls, now).filter((c) => c.yardId === yard);
   const [open, setOpen] = useState<number | null>(null);
@@ -47,12 +50,12 @@ export function ServiceStation({ yard, service, everybody, companyId, speed, now
         </ul>
       )}
       <h3>{trucks.length === 1 ? 'Service truck' : 'Service trucks'}</h3>
-      {trucks.map((t) => <Row key={t.id} truck={t} {...{ everybody, companyId, now }} />)}
+      {trucks.map((t) => <Row key={t.id} truck={t} {...{ everybody, companyId, now, balance }} />)}
     </section>
   );
 }
 
-function Row({ truck, everybody, companyId, now }: { truck: ServiceTruck } & Pick<Props, 'everybody' | 'companyId' | 'now'>) {
+function Row({ truck, everybody, companyId, now, balance }: { truck: ServiceTruck } & Pick<Props, 'everybody' | 'companyId' | 'now' | 'balance'>) {
   const job = jobOf(truck, now);
   const [name, setName] = useState<string | null>(null);
   // The switch moves at once, and the live connection tells a moment later that it has worked.
@@ -81,6 +84,7 @@ function Row({ truck, everybody, companyId, now }: { truck: ServiceTruck } & Pic
       <p>{doesText(truck, now, everybody, companyId)}{job && <> <span className="when">Back at {clock(job.backAt)}, in {duration(job.backAt - now)}.</span> <Link to={{ panel: 'map', service: truck.id }} className="quiet"><Icon name="map" />Show on the map</Link></>}</p>
       {truck.callsLeft !== 0 && truck.callsText && <p className="hint">{truck.callsText}</p>}
       <button type="button" role="switch" aria-checked={helps} className="plan-switch service-switch" onClick={turn}><b>Helps other companies</b><span>{helps ? 'Their drivers can ask for it. You get what they pay.' : 'Only you can send it.'}</span><i className="lever" aria-hidden="true" /></button>
+      {truck.plate && <div className="row-plate"><SmallPlate plate={truck.plate} /><OwnPlate of="service-trucks" id={truck.id} name={truck.name} plate={truck.plate} balance={balance} /></div>}
       <Failed failure={failure} />
     </div>
   );

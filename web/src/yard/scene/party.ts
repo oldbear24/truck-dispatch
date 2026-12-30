@@ -42,8 +42,9 @@ export class Party {
     return this.seconds < partySeconds;
   }
 
-  /** @param high Where the paper comes from, in metres. */
-  start({ x, z, turn }: Place, high: number): void {
+  /** @param high Where the paper comes from, in metres. Workers are only there for a building. */
+  start({ x, z, turn }: Place, high: number, hasWorkers = true): void {
+    for (const worker of this.workers) worker.visible = hasWorkers;
     this.group.position.set(x, 0, z);
     this.group.rotation.y = (turn * Math.PI) / 180;
     this.high = high;

@@ -111,6 +111,7 @@ type TruckMove struct {
 	Name    string     `json:"-"`
 	City    *string    `json:"city"` // where it stood
 	Place   *string    `json:"place"`
+	Stop    *StopRef   `json:"stop"` // or on the road
 	Trip    *EndedTrip `json:"trip"` // or what it was on
 	Next    *EndedLoad `json:"next"`
 
@@ -161,6 +162,9 @@ func (g *Game) MoveTruck(ctx context.Context, truckID int64, city, place string,
 			if was.City != nil && *was.City == city && (place == "" || *was.Place == place) {
 				return ErrSameCity
 			}
+			if err := g.leaveMuseum(ctx, tx, was.Company.ID, truckID); err != nil {
+				return err
+			}
 			if err := park(ctx, tx, truckID, city, to); err != nil {
 				return err
 			}
@@ -187,8 +191,29 @@ func (g *Game) MoveTruck(ctx context.Context, truckID int64, city, place string,
 	}
 }
 
+// leaveMuseum takes a vehicle away from its stand, if it has one. What visitors have paid until
+// now stays in the books.
+func (g *Game) leaveMuseum(ctx context.Context, tx pgx.Tx, companyID, truckID int64) error {
+	var isShown bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM museum_stand WHERE truck_id = $1)`, truckID).Scan(&isShown); err != nil || !isShown {
+		return err
+	}
+	if err := lockYards(ctx, tx, companyID); err != nil {
+		return err
+	}
+	yards, err := yardsOf(ctx, tx, companyID)
+	if err != nil {
+		return err
+	}
+	if err := g.countYards(ctx, tx, companyID, yards, g.now()); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `DELETE FROM museum_stand WHERE truck_id = $1`, truckID)
+	return err
+}
+
 func park(ctx context.Context, tx pgx.Tx, truckID int64, city, place string) error {
-	_, err := tx.Exec(ctx, `UPDATE truck SET city_id = $2, place_id = $3 WHERE id = $1`, truckID, city, place)
+	_, err := tx.Exec(ctx, `UPDATE truck SET city_id = $2, place_id = $3, at_stop = NULL WHERE id = $1`, truckID, city, place)
 	return err
 }
 
@@ -199,7 +224,7 @@ func (g *Game) pullOut(ctx context.Context, tx pgx.Tx, truckID int64) (TruckMove
 	// The trip first and then the truck, like when a trip ends. The other way
 	// round, both could wait for each other.
 	active := func(lock string) (id int64, err error) {
-		err = tx.QueryRow(ctx, `SELECT id FROM trip WHERE truck_id = $1 AND state = 'active' `+lock, truckID).Scan(&id)
+		err = tx.QueryRow(ctx, `SELECT id FROM trip WHERE truck_id = $1 AND state IN ('active', 'paused') `+lock, truckID).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return 0, nil
 		}
@@ -223,8 +248,15 @@ func (g *Game) pullOut(ctx context.Context, tx pgx.Tx, truckID int64) (TruckMove
 	} else if again != tripID {
 		return was, errMovedOn
 	}
-	if !w.onTrip {
+	if w.stop != nil {
+		was.Stop = &w.stop.StopRef
+	} else if !w.onTrip {
 		was.City, was.Place = &w.city, &w.place
+	}
+	if w.paused {
+		if err := tx.QueryRow(ctx, `SELECT to_city, to_place, arrives_at FROM trip WHERE id = $1`, tripID).Scan(&w.city, &w.place, &w.since); err != nil {
+			return was, err
+		}
 	}
 	if tripID != 0 {
 		was.Trip = &EndedTrip{ID: tripID, To: w.city, ToPlace: w.place, ArrivesAt: w.since.UnixMilli()}
@@ -232,6 +264,13 @@ func (g *Game) pullOut(ctx context.Context, tx pgx.Tx, truckID int64) (TruckMove
 		var costs int64
 		if err := tx.QueryRow(ctx, `UPDATE trip SET state = 'cancelled', plan = NULL, cover = NULL WHERE id = $1 RETURNING freight_id, fuel + tolls + wages + upkeep + dispatcher + service + fines`,
 			tripID).Scan(&freightID, &costs); err != nil {
+			return was, err
+		}
+		// Nobody pays for the parts of a trip that ends like this, so they are the old ones.
+		if _, err := tx.Exec(ctx, `UPDATE truck SET defect = p.defect FROM part_work p WHERE p.trip_id = $1 AND p.defect IS NOT NULL AND truck.id = p.truck_id`, tripID); err != nil {
+			return was, err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM part_work WHERE trip_id = $1`, tripID); err != nil {
 			return was, err
 		}
 		help, err := payNeighbours(ctx, tx, was.Company.ID, tripID, g.now())

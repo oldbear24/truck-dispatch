@@ -36,15 +36,17 @@ type Lock struct {
 }
 
 type Truck struct {
-	ID      int64   `json:"id"`
-	Number  int     `json:"number"`
-	Type    string  `json:"type"` // "truck" or "van"
-	Name    string  `json:"name"`
-	City    *string `json:"city"` // null while on a trip, like the place
-	Place   *string `json:"place"`
-	Trip    *Trip   `json:"trip"`
-	HasNext bool    `json:"hasNext"` // has booked a load after the trip
-	Trouble *string `json:"trouble"` // why it is stuck, null if all is well
+	ID     int64   `json:"id"`
+	Number int     `json:"number"`
+	Type   string  `json:"type"` // "truck" or "van"
+	Name   string  `json:"name"`
+	City   *string `json:"city"` // null while on a trip, like the place
+	Place  *string `json:"place"`
+	Trip   *Trip   `json:"trip"`
+
+	Stop    *game.StopRef `json:"stop"`    // where it stands on the road, null for most
+	HasNext bool          `json:"hasNext"` // has booked a load after the trip
+	Trouble *string       `json:"trouble"` // why it is stuck, null if all is well
 
 	Model    string         `json:"model"`
 	Look     catalogue.Look `json:"look"`
@@ -184,6 +186,8 @@ func (a *Admin) players(ctx context.Context, where string, arg any, offset int) 
 			} else if a.game.Now().Sub(time.UnixMilli(v.Trip.ArrivesAt)) > late {
 				k.Trouble = new("the truck should have arrived already")
 			}
+		case v.At != nil:
+			k.Stop = &v.At.Stop
 		case v.CityID == nil:
 			k.Trouble = new("the truck is neither in a city nor on a trip")
 		}

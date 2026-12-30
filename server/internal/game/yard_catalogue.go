@@ -115,6 +115,7 @@ func does(l sim.BuildingLevel, percent yardLevels) map[string]int64 {
 		"loads":  int64(l.Loads),
 		"cities": int64(l.Cities), "perLoad": int64(l.PerLoad),
 		"litres": litres(l.Tank), "percentOff": l.PercentOff,
+		"stands": int64(l.Stands),
 	}
 	for name, n := range list {
 		if n == 0 {

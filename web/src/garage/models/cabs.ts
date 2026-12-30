@@ -1,9 +1,10 @@
 import type { Fitted } from '../catalogue/rules';
-import type { Brand } from '../catalogue/vehicles';
-import { addDoor, addFloorOfCab, addIndicator, addInside, addLower, addWipers, type Cab, type Job } from './cab';
+import { type Brand, plateOf } from '../catalogue/vehicles';
+import { addDoor, addFloorOfCab, addIndicator, addInside, addLower, addWipers, type Cab, type Job, onBumper } from './cab';
 import { blend, type Kit, type Look, type Point } from './kit';
 import { bright, chrome, dark, plastic, white } from './looks';
 import { type Column, type Ring, Shell, type Skin } from './shell';
+import { addNumber } from './number';
 
 /** The shape of the modern cabs of one maker. X is measured from the front axle. */
 interface Shape {
@@ -26,7 +27,10 @@ interface Shape {
   bumper: { out: number; low: number; high: number; colour: string; look: Look };
 }
 
-const shapes: Record<'vltan' | 'fjellmark' | 'brockhorn' | 'passero', Shape> = {
+/** Those who still build trucks. The others have a file of their own for each cab. */
+export type ModernBrand = Exclude<Brand, 'grantl' | 'zorza'>;
+
+const shapes: Record<ModernBrand, Shape> = {
   vltan: {
     front: 1.38, half: 1.22, round: [0.34, 0.36], low: 1.94, high: 2.84, lean: 0.24, roof: 3.12, highRoof: 3.72, back: -0.5, bedBack: -0.98, sill: 0.62, foot: 1.24,
     bumper: { out: 0.1, low: 0.34, high: 0.72, colour: dark, look: plastic },
@@ -78,7 +82,7 @@ function makeCab(s: Shape, kind: Fitted['cab']): Cab {
 }
 
 /** A modern cab with the face of its maker. */
-export function addModernCab({ b, fitted, damage }: Job, brand: Brand): Cab {
+export function addModernCab({ b, vehicle, fitted, damage }: Job, brand: ModernBrand): Cab {
   const s = shapes[brand];
   const cab = makeCab(s, fitted.cab);
   const { shell } = cab;
@@ -100,22 +104,24 @@ export function addModernCab({ b, fitted, damage }: Job, brand: Brand): Cab {
   addDoor(b, cab, blend(b.coat.main, '#0c1118', 0.6));
   addWipers(b, cab);
   faces[brand]({ b, s, cab });
-  b.picture({ kind: 'text', text: 'TD 2041', style: 'number' }, [0.52, 0.12], [s.front + s.bumper.out + 0.006, (s.bumper.low + s.bumper.high) / 2, 0], [0, 0, -1], [0, 1, 0]);
   b.shine([s.front + 3.5, 0], [6.6, 4.8], '#ffeccb', 0.6);
-  if (damage) {
-    // A dent in the bumper, held by tape
-    b.place([s.front + s.bumper.out - 0.006, (s.bumper.low + s.bumper.high) / 2, -0.6], {}, () => {
-      const long = s.bumper.high - s.bumper.low - 0.06;
-      b.box([0.02, long, 0.07], [0, -long / 2, 0], '#b8bcc0', { gloss: 0.3 }, { x: 24 });
-      b.box([0.03, long, 0.07], [0, -long / 2, 0], '#a9adb1', { gloss: 0.3 }, { x: -24 });
-    });
-  }
+  onBumper(b, { high: s.bumper.high, half: s.half - 0.01 }, damage > 1, () => {
+    addNumber(b, plateOf(vehicle), [s.front + s.bumper.out + 0.012, (s.bumper.low + s.bumper.high) / 2, 0], 1, 0.04);
+    if (damage) {
+      // A dent in the bumper, held by tape
+      b.place([s.front + s.bumper.out - 0.006, (s.bumper.low + s.bumper.high) / 2, -0.6], {}, () => {
+        const long = s.bumper.high - s.bumper.low - 0.06;
+        b.box([0.02, long, 0.07], [0, -long / 2, 0], '#b8bcc0', { gloss: 0.3 }, { x: 24 });
+        b.box([0.03, long, 0.07], [0, -long / 2, 0], '#a9adb1', { gloss: 0.3 }, { x: -24 });
+      });
+    }
+  });
   return cab;
 }
 
 interface Face { b: Kit; s: Shape; cab: Cab }
 
-const faces: Record<Brand, (face: Face) => void> = {
+const faces: Record<ModernBrand, (face: Face) => void> = {
   /** Two round eyes and a grille that smiles. */
   vltan: ({ b, s: { front, foot, low } }) => {
     const y = foot - 0.12;

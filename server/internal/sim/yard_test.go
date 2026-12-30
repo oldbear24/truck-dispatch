@@ -259,7 +259,7 @@ func TestYardNumbersMakeSense(t *testing.T) {
 	for _, k := range sim.BuildingKinds {
 		before := sim.BuildingLevel{}
 		for i, l := range k.Levels() {
-			if l.Price < before.Price || l.Takes <= before.Takes || l.Costs <= before.Costs || l.Earns < before.Earns || l.Earns-l.Costs < before.Earns-before.Costs && k != sim.Office ||
+			if l.Price < before.Price || l.Takes <= before.Takes || l.Costs <= before.Costs || l.Earns < before.Earns || l.Earns-l.Costs < before.Earns-before.Costs && k != sim.Office && k != sim.Museum ||
 				l.Tank < before.Tank || l.PercentOff < before.PercentOff || l.Loads < before.Loads || l.FewerBreakdowns < before.FewerBreakdowns || k.Level(i+1) != l {
 				t.Errorf("level %d of the %s = %+v", i+1, k, l)
 			}
@@ -329,6 +329,9 @@ func (p player) builds(trucks, worlds int) (w weekly) {
 	}
 	const bills = 4
 	for _, k := range sim.BuildingKinds {
+		if k == sim.Museum {
+			continue // see museum_test.go
+		}
 		for i, l := range k.Levels() {
 			byBill := bills * float64(l.Earns-l.Costs) / float64(sim.Euro)
 			if k == sim.Wash || k == sim.FuelStation || k == sim.Office && p.reach == 0 {
@@ -362,6 +365,9 @@ func TestBuildingsPayForThemselves(t *testing.T) {
 		return loads * float64(sim.DispatcherPerLoad-l.PerLoad) / float64(sim.Euro)
 	}
 	for _, k := range sim.BuildingKinds {
+		if k == sim.Museum {
+			continue // see museum_test.go
+		}
 		before := [3]float64{}
 		for i, l := range k.Levels() {
 			gains := [3]float64{simple.gains[k][i], wise.gains[k][i], simple.gains[k][i] + saves(l)}

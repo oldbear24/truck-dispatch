@@ -34,11 +34,11 @@ export function marksOf(plan: { legs: Leg[]; segments?: Segment[]; detours?: Det
       marks.push({ kind: 'fuel', at: [lon, lat], text: `Fuel at ${stopText(s.stop)}`, id });
       return;
     }
-    if (s.kind !== 'break' && s.kind !== 'rest') return;
+    if (s.kind !== 'break' && s.kind !== 'rest' && s.kind !== 'park') return;
     const spot = spotAt(segments, i, legs);
     if (spot === 'road') {
       const at = onRoad();
-      if (at) marks.push({ kind: 'hold', at, text: `${s.kind === 'rest' ? 'Daily rest' : 'Break'} at the road` });
+      if (at) marks.push({ kind: 'hold', at, text: `${s.kind === 'rest' ? 'Daily rest' : s.kind === 'park' ? 'Waiting' : 'Break'} at the road` });
     } else if ('stop' in spot && !seen.has(spot.stop.id)) {
       const { id, kind, lon, lat } = spot.stop;
       seen.add(id);

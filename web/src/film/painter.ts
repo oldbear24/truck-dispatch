@@ -49,7 +49,7 @@ export class Painter {
       const ways = waysOf(trip, this.roads);
       trip.legs.forEach(({ routeId }, i) => {
         if (!ways[i]!.length) return;
-        const key = trip.segments.some((s) => s.leg === i && s.detour != null) ? `${trip.id}/${i}` : routeId;
+        const key = trip.segments.some((s) => s.leg === i && s.detour != null) || trip.legs[i]!.untilMs !== undefined ? `${trip.id}/${i}` : routeId;
         const worn = this.worn.get(key) ?? { path: pathOf(ways[i]!.map(flat)), at: [] };
         worn.at.push(until);
         this.worn.set(key, worn);

@@ -26,6 +26,8 @@ export function colourName(css: string): string {
 
 /** Says in words what the picture shows, for people who do not see it. */
 export function vehicleText(vehicle: Vehicle, trailer?: Vehicle | null): string {
+  // Nobody has looked under it yet.
+  if (vehicle.barn?.isCovered) return 'Something large under a brown blanket.';
   const model = modelOf(vehicle.model);
   const paint = { ...model.paint, ...vehicle.paint };
   const fitted = fittedOn(vehicle);

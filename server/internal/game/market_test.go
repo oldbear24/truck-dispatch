@@ -95,9 +95,7 @@ func TestMarketFollowsTheCharacters(t *testing.T) {
 		t.Errorf("%d markets are scheduled, want one per city", n)
 	}
 	for _, c := range StartCities {
-		if n, most := w.open(c.ID), w.character(c.ID).Loads; n < 1 || n > most {
-			t.Errorf("%s has %d offers after two game days, want 1 to %d", c.Name, n, most)
-		}
+		w.wantUsualLoads(c.ID)
 		if n := w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE from_city = '%s' AND training_for IS NULL AND NOT cargo = ANY ('{%s}')`, c.ID, joined(slices.Concat(c.Sends, c.Seasonal, c.More.Sends)))); n != 0 {
 			t.Errorf("%s sends %d loads that it does not have", c.Name, n)
 		}
@@ -114,6 +112,18 @@ func TestMarketFollowsTheCharacters(t *testing.T) {
 		if f.RouteID == nil {
 			t.Errorf("offer without a route for the map: %+v", f)
 		}
+	}
+}
+
+// wantUsualLoads checks that a city has as many usual loads as its character says at most.
+// When all of them end soon, the market adds one more, so that nobody gets stuck there.
+// Then the city has too many for a moment.
+func (w *world) wantUsualLoads(city string) {
+	w.t.Helper()
+	lasting := w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE from_city = '%s' AND `+usualOffer+` AND company_id IS NULL AND expires_at > '%s'`,
+		city, w.clock.now().Add(w.Game.clock.Real(alwaysOpen)).Format(time.RFC3339Nano)))
+	if n, most := w.open(city), w.character(city).Loads; n < 1 || n > most && (n > most+1 || lasting > 1) {
+		w.t.Errorf("%s has %d usual loads of %d, and %d of them stay for a while", city, n, most, lasting)
 	}
 }
 
@@ -547,13 +557,7 @@ func TestSpecialLoadsComeOnTop(t *testing.T) {
 		if n, most := special(c.ID), w.character(c.ID).SpecialLoads(); n > most {
 			t.Errorf("%s has %d special loads, want at most %d", c.Name, n, most)
 		}
-		// When all of them end soon, the market adds one more, so that nobody gets stuck
-		// there. Then the city has too many for a moment.
-		lasting := w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE from_city = '%s' AND `+usualOffer+` AND company_id IS NULL AND expires_at > '%s'`,
-			c.ID, w.clock.now().Add(w.Game.clock.Real(alwaysOpen)).Format(time.RFC3339Nano)))
-		if n, most := w.open(c.ID), w.character(c.ID).Loads; n < 1 || n > most && (n > most+1 || lasting > 1) {
-			t.Errorf("%s has %d usual loads of %d, and %d of them stay for a while", c.Name, n, most, lasting)
-		}
+		w.wantUsualLoads(c.ID)
 		_, seasonal := sim.Split(c.Seasonal)
 		if n := w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE from_city = '%s' AND trailer <> 'curtain' AND NOT cargo = ANY ('{%s}')`, c.ID, joined(slices.Concat(c.Special().Sends, seasonal)))); n != 0 {
 			t.Errorf("%s sends %d special loads that it does not have", c.Name, n)

@@ -514,7 +514,7 @@ func TestPlayers(t *testing.T) {
 	p.david.want(409, "another company has this name", "POST", "/api/admin/companies/2/name", fields{"name": "bob trans"})
 	p.anna.want(200, `"name":"Anna and Sons"`, "GET", "/api/me", nil)
 
-	p.david.want(200, `"city":"berlin","place":"berlin-westhafen","trip":null,"hasNext":false,"trouble":null`, "POST", "/api/admin/trucks/3/move", fields{"city": "berlin", "place": "berlin-westhafen", "reason": "Stuck"})
+	p.david.want(200, `"city":"berlin","place":"berlin-westhafen","trip":null,"stop":null,"hasNext":false,"trouble":null`, "POST", "/api/admin/trucks/3/move", fields{"city": "berlin", "place": "berlin-westhafen", "reason": "Stuck"})
 	p.david.want(409, "already in that city", "POST", "/api/admin/trucks/3/move", fields{"city": "berlin"})
 	p.david.want(422, "choose a place in this city", "POST", "/api/admin/trucks/3/move", fields{"city": "berlin", "place": "kiel-wellsee"})
 	p.david.want(422, "choose a city", "POST", "/api/admin/trucks/3/move", fields{"city": "atlantis"})
@@ -716,7 +716,7 @@ func TestServerState(t *testing.T) {
 		s.Players != 3 || s.PlayersToday != 2 || s.TrucksOnTheRoad != 1 || s.DatabaseBytes < 1_000_000 {
 		t.Errorf("server = %+v", s)
 	}
-	if !s.Router.Answers || s.Router.Error != nil {
+	if !s.Router.Answers || s.Router.Error != nil || s.Router.HasOldMap != nil || s.Router.NotOpen == nil { // it has not looked at the map yet
 		t.Errorf("router = %+v", s.Router)
 	}
 	if s.Backup.LastAt != nil || !strings.Contains(s.Backup.Note, "cannot see the backups") {

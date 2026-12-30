@@ -1,4 +1,4 @@
-import { Box3, type Group, Mesh, Points } from 'three';
+import { Box3, type Group, Mesh, Points, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { resting } from '../dog';
 import { natureOf, type Season } from '../outside';
@@ -8,7 +8,8 @@ import { trailerLike, trailerTypes } from '../../garage/catalogue/trailers';
 import { modelOf, type Vehicle, type VehicleId } from '../../garage/catalogue/vehicles';
 import { type Kind, plans, plotSize, type YardPlan, yardSizes } from '../plan';
 import { baysOf, type BuildingLevel, buildingKinds, craneHeight, heights, type PlotView, scaffoldOf, type SiteStep, plotText } from '../plots';
-import { parked, pool } from './materials';
+import { parked, pool, shown } from './materials';
+import { createGlass, placesIn } from './museum';
 import { createPlots } from './plots';
 import { createArm, createDigger, createWorker } from './site';
 import { sizeOf, trailerOf } from '../vehicle';
@@ -16,7 +17,7 @@ import { createFairyLights } from './christmas';
 import { createDog } from './dog';
 import { createTown } from './town';
 import { Crowd } from '../scene/crowd';
-import { aheadOf, createPart, createServiceTruck, partsOf } from './vehicle';
+import { aheadOf, createGuest, createPart, createServiceTruck, hasPictures, partsOf } from './vehicle';
 import { createYard, plainDress } from './yard';
 
 const body = (model: Group) => model.children[0] as Mesh;
@@ -161,6 +162,13 @@ describe('a vehicle', () => {
   });
 });
 
+it('only what one sees from above gets a picture: a sign and a plate in front, but not a plate behind', () => {
+  const plate = { country: 'CZ', text: '1A2 3456' };
+  const has = (vehicle: Vehicle) => hasPictures(buildVehicle(vehicle));
+  expect([has({ model: 'curtain', plate }), has({ model: 'reefer', plate }), has({ model: 'lowloader', plate })]).toEqual([false, false, false]);
+  expect([has({ model: 'curtain', plate, sign: 'Novak' }), has({ model: 'bozena', plate }), has({ model: 'flea', plate })]).toEqual([true, true, true]);
+});
+
 describe('a trailer that stands alone', () => {
   const alone = trailerTypes.flatMap((type) => [undefined, ...(modelOf(type).cargo ?? [])].map((cargo) => trailerLike(type, { model: 'regional' }, cargo)));
   /** The lowest corner of the legs, which are in front of all wheels. */
@@ -232,6 +240,56 @@ describe('the dog', () => {
     pose(poses.trotting);
     pose(poses.sleeping);
     expect([...mesh.geometry.getAttribute('position').array]).toEqual(before);
+  });
+});
+
+describe('the museum', () => {
+  const guests: VehicleId[] = ['murmel', 'pelikan', 'bozena', 'regional', 'longhaul', 'heavy', 'city', 'flea', 'van'];
+
+  it('has room for 1, 3 and 6, and every vehicle fits: in its hall, under the roof, and beside the others', () => {
+    expect(([1, 2, 3] as const).map((level) => placesIn(level).length)).toEqual([1, 3, 6]);
+    for (const level of [1, 2, 3] as const) {
+      const plan = { ...plans.small, plots: [{ x: 0, z: 0, turn: 0 }] };
+      const hall = body(createPlots(plan, [{ kind: 'museum', level, site: null }], natureOf())).geometry.getAttribute('position');
+      for (const model of guests) {
+        const boxes = placesIn(level).map(({ x, y, z, turn }) => {
+          const guest = createGuest({ model });
+          guest.position.set(x, y, z);
+          guest.rotation.y = (turn * Math.PI) / 180;
+          guest.updateMatrixWorld(true);
+          // Along its own length, because the one on the round stand is turned.
+          const { min, max } = boxOf(body(guest));
+          return { guest, box: { min, max } };
+        });
+        boxes.forEach(({ guest, box }, i) => {
+          const name = `${model} on ${level}, place ${i}`;
+          expect(Math.max(-box.min.x, box.max.x), name).toBeLessThan(plotSize.width / 2);
+          expect(box.max.z, name).toBeLessThan(3.4);
+          expect(box.min.z, name).toBeGreaterThan(-4.9);
+          boxes.slice(i + 1).forEach(({ box: other }) => expect(box.max.x <= other.min.x || other.max.x <= box.min.x || box.max.y <= other.min.y || other.max.y <= box.min.y, name).toBe(true));
+          // No corner of the hall is inside of it, above its wheels.
+          const own = body(guest).geometry.boundingBox!;
+          const shift = body(guest).position.x;
+          const toHere = guest.matrixWorld.clone().invert();
+          const p = new Vector3();
+          let hits = 0;
+          for (let c = 0; c < hall.count; c++) {
+            p.fromBufferAttribute(hall, c).applyMatrix4(toHere);
+            if (p.x - shift > own.min.x + 0.05 && p.x - shift < own.max.x - 0.05 && p.y > 0.12 && p.y < own.max.y - 0.05 && Math.abs(p.z) < 1.2) hits++;
+          }
+          expect(hits, name).toBe(0);
+        });
+      }
+    }
+  });
+
+  it('shows its guests without lamps, rust and snow, and glass costs little', () => {
+    const guest = createGuest({ model: 'bozena', dirt: 0.8 });
+    expect(body(guest).material).toBe(shown);
+    expect(guest.children.slice(1).filter((part) => part.visible).every((part) => part.type === 'Group')).toBe(true);
+    const surface = body(guest).geometry.getAttribute('surface');
+    expect(Array.from({ length: surface.count }, (_, i) => surface.getZ(i)).every((v) => v === 0)).toBe(true);
+    for (const level of [1, 2, 3] as const) expect(createGlass(level).geometry.getIndex()!.count / 3).toBeLessThan(60);
   });
 });
 

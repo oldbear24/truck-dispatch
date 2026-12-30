@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -48,15 +49,15 @@ func TestTrailersOnTheRoad(t *testing.T) {
 			t.Errorf("got %d %s\nwant %s", status, text, want)
 		}
 	}
-	refused(`{"error":"This needs a tipper, and no free one stands in Prague.","noTrailer":{"kind":"tipper","city":null}}`)
-	trailer("tipper", "kiel")
-	refused(`{"error":"This needs a tipper, and no free one stands in Prague. The nearest one is in Kiel.","noTrailer":{"kind":"tipper","city":"kiel"}}`)
+	refused(`{"error":"This needs a tipper, and no free one stands in Prague.","noTrailer":{"kind":"tipper","city":null,"id":null}}`)
+	inKiel := trailer("tipper", "kiel")
+	refused(fmt.Sprintf(`{"error":"This needs a tipper, and no free one stands in Prague. The nearest one is in Kiel.","noTrailer":{"kind":"tipper","city":"kiel","id":%d}}`, inKiel))
 
 	tipper := trailer("tipper", "prague")
 	if _, text, _ := anna.call("GET", "/api/market", nil); !strings.Contains(text, `"trailer":"tipper","tooHeavy":3`) {
 		t.Errorf("market = %s", text)
 	}
-	behind := fmt.Sprintf(`"trailer":{"id":%d,"number":3,"kind":"tipper","takes":true,"leaves":1},"tooHeavy":3,"check":{"chance":1,"fine":24000,"help":{"quick":22000,"cheap":11000},"heard":null}`, tipper)
+	behind := fmt.Sprintf(`"trailer":{"id":%d,"number":3,"kind":"tipper","takes":true,"leaves":1},"tooHeavy":3,"check":{"chance":1,"fine":24000,"help":{"quick":22000,"cheap":11000},"heard":null},"fetches":null`, tipper)
 	_, text, _ := anna.call("POST", "/api/quotes", order)
 	if !strings.HasSuffix(strings.TrimSpace(text), behind+"}") || !strings.Contains(text, `"segments":[{"kind":"swap","leg":0,`) || !strings.Contains(text, `"service":0,"fines":0}`) {
 		t.Errorf("quote = %s", text)
@@ -71,9 +72,9 @@ func TestTrailersOnTheRoad(t *testing.T) {
 	annaHears, bobHears := anna.listen(), bob.listen()
 	mine := annaHears()
 	wantJSON(t, mine.Trailers, fmt.Sprintf(`[
-		{"id":1,"number":1,"kind":"curtain","cityId":"prague","truckId":null,"reservedBy":null,"isInherited":true,"comesWith":1,"value":null,"lease":null},
-		{"id":%d,"number":2,"kind":"tipper","cityId":"kiel","truckId":null,"reservedBy":null,"isInherited":false,"comesWith":null,"value":1710000,"lease":null},
-		{"id":%d,"number":3,"kind":"tipper","cityId":null,"truckId":1,"reservedBy":null,"isInherited":false,"comesWith":null,"value":1710000,"lease":null}]`, tipper-1, tipper))
+		{"id":1,"number":1,"kind":"curtain","cityId":"prague","truckId":null,"reservedBy":null,"isInherited":true,"comesWith":1,"value":null,"lease":null,"plate":{"country":"CZ","text":%q}},
+		{"id":%d,"number":2,"kind":"tipper","cityId":"kiel","truckId":null,"reservedBy":null,"isInherited":false,"comesWith":null,"value":1710000,"lease":null,"plate":null},
+		{"id":%d,"number":3,"kind":"tipper","cityId":null,"truckId":1,"reservedBy":null,"isInherited":false,"comesWith":null,"value":1710000,"lease":null,"plate":null}]`, mine.Trailers[0].Plate.Text, tipper-1, tipper)) // the test has made the last two without plates
 	wantJSON(t, mine.Trucks[0].Trip.Behind, "{"+behind+"}")
 	if mine.Trucks[0].Trailer == nil || *mine.Trucks[0].Trailer != "tipper" || mine.Trucks[1].Trailer != nil {
 		t.Errorf("trucks = %+v", mine.Trucks)
@@ -85,10 +86,10 @@ func TestTrailersOnTheRoad(t *testing.T) {
 	if k := theirs.Trucks[0]; *k.Trailer != "tipper" {
 		t.Errorf("a rival sees %+v", k)
 	}
-	wantJSON(t, theirs.Trucks[0].Trip.Behind, `{"trailer":null,"tooHeavy":0,"check":null}`)
+	wantJSON(t, theirs.Trucks[0].Trip.Behind, `{"trailer":null,"tooHeavy":0,"check":null,"fetches":null}`)
 
 	// The next load needs the same kind, and the one after that would need another.
-	anna.want(200, `"takes":false,"leaves":null},"tooHeavy":0,"check":null}`, "POST", "/api/quotes", map[string]any{"truckId": 1, "freightId": offer("kiel-melsdorf", "rostock-marienehe", "sand", 24), "next": true})
+	anna.want(200, `"takes":false,"leaves":null},"tooHeavy":0,"check":null,"fetches":null}`, "POST", "/api/quotes", map[string]any{"truckId": 1, "freightId": offer("kiel-melsdorf", "rostock-marienehe", "sand", 24), "next": true})
 	reefer := trailer("reefer", "kiel")
 	fish := offer("kiel-melsdorf", "rostock-marienehe", "dairy", 20)
 	if _, err := db.Exec(t.Context(), `UPDATE freight SET trailer = 'reefer' WHERE id = $1`, fish); err != nil {
@@ -117,7 +118,7 @@ func TestTrailersOnTheRoad(t *testing.T) {
 	}
 
 	anna.want(422, "only for an empty trip", "POST", "/api/quotes", map[string]any{"truckId": 1, "to": "berlin", "trailer": "boat"})
-	anna.want(409, `"noTrailer":{"kind":"container","city":null}`, "POST", "/api/quotes", map[string]any{"truckId": 1, "to": "berlin", "trailer": "container"})
+	anna.want(409, `"noTrailer":{"kind":"container","city":null,"id":null}`, "POST", "/api/quotes", map[string]any{"truckId": 1, "to": "berlin", "trailer": "container"})
 }
 
 func TestTrailersAtTheDealer(t *testing.T) {
@@ -150,7 +151,7 @@ func TestTrailersAtTheDealer(t *testing.T) {
 		t.Fatalf("message = %+v", m)
 	}
 	wantJSON(t, m.Trailers[1], fmt.Sprintf(`{"id":4,"number":2,"kind":"container","cityId":"prague","truckId":null,"reservedBy":null,"isInherited":false,"comesWith":null,"value":null,
-		"lease":{"payment":20000,"everyDays":7,"nextAt":%d,"deposit":500000,"missed":0}}`, m.Trailers[1].Lease.NextAt))
+		"lease":{"payment":20000,"everyDays":7,"nextAt":%d,"deposit":500000,"missed":0},"plate":{"country":"CZ","text":%q}}`, m.Trailers[1].Lease.NextAt, m.Trailers[1].Plate.Text))
 	_, text, _ = anna.call("GET", "/api/finance", nil)
 	if !strings.Contains(text, `"kind":"lease","from":null,"to":null,"amount":-20000`) || !strings.Contains(text, `"trailer":"container"`) {
 		t.Errorf("statement = %s", text)
@@ -172,5 +173,36 @@ func TestTrailersAtTheDealer(t *testing.T) {
 	}
 	if m.Balance != 980_000 {
 		t.Errorf("message = %+v", m)
+	}
+}
+
+func TestFetchATrailerInThePage(t *testing.T) {
+	p := newPanel(t)
+	anna, bob := p.anna, p.bob
+	trailer := func(kind, city string) int {
+		return p.count(`INSERT INTO trailer (company_id, number, kind, city_id, is_inherited, paid, since) VALUES (2, (SELECT max(number) + 1 FROM trailer WHERE company_id = 2), $1, $2, false, 1900000, $3) RETURNING id`, kind, city, p.game.Now())
+	}
+	reefer, tipper := trailer("reefer", "berlin"), trailer("tipper", "prague")
+	quote := fields{"truckId": 3, "fetch": reefer}
+	anna.want(200, fmt.Sprintf(`"check":null,"fetches":{"id":%d,"number":2,"kind":"reefer","city":"berlin","after":0}}`, reefer), "POST", "/api/quotes", quote)
+	anna.want(409, "stands in the same city", "POST", "/api/quotes", fields{"truckId": 3, "fetch": tipper})
+	anna.want(422, "another city", "POST", "/api/quotes", fields{"truckId": 3, "fetch": reefer, "to": "kiel"})
+	bob.want(404, "not found", "POST", "/api/vehicles/3/trailer", fields{"trailerId": tipper, "key": numbered(1)})
+	anna.want(400, "UUID", "POST", "/api/vehicles/3/trailer", fields{"trailerId": tipper, "key": "no uuid"})
+	for range 2 {
+		anna.wantText("POST", "/api/vehicles/3/trailer", fields{"trailerId": tipper, "key": numbered(1)}, `{}`)
+	}
+	hears := anna.listen()
+	m := hears()
+	k := m.Trucks[slices.IndexFunc(m.Trucks, func(k game.TruckView) bool { return k.ID == 3 })]
+	wantJSON(t, k.Own.Busy, fmt.Sprintf(`{"with":"trailer","until":%d}`, p.game.Now().Add(30*time.Minute/4).UnixMilli()))
+	quote["key"] = numbered(2)
+	for range 2 {
+		anna.wantText("POST", "/api/trips", quote, `{}`)
+	}
+	for m = hears(); len(m.Trucks) == 0 || m.Trucks[0].Trip == nil; m = hears() {
+	}
+	if f := m.Trucks[0].Trip.Fetches; f == nil || f.ID != int64(reefer) || *m.Trailers[1].ReservedBy != 3 {
+		t.Errorf("trip = %+v, trailers = %+v", m.Trucks[0].Trip, m.Trailers)
 	}
 }

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import type { Address } from '../address';
 import type { Freight, NextLoad, Order, Truck } from '../api';
 import { useNames } from '../cities';
-import { canTake, fitOf } from '../fleet';
+import { canFetchFor, canTake, type Fit, fitOf } from '../fleet';
 import { clock, money } from '../format';
 import { goodsText } from '../freight';
 import { useDispatcher } from '../hooks/useDispatcher';
@@ -41,6 +41,8 @@ interface Props {
   onDismissed: (person: { name: string }) => void;
 }
 
+const isPossible = (fit: Fit) => canTake(fit) || canFetchFor(fit);
+
 /** All vehicles with their plans on a time axis, and the loads that can be put there. */
 export function Board({ address, market, fleet, balance, isPhone, speed, now, onDone, onCancelled, onHired, onDismissed }: Props) {
   const panel = useRef<HTMLElement>(null);
@@ -58,7 +60,7 @@ export function Board({ address, market, fleet, balance, isPhone, speed, now, on
     scrollers: () => [timeline.current, isPhone ? panel.current : main.current],
     onDrop: (load, id) => {
       const truck = fleet.find((t) => t.id === id);
-      if (truck && canTake(fitOf(truck, { freight: load }, trailers))) go({ ...place, offer: load.id, truck: id });
+      if (truck && isPossible(fitOf(truck, { freight: load }, trailers))) go({ ...place, offer: load.id, truck: id });
     },
   });
   const picked = drag?.load ?? offer;
@@ -76,7 +78,7 @@ export function Board({ address, market, fleet, balance, isPhone, speed, now, on
       <div className="dispatch-main" ref={main}>
         <header className={picked ? 'dispatch-head is-picked' : 'dispatch-head'}>
           <div role="status">
-            {picked ? <Picked load={picked} isDragged={drag !== null} isPossible={fleet.some((t) => canTake(fitOf(t, { freight: picked }, trailers)))} /> : (
+            {picked ? <Picked load={picked} isDragged={drag !== null} isPossible={fleet.some((t) => isPossible(fitOf(t, { freight: picked }, trailers)))} /> : (
               <>
                 <h2>Board</h2>
                 <p className="hint">{isLost ? 'The load that you chose is gone. Choose another one.' : isPhone ? 'Choose a load below, and then a vehicle for it.' : 'Drag a load to a vehicle. Or click the load first, and then the vehicle.'}</p>
@@ -101,7 +103,7 @@ export function Board({ address, market, fleet, balance, isPhone, speed, now, on
       {offer && truck && (
         <OrderSheet key={`${offer.id}/${truck.id}`} load={offer} truck={truck} isOpen={isOpen} speed={speed} onDone={(...done) => { booked.current = offer.id; onDone(...done); }} onRefused={market.reload} onClose={() => leave({ ...place, offer: offer.id })} />
       )}
-      {truck && block && <BlockSheet key={`${truck.id}/${block.id}`} truck={truck} block={block} speed={speed} now={now} onCancelled={onCancelled} onClose={() => leave()} />}
+      {truck && block && <BlockSheet key={`${truck.id}/${block.id}`} truck={truck} block={block} speed={speed} now={now} balance={balance} onCancelled={onCancelled} onClose={() => leave()} />}
       {drag && createPortal(<Ghost load={drag.load} ref={ghost} />, document.body)}
     </section>
   );

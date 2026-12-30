@@ -63,7 +63,7 @@ it('shows on the panels of a yard where it stands, and leads to the map', () => 
   expect(own).toContain('href="/map?yard=1"');
   expect(renderToStaticMarkup(<YardCard now={0} count={1} trucks={2} balance={0} yard={yard({ site: null })} />)).not.toContain('/map');
   const other = { id: 30, city: 'kiel', size: 'small' as const, isHome: true, site: quay, look: {}, plots: [], growth: null };
-  expect(renderToStaticMarkup(<VisitPanel name="Kiel Express" yards={[other]} yard={other} vehicles={0} onYard={() => {}} />)).toContain('href="/map?yard=30"');
+  expect(renderToStaticMarkup(<VisitPanel name="Kiel Express" yards={[other]} yard={other} vehicles={[]} onYard={() => {}} />)).toContain('href="/map?yard=30"');
 });
 
 it('has one hall more for each size, and a crane while something is built', () => {

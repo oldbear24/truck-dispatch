@@ -441,15 +441,17 @@ func (g *Game) planTruck(ctx context.Context, tx pgx.Tx, truckID int64) (changed
 	}
 	w, err := g.available(ctx, tx, companyID, Order{TruckID: truckID, Next: true})
 	switch {
-	case errors.Is(err, ErrNotFound), errors.Is(err, ErrNextBooked), errors.Is(err, ErrLeaves), errors.Is(err, ErrNoDriver):
+	case errors.Is(err, ErrNotFound), errors.Is(err, ErrNextBooked), errors.Is(err, ErrLeaves), errors.Is(err, ErrNoDriver), errors.Is(err, ErrPaused), errors.Is(err, ErrStopsSoon), errors.Is(err, ErrInMuseum):
 		return 0, 0, nil // it needs nothing from the dispatcher
 	case err != nil:
 		return 0, 0, err
+	case w.stop != nil:
+		return 0, 0, nil // the player has stopped it, and says what it does next
 	case w.booked > 0:
 		return 0, 0, nil // the player was quicker
 	}
 	if w.trailer != nil {
-		if _, err := g.hitch(ctx, tx, companyID, w, w.trailer.Kind); errors.Is(err, ErrTrailerLeaves) {
+		if _, err := g.hitch(ctx, tx, companyID, w, w.trailer.Kind, 0); errors.Is(err, ErrTrailerLeaves) {
 			return 0, 0, nil // it has to stand still first
 		} else if err != nil {
 			return 0, 0, err
@@ -476,7 +478,7 @@ func (g *Game) planTruck(ctx context.Context, tx pgx.Tx, truckID int64) (changed
 	}
 	trips := make([]sim.Candidate, len(plans))
 	for i, p := range plans {
-		trips[i] = sim.Candidate{Income: p.income(g.clock), Costs: p.costs.Total(), Meters: p.meters()}
+		trips[i] = sim.Candidate{Income: p.income(g.clock), Costs: p.costs.Total() - p.careCosts(), Meters: p.meters()}
 		if g.isAway(p) {
 			trips[i].Empty = p.legs[0].Meters
 		}

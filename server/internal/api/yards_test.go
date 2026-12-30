@@ -31,12 +31,12 @@ func TestYards(t *testing.T) {
 		}
 		return list
 	}
-	const back = `,"back":null`
+	const back = `,"back":null,"guests":null`
 	wantJSON(t, first.Yards[0], fmt.Sprintf(`{"id":%d,"city":"prague","size":"small","isHome":true,"site":%s,"movePrice":0,"growsSince":null,"growsUntil":null,"isAsleep":false,"look":{},"owned":{},"plots":[%s],"fuel":null,"books":{"earns":0,"costs":0,"nextAt":0},"back":null}`,
 		yard, site, free(back, 1, 2, 3)[1:]))
 	anna.wantText("GET", "/api/yard/catalogue", nil, `{"sizes":{"large":{"plots":10,"truckPlaces":30,"sites":2,"allows":{*},"grow":null},"medium":{*},
-		"small":{"plots":3,"truckPlaces":4,"sites":1,"allows":{"fuel":{"level":1,"count":1},"office":{"level":2,"count":1},"warehouse":{"level":2,"count":1},"wash":{"level":1,"count":1},"workshop":{"level":2,"count":1}},"grow":{"price":*,"hours":48}}},
-		"buildings":{"fuel":[*],"office":[*],"warehouse":[*],"wash":[*],"workshop":[*]},"billDays":7,"stop":{"freeMinutes":10,"percentLater":50},"land":{"price":*,"percentBack":40,"move":*},"nextTruck":null}`)
+		"small":{"plots":3,"truckPlaces":4,"sites":1,"allows":{"fuel":{"level":1,"count":1},"museum":{"level":1,"count":1},"office":{"level":2,"count":1},"warehouse":{"level":2,"count":1},"wash":{"level":1,"count":1},"workshop":{"level":2,"count":1}},"grow":{"price":*,"hours":48}}},
+		"buildings":{"fuel":[*],"museum":[*,"does":{"stands":6},"paysBackDays":null}],"office":[*],"warehouse":[*],"wash":[*],"workshop":[*]},"billDays":7,"stop":{"freeMinutes":10,"percentLater":50},"land":{"price":*,"percentBack":40,"move":*},"nextTruck":null}`)
 
 	p.david.want(200, "", "POST", "/api/admin/companies/2/money", fields{"adminPassword": secret, "amount": 20_000_000, "reason": "For the test", "key": keyA})
 	build := fields{"plot": 2, "kind": "wash", "price": price("wash"), "key": numbered(1)}
@@ -45,11 +45,13 @@ func TestYards(t *testing.T) {
 		anna.wantText("POST", path("build"), build, `{}`)
 	}
 	now := p.game.Now().UnixMilli()
+	// A message reads the money before the yards, so one can have the new building and
+	// still the old balance. The next one is right.
 	m := hears()
-	for m.Yards[0].Plots[1].Site == nil {
+	for m.Yards[0].Plots[1].Site == nil || m.Balance == 21_000_000 {
 		m = hears()
 	}
-	wantJSON(t, m.Yards[0].Plots, fmt.Sprintf(`[%s,{"plot":2,"kind":"wash","level":0,"site":{"level":1,"startedAt":%[2]d,"endsAt":%[3]d,"back":[{"amount":%[4]d,"until":%[5]d},{"amount":%[6]d,"until":null}]},"back":null}%[7]s]`,
+	wantJSON(t, m.Yards[0].Plots, fmt.Sprintf(`[%s,{"plot":2,"kind":"wash","level":0,"site":{"level":1,"startedAt":%[2]d,"endsAt":%[3]d,"back":[{"amount":%[4]d,"until":%[5]d},{"amount":%[6]d,"until":null}]},"back":null,"guests":null}%[7]s]`,
 		free(back, 1)[1:], now, now+4*3_600_000, price("wash"), now+600_000, price("wash")/2, free(back, 3)))
 	if m.Balance != 21_000_000-sim.Wash.Level(1).Price {
 		t.Errorf("balance = %d", m.Balance)
@@ -86,7 +88,7 @@ func TestYards(t *testing.T) {
 
 	// The rival sees what stands there, and nothing else. Nobody else sees anything.
 	visit := fmt.Sprintf(`{"name":"%s","yards":[{"id":%d,"city":"prague","size":"small","isHome":true,"site":%s,"look":{"tree-1":"tree-fir"},"plots":[%s,
-		{"plot":2,"kind":"wash","level":0,"site":{"level":1,"step":1}}%s],"growth":1}]}`, first.Trucks[2].CompanyName, yard, site, free("", 1)[1:], free("", 3))
+		{"plot":2,"kind":"wash","level":0,"site":{"level":1,"step":1},"guests":null}%s],"growth":1}]}`, first.Trucks[2].CompanyName, yard, site, free(`,"guests":null`, 1)[1:], free(`,"guests":null`, 3))
 	bob.wantText("GET", "/api/companies/2/yards", nil, visit)
 	bob.want(404, "not found", "GET", "/api/companies/99/yards", nil)
 	newBrowser(t, anna.site, "10.0.0.9").want(401, "", "GET", "/api/companies/2/yards", nil)
@@ -160,8 +162,8 @@ func TestServiceTrucksInThePage(t *testing.T) {
 	if m := bobHears(); m.ServiceTrucks == nil || len(m.ServiceTrucks) != 0 || m.Calls == nil || len(m.Calls) != 0 {
 		t.Errorf("a rival hears of %+v and %+v", m.ServiceTrucks, m.Calls)
 	}
-	wantJSON(t, first.ServiceTrucks, fmt.Sprintf(`[{"id":1,"yardId":2,"companyId":2,"companyName":"Anna Trans","name":"Helper","city":"prague","helpsOthers":true,"job":null,"callsLeft":3,"moreCallsAt":%d,"callsText":"3 more calls today."}]`,
-		*first.ServiceTrucks[0].MoreCallsAt))
+	wantJSON(t, first.ServiceTrucks, fmt.Sprintf(`[{"id":1,"yardId":2,"companyId":2,"companyName":"Anna Trans","name":"Helper","plate":{"country":"CZ","text":%q},"city":"prague","helpsOthers":true,"job":null,"callsLeft":3,"moreCallsAt":%d,"callsText":"3 more calls today."}]`,
+		first.ServiceTrucks[0].Plate.Text, *first.ServiceTrucks[0].MoreCallsAt))
 	p.david.want(409, "no road to a place near by", "POST", "/api/admin/yards/2/call", fields{"key": numbered(2)})
 	p.exec(`INSERT INTO call_spot (site_id, route_id, near, lon, lat) SELECT site_id, $1, 'Louny', 14.9, 50.3 FROM yard WHERE id = 2`, road)
 	anna.want(404, "", "POST", "/api/admin/yards/2/call", fields{"key": numbered(2)})
@@ -193,7 +195,7 @@ func TestServiceTrucksInThePage(t *testing.T) {
 	for len(other.ServiceTrucks) == 0 {
 		other = bobHears()
 	}
-	wantJSON(t, other.ServiceTrucks, `[{"id":1,"yardId":2,"companyId":2,"companyName":"Anna Trans","name":"Helper","city":"prague","helpsOthers":null,"job":`+job+`"pays":null,"costs":null},"callsLeft":null,"moreCallsAt":null,"callsText":null}]`)
+	wantJSON(t, other.ServiceTrucks, `[{"id":1,"yardId":2,"companyId":2,"companyName":"Anna Trans","name":"Helper","plate":{"country":"CZ","text":"`+first.ServiceTrucks[0].Plate.Text+`"},"city":"prague","helpsOthers":null,"job":`+job+`"pays":null,"costs":null},"callsLeft":null,"moreCallsAt":null,"callsText":null}]`)
 	p.exec(`INSERT INTO service_call (yard_id, spot_id, cause, vehicle, work_ms, pays, began_at, until, taken_at) SELECT yard_id, spot_id, cause, vehicle, work_ms, pays, began_at, until, taken_at FROM service_call, generate_series(1, 2) WHERE taken_at IS NOT NULL`)
 	p.exec(`INSERT INTO service_job (service_truck_id, kind, call_id, route_id, near, cause, pays, costs, starts_at, there_at, ready_at, back_at)
 		SELECT 1, 'stranger', c.id, $1, 'Louny', c.cause, 0, 0, c.taken_at, c.taken_at, c.taken_at, c.taken_at + interval '1 minute' FROM service_call c WHERE NOT EXISTS (SELECT FROM service_job WHERE call_id = c.id)`, road)

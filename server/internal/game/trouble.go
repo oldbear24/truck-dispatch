@@ -168,7 +168,7 @@ func (g *Game) startTrouble(ctx context.Context) error {
 		for _, chain := range []struct {
 			kind  string
 			start func(context.Context, pgx.Tx) error
-		}{{nextTrouble, g.scheduleTrouble}, {nextCheck, g.scheduleCheck}, {nextClosure, g.scheduleClosure}} {
+		}{{nextTrouble, g.scheduleTrouble}, {nextCheck, g.scheduleCheck}, {nextClosure, g.scheduleClosure}, {nextAd, g.startAds}, {nextFinds, g.startFinds}} {
 			if _, err := tx.Exec(ctx, `DELETE FROM game_event WHERE kind = $1 AND done_at IS NULL
 				AND id <> (SELECT id FROM game_event WHERE kind = $1 AND done_at IS NULL ORDER BY run_at, id LIMIT 1)`, chain.kind); err != nil {
 				return err
@@ -322,6 +322,12 @@ func (g *Game) setOut(ctx context.Context, tx pgx.Tx, companyID, truckID, tripID
 	b, at, ok := sim.PickBreakdown(g.rng, drive)
 	if ok && p.protection > 0 && sim.Workshop.Level(p.protection).IsAvoided(g.own) {
 		ok = false // because of the last service, and nobody ever learns that
+	}
+	if ok && p.care != nil && p.wear().IsSpared(g.worn) {
+		ok = false // because of good parts, and nobody learns that either
+	}
+	if !ok && p.care != nil {
+		b, at, ok = sim.PickWornBreakdown(g.worn, p.wear(), drive)
 	}
 	if ok {
 		n := 0
@@ -601,7 +607,7 @@ func (g *Game) findWays(ctx context.Context) error {
 			if tag, err := tx.Exec(ctx, `UPDATE incident SET around = $2 WHERE id = $1 AND choice IS NULL AND around IS NULL`, t.ID, way); err != nil || tag.RowsAffected() == 0 {
 				return err
 			}
-			r, err := g.readTrip(ctx, tx, t.Trip)
+			r, err := g.readTrip(ctx, tx, t.Trip, "active")
 			if err != nil {
 				return err
 			}
@@ -632,6 +638,9 @@ func (g *Game) findWay(ctx context.Context, planner avoider, tripID, incident in
 		return way, nil // one other road for a leg is enough
 	}
 	h := r.plan.happenings[i]
+	if h.leg >= len(r.plan.legs) {
+		return way, nil // the player has stopped it before that
+	}
 	l := r.plan.legs[h.leg]
 	// Where the vehicle can still leave the road.
 	from := max(h.at-besideTrouble, 0)

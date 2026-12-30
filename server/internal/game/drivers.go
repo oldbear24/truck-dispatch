@@ -148,8 +148,12 @@ func (g *Game) changeable(ctx context.Context, tx pgx.Tx, companyID, truckID int
 	switch {
 	case err != nil:
 		return w, err
+	case w.paused:
+		return w, ErrPaused
 	case w.onTrip:
 		return w, ErrBusy
+	case w.isShown:
+		return w, ErrInMuseum
 	}
 	return w, nil
 }

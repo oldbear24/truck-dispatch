@@ -32,9 +32,10 @@ const (
 	Office      BuildingKind = "office"
 	FuelStation BuildingKind = "fuel"
 	Wash        BuildingKind = "wash"
+	Museum      BuildingKind = "museum" // see museum.go
 )
 
-var BuildingKinds = []BuildingKind{Workshop, Depot, Office, FuelStation, Wash}
+var BuildingKinds = []BuildingKind{Workshop, Depot, Office, FuelStation, Wash, Museum}
 
 const (
 	// YardLand is what a small yard in another city costs.
@@ -74,14 +75,14 @@ type Growth struct {
 	Takes time.Duration // game time
 }
 
-func allows(workshop, depot, depots, office, fuel, wash int) map[BuildingKind]Allowed {
-	return map[BuildingKind]Allowed{Workshop: {workshop, 1}, Depot: {depot, depots}, Office: {office, 1}, FuelStation: {fuel, 1}, Wash: {wash, 1}}
+func allows(workshop, depot, depots, office, fuel, wash, museum int) map[BuildingKind]Allowed {
+	return map[BuildingKind]Allowed{Workshop: {workshop, 1}, Depot: {depot, depots}, Office: {office, 1}, FuelStation: {fuel, 1}, Wash: {wash, 1}, Museum: {museum, 1}}
 }
 
 var yards = map[YardSize]YardTerms{
-	SmallYard:  {Plots: 3, TruckPlaces: 4, Sites: 1, Allows: allows(2, 2, 1, 2, 1, 1), Grow: &Growth{25_000 * Euro, 48 * time.Hour}},
-	MediumYard: {Plots: 6, TruckPlaces: 12, Sites: 1, Allows: allows(3, 3, 2, 3, 2, 2), Grow: &Growth{80_000 * Euro, 96 * time.Hour}},
-	LargeYard:  {Plots: 10, TruckPlaces: 30, Sites: 2, Allows: allows(3, 3, 6, 3, 3, 3)},
+	SmallYard:  {Plots: 3, TruckPlaces: 4, Sites: 1, Allows: allows(2, 2, 1, 2, 1, 1, 1), Grow: &Growth{25_000 * Euro, 48 * time.Hour}},
+	MediumYard: {Plots: 6, TruckPlaces: 12, Sites: 1, Allows: allows(3, 3, 2, 3, 2, 2, 2), Grow: &Growth{80_000 * Euro, 96 * time.Hour}},
+	LargeYard:  {Plots: 10, TruckPlaces: 30, Sites: 2, Allows: allows(3, 3, 6, 3, 3, 3, 3)},
 }
 
 // Terms returns what a yard has room for.
@@ -103,6 +104,7 @@ type BuildingLevel struct {
 	FewerBreakdowns int           // percent, for some km after a service
 	Service         time.Duration // how long that takes, in game time
 	ServiceTrucks   int
+	PartsOff        Money // percent of the price of a new part in a normal workshop
 
 	Loads int // of its own
 
@@ -111,6 +113,9 @@ type BuildingLevel struct {
 
 	Tank       int64 // ml
 	PercentOff int64 // the price of the city
+
+	Stands   int // for vehicles that do not drive any more
+	Visitors int // in a game day
 }
 
 var levelTakes = [...]time.Duration{16 * time.Hour, 48 * time.Hour, 96 * time.Hour}
@@ -124,9 +129,9 @@ func levels(list ...BuildingLevel) []BuildingLevel {
 
 var buildings = map[BuildingKind][]BuildingLevel{
 	Workshop: levels(
-		BuildingLevel{Price: 7_500 * Euro, Costs: 40 * Euro, Earns: 60 * Euro, FewerBreakdowns: 50, Service: 60 * time.Minute, ServiceTrucks: 1},
-		BuildingLevel{Price: 7_500 * Euro, Costs: 70 * Euro, Earns: 240 * Euro, FewerBreakdowns: 60, Service: 45 * time.Minute, ServiceTrucks: 1},
-		BuildingLevel{Price: 12_000 * Euro, Costs: 130 * Euro, Earns: 380 * Euro, FewerBreakdowns: 70, Service: 30 * time.Minute, ServiceTrucks: 2},
+		BuildingLevel{Price: 7_500 * Euro, Costs: 40 * Euro, Earns: 60 * Euro, FewerBreakdowns: 50, Service: 60 * time.Minute, ServiceTrucks: 1, PartsOff: 25},
+		BuildingLevel{Price: 7_500 * Euro, Costs: 70 * Euro, Earns: 240 * Euro, FewerBreakdowns: 60, Service: 45 * time.Minute, ServiceTrucks: 1, PartsOff: 30},
+		BuildingLevel{Price: 12_000 * Euro, Costs: 130 * Euro, Earns: 380 * Euro, FewerBreakdowns: 70, Service: 30 * time.Minute, ServiceTrucks: 2, PartsOff: 35},
 	),
 	Depot: levels(
 		BuildingLevel{Price: 6_000 * Euro, Costs: 40 * Euro, Earns: 160 * Euro, Loads: 1},
@@ -147,6 +152,11 @@ var buildings = map[BuildingKind][]BuildingLevel{
 		BuildingLevel{Price: 2_500 * Euro, Costs: 20 * Euro, Earns: 110 * Euro},
 		BuildingLevel{Price: 3_000 * Euro, Costs: 40 * Euro, Earns: 220 * Euro},
 		BuildingLevel{Price: 6_000 * Euro, Costs: 80 * Euro, Earns: 440 * Euro},
+	),
+	Museum: levels(
+		BuildingLevel{Price: 4_500 * Euro, Costs: 20 * Euro, Stands: 1, Visitors: 5},
+		BuildingLevel{Price: 6_000 * Euro, Costs: 40 * Euro, Stands: 3, Visitors: 6},
+		BuildingLevel{Price: 10_000 * Euro, Costs: 80 * Euro, Stands: 6, Visitors: 7},
 	),
 }
 

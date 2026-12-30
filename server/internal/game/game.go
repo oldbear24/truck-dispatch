@@ -38,6 +38,8 @@ type Game struct {
 	now     func() time.Time
 	rng     *rand.Rand
 	own     *rand.Rand // for everything in the yards, so that nobody else has other luck because of them
+	worn    *rand.Rand // the same for breakdowns because of worn parts
+	used    *rand.Rand // and for used vehicles
 	atlas   atlas
 	closed  sync.Map // ways without a road
 	prices  priceList
@@ -50,6 +52,8 @@ type Game struct {
 	decideWithin time.Duration // what a new question gets, see sim. Tests of old worlds use another one.
 
 	mapLevel atomic.Int32 // of the route planner, see growths
+	mapSeen  atomic.Bool  // the level is known, because the route planner has answered
+	notOpen  sync.Map     // ids of the cities that are not on its map yet
 	planner  planner
 
 	fuelSecret []byte // see fuel.go
@@ -71,6 +75,8 @@ type Config struct {
 	Now   func() time.Time // defaults to the system clock
 	Rand  *rand.Rand       // defaults to a random seed
 	Own   *rand.Rand       // the same for the yards
+	Worn  *rand.Rand       // and for worn parts
+	Used  *rand.Rand       // and for used vehicles
 
 	// Chances makes that things happen on the road: trouble and breakdowns. Tests
 	// want to decide that themselves.
@@ -94,12 +100,18 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 	if cfg.Own == nil {
 		cfg.Own = rand.New(globalSource{})
 	}
+	if cfg.Worn == nil {
+		cfg.Worn = rand.New(globalSource{})
+	}
+	if cfg.Used == nil {
+		cfg.Used = rand.New(globalSource{})
+	}
 	clock, cities, err := createWorld(ctx, db, cfg.Now().Truncate(time.Millisecond), cfg.Speed, cfg.Rand, cfg.Cities)
 	if err != nil {
 		return nil, fmt.Errorf("create world: %w", err)
 	}
 	g := &Game{
-		db: db, router: router, clock: clock, rng: cfg.Rand, own: cfg.Own, atlas: cities,
+		db: db, router: router, clock: clock, rng: cfg.Rand, own: cfg.Own, worn: cfg.Worn, used: cfg.Used, atlas: cities,
 		// Milliseconds everywhere, so browser, server and database agree exactly.
 		now:           func() time.Time { return cfg.Now().Truncate(time.Millisecond) },
 		wake:          make(chan struct{}, 1),
@@ -115,6 +127,12 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 	}
 	if err := g.giveSites(ctx); err != nil {
 		return nil, fmt.Errorf("give yards a place: %w", err)
+	}
+	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return g.givePlates(ctx, tx, 0) }); err != nil {
+		return nil, fmt.Errorf("give vehicles their number plates: %w", err)
+	}
+	if err := g.beginDiaries(ctx); err != nil {
+		return nil, fmt.Errorf("begin the diaries: %w", err)
 	}
 	if err := g.startDays(ctx); err != nil {
 		return nil, fmt.Errorf("begin the day: %w", err)
@@ -147,7 +165,7 @@ type Order struct {
 	To        string `json:"to"`        // only for empty trips
 	Next      bool   `json:"next"`      // only for quotes: after the trip that the truck is on
 
-	// Start is the place where the trip begins in the quote that the player has
+	// Start is the place or the stop where the trip begins in the quote that the player has
 	// seen, and TrailerID the trailer. If one of them has changed, it is another
 	// trip, and nothing happens. Without them, nobody checks.
 	Start     string `json:"start"`
@@ -156,6 +174,17 @@ type Order struct {
 	// Trailer is the kind to take along on an empty trip. Without one, the truck
 	// keeps what it has. A load decides by itself.
 	Trailer sim.TrailerKind `json:"trailer"`
+
+	// Fetch is a free trailer in another city, 0 for none. An empty trip leads there and
+	// ends with the change. A load that needs this trailer comes after it.
+	Fetch int64 `json:"fetch"`
+
+	// GoOn and GiveUp are only for a vehicle that waits at a stop with a load on board. It
+	// drives on, or it brings the load to the nearest city. The player has to know the price
+	// of that.
+	GoOn   bool      `json:"goOn"`
+	GiveUp bool      `json:"giveUp"`
+	Price  sim.Money `json:"price"`
 
 	Fuel *FuelChoice `json:"fuel"` // null lets the plan decide
 
@@ -171,17 +200,26 @@ type whereabouts struct {
 	crew     sim.Crew
 	driverID *int64 // nil if nobody drives it
 	city     string
-	place    string
+	place    string          // empty at a stop
+	stop     *standing       // where it stands on the road, nil for most. Then the city is only the nearest one.
+	later    *time.Time      // its company sees the loads of its goals only some time after it leaves, until then. See lookAfter.
+	paused   bool            // with a load on board
+	isShown  bool            // in the museum
+	turn     *turning        // how the player lets its trip end on the way, nil for most
 	since    time.Time       // the arrival there, or the last one of the driver
+	arrived  time.Time       // that of the vehicle itself, the zero time if nobody knows
 	hours    sim.DriverHours // of the driver, at that moment
-	ready    time.Time       // when the driver is there, who may still sit in a train
+	ready    time.Time       // when the driver is there, who may still sit in a train, and the vehicle has nothing else to do
 	onTrip   bool
 	booked   int    // next loads that it has already
 	leaves   bool   // goes back to the dealer as soon as it stands still
 	trailer  *Towed // nil without one
 	tank     sim.Tank
 	service  servicing
-	bases    bases // the yards of its company
+	bases    bases      // the yards of its company, none for a vehicle at a stop
+	homes    bases      // always all of them
+	wear     *wearing   // nil if the maintenance is paid with every kilometre
+	busy     *time.Time // until then it has something else to do
 }
 
 // plan is a trip from one city to another. The legs follow each other without a
@@ -192,7 +230,9 @@ type plan struct {
 	driverID   *int64
 	from       string // with freight, the city where that waits
 	to         string
-	start      string // the place
+	start      string // the place, empty at a stop
+	fromStop   *standing
+	marketAt   *time.Time // when the company sees the loads of the goal, nil for at once
 	legs       []leg
 	freight    *freightOrder
 	onTrip     bool      // the truck has to finish another trip first
@@ -200,7 +240,8 @@ type plan struct {
 	departs    time.Time
 	segments   []sim.Segment
 	hoursAfter sim.DriverHours
-	rates      *sim.Rates // promised with a booking, otherwise those of now
+	freeSince  time.Duration // game time from the departure, if the driver was free before the trip was over. Otherwise 0.
+	rates      *sim.Rates    // promised with a booking, otherwise those of now
 	costs      sim.TripCosts
 
 	byDispatcher bool // who gets something for it
@@ -211,6 +252,10 @@ type plan struct {
 	trailer *Towed        // behind the truck on the trip, nil for none
 	left    *Towed        // that stays where the trip begins, nil if there was none
 	swap    time.Duration // how long the change takes, in game time
+	fetch   *fetching     // another one on the way, nil for none
+	turn    *turning      // where the player ends it before its goal, nil for most
+	parks   []parking     // where it has waited because of that
+	care    *careFacts    // nil if the maintenance is paid with every kilometre
 
 	base         *base         // the own yard in the city where it begins, or nil
 	service      time.Duration // in the workshop there, before everything else. 0 for none.
@@ -253,6 +298,9 @@ func (p plan) arrives(c sim.Clock) time.Time {
 
 // income is what the customer will pay, less a penalty for a late delivery.
 func (p plan) income(c sim.Clock) sim.Money {
+	if p.turn != nil && p.turn.Choice != later {
+		return -p.turn.Penalty
+	}
 	if p.freight == nil {
 		return 0
 	}
@@ -276,8 +324,9 @@ func locate(ctx context.Context, tx pgx.Tx, companyID, truckID int64) (whereabou
 	var w whereabouts
 	var model string
 	var city, place *string
-	err := tx.QueryRow(ctx, `SELECT model, city_id, place_id, driver_id, tank_ml, tank_value FROM truck WHERE id = $1 AND company_id = $2 AND gone_at IS NULL FOR NO KEY UPDATE`,
-		truckID, companyID).Scan(&model, &city, &place, &w.driverID, &w.tank.Ml, &w.tank.Value)
+	var busy, arrived *time.Time
+	err := tx.QueryRow(ctx, `SELECT model, city_id, place_id, driver_id, tank_ml, tank_value, busy_until, at_stop, looks_later_until FROM truck WHERE id = $1 AND company_id = $2 AND gone_at IS NULL FOR NO KEY UPDATE`,
+		truckID, companyID).Scan(&model, &city, &place, &w.driverID, &w.tank.Ml, &w.tank.Value, &busy, &w.stop, &w.later)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return w, fmt.Errorf("truck: %w", ErrNotFound)
 	} else if err != nil {
@@ -285,9 +334,10 @@ func locate(ctx context.Context, tx pgx.Tx, companyID, truckID int64) (whereabou
 	}
 	w.crew = sim.Crew{Model: sim.ModelByID(model), Driver: sim.Usual}
 	w.vehicle = w.crew.Model.Type
-	if err := tx.QueryRow(ctx, `SELECT `+behindTruck+`, `+serviceOf+`, `+basesOf+` FROM truck k WHERE k.id = $1`, truckID).Scan(&w.trailer, &w.service, &w.bases); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT `+behindTruck+`, `+serviceOf+`, `+basesOf+`, `+wearOf+`, EXISTS (SELECT FROM museum_stand s WHERE s.truck_id = k.id) FROM truck k WHERE k.id = $1`, truckID).Scan(&w.trailer, &w.service, &w.bases, &w.wear, &w.isShown); err != nil {
 		return w, err
 	}
+	w.homes, w.busy = w.bases, busy
 	// Not joined above: after waiting for the lock, a single statement would
 	// still see the driver, the lease and the trip as they were before.
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM lease WHERE truck_id = $1 AND missed >= $2)`, truckID, sim.MissedPayments).Scan(&w.leaves); err != nil {
@@ -301,14 +351,70 @@ func locate(ctx context.Context, tx pgx.Tx, companyID, truckID int64) (whereabou
 	}
 	if city != nil {
 		w.city, w.place = *city, *place
+		// Only the last trip counts: after another one, somebody has put the vehicle there.
+		if err := tx.QueryRow(ctx, `SELECT CASE WHEN to_city = $2 THEN arrives_at END FROM trip WHERE truck_id = $1 AND state = 'done' ORDER BY arrives_at DESC, id DESC LIMIT 1`, truckID, w.city).Scan(&arrived); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return w, err
+		} else if arrived != nil {
+			w.arrived = *arrived
+		}
+		if busy != nil && busy.After(w.ready) {
+			w.ready = *busy
+		}
+		return w, nil
+	}
+	if w.stop != nil {
+		w.city, w.bases = w.stop.City, bases{} // it is not in a yard there
+		// What a trip that waits has done to the parts is not in the books of the vehicle yet.
+		if err := tx.QueryRow(ctx, `SELECT `+wearAfter+` FROM trip t JOIN truck k ON k.id = t.truck_id WHERE t.truck_id = $1 AND t.state = 'paused'`, truckID).Scan(&w.wear); err == nil {
+			w.paused = true
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return w, err
+		}
+		w.onTrip = w.paused
 		return w, nil
 	}
 	w.onTrip = true
-	err = tx.QueryRow(ctx, `SELECT t.to_city, t.to_place, t.hours_after, t.arrives_at,
-			(SELECT count(*) FROM booking b WHERE b.truck_id = t.truck_id AND b.state = 'waiting'), `+tankAfter+`, `+serviceAfter+`
-		FROM trip t JOIN truck k ON k.id = t.truck_id WHERE t.truck_id = $1 AND t.state = 'active'`, truckID).
-		Scan(&w.city, &w.place, &w.hours, &w.since, &w.booked, &w.tank, &w.service)
-	return w, err
+	return w, w.afterTrip(ctx, tx, truckID, "active")
+}
+
+// afterTrip reads where a trip leads that is on the road or waits at a stop, and how
+// everything is there. The caller has locked the truck.
+func (w *whereabouts) afterTrip(ctx context.Context, tx pgx.Tx, truckID int64, state string) error {
+	err := tx.QueryRow(ctx, `SELECT t.to_city, t.to_place, t.hours_after, t.arrives_at,
+			(SELECT count(*) FROM booking b WHERE b.truck_id = t.truck_id AND b.state = 'waiting'), `+tankAfter+`, `+serviceAfter+`, `+trailerAfter+`, `+wearAfter+`, t.plan->'turn'
+		FROM trip t JOIN truck k ON k.id = t.truck_id WHERE t.truck_id = $1 AND t.state = $2`, truckID, state).
+		Scan(&w.city, &w.place, &w.hours, &w.since, &w.booked, &w.tank, &w.service, &w.trailer, &w.wear, &w.turn)
+	w.arrived = w.since
+	return err
+}
+
+// beforeNext is where the next loads of a vehicle begin. That is not where it will stand, if
+// it waits at a stop with a load or is going to: then it counts as if it would drive on.
+func (g *Game) beforeNext(ctx context.Context, tx pgx.Tx, companyID, truckID int64) (whereabouts, error) {
+	w, err := locate(ctx, tx, companyID, truckID)
+	if err != nil || !w.paused && !w.turn.isWait() {
+		return w, err
+	}
+	state := "active"
+	if w.paused {
+		state = paused
+	}
+	var trip int64
+	if err := tx.QueryRow(ctx, `SELECT id FROM trip WHERE truck_id = $1 AND state = $2`, truckID, state).Scan(&trip); err != nil {
+		return w, err
+	}
+	p, err := g.withoutWait(ctx, tx, trip, state)
+	if err != nil {
+		return w, err
+	}
+	bases := w.homes
+	if err := w.afterTrip(ctx, tx, truckID, state); err != nil {
+		return w, err
+	}
+	w.stop, w.bases, w.paused, w.turn = nil, bases, false, nil
+	w.since, w.hours, w.tank = p.arrives(g.clock), p.hoursAfter, p.tankAfter
+	w.arrived = w.since
+	return w, nil
 }
 
 // available locates the truck for an order and checks that it can take it. For a
@@ -318,6 +424,12 @@ func (g *Game) available(ctx context.Context, tx pgx.Tx, companyID int64, o Orde
 	switch {
 	case err != nil:
 		return w, err
+	case w.paused:
+		return w, ErrPaused
+	case w.isShown:
+		return w, ErrInMuseum
+	case o.Next && w.turn.isOnRoad():
+		return w, ErrStopsSoon // it never gets to its old goal, or only after a wait
 	case !o.Next && w.onTrip:
 		return w, ErrBusy
 	case o.Next && w.booked >= sim.NextLoads:
@@ -358,10 +470,15 @@ func (g *Game) prepare(ctx context.Context, companyID int64, o Order) (plan, err
 	if err != nil {
 		return plan{}, err
 	}
-	if o.Start != "" && o.Start != w.place {
+	if o.Start != "" && o.Start != w.start() {
 		return plan{}, ErrNewPlan
 	}
-	p := plan{vehicle: w.vehicle, from: w.city, to: o.To, start: w.place, wish: wish, wantsService: o.Service}
+	p := plan{vehicle: w.vehicle, from: w.city, to: o.To, start: w.place, fromStop: w.stop, wish: wish, wantsService: o.Service}
+	if o.Fetch != 0 {
+		if p, err = g.goToTrailer(ctx, companyID, o, p, w); err != nil {
+			return plan{}, err
+		}
+	}
 	if o.FreightID != 0 {
 		f, err := g.openFreight(ctx, g.db, companyID, o.FreightID)
 		if err != nil {
@@ -378,15 +495,27 @@ func (g *Game) prepare(ctx context.Context, companyID int64, o Order) (plan, err
 		p.from, p.to, p.freight = f.from, f.to, &f
 	}
 	if p.freight == nil {
-		if p.to == p.from {
+		if p.fetch != nil {
+			return p, nil
+		}
+		if p.to == p.from && w.stop == nil {
 			return plan{}, ErrSameCity
 		}
-		empty, err := g.emptyRoad(ctx, p.vehicle, p.start, p.to)
+		empty, err := g.empty(ctx, w, p.to)
 		p.legs = []leg{empty}
-		return p, err
+		return p, g.whyNoRoad(err, p.from, p.to)
 	}
-	if p.freight.fromPlace != p.start {
-		approach, err := g.road(ctx, way{p.start, p.freight.fromPlace, roadClass[p.vehicle.ID]})
+	start := p.start
+	if p.fetch != nil {
+		start = *p.legs[0].ToPlace
+	}
+	if p.freight.fromPlace != start {
+		var approach leg
+		if start == "" {
+			approach, err = g.roadFromStop(ctx, w.stop.StopRef, p.freight.fromPlace, roadClass[p.vehicle.ID])
+		} else {
+			approach, err = g.road(ctx, way{start, p.freight.fromPlace, roadClass[p.vehicle.ID]})
+		}
 		if err != nil {
 			return plan{}, err
 		}
@@ -398,13 +527,21 @@ func (g *Game) prepare(ctx context.Context, companyID int64, o Order) (plan, err
 	return p, err
 }
 
+// start says where a vehicle is: a place, or the id of a stop.
+func (w whereabouts) start() string {
+	if w.stop != nil {
+		return w.stop.ID
+	}
+	return w.place
+}
+
 // complete works out the trip if the player orders it now, and locks the truck.
 func (g *Game) complete(ctx context.Context, tx pgx.Tx, companyID int64, o Order, p plan) (plan, error) {
 	w, err := g.available(ctx, tx, companyID, o)
 	if err != nil {
 		return plan{}, err
 	}
-	if w.place != p.start {
+	if w.start() != (whereabouts{place: p.start, stop: p.fromStop}).start() {
 		// It was sent elsewhere in the meantime, or somebody has booked a next load
 		// for it. The trip would not be the one that the player has seen.
 		if o.Next {
@@ -416,7 +553,12 @@ func (g *Game) complete(ctx context.Context, tx pgx.Tx, companyID int64, o Order
 	if p.freight != nil {
 		kind = p.freight.trailer
 	}
-	if p.takes, err = g.hitch(ctx, tx, companyID, w, kind); err != nil {
+	if p.fetch != nil {
+		err = g.reserveTrailer(ctx, tx, companyID, w, p)
+	} else {
+		p.takes, err = g.hitch(ctx, tx, companyID, w, kind, o.Fetch)
+	}
+	if err != nil {
 		return plan{}, err
 	}
 	if err := lockTank(ctx, tx, &w); err != nil {
@@ -456,11 +598,16 @@ func (g *Game) workOut(p plan, w whereabouts, ordered time.Time) plan {
 	}
 	p.fuel = &fuelFacts{Tank: w.tank, Usual: g.rates().FuelPerLitre}
 	p.base = w.bases.in(w.city)
-	return g.withService(p, w)
+	p = g.withCare(p, w)
+	p.marketAt = g.opensAt(p, w.later)
+	return p
 }
 
 // Quote previews an order without changing anything.
 func (g *Game) Quote(ctx context.Context, companyID int64, o Order) (Quote, error) {
+	if o.GoOn || o.GiveUp {
+		return g.quoteOn(ctx, companyID, o)
+	}
 	o.TrailerID = 0 // the player has seen nothing yet
 	p, err := g.prepare(ctx, companyID, o)
 	if err == nil {
@@ -483,12 +630,15 @@ func (g *Game) Quote(ctx context.Context, companyID int64, o Order) (Quote, erro
 	if p.freight != nil {
 		q.Penalty = p.freight.reward - q.Income
 	}
-	q.Profit = p.profit(g.clock)
+	q.Profit, q.MarketAt = p.profit(g.clock), milli(p.marketAt)
+	if p.fromStop != nil {
+		q.FromStop = &p.fromStop.StopRef
+	}
 	for _, l := range p.legs {
 		q.Legs = append(q.Legs, l.LegView)
 	}
 	q.Segments, q.Detours, q.Behind = g.views(p), listed(p.detours), p.behind()
-	q.Fuel, q.Service = g.fuelQuote(p), p.serviceQuote()
+	q.Fuel, q.Service, q.Wear = g.fuelQuote(p), p.serviceQuote(), p.wearQuote()
 	if q.Check != nil {
 		heard, err := g.Radio(ctx, companyID)
 		if err != nil {
@@ -504,6 +654,9 @@ func (g *Game) Quote(ctx context.Context, companyID int64, o Order) (Quote, erro
 func (g *Game) Dispatch(ctx context.Context, companyID int64, o Order, key string) error {
 	if o.Next {
 		return Invalid("a next load has to be booked, the truck cannot leave with it now")
+	}
+	if o.GoOn || o.GiveUp {
+		return g.dispatchOn(ctx, companyID, o, key)
 	}
 	if done, err := alreadyDispatched(ctx, g.db, o, key); done || err != nil {
 		return err
@@ -583,8 +736,8 @@ func (g *Game) canAfford(ctx context.Context, tx pgx.Tx, companyID int64, loss s
 	if err != nil {
 		return err
 	}
-	rows, err := tx.Query(ctx, `SELECT t.fuel + t.tolls + t.wages + t.upkeep + t.dispatcher + t.service + t.fines, coalesce(f.reward, 0), coalesce(f.due_at, t.arrives_at), t.arrives_at, `+nextLoads+`
-		FROM truck k JOIN trip t ON t.truck_id = k.id AND t.state = $1 LEFT JOIN freight f ON f.id = t.freight_id LEFT JOIN driver d ON d.id = k.driver_id
+	rows, err := tx.Query(ctx, `SELECT t.fuel + t.tolls + t.wages + t.upkeep + t.dispatcher + t.service + t.fines + t.penalty, coalesce(f.reward, 0), coalesce(f.due_at, t.arrives_at), t.arrives_at, `+nextLoads+`
+		FROM truck k JOIN trip t ON t.truck_id = k.id AND t.state IN ($1, 'paused') LEFT JOIN freight f ON f.id = t.freight_id LEFT JOIN driver d ON d.id = k.driver_id
 		WHERE k.company_id = $2`, "active", companyID)
 	if err != nil {
 		return err
@@ -594,7 +747,7 @@ func (g *Game) canAfford(ctx context.Context, tx pgx.Tx, companyID int64, loss s
 	var data []byte
 	if _, err := pgx.ForEachRow(rows, []any{&costs, &reward, &due, &arrives, &data}, func() error {
 		loss += max(sim.Money(costs)-sim.Payment(sim.Money(reward), lateness(g.clock, arrives, due)), 0)
-		next, err := g.nextViews(data, nil)
+		next, err := g.nextViews(data, nil, nil)
 		for _, n := range next {
 			loss += max(-n.Profit, 0)
 		}
@@ -622,7 +775,7 @@ func (g *Game) depart(ctx context.Context, tx pgx.Tx, truckID int64, p plan, key
 	if to == nil {
 		to = &p.freight.toPlace
 	}
-	var trailerID, leftID *int64
+	var trailerID, leftID, fetchID *int64
 	if p.trailer != nil {
 		trailerID = &p.trailer.ID
 	}
@@ -633,19 +786,23 @@ func (g *Game) depart(ctx context.Context, tx pgx.Tx, truckID int64, p plan, key
 	if err := tx.QueryRow(ctx, `SELECT company_id FROM truck WHERE id = $1`, truckID).Scan(&companyID); err != nil {
 		return err
 	}
-	if p.takes != nil {
+	if p.fetch != nil {
+		fetchID = &p.fetch.ID
+	}
+	if p.takes != nil || p.fetch != nil {
 		// Before the trip is there: it names two trailers, and that alone stops whoever
 		// wants to change them and has this lock already.
 		if err := lockTrailers(ctx, tx, companyID); err != nil {
 			return err
 		}
 	}
+	worn := p.strain()
 	var tripID int64
 	if err := tx.QueryRow(ctx, `INSERT INTO trip (truck_id, from_city, to_city, to_place, idempotency_key, departed_at, arrives_at, hours_after,
-			freight_id, fuel, tolls, wages, upkeep, driver_id, by_dispatcher, dispatcher, extra_meters, plan, trailer_id, left_trailer, tank)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21) RETURNING id`,
+			freight_id, fuel, tolls, wages, upkeep, driver_id, by_dispatcher, dispatcher, extra_meters, plan, trailer_id, left_trailer, tank, fetches, from_stop, opens_market, market_at, worn_meters, worn_meter_tonnes)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27) RETURNING id`,
 		truckID, p.from, p.to, to, key, p.departs, p.arrives(g.clock), p.hoursAfter, freightID,
-		int64(p.costs.Fuel), int64(p.costs.Tolls), int64(p.costs.Wages), int64(p.costs.Upkeep), p.driverID, p.byDispatcher, int64(p.costs.Dispatcher), p.extra, factsOf(p), trailerID, leftID, p.tankUse()).Scan(&tripID); err != nil {
+		int64(p.costs.Fuel), int64(p.costs.Tolls), int64(p.costs.Wages), int64(p.costs.Upkeep), p.driverID, p.byDispatcher, int64(p.costs.Dispatcher), p.extra, factsOf(p), trailerID, leftID, p.tankUse(), fetchID, p.fromStop, p.marketAt == nil, p.marketAt, worn.Meters, worn.MeterTonnes).Scan(&tripID); err != nil {
 		return err
 	}
 	for i, l := range p.legs {
@@ -659,7 +816,7 @@ func (g *Game) depart(ctx context.Context, tx pgx.Tx, truckID int64, p plan, key
 	if err := swap(ctx, tx, truckID, p); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE truck SET city_id = NULL, place_id = NULL WHERE id = $1`, truckID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE truck SET city_id = NULL, place_id = NULL, at_stop = NULL, busy_with = NULL, busy_until = NULL WHERE id = $1`, truckID); err != nil {
 		return err
 	}
 	if p.takes != nil {
@@ -668,6 +825,14 @@ func (g *Game) depart(ctx context.Context, tx pgx.Tx, truckID int64, p plan, key
 		}
 	}
 	if err := schedule(ctx, tx, time.UnixMilli(segments[0].EndsAt), segmentEnd, segmentEndPayload{tripID, 0}); err != nil {
+		return err
+	}
+	if p.marketAt != nil {
+		if err := schedule(ctx, tx, *p.marketAt, marketOpens, marketOpensPayload{tripID}); err != nil {
+			return err
+		}
+	}
+	if err := noteWork(ctx, tx, truckID, tripID, p); err != nil {
 		return err
 	}
 	if err := g.leaveYard(ctx, tx, truckID, p); err != nil {
@@ -686,9 +851,9 @@ func (g *Game) depart(ctx context.Context, tx pgx.Tx, truckID int64, p plan, key
 }
 
 func alreadyDispatched(ctx context.Context, q querier, o Order, key string) (bool, error) {
-	return repeated(q.QueryRow(ctx, `SELECT t.truck_id = $2 AND coalesce(t.freight_id, 0) = $3 AND (t.freight_id IS NOT NULL OR t.to_city = $4)
+	return repeated(q.QueryRow(ctx, `SELECT t.truck_id = $2 AND coalesce(t.freight_id, 0) = $3 AND (t.freight_id IS NOT NULL OR $5::bigint <> 0 OR t.to_city = $4) AND $5::bigint IN (0, t.fetches, t.trailer_id)
 		FROM trip t WHERE t.idempotency_key = $1`,
-		key, o.TruckID, o.FreightID, o.To))
+		key, o.TruckID, o.FreightID, o.To, o.Fetch))
 }
 
 // repeated reads whether a key was used before, and for the same order.

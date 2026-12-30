@@ -373,6 +373,12 @@ func TestInOrder(t *testing.T) {
 // there.
 func (w *world) breakDownNow(at time.Duration, cause string) {
 	w.t.Helper()
+	w.breakDownOn(-1, at, cause)
+}
+
+// breakDownOn does so on one of its legs, or on the last one for -1.
+func (w *world) breakDownOn(leg int, at time.Duration, cause string) {
+	w.t.Helper()
 	var trip int64
 	w.scan(&trip, `SELECT coalesce(max(id), 0) FROM trip WHERE truck_id = 1 AND state = 'active'`)
 	if trip == 0 {
@@ -383,8 +389,11 @@ func (w *world) breakDownNow(at time.Duration, cause string) {
 		if err != nil {
 			return err
 		}
-		if when, point, ok := w.when(r.plan, len(r.plan.legs)-1, at); ok && when.After(w.clock.now()) {
-			return schedule(w.t.Context(), tx, when, breakDown, breakDownPayload{trip, len(r.plan.legs) - 1, point.Milliseconds(), cause})
+		if leg < 0 {
+			leg = len(r.plan.legs) - 1
+		}
+		if when, point, ok := w.when(r.plan, leg, at); ok && when.After(w.clock.now()) {
+			return schedule(w.t.Context(), tx, when, breakDown, breakDownPayload{trip, leg, point.Milliseconds(), cause})
 		}
 		return nil
 	}))
