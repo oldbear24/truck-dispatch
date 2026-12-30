@@ -47,7 +47,7 @@ export function Pages({ life, isHere }: { life: Life; isHere: boolean }) {
         <p>{isInherited ? 'From your grandfather. With you from the first day' : `With you since ${said(since)}`}{goneAt !== null && `, until ${said(goneAt)}. ${soldFor === null ? 'It went back to the dealer' : `Sold for ${money(soldFor)}`}`}.</p>
         <SmallPlate plate={plate} />
       </div>
-      <div className="plan-side"><Showcase vehicle={vehicleOf(life)} /></div>
+      <div className="plan-side"><Showcase vehicle={vehicleOf({ ...life, flags: life.showsFlags ? countries.map((c) => c.where) : [] })} /></div>
       <div className="plan-facts">
         <p className="diary-km"><b>{kilometres(meters)}</b>{far && <small>{far}</small>}</p>
         {(badges.length > 0 || (nextBadge && isHere)) && (

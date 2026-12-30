@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { formatAddress, parseAddress } from '../address';
 import type { Life, Truck } from '../api';
 import { Badge } from './Badge';
-import { newBadges } from './BadgeCard';
+import { vehicleOf } from '../shop/vehicle';
+import { feastOf, newBadges } from './BadgeCard';
 import { Pages } from './Diary';
 import { Flag } from './Flag';
 import { bestText, farText, troubleText } from './words';
@@ -66,4 +67,12 @@ describe('badges and flags', () => {
     for (const flag of flags) expect(flag).not.toContain('<text');
     expect(renderToStaticMarkup(<Flag country="HU" />)).toContain('HU');
   });
+});
+
+it('puts the flags on the vehicle, and leaves out what the page cannot draw', () => {
+  const truck = { model: 'bozena', type: 'truck', look: life.look, name: 'Božena' } as const;
+  expect(vehicleOf({ ...truck, flags: ['CZ', 'XX', 'DE'] }).flags).toEqual(['CZ', 'DE']);
+  expect(vehicleOf({ ...truck, flags: [] })).not.toHaveProperty('flags');
+  expect(feastOf({ badge: { km: 50_000, at: 0 } }, 1000)).toBe(50_000);
+  expect([feastOf({ badge: { km: 50_000, at: 0 } }, 25 * 3_600_000), feastOf({ badge: null }, 0)]).toEqual([undefined, undefined]);
 });

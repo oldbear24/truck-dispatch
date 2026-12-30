@@ -10,11 +10,13 @@ import { kmText } from './words';
 const key = 'truck-dispatch-badges-seen';
 /** The feast is over after a day. */
 const lasts = 24 * 3_600_000;
+/** The km that a vehicle celebrates today, for the yard. Also other companies have such a day. */
+export const feastOf = ({ badge }: Pick<Truck, 'badge'>, now: number): number | undefined => (badge && now - badge.at < lasts ? badge.km : undefined);
 const nameOf = ({ id, badge }: Truck) => `${id}/${badge!.km}`;
 
 /** The vehicles that have just got a badge, without those that the player has seen. */
 export const newBadges = (fleet: readonly Truck[], seen: readonly string[], now: number): Truck[] =>
-  fleet.filter((t) => t.badge && now - t.badge.at < lasts && !seen.includes(nameOf(t)));
+  fleet.filter((t) => feastOf(t, now) && !seen.includes(nameOf(t)));
 
 /** A small feast in the yard for a vehicle that has reached a round number of km. */
 export function BadgeCard({ fleet, now }: { fleet: readonly Truck[]; now: number }) {
