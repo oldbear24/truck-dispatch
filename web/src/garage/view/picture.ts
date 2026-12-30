@@ -39,6 +39,10 @@ export const vehiclePicture = (vehicle: Vehicle, options: PictureOptions = {}): 
 export const usedPicture = (vehicle: Vehicle, ad: number, size: Size = { width: 480, height: 320 }): Promise<string> =>
   once(JSON.stringify(['ad', ad, vehicle, size]), () => takePhoto(vehicle, ad, size));
 
+/** A postcard: the van in front of a special place, see `sights`. */
+export const postcardPicture = (vehicle: Vehicle, place: string, size: Size): Promise<string> =>
+  once(JSON.stringify(['card', place, vehicle, size]), () => takePostcard(vehicle, place, size));
+
 function once(key: string, make: () => Promise<string>): Promise<string> {
   let picture = known.get(key);
   if (!picture) {
@@ -131,6 +135,20 @@ async function takePhoto(vehicle: Vehicle, ad: number, size: Size): Promise<stri
     paintPhoto(canvas, null, vehicle, ad, size);
   }
   return canvas.toDataURL('image/webp', 0.72);
+}
+
+async function takePostcard(vehicle: Vehicle, place: string, size: Size): Promise<string> {
+  const { paintPostcard } = await import('./postcard');
+  const canvas = document.createElement('canvas');
+  try {
+    if (recallLevel() === 'still') throw new Error('This device draws without 3D.');
+    paintPostcard(canvas, await openStage(), vehicle, place, size);
+    timer = setTimeout(close, keepFor);
+  } catch {
+    close();
+    paintPostcard(canvas, null, vehicle, place, size);
+  }
+  return canvas.toDataURL('image/webp', 0.85);
 }
 
 /** The shared stage, with the letters for the name plates. */

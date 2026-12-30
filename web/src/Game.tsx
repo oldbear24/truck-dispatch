@@ -8,10 +8,11 @@ import type { Arrival } from './arrivals';
 import { Balance } from './Balance';
 import { Bar } from './Bar';
 import { Board } from './board/Board';
+import { PostcardsOf } from './cards/postcards';
 import { Nearby, useNames } from './cities';
 import { FilmScreen } from './film/FilmScreen';
 import { useFinds } from './barn/useFinds';
-import { onlyDriving } from './fleet';
+import { onlyDriving, whereabouts } from './fleet';
 import { ClosureNews, Fuel } from './fuel/fuel';
 import { useClosures } from './fuel/useClosures';
 import { useFuelPrices } from './fuel/useFuelPrices';
@@ -56,6 +57,8 @@ import { useYardNews } from './yards/useYardNews';
 import { newsText } from './yards/words';
 
 const nobody: Driver[] = [];
+/** So often the page asks whether a special place has a new load, in milliseconds. */
+const looksForLoads = 5 * 60_000;
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The company: a bar with switches, and one panel at a time. */
@@ -196,7 +199,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
       ? <FilmScreen key={address.film} season={address.film} world={world} company={me.company} isPhone={isPhone} />
       : <Trips messages={mail.list} fleet={fleet} chosen={address.trip} isRecords={address.isRecords === true} isPhone={isPhone} balance={balance} speed={world.speed} />,
     bank: <Bank balance={balance} />,
-    notebook: <Notebook notebook={notebook} chosen={address.city} isFuel={address.isFuel === true} isPhone={isPhone} cities={world.cities} market={market} fleet={driving} />,
+    notebook: <Notebook notebook={notebook} chosen={address.city} isFuel={address.isFuel === true} isCards={address.isCards === true} card={address.card} isPhone={isPhone} cities={world.cities} market={market} fleet={driving} />,
     ...(me.admin && { admin: <Admin address={address} me={me} world={world} now={tick} /> }),
   };
 
@@ -204,7 +207,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const guarded = (id: PanelId, content: ReactNode) => <Guard key={id} at={id === panel ? formatAddress(address) : null} instead={<BrokenPanel id={id} name={panelName[id]} />}>{content}</Guard>;
 
   return (
-    <Nearby value={mail.near}><Trailers value={trailers}><Fuel value={fuel}><ClosureNews value={closures}>
+    <Nearby value={mail.near}><Trailers value={trailers}><Fuel value={fuel}><ClosureNews value={closures}><PostcardsOf world={world} trigger={`${whereabouts(driving)} ${messageCount?.unread} ${Math.floor(tick / looksForLoads)}`}>
       <div className="layout">
         <Bar panels={all} current={panel} news={{ ...news, home: panel === 'home' ? 0 : serverNews.unread.length + (unreadLetters ?? 0) + callsToAnswer(service, tick) }} isPhone={isPhone}
           before={<><h1>{fleet[0]?.companyName ?? me.company.name}</h1>{balance === null ? <p className="balance">…</p> : <Balance cents={balance} />}</>}
@@ -229,7 +232,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
         </main>
         {address.isMessages && <MailDrawer mail={mail} fleet={fleet} companyName={(id) => trucks.find((t) => t.companyId === id)?.companyName} now={tick} onClose={() => leave({ ...currentAddress(), isMessages: undefined })} />}
       </div>
-    </ClosureNews></Fuel></Trailers></Nearby>
+    </PostcardsOf></ClosureNews></Fuel></Trailers></Nearby>
   );
 }
 

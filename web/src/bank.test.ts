@@ -23,13 +23,13 @@ describe('the bank', () => {
 });
 
 /** All kinds that the page knows, each with a cause that it can have. */
-const causes: Record<DriverMessage['kind'], string> = { breakdown: 'flat_tyre', trouble: 'traffic_jam', too_heavy: 'too_heavy', closed: 'strike', radio: 'check' };
+const causes: Record<DriverMessage['kind'], string> = { breakdown: 'flat_tyre', trouble: 'traffic_jam', too_heavy: 'too_heavy', closed: 'strike', radio: 'check', postcard: '' };
 
 describe('the messages', () => {
-  // A check at the road is trouble for the driver, and no message.
+  // A check at the road is trouble for the driver, and no message. A postcard is a message without an incident.
   const kinds = kindsOf('incident_kind_check').filter((kind) => kind !== 'check');
-  it('are of all kinds of the server', () => expect(kinds.toSorted()).toEqual(Object.keys(causes).toSorted()));
+  it('are of all kinds of the server', () => expect([...kinds, 'postcard'].toSorted()).toEqual(Object.keys(causes).toSorted()));
   it.each(Object.entries(causes))('have a headline for "%s"', (kind, cause) => {
-    expect(headline({ kind: kind as DriverMessage['kind'], cause, truckName: 'Rosie' })).toMatch(/^(?!.*(undefined|null))(?=.*Rosie)[A-Z]/);
+    expect(headline({ kind: kind as DriverMessage['kind'], cause, truckName: 'Rosie', near: 'Rosie' })).toMatch(/^(?!.*(undefined|null))(?=.*Rosie)[A-Z]/);
   });
 });

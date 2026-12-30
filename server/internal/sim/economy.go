@@ -141,8 +141,10 @@ func CargoByID(id string) Cargo {
 			return list[i]
 		}
 	}
-	if id == Boxes.ID {
-		return Boxes
+	for _, c := range []Cargo{Boxes, SightLoad} {
+		if c.ID == id {
+			return c
+		}
 	}
 	return SmallCargoes[slices.IndexFunc(SmallCargoes, is)]
 }

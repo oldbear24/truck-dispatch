@@ -7,7 +7,7 @@ import { isWithoutDriver } from './people/crew';
 import { dueNow } from './shop/words';
 import { typeName } from './vehicles';
 import { isGivenUp } from './legs';
-import { type Names, listText, loadEnds, standsAt, tripEnds } from './names';
+import { isOutside, type Names, listText, loadEnds, standsAt, tripEnds } from './names';
 import { stopText } from './road/stops';
 import { endsAt } from './text';
 import { calledIn, kindText, titleOf } from './trailers/words';
@@ -50,7 +50,7 @@ export function arrivedText({ trip, truck, report, isFirst, isFirstEver = false 
       report?.costs?.fines && `It was too heavy, and the police took ${money(report.costs.fines)}.`,
       isFirst && `First visit to ${city}. It is in your notebook now.`,
       truck.trip ? `The ${type} goes on to ${tripEnds(names, truck.trip).to.name}.`
-        : `The ${type} is ready for the next load${place && !goal.at.includes(place.name) && place.kind !== 'town' ? `, at ${place.name}` : ''}.`,
+        : `The ${type} is ready for the next load${place && !goal.at.includes(place.name) && !isOutside(place) ? `, at ${place.name}` : ''}.`,
     ].filter(Boolean).join(' '),
     links: [
       ...(truck.trip ? [] : [{ text: `Find ${type} loads in ${city}`, to: { panel: 'freight', from: trip.to, vehicle: type } as const }]),
@@ -70,7 +70,7 @@ export function orderedText(order: Order, truck: Truck, isNext: boolean, names: 
   const start = isAtLoad(truck, order) ? undefined : names.place(freight.fromPlace);
   const { city } = endOf(truck);
   const first = order.fetch ? ` It fetches ${calledIn(order.fetch)} in ${names.city(order.fetch.cityId!)} first.` : city !== null && city !== freight.from ? ` It drives empty from ${names.city(city)} to ${names.city(freight.from)} first.`
-    : start ? ` It fetches the load ${start.kind === 'town' ? standsAt(names, freight.from, start.id).at : `at ${start.name}`} first.` : '';
+    : start ? ` It fetches the load ${isOutside(start) ? standsAt(names, freight.from, start.id).at : `at ${start.name}`} first.` : '';
   if (isNext) {
     return {
       truck: id, title: `${name} has ${truck.next ? 'two next loads' : 'a next load'}`,

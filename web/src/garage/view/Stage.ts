@@ -6,7 +6,7 @@ import type { Vehicle } from '../catalogue/vehicles';
 import type { Vec } from '../models/kit';
 import { Model } from '../models/model';
 import { type Box, cameraFor, lens, type Look, phoneLens, type Size, standFor } from './camera';
-import type { Shot } from './photo';
+import type { View } from './photo';
 
 /** Plain bright panels in a dark hall, for reflections in paint, glass and chrome. */
 export function createReflections(renderer: WebGLRenderer): Texture {
@@ -150,7 +150,7 @@ export class Stage {
   }
 
   /** One picture somewhere outside, in the light of that place. Afterwards everything is as before. */
-  shoot(shot: Shot, place: Object3D, size: Size): void {
+  shoot(shot: View, place: Object3D, size: Size): void {
     const { scene, camera, sun, rim, fill, soft, floor, renderer, model } = this;
     const { light } = shot.place;
     const { at, target, middle } = standFor(shot, this.box, size.width / size.height);

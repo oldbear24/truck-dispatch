@@ -16,13 +16,17 @@ export interface Spot { name: string; at: string }
 const inside = (name: string): Spot => ({ name, at: `in ${name}` });
 function spotOf({ name, kind }: Place): Spot {
   if (kind === 'town') return inside(shortPlaceName(name));
+  if (kind === 'special') return { name, at: `at ${name}` };
   return kind === 'customer' ? { name, at: `at ${name}'s` } : { name: shortPlaceName(name), at: `at ${name}` };
 }
+
+/** Outside of its city, so a sentence names the place and not the city. */
+export const isOutside = (place: Place | undefined): boolean => place?.kind === 'town' || place?.kind === 'special';
 
 /** Where a vehicle stands. A small town has its own name, although its loads are on the market of the city. */
 export function standsAt(names: Names, city: string, placeId: string | null): Spot {
   const place = names.place(placeId);
-  return place?.kind === 'town' ? spotOf(place) : inside(names.city(city));
+  return place && isOutside(place) ? spotOf(place) : inside(names.city(city));
 }
 
 interface Between { from: string; to: string; fromPlace?: string | null; toPlace?: string | null }
@@ -36,7 +40,7 @@ export const isLocal = ({ from, to }: Pick<Between, 'from' | 'to'>) => from === 
 /** Where a trip or a load starts and ends. If it stays in one city, the name of the city says nothing, so these are the places. */
 export function endsBetween(names: Names, { from, to, fromPlace, toPlace }: Between): { from: Spot; to: Spot } {
   const [start, goal] = [names.place(fromPlace), names.place(toPlace)];
-  if (from !== to || !start || !goal) return { from: inside(names.city(from)), to: inside(names.city(to)) };
+  if (from !== to || !start || !goal) return { from: inside(names.city(from)), to: goal?.kind === 'special' ? spotOf(goal) : inside(names.city(to)) };
   return { from: spotOf(start), to: spotOf(goal) };
 }
 

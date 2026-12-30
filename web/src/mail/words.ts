@@ -15,10 +15,11 @@ export const inOrder = (list: DriverMessage[], now: number): DriverMessage[] =>
 export const newQuestions = (list: DriverMessage[], known: ReadonlySet<number>): DriverMessage[] => list.filter((m) => m.isOpen && !known.has(m.id)).reverse();
 
 /** "Božena has a flat tyre", "Traffic jam ahead of Božena" */
-export function headline({ kind, cause, truckName }: Pick<DriverMessage, 'kind' | 'cause' | 'truckName'>): string {
+export function headline({ kind, cause, truckName, near }: Pick<DriverMessage, 'kind' | 'cause' | 'truckName' | 'near'>): string {
   switch (kind) {
     case 'too_heavy': return `${truckName} is too heavy`;
     case 'breakdown': return `${truckName} has ${brokenText(cause)}`;
+    case 'postcard': return `A postcard from ${near}`;
     case 'closed': return `${reasonName(cause)} at a stop of ${truckName}`;
     default: return `${troubleName(cause)} ahead of ${truckName}`;
   }

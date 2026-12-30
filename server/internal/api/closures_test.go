@@ -142,7 +142,7 @@ func TestRadioInThePage(t *testing.T) {
 	if next := rival(); next.Now != at || len(next.Trucks) != 0 || len(next.Radio) != 0 {
 		t.Errorf("Bob was sent %+v before that", next)
 	}
-	for _, path := range []string{"world", "me", "trips", "records", "films", "films/0", "market", "outside", "notebook", "finance", "goals", "letters", "news", "dispatcher", "dealer", "people", "messages", "push", "fuel", "closures", "live"} {
+	for _, path := range []string{"world", "me", "trips", "records", "films", "films/0", "market", "outside", "notebook", "finance", "goals", "letters", "postcards", "news", "dispatcher", "dealer", "people", "messages", "push", "fuel", "closures", "live"} {
 		text := rawLive(t, p.bob)
 		if path != "live" {
 			_, text, _ = p.bob.call("GET", "/api/"+path, nil)

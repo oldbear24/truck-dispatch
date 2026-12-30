@@ -1,4 +1,5 @@
 import type { City, Freight, NextLoad, Order, Trailer, TrailerKind, Truck, VehicleType } from './api';
+import { isSpecial } from './cards/special';
 import { flat } from './drawing';
 import { isWithoutDriver } from './people/crew';
 import { freeIn } from './trailers/trailers';
@@ -99,7 +100,7 @@ export function emptyGoals(cities: City[], fleet: Truck[]): { city: City; truck:
   return cities.flatMap((city) => {
     const goal = spots.get(city.id)!;
     const ways = fleet.flatMap((truck) => {
-      const at = truck.at && !truck.at.load ? flat([truck.at.stop.lon, truck.at.stop.lat]) : truck.cityId !== city.id && spots.get(truck.cityId ?? '');
+      const at = truck.at && !truck.at.load ? flat([truck.at.stop.lon, truck.at.stop.lat]) : (truck.cityId !== city.id || isSpecial(truck.placeId)) && spots.get(truck.cityId ?? '');
       return at ? [{ city, truck, far: Math.hypot(at.x - goal.x, at.y - goal.y) }] : [];
     });
     return ways.sort((a, b) => a.far - b.far).slice(0, 1);
@@ -144,7 +145,7 @@ export function fitOf(truck: Truck, order: Order, trailers: readonly Trailer[] |
   if (order.fetch && type !== 'truck') return { kind: 'wrongType', needs: 'truck' };
   if (truck.at?.load) return { kind: 'loaded' };
   if ('to' in order && trip) return { kind: 'onRoad', until: trip.arrivesAt };
-  if ('to' in order && order.to === cityId) return { kind: 'there' };
+  if ('to' in order && order.to === cityId && !isSpecial(truck.placeId)) return { kind: 'there' };
   if (!trip && isWithoutDriver(truck)) return { kind: 'noDriver' };
   if ('to' in order) return { kind: 'now' };
   if (nextLoads(truck).length >= mostNext) return { kind: 'taken' };

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { type DriverMessage, type Option, type Truck, answerMessage } from '../api';
 import { Dialog } from '../Dialog';
 import { money, past } from '../format';
+import { signedBy } from '../cards/words';
 import { useDecision } from '../hooks/useDecision';
 import { Icon } from '../Icon';
 import { Link } from '../Link';
@@ -67,6 +68,7 @@ function Item({ message: m, isNew, chosen, companyName, isMine, now, onAnswered,
   const { run, isBusy, failure } = useDecision(`message-${m.id}`);
   const result = useRef<HTMLParagraphElement>(null);
   const isOpen = isWaiting(m, now);
+  const isCard = m.kind === 'postcard';
   const strengths = strengthsOf(m.kind, m.options);
   const nameOf = (o: Option) => nameOfOption(m.kind, o, companyName);
   // The button that had the focus is gone after an answer.
@@ -82,8 +84,8 @@ function Item({ message: m, isNew, chosen, companyName, isMine, now, onAnswered,
       <header>
         <Face face={m.driver.face} age={m.driver.age} size={48} />
         <div>
-          <h3>{m.driver.name}{isNew && <> <span className="mail-new">New</span></>}</h3>
-          <p>{m.truckName}{m.near && `, near ${m.near}`}. {past(m.at)}</p>
+          <h3>{isCard ? headline(m) : m.driver.name}{isNew && <> <span className="mail-new">New</span></>}</h3>
+          <p>{isCard ? `${signedBy(m) ? `${signedBy(m)} with ` : ''}${m.truckName}` : <>{m.truckName}{m.near && `, near ${m.near}`}</>}. {past(m.at)}</p>
         </div>
       </header>
       <blockquote>{m.text}</blockquote>
@@ -98,8 +100,9 @@ function Item({ message: m, isNew, chosen, companyName, isMine, now, onAnswered,
         </>
       )}
       {failure && <p className="notice" role="alert"><b>{failure.title}</b> {failure.text}</p>}
-      {!isOpen && <p ref={result} className="mail-decided" tabIndex={-1} role={chosen && 'status'}><Icon name={m.answer ? 'done' : m.kind === 'closed' ? 'closed' : 'hold'} />{decidedText(m, chosen, chosen?.serviceTruck ? nameOf(chosen) : undefined)}</p>}
-      {isMine && <Link to={{ panel: 'map', truck: m.truckId }} className="quiet">Show {m.truckName} on the map</Link>}
+      {isCard && m.place && <Link to={{ panel: 'notebook', isCards: true, card: m.place }} className="plain">Look at the postcard</Link>}
+      {!isOpen && !isCard && <p ref={result} className="mail-decided" tabIndex={-1} role={chosen && 'status'}><Icon name={m.answer ? 'done' : m.kind === 'closed' ? 'closed' : 'hold'} />{decidedText(m, chosen, chosen?.serviceTruck ? nameOf(chosen) : undefined)}</p>}
+      {isMine && !isCard && <Link to={{ panel: 'map', truck: m.truckId }} className="quiet">Show {m.truckName} on the map</Link>}
     </article>
   );
 }

@@ -124,7 +124,6 @@ export function Trucks(props: Props) {
 /** @param newest The vehicle that the company has just got. The live connection may need a moment to know it. */
 function Fleet({ fleet, finds, market, address, isPhone, now, drafts, newest, homeCity, onTrailerGone, ...rest }: Props & { drafts: ReadonlyMap<number, Draft>; newest: number | null }) {
   const names = useNames();
-  const placeName = usePlaceName();
   const { truck: chosen, trailer: chosenTrailer } = address;
   const trailer = useTrailers()?.find((t) => t.id === chosenTrailer);
   const truck = chosenTrailer !== undefined ? undefined : fleet.find((t) => t.id === chosen) ?? (isPhone ? undefined : fleet[0]);
@@ -139,7 +138,7 @@ function Fleet({ fleet, finds, market, address, isPhone, now, drafts, newest, ho
               <span className="called"><VehicleName vehicle={t} /></span>
               <span className={isWithoutDriver(t) && !t.trip ? 'when is-bad' : 'when'}>{whenReady(t, now)}</span>
               <span className="state">{truckState(t, now, names)}</span>
-              <span className="cargo">{t.trip ? loadText(t.trip) : standsText(t, placeName)}{t.next && `, then to ${goalsText(t, names)}`}</span>
+              <span className="cargo">{t.trip ? loadText(t.trip) : standsText(t, names)}{t.next && `, then to ${goalsText(t, names)}`}</span>
               {t.trip && <Progress trip={t.trip} now={now} />}
             </Link>
           </li>
@@ -175,7 +174,7 @@ function Details({ truck, fleet, yards, offers, draft, speed, now, balance, crew
   const placeName = usePlaceName();
   const city = endOf(truck).city ?? undefined;
   const find = city === undefined ? '' : findText(offers, type, cityName(city));
-  const goal = placeName(placeOf(truck));
+  const goal = names.place(placeOf(truck))?.kind === 'special' ? null : placeName(placeOf(truck));
   const vehicle = vehicleOf(truck);
   const isUnpaid = !isSame(shownIn(draft, vehicle), vehicle);
   const look = (

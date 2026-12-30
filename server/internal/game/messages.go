@@ -25,7 +25,7 @@ type Message struct {
 	TruckID   int64    `json:"truckId"`
 	TruckName string   `json:"truckName"`
 	Driver    Writer   `json:"driver"`
-	Kind      string   `json:"kind"` // breakdown, trouble, too_heavy, radio, or closed, which is never a question
+	Kind      string   `json:"kind"` // breakdown, trouble, too_heavy, radio, or closed and postcard, which are never a question
 	Cause     string   `json:"cause"`
 	Text      string   `json:"text"`
 	Near      string   `json:"near"`
@@ -36,7 +36,8 @@ type Message struct {
 	Answer    *string  `json:"answer"`
 	IsRead    bool     `json:"isRead"`
 
-	Fine *sim.Money `json:"fine"` // that the police wants, null for everything else
+	Fine  *sim.Money `json:"fine"`  // that the police wants, null for everything else
+	Place *string    `json:"place"` // from which a postcard comes, null for everything else
 
 	trip, incident int64
 }
@@ -66,9 +67,9 @@ const openMessage = `(m.answer IS NULL AND m.until > $2 AND t.state = 'active' A
 func (g *Game) Messages(ctx context.Context, companyID int64) ([]Message, error) {
 	list := []Message{}
 	err := pgx.BeginTxFunc(ctx, g.db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT m.id, m.at, m.truck_id, k.name, d.id, d.name, d.face, d.age, i.kind, i.cause, m.text, m.near, `+openMessage+`, m.until, m.answer, m.read_at IS NOT NULL, coalesce(i.around->>'road', '0') <> '0', i.trip_id, i.id,
-				CASE WHEN i.kind = 'too_heavy' THEN i.fine END
-			FROM driver_message m JOIN incident i ON i.id = m.incident_id JOIN trip t ON t.id = i.trip_id JOIN truck k ON k.id = m.truck_id JOIN driver d ON d.id = m.driver_id
+		rows, err := tx.Query(ctx, `SELECT m.id, m.at, m.truck_id, k.name, d.id, d.name, d.face, d.age, coalesce(i.kind, 'postcard'), coalesce(i.cause, ''), m.text, m.near, coalesce(`+openMessage+`, false), m.until, m.answer, m.read_at IS NOT NULL, coalesce(i.around->>'road', '0') <> '0', coalesce(i.trip_id, 0), coalesce(i.id, 0),
+				CASE WHEN i.kind = 'too_heavy' THEN i.fine END, m.postcard
+			FROM driver_message m LEFT JOIN incident i ON i.id = m.incident_id LEFT JOIN trip t ON t.id = i.trip_id JOIN truck k ON k.id = m.truck_id JOIN driver d ON d.id = m.driver_id
 			WHERE m.company_id = $1 ORDER BY m.id DESC LIMIT $3`, companyID, g.now(), messageListLength)
 		if err != nil {
 			return err
@@ -76,7 +77,7 @@ func (g *Game) Messages(ctx context.Context, companyID int64) ([]Message, error)
 		list, err = pgx.AppendRows(list, rows, func(row pgx.CollectableRow) (m Message, err error) {
 			var at, until time.Time
 			err = row.Scan(&m.ID, &at, &m.TruckID, &m.TruckName, &m.Driver.ID, &m.Driver.Name, &m.Driver.Face, &m.Driver.Age, &m.Kind, &m.Cause, &m.Text, &m.Near, &m.IsOpen,
-				&until, &m.Answer, &m.IsRead, &m.HasWay, &m.trip, &m.incident, &m.Fine)
+				&until, &m.Answer, &m.IsRead, &m.HasWay, &m.trip, &m.incident, &m.Fine, &m.Place)
 			m.At, m.Until, m.Options = at.UnixMilli(), until.UnixMilli(), []Choice{}
 			return m, err
 		})
@@ -315,7 +316,7 @@ type MessageCount struct {
 
 func (g *Game) CountMessages(ctx context.Context, companyID int64) (c MessageCount, err error) {
 	err = g.db.QueryRow(ctx, `SELECT count(*) FILTER (WHERE `+openMessage+`), count(*) FILTER (WHERE m.read_at IS NULL)
-		FROM driver_message m JOIN incident i ON i.id = m.incident_id JOIN trip t ON t.id = i.trip_id WHERE m.company_id = $1 AND (m.read_at IS NULL OR m.until > $2)`, companyID, g.now()).
+		FROM driver_message m LEFT JOIN incident i ON i.id = m.incident_id LEFT JOIN trip t ON t.id = i.trip_id WHERE m.company_id = $1 AND (m.read_at IS NULL OR m.until > $2)`, companyID, g.now()).
 		Scan(&c.Open, &c.Unread)
 	return c, err
 }

@@ -5,7 +5,7 @@ import { clock, kilometres, money, plural } from './format';
 import { goodsText } from './freight';
 import { hereStation, ownStation, placeText } from './fuel/words';
 import { type Drive, isFetching, isGivenUp } from './legs';
-import { type Names, listText, standsAt, tripEnds } from './names';
+import { isOutside, type Names, listText, standsAt, tripEnds } from './names';
 import { isWithoutDriver } from './people/crew';
 import { stageAt } from './progress';
 import { brokenText, waitsText } from './road/causes';
@@ -118,12 +118,12 @@ export function whenReady(t: Truck, now: number): string {
   return readyAt > now ? clock(readyAt) : 'Ready';
 }
 
-/** Where in its city a truck without a trip stands. */
-export function standsText(truck: Truck, placeName: PlaceName): string {
+/** Where in its city a truck without a trip stands. The state has the name of a special place already. */
+export function standsText(truck: Truck, { place: placeOfId }: Pick<Names, 'place'>): string {
   if (truck.isShown) return 'Visitors look at it';
   if (truck.at) return 'Give it something to do';
-  const place = placeName(placeOf(truck));
-  return place === null ? 'No load' : `At ${place}`;
+  const place = placeOfId(placeOf(truck));
+  return !place || place.kind === 'special' ? 'No load' : `At ${place.name}`;
 }
 
 /** Where the next loads go: "Kiel and Brno". */
@@ -142,7 +142,7 @@ export function whereNext(truck: Truck, names: Names): string {
   if (truck.at) return truckState(truck, 0, names);
   const spot = standsAt(names, cityOf(truck)!, placeOf(truck)).at;
   const place = names.place(placeOf(truck));
-  const detail = place && place.kind !== 'town' ? `, at ${place.name}` : '';
+  const detail = place && !isOutside(place) ? `, at ${place.name}` : '';
   if (!trip) return `${isWithoutDriver(truck) ? 'Without a driver' : 'Ready'} ${spot}${detail}`;
   return `Arrives ${spot}, ${clock(trip.arrivesAt)}${next ? `, and goes on to ${goalsText(truck, names)}` : detail}`;
 }

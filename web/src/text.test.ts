@@ -54,8 +54,8 @@ describe('what a truck does', () => {
   });
 
   it('says at which place it stands or arrives, if that is known', () => {
-    expect(standsText(parked('rail'), placeName)).toBe('At Billwerder rail terminal');
-    expect(standsText(parked(null), placeName)).toBe('No load');
+    expect(standsText(parked('rail'), names)).toBe('At Billwerder rail terminal');
+    expect(standsText(parked(null), names)).toBe('No load');
     expect(whereNext(parked('rail'), names)).toBe('Ready in Hamburg, at Billwerder rail terminal');
     expect(whereNext(parked(null), names)).toBe('Ready in Hamburg');
     expect(whereNext(onTrip, names)).toMatch(/^Arrives in Kiel, .* at Wellsee industrial area$/);

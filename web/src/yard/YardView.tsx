@@ -30,6 +30,8 @@ interface Props {
   free?: Free;
   /** Set this while the yard is hidden. Nothing is drawn then, and it is back at once afterwards. */
   isPaused?: boolean;
+  /** Nobody knows yet who is there, so nothing is said about it. */
+  isUnknown?: boolean;
   /** The time of the year and the weather. Without it, the yard looks like on a clear day in spring or summer. */
   outside?: Outside;
   isChristmas?: boolean;
@@ -91,7 +93,7 @@ const steps: Record<string, { around: number; above: number }> = {
   ArrowLeft: { around: 6, above: 0 }, ArrowRight: { around: -6, above: 0 }, ArrowUp: { around: 0, above: 3 }, ArrowDown: { around: 0, above: -3 },
 };
 
-function Yard({ gameTime, trucks, trailers = none, free, isPaused = false, outside, isChristmas = false, dog = dogName, onSelectTruck, onSelectTrailer, yard = 'small', plots = noPlots, openPlot = null, onSelectPlot, growth = null, party = null, look = nothing, company = nobody, isHome = true, onSelectSlot, openSlot = null }: Props) {
+function Yard({ gameTime, trucks, trailers = none, free, isPaused = false, isUnknown = false, outside, isChristmas = false, dog = dogName, onSelectTruck, onSelectTrailer, yard = 'small', plots = noPlots, openPlot = null, onSelectPlot, growth = null, party = null, look = nothing, company = nobody, isHome = true, onSelectSlot, openSlot = null }: Props) {
   const plan = plans[yard];
   const box = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
@@ -198,7 +200,7 @@ function Yard({ gameTime, trucks, trailers = none, free, isPaused = false, outsi
       })}>
       <div ref={host} className="yard-scene" aria-hidden="true" />
       {size && !is3d && <Still free={area} size={size} light={light} places={drawn} models={models} bed={bed} season={season} isChristmas={isChristmas} weather={weather} plots={plots} marked={marked} colours={company.colours} wall={look.wall} hasDog={isHome} isFinal={shown === 'still'} />}
-      <p className="sr-only">{homeText(all, drawn)} {all.filter(({ id, feast }) => feast && drawn.has(id)).map((v) => feastText(nameOf(v), v.feast!)).join(' ')} {isHome && dogText(dog, bed)} {outsideText(outside, isChristmas)}</p>
+      <p className="sr-only">{!isUnknown && homeText(all, drawn)} {all.filter(({ id, feast }) => feast && drawn.has(id)).map((v) => feastText(nameOf(v), v.feast!)).join(' ')} {isHome && dogText(dog, bed)} {outsideText(outside, isChristmas)}</p>
       {signs.map(({ kind, count, at: [x, y] }) => <p key={kind} className="yard-sign" aria-hidden="true" style={{ left: x, top: y }}>{waitingText(count, kind)}</p>)}
       {isReady && dogBed && isHome && !onSelectSlot && <DogMark place={is3d ? dogOutline(frame, size, beds[dogBed]) : stillDog(area, dogBed)} dog={dog} onPet={pet} />}
       {fields.map(({ i, text, near, ...place }) => <PlotMark key={i} text={text} near={near} isOpen={i === marked} onSelect={() => onSelectPlot!(i)} {...place} />)}

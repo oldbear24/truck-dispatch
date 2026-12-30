@@ -94,6 +94,9 @@ func (g *Game) tickMarket(ctx context.Context, tx pgx.Tx, p marketTickPayload) e
 	if err := g.offerErrands(ctx, tx, p.City, now, sim.Errands); err != nil {
 		return err
 	}
+	if err := g.offerSightLoads(ctx, tx, p.City, now); err != nil {
+		return err
+	}
 	return schedule(ctx, tx, now.Add(g.clock.Real(marketInterval)), marketTick, p)
 }
 

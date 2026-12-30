@@ -4,7 +4,7 @@ import type { Vehicle } from '../catalogue/vehicles';
 import { inventedPlate } from '../../plates/plate';
 import { createFlatModel } from '../models/flatModel';
 import { Kit } from '../models/kit';
-import { type SellersPlace, sellersPlaces } from '../models/places';
+import { type Place, type SellersPlace, sellersPlaces } from '../models/places';
 import type { Size } from './camera';
 import { paintFlat } from './flat';
 import type { Stage } from './Stage';
@@ -23,8 +23,9 @@ export function randomOf(seed: number): () => number {
 }
 
 export type Edge = 'left' | 'right';
-export interface Shot {
-  place: SellersPlace;
+/** How the camera looks at a vehicle in a place. */
+export interface View {
+  place: Place;
   /** Degrees around the vehicle, as in the garage. */
   around: number;
   /** How crooked the picture is, in degrees. */
@@ -35,6 +36,11 @@ export interface Shot {
   aside: readonly [number, number];
   /** Degrees between the picture and what is behind the vehicle. */
   slant: number;
+  /** So many times as far away as needed for the whole vehicle. */
+  back?: number;
+}
+export interface Shot extends View {
+  place: SellersPlace;
   /** In which lower or upper corner the thumb of the seller is, and how far it reaches in, or null. */
   thumb: { edge: Edge; isAbove: boolean; reach: number } | null;
 }
@@ -59,11 +65,16 @@ export function seenFromOutside({ model, parts, paint, dirt, condition, sign, pl
 /** Another name on the plate in the window than the one that its new owner will give it. */
 const withoutName = (vehicle: Vehicle): Vehicle => (fittedOn(vehicle).plate ? { ...vehicle, parts: { ...vehicle.parts, plate: null } } : vehicle);
 
-/** The place behind the vehicle, with the camera on the side of +Z. */
-export function createPlace({ place }: Pick<Shot, 'place'>, seed: number): Group {
+export function buildPlace({ place }: Pick<View, 'place'>, seed: number): Kit {
   const b = new Kit();
   b.box([190, 0.02, 120], [0, -0.022, -10], place.ground, { gloss: 0 });
   place.build(b, randomOf(seed + 7));
+  return b;
+}
+
+/** The place behind the vehicle, with the camera on the side of +Z. */
+export function createPlace(shot: Pick<View, 'place'>, seed: number): Group {
+  const b = buildPlace(shot, seed);
   // Blades of grass have only one side.
   const mesh = new Mesh(b.body.build(), new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, shadowSide: FrontSide }));
   mesh.receiveShadow = true;

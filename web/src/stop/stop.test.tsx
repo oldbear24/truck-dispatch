@@ -19,7 +19,7 @@ describe('a vehicle that was stopped', () => {
   it('waits at its stop, with or without a load', () => {
     expect(truckState(at(), 10, names)).toBe('Waits at Rasthof Dresdner Tor');
     expect(truckState(at({ load }), 10, names)).toBe('Waits at Rasthof Dresdner Tor, with a load for jena');
-    expect(standsText(at(), () => null)).toBe('Give it something to do');
+    expect(standsText(at(), { place: () => undefined })).toBe('Give it something to do');
   });
 
   it('can take a new order, or drive on and give the load up', () => {

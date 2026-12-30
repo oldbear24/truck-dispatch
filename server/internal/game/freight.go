@@ -86,6 +86,11 @@ func (g *Game) take(ctx context.Context, tx pgx.Tx, companyID int64, p plan) err
 	if tag.RowsAffected() == 0 {
 		return ErrFreightGone
 	}
+	if isSight(p.freight.toPlace) {
+		if err := g.restSight(ctx, tx, p.freight.toPlace, p.ordered); err != nil {
+			return err
+		}
+	}
 	if p.freight.vehicle == sim.Van.ID {
 		return g.offerErrands(ctx, tx, p.freight.from, p.ordered, 0)
 	}

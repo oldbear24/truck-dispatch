@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { type Me, type World, getMe, getWorld } from './api';
+import { type Me, type Place, type World, getMe, getWorld } from './api';
 import { Cities, isNotOpen, Places } from './cities';
 import { Entrance } from './Entrance';
 import { Game } from './Game';
@@ -27,12 +27,12 @@ export function App() {
   const isWaiting = world?.cities.some(isNotOpen) === true;
   useEffect(() => {
     if (!isWaiting) return;
-    const timer = setInterval(() => { getWorld().then(({ cities }) => setWorld((old) => old && { ...old, cities }), () => {}); }, asksAgain);
+    const timer = setInterval(() => { getWorld().then(({ cities, specialPlaces }) => setWorld((old) => old && { ...old, cities, specialPlaces }), () => {}); }, asksAgain);
     return () => clearInterval(timer);
   }, [isWaiting]);
 
   const cities = useMemo(() => new Map(world?.cities.map((c) => [c.id, c])), [world]);
-  const places = useMemo(() => new Map(world?.cities.flatMap((c) => c.places.map((p) => [p.id, p] as const))), [world]);
+  const places = useMemo(() => new Map(world && [...world.cities.flatMap((c) => c.places), ...(world.specialPlaces ?? []).map((p): Place => ({ ...p, kind: 'special' }))].map((p) => [p.id, p] as const)), [world]);
   if (world) {
     return (
       <Cities value={cities}>

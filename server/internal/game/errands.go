@@ -3,6 +3,7 @@ package game
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -14,6 +15,9 @@ import (
 // Errands are the small loads for vans. They stay in and around one city, they
 // are alike in every city, and nothing about them follows from its secret
 // character.
+
+// usualErrand is a condition for them. The loads for sights come on top, see sights.go.
+var usualErrand = fmt.Sprintf(`vehicle = 'van' AND cargo <> '%s'`, sim.SightLoad.ID)
 
 // vanWays lists the roads in and around a city that a van needs: from every
 // place to every other one. The first one starts at the main place, where new
@@ -53,7 +57,7 @@ func (g *Game) stockErrands(ctx context.Context, city string) (full bool, err er
 		if err := g.offerErrands(ctx, tx, city, g.now(), sim.Errands); err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `SELECT count(*) >= $2 FROM freight WHERE from_city = $1 AND vehicle = 'van' AND company_id IS NULL AND expires_at > $3`,
+		return tx.QueryRow(ctx, `SELECT count(*) >= $2 FROM freight WHERE from_city = $1 AND `+usualErrand+` AND company_id IS NULL AND expires_at > $3`,
 			city, sim.Errands, g.now()).Scan(&full)
 	})
 	return full, err
@@ -85,7 +89,7 @@ func (g *Game) offerErrands(ctx context.Context, tx pgx.Tx, city string, now tim
 	starts := map[string]bool{} // places with a load that stays for a while
 	open := 0
 	rows, err := tx.Query(ctx, `SELECT from_place, to_place, expires_at > $3 FROM freight
-		WHERE from_city = $1 AND vehicle = 'van' AND company_id IS NULL AND expires_at > $2`, city, now, now.Add(g.clock.Real(alwaysOpen)))
+		WHERE from_city = $1 AND `+usualErrand+` AND company_id IS NULL AND expires_at > $2`, city, now, now.Add(g.clock.Real(alwaysOpen)))
 	if err != nil {
 		return err
 	}

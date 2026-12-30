@@ -362,6 +362,7 @@ func (p *roadPlan) isReady(city string) bool {
 // city. After them come the short ones within the cities, so that every load can
 // be reached, then those for the vans, and then the rest, which brings variety and
 // the freight of the seasons and events. A van can work in every city soon after the first truck.
+// The last ones are those to the sights, so that all others come as if there were none.
 func (p *roadPlan) missing() (queue []way) {
 	a, seen := p.g.atlas, map[way]bool{}
 	add := func(w way) {
@@ -424,6 +425,11 @@ func (p *roadPlan) missing() (queue []way) {
 					}
 				}
 			}
+		}
+	}
+	for _, city := range p.cities {
+		for _, w := range p.g.sightWays(city) {
+			add(w)
 		}
 	}
 	// One road that always fails must not hold up the others.
@@ -549,6 +555,9 @@ func (p *roadPlan) step(ctx context.Context) (bool, error) {
 	p.known[w] = true
 	p.learned++
 	city := p.g.atlas.cityOf(w.from)
+	if isSight(w.from) || isSight(w.to) {
+		return true, nil // the market looks for them now and then, see offerSightLoads
+	}
 	if w.class == routing.Van35 {
 		if p.starts[w.from] && p.stocked[city] {
 			return true, nil // it only brings variety
