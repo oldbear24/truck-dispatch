@@ -29,7 +29,7 @@ func TestCareInThePage(t *testing.T) {
 	}
 	job := `{"minutes":*,"original":{"price":*,"km":*},"cheap":{"price":*,"km":*}}`
 	anna.wantText("GET", "/api/trucks/3/care", nil, `{"way":"all","parts":[{"part":"engine","percent":100,"kmLeft":null,"quality":"original"},*],
-		"shops":[{"id":"city","city":"prague","percentOff":0,"jobs":{"battery":`+job+`,*}}],"planned":null,"canNow":true,"ways":{"all":500,"rules":*,"self":*},"toAll":0,"value":null,"breaksLess":0}`)
+		"shops":[{"id":"city","city":"prague","percentOff":0,"jobs":{"battery":`+job+`,*}}],"planned":null,"canNow":true,"ways":{"all":500,"rules":*,"self":*},"toAll":0,"value":null,"breaksLess":0,"defect":null}`)
 	anna.wantText("GET", "/api/care", nil, `{"rule":{"below":35,"where":"any","upTo":100000},"vehicles":[{"id":3,"way":"all","due":[],"why":null},{"id":4,"way":"all","due":[],"why":null}],"toAll":0}`)
 	anna.wantText("GET", "/api/trucks/3/book", nil, `{"entries":[],"total":0,"per100Km":null,"isComplete":true,"isOld":true}`)
 

@@ -291,6 +291,9 @@ sounds. No jokes about origin, gender, age or bodies.
 
 The text alone decides nothing: the photo shows rust, dirt and dents, and a mechanic finds everything for 90 EUR.
 
+In about one of three ads with something not said, somebody has repaired it before, so nobody can learn the sellers by
+heart. The mechanic writes then, for all of them: "Somebody has repaired this not long ago."
+
 ## The sellers
 
 **Alois, 68: "Only driven on Sundays"** (calm)
