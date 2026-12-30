@@ -222,9 +222,10 @@ func (g *Game) shopView(id, city string, w *wearing, m sim.Model, l shops) ShopV
 // usualWear is that of a vehicle without any hidden defect.
 var usualWear *wearing
 
-// atHome is how often the parts of a vehicle are replaced in the own workshop, if there is one.
-// That is a guess for the page, from the simulation.
-const atHome = 0.2
+// atHome is how often the parts of a vehicle are replaced in the own workshop, if there is one,
+// for the estimate of the page. In the simulation, where nobody plans for that, it is hardly
+// ever.
+const atHome = 0.1
 
 // per100Km is what the parts cost for each 100 km if they are replaced at some condition.
 func (g *Game) per100Km(m sim.Model, own sim.BuildingLevel, at float64) sim.Money {
@@ -569,7 +570,10 @@ func (g *Game) FleetCare(ctx context.Context, companyID int64) (f FleetCare, err
 			v := VehicleCare{ID: id, Way: sim.CareAll, Due: []PartView{}}
 			f.ToAll += owedCare(w.wear, w.crew.Model, *g.rates())
 			if w.wear != nil {
-				v.Way = w.wear.Way
+				if v.Way = w.wear.Way; w.isShown {
+					f.Vehicles = append(f.Vehicles, v) // it needs nothing in the museum
+					continue
+				}
 				all := partViews(w.wear, w.crew.Model, 0)
 				for _, part := range w.wear.due(w.crew.Model, *g.rates(), w.city) {
 					v.Due = append(v.Due, all[slices.IndexFunc(all, func(x PartView) bool { return x.Part == part })])

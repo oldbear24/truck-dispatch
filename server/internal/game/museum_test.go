@@ -92,6 +92,11 @@ func TestTheMuseum(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM trailer WHERE comes_with = 1 AND city_id = 'prague' AND truck_id IS NULL`); n != 1 {
 		t.Error("its trailer is gone")
 	}
+	// It needs no care there, whatever it looks like.
+	w.exec(`UPDATE truck SET care = 'self', worn_meters = 50000000, worn_meter_tonnes = 850000000 WHERE id = 1`)
+	if f, err := w.FleetCare(t.Context(), w.ours); err != nil || len(f.Vehicles[0].Due) != 0 || f.Vehicles[0].Due == nil || len(w.vehicle(1).Own.Care.Due) != 0 || w.vehicle(1).Own.Care.Way != sim.CareSelf {
+		t.Errorf("care = %+v, %v", f, err)
+	}
 	guests := w.home().Plots[1].Guests
 	if len(guests) != 1 || guests[0].Name != "Božena" || guests[0].Plate == nil || w.home().Plots[0].Guests != nil {
 		t.Errorf("guests = %+v", guests)
