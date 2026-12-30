@@ -52,7 +52,7 @@ describe('what a stopped vehicle can do next', () => {
     const van = { ...at(), type: 'van' } as Truck;
     expect(fitOf(van, { to: 'kiel' })).toEqual({ kind: 'now' });
     expect(canTake(fitOf(van, { freight: { ...order.freight, vehicle: 'van', trailer: null } }))).toBe(false);
-    expect(renderToStaticMarkup(<Stopped truck={van} balance={0} now={10} />)).not.toContain('Choose a load');
+    expect(renderToStaticMarkup(<Stopped truck={van} balance={0} now={10} />)).toMatch(/^(?!.*Choose a load).*Vans take loads only in the city where they stand/);
   });
 
   it('is sent with the stop and the price that the player has seen', async () => {

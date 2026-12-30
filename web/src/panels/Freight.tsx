@@ -15,6 +15,7 @@ import { isLocal, loadEnds } from '../names';
 import { go } from '../navigation';
 import { type Notes, shortNote } from '../notebook';
 import { shortPlaceName } from '../places';
+import { vansText } from '../stop/Stopped';
 import { endsAt, whereNext } from '../text';
 import { LoadTags, OtherLoads } from '../trailers/Tags';
 import { isForOthers, isFree, useTrailers } from '../trailers/trailers';
@@ -94,6 +95,7 @@ export function Freight({ address, market, notes, cities, fleet, speed, onDone }
         {others.length > 0 && (
           <details className="out-of-reach">
             <summary>{vehicle === 'truck' && own.length > 0 ? 'After an empty drive' : `Where no ${vehicle} of yours can load`} ({plural(others.length, 'city', 'cities')})</summary>
+            {vehicle === 'van' && <p className="hint">{vansText}</p>}
             {others.map(cityLoads)}
           </details>
         )}
