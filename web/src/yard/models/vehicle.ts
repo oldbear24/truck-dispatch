@@ -11,9 +11,6 @@ import { halo, pool, solid } from './materials';
 // The vehicles of the yard are those of the garage, so everything that a player has put on them is there, too. From this far
 // away, the simple shapes are enough. Only the pictures come from the detailed model, because the simple one has none.
 
-/** Points along each side of the sheet with all pictures of a vehicle. */
-const sheet = 512;
-
 /** A part of a vehicle that moves on its own: the front, or the trailer behind a truck. */
 export interface Part { vehicle: Vehicle; isPulled: boolean }
 export const partsOf = ({ vehicle, trailer }: Pick<Model, 'vehicle' | 'trailer'>): Part[] =>
@@ -23,8 +20,8 @@ export const partsOf = ({ vehicle, trailer }: Pick<Model, 'vehicle' | 'trailer'>
 export const aheadOf = ({ vehicle: { model }, isPulled }: Part): number =>
   (isPulled || trucks.has(model) ? middleOfTruck : modelOf(model).kind === 'trailer' ? middleOfTrailer : 0);
 
-/** The origin is in the middle of the place, on the ground. */
-export function createPart(part: Part): Group {
+/** The origin is in the middle of the place, on the ground. `sheet` is how many points each side of the sheet with all pictures of a vehicle has. */
+export function createPart(part: Part, sheet = 512): Group {
   const { vehicle, isPulled } = part;
   const group = new Group();
   const kit = buildVehicle(vehicle, null, true, isPulled);
@@ -35,7 +32,7 @@ export function createPart(part: Part): Group {
   const hasLight = isPulled || modelOf(vehicle.model).kind !== 'trailer';
   if (hasLight && kit.halos.length) group.add(ordered(new Points(haloShape(kit), halo), 2));
   if (hasLight && kit.pools.length) group.add(ordered(new Mesh(poolShape(kit), pool), 1));
-  const pictures = createPictures(vehicle);
+  const pictures = createPictures(vehicle, sheet);
   if (pictures) group.add(pictures);
   group.traverse((shape) => { if (shape instanceof Mesh || shape instanceof Points) shape.geometry.translate(aheadOf(part), 0, 0); });
   return group;
@@ -51,7 +48,7 @@ function bodyShape(kit: Kit, dirt: number): BufferGeometry {
 }
 
 /** Stickers, names and signs. They are in a group of their own, which stays visible while the lamps are off. */
-function createPictures(vehicle: Vehicle): Group | null {
+function createPictures(vehicle: Vehicle, sheet: number): Group | null {
   const kit = buildVehicle(vehicle);
   const map = paintPictures(kit, sheet);
   if (!map) return null;

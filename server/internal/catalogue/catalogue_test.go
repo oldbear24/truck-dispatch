@@ -109,3 +109,76 @@ func TestEveryPartCanBeUsed(t *testing.T) {
 		}
 	}
 }
+
+// The same rules as in web/src/yard/decor/rules.ts.
+func TestYardLooks(t *testing.T) {
+	small, all := []string{"small"}, []string{"small", "medium", "large"}
+	for _, tc := range []struct {
+		look   YardLook
+		sizes  []string
+		isHome bool
+		want   string // a part of the error, or empty
+	}{
+		{YardLook{"wall": "wall-hedge", "tree-1": "tree-cherry", "large-1": "statue", "kennel": "kennel-villa"}, small, true, ""},
+		{YardLook{"kennel": "kennel-villa"}, all, false, "no such place"},
+		{YardLook{"moat": "wall-hedge"}, all, true, "no such place"},
+		{YardLook{"large-2": "fountain"}, small, true, "only a larger yard has this place: Back left"},
+		{YardLook{"large-4": "fountain"}, all[:2], true, "only a larger yard"},
+		{YardLook{"large-4": "fountain"}, all, false, ""},
+		{YardLook{"tree-1": "wall-hedge"}, all, true, "does not fit"},
+		{YardLook{"tree-1": "tree-gold"}, all, true, "does not fit"},
+		{YardLook{"tree-1": ""}, all, true, "does not fit"},
+		{nil, small, true, ""},
+	} {
+		_, err := CleanYard(tc.look, tc.sizes, tc.isHome)
+		if tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+			t.Errorf("%v: %v, want %q", tc.look, err, tc.want)
+		}
+	}
+	clean, err := CleanYard(YardLook{"wall": "wall-brick", "gate": "gate-stone", "kennel": "kennel-old"}, small, true)
+	if err != nil || len(clean) != 1 || clean["gate"] != "gate-stone" {
+		t.Errorf("clean = %v, %v; want only what differs from the beginning", clean, err)
+	}
+}
+
+func TestThingsForAYardAreBoughtOnce(t *testing.T) {
+	look := YardLook{"tree-1": "tree-fir", "tree-2": "tree-fir", "sign": "sign-board"}
+	euros, has := look.Buy(nil)
+	if euros != 1_000 || has["tree-fir"] != 2 || has["sign-board"] != 1 {
+		t.Errorf("it costs %d EUR, and then there are %v", euros, has)
+	}
+	owned := map[string]int{"tree-fir": 1, "tree-lime": 3}
+	euros, has = look.Buy(owned)
+	if euros != 700 || has["tree-fir"] != 2 || has["tree-lime"] != 3 || owned["tree-fir"] != 1 {
+		t.Errorf("it costs %d EUR, and then there are %v", euros, has)
+	}
+	if euros, _ := look.Buy(has); euros != 0 {
+		t.Errorf("the same again costs %d EUR", euros)
+	}
+}
+
+// Every place can be filled, and what has to be there is there from the beginning.
+func TestYardCatalogueMakesSense(t *testing.T) {
+	if len(yard.Places) < 20 || len(yard.Items) < 25 {
+		t.Fatalf("only %d places and %d things", len(yard.Places), len(yard.Items))
+	}
+	for _, p := range yard.Places {
+		standard, fits := 0, 0
+		for _, x := range yard.Items {
+			if x.Kind == p.Kind {
+				fits++
+				if x.Price == 0 {
+					standard++
+				}
+			}
+		}
+		if fits == 0 || p.IsNeeded != (standard == 1) || !slices.Contains([]string{"small", "medium", "large"}, p.From) {
+			t.Errorf("%s: %d things fit there, and %d cost nothing", p.ID, fits, standard)
+		}
+	}
+	for _, x := range yard.Items {
+		if x.Price < 0 || x.Price > 4_000 {
+			t.Errorf("%s costs %d EUR", x.ID, x.Price)
+		}
+	}
+}

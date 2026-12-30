@@ -55,6 +55,8 @@ describe('the land', () => {
     expect(namesOf({ ref: 'D8', network: 'e-road', network_1: 'CZ:national' })).toEqual({ ref: 'D8', country: 'CZ' });
     expect(namesOf({ ref: 'Ring 3;B 433', network_1: 'DE:national' })).toEqual({ ref: 'B 433', country: 'DE' });
     expect(namesOf({ ref: 'A 17', network: 'BAB' })).toEqual({ ref: 'A 17', country: 'DE' });
+    expect(namesOf({ ref: 'A10', network: 'e-road', network_1: 'AT:A-road' })).toEqual({ ref: 'A10', country: 'AT' });
+    expect(namesOf({ ref: 'S 35', network: 'AT:S-road' })).toEqual({ ref: 'S 35', country: 'AT' });
     expect(namesOf({ name: 'Village street' })).toEqual({});
   });
 
@@ -118,10 +120,16 @@ describe('the road', () => {
     expect(a.from + pieceLength).toBe(b.from);
   });
 
-  it('goes under the bridges of other roads only', () => {
-    const crossings = Array.from({ length: road.pieces }, (_, i) => road.crossingsIn(i)).flat();
-    expect(crossings).toHaveLength(1);
-    expect(Math.abs(crossings[0]!.at - (middle - 100))).toBeLessThanOrEqual(1);
+  it('goes under the bridges of other roads only, with room for a truck', async () => {
+    const maker = new Maker(path, stages, [], async () => land);
+    const piece = Math.floor((middle - 100) / pieceLength);
+    await maker.piece(piece);
+    const parts = maker.surfacesOf(piece).filter(({ way, at }) => Math.abs(way.sample[at]! - (middle - 100)) < 2 && Math.abs(way.side[at]!) < 8);
+    expect(parts.length).toBeGreaterThan(1);
+    for (const { from, to } of parts) expect(Math.min(from, to) - road.heightAt(middle - 100)).toBeGreaterThan(5);
+    const below = Math.floor((middle - 150) / pieceLength);
+    await maker.piece(below);
+    for (const { from, way, at } of maker.surfacesOf(below)) if (Math.abs(way.sample[at]! - (middle - 150)) < 2) expect(from).toBeLessThan(0.1);
   });
 
   it('stays light', () => {

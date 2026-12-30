@@ -1,0 +1,1466 @@
+# Real places where companies have their yards: points on public roads in areas for
+# work, which a 40 t truck can reach. Made by server/cmd/sites. A released site never
+# moves, because yards stand there.
+#
+# Contains information from OpenStreetMap, © OpenStreetMap contributors, made
+# available under the Open Database License (ODbL) 1.0, see
+# https://www.openstreetmap.org/copyright. This file is a database derived from
+# it and is offered under the same licence. Keep it apart from the game rules.
+#
+# Source: Geofabrik extracts of December 2026. Names are those of streets and areas, not of
+# companies. The minutes are those of a truck to the next entrance of a motorway.
+id,city,name,lon,lat,motorway_minutes,country
+prague-sazecska,prague,"Sazečská, Malešice",14.51997,50.08183,3,CZ
+prague-veselska,prague,"Veselská, Letňany",14.50738,50.14270,1,CZ
+prague-jiriho-ze-vtelna,prague,"Jiřího ze Vtelna, Chvaly",14.60447,50.11535,8,CZ
+prague-u-kabelovny,prague,"U Kabelovny, Dolní Měcholupy",14.54575,50.06161,3,CZ
+prague-v-hurce,prague,"V Hůrce, Modletice",14.59509,49.97576,2,CZ
+prague-zdibsko,prague,Zdibsko,14.44037,50.18229,1,CZ
+prague-frantiska-divise,prague,"Františka Diviše, Uhříněves",14.57711,50.03678,9,CZ
+prague-strojirenska,prague,"Strojírenská, Brandýs nad Labem",14.65822,50.17895,3,CZ
+prague-dobronicka,prague,"Dobronická, Libuš",14.46877,50.01040,5,CZ
+prague-polaneckeho,prague,"Polaneckého, Kbely",14.54001,50.12995,3,CZ
+prague-hlavni,prague,"Hlavní, Lázně Toušeň",14.70190,50.17241,15,CZ
+prague-neratovicka,prague,"Neratovická, Kostelec nad Labem",14.57512,50.22865,15,CZ
+prague-sliacska,prague,"Sliačská, Dolní Roztyly",14.47106,50.04536,8,CZ
+prague-tovarni,prague,"Tovární, Stará kolonie",14.73920,50.16091,12,CZ
+prague-u-nakladoveho-nadrazi,prague,"U Nákladového nádraží, Třebešín",14.47909,50.08389,6,CZ
+prague-svehlova,prague,"Švehlova, Záběhlice",14.50989,50.05895,1,CZ
+prague-kolovratska,prague,"Kolovratská, Říčany",14.64224,50.00213,4,CZ
+prague-ocelarska,prague,"Ocelářská, Vysočany",14.50060,50.10608,7,CZ
+prague-ve-zlibku,prague,"Ve Žlíbku, Horní Počernice",14.62475,50.12164,8,CZ
+prague-komercni,prague,"Komerční, Nupaky",14.59346,49.99115,2,CZ
+prague-kutnohorska,prague,"Kutnohorská, Horní Měcholupy",14.57019,50.05005,4,CZ
+prague-ve-zlibku-2,prague,"Ve Žlíbku, Xaverov",14.62557,50.09855,55,CZ
+prague-nedokoncena,prague,"Nedokončená, Jahodnice",14.54989,50.08539,5,CZ
+prague-k-netlukam,prague,"K Netlukám, Netluky",14.60934,50.03301,8,CZ
+prague-alej-jiriho-wolkera,prague,"Alej Jiřího Wolkera, Jiřina",14.76714,50.16891,11,CZ
+prague-tiskarska,prague,"Tiskařská, Kyje",14.53605,50.08266,2,CZ
+prague-touzimska,prague,"Toužimská, Letňany",14.52379,50.13619,4,CZ
+prague-nupaky,prague,Nupaky,14.60654,49.98613,4,CZ
+prague-k-perovne,prague,"K Pérovně, Štěrboholy",14.53037,50.06452,2,CZ
+prague-prumyslova,prague,"Průmyslová, Brandýs nad Labem",14.67294,50.17745,1,CZ
+brno-u-svitavy,brno,"U Svitavy, Komárov",16.63409,49.17382,2,CZ
+brno-jedovnicka,brno,"Jedovnická, Juliánov",16.66664,49.19652,1,CZ
+brno-krizikova,brno,"Křižíkova, Divišova čtvrť",16.61190,49.22366,1,CZ
+brno-tovarni,brno,"Tovární, Chrlice",16.67624,49.13154,8,CZ
+brno-turanka,brno,"Tuřanka, Slatinka",16.67651,49.16668,2,CZ
+brno-terezy-novakove,brno,"Terezy Novákové, Řečkovice",16.57419,49.25254,2,CZ
+brno-tyrsova,brno,"Tyršova, Modřice",16.60076,49.13733,5,CZ
+brno-holubice,brno,Holubice,16.80761,49.18424,5,CZ
+brno-dedina,brno,"Dědina, Otnice",16.80732,49.08730,14,CZ
+brno-slamenikova,brno,"Slaměníkova, Maloměřice",16.64847,49.22125,5,CZ
+brno-jihlavska,brno,"Jihlavská, Štýřice",16.59941,49.17273,1,CZ
+brno-brnenska,brno,"Brněnská, Střelice",16.50541,49.15850,6,CZ
+brno-syrovice,brno,Syrovice,16.55863,49.07513,4,CZ
+brno-u-sypky,brno,"U Sýpky, Rajhradice",16.63650,49.09356,8,CZ
+brno-prumyslova,brno,"Průmyslová, Černovice",16.65888,49.17751,2,CZ
+brno-uzavrena,brno,"Uzavřená, Židenice",16.63153,49.19610,4,CZ
+brno-jahodova,brno,"Jahodová, Brněnské Ivanovice",16.65693,49.15752,5,CZ
+brno-videnska,brno,"Vídeňská, Nové Moravany",16.60096,49.15392,1,CZ
+brno-vinohradska,brno,"Vinohradská, Brněnské Ivanovice",16.64755,49.17056,3,CZ
+brno-karasek,brno,"Karásek, Mokrá Hora",16.59136,49.25326,1,CZ
+brno-porazka,brno,"Porážka, Trnitá",16.62697,49.18736,3,CZ
+brno-chrlice,brno,Chrlice,16.66914,49.13635,10,CZ
+brno-svedske-valy,brno,"Švédské valy, Slatina",16.66677,49.17395,2,CZ
+brno-kosulicova,brno,"Košuličova, Horní Heršpice",16.61030,49.16812,3,CZ
+brno-zaoralova,brno,"Zaoralova, Líšeň",16.67814,49.19976,2,CZ
+brno-rencova,brno,"Renčova, Ivanovice",16.56540,49.25400,4,CZ
+brno-drazni,brno,"Drážní, Slatinka",16.68470,49.16806,2,CZ
+brno-masna,brno,"Masná, Komárov",16.62755,49.18131,3,CZ
+brno-k-letisti,brno,"K letišti, Slatinka",16.70153,49.15943,2,CZ
+brno-hviezdoslavova,brno,"Hviezdoslavova, Slatina",16.68940,49.18238,1,CZ
+ostrava-chemicka,ostrava,"Chemická, Osada",18.22892,49.83444,1,CZ
+ostrava-stramberska,ostrava,"Štramberská, Hulváky",18.25309,49.81728,8,CZ
+ostrava-podnikatelska,ostrava,"Podnikatelská, Hrabová",18.27067,49.77063,1,CZ
+ostrava-ostravska,ostrava,"Ostravská, Žabeň",18.29837,49.71071,4,CZ
+ostrava-revolucni,ostrava,"Revoluční, Záblatí",18.35813,49.89013,5,CZ
+ostrava-lihovarska,ostrava,"Lihovarská, Kunčičky",18.31598,49.81183,7,CZ
+ostrava-lazy,ostrava,Lazy,18.44155,49.82907,17,CZ
+ostrava-koksarni,ostrava,"Koksární, Přívoz",18.27474,49.85837,2,CZ
+ostrava-resslova,ostrava,"Resslova, Sviadnov",18.33482,49.69484,6,CZ
+ostrava-ostravska-2,ostrava,"Ostravská, Paskov",18.28660,49.74436,13,CZ
+ostrava-na-frantisku,ostrava,"Na Františku, Horní Suchá",18.47696,49.80494,18,CZ
+ostrava-17-listopadu,ostrava,"17. listopadu, Václavovice",18.14919,49.81085,1,CZ
+ostrava-svinovska,ostrava,"Svinovská, Polanka nad Odrou",18.18877,49.78449,4,CZ
+ostrava-volenska,ostrava,"Volenská, Horní Datyně",18.36567,49.77286,13,CZ
+ostrava-tesinska,ostrava,"Těšínská, Šenov",18.39158,49.79137,12,CZ
+ostrava-u-tesly,ostrava,"U Tesly, Michálkovice",18.36513,49.82586,11,CZ
+ostrava-slovenska,ostrava,"Slovenská, Přívoz",18.24655,49.84964,1,CZ
+ostrava-k-zyfu,ostrava,"K Zyfu, Nová Bělá",18.26615,49.75671,3,CZ
+ostrava-ruska,ostrava,"Ruská, Vítkovice",18.27799,49.81815,9,CZ
+ostrava-zizkova,ostrava,"Žižkova, Hrušov",18.29191,49.86867,2,CZ
+ostrava-sidlovecka,ostrava,"Šídlovecká, Hrabová",18.28348,49.78298,5,CZ
+ostrava-staric,ostrava,Staříč,18.27740,49.69793,2,CZ
+ostrava-kirilovova,ostrava,"Kirilovova, Oprechtice",18.27582,49.72780,1,CZ
+ostrava-sachetni,ostrava,"Šachetní, Dolní Suchá",18.43977,49.80987,20,CZ
+ostrava-svermova,ostrava,"Švermova, Osada",18.24071,49.84097,3,CZ
+ostrava-plzenska,ostrava,"Plzeňská, Hulváky",18.23669,49.81850,4,CZ
+ostrava-zavodni,ostrava,"Závodní, Zábřeh",18.25085,49.80492,7,CZ
+ostrava-k-cisticce,ostrava,"K čističce, Sviadnov",18.31671,49.69925,3,CZ
+ostrava-u-parku,ostrava,"U Parku, Žabeň",18.30357,49.72036,8,CZ
+ostrava-vystavni,ostrava,"Výstavní, Kunčice",18.28023,49.80860,4,CZ
+plzen-folmavska,plzen,"Folmavská, Zátiší",13.32361,49.73144,5,CZ
+plzen-u-keramicky,plzen,"U Keramičky, Dnešice",13.28168,49.62139,5,CZ
+plzen-tylova,plzen,"Tylova, Jikalka",13.36158,49.74544,7,CZ
+plzen-v-brozika,plzen,"V. Brožíka, Dýšina",13.49280,49.77003,3,CZ
+plzen-na-sklarne,plzen,"Na Sklárně, Lobzy",13.40003,49.75037,7,CZ
+plzen-na-perkach,plzen,"Na Perkách, Sulkov",13.29147,49.70152,3,CZ
+plzen-u-vlecky,plzen,"U Vlečky, Doudlevce",13.38294,49.72092,7,CZ
+plzen-blatnice,plzen,Blatnice,13.16979,49.70865,4,CZ
+plzen-u-mexika,plzen,"U Mexika, Úherce",13.21428,49.70647,3,CZ
+plzen-tymakovska,plzen,"Tymákovská, Ejpovice",13.51103,49.74162,1,CZ
+plzen-tovarni,plzen,"Tovární, Na Kaolince",13.37866,49.85037,17,CZ
+plzen-k-zastavce,plzen,"K Zastávce, Orlík",13.39488,49.80538,13,CZ
+plzen-losina,plzen,Losiná,13.44388,49.67432,3,CZ
+plzen-osoblaho,plzen,"Osoblaho, Dobřany",13.31117,49.65551,3,CZ
+plzen-nepomucka,plzen,"Nepomucká, Ostrá hůrka",13.42751,49.69576,1,CZ
+plzen-libusinska,plzen,"Libušínská, Světovar",13.41958,49.72790,5,CZ
+plzen-podnikatelska,plzen,"Podnikatelská, Borská pole",13.34442,49.72604,5,CZ
+plzen-plzenska,plzen,"Plzeňská, Zadní Skvrňany",13.32758,49.75038,6,CZ
+plzen-tovarni-2,plzen,"Tovární, Úherce",13.23446,49.70108,1,CZ
+plzen-na-pomezi,plzen,"Na Pomezí, Karlov",13.34936,49.73677,6,CZ
+plzen-chrastecka,plzen,"Chrástecká, Doubravka",13.40813,49.75800,5,CZ
+plzen-havirska,plzen,"Havířská, Nýřany",13.21481,49.71737,2,CZ
+plzen-mezi-rekami,plzen,"Mezi Řekami, Na Lipce",13.41617,49.71869,2,CZ
+plzen-daimlerova,plzen,"Daimlerova, Borská pole",13.33519,49.72250,5,CZ
+plzen-folmavska-2,plzen,"Folmavská, Borská pole",13.33305,49.73107,6,CZ
+plzen-ke-karlovu,plzen,"Ke Karlovu, Borská pole",13.34192,49.73245,6,CZ
+plzen-borska,plzen,"Borská, Bezovka",13.35975,49.73801,6,CZ
+plzen-na-pile,plzen,"Na Pile, Zátiší",13.33715,49.73775,5,CZ
+plzen-sulkov,plzen,Sulkov,13.29877,49.70573,3,CZ
+plzen-zborovska,plzen,"Zborovská, Doudlevce",13.38538,49.72745,5,CZ
+dresden-muehlenweg,dresden,"Mühlenweg, Brockwitz",13.56188,51.13492,17,DE
+dresden-goettinger-strasse,dresden,"Göttinger Straße, Sora",13.51160,51.06798,9,DE
+dresden-huehndorfer-hoehe,dresden,"Hühndorfer Höhe, Wilsdruff",13.55066,51.05792,5,DE
+dresden-kunzer-marktweg,dresden,"Kunzer Marktweg, Wilschdorf",13.71282,51.12898,2,DE
+dresden-huettenstrasse,dresden,"Hüttenstraße, Deuben",13.64650,51.00139,8,DE
+dresden-enno-heidebroek-strasse,dresden,"Enno-Heidebroek-Straße, Reick",13.79256,51.01683,6,DE
+dresden-pillnitzer-landstrasse,dresden,"Pillnitzer Landstraße, Niederpoyritz",13.85236,51.02292,9,DE
+dresden-an-der-walze,dresden,"An der Walze, Kötitz",13.58734,51.11897,13,DE
+dresden-robert-blum-weg,dresden,"Robert-Blum-Weg, Südvorstadt",13.90472,51.10358,4,DE
+dresden-koenigsbruecker-landstrasse,dresden,"Königsbrücker Landstraße, Königswald",13.77406,51.10695,4,DE
+dresden-zschoner-ring,dresden,"Zschoner Ring, Steinbach",13.59679,51.03882,1,DE
+dresden-clemens-mueller-strasse,dresden,"Clemens-Müller-Straße, Albertstadt",13.76871,51.08403,9,DE
+dresden-am-promigberg,dresden,"Am Promigberg, Wohngebiet Hufen II",13.79925,51.16194,7,DE
+dresden-bosewitzer-strasse,dresden,"Bosewitzer Straße, Großzschachwitz",13.83802,50.99768,6,DE
+dresden-meinholdstrasse,dresden,"Meinholdstraße, Trachenberge",13.73202,51.09849,1,DE
+dresden-biedermannstrasse,dresden,"Biedermannstraße, Plauen",13.70638,51.03523,7,DE
+dresden-scharfenberger-strasse,dresden,"Scharfenberger Straße, Übigau",13.68425,51.07053,2,DE
+dresden-breitscheidstrasse,dresden,"Breitscheidstraße, Mobschatz",13.64113,51.08191,3,DE
+dresden-zur-alten-elektrowaerme,dresden,"Zur Alten Elektrowärme, Neusörnewitz",13.54173,51.14845,19,DE
+dresden-hermann-reichelt-strasse,dresden,"Hermann-Reichelt-Straße, Klotzsche",13.77227,51.12688,2,DE
+dresden-freiberger-allee,dresden,"Freiberger Allee, Grumbach",13.54314,51.04049,5,DE
+dresden-stuttgarter-strasse,dresden,"Stuttgarter Straße, Coschütz",13.71200,51.01361,2,DE
+dresden-spitzhausstrasse,dresden,"Spitzhausstraße, Kaditz",13.67405,51.08970,2,DE
+dresden-dresdner-strasse,dresden,"Dresdner Straße, Coswig",13.57069,51.12685,14,DE
+dresden-an-der-schleife,dresden,"An der Schleife, Hellerberge",13.77020,51.09300,10,DE
+dresden-wilsdruffer-strasse,dresden,"Wilsdruffer Straße, Freital",13.64925,51.01314,5,DE
+dresden-koetitzer-strasse,dresden,"Kötitzer Straße, Naundorf",13.59801,51.11093,12,DE
+dresden-pirnaer-landstrasse,dresden,"Pirnaer Landstraße, Leuben",13.83305,51.00892,7,DE
+dresden-ziegelweg,dresden,"Ziegelweg, Brockwitz",13.55815,51.12859,16,DE
+dresden-zeppelinstrasse,dresden,"Zeppelinstraße, Klipphausen",13.51666,51.06312,9,DE
+leipzig-porschestrasse,leipzig,"Porschestraße, Güterverkehrszentrum Leipzig",12.29504,51.41076,3,DE
+leipzig-ludwig-hupfeld-strasse,leipzig,"Ludwig-Hupfeld-Straße, Barneck",12.30148,51.34586,9,DE
+leipzig-kletzener-strasse,leipzig,"Kletzener Straße, Rackwitz",12.38172,51.43628,4,DE
+leipzig-gebrueder-helfmann-strasse,leipzig,"Gebrüder-Helfmann-Straße, Beucha",12.57650,51.33227,5,DE
+leipzig-carl-friedrich-benz-strasse,leipzig,"Carl-Friedrich-Benz-Straße, Quering",12.29889,51.50995,9,DE
+leipzig-pater-gordian-strasse,leipzig,"Pater-Gordian-Straße, Wahren",12.31903,51.38220,6,DE
+leipzig-industriestrasse,leipzig,"Industriestraße, Schkeuditz",12.21260,51.40687,2,DE
+leipzig-bitterfelder-strasse,leipzig,"Bitterfelder Straße, Meyer'sche Häuser Eutritzsch",12.39029,51.35686,6,DE
+leipzig-doelziger-strasse,leipzig,"Dölziger Straße, Frankenheim",12.22864,51.33840,4,DE
+leipzig-gewerbestrasse,leipzig,"Gewerbestraße, Gerichshain",12.57239,51.35587,8,DE
+leipzig-im-mittelfeld,leipzig,"Im Mittelfeld, Zschölkau",12.41815,51.43861,6,DE
+leipzig-alte-seehausener-strasse,leipzig,"Alte Seehausener Straße, Leipzig-Industriepark Nord",12.43717,51.41268,2,DE
+leipzig-liprandisdorfer-strasse,leipzig,"Liprandisdorfer Straße, Liebertwolkwitz",12.46975,51.28382,5,DE
+leipzig-kamenzer-strasse,leipzig,"Kamenzer Straße, Schönefeld-Ost",12.43734,51.35891,4,DE
+leipzig-prof-andreas-schubert-strasse,leipzig,"Prof.-Andreas-Schubert-Straße, Althen",12.51940,51.34419,4,DE
+leipzig-doebernitzer-strasse,leipzig,Döbernitzer Straße,12.35729,51.51558,15,DE
+leipzig-ferdinand-gruner-strasse,leipzig,"Ferdinand-Gruner-Straße, Breitenfeld",12.35680,51.40466,4,DE
+leipzig-an-der-hufe,leipzig,"An der Hufe, Jesewitz",12.56635,51.42686,6,DE
+leipzig-zaucheweg,leipzig,"Zaucheweg, Baalsdorf",12.49226,51.32201,10,DE
+leipzig-nathusiusstrasse,leipzig,"Nathusiusstraße, Eutritzsch",12.38981,51.38172,4,DE
+leipzig-dauthestrasse,leipzig,"Dauthestraße, Thonberg",12.40697,51.32241,11,DE
+leipzig-zur-schafshoehe,leipzig,"Zur Schafshöhe, Hayna",12.31384,51.43610,5,DE
+leipzig-justus-von-liebig-strasse,leipzig,"Justus-von-Liebig-Straße, Borsdorf",12.54906,51.35315,5,DE
+leipzig-geschwister-scholl-strasse,leipzig,"Geschwister-Scholl-Straße, Miltitz",12.25294,51.32795,6,DE
+leipzig-paul-beiersdorf-strasse,leipzig,"Paul-Beiersdorf-Straße, Industriegebiet Seehausen II",12.39097,51.41875,1,DE
+leipzig-wodanstrasse,leipzig,"Wodanstraße, Erla-Siedlung",12.45623,51.37341,2,DE
+leipzig-dortmunder-strasse,leipzig,"Dortmunder Straße, Mockau-Süd",12.40060,51.36874,6,DE
+leipzig-zweinaundorfer-strasse,leipzig,"Zweinaundorfer Straße, Mölkau",12.43527,51.32884,7,DE
+leipzig-arno-nitzsche-strasse,leipzig,"Arno-Nitzsche-Straße, Marienbrunn",12.38586,51.30945,8,DE
+leipzig-dingolfinger-strasse,leipzig,"Dingolfinger Straße, Seehausen",12.43082,51.39705,1,DE
+berlin-nikolaus-otto-strasse,berlin,"Nikolaus-Otto-Straße, Industriepark-West",13.26401,52.32418,3,DE
+berlin-vulkanstrasse,berlin,"Vulkanstraße, Fennpfuhl",13.48546,52.52950,10,DE
+berlin-rohrdamm,berlin,"Rohrdamm, Alt-Siemensstadt",13.26573,52.53525,2,DE
+berlin-am-juliusturm,berlin,"Am Juliusturm, Haselhorst",13.22174,52.53690,5,DE
+berlin-daimlerstrasse,berlin,"Daimlerstraße, Mariengarten",13.37488,52.42624,6,DE
+berlin-gottlieb-dunkel-strasse,berlin,"Gottlieb-Dunkel-Straße, Bärensiedlung",13.41467,52.45869,2,DE
+berlin-marienfelder-allee,berlin,"Marienfelder Allee, Heinersdorf",13.32293,52.37604,1,DE
+berlin-birkholzer-strasse,berlin,"Birkholzer Straße, Diedersdorf",13.35370,52.34376,5,DE
+berlin-an-der-anhalter-bahn,berlin,"An der Anhalter Bahn, Großbeeren",13.28695,52.36111,2,DE
+berlin-ruhlsdorfer-strasse,berlin,Ruhlsdorfer Straße,13.26174,52.38087,3,DE
+berlin-berlichingenstrasse,berlin,"Berlichingenstraße, Beusselkiez",13.32487,52.52855,2,DE
+berlin-gross-berliner-damm,berlin,"Groß-Berliner Damm, Alt-Johannisthal",13.52068,52.44224,3,DE
+berlin-brunsbuetteler-damm,berlin,"Brunsbütteler Damm, Klosterfelde",13.17220,52.53360,9,DE
+berlin-alfred-kuehne-strasse,berlin,"Alfred-Kühne-Straße, Industriepark-West",13.28297,52.31375,1,DE
+berlin-paulsternstrasse,berlin,"Paulsternstraße, Halske Sonnengärten",13.24715,52.54263,4,DE
+berlin-buckower-chaussee,berlin,"Buckower Chaussee, Gartenheimsiedlung Grenzland",13.38576,52.41164,6,DE
+berlin-ordensmeisterstrasse,berlin,"Ordensmeisterstraße, Tempelhof",13.39220,52.45768,2,DE
+berlin-maerkische-allee,berlin,"Märkische Allee, Städtlersiedlung",13.29920,52.37470,1,DE
+berlin-indira-gandhi-strasse,berlin,"Indira-Gandhi-Straße, Komponistenviertel",13.46901,52.54369,8,DE
+berlin-siemensdamm,berlin,"Siemensdamm, Siedlung Charlottenburg-Nord",13.28193,52.53383,1,DE
+berlin-tempelhofer-weg,berlin,"Tempelhofer Weg, Siedlung der Düfte",13.42967,52.45498,2,DE
+berlin-an-der-eichspitze,berlin,"An der Eichspitze, Industriepark-West",13.28311,52.32519,1,DE
+berlin-brandenburgische-strasse,berlin,"Brandenburgische Straße, Industriepark-West",13.26825,52.31544,2,DE
+berlin-siegfriedstrasse,berlin,"Siegfriedstraße, Lichtenberg",13.49946,52.52135,11,DE
+berlin-ringbahnstrasse,berlin,"Ringbahnstraße, Alt-Tempelhof",13.39117,52.46758,1,DE
+berlin-august-thyssen-strasse,berlin,"August-Thyssen-Straße, Industriepark-West",13.27429,52.33044,1,DE
+berlin-telegrafenweg,berlin,"Telegrafenweg, Haselhorst",13.22761,52.54206,6,DE
+berlin-untertuerkheimer-strasse,berlin,"Untertürkheimer Straße, Siedlung Daheim",13.38694,52.42740,7,DE
+berlin-benzstrasse,berlin,"Benzstraße, Siedlung Daheim",13.38315,52.42047,8,DE
+magdeburg-bahnhofstrasse,magdeburg,"Bahnhofstraße, Loitsche",11.69678,52.31175,8,DE
+magdeburg-freie-strasse,magdeburg,"Freie Straße, Leipziger Straße",11.63033,52.10252,3,DE
+magdeburg-waldweg,magdeburg,"Waldweg, Farsleben",11.64679,52.28808,3,DE
+magdeburg-am-zweigkanal,magdeburg,"Am Zweigkanal, August-Bebel-Damm",11.67483,52.19066,3,DE
+magdeburg-bielefelder-strasse,magdeburg,Bielefelder Straße,11.55429,52.06189,4,DE
+magdeburg-august-bebel-strasse,magdeburg,"August-Bebel-Straße, Gerwisch",11.72899,52.18119,8,DE
+magdeburg-luettgen-salbker-weg,magdeburg,"Lüttgen-Salbker Weg, Gewerbegebiet Salbke",11.65874,52.08304,8,DE
+magdeburg-holzweg,magdeburg,"Holzweg, Groß Ammensleben",11.52457,52.22675,3,DE
+magdeburg-am-fuchsberg,magdeburg,"Am Fuchsberg, Königsborn",11.75744,52.13794,14,DE
+magdeburg-otto-von-guericke-allee,magdeburg,"Otto-von-Guericke-Allee, Sülzegrund Nord",11.60252,52.18345,2,DE
+magdeburg-westring,magdeburg,"Westring, Bahnhofsviertel",11.60673,52.12126,1,DE
+magdeburg-agneswerder,magdeburg,"Agneswerder, Industriehafen",11.67477,52.16534,7,DE
+magdeburg-am-hansehafen,magdeburg,"Am Hansehafen, Barleber See II",11.67494,52.21327,1,DE
+magdeburg-alte-diamant-brauerei,magdeburg,"Alte Diamant Brauerei, Neustädter Bahnhof",11.64145,52.15236,2,DE
+magdeburg-troxel,magdeburg,"Troxel, Rote Mühle",11.82003,52.26464,7,DE
+magdeburg-irxleber-strasse,magdeburg,"Irxleber Straße, Hermsdorf",11.47466,52.18231,2,DE
+magdeburg-lange-goehren,magdeburg,"Lange Göhren, Dodendorf",11.60012,52.05201,2,DE
+magdeburg-am-stadtweg,magdeburg,"Am Stadtweg, Hohendodeleben",11.51738,52.10467,6,DE
+magdeburg-bielefelder-strasse-2,magdeburg,"Bielefelder Straße, Osterweddingen",11.57469,52.05626,4,DE
+magdeburg-alt-westerhuesen,magdeburg,"Alt Westerhüsen, Fahlberg List",11.67254,52.06995,7,DE
+magdeburg-august-bebel-damm,magdeburg,"August-Bebel-Damm, Hafen",11.67503,52.20155,1,DE
+magdeburg-steinkopfinsel,magdeburg,"Steinkopfinsel, Industriehafen",11.67929,52.18007,5,DE
+magdeburg-friedrich-list-strasse,magdeburg,Friedrich-List-Straße,11.64070,52.09000,6,DE
+magdeburg-buedener-strasse,magdeburg,"Büdener Straße, Rothensee",11.65443,52.18996,4,DE
+magdeburg-am-pumpenhaus,magdeburg,"Am Pumpenhaus, Gewerbegebiet Buckau",11.64871,52.10326,5,DE
+magdeburg-lostauer-strasse,magdeburg,"Lostauer Straße, Gerwisch",11.73921,52.18530,6,DE
+magdeburg-euroglas-strasse,magdeburg,"Euroglas Straße, Osterweddingen",11.58634,52.05671,3,DE
+magdeburg-am-fuchsberg-2,magdeburg,"Am Fuchsberg, Heyrothsberge",11.74601,52.14222,14,DE
+magdeburg-august-bebel-damm-2,magdeburg,"August-Bebel-Damm, Siedlung Rothensee",11.66424,52.17114,4,DE
+magdeburg-gasereistrasse,magdeburg,"Gasereistraße, Alt Rothensee",11.67013,52.18253,4,DE
+hanover-beneckeallee,hanover,"Beneckeallee, Vinnhorst",9.70827,52.42279,3,DE
+hanover-hessenstrasse,hanover,"Hessenstraße, Godshorn",9.71075,52.44765,2,DE
+hanover-hansastrasse,hanover,"Hansastraße, Stöcken",9.65191,52.41958,2,DE
+hanover-alter-flughafen,hanover,"Alter Flughafen, Vahrenheide",9.75148,52.42043,5,DE
+hanover-kreisstrasse,hanover,"Kreisstraße, Misburg-Süd",9.85152,52.37996,4,DE
+hanover-alte-speicherstrasse,hanover,"Alte Speicherstraße, Limmer",9.68754,52.36613,3,DE
+hanover-berkhopstrasse,hanover,"Berkhopstraße, Großburgwedel",9.84094,52.49173,1,DE
+hanover-stellmacherstrasse,hanover,"Stellmacherstraße, Großhorst",9.88421,52.43762,1,DE
+hanover-stahlstrasse,hanover,"Stahlstraße, Hohenhorster Bauerschaft",9.80372,52.48543,4,DE
+hanover-goettinger-hof,hanover,"Göttinger Hof, Linden-Süd",9.71741,52.35207,3,DE
+hanover-auf-der-haube,hanover,"Auf der Haube, Scherenbostel",9.73624,52.51626,3,DE
+hanover-ahrensburger-strasse,hanover,"Ahrensburger Straße, Lahe",9.82584,52.42368,1,DE
+hanover-wunstorfer-strasse,hanover,"Wunstorfer Straße, Seelze",9.57749,52.39714,7,DE
+hanover-hoher-holzweg,hanover,"Hoher Holzweg, Devese",9.72267,52.30827,1,DE
+hanover-zum-sportplatz,hanover,"Zum Sportplatz, Höver",9.88199,52.35097,2,DE
+hanover-am-herrenhaeuser-bahnhof,hanover,"Am Herrenhäuser Bahnhof, Burg",9.68599,52.40165,3,DE
+hanover-celler-strasse,hanover,"Celler Straße, Gailhof",9.78745,52.55568,1,DE
+hanover-mengendamm,hanover,"Mengendamm, List",9.75820,52.39717,5,DE
+hanover-heinrich-goebel-strasse,hanover,"Heinrich-Goebel-Straße, Gehrden",9.61730,52.31452,5,DE
+hanover-zum-klingen-berg,hanover,"Zum Klingen-Berg, Meyenfeld",9.56950,52.45056,3,DE
+hanover-mannheimer-strasse,hanover,"Mannheimer Straße, Grasdorf",9.80132,52.30871,4,DE
+hanover-gutenbergstrasse,hanover,"Gutenbergstraße, Altgarbsen",9.57293,52.42492,2,DE
+hanover-kabelkamp,hanover,"Kabelkamp, Brink-Hafen",9.73244,52.41234,4,DE
+hanover-erdinger-strasse,hanover,"Erdinger Straße, Schulenburg",9.68754,52.44823,3,DE
+hanover-mecklenheidestrasse,hanover,"Mecklenheidestraße, Ledeburg",9.68538,52.41720,4,DE
+hanover-bornumer-strasse,hanover,Bornumer Straße,9.69512,52.35330,1,DE
+hanover-sokelantstrasse,hanover,"Sokelantstraße, Burg",9.70607,52.40878,5,DE
+hanover-haegenstrasse,hanover,"Hägenstraße, Anderten",9.86808,52.36290,1,DE
+hanover-im-kleifeld,hanover,"Im Kleifeld, Ahlten",9.90486,52.36001,1,DE
+hanover-schleswigstrasse,hanover,"Schleswigstraße, Krähenwinkel",9.73379,52.45929,1,DE
+hamburg-nessdeich,hamburg,"Neßdeich, Finkenwerder",9.84324,53.53252,16,DE
+hamburg-zellmannstrasse,hamburg,"Zellmannstraße, Waltershof",9.92397,53.52147,14,DE
+hamburg-antwerpenstrasse,hamburg,"Antwerpenstraße, Finkenwerder",9.88837,53.53392,11,DE
+hamburg-rungedamm,hamburg,"Rungedamm, Billwerder",10.11958,53.49501,1,DE
+hamburg-hohe-schaar-kamp,hamburg,"Hohe-Schaar-Kamp, Wilhelmsburg",9.96966,53.49472,4,DE
+hamburg-bredowstrasse,hamburg,"Bredowstraße, Billbrook",10.09076,53.52159,2,DE
+hamburg-weg-beim-jaeger,hamburg,"Weg beim Jäger, Alsterdorf",9.99593,53.62009,2,DE
+hamburg-von-bronsart-strasse,hamburg,"Von-Bronsart-Straße, Barsbüttel",10.18821,53.57227,2,DE
+hamburg-billstrasse,hamburg,"Billstraße, Rothenburgsort",10.04848,53.53869,3,DE
+hamburg-luruper-chaussee,hamburg,"Luruper Chaussee, Groß Flottbek",9.88795,53.57762,3,DE
+hamburg-dessauer-strasse,hamburg,"Dessauer Straße, Veddel",10.01236,53.52781,1,DE
+hamburg-mueggenburger-hauptdeich,hamburg,"Müggenburger Hauptdeich, Veddel",10.04605,53.51230,4,DE
+hamburg-vollhoefner-weiden,hamburg,"Vollhöfner Weiden, Altenwerder",9.90012,53.50391,3,DE
+hamburg-seehafenstrasse,hamburg,"Seehafenstraße, Marina auf der Schlossinsel",9.96919,53.47097,3,DE
+hamburg-rotenhaeuser-end,hamburg,"Rotenhäuser End, Wilhelmsburg",10.00558,53.50299,1,DE
+hamburg-hakenstrasse,hamburg,"Hakenstraße, Reiherstiegviertel",9.97688,53.51800,5,DE
+hamburg-brookdamm,hamburg,"Brookdamm, Meckelfeld",10.03637,53.42420,7,DE
+hamburg-ellernweg,hamburg,"Ellernweg, Bostelbek",9.92566,53.47603,1,DE
+hamburg-glinder-weg,hamburg,"Glinder Weg, Reinbek",10.22784,53.52111,2,DE
+hamburg-sollredder,hamburg,"Sollredder, Börnsen",10.26244,53.48484,7,DE
+hamburg-kampweg,hamburg,"Kampweg, Nettelnburg",10.19703,53.47622,3,DE
+hamburg-grosse-bahnstrasse,hamburg,"Große Bahnstraße, Eimsbüttel",9.93473,53.56942,3,DE
+hamburg-meiendorfer-strasse,hamburg,Meiendorfer Straße,10.18710,53.63541,9,DE
+hamburg-hoerstener-strasse,hamburg,"Hörstener Straße, Harburg",9.99574,53.45086,2,DE
+hamburg-am-sportplatz,hamburg,"Am Sportplatz, Neuschönningstedt",10.25406,53.54521,3,DE
+hamburg-moorfleeter-strasse,hamburg,"Moorfleeter Straße, Schiffbek",10.09864,53.53698,1,DE
+hamburg-borsigstrasse,hamburg,"Borsigstraße, Billbrook",10.07624,53.53274,2,DE
+hamburg-pollhornweg,hamburg,"Pollhornweg, Wilhelmsburg",9.98665,53.48506,1,DE
+hamburg-peuter-elbdeich,hamburg,"Peuter Elbdeich, Rothenburgsort",10.03753,53.52582,3,DE
+hamburg-rossweg,hamburg,"Roßweg, Steinwerder",9.94655,53.52307,10,DE
+kiel-liebigstrasse,kiel,"Liebigstraße, Moorsee",10.15088,54.27629,7,DE
+kiel-palisadenweg,kiel,"Palisadenweg, Friedrichsort",10.18507,54.39883,23,DE
+kiel-dieselstrasse,kiel,"Dieselstraße, Reesdorf",10.04847,54.18096,5,DE
+kiel-speckenbeker-weg,kiel,"Speckenbeker Weg, Demühlen",10.09164,54.29797,5,DE
+kiel-zur-faehre,kiel,"Zur Fähre, Gaarden-Ost",10.14237,54.31644,5,DE
+kiel-gutenbergstrasse,kiel,"Gutenbergstraße, Stinkviertel",10.11497,54.33277,1,DE
+kiel-heinrich-woehlk-strasse,kiel,"Heinrich-Wöhlk-Straße, Schönkirchen",10.20974,54.33596,1,DE
+kiel-uferstrasse,kiel,"Uferstraße, Holtenau",10.12495,54.36686,2,DE
+kiel-am-ihlberg,kiel,"Am Ihlberg, Russee",10.04861,54.30129,1,DE
+kiel-buegelsaege,kiel,"Bügelsäge, Heikendorf",10.21679,54.37976,2,DE
+kiel-hahnbuschweg,kiel,"Hahnbuschweg, Schwentinental",10.22020,54.29320,8,DE
+kiel-konrad-zuse-ring,kiel,"Konrad-Zuse-Ring, Rotenhahn",10.04870,54.24781,9,DE
+kiel-industriestrasse,kiel,"Industriestraße, Rastorf",10.29883,54.25672,13,DE
+kiel-klosterweg,kiel,"Klosterweg, Elmschenhagen",10.19559,54.29712,8,DE
+kiel-benzstrasse,kiel,"Benzstraße, Wellingdorf",10.20034,54.31922,5,DE
+kiel-kieler-kamp,kiel,"Kieler Kamp, Poppenbrügge",10.14640,54.28687,8,DE
+kiel-marconistrasse,kiel,"Marconistraße, Rönne",10.16679,54.27736,8,DE
+kiel-falklandstrasse,kiel,"Falklandstraße, Friedrichsort",10.17730,54.39072,22,DE
+kiel-mecklenburger-strasse,kiel,"Mecklenburger Straße, Wik",10.14439,54.36278,3,DE
+kiel-gerhard-froehler-strasse,kiel,"Gerhard-Fröhler-Straße, Klausbrook",10.10626,54.36675,3,DE
+kiel-kuhnkestrasse,kiel,"Kuhnkestraße, Ravensberg",10.12155,54.34182,2,DE
+kiel-wellseedamm,kiel,Wellseedamm,10.15701,54.28441,8,DE
+kiel-barkauer-strasse,kiel,"Barkauer Straße, Poppenbrügge",10.14109,54.27823,7,DE
+kiel-werftstrasse,kiel,"Werftstraße, Gaarden-Ost",10.15294,54.31581,7,DE
+kiel-holtenau,kiel,Holtenau,10.13446,54.36551,2,DE
+kiel-schmiedekoppel,kiel,"Schmiedekoppel, Achterwehr",9.95510,54.31748,1,DE
+kiel-dehnhoeft,kiel,"Dehnhöft, Krück",10.09266,54.41412,6,DE
+kiel-neuhauser-weg,kiel,"Neuhauser Weg, Honigsee",10.19370,54.23214,10,DE
+kiel-wildrosenweg,kiel,"Wildrosenweg, Kronshagen",10.09748,54.33825,1,DE
+kiel-konrad-zuse-strasse,kiel,"Konrad-Zuse-Straße, Schwentinental",10.21494,54.28753,9,DE
+rostock-werftallee,rostock,"Werftallee, Warnemünde",12.08793,54.16921,5,DE
+rostock-marieneher-strasse,rostock,Marieneher Straße,12.07627,54.11839,3,DE
+rostock-erich-schlesinger-strasse,rostock,"Erich-Schlesinger-Straße, Steintor-Vorstadt",12.13097,54.07382,8,DE
+rostock-zum-bornkoppelweg,rostock,"Zum Bornkoppelweg, Neu Pastow",12.22967,54.07623,3,DE
+rostock-am-heidenholt,rostock,"Am Heidenholt, Nienhagen",12.15474,54.14478,3,DE
+rostock-hornissenweg,rostock,"Hornissenweg, Evershagen Süd",12.05551,54.10665,1,DE
+rostock-langenort,rostock,Langenort,12.10415,54.11996,4,DE
+rostock-alter-hafen-nord,rostock,"Alter Hafen Nord, Marienehe",12.08534,54.11086,4,DE
+rostock-am-warnowkai,rostock,"Am Warnowkai, Überseehafen",12.09927,54.14849,6,DE
+rostock-maelzereistrasse,rostock,"Mälzereistraße, Überseehafen",12.12755,54.15335,4,DE
+rostock-am-kohlelager,rostock,"Am Kohlelager, Überseehafen",12.11244,54.15304,5,DE
+rostock-ost-west-strasse,rostock,"Ost-West-Straße, Krummendorf",12.13070,54.14710,2,DE
+rostock-zum-faehrterminal,rostock,"Zum Fährterminal, Überseehafen",12.10044,54.14280,4,DE
+rostock-ost-west-strasse-2,rostock,"Ost-West-Straße, Peez",12.14380,54.14400,3,DE
+rostock-am-rieck-logistikpark,rostock,"Am Rieck Logistikpark, Gartenanlage Am Landweg",12.19812,54.01907,1,DE
+rostock-am-steinkohlekraftwerk,rostock,"Am Steinkohlekraftwerk, Krummendorf",12.12589,54.14170,1,DE
+rostock-oll-daniel-weg,rostock,"Oll-Daniel-Weg, Alt-Reutershagen",12.07835,54.10687,2,DE
+rostock-maritimstrasse,rostock,"Maritimstraße, Langenort",12.10528,54.11132,6,DE
+rostock-an-der-jaegerbaek,rostock,"An der Jägerbäk, Evershagen Süd",12.07014,54.11380,2,DE
+rostock-am-getreidehafen,rostock,"Am Getreidehafen, Peez",12.13021,54.15039,3,DE
+rostock-am-getreidehafen-2,rostock,"Am Getreidehafen, Überseehafen",12.12351,54.15551,4,DE
+rostock-ost-west-strasse-3,rostock,"Ost-West-Straße, Überseehafen",12.11870,54.14644,3,DE
+rostock-ueberseehafen,rostock,Überseehafen,12.09840,54.15138,5,DE
+rostock-messestrasse,rostock,"Messestraße, Evershagen Süd",12.04972,54.10801,1,DE
+rostock-evershagen-sued,rostock,Evershagen Süd,12.05153,54.11091,2,DE
+rostock-steintor-vorstadt,rostock,Steintor-Vorstadt,12.13590,54.07326,9,DE
+rostock-zum-bornkoppelweg-2,rostock,"Zum Bornkoppelweg, Kösterbeck",12.22241,54.07561,3,DE
+olomouc-na-statkach,olomouc,"Na Statkách, Nedvězí",17.20151,49.56405,1,CZ
+olomouc-bretislavova,olomouc,"Břetislavova, Řepčín",17.23447,49.61034,11,CZ
+olomouc-prumyslova,olomouc,"Průmyslová, Holice",17.29132,49.56894,3,CZ
+olomouc-u-panelarny,olomouc,"U panelárny, Bělidla",17.28879,49.60322,10,CZ
+olomouc-na-boude,olomouc,"Na Boudě, Bystrovany",17.33214,49.58823,5,CZ
+olomouc-tovarni,olomouc,"Tovární, Brodek u Přerova",17.33198,49.48333,12,CZ
+olomouc-olomoucka,olomouc,"Olomoucká, Horka nad Moravou",17.20631,49.62807,9,CZ
+olomouc-v-podlesi,olomouc,"V Podlesí, Grygov",17.31299,49.53177,8,CZ
+olomouc-drahanovice,olomouc,Drahanovice,17.07986,49.58154,10,CZ
+olomouc-v-drahach,olomouc,"V Drahách, Bohuňovice",17.28760,49.66831,15,CZ
+olomouc-dolni-novosadska,olomouc,"Dolní novosadská, Nemilany",17.26250,49.56243,1,CZ
+olomouc-tynecka,olomouc,"Týnecká, Vsisko",17.31043,49.55997,4,CZ
+olomouc-hamerska,olomouc,"Hamerská, Holice",17.30689,49.58473,6,CZ
+olomouc-repcinska,olomouc,Řepčínská,17.22150,49.61991,11,CZ
+olomouc-k-mrazirnam,olomouc,"K Mrazírnám, Hodolany",17.29965,49.59384,8,CZ
+olomouc-technologicka,olomouc,"Technologická, Nový Svět",17.28346,49.57762,4,CZ
+olomouc-oldrichova,olomouc,"Oldřichova, Řepčín",17.22622,49.61253,12,CZ
+olomouc-tynecka-2,olomouc,"Týnecká, Holice",17.30608,49.56474,3,CZ
+olomouc-malatova,olomouc,"Malátova, Bystrovany",17.32181,49.58864,3,CZ
+olomouc-dolany,olomouc,Dolany,17.31855,49.65448,12,CZ
+olomouc-biskupicka,olomouc,"Biskupická, Kralice na Hané",17.18696,49.46151,6,CZ
+olomouc-mrsklesy,olomouc,Mrsklesy,17.42352,49.61170,7,CZ
+olomouc-svesedlicka,olomouc,"Svésedlická, Velká Bystřice",17.36028,49.58953,4,CZ
+olomouc-belkovice-lastany,olomouc,Bělkovice-Lašťany,17.31262,49.67401,15,CZ
+olomouc-babickova,olomouc,"Babíčkova, Envelopa",17.26621,49.58560,5,CZ
+olomouc-domasov-u-sternberka,olomouc,Domašov u Šternberka,17.33693,49.70499,25,CZ
+olomouc-vrbatky,olomouc,Vrbátky,17.20440,49.50536,5,CZ
+olomouc-nadrazni,olomouc,"Nádražní, Mariánské Údolí",17.39440,49.61440,6,CZ
+olomouc-tovarni-2,olomouc,"Tovární, Velký Týnec",17.32943,49.55101,3,CZ
+olomouc-topolanska,olomouc,"Topolanská, Křelov",17.19150,49.61304,7,CZ
+hradec-nachodska,hradec,"Náchodská, Plotiště nad Labem",15.79341,50.23526,2,CZ
+hradec-vazni,hradec,"Vážní, Pouchov",15.85472,50.22855,20,CZ
+hradec-cerekvice-nad-bystrici,hradec,Cerekvice nad Bystřicí,15.72899,50.32690,5,CZ
+hradec-bratri-stefanu,hradec,"Bratří Štefanů, Svinary",15.89537,50.21998,20,CZ
+hradec-vancurovo-namesti,hradec,"Vančurovo náměstí, Smetanovo nábřeží",15.82183,50.21808,8,CZ
+hradec-mala-ceperka,hradec,Malá Čeperka,15.74742,50.11306,4,CZ
+hradec-na-brne,hradec,Na Brně,15.85049,50.19250,8,CZ
+hradec-syrovatka,hradec,Syrovátka,15.66334,50.15415,3,CZ
+hradec-cukrovarska,hradec,"Cukrovarská, Smiřice",15.85582,50.30120,1,CZ
+hradec-za-trati,hradec,"Za tratí, Třebechovice pod Orebem",15.98270,50.19971,18,CZ
+hradec-ulicka,hradec,"Ulička, Vysoká nad Labem",15.81895,50.15188,14,CZ
+hradec-zemedelska,hradec,"Zemědělská, Slezské Předměstí-východ",15.86944,50.21885,19,CZ
+hradec-tomaskova,hradec,"Tomáškova, Svobodné Dvory",15.80107,50.21549,6,CZ
+hradec-letiste,hradec,"Letiště, U Letiště",15.84093,50.23897,23,CZ
+hradec-bratri-stefanu-2,hradec,"Bratří Štefanů, Nad jezem",15.87816,50.21790,19,CZ
+hradec-kladska,hradec,"Kladská, Nad jezem",15.87760,50.22408,19,CZ
+hradec-vazni-2,hradec,"Vážní, Slezské Předměstí-za tratí",15.86531,50.22461,19,CZ
+hradec-koutecky-mlyn,hradec,Koutecký mlýn,15.80668,50.30284,7,CZ
+hradec-pardubicka,hradec,"Pardubická, Srch",15.76124,50.08732,1,CZ
+hradec-obrancu-miru,hradec,"Obránců míru, Předměřice nad Labem",15.81449,50.26368,5,CZ
+hradec-vita-nejedleho,hradec,"Víta Nejedlého, Slezské Předměstí-jih",15.85154,50.21115,17,CZ
+hradec-u-fotochemy,hradec,"U Fotochemy, Okrouhlík",15.81721,50.22269,8,CZ
+hradec-prazska-trida,hradec,"Pražská třída, Pražské Předměstí",15.80469,50.20934,7,CZ
+hradec-ambrozova,hradec,"Ambrožova, Třebechovice pod Orebem",15.99002,50.20576,19,CZ
+hradec-kocianovice,hradec,"Kociánovice, Nad jezem",15.88304,50.21812,19,CZ
+hradec-kladska-2,hradec,"Kladská, Slezské Předměstí-východ",15.87216,50.22350,19,CZ
+hradec-slezske-predmesti-vychod,hradec,Slezské Předměstí-východ,15.86523,50.21990,18,CZ
+hradec-panelova,hradec,"Panelová, Slezské Předměstí-střed",15.85728,50.22352,21,CZ
+hradec-u-letiste,hradec,U Letiště,15.84567,50.23652,20,CZ
+budejovice-u-sirkarny,budejovice,"U Sirkárny, České Budějovice 4",14.49788,48.98321,3,CZ
+budejovice-nemanicka,budejovice,"Nemanická, Kněžské Dvory",14.48065,49.00291,2,CZ
+budejovice-budejovicka,budejovice,"Budějovická, Planá",14.44879,48.94058,3,CZ
+budejovice-krizikova,budejovice,"Křižíkova, Havlíčkova kolonie",14.48354,48.96208,8,CZ
+budejovice-sosni,budejovice,Sosní,14.65323,49.01373,7,CZ
+budejovice-rudolfovska-tr,budejovice,"Rudolfovská tř., Nové Vráto",14.51878,48.98615,3,CZ
+budejovice-slevarenska,budejovice,"Slévárenská, Nové Vráto",14.50737,48.99798,1,CZ
+budejovice-papirenska,budejovice,"Papírenská, Linecké předměstí",14.46217,48.95682,5,CZ
+budejovice-k-svetle,budejovice,"K. Světlé, České Budějovice 3",14.47293,48.99394,3,CZ
+budejovice-vodni,budejovice,"Vodní, České Budějovice 4",14.48922,48.98082,3,CZ
+budejovice-okruzni,budejovice,"Okružní, Nemanice",14.49634,48.99812,1,CZ
+budejovice-prokopa-holeho,budejovice,"Prokopa Holého, Nové Vráto",14.51037,48.98525,3,CZ
+budejovice-suchomelska,budejovice,"Suchomelská, Kněžské Dvory",14.47132,49.00156,7,CZ
+budejovice-vrbenska,budejovice,"Vrbenská, České Budějovice 4",14.49528,48.97572,4,CZ
+budejovice-hlinska,budejovice,"Hlinská, Nové Vráto",14.50599,48.98039,4,CZ
+budejovice-na-planyrce,budejovice,"Na Planýrce, Poříčí",14.44224,48.92142,4,CZ
+budejovice-zahaji,budejovice,Zahájí,14.36120,49.08427,19,CZ
+budejovice-miletinska,budejovice,"Miletínská, Lišov",14.62667,49.01622,5,CZ
+budejovice-ke-straznici,budejovice,"Ke Strážnici, Rudolfov",14.53516,48.99434,4,CZ
+budejovice-budejovicka-2,budejovice,"Budějovická, Homole",14.42086,48.93988,5,CZ
+budejovice-nad-pilou,budejovice,"Nad Pilou, Hluboká nad Vltavou",14.44995,49.05544,6,CZ
+budejovice-lhotice,budejovice,Lhotice,14.50829,49.05210,1,CZ
+budejovice-prumyslova,budejovice,"Průmyslová, Včelná",14.44665,48.92653,3,CZ
+budejovice-homole,budejovice,Homole,14.43445,48.93861,4,CZ
+budejovice-manesova,budejovice,"Mánesova, Havlíčkova kolonie",14.48438,48.96942,3,CZ
+budejovice-horni,budejovice,"Horní, Husova Kolonie",14.48339,48.99358,2,CZ
+budejovice-hurecka,budejovice,"Hůrecká, Lišov",14.61506,49.01830,4,CZ
+budejovice-pod-stromovkou,budejovice,"Pod Stromovkou, Litvínovice",14.45469,48.96422,5,CZ
+budejovice-nove-vrato,budejovice,Nové Vráto,14.50572,48.99451,1,CZ
+budejovice-u-pily,budejovice,"U Pily, Nové Vráto",14.51538,48.98874,4,CZ
+usti-kekulova,usti,"Kekulova, Západní nádraží",14.01497,50.65706,6,CZ
+usti-bratri-mrstiku,usti,"Bratří Mrštíků, Střekov-Karla IV.",14.05363,50.65335,20,CZ
+usti-teplicka,usti,"Teplická, Přestanov",13.92208,50.68506,2,CZ
+usti-prazska,usti,"Pražská, Kozlíky",13.88818,50.60926,7,CZ
+usti-novy-svet,usti,"Nový svět, Krásné Březno-Nový Svět",14.07929,50.66400,17,CZ
+usti-solvayova,usti,"Solvayova, Ovčí vrch",14.02205,50.66248,6,CZ
+usti-u-cukrovaru,usti,"U Cukrovaru, Krásné Březno-Nový Svět",14.07088,50.66497,14,CZ
+usti-podhori,usti,"Podhoří, Kalová pole",13.97638,50.69274,7,CZ
+usti-modlanska,usti,"Modlanská, Sobědruhy",13.85900,50.65029,9,CZ
+usti-zemska,usti,"Zemská, Trnovany",13.83372,50.65910,10,CZ
+usti-vilsnicka,usti,"Vilsnická, Malšovice",14.17855,50.73947,21,CZ
+usti-choratice,usti,Choratice,14.18809,50.72097,21,CZ
+usti-liskova,usti,"Liškova, Za nemocnicí",14.11630,50.53859,11,CZ
+usti-predlicka,usti,"Předlická, Předlice",13.98093,50.66644,1,CZ
+usti-na-rovnem,usti,"Na Rovném, Trmice",13.98454,50.63955,3,CZ
+usti-chabarovice,usti,Chabařovice,13.93013,50.66292,11,CZ
+usti-textilni,usti,"Textilní, Na Nivách",14.00405,50.65831,6,CZ
+usti-u-garazi,usti,"U Garáží, Všebořice-u vozovny",13.99066,50.68952,5,CZ
+usti-tovarni,usti,"Tovární, Boletice nad Labem",14.18787,50.74002,28,CZ
+usti-dulni,usti,"Důlní, Sobědruhy",13.84921,50.66606,8,CZ
+usti-prazska-2,usti,"Pražská, Prosetice",13.84769,50.63360,7,CZ
+usti-predlice,usti,Předlice,13.99012,50.65948,1,CZ
+usti-dlouha,usti,"Dlouhá, Nové Modlany",13.87417,50.67315,6,CZ
+usti-na-bramsi,usti,"Na Bramši, Teplice",13.82492,50.64831,9,CZ
+jihlava-hruskove-dvory,jihlava,"Hruškové Dvory, Bedřichov",15.60513,49.41801,4,CZ
+jihlava-stritez,jihlava,Střítež,15.61726,49.45889,1,CZ
+jihlava-u-vetrniku,jihlava,"U Větrníku, Brtnické předměstí",15.59016,49.38768,8,CZ
+jihlava-stoky,jihlava,Štoky,15.59343,49.50443,5,CZ
+jihlava-pavov,jihlava,"Pávov, Starý Pávov",15.60853,49.43861,2,CZ
+jihlava-na-dolech,jihlava,"Na Dolech, Staré Hory",15.57249,49.41098,6,CZ
+jihlava-herolticka,jihlava,"Heroltická, Heroltice",15.61071,49.42705,3,CZ
+jihlava-za-nadrazim,jihlava,"Za Nádražím, Polná",15.70239,49.48553,12,CZ
+jihlava-osvobozeni,jihlava,"Osvobození, Otín",15.69874,49.38352,6,CZ
+jihlava-b-smetany,jihlava,"B. Smetany, Třešť",15.47701,49.29428,21,CZ
+jihlava-kostelec,jihlava,Kostelec,15.48736,49.35261,13,CZ
+jihlava-hruskove-dvory-2,jihlava,Hruškové Dvory,15.61155,49.41153,8,CZ
+jihlava-kosovska,jihlava,"Kosovská, Handlovy Dvory",15.60867,49.39116,7,CZ
+jihlava-pavovska,jihlava,"Pávovská, Starý Pávov",15.60182,49.43382,2,CZ
+jihlava-resslova,jihlava,"Resslova, Polná",15.70344,49.49127,12,CZ
+jihlava-na-podhore,jihlava,"Na Podhoře, Polná",15.72765,49.48303,11,CZ
+jihlava-helenin,jihlava,"Helenín, Malý Beranov",15.63210,49.39889,5,CZ
+jihlava-dr-richtra,jihlava,"Dr. Richtra, Třešť",15.48478,49.29650,20,CZ
+jihlava-pod-kaplou,jihlava,"Pod Kaplou, Brtnice",15.68061,49.30905,15,CZ
+jihlava-trest,jihlava,Třešť,15.48277,49.30279,19,CZ
+jihlava-zizkova,jihlava,"Žižkova, Horní Kosov",15.56673,49.39476,6,CZ
+jihlava-antoninuv-dul,jihlava,Antonínův Důl,15.60157,49.46746,3,CZ
+jihlava-stare-hory,jihlava,Staré Hory,15.56848,49.40931,5,CZ
+jihlava-prumyslova,jihlava,"Průmyslová, Otín",15.69258,49.38563,5,CZ
+chemnitz-dammweg,chemnitz,"Dammweg, Furth",12.91896,50.85730,3,DE
+chemnitz-kalkstrasse,chemnitz,"Kalkstraße, Altendorf",12.87034,50.83180,2,DE
+chemnitz-saydaer-strasse,chemnitz,"Saydaer Straße, Altchemnitz",12.93427,50.79759,7,DE
+chemnitz-carl-von-bach-strasse,chemnitz,"Carl-von-Bach-Straße, Stelzendorf",12.85383,50.80099,2,DE
+chemnitz-an-der-wiesenmuehle,chemnitz,"An der Wiesenmühle, Hexenberg",12.80177,50.81171,4,DE
+chemnitz-gewerbeallee,chemnitz,"Gewerbeallee, Ursprung",12.78187,50.79185,7,DE
+chemnitz-dittersbacher-gewerbering,chemnitz,Dittersbacher Gewerbering,13.05960,50.93092,1,DE
+chemnitz-gottfried-schenker-strasse,chemnitz,"Gottfried-Schenker-Straße, Ottendorf",12.98170,50.92676,6,DE
+chemnitz-bahnhofstrasse,chemnitz,"Bahnhofstraße, Waldsiedlung",12.96043,50.90759,7,DE
+chemnitz-auenblick,chemnitz,"Auenblick, Neukirchen/Erzgebirge",12.85609,50.77212,9,DE
+chemnitz-eichelbergstrasse,chemnitz,"Eichelbergstraße, Pleißa",12.75894,50.82398,9,DE
+chemnitz-johann-esche-strasse,chemnitz,"Johann-Esche-Straße, Kändler",12.78916,50.84834,4,DE
+chemnitz-gleisstrasse,chemnitz,"Gleisstraße, Lugau",12.75671,50.74738,6,DE
+chemnitz-leipziger-strasse,chemnitz,"Leipziger Straße, Röhrsdorf",12.83654,50.87169,2,DE
+chemnitz-industriestrasse,chemnitz,"Industriestraße, Diethensdorf",12.85374,50.95069,15,DE
+chemnitz-brunnenstrasse,chemnitz,"Brunnenstraße, Niederlichtenau",13.00622,50.90698,6,DE
+chemnitz-carl-hamel-strasse,chemnitz,"Carl-Hamel-Straße, Kappel",12.88114,50.81182,3,DE
+chemnitz-otto-schmerbach-strasse,chemnitz,"Otto-Schmerbach-Straße, Siegmar",12.84814,50.81541,3,DE
+chemnitz-kauffahrtei,chemnitz,"Kauffahrtei, Helbersdorf",12.90509,50.80239,5,DE
+chemnitz-blankenburgstrasse,chemnitz,"Blankenburgstraße, Hermann-Löns-Siedlung",12.90697,50.86385,2,DE
+chemnitz-clemens-winkler-strasse,chemnitz,"Clemens-Winkler-Straße, Schönau",12.86405,50.81184,1,DE
+chemnitz-schulstrasse,chemnitz,"Schulstraße, Altchemnitz",12.91589,50.79133,7,DE
+chemnitz-ostring,chemnitz,"Ostring, Limbach",12.78051,50.85983,2,DE
+chemnitz-roehrsdorfer-allee,chemnitz,Röhrsdorfer Allee,12.85420,50.86725,2,DE
+chemnitz-fischweg,chemnitz,"Fischweg, Furth",12.91597,50.86351,4,DE
+chemnitz-weideweg,chemnitz,"Weideweg, Rottluff",12.85820,50.82849,2,DE
+chemnitz-neefestrasse,chemnitz,"Neefestraße, Reichenbrand",12.81219,50.81245,3,DE
+chemnitz-johann-esche-strasse-2,chemnitz,"Johann-Esche-Straße, Helbersdorf",12.90461,50.80956,6,DE
+chemnitz-suedstrasse,chemnitz,"Südstraße, Neukirchen/Erzgebirge",12.86511,50.77300,10,DE
+chemnitz-kaendler,chemnitz,Kändler,12.78911,50.84252,5,DE
+cottbus-industriepark-cottbus-ost,cottbus,"Industriepark Cottbus-Ost, Grötsch - Groźišćo",14.48226,51.78990,7,DE
+cottbus-am-grossen-spreewehr,cottbus,"Am Großen Spreewehr, Sandow - Žandow",14.34944,51.77183,10,DE
+cottbus-zeppelinstrasse,cottbus,"Zeppelinstraße, Krieschow - Kśišow",14.15897,51.76117,7,DE
+cottbus-waisenstrasse,cottbus,"Waisenstraße, Ströbitz - Strobice",14.31525,51.75541,7,DE
+cottbus-am-bahnhof,cottbus,"Am Bahnhof, Peitz - Picnjo",14.40947,51.86438,17,DE
+cottbus-felix-meyer-strasse,cottbus,"Felix-Meyer-Straße, Raakow - Rakow",14.22455,51.65004,2,DE
+cottbus-stadtring,cottbus,"Stadtring, Saspow - Zaspy",14.36507,51.77667,11,DE
+cottbus-an-der-b97,cottbus,An der B97,14.47440,51.78647,7,DE
+cottbus-gerhart-hauptmann-strasse,cottbus,"Gerhart-Hauptmann-Straße, Neu Schmellwitz",14.34910,51.77723,11,DE
+cottbus-watowainz,cottbus,"Watowainz, Heinersbrück - Móst",14.48611,51.82814,14,DE
+cottbus-lakomaer-chaussee,cottbus,"Lakomaer Chaussee, Willmersdorf - Rogozno",14.36901,51.79725,15,DE
+cottbus-drebkauer-strasse,cottbus,"Drebkauer Straße, Siewisch - Źiwize",14.20073,51.68866,7,DE
+cottbus-gewerbeparkstrasse,cottbus,"Gewerbeparkstraße, Kolkwitz - Gołkojce",14.25689,51.73788,6,DE
+cottbus-gewerbering,cottbus,"Gewerbering, Krieschow - Kśišow",14.16396,51.76158,7,DE
+cottbus-milkersdorfer-allee,cottbus,"Milkersdorfer Allee, Kunersdorf - Kósobuz",14.18507,51.77105,10,DE
+cottbus-bahnhofstrasse,cottbus,"Bahnhofstraße, Raakow - Rakow",14.21073,51.64668,3,DE
+cottbus-burger-chaussee,cottbus,"Burger Chaussee, Ströbitz - Strobice",14.30371,51.77477,9,DE
+cottbus-gubener-strasse,cottbus,"Gubener Straße, Sandow - Žandow",14.36820,51.76680,9,DE
+cottbus-am-gleis,cottbus,"Am Gleis, Merzdorf - Žylowk",14.38333,51.77273,12,DE
+cottbus-am-seegraben,cottbus,"Am Seegraben, Groß Gaglow - Gogolow",14.30813,51.71612,3,DE
+cottbus-maiberger-strasse,cottbus,"Maiberger Straße, Schmellwitz - Chmjelow",14.32434,51.78521,11,DE
+cottbus-forster-strasse,cottbus,"Forster Straße, Branitz - Rogeńc",14.36981,51.74978,8,DE
+cottbus-hegelstrasse,cottbus,"Hegelstraße, Sachsendorf - Knorawa",14.33260,51.71941,2,DE
+cottbus-gaglower-strasse,cottbus,"Gaglower Straße, Spremberger Vorstadt - Grodkojske pśedměsto",14.32681,51.73574,4,DE
+luebeck-reepschlaegerstrasse,luebeck,"Reepschlägerstraße, Groß Steinrade",10.61047,53.86107,1,DE
+luebeck-hinter-den-kirschkaten,luebeck,"Hinter den Kirschkaten, Genin",10.67592,53.84632,4,DE
+luebeck-niels-bohr-ring,luebeck,"Niels-Bohr-Ring, Karlshof",10.70575,53.89943,8,DE
+luebeck-siemser-landstrasse,luebeck,"Siemser Landstraße, Dänischburg",10.75222,53.91182,1,DE
+luebeck-fabrikstrasse,luebeck,"Fabrikstraße, Schlutup",10.79097,53.89051,7,DE
+luebeck-werner-lauenroth-strasse,luebeck,"Werner-Lauenroth-Straße, Wahrsow",10.82955,53.82087,1,DE
+luebeck-henry-koch-strasse,luebeck,"Henry-Koch-Straße, Ivendorf",10.84082,53.93286,6,DE
+luebeck-baltische-allee,luebeck,"Baltische Allee, Genin",10.65328,53.83708,1,DE
+luebeck-einsiedelstrasse,luebeck,"Einsiedelstraße, Vorwerk",10.69226,53.88639,4,DE
+luebeck-an-der-trave,luebeck,"An der Trave, Schlutup",10.81707,53.88348,9,DE
+luebeck-rapsacker,luebeck,"Rapsacker, Groß Steinrade",10.63120,53.86785,3,DE
+luebeck-seelandstrasse,luebeck,"Seelandstraße, Siems",10.77932,53.90281,1,DE
+luebeck-hafenstrasse,luebeck,"Hafenstraße, Karlshof",10.70772,53.88855,6,DE
+luebeck-herrenwyker-strasse,luebeck,Herrenwyker Straße,10.80075,53.89788,3,DE
+luebeck-malmoestrasse,luebeck,"Malmöstraße, Genin",10.66866,53.83709,3,DE
+luebeck-guertlerweg,luebeck,"Gürtlerweg, Groß Steinrade",10.61998,53.86442,1,DE
+luebeck-spenglerstrasse,luebeck,"Spenglerstraße, Hansfelde",10.59909,53.85566,3,DE
+luebeck-kruppstrasse,luebeck,"Kruppstraße, Genin",10.66664,53.84269,3,DE
+luebeck-kuerschnerwende,luebeck,"Kürschnerwende, Groß Steinrade",10.60981,53.86864,2,DE
+luebeck-posener-strasse,luebeck,"Posener Straße, Vorwerk",10.69426,53.89756,2,DE
+luebeck-ostseestrasse,luebeck,"Ostseestraße, Luschendorf",10.71761,53.99497,3,DE
+luebeck-luebecker-strasse,luebeck,"Lübecker Straße, Bad Schwartau",10.69387,53.91215,1,DE
+luebeck-kronsforder-landstrasse,luebeck,"Kronsforder Landstraße, Niederbüssau",10.64556,53.82187,2,DE
+luebeck-luisenhof,luebeck,"Luisenhof, Siems",10.76594,53.90810,3,DE
+luebeck-an-den-werkstaetten,luebeck,"An den Werkstätten, Herrenwyk",10.81013,53.89768,4,DE
+luebeck-zur-teerhofsinsel,luebeck,"Zur Teerhofsinsel, Karlshof",10.69865,53.90337,2,DE
+luebeck-hafenstrasse-2,luebeck,"Hafenstraße, Innenstadt",10.69127,53.87963,4,DE
+luebeck-geniner-ufer,luebeck,Geniner Ufer,10.67356,53.85183,4,DE
+luebeck-finkenstrasse,luebeck,"Finkenstraße, Sankt Lorenz Süd",10.67532,53.85826,6,DE
+luebeck-steinbrueckerstrasse,luebeck,"Steinbrückerstraße, Hansfelde",10.60465,53.85875,2,DE
+bremen-senator-nolting-hauff-strasse,bremen,"Senator-Nolting-Hauff-Straße, Seehausen",8.70363,53.09933,4,DE
+bremen-ludwig-erhard-strasse,bremen,"Ludwig-Erhard-Straße, Strom",8.72907,53.08182,1,DE
+bremen-senator-borttscheller-strasse,bremen,"Senator-Borttscheller-Straße, Neustädter Häfen",8.74492,53.10396,6,DE
+bremen-suedweststrasse,bremen,"Südweststraße, Oslebshausen",8.73322,53.12671,2,DE
+bremen-sulzbacher-strasse,bremen,"Sulzbacher Straße, Sebaldsbrück",8.90356,53.05351,3,DE
+bremen-malthusstrasse,bremen,"Malthusstraße, Mahndorf",8.96200,53.03995,2,DE
+bremen-carl-benz-strasse,bremen,"Carl-Benz-Straße, Im Föhrenbrok",8.69717,53.14150,2,DE
+bremen-europaallee,bremen,"Europaallee, Dreye",8.87954,53.03353,2,DE
+bremen-rosenheimer-strasse,bremen,"Rosenheimer Straße, Hohweg",8.80308,53.11236,1,DE
+bremen-kirchweyher-strasse,bremen,"Kirchweyher Straße, Dreye",8.87900,53.01098,4,DE
+bremen-cornelius-edzard-strasse,bremen,"Cornelius-Edzard-Straße, Gartenstadt Süd",8.79023,53.05229,1,DE
+bremen-rodendamm,bremen,"Rodendamm, Flüsseviertel",8.77816,53.01841,5,DE
+bremen-hertha-sponer-strasse,bremen,"Hertha-Sponer-Straße, Schriftstellerinnen-Viertel",8.77762,52.99482,4,DE
+bremen-hilligenwarf,bremen,"Hilligenwarf, Klostermoor",8.91881,53.16473,14,DE
+bremen-ludwig-kaufmann-strasse,bremen,"Ludwig-Kaufmann-Straße, Mitte",8.62150,53.05119,3,DE
+bremen-deichstrasse,bremen,"Deichstraße, Eschhofsiedlung",8.62046,53.15907,19,DE
+bremen-feldhusstrasse,bremen,"Feldhusstraße, Hasport/Annenheide",8.64988,53.01704,3,DE
+bremen-seumestrasse,bremen,"Seumestraße, Hohentor",8.78201,53.07461,4,DE
+bremen-im-bruch,bremen,"Im Bruch, Kirchweyhe",8.84929,52.99102,8,DE
+bremen-am-hansastadion,bremen,"Am Hansastadion, Kattenturm",8.82711,53.04515,1,DE
+bremen-carl-friedrich-wilhelm-borgward-strasse,bremen,"Carl-Friedrich-Wilhelm-Borgward-Straße, Uphusen",8.98933,53.02356,3,DE
+bremen-huchtinger-heerstrasse,bremen,"Huchtinger Heerstraße, Mittelshuchting",8.72620,53.05730,2,DE
+bremen-neuer-steindamm,bremen,"Neuer Steindamm, Burgdamm",8.70609,53.16380,3,DE
+bremen-lange-wand,bremen,"Lange Wand, Schlutter",8.58771,53.03739,1,DE
+bremen-deltastrasse,bremen,"Deltastraße, Ritterhude",8.75669,53.19053,5,DE
+bremen-mackenstedter-strasse,bremen,"Mackenstedter Straße, Groß Mackenstedt",8.69896,53.00068,3,DE
+bremen-louis-krages-strasse,bremen,"Louis-Krages-Straße, Lindenhof",8.75163,53.11692,4,DE
+bremen-hermann-koenen-strasse,bremen,"Hermann-Koenen-Straße, Ellener Feld",8.91432,53.06604,4,DE
+bremen-huettenstrasse,bremen,"Hüttenstraße, Industriehäfen",8.70881,53.12966,2,DE
+bremen-rigaer-strasse,bremen,"Rigaer Straße, Überseestadt",8.76852,53.10184,6,DE
+braunschweig-walzwerkstrasse,braunschweig,"Walzwerkstraße, Beddingen",10.42920,52.17118,4,DE
+braunschweig-ruedekenstrasse,braunschweig,"Rüdekenstraße, Beddingen",10.43924,52.19316,4,DE
+braunschweig-hansestrasse,braunschweig,"Hansestraße, Lincoln-Siedlung",10.50634,52.31001,1,DE
+braunschweig-pillmannstrasse,braunschweig,"Pillmannstraße, Watenbüttel",10.47158,52.31820,1,DE
+braunschweig-maria-agnesi-strasse,braunschweig,"Maria-Agnesi-Straße, Broistedt",10.33631,52.19810,5,DE
+braunschweig-maehenkamp,braunschweig,"Mähenkamp, Ölper",10.49698,52.28191,1,DE
+braunschweig-volkmaroder-strasse,braunschweig,"Volkmaroder Straße, Gliesmarode",10.56454,52.28685,5,DE
+braunschweig-schwartzkopffstrasse,braunschweig,"Schwartzkopffstraße, Bebelhof",10.54471,52.24453,3,DE
+braunschweig-raiffeisenstrasse,braunschweig,"Raiffeisenstraße, Vechelde",10.35323,52.25836,13,DE
+braunschweig-buechnerstrasse,braunschweig,"Büchnerstraße, Westliches Ringgebiet",10.49998,52.25288,2,DE
+braunschweig-hauptstrasse,braunschweig,"Hauptstraße, Harvesse",10.40804,52.34736,1,DE
+braunschweig-am-buschkopf,braunschweig,"Am Buschkopf, Linden",10.56619,52.14643,10,DE
+braunschweig-eisenhuettenstrasse,braunschweig,"Eisenhüttenstraße, Watenstedt",10.42219,52.15502,7,DE
+braunschweig-gifhorner-strasse,braunschweig,"Gifhorner Straße, Schwarzer Berg",10.51876,52.29259,2,DE
+braunschweig-hafenstrasse,braunschweig,"Hafenstraße, Veltenhof",10.49131,52.31170,8,DE
+braunschweig-porschestrasse,braunschweig,"Porschestraße, Rühme",10.50954,52.30035,4,DE
+braunschweig-eisenhuettenstrasse-2,braunschweig,"Eisenhüttenstraße, Drütte",10.43260,52.16334,6,DE
+braunschweig-am-gueterverkehrszentrum,braunschweig,"Am Güterverkehrszentrum, Beddingen",10.43869,52.18688,6,DE
+braunschweig-veltenhof,braunschweig,Veltenhof,10.47936,52.31365,12,DE
+braunschweig-grotrian-steinweg-strasse,braunschweig,"Grotrian-Steinweg-Straße, Veltenhof",10.49718,52.31755,7,DE
+braunschweig-gifhorner-strasse-2,braunschweig,"Gifhorner Straße, Lincoln-Siedlung",10.51381,52.31295,3,DE
+braunschweig-hansestrasse-2,braunschweig,"Hansestraße, Veltenhof",10.47991,52.32042,1,DE
+braunschweig-christian-pommer-strasse,braunschweig,"Christian-Pommer-Straße, Watenbüttel",10.46492,52.32289,2,DE
+braunschweig-hannoversche-strasse,braunschweig,"Hannoversche Straße, Lehndorf",10.49620,52.27296,1,DE
+braunschweig-koppestrasse,braunschweig,"Koppestraße, Gliesmarode",10.57554,52.28889,6,DE
+braunschweig-ruehmer-weg,braunschweig,"Rühmer Weg, Siegfriedviertel",10.52834,52.29213,2,DE
+braunschweig-gifhorner-strasse-3,braunschweig,"Gifhorner Straße, Rühme",10.51616,52.30398,3,DE
+braunschweig-ackerstrasse,braunschweig,"Ackerstraße, Bebelhof",10.54254,52.25158,3,DE
+braunschweig-gebrueder-welger-strasse,braunschweig,"Gebrüder-Welger-Straße, Auguststadt",10.51993,52.16445,3,DE
+braunschweig-industriestrasse,braunschweig,"Industriestraße, Bienrode",10.53550,52.32254,4,DE
+stralsund-an-der-werft,stralsund,"An der Werft, Frankenvorstadt",13.10459,54.30226,2,DE
+stralsund-hildebrandshagen,stralsund,Hildebrandshagen,13.14604,54.18170,6,DE
+stralsund-reinberger-strasse,stralsund,"Reinberger Straße, Reinkenhagen",13.19404,54.19860,4,DE
+stralsund-muhlitzer-strasse,stralsund,"Muhlitzer Straße, Samtens",13.28810,54.35195,1,DE
+stralsund-am-isinger-berg,stralsund,"Am Isinger Berg, Martensdorf",12.93548,54.29824,6,DE
+stralsund-hafenstrasse,stralsund,"Hafenstraße, Hafeninsel",13.10129,54.31117,2,DE
+stralsund-ruegendamm,stralsund,"Rügendamm, Dänholm",13.10995,54.30684,1,DE
+stralsund-an-der-werft-2,stralsund,"An der Werft, Franken",13.09928,54.29455,3,DE
+stralsund-waldweg,stralsund,"Waldweg, Martensdorf",12.92048,54.29995,8,DE
+stralsund-breesener-strasse,stralsund,"Breesener Straße, Reeperbahn",13.19171,54.35813,5,DE
+stralsund-altes-dorf,stralsund,"Altes Dorf, Obermützkow",12.93058,54.27599,9,DE
+stralsund-am-umspannwerk,stralsund,Am Umspannwerk,13.08408,54.28869,1,DE
+stralsund-bohrturmstrasse,stralsund,"Bohrturmstraße, Reinkenhagen",13.18862,54.19822,4,DE
+stralsund-an-der-hafenbahn,stralsund,"An der Hafenbahn, Frankenvorstadt",13.10392,54.30804,1,DE
+stralsund-zum-kleinen-daenholm,stralsund,Zum Kleinen Dänholm,13.11929,54.30599,3,DE
+stralsund-am-feldrain,stralsund,"Am Feldrain, Grünhufe",13.02462,54.30196,3,DE
+stralsund-langendorfer-berg,stralsund,Langendorfer Berg,13.00835,54.30103,3,DE
+stralsund-agnes-bluhm-strasse,stralsund,"Agnes-Bluhm-Straße, Am Lüssower Berg",13.05014,54.28184,2,DE
+stralsund-am-bahnuebergang,stralsund,"Am Bahnübergang, Schrammsche Mühle",13.05980,54.30719,2,DE
+stralsund-neuenpleener-strasse,stralsund,Neuenpleener Straße,12.93459,54.35425,14,DE
+stralsund-gustower-weg,stralsund,"Gustower Weg, Süd",13.11381,54.27263,3,DE
+stralsund-kransdorf,stralsund,Kransdorf,13.19785,54.32859,12,DE
+stralsund-gruenhufer-bogen,stralsund,"Grünhufer Bogen, Stadtkoppel",13.04461,54.30989,2,DE
+stralsund-prohner-landweg,stralsund,"Prohner Landweg, Klausdorf",13.01970,54.40126,13,DE
+goettingen-rudolf-winkel-strasse,goettingen,"Rudolf-Winkel-Straße, Weststadt",9.90406,51.54611,3,DE
+goettingen-tiefe-breite,goettingen,"Tiefe Breite, Adelebsen",9.75868,51.57333,11,DE
+goettingen-groner-siekanger,goettingen,"Groner Siekanger, Grone-Süd",9.89527,51.51943,2,DE
+goettingen-in-der-dehne,goettingen,"In der Dehne, Dransfeld",9.76581,51.50490,8,DE
+goettingen-muehlenweg,goettingen,"Mühlenweg, Bovenden",9.93294,51.59992,1,DE
+goettingen-industriestrasse,goettingen,"Industriestraße, Angerstein",9.93647,51.62264,1,DE
+goettingen-eisenbreite,goettingen,"Eisenbreite, Holtensen",9.88812,51.55663,1,DE
+goettingen-karl-arnold-strasse,goettingen,"Karl-Arnold-Straße, Grone",9.88272,51.54318,2,DE
+goettingen-grosse-breite,goettingen,"Große Breite, Lutteranger",9.92379,51.56020,1,DE
+goettingen-raiffeisenstrasse,goettingen,"Raiffeisenstraße, Rosdorf",9.91151,51.50860,5,DE
+goettingen-industriestrasse-2,goettingen,"Industriestraße, Grone",9.89976,51.54065,3,DE
+goettingen-robert-bosch-breite,goettingen,"Robert-Bosch-Breite, Hagenberg",9.89226,51.54834,2,DE
+goettingen-marie-curie-strasse,goettingen,"Marie-Curie-Straße, Hagenberg",9.89834,51.55386,1,DE
+goettingen-hermann-kolbe-strasse,goettingen,"Hermann-Kolbe-Straße, Elliehausen",9.88020,51.55358,1,DE
+goettingen-leinetal,goettingen,"Leinetal, Bovenden",9.92444,51.59662,1,DE
+goettingen-sophia-weg,goettingen,"Sophia-Weg, Klein Lengden",10.01110,51.49177,10,DE
+goettingen-carl-mahr-strasse,goettingen,"Carl-Mahr-Straße, Leineberg",9.92629,51.52514,6,DE
+goettingen-ottostrasse,goettingen,"Ottostraße, Kiesseekarree",9.94239,51.51186,8,DE
+goettingen-am-kreuzweg,goettingen,"Am Kreuzweg, Groß Schneen",9.92894,51.43994,6,DE
+goettingen-jochen-busch-strasse,goettingen,"Jochen-Busch-Straße, Angerstein",9.93174,51.60602,1,DE
+goettingen-am-gueterverkehrszentrum,goettingen,"Am Güterverkehrszentrum, Nordstadt",9.92775,51.55042,1,DE
+goettingen-grabenbreite,goettingen,"Grabenbreite, Rosdorf",9.90953,51.50213,6,DE
+goettingen-hambergring,goettingen,"Hambergring, Leineberg",9.91008,51.51560,3,DE
+goettingen-an-der-rampe,goettingen,"An der Rampe, Adelebsen",9.76403,51.58108,11,DE
+goettingen-graetzelstrasse,goettingen,"Grätzelstraße, Weststadt",9.90697,51.54240,4,DE
+goettingen-rudolf-wissell-strasse,goettingen,"Rudolf-Wissell-Straße, Holtensen",9.89204,51.55474,1,DE
+goettingen-florenz-sartorius-strasse,goettingen,"Florenz-Sartorius-Straße, Weststadt",9.89583,51.54440,2,DE
+goettingen-otto-brenner-strasse,goettingen,"Otto-Brenner-Straße, Grone",9.88958,51.54403,2,DE
+goettingen-wilhelm-lambrecht-strasse,goettingen,"Wilhelm-Lambrecht-Straße, Hagenberg",9.90552,51.54905,3,DE
+goettingen-otto-brenner-strasse-2,goettingen,"Otto-Brenner-Straße, Holtensen",9.88899,51.55248,1,DE
+szczecin-pomorska,szczecin,"Pomorska, Rogownik",14.67717,53.38771,9,PL
+szczecin-lady,szczecin,"Łady, Grabowo",14.57361,53.43584,29,PL
+szczecin-debogorska,szczecin,"Dębogórska, Bystrzyk",14.59011,53.45915,34,PL
+szczecin-lowiecka,szczecin,"Łowiecka, Kraśnica",14.61197,53.48512,45,PL
+szczecin-kablowa,szczecin,"Kablowa, Osiedle Załom",14.73897,53.42644,7,PL
+szczecin-szczawiowa,szczecin,"Szczawiowa, Osiedle Ustronie",14.53216,53.39828,12,PL
+szczecin-szczecinska,szczecin,"Szczecińska, Zielona Górka",14.40458,53.48434,26,PL
+szczecin-cynkowa,szczecin,"Cynkowa, Trzebusz",14.71602,53.40372,2,PL
+szczecin-wolframowa,szczecin,"Wolframowa, Dunikowo",14.73342,53.38950,3,PL
+szczecin-lubczynska,szczecin,"Lubczyńska, Kniewo",14.70597,53.41802,7,PL
+szczecin-jesienna,szczecin,"Jesienna, Osiedle Nad Płonią",14.66197,53.38843,12,PL
+szczecin-ludowa,szczecin,"Ludowa, Drzetowo",14.58321,53.45069,35,PL
+szczecin-nad-odra,szczecin,"Nad Odrą, Stołczyn",14.61289,53.49826,46,PL
+szczecin-pomorska-2,szczecin,"Pomorska, Krzekoszów",14.68253,53.38299,10,PL
+szczecin-tomasza-nocznickiego,szczecin,"Tomasza Nocznickiego, Drzetowo-Grabowo",14.57598,53.44270,29,PL
+szczecin-tama-pomorzanska,szczecin,"Tama Pomorzańska, Pomorzany",14.53838,53.40592,13,PL
+szczecin-karola-balinskiego,szczecin,"Karola Balińskiego, Płonia",14.73605,53.35895,5,PL
+szczecin-wspolna,szczecin,"Wspólna, Zdroje",14.62294,53.38099,13,PL
+szczecin-santocka,szczecin,"Santocka, Świerczewo",14.51239,53.42600,14,PL
+szczecin-fabryczna,szczecin,"Fabryczna, Police",14.55921,53.55434,59,PL
+szczecin-waleriana-lukasinskiego,szczecin,"Waleriana Łukasińskiego, Osiedle Somosierry",14.48323,53.43872,17,PL
+szczecin-hangarowa,szczecin,"Hangarowa, Słoneczne",14.65050,53.38764,15,PL
+szczecin-kniewo,szczecin,Kniewo,14.71357,53.42411,7,PL
+szczecin-lipowa,szczecin,"Lipowa, Kraśnica",14.60781,53.47923,44,PL
+szczecin-obotrycka,szczecin,"Obotrycka, Żelechowa",14.57316,53.45939,33,PL
+szczecin-kamienna,szczecin,"Kamienna, Police",14.56074,53.56065,68,PL
+szczecin-swiatowida,szczecin,"Światowida, Golęcino",14.59881,53.46881,42,PL
+szczecin-uranowa,szczecin,"Uranowa, Trzebusz",14.70701,53.40503,2,PL
+szczecin-debogorska-2,szczecin,"Dębogórska, Żelechowa",14.58501,53.45443,34,PL
+szczecin-kablowa-2,szczecin,"Kablowa, Załom-Kasztanowe",14.73525,53.43045,8,PL
+zielonagora-nowy-kisielin-antoniego-wysockiego,zielonagora,Nowy Kisielin-Antoniego Wysockiego,15.61470,51.92729,4,PL
+zielonagora-kwiatowa,zielonagora,"Kwiatowa, Górki Małe",15.59863,52.04005,5,PL
+zielonagora-foluszowa,zielonagora,"Foluszowa, Osiedle Leśny Dwór",15.47000,51.95636,11,PL
+zielonagora-gorzowska,zielonagora,"Gorzowska, Chynów",15.54690,51.95863,22,PL
+zielonagora-jeleniow,zielonagora,Jeleniów,15.46922,51.84651,18,PL
+zielonagora-stary-kisielin-dworcowa,zielonagora,"Stary Kisielin-Dworcowa, Zatorze",15.58670,51.93831,4,PL
+zielonagora-generala-jaroslawa-dabrowskiego,zielonagora,"Generała Jarosława Dąbrowskiego, Osiedle Winnica",15.48873,51.94934,9,PL
+zielonagora-nowy-kisielin-nowa,zielonagora,Nowy Kisielin-Nowa,15.60129,51.92541,3,PL
+zielonagora-dekoracyjna,zielonagora,"Dekoracyjna, Osiedle Batorego",15.48629,51.95669,10,PL
+zielonagora-lesna,zielonagora,"Leśna, Niedoradz",15.67501,51.87755,3,PL
+zielonagora-aleja-wojska-polskiego,zielonagora,"Aleja Wojska Polskiego, Osiedle Winnica",15.49509,51.94023,7,PL
+zielonagora-nowy-kisielin,zielonagora,Nowy Kisielin,15.60792,51.92783,4,PL
+zielonagora-nowy-kisielin-naukowa,zielonagora,Nowy Kisielin-Naukowa,15.61246,51.92298,4,PL
+zielonagora-nowy-kisielin-innowacyjna,zielonagora,Nowy Kisielin-Innowacyjna,15.61875,51.92500,5,PL
+zielonagora-osiedle-lesny-dwor,zielonagora,Osiedle Leśny Dwór,15.46355,51.95589,12,PL
+zielonagora-naftowa,zielonagora,"Naftowa, Osiedle Leśny Dwór",15.46697,51.95356,11,PL
+zielonagora-chynow,zielonagora,Chynów,15.55457,51.95999,21,PL
+zielonagora-stary-kisielin-zatorze,zielonagora,Stary Kisielin-Zatorze,15.59159,51.93946,4,PL
+zielonagora-foluszowa-2,zielonagora,"Foluszowa, Osiedle Zacisze",15.48143,51.94738,9,PL
+zielonagora-zjednoczenia,zielonagora,"Zjednoczenia, Osiedle Zacisze",15.47736,51.95442,10,PL
+zielonagora-ksiezycowa,zielonagora,"Księżycowa, Słone",15.41159,51.92038,27,PL
+zielonagora-zawada-zielonogorska,zielonagora,Zawada-Zielonogórska,15.56530,51.99413,14,PL
+zielonagora-kozuchowska,zielonagora,"Kożuchowska, Osiedle Wygoda",15.50879,51.91816,5,PL
+zielonagora-podgorna,zielonagora,"Podgórna, Osiedle Tysiąclecia",15.51382,51.93985,6,PL
+wroclaw-fabryczna,wroclaw,"Fabryczna, Popowice Południowe",16.99134,51.10911,7,PL
+wroclaw-jesionowa,wroclaw,"Jesionowa, Chrzanów",16.94275,50.99107,8,PL
+wroclaw-fabryczna-2,wroclaw,"Fabryczna, Biskupice Podgórne",16.88938,51.04266,1,PL
+wroclaw-janowska,wroclaw,"Janowska, Janówek",16.90587,51.19418,12,PL
+wroclaw-przedwiosnie,wroclaw,"Przedwiośnie, Zakrzów",17.11799,51.16063,4,PL
+wroclaw-stargardzka,wroclaw,"Stargardzka, Kuźniki",16.95069,51.13150,3,PL
+wroclaw-teczowa,wroclaw,"Tęczowa, Bielany Wrocławskie",16.95862,51.04049,13,PL
+wroclaw-jerzmanowska,wroclaw,"Jerzmanowska, Osiniec",16.90579,51.12671,5,PL
+wroclaw-mydlana,wroclaw,"Mydlana, Swojczyce",17.11436,51.11752,30,PL
+wroclaw-starodworska,wroclaw,"Starodworska, Mokry Dwór",17.12078,51.07202,23,PL
+wroclaw-polna,wroclaw,"Polna, Kamień",17.21307,51.18009,10,PL
+wroclaw-generala-tadeusza-rozwadowskiego,wroclaw,"Generała Tadeusza Rozwadowskiego, Siechnice",17.16581,51.02893,19,PL
+wroclaw-zachodnia,wroclaw,"Zachodnia, Siechnice",17.13097,51.04313,14,PL
+wroclaw-zmigrodzka,wroclaw,"Żmigrodzka, Różanka",17.03084,51.14597,7,PL
+wroclaw-ibn-siny-awicenny,wroclaw,"Ibn Siny Awicenny, Oporów",16.95139,51.08742,4,PL
+wroclaw-pogodna,wroclaw,"Pogodna, Psary",17.03301,51.19621,2,PL
+wroclaw-kwidzynska,wroclaw,"Kwidzyńska, Mirowiec",17.08558,51.13190,14,PL
+wroclaw-bierutowska,wroclaw,"Bierutowska, Miłostów",17.15380,51.15624,11,PL
+wroclaw-innowacyjna,wroclaw,"Innowacyjna, Tyniec Mały",16.90124,51.01719,4,PL
+wroclaw-inwestycyjna,wroclaw,"Inwestycyjna, Domasław",16.96224,51.00006,9,PL
+wroclaw-ryszarda-chomicza,wroclaw,"Ryszarda Chomicza, Nowa Wieś Wrocławska",16.91699,51.03470,19,PL
+wroclaw-zwirowa,wroclaw,"Żwirowa, Złotniki",16.87327,51.13488,8,PL
+wroclaw-generala-iwana-polbina,wroclaw,"Generała Iwana Połbina, Kozanów",16.97396,51.14095,10,PL
+wroclaw-kielczowska,wroclaw,"Kiełczowska, Osiedle Bolesława Krzywoustego",17.12543,51.14668,10,PL
+wroclaw-pelczynska,wroclaw,"Pełczyńska, Widawa",17.00689,51.16008,8,PL
+wroclaw-koreanska,wroclaw,"Koreańska, Biskupice Podgórne",16.88833,51.02473,2,PL
+wroclaw-belgijska,wroclaw,"Belgijska, Bielany Wrocławskie",16.94269,51.03590,17,PL
+wroclaw-elcka,wroclaw,"Ełcka, Kowale",17.10619,51.12632,14,PL
+wroclaw-mokronoska,wroclaw,"Mokronoska, Oporów",16.94915,51.07631,2,PL
+opole-polnocna,opole,"Północna, Sławice",17.87609,50.69264,16,PL
+opole-odrzanska,opole,"Odrzańska, Okół",17.96598,50.59988,17,PL
+opole-kepska,opole,"Kępska, Zakrzów",17.91403,50.69475,16,PL
+opole-zielonogorska,opole,"Zielonogórska, Malinka",17.96353,50.66585,23,PL
+opole-marka-z-jemielnicy,opole,"Marka z Jemielnicy, Nowa Wieś Królewska",17.93547,50.65169,23,PL
+opole-wspolna,opole,"Wspólna, Półwieś",17.87075,50.67377,16,PL
+opole-wygonowa,opole,"Wygonowa, Osiedle Medyk",17.99124,50.67945,30,PL
+opole-berylowa,opole,"Berylowa, Metalchem",17.95998,50.60810,17,PL
+opole-magazynowa,opole,"Magazynowa, Zakrzów",17.91263,50.68301,17,PL
+opole-wschodnia,opole,"Wschodnia, Kolonia Gosławicka",17.98210,50.65940,27,PL
+opole-polnocna-2,opole,"Północna, Bierkowice",17.87097,50.68808,14,PL
+opole-tadeusza-rejtana,opole,"Tadeusza Rejtana, Nowa Wieś Królewska",17.95492,50.66059,22,PL
+opole-glogowska,opole,"Głogowska, Nowa Wieś Królewska",17.96543,50.65848,24,PL
+opole-dzialkowa,opole,"Działkowa, Zakrzów",17.92253,50.69111,18,PL
+opole-budowlanych,opole,"Budowlanych, Wróblin",17.90820,50.69969,15,PL
+opole-oswiecimska,opole,"Oświęcimska, Groszowice",17.96453,50.62374,18,PL
+opole-tartaczna,opole,"Tartaczna, Suchy Bór",18.03552,50.65913,52,PL
+opole-parkowa,opole,"Parkowa, Osiedle",17.87211,50.58235,26,PL
+opole-kurkowa,opole,"Kurkowa, Borki",17.88352,50.73001,21,PL
+opole-oleska,opole,"Oleska, Gosławice",17.94376,50.68507,21,PL
+opole-koscielna,opole,"Kościelna, Kąty Opolskie",17.98545,50.55964,10,PL
+opole-juliusza-slowackiego,opole,"Juliusza Słowackiego, Kępa",17.94106,50.71459,18,PL
+opole-dworska,opole,"Dworska, Zaodrze",17.89893,50.65982,19,PL
+opole-podmiejska,opole,"Podmiejska, Folwark",17.93951,50.63425,21,PL
+opole-czestochowska,opole,"Częstochowska, Kolonia Gosławicka",17.99286,50.67285,27,PL
+opole-wroclawska,opole,"Wrocławska, Nadodrze",17.90770,50.67534,16,PL
+opole-wspolna-2,opole,"Wspólna, Bierkowice",17.86966,50.67958,14,PL
+opole-firmowa,opole,"Firmowa, Grudzice",17.97337,50.65158,26,PL
+opole-kobaltowa,opole,"Kobaltowa, Metalchem",17.96882,50.60853,16,PL
+opole-fabryczna,opole,"Fabryczna, Śródmieście",17.94251,50.66175,21,PL
+katowice-magazynowa,katowice,"Magazynowa, Stachowe",19.13219,50.36850,31,PL
+katowice-stalowa,katowice,"Stalowa, Chebzie",18.88037,50.29585,9,PL
+katowice-wojska-polskiego,katowice,"Wojska Polskiego, Osiedle Traugutta",19.17232,50.26083,5,PL
+katowice-gabriela-narutowicza,katowice,"Gabriela Narutowicza, Chorzów Stary",18.97314,50.31273,11,PL
+katowice-ksiedza-majora-karola-wozniaka,katowice,"Księdza majora Karola Woźniaka, Stawiska",19.10443,50.25340,30,PL
+katowice-budowlana,katowice,"Budowlana, Pniaki",19.04442,50.28005,3,PL
+katowice-walowa,katowice,"Wałowa, Wilkowyje",18.95655,50.14659,17,PL
+katowice-piaskowa,katowice,"Piaskowa, Wysoki Brzeg",19.17726,50.20126,3,PL
+katowice-luzycka,katowice,"Łużycka, Dymitrow",18.89575,50.35249,5,PL
+katowice-tadeusza-boya-zelenskiego,katowice,"Tadeusza Boya-Żeleńskiego, Kolonia Boże Dary",19.00994,50.17833,17,PL
+katowice-karola-miarki,katowice,"Karola Miarki, Ćmok",19.13278,50.23264,4,PL
+katowice-hutnicza,katowice,"Hutnicza, Zawodzie",19.05690,50.25494,19,PL
+katowice-lesna,katowice,"Leśna, Biadacz",18.94722,50.27153,3,PL
+katowice-bytomska,katowice,"Bytomska, Michałkowice",18.99767,50.33118,10,PL
+katowice-stalowa-2,katowice,"Stalowa, Bobrek",18.86622,50.33921,8,PL
+katowice-zawiszy-czarnego,katowice,"Zawiszy Czarnego, Zamoście",19.09866,50.14418,1,PL
+katowice-podmiejska,katowice,"Podmiejska, Osiedle Pod Lipami",18.92515,50.37151,1,PL
+katowice-jana-iii-sobieskiego,katowice,"Jana III Sobieskiego, Śródmieście",19.17803,50.32531,7,PL
+katowice-koszykowa,katowice,"Koszykowa, Stare Panewniki",18.92378,50.22241,11,PL
+katowice-minerow,katowice,"Minerów, Osiedle Kowalczyka",19.22501,50.27145,4,PL
+katowice-wojkowicka,katowice,"Wojkowicka, Specjalna Strefa Ekonomiczna",19.07032,50.33488,9,PL
+katowice-mariacka,katowice,"Mariacka, Pogoń",19.13397,50.28907,4,PL
+katowice-johna-baildona,katowice,"Johna Baildona, Dąb",18.99850,50.26819,5,PL
+katowice-walentego-rozdzienskiego,katowice,"Walentego Roździeńskiego, Jutrzyny",18.97040,50.34621,6,PL
+katowice-tadeusza-kosciuszki,katowice,"Tadeusza Kościuszki, Nowy Będzin",19.13626,50.31388,5,PL
+katowice-wspolna,katowice,"Wspólna, Gronie",18.91885,50.16323,23,PL
+katowice-sztygarska,katowice,"Sztygarska, Chropaczów",18.91130,50.31821,16,PL
+katowice-daimlera-gottlieba,katowice,"Daimlera Gottlieba, Borki",19.09736,50.28429,1,PL
+katowice-zaopusta,katowice,Zaopusta,18.97711,50.16746,15,PL
+katowice-stalowa-3,katowice,"Stalowa, Osiedle Orkana",18.98591,50.22238,4,PL
+liberec-belgicka,liberec,"Belgická, Rýnovice",15.15187,50.73905,4,CZ
+liberec-obchodni,liberec,"Obchodní, Staré Pavlovice",15.01836,50.77847,3,CZ
+liberec-kaplanova,liberec,"Kaplanova, Pilínkov",15.03815,50.73156,4,CZ
+liberec-majova,liberec,"Májová, U cihelny",15.08556,50.74369,3,CZ
+liberec-udolni,liberec,"Údolní, Dolní Rychnov",15.14586,50.68625,9,CZ
+liberec-ceske-mladeze,liberec,"České mládeže, Malé Doubí",15.03928,50.74373,4,CZ
+liberec-ceskoslovenske-armady,liberec,"Československé armády, Rýnovice",15.14397,50.74452,3,CZ
+liberec-pivovarska,liberec,"Pivovarská, U pivovaru",15.08577,50.75110,2,CZ
+liberec-u-nisy,liberec,"U Nisy, Dolní Chrastava",14.94933,50.81444,1,CZ
+liberec-jablonecka,liberec,"Jablonecká, Nová Ves nad Nisou",15.22815,50.72531,14,CZ
+liberec-milirova,liberec,"Milířová, Dolina",15.18789,50.71821,12,CZ
+liberec-zahradni,liberec,"Zahradní, Nové Pavlovice",15.04631,50.77712,2,CZ
+liberec-bocni,liberec,"Boční, Dolní Dobrá Voda",15.16517,50.69635,12,CZ
+liberec-husova,liberec,"Husova, Český Dub IV",14.99362,50.65729,9,CZ
+liberec-manesova,liberec,"Mánesova, Hodkovice nad Mohelkou",15.09395,50.66985,1,CZ
+liberec-slepa,liberec,"Slepá, Horní Růžodol",15.04627,50.75685,5,CZ
+liberec-bosenska,liberec,"Bosenská, Františkov",15.02961,50.76747,3,CZ
+liberec-na-mlynku,liberec,"Na Mlýnku, Staré Pavlovice",15.04184,50.78781,3,CZ
+liberec-rochlicka,liberec,"Rochlická, U cihelny",15.07691,50.74663,2,CZ
+liberec-doubska,liberec,"Doubská, U Nisy",15.05509,50.74647,3,CZ
+liberec-rynovice,liberec,Rýnovice,15.14847,50.74262,4,CZ
+liberec-doubska-2,liberec,"Doubská, Vesec",15.05685,50.74088,2,CZ
+liberec-hanychovska,liberec,"Hanychovská, Jeřáb",15.04167,50.76269,4,CZ
+liberec-husitska,liberec,"Husitská, U Janova Dolu",15.03029,50.75574,6,CZ
+frankfurtoder-werkbahnhof,frankfurtoder,"Werkbahnhof, Wiesenau",14.59464,52.21620,13,DE
+frankfurtoder-am-grossen-dreieck,frankfurtoder,"Am Großen Dreieck, Gartenstadt",14.50021,52.32463,4,DE
+frankfurtoder-georg-schacht-strasse,frankfurtoder,"Georg-Schacht-Straße, Finkenheerd",14.55970,52.25660,7,DE
+frankfurtoder-dorfstrasse,frankfurtoder,"Dorfstraße, Nowy Lubusz",14.51521,52.40043,16,DE
+frankfurtoder-jugendschacht,frankfurtoder,"Jugendschacht, Lossow",14.56283,52.27383,6,DE
+frankfurtoder-tobias-magirus-strasse,frankfurtoder,"Tobias-Magirus-Straße, Markendorf",14.47822,52.28900,6,DE
+frankfurtoder-bertha-von-suttner-strasse,frankfurtoder,"Bertha-von-Suttner-Straße, Markendorf",14.48551,52.30923,3,DE
+frankfurtoder-litauische-strasse,frankfurtoder,"Litauische Straße, Pagram",14.47669,52.32476,2,DE
+frankfurtoder-jacobsdorf,frankfurtoder,Jacobsdorf,14.35186,52.32368,1,DE
+frankfurtoder-kliestower-weg,frankfurtoder,"Kliestower Weg, Lebuser Vorstadt",14.53805,52.36237,11,DE
+frankfurtoder-nordstrasse,frankfurtoder,"Nordstraße, Lichtenberg",14.45907,52.31403,2,DE
+frankfurtoder-schubertstrasse,frankfurtoder,"Schubertstraße, Nuhnenvorstadt",14.49048,52.35588,5,DE
+frankfurtoder-kirchsteig,frankfurtoder,"Kirchsteig, Müllrose",14.43638,52.24343,5,DE
+frankfurtoder-friedhofsweg,frankfurtoder,"Friedhofsweg, Hohenwalde",14.43406,52.28115,5,DE
+frankfurtoder-gartenstrasse,frankfurtoder,Gartenstraße,14.43201,52.44858,12,DE
+frankfurtoder-georg-simon-ohm-strasse,frankfurtoder,"Georg-Simon-Ohm-Straße, Markendorf",14.47649,52.29203,5,DE
+frankfurtoder-gerhard-neumann-strasse,frankfurtoder,"Gerhard-Neumann-Straße, Markendorf",14.47006,52.29227,4,DE
+frankfurtoder-lise-meitner-strasse,frankfurtoder,"Lise-Meitner-Straße, Markendorf",14.48167,52.31207,3,DE
+frankfurtoder-pagram,frankfurtoder,Pagram,14.48107,52.32240,3,DE
+frankfurtoder-bahnhofstrasse,frankfurtoder,"Bahnhofstraße, Jacobsdorf",14.33951,52.32513,1,DE
+frankfurtoder-marie-curie-strasse,frankfurtoder,"Marie-Curie-Straße, Markendorf",14.47761,52.30664,3,DE
+frankfurtoder-konrad-zuse-strasse,frankfurtoder,"Konrad-Zuse-Straße, Markendorf",14.48077,52.30306,2,DE
+frankfurtoder-goepelstrasse,frankfurtoder,"Goepelstraße, Lebuser Vorstadt",14.53728,52.35926,9,DE
+frankfurtoder-im-technologiepark,frankfurtoder,"Im Technologiepark, Gartenstadt",14.49418,52.31788,3,DE
+erfurt-an-der-flurscheide,erfurt,"An der Flurscheide, Azmannsdorf",11.12028,50.98539,4,DE
+erfurt-gerhard-hoeltje-strasse,erfurt,"Gerhard-Höltje-Straße, Rudisleben",10.94601,50.85798,4,DE
+erfurt-erfurter-landstrasse,erfurt,"Erfurter Landstraße, Stotternheim",11.04238,51.04410,1,DE
+erfurt-erlgrund,erfurt,"Erlgrund, Kerspleben",11.09500,51.00218,2,DE
+erfurt-gustav-tauschek-strasse,erfurt,"Gustav-Tauschek-Straße, Melchendorf",11.08498,50.95255,3,DE
+erfurt-elxlebener-strasse,erfurt,"Elxlebener Straße, Kühnhausen",10.98345,51.04278,3,DE
+erfurt-gewerbestrasse,erfurt,"Gewerbestraße, Vieselbach",11.15010,51.00443,8,DE
+erfurt-zeulenrodaer-strasse,erfurt,"Zeulenrodaer Straße, Wohnanlage am Kilianipark",10.99808,51.01802,7,DE
+erfurt-kalkreisse,erfurt,"Kalkreiße, Güterbahnhof / Kalkreiße",11.05505,50.98000,4,DE
+erfurt-suelzenbruecker-strasse,erfurt,"Sülzenbrücker Straße, Apfelstädt",10.89044,50.89827,3,DE
+erfurt-industriestrasse,erfurt,"Industriestraße, Thörey",10.92661,50.88758,2,DE
+erfurt-kreuzweg,erfurt,"Kreuzweg, Grabsleben",10.82675,50.93928,8,DE
+erfurt-blumenstrasse,erfurt,"Blumenstraße, Andreasvorstadt",11.00185,50.98468,3,DE
+erfurt-am-rasenrain,erfurt,"Am Rasenrain, Jacobsenviertel",11.03829,51.00540,3,DE
+erfurt-guenter-junkes-strasse,erfurt,"Günter-Junkes-Straße, Isseroda",11.21870,50.95420,3,DE
+erfurt-wolff-knippenberg-strasse,erfurt,"Wolff-Knippenberg-Straße, Rehestädt",10.94306,50.87157,3,DE
+erfurt-stotternheimer-strasse,erfurt,"Stotternheimer Straße, Hohenwinden",11.03746,51.03056,1,DE
+erfurt-flurzaun,erfurt,"Flurzaun, Neudietendorf",10.90478,50.91143,4,DE
+erfurt-in-der-hochstedter-ecke,erfurt,In der Hochstedter Ecke,11.13093,50.97584,4,DE
+erfurt-rudislebener-allee,erfurt,Rudislebener Allee,10.96042,50.85935,4,DE
+erfurt-august-roebling-strasse,erfurt,"August-Röbling-Straße, Roter Berg",11.00970,51.02342,4,DE
+erfurt-heinrich-sorge-strasse,erfurt,"Heinrich-Sorge-Straße, Vieselbach",11.13375,50.99578,5,DE
+erfurt-bei-den-froschaeckern,erfurt,"Bei den Froschäckern, Linderbach",11.11916,50.97708,3,DE
+erfurt-fichtenweg,erfurt,"Fichtenweg, Kerspleben",11.08897,50.99827,2,DE
+erfurt-bergrat-voigt-strasse,erfurt,"Bergrat-Voigt-Straße, Hohenwinden",11.04515,51.03551,2,DE
+erfurt-dr-bonnet-weg,erfurt,"Dr.-Bonnet-Weg, Rudisleben",10.95848,50.85406,4,DE
+erfurt-muehlweg,erfurt,"Mühlweg, Moskauer Platz",11.00673,51.01726,4,DE
+erfurt-alte-mittelhaeuser-strasse,erfurt,"Alte Mittelhäuser Straße, Mittelhausen",11.00761,51.02933,5,DE
+erfurt-am-herrenberg,erfurt,"Am Herrenberg, Niedernissa",11.09737,50.94966,3,DE
+erfurt-werner-von-siemens-strasse,erfurt,"Werner-von-Siemens-Straße, Jacobsenviertel",11.02921,51.00782,4,DE
+jena-escherodaer-weg,jena,"Escherodaer Weg, Eckolstädt",11.63125,51.03880,29,DE
+jena-moritz-von-rohr-strasse,jena,"Moritz-von-Rohr-Straße, Süd",11.57056,50.91780,7,DE
+jena-goeschwitzer-strasse,jena,"Göschwitzer Straße, Burgau",11.59541,50.89131,2,DE
+jena-am-kalkteich,jena,"Am Kalkteich, Heusdorf",11.53612,51.03778,16,DE
+jena-am-nasstal,jena,"Am Naßtal, Maua",11.59992,50.86263,1,DE
+jena-safransgarten,jena,"Safransgarten, Umpferstedt",11.41682,50.97880,5,DE
+jena-am-bahnhof,jena,"Am Bahnhof, Großschwabhausen",11.47881,50.93592,5,DE
+jena-am-tiefen-graben,jena,"Am tiefen Graben, Heusdorf",11.54173,51.02317,18,DE
+jena-sulzaer-strasse,jena,"Sulzaer Straße, Heusdorf",11.52379,51.03123,14,DE
+jena-otto-schott-strasse,jena,"Otto-Schott-Straße, Süd",11.57674,50.92355,8,DE
+jena-konrad-zuse-strasse,jena,"Konrad-Zuse-Straße, Lobeda West",11.59770,50.88497,1,DE
+jena-grossschwabhaeuser-strasse,jena,"Großschwabhäuser Straße, Kleinschwabhausen",11.46948,50.93281,4,DE
+jena-christian-eckardt-strasse,jena,"Christian-Eckardt-Straße, Kahla",11.58036,50.81030,2,DE
+jena-buergeler-strasse,jena,"Bürgeler Straße, Stadtroda",11.72310,50.86909,7,DE
+jena-am-rothacker,jena,"Am Rothacker, Schöps",11.59290,50.83684,1,DE
+jena-wiesenstrasse,jena,"Wiesenstraße, Löbstedt",11.62236,50.95312,10,DE
+jena-am-poesener-weg,jena,"Am Pösener Weg, Bucha",11.51362,50.87785,5,DE
+jena-ilmstrasse,jena,"Ilmstraße, Nord",11.60426,50.94471,9,DE
+jena-victor-goerttler-strasse,jena,"Victor-Goerttler-Straße, Winzerla",11.58775,50.88802,2,DE
+jena-damaschkeweg,jena,"Damaschkeweg, Im Hahnengrund",11.58011,50.90003,5,DE
+jena-hauptstrasse,jena,"Hauptstraße, Rothenstein",11.60265,50.85430,2,DE
+jena-eckolstaedt,jena,Eckolstädt,11.62867,51.04147,30,DE
+jena-carl-pulfrich-strasse,jena,"Carl-Pulfrich-Straße, Süd",11.57091,50.92143,8,DE
+jena-muehlenstrasse,jena,"Mühlenstraße, Süd",11.57580,50.91614,6,DE
+jena-friedrich-hund-strasse,jena,"Friedrich-Hund-Straße, Lobeda-Altstadt",11.59911,50.88778,2,DE
+jena-heusdorf,jena,Heusdorf,11.53282,51.03393,15,DE
+jena-im-semmicht,jena,"Im Semmicht, Maua",11.59444,50.86232,1,DE
+jena-maua,jena,Maua,11.60240,50.86548,1,DE
+jena-grossschwabhaeuser-strasse-2,jena,"Großschwabhäuser Straße, Großschwabhausen",11.47495,50.93393,5,DE
+gera-tanklager,gera,"Tanklager, Lederhose",11.93159,50.79094,5,DE
+gera-langenberger-strasse,gera,Langenberger Straße,12.06326,50.91265,1,DE
+gera-kraftsdorfer-weg,gera,"Kraftsdorfer Weg, Sankt Gangloff",11.90426,50.86129,8,DE
+gera-neue-strasse,gera,"Neue Straße, Beerwalde",12.23045,50.87504,1,DE
+gera-hermsdorf,gera,"Hermsdorf, Giebelroth",12.13207,50.96043,5,DE
+gera-brunnenstrasse,gera,"Brunnenstraße, Friedrichshaide",12.19024,50.84849,4,DE
+gera-heinrichshall,gera,Heinrichshall,12.03672,50.92971,4,DE
+gera-gewerbegebiet,gera,"Gewerbegebiet, Beiersdorf",12.18380,50.95841,9,DE
+gera-am-rautenanger,gera,"Am Rautenanger, Tauchlitz",11.98579,50.97000,12,DE
+gera-cretzschwitz,gera,Cretzschwitz,12.12123,50.93785,9,DE
+gera-gebindstrasse,gera,"Gebindstraße, Caaschwitz",11.98882,50.94416,7,DE
+gera-rudolf-behr-weg,gera,"Rudolf-Behr-Weg, Liebschwitz",12.08873,50.82893,12,DE
+gera-paitzdorf,gera,Paitzdorf,12.20765,50.85004,3,DE
+gera-friedrichshaide,gera,Friedrichshaide,12.18631,50.85847,4,DE
+gera-heuweg,gera,"Heuweg, Langenberg",12.05279,50.91604,2,DE
+gera-leedenstrasse,gera,"Leedenstraße, Beerwalde",12.22059,50.87508,1,DE
+gera-am-steingarten,gera,"Am Steingarten, Giebelroth",12.12458,50.95675,4,DE
+gera-tauchlitzer-strasse,gera,"Tauchlitzer Straße, Hartmannsdorf",11.98838,50.96478,9,DE
+gera-hohe-strasse,gera,"Hohe Straße, Seelingstädt-Bahnhof",12.24422,50.79602,9,DE
+gera-gewerbegebiet-2,gera,"Gewerbegebiet, Frauenhain",12.12593,50.99952,9,DE
+gera-bahnhofstrasse,gera,"Bahnhofstraße, Nöbdenitz",12.27891,50.88066,3,DE
+gera-an-der-beerweinschaenke,gera,"An der Beerweinschänke, Naulitz",12.14452,50.88259,1,DE
+gera-nedisser-weg,gera,"Nedisser Weg, Loitzschütz",12.14467,50.98268,9,DE
+gera-grossensteiner-strasse,gera,"Großensteiner Straße, Beerwalde",12.22797,50.88471,3,DE
+gera-tanklager-2,gera,"Tanklager, Großebersdorf",11.93819,50.79057,4,DE
+gera-am-wachtelberg,gera,"Am Wachtelberg, Sankt Gangloff",11.90307,50.85788,8,DE
+gera-beerwalde,gera,Beerwalde,12.22476,50.87384,1,DE
+gera-giebelroth,gera,Giebelroth,12.12899,50.95778,5,DE
+gera-niebraer-strasse,gera,"Niebraer Straße, Liebschwitz",12.09302,50.82631,11,DE
+bratislava-jana-jonasa,bratislava,"Jána Jonáša, Blížne Zamajerské",16.99722,48.23280,5,SK
+bratislava-pri-dvore,bratislava,"Pri dvore, Jurajov dvor",17.15789,48.18293,5,SK
+bratislava-pristavna,bratislava,"Prístavná, Klingerova kolónia",17.13769,48.14210,1,SK
+bratislava-amperova,bratislava,"Ampérova, Suché miesto",17.26049,48.21536,1,SK
+bratislava-za-drahou,bratislava,"Za dráhou, Pezinok",17.26665,48.28021,9,SK
+bratislava-vlcie-hrdlo,bratislava,Vlčie hrdlo,17.16249,48.11377,16,SK
+bratislava-pri-mlyne,bratislava,"Pri mlyne, Vajnory",17.22635,48.19117,3,SK
+bratislava-udernicka,bratislava,"Údernícka, Zadunajec",17.09463,48.12213,2,SK
+bratislava-rybnicna,bratislava,"Rybničná, Komisárky",17.18774,48.21655,2,SK
+bratislava-bratislavska,bratislava,"Bratislavská, Most pri Bratislave",17.28393,48.14447,8,SK
+bratislava-kostolna,bratislava,"Kostolná, Veľký Biel",17.34533,48.21873,6,SK
+bratislava-pestovatelska,bratislava,"Pestovateľská, Topoľová Jama",17.18262,48.17114,1,SK
+bratislava-bojnicka,bratislava,"Bojnická, Východné",17.16671,48.19518,10,SK
+bratislava-pri-starom-letisku,bratislava,"Pri starom letisku, Vajnory",17.19840,48.19664,1,SK
+bratislava-horny-dvor,bratislava,"Horný dvor, Bernolákovo",17.28476,48.20521,3,SK
+bratislava-turbinova,bratislava,"Turbínová, Mierová kolónia",17.15658,48.17263,4,SK
+bratislava-ivanka-pri-dunaji,bratislava,Ivanka pri Dunaji,17.26811,48.20359,1,SK
+bratislava-kopcianska,bratislava,"Kopčianska, Kopčany",17.08545,48.11443,2,SK
+bratislava-na-pantoch,bratislava,"Na pántoch, Komisárky",17.17307,48.21226,3,SK
+bratislava-mlynske-nivy,bratislava,"Mlynské nivy, Pálenisko",17.15338,48.14445,1,SK
+bratislava-bojnicka-2,bratislava,"Bojnická, Žabí majer",17.15693,48.18829,6,SK
+bratislava-magnetova,bratislava,"Magnetová, Dynamitka",17.14780,48.17811,6,SK
+bratislava-galvaniho,bratislava,"Galvaniho, Trnávka",17.17118,48.17437,2,SK
+bratislava-antona-durvaya,bratislava,"Antona Durvaya, Matadorka",17.09400,48.11672,1,SK
+bratislava-krajinska-cesta,bratislava,"Krajinská cesta, Svätý Jur",17.20827,48.24517,2,SK
+bratislava-polianky,bratislava,Polianky,17.05752,48.17757,1,SK
+bratislava-zavodna,bratislava,"Závodná, Paškomon",17.18955,48.13600,13,SK
+bratislava-kosariska,bratislava,"Košariská, Nové Košariská",17.27546,48.09809,6,SK
+bratislava-malokrasnanska,bratislava,"Malokrasňanská, Halatka",17.13624,48.19059,13,SK
+bratislava-myslenicka,bratislava,"Myslenická, Sahara",17.25716,48.27776,7,SK
+zilina-bytcicka,zilina,"Bytčická, Solinky",18.73309,49.19620,2,SK
+zilina-priemyselna,zilina,"Priemyselná, Závodie",18.71891,49.22647,3,SK
+zilina-priemyselna-2,zilina,"Priemyselná, Nededza",18.83865,49.21681,12,SK
+zilina-horna-skotna,zilina,"Horná Skotňa, Kysucké Nové Mesto",18.78601,49.31049,14,SK
+zilina-dr-g-schaefflera,zilina,"Dr. G. Schaefflera, Dubie",18.76627,49.29182,11,SK
+zilina-na-horevazi,zilina,"Na Horevaží, Celulózka",18.76025,49.22171,8,SK
+zilina-majora-antona-matuska,zilina,"Majora Antona Matúška, Dolný Hričov",18.64436,49.24385,3,SK
+zilina-rosinska,zilina,"Rosinská, Rosinky",18.76748,49.19786,9,SK
+zilina-na-doluvsi,zilina,"Na Dolúvsi, Porúbka",18.72079,49.16050,7,SK
+zilina-zamocka,zilina,"Zámocká, Veľká Bytča",18.55560,49.21550,1,SK
+zilina-skultetyho,zilina,"Škultétyho, Závodie",18.72610,49.21314,5,SK
+zilina-nededza,zilina,Nededza,18.81896,49.22151,11,SK
+zilina-bytcianska,zilina,"Bytčianska, Považský Chlmec",18.71481,49.24311,47,SK
+zilina-na-sihoti,zilina,"Na Sihoti, Sihoť",18.74168,49.23067,6,SK
+zilina-zeleznicna,zilina,"Železničná, Gbeľany",18.84519,49.20249,12,SK
+zilina-pri-krizi,zilina,"Pri Kríži, Rosinky",18.78243,49.21548,10,SK
+zilina-k-cintorinu,zilina,"K cintorínu, Bytčica",18.72076,49.19010,9,SK
+zilina-sportova,zilina,"Športová, Dubie",18.77336,49.30130,13,SK
+zilina-kamenna,zilina,"Kamenná, Hliny VI",18.73048,49.20467,4,SK
+zilina-zavodie,zilina,Závodie,18.72413,49.21966,4,SK
+zilina-na-stanicu,zilina,"Na stanicu, Bytčica",18.73037,49.18850,3,SK
+zilina-cestarska,zilina,"Cestárska, Staré mesto",18.72725,49.22620,4,SK
+zilina-mobis,zilina,"MOBIS, Gbeľany",18.83734,49.21012,12,SK
+zilina-kukucinova,zilina,"Kukučínova, Kysucké Nové Mesto",18.77797,49.30612,12,SK
+zilina-horny-hricov,zilina,Horný Hričov,18.64531,49.24968,4,SK
+zilina-uholna,zilina,"Uhoľná, Sihoť",18.74884,49.22738,9,SK
+zilina-brezova,zilina,"Brezová, Rosinky",18.77057,49.20288,9,SK
+zilina-na-imranovec,zilina,"Na Imranovec, Dolný Hričov",18.62503,49.22871,4,SK
+zilina-jozefa-martinceka,zilina,"Jozefa Martinčeka, Varín",18.87429,49.20733,14,SK
+zilina-kamenica,zilina,"Kamenica, Turie",18.77154,49.14259,14,SK
+kosice-velka-ida,kosice,Veľká Ida,21.17650,48.61133,7,SK
+kosice-cesta-do-hanisky,kosice,"Cesta do Hanisky, Sokoľany",21.21966,48.62842,1,SK
+kosice-na-balotach,kosice,"Na Balotách, Valaliky",21.28594,48.64292,2,SK
+kosice-bociar,kosice,Bočiar,21.21638,48.57889,10,SK
+kosice-lubina,kosice,"Lubina, Nad jazerom",21.29267,48.67996,2,SK
+kosice-juzna-trieda,kosice,"Južná trieda, Juh",21.26425,48.69695,1,SK
+kosice-zahrada-bernatovce,kosice,"Záhrada Bernátovce, Kokšov-Bakša",21.31639,48.65537,8,SK
+kosice-ku-mlynu,kosice,"Ku mlynu, Šaca",21.16111,48.63176,5,SK
+kosice-priemyselna,kosice,"Priemyselná, Džungľa",21.27130,48.72714,1,SK
+kosice-sever,kosice,Sever,21.22059,48.74596,31,SK
+kosice-vsechsvaetych,kosice,Všechsvätých,21.28013,48.62419,3,SK
+kosice-barcianska,kosice,"Barčianska, Barca",21.26822,48.68348,1,SK
+kosice-saca,kosice,Šaca,21.14631,48.61663,8,SK
+kosice-sokolany,kosice,Sokoľany,21.20335,48.60507,7,SK
+kosice-popradska,kosice,"Popradská, Luník IX",21.23518,48.70141,1,SK
+kosice-tratova,kosice,"Traťová, Krásna",21.29600,48.67106,4,SK
+kosice-podnikatelska,kosice,"Podnikateľská, Barca",21.27324,48.67244,2,SK
+kosice-zeleziarenska,kosice,"Železiarenská, Šaca",21.17306,48.62714,3,SK
+kosice-valaliky,kosice,Valaliky,21.27434,48.63046,2,SK
+kosice-juzna-trieda-2,kosice,"Južná trieda, Barca",21.26539,48.69112,1,SK
+kosice-slanecka,kosice,"Slanecká, Nad jazerom",21.28540,48.68570,2,SK
+kosice-osloboditelov,kosice,"Osloboditeľov, Čaňa",21.30478,48.60699,5,SK
+kosice-rampova,kosice,"Rampová, Džungľa",21.26545,48.73486,1,SK
+kosice-napajadla,kosice,"Napájadlá, Nad jazerom",21.28703,48.68104,2,SK
+kosice-juh,kosice,Juh,21.26501,48.69403,1,SK
+kosice-moldavska-cesta,kosice,"Moldavská cesta, Luník IX",21.24016,48.70191,1,SK
+kosice-zahrada-bernatovce-2,kosice,"Záhrada Bernátovce, Krásna",21.31260,48.65816,7,SK
+banskabystrica-zvolenska-cesta,banskabystrica,"Zvolenská cesta, Iliaš",19.13529,48.70005,1,SK
+banskabystrica-cementarenska-cesta,banskabystrica,"Cementárenská cesta, Senica",19.18963,48.74234,1,SK
+banskabystrica-pod-drahami,banskabystrica,"Pod Dráhami, Zvolen",19.12421,48.56623,6,SK
+banskabystrica-hronsecka-cesta,banskabystrica,"Hronsecká cesta, Hronsek",19.15373,48.65629,8,SK
+banskabystrica-zahradna,banskabystrica,"Záhradná, Slovenská Ľupča",19.28811,48.76803,9,SK
+banskabystrica-majerska-cesta,banskabystrica,Majerská cesta,19.17392,48.73240,4,SK
+banskabystrica-motovska-cesta,banskabystrica,"Môťovská cesta, Môťová",19.14449,48.57068,7,SK
+banskabystrica-zvolenska-cesta-2,banskabystrica,"Zvolenská cesta, Kráľová",19.13888,48.71071,1,SK
+banskabystrica-priemyselna,banskabystrica,"Priemyselná, Šalková",19.20446,48.73905,2,SK
+banskabystrica-priemyselna-2,banskabystrica,"Priemyselná, Majer",19.19351,48.73657,1,SK
+banskabystrica-majer,banskabystrica,Majer,19.18444,48.73500,6,SK
+banskabystrica-sladkovicova,banskabystrica,"Sládkovičova, Kráľová",19.12824,48.70501,1,SK
+banskabystrica-slovenska-lupca,banskabystrica,Slovenská Ľupča,19.25105,48.75826,6,SK
+banskabystrica-dolna-micina,banskabystrica,Dolná Mičiná,19.22301,48.66914,12,SK
+banskabystrica-kostiviarska-cesta,banskabystrica,Kostiviarska cesta,19.14720,48.75795,3,SK
+banskabystrica-jegorovova,banskabystrica,"Jegorovova, Majer",19.16848,48.73950,2,SK
+banskabystrica-partizanska-cesta,banskabystrica,"Partizánska cesta, Majer",19.18039,48.74267,1,SK
+banskabystrica-cesta-pod-banosom,banskabystrica,"Cesta pod Bánošom, Kynceľová",19.18015,48.75114,2,SK
+banskabystrica-ilias,banskabystrica,Iliaš,19.13882,48.70362,1,SK
+banskabystrica-na-hrbe,banskabystrica,"Na Hrbe, Senica",19.18625,48.74582,1,SK
+banskabystrica-technicka,banskabystrica,"Technická, Senica",19.19831,48.73841,2,SK
+banskabystrica-dobronivska-cesta,banskabystrica,"Dobronivská cesta, Zvolen",19.12995,48.56708,5,SK
+banskabystrica-kralova,banskabystrica,Kráľová,19.13005,48.70865,1,SK
+banskabystrica-buzulucka,banskabystrica,"Buzulucká, Zlatý Potok",19.14003,48.57855,5,SK
+poprad-hodzova,poprad,"Hodžova, Stráže pod Tatrami",20.31994,49.04904,4,SK
+poprad-slavkovska,poprad,"Slavkovská, Kežmarok",20.41337,49.13353,14,SK
+poprad-teplicka-cesta,poprad,"Teplická cesta, Veľká",20.26930,49.06100,1,SK
+poprad-pod-lesom,poprad,"Pod lesom, Pod Lesom",20.50191,49.11773,17,SK
+poprad-bezrucova,poprad,"Bezručova, Matejovce",20.32956,49.08570,2,SK
+poprad-hranicna,poprad,"Hraničná, Strážky",20.44918,49.16690,16,SK
+poprad-nad-tratou,poprad,"Nad traťou, Kežmarok",20.42869,49.15122,14,SK
+poprad-hranicna-2,poprad,"Hraničná, Veľká",20.28587,49.05925,4,SK
+poprad-rovna,poprad,"Rovná, Stráže pod Tatrami",20.31526,49.05831,3,SK
+poprad-straze-pod-tatrami,poprad,Stráže pod Tatrami,20.32934,49.05138,5,SK
+poprad-kezmarok,poprad,Kežmarok,20.42208,49.13673,14,SK
+poprad-kapitana-moravku,poprad,"Kapitána Morávku, Veľký Slavkov",20.27881,49.09392,6,SK
+poprad-dubina,poprad,"Dubina, Hranovnica",20.31365,49.00101,10,SK
+poprad-potocna,poprad,"Potočná, Veľká",20.29133,49.06352,5,SK
+poprad-frantiska-hecku,poprad,"Františka Hečku, Stráže pod Tatrami",20.32266,49.04664,4,SK
+poprad-levocska,poprad,"Levočská, Stráže pod Tatrami",20.31350,49.05520,2,SK
+poprad-traktorova,poprad,"Traktorová, Veľká",20.27992,49.05940,5,SK
+poprad-tovarenska,poprad,"Továrenská, Spišská Sobota",20.31453,49.06122,1,SK
+poprad-tovarenska-2,poprad,"Továrenská, Spišská Belá",20.44509,49.19656,20,SK
+poprad-cukotka,poprad,Čukotka,20.29432,49.16150,11,SK
+poprad-matejovska,poprad,"Matejovská, Matejovce",20.32965,49.07253,1,SK
+poprad-jedlova,poprad,"Jedľová, Kvetnica",20.29232,49.02521,7,SK
+poprad-zeleznicna,poprad,"Železničná, Tatranská Štrba",20.07149,49.08069,2,SK
+munich-schleissheimer-strasse,munich,"Schleißheimer Straße, Am Hart",11.56480,48.19695,6,DE
+munich-an-der-dorfen,munich,"An der Dorfen, Eicherloh",11.76852,48.22732,12,DE
+munich-kapellenstrasse,munich,"Kapellenstraße, Feldkirchen",11.74563,48.14889,1,DE
+munich-freisinger-landstrasse,munich,"Freisinger Landstraße, Auensiedlung",11.63167,48.20781,2,DE
+munich-haidgraben,munich,"Haidgraben, Neubiberg",11.65309,48.07398,2,DE
+munich-schatzbogen,munich,"Schatzbogen, Am Moosfeld",11.66849,48.13740,1,DE
+munich-gruber-strasse,munich,Gruber Straße,11.78511,48.15638,1,DE
+munich-fuerholzener-strasse,munich,"Fürholzener Straße, Eching",11.61816,48.30674,2,DE
+munich-boltzmannstrasse,munich,"Boltzmannstraße, Hochschul- und Forschungszentrum",11.67055,48.26302,2,DE
+munich-bleicherfleck,munich,"Bleicherfleck, Fischerhäuser",11.68207,48.23903,1,DE
+munich-winninger-strasse,munich,"Winninger Straße, Unterbiberg",11.62851,48.09015,2,DE
+munich-morsestrasse,munich,"Morsestraße, Inhausermoos",11.57213,48.29096,1,DE
+munich-muehldorfstrasse,munich,"Mühldorfstraße, Werksviertel",11.60995,48.12888,1,DE
+munich-ingolstaedter-landstrasse,munich,"Ingolstädter Landstraße, Lohhof Süd",11.60401,48.25815,7,DE
+munich-lilienthalallee,munich,"Lilienthalallee, Freimann",11.60477,48.19223,2,DE
+munich-sternstrasse,munich,"Sternstraße, Aschheim",11.71622,48.17600,4,DE
+munich-hufelandstrasse,munich,"Hufelandstraße, Siedlung Kaltherberge",11.58388,48.19235,2,DE
+munich-dostlerstrasse,munich,"Dostlerstraße, Am Riesenfeld",11.56290,48.17745,1,DE
+munich-velaskostrasse,munich,"Velaskostraße, Feldkirchen",11.73250,48.15152,3,DE
+munich-muenchener-strasse,munich,"Münchener Straße, Grub",11.79304,48.16580,2,DE
+munich-riesenfeldstrasse,munich,"Riesenfeldstraße, Am Riesenfeld",11.56124,48.18800,4,DE
+munich-heidemannstrasse,munich,"Heidemannstraße, Neufreimann",11.59089,48.20145,2,DE
+munich-max-diamand-strasse,munich,"Max-Diamand-Straße, Am Hart",11.56870,48.19157,3,DE
+munich-feldkirchener-strasse,munich,"Feldkirchener Straße, Heimstetten",11.74715,48.15509,2,DE
+munich-preussenstrasse,munich,"Preußenstraße, Am Riesenfeld",11.55521,48.18368,2,DE
+munich-am-moosfeld,munich,Am Moosfeld,11.65986,48.13332,2,DE
+munich-am-gewerbepark,munich,"Am Gewerbepark, Grub",11.77570,48.15533,2,DE
+munich-domagkstrasse,munich,"Domagkstraße, Neuschwabing",11.58733,48.18440,1,DE
+munich-staendlerstrasse,munich,"Ständlerstraße, Stadelheim",11.60213,48.10387,2,DE
+munich-muenchner-strasse,munich,"Münchner Straße, Unterföhring",11.63413,48.18549,1,DE
+nuremberg-wiener-strasse,nuremberg,"Wiener Straße, Pillenreuth",11.06020,49.38630,2,DE
+nuremberg-am-tower,nuremberg,"Am Tower, Moorenbrunn",11.17669,49.38907,1,DE
+nuremberg-gruendlacher-strasse,nuremberg,"Gründlacher Straße, Bislohe",11.00580,49.51010,2,DE
+nuremberg-donaustrasse,nuremberg,"Donaustraße, Maiach",11.05411,49.41062,1,DE
+nuremberg-heinrich-diehl-strasse,nuremberg,"Heinrich-Diehl-Straße, Speckschlag",11.22103,49.47536,6,DE
+nuremberg-burgbernheimer-strasse,nuremberg,"Burgbernheimer Straße, Höfen",11.01620,49.45191,2,DE
+nuremberg-saganer-strasse,nuremberg,"Saganer Straße, Altenfurt",11.16138,49.41567,4,DE
+nuremberg-schafhofstrasse,nuremberg,Schafhofstraße,11.11872,49.47757,3,DE
+nuremberg-handwerkerweg,nuremberg,"Handwerkerweg, Röthenbach bei St. Wolfgang",11.16793,49.35242,3,DE
+nuremberg-werner-von-siemens-strasse,nuremberg,"Werner-von-Siemens-Straße, Ochenbruck",11.25602,49.35154,5,DE
+nuremberg-sandreuthstrasse,nuremberg,Sandreuthstraße,11.06191,49.43623,1,DE
+nuremberg-rezatstrasse,nuremberg,"Rezatstraße, Hafen Fürth",10.94450,49.49796,4,DE
+nuremberg-friedrich-hofmann-strasse,nuremberg,"Friedrich-Hofmann-Straße, Büchenbach",11.04216,49.27062,7,DE
+nuremberg-rh-1,nuremberg,"RH 1, Rednitzhembach",11.08181,49.29444,1,DE
+nuremberg-kilianstrasse,nuremberg,"Kilianstraße, Großreuth hinter der Veste",11.07968,49.47344,6,DE
+nuremberg-hintere-dorfaeckerstrasse,nuremberg,"Hintere Dorfäckerstraße, Wetzendorf",11.04115,49.46899,4,DE
+nuremberg-harrlacher-weg,nuremberg,"Harrlacher Weg, Schwand",11.13341,49.29745,4,DE
+nuremberg-breslauer-strasse,nuremberg,"Breslauer Straße, Langwasser",11.12973,49.40401,4,DE
+nuremberg-stuttgarter-strasse,nuremberg,"Stuttgarter Straße, Buchschwabach",10.87323,49.36428,9,DE
+nuremberg-nuernberger-strasse,nuremberg,"Nürnberger Straße, Roßtal",10.89430,49.39094,16,DE
+nuremberg-am-waldrand,nuremberg,"Am Waldrand, Katzwang",11.05832,49.34477,8,DE
+nuremberg-rothenburger-strasse,nuremberg,"Rothenburger Straße, Kleinreuth bei Schweinau",11.00381,49.43872,1,DE
+nuremberg-kronacher-strasse,nuremberg,Kronacher Straße,10.99467,49.49543,1,DE
+nuremberg-tillystrasse,nuremberg,"Tillystraße, Schweinau",11.03475,49.43302,2,DE
+nuremberg-neuwieder-strasse,nuremberg,"Neuwieder Straße, Ziegelstein",11.10641,49.49072,4,DE
+nuremberg-heinrich-alfes-strasse,nuremberg,"Heinrich-Alfes-Straße, Hasenbuck",11.08448,49.42415,3,DE
+nuremberg-bertha-von-suttner-strasse,nuremberg,"Bertha-von-Suttner-Straße, Sündersbühl",11.04654,49.44615,2,DE
+nuremberg-schreiberhauer-strasse,nuremberg,"Schreiberhauer Straße, Altenfurt",11.16082,49.40216,2,DE
+nuremberg-max-grundig-platz,nuremberg,"Max-Grundig-Platz, Langwasser",11.13882,49.42325,5,DE
+nuremberg-industriestrasse,nuremberg,"Industriestraße, Schwaig bei Nürnberg",11.20342,49.46768,9,DE
+regensburg-straubinger-strasse,regensburg,"Straubinger Straße, Hohes Kreuz",12.14795,49.01377,3,DE
+regensburg-max-planck-strasse,regensburg,"Max-Planck-Straße, Obertraubling",12.16224,48.97566,2,DE
+regensburg-pilsen-allee,regensburg,"Pilsen-Allee, Haslbach",12.13510,49.05863,1,DE
+regensburg-zwickauer-strasse,regensburg,"Zwickauer Straße, Birkenfeld",12.19411,48.98465,3,DE
+regensburg-straubinger-strasse-2,regensburg,"Straubinger Straße, Irl",12.17036,49.00782,2,DE
+regensburg-linzer-strasse,regensburg,"Linzer Straße, Ostenviertel",12.12239,49.01670,5,DE
+regensburg-junkersstrasse,regensburg,"Junkersstraße, Burgweinting",12.14991,48.99588,1,DE
+regensburg-rosenhofer-strasse,regensburg,"Rosenhofer Straße, Oberheising",12.22306,48.98910,2,DE
+regensburg-walhallastrasse,regensburg,"Walhallastraße, Obertraubling",12.17786,48.97457,3,DE
+regensburg-siemensstrasse,regensburg,"Siemensstraße, Hohes Kreuz",12.14327,49.00523,1,DE
+regensburg-max-planck-strasse-2,regensburg,"Max-Planck-Straße, Burgweinting",12.15482,48.98653,5,DE
+regensburg-aeussere-wiener-strasse,regensburg,"Äußere Wiener Straße, Schwabelweis",12.14255,49.01928,3,DE
+regensburg-straubinger-strasse-3,regensburg,"Straubinger Straße, Irlmauth",12.15614,49.01288,3,DE
+regensburg-ditthornstrasse,regensburg,"Ditthornstraße, Hohes Kreuz",12.13740,49.01468,3,DE
+regensburg-obertraublinger-strasse,regensburg,"Obertraublinger Straße, Harting",12.18327,48.98092,3,DE
+regensburg-herbert-quandt-allee,regensburg,"Herbert-Quandt-Allee, Harting",12.17048,48.98113,3,DE
+regensburg-weidener-strasse,regensburg,"Weidener Straße, Haslbach",12.12734,49.06221,1,DE
+regensburg-auerbacher-strasse,regensburg,"Auerbacher Straße, Haslbach",12.13654,49.06446,2,DE
+regensburg-chamer-strasse,regensburg,"Chamer Straße, Haslbach",12.12817,49.05571,1,DE
+regensburg-ostumgehung,regensburg,"Ostumgehung, Oberheising",12.21366,48.99360,1,DE
+regensburg-vilshofener-strasse,regensburg,"Vilshofener Straße, Hohes Kreuz",12.13608,49.00887,4,DE
+regensburg-industriestrasse,regensburg,"Industriestraße, Poikam",12.01055,48.92536,7,DE
+regensburg-schwanenstrasse,regensburg,"Schwanenstraße, Diesenbach",12.11479,49.13862,4,DE
+regensburg-bajuwarenstrasse,regensburg,"Bajuwarenstraße, Kasernenviertel",12.12045,48.99755,2,DE
+regensburg-benzstrasse,regensburg,"Benzstraße, Rosenhof",12.23660,48.99509,1,DE
+regensburg-vidiner-strasse,regensburg,"Vidiner Straße, Ostenviertel",12.13576,49.01764,4,DE
+regensburg-passauer-strasse,regensburg,"Passauer Straße, Irlmauth",12.16729,49.01080,3,DE
+regensburg-aeussere-wiener-strasse-2,regensburg,"Äußere Wiener Straße, Kreuzhof",12.17206,49.01159,6,DE
+regensburg-irlmauth,regensburg,Irlmauth,12.16272,49.01226,4,DE
+regensburg-hohes-kreuz,regensburg,Hohes Kreuz,12.14131,49.01334,3,DE
+augsburg-gubener-strasse,augsburg,"Gubener Straße, Gedächtnis-Siedlung",10.86464,48.38978,1,DE
+augsburg-weiherweg,augsburg,"Weiherweg, Gersthofen",10.88181,48.43784,2,DE
+augsburg-foretstrasse,augsburg,Foretstraße,10.85997,48.47408,2,DE
+augsburg-bluecherstrasse,augsburg,"Blücherstraße, Proviantbachquartier",10.93703,48.37132,6,DE
+augsburg-humboldtstrasse,augsburg,"Humboldtstraße, Derching",10.95568,48.40922,4,DE
+augsburg-jahnstrasse,augsburg,"Jahnstraße, Herbertshofen",10.85027,48.52113,1,DE
+augsburg-stadtbachstrasse,augsburg,"Stadtbachstraße, Bleichviertel",10.89906,48.37991,5,DE
+augsburg-karl-nolan-strasse,augsburg,"Karl-Nolan-Straße, Adalbert-Stifter-Siedlung",10.85428,48.35976,1,DE
+augsburg-unterer-talweg,augsburg,"Unterer Talweg, Siedlung des Volkes",10.89667,48.32317,1,DE
+augsburg-josef-ost-strasse,augsburg,"Josef-Ost-Straße, Wiffertshausen",10.99608,48.35162,11,DE
+augsburg-daimlerstrasse,augsburg,"Daimlerstraße, Gersthofen",10.86189,48.41619,2,DE
+augsburg-beim-grenzgraben,augsburg,"Beim Grenzgraben, Hammerschmiede",10.93691,48.40263,3,DE
+augsburg-joseph-baur-strasse,augsburg,"Joseph-Baur-Straße, Hochzoll Nord",10.95640,48.36538,7,DE
+augsburg-rehlinger-strasse,augsburg,"Rehlinger Straße, Langweid am Lech",10.87028,48.48863,1,DE
+augsburg-alter-postweg,augsburg,"Alter Postweg, Universitätsviertel",10.89931,48.33907,1,DE
+augsburg-terlaner-strasse,augsburg,"Terlaner Straße, Stätzling",10.95019,48.38151,5,DE
+augsburg-raiffeisenstrasse,augsburg,"Raiffeisenstraße, Kleesiedlung",10.93060,48.39103,3,DE
+augsburg-gablinger-strasse,augsburg,"Gablinger Straße, Foret",10.85394,48.46331,3,DE
+augsburg-max-planck-strasse,augsburg,"Max-Planck-Straße, Gersthofen",10.86448,48.43782,1,DE
+augsburg-georg-von-krauss-strasse,augsburg,"Georg-von-Krauß-Straße, Radau",10.87856,48.32520,1,DE
+augsburg-galvanistrasse,augsburg,"Galvanistraße, Siedlung des Volkes",10.91254,48.32092,4,DE
+augsburg-meraner-strasse,augsburg,"Meraner Straße, Kleesiedlung",10.93483,48.38216,5,DE
+augsburg-ludwig-hermann-strasse,augsburg,"Ludwig-Hermann-Straße, Gersthofen",10.87920,48.44386,1,DE
+augsburg-parkstrasse,augsburg,"Parkstraße, Foret",10.85188,48.46958,3,DE
+augsburg-goegginger-strasse,augsburg,"Gögginger Straße, Antonsviertel",10.88288,48.35394,2,DE
+augsburg-riedwiesenweg,augsburg,"Riedwiesenweg, Lettenbach",10.78929,48.36240,7,DE
+augsburg-unterkreuthweg,augsburg,"Unterkreuthweg, Mühlhausen",10.92456,48.43971,3,DE
+augsburg-taitinger-strasse,augsburg,"Taitinger Straße, Dasing",11.05213,48.38957,2,DE
+augsburg-piechlerstrasse,augsburg,"Piechlerstraße, Neusäß",10.82875,48.39016,3,DE
+augsburg-hirtenmahdweg,augsburg,"Hirtenmahdweg, Firnhaberau",10.87971,48.39919,1,DE
+wuerzburg-rothofstrasse,wuerzburg,"Rothofstraße, Zell am Main",9.88105,49.80577,7,DE
+wuerzburg-ossietzkystrasse,wuerzburg,"Ossietzkystraße, Heuchelhof",9.95998,49.73118,4,DE
+wuerzburg-winterhaeuser-strasse,wuerzburg,"Winterhäuser Straße, Randersacker",9.96717,49.75950,5,DE
+wuerzburg-daimlerstrasse,wuerzburg,"Daimlerstraße, Oberdürrbach",9.90089,49.83150,11,DE
+wuerzburg-edekastrasse,wuerzburg,"Edekastraße, Rottendorf",10.03141,49.79079,3,DE
+wuerzburg-mainfrankenpark,wuerzburg,"Mainfrankenpark, Biebelried",10.06272,49.78013,1,DE
+wuerzburg-friedrich-koenig-strasse,wuerzburg,"Friedrich-Koenig-Straße, Waldbüttelbrunn",9.84466,49.79255,11,DE
+wuerzburg-kirchheimer-strasse,wuerzburg,"Kirchheimer Straße, Kleinrinderfeld",9.84906,49.69159,11,DE
+wuerzburg-emil-von-behring-strasse,wuerzburg,"Emil-von-Behring-Straße, Albertshausen",9.94666,49.68807,6,DE
+wuerzburg-nuernberger-strasse,wuerzburg,"Nürnberger Straße, Hubland",9.97472,49.79613,2,DE
+wuerzburg-industriepark,wuerzburg,"Industriepark, Kürnach",10.02723,49.85071,3,DE
+wuerzburg-mainsondsheimer-strasse,wuerzburg,"Mainsondsheimer Straße, Albertshofen",10.16124,49.77408,6,DE
+wuerzburg-bruecke-sued,wuerzburg,"Brücke Süd, Erlabrunn",9.85197,49.86070,11,DE
+wuerzburg-noerdliche-hafenstrasse,wuerzburg,"Nördliche Hafenstraße, Dürrbachau",9.89524,49.80102,8,DE
+wuerzburg-alfred-nobel-strasse,wuerzburg,"Alfred-Nobel-Straße, Zell am Main",9.88247,49.81558,8,DE
+wuerzburg-randersacker,wuerzburg,Randersacker,9.97723,49.75192,6,DE
+wuerzburg-karl-ferdinand-braun-strasse,wuerzburg,"Karl-Ferdinand-Braun-Straße, Dürrbachau",9.89099,49.80746,7,DE
+wuerzburg-max-von-laue-strasse,wuerzburg,"Max-von-Laue-Straße, Dürrbachau",9.88981,49.81286,8,DE
+wuerzburg-gadheimer-strasse,wuerzburg,"Gadheimer Straße, Oberdürrbach",9.90844,49.83572,10,DE
+wuerzburg-ostring,wuerzburg,"Ostring, Rottendorf",10.03168,49.79820,5,DE
+wuerzburg-industriestrasse,wuerzburg,"Industriestraße, Waldbüttelbrunn",9.84631,49.79808,10,DE
+wuerzburg-albertshauser-strasse,wuerzburg,"Albertshauser Straße, Albertshausen",9.94266,49.69430,5,DE
+wuerzburg-adolf-wagenbrenner-strasse,wuerzburg,"Adolf-Wagenbrenner-Straße, Maidbronn",9.96547,49.84714,4,DE
+wuerzburg-fahrentalstrasse,wuerzburg,"Fahrentalstraße, Güntersleben",9.89375,49.86019,12,DE
+wuerzburg-roeckertstrasse,wuerzburg,"Röckertstraße, Kleinrinderfeld",9.84091,49.70423,10,DE
+wuerzburg-schuetzenweg,wuerzburg,"Schützenweg, Winterhausen",10.00874,49.71060,5,DE
+wuerzburg-fuchsstadter-hardte,wuerzburg,Fuchsstadter Hardte,9.96600,49.70681,8,DE
+wuerzburg-langhausstrasse,wuerzburg,"Langhausstraße, Unterpleichfeld",10.03969,49.86441,2,DE
+wuerzburg-gervaisstrasse,wuerzburg,"Gervaisstraße, Goßmannsdorf",10.03181,49.67782,6,DE
+wuerzburg-wiesenweg,wuerzburg,"Wiesenweg, Eibelstadt",9.99578,49.72461,2,DE
+passau-tittlinger-strasse,passau,"Tittlinger Straße, Patriching",13.42056,48.60635,4,DE
+passau-industriestrasse,passau,"Industriestraße, Aicha vorm Wald",13.29433,48.67926,4,DE
+passau-josef-raedlinger-strasse,passau,"Josef-Rädlinger-Straße, Renholding",13.25379,48.66939,2,DE
+passau-heideweg,passau,"Heideweg, Zwecking",13.53437,48.60149,16,DE
+passau-gewerbepark,passau,"Gewerbepark, Hutthurm",13.48970,48.67729,15,DE
+passau-schaldinger-strasse,passau,"Schaldinger Straße, Eich",13.38957,48.58819,6,DE
+passau-gewerbepark-2,passau,"Gewerbepark, Zwecking",13.53464,48.60781,17,DE
+passau-am-kuehholz,passau,"Am Kühholz, Hundsdorf",13.55616,48.62292,20,DE
+passau-alte-strasse,passau,"Alte Straße, Allerting",13.41653,48.62568,6,DE
+passau-lindau,passau,Lindau,13.49951,48.58360,11,DE
+passau-ebenaecker,passau,"Ebenäcker, Frankldorf",13.47267,48.62939,13,DE
+passau-adolf-hoellinger-strasse,passau,"Adolf-Höllinger-Straße, Patriching",13.41671,48.60432,6,DE
+passau-renholding,passau,Renholding,13.25667,48.66586,1,DE
+passau-dachsberg,passau,"Dachsberg, Hutthurm",13.48531,48.67795,14,DE
+passau-kronthalstrasse,passau,"Kronthalstraße, Neustift",13.20144,48.58167,17,DE
+passau-passauer-strasse,passau,"Passauer Straße, Windorf",13.23390,48.61969,8,DE
+passau-pangerlbergstrasse,passau,"Pangerlbergstraße, Büchlberg",13.51255,48.66350,19,DE
+passau-oberfeld,passau,"Oberfeld, Sandbach",13.25441,48.60484,15,DE
+passau-suedtiroler-strasse,passau,"Südtiroler Straße, Haidenhof",13.42235,48.55938,3,DE
+passau-dr-geiger-weg,passau,"Dr.-Geiger-Weg, Haidenhof",13.42879,48.57092,5,DE
+passau-aeussere-spitalhofstrasse,passau,"Äußere Spitalhofstraße, Auerbach",13.41194,48.57232,3,DE
+passau-pionierstrasse,passau,"Pionierstraße, Auerbach",13.40756,48.56084,2,DE
+passau-kachletstrasse,passau,"Kachletstraße, Maierhof",13.40859,48.58231,3,DE
+passau-irsham,passau,Irsham,13.33384,48.52385,5,DE
+vienna-iz-noe-sued-strasse-14,vienna,"IZ-NÖ-Süd Straße 14, Biedermannsdorf",16.33520,48.07174,2,AT
+vienna-lobgrundstrasse,vienna,"Lobgrundstraße, Albern",16.50259,48.17512,16,AT
+vienna-haideaeckerstrasse,vienna,"Haideäckerstraße, Himberg",16.44901,48.08806,7,AT
+vienna-danubiastrasse,vienna,"Danubiastraße, Mannswörth",16.50908,48.14144,2,AT
+vienna-schusslinie,vienna,"Schußlinie, Simmering",16.43805,48.17933,4,AT
+vienna-heinrich-bablik-strasse,vienna,"Heinrich-Bablik-Straße, Brunn am Gebirge",16.29196,48.11191,2,AT
+vienna-dassanowskyweg,vienna,"Dassanowskyweg, Großfeldsiedlung",16.46124,48.26612,2,AT
+vienna-johann-kutschera-gasse,vienna,"Johann-Kutschera-Gasse, Seestadt",16.49613,48.22226,10,AT
+vienna-am-campus,vienna,"Am Campus, Karlsdorf",16.61193,48.07020,8,AT
+vienna-awarenstrasse,vienna,"Awarenstraße, Klein-Schwechat",16.46065,48.14707,3,AT
+vienna-karl-gunsam-gasse,vienna,"Karl-Gunsam-Gasse, Am Kempelenpark",16.40014,48.17642,4,AT
+vienna-airportstrasse,vienna,"Airportstraße, Fischamend",16.59338,48.12402,3,AT
+vienna-dr-gonda-gasse,vienna,"Dr.-Gonda-Gasse, Wienerfeld",16.36446,48.14895,3,AT
+vienna-herziggasse,vienna,"Herziggasse, Neu-Erlaa",16.31235,48.13701,4,AT
+vienna-keisslergasse,vienna,"Keißlergasse, Hacking",16.26517,48.19714,10,AT
+vienna-johann-hembach-gasse,vienna,"Johann Hembach-Gasse, Zwölfaxing",16.45807,48.11715,2,AT
+vienna-seeadlergasse,vienna,"Seeadlergasse, Auvorstadt",16.55197,48.18996,24,AT
+vienna-gutheil-schoder-gasse,vienna,"Gutheil-Schoder-Gasse, Am Schöpfwerk",16.33225,48.15670,2,AT
+vienna-trattnerring,vienna,"Trattnerring, Wienerherberg",16.56182,48.06062,10,AT
+vienna-hauptstrasse,vienna,"Hauptstraße, Hennersdorf",16.35823,48.11212,2,AT
+vienna-wiener-strasse,vienna,"Wiener Straße, Maria-Lanzendorf",16.41653,48.10283,1,AT
+vienna-ruthnergasse,vienna,"Ruthnergasse, Großjedlersdorf",16.41550,48.26945,3,AT
+vienna-iz-noe-sued-strasse-2b,vienna,"IZ-NÖ-Süd Straße 2b, Neu-Guntramsdorf",16.31489,48.07182,3,AT
+vienna-hofer-strasse,vienna,"Hofer Straße, Himberg",16.45859,48.07286,7,AT
+vienna-freudenauer-hafenstrasse,vienna,"Freudenauer Hafenstraße, Albern",16.47982,48.17383,4,AT
+vienna-schmalbachstrasse,vienna,"Schmalbachstraße, Neu-Süßenbrunn",16.48072,48.27782,2,AT
+vienna-neudorferstrasse,vienna,"Neudorferstraße, Neu-Guntramsdorf",16.32362,48.05832,5,AT
+vienna-eisgrubengasse,vienna,"Eisgrubengasse, Am Wolfsholz",16.31217,48.11018,2,AT
+vienna-wiegelestrasse,vienna,"Wiegelestraße, Atzgersdorf",16.29735,48.15258,3,AT
+vienna-grenzackerstrasse,vienna,"Grenzackerstraße, Per-Albin-Hansson-Siedlung Nord",16.37853,48.16271,1,AT
+linz-walzwerkstrasse,linz,"Walzwerkstraße, Neue Welt",14.33740,48.27332,6,AT
+linz-wirtschaftspark-strasse-2,linz,"Wirtschaftspark Straße 2, Wirtschaftspark Ennshafen-Ennsdorf",14.49806,48.22433,4,AT
+linz-ziehbergstrasse,linz,"Ziehbergstraße, Haid",14.25995,48.18625,5,AT
+linz-auseestrasse,linz,"Auseestraße, Raffelstetten",14.41574,48.23478,2,AT
+linz-kristein,linz,Kristein,14.45528,48.21709,2,AT
+linz-ofteringer-strasse,linz,"Ofteringer Straße, Hörsching",14.17094,48.22689,8,AT
+linz-poschacherstrasse,linz,"Poschacherstraße, Gusen",14.47084,48.25662,13,AT
+linz-gueterweg-langwiesen,linz,"Güterweg Langwiesen, Schweinbach",14.42912,48.33483,2,AT
+linz-industriezeile,linz,"Industriezeile, Katzenau",14.31341,48.31284,1,AT
+linz-ganglgutstrasse,linz,"Ganglgutstraße, Neubau",14.20723,48.20955,7,AT
+linz-kuernbergstrasse,linz,"Kürnbergstraße, Wagram",14.23068,48.23887,6,AT
+linz-gaisbergerstrasse,linz,"Gaisbergerstraße, Kleinmünchen",14.32999,48.26032,3,AT
+linz-sankt-peter-strasse,linz,"Sankt-Peter-Straße, Franckviertel",14.32342,48.28742,1,AT
+linz-donaustrasse,linz,"Donaustraße, Mauthausen",14.51283,48.23485,8,AT
+linz-hochofenstrasse,linz,"Hochofenstraße, Neue Welt",14.32509,48.27804,4,AT
+linz-nebingerstrasse,linz,"Nebingerstraße, Industriegelände",14.32652,48.29756,1,AT
+linz-wasserturmstrasse,linz,"Wasserturmstraße, Neue Welt",14.33451,48.28008,5,AT
+linz-stahlstrasse,linz,"Stahlstraße, Neue Welt",14.32557,48.26809,2,AT
+linz-wirtschaftspark-strasse-1,linz,"Wirtschaftspark Straße 1, Wirtschaftspark Ennshafen-Ennsdorf",14.50836,48.22585,4,AT
+linz-weissenberger-strasse,linz,"Weißenberger Straße, Pachersdorf",14.25160,48.18231,2,AT
+linz-lunzerstrasse,linz,"Lunzerstraße, Solar-City",14.35056,48.27284,7,AT
+linz-solar-city,linz,Solar-City,14.34309,48.26774,5,AT
+linz-donaustrasse-2,linz,"Donaustraße, Wirtschaftspark Ennshafen-Ennsdorf",14.50490,48.23258,7,AT
+linz-industriepark,linz,"Industriepark, Pasching",14.19138,48.24809,8,AT
+linz-haider-strasse,linz,"Haider Straße, Audorf",14.28735,48.21706,1,AT
+linz-rubensstrasse,linz,"Rubensstraße, St. Martin",14.27305,48.23778,3,AT
+linz-helmholtzstrasse,linz,"Helmholtzstraße, Neue Heimat",14.28656,48.25711,1,AT
+linz-westbahnstrasse,linz,"Westbahnstraße, Ipfdorf",14.39975,48.22345,1,AT
+linz-florianiweg,linz,"Florianiweg, Reith",14.24170,48.27219,5,AT
+linz-kornspitzstrasse,linz,"Kornspitzstraße, Asten",14.41535,48.21477,2,AT
+salzburg-dr-hans-lechner-strasse,salzburg,"Dr.-Hans-Lechner-Straße, Siezenheim",12.99075,47.81064,1,AT
+salzburg-alte-bundesstrasse,salzburg,"Alte Bundesstraße, Weitwörth",12.96994,47.92042,15,AT
+salzburg-metzgerstrasse,salzburg,"Metzgerstraße, Muntigl",13.01344,47.84629,7,AT
+salzburg-plainfelder-strasse,salzburg,Plainfelder Straße,13.20749,47.85300,7,AT
+salzburg-ziegeleistrasse,salzburg,"Ziegeleistraße, Sam",13.06003,47.82312,2,AT
+salzburg-kreuzbruecklstrasse,salzburg,"Kreuzbrücklstraße, Neu-Maxglan",13.01965,47.79564,5,AT
+salzburg-gartenaustrasse,salzburg,"Gartenaustraße, Sankt Leonhard",13.05121,47.72395,3,AT
+salzburg-aupoint,salzburg,"Aupoint, Lehen",13.00871,47.86388,8,AT
+salzburg-muenchner-bundesstrasse,salzburg,"Münchner Bundesstraße, Rott",13.00187,47.82938,2,AT
+salzburg-bayernstrasse,salzburg,"Bayernstraße, Siezenheim",12.98204,47.81955,3,AT
+salzburg-industriestrasse,salzburg,"Industriestraße, Thalgau",13.22504,47.84931,7,AT
+salzburg-oberst-lepperdinger-strasse,salzburg,"Oberst-Lepperdinger-Straße, Taxham",12.99834,47.81287,1,AT
+salzburg-saalachweg,salzburg,"Saalachweg, Saalbrück",12.98910,47.83085,4,AT
+salzburg-eisenstrasse,salzburg,"Eisenstraße, Elsenwang",13.20091,47.82414,9,AT
+salzburg-wasserfeldstrasse,salzburg,"Wasserfeldstraße, Hagenau",13.03537,47.82596,4,AT
+salzburg-mattseer-landesstrasse,salzburg,"Mattseer Landesstraße, Schöngumprechting",13.08025,47.91170,10,AT
+salzburg-gewerbestrasse,salzburg,"Gewerbestraße, Eugendorf",13.13413,47.85827,1,AT
+salzburg-gottfried-schenker-strasse,salzburg,"Gottfried-Schenker-Straße, Lehen",13.00192,47.86743,10,AT
+salzburg-gnigler-strasse,salzburg,"Gnigler Straße, Schallmoos",13.05964,47.81667,3,AT
+salzburg-poschingerstrasse,salzburg,"Poschingerstraße, Itzling",13.05146,47.81865,2,AT
+salzburg-gewerbehofstrasse,salzburg,"Gewerbehofstraße, Siezenheim",12.99353,47.81359,1,AT
+salzburg-pabinger-strasse,salzburg,"Pabinger Straße, Weitwörth",12.97066,47.91655,16,AT
+salzburg-nussdorfer-landesstrasse,salzburg,"Nußdorfer Landesstraße, Weitwörth",12.96884,47.92485,14,AT
+salzburg-salzburger-strasse,salzburg,Salzburger Straße,13.21437,47.85188,7,AT
+salzburg-bichlfeldstrasse,salzburg,"Bichlfeldstraße, Rott",13.00090,47.82652,2,AT
+salzburg-sam,salzburg,Sam,13.05833,47.82587,1,AT
+salzburg-leubestrasse,salzburg,"Leubestraße, Sankt Leonhard",13.04538,47.72506,2,AT
+salzburg-walserweg,salzburg,"Walserweg, Rott",12.99284,47.82833,3,AT
+graz-ampfererweg,graz,"Ampfererweg, Neudorf",15.48044,47.02626,4,AT
+graz-industriestrasse,graz,"Industriestraße, Sajach",15.33307,46.95289,2,AT
+graz-feldkirchenstrasse,graz,"Feldkirchenstraße, Kalsdorf",15.46048,46.96843,2,AT
+graz-murmuehlweg,graz,"Murmühlweg, Gratwein",15.32605,47.12809,3,AT
+graz-vianovastrasse,graz,"Vianovastraße, Werndorf",15.48222,46.91931,4,AT
+graz-gewerbepark,graz,"Gewerbepark, Hart bei Graz",15.51533,47.04364,5,AT
+graz-stattegger-strasse,graz,"Stattegger Straße, Andritz",15.42251,47.10860,5,AT
+graz-gasometerweg,graz,"Gasometerweg, Rudersdorf",15.44641,47.02624,6,AT
+graz-ulmgasse,graz,"Ulmgasse, Wagram",15.42300,47.04257,4,AT
+graz-styriastrasse,graz,"Styriastraße, Messendorf",15.48342,47.04202,2,AT
+graz-liebochstrasse,graz,"Liebochstraße, Dobl",15.36435,46.95549,1,AT
+graz-frikusweg,graz,"Frikusweg, Zettling",15.44352,46.95841,1,AT
+graz-sajach,graz,Sajach,15.33440,46.96347,4,AT
+graz-koeglerweg,graz,"Köglerweg, Messendorf",15.47843,47.03562,1,AT
+graz-industriezeile-2,graz,"Industriezeile 2, Kalsdorf",15.45758,46.96318,2,AT
+graz-bierbaumerstrasse,graz,"Bierbaumerstraße, Forst",15.45166,46.96722,1,AT
+graz-dr-auner-strasse,graz,"Dr.-Auner-Straße, Raaba",15.48980,47.02726,1,AT
+graz-ziegelstrasse,graz,"Ziegelstraße, Oberpremstätten",15.39070,46.97339,1,AT
+graz-am-terminal,graz,"Am Terminal, Kasten",15.45907,46.94176,3,AT
+graz-thalerhofstrasse,graz,"Thalerhofstraße, Bierbaum",15.42476,46.97419,1,AT
+graz-gradnerstrasse,graz,"Gradnerstraße, Puntigam",15.41680,47.02168,2,AT
+graz-am-steinfeld,graz,"Am Steinfeld, Reininghaus",15.41418,47.06431,5,AT
+graz-steyrergasse,graz,"Steyrergasse, Jakomini",15.44111,47.06039,5,AT
+graz-forststrasse,graz,Forststraße,15.45413,46.98329,3,AT
+graz-am-innovationspark,graz,"Am Innovationspark, Grünanger",15.44096,47.04311,5,AT
+graz-industriestrasse-2,graz,"Industriestraße, Laa",15.44307,46.96451,1,AT
+graz-eggenberger-strasse,graz,"Eggenberger Straße, Reininghaus",15.41394,47.07056,7,AT
+graz-erna-diez-strasse,graz,"Erna-Diez-Straße, Straßgang",15.40954,47.03735,1,AT
+graz-gradnerstrasse-2,graz,"Gradnerstraße, Seiersberg",15.40840,47.02133,1,AT
+graz-murfeldsiedlung,graz,"Murfeldsiedlung, Gratkorn",15.34268,47.12515,6,AT
+innsbruck-griesauweg,innsbruck,"Griesauweg, Gewerbegebiet Roßau",11.43824,47.26620,1,AT
+innsbruck-salzstrasse,innsbruck,"Salzstraße, Zirl",11.23512,47.26236,1,AT
+innsbruck-sigweinweg,innsbruck,"Sigweinweg, Hall in Tirol",11.48528,47.27532,2,AT
+innsbruck-innstrasse,innsbruck,"Innstraße, Wattens",11.59382,47.29667,1,AT
+innsbruck-gewerbepark,innsbruck,"Gewerbepark, Postgründe",11.54444,47.28341,5,AT
+innsbruck-sportplatzweg,innsbruck,"Sportplatzweg, Kematen in Tirol",11.26885,47.26056,2,AT
+innsbruck-feldstrasse,innsbruck,"Feldstraße, Wilten",11.39030,47.25468,4,AT
+innsbruck-grenobler-bruecke,innsbruck,"Grenobler Brücke, Reichenau",11.42927,47.27380,3,AT
+innsbruck-bert-koellensperger-strasse,innsbruck,"Bert-Köllensperger-Straße, Ampass",11.47024,47.27302,1,AT
+innsbruck-obere-lend,innsbruck,"Obere Lend, Hall in Tirol",11.50142,47.27533,4,AT
+innsbruck-stadlweg,innsbruck,"Stadlweg, Gewerbegebiet Roßau",11.42755,47.26686,2,AT
+innsbruck-archenweg,innsbruck,"Archenweg, Olympisches Dorf",11.44617,47.26764,2,AT
+innsbruck-kristallweltenstrasse,innsbruck,"Kristallweltenstraße, Wattens",11.60202,47.29631,2,AT
+innsbruck-heiligkreuzer-feld,innsbruck,"Heiligkreuzer Feld, Rum",11.47442,47.27806,2,AT
+innsbruck-messerschmittweg,innsbruck,"Messerschmittweg, Oberperfuss",11.26231,47.24526,3,AT
+innsbruck-landesstrasse,innsbruck,"Landesstraße, Telfes im Stubai",11.36884,47.15860,5,AT
+innsbruck-hauptweg,innsbruck,"Hauptweg, Volders",11.57030,47.29143,5,AT
+innsbruck-neu-goetzner-strasse,innsbruck,"Neu-Götzner-Straße, Neu Götzens",11.32656,47.23244,7,AT
+innsbruck-florianiweg,innsbruck,"Florianiweg, Friedenssiedlung",11.30987,47.25722,2,AT
+innsbruck-josef-franz-huter-strasse,innsbruck,"Josef-Franz-Huter-Straße, Sieglanger",11.35155,47.25150,3,AT
+innsbruck-ziegelweg,innsbruck,"Ziegelweg, Hall in Tirol",11.48812,47.28291,3,AT
+innsbruck-giessenweg,innsbruck,"Gießenweg, Zirl",11.23357,47.26837,1,AT
+innsbruck-voelser-au,innsbruck,"Völser Au, Völsersee-Siedlung",11.31957,47.25664,1,AT
+innsbruck-dr-adolf-hoerhager-strasse,innsbruck,"Dr.-Adolf-Hörhager-Straße, Gewerbegebiet Roßau",11.43256,47.27091,2,AT
+innsbruck-rossaugasse,innsbruck,"Roßaugasse, Olympisches Dorf",11.43967,47.26967,2,AT
+innsbruck-langer-weg,innsbruck,"Langer Weg, Gewerbegebiet Roßau",11.42674,47.27025,2,AT
+innsbruck-grabenweg,innsbruck,"Grabenweg, Gewerbegebiet Roßau",11.43307,47.26475,1,AT
+innsbruck-physiothermstrasse,innsbruck,"Physiothermstraße, Rum",11.46956,47.27620,1,AT
+innsbruck-schloeglstrasse,innsbruck,"Schlöglstraße, Ampass",11.48147,47.27385,1,AT
+innsbruck-nordumfahrung,innsbruck,"Nordumfahrung, Wattens",11.59699,47.29895,1,AT
+klagenfurt-schroedingerstrasse,klagenfurt,"Schrödingerstraße, St. Ruprecht",14.30112,46.60199,7,AT
+klagenfurt-transportstrasse,klagenfurt,"Transportstraße, Sankt Veit an der Glan",14.35293,46.75793,4,AT
+klagenfurt-niederdorfer-strasse,klagenfurt,Niederdorfer Straße,14.39924,46.61865,4,AT
+klagenfurt-auengasse,klagenfurt,"Auengasse, Unterbergen",14.29431,46.51599,19,AT
+klagenfurt-kuessstrasse,klagenfurt,"Kueßstraße, Harbach",14.34133,46.61629,6,AT
+klagenfurt-triplatstrasse,klagenfurt,"Triplatstraße, St. Ruprecht",14.32531,46.60842,7,AT
+klagenfurt-sattnitzgasse,klagenfurt,"Sattnitzgasse, St. Ruprecht",14.31506,46.60194,7,AT
+klagenfurt-flatschacher-strasse,klagenfurt,"Flatschacher Straße, St. Ruprecht",14.31858,46.61273,7,AT
+klagenfurt-gerberweg,klagenfurt,"Gerberweg, St. Peter",14.33506,46.60655,7,AT
+klagenfurt-tauschitzstrasse,klagenfurt,"Tauschitzstraße, Hörtendorf",14.38314,46.63644,3,AT
+klagenfurt-bahnweg,klagenfurt,"Bahnweg, Maria Saal",14.34034,46.68370,1,AT
+klagenfurt-polniger-strasse,klagenfurt,"Polniger Straße, Glanegg",14.21471,46.71826,11,AT
+klagenfurt-solarstrasse,klagenfurt,"Solarstraße, Altglandorf",14.37255,46.73244,2,AT
+klagenfurt-walter-tollinger-strasse,klagenfurt,"Walter-Tollinger-Straße, Gradnitz",14.36620,46.62133,4,AT
+klagenfurt-zollfeld-landesstrasse,klagenfurt,"Zollfeld Landesstraße, Untermühlbach",14.38484,46.74676,1,AT
+klagenfurt-klagenfurter-strasse,klagenfurt,"Klagenfurter Straße, Sankt Veit an der Glan",14.37513,46.75881,2,AT
+klagenfurt-prottelithstrasse,klagenfurt,"Prottelithstraße, Liebenfels",14.28410,46.73361,12,AT
+klagenfurt-mageregger-strasse,klagenfurt,"Mageregger Straße, Tessendorf",14.29703,46.65160,2,AT
+klagenfurt-drasendorfer-strasse,klagenfurt,"Drasendorfer Straße, St.Georgen am Sandhof",14.33637,46.64817,1,AT
+klagenfurt-robertstrasse,klagenfurt,"Robertstraße, Völkermarkter Vorstadt",14.32502,46.61828,7,AT
+klagenfurt-ortnergasse,klagenfurt,"Ortnergasse, St. Peter",14.33294,46.61476,7,AT
+klagenfurt-ladinacher-strasse,klagenfurt,"Ladinacher Straße, Haidach",14.35551,46.62364,4,AT
+klagenfurt-st-ruprechter-strasse,klagenfurt,St. Ruprechter Straße,14.31104,46.60523,6,AT
+klagenfurt-kirchengasse,klagenfurt,"Kirchengasse, St. Ruprecht",14.32232,46.60474,7,AT
+klagenfurt-schiessstattallee,klagenfurt,"Schießstattallee, Sankt Veit an der Glan",14.35747,46.75840,4,AT
+klagenfurt-boltzmannstrasse,klagenfurt,"Boltzmannstraße, St. Ruprecht",14.32963,46.60448,8,AT
+klagenfurt-gewerbezone-zeiss-strasse,klagenfurt,"Gewerbezone, Zeiss-Straße, Niederdorf",14.40367,46.61839,5,AT
+klagenfurt-auengasse-2,klagenfurt,"Auengasse, Ferlach",14.29578,46.51876,19,AT

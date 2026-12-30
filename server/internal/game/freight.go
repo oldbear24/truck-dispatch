@@ -45,14 +45,16 @@ type freightOrder struct {
 // of its next loads. Giving a next load back costs a fee, so nobody books one
 // only to look, see sim.CancelFee. Nobody sees the training trip of another
 // company.
-const inSight = `(training_for IS NULL OR training_for = $1) AND from_city IN (
+var inSight = `(CASE WHEN own_for IS NOT NULL THEN own_for = $1 ELSE (training_for IS NULL OR training_for = $1) AND from_city IN (
 	SELECT k.city_id FROM truck k WHERE k.company_id = $1
 	UNION ALL
 	SELECT t.to_city FROM truck k JOIN trip t ON t.truck_id = k.id AND t.state = 'active'
 	WHERE k.company_id = $1
 	UNION ALL
 	SELECT nf.to_city FROM truck k JOIN booking b ON b.truck_id = k.id AND b.state = 'waiting' JOIN freight nf ON nf.id = b.freight_id
-	WHERE k.company_id = $1)`
+	WHERE k.company_id = $1
+	UNION ALL
+	` + officeSees + `) END)`
 
 // openFreight reads an offer that can still be taken. One that the company
 // cannot see counts as gone, so that nobody can find it by trying numbers.
@@ -110,6 +112,8 @@ type Freight struct {
 
 	Trailer  *sim.TrailerKind `json:"trailer"`  // that it needs, null for a van
 	TooHeavy float64          `json:"tooHeavy"` // tonnes above the limit, 0 for most
+
+	IsOwn bool `json:"isOwn"` // from the own warehouse, so nobody else can take it
 }
 
 // Market returns the open offers that a company may know about.
@@ -118,7 +122,7 @@ func (g *Game) Market(ctx context.Context, companyID int64) ([]Freight, error) {
 			(SELECT r.public_id::text FROM route_cache r WHERE r.id = coalesce(freight.road_id, (SELECT c.id FROM route_cache c
 				WHERE c.from_place = freight.from_place AND c.to_place = freight.to_place AND c.vehicle_class = $3::jsonb->>freight.vehicle AND NOT c.is_replaced))),
 			expires_at, due_at, (SELECT e.kind FROM world_event e WHERE e.id = freight.event_id),
-			CASE WHEN vehicle = 'truck' THEN trailer END
+			CASE WHEN vehicle = 'truck' THEN trailer END, own_for IS NOT NULL
 		FROM freight WHERE `+inSight+` AND company_id IS NULL AND expires_at > $2 ORDER BY from_city, reward DESC, id`,
 		companyID, g.now(), roadClass)
 	if err != nil {
@@ -127,7 +131,7 @@ func (g *Game) Market(ctx context.Context, companyID int64) ([]Freight, error) {
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (f Freight, err error) {
 		var expires, due time.Time
 		var reward int64
-		err = row.Scan(&f.ID, &f.Vehicle, &f.Training, &f.From, &f.To, &f.FromPlace, &f.ToPlace, &f.Cargo, &f.Tonnes, &reward, &f.Meters, &f.RouteID, &expires, &due, &f.Event, &f.Trailer)
+		err = row.Scan(&f.ID, &f.Vehicle, &f.Training, &f.From, &f.To, &f.FromPlace, &f.ToPlace, &f.Cargo, &f.Tonnes, &reward, &f.Meters, &f.RouteID, &expires, &due, &f.Event, &f.Trailer, &f.IsOwn)
 		f.TooHeavy = sim.TooHeavy(f.Tonnes)
 		f.Reward, f.ExpiresAt, f.DueAt = sim.Money(reward), expires.UnixMilli(), due.UnixMilli()
 		return f, err
@@ -148,6 +152,9 @@ type Transaction struct {
 	Vehicle *string        `json:"vehicle"` // name of the one that was bought, leased or decorated, otherwise null
 
 	Trailer *sim.TrailerKind `json:"trailer"` // that was bought, leased or sold, otherwise null
+
+	Yard *string `json:"yard"` // city of the yard that it is about, otherwise null
+	What *string `json:"what"` // in that yard, such as "Workshop, level 2"
 }
 
 type Finance struct {
@@ -164,7 +171,7 @@ func (g *Game) Finance(ctx context.Context, companyID int64) (Finance, error) {
 			SELECT t.id, t.at, t.kind, p.from_city, p.to_city, c.amount,
 				(sum(c.amount) OVER (ORDER BY t.id))::bigint,
 				(SELECT json_object_agg(e.account, -e.amount) FROM ledger_entry e WHERE e.transaction_id = t.id AND e.account <> 'cash'), k.name, t.reason,
-				(SELECT r.kind FROM trailer r WHERE r.id = t.trailer_id)
+				(SELECT r.kind FROM trailer r WHERE r.id = t.trailer_id), (SELECT y.city_id FROM yard y WHERE y.id = t.yard_id), t.what
 			FROM money_transaction t
 			JOIN ledger_entry c ON c.transaction_id = t.id AND c.account = 'cash'
 			LEFT JOIN trip p ON p.id = t.trip_id
@@ -177,7 +184,7 @@ func (g *Game) Finance(ctx context.Context, companyID int64) (Finance, error) {
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (t Transaction, err error) {
 		var at time.Time
 		var amount, after int64
-		err = row.Scan(&t.ID, &at, &t.Kind, &t.From, &t.To, &amount, &after, &t.Parts, &t.Vehicle, &t.Reason, &t.Trailer)
+		err = row.Scan(&t.ID, &at, &t.Kind, &t.From, &t.To, &amount, &after, &t.Parts, &t.Vehicle, &t.Reason, &t.Trailer, &t.Yard, &t.What)
 		t.At, t.Amount, t.Balance = at.UnixMilli(), sim.Money(amount), sim.Money(after)
 		return t, err
 	})

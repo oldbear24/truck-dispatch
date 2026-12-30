@@ -46,7 +46,7 @@ def main(raw, target):
         m = re.match(r"Copernicus_DSM_COG_30_N(\d\d)_00_E(\d\d\d)_00_DEM\.tif$", name)
         if m:
             v, scale, tie = read(os.path.join(raw, name))
-            assert np.isfinite(v).all() and -100 < v.min() and v.max() < 3000, (name, v.min(), v.max())
+            assert np.isfinite(v).all() and -100 < v.min() and v.max() < 5000, (name, v.min(), v.max())
             squares[int(m[1]), int(m[2])] = (v, scale, tie)
     # An evenly spaced picture of everything first, so that the average at an edge also sees the neighbour. Land
     # without a file does not count, or it would pull the edge down.

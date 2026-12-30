@@ -136,6 +136,8 @@ type tour struct {
 	wish    wishFuel
 	decided *filling // when the trip has begun
 	pays    func(took time.Duration) (income sim.Money, isLate bool)
+
+	atHome sim.Money // price of the own station where it begins, 0 for none
 }
 
 // wishFuel is what a player says about the fuel of a trip.
@@ -221,6 +223,9 @@ func (m *market) stations(t tour) []sim.Station {
 		before += x
 	}
 	list := []sim.Station{{Price: m.fuel.inCity(t.from, t.day)}}
+	if t.atHome > 0 {
+		list[0].Price = min(list[0].Price, t.atHome)
+	}
 	if t.road.pumps == nil {
 		return list
 	}
@@ -440,7 +445,7 @@ func TestPumpsAreLikeTheRealOnes(t *testing.T) {
 	if every := 100 * float64(n) / km; every < 1.8 || every > 2.3 || gaps[len(gaps)/2] < 20 || gaps[len(gaps)/2] > 32 || none > roads/20 {
 		t.Error("want 2.0, 25 minutes and 2%")
 	}
-	if kinds["services"] < n*7/10 || kinds["fuel"] < n/12 || countries["DE"] < n/3 || countries["CZ"] < n/8 || countries["PL"] < n/8 || countries["SK"] < n/50 {
+	if kinds["services"] < n*7/10 || kinds["fuel"] < n/12 || countries["DE"] < n/3 || countries["CZ"] < n/8 || countries["PL"] < n/12 || countries["AT"] < n/15 || countries["SK"] < n/50 { // about as many as cities
 		t.Errorf("%v in %v", kinds, countries)
 	}
 }

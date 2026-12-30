@@ -12,8 +12,8 @@ import './styles.css';
 forget('truck-dispatch-desk-'); // where windows were, before version 0.5.0
 watchInstall();
 startWorker();
-// Example data for fuel and the radio, see there. The build leaves it out.
-if (import.meta.env.DEV && import.meta.env.VITE_FAKE_FUEL) (await import('./dev/fake')).start();
+// Example data for the yard, see there. The build leaves it out.
+if (import.meta.env.DEV && import.meta.env.VITE_FAKE_YARD) (await import('./dev/fake')).start();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

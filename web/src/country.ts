@@ -1,5 +1,6 @@
 /** The countries of the map, with the letters that cars from there carry. */
 const countries: Record<string, { sign: string; name: string }> = {
+  AT: { sign: 'A', name: 'Austria' },
   CZ: { sign: 'CZ', name: 'Czechia' },
   DE: { sign: 'D', name: 'Germany' },
   PL: { sign: 'PL', name: 'Poland' },

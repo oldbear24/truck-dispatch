@@ -568,7 +568,7 @@ func TestVanRoadsAreLearned(t *testing.T) {
 	w := newEarth(t)
 	w.knowRoads()
 	var asked []routing.LonLat
-	w.router = countingRouter{asked: &asked}
+	w.router = countingRouter{mu: new(sync.Mutex), asked: &asked}
 	w.learn()
 	want := 0
 	for _, c := range StartCities {
@@ -583,7 +583,7 @@ func TestVanRoadsAreLearned(t *testing.T) {
 	}
 	before := len(asked)
 	w.start(w.db)
-	w.router = countingRouter{asked: &asked}
+	w.router = countingRouter{mu: new(sync.Mutex), asked: &asked}
 	w.learn()
 	if len(asked) != before {
 		t.Errorf("a restart asked for %d roads again", (len(asked)-before)/2)

@@ -102,6 +102,8 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 	var id, changed int64
 	var owner int64   // of the changed truck, if nobody else may know about the change
 	isPublic := false // something on the roads that everybody sees
+	inYards := false  // something that vehicles count with that leave from there
+	isOnMap := false  // a yard looks different on the map
 	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) (err error) {
 		var kind string
 		var payload json.RawMessage
@@ -178,6 +180,33 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 				return err
 			}
 			owner, err = g.payDispatcher(ctx, tx, p)
+		case yardReady:
+			var p yardReadyPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			owner, err = g.finishInYard(ctx, tx, p)
+			inYards, isOnMap = true, true
+		case yardFuel:
+			var p yardFuelPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			owner, err = g.fillStation(ctx, tx, p)
+			inYards = true
+		case ownLoads:
+			var p ownLoadsPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			owner, err = g.bringOwnLoads(ctx, tx, p)
+		case yardBill:
+			var p yardBillPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			owner, err = g.billYards(ctx, tx, p)
+			inYards = true
 		case nextTrouble:
 			err, isPublic = g.beginNextTrouble(ctx, tx), true
 		case nextClosure:
@@ -269,6 +298,14 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 	}
 	if owner != 0 {
 		g.OnNextChange(owner, changed)
+		if inYards {
+			if isOnMap {
+				if err := g.mapHasChanged(ctx); err != nil {
+					return true, err
+				}
+			}
+			g.tellYardLoads(ctx, owner)
+		}
 	} else if changed != 0 {
 		g.OnTruckChange(changed)
 	}

@@ -1,0 +1,55 @@
+// What stands on the plots of a yard, as plain data.
+
+export const buildingKinds = ['workshop', 'warehouse', 'office', 'fuel', 'wash'] as const;
+export type BuildingKind = (typeof buildingKinds)[number];
+export type BuildingLevel = 1 | 2 | 3;
+/** How far a building site has come: the pit, the walls, and the whole building before its paint and its windows. */
+export type SiteStep = 1 | 2 | 3;
+
+/** A plot as one sees it. A building works on while it gets a higher level, so both can be there. */
+export interface PlotView {
+  kind: BuildingKind | null;
+  /** 0 when nothing is finished yet. */
+  level: 0 | BuildingLevel;
+  site: { level: BuildingLevel; step: SiteStep } | null;
+}
+
+/** The step of a building site at some moment. All three take the same time. */
+export function stepAt({ startedAt, endsAt }: { startedAt: number; endsAt: number }, now: number): SiteStep {
+  const share = (now - startedAt) / Math.max(1, endsAt - startedAt);
+  return share < 1 / 3 ? 1 : share < 2 / 3 ? 2 : 3;
+}
+
+/** Metres from the ground to the highest point of each level. */
+export const heights: Record<BuildingKind, readonly [number, number, number]> = {
+  workshop: [5.6, 7, 11.3], warehouse: [5.7, 7.6, 12.5], office: [6, 8.8, 17], fuel: [3.8, 5.7, 7.8], wash: [4.8, 6.4, 8.1],
+};
+export const heightOf = (kind: BuildingKind, level: BuildingLevel): number => heights[kind][level - 1]!;
+/** Over the plot, with room for its load above the new building. */
+export const craneHeight = (kind: BuildingKind, level: BuildingLevel): number => Math.max(11.5, heightOf(kind, level) + 4.5);
+
+/** How high a finger or a click finds something on a plot. A crane does not count. */
+export const highOf = ({ kind, level, site }: PlotView): number => (
+  !kind ? 2.8 : Math.max(level ? heightOf(kind, level) : 0, site ? Math.max(3, heightOf(kind, site.level) * [0.2, 0.6, 1][site.step - 1]!) : 0)
+);
+
+/** Where the front of each building ends, and the scaffold begins. */
+const fronts: Record<BuildingKind, readonly [number, number, number]> = {
+  workshop: [1.8, 2.4, 2.5], warehouse: [1.5, 2.5, 3.1], office: [0.4, 2.5, 3.2], fuel: [1.9, 2.2, 2.2], wash: [1.3, 4, 3.8],
+};
+/** The scaffold of a site: its nearest line, and the height of its boards. Nobody needs one for a pit. */
+export function scaffoldOf({ kind, level, site }: PlotView): { z: number; decks: number[] } | null {
+  if (!kind || !site || (site.step === 1 && !level)) return null;
+  const isLow = kind === 'fuel' || kind === 'wash';
+  const high = heightOf(kind, site.step === 3 || !level ? site.level : (level as BuildingLevel)) * (site.step === 2 && !level ? 0.75 : 1);
+  const count = Math.max(1, Math.min(isLow ? 2 : 5, Math.floor((high - 0.6) / 2)));
+  return { z: fronts[kind][Math.max(site.level, level || 1) - 1]!, decks: Array.from({ length: count }, (_, i) => 1.9 + i * 2) };
+}
+
+export const buildingNames: Record<BuildingKind, string> = { workshop: 'Workshop', warehouse: 'Warehouse', office: 'Office', fuel: 'Fuel station', wash: 'Truck wash' };
+
+/** Such as "Plot 2, free" or "Plot 1, Workshop, level 2, building level 3". */
+export function plotText(index: number, { kind, level, site }: PlotView): string {
+  const parts = [`Plot ${index + 1}`, kind ? buildingNames[kind] : 'free', kind && level > 0 && `level ${level}`, site && (level ? `building level ${site.level}` : 'building site')];
+  return parts.filter(Boolean).join(', ');
+}

@@ -51,10 +51,10 @@ func TestFuelOfATrip(t *testing.T) {
 		{"as before there were tanks", Fuel{Tank: full, Burns: 195_000}, Used{After: Tank{405_000, 60_750}, Costs: 29_250, Price: 150}},
 		{"nothing at all", Fuel{Tank: full}, Used{After: full, Price: 150}},
 		{"everything", Fuel{Tank: full, Burns: 600_000}, Used{Costs: 90_000, Price: 150}},
-		{"fills up first", Fuel{Tank: Tank{100_000, 15_000}, Burns: 200_000, Fill: &Fill{0, 500_000, 120}}, Used{After: Tank{400_000, 50_000}, Costs: 25_000, Price: 125}},                   // 100 l for 1.50 and 500 l for 1.20 are 1.25 on average
-		{"fills up on the way", Fuel{Tank: Tank{100_000, 15_000}, Burns: 200_000, Fill: &Fill{50_000, 550_000, 120}}, Used{After: Tank{450_000, 55_125}, Costs: 7_500 + 18_375, Price: 130}}, // then 1.225
-		{"buys some on the way", Fuel{Tank: Tank{100_000, 15_000}, Burns: 110_000, Usual: 150}, Used{Costs: 15_000 + 2_025, Extra: Tank{10_000, 2_025}, Price: 155}},                         // 135%
-		{"gets there with less than planned", Fuel{Tank: Tank{100_000, 15_000}, Burns: 210_000, Usual: 200, Fill: &Fill{50_000, 100_000, 100}}, Used{Costs: 27_700, Extra: Tank{10_000, 2_700}, Price: 132}},
+		{"fills up first", Fuel{Tank: Tank{100_000, 15_000}, Burns: 200_000, Fill: &Fill{0, 500_000, 120, 0}}, Used{After: Tank{400_000, 50_000}, Costs: 25_000, Price: 125}},                   // 100 l for 1.50 and 500 l for 1.20 are 1.25 on average
+		{"fills up on the way", Fuel{Tank: Tank{100_000, 15_000}, Burns: 200_000, Fill: &Fill{50_000, 550_000, 120, 0}}, Used{After: Tank{450_000, 55_125}, Costs: 7_500 + 18_375, Price: 130}}, // then 1.225
+		{"buys some on the way", Fuel{Tank: Tank{100_000, 15_000}, Burns: 110_000, Usual: 150}, Used{Costs: 15_000 + 2_025, Extra: Tank{10_000, 2_025}, Price: 155}},                            // 135%
+		{"gets there with less than planned", Fuel{Tank: Tank{100_000, 15_000}, Burns: 210_000, Usual: 200, Fill: &Fill{50_000, 100_000, 100, 0}}, Used{Costs: 27_700, Extra: Tank{10_000, 2_700}, Price: 132}},
 		{"an empty tank", Fuel{Burns: 1_000, Usual: 150}, Used{Costs: 203, Extra: Tank{1_000, 203}, Price: 203}},
 	} {
 		tc.fuel.Size = Truck.Tank
@@ -117,7 +117,7 @@ func TestFuelPrices(t *testing.T) {
 	p, q := testPrices("one world"), testPrices("another world")
 	const days = 4 * 28 * 5
 	same := 0
-	for _, country := range []string{"DE", "CZ", "PL", "SK"} {
+	for _, country := range []string{"DE", "CZ", "PL", "SK", "AT"} {
 		low, high, was := int64(math.MaxInt64), int64(math.MinInt64), int64(0)
 		var steps, guesses []float64
 		for day := range days {

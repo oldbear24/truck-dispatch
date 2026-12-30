@@ -15,9 +15,11 @@ const credit =
 export function styleFor(hasTiles: boolean, cities: City[]): StyleSpecification {
   if (!hasTiles) return { version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': night.earth } }] };
   // The game's cities have their own signs, so the map does not name them again.
-  const others = ['!in', 'name', ...cities.map((c) => c.name), 'Praha', 'Hannover'];
+  // Many have another name in their own country, such as Wien, and Cottbus has one in two languages.
+  const names = [...cities.map((c) => c.name), 'Cottbus - Chóśebuz'];
+  const others = [['!in', 'name', ...names], ['!in', 'name:en', ...names]];
   const [background, ...details] = layers('base', night, { lang: 'en' }).map((l) =>
-    (l.id === 'places_locality' && 'filter' in l ? { ...l, filter: ['all', l.filter, others] as unknown as FilterSpecification } : l));
+    (l.id === 'places_locality' && 'filter' in l ? { ...l, filter: ['all', l.filter, ...others] as unknown as FilterSpecification } : l));
   // Details end where the map file ends. Beyond, its coarse tiles still show land and main roads.
   const far = layers('far', night).filter((l) => l.type === 'fill' || l.type === 'line').map((l) => ({ ...l, id: `far_${l.id}` }));
   return {

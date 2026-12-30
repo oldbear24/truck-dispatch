@@ -19,17 +19,24 @@ type prices struct {
 	rates      sim.Rates
 	freightPay int64 // of new offers, in percent of what the code says
 	fuel       fuelLevels
+	yards      yardLevels
 }
 
+// yardLevels are for all land and all buildings, in percent of what the code says.
+type yardLevels struct{ prices, costs, earnings int64 }
+
+func (l yardLevels) price(m sim.Money) sim.Money { return m * sim.Money(l.prices) / 100 }
+
 // fuelLevels say what fuel costs in each country, in percent of the usual price.
-type fuelLevels struct{ germany, czechia, poland, slovakia int64 }
+type fuelLevels struct{ germany, czechia, poland, slovakia, austria int64 }
 
 func (l fuelLevels) byCountry() map[string]int64 {
-	return map[string]int64{"DE": l.germany, "CZ": l.czechia, "PL": l.poland, "SK": l.slovakia}
+	return map[string]int64{"DE": l.germany, "CZ": l.czechia, "PL": l.poland, "SK": l.slovakia, "AT": l.austria}
 }
 
 var standardPrices = prices{rates: sim.StandardRates, freightPay: 100,
-	fuel: fuelLevels{sim.FuelCountries["DE"], sim.FuelCountries["CZ"], sim.FuelCountries["PL"], sim.FuelCountries["SK"]}}
+	fuel:  fuelLevels{sim.FuelCountries["DE"], sim.FuelCountries["CZ"], sim.FuelCountries["PL"], sim.FuelCountries["SK"], sim.FuelCountries["AT"]},
+	yards: yardLevels{100, 100, 100}}
 
 type priceRule struct {
 	name, unit string
@@ -48,6 +55,10 @@ var priceRules = []priceRule{
 	{"fuelCzechia", "percent", 70, 140, func(p *prices) *int64 { return &p.fuel.czechia }},
 	{"fuelPoland", "percent", 70, 140, func(p *prices) *int64 { return &p.fuel.poland }},
 	{"fuelSlovakia", "percent", 70, 140, func(p *prices) *int64 { return &p.fuel.slovakia }},
+	{"fuelAustria", "percent", 70, 140, func(p *prices) *int64 { return &p.fuel.austria }},
+	{"yardPrices", "percent", 25, 400, func(p *prices) *int64 { return &p.yards.prices }},
+	{"yardCosts", "percent", 0, 400, func(p *prices) *int64 { return &p.yards.costs }},
+	{"yardEarnings", "percent", 0, 400, func(p *prices) *int64 { return &p.yards.earnings }},
 }
 
 // priceList keeps the current prices at hand. They are stored in the database.

@@ -1,0 +1,245 @@
+package game
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+	"github.com/oldbear24/truck-dispatch/server/internal/stops"
+	"github.com/oldbear24/truck-dispatch/server/internal/testdb"
+)
+
+// It made testdata/world-0.13.0.json with the code of version 0.13.0 (commit b2ca9d1): a
+// world in the middle of everything, and what that version made out of it afterwards. It
+// uses the tests of that version, and outcomeWithFuel from upgrade_yard_test.go.
+func TestMakeOldWorld(t *testing.T) {
+	w := newWholeWorld(t)
+	w.quiet()
+	along := w.pumpsAt(25 * time.Minute)
+	w.router = &detourRouter{fakeRouter: fakeRouter{drive: drive}}
+	w.knowVanRoads()
+	w.earn(900_000 * sim.Euro)
+	cities := []string{"prague", "berlin", "kiel", "ostrava", "hamburg", "kosice"}
+	keys, fills := 0, 0
+	next := func() string { keys++; return key(keys) }
+	offer := func(from, to string, c sim.Cargo, tonnes float64, reward int, open, due time.Duration) int64 {
+		id := w.offerAt(w.atlas.suitable(from, c.ID)[0].ID, w.atlas.suitable(to, c.ID)[0].ID, sim.Money(reward)*sim.Euro, open, due)
+		w.exec(`UPDATE freight SET cargo = $2, tonnes = $3, trailer = $4, road_id = (SELECT id FROM route_cache r WHERE r.from_place = freight.from_place AND r.to_place = freight.to_place AND r.vehicle_class = 'artic40') WHERE id = $1`,
+			id, c.ID, tonnes, c.Trailer)
+		return id
+	}
+	go1 := func(truck, freight int64) {
+		t.Helper()
+		o := Order{TruckID: truck, FreightID: freight}
+		switch fills++; fills % 4 {
+		case 1:
+			o.Fuel = &FuelChoice{along[5].ID, fillUp}
+		case 2:
+			o.Fuel = &FuelChoice{along[3+fills%9].ID, onlyNeeded}
+		}
+		err := w.Dispatch(t.Context(), w.ours, o, next())
+		if errors.Is(err, ErrNewPlan) { // not possible there, so the plan decides
+			o.Fuel = nil
+			err = w.Dispatch(t.Context(), w.ours, o, next())
+		}
+		must(t, err)
+	}
+	book := func(truck, freight int64) {
+		t.Helper()
+		o := Order{TruckID: truck, FreightID: freight, Next: true}
+		if fills++; fills%3 == 0 {
+			o.Fuel = &FuelChoice{[]string{inTheCity, along[7].ID}[fills%2], []string{fillUp, onlyNeeded}[fills/3%2]}
+		}
+		err := w.BookAsSeen(t.Context(), w.ours, o, next())
+		if errors.Is(err, ErrNewPlan) {
+			o.Fuel = nil
+			err = w.BookAsSeen(t.Context(), w.ours, o, next())
+		}
+		must(t, err)
+	}
+
+	leased := w.acquire("lease", "regional", 9001)
+	late := w.acquire("lease", "longhaul", 9002)
+	lost := w.acquire("lease", "regional", 9003)
+	bought := w.acquire("buy", "heavy", 9004)
+	small := w.acquire("lease", "van", 9005)
+	for i, id := range []int64{leased, late, lost, bought, small} {
+		must(t, w.SetDriver(t.Context(), w.ours, id, new(w.driver(w.ours, "prague", 90+7*i))))
+	}
+	w.exec(`UPDATE lease SET missed = 1 WHERE truck_id = $1`, late)
+	w.hire(9006)
+
+	// The police stands at some places before anybody leaves.
+	w.putCheck(along[6].ID, 90*time.Hour)
+
+	// One truck for each cargo: on the road with it, and with up to two others booked.
+	// Every special trailer waits where it is needed. What can be too heavy often is.
+	all := sim.Truck.Cargoes
+	for i, c := range all {
+		from, to := cities[i%len(cities)], cities[(i+1)%len(cities)]
+		truck := w.has(w.ours, []string{"bozena", "regional", "longhaul"}[i%3], from)
+		w.exec(`UPDATE driver SET wage = $2, hidden = $3 WHERE id = (SELECT driver_id FROM truck WHERE id = $1)`, truck, 85+2*i, sim.Traits[i%len(sim.Traits)].ID)
+		w.exec(`UPDATE truck SET tank_ml = $2::int * 1000, tank_value = $2::int * 147 WHERE id = $1`, truck, []int{600, 180, 330, 240}[i%4])
+		tonnes := c.MaxTonnes
+		if sim.CanBeTooHeavy(c.ID) && i%3 < 2 {
+			tonnes = 27 + float64(i%3)
+		}
+		if c.Trailer != sim.Curtain {
+			w.trailer(c.Trailer, from)
+		}
+		go1(truck, offer(from, to, c, tonnes, 1_300+17*i, 12*time.Hour, time.Duration(12+i)*time.Hour))
+		for n := 1; n < 1+i%3; n++ {
+			c := sim.Cargoes[(i+3*n)%len(sim.Cargoes)]
+			from, to := cities[(i+n)%len(cities)], cities[(i+n+1)%len(cities)]
+			if w.vehicle(truck).Trip.Trailer.Kind != sim.Curtain {
+				w.trailer(sim.Curtain, from)
+			}
+			book(truck, offer(from, to, c, c.MinTonnes, 1_250+13*i+n, 20*time.Hour, time.Duration(40+20*n)*time.Hour))
+		}
+		offer("prague", cities[1+i%5], c, c.MinTonnes, 1_100+11*i, 600*time.Hour, 900*time.Hour)
+		w.clock.advance(time.Duration(3+i) * time.Minute)
+		w.events()
+		switch i {
+		case 4:
+			w.putTrouble(along[9].ID, 30*time.Hour, 40*time.Minute)
+		case 9:
+			w.putTrouble(along[14].ID, 40*time.Hour, 55*time.Minute)
+			w.events()
+			w.ways()
+			answered := map[int64]bool{} // another road for a truck can take its next question away
+			for n, m := range w.messages(w.ours) {
+				if m.IsOpen && m.Kind == trouble && n%3 != 2 && !answered[m.TruckID] {
+					answered[m.TruckID] = true
+					must(t, w.Answer(t.Context(), w.ours, m.ID, []string{"around", "wait"}[n%3]))
+				}
+			}
+		case 14: // whatever was booked before keeps the old prices
+			w.change(changes{"fuelPerLitre": new(int64(180)), "tollPerKm": new(int64(23))})
+		case 7: // two stops close while trucks want to go there
+			w.closeStop(along[5].ID, "no_diesel", 16*time.Hour)
+			w.closeStop(along[9].ID, "burst_pipe", 24*time.Hour)
+		case 16:
+			w.closeStop(along[7].ID, "building_work", 200*time.Hour)
+		case 18:
+			w.putCheck(along[17].ID, 60*time.Hour)
+		}
+		w.ways()
+		for _, m := range w.messages(w.ours) { // some go around the police
+			if m.IsOpen && m.HasWay && m.Kind == warned && m.TruckID%2 == 0 {
+				must(t, w.Answer(t.Context(), w.ours, m.ID, goAround))
+			}
+		}
+	}
+	pallets, steel := sim.CargoByID("pallets"), sim.CargoByID("steel")
+	go1(leased, offer("prague", "berlin", steel, 24, 1_400, 12*time.Hour, 24*time.Hour))
+	go1(late, offer("prague", "hamburg", steel, 30, 1_500, 12*time.Hour, 24*time.Hour))
+	go1(lost, offer("prague", "kiel", pallets, 20, 1_600, 12*time.Hour, 24*time.Hour))
+	book(lost, offer("kiel", "berlin", pallets, 20, 1_500, 40*time.Hour, 70*time.Hour))
+	w.exec(`UPDATE lease SET missed = 2 WHERE truck_id = $1`, lost)
+	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: bought, To: "kiel"}, next()))
+	bread := func(reward int) int64 {
+		id := w.offerAt(w.main("prague"), "prague-kladno", sim.Money(reward)*sim.Euro, 20*time.Hour, 30*time.Hour)
+		w.exec(`UPDATE freight SET vehicle = 'van', handling_ms = $2, cargo = 'bread', tonnes = 0.35, meters = $3 WHERE id = $1`, id, sim.Van.Handling.Milliseconds(), shortMeters)
+		return id
+	}
+	go1(small, bread(61))
+	go1(1, offer("prague", "ostrava", sim.CargoByID("machinery"), 20, 1_700, 12*time.Hour, 24*time.Hour))
+
+	rows, err := w.db.Query(t.Context(), `SELECT id FROM (SELECT id FROM trip WHERE state = 'active' AND truck_id > $1 ORDER BY id DESC LIMIT 4) x ORDER BY id`, small)
+	must(t, err)
+	broken, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	must(t, err)
+	breaks := func(trip int64, in time.Duration, cause string) {
+		must(t, pgx.BeginFunc(t.Context(), w.db, func(tx pgx.Tx) error {
+			r, err := w.lockTrip(t.Context(), tx, trip)
+			if err != nil {
+				return err
+			}
+			for at := time.Duration(0); ; at += time.Minute {
+				if when, _, ok := w.when(r.plan, len(r.plan.legs)-1, at); !ok {
+					return fmt.Errorf("trip %d is over by then", trip)
+				} else if when.After(w.clock.now().Add(in)) {
+					return schedule(t.Context(), tx, when, breakDown, breakDownPayload{trip, len(r.plan.legs) - 1, at.Milliseconds(), cause})
+				}
+			}
+		}))
+	}
+	breaks(broken[0], 2*time.Minute, "hose")
+	breaks(broken[1], 20*time.Minute, "belt")
+	breaks(broken[2], 45*time.Minute, "battery")
+	breaks(broken[3], 90*time.Minute, "flat_tyre")
+	for range 5 {
+		w.clock.advance(10 * time.Minute)
+		w.events()
+		for _, m := range w.messages(w.ours) {
+			if m.IsOpen && (m.Cause == "belt" || m.Kind == tooHeavy && m.ID%3 == 0) {
+				must(t, w.Answer(t.Context(), w.ours, m.ID, "quick"))
+			}
+		}
+	}
+	w.ways()
+	w.exec(`UPDATE booking SET fuel = NULL WHERE state = 'waiting' AND truck_id % 7 = 0`) // booked with 0.12.0
+
+	file := map[string]any{"now": w.clock.now(), "company": w.ours, "leased": leased, "bought": bought, "lost": lost, "tables": w.dump()}
+	other := &world{t: t, clock: &fakeClock{t: w.clock.now()}, ours: w.ours, rival: w.rival}
+	other.start(testdb.Copy(t, w.db))
+	other.router = &detourRouter{fakeRouter: fakeRouter{drive: drive}}
+	other.exec(`DELETE FROM game_event WHERE kind = 'market_tick'`)
+	file["promised"] = other.promised()
+	other.goOnFor(leased, bought)
+	file["after"] = other.outcomeWithFuel()
+	data, err := json.MarshalIndent(file, "", " ")
+	must(t, err)
+	must(t, os.WriteFile("testdata/world-0.13.0.json", append(data, '\n'), 0o644))
+	t.Logf("%d bytes, %d trips on the road, %d next loads, %d messages, %d open offers, %d checks, %d swaps, %d too heavy, %d breakdowns, %d ways around, %d around the police, %d stops for fuel, %d because of closed stops, %d warnings, %d covers", len(data), w.count(`SELECT count(*) FROM trip WHERE state = 'active'`),
+		w.count(`SELECT count(*) FROM booking WHERE state = 'waiting'`), len(w.messages(w.ours)), w.count(`SELECT count(*) FROM freight WHERE company_id IS NULL`), w.count(`SELECT count(*) FROM incident WHERE kind = 'check'`),
+		w.count(`SELECT count(*) FROM trip WHERE left_trailer IS NOT NULL`), w.count(`SELECT count(*) FROM incident WHERE kind = 'too_heavy'`), w.count(`SELECT count(*) FROM incident WHERE kind = 'breakdown'`), w.count(`SELECT count(*) FROM incident WHERE choice = 'around'`),
+		w.count(`SELECT count(*) FROM incident WHERE choice = 'around' AND kind = 'radio'`), w.count(`SELECT count(*) FROM trip WHERE tank->'stop' <> 'null'`), w.count(`SELECT count(*) FROM incident WHERE kind = 'closed'`),
+		w.count(`SELECT count(*) FROM radio`), w.count(`SELECT count(*) FROM trip WHERE cover IS NOT NULL`))
+}
+
+// pumpsAt puts real fuel stations on all roads, one every so often.
+func (w *world) pumpsAt(every time.Duration) (along []stops.Stop) {
+	for i, s := range stops.All() {
+		if s.Trucks && s.Fuel && s.Near != "" && s.Kind == "services" && i%11 == 0 {
+			along = append(along, s)
+		}
+	}
+	var list []roadStop
+	var ids []string
+	for at := every; at < drive; at += every {
+		s := along[len(list)]
+		list, ids = append(list, roadStop{ID: s.ID, At: at.Milliseconds()}), append(ids, s.ID)
+	}
+	w.setStops(list, ids)
+	return along[:len(list)]
+}
+
+// dump returns all rows that somebody needs.
+func (w *world) dump() map[string]json.RawMessage {
+	w.t.Helper()
+	tables := map[string]json.RawMessage{}
+	rows, err := w.db.Query(w.t.Context(), `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name <> 'schema_migration'`)
+	must(w.t, err)
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	must(w.t, err)
+	for _, name := range names {
+		where := ""
+		if name == "route_cache" {
+			where = `WHERE id IN (SELECT route_id FROM trip_leg UNION SELECT route_id FROM trip_detour UNION SELECT route_id FROM booking UNION SELECT approach_id FROM booking UNION SELECT road_id FROM freight
+				UNION SELECT (around->>'road')::bigint FROM incident) OR from_city = 'prague' AND to_city = 'prague'`
+		}
+		var data []byte
+		w.scan(&data, `SELECT json_agg(x) FROM (SELECT * FROM `+name+` `+where+`) x`)
+		if data != nil {
+			tables[name] = data
+		}
+	}
+	return tables
+}

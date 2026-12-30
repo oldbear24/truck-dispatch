@@ -7,6 +7,7 @@ export const priceText: Record<string, { name: string; about: string }> = {
   fuelGermany: { name: 'Fuel in Germany', about: 'In percent of the fuel price above. 100 % is the same, and 110 % is a tenth more.' },
   fuelCzechia: { name: 'Fuel in Czechia', about: 'In percent of the fuel price above. 100 % is the same, and 110 % is a tenth more.' },
   fuelPoland: { name: 'Fuel in Poland', about: 'In percent of the fuel price above. 100 % is the same, and 110 % is a tenth more.' },
+  fuelAustria: { name: 'Fuel in Austria', about: 'In percent of the fuel price above. 100 % is the same, and 110 % is a tenth more.' },
   fuelSlovakia: { name: 'Fuel in Slovakia', about: 'In percent of the fuel price above. 100 % is the same, and 110 % is a tenth more.' },
   tollPerKm: { name: 'Tolls', about: 'For each km of a trip.' },
   wagePerHour: { name: 'Wages', about: 'For each paid hour of the driver.' },

@@ -1,4 +1,4 @@
-import { type Ref, useEffect, useRef, useState } from 'react';
+import { type ComponentProps, type Ref, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Address } from '../address';
 import type { Freight, NextLoad, Order, Truck } from '../api';
@@ -96,6 +96,7 @@ export function Board({ address, market, fleet, balance, isPhone, speed, now, on
           </div>
         )}
         <DispatcherPart office={office} fleet={fleet} balance={balance} speed={speed} now={now} isPhone={isPhone} onHired={onHired} onDismissed={onDismissed} />
+        {(office.data?.desks ?? 1) > 1 && <SecondDesk {...{ fleet, balance, speed, now, isPhone, onHired, onDismissed }} />}
       </div>
       {offer && truck && (
         <OrderSheet key={`${offer.id}/${truck.id}`} load={offer} truck={truck} isOpen={isOpen} speed={speed} onDone={(...done) => { booked.current = offer.id; onDone(...done); }} onRefused={market.reload} onClose={() => leave({ ...place, offer: offer.id })} />
@@ -139,4 +140,9 @@ function usePicking(panel: { current: HTMLElement | null }, offer: number | unde
     const goal = offer !== undefined ? el.querySelector<HTMLElement>('.take') : before === booked.current ? null : el.querySelector<HTMLElement>(`[data-choice="offer-${before}"]`);
     (goal ?? el).focus({ preventScroll: goal === null || offer !== undefined });
   }, [offer]);
+}
+
+/** Only an office of level 2 has it. */
+function SecondDesk(props: Omit<ComponentProps<typeof DispatcherPart>, 'office' | 'desk'>) {
+  return <DispatcherPart {...props} desk={2} office={useDispatcher(props.fleet, props.balance, 2)} />;
 }

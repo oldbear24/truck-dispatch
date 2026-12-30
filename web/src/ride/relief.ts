@@ -12,7 +12,7 @@ export const pointsInSquare = (perLon + 1) * (perLat + 1);
 export const squareName = (north: number, east: number) => `N${String(north).padStart(2, '0')}E${String(east).padStart(3, '0')}`;
 
 /** The files that there are, by degrees north: the first and the last one from west to east. relief.test.ts compares this with the folder. */
-export const files: Readonly<Record<number, readonly [west: number, east: number]>> = { 47: [16, 22], 48: [8, 22], 49: [8, 22], 50: [8, 19], 51: [8, 19], 52: [8, 19], 53: [8, 19], 54: [8, 19], 55: [8, 15] };
+export const files: Readonly<Record<number, readonly [west: number, east: number]>> = { 46: [9, 16], 47: [9, 22], 48: [8, 22], 49: [8, 22], 50: [8, 19], 51: [8, 19], 52: [8, 19], 53: [8, 19], 54: [8, 19], 55: [8, 15] };
 /** These have no file because all of them is sea, like in tools/mapdata/heights.py. Anywhere else without a file, the land goes on, see `goOn`. */
 export const sea: ReadonlySet<string> = new Set(['N55E016', 'N55E017', 'N55E018', 'N55E019']);
 

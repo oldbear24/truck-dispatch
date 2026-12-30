@@ -2,24 +2,47 @@ import {
   AmbientLight, DirectionalLight, Fog, type Group, HemisphereLight, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, PointLight, Scene, Vector3, WebGLRenderer,
 } from 'three';
 import { sharpness } from '../device';
-import { cameraAt, type Frame, lens, type Size, target } from '../framing';
+import { cameraAt, type Frame, lens, type Size, targetOf } from '../framing';
 import { idle } from '../idle';
 import { isNewLight, type Light } from '../light';
+import { isNear } from '../dog';
 import { isNewWeather, natureOf, type Season, type Weather } from '../outside';
 import { freeShapes } from '../models/kit';
-import { freeMaterials, setLamps, setWeather } from '../models/materials';
+import { freeMaterials, setGround, setLamps, setWeather } from '../models/materials';
+import { createPlots } from '../models/plots';
+import { createMark } from '../models/site';
 import { createTown } from '../models/town';
 import { createYard } from '../models/yard';
 import type { Places } from '../places';
-import { type Bed, yard } from '../plan';
+import type { Bed, YardPlan } from '../plan';
+import { highOf, type PlotView, type SiteStep } from '../plots';
+import type { YardLook } from '../decor/catalogue';
+import type { Company } from '../models/decor';
+import { freeVehicle } from '../models/vehicle';
+import { Party } from './party';
 import type { Models } from '../vehicle';
 import { Dog } from './dog';
 import { Falling } from './falling';
+import { Sites } from './sites';
 import { createSky } from './sky';
 import { Vehicles } from './vehicles';
 
 /** Everything that decides how the yard looks. */
-export interface Picture { size: Size; frame: Frame; light: Light; places: Places; models: Models; bed: Bed; season: Season | undefined; isChristmas: boolean; weather: Weather }
+export interface Picture {
+  plan: YardPlan;
+  /** What stands on each plot, in their order. Nothing is known about them when it is empty. */
+  plots: readonly PlotView[];
+  /** The plot that is open. */
+  marked: number | null;
+  /** How far the new land beside the yard is, while it grows. */
+  growth: SiteStep | null;
+  /** The plot where a building has just been finished. */
+  party: number | null;
+  look: YardLook;
+  company: Company;
+  isHome: boolean;
+  size: Size; frame: Frame; light: Light; places: Places; models: Models; bed: Bed; season: Season | undefined; isChristmas: boolean; weather: Weather;
+}
 
 /** Who stands still in the yard, and can be clicked. The dog has no bed while he walks around. */
 export interface Still { places: Places; bed: Bed | null }
@@ -33,10 +56,13 @@ interface Options {
   onLost: () => void;
 }
 
-/** Radius around the yard that gets shadows. */
-const shadows = 46;
-/** Pictures per second while something moves. */
-const rate = 30;
+/** Radius around each yard that gets shadows. */
+const shadows = { small: 50, medium: 66, large: 90 };
+/** Pictures per second while something drives or walks, and while only a crane turns slowly. */
+const rates = { drive: 30, build: 20 };
+
+/** Milliseconds after which a picture will not come any more. */
+const longestPicture = 10_000;
 
 /** The yard in 3D. It draws only when something has changed. */
 export class YardScene {
@@ -47,18 +73,19 @@ export class YardScene {
   private soft = new HemisphereLight();
   /** Light from all sides, instead of real reflections, which take long to prepare and hardly show from up here. */
   private room = new AmbientLight('#c4cfdc');
-  private lamps = yard.lights.map(({ x, z }) => {
-    const lamp = new PointLight('#ffdba6', 0, 60);
-    lamp.position.set(x, 8, z);
-    return lamp;
-  });
+  private lamps = [0, 1].map(() => new PointLight('#ffdba6', 0, 60));
   private sky = createSky();
   private fog = new Fog('#000');
   private vehicles: Vehicles;
   private dog: Dog;
   private falling = new Falling();
   /** The town and the yard, as they are in one season. */
-  private scenery: { town: Group; yard: Group; season: Season | undefined; isChristmas: boolean } | null = null;
+  private scenery: { town: Group; townKey: string; yard: Group; yardKey: string; plan: YardPlan } | null = null;
+  private plots: { model: Group; key: string } | null = null;
+  private sites = new Sites();
+  private party = new Party();
+  private partyAt: number | null = null;
+  private mark = createMark();
   private weather?: Weather;
   private still: Still = { places: new Map(), bed: 'blanket' };
   private level: 'full' | 'light';
@@ -70,18 +97,19 @@ export class YardScene {
   private last = 0;
   /** Wakes the dog now and then. */
   private timer = 0;
+  /** Begins the next shift on the building sites. */
+  private shift = 0;
 
   /** Throws when the browser has no WebGL. Everything that takes time is done in small steps, so that the page can work in between. */
   static async open(host: HTMLElement, options: Options, isGone: () => boolean): Promise<YardScene | null> {
     const yardScene = new YardScene(host, options);
     const { scene, renderer, camera, vehicles, dog } = yardScene;
-    const { places, models, season, isChristmas } = options.picture;
-    const nature = natureOf(season);
-    let town: Group;
+    const { places, models } = options.picture;
     const steps = [
-      () => { town = createTown(nature); },
-      () => yardScene.place({ town, yard: createYard(nature, isChristmas), season, isChristmas }),
-      () => scene.add(vehicles.group, dog.mesh, yardScene.falling.group),
+      () => yardScene.prepareTown(options.picture),
+      () => yardScene.surround(options.picture),
+      () => yardScene.furnish(options.picture),
+      () => scene.add(vehicles.group, vehicles.crowd.group, dog.mesh, yardScene.falling.group, yardScene.sites.group, yardScene.party.group, yardScene.mark),
       ...[...places.keys()].map((id) => () => vehicles.prepare(models.get(id)!)),
       () => yardScene.set(options.picture, false),
       () => renderer.compileAsync(scene, camera),
@@ -119,12 +147,9 @@ export class YardScene {
     sun.shadow.mapSize.setScalar(options.level === 'full' ? 2048 : 1024);
     sun.shadow.normalBias = 0.05;
     sun.shadow.bias = -0.0005;
-    const { camera } = sun.shadow;
-    camera.left = camera.bottom = -shadows;
-    camera.right = camera.top = shadows;
-    camera.near = 1;
-    camera.far = 160 + shadows;
-    sun.target.position.set(...target);
+    sun.shadow.camera.near = 1;
+    this.mark.visible = false;
+    this.mark.traverse((part) => { part.castShadow = false; });
     this.scene.fog = this.fog;
     this.scene.add(this.sky.mesh, sun, sun.target, this.soft, this.room, ...this.lamps);
   }
@@ -144,14 +169,27 @@ export class YardScene {
     this.redraw();
   }
 
+  /** Somebody touches the page, so the work on the building sites may be seen. */
+  cheer(): void {
+    this.sites.cheer();
+  }
+
   private get mayMove(): boolean {
     return !this.options.isCalm && this.level === 'full';
   }
 
   /** Lets the dog stir after a while, if nothing else happens until then. */
   private wait(): void {
-    if (this.timer || this.isResting || !this.mayMove) return;
-    this.timer = window.setTimeout(() => {
+    if (this.isResting || !this.mayMove) return;
+    const { pause } = this.sites;
+    if (pause !== null && !this.shift && !this.sites.isMoving) {
+      this.shift = window.setTimeout(() => {
+        this.shift = 0;
+        this.sites.start();
+        this.redraw();
+      }, pause * 1000);
+    }
+    this.timer ||= window.setTimeout(() => {
       this.timer = 0;
       this.dog.stir();
       this.redraw();
@@ -163,6 +201,13 @@ export class YardScene {
     this.timer = 0;
   }
 
+  private stopWork(): void {
+    clearTimeout(this.shift);
+    this.shift = 0;
+    this.sites.rest();
+    this.party.rest();
+  }
+
   /** Draws nothing until the next call of show. */
   rest(): void {
     if (this.isResting) return;
@@ -170,6 +215,7 @@ export class YardScene {
     cancelAnimationFrame(this.pending);
     this.pending = 0;
     this.stopWaiting();
+    this.stopWork();
     this.vehicles.settle();
     this.dog.settle();
     this.renderer.shadowMap.needsUpdate = true;
@@ -201,9 +247,12 @@ export class YardScene {
   dispose(): void {
     cancelAnimationFrame(this.pending);
     this.stopWaiting();
+    this.stopWork();
     const { domElement } = this.renderer;
     domElement.removeEventListener('webglcontextlost', this.options.onLost);
     domElement.remove();
+    if (this.scenery) freeVehicle([this.scenery.yard]);
+    this.party.dispose();
     freeShapes(this.scene);
     this.vehicles.dispose();
     this.sky.mesh.material.dispose();
@@ -214,12 +263,22 @@ export class YardScene {
   }
 
   /** Returns true when a new picture is needed. */
-  private set({ size, frame, light, places, models, bed, season, isChristmas, weather }: Picture, mayMove: boolean): boolean {
-    let isChanged = false;
-    if (season !== this.scenery?.season || isChristmas !== this.scenery?.isChristmas) {
-      const nature = natureOf(season);
-      this.place({ town: createTown(nature), yard: createYard(nature, isChristmas), season, isChristmas });
+  private set(picture: Picture, mayMove: boolean): boolean {
+    const { plan, marked, size, frame, light, places, models, bed, isChristmas, weather, isHome } = picture;
+    const isNewPlan = plan !== this.scenery?.plan;
+    let isChanged = this.surround(picture);
+    if (isChanged) this.renderer.shadowMap.needsUpdate = true;
+    if (this.dog.mesh.visible !== isHome) {
+      this.dog.mesh.visible = isHome;
       isChanged = this.renderer.shadowMap.needsUpdate = true;
+    }
+    if (this.furnish(picture)) isChanged = this.renderer.shadowMap.needsUpdate = true;
+    const at = marked === null ? undefined : plan.plots[marked];
+    if (this.mark.visible !== !!at || (at && (this.mark.position.x !== at.x || this.mark.position.z !== at.z))) {
+      this.mark.visible = !!at;
+      if (at) this.mark.position.set(at.x, 0, at.z);
+      this.mark.rotation.y = ((at?.turn ?? 0) * Math.PI) / 180;
+      isChanged = true;
     }
     if (size.width !== this.size.width || size.height !== this.size.height) {
       this.resize(size);
@@ -229,7 +288,7 @@ export class YardScene {
       this.frame = frame;
       const { camera } = this;
       camera.position.set(...cameraAt(frame));
-      camera.lookAt(...target);
+      camera.lookAt(...frame.target);
       camera.aspect = size.width / size.height;
       camera.setViewOffset(size.width, size.height, -frame.shift[0], -frame.shift[1], size.width, size.height);
       isChanged = true;
@@ -244,24 +303,74 @@ export class YardScene {
       this.fog.near = frame.distance + 40 - 75 * this.weather!.fog;
       this.fog.far = frame.distance + 260 - 165 * this.weather!.fog;
     }
-    if (isWeatherNew || !this.light || isNewLight(this.light, light)) {
+    if (isWeatherNew || isNewPlan || !this.light || isNewLight(this.light, light)) {
       this.shine(light);
       isChanged = this.renderer.shadowMap.needsUpdate = true;
     }
     if (this.vehicles.setChristmas(isChristmas)) isChanged = true;
-    if (this.vehicles.setPlaces(places, models, mayMove)) isChanged = this.renderer.shadowMap.needsUpdate = true;
+    if (this.vehicles.setPlaces(places, models, mayMove && !isNewPlan)) isChanged = this.renderer.shadowMap.needsUpdate = true;
     if (this.dog.setBed(bed, mayMove)) isChanged = this.renderer.shadowMap.needsUpdate = true;
     return isChanged;
   }
 
-  /** Puts the town and the yard of a season in the place of the old ones. */
-  private place(scenery: NonNullable<YardScene['scenery']>): void {
-    for (const old of this.scenery ? [this.scenery.town, this.scenery.yard] : []) {
-      old.removeFromParent();
-      freeShapes(old);
+  /** The town takes longest, so it is built in a step of its own before the first picture. */
+  private ready: { key: string; town: Group } | null = null;
+  private prepareTown({ plan, season, growth }: Picture): void {
+    this.ready = { key: JSON.stringify([plan.size, season, growth]), town: createTown(plan, natureOf(season), growth) };
+  }
+
+  /** Builds the town and the yard, each only when something in it is new. Returns false when both stay as they are. */
+  private surround({ plan, season, isChristmas, growth, look, company, isHome }: Picture): boolean {
+    const nature = natureOf(season);
+    const [townKey, yardKey] = [[plan.size, season, growth], [plan.size, season, isChristmas, look, company, isHome, growth !== null && growth > 1]].map((k) => JSON.stringify(k)) as [string, string];
+    const old = this.scenery;
+    if (old?.townKey === townKey && old.yardKey === yardKey) return false;
+    const town = old?.townKey === townKey ? old.town : this.ready?.key === townKey ? this.ready.town : createTown(plan, nature, growth);
+    this.ready = null;
+    const yard = old?.yardKey === yardKey ? old.yard : createYard(plan, nature, { look, company, isHome, isOpen: growth !== null && growth > 1, isChristmas });
+    for (const [before, now] of [[old?.town, town], [old?.yard, yard]] as const) {
+      if (before === now) continue;
+      if (before) {
+        before.removeFromParent();
+        freeVehicle([before]); // with the picture on the sign
+      }
+      this.scene.add(now);
     }
-    this.scenery = scenery;
-    this.scene.add(scenery.town, scenery.yard);
+    if (plan !== old?.plan) this.setPlan(plan);
+    this.scenery = { town, townKey, yard, yardKey, plan };
+    return true;
+  }
+
+  /** Lamps, shadows and vehicles depend on the size of the yard. */
+  private setPlan(plan: YardPlan): void {
+    this.lamps.forEach((lamp, i) => lamp.position.set(plan.lights[i]!.x, 8, plan.lights[i]!.z));
+    const { target, shadow: { camera } } = this.sun;
+    const reach = shadows[plan.size];
+    camera.left = camera.bottom = -reach;
+    camera.right = camera.top = reach;
+    camera.far = 160 + reach;
+    camera.updateProjectionMatrix();
+    target.position.set(...targetOf(plan));
+    this.vehicles.setPlan(plan);
+    setGround(plan);
+  }
+
+  /** Builds what stands on the plots. Returns false when nothing has changed there. */
+  private furnish({ plan, plots, season, growth, party }: Picture): boolean {
+    if (party !== this.partyAt) {
+      this.partyAt = party;
+      if (party !== null && this.mayMove && plots[party]) this.party.start(plan.plots[party]!, 0.4 * highOf(plots[party]!));
+    }
+    const key = JSON.stringify([plan.size, season, plots, growth]);
+    if (key === this.plots?.key) return false;
+    if (this.plots) {
+      this.plots.model.removeFromParent();
+      freeShapes(this.plots.model);
+    }
+    this.plots = { key, model: createPlots(plan, plots, natureOf(season)) };
+    this.scene.add(this.plots.model);
+    this.sites.set(plan, plots, growth);
+    return true;
   }
 
   private resize(size: Size): void {
@@ -273,7 +382,8 @@ export class YardScene {
   private shine(light: Light): void {
     this.light = light;
     const { sun, soft, sky, fog } = this;
-    sun.position.set(...light.from).multiplyScalar(80 + shadows / 2).add(new Vector3(...target));
+    const { plan } = this.scenery!;
+    sun.position.set(...light.from).multiplyScalar(80 + shadows[plan.size] / 2).add(new Vector3(...targetOf(plan)));
     sun.color.setRGB(...light.sun, 'srgb');
     sun.intensity = light.sunPower;
     soft.color.setRGB(...light.above, 'srgb');
@@ -293,37 +403,42 @@ export class YardScene {
 
   private step = (now: number) => {
     this.pending = 0;
-    const { vehicles, dog } = this;
+    const { vehicles, dog, sites } = this;
     dog.start(!vehicles.isMoving);
     const isMoving = this.isMoving;
-    if (isMoving) {
+    if (isMoving || sites.isMoving) {
+      const rate = isMoving ? rates.drive : rates.build;
       const seconds = (now - this.last) / 1000;
       if (seconds < 0.9 / rate) return this.redraw();
       this.last = now;
-      this.move(Math.min(seconds, 2 / rate));
+      if (isMoving) this.move(Math.min(seconds, 2 / rate));
+      sites.move(Math.min(seconds, 2 / rate));
       this.renderer.shadowMap.needsUpdate = true;
     }
     this.draw();
-    if (this.isMoving) return this.redraw();
-    if (isMoving) this.stopWaiting(); // a new pause begins after every movement
+    if (isMoving && !this.isMoving) this.stopWaiting(); // a new pause begins after every movement
+    if (this.isMoving || sites.isMoving) return this.redraw();
     this.wait();
   };
 
   private get isMoving(): boolean {
-    return this.vehicles.isMoving || this.dog.isMoving;
+    return this.vehicles.isMoving || this.dog.isMoving || this.party.isMoving;
   }
 
   private move(seconds: number): void {
     const { vehicles, dog } = this;
     dog.move(seconds);
+    this.party.move(seconds);
     // The dog looks up when somebody drives. Nobody starts while he walks around.
     if (vehicles.isMoving && !vehicles.isUnderWay && !dog.isWalking) dog.wish({ do: 'wake' });
     const arrived = vehicles.isUnderWay || !dog.isWalking ? vehicles.drive(seconds) : undefined;
-    if (arrived !== undefined) dog.wish({ do: 'greet', place: arrived });
+    const at = arrived === undefined ? undefined : this.scenery!.plan.parking[arrived]!;
+    if (at && isNear(at) && dog.mesh.visible) dog.wish({ do: 'greet', at });
     dog.start(!vehicles.isMoving);
   }
 
   private draw(): void {
+    this.vehicles.gather();
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -332,9 +447,14 @@ export class YardScene {
     const gl = this.renderer.getContext() as WebGL2RenderingContext;
     const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!;
     gl.flush();
-    return new Promise((done) => {
+    const start = performance.now();
+    return new Promise((done, fail) => {
       const look = () => {
-        if (!gl.isContextLost() && gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED) return void setTimeout(look, 1);
+        if (!gl.isContextLost() && gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED) {
+          // A graphics card that hangs would leave the yard empty for ever, so the drawing is shown instead.
+          if (performance.now() - start > longestPicture && !document.hidden) return fail(new Error('The graphics card does not answer.'));
+          return void setTimeout(look, 1);
+        }
         gl.deleteSync(sync);
         done();
       };

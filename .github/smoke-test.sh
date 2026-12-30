@@ -40,8 +40,10 @@ get /api/dealer | jq -e '(.models | length) > 0 and (.parts | length) > 0' >/dev
 # Nothing may happen on the road by chance now. After a breakdown the driver waits
 # half an hour for an answer, whatever the speed of the game is, and trouble that
 # begins after the plan costs time and money. Trouble that is there already is part
-# of the plan. The tests of the server cover both.
-query "UPDATE game_event SET run_at = run_at + interval '1 day' WHERE kind = 'next_trouble' AND done_at IS NULL"
+# of the plan. A weight check takes ten minutes, which costs the wage, and nobody knows
+# where it is. The tests of the server cover all of that.
+query "UPDATE game_event SET run_at = run_at + interval '1 day' WHERE kind IN ('next_trouble', 'next_check', 'next_closure') AND done_at IS NULL"
+query "UPDATE trouble SET ends_at = greatest(starts_at, now()) WHERE kind = 'weight_check' AND ends_at > now()"
 query "CREATE FUNCTION no_breakdown() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NULL; END'"
 query "CREATE TRIGGER no_breakdown BEFORE INSERT ON game_event FOR EACH ROW WHEN (NEW.kind = 'break_down') EXECUTE FUNCTION no_breakdown()"
 

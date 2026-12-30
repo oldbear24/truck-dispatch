@@ -1,0 +1,133 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+)
+
+// The whole way of a player who builds, and of a rival who visits the yard. The JSON is
+// the one that the page expects, see yards/ there.
+func TestYards(t *testing.T) {
+	p := newPanel(t)
+	anna, bob := p.anna, p.bob
+	hears, bobHears := anna.listen(), bob.listen()
+	first, bobs := hears(), bobHears()
+	if len(first.Yards) != 1 || len(bobs.Yards) != 1 || first.Yards[0].ID == bobs.Yards[0].ID {
+		t.Fatalf("yards = %+v and %+v", first.Yards, bobs.Yards)
+	}
+	yard := first.Yards[0].ID
+	data, _ := json.Marshal(first.Yards[0].Site)
+	site := string(data)
+	path := func(what string) string { return fmt.Sprintf("/api/yards/%d/%s", yard, what) }
+	free := func(plots ...int) string {
+		list := ""
+		for _, i := range plots {
+			list += fmt.Sprintf(`,{"plot":%d,"kind":null,"level":0,"site":null}`, i)
+		}
+		return list
+	}
+	wantJSON(t, first.Yards[0], fmt.Sprintf(`{"id":%d,"city":"prague","size":"small","isHome":true,"site":%s,"movePrice":0,"growsSince":null,"growsUntil":null,"isAsleep":false,"look":{},"owned":{},"plots":[%s],"fuel":null,"books":{"earns":0,"costs":0,"nextAt":0}}`,
+		yard, site, free(1, 2, 3)[1:]))
+	anna.wantText("GET", "/api/yard/catalogue", nil, `{"sizes":{"large":{"plots":10,"truckPlaces":30,"sites":2,"allows":{*},"grow":null},"medium":{*},
+		"small":{"plots":3,"truckPlaces":4,"sites":1,"allows":{"fuel":{"level":1,"count":1},"office":{"level":2,"count":1},"warehouse":{"level":2,"count":1},"wash":{"level":1,"count":1},"workshop":{"level":2,"count":1}},"grow":{"price":*,"hours":48}}},
+		"buildings":{"fuel":[*],"office":[*],"warehouse":[*],"wash":[*],"workshop":[*]},"billDays":7,"stop":{"freeMinutes":10,"percentLater":50},"land":{"price":*,"percentBack":40,"move":*}}`)
+
+	p.david.want(200, "", "POST", "/api/admin/companies/2/money", fields{"adminPassword": secret, "amount": 20_000_000, "reason": "For the test", "key": keyA})
+	build := fields{"plot": 2, "kind": "wash", "key": numbered(1)}
+	bob.want(404, "not found", "POST", path("build"), build)
+	for range 2 {
+		anna.wantText("POST", path("build"), build, `{}`)
+	}
+	now := p.game.Now().UnixMilli()
+	m := hears()
+	for m.Yards[0].Plots[1].Site == nil {
+		m = hears()
+	}
+	wantJSON(t, m.Yards[0].Plots, fmt.Sprintf(`[{"plot":1,"kind":null,"level":0,"site":null},{"plot":2,"kind":"wash","level":0,"site":{"level":1,"startedAt":%d,"endsAt":%d}}%s]`, now, now+4*3_600_000, free(3)))
+	if m.Balance != 21_000_000-sim.Wash.Level(1).Price {
+		t.Errorf("balance = %d", m.Balance)
+	}
+	anna.want(409, "the workers are busy with another building", "POST", path("build"), fields{"plot": 1, "kind": "office", "key": numbered(2)})
+	anna.want(422, "no such plot", "POST", path("build"), fields{"plot": 9, "kind": "office", "key": numbered(2)})
+	anna.want(422, "from the list", "POST", path("build"), fields{"plot": 1, "kind": "castle", "key": numbered(2)})
+	anna.want(400, "UUID", "POST", path("build"), fields{"plot": 1, "kind": "office", "key": "x"})
+	anna.wantText("POST", path("stop"), fields{"plot": 2, "key": numbered(3)}, fmt.Sprintf(`{"amount":%d}`, sim.Wash.Level(1).Price))
+	anna.want(409, "nothing is built there now", "POST", path("stop"), fields{"plot": 2, "key": numbered(4)})
+	anna.wantText("POST", path("build"), fields{"plot": 2, "kind": "wash", "key": numbered(5)}, `{}`)
+	anna.wantText("POST", path("grow"), fields{"key": numbered(6)}, `{}`)
+	anna.want(409, "growing already", "POST", path("grow"), fields{"key": numbered(7)})
+	look := fields{"look": fields{"tree-1": "tree-fir"}, "price": 30_000, "key": numbered(8)}
+	anna.wantText("POST", path("look"), look, `{}`)
+	anna.want(409, "another price", "POST", path("look"), fields{"look": fields{"sign": "sign-board"}, "price": 1, "key": numbered(9)})
+	anna.want(422, "does not fit", "POST", path("look"), fields{"look": fields{"sign": "tree-fir"}, "price": 1, "key": numbered(9)})
+	anna.want(409, "in this city already", "POST", "/api/yards", fields{"city": "prague", "key": numbered(10)})
+	anna.want(409, "none of your vehicles", "POST", "/api/yards", fields{"city": "hamburg", "key": numbered(10)})
+	anna.want(409, "stays yours for ever", "POST", path("leave"), fields{"key": numbered(11)})
+	anna.want(409, "stop the work", "POST", path("tear-down"), fields{"plot": 2, "key": numbered(12)})
+
+	// The rival sees what stands there, and nothing else. Nobody else sees anything.
+	visit := fmt.Sprintf(`{"name":"%s","yards":[{"id":%d,"city":"prague","size":"small","isHome":true,"site":%s,"look":{"tree-1":"tree-fir"},"plots":[{"plot":1,"kind":null,"level":0,"site":null},
+		{"plot":2,"kind":"wash","level":0,"site":{"level":1,"step":1}}%s],"growth":1}]}`, first.Trucks[2].CompanyName, yard, site, free(3))
+	bob.wantText("GET", "/api/companies/2/yards", nil, visit)
+	bob.want(404, "not found", "GET", "/api/companies/99/yards", nil)
+	newBrowser(t, anna.site, "10.0.0.9").want(401, "", "GET", "/api/companies/2/yards", nil)
+
+	bob.wantText("GET", "/api/yards/map", nil, fmt.Sprintf(`[{*},{"id":%d,"companyId":2,"name":"Anna Trans","city":"prague","size":"small","site":%s,"colours":["#*","#*"],"isBuilding":true}*]`, yard, site))
+	_, list, _ := anna.call("GET", "/api/cities/prague/sites", nil)
+	if !strings.HasPrefix(list, `[{"id":"`) || strings.Contains(list, site) {
+		t.Errorf("free sites = %s", list)
+	}
+	anna.want(404, "not found", "GET", "/api/cities/atlantis/sites", nil)
+	bob.want(404, "not found", "POST", path("move"), fields{"siteId": first.Yards[0].Site.ID, "key": numbered(20)})
+	anna.want(409, "there already", "POST", path("move"), fields{"siteId": first.Yards[0].Site.ID, "key": numbered(20)})
+	anna.want(422, "from the map", "POST", path("move"), fields{"siteId": "nowhere", "key": numbered(20)})
+
+	// An admin finishes it.
+	anna.want(404, "", "POST", fmt.Sprintf("/api/admin/yards/%d/finish", yard), fields{"key": numbered(13), "reason": ""})
+	for range 2 {
+		p.david.want(200, "{}", "POST", fmt.Sprintf("/api/admin/yards/%d/finish", yard), fields{"key": numbered(13), "reason": "A present"})
+	}
+	p.david.want(409, "nothing is built there now", "POST", fmt.Sprintf("/api/admin/yards/%d/finish", yard), fields{"key": numbered(14), "reason": ""})
+	_, log, _ := p.david.call("GET", "/api/admin/log", nil)
+	if !strings.Contains(log, `"action":"finish_yard"`) || !strings.Contains(log, `"what":["Medium yard","Truck wash, level 1"]`) || strings.Count(log, "finish_yard") != 1 {
+		t.Errorf("log = %s", log)
+	}
+	_, players, _ := p.david.call("GET", "/api/admin/players", nil)
+	if !strings.Contains(players, fmt.Sprintf(`"yards":[{"id":%d,"city":"prague","size":"medium"`, yard)) {
+		t.Errorf("players = %s", players)
+	}
+	for m = hears(); m.Yards[0].Size != sim.MediumYard; m = hears() {
+	}
+	anna.wantText("POST", path("tear-down"), fields{"plot": 2, "key": numbered(15)}, fmt.Sprintf(`{"amount":%d}`, sim.Wash.Level(1).Price*40/100))
+	// What only shows with some buildings.
+	for i, kind := range []string{"fuel", "workshop", "office"} {
+		anna.wantText("POST", path("build"), fields{"plot": i + 1, "kind": kind, "key": numbered(30 + i)}, `{}`)
+		p.david.want(200, "{}", "POST", fmt.Sprintf("/api/admin/yards/%d/finish", yard), fields{"key": numbered(40 + i), "reason": ""})
+	}
+	for m = hears(); m.Yards[0].Fuel == nil || m.Yards[0].Plots[2].Level == 0; m = hears() {
+	}
+	offer := m.Yards[0].Fuel.Offer
+	wantJSON(t, m.Yards[0].Fuel, fmt.Sprintf(`{"litres":0,"tank":5000,"price":0,"ordered":null,"offer":{"price":%d,"until":%d}}`, offer.Price, offer.Until))
+	anna.want(409, "another price", "POST", path("fuel"), fields{"litres": 500, "price": offer.Price + 1, "key": numbered(50)})
+	anna.wantText("POST", path("fuel"), fields{"litres": 500, "price": offer.Price, "key": numbered(50)}, `{}`)
+	anna.want(409, "still on its way", "POST", path("fuel"), fields{"litres": 500, "price": offer.Price, "key": numbered(51)})
+	bob.want(404, "not found", "POST", "/api/trucks/3/service", fields{"isOn": false})
+	anna.wantText("POST", "/api/trucks/3/service", fields{"isOn": false}, `{}`)
+	wantJSON(t, anna.trucks()[2].Service, `{"isOn":false,"kmLeft":0}`)
+	if k := bob.trucks()[2]; k.Service != nil {
+		t.Errorf("a rival sees %+v", k.Service)
+	}
+	anna.want(200, `"desks":1`, "GET", "/api/dispatcher", nil)
+	anna.want(409, "needs an office", "POST", "/api/dispatcher/hire", fields{"desk": 2, "key": numbered(52)})
+	anna.want(422, "only two desks", "GET", "/api/dispatcher?desk=3", nil)
+	anna.want(200, `"service":{"minutes":60,"isIn":true}`, "POST", "/api/quotes", fields{"truckId": 3, "to": "kiel", "service": true})
+
+	_, bank, _ := anna.call("GET", "/api/finance", nil)
+	if !strings.Contains(bank, `"yard":"prague","what":"Truck wash, level 1"`) || !strings.Contains(bank, `"kind":"land"`) {
+		t.Errorf("bank = %s", bank)
+	}
+}

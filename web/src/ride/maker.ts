@@ -47,6 +47,7 @@ export class Maker {
     const landsAt = (box: Box) => this.keysIn(box).map((key) => this.lands.get(key) ?? unknown);
     this.road = new Road(path, stages, landsAt, (x, z) => naturalAt(relief, path.frame, x, z));
     this.surface = new Surface(path, this.near, relief, this.road, landsAt);
+    this.road.surfaceAt = (x, z) => this.surface.heightAt(x, z);
     this.road.liftedAt = (piece) => this.liftedAt(piece);
   }
 

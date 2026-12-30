@@ -82,7 +82,15 @@ var Troubles = []Trouble{
 	{"slow_transport", [2]int{2, 5}, [2]int{10, 30}, 2},
 }
 
+// TroubleBetweenStops is how much of it stands somewhere between two rest areas, and not
+// right beside one.
+const TroubleBetweenStops = 2.0 / 3
+
 // TroublesAtOnce is how many there are in the world on average. They are on busy
-// roads more often: on the real roads between the 24 cities, one of them is in the
-// way of 6% of all trips. So about 1 of 10 trips meets one.
-const TroublesAtOnce = 1.6
+// roads more often, but the larger the map is, the fewer trips come by: on the real
+// roads, one that stands beside a rest area is in the way of 6% of all trips with 24
+// cities, of 4.1% with 39 and of 2.9% with 51. Between two of them, 14% fewer trips come
+// by, because some roads turn off there. So about 1 of 15 trips meets one, or a truck
+// every 90 hours of driving. That is as much as with 1.6 of them and 39 cities, when all
+// of them stood beside a rest area.
+const TroublesAtOnce = 2.5

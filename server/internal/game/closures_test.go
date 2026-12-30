@@ -308,7 +308,12 @@ func TestNoOpenPumpInReach(t *testing.T) {
 // whatHappens can come in any order while a truck is on its way.
 var whatHappens = map[string]func(w *world, along []stops.Stop, rng *rand.Rand){
 	"trouble": func(w *world, along []stops.Stop, rng *rand.Rand) {
-		w.putTrouble(along[rng.IntN(len(along))].ID, time.Duration(1+rng.IntN(12))*time.Hour, time.Duration(10+rng.IntN(60))*time.Minute)
+		i, lasts, delay := rng.IntN(len(along)), time.Duration(1+rng.IntN(12))*time.Hour, time.Duration(10+rng.IntN(60))*time.Minute
+		if place := i * int(lasts/time.Hour) % 3; place == 0 || i+1 == len(along) {
+			w.putTrouble(along[i].ID, lasts, delay)
+		} else {
+			w.putBetween(along, i, 0.35*float64(place), lasts, delay)
+		}
 	},
 	"breakdown": func(w *world, _ []stops.Stop, rng *rand.Rand) {
 		w.breakDownNow(time.Duration(rng.IntN(500))*time.Minute, "belt")

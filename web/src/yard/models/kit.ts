@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, LatheGeometry, LineSegments, Matrix4,
+  Box3, BoxGeometry, type BufferAttribute, BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, type InterleavedBufferAttribute, LatheGeometry, LineSegments, Matrix4,
   Mesh, type Object3D, Points, Shape, Uint8BufferAttribute, Vector2, Vector3,
 } from 'three';
 import { halo, pool, solid } from './materials';
@@ -18,6 +18,8 @@ export interface Look {
   rust?: number;
   /** Neither snow nor rain reaches it. Only for models without wear. */
   isDry?: boolean;
+  /** Something else is around it or above it, so its own shadow does not show. */
+  isInside?: boolean;
   /** Colour of the light it gives when the lamps are on. */
   glow?: string;
   glowPower?: number;
@@ -41,14 +43,34 @@ export class Builder {
   private color: number[] = [];
   private surface: number[] = [];
   private glow: number[] = [];
-  private index: number[] = [];
+  /**
+   * The corners of all triangles, in three groups. The picture needs the first two and shadows the last two: small and flat things throw
+   * no shadow that anybody sees, and nobody looks from below.
+   */
+  private small: number[] = [];
+  private large: number[] = [];
+  private below: number[] = [];
   private halos: { at: Vector3; size: number; colour: Vec }[] = [];
   private pools: { corners: Vector3[]; colour: Vec }[] = [];
   private matrix = new Matrix4();
   private warp?: (p: Vector3) => void;
+  private unfinished: { top: number; bare: number } | null = null;
 
   /** `wear` goes from 0 for clean and new to 1 for dirty and rusty. A dry model has no snow on it. */
   constructor(private wear = 0, private isDry = false) {}
+
+  /** True inside `raw`, where nothing stands around yet. */
+  get isRaw(): boolean {
+    return this.unfinished !== null;
+  }
+
+  /** Builds parts as they look before they are finished: only up to some height, without light, and in the colour of concrete. `bare` says how much of it, from 0 to 1. */
+  raw(top: number, bare: number, build: () => void): this {
+    this.unfinished = { top, bare };
+    build();
+    this.unfinished = null;
+    return this;
+  }
 
   /** How many corners there are so far. */
   get corners(): number {
@@ -65,6 +87,17 @@ export class Builder {
         position.setXYZ(i, p.x, p.y, p.z);
       }
     }
+    if (this.unfinished) {
+      const { top, bare } = this.unfinished;
+      const ys = Array.from({ length: position.count }, (_, i) => position.getY(i));
+      if (Math.min(...ys) > top - 0.05) {
+        geometry.dispose();
+        return this;
+      }
+      ys.forEach((y, i) => position.setY(i, Math.min(y, top)));
+      colour = blend(colour, '#b5aa9a', bare);
+      look = { gloss: 0.12 };
+    }
     const normal = geometry.getAttribute('normal');
     const start = this.corners;
     const c = linear(colour);
@@ -80,7 +113,13 @@ export class Builder {
     }
     const index = geometry.getIndex();
     const count = index?.count ?? position.count;
-    for (let i = 0; i < count; i++) this.index.push(start + (index ? index.getX(i) : i));
+    const seen = !look.isInside && castsShadow(position) ? this.large : this.small;
+    for (let i = 0; i < count; i += 3) {
+      const corners = [0, 1, 2].map((k) => (index ? index.getX(i + k) : i + k));
+      const isBelow = corners.every((c) => normal.getY(c) < -0.95);
+      if (isBelow && seen === this.small) continue;
+      (isBelow ? this.below : seen).push(...corners.map((c) => start + c));
+    }
     geometry.dispose();
     return this;
   }
@@ -128,11 +167,13 @@ export class Builder {
 
   /** The glow around a lamp and, with `ground`, its light on the floor. */
   lamp(at: Vec, size: number, colour: string): this {
+    if (this.unfinished) return this;
     this.halos.push({ at: new Vector3(...at).applyMatrix4(this.matrix), size, colour: linear(colour) });
     return this;
   }
 
   lightOnGround([x, z]: Point, [w, d]: Point, colour: string, power = 1, y = 0.03): this {
+    if (this.unfinished) return this;
     const corners = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([sx, sz]) => new Vector3(x + (sx! * w) / 2, y, z + (sz! * d) / 2).applyMatrix4(this.matrix));
     this.pools.push({ corners, colour: linear(colour).map((v) => v * power) as Vec });
     return this;
@@ -163,8 +204,12 @@ export class Builder {
     geometry.setAttribute('color', new Float32BufferAttribute(this.color, 3));
     geometry.setAttribute('surface', new Uint8BufferAttribute(this.surface, 4, true));
     geometry.setAttribute('glow', new Uint8BufferAttribute(this.glow, 4, true));
-    geometry.setIndex(this.index);
+    const [small, large, below] = [this.small.length, this.large.length, this.below.length];
+    geometry.setIndex([...this.small, ...this.large, ...this.below]);
+    geometry.setDrawRange(0, small + large);
     const mesh = new Mesh(geometry, solid);
+    mesh.onBeforeShadow = () => geometry.setDrawRange(small, large + below);
+    mesh.onAfterShadow = () => geometry.setDrawRange(0, small + large);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
@@ -191,6 +236,13 @@ export class Builder {
     mesh.renderOrder = 1;
     return mesh;
   }
+}
+
+/** Windows, lines on the ground and thin bars are left out, because their shadows are too small to see. */
+function castsShadow(position: BufferAttribute | InterleavedBufferAttribute): boolean {
+  const { min, max } = new Box3().setFromBufferAttribute(position as BufferAttribute);
+  const [thin, middle, long] = [max.x - min.x, max.y - min.y, max.z - min.z].sort((a, b) => a - b) as Vec;
+  return max.y > 0.15 && (long > 8 || (long > 2.2 && middle > 0.15) || (middle > 0.45 && thin > 0.2));
 }
 
 /** Turns around each axis, in degrees. */

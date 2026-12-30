@@ -6,7 +6,8 @@ import type { Frame } from './path';
 
 export type Ground = 'field' | 'meadow' | 'park' | 'scrub' | 'forest' | 'town' | 'works' | 'sand' | 'paved' | 'water';
 export type LineKind = 'motorway' | 'dual' | 'road' | 'street' | 'ramp' | 'track' | 'rail' | 'river' | 'stream';
-export type Country = 'CZ' | 'DE' | 'PL';
+export const countriesOnSigns = ['AT', 'CZ', 'DE', 'PL', 'SK'] as const;
+export type Country = (typeof countriesOnSigns)[number];
 
 /** One after the other: x, z, x, z ... */
 export type Points = number[];
@@ -88,8 +89,8 @@ function addLine({ lines }: Land, line: Omit<Line, 'box'>): void {
 /** The number that stands on the signs, and the country that the road belongs to. */
 export function namesOf(properties: Record<string, unknown>): Pick<Line, 'ref' | 'country'> {
   const networks = Object.entries(properties).filter(([key]) => key.startsWith('network')).map(([, v]) => String(v).toUpperCase());
-  const country = networks.some((n) => n === 'BAB' || n.startsWith('DE:')) ? 'DE' : networks.some((n) => n.startsWith('CZ:')) ? 'CZ' : networks.some((n) => n.startsWith('PL:')) ? 'PL' : undefined;
-  const ref = String(properties.ref ?? '').split(';').map((r) => r.trim()).find((r) => /^([ABDS] ?\d|\d)/.test(r));
+  const country = networks.includes('BAB') ? 'DE' : countriesOnSigns.find((c) => networks.some((n) => n.startsWith(`${c}:`)));
+  const ref = String(properties.ref ?? '').split(';').map((r) => r.trim()).find((r) => /^([ABDRS] ?\d|\d)/.test(r));
   return { ...(ref && { ref }), ...(country && { country }) };
 }
 

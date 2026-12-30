@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dogText, homeText, park, waiting, waitingText } from './places';
-import { parking } from './plan';
+import { plans } from './plan';
 import { type Parked, withTrailers, type YardVehicle } from './vehicle';
 
 /** Trucks 1 to n with ids 11 and up, of which some are at home. */
@@ -10,6 +10,7 @@ const van = (number: number, isHome = true): YardVehicle => ({ id: 50 + number, 
 /** Trailers 1 to n, which stand there alone. */
 const alone = (count: number) => withTrailers([], Array.from({ length: count }, (_, i) => ({ id: 11 + i, number: i + 1, vehicle: { model: 'curtain' as const } })));
 const none = new Map<number, number>();
+const { parking } = plans.small;
 
 describe('parking', () => {
   it('gives every truck its own place and leaves the others empty', () => {
@@ -59,6 +60,13 @@ describe('parking', () => {
     expect(waitingText(1, 'trailer')).toBe('+1 trailer');
     expect(park(full, alone(5).slice(1)).size).toBe(4); // one is gone, so the last one gets its place
   });
+});
+
+it('has more room in a larger yard, and the first places are the same ones', () => {
+  const all = fleet(12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
+  const [small, medium] = [park(none, all), park(none, all, plans.medium)];
+  expect([small.size, medium.size, park(none, fleet(30, ...Array.from({ length: 30 }, (_, i) => i + 1)), plans.large).size]).toEqual([4, 12, 30]);
+  for (const [id, place] of small) expect(plans.medium.parking[medium.get(id)!]).toEqual(parking[place]);
 });
 
 describe('in words', () => {

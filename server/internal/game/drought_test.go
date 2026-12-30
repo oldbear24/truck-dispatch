@@ -211,6 +211,42 @@ func TestADroughtFromTheWarningToTheSign(t *testing.T) {
 	}
 }
 
+// A drought that an older version has planned, or that runs when the new one starts,
+// stays as it is: no other city takes part, also if it is a river port by now.
+func TestADroughtKeepsItsCities(t *testing.T) {
+	was := []string{"berlin", "bratislava", "dresden", "magdeburg", "wroclaw"}
+	for _, runs := range []bool{false, true} {
+		t.Run(fmt.Sprint("it runs already: ", runs), func(t *testing.T) {
+			w := newWorld(t)
+			w.goTo(summer)
+			w.planned(3, 12)
+			w.exec(`UPDATE world_event SET cities = $1`, was)
+			if runs {
+				w.goTo(summer + 1)
+				w.goTo(summer + 2)
+				w.clock.advance(marketInterval / 4)
+				w.due()
+			}
+			w.start(w.db) // the update
+			w.router = fakeRouter{drive: drive}
+			if !runs {
+				w.goTo(summer + 1)
+				w.goTo(summer + 2)
+			}
+			w.clock.advance(marketInterval / 2)
+			w.due()
+			if e := w.event(); e.State != eventActive || !slices.Equal(e.Cities, was) {
+				t.Errorf("event = %+v", e)
+			}
+			for _, city := range RiverPorts {
+				if n := len(w.aid(city)); (n > 0) != slices.Contains(was, city) {
+					t.Errorf("%d aid loads in %s", n, city)
+				}
+			}
+		})
+	}
+}
+
 func TestReachingTheGoalEndsADrought(t *testing.T) {
 	w := newWorld(t)
 	w.goTo(summer)

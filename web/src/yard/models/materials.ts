@@ -1,6 +1,6 @@
-import { AdditiveBlending, Color, DataTexture, LinearFilter, LineBasicMaterial, type Material, MeshBasicMaterial, MeshStandardMaterial, PointsMaterial, SRGBColorSpace } from 'three';
+import { AdditiveBlending, Color, DataTexture, LinearFilter, LineBasicMaterial, type Material, MeshBasicMaterial, MeshStandardMaterial, PointsMaterial, SRGBColorSpace, Vector2 } from 'three';
 import type { Rgb } from '../light';
-import { yard } from '../plan';
+import { yard, type YardPlan } from '../plan';
 
 /** Soft random blotches. */
 const noise = /* glsl */ `
@@ -36,7 +36,7 @@ const wear = /* glsl */ `
   }
 `;
 
-const { street, gate, half } = yard;
+const { street, gate, front, right } = yard;
 const streetHalf = 4;
 const glsl = (n: number) => n.toFixed(2);
 
@@ -60,11 +60,11 @@ const weather = /* glsl */ `
       float lane = abs(abs(vPlace.z - ${glsl(street.z)}) - ${glsl(street.z - street.near)});
       float tracks = 1.0 - smoothstep(0.22, 0.5, abs(lane - 0.95));
       float way = abs(abs(vPlace.x - ${glsl((gate.from + gate.to) / 2 - 0.5)}) - 0.95);
-      float inGate = smoothstep(-2.0, 7.0, vPlace.z) * step(vPlace.z, ${glsl(street.near)}) * step(abs(vPlace.x), ${glsl(half.x)});
+      float inGate = smoothstep(-2.0, 7.0, vPlace.z) * step(vPlace.z, ${glsl(street.near)}) * step(abs(vPlace.x), ${glsl(right)});
       tracks = max(tracks, inGate * (1.0 - smoothstep(0.22, 0.5, way)));
       // People and wheels have pressed the snow down in the street and in the yard, so that it is darker there.
       float inStreet = step(lane, ${glsl(streetHalf - (street.z - street.near))});
-      float inYard = step(abs(vPlace.x), ${glsl(half.x - 0.4)}) * step(abs(vPlace.z), ${glsl(half.z - 0.4)});
+      float inYard = step(uYard.x, vPlace.x) * step(vPlace.x, ${glsl(right - 0.4)}) * step(uYard.y, vPlace.z) * step(vPlace.z, ${glsl(front - 0.4)});
       float pressed = max(0.8 * inYard, inStreet);
       white = mix(white, vec3(0.37, 0.42, 0.5) * (0.85 + 0.3 * patches), pressed);
       snow *= 1.0 - tracks * (0.8 - 0.25 * patches) - 0.12 * pressed;
@@ -108,6 +108,7 @@ function createSolid(lamps: { value: number }): MeshStandardMaterial {
         uniform float uSnow;
         uniform float uWet;
         uniform vec3 uSky;
+        uniform vec2 uYard;
         varying vec4 vSurface;
         varying vec4 vGlow;
         varying vec3 vSpot;
@@ -145,7 +146,7 @@ function spot(): DataTexture {
 }
 
 const lamps = { value: 0 };
-const outdoors = { uSnow: { value: 0 }, uWet: { value: 0 }, uSky: { value: new Color() } };
+const outdoors = { uSnow: { value: 0 }, uWet: { value: 0 }, uSky: { value: new Color() }, uYard: { value: new Vector2() } };
 const map = spot();
 const shine = { map, vertexColors: true, transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false };
 
@@ -183,6 +184,9 @@ export function setLamps(amount: number): void {
   }
 }
 
+/** How much the lamps are switched on now. */
+export const lampsAre = (): number => lamps.value;
+
 /** Sets how much snow lies on everything and how wet it is, from 0 to 1. Puddles and drops have a colour of the sky. */
 export function setWeather(snow: number, wet: number, sky: Rgb): void {
   outdoors.uSnow.value = snow;
@@ -193,6 +197,9 @@ export function setWeather(snow: number, wet: number, sky: Rgb): void {
   drops.color.copy(outdoors.uSky.value).lerp(new Color('#ffffff'), 0.25);
   flakes.color.copy(outdoors.uSky.value).lerp(new Color('#ffffff'), 0.8);
 }
+
+/** Tells the snow how far the yard reaches. */
+export const setGround = ({ left, back }: YardPlan): void => void outdoors.uYard.value.set(left + 0.4, back + 0.4);
 
 /** Frees what the materials hold on the graphics card. They can be used again afterwards. */
 export function freeMaterials(): void {

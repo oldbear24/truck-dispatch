@@ -136,7 +136,7 @@ bank and never loses everything.
   - Without a word of the player, the plan fills up only when the tank is not enough for the trip and a small reserve, and
     then takes the cheapest place. The player can choose another place, none at all, and between a full tank and only what
     the trip needs. The price is fixed when the trip begins.
-  - The usual price is 1.50 EUR. Germany is at 113% of that, Slovakia at 98%, Czechia at 97% and Poland at 87%. Services at
+  - The usual price is 1.50 EUR. Germany is at 113% of that, Austria at 108%, Slovakia at 98%, Czechia at 97% and Poland at 87%. Services at
     a motorway cost more, every station is a little above or below others, and every country goes slowly up and down. All of
     it follows from a secret number of the world, and nobody can work out the prices of tomorrow.
   - In the simulation, somebody who never looks at fuel earns as much as before there were tanks, and somebody who plans it
@@ -394,13 +394,20 @@ Leasing should make the second truck reachable within the first two days.
   event with news before. The next step comes only when the last one works well and players use it. Neighbours of open
   regions come first, for example western Germany, Poland, Slovakia or Austria.
 - Each step stays small enough for the 4 GB server: measure the size of the routes image and the memory before.
-  With Thuringia and Slovakia, the network has 3.6 GB, and 1.5 GB of it are to download. In a test on a PC, the route
-  planner itself needed about 200 MB with every size of the map, because it reads the roads from the disk, and the
-  system can forget them again. So the disk and the time for the roads are probably the limit, and not the memory.
-  Nobody has measured that yet in a container on a server with 4 GB, so do it before the next country. A new world asks
-  for about 8,900 roads with 39 cities (74 minutes at half a second each). With 60 cities, that will be about twice as
-  many.
+  With Bavaria and Austria, the network has 5.1 GB on the disk. The images are 2.3 GB for the roads and 1.3 GB for the
+  background map to download. The route planner has two workers and needs 440 MB of its own memory, and
+  about 200 MB more for each further worker. The rest are pages of the file that the system can drop again. So the time for the
+  roads is the limit, and not the memory. That was measured on a PC. On a server with 4 GB, fewer pages stay in the memory, and
+  a road can take longer.
+- **All roads of a new world** (13,540 with 51 cities) take 56 minutes if the route planner needs half a second for each. The
+  server asks for two at the same time, and only for one after an error or a slow answer. A question of a player always comes
+  first: while one waits, no road in the background begins. With about 75 cities, even that takes longer than 75 minutes. Then
+  the matrix function of Valhalla can help: it finds lengths about 35 times faster, but no line for the map, so the game would ask
+  for the line of a road only when somebody needs it.
 - Each region is a content pack: cities, industries, plots, driver rules, weight limits, fuel, tolls, trucks.
+- Every city has 20 to 30 real sites for the yards of companies, in areas for industry and trade that a 40 t truck reaches:
+  `server/internal/sites/sites.csv`, 1,454 in all. `server/cmd/sites` makes them out of the raw map files with a route
+  planner. It keeps the cities that the list already has, because a site with a yard never moves.
 - Trucks do not cross oceans. Intercontinental work goes through ports: one company hauls the container to
   the port, a ship leg runs on a schedule, and a branch or partner delivers it on the other side.
 
@@ -523,7 +530,7 @@ opens in Magdeburg and many good loads start there. So there is always something
   | Season | Disaster | What it does | How companies help |
   |---|---|---|---|
   | Spring | Flood on a river | Bridges and roads near it close, places at the river stop | Sandbags, pumps, drinking water |
-  | Summer | Drought | Ships cannot sail, so river ports send everything by truck | Many loads in Dresden, Magdeburg, Berlin, Wrocław |
+  | Summer | Drought | Ships cannot sail, so river ports send everything by truck | Many loads in the river ports, such as Dresden and Vienna |
   | Summer | Forest fire | Smoke, closed motorways, long detours | Water, equipment, belongings of people |
   | Autumn | Hurricane | Trees on roads, light vans must stop | Generators, roof material |
   | Winter | Snow chaos | A region is cut off, trucks stand for hours | Salt, food |
@@ -536,7 +543,8 @@ opens in Magdeburg and many good loads start there. So there is always something
   has to close for it.
 
   **The drought today** *(tune)*: in about 3 of 4 summers, on a day that only the server knows, with a warning one game day
-  before. For 8 to 12 game days, Berlin, Dresden, Magdeburg and Wrocław send about twice as many loads. The goal is 60 tonnes for
+  before. For 8 to 12 game days, the river ports send about twice as many loads: Berlin, Bratislava, Dresden, Linz, Magdeburg,
+  Regensburg, Vienna and Wrocław. A drought keeps the cities that it was planned with. The goal is 60 tonnes for
   each active company, all together. When it is reached, the drought ends at once and the recovery is quicker. Aid loads pay
   like those of an ordinary city. The best five helpers are named on the map until the next drought.
 - **Small troubles on the road** happen all the time and at a real place that everybody sees on the map: a burning car,
@@ -546,8 +554,10 @@ opens in Magdeburg and many good loads start there. So there is always something
   another road, and radio warnings tell the others. They belong to the incidents in 4.1.
 
   **Today** there are 11 kinds, always at a rest area, because the roads know which ones they pass. They come by chance,
-  on busy roads more often, and the admin can start and end them. There are 1 or 2 at a time, and about 1 of 10 trips meets
-  one. The way around closes everything within 700 m of the trouble. In a test with 200 real cases there always was one,
+  on busy roads more often, and the admin can start and end them. There are 2.3 at a time on
+  average, so a truck meets one every 90 hours of driving, or on about 1 of 15 trips. On the real roads, one of them is in the
+  way of 4.1% of all trips with 39 cities and of 2.9% with 51. So a larger map needs more of them, or players meet less than
+  before. The way around closes everything within 700 m of the trouble. In a test with 200 real cases there always was one,
   usually 7 minutes longer.
 - **Road maintenance** is planned and known before, so players can prepare:
   - **Condition of roads:** motorways wear out slowly, faster with many trucks, frost and heat. A bad road wears tyres
@@ -885,13 +895,15 @@ A released migration never changes. Up to 019 they are released, so a new rule g
   of tomorrow. So it can cost a little more or less in the end.
 - A rested driver who is in the same city takes over after 2 game hours, which is quicker than a daily rest of 11 hours.
   Only one spare driver is possible, so this helps one vehicle at a time.
-- Nobody has measured yet whether the goal of a drought is right for real players. With 39 cities, a test company that
-  does not care brings about 31 t in ten game days, and one that only helps about 120 t. The goal is 60 t. The farther
-  the map reaches from the rivers, the less a company can help, and the test wants 120 t. So there is no reserve left for
-  the next country.
-- The road network ends in the middle of Poland and at the borders of Hesse, Bavaria, Austria, Hungary and southern
-  Poland, so a few roads go around them. The check of the roads on GitHub drives from and to Prague, Wrocław, Erfurt and
-  Košice.
+- Nobody has measured yet whether the goal of a drought is right for real players. With 51 cities, a test company that
+  does not care brings about 36 t in ten game days, and one that only helps about 133 t. The goal is 60 t, and the test wants
+  120 t for somebody who helps. The farther the map reaches from the rivers, the less a company can help: without Linz, Regensburg
+  and Vienna as river ports, it would be 96 t.
+- The road network ends in the middle of Poland and at the borders of Hesse, Baden-Württemberg, Switzerland, Italy, Slovenia,
+  Hungary and southern Poland, so a few roads go around them. The check of the roads on GitHub drives from and to Prague, Wrocław,
+  Erfurt, Košice and Innsbruck.
+- A 40 t truck needs 380 to 410 km between Passau and Prague, and not 234, because two bridges of the Czech road 4 near Vimperk
+  carry only 20 and 22 t. That is so in reality, too, and the pay follows the longer road.
 - Cities in the middle of the map make trips shorter, and loading always takes the same time, so a truck earns a little
   less. Far cities do the opposite. With 24, 31 and 34 cities, saving for the largest truck takes 59.8, 60.5 and 60.9
   real days in 48 worlds, and with 39 cities 60.3 in 12 worlds. The test allows 65, which is about two months.
