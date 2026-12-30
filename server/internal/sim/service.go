@@ -28,6 +28,9 @@ const (
 	MostCalls = 3
 	// NewCalls is how often there can be another one, in real time.
 	NewCalls = 10 * time.Minute
+	// CallsEachDay is how many strangers one service truck helps in a game day. Whoever
+	// looks a few times a day never notices, but nobody earns more by clicking all night.
+	CallsEachDay = 3
 	// CallsWait is how long strangers go on asking a company that nobody looks after, in
 	// real time.
 	CallsWait = 3 * 24 * time.Hour

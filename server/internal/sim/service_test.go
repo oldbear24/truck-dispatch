@@ -33,7 +33,12 @@ type helper struct {
 	rng   *rand.Rand
 	calls []waiting
 	busy  []time.Duration // until when, each truck
+	taken []int           // today
+	day   int             // of the game
 }
+
+// rests says whether a truck has done enough for today.
+func (h *helper) rests(truck int) bool { return h.taken[truck] >= sim.CallsEachDay }
 
 type waiting struct {
 	sim.Call
@@ -46,7 +51,18 @@ func (c waiting) net() sim.Money { return c.Pays - sim.ServiceDrive(c.meters) }
 
 func (h *helper) look(now time.Duration) {
 	h.calls = slices.DeleteFunc(h.calls, func(c waiting) bool { return c.until <= now })
-	if !slices.ContainsFunc(h.busy, func(t time.Duration) bool { return t <= now }) {
+	if day := int(now.Hours() * sim.DefaultSpeed / 24); day != h.day {
+		h.day = day
+		clear(h.taken)
+	}
+	canCome, isFree := false, false
+	for i, until := range h.busy {
+		canCome, isFree = canCome || !h.rests(i), isFree || !h.rests(i) && until <= now
+	}
+	if !canCome {
+		h.calls = nil
+	}
+	if !isFree {
 		return
 	}
 	for range sim.MoreCalls(h.rng, len(h.calls)) {
@@ -62,7 +78,7 @@ func (h *helper) look(now time.Duration) {
 // by calls only.
 func earnsWithCalls(trucks int, looks []float64, isClever bool) (perDay float64, jobs float64) {
 	const days = 2_000
-	h := helper{rng: rand.New(rand.NewPCG(11, 11)), busy: make([]time.Duration, trucks)}
+	h := helper{rng: rand.New(rand.NewPCG(11, 11)), busy: make([]time.Duration, trucks), taken: make([]int, trucks)}
 	var sum sim.Money
 	n := 0
 	next := time.Duration(0)
@@ -73,7 +89,7 @@ func earnsWithCalls(trucks int, looks []float64, isClever bool) (perDay float64,
 				h.look(next)
 			}
 			for i, until := range h.busy {
-				if until > at || len(h.calls) == 0 {
+				if until > at || h.rests(i) || len(h.calls) == 0 {
 					continue
 				}
 				best := 0
@@ -85,6 +101,7 @@ func earnsWithCalls(trucks int, looks []float64, isClever bool) (perDay float64,
 				c := h.calls[best]
 				h.calls = slices.Delete(h.calls, best, best+1)
 				h.busy[i] = at + time.Duration(float64(sim.ServiceTruckStarts+2*c.drive+c.Work)/sim.DefaultSpeed)
+				h.taken[i]++
 				sum, n = sum+c.net(), n+1
 			}
 		}
@@ -104,6 +121,9 @@ func TestCallsAreASmallExtra(t *testing.T) {
 				t.Logf("%d service trucks, %-8s player, clever %-5v: %5.0f EUR in a real day with %4.1f calls, which is %3.0f%% of what a truck earns", trucks, p.name, clever, earns, jobs, 100*earns/truck)
 				if p.name == average.name && (earns > 0.3*truck || earns < 0.1*truck) {
 					t.Errorf("calls bring %.0f EUR, want at most 30%% of a truck", earns)
+				}
+				if p.name == always.name && earns > 0.45*truck*float64(trucks) {
+					t.Errorf("calls bring %.0f EUR to somebody who clicks all night, want at most 45%% of a truck for each service truck", earns)
 				}
 				if p.name == "once" && earns > 0.08*truck {
 					t.Errorf("calls bring %.0f EUR to somebody who looks once a day", earns)
