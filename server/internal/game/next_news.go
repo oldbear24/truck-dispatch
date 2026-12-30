@@ -90,7 +90,7 @@ func (g *Game) tellClosedStops(ctx context.Context) error {
 	if len(changed) == 0 {
 		return nil
 	}
-	err := g.sendNextLoads(ctx, `EXISTS (SELECT FROM route_cache r WHERE r.id IN (b.approach_id, b.route_id) AND jsonb_path_query_array(r.stops, '$[*].id') ?| $1)`, changed)
+	err := g.sendNextLoads(ctx, `EXISTS (SELECT FROM route_cache r WHERE r.id IN (b.fetch_id, b.approach_id, b.route_id) AND jsonb_path_query_array(r.stops, '$[*].id') ?| $1)`, changed)
 	if err != nil {
 		g.shut.noteChanged(changed...) // for the next time
 	}

@@ -147,7 +147,7 @@ func (g *Game) unseen(ctx context.Context, condition string) ([]int64, error) {
 		return nil, err
 	}
 	rows, err := g.db.Query(ctx, `SELECT r.id FROM route_cache r LEFT JOIN (SELECT id, count(*) AS trips FROM (SELECT route_id AS id FROM trip_leg
-			UNION ALL SELECT route_id FROM booking UNION ALL SELECT approach_id FROM booking) u GROUP BY id) used ON used.id = r.id
+			UNION ALL SELECT route_id FROM booking UNION ALL SELECT approach_id FROM booking UNION ALL SELECT fetch_id FROM booking) u GROUP BY id) used ON used.id = r.id
 		WHERE NOT r.has_looked AND r.detour_to IS NULL AND `+condition+` ORDER BY used.trips DESC NULLS LAST, r.id`)
 	if err != nil {
 		return nil, err

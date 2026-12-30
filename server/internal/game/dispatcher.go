@@ -449,7 +449,7 @@ func (g *Game) planTruck(ctx context.Context, tx pgx.Tx, truckID int64) (changed
 		return 0, 0, nil // the player was quicker
 	}
 	if w.trailer != nil {
-		if _, err := g.hitch(ctx, tx, companyID, w, w.trailer.Kind); errors.Is(err, ErrTrailerLeaves) {
+		if _, err := g.hitch(ctx, tx, companyID, w, w.trailer.Kind, 0); errors.Is(err, ErrTrailerLeaves) {
 			return 0, 0, nil // it has to stand still first
 		} else if err != nil {
 			return 0, 0, err

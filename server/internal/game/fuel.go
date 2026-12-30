@@ -295,7 +295,7 @@ func (g *Game) pumps(p plan, at time.Time) []pump {
 			if !ok || !x.Fuel || s.In != 0 || s.At <= 0 || s.At >= l.DriveMs || slices.ContainsFunc(list, func(p pump) bool { return p.at == s.ID }) {
 				continue
 			}
-			burned := p.crew.Burns(*p.rates, before+l.metersTo(s.At))
+			burned := p.towing().Burns(*p.rates, before+l.metersTo(s.At))
 			if !p.use().Reaches(burned) {
 				return list
 			}
@@ -467,7 +467,7 @@ func (g *Game) filledAt(p plan) (*fuelStop, *sim.Fill) {
 	}
 	for _, x := range g.wantedStops(p) {
 		if x.At == stop.ID && x.Leg == s.Leg && s.Start >= x.from && (x.until == 0 || s.Start < x.until) {
-			return x.fuelStop, &sim.Fill{Before: p.crew.Burns(*p.rates, before+p.legs[s.Leg].metersTo(stop.At)), Ml: x.Ml, Price: x.Price}
+			return x.fuelStop, &sim.Fill{Before: p.towing().Burns(*p.rates, before+p.legs[s.Leg].metersTo(stop.At)), Ml: x.Ml, Price: x.Price}
 		}
 	}
 	return nil, nil

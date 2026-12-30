@@ -142,7 +142,7 @@ func readTrailer(ctx context.Context, tx pgx.Tx, companyID, id int64) (r ownedTr
 	var deposit, payment *int64
 	var days, missed *int
 	var next *time.Time
-	err = tx.QueryRow(ctx, `SELECT r.kind, r.number, r.city_id, r.truck_id, EXISTS (SELECT FROM booking b WHERE b.trailer_id = r.id AND b.state = 'waiting'), r.comes_with, r.paid, r.since,
+	err = tx.QueryRow(ctx, `SELECT r.kind, r.number, r.city_id, r.truck_id, EXISTS (SELECT FROM booking b WHERE b.trailer_id = r.id AND b.state = 'waiting') OR EXISTS (SELECT FROM trip t WHERE t.fetches = r.id AND t.state = 'active'), r.comes_with, r.paid, r.since,
 			coalesce(r.city_id = c.home_city, false), l.deposit, l.payment, l.days, l.next_at, l.missed
 		FROM trailer r JOIN company c ON c.id = r.company_id LEFT JOIN lease l ON l.trailer_id = r.id WHERE r.id = $1 AND r.company_id = $2 AND r.gone_at IS NULL`, id, companyID).
 		Scan(&r.kind, &r.number, &r.city, &r.truck, &r.isReserved, &r.comesWith, &r.paid, &r.since, &r.isAtHome, &deposit, &payment, &days, &next, &missed)
@@ -250,7 +250,8 @@ func endTrailerLease(ctx context.Context, tx pgx.Tx, companyID, id int64, l agre
 func sendTrailersBack(ctx context.Context, tx pgx.Tx, truckID int64, at time.Time) error {
 	rows, err := tx.Query(ctx, `SELECT r.id FROM lease l JOIN trailer r ON r.id = l.trailer_id LEFT JOIN truck k ON k.id = r.truck_id
 		WHERE l.missed >= $2 AND r.company_id = (SELECT company_id FROM truck WHERE id = $1) AND (r.city_id IS NOT NULL OR k.city_id IS NOT NULL)
-			AND NOT EXISTS (SELECT FROM booking b WHERE b.trailer_id = r.id AND b.state = 'waiting') ORDER BY r.id`, truckID, sim.MissedPayments)
+			AND NOT EXISTS (SELECT FROM booking b WHERE b.trailer_id = r.id AND b.state = 'waiting')
+			AND NOT EXISTS (SELECT FROM trip t WHERE t.fetches = r.id AND t.state = 'active' AND r.city_id IS NOT NULL) ORDER BY r.id`, truckID, sim.MissedPayments)
 	if err != nil {
 		return err
 	}

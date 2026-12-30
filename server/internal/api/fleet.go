@@ -18,6 +18,7 @@ func (s *server) addFleet(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/vehicles/{id}/look", s.signedIn(s.decorate))
 	mux.HandleFunc("POST /api/vehicles/{id}/look/price", s.signedIn(s.priceLook))
 	mux.HandleFunc("PUT /api/vehicles/{id}/driver", s.signedIn(s.setDriver))
+	mux.HandleFunc("POST /api/vehicles/{id}/trailer", s.signedIn(s.changeTrailer))
 	mux.HandleFunc("GET /api/trucks/{id}/life", s.signedIn(s.life))
 	mux.HandleFunc("GET /api/trucks/gone", s.signedIn(s.oldVehicles))
 	mux.HandleFunc("PUT /api/vehicles/{id}/flags", s.signedIn(s.showFlags))
@@ -124,6 +125,17 @@ func (s *server) setDriver(w http.ResponseWriter, r *http.Request, me account.Me
 	}
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) {
 		reply(w, r, struct{}{}, s.game.SetDriver(r.Context(), me.Company.ID, id, in.DriverID))
+	}
+}
+
+// changeTrailer lets a truck change to another trailer in the city where it stands.
+func (s *server) changeTrailer(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		TrailerID int64  `json:"trailerId"`
+		Key       string `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.ChangeTrailer(r.Context(), me.Company.ID, id, in.TrailerID, in.Key))
 	}
 }
 
