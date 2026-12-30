@@ -2,6 +2,7 @@ import type { PublicYard } from '../api';
 import { useCityName } from '../cities';
 import { plural } from '../format';
 import { Icon } from '../Icon';
+import { Link } from '../Link';
 import { leave } from '../navigation';
 import { buildingNames } from '../yard/plots';
 import { sizeNames } from './words';
@@ -25,6 +26,7 @@ export function VisitPanel({ name, yards, yard, vehicles, onYard }: { name: stri
           </div>
         )}
         <p>{sizeNames[yard.size]} in {cityName(yard.city)}. {vehicles ? `${plural(vehicles, 'vehicle')} ${vehicles === 1 ? 'is' : 'are'} at home.` : 'All vehicles are away.'}{yard.growth && ' It is getting larger now.'}</p>
+        {yard.site && <p><Link to={{ panel: 'map', yard: yard.id }} className="place-link" aria-label={`${yard.site.name}, show on the map`}><Icon name="map" />{yard.site.name}</Link></p>}
         {there.length > 0 ? (
           <ul className="plot-facts">
             {there.map(({ plot, kind, level, site }) => <li key={plot}>{buildingNames[kind!]}{level > 0 && `, level ${level}`}{site && (level ? `, level ${site.level} is being built` : ' is being built')}</li>)}
