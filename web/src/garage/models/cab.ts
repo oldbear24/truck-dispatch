@@ -93,9 +93,12 @@ export function addInside(b: Kit, { shell, floor, windscreen, window }: Cab, isL
   const { half } = shell.at(windscreen.low);
   const seat = '#2c3947';
   const back = Math.max(window.back - 0.15, shell.at(windscreen.low).back + 0.12);
-  b.box([0.42, 0.34, half * 2 - 0.24], [front - 0.425, windscreen.low - 0.36, 0], '#1a1f25', plastic);
+  // In a round cab, a dashboard as wide as the cab would look out at both corners.
+  const widthAt = (y: number, x: number, most: number) => { let wide = most; while (shell.frontAt(y, wide) < x) wide -= 0.02; return wide; };
+  const wide = widthAt(windscreen.low - 0.1, front - 0.19, half - 0.12);
+  b.box([0.42, 0.34, wide * 2], [front - 0.425, windscreen.low - 0.36, 0], '#1a1f25', plastic);
   b.box([0.2, windscreen.low - 0.31 - floor, 0.3], [front - 0.44, floor + 0.01, 0], '#1a1f25', plastic);
-  b.box([front - back - 0.3, 0.05, half * 2 - 0.2], [(front + back) / 2 - 0.1, floor, 0], '#15191e');
+  b.box([front - back - 0.3, 0.05, widthAt(floor, front - 0.22, half - 0.1) * 2], [(front + back) / 2 - 0.1, floor, 0], '#15191e');
   for (const side of [1, -1]) {
     const z = side * half * 0.5;
     b.box([0.34, windscreen.low - 0.38 - floor, 0.36], [back + 0.42, floor + 0.01, z], '#1a1f25', plastic);
@@ -127,8 +130,18 @@ export function addDoor(b: Kit, { shell, door, window }: Cab, colour: string, ha
 export function addWipers(b: Kit, { shell, windscreen: { low, high, half } }: Cab): void {
   if (b.isSmall) return;
   for (const z of [-half * 0.62, half * 0.12]) {
-    b.bar(shell.front(low + 0.03, z, 0.03), shell.front(low + (high - low) * 0.075, z + half * 0.55, 0.03), 0.025, '#0d1013');
+    const at = (y: number, z: number): Vec => [shell.frontAt(y, z) + 0.03, y, z];
+    b.bar(at(low + 0.03, z), at(low + (high - low) * 0.075, z + half * 0.55), 0.025, '#0d1013');
   }
+}
+
+/** A small window in the back wall. It lies on the wall, which leans forward a little. */
+export function addRearWindow(b: Kit, shell: Shell, [low, high]: Point, half: number): void {
+  const [x, y] = [shell.at(low).back, high - low];
+  b.place([x - 0.008, low, 0], { z: -(Math.atan2(shell.at(high).back - x, y) * 180) / Math.PI }, () => {
+    b.block([0.02, y, half * 2], [0, 0, 0], '#1c2127', { gloss: 0.4 }, 0.009);
+    b.box([0.02, y - 0.08, half * 2 - 0.08], [-0.005, 0.04, 0], '#1b2a39', { gloss: 1, metal: 0.1 });
+  });
 }
 
 /** A small orange lamp at the corner. */

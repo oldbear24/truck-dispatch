@@ -168,9 +168,10 @@ function addVisor({ b, fitted }: Job, { shell, windscreen: { high } }: Cab): voi
   b.mirrored(() => b.faces([[[near[0]![0], root - 0.025, near[0]![2]], [far[0]![0], far[0]![1] - 0.025, far[0]![2]], far[0]!, near[0]!]], colour, look));
 }
 
-function addMirrors({ b, fitted, damage }: Job, { shell, windscreen: { low, high }, window }: Cab): void {
+function addMirrors({ b, vehicle, fitted, damage }: Job, { shell, windscreen: { low, high }, window }: Cab): void {
+  if (!fitted.mirrors) return; // in a truck from a barn, nobody needs them yet
   const y = high - 0.1;
-  const isLow = low < 1.5; // on a van they stand on the doors
+  const isLow = low < 1.5 || modelOf(vehicle.model).isOld; // on a van, and on trucks from long ago, they stand on the doors
   const { half } = shell.at(y);
   const x = window.front + (isLow ? 0.02 : 0.12);
   if (fitted.mirrors === 'mirrors-cameras') {
@@ -305,7 +306,7 @@ function addCurtains({ b, fitted }: Job, { shell, window, windscreen }: Cab): vo
   const { high, half } = windscreen;
   for (let i = 0; i < count; i++) {
     const z = (part: number) => (part * 2 - 1) * half * 0.96;
-    const x = (part: number, y: number) => shell.at(y).front - 0.06 - (Math.round(part * count) % 2) * 0.03 - Math.max(0, Math.abs(z(part)) - (half - 0.25)) * 0.5;
+    const x = (part: number, y: number) => Math.min(shell.at(y).front - 0.06 - Math.max(0, Math.abs(z(part)) - (half - 0.25)) * 0.5, shell.frontAt(y, z(part)) - 0.05) - (Math.round(part * count) % 2) * 0.03;
     const [p, q] = [i / count, (i + 1) / count];
     const strip = (low: number, top: number): [Vec, Vec, Vec, Vec] => [[x(q, low), low, z(q)], [x(p, low), low, z(p)], [x(p, top), top, z(p)], [x(q, top), top, z(q)]];
     const colour = i % 2 ? second : first;

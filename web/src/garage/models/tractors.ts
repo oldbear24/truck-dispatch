@@ -2,29 +2,42 @@ import { modelOf } from '../catalogue/vehicles';
 import { onSprings, setArea } from './area';
 import { addBozenaCab } from './bozena';
 import type { Cab, Job } from './cab';
-import { addModernCab } from './cabs';
+import { addModernCab, type ModernBrand } from './cabs';
 import { addChassis, addExhaust, addLines, addRearEnd, addSides, type Frame, wheelRadius } from './chassis';
 import { addExtras } from './extras';
+import { addBlanket } from './found';
 import { dark, plastic } from './looks';
+import { addMurmelCab } from './murmel';
+import { addPelikanCab } from './pelikan';
 import { addUnder } from './under';
 
 /** Where the axles are. The origin is below the plate that carries the trailer. */
 export function frameOf(model: Job['vehicle']['model']): Frame {
   if (model === 'heavy') return { front: 4.75, rear: -1.45, steer: 3.68, drive: [0.55, -0.68], room: [1.3, 2.6] };
+  if (model === 'murmel') return { front: 4.9, rear: -0.95, steer: 4.0, drive: [0], room: [0.74, 2.14] };
+  if (model === 'pelikan') return { front: 4.2, rear: -0.95, steer: 3.2, drive: [0], room: [0.74, 2.24] };
   if (model === 'bozena') return { front: 4.2, rear: -0.95, steer: 3.2, drive: [0], room: [0.74, 2.24] };
   return { front: 4.35, rear: -0.95, steer: 3.36, drive: [0], room: [0.74, 2.32] };
 }
 
 /** A truck that pulls a trailer. */
 export function addTractor(job: Job): void {
-  const { b, vehicle: { model } } = job;
+  const { b, vehicle } = job;
+  const { model } = vehicle;
   const frame = frameOf(model);
   const { steer, drive } = frame;
   addChassis(job, frame);
+  if (vehicle.barn?.isCovered) {
+    b.place([steer, 0, 0], {}, () => addBlanket(b, model));
+    addSides(job, frame);
+    addRearEnd(job, frame);
+    return;
+  }
   let cab!: Cab;
   onSprings(job, () => {
     b.place([steer, 0, 0], {}, () => {
-      cab = model === 'bozena' ? addBozenaCab(job) : addModernCab(job, modelOf(model).brand!);
+      const old = { bozena: addBozenaCab, murmel: addMurmelCab, pelikan: addPelikanCab }[model as 'bozena'];
+      cab = old ? old(job) : addModernCab(job, modelOf(model).brand as ModernBrand);
       addExtras(job, cab);
     });
     const { back } = cab.shell.at(cab.floor);
