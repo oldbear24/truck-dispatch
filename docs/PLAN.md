@@ -174,10 +174,10 @@ bank and never loses everything.
   own service trucks (milestone 4, with the yards), or pay an NPC service to come. Own service trucks can also help other
   companies for a fee. **Today** *(tune)*, a truck breaks down on about 1 of 15 trips. The player chooses a quick and
   expensive service truck (90 EUR, 15 game minutes) or a slow and cheap one (50 EUR, 75 game minutes). Without an answer,
-  the cheap one comes after 30 real minutes. The plan of the trip counts with that from the first moment, so an answer
-  always makes the arrival earlier. With the lost time, a breakdown costs about 180 EUR without an answer and about 97 EUR
-  with the better one, which is the quick one in about 1 of 5 cases. All that happens on the road, with the stops at real
-  places, takes 8% of the income of a simple average player and 6% of one who thinks.
+  the cheap one comes after 20 real minutes. The plan of the trip counts with that from the first moment, so an answer
+  always makes the arrival earlier. With the lost time, a breakdown costs about 158 EUR without an answer and about 98 EUR
+  with the better one. All that happens on the road, with the stops at real places, takes 9.4% of the income of an average
+  player who only takes the best pay, and 7.5% of one who thinks (with 51 cities; the tests allow 10% and 8%).
 - **Messages of drivers:** a driver writes when the vehicle breaks down or when there is trouble ahead, with buttons for the
   answer and what each one leads to. They are short, funny and never say more than the driver can know. A button in the head
   of the page opens them, and a notification comes to the phone when an answer matters.
@@ -908,7 +908,7 @@ A released migration never changes. Up to 019 they are released, so a new rule g
   less. Far cities do the opposite. With 24, 31 and 34 cities, saving for the largest truck takes 59.8, 60.5 and 60.9
   real days in 48 worlds, and with 39 cities 60.3 in 12 worlds. The test allows 65, which is about two months.
 - The background map is a rectangle, so the server also stores countries without roads.
-- The road takes 7.8% of the income of a player who thinks, and the test allows 8%. More trouble needs another look at that.
+- The road takes 7.5% of the income of a player who thinks, and the test allows 8%. More trouble needs another look at that.
 - If somebody warned of a check in more than about 7 of 10 cases, always being too heavy would be the best plan for a player who
   only takes the best pay. In the simulation, that happens in 34% of all cases with 150 companies.
 - A trip can hear of a closed stop only if its plan leads there. A player who watches the map can know more than the driver.
