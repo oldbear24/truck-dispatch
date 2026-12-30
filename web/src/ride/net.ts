@@ -1847,6 +1847,18 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
     });
     return released.size > before;
   };
+  /** The lower road climbs up to the same bridge road close by, as slip roads do. It would push that one higher and higher. */
+  const joining = new Map<Net['bridges'][number], boolean>();
+  const isJoining = (bridge: Net['bridges'][number]): boolean => {
+    let is = joining.get(bridge);
+    if (is === undefined) {
+      const { upper, lower } = bridge;
+      const o = ways[lower.way]!;
+      is = [...(ties.get(o) ?? [])].some(([i, list]) => Math.abs(o.along[i]! - o.along[lower.at]!) < 110 && list.some(({ way }) => way === upper.way));
+      joining.set(bridge, is);
+    }
+    return is;
+  };
   const isLargeRoad = (n: number) => ways[n]!.kind === 'motorway' || ways[n]!.kind === 'dual' || ways[n]!.isHalf;
   const dropped = new Set<Net['bridges'][number]>();
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -1876,7 +1888,8 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
         const { upper, lower } = bridge;
         const [s, o] = [ways[upper.way]!, ways[lower.way]!];
         if (dropped.has(bridge) || !isHere(s.sample[upper.at]!, 0)) continue;
-        const below = Math.max(heightOf(lower.way, lower.at) ?? land(o, lower.at), heightOf(lower.way, lower.at + 1) ?? land(o, lower.at + 1));
+        const [a, b] = [lower.at, lower.at + 1].map((i) => (isJoining(bridge) ? land(o, i) : heightOf(lower.way, i) ?? land(o, i))) as [number, number];
+        const below = Math.max(a, b);
         // Two roads that are over each other in turns would never stop to rise.
         if (below + aboveOthers + thick > land(s, upper.at) + 15.5) { dropped.add(bridge); continue; }
         const deck = decks.get(s) ?? new Set<number>();
