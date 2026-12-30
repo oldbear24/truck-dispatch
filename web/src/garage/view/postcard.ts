@@ -78,7 +78,7 @@ function drawFlat(pen: CanvasRenderingContext2D, vehicle: Vehicle, sight: Sight,
   }
   const sheet = document.createElement('canvas');
   const { shape } = createFlatModel(vehicle);
-  paintFlat(sheet, shape, { around: sight.around, above: 7, zoom: 1 }, size);
+  paintFlat(sheet, shape, { around: sight.around, above: 7, zoom: 0.82 }, size);
   shape.dispose();
   const part = 0.62;
   pen.drawImage(sheet, middle - (width * part) / 2, centre - (height * part) / 2, width * part, height * part);

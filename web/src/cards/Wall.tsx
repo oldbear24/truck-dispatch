@@ -54,7 +54,7 @@ function Large({ place, card }: { place: SpecialPlace; card: Postcard }) {
   const name = signedBy(card);
   return (
     <div className="scroll cards-wall">
-      <nav className="way-back"><Link to={{ panel: 'notebook', isCards: true }}><Icon name="back" />All postcards</Link></nav>
+      <Link to={{ panel: 'notebook', isCards: true }} className="quiet way-back"><Icon name="back" />All postcards</Link>
       <article className="postcard" aria-labelledby="postcard">
         <PostcardPicture key={place.id} card={card} width={1200} alt={`Your van in front of ${place.name}`} />
         <div>

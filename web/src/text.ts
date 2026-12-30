@@ -118,12 +118,12 @@ export function whenReady(t: Truck, now: number): string {
   return readyAt > now ? clock(readyAt) : 'Ready';
 }
 
-/** Where in its city a truck without a trip stands. */
-export function standsText(truck: Truck, placeName: PlaceName): string {
+/** Where in its city a truck without a trip stands. The state has the name of a special place already. */
+export function standsText(truck: Truck, { place: placeOfId }: Pick<Names, 'place'>): string {
   if (truck.isShown) return 'Visitors look at it';
   if (truck.at) return 'Give it something to do';
-  const place = placeName(placeOf(truck));
-  return place === null ? 'No load' : `At ${place}`;
+  const place = placeOfId(placeOf(truck));
+  return !place || place.kind === 'special' ? 'No load' : `At ${place.name}`;
 }
 
 /** Where the next loads go: "Kiel and Brno". */

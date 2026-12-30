@@ -4,7 +4,7 @@ import { DisasterCards, WeatherCard } from '../almanac/AlmanacCards';
 import { regionOf } from '../almanac/almanac';
 import type { Season } from '../almanac/calendar';
 import { type Almanac, type DriverMessage, type Letter, type Me, type Truck, type Yard, getTrips, getYardsOf } from '../api';
-import { useCityName, useNames, usePlaceName } from '../cities';
+import { useCityName, useNames } from '../cities';
 import { trailerLike } from '../garage/catalogue/trailers';
 import { modelOf } from '../garage/catalogue/vehicles';
 import { cityOf, nextLoads, onlyDriving } from '../fleet';
@@ -226,7 +226,6 @@ function Cards({ me, serverNews, unreadLetters, mail, absence, fleet: all, finds
   const onNewCode = () => setHasCode(true);
   const cityName = useCityName();
   const names = useNames();
-  const placeName = usePlaceName();
   const { data: trips, error, reload } = useLoaded(getTrips, balance);
   const { letters, markRead } = useLetters(unreadLetters);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -272,7 +271,7 @@ function Cards({ me, serverNews, unreadLetters, mail, absence, fleet: all, finds
                   <span className="called"><VehicleName vehicle={t} /></span>
                   <span className={isWithoutDriver(t) && !t.trip ? 'when is-bad' : 'when'}>{whenReady(t, now)}</span>
                   <span className="state">{truckState(t, now, names)}</span>
-                  <span className="cargo">{t.trip ? loadText(t.trip) : standsText(t, placeName)}</span>
+                  <span className="cargo">{t.trip ? loadText(t.trip) : standsText(t, names)}</span>
                   {t.trip && <Progress trip={t.trip} now={now} />}
                 </Link>
                 {t.next ? <p className="hint">Goes on by itself, {listText(nextLoads(t).map((l) => `to ${tripEnds(names, l).to.name} at ${clock(l.departsAt)}`))}.</p>
