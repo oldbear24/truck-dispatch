@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Freight, Leg, NextLoad, Place, Trip, TripReport, TripSummary, Truck } from './api';
-import { arrivedText, assignedText, dressedText, goneText, hiredText, newVehicleText, cancelledText, isFirstDelivery, orderedText } from './happenings';
+import { arrivedText, assignedText, dressedText, goneText, hiredText, newVehicleText, cancelledText, isFirstDelivery, orderedText, stoppedText } from './happenings';
 import type { Names } from './names';
 
 const places = [
@@ -20,6 +20,16 @@ describe('the message about an arrival', () => {
     const { title, amount, detail, links } = arrivedText({ trip: toKladno, truck: flea, report: report(4_200), isFirst: false }, names);
     expect([title, amount, detail]).toEqual(['Flea delivered in Kladno', '+€42', 'The van is ready for the next load.']);
     expect(links![0]).toEqual({ text: 'Find van loads in Prague', to: { panel: 'freight', from: 'prague', vehicle: 'van' } });
+  });
+
+  it('does not say that something was delivered if the player has stopped the trip', () => {
+    const stop = { id: 'n1', kind: 'services', name: 'Rasthof Dresdner Tor', near: 'Nossen', fuel: true, lon: 13.4, lat: 51 } as const;
+    const at = (load: object | null) => stoppedText({ ...bozena, cityId: null, at: { stop, since: 0, load } } as Truck, names);
+    expect([at(null).title, at(null).detail]).toEqual(['Božena waits at Rasthof Dresdner Tor', 'It is free for something else.']);
+    expect(at({ to: 'kiel', dueAt: 0 }).detail).toMatch(/^The load for Kiel is still on board. Deliver it by /);
+    const text = arrivedText({ trip: { ...toKiel, reward: null, income: -2900 } as Trip, truck: bozena, report: report(-9_900), isFirst: false }, names);
+    expect(text.title).toBe('Božena arrived in Kiel');
+    expect(text.detail).toMatch(/^The load that you gave up is unloaded. The penalty was €29. The truck is ready/);
   });
 
   it('names the city after a long trip, and says what was special', () => {

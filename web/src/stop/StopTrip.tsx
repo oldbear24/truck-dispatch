@@ -80,7 +80,7 @@ export function StopDialog({ truck, balance, now, onClose }: Props & { onClose: 
               <legend>What happens to the load</legend>
               {choices.map((c) => <Choice key={c.id} choice={c} truck={truck} isChecked={c === chosen} onChoose={() => setId(c.id)} />)}
             </fieldset>
-          ) : <p>{chosen.parts.load ? `The load to ${cityName(truck.trip!.to)} goes back to the market, for the usual fee.` : `${name} ends its trip there. You pay only for the km that it has driven.`} It waits there as long as you like, and that costs nothing. This is final.</p>}
+          ) : <p>{chosen.parts.load ? `The load to ${cityName(truck.trip!.to)} goes back to the market, for the usual fee.` : `${name} ends its trip there. You pay only for the km that it has driven.`} {chosen.parts.load ? name : 'It'} waits there as long as you like, and that costs nothing. This is final.</p>}
           {plan!.looksLater && <p className="hint">{stopsEarlyText(plan!.looksLater, now)}</p>}
           <NextLoads truck={truck} chosen={chosen} />
           <Bill what="It costs" price={chosen.price} balance={balance} />
@@ -105,7 +105,7 @@ function Choice({ choice: { id, price, giveUpCity }, truck: { name, trip }, isCh
       <b>{price ? money(price) : 'Free'}</b>
       <small>{id === 'later'
         ? `It stays on the truck. You still have to deliver it by ${clock(trip!.dueAt!)}. You can change your mind until it is there.`
-        : `${name} takes it to ${cityName(giveUpCity!)} instead and unloads it there. The customer pays nothing. This is final.`}</small>
+        : `${name} ${giveUpCity === trip!.to ? `still unloads it in ${cityName(giveUpCity)}, because that is the nearest city` : `takes it to ${cityName(giveUpCity!)} instead and unloads it there`}. The customer pays nothing. This is final.`}</small>
     </label>
   );
 }

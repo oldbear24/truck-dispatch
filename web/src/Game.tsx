@@ -17,7 +17,8 @@ import { useClosures } from './fuel/useClosures';
 import { useFuelPrices } from './fuel/useFuelPrices';
 import { GameClock } from './GameClock';
 import { BrokenPanel, Guard } from './Guard';
-import { arrivedText, assignedText, cancelledText, dismissedText, dispatcherText, dressedText, goneText, goneTrailerText, hiredText, isFirstDelivery, newTrailerText, newVehicleText, orderedText } from './happenings';
+import { arrivedText, assignedText, cancelledText, dismissedText, dispatcherText, dressedText, goneText, goneTrailerText, hiredText, isFirstDelivery, newTrailerText, newVehicleText, orderedText, stoppedText } from './happenings';
+import { isGivenUp } from './legs';
 import { forgetDecisions } from './hooks/useDecision';
 import { useKeys } from './hooks/useKeys';
 import { useLive } from './hooks/useLive';
@@ -78,6 +79,12 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const { messages, say, drop } = useMessages();
   const { news, add } = useNews(panel);
   const onArrival = async ({ trip, truck }: Arrival) => {
+    if (truck.at) {
+      // With a load, the trip goes on later.
+      if (!truck.at.load) { add('trips', 1); add('bank', 1); }
+      say(stoppedText(truck, names));
+      return;
+    }
     const isPaid = trip.cargo !== null;
     const isFirst = notebook.notes !== null && isFirstVisit(notebook.notes, trip);
     if (isFirst) add('notebook', 1);
@@ -85,7 +92,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     add('bank', isPaid ? 2 : 1); // the pay and the costs are two lines
     // Without a report the player still learns that the vehicle is there.
     const report = await getTrip(trip.id).catch(() => null);
-    const isFirstEver = isPaid && isFirstDelivery(await getTrips().catch(() => []), trip.id);
+    const isFirstEver = isPaid && !isGivenUp(trip) && isFirstDelivery(await getTrips().catch(() => []), trip.id);
     say(arrivedText({ trip, truck, report, isFirst, isFirstEver }, names));
   };
   const { trucks, fleet: vehicles, drop: dropVehicle, trailers, dropTrailer, yards, yardMap, serviceTrucks, calls, balance, unreadLetters, troubles, radio, closures, messageCount, isOnline, now, tick } = useLive({ world, companyId: me.company.id, onArrival, onSignedOut: () => onLeave('ended') });
