@@ -1,0 +1,198 @@
+import { useMemo, useState } from 'react';
+import { type Care, type CareWay, getCare, type PartCare, planRepairs, type Quality, setCare, type Truck, type Workshop } from '../api';
+import { useCityName } from '../cities';
+import { Failed } from '../Failed';
+import { duration, money } from '../format';
+import { type CarePart, careParts, type ChosenPart, type Condition, VehicleView } from '../garage';
+import { useDecision } from '../hooks/useDecision';
+import { useLoaded } from '../hooks/useLoaded';
+import { Icon } from '../Icon';
+import { Link } from '../Link';
+import { listText } from '../names';
+import { leave } from '../navigation';
+import { Trouble } from '../panels/Trouble';
+import { Bill, missing } from '../shop/Bill';
+import { Confirm } from '../shop/Confirm';
+import { vehicleOf } from '../shop/vehicle';
+import '../shop/shop.css';
+import './care.css';
+import { PartLine, StateMark, WearBar } from './Wear';
+import { about, kmText, leftText, perKmText, shortName, stateName, stateOf, wayName, wayText } from './words';
+
+interface Props { truck: Truck; balance: number | null; /** Game time per real time. */ speed: number }
+
+/** The vehicle with its parts: how they are, what a new one costs, and who looks after them. */
+export function CarePage({ truck, balance, speed }: Props) {
+  // An arrival and each repair change it.
+  const { data: care, error, reload } = useLoaded(() => getCare(truck.id), `${truck.id} ${truck.trip?.id} ${JSON.stringify(truck.own?.care)}`);
+  const [part, setPart] = useState<CarePart | null>(null);
+  const vehicle = useMemo(() => {
+    const condition = Object.fromEntries(care?.parts.map((p) => [p.part, p.percent]) ?? []) as Condition;
+    return { ...vehicleOf(truck), condition };
+  }, [truck.model, truck.look, truck.name, care]);
+  const isOpen = care !== null && care.way !== 'all';
+  const chosen = isOpen ? care.parts.find((p) => p.part === part) : undefined;
+  const choose = (p: ChosenPart | null) => setPart(p?.part ?? null);
+  return (
+    <section className="panel studio care" aria-label={`Care for ${truck.name}`} data-panel="trucks" tabIndex={-1}>
+      <div className="studio-view">
+        <VehicleView vehicle={vehicle} part={chosen ? { of: 'vehicle', part: chosen.part } : null} {...(isOpen && { onSelectPart: choose })} />
+        <button type="button" className="plain with-icon way-out" title="Back (Escape)" onClick={() => leave()}><Icon name="back" />{truck.name}</button>
+        {isOpen && <p className="care-legend">{(['good', 'soon', 'worn'] as const).map((s) => <span key={s}><StateMark state={s} />{stateName[s]}</span>)}</p>}
+      </div>
+      <section className="details studio-tools" aria-label="Care" tabIndex={-1}>
+        <div className="scroll">
+          {error && <Trouble what="The condition" isOld={care !== null} error={error} onRetry={reload} />}
+          {!care && !error && <p className="hint" role="status">Somebody looks under the bonnet…</p>}
+          {care && (chosen ? <PartSheet key={chosen.part} care={care} chosen={chosen} truck={truck} speed={speed} onBack={() => setPart(null)} onDone={() => { setPart(null); reload(); }} /> : (
+            <>
+              {!isOpen && <Ways truck={truck} care={care} balance={balance} onDone={reload} />}
+              {isOpen && <details key={care.way} className="care-who"><summary>{wayName[care.way]}<small>Change</small></summary><Ways truck={truck} care={care} balance={balance} onDone={reload} /></details>}
+              {isOpen && (
+                <section>
+                  <h3>The parts</h3>
+                  <ul className="part-lines">
+                    {care.parts.toSorted((a, b) => a.percent - b.percent).map((p) => <PartLine key={p.part} care={p} isChosen={false} isPlanned={care.planned?.items.some((i) => i.part === p.part) ?? false} onChoose={() => setPart(p.part)} />)}
+                  </ul>
+                  <p className="hint">Until the white line, nothing happens to a part. After it, a worn one costs fuel or breaks down more often.</p>
+                </section>
+              )}
+              <section><Link to={{ panel: 'trucks', truck: truck.id, isBook: true }} className="plain">Open the service book</Link></section>
+            </>
+          ))}
+        </div>
+        {care?.planned && !chosen && <Planned truck={truck} care={care} planned={care.planned} speed={speed} onDone={reload} />}
+      </section>
+    </section>
+  );
+}
+
+const ways: CareWay[] = ['all', 'rules', 'self'];
+
+/** Who looks after the vehicle. The first one is what everybody has, and it is a good choice. */
+function Ways({ truck, care, balance, onDone }: { truck: Truck; care: Care; balance: number | null; onDone: () => void }) {
+  const [asks, setAsks] = useState<CareWay | null>(null);
+  const { run, isBusy, failure, clear } = useDecision(`care-${truck.id}`);
+  const price = asks === 'all' ? care.toAll : 0;
+  const hasOwn = care.shops.some((s) => s.id === 'own');
+  const send = async () => {
+    if (await run([asks, price], (key) => setCare(truck.id, asks!, price, key)) === undefined) return;
+    setAsks(null);
+    onDone();
+  };
+  return (
+    <section>
+      <fieldset className="care-ways">
+        <legend>Who looks after {truck.name}?</legend>
+        {ways.map((way) => (
+          <label key={way}>
+            <input type="radio" name="care-way" className="sr-only" checked={care.way === way} onChange={() => setAsks(way)} />
+            <b>{wayName[way]}</b>
+            <small>{wayText[way]}</small>
+            <em>{perKmText(care.ways[way], way === 'all').replace(/^./, (c) => c.toUpperCase())}{way === 'rules' && hasOwn && ', with your workshop'}{way === 'self' && ', if you look in time'}</em>
+          </label>
+        ))}
+      </fieldset>
+      {care.way === 'rules' && <p className="hint"><Link to={{ panel: 'trucks', isCare: true }}>Your rule is the same for all vehicles.</Link></p>}
+      {asks && (
+        <Confirm title={asks === 'all' ? 'Let everything be done?' : asks === 'rules' ? 'Look after it by your rule?' : 'Decide each repair yourself?'} submit={price ? `Do it for ${money(price)}` : asks === 'rules' ? 'Use my rule' : asks === 'self' ? 'Let me decide' : 'Yes, please'} isBusy={isBusy} failure={failure} canSubmit={missing(price, balance) === 0} onSubmit={send} onClose={() => { setAsks(null); clear(); }}>
+          {asks === 'all' ? (
+            <>
+              <p>{price ? 'First a normal workshop brings all parts to 80%. After' : 'From'} the next departure on, you pay {perKmText(care.ways.all, true)} again, and never have to think about it.</p>
+              <Bill what="It costs once" price={price} balance={balance} />
+            </>
+          ) : (
+            <p>{care.way === 'all' ? 'From the next departure on, you do not pay for maintenance by the km any more. All parts begin at 80%. ' : ''}{asks === 'rules' ? 'Your rule has worn parts replaced before a trip, and each repair stands in the service book.' : 'We tell you when a part needs you, long before anything happens.'} You can go back at any time.</p>
+          )}
+        </Confirm>
+      )}
+    </section>
+  );
+}
+
+const qualities: Record<Quality, string> = { original: 'Original part', cheap: 'Cheap part' };
+const shopName = (id: Workshop, city: string) => (id === 'own' ? `Your workshop in ${city}` : `Workshop in ${city}`);
+
+/** One part: what it is for, how long it lasts, and what a new one costs. */
+function PartSheet({ care, chosen, truck, speed, onBack, onDone }: { care: Care; chosen: PartCare; truck: Truck; speed: number; onBack: () => void; onDone: () => void }) {
+  const cityName = useCityName();
+  const { part, percent, kmLeft } = chosen;
+  const state = stateOf(percent);
+  const { planned } = care;
+  const listed = planned?.items.find((i) => i.part === part);
+  const [shopId, setShop] = useState<Workshop>(planned?.shop ?? care.shops[0]?.id ?? 'city');
+  const [quality, setQuality] = useState<Quality>(listed?.quality ?? 'original');
+  const { run, isBusy, failure } = useDecision(`repairs-${truck.id}`);
+  const shop = care.shops.find((s) => s.id === shopId) ?? care.shops[0];
+  const job = shop?.jobs[part];
+  const words = about[part as keyof typeof about];
+  const others = planned?.items.filter((i) => i.part !== part) ?? [];
+  const totalOf = (items: { part: CarePart; quality: Quality }[]) => items.reduce((sum, i) => sum + (shop?.jobs[i.part]?.[i.quality].price ?? 0), 0);
+  const send = async (items: { part: CarePart; quality: Quality }[]) => {
+    if (await run([shop!.id, items], (key) => planRepairs(truck.id, shop!.id, items, totalOf(items), false, key)) !== undefined) onDone();
+  };
+  return (
+    <section className={`part-sheet is-${state}`}>
+      <button type="button" className="quiet" onClick={onBack}><Icon name="back" />All parts</button>
+      <header><StateMark state={state} /><h2>{careParts[part]}</h2><b>{stateName[state]}</b></header>
+      <WearBar percent={percent} />
+      <p><b>{Math.round(percent)}%. {leftText(percent, kmLeft)}{state !== 'worn' && ' until it matters'}.</b></p>
+      {words && <p>{words.does} {state === 'worn' ? 'Now it means' : 'Too worn, it means'} {words.below}.</p>}
+      {job && shop ? (
+        <>
+          <fieldset className="care-ways">
+            <legend>A new one</legend>
+            {(['original', 'cheap'] as const).map((q) => (
+              <label key={q}>
+                <input type="radio" name="quality" className="sr-only" checked={quality === q} onChange={() => setQuality(q)} />
+                <b>{qualities[q]}</b><span>{money(job[q].price)}</span>
+                <small>Lasts about {kmText(job[q].km)}</small>
+              </label>
+            ))}
+          </fieldset>
+          {care.shops.length > 1 && (
+            <fieldset className="care-ways">
+              <legend>Where</legend>
+              {care.shops.map((s) => (
+                <label key={s.id}>
+                  <input type="radio" name="shop" className="sr-only" checked={shop.id === s.id} onChange={() => setShop(s.id)} />
+                  <b>{shopName(s.id, cityName(s.city))}</b><span>{money(s.jobs[part]![quality].price)}</span>
+                  <small>{s.jobs[part]!.minutes} min in the game{s.percentOff > 0 && `, ${s.percentOff}% cheaper`}</small>
+                </label>
+              ))}
+            </fieldset>
+          )}
+          <Failed failure={failure} />
+          <button type="button" className="action" aria-disabled={isBusy} onClick={() => { if (!isBusy) send([...others, { part, quality }]); }}>{isBusy ? 'One moment…' : `${listed ? 'Change the list' : 'Put it on the list'}, ${money(job[quality].price)}`}</button>
+          {listed && <button type="button" className="plain" onClick={() => send(others)}>Take it off the list</button>}
+          <p className="hint">{truck.name} gets it before its next trip, which starts {duration((job.minutes * 60_000) / speed)} later then. You pay when it is done.</p>
+        </>
+      ) : <p className="hint">You can choose a new one when {truck.name} is on its way to a city, or stands in one.</p>}
+    </section>
+  );
+}
+
+/** What happens before the next departure. */
+function Planned({ truck, care, planned, speed, onDone }: { truck: Truck; care: Care; planned: NonNullable<Care['planned']>; speed: number; onDone: () => void }) {
+  const cityName = useCityName();
+  const { run, isBusy, failure } = useDecision(`repairs-${truck.id}`);
+  const send = async (items: typeof planned.items, isNow: boolean) => {
+    if (await run([planned.shop, items, isNow], (key) => planRepairs(truck.id, planned.shop, items, isNow ? planned.price : 0, isNow, key)) !== undefined) onDone();
+  };
+  const shop = care.shops.find((s) => s.id === planned.shop);
+  return (
+    <div className="actions">
+      <p><b>Before the next trip:</b> {listText(planned.items.map((i) => shortName[i.part]))}{shop && `, in ${planned.shop === 'own' ? 'your workshop' : `a workshop in ${cityName(shop.city)}`}`}</p>
+      <dl className="bill">
+        <div><dt>Together</dt><dd>{money(planned.price)}</dd></div>
+        <div><dt>Takes</dt><dd>{duration((planned.minutes * 60_000) / speed)}</dd></div>
+      </dl>
+      <Failed failure={failure} />
+      <div className="buttons">
+        {care.canNow && <button type="button" className="action" aria-disabled={isBusy} onClick={() => send(planned.items, true)}>{isBusy ? 'One moment…' : 'Do it now'}</button>}
+        <button type="button" className="plain" aria-disabled={isBusy} onClick={() => send([], false)}>Clear the list</button>
+      </div>
+      <p className="hint">You do not have to do anything else. It is done by itself before the next trip.</p>
+    </div>
+  );
+}

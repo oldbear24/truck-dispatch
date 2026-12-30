@@ -23,6 +23,7 @@ import { RadioSigns } from '../map/RadioSigns';
 import type { LngLat } from '../map/style';
 import { Traffic, standOf } from '../map/Traffic';
 import { ServiceSigns } from '../map/ServiceSigns';
+import { parkedAt } from '../stop/parked';
 import { SiteSigns } from '../map/SiteSigns';
 import { StopSigns } from '../map/StopSigns';
 import { TroubleSigns } from '../map/TroubleSigns';
@@ -122,6 +123,8 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
   const onMap = useMemo(() => trucksOnMap(trucks, companyId, hasRivals), [trucks, companyId, hasRivals]);
   const truck = isShown ? onMap.find((t) => t.id === address.truck) : undefined;
   const isRide = address.isRide === true && truck !== undefined;
+  /** The road beside which it stands, for a ride along. */
+  const parkedRoad = isRide ? truck.at?.routeId : undefined;
   const hasFuel = useFuel() !== null;
   const [hasPrices, showPrices] = useSwitch(`truck-dispatch-fuel-prices-${companyId}`);
   const [followed, setFollowed] = useState<number | null>(null);
@@ -136,7 +139,10 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
   const settled = useSettled(pointed, settlesIn.road);
   const call = isShown ? openCalls(service.calls, tick).find((c) => c.id === address.call) : undefined;
   const helper = isShown ? service.trucks.find((t) => t.id === address.service && jobOf(t, tick)) : undefined;
-  const roads = useRoads(isShown ? [...onMap.flatMap((t) => (t.trip ? roadIdsOf(t.trip) : [])), settled?.routeId, call?.routeId, ...service.trucks.map((t) => t.job?.routeId)] : []);
+  const roads = useRoads(isShown ? [...onMap.flatMap((t) => (t.trip ? roadIdsOf(t.trip) : [])), settled?.routeId, parkedRoad, call?.routeId, ...service.trucks.map((t) => t.job?.routeId)] : []);
+  const beside = parkedRoad === undefined ? undefined : roads.get(parkedRoad);
+  const parked = useMemo(() => (truck && beside ? parkedAt(truck, beside) : null), [truck, beside]);
+  const ridden = isRide ? (truck.at ? parked : truck) : null;
   /** The road of a call or of a service truck that the player looks at. */
   const helpRoad = call?.routeId ?? helper?.job?.routeId ?? null;
   const stays = useSettled(pointed, settlesIn.camera);
@@ -287,8 +293,8 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
           </div>
         </aside>
       )}
-      {isRide && (
-        <Ride truck={truck} isMine={truck.companyId === companyId} crew={crew} helpers={service.trucks} yards={everyYard} cities={cities} almanac={almanac} season={season} speed={speed} gameTimeAt={gameTimeAt} now={now} tick={tick} onClose={() => leave()} />
+      {ridden && (
+        <Ride truck={ridden} isMine={ridden.companyId === companyId} crew={crew} helpers={service.trucks} yards={everyYard} cities={cities} almanac={almanac} season={season} speed={speed} gameTimeAt={gameTimeAt} now={now} tick={tick} onClose={() => leave()} />
       )}
     </section>
   );

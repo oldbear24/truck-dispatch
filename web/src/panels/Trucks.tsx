@@ -33,6 +33,10 @@ import { titleOf } from '../trailers/words';
 import { OwnPlate } from '../numbers/PlatePart';
 import { SmallPlate } from '../numbers/SmallPlate';
 import { stopText } from '../road/stops';
+import { Book } from '../care/Book';
+import { CarePage } from '../care/CarePage';
+import { CareShort } from '../care/CarePart';
+import { FleetCare } from '../care/FleetCare';
 import { Diary } from '../diary/Diary';
 import { Flag } from '../diary/Flag';
 import { GoneVehicles } from '../diary/Gone';
@@ -90,6 +94,8 @@ export function Trucks(props: Props) {
         onDone={(name, price) => { setDraft(dressed.id, empty); onDressed(dressed, name, price); }} />
     );
   }
+  const cared = address.isCare && fleet.find((t) => t.id === address.truck);
+  if (cared) return <CarePage key={cared.id} truck={cared} balance={balance} speed={speed} />;
   return <Fleet {...props} drafts={drafts} newest={newest} />;
 }
 
@@ -100,12 +106,13 @@ function Fleet({ fleet, market, address, isPhone, now, drafts, newest, homeCity,
   const { truck: chosen, trailer: chosenTrailer } = address;
   const trailer = useTrailers()?.find((t) => t.id === chosenTrailer);
   const truck = chosenTrailer !== undefined ? undefined : fleet.find((t) => t.id === chosen) ?? (isPhone ? undefined : fleet[0]);
+  const needing = fleet.filter((t) => (t.own?.care?.needs.length ?? 0) > 0).length;
   const list = (
     <>
       <ul className="fleet">
         {fleet.map((t) => (
           <li key={t.id}>
-            <Link to={{ panel: 'trucks', truck: t.id }} data-choice={`truck-${t.id}`} aria-current={t === truck || undefined}>
+            <Link to={{ panel: 'trucks', truck: t.id }} data-choice={`truck-${t.id}`} aria-current={(t === truck && !address.isCare) || undefined}>
               <TruckSign number={t.number} type={t.type} />
               <span className="called"><VehicleName vehicle={t} /></span>
               <span className={isWithoutDriver(t) && !t.trip ? 'when is-bad' : 'when'}>{whenReady(t, now)}</span>
@@ -116,14 +123,17 @@ function Fleet({ fleet, market, address, isPhone, now, drafts, newest, homeCity,
           </li>
         ))}
       </ul>
+      {fleet.some((t) => t.own?.care) && <Link to={{ panel: 'trucks', isCare: true }} className="care-all" data-choice="care-all" aria-current={address.isCare || undefined}><Icon name="wrench" />Care for all vehicles{needing > 0 && <b>{needing}</b>}</Link>}
       <TrailerList fleet={fleet} chosen={chosenTrailer} />
       {fleet.length > 0 && <GoneVehicles count={fleet.length} chosen={address.isDiary && !fleet.some((t) => t.id === chosen) ? chosen : undefined} />}
       <Link to={{ panel: 'trucks', isDealer: true }} className="plain with-icon get-another" data-choice="dealer"><Icon name="in" />Get another vehicle</Link>
     </>
   );
   return (
-    <Split id="trucks" list={list} about={address.isDiary ? 'Diary' : trailer ? titleOf(trailer) : truck ? truck.name : 'Vehicle'} isChosen={chosen !== undefined || chosenTrailer !== undefined} back="All vehicles">
-      {address.isDiary && chosen !== undefined ? <Diary key={chosen} id={chosen} truck={fleet.find((t) => t.id === chosen)} />
+    <Split id="trucks" list={list} about={address.isDiary ? 'Diary' : trailer ? titleOf(trailer) : truck ? truck.name : 'Vehicle'} isChosen={chosen !== undefined || chosenTrailer !== undefined || address.isCare === true} back="All vehicles">
+      {address.isCare ? <FleetCare fleet={fleet} balance={rest.balance} />
+        : address.isBook && truck ? <Book key={truck.id} truck={truck} />
+        : address.isDiary && chosen !== undefined ? <Diary key={chosen} id={chosen} truck={fleet.find((t) => t.id === chosen)} />
         : trailer ? <TrailerDetails key={trailer.id} trailer={trailer} fleet={fleet} homeCity={homeCity} balance={rest.balance} onGone={onTrailerGone} />
         : chosenTrailer !== undefined ? <div className="scroll"><p className="hint" role="status">{fleet.length === 0 ? 'Looking for this trailer…' : 'This trailer is not here. Maybe it needs a moment to roll through the gate.'}</p></div>
         : truck ? <Details key={truck.id} truck={truck} offers={market.usable.get(endOf(truck).city ?? '')?.filter((f) => f.vehicle === truck.type).length ?? 0} fleet={fleet} now={now} draft={drafts.get(truck.id) ?? empty} {...rest} />
@@ -187,6 +197,7 @@ function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCan
           </section>
         )}
         <TankPart truck={truck} now={now} />
+        <CareShort truck={truck} />
         <ServicePart truck={truck} />
         <ItsTrailer truck={truck} then={trailerAfter(truck) === truck.trailer ? undefined : trailerAfter(truck)} />
         {driver}

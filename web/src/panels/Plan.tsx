@@ -16,7 +16,8 @@ import { OnTheWay } from '../road/OnTheWay';
 import { stopText, stopsOf } from '../road/stops';
 import { endsAt, fitText } from '../text';
 import { HeavyLine, HeavyNote, NoTrailerPart, riskText, Swap, TakeAlong, TakeThere, TrailerFact } from '../trailers/PlanParts';
-import { turnedText } from '../stop/StopTrip';
+import { hiddenText } from '../stop/StopTrip';
+import { WearLine } from '../care/CarePart';
 import { Steps } from '../trailers/Steps';
 import { LoadTags } from '../trailers/Tags';
 import { isFree, useTrailers } from '../trailers/trailers';
@@ -179,7 +180,8 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
         {!isRefused && quote && <HeavyNote quote={quote} />}
         {quote?.fetches ? <Steps quote={quote} load={freight} /> : !isRefused && quote && <Swap trailer={quote.trailer} city={quote.from} />}
         {!quote?.fetches && <Approach legs={legs}>The load waits there. {isFar ? 'Nobody pays for this drive, but it costs as much as any other. The numbers below include it.' : 'Nobody pays for this short drive, so the trip costs a little more.'}</Approach>}
-        {quote?.opensMarket === false && <p className="hint">{turnedText}</p>}
+        {quote && <WearLine wear={quote.wear} truck={truck} speed={speed} />}
+        {quote?.opensMarket === false && <p className="hint">{hiddenText}</p>}
         {quote && <OnTheWay {...quote} speed={speed} />}
         <dl className="load">
           {freight && <><dt>Cargo</dt><dd>{goodsText(freight.cargo, freight.tonnes)}<LoadTags load={freight} /></dd></>}
