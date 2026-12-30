@@ -817,6 +817,13 @@ function dropLoose(net: Pick<Net, 'ways' | 'links' | 'ties' | 'arms'>, own: OwnR
   }
 }
 
+/** How far a point is from the middle of a part of a road. */
+function toPart(o: Strand, k: number, px: number, pz: number): number {
+  const [x, z, dx, dz] = [o.x[k]!, o.z[k]!, o.x[k + 1]! - o.x[k]!, o.z[k + 1]! - o.z[k]!];
+  const t = Math.max(0, Math.min(1, ((px - x) * dx + (pz - z) * dz) / (dx * dx + dz * dz || 1)));
+  return Math.hypot(x + dx * t - px, z + dz * t - pz);
+}
+
 /** A slip road that comes from one side joins the half of a road that it reaches first, and does not go on through it to the other one. */
 function endAtFirstHalf({ ways, ties }: Pick<Net, 'ways' | 'ties'>): void {
   ways.forEach((s) => {
@@ -825,17 +832,46 @@ function endAtFirstHalf({ ways, ties }: Pick<Net, 'ways' | 'ties'>): void {
     for (const end of [0, 1] as const) {
       const at = end ? last : 0;
       const parts = Array.from({ length: last }, (_, k) => (end ? last - 1 - k : k)).filter((i) => Math.abs(s.along[at]! - s.along[end ? i + 1 : i]!) < 40);
-      const halfAt = (i: number) => (ties.get(s)?.get(i) ?? []).filter(({ way: m }) => ways[m]!.isHalf).map(({ way: m }) => m);
-      // Seen from its other end: the half that it comes to first
-      const first = parts.findLastIndex((i) => halfAt(i).length > 0);
-      if (first < 1) continue;
-      const half = halfAt(first)[0]!;
-      let through = first;
-      while (through > 0 && halfAt(through - 1).includes(half)) through--;
-      if (!through) continue;
-      for (const i of parts.slice(0, through)) s.hidden[i] = 2;
+      const halves = [...new Set(parts.flatMap((i) => (ties.get(s)?.get(i) ?? []).map(({ way: m }) => ways[m]!).filter((o) => o.isHalf)))];
+      if (!halves.length) continue;
+      const placeOn = (o: Strand, i: number) => {
+        let [far, side] = [Infinity, 0];
+        for (let k = 0; k + 1 < o.x.length; k++) {
+          if (Math.abs(o.x[k]! - s.x[i]!) > 40) continue;
+          const away = toPart(o, k, s.x[i]!, s.z[i]!);
+          if (away < far) [far, side] = [away, Math.sign((o.x[k + 1]! - o.x[k]!) * (s.z[i]! - o.z[k]!) - (o.z[k + 1]! - o.z[k]!) * (s.x[i]! - o.x[k]!))];
+        }
+        return { far, side };
+      };
+      const inner = (k: number) => (end ? parts[k]! : parts[k]! + 1);
+      const isOn = (o: Strand, i: number) => placeOn(o, i).far < o.width / 2 - 0.8;
+      // Seen from its other end: the half that it comes to first. What comes out on the other side of this one is left out.
+      const first = parts.findLastIndex((_, k) => halves.some((o) => isOn(o, inner(k))));
+      if (first < 0 || first + 1 >= parts.length) continue;
+      const half = halves.find((o) => isOn(o, inner(first)))!;
+      const from = placeOn(half, inner(first + 1)).side;
+      const isThrough = (i: number) => { const { far, side } = placeOn(half, i); return side !== from && far > half.width / 2 - 0.8; };
+      const gone = parts.slice(0, first + 1).filter((i) => isThrough(i) || isThrough(i + 1));
+      if (!gone.length) continue;
+      for (const i of parts.slice(0, parts.indexOf(gone.at(-1)!) + 1)) s.hidden[i] = 2;
       s.stops[end] = 0;
     }
+  });
+}
+
+/** A very short link between two roads is left out if they touch each other there anyway. */
+function dropLinks({ ways, links, ties }: Pick<Net, 'ways' | 'links' | 'ties'>): void {
+  ways.forEach((s, n) => {
+    const last = s.x.length - 1;
+    if (!isCarRoad(s.kind) || s.start || s.end || s.along[last]! > 60) return;
+    const at = (i: number) => (links.get(s.node[i]!) ?? []).filter(([m]) => m !== n);
+    const [from, to] = [at(0), at(last)];
+    const isTouching = from.some(([a, i]) => to.some(([b, k]) => {
+      if (a === b) return Math.abs(ways[a]!.along[i]! - ways[a]!.along[k]!) < 45;
+      const near = (m: number, i: number, o: number) => [...(ties.get(ways[m]!) ?? [])].some(([part, touches]) => Math.abs(ways[m]!.along[part]! - ways[m]!.along[i]!) < 32 && touches.some(({ way }) => way === o));
+      return near(a, i, b) || near(b, k, a);
+    }));
+    if (isTouching) s.hidden.fill(2);
   });
 }
 
@@ -1642,6 +1678,7 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
     return s.sample[i]! >= first && s.sample[i]! < last ? [{ mouth, y: heightOf(ways.indexOf(s), i) ?? land(s, i) + 0.03 }] : [];
   });
   dropLoose({ ways, links, ties, arms: met }, own, (n, i) => heightOf(n, i) ?? land(ways[n]!, i));
+  dropLinks({ ways, links, ties });
   clearLines(ways, own, (n, i) => heightOf(n, i) ?? land(ways[n]!, i));
   const arms: Lifted['arms'] = ways.flatMap((s, n) => ([[s.start, 0, 1], [s.end, s.x.length - 1, -1]] as const).flatMap(([is, i, way]) => {
     if (is !== 'ring' || s.x.length < 2 || s.hidden[way > 0 ? 0 : i - 1] === 2) return [];
