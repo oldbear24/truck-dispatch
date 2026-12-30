@@ -7,7 +7,7 @@ import { haloShape, paintPictures, poolShape } from '../../garage/models/model';
 import { middleOfTrailer, middleOfTruck, trucks } from '../plan';
 import type { Model } from '../vehicle';
 import { freeShapes } from './kit';
-import { halo, pool, solid } from './materials';
+import { halo, parked, pool, solid } from './materials';
 
 // The vehicles of the yard are those of the garage, so everything that a player has put on them is there, too. From this far
 // away, the simple shapes are enough. Only the pictures come from the detailed model, because the simple one has none.
@@ -30,8 +30,12 @@ export function createPart(part: Part, sheet = 512): Group {
   return group;
 }
 
-/** A service truck of the workshop. Its origin is between its axles. */
-export const createServiceTruck = (look: ServiceLook): Group => assemble(buildService(look, true), buildService(look), wornBy(look).dirt ?? 0, true, 256);
+/** A service truck of the workshop. Its origin is between its axles. It is only ever parked in the yard, so its lamps are off like those of all others. */
+export function createServiceTruck(look: ServiceLook): Group {
+  const truck = assemble(buildService(look, true), buildService(look), wornBy(look).dirt ?? 0, false, 256);
+  (truck.children[0] as Mesh).material = parked;
+  return truck;
+}
 
 /** The shapes come from the simple model, and the pictures from the detailed one. */
 function assemble(kit: Kit, detailed: Kit, dirt: number, hasLight: boolean, sheet: number): Group {

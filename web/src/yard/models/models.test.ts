@@ -1,4 +1,4 @@
-import { Box3, type Group, Mesh } from 'three';
+import { Box3, type Group, Mesh, Points } from 'three';
 import { describe, expect, it } from 'vitest';
 import { resting } from '../dog';
 import { natureOf, type Season } from '../outside';
@@ -8,6 +8,7 @@ import { trailerLike, trailerTypes } from '../../garage/catalogue/trailers';
 import { modelOf, type Vehicle, type VehicleId } from '../../garage/catalogue/vehicles';
 import { type Kind, plans, plotSize, type YardPlan, yardSizes } from '../plan';
 import { baysOf, type BuildingLevel, buildingKinds, craneHeight, heights, type PlotView, scaffoldOf, type SiteStep, plotText } from '../plots';
+import { parked, pool } from './materials';
 import { createPlots } from './plots';
 import { createArm, createDigger, createWorker } from './site';
 import { sizeOf, trailerOf } from '../vehicle';
@@ -242,6 +243,13 @@ describe('service trucks at their workshop', () => {
     const at = (level: 0 | BuildingLevel, more: Partial<PlotView> = {}) => baysOf({ kind: 'workshop', level, site: null, helpers, ...more }).length;
     expect([at(0), at(1), at(2), at(3)]).toEqual([0, 1, 1, 2]);
     expect([at(3, { helpers: ['Helper'] }), at(3, { helpers: [] }), at(2, { site: { level: 3, step: 1 } }), at(3, { kind: 'office' })]).toEqual([1, 0, 0, 0]);
+  });
+
+  it('are dark at night, like everything that is parked', () => {
+    expect(body(truck).material).toBe(parked);
+    const lights: string[] = [];
+    truck.traverse((part) => { if (part instanceof Points || (part instanceof Mesh && part.material === pool)) lights.push(part.type); });
+    expect(lights).toEqual([]);
   });
 
   it('keep their own bay while the other one is on its way', () => {
