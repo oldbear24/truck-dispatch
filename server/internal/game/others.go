@@ -346,7 +346,11 @@ func asOthersSee(stages []SegmentView) []SegmentView {
 		case isHelped || last < 0: // nobody is weighed before the departure, but a mistake here would stop the map of all players
 			list = append(list, SegmentView{Kind: string(sim.Break), Leg: s.Leg, StartsAt: s.StartsAt, EndsAt: stages[i].EndsAt, DriveFrom: s.DriveFrom, DriveTo: s.DriveTo, Stop: s.Stop})
 		case i+1 < len(stages):
-			earlier(stages[i+1:], s.EndsAt-s.StartsAt)
+			if longer := s.EndsAt - s.StartsAt; !earlier(stages[i+1:], longer) {
+				// An empty truck does not unload, so it seems to stand at the end for a while.
+				end := stages[len(stages)-1]
+				stages = append(stages, SegmentView{Kind: string(sim.Break), Leg: end.Leg, StartsAt: end.EndsAt, EndsAt: end.EndsAt + longer, DriveFrom: end.DriveTo, DriveTo: end.DriveTo})
+			}
 		default:
 			list[last].EndsAt = s.EndsAt
 		}
@@ -356,14 +360,15 @@ func asOthersSee(stages []SegmentView) []SegmentView {
 
 // earlier lets all stages seem to be so much earlier until the vehicle stands still. It
 // seems to stand there for longer. Filling up always takes the same time, so that cannot
-// take longer, either.
-func earlier(stages []SegmentView, by int64) {
+// take longer, either. It returns false if the vehicle never stands still.
+func earlier(stages []SegmentView, by int64) bool {
 	for i := range stages {
 		s := &stages[i]
 		s.StartsAt -= by
-		if i == len(stages)-1 || s.Kind != string(sim.Drive) && s.Kind != string(sim.Refuel) {
-			return
+		if s.Kind != string(sim.Drive) && s.Kind != string(sim.Refuel) {
+			return true
 		}
 		s.EndsAt -= by
 	}
+	return false
 }
