@@ -4,7 +4,7 @@ import { useCityName } from '../cities';
 import { Dialog } from '../Dialog';
 import { Failed } from '../Failed';
 import { clock, duration, kilometres, money } from '../format';
-import { emptyMeters } from '../legs';
+import { metersAhead } from '../legs';
 import { useDecision } from '../hooks/useDecision';
 import { useLoaded } from '../hooks/useLoaded';
 import { Icon } from '../Icon';
@@ -43,7 +43,7 @@ export function OnwardDialog({ truck, kind, balance, onClose }: { truck: Truck; 
         <>
           <p className="stop-where">
             <Icon name={isUp ? 'warehouse' : 'freight'} />
-            <span><b>{cityName(plan.to)}</b><small>{kilometres(plan.meters || emptyMeters(plan.legs))}</small></span>
+            <span><b>{cityName(plan.to)}</b><small>{kilometres(metersAhead(plan, truck.at?.since ?? 0) || plan.meters)}</small></span>
             <span><b>{clock(plan.arrivesAt)}</b><small>in {duration(plan.arrivesAt - Date.now())}</small></span>
           </p>
           {isUp ? (

@@ -12,7 +12,7 @@ import type { Crew } from '../hooks/usePeople';
 import { Icon } from '../Icon';
 import { Link } from '../Link';
 import { RoadMap } from '../map/RoadMap';
-import { isFetching, mainMeters } from '../legs';
+import { isFetching, isGivenUp, mainMeters } from '../legs';
 import { tripEnds } from '../names';
 import { ChooseDriver } from '../people/ChooseDriver';
 import { Face } from '../people/Face';
@@ -179,7 +179,7 @@ function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCan
       <div className="plan-facts">
         {trip && <Running trip={trip} speed={speed} now={now} />}
         {loads.map((l, i) => <Next key={l.freightId} truck={truck} load={l} speed={speed} isFirst={i === 0} onCancelled={onCancelled} />)}
-        {trip && loads.length < 2 && (
+        {trip && !trip.stopsAt && loads.length < 2 && (
           <section className="next">
             <h3>{loads.length > 0 ? 'After that' : 'Next'}: nothing yet</h3>
             <p>{truck.name} waits {endsAt(truck, names)} then. With {loads.length > 0 ? 'one more' : 'a next'} load it goes on by itself.</p>
@@ -229,13 +229,14 @@ const cargoOf = ({ cargo, tonnes }: Trip) => (cargo === null ? null : { cargo, t
 
 /** What the running trip pays, and whether it is in time. */
 function Running({ trip, speed, now }: { trip: Trip; speed: number; now: number }) {
+  const cityName = useCityName();
   const ends = tripEnds(useNames(), trip);
   const { reward, income, dueAt, arrivesAt } = trip;
   return (
     <section className="running">
       <div className="sign">
-        <h3>{ends.to.name}</h3>
-        <p className="distance">{kilometres(mainMeters(trip.legs))}</p>
+        <h3>{isGivenUp(trip) ? cityName(trip.to) : ends.to.name}</h3>
+        <p className="distance">{kilometres(isGivenUp(trip) ? trip.legs.at(-1)!.meters : mainMeters(trip.legs))}</p>
         <p className="detail">from {trip.fromStop ? stopText(trip.fromStop) : ends.from.name}, {trip.cargo === null ? 'without a load' : loadText(trip)}</p>
       </div>
       <Progress trip={trip} now={now} />
@@ -252,6 +253,7 @@ function Running({ trip, speed, now }: { trip: Trip; speed: number; now: number 
         <TrailerFact {...trip} />
         <HeavyFact tonnes={trip.tooHeavy} />
         <dt>Arrives</dt><dd>{clock(arrivesAt)}{now < arrivesAt && `, in ${duration(arrivesAt - now)}`}</dd>
+        {isGivenUp(trip) && <><dt>Penalty at the end</dt><dd className="is-bad">{exactMoney(-income!)}</dd></>}
         {income !== null && dueAt !== null && (
           <>
             <dt>Deliver by</dt><dd><Due dueAt={dueAt} arrivesAt={arrivesAt} /></dd>

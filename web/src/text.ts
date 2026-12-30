@@ -4,7 +4,7 @@ import { type Fit, cityOf, isAtLoad, nextLoads, placeOf } from './fleet';
 import { clock, kilometres, money, plural } from './format';
 import { goodsText } from './freight';
 import { hereStation, ownStation, placeText } from './fuel/words';
-import { type Drive, isFetching } from './legs';
+import { type Drive, isFetching, isGivenUp } from './legs';
 import { type Names, listText, standsAt, tripEnds } from './names';
 import { isWithoutDriver } from './people/crew';
 import { stageAt } from './progress';
@@ -96,6 +96,8 @@ export function truckState(truck: Truck, now: number, names: Names): string {
   const goal = tripEnds(names, trip).to.name;
   // The driver still sits in the train. Nobody knows the drivers of other companies.
   if (now < trip.departedAt) return `Waits for ${truck.driver === null || truck.driver === undefined ? 'its driver' : truck.driver.name === 'You' ? 'you' : truck.driver.name}, then to ${goal}`;
+  if (isGivenUp(trip) && !trip.stopsAt) return `Brings its load to ${names.city(trip.to)}, because you gave it up`;
+  if (trip.stopsAt?.choice === 'giveUp') return `Turns around at ${trip.stopsAt.stop ? stopText(trip.stopsAt.stop) : goal}, and brings its load to ${names.city(trip.to)}`;
   if (trip.stopsAt) return `Drives to ${trip.stopsAt.stop ? stopText(trip.stopsAt.stop) : goal} and stops there`;
   const stand = standText(truck, now, names);
   if (stand !== null) return `${stand}, then to ${goal}`;

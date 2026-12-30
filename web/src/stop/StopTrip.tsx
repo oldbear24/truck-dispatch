@@ -9,6 +9,7 @@ import { useLoaded } from '../hooks/useLoaded';
 import { Icon } from '../Icon';
 import { listText, tripEnds } from '../names';
 import { nextLoads } from '../fleet';
+import { isGivenUp } from '../legs';
 import { stopLines } from '../road/stops';
 import { Bill, missing } from '../shop/Bill';
 import './stop.css';
@@ -16,7 +17,7 @@ import './stop.css';
 interface Props { truck: Truck; balance: number | null; now: number }
 
 /** Whether there is something to stop: the truck is on its way, and has not been told to stop already. */
-const canAsk = ({ trip, own }: Truck, now: number) => own !== null && trip !== null && now < trip.arrivesAt && !trip.stopsAt;
+const canAsk = ({ trip, own }: Truck, now: number) => own !== null && trip !== null && now < trip.arrivesAt && !trip.stopsAt && !isGivenUp(trip);
 
 /** The button on a card of a vehicle, and the question before anything happens. */
 export function StopTrip(props: Props) {
@@ -81,7 +82,7 @@ export function StopDialog({ truck, balance, now, onClose }: Props & { onClose: 
               {choices.map((c) => <Choice key={c.id} choice={c} truck={truck} isChecked={c === chosen} onChoose={() => setId(c.id)} />)}
             </fieldset>
           ) : <p>{chosen.parts.load ? `The load to ${cityName(truck.trip!.to)} goes back to the market, for the usual fee.` : `${name} ends its trip there. You pay only for the km that it has driven.`} It waits there as long as you like, and that costs nothing. This is final.</p>}
-          {plan!.opensMarket === false && <p className="hint">{turnedText}</p>}
+          {plan!.opensMarket === false && <p className="hint">It has turned around too often. After this stop, you see the loads of its next goal only when it arrives.</p>}
           <NextLoads truck={truck} chosen={chosen} />
           <Bill what="It costs" price={chosen.price} balance={balance} />
           {lacks > 0 && <p className="notice">There is not enough money in the bank for that.</p>}

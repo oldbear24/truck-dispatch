@@ -16,6 +16,19 @@ export function approachOf<T extends Drive>(legs: T[]): T | null {
 /** All that a truck drives without the load, also to a trailer that it needs for it. */
 export const emptyMeters = (legs: readonly Drive[]) => legs.reduce((sum, l) => sum + (l.loaded ? 0 : l.meters), 0);
 
+/** The vehicle brings a load to the nearest city that the player has given up. Nobody pays for it any more, and the penalty is known. */
+export const isGivenUp = ({ cargo, reward, income }: Pick<Trip, 'cargo' | 'reward' | 'income'>): boolean => cargo !== null && reward === null && income !== null && income < 0;
+
+/** What a vehicle still has to drive from a moment on. */
+export function metersAhead({ legs, segments }: Pick<Trip, 'legs' | 'segments'>, now: number): number {
+  const drives = segments.filter((s) => s.kind === 'drive' && s.detour == null);
+  return drives.filter((s) => s.startsAt >= now).reduce((sum, s) => {
+    // On a leg that it leaves early, the driving time at its end is not known, but then all of that is behind it.
+    const whole = Math.max(...drives.filter((d) => d.leg === s.leg).map((d) => d.driveTo));
+    return sum + ((s.driveTo - s.driveFrom) / Math.max(1, whole)) * legs[s.leg]!.meters;
+  }, 0);
+}
+
 /** Whether a truck still drives to its load. It can have several empty drives, when it fetches a trailer first. */
 export const isFetching = ({ legs, segments }: Pick<Trip, 'legs' | 'segments'>, now: number) =>
   reachedAt(segments, now).leg < legs.findIndex((l) => l.loaded);
