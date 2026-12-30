@@ -346,6 +346,7 @@ type running struct {
 	stages                 []SegmentView // as they are stored
 	track                  track         // the same, with what others see
 	closed                 []shut        // on its road since it began, without what the driver knows
+	helpers                []helper      // that could come to its breakdown now, only for a question about that
 }
 
 // now returns the stage that a trip is at. A plan that was worked out by another

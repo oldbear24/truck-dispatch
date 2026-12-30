@@ -23,7 +23,7 @@ type prices struct {
 }
 
 // yardLevels are for all land and all buildings, in percent of what the code says.
-type yardLevels struct{ prices, costs, earnings int64 }
+type yardLevels struct{ prices, costs, earnings, calls int64 }
 
 func (l yardLevels) price(m sim.Money) sim.Money { return m * sim.Money(l.prices) / 100 }
 
@@ -36,7 +36,7 @@ func (l fuelLevels) byCountry() map[string]int64 {
 
 var standardPrices = prices{rates: sim.StandardRates, freightPay: 100,
 	fuel:  fuelLevels{sim.FuelCountries["DE"], sim.FuelCountries["CZ"], sim.FuelCountries["PL"], sim.FuelCountries["SK"]},
-	yards: yardLevels{100, 100, 100}}
+	yards: yardLevels{100, 100, 100, 100}}
 
 type priceRule struct {
 	name, unit string
@@ -58,6 +58,7 @@ var priceRules = []priceRule{
 	{"yardPrices", "percent", 25, 400, func(p *prices) *int64 { return &p.yards.prices }},
 	{"yardCosts", "percent", 0, 400, func(p *prices) *int64 { return &p.yards.costs }},
 	{"yardEarnings", "percent", 0, 400, func(p *prices) *int64 { return &p.yards.earnings }},
+	{"callPay", "percent", 25, 400, func(p *prices) *int64 { return &p.yards.calls }},
 }
 
 // priceList keeps the current prices at hand. They are stored in the database.

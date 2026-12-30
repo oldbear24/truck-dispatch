@@ -36,6 +36,7 @@ type habits struct {
 	breakdowns float64 // cents, with the time
 	fuel       float64 // cents, bought in the city of the yard
 	booked     float64 // loads, by a dispatcher
+	calls      float64 // cents that one service truck has earned
 }
 
 func (g *Game) habitsOf(ctx context.Context, companyID int64, city string) (h habits, err error) {
@@ -45,8 +46,10 @@ func (g *Game) habitsOf(ctx context.Context, companyID int64, city string) (h ha
 				WHERE k.company_id = $1 AND i.kind = 'breakdown' AND i.happened_at > $2),
 			(SELECT coalesce(sum((t.tank->'stop'->>'ml')::float8 / 1000 * (t.tank->'stop'->>'price')::float8), 0) FROM trip t JOIN truck k ON k.id = t.truck_id
 				WHERE k.company_id = $1 AND t.departed_at > $2 AND t.tank->'stop'->>'city' = $3),
-			(SELECT count(*)::float8 FROM trip t JOIN truck k ON k.id = t.truck_id WHERE k.company_id = $1 AND t.departed_at > $2 AND t.by_dispatcher)`,
-		companyID, since, city, int64(anHour)).Scan(&h.breakdowns, &h.fuel, &h.booked)
+			(SELECT count(*)::float8 FROM trip t JOIN truck k ON k.id = t.truck_id WHERE k.company_id = $1 AND t.departed_at > $2 AND t.by_dispatcher),
+			(SELECT coalesce(sum(j.pays - j.costs) / count(DISTINCT s.id), 0)::float8 FROM service_job j JOIN service_truck s ON s.id = j.service_truck_id JOIN yard y ON y.id = s.yard_id
+				WHERE y.company_id = $1 AND y.city_id = $3 AND j.kind <> 'own' AND j.starts_at > $2)`,
+		companyID, since, city, int64(anHour)).Scan(&h.breakdowns, &h.fuel, &h.booked, &h.calls)
 	return h, err
 }
 
@@ -56,6 +59,7 @@ func (h habits) brings(l sim.BuildingLevel, percent yardLevels) float64 {
 	sum := bills * float64(int64(l.Earns)*percent.earnings-int64(l.Costs)*percent.costs) / 100
 	sum += h.breakdowns * protected * float64(l.FewerBreakdowns) / 100
 	sum += h.fuel * float64(l.PercentOff) / 100
+	sum += h.calls * float64(l.ServiceTrucks)
 	if l.PerLoad > 0 {
 		sum += h.booked * float64(sim.DispatcherPerLoad-l.PerLoad)
 	}

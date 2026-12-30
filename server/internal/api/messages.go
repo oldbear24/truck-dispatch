@@ -22,10 +22,11 @@ func (s *server) messages(w http.ResponseWriter, r *http.Request, me account.Me)
 // answer needs no key: the same answer again changes nothing.
 func (s *server) answer(w http.ResponseWriter, r *http.Request, me account.Me) {
 	var in struct {
-		Option string `json:"option"`
+		Option       string `json:"option"`
+		ServiceTruck int64  `json:"serviceTruckId"` // that the player has seen, 0 for the nearest one
 	}
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) {
-		reply(w, r, struct{}{}, s.game.Answer(r.Context(), me.Company.ID, id, in.Option))
+		reply(w, r, struct{}{}, s.game.AnswerWith(r.Context(), me.Company.ID, id, in.Option, in.ServiceTruck))
 	}
 }
 

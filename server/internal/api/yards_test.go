@@ -131,3 +131,58 @@ func TestYards(t *testing.T) {
 		t.Errorf("bank = %s", bank)
 	}
 }
+
+// Service trucks and calls in the live data and in a message, as the page expects them.
+func TestServiceTrucksInThePage(t *testing.T) {
+	p := newPanel(t)
+	anna, bob := p.anna, p.bob
+	p.exec(`INSERT INTO building (yard_id, plot, kind, site_since, site_until, site_paid) VALUES (2, 1, 'workshop', $1, $1, 0)`, p.game.Now())
+	p.david.want(200, "{}", "POST", "/api/admin/yards/2/finish", fields{"key": numbered(1), "reason": ""})
+	road := p.count(`INSERT INTO route_cache (from_city, to_city, vehicle_class, meters, drive_ms, points, stops, has_looked, detour_to)
+		VALUES ('prague', 'prague', 'van35', 40000, 2400000, '[[14.5,50.1,0],[14.9,50.3,2400000]]', '[]', true, 'service') RETURNING id`)
+	hears, bobHears := anna.listen(), bob.listen()
+	first := hears()
+	if m := bobHears(); m.ServiceTrucks == nil || len(m.ServiceTrucks) != 0 || m.Calls == nil || len(m.Calls) != 0 {
+		t.Errorf("a rival hears of %+v and %+v", m.ServiceTrucks, m.Calls)
+	}
+	wantJSON(t, first.ServiceTrucks, `[{"id":1,"yardId":2,"companyId":2,"companyName":"Anna Trans","name":"Helper","city":"prague","helpsOthers":true,"job":null}]`)
+	p.david.want(409, "no road to a place near by", "POST", "/api/admin/yards/2/call", fields{"key": numbered(2)})
+	p.exec(`INSERT INTO call_spot (site_id, route_id, near, lon, lat) SELECT site_id, $1, 'Louny', 14.9, 50.3 FROM yard WHERE id = 2`, road)
+	anna.want(404, "", "POST", "/api/admin/yards/2/call", fields{"key": numbered(2)})
+	for range 2 {
+		p.david.want(200, "{}", "POST", "/api/admin/yards/2/call", fields{"key": numbered(2)})
+	}
+	m := hears()
+	for len(m.Calls) == 0 {
+		m = hears()
+	}
+	c := m.Calls[0]
+	wantJSON(t, m.Calls, fmt.Sprintf(`[{"id":%d,"yardId":2,"cause":%q,"vehicle":%q,"near":"Louny","lon":14.9,"lat":50.3,"routeId":%q,"km":40,"driveMinutes":40,"thereAt":%d,"workMinutes":%d,"pays":%d,"costs":3400,"until":%d}]`,
+		c.ID, c.Cause, c.Vehicle, c.RouteID, c.ThereAt, c.WorkMinutes, c.Pays, c.Until))
+	call := fmt.Sprintf("/api/calls/%d", c.ID)
+	bob.want(409, "somebody else has helped by now", "POST", call, fields{"serviceTruckId": 1, "key": numbered(3)})
+	for range 2 {
+		anna.wantText("POST", call, fields{"serviceTruckId": 1, "key": numbered(4)}, `{}`)
+	}
+	anna.want(409, "somebody else has helped by now", "POST", call, fields{"serviceTruckId": 1, "key": numbered(5)})
+	for m = hears(); m.ServiceTrucks[0].Job == nil; m = hears() {
+	}
+	j := m.ServiceTrucks[0].Job
+	job := fmt.Sprintf(`{"kind":"stranger","truckId":null,"vehicle":%q,"cause":%q,"near":"Louny","routeId":%q,"startsAt":%d,"thereAt":%d,"readyAt":%d,"backAt":%d,`, c.Vehicle, c.Cause, c.RouteID, j.StartsAt, j.ThereAt, j.ReadyAt, j.BackAt)
+	wantJSON(t, j, job+fmt.Sprintf(`"pays":%d,"costs":3400}`, c.Pays))
+	other := bobHears()
+	for len(other.ServiceTrucks) == 0 {
+		other = bobHears()
+	}
+	wantJSON(t, other.ServiceTrucks, `[{"id":1,"yardId":2,"companyId":2,"companyName":"Anna Trans","name":"Helper","city":"prague","helpsOthers":null,"job":`+job+`"pays":null,"costs":null}}]`)
+	bob.want(404, "not found", "POST", "/api/service-trucks/1", fields{"name": "Mine"})
+	anna.want(422, "", "POST", "/api/service-trucks/1", fields{"name": ""})
+	anna.wantText("POST", "/api/service-trucks/1", fields{"name": "Anton", "helpsOthers": false}, `{}`)
+	anna.wantText("POST", "/api/service-trucks/1", fields{}, `{}`)
+	for m = hears(); m.ServiceTrucks[0].Name != "Anton" || *m.ServiceTrucks[0].HelpsOthers; m = hears() {
+	}
+	_, log, _ := p.david.call("GET", "/api/admin/log", nil)
+	if strings.Count(log, `"action":"add_call"`) != 1 {
+		t.Errorf("log = %s", log)
+	}
+}

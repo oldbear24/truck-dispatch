@@ -24,6 +24,8 @@ func (s *server) addYards(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/yards/{id}/look", s.signedIn(s.dressYard))
 	mux.HandleFunc("POST /api/yards/{id}/fuel", s.signedIn(s.orderFuel))
 	mux.HandleFunc("POST /api/trucks/{id}/service", s.signedIn(s.setService))
+	mux.HandleFunc("POST /api/calls/{id}", s.signedIn(s.takeCall))
+	mux.HandleFunc("POST /api/service-trucks/{id}", s.signedIn(s.setServiceTruck))
 }
 
 func (s *server) yardCatalogue(w http.ResponseWriter, r *http.Request, me account.Me) {
@@ -155,6 +157,33 @@ func (s *server) setService(w http.ResponseWriter, r *http.Request, me account.M
 	}
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) {
 		reply(w, r, struct{}{}, s.game.SetService(r.Context(), me.Company.ID, id, in.IsOn))
+	}
+}
+
+func (s *server) takeCall(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		ServiceTruck int64  `json:"serviceTruckId"`
+		Key          string `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.TakeCall(r.Context(), me.Company.ID, id, in.ServiceTruck, in.Key))
+	}
+}
+
+// setServiceTruck needs no key: doing it twice changes nothing.
+func (s *server) setServiceTruck(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Name        *string `json:"name"` // both stay as they are if they are missing
+		HelpsOthers *bool   `json:"helpsOthers"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) {
+		reply(w, r, struct{}{}, s.game.SetServiceTruck(r.Context(), me.Company.ID, id, in.Name, in.HelpsOthers))
+	}
+}
+
+func (s *server) adminAddCall(w http.ResponseWriter, r *http.Request, me account.Me) {
+	if id, key, ok := keyed(w, r); ok {
+		reply(w, r, struct{}{}, s.cfg.Admin.AddCall(r.Context(), me, id, key))
 	}
 }
 

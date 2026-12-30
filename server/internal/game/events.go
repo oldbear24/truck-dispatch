@@ -200,6 +200,18 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 				return err
 			}
 			owner, err = g.bringOwnLoads(ctx, tx, p)
+		case newCalls:
+			var p newCallsPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			owner, err = g.bringCalls(ctx, tx, p)
+		case serviceDone:
+			var p serviceDonePayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			owner, err = g.payForJob(ctx, tx, p)
 		case yardBill:
 			var p yardBillPayload
 			if err := json.Unmarshal(payload, &p); err != nil {

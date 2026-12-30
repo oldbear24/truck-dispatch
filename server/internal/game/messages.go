@@ -55,6 +55,8 @@ type Choice struct {
 	ArrivesAt int64     `json:"arrivesAt"`
 	IsLate    *bool     `json:"isLate"` // null for an empty trip, for which nobody waits
 	Profit    sim.Money `json:"profit"`
+
+	ServiceTruck *HelperView `json:"serviceTruck"` // that somebody sends from a yard, null for all others
 }
 
 // openMessage is a condition for message m about incident i of trip t.
@@ -93,9 +95,17 @@ func (g *Game) Messages(ctx context.Context, companyID int64) ([]Message, error)
 			} else if err != nil {
 				return err
 			}
+			if m.Kind == breakdown {
+				if r.helpers, err = g.helpers(ctx, tx, m.incident, companyID); err != nil {
+					return err
+				}
+			}
 			for _, id := range choicesOf(m.Kind) {
 				if p, price, err := g.withChoice(r, m.incident, id); err == nil {
 					c := Choice{ID: id, Price: price, ArrivesAt: p.arrives(g.clock).UnixMilli(), Profit: p.profit(g.clock)}
+					if x := pickHelper(r.helpers, id, 0); x != nil && (id == ownHelp || id == neighbourHelp) {
+						c.ServiceTruck = g.viewOfHelper(*x)
+					}
 					if p.freight != nil {
 						c.IsLate = new(p.arrives(g.clock).After(p.freight.dueAt))
 					}
@@ -111,15 +121,16 @@ func (g *Game) Messages(ctx context.Context, companyID int64) ([]Message, error)
 func choicesOf(kind string) []string {
 	switch kind {
 	case breakdown:
-		return []string{sim.QuickService.ID, sim.CheapService.ID}
+		return []string{sim.QuickService.ID, sim.CheapService.ID, ownHelp, neighbourHelp}
 	case tooHeavy:
 		return []string{sim.QuickHelp.ID, sim.CheapHelp.ID}
 	}
 	return []string{waitHere, goAround}
 }
 
-// choose changes a happening as the player has decided now.
-func (g *Game) choose(p plan, h *happening, choice string) error {
+// choose changes a happening as the player has decided now. The helpers are those that could
+// come to a breakdown.
+func (g *Game) choose(p plan, h *happening, choice string, helpers []helper) error {
 	h.choice = choice
 	switch {
 	case h.canGoAround() && choice == waitHere:
@@ -134,6 +145,13 @@ func (g *Game) choose(p plan, h *happening, choice string) error {
 		}
 		takes := sim.Breakdowns[slices.IndexFunc(sim.Breakdowns, func(b sim.Breakdown) bool { return b.ID == h.cause })].Takes
 		h.hold, h.price = g.gameTime(g.now().Sub(h.happened))+service.Comes+takes, service.Price
+	case h.kind == breakdown && (choice == ownHelp || choice == neighbourHelp):
+		x, b := pickHelper(helpers, choice, 0), sim.Breakdown{}
+		if x == nil {
+			return Invalid("no service truck near by is free now")
+		}
+		b, _ = sim.BreakdownByID(h.cause)
+		h.hold, h.price = g.gameTime(g.now().Sub(h.happened))+x.comes()+b.Takes, x.price()
 	case h.kind == tooHeavy && (choice == sim.QuickHelp.ID || choice == sim.CheapHelp.ID):
 		help := sim.CheapHelp
 		if choice == sim.QuickHelp.ID {
@@ -158,7 +176,7 @@ func (g *Game) withChoice(r running, incident int64, choice string) (plan, sim.M
 	if i < 0 {
 		return plan{}, 0, ErrNotFound
 	}
-	if err := g.choose(r.plan, &list[i], choice); err != nil {
+	if err := g.choose(r.plan, &list[i], choice, r.helpers); err != nil {
 		return plan{}, 0, err
 	}
 	_, p := g.again(r, list, g.now())
@@ -167,6 +185,12 @@ func (g *Game) withChoice(r running, incident int64, choice string) (plan, sim.M
 
 // Answer tells a driver what to do. The same answer again changes nothing.
 func (g *Game) Answer(ctx context.Context, companyID, messageID int64, choice string) error {
+	return g.AnswerWith(ctx, companyID, messageID, choice, 0)
+}
+
+// AnswerWith is the same for a player who has seen which service truck comes. If that one
+// has got something else to do by now, nothing happens. With 0, it is the nearest one.
+func (g *Game) AnswerWith(ctx context.Context, companyID, messageID int64, choice string, serviceTruck int64) error {
 	var truck int64
 	isSecret := false
 	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
@@ -199,7 +223,18 @@ func (g *Game) Answer(ctx context.Context, companyID, messageID int64, choice st
 			return ErrTooLate
 		}
 		h := r.plan.happenings[i]
-		if err := g.choose(r.plan, &h, choice); err != nil {
+		var sent *helper
+		if h.kind == breakdown && (choice == ownHelp || choice == neighbourHelp) {
+			list, err := g.lockHelpers(ctx, tx, incident, companyID)
+			if err != nil {
+				return err
+			}
+			if sent = pickHelper(list, choice, serviceTruck); sent == nil {
+				return ErrServiceBusy
+			}
+			r.helpers = []helper{*sent}
+		}
+		if err := g.choose(r.plan, &h, choice, r.helpers); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE incident SET choice = $2, hold_ms = $3, price = $4, around = $5 WHERE id = $1`, incident, choice, h.hold.Milliseconds(), int64(h.price), h.around); err != nil {
@@ -220,11 +255,17 @@ func (g *Game) Answer(ctx context.Context, companyID, messageID int64, choice st
 				return err
 			}
 		}
-		_, err := g.replan(ctx, tx, r, now)
+		p, err := g.replan(ctx, tx, r, now)
 		if errors.Is(err, errPast) {
 			return ErrTooLate
-		} else if err != nil || !isSecret {
+		} else if err != nil {
 			return err
+		}
+		if sent != nil {
+			return g.sendHelper(ctx, tx, *sent, p, incident)
+		}
+		if !isSecret {
+			return nil
 		}
 		return g.hide(ctx, tx, r.id, seen, now)
 	})

@@ -43,6 +43,7 @@ type ownYard struct {
 	comes        time.Duration
 	loads        []offer
 	looked, bill time.Duration
+	calls        sim.Money // of strangers, for each bill
 
 	yardLog
 }
@@ -136,6 +137,9 @@ func (y *ownYard) until(f *firm, t time.Duration) {
 			f.cash += l.Earns - l.Costs
 			y.earned, y.costs = y.earned+l.Earns, y.costs+l.Costs
 		}
+		if y.level(sim.Workshop).ServiceTrucks > 0 {
+			f.cash += y.calls
+		}
 	}
 	if y.coming.Ml > 0 && y.comes <= t {
 		y.tank = sim.Tank{Ml: y.tank.Ml + y.coming.Ml, Value: y.tank.Value + y.coming.Value}
@@ -222,6 +226,8 @@ func (f *firm) build(home int, k sim.BuildingKind, level int) {
 	if f.yard == nil {
 		build(map[sim.BuildingKind]int{})(f)
 		f.yard.home, f.yard.bill = home, f.now
+		perDay, _ := earnsWithCalls(1, average.visits, f.points != nil)
+		f.yard.calls = sim.Money(perDay * float64(sim.Euro) * sim.YardBillDays / sim.DefaultSpeed)
 	}
 	f.yard.levels[k] = level
 }
@@ -297,21 +303,29 @@ func TestOwnLoadsGoEverywhere(t *testing.T) {
 
 // What a building brings in a real week, in EUR, for companies that differ only in it. The
 // simulation knows the bills, the breakdowns, the own loads and what an office sees. What a
-// dispatcher costs less, and the cheap fuel, follow from what these companies did.
+// dispatcher costs less follows from what these companies did, and the calls of strangers
+// have a simulation of their own.
 type weekly struct {
 	none  outcome
 	gains map[sim.BuildingKind][]float64 // by level, all together
 	full  map[string]float64             // percent of the income
+	alone map[string]float64             // the same if nobody ever answers a call
+	calls [3]float64                     // of strangers, by the number of service trucks
 }
 
-func (p player) builds(t *testing.T, trucks, worlds int) (w weekly) {
+func (p player) builds(trucks, worlds int) (w weekly) {
 	const days = 28
 	run := func(prepare func(*firm)) outcome { return p.run(trucks, worlds, days, prepare) }
-	w = weekly{run(func(*firm) {}), map[sim.BuildingKind][]float64{}, map[string]float64{}}
+	w = weekly{none: run(func(*firm) {}), gains: map[sim.BuildingKind][]float64{}, full: map[string]float64{}, alone: map[string]float64{}}
+	for n := range w.calls {
+		if n > 0 {
+			perDay, _ := earnsWithCalls(n, p.visits, p.points != nil)
+			w.calls[n] = 7 * perDay
+		}
+	}
 	usual := w.none.perTruck * 7 * float64(trucks)
-	gain := func(levels map[sim.BuildingKind]int) (float64, outcome) {
-		o := run(build(levels))
-		return o.perTruck*7*float64(trucks) - usual, o
+	gain := func(levels map[sim.BuildingKind]int) float64 {
+		return run(build(levels)).perTruck*7*float64(trucks) - usual
 	}
 	const bills = 4
 	for _, k := range sim.BuildingKinds {
@@ -321,16 +335,15 @@ func (p player) builds(t *testing.T, trucks, worlds int) (w weekly) {
 				w.gains[k] = append(w.gains[k], byBill) // hardly anything more
 				continue
 			}
-			g, _ := gain(map[sim.BuildingKind]int{k: i + 1})
-			w.gains[k] = append(w.gains[k], g)
+			w.gains[k] = append(w.gains[k], gain(map[sim.BuildingKind]int{k: i + 1})+w.calls[l.ServiceTrucks])
 		}
 	}
 	for name, levels := range map[string]map[sim.BuildingKind]int{
 		"workshop, warehouse and office":       {sim.Workshop: 2, sim.Depot: 2, sim.Office: 2},
 		"workshop, warehouse and fuel station": {sim.Workshop: 2, sim.Depot: 2, sim.FuelStation: 1},
 	} {
-		g, _ := gain(levels)
-		w.full[name] = 100 * g / usual
+		g := gain(levels)
+		w.full[name], w.alone[name] = 100*(g+w.calls[1])/usual, 100*g/usual
 	}
 	return w
 }
@@ -339,7 +352,7 @@ func (p player) builds(t *testing.T, trucks, worlds int) (w weekly) {
 // none of them in a few days, and a full small yard is a help and no gold mine.
 func TestBuildingsPayForThemselves(t *testing.T) {
 	const trucks, worlds = 3, 2
-	simple, wise := average.builds(t, trucks, worlds), average.with(wise).builds(t, trucks, worlds)
+	simple, wise := average.builds(trucks, worlds), average.with(wise).builds(trucks, worlds)
 	// A dispatcher who books all loads.
 	saves := func(l sim.BuildingLevel) float64 {
 		if l.PerLoad == 0 {
@@ -370,8 +383,8 @@ func TestBuildingsPayForThemselves(t *testing.T) {
 		}
 	}
 	for name := range simple.full {
-		t.Logf("a full small yard with %s brings %.1f%% more for a simple player, and %.1f%% for a wise one", name, simple.full[name], wise.full[name])
-		if simple.full[name] < 7 || simple.full[name] > 16 || wise.full[name] < 5 || wise.full[name] > 15 {
+		t.Logf("a full small yard with %s brings %.1f%% more for a simple player, and %.1f%% for a wise one. Without any calls, it is %.1f%% and %.1f%%", name, simple.full[name], wise.full[name], simple.alone[name], wise.alone[name])
+		if simple.full[name] < 7 || simple.full[name] > 20 || wise.full[name] < 5 || wise.full[name] > 15 {
 			t.Errorf("a full small yard with %s brings %.1f%% and %.1f%%", name, simple.full[name], wise.full[name])
 		}
 	}
