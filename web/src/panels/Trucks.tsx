@@ -42,6 +42,7 @@ import { Flag } from '../diary/Flag';
 import { GoneVehicles } from '../diary/Gone';
 import { Steps } from '../trailers/Steps';
 import { Stopped } from '../stop/Stopped';
+import { marketText } from '../stop/later';
 import { StopTrip } from '../stop/StopTrip';
 import { TruckSign, VehicleName } from '../TruckSign';
 import { typeName } from '../vehicles';
@@ -193,7 +194,7 @@ function Details({ truck, fleet, offers, draft, speed, now, balance, crew, onCan
           <section className="next">
             <h3>{loads.length > 0 ? 'After that' : 'Next'}: nothing yet</h3>
             <p>{truck.name} waits {endsAt(truck, names)} then. With {loads.length > 0 ? 'one more' : 'a next'} load it goes on by itself.</p>
-            <Link to={{ panel: 'freight', from: city, vehicle: type }} className="plain">{find}</Link>
+            {(loads.length > 0 || trip.opensMarket !== false) && <Link to={{ panel: 'freight', from: city, vehicle: type }} className="plain">{find}</Link>}
           </section>
         )}
         <TankPart truck={truck} now={now} />
@@ -243,6 +244,7 @@ function Running({ trip, speed, now }: { trip: Trip; speed: number; now: number 
   const cityName = useCityName();
   const ends = tripEnds(useNames(), trip);
   const { reward, income, dueAt, arrivesAt } = trip;
+  const market = marketText(trip, now);
   return (
     <section className="running">
       <div className="sign">
@@ -256,6 +258,7 @@ function Running({ trip, speed, now }: { trip: Trip; speed: number; now: number 
       <Steps quote={trip} load={cargoOf(trip)} />
       {!trip.fetches && isFetching(trip, now) && <Approach legs={trip.legs}>The load waits there.</Approach>}
       <OnTheWay {...trip} speed={speed} />
+      {market && <p className="hint">{market}</p>}
       {dueAt !== null && dueAt < arrivesAt && reward !== null && income !== null && (
         <p className="is-bad">Will be late, so the customer pays {money(reward - income)} less.</p>
       )}

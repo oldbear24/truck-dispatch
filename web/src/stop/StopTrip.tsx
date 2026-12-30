@@ -12,6 +12,7 @@ import { nextLoads } from '../fleet';
 import { isGivenUp } from '../legs';
 import { stopLines } from '../road/stops';
 import { Bill, missing } from '../shop/Bill';
+import { stopsEarlyText } from './later';
 import './stop.css';
 
 interface Props { truck: Truck; balance: number | null; now: number }
@@ -43,11 +44,6 @@ function KeepDriving({ truck }: { truck: Truck }) {
     </>
   );
 }
-
-/** Why a stop now closes the market of the next goal. */
-const whyText: Record<string, string> = { justLeft: 'It has only just left. ', turnedAround: 'It has turned around too often. ' };
-/** For a vehicle that has stopped already. Nobody knows there which of the reasons it was. */
-export const hiddenText = 'You see the loads of its next goal when it arrives there.';
 
 /** Where the truck stops and when, what happens to its loads, and what it costs. */
 export function StopDialog({ truck, balance, now, onClose }: Props & { onClose: () => void }) {
@@ -85,7 +81,7 @@ export function StopDialog({ truck, balance, now, onClose }: Props & { onClose: 
               {choices.map((c) => <Choice key={c.id} choice={c} truck={truck} isChecked={c === chosen} onChoose={() => setId(c.id)} />)}
             </fieldset>
           ) : <p>{chosen.parts.load ? `The load to ${cityName(truck.trip!.to)} goes back to the market, for the usual fee.` : `${name} ends its trip there. You pay only for the km that it has driven.`} It waits there as long as you like, and that costs nothing. This is final.</p>}
-          {plan!.opensMarket === false && <p className="hint">{whyText[plan!.whyNoMarket ?? '']}{hiddenText}</p>}
+          {plan!.looksLater && <p className="hint">{stopsEarlyText(plan!.looksLater, now)}</p>}
           <NextLoads truck={truck} chosen={chosen} />
           <Bill what="It costs" price={chosen.price} balance={balance} />
           {lacks > 0 && <p className="notice">There is not enough money in the bank for that.</p>}

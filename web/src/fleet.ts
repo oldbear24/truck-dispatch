@@ -39,9 +39,9 @@ export function pullFor(t: Truck, { trailer: needs }: Pick<Freight, 'trailer'>, 
   return { kind: 'missing', stands: [...new Set(all.flatMap((o) => (o.truckId === null && o.reservedBy === null ? o.cityId ?? [] : [])))], hasAny: all.length > 0 };
 }
 
-/** A city shows its freight while a truck of the player is there or on its way, also with a next load. Soonest first. */
+/** A city shows its freight while a truck of the player is there or on its way, also with a next load. Soonest first. Some trips show their goal only later, see stop/later.ts. */
 export function visibleCities(fleet: Truck[]): Set<string> {
-  const stops = fleet.flatMap((t) => [{ city: cityOf(t), at: t.trip?.arrivesAt ?? 0 }, ...nextLoads(t).map((l) => ({ city: l.to, at: l.arrivesAt }))]);
+  const stops = fleet.flatMap((t) => [...(t.trip?.opensMarket === false ? [] : [{ city: cityOf(t), at: t.trip?.arrivesAt ?? 0 }]), ...nextLoads(t).map((l) => ({ city: l.to, at: l.arrivesAt }))]);
   return new Set(stops.sort((a, b) => a.at - b.at).flatMap((s) => s.city ?? []));
 }
 
@@ -66,8 +66,8 @@ export function rowsOf(trucks: Truck[], companyId: number, withPlaces: boolean):
   return rows;
 }
 
-/** Changes with every departure, every arrival and every next load, also when the visible cities stay the same. */
-export const whereabouts = (fleet: Truck[]) => fleet.map((t) => [t.id, t.trip?.id ?? t.cityId, ...nextLoads(t).map((l) => l.freightId)].join(':')).join();
+/** Changes with every departure, every arrival, every next load and every goal that opens later, also when the visible cities stay the same. */
+export const whereabouts = (fleet: Truck[]) => fleet.map((t) => [t.id, t.trip?.id ?? t.cityId, t.trip?.opensMarket === false ? 'hidden' : '', ...nextLoads(t).map((l) => l.freightId)].join(':')).join();
 
 /**
  * The open offers of the given cities. A city without offers has an empty
