@@ -16,7 +16,7 @@ const (
 )
 
 // PlaceKinds are all of them.
-var PlaceKinds = []PlaceKind{Port, Rail, Industrial, Warehouse, Market, Town, Customer}
+var PlaceKinds = []PlaceKind{Port, Rail, Industrial, Warehouse, Market, Town, Customer, Sight}
 
 // Place is where vehicles load and unload.
 type Place struct {

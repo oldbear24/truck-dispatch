@@ -6,6 +6,7 @@
 # detours: real roads are at most 1.9 times as long as a straight line, and a few
 # kilometres more where a truck has to drive around a city. The customer of the
 # training trip must live a few minutes from one of the other places in the same
+# city. The beautiful places are for vans, too, and need the way there and back from their
 # city.
 set -euo pipefail
 docker run -d --name routes "$1" >/dev/null
@@ -49,6 +50,14 @@ for city in prague wroclaw erfurt kosice innsbruck; do
     check "$id" "$lon" "$lat" "$start" "$lon0" "$lat0" "$vehicle"
   done <<<"$places"
 done
+
+sights=$(tr -d '\r' <server/internal/places/sights.go | sed -nE 's/^\t\{"([a-z-]+)", "([a-z]+)", "[^"]+", ([0-9.]+), ([0-9.]+), .*/\1,\2,\3,\4/p')
+[ "$(wc -l <<<"$sights")" = 8 ] || { echo "FAILED: beautiful places not found"; exit 1; }
+while IFS=, read -r id city lon lat; do
+  IFS=, read -r start _ _ _ lon0 lat0 < <(grep "^$city-" <<<"$places")
+  check "$start" "$lon0" "$lat0" "$id" "$lon" "$lat" "$van"
+  check "$id" "$lon" "$lat" "$start" "$lon0" "$lat0" "$van"
+done <<<"$sights"
 
 while IFS=, read -r id city _ _ lon lat; do
   best=999

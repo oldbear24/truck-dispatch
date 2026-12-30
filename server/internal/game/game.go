@@ -40,6 +40,7 @@ type Game struct {
 	own     *rand.Rand // for everything in the yards, so that nobody else has other luck because of them
 	worn    *rand.Rand // the same for breakdowns because of worn parts
 	used    *rand.Rand // and for used vehicles
+	lookout *rand.Rand // and for the beautiful places
 	atlas   atlas
 	closed  sync.Map // ways without a road
 	prices  priceList
@@ -77,6 +78,7 @@ type Config struct {
 	Own   *rand.Rand       // the same for the yards
 	Worn  *rand.Rand       // and for worn parts
 	Used  *rand.Rand       // and for used vehicles
+	Views *rand.Rand       // and for the beautiful places
 
 	// Chances makes that things happen on the road: trouble and breakdowns. Tests
 	// want to decide that themselves.
@@ -106,12 +108,15 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 	if cfg.Used == nil {
 		cfg.Used = rand.New(globalSource{})
 	}
+	if cfg.Views == nil {
+		cfg.Views = rand.New(globalSource{})
+	}
 	clock, cities, err := createWorld(ctx, db, cfg.Now().Truncate(time.Millisecond), cfg.Speed, cfg.Rand, cfg.Cities)
 	if err != nil {
 		return nil, fmt.Errorf("create world: %w", err)
 	}
 	g := &Game{
-		db: db, router: router, clock: clock, rng: cfg.Rand, own: cfg.Own, worn: cfg.Worn, used: cfg.Used, atlas: cities,
+		db: db, router: router, clock: clock, rng: cfg.Rand, own: cfg.Own, worn: cfg.Worn, used: cfg.Used, lookout: cfg.Views, atlas: cities,
 		// Milliseconds everywhere, so browser, server and database agree exactly.
 		now:           func() time.Time { return cfg.Now().Truncate(time.Millisecond) },
 		wake:          make(chan struct{}, 1),
@@ -498,7 +503,7 @@ func (g *Game) prepare(ctx context.Context, companyID int64, o Order) (plan, err
 		if p.fetch != nil {
 			return p, nil
 		}
-		if p.to == p.from && w.stop == nil {
+		if p.to == p.from && w.stop == nil && !isSight(p.start) {
 			return plan{}, ErrSameCity
 		}
 		empty, err := g.empty(ctx, w, p.to)
@@ -568,6 +573,9 @@ func (g *Game) complete(ctx context.Context, tx pgx.Tx, companyID int64, o Order
 	p = g.workOut(p, w, g.now())
 	if o.TrailerID != 0 && (p.trailer == nil || p.trailer.ID != o.TrailerID) {
 		return plan{}, ErrNewPlan
+	}
+	if p.freight != nil && g.closedUntil(p.freight.toPlace, p.arrives(g.clock)) != nil {
+		return plan{}, ErrSightClosed
 	}
 	return p, p.lost
 }

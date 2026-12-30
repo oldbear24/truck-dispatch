@@ -464,7 +464,12 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 	if err := g.askDispatcher(ctx, tx, companyID, truckID); err != nil {
 		return 0, err
 	}
-	return truckID, endTraining(ctx, tx, companyID)
+	if err := endTraining(ctx, tx, companyID); err != nil {
+		return 0, err
+	}
+	// The last one, when nobody else can work for the company: two vans can come to the same
+	// place at the same moment.
+	return truckID, g.writePostcard(ctx, tx, p.TripID)
 }
 
 // settle books what a finished trip earned and cost.

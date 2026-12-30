@@ -90,7 +90,11 @@ func (a atlas) startsAt(city string, p Place) bool {
 // addPlaces stores the places that are not known yet. One that is there never
 // changes, because roads and trips lead to it.
 func addPlaces(ctx context.Context, tx pgx.Tx, only []string) error {
-	for _, p := range places.All() {
+	all := places.All()
+	for _, s := range places.Sights() {
+		all = append(all, places.Place{ID: s.ID, City: s.City, Kind: string(sim.Sight), Name: s.Name, Lon: s.Lon, Lat: s.Lat})
+	}
+	for _, p := range all {
 		if only != nil && !slices.Contains(only, p.City) {
 			continue
 		}

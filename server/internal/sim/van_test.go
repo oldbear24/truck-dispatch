@@ -290,7 +290,7 @@ func TestTypesShareNothing(t *testing.T) {
 		}
 	}
 	for _, k := range sim.PlaceKinds {
-		if sim.Van.Suits(k) != (k != sim.Customer) || sim.Truck.Suits(k) != (k != sim.Customer && k != sim.Town) {
+		if sim.Van.Suits(k) != (k != sim.Customer && k != sim.Sight) || sim.Truck.Suits(k) != (k != sim.Customer && k != sim.Town && k != sim.Sight) {
 			t.Errorf("place of the kind %s: van %v, truck %v", k, sim.Van.Suits(k), sim.Truck.Suits(k))
 		}
 	}

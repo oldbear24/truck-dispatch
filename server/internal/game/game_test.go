@@ -181,7 +181,7 @@ func (w *world) knowRoads() {
 		_, err := tx.Exec(w.t.Context(), `INSERT INTO route_cache (from_city, to_city, from_place, to_place, vehicle_class, meters, drive_ms, points)
 		SELECT a.city_id, b.city_id, a.id, b.id, 'artic40', CASE WHEN a.city_id = b.city_id THEN $1::bigint ELSE 650000 END,
 			CASE WHEN a.city_id = b.city_id THEN $2::bigint ELSE $3 END, '[]' FROM place a, place b
-		WHERE a.id <> b.id AND (a.city_id = b.city_id OR a.kind NOT IN ('town', 'customer') AND b.kind NOT IN ('town', 'customer')) ON CONFLICT DO NOTHING`,
+		WHERE a.id <> b.id AND (a.city_id = b.city_id OR a.kind NOT IN ('town', 'customer', 'special') AND b.kind NOT IN ('town', 'customer', 'special')) ON CONFLICT DO NOTHING`,
 			shortMeters, shortDrive.Milliseconds(), drive.Milliseconds())
 		return err
 	}); err != nil {

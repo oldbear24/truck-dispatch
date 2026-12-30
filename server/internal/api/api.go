@@ -78,6 +78,7 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/finance", s.signedIn(s.finance))
 	mux.HandleFunc("GET /api/goals", s.signedIn(s.goals))
 	mux.HandleFunc("GET /api/letters", s.signedIn(s.letters))
+	mux.HandleFunc("GET /api/postcards", s.signedIn(s.postcards))
 	mux.HandleFunc("POST /api/letters/{id}/read", s.signedIn(s.readLetter))
 	mux.HandleFunc("GET /api/live", s.signedIn(s.live))
 	mux.HandleFunc("GET /api/news", s.signedIn(s.news))
@@ -160,6 +161,11 @@ func (s *server) finance(w http.ResponseWriter, r *http.Request, me account.Me) 
 func (s *server) goals(w http.ResponseWriter, r *http.Request, me account.Me) {
 	goals, err := s.game.Goals(r.Context(), me.Company.ID)
 	reply(w, r, goals, err)
+}
+
+func (s *server) postcards(w http.ResponseWriter, r *http.Request, me account.Me) {
+	cards, err := s.game.Postcards(r.Context(), me.Company.ID)
+	reply(w, r, cards, err)
 }
 
 func (s *server) letters(w http.ResponseWriter, r *http.Request, me account.Me) {
@@ -486,6 +492,7 @@ var statusOf = []struct {
 	{game.ErrAllCare, http.StatusConflict},
 	{game.ErrWaits, http.StatusConflict},
 	{game.ErrStopsSoon, http.StatusConflict},
+	{game.ErrSightClosed, http.StatusConflict},
 	{game.ErrPaused, http.StatusConflict},
 	{game.ErrNotPaused, http.StatusConflict},
 	{game.ErrNoCityNear, http.StatusServiceUnavailable},

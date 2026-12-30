@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/oldbear24/truck-dispatch/server/internal/places"
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
@@ -578,6 +579,7 @@ func TestVanRoadsAreLearned(t *testing.T) {
 			t.Errorf("%s has %d places and %d ways for vans", c.Name, n, len(w.vanWays(c.ID)))
 		}
 	}
+	want += 2 * len(places.Sights()) // there and back
 	if n := w.count(`SELECT count(*) FROM route_cache WHERE vehicle_class = 'van35'`); n != want || w.count(`SELECT count(DISTINCT (from_place, to_place)) FROM route_cache WHERE vehicle_class = 'van35'`) != want {
 		t.Errorf("%d roads for vans, want %d", n, want)
 	}
