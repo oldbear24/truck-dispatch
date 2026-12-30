@@ -287,6 +287,18 @@ A place that no truck reaches. The first van of a company that unloads there sen
 
 > The knight sat beside me the whole way. He did not talk much, but he was a good listener.
 
+**Königssee** (`koenigssee`). The load: "A trumpet for the boat captain"
+
+> The captain played the trumpet, and the mountain played it back. I tried it with the horn. Now we have to leave.
+
+**Český Krumlov** (`cesky-krumlov`). The load: "Honey for the bears at the castle"
+
+> The bears looked at the honey, then at me, then at the honey again. I left quickly.
+
+**Neuschwanstein** (`neuschwanstein`). The load: "400 candles"
+
+> The king who built this castle did not think of a parking place. I have been driving around it for half an hour.
+
 # Job interviews and drivers
 
 Three people come to the yard when the player wants a driver. The player sees a face, reads a few words and chooses.
