@@ -22,12 +22,14 @@ const begins = new URLSearchParams(location.search).get('care') as CareWay | nul
 if (begins) saved = { rule: saved.rule, vehicles: {} };
 const keep = () => localStorage.setItem(key, JSON.stringify(saved));
 
+/** With the way "all", the condition is only a picture between 60 and 100 %. */
+const fresh = (t: Truck, part: number) => 60 + ((t.number * 13 + part * 17) % 41);
 const partsOf = (t: Truck) => carePartsOf(modelOf(t.model).kind, modelOf(t.model).axles);
 function oneOf(t: Truck): One {
   if (!saved.vehicles[t.id]) {
     const day = 24 * 3_600_000;
     saved.vehicles[t.id] = {
-      way: begins ?? 'all', parts: Object.fromEntries(partsOf(t).map((p) => [p, begins ? tired[(t.number - 1) % 3]![p] ?? 80 : 80])), planned: null,
+      way: begins ?? 'all', parts: Object.fromEntries(partsOf(t).map((p, i) => [p, begins && begins !== 'all' ? tired[(t.number - 1) % 3]![p] ?? 80 : fresh(t, i)])), planned: null,
       book: begins ? [
         { id: 3, at: Date.now() - 2 * day, meters: 41_200_000, city: 'prague', shop: 'own', items: [{ part: 'oil', quality: 'original' }, { part: 'battery', quality: 'original' }], price: 13_800, by: 'you' },
         { id: 2, at: Date.now() - 6 * day, meters: 29_700_000, city: 'dresden', shop: 'city', items: [{ part: 'tyres-2', quality: 'cheap' }], price: 7200, by: 'rule' },
