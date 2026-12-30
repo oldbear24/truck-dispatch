@@ -201,12 +201,25 @@ func TestLookAfterATruck(t *testing.T) {
 func TestRepairAtOnce(t *testing.T) {
 	w := newWorld(t)
 	w.quiet()
-	w.stands(1, sim.Workshop, 1)
 	w.looksAfter(sim.CareSelf, 1)
 	w.wearOut(9_000)
+	normal := func(when string) {
+		t.Helper()
+		if s := w.care().Shops; len(s) != 1 || s[0].PercentOff != 0 || s[0].Jobs["tyres-1"].Original.Price != 16_450 {
+			t.Errorf("%s: %+v", when, s)
+		}
+	}
+	normal("without a workshop")
+	w.stands(1, sim.Workshop, 1)
+	w.exec(`UPDATE building SET level = 0, site_since = $1, site_until = $1::timestamptz + interval '1 hour', site_paid = 1`, w.clock.now())
+	normal("as long as they build it")
+	w.exec(`UPDATE building SET level = 1, site_since = NULL, site_until = NULL, site_paid = NULL`)
+	w.exec(`UPDATE yard_books SET is_asleep = true`)
+	normal("while the yard sleeps")
+	w.exec(`UPDATE yard_books SET is_asleep = false`)
 	v := w.care()
 	own, city := v.shop(ownShop), v.shop(cityShop)
-	if own.City != "prague" || own.PercentOff != 25 || own.Jobs["tyres-1"].Original.Price != 12_350 || city.Jobs["tyres-1"].Original.Price != 16_450 || own.Jobs["tyres-1"].Minutes != 14 {
+	if own.City != "prague" || own.PercentOff != 25 || own.Jobs["tyres-1"].Original.Price != 12_350 || city.Jobs["tyres-1"].Original.Price != 14_400 || city.PercentOff != 12.5 || city.Jobs["tyres-1"].Minutes != 20 || own.Jobs["tyres-1"].Minutes != 14 {
 		t.Errorf("own = %+v, city %+v", own.Jobs["tyres-1"], city.Jobs["tyres-1"])
 	}
 	o := RepairOrder{Shop: ownShop, Items: []ItemView{{"tyres-1", original}}, Price: own.Jobs["tyres-1"].Original.Price, IsNow: true}
@@ -247,7 +260,7 @@ func TestARuleReplacesParts(t *testing.T) {
 	if f, err := w.FleetCare(t.Context(), w.ours); err != nil || f.Rule != (RuleView{35, "any", 100_000}) || len(f.Vehicles) != 1 || f.Vehicles[0].Way != sim.CareAll || f.ToAll != 0 {
 		t.Errorf("care = %+v, %v", f, err)
 	}
-	for _, bad := range []RuleView{{20, "any", 1}, {80, "any", 1}, {40, "moon", 1}, {40, "any", -1}} {
+	for _, bad := range []RuleView{{20, "any", 1}, {51, "any", 1}, {40, "moon", 1}, {40, "any", -1}} {
 		if err := w.SetCareRule(t.Context(), w.ours, bad); !errors.As(err, new(Invalid)) {
 			t.Errorf("%+v: %v", bad, err)
 		}

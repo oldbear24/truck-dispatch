@@ -67,6 +67,8 @@ func (c *caring) shop(f *firm, m sim.Model, from spot, departs time.Duration) sh
 		price, takes := p.Price(m, sim.StandardRates, c.isCheap), p.Takes
 		if isHome {
 			price, takes = own.Own(price, takes)
+		} else {
+			price = own.Away(price)
 		}
 		s.price, s.takes = s.price+price, s.takes+takes
 		parts[i], conditions[i] = sim.PartState{From: 100, IsCheap: c.isCheap}, 100
@@ -248,7 +250,7 @@ func TestCareIsWorthALittleWithAnyTruck(t *testing.T) {
 	for _, model := range []string{"regional", "longhaul", "heavy"} {
 		average.compareCare(t, model, 0, worlds, days,
 			careWay{"rule at 35%", caring{below: 35}, -0.5, 1, 1},
-			careWay{"rule at 60%", caring{below: 60}, -3, 1, 2},
+			careWay{"rule at 50%", caring{below: 50}, -3.5, 0.5, 2},
 			careWay{"never", caring{}, -12, -5, 4})
 		average.compareCare(t, model, 3, worlds, days,
 			careWay{"rule at 35%", caring{below: 35}, 0, 3, 1},

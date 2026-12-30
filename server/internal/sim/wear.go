@@ -207,6 +207,12 @@ func (l BuildingLevel) Own(price Money, takes time.Duration) (Money, time.Durati
 	return halfEuros(float64(price*(100-l.PartsOff)) / 100), (takes * 7 / 10).Truncate(time.Minute)
 }
 
+// Away is the price in the normal workshop of any other city. The own one orders the parts for
+// all vehicles of its company, so they cost less everywhere.
+func (l BuildingLevel) Away(price Money) Money {
+	return halfEuros(float64(price*(200-l.PartsOff)) / 200)
+}
+
 // ToKept is what a normal workshop takes to bring a part to KeptAt. That is as much as the
 // usual maintenance would have cost for the same way, so nobody saves anything by leaving it
 // for a while.

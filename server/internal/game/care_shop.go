@@ -134,10 +134,10 @@ type CareView struct {
 
 // ShopView is a workshop that can do the work.
 type ShopView struct {
-	ID         string             `json:"id"`   // "own" or "city"
-	City       string             `json:"city"` // where the vehicle is or will be, or where the own yard is
-	PercentOff int64              `json:"percentOff"`
-	Jobs       map[string]PartJob `json:"jobs"` // by part
+	ID         string             `json:"id"`         // "own" or "city"
+	City       string             `json:"city"`       // where the vehicle is or will be, or where the own yard is
+	PercentOff float64            `json:"percentOff"` // with an own workshop, also less in every other one
+	Jobs       map[string]PartJob `json:"jobs"`       // by part
 }
 
 type PartJob struct {
@@ -195,8 +195,11 @@ func (b bases) ownWorkshop() (l sim.BuildingLevel, city string) {
 	return l, city
 }
 
-func (g *Game) shopView(id, city string, m sim.Model, l sim.BuildingLevel) ShopView {
-	s := ShopView{ID: id, City: city, PercentOff: int64(l.PartsOff), Jobs: map[string]PartJob{}}
+func (g *Game) shopView(id, city string, m sim.Model, l shops) ShopView {
+	s := ShopView{ID: id, City: city, PercentOff: float64(l.here.PartsOff), Jobs: map[string]PartJob{}}
+	if l.here.PartsOff == 0 {
+		s.PercentOff = float64(l.best.PartsOff) / 2
+	}
 	for _, p := range m.Parts() {
 		price, takes := jobIn(p, m, *g.rates(), l, false)
 		less, _ := jobIn(p, m, *g.rates(), l, true)
@@ -205,12 +208,18 @@ func (g *Game) shopView(id, city string, m sim.Model, l sim.BuildingLevel) ShopV
 	return s
 }
 
+// atHome is how often the parts of a vehicle are replaced in the own workshop, if there is one.
+// That is a guess for the page, from the simulation.
+const atHome = 0.2
+
 // per100Km is what the parts cost for each 100 km if they are replaced at some condition.
-func (g *Game) per100Km(m sim.Model, l sim.BuildingLevel, at float64) sim.Money {
+func (g *Game) per100Km(m sim.Model, own sim.BuildingLevel, at float64) sim.Money {
 	sum := 0.0
 	for _, p := range m.Parts() {
-		price, _ := jobIn(p, m, *g.rates(), l, false)
-		sum += float64(price) / float64(p.Life) * (100 - sim.WornAt) / (100 - at) * 100_000
+		here, _ := jobIn(p, m, *g.rates(), shops{own, own}, false)
+		away, _ := jobIn(p, m, *g.rates(), shops{best: own}, false)
+		price := atHome*float64(here) + (1-atHome)*float64(away)
+		sum += price / float64(p.Life) * (100 - sim.WornAt) / (100 - at) * 100_000
 	}
 	return sim.Money(math.Round(sum))
 }
@@ -228,11 +237,12 @@ func (g *Game) Care(ctx context.Context, companyID, truckID int64) (v CareView, 
 		}
 		m := w.crew.Model
 		v = CareView{Way: sim.CareAll, Parts: partViews(w.wear, m, p.meters), ToAll: owedCare(w.wear, m, *g.rates()), CanNow: !w.onTrip && w.stop == nil}
-		v.Shops = []ShopView{g.shopView(cityShop, w.city, m, sim.BuildingLevel{})}
+		v.Shops = []ShopView{}
 		own, home := w.homes.ownWorkshop()
 		if own.PartsOff > 0 {
-			v.Shops = append([]ShopView{g.shopView(ownShop, home, m, own)}, v.Shops...)
+			v.Shops = append(v.Shops, g.shopView(ownShop, home, m, shops{own, own}))
 		}
+		v.Shops = append(v.Shops, g.shopView(cityShop, w.city, m, shops{best: own}))
 		rule := usualRule
 		if w.wear != nil {
 			v.Way, rule = w.wear.Way, w.wear.rule()
@@ -240,9 +250,9 @@ func (g *Game) Care(ctx context.Context, companyID, truckID int64) (v CareView, 
 			if x := w.wear.Planned; x != nil && len(x.Items) > 0 {
 				v.Planned = &WorkView{Shop: x.Shop, Items: itemViews(x.Items), Price: x.Price}
 				for _, i := range x.Items {
-					l := sim.BuildingLevel{}
+					l := shops{best: own}
 					if x.Shop == ownShop {
-						l = own
+						l.here = own
 					}
 					_, takes := jobIn(partOf(m, i.Part), m, *g.rates(), l, i.IsCheap)
 					v.Planned.Minutes += int(takes.Minutes())
@@ -413,9 +423,10 @@ func (g *Game) Repair(ctx context.Context, companyID, truckID int64, o RepairOrd
 			_, err := tx.Exec(ctx, `UPDATE truck SET repairs = NULL WHERE id = $1`, truckID)
 			return 0, err
 		}
-		own := sim.BuildingLevel{}
+		best, _ := w.homes.ownWorkshop()
+		own := shops{best: best}
 		if o.Shop == ownShop {
-			if own, _ = w.homes.ownWorkshop(); own.PartsOff == 0 {
+			if own.here = best; best.PartsOff == 0 {
 				return 0, ErrNoBuilding
 			}
 		}
@@ -426,7 +437,7 @@ func (g *Game) Repair(ctx context.Context, companyID, truckID int64, o RepairOrd
 			case w.onTrip, w.stop != nil:
 				return 0, ErrBusy
 			case o.Shop == ownShop:
-				if own = w.bases.in(w.city).level(sim.Workshop); own.PartsOff == 0 {
+				if own = w.homes.shopsFor(w.city); own.here.PartsOff == 0 {
 					return 0, ErrNoBuilding // there, but not in this city
 				}
 			}
@@ -553,10 +564,13 @@ func (g *Game) FleetCare(ctx context.Context, companyID int64) (f FleetCare, err
 	return f, err
 }
 
+// mostBelow is the highest condition of a rule. A higher one would only cost more parts.
+const mostBelow = 50
+
 // SetCareRule changes the rule of a company. It counts from the next departure on.
 func (g *Game) SetCareRule(ctx context.Context, companyID int64, v RuleView) error {
-	if v.Below < sim.WornAt || v.Below > 70 || v.UpTo < 0 || v.UpTo > 100_000*sim.Euro || v.Where != ownShop && v.Where != "any" {
-		return Invalid(fmt.Sprintf("the rule needs a condition from %d to 70%% and a price", sim.WornAt))
+	if v.Below < sim.WornAt || v.Below > mostBelow || v.UpTo < 0 || v.UpTo > 100_000*sim.Euro || v.Where != ownShop && v.Where != "any" {
+		return Invalid(fmt.Sprintf("the rule needs a condition from %d to %d%% and a price", sim.WornAt, mostBelow))
 	}
 	_, err := g.db.Exec(ctx, `INSERT INTO care_rule (company_id, below, own_only, up_to) VALUES ($1, $2, $3, $4)
 		ON CONFLICT (company_id) DO UPDATE SET below = $2, own_only = $3, up_to = $4`, companyID, v.Below, v.Where == ownShop, int64(v.UpTo))

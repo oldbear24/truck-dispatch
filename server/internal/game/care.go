@@ -107,8 +107,8 @@ const (
 // waits says why a rule does not replace a worn part when the vehicle leaves from a city, or
 // nothing if it does.
 func (w *wearing) waits(p sim.WearPart, m sim.Model, r sim.Rates, city string) string {
-	rule, own := w.rule(), w.Homes.in(city).level(sim.Workshop)
-	if rule.OwnOnly && own.PartsOff == 0 {
+	rule, own := w.rule(), w.Homes.shopsFor(city)
+	if rule.OwnOnly && own.here.PartsOff == 0 {
 		return notThere
 	}
 	if price, _ := jobIn(p, m, r, own, false); price > rule.UpTo {
@@ -172,12 +172,21 @@ type pricedJob struct {
 func (p plan) wear() sim.Wear { return sim.WearOf(p.crew.Model.Parts(), p.care.Conditions) }
 
 // jobIn says what a part costs in a workshop, and how long that takes.
-func jobIn(p sim.WearPart, m sim.Model, r sim.Rates, own sim.BuildingLevel, isCheap bool) (sim.Money, time.Duration) {
+func jobIn(p sim.WearPart, m sim.Model, r sim.Rates, s shops, isCheap bool) (sim.Money, time.Duration) {
 	price, takes := p.Price(m, r, isCheap), p.Takes
-	if own.PartsOff > 0 {
-		return own.Own(price, takes)
+	if s.here.PartsOff > 0 {
+		return s.here.Own(price, takes)
 	}
-	return price, takes
+	return s.best.Away(price), takes
+}
+
+// shops are the workshops of a company that work now: in the city where a vehicle is, and the
+// best one anywhere. Without one, they do nothing.
+type shops struct{ here, best sim.BuildingLevel }
+
+func (b bases) shopsFor(city string) shops {
+	best, _ := b.ownWorkshop()
+	return shops{b.in(city).level(sim.Workshop), best}
 }
 
 // withCare works out a trip that begins with the work which is due. If only that makes the
@@ -192,9 +201,9 @@ func (g *Game) withCare(p plan, w whereabouts) plan {
 	if len(items) == 0 || w.stop != nil || p.freight != nil && p.freight.isTraining {
 		return g.withService(p, w)
 	}
-	own := w.bases.in(w.city).level(sim.Workshop)
+	own := w.wear.Homes.shopsFor(w.city)
 	c := careFacts{Conditions: slices.Clone(p.care.Conditions), Items: []pricedJob{}, Shop: cityShop, By: by}
-	if own.PartsOff > 0 {
+	if own.here.PartsOff > 0 {
 		c.Shop = ownShop
 	}
 	var takes time.Duration
