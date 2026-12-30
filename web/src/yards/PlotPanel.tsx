@@ -41,7 +41,8 @@ export function PlotPanel({ yard, plot, balance, speed, now, onPreview, service,
   const { data: catalogue, error, reload } = useLoaded(getYardCatalogue, 'catalogue');
   const state = plot.site ? 'site' : plot.kind ? 'building' : 'free';
   /** A player with only one truck should hear of a second one before the money is gone. */
-  const first = !plot.kind && <SecondTruck trucks={trucksOf(everybody, companyId)} balance={balance} />;
+  const trucks = trucksOf(everybody, companyId);
+  const first = !plot.kind && catalogue && (trucks === 1 ? <SecondTruck catalogue={catalogue} balance={balance} /> : <NextTruck catalogue={catalogue} />);
   /** It works on while its next level is built. */
   const station = plot.kind === 'workshop' && plot.level > 0 && !yard.isAsleep && <ServiceStation yard={yard.id} {...{ service, everybody, companyId, speed, now }} />;
   return (
@@ -100,7 +101,6 @@ function Choice({ yard, plot, catalogue, balance, speed, now, onPreview, station
         {plot.kind ? <>{station}<Now plot={plot} catalogue={catalogue} />{yard.isAsleep && <Asleep />}{plot.kind === 'fuel' && yard.fuel && <Station yard={yard} fuel={yard.fuel} now={now} />}{details}<Away yard={yard} plot={plot} catalogue={catalogue} /></> : (
           <>
           {first}
-          <NextTruck catalogue={catalogue} />
           <fieldset className="plot-kinds">
             <legend className="sr-only">Building</legend>
             {offers.map((o) => (
@@ -138,17 +138,17 @@ function Choice({ yard, plot, catalogue, balance, speed, now, onPreview, station
 export const trucksOf = (everybody: readonly Truck[], companyId: number) => everybody.filter((t) => t.companyId === companyId && t.type === 'truck').length;
 
 /** The money of the first days is enough for a building, but not for a truck, and a truck brings much more. */
-function SecondTruck({ trucks, balance }: { trucks: number; balance: number | null }) {
+function SecondTruck({ catalogue: { nextTruck, billDays }, balance }: { catalogue: YardCatalogue; balance: number | null }) {
   const { data } = useLoaded(getDealer, 'dealer', true);
-  if (trucks !== 1) return null;
   const prices = data?.models.flatMap((m) => (m.type === 'truck' && m.lease ? dueNow(m, 'lease') : [])) ?? [];
-  return <SecondTruckText price={prices.length ? Math.min(...prices) : null} balance={balance} />;
+  return <SecondTruckText price={nextTruck?.price ?? (prices.length ? Math.min(...prices) : null)} brings={nextTruck?.brings ?? null} billDays={billDays} balance={balance} />;
 }
 
-export function SecondTruckText({ price, balance }: { /** To lease the cheapest one, or null when nobody knows. */ price: number | null; balance: number | null }) {
+interface SecondProps { /** To lease the cheapest one, or null when nobody knows. */ price: number | null; /** In so many game days. Null in the first days, when there is too little to say. */ brings: number | null; billDays: number; balance: number | null }
+export function SecondTruckText({ price, brings, billDays, balance }: SecondProps) {
   const missing = price === null ? 0 : price - (balance ?? 0);
   return (
-    <p className="notice is-calm next-truck">Get a second truck first. It brings much more than a building.{price !== null && ` You can lease one with ${money(price)}${missing > 0 ? `, so you need ${money(Math.ceil(missing / 100) * 100)} more` : ''}.`} <Link to={{ panel: 'trucks', isDealer: true }}>Look at the trucks</Link></p>
+    <p className="notice is-calm next-truck">Get a second truck first. {brings ? `It brings you about ${money(brings)} every ${billDays} game days, which is much more than a building.` : 'It brings much more than a building.'}{price !== null && ` You can lease one with ${money(price)}${missing > 0 ? `, so you need ${money(Math.ceil(missing / 100) * 100)} more` : ''}.`} <Link to={{ panel: 'trucks', isDealer: true }}>Look at the trucks</Link></p>
   );
 }
 

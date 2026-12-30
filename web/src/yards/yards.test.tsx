@@ -74,10 +74,11 @@ it('tells a player with one truck to get a second one before a building', () => 
   expect(card(1, 9_000_000)).toContain('A second truck brings more, so get that one first.');
   expect(card(1, 9_000_000)).not.toContain('enough money for a first building');
   expect(card(2, 9_000_000)).not.toContain('second truck');
-  const text = (price: number | null, balance: number) => renderToStaticMarkup(<SecondTruckText price={price} balance={balance} />);
+  const text = (price: number | null, balance: number, brings: number | null = null) => renderToStaticMarkup(<SecondTruckText price={price} brings={brings} billDays={7} balance={balance} />);
   expect(text(1_160_000, 1_000_000)).toContain('You can lease one with €11,600, so you need €1,600 more.');
   expect(text(1_160_000, 1_200_000)).toContain('You can lease one with €11,600.');
   expect(text(null, 0)).not.toContain('€');
+  expect(text(1_160_000, 0, 379_400)).toContain('It brings you about €3,794 every 7 game days, which is much more than a building.');
 });
 
 describe('news', () => {
