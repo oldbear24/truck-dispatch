@@ -832,7 +832,7 @@ func stopAtRandom(t *testing.T, seed uint64) map[string]int {
 	must(t, w.SetCare(t.Context(), w.ours, trucks[1], sim.CareRules, 0, key(1)))
 	must(t, w.SetCare(t.Context(), w.ours, trucks[2], sim.CareSelf, 0, key(2)))
 	w.stands(1, sim.Workshop, 1)
-	w.exec(`UPDATE truck SET worn_meters = 8000000, worn_meter_tonnes = 100000000 WHERE care <> 'all'`)
+	w.exec(`UPDATE truck SET worn_meters = 8000000, worn_meter_tonnes = 100000000, defect = '{"part": "brakes", "price": 250000, "seller": "bruno"}' WHERE care <> 'all'`)
 	fine := func(err error) bool {
 		var no CannotStop
 		var none NoTrailer
@@ -945,6 +945,11 @@ func (w *world) wantOnePlace() {
 	}
 	if n := w.count(`SELECT count(*) FROM trip t WHERE t.state = 'done' AND t.upkeep = 0 AND t.worn_meters = 0 AND t.stopped IS NULL`); n != 0 {
 		w.t.Fatalf("%d trips pay nothing for the maintenance and wear nothing", n)
+	}
+	// A hidden defect goes with the first work on its part, and never comes back by itself.
+	if n := w.count(`SELECT count(*) FROM (SELECT k.id, k.defect IS NOT NULL AS has, (SELECT count(*) FROM part_work p WHERE p.truck_id = k.id AND p.part = 'brakes' AND p.done_by <> 'change') AS works, (SELECT count(*) FROM part_work p WHERE p.truck_id = k.id AND p.defect IS NOT NULL) AS gone FROM truck k) x
+		WHERE has AND (works > 0 OR gone > 0) OR gone > 1`); n != 0 {
+		w.t.Fatalf("%d hidden defects are wrong", n)
 	}
 	if n := w.count(`SELECT count(*) FROM trip t JOIN truck k ON k.id = t.truck_id WHERE t.state = 'paused' AND k.at_stop IS NULL`); n != 0 {
 		w.t.Fatalf("%d trips are paused, and the vehicle is not at a stop", n)

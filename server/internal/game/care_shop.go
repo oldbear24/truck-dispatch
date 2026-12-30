@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+	"github.com/oldbear24/truck-dispatch/server/internal/story"
 )
 
 // What a player sees and decides about the parts of the vehicles.
@@ -126,8 +127,17 @@ type CareView struct {
 	Planned *WorkView  `json:"planned"` // for the next departure, or null
 	CanNow  bool       `json:"canNow"`  // it stands in a city and can be there for a while
 	Ways    WaysPer100 `json:"ways"`
-	ToAll   sim.Money  `json:"toAll"` // what a normal workshop wants to give it back to the usual way
-	Value   *ValueCare `json:"value"` // null for one that cannot be sold
+	ToAll   sim.Money  `json:"toAll"`  // what a normal workshop wants to give it back to the usual way
+	Value   *ValueCare `json:"value"`  // null for one that cannot be sold
+	Defect  *DefectNow `json:"defect"` // null for most
+}
+
+// DefectNow is what the seller of a used vehicle has left out. The first repair of that part is
+// a big one.
+type DefectNow struct {
+	Part  string    `json:"part"`
+	Price sim.Money `json:"price"` // in a normal workshop
+	Words string    `json:"words"` // of the mechanic
 }
 
 // ShopView is a workshop that can do the work.
@@ -193,21 +203,24 @@ func (b bases) ownWorkshop() (l sim.BuildingLevel, city string) {
 	return l, city
 }
 
-func (g *Game) shopView(id, city string, m sim.Model, l sim.BuildingLevel) ShopView {
+func (g *Game) shopView(id, city string, w *wearing, m sim.Model, l sim.BuildingLevel) ShopView {
 	s := ShopView{ID: id, City: city, PercentOff: int64(l.PartsOff), Jobs: map[string]PartJob{}}
 	for _, p := range m.Parts() {
-		price, takes := jobIn(p, m, *g.rates(), l, false)
-		less, _ := jobIn(p, m, *g.rates(), l, true)
+		price, takes := w.jobIn(p, m, *g.rates(), l, false)
+		less, _ := w.jobIn(p, m, *g.rates(), l, true)
 		s.Jobs[p.ID] = PartJob{int(takes.Minutes()), PartCost{price, p.LifeKm(false)}, PartCost{less, p.LifeKm(true)}}
 	}
 	return s
 }
 
+// usualWear is that of a vehicle without any hidden defect.
+var usualWear *wearing
+
 // per100Km is what the parts cost for each 100 km if they are replaced at some condition.
 func (g *Game) per100Km(m sim.Model, l sim.BuildingLevel, at float64) sim.Money {
 	sum := 0.0
 	for _, p := range m.Parts() {
-		price, _ := jobIn(p, m, *g.rates(), l, false)
+		price, _ := usualWear.jobIn(p, m, *g.rates(), l, false)
 		sum += float64(price) / float64(p.Life) * (100 - sim.WornAt) / (100 - at) * 100_000
 	}
 	return sim.Money(math.Round(sum))
@@ -226,14 +239,17 @@ func (g *Game) Care(ctx context.Context, companyID, truckID int64) (v CareView, 
 		}
 		m := w.crew.Model
 		v = CareView{Way: sim.CareAll, Parts: partViews(w.wear, m, p.meters), ToAll: owedCare(w.wear, m, *g.rates()), CanNow: !w.onTrip && w.stop == nil}
-		v.Shops = []ShopView{g.shopView(cityShop, w.city, m, sim.BuildingLevel{})}
+		v.Shops = []ShopView{g.shopView(cityShop, w.city, w.wear, m, sim.BuildingLevel{})}
 		own, home := w.homes.ownWorkshop()
 		if own.PartsOff > 0 {
-			v.Shops = append([]ShopView{g.shopView(ownShop, home, m, own)}, v.Shops...)
+			v.Shops = append([]ShopView{g.shopView(ownShop, home, w.wear, m, own)}, v.Shops...)
 		}
 		rule := usualRule
 		if w.wear != nil {
 			v.Way, rule = w.wear.Way, w.wear.rule()
+			if d := w.wear.Defect; d != nil {
+				v.Defect = &DefectNow{d.Part, d.Price, story.SellerByID(d.Seller).Mechanic}
+			}
 			if x := w.wear.Planned; x != nil && len(x.Items) > 0 {
 				v.Planned = &WorkView{Shop: x.Shop, Items: itemViews(x.Items), Price: x.Price}
 				for _, i := range x.Items {
@@ -241,7 +257,7 @@ func (g *Game) Care(ctx context.Context, companyID, truckID int64) (v CareView, 
 					if x.Shop == ownShop {
 						l = own
 					}
-					_, takes := jobIn(partOf(m, i.Part), m, *g.rates(), l, i.IsCheap)
+					_, takes := w.wear.jobIn(partOf(m, i.Part), m, *g.rates(), l, i.IsCheap)
 					v.Planned.Minutes += int(takes.Minutes())
 				}
 			}
@@ -362,7 +378,11 @@ func (g *Game) changeCare(ctx context.Context, tx pgx.Tx, companyID, truckID int
 		note.city, note.shop = w.city, cityShop
 		for _, p := range w.crew.Model.Parts() {
 			c := p.Condition(w.vehicle, w.wear.state(p.ID))
-			if one := p.ToKept(w.crew.Model, *g.rates(), c); one > 0 {
+			one := p.ToKept(w.crew.Model, *g.rates(), c)
+			if w.wear.hasDefect(p.ID) {
+				one = w.wear.Defect.Price
+			}
+			if one > 0 {
 				price += one
 				if err := addWork(ctx, tx, truckID, pricedJob{workItem: workItem{Part: p.ID}, Price: one, Was: c}, note); err != nil {
 					return 0, false, err
@@ -440,7 +460,7 @@ func (g *Game) Repair(ctx context.Context, companyID, truckID int64, o RepairOrd
 			if c >= 100 {
 				return 0, ErrPartGone
 			}
-			price, t := jobIn(p, w.crew.Model, *g.rates(), own, x.IsCheap)
+			price, t := w.wear.jobIn(p, w.crew.Model, *g.rates(), own, x.IsCheap)
 			jobs[i], sum, takes = pricedJob{x, price, c}, sum+price, takes+t
 		}
 		if sum != o.Price {
@@ -590,12 +610,12 @@ type BookEntry struct {
 func (g *Game) ServiceBook(ctx context.Context, companyID, truckID int64) (b ServiceBook, err error) {
 	var model string
 	var worn int64
-	if err := g.db.QueryRow(ctx, `SELECT model, is_inherited, worn_meters, NOT `+wasNeglected+` FROM truck k WHERE id = $1 AND company_id = $2`, truckID, companyID).Scan(&model, &b.IsOld, &worn, &b.IsComplete); err != nil {
+	if err := g.db.QueryRow(ctx, `SELECT model, is_inherited OR before_meters > 0, worn_meters, NOT `+wasNeglected+` FROM truck k WHERE id = $1 AND company_id = $2`, truckID, companyID).Scan(&model, &b.IsOld, &worn, &b.IsComplete); err != nil {
 		return b, missing("vehicle", err)
 	}
 	b.IsOld = b.IsOld || sim.ModelByID(model).IsUsed
 	rows, err := g.db.Query(ctx, `SELECT min(id), at, min(meters), min(city_id), min(shop), done_by, sum(price)::bigint, json_agg(json_build_object('part', part, 'quality', CASE WHEN is_cheap THEN 'cheap' ELSE 'original' END) ORDER BY id)
-		FROM part_work WHERE truck_id = $1 GROUP BY at, done_by, trip_id ORDER BY at DESC, 1 DESC`, truckID)
+		FROM part_work WHERE truck_id = $1 AND done_by <> 'before' GROUP BY at, done_by, trip_id ORDER BY at DESC, 1 DESC`, truckID)
 	if err != nil {
 		return b, err
 	}

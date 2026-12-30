@@ -39,6 +39,7 @@ type Game struct {
 	rng     *rand.Rand
 	own     *rand.Rand // for everything in the yards, so that nobody else has other luck because of them
 	worn    *rand.Rand // the same for breakdowns because of worn parts
+	used    *rand.Rand // and for used vehicles
 	atlas   atlas
 	closed  sync.Map // ways without a road
 	prices  priceList
@@ -75,6 +76,7 @@ type Config struct {
 	Rand  *rand.Rand       // defaults to a random seed
 	Own   *rand.Rand       // the same for the yards
 	Worn  *rand.Rand       // and for worn parts
+	Used  *rand.Rand       // and for used vehicles
 
 	// Chances makes that things happen on the road: trouble and breakdowns. Tests
 	// want to decide that themselves.
@@ -101,12 +103,15 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 	if cfg.Worn == nil {
 		cfg.Worn = rand.New(globalSource{})
 	}
+	if cfg.Used == nil {
+		cfg.Used = rand.New(globalSource{})
+	}
 	clock, cities, err := createWorld(ctx, db, cfg.Now().Truncate(time.Millisecond), cfg.Speed, cfg.Rand, cfg.Cities)
 	if err != nil {
 		return nil, fmt.Errorf("create world: %w", err)
 	}
 	g := &Game{
-		db: db, router: router, clock: clock, rng: cfg.Rand, own: cfg.Own, worn: cfg.Worn, atlas: cities,
+		db: db, router: router, clock: clock, rng: cfg.Rand, own: cfg.Own, worn: cfg.Worn, used: cfg.Used, atlas: cities,
 		// Milliseconds everywhere, so browser, server and database agree exactly.
 		now:           func() time.Time { return cfg.Now().Truncate(time.Millisecond) },
 		wake:          make(chan struct{}, 1),
