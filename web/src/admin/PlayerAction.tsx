@@ -1,15 +1,16 @@
 import { type ReactNode, useState } from 'react';
-import type { Me, World } from '../api';
+import type { Me, PublicYard, World } from '../api';
 import { useCityName } from '../cities';
 import { exactMoney } from '../format';
 import { Dialog } from '../Dialog';
 import { Secret } from '../Secret';
 import { ActionDialog } from './ActionDialog';
 import { inEuros, maxCorrection, parseEuros } from './amount';
-import { type Player, type PlayerTruck, correctMoney, givePassword, lockPlayer, moveTruck, placesOf, renameCompany, resetVehicle, unlockPlayer } from './api';
+import { type Player, type PlayerTruck, correctMoney, finishYard, givePassword, lockPlayer, moveTruck, placesOf, renameCompany, resetVehicle, unlockPlayer } from './api';
+import { sitesOf } from './yards';
 import { lockedText, movedText, renamedText, resetText } from './effects';
 
-export type Act = { kind: 'give' | 'take' | 'rename' | 'password' | 'lock' | 'unlock' } | { kind: 'move' | 'reset'; truck: PlayerTruck };
+export type Act = { kind: 'give' | 'take' | 'rename' | 'password' | 'lock' | 'unlock' } | { kind: 'move' | 'reset'; truck: PlayerTruck } | { kind: 'finish'; yard: PublicYard };
 
 interface Props {
   act: Act;
@@ -33,6 +34,7 @@ export function PlayerAction(props: Props) {
     case 'lock': return <Lock {...props} />;
     case 'unlock': return <Unlock {...props} />;
     case 'move': return <Move {...props} truck={props.act.truck} />;
+    case 'finish': return <Finish {...props} yard={props.act.yard} />;
     case 'reset': return <Reset {...props} truck={props.act.truck} />;
   }
 }
@@ -66,6 +68,19 @@ function Money({ player: { company, balance, username }, me, isGift, onClose, on
         {text !== '' && amount === null && <small className="is-bad">Write it like 1250 or 1250.50, without a comma for thousands.</small>}
       </label>
     </ActionDialog>
+  );
+}
+
+function Finish({ player: { company, username }, yard, onClose, onChange, onDone }: Props & { yard: PublicYard }) {
+  const city = useCityName()(yard.city);
+  return (
+    <ActionDialog title={`Finish the building in ${city}`} submit="Finish it now" reason="optional" reasonHint="Only for the log." onClose={onClose}
+      action={async ({ reason, key }) => {
+        await finishYard(yard.id, reason, key);
+        onChange();
+        onDone(`Everything in the yard of ${company.name} in ${city} is ready.`);
+      }}
+      effect={() => <p>These are ready at once: <b>{sitesOf(yard).join(', ')}</b>. {username} gets the same news as always, and does not hear that you helped.</p>} />
   );
 }
 

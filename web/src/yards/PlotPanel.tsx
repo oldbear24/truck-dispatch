@@ -120,7 +120,7 @@ function Choice({ yard, plot, catalogue, balance, speed, now, onPreview, station
         )}
       </div>
       {chosen && (chosen.needsLand && plot.kind ? <footer><p className="hint">Level {chosen.level} needs a larger yard.</p></footer> : (
-        <footer>
+        <footer className={station && !shown ? 'is-aside' : undefined}>
           <Failed failure={failure} />
           {chosen.why && <p className="notice is-calm">{chosen.why}</p>}
           <p className="plot-deal"><span>{levelText(chosen.level)} is ready after</span> <b>{time(chosen.terms.hours)}</b></p>

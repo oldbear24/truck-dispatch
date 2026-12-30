@@ -13,6 +13,8 @@ import { type Act, PlayerAction } from './PlayerAction';
 import { Tags } from './Players';
 import { truckText } from './trucks';
 import { when } from './when';
+import { buildingsOf, sitesOf } from './yards';
+import { sizeNames } from '../yards/words';
 
 interface Props {
   id: number;
@@ -92,6 +94,24 @@ export function PlayerDetails({ id, username, me, world, onChange }: Props) {
           <ul className="rows">
             {p.trailers.map((t) => (
               <li key={t.id} className="with-type"><Icon name={t.kind} /><span><b>{titleOf(t)}</b>: {t.truck !== null ? `behind ${p.trucks.find((k) => k.id === t.truck)?.name ?? 'a truck'}` : `stands in ${cityName(t.city ?? '')}`}{t.isLeased && ', leased'}</span></li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {!!p.yards?.length && (
+        <section>
+          <h3>Yards</h3>
+          <ul className="rows">
+            {p.yards.map((y) => (
+              <li key={y.id} className="truck-row">
+                <Icon name="home" />
+                <div>
+                  <p><b>{cityName(y.city)}</b>: {sizeNames[y.size].toLowerCase()}{y.site && `, ${y.site.name}`}</p>
+                  <p className="hint">{buildingsOf(y).join(', ') || 'Nothing stands there yet'}</p>
+                  {sitesOf(y).length > 0 && <p className="hint">Is being built: {sitesOf(y).join(', ')}</p>}
+                </div>
+                {sitesOf(y).length > 0 && <div className="buttons"><button type="button" className="plain" onClick={() => start({ kind: 'finish', yard: y })}>Finish it now<span className="sr-only"> in {cityName(y.city)}</span></button></div>}
+              </li>
             ))}
           </ul>
         </section>
