@@ -10,6 +10,8 @@ import { OnwardDialog, type OnwardKind } from './Onward';
 import { hiddenText } from './StopTrip';
 import './stop.css';
 
+export const vansText = 'Vans take loads only in the city where they stand.';
+
 /** A vehicle that stands at the road and waits for its next order. */
 export function Stopped({ truck, balance, now }: { truck: Truck; balance: number | null; now: number }) {
   const cityName = useCityName();
@@ -32,6 +34,7 @@ export function Stopped({ truck, balance, now }: { truck: Truck; balance: number
       ) : (
         <>
           <p>{truck.name} waits here as long as you like, and that costs nothing. The driver rests in the meantime.</p>
+          {truck.type === 'van' && <p>{vansText}</p>}
           {truck.at.opensMarket === false && <p className="hint">{hiddenText}</p>}
           <div className="buttons">
             {/* A van takes only what waits where it is, and nothing waits at the road. */}
