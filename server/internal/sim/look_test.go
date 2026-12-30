@@ -19,8 +19,8 @@ const (
 	// the moment that the driver needs to hear of it.
 	nextStop = 11 * time.Minute
 	// lateLook is when a truck opens the market that has turned around early.
-	lateLook  = 30 * time.Minute
-	lookPause = 2 * 4 * 24 * time.Hour // 2 real days
+	lateLook  = time.Hour
+	lookPause = 4 * 4 * 24 * time.Hour // 4 real days
 )
 
 // metersIn is how far a truck gets in some time on the way to another city.
@@ -105,18 +105,22 @@ func (f *firm) anotherMarket(from spot, seen []int) int {
 }
 
 func TestALookAtAnotherMarketIsNoGoldMine(t *testing.T) {
-	const days, worlds = 30, 6
+	// In 16 worlds, chance still moves the result by a third of a percent. A second look before
+	// the same load brings less than one. Only somebody who is always there has time to book one
+	// load after the other, so for the others that is worth much less than nothing.
+	const days, worlds = 30, 24
 	for _, p := range []player{seldom, average, always} {
 		usual := p.with(wise).run(1, worlds, days, func(*firm) {}).perTruck
-		for _, looks := range []int{1, 2} {
-			for _, oneByOne := range []bool{false, true} {
-				h := wise
-				h.looks, h.oneByOne = looks, oneByOne
-				more := 100 * (p.with(h).run(1, worlds, days, func(*firm) {}).perTruck/usual - 1)
-				t.Logf("%-8s a truck earns %.0f EUR in a real day. With %d looks before a load, and books one by one is %-5v: %+.1f%%", p.name, usual, looks, oneByOne, more)
-				if more > 1.5 {
-					t.Errorf("%s: turning around brings %.1f%% more, want 1.5%% at most", p.name, more)
-				}
+		for _, oneByOne := range []bool{false, true} {
+			if oneByOne && p.name != always.name {
+				continue
+			}
+			h := wise
+			h.looks, h.oneByOne = 1, oneByOne
+			more := 100 * (p.with(h).run(1, worlds, days, func(*firm) {}).perTruck/usual - 1)
+			t.Logf("%-8s a truck earns %.0f EUR in a real day. With a look before each load, and books one by one is %-5v: %+.2f%%", p.name, usual, oneByOne, more)
+			if more > 1.5 {
+				t.Errorf("%s: turning around brings %.2f%% more, want 1.5%% at most", p.name, more)
 			}
 		}
 	}

@@ -424,7 +424,7 @@ func TestTurningAroundTooSoon(t *testing.T) {
 	w.steps(4 * time.Minute)
 	q := w.stop(stopHere, 1)
 	until := w.clock.now().Add(lookPause)
-	if q.Stop == nil || q.Stop.ID != along[0].ID || q.LooksLater == nil || *q.LooksLater != (LooksLater{until.UnixMilli(), 8}) {
+	if q.Stop == nil || q.Stop.ID != along[0].ID || q.LooksLater == nil || *q.LooksLater != (LooksLater{until.UnixMilli(), 15}) {
 		t.Errorf("quote = %+v, want the stop after 10 minutes", q)
 	}
 	if w.seesLoadsOf("hamburg") || *w.truck().Own.LooksLaterUntil != until.UnixMilli() {
@@ -433,7 +433,7 @@ func TestTurningAroundTooSoon(t *testing.T) {
 	w.untilThere(q)
 	w.wantAtStop(along[0].ID)
 
-	// The next goal opens after half an hour on the road, and the page hears of it.
+	// The next goal opens after some time on the road, and the page hears of it.
 	b := w.quote(Order{TruckID: 1, To: "berlin"})
 	if b.MarketAt == nil || *b.MarketAt != b.DepartsAt+(lookAfter/4).Milliseconds() {
 		t.Fatalf("quote = %+v", b)
@@ -450,10 +450,10 @@ func TestTurningAroundTooSoon(t *testing.T) {
 	w.OnNextChange = func(_, truck int64) { told = append(told, truck) }
 	w.steps(4 * time.Minute)
 	if k := w.truck().Trip; !w.seesLoadsOf("berlin") || !k.OpensMarket || k.MarketAt != nil || !slices.Equal(told, []int64{1}) {
-		t.Errorf("after half an hour: %+v, told %v", k, told)
+		t.Errorf("after that time: %+v, told %v", k, told)
 	}
 
-	// An hour later, it can stop without any consequence. After two days, all is as before.
+	// From then on, it can stop without any consequence. After some days, all is as before.
 	w.steps(30 * time.Minute)
 	if q = w.stopQuote(); !q.CanStop || q.LooksLater != nil {
 		t.Errorf("quote = %+v", q)
@@ -463,11 +463,11 @@ func TestTurningAroundTooSoon(t *testing.T) {
 	w.events()
 	w.offer("kiel", "prague", 500*sim.Euro, 5*day, 9*day)
 	if b := w.quote(Order{TruckID: 1, To: "kiel"}); b.MarketAt != nil || w.truck().Own.LooksLaterUntil != nil {
-		t.Errorf("after two days: %+v", b)
+		t.Errorf("after the pause: %+v", b)
 	}
 	w.dispatch(key(9))
 	if !w.truck().Trip.OpensMarket {
-		t.Error("after two days, the goal is closed")
+		t.Error("after the pause, the goal is closed")
 	}
 }
 
