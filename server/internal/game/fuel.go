@@ -28,6 +28,7 @@ import (
 
 const (
 	inTheCity = "city" // the station of the city where a trip begins
+	whereItIs = "here" // that of the stop on the road where it begins
 	inTheYard = "yard" // the own one there
 	nowhere   = "none"
 
@@ -285,6 +286,12 @@ type pump struct {
 func (g *Game) pumps(p plan, at time.Time) []pump {
 	prices, city := g.pricesOn(g.clock.Day(at)), g.atlas.cityOf(p.start)
 	list := []pump{{sim.Station{Price: prices.in(city)}, inTheCity, city}}
+	if p.fromStop != nil {
+		list = nil
+		if x, ok := stops.ByID(p.fromStop.ID); ok && x.Fuel {
+			list = []pump{{sim.Station{Price: prices.at(x)}, whereItIs, ""}}
+		}
+	}
 	if own := p.base.level(sim.FuelStation); own.Tank > 0 && p.base.Tank.Ml >= 1000 {
 		list = append(list, pump{sim.Station{Price: p.base.Tank.Price(), Most: p.base.Tank.Ml}, inTheYard, city})
 	}
@@ -438,7 +445,7 @@ func (g *Game) wantedStops(p plan) []wanted {
 // goToPump puts the stop for fuel into the legs of a trip.
 func (g *Game) goToPump(p plan, work []sim.Leg) {
 	for _, s := range g.wantedStops(p) {
-		if s.At == inTheCity || s.At == inTheYard {
+		if s.At == inTheCity || s.At == inTheYard || s.At == whereItIs {
 			work[0].Refuel = ms(s.TakesMs)
 			continue
 		}
@@ -498,7 +505,7 @@ func (g *Game) fuelQuote(p plan) *FuelQuote {
 		q.Suggested = &list[i].at
 	}
 	for _, x := range fewer(list, func(x pump) bool {
-		return x.at == inTheCity || x.at == inTheYard || q.Suggested != nil && x.at == *q.Suggested || p.fuel.Stop != nil && x.at == p.fuel.Stop.At
+		return x.at == inTheCity || x.at == inTheYard || x.at == whereItIs || q.Suggested != nil && x.at == *q.Suggested || p.fuel.Stop != nil && x.at == p.fuel.Stop.At
 	}) {
 		there := g.fillingUp(dry, x, fillUp, true)
 		if !there.isPossible() {

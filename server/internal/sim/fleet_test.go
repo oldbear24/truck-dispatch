@@ -43,6 +43,9 @@ type habits struct {
 	fee       sim.Money
 	rules     *sim.DispatchRules // a dispatcher decides by them
 
+	looks    int  // before a truck takes a load, it leaves for another city, looks at the market there and turns around if that is no better, so many times. See look_test.go.
+	oneByOne bool // books no next loads, so that it can do that every time
+
 	plansFuel bool // looks at the prices of fuel for each trip, and not only at the plan
 
 	weight  attitude
@@ -103,6 +106,7 @@ type asset struct {
 	meters   int64
 	isLeased bool
 	fetches  sim.TrailerKind // the trailer that it has to get at home
+	turned   time.Duration   // when it has turned around shortly after it had left, 0 for never
 }
 
 // trailer is one of a simulated company.
@@ -694,6 +698,10 @@ func (f *firm) best(a *asset) bool {
 		cities = f.inSight()
 	}
 	list := f.options(a, from, cities)
+	lost := time.Duration(0)
+	if f.looks > 0 && len(a.trips) == 0 {
+		list, lost = f.lookAround(a, from, cities, list)
+	}
 	if f.peeks > 1 {
 		list = f.peek(a, list)
 	}
@@ -713,6 +721,10 @@ func (f *firm) best(a *asset) bool {
 	}
 	if best < 0 {
 		return false
+	}
+	if lost > 0 {
+		f.driveAbout(a, lost)
+		from = a.last()
 	}
 	o, isOwn := f.yard.take(list[best].from, list[best].index-len(f.open[list[best].from]))
 	if !isOwn {
@@ -813,7 +825,11 @@ func (f *firm) visit(next time.Duration) {
 		if f.points != nil {
 			f.help(a)
 		}
-		for len(a.trips) < 1+max(f.ahead, 1) && !(f.isPatient && len(a.trips) > 0 && a.last().free > next) {
+		most := 1 + max(f.ahead, 1)
+		if f.oneByOne {
+			most = 1
+		}
+		for len(a.trips) < most && !(f.isPatient && len(a.trips) > 0 && a.last().free > next) {
 			if !f.best(a) && (len(a.trips) > 0 || !f.goSomewhere(a)) {
 				break
 			}
