@@ -33,4 +33,5 @@
 .trailer-list .fleet.is-gone a { grid-template-columns: 2.75rem 1fr; }
 .badge-card { position: relative; display: grid; grid-template-columns: auto 1fr; gap: 0.875rem; align-items: start; }
 .party-badge { position: relative; }
+.badge-card h2 { padding-inline: 0; }
 .badge-card .buttons { margin-top: 0.75rem; }
