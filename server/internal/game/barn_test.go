@@ -241,3 +241,73 @@ func TestFindsAreRare(t *testing.T) {
 		}
 	}
 }
+
+// A find goes to the yard with the best workshop and stays there, whatever is built later. If
+// that yard is given up, it is at home.
+func TestAFindStaysInItsYard(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	w.earn(500_000 * sim.Euro)
+	w.visit("hamburg")
+	far, err := w.BuyYard(t.Context(), w.ours, "hamburg", "", key(1))
+	must(t, err)
+	w.standsIn(far, 1, sim.Workshop, 1)
+	home := w.home().ID
+	in := func(want *int64) FindView {
+		t.Helper()
+		f := w.finds()[0]
+		if (f.Yard == nil) != (want == nil) || want != nil && *f.Yard != *want {
+			t.Errorf("it stands in yard %v, want %v", f.Yard, want)
+		}
+		return f
+	}
+	f := w.hears()
+	in(nil)
+	_, err = w.TakeHome(t.Context(), w.ours, f.ID, f.Price, key(2))
+	must(t, err)
+	in(&far)
+	w.stands(1, sim.Workshop, 2) // a better one at home
+	in(&far)
+	w.clock.advance(time.Duration(f.WayHours) * time.Hour)
+	_, err = w.Uncover(t.Context(), w.ours, f.ID)
+	must(t, err)
+	last := sim.BarnSteps[0]
+	w.exec(`UPDATE barn_find SET done = '{paint,engine,cab,wheels}'`)
+	_, err = w.Restore(t.Context(), w.ours, f.ID, last.Step, last.Price, key(3))
+	must(t, err)
+	if _, err := w.LeaveYard(t.Context(), w.ours, far, key(4)); err != nil {
+		t.Fatal(err)
+	}
+	in(&home)
+	w.clock.advance(last.Takes)
+	w.events()
+	if f := in(&home); f.TruckID == nil || *w.vehicle(*f.TruckID).CityID != "prague" {
+		t.Errorf("find = %+v", f)
+	}
+}
+
+// Nobody tells a story to himself: without a driver who was hired, there is always a letter.
+func TestOnlyOthersTellAStory(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	w.visit("hamburg")
+	for range 30 {
+		if f := w.hears(); f.From != nil || f.Words != story.BarnWords(story.BarnLetter) {
+			t.Fatalf("find = %+v", f)
+		}
+	}
+	w.exec(`DELETE FROM barn_find`)
+	must(t, w.SetDriver(t.Context(), w.ours, 1, new(w.driver(w.ours, "hamburg", 100))))
+	w.visit("prague")
+	told := 0
+	for range 40 {
+		if f := w.hears(); f.From != nil {
+			if told++; f.From.Name == "You" || f.City != "prague" || f.Words == story.BarnWords(story.BarnLetter) {
+				t.Fatalf("find = %+v", f)
+			}
+		}
+	}
+	if told < 3 {
+		t.Errorf("the driver has told only %d of 40", told)
+	}
+}

@@ -61,6 +61,7 @@ type FindView struct {
 	Until     *int64      `json:"until"`     // the farmer waits, null after the purchase
 	WayHours  int         `json:"wayHours"`  // of the game
 	ArrivesAt *int64      `json:"arrivesAt"` // only on its way
+	Yard      *int64      `json:"yard"`      // own one where it goes and stays until it drives. Null before the purchase.
 	Shape     string      `json:"shape"`     // of the blanket: "long" or "round"
 	Known     *KnownFind  `json:"known"`     // null until the blanket is gone
 	Barn      BarnState   `json:"barn"`
@@ -119,7 +120,9 @@ type find struct {
 	hasWorkshop   bool
 }
 
-var findColumns = `f.id, f.company_id, f.model, f.told_by, f.city_id, f.price, f.paid, f.way_ms, f.until, f.yard_id, f.arrives_at, f.uncovered_at, f.done, f.step, f.step_from, f.step_until, f.truck_id,
+var findColumns = `f.id, f.company_id, f.model, f.told_by, f.city_id, f.price, f.paid, f.way_ms, f.until,
+	-- Whoever gives up that yard has it at home.
+	(SELECT CASE WHEN y.left_at IS NULL THEN y.id ELSE (SELECT h.id FROM yard h WHERE h.company_id = y.company_id AND h.is_home) END FROM yard y WHERE y.id = f.yard_id), f.arrives_at, f.uncovered_at, f.done, f.step, f.step_from, f.step_until, f.truck_id,
 	(SELECT json_build_object('name', d.name, 'age', d.age, 'face', d.face) FROM driver d WHERE d.id = f.driver_id),
 	CASE WHEN f.truck_id IS NULL THEN ` + plateFor(plateOfFind, "f.id") + ` ELSE ` + plateFor(PlateOfTruck, "f.truck_id") + ` END,
 	EXISTS (SELECT FROM yard y JOIN building b ON b.yard_id = y.id WHERE y.company_id = f.company_id AND y.left_at IS NULL AND b.kind = 'workshop' AND b.level > 0)`
@@ -132,7 +135,7 @@ func scanFind(row pgx.Row) (f find, err error) {
 }
 
 func (f find) view(now time.Time) FindView {
-	v := FindView{ID: f.id, State: "heard", From: f.teller, Words: story.BarnWords(f.toldBy), City: f.city, Price: f.price, WayHours: int(f.way.Hours()), Shape: "long",
+	v := FindView{ID: f.id, State: "heard", From: f.teller, Words: story.BarnWords(f.toldBy), City: f.city, Price: f.price, Yard: f.yard, WayHours: int(f.way.Hours()), Shape: "long",
 		Barn: BarnState{IsCovered: f.uncovered == nil, Done: listed(f.done)}, Steps: []OpenStep{}, TruckID: f.truck}
 	if f.model == "pelikan" {
 		v.Shape = "round"
@@ -306,9 +309,8 @@ func (g *Game) finishStep(ctx context.Context, tx pgx.Tx, p barnPayload) (truckI
 	if len(f.done)+1 < len(sim.BarnSteps) {
 		return 0, companyID, nil
 	}
-	// The yard can be gone in the meantime. Then it stands at home.
 	var city string
-	if err := tx.QueryRow(ctx, `SELECT CASE WHEN y.left_at IS NULL THEN y.city_id ELSE c.home_city END FROM yard y JOIN company c ON c.id = y.company_id WHERE y.id = $1`, *f.yard).Scan(&city); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT city_id FROM yard WHERE id = $1`, *f.yard).Scan(&city); err != nil {
 		return 0, 0, err
 	}
 	m := sim.ModelByID(f.model)
