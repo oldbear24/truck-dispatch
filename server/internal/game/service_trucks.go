@@ -370,7 +370,7 @@ func (g *Game) findHelp(ctx context.Context) error {
 func (g *Game) findHelpFor(ctx context.Context, tripID, incident, companyID int64) (found bool, err error) {
 	var r running
 	err = pgx.BeginTxFunc(ctx, g.db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) (err error) {
-		r, err = g.readTrip(ctx, tx, tripID)
+		r, err = g.readTrip(ctx, tx, tripID, "active")
 		return err
 	})
 	if errors.Is(err, errNotRunning) {

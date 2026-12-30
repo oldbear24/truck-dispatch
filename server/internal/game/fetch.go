@@ -42,7 +42,7 @@ func (g *Game) goToTrailer(ctx context.Context, companyID int64, o Order, p plan
 	if err != nil {
 		return p, err
 	}
-	if city == w.city {
+	if city == w.city && w.stop == nil {
 		if o.FreightID == 0 {
 			return p, ErrTrailerHere
 		}
@@ -54,7 +54,7 @@ func (g *Game) goToTrailer(ctx context.Context, companyID int64, o Order, p plan
 		}
 		p.to = city
 	}
-	there, err := g.emptyRoad(ctx, w.vehicle, w.place, city)
+	there, err := g.empty(ctx, w, city)
 	if err != nil {
 		return p, g.whyNoRoad(err, w.city, city)
 	}
@@ -130,6 +130,8 @@ func (g *Game) ChangeTrailer(ctx context.Context, companyID, truckID, trailerID 
 			return 0, err
 		case w.vehicle.ID != sim.Truck.ID:
 			return 0, ErrNoTruck
+		case w.paused:
+			return 0, ErrPaused
 		case w.onTrip:
 			return 0, ErrBusy
 		case w.leaves:
@@ -144,7 +146,7 @@ func (g *Game) ChangeTrailer(ctx context.Context, companyID, truckID, trailerID 
 		if err != nil {
 			return 0, err
 		}
-		if city != w.city {
+		if city != w.city || w.stop != nil {
 			return 0, Invalid("this trailer stands in another city, so the truck has to fetch it")
 		}
 		if err := swap(ctx, tx, truckID, plan{takes: &t}); err != nil {
@@ -178,9 +180,16 @@ func (p plan) towing() sim.Crew {
 	}
 	var before, all float64
 	for i, l := range p.legs {
-		if all += float64(l.Meters); i <= p.fetch.After {
-			before += float64(l.Meters)
+		way := float64(l.Meters)
+		if p.turn != nil && i == p.turn.Leg {
+			way += float64(p.cut())
 		}
+		if all += way; i <= p.fetch.After {
+			before += way
+		}
+	}
+	if all == 0 {
+		return c // it has not left
 	}
 	c.Trailer.ExtraFuel = (before*c.Trailer.ExtraFuel + (all-before)*sim.TrailerOf(p.fetch.Kind).ExtraFuel) / all
 	return c

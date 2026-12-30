@@ -471,6 +471,10 @@ var statusOf = []struct {
 	{game.ErrServiceTired, http.StatusConflict},
 	{game.ErrPlateTaken, http.StatusConflict},
 	{game.ErrTrailerHere, http.StatusConflict},
+	{game.ErrOtherStop, http.StatusConflict},
+	{game.ErrPaused, http.StatusConflict},
+	{game.ErrNotPaused, http.StatusConflict},
+	{game.ErrNoCityNear, http.StatusServiceUnavailable},
 	{game.ErrBadPlate, http.StatusUnprocessableEntity},
 	{game.ErrCallGone, http.StatusConflict},
 	{game.ErrNoSpot, http.StatusConflict},
@@ -487,6 +491,10 @@ func reply(w http.ResponseWriter, r *http.Request, v any, err error) {
 		}
 		if invalid, ok := errors.AsType[game.Invalid](err); ok {
 			problem(w, http.StatusUnprocessableEntity, invalid.Error())
+			return
+		}
+		if no, ok := errors.AsType[game.CannotStop](err); ok {
+			problem(w, http.StatusConflict, no.Error())
 			return
 		}
 		if missing, ok := errors.AsType[game.NoTrailer](err); ok {

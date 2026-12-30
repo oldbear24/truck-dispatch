@@ -35,7 +35,8 @@ func (w *world) wantDiaries() {
 	must(w.t, rows.Err())
 	for _, s := range list {
 		v := w.life(s.company, s.id)
-		var driven int64
+		var driven, onRoad int64 // those that the player has stopped can have been in no city
+		w.scan(&onRoad, `SELECT count(*) FROM trip WHERE truck_id = $1 AND stopped IS NOT NULL`, s.id)
 		w.scan(&driven, lifeTrips+`SELECT coalesce(max(so_far), 0) FROM t`, s.id)
 		var countries []string
 		trips := 0
@@ -45,7 +46,7 @@ func (w *world) wantDiaries() {
 		for _, c := range v.Cities {
 			trips += c.Trips
 		}
-		if v.Meters != driven || !slices.Equal(s.countries, countries) || trips < v.Trips || trips > 2*v.Trips {
+		if v.Meters != driven || !slices.Equal(s.countries, countries) || trips < v.Trips-int(onRoad) || trips > 2*v.Trips {
 			w.t.Errorf("vehicle %d has driven %d m, and its trips %d. Countries: %v and %v. %d trips, and %d in its cities", s.id, v.Meters, driven, s.countries, countries, v.Trips, trips)
 		}
 		if n := len(v.Badges); (n > 0) != (s.badge != nil) || n > 0 && (v.Badges[n-1].At != s.badge.UnixMilli() || v.Badges[n-1].Km != sim.BadgeFor(v.Meters)) || n == 0 && sim.BadgeFor(v.Meters) != 0 {

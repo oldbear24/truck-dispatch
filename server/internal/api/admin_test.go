@@ -514,7 +514,7 @@ func TestPlayers(t *testing.T) {
 	p.david.want(409, "another company has this name", "POST", "/api/admin/companies/2/name", fields{"name": "bob trans"})
 	p.anna.want(200, `"name":"Anna and Sons"`, "GET", "/api/me", nil)
 
-	p.david.want(200, `"city":"berlin","place":"berlin-westhafen","trip":null,"hasNext":false,"trouble":null`, "POST", "/api/admin/trucks/3/move", fields{"city": "berlin", "place": "berlin-westhafen", "reason": "Stuck"})
+	p.david.want(200, `"city":"berlin","place":"berlin-westhafen","trip":null,"stop":null,"hasNext":false,"trouble":null`, "POST", "/api/admin/trucks/3/move", fields{"city": "berlin", "place": "berlin-westhafen", "reason": "Stuck"})
 	p.david.want(409, "already in that city", "POST", "/api/admin/trucks/3/move", fields{"city": "berlin"})
 	p.david.want(422, "choose a place in this city", "POST", "/api/admin/trucks/3/move", fields{"city": "berlin", "place": "kiel-wellsee"})
 	p.david.want(422, "choose a city", "POST", "/api/admin/trucks/3/move", fields{"city": "atlantis"})

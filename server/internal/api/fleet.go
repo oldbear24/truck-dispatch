@@ -19,6 +19,8 @@ func (s *server) addFleet(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/vehicles/{id}/look/price", s.signedIn(s.priceLook))
 	mux.HandleFunc("PUT /api/vehicles/{id}/driver", s.signedIn(s.setDriver))
 	mux.HandleFunc("POST /api/vehicles/{id}/trailer", s.signedIn(s.changeTrailer))
+	mux.HandleFunc("GET /api/trucks/{id}/stop", s.signedIn(s.stopQuote))
+	mux.HandleFunc("POST /api/trucks/{id}/stop", s.signedIn(s.stopTrip))
 	mux.HandleFunc("GET /api/trucks/{id}/life", s.signedIn(s.life))
 	mux.HandleFunc("GET /api/trucks/gone", s.signedIn(s.oldVehicles))
 	mux.HandleFunc("PUT /api/vehicles/{id}/flags", s.signedIn(s.showFlags))
@@ -136,6 +138,24 @@ func (s *server) changeTrailer(w http.ResponseWriter, r *http.Request, me accoun
 	}
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
 		reply(w, r, struct{}{}, s.game.ChangeTrailer(r.Context(), me.Company.ID, id, in.TrailerID, in.Key))
+	}
+}
+
+// stopQuote says what a player can do with a trip that is on the road.
+func (s *server) stopQuote(w http.ResponseWriter, r *http.Request, me account.Me) {
+	if id, ok := pathID(w, r, "id"); ok {
+		q, err := s.game.StopQuote(r.Context(), me.Company.ID, id)
+		reply(w, r, q, err)
+	}
+}
+
+func (s *server) stopTrip(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		game.StopOrder
+		Key string `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.StopTrip(r.Context(), me.Company.ID, id, in.StopOrder, in.Key))
 	}
 }
 

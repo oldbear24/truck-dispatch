@@ -23,6 +23,8 @@ type LegView struct {
 	RouteID   string  `json:"routeId"`
 	Meters    int64   `json:"meters"`
 	Loaded    bool    `json:"loaded"` // carries freight
+
+	UntilMs *int64 `json:"untilMs,omitempty"` // the driving time where the trip has left it, null at its end
 }
 
 // leg is a stored road, and also a drive along it. Players do not learn the
@@ -32,6 +34,8 @@ type leg struct {
 	RoadID  int64      `json:"roadId"`
 	DriveMs int64      `json:"driveMs"`
 	Stops   []roadStop `json:"stops"` // null as long as nobody has looked for them
+
+	fromStop string // id, for a road that begins at a stop and not at a place
 }
 
 // work says what the driver does on this leg. Without freight, that is only to
