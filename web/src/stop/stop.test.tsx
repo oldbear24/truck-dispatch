@@ -5,6 +5,7 @@ import { canTake, fitOf } from '../fleet';
 import { isGivenUp, metersAhead } from '../legs';
 import type { Names } from '../names';
 import { standsText, truckState } from '../text';
+import { marketText, stopsEarlyText } from './later';
 import { Stopped } from './Stopped';
 import { StopTrip } from './StopTrip';
 
@@ -92,5 +93,26 @@ describe('a trip that the player has changed on the way', () => {
     // A quarter of the road is behind it. It drives on, or it goes back to a city.
     expect(metersAhead({ legs, segments: [drive(0, 0, 0, 25), drive(0, 50, 25, 100)] }, 40)).toBe(150_000);
     expect(metersAhead({ legs, segments: [drive(0, 0, 0, 25), drive(1, 50, 0, 30)] }, 40)).toBe(64_000);
+  });
+});
+
+describe('a vehicle that was stopped right after it left', () => {
+  const day = 24 * 3_600_000;
+
+  it('shows the loads of its goals later, and says so before the player decides', () => {
+    expect(stopsEarlyText({ until: 4 * day + 10, minutes: 15 }, 10)).toBe('It has only just left. For the next 4 days, you see the loads of its goal about 15 minutes after it leaves.');
+    expect(stopsEarlyText({ until: 2 * day, minutes: 1 }, 5 * 60_000)).toContain('2 days, you see the loads of its goal about 1 minute after');
+  });
+
+  it('says at its stop how long that lasts', () => {
+    const page = (looksLaterUntil: number | null) => renderToStaticMarkup(<Stopped truck={{ ...at(), own: { looksLaterUntil } as Truck['own'] }} balance={0} now={10} />);
+    expect(page(day)).toMatch(/Until .*, you see the loads of its goal only some time after it leaves/);
+    expect([page(null), page(5)].join()).not.toContain('Until');
+  });
+
+  it('says on a trip when the loads come, until they are there', () => {
+    expect(marketText({ marketAt: 50, arrivesAt: 100 }, 10)).toMatch(/^You see the loads of its goal from .*, because/);
+    expect(marketText({ marketAt: 100, arrivesAt: 100 }, 10)).toContain('when it arrives there');
+    expect([marketText({ marketAt: 50, arrivesAt: 100 }, 50), marketText({ marketAt: null, arrivesAt: 100 }, 10), marketText({ arrivesAt: 100 }, 10)]).toEqual([null, null, null]);
   });
 });

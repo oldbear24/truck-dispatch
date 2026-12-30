@@ -6,8 +6,8 @@ import { goodsText } from '../freight';
 import { Icon } from '../Icon';
 import { Link } from '../Link';
 import { stopLines } from '../road/stops';
+import { looksLaterText } from './later';
 import { OnwardDialog, type OnwardKind } from './Onward';
-import { hiddenText } from './StopTrip';
 import './stop.css';
 
 export const vansText = 'Vans take loads only in the city where they stand.';
@@ -18,6 +18,7 @@ export function Stopped({ truck, balance, now }: { truck: Truck; balance: number
   const [asks, setAsks] = useState<OnwardKind | null>(null);
   if (!truck.at) return null;
   const { stop, since, load } = truck.at;
+  const later = truck.own?.looksLaterUntil;
   const [title, detail] = stopLines(stop);
   return (
     <section className="stopped">
@@ -35,7 +36,7 @@ export function Stopped({ truck, balance, now }: { truck: Truck; balance: number
         <>
           <p>{truck.name} waits here as long as you like, and that costs nothing. The driver rests in the meantime.</p>
           {truck.type === 'van' && <p>{vansText}</p>}
-          {truck.at.opensMarket === false && <p className="hint">{hiddenText}</p>}
+          {later != null && later > now && <p className="hint">{looksLaterText(later)}</p>}
           <div className="buttons">
             {/* A van takes only what waits where it is, and nothing waits at the road. */}
             {truck.type === 'truck' && <Link to={{ panel: 'freight', vehicle: truck.type, truck: truck.id }} className="action">Choose a load</Link>}
