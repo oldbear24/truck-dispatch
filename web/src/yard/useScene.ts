@@ -64,7 +64,7 @@ export function useScene({ host, picture, yard, isActive, onStill }: Options): {
     };
     /** Shows the drawing instead, and says why, because nobody can see the reason in the picture. */
     const giveUp = (why: string) => {
-      console.warn(`The yard is shown as a drawing: ${why}.`);
+      console.warn(`The yard is shown as a drawing: ${why.replace(/\.+$/, '')}.`);
       close();
       setShown('still');
     };

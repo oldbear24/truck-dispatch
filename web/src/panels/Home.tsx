@@ -6,6 +6,7 @@ import type { Season } from '../almanac/calendar';
 import { type Almanac, type DriverMessage, type Letter, type Me, type Truck, type Yard, getTrips, getYardsOf } from '../api';
 import { useCityName, useNames, usePlaceName } from '../cities';
 import { trailerLike } from '../garage/catalogue/trailers';
+import { modelOf } from '../garage/catalogue/vehicles';
 import { cityOf, nextLoads } from '../fleet';
 import { FilmCard } from '../film/FilmLinks';
 import { clock } from '../format';
@@ -144,7 +145,9 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
   const look = visit !== undefined ? visited?.look : isDecor ? draft : yard?.look;
   const paint = shown.find((t) => t.companyId === (visit ?? me.company.id) && t.type === 'truck');
   const company = useMemo((): Company => {
-    const { main = '#ffb81c', second = '#f4f6f7' } = (paint && vehicleOf(paint).paint) ?? {};
+    // Those of its first truck, as on the map. Without one, those of the game.
+    const worn = paint && vehicleOf(paint);
+    const { main, second } = worn ? { ...modelOf(worn.model).paint, ...worn.paint } : { main: '#ffb81c', second: '#f4f6f7' };
     return { name: visit === undefined ? fleet[0]?.companyName ?? me.company.name : guest.name ?? '', colours: [main, second] };
   }, [paint, fleet[0]?.companyName, visit, guest.name]);
 
