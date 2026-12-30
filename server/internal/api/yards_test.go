@@ -160,8 +160,8 @@ func TestServiceTrucksInThePage(t *testing.T) {
 	if m := bobHears(); m.ServiceTrucks == nil || len(m.ServiceTrucks) != 0 || m.Calls == nil || len(m.Calls) != 0 {
 		t.Errorf("a rival hears of %+v and %+v", m.ServiceTrucks, m.Calls)
 	}
-	wantJSON(t, first.ServiceTrucks, fmt.Sprintf(`[{"id":1,"yardId":2,"companyId":2,"companyName":"Anna Trans","name":"Helper","city":"prague","helpsOthers":true,"job":null,"callsLeft":3,"moreCallsAt":%d,"callsText":"3 more calls today."}]`,
-		*first.ServiceTrucks[0].MoreCallsAt))
+	wantJSON(t, first.ServiceTrucks, fmt.Sprintf(`[{"id":1,"yardId":2,"companyId":2,"companyName":"Anna Trans","name":"Helper","plate":{"country":"CZ","text":%q},"city":"prague","helpsOthers":true,"job":null,"callsLeft":3,"moreCallsAt":%d,"callsText":"3 more calls today."}]`,
+		first.ServiceTrucks[0].Plate.Text, *first.ServiceTrucks[0].MoreCallsAt))
 	p.david.want(409, "no road to a place near by", "POST", "/api/admin/yards/2/call", fields{"key": numbered(2)})
 	p.exec(`INSERT INTO call_spot (site_id, route_id, near, lon, lat) SELECT site_id, $1, 'Louny', 14.9, 50.3 FROM yard WHERE id = 2`, road)
 	anna.want(404, "", "POST", "/api/admin/yards/2/call", fields{"key": numbered(2)})
@@ -193,7 +193,7 @@ func TestServiceTrucksInThePage(t *testing.T) {
 	for len(other.ServiceTrucks) == 0 {
 		other = bobHears()
 	}
-	wantJSON(t, other.ServiceTrucks, `[{"id":1,"yardId":2,"companyId":2,"companyName":"Anna Trans","name":"Helper","city":"prague","helpsOthers":null,"job":`+job+`"pays":null,"costs":null},"callsLeft":null,"moreCallsAt":null,"callsText":null}]`)
+	wantJSON(t, other.ServiceTrucks, `[{"id":1,"yardId":2,"companyId":2,"companyName":"Anna Trans","name":"Helper","plate":{"country":"CZ","text":"`+first.ServiceTrucks[0].Plate.Text+`"},"city":"prague","helpsOthers":null,"job":`+job+`"pays":null,"costs":null},"callsLeft":null,"moreCallsAt":null,"callsText":null}]`)
 	p.exec(`INSERT INTO service_call (yard_id, spot_id, cause, vehicle, work_ms, pays, began_at, until, taken_at) SELECT yard_id, spot_id, cause, vehicle, work_ms, pays, began_at, until, taken_at FROM service_call, generate_series(1, 2) WHERE taken_at IS NOT NULL`)
 	p.exec(`INSERT INTO service_job (service_truck_id, kind, call_id, route_id, near, cause, pays, costs, starts_at, there_at, ready_at, back_at)
 		SELECT 1, 'stranger', c.id, $1, 'Louny', c.cause, 0, 0, c.taken_at, c.taken_at, c.taken_at, c.taken_at + interval '1 minute' FROM service_call c WHERE NOT EXISTS (SELECT FROM service_job WHERE call_id = c.id)`, road)

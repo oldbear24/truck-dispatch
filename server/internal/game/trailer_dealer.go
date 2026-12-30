@@ -97,6 +97,9 @@ func (g *Game) AcquireTrailer(ctx context.Context, companyID int64, in TrailerPu
 			SELECT id, `+nextTrailer+`, $2, home_city, false, $3, $4 FROM company WHERE id = $1 RETURNING id`, companyID, in.Kind, paid, now).Scan(&id); err != nil {
 			return 0, missing("company", err)
 		}
+		if err := g.givePlates(ctx, tx, companyID); err != nil {
+			return 0, err
+		}
 		a := about{trailer: &id}
 		if in.How == "buy" {
 			return id, g.spendOn(ctx, tx, companyID, "vehicle", a, entry{"vehicles", -x.Price})

@@ -320,6 +320,7 @@ type TrailerView struct {
 	ComesWith   *int64     `json:"comesWith"` // the truck with which it goes back, null for one that was bought or leased alone
 	Value       *sim.Money `json:"value"`     // what selling pays now, null if it cannot be sold alone
 	Lease       *LeaseNow  `json:"lease"`     // null if it is not leased alone
+	Plate       *Plate     `json:"plate"`
 }
 
 // Trailers returns all trailers of a company.
@@ -343,7 +344,7 @@ func (g *Game) BalanceAndTrailers(ctx context.Context, companyID int64) (money s
 
 func (g *Game) trailers(ctx context.Context, q querier, companyID int64) ([]TrailerView, error) {
 	rows, err := q.Query(ctx, `SELECT r.id, r.number, r.kind, r.city_id, r.truck_id, (SELECT b.truck_id FROM booking b WHERE b.trailer_id = r.id AND b.state = 'waiting'),
-			r.is_inherited, r.comes_with, r.paid, r.since, l.payment, l.days, l.next_at, l.deposit, l.missed
+			r.is_inherited, r.comes_with, r.paid, r.since, l.payment, l.days, l.next_at, l.deposit, l.missed, `+plateFor(PlateOfTrailer, "r.id")+`
 		FROM trailer r LEFT JOIN lease l ON l.trailer_id = r.id WHERE r.company_id = $1 AND r.gone_at IS NULL ORDER BY r.number`, companyID)
 	if err != nil {
 		return nil, err
@@ -353,7 +354,7 @@ func (g *Game) trailers(ctx context.Context, q querier, companyID int64) ([]Trai
 		var since time.Time
 		var days, missed *int
 		var next *time.Time
-		if err := row.Scan(&v.ID, &v.Number, &v.Kind, &v.City, &v.Truck, &v.ReservedBy, &v.IsInherited, &v.ComesWith, &paid, &since, &payment, &days, &next, &deposit, &missed); err != nil {
+		if err := row.Scan(&v.ID, &v.Number, &v.Kind, &v.City, &v.Truck, &v.ReservedBy, &v.IsInherited, &v.ComesWith, &paid, &since, &payment, &days, &next, &deposit, &missed, &v.Plate); err != nil {
 			return v, err
 		}
 		if paid != nil {

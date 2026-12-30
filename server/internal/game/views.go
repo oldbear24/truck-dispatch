@@ -56,6 +56,9 @@ type TruckView struct {
 
 	Service     *ServiceView `json:"service"`     // null for other companies, and without a workshop
 	ShinesUntil *int64       `json:"shinesUntil"` // it was washed in the own yard. Everybody sees it. Null for most.
+
+	Plate        *Plate `json:"plate"`
+	TrailerPlate *Plate `json:"trailerPlate"` // of the trailer behind it, null without one
 }
 
 // DriverName is the driver of a vehicle, as far as its card shows it.
@@ -202,7 +205,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			f.cargo, CASE WHEN k.company_id = $2 THEN f.tonnes ELSE `+seenTonnes+` END, CASE WHEN k.company_id = $2 THEN f.reward END, CASE WHEN k.company_id = $2 THEN f.due_at END,
 			`+tripLegs+`, `+tripSegments+`, `+nextLoads+`, k.look, d.id, d.name, d.ready_at,
 			`+tripDetours+`, coalesce(t.extra_meters, 0), coalesce(t.by_dispatcher AND k.company_id = $2, false), k.is_planned, k.hands_off_until, k.plan_note, `+behindTruck+`, t.left_trailer, k.tank_ml, k.tank_value, CASE WHEN k.company_id = $2 THEN t.tank END, CASE WHEN k.company_id <> $2 THEN t.cover END,
-			k.shines_until, k.desk, CASE WHEN k.company_id = $2 THEN `+serviceOf+` END, k.company_id = $2 AND EXISTS (SELECT FROM yard y JOIN building b ON b.yard_id = y.id WHERE y.company_id = $2 AND b.kind = 'workshop' AND b.level > 0),
+			`+plateFor(PlateOfTruck, "k.id")+`, (SELECT `+plateFor(PlateOfTrailer, "r.id")+` FROM trailer r WHERE r.truck_id = k.id), k.shines_until, k.desk, CASE WHEN k.company_id = $2 THEN `+serviceOf+` END, k.company_id = $2 AND EXISTS (SELECT FROM yard y JOIN building b ON b.yard_id = y.id WHERE y.company_id = $2 AND b.kind = 'workshop' AND b.level > 0),
 			`+propertyColumns+`
 		FROM truck k
 		JOIN company o ON o.id = k.company_id
@@ -246,7 +249,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		if err := p.scanLast(row, &v.ID, &v.Number, &v.Type, &v.Name, &v.CompanyID, &v.CompanyName, &v.CityID, &v.PlaceID, &tripID, &from, &to, &departed, &arrives,
 			&cargo, &tonnes, &reward, &due, &legs, &segments, &nextData, &v.Look, &driverID, &driverName, &ready,
 			&detours, &extra, &byDispatcher, &own.IsPlanned, &handsOff, &own.PlanNote, &trailer, &left, &tank.Ml, &tank.Value, &use, &hidden,
-			&shines, &own.Desk, &service, &hasWorkshop); err != nil {
+			&v.Plate, &v.TrailerPlate, &shines, &own.Desk, &service, &hasWorkshop); err != nil {
 			return v, err
 		}
 		v.Model, v.Look = p.model.ID, v.Look.Whole()

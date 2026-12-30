@@ -93,6 +93,9 @@ func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also fun
 				}
 			}
 		}
+		if err := g.givePlates(ctx, tx, id); err != nil {
+			return err
+		}
 		// Two new companies in the same city wait for each other from here on.
 		if err := lockMarket(ctx, tx, homeCity); err != nil {
 			return err

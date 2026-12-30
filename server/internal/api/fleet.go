@@ -18,6 +18,9 @@ func (s *server) addFleet(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/vehicles/{id}/look", s.signedIn(s.decorate))
 	mux.HandleFunc("POST /api/vehicles/{id}/look/price", s.signedIn(s.priceLook))
 	mux.HandleFunc("PUT /api/vehicles/{id}/driver", s.signedIn(s.setDriver))
+	mux.HandleFunc("POST /api/vehicles/{id}/plate", s.signedIn(s.setPlate(game.PlateOfTruck)))
+	mux.HandleFunc("POST /api/trailers/{id}/plate", s.signedIn(s.setPlate(game.PlateOfTrailer)))
+	mux.HandleFunc("POST /api/service-trucks/{id}/plate", s.signedIn(s.setPlate(game.PlateOfServiceTruck)))
 	mux.HandleFunc("POST /api/trailers", s.signedIn(s.acquireTrailer))
 	mux.HandleFunc("POST /api/trailers/{id}/sell", s.signedIn(s.sellTrailer))
 	mux.HandleFunc("POST /api/trailers/{id}/return", s.signedIn(s.giveTrailerBack))
@@ -118,6 +121,20 @@ func (s *server) setDriver(w http.ResponseWriter, r *http.Request, me account.Me
 	}
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) {
 		reply(w, r, struct{}{}, s.game.SetDriver(r.Context(), me.Company.ID, id, in.DriverID))
+	}
+}
+
+// setPlate puts an own text on a number plate. An empty one brings a usual plate back.
+func (s *server) setPlate(of game.PlateOf) func(http.ResponseWriter, *http.Request, account.Me) {
+	return func(w http.ResponseWriter, r *http.Request, me account.Me) {
+		var in struct {
+			Text  string    `json:"text"`
+			Price sim.Money `json:"price"` // that the player has seen
+			Key   string    `json:"key"`
+		}
+		if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+			reply(w, r, struct{}{}, s.game.SetPlate(r.Context(), me.Company.ID, of, id, in.Text, in.Price, in.Key))
+		}
 	}
 }
 

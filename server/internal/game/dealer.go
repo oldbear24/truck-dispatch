@@ -108,6 +108,8 @@ type Dealer struct {
 	Paint  sim.Money            `json:"paint"`
 
 	Trailers []TrailerOffer `json:"trailers"`
+
+	Plate sim.Money `json:"plate"` // an own text on the number plate of any vehicle
 }
 
 // normalUse is what a truck of an average player drives in a game year, from the
@@ -116,7 +118,7 @@ const normalUse = 60_000_000 // metres
 
 // Dealer returns all vehicles and parts with their prices.
 func (g *Game) Dealer() Dealer {
-	d := Dealer{Parts: partPrices, Paint: paintPrice, Trailers: g.trailerOffers()}
+	d := Dealer{Parts: partPrices, Paint: paintPrice, Trailers: g.trailerOffers(), Plate: PlatePrice}
 	for _, m := range sim.Models {
 		if m.Price == 0 {
 			continue
@@ -189,6 +191,9 @@ func (g *Game) Acquire(ctx context.Context, companyID int64, in Purchase, key st
 					return 0, err
 				}
 			}
+		}
+		if err := g.givePlates(ctx, tx, companyID); err != nil {
+			return 0, err
 		}
 		if isLease {
 			t := *model.Terms
