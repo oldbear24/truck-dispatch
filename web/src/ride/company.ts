@@ -1,8 +1,10 @@
-import type { Almanac, City, Driver, RoutePoint, Segment, Trailer, TrailerKind, Truck } from '../api';
+import type { Almanac, City, Driver, RoutePoint, Segment, ServiceTruck, Trailer, TrailerKind, Truck, YardOnMap } from '../api';
 import { trailerLike } from '../garage/catalogue/trailers';
 import type { Vehicle } from '../garage/catalogue/vehicles';
+import type { ServiceLook } from '../garage/models/service';
 import { cargoOn } from '../trailers/trailers';
 import { trailerOf } from '../yard/vehicle';
+import type { RideStage } from './stages';
 
 /** Whether a truck is on its way, so that somebody can come along. While it stands on the way, one can look at that, too. */
 export const canRideAlong = ({ trip }: Pick<Truck, 'trip'>, now: number): boolean => trip !== null && now >= trip.departedAt && now < trip.arrivesAt;
@@ -47,3 +49,15 @@ export function weatherAt(almanac: Almanac | null, cities: readonly City[], plac
   const next = cities.reduce((a, b) => (far(b) < far(a) ? b : a));
   return almanac.regions.find((r) => r.cities.includes(next.id))?.today;
 }
+
+/** The service truck of a company that helps a broken vehicle, as it looks, and when it is there. Null when a hired one comes. */
+export function helpOf({ id, companyId }: Pick<Truck, 'id' | 'companyId'>, helpers: readonly ServiceTruck[], yards: readonly Pick<YardOnMap, 'companyId' | 'colours'>[] | null): { look: ServiceLook; thereAt: number; readyAt: number } | null {
+  const helper = helpers.find(({ job }) => job?.truckId === id);
+  if (!helper) return null;
+  const colours = yards?.find((y) => y.companyId === helper.companyId)?.colours;
+  return { look: { kind: helper.companyId === companyId ? 'own' : 'neighbour', name: helper.name, sign: helper.companyName, ...(colours && { colours }) }, thereAt: helper.job!.thereAt, readyAt: helper.job!.readyAt };
+}
+
+/** The stages of a ride with the service truck that really comes. */
+export const withHelp = (stages: readonly RideStage[], help: ReturnType<typeof helpOf>): readonly RideStage[] =>
+  (help ? stages.map((s) => (s.kind === 'repair' && s.startsAt <= help.thereAt && s.endsAt >= help.thereAt ? { ...s, help: help.look, helpAt: help.thereAt } : s)) : stages);

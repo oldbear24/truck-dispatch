@@ -6,7 +6,7 @@ import { sharpness } from '../../yard/device';
 import { hourOf } from '../../yard/light';
 import { lightFor, type Outside, weatherOf } from '../../yard/outside';
 import { createSky } from '../../yard/scene/sky';
-import { between, type Eye, type Look, moved, placeOf, type Pose, poseAt, poseFor, poseInTunnel, type View } from '../camera';
+import { between, type Eye, type Look, moved, placeOf, type Pose, poseAt, poseFor, poseInTunnel, poseOverHelp, type View } from '../camera';
 import { Course, type Plan } from '../course';
 import { coloursFor } from '../looks';
 import { createPath, type Path, realAt, seenMore, shorter, type Spot, spotAt, step } from '../path';
@@ -106,6 +106,10 @@ export class RideScene {
   private sway = 0;
   private lit = 1;
   private night = 0;
+  /** How much the lamps of vehicles are on, and how large their glow is for the camera. */
+  private lights = { lamps: 0, glow: 1 };
+  /** Metres around the truck that get shadows. Where a service truck stands behind it, there are more. */
+  private shaded = 15;
 
   static async open(host: HTMLElement, options: Options, isGone: () => boolean): Promise<RideScene | null> {
     const ride = new RideScene(options, host.clientWidth < 700 ? sight.small : sight.large);
@@ -275,7 +279,9 @@ export class RideScene {
     this.visible = isAll ? known : Math.max(this.visible - 400 * passed, Math.min(known, this.visible + 260 * passed));
     this.sway = approach(this.sway, course.isStanding && !options.isCalm ? 1 : 0, isAll ? Infinity : passed);
     const side = course.sideAt(at);
-    const poseOf = (view: View): Pose => moved(view === 'beside' && this.focus > 0 ? between(poseFor(view, aspect), poseAt(this.look, aspect), this.focus) : poseFor(view, aspect), side, 4 * this.sway * Math.sin(now / 9000));
+    // One sees everything from the side. From behind, the view stays, unless somebody stands there.
+    const there = (view: View): Pose | null => (view === 'beside' ? poseAt(this.look, aspect) : this.look === 'help' ? poseOverHelp(aspect) : null);
+    const poseOf = (view: View): Pose => { const pose = this.focus > 0 ? there(view) : null; return moved(pose ? between(poseFor(view, aspect), pose, this.focus) : poseFor(view, aspect), side, 4 * this.sway * Math.sin(now / 9000)); };
     const pose = poseOf(this.view);
     const t = this.old ? (now - this.old.since) / swing : 1;
     if (t >= 1) this.old = null;
@@ -348,7 +354,7 @@ export class RideScene {
     }
     const { stop } = course;
     const clock = stop && course.clock(time);
-    if (this.around && clock) this.around.update(origin, clock, now / 1000, this.night);
+    if (this.around && clock) this.around.update(origin, clock, now / 1000, this.night, this.lights);
     // The driver gets out some moments after the truck has stopped, and is back in time.
     const isOut = stop !== null && clock !== null && course.isStanding && stop.layout.driver !== 'in' && clock.since > 2.5 && clock.rest > 3;
     truck.setDriver(!isOut);
@@ -402,7 +408,17 @@ export class RideScene {
     const light = { ...outdoors, sunPower: outdoors.sunPower * (1 - 0.94 * inside), softPower: outdoors.softPower * (1 - 0.55 * inside), lamps: Math.max(outdoors.lamps, 0.85 * inside) };
     const weather = weatherOf(outside);
     const { sun, soft, room, sky, fog, scene } = this;
-    sun.position.copy(new Vector3(...light.from).multiplyScalar(45));
+    const hasHelper = this.course.stop?.layout.helper != null;
+    const reach = hasHelper ? 22 : 15;
+    if (this.shaded !== reach) {
+      this.shaded = reach;
+      Object.assign(sun.shadow.camera, { left: -reach, right: reach, bottom: -reach, top: reach });
+      sun.shadow.camera.updateProjectionMatrix();
+    }
+    // Its middle is between both of them then.
+    const { dx, dz } = spotAt(this.path, this.course.motion!.at);
+    sun.target.position.set(hasHelper ? -11 * dx : 0, 0, hasHelper ? -11 * dz : 0);
+    sun.position.copy(new Vector3(...light.from).multiplyScalar(45)).add(sun.target.position);
     sun.color.setRGB(...light.sun, 'srgb');
     sun.intensity = light.sunPower;
     soft.color.setRGB(...light.above, 'srgb');
@@ -417,6 +433,7 @@ export class RideScene {
     this.materials.set(light, weather, glow, this.visible);
     this.truck.setLamps(light.lamps * this.lit, glow);
     this.night = outdoors.lamps;
+    this.lights = { lamps: light.lamps, glow };
     this.scenery.setLamps(light.lamps);
   }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Almanac, City, Driver, RoutePoint, Trailer, Truck } from '../api';
-import { canRideAlong, driverOf, isSameWay, leavesOf, pulledAt, weatherAt } from './company';
+import type { Almanac, City, Driver, RoutePoint, ServiceTruck, Trailer, Truck } from '../api';
+import { canRideAlong, driverOf, helpOf, isSameWay, leavesOf, pulledAt, weatherAt, withHelp } from './company';
+import type { RideStage } from './stages';
 
 describe('riding along with a truck', () => {
   it('goes on while the road stays the same', () => {
@@ -50,5 +51,25 @@ describe('riding along with a truck', () => {
     expect(weatherAt(almanac, cities, [10.4, 53])).toEqual({ kind: 'rain' });
     expect(weatherAt(null, cities, [14, 50.4])).toBeUndefined();
     expect(weatherAt(almanac, cities, undefined)).toBeUndefined();
+  });
+});
+
+describe('the service truck that comes', () => {
+  const job = { truckId: 7, thereAt: 500, readyAt: 800 };
+  const helpers = [{ id: 1, companyId: 3, companyName: 'Green Wheels', name: 'Lucy', job }, { id: 2, companyId: 1, companyName: 'Novak', name: 'Helper', job: null }] as unknown as ServiceTruck[];
+  const yards = [{ companyId: 3, colours: ['#5fa23f', '#f3e6c3'] as [string, string] }];
+
+  it('is known by the vehicle for which it works, and wears the colours of its company', () => {
+    expect(helpOf({ id: 7, companyId: 1 }, helpers, yards)).toEqual({ look: { kind: 'neighbour', name: 'Lucy', sign: 'Green Wheels', colours: ['#5fa23f', '#f3e6c3'] }, thereAt: 500, readyAt: 800 });
+    expect(helpOf({ id: 7, companyId: 3 }, helpers, null)?.look).toEqual({ kind: 'own', name: 'Lucy', sign: 'Green Wheels' });
+    expect(helpOf({ id: 8, companyId: 1 }, helpers, yards)).toBeNull();
+  });
+
+  it('is there when the server says so, and only at the stop where it is needed', () => {
+    const stages = [{ kind: 'repair', startsAt: 0, endsAt: 90, helpAt: 50 }, { kind: 'driving', startsAt: 90, endsAt: 400 }, { kind: 'repair', startsAt: 400, endsAt: 800, helpAt: 700 }] as RideStage[];
+    const [first, , last] = withHelp(stages, helpOf({ id: 7, companyId: 1 }, helpers, yards));
+    expect([first, last]).toMatchObject([{ helpAt: 50 }, { helpAt: 500, help: { kind: 'neighbour' } }]);
+    expect(first!.help).toBeUndefined();
+    expect(withHelp(stages, null)).toBe(stages);
   });
 });

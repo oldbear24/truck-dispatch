@@ -1,5 +1,5 @@
 import { type ComponentType, lazy, Suspense, useEffect, useMemo, useRef } from 'react';
-import type { Almanac, City, Driver, RoutePoint, Truck } from '../api';
+import type { Almanac, City, Driver, RoutePoint, ServiceTruck, Truck, YardOnMap } from '../api';
 import { useNames } from '../cities';
 import { Broken, Guard } from '../Guard';
 import { useRoads } from '../hooks/useRoads';
@@ -8,7 +8,7 @@ import { vehicleOf } from '../shop/vehicle';
 import { truckState } from '../text';
 import type { Season } from '../yard/outside';
 import { useTrailers } from '../trailers/trailers';
-import { canRideAlong, driverOf, isSameWay, leavesOf, pulledAt, weatherAt } from './company';
+import { canRideAlong, driverOf, helpOf, isSameWay, leavesOf, pulledAt, weatherAt, withHelp } from './company';
 import { lostText, Looking } from './Looking';
 import { planOf } from './stages';
 
@@ -22,6 +22,9 @@ interface Props {
   truck: Truck;
   isMine: boolean;
   crew: readonly Driver[];
+  /** The service trucks that are on the road, and the yards of everybody, for the colours of their companies. */
+  helpers?: readonly ServiceTruck[];
+  yards?: readonly YardOnMap[] | null;
   cities: City[];
   almanac: Almanac | null;
   season: Season;
@@ -36,7 +39,7 @@ interface Props {
 }
 
 /** A ride along with a truck of the game, leg by leg. It ends when the truck arrives. */
-export function Ride({ truck, isMine, crew, cities, almanac, season, speed, gameTimeAt, now, tick, onClose }: Props) {
+export function Ride({ truck, isMine, crew, helpers = [], yards = null, cities, almanac, season, speed, gameTimeAt, now, tick, onClose }: Props) {
   const names = useNames();
   // It comes while the roads are loading.
   useEffect(() => { load().then((m) => m.loadScene()).catch(() => {}); }, []);
@@ -49,6 +52,8 @@ export function Ride({ truck, isMine, crew, cities, almanac, season, speed, game
   const isLoaded = trip !== null && roadIdsOf(trip).every((id) => roads.has(id));
   const leg = trip?.segments.find((s) => tick < s.endsAt)?.leg;
   const plan = useMemo(() => (trip && isLoaded ? planOf(trip, roads, now(), speed, leaves) : null), [trip?.id, trip?.segments, leg, isLoaded, speed, leaves]);
+  const help = helpOf(truck, helpers, yards);
+  const stages = useMemo(() => withHelp(plan?.stages ?? [], help), [plan, JSON.stringify(help)]);
   // A new list would begin the ride again.
   const way = useRef<RoutePoint[] | null>(null);
   if (plan && !(way.current && isSameWay(way.current, plan.route))) way.current = plan.route;
@@ -71,7 +76,7 @@ export function Ride({ truck, isMine, crew, cities, almanac, season, speed, game
     <div className="ride-along">
       {!(plan && way.current) ? waits : (
         <Guard at={String(truck.id)} instead={<Broken text={lostText} onClose={onClose} />}><Suspense fallback={waits}>
-          <RideView route={way.current} stages={plan.stages} speed={speed} now={now} gameTime={() => gameTimeAt(now())} vehicle={vehicle} trailer={trailer}
+          <RideView route={way.current} stages={stages} speed={speed} now={now} gameTime={() => gameTimeAt(now())} vehicle={vehicle} trailer={trailer}
             driver={driverOf(truck, crew, isMine)} name={name} cities={cities} outside={outside} state={truckState(truck, tick, names)} onClose={onClose} />
         </Suspense></Guard>
       )}
