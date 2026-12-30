@@ -32,6 +32,12 @@ type CityView struct {
 	IsOpen bool    `json:"isOpen"` // false while the route planner has an older map without this city
 }
 
+// Busy is what keeps a vehicle in its city. It can get an order, and leaves after that.
+type Busy struct {
+	With  string `json:"with"` // "trailer"
+	Until int64  `json:"until"`
+}
+
 // TruckView is a vehicle of any type.
 type TruckView struct {
 	ID          int64     `json:"id"`
@@ -82,6 +88,7 @@ type OwnView struct {
 	PlanNote        *string `json:"planNote"`        // "noLoad" if none fits the rules, otherwise null
 	Desk            int     `json:"desk"`            // of the dispatcher who plans it, 1 or 2
 	ShowsFlags      bool    `json:"showsFlags"`      // see TruckView.Flags, which is empty before the first trip
+	Busy            *Busy   `json:"busy"`            // it stands and has something to do, null for most
 }
 
 // LeaseNow is a lease that is running.
@@ -208,8 +215,8 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		SELECT k.id, k.number, k.type, k.name, k.company_id, o.name, k.city_id, k.place_id, t.id, t.from_city, t.to_city, t.departed_at, t.arrives_at,
 			f.cargo, CASE WHEN k.company_id = $2 THEN f.tonnes ELSE `+seenTonnes+` END, CASE WHEN k.company_id = $2 THEN f.reward END, CASE WHEN k.company_id = $2 THEN f.due_at END,
 			`+tripLegs+`, `+tripSegments+`, `+nextLoads+`, k.look, d.id, d.name, d.ready_at,
-			`+tripDetours+`, coalesce(t.extra_meters, 0), coalesce(t.by_dispatcher AND k.company_id = $2, false), k.is_planned, k.hands_off_until, k.plan_note, `+behindTruck+`, t.left_trailer, k.tank_ml, k.tank_value, CASE WHEN k.company_id = $2 THEN t.tank END, CASE WHEN k.company_id <> $2 THEN t.cover END,
-			`+plateFor(PlateOfTruck, "k.id")+`, (SELECT `+plateFor(PlateOfTrailer, "r.id")+` FROM trailer r WHERE r.truck_id = k.id), k.badge_at, k.countries, k.shows_flags, k.shines_until, k.desk, CASE WHEN k.company_id = $2 THEN `+serviceOf+` END, k.company_id = $2 AND EXISTS (SELECT FROM yard y JOIN building b ON b.yard_id = y.id WHERE y.company_id = $2 AND b.kind = 'workshop' AND b.level > 0),
+			`+tripDetours+`, coalesce(t.extra_meters, 0), coalesce(t.by_dispatcher AND k.company_id = $2, false), k.is_planned, k.hands_off_until, k.plan_note, `+behindTruck+`, t.left_trailer, CASE WHEN k.company_id = $2 THEN t.plan->'fetch' END, k.tank_ml, k.tank_value, CASE WHEN k.company_id = $2 THEN t.tank END, CASE WHEN k.company_id <> $2 THEN t.cover END,
+			`+plateFor(PlateOfTruck, "k.id")+`, (SELECT `+plateFor(PlateOfTrailer, "r.id")+` FROM trailer r WHERE r.truck_id = k.id), k.busy_with, k.busy_until, k.badge_at, k.countries, k.shows_flags, k.shines_until, k.desk, CASE WHEN k.company_id = $2 THEN `+serviceOf+` END, k.company_id = $2 AND EXISTS (SELECT FROM yard y JOIN building b ON b.yard_id = y.id WHERE y.company_id = $2 AND b.kind = 'workshop' AND b.level > 0),
 			`+propertyColumns+`
 		FROM truck k
 		JOIN company o ON o.id = k.company_id
@@ -244,17 +251,19 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		var handsOff *time.Time
 		var trailer *Towed
 		var left *int64
+		var fetch *fetching
 		var tank sim.Tank
 		var use *tankUse
-		var shines, badge *time.Time
+		var shines, badge, busyUntil *time.Time
+		var busyWith *string
 		var countries []string
 		var service *servicing
 		var hasWorkshop bool
 		var p property
 		if err := p.scanLast(row, &v.ID, &v.Number, &v.Type, &v.Name, &v.CompanyID, &v.CompanyName, &v.CityID, &v.PlaceID, &tripID, &from, &to, &departed, &arrives,
 			&cargo, &tonnes, &reward, &due, &legs, &segments, &nextData, &v.Look, &driverID, &driverName, &ready,
-			&detours, &extra, &byDispatcher, &own.IsPlanned, &handsOff, &own.PlanNote, &trailer, &left, &tank.Ml, &tank.Value, &use, &hidden,
-			&v.Plate, &v.TrailerPlate, &badge, &countries, &own.ShowsFlags, &shines, &own.Desk, &service, &hasWorkshop); err != nil {
+			&detours, &extra, &byDispatcher, &own.IsPlanned, &handsOff, &own.PlanNote, &trailer, &left, &fetch, &tank.Ml, &tank.Value, &use, &hidden,
+			&v.Plate, &v.TrailerPlate, &busyWith, &busyUntil, &badge, &countries, &own.ShowsFlags, &shines, &own.Desk, &service, &hasWorkshop); err != nil {
 			return v, err
 		}
 		v.Model, v.Look = p.model.ID, v.Look.Whole()
@@ -274,6 +283,9 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			own.IsInherited, own.Value = p.isInherited, g.value(p)
 			if handsOff != nil && handsOff.After(g.now()) {
 				own.PlanPausedUntil = new(handsOff.UnixMilli())
+			}
+			if busyUntil != nil && busyUntil.After(g.now()) {
+				own.Busy = &Busy{*busyWith, busyUntil.UnixMilli()}
 			}
 			v.Own, v.Fuel = &own, viewOfTank(tank, p.model.Type)
 			if l := p.lease; l != nil {
@@ -304,8 +316,9 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			}
 		} else {
 			if trailer != nil {
-				v.Trip.Trailer = &Hitched{*trailer, slices.ContainsFunc(segments, func(s storedStage) bool { return s.Kind == string(sim.Swap) }), left}
+				v.Trip.Trailer = &Hitched{*trailer, fetch == nil && slices.ContainsFunc(segments, func(s storedStage) bool { return s.Kind == string(sim.Swap) }), left}
 			}
+			v.Trip.Fetches = fetch
 			if tonnes != nil && v.Type == sim.Truck.ID {
 				v.Trip.weigh(*tonnes, legs[len(legs)-1].Meters)
 				for _, s := range v.Trip.Segments {

@@ -352,6 +352,9 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 	if err := tx.QueryRow(ctx, `SELECT ends_at FROM trip_segment WHERE trip_id = $1 AND seq = $2`, p.TripID, p.Seq).Scan(&endsAt); err != nil || endsAt.After(g.now()) {
 		return 0, err
 	}
+	if err := takeFetched(ctx, tx, companyID, truckID, p.TripID, p.Seq, endsAt); err != nil {
+		return 0, err
+	}
 	err := tx.QueryRow(ctx, `SELECT kind, starts_at, ends_at FROM trip_segment WHERE trip_id = $1 AND seq = $2`, p.TripID, p.Seq+1).
 		Scan(&kind, &startsAt, &endsAt)
 	if err == nil {
