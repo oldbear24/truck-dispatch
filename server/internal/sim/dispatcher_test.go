@@ -1,6 +1,7 @@
 package sim_test
 
 import (
+	"cmp"
 	"sync"
 	"testing"
 	"time"
@@ -40,7 +41,7 @@ func (p player) runWith(trucks, worlds, days int, prepare func(*firm), trailers 
 				f := &firm{market: m, habits: p.habits, seen: make(notes, len(cities)), cash: sim.StartCapital, radio: p.radio()}
 				prepare(f)
 				for range trucks {
-					f.add(home, sim.ModelByID("bozena"))
+					f.add(home, sim.ModelByID(cmp.Or(f.drives, "bozena")))
 				}
 				for _, k := range trailers {
 					f.addTrailer(home, k)
@@ -54,7 +55,9 @@ func (p player) runWith(trucks, worlds, days int, prepare func(*firm), trailers 
 				f.until(time.Duration(float64(days) * day))
 				mu.Lock()
 				defer mu.Unlock()
-				sum += f.cash - sim.StartCapital
+				owes := f.owesCare()
+				sum += f.cash - sim.StartCapital - owes
+				f.log.parts += owes
 				o.addAll(f.log)
 				if f.yard != nil {
 					o.yard.add(f.yard.yardLog)

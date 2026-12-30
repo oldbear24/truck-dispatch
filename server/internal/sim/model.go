@@ -18,6 +18,7 @@ type Model struct {
 	ID     string // in web/src/garage/catalogue and in the database, so it may never disappear
 	Type   VehicleType
 	IsUsed bool
+	Axles  int // 0 for two, see web/src/garage/catalogue/vehicles.ts
 
 	// Running costs, relative to its type.
 	Fuel, Upkeep float64
@@ -59,7 +60,7 @@ var Models = []Model{
 		Price: 48_000 * Euro, Terms: &Lease{11_000 * Euro, 600 * Euro, 7}, firstLoss: 0.10, yearLoss: 0.06, roadLoss: 0.08},
 	{ID: "longhaul", Type: Truck, Fuel: 22.5 / 30, Upkeep: 0.5,
 		Price: 72_000 * Euro, Terms: &Lease{17_000 * Euro, 840 * Euro, 7}, firstLoss: 0.10, yearLoss: 0.06, roadLoss: 0.08},
-	{ID: "heavy", Type: Truck, Fuel: 28.0 / 30, Upkeep: 0.2,
+	{ID: "heavy", Type: Truck, Axles: 3, Fuel: 28.0 / 30, Upkeep: 0.2,
 		Price: 85_000 * Euro, firstLoss: 0.05, yearLoss: 0.02, roadLoss: 0.03},
 	{ID: "flea", Type: Van, IsUsed: true, Fuel: 1, Upkeep: 1},
 	{ID: "van", Type: Van, Fuel: 0.85, Upkeep: 2.0 / 3,

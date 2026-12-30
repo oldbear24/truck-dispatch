@@ -88,6 +88,7 @@ const (
 	Repair SegmentKind = "repair" // broken down
 	Park   SegmentKind = "park"   // waits because the player wants that
 
+	Shop       SegmentKind = "workshop"    // gets new parts
 	Service    SegmentKind = "service"     // in the own workshop
 	Swap       SegmentKind = "swap"        // takes another trailer
 	Refuel     SegmentKind = "refuel"      // fills up, at the beginning of a leg or at a stop
@@ -124,7 +125,8 @@ type Segment struct {
 // Leg is one drive of a trip, from one stop to the next, and the work before
 // and after it. Breaks and rests come on top.
 type Leg struct {
-	Service time.Duration // in the own workshop, before everything else
+	Shop    time.Duration // to replace worn parts, before everything else
+	Service time.Duration // in the own workshop, after that
 
 	Swap   time.Duration // to change the trailer, after that
 	Refuel time.Duration // to fill up in the city where the leg begins, after that
@@ -364,6 +366,7 @@ func (p *planner) finish() {
 
 // begin does everything before the drive of a leg.
 func (p *planner) begin(l Leg) {
+	p.work(Shop, l.Shop)
 	p.work(Service, l.Service)
 	p.work(Swap, l.Swap)
 	p.work(Refuel, l.Refuel)

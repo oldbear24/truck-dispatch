@@ -112,6 +112,7 @@ type market struct {
 	open   [][]offer     // by city, as they were when somebody looked
 	looked []time.Duration
 
+	worn    *rand.Rand // for breakdowns because of worn parts
 	extras  *rand.Rand // for special and heavy loads. All luck is apart from the other, so that none of it changes the usual freight.
 	fates   *rand.Rand
 	isQuiet bool // nothing happens on the road, and drivers can stop everywhere
@@ -229,7 +230,7 @@ func startOf(c city) string {
 }
 
 func openMarket(cities []city, seed uint64, when calendar) *market {
-	m := &market{calendar: when, rng: rand.New(rand.NewPCG(seed, 1)), cities: cities, open: make([][]offer, len(cities)), looked: make([]time.Duration, len(cities)), extras: rand.New(rand.NewPCG(seed, 19)), fates: rand.New(rand.NewPCG(seed, 13)), fuel: openPumps(seed), closings: rand.New(rand.NewPCG(seed, 29))}
+	m := &market{calendar: when, rng: rand.New(rand.NewPCG(seed, 1)), cities: cities, open: make([][]offer, len(cities)), looked: make([]time.Duration, len(cities)), extras: rand.New(rand.NewPCG(seed, 19)), worn: rand.New(rand.NewPCG(seed, 37)), fates: rand.New(rand.NewPCG(seed, 13)), fuel: openPumps(seed), closings: rand.New(rand.NewPCG(seed, 29))}
 	for from := range cities {
 		var others, buyers []sim.City
 		for to, c := range cities {

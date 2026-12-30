@@ -103,6 +103,7 @@ type BuildingLevel struct {
 	FewerBreakdowns int           // percent, for some km after a service
 	Service         time.Duration // how long that takes, in game time
 	ServiceTrucks   int
+	PartsOff        Money // percent of the price of a new part in a normal workshop
 
 	Loads int // of its own
 
@@ -124,9 +125,9 @@ func levels(list ...BuildingLevel) []BuildingLevel {
 
 var buildings = map[BuildingKind][]BuildingLevel{
 	Workshop: levels(
-		BuildingLevel{Price: 7_500 * Euro, Costs: 40 * Euro, Earns: 60 * Euro, FewerBreakdowns: 50, Service: 60 * time.Minute, ServiceTrucks: 1},
-		BuildingLevel{Price: 7_500 * Euro, Costs: 70 * Euro, Earns: 240 * Euro, FewerBreakdowns: 60, Service: 45 * time.Minute, ServiceTrucks: 1},
-		BuildingLevel{Price: 12_000 * Euro, Costs: 130 * Euro, Earns: 380 * Euro, FewerBreakdowns: 70, Service: 30 * time.Minute, ServiceTrucks: 2},
+		BuildingLevel{Price: 7_500 * Euro, Costs: 40 * Euro, Earns: 60 * Euro, FewerBreakdowns: 50, Service: 60 * time.Minute, ServiceTrucks: 1, PartsOff: 25},
+		BuildingLevel{Price: 7_500 * Euro, Costs: 70 * Euro, Earns: 240 * Euro, FewerBreakdowns: 60, Service: 45 * time.Minute, ServiceTrucks: 1, PartsOff: 30},
+		BuildingLevel{Price: 12_000 * Euro, Costs: 130 * Euro, Earns: 380 * Euro, FewerBreakdowns: 70, Service: 30 * time.Minute, ServiceTrucks: 2, PartsOff: 35},
 	),
 	Depot: levels(
 		BuildingLevel{Price: 6_000 * Euro, Costs: 40 * Euro, Earns: 160 * Euro, Loads: 1},
