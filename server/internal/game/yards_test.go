@@ -954,3 +954,20 @@ func TestThePageKnowsWhatComesBack(t *testing.T) {
 	w.wantBooksInOrder()
 }
 
+// New costs and earnings count from the moment in which an admin changes them.
+func TestNewCostsDoNotCountBackwards(t *testing.T) {
+	w := newWorld(t)
+	w.exec(`DELETE FROM game_event WHERE kind NOT LIKE 'yard%'`)
+	w.stands(1, sim.Office, 2)
+	w.stands(2, sim.Wash, 1)
+	w.passGame(3 * day)
+	w.change(changes{"yardCosts": new(int64(400)), "yardEarnings": new(int64(50))})
+	w.passGame(3 * day)
+	w.change(changes{"yardCosts": new(int64(0))})
+	w.passGame(day)
+	c, e := float64(costs(sim.Office, 2)+costs(sim.Wash, 1)), float64(earns(sim.Wash, 1))
+	want := (e*3+e/2*4)/7 - (c*3+c*4*3)/7
+	if l := w.lines("yard"); len(l) != 1 || math.Abs(float64(l[0].Amount)-want) > 2 {
+		t.Errorf("bill = %+v, want %.1f", l, want)
+	}
+}

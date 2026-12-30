@@ -52,8 +52,7 @@ func (g *Game) money(s sums) (earns, costs sim.Money) {
 
 // rate is what the buildings of a yard earn and cost now, for a whole time between two
 // bills.
-func (g *Game) rate(y *yard) (r sums) {
-	percent := g.yardPrices()
+func rate(y *yard, percent yardLevels) (r sums) {
 	for _, b := range y.buildings {
 		t := b.terms()
 		r.earns += int64(t.Earns) * percent.earnings / 100
@@ -110,9 +109,14 @@ func (g *Game) countYards(ctx context.Context, tx pgx.Tx, companyID int64, yards
 	if err != nil || b == nil {
 		return err
 	}
+	// From the database, because an admin can have changed them on another server.
+	now, err := readPrices(ctx, tx)
+	if err != nil {
+		return err
+	}
 	ms := b.worked(until)
 	for _, y := range yards {
-		next := y.books.after(g.rate(y), ms)
+		next := y.books.after(rate(y, now.yards), ms)
 		if next == y.books {
 			continue
 		}
@@ -123,6 +127,32 @@ func (g *Game) countYards(ctx context.Context, tx pgx.Tx, companyID int64, yards
 	}
 	_, err = tx.Exec(ctx, `UPDATE yard_books SET counted_at = greatest(counted_at, $2) WHERE company_id = $1`, companyID, until)
 	return err
+}
+
+// countAllYards does that for all companies, before an admin changes what buildings cost
+// and earn. So the new numbers count from now on and never backwards.
+func (g *Game) countAllYards(ctx context.Context, tx pgx.Tx) error {
+	rows, err := tx.Query(ctx, `SELECT company_id FROM yard_books ORDER BY company_id`)
+	if err != nil {
+		return err
+	}
+	companies, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return err
+	}
+	for _, id := range companies {
+		if err := lockYards(ctx, tx, id); err != nil {
+			return err
+		}
+		yards, err := yardsOf(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if err := g.countYards(ctx, tx, id, yards, g.now()); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // openBooks begins with the bills when the first building of a company is finished.
@@ -233,7 +263,7 @@ func (g *Game) booksOf(y *yard, b *books) (v BooksView) {
 	if b == nil {
 		return v
 	}
-	v.Earns, v.Costs = g.money(y.books.after(g.rate(y), b.worked(b.next)))
+	v.Earns, v.Costs = g.money(y.books.after(rate(y, g.yardPrices()), b.worked(b.next)))
 	v.NextAt = b.next.UnixMilli()
 	return v
 }
