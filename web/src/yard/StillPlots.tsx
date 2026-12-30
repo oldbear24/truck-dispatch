@@ -32,7 +32,7 @@ export function StillPlots({ plots, marked, lit, open, lamp, colours }: { plots:
         <>
           {plot.level > 0 && <Building kind={plot.kind} high={tall(heightOf(plot.kind, plot.level as 1 | 2 | 3))} level={plot.level} lit={lit} open={open} lamp={lamp} />}
           {plot.site && <Site plot={plot} lit={lit} lamp={lamp} />}
-          {baysOf(plot).map((_, k) => <g key={k} transform={`translate(${k ? -2.5 : 2.6} ${k ? 0.12 : -0.05})`}><ServiceTruck lit={lit} colours={colours} /></g>)}
+          {baysOf(plot).map(({ turn }) => <g key={turn} transform={turn === 180 ? 'translate(2.6 -0.05)' : 'translate(-2.5 0.12)'}><ServiceTruck lit={lit} colours={colours} /></g>)}
         </>
       )}
     </g>

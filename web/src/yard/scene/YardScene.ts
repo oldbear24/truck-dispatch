@@ -367,18 +367,18 @@ export class YardScene {
   /** Service trucks come and go, and the buildings stay. Returns false when nothing is new. */
   private park({ plan, plots, company }: Picture): boolean {
     const { helpers } = this;
-    const all = plots.flatMap((plot, i) => baysOf(plot).map((bay, k) => ({ i, bay, name: plot.helpers![k]! })));
+    const all = plots.flatMap((plot, i) => baysOf(plot).map((bay) => ({ i, bay })));
     const key = JSON.stringify(all.length ? [plan.size, all, company] : []);
     if (key === helpers.key) return false;
     helpers.key = key;
     freeVehicle(helpers.group.children);
     helpers.group.clear();
-    for (const { i, bay, name } of all) {
+    for (const { i, bay } of all) {
       const at = plan.plots[i]!;
       const place = new Group();
       place.position.set(at.x, 0, at.z);
       place.rotation.y = (at.turn * Math.PI) / 180;
-      const truck = createServiceTruck({ kind: 'own', colours: company.colours, name, sign: company.name });
+      const truck = createServiceTruck({ kind: 'own', colours: company.colours, name: bay.name, sign: company.name });
       truck.position.set(bay.x, 0, bay.z);
       truck.rotation.y = (bay.turn * Math.PI) / 180;
       place.add(truck);
