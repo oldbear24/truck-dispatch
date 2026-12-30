@@ -252,6 +252,8 @@ on top of each other, and roads beside each other touch. Side roads are only fla
 *Left over from step 2* (measured on nine roads with 769 km on 30 December 2026; the owner found the look good enough)
 - [ ] Austria and other places, seen by the owner while playing v0.14.0 on 30 December 2026: some surfaces are missing, and some roads that join the main road still look strange. Look at real
   roads in the Alps first (Salzburg, Innsbruck, Klagenfurt, the tunnels), with the counts from above and for loose ends
+- [ ] On a very slow device, land and roads come too late, and the truck drives through an empty world for some seconds (seen on 30 December 2026 with a page made 8 times slower, the same in v0.14.0). Load them
+  earlier, or let the truck wait for them
 - [ ] The first picture comes faster. It takes 0.7 to 1.4 seconds on a fast PC, and took 0.3 to 0.7 before. Nobody has measured a slow one or a phone
 - [ ] Something hangs lower than 4 m over the truck's lane in three short places: near Gera (gera-greiz, samples 4800 and 4856) and near Göttingen (sample 5825)
 - [ ] The truck's own road is steeper than 12% in 19 short places, at most 21%
