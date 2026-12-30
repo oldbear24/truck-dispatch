@@ -10,19 +10,22 @@ const now = Date.now();
 const hour = 3_600_000;
 /** Which seller, which vehicle, its age and km, city, price, hours until the ad ends, and what is really wrong. */
 const all: [seller: number, model: VehicleId, years: number, km: number, city: string, country: string, price: number, hours: number, condition: Condition, more?: Partial<Pick<Ad, 'dirt' | 'look'>>][] = [
-  [0, 'regional', 9, 612_000, 'plzen', 'CZ', 21_500, 5, { gearbox: 24, brakes: 58, oil: 61, 'tyres-2': 55, body: 62 }, { dirt: 0.25 }],
-  [5, 'longhaul', 6, 488_000, 'dresden', 'DE', 38_900, 3, { oil: 66, brakes: 71, 'tyres-1': 74, 'tyres-2': 68, body: 81 }, { look: { parts: { bullbar: 'bullbar-full' }, paint: { main: '#d8dcdf' }, sign: '' } }],
-  [7, 'city', 11, 395_000, 'wroclaw', 'PL', 14_200, 17, { body: 38, engine: 63, battery: 52, suspension: 57 }, { dirt: 0.15, look: { parts: {}, paint: { main: '#d9669a', second: '#f6e3ea' }, sign: '' } }],
-  [8, 'heavy', 14, 1_140_000, 'ostrava', 'CZ', 19_800, 9, { engine: 14, oil: 31, cooling: 48, brakes: 60, body: 33 }, { dirt: 0.8 }],
-  [4, 'van', 7, 274_000, 'linz', 'AT', 8_400, 12, { cooling: 17, engine: 55, 'tyres-1': 44, 'tyres-2': 47, body: 64 }, { dirt: 0.4 }],
-  [11, 'regional', 8, 540_000, 'bratislava', 'SK', 23_700, 21, { oil: 6, engine: 41, brakes: 66, body: 70 }, { dirt: 0.5, look: { parts: {}, paint: { main: '#3d7a58' }, sign: '' } }],
-  [14, 'longhaul', 5, 420_000, 'leipzig', 'DE', 44_500, 15, { engine: 70, gearbox: 68, brakes: 62, 'tyres-1': 58, 'tyres-2': 61, suspension: 72, body: 78 }],
-  [12, 'heavy', 12, 905_000, 'jihlava', 'CZ', 27_300, 7, { gearbox: 11, engine: 52, 'tyres-2': 39, 'tyres-3': 41, body: 55 }, { dirt: 0.6, look: { parts: {}, paint: { main: '#2f5f8f' }, sign: '' } }],
+  [0, 'regional', 9, 612_000, 'plzen', 'CZ', 14_900, 5, { gearbox: 24, brakes: 58, oil: 61, 'tyres-2': 55, body: 62 }, { dirt: 0.25 }],
+  [5, 'longhaul', 6, 488_000, 'dresden', 'DE', 28_900, 3, { oil: 66, brakes: 71, 'tyres-1': 74, 'tyres-2': 68, body: 81 }, { look: { parts: { bullbar: 'bullbar-full' }, paint: { main: '#d8dcdf' }, sign: '' } }],
+  [7, 'van', 10, 395_000, 'wroclaw', 'PL', 4900, 17, { body: 38, engine: 63, battery: 52, suspension: 57 }, { dirt: 0.15, look: { parts: {}, paint: { main: '#d9669a', second: '#f6e3ea' }, sign: '' } }],
+  [8, 'heavy', 14, 1_140_000, 'ostrava', 'CZ', 38_500, 9, { engine: 14, oil: 31, cooling: 48, brakes: 60, body: 33 }, { dirt: 0.8 }],
+  [4, 'van', 7, 274_000, 'linz', 'AT', 6200, 12, { cooling: 17, engine: 55, 'tyres-1': 44, 'tyres-2': 47, body: 64 }, { dirt: 0.4 }],
+  [11, 'regional', 8, 540_000, 'bratislava', 'SK', 16_400, 21, { oil: 6, engine: 41, brakes: 66, body: 70 }, { dirt: 0.5, look: { parts: {}, paint: { main: '#3d7a58' }, sign: '' } }],
+  [14, 'longhaul', 5, 420_000, 'leipzig', 'DE', 33_500, 15, { engine: 70, gearbox: 68, brakes: 62, 'tyres-1': 58, 'tyres-2': 61, suspension: 72, body: 78 }],
+  [12, 'heavy', 12, 905_000, 'jihlava', 'CZ', 45_800, 7, { gearbox: 11, engine: 52, 'tyres-2': 39, 'tyres-3': 41, body: 55 }, { dirt: 0.6, look: { parts: {}, paint: { main: '#2f5f8f' }, sign: '' } }],
 ];
-const newPrices: Partial<Record<VehicleId, number>> = { regional: 88_000, longhaul: 124_000, heavy: 146_000, city: 62_000, van: 34_000 };
-/** For a truck. A van is cheaper. */
-const costs: Partial<Record<CarePart, [price: number, hours: number]>> = {
-  engine: [7800, 16], oil: [350, 2], cooling: [900, 5], gearbox: [4200, 12], brakes: [1100, 5], 'tyres-1': [900, 2], 'tyres-2': [1600, 3], 'tyres-3': [1600, 3], battery: [420, 1], suspension: [1500, 7], body: [2400, 14],
+/** As in server/internal/sim/model.go: the price of a new one, its lease, and what a part costs next to one of Božena. */
+const models: Partial<Record<VehicleId, { price: number; deposit?: number; payment?: number; rate: number }>> = {
+  bozena: { price: 20_000, rate: 1 }, regional: { price: 48_000, deposit: 11_000, payment: 600, rate: 0.8 }, longhaul: { price: 72_000, deposit: 17_000, payment: 840, rate: 0.5 }, heavy: { price: 85_000, rate: 0.2 }, van: { price: 14_000, deposit: 3500, payment: 120, rate: 0.3 },
+};
+/** For Božena, and the minutes in a normal workshop. */
+const costs: Partial<Record<CarePart, [price: number, minutes: number]>> = {
+  engine: [1200, 240], oil: [84, 20], cooling: [150, 40], gearbox: [600, 120], brakes: [180, 40], 'tyres-1': [120, 20], 'tyres-2': [120, 20], 'tyres-3': [120, 20], battery: [100, 10], suspension: [350, 60], body: [200, 60],
 };
 
 const secrets = new Map(all.map(([seller, model, , , , , price, , condition], i) => [i + 1, { condition, tone: answers[sellers[seller]!.tone], name: model, lowest: Math.round((price * (0.9 + ((i * 5) % 7) / 100)) / 50) * 50 * 100 }]));
@@ -31,7 +34,7 @@ export const ads: Ad[] = all.map(([who, model, years, km, city, country, price, 
   const type = modelOf(model).kind === 'van' ? 'van' : 'truck';
   return {
     id: i + 1, seller: { name, age, face: 40 + who * 34 + (['Katrin', 'Renate', 'Silvia', 'Hana'].includes(name) ? 0 : 1) }, headline, text: text.replaceAll('<truck>', type), type, model,
-    look: { parts: {}, paint: {}, sign: '' }, plate: inventedPlate(country, i + 5), dirt: 0.3, body: condition.body ?? 100, meters: km * 1000, years, city, price: price * 100, newPrice: newPrices[model] ? newPrices[model] * 100 : null,
+    look: { parts: {}, paint: {}, sign: '' }, plate: inventedPlate(country, i + 5), dirt: 0.3, body: condition.body ?? 100, meters: km * 1000, years, city, price: price * 100, newPrice: (models[model]?.price ?? 0) * 100 || null,
     until: now + hours * hour, check: { price: 9000, findings: null }, talk: null, ...more,
   };
 });
@@ -41,8 +44,8 @@ export function findingsOf(id: number): Findings {
   const { condition, name } = secrets.get(id)!;
   const { kind, axles } = modelOf(name);
   const parts = Object.fromEntries(carePartsOf(kind, axles).map((part, i) => [part, condition[part] ?? 86 + ((i * 7 + id) % 13)])) as Findings['parts'];
-  const share = kind === 'van' ? 0.4 : 1;
-  return { parts, repairs: (Object.entries(parts) as [CarePart, number][]).filter(([, percent]) => percent < 60).map(([part]) => ({ part, price: Math.round((costs[part]![0] * share) / 10) * 1000, hours: costs[part]![1] })) };
+  const { rate } = models[name]!;
+  return { parts, repairs: (Object.entries(parts) as [CarePart, number][]).filter(([, percent]) => percent < 60).map(([part]) => ({ part, price: Math.round(costs[part]![0] * rate) * 100, minutes: costs[part]![1] })) };
 }
 
 const euros = (cents: number) => `€${(cents / 100).toLocaleString('en-GB')}`;
@@ -62,8 +65,8 @@ export function answerTo(ad: Ad, offer: number | null): Talk {
   return old.offersLeft === 1 || next >= old.price ? say('stays', old.price, tone.stays) : say('counters', next, tone.counters[tried]!);
 }
 
-const dealer = (Object.entries({ ...newPrices, bozena: 18_000, flea: 4500 }) as [VehicleId, number][]).map(([id, euros]) => ({
-  id, type: modelOf(id).kind === 'van' ? 'van' : 'truck', price: euros * 100, isUsed: euros < 20_000, lease: euros < 20_000 ? null : { deposit: euros * 10, payment: euros * 2, everyDays: 28 }, litresPer100Km: 28, upkeepPerKm: 11,
+const dealer = (Object.entries(models) as [VehicleId, NonNullable<(typeof models)[VehicleId]>][]).map(([id, { price, deposit, payment }]) => ({
+  id, type: modelOf(id).kind === 'van' ? 'van' : 'truck', price: price * 100, isUsed: id === 'bozena', lease: deposit && payment ? { deposit: deposit * 100, payment: payment * 100, everyDays: 7 } : null, litresPer100Km: 28, upkeepPerKm: 11,
 }));
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });

@@ -9,7 +9,7 @@ import { Trouble } from '../panels/Trouble';
 import { type Ad, getAds } from './api';
 import { AdPage } from './AdPage';
 import './used.css';
-import { untilText, vehicleIn, yearsText } from './words';
+import { newspaper, untilText, vehicleIn, yearsText } from './words';
 
 interface Props {
   /** The ad in the address. */
@@ -39,7 +39,7 @@ export function Ads({ chosen, balance, speed, now, taken, onBought }: Props) {
           <div className="newspaper">
             <header>
               <p>Found by the road, read in every cab</p>
-              <h2>The Lay-by</h2>
+              <h2>{newspaper}</h2>
               <p>{ads.length === 0 ? 'Used trucks and vans' : `${ads.length} used trucks and vans`}. Everybody reads the same ads, so be quick.</p>
             </header>
             {chosen !== undefined && <p className="gone" role="status">That one is gone. Somebody was quicker, or the ad has ended.</p>}

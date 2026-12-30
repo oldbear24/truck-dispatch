@@ -9,6 +9,7 @@ import { leave } from '../navigation';
 import { NumberPlate } from '../plates/NumberPlate';
 import { Bill, missing } from '../shop/Bill';
 import { Confirm } from '../shop/Confirm';
+import { trainText } from '../people/ChooseDriver';
 import '../shop/shop.css';
 import { longestName, nextName } from '../shop/vehicle';
 import { type Ad, buyUsed, checkAd, type Findings } from './api';
@@ -59,7 +60,7 @@ export function AdPage({ ad: known, balance, speed, taken, onChanged, onBought }
             <dt>Has driven</dt><dd>{kilometres(ad.meters)}</dd>
             <dt>Age</dt><dd>{yearsText(ad.years)}</dd>
             <dt>From outside</dt><dd>{outsideText(ad)}</dd>
-            <dt>Stands in</dt><dd>{cityName(city)}</dd>
+            <dt>Stands in</dt><dd>{cityName(city)}, without a driver</dd>
             <dt>The ad stays</dt><dd>{untilText(until)}</dd>
             {newPrice !== null && <><dt>A new one costs</dt><dd>{money(newPrice)}</dd></>}
           </dl>
@@ -74,7 +75,7 @@ export function AdPage({ ad: known, balance, speed, taken, onChanged, onBought }
           <button type="button" className="action" aria-disabled={lacks > 0 || balance === null} onClick={() => { if (lacks === 0 && balance !== null) setIsBuying(true); }}>Buy it</button>
         </div>
       </div>
-      {isBuying && <Buy ad={ad} price={price} balance={balance} taken={taken} onClose={() => setIsBuying(false)} onBought={onBought} />}
+      {isBuying && <Buy ad={ad} price={price} balance={balance} speed={speed} taken={taken} onClose={() => setIsBuying(false)} onBought={onBought} />}
     </section>
   );
 }
@@ -129,7 +130,7 @@ function Found({ findings, price, newPrice, speed }: { findings: Findings; price
       {repairs.list.length === 0 ? <p>Nothing has to be repaired soon.</p> : (
         <dl className="load">
           <dt>To make the worn parts new</dt><dd>{money(repairs.price)}</dd>
-          <dt>Time in the workshop</dt><dd>{duration((repairs.hours * 3_600_000) / speed)}</dd>
+          <dt>Time in the workshop</dt><dd>{duration((repairs.minutes * 60_000) / speed)}</dd>
           <dt>Together with its price</dt><dd>{money(price + repairs.price)}{newPrice !== null && <small> A new one costs {money(newPrice)}.</small>}</dd>
         </dl>
       )}
@@ -138,7 +139,7 @@ function Found({ findings, price, newPrice, speed }: { findings: Findings; price
   );
 }
 
-function Buy({ ad, price, balance, taken, onClose, onBought }: { ad: Ad; price: number; balance: number | null; onClose: () => void } & Pick<Props, 'taken' | 'onBought'>) {
+function Buy({ ad, price, balance, speed, taken, onClose, onBought }: { ad: Ad; price: number; balance: number | null; speed: number; onClose: () => void } & Pick<Props, 'taken' | 'onBought'>) {
   const cityName = useCityName();
   const [name, setName] = useState(() => nextName(taken));
   const { run, isBusy, failure } = useDecision(`buy-used-${ad.id}`);
@@ -150,7 +151,8 @@ function Buy({ ad, price, balance, taken, onClose, onBought }: { ad: Ad; price: 
   };
   return (
     <Confirm title={`Buy the ${modelOf(ad.model).name}?`} submit={`Buy it for ${money(price)}`} isBusy={isBusy} failure={failure} canSubmit={name.trim() !== ''} onSubmit={send} onClose={onClose}>
-      <p>{ad.check.findings ? 'You know what is worn, and it stays like that until you repair it.' : 'Nobody has checked it for you. After you have paid, there is no way back.'} It stands in {cityName(ad.city)} then.</p>
+      <p>{ad.check.findings ? 'You know what is worn, and it stays like that until you repair it.' : 'Nobody has checked it for you. After you have paid, there is no way back.'}</p>
+      <p>It stands in {cityName(ad.city)} then, without a driver. One of yours can come by train, which takes {trainText(speed)}. Until you have paid, somebody else can be quicker, also when you have a deal.</p>
       <div className="fields"><label htmlFor={nameId}>Its name</label><input id={nameId} value={name} maxLength={longestName} autoComplete="off" disabled={isBusy} onChange={(e) => setName(e.target.value)} /></div>
       <Bill what="Price" price={price} balance={balance} />
     </Confirm>

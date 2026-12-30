@@ -10,8 +10,8 @@ export interface Seller { name: string; /** Null for more than one person. */ ag
 export interface Findings {
   /** Percent for every part. */
   parts: Partial<Record<CarePart, number>>;
-  /** What it costs to make each worn part new, in a workshop of the city or the own one, and how many game hours it takes. */
-  repairs: { part: CarePart; price: number; hours: number }[];
+  /** What it costs to make each worn part new, in a workshop of the city or the own one, and how many game minutes it takes. */
+  repairs: { part: CarePart; price: number; minutes: number }[];
 }
 
 /** Whether the seller has taken an offer, has named another price, does not go down, or does not want to talk any more. */

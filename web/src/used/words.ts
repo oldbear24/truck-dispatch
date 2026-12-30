@@ -4,6 +4,9 @@ import type { Vehicle } from '../garage/catalogue/vehicles';
 import { vehicleOf } from '../shop/vehicle';
 import type { Ad, Findings, Talk } from './api';
 
+/** The name of the newspaper with the ads. */
+export const newspaper = 'The Lay-by';
+
 /** Only what one can see from outside. */
 export const vehicleIn = ({ model, type, look, plate, dirt, body }: Ad): Vehicle => ({ ...vehicleOf({ model, type, look, plate, name: '' }), dirt, condition: { body } });
 
@@ -51,7 +54,7 @@ export const offersText = ({ state, offersLeft }: Pick<Talk, 'state' | 'offersLe
 /** What is worn, the worst first, and what all of it would cost. */
 export function repairsOf({ parts, repairs }: Findings) {
   const list = repairs.map((r) => ({ ...r, percent: parts[r.part] ?? 100 })).toSorted((a, b) => a.percent - b.percent);
-  return { list, price: list.reduce((sum, r) => sum + r.price, 0), hours: list.reduce((sum, r) => sum + r.hours, 0) };
+  return { list, price: list.reduce((sum, r) => sum + r.price, 0), minutes: list.reduce((sum, r) => sum + r.minutes, 0) };
 }
 
 /** Parts in the order of the worst first. */
