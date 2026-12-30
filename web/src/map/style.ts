@@ -18,8 +18,12 @@ export function styleFor(hasTiles: boolean, cities: City[]): StyleSpecification 
   // Many have another name in their own country, such as Wien, and Cottbus has one in two languages.
   const names = [...cities.map((c) => c.name), 'Cottbus - Chóśebuz'];
   const others = [['!in', 'name', ...names], ['!in', 'name:en', ...names]];
-  const [background, ...details] = layers('base', night, { lang: 'en' }).map((l) =>
-    (l.id === 'places_locality' && 'filter' in l ? { ...l, filter: ['all', l.filter, ...others] as unknown as FilterSpecification } : l));
+  const [background, ...details] = layers('base', night, { lang: 'en' }).map((l) => {
+    if (l.id === 'places_locality' && 'filter' in l) return { ...l, filter: ['all', l.filter, ...others] as unknown as FilterSpecification };
+    // The name of a country moves a little when a city of the game is in its place.
+    if (l.id === 'places_country' && l.type === 'symbol') return { ...l, layout: { ...l.layout, 'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'], 'text-radial-offset': 1.5 } } as typeof l;
+    return l;
+  });
   // Details end where the map file ends. Beyond, its coarse tiles still show land and main roads.
   const far = layers('far', night).filter((l) => l.type === 'fill' || l.type === 'line').map((l) => ({ ...l, id: `far_${l.id}` }));
   return {
@@ -40,6 +44,22 @@ const nothing = { type: 'FeatureCollection', features: [] as never[] } as const;
 /** The kinds of road that the game draws: of the own trucks, of the chosen truck, and of an offer. */
 type Drawn = 'own' | 'behind' | 'ahead' | 'lit';
 
+/** A part of the map that a sign covers, in pixels. It begins a little beside its point and goes to one side. */
+export interface Room { at: LngLat; side: 'right' | 'left'; width: number; height: number }
+
+/** Empty pictures that keep the names of the background away. */
+export function keepFree(map: MapLibre, rooms: Room[]): void {
+  const source = map.getSource<GeoJSONSource>('rooms');
+  if (!source) return;
+  const features = rooms.map(({ at, side, width, height }) => {
+    const wide = Math.ceil(width / 8) * 8; // so that there are not too many of them
+    const picture = `room-${wide}-${height}`;
+    if (!map.hasImage(picture)) map.addImage(picture, { width: wide, height, data: new Uint8Array(wide * height * 4) });
+    return { type: 'Feature' as const, properties: { picture, side: side === 'right' ? 'left' : 'right' }, geometry: { type: 'Point' as const, coordinates: at } };
+  });
+  source.setData({ type: 'FeatureCollection', features });
+}
+
 export function addRoads(map: MapLibre): void {
   const color = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const layout = { 'line-cap': 'round', 'line-join': 'round' } as const;
@@ -49,6 +69,12 @@ export function addRoads(map: MapLibre): void {
   map.addLayer({ id: 'ahead', type: 'line', source: 'ahead', layout, paint: { 'line-color': color('--route'), 'line-width': 5 } });
   map.addLayer({ id: 'lit-edge', type: 'line', source: 'lit', layout, paint: { 'line-color': '#0d141b', 'line-width': 11 } });
   map.addLayer({ id: 'lit', type: 'line', source: 'lit', layout, paint: { 'line-color': '#fff', 'line-width': 5 } });
+  // The last layer gets its place first, and the names of the background only what is left.
+  map.addSource('rooms', { type: 'geojson', data: nothing });
+  map.addLayer({
+    id: 'rooms', type: 'symbol', source: 'rooms',
+    layout: { 'icon-image': ['get', 'picture'], 'icon-anchor': ['get', 'side'], 'icon-offset': ['match', ['get', 'side'], 'left', ['literal', [-8, 0]], ['literal', [8, 0]]], 'icon-allow-overlap': true, 'icon-padding': 0 },
+  });
 }
 
 export function drawRoads(map: MapLibre, kind: Drawn, lines: LngLat[][]): void {

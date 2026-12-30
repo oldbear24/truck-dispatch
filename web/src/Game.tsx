@@ -196,7 +196,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
           onSignOut={() => signOut().then(() => { forgetDevice(); go({ panel: 'home' }); onLeave('signedOut'); }, (e) => say({ truck: 0, title: 'You are still signed in', detail: message(e), isBad: true }))} />
         <main className="stage">
           {hasMap && guarded('map',
-            <MapPanel isShown={panel === 'map'} address={address} cities={world.cities} trucks={trucks} fleet={fleet} companyId={me.company.id} market={market} notes={notebook.notes} almanac={almanac} troubles={troubles} closed={closed} radio={radio} crew={crew.data?.drivers ?? nobody} season={calendarAt(world, time).season} gameTimeAt={gameTimeAt}
+            <MapPanel isShown={panel === 'map'} address={address} cities={world.cities} trucks={trucks} fleet={fleet} companyId={me.company.id} homeCity={me.company.homeCity} market={market} notes={notebook.notes} almanac={almanac} troubles={troubles} closed={closed} radio={radio} crew={crew.data?.drivers ?? nobody} season={calendarAt(world, time).season} gameTimeAt={gameTimeAt}
               isPhone={isPhone} speed={world.speed} now={now} tick={tick} />,
           )}
           {hasHome && guarded('home',
