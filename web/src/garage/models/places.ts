@@ -16,15 +16,19 @@ export interface Light {
   sky: readonly [string, string];
   /** A cheap camera makes everything too bright or too dark. */
   exposure: number;
-  /** The colour that lies over the whole picture, and how much of it. */
-  cast: readonly [colour: string, amount: number];
 }
-export interface SellersPlace { id: string; /** For those who cannot see the picture. */ text: string; ground: string; light: Light; build: (b: Kit, random: () => number) => void }
+export interface Place { id: string; ground: string; light: Light; build: (b: Kit, random: () => number) => void }
+export interface SellersPlace extends Place {
+  /** For those who cannot see the picture. */
+  text: string;
+  /** With the colour that lies over the whole picture, and how much of it. */
+  light: Light & { cast: readonly [colour: string, amount: number] };
+}
 
 const ground = { gloss: 0 } as const;
 
 /** Flat round spots on the ground, so that it is not all of one colour. */
-function patches(b: Kit, random: () => number, count: number, colours: readonly string[], reach: readonly [number, number], y = 0.004): void {
+export function patches(b: Kit, random: () => number, count: number, colours: readonly string[], reach: readonly [number, number], y = 0.004): void {
   for (let i = 0; i < count; i++) {
     const [turn, far, size] = [random() * 360, reach[0] + random() * (reach[1] - reach[0]), 0.6 + random() * 1.7];
     const at: Vec = [Math.cos(turn) * far, y + i * 0.0006, Math.sin(turn) * far];
@@ -46,7 +50,7 @@ function tuft(b: Kit, random: () => number, [x, y, z]: Vec, high: number, colour
 }
 
 /** Bunches between two distances, or anywhere around. `isFree` keeps them away from a road or a wall. */
-function weeds(b: Kit, random: () => number, count: number, reach: readonly [number, number], high: readonly [number, number], colours: readonly string[], isFree: (x: number, z: number) => boolean = () => true, flower?: string): void {
+export function weeds(b: Kit, random: () => number, count: number, reach: readonly [number, number], high: readonly [number, number], colours: readonly string[], isFree: (x: number, z: number) => boolean = () => true, flower?: string): void {
   for (let i = 0; i < count; i++) {
     const [turn, far] = [random() * Math.PI * 2, reach[0] + Math.sqrt(random()) * (reach[1] - reach[0])];
     const [x, z] = [Math.cos(turn) * far, Math.sin(turn) * far];
@@ -54,7 +58,7 @@ function weeds(b: Kit, random: () => number, count: number, reach: readonly [num
   }
 }
 
-function tree(b: Kit, random: () => number, [x, y, z]: Vec, high: number, leaves: string): void {
+export function tree(b: Kit, random: () => number, [x, y, z]: Vec, high: number, leaves: string): void {
   b.rod(high * 0.035, high * 0.5, [x, y + high * 0.25, z], 'y', '#6a4d36', ground, 6);
   for (let i = 0; i < 4; i++) {
     const size = high * (0.36 + random() * 0.16);
@@ -63,7 +67,7 @@ function tree(b: Kit, random: () => number, [x, y, z]: Vec, high: number, leaves
 }
 
 /** A line of trees far away, which hides where the ground ends. */
-function forest(b: Kit, random: () => number, z: number, high: number, colours: readonly string[]): void {
+export function forest(b: Kit, random: () => number, z: number, high: number, colours: readonly string[]): void {
   for (let i = 0; i < 34; i++) {
     const size = high * (0.8 + random() * 0.7);
     b.ball([size * 1.3, size * 1.5, 4], [(i - 16.5) * 2.7 + random(), high * 0.3, z - random() * 5], colours[i % colours.length]!, ground, {}, 6);
