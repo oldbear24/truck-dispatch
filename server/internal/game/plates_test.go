@@ -39,7 +39,11 @@ func TestUsualPlates(t *testing.T) {
 			if p.Country != c.Country || !plateForms[c.Country].MatchString(p.Text) || len([]rune(plain(p.Text))) > 8 || !strings.Contains(strings.Fields(p.Text)[0], registration[c.ID]) {
 				t.Fatalf("%s: %+v", c.ID, p)
 			}
-			if _, rest, _ := strings.Cut(p.Text, " "); strings.Contains(rest, "88") || strings.Contains(rest, "18") || regexp.MustCompile(`\b(HJ|KZ|NS|SA|SS)\b`).MatchString(rest) || strings.HasPrefix(p.Text, "N S") || strings.HasPrefix(p.Text, "S S") {
+			// "1A8 8123" has it, too, although there is a space between.
+			if all := plain(p.Text); containsAny(all, []string{"14", "18", "88"}) || containsAny(likeLetters.Replace(all), refusedWords) {
+				t.Fatalf("nobody should get %s", p.Text)
+			}
+			if _, rest, _ := strings.Cut(p.Text, " "); regexp.MustCompile(`\b(HJ|KZ|NS|SA|SS)\b`).MatchString(rest) || strings.HasPrefix(p.Text, "N S") || strings.HasPrefix(p.Text, "S S") {
 				t.Fatalf("nobody should get %s", p.Text)
 			}
 		}
