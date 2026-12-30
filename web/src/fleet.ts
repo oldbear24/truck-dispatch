@@ -131,8 +131,8 @@ export const isReadyFor = (fit: Fit) => canTake(fit) && emptyFrom(fit) === null;
 export function fitOf(truck: Truck, order: Order, trailers: readonly Trailer[] | null = null): Fit {
   const { type, cityId, trip } = truck;
   if ('freight' in order && order.freight.vehicle !== type) return { kind: 'wrongType', needs: order.freight.vehicle };
-  if ('to' in order && trip) return { kind: 'onRoad', until: trip.arrivesAt };
   if (order.fetch && type !== 'truck') return { kind: 'wrongType', needs: 'truck' };
+  if ('to' in order && trip) return { kind: 'onRoad', until: trip.arrivesAt };
   if ('to' in order && order.to === cityId && !order.fetch) return { kind: 'there' };
   if (!trip && isWithoutDriver(truck)) return { kind: 'noDriver' };
   if ('to' in order) return { kind: 'now' };

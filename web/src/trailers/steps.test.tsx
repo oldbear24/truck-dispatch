@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { getQuote, type Leg, type Segment, type Trailer } from '../api';
+import { getQuote, type Leg, type Segment, type Trailer, type Truck } from '../api';
+import { bestTruck, fitOf } from '../fleet';
 import { formatAddress, parseAddress } from '../address';
 import { isFetching } from '../legs';
 import { Steps, stepsOf } from './Steps';
@@ -37,4 +38,11 @@ describe('fetching a trailer', () => {
     globalThis.fetch = real;
     expect(sent).toEqual([{ truckId: 1, fetch: 7, next: false }]);
   });
+});
+
+it('sends a truck for a trailer, and never a van', () => {
+  const vehicle = (id: number, type: 'truck' | 'van') => ({ id, type, cityId: 'prague', placeId: null, trip: null, next: null, driver: { id, name: 'Eva', readyAt: 0 } }) as unknown as Truck;
+  const order = { to: 'dresden', fetch: { id: 7, cityId: 'dresden' } as Trailer };
+  expect(bestTruck([vehicle(1, 'van'), vehicle(2, 'truck')], order)?.id).toBe(2);
+  expect(fitOf(vehicle(1, 'van'), order)).toEqual({ kind: 'wrongType', needs: 'truck' });
 });
