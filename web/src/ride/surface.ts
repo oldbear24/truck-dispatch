@@ -12,6 +12,8 @@ export interface Bed {
   groundAt: (sample: number) => number;
   /** Whether the land has a hole here, because a tunnel begins. */
   isOpen: (sample: number, side: number) => boolean;
+  /** At the mouth of a tunnel, no land can be higher than this. Further inside, there is none at all, which is null. */
+  lidAt: (sample: number) => number | null;
 }
 
 /** Large and small triangles along each side of a square, see `squares` in land.ts. */
@@ -28,7 +30,7 @@ const mostKnown = 60_000;
 export class Surface {
   private heights = new Map<number, number>();
   private fine = new Map<number, boolean>();
-  private holes = new Map<number, boolean>();
+  private lids = new Map<number, number | null>();
   private rivers = new WeakMap<Line, Float64Array>();
   /** Metres of a small triangle. */
   private readonly unit: number;
@@ -151,18 +153,28 @@ export class Surface {
 
   /** Where a tunnel begins, there is no land above the road. */
   private isHole(i: number, k: number, size: number): boolean {
-    if (size !== 1) return false;
+    return this.lidOf(i, k, size) === null;
+  }
+
+  /** How high the land in a cell can be. A cell at the mouth of a tunnel goes on in front of it, where one sees the ground, so it is only pressed down. */
+  private lidOf(i: number, k: number, size: number): number | null {
+    if (size !== 1) return Infinity;
     const key = i * 2 ** 24 + k;
-    let is = this.holes.get(key);
-    if (is === undefined) {
+    let lid = this.lids.get(key);
+    if (lid === undefined) {
       const [x, z] = [(i + 0.5) * this.unit, (k + 0.5) * this.unit];
       const samples = this.near.within([x, z, x, z], 60);
       const { x: px, z: pz } = this.path;
       const at = samples.reduce((best, s) => (best < 0 || (px[s]! - x) ** 2 + (pz[s]! - z) ** 2 < (px[best]! - x) ** 2 + (pz[best]! - z) ** 2 ? s : best), -1);
-      is = at >= 0 && this.bed.isOpen(at, besideWay(this.path, samples, x, z));
-      this.holes.set(key, is);
+      lid = at >= 0 && this.bed.isOpen(at, besideWay(this.path, samples, x, z)) ? this.bed.lidAt(at) : Infinity;
+      this.lids.set(key, lid);
     }
-    return is;
+    return lid;
+  }
+
+  private cornersOf(i: number, k: number, size: number): [number, number, number, number] {
+    const lid = this.lidOf(i, k, size) ?? Infinity;
+    return [Math.min(lid, this.at(i, k)), Math.min(lid, this.at(i + size, k)), Math.min(lid, this.at(i + size, k + size)), Math.min(lid, this.at(i, k + size))];
   }
 
   /** The height of the surface at a place. */
@@ -172,7 +184,7 @@ export class Surface {
 
   /** A cell has two triangles, on both sides of the line from its first corner to the opposite one. */
   private planeOf(i: number, k: number, size: number): (x: number, z: number) => number {
-    const [a, b, c, d] = [this.at(i, k), this.at(i + size, k), this.at(i + size, k + size), this.at(i, k + size)];
+    const [a, b, c, d] = this.cornersOf(i, k, size);
     const [x0, z0, long] = [i * this.unit, k * this.unit, size * this.unit];
     return (x, z) => {
       const [u, v] = [(x - x0) / long, (z - z0) / long];
@@ -204,7 +216,7 @@ export class Surface {
     this.forEachCell(box, (i, k, size) => {
       if (this.isHole(i, k, size)) return;
       const [x, z, long] = [i * this.unit - x0, k * this.unit - z0, size * this.unit];
-      const [a, b, c, d] = [this.at(i, k), this.at(i + size, k), this.at(i + size, k + size), this.at(i, k + size)];
+      const [a, b, c, d] = this.cornersOf(i, k, size);
       mesh.add([x, a, z, x + long, b, z, x + long, c, z + long, x, d, z + long], [0, 2, 1, 0, 3, 2], tone);
     });
   }
@@ -217,7 +229,7 @@ export class Surface {
       // Most of the land in the north is flat, and there is nothing to cut.
       let [low, high] = [Infinity, -Infinity];
       this.forEachCell(box, (i, k, size) => {
-        for (const h of [this.at(i, k), this.at(i + size, k), this.at(i + size, k + size), this.at(i, k + size)]) [low, high] = [Math.min(low, h), Math.max(high, h)];
+        for (const h of this.cornersOf(i, k, size)) [low, high] = [Math.min(low, h), Math.max(high, h)];
       });
       // A sliver on the edge of a cell touches none, and nobody would see it.
       if (high < low) continue;
@@ -238,7 +250,7 @@ export class Surface {
         // Where the road cuts through the bottom of a harbour, there is no water on the slope beside it.
         const [mx, mz] = [x + long / 2, z + long / 2];
         const now = tone === 'water' && size === 1 && Math.abs(heightAt(mx, mz) - this.withWater(mx, mz)) > 1.5 ? 'bank' : tone;
-        const [a, b, c, d] = [this.at(i, k), this.at(i + size, k), this.at(i + size, k + size), this.at(i, k + size)];
+        const [a, b, c, d] = this.cornersOf(i, k, size);
         const isEven = Math.abs(a - b + c - d) < 0.01;
         for (const half of isEven ? [part] : [cut(part, 1, -1, z - x), cut(part, -1, 1, x - z)]) {
           if (half.length < 6) continue;

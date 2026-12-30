@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RoutePoint } from '../api';
 import { Maker } from './maker';
-import { createPath, step, tileOf } from './path';
+import { createPath, spotAt, step, tileOf } from './path';
 import { each, MeshBuilder, Near, tones } from './pieces';
 import { naturalAt, placeOnMap, pointsInSquare, Relief, squareName, steeper } from './relief';
 import { gentle, pieceLength, Road, steepest } from './road';
@@ -170,7 +170,7 @@ describe('a short road in a city', async () => {
   });
 
   it('leaves out a sliver that touches no part of the land', () => {
-    const surface = new Surface(path, new Near(path), relief, { groundAt: () => 0, isOpen: () => false }, () => []);
+    const surface = new Surface(path, new Near(path), relief, { groundAt: () => 0, isOpen: () => false, lidAt: () => null }, () => []);
     const mesh = new MeshBuilder();
     const [x, z] = [column * size, row * size];
     surface.drape(mesh, [x, z, x + 1e-5, z + 9, x, z + 9], [0, 1, 2], [x, z], 'gravel');
@@ -216,6 +216,20 @@ describe('a tunnel', () => {
     expect(Math.max(...all.filter((_, i) => i < first || i > last))).toBeLessThan(25);
     for (let i = 1; i < path.count; i++) expect(Math.abs(all[i]! - all[i - 1]!) / step).toBeLessThan(0.1);
     expect(below.groundAt((first + last) / 2)).toBeGreaterThan(350); // the mountain is still there
+
+    // At its mouth, no land is in the hall, but the ground in front of it is there.
+    const surface = new Surface(path, new Near(path), null, below, () => []);
+    const holeAt = (i: number, side: number) => { const { x, z, dx, dz } = spotAt(path, i); return surface['isHole'](...surface['cellAt'](x - dz * side, z + dx * side)); };
+    const sides = [-24, -16, -8, 0, 8, 16];
+    let count = 0;
+    for (let i = first - 12; i < first + 12; i += 0.5) for (const side of sides) {
+      const { x, z, dx, dz } = spotAt(path, i);
+      const isHole = holeAt(i, side);
+      if (isHole) count++;
+      else if (i > first + 2 && below.isOpen(Math.round(i), side)) expect(surface.heightAt(x - dz * side, z + dx * side), `${i} ${side}`).toBeLessThan(below.heightAt(Math.round(i)));
+      if (!below.isTunnel(Math.floor(i))) expect(isHole, `${i} ${side}`).toBe(false);
+    }
+    expect(count).toBeGreaterThan(20);
   });
 
   it('tells the scene where it is', () => {
