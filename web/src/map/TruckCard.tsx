@@ -64,7 +64,7 @@ export function TruckCard({ truck, isMine, now, balance, isFollowing, onFollow, 
         </dl>
       )}
       <div className="card-actions">
-        {canRideAlong(truck, now) && <Link to={{ panel: 'map', truck: truck.id, isRide: true }} className="plain ride-link">Ride along</Link>}
+        {(canRideAlong(truck, now) || truck.at?.routeId) && <Link to={{ panel: 'map', truck: truck.id, isRide: true }} className="plain ride-link">Ride along</Link>}
         <button type="button" className={isMine && !isFollowing ? 'action' : 'plain'} aria-pressed={isFollowing} onClick={() => onFollow(!isFollowing)}>{isFollowing ? 'Stop following' : 'Follow'}</button>
         {!isMine && <Link to={{ panel: 'home', visit: truck.companyId }} className="plain">Visit the yard</Link>}
         {isMine && <StopTrip truck={truck} balance={balance} now={now} />}

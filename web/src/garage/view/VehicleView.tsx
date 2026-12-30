@@ -323,7 +323,7 @@ export function VehicleView({ vehicle, trailer = null, part = null, onSelectPart
             return (
               <li key={id}>
                 <button type="button" ref={(el) => { if (el) marks.current.set(id, el); else marks.current.delete(id); }}
-                  className={`vehicle-part${percent < 30 ? ' is-low' : percent < 60 ? ' is-worn' : ''}${hot && idOf(hot) === id ? ' is-hot' : ''}`} aria-pressed={isChosen} aria-label={name}
+                  className={`vehicle-part${percent < 30 ? ' is-low' : percent < 40 ? ' is-worn' : ''}${hot && idOf(hot) === id ? ' is-hot' : ''}`} aria-pressed={isChosen} aria-label={name}
                   onClick={() => onSelectPart!(isChosen ? null : chosen)} onPointerEnter={() => setHot(chosen)} onPointerLeave={() => setHot(null)} onFocus={() => setHot(chosen)} onBlur={() => setHot(null)}>
                   <span>{careParts[chosen.part]} <b>{Math.round(percent)} %</b></span>
                 </button>
