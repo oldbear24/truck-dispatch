@@ -110,55 +110,61 @@ driving them until they break, and twenty trucks can be cared for by rules.
 museum from 3.5. The second half is an update of its own: 12-tonne trucks, upgrades with effects, delivery times and renting, accidents, the open day, the towing truck, the
 yearly inspection and the police that looks at tyres. The exact rules are in the contract of the lead (`truck-life-contract.md`, outside of this repository).
 
-- [ ] The letter "Two trucks" of the grandfather leads to the yard. It comes with the second truck, and with the update for whoever has two already (approved by the owner on 30 December 2026, built)
+- [x] The letter "Two trucks" of the grandfather leads to the yard. It comes with the second truck, and with the update for whoever has two already (approved by the owner on 30 December 2026, built)
 
 **3.0 Wishes of the owner from playing v0.14.0** (approved on 30 December 2026, they come with the first half)
-- [ ] Stop a trip: the truck drives to the next stop on its way and waits there for a new order. Without a load that is free, a load that is not on board yet goes back for the usual fee, and one on board
+- [x] Stop a trip: the truck drives to the next stop on its way and waits there for a new order. Without a load that is free, a load that is not on board yet goes back for the usual fee, and one on board
   can go on later or be given up in the nearest city, for a penalty of 20% of its pay
-- [ ] From a stop on the road, a truck can drive to any city or fetch a load
-- [ ] Fetch a trailer: a trip to the city where it stands, and the change at the end. Also as the first part of a load that needs this trailer
+- [x] From a stop on the road, a truck can drive to any city or fetch a load
+- [x] Fetch a trailer: a trip to the city where it stands, and the change at the end. Also as the first part of a load that needs this trailer
 
 **3.1 Wear (M3)**
-- [ ] Each part has its own condition: engine, oil and filters, cooling, gearbox and clutch, brakes, tyres of each axle, battery, suspension, body, lights. Trailers have tyres, brakes and body
-- [ ] It depends on distance, load, hills and the habits of the driver (weather comes in step 5)
-- [ ] Effects come before a breakdown: more fuel, slower on hills. The player sees the risk
-- [ ] Which part breaks follows from its condition, and no longer only from chance
-- [ ] Old vehicles start in a fair condition, so nobody gets a bill for the past
+- [x] Each part has its own condition: engine, oil and filters, cooling, gearbox and clutch, brakes, tyres of each axle, battery, suspension, body with lights
+- [ ] Trailers have tyres, brakes and body that wear. For now, they have only a look, a plate and a diary, because a trailer costs no maintenance
+- [x] It depends on distance, load and the habits of the driver
+- [ ] It depends on hills, too (weather comes in step 5)
+- [x] Effects come before a breakdown: more fuel, also with heavy loads. The player sees the risk. (Nobody drives slower, because the driving time is also the place on the road)
+- [x] Which part breaks follows from its condition, and no longer only from chance
+- [x] Old vehicles start in a fair condition, so nobody gets a bill for the past
 
 **3.2 Repair (M3)**
-- [ ] A workshop in every city, the own one is cheaper and quicker
-- [ ] Original and cheap parts, a small stock of parts in the own workshop, mechanics
+- [x] A workshop in every city, the own one is cheaper and quicker, and it orders the parts for all other cities
+- [x] Three ways for each vehicle: everything is done as before, a rule does it, or the player decides each repair
+- [x] Original and cheap parts
+- [ ] A small stock of parts in the own workshop, mechanics
 - [ ] Service, new tyres, and one inspection in a game year, with dates
-- [ ] Service book: every repair, the cost per km, a hint when selling is cheaper
-- [ ] Rules instead of clicks, such as "replace parts below 30%, in my own workshop, up to 800 EUR"
+- [x] Service book: every repair and the cost for 100 km
+- [ ] A hint when selling is cheaper than repairing
+- [x] Rules instead of clicks, such as "replace parts below 30%, in my own workshop, up to 800 EUR"
 - [ ] The police also looks at tyres and brakes
 - [ ] When a truck breaks down badly, another own truck can come and take over its load
 - [ ] The player can lower a risk before the trip: with a service, with insurance (step 7), or with a safer road
 
 **3.3 Trucks with a past (M3)**
-- [ ] Used truck ads with photos, sellers who do not always tell the truth, and haggling
-- [ ] An inspection before buying shows the hidden condition
-- [ ] Barn finds: a rusty old truck that is restored part by part in the yard
-- [ ] Truck memories: a diary with the first trip, the longest one and the best month, and a picture after the sale
+- [x] Used truck ads with photos, sellers who do not always tell the truth, and haggling
+- [x] An inspection before buying shows the hidden condition
+- [x] Barn finds: a rusty old truck that is restored part by part in the yard
+- [x] Truck memories: a diary with the first trip, the longest one and the best month, also after the sale
 
 **3.4 New vehicles and upgrades (M2, M3)**
 - [ ] 12-tonne trucks for city freight
 - [ ] Upgrades that do something and that one sees in 3D: spoiler, skirts, larger tank, better cab
 - [ ] New trucks need some days until they are delivered, renting for a short time
 - [ ] Trucks differ in more than price: power, fuel, comfort of the cab, how reliable they are, what they are still worth, and the emission class that counts for tolls
-- [ ] Number plates (new, the owner asked for them on 30 December 2026): every truck, van, trailer and service truck has its own, in the style of its country and region. One sees it in 3D and on its
+- [x] Number plates (new, the owner asked for them on 30 December 2026): every truck, van, trailer and service truck has its own, in the style of its country and region. One sees it in 3D and on its
   card, and other cars in "Ride along" have plates, too
-- [ ] A number plate with a text of the player's choice, for some money
-- [ ] Pennants in the window (new): a small flag for each country where the truck has been
-- [ ] Big numbers on the clock (new): at 100,000 km and more, the truck gets a small badge, there is cake in the yard, and its diary has a line about it
+- [x] A number plate with a text of the player's choice, for some money
+- [x] Pennants in the window (new): a small flag for each country where the truck has been
+- [x] Big numbers on the clock (new): at 100,000 km and more, the truck gets a small badge, there is cake in the yard, and its diary has a line about it
 - [ ] Accessories, part 2: finer models for what is not good after part 1, and accessories that fit each cab
 - [ ] Left over from part 1: the red heart is hard to see on a red truck, train horns hide behind the round roof lamps on Božena, and upright pipes on the high Fjellmark end above 4 m
-- [ ] Dirt, rust, worn tyres and damage in 3D, a click on a part shows its condition
+- [x] Dirt, rust, worn tyres and damage in 3D, a click on a part shows its condition
 - [ ] Accidents: rare, never deadly, with damage and a few days off. A total loss is possible, and the player sees the risk before
 
 **3.5 More for the yard (new, the owner liked it on 29 December 2026)**
-- [ ] Museum: a hall in the yard for old trucks, postcards, trophies and pictures. The player decides what stands where. Visitors come and pay a little
-- [ ] A truck that retires can go into the museum with its diary, and Božena has a place of honour
+- [x] Museum: a hall in the yard for old trucks with three levels. The player decides what stands where. Visitors come and pay a little
+- [ ] Postcards and trophies in the museum
+- [x] A truck that retires can go into the museum with its diary, and Božena has a place of honour
 - [ ] Open day: once in a season, the player invites everybody. Visitors walk around in 3D, and the look of the yard, shining trucks and the museum decide how many come
 - [ ] The open day brings a present or a new customer (customers in step 6), and other players can visit it, too
 
