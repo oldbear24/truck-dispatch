@@ -326,6 +326,9 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			if own.Care = p.wear.now(p.model, *g.rates(), next); v.IsShown {
 				own.Care.Due = []string{} // it needs nothing there
 			}
+			if isPaused != nil && *isPaused && use != nil {
+				tank = use.After // until its trip is over, the vehicle itself still has the tank of the departure
+			}
 			v.Own, v.Fuel = &own, viewOfTank(tank, p.model.Type)
 			if l := p.lease; l != nil {
 				v.Own.Lease = &LeaseNow{l.payment, l.days, l.nextAt.UnixMilli(), l.deposit, l.missed}

@@ -217,6 +217,9 @@ func TestWaitWithALoadAndDriveOn(t *testing.T) {
 	if at.Load == nil || at.Load.Cargo != *usual.Cargo || at.Load.From != "prague" || at.Load.To != "hamburg" || at.Load.Reward != 2_000*sim.Euro || at.Load.DueAt != *usual.DueAt || len(w.finished()) != 0 {
 		t.Errorf("at = %+v, %+v", at, at.Load)
 	}
+	if f := w.truck().Fuel; f.Litres >= usual.Fuel.Start || f.Litres <= usual.Fuel.Start-usual.Fuel.Burns {
+		t.Errorf("%d litres in the tank, of %d at the departure, and the whole way burns %d", f.Litres, usual.Fuel.Start, usual.Fuel.Burns)
+	}
 	if r := w.asRival(); r.At == nil || r.At.Load != nil || r.Trip != nil {
 		t.Errorf("a rival sees %+v", r)
 	}
