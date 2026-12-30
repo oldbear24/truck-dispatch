@@ -64,6 +64,7 @@ jobs:
           # Nobody needs a database for the list.
           tests=$(TEST_POSTGRES=none ../../game.test -test.list '^Test' | grep '^Test' | awk 'NR % 3 == ${{ matrix.part }}')
           echo "$(wc -l <<<"$tests") tests"
+          SEEDS=4 FIRST=100 ROUNDS=60 PLAYERS=4 SERVERS=2 ../../game.test -test.v -test.timeout 40m -test.run '^TestLifeAtRandom$' 2>&1 | grep -vE 'INFO|WARN' | cut -c1-2500
           ../../game.test -test.timeout 10m -test.run "^($(paste -sd '|' <<<"$tests"))\$"
 
   # The game rules, and the simulation that checks the balance. It calculates for
