@@ -1,3 +1,5 @@
+import type { Plate } from '../plates/plate';
+
 // What stands on the plots of a yard, as plain data.
 
 export const buildingKinds = ['workshop', 'warehouse', 'office', 'fuel', 'wash'] as const;
@@ -14,6 +16,8 @@ export interface PlotView {
   site: { level: BuildingLevel; step: SiteStep } | null;
   /** The names of the service trucks of this workshop. Null for one that is on its way, because its bay stays free. */
   helpers?: readonly (string | null)[];
+  /** Their number plates, in the same order. */
+  plates?: readonly (Plate | null)[];
 }
 
 /** Where they stand on the plot, by the level of the workshop: along the front, and with the front out of a bay. During work on the building, they are inside. */
@@ -21,8 +25,8 @@ const bays: Record<BuildingLevel, readonly { x: number; z: number; turn: number 
   1: [{ x: -0.4, z: 3.5, turn: 180 }], 2: [{ x: -0.6, z: 4.4, turn: 180 }], 3: [{ x: -1.4, z: 4.45, turn: 180 }, { x: 4, z: 1.1, turn: -90 }],
 };
 /** Those who are at home, each in the own bay. */
-export const baysOf = ({ kind, level, site, helpers = [] }: PlotView): readonly { x: number; z: number; turn: number; name: string }[] =>
-  (kind === 'workshop' && level && !site ? bays[level].flatMap((bay, i) => (helpers[i] ? [{ ...bay, name: helpers[i] }] : [])) : []);
+export const baysOf = ({ kind, level, site, helpers = [], plates = [] }: PlotView): readonly { x: number; z: number; turn: number; name: string; plate?: Plate }[] =>
+  (kind === 'workshop' && level && !site ? bays[level].flatMap((bay, i) => (helpers[i] ? [{ ...bay, name: helpers[i], ...(plates[i] && { plate: plates[i] }) }] : [])) : []);
 
 /** The step of a building site at some moment. All three take the same time. */
 export function stepAt({ startedAt, endsAt }: { startedAt: number; endsAt: number }, now: number): SiteStep {

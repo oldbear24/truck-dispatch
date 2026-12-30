@@ -4,6 +4,7 @@ import type { BuildingKind, BuildingLevel, SiteStep } from './yard/plots';
 import type { PartId, Slot } from './garage/catalogue/parts';
 import type { TrailerType } from './garage/catalogue/trailers';
 import type { Paint, VehicleId } from './garage/catalogue/vehicles';
+import type { Plate } from './plates/plate';
 
 // Mirrors views.go, places.go, roads.go, freight.go, booking.go, report.go and notebook.go in server/internal/game.
 // Times are real time in Unix milliseconds. Driving progress is in game
@@ -19,6 +20,8 @@ export interface City {
   lat: number;
   /** The first one is where empty trips to the city end. */
   places: Place[];
+  /** False while the game waits for its part of the map. Then nobody can drive there. Missing on a server from before that. */
+  isOpen?: boolean;
 }
 
 /** What a place is made for. There is a symbol for each kind, see Icon.tsx. */
@@ -68,6 +71,8 @@ export interface Trailer {
   /** What selling pays now. Null when it cannot be sold alone. */
   value: number | null;
   lease: Lease | null;
+  /** Missing on a server from before number plates, as everywhere. */
+  plate?: Plate | null;
 }
 
 /** What is behind the truck on a trip. */
@@ -287,6 +292,9 @@ export interface Truck {
   service?: { isOn: boolean; /** Until the next one. At 0 it gets one when it leaves from a yard with a workshop. */ kmLeft: number } | null;
   /** It was washed in the own yard, and shines until then. */
   shinesUntil?: number | null;
+  plate?: Plate | null;
+  /** Of the trailer behind it. Null without one. */
+  trailerPlate?: Plate | null;
   /** Null for other companies. */
   own: Owned | null;
 }
@@ -512,7 +520,7 @@ export interface Wishes { fuel?: FuelChoice; service?: boolean }
 export interface Transaction {
   id: number;
   at: number;
-  kind: 'capital' | 'freight' | 'trip_costs' | 'correction' | 'vehicle' | 'sale' | 'lease' | 'deposit' | 'decoration' | 'advert' | 'dispatcher' | 'cancel_fee' | 'land' | 'building' | 'yard' | 'service_job';
+  kind: 'capital' | 'freight' | 'trip_costs' | 'correction' | 'vehicle' | 'sale' | 'lease' | 'deposit' | 'decoration' | 'advert' | 'dispatcher' | 'cancel_fee' | 'land' | 'building' | 'yard' | 'service_job' | 'plate';
   /** Cities of the trip, if there was one. */
   from: string | null;
   to: string | null;
@@ -871,6 +879,8 @@ export interface Prices {
   paint: number;
   /** The normal one first. */
   trailers?: OfferedTrailer[];
+  /** For an own text on a number plate. */
+  plate?: number;
 }
 
 type LeaseOffer = NonNullable<Offered['lease']>;
@@ -888,6 +898,10 @@ export interface OfferedTrailer {
   cargo: { id: string; /** Null for the whole year. */ season: Season | null; cities: string[] }[];
 }
 
+/** Vehicles, trailers and service trucks have number plates. */
+export type PlateOf = 'vehicles' | 'trailers' | 'service-trucks';
+/** An own text on a number plate. An empty one brings a usual plate back, for free. */
+export const setPlate = (of: PlateOf, id: number, text: string, price: number, key: string) => request<unknown>(`/api/${of}/${id}/plate`, { text, price, key });
 export const getDealer = () => request<Prices>('/api/dealer');
 export type How = 'buy' | 'lease';
 export const getVehicle = (order: { model: VehicleId; how: How; name: string }, key: string) => request<{ id: number }>('/api/vehicles', { ...order, key });
@@ -1139,6 +1153,7 @@ export interface ServiceTruck {
   companyName: string;
   name: string;
   city: string;
+  plate?: Plate | null;
   /** Null for other companies, like the last three. */
   helpsOthers: boolean | null;
   /** Null while it stands in the yard. */

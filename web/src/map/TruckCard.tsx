@@ -7,6 +7,7 @@ import { TankFact } from '../fuel/Tank';
 import { Icon } from '../Icon';
 import { endsOf, isFetching } from '../legs';
 import { Link } from '../Link';
+import { SmallPlate } from '../numbers/SmallPlate';
 import { Due } from '../panels/Money';
 import { Progress } from '../panels/Trucks';
 import { canRideAlong } from '../ride/company';
@@ -37,6 +38,7 @@ export function TruckCard({ truck, isMine, now, isFollowing, onFollow, onClose }
         <h2>{isMine ? <><Link to={{ panel: 'trucks', truck: truck.id }}>{name}</Link> <small>{typeName[type]} {number}</small></> : truck.companyName}</h2>
         <button type="button" className="tool" aria-label="Close card" title="Close (Escape)" onClick={onClose}><Icon name="close" /></button>
       </header>
+      <SmallPlate plate={truck.plate} />
       {isMine ? (
         <>
           <p>{truckState(truck, now, names)}</p>

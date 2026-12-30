@@ -208,6 +208,9 @@ export const moveTruck = (id: number, city: string, place: string, reason: strin
 /** Takes away what others should not read or see on a vehicle. */
 export const resetVehicle = (id: number, what: { name: boolean; sign: boolean; look: boolean }, reason: string) => request<Player>(`/api/admin/trucks/${id}/reset`, { ...what, reason });
 
+/** The vehicle gets a usual plate again. Every text is there only once in the whole game, so it is enough. */
+export const resetPlate = (text: string, reason: string) => request<Player>('/api/admin/plates/reset', { text, reason });
+
 export const getOffers = (city: string) => request<{ spoiler: string; offers: Offer[] }>(`/api/admin/freight?${new URLSearchParams({ city })}`);
 export const addOffer = (offer: NewOffer, reason: string, key: string) => request<unknown>('/api/admin/freight', { ...offer, reason, key });
 export const removeOffer = (id: number, reason: string) => request<unknown>(`/api/admin/freight/${id}/remove`, { reason });

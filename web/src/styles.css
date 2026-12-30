@@ -396,6 +396,9 @@ summary:hover { color: var(--headlight); }
 .city b { min-width: 1.25rem; padding: 0.1875rem 0.3125rem; font: 700 0.8125rem/1 var(--plate); color: #fff; background: var(--sign); border-radius: 0.3125rem; }
 .city.is-unseen:not(.is-goal, .is-start)::before { background: none; border-color: var(--haze); border-width: 2px; }
 .city.is-unseen:not(.is-goal, .is-start) .name { font-weight: 500; color: var(--haze); }
+/* The game has no roads there yet. */
+.city.is-closed:not(.is-goal, .is-start)::before { border-style: dashed; border-width: 1.5px; border-color: var(--worn); }
+.city.is-closed:not(.is-goal, .is-start) .name { font-style: italic; color: var(--worn); }
 /* A name that would cover something waits until the player comes nearer, see near.ts. */
 .city.is-left { right: -0.5rem; left: auto; flex-direction: row-reverse; }
 .city.is-left.is-goal { padding: 0 0 0 0.625rem; }

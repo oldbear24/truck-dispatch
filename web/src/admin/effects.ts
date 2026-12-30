@@ -15,6 +15,8 @@ export function resetText(name: string, what: { name: boolean; sign: boolean; lo
   return text + because(reason);
 }
 
+export const plateTakenText = (text: string, reason: string): string => `An admin has taken back the number plate ${text}. The vehicle has the usual one … again.${because(reason)}`;
+
 /** The cities and the place are names. */
 export function movedText({ name, trip, hasNext }: { name: string; trip: { to: string } | null; hasNext: boolean }, city: string, place: string, reason: string): string {
   return [

@@ -6,6 +6,8 @@ import { VehiclePicture } from '../garage';
 import { useDecision } from '../hooks/useDecision';
 import { Icon } from '../Icon';
 import { Link } from '../Link';
+import { OwnPlate } from '../numbers/PlatePart';
+import { SmallPlate } from '../numbers/SmallPlate';
 import { Confirm } from '../shop/Confirm';
 import { Showcase } from '../shop/Showcase';
 import { vehicleOfTrailer } from './look';
@@ -29,6 +31,7 @@ export function TrailerList({ fleet, chosen }: { fleet: Truck[]; chosen?: number
               <VehiclePicture vehicle={vehicleOfTrailer(t, fleet)} width={64} height={42} alt="" />
               <span className="called">{titleOf(t)}</span>
               <span className="state">{whereText(t, fleet, cityName)}</span>
+              <SmallPlate plate={t.plate} />
             </Link>
           </li>
         ))}
@@ -55,8 +58,9 @@ export function TrailerDetails({ trailer: t, fleet, homeCity, balance, onGone }:
       <div className="plan-head">
         <h2>{titleOf(t)}</h2>
         <p>{whereText(t, fleet, cityName)}.</p>
+        <SmallPlate plate={t.plate} />
       </div>
-      <div className="plan-side"><Showcase vehicle={vehicleOfTrailer(t, fleet)} /></div>
+      <div className="plan-side"><section className="its-look" aria-label="Its look"><Showcase vehicle={vehicleOfTrailer(t, fleet)} /><OwnPlate of="trailers" id={t.id} name={titleOf(t).toLowerCase()} plate={t.plate} balance={balance} /></section></div>
       <div className="plan-facts">
         <p className="about-trailer">{aboutTrailer[t.kind]}</p>
         {truck ? <Link to={{ panel: 'trucks', truck: truck.id }} className="plain">Show {truck.name}</Link>
@@ -119,7 +123,7 @@ export function ItsTrailer({ truck, then }: { truck: Truck; /** After its loads,
     <section className="trailer-part">
       <h3>Trailer</h3>
       {own ? (
-        <Link to={{ panel: 'trucks', trailer: own.id }} className="its-trailer"><Icon name={own.kind} /><span><b>{titleOf(own)}</b>{own.kind === 'curtain' ? 'For most loads' : 'For special loads'}</span></Link>
+        <Link to={{ panel: 'trucks', trailer: own.id }} className="its-trailer"><Icon name={own.kind} /><span><b>{titleOf(own)}</b>{own.kind === 'curtain' ? 'For most loads' : 'For special loads'}<SmallPlate plate={own.plate} /></span></Link>
       ) : <p>{truck.name} has no trailer now. It can drive empty, and it takes one by itself where a load needs one and a free one stands.</p>}
       {then !== undefined && <p className="hint">{then === null ? 'After its next loads, it has none.' : `After its next loads, it has a ${trailerName[then].toLowerCase()}.`}</p>}
     </section>
