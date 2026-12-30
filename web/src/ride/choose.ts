@@ -81,6 +81,12 @@ export function choose(ways: readonly Strand[], own: OwnRoad, isWater: (x: numbe
     const now = armsOf(reaches.filter((r) => !r.isOut));
     let isSame = true;
     for (const reach of reaches) {
+      // Nothing ends in a pond.
+      if (!reach.isOut && reach.way.kind !== 'motorway' && reach.long < 200 && ([0, 1] as const).some((k) => !isOnOwn(reach, k) && reach.ends[k] >= 0 && now.get(reach.ends[k]) === 1 && isWater(reach.way.x[k ? reach.to : reach.from]!, reach.way.z[k ? reach.to : reach.from]!))) {
+        reach.isOut = true;
+        isSame = false;
+        continue;
+      }
       if (reach.isOut || !(isShort(reach) || (reach.way.kind === 'road' && isTown(reach)))) continue;
       const lost = ([0, 1] as const).filter((k) => { const n = reach.ends[k]; return !isOnOwn(reach, k) && (n < 0 || now.get(n) === 1) && ((arms.get(n) ?? 0) > 1 || (n >= 0 && reach.long < blind)); });
       for (const k of lost) if ((arms.get(reach.ends[k]) ?? 0) > 1 && reachesOwn(reach, k)) {
@@ -142,7 +148,10 @@ function overlap(reach: Reach, cells: ReadonlyMap<number, readonly [reach: Reach
       if (Boolean(way.from[i]!.isBridge) !== Boolean(o.from[k]!.isBridge)) continue;
       const across = Math.abs(wx * dz - wz * dx) / (long * (Math.hypot(dx, dz) || 1));
       const isMeeting = [from, to].some((e) => way.node[e]! >= 0 && other.ends.includes(way.node[e]!) && Math.hypot(way.x[e]! - mx, way.z[e]! - mz) < needs + 3);
-      if (isMeeting || across > 0.6) continue;
+      if (isMeeting) continue;
+      // A track that crosses a road without a bridge would only lie on it.
+      if (across > 0.6 && way.kind === 'track' && o.kind !== 'track' && way.start !== 'own' && way.end !== 'own') return Infinity;
+      if (across > 0.6) continue;
       isOn = true;
       break;
     }

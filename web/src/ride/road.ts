@@ -51,7 +51,7 @@ export interface RoadPiece {
 }
 
 /** A bridge is at least this high above the land, and the road begins to rise this many samples before it. */
-const [bridgeHigh, rampLong] = [4.2, 26];
+const [bridgeHigh, rampLong] = [5.2, 28];
 /** The same for a tunnel below a river: metres from the road to the bottom of the river, and samples. */
 const [tunnelDeep, dipLong] = [9.5, 42];
 /** The land over a tunnel is at least this high above the road, and its hall is this high inside. */
@@ -106,7 +106,7 @@ export class Road implements OwnRoad {
   private readonly land: Float64Array;
   private readonly level: Float64Array;
   /** The other roads beside a piece that are not on the land. Whoever knows them sets this. */
-  liftedAt: (piece: number) => Lifted = () => ({ parts: [], above: [], joined: { right: new Set(), far: new Set() }, mouths: [] });
+  liftedAt: (piece: number) => Lifted = () => ({ parts: [], above: [], joined: { right: new Set(), far: new Set() }, below: new Set(), beside: { right: new Map(), far: new Map() }, mouths: [] });
 
   /** `landsAt` gives the land around a box, which has to be loaded already. */
   constructor(private path: Path, private stages: readonly Stage[], private landsAt: (box: Box) => Land[], natural: (x: number, z: number) => number = () => 0) {
@@ -379,15 +379,15 @@ export class Road implements OwnRoad {
     const things = new ThingsBuilder();
     const heights = Float32Array.from({ length: to - from + 1 }, (_, k) => this.heightAt(from + k));
 
+    const lifted = this.liftedAt(piece);
+    const { joined, below, beside } = lifted;
     interface Section extends Profile { at: (side: number, y?: number) => [number, number, number]; high: number; /** Height of the land. */ low: number; isDeck: boolean; isTunnel: boolean }
     const sections = Array.from({ length: to - from + 1 }, (_, k): Section => {
       const { x, z, dx, dz } = spotAt(path, from + k);
       const high = heights[k]!;
-      return { ...this.profileAt(from + k), high, low: this.groundAt(from + k), isDeck: this.isBridge(from + k), isTunnel: this.isTunnel(from + k), at: (side, y = 0) => [x - x0 - dz * side, high + y, z - z0 + dx * side] };
+      return { ...this.profileAt(from + k), high, low: this.groundAt(from + k), isDeck: this.isBridge(from + k) || below.has(from + k), isTunnel: this.isTunnel(from + k), at: (side, y = 0) => [x - x0 - dz * side, high + y, z - z0 + dx * side] };
     });
     const kind = this.kindAt((from + to) >> 1);
-    const lifted = this.liftedAt(piece);
-    const { joined } = lifted;
     // In front of a mouth there is no line, no pavement and no post.
     const mouths = [piece - 1, piece, piece + 1].flatMap((p) => (p < 0 ? [] : p === piece ? lifted.mouths : this.liftedAt(p).mouths)).map(({ mouth }) => mouth).sort((a, b) => a.from - b.from);
     /** The shares of a part between two samples where no road opens into this one. */
@@ -444,15 +444,21 @@ export class Road implements OwnRoad {
         for (const side of [1, -1]) strip((s) => (side > 0 ? s.right : s.far) - 1.4 * (side < 0 ? 1 : 0), (s) => (side > 0 ? s.right : s.far) + 1.4 * (side > 0 ? 1 : 0), 'concrete', 0.1);
       } else if (a.isTunnel === b.isTunnel) {
         // The banks. They reach the ground further out where the road is higher.
-        const foot = (s: Section) => 1.4 + (s.high - s.low) * 1.5;
-        const down = (s: Section, side: number, out: number): [number, number, number] => { const [x, , z] = s.at(side + out * foot(s)); return [x, s.low - 0.12, z]; };
+        const foot = (s: Section, i: number, side: 1 | -1) => {
+          const wish = 1.4 + (s.high - s.low) * 1.5;
+          const free = beside[side > 0 ? 'right' : 'far'].get(i);
+          return free === undefined ? wish : Math.max(0.05, Math.min(wish, free - 0.5));
+        };
+        const down = (s: Section, i: number, edge: number, side: 1 | -1): [number, number, number] => { const [x, , z] = s.at(edge + side * foot(s, i, side)); return [x, s.low - 0.12, z]; };
         // They begin a little lower, so that a road that joins is not under them.
         const mix = (p: readonly number[], q: readonly number[], t: number) => p.map((v, n) => v + (q[n]! - v) * t);
         for (const [edge, side] of [['right', 1], ['far', -1]] as const) for (const [t, u] of closed(side > 0, before, from + k)) {
-          const [near, away] = [[a.at(a[edge], -0.06), b.at(b[edge], -0.06)], [down(a, a[edge], side), down(b, b[edge], side)]] as const;
+          const [near, away] = [[a.at(a[edge], -0.06), b.at(b[edge], -0.06)], [down(a, before, a[edge], side), down(b, from + k, b[edge], side)]] as const;
+          const isWall = [[a, before], [b, from + k]].some(([s, i]) => (s as Section).high - (s as Section).low > 0.7 && foot(s as Section, i as number, side) < ((s as Section).high - (s as Section).low) * 0.8);
+          const tone = isWall ? 'concrete' : 'bank';
           const [p, q, r, v] = [mix(near[0], near[1], t), mix(away[0], away[1], t), mix(away[0], away[1], u), mix(near[0], near[1], u)];
-          if (side > 0) mesh.quad(p, q, r, v, 'bank');
-          else mesh.quad(q, p, v, r, 'bank');
+          if (side > 0) mesh.quad(p, q, r, v, tone);
+          else mesh.quad(q, p, v, r, tone);
         }
       }
 

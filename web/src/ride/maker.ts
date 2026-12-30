@@ -1,7 +1,7 @@
 import { createSquare, squareSize } from './land';
 import { chance, type Path } from './path';
 import { type Mesh, MeshBuilder, Near, type Piece } from './pieces';
-import { createNet, type Raised, type Lifted, liftIn, type Net, type NetLine } from './net';
+import { createNet, type Lifted, liftIn, type Net, type NetLine, type Raised, type Strand } from './net';
 import { naturalAt, placeOnMap, type Relief } from './relief';
 import { pieceLength, Road, type RoadPiece, unknown } from './road';
 import type { Stage } from './signs';
@@ -21,12 +21,22 @@ const mostTiles = 14;
 /** Metres around a tile in which other roads can change something in it. */
 const netMore = 200;
 
+/** The smallest value of each sample. */
+const closest = (all: readonly ReadonlyMap<number, number>[]) => {
+  const [first = new Map<number, number>(), ...others] = all;
+  if (!others.length) return first as Map<number, number>;
+  const sum = new Map(first);
+  for (const map of others) for (const [i, v] of map) sum.set(i, Math.min(sum.get(i) ?? Infinity, v));
+  return sum;
+};
+const noneLifted = (): Lifted => ({ parts: [], above: [], joined: { right: new Set(), far: new Set() }, below: new Set(), beside: { right: new Map(), far: new Map() }, mouths: [] });
+
 /** Makes the land and the road in pieces, and loads the tiles that they need. It runs in a worker, and in tests without one. */
 export class Maker {
   private tiles = new Map<string, Promise<Land>>();
   private lands = new Map<string, Land>();
   private near: Near;
-  private road: Road;
+  readonly road: Road;
   private surface: Surface;
   private nets = new Map<string, Net>();
   private lifts = new WeakMap<Net, Map<number, Lifted>>();
@@ -145,30 +155,41 @@ export class Maker {
       net = createNet(lines, this.path, this.near, this.road, isWater);
     } catch (e) {
       console.warn('The other roads of a tile are left out.', e);
-      net = { ways: [], links: new Map(), mouths: [], bends: [], metres: { all: 0, gone: 0 } };
+      net = { ways: [], links: new Map(), mouths: [], bends: [], ties: new Map(), bridges: [], metres: { all: 0, gone: 0 } };
     }
     this.nets.set(key, net);
     for (const old of [...this.nets.keys()].slice(0, -mostTiles)) this.nets.delete(old);
     return net;
   }
 
-  /** What rises above the land beside a piece, as the net of one tile has it. */
-  private liftIn(key: string, piece: number): Lifted {
+  /** What rises above the land beside the way in a tile. All of it is worked out together, because roads hold each other at their height. */
+  private liftAll(key: string): Map<number, Lifted> {
     const net = this.netOf(key);
     let all = this.lifts.get(net);
-    if (!all) this.lifts.set(net, all = new Map());
-    let lifted = all.get(piece);
-    if (!lifted) {
-      const from = piece * pieceLength;
-      try {
-        lifted = liftIn(net, this.road, (x, z) => this.surface.heightAt(x, z), from, from + pieceLength);
-      } catch (e) {
-        console.warn('Some bridges are left out.', e);
-        lifted = { parts: [], above: [], joined: { right: new Set(), far: new Set() }, mouths: [] };
-      }
-      all.set(piece, lifted);
+    if (all) return all;
+    this.lifts.set(net, all = new Map());
+    const samples = this.near.within(this.boxOfTile(key), 0);
+    if (!samples.length) return all;
+    let lifted = noneLifted();
+    try {
+      const [first, last] = samples.reduce(([a, b], i) => [Math.min(a, i), Math.max(b, i)], [Infinity, 0]);
+      lifted = liftIn(net, this.road, (x, z) => this.surface.heightAt(x, z), first - pieceLength, last + pieceLength);
+    } catch (e) {
+      console.warn('Some bridges are left out.', e);
     }
-    return lifted;
+    const at = (sample: number): Lifted => {
+      const piece = Math.floor(sample / pieceLength);
+      if (!all.has(piece)) all.set(piece, { ...lifted, parts: [], mouths: [] });
+      return all.get(piece)!;
+    };
+    for (const i of samples) at(i);
+    for (const part of lifted.parts) at(part.way.sample[part.at]!).parts.push(part);
+    for (const mouth of lifted.mouths) at(mouth.mouth.way.sample[mouth.mouth.atStart ? 0 : mouth.mouth.way.x.length - 1]!).mouths.push(mouth);
+    return all;
+  }
+
+  private liftIn(key: string, piece: number): Lifted {
+    return this.liftAll(key).get(piece) ?? noneLifted();
   }
 
   /** Close to the edge of a tile, two nets know a road. The one of the tile that the truck is in there draws it, and the other one leaves it flat. */
@@ -180,7 +201,21 @@ export class Maker {
   private liftedAt(piece: number): Lifted {
     const keys = this.tilesOf(piece);
     const all = keys.map((key) => ({ key, lifted: this.liftIn(key, piece) }));
-    return { parts: all.flatMap(({ key, lifted }) => (keys.length === 1 ? lifted.parts : lifted.parts.filter((p) => this.isDrawn(p, key)))), above: all.flatMap(({ lifted }) => lifted.above), joined: { right: new Set(all.flatMap(({ lifted }) => [...lifted.joined.right])), far: new Set(all.flatMap(({ lifted }) => [...lifted.joined.far])) }, mouths: all.flatMap(({ key, lifted }) => lifted.mouths.filter(({ mouth: { way, atStart } }) => this.isDrawn({ way, at: atStart ? 0 : way.x.length - 1 }, key))) };
+    return { parts: all.flatMap(({ key, lifted }) => (keys.length === 1 ? lifted.parts : lifted.parts.filter((p) => this.isDrawn(p, key)))), above: all.flatMap(({ lifted }) => lifted.above), joined: { right: new Set(all.flatMap(({ lifted }) => [...lifted.joined.right])), far: new Set(all.flatMap(({ lifted }) => [...lifted.joined.far])) }, below: new Set(all.flatMap(({ lifted }) => [...lifted.below])), beside: { right: closest(all.map(({ lifted }) => lifted.beside.right)), far: closest(all.map(({ lifted }) => lifted.beside.far)) }, mouths: all.flatMap(({ key, lifted }) => lifted.mouths.filter(({ mouth: { way, atStart } }) => this.isDrawn({ way, at: atStart ? 0 : way.x.length - 1 }, key))) };
+  }
+
+  /** The surfaces of all other roads beside a piece, with their heights, as they are drawn. Only tests need it. */
+  surfacesOf(piece: number): { way: Strand; at: number; from: number; to: number }[] {
+    return this.tilesOf(piece).flatMap((key) => {
+      const raised = new Map<Strand, Map<number, Raised>>();
+      for (const part of this.liftIn(key, piece).parts) { if (!raised.has(part.way)) raised.set(part.way, new Map()); raised.get(part.way)!.set(part.at, part); }
+      return this.netOf(key).ways.flatMap((way) => way.x.slice(1).flatMap((_, at) => {
+        if (way.sample[at]! < 0 || Math.floor(way.sample[at]! / pieceLength) !== piece || !this.isDrawn({ way, at }, key) || way.hidden[at]) return [];
+        const part = raised.get(way)?.get(at);
+        if (part) return this.road.isInWay(part) ? [] : [{ way, at, from: part.from, to: part.to }];
+        return [{ way, at, from: this.surface.heightAt(way.x[at]!, way.z[at]!), to: this.surface.heightAt(way.x[at + 1]!, way.z[at + 1]!) }];
+      }));
+    });
   }
 
   private keysIn(box: Box): string[] {

@@ -112,7 +112,7 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
   for (const { way, at } of around.raised) isRaised.set(way, (isRaised.get(way) ?? new Set()).add(at));
   const ways = (around.net?.ways ?? []).filter((w) => w.x.some((_, i) => i > 0 && touches(boxOfPart(w, i), wide)));
   const each = (kind: LineKind, see: (way: Strand, i: number) => void) => {
-    for (const way of ways) if (way.kind === kind) for (let i = 1; i < way.x.length; i++) if (touches(boxOfPart(way, i), wide) && !isRaised.get(way)?.has(i - 1)) see(way, i - 1);
+    for (const way of ways) if (way.kind === kind) for (let i = 1; i < way.x.length; i++) if (touches(boxOfPart(way, i), wide) && !isRaised.get(way)?.has(i - 1) && !way.hidden[i - 1]) see(way, i - 1);
   };
   for (const kind of order) each(kind, (way, i) => {
     const half = way.width / 2;

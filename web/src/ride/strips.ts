@@ -102,12 +102,13 @@ export function addRaised(mesh: MeshBuilder, parts: readonly Raised[], own: OwnR
       const wide = isPaved(kind) ? shoulderOf(isTown) : 0.45;
       for (const side of [-1, 1]) {
         // In a junction, the asphalt goes on.
-        if (way.bare[at]! & (side < 0 ? 1 : 2)) continue;
+        const room = way.free[side < 0 ? 0 : 1][at]!;
+        if (way.bare[at]! & (side < 0 ? 1 : 2) || room < 0.25) continue;
         strip(side < 0 ? -half - wide : half, side < 0 ? -half : half + wide, sideTone(isTown));
         const edge = side * (half + wide);
         // A bank needs room. Towards the own road there may be none, and then it becomes a wall.
         const foot = (i: number, high: number) => {
-          const wish = 0.5 + high * 1.5;
+          const wish = Math.max(0.05, Math.min(0.5 + high * 1.5, room - wide - 0.3));
           const [sample, away] = [way.sample[i]!, way.side[i]!];
           if (sample < 0) return wish;
           const { far, right } = own.edgesAt(Math.round(sample));
@@ -116,7 +117,7 @@ export function addRaised(mesh: MeshBuilder, parts: readonly Raised[], own: OwnR
           return isTowards ? Math.max(0.05, Math.min(wish, free)) : wish;
         };
         const [a, b] = [foot(at, from - low), foot(at + 1, to - end)];
-        const isWall = a < (from - low) * 0.8 || b < (to - end) * 0.8;
+        const isWall = (a < (from - low) * 0.8 && from - low > 0.4) || (b < (to - end) * 0.8 && to - end > 0.4);
         mesh.quad(corner(at, edge, from), corner(at + 1, edge, to), corner(at + 1, edge + side * b, end - 0.15), corner(at, edge + side * a, low - 0.15), isWall ? 'concrete' : 'bank');
       }
     }

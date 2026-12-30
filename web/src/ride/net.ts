@@ -33,6 +33,9 @@ export interface Net {
   /** Which points of which ways are at a junction. */
   links: ReadonlyMap<number, readonly [way: number, point: number][]>;
   mouths: Mouth[];
+  /** Parts of two roads that touch each other: at the same height, or the first one on a bridge over the second one. */
+  ties: ReadonlyMap<Strand, ReadonlyMap<number, readonly Touch[]>>;
+  bridges: { upper: Touch; lower: Touch }[];
   /** Round places on the land where two ends meet in a bend, which would have a gap outside. */
   bends: { x: number; z: number; way: Strand; at: number }[];
   /** Metres of other roads near the own one: all of them, and those that found no room. */
@@ -42,10 +45,16 @@ export interface Net {
 /** A part of a way between two of its points that is not on the land, with the height of both ends. */
 export interface Raised { way: Strand; at: number; from: number; to: number; /** The land at both ends. */ low: number; end: number; /** It is a bridge over the own road. */ isDeck: boolean }
 
+/** A point of a way. */
+export interface Touch { way: number; at: number }
+
 /** What rises above the land beside some samples of the own road. */
 export interface Lifted { parts: Raised[]; /** The samples at which something crosses above. */ above: number[]
   /** Samples at which another road joins on the right or on the far side, so that the edge of the own one is open there. */
   joined: { right: Set<number>; far: Set<number> };
+  /** Samples at which a road goes through below the own one, and metres beside it until the next lower road begins. */
+  below: Set<number>;
+  beside: { right: Map<number, number>; far: Map<number, number> };
   /** Roads that open into the own one, with their height. */
   mouths: { mouth: Mouth; y: number }[];
 }
@@ -69,6 +78,8 @@ const taper = 56;
 const farthest = 40;
 /** The lower side of a bridge above the road. The camera behind the truck has to fit under it, too. The bridge itself is this thick. */
 export const [above, thick] = [7, 0.9];
+/** The same over another road, where no camera has to pass. */
+const aboveOthers = 5.2;
 /** How steep roads lead up to a bridge, and to the own road. */
 const [slope, steep] = [0.105, 0.17];
 /** Metres that a road which joins lies lower than the own one, so that the own one is seen where both are. */
@@ -128,6 +139,10 @@ export interface Strand {
   /** Metres that its first and its last point are wider on each side. */
   flares: [number, number];
   isHalf: boolean;
+  /** Parts that lie inside a larger road, where nobody sees them. */
+  hidden: Uint8Array;
+  /** Metres beside each part, on its left and on its right, until the next road begins. */
+  free: [left: Float32Array, right: Float32Array];
   /** How far each point was moved away from the own road, until the roads are cut again. */
   moved?: Float64Array;
 }
@@ -238,7 +253,7 @@ export function createNet(lines: readonly NetLine[], path: Path, near: Near, own
   const mouths = ways.flatMap((s) => [true, false].flatMap((atStart) => { const edge = atStart ? s.edges.start : s.edges.end; return edge ? [createMouth(s, atStart, edge, own, (sample, side) => placeAt(path, sample, side))] : []; }));
   clearJunctions(ways, mouths);
   const bends = roundCorners(ways, links);
-  return { ways, links, mouths, bends, metres };
+  return { ways, links, mouths, bends, ...touches(ways, links), metres };
 }
 
 /** Some lines one after the other, with the points of all of them. */
@@ -310,7 +325,7 @@ function chain(lines: readonly NetLine[], nodes: Nodes): Chained[] {
 }
 
 function strandOf({ points, kind, from }: Chained, path: Path, near: Near, nodes: Nodes): Strand {
-  const s: Strand = { kind, width: widths[kind]!, from: [], x: [], z: [], node: [], sample: [], side: [], turn: [], along: [], start: null, end: null, slips: { start: false, end: false }, over: [], under: [], bare: new Uint8Array(0), isTown: new Uint8Array(0), edges: { start: null, end: null }, flares: [0, 0], isHalf: false };
+  const s: Strand = { kind, width: widths[kind]!, from: [], x: [], z: [], node: [], sample: [], side: [], turn: [], along: [], start: null, end: null, slips: { start: false, end: false }, over: [], under: [], bare: new Uint8Array(0), isTown: new Uint8Array(0), edges: { start: null, end: null }, flares: [0, 0], isHalf: false, free: [new Float32Array(0), new Float32Array(0)], hidden: new Uint8Array(0) };
   const [xs, zs] = [points.filter((_, i) => i % 2 === 0), points.filter((_, i) => i % 2)];
   const box: Box = [xs.reduce((a, b) => Math.min(a, b)), zs.reduce((a, b) => Math.min(a, b)), xs.reduce((a, b) => Math.max(a, b)), zs.reduce((a, b) => Math.max(a, b))];
   const isNear = near.within(box, seenTo).length > 0;
@@ -532,6 +547,98 @@ const isInRing = (ring: readonly number[], x: number, z: number): boolean => {
   }
   return is;
 };
+
+/** Where two roads touch, the first one of these decides. */
+const order: LineKind[] = ['motorway', 'dual', 'road', 'ramp', 'street', 'rail', 'track'];
+const isFirst = (ways: readonly Strand[], n: number, m: number) => { const [a, b] = [order.indexOf(ways[n]!.kind), order.indexOf(ways[m]!.kind)]; return a < b || (a === b && n < m); };
+
+/** Metres that a bank can be wide. */
+const widestBank = 14;
+
+/** Finds out where roads touch each other, and how much room there is beside them. */
+function touches(ways: readonly Strand[], links: Net['links']): Pick<Net, 'ties' | 'bridges'> {
+  const cell = 18;
+  const cells = new Map<number, [way: number, at: number][]>();
+  const keyOf = (x: number, z: number) => Math.floor(x / cell) * 100_003 + Math.floor(z / cell);
+  ways.forEach((s, n) => {
+    for (let i = 0; i + 1 < s.x.length; i++) {
+      if (s.sample[i]! < 0) continue;
+      const key = keyOf((s.x[i]! + s.x[i + 1]!) / 2, (s.z[i]! + s.z[i + 1]!) / 2);
+      const list = cells.get(key);
+      if (list) list.push([n, i]);
+      else cells.set(key, [[n, i]]);
+    }
+  });
+  const ties = new Map<Strand, Map<number, Touch[]>>();
+  const bridges: Net['bridges'] = [];
+  /** Two parts that touch: 1 if the first one is on a bridge there, -1 if the second one is, and 0 if neither is. */
+  interface Contact { n: number; i: number; m: number; k: number; is: number }
+  const contacts: Contact[] = [];
+  const isBridge = (s: Strand, i: number) => Boolean(s.from[i]!.isBridge || s.from[Math.min(s.from.length - 1, i + 1)]!.isBridge);
+  /** Both lead to a junction that is close, so they are at the same height. */
+  const isJoined = (n: number, i: number, m: number, k: number) => {
+    const [s, o] = [ways[n]!, ways[m]!];
+    for (let j = Math.max(0, i - 4); j <= Math.min(s.x.length - 1, i + 5); j++) if (s.node[j]! >= 0 && (links.get(s.node[j]!) ?? []).some(([w, at]) => w === m && Math.abs(at - k) < 6 && Math.abs(o.along[at]! - o.along[k]!) < 26)) return true;
+    return false;
+  };
+  ways.forEach((s, n) => {
+    s.hidden = new Uint8Array(s.x.length);
+    s.free = [new Float32Array(s.x.length).fill(widestBank), new Float32Array(s.x.length).fill(widestBank)];
+    for (let i = 0; i + 1 < s.x.length; i++) {
+      if (s.sample[i]! < 0) continue;
+      const [ax, az, bx, bz] = [s.x[i]!, s.z[i]!, s.x[i + 1]!, s.z[i + 1]!];
+      const [mx, mz] = [(ax + bx) / 2, (az + bz) / 2];
+      const long = Math.hypot(bx - ax, bz - az) || 1;
+      const [nx, nz] = [-(bz - az) / long, (bx - ax) / long];
+      for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const [m, k] of cells.get(keyOf(mx + u * cell, mz + v * cell)) ?? []) {
+        if (m === n && Math.abs(k - i) < 6) continue;
+        const o = ways[m]!;
+        const [cx, cz, dx, dz] = [o.x[k]!, o.z[k]!, o.x[k + 1]! - o.x[k]!, o.z[k + 1]! - o.z[k]!];
+        const square = dx * dx + dz * dz || 1;
+        /** Metres from a place to the asphalt of the other one. */
+        const away = (x: number, z: number) => { const t = Math.max(0, Math.min(1, ((x - cx) * dx + (z - cz) * dz) / square)); return Math.hypot(cx + dx * t - x, cz + dz * t - z) - o.width / 2; };
+        const middle = away(mx, mz);
+        if (middle > s.width / 2 + widestBank) continue;
+        if (middle < s.width / 2) {
+          const across = Math.abs((bx - ax) * dz - (bz - az) * dx) / (long * Math.sqrt(square));
+          if (n !== m) contacts.push({ n, i, m, k, is: isBridge(s, i) === isBridge(o, k) || across < 0.25 || isJoined(n, i, m, k) ? 0 : isBridge(s, i) ? 1 : -1 });
+          if (isFirst(ways, m, n) && isCarRoad(o.kind)) {
+            // Where it only crosses, its middle is enough. Beside the other one, all of it has to be inside.
+            const inside = across > 0.5 ? -0.3 : -s.width / 2;
+            if (away(ax, az) < inside && away(bx, bz) < inside) s.hidden[i] = 1;
+          }
+        }
+        for (const [side, free] of [[-1, s.free[0]], [1, s.free[1]]] as const) for (let far = 0; far < free[i]!; far += 0.7) {
+          const out = side * (s.width / 2 + far);
+          if (away(mx + nx * out, mz + nz * out) < 0.2) { free[i] = far; break; }
+        }
+      }
+    }
+  });
+  // A bridge is longer than its line on the map, so everything that touches there belongs to it.
+  const pairs = new Map<number, Contact[]>();
+  for (const c of contacts) {
+    const key = c.n * 10_007 + c.m;
+    const list = pairs.get(key);
+    if (list) list.push(c);
+    else pairs.set(key, [c]);
+  }
+  for (const list of pairs.values()) for (const c of list) {
+    const { along } = ways[c.n]!;
+    const is = c.is || list.find((d) => d.is && Math.abs(along[d.i]! - along[c.i]!) < 32 && Math.abs(ways[c.m]!.along[d.k]! - ways[c.m]!.along[c.k]!) < 32)?.is || 0;
+    if (is && !isJoined(c.n, c.i, c.m, c.k)) {
+      if (is > 0) bridges.push({ upper: { way: c.n, at: c.i }, lower: { way: c.m, at: c.k } });
+      continue;
+    }
+    const s = ways[c.n]!;
+    let of = ties.get(s);
+    if (!of) ties.set(s, of = new Map());
+    const at = of.get(c.i);
+    if (at) at.push({ way: c.m, at: c.k });
+    else of.set(c.i, [{ way: c.m, at: c.k }]);
+  }
+  return { ties, bridges };
+}
 
 /** Which way a road leads away from one of its ends. */
 const awayFrom = (s: Strand, i: number): [number, number] => {
@@ -970,7 +1077,102 @@ function isAbove(s: Strand, i: number, y: number, own: OwnRoad): boolean {
 const around = 48;
 
 /** Gives a height to all roads beside some samples that lead over the own one, down from there along the net, and to those that meet it. */
-export function liftIn({ ways, links, mouths }: Net, own: OwnRoad, landAt: (x: number, z: number) => number, first: number, last: number): Lifted {
+/** What the bank of the own road has to leave free. */
+function besideOwn(ways: readonly Strand[], own: OwnRoad, heightAt: (n: number, i: number) => number): Pick<Lifted, 'below' | 'beside'> {
+  const below = new Set<number>();
+  const beside = { right: new Map<number, number>(), far: new Map<number, number>() };
+  ways.forEach((s, n) => {
+    for (let i = 0; i + 1 < s.x.length; i++) {
+      const [a, b] = [s.sample[i]!, s.sample[i + 1]!];
+      if (a < 0 || b < 0 || s.hidden[i] || Math.abs(b - a) > 12) continue;
+      const wide = Math.ceil((s.width / 2 + 1) * Math.max(s.turn[i]!, s.turn[i + 1]!) / step);
+      for (let at = Math.floor(Math.min(a, b)) - wide; at <= Math.ceil(Math.max(a, b)) + wide; at++) {
+        const t = a === b ? 0 : Math.max(0, Math.min(1, (at - a) / (b - a)));
+        const side = s.side[i]! + (s.side[i + 1]! - s.side[i]!) * t;
+        const high = own.heightAt(at) - heightAt(n, i) - (heightAt(n, i + 1) - heightAt(n, i)) * t;
+        if (high < 0.35) continue;
+        const { far, right } = own.edgesAt(at);
+        const reaches = Math.max(Math.abs(s.side[i + 1]! - s.side[i]!) / 2 * Number(a === b || Math.abs(b - a) < 1), (s.width / 2) * (1 - 0.6 * s.turn[i]!));
+        const [toRight, toFar] = [side - reaches - right, far - side - reaches];
+        if (toRight < 0.3 && toFar < 0.3) {
+          if (high > 3.6) below.add(at);
+          continue;
+        }
+        if (toRight > 0) beside.right.set(at, Math.min(beside.right.get(at) ?? 99, toRight));
+        else if (toFar > 0) beside.far.set(at, Math.min(beside.far.get(at) ?? 99, toFar));
+      }
+    }
+  });
+  return { below, beside };
+}
+
+/** Steeper than this, nobody would build a road. */
+const steepest = 0.34;
+
+/**
+ * In the middle of large junctions, there is no place for everything. Where two roads are neither at the same height nor far enough above
+ * each other, or where one would be far too steep, the smaller one is left out, from one junction to the next.
+ */
+function hideConflicts(ways: readonly Strand[], links: Net['links'], ties: Net['ties'], bridges: Net['bridges'], own: OwnRoad, heightAt: (n: number, i: number) => number, landAt: (n: number, i: number) => number): void {
+  const isKnown = ({ sample }: Strand, i: number) => sample[i]! >= 0 && (sample[i + 1] ?? -1) >= 0;
+  const middle = (n: number, i: number) => (heightAt(n, i) + heightAt(n, i + 1)) / 2;
+  /** Hides everything around a part up to the next junctions. */
+  const hide = (n: number, i: number) => {
+    const s = ways[n]!;
+    const isJunction = (k: number) => s.node[k]! >= 0 && (links.get(s.node[k]!)?.length ?? 0) > 1;
+    let [from, to] = [i, i + 1];
+    while (from > 0 && !isJunction(from)) from--;
+    while (to < s.x.length - 1 && !isJunction(to)) to++;
+    for (let k = from; k < to; k++) s.hidden[k] ||= 2;
+  };
+  const isOut = (n: number, i: number) => ways[n]!.hidden[i] === 2;
+  ways.forEach((s, n) => {
+    for (let i = 0; i + 1 < s.x.length; i++) {
+      if (!isKnown(s, i) || s.hidden[i]) continue;
+      const long = Math.max(2.5, Math.hypot(s.x[i + 1]! - s.x[i]!, s.z[i + 1]! - s.z[i]!));
+      const isSteep = Math.abs(heightAt(n, i + 1) - heightAt(n, i)) / long > steepest && Math.abs(landAt(n, i + 1) - landAt(n, i)) / long < steepest / 2;
+      if (isSteep || heightAt(n, i) - landAt(n, i) > 17) {
+        hide(n, i);
+        continue;
+      }
+      // Beside the own road or on it, but not at its height, and too close to go below or above it.
+      const at = Math.round(s.sample[i]!);
+      const { far, right } = own.edgesAt(at);
+      const beside = Math.max(s.side[i]! - right, far - s.side[i]!) - (s.width / 2) * (1 - s.turn[i]!);
+      const high = own.heightAt(at) - heightAt(n, i);
+      if (beside < -0.4 && ((high > 0.9 && high < 4.2) || (high < -0.3 && high > -room))) hide(n, i);
+    }
+  });
+  const clash = (n: number, i: number, m: number, k: number, needs: number) => {
+    if (!isKnown(ways[n]!, i) || !isKnown(ways[m]!, k) || isOut(n, i) || isOut(m, k)) return;
+    const high = Math.abs(middle(n, i) - middle(m, k));
+    if (high < needs) return;
+    const [a, b] = isFirst(ways, n, m) ? [m, k] : [n, i];
+    hide(a, b);
+  };
+  for (const { upper, lower } of bridges) {
+    if (!isKnown(ways[upper.way]!, upper.at) || !isKnown(ways[lower.way]!, lower.at) || isOut(upper.way, upper.at) || isOut(lower.way, lower.at)) continue;
+    if (middle(upper.way, upper.at) - middle(lower.way, lower.at) < room) clash(upper.way, upper.at, lower.way, lower.at, -1);
+  }
+  ways.forEach((s, n) => ties.get(s)?.forEach((list, i) => { for (const { way: m, at: k } of list) if (n < m) clash(n, i, m, k, 0.7); }));
+  // What lost its other end in this way is no road any more.
+  for (let round = 0; round < 4; round++) {
+    let isSame = true;
+    ways.forEach((s, n) => {
+      if (s.kind === 'motorway' || s.kind === 'dual') return;
+      for (const [i, part] of [[0, 0], [s.x.length - 1, s.x.length - 2]] as const) {
+        if (s.hidden[part] === 2 || (i ? s.end : s.start) || s.along.at(-1)! > 110) continue;
+        const list = links.get(s.node[i]!) ?? [];
+        if (list.length < 2 || list.some(([m, k]) => m !== n && [k - 1, k].some((at) => at >= 0 && at < ways[m]!.x.length - 1 && ways[m]!.hidden[at] !== 2))) continue;
+        hide(n, part);
+        isSame = false;
+      }
+    });
+    if (isSame) break;
+  }
+}
+
+export function liftIn({ ways, links, mouths, ties, bridges }: Net, own: OwnRoad, landAt: (x: number, z: number) => number, first: number, last: number): Lifted {
   const found: number[] = [];
   const lands = new Map<Strand, Float64Array>();
   const land = (s: Strand, i: number) => {
@@ -986,7 +1188,26 @@ export function liftIn({ ways, links, mouths }: Net, own: OwnRoad, landAt: (x: n
   /** Goes along the net from some points, and gives each other one the best value that reaches it. */
   const spread = (sources: readonly [value: number, way: number, point: number][], change: number, isBetter: (a: number, b: number) => boolean): Heights => {
     const best: Heights = new Map();
+    // The best one is always on top, as in a heap.
     const open: Point[] = [];
+    const push = (point: Point) => {
+      let i = open.length;
+      open.push(point);
+      for (let up = (i - 1) >> 1; i > 0 && isBetter(open[i]![0], open[up]![0]); i = up, up = (i - 1) >> 1) [open[i], open[up]] = [open[up]!, open[i]!];
+    };
+    const pop = (): Point => {
+      const top = open[0]!;
+      const last = open.pop()!;
+      if (!open.length) return top;
+      open[0] = last;
+      for (let i = 0; ;) {
+        let next = i;
+        for (const k of [2 * i + 1, 2 * i + 2]) if (k < open.length && isBetter(open[k]![0], open[next]![0])) next = k;
+        if (next === i) return top;
+        [open[i], open[next]] = [open[next]!, open[i]!];
+        i = next;
+      }
+    };
     const set = (value: number, n: number, i: number, origin: number) => {
       const s = ways[n]!;
       // Below the land, or high above it, nothing has to be known any more.
@@ -996,19 +1217,16 @@ export function liftIn({ ways, links, mouths }: Net, own: OwnRoad, landAt: (x: n
       const old = of.get(i);
       if (old !== undefined && !isBetter(value, old[0])) return;
       of.set(i, [value, origin]);
-      open.push([value, n, i, origin]);
+      push([value, n, i, origin]);
     };
     for (const [value, n, i] of sources) set(value, n, i, value);
     while (open.length) {
-      let next = 0;
-      for (let k = 1; k < open.length; k++) if (isBetter(open[k]![0], open[next]![0])) next = k;
-      const [value, n, i, origin] = open[next]!;
-      open[next] = open.at(-1)!;
-      open.pop();
+      const [value, n, i, origin] = pop();
       if (best.get(n)!.get(i)![0] !== value) continue;
       const s = ways[n]!;
       for (const k of [i - 1, i + 1]) if (k >= 0 && k < s.x.length) set(value + change * Math.hypot(s.x[k]! - s.x[i]!, s.z[k]! - s.z[i]!), n, k, origin);
       if (s.node[i]! >= 0) for (const [m, k] of links.get(s.node[i]!) ?? []) if (m !== n || k !== i) set(value, m, k, origin);
+      for (const { way, at } of ties.get(s)?.get(i) ?? []) set(value, way, at, origin);
     }
     return best;
   };
@@ -1051,8 +1269,67 @@ export function liftIn({ ways, links, mouths }: Net, own: OwnRoad, landAt: (x: n
       }
     }
   });
-  const [up, down, meet] = [spread(tops, -slope, (a, b) => a > b), spread(limits, steep, (a, b) => a < b), spread([...limits, ...banks], -steep, (a, b) => a > b)];
+  let up: Heights, down: Heights, meet: Heights;
+  let settled: Float64Array[] = [];
+  const byOrder = ways.map((_, n) => n).sort((a, b) => (isFirst(ways, a, b) ? -1 : 1));
+  const lift = () => {
+    up = spread(tops, -slope, (a, b) => a > b);
+    down = spread(limits, steep, (a, b) => a < b);
+    meet = spread([...limits, ...banks], -steep, (a, b) => a > b);
+    settle();
+  };
+  /** The larger road decides about the height where two touch each other, and the other one is there in time. */
+  const settle = () => {
+    settled = [];
+    const has = (n: number) => decks.has(ways[n]!);
+    const kindOf = (n: number) => order.indexOf(ways[n]!.kind);
+    for (const n of byOrder.toSorted((a, b) => kindOf(a) - kindOf(b) || Number(has(b)) - Number(has(a)) || a - b)) {
+      const s = ways[n]!;
+      const own = Float64Array.from(s.x, (_, i) => (s.sample[i]! < 0 ? 0 : wishOf(n, i) ?? land(s, i)));
+      settled[n] = own;
+      const of = ties.get(s);
+      if (!of) continue;
+      const pulls: { at: number; by: number }[] = [];
+      for (let i = 0; i < s.x.length; i++) {
+        if (s.sample[i]! < 0) continue;
+        if (decks.get(s)?.has(i)) {
+          pulls.push({ at: i, by: 0 });
+          continue;
+        }
+        let [best, by]: [number, number | null] = [Infinity, null];
+        for (const { way: m, at } of [...(of.get(i - 1) ?? []), ...(of.get(i) ?? [])]) {
+          if (!settled[m] || m === n) continue;
+          const o = ways[m]!;
+          for (let k = Math.max(0, at - 1); k <= Math.min(o.x.length - 2, at + 1); k++) {
+            if (o.sample[k]! < 0 || o.sample[k + 1]! < 0) continue;
+            const [dx, dz] = [o.x[k + 1]! - o.x[k]!, o.z[k + 1]! - o.z[k]!];
+            const t = Math.max(0, Math.min(1, ((s.x[i]! - o.x[k]!) * dx + (s.z[i]! - o.z[k]!) * dz) / (dx * dx + dz * dz || 1)));
+            const away = Math.hypot(o.x[k]! + dx * t - s.x[i]!, o.z[k]! + dz * t - s.z[i]!);
+            if (away < best && away < (s.width + o.width) / 2 + 0.3) [best, by] = [away, settled[m]![k]! + (settled[m]![k + 1]! - settled[m]![k]!) * t];
+          }
+        }
+        if (by !== null) pulls.push({ at: i, by: by - own[i]! });
+      }
+      if (!pulls.length) continue;
+      const before = own.slice();
+      let next = 0;
+      for (let i = 0; i < own.length; i++) {
+        while (next < pulls.length && pulls[next]!.at < i) next++;
+        const [a, b] = [next > 0 && pulls[next]?.at !== i ? pulls[next - 1] : undefined, pulls[next]];
+        if (b?.at === i) { own[i] = before[i]! + b.by; continue; }
+        const reachOf = (p: { by: number }) => 14 + Math.abs(p.by) / 0.12;
+        const [u, v] = [a, b].map((p) => (p ? smooth(1 - Math.abs(s.along[p.at]! - s.along[i]!) / reachOf(p)) : 0)) as [number, number];
+        if (u + v > 0) own[i] = before[i]! + ((a?.by ?? 0) * u + (b?.by ?? 0) * v) / Math.max(1, u + v);
+      }
+    }
+  };
   const heightOf = (n: number, i: number): number | null => {
+    const s = ways[n]!;
+    if (s.sample[i]! < 0) return null;
+    const high = settled[n]![i]!;
+    return high > land(s, i) + 0.08 || decks.get(s)?.has(i) ? high : null;
+  };
+  const wishOf = (n: number, i: number): number | null => {
     const s = ways[n]!;
     const [top, limit] = [up.get(n)?.get(i), down.get(n)?.get(i)];
     const [a, b] = [top?.[0], meet.get(n)?.get(i)?.[0]];
@@ -1070,10 +1347,33 @@ export function liftIn({ ways, links, mouths }: Net, own: OwnRoad, landAt: (x: n
       const reaches = (s.width / 2 + 0.6) * (1 - 0.7 * s.turn[i]!);
       if (s.side[i]! < right + reaches && s.side[i]! > far - reaches) high = Math.min(high, lowOn(own, s.sample[i]!, s.width) - under);
     }
-    return high > ground + 0.08 || decks.get(s)?.has(i) ? high : null;
+    return high;
   };
+  lift();
+  // Bridges of other roads over each other. A road below can be high itself, so this goes on until all have enough room.
+  for (let round = 0; round < 4; round++) {
+    let isDone = true;
+    for (const { upper, lower } of bridges) {
+      const [s, o] = [ways[upper.way]!, ways[lower.way]!];
+      if (!isHere(s.sample[upper.at]!, 0)) continue;
+      const below = Math.max(heightOf(lower.way, lower.at) ?? land(o, lower.at), heightOf(lower.way, lower.at + 1) ?? land(o, lower.at + 1));
+      const deck = decks.get(s) ?? new Set<number>();
+      decks.set(s, deck);
+      for (const i of [upper.at, upper.at + 1]) {
+        deck.add(i);
+        const high = heightOf(upper.way, i) ?? land(s, i);
+        if (high > below + aboveOthers + thick - 0.1) continue;
+        tops.push([below + aboveOthers + thick, upper.way, i]);
+        isDone = false;
+      }
+    }
+    if (isDone) break;
+    lift();
+  }
+  hideConflicts(ways, links, ties, bridges, own, (n, i) => heightOf(n, i) ?? land(ways[n]!, i), (n, i) => land(ways[n]!, i));
   const open: Lifted['mouths'] = mouths.flatMap((mouth) => {
     const s = mouth.way;
+    if (s.hidden[mouth.atStart ? 0 : s.x.length - 2]) return [];
     const i = mouth.atStart ? 0 : s.x.length - 1;
     return s.sample[i]! >= first && s.sample[i]! < last ? [{ mouth, y: heightOf(ways.indexOf(s), i) ?? land(s, i) + 0.03 }] : [];
   });
@@ -1082,13 +1382,16 @@ export function liftIn({ ways, links, mouths }: Net, own: OwnRoad, landAt: (x: n
     const s = ways[n]!;
     const deck = decks.get(s);
     for (let i = 0; i < s.x.length - 1; i++) {
-      if (s.sample[i]! < first || s.sample[i]! >= last) continue;
+      if (s.sample[i]! < first || s.sample[i]! >= last || s.hidden[i]) continue;
       const [a, b] = [heightOf(n, i), heightOf(n, i + 1)];
       if (a === null && b === null) continue;
       const [low, end] = [land(s, i), s.sample[i + 1]! >= 0 ? land(s, i + 1) : land(s, i)];
-      if (isInRoom(s, i, a ?? low, b ?? end, own)) continue;
+      if (isInRoom(s, i, a ?? low, b ?? end, own)) {
+        s.hidden[i] = 2;
+        continue;
+      }
       parts.push({ way: s, at: i, from: a ?? low + 0.03, to: b ?? end + 0.03, low, end, isDeck: Boolean(deck?.has(i) && deck.has(i + 1)) || isAbove(s, i, a ?? low, own) || isAbove(s, i + 1, b ?? end, own) });
     }
   }
-  return { parts, above: [...new Set(found)].sort((a, b) => a - b), joined, mouths: open };
+  return { parts, above: [...new Set(found)].sort((a, b) => a - b), joined, ...besideOwn(ways, own, (n, i) => heightOf(n, i) ?? land(ways[n]!, i)), mouths: open };
 }
