@@ -10,6 +10,7 @@ import { mainMeters } from '../legs';
 import { Link } from '../Link';
 import { laneText, tripEnds } from '../names';
 import { withChecks } from '../road/avoided';
+import { Icon } from '../Icon';
 import { OnTheWay } from '../road/OnTheWay';
 import { RecordBook } from '../records/RecordBook';
 import { loadText } from '../text';
@@ -106,6 +107,7 @@ function Result({ trip: t, speed }: { trip: TripReport; speed: number }) {
         <Breakdown caption={t.reward === null ? 'What this trip cost' : 'What this trip earned'} reward={t.reward} penalty={t.penalty} costs={t.costs} profit={t.profit} />
         <Approach legs={t.legs}>The load waited there, and nobody paid for this short drive.</Approach>
         <OnTheWay {...t} speed={speed} isOver />
+        {t.serviceTrucks?.map((s, i) => <p key={i} className="on-the-way"><Icon name="wrench" /><span>{s.kind === 'own' ? `${s.name} came from your yard to help.` : `${s.name} of ${s.companyName} came to help.`}</span></p>)}
         {t.late && <p className="hint">Customers count a delay in game hours.</p>}
       </div>
       <div className="plan-side">

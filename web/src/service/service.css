@@ -1,0 +1,54 @@
+/* Service trucks and the calls for them. */
+.service-sign { --size: 1.625rem; display: block; flex: none; width: auto; height: var(--size); overflow: visible; }
+.service-sign :is(.edge, .lamp-edge) { fill: none; stroke: #0d141b; stroke-width: 6; stroke-linejoin: round; stroke-linecap: round; }
+.service-sign .crane { fill: none; stroke: #ff7a2f; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.service-sign .body { fill: #f4f6f7; stroke: #fff; stroke-width: 2; stroke-linejoin: round; }
+.service-sign .stripe { fill: none; stroke: #ff7a2f; stroke-width: 3; stroke-dasharray: 4 3; }
+.service-sign .window { fill: var(--ink); }
+.service-sign .lamp { fill: #ff7a2f; }
+.service-sign .wheel { fill: var(--ink); stroke: #fff; stroke-width: 1.75; }
+.service-sign.is-foreign { --size: 1.25rem; }
+.service-sign.is-foreign .body { fill: #8597a8; stroke: #cfd9e2; }
+
+.service-pin { position: relative; padding: 0; background: none; border: 0; border-radius: 0.375rem; }
+.service-pin .service-sign { transition: height var(--quick); }
+.service-pin[aria-pressed='true'] .service-sign { --size: 2.125rem; }
+.is-far .service-sign.is-foreign { scale: 0.8; }
+.call-pin { position: absolute; top: -0.9375rem; left: -0.9375rem; display: grid; place-items: center; width: 1.875rem; height: 1.875rem; padding: 0; color: #0d141b; background: var(--work); border: 2px solid #fff; border-radius: 50% 50% 50% 0.25rem; box-shadow: 0 0 0 1.5px #0d141b; transition: scale var(--quick); }
+.call-pin .icon { width: 1.125rem; height: 1.125rem; stroke-width: 2.25; }
+.call-pin:is(:hover, [aria-pressed='true']) { scale: 1.2; }
+@media (pointer: coarse) {
+  :is(.call-pin, .service-pin)::before { content: ''; position: absolute; inset: -0.5rem; }
+}
+
+.service-station { margin: 0.75rem 0; padding: 0.75rem; background: var(--raised); border-radius: 0.625rem; }
+.service-station h3 { font-size: 1rem; }
+.service-station h3:not(:first-child) { margin-top: 0.875rem; }
+.calls { display: grid; gap: 0.375rem; margin-top: 0.375rem; }
+.calls li { background: var(--asphalt); border: 1px solid var(--line); border-radius: 0.625rem; }
+.calls li:has([aria-expanded='true']) { border-color: var(--amber); }
+.call-line { display: grid; grid-template-columns: 1fr auto; gap: 0 0.75rem; width: 100%; padding: 0.5rem 0.75rem; text-align: left; background: none; border: 0; border-radius: 0.625rem; }
+.call-line b, .call-card li b { font: 700 1.0625rem/1.3 var(--plate); }
+.call-line span, .call-card li span { font-size: 0.9375rem; color: var(--haze); font-variant-numeric: tabular-nums; }
+.calls .quiet { display: inline-block; margin: 0 0.75rem 0.625rem; }
+.call-offer { display: grid; gap: 0.625rem; }
+.calls .call-offer { padding: 0 0.75rem 0.625rem; }
+.call-sum { display: flex; flex-wrap: wrap; gap: 0 0.75rem; align-items: baseline; justify-content: space-between; }
+.call-sum span { color: var(--haze); }
+.call-sum b { font: 700 1.1875rem/1.4 var(--plate); }
+.call-offer .notice { margin: 0; }
+
+.service-row { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.75rem; align-items: center; margin-top: 0.375rem; }
+.service-row + .service-row { padding-top: 0.75rem; margin-top: 0.75rem; border-top: 1px solid var(--line); }
+.service-row > :not(.service-sign, .service-name) { grid-column: 1 / -1; }
+.service-name { display: flex; gap: 0.5rem; align-items: baseline; justify-content: space-between; }
+.service-name b { font: 700 1.0625rem/1.3 var(--plate); }
+.service-name input { flex: 1; min-width: 0; padding: 0.375rem 0.625rem; color: inherit; background: var(--well); border: 1px solid var(--line); border-radius: 0.5rem; }
+.service-row .quiet .icon { width: 1rem; height: 1rem; margin-right: 0.25rem; vertical-align: -0.125rem; }
+.service-row .quiet { font-size: 0.9375rem; }
+
+.card.call-card { border-color: var(--work); }
+.call-card li { display: grid; grid-template-columns: 1fr auto; gap: 0 0.75rem; padding: 0.25rem 0.75rem; }
+.call-card > .plain { display: block; margin: 0.375rem; text-align: center; }
+.next-truck { margin-bottom: 0.625rem; }
+.next-truck a { text-decoration: underline; text-decoration-color: var(--worn); text-underline-offset: 0.2em; }

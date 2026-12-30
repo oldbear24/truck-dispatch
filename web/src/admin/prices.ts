@@ -12,6 +12,10 @@ export const priceText: Record<string, { name: string; about: string }> = {
   tollPerKm: { name: 'Tolls', about: 'For each km of a trip.' },
   wagePerHour: { name: 'Wages', about: 'For each paid hour of the driver.' },
   upkeepPerKm: { name: 'Maintenance', about: 'For each km of a trip.' },
+  yardPrices: { name: 'Prices for yards', about: 'Land, larger yards, buildings and moving. 100 % is the usual price.' },
+  yardCosts: { name: 'Costs of buildings', about: 'What all buildings cost every 7 game days. 100 % is usual.' },
+  yardEarnings: { name: 'Earnings of buildings', about: 'What warehouses, fuel stations and truck washes bring. 100 % is usual.' },
+  callPay: { name: 'Pay for calls', about: 'What strangers pay for the help of a service truck. They always pay at least what the drive costs.' },
   freightPay: { name: 'Pay for freight', about: 'What customers pay for new loads, compared with usual.' },
 };
 

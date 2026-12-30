@@ -11,10 +11,23 @@ import { Trouble } from './Trouble';
 const kindName: Record<Transaction['kind'], string> = {
   capital: 'Start capital', freight: 'Paid freight', trip_costs: 'Trip costs', correction: 'Correction by an admin',
   vehicle: 'Vehicle bought', sale: 'Vehicle sold', lease: 'Lease payment', deposit: 'Lease deposit', decoration: 'Parts and paint', advert: 'Job advert',
-  dispatcher: 'Wage of the dispatcher', cancel_fee: 'Fee for a cancelled load',
+  dispatcher: 'Wage of the dispatcher', cancel_fee: 'Fee for a cancelled load', land: 'Land for a yard', building: 'Building in the yard', yard: 'Bill of your yards',
+  service_job: 'Work of your service truck',
 };
 
 const aboutTrailer: Partial<Record<Transaction['kind'], string>> = { vehicle: 'Trailer bought', sale: 'Trailer sold' };
+
+/** The parts of a line about yards and service trucks, in words. */
+const partName: Record<string, string> = { yard_income: 'Your buildings brought', yard: 'They cost', service_income: 'Paid for the help', service: 'The drive cost' };
+
+/** What a line is about. Money that comes back has another name than what was paid. */
+export function lineName({ kind, amount, trailer, yard }: Pick<Transaction, 'kind' | 'amount' | 'trailer' | 'yard'>): string {
+  if (kind === 'deposit' && amount > 0) return 'Lease deposit back';
+  if (amount > 0 && kind === 'land') return 'Money back for a yard';
+  if (amount > 0 && kind === 'building') return 'Money back for a building';
+  if (kind === 'decoration' && yard) return 'Decoration of the yard';
+  return (trailer && aboutTrailer[kind]) || (kindName[kind] ?? 'Something new');
+}
 
 /** The bank account: what came in, what went out and what for. The live balance also tells when there is something new. */
 export function Bank({ balance }: { balance: number | null }) {
@@ -51,15 +64,17 @@ function Line({ transaction: t, isNew }: { transaction: Transaction; isNew: bool
   const names = useNames();
   return (
     <li className={isNew ? 'is-new' : undefined}>
-      <span className="what">{t.kind === 'deposit' && t.amount > 0 ? 'Lease deposit back' : (t.trailer && aboutTrailer[t.kind]) || (kindName[t.kind] ?? 'Something new')}</span>
+      <span className="what">{lineName(t)}</span>
       <span className="amount">{moneyChange(t.amount)}</span>
       {t.from && t.to && <span className="lane">{laneText(names, { from: t.from, to: t.to })}</span>}
       {t.vehicle && <span className="lane">{t.vehicle}</span>}
       {t.trailer && <span className="lane">{trailerName[t.trailer]}</span>}
+      {(t.yard || t.what) && <span className="lane">{[t.what, t.yard && names.city(t.yard)].filter(Boolean).join(', ')}</span>}
       {t.reason && <span className="lane">Reason: {t.reason}</span>}
       {t.kind === 'trip_costs' && (
         <ul>{costLines(t.parts).map((c) => <li key={c.name}>{c.name} {exactMoney(-c.cents)}</li>)}</ul>
       )}
+      {(t.kind === 'yard' || t.kind === 'service_job') && <ul>{Object.entries(t.parts).filter(([part, cents]) => partName[part] && cents !== 0).map(([part, cents]) => <li key={part}>{partName[part]} {exactMoney(Math.abs(cents))}</li>)}</ul>}
       <span className="when">{past(t.at)}</span>
       <span className="after">Balance {exactMoney(t.balance)}</span>
     </li>

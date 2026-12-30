@@ -1,6 +1,6 @@
 // Only for development: yards as in the yard contract, on top of a server that has none. main.tsx loads it with
 // `VITE_FAKE_YARD=1 npm run dev`, and it never gets into a build. The number is how many times faster than in the game they build.
-import type { Dispatcher, Freight, LevelTerms, Plot, PublicYard, Site, Truck, World, Yard, YardCatalogue, YardOnMap } from '../api';
+import type { Call, Dispatcher, DriverMessage, Freight, LevelTerms, Plot, PublicYard, RoutePoint, ServiceJob, ServiceTruck, Site, Truck, World, Yard, YardCatalogue, YardOnMap } from '../api';
 import { priceOf } from '../yard/decor/rules';
 import type { YardSize } from '../yard/plan';
 import type { BuildingKind, BuildingLevel } from '../yard/plots';
@@ -24,13 +24,13 @@ const catalogue: YardCatalogue = {
     medium: { plots: 6, truckPlaces: 12, sites: 1, allows: allows([3, 3, 3, 2, 2], 2), grow: { price: 18_000_000, hours: 96 } },
     large: { plots: 10, truckPlaces: 30, sites: 2, allows: allows([3, 3, 3, 3, 3], 6), grow: null },
   },
-  buildings, billDays: 7, stop: { freeMinutes: 10, percentLater: 50 }, land: { price: 2_500_000, percentBack: 40, move: 500_000 },
+  buildings, billDays: 7, nextTruck: { price: 145_000, brings: 238_000 }, stop: { freeMinutes: 10, percentLater: 50 }, land: { price: 2_500_000, percentBack: 40, move: 500_000 },
 };
 
 const key = 'fake-yards';
 const query = new URLSearchParams(location.search);
 const free = (size: YardSize): Plot[] => Array.from({ length: catalogue.sizes[size].plots }, (_, i) => ({ plot: i + 1, kind: null, level: 0, site: null }));
-interface Saved { yards: Yard[]; spent: number; service: Record<number, boolean>; second: Dispatcher['person'] }
+interface Saved { yards: Yard[]; spent: number; service: Record<number, boolean>; second: Dispatcher['person']; helpers?: Record<number, { name: string; helpsOthers: boolean; job: ServiceJob | null; done: number }>; taken?: number[]; answered?: boolean }
 let saved: Saved | null = JSON.parse(localStorage.getItem(key) ?? 'null');
 let world: World | null = null;
 let homeCity = '';
@@ -63,6 +63,65 @@ const freeSites = (city: string) => (isFull(city) ? [] : sitesOf(city).filter((s
 const others = (): YardOnMap[] => [...new Map([...known.values()].filter((t) => t.companyId !== companyId).map((t) => [t.companyId, t.companyName])).entries()].flatMap(([id, name]) =>
   yardsOf(id).flatMap(({ id: yard, city, size, site }) => (site ? [{ id: yard, companyId: id, name, city, size, site, colours: [['#2f6db4', '#f4f6f7'], ['#b8322a', '#f3e6c3'], ['#3f8f5a', '#1d2730']][id % 3] as [string, string], isBuilding: true }] : [])));
 const everyYard = (): YardOnMap[] => [...now().yards.flatMap((y) => (y.site ? [{ id: y.id, companyId, name: 'You', city: y.city, size: y.size, site: y.site, colours: ['#5fa23f', '#f3e6c3'] as [string, string], isBuilding: y.growsUntil !== null || y.plots.some((p) => p.site) }] : [])), ...others()];
+
+// Service trucks. Everybody stands on a straight line from the yard, because there is no route planner here.
+const helperNames = ['Helper', 'Wrench', 'Old Reliable'];
+const spots = [['flat_tyre', 'camper', 0.35, 0.12, 'Mill Village'], ['battery', 'tractor', -0.2, 0.3, 'Long Meadow'], ['belt', 'motorbike', 0.05, -0.42, 'Quarry Hill']] as const;
+/** The road "fake-7-1" leads from the yard 7 to its spot 1. */
+function roadOf(id: string): RoutePoint[] {
+  const [, yard, spot] = id.split('-').map(Number) as [number, number, number];
+  const from = everyYard().find((y) => y.id === yard)?.site;
+  const [, , east, north] = spots[spot]!;
+  return from ? Array.from({ length: 21 }, (_, i): RoutePoint => [from.lon + (east * i) / 20, from.lat + (north * i) / 20 + 0.02 * Math.sin((i / 20) * Math.PI), i * 2]) : [];
+}
+const inGame = (minutes: number) => inReal(minutes / 60);
+function jobFor(kind: ServiceJob['kind'], yard: number, spot: number, more: Partial<ServiceJob> = {}): ServiceJob {
+  const [cause, vehicle, , , near] = spots[spot]!;
+  const startsAt = Date.now() + inGame(10);
+  return { kind, truckId: null, vehicle: kind === 'stranger' ? vehicle : null, cause, near, routeId: `fake-${yard}-${spot}`, startsAt, thereAt: startsAt + inGame(40), readyAt: startsAt + inGame(80), backAt: startsAt + inGame(120), pays: 6600, costs: 2300, ...more };
+}
+function serviceTrucks(): ServiceTruck[] {
+  const helpers = (now().helpers ??= {});
+  const own = now().yards.flatMap((y) => {
+    const shop = y.plots.find((p) => p.kind === 'workshop' && p.level > 0);
+    const count = shop ? buildings.workshop[shop.level - 1]!.does.serviceTrucks! : 0;
+    return Array.from({ length: count }, (_, i): ServiceTruck => {
+      const id = y.id * 10 + i;
+      const h = (helpers[id] ??= { name: helperNames[i]!, helpsOthers: true, job: null, done: 0 });
+      if (h.job && h.job.backAt <= Date.now()) h.job = null;
+      const left = Math.max(0, 3 - h.done);
+      return { id, yardId: y.id, companyId, companyName: 'You', name: h.name, city: y.city, helpsOthers: h.helpsOthers, job: h.job, callsLeft: left, moreCallsAt: Date.now() + 2 * 3_600_000,
+        callsText: left ? `${left} more call${left === 1 ? '' : 's'} today.` : 'The mechanic has done enough for today. New calls come after midnight.' };
+    });
+  });
+  // One of another company goes round and round.
+  const other = others()[0];
+  const round = inGame(120);
+  const since = Date.now() - (Date.now() % round);
+  return !own.length || !other ? own : [...own, { id: 9001, yardId: other.id, companyId: other.companyId, companyName: other.name, name: 'Rescue 1', city: other.city, helpsOthers: null, callsLeft: null, moreCallsAt: null, callsText: null,
+    job: jobFor('stranger', other.id, 0, { startsAt: since, thereAt: since + inGame(40), readyAt: since + inGame(80), backAt: since + round, pays: null, costs: null }) }];
+}
+const calls = () => serviceTrucks().filter((t) => t.companyId === companyId && t.id % 10 === 0 && serviceTrucks().some((s) => s.yardId === t.yardId && s.callsLeft)).flatMap((t) => spots.map(([cause, vehicle, east, north, near], i): Omit<Call, 'takes'> & { thereAt: number } => {
+  const site = now().yards.find((y) => y.id === t.yardId)!.site!;
+  const km = Math.round(Math.hypot(east * 70, north * 111) * 1.2);
+  return { id: t.yardId * 100 + i, yardId: t.yardId, cause, vehicle, near, lon: site.lon + east, lat: site.lat + north, routeId: `fake-${t.yardId}-${i}`, km, driveMinutes: 40, workMinutes: 30 + 20 * i, thereAt: Date.now() + inGame(50),
+    pays: 2400 + 80 * km + 800 * (i + 1), costs: 1000 + 60 * km, until: Date.now() + (25 + 12 * i) * 60_000 };
+})).filter((c) => !(now().taken ??= []).includes(c.id));
+
+/** With /?broken, the first truck has a flat tyre, and all four can help. */
+function broken(): DriverMessage[] {
+  const truck = [...known.values()].find((t) => t.companyId === companyId);
+  if (!query.has('broken') || !truck) return [];
+  const at = Date.now();
+  const option = (id: DriverMessage['options'][number]['id'], price: number, minutes: number, isLate: boolean, helper: DriverMessage['options'][number]['serviceTruck'] = null) => ({ id, price, arrivesAt: at + minutes * 60_000, isLate, profit: 41_200 - price - (isLate ? 9000 : 0), serviceTruck: helper });
+  const [own, other] = [serviceTrucks().find((t) => t.companyId === companyId), serviceTrucks().find((t) => t.companyId !== companyId)];
+  const isOpen = !now().answered;
+  return [{
+    id: 99_999, at: at - 60_000, truckId: truck.id, truckName: truck.name, driver: { id: 1, name: 'Marta', face: 4, age: 52 }, kind: 'breakdown', cause: 'flat_tyre', near: 'Mill Village', isOpen, until: at + 17 * 60_000, answer: isOpen ? null : 'own', isRead: !isOpen,
+    text: 'The tyre is flat. I heard a bang, and I hope it was only the tyre.',
+    options: isOpen ? [option('quick', 9000, 92, false), option('cheap', 5000, 110, true), ...(own ? [option('own', 3400, 97, false, { id: own.id, companyId, name: own.name, comesAt: at + inGame(50) })] : []), ...(other ? [option('neighbour', 6100, 99, false, { id: other.id, companyId: other.companyId, name: other.name, comesAt: at + inGame(52) })] : [])] : [],
+  }];
+}
 
 /** What is finished follows from the time. */
 function now(): Saved {
@@ -99,7 +158,7 @@ const withService = (t: Truck): Truck => (t.companyId !== companyId ? t : {
 const known = new Map<number, Truck>();
 const live = (m: Record<string, unknown>) => {
   for (const t of (m.trucks as Truck[] | undefined) ?? []) known.set(t.id, t);
-  return { ...m, now: Date.now(), balance: Number(m.balance) - now().spent, yards: structuredClone(now().yards), yardMap, trucks: (m.trucks as Truck[]).map(withService) };
+  return { ...m, now: Date.now(), balance: Number(m.balance) - now().spent, yards: structuredClone(now().yards), yardMap, serviceTrucks: serviceTrucks(), calls: calls(), ...(query.has('broken') && { messages: { open: now().answered ? 0 : 1, unread: now().answered ? 0 : 1 } }), trucks: (m.trucks as Truck[]).map(withService) };
 };
 const tellAll = () => { yardMap++; if (last) tell?.({ ...last, trucks: [...known.values()] }); };
 const later = (at: number) => setTimeout(tellAll, at - Date.now() + 50);
@@ -134,6 +193,37 @@ async function answer(path: string, init?: RequestInit): Promise<Response | null
     return res;
   }
   if (path === '/api/yard/catalogue') return json(catalogue);
+  if (path.startsWith('/api/routes/fake-')) return json(roadOf(path.slice('/api/routes/'.length)));
+  if (path === '/api/messages') return json([...broken(), ...((await (await real(path, init)).json().catch(() => [])) as DriverMessage[])]);
+  if (path === '/api/messages/99999/answer') {
+    now().answered = true;
+    const helper = now().helpers?.[body.serviceTruckId];
+    if (helper && body.option === 'own') helper.job = jobFor('own', Math.floor(body.serviceTruckId / 10), 0, { truckId: broken()[0]!.truckId });
+    tellAll();
+    return json({});
+  }
+  const took = /^\/api\/calls\/(\d+)$/.exec(path);
+  if (took) {
+    const [yard, spot] = [Math.floor(Number(took[1]) / 100), Number(took[1]) % 100];
+    const call = calls().find((c) => c.id === Number(took[1]));
+    const helper = now().helpers![body.serviceTruckId]!;
+    if (!call || helper.job) return refuse('somebody else has helped by now');
+    now().taken!.push(call.id);
+    Object.assign(helper, { job: jobFor('stranger', yard, spot, { pays: call.pays, costs: call.costs }), done: helper.done + 1 });
+    tellAll();
+    return json({});
+  }
+  const helper = /^\/api\/service-trucks\/(\d+)$/.exec(path);
+  if (helper) {
+    Object.assign(now().helpers![Number(helper[1])]!, body);
+    tellAll();
+    return json({});
+  }
+  const trip = init?.method ? null : /^\/api\/trips\/\d+$/.exec(path);
+  if (trip) {
+    const res = await real(path, init);
+    return res.ok ? json({ ...(await res.json()), serviceTrucks: [{ kind: 'own', name: 'Helper', companyId, companyName: 'You' }] }) : res;
+  }
   if (path.startsWith('/api/market')) {
     const res = await real(path, init);
     if (!res.ok || !has('warehouse')) return res;

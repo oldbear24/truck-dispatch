@@ -24,12 +24,33 @@ export function headline({ kind, cause, truckName }: Pick<DriverMessage, 'kind' 
   }
 }
 
-export const answerName: Record<AnswerId, string> = { quick: 'Quick service truck', cheap: 'Cheap service truck', wait: 'Wait', around: 'Take another road' };
+export const answerName: Record<AnswerId, string> = { quick: 'Quick service truck', cheap: 'Cheap service truck', own: 'Your own service truck', neighbour: 'Help from another company', wait: 'Wait', around: 'Take another road' };
 /** For a truck that is too heavy, the same answers mean another truck that takes what is too much. And nobody waits for a check that may be gone. */
 const otherNames: Partial<Record<DriverMessage['kind'], Partial<Record<AnswerId, string>>>> = {
   too_heavy: { quick: 'A truck that comes soon', cheap: 'A cheaper truck, later' }, radio: { wait: 'Drive on' },
 };
 export const nameOfAnswer = (kind: DriverMessage['kind'], id: AnswerId) => otherNames[kind]?.[id] ?? answerName[id] ?? id;
+
+/** The same for one option, with the name of the service truck or of the company that sends it. */
+export function nameOfOption(kind: DriverMessage['kind'], { id, serviceTruck }: Pick<Option, 'id' | 'serviceTruck'>, companyName: (id: number) => string | undefined): string {
+  const company = id === 'neighbour' && serviceTruck ? companyName(serviceTruck.companyId) : undefined;
+  return id === 'own' && serviceTruck ? `${serviceTruck.name} from your yard` : company ? `Help from ${company}` : nameOfAnswer(kind, id);
+}
+
+/** What is best about each option: who is there first, and who costs least. Nothing when all are the same, or when nobody knows what comes. */
+export function strengthsOf(kind: DriverMessage['kind'], options: readonly Option[]): Map<AnswerId, string> {
+  if (kind === 'radio') return new Map();
+  const best = (of: (o: Option) => number) => {
+    const least = Math.min(...options.map(of));
+    const list = options.filter((o) => of(o) === least);
+    return new Set(list.length < options.length ? list.map((o) => o.id) : []);
+  };
+  const [soonest, cheapest] = [best((o) => o.arrivesAt), best((o) => o.price)];
+  return new Map(options.flatMap(({ id }): [AnswerId, string][] => {
+    const text = [soonest.has(id) && 'soonest', cheapest.has(id) && 'cheapest'].filter(Boolean).join(' and ');
+    return text ? [[id, text.charAt(0).toUpperCase() + text.slice(1)]] : [];
+  }));
+}
 
 /** What somebody should know before the answer to a warning. Null for all other messages. */
 export const radioText = ({ kind }: Pick<DriverMessage, 'kind'>) => (kind === 'radio' ? 'The police may be gone before your truck gets there. Nobody knows. The numbers below do not count a fine.' : null);
@@ -53,11 +74,11 @@ export const optionText = ({ arrivesAt, isLate, profit }: Option) => ({
 });
 
 /** What was decided in the end. */
-export function decidedText({ kind, cause = '', answer, hasWay }: Pick<DriverMessage, 'kind' | 'answer' | 'hasWay'> & { cause?: string }, chosen?: Option): string {
+export function decidedText({ kind, cause = '', answer, hasWay }: Pick<DriverMessage, 'kind' | 'answer' | 'hasWay'> & { cause?: string }, chosen?: Option, chosenName?: string): string {
   if (kind === 'closed') return `${reasonName(cause)}. There is nothing to decide.`;
   if (answer) {
     const name = nameOfAnswer(kind, answer);
-    return `Decided: ${name.charAt(0).toLowerCase()}${name.slice(1)}${chosen?.price ? `, ${money(chosen.price)}` : ''}`;
+    return `Decided: ${chosenName ?? `${name.charAt(0).toLowerCase()}${name.slice(1)}`}${chosen?.price ? `, ${money(chosen.price)}` : ''}`;
   }
   if (kind === 'too_heavy') return 'Nobody answered, so the cheaper truck came';
   if (kind === 'breakdown') return 'Nobody answered, so the cheap service truck came';

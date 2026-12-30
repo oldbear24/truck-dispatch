@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type Heard, type MessageCount, type Trailer, type Trouble, type Truck, type World, type Yard, connect } from '../api';
+import { type Call, type Heard, type MessageCount, type ServiceTruck, type Trailer, type Trouble, type Truck, type World, type Yard, connect } from '../api';
 import { type Arrival, type Running, findArrivals } from '../arrivals';
 import { useClock } from './useClock';
 
@@ -13,7 +13,7 @@ interface Options {
 
 const none: never[] = [];
 /** They are in every message, but the map only draws them again after a change. */
-type Listed = Trouble[] | Trailer[] | Heard[] | Yard[] | null;
+type Listed = Trouble[] | Trailer[] | Heard[] | Yard[] | ServiceTruck[] | Call[] | null;
 const isSame = (a: Listed, b: Listed) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Everything that the server tells by itself: the trucks, the bank balance and the time. */
@@ -39,6 +39,9 @@ export function useLive(options: Options) {
   const [yards, setYards] = useState<Yard[] | null>(null);
   /** Changes with the yards of everybody. Null with a server that has none. */
   const [yardMap, setYardMap] = useState<number | null>(null);
+  /** The own ones, and those of others on the road. */
+  const [serviceTrucks, setServiceTrucks] = useState<ServiceTruck[]>(none);
+  const [calls, setCalls] = useState<Call[]>(none);
   const [messageCount, setMessageCount] = useState<MessageCount | null>(null);
   const [isOnline, setIsOnline] = useState(true);
   const running = useRef<Running>(new Map());
@@ -53,6 +56,10 @@ export function useLive(options: Options) {
     setTrailers((old) => (isSame(old, m.trailers ?? null) ? old : m.trailers ?? null));
     setYards((old) => (isSame(old, m.yards ?? null) ? old : m.yards ?? null));
     setYardMap(m.yardMap ?? null);
+    setServiceTrucks((old) => (isSame(old, m.serviceTrucks ?? none) ? old : m.serviceTrucks ?? none));
+    // The time of arrival gets later with every message, but the way stays as long as it is.
+    const waiting = (m.calls ?? none).map(({ thereAt, ...c }): Call => ({ ...c, takes: Math.round((thereAt - m.now) / 1000) * 1000 }));
+    setCalls((old) => (isSame(old, waiting) ? old : waiting));
     setMessageCount(m.messages ?? null);
     setTrucks((old) => {
       // A vehicle that was sold while the page was offline is missing in the first message.
@@ -71,5 +78,5 @@ export function useLive(options: Options) {
   const drop = useCallback((id: number) => setTrucks((old) => old.filter((t) => t.id !== id)), []);
   /** The same for a trailer. */
   const dropTrailer = useCallback((id: number) => setTrailers((old) => old?.filter((t) => t.id !== id) ?? null), []);
-  return { trucks, fleet, drop, trailers, dropTrailer, yards, yardMap, balance, unreadLetters, troubles, radio, closures, messageCount, isOnline, now, tick };
+  return { trucks, fleet, drop, trailers, dropTrailer, yards, yardMap, serviceTrucks, calls, balance, unreadLetters, troubles, radio, closures, messageCount, isOnline, now, tick };
 }

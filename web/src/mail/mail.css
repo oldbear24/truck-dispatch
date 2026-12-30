@@ -23,7 +23,9 @@
 .mail-option { display: grid; grid-template-columns: 1fr auto; gap: 0 0.75rem; width: 100%; padding: 0.625rem 0.875rem; text-align: left; font-variant-numeric: tabular-nums; background: var(--asphalt); border: 1.5px solid var(--worn); border-radius: 0.75rem; }
 .mail-option:hover:not([aria-disabled='true']) { border-color: var(--headlight); }
 .mail-option b { font: 700 1.125rem/1.35 var(--plate); }
-.mail-option span { grid-column: 1 / -1; font-size: 0.9375rem; line-height: 1.35; }
+.mail-option > span { grid-column: 1 / -1; font-size: 0.9375rem; line-height: 1.35; }
+.mail-option small { display: inline-block; padding: 0 0.375rem; font: 700 0.8125rem/1.5 var(--plate); color: var(--headlight); vertical-align: 0.125rem; border: 1px solid var(--haze); border-radius: 0.3125rem; }
+.mail-option small.is-best { color: var(--ink); background: var(--amber); border-color: var(--amber); }
 .mail-option[aria-disabled='true'] { opacity: 0.6; }
 .mail-decided { display: flex; gap: 0.5rem; align-items: center; font-weight: 650; }
 .mail-decided .icon { width: 1.25rem; height: 1.25rem; color: var(--work); }

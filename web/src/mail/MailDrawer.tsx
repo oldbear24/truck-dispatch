@@ -10,17 +10,19 @@ import { Trouble } from '../panels/Trouble';
 import { Face } from '../people/Face';
 import './mail.css';
 import type { Mail } from './useMail';
-import { decidedText, fineText, headline, inOrder, isWaiting, nameOfAnswer, optionText, radioText, timeText } from './words';
+import { decidedText, fineText, headline, inOrder, isWaiting, nameOfOption, optionText, radioText, strengthsOf, timeText } from './words';
 
 interface Props {
   mail: Mail;
   fleet: Truck[];
+  /** Of every company with a vehicle. */
+  companyName: (id: number) => string | undefined;
   now: number;
   onClose: () => void;
 }
 
 /** Everything that the drivers have written, above any panel. */
-export function MailDrawer({ mail, fleet, now, onClose }: Props) {
+export function MailDrawer({ mail, fleet, companyName, now, onClose }: Props) {
   const { list, error, reload, markRead, answers, onAnswered } = mail;
   const isHidden = useSyncExternalStore(onVisibility, () => document.hidden, () => false);
   /** New when the player saw them first. They are read now, but keep their mark until the drawer closes. */
@@ -39,7 +41,7 @@ export function MailDrawer({ mail, fleet, now, onClose }: Props) {
       <ol>
         {list && inOrder(list, now).map((m) => (
           <li key={m.id}>
-            <Item message={m} isNew={fresh.has(m.id)} chosen={answers.get(m.id)} isMine={fleet.some((t) => t.id === m.truckId)} now={now} onAnswered={onAnswered} onRefused={reload} />
+            <Item message={m} isNew={fresh.has(m.id)} chosen={answers.get(m.id)} companyName={companyName} isMine={fleet.some((t) => t.id === m.truckId)} now={now} onAnswered={onAnswered} onRefused={reload} />
           </li>
         ))}
       </ol>
@@ -52,6 +54,8 @@ interface ItemProps {
   isNew: boolean;
   /** What the player has answered on this page. */
   chosen?: Option;
+  /** Of every company with a vehicle. */
+  companyName: (id: number) => string | undefined;
   /** The vehicle is still in the company. */
   isMine: boolean;
   now: number;
@@ -59,16 +63,18 @@ interface ItemProps {
   onRefused: () => void;
 }
 
-function Item({ message: m, isNew, chosen, isMine, now, onAnswered, onRefused }: ItemProps) {
+function Item({ message: m, isNew, chosen, companyName, isMine, now, onAnswered, onRefused }: ItemProps) {
   const { run, isBusy, failure } = useDecision(`message-${m.id}`);
   const result = useRef<HTMLParagraphElement>(null);
   const isOpen = isWaiting(m, now);
+  const strengths = strengthsOf(m.kind, m.options);
+  const nameOf = (o: Option) => nameOfOption(m.kind, o, companyName);
   // The button that had the focus is gone after an answer.
   useEffect(() => { if (chosen) result.current?.focus(); }, [chosen]);
   const answer = async (o: Option) => {
     if (isBusy) return;
     // The same answer twice changes nothing, so it needs no key.
-    if (await run(o.id, async () => { await answerMessage(m.id, o.id); return true; })) onAnswered(m.id, o);
+    if (await run(o.id, async () => { await answerMessage(m.id, o.id, o.serviceTruck?.id); return true; })) onAnswered(m.id, o);
     else onRefused(); // it may be too late
   };
   return (
@@ -87,25 +93,24 @@ function Item({ message: m, isNew, chosen, isMine, now, onAnswered, onRefused }:
           {radioText(m) && <p>{radioText(m)}</p>}
           <p className="mail-time">{timeText(m, now)}</p>
           <div className="mail-options" role="group" aria-label="Your answer">
-            {m.options.map((o) => <OptionButton key={o.id} option={o} name={nameOfAnswer(m.kind, o.id)} isBusy={isBusy} onClick={() => answer(o)} />)}
+            {m.options.map((o) => <OptionButton key={o.id} option={o} name={nameOf(o)} strength={strengths.get(o.id)} isBusy={isBusy} onClick={() => answer(o)} />)}
           </div>
         </>
       )}
       {failure && <p className="notice" role="alert"><b>{failure.title}</b> {failure.text}</p>}
-      {!isOpen && <p ref={result} className="mail-decided" tabIndex={-1} role={chosen && 'status'}><Icon name={m.answer ? 'done' : m.kind === 'closed' ? 'closed' : 'hold'} />{decidedText(m, chosen)}</p>}
+      {!isOpen && <p ref={result} className="mail-decided" tabIndex={-1} role={chosen && 'status'}><Icon name={m.answer ? 'done' : m.kind === 'closed' ? 'closed' : 'hold'} />{decidedText(m, chosen, chosen?.serviceTruck ? nameOf(chosen) : undefined)}</p>}
       {isMine && <Link to={{ panel: 'map', truck: m.truckId }} className="quiet">Show {m.truckName} on the map</Link>}
     </article>
   );
 }
 
-function OptionButton({ option, name, isBusy, onClick }: { option: Option; name: string; isBusy: boolean; onClick: () => void }) {
+function OptionButton({ option, name, strength, isBusy, onClick }: { option: Option; name: string; /** What is best about it. */ strength?: string; isBusy: boolean; onClick: () => void }) {
   const { arrives, earns } = optionText(option);
   return (
     <button type="button" className="mail-option" aria-disabled={isBusy} onClick={onClick}>
-      <b>{name}</b>
+      <b>{name}{strength && <> <small className={strength.includes(' and ') ? 'is-best' : undefined}>{strength}</small></>}</b>
       {option.price > 0 && <b className="price">{money(option.price)}</b>}
-      <span className={option.isLate ? 'is-bad' : undefined}>{arrives}</span>
-      <span className={option.profit < 0 ? 'is-bad' : undefined}>{earns}</span>
+      <span><span className={option.isLate ? 'is-bad' : undefined}>{arrives}.</span> <span className={option.profit < 0 ? 'is-bad' : undefined}>{earns}.</span></span>
     </button>
   );
 }

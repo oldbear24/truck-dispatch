@@ -4,7 +4,7 @@ import type { DriverMessage, Option, Truck } from '../api';
 import { MailCard } from './MailCard';
 import { MailDrawer } from './MailDrawer';
 import type { Mail } from './useMail';
-import { countText, decidedText, headline, inOrder, isWaiting, newMessageText, newQuestions, optionText, timeText } from './words';
+import { countText, decidedText, headline, inOrder, isWaiting, newMessageText, nameOfOption, newQuestions, optionText, strengthsOf, timeText } from './words';
 
 const minute = 60_000;
 const now = new Date().setHours(12, 0, 0, 0);
@@ -39,6 +39,20 @@ describe('a message of a driver', () => {
     expect([quick, cheap].map(optionText)).toEqual([{ arrives: 'Arrives 13:00, in time', earns: 'The trip earns €412' }, { arrives: 'Arrives 13:30, late', earns: 'The trip loses €40' }]);
   });
 
+  it('names up to four ways out of a breakdown, and what is best about each', () => {
+    const own: Option = { ...quick, id: 'own', price: 3_400, arrivesAt: quick.arrivesAt + minute, serviceTruck: { id: 4, companyId: 1, name: 'Helper', comesAt: now } };
+    const neighbour: Option = { ...quick, id: 'neighbour', price: 6_100, arrivesAt: quick.arrivesAt + 2 * minute, serviceTruck: { id: 5, companyId: 8, name: 'Rescue 1', comesAt: now } };
+    const names = (id: number) => (id === 8 ? 'Tauern Express' : undefined);
+    expect([quick, cheap, own, neighbour].map((o) => nameOfOption('breakdown', o, names))).toEqual(['Quick service truck', 'Cheap service truck', 'Helper from your yard', 'Help from Tauern Express']);
+    expect(nameOfOption('breakdown', neighbour, () => undefined)).toBe('Help from another company');
+    expect([...strengthsOf('breakdown', [quick, cheap, own, neighbour])]).toEqual([['quick', 'Soonest'], ['own', 'Cheapest']]);
+    expect([...strengthsOf('breakdown', [quick, { ...own, arrivesAt: quick.arrivesAt }, cheap])]).toEqual([['quick', 'Soonest'], ['own', 'Soonest and cheapest']]);
+    expect(strengthsOf('breakdown', [quick, { ...quick, id: 'cheap' }]).size).toBe(0);
+    expect(strengthsOf('radio', [quick, cheap]).size).toBe(0);
+    expect(decidedText({ kind: 'breakdown', answer: 'own' }, own, 'Helper from your yard')).toBe('Decided: Helper from your yard, €34');
+    expect(decidedText({ kind: 'breakdown', answer: 'neighbour' })).toBe('Decided: help from another company');
+  });
+
   it('keeps what was decided', () => {
     expect(decidedText({ kind: 'breakdown', answer: 'quick' }, quick)).toBe('Decided: quick service truck, €280');
     expect(decidedText({ kind: 'trouble', answer: 'around' })).toBe('Decided: take another road');
@@ -67,7 +81,7 @@ describe('a message of a driver', () => {
 describe('the messages on the page', () => {
   const nothing = () => {};
   const mail = (list: DriverMessage[] | null, more: Partial<Mail> = {}): Mail => ({ list, error: null, reload: nothing, markRead: nothing, answers: new Map(), onAnswered: nothing, near: () => undefined, open: 0, unread: 0, ...more });
-  const drawer = (m: Mail) => renderToStaticMarkup(<MailDrawer mail={m} fleet={[{ id: 3 } as Truck]} now={now} onClose={nothing} />);
+  const drawer = (m: Mail) => renderToStaticMarkup(<MailDrawer mail={m} fleet={[{ id: 3 } as Truck]} companyName={(id) => (id === 8 ? 'Tauern Express' : undefined)} now={now} onClose={nothing} />);
 
   it('have a button for each answer, and none after that', () => {
     expect(drawer(mail([tyre])).match(/class="mail-option"/g)).toHaveLength(2);
