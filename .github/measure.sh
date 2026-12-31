@@ -13,9 +13,10 @@ case $v in empty-opening) git checkout -q origin/opening -- server; v=empty ;; e
 case $v in
 fresh-fuel) git checkout -q origin/poland-east -- server ;;
 honest) git checkout -q origin/day-plan -- server ;;
+chain-*) git checkout -q 65cf302 -- server ;;
 esac
 case ${v#buildings-} in
-fresh-fuel|honest) ;;
+fresh-fuel|honest|chain-*) ;;
 empty|worlds-*|step24-*|step3-*|step-*|once-*|one-ahead) ;;
 fuel-*) sed -i -E "s/\"PL\": [0-9]+/\"PL\": ${v#fuel-}/" server/internal/sim/fuel.go; grep -q "\"PL\": ${v#fuel-}," server/internal/sim/fuel.go ;;
 now) ;;
@@ -39,6 +40,7 @@ cd server
 case $v in
 fresh-fuel) grep -q "wise), 3, 100}" internal/sim/fuel_test.go; sed -i 's/^\tfor seed := range uint64(worlds) {$/\tfor n := range uint64(worlds) {\n\t\tseed := n + 1000 \/\/ worlds that nobody has used yet/' internal/sim/dispatcher_test.go; grep -q "seed := n + 1000" internal/sim/dispatcher_test.go; t=TestNobodyNeedsToThinkOfFuel ;;
 honest) python3 ../.github/honest.py; t=TestHonestPlayerGivesBack ;;
+chain-*) python3 ../.github/chain.py; t=TestChainsOnlyToLook; export OFTEN=$(cut -d- -f2 <<<"$v") STRICT=$([[ $v == *-strict ]] && echo 1 || echo 0) ;;
 worlds-*) cat ../.github/new/fuel_test.go >internal/sim/fuel_test.go; cat ../.github/new/fleet_test.go >internal/sim/fleet_test.go; sed -i "s/{average.with(wise), 3, 80}/{average.with(wise), 3, ${v##*-}}/" internal/sim/fuel_test.go; grep -q "wise), 3, ${v##*-}}" internal/sim/fuel_test.go; t=TestNobodyNeedsToThinkOfFuel ;;
 empty) python3 ../.github/empty.py; t=TestNobodyNeedsToThinkOfFuel ;;
 fuel-*) sed -i "s/const worlds, days = 40, 28 /const worlds, days = 160, 28 /" internal/sim/fuel_test.go; grep -q "worlds, days = 160, 28" internal/sim/fuel_test.go; t=TestNobodyNeedsToThinkOfFuel ;;
