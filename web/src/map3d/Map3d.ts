@@ -184,11 +184,11 @@ export class Map3d {
   private showGame(now: number, seconds: number): void {
     const { base, camera, middle } = this;
     this.fleet.show(this.share ? this.vehicles : [], { toLand: this.toLand, laneAt: (x, z, dx, dz, last) => this.traffic.laneAt(x, z, dx, dz, last), heightAt: this.heightAt, base, camera: camera.position, lamps: lamps.value, seconds });
-    const hasMoved = Math.hypot(middle.x - this.laid.x, middle.z - this.laid.z) > 9000;
+    const hasMoved = Math.hypot(middle.x - this.laid.x, middle.z - this.laid.z) > 1400;
     if ((this.areRoutesOld || hasMoved) && now - this.laid.at > 350) {
       this.areRoutesOld = false;
       this.laid = { at: now, ...middle };
-      this.routes.lay(this.toLand, this.heightAt, base, middle);
+      this.routes.lay(this.toLand, this.heightAt, base, middle, (x, z, dx, dz, last) => this.traffic.laneAt(x, z, dx, dz, last));
     }
     // The signs ask for their place again when the land under them has come or has another height.
     const height = Math.round((this.level ?? 0) * 2) + this.fars.size * 7919;
@@ -520,6 +520,7 @@ export class Map3d {
     if (answer.did === 'tile') {
       const { frame } = this;
       this.traffic.add(`${answer.x} ${answer.y}`, (answer.x - frame.left) * frame.size, (answer.y - frame.top) * frame.size, answer.lanes);
+      this.areRoutesOld = true;
       this.trains.add((answer.x - frame.left) * frame.size, (answer.y - frame.top) * frame.size, `${answer.x} ${answer.y}`, answer.tracks, answer.gates);
       return this.name(answer);
     }

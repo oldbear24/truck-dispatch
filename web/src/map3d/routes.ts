@@ -14,6 +14,8 @@ const looks: Record<string, { colour: string; wide: number; opacity: number; ord
 const [above, reach] = [7, 45_000];
 /** Between two points of a road, there may be a hill. */
 const longest = 140;
+/** So near to the middle of the picture, in metres, a line lies exactly on its road, with a corner every so many metres. */
+const [exact, fine] = [3200, 26];
 
 interface Line { points: readonly LngLat[][]; mesh: LineSegments2 }
 
@@ -42,19 +44,25 @@ export class Routes {
   }
 
   /** Lays all roads on the land around the middle of the picture. */
-  lay(toLand: (at: readonly [number, number]) => { x: number; z: number }, heightAt: (x: number, z: number) => number | null, base: { x: number; z: number }, middle: { x: number; z: number }): void {
+  lay(toLand: (at: readonly [number, number]) => { x: number; z: number }, heightAt: (x: number, z: number) => number | null, base: { x: number; z: number }, middle: { x: number; z: number }, laneAt: (x: number, z: number, dx: number, dz: number, last: object | null) => { x: number; z: number; deck: number; road: object } | null): void {
     for (const { points, mesh } of this.lines.values()) {
       const list: number[] = [];
       for (const road of points) {
         let last: { x: number; y: number; z: number } | null = null;
         let from: { x: number; z: number } | null = null;
+        let lane: object | null = null;
         for (const at of road) {
           const to = toLand(at);
           const isFar = Math.hypot(to.x - middle.x, to.z - middle.z) > reach;
-          const count = from && !isFar ? Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / longest)) : 1;
+          const long: number = from ? Math.hypot(to.x - from.x, to.z - from.z) : 0;
+          const isNear = from !== null && Math.hypot((to.x + from.x) / 2 - middle.x, (to.z + from.z) / 2 - middle.z) < exact + long / 2;
+          const count: number = from && !isFar ? Math.max(1, Math.ceil(long / (isNear ? fine : longest))) : 1;
           for (let k = 1; k <= count; k++) {
-            const [x, z] = from ? [from.x + ((to.x - from.x) * k) / count, from.z + ((to.z - from.z) * k) / count] : [to.x, to.z];
-            const y = isFar ? null : heightAt(x, z);
+            let [x, z]: [number, number] = from ? [from.x + ((to.x - from.x) * k) / count, from.z + ((to.z - from.z) * k) / count] : [to.x, to.z];
+            const place: ReturnType<typeof laneAt> = from && isNear && long > 0.5 ? laneAt(x, z, (to.x - from.x) / long, (to.z - from.z) / long, lane) : null;
+            lane = place?.road ?? null;
+            if (place) [x, z] = [place.x, place.z];
+            const y = isFar ? null : place && !Number.isNaN(place.deck) ? place.deck : heightAt(x, z);
             const next = y === null ? null : { x: x - base.x, y: y + above, z: z - base.z };
             if (last && next) list.push(last.x, last.y, last.z, next.x, next.y, next.z);
             last = next;
