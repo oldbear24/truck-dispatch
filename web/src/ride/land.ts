@@ -189,21 +189,24 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
 
   // The grid of the spots belongs to the map and not to this way, so everybody finds them at the same places.
   const { left, top, size: tile } = path.frame;
-  const cell = (v: number, from: number) => Math.floor((from + v / tile) * spotsInTile);
-  for (let a = cell(box[0], left); a <= cell(box[2], left); a++) for (let b = cell(box[1], top); b <= cell(box[3], top); b++) {
-    const luck = chance(a, b, 212);
-    if (chance(a, b, 213) > 0.5) continue;
-    const [x, z] = [((a + 0.2 + 0.6 * chance(a, b, 214)) / spotsInTile - left) * tile, ((b + 0.2 + 0.6 * chance(a, b, 215)) / spotsInTile - top) * tile];
-    if (x < box[0] + 3 || z < box[1] + 3 || x > box[2] - 3 || z > box[3] - 3) continue;
-    const away = Math.abs(besideWay(path, samples, x, z));
-    if (away > 88) continue;
-    const room = away > 34 ? 13 : 5;
-    const ground = groundAt(x, z)?.ground;
-    if (ground === 'water' || ground === 'town' || ground === 'works' || ground === 'paved' || !isFree(x, z, room - 2) || isOnRoad(x, z, room + 4)) continue;
-    const slope = Math.hypot(surface.heightAt(x + 4, z) - surface.heightAt(x - 4, z), surface.heightAt(x, z + 4) - surface.heightAt(x, z - 4)) / 8;
-    if (slope > (room > 10 ? 0.22 : 0.4)) continue;
-    spots.push({ x, z, room });
-    things.add('spot', x - x0, surface.heightAt(x, z), z - z0, chance(a, b, 216) * 6.28, room, grounds.indexOf(ground === 'field' || ground === 'meadow' || ground === 'forest' ? ground : 'other') + (surface.heightAt(x, z) > treeLineOn(path.frame, x, z) - 250 * upright ? 0.5 : 0), away, luck);
+  // There are more of them close to the road, because one only sees a small animal there.
+  for (const [grid, share, most, seed] of [[spotsInTile, 0.5, 88, 0], [spotsInTile * 2, 0.13, 36, 7]] as const) {
+    const cell = (v: number, from: number) => Math.floor((from + v / tile) * grid);
+    for (let a = cell(box[0], left); a <= cell(box[2], left); a++) for (let b = cell(box[1], top); b <= cell(box[3], top); b++) {
+      const luck = chance(a, b, 212 + seed);
+      if (chance(a, b, 213 + seed) > share) continue;
+      const [x, z] = [((a + 0.2 + 0.6 * chance(a, b, 214 + seed)) / grid - left) * tile, ((b + 0.2 + 0.6 * chance(a, b, 215 + seed)) / grid - top) * tile];
+      if (x < box[0] + 3 || z < box[1] + 3 || x > box[2] - 3 || z > box[3] - 3) continue;
+      const away = Math.abs(besideWay(path, samples, x, z));
+      if (away > most) continue;
+      const room = away > 34 ? 13 : 5;
+      const ground = groundAt(x, z)?.ground;
+      if (ground === 'water' || ground === 'town' || ground === 'works' || ground === 'paved' || !isFree(x, z, room - 2) || isOnRoad(x, z, room + 4)) continue;
+      const slope = Math.hypot(surface.heightAt(x + 4, z) - surface.heightAt(x - 4, z), surface.heightAt(x, z + 4) - surface.heightAt(x, z - 4)) / 8;
+      if (slope > (room > 10 ? 0.22 : 0.4)) continue;
+      spots.push({ x, z, room });
+      things.add('spot', x - x0, surface.heightAt(x, z), z - z0, chance(a, b, 216) * 6.28, room, grounds.indexOf(ground === 'field' || ground === 'meadow' || ground === 'forest' ? ground : 'other') + (surface.heightAt(x, z) > treeLineOn(path.frame, x, z) - 250 * upright ? 0.5 : 0), away, luck);
+    }
   }
 
   // Trains on a railway. The page knows on which days they are there.
