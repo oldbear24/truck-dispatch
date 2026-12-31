@@ -374,7 +374,7 @@ func TestRenewingSurvivesARestart(t *testing.T) {
 	}
 
 	w.update(&largerMap{fails: func(asked int) error {
-		if asked == 5 {
+		if asked == len(growths)+1 { // the first road after the questions about the map
 			return routing.ErrUnavailable
 		}
 		return nil
