@@ -29,7 +29,7 @@ interface Day { day: number; season: Season; hour: number; air: Air }
 const share = 0.4;
 /** Where only few things can be, as in winter, a spot stays empty more often. Otherwise the rarest thing would be everywhere then. */
 const usual = 9;
-const often: Record<Standing, number> = { cow: 4, hay: 2.4, church: 0.4, castle: 0.14, windmill: 0.3, stork: 3, deer: 2, tractor: 0.9, 'northern-hare': 0.15 };
+const often: Record<Standing, number> = { cow: 4, hay: 2.4, church: 0.4, castle: 0.7, windmill: 0.3, stork: 3, deer: 2, tractor: 0.9, 'northern-hare': 0.15 };
 
 /** How likely each thing is at a spot, on this day and at this hour. */
 function weightOf(thing: Standing, { ground, room, away, isHigh }: FreeSpot, { season, hour, air }: Day): number {
@@ -39,7 +39,7 @@ function weightOf(thing: Standing, { ground, room, away, isHigh }: FreeSpot, { s
     case 'cow': return ground === 'meadow' && !isWinter ? 1 : 0;
     case 'hay': return (ground === 'meadow' || ground === 'field') && !isWinter && season !== 'spring' ? 1 : 0;
     case 'church': return room >= 13 && away > 34 && !isHigh ? 1 : 0;
-    case 'castle': return room >= 13 && away > 42 ? (ground === 'forest' ? 1.6 : 0.8) : 0;
+    case 'castle': return room > 20 ? (ground === 'forest' ? 1.6 : 0.8) : 0;
     case 'windmill': return room >= 13 && away > 34 && ground === 'field' && !isHigh ? 1 : 0;
     // Storks fly to the south in autumn. They like wet meadows.
     case 'stork': return ground === 'meadow' && away < 75 && (season === 'spring' || season === 'summer') && !isHigh ? 1 + air.rain : 0;
