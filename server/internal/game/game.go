@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -699,6 +700,15 @@ func (g *Game) Quote(ctx context.Context, companyID int64, o Order) (Quote, erro
 	if o.Next && !p.onTrip {
 		return Quote{}, ErrNotOnTrip
 	}
+	heard, err := g.Radio(ctx, companyID)
+	if err != nil {
+		return Quote{}, err
+	}
+	return g.quoteOf(p, heard), nil
+}
+
+// quoteOf is what the player sees of a trip that has been worked out.
+func (g *Game) quoteOf(p plan, heard []Heard) Quote {
 	q := Quote{
 		From: p.from, To: p.to, Meters: p.meters(),
 		DepartsAt: p.departs.UnixMilli(), ArrivesAt: p.arrives(g.clock).UnixMilli(),
@@ -717,13 +727,9 @@ func (g *Game) Quote(ctx context.Context, companyID int64, o Order) (Quote, erro
 	q.Segments, q.Detours, q.Behind = g.views(p), listed(p.detours), p.behind()
 	q.Fuel, q.Service, q.Wear = g.fuelQuote(p), p.serviceQuote(), p.wearQuote()
 	if q.Check != nil {
-		heard, err := g.Radio(ctx, companyID)
-		if err != nil {
-			return Quote{}, err
-		}
 		q.Check.Heard = heardOn(heard, p.legs)
 	}
-	return q, nil
+	return q
 }
 
 // Dispatch carries out an order. Repeating a call with the same key changes
@@ -770,13 +776,7 @@ func (g *Game) start(ctx context.Context, tx pgx.Tx, companyID int64, o Order, p
 		}
 	}
 	if p.freight == nil {
-		if err := g.canAfford(ctx, tx, companyID, p.costs.Total()); errors.Is(err, ErrNoMoney) {
-			if is, failed := g.isWayOut(ctx, tx, companyID, p); failed != nil {
-				return failed
-			} else if !is {
-				return err
-			}
-		} else if err != nil {
+		if err := g.canAffordEmpty(ctx, tx, companyID, p); err != nil {
 			return err
 		}
 	}
@@ -784,6 +784,18 @@ func (g *Game) start(ctx context.Context, tx pgx.Tx, companyID int64, o Order, p
 		return err
 	}
 	return g.askDispatcher(ctx, tx, companyID, o.TruckID)
+}
+
+// canAffordEmpty checks a trip that nobody pays for.
+func (g *Game) canAffordEmpty(ctx context.Context, tx pgx.Tx, companyID int64, p plan) error {
+	err := g.canAfford(ctx, tx, companyID, p.costs.Total())
+	if !errors.Is(err, ErrNoMoney) {
+		return err
+	}
+	if is, failed := g.isWayOut(ctx, tx, companyID, p); failed != nil || is {
+		return failed
+	}
+	return err
 }
 
 // canAffordLoss checks a trip with a long empty drive to its load, if the
