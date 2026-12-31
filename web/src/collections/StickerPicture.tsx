@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Sticker } from '../ride/finds';
+import './collections.css';
 
 /** All pictures are painted together once, from the same shapes that stand in the 3D world. */
 let painted: Promise<ReadonlyMap<Sticker, string>> | null = null;

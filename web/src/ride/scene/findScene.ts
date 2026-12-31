@@ -55,15 +55,15 @@ export class FindScene {
     return mesh;
   }
 
-  /** Puts everything where it is now. */
-  update(origin: Origin, at: number, now: Now, clock: number): void {
+  /** Puts everything where it is now. For a calm picture, the balloon does not sway. */
+  update(origin: Origin, at: number, now: Now, clock: number, isCalm = false): void {
     // Which spots are close changes slowly.
     if (clock - this.last > 700 || !this.last) {
       this.last = clock;
       this.settle(origin, now);
     }
     for (const { mesh, x, y, z } of this.standing.values()) mesh.position.set(x - origin.x, y - origin.y, z - origin.z);
-    this.fly(origin, at, now, clock / 1000);
+    this.fly(origin, at, now, isCalm ? 0 : clock / 1000);
     const { edge, edgeAt } = this;
     const since = clock - this.edgeSince;
     edge.visible = edgeAt !== null && since < shines;
@@ -185,7 +185,7 @@ export class FindScene {
     this.edgeSince = clock;
     if (!target.size) return;
     this.edge.geometry = target.shape();
-    const grow = 1 + 0.09 / Math.max(1, target.wide / 2.5);
+    const grow = 1 + Math.max(0.05, 0.09 / Math.max(1, target.wide / 2.5));
     this.edge.scale.setScalar(target.size * grow);
     const up = target.isShared ? sizeOf[target.sticker as Kind][1] : target.sticker.startsWith('plate') ? 0.7 : target.sticker === 'train' ? 2 : target.sticker === 'church' ? 0 : 1;
     this.edge.position.set(target.x, target.y - up - 0.04, target.z);

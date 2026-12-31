@@ -40,6 +40,6 @@
 .album li:nth-child(3n + 1) .sticker { rotate: -2deg; }
 .album li:nth-child(4n + 2) .sticker { rotate: 1.75deg; }
 .album li.is-open b { color: #6b685e; }
-.album li.is-rare b::after { content: ' ★'; color: #a8741a; }
+.album li.is-rare b::after { content: '\a0★'; color: #a8741a; }
 .sticker { display: block; width: min(100%, 8rem); aspect-ratio: 4 / 3; height: auto; filter: drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff) drop-shadow(0 2px 2px rgb(40 30 20 / 0.4)); }
 .sticker.is-missing { filter: brightness(0); opacity: 0.13; }

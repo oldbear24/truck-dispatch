@@ -313,7 +313,7 @@ export class RideScene {
     truck.put(wayOf, motion, origin, scenery.heightAt, now / 1000);
     this.finds.shift(origin.x - this.origin.x, origin.y - this.origin.y, origin.z - this.origin.z);
     this.origin = { x: origin.x, y: origin.y, z: origin.z };
-    this.finds.update(origin, at, this.today(), options.isCalm ? 1000 : now);
+    this.finds.update(origin, at, this.today(), now, options.isCalm);
     this.smoke?.update((ahead, side) => {
       const { x, z, dx, dz } = wayOf(at + ahead / step);
       return [x - dz * side - origin.x, scenery.heightAt(at + ahead / step) - origin.y, z + dx * side - origin.z];
