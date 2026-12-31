@@ -25,7 +25,8 @@ type WorldView struct {
 	Speed  float64    `json:"speed"`
 	Cities []CityView `json:"cities"`
 
-	SpecialPlaces []SpecialPlace `json:"specialPlaces"` // only for vans with a special load. They are not in the lists of the cities.
+	SpecialPlaces []SpecialPlace  `json:"specialPlaces"` // only for vans with a special load. They are not in the lists of the cities.
+	GreatRoads    []GreatRoadView `json:"greatRoads"`
 }
 
 type CityView struct {
@@ -178,7 +179,7 @@ type Quote struct {
 }
 
 func (g *Game) World(ctx context.Context) (WorldView, error) {
-	w := WorldView{Now: g.now().UnixMilli(), Epoch: g.clock.Epoch.UnixMilli(), Speed: g.clock.Speed, SpecialPlaces: append([]SpecialPlace{}, g.sights()...)}
+	w := WorldView{Now: g.now().UnixMilli(), Epoch: g.clock.Epoch.UnixMilli(), Speed: g.clock.Speed, SpecialPlaces: append([]SpecialPlace{}, g.sights()...), GreatRoads: greatRoads()}
 	rows, err := g.db.Query(ctx, `SELECT id, name, country, lon, lat FROM city`)
 	if err != nil {
 		return w, err
