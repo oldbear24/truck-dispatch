@@ -902,6 +902,12 @@ of stops. Five game days with the same clock, luck and commands gave the same 42
   sends anything there. A special load for it comes 1 to 2 real days after the last one and pays about 23 EUR an hour with the way back, a usual van load 22.
 - The first delivery of a company there brings a postcard, which keeps the van and the driver as they were. Großglockner is closed in winter.
 
+**In v0.17.0:** the own road map (migration 032), three more special places, and empty trips to all of them.
+
+- All roads of the game lie on a grid of about 1 km. The server stores which squares a finished trip has reached for the first time, also for old trips. The
+  percentage is the share of all squares, for each country and in all, so driving a road twice counts once.
+- A van can drive to a special place without a load, only from the city beside it. That brings no postcard.
+
 **Next:** milestone 2. Milestone 1 is built, except the later steps to about 60 cities. Nobody has tried yet whether a
 stranger can play for a week without help.
 
