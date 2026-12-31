@@ -338,12 +338,12 @@ func (o outcome) perLitre() float64 {
 // good places, and that pays for the time. Who fills up early where it is cheap, and buys
 // only a little where it is not, earns a little more.
 func TestNobodyNeedsToThinkOfFuel(t *testing.T) {
-	const worlds, days = 40, 28 // luck decides about 0.5%
+	const days = 28
 	for _, tc := range []struct {
 		player
-		trucks int
-	}{{average, 1}, {average.with(wise), 3}} {
-		p := tc.player
+		trucks, worlds int // luck decides about 0.5% in 40 of them. For whoever thinks, 80 to 160 all say 1.6%.
+	}{{average, 1, 40}, {average.with(wise), 3, 100}} {
+		p, worlds := tc.player, tc.worlds
 		p.apart = 4
 		before, careless, plans := p.without().run(tc.trucks, worlds, days, nothing), p.run(tc.trucks, worlds, days, nothing), p.planning().run(tc.trucks, worlds, days, nothing)
 		same, more := 100*(careless.perTruck/before.perTruck-1), 100*(plans.perTruck/careless.perTruck-1)
