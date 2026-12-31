@@ -500,6 +500,7 @@ var statusOf = []struct {
 	{game.ErrStopsSoon, http.StatusConflict},
 	{game.ErrSightClosed, http.StatusConflict},
 	{game.ErrSightForVans, http.StatusConflict},
+	{game.ErrNoDogHere, http.StatusConflict},
 	{game.ErrPaused, http.StatusConflict},
 	{game.ErrNotPaused, http.StatusConflict},
 	{game.ErrNoCityNear, http.StatusServiceUnavailable},

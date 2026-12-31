@@ -375,6 +375,9 @@ func letGo(ctx context.Context, tx pgx.Tx, companyID, truckID int64, w whereabou
 	if err := getOut(ctx, tx, truckID, w); err != nil {
 		return err
 	}
+	if err := dogStays(ctx, tx, truckID); err != nil {
+		return err
+	}
 	_, err := tx.Exec(ctx, `UPDATE truck SET city_id = NULL, place_id = NULL, at_stop = NULL, gone_at = $2 WHERE id = $1`, truckID, at)
 	return err
 }
