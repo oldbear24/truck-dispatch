@@ -21,6 +21,7 @@ mistakes=(
 	"a new city is the nearest one of a stop|$g/stopping.go|s/if len(t.places) > 0 \&\& g.isOpen(id) {/if len(t.places) > 0 {/"
 	"old roads get shorter too early|$g/renew.go|s/^\t\t\tisBehind = true$/&\n\t\t\tlevel++/"
 	"chance closes stops behind the border|$g/closures.go|s/return slices.DeleteFunc(slices.Clone(forTrucks()), .*/return forTrucks()/"
+	"another word in a refusal|$g/booking.go|s/\"one\", \"two\", \"three\"/\"one\", \"both\", \"three\"/"
 	"a third next load opens a market|internal/sim/dispatcher.go|s/MarketsAhead = 2/MarketsAhead = 3/|TestTheThirdLoadOpensNoMarket|the third next load shows the loads"
 )
 for luck in rng own worn used lookout; do # the border has luck of its own, see Config.Gates

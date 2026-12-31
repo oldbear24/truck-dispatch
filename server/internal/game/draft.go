@@ -180,7 +180,7 @@ func (g *Game) sketch(ctx context.Context, companyID, truckID int64, steps []Dra
 		if s.free, s.onTrip = first.since, first.onTrip && !first.waits; first.ready.After(s.free) {
 			s.free = first.ready
 		}
-		w, s.booked, err = g.whenFree(ctx, tx, companyID, Order{TruckID: truckID, Next: true})
+		w, s.booked, err = g.whenFree(ctx, tx, companyID, Order{TruckID: truckID, Next: true}, func(whereabouts) error { return nil })
 		return err
 	})
 	if slices.ContainsFunc(truckErrors, func(known error) bool { return errors.Is(err, known) }) {
@@ -189,7 +189,7 @@ func (g *Game) sketch(ctx context.Context, companyID, truckID int64, steps []Dra
 	if err != nil {
 		return s, err
 	}
-	s.room = max(sim.NextLoads-w.loads, 0)
+	s.room = max(g.nextLoads-w.loads, 0)
 	if !w.onTrip && (len(steps) == 0 || steps[0].Kind != StepRest) {
 		s.room++ // the truck leaves with the first one
 	}

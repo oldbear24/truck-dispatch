@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -15,12 +16,21 @@ import (
 
 var (
 	ErrNotOnTrip  = errors.New("the vehicle is not on a trip, send it right away instead")
-	ErrNextBooked = errors.New("the vehicle already has three next loads, cancel one first")
+	ErrNextBooked = tooManyLoads(sim.NextLoads)
 	ErrManySteps  = errors.New("the plan of this vehicle is full, take a step out first")
 	ErrNoNext     = errors.New("there is no next load to cancel, the vehicle may have started it already")
 	ErrNewPlan    = errors.New("the plan of this vehicle has just changed, look at it again")
 	ErrFee        = errors.New("cancelling this load has another price now, load the page again to see it")
 )
+
+// tooManyLoads is the refusal of a load for a truck that has so many next ones.
+type tooManyLoads int
+
+func (n tooManyLoads) Error() string {
+	return fmt.Sprintf("the vehicle already has %s next loads, cancel one first", []string{"no", "one", "two", "three", "four"}[n])
+}
+
+func (tooManyLoads) Is(other error) bool { _, ok := other.(tooManyLoads); return ok }
 
 // Book reserves freight for a truck that is still on the road, after everything
 // that it has to do already. The next trip starts by itself on arrival, or at
