@@ -1036,11 +1036,7 @@ func (g *Game) nextAfterPause(ctx context.Context, v *TruckView, x pausedTrip, h
 			return err
 		}
 		next, err := g.nextViews(x.next, heard, &p)
-		for i, view := range []**NextView{&v.Next, &v.AfterNext} {
-			if i < len(next) {
-				*view = next[i]
-			}
-		}
+		v.show(next)
 		return err
 	})
 }

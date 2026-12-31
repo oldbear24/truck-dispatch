@@ -4,10 +4,19 @@ import "time"
 
 const (
 	// NextLoads is how many loads a vehicle can have besides the one that it is
-	// on. The second one is for a night or a day without the player. Whoever
-	// always uses it earns less, because loads that are booked long before often
-	// arrive late.
-	NextLoads = 2
+	// on. The others are for a night or a day without the player. Whoever always
+	// uses them earns less, because loads that are booked long before often
+	// arrive late. A third one brings nothing more, but one sees the whole plan. A
+	// fourth one would be in time for one load in 300. The dispatcher books only
+	// one.
+	NextLoads = 3
+
+	// MarketsAhead is how many of them open the market where they end. Otherwise,
+	// a longer plan would be a way to look into more markets.
+	MarketsAhead = 2
+
+	// NextSteps is how many next steps there can be together with empty drives.
+	NextSteps = 6
 
 	// CancelFee is what the customer wants when a company gives a next load back.
 	// A next load opens the market of the city where it ends. Without the fee, a

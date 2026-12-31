@@ -53,8 +53,13 @@ type TruckView struct {
 	PlaceID     *string   `json:"placeId"` // both are null while it is on a trip
 	Trip        *TripView `json:"trip"`
 	At          *AtStop   `json:"at"`   // where it stands on the road. Null in a city and on a trip.
-	Next        *NextView `json:"next"` // null when there is none, and for other companies
+	Next        *NextView `json:"next"` // the next load. Null when there is none, and for other companies.
 	AfterNext   *NextView `json:"afterNext"`
+
+	// Steps are all next steps in their order, so also empty drives and a third load. A truck
+	// that stands in a city with some waits for the first one, and can get no other order. Null for
+	// other companies.
+	Steps []*NextView `json:"steps"`
 
 	Model  string         `json:"model"`
 	Look   catalogue.Look `json:"look"`
@@ -412,10 +417,8 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			return v, nil
 		}
 		next, err := g.nextViews(nextData, heard, nil)
-		for i, view := range []**NextView{&v.Next, &v.AfterNext} {
-			if i < len(next) {
-				*view = next[i]
-			}
+		if v.CompanyID == viewer {
+			v.show(next)
 		}
 		return v, err
 	})
@@ -430,6 +433,19 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		}
 	}
 	return list, g.markHeard(ctx, list, heard)
+}
+
+// show puts the next steps into the view of a truck.
+func (v *TruckView) show(steps []*NextView) {
+	if v.Steps = steps; steps == nil {
+		v.Steps = []*NextView{}
+	}
+	loads := []**NextView{&v.Next, &v.AfterNext}
+	for _, s := range steps {
+		if s.FreightID != 0 && len(loads) > 0 {
+			*loads[0], loads = s, loads[1:]
+		}
+	}
 }
 
 // markHeard notes at the trips of the player's own trucks that are too heavy if the

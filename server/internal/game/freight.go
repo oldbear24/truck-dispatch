@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math/rand/v2"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -42,8 +43,9 @@ type freightOrder struct {
 
 // inSight is a condition for freight that the company in $1 may know about: a
 // truck of its own stands in the city, is on its way there or will come with one
-// of its next loads. Giving a next load back costs a fee, so nobody books one
-// only to look, see sim.CancelFee. Nobody sees the training trip of another
+// of its first next loads. Giving a next load back costs a fee, so nobody books one
+// only to look, see sim.CancelFee. An empty drive is free to give back, so it shows
+// nothing before the truck leaves. Nobody sees the training trip of another
 // company.
 var inSight = `(CASE WHEN own_for IS NOT NULL THEN own_for = $1 ELSE (training_for IS NULL OR training_for = $1) AND from_city IN (
 	SELECT k.city_id FROM truck k WHERE k.company_id = $1
@@ -52,7 +54,7 @@ var inSight = `(CASE WHEN own_for IS NOT NULL THEN own_for = $1 ELSE (training_f
 	WHERE k.company_id = $1
 	UNION ALL
 	SELECT nf.to_city FROM truck k JOIN booking b ON b.truck_id = k.id AND b.state = 'waiting' JOIN freight nf ON nf.id = b.freight_id
-	WHERE k.company_id = $1
+	WHERE k.company_id = $1 AND (SELECT count(*) FROM booking x WHERE x.truck_id = b.truck_id AND x.state = 'waiting' AND x.freight_id IS NOT NULL AND x.seq <= b.seq) <= ` + strconv.Itoa(sim.MarketsAhead) + `
 	UNION ALL
 	` + officeSees + `) END)`
 
