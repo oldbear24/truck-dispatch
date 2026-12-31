@@ -1,7 +1,7 @@
 import { Box3, Mesh, MeshBasicMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
 import { natureOf } from '../yard/outside';
-import { footprints, type SpotKind } from './footprints';
+import { footprints, lookOf, type SpotKind } from './footprints';
 import { baysOf, createSpot, Spots } from './spots';
 
 const kinds = Object.keys(footprints).filter((kind): kind is SpotKind => !kind.startsWith('yard-'));
@@ -55,5 +55,12 @@ describe('vehicles at a stop', () => {
     expect(spots.bayOf(3)).toEqual(first);
     spots.park([{ id: 2, spot: null }, { id: 3, spot: 'unknown' }, { id: 4, spot: 'yard 1' }]);
     expect([2, 3, 4].map((id) => spots.bayOf(id))).toEqual([null, null, null]);
+  });
+});
+
+describe('the look of a stop', () => {
+  it('has pumps only where vehicles can fill up', () => {
+    expect([lookOf({ kind: 'services', fuel: false }), lookOf({ kind: 'services', fuel: true }), lookOf({ kind: 'parking', fuel: false }), lookOf({ kind: 'rest_area', fuel: true }), lookOf({ kind: 'fuel', fuel: true })])
+      .toEqual(['rest_area', 'services', 'parking', 'services', 'fuel']);
   });
 });

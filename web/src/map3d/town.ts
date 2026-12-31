@@ -41,6 +41,7 @@ const [toWall, margin] = [3.2, 2];
 /** A house of the next tile can reach over by so much. */
 const edge = 20;
 const yardRoads: ReadonlySet<WayKind> = new Set<WayKind>(['street', 'tertiary', 'secondary', 'primary']);
+const stopRoads: ReadonlySet<WayKind> = new Set<WayKind>(['ramp', 'motorway', 'trunk']);
 /** How far something can stand behind its road, in metres. */
 const setBack = [0, 9, 22];
 
@@ -49,18 +50,25 @@ const setBack = [0, 9, 22];
  * stays where it is when it grows. Only where there is none, it looks for less, and in the end for the least harm.
  */
 function placeLot(tile: Tile, lot: Lot, taken: Grid, isRaised: (way: Way) => boolean): (Placed & { isFree: boolean }) | null {
+  const { instead } = footprints[lot.kind];
+  return findRoom(tile, lot, taken, isRaised) ?? (instead ? findRoom(tile, { ...lot, kind: instead }, taken, isRaised) : null);
+}
+
+function findRoom(tile: Tile, lot: Lot, taken: Grid, isRaised: (way: Way) => boolean): (Placed & { isFree: boolean }) | null {
   const { left, right, back, front, gate, reach, isNeeded, grown } = footprints[lot.kind];
-  const spots: { far: number; ox: number; oz: number; turn: number; drive: Points }[] = [];
+  const isStop = lot.kind === 'services' || lot.kind === 'rest_area' || lot.kind === 'parking' || lot.kind === 'fuel';
+  const spots: { far: number; ox: number; oz: number; turn: number; drive: () => Points }[] = [];
   for (const way of tile.ways) {
     const { box: b, points } = way;
-    if (!yardRoads.has(way.kind) || way.isBridge || way.isTunnel || isRaised(way)) continue;
+    // A stop can lie at a slip road, or at the motorway itself where the map has no road to it.
+    if (!(yardRoads.has(way.kind) || (isStop && stopRoads.has(way.kind))) || way.isBridge || way.isTunnel || isRaised(way)) continue;
     if (b[0] > lot.x + reach || b[2] < lot.x - reach || b[1] > lot.z + reach || b[3] < lot.z - reach) continue;
     for (let i = 2; i < points.length; i += 2) {
       const [ax, az, bx, bz] = [points[i - 2]!, points[i - 1]!, points[i]!, points[i + 1]!];
       const long = Math.hypot(bx - ax, bz - az);
       if (long < 1) continue;
       const [dx, dz] = [(bx - ax) / long, (bz - az) / long];
-      const count = Math.max(1, Math.round(long / 10));
+      const count = Math.max(1, Math.round(long / (isStop ? 4 : 10))); // stops are small and fit into small gaps
       for (let k = 0; k < count; k++) {
         const [x, z] = [ax + dx * long * ((k + 0.5) / count), az + dz * long * ((k + 0.5) / count)];
         const away = Math.hypot(x - lot.x, z - lot.z);
@@ -72,7 +80,7 @@ function placeLot(tile: Tile, lot: Lot, taken: Grid, isRaised: (way: Way) => boo
           const out = gap + front;
           spots.push({
             far: away + behind * 1.5, turn, ox: x + nx * out - Math.cos(turn) * gate, oz: z + nz * out + Math.sin(turn) * gate,
-            drive: rectangle(x + (nx * gap) / 2, z + (nz * gap) / 2, turn, 9, gap + 1),
+            drive: () => rectangle(x + (nx * gap) / 2, z + (nz * gap) / 2, turn, 9, gap + 1),
           });
         }
       }
@@ -97,7 +105,14 @@ function placeLot(tile: Tile, lot: Lot, taken: Grid, isRaised: (way: Way) => boo
     }
     return harm;
   };
-  const hasRoom = (toLeft: number, toBack: number) => (spot: (typeof spots)[number]) => harmOf(toLeft, toBack, spot, 1) === 0;
+  /** Most places are full, and a few points say so already. */
+  const isFull = (toLeft: number, toBack: number, spot: (typeof spots)[number]): boolean => {
+    const [mx, mz] = middle(toLeft, toBack, spot);
+    const [cos, sin, wide, deep] = [Math.cos(spot.turn), Math.sin(spot.turn), right - toLeft, front - toBack];
+    for (let i = -2; i <= 2; i++) for (let k = -1; k <= 1; k++) if (taken.at(mx + (i / 4) * wide * cos + (k / 2) * deep * sin, mz - (i / 4) * wide * sin + (k / 2) * deep * cos)) return true;
+    return false;
+  };
+  const hasRoom = (toLeft: number, toBack: number) => (spot: (typeof spots)[number]) => !isFull(toLeft, toBack, spot) && harmOf(toLeft, toBack, spot, 1) === 0;
   let found = (grown && spots.find(hasRoom(grown.left, grown.back))) ?? spots.find(hasRoom(left, back));
   const isFree = found !== undefined;
   if (!found && isNeeded) {
@@ -108,8 +123,8 @@ function placeLot(tile: Tile, lot: Lot, taken: Grid, isRaised: (way: Way) => boo
     }
   }
   if (!found) return null;
-  const { ox, oz, turn, drive } = found;
-  return { id: lot.id, kind: lot.kind, x: ox, z: oz, turn, ring: rectangle(...middle(left, back, found), turn, right - left, front - back), drive, isFree };
+  const { ox, oz, turn } = found;
+  return { id: lot.id, kind: lot.kind, x: ox, z: oz, turn, ring: rectangle(...middle(left, back, found), turn, right - left, front - back), drive: found.drive(), isFree };
 }
 
 /** Whether two shapes have some ground in common. */

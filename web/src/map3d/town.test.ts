@@ -71,4 +71,17 @@ describe('a yard on the 3D map', () => {
       expect(createTown(tileWith([street(20, 1000, 1980, 1000)], full), [near]).placed, kind).toEqual([]);
     }
   });
+
+  it('puts a fuel station where a whole service area has no room', () => {
+    // Between two halls there are 50 metres, and a service area needs 88.
+    const row = Array.from({ length: 13 }, (_, i) => 60 + i * 150).flatMap((x) => [hall(x, 1045, 100, 60), hall(x, 955, 100, 60)]);
+    const stop: Lot = { id: 's', kind: 'services', x: 1035, z: 1000 };
+    expect(createTown(tileWith([street(20, 1000, 1980, 1000)], row), [stop]).placed.map(({ id, kind }) => [id, kind])).toEqual([['s', 'fuel']]);
+  });
+
+  it('puts a stop at the motorway, and never a place to load', () => {
+    const motorway = { ...street(20, 1000, 1980, 1000), kind: 'motorway' } as Way;
+    const at = (kind: Lot['kind']): Lot => ({ id: kind, kind, x: 1000, z: 1000 });
+    expect(createTown(tileWith([motorway], []), [at('services'), at('warehouse')]).placed.map(({ kind }) => kind)).toEqual(['services']);
+  });
 });

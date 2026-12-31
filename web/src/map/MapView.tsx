@@ -5,7 +5,7 @@ import { type ReactNode, type Ref, useEffect, useImperativeHandle, useMemo, useR
 import { type City, type PlaceKind, type StopKind, isMapReady } from '../api';
 import { Icon } from '../Icon';
 import { isCalm } from '../motion';
-import { isSpot } from '../map3d/footprints';
+import { isSpot, lookOf } from '../map3d/footprints';
 import { allStops } from './stopList';
 import { type Air, type SpotOnLand, type YardOnLand, chooseLand, landOf, setLand, wantsLand } from './land';
 import { isNear } from './near';
@@ -148,7 +148,7 @@ function useLand(map: MapLibre | null, cities: City[], airAt: Props['airAt'], ya
 
 /** What gets a model on the land: places to load, and stops. Without the stops, the places are still there. */
 async function spotsOf(cities: readonly City[]): Promise<SpotOnLand[]> {
-  const all: { id: string; kind: PlaceKind | StopKind; lon: number; lat: number }[] = [...cities.flatMap((c) => c.places), ...await allStops().catch(() => [])];
+  const all: { id: string; kind: PlaceKind | StopKind; lon: number; lat: number }[] = [...cities.flatMap((c) => c.places), ...(await allStops().catch(() => [])).map((s) => ({ ...s, kind: lookOf(s) }))];
   return all.flatMap(({ id, kind, lon, lat }) => (isSpot(kind) ? [{ id, kind, at: [lon, lat] }] : []));
 }
 const noYards: readonly YardOnLand[] = [];

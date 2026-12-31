@@ -17,6 +17,8 @@ export interface Footprint {
   reach: number;
   /** It has to be somewhere. All others are left out where there is no free ground. */
   isNeeded?: boolean;
+  /** What stands there where the ground is too small for it. */
+  instead?: SpotKind;
   /** So much room it takes when it has grown. */
   grown?: { left: number; back: number };
 }
@@ -31,7 +33,9 @@ const parking = { left: -30, right: 30, back: -13, front: 12, gate: -24, reach: 
 export const footprints: Record<FootKind, Footprint> = {
   port: loading, rail: loading, industrial: loading, warehouse: loading, market: loading,
   customer: { ...loading, left: -22, right: 22, back: -24 },
-  services: { ...parking, left: -44, right: 44, back: -22, gate: -36 }, rest_area: { ...parking, left: -34, right: 34, back: -18, gate: -28 }, parking, fuel: { ...parking, left: -20, right: 20, gate: -14 },
+  services: { ...parking, left: -44, right: 44, back: -22, gate: -36, instead: 'fuel' }, rest_area: { ...parking, left: -34, right: 34, back: -18, gate: -28, instead: 'parking' }, parking, fuel: { ...parking, left: -20, right: 20, gate: -14 },
   'yard-small': yardOf('small'), 'yard-medium': yardOf('medium'), 'yard-large': yardOf('large'),
 };
 export const isSpot = (kind: PlaceKind | StopKind): kind is SpotKind => kind in footprints;
+/** What a stop looks like. Only where vehicles can fill up, there are pumps. */
+export const lookOf = ({ kind, fuel }: { kind: StopKind; fuel: boolean }): SpotKind => (fuel ? (kind === 'fuel' ? 'fuel' : 'services') : kind === 'services' ? 'rest_area' : kind);
