@@ -163,15 +163,16 @@ func TestTheWholeLoopOfATrain(t *testing.T) {
 		loads   []int64
 		departs int64
 		tonnes  float64
-		why     error
+		why     string
 	}{
-		{"too late", loads, departs - 1, p.Tonnes, ErrDeparted},
-		{"a load that does not exist", append(slices.Clone(loads), 999_999), departs, p.Tonnes, ErrLoadNotHere},
+		{"too late", loads, departs - 1, p.Tonnes, ErrDeparted.Error()},
+		{"a load that does not exist", append(slices.Clone(loads), 999_999), departs, p.Tonnes, "one of these loads is gone"},
+		{"two of them", append(slices.Clone(loads), 999_999, 999_998), departs, p.Tonnes, "2 of these loads are gone"},
 	} {
-		if q, err := w.QuoteCarrier(ctx, w.ours, id, x.loads, x.departs); err != nil || q.Why == nil || *q.Why != x.why.Error() || q.Tonnes != x.tonnes || q.Cost != p.Cost {
+		if q, err := w.QuoteCarrier(ctx, w.ours, id, x.loads, x.departs); err != nil || q.Why == nil || *q.Why != x.why || q.Tonnes != x.tonnes || q.Cost != p.Cost {
 			t.Errorf("%s: %+v, %v", x.name, q, err)
 		}
-		if _, err := w.PlanCarrierTrip(ctx, w.ours, id, x.loads, x.departs, p.Cost, key(100)); !errors.Is(err, x.why) {
+		if _, err := w.PlanCarrierTrip(ctx, w.ours, id, x.loads, x.departs, p.Cost, key(100)); err == nil || err.Error() != x.why {
 			t.Errorf("%s: planned anyway, %v", x.name, err)
 		}
 	}
@@ -426,6 +427,67 @@ func TestNoLoadOfALineIsLost(t *testing.T) {
 	w.ok(w.giveBack(w.ours, 1))
 	if l := load(); l.State != "atCustomer" || l.FreightID == nil {
 		t.Errorf("after the end of the booking = %+v", l)
+	}
+	w.wantBooksInOrder()
+}
+
+// A load that will be in the store in time can have its place on the train before it is there. If it
+// comes too late after all, it stays behind and can go with the next one.
+func TestLoadsThatAreStillOnTheirWay(t *testing.T) {
+	w := newLines(t)
+	ctx := t.Context()
+	v := w.rail(w.ours)
+	o := v.Offers[slices.IndexFunc(v.Offers, func(o LineOrderView) bool { return o.From == v.Stops[0].ID })]
+	id, err := w.BuyCarrier(ctx, w.ours, "rail", "rail_1", o.From, v.Models[0].Price, key(1))
+	w.ok(err)
+	w.ok(w.TakeLineOrder(ctx, w.ours, o.ID, key(2)))
+	mine := func() LineOrderView { t.Helper(); return w.rail(w.ours).Orders[0] }
+	loads := ids(mine(), "atCustomer")
+	quote := func(departs int64) CarrierPlan {
+		t.Helper()
+		p, err := w.QuoteCarrier(ctx, w.ours, id, loads, departs)
+		w.ok(err)
+		return p
+	}
+	if p := quote(v.Departures[1]); p.Why == nil || *p.Why != "4 of these loads still wait at the customer, so send a truck first" {
+		t.Errorf("without a truck: %v", p.Why)
+	}
+	w.ok(w.HireTrucks(ctx, w.ours, loads, 4*o.Hire.First.Price, key(3)))
+	comes := *mine().Items[0].ArrivesAt
+	inTime := slices.IndexFunc(v.Departures, func(at int64) bool { return at-v.ClosesMs >= comes })
+	w.exec(`UPDATE line_load SET arrives_at = $1 WHERE id = $2`, time.UnixMilli(v.Departures[inTime]), loads[3])
+	if p := quote(v.Departures[inTime]); p.Why == nil || *p.Why != "one of these loads is still on its way and comes too late for this departure" {
+		t.Errorf("with a truck that is too late: %v", p.Why)
+	}
+	w.exec(`UPDATE line_load SET arrives_at = $1 WHERE id = $2`, time.UnixMilli(comes), loads[3])
+	p := quote(v.Departures[inTime])
+	if p.Why != nil {
+		t.Fatalf("all come in time: %s", *p.Why)
+	}
+	_, err = w.PlanCarrierTrip(ctx, w.ours, id, loads, p.DepartsAt, p.Cost, key(4))
+	w.ok(err)
+	if l := mine().Items[0]; l.State != "toStop" || l.Carrier == nil || *l.Carrier != id || !slices.Equal(w.rail(w.ours).Carriers[0].Trip.Loads, loads) {
+		t.Errorf("a load with a place that still comes = %+v", l)
+	}
+	if err := w.GiveLineOrderBack(ctx, w.ours, o.ID, o.GiveBackFee, key(5)); !errors.Is(err, ErrLoadsMove) {
+		t.Errorf("the order goes back: %v", err)
+	}
+
+	// One truck has bad luck.
+	late := time.UnixMilli(p.DepartsAt).Add(time.Minute)
+	w.exec(`UPDATE line_load SET arrives_at = $1 WHERE id = $2`, late, loads[3])
+	w.exec(`INSERT INTO game_event (run_at, kind, payload) VALUES ($1, 'line_truck', jsonb_build_object('loadId', $2::bigint, 'at', $3::bigint))`, late, loads[3], late.UnixMilli())
+	w.waitUntil(comes)
+	if n := len(ids(mine(), "onCarrier")); n != 3 {
+		t.Errorf("%d loads are on the train, want 3: %+v", n, mine().Items)
+	}
+	w.waitUntil(p.DepartsAt)
+	if l := mine().Items[3]; l.State != "toStop" || l.Carrier != nil || !slices.Equal(w.rail(w.ours).Carriers[0].Trip.Loads, loads[:3]) {
+		t.Errorf("the late load = %+v", l)
+	}
+	w.waitUntil(late.UnixMilli())
+	if l := mine().Items[3]; l.State != "inStore" || l.Carrier != nil {
+		t.Errorf("the late load in the store = %+v", l)
 	}
 	w.wantBooksInOrder()
 }

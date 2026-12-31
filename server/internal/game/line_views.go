@@ -298,7 +298,6 @@ func (g *Game) addLineLoads(ctx context.Context, q querier, orders []LineOrderVi
 		l := LineLoadView{ID: id, State: lineLoadStates[state].waits}
 		switch {
 		case state == "aboard":
-			l.Carrier = new(*on)
 		case state == "hired" || state == "far_hired":
 			l.State, l.By, l.ArrivesAt = lineLoadStates[state].moves, new("hired"), milli(hired)
 		case state != "customer" && state != "far":
@@ -306,6 +305,9 @@ func (g *Game) addLineLoads(ctx context.Context, q querier, orders []LineOrderVi
 			l.State, l.By, l.ArrivesAt = lineLoadStates[state].moves, new("own"), milli(driven)
 		default:
 			l.FreightID = new(*freight)
+		}
+		if state != "far" && state != "far_hired" && state != "delivered" {
+			l.Carrier = on // also for a load that still comes and has its place
 		}
 		i := slices.IndexFunc(orders, func(o LineOrderView) bool { return o.ID == order })
 		orders[i].Items = append(orders[i].Items, l)

@@ -366,7 +366,7 @@ func (g *Game) arriveHired(ctx context.Context, tx pgx.Tx, p lineTruckPayload) (
 func (g *Game) arriveLineLoad(ctx context.Context, tx pgx.Tx, companyID, loadID int64, at time.Time) error {
 	var state string
 	var orderID int64
-	if err := tx.QueryRow(ctx, `UPDATE line_load SET state = CASE WHEN state IN ('customer', 'hired') THEN 'stored' ELSE 'delivered' END,
+	if err := tx.QueryRow(ctx, `UPDATE line_load SET state = CASE WHEN state NOT IN ('customer', 'hired') THEN 'delivered' WHEN trip_id IS NULL THEN 'stored' ELSE 'aboard' END, -- it can have a place already
 			delivered_at = CASE WHEN state IN ('far', 'far_hired') THEN $2::timestamptz END, arrives_at = NULL
 		WHERE id = $1 AND state IN ('customer', 'hired', 'far', 'far_hired') RETURNING state, order_id`, loadID, at).Scan(&state, &orderID); errors.Is(err, pgx.ErrNoRows) {
 		return nil // it is there already
