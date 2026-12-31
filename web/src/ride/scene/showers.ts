@@ -156,8 +156,8 @@ export class Spray {
     for (const side of [-0.85, 0.85]) for (const { behind, up, side: out, wide, thick } of puffsAt(seconds, speed, 0.5, side)) {
       const [x, y, z] = place(back + 0.8 - behind, side * (1 + 0.5 * out));
       position.setXYZ(i, x, y + 0.15 + up * 0.5, z);
-      color.setXYZW(i, colour[0]!, colour[1]!, colour[2]!, thick * strong * 0.62);
-      width.setX(i++, wide * 1.05);
+      color.setXYZW(i, colour[0]!, colour[1]!, colour[2]!, thick * strong * 0.95);
+      width.setX(i++, wide * 1.25);
     }
     this.mesh.geometry.setDrawRange(0, i);
     for (const attribute of [position, color, width]) attribute.needsUpdate = true;

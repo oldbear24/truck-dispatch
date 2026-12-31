@@ -91,6 +91,7 @@ function boltShape(): BufferGeometry {
 
 export interface Seen { light: Light; air: Air; /** From 0 to 1. */ dusk: number; isSun: boolean; /** 0 by day, 1 at night. */ night: number; /** 0 for no moon, 2 for a full one. */ phase: number }
 
+// None of it is marked as transparent. Otherwise it would be painted after the land, and shine through mountains and bridges.
 export class Heaven {
   readonly group = new Group();
   private sky = new ShaderMaterial({
@@ -101,7 +102,7 @@ export class Heaven {
   private stars: Points<BufferGeometry, ShaderMaterial>;
   private clouds: InstancedMesh<BufferGeometry, ShaderMaterial>;
   private bolt = new Mesh(boltShape(), new ShaderMaterial({
-    transparent: true, depthWrite: false, depthTest: false, blending: AdditiveBlending, side: DoubleSide, uniforms: { uBright: { value: 0 } },
+    depthWrite: false, depthTest: false, blending: AdditiveBlending, side: DoubleSide, uniforms: { uBright: { value: 0 } },
     vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: 'uniform float uBright; void main() { gl_FragColor = vec4(vec3(0.85, 0.88, 1.0) * uBright, 1.0); }',
   }));
@@ -122,7 +123,7 @@ export class Heaven {
     geometry.setAttribute('position', new BufferAttribute(places, 3));
     geometry.setAttribute('bright', new BufferAttribute(bright, 1));
     this.stars = new Points(geometry, new ShaderMaterial({
-      transparent: true, depthWrite: false, depthTest: false, blending: AdditiveBlending, uniforms: { uNight: { value: 0 }, uSize: { value: 2 } },
+      depthWrite: false, depthTest: false, blending: AdditiveBlending, uniforms: { uNight: { value: 0 }, uSize: { value: 2 } },
       vertexShader: /* glsl */ `
         attribute float bright;
         uniform float uSize;
