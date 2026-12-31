@@ -3,6 +3,7 @@ import { placeOnMap } from '../ride/relief';
 import type { FineRelief } from './fine';
 import type { Points } from '../ride/tiles';
 import type { Tile, WayKind } from './tile';
+import { fieldsOf, greenOf } from './palette';
 import { coreOf, type House, rectangle } from './town';
 
 // A whole tile of the map, seen from far away: one picture on one shape. Houses are only small roofs in the picture, and trees a pattern.
@@ -11,8 +12,6 @@ import { coreOf, type House, rectangle } from './town';
 export const farCells = 52;
 export interface Far { heights: Float32Array; picture: ImageBitmap }
 
-const green = { none: '#98a376', homes: '#a89a7c', works: '#a9a79f', shops: '#aba99f', school: '#a4a78e', meadow: '#96a968', park: '#87a062', scrub: '#839363', forest: '#587346', sand: '#cdbf98', paved: '#b1afa7', rails: '#9d958a', ice: '#e6eef3', water: '#6b97b0' } as const;
-const fields = ['#c2b169', '#a7ae62', '#8fa45a', '#b39f72', '#c9bb7c', '#9cab60', '#a58e6c', '#b7b36a'];
 const roofs = ['#a4513a', '#964838', '#b0654a', '#7b4a3f', '#6a6764'];
 
 /** Small spots that repeat: roofs between gardens, or the tops of trees. */
@@ -37,6 +36,7 @@ function patternOf(kind: 'loose' | 'dense' | 'trees'): OffscreenCanvas {
 
 export function createFar(tile: Tile, x: number, y: number, relief: FineRelief, pixels: number, isByCard: boolean, houses?: readonly House[]): Far {
   const { size } = tile;
+  const [green, fields] = [greenOf(), fieldsOf()];
   const frame = { left: x, top: y, size };
   const wide = farCells + 1;
   const heights = new Float32Array(wide * wide);
@@ -64,7 +64,7 @@ export function createFar(tile: Tile, x: number, y: number, relief: FineRelief, 
       for (const [k, colour] of fields.entries()) { c.beginPath(); for (const a of tile.areas) if (a.ground === 'field' && Math.floor(a.shade * fields.length) === k) trace(a.rings); c.fillStyle = colour; c.fill('evenodd'); }
       continue;
     }
-    fill(kind, kind === 'homes' && houses ? '#95a075' : green[kind]);
+    fill(kind, kind === 'homes' && !houses ? '#a89a7c' : green[kind]);
     if (kind === 'forest') fill(kind, patternIn('trees'));
     if (kind === 'homes' && !houses) fill(kind, patternIn('loose'));
   }

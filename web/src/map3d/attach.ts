@@ -1,6 +1,7 @@
 import type { Map as MapLibre } from 'maplibre-gl';
-import type { Hour, Land, OnLand } from '../map/land';
+import type { Air, Land, OnLand } from '../map/land';
 import type { LngLat } from '../map/style';
+import type { Season } from '../yard/outside';
 import { begins, Map3d, pitchAt, whole } from './Map3d';
 import { Names } from './names';
 
@@ -9,9 +10,9 @@ import { Names } from './names';
 /** As near as one can come, with the land and without it. */
 const [nearest, usual] = [20.5, 16];
 
-export function attach(map: MapLibre, known: ReadonlySet<string>): Land {
+export function attach(map: MapLibre, known: ReadonlySet<string>, season: Season | undefined): Land {
   const { lng, lat } = map.getCenter();
-  const land = new Map3d(map, { map: `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights` }, [lng, lat]);
+  const land = new Map3d(map, { map: `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights` }, [lng, lat], season);
   land.quick = 4;
 
   // The nearer one is, the more the map tilts, and one can tilt it by hand, too.
@@ -48,7 +49,7 @@ export function attach(map: MapLibre, known: ReadonlySet<string>): Land {
     get isSeen() { return land.isSeen; },
     drawRoads: (kind: string, lines: readonly LngLat[][]) => land.drawRoads(kind, lines),
     show: (vehicles: readonly OnLand[]) => land.show(vehicles),
-    setHour: (hour: Hour) => land.setHour(hour),
+    shine: ({ hour, outside }: Air) => land.shine(hour, outside),
     dispose: () => {
       names.dispose();
       map.off('zoomend', straighten);

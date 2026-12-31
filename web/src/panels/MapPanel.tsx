@@ -1,3 +1,5 @@
+import { hourOf } from '../yard/light';
+import { weatherAt } from '../ride/company';
 import { type ComponentProps, type CSSProperties, memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Address } from '../address';
 import { CityWeather } from '../almanac/AlmanacCards';
@@ -23,7 +25,6 @@ import { type CityMark, CitySigns } from '../map/CitySigns';
 import { ClosedSigns } from '../map/ClosedSigns';
 import type { Look } from '../map/look';
 import { type Camera, MapView, type View } from '../map/MapView';
-import { partOfDay } from '../map/land';
 import { useNear } from '../map/near';
 import { PlaceSigns } from '../map/PlaceSigns';
 import { RadioSigns } from '../map/RadioSigns';
@@ -251,7 +252,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
     <section ref={panel} className={isShown ? 'panel map-panel' : 'panel map-panel is-resting'} aria-label="Map" data-panel="map" tabIndex={-1}
       style={{ '--free-left': `${free.left}px`, '--free-bottom': `${(size?.height ?? 0) - free.bottom}px` } as CSSProperties}>
       {size && (
-        <MapView ref={setCamera} cities={cities} free={free} hour={partOfDay((gameTimeAt(tick) / 3_600_000) % 24)} className={pointed ? 'has-lit-road' : ''} onMoved={() => setFollowed(null)}
+        <MapView ref={setCamera} cities={cities} free={free} airAt={(place) => ({ hour: hourOf(gameTimeAt(now())), outside: { season, ...weatherAt(almanac, cities, place) } })} className={pointed ? 'has-lit-road' : ''} onMoved={() => setFollowed(null)}
           tools={(<>
             <button type="button" className="tool map-switch" aria-label="My roads" aria-pressed={hasDriven}
               title={`My roads: ${hasDriven ? 'shown' : 'hidden'}`} onClick={() => showDriven(!hasDriven)}><Icon name="roads" /></button>

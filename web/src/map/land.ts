@@ -1,6 +1,7 @@
 import type { Map as MapLibre } from 'maplibre-gl';
 import type { Vehicle } from '../garage/catalogue/vehicles';
 import { read, write } from '../storage';
+import type { Outside } from '../yard/outside';
 import type { LngLat } from './style';
 
 // The land in 3D below the signs of the map. It is large, so it is only loaded when somebody wants it, and everything else knows no more than this.
@@ -16,13 +17,14 @@ export interface OnLand {
   /** Its model is made again when this changes. */
   look: string;
 }
-export type Hour = 'day' | 'evening' | 'night';
+/** The hour of the game, the season and the weather at a place. */
+export interface Air { hour: number; outside: Outside }
 export interface Land {
   /** Whether one sees the land now, and not the flat map. */
   readonly isSeen: boolean;
   drawRoads: (kind: string, lines: readonly LngLat[][]) => void;
   show: (vehicles: readonly OnLand[]) => void;
-  setHour: (hour: Hour) => void;
+  shine: (air: Air) => void;
   dispose: () => void;
 }
 
@@ -50,6 +52,3 @@ export function hasCard(): boolean {
   return card;
 }
 export const isSlow = (name: string): boolean => /swiftshader|basic render|warp|llvmpipe|software/i.test(name);
-
-/** What part of the day it is, by the hour of the game. */
-export const partOfDay = (hour: number): Hour => (hour < 5 || hour >= 21 ? 'night' : hour < 7 || hour >= 18.5 ? 'evening' : 'day');

@@ -4,7 +4,9 @@ import {
   MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, Sphere, SRGBColorSpace, Texture, Vector3, WebGLRenderer,
 } from 'three';
 import { LngLat, type LngLatLike, type Map as MapLibre, Point } from 'maplibre-gl';
-import { type Hour, isSlow, type OnLand } from '../map/land';
+import { isSlow, type OnLand } from '../map/land';
+import type { Light } from '../yard/light';
+import { lightFor, natureOf, type Outside, type Season, weatherOf } from '../yard/outside';
 import { Fleet } from './fleet';
 import { Planes } from './planes';
 import { Routes } from './routes';
@@ -12,7 +14,7 @@ import { type Frame, tileOf, zoom as tileZoom } from '../ride/path';
 import { createShape } from '../ride/scene/shapes';
 import { farCells } from './far';
 import { type Block, cells, heightIn, perTile } from './make';
-import { groundSkin, houseSkin, lamps } from './skins';
+import { groundSkin, houseSkin, lamps, snow, treeSkin } from './skins';
 import type { Place } from './tile';
 import { Traffic } from './traffic';
 import { Trains } from './trains';
@@ -30,12 +32,6 @@ export const pitchAt = (zoom: number) => { const t = Math.max(0, Math.min(1, (zo
 interface Shown { key: string; x: number; z: number; block: Block; group: Group; ground: Mesh<BufferGeometry, MeshLambertMaterial>; houses: Mesh; trees: { mesh: InstancedMesh; count: number }[]; pixels: number; isNear: boolean; low: number; used: number }
 /** A whole tile for the distance. Where single blocks are there, it has holes for them. */
 interface ShownFar { key: string; x: number; y: number; mesh: Mesh<BufferGeometry, MeshLambertMaterial>; heights: Float32Array; holes: DataTexture; pixels: number; used: number }
-const hours: Record<Hour, { sun: string; power: number; from: [number, number, number]; sky: string; earth: string; soft: number; air: string; lamps: number }> = {
-  day: { sun: '#fff1da', power: 2.7, from: [-0.86, 0.72, 0.2], sky: '#dbe8f2', earth: '#8f8a70', soft: 1.65, air: '#c9d6dd', lamps: 0 },
-  evening: { sun: '#ffbd80', power: 3.1, from: [-0.9, 0.42, 0.12], sky: '#c9c4da', earth: '#9a8272', soft: 1.45, air: '#d9b7a0', lamps: 0.55 },
-  night: { sun: '#a9bee6', power: 0.75, from: [0.45, 0.75, 0.3], sky: '#6a80ad', earth: '#343a4c', soft: 0.95, air: '#141c2b', lamps: 1 },
-};
-
 export interface Numbers { blocks: number; waiting: number; triangles: number; calls: number; perPicture: number; perBlock: number }
 
 /** The shape of the ground from its heights. */
@@ -74,8 +70,8 @@ export class Map3d {
   private come: Answer[] = [];
   private sun = new DirectionalLight();
   private soft = new HemisphereLight();
-  private skins = { houses: houseSkin(), trees: new MeshLambertMaterial({ vertexColors: true }), vehicles: new MeshLambertMaterial({ vertexColors: true }) };
-  private shapes = { fir: createShape('fir', false, false), leafy: createShape('leafy', false, false) };
+  private skins = { houses: houseSkin(), trees: treeSkin(), vehicles: new MeshLambertMaterial({ vertexColors: true }) };
+  private shapes: Record<'fir' | 'leafy', BufferGeometry>;
   private traffic: Traffic;
   private trains: Trains;
   private planes: Planes;
@@ -104,7 +100,8 @@ export class Map3d {
   onPlaces: (places: { place: Place; at: [lon: number, lat: number] }[]) => void = () => {};
   onNumbers: (numbers: Numbers) => void = () => {};
 
-  constructor(private map: MapLibre, urls: { map: string; heights: string }, at: [lon: number, lat: number]) {
+  constructor(private map: MapLibre, urls: { map: string; heights: string }, at: [lon: number, lat: number], season: Season = 'spring') {
+    this.shapes = { fir: createShape('fir', false, false), leafy: createShape('leafy', false, natureOf(season).isBare) };
     const [x, y] = tileOf(at);
     const size = (40_075_016.7 * Math.cos((at[1] * Math.PI) / 180)) / 2 ** tileZoom;
     this.frame = { left: Math.floor(x), top: Math.floor(y), size };
@@ -118,7 +115,7 @@ export class Map3d {
     this.workers = Array.from({ length: Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) >> 2)) }, () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }));
     for (const worker of this.workers) {
       worker.onmessage = ({ data }: MessageEvent<Answer>) => { this.come.push(data); };
-      worker.postMessage({ do: 'begin', ...urls, size, isByCard: !this.card.startsWith('no ') } satisfies Order);
+      worker.postMessage({ do: 'begin', ...urls, size, isByCard: !this.card.startsWith('no '), season } satisfies Order);
     }
     this.sun.castShadow = true;
     const points = this.isSmall ? 1024 : this.card.startsWith('no ') ? 2048 : 4096;
@@ -136,7 +133,7 @@ export class Map3d {
     this.moving.add(this.trains.group, ...this.traffic.under, this.traffic.cars, this.traffic.trucks, this.traffic.own);
     this.scene.add(this.planes.group, this.fleet.group, this.routes.group, this.farLand, this.land, this.moving, this.plain, this.sun, this.sun.target, this.soft);
     this.scene.fog = new Fog('#ffffff', 1, 2);
-    this.setHour('day');
+    this.shine(12, { season });
     this.loop = this.loop.bind(this);
     this.request = requestAnimationFrame(this.loop);
   }
@@ -150,22 +147,30 @@ export class Map3d {
     return (/ANGLE \([^,]*, ([^,]*?)(?: \(0x| Direct3D| OpenGL|,)/.exec(name)?.[1] ?? name).slice(0, 60);
   }
 
-  setHour(hour: Hour): void {
-    const h = hours[hour];
-    this.sun.color.set(h.sun);
-    this.sun.intensity = h.power;
-    this.soft.color.set(h.sky);
-    this.soft.groundColor.set(h.earth);
-    this.soft.intensity = h.soft;
-    this.from.set(...h.from).normalize();
-    this.shadowAt = null;
-    (this.scene.fog as Fog).color.set(h.air);
-    this.scene.background = new Color(h.air);
-    this.plain.material.color.set('#94a071').multiplyScalar(hour === 'night' ? 0.12 : hour === 'evening' ? 0.75 : 1);
-    lamps.value = h.lamps;
-    this.bright = hour === 'night' ? 0.22 : hour === 'evening' ? 0.85 : 1;
-    this.isShadowOld = true;
+  /** The light for an hour of the game, the season and the weather. */
+  shine(hour: number, outside: Outside): void {
+    const light: Light = lightFor(hour, outside);
+    const weather = weatherOf(outside);
+    const before = this.from.clone();
+    this.sun.color.setRGB(...light.sun, SRGBColorSpace);
+    this.sun.intensity = light.sunPower * 0.9;
+    this.soft.color.setRGB(...light.above, SRGBColorSpace);
+    this.soft.groundColor.setRGB(...light.below, SRGBColorSpace);
+    // Snow throws much light back, and the picture would be too bright.
+    this.soft.intensity = light.softPower * 1.28 * (1 - 0.24 * weather.snow);
+    // The sun stands never so low that all streets lie in the shade.
+    this.from.set(light.from[0], Math.max(light.from[1], 0.34), light.from[2]).normalize();
+    const air = new Color().setRGB(...light.horizon, SRGBColorSpace).lerp(new Color().setRGB(...light.sky, SRGBColorSpace), 0.2);
+    (this.scene.fog as Fog).color.copy(air);
+    this.scene.background = air;
+    this.mist = weather.fog;
+    lamps.value = light.lamps;
+    snow.value = weather.snow;
+    this.bright = Math.min(1, 0.2 + light.sunPower / 3);
+    this.plain.material.color.set('#94a071').lerp(new Color('#e8edf0'), weather.snow).multiplyScalar(this.bright);
+    if (before.distanceTo(this.from) > 0.012) this.shadowAt = null;
   }
+  private mist = 0;
   private toLand = (at: readonly [number, number]): { x: number; z: number } => {
     const [x, y] = tileOf(at);
     return { x: (x - this.frame.left) * this.frame.size, z: (y - this.frame.top) * this.frame.size };
@@ -317,7 +322,8 @@ export class Map3d {
     // So far away, there is land as simple tiles.
     this.horizon = Math.max(14_000, Math.min(this.isSmall ? 34_000 : 62_000, far * 1.9));
     const fog = this.scene.fog as Fog;
-    [fog.near, fog.far] = [far + this.horizon * 0.3, far + this.horizon * 0.95];
+    const clear = 1 - 0.8 * this.mist;
+    [fog.near, fog.far] = [far * (1 - 0.5 * this.mist) + this.horizon * 0.3 * clear * clear, far + this.horizon * 0.95 * clear];
     // Whoever follows a truck moves all the time, but slowly, and wants to see everything. Only a quick movement has to wait for the fine pictures.
     const before = this.lastPlace;
     const passed = Math.max(0.004, (this.last - before.at) / 1000);

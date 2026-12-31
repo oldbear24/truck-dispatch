@@ -1,13 +1,15 @@
 import { PMTiles } from 'pmtiles';
 import { zoom } from '../ride/path';
 import { placeOnMap, Relief } from '../ride/relief';
+import type { Season } from '../yard/outside';
 import { FineRelief } from './fine';
+import { setSeason } from './palette';
 import { createFar, type Far } from './far';
 import { type Block, TileMaker } from './make';
 import type { GateAt, Track } from './trains';
 import { decode, type Place, type Tile, type WayKind } from './tile';
 
-export type Order = { do: 'far'; key: string; x: number; y: number; pixels: number } | { do: 'begin'; map: string; heights: string; size: number; isByCard: boolean } | { do: 'block'; key: string; x: number; y: number; column: number; row: number; pixels: number; isNear: boolean } | { do: 'paint'; key: string; x: number; y: number; column: number; row: number; pixels: number };
+export type Order = { do: 'far'; key: string; x: number; y: number; pixels: number } | { do: 'begin'; map: string; heights: string; size: number; isByCard: boolean; season: Season } | { do: 'block'; key: string; x: number; y: number; column: number; row: number; pixels: number; isNear: boolean } | { do: 'paint'; key: string; x: number; y: number; column: number; row: number; pixels: number };
 export interface Lane { kind: WayKind; points: Float32Array; decks: Float32Array | null; isOneWay: boolean; gates: { id: string; from: number; to: number }[] }
 export type Answer = { did: 'far'; key: string; x: number; y: number; far: Far; pixels: number; places: Place[] } | { did: 'block'; key: string; block: Block; picture: ImageBitmap; pixels: number; isNear: boolean; ms: number; paintMs: number } | { did: 'paint'; key: string; picture: ImageBitmap; pixels: number } | { did: 'tile'; x: number; y: number; places: Place[]; lanes: Lane[]; tracks: Track[]; gates: GateAt[] } | { did: 'nothing'; key: string };
 
@@ -62,6 +64,7 @@ page.onmessage = async ({ data: order }) => {
   if (order.do === 'begin') {
     [map, relief, size] = [new PMTiles(order.map), new FineRelief(new Relief(heightsFrom(order.heights)), heightsFrom(order.heights.replace(/heights$/, 'fine'))), order.size];
     isByCard = order.isByCard;
+    setSeason(order.season);
     return;
   }
   try {
