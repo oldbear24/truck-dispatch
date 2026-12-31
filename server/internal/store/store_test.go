@@ -276,8 +276,19 @@ func TestCharactersComeToExistingWorlds(t *testing.T) {
 				(SELECT count(*) FROM game_event WHERE attempts > 0)`, now).Scan(&cities, &failed); err != nil {
 				t.Fatal(err)
 			}
-			if cities != len(game.StartCities) || failed != 0 {
-				t.Errorf("%d cities have offers and %d events failed, want all %d and none", cities, failed, len(game.StartCities))
+			// Those behind a border that is still closed wait. Only a new world has all of them.
+			world, err := g.World(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			open := 0
+			for _, c := range world.Cities {
+				if c.IsOpen {
+					open++
+				}
+			}
+			if cities != open || open < 51 || failed != 0 {
+				t.Errorf("%d cities have offers and %d events failed, want all %d and none", cities, failed, open)
 			}
 			var newcomer int64
 			if err := g.FoundCompany(ctx, "Newcomer", "kiel", func(_ pgx.Tx, id int64) error { newcomer = id; return nil }); err != nil {

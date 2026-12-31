@@ -434,7 +434,7 @@ func (g *Game) inviteApplicants(ctx context.Context, tx pgx.Tx, companyID int64)
 // homeOf chooses where an applicant lives: often in or near the city of the
 // company, and never where another one comes from.
 func (g *Game) homeOf(company string, taken []string) string {
-	near := append([]string{company}, g.atlas[company].others...)
+	near := append([]string{company}, g.othersOf(company)...)
 	near = slices.DeleteFunc(near, func(city string) bool { return slices.Contains(taken, city) })
 	return near[int(math.Pow(g.rng.Float64(), 2)*float64(len(near)))]
 }

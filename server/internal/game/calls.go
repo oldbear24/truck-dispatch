@@ -357,7 +357,7 @@ func (g *Game) findSpots(ctx context.Context) error {
 				continue
 			}
 			end := road.Points[len(road.Points)-1]
-			if _, err := g.db.Exec(ctx, `INSERT INTO call_spot (site_id, route_id, near, lon, lat) VALUES ($1, $2, $3, $4, $5)`, t.Site, id, nearPoint(end.LonLat), end.Lon, end.Lat); err != nil {
+			if _, err := g.db.Exec(ctx, `INSERT INTO call_spot (site_id, route_id, near, lon, lat) VALUES ($1, $2, $3, $4, $5)`, t.Site, id, g.nearPoint(end.LonLat), end.Lon, end.Lat); err != nil {
 				return err
 			}
 		}

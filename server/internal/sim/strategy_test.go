@@ -60,10 +60,11 @@ func (c city) specialGoods(s sim.Season) []sim.Good {
 // world without seasons.
 type calendar struct {
 	season  func(now time.Duration) sim.Season
-	isDry   bool // a drought that never ends
-	isPlain bool // no special loads, no heavy ones and no weight checks, as before there were trailers
-	noTanks bool // fuel costs the same everywhere, and nobody has to fill up, as before there were tanks
-	isOpen  bool // no stop ever closes
+	isDry   bool     // a drought that never ends
+	border  []string // cities that send for building material, nil for most worlds
+	isPlain bool     // no special loads, no heavy ones and no weight checks, as before there were trailers
+	noTanks bool     // fuel costs the same everywhere, and nobody has to fill up, as before there were tanks
+	isOpen  bool     // no stop ever closes
 }
 
 func only(s sim.Season) calendar {
@@ -119,6 +120,7 @@ type market struct {
 	fuel    *fuelMarket
 
 	closings *rand.Rand // for closed stops and the radio
+	gates    *rand.Rand // for a border
 	moved    int        // drivers who had to fill up somewhere else
 }
 
@@ -230,7 +232,7 @@ func startOf(c city) string {
 }
 
 func openMarket(cities []city, seed uint64, when calendar) *market {
-	m := &market{calendar: when, rng: rand.New(rand.NewPCG(seed, 1)), cities: cities, open: make([][]offer, len(cities)), looked: make([]time.Duration, len(cities)), extras: rand.New(rand.NewPCG(seed, 19)), worn: rand.New(rand.NewPCG(seed, 37)), fates: rand.New(rand.NewPCG(seed, 13)), fuel: openPumps(seed), closings: rand.New(rand.NewPCG(seed, 29))}
+	m := &market{calendar: when, rng: rand.New(rand.NewPCG(seed, 1)), cities: cities, open: make([][]offer, len(cities)), looked: make([]time.Duration, len(cities)), extras: rand.New(rand.NewPCG(seed, 19)), worn: rand.New(rand.NewPCG(seed, 37)), fates: rand.New(rand.NewPCG(seed, 13)), fuel: openPumps(seed), closings: rand.New(rand.NewPCG(seed, 29)), gates: rand.New(rand.NewPCG(seed, 41))}
 	for from := range cities {
 		var others, buyers []sim.City
 		for to, c := range cities {
@@ -280,6 +282,11 @@ func (m *market) tick(city int) {
 	if m.isDry && isRiverPort(c) {
 		for range sim.Restock(m.rng, c.Character, m.count(city, aid)) {
 			m.addAid(city)
+		}
+	}
+	if m.border != nil {
+		for range sim.RestockBorder(m.gates, m.count(city, aid)) {
+			m.addForBorder(city)
 		}
 	}
 	if !m.isPlain {
@@ -353,6 +360,22 @@ func (m *market) addAid(from int) {
 		roads = append(roads, m.roads[from][i])
 	}
 	m.put(m.rng, from, sim.AidSender, sim.AidGoods, m.others[from], roads, true, false)
+}
+
+// addForBorder does the same as the game, where not every city has a road for it.
+func (m *market) addForBorder(from int) {
+	var towns []sim.City
+	for _, id := range m.border {
+		if id != m.cities[from].ID {
+			towns = append(towns, sim.City{ID: id, Character: sim.Ordinary})
+		}
+	}
+	roads := slices.DeleteFunc(slices.Clone(m.roads[from]), func(r sim.Road) bool {
+		return !slices.ContainsFunc(towns, func(c sim.City) bool { return c.ID == r.City }) || !slices.ContainsFunc(sim.BorderGoods, func(g sim.Good) bool { return g.Carries(r.From, r.To) })
+	})
+	if len(roads) > 0 {
+		m.put(m.gates, from, sim.BorderPay(m.cities[from].Character), sim.BorderGoods, towns, roads, true, false)
+	}
 }
 
 func (m *market) put(rng *rand.Rand, from int, sender sim.Character, goods []sim.Good, others []sim.City, roads []sim.Road, isAid, canBeHeavy bool) {

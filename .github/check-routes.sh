@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Asks a routes image for truck routes from one place in Prague, Wrocław, Erfurt,
-# Košice and Innsbruck to every other place where trucks load and unload, and back,
+# Košice, Innsbruck and Warsaw to every other place where trucks load and unload, and back,
 # so that many roads lead from one part of the map to another. Towns are only for vans, so
 # they need a route for a van, and one from Prague is enough. It rejects
 # detours: real roads are at most 1.9 times as long as a straight line, and a few
 # kilometres more where a truck has to drive around a city. The customer of the
 # training trip must live a few minutes from one of the other places in the same
 # city. The beautiful places are for vans, too, and need the way there and back from their
-# city.
+# city. A great road, such as a tunnel, must lie on the way between its two places: the way
+# through its middle is not longer.
 set -euo pipefail
 docker run -d --name routes "$1" >/dev/null
 trap 'docker logs --tail 30 routes; docker rm -f routes >/dev/null' EXIT
@@ -28,7 +29,10 @@ check() { # from lon lat to lon lat vehicle
   local most=1.9
   # The short road from Passau to Prague leads over two bridges near Vimperk that carry
   # only 20 and 22 t. So a 40 t truck drives by Regensburg and Plzeň, 380 to 410 km.
-  case "$1 $4" in prague-*passau-* | passau-*prague-*) most=2.2 ;; esac
+  case "$1 $4" in prague-*passau-* | passau-*prague-*) most=2.2 ;;
+    # The short roads through the Tatras are not for 40 t. A truck takes the motorway to Rzeszów and the pass of
+    # Barwinek, 370 to 400 km.
+    kosice-*krakow-* | krakow-*kosice-*) most=2.3 ;; esac
   route "$2" "$3" "$5" "$6" "$7" |
     jq -er --arg way "$1 to $4" --argjson lon "[$2,$5]" --argjson lat "[$3,$6]" --argjson most $most '
       ([($lon[1] - $lon[0]) * 71, ($lat[1] - $lat[0]) * 111] | map(. * .) | add | sqrt) as $straight | .trip.summary |
@@ -36,7 +40,7 @@ check() { # from lon lat to lon lat vehicle
     { echo "FAILED: no direct route from $1 to $4"; exit 1; }
 }
 
-for city in prague wroclaw erfurt kosice innsbruck; do
+for city in prague wroclaw erfurt kosice innsbruck warsaw; do
   IFS=, read -r start _ _ _ lon0 lat0 < <(grep "^$city-" <<<"$places")
   [ -n "$start" ] || { echo "FAILED: no place in $city"; exit 1; }
   while IFS=, read -r id _ kind _ lon lat; do
@@ -58,6 +62,21 @@ while IFS=, read -r id city lon lat; do
   check "$start" "$lon0" "$lat0" "$id" "$lon" "$lat" "$van"
   check "$id" "$lon" "$lat" "$start" "$lon0" "$lat0" "$van"
 done <<<"$sights"
+
+great=$(tr -d '\r' <server/internal/places/great_roads.go | sed -nE 's/^\t\{"([a-z-]+)", .*\[\]Point\{\{[^}]*\}, \{[^}]*\}, \{([0-9.]+), ([0-9.]+)\}.*, "([a-z-]+)", "([a-z-]+)", "(truck|van)"\},$/\1,\2,\3,\4,\5,\6/p')
+[ "$(wc -l <<<"$great")" -ge 18 ] || { echo "FAILED: great roads not found"; exit 1; }
+position() { # of a place or a beautiful place
+  grep "^$1," <<<"$places" | cut -d, -f5,6 || true
+  grep "^$1," <<<"$sights" | cut -d, -f3,4 || true
+}
+while IFS=, read -r id lon lat from to vehicle; do
+  IFS=, read -r lon1 lat1 < <(position "$from")
+  IFS=, read -r lon2 lat2 < <(position "$to")
+  usual=$(route "$lon1" "$lat1" "$lon2" "$lat2" "${!vehicle}" | jq '.trip.summary.length')
+  through=$(docker exec routes curl -fsS -d "{\"locations\":[{\"lon\":$lon1,\"lat\":$lat1,\"search_cutoff\":1000},{\"lon\":$lon,\"lat\":$lat,\"type\":\"through\",\"radius\":40},{\"lon\":$lon2,\"lat\":$lat2,\"search_cutoff\":1000}],${!vehicle}}" http://localhost:8002/route </dev/null | jq '.trip.summary.length')
+  echo "$id: $usual km from $from to $to, and $through km through its middle"
+  jq -en --argjson a "$usual" --argjson b "$through" '$a > 0 and ($b - $a | fabs) < 0.05' >/dev/null || { echo "FAILED: the way does not lead there"; exit 1; }
+done <<<"$great"
 
 while IFS=, read -r id city _ _ lon lat; do
   best=999

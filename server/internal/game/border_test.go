@@ -1,0 +1,634 @@
+package game
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"maps"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/routing"
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+	"github.com/oldbear24/truck-dispatch/server/internal/stops"
+	"github.com/oldbear24/truck-dispatch/server/internal/story"
+	"github.com/oldbear24/truck-dispatch/server/internal/testdb"
+)
+
+const eastern = "eastern-poland"
+
+// lateMap is a route planner that gets the new part of the map only later.
+type lateMap struct {
+	fakeRouter
+	mu     *sync.Mutex
+	hasAll *bool
+	atlas  atlas
+}
+
+func (r lateMap) Route(ctx context.Context, from, to routing.LonLat, class string) (routing.Route, error) {
+	r.mu.Lock()
+	hasAll := *r.hasAll
+	r.mu.Unlock()
+	for _, city := range growths[len(growths)-1].cities {
+		if r.atlas[city] == nil {
+			continue
+		}
+		for _, p := range r.atlas[city].places {
+			if !hasAll && (p.position() == from || p.position() == to) {
+				return routing.Route{}, routing.ErrNoRoute
+			}
+		}
+	}
+	return r.fakeRouter.Route(ctx, from, to, class)
+}
+
+// atBorder is an old world with our truck 1 in Prague and the one of the rival in Katowice, just
+// after its server has got the new version. The border to the rest of Poland is still closed. All
+// old roads are known. The function lets the route planner get the new map.
+func atBorder(t *testing.T) (w *world, newMap func()) {
+	t.Helper()
+	w = begin(t, []string{"prague", "ostrava", "katowice", "wroclaw", "opole", "poprad", "kosice", "erfurt", "jena", "munich", "salzburg", "hamburg", "warsaw", "lublin", "krakow", "gdansk", "bydgoszcz"})
+	later := growths[len(growths)-1].cities
+	w.exec(`DELETE FROM game_event WHERE kind = 'market_tick' AND payload->>'city' = ANY ($1)`, later)
+	w.exec(`DELETE FROM weather WHERE region IN ('greaterpoland', 'mazovia', 'masuria', 'southeast')`)
+	w.exec(`INSERT INTO border (region) VALUES ($1)`, eastern)
+	w.start(w.db)
+	var old []string
+	for city := range w.atlas {
+		if !slices.Contains(later, city) {
+			old = append(old, city)
+		}
+	}
+	slices.Sort(old)
+	w.allRoads(old)
+	hasAll := false
+	r := lateMap{fakeRouter{drive: drive}, new(sync.Mutex), &hasAll, w.atlas}
+	w.router = r
+	w.ours, w.rival = w.found("Ours", "prague"), w.found("Rival", "katowice")
+	w.LearnRoads(t.Context())
+	return w, func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		hasAll = true
+	}
+}
+
+func (w *world) border(company int64) BorderView {
+	w.t.Helper()
+	list, err := w.Borders(w.t.Context(), company)
+	must(w.t, err)
+	if len(list) != 1 || list[0].Region != eastern {
+		w.t.Fatalf("borders = %+v", list)
+	}
+	return list[0]
+}
+
+func (w *world) newsNow() (texts []string) {
+	w.t.Helper()
+	list, err := w.News(w.t.Context(), w.ours)
+	must(w.t, err)
+	for _, n := range list {
+		texts = append(texts, n.Text)
+	}
+	return texts
+}
+
+func (w *world) wantNews(want ...string) {
+	w.t.Helper()
+	for i := range want {
+		want[i] = w.Game.atBorder(want[i], eastern)
+	}
+	if got := w.newsNow(); !slices.Equal(got, want) {
+		w.t.Errorf("news = %q, want %q", got, want)
+	}
+}
+
+func (w *world) openCities() (ids []string) {
+	w.t.Helper()
+	v, err := w.World(w.t.Context())
+	must(w.t, err)
+	for _, c := range v.Cities {
+		if c.IsOpen {
+			ids = append(ids, c.ID)
+		} else if len(c.Places) != 0 {
+			w.t.Errorf("%s is closed and has places", c.ID)
+		}
+	}
+	return ids
+}
+
+func forBorder(list []Freight) []Freight {
+	return slices.DeleteFunc(slices.Clone(list), func(f Freight) bool { return f.Event == nil || *f.Event != opening })
+}
+
+// material puts a load for the border into our city, and dispatches our truck with it.
+func (w *world) material(company, truck int64, tonnes float64, k int) {
+	w.t.Helper()
+	v, err := w.Trucks(w.t.Context(), company, truck)
+	must(w.t, err)
+	from := *v[0].CityID
+	to := "katowice"
+	if from == to {
+		to = "opole"
+	}
+	id := w.offerAt(w.atlas.suitable(from, "steel")[0].ID, w.atlas.suitable(to, "steel")[0].ID, 900*sim.Euro, day, 3*day)
+	w.exec(`UPDATE freight SET tonnes = $2, event_id = (SELECT event_id FROM border) WHERE id = $1`, id, tonnes)
+	must(w.t, w.Dispatch(w.t.Context(), company, Order{TruckID: truck, FreightID: id}, key(k)))
+}
+
+func (w *world) until1(at int64) {
+	w.t.Helper()
+	w.clock.advance(time.UnixMilli(at).Sub(w.clock.now()))
+	w.due()
+}
+
+func TestABorderWaitsForItsMap(t *testing.T) {
+	w, newMap := atBorder(t)
+	for range 3 {
+		w.clock.advance(day)
+		w.due()
+		must(t, w.followMap(t.Context()))
+	}
+	b := w.border(w.ours)
+	if b.State != borderWaits || b.GoalTonnes != 0 || b.StartsAt != nil || b.OpensAt != nil || b.Sign != nil || len(b.Cities) != 11 || len(b.Line) < 50 || len(w.newsNow()) != 0 {
+		t.Errorf("without the new map: %+v", b)
+	}
+	for name, err := range map[string]error{
+		"start": w.StartBorder(t.Context(), eastern, nil), "open": w.OpenBorder(t.Context(), eastern, nil), "goal": w.SetBorderGoal(t.Context(), eastern, 100, nil),
+	} {
+		if !errors.Is(err, ErrBorderNoMap) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if s := w.MapState(); !*s.IsOld || len(s.NotOpen) != 11 {
+		t.Errorf("map = %+v, and the server has to say that it is old", s)
+	}
+	newMap()
+	must(t, w.followMap(t.Context()))
+	if b = w.border(w.ours); b.State != borderSoon || b.GoalTonnes != 150 || b.OpenedAt != nil {
+		t.Errorf("with the new map: %+v", b)
+	}
+	w.wantNews(story.Border.Soon, story.PartsOfTheMap[eastern].Before)
+	must(t, w.followMap(t.Context()))
+	if n := w.count(`SELECT count(*) FROM world_event WHERE kind = 'border'`); n != 1 || w.count(`SELECT count(*) FROM route_cache WHERE from_city = 'warsaw'`) != 0 {
+		t.Errorf("%d events", n)
+	}
+}
+
+// As long as the border is closed, nothing in the game knows the cities behind it.
+func TestNobodyGetsBehindAClosedBorder(t *testing.T) {
+	w, newMap := atBorder(t)
+	newMap()
+	must(t, w.followMap(t.Context()))
+	ctx := t.Context()
+	later := growths[len(growths)-1].cities
+	for _, id := range w.openCities() {
+		if slices.Contains(later, id) {
+			t.Errorf("%s is open", id)
+		}
+	}
+	_, estimate := w.FreeSites(ctx, "warsaw")
+	_, yard := w.BuyYard(ctx, w.ours, "warsaw", "", key(1))
+	_, load := w.roadFor(ctx, NewFreight{From: "prague", To: "warsaw", Cargo: "steel"})
+	for what, err := range map[string]error{
+		"company": w.FoundCompany(ctx, "Early", "warsaw", nil), "empty trip": w.Dispatch(ctx, w.ours, Order{TruckID: 1, To: "warsaw"}, key(2)), "yard": yard, "sites": estimate, "load": load,
+		"move": w.MoveTruck(ctx, 1, "warsaw", "", nil), "stop": w.StartClosure(ctx, "burst_pipe", "warsaw", 5, nil),
+	} {
+		if !errors.Is(err, ErrBorder) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	if ports := w.riverPorts(); !slices.Contains(ports, "wroclaw") || slices.Contains(ports, "warsaw") || slices.Contains(ports, "bydgoszcz") {
+		t.Errorf("ports = %v", ports)
+	}
+	for city := range w.atlas {
+		if others := w.othersOf(city); slices.ContainsFunc(others, w.isBehind) {
+			t.Errorf("others of %s = %v", city, others)
+		}
+	}
+	for _, r := range w.regionsNow() {
+		if slices.ContainsFunc(r.Cities, w.isBehind) || r.ID == "mazovia" {
+			t.Errorf("region %+v", r)
+		}
+	}
+	if o := w.outside(); len(o.Regions) != len(w.regionsNow()) || o.Regions[0].Today.Sky == "" {
+		t.Errorf("weather = %+v", o.Regions)
+	}
+	for _, x := range w.trailerOffers() {
+		for _, c := range x.Cargo {
+			if slices.ContainsFunc(c.Cities, w.isBehind) {
+				t.Errorf("%s in %v", c.ID, c.Cities)
+			}
+		}
+	}
+	fuel := w.FuelToday()
+	if _, ok := fuel.Cities["warsaw"]; ok || w.price("fuelPoland").Value != sim.FuelInPolandBefore || w.betweenBreakdowns() != sim.BetweenBreakdownsBefore || w.lookAfterNow() != time.Hour {
+		t.Errorf("an old world has the new numbers already: %+v", w.price("fuelPoland"))
+	}
+	if n := len(w.stopsForTrucks()); n != len(forTrucks())-1604 {
+		t.Errorf("chance can close %d stops", n)
+	}
+	for id := range fuel.Stations {
+		if stops.Later()[id] != "" {
+			t.Fatalf("fuel at %s", id)
+		}
+	}
+	for range 200 {
+		if home := w.homeOf("katowice", nil); w.isBehind(home) {
+			t.Fatalf("somebody lives in %s", home)
+		}
+		must(t, pgx.BeginFunc(ctx, w.db, func(tx pgx.Tx) error { _, err := w.putAd(ctx, tx, sim.SellerRules[0]); return err }))
+	}
+	if n := w.count(`SELECT count(*) FROM used_ad WHERE city_id = ANY (ARRAY['` + strings.Join(later, "', '") + `'])`); n != 0 {
+		t.Errorf("%d used trucks behind the border", n)
+	}
+	if n := w.count(`SELECT count(*) FROM game_event WHERE kind = 'market_tick' AND done_at IS NULL`); n != len(w.atlas)-5 {
+		t.Errorf("%d markets, want those of %d cities", n, len(w.atlas)-5)
+	}
+}
+
+func TestCompaniesOpenABorderTogether(t *testing.T) {
+	w, newMap := atBorder(t)
+	newMap()
+	must(t, w.followMap(t.Context()))
+	w.until1(*w.border(w.ours).StartsAt)
+	b := w.border(w.ours)
+	if b.State != borderBuilds || *b.OpensAt != w.clock.now().Add(sim.BorderDays*day/4).UnixMilli() {
+		t.Fatalf("border = %+v", b)
+	}
+	w.wantNews(story.Border.Begins, story.PartsOfTheMap[eastern].Before)
+	// Every old city has loads for it at once, on top of all others.
+	offers, err := w.Market(t.Context(), w.ours)
+	must(t, err)
+	list := forBorder(offers)
+	if len(list) < 1 || len(list) > sim.BorderLoads || w.count(`SELECT count(DISTINCT from_city) FROM freight WHERE event_id IS NOT NULL`) != len(w.atlas)-5 {
+		t.Errorf("loads = %+v", list)
+	}
+	for _, f := range list {
+		if !slices.Contains(b.Towns, f.To) || f.Trailer == nil || *f.Trailer != sim.Curtain || f.TooHeavy > 0 || f.RouteID == nil {
+			t.Errorf("load = %+v", f)
+		}
+	}
+	w.quiet()
+	w.exec(`UPDATE world_event SET goal = 60 WHERE kind = 'border'`)
+
+	w.material(w.ours, 1, 24, 10)
+	w.arrive()
+	if b = w.border(w.ours); b.Tonnes != 24 || b.OwnTonnes != 24 || b.State != borderBuilds || w.border(w.rival).OwnTonnes != 0 || !slices.Equal(b.Helpers, []Helper{{"Ours", 24}}) {
+		t.Errorf("after the first load: %+v", b)
+	}
+	w.start(w.db) // in the middle
+	w.router = lateMap{fakeRouter{drive: drive}, new(sync.Mutex), new(true), w.atlas}
+	must(t, w.followMap(t.Context()))
+	if again := w.border(w.ours); again.Tonnes != 24 || *again.OpensAt != *b.OpensAt || w.count(`SELECT count(*) FROM world_event WHERE kind = 'border'`) != 1 {
+		t.Errorf("after a restart: %+v", again)
+	}
+
+	// The last two loads come at the same moment, and two servers look at them. A third one is
+	// still on the road when the border opens.
+	second, third := w.has(w.ours, "bozena", "prague"), w.has(w.ours, "bozena", "prague")
+	w.park(1, "prague")
+	w.exec(`UPDATE driver SET hours = '{"extensionsLeft": 2}', hours_at = $1, ready_at = $1`, w.clock.now())
+	w.material(w.ours, 1, 20, 11)
+	w.material(w.ours, second, 21, 12)
+	w.exec(`UPDATE route_cache SET drive_ms = drive_ms + 3600000 WHERE from_city = 'prague' AND to_city = 'katowice'`)
+	w.material(w.ours, third, 22, 13)
+	other, err := New(t.Context(), w.db, fakeRouter{drive: drive}, Config{Now: w.clock.now, Cities: w.cities})
+	must(t, err)
+	w.clock.advance(time.UnixMilli(w.vehicle(second).Trip.ArrivesAt).Sub(w.clock.now()))
+	var wait sync.WaitGroup
+	for _, g := range []*Game{w.Game, other} {
+		wait.Go(func() {
+			if _, err := g.ProcessDue(t.Context()); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wait.Wait()
+	w.due()
+	b = w.border(w.ours)
+	if b.State != borderIsOpen || b.OpenedAt == nil || b.OpensAt != nil || b.Tonnes != 65 || b.Sign == nil || !slices.Equal(b.Sign.Companies, []string{"Ours"}) || b.Sign.Text != story.Border.Sign ||
+		b.Sign.Title != "Welcome to middle and eastern Poland" {
+		t.Fatalf("after enough: %+v %+v", b, b.Sign)
+	}
+	w.wantNews(story.Border.Opened, story.PartsOfTheMap[eastern].OnTheDay)
+	if n := w.count(`SELECT count(*) FROM game_event WHERE attempts > 0`) + w.count(`SELECT count(*) FROM news`) - 2; n != 0 {
+		t.Errorf("%d events failed, or the news tell it twice", n)
+	}
+	// The load that comes later is paid as promised, and its company counts, too.
+	cash := w.cash()
+	w.clock.advance(time.UnixMilli(w.vehicle(third).Trip.ArrivesAt).Sub(w.clock.now()))
+	w.due()
+	if b = w.border(w.ours); b.Tonnes != 87 || w.cash() <= cash || w.count(`SELECT count(*) FROM border WHERE opened_at IS NULL`) != 0 {
+		t.Errorf("after the last load: %+v", b)
+	}
+	w.wantBooksInOrder()
+	w.wantOpened()
+}
+
+// wantOpened checks that the new cities live.
+func (w *world) wantOpened() {
+	w.t.Helper()
+	ctx := w.t.Context()
+	must(w.t, w.followMap(ctx)) // also if another server has opened it
+	w.clock.advance(marketInterval)
+	w.due()
+	if n := len(w.openCities()); n != len(w.atlas) || len(w.citiesBehind()) != 0 || !slices.Contains(w.riverPorts(), "warsaw") {
+		w.t.Errorf("%d cities are open", n)
+	}
+	for _, city := range []string{"warsaw", "lublin", "krakow", "gdansk", "bydgoszcz"} {
+		if n := w.open(city); n < 1 {
+			w.t.Errorf("%s has %d loads", city, n)
+		}
+	}
+	if n := w.count(`SELECT count(*) FROM weather WHERE region = 'mazovia'`); n < 3 || w.price("fuelPoland").Value != sim.FuelCountries["PL"] || w.betweenBreakdowns() != sim.BetweenBreakdowns() || w.lookAfterNow() != lookAfter {
+		w.t.Errorf("%d days of weather, and fuel %+v", n, w.price("fuelPoland"))
+	}
+	w.park(1, "prague")
+	must(w.t, w.Dispatch(ctx, w.ours, Order{TruckID: 1, To: "warsaw"}, key(99)))
+	w.arrive()
+	if k := w.truck(); k.CityID == nil || *k.CityID != "warsaw" {
+		w.t.Errorf("truck = %+v", k)
+	}
+	w.found("Later", "krakow")
+}
+
+func TestABorderOpensByItself(t *testing.T) {
+	w, newMap := atBorder(t)
+	newMap()
+	must(t, w.followMap(t.Context()))
+	w.exec(`DELETE FROM game_event WHERE kind = 'market_tick'`)
+	b := w.border(w.ours)
+	if real := time.UnixMilli(*b.OpensAt).Sub(time.UnixMilli(*b.StartsAt)); real != 7*24*time.Hour {
+		t.Errorf("it opens after %v", real)
+	}
+	w.until1(*b.OpensAt - 1)
+	if b = w.border(w.ours); b.State != borderBuilds {
+		t.Fatalf("a moment before: %+v", b)
+	}
+	w.until1(*b.OpensAt)
+	if b = w.border(w.ours); b.State != borderIsOpen || b.Tonnes != 0 || b.Sign.Text != story.Border.SignAlone || b.Sign.Companies == nil || len(b.Sign.Companies) != 0 {
+		t.Fatalf("after seven days: %+v %+v", b, b.Sign)
+	}
+	w.wantNews(story.Border.OpenedAlone, story.PartsOfTheMap[eastern].OnTheDay)
+	w.wantOpened()
+}
+
+func TestAdminAtABorder(t *testing.T) {
+	w, newMap := atBorder(t)
+	newMap()
+	must(t, w.followMap(t.Context()))
+	ctx := t.Context()
+	var log []BorderForAdmin
+	note := func(_ pgx.Tx, before, after BorderForAdmin) error { log = append(log, before, after); return nil }
+	if err := w.StartBorder(ctx, "atlantis", note); !errors.Is(err, ErrNoBorder) {
+		t.Errorf("another border: %v", err)
+	}
+	must(t, w.StartBorder(ctx, eastern, note))
+	w.due()
+	if b := w.border(w.ours); b.State != borderBuilds || w.count(`SELECT count(*) FROM freight WHERE event_id IS NOT NULL`) == 0 {
+		t.Errorf("started: %+v", b)
+	}
+	w.wantNews(story.Border.Begins, story.PartsOfTheMap[eastern].Before)
+	if err := w.StartBorder(ctx, eastern, note); !errors.Is(err, ErrBorderRuns) {
+		t.Errorf("twice: %v", err)
+	}
+	w.quiet()
+	must(t, w.SetBorderGoal(ctx, eastern, 500, note))
+	w.material(w.ours, 1, 24, 10)
+	w.arrive()
+	if b := w.border(w.ours); b.GoalTonnes != 500 || b.Tonnes != 24 || b.State != borderBuilds {
+		t.Errorf("with a larger goal: %+v", b)
+	}
+	var invalid Invalid
+	if err := w.SetBorderGoal(ctx, eastern, 0, note); !errors.As(err, &invalid) {
+		t.Errorf("no goal: %v", err)
+	}
+	must(t, w.SetBorderGoal(ctx, eastern, 20, note)) // that is there already
+	w.due()
+	if b := w.border(w.ours); b.State != borderIsOpen || len(b.Sign.Companies) != 1 {
+		t.Errorf("with a smaller goal: %+v", b)
+	}
+	if err := w.OpenBorder(ctx, eastern, note); !errors.Is(err, ErrBorderOpen) {
+		t.Errorf("open twice: %v", err)
+	}
+	if len(log) != 6 || *log[2].GoalTonnes != 150 || *log[3].GoalTonnes != 500 || *log[5].GoalTonnes != 20 || *log[5].OpensAt != w.clock.now().UnixMilli() {
+		t.Errorf("log = %+v", log)
+	}
+	w.wantOpened()
+}
+
+func TestAdminOpensABorderAtOnce(t *testing.T) {
+	w, newMap := atBorder(t)
+	newMap()
+	if err := w.OpenBorder(t.Context(), eastern, nil); !errors.Is(err, ErrBorderNoMap) {
+		t.Errorf("before the server has looked at the map: %v", err)
+	}
+	must(t, w.followMap(t.Context()))
+	must(t, w.OpenBorder(t.Context(), eastern, func(pgx.Tx, BorderForAdmin, BorderForAdmin) error { return nil }))
+	w.due()
+	if b := w.border(w.ours); b.State != borderIsOpen {
+		t.Errorf("border = %+v", b)
+	}
+	w.wantNews(story.Border.OpenedAlone, story.PartsOfTheMap[eastern].OnTheDay)
+	w.wantOpened()
+}
+
+func TestANewWorldHasNoBorders(t *testing.T) {
+	w := newSmallEarth(t)
+	if list, err := w.Borders(t.Context(), 0); err != nil || list == nil || len(list) != 0 || len(w.citiesBehind()) != 0 || w.price("fuelPoland").Value != sim.FuelCountries["PL"] || !slices.Contains(w.openCities(), "warsaw") {
+		t.Errorf("borders = %+v, %v", list, err)
+	}
+	for region, b := range bordersOf {
+		i := slices.IndexFunc(growths, func(gr growth) bool { return gr.id == region })
+		if i < 0 || b.name == "" || len(b.towns) < townsInTheNews {
+			t.Errorf("%s: %+v", region, b)
+		}
+		for _, id := range b.towns {
+			if !slices.ContainsFunc(StartCities, func(c StartCity) bool { return c.ID == id }) || slices.Contains(growths[i].cities, id) {
+				t.Errorf("%s is no old city", id)
+			}
+		}
+	}
+}
+
+// The same world of version 0.20.1 goes through the opening: once with one company that helps, and
+// once with nobody.
+func TestAnOldWorldOpensItsBorder(t *testing.T) {
+	for _, helps := range []bool{true, false} {
+		t.Run(map[bool]string{true: "one company helps", false: "nobody helps"}[helps], func(t *testing.T) {
+			t.Parallel()
+			w := fromVersion0201(t)
+			must(t, w.followMap(t.Context()))
+			ctx, b := t.Context(), w.border(w.ours)
+			if b.State != borderSoon || b.GoalTonnes != 1_500 { // ten trucks have driven
+				t.Fatalf("border = %+v", b)
+			}
+			w.until1(*b.StartsAt)
+			if helps {
+				must(t, w.SetBorderGoal(ctx, eastern, 120, func(pgx.Tx, BorderForAdmin, BorderForAdmin) error { return nil }))
+			} else {
+				w.exec(`DELETE FROM game_event WHERE kind = 'market_tick'`) // seven days of 51 markets take long
+			}
+			keys := 7_000
+			for step := 0; w.border(w.ours).State != borderIsOpen; step++ {
+				if step > 200 {
+					t.Fatalf("it is still closed: %+v", w.border(w.ours))
+				}
+				if !helps {
+					w.clock.advance(4 * time.Hour)
+					w.due()
+					continue
+				}
+				w.clock.advance(15 * time.Minute)
+				w.due()
+				market, err := w.Market(ctx, w.ours)
+				must(t, err)
+				trucks, err := w.Trucks(ctx, w.ours)
+				must(t, err)
+				for _, k := range trucks {
+					if k.CompanyID != w.ours || k.CityID == nil {
+						continue
+					}
+					i := slices.IndexFunc(forBorder(market), func(f Freight) bool { return f.From == *k.CityID && f.Vehicle == k.Type })
+					if i < 0 {
+						continue
+					}
+					keys++
+					err := w.Dispatch(ctx, w.ours, Order{TruckID: k.ID, FreightID: forBorder(market)[i].ID}, key(keys))
+					if none := new(NoTrailer); err != nil && !errors.Is(err, ErrFreightGone) && !errors.As(err, none) {
+						t.Errorf("truck %d: %v", k.ID, err)
+					}
+				}
+			}
+			b = w.border(w.ours)
+			if helps && (b.Tonnes < 120 || !slices.Equal(b.Sign.Companies, []string{"Ours"})) || !helps && (len(b.Sign.Companies) != 0 || *b.OpenedAt-*b.StartsAt < 7*24*3_600_000) {
+				t.Errorf("border = %+v %+v", b, b.Sign)
+			}
+			w.wantBooksInOrder()
+			w.exec(`DELETE FROM game_event WHERE kind = 'market_tick' AND payload->>'city' <> 'warsaw'`)
+			if n := w.count(`SELECT count(*) FROM game_event WHERE kind = 'market_tick' AND done_at IS NULL`); n != 1 {
+				t.Errorf("%d markets in Warsaw", n)
+			}
+			// Now a road to the new part, as the server learns it.
+			if _, err := w.road(ctx, way{w.main("katowice"), w.main("warsaw"), routing.Artic40}); err != nil {
+				t.Error(err)
+			}
+			if n := w.count(`SELECT count(*) FROM weather WHERE region = 'mazovia'`); n == 0 {
+				t.Error("no weather in Warsaw")
+			}
+		})
+	}
+}
+
+// fromVersion0201 opens the stored world with this version. Its border is closed, and all old roads
+// are known.
+func fromVersion0201(t *testing.T) *world {
+	t.Helper()
+	o := world0201(t)
+	w := &world{t: t, clock: &fakeClock{t: o.Now.UTC()}, ours: o.Company, rival: o.Lost}
+	w.start(o.upgraded(t))
+	w.router = &detourRouter{fakeRouter: fakeRouter{drive: drive}}
+	var old []string
+	w.scan(&old, `SELECT array_agg(id ORDER BY id) FROM city WHERE id <> ALL ($1)`, growths[len(growths)-1].cities)
+	w.allRoads(old)
+	return w
+}
+
+func world0201(t *testing.T) oldWorld {
+	t.Helper()
+	o := readOldWorld(t, "0.20.1")
+	o.migrations, o.cities, o.isPlain = 32, 51, true
+	return o
+}
+
+// happened counts what a world has to have for a promise about everything.
+func (w *world) happened(log []string) map[string]int {
+	w.t.Helper()
+	list := map[string]int{
+		"breakdowns":            w.count(`SELECT count(*) FROM incident WHERE kind = 'breakdown'`),
+		"jams":                  w.count(`SELECT count(*) FROM trouble WHERE kind <> '` + WeightCheck + `'`),
+		"trucks in a jam":       w.count(`SELECT count(*) FROM incident WHERE kind = 'trouble'`),
+		"weight checks":         w.count(`SELECT count(*) FROM trouble WHERE kind = '` + WeightCheck + `'`),
+		"closed stops":          w.count(`SELECT count(*) FROM closure`),
+		"adverts":               w.count(`SELECT count(*) FROM used_ad`),
+		"finds":                 w.count(`SELECT count(*) FROM barn_find`),
+		"new drivers":           w.count(`SELECT count(*) FROM driver`),
+		"loads against drought": w.count(`SELECT count(*) FROM freight f JOIN world_event e ON e.id = f.event_id WHERE e.kind = 'drought'`),
+		"later looks":           0,
+	}
+	for _, line := range log {
+		if strings.HasPrefix(line, onlyLooked) {
+			list["later looks"]++
+		}
+	}
+	return list
+}
+
+// The most important promise: an old world does not notice the new cities as long as their border
+// is closed. Two companies play the same in version 0.20.1 and in this one, with markets, weather
+// and all luck, while the cities send for material. Afterwards, all tables are the same. How the
+// world was made is in testdata/make-world-0.20.1.txt. The order of texts and the time zone of the
+// database are the same on every computer, because the ids of the roads and all luck follow from
+// them: in Czech, chemnitz comes after cottbus.
+//
+// In that time, there are 2 breakdowns, 48 jams, 26 weight checks, 87 closed stops, 4 adverts, 2 finds,
+// 36 loads against a drought and 18 new drivers, and 3 times somebody stops too soon. See
+// .github/mistakes.sh for the mistakes that this test has to notice.
+func TestAClosedBorderChangesNothing(t *testing.T) {
+	t.Parallel()
+	o, w := world0201(t), fromVersion0201(t)
+	// New rows must not take the numbers of others.
+	w.exec(`CREATE FUNCTION no_number() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+		PERFORM setval(pg_get_serial_sequence(TG_TABLE_NAME, 'id'), NEW.id, false); NEW.id := 1000000 + nextval('new_rows'); RETURN NEW; END $$`) // see idsForBorder
+	w.exec(`CREATE SEQUENCE new_rows`)
+	w.exec(`ALTER TABLE freight ALTER COLUMN id SET GENERATED BY DEFAULT`)
+	w.exec(`ALTER TABLE game_event ALTER COLUMN id SET GENERATED BY DEFAULT`)
+	w.exec(`ALTER TABLE world_event ALTER COLUMN id SET GENERATED BY DEFAULT`)
+	w.exec(`CREATE TRIGGER a BEFORE INSERT ON world_event FOR EACH ROW WHEN (NEW.kind = 'border') EXECUTE FUNCTION no_number()`)
+	w.exec(`CREATE TRIGGER a BEFORE INSERT ON freight FOR EACH ROW WHEN (NEW.event_id > 1000000) EXECUTE FUNCTION no_number()`)
+	w.exec(`CREATE TRIGGER a BEFORE INSERT ON game_event FOR EACH ROW WHEN (NEW.kind = 'border_step') EXECUTE FUNCTION no_number()`)
+	later := growths[len(growths)-1].cities
+	must(t, w.followMap(t.Context()))
+	must(t, w.StartBorder(t.Context(), eastern, func(pgx.Tx, BorderForAdmin, BorderForAdmin) error { return nil }))
+	w.sameLuck()
+	w.LearnRoads(t.Context())
+	before := w.happened(nil)
+	log := w.plays(90, 2)
+	happened := w.happened(log)
+	for name, n := range happened {
+		if happened[name] -= before[name]; n == before[name] {
+			t.Errorf("this world is too short, without any %s", name)
+		}
+	}
+	t.Log("in this world:", happened)
+	if n := w.count(`SELECT count(*) FROM freight WHERE event_id > 1000000`); w.border(w.ours).State != borderBuilds || n < 40 {
+		t.Errorf("the cities have to send for material, and there are %d loads for the border", n)
+	}
+	if asJSON(log) != o.Log {
+		var old []string
+		must(t, json.Unmarshal([]byte(o.Log), &old))
+		i := 0
+		for i < min(len(log), len(old)) && log[i] == old[i] {
+			i++
+		}
+		t.Errorf("the players have done something else, first %q instead of %q", log[i:min(i+1, len(log))], old[i:min(i+1, len(old))])
+	}
+	in := "('" + strings.Join(later, "', '") + "')"
+	got := w.inTables(o.After2, map[string]string{
+		"city": "id NOT IN " + in, "place": "city_id NOT IN " + in, "city_character": "city_id NOT IN " + in,
+		"freight": "id < 1000000", "game_event": "kind <> 'border_step'", "world_event": "kind <> 'border'", "news": "false",
+	})
+	for _, name := range slices.Sorted(maps.Keys(o.After2)) {
+		if want, x := o.After2[name], got[name]; x.Hash != want.Hash {
+			t.Errorf("%s has %d rows, and had %d, or they are different", name, x.Rows, want.Rows)
+		}
+	}
+	w.savesLines(got)
+	_ = testdb.SmallMap
+}

@@ -63,20 +63,20 @@ func (w *world) wantAtStop(id string) *AtStop {
 func TestStopAnEmptyTrip(t *testing.T) {
 	w, along := newRoad(t, 25*time.Minute)
 	w.quiet()
-	w.dispatch(keyA) // to Hamburg
-	w.steps(time.Hour)
+	w.dispatch(keyA)          // to Hamburg
+	w.steps(95 * time.Minute) // later than lookAfter
 	before := w.truck().Trip
 	rival := w.asRival().Trip
 	q := w.stopQuote()
-	next := along[2] // after 75 minutes
+	next := along[3] // after 100 minutes
 	if !q.CanStop || q.Why != nil || q.Stop == nil || q.Stop.ID != next.ID || q.City != nil || len(q.Choices) != 1 || q.Choices[0].ID != stopHere || q.Choices[0].Price != 0 || q.LooksLater != nil {
 		t.Fatalf("quote = %+v", q)
 	}
-	if want := before.DepartedAt + (75 * time.Minute / 4).Milliseconds(); *q.StopsAt != want {
+	if want := before.DepartedAt + (100 * time.Minute / 4).Milliseconds(); *q.StopsAt != want {
 		t.Errorf("it stops at %d, want %d", *q.StopsAt, want)
 	}
 	o := q.order(t, stopHere)
-	for name, bad := range map[string]StopOrder{"another stop": {stopHere, along[3].ID, "", 0}, "another price": {stopHere, next.ID, "", 100}, "a city": {stopHere, "", "prague", 0}, "waits with a load": {later, next.ID, "", 0}, "nothing": {}} {
+	for name, bad := range map[string]StopOrder{"another stop": {stopHere, along[4].ID, "", 0}, "another price": {stopHere, next.ID, "", 100}, "a city": {stopHere, "", "prague", 0}, "waits with a load": {later, next.ID, "", 0}, "nothing": {}} {
 		if err := w.StopTrip(t.Context(), w.ours, 1, bad, key(1)); !errors.Is(err, ErrOtherStop) {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -92,7 +92,7 @@ func TestStopAnEmptyTrip(t *testing.T) {
 	if s := trip.StopsAt; s == nil || s.Choice != stopHere || s.Stop.ID != next.ID || s.At != *q.StopsAt || trip.ArrivesAt != *q.StopsAt || *trip.OpensMarket || trip.MarketAt != nil {
 		t.Errorf("trip = %+v, %+v", trip, trip.StopsAt)
 	}
-	if !slices.Equal(trip.Segments[:0], before.Segments[:0]) || trip.Segments[0].StartsAt != before.Segments[0].StartsAt || len(trip.Segments) != 1 || *trip.Legs[0].UntilMs != (75*time.Minute).Milliseconds() {
+	if !slices.Equal(trip.Segments[:0], before.Segments[:0]) || trip.Segments[0].StartsAt != before.Segments[0].StartsAt || len(trip.Segments) != 1 || *trip.Legs[0].UntilMs != (100*time.Minute).Milliseconds() {
 		t.Errorf("stages = %+v", trip.Segments)
 	}
 	if r := w.asRival().Trip; r.StopsAt != nil || r.ArrivesAt != trip.ArrivesAt || r.Meters != trip.Meters || rival.ArrivesAt == r.ArrivesAt {
@@ -112,8 +112,8 @@ func TestStopAnEmptyTrip(t *testing.T) {
 	}
 	r, err := w.TripReport(t.Context(), w.ours, w.finished()[0].ID)
 	must(t, err)
-	want := int64(float64(before.Meters) * 75 / drive.Minutes())
-	if r.Stopped == nil || r.Stopped.Stop.ID != next.ID || r.Stopped.Choice != stopHere || r.Meters < want-1 || r.Meters > want+1 || r.Costs.Wages != sim.Money(1400*75/60) || r.Costs.Tolls == 0 || w.cash() != cash-r.Costs.Total() || r.GaveUp != nil {
+	want := int64(float64(before.Meters) * 100 / drive.Minutes())
+	if r.Stopped == nil || r.Stopped.Stop.ID != next.ID || r.Stopped.Choice != stopHere || r.Meters < want-1 || r.Meters > want+1 || r.Costs.Wages != sim.Money(1400*100/60) || r.Costs.Tolls == 0 || w.cash() != cash-r.Costs.Total() || r.GaveUp != nil {
 		t.Errorf("report = %+v, %+v", r.TripSummary, r.Costs)
 	}
 	if n := w.count(`SELECT count(*) FROM city_visit`); n != visits {
@@ -427,7 +427,7 @@ func TestTurningAroundTooSoon(t *testing.T) {
 	w.steps(4 * time.Minute)
 	q := w.stop(stopHere, 1)
 	until := w.clock.now().Add(lookPause)
-	if q.Stop == nil || q.Stop.ID != along[0].ID || q.LooksLater == nil || *q.LooksLater != (LooksLater{until.UnixMilli(), 15}) {
+	if q.Stop == nil || q.Stop.ID != along[0].ID || q.LooksLater == nil || *q.LooksLater != (LooksLater{until.UnixMilli(), 23}) {
 		t.Errorf("quote = %+v, want the stop after 10 minutes", q)
 	}
 	if w.seesLoadsOf("hamburg") || *w.truck().Own.LooksLaterUntil != until.UnixMilli() {

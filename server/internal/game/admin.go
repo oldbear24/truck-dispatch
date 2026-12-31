@@ -147,6 +147,9 @@ func (g *Game) MoveTruck(ctx context.Context, truckID int64, city, place string,
 	if t == nil || len(t.places) == 0 {
 		return Invalid("choose a city from the list")
 	}
+	if g.isBehind(city) {
+		return ErrBorder
+	}
 	to := place
 	if to == "" {
 		to = t.places[0].ID
@@ -388,6 +391,9 @@ func (g *Game) roadFor(ctx context.Context, in NewFreight) (leg, error) {
 	choose := func(city, place string) ([]Place, error) {
 		if g.atlas[city] == nil {
 			return nil, Invalid("choose two cities from the list")
+		}
+		if g.isBehind(city) {
+			return nil, ErrBorder
 		}
 		list := g.atlas.suitable(city, in.Cargo)
 		if place != "" {

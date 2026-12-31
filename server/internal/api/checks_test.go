@@ -67,7 +67,7 @@ func TestWeightCheck(t *testing.T) {
 	everything := func(who string, b *browser) {
 		t.Helper()
 		texts := []string{live(b)}
-		for _, path := range []string{"world", "me", "trips", "records", "films", "films/0", "market", "outside", "notebook", "finance", "goals", "letters", "postcards", "road-map", "news", "dispatcher", "dealer", "people", "messages", "push"} {
+		for _, path := range []string{"world", "me", "trips", "records", "films", "films/0", "market", "outside", "notebook", "finance", "goals", "letters", "postcards", "road-map", "great-roads", "album", "borders", "news", "dispatcher", "dealer", "people", "messages", "push"} {
 			_, text, _ := b.call("GET", "/api/"+path, nil)
 			texts = append(texts, text)
 		}

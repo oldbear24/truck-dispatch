@@ -193,11 +193,17 @@ type firm struct {
 	wage     time.Duration // when the dispatcher gets the next one
 	at       time.Duration // now, and not only in full hours
 	log      log
+	aid      []delivery                      // loads that helped somebody
 	study    func(a *asset, stopped journey) // of every breakdown and heavy load, when it is not yet known
 	radio    *radio                          // nil if nobody hears anything
 	yard     *ownYard                        // nil for somebody who never builds
 	care     *caring                         // nil pays for the maintenance with every kilometre
 	drives   string                          // model of the first trucks, empty for the usual one
+}
+
+type delivery struct {
+	at     time.Duration
+	tonnes float64
 }
 
 // log counts what has happened to all trucks of a company.
@@ -551,6 +557,9 @@ func (f *firm) until(t time.Duration) {
 			}
 			done := a.trips[0]
 			f.log.add(done, a.stands.free)
+			if done.isAid {
+				f.aid = append(f.aid, delivery{done.ends.free, done.Tonnes})
+			}
 			if f.radio != nil && done.Reward > 0 {
 				f.radio.history = append(f.radio.history, passedOn(done, max(a.stands.free, done.booked)))
 				if n := len(f.radio.history); n > 200 && !f.radio.keepsAll {

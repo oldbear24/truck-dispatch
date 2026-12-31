@@ -27,7 +27,7 @@ import (
 // world with only these, because all roads between all cities take most of the time
 // of a test. Every country, all river ports and every kind of cargo are there, and
 // more neighbours than get all roads. See game.Config and TestSmallMap.
-var SmallMap = []string{"prague", "plzen", "ostrava", "dresden", "berlin", "magdeburg", "hamburg", "kiel", "rostock", "wroclaw", "katowice", "bratislava", "vienna", "linz", "regensburg"}
+var SmallMap = []string{"prague", "plzen", "ostrava", "dresden", "berlin", "magdeburg", "hamburg", "kiel", "rostock", "wroclaw", "katowice", "bratislava", "vienna", "linz", "regensburg", "warsaw", "bydgoszcz"}
 
 var (
 	serverURL string
@@ -175,6 +175,29 @@ func Bare(t *testing.T) *pgxpool.Pool {
 		+ (SELECT count(*) FROM pg_type WHERE oid >= 16384) + (SELECT count(*) FROM pg_namespace WHERE oid >= 16384 AND nspname <> 'public' AND NOT starts_with(nspname, 'pg_'))`).Scan(&left); err != nil || left != 0 {
 		t.Fatalf("%d things are left in a database without tables, %v", left, err)
 	}
+	return db
+}
+
+// Plain returns a database without any tables, too, in which texts have the same order and times the
+// same zone on every computer. It is for a test that compares with something stored. A test can give
+// it functions that the server takes instead of those of PostgreSQL.
+func Plain(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	name := fmt.Sprintf("test_%d_%d", os.Getpid(), databases.Add(1))
+	for _, sql := range []string{"CREATE DATABASE " + name + " TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C'", "ALTER DATABASE " + name + " SET timezone = 'UTC'",
+		"ALTER DATABASE " + name + " SET search_path = public, pg_catalog"} {
+		if err := admin(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db, err := pgxpool.New(t.Context(), serverURL+name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		db.Close()
+		admin(context.Background(), "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)") // nobody else may get it
+	})
 	return db
 }
 

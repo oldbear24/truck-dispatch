@@ -69,19 +69,20 @@ func (g *Game) tellRoadMap() {
 }
 
 // drawSome puts some roads on the grid, or some trips on the map of their company when all
-// roads are there. It returns how many, and 0 if there is nothing left. Only one server works
-// at a time.
+// roads are there. The same goes for the great roads, see great_roads.go. It returns how many,
+// and 0 if there is nothing left. Only one server works at a time.
 func (g *Game) drawSome(ctx context.Context) (n int, err error) {
 	err = pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
 		var isFree bool
 		if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock($1)`, roadMapLock).Scan(&isFree); err != nil || !isFree {
 			return err
 		}
-		if n, err = g.fillGrid(ctx, tx); err != nil || n > 0 {
-			return err
+		for _, step := range []func(context.Context, pgx.Tx) (int, error){g.fillGrid, findGreatRoads, drawTrips, giveBadges} {
+			if n, err = step(ctx, tx); err != nil || n > 0 {
+				return err
+			}
 		}
-		n, err = drawTrips(ctx, tx)
-		return err
+		return nil
 	})
 	return n, err
 }
@@ -138,9 +139,15 @@ type sign struct {
 // signs are all stops and places.
 func (g *Game) signs() (list []sign) {
 	for _, s := range stops.All() {
+		if g.IsStopBehind(s.ID) {
+			continue
+		}
 		list = append(list, sign{routing.LonLat{Lon: s.Lon, Lat: s.Lat}, s.Country})
 	}
-	for _, t := range g.atlas {
+	for id, t := range g.atlas {
+		if g.isBehind(id) {
+			continue
+		}
 		for _, p := range t.places {
 			list = append(list, sign{p.position(), t.country})
 		}

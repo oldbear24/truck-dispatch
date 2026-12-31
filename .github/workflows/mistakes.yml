@@ -1,0 +1,50 @@
+name: Mistakes on purpose
+
+# The proof that an old world does not notice a closed border has to notice mistakes. This takes
+# many minutes, so it only runs when the proof itself changes, or by hand.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/mistakes.sh
+      - .github/workflows/mistakes.yml
+      - server/internal/game/border_play_test.go
+      - server/internal/game/testdata/world-0.20.1.json.gz
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mistakes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mistakes:
+    name: mistakes (part ${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    defaults:
+      run:
+        shell: bash
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - uses: actions/cache@v6 # like in ci.yml
+        with:
+          path: .tools/postgres
+          key: test-postgres-${{ hashFiles('server/go.sum') }}
+      - run: |
+          go build -o testpg ./cmd/testpg
+          nohup ./testpg >testpg.log 2>&1 &
+          timeout 120 sh -c 'until grep ready testpg.log; do sleep 0.2; done' || { cat testpg.log; exit 1; }
+          echo TEST_POSTGRES=postgres://postgres:postgres@127.0.0.1:5434/ >>"$GITHUB_ENV"
+      - run: ../.github/mistakes.sh ${{ matrix.part }} 4

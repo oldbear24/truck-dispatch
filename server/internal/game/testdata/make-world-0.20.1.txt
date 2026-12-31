@@ -1,0 +1,115 @@
+package game
+
+import (
+	"encoding/json"
+	"os"
+	"testing"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+)
+
+// It made testdata/world-0.20.1.json with the code of version 0.20.1: two companies near the
+// later border, in the middle of everything, and the state of all tables after almost a day more
+// with markets, weather and all luck. It uses border_play_test.go and w.dump of
+// make-world-0.14.0.txt. In that version, testdb.Plain and isPlain of oldWorld were added first,
+// so that the state is the same on every computer.
+func TestMakeWorld0201(t *testing.T) {
+	w := newWholeWorld(t)
+	w.router = &detourRouter{fakeRouter: fakeRouter{drive: drive}}
+	w.exec(`DELETE FROM route_cache WHERE id NOT IN (SELECT route_id FROM trip_leg)`)
+	var cities []string
+	w.scan(&cities, `SELECT array_agg(id ORDER BY id) FROM city`)
+	w.allRoads(cities)
+	w.sameLuck()
+	w.earn(300_000 * sim.Euro)
+	must(t, w.Correct(t.Context(), w.rival, 200_000*sim.Euro, "for the test", nothing))
+	for i, city := range []string{"katowice", "opole", "wroclaw", "ostrava", "zilina", "poprad", "kosice", "szczecin"} {
+		w.has([]int64{w.ours, w.rival}[i%2], []string{"regional", "bozena", "longhaul"}[i%3], city)
+		if i < 3 {
+			w.has(w.ours, "flea", city)
+		}
+	}
+	w.exec(`UPDATE yard SET size = 'large' WHERE company_id = $1`, w.ours)
+	w.stands(1, sim.Workshop, 2)
+	w.stands(2, sim.Depot, 2)
+	w.stands(3, sim.Office, 1)
+	w.hire(9001)
+	w.plays(30, 1)
+	file := map[string]any{"now": w.clock.now(), "company": w.ours, "lost": w.rival, "tables": w.dump()}
+	o := oldWorld{Now: w.clock.now(), Company: w.ours}
+	data, err := json.Marshal(file)
+	must(t, err)
+	must(t, json.Unmarshal(data, &o))
+	o.migrations, o.cities, o.isPlain = 32, 51, true
+	var after []map[string]oldTable
+	var logs []string
+	for range 1 { // with 2, one sees whether anything is left to chance
+		other := &world{t: t, clock: &fakeClock{t: o.Now.UTC()}, ours: w.ours, rival: w.rival}
+		other.start(o.sameVersion(t))
+		other.router = &detourRouter{fakeRouter: fakeRouter{drive: drive}}
+		other.allRoads(cities)
+		other.sameLuck()
+		other.LearnRoads(t.Context())
+		log := other.plays(90, 2)
+		after, logs = append(after, other.inTables(nil, nil)), append(logs, asJSON(log))
+	}
+	for i := range len(after) - 1 {
+		if logs[i] != logs[i+1] {
+			t.Error("the players have done something else")
+		}
+		for name, x := range after[i] {
+			if x.Hash != after[i+1][name].Hash {
+				t.Errorf("%s is different", name)
+			}
+		}
+	}
+	file["after2"], file["log"] = after[0], logs[0]
+	data, err = json.Marshal(file)
+	must(t, err)
+	must(t, os.WriteFile("testdata/world-0.20.1.json", append(data, '\n'), 0o644))
+	lines := map[string][]string{}
+	for name, x := range after[0] {
+		lines[name] = x.lines
+	}
+	data, err = json.Marshal(lines) // only to look for a difference
+	must(t, err)
+	must(t, os.WriteFile(os.Getenv("LINES"), data, 0o644))
+	for name, x := range after[0] {
+		t.Log(name, x.Rows)
+	}
+	t.Log(logs[0][:min(len(logs[0]), 3000)])
+}
+
+func nothing(pgx.Tx, Company, sim.Money, sim.Money) error { return nil }
+
+// sameVersion opens the world again with the version that has made it.
+func (o oldWorld) sameVersion(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	current, err := store.Open(t.Context(), o.before(t).Config().ConnString())
+	must(t, err)
+	t.Cleanup(current.Close)
+	return current
+}
+
+// dump returns all rows that somebody needs.
+func (w *world) dump() map[string]json.RawMessage {
+	w.t.Helper()
+	tables := map[string]json.RawMessage{}
+	rows, err := w.db.Query(w.t.Context(), `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name <> 'schema_migration'`)
+	must(w.t, err)
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	must(w.t, err)
+	for _, name := range names {
+		where := ""
+		if name == "route_cache" {
+			where = `WHERE id IN (SELECT route_id FROM trip_leg UNION SELECT route_id FROM trip_detour UNION SELECT route_id FROM booking UNION SELECT approach_id FROM booking UNION SELECT road_id FROM freight
+				UNION SELECT (around->>'road')::bigint FROM incident) OR from_city = 'prague' AND to_city = 'prague'`
+		}
+		var data []byte
+		w.scan(&data, `SELECT json_agg(x) FROM (SELECT * FROM `+name+` `+where+`) x`)
+		if data != nil {
+			tables[name] = data
+		}
+	}
+	return tables
+}

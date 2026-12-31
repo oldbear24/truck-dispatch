@@ -39,6 +39,8 @@ type server struct {
 	accounts *account.Accounts
 	hub      *hub
 	cfg      Config
+
+	stopList stopList
 }
 
 // New returns the handler for the whole site. It takes over g.OnTruckChange
@@ -74,12 +76,16 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/trucks/{id}/fuel", s.signedIn(s.setFuel))
 	mux.HandleFunc("GET /api/market", s.signedIn(s.market))
 	mux.HandleFunc("GET /api/outside", s.signedIn(s.outside))
+	mux.HandleFunc("GET /api/borders", s.signedIn(s.borders))
 	mux.HandleFunc("GET /api/notebook", s.signedIn(s.notebook))
 	mux.HandleFunc("GET /api/finance", s.signedIn(s.finance))
 	mux.HandleFunc("GET /api/goals", s.signedIn(s.goals))
 	mux.HandleFunc("GET /api/letters", s.signedIn(s.letters))
 	mux.HandleFunc("GET /api/postcards", s.signedIn(s.postcards))
 	mux.HandleFunc("GET /api/road-map", s.signedIn(s.roadMap))
+	mux.HandleFunc("GET /api/great-roads", s.signedIn(s.greatRoads))
+	mux.HandleFunc("GET /api/album", s.signedIn(s.album))
+	mux.HandleFunc("POST /api/album", s.signedIn(s.stick))
 	mux.HandleFunc("POST /api/letters/{id}/read", s.signedIn(s.readLetter))
 	mux.HandleFunc("GET /api/live", s.signedIn(s.live))
 	mux.HandleFunc("GET /api/news", s.signedIn(s.news))
@@ -162,6 +168,30 @@ func (s *server) finance(w http.ResponseWriter, r *http.Request, me account.Me) 
 func (s *server) goals(w http.ResponseWriter, r *http.Request, me account.Me) {
 	goals, err := s.game.Goals(r.Context(), me.Company.ID)
 	reply(w, r, goals, err)
+}
+
+func (s *server) greatRoads(w http.ResponseWriter, r *http.Request, me account.Me) {
+	roads, err := s.game.GreatRoads(r.Context(), me.Company.ID)
+	reply(w, r, roads, err)
+}
+
+func (s *server) album(w http.ResponseWriter, r *http.Request, me account.Me) {
+	stickers, err := s.game.Album(r.Context(), me.Company.ID)
+	reply(w, r, stickers, err)
+}
+
+func (s *server) stick(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Sticker string `json:"sticker"`
+		TruckID int64  `json:"truckId"`
+	}
+	if !read(w, r, &in) {
+		return
+	}
+	isNew, err := s.game.Stick(r.Context(), me.Company.ID, in.Sticker, in.TruckID)
+	reply(w, r, struct {
+		IsNew bool `json:"isNew"`
+	}{isNew}, err)
 }
 
 func (s *server) roadMap(w http.ResponseWriter, r *http.Request, me account.Me) {
@@ -422,6 +452,10 @@ var statusOf = []struct {
 	{admin.ErrKeyUsed, http.StatusConflict},
 	{game.ErrLastOffer, http.StatusConflict},
 	{game.ErrEventRuns, http.StatusConflict},
+	{game.ErrBorderOpen, http.StatusConflict},
+	{game.ErrBorderRuns, http.StatusConflict},
+	{game.ErrBorderNoMap, http.StatusConflict},
+	{game.ErrNoBorder, http.StatusNotFound},
 	{game.ErrEventEnded, http.StatusConflict},
 	{game.ErrCompanyNameTaken, http.StatusConflict},
 	{game.ErrNotFound, http.StatusNotFound},
@@ -499,6 +533,7 @@ var statusOf = []struct {
 	{game.ErrWaits, http.StatusConflict},
 	{game.ErrStopsSoon, http.StatusConflict},
 	{game.ErrSightClosed, http.StatusConflict},
+	{game.ErrNotDriving, http.StatusConflict},
 	{game.ErrSightForVans, http.StatusConflict},
 	{game.ErrNoDogHere, http.StatusConflict},
 	{game.ErrPaused, http.StatusConflict},
@@ -507,6 +542,8 @@ var statusOf = []struct {
 	{game.ErrBadPlate, http.StatusUnprocessableEntity},
 	{game.ErrCallGone, http.StatusConflict},
 	{game.ErrNoSpot, http.StatusConflict},
+	{game.ErrBorder, http.StatusUnprocessableEntity}, // before ErrNotOpen, which is in it
+	{game.ErrBorderHere, http.StatusUnprocessableEntity},
 	{game.ErrNotOpen, http.StatusUnprocessableEntity}, // before ErrNoRoute, which is in it
 	{game.ErrNotOpenHere, http.StatusUnprocessableEntity},
 	{routing.ErrNoRoute, http.StatusUnprocessableEntity},

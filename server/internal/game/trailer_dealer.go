@@ -49,7 +49,7 @@ func (g *Game) trailerOffers() (list []TrailerOffer) {
 			}
 			f := CargoFrom{ID: c.ID, Season: season, Cities: []string{}}
 			for id, t := range g.atlas {
-				if slices.Contains(sends(t), c.ID) {
+				if slices.Contains(sends(t), c.ID) && !g.isBehind(id) {
 					f.Cities = append(f.Cities, id)
 				}
 			}

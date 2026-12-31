@@ -51,7 +51,7 @@ const (
 	// see look_test.go in the package sim. A truck can still stop at the next place. But if
 	// it has driven for less than lookAfter by then, its company sees the loads of its goals
 	// only so long after it leaves, for the time of lookPause.
-	lookAfter = time.Hour          // of driving, in game time
+	lookAfter = 90 * time.Minute   // of driving, in game time. It was 60 with 51 cities.
 	lookPause = 4 * 24 * time.Hour // real time
 
 	// soon is game time that the driver needs to hear of it.
@@ -272,7 +272,7 @@ func (g *Game) whereToStop(p plan, fromStop *standing, now time.Time) (t turning
 	}
 	// It stops there in any case, but shortly after the departure somebody has only looked.
 	from := func(t turning, there time.Duration) turning {
-		t.JustLeft = !isLoaded && p.drivenBy(there) < lookAfter
+		t.JustLeft = !isLoaded && p.drivenBy(there) < g.lookAfterNow()
 		return t
 	}
 	if s.Stop > 0 && s.Way != sim.FromStop && (s.Kind == sim.Break || s.Kind == sim.Rest || s.Kind == sim.Refuel || s.Way == sim.ToStop) {
@@ -375,6 +375,9 @@ func (g *Game) roadFromStop(ctx context.Context, from StopRef, to, class string)
 	place, ok := g.atlas.place(to)
 	if !ok {
 		return leg{}, fmt.Errorf("place %s: %w", to, ErrNotFound)
+	}
+	if !g.isOpen(g.atlas.cityOf(to)) {
+		return leg{}, routing.ErrNoRoute // the route planner may know one, but nobody may go there yet
 	}
 	found, err := g.ask(ctx, routing.LonLat{Lon: from.Lon, Lat: from.Lat}, place.position(), class)
 	if err != nil {
@@ -573,7 +576,7 @@ func (g *Game) stopOptions(ctx context.Context, tx pgx.Tx, r running, then *leg)
 	q := &o.quote
 	q.CanStop, q.Stop = true, t.Stop
 	if t.JustLeft {
-		q.LooksLater = &LooksLater{g.now().Add(lookPause).UnixMilli(), int(math.Ceil(g.clock.Real(lookAfter).Minutes()))}
+		q.LooksLater = &LooksLater{g.now().Add(lookPause).UnixMilli(), int(math.Ceil(g.clock.Real(g.lookAfterNow()).Minutes()))}
 	}
 	if t.Stop == nil {
 		q.City = &t.City
@@ -1090,7 +1093,7 @@ func (g *Game) opensAt(p plan, later *time.Time) *time.Time {
 	if later == nil || !later.After(p.departs) {
 		return nil
 	}
-	left := lookAfter
+	left := g.lookAfterNow()
 	for _, s := range p.segments {
 		if s.Kind != sim.Drive {
 			continue

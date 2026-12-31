@@ -84,7 +84,7 @@ jobs:
           - {name: everything else}
     env:
       # The tests in which many companies play for months. Add new ones here.
-      SIMULATIONS: TestGrowth|TestDestinationMatters|TestVanIsWorthIt|TestHelpingInADrought|TestCompaniesShare|TestDispatcherIsAHelp|TestNobodyBooks|TestTheRoadIs|TestNobodyNeeds|TestAlwaysTooHeavy|TestHelpForAHeavy|TestSpecialTrailersPay|TestTrailersAreNoShortCut|TestClosedStopsAre|TestTheRadioMakes|TestHowOftenTheRadio|TestBuildingsPay|TestYardsAreNoShortCut|TestALookAt|TestCareIsWorth
+      SIMULATIONS: TestGrowth|TestDestinationMatters|TestVanIsWorthIt|TestHelpingInADrought|TestCompaniesShare|TestDispatcherIsAHelp|TestNobodyBooks|TestTheRoadIs|TestNobodyNeeds|TestAlwaysTooHeavy|TestHelpForAHeavy|TestSpecialTrailersPay|TestTrailersAreNoShortCut|TestClosedStopsAre|TestTheRadioMakes|TestHowOftenTheRadio|TestBuildingsPay|TestYardsAreNoShortCut|TestALookAt|TestCareIsWorth|TestABorderOpens
     defaults:
       run:
         shell: bash
@@ -137,7 +137,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - run: bash .github/check-routes.sh ghcr.io/oldbear24/truck-dispatch-mapdata:central-europe-5-routes
+      - run: bash .github/check-routes.sh ghcr.io/oldbear24/truck-dispatch-mapdata:central-europe-6-routes
 
   # Starts the real Compose files on a small map and drives one trip.
   compose:
