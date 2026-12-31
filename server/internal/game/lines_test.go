@@ -255,3 +255,177 @@ func TestTheWholeLoopOfATrain(t *testing.T) {
 		t.Errorf("the customer has paid %d times", n)
 	}
 }
+
+// plannedTrain brings the four loads of an easy order into the store in Prague, and plans the train
+// with them.
+func (w *world) plannedTrain() (carrier int64, o LineOrderView, departs int64) {
+	w.t.Helper()
+	ctx := w.t.Context()
+	v := w.rail(w.ours)
+	o = v.Offers[slices.IndexFunc(v.Offers, func(o LineOrderView) bool { return o.From == v.Stops[0].ID })]
+	carrier, err := w.BuyCarrier(ctx, w.ours, "rail", "rail_1", o.From, v.Models[0].Price, key(801))
+	w.ok(err)
+	w.ok(w.TakeLineOrder(ctx, w.ours, o.ID, key(802)))
+	o = w.rail(w.ours).Orders[0]
+	w.ok(w.HireTrucks(ctx, w.ours, ids(o, "atCustomer"), 4*o.Hire.First.Price, key(803)))
+	w.waitUntil(*w.rail(w.ours).Orders[0].Items[0].ArrivesAt)
+	o, departs = w.rail(w.ours).Orders[0], w.rail(w.ours).Departures[0]
+	p, err := w.QuoteCarrier(ctx, w.ours, carrier, ids(o, "inStore"), departs)
+	w.ok(err)
+	_, err = w.PlanCarrierTrip(ctx, w.ours, carrier, ids(o, "inStore"), departs, p.Cost, key(804))
+	w.ok(err)
+	return carrier, o, departs
+}
+
+// again starts the server again on the same world.
+func (w *world) again(mode LinesMode) {
+	w.t.Helper()
+	g, err := New(w.t.Context(), w.db, fakeRouter{drive: drive}, Config{Now: w.clock.now, Cities: w.cities, Lines: mode})
+	w.ok(err)
+	w.Game = g
+}
+
+// A restart loses nothing and does nothing twice. While the switch is off, everything stands still,
+// and afterwards it goes on with the times that were planned.
+func TestTrainsSurviveARestart(t *testing.T) {
+	w := newLines(t)
+	id, o, departs := w.plannedTrain()
+	w.again(LinesTest)
+	w.again(LinesTest)
+	w.waitUntil(departs)
+	before := w.rail(w.ours).Carriers[0].Trip
+	if before == nil || before.State != "underway" || before.DepartsAt != departs {
+		t.Fatalf("trip = %+v", before)
+	}
+	money := w.count(`SELECT count(*) FROM money_transaction`)
+
+	w.again(LinesOff)
+	if _, err := w.Lines(t.Context(), w.ours); !errors.Is(err, ErrNotFound) {
+		t.Errorf("lines without the switch: %v", err)
+	}
+	w.clock.advance(48 * time.Hour)
+	w.events()
+	if n := w.count(`SELECT count(*) FROM carrier_trip WHERE state = 'underway' AND asked_at IS NULL`); n != 1 || w.count(`SELECT count(*) FROM money_transaction`) != money {
+		t.Error("something has happened although the switch is off")
+	}
+
+	w.again(LinesTest)
+	w.events()
+	c := w.rail(w.ours).Carriers[0]
+	if c.ID != id || c.Trip != nil || c.Stop == nil || *c.Stop != o.To {
+		t.Errorf("the train = %+v", c)
+	}
+	var arrives, asked, until time.Time
+	var choice string
+	w.ok(w.db.QueryRow(t.Context(), `SELECT arrives_at, asked_at, decide_until, choice FROM carrier_trip WHERE state = 'done'`).Scan(&arrives, &asked, &until, &choice))
+	if choice != "wait" || arrives.After(w.clock.now().Add(-24*time.Hour)) || !until.After(asked) {
+		t.Errorf("it has asked at %v until %v, went on with %q and arrived at %v", asked, until, choice, arrives)
+	}
+	if n := w.count(`SELECT count(*) FROM money_transaction WHERE kind = 'line_emergency'`); n != 1 {
+		t.Errorf("the emergency was paid %d times", n)
+	}
+	if n := len(ids(w.rail(w.ours).Orders[0], "inFarStore")); n != 4 {
+		t.Errorf("%d loads are in the store", n)
+	}
+	w.wantBooksInOrder()
+}
+
+// An order can always end: with its last load, late with less money, or by giving it back.
+func TestEndOfALineOrder(t *testing.T) {
+	w := newLines(t)
+	ctx := t.Context()
+	_, o, departs := w.plannedTrain()
+	if err := w.GiveLineOrderBack(ctx, w.ours, o.ID, o.GiveBackFee, key(1)); !errors.Is(err, ErrLoadsMove) {
+		t.Errorf("given back with its loads on the train: %v", err)
+	}
+	// Late, and with the last load on an own truck.
+	w.waitUntil(departs)
+	for w.rail(w.ours).Carriers[0].Trip != nil {
+		w.waitUntil(w.clock.now().Add(10 * time.Minute).UnixMilli())
+	}
+	w.waitUntil(*o.DueAt)
+	o = w.rail(w.ours).Orders[0]
+	loads := ids(o, "inFarStore")
+	w.ok(w.HireTrucks(ctx, w.ours, loads[:3], 3*o.Hire.Last.Price, key(2)))
+	w.park(1, "hamburg")
+	w.ok(w.Dispatch(ctx, w.ours, Order{TruckID: 1, FreightID: *o.Items[3].FreightID}, key(3)))
+	arrives := w.vehicle(1).Trip.ArrivesAt
+	w.waitUntil(max(arrives, *w.rail(w.ours).Orders[0].Items[0].ArrivesAt))
+	end := w.rail(w.ours).Orders[0]
+	if end.State != "done" || *end.Paid >= o.Pay || *end.Paid <= 0 || *end.Penalty != o.Pay-*end.Paid {
+		t.Errorf("a late order = %+v", end)
+	}
+
+	// Another one goes back.
+	next := w.rail(w.ours).Offers[0]
+	w.ok(w.TakeLineOrder(ctx, w.ours, next.ID, key(4)))
+	next = w.rail(w.ours).Orders[0]
+	w.ok(w.HireTrucks(ctx, w.ours, []int64{next.Items[0].ID}, next.Hire.First.Price, key(5)))
+	if err := w.GiveLineOrderBack(ctx, w.ours, next.ID, next.GiveBackFee, key(6)); !errors.Is(err, ErrLoadsMove) {
+		t.Errorf("given back with a load on a hired truck: %v", err)
+	}
+	w.waitUntil(*w.rail(w.ours).Orders[0].Items[0].ArrivesAt)
+	if err := w.GiveLineOrderBack(ctx, w.rival, next.ID, next.GiveBackFee, key(7)); !errors.Is(err, ErrOrderOver) {
+		t.Errorf("the rival gives our order back: %v", err)
+	}
+	if err := w.GiveLineOrderBack(ctx, w.ours, next.ID, 0, key(8)); !errors.Is(err, ErrOtherPrice) {
+		t.Errorf("for another price: %v", err)
+	}
+	cash := w.cash()
+	for range 2 {
+		w.ok(w.GiveLineOrderBack(ctx, w.ours, next.ID, next.GiveBackFee, key(9)))
+	}
+	if w.cash() != cash-next.GiveBackFee || next.GiveBackFee != (next.Pay+5)/10 {
+		t.Errorf("it cost %d, want %d of %d", cash-w.cash(), next.GiveBackFee, next.Pay)
+	}
+	if list, err := w.Market(ctx, w.ours); err != nil || slices.ContainsFunc(list, func(f Freight) bool { return f.LineLoad != nil }) {
+		t.Errorf("its loads still wait for a truck: %+v, %v", list, err)
+	}
+	w.wantBooksInOrder()
+}
+
+// A load that an own truck gives up, or gives back before it was there, waits again.
+func TestNoLoadOfALineIsLost(t *testing.T) {
+	w, _ := newRoad(t, 25*time.Minute)
+	ctx := t.Context()
+	w.ok(w.openLines(ctx, LinesOn))
+	w.gift(w.ours, 300_000*sim.Euro)
+	w.events()
+	// An order from another city, so that there are stops on the way.
+	var order int64
+	w.ok(w.db.QueryRow(ctx, `INSERT INTO line_order (line, from_stop, to_stop, from_place, to_place, first_meters, first_ms, last_meters, last_ms, cargo, loads, tonnes, pay, is_easy, expires_at, due_ms)
+		VALUES ('rail', 'prague-uhrineves', 'hamburg-billwerder', $1, $2, 90000, 5400000, 90000, 5400000, 'pallets', 2, 10, 200000, false, $3, 43200000) RETURNING id`, w.main("plzen"), w.main("kiel"), w.clock.now().Add(time.Hour)).Scan(&order))
+	w.ok(w.TakeLineOrder(ctx, w.ours, order, key(1)))
+	load := func() LineLoadView { t.Helper(); return w.rail(w.ours).Orders[0].Items[0] }
+	w.park(1, "plzen")
+	first := *load().FreightID
+	w.ok(w.Dispatch(ctx, w.ours, Order{TruckID: 1, FreightID: first}, key(2)))
+	w.steps(3 * time.Hour)
+	q, err := w.StopQuote(ctx, w.ours, 1)
+	w.ok(err)
+	i := slices.IndexFunc(q.Choices, func(c StopChoice) bool { return c.ID == giveUp })
+	if i < 0 {
+		t.Fatalf("no way to give it up: %+v", q)
+	}
+	w.ok(w.StopTrip(ctx, w.ours, 1, StopOrder{Choice: giveUp, Stop: q.Stop.ID, Price: q.Choices[i].Price}, key(3)))
+	if l := load(); l.State != "atCustomer" || l.FreightID == nil || *l.FreightID == first {
+		t.Fatalf("the load that was given up = %+v", l)
+	}
+	w.finish(1)
+	if l := load(); l.State != "atCustomer" {
+		t.Errorf("after the arrival of the truck = %+v", l)
+	}
+
+	// The same as a next step that goes back.
+	w.park(1, "prague")
+	w.ok(w.Dispatch(ctx, w.ours, Order{TruckID: 1, To: "plzen"}, key(4)))
+	w.ok(w.Book(ctx, w.ours, 1, *load().FreightID, key(5)))
+	if l := load(); l.State != "toStop" || l.ArrivesAt != nil {
+		t.Errorf("a load that a truck will fetch = %+v", l)
+	}
+	w.ok(w.giveBack(w.ours, 1))
+	if l := load(); l.State != "atCustomer" || l.FreightID == nil {
+		t.Errorf("after the end of the booking = %+v", l)
+	}
+	w.wantBooksInOrder()
+}
