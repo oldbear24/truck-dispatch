@@ -10,6 +10,7 @@ import type { Line, LineOrder, Lines, LineStop } from './api';
 import { Broken } from './Broken';
 import { BuyCarrier } from './BuyCarrier';
 import { CarrierCard } from './CarrierCard';
+import { FirstTrip } from './FirstTrip';
 import './lines.css';
 import { LoadTrain } from './LoadTrain';
 import { DoneLine, Offer, OrderCard } from './Order';
@@ -55,6 +56,7 @@ function LinePage({ lines, line, fleet, balance, paint, now }: { lines: readonly
         <h2>{name} from {names.city(line.stops[0].city)} to {names.city(line.stops[1].city)} and back</h2>
         <p className="hint">{line.stops[0].name} and {line.stops[1].name}, {kilometres(line.meters)}.</p>
       </header>
+      <FirstTrip line={line} />
       {line.carriers.length === 0 ? <BuyCarrier line={line} balance={balance} paint={paint} isFirst /> : (
         <section aria-label={`Your ${low}s`}>
           <div className="line-head">

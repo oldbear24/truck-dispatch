@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { Truck } from '../api';
 import type { Carrier, CarrierTrip, Line, LineOrder, Lines } from './api';
+import { firstStep } from './FirstTrip';
 import { LinesPanel } from './LinesPanel';
 import { TrainPicture } from './TrainPicture';
 
@@ -73,6 +74,24 @@ describe('the page of a line', () => {
 
   it('shows what an order has paid', () => {
     expect(page(line({ orders: [order(1, 'delivered', { state: 'done', paid: 355_000, penalty: 89_000 })] }))).toMatch(/1 finished order.*€3,550.*€890 less because it was late/s);
+  });
+});
+
+describe('the way to the first money', () => {
+  const at = (carriers: Carrier[], ...orders: LineOrder[]) => firstStep({ carriers, orders });
+
+  it('is lit step by step, and gone after the first order', () => {
+    const train = [carrier(null)];
+    expect([at([]), at([], order(1, 'inStore')), at(train), at(train, order(1, 'atCustomer')), at(train, order(1, 'toStop')), at(train, order(1, 'atCustomer'), order(2, 'inStore'))]).toEqual([0, 0, 1, 2, 3, 3]);
+    expect([at([carrier({})], order(1, 'onCarrier')), at(train, order(1, 'inFarStore')), at(train, order(1, 'toCustomer'))]).toEqual([4, 5, 5]);
+    expect(at(train, order(1, 'delivered', { state: 'done' }), order(2, 'atCustomer'))).toBeNull();
+    // Giving an order back teaches nothing.
+    expect(at(train, order(1, 'atCustomer', { state: 'givenBack', items: [] }))).toBe(1);
+  });
+
+  it('stands on the page', () => {
+    expect(page(line())).toMatch(/aria-current="step"><b>1<\/b>Buy a train/);
+    expect(page(line({ carriers: [carrier(null)], orders: [order(1, 'delivered', { state: 'done', paid: 1 })] }))).not.toContain('first-trip');
   });
 });
 
