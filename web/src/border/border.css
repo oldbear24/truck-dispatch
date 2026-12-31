@@ -7,7 +7,7 @@
 .trouble-card .helpers { padding: 0; margin: 0.25rem 0; }
 .trouble-card .helpers + .hint { margin-top: 0.25rem; }
 .border-admin { margin-bottom: 2rem; }
-.aid.is-border .icon { color: #f07a6d; }
+.aid.is-border .icon { color: #9c2219; }
 .border-pin { position: absolute; translate: -50% -50%; padding: 0; background: none; border: 0; transition: scale var(--quick); }
 .border-pin > span { display: grid; place-items: center; width: 1.875rem; height: 1.875rem; color: #c8372d; background: #f3efe5; border: 2px solid #c8372d; border-radius: 50%; box-shadow: 0 0 0 1.5px #0d141b; }
 .border-pin.is-open > span { width: 2rem; height: 1.625rem; color: #fff; background: #1f5a44; border-color: #f3efe5; border-radius: 0.1875rem; }
