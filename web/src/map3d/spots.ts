@@ -3,6 +3,7 @@ import { addBuilding } from '../yard/models/buildings';
 import { Builder } from '../yard/models/kit';
 import { door, forklift, lampPost, matt, pallet, pane, rollerDoor, roofUnit, solarRoof, tree, wallLamp } from '../yard/models/props';
 import { type Nature, natureOf, type Season } from '../yard/outside';
+import { turningAt, wayIn } from './docking';
 import { type Footprint, footprints, type SpotKind } from './footprints';
 import type { Site } from './yards';
 
@@ -65,8 +66,9 @@ function rowOf(kind: SpotKind) {
   const room = kind === 'services' ? 9 : kind === 'rest_area' ? 8 : Math.floor((right - left - 4) / 4.4);
   return { room, z: back + 9, at: (i: number) => left + 2 + (i + 0.5) * 4.4, busy: Array.from({ length: room }, (_, i) => i).filter((i) => (i * 5 + room) % 3 === 0) };
 }
-/** The free places for trucks: the middle of each one. Everybody looks to the street, with the doors at the ramp. */
-export function baysOf(kind: SpotKind): { x: number; z: number }[] {
+/** The free places for trucks that they can reach: the middle of each one. Everybody looks to the street, with the doors at the ramp. */
+export const baysOf = (kind: SpotKind): { x: number; z: number }[] => freeOf(kind).filter(({ x }) => turningAt(footprints[kind], x));
+function freeOf(kind: SpotKind): { x: number; z: number }[] {
   if (walls[kind]) {
     const { docks, at, front, busy } = hallOf(kind);
     return Array.from({ length: docks }, (_, i) => i).filter((i) => !busy.includes(i)).map((i) => ({ x: at(i), z: front + 7.6 }));
@@ -190,6 +192,10 @@ export interface Bay { x: number; y: number; z: number; turn: number }
 /** So near, in metres from the camera, one is there. */
 const [seenFrom, goneFrom] = [2100, 2700];
 
+/** The way from the road to the gate, as a share of the way in. From further away than this, in metres, a vehicle comes in at the gate. */
+export const fromRoad = 0.35;
+const roadNear = 90;
+
 export class Spots {
   readonly group = new Group();
   private sites = new Map<string, Site & { kind: SpotKind }>();
@@ -210,13 +216,34 @@ export class Spots {
   /** Gives every vehicle that stands somewhere a free place. */
   park(vehicles: readonly { id: number; spot: string | null }[]): void {
     const now = new Map(vehicles.flatMap(({ id, spot }) => (spot !== null && this.sites.has(spot) ? [[id, spot] as const] : [])));
-    for (const [id, { spot }] of this.bays) if (now.get(id) !== spot) this.bays.delete(id);
+    for (const [id, { spot }] of this.bays) if (now.get(id) !== spot) { this.bays.delete(id); this.poses.delete(id); }
     for (const [id, spot] of now) {
       if (this.bays.has(id)) continue;
       const taken = new Set([...this.bays.values()].flatMap((b) => (b.spot === spot ? [b.bay] : [])));
       const bay = baysOf(this.sites.get(spot)!.kind).findIndex((_, i) => !taken.has(i));
       if (bay >= 0) this.bays.set(id, { spot, bay });
     }
+  }
+  /** Where a vehicle is on its way in or out, from 0 at the gate to 1 in its place. Below 0, it comes from the road, which has to be near. */
+  poseOf(id: number, share: number, road: { x: number; z: number }): Bay | null {
+    const own = this.bays.get(id);
+    const site = own && this.sites.get(own.spot);
+    const bay = site && baysOf(site.kind)[own.bay];
+    if (!site || !bay) return null;
+    const { x, z, turn } = wayIn(footprints[site.kind], bay, share);
+    const [cos, sin] = [Math.cos(site.turn), Math.sin(site.turn)];
+    const pose = { x: site.x + x * cos + z * sin, y: site.high + 0.25, z: site.z - x * sin + z * cos, turn: site.turn + turn };
+    if (share < 0) {
+      const [dx, dz] = [pose.x - road.x, pose.z - road.z];
+      if (Math.hypot(dx, dz) < roadNear) Object.assign(pose, { x: pose.x + (dx * share) / fromRoad, z: pose.z + (dz * share) / fromRoad });
+    }
+    this.poses.set(id, pose);
+    return pose;
+  }
+  private poses = new Map<number, Bay>();
+  /** Where it is now, for its sign. */
+  placeOf(id: number): Bay | null {
+    return this.bays.has(id) ? this.poses.get(id) ?? this.bayOf(id) : null;
   }
   bayOf(id: number): Bay | null {
     const own = this.bays.get(id);
