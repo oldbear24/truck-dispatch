@@ -3,10 +3,10 @@ import { sendDog, type Truck } from '../api';
 import { dogName } from '../yard/places';
 
 /** Colleague gets into a vehicle at home, and comes back from anywhere. For all other vehicles there is nothing to say. */
-export function DogPart({ truck: { id, name, hasDog, trip, cityId, driver }, homeCity }: { truck: Truck; homeCity: string }) {
+export function DogPart({ truck: { id, name, hasDog, trip, cityId, driver }, fleet, homeCity }: { truck: Truck; fleet: Truck[]; homeCity: string }) {
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const canGetIn = !trip && cityId === homeCity && driver !== null;
+  const canGetIn = !trip && cityId === homeCity && driver !== null && !fleet.some((t) => t.hasDog);
   if (hasDog === undefined || !(hasDog || canGetIn)) return null;
   const send = async (truckId: number) => {
     if (isBusy) return;

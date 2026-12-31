@@ -247,7 +247,7 @@ function Details({ truck, homeCity, fleet, yards, offers, draft, speed, now, bal
         <ServicePart truck={truck} />
         <ItsTrailer truck={truck} then={trailerAfter(truck) === truck.trailer ? undefined : trailerAfter(truck)} />
         {driver}
-        <DogPart truck={truck} homeCity={homeCity} />
+        <DogPart truck={truck} fleet={fleet} homeCity={homeCity} />
         <Ownership truck={truck} balance={balance} onGone={onGone} />
       </div>
       {trip && (

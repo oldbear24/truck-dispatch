@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Driver, RoutePoint } from '../api';
 import type { Vehicle } from '../garage/catalogue/vehicles';
 import { VehiclePicture } from '../garage/view/VehiclePicture';
@@ -45,6 +45,8 @@ interface Props {
   outside?: Outside;
   /** What the truck does, in the words of the game. Without it, the ride says it itself. */
   state?: string;
+  /** The small map, for the size of this view, and the button that switches it. */
+  chart?: { isOn: boolean; onSwitch: () => void; draw: (size: { width: number; height: number }) => ReactNode };
   onClose: () => void;
 }
 
@@ -95,7 +97,7 @@ export function RideView(props: Props) {
   const scene = useRef<RideScene | null>(null);
   const latest = useRef({ props, view });
   latest.current = { props, view };
-  const { vehicle, trailer = null, name, state, onClose } = props;
+  const { vehicle, trailer = null, name, state, chart, onClose } = props;
   const start = startOf(props);
   const shown = isStill ? 'picture' : shownOf(opened, start);
 
@@ -136,7 +138,9 @@ export function RideView(props: Props) {
   useEffect(() => scene.current?.setOutside(props.outside), [JSON.stringify(props.outside)]);
   useEffect(() => { if (size) scene.current?.resize(size.width, size.height); }, [size]);
 
-  const others = (['beside', 'behind', ...(vehicle.dog ? ['dog' as const] : [])] as const).filter((v) => v !== view);
+  const views: View[] = ['beside', 'behind', ...(vehicle.dog ? ['dog' as const] : [])];
+  // A narrow screen has room for one button, which goes through all views.
+  const others = size && size.width < 640 ? [views[(views.indexOf(view) + 1) % views.length]!] : views.filter((v) => v !== view);
   const next = status?.next[0];
   return (
     <section ref={box} className={`ride is-${shown}`} aria-label={`${name} on the road`}>
@@ -158,7 +162,9 @@ export function RideView(props: Props) {
         )}
         {state && <p className="ride-state" role="status">{state}</p>}
       </div>
+      {chart?.isOn && size && shown === '3d' && chart.draw(size)}
       <div className="ride-tools">
+        {shown === '3d' && chart && <button type="button" className="plain" aria-pressed={chart.isOn} onClick={chart.onSwitch}>Map</button>}
         {shown === '3d' && others.map((v) => <button key={v} type="button" className="plain" onClick={() => setView(v)}>{v === 'dog' ? 'Look at Colleague' : `View from ${v === 'beside' ? 'the side' : 'behind'}`}</button>)}
         {shown !== 'lost' && <button type="button" className="plain" onClick={onClose}>Close</button>}
       </div>

@@ -3,6 +3,7 @@ import type { Almanac, City, Driver, RoutePoint, ServiceTruck, Truck, YardOnMap 
 import { useNames } from '../cities';
 import { Broken, Guard } from '../Guard';
 import { useRoads } from '../hooks/useRoads';
+import { useSwitch } from '../hooks/useSwitch';
 import { positionAt, roadIdsOf } from '../progress';
 import { vehicleOf } from '../shop/vehicle';
 import { truckState } from '../text';
@@ -10,6 +11,7 @@ import type { Season } from '../yard/outside';
 import { useTrailers } from '../trailers/trailers';
 import { canRideAlong, driverOf, helpOf, isSameWay, leavesOf, pulledAt, weatherAt, withHelp } from './company';
 import { lostText, Looking } from './Looking';
+import { RideMap } from './RideMap';
 import { planOf } from './stages';
 
 const load = () => import('./RideView');
@@ -21,6 +23,8 @@ const RideView = lazy(() => orLost(load().then((m) => m.RideView)));
 interface Props {
   truck: Truck;
   isMine: boolean;
+  /** There, the small map is off until the player wants it. */
+  isPhone?: boolean;
   crew: readonly Driver[];
   /** The service trucks that are on the road, and the yards of everybody, for the colours of their companies. */
   helpers?: readonly ServiceTruck[];
@@ -39,7 +43,7 @@ interface Props {
 }
 
 /** A ride along with a truck of the game, leg by leg. It ends when the truck arrives. */
-export function Ride({ truck, isMine, crew, helpers = [], yards = null, cities, almanac, season, speed, gameTimeAt, now, tick, onClose }: Props) {
+export function Ride({ truck, isMine, isPhone = false, crew, helpers = [], yards = null, cities, almanac, season, speed, gameTimeAt, now, tick, onClose }: Props) {
   const names = useNames();
   // It comes while the roads are loading.
   useEffect(() => { load().then((m) => m.loadScene()).catch(() => {}); }, []);
@@ -61,6 +65,7 @@ export function Ride({ truck, isMine, crew, helpers = [], yards = null, cities, 
   // His ears move here, so they are not in the wind yet.
   const vehicle = useMemo(() => ({ ...vehicleOf(truck), ...(truck.hasDog && { dog: 'out' as const }) }), [truck.hasDog, truck.model, truck.look, truck.name, truck.plate?.text, truck.shape?.body, truck.shape?.tyres]);
   const trailer = pulledAt(truck, vehicle, leaves, tick);
+  const [hasMap, showMap] = useSwitch('truck-dispatch-ride-map', !isPhone);
   const place = trip && isLoaded ? positionAt(trip, roads, tick) : undefined;
   const weather = weatherAt(almanac, cities, place);
   const outside = useMemo(() => ({ season, ...weather }), [season, weather]);
@@ -78,7 +83,12 @@ export function Ride({ truck, isMine, crew, helpers = [], yards = null, cities, 
       {!(plan && way.current) ? waits : (
         <Guard at={String(truck.id)} instead={<Broken text={lostText} onClose={onClose} />}><Suspense fallback={waits}>
           <RideView route={way.current} stages={stages} speed={speed} now={now} gameTime={() => gameTimeAt(now())} vehicle={vehicle} trailer={trailer}
-            driver={driverOf(truck, crew, isMine)} name={name} cities={cities} outside={outside} state={truckState(truck, tick, names)} onClose={onClose} />
+            driver={driverOf(truck, crew, isMine)} name={name} cities={cities} outside={outside} state={truckState(truck, tick, names)}
+            chart={{ isOn: hasMap, onSwitch: () => showMap(!hasMap), draw: ({ width }) => {
+              const wide = Math.round(isPhone ? Math.min(150, width * 0.4) : Math.min(380, Math.max(210, width * 0.2)));
+              return <RideMap trip={trip!} roads={roads} cities={cities} number={truck.number} type={truck.type} isMine={isMine} tick={tick} width={wide} height={Math.round(wide * 0.72)} />;
+            } }}
+            onClose={onClose} />
         </Suspense></Guard>
       )}
     </div>
