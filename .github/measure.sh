@@ -9,7 +9,10 @@ fuel() { git checkout d0cc68d -- server/internal/sim/fuel.go; }
 goods() { python3 .github/goods.py "$1"; git diff --stat server/internal/game/world.go; git diff --quiet server/internal/game/world.go && exit 1 || true; }
 fee() { sed -i "s/CancelFee = 50 \* Euro/CancelFee = $1 * Euro/" server/internal/sim/dispatcher.go; git diff --quiet server/internal/sim/dispatcher.go && exit 1 || true; }
 all="warsaw lodz poznan gdansk krakow bydgoszcz torun lublin rzeszow bialystok olsztyn"
+case $v in empty-opening) git checkout -q origin/opening -- server; v=empty ;; esac
 case ${v#buildings-} in
+empty) ;;
+fuel-*) sed -i -E "s/\"PL\": [0-9]+/\"PL\": ${v#fuel-}/" server/internal/sim/fuel.go; grep -q "\"PL\": ${v#fuel-}," server/internal/sim/fuel.go ;;
 now) ;;
 old) git checkout -q d0cc68d -- server ;;
 none) without $all ;;
@@ -28,6 +31,8 @@ esac
 grep -c '{City{"' $W
 cd server
 case $v in
+empty) python3 .github/empty.py; t=TestNobodyNeedsToThinkOfFuel ;;
+fuel-*) sed -i "s/const worlds, days = 40, 28 /const worlds, days = 160, 28 /" internal/sim/fuel_test.go; grep -q "worlds, days = 160, 28" internal/sim/fuel_test.go; t=TestNobodyNeedsToThinkOfFuel ;;
 buildings-*) sed -i "s/const trucks, worlds = 3, 2\$/const trucks, worlds = 3, $worlds/" internal/sim/yard_test.go; grep -q "worlds = 3, $worlds" internal/sim/yard_test.go; t=TestBuildingsPayForThemselves ;;
 *) sed -i "s/	worlds := 2\$/	worlds := $worlds/" internal/sim/dispatcher_test.go; grep -q "worlds := $worlds" internal/sim/dispatcher_test.go; t=TestNobodyBooksOnlyToLook ;;
 esac
