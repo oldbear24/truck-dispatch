@@ -2,7 +2,7 @@ import { Box3, Mesh, MeshBasicMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
 import { natureOf } from '../yard/outside';
 import { footprints, lookOf, type SpotKind } from './footprints';
-import { baysOf, createSpot, Spots } from './spots';
+import { baysOf, createSpot, fromRoad, Spots } from './spots';
 
 const kinds = Object.keys(footprints).filter((kind): kind is SpotKind => !kind.startsWith('yard-'));
 
@@ -55,6 +55,30 @@ describe('vehicles at a stop', () => {
     expect(spots.bayOf(3)).toEqual(first);
     spots.park([{ id: 2, spot: null }, { id: 3, spot: 'unknown' }, { id: 4, spot: 'yard 1' }]);
     expect([2, 3, 4].map((id) => spots.bayOf(id))).toEqual([null, null, null]);
+  });
+});
+
+describe('the way of a vehicle to its place', () => {
+  const spots = new Spots('summer', new MeshBasicMaterial());
+  spots.add([{ id: 'p', kind: 'warehouse', x: 1000, z: 2000, turn: 1.2, high: 7, low: 6 }]);
+  spots.park([{ id: 1, spot: 'p' }]);
+  const gate = spots.poseOf(1, 0, { x: 0, z: 0 })!;
+
+  it('begins on the road when that is near, and goes to its place', () => {
+    const road = { x: gate.x + 30, z: gate.z - 20 };
+    const start = spots.poseOf(1, -fromRoad, road)!;
+    expect([start.x, start.z].map(Math.round)).toEqual([road.x, road.z].map(Math.round));
+    expect(spots.poseOf(1, 1, road)).toEqual(spots.bayOf(1));
+  });
+  it('begins at the gate when the road is far away', () => {
+    expect(spots.poseOf(1, -fromRoad, { x: gate.x + 300, z: gate.z })).toMatchObject({ x: gate.x, z: gate.z });
+  });
+  it('takes the sign along, and lets it go afterwards', () => {
+    const half = spots.poseOf(1, 0.5, gate)!;
+    expect(spots.placeOf(1)).toEqual(half);
+    spots.park([]);
+    expect(spots.placeOf(1)).toBeNull();
+    expect(spots.poseOf(1, 0.5, gate)).toBeNull();
   });
 });
 
