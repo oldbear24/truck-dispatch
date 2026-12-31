@@ -210,7 +210,7 @@ type log struct {
 
 	fills       int       // stops for fuel
 	fuel        sim.Money // what the trips paid for what they burned
-	emergencies int       // trips that ended with nothing in the tank, although no station had closed
+	emergencies int       // trips on which the tank was not enough, although no station had closed
 
 	// Trips on which a closed stop has changed the plan, those that had to fill up
 	// somewhere else, those of them that found nothing, and trucks that went around a check.
@@ -219,6 +219,17 @@ type log struct {
 	parts  sim.Money     // what new parts cost
 	weight float64       // metres times tonnes on board
 	inShop time.Duration // for them
+}
+
+// boughtOnTheWay reports whether the tank was not enough. It can also be empty in the end
+// because a truck left with exactly what it burns, and then nothing is wrong.
+func (j journey) boughtOnTheWay() bool {
+	var meters int64
+	for _, m := range j.tour.meters {
+		meters += m
+	}
+	fuel := sim.Fuel{Tank: j.tour.tank, Size: j.tour.Model.Type.Tank, Burns: j.tour.Burns(sim.StandardRates, meters), Usual: sim.StandardRates.FuelPerLitre, Fill: j.fuel.fill}
+	return fuel.Result().Extra.Ml > 0
 }
 
 // add counts a trip that began, or could have begun, at some time.
@@ -255,9 +266,9 @@ func (l *log) add(j journey, began time.Duration) {
 	if j.fuel.fill != nil {
 		l.fills++
 	}
-	if j.ends.tank.Ml == 0 && j.isMoved {
+	if ranDry := j.ends.tank.Ml == 0 && j.boughtOnTheWay(); ranDry && j.isMoved {
 		l.stranded++
-	} else if j.ends.tank.Ml == 0 {
+	} else if ranDry {
 		l.emergencies++
 	}
 	if j.isMoved {
