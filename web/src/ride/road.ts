@@ -62,6 +62,8 @@ const [gentleLand, steepLand] = [0.09, 0.2];
 const [bridgeHigh, rampSlope, rampLong] = [5.2, 0.24, 66];
 /** The way up begins and ends with a curve: metres of height at its foot, and samples at its top. */
 const [foot, crest] = [0.9, 7];
+/** On a steep slope, the road comes down from a bridge by at least this much more than its level with each sample. */
+const rampLeast = 0.1;
 /** It never rises by more than this to a bridge. On the side of a mountain, the land there is cut instead. */
 const rampHigh = 7.5;
 /** The same for a tunnel below a river: metres from the road to the bottom of the river, and samples. */
@@ -390,10 +392,9 @@ export class Road implements OwnRoad {
   private riseTo(bridge: number, far: number, over: number, level: number): number {
     const top = this.level[bridge]! + Math.min(bridgeHigh - over, rampHigh);
     const along = far < crest ? (far * far) / (2 * crest) : far - crest / 2;
-    // Down a hill, the road is steep already, so there it comes down to its level slowly.
-    const falls = far ? Math.max(0, (this.level[bridge]! - level) / far) : 0;
-    const slowly = Math.min(bridgeHigh - over, rampHigh) - Math.max(0.1, Math.min(rampSlope, 0.44 - falls)) * along;
-    const more = Math.min(top - rampSlope * along - level, slowly);
+    // Down a steep hill, the ramp would never meet the road, so there it comes down to it by at least a little with each sample.
+    const falls = far ? (this.level[bridge]! - level) / far : 0;
+    const more = top - rampSlope * along - level - Math.max(0, falls - (rampSlope - rampLeast)) * far;
     const soft = more > foot ? more : more < -foot ? 0 : (more + foot) ** 2 / (4 * foot);
     // Down a long hill, it would never meet its level.
     return soft * smooth(Math.min(1, (rampLong - far) / 40));
