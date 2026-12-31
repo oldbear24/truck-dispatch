@@ -283,7 +283,7 @@ func TestDiaryInThePage(t *testing.T) {
 	since := p.game.Now().UnixMilli()
 	text := anna.wantText("GET", "/api/trucks/3/life", nil, fmt.Sprintf(`{"id":3,"number":1,"type":"truck","model":"bozena","name":"Božena","look":{"parts":{},"paint":{},"sign":""},"plate":{"country":"CZ","text":"*"},
 		"since":%d,"goneAt":null,"soldFor":null,"meters":0,"before":null,"isInherited":true,"trips":0,"income":0,"profit":0,"first":null,"longest":null,"bestMonth":null,"countries":[],"cities":[],
-		"breakdowns":0,"workshopMs":0,"badges":[],"nextBadge":{"km":10000,"kmLeft":10000},"showsFlags":false}`, since))
+		"breakdowns":0,"workshopMs":0,"badges":[],"nextBadge":{"km":10000,"kmLeft":10000},"showsFlags":false,"greatRoads":[]}`, since))
 	if strings.Contains(text, "secret") {
 		t.Error(text)
 	}
