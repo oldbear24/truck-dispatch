@@ -49,12 +49,24 @@ const (
 
 	// driveBetweenBreakdowns makes that about 1 of 15 trips of a truck.
 	driveBetweenBreakdowns = 85 * time.Hour
+
+	// BetweenBreakdownsBefore was that number before the rest of Poland came. An old world keeps
+	// it until its border opens.
+	BetweenBreakdownsBefore = 75 * time.Hour
 )
 
 // PickBreakdown decides when a vehicle breaks down on a trip with so much
 // driving, if it does at all. Nobody may learn that before it happens.
 func PickBreakdown(rng *rand.Rand, drive time.Duration) (b Breakdown, at time.Duration, ok bool) {
-	at = time.Duration(rng.Float64() * float64(driveBetweenBreakdowns))
+	return PickBreakdownIn(rng, drive, driveBetweenBreakdowns)
+}
+
+// BetweenBreakdowns is how much a truck drives for each of them, on average.
+func BetweenBreakdowns() time.Duration { return driveBetweenBreakdowns }
+
+// PickBreakdownIn is the same for a world with another number.
+func PickBreakdownIn(rng *rand.Rand, drive, between time.Duration) (b Breakdown, at time.Duration, ok bool) {
+	at = time.Duration(rng.Float64() * float64(between))
 	if at <= 0 || at >= drive {
 		return b, 0, false
 	}

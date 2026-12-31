@@ -41,6 +41,7 @@ type Game struct {
 	worn    *rand.Rand // the same for breakdowns because of worn parts
 	used    *rand.Rand // and for used vehicles
 	lookout *rand.Rand // and for the beautiful places
+	gates   *rand.Rand // and for the loads for a border
 	atlas   atlas
 	closed  sync.Map // ways without a road
 	prices  priceList
@@ -54,8 +55,14 @@ type Game struct {
 
 	mapLevel atomic.Int32 // of the route planner, see growths
 	mapSeen  atomic.Bool  // the level is known, because the route planner has answered
-	notOpen  sync.Map     // ids of the cities that are not on its map yet
-	planner  planner
+	notOpen  sync.Map     // ids of the cities that are not on its map yet, or behind a closed border
+
+	behindBorder atomic.Bool                             // the map ends at a border that is still closed in this world, see closedRegions
+	regions      func(context.Context) ([]string, error) // see Config.Closed
+	borders      chan struct{}                           // somebody has opened one
+	behind       atomic.Pointer[behind]                  // what is behind a closed border, see border.go
+	waits        sync.Map                                // ids of the parts that are closed although the route planner has them
+	planner      planner
 
 	fuelSecret []byte // see fuel.go
 
@@ -80,6 +87,7 @@ type Config struct {
 	Worn  *rand.Rand       // and for worn parts
 	Used  *rand.Rand       // and for used vehicles
 	Views *rand.Rand       // and for the beautiful places
+	Gates *rand.Rand       // and for the loads for a border
 
 	// Chances makes that things happen on the road: trouble and breakdowns. Tests
 	// want to decide that themselves.
@@ -88,6 +96,10 @@ type Config struct {
 	// Cities are the only StartCities that come into the world. Without them, all
 	// do. Only tests use it, because most of them are much quicker on a small map.
 	Cities []string
+
+	// Closed asks for the ids of the parts of the map that are still behind a closed border
+	// in this world, see growths. Without it, everything is open that the route planner has.
+	Closed func(context.Context) ([]string, error)
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Game, error) {
@@ -112,12 +124,15 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 	if cfg.Views == nil {
 		cfg.Views = rand.New(globalSource{})
 	}
+	if cfg.Gates == nil {
+		cfg.Gates = rand.New(globalSource{})
+	}
 	clock, cities, err := createWorld(ctx, db, cfg.Now().Truncate(time.Millisecond), cfg.Speed, cfg.Rand, cfg.Cities)
 	if err != nil {
 		return nil, fmt.Errorf("create world: %w", err)
 	}
 	g := &Game{
-		db: db, router: router, clock: clock, rng: cfg.Rand, own: cfg.Own, worn: cfg.Worn, used: cfg.Used, lookout: cfg.Views, atlas: cities,
+		db: db, router: router, clock: clock, borders: make(chan struct{}, 1), regions: cfg.Closed, rng: cfg.Rand, own: cfg.Own, worn: cfg.Worn, used: cfg.Used, lookout: cfg.Views, gates: cfg.Gates, atlas: cities,
 		// Milliseconds everywhere, so browser, server and database agree exactly.
 		now:           func() time.Time { return cfg.Now().Truncate(time.Millisecond) },
 		wake:          make(chan struct{}, 1),
@@ -128,6 +143,12 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 		decideWithin:  sim.DecideWithin,
 		OnTruckChange: func(int64) {},
 		OnNextChange:  func(int64, int64) {},
+	}
+	if _, err := g.loadBorders(ctx); err != nil {
+		return nil, fmt.Errorf("look at the borders: %w", err)
+	}
+	if g.regions == nil {
+		g.regions = g.loadBorders
 	}
 	if err := errors.Join(g.loadPrices(ctx), g.loadFuelSecret(ctx)); err != nil {
 		return nil, fmt.Errorf("load prices: %w", err)

@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -444,9 +445,9 @@ func TestMapGrowsAgain(t *testing.T) {
 		want  map[string]bool
 	}{
 		{0, map[string]bool{"berlin szczecin": true, "goettingen chemnitz": true, "brno katowice": true, "hamburg kiel": false}},
-		{1, map[string]bool{"berlin szczecin": false, "goettingen chemnitz": true, "leipzig goettingen": true, "brno katowice": true, "wroclaw opole": false}},
-		{2, map[string]bool{"goettingen chemnitz": true, "brno katowice": true, "prague plzen": false, "hamburg kiel": false}}, // the first one now through Franconia
-		{3, map[string]bool{"plzen dresden": true, "erfurt prague": true, "brno bratislava": true, "ostrava katowice": false, "poprad kosice": false, "hamburg kiel": false}},
+		{1, map[string]bool{"berlin szczecin": false, "goettingen chemnitz": true, "leipzig goettingen": true, "brno katowice": true, "wroclaw opole": true}},               // the last one through Greater Poland
+		{2, map[string]bool{"goettingen chemnitz": true, "brno katowice": true, "prague plzen": false, "hamburg kiel": false}},                                              // the first one now through Franconia
+		{3, map[string]bool{"plzen dresden": true, "erfurt prague": true, "brno bratislava": true, "ostrava katowice": true, "poprad kosice": true, "hamburg kiel": false}}, // two of them now through Lesser Poland
 		{4, map[string]bool{"szczecin katowice": true, "ostrava kosice": true, "berlin poprad": true, "plzen dresden": false, "munich vienna": false, "hamburg kiel": false}},
 	} {
 		w.exec(`UPDATE route_cache SET map_level = $1`, tc.level)
@@ -703,6 +704,71 @@ func TestTwoPartsComeAtOnce(t *testing.T) {
 				t.Errorf("a company in Munich sees %d offers, %v", len(offers), err)
 			}
 		})
+	}
+}
+
+// The route planner has the whole map, but the border to the last part is still closed in this
+// world. That is the same as if this part was missing, until somebody opens it.
+func TestABorderCanStayClosed(t *testing.T) {
+	w := newEarth(t)
+	last := growths[len(growths)-1]
+	w.forget(StartCities[len(StartCities)-len(last.cities):])
+	w.knowRoads()
+	w.exec(`UPDATE route_cache SET map_level = $1`, len(growths)-1)
+	router := w.router
+	w.start(w.db)
+	w.router = router
+	closed := []string{last.id}
+	w.regions = func(context.Context) ([]string, error) { return closed, nil }
+	w.LearnRoads(t.Context())
+	must(t, w.followMap(t.Context()))
+	s := w.MapState()
+	if *s.IsOld || len(s.NotOpen) != 0 || len(s.Closed) != len(last.cities) {
+		t.Errorf("the map is %+v, want one that is not old, with %d closed cities", s, len(last.cities))
+	}
+	roads := func() int {
+		n := 0
+		for _, c := range last.cities {
+			n += w.count(`SELECT count(*) FROM route_cache WHERE '` + c + `' IN (from_city, to_city)`)
+		}
+		return n
+	}
+	if n := roads(); n != 0 || w.count(`SELECT count(*) FROM route_cache WHERE is_replaced`) != 0 || w.count(`SELECT count(*) FROM route_cache WHERE map_level >= `+fmt.Sprint(len(growths))) != 0 {
+		t.Errorf("%d roads lead behind the border, want none, and no other road through it", n)
+	}
+	nobody := func(pgx.Tx, int64) error { t.Error("somebody has founded a company behind the border"); return nil }
+	if err := w.FoundCompany(t.Context(), "Early Bird", last.cities[0], nobody); !errors.Is(err, ErrBorder) {
+		t.Errorf("a company behind the border: %v, want ErrBorder", err)
+	}
+
+	closed = nil
+	w.lookAtBorders()
+	must(t, w.followMap(t.Context()))
+	if s := w.MapState(); *s.IsOld || len(s.NotOpen)+len(s.Closed) != 0 || roads() == 0 {
+		t.Errorf("after the opening, the map is %+v with %d new roads", s, roads())
+	}
+	w.found("Early Bird", last.cities[0])
+}
+
+// The ids of the cities have to be right, and every city is in one part at most.
+func TestPartsOfTheMapHaveTheirCities(t *testing.T) {
+	seen, ids := map[string]bool{}, map[string]bool{}
+	for _, gr := range growths {
+		if gr.id == "" || ids[gr.id] || len(gr.cities) == 0 {
+			t.Errorf("the part %q needs a name of its own and cities", gr.id)
+		}
+		ids[gr.id] = true
+		for _, id := range gr.cities {
+			if seen[id] || !slices.ContainsFunc(StartCities, func(c StartCity) bool { return c.ID == id }) {
+				t.Errorf("%s in %s is no city, or it is in two parts", id, gr.id)
+			}
+			seen[id] = true
+		}
+		for _, place := range gr.inside {
+			if city, _, _ := strings.Cut(place, "-"); !slices.Contains(gr.cities, city) {
+				t.Errorf("%s is not in %s", place, gr.id)
+			}
+		}
 	}
 }
 

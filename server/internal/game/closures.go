@@ -332,7 +332,7 @@ func (p plan) goesAround(legNo int, at time.Duration) bool {
 // scheduleClosure decides when the next stop closes. A new world and one from before begin
 // without any closed stop.
 func (g *Game) scheduleClosure(ctx context.Context, tx pgx.Tx) error {
-	all, withFuel := forTrucks(), 0
+	all, withFuel := g.stopsForTrucks(), 0
 	for _, s := range all {
 		if s.Fuel {
 			withFuel++
@@ -353,6 +353,11 @@ var forTrucks = sync.OnceValue(func() (list []stops.Stop) {
 	return list
 })
 
+// stopsForTrucks leaves out those behind a closed border.
+func (g *Game) stopsForTrucks() []stops.Stop {
+	return slices.DeleteFunc(slices.Clone(forTrucks()), func(s stops.Stop) bool { return g.isStopBehind(s.ID) })
+}
+
 // beginNextClosure closes a stop somewhere. It reports whether it has found one.
 func (g *Game) beginNextClosure(ctx context.Context, tx pgx.Tx) (bool, error) {
 	if err := g.scheduleClosure(ctx, tx); err != nil || !g.chances {
@@ -362,7 +367,7 @@ func (g *Game) beginNextClosure(ctx context.Context, tx pgx.Tx) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	all := forTrucks()
+	all := g.stopsForTrucks()
 	for range 30 {
 		why, lasts := sim.PickClosing(g.rng)
 		s := all[g.rng.IntN(len(all))]
@@ -590,6 +595,8 @@ func (g *Game) StartClosure(ctx context.Context, reason, city string, hours int,
 		return Invalid("choose a reason from the list")
 	case t == nil:
 		return fmt.Errorf("city: %w", ErrNotFound)
+	case g.isBehind(city):
+		return ErrBorder
 	case hours < 1 || hours > sim.ClosureHours:
 		return Invalid(fmt.Sprintf("it can last from 1 to %d game hours", sim.ClosureHours))
 	}

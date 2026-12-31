@@ -69,13 +69,21 @@ type priceList struct {
 }
 
 func (g *Game) loadPrices(ctx context.Context) error {
-	p, err := readPrices(ctx, g.db)
+	p, err := readPrices(ctx, g.db, g.usualPrices())
 	g.prices.now.Store(&p)
 	return err
 }
 
-func readPrices(ctx context.Context, q querier) (prices, error) {
+// usualPrices are those that nobody has changed.
+func (g *Game) usualPrices() prices {
 	p := standardPrices
+	if g.isBeforePoland() {
+		p.fuel.poland = sim.FuelInPolandBefore
+	}
+	return p
+}
+
+func readPrices(ctx context.Context, q querier, p prices) (prices, error) {
 	rows, err := q.Query(ctx, `SELECT name, value FROM price`)
 	if err != nil {
 		return p, err
@@ -116,7 +124,7 @@ type Price struct {
 
 // Prices returns all values that an admin can change.
 func (g *Game) Prices() []Price {
-	now, standard := *g.prices.now.Load(), standardPrices
+	now, standard := *g.prices.now.Load(), g.usualPrices()
 	list := make([]Price, len(priceRules))
 	for i, r := range priceRules {
 		list[i] = Price{r.name, r.unit, *r.of(&now), *r.of(&standard), r.min, r.max}
@@ -146,12 +154,12 @@ func (g *Game) ChangePrices(ctx context.Context, changes map[string]*int64, also
 		if _, err := tx.Exec(ctx, `LOCK TABLE price IN SHARE ROW EXCLUSIVE MODE`); err != nil {
 			return err
 		}
-		now, err := readPrices(ctx, tx)
+		now, err := readPrices(ctx, tx, g.usualPrices())
 		if err != nil {
 			return err
 		}
 		next = now
-		standard := standardPrices
+		standard := g.usualPrices()
 		before, after := map[string]int64{}, map[string]int64{}
 		for _, r := range priceRules {
 			value, asked := changes[r.name]

@@ -319,7 +319,7 @@ func (g *Game) setOut(ctx context.Context, tx pgx.Tx, companyID, truckID, tripID
 	for _, l := range p.legs {
 		drive += ms(l.DriveMs)
 	}
-	b, at, ok := sim.PickBreakdown(g.rng, drive)
+	b, at, ok := sim.PickBreakdownIn(g.rng, drive, g.betweenBreakdowns())
 	if ok && p.protection > 0 && sim.Workshop.Level(p.protection).IsAvoided(g.own) {
 		ok = false // because of the last service, and nobody ever learns that
 	}
@@ -327,7 +327,7 @@ func (g *Game) setOut(ctx context.Context, tx pgx.Tx, companyID, truckID, tripID
 		ok = false // because of good parts, and nobody learns that either
 	}
 	if !ok && p.care != nil {
-		b, at, ok = sim.PickWornBreakdown(g.worn, p.wear(), drive)
+		b, at, ok = sim.PickWornBreakdownIn(g.worn, p.wear(), drive, g.betweenBreakdowns())
 	}
 	if ok {
 		n := 0
@@ -509,7 +509,7 @@ func (g *Game) nearRoad(ctx context.Context, q querier, l leg, at time.Duration)
 	if err != nil || len(points) == 0 {
 		return "here", err
 	}
-	return nearPoint(pointAt(points, at)), nil
+	return g.nearPoint(pointAt(points, at)), nil
 }
 
 func pointsOf(ctx context.Context, q querier, road int64) (points []routing.Point, err error) {

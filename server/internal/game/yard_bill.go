@@ -110,7 +110,7 @@ func (g *Game) countYards(ctx context.Context, tx pgx.Tx, companyID int64, yards
 		return err
 	}
 	// From the database, because an admin can have changed them on another server.
-	now, err := readPrices(ctx, tx)
+	now, err := readPrices(ctx, tx, g.usualPrices())
 	if err != nil {
 		return err
 	}

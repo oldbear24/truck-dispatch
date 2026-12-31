@@ -166,6 +166,10 @@ const CityStation = "city"
 // more, and everybody paid less than before there were tanks.
 var FuelCountries = map[string]int64{"DE": 113, "CZ": 97, "PL": 91, "SK": 98, "AT": 108}
 
+// FuelInPolandBefore was that of Poland before the rest of it came. An old world keeps it until its
+// border opens.
+const FuelInPolandBefore = 87
+
 const (
 	luck = 300 // of a place, in hundredths of a percent. It never changes.
 

@@ -340,7 +340,7 @@ func (g *Game) nearestCities(s StopRef) []string {
 	}
 	var list []far
 	for id, t := range g.atlas {
-		if len(t.places) > 0 && g.isOpen(id) {
+		if len(t.places) > 0 && g.isOpen(id) && !g.isBehind(id) {
 			list = append(list, far{id, asTheCrowFlies(routing.LonLat{Lon: s.Lon, Lat: s.Lat}, t.places[0].position())})
 		}
 	}
@@ -375,6 +375,9 @@ func (g *Game) roadFromStop(ctx context.Context, from StopRef, to, class string)
 	place, ok := g.atlas.place(to)
 	if !ok {
 		return leg{}, fmt.Errorf("place %s: %w", to, ErrNotFound)
+	}
+	if !g.isOpen(g.atlas.cityOf(to)) {
+		return leg{}, routing.ErrNoRoute // the route planner may know one, but nobody may go there yet
 	}
 	found, err := g.ask(ctx, routing.LonLat{Lon: from.Lon, Lat: from.Lat}, place.position(), class)
 	if err != nil {

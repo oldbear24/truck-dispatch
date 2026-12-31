@@ -128,14 +128,17 @@ func (g *Game) spotOn(ctx context.Context, tx pgx.Tx, road int64, list []roadSto
 	s.next, s.between = b.ID, ms(b.At-a.At)
 	s.share = 0.1 + 0.8*g.rng.Float64() // not right beside one of them
 	here := pointAt(points, ms(a.At+int64(math.Round(s.share*float64(b.At-a.At)))))
-	s.lon, s.lat, s.near = here.Lon, here.Lat, nearPoint(here)
+	s.lon, s.lat, s.near = here.Lon, here.Lat, g.nearPoint(here)
 	return s, nil
 }
 
 // nearPoint names a village or town near a place.
-func nearPoint(here routing.LonLat) string {
+func (g *Game) nearPoint(here routing.LonLat) string {
 	near, least := "here", math.Inf(1)
 	for _, s := range stops.All() {
+		if g.isStopBehind(s.ID) {
+			continue
+		}
 		if d := routing.Distance(here, routing.LonLat{Lon: s.Lon, Lat: s.Lat}); d < least && s.Near != "" {
 			near, least = s.Near, d
 		}

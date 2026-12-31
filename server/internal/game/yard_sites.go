@@ -157,6 +157,9 @@ func (g *Game) FreeSites(ctx context.Context, city string) ([]SiteView, error) {
 	if g.atlas[city] == nil {
 		return nil, fmt.Errorf("city: %w", ErrNotFound)
 	}
+	if g.isBehind(city) {
+		return nil, ErrBorder
+	}
 	count, err := yardsOn(ctx, g.db, city)
 	if err != nil {
 		return nil, err

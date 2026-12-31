@@ -633,10 +633,13 @@ func (g *Game) FuelToday() FuelToday {
 	prices, before := g.pricesOn(day), g.pricesOn(day-1)
 	f := FuelToday{Day: day, Until: g.clock.DayStart(day + 1).UnixMilli(), Usual: prices.Usual, Cities: map[string]CityFuel{}, Stations: map[string]sim.Money{}}
 	for id := range g.atlas {
+		if g.isBehind(id) {
+			continue
+		}
 		f.Cities[id] = CityFuel{prices.in(id), before.in(id)}
 	}
 	for _, s := range stops.All() {
-		if s.Trucks && s.Fuel {
+		if s.Trucks && s.Fuel && !g.isStopBehind(s.ID) {
 			f.Stations[s.ID] = prices.at(s)
 		}
 	}

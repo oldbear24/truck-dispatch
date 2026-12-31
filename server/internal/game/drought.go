@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -23,6 +24,9 @@ const drought = "drought"
 // RiverPorts are cities whose ships cannot sail during a drought. An event keeps the
 // cities that it was planned with, whatever a later version has here.
 var RiverPorts = []string{"berlin", "bratislava", "bydgoszcz", "dresden", "linz", "magdeburg", "regensburg", "vienna", "warsaw", "wroclaw"}
+
+// riverPorts leaves out those behind a closed border.
+func (g *Game) riverPorts() []string { return slices.DeleteFunc(slices.Clone(RiverPorts), g.isBehind) }
 
 var (
 	ErrEventRuns  = errors.New("there is a drought already, stop it first")
@@ -94,7 +98,7 @@ func (g *Game) planDrought(ctx context.Context, tx pgx.Tx, today int) error {
 		over = new(ends.Add(g.clock.Real(sim.Recovery)))
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO world_event (kind, season, cities, warns_at, starts_at, ends_at, over_at) VALUES ($1, $2, $3, $4, $5, $6, $7)
-		ON CONFLICT (kind, season) DO NOTHING`, drought, season, RiverPorts, warns, starts, ends, over)
+		ON CONFLICT (kind, season) DO NOTHING`, drought, season, g.riverPorts(), warns, starts, ends, over)
 	return err
 }
 
@@ -201,15 +205,16 @@ func (g *Game) offerAid(ctx context.Context, tx pgx.Tx, city string, now time.Ti
 	return g.publishFor(ctx, tx, &event, city, now, offers)
 }
 
-// countHelp ends a drought when the load of a finished trip was the last one
+// countHelp ends a drought, or opens a border, when the load of a finished trip was the last one
 // that was missing. The tonnes themselves are never stored: they are the sum of
 // the loads that have arrived, so none can count twice.
 func (g *Game) countHelp(ctx context.Context, tx pgx.Tx, tripID int64) error {
 	var event int64
 	var arrived, starts, ends time.Time
 	var goal float64
-	err := tx.QueryRow(ctx, `SELECT e.id, t.arrives_at, e.starts_at, e.ends_at, e.goal FROM trip t JOIN freight f ON f.id = t.freight_id
-		JOIN world_event e ON e.id = f.event_id WHERE t.id = $1 FOR NO KEY UPDATE OF e`, tripID).Scan(&event, &arrived, &starts, &ends, &goal)
+	var kind string
+	err := tx.QueryRow(ctx, `SELECT e.id, e.kind, t.arrives_at, e.starts_at, e.ends_at, e.goal FROM trip t JOIN freight f ON f.id = t.freight_id
+		JOIN world_event e ON e.id = f.event_id WHERE t.id = $1 FOR NO KEY UPDATE OF e`, tripID).Scan(&event, &kind, &arrived, &starts, &ends, &goal)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	} else if err != nil {
@@ -222,6 +227,9 @@ func (g *Game) countHelp(ctx context.Context, tx pgx.Tx, tripID int64) error {
 	help, err := helpIn(ctx, tx, event)
 	if err != nil || help.total() < goal {
 		return err
+	}
+	if kind == opening {
+		return g.openSoon(ctx, tx, event, arrived)
 	}
 	_, err = tx.Exec(ctx, `UPDATE world_event SET ends_at = $2, over_at = $3 WHERE id = $1`, event, arrived, arrived.Add(g.clock.Real(sim.FastRecovery)))
 	return err
@@ -296,11 +304,11 @@ type WorldEvent struct {
 	Helpers    []Helper   `json:"helpers"`   // the best ones
 }
 
-// worldEvents returns the events that are announced or not over yet. The latest
+// worldEvents returns the droughts that are announced or not over yet. The latest
 // one that is over stays until another one begins.
 func (g *Game) worldEvents(ctx context.Context, companyID int64, now time.Time) ([]WorldEvent, error) {
-	rows, err := g.db.Query(ctx, `SELECT `+eventRow+` FROM world_event e WHERE `+publicEvent+` AND (e.over_at > $1 OR NOT EXISTS (
-			SELECT FROM world_event n WHERE n.number IS NOT NULL AND n.starts_at < n.ends_at AND n.starts_at <= $1 AND (n.starts_at, n.id) > (e.starts_at, e.id)))
+	rows, err := g.db.Query(ctx, `SELECT `+eventRow+` FROM world_event e WHERE e.kind = 'drought' AND `+publicEvent+` AND (e.over_at > $1 OR NOT EXISTS (
+			SELECT FROM world_event n WHERE n.kind = 'drought' AND n.number IS NOT NULL AND n.starts_at < n.ends_at AND n.starts_at <= $1 AND (n.starts_at, n.id) > (e.starts_at, e.id)))
 		ORDER BY e.starts_at, e.id`, now)
 	if err != nil {
 		return nil, err
@@ -355,7 +363,7 @@ const eventListLength = 20
 
 // Events returns the latest events that are no secret, the newest first.
 func (g *Game) Events(ctx context.Context) ([]EventForAdmin, error) {
-	rows, err := g.db.Query(ctx, `SELECT `+eventRow+` FROM world_event e WHERE `+publicEvent+` ORDER BY e.number DESC LIMIT $1`, eventListLength)
+	rows, err := g.db.Query(ctx, `SELECT `+eventRow+` FROM world_event e WHERE e.kind = 'drought' AND `+publicEvent+` ORDER BY e.number DESC LIMIT $1`, eventListLength)
 	if err != nil {
 		return nil, err
 	}
@@ -409,13 +417,13 @@ func (g *Game) StartDrought(ctx context.Context, days *int, hasWarning bool, als
 		ends := g.gameDays(starts, length)
 		var id int64
 		if err := tx.QueryRow(ctx, `INSERT INTO world_event (kind, cities, warns_at, starts_at, ends_at, over_at, is_end_known) VALUES ($1, $2, $3, $4, $5, $5, $6) RETURNING id`,
-			drought, RiverPorts, now, starts, ends, days != nil).Scan(&id); err != nil {
+			drought, g.riverPorts(), now, starts, ends, days != nil).Scan(&id); err != nil {
 			return err
 		}
 		if err := g.announce(ctx, tx, id, now, starts, ends); err != nil {
 			return err
 		}
-		for _, city := range RiverPorts { // nobody has to wait for the next hour of the markets
+		for _, city := range g.riverPorts() { // nobody has to wait for the next hour of the markets
 			if err := lockMarket(ctx, tx, city); err != nil {
 				return err
 			}
@@ -449,7 +457,7 @@ func (g *Game) changeEvent(ctx context.Context, number int64, change func(tx pgx
 	also func(tx pgx.Tx, before, after EventForAdmin) error) error {
 	return pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
 		now := g.now()
-		rows, err := tx.Query(ctx, `SELECT `+eventRow+` FROM world_event e WHERE e.number = $1 FOR NO KEY UPDATE`, number)
+		rows, err := tx.Query(ctx, `SELECT `+eventRow+` FROM world_event e WHERE e.kind = 'drought' AND e.number = $1 FOR NO KEY UPDATE`, number)
 		if err != nil {
 			return err
 		}

@@ -38,8 +38,8 @@ type welcomePayload struct {
 // the numbers of the offers would tell how many there are in the next city.
 func (g *Game) openMarkets(ctx context.Context) error {
 	return pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT id FROM city c WHERE NOT EXISTS (
-			SELECT FROM game_event e WHERE e.kind = $1 AND e.done_at IS NULL AND e.payload->>'city' = c.id) ORDER BY random()`, marketTick)
+		rows, err := tx.Query(ctx, `SELECT id FROM city c WHERE id <> ALL ($2) AND NOT EXISTS (
+			SELECT FROM game_event e WHERE e.kind = $1 AND e.done_at IS NULL AND e.payload->>'city' = c.id) ORDER BY random()`, marketTick, g.citiesBehind())
 		if err != nil {
 			return err
 		}
@@ -89,6 +89,9 @@ func (g *Game) tickMarket(ctx context.Context, tx pgx.Tx, p marketTickPayload) e
 		return err
 	}
 	if err := g.offerAid(ctx, tx, p.City, now); err != nil {
+		return err
+	}
+	if err := g.offerForBorder(ctx, tx, p.City, now); err != nil {
 		return err
 	}
 	if err := g.offerErrands(ctx, tx, p.City, now, sim.Errands); err != nil {

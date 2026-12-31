@@ -47,6 +47,9 @@ type oldWorld struct {
 	Promised []string                   `json:"promised"`
 	After    []string                   `json:"after"`
 
+	After2 map[string]oldTable `json:"after2"` // since 0.20.1, everything
+	Log    string              `json:"log"`    // what the players have done, see plays
+
 	migrations, cities int
 }
 

@@ -313,6 +313,37 @@ A place that no truck reaches. The first van of a company that unloads there sen
 
 > The king who built this castle did not think of a parking place. I have been driving around it for half an hour.
 
+## Opening a border
+
+**A draft: the owner has not read these texts yet.** Whoever changes one, changes it here first, and never in the code only.
+{region} is the new part of the map, such as "middle and eastern Poland", and {towns} are three cities near the border.
+
+The news, before the cities send for help:
+
+> The border to {region} opens soon. The road is almost ready, but the barrier is still down. In a few hours, the cities near the border send for building material.
+
+As long as they need help:
+
+> {towns} send for building material for the border to {region}. Every load helps. When enough has arrived, the barrier goes up for everybody.
+
+When it opens, and somebody has helped:
+
+> The barrier is up! The road to {region} is open for everybody. Thank you to all who have brought something. The first loads from there come in the next minutes.
+
+When it opens by itself:
+
+> The barrier is up. The road to {region} is open for everybody. The first loads from there come in the next minutes.
+
+The sign that stays at the border has a title, a line, and the names of all companies that have helped:
+
+> Welcome to {region}
+
+> This border was opened by:
+
+Or, if nobody has helped:
+
+> Nobody knows who opened this barrier. One morning, it was up.
+
 # Job interviews and drivers
 
 Three people come to the yard when the player wants a driver. The player sees a face, reads a few words and chooses.

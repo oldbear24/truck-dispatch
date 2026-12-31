@@ -74,6 +74,7 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/trucks/{id}/fuel", s.signedIn(s.setFuel))
 	mux.HandleFunc("GET /api/market", s.signedIn(s.market))
 	mux.HandleFunc("GET /api/outside", s.signedIn(s.outside))
+	mux.HandleFunc("GET /api/borders", s.signedIn(s.borders))
 	mux.HandleFunc("GET /api/notebook", s.signedIn(s.notebook))
 	mux.HandleFunc("GET /api/finance", s.signedIn(s.finance))
 	mux.HandleFunc("GET /api/goals", s.signedIn(s.goals))
@@ -449,6 +450,10 @@ var statusOf = []struct {
 	{admin.ErrKeyUsed, http.StatusConflict},
 	{game.ErrLastOffer, http.StatusConflict},
 	{game.ErrEventRuns, http.StatusConflict},
+	{game.ErrBorderOpen, http.StatusConflict},
+	{game.ErrBorderRuns, http.StatusConflict},
+	{game.ErrBorderNoMap, http.StatusConflict},
+	{game.ErrNoBorder, http.StatusNotFound},
 	{game.ErrEventEnded, http.StatusConflict},
 	{game.ErrCompanyNameTaken, http.StatusConflict},
 	{game.ErrNotFound, http.StatusNotFound},
@@ -535,6 +540,8 @@ var statusOf = []struct {
 	{game.ErrBadPlate, http.StatusUnprocessableEntity},
 	{game.ErrCallGone, http.StatusConflict},
 	{game.ErrNoSpot, http.StatusConflict},
+	{game.ErrBorder, http.StatusUnprocessableEntity}, // before ErrNotOpen, which is in it
+	{game.ErrBorderHere, http.StatusUnprocessableEntity},
 	{game.ErrNotOpen, http.StatusUnprocessableEntity}, // before ErrNoRoute, which is in it
 	{game.ErrNotOpenHere, http.StatusUnprocessableEntity},
 	{routing.ErrNoRoute, http.StatusUnprocessableEntity},

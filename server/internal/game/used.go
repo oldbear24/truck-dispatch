@@ -419,7 +419,7 @@ func (g *Game) putAd(ctx context.Context, tx pgx.Tx, seller sim.SellerRule) (id 
 	s, secret := sim.NewUsed(g.used, seller)
 	var cities []string
 	for city := range g.atlas {
-		if g.isOpen(city) {
+		if g.isOpen(city) && !g.isBehind(city) {
 			cities = append(cities, city)
 		}
 	}

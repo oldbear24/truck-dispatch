@@ -115,6 +115,16 @@ func (g *Game) startDays(ctx context.Context) error {
 	return pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error { return g.beginDay(ctx, tx) })
 }
 
+// regionsNow are those with cities that one can reach. One behind a closed border has no weather yet.
+func (g *Game) regionsNow() (list []Region) {
+	for _, r := range Regions {
+		if r.Cities = slices.DeleteFunc(slices.Clone(r.Cities), g.isBehind); len(r.Cities) > 0 {
+			list = append(list, r)
+		}
+	}
+	return list
+}
+
 // dealWeather invents the weather of every region up to some days ahead, with
 // the forecasts.
 func (g *Game) dealWeather(ctx context.Context, tx pgx.Tx, today int) error {
@@ -122,7 +132,7 @@ func (g *Game) dealWeather(ctx context.Context, tx pgx.Tx, today int) error {
 	if err != nil {
 		return err
 	}
-	for _, r := range Regions {
+	for _, r := range g.regionsNow() {
 		first := today - longGap
 		last := r.climate.Typical(sim.DateOf(max(first-1, 0)))
 		rows, err := tx.Query(ctx, `SELECT day, `+realWeather+` FROM weather WHERE region = $1 AND day >= $2 ORDER BY day DESC LIMIT 1`, r.ID, first)
@@ -229,15 +239,16 @@ func (g *Game) Outside(ctx context.Context, companyID int64) (Outside, error) {
 // weather reads the real weather of one day and only the forecasts of the next
 // ones.
 func (g *Game) weather(ctx context.Context, today int) ([]RegionWeather, error) {
-	list := make([]RegionWeather, len(Regions))
-	for i, r := range Regions {
+	regions := g.regionsNow()
+	list := make([]RegionWeather, len(regions))
+	for i, r := range regions {
 		list[i] = RegionWeather{Region: r, Forecast: []Forecast{}}
 	}
 	at := func(region string) *RegionWeather {
-		if i := slices.IndexFunc(Regions, func(r Region) bool { return r.ID == region }); i >= 0 {
+		if i := slices.IndexFunc(regions, func(r Region) bool { return r.ID == region }); i >= 0 {
 			return &list[i]
 		}
-		return new(RegionWeather) // from a later version
+		return new(RegionWeather) // from a later version, or behind a border
 	}
 	var region string
 	var w sim.Weather
