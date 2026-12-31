@@ -29,6 +29,11 @@ export class Numbers {
   private readonly known = new Map<number, string>();
   private count = 0;
 
+  /** The country on the plate of a stranger, if one can see it now. */
+  nationOf(id: number): string | undefined {
+    return this.known.get(id);
+  }
+
   constructor(materials: Materials, private room = 60) {
     this.texture.colorSpace = SRGBColorSpace;
     this.texture.anisotropy = 4;

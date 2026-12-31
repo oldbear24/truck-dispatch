@@ -4,7 +4,7 @@ import type { Vehicle } from '../../garage/catalogue/vehicles';
 import { createReflections } from '../../garage/view/Stage';
 import { sharpness } from '../../yard/device';
 import { hourOf } from '../../yard/light';
-import { type Outside, weatherOf } from '../../yard/outside';
+import { type Outside, type Season, weatherOf } from '../../yard/outside';
 import { awayBy, type Bird, birdBehind, birdLens, eyeAbove, liftOver, turned } from '../bird';
 import { between, type Eye, type Look, keepInSight, moved, placeOf, type Pose, poseAt, poseBehindHelpInTunnel, poseFor, poseInTunnel, poseOverHelp, type View } from '../camera';
 import { Course, type Plan } from '../course';
@@ -17,6 +17,7 @@ import { spaceOf } from '../space';
 import { carsAt, isBetween, tailsAhead } from '../traffic';
 import { type Air, airOf, awakeAt, duskAt, flashAt, isSunUp, lightOn } from '../weather';
 import { Crowd, Glow, type Origin } from './batches';
+import { type Found, FindScene } from './findScene';
 import { drift, Heaven } from './heaven';
 import { Materials } from './materials';
 import { Numbers } from './numbers';
@@ -51,6 +52,8 @@ export interface Options {
   heights: string;
   outside?: Outside;
   view: View;
+  /** The vehicle of another company. */
+  isOther?: boolean;
   /** One picture from time to time, instead of a film. */
   isCalm: boolean;
   onStatus: (status: Status) => void;
@@ -87,6 +90,8 @@ export class RideScene {
   private scenery: Scenery;
   private sky: Heaven;
   private showers: Showers;
+  private finds: FindScene;
+  private origin: Origin = { x: 0, y: 0, z: 0 };
   private spray: Spray;
   private air: Air = airOf(undefined, 12);
   private cars: Crowd;
@@ -179,6 +184,7 @@ export class RideScene {
     this.carLights = new Glow(materials.halo, 90);
     this.sky = new Heaven(reach < sight.large);
     this.showers = new Showers(reach < sight.large);
+    this.finds = new FindScene(this.path, this.scenery, materials);
     this.spray = new Spray(materials.smoke);
     this.numbers = new Numbers(materials);
     const amount = smokeOf(vehicle);
@@ -191,7 +197,7 @@ export class RideScene {
     Object.assign(sun.shadow.camera, { left: -15, right: 15, bottom: -15, top: 15, near: 1, far: 90 });
     scene.fog = this.fog;
     scene.environment = createReflections(renderer);
-    scene.add(this.sky.group, this.showers.group, this.spray.mesh, this.beams.mesh, sun, sun.target, this.soft, this.room, this.scenery.group, this.truck.group, this.cars.mesh, this.carLights.mesh, this.numbers.mesh, ...(this.walker ? [this.walker.group] : []));
+    scene.add(this.sky.group, this.showers.group, this.spray.mesh, this.beams.mesh, this.finds.group, sun, sun.target, this.soft, this.room, this.scenery.group, this.truck.group, this.cars.mesh, this.carLights.mesh, this.numbers.mesh, ...(this.walker ? [this.walker.group] : []));
   }
 
   /** Loads the road and the closest land before the first picture. The rest grows around it later, but not without movement. */
@@ -305,6 +311,9 @@ export class RideScene {
     const origin = { ...spotAt(path, at), y: scenery.heightAt(at) };
     const wayOf = (i: number): Spot => { const spot = spotAt(path, i); const side = course.sideAt(i); return { ...spot, x: spot.x - spot.dz * side, z: spot.z + spot.dx * side }; };
     truck.put(wayOf, motion, origin, scenery.heightAt, now / 1000);
+    this.finds.shift(origin.x - this.origin.x, origin.y - this.origin.y, origin.z - this.origin.z);
+    this.origin = { x: origin.x, y: origin.y, z: origin.z };
+    this.finds.update(origin, at, this.today(), options.isCalm ? 1000 : now);
     this.smoke?.update((ahead, side) => {
       const { x, z, dx, dz } = wayOf(at + ahead / step);
       return [x - dz * side - origin.x, scenery.heightAt(at + ahead / step) - origin.y, z + dx * side - origin.z];
@@ -453,6 +462,21 @@ export class RideScene {
     this.lit = approach(this.lit, isDark ? 0 : 1, passed);
   }
 
+  /** What decides about the things for the album. */
+  private today(): { day: number; season: Season; hour: number; air: Air } {
+    const time = this.options.gameTime();
+    const day = Math.floor(time / 86_400_000);
+    this.scenery.day = day;
+    return { day, season: this.options.outside?.season ?? 'summer', hour: hourOf(time), air: this.air };
+  }
+
+  /** Somebody taps the picture, in points of the page. Tells what is there for the album, and lets it shine. */
+  tap(x: number, y: number): Found | null {
+    const found = this.finds.tap(x, y, this.size.width, this.size.height, this.camera, this.origin, this.today(), this.options.isOther ?? false, performance.now());
+    if (found && this.options.isCalm) this.draw(performance.now());
+    return found;
+  }
+
   /** Rain and snow around the camera. `at` is the sample below it, because nothing falls in a tunnel. */
   private fall(origin: Spot, speed: number, passed: number, at: number): void {
     const { camera, air, size, showers } = this;
@@ -473,6 +497,8 @@ export class RideScene {
     carLights.clear();
     const { lamps } = this.lights;
     const beams: number[] = [];
+    const today = this.today();
+    this.finds.begin();
     const list = carsAt(at, this.options.isCalm ? 0 : seconds, (i) => scenery.aboutRoad(i)?.kind).flatMap(({ ahead, side, way, shade, id, size: whole }) => {
       const { stop } = this.course;
       // Nobody drives through a barrier.
@@ -492,6 +518,7 @@ export class RideScene {
       }
       const turn = Math.atan2(-dz * way, dx * way);
       if (lamps > 0.35 && ahead > -30 && ahead < 60) beams.push(px, py, pz, turn, size, size, size, 0);
+      if (this.finds.drive(id, scenery.aboutRoad(at + ahead)?.kind, today, px, py, pz, turn, size, this.numbers.nationOf(id) ?? this.countryAt(at + ahead) ?? 'DE')) return [];
       this.numbers.add('car', id, () => this.countryAt(at + ahead), { x: px, y: py, z: pz }, turn, size);
       return [px, py, pz, turn, size, size, size, shade];
     });
@@ -580,6 +607,7 @@ export class RideScene {
     this.smoke?.dispose();
     this.sky.dispose();
     this.showers.dispose();
+    this.finds.dispose();
     this.spray.dispose();
     this.beams.dispose();
     this.materials.dispose();

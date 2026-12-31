@@ -80,7 +80,7 @@ function bare(branches: number): BufferGeometry {
   return join(parts);
 }
 
-export type Shape = Thing | 'roof' | 'flatRoof' | 'car' | 'pool' | 'beam';
+export type Shape = Exclude<Thing, 'spot' | 'wagon'> | 'roof' | 'flatRoof' | 'car' | 'pool' | 'beam';
 
 /** The shape of a thing from near by, and a simpler one from further away. */
 export function createShape(shape: Shape, isNear: boolean, isBare: boolean): BufferGeometry {

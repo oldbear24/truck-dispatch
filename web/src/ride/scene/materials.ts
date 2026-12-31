@@ -85,6 +85,8 @@ export class Materials {
   readonly far = this.create({}, true, true);
   readonly road = this.create({ side: DoubleSide }, true);
   readonly things = this.create({});
+  /** For single things, which have no colour of their own beside that of their corners. */
+  readonly finds = this.create({});
   /** Walls with windows, of which some are lit at night. Those of shops have a shop on the ground floor. */
   readonly walls = this.createWalls(false);
   readonly shops = this.createWalls(true);
@@ -287,7 +289,7 @@ export class Materials {
   }
 
   dispose(): void {
-    const all: Material[] = [this.depth, this.land, this.far, this.road, this.things, this.walls, this.shops, this.pool, this.halo, this.beacon, this.smoke];
+    const all: Material[] = [this.depth, this.land, this.far, this.road, this.things, this.finds, this.walls, this.shops, this.pool, this.halo, this.beacon, this.smoke];
     for (const material of all) material.dispose();
     for (const texture of [this.window, this.glow]) texture.dispose();
   }

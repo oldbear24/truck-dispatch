@@ -18,6 +18,8 @@ import type { Answer, Order } from '../worker';
 import { type Corner, Crowd, follow, Glow, Ground, type Origin } from './batches';
 import { Board } from './board';
 import { farBegins, type Materials } from './materials';
+import { hasTrain } from '../finds';
+import { createFind } from './findShapes';
 import { createShape } from './shapes';
 
 /** How far one sees, in metres: on a large screen, on a phone and on a slow device. The fog hides everything beyond. */
@@ -57,6 +59,8 @@ export class Scenery {
   private shown = '';
   /** Up to here, in metres, the land is complete. Behind it, one sees the hills in the distance. */
   known = 0;
+  /** The day of the game, which decides what is there. */
+  day = 0;
   /** Height of the lowest land in sight, where fog lies. */
   floor = 0;
   private waiting: (() => void)[] = [];
@@ -85,7 +89,7 @@ export class Scenery {
     this.bare.receiveShadow = true;
     this.road = new Ground(materials.road, season);
     const { isBare } = natureOf(season);
-    const crowd = (thing: Thing, isNear: boolean | null = null) => {
+    const crowd = (thing: Exclude<Thing, 'spot' | 'wagon'>, isNear: boolean | null = null) => {
       const walls = thing === 'shop' ? materials.shops : thing === 'house' || thing === 'block' ? materials.walls : materials.things;
       return { things: [thing], isNear, crowd: new Crowd(createShape(thing, isNear !== false, isBare), walls, coloursFor(thing, season)) };
     };
@@ -96,6 +100,7 @@ export class Scenery {
       ...(['bush', 'house', 'shop', 'block', 'church', 'column', 'hall', 'chimney', 'silo', 'crane', 'containers', 'winding', 'post', 'lamp', 'hut', 'fence', 'haystack', 'rock'] as const).map((thing) => crowd(thing)),
       // In winter, the cows are in their stables.
       ...(season === 'winter' ? [] : (['cow', 'flowers'] as const).map((thing) => crowd(thing))),
+      { things: ['wagon'], isNear: null, crowd: new Crowd(createFind('wagon'), materials.things, coloursFor('wagon')) },
       over(['house', 'shop'], 'roof', (depth) => depth * 0.46), over(['block'], 'flatRoof', () => 1),
       { things: ['lamp'], isNear: null, crowd: new Crowd(createShape('pool', true, false), materials.pool, ['#ffffff']) },
     ];
@@ -216,6 +221,22 @@ export class Scenery {
     return this.space?.has(x - dz * 7, z + dx * 7) ?? false;
   }
 
+  /** Free spots for the album around a place. `ground` is a number of finds.ts, and half of one more high up in the mountains. */
+  spots({ x, z }: Corner, reach: number): { x: number; y: number; z: number; turn: number; room: number; ground: number; away: number; luck: number; far: number }[] {
+    return this.thingsNear({ x, z }, reach, ['spot']).map(({ width: room, height: ground, depth: away, shade: luck, ...at }) => ({ ...at, room, ground, away, luck, far: Math.hypot(at.x - x, at.z - z) }));
+  }
+
+  /** Some kinds of things around a place, with their places in the land. */
+  thingsNear({ x, z }: Corner, reach: number, kinds: readonly Thing[]): { thing: Thing; x: number; y: number; z: number; turn: number; width: number; height: number; depth: number; shade: number }[] {
+    return [...this.squares].flatMap(([key, piece]) => (this.distanceTo(key, { x, z }) > reach ? [] : kinds.flatMap((thing) => {
+      const list = piece.things[thing] ?? new Float32Array(0);
+      return Array.from({ length: list.length / 8 }, (_, i) => {
+        const [a, y, b, turn, width, height, depth, shade] = list.subarray(i * 8, i * 8 + 8) as unknown as [number, number, number, number, number, number, number, number];
+        return { thing, x: a + piece.x, y, z: b + piece.z, turn, width, height, depth, shade };
+      }).filter((t) => Math.hypot(t.x - x, t.z - z) < reach);
+    })));
+  }
+
   /** The posts beside the road in front of the truck, which throw its light back. */
   postsAhead(at: number, far: number): [x: number, y: number, z: number][] {
     const found: [number, number, number][] = [];
@@ -313,6 +334,7 @@ export class Scenery {
         // Small things are only there close to the truck.
         const most = things[0] === 'flowers' ? 95 : things[0] === 'fence' || things[0] === 'cow' || things[0] === 'haystack' ? 210 : reach;
         const isThere = (px: number, pz: number, turn: number, wide: number, deep: number) => Math.hypot(px - x, pz - z) < most && seen.hasThing(px, pz) && !this.space?.isTouchedBy(things[0]!, px, pz, turn, wide, deep) && (isNear === null || isNear === Math.hypot(px - x, pz - z) < nearby);
+        if (things[0] === 'wagon') return crowd.fill(from.map(({ x, z, things: { wagon = new Float32Array(0) } }) => ({ x, z, list: wagon.filter((_, i) => hasTrain(wagon[Math.floor(i / 8) * 8 + 7]!, this.day)) })), base, isThere);
         crowd.fill(from.flatMap((piece) => things.flatMap((thing) => { const list = piece.things[thing]; return list ? { x: piece.x, z: piece.z, list } : []; })), base, isThere);
       }),
       () => this.light([...roads.map(([, piece]) => piece), ...squares.map((s) => s.piece)], base),
