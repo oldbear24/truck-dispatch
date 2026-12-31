@@ -45,7 +45,24 @@ export interface World {
   cities: City[];
   /** Not in the lists of the cities, because no usual load goes there. */
   specialPlaces?: SpecialPlace[];
+  /** Mountain passes, tunnels and bridges for which there is a badge. */
+  greatRoads?: GreatRoad[];
 }
+
+export interface GreatRoad {
+  id: string;
+  name: string;
+  kind: 'pass' | 'tunnel' | 'bridge';
+  country: string;
+  lon: number;
+  lat: number;
+  /** Such as "7.9 km long". */
+  fact: string;
+}
+/** One that a vehicle of the company was the first to drive. */
+export interface GreatRoadWon { id: string; at: number; truck: { id: number; name: string }; /** "You" for the player, and null for a very old trip. */ driver: string | null }
+/** One in the album. The names of all stickers are in ride/finds.ts. */
+export interface AlbumSticker { sticker: string; at: number; /** The next one. */ city: string; truckId: number }
 
 /** A beautiful place near a city. Only a van with a special load gets there. */
 export interface SpecialPlace {
@@ -496,7 +513,7 @@ export interface Freight {
   /** Tonnes above the limit, 0 for most. */
   tooHeavy?: number;
   /** The disaster that this load helps against. */
-  event?: DisasterKind | null;
+  event?: DisasterKind | 'border' | null;
   from: string;
   to: string;
   fromPlace: string;
@@ -619,6 +636,31 @@ export interface Region {
 }
 
 export type DisasterKind = 'drought';
+
+/** A new part of the map in an old world. All companies open its border together. */
+export interface Border {
+  region: string;
+  /** Such as "middle and eastern Poland". */
+  name: string;
+  /** Waiting for the new map, only in the news, the loads are there, or open. */
+  state: 'waiting' | 'soon' | 'building' | 'open';
+  /** Behind it. */
+  cities: string[];
+  /** Those that send for material. */
+  towns: string[];
+  line: [lon: number, lat: number][];
+  startsAt: number | null;
+  /** By itself. */
+  opensAt: number | null;
+  openedAt: number | null;
+  goalTonnes: number;
+  tonnes: number;
+  ownTonnes: number;
+  helpers: { company: string; tonnes: number }[];
+  /** All companies that have helped. The words come from the server. */
+  sign: { title: string; text: string; companies: string[] } | null;
+}
+export const getBorders = () => request<Border[]>('/api/borders');
 
 /** Something that hits a whole region, and where all companies can help. */
 export interface Disaster {
@@ -810,6 +852,10 @@ export const getMarket = () => request<Freight[]>('/api/market');
 /** The dog gets into a vehicle at home, or comes home from anywhere with 0. */
 export const sendDog = (truckId: number) => request<unknown>('/api/dog', { truckId }, 'PUT');
 export const getRoadMap = () => request<RoadMap>('/api/road-map');
+/** The badges of the company, the newest first. */
+export const getGreatRoads = () => request<GreatRoadWon[]>('/api/great-roads');
+export const getAlbum = () => request<AlbumSticker[]>('/api/album');
+export const addSticker = (sticker: string, truckId: number) => request<{ isNew: boolean }>('/api/album', { sticker, truckId });
 export const getPostcards = () => request<Postcards>('/api/postcards');
 export const getNotebook = () => request<CityNotes[]>('/api/notebook');
 export const getFinance = () => request<Finance>('/api/finance');
@@ -1154,6 +1200,8 @@ export interface Life extends GoneTruck {
   badges: { km: number; at: number }[];
   nextBadge: { km: number; kmLeft: number } | null;
   showsFlags: boolean;
+  /** Those that this vehicle was the first to drive. Missing on an older server. */
+  greatRoads?: { id: string; at: number }[];
 }
 export const getLife = (id: number) => request<Life>(`/api/trucks/${id}/life`);
 export const getGoneTrucks = () => request<GoneTruck[]>('/api/trucks/gone');

@@ -1,7 +1,10 @@
 import { Fragment, useState } from 'react';
-import type { City, CityNotes, Truck } from '../api';
+import type { City, CityNotes, GreatRoad, Truck } from '../api';
 import { CardsLink, Wall } from '../cards/Wall';
 import { useCityName } from '../cities';
+import { Album, AlbumLink, useAlbum } from '../collections/Album';
+import { Board, BoardLink } from '../collections/Board';
+import { useGreatRoads } from '../collections/greatRoads';
 import { past, perKm, plural } from '../format';
 import { cargoName } from '../freight';
 import { Prices, PricesLink } from '../fuel/Prices';
@@ -27,6 +30,10 @@ interface Props {
   card?: string;
   /** How much of the roads the company has driven. */
   isRoads?: boolean;
+  /** The badges of great roads, and the album of what one finds on the way. */
+  isBadges?: boolean;
+  isAlbum?: boolean;
+  greatRoads?: readonly GreatRoad[];
   isPhone: boolean;
   cities: City[];
   market: Market;
@@ -34,17 +41,22 @@ interface Props {
 }
 
 /** What the player's own vehicles have seen. Cities that nobody has visited are only counted. */
-export function Notebook({ notebook: { notes, error, reload }, chosen, isFuel, isCards = false, card, isRoads = false, isPhone, cities, market, fleet }: Props) {
+export function Notebook({ notebook: { notes, error, reload }, chosen, isFuel, isCards = false, card, isRoads = false, isBadges = false, isAlbum = false, greatRoads = [], isPhone, cities, market, fleet }: Props) {
   const cityName = useCityName();
   const roads = useRoadMap(fleet);
+  const won = useGreatRoads(fleet);
+  const album = useAlbum();
+  const isPage = isFuel || isCards || isRoads || isBadges || isAlbum;
   const [sorting, setSorting] = useState<NoteSorting>('lastVisit');
   const left = notes ? cities.filter((c) => !notes.has(c.id)).length : 0;
   const sorted = notes ? sortNotes(notes.values(), sorting, cityName) : [];
-  const shown = isFuel || isCards || isRoads ? undefined : chosen !== undefined ? notes?.get(chosen) : isPhone ? undefined : sorted[0];
+  const shown = isPage ? undefined : chosen !== undefined ? notes?.get(chosen) : isPhone ? undefined : sorted[0];
   const list = (
     <>
       <CardsLink isOpen={isCards} />
       <RoadsLink isOpen={isRoads} roads={roads} />
+      <BoardLink isOpen={isBadges} roads={greatRoads} won={won} />
+      <AlbumLink isOpen={isAlbum} album={album} />
       <PricesLink isOpen={isFuel} />
       {error && <Trouble what="The notebook" isOld={notes !== null} error={error} onRetry={reload} />}
       {!notes && !error && <p className="hint" role="status">Opening the notebook…</p>}
@@ -83,8 +95,8 @@ export function Notebook({ notebook: { notes, error, reload }, chosen, isFuel, i
     </>
   );
   return (
-    <Split id="notebook" list={list} about={isCards ? 'Postcards' : isRoads ? 'Your roads' : isFuel ? 'Fuel prices' : shown ? cityName(shown.city) : 'City'} isChosen={isFuel || isCards || isRoads || chosen !== undefined} back={isFuel || isCards || isRoads ? 'Notebook' : 'All cities'}>
-      {isCards ? <Wall card={card} /> : isRoads ? <Roads roads={roads} fleet={fleet} /> : isFuel ? <Prices fleet={fleet} /> : shown ? <Page note={shown} market={market} fleet={fleet} /> : chosen !== undefined && notes && (
+    <Split id="notebook" list={list} about={isBadges ? 'Great roads' : isAlbum ? 'Album of the road' : isCards ? 'Postcards' : isRoads ? 'Your roads' : isFuel ? 'Fuel prices' : shown ? cityName(shown.city) : 'City'} isChosen={isPage || chosen !== undefined} back={isPage ? 'Notebook' : 'All cities'}>
+      {isBadges ? <Board roads={greatRoads} won={won} fleet={fleet} /> : isAlbum ? <Album album={album} /> : isCards ? <Wall card={card} /> : isRoads ? <Roads roads={roads} fleet={fleet} /> : isFuel ? <Prices fleet={fleet} /> : shown ? <Page note={shown} market={market} fleet={fleet} /> : chosen !== undefined && notes && (
         <div className="scroll"><h2>{cityName(chosen)}</h2><Seen city={chosen} notes={notes} /></div>
       )}
     </Split>

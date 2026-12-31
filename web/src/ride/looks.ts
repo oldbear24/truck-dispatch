@@ -29,6 +29,7 @@ export function coloursFor(thing: Thing | 'roof' | 'car', season?: Season): read
     case 'leafy': return nature.isBare ? ['#8a7563', '#7d6a5a'] : [...nature.leaves, ...nature.blossoms.slice(0, 1)];
     case 'bush': return nature.isBare ? ['#8d7d68', '#76805a'] : nature.leaves;
     case 'house': case 'shop': case 'church': return walls;
+    case 'wagon': return ['#b5382c', '#2d6fa8', '#3f7f4f', '#c9a531'];
     case 'hut': return ['#8a6a4d', '#7a5c44', '#96785a'];
     case 'fence': return ['#a08e76'];
     case 'haystack': return ['#c0a95f', '#b39b55'];

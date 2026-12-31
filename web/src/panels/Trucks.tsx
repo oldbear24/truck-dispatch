@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Address } from '../address';
-import type { Driver, How, NextLoad, Offered, OfferedTrailer, Trailer, Trip, Truck, Yard } from '../api';
+import type { Driver, GreatRoad, How, NextLoad, Offered, OfferedTrailer, Trailer, Trip, Truck, Yard } from '../api';
 import { useCityName, useNames, usePlaceName } from '../cities';
 import { endOf, nextLoads, placeOf, trailerAfter } from '../fleet';
 import { clock, duration, exactMoney, kilometres, money } from '../format';
@@ -66,6 +66,7 @@ export function Progress({ trip, now }: { trip: Trip; now: number }) {
 interface Props {
   /** Also those that stand in a museum. */
   fleet: Truck[];
+  greatRoads?: readonly GreatRoad[];
   /** Null until they are loaded. */
   yards: Yard[] | null;
   finds: Finds;
@@ -123,7 +124,7 @@ export function Trucks(props: Props) {
 }
 
 /** @param newest The vehicle that the company has just got. The live connection may need a moment to know it. */
-function Fleet({ fleet, finds, market, address, isPhone, now, drafts, newest, homeCity, onTrailerGone, ...rest }: Props & { drafts: ReadonlyMap<number, Draft>; newest: number | null }) {
+function Fleet({ fleet, greatRoads, finds, market, address, isPhone, now, drafts, newest, homeCity, onTrailerGone, ...rest }: Props & { drafts: ReadonlyMap<number, Draft>; newest: number | null }) {
   const names = useNames();
   const { truck: chosen, trailer: chosenTrailer } = address;
   const trailer = useTrailers()?.find((t) => t.id === chosenTrailer);
@@ -156,7 +157,7 @@ function Fleet({ fleet, finds, market, address, isPhone, now, drafts, newest, ho
     <Split id="trucks" list={list} about={address.isDiary ? 'Diary' : trailer ? titleOf(trailer) : truck ? truck.name : 'Vehicle'} isChosen={chosen !== undefined || chosenTrailer !== undefined || address.isCare === true} back="All vehicles">
       {address.isCare ? <FleetCare fleet={fleet} balance={rest.balance} />
         : address.isBook && truck ? <Book key={truck.id} truck={truck} />
-        : address.isDiary && chosen !== undefined ? <Diary key={chosen} id={chosen} truck={fleet.find((t) => t.id === chosen)} />
+        : address.isDiary && chosen !== undefined ? <Diary key={chosen} id={chosen} truck={fleet.find((t) => t.id === chosen)} greatRoads={greatRoads} />
         : trailer ? <TrailerDetails key={trailer.id} trailer={trailer} fleet={fleet} homeCity={homeCity} balance={rest.balance} onGone={onTrailerGone} />
         : chosenTrailer !== undefined ? <div className="scroll"><p className="hint" role="status">{fleet.length === 0 ? 'Looking for this trailer…' : 'This trailer is not here. Maybe it needs a moment to roll through the gate.'}</p></div>
         : truck ? <Details key={truck.id} homeCity={homeCity} truck={truck} offers={market.usable.get(endOf(truck).city ?? '')?.filter((f) => f.vehicle === truck.type).length ?? 0} fleet={fleet} now={now} draft={drafts.get(truck.id) ?? empty} {...rest} />

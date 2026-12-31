@@ -1,7 +1,7 @@
 // Only for development: one place of a ride along, as a still picture. A test program puts the road into `window.way` first, see real.ts for its form.
 // /src/dev/ride.html?at=280&view=behind&hour=14&season=summer, or view=above for a look from high behind the truck
 import '@fontsource-variable/sofia-sans-semi-condensed';
-import type { RoutePoint } from '../api';
+import type { RoutePoint, WeatherKind } from '../api';
 import { careParts } from '../garage/catalogue/maintenance';
 import type { VehicleId } from '../garage/catalogue/vehicles';
 import { placeOf, Seen } from '../ride/camera';
@@ -34,7 +34,7 @@ const isLive = query.has('live');
 const worn = query.has('fit') ? { condition: Object.fromEntries(Object.keys(careParts).map((part) => [part, number('fit')])), dirt: 0.6 } : {};
 const start = performance.now();
 const scene = await RideScene.open(host, {
-  route: way, vehicle: { ...worn, ...(query.has('parts') && { parts: Object.fromEntries(query.get('parts')!.split(',').map((pair) => pair.split(':'))) }), plate: { country: 'DE', text: 'M TD 2041' }, model: (query.get('model') ?? 'regional') as VehicleId }, trailer: query.has('alone') ? null : { ...worn, model: 'curtain', plate: { country: 'DE', text: 'M TD 2077' } }, driver: null, cities: [], outside: { season: (query.get('season') ?? 'summer') as Season, snow: number('snow'), snowfall: number('snowfall'), rain: number('rain') }, view: view === 'beside' || view === 'bird' ? view : 'behind', isCalm: !isLive,
+  route: way, vehicle: { ...worn, ...(query.has('parts') && { parts: Object.fromEntries(query.get('parts')!.split(',').map((pair) => pair.split(':'))) }), plate: { country: 'DE', text: 'M TD 2041' }, model: (query.get('model') ?? 'regional') as VehicleId }, trailer: query.has('alone') ? null : { ...worn, model: 'curtain', plate: { country: 'DE', text: 'M TD 2077' } }, driver: null, cities: [], outside: { season: (query.get('season') ?? 'summer') as Season, snow: number('snow'), snowfall: number('snowfall'), rain: number('rain'), fog: number('fog'), ...(query.has('kind') && { kind: query.get('kind') as WeatherKind }) }, view: view === 'beside' || view === 'bird' ? view : 'behind', isCalm: !isLive,
   map: map ?? `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights`, plan: { driven: () => path.driven[at]! + (isLive ? (performance.now() - start) * 4 : 0), ...(stage && { stages: () => [...(soon ? [{ kind: 'driving', startsAt: 1e12, endsAt: startsAt, from: path.driven[at]!, to: path.driven[at + soon]! } as RideStage] : []), { kind: stage, startsAt, endsAt: 1e12 + number('rest', 200) * 1000, from: path.driven[at + soon]!, to: path.driven[at + soon]!, ...(stage === 'service' && { level: number('level', 1) }), ...(stage === 'trouble' && { cause: query.get('cause') ?? 'fallen_tree' }), ...(stage === 'repair' && { cause: query.get('cause') ?? 'flat_tyre', helpAt: 1e12 + number('help', -60) * 1000, isQuick: query.get('by') !== 'cheap', help: helps[query.get('by') ?? ''] }) } as unknown as RideStage] }) }, speed: 4, now: () => (isLive ? Date.now() : 1e12), gameTime: () => number('hour', 14) * 3_600_000,
   onStatus: () => {}, onLost: () => console.error('lost'),
 }, () => false);

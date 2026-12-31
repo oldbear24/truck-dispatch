@@ -1,10 +1,12 @@
 import earcut from 'three/src/extras/lib/earcut.js';
 import { addAlps } from './alps';
+import { grounds } from './finds';
 import { treeLineOn, upright } from './mountains';
 import type { Net, Raised, Strand } from './net';
 import { chance, type Frame, type Path } from './path';
 import { besideWay, MeshBuilder, type Near, type Piece, ThingsBuilder, type Tone } from './pieces';
 import { isPaved, linesOf, type Run, runsOf, shoulderOf, sideTone, stopsOf, stripAt, toneOfWay } from './strips';
+import { coachesOf } from './trains';
 import { type Area, type Box, isInside, type Land, type Line, type LineKind, type Points, type Town } from './tiles';
 import type { Surface } from './surface';
 import { addTown, type Landmark } from './town';
@@ -28,6 +30,12 @@ const toneOf = ({ ground, shade }: Area): Tone => {
 };
 
 const waters = { stream: 2, river: 7 } as const;
+/** Metres from one street lamp to the next. */
+const lampApart = 34;
+/** Spots for the album along each side of a tile. */
+const spotsInTile = 40;
+/** Metres around a castle without roads and houses. */
+export const castleRoom = 23;
 /** What lies on top of what. */
 /** Metres beside the way of the truck up to which streets have kerbs and lines. */
 const linesSeen = 90;
@@ -157,10 +165,13 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
       if (i % 2 === 0 && !(way.bare[i]! & 4)) for (const side of dashed) paint(stripAt(way, i, side - 0.09, side + 0.09, 0.1, 0.8), 'line', lines);
     }
   }
+  /** Free spots where something for the album can stand. Trees and houses leave some room there. */
+  const spots: { x: number; z: number; room: number }[] = [];
   /** Banks and bridges, with the room that they need. */
   const banks = around.raised.map(({ way, at, from, low, isDeck }) => [way.x[at]!, way.z[at]!, way.x[at + 1]!, way.z[at + 1]!, way.width / 2 + (isDeck ? 3 : 2 + 1.5 * Math.max(0, from - low))]);
 
   const isFree = (x: number, z: number, more = 0) => {
+    if (spots.some((s) => Math.hypot(s.x - x, s.z - z) < s.room + more)) return false;
     const beside = besideWay(path, samples, x, z);
     // Nothing stands in the banks of a bridge, either.
     return (beside > free.right + more || beside < -free.left - more) && !banks.some(([ax, az, bx, bz, reach]) => away(ax!, az!, bx!, bz!, x, z) < (reach! + more) ** 2);
@@ -178,6 +189,37 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
       }
     }
   };
+
+  // The grid of the spots belongs to the map and not to this way, so everybody finds them at the same places.
+  const { left, top, size: tile } = path.frame;
+  // There are more of them close to the road, because one only sees a small animal there.
+  for (const [grid, share, most, seed] of [[spotsInTile, 0.5, 88, 0], [spotsInTile * 2, 0.13, 36, 7]] as const) {
+    const cell = (v: number, from: number) => Math.floor((from + v / tile) * grid);
+    for (let a = cell(box[0], left); a <= cell(box[2], left); a++) for (let b = cell(box[1], top); b <= cell(box[3], top); b++) {
+      const luck = chance(a, b, 212 + seed);
+      if (chance(a, b, 213 + seed) > share) continue;
+      const [x, z] = [((a + 0.2 + 0.6 * chance(a, b, 214 + seed)) / grid - left) * tile, ((b + 0.2 + 0.6 * chance(a, b, 215 + seed)) / grid - top) * tile];
+      if (x < box[0] + 3 || z < box[1] + 3 || x > box[2] - 3 || z > box[3] - 3) continue;
+      const away = Math.abs(besideWay(path, samples, x, z));
+      if (away > most) continue;
+      // A castle needs much free land around it, and only some places have that.
+      const isWide = away > 46 && chance(a, b, 218 + seed) < 0.4 && isFree(x, z, castleRoom) && !isOnRoad(x, z, castleRoom);
+      const room = isWide ? castleRoom : away > 34 ? 13 : 5;
+      const ground = groundAt(x, z)?.ground;
+      if (ground === 'water' || ground === 'town' || ground === 'works' || ground === 'paved' || !isFree(x, z, room - 2) || isOnRoad(x, z, room + 4)) continue;
+      const slope = Math.hypot(surface.heightAt(x + 4, z) - surface.heightAt(x - 4, z), surface.heightAt(x, z + 4) - surface.heightAt(x, z - 4)) / 8;
+      if (slope > (isWide ? 0.12 : room > 10 ? 0.22 : 0.4)) continue;
+      spots.push({ x, z, room });
+      things.add('spot', x - x0, surface.heightAt(x, z), z - z0, chance(a, b, 216) * 6.28, room, grounds.indexOf(ground === 'field' || ground === 'meadow' || ground === 'forest' ? ground : 'other') + (surface.heightAt(x, z) > treeLineOn(path.frame, x, z) - 250 * upright ? 0.5 : 0), away, luck);
+    }
+  }
+
+  // Trains on a railway. The page knows on which days they are there.
+  for (const { x, z, front, back, isFirst, luck, way, at } of around.net ? coachesOf(around.net) : []) {
+    if (x < box[0] || z < box[1] || x >= box[2] || z >= box[3] || isRaised.get(way)?.has(at)) continue;
+    const high = (surface.heightAt(...front) + surface.heightAt(...back)) / 2;
+    things.add('wagon', x - x0, high + 0.1, z - z0, Math.atan2(front[1] - back[1], back[0] - front[0]), 1, 1, isFirst ? 2 : 1, luck);
+  }
 
   const woods = areas.some(({ area }) => area.ground === 'forest' || area.ground === 'scrub' || area.ground === 'park');
   const treeApart = 5.6;
@@ -229,6 +271,22 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
       things.add(thing, x - x0, low, z - z0, turn, width, height + high - low, depth, shade);
     },
   });
+  // Street lamps in towns and villages, on the right side of each street
+  for (const { way, ats } of flat) {
+    if (way.kind !== 'street' && way.kind !== 'road') continue;
+    for (const i of ats) {
+      if (way.isTown[i] !== 1 || Math.abs(way.side[i]!) > 170) continue;
+      const [ax, az, long] = [way.x[i]!, way.z[i]!, way.along[i + 1]! - way.along[i]!];
+      const [dx, dz] = [(way.x[i + 1]! - ax) / (long || 1), (way.z[i + 1]! - az) / (long || 1)];
+      for (let at = Math.ceil(way.along[i]! / lampApart) * lampApart; at < way.along[i + 1]!; at += lampApart) {
+        const [t, out] = [at - way.along[i]!, way.width / 2 + 0.9];
+        const [x, z] = [ax + dx * t - dz * out, az + dz * t + dx * out];
+        if (x < box[0] || z < box[1] || x >= box[2] || z >= box[3] || !isFree(x, z) || isOnRoad(x, z, 2.6)) continue;
+        things.add('lamp', x - x0, surface.heightAt(x, z), z - z0, Math.atan2(-dz, dx), 1, 1, 1, chance(x, z, 41));
+      }
+    }
+  }
+
   const built = things.placesOf(['house', 'shop', 'block', 'church', 'hall', 'silo', 'chimney']);
   addAlps({
     box, trees: treeLine, groundAt, spread, natural: (x, z) => surface.natural(x, z), heightAt: (x, z) => surface.heightAt(x, z), beside: (x, z) => besideWay(path, samples, x, z),

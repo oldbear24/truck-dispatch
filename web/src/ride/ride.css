@@ -35,3 +35,14 @@ button.ride-map:hover { border-color: var(--haze); }
 @media (max-width: 40rem) { .ride-credit { bottom: 3.25rem; left: auto; right: 0.75rem; } }
 /* On a phone, the vehicle is in the middle and the buttons are below it. */
 @media (max-width: 45rem) { .ride-map { top: 5.25rem; bottom: auto; left: auto; right: 0.75rem; } }
+
+/* What the player taps gets a small word. A new one goes up into the album. */
+.ride-find { position: absolute; display: grid; justify-items: center; margin: 0; padding: 0.25rem 0.625rem 0.3125rem; color: var(--headlight); background: color-mix(in srgb, var(--asphalt) 86%, transparent); border-radius: 0.5rem; translate: -50% calc(-100% - 1.25rem); pointer-events: none; transition: opacity 300ms; }
+.ride-find.is-new { padding: 0.5rem 0.875rem; }
+.ride-find .sticker { width: 7.5rem; height: auto; }
+.ride-find.is-leaving { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .ride-find { animation: find-comes 260ms cubic-bezier(0.2, 1.4, 0.5, 1); transition: opacity 300ms, translate 750ms cubic-bezier(0.5, 0, 0.8, 0.4), scale 750ms; }
+  .ride-find.is-new.is-leaving { scale: 0.2; translate: -50% -70vh; transition-duration: 750ms; }
+  @keyframes find-comes { from { opacity: 0; scale: 0.6; } }
+}

@@ -4,6 +4,7 @@ import { DisasterCards, WeatherCard } from '../almanac/AlmanacCards';
 import { regionOf } from '../almanac/almanac';
 import type { Season } from '../almanac/calendar';
 import { type Almanac, type DriverMessage, type Letter, type Me, type Truck, type Yard, getTrips, getYardsOf } from '../api';
+import { BorderCards } from '../border/BorderCard';
 import { useCityName, useNames } from '../cities';
 import { trailerLike } from '../garage/catalogue/trailers';
 import { modelOf } from '../garage/catalogue/vehicles';
@@ -257,6 +258,7 @@ function Cards({ me, serverNews, unreadLetters, mail, absence, fleet: all, finds
       <AwayCard absence={absence} fleet={fleet} />
       <FilmCard companyId={me.company.id} season={seasonNumber} />
       {!step && <DisasterCards almanac={almanac} />}
+      {!step && <BorderCards />}
       {hasNew && box}
       <section className="card">
         <h2>Your vehicles</h2>

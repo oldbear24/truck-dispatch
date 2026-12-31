@@ -2,7 +2,7 @@ import { type CSSProperties, type FormEvent, useMemo, useRef, useState } from 'r
 import { Recover } from './account/Recover';
 import { RecoveryCode } from './account/RecoveryCode';
 import { type Me, type World, signIn, signUp } from './api';
-import { isNotOpen, notOpenText, useCityName } from './cities';
+import { isNotOpen, useCityName } from './cities';
 import { calendarAt } from './almanac/calendar';
 import { GameClock } from './GameClock';
 import { useClock } from './hooks/useClock';
@@ -114,7 +114,7 @@ export function Entrance({ world, left, onEnter }: Props) {
                     <HomeCities cities={world.cities} />
                   </select>
                   <small>Your truck and your van start here. You can also choose on the map.</small>
-                  {tried !== null && <small className="is-bad" role="alert">{notOpenText([cityName(tried)])} Choose another one.</small>}
+                  {tried !== null && <small className="is-bad" role="alert">{cityName(tried)} is not open yet. Choose another one.</small>}
                 </label>
               </>
             )}

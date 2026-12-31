@@ -1,7 +1,9 @@
 import { type FocusEvent, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
 import type { City, Freight as Offer, Order, Truck, VehicleType } from '../api';
 import type { Address } from '../address';
-import { Cities, isNotOpen, notOpenText, useCityName, useNames, usePlaceName } from '../cities';
+import { EventTag } from '../almanac/EventTag';
+import { useClosedText } from '../border/borders';
+import { Cities, isNotOpen, useCityName, useNames, usePlaceName } from '../cities';
 import { countryOf } from '../country';
 import { usePostcards } from '../cards/postcards';
 import { isSpecial } from '../cards/special';
@@ -210,7 +212,7 @@ export function CityLoads({ city, vehicle, title, market, held, sorting, notes, 
         <span className="place">{loadEnds(names, f).to.name}</span>
         <span className="far">{kilometres(f.meters)}</span>
         <span className="pay">{money(f.reward)}</span>
-        <span className="cargo">{isGone ? 'No longer available' : goodsText(f.cargo, f.tonnes)}{f.event && <span className="aid"><Icon name={f.event} />Drought</span>}{!isGone && <LoadTags load={f} />}</span>
+        <span className="cargo">{isGone ? 'No longer available' : goodsText(f.cargo, f.tonnes)}{f.event && <EventTag event={f.event} />}{!isGone && <LoadTags load={f} />}</span>
         <span className="rate">{!f.training && perKm(payPerKm(f))}</span>
         <Lane load={f} />
         {(known || !isLocal(f)) && <span className={near ? 'known is-near' : 'known'}>{known}</span>}
@@ -262,7 +264,8 @@ function Start({ fleet, vehicle, cities, notes, from, loads, pointed }: Pick<Pro
   const goals = emptyGoals(cities.filter((c) => !isNotOpen(c)), parked);
   const { places, data } = usePostcards();
   const sights = places.flatMap((p) => { const van = parked.find((t) => fitOf(t, { to: p.id }).kind === 'now'); return van ? [{ ...p, van }] : []; });
-  const closed = cities.filter(isNotOpen).map((c) => c.name);
+  const closed = cities.filter(isNotOpen);
+  const closedText = useClosedText();
   const goal = ({ city: c, truck }: (typeof goals)[number]) => (
     <li key={c.id}>
       <Link to={{ panel: 'freight', isEmpty: true, city: c.id, from, vehicle, truck: truck.id }} data-choice={`city-${c.id}`}>
@@ -308,7 +311,7 @@ function Start({ fleet, vehicle, cities, notes, from, loads, pointed }: Pick<Pro
               <ul className="places">{goals.slice(nearest).map(goal)}</ul>
             </details>
           )}
-          {closed.length > 0 && <p className="hint">{notOpenText(closed)}</p>}
+          {closed.length > 0 && <p className="hint">{closedText(closed)}</p>}
         </section>
       ) : <p className="plan-facts hint">Empty trips start from a city, so they have to wait until a {vehicle} arrives.</p>}
       {loads.length > 0 && <div className="plan-side for-loads"><LoadsMap from={loads[0]!.from} loads={loads.filter((f) => f.from === (pointed?.from ?? loads[0]!.from))} pointed={pointed} /></div>}
@@ -322,7 +325,8 @@ export function SendTruck({ city, fleet }: { city: string; fleet: Truck[] }) {
   const parked = fleet.filter((t) => t.cityId || (t.at && !t.at.load));
   const coming = fleet.filter((t) => nextLoads(t).some((l) => l.to === city));
   const there = useContext(Cities).get(city);
-  if (isNotOpen(there)) return <p>{notOpenText([there!.name])} You can send vehicles here when it is open.</p>;
+  const closedText = useClosedText();
+  if (isNotOpen(there)) return <p>{closedText([there!])} You can send vehicles here when it is open.</p>;
   return (
     <>
       <p>Send a truck or a van here to see the freight.</p>

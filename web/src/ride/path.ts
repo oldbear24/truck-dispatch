@@ -213,10 +213,42 @@ function goBack(line: Float64Array, old: Float64Array, from: number, back: Float
 }
 
 /**
+ * The bends of a slip road at a motorway are wide enough in reality, and it leads over or under itself. If one gave it more room, it would
+ * wind like a snake. Nobody drives fast close to a hairpin bend, and there a road never crosses itself.
+ */
+function isSlipRoad({ x, z, real, driven, first, last }: Path, from: number, to: number): boolean {
+  for (let i = Math.max(first, from - 20); i + 6 <= Math.min(last, to + 20); i += 3) {
+    if (((real[i + 6]! - real[i]!) / Math.max(1, driven[i + 6]! - driven[i]!)) * 3600 > slipFrom) return true;
+  }
+  // How far it turns to one side before it turns back
+  let round = 0, back = 0;
+  for (let i = from; i <= to; i++) {
+    const turn = turnAt(x, z, i);
+    if (turn * round >= 0) { round += turn + back; back = 0; } else back += turn;
+    if (Math.abs(back) > 0.25) { round = back; back = 0; }
+    if (Math.abs(round) > (slipTurn * Math.PI) / 180) return true;
+  }
+  for (let i = from; i < to; i++) for (let k = i + 6; k < to; k++) {
+    const dx = x[k]! - x[i]!, dz = z[k]! - z[i]!;
+    const far = Math.sqrt(dx * dx + dz * dz);
+    if (far > step * 3) { k += Math.floor((far - step * 3) / (step * 1.5)); continue; }
+    const ax = x[i + 1]! - x[i]!, az = z[i + 1]! - z[i]!, bx = x[k + 1]! - x[k]!, bz = z[k + 1]! - z[k]!;
+    const across = ax * bz - az * bx;
+    const s = (dx * bz - dz * bx) / across, t = (dx * az - dz * ax) / across;
+    // Both arms of a narrow hairpin bend can touch each other, but almost in one direction.
+    if (s >= 0 && s < 1 && t >= 0 && t < 1 && Math.abs(across) > 0.6 * Math.sqrt((ax * ax + az * az) * (bx * bx + bz * bz))) return true;
+  }
+  return false;
+}
+/** In km/h, and in degrees. */
+const [slipFrom, slipTurn] = [70, 254];
+
+/**
  * Makes room in hairpin bends. The land is four times smaller than it is and the road is not, so there both arms of a road would lie on each
  * other. The bend gets as wide as the road needs it, and the arms go apart, softly over some samples. Tells how far each sample was moved.
  */
-function openBends({ x, z, count, first, last }: Path): Float64Array {
+function openBends(path: Path): Float64Array {
+  const { x, z, count, first, last } = path;
   const moved = new Float64Array(count);
   const turns = new Float64Array(count);
   for (let i = first + 1; i < last; i++) turns[i] = turnAt(x, z, i);
@@ -230,6 +262,7 @@ function openBends({ x, z, count, first, last }: Path): Float64Array {
     else zones.push([from, to]);
   }
   for (const [from, to] of zones) {
+    if (isSlipRoad(path, from, to)) continue;
     const [ox, oz] = [x.slice(from, to + 1), z.slice(from, to + 1)];
     const long = to - from + 1;
     const pairs = new Int32Array(long * 2 * 53);

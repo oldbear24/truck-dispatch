@@ -2,7 +2,7 @@ import { type ComponentProps, type CSSProperties, memo, useContext, useEffect, u
 import type { Address } from '../address';
 import { CityWeather } from '../almanac/AlmanacCards';
 import { disasterIn } from '../almanac/almanac';
-import type { Almanac, City, Closure, Driver, Heard, Trouble, Truck, Yard, YardOnMap } from '../api';
+import type { Almanac, City, Closure, Driver, GreatRoad, Heard, Trouble, Truck, Yard, YardOnMap } from '../api';
 import { Cities, Places } from '../cities';
 import { canFetchIn, rowsOf, trucksOnMap, visibleCities } from '../fleet';
 import { plural } from '../format';
@@ -15,7 +15,10 @@ import { useSize } from '../hooks/useSize';
 import { useSwitch } from '../hooks/useSwitch';
 import { Icon } from '../Icon';
 import { usePostcards } from '../cards/postcards';
+import { postsOf, useBorders } from '../border/borders';
+import { BorderSigns } from '../border/BorderSigns';
 import { SightSigns } from '../cards/SightSigns';
+import { GreatRoadSigns } from '../collections/GreatRoadSigns';
 import { type CityMark, CitySigns } from '../map/CitySigns';
 import { ClosedSigns } from '../map/ClosedSigns';
 import type { Look } from '../map/look';
@@ -50,6 +53,7 @@ interface Props {
   isShown: boolean;
   address: Address;
   cities: City[];
+  greatRoads?: readonly GreatRoad[];
   /** Of all companies. */
   trucks: Truck[];
   fleet: Truck[];
@@ -100,7 +104,7 @@ const callCardHeight = 460;
 const settlesIn = { road: 150, camera: 400 };
 
 /** The map with all trucks. It is kept while other panels are open, so that it opens at once and where it was, but it does nothing until then. */
-export const MapPanel = memo(function MapPanel({ isShown, address, cities, trucks, fleet, companyId, homeCity, yards, yardMap, service, balance, market, notes, almanac, troubles, closed, radio, crew, season, gameTimeAt, isPhone, speed, now, tick }: Props) {
+export const MapPanel = memo(function MapPanel({ isShown, address, cities, greatRoads, trucks, fleet, companyId, homeCity, yards, yardMap, service, balance, market, notes, almanac, troubles, closed, radio, crew, season, gameTimeAt, isPhone, speed, now, tick }: Props) {
   const [byId, places] = [useContext(Cities), useContext(Places)];
   const panel = useRef<HTMLElement>(null);
   const size = useSize(panel);
@@ -214,10 +218,13 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
   const heard = isShown ? warnings.find((h) => h.id === address.radio) : undefined;
   const closedIds = useMemo(() => new Set(closed.map((c) => c.stop.id)), [closed]);
   const { places: sights } = usePostcards();
+  const borders = useBorders();
   const sight = isShown ? sights.find((p) => p.id === address.place) : undefined;
+  const border = isShown ? borders.find((b) => b.region === address.border) : undefined;
+  const gate = border && postsOf(border.line)?.main;
   /** What has a pin at the road and an open card. */
-  const spot = trouble ?? closure?.stop ?? heard ?? sight;
-  const spotId = trouble ? `trouble-${trouble.id}` : closure ? `closed-${closure.id}` : heard ? `radio-${heard.id}` : sight && `place-${sight.id}`;
+  const spot = trouble ?? closure?.stop ?? heard ?? sight ?? (gate && { lon: gate[0], lat: gate[1] });
+  const spotId = trouble ? `trouble-${trouble.id}` : closure ? `closed-${closure.id}` : heard ? `radio-${heard.id}` : sight ? `place-${sight.id}` : gate && `border-${address.border}`;
   useEffect(() => {
     if (!camera || !spot) return;
     const at: LngLat = [spot.lon, spot.lat];
@@ -260,6 +267,8 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
               {/* Whoever looks for a place sees only what matters for it. */}
               {!wish && <>
               {isShown && hasDriven && <DrivenRoads map={map} fleet={fleet} onSee={address.isRoads ? camera?.showAll : undefined} />}
+              {isShown && address.isBadges && greatRoads && <GreatRoadSigns map={map} roads={greatRoads} fleet={fleet} onSee={camera?.showAll} />}
+              <BorderSigns map={map} selected={isShown ? address.border : undefined} onSelect={(region) => (region === address.border ? leave() : go({ panel: 'map', border: region }))} onClose={() => leave()} />
               <SightSigns map={map} fleet={fleet} selected={sight} now={tick} onSelect={(id) => (id === address.place ? leave() : go({ panel: 'map', place: id }))} onClose={() => leave()} />
               <StopSigns map={map} isShown={isShown} hasPrices={hasPrices} closed={closedIds} />
               <ClosedSigns map={map} list={closed} selected={closure} now={tick} onSelect={(id) => (id === address.closed ? leave() : go({ panel: 'map', closed: id }))} onClose={() => leave()} />

@@ -1,3 +1,4 @@
+import type { WeatherKind } from '../api';
 import { type Light, lightAt, type Rgb } from './light';
 
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
@@ -12,6 +13,8 @@ export interface Outside {
   /** How much rain falls now. The ground is wet then. */
   rain?: number;
   fog?: number;
+  /** What people call it. It decides about the clouds on the way. */
+  kind?: WeatherKind;
 }
 
 export interface Weather { snow: number; snowfall: number; rain: number; fog: number }
