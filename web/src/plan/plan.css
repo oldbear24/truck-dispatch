@@ -50,6 +50,8 @@
 .plan-add { display: flex; flex-wrap: wrap; gap: 0.625rem 0.75rem; align-items: center; }
 .plan-add :is(select, .plain) { min-height: 2.75rem; }
 .plan-empty { color: var(--haze); }
+.plan-done { display: flex; gap: 0.5rem; align-items: center; font-weight: 600; }
+.plan-done .icon { color: var(--work); }
 
 .day-plan .dispatch-head .quiet { display: inline-flex; gap: 0.25rem; align-items: center; }
 .plan-sum { position: sticky; z-index: 2; bottom: -1.5rem; display: flex; flex-wrap: wrap; gap: 0.625rem 2rem; align-items: center; margin: 0 -1.25rem -1.5rem; padding: 0.875rem 1.25rem 1.125rem; background: var(--asphalt); border-top: 1px solid var(--line); }

@@ -222,7 +222,7 @@ function Details({ truck, homeCity, fleet, yards, offers, draft, speed, now, bal
           <TruckSign number={number} type={type} />
           <div>
             <h2>{truck.name} <small>{typeName[type]} {number}</small></h2>
-            <p>{truckState(truck, now, names)}{!trip && goal !== null && `, at ${goal}`}</p>
+            <p>{truckState(truck, now, names)}{!trip && !waits && goal !== null && `, at ${goal}`}</p>
             <span className="plate-and-flags"><SmallPlate plate={truck.plate} />{truck.flags?.map((c) => <Flag key={c} country={c} />)}</span>
           </div>
           <div className="ways-out">

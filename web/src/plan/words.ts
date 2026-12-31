@@ -1,10 +1,21 @@
 import type { DraftStep, DraftStepView, Quote, StepTime, Truck } from '../api';
 import { stepsOf } from '../fleet';
 import { clock, duration, money } from '../format';
-import { type Names, tripEnds } from '../names';
+import { endsBetween, type Names, tripEnds } from '../names';
+import { isAnytime } from '../panels/Money';
 
+const veryLong = 30 * 24 * 3_600_000;
 /** How sure it is that a load arrives in time. */
-export const spareText = ({ spareMs }: Pick<StepTime, 'spareMs'>): string => (spareMs < 0 ? `${duration(-spareMs)} late` : `${duration(spareMs)} to spare`);
+export const spareText = ({ spareMs }: Pick<StepTime, 'spareMs'>): string => (spareMs < 0 ? `${duration(-spareMs)} late` : spareMs > veryLong ? 'No hurry' : `${duration(spareMs)} to spare`);
+
+/** "Fri 03:46 to 04:27". The day stands there once. */
+export function spanText(from: number, to: number): string {
+  const isSameDay = new Date(from).toDateString() === new Date(to).toDateString();
+  return `${clock(from)} to ${isSameDay ? clock(to).split(' ').at(-1) : clock(to)}`;
+}
+
+/** Until when the customer waits. Some loads have no hurry at all. */
+export const dueText = (dueAt: number): string => (isAnytime(dueAt, Date.now()) ? 'No hurry' : `Deliver by ${clock(dueAt)}`);
 
 /** Why a load is late, in one sentence. Steps count from 1 on the page. */
 export function reasonText({ reason }: Pick<StepTime, 'reason'>): string | null {
@@ -32,7 +43,11 @@ export function stepTitle(step: DraftStep | DraftStepView, names: Names): string
   switch (step.kind) {
     case 'rest': return `Rest until ${clock(step.until)}`;
     case 'drive': return `Empty to ${names.place(step.to)?.name ?? names.city(step.to)}`;
-    case 'load': return step.load ? `${names.city(step.load.from)} to ${names.city(step.load.to)}` : 'A load';
+    case 'load': {
+      if (!step.load) return 'A load';
+      const { from, to } = endsBetween(names, step.load);
+      return `${from.name} to ${to.name}`;
+    }
   }
 }
 

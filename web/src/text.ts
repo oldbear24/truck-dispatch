@@ -126,7 +126,8 @@ export function whenReady(t: Truck, now: number): string {
 export function standsText(truck: Truck, { place: placeOfId }: Pick<Names, 'place'>): string {
   if (truck.isShown) return 'Visitors look at it';
   if (truck.at) return 'Give it something to do';
-  if (waitsForStep(truck)) return 'Goes on by itself';
+  const step = waitsForStep(truck);
+  if (step) return `Next: ${loadText(step).toLowerCase()}`;
   const place = placeOfId(placeOf(truck));
   return !place || place.kind === 'special' ? 'No load' : `At ${place.name}`;
 }

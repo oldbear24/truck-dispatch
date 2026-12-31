@@ -27,7 +27,7 @@ export function piecesOf(truck: Truck, items: readonly Item[], names: ReturnType
   const booked = stepsOf(truck);
   booked.forEach((s, i) => {
     if (s.restsUntil) rest(`rest-${i}`, null, Math.min(s.restsUntil, s.departsAt));
-    pieces.push({ id: `booked-${i}`, look: 'booked', n: i + 1, name: tripEnds(names, s).to.name, startsAt: s.departsAt, endsAt: s.arrivesAt, parts: partsOf(s.segments, s.legs, s.departsAt, s.arrivesAt), lateBy: s.dueAt ? Math.max(0, s.arrivesAt - s.dueAt) : 0 });
+    pieces.push({ id: `booked-${i}`, look: 'booked', n: i + 1, name: tripEnds(names, s).to.name, startsAt: s.departsAt, endsAt: s.arrivesAt, parts: partsOf(s.segments, s.legs, s.departsAt, s.arrivesAt), lateBy: s.kind === 'load' ? Math.max(0, s.arrivesAt - s.dueAt) : 0 });
     free = s.arrivesAt;
   });
   items.forEach(({ key, step, view }, i) => {

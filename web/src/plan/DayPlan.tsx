@@ -19,7 +19,7 @@ import { FetchTrailer, hasOptions, StepOptions } from './StepOptions';
 import { CancelStep, RestBefore } from './steps';
 import type { Item, useDraft } from './useDraft';
 import { WhenField } from './WhenField';
-import { lastRestText, leftText, reasonText, spareText, stepTitle } from './words';
+import { dueText, lastRestText, leftText, reasonText, spanText, spareText, stepTitle } from './words';
 
 type Plan = ReturnType<typeof useDraft>;
 interface Props {
@@ -44,6 +44,7 @@ export function nextAt(clockHour: number, after: number): number {
 export function DayPlan({ truck, plan, cities, homeCity, speed, now, isPhone, onCancelled }: Props) {
   const names = useNames();
   const [zoom, setZoom] = useState(1);
+  const [wasBooked, setBooked] = useState(false);
   const { draft, items, error, note, isBusy, isBooking } = plan;
   const booked = stepsOf(truck);
   const end = draft?.all.to ?? truck.trip?.to ?? truck.cityId;
@@ -69,7 +70,8 @@ export function DayPlan({ truck, plan, cities, homeCity, speed, now, isPhone, on
         {booked.map((s, i) => <Booked key={s.step ?? s.freightId} truck={truck} step={s} n={i + 1} onCancelled={onCancelled} />)}
         {items.map((item, i) => <Step key={item.key} truck={truck} speed={speed} item={item} n={booked.length + i + 1} count={items.length} plan={plan} at={i} />)}
       </ol>
-      {draft && items.length === 0 && !draft.why && <p className="plan-empty">{booked.length ? 'Nothing more is planned yet.' : 'Nothing is planned yet.'} Choose a load, or let {truck.name} drive or rest.</p>}
+      {wasBooked && items.length === 0 && <p className="plan-done" role="status"><Icon name="done" />All of it is booked. {truck.name} goes on by itself.</p>}
+      {draft && items.length === 0 && !draft.why && !wasBooked && <p className="plan-empty">{booked.length ? 'Nothing more is planned yet.' : 'Nothing is planned yet.'} Choose a load, or let {truck.name} drive or rest.</p>}
       {draft?.why && <p className="notice">{draft.why.charAt(0).toUpperCase() + draft.why.slice(1)}.</p>}
       {!draft && !error && <p className="hint" role="status">Looking at the plan…</p>}
       {draft && !draft.why && <AddStep truck={truck} cities={cities} homeCity={homeCity} from={end} after={endsAt} onAdd={plan.add} />}
@@ -88,7 +90,7 @@ export function DayPlan({ truck, plan, cities, homeCity, speed, now, isPhone, on
           {items.length > 0 && (
             <div className="plan-bar">
               {draft && <p className="plan-left"><span>Left for you</span> <b className={draft.sum.profit < 0 ? 'is-bad' : undefined}>{money(draft.sum.profit)}</b></p>}
-              <button type="button" className="action" aria-disabled={!canBook} onClick={() => { if (canBook) void plan.book(); }}>{isBooking ? 'One moment…' : isBusy ? 'Working it out…' : 'Book it all'}</button>
+              <button type="button" className="action" aria-disabled={!canBook} onClick={() => { if (canBook) void plan.book().then(setBooked); }}>{isBooking ? 'One moment…' : isBusy ? 'Working it out…' : 'Book it all'}</button>
               <button type="button" className="plain" onClick={plan.clear}>Clear the draft</button>
             </div>
           )}
@@ -124,12 +126,12 @@ function Booked({ truck, step: s, n, onCancelled }: { truck: Truck; step: Planne
   return (
     <Line n={n} look={isLate ? 'is-booked is-late' : 'is-booked'} what={s.kind === 'drive' ? `Empty to ${to.name}` : `${from.name} to ${to.name}`}
       details={<>
-        <span><em>Booked</em>{s.cargo !== null && ` ${goodsText(s.cargo, s.tonnes ?? 0)}. Deliver by ${clock(s.dueAt)}`}</span>
+        <span><em>Booked</em>{s.cargo !== null && ` ${goodsText(s.cargo, s.tonnes ?? 0)}. ${dueText(s.dueAt)}`}</span>
         {s.restsUntil !== null && <span>Rests before it, until {clock(s.restsUntil)}</span>}
         {s.kind === 'load' && emptyMeters(s.legs) > 0 && <span>{emptyText(emptyMeters(s.legs))}</span>}
         {reason && <span className="is-bad">{reason}</span>}
       </>}
-      when={`${clock(s.departsAt)} to ${clock(s.arrivesAt)}`} spare={s.time ? spareText(s.time) : null} isLate={isLate} left={leftText(s.kind, s.profit)} isLoss={s.profit < 0 && s.kind === 'load'}
+      when={spanText(s.departsAt, s.arrivesAt)} spare={s.time ? spareText(s.time) : null} isLate={isLate} left={leftText(s.kind, s.profit)} isLoss={s.profit < 0 && s.kind === 'load'}
       more={s.kind === 'load' ? `pays ${money(s.income)}, fuel ${money(s.costs.fuel)}` : `${emptyText(s.meters)}, fuel ${money(s.costs.fuel)}`}
       below={isOpen && <><RestBefore truck={truck} step={s} /><CancelStep truck={truck} step={s} onCancelled={onCancelled} /></>}>
       <button type="button" className="plain" aria-expanded={isOpen} aria-label={`Change step ${n}`} onClick={() => setOpen(!isOpen)}>Change</button>
@@ -153,14 +155,14 @@ function Step({ truck, speed, item: { key, step, view }, n, at, count, plan }: {
   return (
     <Line n={n} look={['is-draft', isBad && 'is-wrong', isLate && 'is-late', isBusy && 'is-old'].filter(Boolean).join(' ')} what={title}
       details={<>
-        {shown.kind === 'load' && shown.load && <span>{goodsText(shown.load.cargo, shown.load.tonnes)}. Deliver by {clock(shown.load.dueAt)}</span>}
+        {shown.kind === 'load' && shown.load && <span>{goodsText(shown.load.cargo, shown.load.tonnes)}. {dueText(shown.load.dueAt)}</span>}
         {empty && <span>First {empty}</span>}
         {step.kind === 'rest' && isLast && <span>{lastRestText(truck)}</span>}
         {view?.why && <span className="is-bad">{view.state === 'gone' ? 'This load is gone. Somebody else has it, or the offer ran out.' : `${view.why.charAt(0).toUpperCase()}${view.why.slice(1)}.`}</span>}
         {reason && <span className="is-bad">{reason}</span>}
         {step.kind === 'load' && view?.state === 'impossible' && <FetchTrailer step={shown.kind === 'load' ? { ...step, load: shown.load } : step} onChange={(s) => plan.replace(key, s)} />}
       </>}
-      when={quote ? `${clock(quote.departsAt)} to ${clock(quote.arrivesAt)}` : null} spare={view?.time ? spareText(view.time) : view ? null : 'Working it out…'} isLate={isLate}
+      when={quote ? spanText(quote.departsAt, quote.arrivesAt) : null} spare={view?.time ? spareText(view.time) : view ? null : 'Working it out…'} isLate={isLate}
       left={quote && step.kind !== 'rest' ? leftText(step.kind, quote.profit) : null} isLoss={quote !== null && quote.profit < 0 && step.kind === 'load'}
       more={quote ? (step.kind === 'load' ? `pays ${money(quote.income)}, fuel ${money(quote.costs.fuel)}` : `${emptyText(quote.meters)}, fuel ${money(quote.costs.fuel)}`) : null}
       below={isOpen && canChoose && (step.kind === 'rest' ? <WhenField label="Rest until" value={step.until} onChange={(until) => plan.replace(key, { kind: 'rest', until })} />
