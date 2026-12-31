@@ -354,7 +354,9 @@ func TestNobodyNeedsToThinkOfFuel(t *testing.T) {
 		if math.Abs(same) > 1.5 {
 			t.Error("who does not care has to earn as much as before")
 		}
-		if more < 2 || more > 6 {
+		// The lower limit was 2% with 51 cities, and planning brought 3.2% and 2.3%. With 62, the
+		// cheap country is near for everybody, so the plan finds more cheap stations by itself.
+		if more < 1.5 || more > 6 {
 			t.Error("fuel must be worth a look, and not more than that")
 		}
 		if careless.emergencies+plans.emergencies > 0 {
