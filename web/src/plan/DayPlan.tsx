@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import type { City, DraftStep, Truck } from '../api';
 import { hour } from '../board/axis';
 import { isNotOpen, useNames } from '../cities';
@@ -17,9 +17,10 @@ import './plan.css';
 import { closer, PlanLine } from './PlanLine';
 import { FetchTrailer, hasOptions, StepOptions } from './StepOptions';
 import { CancelStep, RestBefore } from './steps';
-import type { Item, useDraft } from './useDraft';
+import { isStuck, type Item } from './desk';
+import type { useDraft } from './useDraft';
 import { WhenField } from './WhenField';
-import { dueText, lastRestText, leftText, reasonText, spanText, spareText, stepTitle } from './words';
+import { dueText, lastRestText, leftText, reasonText, spanText, spareText, stepTitle, stuckText } from './words';
 
 type Plan = ReturnType<typeof useDraft>;
 interface Props {
@@ -49,7 +50,24 @@ export function DayPlan({ truck, plan, cities, homeCity, speed, now, isPhone, on
   const booked = stepsOf(truck);
   const end = draft?.all.to ?? truck.trip?.to ?? truck.cityId;
   const endsAt = Math.max(now, draft?.all.endsAt ?? truck.trip?.arrivesAt ?? now);
-  const canBook = draft !== null && items.length > 0 && !isBusy && !isBooking && draft.why === null;
+  const stuck = items.flatMap((item, i) => (isStuck(item) ? [booked.length + i + 1] : []));
+  // The server books all or nothing, and a rest alone is nothing to book.
+  const hasTrip = items.some((i) => i.step.kind !== 'rest');
+  const canBook = draft !== null && hasTrip && stuck.length === 0 && !isBusy && !isBooking && draft.why === null;
+  const bookButton = useRef<HTMLButtonElement>(null);
+  const [wasCleaned, setCleaned] = useState(0);
+  // Both are only true until something new is in the plan.
+  if (wasCleaned > 0 && stuck.length > 0) setCleaned(0);
+  if (wasBooked && items.length > 0) setBooked(false);
+  /** The buttons go away with the last step, so the keyboard stays in the panel. */
+  const toPanel = () => bookButton.current?.closest<HTMLElement>('.panel')?.focus();
+  const clean = () => {
+    // This button goes away. The next thing to do is to book what is left.
+    if (stuck.length < items.length) bookButton.current?.focus();
+    else toPanel();
+    setCleaned(stuck.length);
+    plan.clean();
+  };
   return (
     <section className="day-plan" aria-label={`The day of ${truck.name}`}>
       <header className="dispatch-head">
@@ -68,16 +86,15 @@ export function DayPlan({ truck, plan, cities, homeCity, speed, now, isPhone, on
       <ol className="plan-steps" aria-label="The steps of the plan" aria-busy={isBusy}>
         <li className="plan-now"><span className="plan-n"><Icon name="trucks" /></span><p><b>{truckState(truck, now, names)}</b>{truck.trip && <span>Arrives {clock(truck.trip.arrivesAt)}</span>}</p></li>
         {booked.map((s, i) => <Booked key={s.step ?? s.freightId} truck={truck} step={s} n={i + 1} onCancelled={onCancelled} />)}
-        {items.map((item, i) => <Step key={item.key} truck={truck} speed={speed} item={item} n={booked.length + i + 1} count={items.length} plan={plan} at={i} />)}
+        {items.map((item, i) => <Step key={item.key} truck={truck} speed={speed} item={item} n={booked.length + i + 1} count={items.length} hasTrip={hasTrip} plan={plan} at={i} />)}
       </ol>
       {wasBooked && items.length === 0 && <p className="plan-done" role="status"><Icon name="done" />All of it is booked. {truck.name} goes on by itself.</p>}
       {draft && items.length === 0 && !draft.why && !wasBooked && <p className="plan-empty">{booked.length ? 'Nothing more is planned yet.' : 'Nothing is planned yet.'} Choose a load, or let {truck.name} drive or rest.</p>}
       {draft?.why && <p className="notice">{draft.why.charAt(0).toUpperCase() + draft.why.slice(1)}.</p>}
       {!draft && !error && <p className="hint" role="status">Looking at the plan…</p>}
-      {draft && !draft.why && <AddStep truck={truck} cities={cities} homeCity={homeCity} from={end} after={endsAt} onAdd={plan.add} />}
+      {draft && !draft.why && <AddStep truck={truck} cities={cities} homeCity={homeCity} from={end} after={endsAt} hasTrip={hasTrip} onAdd={plan.add} />}
       {(note !== null || items.length > 0) && (
         <footer className="plan-sum">
-          {note && <p className="notice" role="alert">{note}</p>}
           {draft && items.length > 0 && (
             <dl className="plan-total" aria-label="The whole draft">
               <div><dt>Empty</dt><dd>{kilometres(draft.sum.emptyMeters)}</dd></div>
@@ -87,13 +104,20 @@ export function DayPlan({ truck, plan, cities, homeCity, speed, now, isPhone, on
               {draft.sum.endsAt !== null && <div><dt>Done</dt><dd>{clock(draft.sum.endsAt)}</dd></div>}
             </dl>
           )}
-          {items.length > 0 && (
-            <div className="plan-bar">
+          <div className="plan-foot">
+            {(note || stuck.length > 0) && (
+              <div className="notice plan-note">
+                <p role="alert">{note ?? stuckText(stuck)}</p>
+                {stuck.length > 0 && <button type="button" className="action" aria-disabled={isBusy || isBooking} onClick={() => { if (!isBusy && !isBooking) clean(); }}>{stuck.length === 1 ? 'Take it out' : `Take ${stuck.length} steps out`}</button>}
+              </div>
+            )}
+            <p className="sr-only" role="status">{wasCleaned > 0 && stuck.length === 0 && !note && items.length > 0 && `${plural(wasCleaned, 'step')} taken out.`}</p>
+            {items.length > 0 && <div className="plan-bar">
               {draft && <p className="plan-left"><span>Left for you</span> <b className={draft.sum.profit < 0 ? 'is-bad' : undefined}>{money(draft.sum.profit)}</b></p>}
-              <button type="button" className="action" aria-disabled={!canBook} onClick={() => { if (canBook) void plan.book().then(setBooked); }}>{isBooking ? 'One moment…' : isBusy ? 'Working it out…' : 'Book it all'}</button>
-              <button type="button" className="plain" onClick={plan.clear}>Clear the draft</button>
-            </div>
-          )}
+              <button ref={bookButton} type="button" className="action" aria-disabled={!canBook} onClick={() => { if (canBook) void plan.book().then(setBooked); }}>{isBooking ? 'One moment…' : isBusy ? 'Working it out…' : 'Book it all'}</button>
+              <button type="button" className="plain" onClick={() => { toPanel(); plan.clear(); }}>Clear the draft</button>
+            </div>}
+          </div>
         </footer>
       )}
     </section>
@@ -139,7 +163,7 @@ function Booked({ truck, step: s, n, onCancelled }: { truck: Truck; step: Planne
   );
 }
 
-function Step({ truck, speed, item: { key, step, view }, n, at, count, plan }: { truck: Truck; speed: number; item: Item; n: number; at: number; count: number; plan: Plan }) {
+function Step({ truck, speed, item: { key, step, view }, n, at, count, hasTrip, plan }: { truck: Truck; speed: number; item: Item; n: number; at: number; count: number; hasTrip: boolean; plan: Plan }) {
   const names = useNames();
   const [isOpen, setOpen] = useState(false);
   const { isBusy } = plan;
@@ -149,7 +173,7 @@ function Step({ truck, speed, item: { key, step, view }, n, at, count, plan }: {
   const [isFirst, isLast] = [at === 0, at === count - 1];
   const isLate = view?.time != null && view.time.spareMs < 0;
   const reason = view?.time && reasonText(view.time);
-  const isBad = view !== null && view.state !== 'ok';
+  const isBad = isStuck({ view });
   const empty = quote && step.kind === 'load' ? emptyText(emptyMeters(quote.legs)) : null;
   const canChoose = step.kind === 'rest' || (quote !== null && hasOptions(quote));
   return (
@@ -157,7 +181,7 @@ function Step({ truck, speed, item: { key, step, view }, n, at, count, plan }: {
       details={<>
         {shown.kind === 'load' && shown.load && <span>{goodsText(shown.load.cargo, shown.load.tonnes)}. {dueText(shown.load.dueAt)}</span>}
         {empty && <span>First {empty}</span>}
-        {step.kind === 'rest' && isLast && <span>{lastRestText(truck)}</span>}
+        {step.kind === 'rest' && isLast && <span>{lastRestText(truck, hasTrip)}</span>}
         {view?.why && <span className="is-bad">{view.state === 'gone' ? 'This load is gone. Somebody else has it, or the offer ran out.' : `${view.why.charAt(0).toUpperCase()}${view.why.slice(1)}.`}</span>}
         {reason && <span className="is-bad">{reason}</span>}
         {step.kind === 'load' && view?.state === 'impossible' && <FetchTrailer step={shown.kind === 'load' ? { ...step, load: shown.load } : step} onChange={(s) => plan.replace(key, s)} />}
@@ -176,11 +200,14 @@ function Step({ truck, speed, item: { key, step, view }, n, at, count, plan }: {
 }
 
 /** Everything that is no load: an empty drive, a rest, and the way home for the night. */
-function AddStep({ truck, cities, homeCity, from, after, onAdd }: { truck: Truck; cities: readonly City[]; homeCity: string; from: string | null; after: number; onAdd: (steps: DraftStep[]) => void }) {
+function AddStep({ truck, cities, homeCity, from, after, hasTrip, onAdd }: { truck: Truck; cities: readonly City[]; homeCity: string; from: string | null; after: number; /** The draft has something that can be booked. */ hasTrip: boolean; onAdd: (steps: DraftStep[]) => void }) {
   const names = useNames();
   const { places } = usePostcards();
   const morning = nextAt(7, after);
   const isHome = from === homeCity;
+  // At the end of a plan, a rest only holds back a dispatcher. Any other truck stays at home by itself.
+  const rest: DraftStep[] = truck.own?.isPlanned ? [{ kind: 'rest', until: morning }] : [];
+  const steps = isHome ? (hasTrip ? rest : []) : [{ kind: 'drive' as const, to: homeCity }, ...rest];
   return (
     <div className="plan-add" role="group" aria-label="Add a step that is no load">
       <label>Drive empty to{' '}
@@ -191,7 +218,7 @@ function AddStep({ truck, cities, homeCity, from, after, onAdd }: { truck: Truck
         </select>
       </label>
       <button type="button" className="plain" onClick={() => onAdd([{ kind: 'rest', until: after + 2 * hour }])}>Add a rest</button>
-      <button type="button" className="plain" onClick={() => onAdd([...(isHome ? [] : [{ kind: 'drive' as const, to: homeCity }]), { kind: 'rest', until: morning }])}>{isHome ? `Stay in ${names.city(homeCity)}` : `Home to ${names.city(homeCity)}`} until {clock(morning)}</button>
+      {steps.length > 0 && <button type="button" className="plain" onClick={() => onAdd(steps)}>{isHome ? 'Stay in' : 'Home to'} {names.city(homeCity)}{rest.length > 0 && ` until ${clock(morning)}`}</button>}
     </div>
   );
 }

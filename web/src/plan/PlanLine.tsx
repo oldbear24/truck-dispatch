@@ -9,7 +9,7 @@ import { useSize } from '../hooks/useSize';
 import { Icon } from '../Icon';
 import { tripEnds } from '../names';
 import { planGoal } from './words';
-import type { Item } from './useDraft';
+import type { Item } from './desk';
 
 /** One piece of the line: a trip, or time in which the truck stands still by plan. */
 interface Piece { id: string; look: 'now' | 'booked' | 'draft' | 'rest'; /** The number of its step, or null for the trip on the road. */ n: number | null; name: string; startsAt: number; endsAt: number; parts: Part[]; lateBy: number }

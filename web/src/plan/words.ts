@@ -1,7 +1,7 @@
 import type { DraftStep, DraftStepView, Quote, StepTime, Truck } from '../api';
 import { stepsOf } from '../fleet';
 import { clock, duration, money } from '../format';
-import { endsBetween, type Names, tripEnds } from '../names';
+import { endsBetween, listText, type Names, tripEnds } from '../names';
 import { isAnytime } from '../panels/Money';
 
 const veryLong = 30 * 24 * 3_600_000;
@@ -56,8 +56,11 @@ export const leftText = (kind: 'load' | 'drive', profit: number): string =>
   (kind === 'drive' ? `Costs ${money(-profit)}` : profit < 0 ? `Loses ${money(-profit)}` : `${money(profit)} left`);
 
 /** A rest at the very end changes nothing for the player, only for a dispatcher. The server does no more with it. */
-export const lastRestText = ({ name, own }: Pick<Truck, 'name' | 'own'>): string =>
-  (own?.isPlanned ? `At the end of the plan, it only tells your dispatcher to leave ${name} alone until then.` : 'At the end of the plan, it does not count. It needs another step after it.');
+export const lastRestText = ({ name, own }: Pick<Truck, 'name' | 'own'>, hasTrip = true): string =>
+  (own?.isPlanned && hasTrip ? `At the end of the plan, it only tells your dispatcher to leave ${name} alone until then.` : 'At the end of the plan, it does not count. It needs another step after it.');
+
+/** Which steps stop the whole draft. */
+export const stuckText = (steps: readonly number[]): string => `${steps.length === 1 ? 'Step' : 'Steps'} ${listText(steps.map(String))} cannot be booked now.`;
 
 /** Only the first two next loads show the market where they end. */
 const openLoads = 2;

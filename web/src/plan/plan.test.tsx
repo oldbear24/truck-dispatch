@@ -11,7 +11,7 @@ import { cancelledText } from '../happenings';
 import { DayPlan, nextAt } from './DayPlan';
 import { fitTo, piecesOf } from './PlanLine';
 import { CancelStep, RestBefore } from './steps';
-import type { Item } from './useDraft';
+import type { Item } from './desk';
 import { toField } from './WhenField';
 import { lastRestText, leftText, reasonText, spanText, spareText, stepTitle, unseenText } from './words';
 
@@ -139,7 +139,10 @@ describe('the words of the plan', () => {
 
   it('are true about a rest at the end', () => {
     expect(lastRestText(base)).toMatch(/does not count/);
-    expect(lastRestText({ ...base, own: { isPlanned: true } as Truck['own'] })).toMatch(/dispatcher/);
+    const planned = { ...base, own: { isPlanned: true } as Truck['own'] };
+    expect(lastRestText(planned)).toMatch(/dispatcher/);
+    // Without a trip, nothing of the draft can be booked.
+    expect(lastRestText(planned, false)).toMatch(/does not count/);
   });
 
   it('say why no loads are to be seen where the plan ends', () => {
@@ -161,7 +164,7 @@ describe('the page of the plan', () => {
   const draft = (steps: DraftStepView[], why: string | null = null): Draft => ({ truckId: 1, version: 4, steps, why, booked: 0, room: 3, sum, all: sum });
   const page = (steps: DraftStepView[], more: object = {}, why: string | null = null) => renderToStaticMarkup(
     <DayPlan truck={base} cities={[]} homeCity="dresden" speed={4} now={now} isPhone={false} onCancelled={() => {}}
-      plan={{ draft: draft(steps, why), items: items(...steps), error: null, note: null, isBusy: false, isBooking: false, reload: async () => {}, add() {}, remove() {}, replace() {}, move() {}, clear() {}, book: async () => true, ...more }} />,
+      plan={{ draft: draft(steps, why), items: items(...steps), error: null, note: null, isBusy: false, isBooking: false, reload: async () => {}, add() {}, remove() {}, replace() {}, move() {}, clear() {}, clean() {}, book: async () => true, ...more }} />,
   ).replace(/<svg.*?<\/svg>/gs, '');
 
   it('shows the numbers of the server, and never its own', () => {
@@ -179,6 +182,34 @@ describe('the page of the plan', () => {
     const html = page([{ ...load, state: 'gone', why: 'this freight is no longer available', plan: null, time: null }], { note: 'Nothing was booked, because of step 1: this freight is no longer available.' });
     expect(html).toContain('This load is gone. Somebody else has it, or the offer ran out.');
     expect(html).toMatch(/role="alert"[^>]*>Nothing was booked, because of step 1/);
+    // It stands right above the button that was pressed, and that button could only fail again.
+    expect(html.indexOf('Nothing was booked')).toBeGreaterThan(html.indexOf('Customers pay'));
+    expect(html).toMatch(/>Take it out<\/button>/);
+    expect(html).toMatch(/aria-disabled="true"[^>]*>Book it all/);
+  });
+
+  it('names what stops the draft before anybody has pressed the button', () => {
+    const [gone, full]: DraftStepView[] = [{ ...load, state: 'gone', why: 'x', plan: null, time: null }, { ...load, freightId: 4, state: 'tooMany', why: 'y' }];
+    const html = page([gone!, load, full!]);
+    expect(html).toMatch(/role="alert"[^>]*>Steps 1 and 3 cannot be booked now\./);
+    expect(html).toContain('Take 2 steps out');
+    expect(page([load])).not.toMatch(/role="alert"|cannot be booked/);
+    expect(page([load])).toMatch(/aria-disabled="false"[^>]*>Book it all/);
+  });
+
+  it('offers a rest at home only to somebody who gets something from it', () => {
+    const at = (cityId: string, isPlanned: boolean, steps: DraftStepView[]) => renderToStaticMarkup(
+      <DayPlan truck={{ ...base, cityId, own: { isPlanned } as Truck['own'] }} cities={[]} homeCity="dresden" speed={4} now={now} isPhone={false} onCancelled={() => {}}
+        plan={{ draft: { ...draft(steps), all: { ...sum, to: cityId } }, items: items(...steps), error: null, note: null, isBusy: false, isBooking: false, reload: async () => {}, add() {}, remove() {}, replace() {}, move() {}, clear() {}, clean() {}, book: async () => true }} />);
+    expect(at('dresden', false, [load])).not.toMatch(/Stay in|Home to/);
+    expect(at('dresden', true, [])).not.toMatch(/Stay in|Home to/);
+    expect(at('dresden', true, [load])).toMatch(/Stay in .* until .*07:00/);
+    expect(at('kiel', false, [])).toMatch(/>Home to [^<>]*[a-z]<\/button>/);
+    expect(at('kiel', true, [])).toMatch(/Home to .* until .*07:00/);
+  });
+
+  it('books no rest alone', () => {
+    expect(page([rest])).toMatch(/aria-disabled="true"[^>]*>Book it all/);
   });
 
   it('books nothing while it works out the numbers, or without a driver', () => {

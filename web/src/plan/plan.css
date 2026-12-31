@@ -55,7 +55,10 @@
 
 .day-plan .dispatch-head .quiet { display: inline-flex; gap: 0.25rem; align-items: center; }
 .plan-sum { position: sticky; z-index: 2; bottom: -1.5rem; display: flex; flex-wrap: wrap; gap: 0.625rem 2rem; align-items: center; margin: 0 -1.25rem -1.5rem; padding: 0.875rem 1.25rem 1.125rem; background: var(--asphalt); border-top: 1px solid var(--line); }
-.plan-sum > .notice { flex: 1 0 100%; }
+.plan-foot { display: contents; }
+.plan-note { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; order: -1; }
+.plan-note p { flex: 1 1 14rem; margin: 0; }
+.plan-note button { min-height: 2.75rem; }
 .plan-total { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 0.25rem 1.75rem; }
 .plan-total > div { display: grid; }
 .plan-total dt, .plan-left span { font-size: 0.875rem; color: var(--haze); }
@@ -91,9 +94,9 @@
   .plan-add :is(select, .plain) { width: 100%; }
   .plan-add label { display: grid; gap: 0.25rem; width: 100%; }
   .plan-sum { display: contents; }
-  .plan-sum > .notice { margin-inline: 0.75rem; }
   .plan-total { gap: 0.25rem 1.25rem; margin-inline: 0.75rem; }
-  .plan-bar { position: sticky; z-index: 4; bottom: 0; padding: 0.5rem 0.75rem; background: var(--asphalt); border-top: 1px solid var(--line); }
+  /* What went wrong stays right above the button that was pressed. */
+  .plan-foot { position: sticky; z-index: 4; bottom: 0; display: grid; gap: 0.5rem; padding: 0.5rem 0.75rem; background: var(--asphalt); border-top: 1px solid var(--line); }
   .plan-left { margin-right: auto; text-align: left; }
   .plan-left b { font-size: 1.25rem; }
 }

@@ -5,7 +5,7 @@ import { whereabouts } from '../fleet';
 // The drafts that this page has seen, so that the board can show them without asking for each vehicle again and again.
 let known: ReadonlyMap<number, Draft> = new Map();
 const listeners = new Set<() => void>();
-const seen = () => known;
+export const seen = () => known;
 const listen = (tell: () => void) => { listeners.add(tell); return () => { listeners.delete(tell); }; };
 
 export function knowDraft(draft: Draft): void {
@@ -21,6 +21,21 @@ export function forgetDrafts(): void {
 /** Changes whenever the draft of a truck has to be worked out again. */
 export const draftTrigger = (truck: Truck | undefined) => (truck ? `${whereabouts([truck])} ${truck.trip?.arrivesAt} ${truck.driver?.name}` : '');
 
+/**
+ * Asks for the drafts of a fleet, one after the other, and tells knowDraft. A vehicle is asked for again only after something
+ * has happened to it, or if there was no answer.
+ * @param asked What each vehicle was like when its draft was asked for. This changes it.
+ */
+export async function askDrafts(fleet: readonly Truck[], asked: Map<number, string>, isOver: () => boolean, get = getDraft): Promise<void> {
+  for (const truck of fleet) {
+    const now = draftTrigger(truck);
+    if (!truck.steps || asked.get(truck.id) === now) continue;
+    const draft = await get(truck.id).catch(() => null);
+    if (isOver()) return;
+    if (draft) { asked.set(truck.id, now); knowDraft(draft); }
+  }
+}
+
 /** All drafts of the fleet. Each one is asked for once, one after the other, and again only after something has happened to its vehicle. */
 export function useKnownDrafts(fleet: readonly Truck[]): ReadonlyMap<number, Draft> {
   const drafts = useSyncExternalStore(listen, seen, seen);
@@ -30,15 +45,7 @@ export function useKnownDrafts(fleet: readonly Truck[]): ReadonlyMap<number, Dra
   const trigger = fleet.map(draftTrigger).join();
   useEffect(() => {
     let isOver = false;
-    (async () => {
-      for (const truck of latest.current) {
-        const now = draftTrigger(truck);
-        if (!truck.steps || asked.current.get(truck.id) === now) continue;
-        const draft = await getDraft(truck.id).catch(() => null);
-        if (isOver) return;
-        if (draft) { asked.current.set(truck.id, now); knowDraft(draft); }
-      }
-    })();
+    void askDrafts(latest.current, asked.current, () => isOver);
     return () => { isOver = true; };
   }, [trigger]);
   return drafts;
