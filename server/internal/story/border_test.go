@@ -20,6 +20,12 @@ func TestBorderIsWordForWord(t *testing.T) {
 			t.Errorf("not in docs/STORY.md: %s", want)
 		}
 	}
+	_, text, _ = strings.Cut(string(document), "## The rest of Poland")
+	text = regexp.MustCompile(`\s*\n(> )?\s*`).ReplaceAllString(text, " ")
+	p := PartsOfTheMap["eastern-poland"]
+	if want := " Some days before: " + p.Before + " On the day: " + p.OnTheDay + " # "; len(PartsOfTheMap) != 1 || p.Before == "" || !strings.HasPrefix(text, want) {
+		t.Errorf("not in docs/STORY.md: %s", want)
+	}
 	if got := AtBorder("{towns} to {region}", "the moon", []string{"A", "B", "C"}); got != "A, B and C to the moon" {
 		t.Errorf("got %q", got)
 	}

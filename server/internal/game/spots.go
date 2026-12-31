@@ -136,7 +136,7 @@ func (g *Game) spotOn(ctx context.Context, tx pgx.Tx, road int64, list []roadSto
 func (g *Game) nearPoint(here routing.LonLat) string {
 	near, least := "here", math.Inf(1)
 	for _, s := range stops.All() {
-		if g.isStopBehind(s.ID) {
+		if g.IsStopBehind(s.ID) {
 			continue
 		}
 		if d := routing.Distance(here, routing.LonLat{Lon: s.Lon, Lat: s.Lat}); d < least && s.Near != "" {

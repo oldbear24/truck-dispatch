@@ -639,7 +639,7 @@ func (g *Game) FuelToday() FuelToday {
 		f.Cities[id] = CityFuel{prices.in(id), before.in(id)}
 	}
 	for _, s := range stops.All() {
-		if s.Trucks && s.Fuel && !g.isStopBehind(s.ID) {
+		if s.Trucks && s.Fuel && !g.IsStopBehind(s.ID) {
 			f.Stations[s.ID] = prices.at(s)
 		}
 	}

@@ -315,7 +315,7 @@ A place that no truck reaches. The first van of a company that unloads there sen
 
 ## Opening a border
 
-**A draft: the owner has not read these texts yet.** Whoever changes one, changes it here first, and never in the code only.
+**The owner approved these texts on 31 December 2026.** Whoever changes one, changes it here first, and never in the code only.
 {region} is the new part of the map, such as "middle and eastern Poland", and {towns} are three cities near the border.
 
 The news, before the cities send for help:

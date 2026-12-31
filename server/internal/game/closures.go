@@ -355,7 +355,7 @@ var forTrucks = sync.OnceValue(func() (list []stops.Stop) {
 
 // stopsForTrucks leaves out those behind a closed border.
 func (g *Game) stopsForTrucks() []stops.Stop {
-	return slices.DeleteFunc(slices.Clone(forTrucks()), func(s stops.Stop) bool { return g.isStopBehind(s.ID) })
+	return slices.DeleteFunc(slices.Clone(forTrucks()), func(s stops.Stop) bool { return g.IsStopBehind(s.ID) })
 }
 
 // beginNextClosure closes a stop somewhere. It reports whether it has found one.

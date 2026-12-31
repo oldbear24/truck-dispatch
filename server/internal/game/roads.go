@@ -422,6 +422,9 @@ func (p *roadPlan) missing() (queue []way) {
 	}
 	for i := range len(p.cities) - 1 {
 		for _, city := range p.cities {
+			if i >= len(others[city]) {
+				continue // a border has closed since the plan began, which only happens in tests
+			}
 			if i >= nearCities {
 				for _, w := range p.g.waysTo(city, others[city][i], a[city].allGoods()) {
 					add(w)

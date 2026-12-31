@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -107,10 +108,18 @@ func (g *Game) citiesBehind() []string {
 	return list
 }
 
-// isStopBehind is the same for a stop on the road.
-func (g *Game) isStopBehind(id string) bool {
+// IsStopBehind is the same for a stop on the road.
+func (g *Game) IsStopBehind(id string) bool {
 	b := g.behind.Load()
 	return b != nil && len(b.parts) > 0 && b.parts[stops.Later()[id]]
+}
+
+// ClosedParts returns the names of the parts of the map that nobody can reach yet.
+func (g *Game) ClosedParts() (list []string) {
+	if b := g.behind.Load(); b != nil {
+		list = slices.Sorted(maps.Keys(b.parts))
+	}
+	return list
 }
 
 // othersOf returns the other cities that one can reach some day without waiting for a border, the
@@ -209,6 +218,9 @@ func (g *Game) beginBorder(ctx context.Context, tx pgx.Tx, region string, warnin
 		return err
 	}
 	if warning > 0 {
+		if err := g.tell(ctx, tx, story.PartsOfTheMap[region].Before, now, ends); err != nil {
+			return err
+		}
 		if err := g.tell(ctx, tx, g.atBorder(story.Border.Soon, region), now, starts); err != nil {
 			return err
 		}
@@ -230,9 +242,19 @@ func (g *Game) atBorder(text, region string) string {
 	return story.AtBorder(text, b.name, towns)
 }
 
-// tell puts a message into the news of everybody.
+// tell puts a message into the news of everybody, if there is one. Of two at the same moment, the
+// later one stands above the other.
 func (g *Game) tell(ctx context.Context, tx pgx.Tx, text string, from, until time.Time) error {
+	if text == "" {
+		return nil
+	}
 	_, err := tx.Exec(ctx, `INSERT INTO news (text, starts_at, ends_at) VALUES ($1, $2, $3)`, text, from, until)
+	return err
+}
+
+// untell takes such messages away, because they are not true any more.
+func untell(ctx context.Context, tx pgx.Tx, texts ...string) error {
+	_, err := tx.Exec(ctx, `DELETE FROM news WHERE company_id IS NULL AND text = ANY ($1)`, texts)
 	return err
 }
 
@@ -251,6 +273,9 @@ func (g *Game) stepAtBorder(ctx context.Context, tx pgx.Tx, p borderStepPayload)
 	if !p.Opens {
 		if e.starts.UnixMilli() != p.At || !now.Before(e.ends) {
 			return false, nil
+		}
+		if err := untell(ctx, tx, g.atBorder(story.Border.Soon, p.Region)); err != nil { // an admin can begin earlier
+			return false, err
 		}
 		if err := g.tell(ctx, tx, g.atBorder(story.Border.Begins, p.Region), now, e.ends); err != nil {
 			return false, err
@@ -271,10 +296,14 @@ func (g *Game) stepAtBorder(ctx context.Context, tx pgx.Tx, p borderStepPayload)
 	if len(help) == 0 {
 		text = story.Border.OpenedAlone
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM news WHERE company_id IS NULL AND text = ANY ($1)`, []string{g.atBorder(story.Border.Soon, p.Region), g.atBorder(story.Border.Begins, p.Region)}); err != nil {
-		return false, err // nobody has to help any more
+	if err := untell(ctx, tx, g.atBorder(story.Border.Soon, p.Region), g.atBorder(story.Border.Begins, p.Region), story.PartsOfTheMap[p.Region].Before); err != nil {
+		return false, err
 	}
-	return true, g.tell(ctx, tx, g.atBorder(text, p.Region), now, g.gameDays(now, openedNewsLast))
+	until := g.gameDays(now, openedNewsLast)
+	if err := g.tell(ctx, tx, story.PartsOfTheMap[p.Region].OnTheDay, now, until); err != nil {
+		return false, err
+	}
+	return true, g.tell(ctx, tx, g.atBorder(text, p.Region), now, until)
 }
 
 // afterOpening lets the new cities live: they get a market and weather, and the server learns

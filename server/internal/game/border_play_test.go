@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -125,9 +126,11 @@ type oldTable struct {
 	lines []string
 }
 
+// routeIDs are the names of roads for the page, which are pure chance.
+var routeIDs = regexp.MustCompile(`"routeId": "[0-9a-f-]{36}"`)
+
 // inTables reads all tables of a version, or the given ones. What the server works out in the
-// background for everybody does not count, and neither do the names of roads for the page, which
-// are pure chance. A condition can leave out what is new.
+// background for everybody does not count. A condition can leave out what is new.
 func (w *world) inTables(only map[string]oldTable, where map[string]string) map[string]oldTable {
 	w.t.Helper()
 	ctx := context.WithoutCancel(w.t.Context())
@@ -149,16 +152,19 @@ func (w *world) inTables(only map[string]oldTable, where map[string]string) map[
 		if condition == "" {
 			condition = "true"
 		}
-		rows, err := w.db.Query(ctx, `SELECT to_jsonb(q)::text FROM (SELECT "`+strings.Join(x.Columns, `", "`)+`" FROM "`+name+`" WHERE `+condition+`) q ORDER BY 1`)
+		rows, err := w.db.Query(ctx, `SELECT to_jsonb(q)::text FROM (SELECT "`+strings.Join(x.Columns, `", "`)+`" FROM "`+name+`" WHERE `+condition+`) q `)
 		must(w.t, err)
 		var line string
-		h := sha256.New()
 		for rows.Next() {
 			must(w.t, rows.Scan(&line))
-			x.lines = append(x.lines, line)
-			h.Write([]byte(line + "\n"))
+			x.lines = append(x.lines, routeIDs.ReplaceAllString(line, `"routeId": ""`))
 		}
 		must(w.t, rows.Err())
+		slices.Sort(x.lines)
+		h := sha256.New()
+		for _, line := range x.lines {
+			h.Write([]byte(line + "\n"))
+		}
 		x.Rows, x.Hash = len(x.lines), hex.EncodeToString(h.Sum(nil))[:16]
 		list[name] = x
 	}

@@ -139,7 +139,7 @@ type sign struct {
 // signs are all stops and places.
 func (g *Game) signs() (list []sign) {
 	for _, s := range stops.All() {
-		if g.isStopBehind(s.ID) {
+		if g.IsStopBehind(s.ID) {
 			continue
 		}
 		list = append(list, sign{routing.LonLat{Lon: s.Lon, Lat: s.Lat}, s.Country})

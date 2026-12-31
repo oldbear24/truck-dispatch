@@ -315,6 +315,11 @@ func (g *Game) followMap(ctx context.Context) error {
 		return err
 	}
 	if hasGrown {
+		// After an opening, the new cities have their markets and weather already. This is for
+		// the case that something has gone wrong then.
+		if err := errors.Join(g.openMarkets(ctx), g.startDays(ctx)); err != nil {
+			return err
+		}
 		g.LearnRoads(ctx)
 	}
 	return g.renewRoads(ctx)

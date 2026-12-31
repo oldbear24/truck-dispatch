@@ -39,6 +39,8 @@ type server struct {
 	accounts *account.Accounts
 	hub      *hub
 	cfg      Config
+
+	stopList stopList
 }
 
 // New returns the handler for the whole site. It takes over g.OnTruckChange
