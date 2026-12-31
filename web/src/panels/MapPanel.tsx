@@ -260,7 +260,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
               {/* Whoever looks for a place sees only what matters for it. */}
               {!wish && <>
               {isShown && hasDriven && <DrivenRoads map={map} fleet={fleet} />}
-              <SightSigns map={map} selected={sight} now={tick} onSelect={(id) => (id === address.place ? leave() : go({ panel: 'map', place: id }))} onClose={() => leave()} />
+              <SightSigns map={map} fleet={fleet} selected={sight} now={tick} onSelect={(id) => (id === address.place ? leave() : go({ panel: 'map', place: id }))} onClose={() => leave()} />
               <StopSigns map={map} isShown={isShown} hasPrices={hasPrices} closed={closedIds} />
               <ClosedSigns map={map} list={closed} selected={closure} now={tick} onSelect={(id) => (id === address.closed ? leave() : go({ panel: 'map', closed: id }))} onClose={() => leave()} />
               <TroubleSigns map={map} list={present} selected={trouble} speed={speed} now={tick} onSelect={(id) => (id === address.trouble ? leave() : go({ panel: 'map', trouble: id }))} onClose={() => leave()} />

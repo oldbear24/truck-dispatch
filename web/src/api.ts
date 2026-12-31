@@ -274,7 +274,7 @@ export interface Trip extends Pulling {
 }
 
 /** A vehicle that was stopped on its way stands at a real stop beside the road. Only its owner sees the load that is still on it. */
-export interface Standing { stop: Stop; since: number; /** The road on which it came, and how far it has driven on it. Missing on an older server. */ routeId?: string; drivenMs?: number; load: Pick<Freight, 'from' | 'to' | 'fromPlace' | 'toPlace' | 'cargo' | 'tonnes' | 'reward' | 'dueAt'> | null }
+export interface Standing { stop: Stop; /** The nearest one. Missing on an older server. */ city?: string; since: number; /** The road on which it came, and how far it has driven on it. Missing on an older server. */ routeId?: string; drivenMs?: number; load: Pick<Freight, 'from' | 'to' | 'fromPlace' | 'toPlace' | 'cargo' | 'tonnes' | 'reward' | 'dueAt'> | null }
 
 /** What the player can do with a trip that runs, see stop/. */
 export interface StopChoice {

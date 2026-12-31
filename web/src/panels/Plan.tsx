@@ -17,6 +17,7 @@ import { stopText, stopsOf } from '../road/stops';
 import { endsAt, fitText } from '../text';
 import { HeavyLine, HeavyNote, NoTrailerPart, riskText, Swap, TakeAlong, TakeThere, TrailerFact } from '../trailers/PlanParts';
 import { marketText } from '../stop/later';
+import { cityBeside } from '../cards/special';
 import { WearLine } from '../care/CarePart';
 import { Steps } from '../trailers/Steps';
 import { LoadTags } from '../trailers/Tags';
@@ -72,10 +73,12 @@ export function Plan(props: Props) {
   const from = freight?.from ?? truck.cityId;
   const stop = truck.at?.stop;
   const to = freight ? freight.to : (order as { to: string }).to;
+  /** The city beside a special place, where the van just goes to see it. */
+  const beside = freight ? null : cityBeside(to);
   const [foot, setFoot] = useState<HTMLElement | null>(null);
   const ends = freight && loadEnds(names, freight);
   // The others can never take this load, so nobody has to read about them.
-  const choices = freight || order.fetch ? fleet.filter((t) => t.type === (freight?.vehicle ?? 'truck')) : fleet;
+  const choices = freight || order.fetch ? fleet.filter((t) => t.type === (freight?.vehicle ?? 'truck')) : beside !== null ? fleet.filter((t) => t.type === 'van') : fleet;
   const there = freight ? [] : trailers?.filter((t) => t.cityId === to && isFree(t)) ?? [];
 
   const sign = (
@@ -91,7 +94,7 @@ export function Plan(props: Props) {
       <div className="scroll plan">
         <div className="plan-head">
           {sign}
-          {notes && !(freight && isLocal(freight)) && <Seen city={to} notes={notes} />}
+          {notes && beside === null && !(freight && isLocal(freight)) && <Seen city={to} notes={notes} />}
           <fieldset className="choose-truck">
             <legend>{freight ? typeName[freight.vehicle] : 'Vehicle'}</legend>
             {choices.map((t) => (
@@ -108,8 +111,8 @@ export function Plan(props: Props) {
         {/* The server knows best whether there is a trailer, and where the nearest one stands. */}
         {canTake(fit) || fit.kind === 'noTrailer' ? <Trip key={`${truck.id}/${fit.kind}/${kind}`} {...props} order={order} truck={truck} freight={freight} fit={fit} foot={foot} isSending={isSending} onSending={setIsSending} /> : (
           <>
-            <CannotTake fit={fit} truck={truck} freight={freight} hasOthers={choices.some((t) => t !== truck)} onPlan={onPlan} />
-            {from && (freight || from !== to) && <div className="plan-side"><RoadMap from={from} to={to} legs={freight ? [driveOf(freight)] : []} /></div>}
+            <CannotTake isSight={beside !== null} fit={fit} truck={truck} freight={freight} hasOthers={choices.some((t) => t !== truck)} onPlan={onPlan} />
+            {from && (freight || (from !== to && beside === null)) && <div className="plan-side"><RoadMap from={from} to={to} legs={freight ? [driveOf(freight)] : []} /></div>}
           </>
         )}
       </div>
@@ -141,6 +144,8 @@ interface TripProps extends Props {
 /** The plan of the server for one truck, and the button that makes it happen. */
 function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSending, onPlan, onDone, onRefused }: TripProps) {
   const names = useNames();
+  const goal = freight ? freight.to : (order as { to: string }).to;
+  const beside = freight ? null : cityBeside(goal);
   const isNext = fit.kind === 'next' || (fit.kind === 'noTrailer' && fit.isNext);
   const isFar = emptyFrom(fit) !== null;
   const { quote, error, isRefused, lacks, reload, send, fuel, chooseFuel, isServiceIn, chooseService, isServiceChosen, isChanging, lostFuel } = useOrder({ order, truck, isNext, isSending, onSending, onDone, onRefused });
@@ -182,7 +187,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
         {quote?.fetches ? <Steps quote={quote} load={freight} /> : !isRefused && quote && <Swap trailer={quote.trailer} city={quote.from} />}
         {!quote?.fetches && <Approach legs={legs}>The load waits there. {isFar ? 'Nobody pays for this drive, but it costs as much as any other. The numbers below include it.' : 'Nobody pays for this short drive, so the trip costs a little more.'}</Approach>}
         {quote && <WearLine wear={quote.wear} truck={truck} speed={speed} />}
-        {market && <p className="hint">{market}</p>}
+        {beside !== null ? <p className="hint">Without a special load, there is no postcard.</p> : market && <p className="hint">{market}</p>}
         {quote && <OnTheWay {...quote} speed={speed} />}
         <dl className="load">
           {freight && <><dt>Cargo</dt><dd>{goodsText(freight.cargo, freight.tonnes)}<LoadTags load={freight} /></dd></>}
@@ -215,7 +220,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
         {quote && <Breakdown caption={freight ? 'What this trip earns' : 'What this trip costs'} reward={freight?.reward ?? null} penalty={quote.penalty} costs={quote.costs} profit={quote.profit} />}
       </div>
       <div className="plan-side">
-        <RoadMap from={freight?.from ?? truck.cityId ?? ''} fromStop={truck.at?.stop} to={freight ? freight.to : (order as { to: string }).to} legs={legs} plan={quote ?? undefined} />
+        <RoadMap from={freight?.from ?? truck.cityId ?? ''} fromStop={truck.at?.stop} to={beside ?? goal} legs={legs} plan={quote ?? undefined} />
         {quote && <Tachograph segments={quote.segments} legs={quote.legs} fuel={quote.fuel} speed={speed} />}
       </div>
       {foot && createPortal(actions, foot)}
@@ -224,7 +229,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
 }
 
 /** The truck cannot do this from where it is. */
-function CannotTake({ fit, truck, freight, hasOthers, onPlan }: { fit: Fit; truck: Truck; freight: Freight | null; hasOthers: boolean } & Pick<Props, 'onPlan'>) {
+function CannotTake({ isSight, fit, truck, freight, hasOthers, onPlan }: { fit: Fit; truck: Truck; freight: Freight | null; hasOthers: boolean; /** The van just goes to see a special place. */ isSight: boolean } & Pick<Props, 'onPlan'>) {
   const cityName = useCityName();
   const name = truck.name;
   if (fit.kind === 'away' && freight) {
@@ -240,7 +245,8 @@ function CannotTake({ fit, truck, freight, hasOthers, onPlan }: { fit: Fit; truc
     taken: `${name} already has two next loads. Wait until the ${truck.type} has started one of them, or cancel one.`,
     elsewhere: `${name} is on its way to another city, so it cannot pick up this load.`,
     onRoad: `${name} is on the road. Only paid loads can be booked ahead, not empty trips.`,
-    there: `${name} is already in this city.`,
+    there: `${name} is already ${isSight ? 'there' : 'in this city'}.`,
+    away: `${name} is not in the city beside this place, and no van knows the way from further away.`,
     noDriver: `Nobody drives ${name}. Choose a driver first.`,
     wrongType: freight ? `${name} is a ${truck.type}, and this load is for a ${freight.vehicle}.` : '',
   };

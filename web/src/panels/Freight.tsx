@@ -3,7 +3,9 @@ import type { City, Freight as Offer, Order, Truck, VehicleType } from '../api';
 import type { Address } from '../address';
 import { Cities, isNotOpen, notOpenText, useCityName, useNames, usePlaceName } from '../cities';
 import { countryOf } from '../country';
-import { emptyGoals, endOf, nextLoads } from '../fleet';
+import { usePostcards } from '../cards/postcards';
+import { isSpecial } from '../cards/special';
+import { fitOf, emptyGoals, endOf, nextLoads } from '../fleet';
 import { clock, kilometres, money, perKm, plural } from '../format';
 import { type Sorting, goodsText, payPerKm, sortFreight } from '../freight';
 import type { Market } from '../hooks/useMarket';
@@ -108,7 +110,7 @@ export function Freight({ address, market, notes, cities, fleet, speed, onDone }
       {order && fleet.length > 0 ? (
         <Plan key={`${'to' in order ? order.to : order.freight.id} ${order.fetch?.id}`} order={order} truckId={address.truck} fleet={fleet} notes={notes} speed={speed}
           isOpen={!offer || (market.byCity.get(offer.from)?.some((f) => f.id === offer.id) ?? true)}
-          paid={'to' in order ? [...market.byCity.values()].flat().filter((f) => f.to === order.to) : []}
+          paid={'to' in order ? [...market.byCity.values()].flat().filter((f) => (isSpecial(order.to) ? f.toPlace : f.to) === order.to) : []}
           onPlan={(o, truck) => go({ panel: 'freight', from, vehicle: fleet.find((t) => t.id === truck)?.type, ...('to' in o ? { isEmpty: true, city: o.to } : { offer: o.freight.id }), truck, fetch: o.fetch?.id })}
           onDone={onDone} onRefused={market.reload} />
       ) : address.offer !== undefined ? (
@@ -258,6 +260,8 @@ function Start({ fleet, vehicle, cities, notes, from, loads, pointed }: Pick<Pro
   const parked = fleet.filter((t) => t.cityId || (t.at && !t.at.load));
   const late = parked.filter((t) => (t.own?.looksLaterUntil ?? 0) > Date.now());
   const goals = emptyGoals(cities.filter((c) => !isNotOpen(c)), parked);
+  const { places, data } = usePostcards();
+  const sights = places.flatMap((p) => { const van = parked.find((t) => fitOf(t, { to: p.id }).kind === 'now'); return van ? [{ ...p, van }] : []; });
   const closed = cities.filter(isNotOpen).map((c) => c.name);
   const goal = ({ city: c, truck }: (typeof goals)[number]) => (
     <li key={c.id}>
@@ -278,6 +282,21 @@ function Start({ fleet, vehicle, cities, notes, from, loads, pointed }: Pick<Pro
       </section>
       {goals.length > 0 ? (
         <section className="plan-facts to-cities">
+          {sights.length > 0 && (
+            <>
+              <h2>Special places</h2>
+              <ul className="places">
+                {sights.map((p) => (
+                  <li key={p.id}>
+                    <Link to={{ panel: 'freight', isEmpty: true, city: p.id, from, vehicle, truck: p.van.id }} data-choice={`city-${p.id}`}>
+                      {p.name} <abbr title={countryOf(p.country).name}>{countryOf(p.country).sign}</abbr>
+                      <small>{data?.closed.some((c) => c.place === p.id) ? 'Closed in winter' : data?.cards.some((c) => c.place === p.id) ? 'You have its postcard' : 'Only for vans'}</small>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           <h2>Drive empty to another city</h2>
           <p className="hint">You pay for this trip yourself, and you see the freight as soon as the {vehicle} is on its way{late.length > 0 && `, but a little later with ${listText(late.map((t) => t.name))}`}. The nearest cities come first, and the notes are from earlier visits.</p>
           <ul className="places">

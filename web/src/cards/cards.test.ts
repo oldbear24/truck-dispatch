@@ -50,6 +50,13 @@ describe('a special place', () => {
     expect(['ksiaz', 'wroclaw-bielany'].map((p) => fitOf(van(p), { to: 'wroclaw' }).kind)).toEqual(['now', 'there']);
   });
 
+  it('can be seen without a load, by a van in the city beside it', () => {
+    learnLoads([{ id: 'ksiaz', city: 'wroclaw', load: 'x' }] as NonNullable<World['specialPlaces']>);
+    const at = (cityId: string, placeId: string, type = 'van') => ({ id: 1, type, cityId, placeId, trip: null, own: { driver: {} } }) as unknown as Truck;
+    const all = [at('wroclaw', 'wroclaw-bielany'), at('prague', 'prague-ricany'), at('wroclaw', 'ksiaz'), at('wroclaw', 'wroclaw-bielany', 'truck')];
+    expect(all.map((t) => fitOf(t, { to: 'ksiaz' }).kind)).toEqual(['now', 'away', 'there', 'wrongType']);
+  });
+
   it('has its own name in a sentence', () => {
     const list = [{ id: 'port', name: 'Alberthafen river port', kind: 'port' }, { id: 'bastei', name: 'Bastei', kind: 'special' }] as Place[];
     const names: Names = { city: () => 'Dresden', place: (id) => list.find((p) => p.id === id) };

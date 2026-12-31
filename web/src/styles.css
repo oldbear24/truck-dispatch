@@ -225,6 +225,7 @@ summary:hover { color: var(--headlight); }
 .empty-trip { display: grid; grid-template-columns: 2.75rem 1fr; gap: 0.375rem 0.5rem; align-items: center; margin-top: 0.875rem; padding-top: 0.875rem; border-top: 1px solid var(--line); }
 .empty-trip .plain { grid-column: 2; justify-self: start; }
 .to-cities { margin-top: 1.75rem; }
+.to-cities ul + h2 { margin-top: 1.25rem; }
 :is(.for-loads, .to-cities) .hint { margin-top: 0.25rem; }
 .where { display: grid; gap: 0.25rem; margin-top: 0.75rem; }
 .where li { display: flex; gap: 0.5rem; align-items: center; }
