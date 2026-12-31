@@ -51,7 +51,7 @@ const (
 	// see look_test.go in the package sim. A truck can still stop at the next place. But if
 	// it has driven for less than lookAfter by then, its company sees the loads of its goals
 	// only so long after it leaves, for the time of lookPause.
-	lookAfter = time.Hour          // of driving, in game time
+	lookAfter = 90 * time.Minute   // of driving, in game time. It was 60 with 51 cities.
 	lookPause = 4 * 24 * time.Hour // real time
 
 	// soon is game time that the driver needs to hear of it.
