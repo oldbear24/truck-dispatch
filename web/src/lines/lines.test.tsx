@@ -56,6 +56,12 @@ describe('the page of a line', () => {
     expect(at({})).toContain('It has driven 348 km of 695 km');
   });
 
+  it('says from when a train can be loaded again while it is unloaded', () => {
+    const html = page(line({ carriers: [carrier({ parts: [{ startsAt: now - 10 * min, endsAt: now - min, fromMeters: 0, toMeters: 695_000 }] })] }));
+    expect(html).toMatch(/Is at West terminal and is being unloaded\. You can load it again from <b>12:20/);
+    expect(html).toContain('href="/map?carrier=3"');
+  });
+
   it('asks what to do after a breakdown, also while another train is loaded', () => {
     const emergency = { kind: 'locomotive', at: now - min, decideUntil: now + 4 * min, meters: 200_000, choices: [{ id: 'wait', price: 40_000, lasts: 8 * min }, { id: 'hire', price: 180_000, lasts: 2 * min }], safe: 'wait', chosen: null, goesOnAt: null };
     const l = line({ carriers: [carrier({ emergency }), { ...carrier(null), id: 4, number: 2 }] });

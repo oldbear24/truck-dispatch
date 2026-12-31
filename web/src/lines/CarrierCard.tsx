@@ -28,7 +28,7 @@ export function CarrierCard({ line, carrier, paint, now }: { line: Line; carrier
   const isAway = trip !== null && now >= trip.departsAt;
   const load = trip?.loads.length ? plural(trip.loads.length, 'load') : 'nothing';
   const goesOnAt = broken?.goesOnAt ?? 0;
-  const still = !isAway || isMoving ? '' : goesOnAt > now ? ` It stands still until ${clock(goesOnAt)}.` : ' It is being unloaded.';
+  const isUnloading = isAway && now >= (trip.parts.at(-1)?.endsAt ?? Infinity);
   const cancel = async () => {
     if (await run(trip!.id, (key) => cancelTrip(carrier.id, key)) !== undefined) void reloadLines();
   };
@@ -38,13 +38,14 @@ export function CarrierCard({ line, carrier, paint, now }: { line: Line; carrier
         <div>
           <h3>{name} {carrier.number}</h3>
           {!trip && <p>Stands at {stopName(line, carrier.stop)}. {store}{more}.</p>}
-          {trip && !isAway && <p>Leaves {stopName(line, trip.from)} at <b>{clock(trip.departsAt)}</b>, in {duration(trip.departsAt - now)}, with {load}. It is at {stopName(line, trip.to)} at {clock(trip.arrivesAt)}.{coming > 0 && ` ${coming} of them ${coming === 1 ? 'is' : 'are'} still on a truck.`}</p>}
-          {trip && isAway && <p>On its way to {stopName(line, trip.to)} with {load}. {isOpenQuestion(broken) ? 'It has broken down.' : <>It is there at <b>{clock(trip.arrivesAt)}</b>, in {duration(trip.arrivesAt - now)}.{still}</>}</p>}
+          {trip && !isAway && <p>Leaves {stopName(line, trip.from)} at <b>{clock(trip.departsAt)}</b>, in {duration(trip.departsAt - now)}, with {load}. It is at {stopName(line, trip.to)} at {clock(trip.arrivesAt)}.{coming > 0 && ` ${coming} of the loads ${coming === 1 ? 'is' : 'are'} still on ${coming === 1 ? 'its' : 'their'} way to the ${low}.`}</p>}
+          {trip && isUnloading && <p>Is at {stopName(line, trip.to)} and is being unloaded. You can load it again from <b>{clock(trip.arrivesAt)}</b>.</p>}
+          {trip && isAway && !isUnloading && <p>On its way to {stopName(line, trip.to)} with {load}. {isOpenQuestion(broken) ? 'It has broken down.' : <>It is there at <b>{clock(trip.arrivesAt)}</b>, in {duration(trip.arrivesAt - now)}.{!isMoving && goesOnAt > now && ` It stands still until ${clock(goesOnAt)}.`}</>}</p>}
         </div>
         <div className="buttons">
           {!trip && <Link to={{ panel: 'lines', line: line.id, carrier: carrier.id }} className={ready + onRoad.length > 0 ? 'action' : 'plain'} data-choice={`carrier-${carrier.id}`}>{ready + onRoad.length > 0 ? `Load ${low} ${carrier.number}` : 'Plan an empty trip'}</Link>}
           {trip && !isAway && <button type="button" className="plain" aria-disabled={isBusy} onClick={() => { if (!isBusy) void cancel(); }}>{isBusy ? 'One moment…' : `Cancel this trip, ${money(trip.cost)} back`}</button>}
-          <Link to={{ panel: 'map' }} className="plain">Show the map</Link>
+          <Link to={{ panel: 'map', carrier: carrier.id }} className="plain">Show on the map</Link>
         </div>
       </div>
       <Failed failure={failure} />

@@ -19,22 +19,22 @@ function usePlaceText() {
   return (id: string) => { const at = cityOf(id); return [shortPlaceName(place(id) ?? 'a customer'), at && city(at)].filter(Boolean).join(', '); };
 }
 
-/** An order that anybody can take. */
-export function Offer({ order, now }: { order: LineOrder; now: number }) {
+/** An order that anybody can take. One that was just taken stays in its place, so that nothing moves below the mouse. */
+export function Offer({ order, isTaken, now, onTake }: { order: LineOrder; isTaken: boolean; now: number; onTake: () => void }) {
   const placeText = usePlaceText();
   const { run, isBusy, failure } = useDecision(`line-order-${order.id}`);
-  const take = async () => { if (await run('take', (key) => takeOrder(order.id, key)) !== undefined) void reloadLines(); };
+  const take = async () => { onTake(); if (await run('take', (key) => takeOrder(order.id, key)) !== undefined) void reloadLines(); };
   return (
-    <li className="offer-line">
+    <li className={isTaken ? 'offer-line is-taken' : 'offer-line'}>
       <i className="box" style={{ background: paintOf(order.cargo) }} />
       <div>
         <b>{goodsOf(order)}</b>
         <span>{placeText(order.fromPlace)} to {placeText(order.toPlace)}</span>
-        <span>{duration(order.dueMs)} to deliver it. Open for {duration(order.expiresAt - now)}</span>
+        <span>{isTaken ? 'It is in the list of your orders now.' : `${duration(order.dueMs)} to deliver it. Open for ${duration(order.expiresAt - now)}`}</span>
         <Failed failure={failure} />
       </div>
       <strong>{money(order.pay)}</strong>
-      <button type="button" className="plain" aria-disabled={isBusy} aria-label={`Take the order: ${goodsOf(order)}`} onClick={() => { if (!isBusy) void take(); }}>{isBusy ? 'One moment…' : 'Take it'}</button>
+      <button type="button" className="plain" aria-disabled={isBusy || isTaken} aria-label={`${isTaken ? 'You have the order' : 'Take the order'}: ${goodsOf(order)}`} onClick={() => { if (!isBusy && !isTaken) void take(); }}>{isTaken ? 'Taken' : isBusy ? 'One moment…' : 'Take it'}</button>
     </li>
   );
 }

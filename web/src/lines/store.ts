@@ -28,6 +28,19 @@ export function pilesAt({ orders }: Pick<Line, 'orders'>, stop: string): Pile[] 
 export const loadsBy = (p: Pile, closesAt: number): number[] => [...p.ready, ...p.coming.filter((c) => c.at <= closesAt).map((c) => c.id)];
 export const countBy = (piles: readonly Pile[], closesAt: number): number => piles.reduce((sum, p) => sum + loadsBy(p, closesAt).length, 0);
 
+/**
+ * The offers of a stop in the order in which the player has seen them: new ones come at the end, and what the company has
+ * just taken stays in its place. It is the same list again if nothing has changed.
+ */
+export function rowsOf(old: readonly LineOrder[], { offers, orders }: Pick<Line, 'offers' | 'orders'>, stop: string): readonly LineOrder[] {
+  const open = new Map(offers.filter((o) => o.from === stop).map((o) => [o.id, o]));
+  const mine = new Set(orders.map((o) => o.id));
+  const kept = old.flatMap((o) => open.get(o.id) ?? (mine.has(o.id) ? o : []));
+  const seen = new Set(old.map((o) => o.id));
+  const rows = [...kept, ...[...open.values()].filter((o) => !seen.has(o.id))];
+  return rows.length === old.length && rows.every((o, i) => o === old[i]) ? old : rows;
+}
+
 /** How many loads of each order go along. */
 export type Choice = ReadonlyMap<number, number>;
 

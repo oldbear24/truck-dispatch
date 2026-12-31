@@ -109,7 +109,7 @@ export interface Address {
   isMessages?: boolean;
   /** Lines: the way that is shown. Without it, the first one. */
   line?: Line['id'];
-  /** Lines: the chosen train, boat or plane. */
+  /** Lines: the chosen train, boat or plane. Map: the one whose line is shown. */
   carrier?: number;
   /** Admin: missing for the first part. */
   part?: AdminPart;
@@ -157,6 +157,7 @@ export function parseAddress(text: string): Address {
       : more.has('call') ? { call: number(more.get('call')) } : more.has('service') ? { service: number(more.get('service')) }
       : more.get('land') ? { landIn: more.get('land'), site } : number(more.get('move')) !== undefined ? { moves: number(more.get('move')), site } : { yard: number(more.get('yard')) });
   }
+  if (panel === 'map' && Object.values(found).filter((v) => v !== undefined).length === 1) found.carrier = number(more.get('carrier'));
   if (panel === 'map' && found.truck !== undefined && more.has('ride')) found.isRide = true;
   if (panel === 'map' && more.has('roads')) found.isRoads = true;
   if (panel === 'map' && more.has('badges')) found.isBadges = true;
@@ -178,9 +179,10 @@ export function parseAddress(text: string): Address {
 export function formatAddress({ panel, offer, isEmpty, city, truck, trailer, block, isLook, isDiary, isCare, isBook, isDealer, model, isUsed, ad, find, driver, isInterview, trip, film, isRecords, from, vehicle, trouble, border, closed, radio, place, isCards, card, isRoads, isBadges, isAlbum, isFuel, isRide, isMessages, part, player, plot, yard, isDecor, slot, isLand, visit, landIn, moves, site, call, service, fetch, line, carrier }: Address): string {
   const word = isFuel ? 'fuel' : isAlbum ? 'album' : isBadges && panel === 'notebook' ? 'badges' : isCards ? 'cards' : isRoads && panel === 'notebook' ? 'roads' : isEmpty ? 'empty' : isDealer ? 'dealer' : isUsed ? 'used' : find !== undefined ? 'barn' : isInterview ? 'interview' : film !== undefined ? 'film' : isRecords ? 'records' : trailer !== undefined ? 'trailer' : undefined;
   const first = line ?? part ?? word ?? offer ?? trip ?? driver ?? (panel === 'trucks' ? truck : undefined);
-  const path = [panel === 'home' ? '' : panel, first, carrier, city, player, card, model, ad, find, film, trailer, isLook ? 'look' : isDiary ? 'diary' : isBook ? 'book' : isCare ? 'care' : undefined].filter((p) => p !== undefined).join('/');
+  const path = [panel === 'home' ? '' : panel, first, panel === 'lines' ? carrier : undefined, city, player, card, model, ad, find, film, trailer, isLook ? 'look' : isDiary ? 'diary' : isBook ? 'book' : isCare ? 'care' : undefined].filter((p) => p !== undefined).join('/');
   const more = new URLSearchParams();
   if (truck !== undefined && panel !== 'trucks') more.set('truck', String(truck));
+  if (carrier !== undefined && panel !== 'lines') more.set('carrier', String(carrier));
   if (visit !== undefined) more.set('visit', String(visit));
   if (yard !== undefined) more.set('yard', String(yard));
   if (plot !== undefined) more.set('plot', String(plot));

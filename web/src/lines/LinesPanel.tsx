@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import type { Address } from '../address';
 import type { Truck } from '../api';
 import { useNames } from '../cities';
@@ -6,13 +6,14 @@ import { kilometres, plural } from '../format';
 import { Icon } from '../Icon';
 import { Link } from '../Link';
 import { leave } from '../navigation';
-import type { Line, Lines } from './api';
+import type { Line, LineOrder, Lines, LineStop } from './api';
 import { Broken } from './Broken';
 import { BuyCarrier } from './BuyCarrier';
 import { CarrierCard } from './CarrierCard';
 import './lines.css';
 import { LoadTrain } from './LoadTrain';
 import { DoneLine, Offer, OrderCard } from './Order';
+import { rowsOf } from './store';
 import { reloadLines } from './useLines';
 import { kindOf, questions } from './words';
 
@@ -43,6 +44,8 @@ function LinePage({ lines, line, fleet, balance, paint, now }: { lines: readonly
   const names = useNames();
   const [isBuying, setBuying] = useState(false);
   const { name, low, model, stop } = kindOf[line.kind];
+  const offers = useRef<HTMLDivElement>(null);
+  const onTake = useStill(offers, line.orders);
   const taken = line.orders.filter((o) => o.state === 'taken').sort((a, b) => (a.dueAt ?? 0) - (b.dueAt ?? 0));
   const over = line.orders.filter((o) => o.state === 'done' || o.state === 'givenBack');
   return (
@@ -64,18 +67,38 @@ function LinePage({ lines, line, fleet, balance, paint, now }: { lines: readonly
         <ul className="line-list">{taken.map((o) => <OrderCard key={o.id} line={line} order={o} fleet={fleet} now={now} />)}</ul>
         {over.length > 0 && <details className="done-orders"><summary>{plural(over.length, 'finished order')}</summary><ul>{over.map((o) => <DoneLine key={o.id} order={o} />)}</ul></details>}
       </section>
-      <div className="offers-of-stops">
-        {line.stops.map((s, i) => {
-          const offers = line.offers.filter((o) => o.from === s.id);
-          return (
-            <section key={s.id} aria-label={`Orders from ${names.city(s.city)}`}>
-              <h3>From {names.city(s.city)} to {names.city(line.stops[1 - i]!.city)}</h3>
-              {offers.length === 0 && <p className="hint">There is no order at the moment. New ones come all day.</p>}
-              <ul>{offers.map((o) => <Offer key={o.id} order={o} now={now} />)}</ul>
-            </section>
-          );
-        })}
+      <div className="offers-of-stops" ref={offers}>
+        {line.stops.map((s, i) => <Offers key={s.id} line={line} stop={s} other={line.stops[1 - i]!} now={now} onTake={onTake} />)}
       </div>
     </>
   );
+}
+
+/** The open orders at one stop. */
+function Offers({ line, stop, other, now, onTake }: { line: Line; stop: LineStop; other: LineStop; now: number; onTake: () => void }) {
+  const names = useNames();
+  const [rows, setRows] = useState<readonly LineOrder[]>([]);
+  const next = rowsOf(rows, line, stop.id);
+  if (next !== rows) setRows(next);
+  return (
+    // As soon as the mouse is somewhere else, what was taken can go.
+    <section aria-label={`Orders from ${names.city(stop.city)}`} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setRows(next.filter((o) => line.offers.some((x) => x.id === o.id))); }}>
+      <h3>From {names.city(stop.city)} to {names.city(other.city)}</h3>
+      {next.length === 0 && <p className="hint">There is no order at the moment. New ones come all day.</p>}
+      <ul>{next.map((o) => <Offer key={o.id} order={o} isTaken={!line.offers.some((x) => x.id === o.id)} now={now} onTake={onTake} />)}</ul>
+    </section>
+  );
+}
+
+/** A taken order gets its card above the offers. They stay where they are on the screen then, or the next click would hit something else. */
+function useStill(box: RefObject<HTMLElement | null>, orders: readonly LineOrder[]) {
+  const before = useRef<{ top: number; at: number } | null>(null);
+  useLayoutEffect(() => {
+    const [now, panel] = [box.current?.offsetTop ?? 0, box.current?.closest('.lines-panel')];
+    if (!before.current || !panel || now === before.current.top) return;
+    // If the order did not come, something else has moved them much later.
+    if (Date.now() - before.current.at < 10_000) panel.scrollTop += now - before.current.top;
+    before.current = null;
+  }, [orders]);
+  return () => { before.current = box.current && { top: box.current.offsetTop, at: Date.now() }; };
 }

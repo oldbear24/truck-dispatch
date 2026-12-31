@@ -14,8 +14,8 @@
 .carrier-pin svg { width: 20px; height: 20px; }
 .carrier-pin.is-trouble { outline: 3px solid var(--trouble, #ff6b52); }
 
-.lines-panel { overflow-y: auto; padding: 1.25rem 1.5rem 0; }
-.lines-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; max-width: 78rem; margin: 0 auto; }
+.lines-panel { overflow-y: auto; overflow-anchor: none; padding: 1.25rem 1.5rem 0; }
+.lines-page { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; max-width: 78rem; margin: 0 auto; }
 .lines-page > :last-child:not(.load-page) { padding-bottom: 1.5rem; }
 .lines-page header .hint { margin-top: 0.125rem; }
 .lines-page h3 { margin-bottom: 0.5rem; }
@@ -77,6 +77,8 @@
 .offers-of-stops ul { display: grid; gap: 0.375rem; }
 .offer-line { display: grid; grid-template-columns: 1.75rem minmax(0, 1fr) auto auto; gap: 0.25rem 0.875rem; align-items: center; padding: 0.5rem 0.75rem; background: var(--asphalt); border: 1px solid var(--line); border-radius: 0.75rem; }
 .offer-line > div { display: grid; }
+.offer-line.is-taken { border-color: var(--route); }
+.offer-line.is-taken > :not(.plain) { opacity: 0.6; }
 
 @media (max-width: 64rem) {
   .offers-of-stops { grid-template-columns: minmax(0, 1fr); }
