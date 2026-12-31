@@ -27,14 +27,15 @@ type lineRoad struct {
 	ms     int64
 }
 
-// lineRoads returns the known roads between a stop and the customers near it.
+// lineRoads returns the known roads between a stop and the customers near it. There can be others, on which
+// a truck has come from a stop at the motorway.
 func (g *Game) lineRoads(ctx context.Context, q querier, stop string, toStop bool) (list []lineRoad, err error) {
 	near := map[string]Place{}
 	for _, p := range g.customersNear(stop) {
 		near[p.ID] = p
 	}
 	rows, err := q.Query(ctx, `SELECT CASE WHEN $2 THEN from_place ELSE to_place END AS customer, id, meters, drive_ms FROM route_cache
-		WHERE CASE WHEN $2 THEN to_place ELSE from_place END = $1 AND vehicle_class = $3 AND NOT is_replaced ORDER BY customer`, stop, toStop, routing.Artic40)
+		WHERE CASE WHEN $2 THEN to_place ELSE from_place END = $1 AND vehicle_class = $3 AND NOT is_replaced AND from_place IS NOT NULL AND to_place IS NOT NULL ORDER BY customer`, stop, toStop, routing.Artic40)
 	if err != nil {
 		return nil, err
 	}
