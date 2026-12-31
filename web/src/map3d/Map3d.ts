@@ -189,7 +189,7 @@ export class Map3d {
     const [pitch, bearing] = [(map.getPitch() * Math.PI) / 180, (map.getBearing() * Math.PI) / 180];
     const [dx, dz] = [Math.sin(bearing), -Math.cos(bearing)];
     camera.fov = fov;
-    camera.near = Math.max(2, far * 0.05);
+    camera.near = Math.max(0.6, far * 0.05);
     camera.far = far * 9 + 3000;
     // The land stands still, and the camera moves. Only after many kilometres, everything is counted from a new place.
     if (Math.hypot(this.middle.x - this.base.x, this.middle.z - this.base.z) > 9000) this.settle();
@@ -222,7 +222,7 @@ export class Map3d {
 
   /** The shadows stay as they are until one has gone on for a while. Then they move by whole points of their picture, so that nobody sees it. */
   private shade(eye: Vector3, far: number): void {
-    const wide = 2 ** (Math.ceil(Math.log2(Math.max(240, far * 1.15)) * 2) / 2);
+    const wide = 2 ** (Math.ceil(Math.log2(Math.max(110, far * 1.15)) * 2) / 2);
     const hasMoved = !this.shadowAt || wide !== this.shadowWide || this.shadowAt.distanceTo(eye) > wide * 0.14;
     if (!hasMoved && !(this.isShadowOld && this.last - this.shadowDrawn > 160)) return;
     const { sun, from } = this;
@@ -269,6 +269,7 @@ export class Map3d {
     const keep = new Set<string>();
     // While the camera moves, only land comes that is missing. Everything finer waits until it stands still.
     const isCalm = this.last - this.moved > 240;
+    let finest = 0;
     const most = isCalm ? this.workers.length * 2 : 2;
     const perMetre = high / 2 / Math.tan((camera.fov * Math.PI) / 360);
     for (const { key, column, row, away } of wanted) {
@@ -277,7 +278,8 @@ export class Map3d {
       const isNear = away < (shown ? 2100 : 4200);
       // So many points that one on the ground is about one on the screen
       const sharp = (size * perMetre * Math.min(1.5, devicePixelRatio)) / Math.max(150, away - size * 0.5);
-      const pixels = sharp > 1600 && !this.isSmall ? 2048 : sharp > 620 ? 1024 : sharp > 250 ? 512 : 256;
+      // The very finest picture is large, so only the few blocks right in front of the camera get it.
+      const pixels = sharp > 3600 && !this.isSmall && finest++ < 3 ? 4096 : sharp > 1600 && !this.isSmall ? 2048 : sharp > 620 ? 1024 : sharp > 250 ? 512 : 256;
       if (shown) {
         shown.used = now;
         for (const { mesh, count } of shown.trees) mesh.count = away < 2600 ? count : away < 4500 ? Math.ceil(count * 0.6) : Math.ceil(count * 0.35);

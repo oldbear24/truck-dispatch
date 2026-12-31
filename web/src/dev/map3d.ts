@@ -33,7 +33,7 @@ const pitchFor = (zoom: number, pitch: number): number => {
   return given = isTilted ? Math.max(0, Math.min(72, own + lean)) : 0;
 };
 const map = new MapLibre({
-  container: 'map', center: [lon, lat], zoom: 11, bearing: 0, minZoom: 5, maxZoom: 19, aroundCenter: false, maxPitch: 75, style: styleFor(true, []), attributionControl: { compact: true, customAttribution: 'Heights: Copernicus' },
+  container: 'map', center: [lon, lat], zoom: 11, bearing: 0, minZoom: 5, maxZoom: 21.5, aroundCenter: false, maxPitch: 75, style: styleFor(true, []), attributionControl: { compact: true, customAttribution: 'Heights: Copernicus' },
   // The nearer one is, the more the map tilts.
   transformCameraUpdate: ({ zoom, pitch }) => ({ pitch: pitchFor(zoom, pitch) }),
 });
@@ -78,7 +78,7 @@ const setRide = (isOn: boolean) => {
 follow.onclick = () => { if (land.isOn && map.getZoom() < 14.5) map.jumpTo({ zoom: 15.5 }); setRide(!ride); };
 // Whoever takes the map by hand wants to look around alone.
 map.getContainer().addEventListener('pointerdown', (e) => { if (ride && !(e.target as HTMLElement).closest('.bar')) setRide(false); });
-map.getContainer().addEventListener('wheel', (e) => { if (ride) ride.zoom = Math.max(14.5, Math.min(19, ride.zoom - e.deltaY * 0.0016)); }, { passive: true });
+map.getContainer().addEventListener('wheel', (e) => { if (ride) ride.zoom = Math.max(14.5, Math.min(21, ride.zoom - e.deltaY * 0.0016)); }, { passive: true });
 let from: { center: [number, number]; zoom: number } | null = null;
 const drive = () => {
   requestAnimationFrame(drive);
