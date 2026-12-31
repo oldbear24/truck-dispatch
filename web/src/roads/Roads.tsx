@@ -30,7 +30,7 @@ export function Roads({ roads: { data, error, reload }, fleet }: { roads: Return
             {data.percent.countries.map(({ country, percent: share }) => (
               <li key={country}>
                 <span>{countryOf(country).name}</span><b>{percent(share)}</b>
-                <i aria-hidden="true"><i style={{ width: `${share}%` }} /></i>
+                <i aria-hidden="true">{share > 0 && <i style={{ width: `${share}%` }} />}</i>
               </li>
             ))}
           </ul>

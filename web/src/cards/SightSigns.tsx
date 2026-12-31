@@ -13,6 +13,8 @@ import { usePostcards } from './postcards';
 
 /** From here on, there is room for the names. */
 const nameFrom = 8;
+/** Further out, some of them stand close together, so they are smaller. */
+const largeFrom = 6.5;
 
 interface Props { map: MapLibre; selected: SpecialPlace | undefined; now: number; onSelect: (id: string) => void; onClose: () => void }
 
@@ -27,7 +29,7 @@ export function SightSigns({ map, selected, now, onSelect, onClose }: Props) {
         const text = [`${p.name}, a special place for vans`, isVisited && 'visited', isOpen && 'there is a load', isClosed && 'closed in winter'].filter(Boolean).join(', ');
         return (
           <Pin key={p.id} map={map} at={[p.lon, p.lat]} layer={p === selected || zoom >= nameFrom ? 4 : 1}>
-            <button type="button" className={`sight-pin${isVisited ? ' is-visited' : ''}${isClosed ? ' is-closed' : ''}`} data-choice={`place-${p.id}`} aria-label={text} title={text} aria-pressed={p === selected} onClick={() => onSelect(p.id)}>
+            <button type="button" className={`sight-pin${zoom < largeFrom ? ' is-small' : ''}${isVisited ? ' is-visited' : ''}${isClosed ? ' is-closed' : ''}`} data-choice={`place-${p.id}`} aria-label={text} title={text} aria-pressed={p === selected} onClick={() => onSelect(p.id)}>
               <span><Icon name="special" />{isOpen && <i />}</span>
               {zoom >= nameFrom && <b>{p.name}</b>}
             </button>
