@@ -6,6 +6,8 @@ W=server/internal/game/world.go
 without() { for c in "$@"; do grep -q "{City{\"$c\"" $W || exit 1; sed -i "/{City{\"$c\"/,+2d" $W; done; }
 breakdowns() { sed -i 's/driveBetweenBreakdowns = 85/driveBetweenBreakdowns = 75/' server/internal/sim/trouble.go; git diff --quiet server/internal/sim/trouble.go && exit 1 || true; }
 fuel() { git checkout d0cc68d -- server/internal/sim/fuel.go; }
+goods() { python3 .github/goods.py "$1"; git diff --stat server/internal/game/world.go; git diff --quiet server/internal/game/world.go && exit 1 || true; }
+fee() { sed -i "s/CancelFee = 50 \* Euro/CancelFee = $1 * Euro/" server/internal/sim/dispatcher.go; git diff --quiet server/internal/sim/dispatcher.go && exit 1 || true; }
 all="warsaw lodz poznan gdansk krakow bydgoszcz torun lublin rzeszow bialystok olsztyn"
 case ${v#buildings-} in
 now) ;;
@@ -19,6 +21,8 @@ middle) without warsaw lodz ;;
 north) without gdansk olsztyn ;;
 east) without bialystok lublin ;;
 south) without krakow rzeszow ;;
+goods-*) goods "${v#goods-}" ;;
+fee-*) fee "${v#fee-}" ;;
 *) exit 1 ;;
 esac
 grep -c '{City{"' $W
