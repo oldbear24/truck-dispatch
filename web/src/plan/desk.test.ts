@@ -111,6 +111,20 @@ describe('the draft on the page', () => {
     expect(ids()).toEqual([1, 2]);
   });
 
+  it('is read again when the live connection knows a newer one, but not after an own change', async () => {
+    const { desk, server, ids, other } = world([load(1)]);
+    await desk.load();
+    desk.add([load(2)]);
+    desk.heard(2);
+    await settle();
+    desk.heard(2);
+    expect(server.get).toHaveBeenCalledTimes(1);
+    other([load(9)]);
+    desk.heard(3);
+    await settle();
+    expect(ids()).toEqual([9]);
+  });
+
   it('says what it could not do without the server, and shows the last draft', async () => {
     const { desk, server } = world([load(1)]);
     await desk.load();

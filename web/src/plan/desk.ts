@@ -59,6 +59,9 @@ export class DraftDesk {
     this.onDraft(draft);
   }
 
+  /** The live connection knows of a newer one, for example from another page. */
+  readonly heard = (version: number) => { if (version > this.version && !this.state.isBooking) void this.load(); };
+
   readonly load = async (): Promise<void> => {
     if (this.isSending) return;
     const before = this.changes;

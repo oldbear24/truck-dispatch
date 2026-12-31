@@ -58,7 +58,7 @@ export function Board(props: Props) {
 /** The plan for the day of one vehicle, with the loads that the company sees beside it. */
 function PlanBoard({ address, market, fleet, truck, cities, homeCity, isPhone, speed, now, onCancelled }: Props & { truck: Truck }) {
   const names = useNames();
-  const plan = useDraft(truck.id, draftTrigger(truck));
+  const plan = useDraft(truck.id, draftTrigger(truck), truck.draft?.version);
   const main = useRef<HTMLDivElement>(null);
   const { drag, ghost, area, grab } = useDrag({ scrollers: () => [main.current], onDrop: (load) => plan.add([{ kind: 'load', freightId: load.id }]) });
   const end = plan.draft?.all.to ?? truck.trip?.to ?? truck.cityId;

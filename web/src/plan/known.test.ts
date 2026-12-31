@@ -30,6 +30,20 @@ describe('the drafts that the board knows', () => {
     expect(get.mock.calls.map(([id]) => id)).toEqual([1, 2, 2]);
   });
 
+  it('are only asked for where the live connection knows some, and again with each new version', async () => {
+    const asked = new Map<number, string>();
+    const get = vi.fn(async (id: number) => draft(id));
+    const at = (steps: number, version: number) => truck(1, { draft: { steps, version } });
+    await askDrafts([at(0, 0)], asked, on, get);
+    expect(get).not.toHaveBeenCalled();
+    await askDrafts([at(2, 1)], asked, on, get);
+    await askDrafts([at(2, 1)], asked, on, get);
+    expect([get.mock.calls.length, seen().has(1)]).toEqual([1, true]);
+    await askDrafts([at(3, 2)], asked, on, get);
+    await askDrafts([at(0, 3)], asked, on, get);
+    expect([get.mock.calls.length, seen().has(1)]).toEqual([2, false]);
+  });
+
   it('never ask an older server, or for the vehicle of somebody else', async () => {
     const get = vi.fn(async (id: number) => draft(id));
     await askDrafts([truck(1, { steps: undefined }), truck(2, { steps: null })], new Map(), on, get);

@@ -9,6 +9,7 @@ import { Icon } from '../Icon';
 import { listText, tripEnds } from '../names';
 import { cancelText } from '../text';
 import './plan.css';
+import { feeText } from './fees';
 import { WhenField } from './WhenField';
 
 /** The same load as before the plan for the day, for everything that only knows loads. */
@@ -23,6 +24,7 @@ export function CancelStep({ truck, step, onCancelled }: { truck: Truck; step: P
   const fee = step.cancelFee ?? 0;
   const goalsOf = (kind: Planned['kind']) => after.filter((s) => s.kind === kind).map((s) => tripEnds(names, s).to.name);
   const [loads, drives] = [goalsOf('load'), goalsOf('drive')];
+  const why = feeText(step, (id) => { const s = all.find((x) => x.freightId === id); return s ? tripEnds(names, s).to.name : 'another city'; });
   const cancel = async (e: MouseEvent) => {
     // The button goes away with the step, so the keyboard stays with the truck.
     e.currentTarget.closest<HTMLElement>('.details')?.focus();
@@ -33,6 +35,7 @@ export function CancelStep({ truck, step, onCancelled }: { truck: Truck; step: P
     <div className="cancel-load">
       {loads.length > 0 && <p className="hint">The load to {listText(loads)} starts where this one ends, so it is cancelled, too.</p>}
       {drives.length > 0 && <p className="hint">The empty drive to {listText(drives)} comes after it, so it goes, too.</p>}
+      {why && <p className="hint">{why}</p>}
       <button type="button" className="plain" aria-disabled={isBusy} onClick={cancel}>{isBusy ? 'One moment…' : cancelText([step, ...after].filter((s) => s.kind === 'load').length, fee)}</button>
       <Failed failure={failure} />
     </div>

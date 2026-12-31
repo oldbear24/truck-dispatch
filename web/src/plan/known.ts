@@ -12,6 +12,11 @@ export function knowDraft(draft: Draft): void {
   known = new Map(known).set(draft.truckId, draft);
   for (const tell of listeners) tell();
 }
+function forgetDraft(truckId: number): void {
+  if (!known.has(truckId)) return;
+  known = new Map([...known].filter(([id]) => id !== truckId));
+  for (const tell of listeners) tell();
+}
 /** Another player on this device must not see them. */
 export function forgetDrafts(): void {
   known = new Map();
@@ -28,8 +33,10 @@ export const draftTrigger = (truck: Truck | undefined) => (truck ? `${whereabout
  */
 export async function askDrafts(fleet: readonly Truck[], asked: Map<number, string>, isOver: () => boolean, get = getDraft): Promise<void> {
   for (const truck of fleet) {
-    const now = draftTrigger(truck);
+    const now = `${draftTrigger(truck)} ${truck.draft?.version}`;
     if (!truck.steps || asked.get(truck.id) === now) continue;
+    // The live connection says that there is nothing in it, so nobody has to ask.
+    if (truck.draft?.steps === 0) { asked.set(truck.id, now); forgetDraft(truck.id); continue; }
     const draft = await get(truck.id).catch(() => null);
     if (isOver()) return;
     if (draft) { asked.set(truck.id, now); knowDraft(draft); }
@@ -42,7 +49,7 @@ export function useKnownDrafts(fleet: readonly Truck[]): ReadonlyMap<number, Dra
   const asked = useRef(new Map<number, string>());
   const latest = useRef(fleet);
   latest.current = fleet;
-  const trigger = fleet.map(draftTrigger).join();
+  const trigger = fleet.map((t) => `${draftTrigger(t)} ${t.draft?.version}`).join();
   useEffect(() => {
     let isOver = false;
     void askDrafts(latest.current, asked.current, () => isOver);

@@ -11,6 +11,7 @@ import { listText, tripEnds } from '../names';
 import { nextLoads } from '../fleet';
 import { isGivenUp } from '../legs';
 import { stopLines } from '../road/stops';
+import { feeText } from '../plan/fees';
 import { Bill, missing } from '../shop/Bill';
 import { stopsEarlyText } from './later';
 import './stop.css';
@@ -55,6 +56,8 @@ export function StopDialog({ truck, balance, now, onClose }: Props & { onClose: 
   const choices = plan?.choices ?? [];
   const chosen = choices.find((c) => c.id === id) ?? choices[0];
   const lacks = missing(chosen?.price ?? null, balance);
+  // The load that it was going to fetch is the first one, and it is not among the next ones.
+  const fee = chosen && feeText(chosen, (id) => cityName(nextLoads(truck).find((l) => l.freightId === id)?.to ?? truck.trip!.to));
   // Whoever gives the load up does not stop at the road, but where the load goes then.
   const goal = !plan || !chosen ? null : chosen.id === 'giveUp' ? { icon: 'warehouse' as const, name: cityName(chosen.giveUpCity!), detail: `${kilometres(chosen.giveUpMeters!)} from here`, at: chosen.arrivesAt! }
     : { icon: 'parking' as const, name: plan.stop ? stopLines(plan.stop)[0] : cityName(plan.city!), detail: plan.stop && stopLines(plan.stop)[1], at: plan.stopsAt ?? now };
@@ -83,6 +86,7 @@ export function StopDialog({ truck, balance, now, onClose }: Props & { onClose: 
           ) : <p>{chosen.parts.load ? `The load to ${cityName(truck.trip!.to)} goes back to the market, for ${money(chosen.parts.load)}.` : `${name} ends its trip there. You pay only for the km that it has driven.`} {chosen.parts.load ? name : 'It'} waits there as long as you like, and that costs nothing. This is final.</p>}
           {plan!.looksLater && <p className="hint">{stopsEarlyText(plan!.looksLater, now)}</p>}
           <NextLoads truck={truck} chosen={chosen} />
+          {fee && <p className="hint">{fee}</p>}
           <Bill what="It costs" price={chosen.price} balance={balance} />
           {lacks > 0 && <p className="notice">There is not enough money in the bank for that.</p>}
         </>
