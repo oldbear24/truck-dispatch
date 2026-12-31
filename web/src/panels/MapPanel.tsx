@@ -2,7 +2,7 @@ import { type ComponentProps, type CSSProperties, memo, useContext, useEffect, u
 import type { Address } from '../address';
 import { CityWeather } from '../almanac/AlmanacCards';
 import { disasterIn } from '../almanac/almanac';
-import type { Almanac, City, Closure, Driver, Heard, Trouble, Truck, Yard, YardOnMap } from '../api';
+import type { Almanac, City, Closure, Driver, GreatRoad, Heard, Trouble, Truck, Yard, YardOnMap } from '../api';
 import { Cities, Places } from '../cities';
 import { canFetchIn, rowsOf, trucksOnMap, visibleCities } from '../fleet';
 import { plural } from '../format';
@@ -16,6 +16,7 @@ import { useSwitch } from '../hooks/useSwitch';
 import { Icon } from '../Icon';
 import { usePostcards } from '../cards/postcards';
 import { SightSigns } from '../cards/SightSigns';
+import { GreatRoadSigns } from '../collections/GreatRoadSigns';
 import { type CityMark, CitySigns } from '../map/CitySigns';
 import { ClosedSigns } from '../map/ClosedSigns';
 import type { Look } from '../map/look';
@@ -50,6 +51,7 @@ interface Props {
   isShown: boolean;
   address: Address;
   cities: City[];
+  greatRoads?: readonly GreatRoad[];
   /** Of all companies. */
   trucks: Truck[];
   fleet: Truck[];
@@ -100,7 +102,7 @@ const callCardHeight = 460;
 const settlesIn = { road: 150, camera: 400 };
 
 /** The map with all trucks. It is kept while other panels are open, so that it opens at once and where it was, but it does nothing until then. */
-export const MapPanel = memo(function MapPanel({ isShown, address, cities, trucks, fleet, companyId, homeCity, yards, yardMap, service, balance, market, notes, almanac, troubles, closed, radio, crew, season, gameTimeAt, isPhone, speed, now, tick }: Props) {
+export const MapPanel = memo(function MapPanel({ isShown, address, cities, greatRoads, trucks, fleet, companyId, homeCity, yards, yardMap, service, balance, market, notes, almanac, troubles, closed, radio, crew, season, gameTimeAt, isPhone, speed, now, tick }: Props) {
   const [byId, places] = [useContext(Cities), useContext(Places)];
   const panel = useRef<HTMLElement>(null);
   const size = useSize(panel);
@@ -260,6 +262,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
               {/* Whoever looks for a place sees only what matters for it. */}
               {!wish && <>
               {isShown && hasDriven && <DrivenRoads map={map} fleet={fleet} onSee={address.isRoads ? camera?.showAll : undefined} />}
+              {isShown && address.isBadges && greatRoads && <GreatRoadSigns map={map} roads={greatRoads} fleet={fleet} onSee={camera?.showAll} />}
               <SightSigns map={map} fleet={fleet} selected={sight} now={tick} onSelect={(id) => (id === address.place ? leave() : go({ panel: 'map', place: id }))} onClose={() => leave()} />
               <StopSigns map={map} isShown={isShown} hasPrices={hasPrices} closed={closedIds} />
               <ClosedSigns map={map} list={closed} selected={closure} now={tick} onSelect={(id) => (id === address.closed ? leave() : go({ panel: 'map', closed: id }))} onClose={() => leave()} />

@@ -26,8 +26,10 @@ export interface FreeSpot { ground: SpotGround; room: number; luck: number; /** 
 interface Day { day: number; season: Season; hour: number; air: Air }
 
 /** Something else stands on about every third spot. Large things need more room, and stand further away. */
-const share = 0.36;
-const often: Record<Standing, number> = { cow: 5, hay: 4, church: 2.4, castle: 1.3, windmill: 2, stork: 2.4, deer: 2.6, tractor: 2.6, 'northern-hare': 0.5 };
+const share = 0.4;
+/** Where only few things can be, as in winter, a spot stays empty more often. Otherwise the rarest thing would be everywhere then. */
+const usual = 9;
+const often: Record<Standing, number> = { cow: 5, hay: 4, church: 2.4, castle: 1.3, windmill: 2, stork: 2.4, deer: 2.6, tractor: 2.6, 'northern-hare': 0.15 };
 
 /** How likely each thing is at a spot, on this day and at this hour. */
 function weightOf(thing: Standing, { ground, room, away, isHigh }: FreeSpot, { season, hour, air }: Day): number {
@@ -53,7 +55,7 @@ export function standingAt(spot: FreeSpot, day: Day): Standing | null {
   const key = Math.round(spot.luck * 1e6);
   if (chance(key, day.day, 201) > share) return null;
   const all = (Object.keys(often) as Standing[]).map((thing) => [thing, often[thing] * weightOf(thing, spot, day)] as const);
-  let pick = chance(key, day.day, 202) * all.reduce((sum, [, weight]) => sum + weight, 0);
+  let pick = chance(key, day.day, 202) * Math.max(usual, all.reduce((sum, [, weight]) => sum + weight, 0));
   for (const [thing, weight] of all) if ((pick -= weight) < 0 && weight > 0) return thing;
   return null;
 }
@@ -65,7 +67,7 @@ export function drivingAs(id: number, kind: string | undefined, { day, season, h
   const isWarm = season === 'spring' || season === 'summer';
   const all: [Driving, number][] = [
     ['bus', 0.055], ['police-car', 0.035], ['ice-cream-van', isSlow && isWarm && hour > 9 && hour < 21 ? 0.05 : isWarm ? 0.012 : 0.004], ['tractor', isSlow && hour > 5 && hour < 21 ? 0.03 : 0],
-    ['wedding-car', hour > 9 && hour < 19 ? 0.006 : 0], ['circus-truck', 0.005],
+    ['wedding-car', hour > 9 && hour < 19 ? 0.002 : 0], ['circus-truck', 0.0015],
   ];
   let from = 0;
   for (const [thing, more] of all) if (luck < (from += more)) return thing;

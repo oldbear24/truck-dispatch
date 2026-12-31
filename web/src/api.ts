@@ -45,7 +45,24 @@ export interface World {
   cities: City[];
   /** Not in the lists of the cities, because no usual load goes there. */
   specialPlaces?: SpecialPlace[];
+  /** Mountain passes, tunnels and bridges for which there is a badge. */
+  greatRoads?: GreatRoad[];
 }
+
+export interface GreatRoad {
+  id: string;
+  name: string;
+  kind: 'pass' | 'tunnel' | 'bridge';
+  country: string;
+  lon: number;
+  lat: number;
+  /** Such as "7.9 km long". */
+  fact: string;
+}
+/** One that a vehicle of the company was the first to drive. */
+export interface GreatRoadWon { id: string; at: number; truck: { id: number; name: string }; /** "You" for the player, and null for a very old trip. */ driver: string | null }
+/** One in the album. The names of all stickers are in ride/finds.ts. */
+export interface AlbumSticker { sticker: string; at: number; /** The next one. */ city: string; truckId: number }
 
 /** A beautiful place near a city. Only a van with a special load gets there. */
 export interface SpecialPlace {
@@ -810,6 +827,10 @@ export const getMarket = () => request<Freight[]>('/api/market');
 /** The dog gets into a vehicle at home, or comes home from anywhere with 0. */
 export const sendDog = (truckId: number) => request<unknown>('/api/dog', { truckId }, 'PUT');
 export const getRoadMap = () => request<RoadMap>('/api/road-map');
+/** The badges of the company, the newest first. */
+export const getGreatRoads = () => request<GreatRoadWon[]>('/api/great-roads');
+export const getAlbum = () => request<AlbumSticker[]>('/api/album');
+export const addSticker = (sticker: string, truckId: number) => request<{ isNew: boolean }>('/api/album', { sticker, truckId });
 export const getPostcards = () => request<Postcards>('/api/postcards');
 export const getNotebook = () => request<CityNotes[]>('/api/notebook');
 export const getFinance = () => request<Finance>('/api/finance');
@@ -1154,6 +1175,8 @@ export interface Life extends GoneTruck {
   badges: { km: number; at: number }[];
   nextBadge: { km: number; kmLeft: number } | null;
   showsFlags: boolean;
+  /** Those that this vehicle was the first to drive. Missing on an older server. */
+  greatRoads?: { id: string; at: number }[];
 }
 export const getLife = (id: number) => request<Life>(`/api/trucks/${id}/life`);
 export const getGoneTrucks = () => request<GoneTruck[]>('/api/trucks/gone');

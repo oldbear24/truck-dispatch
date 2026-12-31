@@ -1,6 +1,7 @@
 import { type ComponentType, lazy, Suspense, useEffect, useMemo, useRef } from 'react';
 import type { Almanac, City, Driver, RoutePoint, ServiceTruck, Truck, YardOnMap } from '../api';
 import { useNames } from '../cities';
+import { stick } from '../collections/foundOnTheWay';
 import { Broken, Guard } from '../Guard';
 import { useRoads } from '../hooks/useRoads';
 import { useSwitch } from '../hooks/useSwitch';
@@ -88,7 +89,7 @@ export function Ride({ truck, isMine, isPhone = false, crew, helpers = [], yards
               const wide = Math.round(isPhone ? Math.min(150, width * 0.4) : Math.min(380, Math.max(210, width * 0.2)));
               return <RideMap trip={trip!} roads={roads} cities={cities} number={truck.number} type={truck.type} isMine={isMine} tick={tick} width={wide} height={Math.round(wide * 0.72)} />;
             } }}
-            onClose={onClose} />
+            isOther={!isMine} onFound={(sticker) => stick(sticker, truck.id)} onClose={onClose} />
         </Suspense></Guard>
       )}
     </div>

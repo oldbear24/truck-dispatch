@@ -1,0 +1,44 @@
+/* Badges of great roads on a wooden board, and the album with stickers. */
+.road-badge { width: 4rem; height: 4rem; flex: none; }
+.road-badge .metal { fill: var(--metal, #cf9a5b); }
+.road-badge .edge { fill: none; stroke: rgb(255 255 255 / 0.55); stroke-width: 1; }
+.road-badge .line { fill: none; stroke: #1c232a; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
+.road-badge text { font: 750 8px/1 var(--plate); fill: #1c232a; }
+.road-badge.is-tunnel { --metal: #b9c6d0; }
+.road-badge.is-bridge { --metal: #e6bd55; }
+.road-badge.is-pass { --metal: #d39a68; }
+.road-badge.is-open .metal { fill: none; stroke: var(--worn); stroke-width: 2; stroke-dasharray: 5 4; }
+.road-badge.is-open .edge { display: none; }
+.road-badge.is-open .line { stroke: var(--worn); }
+.road-badge.is-open text { fill: var(--haze); }
+
+:is(.badge-board, .album) h2 small { margin-left: 0.625rem; font: 400 1rem/1.25 var(--text); color: var(--haze); font-variant-numeric: tabular-nums; }
+.badge-board > .quiet { width: fit-content; }
+.badge-board > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: 0.625rem; margin-top: 1rem; }
+.badge-board li { display: flex; gap: 0.75rem; align-items: center; padding: 0.625rem 0.75rem; background: linear-gradient(176deg, #5b4433, #4b382b); border-radius: 0.5rem; }
+.badge-board li.is-open { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+.badge-board li > div { display: grid; gap: 0.125rem; min-width: 0; }
+.badge-board li b { font: 700 1.125rem/1.2 var(--plate); }
+.badge-board li span { font-size: 0.9375rem; }
+.badge-board li small { color: #dccfbf; }
+.badge-board li.is-open small { color: var(--haze); }
+.diary .road-badges { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.diary .road-badges li { display: grid; justify-items: center; gap: 0.25rem; width: 7rem; text-align: center; }
+
+.road-pin { position: absolute; display: flex; gap: 0.25rem; align-items: center; white-space: nowrap; translate: -1.25rem -1.375rem; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.7)); }
+.road-pin .road-badge { width: 2.5rem; height: 2.75rem; }
+.road-pin .road-badge.is-open .metal { fill: rgb(13 20 27 / 0.8); stroke: var(--haze); }
+.road-pin .road-badge.is-open .line { stroke: var(--haze); }
+.road-pin b { padding: 0.1875rem 0.3125rem; font: 600 0.875rem/1 var(--plate); background: rgb(13 20 27 / 0.8); border-radius: 0.25rem; }
+
+/* The album is a page of paper, on which the stickers have a white edge. */
+.album > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.75rem, 1fr)); gap: 1rem 0.5rem; margin-top: 1rem; padding: 1.125rem 0.75rem; color: #2a2f33; background: linear-gradient(178deg, #f5eedd, #e9dfc8); border-radius: 0.5rem; box-shadow: inset 0.5rem 0 0.75rem -0.625rem rgb(60 40 20 / 0.6); }
+.album li { display: grid; justify-items: center; align-content: start; gap: 0.125rem; text-align: center; }
+.album li b { font: 700 1.0625rem/1.2 var(--plate); }
+.album li small { color: #5b5a52; }
+.album li:nth-child(3n + 1) .sticker { rotate: -2deg; }
+.album li:nth-child(4n + 2) .sticker { rotate: 1.75deg; }
+.album li.is-open b { color: #6b685e; }
+.album li.is-rare b::after { content: ' ★'; color: #a8741a; }
+.sticker { display: block; width: 8rem; aspect-ratio: 4 / 3; height: auto; filter: drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff) drop-shadow(0 2px 2px rgb(40 30 20 / 0.4)); }
+.sticker.is-missing { filter: brightness(0); opacity: 0.13; }
