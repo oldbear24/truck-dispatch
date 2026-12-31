@@ -9,10 +9,14 @@ import { rowsOf } from '../fleet';
 import { isCalm } from '../motion';
 import { brokenText, waitsText } from '../road/causes';
 import { troubleOf } from '../text';
+import { leavesOf, pulledAt } from '../ride/company';
+import { vehicleOf } from '../shop/vehicle';
+import { useTrailers } from '../trailers/trailers';
 import { type Roads, lineOf, positionAt, splitRoute, splitTrip, stageAt } from '../progress';
 import { TruckSign } from '../TruckSign';
 import { typeName } from '../vehicles';
 import { type View, middle } from './MapView';
+import { landOf, type OnLand } from './land';
 import { isNear } from './near';
 import { Pin } from './Pin';
 import { type LngLat, drawRoads } from './style';
@@ -62,6 +66,9 @@ function rowAt(stop: string, resting: Map<string, number>): [x: number, y: numbe
   return [row * 38, 0];
 }
 
+/** What a model of a vehicle depends on. */
+const lookOf = ({ model, look, name, trailer, plate, trip }: Truck, stage: number) => JSON.stringify([model, look, name, trailer, plate, trip?.id, stage]);
+
 /** So long after a card has opened, the map makes room for it. */
 const settles = 1500;
 /** A road is drawn again this often while its truck moves. */
@@ -71,8 +78,9 @@ const redrawEvery = 1000;
 export function Traffic(props: Props) {
   const { map, isShown, trucks, companyId, selected, tick, onSelect } = props;
   const rows = useMemo(() => ({ far: rowsOf(trucks, companyId, false), near: rowsOf(trucks, companyId, true) }), [trucks, companyId]);
-  const latest = useRef({ ...props, rows });
-  latest.current = { ...props, rows };
+  const trailers = useTrailers();
+  const latest = useRef({ ...props, rows, trailers });
+  latest.current = { ...props, rows, trailers };
   const [cities, places] = [useContext(Cities), useContext(Places)];
   const pins = useRef(new Map<number, Marker>());
 
@@ -111,7 +119,9 @@ export function Traffic(props: Props) {
     let litAt = 0;
     const draw = (time: number) => {
       frame = requestAnimationFrame(draw);
-      const { trucks, companyId, roads, rows, selected, now } = latest.current;
+      const { trucks, companyId, roads, rows, trailers, selected, now } = latest.current;
+      const land = landOf(map);
+      const onLand: OnLand[] = [];
       const t = now();
       const isClose = isNear(map);
       const resting = new Map<string, number>();
@@ -120,8 +130,17 @@ export function Traffic(props: Props) {
         if (!pin) continue;
         const onRoad = truck.trip && positionAt(truck.trip, roads, t);
         const stand = truck.at ? { at: [truck.at.stop.lon, truck.at.stop.lat] as LngLat, shift: rowAt(truck.at.stop.id, resting) } : onRoad ? { at: onRoad, shift: shiftAt(truck.trip!, t, isClose, resting) } : standOf(truck, rows[isClose ? 'near' : 'far'].get(truck.id) ?? 0, isClose, cities, places);
-        if (stand) put(pin, stand.at, ...stand.shift);
+        // In 3D one sees the vehicle itself, so its sign stands above it.
+        const isDriving = onRoad && stand?.shift[0] === 0 && stand.shift[1] === 0;
+        if (stand) put(pin, stand.at, stand.shift[0], stand.shift[1] - (land?.isSeen && isDriving ? 30 : 0));
+        if (land?.isSeen && onRoad && map.getZoom() > 14.5) {
+          const isMine = truck.companyId === companyId;
+          const vehicle = () => vehicleOf(truck);
+          const behind = () => pulledAt(truck, vehicle(), leavesOf(truck, trailers, isMine), t);
+          onLand.push({ id: truck.id, at: onRoad, ahead: positionAt(truck.trip!, roads, t + 350) ?? null, behind: positionAt(truck.trip!, roads, t - 350) ?? null, isMine, vehicle, trailer: behind, look: lookOf(truck, stageAt(truck.trip!.segments, t)) });
+        }
       }
+      land?.show(onLand);
       if (latest.current.isFollowing && selected !== null && !map.isZooming()) follow(map, pins.current.get(selected), latest.current.free);
 
       // The line runs from the start to the destination, to show the direction.

@@ -81,6 +81,21 @@ export class Traffic {
 
   private keyOf(x: number, z: number) { return `${Math.round(x / 9)} ${Math.round(z / 9)}`; }
 
+  /** The height of a bridge or a bank at a place, or null where the road lies on the land. If one road goes over another, it is the lower one that is nearer to the land. */
+  deckAt(x: number, z: number, land: number): number | null {
+    let [best, high] = [9 * 9, null as number | null];
+    for (const [{ points, decks }, corner] of this.corners) {
+      if (!decks) continue;
+      for (let i = 0; i + 1 < decks.length; i++) {
+        const y = decks[i]!;
+        if (Number.isNaN(y)) continue;
+        const d = (corner.x + points[i * 2]! - x) ** 2 + (corner.z + points[i * 2 + 1]! - z) ** 2;
+        if (d < best) [best, high] = [d, y];
+      }
+    }
+    return high !== null && high > land ? high : null;
+  }
+
   /** Moves everything on, and places it around the middle of the view. */
   step(seconds: number, middle: { x: number; z: number }, reach: number, heightAt: (x: number, z: number) => number | null, base: { x: number; z: number }): void {
     this.since += seconds;
@@ -138,7 +153,7 @@ export class Traffic {
       else if (v.isTruck) this.trucks.setMatrixAt(counts.trucks++, matrix);
       else this.cars.setMatrixAt(counts.cars++, matrix);
     }
-    this.own.visible = this.ownPlace !== null;
+    this.own.visible &&= this.ownPlace !== null;
     this.cars.count = counts.cars;
     this.trucks.count = counts.trucks;
     this.cars.instanceMatrix.needsUpdate = this.trucks.instanceMatrix.needsUpdate = true;

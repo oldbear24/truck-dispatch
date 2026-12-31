@@ -3,7 +3,10 @@ import {
   BufferAttribute, BufferGeometry, Color, DirectionalLight, Fog, Frustum, Group, HemisphereLight, InstancedBufferAttribute, InstancedMesh, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial,
   MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, Sphere, SRGBColorSpace, Texture, Vector3, WebGLRenderer,
 } from 'three';
-import type { Map as MapLibre } from 'maplibre-gl';
+import { LngLat, type LngLatLike, type Map as MapLibre, Point } from 'maplibre-gl';
+import { type Hour, isSlow, type OnLand } from '../map/land';
+import { Fleet } from './fleet';
+import { Routes } from './routes';
 import { type Frame, tileOf, zoom as tileZoom } from '../ride/path';
 import { createShape } from '../ride/scene/shapes';
 import { farCells } from './far';
@@ -25,7 +28,6 @@ export const pitchAt = (zoom: number) => { const t = Math.max(0, Math.min(1, (zo
 interface Shown { key: string; x: number; z: number; block: Block; group: Group; ground: Mesh<BufferGeometry, MeshLambertMaterial>; houses: Mesh; trees: { mesh: InstancedMesh; count: number }[]; pixels: number; isNear: boolean; low: number; used: number }
 /** A whole tile for the distance. Where single blocks are there, it has holes for them. */
 interface ShownFar { key: string; x: number; y: number; mesh: Mesh<BufferGeometry, MeshLambertMaterial>; heights: Float32Array; holes: DataTexture; pixels: number; used: number }
-export type Hour = 'day' | 'evening' | 'night';
 const hours: Record<Hour, { sun: string; power: number; from: [number, number, number]; sky: string; earth: string; soft: number; air: string; lamps: number }> = {
   day: { sun: '#fff1da', power: 2.7, from: [-0.86, 0.72, 0.2], sky: '#dbe8f2', earth: '#8f8a70', soft: 1.65, air: '#c9d6dd', lamps: 0 },
   evening: { sun: '#ffbd80', power: 3.1, from: [-0.9, 0.42, 0.12], sky: '#c9c4da', earth: '#9a8272', soft: 1.45, air: '#d9b7a0', lamps: 0.55 },
@@ -72,6 +74,14 @@ export class Map3d {
   private skins = { houses: houseSkin(), trees: new MeshLambertMaterial({ vertexColors: true }), vehicles: new MeshLambertMaterial({ vertexColors: true }) };
   private shapes = { fir: createShape('fir', false, false), leafy: createShape('leafy', false, false) };
   private traffic: Traffic;
+  private fleet = new Fleet();
+  private routes = new Routes();
+  private vehicles: readonly OnLand[] = [];
+  /** The roads of the game have to be laid on the land again. */
+  private areRoutesOld = true;
+  private laid = { at: 0, x: 0, z: 0 };
+  /** The sample has one truck of its own that one can follow. The game has real ones. */
+  hasGuest = false;
   private moving = new Group();
   private level: number | null = null;
   private last = 0;
@@ -117,7 +127,7 @@ export class Map3d {
     this.plain.position.y = -60;
     this.traffic = new Traffic(this.skins.vehicles, this.isSmall ? 50 : 130);
     this.moving.add(...this.traffic.under, this.traffic.cars, this.traffic.trucks, this.traffic.own);
-    this.scene.add(this.farLand, this.land, this.moving, this.plain, this.sun, this.sun.target, this.soft);
+    this.scene.add(this.fleet.group, this.routes.group, this.farLand, this.land, this.moving, this.plain, this.sun, this.sun.target, this.soft);
     this.scene.fog = new Fog('#ffffff', 1, 2);
     this.setHour('day');
     this.loop = this.loop.bind(this);
@@ -129,7 +139,7 @@ export class Map3d {
     const gl = this.renderer.getContext();
     const info = gl.getExtension('WEBGL_debug_renderer_info');
     const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-    if (/swiftshader|basic render|warp|llvmpipe/i.test(name)) return 'no graphics card (slow)';
+    if (isSlow(name)) return 'no graphics card (slow)';
     return (/ANGLE \([^,]*, ([^,]*?)(?: \(0x| Direct3D| OpenGL|,)/.exec(name)?.[1] ?? name).slice(0, 60);
   }
 
@@ -148,6 +158,58 @@ export class Map3d {
     lamps.value = h.lamps;
     this.isShadowOld = true;
   }
+  private toLand = (at: readonly [number, number]): { x: number; z: number } => {
+    const [x, y] = tileOf(at);
+    return { x: (x - this.frame.left) * this.frame.size, z: (y - this.frame.top) * this.frame.size };
+  };
+
+  /** The road at a place, which can be a bridge. */
+  private roadAt = (x: number, z: number): number | null => {
+    const land = this.heightAt(x, z);
+    return land === null ? null : this.traffic.deckAt(x, z, land) ?? land;
+  };
+
+  drawRoads(kind: string, lines: readonly [number, number][][]): void {
+    this.routes.draw(kind, lines);
+    this.areRoutesOld = true;
+  }
+
+  show(vehicles: readonly OnLand[]): void {
+    this.vehicles = vehicles;
+  }
+
+  /** Puts the vehicles and the roads of the game on the land. */
+  private showGame(now: number): void {
+    const { base, camera, middle } = this;
+    this.fleet.show(this.share ? this.vehicles : [], { toLand: this.toLand, heightAt: this.roadAt, base, camera: camera.position, lamps: lamps.value });
+    const hasMoved = Math.hypot(middle.x - this.laid.x, middle.z - this.laid.z) > 9000;
+    if ((this.areRoutesOld || hasMoved) && now - this.laid.at > 350) {
+      this.areRoutesOld = false;
+      this.laid = { at: now, ...middle };
+      this.routes.lay(this.toLand, this.heightAt, base, middle);
+    }
+    // The signs ask for their place again when the land under them has come or has another height.
+    const height = Math.round((this.level ?? 0) * 2) + this.fars.size * 7919;
+    if (height !== this.told.height && now - this.told.at > 60 && !this.map.isMoving()) {
+      this.told = { height, at: now };
+      this.map.fire('move');
+    }
+  }
+  private told = { height: 0, at: 0 };
+
+  /** Where a place on the land is on the screen, or null while one sees the flat map. */
+  project(at: LngLatLike): Point | null {
+    if (!this.share || this.level === null) return null;
+    const { lng, lat } = LngLat.convert(at);
+    const { x, z } = this.toLand([lng, lat]);
+    this.aim(this.map.getZoom());
+    const land = this.heightAt(x, z) ?? this.level;
+    const place = new Vector3(x - this.base.x, this.level + (land - this.level) * this.share, z - this.base.z).project(this.camera);
+    if (place.z > 1) return new Point(-9999, -9999);
+    const { clientWidth, clientHeight } = this.map.getCanvas();
+    return new Point(((place.x + 1) / 2) * clientWidth, ((1 - place.y) / 2) * clientHeight);
+  }
+
   /** How many times quicker than in real life the vehicles are. */
   set quick(times: number) { this.traffic.quick = times; }
 
@@ -160,7 +222,9 @@ export class Map3d {
     const seconds = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     const zoom = this.map.getZoom();
-    const share = this.isOn ? Math.max(0, Math.min(1, (zoom - begins) / (whole - begins))) : 0;
+    // Nobody looks at a map that is behind another page.
+    if (this.map.getContainer().checkVisibility?.({ visibilityProperty: true }) === false) return;
+    const share = this.share = this.isOn ? Math.max(0, Math.min(1, (zoom - begins) / (whole - begins))) : 0;
     this.canvas.style.opacity = String(share);
     // Only see-through and never hidden, because a hidden map does not feel the mouse.
     this.map.getCanvas().style.opacity = share >= 1 ? '0' : '';
@@ -169,7 +233,9 @@ export class Map3d {
     // New land comes in small portions, so that nobody sees a jerk.
     if (this.come.length && now - this.taken > 14) { this.taken = now; this.take(this.come.shift()!); }
     this.look(zoom);
+    this.traffic.own.visible = this.hasGuest;
     this.traffic.step(seconds, this.middle, Math.min(2600, this.reach), this.heightAt, this.base);
+    this.showGame(now);
     // It is drawn a little before one sees it, so that the land goes to the graphics card bit by bit and not all at once.
     this.renderer.render(this.scene, this.camera);
     this.times.push(performance.now() - start);
@@ -191,6 +257,8 @@ export class Map3d {
   }
 
   private lowest = 0;
+  private share = 0;
+  get isSeen(): boolean { return this.share > 0.5; }
   private taken = 0;
   private lastPlace = '';
   /** When the camera has moved for the last time. */
@@ -200,8 +268,8 @@ export class Map3d {
   private reach = 3000;
   private horizon = 14_000;
 
-  /** Puts the camera where that of the map is, and orders the land that it sees. */
-  private look(zoom: number): void {
+  /** Puts the camera where that of the map is. The signs need it before the next picture, so it is quick when nothing has changed. */
+  private aim(zoom: number): { eye: Vector3; far: number; high: number; bearing: number } {
     const { map, camera, frame } = this;
     const { clientWidth: wide, clientHeight: high } = map.getCanvas();
     if (this.canvas.clientWidth !== wide || this.canvas.clientHeight !== high || camera.aspect !== wide / high) {
@@ -231,6 +299,12 @@ export class Map3d {
     camera.updateMatrixWorld();
 
     // As deep as the lowest land around, or from a mountain it would seem to be much nearer than the valley.
+    return { eye, far, high, bearing };
+  }
+
+  /** Orders the land that the camera sees, and lights it. */
+  private look(zoom: number): void {
+    const { eye, far, high, bearing } = this.aim(zoom);
     this.plain.position.set(eye.x, Math.min(this.lowest, eye.y) - 10, eye.z);
     this.reach = Math.max(1700, Math.min(this.isSmall ? 4200 : 7000, far * 2.6));
     // So far away, there is land as simple tiles.
@@ -249,6 +323,7 @@ export class Map3d {
     for (const { group, x, z } of this.blocks.values()) group.position.set(x - this.base.x, 0, z - this.base.z);
     for (const { mesh, x, y } of this.fars.values()) mesh.position.set((x - this.frame.left) * this.frame.size - this.base.x, 0, (y - this.frame.top) * this.frame.size - this.base.z);
     this.shadowAt = null;
+    this.areRoutesOld = true;
   }
 
   /** The shadows stay as they are until one has gone on for a while. Then they move by whole points of their picture, so that nobody sees it. */
@@ -331,6 +406,7 @@ export class Map3d {
     this.dress(material, picture);
     const shown: ShownFar = { key, x, y, mesh, heights, holes, pixels, used: performance.now() };
     this.fars.set(key, shown);
+    this.areRoutesOld = true;
     this.farLand.add(mesh);
     for (const block of this.blocks.values()) this.punch(block, true);
   }
@@ -451,7 +527,7 @@ export class Map3d {
     if (this.made.length > 60) this.made.shift();
     const old = this.blocks.get(key);
     if (old) this.forget(old);
-    this.show(key, answer.block, picture, pixels, answer.isNear);
+    this.place(key, answer.block, picture, pixels, answer.isNear);
     this.isShadowOld = true;
   }
 
@@ -482,7 +558,7 @@ export class Map3d {
     if (isFirst) material.needsUpdate = true;
   }
 
-  private show(key: string, block: Block, picture: ImageBitmap, pixels: number, isNear: boolean): void {
+  private place(key: string, block: Block, picture: ImageBitmap, pixels: number, isNear: boolean): void {
     const [column, row] = key.split(' ').map(Number) as [number, number];
     const { size, heights, solid, trees } = block;
     const [x, z] = [column * size, row * size];
@@ -553,6 +629,8 @@ export class Map3d {
     for (const worker of this.workers) worker.terminate();
     for (const shown of [...this.blocks.values()]) this.forget(shown);
     for (const far of [...this.fars.values()]) this.forgetFar(far);
+    this.fleet.dispose();
+    this.routes.dispose();
     this.renderer.dispose();
     this.canvas.remove();
   }

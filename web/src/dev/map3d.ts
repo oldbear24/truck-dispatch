@@ -3,7 +3,8 @@ import { addProtocol, Map as MapLibre, Marker, setWorkerUrl } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { Protocol } from 'pmtiles';
 import { styleFor } from '../map/style';
-import { begins, type Hour, Map3d, pitchAt, whole } from '../map3d/Map3d';
+import type { Hour } from '../map/land';
+import { begins, Map3d, pitchAt, whole } from '../map3d/Map3d';
 
 // A sample of the big map in 3D. It is a page of its own and not a part of the game yet.
 
@@ -41,6 +42,7 @@ const map = new MapLibre({
 });
 const land = new Map3d(map, { map: `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights` }, [lon, lat]);
 land.rest = Number(query.get('rest')) || 0;
+land.hasGuest = true;
 Object.assign(window, { sample: { map, land } });
 
 const go = (name: string, isQuick = false) => {
