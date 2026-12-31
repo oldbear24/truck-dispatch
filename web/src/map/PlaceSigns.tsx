@@ -1,11 +1,15 @@
 import type { Map as MapLibre } from 'maplibre-gl';
 import type { City, Freight } from '../api';
+import { usePostcards } from '../cards/postcards';
 import { plural } from '../format';
 import { Icon } from '../Icon';
 import { byLoads, loadsByPlace } from '../places';
 import type { Look } from './look';
 import { type Near, sidesOf } from './near';
 import { Pin } from './Pin';
+
+/** From here on, a special place does not cover the sign of a town that is some hundred metres away. */
+const apartFrom = 13;
 
 interface Props {
   map: MapLibre;
@@ -22,16 +26,18 @@ export function PlaceSigns({ near, offers, ...rest }: Props) {
 }
 
 function CityPlaces({ map, city, zoom, offers, lit, onSelect }: Pick<Props, 'map' | 'lit' | 'onSelect'> & { city: City; zoom: number; offers?: Freight[] }) {
+  const { places: sights } = usePostcards();
   const loads = loadsByPlace(offers ?? []);
   const sides = sidesOf(byLoads(city.places, loads), loads, zoom);
   return city.places.map(({ id, name, kind, lon, lat }) => {
     const count = loads.get(id);
     const side = sides.get(id);
+    const isCovered = zoom < apartFrom && sights.some((s) => Math.hypot((s.lon - lon) * 0.65, s.lat - lat) < 0.01);
     const isLit = lit !== null && (lit.fromPlace === id || lit.toPlace === id);
     const state = offers ? (count ? plural(count, 'offer') : 'no offers') : 'freight not visible';
     return (
       <Pin key={id} map={map} at={[lon, lat]} layer={count ? 3 : 2}>
-        <button type="button" className={`place-pin is-${side ?? 'nameless'}${offers ? '' : ' is-unseen'}${isLit ? ' is-lit' : ''}`} aria-label={`${name} in ${city.name}, ${state}`} onClick={() => onSelect(city.id)}>
+        <button type="button" className={`place-pin is-${(!isCovered && side) || 'nameless'}${offers ? '' : ' is-unseen'}${isLit ? ' is-lit' : ''}`} aria-label={`${name} in ${city.name}, ${state}`} onClick={() => onSelect(city.id)}>
           <span className="place-sign"><Icon name={kind} /></span>
           <span className="name">{name}</span>
           {count && <b>{count}</b>}

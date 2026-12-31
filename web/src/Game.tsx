@@ -199,7 +199,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
       ? <FilmScreen key={address.film} season={address.film} world={world} company={me.company} isPhone={isPhone} />
       : <Trips messages={mail.list} fleet={fleet} chosen={address.trip} isRecords={address.isRecords === true} isPhone={isPhone} balance={balance} speed={world.speed} />,
     bank: <Bank balance={balance} />,
-    notebook: <Notebook notebook={notebook} chosen={address.city} isFuel={address.isFuel === true} isCards={address.isCards === true} card={address.card} isPhone={isPhone} cities={world.cities} market={market} fleet={driving} />,
+    notebook: <Notebook notebook={notebook} chosen={address.city} isFuel={address.isFuel === true} isCards={address.isCards === true} card={address.card} isRoads={address.isRoads === true} isPhone={isPhone} cities={world.cities} market={market} fleet={driving} />,
     ...(me.admin && { admin: <Admin address={address} me={me} world={world} now={tick} /> }),
   };
 

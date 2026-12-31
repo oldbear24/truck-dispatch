@@ -26,7 +26,7 @@ export function SightSigns({ map, selected, now, onSelect, onClose }: Props) {
         const [isVisited, isOpen, isClosed] = [data?.cards, data?.open, data?.closed].map((list) => list?.some((one: { place: string }) => one.place === p.id) === true);
         const text = [`${p.name}, a special place for vans`, isVisited && 'visited', isOpen && 'there is a load', isClosed && 'closed in winter'].filter(Boolean).join(', ');
         return (
-          <Pin key={p.id} map={map} at={[p.lon, p.lat]} layer={p === selected ? 4 : 1}>
+          <Pin key={p.id} map={map} at={[p.lon, p.lat]} layer={p === selected || zoom >= nameFrom ? 4 : 1}>
             <button type="button" className={`sight-pin${isVisited ? ' is-visited' : ''}${isClosed ? ' is-closed' : ''}`} data-choice={`place-${p.id}`} aria-label={text} title={text} aria-pressed={p === selected} onClick={() => onSelect(p.id)}>
               <span><Icon name="special" />{isOpen && <i />}</span>
               {zoom >= nameFrom && <b>{p.name}</b>}

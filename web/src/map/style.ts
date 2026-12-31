@@ -1,5 +1,5 @@
 import { layers } from '@protomaps/basemaps';
-import type { BackgroundLayerSpecification, FilterSpecification, GeoJSONSource, Map as MapLibre, StyleSpecification } from 'maplibre-gl';
+import type { BackgroundLayerSpecification, ExpressionSpecification, FilterSpecification, GeoJSONSource, Map as MapLibre, StyleSpecification } from 'maplibre-gl';
 import type { City } from '../api';
 import { night } from './nightMap';
 
@@ -41,8 +41,8 @@ export function styleFor(hasTiles: boolean, cities: City[]): StyleSpecification 
 
 const nothing = { type: 'FeatureCollection', features: [] as never[] } as const;
 
-/** The kinds of road that the game draws: of the own trucks, of the chosen truck, and of an offer. */
-type Drawn = 'own' | 'behind' | 'ahead' | 'lit';
+/** The kinds of road that the game draws: all that were driven, and those of the own trucks, of the chosen truck, and of an offer. */
+type Drawn = 'driven' | 'own' | 'behind' | 'ahead' | 'lit';
 
 /** A part of the map that a sign covers, in pixels. It begins a little beside its point and goes to one side. */
 export interface Room { at: LngLat; side: 'right' | 'left'; width: number; height: number }
@@ -66,7 +66,13 @@ export function keepFree(map: MapLibre, rooms: Room[], of: (typeof roomsOf)[numb
 export function addRoads(map: MapLibre): void {
   const color = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const layout = { 'line-cap': 'round', 'line-join': 'round' } as const;
-  for (const id of ['own', 'behind', 'ahead', 'lit']) map.addSource(id, { type: 'geojson', data: nothing });
+  for (const id of ['driven', 'own', 'behind', 'ahead', 'lit']) map.addSource(id, { type: 'geojson', data: nothing });
+  // Over the land with its names, and under everything of today. Far out, the line is thin.
+  const visibility = 'none';
+  const wide = (by: number): ExpressionSpecification => ['interpolate', ['linear'], ['zoom'], 4, 1.1 * by, 7, 2 * by, 10, 3.5 * by, 14, 6 * by];
+  map.addLayer({ id: 'dusk', type: 'background', layout: { visibility }, paint: { 'background-color': '#0a1017', 'background-opacity': 0.5 } });
+  map.addLayer({ id: 'driven-glow', type: 'line', source: 'driven', layout: { ...layout, visibility }, paint: { 'line-color': color('--amber'), 'line-width': wide(3.5), 'line-blur': wide(2.5), 'line-opacity': 0.4 } });
+  map.addLayer({ id: 'driven', type: 'line', source: 'driven', layout: { ...layout, visibility }, paint: { 'line-color': color('--amber-lit'), 'line-width': wide(1) } });
   map.addLayer({ id: 'own', type: 'line', source: 'own', layout, paint: { 'line-color': color('--route'), 'line-width': 2.5, 'line-opacity': 0.55 } });
   map.addLayer({ id: 'behind', type: 'line', source: 'behind', layout, paint: { 'line-color': color('--worn'), 'line-width': 4 } });
   map.addLayer({ id: 'ahead', type: 'line', source: 'ahead', layout, paint: { 'line-color': color('--route'), 'line-width': 5 } });
@@ -80,6 +86,11 @@ export function addRoads(map: MapLibre): void {
       layout: { 'icon-image': ['get', 'picture'], 'icon-anchor': ['get', 'side'], 'icon-offset': ['match', ['get', 'side'], 'left', ['literal', [-8, 0]], ['literal', [8, 0]]], 'icon-allow-overlap': true, 'icon-padding': 0 },
     });
   }
+}
+
+/** Switches the driven roads on or off, with the dusk around them. */
+export function showDriven(map: MapLibre, isOn: boolean): void {
+  for (const id of ['dusk', 'driven-glow', 'driven']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', isOn ? 'visible' : 'none');
 }
 
 export function drawRoads(map: MapLibre, kind: Drawn, lines: LngLat[][]): void {

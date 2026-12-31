@@ -62,6 +62,16 @@ export interface SpecialPlace {
   closedIn: string[];
 }
 
+/** All roads that the own vehicles have driven. */
+export interface RoadMap {
+  /** Of all roads of the game. The countries are empty until the server has looked at the first road. */
+  percent: { all: number; countries: { country: string; percent: number }[] };
+  /** Of different roads, about. */
+  meters: number;
+  /** Encoded, see decodeLine. */
+  lines: string[];
+}
+
 /** From the first delivery of the company at a special place. Driver and van are as they were then. */
 export interface Postcard {
   place: string;
@@ -795,6 +805,7 @@ export const readMessages = (upTo: number) => request<unknown>('/api/messages/re
 /** Only from cities where a truck of the player stands, where it is on its way to, or where one of its next loads ends. */
 export const getMarket = () => request<Freight[]>('/api/market');
 /** Only cities that were visited, the latest visit first. */
+export const getRoadMap = () => request<RoadMap>('/api/road-map');
 export const getPostcards = () => request<Postcards>('/api/postcards');
 export const getNotebook = () => request<CityNotes[]>('/api/notebook');
 export const getFinance = () => request<Finance>('/api/finance');
