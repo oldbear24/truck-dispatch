@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RoutePoint } from '../api';
-import { chance, createPath, placeAt, realAt, shorter, speedAt, spotAt, step } from './path';
+import { chance, createPath, placeAt, realAt, seenMore, shorter, speedAt, spotAt, step } from './path';
 
 const hour = 3_600_000;
 /** From Prague to the north: 20 km on a motorway, then a corner and 2 km to the east in a town. */
@@ -55,4 +55,31 @@ it('has chances that are always the same and spread out', () => {
   expect(chance(5, 6, 7)).toBe(chance(5, 6, 7));
   expect(all.every((v) => v >= 0 && v < 1)).toBe(true);
   expect(all.reduce((a, b) => a + b) / all.length).toBeCloseTo(0.5, 1);
+});
+
+describe('narrow bends', () => {
+  /** A way of straight lines and bends: metres in reality, and degrees to the left with a radius. It begins to the north. */
+  const wayOf = (kmh: number, parts: readonly (readonly [metres: number] | readonly [degrees: number, radius: number])[]): RoutePoint[] => {
+    let [x, y, turn, time] = [0, 0, Math.PI / 2, 0];
+    const points: RoutePoint[] = [[14, 47, 0]];
+    const go = (metres: number) => {
+      [x, y, time] = [x + Math.cos(turn) * metres, y + Math.sin(turn) * metres, time + (metres / kmh) * 3600];
+      points.push([14 + x / (111_320 * Math.cos((47 * Math.PI) / 180)), 47 + y / 111_320, time]);
+    };
+    for (const [a, radius] of parts) {
+      if (radius === undefined) for (let i = 0; i < a; i += 50) go(50);
+      else for (let i = 0, n = Math.ceil(Math.abs(a) / 10); i < n; i++) { turn += ((a / n) * Math.PI) / 180; go((Math.abs(a / n) * Math.PI * radius) / 180); }
+    }
+    return points;
+  };
+  const most = (points: RoutePoint[]) => Math.max(...createPath(points, seenMore).moved);
+
+  it('get room on a pass road, where both arms would lie on each other', () => {
+    expect(most(wayOf(45, [[1500], [180, 12], [700], [-180, 12], [1500]]))).toBeGreaterThan(5);
+  });
+
+  it('stay as they are on a slip road, which would wind like a snake', () => {
+    expect(most(wayOf(45, [[1500], [-270, 50], [1500]]))).toBe(0);
+    expect(most(wayOf(85, [[1500], [-180, 45], [1500]]))).toBe(0);
+  });
 });
