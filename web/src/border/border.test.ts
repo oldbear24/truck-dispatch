@@ -37,8 +37,8 @@ test('the sign has the words of the server and all names', () => {
 
 test('the barriers stand on the line', () => {
   const posts = postsOf(border.line)!;
-  expect(posts.middle[1]).toBeCloseTo(52);
-  expect(posts.others.map(([lon]) => lon)).toEqual([18, 18]);
+  expect(posts.main[1]).toBeCloseTo(51.08);
+  expect(posts.others.map(([lon]) => lon)).toEqual([18, 18, 18]);
   expect(postsOf([[1, 1]])).toBeNull();
 });
 

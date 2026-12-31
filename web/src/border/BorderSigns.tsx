@@ -27,11 +27,11 @@ export function BorderSigns({ map, selected, onSelect, onClose }: Props) {
     const text = isShut ? `The closed border to ${b.name}` : `The sign at the border to ${b.name}`;
     return [
       ...(isShut && zoom >= moreFrom ? posts.others.map((at) => <Pin key={`${b.region} ${at}`} map={map} at={at} layer={2}><span className="border-pin" aria-hidden="true"><span><Icon name="border" /></span></span></Pin>) : []),
-      <Pin key={b.region} map={map} at={posts.middle} layer={4}>
+      <Pin key={b.region} map={map} at={posts.main} layer={4}>
         <button type="button" className={`border-pin${isShut ? '' : ' is-open'}`} data-choice={`border-${b.region}`} aria-label={text} title={text} aria-pressed={selected === b.region} onClick={() => onSelect(b.region)}><span><Icon name={isShut ? 'border' : 'welcome'} /></span></button>
       </Pin>,
       selected === b.region && (
-        <PinCard key={`${b.region} card`} map={map} id={i} lon={posts.middle[0]} lat={posts.middle[1]} title={b.sign ? b.sign.title : `The border to ${b.name}`} onClose={onClose}>
+        <PinCard key={`${b.region} card`} map={map} id={i} lon={posts.main[0]} lat={posts.main[1]} title={b.sign ? b.sign.title : `The border to ${b.name}`} onClose={onClose}>
           {b.sign ? <Welcome sign={b.sign} /> : b.state === 'building' ? <Missing border={b} /> : <p>The barrier is still down.</p>}
         </PinCard>
       ),

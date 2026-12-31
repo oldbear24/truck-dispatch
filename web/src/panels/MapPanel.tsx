@@ -221,7 +221,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
   const borders = useBorders();
   const sight = isShown ? sights.find((p) => p.id === address.place) : undefined;
   const border = isShown ? borders.find((b) => b.region === address.border) : undefined;
-  const gate = border && postsOf(border.line)?.middle;
+  const gate = border && postsOf(border.line)?.main;
   /** What has a pin at the road and an open card. */
   const spot = trouble ?? closure?.stop ?? heard ?? sight ?? (gate && { lon: gate[0], lat: gate[1] });
   const spotId = trouble ? `trouble-${trouble.id}` : closure ? `closed-${closure.id}` : heard ? `radio-${heard.id}` : sight ? `place-${sight.id}` : gate && `border-${address.border}`;

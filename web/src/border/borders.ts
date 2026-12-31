@@ -29,8 +29,8 @@ export function useClosedText(): (cities: readonly { id: string; name: string }[
   }, [borders]);
 }
 
-/** Places on the line: the one for the card in the middle, and more of them to both sides. */
-export function postsOf(line: Border['line']): { middle: [number, number]; others: [number, number][] } | null {
+/** Places on the line: one for the card, where usually no cities and vehicles are, and more of them for a closer look. */
+export function postsOf(line: Border['line']): { main: [number, number]; others: [number, number][] } | null {
   if (line.length < 2) return null;
   const far = [0];
   for (let i = 1; i < line.length; i++) far.push(far[i - 1]! + Math.hypot((line[i]![0] - line[i - 1]![0]) * 0.63, line[i]![1] - line[i - 1]![1]));
@@ -40,5 +40,5 @@ export function postsOf(line: Border['line']): { middle: [number, number]; other
     const t = (goal - far[i - 1]!) / (far[i]! - far[i - 1]! || 1);
     return [line[i - 1]![0] + (line[i]![0] - line[i - 1]![0]) * t, line[i - 1]![1] + (line[i]![1] - line[i - 1]![1]) * t];
   };
-  return { middle: at(0.5), others: [at(0.18), at(0.82)] };
+  return { main: at(0.27), others: [at(0.06), at(0.62), at(0.88)] };
 }
