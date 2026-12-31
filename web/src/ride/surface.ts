@@ -10,15 +10,22 @@ import type { Box, Land, Line, Points } from './tiles';
 export interface Bed {
   /** Height of the land under a sample of the road. */
   groundAt: (sample: number) => number;
+  /** Where the asphalt ends on the left, which is below 0, and on the right. */
+  edgesAt: (sample: number) => { far: number; right: number };
   /** Whether the land has a hole here, because a tunnel begins. */
   isOpen: (sample: number, side: number) => boolean;
   /** At the mouth of a tunnel, no land can be higher than this. Further inside, there is none at all, which is null. */
   lidAt: (sample: number) => number | null;
 }
 
-/** Large and small triangles along each side of a square, see `squares` in land.ts. */
-const large = 4;
+/** Large triangles along each side of a square, see `squares` in land.ts. Each of them is as wide as `large` of the smallest steps. */
+const blocks = 4;
+const large = 9;
+/** The same for the small triangles beside the road, and for the tiny ones between two arms of a road that climbs in bends. */
 const small = 3;
+const tiny = 1;
+/** So close to a place, in metres, two parts of the way with different heights need tiny triangles. */
+const armsReach = 34;
 /** The land under and beside the road is as high as told by the road: this far to the right and to the left. */
 const flat = { right: 26, left: 44 };
 /** Beside it, small triangles go this far. */
@@ -29,14 +36,15 @@ const mostKnown = 60_000;
 
 export class Surface {
   private heights = new Map<number, number>();
-  private fine = new Map<number, boolean>();
+  /** How many of the smallest steps the triangles in a block are wide. */
+  private sizes = new Map<number, number>();
   private lids = new Map<number, number | null>();
   private rivers = new WeakMap<Line, Float64Array>();
-  /** Metres of a small triangle. */
+  /** Metres of the smallest triangle. */
   private readonly unit: number;
 
   constructor(private path: Path, private near: Near, private relief: Relief | null, private bed: Bed, private landsAt: (box: Box) => Land[]) {
-    this.unit = path.frame.size / 8 / large / small;
+    this.unit = path.frame.size / 8 / blocks / large;
   }
 
   /** The land as it was before anybody built a road. */
@@ -102,53 +110,85 @@ export class Surface {
     const samples = this.near.within([x, z, x, z], 130);
     if (!samples.length) return own;
     const beside = besideWay(this.path, samples, x, z);
-    const { x: px, z: pz } = this.path;
-    let [best, at] = [Infinity, 0];
-    for (const i of samples) {
-      const d = (px[i]! - x) ** 2 + (pz[i]! - z) ** 2;
-      if (d < best) [best, at] = [d, i];
+    const { at, other } = this.armsAt(samples, x, z);
+    let ground = this.bed.groundAt(at);
+    if (other >= 0) {
+      // Between two arms of the road, the land goes evenly from one to the other. Where there is no room for that, it stays low, and the
+      // upper arm stands on a wall.
+      const second = this.bed.groundAt(other);
+      const out = (i: number) => { const side = besideWay(this.path, [i], x, z); const { far, right } = this.bed.edgesAt(i); return Math.max(0, side - right, far - side); };
+      const [a, b] = [out(at) - 1.4 * this.unit, out(other) - 1.4 * this.unit];
+      if (a < 0 && b < 0) ground = Math.min(ground, second);
+      else ground += (second - ground) * (Math.max(0, a) / (Math.max(0, a) + Math.max(0, b)));
     }
-    const ground = this.bed.groundAt(at);
     const far = beside > 0 ? beside - flat.right : -beside - flat.left;
     return ground + (own - ground) * smooth(far / Math.min(95, 26 + 2 * Math.abs(own - ground)));
   }
 
-  private isFine(column: number, row: number): boolean {
-    const key = column * 2 ** 24 + row;
-    let is = this.fine.get(key);
-    if (is === undefined) {
-      const size = this.unit * small;
-      is = this.near.within([column * size, row * size, (column + 1) * size, (row + 1) * size], fineReach).length > 0;
-      this.fine.set(key, is);
-    }
-    return is;
+  /** The closest sample to a place, and the closest one of another part of the way beside it, or -1. */
+  private armsAt(samples: readonly number[], x: number, z: number): { at: number; other: number } {
+    const { x: px, z: pz } = this.path;
+    const nearest = (isWanted: (i: number) => boolean): [number, number] => {
+      let [best, at] = [Infinity, -1];
+      for (const i of samples) {
+        if (!isWanted(i)) continue;
+        const d = (px[i]! - x) ** 2 + (pz[i]! - z) ** 2;
+        if (d < best) [best, at] = [d, i];
+      }
+      return [at, Math.sqrt(best)];
+    };
+    const [at] = nearest(() => true);
+    const [other, otherAway] = nearest((i) => Math.abs(i - at) > 10);
+    return { at, other: otherAway < armsReach * 2 ? other : -1 };
   }
 
-  /** The height where small triangles can meet. On the edge to a large triangle it lies on that edge, so that there is no gap. */
+  /** How wide the triangles in a block are, in the smallest steps. */
+  private sizeOf(column: number, row: number): number {
+    const key = column * 2 ** 24 + row;
+    let size = this.sizes.get(key);
+    if (size === undefined) {
+      const long = this.unit * large;
+      const box = [column * long, row * long, (column + 1) * long, (row + 1) * long] as const;
+      const samples = this.near.within(box, fineReach);
+      size = !samples.length ? large : this.hasArms(this.near.within(box, armsReach)) ? tiny : small;
+      this.sizes.set(key, size);
+    }
+    return size;
+  }
+
+  /** Whether two parts of the way come close to each other at different heights. */
+  private hasArms(samples: readonly number[]): boolean {
+    const { x, z } = this.path;
+    const some = samples.toSorted((a, b) => a - b).filter((_, n) => n % 2 === 0);
+    return some.some((i, n) => some.slice(n + 1).some((k) => k - i > 10 && Math.hypot(x[k]! - x[i]!, z[k]! - z[i]!) < armsReach && Math.abs(this.bed.groundAt(i) - this.bed.groundAt(k)) > 0.8));
+  }
+
+  /** The height where triangles can meet. On the edge to larger triangles it lies on that edge, so that there is no gap. */
   private at(i: number, k: number): number {
     const key = i * 2 ** 24 + k;
     const known = this.heights.get(key);
     if (known !== undefined) return known;
-    const [a, b] = [Math.floor(i / small), Math.floor(k / small)];
-    const [onX, onZ] = [i % small === 0, k % small === 0];
+    const [a, b] = [Math.floor(i / large), Math.floor(k / large)];
+    const [onX, onZ] = [i % large === 0, k % large === 0];
     let height: number;
-    if (onX && !onZ && !(this.isFine(a, b) && this.isFine(a - 1, b))) {
-      const t = k / small - b;
-      height = this.at(i, b * small) * (1 - t) + this.at(i, (b + 1) * small) * t;
-    } else if (onZ && !onX && !(this.isFine(a, b) && this.isFine(a, b - 1))) {
-      const t = i / small - a;
-      height = this.at(a * small, k) * (1 - t) + this.at((a + 1) * small, k) * t;
+    const wide = onX && !onZ ? Math.max(this.sizeOf(a, b), this.sizeOf(a - 1, b)) : onZ && !onX ? Math.max(this.sizeOf(a, b), this.sizeOf(a, b - 1)) : 1;
+    if (onX && k % wide) {
+      const from = Math.floor(k / wide) * wide;
+      height = this.at(i, from) + ((this.at(i, from + wide) - this.at(i, from)) * (k - from)) / wide;
+    } else if (onZ && i % wide) {
+      const from = Math.floor(i / wide) * wide;
+      height = this.at(from, k) + ((this.at(from + wide, k) - this.at(from, k)) * (i - from)) / wide;
     } else height = this.corner(i * this.unit, k * this.unit);
     if (this.heights.size > mostKnown) this.heights.clear();
     this.heights.set(key, height);
     return height;
   }
 
-  /** The cell around a place: its corner in small steps, and how many of them it is wide. */
+  /** The cell around a place: its corner in the smallest steps, and how many of them it is wide. */
   private cellAt(x: number, z: number): [i: number, k: number, size: number] {
     const [i, k] = [Math.floor(x / this.unit), Math.floor(z / this.unit)];
-    const [a, b] = [Math.floor(i / small), Math.floor(k / small)];
-    return this.isFine(a, b) ? [i, k, 1] : [a * small, b * small, small];
+    const size = this.sizeOf(Math.floor(i / large), Math.floor(k / large));
+    return [Math.floor(i / size) * size, Math.floor(k / size) * size, size];
   }
 
   /** Where a tunnel begins, there is no land above the road. */
@@ -158,11 +198,11 @@ export class Surface {
 
   /** How high the land in a cell can be. A cell at the mouth of a tunnel goes on in front of it, where one sees the ground, so it is only pressed down. */
   private lidOf(i: number, k: number, size: number): number | null {
-    if (size !== 1) return Infinity;
+    if (size === large) return Infinity;
     const key = i * 2 ** 24 + k;
     let lid = this.lids.get(key);
     if (lid === undefined) {
-      const [x, z] = [(i + 0.5) * this.unit, (k + 0.5) * this.unit];
+      const [x, z] = [(i + size / 2) * this.unit, (k + size / 2) * this.unit];
       const samples = this.near.within([x, z, x, z], 60);
       const { x: px, z: pz } = this.path;
       const at = samples.reduce((best, s) => (best < 0 || (px[s]! - x) ** 2 + (pz[s]! - z) ** 2 < (px[best]! - x) ** 2 + (pz[best]! - z) ** 2 ? s : best), -1);
@@ -194,17 +234,15 @@ export class Surface {
 
   /** All cells that a box touches. */
   private forEachCell(box: Box, see: (i: number, k: number, size: number) => void): void {
-    const block = this.unit * small;
+    const block = this.unit * large;
     for (let a = Math.floor(box[0] / block + 1e-6); a * block < box[2] - 1e-3; a++) {
       for (let b = Math.floor(box[1] / block + 1e-6); b * block < box[3] - 1e-3; b++) {
-        if (!this.isFine(a, b)) {
-          see(a * small, b * small, small);
-          continue;
-        }
-        for (let i = 0; i < small; i++) {
-          for (let k = 0; k < small; k++) {
-            const [x, z] = [(a * small + i) * this.unit, (b * small + k) * this.unit];
-            if (x < box[2] && x + this.unit > box[0] && z < box[3] && z + this.unit > box[1]) see(a * small + i, b * small + k, 1);
+        const size = this.sizeOf(a, b);
+        const long = this.unit * size;
+        for (let i = a * large; i < (a + 1) * large; i += size) {
+          for (let k = b * large; k < (b + 1) * large; k += size) {
+            const [x, z] = [i * this.unit, k * this.unit];
+            if (size === large || (x < box[2] && x + long > box[0] && z < box[3] && z + long > box[1])) see(i, k, size);
           }
         }
       }
@@ -249,7 +287,7 @@ export class Surface {
         const heightAt = this.planeOf(i, k, size);
         // Where the road cuts through the bottom of a harbour, there is no water on the slope beside it.
         const [mx, mz] = [x + long / 2, z + long / 2];
-        const now = tone === 'water' && size === 1 && Math.abs(heightAt(mx, mz) - this.withWater(mx, mz)) > 1.5 ? 'bank' : tone;
+        const now = tone === 'water' && size !== large && Math.abs(heightAt(mx, mz) - this.withWater(mx, mz)) > 1.5 ? 'bank' : tone;
         const [a, b, c, d] = this.cornersOf(i, k, size);
         const isEven = Math.abs(a - b + c - d) < 0.01;
         for (const half of isEven ? [part] : [cut(part, 1, -1, z - x), cut(part, -1, 1, x - z)]) {

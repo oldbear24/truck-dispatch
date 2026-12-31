@@ -14,6 +14,8 @@ export interface OwnRoad {
   /** Where its asphalt ends on the left, which is below 0, and on the right. */
   edgesAt: (sample: number) => { far: number; right: number };
   heightAt: (sample: number) => number;
+  /** How far it is from its place on the map, because a hairpin bend needs more room. */
+  movedAt: (sample: number) => number;
   isBridge: (sample: number) => boolean;
   /** Something small goes through below it, so the map has a bridge there, but the road does not rise. */
   hasPassage: (sample: number) => boolean;
@@ -545,7 +547,7 @@ function isOwnPart({ from, kind, sample, side, turn }: Strand, i: number, own: O
   if (sample[i]! < 0 || turn[i]! > 0.5 || !isCarRoad(kind)) return false;
   const [at, away] = [Math.round(sample[i]!), side[i]!];
   if (Math.abs(away) < 1.1) return true;
-  if (Math.abs(away) < 7) for (let k = -6; k <= 6; k += 2) if (own.lineAt(at + k) === (line.whole ?? line)) return true;
+  if (Math.abs(away) < 7 + own.movedAt(at)) for (let k = -6; k <= 6; k += 2) if (own.lineAt(at + k) === (line.whole ?? line)) return true;
   return away < 0 && away > Math.max(-9.5, own.edgesAt(at).far - 1) && own.isWide(at) && (kind === 'motorway' || own.lineAt(at)?.kind === kind) && line.ref === own.lineAt(at)?.ref;
 }
 
@@ -1442,6 +1444,40 @@ function besideOwn(ways: readonly Strand[], own: OwnRoad, heightAt: (n: number, 
   return { below, beside, level };
 }
 
+/**
+ * Small roads lie on the land. On the side of a mountain they would lean over like a ribbon, and nobody would build them there. A road like
+ * that is left out from one junction to the next. Far from the truck one sees it less, so there it may lean more.
+ */
+function leaveOutCrooked(ways: readonly Strand[], links: Net['links'], heightAt: (n: number, i: number) => number, landAt: (x: number, z: number) => number): void {
+  ways.forEach((s, n) => {
+    if (s.kind !== 'street' && s.kind !== 'track' && s.kind !== 'road') return;
+    const last = s.x.length - 1;
+    const isJunction = (k: number) => k === 0 || k === last || (s.node[k]! >= 0 && (links.get(s.node[k]!)?.length ?? 0) > 1);
+    const isCrooked = (i: number): boolean => {
+      if (s.sample[i]! < 0 || (s.sample[i + 1] ?? -1) < 0 || s.hidden[i]) return false;
+      const [dx, dz] = [s.x[i + 1]! - s.x[i]!, s.z[i + 1]! - s.z[i]!];
+      const long = Math.hypot(dx, dz);
+      if (long < 1.5) return false;
+      const [x, z] = [(s.x[i]! + s.x[i + 1]!) / 2, (s.z[i]! + s.z[i + 1]!) / 2];
+      const [from, to] = [heightAt(n, i), heightAt(n, i + 1)];
+      if (Math.abs((from + to) / 2 - landAt(x, z)) > 0.5) return false; // it has a bank or a bridge of its own
+      const wide = Math.max(s.width, 4);
+      const [ox, oz] = [((-dz / long) * wide) / 2, ((dx / long) * wide) / 2];
+      const lean = Math.abs(landAt(x + ox, z + oz) - landAt(x - ox, z - oz)) / wide;
+      const most = (Math.abs(s.side[i]!) < 75 ? 0.22 : 0.42) * (s.kind === 'road' ? 1.3 : 1);
+      return lean > most || Math.abs(to - from) / long > most * 1.15;
+    };
+    for (let from = 0; from < last;) {
+      let to = from + 1;
+      while (!isJunction(to)) to++;
+      let crooked = 0;
+      for (let i = from; i < to; i++) if (isCrooked(i)) crooked += s.along[i + 1]! - s.along[i]!;
+      if (crooked > Math.min(14, 0.2 * (s.along[to]! - s.along[from]!))) for (let i = from; i < to; i++) s.hidden[i] ||= 2;
+      from = to;
+    }
+  });
+}
+
 /** Steeper than this, nobody would build a road. */
 const steepestOf = (s: Strand) => (s.kind === 'motorway' || s.kind === 'dual' || s.isHalf ? 0.32 : s.kind === 'ramp' ? 0.21 : 0.17);
 
@@ -1929,6 +1965,7 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
   };
   endAtFirstHalf({ ways, ties });
   hideConflicts(ways, links, ties, bridges, own, highAt, (n, i) => land(ways[n]!, i));
+  leaveOutCrooked(ways, links, highAt, landAt);
   const open: Lifted['mouths'] = mouths.flatMap((mouth) => {
     const s = mouth.way;
     if (s.hidden[mouth.atStart ? 0 : s.x.length - 2]) return [];

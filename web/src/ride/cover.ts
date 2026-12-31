@@ -196,7 +196,10 @@ export async function findGaps(maker: Maker, path: Path): Promise<{ gaps: Cover[
         const [top] = at(x, z).filter(({ high }) => high > y - 0.5 && high < y + least).sort((a, b) => b.high + b.rank - a.high - a.rank);
         // The strip between two halves belongs to the own road.
         if (top?.tone === 'verge' && part.road === path) continue;
-        if (!top || !roadTones.has(top.tone)) add(gaps, `${top?.tone ?? 'nothing'} in ${part.kind}`, x, z, part.sample, top ? top.high - y : 0);
+        if (top && roadTones.has(top.tone)) continue;
+        // On a steep hill, the road is there, but it leans to one side.
+        const leans = top ? undefined : at(x, z).find(({ high, tone }) => roadTones.has(tone) && Math.abs(high - y) < 4);
+        add(gaps, `${top?.tone ?? (leans ? 'leans to a side' : 'nothing')} in ${part.kind}`, x, z, part.sample, leans ? leans.high - y : top ? top.high - y : 0);
       }
     }
 

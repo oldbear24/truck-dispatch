@@ -6,6 +6,11 @@ import type { Weather } from '../../yard/outside';
 /** Everything in the ride has flat faces with a colour in each corner. The fourth value of a colour says what it is, see `marks`. */
 export const marks = { land: 0, built: 0.2, light: 0.35, road: 0.5, water: 1 } as const;
 
+/** Metres by which the hills in the distance begin below the land. */
+export const farSink = 40;
+/** They begin a little before the end of the land around the truck, as a part of how far that goes. */
+export const farBegins = 0.95;
+
 /** Light and dark patches of what grows, from near by only. Without them, one would not see how fast the truck is. */
 const pattern = /* glsl */ `
   varying vec2 vLand;
@@ -86,17 +91,29 @@ export class Materials {
             mvPosition = viewMatrix * mvPosition;
             gl_Position = projectionMatrix * mvPosition;`);
       }
+      if (isFar) {
+        // Its large triangles go from one top to the next, over the valleys between them, and one would see them from below as lines in
+        // the sky. So it begins deep below the edge of the land around the truck, and has its real height only further away.
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform float uReach;\nvarying float vAway;')
+          .replace('#include <project_vertex>', /* glsl */ `
+            vec4 mvPosition = modelMatrix * vec4(transformed, 1.0);
+            vAway = length(mvPosition.xz);
+            mvPosition.y -= ${farSink.toFixed(1)} * (1.0 - smoothstep(uReach, uReach * 1.12, vAway));
+            mvPosition = viewMatrix * mvPosition;
+            gl_Position = projectionMatrix * mvPosition;`);
+      }
       if (hasMarks) {
         shader.vertexShader = shader.vertexShader
           .replace('#include <common>', '#include <common>\nuniform vec2 uFrom;\nvarying vec2 vLand;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = position.xz + uFrom;');
       }
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform float uSnow;\nuniform vec3 uWater;\nuniform float uHaze;\nuniform float uReach;\n${hasMarks ? pattern : ''}`)
+        .replace('#include <common>', `#include <common>\nuniform float uSnow;\nuniform vec3 uWater;\nuniform float uHaze;\nuniform float uReach;\n${hasMarks ? pattern : ''}${isFar ? '\nvarying float vAway;' : ''}`)
         // The air is never quite clear, so hills become pale and blue one after the other.
         .replace('#include <fog_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 1.0 - exp(-vFogDepth * uHaze));')
         .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
-          ${isFar ? 'if (length(vViewPosition) < uReach * 0.72) discard;' : ''}
+          ${isFar ? `if (vAway < uReach * ${farBegins}) discard;` : ''}
           float mark = ${hasMarks ? 'vColor.a' : '0.0'};
           ${hasMarks ? 'if (mark < 0.1) diffuseColor.rgb *= growth(vLand, vViewPosition.z);' : ''}
           if (uSnow > 0.0) {

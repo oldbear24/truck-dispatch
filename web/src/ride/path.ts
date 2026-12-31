@@ -25,6 +25,8 @@ export interface Path {
   z: Float64Array;
   /** The same without soft bends, as the route planner gave it. */
   raw: { x: Float64Array; z: Float64Array };
+  /** How far a sample was moved to make room in a hairpin bend, in metres. */
+  moved: Float64Array;
   /** Real metres since the start. */
   real: Float64Array;
   /** Driving time since the start, in milliseconds of the game. */
@@ -72,7 +74,7 @@ export function createPath(route: readonly RoutePoint[], more = 0): Path {
   const count = inner + 2 * more;
   const [first, last] = [more, more + inner - 1];
   const raw = { x: new Float64Array(count), z: new Float64Array(count) };
-  const path: Path = { frame, count, first, last, raw, x: new Float64Array(count), z: new Float64Array(count), real: new Float64Array(count), driven: new Float64Array(count) };
+  const path: Path = { frame, count, first, last, raw, moved: new Float64Array(count), x: new Float64Array(count), z: new Float64Array(count), real: new Float64Array(count), driven: new Float64Array(count) };
   const soft = new Float64Array(count);
   let k = 1;
   for (let i = first; i <= last; i++) {
@@ -105,7 +107,83 @@ export function createPath(route: readonly RoutePoint[], more = 0): Path {
   // The truck stands at the first and at the last place, so they stay where they are.
   const reach = (i: number) => Math.min(wide[i]!, i < first || i > last ? Infinity : Math.min(i - first, last - i));
   for (const axis of ['x', 'z'] as const) path[axis].set(average(average(raw[axis], reach), reach));
+  path.moved.set(openBends(path));
   return path;
+}
+
+/** The smallest radius of a bend to the left and to the right, in metres. The other lane is inside of a bend to the left, so that needs more room. */
+const tightest = { left: 12, right: 9 } as const;
+/** Between the lanes of two arms that go in opposite directions beside each other, when the other lanes or the right edges look at each other. */
+const apart = { left: 25, right: 18 } as const;
+/** In so many samples a bend that turns by at least so many degrees is a hairpin. */
+const [bendLong, hairpin] = [16, 115];
+
+/**
+ * Makes room in hairpin bends. The land is four times smaller than it is and the road is not, so there both arms of a road would lie on each
+ * other. The bend gets as wide as the road needs it, and the arms go apart, softly over some samples. Tells how far each sample was moved.
+ */
+function openBends({ x, z, count, first, last }: Path): Float64Array {
+  const moved = new Float64Array(count);
+  const turnAt = (i: number) => {
+    const [ax, az, bx, bz] = [x[i]! - x[i - 1]!, z[i]! - z[i - 1]!, x[i + 1]! - x[i]!, z[i + 1]! - z[i]!];
+    return Math.atan2(ax * bz - az * bx, ax * bx + az * bz);
+  };
+  const turns = new Float64Array(count);
+  for (let i = first + 1; i < last; i++) turns[i] = turnAt(i);
+  const zones: [from: number, to: number][] = [];
+  let sum = 0;
+  for (let i = first + 1; i < last; i++) {
+    sum += turns[i]! - (i - bendLong > first ? turns[i - bendLong]! : 0);
+    if (Math.abs(sum) < (hairpin * Math.PI) / 180) continue;
+    const [from, to] = [Math.max(first + 2, i - bendLong - 34), Math.min(last - 2, i + 34)];
+    if (zones.length && from <= zones.at(-1)![1]) zones.at(-1)![1] = to;
+    else zones.push([from, to]);
+  }
+  for (const [from, to] of zones) {
+    const [ox, oz] = [x.slice(), z.slice()];
+    const long = to - from + 1;
+    /** Pushes two samples apart, or together if they are too far away. */
+    const push = (i: number, k: number, want: number, power: number) => {
+      const [dx, dz] = [x[k]! - x[i]!, z[k]! - z[i]!];
+      const far = Math.hypot(dx, dz) || 1e-6;
+      const by = (((want - far) / far) * power) / 2;
+      if (i > from) { x[i] = x[i]! - dx * by; z[i] = z[i]! - dz * by; }
+      if (k < to) { x[k] = x[k]! + dx * by; z[k] = z[k]! + dz * by; }
+    };
+    for (let round = 0; round < 260; round++) {
+      for (let i = from; i < to; i++) {
+        const far = Math.hypot(x[i + 1]! - x[i]!, z[i + 1]! - z[i]!);
+        const want = Math.max(step * 0.85, Math.min(far, step * 1.4));
+        if (want !== far) push(i, i + 1, want, 0.8);
+      }
+      for (const wide of [3, 6]) for (let i = from; i + wide <= to; i++) {
+        let turn = 0;
+        for (let k = i + 1; k < i + wide; k++) turn += turnAt(k);
+        const radius = turn > 0 ? tightest.right : tightest.left;
+        const arc = Math.min(Math.PI / 2, (wide * step) / 2 / radius);
+        const least = 2 * radius * Math.sin(arc);
+        if (Math.hypot(x[i + wide]! - x[i]!, z[i + wide]! - z[i]!) < least) push(i, i + wide, least, 0.35);
+      }
+      for (let i = from; i <= to; i++) for (let k = i + 8; k <= Math.min(to, i + 60); k++) {
+        const [dx, dz] = [x[k]! - x[i]!, z[k]! - z[i]!];
+        const far = Math.hypot(dx, dz);
+        if (far > apart.left) continue;
+        const [ax, az, bx, bz] = [x[i + 1]! - x[i - 1]!, z[i + 1]! - z[i - 1]!, x[k + 1]! - x[k - 1]!, z[k + 1]! - z[k - 1]!];
+        const least = ax * dz - az * dx > 0 ? apart.right : apart.left;
+        if (far < least && ax * bx + az * bz < 0) push(i, k, least, 0.25);
+      }
+      // Whatever needs no room goes back to its place, and both ends of the zone never leave it.
+      if (round < 220) for (let i = from; i <= to; i++) {
+        const back = 0.012 + 0.2 * Math.max(0, 1 - Math.min(i - from, to - i) / 8);
+        x[i] = x[i]! + (ox[i]! - x[i]!) * back;
+        z[i] = z[i]! + (oz[i]! - z[i]!) * back;
+      }
+    }
+    const reach = (i: number) => Math.min(1.2, i, long - 1 - i);
+    for (const axis of [x, z]) axis.set(average(axis.slice(from, to + 1), reach), from);
+    for (let i = from; i <= to; i++) moved[i] = Math.hypot(x[i]! - ox[i]!, z[i]! - oz[i]!);
+  }
+  return moved;
 }
 
 /** The mean of the values around each one. At both ends the reach gets shorter, so that the ends stay where they are. */

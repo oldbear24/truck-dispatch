@@ -16,7 +16,7 @@ import type { Landmark } from '../town';
 import type { Answer, Order } from '../worker';
 import { type Corner, Crowd, follow, Glow, Ground, type Origin } from './batches';
 import { Board } from './board';
-import type { Materials } from './materials';
+import { farBegins, type Materials } from './materials';
 import { createShape } from './shapes';
 
 /** How far one sees, in metres: on a large screen, on a phone and on a slow device. The fog hides everything beyond. */
@@ -147,6 +147,15 @@ export class Scenery {
     return heights[i]! + (heights[i + 1]! - heights[i]!) * Math.min(1, k - i);
   };
 
+  /** How much higher the camera has to be, so that no hill hides the truck. */
+  liftAt(at: number, view: 'beside' | 'behind'): number {
+    const lift = this.roadAt(at)?.lift[view];
+    if (!lift) return 0;
+    const k = Math.max(0, at) % pieceLength;
+    const i = Math.min(Math.floor(k), lift.length - 2);
+    return lift[i]! + (lift[i + 1]! - lift[i]!) * Math.min(1, k - i);
+  }
+
   /** From 0 outside to 1 in a tunnel, softly over some samples. */
   tunnelAt(at: number, soft: number): number {
     let sum = 0;
@@ -214,7 +223,7 @@ export class Scenery {
     // The hills in the distance begin before the first square that is missing.
     let missing = Infinity;
     for (const { key } of wanted) if (key !== 'far' && !key.startsWith('road')) missing = Math.min(missing, this.distanceTo(key, truck));
-    this.known = missing / 0.72;
+    this.known = missing / farBegins;
     this.isHungry = wanted.length > this.orders.size;
     const now = performance.now();
     for (const { key, order } of wanted) {

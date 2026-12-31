@@ -24,6 +24,37 @@ export function poseAt(look: Look, aspect: number): Pose {
 /** From behind, but over the service truck that stands behind the broken one. */
 export const poseOverHelp = (aspect: number): Pose => between({ from: { ahead: -44, side: -8.5, up: 8.6 }, to: { ahead: -4, side: 0.4, up: 0.8 }, lens: 37 }, { from: { ahead: -47, side: -6.5, up: 10 }, to: { ahead: -6, side: 0.4, up: 0.4 }, lens: 46 }, clamp((1.5 - aspect) / 0.95, 0, 1));
 
+/** Metres by which the camera has to be higher at a sample, so that neither a hill nor another part of the road hides the truck. */
+export function liftFor(path: Path, at: number, view: 'beside' | 'behind', heightAt: (at: number) => number, topAt: (x: number, z: number) => number): number {
+  const { from } = poseFor(view, 1.6);
+  const [x, y, z] = placeOf(path, at, from, heightAt);
+  const spot = spotAt(path, at);
+  const goal = heightAt(at) + 1.5;
+  let lift = 0;
+  for (let t = 0; t < 0.9; t += 0.06) {
+    const top = topAt(x + (spot.x - x) * t, z + (spot.z - z) * t) + 1.6 * (1 - t) + 0.2;
+    lift = Math.max(lift, (top - y - (goal - y) * t) / (1 - t));
+  }
+  return Math.min(lift, highest);
+}
+const highest = 22;
+
+/**
+ * Where the camera looks. In a hairpin bend, the place ahead of the truck can be so far to the side that the truck itself would leave the
+ * picture. Then it looks less far ahead. Places are counted from the truck, and `half` is half of the opening from side to side, in radians.
+ */
+export function keepInSight(from: Vec, to: Vec, half: number): Vec {
+  const turnTo = ([x, , z]: Vec) => Math.atan2(z - from[2], x - from[0]);
+  const own = turnTo([0, 0, 0]);
+  const away = (goal: Vec) => { const turn = turnTo(goal) - own; return Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))); };
+  for (let t = 0; t < 1; t += 0.05) {
+    const goal: Vec = [to[0] * (1 - t), to[1] * (1 - t) + 1.4 * t, to[2] * (1 - t)];
+    if (away(goal) < half * 0.62) return goal;
+  }
+  return [0, 1.4, 0];
+}
+type Vec = [x: number, y: number, z: number];
+
 /** Moves a view to the side with the truck, and slowly to and fro while it stands. */
 export function moved(pose: Pose, side: number, sway: number): Pose {
   const by = (o: Offset, ahead: number): Offset => ({ ahead: o.ahead + ahead, side: o.side + side, up: o.up });

@@ -14,7 +14,7 @@ const query = new URLSearchParams(location.search);
 const number = (name: string, otherwise = 0) => Number(query.get(name) ?? otherwise);
 const { way, map } = window as unknown as { way: RoutePoint[]; map?: string };
 const path = createPath(way, 60);
-const at = number('at');
+let at = number('at');
 const view = query.get('view') ?? 'behind';
 const stage = query.get('stage');
 // With model=courier or another one, and alone for no trailer, and snow=1, snowfall=1 or rain=1. With stage=repair: by=own, neighbour, quick or cheap, and help=-60 for a minute after it has come
@@ -60,4 +60,13 @@ if (view === 'above' && scene) {
   };
   scene.resize(innerWidth, innerHeight);
 }
-Object.assign(window, { isOpen: scene !== null, opened, scene });
+/** Goes to another place of the same road, for many pictures in one page. */
+const goTo = async (sample: number, seen?: 'beside' | 'behind') => {
+  at = sample;
+  if (seen) scene!.setView(seen);
+  const inner = scene as unknown as { prepare: () => boolean; scenery: { news: () => Promise<unknown> } };
+  scene!.resize(innerWidth, innerHeight);
+  while (!inner.prepare()) await inner.scenery.news();
+  scene!.resize(innerWidth, innerHeight);
+};
+Object.assign(window, { isOpen: scene !== null, opened, scene, goTo });

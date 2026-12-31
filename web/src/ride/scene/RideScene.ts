@@ -6,7 +6,7 @@ import { sharpness } from '../../yard/device';
 import { hourOf } from '../../yard/light';
 import { lightFor, type Outside, weatherOf } from '../../yard/outside';
 import { createSky } from '../../yard/scene/sky';
-import { between, type Eye, type Look, moved, placeOf, type Pose, poseAt, poseBehindHelpInTunnel, poseFor, poseInTunnel, poseOverHelp, type View } from '../camera';
+import { between, type Eye, type Look, keepInSight, moved, placeOf, type Pose, poseAt, poseBehindHelpInTunnel, poseFor, poseInTunnel, poseOverHelp, type View } from '../camera';
 import { Course, type Plan } from '../course';
 import { coloursFor } from '../looks';
 import { createPath, type Path, realAt, seenMore, shorter, type Spot, spotAt, step } from '../path';
@@ -299,7 +299,7 @@ export class RideScene {
     // One sees everything from the side. From behind, the view stays, unless somebody stands there.
     const there = (view: View): Pose | null => (view === 'beside' ? poseAt(this.look, aspect) : this.look === 'help' ? poseOverHelp(aspect) : null);
     const [front] = this.truck.ends;
-    const poseOf = (view: View): Pose => { const pose = this.focus > 0 ? there(view) : null; return moved(pose ? between(poseFor(view, aspect, front), pose, this.focus) : poseFor(view, aspect, front), side, 4 * this.sway * Math.sin(now / 9000)); };
+    const poseOf = (view: View): Pose => { const pose = this.focus > 0 ? there(view) : null; const plain = poseFor(view, aspect, front); const free: Pose = view === 'dog' ? plain : { ...plain, from: { ...plain.from, up: plain.from.up + scenery.liftAt(at, view) } }; return moved(pose ? between(free, pose, this.focus) : free, side, 4 * this.sway * Math.sin(now / 9000)); };
     const pose = poseOf(this.view);
     const t = this.old ? (now - this.old.since) / swing : 1;
     if (t >= 1) this.old = null;
@@ -311,7 +311,8 @@ export class RideScene {
     const shown = inside ? between(free, helped ? between(poseInTunnel(aspect), poseBehindHelpInTunnel(aspect), helped) : poseInTunnel(aspect), inside) : free;
     const [from, to] = [placeOf(path, at, shown.from, scenery.heightAt), placeOf(path, at, shown.to, scenery.heightAt)];
     camera.position.set(from[0] - origin.x, from[1] - origin.y, from[2] - origin.z);
-    camera.lookAt(to[0] - origin.x, to[1] - origin.y, to[2] - origin.z);
+    const goal = keepInSight([from[0] - origin.x, from[1] - origin.y, from[2] - origin.z], [to[0] - origin.x, to[1] - origin.y, to[2] - origin.z], Math.atan(Math.tan((shown.lens * Math.PI) / 360) * aspect));
+    camera.lookAt(...goal);
     this.shine(scenery.tunnelAt(at + shown.from.ahead / 4, 5));
     camera.fov = shown.lens;
     camera.aspect = aspect;
