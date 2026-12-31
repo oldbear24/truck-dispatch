@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        first: [10, 24, 38, 52]
+        first: [10, 24, 38, 52, 66, 80, 94, 108] # the first four are the worlds of before
     defaults:
       run:
         shell: bash
@@ -46,3 +46,4 @@ jobs:
           PLAYERS: 4
           SERVERS: 2
           ADMIN: 1
+          LOCK_PAIRS: 1

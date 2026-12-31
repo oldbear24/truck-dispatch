@@ -462,6 +462,11 @@ func lifeAtRandom(t *testing.T, seed uint64, rounds, players, servers int, hasAd
 		}
 	}
 	t.Logf("done: %v", did)
+	// A truck has stood in a city, waited for the end of a planned rest, and gone on by itself.
+	t.Logf("planned rests: %d, and %d that the player has ended early", w.count(`SELECT count(*) FROM booking b JOIN trip t ON t.truck_id = b.truck_id AND t.departed_at = b.not_before
+		WHERE b.state = 'started' AND EXISTS (SELECT FROM game_event e WHERE e.kind = 'next_step' AND e.done_at IS NOT NULL AND e.run_at = b.not_before AND (e.payload->>'truckId')::bigint = b.truck_id)`),
+		w.count(`SELECT count(*) FROM booking b JOIN trip t ON t.truck_id = b.truck_id AND t.departed_at = b.not_before
+		WHERE b.state = 'started' AND NOT EXISTS (SELECT FROM game_event e WHERE e.kind = 'next_step' AND e.done_at IS NOT NULL AND e.run_at = b.not_before AND (e.payload->>'truckId')::bigint = b.truck_id)`))
 	for x, n := range bad {
 		t.Errorf("%d times: %s", n, x)
 	}
