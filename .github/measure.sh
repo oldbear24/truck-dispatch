@@ -18,6 +18,7 @@ old) git checkout -q d0cc68d -- server ;;
 none) without $all ;;
 none-old-values) without $all; breakdowns; fuel ;;
 breakdowns) breakdowns ;;
+breakdowns-*) sed -i "s/driveBetweenBreakdowns = 85/driveBetweenBreakdowns = ${v##*-}/" server/internal/sim/trouble.go; grep -q "driveBetweenBreakdowns = ${v##*-} " server/internal/sim/trouble.go ;;
 fuel) fuel ;;
 west) without poznan bydgoszcz torun ;;
 middle) without warsaw lodz ;;
@@ -33,7 +34,7 @@ cd server
 case $v in
 empty) python3 ../.github/empty.py; t=TestNobodyNeedsToThinkOfFuel ;;
 fuel-*) sed -i "s/const worlds, days = 40, 28 /const worlds, days = 160, 28 /" internal/sim/fuel_test.go; grep -q "worlds, days = 160, 28" internal/sim/fuel_test.go; t=TestNobodyNeedsToThinkOfFuel ;;
-buildings-*) sed -i "s/const trucks, worlds = 3, 2\$/const trucks, worlds = 3, $worlds/" internal/sim/yard_test.go; grep -q "worlds = 3, $worlds" internal/sim/yard_test.go; t=TestBuildingsPayForThemselves ;;
+buildings-*) sed -i "s/const trucks, worlds = 3, 2\$/const trucks, worlds = 3, $worlds/" internal/sim/yard_test.go; grep -q "worlds = 3, $worlds" internal/sim/yard_test.go; t='(TestBuildingsPayForThemselves|TestTheRoadIs.*)' ;;
 *) case $v in step-*|once-*|one-ahead) python3 ../.github/rule.py $v ;; esac; sed -i "s/	worlds := 2\$/	worlds := $worlds/" internal/sim/dispatcher_test.go; grep -q "worlds := $worlds" internal/sim/dispatcher_test.go; t=TestNobodyBooksOnlyToLook ;;
 esac
 go vet ./internal/sim

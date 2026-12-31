@@ -28,4 +28,4 @@ jobs:
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
-      - run: bash .github/measure.sh ${{ matrix.version }} ${{ startsWith(matrix.version, 'buildings') && 8 || 96 }}
+      - run: bash .github/measure.sh ${{ matrix.version }} ${{ startsWith(matrix.version, 'buildings') && 24 || 96 }}
