@@ -23,6 +23,13 @@ ALTER TABLE freight ALTER COLUMN old_fee SET DEFAULT false;
 ALTER TABLE company ADD COLUMN gave_back_at timestamptz;
 UPDATE company SET gave_back_at = m.at FROM (SELECT company_id, max(at) AS at FROM money_transaction WHERE kind = 'cancel_fee' GROUP BY company_id) m WHERE m.company_id = company.id;
 
+-- The road of a trip can lead past the same place twice, such as to a trailer, back, and there
+-- again with the load. The vehicle waits each time if there is trouble, but only one of them was
+-- in here. A check still happens once.
+ALTER TABLE incident DROP CONSTRAINT incident_once;
+CREATE UNIQUE INDEX incident_once ON incident (trip_id, trouble_id, kind) WHERE kind <> 'trouble';
+CREATE UNIQUE INDEX incident_place ON incident (trip_id, trouble_id, leg, at_ms) WHERE kind = 'trouble';
+
 -- What a player only thinks about. Nothing in it is taken, so a load in it can be gone at
 -- any time, and nobody else learns of it.
 CREATE TABLE draft (

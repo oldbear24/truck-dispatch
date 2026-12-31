@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        first: [10, 24, 38, 52, 66, 80, 94, 108] # the first four are the worlds of before
+        first: [10, 24, 38, 52, 66, 80, 94, 108, 122, 136, 150, 164] # the last four are new
     defaults:
       run:
         shell: bash

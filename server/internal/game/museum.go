@@ -317,9 +317,11 @@ func (g *Game) SetStands(ctx context.Context, companyID, yardID int64, stands []
 			at[c.ID] = w
 		}
 		for _, c := range stay {
-			if w := at[c.ID]; !w.isShown || w.city != city {
+			if !at[c.ID].isShown {
 				return 0, inOtherCity
 			}
+			// A guest that stands in another city is from version 0.20.1 or before, where this
+			// moment was missed. It stays until the company takes it out.
 		}
 		for _, c := range in {
 			w := at[c.ID]

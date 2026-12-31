@@ -457,6 +457,7 @@ func lifeAtRandom(t *testing.T, seed uint64, rounds, players, servers int, hasAd
 			failed[x]++
 		}
 		w.wantFit(round, hasAdmin)
+		w.wantSamePast(games[0], round)
 		if t.Failed() {
 			break
 		}
@@ -476,6 +477,40 @@ func lifeAtRandom(t *testing.T, seed uint64, rounds, players, servers int, hasAd
 	w.wantDiaries()
 	w.wantBooksInOrder()
 }
+
+// wantSamePast looks whether every trip can still change. If working it out again gives
+// another past, nobody can stop it any more, and nothing happens on its road.
+func (w *world) wantSamePast(g *Game, round int) {
+	w.t.Helper()
+	ctx := w.t.Context()
+	rows, err := w.db.Query(ctx, `SELECT id FROM trip WHERE state = 'active' AND plan IS NOT NULL ORDER BY id`)
+	must(w.t, err)
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	must(w.t, err)
+	for _, id := range ids {
+		err := pgx.BeginFunc(ctx, w.db, func(tx pgx.Tx) error {
+			r, err := g.lockTrip(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			if _, err := g.replan(ctx, tx, r, g.now()); err != nil {
+				return err
+			}
+			return errOnlyToLook
+		})
+		if errors.Is(err, errOnlyToLook) {
+			continue
+		}
+		var story string
+		must(w.t, w.db.QueryRow(ctx, `SELECT concat_ws(E'\n', t.departed_at, t.plan::text,
+			(SELECT string_agg(row_to_json(i)::text, E'\n' ORDER BY i.id) FROM incident i WHERE i.trip_id = t.id),
+			(SELECT string_agg(row_to_json(c)::text, E'\n' ORDER BY c.id) FROM closure c WHERE c.ends_at > t.departed_at),
+			(SELECT string_agg(e.run_at || ' ' || e.kind || ' ' || e.payload::text, E'\n' ORDER BY e.id) FROM game_event e WHERE e.payload->>'tripId' = t.id::text)) FROM trip t WHERE t.id = $1`, id).Scan(&story))
+		w.t.Errorf("round %d: %v\n%s", round, err, story)
+	}
+}
+
+var errOnlyToLook = errors.New("nothing changes")
 
 // wantFit looks whether everything still fits together.
 func (w *world) wantFit(round int, hasAdmin bool) {
