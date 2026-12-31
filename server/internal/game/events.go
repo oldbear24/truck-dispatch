@@ -102,10 +102,11 @@ func (g *Game) ProcessDue(ctx context.Context) (int, error) {
 // meantime should not find empty cities.
 func (g *Game) processOne(ctx context.Context) (bool, error) {
 	var id, changed int64
-	var owner int64   // of the changed truck, if nobody else may know about the change
-	isPublic := false // something on the roads that everybody sees
-	inYards := false  // something that vehicles count with that leave from there
-	isOnMap := false  // a yard looks different on the map
+	var owner int64    // of the changed truck, if nobody else may know about the change
+	isPublic := false  // something on the roads that everybody sees
+	inYards := false   // something that vehicles count with that leave from there
+	isOnMap := false   // a yard looks different on the map
+	hasOpened := false // a border
 	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) (err error) {
 		var kind string
 		var payload json.RawMessage
@@ -148,6 +149,13 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 			err = g.tickMarket(ctx, tx, p)
 		case newDay:
 			err = g.beginDay(ctx, tx)
+		case borderDue:
+			var p borderStepPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			hasOpened, err = g.stepAtBorder(ctx, tx, p)
+			isPublic = hasOpened
 		case welcome:
 			var p welcomePayload
 			if err := json.Unmarshal(payload, &p); err != nil {
@@ -335,6 +343,11 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 		_, err = g.db.Exec(ctx, `UPDATE game_event SET attempts = attempts + 1, last_error = $2, retry_at = $3 WHERE id = $1`,
 			id, err.Error(), g.now().Add(retryDelay))
 		return err == nil, err
+	}
+	if hasOpened {
+		if err := g.afterOpening(ctx); err != nil {
+			return true, err
+		}
 	}
 	if isPublic {
 		if err := g.loadTrouble(ctx); err != nil {

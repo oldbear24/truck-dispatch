@@ -87,6 +87,9 @@ func (g *Game) cityNear(ctx context.Context, truckID int64, now time.Time) (stri
 	here := pointAt(points, ms(*from+int64(share*float64(*to-*from))))
 	least := math.Inf(1)
 	for id, t := range g.atlas {
+		if g.isBehind(id) {
+			continue
+		}
 		if d := routing.Distance(here, routing.LonLat{Lon: t.lon, Lat: t.lat}); d < least || d == least && id < city {
 			least, city = d, id
 		}

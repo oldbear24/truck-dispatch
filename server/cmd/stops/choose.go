@@ -192,5 +192,5 @@ func btoi(b bool) int {
 // a few of its stops, but no road of the game leads there. Those of Hungary, Denmark and
 // the Netherlands were released before this rule, so they stay.
 func isBehindTheMap(country string) bool {
-	return slices.Contains([]string{"CH", "IT", "LI", "SI"}, country)
+	return slices.Contains([]string{"BY", "CH", "IT", "LI", "LT", "RU", "SI", "UA"}, country)
 }

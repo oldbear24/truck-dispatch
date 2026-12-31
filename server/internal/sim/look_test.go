@@ -19,7 +19,7 @@ const (
 	// the moment that the driver needs to hear of it.
 	nextStop = 11 * time.Minute
 	// lateLook is when a truck opens the market that has turned around early.
-	lateLook  = time.Hour
+	lateLook  = 90 * time.Minute
 	lookPause = 4 * 4 * 24 * time.Hour // 4 real days
 )
 

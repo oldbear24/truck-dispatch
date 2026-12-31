@@ -46,8 +46,11 @@ func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also fun
 	if home == nil || len(home.places) == 0 {
 		return Invalid("choose a home city from the list")
 	}
-	if !g.isOpen(homeCity) {
-		return ErrNotOpen // it would have no roads and no loads
+	if !g.isOpen(homeCity) { // it would have no roads and no loads
+		if g.isBehind(homeCity) {
+			return errors.Join(ErrBorder, ErrNotOpen)
+		}
+		return ErrNotOpen
 	}
 	// Before the transaction, because the routing engine can take seconds. If
 	// it does not answer soon, the company starts all the same and gets its

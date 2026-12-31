@@ -85,12 +85,12 @@ func hasLongGap(points []routing.Point, class string, list []roadStop) bool {
 func (g *Game) keepLookingForStops(ctx context.Context) {
 	ctx = inBackground(ctx)
 	var askedMap time.Time
-	isRenewed := false
+	isRenewed, isTold := false, false
 	for ctx.Err() == nil {
 		pause := lookAgain
 		// The shorter roads come first, because they need stops, too.
-		if !isRenewed || int(g.mapLevel.Load()) < len(growths) && time.Since(askedMap) >= askMapAgain {
-			askedMap = time.Now()
+		if isTold || !isRenewed || int(g.mapLevel.Load()) < len(growths) && time.Since(askedMap) >= askMapAgain {
+			askedMap, isTold = time.Now(), false
 			err := g.followMap(ctx)
 			isRenewed = err == nil
 			if err != nil && ctx.Err() == nil {
@@ -101,7 +101,12 @@ func (g *Game) keepLookingForStops(ctx context.Context) {
 			slog.Warn("look for stops", "error", err)
 			pause = restAfter
 		}
-		wait(ctx, pause)
+		select {
+		case <-ctx.Done():
+		case <-g.borders:
+			isTold = true
+		case <-time.After(pause):
+		}
 	}
 }
 

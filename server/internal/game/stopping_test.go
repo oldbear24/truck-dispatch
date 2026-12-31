@@ -427,7 +427,7 @@ func TestTurningAroundTooSoon(t *testing.T) {
 	w.steps(4 * time.Minute)
 	q := w.stop(stopHere, 1)
 	until := w.clock.now().Add(lookPause)
-	if q.Stop == nil || q.Stop.ID != along[0].ID || q.LooksLater == nil || *q.LooksLater != (LooksLater{until.UnixMilli(), 15}) {
+	if q.Stop == nil || q.Stop.ID != along[0].ID || q.LooksLater == nil || *q.LooksLater != (LooksLater{until.UnixMilli(), 23}) {
 		t.Errorf("quote = %+v, want the stop after 10 minutes", q)
 	}
 	if w.seesLoadsOf("hamburg") || *w.truck().Own.LooksLaterUntil != until.UnixMilli() {

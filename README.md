@@ -4,7 +4,7 @@ A persistent multiplayer browser game about building a road haulage company, fro
 group that drives in all of Europe. Real map, real roads, and trips that take real hours.
 
 **Status: early technical preview.** Every player inherits a green truck and an old van from their grandfather, and runs
-a company with them. The truck delivers freight between 51 cities in Czechia, Germany, Austria, Slovakia and western
+a company with them. The truck delivers freight between 62 cities in Czechia, Germany, Austria, Slovakia and
 Poland on real roads, with legal driver breaks and rests at real rest areas. Now and then there is trouble on the road, or a truck
 breaks down, and the driver asks what to do. The van takes small loads in and around a city. Deliveries earn money,
 trips cost fuel, tolls, wages and maintenance, and a bank statement explains every euro. A board shows what each vehicle

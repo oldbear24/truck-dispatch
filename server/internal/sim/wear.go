@@ -283,10 +283,15 @@ func (w Wear) IsSpared(rng *rand.Rand) bool { return w.Spared > 0 && rng.Float64
 // PickWornBreakdown decides whether a worn part stops a vehicle on a trip where nothing else
 // does, see PickBreakdown. With good parts it never does, and takes nothing from the rng.
 func PickWornBreakdown(rng *rand.Rand, w Wear, drive time.Duration) (b Breakdown, at time.Duration, ok bool) {
+	return PickWornBreakdownIn(rng, w, drive, driveBetweenBreakdowns)
+}
+
+// PickWornBreakdownIn is the same for a world with another number, see PickBreakdownIn.
+func PickWornBreakdownIn(rng *rand.Rand, w Wear, drive, between time.Duration) (b Breakdown, at time.Duration, ok bool) {
 	if w.Risk <= 1 {
 		return b, 0, false
 	}
-	at = time.Duration(rng.Float64() * float64(driveBetweenBreakdowns) / (w.Risk - 1))
+	at = time.Duration(rng.Float64() * float64(between) / (w.Risk - 1))
 	if at <= 0 || at >= drive {
 		return b, 0, false
 	}

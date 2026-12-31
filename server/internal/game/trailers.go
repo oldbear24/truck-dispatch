@@ -123,7 +123,7 @@ func (g *Game) noTrailer(ctx context.Context, tx pgx.Tx, companyID int64, kind s
 		return err
 	}
 	e := NoTrailer{Kind: kind, text: fmt.Sprintf("This needs a %s, and no free one stands in %s.", trailerNames[kind], g.atlas[w.city].name)}
-	near := g.atlas[w.city].others // the nearest first
+	near := g.othersOf(w.city) // the nearest first
 	if w.stop != nil {
 		e.text = fmt.Sprintf("This needs a %s, and there is none on the road.", trailerNames[kind])
 		near = g.nearestCities(w.stop.StopRef)

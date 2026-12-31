@@ -9,7 +9,7 @@ cd "$(dirname "$0")/../.."
 
 : "${REGION:=central-europe-5}" # raise the number when old game versions must not get the new map
 : "${EXTRACTS:=czech-republic germany/sachsen germany/brandenburg germany/sachsen-anhalt germany/mecklenburg-vorpommern germany/niedersachsen germany/schleswig-holstein germany/hamburg germany/thueringen poland/dolnoslaskie poland/lubuskie poland/zachodniopomorskie poland/opolskie poland/slaskie slovakia germany/bayern austria}"
-: "${BBOX:=8.5,46.3,22.7,55.1}"
+: "${BBOX:=8.5,46.3,24.3,55.1}"
 : "${MAXZOOM:=12}"
 : "${KEEP_DOWNLOADS:=0}"
 : "${IMAGE:=ghcr.io/oldbear24/truck-dispatch-mapdata}"

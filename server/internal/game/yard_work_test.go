@@ -146,7 +146,7 @@ func TestServiceAvoidsBreakdowns(t *testing.T) {
 		return all
 	}
 	usual := planned(0)
-	if n := len(usual); n < 280 || n > 460 { // 9 of 75 hours
+	if n := len(usual); n < 280 || n > 460 { // 9 of 85 hours
 		t.Fatalf("%d of 3000 trips break down", n)
 	}
 	for level, l := range sim.Workshop.Levels() {

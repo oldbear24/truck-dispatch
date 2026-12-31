@@ -199,6 +199,20 @@ On the day:
 > Innsbruck and Klagenfurt. Some old roads can be shorter from today. Nobody has written down yet which city gives a lot.
 > Is your pencil sharp?
 
+## The rest of Poland
+
+Some days before:
+
+> The map ends in the middle of Poland, and every driver asks what comes behind it. Soon you can see for yourself: from
+> the mountains behind Kraków to the sea in Gdańsk, and east until the storks stop counting trucks. Fill up your tank and
+> your thermos.
+
+On the day:
+
+> Eleven new cities are open: Warsaw, Łódź, Poznań, Gdańsk, Kraków, Bydgoszcz, Toruń, Lublin, Rzeszów, Białystok and
+> Olsztyn. Some old roads can be shorter from today. Nobody has written down yet which city gives a lot. You know the
+> pencil that we mean.
+
 # News for other updates
 
 They follow the same rules: at most 300 characters each, and no secrets.
@@ -298,6 +312,37 @@ A place that no truck reaches. The first van of a company that unloads there sen
 **Neuschwanstein** (`neuschwanstein`). The load: "400 candles"
 
 > The king who built this castle did not think of a parking place. I have been driving around it for half an hour.
+
+## Opening a border
+
+**The owner approved these texts on 31 December 2026.** Whoever changes one, changes it here first, and never in the code only.
+{region} is the new part of the map, such as "middle and eastern Poland", and {towns} are three cities near the border.
+
+The news, before the cities send for help:
+
+> The border to {region} opens soon. The road is almost ready, but the barrier is still down. In a few hours, the cities near the border send for building material.
+
+As long as they need help:
+
+> {towns} send for building material for the border to {region}. Every load helps. When enough has arrived, the barrier goes up for everybody.
+
+When it opens, and somebody has helped:
+
+> The barrier is up! The road to {region} is open for everybody. Thank you to all who have brought something. The first loads from there come in the next minutes.
+
+When it opens by itself:
+
+> The barrier is up. The road to {region} is open for everybody. The first loads from there come in the next minutes.
+
+The sign that stays at the border has a title, a line, and the names of all companies that have helped:
+
+> Welcome to {region}
+
+> This border was opened by:
+
+Or, if nobody has helped:
+
+> Nobody knows who opened this barrier. One morning, it was up.
 
 # Job interviews and drivers
 

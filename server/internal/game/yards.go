@@ -275,6 +275,9 @@ func (g *Game) BuyYard(ctx context.Context, companyID int64, city, site string, 
 	if g.atlas[city] == nil {
 		return 0, Invalid("choose a city from the list")
 	}
+	if g.isBehind(city) {
+		return 0, ErrBorder
+	}
 	return g.withYards(ctx, companyID, key, map[string]any{"do": "buy yard", "city": city, "site": site, "price": price}, func(tx pgx.Tx, yards []*yard) (id int64, err error) {
 		if slices.ContainsFunc(yards, func(y *yard) bool { return y.city == city }) {
 			return 0, ErrHasYard

@@ -167,6 +167,9 @@ func (g *Game) storeRoad(ctx context.Context, q executor, w way, found routing.R
 // That is forgotten when the map grows or the server stops, because the next map
 // may have one.
 func (g *Game) isClosed(w way) bool {
+	if b := g.behind.Load(); b != nil && (b.places[w.from] || b.places[w.to]) {
+		return true // the route planner may know it, but nobody may drive there yet
+	}
 	_, closed := g.closed.Load(w)
 	return closed
 }
@@ -210,7 +213,7 @@ func (g *Game) firstWays(city string) []way { return g.waysToNearest(city, len(g
 
 // waysToNearest does the same for only so many other cities.
 func (g *Game) waysToNearest(city string, cities int) (ways []way) {
-	others := g.atlas[city].others
+	others := g.othersOf(city)
 	for _, other := range others[:min(len(others), cities)] {
 		ways = append(ways, g.waysTo(city, other, usualGoods(g.atlas[city].sends))...)
 	}
@@ -252,7 +255,7 @@ func (t *town) allGoods() []goods {
 func (g *Game) waysTo(city, other string, list []goods) (ways []way) {
 	a := g.atlas
 	turn := turnOf(other)
-	if other == a[city].others[0] {
+	if other == g.othersOf(city)[0] {
 		turn = 0 // the first truck of a new company goes there, and it stands at the main place
 	}
 	var served [][2]Place
@@ -343,6 +346,9 @@ func (g *Game) newRoadPlan(ctx context.Context) (*roadPlan, error) {
 		return nil, err
 	}
 	for city := range g.atlas {
+		if g.isBehind(city) {
+			continue
+		}
 		p.cities = append(p.cities, city)
 		p.open[city] = p.isReady(city)
 	}
@@ -410,16 +416,23 @@ func (p *roadPlan) missing() (queue []way) {
 			add(w)
 		}
 	}
+	others := map[string][]string{}
+	for _, city := range p.cities {
+		others[city] = p.g.othersOf(city)
+	}
 	for i := range len(p.cities) - 1 {
 		for _, city := range p.cities {
+			if i >= len(others[city]) {
+				continue // a border has closed since the plan began, which only happens in tests
+			}
 			if i >= nearCities {
-				for _, w := range p.g.waysTo(city, a[city].others[i], a[city].allGoods()) {
+				for _, w := range p.g.waysTo(city, others[city][i], a[city].allGoods()) {
 					add(w)
 				}
 				continue
 			}
 			for _, from := range a[city].places {
-				for _, to := range a[a[city].others[i]].places {
+				for _, to := range a[others[city][i]].places {
 					if a.useful(city, from, to) {
 						add(way{from.ID, to.ID, routing.Artic40})
 					}

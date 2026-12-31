@@ -27,7 +27,7 @@ import (
 // world with only these, because all roads between all cities take most of the time
 // of a test. Every country, all river ports and every kind of cargo are there, and
 // more neighbours than get all roads. See game.Config and TestSmallMap.
-var SmallMap = []string{"prague", "plzen", "ostrava", "dresden", "berlin", "magdeburg", "hamburg", "kiel", "rostock", "wroclaw", "katowice", "bratislava", "vienna", "linz", "regensburg"}
+var SmallMap = []string{"prague", "plzen", "ostrava", "dresden", "berlin", "magdeburg", "hamburg", "kiel", "rostock", "wroclaw", "katowice", "bratislava", "vienna", "linz", "regensburg", "warsaw", "bydgoszcz"}
 
 var (
 	serverURL string

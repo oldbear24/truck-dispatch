@@ -105,7 +105,7 @@ func TestChooseMakesOneStopOfItsParts(t *testing.T) {
 }
 
 func TestBehindTheMap(t *testing.T) {
-	for country, want := range map[string]bool{"AT": false, "DE": false, "HU": false, "": false, "SI": true, "IT": true, "CH": true} {
+	for country, want := range map[string]bool{"AT": false, "DE": false, "HU": false, "": false, "SI": true, "IT": true, "CH": true, "BY": true, "LT": true, "RU": true, "UA": true} {
 		if isBehindTheMap(country) != want {
 			t.Errorf("a stop in %q is left out: %v", country, !want)
 		}
