@@ -58,7 +58,7 @@ type worldEvent struct {
 // publicEvent is a condition for event e, which really came or will come.
 const publicEvent = `e.number IS NOT NULL AND e.starts_at < e.ends_at`
 
-const eventRow = `e.id, e.number, e.kind, e.cities, e.warns_at, e.starts_at, e.ends_at, e.over_at, e.goal, e.is_end_known`
+const eventRow = `e.id, coalesce(e.number, 0), e.kind, e.cities, e.warns_at, e.starts_at, e.ends_at, e.over_at, e.goal, e.is_end_known`
 
 func scanEvent(row pgx.CollectableRow) (e worldEvent, err error) {
 	err = row.Scan(&e.id, &e.number, &e.kind, &e.cities, &e.warns, &e.starts, &e.ends, &e.over, &e.goal, &e.isEndKnown)

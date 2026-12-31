@@ -179,11 +179,13 @@ func Bare(t *testing.T) *pgxpool.Pool {
 }
 
 // Plain returns a database without any tables, too, in which texts have the same order and times the
-// same zone on every computer. It is for a test that compares with something stored.
+// same zone on every computer. It is for a test that compares with something stored. A test can give
+// it functions that the server takes instead of those of PostgreSQL.
 func Plain(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	name := fmt.Sprintf("test_%d_%d", os.Getpid(), databases.Add(1))
-	for _, sql := range []string{"CREATE DATABASE " + name + " TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C'", "ALTER DATABASE " + name + " SET timezone = 'UTC'"} {
+	for _, sql := range []string{"CREATE DATABASE " + name + " TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C'", "ALTER DATABASE " + name + " SET timezone = 'UTC'",
+		"ALTER DATABASE " + name + " SET search_path = public, pg_catalog"} {
 		if err := admin(t.Context(), sql); err != nil {
 			t.Fatal(err)
 		}

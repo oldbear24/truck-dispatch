@@ -177,6 +177,10 @@ Tests: `go test ./...` in `server/` and `npm test` in `web/`. The server tests s
 take a minute for each package on Windows. It is quicker to keep one running with `go run ./cmd/testpg` and to set
 `TEST_POSTGRES=postgres://postgres:postgres@localhost:5434/` for the tests.
 
+A world has other luck if its database sorts texts in another way: in Czech, Chemnitz comes after Cottbus. In the game,
+that is no mistake, because a server keeps its database. A test that compares with something stored must use
+`testdb.Plain`, which sorts in the same way on every computer. `TestAClosedBorderChangesNothing` does that.
+
 ## Map data
 
 Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available under the

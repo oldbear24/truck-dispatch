@@ -216,9 +216,9 @@ func (g *Game) beginBorder(ctx context.Context, tx pgx.Tx, region string, warnin
 		WHERE k.type = 'truck' AND k.gone_at IS NULL AND t.state <> 'cancelled' AND t.departed_at > $1`, g.gameDays(now, -sim.DaysInSeason)).Scan(&trucks); err != nil {
 		return err
 	}
-	var id int64
-	if err := tx.QueryRow(ctx, `INSERT INTO world_event (kind, number, cities, warns_at, starts_at, ends_at, over_at, goal, is_end_known)
-		VALUES ($1, (SELECT coalesce(max(number), 0) + 1 FROM world_event), $2, $3, $4, $5, $5, $6, true) RETURNING id`,
+	var id int64 // it gets no number, because that would change those of the droughts
+	if err := tx.QueryRow(ctx, `INSERT INTO world_event (kind, cities, warns_at, starts_at, ends_at, over_at, goal, is_end_known)
+		VALUES ($1, $2, $3, $4, $5, $5, $6, true) RETURNING id`,
 		opening, bordersOf[region].towns, now, starts, ends, sim.BorderGoal(trucks)).Scan(&id); err != nil {
 		return err
 	}
@@ -352,7 +352,7 @@ func (g *Game) loadsAtOnce(ctx context.Context, tx pgx.Tx, now time.Time) error 
 func (g *Game) offerForBorder(ctx context.Context, tx pgx.Tx, city string, now time.Time) error {
 	var event int64
 	var towns []string
-	err := tx.QueryRow(ctx, `SELECT id, cities FROM world_event e WHERE kind = $1 AND `+publicEvent+` AND starts_at <= $2 AND ends_at > $2 ORDER BY id LIMIT 1`, opening, now).Scan(&event, &towns)
+	err := tx.QueryRow(ctx, `SELECT id, cities FROM world_event e WHERE kind = $1 AND starts_at <= $2 AND ends_at > $2 ORDER BY id LIMIT 1`, opening, now).Scan(&event, &towns)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	} else if err != nil {
