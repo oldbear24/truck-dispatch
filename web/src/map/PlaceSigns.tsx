@@ -4,6 +4,7 @@ import { usePostcards } from '../cards/postcards';
 import { plural } from '../format';
 import { Icon } from '../Icon';
 import { byLoads, loadsByPlace } from '../places';
+import { landOf, usePlaced } from './land';
 import type { Look } from './look';
 import { type Near, sidesOf } from './near';
 import { Pin } from './Pin';
@@ -27,8 +28,10 @@ export function PlaceSigns({ near, offers, ...rest }: Props) {
 
 function CityPlaces({ map, city, zoom, offers, lit, onSelect }: Pick<Props, 'map' | 'lit' | 'onSelect'> & { city: City; zoom: number; offers?: Freight[] }) {
   const { places: sights } = usePostcards();
+  usePlaced(map);
   const loads = loadsByPlace(offers ?? []);
   const sides = sidesOf(byLoads(city.places, loads), loads, zoom);
+  const land = landOf(map);
   return city.places.map(({ id, name, kind, lon, lat }) => {
     const count = loads.get(id);
     const side = sides.get(id);
@@ -36,7 +39,7 @@ function CityPlaces({ map, city, zoom, offers, lit, onSelect }: Pick<Props, 'map
     const isLit = lit !== null && (lit.fromPlace === id || lit.toPlace === id);
     const state = offers ? (count ? plural(count, 'offer') : 'no offers') : 'freight not visible';
     return (
-      <Pin key={id} map={map} at={[lon, lat]} layer={count ? 3 : 2}>
+      <Pin key={id} map={map} at={(land?.isSeen && land.spotAt(id)) || [lon, lat]} layer={count ? 3 : 2}>
         <button type="button" className={`place-pin is-${(!isCovered && side) || 'nameless'}${offers ? '' : ' is-unseen'}${isLit ? ' is-lit' : ''}`} aria-label={`${name} in ${city.name}, ${state}`} onClick={() => onSelect(city.id)}>
           <span className="place-sign"><Icon name={kind} /></span>
           <span className="name">{name}</span>

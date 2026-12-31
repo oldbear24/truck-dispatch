@@ -1,10 +1,9 @@
 import type { Map as MapLibre } from 'maplibre-gl';
-import { useEffect, useReducer } from 'react';
 import type { City, YardOnMap } from '../api';
 import { sizeNames } from '../yards/words';
 import { YardSign } from '../yards/YardSign';
 import '../yards/sites.css';
-import { landOf, onYardsPlaced } from './land';
+import { landOf, usePlaced } from './land';
 import { useNear, useView } from './near';
 import { Pin } from './Pin';
 
@@ -27,8 +26,7 @@ const nameFrom = 11;
 /** The own yards, and from near by those of all others. */
 export function YardSigns({ map, cities, list, companyId, chosen, onSelect }: Props) {
   const { zoom } = useView(map);
-  const [, placed] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => onYardsPlaced(map, placed), [map]);
+  usePlaced(map);
   const land = landOf(map);
   const near = useNear(map, cities);
   const isPlaced = zoom >= placeFrom;

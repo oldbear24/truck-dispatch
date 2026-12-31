@@ -4,10 +4,9 @@ import {
   MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, Sphere, SRGBColorSpace, Texture, Vector3, WebGLRenderer,
 } from 'three';
 import { LngLat, type LngLatLike, type Map as MapLibre, Point } from 'maplibre-gl';
-import { isSlow, type OnLand, type YardOnLand, yardsPlaced } from '../map/land';
+import { isSlow, type OnLand, type SpotOnLand, type YardOnLand, yardsPlaced } from '../map/land';
 import type { Light } from '../yard/light';
 import { type Outdoors, under } from '../yard/models/materials';
-import { plans } from '../yard/plan';
 import { lightFor, natureOf, type Outside, type Season, weatherOf } from '../yard/outside';
 import { Fleet } from './fleet';
 import { Planes } from './planes';
@@ -20,8 +19,9 @@ import { groundSkin, houseSkin, lamps, snow, treeSkin } from './skins';
 import type { Place } from './tile';
 import { Traffic } from './traffic';
 import { Trains } from './trains';
-import { Yards } from './yards';
-import type { Answer, Order } from './worker';
+import { Spots } from './spots';
+import { yardId, Yards } from './yards';
+import type { Answer, Spot, Order } from './worker';
 
 // The land in 3D over the normal map. Its camera is always exactly the camera of the map, so signs on the map stay where they are.
 // Far away, only the map is there. Between two steps of the zoom, the land appears and the map tilts.
@@ -79,6 +79,7 @@ export class Map3d {
   private trains: Trains;
   private planes: Planes;
   private yards: Yards;
+  private spots: Spots;
   private fleet = new Fleet();
   private routes = new Routes();
   private vehicles: readonly OnLand[] = [];
@@ -104,8 +105,10 @@ export class Map3d {
   onPlaces: (places: { place: Place; at: [lon: number, lat: number] }[]) => void = () => {};
   onNumbers: (numbers: Numbers) => void = () => {};
 
-  constructor(private map: MapLibre, urls: { map: string; heights: string }, at: [lon: number, lat: number], season: Season = 'spring', yards: readonly YardOnLand[] = []) {
-    this.yards = new Yards(season, new MeshLambertMaterial({ color: '#9b9a92' }));
+  constructor(private map: MapLibre, urls: { map: string; heights: string }, at: [lon: number, lat: number], season: Season = 'spring', yards: readonly YardOnLand[] = [], spots: Promise<readonly SpotOnLand[]> | readonly SpotOnLand[] = []) {
+    const concrete = new MeshLambertMaterial({ color: '#9b9a92' });
+    this.yards = new Yards(season, concrete);
+    this.spots = new Spots(season, concrete);
     this.yards.list = yards;
     this.shapes = { fir: createShape('fir', false, false), leafy: createShape('leafy', false, natureOf(season).isBare) };
     const [x, y] = tileOf(at);
@@ -121,8 +124,12 @@ export class Map3d {
     this.workers = Array.from({ length: Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) >> 2)) }, () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }));
     for (const worker of this.workers) {
       worker.onmessage = ({ data }: MessageEvent<Answer>) => { this.come.push(data); };
-      worker.postMessage({ do: 'begin', ...urls, size, isByCard: !this.card.startsWith('no '), season, yards: yards.map(({ id, at: [lon, lat], size: s }) => ({ id, lon, lat, left: plans[s].left, back: plans[s].back })) } satisfies Order);
+      worker.postMessage({ do: 'begin', ...urls, size, isByCard: !this.card.startsWith('no '), season } satisfies Order);
     }
+    // What never changes comes first, so that a new yard moves nothing else.
+    const own = [...yards].sort((a, b) => a.id - b.id).map(({ id, at, size: s }): Spot => ({ id: yardId(id), kind: `yard-${s}`, at }));
+    const send = (list: readonly SpotOnLand[]) => { for (const worker of this.workers) worker.postMessage({ do: 'spots', spots: [...list, ...own] } satisfies Order); };
+    Promise.resolve(spots).then(send, () => send([]));
     this.sun.castShadow = true;
     const points = this.isSmall ? 1024 : this.card.startsWith('no ') ? 2048 : 4096;
     this.sun.shadow.mapSize.set(points, points);
@@ -137,7 +144,7 @@ export class Map3d {
     this.trains = new Trains(this.skins.vehicles, this.isSmall ? 1 : 4);
     this.planes = new Planes(this.skins.vehicles, this.isSmall ? 1 : 3, this.isSmall ? 1 : 2);
     this.moving.add(this.trains.group, ...this.traffic.under, this.traffic.cars, this.traffic.trucks, this.traffic.own);
-    this.scene.add(this.yards.group, this.planes.group, this.fleet.group, this.routes.group, this.farLand, this.land, this.moving, this.plain, this.sun, this.sun.target, this.soft);
+    this.scene.add(this.yards.group, this.spots.group, this.planes.group, this.fleet.group, this.routes.group, this.farLand, this.land, this.moving, this.plain, this.sun, this.sun.target, this.soft);
     this.scene.fog = new Fog('#ffffff', 1, 2);
     this.shine(12, { season });
     this.loop = this.loop.bind(this);
@@ -190,7 +197,12 @@ export class Map3d {
   }
 
   yardAt(id: number): [lon: number, lat: number] | null {
-    const at = this.yards.middleOf(id);
+    return this.placeOf(this.yards.middleOf(id));
+  }
+  spotAt(id: string): [lon: number, lat: number] | null {
+    return this.placeOf(this.spots.middleOf(id));
+  }
+  private placeOf(at: { x: number; z: number } | null): [lon: number, lat: number] | null {
     if (!at) return null;
     const { left, top, size } = this.frame;
     const [x, y] = [(left + at.x / size) / 2 ** tileZoom, (top + at.z / size) / 2 ** tileZoom];
@@ -213,6 +225,8 @@ export class Map3d {
     this.fleet.show(this.share ? this.vehicles : [], { toLand: this.toLand, laneAt: (x, z, dx, dz, last) => this.traffic.laneAt(x, z, dx, dz, last), heightAt: this.heightAt, base, camera: camera.position, lamps: lamps.value, seconds });
     this.yards.group.visible = this.land.visible;
     this.yards.step(camera.position, base, lamps.value);
+    this.spots.group.visible = this.land.visible;
+    if (this.spots.step(camera.position, base)) this.isShadowOld = true;
     const hasMoved = Math.hypot(middle.x - this.laid.x, middle.z - this.laid.z) > 1400;
     if ((this.areRoutesOld || hasMoved) && now - this.laid.at > 350) {
       this.areRoutesOld = false;
@@ -540,7 +554,7 @@ export class Map3d {
     for (const shown of [...this.blocks.values()].slice(0, 6)) this.forget(shown);
   }
 
-  private tell(order: Exclude<Order, { do: 'begin' }>, column: number): void {
+  private tell(order: Exclude<Order, { do: 'begin' | 'spots' }>, column: number): void {
     this.orders.set(order.key, performance.now());
     // A tile always goes to the same worker, which already knows it.
     this.workers[Math.abs(column + (order.y % 2)) % this.workers.length]!.postMessage(order);
@@ -552,8 +566,10 @@ export class Map3d {
       this.traffic.add(`${answer.x} ${answer.y}`, (answer.x - frame.left) * frame.size, (answer.y - frame.top) * frame.size, answer.lanes);
       this.areRoutesOld = true;
       this.trains.add((answer.x - frame.left) * frame.size, (answer.y - frame.top) * frame.size, `${answer.x} ${answer.y}`, answer.tracks, answer.gates);
-      this.yards.add(answer.yards.map((y) => ({ ...y, x: y.x + (answer.x - frame.left) * frame.size, z: y.z + (answer.y - frame.top) * frame.size })));
-      if (answer.yards.length) yardsPlaced(this.map);
+const sites = answer.sites.map((y) => ({ ...y, x: y.x + (answer.x - frame.left) * frame.size, z: y.z + (answer.y - frame.top) * frame.size }));
+      this.yards.add(sites);
+      this.spots.add(sites);
+      if (sites.length) yardsPlaced(this.map);
       return this.name(answer);
     }
     if (answer.did === 'far') {
@@ -683,6 +699,7 @@ export class Map3d {
     for (const far of [...this.fars.values()]) this.forgetFar(far);
     this.fleet.dispose();
     this.yards.dispose();
+    this.spots.dispose();
     this.routes.dispose();
     this.renderer.dispose();
     this.canvas.remove();

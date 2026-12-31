@@ -7,32 +7,35 @@ import { natureOf, type Season } from '../yard/outside';
 import { park } from '../yard/places';
 import { middleOfTrailer, middleOfTruck, plans } from '../yard/plan';
 import { modelsOf } from '../yard/vehicle';
+import type { FootKind } from './footprints';
 
 // The yards of the game at their real place: the same models as on the page Home, with their buildings and with the vehicles that are at home.
 
-/** Where a yard stands, in metres in the large frame. */
-export interface Site { id: number; x: number; z: number; turn: number; high: number; low: number }
+/** Where a yard or another place stands, in metres in the large frame. */
+export interface Site { id: string; kind: FootKind; x: number; z: number; turn: number; high: number; low: number }
 
 /** So near, in metres from the camera, a yard is there. */
 const [seenFrom, goneFrom, mostParked] = [2600, 3600, 14];
 
 interface Shown { key: string; group: Group; models: Model[] }
 
+export const yardId = (id: number): string => `yard ${id}`;
+
 export class Yards {
   readonly group = new Group();
-  private sites = new Map<number, Site>();
+  private sites = new Map<string, Site>();
   private shown = new Map<number, Shown>();
   list: readonly YardOnLand[] = [];
 
   constructor(private season: Season | undefined, private ground: Material) {}
 
   add(sites: readonly Site[]): void {
-    for (const site of sites) this.sites.set(site.id, site);
+    for (const site of sites) if (site.kind.startsWith('yard-')) this.sites.set(site.id, site);
   }
 
   /** The middle of a yard, in metres in the large frame. */
   middleOf(id: number): { x: number; z: number } | null {
-    const [site, yard] = [this.sites.get(id), this.list.find((y) => y.id === id)];
+    const [site, yard] = [this.sites.get(yardId(id)), this.list.find((y) => y.id === id)];
     if (!site || !yard) return null;
     const { left, back } = plans[yard.size];
     const [x, z, cos, sin] = [(24 + left) / 2, (17.5 + back) / 2, Math.cos(site.turn), Math.sin(site.turn)];
@@ -44,7 +47,7 @@ export class Yards {
     let isBusy = false;
     const wanted = new Set<number>();
     for (const yard of this.list) {
-      const site = this.sites.get(yard.id);
+      const site = this.sites.get(yardId(yard.id));
       if (!site) continue;
       const far = Math.hypot(site.x - base.x - camera.x, site.z - base.z - camera.z, site.high - camera.y);
       let shown = this.shown.get(yard.id);

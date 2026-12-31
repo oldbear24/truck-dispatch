@@ -2,10 +2,12 @@ import { LngLatBounds, Map as MapLibre, addProtocol, setWorkerUrl } from 'maplib
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { Protocol } from 'pmtiles';
 import { type ReactNode, type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { type City, isMapReady } from '../api';
+import { type City, type PlaceKind, type StopKind, isMapReady } from '../api';
 import { Icon } from '../Icon';
 import { isCalm } from '../motion';
-import { type Air, type YardOnLand, chooseLand, landOf, setLand, wantsLand } from './land';
+import { isSpot } from '../map3d/footprints';
+import { allStops } from './stopList';
+import { type Air, type SpotOnLand, type YardOnLand, chooseLand, landOf, setLand, wantsLand } from './land';
 import { isNear } from './near';
 import { type LngLat, addRoads, drawnOn, styleFor } from './style';
 
@@ -126,7 +128,7 @@ function useLand(map: MapLibre | null, cities: City[], airAt: Props['airAt'], ya
     let timer = 0;
     import('../map3d/attach').then(({ attach }) => {
       if (isGone) return;
-      const land = attach(map, new Set(cities.map((c) => c.name)), season, own.current);
+      const land = attach(map, new Set(cities.map((c) => c.name)), season, own.current, spotsOf(cities));
       setLand(map, land);
       const shine = () => { if (latest.current) land.shine(latest.current(centreOf(map))); };
       shine();
@@ -144,6 +146,11 @@ function useLand(map: MapLibre | null, cities: City[], airAt: Props['airAt'], ya
   return [hasLand, (isOn) => { chooseLand(isOn); setHasLand(isOn); }];
 }
 
+/** What gets a model on the land: places to load, and stops. Without the stops, the places are still there. */
+async function spotsOf(cities: readonly City[]): Promise<SpotOnLand[]> {
+  const all: { id: string; kind: PlaceKind | StopKind; lon: number; lat: number }[] = [...cities.flatMap((c) => c.places), ...await allStops().catch(() => [])];
+  return all.flatMap(({ id, kind, lon, lat }) => (isSpot(kind) ? [{ id, kind, at: [lon, lat] }] : []));
+}
 const noYards: readonly YardOnLand[] = [];
 const centreOf = (map: MapLibre): LngLat => { const { lng, lat } = map.getCenter(); return [lng, lat]; };
 

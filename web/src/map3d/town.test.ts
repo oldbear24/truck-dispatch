@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { Points } from '../ride/tiles';
-import { plans } from '../yard/plan';
+import type { YardSize } from '../yard/plan';
 import type { Building, Tile, Way } from './tile';
-import { createTown, doMeet, rectangle } from './town';
+import { footprints, type SpotKind } from './footprints';
+import { createTown, doMeet, type Lot, rectangle } from './town';
 
 const boxOf = (p: Points): Building['box'] => { const [x, z] = [0, 1].map((k) => [...p].filter((_, i) => i % 2 === k)) as [number[], number[]]; return [Math.min(...x), Math.min(...z), Math.max(...x), Math.max(...z)]; };
 const street = (...points: number[]): Way => ({ kind: 'street', points: points as unknown as Points, box: boxOf(points as unknown as Points), isBridge: false, isTunnel: false, isOneWay: false, isSiding: false });
 const hall = (x: number, z: number, wide: number, deep: number, turn = 0): Building => { const ring = rectangle(x, z, turn, wide, deep); return { rings: [ring], box: boxOf(ring), high: 8, area: wide * deep }; };
 const tileWith = (ways: Way[], buildings: Building[]): Tile => ({ size: 2000, areas: [], ways, buildings, places: [] });
-const lot = (size: keyof typeof plans, x = 1000, z = 1000, id = 1) => ({ id, x, z, left: plans[size].left, back: plans[size].back });
+const lot = (size: YardSize, x = 1000, z = 1000, id = '1'): Lot => ({ id, kind: `yard-${size}`, x, z });
 
 describe('two shapes', () => {
   const ring = rectangle(0, 0, 0, 20, 20);
@@ -29,7 +30,7 @@ describe('a yard on the 3D map', () => {
     for (const size of ['small', 'medium', 'large'] as const) {
       const tile = tileWith([street(20, 1000, 1980, 1000)], halls());
       const count = tile.buildings.length;
-      const { yards: [yard], houses } = createTown(tile, [lot(size)]);
+      const { placed: [yard], houses } = createTown(tile, [lot(size)]);
       expect(yard).toBeDefined();
       expect(tile.buildings).toHaveLength(count);
       expect(tile.buildings.filter((b) => doMeet(yard!.ring, b.rings))).toEqual([]);
@@ -38,23 +39,36 @@ describe('a yard on the 3D map', () => {
   });
 
   it('stays where it is when it grows', () => {
-    const [small, large] = (['small', 'large'] as const).map((size) => createTown(tileWith([street(20, 1000, 1980, 1000)], halls()), [lot(size)]).yards[0]!);
+    const [small, large] = (['small', 'large'] as const).map((size) => createTown(tileWith([street(20, 1000, 1980, 1000)], halls()), [lot(size)]).placed[0]!);
     expect([small!.x, small!.z, small!.turn]).toEqual([large!.x, large!.z, large!.turn]);
   });
 
   it('has no building left inside where there is no free place', () => {
     const everywhere = Array.from({ length: 900 }, (_, i) => hall(40 + (i % 30) * 65, 40 + Math.floor(i / 30) * 65, 58, 58));
     const tile = tileWith([street(20, 1000, 1980, 1000)], everywhere);
-    const { yards: [yard] } = createTown(tile, [lot('small')]);
+    const { placed: [yard] } = createTown(tile, [lot('small')]);
     expect(tile.buildings.filter((b) => doMeet(yard!.ring, b.rings))).toEqual([]);
   });
 
-  it('leaves the older yard where it is, and no two share the land', () => {
-    const make = (...lots: ReturnType<typeof lot>[]) => createTown(tileWith([street(20, 1000, 1980, 1000)], []), lots).yards;
+  it('leaves the first one where it is, and no two share the land', () => {
+    const make = (...lots: ReturnType<typeof lot>[]) => createTown(tileWith([street(20, 1000, 1980, 1000)], []), lots).placed;
     const [alone] = make(lot('small'));
-    const [first, second] = make(lot('medium', 1010, 1000, 2), lot('small'));
+    const [first, second] = make(lot('small'), lot('medium', 1010, 1000, '2'));
     expect(first).toEqual(alone);
-    expect(second!.id).toBe(2);
+    expect(second!.id).toBe('2');
     expect(doMeet(first!.ring, [second!.ring])).toBe(false);
+  });
+
+  it('gives every kind of place its ground, and leaves a stop out where there is none', () => {
+    const kinds = Object.keys(footprints).filter((kind): kind is SpotKind => !kind.startsWith('yard-'));
+    for (const kind of kinds) {
+      const near = { id: kind, kind, x: 1280, z: 1000 };
+      const tile = tileWith([street(20, 1000, 1980, 1000)], halls());
+      const { placed: [place] } = createTown(tile, [near]);
+      expect(place, kind).toMatchObject({ id: kind, kind });
+      expect(tile.buildings.filter((b) => doMeet(place!.ring, b.rings))).toEqual([]);
+      const full = Array.from({ length: 900 }, (_, i) => hall(40 + (i % 30) * 65, 40 + Math.floor(i / 30) * 65, 64, 64));
+      expect(createTown(tileWith([street(20, 1000, 1980, 1000)], full), [near]).placed, kind).toEqual([]);
+    }
   });
 });

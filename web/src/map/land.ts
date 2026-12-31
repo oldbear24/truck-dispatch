@@ -1,6 +1,8 @@
 import type { Map as MapLibre } from 'maplibre-gl';
+import { useEffect, useReducer } from 'react';
 import type { Vehicle } from '../garage/catalogue/vehicles';
 import { read, write } from '../storage';
+import type { SpotKind } from '../map3d/footprints';
 import type { Dress } from '../yard/models/yard';
 import type { Outside } from '../yard/outside';
 import type { YardSize } from '../yard/plan';
@@ -30,6 +32,8 @@ export interface YardOnLand {
   key: string;
   make: () => { plots: readonly PlotView[]; dress: Dress; parked: readonly Parked[] };
 }
+/** A place to load or a stop that gets a model of its own. */
+export interface SpotOnLand { id: string; kind: SpotKind; at: LngLat }
 /** The hour of the game, the season and the weather at a place. */
 export interface Air { hour: number; outside: Outside }
 export interface Land {
@@ -41,15 +45,22 @@ export interface Land {
   yards: (list: readonly YardOnLand[]) => void;
   /** The middle of a yard. The game knows only a point on the road near by, and the land has found free ground beside it. */
   yardAt: (id: number) => LngLat | null;
+  /** The same for a place to load. */
+  spotAt: (id: string) => LngLat | null;
   dispose: () => void;
 }
 
 const waiting = new WeakMap<MapLibre, Set<() => void>>();
-/** Calls back when the land has found the place of a yard. */
-export function onYardsPlaced(map: MapLibre, then: () => void): () => void {
+/** Calls back when the land has found the place of a yard or of anything else. */
+function onYardsPlaced(map: MapLibre, then: () => void): () => void {
   const all = waiting.get(map) ?? new Set();
   waiting.set(map, all.add(then));
   return () => { all.delete(then); };
+}
+/** Draws a sign again when the land knows better where its place is. */
+export function usePlaced(map: MapLibre): void {
+  const [, placed] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => onYardsPlaced(map, placed), [map]);
 }
 export const yardsPlaced = (map: MapLibre): void => waiting.get(map)?.forEach((then) => then());
 
