@@ -186,14 +186,14 @@ export function raise(tile: Tile): Map<Way, Edge[]> {
 
 const widest = (b: Box) => Math.max(b[2] - b[0], b[3] - b[1]);
 const touches = (a: Box, b: Box) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
-/** Where the line `p` crosses `q`: in its part that ends at corner `i`, and at which share of it. */
-function* crossingsOf(p: Points, q: Points): Generator<{ i: number; share: number; x: number; z: number }> {
+/** Where the line `p` crosses `q`: in its part that ends at corner `i`, and at which share of it. In `q`, that part ends at corner `k`. */
+export function* crossingsOf(p: Points, q: Points): Generator<{ i: number; k: number; share: number; x: number; z: number }> {
   const side = (x: number, z: number, x0: number, z0: number, x1: number, z1: number) => (x1 - x0) * (z - z0) - (z1 - z0) * (x - x0);
   for (let i = 2; i < p.length; i += 2) for (let k = 2; k < q.length; k += 2) {
     const [ax, az, bx, bz, cx, cz, dx, dz] = [p[i - 2]!, p[i - 1]!, p[i]!, p[i + 1]!, q[k - 2]!, q[k - 1]!, q[k]!, q[k + 1]!];
     const [s, t, u, v] = [side(ax, az, cx, cz, dx, dz), side(bx, bz, cx, cz, dx, dz), side(cx, cz, ax, az, bx, bz), side(dx, dz, ax, az, bx, bz)];
     // Lines that only share an end do not cross.
-    if (s * t < 0 && u * v < 0) { const share = s / (s - t); yield { i: i / 2, share, x: ax + (bx - ax) * share, z: az + (bz - az) * share }; }
+    if (s * t < 0 && u * v < 0) { const share = s / (s - t); yield { i: i / 2, k: k / 2, share, x: ax + (bx - ax) * share, z: az + (bz - az) * share }; }
   }
 }
 const cross = (a: Way, b: Way): { x: number; z: number } | null => crossingsOf(a.points, b.points).next().value ?? null;

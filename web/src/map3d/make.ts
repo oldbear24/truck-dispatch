@@ -3,6 +3,7 @@ import { placeOnMap } from '../ride/relief';
 import { type FineRelief, steeper } from './fine';
 import { type Box, type Points } from '../ride/tiles';
 import { addRaised, deckOf, holeOf } from './bridges';
+import { addCrossing } from './crossings';
 import { Grid } from './grid';
 import { addBuilding, addCar, addHouse, addWagon } from './houses';
 import { type Solid, SolidBuilder } from './solid';
@@ -102,6 +103,7 @@ export class TileMaker {
       }
     }
     for (const [way, edges] of this.town.raised) if (touches(reach(way.box, 5), box)) addRaised(to, way, widthOf[way.kind], edges, box, (x, z) => this.highAt(x, z), isNear, (x, z, dx, dz, most) => this.roomBeside(x, z, dx, dz, most));
+    if (isNear) for (const crossing of this.town.crossings) addCrossing(to, crossing, box, landAt);
     for (const wagon of this.town.wagons) if (wagon.x >= box[0] && wagon.x < box[2] && wagon.z >= box[1] && wagon.z < box[3]) addWagon(to, wagon, landAt(wagon.x, wagon.z));
     const solid = to.build();
     for (let i = 0; i < solid.position.length; i += 3) { solid.position[i] = solid.position[i]! - x0; solid.position[i + 2] = solid.position[i + 2]! - z0; }
@@ -293,13 +295,15 @@ export class TileMaker {
       else stroke(points, 1.1, '#6b635a');
     };
     const rails = of('rail');
+    // Side tracks end before a road that crosses the railway.
+    const crossed = this.town.crossings.map(({ ends: [a, b] }) => [(a.x + b.x) / 2, (a.z + b.z) / 2] as const).filter(([x, z]) => x > view[0] - 60 && z > view[1] - 60 && x < view[2] + 60 && z < view[3] + 60);
     const yards = this.tile.areas.filter((a) => a.ground === 'rails' && touches(a.box, box));
     if (yards.length) {
       c.save();
       c.beginPath();
       for (const { rings } of yards) for (const ring of rings) { for (let i = 0; i < ring.length; i += 2) c[i ? 'lineTo' : 'moveTo'](ring[i]!, ring[i + 1]!); c.closePath(); }
       c.clip('evenodd');
-      for (const { points, isBridge } of rails) if (!isBridge) for (const track of sideTracks) for (const part of partsIn(shifted(points, track * trackApart), view)) lay(part);
+      for (const { points, isBridge } of rails) if (!isBridge) for (const track of sideTracks) for (const part of partsIn(shifted(points, track * trackApart), view)) for (const rest of awayFrom(part, crossed)) lay(rest);
       c.restore();
     }
     const main = rails.flatMap(({ points }) => partsIn(points, view));
@@ -323,6 +327,17 @@ export class TileMaker {
       if (!isRoad(kind) || kind === 'street' || kind === 'track' || kind === 'path' || kind === 'raceway' || !isFine) continue;
       if (kind !== 'tertiary' && kind !== 'ramp') for (const side of [-1, 1]) stroke(points, 0.32, 'rgba(240,242,242,0.75)', [], side * (widthOf[kind] / 2 - 0.55));
       if (kind !== 'ramp' && (!isOneWay || kind === 'motorway' || kind === 'trunk')) stroke(points, 0.32, 'rgba(240,242,242,0.75)', [4, 6]);
+    }
+    // The rails go on through the road, between wide boards. Before them is a line where one has to stop.
+    for (const { road, ends, rails: inRoad } of this.town.crossings) {
+      if (ends.every((e) => e.x < view[0] - 30 || e.z < view[1] - 30 || e.x > view[2] + 30 || e.z > view[3] + 30)) continue;
+      for (const points of inRoad) {
+        stroke(points, 3.6, road.kind === 'track' ? '#9b8d74' : '#8d857a');
+        stroke(points, isClose ? 0.26 : 0.5, '#4d4945', [], -0.75);
+        stroke(points, isClose ? 0.26 : 0.5, '#4d4945', [], 0.75);
+      }
+      if (road.kind === 'track' || !isFine) continue;
+      ends.forEach(({ x, z, dx, dz }, i) => { const way = i ? -1 : 1; const half = widthOf[road.kind] / 2; stroke([x, z, x - dz * way * (half - 0.4), z + dx * way * (half - 0.4)], 0.5, 'rgba(240,242,242,0.85)'); });
     }
     for (const { points } of of('tram')) for (const side of [-0.75, 0.75]) stroke(points, 0.34, 'rgba(70,72,74,0.9)', [], side);
     c.setLineDash([]);
@@ -366,6 +381,23 @@ export class TileMaker {
       return { kind: way.kind, isOneWay: way.isOneWay, points: new Float32Array(deck.flatMap((p) => [p.x, p.z])), decks: new Float32Array(deck.map((p) => (p.lift > 0.2 ? p.y + 0.2 : p.lift < -0.2 ? p.y + 0.1 : NaN))) };
     });
   }
+}
+
+/** The parts of a line that are not close to any of some places. */
+function awayFrom(points: Points, places: readonly (readonly [x: number, z: number])[], room = 46): Points[] {
+  if (!places.length) return [points];
+  const parts: Points[] = [];
+  let part: Points = [];
+  for (let i = 0; i + 3 < points.length || i === 0; i += 2) {
+    const [ax, az, bx, bz] = [points[i]!, points[i + 1]!, points[i + 2]!, points[i + 3]!];
+    const count = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 6));
+    for (let k = i ? 1 : 0; k <= count; k++) {
+      const [x, z] = [ax + ((bx - ax) * k) / count, az + ((bz - az) * k) / count];
+      if (places.some(([px, pz]) => (px - x) ** 2 + (pz - z) ** 2 < room * room)) { if (part.length > 2) parts.push(part); part = []; } else part.push(x, z);
+    }
+  }
+  if (part.length > 2) parts.push(part);
+  return parts;
 }
 
 /** The parts of a line that a box touches. */

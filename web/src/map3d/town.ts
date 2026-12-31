@@ -2,6 +2,7 @@ import { chance } from '../ride/path';
 import type { Points } from '../ride/tiles';
 import { raise } from './bridges';
 import type { Edge } from './bridges';
+import { type Crossing, findCrossings } from './crossings';
 import { Grid } from './grid';
 import { widthOf } from './widths';
 import { areaOf, type Ground, grounds, type Tile, type Way, type WayKind } from './tile';
@@ -28,7 +29,7 @@ export const coreOf = (people: number) => (people < 1800 ? 0 : Math.min(3300, 4 
 
 /** One wagon that stands on a side track. */
 export interface Wagon { x: number; z: number; turn: number; luck: number }
-export interface Town { houses: House[]; ground: Grid; taken: Grid; wagons: Wagon[]; /** Roads that go over others. */ raised: Map<Way, Edge[]> }
+export interface Town { houses: House[]; ground: Grid; taken: Grid; wagons: Wagon[]; /** Roads that go over others. */ raised: Map<Way, Edge[]>; crossings: Crossing[] }
 
 export function createTown(tile: Tile): Town {
   const { size } = tile;
@@ -55,6 +56,9 @@ export function createTown(tile: Tile): Town {
     if (lift > 0.2) taken.line([ax, az, bx, bz], widthOf[way.kind] / 2 + 1 + (way.isBridge ? 1 : lift * 1.5), road);
     else if (Math.min(from, to) < -0.2) taken.line([ax, az, bx, bz], widthOf[way.kind] / 2 + 3, road);
   }
+  // Around a level crossing, one has to see the train.
+  const crossings = findCrossings(tile, raised);
+  for (const { ends: [a, b] } of crossings) taken.line([a.x, a.z, b.x, b.z], 8, road);
   // Nobody lives on the island of a roundabout.
   for (const { points, box, kind } of tile.ways) {
     if (!isRoad(kind) || Math.max(box[2] - box[0], box[3] - box[1]) > 75 || points.length < 8) continue;
@@ -182,7 +186,8 @@ export function createTown(tile: Tile): Town {
   }
   // Side tracks lie beside those of the map, as many as the land of the railway has room for. On some of them stand wagons.
   const wagons: Wagon[] = [];
-  const isRails = (x: number, z: number) => ground.at(x, z) === grounds.indexOf('rails');
+  const nearRoad = crossings.map(({ ends: [a, b] }) => [(a.x + b.x) / 2, (a.z + b.z) / 2] as const);
+  const isRails = (x: number, z: number) => ground.at(x, z) === grounds.indexOf('rails') && !nearRoad.some(([px, pz]) => (px - x) ** 2 + (pz - z) ** 2 < 58 * 58);
   const full = new Grid(size, 3);
   for (const way of tile.ways) if (way.kind === 'rail' && !way.isTunnel) full.line(way.points, 3.4, 1);
   for (const way of tile.ways) {
@@ -218,7 +223,7 @@ export function createTown(tile: Tile): Town {
       }
     }
   }
-  return { houses, ground, taken, wagons, raised };
+  return { houses, ground, taken, wagons, raised, crossings };
 }
 
 /** Metres from one track to the next, and the tracks beside one of the map. */
