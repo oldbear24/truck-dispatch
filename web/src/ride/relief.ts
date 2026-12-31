@@ -109,11 +109,19 @@ export class Relief {
     return result;
   }
 
+  /** The heights of a square, if they are loaded. One asks for the same one many times. */
+  private squareAt(north: number, east: number): Int16Array | undefined {
+    const key = north * 1000 + east;
+    if (key !== this.lastKey || !this.last) [this.lastKey, this.last] = [key, this.heights.get(squareName(north, east))];
+    return this.last;
+  }
+  private lastKey = NaN;
+  private last: Int16Array | undefined;
+
   /** The point in a grid over the whole world: from 0 degrees to the east and from the equator to the north. */
   private point(column: number, row: number): number {
     const [east, north] = [Math.floor(column / perLon), Math.floor(row / perLat)];
-    const square = this.heights.get(squareName(north, east));
-    return square?.[(perLat - (row - north * perLat)) * (perLon + 1) + (column - east * perLon)] ?? 0;
+    return this.squareAt(north, east)?.[(perLat - (row - north * perLat)) * (perLon + 1) + (column - east * perLon)] ?? 0;
   }
 
   /** Metres above the sea. The land goes through all points and has no edges between them. */
@@ -122,6 +130,17 @@ export class Relief {
     const [c, r] = [Math.floor(column), Math.floor(row)];
     const [wx, wy] = [weights(column - c), weights(row - r)];
     let sum = 0;
+    const [east, north] = [Math.floor((c - 1) / perLon), Math.floor((r - 1) / perLat)];
+    // Almost always, all points around are in one square, so it has to be found only once.
+    if (Math.floor((c + 2) / perLon) === east && Math.floor((r + 2) / perLat) === north) {
+      const square = this.squareAt(north, east);
+      if (!square) return 0;
+      for (let k = 0; k < 4; k++) {
+        const line = (perLat - (r + k - 1 - north * perLat)) * (perLon + 1) + c - 1 - east * perLon;
+        for (let i = 0; i < 4; i++) sum += (square[line + i] ?? 0) * wx[i]! * wy[k]!;
+      }
+      return sum;
+    }
     for (let k = 0; k < 4; k++) for (let i = 0; i < 4; i++) sum += this.point(c + i - 1, r + k - 1) * wx[i]! * wy[k]!;
     return sum;
   }

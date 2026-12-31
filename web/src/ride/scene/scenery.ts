@@ -33,10 +33,12 @@ const detailed = 150;
 /** Batches that are filled in one picture. All of them at once could be seen as a jerk. Two, because near and far trees belong together. */
 const fillsPerPicture = 2;
 
+/** Makes the land. It needs a moment to begin, so it starts before anything else. */
+export const startWorker = () => new Worker(new URL('../worker.ts', import.meta.url), { type: 'module' });
+
 /** The land and the road around the truck. */
 export class Scenery {
   readonly group = new Group();
-  private worker = new Worker(new URL('../worker.ts', import.meta.url), { type: 'module' });
   private squares = new Map<string, Piece>();
   private roads = new Map<number, RoadPiece>();
   private orders = new Set<string>();
@@ -62,7 +64,7 @@ export class Scenery {
   private size: number;
   private lamps = 0;
 
-  constructor(private path: Path, stages: Stage[], marks: Landmark[], map: string, heights: string, private materials: Materials, season: Season | undefined, public reach: number, private lampColour: Color) {
+  constructor(private worker: Worker, private path: Path, stages: Stage[], marks: Landmark[], map: string, heights: string, private materials: Materials, season: Season | undefined, public reach: number, private lampColour: Color) {
     this.size = squareSize(path.frame);
     this.tell({ do: 'begin', map, heights, path, stages, marks });
     this.worker.onmessage = ({ data }: MessageEvent<Answer>) => this.take(data);

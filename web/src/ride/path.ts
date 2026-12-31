@@ -119,7 +119,98 @@ const apart = { left: 25, right: 18 } as const;
 const [bendLong, hairpin] = [16, 115];
 
 /** How far two samples are from each other in a bend that is just wide enough, for so many samples from one to the other. */
-const bends = [3, 6].map((wide) => { const [left, right] = [tightest.left, tightest.right].map((r) => 2 * r * Math.sin(Math.min(Math.PI / 2, (wide * step) / 2 / r))) as [number, number]; return [wide, left, right] as const; });
+const bends = [3, 6].map((wide) => { const [left, right] = [tightest.left, tightest.right].map((r) => 2 * r * Math.sin(Math.min(Math.PI / 2, (wide * step) / 2 / r))) as [number, number]; return { wide, left, right }; });
+
+// The steps of `openBends` for some samples of the way, from one to another. They run many hundred times before the first picture, and small
+// functions without lists get fast far sooner than a large one.
+
+/** How much the way turns at a sample, in radians. */
+function turnAt(x: Float64Array, z: Float64Array, i: number): number {
+  const ax = x[i]! - x[i - 1]!, az = z[i]! - z[i - 1]!, bx = x[i + 1]! - x[i]!, bz = z[i + 1]! - z[i]!;
+  return Math.atan2(ax * bz - az * bx, ax * bx + az * bz);
+}
+
+/** Whether the way turns to the right between two samples. */
+function isRightTurn(x: Float64Array, z: Float64Array, i: number, k: number): boolean {
+  let rights = 0, lefts = 0;
+  for (let n = i + 1; n < k; n++) {
+    const across = (x[n]! - x[n - 1]!) * (z[n + 1]! - z[n]!) - (z[n]! - z[n - 1]!) * (x[n + 1]! - x[n]!);
+    if (across > 0) rights++;
+    else if (across < 0) lefts++;
+  }
+  // Only if it turns to both sides, one has to know by how much. That takes far longer.
+  if (rights + lefts === k - i - 1 && (!rights || !lefts)) return rights > 0;
+  let turn = 0;
+  for (let n = i + 1; n < k; n++) turn += turnAt(x, z, n);
+  return turn > 0;
+}
+
+/** Pushes two samples apart, or together if they are too far away. Those at both ends stay. */
+function push(x: Float64Array, z: Float64Array, from: number, to: number, i: number, k: number, want: number, power: number): void {
+  const dx = x[k]! - x[i]!, dz = z[k]! - z[i]!;
+  const far = Math.sqrt(dx * dx + dz * dz) || 1e-6;
+  const by = (((want - far) / far) * power) / 2;
+  if (i > from) { x[i] = x[i]! - dx * by; z[i] = z[i]! - dz * by; }
+  if (k < to) { x[k] = x[k]! + dx * by; z[k] = z[k]! + dz * by; }
+}
+
+/** Finds samples on two arms that are close enough to matter in the next rounds, one pair after the other. Tells how long the list is. */
+function findPairs(x: Float64Array, z: Float64Array, from: number, to: number, pairs: Int32Array): number {
+  const seen = apart.left + 8;
+  let used = 0;
+  for (let i = from; i <= to; i++) {
+    const end = Math.min(to, i + 60);
+    for (let k = i + 8; k <= end; k++) {
+      const dx = x[k]! - x[i]!, dz = z[k]! - z[i]!;
+      const far = Math.sqrt(dx * dx + dz * dz);
+      if (far < seen) { pairs[used++] = i; pairs[used++] = k; }
+      // The next samples cannot be close, either.
+      else k += Math.floor((far - seen) / (step * 2));
+    }
+  }
+  return used;
+}
+
+/** Keeps the samples about as far from each other as they are elsewhere. */
+function keepSteps(x: Float64Array, z: Float64Array, from: number, to: number): void {
+  for (let i = from; i < to; i++) {
+    const dx = x[i + 1]! - x[i]!, dz = z[i + 1]! - z[i]!;
+    const far = Math.sqrt(dx * dx + dz * dz);
+    if (far < step * 0.85) push(x, z, from, to, i, i + 1, step * 0.85, 0.8);
+    else if (far > step * 1.4) push(x, z, from, to, i, i + 1, step * 1.4, 0.8);
+  }
+}
+
+/** Makes bends wide enough. */
+function widen(x: Float64Array, z: Float64Array, from: number, to: number, wide: number, left: number, right: number): void {
+  for (let i = from; i + wide <= to; i++) {
+    const k = i + wide;
+    const dx = x[k]! - x[i]!, dz = z[k]! - z[i]!;
+    const far = dx * dx + dz * dz;
+    if (far >= left * left) continue;
+    const least = isRightTurn(x, z, i, k) ? right : left;
+    if (far < least * least) push(x, z, from, to, i, k, least, 0.35);
+  }
+}
+
+/** Moves arms that go in opposite directions apart. */
+function moveApart(x: Float64Array, z: Float64Array, from: number, to: number, pairs: Int32Array, used: number): void {
+  const [wideLeft, wideRight] = [apart.left, apart.right];
+  for (let n = 0; n < used; n += 2) {
+    const i = pairs[n]!, k = pairs[n + 1]!;
+    const dx = x[k]! - x[i]!, dz = z[k]! - z[i]!;
+    const far = dx * dx + dz * dz;
+    if (far > wideLeft * wideLeft) continue;
+    const ax = x[i + 1]! - x[i - 1]!, az = z[i + 1]! - z[i - 1]!;
+    const least = ax * dz - az * dx > 0 ? wideRight : wideLeft;
+    if (far < least * least && ax * (x[k + 1]! - x[k - 1]!) + az * (z[k + 1]! - z[k - 1]!) < 0) push(x, z, from, to, i, k, least, 0.25);
+  }
+}
+
+/** Lets each sample go back to its old place a little. */
+function goBack(line: Float64Array, old: Float64Array, from: number, back: Float64Array): void {
+  for (let n = 0; n < old.length; n++) line[from + n] = line[from + n]! + (old[n]! - line[from + n]!) * back[n]!;
+}
 
 /**
  * Makes room in hairpin bends. The land is four times smaller than it is and the road is not, so there both arms of a road would lie on each
@@ -127,12 +218,8 @@ const bends = [3, 6].map((wide) => { const [left, right] = [tightest.left, tight
  */
 function openBends({ x, z, count, first, last }: Path): Float64Array {
   const moved = new Float64Array(count);
-  const turnAt = (i: number) => {
-    const [ax, az, bx, bz] = [x[i]! - x[i - 1]!, z[i]! - z[i - 1]!, x[i + 1]! - x[i]!, z[i + 1]! - z[i]!];
-    return Math.atan2(ax * bz - az * bx, ax * bx + az * bz);
-  };
   const turns = new Float64Array(count);
-  for (let i = first + 1; i < last; i++) turns[i] = turnAt(i);
+  for (let i = first + 1; i < last; i++) turns[i] = turnAt(x, z, i);
   const zones: [from: number, to: number][] = [];
   let sum = 0;
   for (let i = first + 1; i < last; i++) {
@@ -143,56 +230,25 @@ function openBends({ x, z, count, first, last }: Path): Float64Array {
     else zones.push([from, to]);
   }
   for (const [from, to] of zones) {
-    const [ox, oz] = [x.slice(), z.slice()];
+    const [ox, oz] = [x.slice(from, to + 1), z.slice(from, to + 1)];
     const long = to - from + 1;
-    /** Pushes two samples apart, or together if they are too far away. */
-    const push = (i: number, k: number, want: number, power: number) => {
-      const [dx, dz] = [x[k]! - x[i]!, z[k]! - z[i]!];
-      const far = Math.sqrt(dx * dx + dz * dz) || 1e-6;
-      const by = (((want - far) / far) * power) / 2;
-      if (i > from) { x[i] = x[i]! - dx * by; z[i] = z[i]! - dz * by; }
-      if (k < to) { x[k] = x[k]! + dx * by; z[k] = z[k]! + dz * by; }
-    };
-    /** Samples on two arms that are close enough to matter in the next rounds. */
-    let pairs: number[] = [];
+    const pairs = new Int32Array(long * 2 * 53);
+    let used = 0;
+    // Whatever needs no room goes back to its place, and both ends of the zone never leave it.
+    const back = Float64Array.from({ length: long }, (_, n) => 0.012 + 0.2 * Math.max(0, 1 - Math.min(n, long - 1 - n) / 8));
     for (let round = 0; round < 260; round++) {
-      if (round % 4 === 0) {
-        pairs = [];
-        for (let i = from; i <= to; i++) for (let k = i + 8; k <= Math.min(to, i + 60); k++) if ((x[k]! - x[i]!) ** 2 + (z[k]! - z[i]!) ** 2 < (apart.left + 8) ** 2) pairs.push(i, k);
-      }
-      for (let i = from; i < to; i++) {
-        const far = Math.sqrt((x[i + 1]! - x[i]!) ** 2 + (z[i + 1]! - z[i]!) ** 2);
-        const want = Math.max(step * 0.85, Math.min(far, step * 1.4));
-        if (want !== far) push(i, i + 1, want, 0.8);
-      }
-      for (const [wide, left, right] of bends) for (let i = from; i + wide <= to; i++) {
-        const k = i + wide;
-        const far = (x[k]! - x[i]!) ** 2 + (z[k]! - z[i]!) ** 2;
-        if (far >= left * left) continue;
-        let turn = 0;
-        for (let n = i + 1; n < k; n++) turn += turnAt(n);
-        const least = turn > 0 ? right : left;
-        if (far < least * least) push(i, k, least, 0.35);
-      }
-      for (let n = 0; n < pairs.length; n += 2) {
-        const [i, k] = [pairs[n]!, pairs[n + 1]!];
-        const [dx, dz] = [x[k]! - x[i]!, z[k]! - z[i]!];
-        if (dx * dx + dz * dz > apart.left ** 2) continue;
-        const far = Math.sqrt(dx * dx + dz * dz);
-        const [ax, az, bx, bz] = [x[i + 1]! - x[i - 1]!, z[i + 1]! - z[i - 1]!, x[k + 1]! - x[k - 1]!, z[k + 1]! - z[k - 1]!];
-        const least = ax * dz - az * dx > 0 ? apart.right : apart.left;
-        if (far < least && ax * bx + az * bz < 0) push(i, k, least, 0.25);
-      }
-      // Whatever needs no room goes back to its place, and both ends of the zone never leave it.
-      if (round < 220) for (let i = from; i <= to; i++) {
-        const back = 0.012 + 0.2 * Math.max(0, 1 - Math.min(i - from, to - i) / 8);
-        x[i] = x[i]! + (ox[i]! - x[i]!) * back;
-        z[i] = z[i]! + (oz[i]! - z[i]!) * back;
+      if (round % 4 === 0) used = findPairs(x, z, from, to, pairs);
+      keepSteps(x, z, from, to);
+      for (const { wide, left, right } of bends) widen(x, z, from, to, wide, left, right);
+      moveApart(x, z, from, to, pairs, used);
+      if (round < 220) {
+        goBack(x, ox, from, back);
+        goBack(z, oz, from, back);
       }
     }
     const reach = (i: number) => Math.min(1.2, i, long - 1 - i);
     for (const axis of [x, z]) axis.set(average(axis.slice(from, to + 1), reach), from);
-    for (let i = from; i <= to; i++) moved[i] = Math.hypot(x[i]! - ox[i]!, z[i]! - oz[i]!);
+    for (let i = from; i <= to; i++) moved[i] = Math.hypot(x[i]! - ox[i - from]!, z[i]! - oz[i - from]!);
   }
   return moved;
 }
