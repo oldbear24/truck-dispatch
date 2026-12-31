@@ -53,7 +53,8 @@ type Game struct {
 	checks  checkRate
 	chances bool
 
-	nextLoads int // for each truck. Always sim.NextLoads, only the test with a world of version 0.20.1 changes it.
+	nextLoads int       // for each truck. Always sim.NextLoads, only the test with a world of version 0.20.1 changes it.
+	laterFee  sim.Money // for giving back a further load. The same goes for sim.LaterCancelFee.
 
 	decideWithin time.Duration // what a new question gets, see sim. Tests of old worlds use another one.
 
@@ -145,6 +146,7 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 		driven:        make(chan struct{}, 1),
 		chances:       cfg.Chances,
 		nextLoads:     sim.NextLoads,
+		laterFee:      sim.LaterCancelFee,
 		decideWithin:  sim.DecideWithin,
 		OnTruckChange: func(int64) {},
 		OnNextChange:  func(int64, int64) {},
@@ -795,6 +797,11 @@ func (g *Game) start(ctx context.Context, tx pgx.Tx, companyID int64, o Order, p
 
 // canAffordEmpty checks a trip that nobody pays for.
 func (g *Game) canAffordEmpty(ctx context.Context, tx pgx.Tx, companyID int64, p plan) error {
+	if p.vehicle.ID == sim.Van.ID { // it needs this market when it leaves, see welcomeVan, and that comes before the company
+		if err := lockMarket(ctx, tx, p.to); err != nil {
+			return err
+		}
+	}
 	err := g.canAfford(ctx, tx, companyID, p.costs.Total())
 	if !errors.Is(err, ErrNoMoney) {
 		return err

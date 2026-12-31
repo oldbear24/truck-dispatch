@@ -61,6 +61,10 @@ type TruckView struct {
 	// other companies.
 	Steps []*NextView `json:"steps"`
 
+	// Draft says how much is in the draft of this vehicle, so that the page asks only for those that
+	// have something. Null for other companies.
+	Draft *DraftBrief `json:"draft"`
+
 	Model  string         `json:"model"`
 	Look   catalogue.Look `json:"look"`
 	Driver *DriverName    `json:"driver"` // null when nobody drives it, and for other companies
@@ -229,6 +233,12 @@ func listed[T any](list []T) []T {
 	return list
 }
 
+// DraftBrief changes with every change of a draft.
+type DraftBrief struct {
+	Steps   int `json:"steps"`
+	Version int `json:"version"`
+}
+
 // Trucks returns all trucks, or only the given ones, as one company sees them:
 // what a trip pays and when it is due stays between customer and owner, and
 // only the owner knows a truck's next load.
@@ -246,6 +256,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			EXISTS (SELECT FROM museum_stand s WHERE s.truck_id = k.id), t.state = 'paused', k.at_stop, k.looks_later_until, t.from_stop, coalesce(t.opens_market, true), t.market_at, CASE WHEN k.company_id = $2 THEN t.plan->'turn' END,
 			CASE WHEN k.company_id = $2 AND t.state = 'paused' THEN json_build_object('from', f.from_city, 'to', f.to_city, 'fromPlace', f.from_place, 'toPlace', f.to_place) END,
 			coalesce(o.dog_truck = k.id, false),
+			CASE WHEN k.company_id = $2 THEN (SELECT json_build_object('steps', coalesce(max(jsonb_array_length(x.steps)), 0), 'version', coalesce(max(x.version), 0)) FROM draft x WHERE x.truck_id = k.id) END,
 			`+propertyColumns+`
 		FROM truck k
 		JOIN company o ON o.id = k.company_id
@@ -300,7 +311,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			&cargo, &tonnes, &reward, &due, &legs, &segments, &nextData, &v.Look, &driverID, &driverName, &ready,
 			&detours, &extra, &byDispatcher, &own.IsPlanned, &handsOff, &own.PlanNote, &trailer, &left, &fetch, &tank.Ml, &tank.Value, &use, &hidden,
 			&v.Plate, &v.TrailerPlate, &busyWith, &busyUntil, &badge, &countries, &own.ShowsFlags, &shines, &own.Desk, &service, &hasWorkshop,
-			&v.IsShown, &isPaused, &at, &looksLater, &fromStop, &opensMarket, &marketAt, &turn, &load, &v.HasDog); err != nil {
+			&v.IsShown, &isPaused, &at, &looksLater, &fromStop, &opensMarket, &marketAt, &turn, &load, &v.HasDog, &v.Draft); err != nil {
 			return v, err
 		}
 		v.Model, v.Look, v.Shape = p.model.ID, v.Look.Whole(), shapeOf(p.wear, p.model, p.meters)

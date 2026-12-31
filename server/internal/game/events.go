@@ -298,6 +298,12 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 				return err
 			}
 			changed, err = g.goOnAfterRest(ctx, tx, p.TruckID)
+		case feeFalls:
+			var p feeFallsPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			err = g.tellFees(ctx, p.CompanyID)
 		case nextFinds:
 			err = g.lookForFinds(ctx, tx)
 		case hearOfFind:
@@ -469,7 +475,8 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 	if err := g.countHelp(ctx, tx, p.TripID); err != nil {
 		return 0, err
 	}
-	if err := dogJumpsOut(ctx, tx, truckID); err != nil {
+	dogJumpsOut, err := dogIsHome(ctx, tx, truckID)
+	if err != nil {
 		return 0, err
 	}
 	if !turn.isOnRoad() {
@@ -487,6 +494,11 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 	// is room for another one.
 	if err := g.askDispatcher(ctx, tx, companyID, truckID); err != nil {
 		return 0, err
+	}
+	if dogJumpsOut {
+		if err := dogStays(ctx, tx, truckID); err != nil {
+			return 0, err
+		}
 	}
 	if err := endTraining(ctx, tx, companyID); err != nil {
 		return 0, err

@@ -395,6 +395,7 @@ func (g *Game) SaveDraft(ctx context.Context, companyID, truckID int64, version 
 	} else if err != nil {
 		return DraftView{}, err
 	}
+	g.OnNextChange(companyID, truckID) // the other pages of the player ask for it then
 	return g.draftView(ctx, companyID, truckID, steps, version)
 }
 
@@ -499,13 +500,15 @@ func (g *Game) BookDraft(ctx context.Context, companyID, truckID int64, version 
 	var cities []string
 	for i, x := range s.steps {
 		if x.why != nil {
-			return fails(fmt.Errorf("nothing was booked, because of step %d: %w", i+1, x.why))
+			return fails(errOfStep(len(s.booked)+i, x.why))
 		}
 		if x.plan != nil && x.plan.income(g.clock) < seen[i] {
-			return fails(errLessNow(i))
+			return fails(errLessNow(len(s.booked) + i))
 		}
 		if x.plan != nil && x.plan.freight != nil {
 			cities = append(cities, x.plan.freight.from)
+		} else if x.plan != nil && x.plan.vehicle.ID == sim.Van.ID {
+			cities = append(cities, x.plan.to) // see canAffordEmpty
 		}
 	}
 	_, err = g.once(ctx, companyID, key, request, func(tx pgx.Tx) (int64, error) {
@@ -524,6 +527,11 @@ func (g *Game) BookDraft(ctx context.Context, companyID, truckID int64, version 
 	return nil
 }
 
+// errOfStep counts like the page, see Delay: the steps that are booked already come first.
+func errOfStep(step int, why error) error {
+	return fmt.Errorf("nothing was booked, because of step %d: %w", step+1, why)
+}
+
 func errLessNow(step int) error {
 	return fmt.Errorf("nothing was booked, because step %d would be late now", step+1)
 }
@@ -534,7 +542,8 @@ type stepFails struct{ error }
 func (e stepFails) Unwrap() error { return e.error }
 
 func (g *Game) bookSteps(ctx context.Context, tx pgx.Tx, companyID, truckID int64, version int, s sketch, seen []sim.Money, cities []string) error {
-	if _, err := locate(ctx, tx, companyID, truckID); err != nil {
+	w, err := locate(ctx, tx, companyID, truckID)
+	if err != nil {
 		return err
 	}
 	tag, err := tx.Exec(ctx, `UPDATE draft SET steps = '[]', version = version + 1, changed_at = $3 WHERE truck_id = $1 AND version = $2`, truckID, version, g.now())
@@ -543,8 +552,12 @@ func (g *Game) bookSteps(ctx context.Context, tx pgx.Tx, companyID, truckID int6
 	} else if tag.RowsAffected() == 0 {
 		return ErrOtherDraft
 	}
-	// The loads can be in several markets. All who lock more than one do it in this order.
+	// The loads can be in several markets. So all that a step needs before its own market comes
+	// first, see lockKind.
 	if err := lockTrailers(ctx, tx, companyID); err != nil {
+		return err
+	}
+	if err := lockTank(ctx, tx, &w); err != nil {
 		return err
 	}
 	slices.Sort(cities)
@@ -562,9 +575,9 @@ func (g *Game) bookSteps(ctx context.Context, tx pgx.Tx, companyID, truckID int6
 		rest = time.Time{}
 		if err := g.bookStep(ctx, tx, companyID, truckID, x, seen[i]); err != nil {
 			if isAboutStep(err) || errors.Is(err, ErrFreightGone) || errors.Is(err, ErrNoMoney) || errors.Is(err, ErrNextBooked) || errors.Is(err, ErrManySteps) {
-				err = stepFails{fmt.Errorf("nothing was booked, because of step %d: %w", i+1, err)}
+				err = stepFails{errOfStep(len(s.booked)+i, err)}
 			} else if errors.Is(err, errLess) {
-				err = stepFails{errLessNow(i)}
+				err = stepFails{errLessNow(len(s.booked) + i)}
 			}
 			return err
 		}

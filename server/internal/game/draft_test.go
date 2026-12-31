@@ -4,8 +4,11 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
@@ -413,5 +416,68 @@ func TestARestAtTheEndKeepsTheDispatcherAway(t *testing.T) {
 	w.scan(&off, `SELECT hands_off_until FROM truck WHERE id = 1`)
 	if !off.Equal(until) {
 		t.Errorf("the dispatcher waits until %v, want %v", off, until)
+	}
+}
+
+// The sentence counts the steps like the page: those that are booked come first.
+func TestADraftNamesTheStepLikeThePage(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	ctx := t.Context()
+	for _, city := range []string{"hamburg", "kiel", "berlin"} {
+		w.has(w.ours, "bozena", city)
+	}
+	w.dispatch(keyA)
+	w.book(w.offer("hamburg", "kiel", 1_000*sim.Euro, 9*day, 9*day), keyB)
+	w.book(w.offer("kiel", "berlin", 1_000*sim.Euro, 9*day, 9*day), keyC)
+	good := w.offer("berlin", "dresden", 1_000*sim.Euro, 9*day, 9*day)
+	v := w.drafts(drivesTo("hamburg"), aLoad(good))
+	if d := w.truck().Draft; d == nil || d.Steps != 2 || d.Version != v.Version || v.Booked != 2 {
+		t.Errorf("the truck has a draft %+v, and the draft %d booked steps", d, v.Booked)
+	}
+	if list, err := w.Trucks(ctx, w.rival, 1); err != nil || list[0].Draft != nil {
+		t.Errorf("others see the draft: %+v, %v", list[0].Draft, err)
+	}
+	says := func(want string, seen []sim.Money) {
+		t.Helper()
+		if err := w.BookDraft(ctx, w.ours, 1, w.draft().Version, seen, keyD); err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("%v, want %s", err, want)
+		}
+	}
+	more := incomes(v)
+	more[1]++
+	says("nothing was booked, because step 4 would be late now", more)
+	w.exec(`UPDATE freight SET company_id = $1 WHERE id = $2`, w.rival, good)
+	says("nothing was booked, because of step 4: ", incomes(v))
+	w.exec(`UPDATE freight SET company_id = NULL WHERE id = $1`, good)
+
+	// Also in the last moment: the load goes while the booking has begun already.
+	steps, _, err := readDraft(ctx, w.db, w.ours, 1)
+	must(t, err)
+	s, err := w.sketch(ctx, w.ours, 1, steps)
+	must(t, err)
+	last := func(seen []sim.Money) error {
+		return pgx.BeginFunc(ctx, w.db, func(tx pgx.Tx) error {
+			return w.bookSteps(ctx, tx, w.ours, 1, v.Version, s, seen, []string{"berlin"})
+		})
+	}
+	if err := last(more); err == nil || err.Error() != "nothing was booked, because step 4 would be late now" {
+		t.Errorf("late in the last moment: %v", err)
+	}
+	w.exec(`UPDATE freight SET company_id = $1 WHERE id = $2`, w.rival, good)
+	if err := last(incomes(v)); err == nil || !strings.HasPrefix(err.Error(), "nothing was booked, because of step 4: ") {
+		t.Errorf("gone in the last moment: %v", err)
+	}
+
+	// Every change arrives on the other pages.
+	told := 0
+	w.OnNextChange = func(company, truck int64) {
+		if company == w.ours && truck == 1 {
+			told++
+		}
+	}
+	w.drafts()
+	if d := w.truck().Draft; told != 1 || d.Steps != 0 || d.Version != v.Version+1 {
+		t.Errorf("%d messages after the draft was emptied, and it is %+v", told, d)
 	}
 }

@@ -44,13 +44,14 @@ func (g *Game) TakeDog(ctx context.Context, companyID, truckID int64) error {
 	return nil
 }
 
-// dogJumpsOut lets the dog go home if he is in a vehicle that has just come to the home city.
-func dogJumpsOut(ctx context.Context, tx pgx.Tx, truckID int64) error {
-	_, err := tx.Exec(ctx, `UPDATE company c SET dog_truck = NULL FROM truck k WHERE k.id = $1 AND c.dog_truck = k.id AND k.city_id = c.home_city`, truckID)
-	return err
+// dogIsHome reports whether the dog is in a vehicle that has just come to the home city. Then he
+// jumps out, see dogStays. Because that locks the company, it comes after everything else.
+func dogIsHome(ctx context.Context, tx pgx.Tx, truckID int64) (is bool, err error) {
+	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM truck k JOIN company c ON c.dog_truck = k.id AND c.home_city = k.city_id WHERE k.id = $1)`, truckID).Scan(&is)
+	return is, err
 }
 
-// dogStays takes him out of a vehicle that leaves the company or goes into the museum.
+// dogStays takes him out of a vehicle that comes home, leaves the company or goes into the museum.
 func dogStays(ctx context.Context, tx pgx.Tx, truckID int64) error {
 	_, err := tx.Exec(ctx, `UPDATE company SET dog_truck = NULL WHERE dog_truck = $1`, truckID)
 	return err

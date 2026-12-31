@@ -4,7 +4,10 @@ import {
   MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, Sphere, SRGBColorSpace, Texture, Vector3, WebGLRenderer,
 } from 'three';
 import { LngLat, type LngLatLike, type Map as MapLibre, Point } from 'maplibre-gl';
-import { type Hour, isSlow, type OnLand } from '../map/land';
+import { isSlow, type OnLand, type SpotOnLand, type YardOnLand, yardsPlaced } from '../map/land';
+import type { Light } from '../yard/light';
+import { type Outdoors, under } from '../yard/models/materials';
+import { lightFor, natureOf, type Outside, type Season, weatherOf } from '../yard/outside';
 import { Fleet } from './fleet';
 import { Planes } from './planes';
 import { Routes } from './routes';
@@ -12,11 +15,15 @@ import { type Frame, tileOf, zoom as tileZoom } from '../ride/path';
 import { createShape } from '../ride/scene/shapes';
 import { farCells } from './far';
 import { type Block, cells, heightIn, perTile } from './make';
-import { groundSkin, houseSkin, lamps } from './skins';
+import { groundSkin, houseSkin, lamps, snow, treeSkin, wet } from './skins';
+import { isCalm } from '../motion';
+import { Showers } from '../ride/scene/showers';
 import type { Place } from './tile';
 import { Traffic } from './traffic';
 import { Trains } from './trains';
-import type { Answer, Order } from './worker';
+import { Spots } from './spots';
+import { yardId, Yards } from './yards';
+import type { Answer, Spot, Order } from './worker';
 
 // The land in 3D over the normal map. Its camera is always exactly the camera of the map, so signs on the map stay where they are.
 // Far away, only the map is there. Between two steps of the zoom, the land appears and the map tilts.
@@ -30,11 +37,8 @@ export const pitchAt = (zoom: number) => { const t = Math.max(0, Math.min(1, (zo
 interface Shown { key: string; x: number; z: number; block: Block; group: Group; ground: Mesh<BufferGeometry, MeshLambertMaterial>; houses: Mesh; trees: { mesh: InstancedMesh; count: number }[]; pixels: number; isNear: boolean; low: number; used: number }
 /** A whole tile for the distance. Where single blocks are there, it has holes for them. */
 interface ShownFar { key: string; x: number; y: number; mesh: Mesh<BufferGeometry, MeshLambertMaterial>; heights: Float32Array; holes: DataTexture; pixels: number; used: number }
-const hours: Record<Hour, { sun: string; power: number; from: [number, number, number]; sky: string; earth: string; soft: number; air: string; lamps: number }> = {
-  day: { sun: '#fff1da', power: 2.7, from: [-0.86, 0.72, 0.2], sky: '#dbe8f2', earth: '#8f8a70', soft: 1.65, air: '#c9d6dd', lamps: 0 },
-  evening: { sun: '#ffbd80', power: 3.1, from: [-0.9, 0.42, 0.12], sky: '#c9c4da', earth: '#9a8272', soft: 1.45, air: '#d9b7a0', lamps: 0.55 },
-  night: { sun: '#a9bee6', power: 0.75, from: [0.45, 0.75, 0.3], sky: '#6a80ad', earth: '#343a4c', soft: 0.95, air: '#141c2b', lamps: 1 },
-};
+/** So far in the box of rain and snow is the middle of the map, in its own metres. */
+const boxFor = 22;
 
 export interface Numbers { blocks: number; waiting: number; triangles: number; calls: number; perPicture: number; perBlock: number }
 
@@ -74,11 +78,17 @@ export class Map3d {
   private come: Answer[] = [];
   private sun = new DirectionalLight();
   private soft = new HemisphereLight();
-  private skins = { houses: houseSkin(), trees: new MeshLambertMaterial({ vertexColors: true }), vehicles: new MeshLambertMaterial({ vertexColors: true }) };
-  private shapes = { fir: createShape('fir', false, false), leafy: createShape('leafy', false, false) };
+  private skins = { houses: houseSkin(), trees: treeSkin(), vehicles: new MeshLambertMaterial({ vertexColors: true }) };
+  private shapes: Record<'fir' | 'leafy', BufferGeometry>;
   private traffic: Traffic;
   private trains: Trains;
   private planes: Planes;
+  private yards: Yards;
+  private showers: Showers;
+  /** Rain and snow that fall now, how far the camera has moved between them, and where it was. */
+  private falls = { rain: 0, snowfall: 0 };
+  private drift = { sum: new Vector3(), last: new Vector3() };
+  private spots: Spots;
   private fleet = new Fleet();
   private routes = new Routes();
   private vehicles: readonly OnLand[] = [];
@@ -104,7 +114,13 @@ export class Map3d {
   onPlaces: (places: { place: Place; at: [lon: number, lat: number] }[]) => void = () => {};
   onNumbers: (numbers: Numbers) => void = () => {};
 
-  constructor(private map: MapLibre, urls: { map: string; heights: string }, at: [lon: number, lat: number]) {
+  constructor(private map: MapLibre, urls: { map: string; heights: string }, at: [lon: number, lat: number], season: Season = 'spring', yards: readonly YardOnLand[] = [], spots: Promise<readonly SpotOnLand[]> | readonly SpotOnLand[] = []) {
+    const concrete = new MeshLambertMaterial({ color: '#9b9a92' });
+    this.yards = new Yards(season, concrete);
+    this.spots = new Spots(season, concrete);
+    this.showers = new Showers(matchMedia('(pointer: coarse)').matches);
+    this.yards.list = yards;
+    this.shapes = { fir: createShape('fir', false, false), leafy: createShape('leafy', false, natureOf(season).isBare) };
     const [x, y] = tileOf(at);
     const size = (40_075_016.7 * Math.cos((at[1] * Math.PI) / 180)) / 2 ** tileZoom;
     this.frame = { left: Math.floor(x), top: Math.floor(y), size };
@@ -118,8 +134,12 @@ export class Map3d {
     this.workers = Array.from({ length: Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) >> 2)) }, () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }));
     for (const worker of this.workers) {
       worker.onmessage = ({ data }: MessageEvent<Answer>) => { this.come.push(data); };
-      worker.postMessage({ do: 'begin', ...urls, size, isByCard: !this.card.startsWith('no ') } satisfies Order);
+      worker.postMessage({ do: 'begin', ...urls, size, isByCard: !this.card.startsWith('no '), season } satisfies Order);
     }
+    // What never changes comes first, so that a new yard moves nothing else.
+    const own = [...yards].sort((a, b) => a.id - b.id).map(({ id, at, size: s }): Spot => ({ id: yardId(id), kind: `yard-${s}`, at }));
+    const send = (list: readonly SpotOnLand[]) => { for (const worker of this.workers) worker.postMessage({ do: 'spots', spots: [...list, ...own] } satisfies Order); };
+    Promise.resolve(spots).then(send, () => send([]));
     this.sun.castShadow = true;
     const points = this.isSmall ? 1024 : this.card.startsWith('no ') ? 2048 : 4096;
     this.sun.shadow.mapSize.set(points, points);
@@ -134,9 +154,9 @@ export class Map3d {
     this.trains = new Trains(this.skins.vehicles, this.isSmall ? 1 : 4);
     this.planes = new Planes(this.skins.vehicles, this.isSmall ? 1 : 3, this.isSmall ? 1 : 2);
     this.moving.add(this.trains.group, ...this.traffic.under, this.traffic.cars, this.traffic.trucks, this.traffic.own);
-    this.scene.add(this.planes.group, this.fleet.group, this.routes.group, this.farLand, this.land, this.moving, this.plain, this.sun, this.sun.target, this.soft);
+    this.scene.add(this.showers.group, this.yards.group, this.spots.group, this.planes.group, this.fleet.group, this.routes.group, this.farLand, this.land, this.moving, this.plain, this.sun, this.sun.target, this.soft);
     this.scene.fog = new Fog('#ffffff', 1, 2);
-    this.setHour('day');
+    this.shine(12, { season });
     this.loop = this.loop.bind(this);
     this.request = requestAnimationFrame(this.loop);
   }
@@ -150,22 +170,34 @@ export class Map3d {
     return (/ANGLE \([^,]*, ([^,]*?)(?: \(0x| Direct3D| OpenGL|,)/.exec(name)?.[1] ?? name).slice(0, 60);
   }
 
-  setHour(hour: Hour): void {
-    const h = hours[hour];
-    this.sun.color.set(h.sun);
-    this.sun.intensity = h.power;
-    this.soft.color.set(h.sky);
-    this.soft.groundColor.set(h.earth);
-    this.soft.intensity = h.soft;
-    this.from.set(...h.from).normalize();
-    this.shadowAt = null;
-    (this.scene.fog as Fog).color.set(h.air);
-    this.scene.background = new Color(h.air);
-    this.plain.material.color.set('#94a071').multiplyScalar(hour === 'night' ? 0.12 : hour === 'evening' ? 0.75 : 1);
-    lamps.value = h.lamps;
-    this.bright = hour === 'night' ? 0.22 : hour === 'evening' ? 0.85 : 1;
-    this.isShadowOld = true;
+  /** The light for an hour of the game, the season and the weather. */
+  shine(hour: number, outside: Outside): void {
+    const light: Light = lightFor(hour, outside);
+    const weather = weatherOf(outside);
+    const before = this.from.clone();
+    this.sun.color.setRGB(...light.sun, SRGBColorSpace);
+    this.sun.intensity = light.sunPower * 0.9;
+    this.soft.color.setRGB(...light.above, SRGBColorSpace);
+    this.soft.groundColor.setRGB(...light.below, SRGBColorSpace);
+    // Snow throws much light back, and the picture would be too bright.
+    this.soft.intensity = light.softPower * 1.28 * (1 - 0.24 * weather.snow);
+    // The sun stands never so low that all streets lie in the shade.
+    this.from.set(light.from[0], Math.max(light.from[1], 0.34), light.from[2]).normalize();
+    const air = new Color().setRGB(...light.horizon, SRGBColorSpace).lerp(new Color().setRGB(...light.sky, SRGBColorSpace), 0.2);
+    (this.scene.fog as Fog).color.copy(air);
+    this.scene.background = air;
+    this.mist = weather.fog;
+    lamps.value = light.lamps;
+    snow.value = weather.snow;
+    wet.value = weather.rain * (1 - weather.snow);
+    this.falls = { rain: weather.rain, snowfall: weather.snowfall };
+    this.outdoors = { lamps: light.lamps, snow: weather.snow, wet: weather.rain, sky: light.horizon };
+    this.bright = Math.min(1, 0.2 + light.sunPower / 3);
+    this.plain.material.color.set('#94a071').lerp(new Color('#e8edf0'), weather.snow).multiplyScalar(this.bright);
+    if (before.distanceTo(this.from) > 0.012) this.shadowAt = null;
   }
+  private mist = 0;
+  private outdoors: Outdoors = { lamps: 0, snow: 0, wet: 0, sky: [0, 0, 0] };
   private toLand = (at: readonly [number, number]): { x: number; z: number } => {
     const [x, y] = tileOf(at);
     return { x: (x - this.frame.left) * this.frame.size, z: (y - this.frame.top) * this.frame.size };
@@ -176,6 +208,35 @@ export class Map3d {
     this.areRoutesOld = true;
   }
 
+  yardAt(id: number): [lon: number, lat: number] | null {
+    return this.placeOf(this.yards.middleOf(id));
+  }
+  spotAt(id: string): [lon: number, lat: number] | null {
+    return this.placeOf(this.spots.middleOf(id));
+  }
+  standAt(id: number): [lon: number, lat: number] | null {
+    return this.placeOf(this.spots.bayOf(id) ?? this.yards.standOf(id));
+  }
+  isAtHome(id: number): boolean {
+    return this.yards.isAtHome(id);
+  }
+  homeOf(id: number): [lon: number, lat: number] | null {
+    const yard = this.yards.list.find((y) => y.vehicles.includes(id));
+    return yard ? this.yardAt(yard.id) : null;
+  }
+  private placeOf(at: { x: number; z: number } | null): [lon: number, lat: number] | null {
+    if (!at) return null;
+    const { left, top, size } = this.frame;
+    const [x, y] = [(left + at.x / size) / 2 ** tileZoom, (top + at.z / size) / 2 ** tileZoom];
+    return [x * 360 - 180, (Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180) / Math.PI];
+  }
+
+  /** Only what stands in them. A yard at another place needs new land. */
+  setYards(list: readonly YardOnLand[]): void {
+    this.yards.list = list;
+    this.isShadowOld = true;
+  }
+
   show(vehicles: readonly OnLand[]): void {
     this.vehicles = vehicles;
   }
@@ -183,7 +244,12 @@ export class Map3d {
   /** Puts the vehicles and the roads of the game on the land. */
   private showGame(now: number, seconds: number): void {
     const { base, camera, middle } = this;
-    this.fleet.show(this.share ? this.vehicles : [], { toLand: this.toLand, laneAt: (x, z, dx, dz, last) => this.traffic.laneAt(x, z, dx, dz, last), heightAt: this.heightAt, base, camera: camera.position, lamps: lamps.value, seconds });
+    this.spots.park(this.vehicles);
+    this.fleet.show(this.share ? this.vehicles : [], { toLand: this.toLand, laneAt: (x, z, dx, dz, last) => this.traffic.laneAt(x, z, dx, dz, last), heightAt: this.heightAt, bayOf: (id) => this.spots.bayOf(id), base, camera: camera.position, lamps: lamps.value, seconds });
+    this.yards.group.visible = this.land.visible;
+    this.yards.step(camera.position, base, lamps.value);
+    this.spots.group.visible = this.land.visible;
+    if (this.spots.step(camera.position, base)) this.isShadowOld = true;
     const hasMoved = Math.hypot(middle.x - this.laid.x, middle.z - this.laid.z) > 1400;
     if ((this.areRoutesOld || hasMoved) && now - this.laid.at > 350) {
       this.areRoutesOld = false;
@@ -198,6 +264,21 @@ export class Map3d {
     }
   }
   private told = { height: 0, at: 0 };
+
+  /** Rain and snow are in a box around the camera. The higher it is, the larger the box, so that they always look the same. */
+  private fall(seconds: number): void {
+    const { camera, base, drift, showers } = this;
+    const size = camera.near * 20 / boxFor;
+    const here = new Vector3(base.x + camera.position.x, camera.position.y, base.z + camera.position.z);
+    const moved = here.clone().sub(drift.last).divideScalar(size);
+    drift.last.copy(here);
+    // After a jump to another place, there is nothing to follow.
+    if (moved.length() < 40) drift.sum.add(moved);
+    const points = this.canvas.height / (2 * Math.tan((camera.fov * Math.PI) / 360));
+    showers.update(new Vector3(0, drift.sum.y, 0), this.falls, new Vector3(drift.sum.x, 0, drift.sum.z), new Vector3(), isCalm() ? 0 : seconds, this.share, this.outdoors.sky, points * size);
+    showers.group.position.copy(camera.position);
+    showers.group.scale.setScalar(size);
+  }
 
   /** Where a place on the land is on the screen, or null while one sees the flat map. */
   project(at: LngLatLike): Point | null {
@@ -242,8 +323,9 @@ export class Map3d {
     if (this.moving.visible) this.trains.step(seconds, this.traffic.quick, this.middle, Math.min(3800, this.reach), this.heightAt, this.base, this.vehicles.flatMap((v) => { const at = v.at(0); return at ? [this.toLand(at)] : []; }));
     this.planes.step(seconds, this.traffic.quick, this.middle, this.horizon * 0.6, this.heightAt, this.base, this.bright, this.lean);
     this.showGame(now, seconds);
+    this.fall(seconds);
     // It is drawn a little before one sees it, so that the land goes to the graphics card bit by bit and not all at once.
-    this.renderer.render(this.scene, this.camera);
+    under(this.outdoors, () => this.renderer.render(this.scene, this.camera));
     this.times.push(performance.now() - start);
     if (this.times.length < 30) return;
     const { render } = this.renderer.info;
@@ -317,7 +399,8 @@ export class Map3d {
     // So far away, there is land as simple tiles.
     this.horizon = Math.max(14_000, Math.min(this.isSmall ? 34_000 : 62_000, far * 1.9));
     const fog = this.scene.fog as Fog;
-    [fog.near, fog.far] = [far + this.horizon * 0.3, far + this.horizon * 0.95];
+    const clear = 1 - 0.8 * this.mist;
+    [fog.near, fog.far] = [far * (1 - 0.5 * this.mist) + this.horizon * 0.3 * clear * clear, far + this.horizon * 0.95 * clear];
     // Whoever follows a truck moves all the time, but slowly, and wants to see everything. Only a quick movement has to wait for the fine pictures.
     const before = this.lastPlace;
     const passed = Math.max(0.004, (this.last - before.at) / 1000);
@@ -510,7 +593,7 @@ export class Map3d {
     for (const shown of [...this.blocks.values()].slice(0, 6)) this.forget(shown);
   }
 
-  private tell(order: Exclude<Order, { do: 'begin' }>, column: number): void {
+  private tell(order: Exclude<Order, { do: 'begin' | 'spots' }>, column: number): void {
     this.orders.set(order.key, performance.now());
     // A tile always goes to the same worker, which already knows it.
     this.workers[Math.abs(column + (order.y % 2)) % this.workers.length]!.postMessage(order);
@@ -522,6 +605,10 @@ export class Map3d {
       this.traffic.add(`${answer.x} ${answer.y}`, (answer.x - frame.left) * frame.size, (answer.y - frame.top) * frame.size, answer.lanes);
       this.areRoutesOld = true;
       this.trains.add((answer.x - frame.left) * frame.size, (answer.y - frame.top) * frame.size, `${answer.x} ${answer.y}`, answer.tracks, answer.gates);
+const sites = answer.sites.map((y) => ({ ...y, x: y.x + (answer.x - frame.left) * frame.size, z: y.z + (answer.y - frame.top) * frame.size }));
+      this.yards.add(sites);
+      this.spots.add(sites);
+      if (sites.length) yardsPlaced(this.map);
       return this.name(answer);
     }
     if (answer.did === 'far') {
@@ -650,6 +737,9 @@ export class Map3d {
     for (const shown of [...this.blocks.values()]) this.forget(shown);
     for (const far of [...this.fars.values()]) this.forgetFar(far);
     this.fleet.dispose();
+    this.yards.dispose();
+    this.spots.dispose();
+    this.showers.dispose();
     this.routes.dispose();
     this.renderer.dispose();
     this.canvas.remove();

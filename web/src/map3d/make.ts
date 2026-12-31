@@ -1,15 +1,17 @@
 import { chance } from '../ride/path';
 import { placeOnMap } from '../ride/relief';
 import { type FineRelief, steeper } from './fine';
+import { fieldsOf, greenOf, leavesOf } from './palette';
 import { type Box, type Points } from '../ride/tiles';
 import { addRaised, deckOf, holeOf } from './bridges';
 import { addCrossing, postOf } from './crossings';
 import type { GateAt, Track } from './trains';
+import type { Site } from './yards';
 import { Grid } from './grid';
 import { addBuilding, addCar, addHouse, addWagon } from './houses';
 import { type Solid, SolidBuilder } from './solid';
 import { type Building, type Ground, grounds, type Place, type Tile, type Way, type WayKind } from './tile';
-import { coreOf, createTown, type House, isRoad, rectangle, shifted, sideTracks, type Town, trackApart } from './town';
+import { coreOf, createTown, type House, type Lot, isRoad, rectangle, shifted, sideTracks, type Town, trackApart } from './town';
 import { widthOf } from './widths';
 
 // One block of land, ready to be drawn: its shape, a picture of its ground, its houses and its trees. A tile has eight blocks along each side.
@@ -23,14 +25,10 @@ const touches = (a: Box, b: Box) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] &&
 /** Trees, ready for the graphics card: sixteen numbers for the place and the size of each one, and three for its colour. */
 export interface Wood { places: Float32Array; tones: Float32Array }
 export interface Trees { fir: Wood; leafy: Wood }
-const leaves = { fir: ['#4d7049', '#567b50', '#46683f', '#648658'], leafy: ['#7c9a53', '#8aa75b', '#6d8d4b', '#97ad62', '#83964f'] };
 /** The graphics card counts with light, and not with what the eye sees. */
 const light = (colour: string): number[] => [1, 3, 5].map((i) => (parseInt(colour.slice(i, i + 2), 16) / 255) ** 2.2);
-const lights = { fir: leaves.fir.map(light), leafy: leaves.leafy.map(light) };
 export interface Block { size: number; heights: Float32Array; solid: Solid; trees: Trees }
 
-const green = { none: '#94a071', homes: '#93a072', works: '#a8a69d', shops: '#aaa89f', school: '#a3a78d', meadow: '#93a864', park: '#86a060', scrub: '#839363', forest: '#5f7a4b', sand: '#cdbf98', paved: '#b1afa7', rails: '#9d958a', ice: '#e6eef3', water: '#6f9ab2' } as const;
-const fields = ['#c2b169', '#a7ae62', '#8fa45a', '#b39f72', '#c9bb7c', '#9cab60', '#a58e6c', '#b7b36a'];
 
 export class TileMaker {
   private town: Town;
@@ -38,8 +36,8 @@ export class TileMaker {
   readonly places: Place[];
   readonly block: number;
 
-  constructor(readonly tile: Tile, private x: number, private y: number, private relief: FineRelief) {
-    this.town = createTown(tile);
+  constructor(readonly tile: Tile, private x: number, private y: number, private relief: FineRelief, lots: readonly Lot[] = []) {
+    this.town = createTown(tile, lots);
     this.places = tile.places;
     this.block = tile.size / perTile;
     for (const house of this.town.houses) {
@@ -197,6 +195,8 @@ export class TileMaker {
         if (luck < 0.3 && x > box[0] && z > box[1] && x < box[2] && z < box[3] && isFree(x, z, 2)) add(leafy, x, z, 6 + 12 * luck, 6 + 14 * luck, luck * 3);
       }
     }
+    const own = leavesOf();
+    const lights = { fir: own.fir.map(light), leafy: own.leafy.map(light) };
     const ready = (trees: number[][], kind: 'fir' | 'leafy'): Wood => {
       const order = trees.map((t) => [chance(t[0]!, t[2]!, 3), t] as const).sort((a, b) => a[0] - b[0]);
       const [places, tones] = [new Float32Array(order.length * 16), new Float32Array(order.length * 3)];
@@ -213,6 +213,7 @@ export class TileMaker {
 
   /** The picture of the ground, seen straight from above. */
   paint(column: number, row: number, pixels: number, isByCard = false): ImageBitmap {
+    const [green, fields] = [greenOf(), fieldsOf()];
     const box = this.boxOf(column, row);
     const canvas = new OffscreenCanvas(pixels, pixels);
     // Without a real graphics card, the processor has to paint it, or everything else would wait.
@@ -343,6 +344,9 @@ export class TileMaker {
     for (const { points } of of('tram')) for (const side of [-0.75, 0.75]) stroke(points, 0.34, 'rgba(70,72,74,0.9)', [], side);
     c.setLineDash([]);
 
+    // Below the places of the game, and from their gates to the road
+    c.fillStyle = '#83898d';
+    for (const { ring, drive } of this.town.placed) for (const shape of [ring, drive]) { trace([shape]); c.fill(); }
     for (const { kind, points } of near.filter(over)) stroke(points, widthOf[kind] + 2, 'rgba(30,35,30,0.28)');
     // It is darker where a house touches the ground.
     for (const [more, strength] of [[3.4, 0.1], [1.4, 0.16]] as const) {
@@ -371,6 +375,14 @@ export class TileMaker {
       for (const { ax, az, bx, bz, from, to } of edges) if (from < -0.25 || to < -0.25) { c.beginPath(); c.moveTo(ax, az); c.lineTo(bx, bz); c.stroke(); }
     }
     return canvas.transferToImageBitmap();
+  }
+
+  /** The places of the game in this tile, with the highest and the lowest land below each one. */
+  sites(): Site[] {
+    return this.town.placed.map(({ id, kind, x, z, turn, ring }) => {
+      const heights = Array.from({ length: 25 }, (_, i) => { const [u, v] = [(i % 5) / 4, Math.floor(i / 5) / 4]; const at = (k: 0 | 1) => (ring[k]! * (1 - u) + ring[k + 2]! * u) * (1 - v) + (ring[k + 6]! * (1 - u) + ring[k + 4]! * u) * v; return this.highAt(at(0), at(1)); });
+      return { id, kind, x, z, turn, high: Math.max(...heights), low: Math.min(...heights) };
+    });
   }
 
   /** The main railways, for trains. */

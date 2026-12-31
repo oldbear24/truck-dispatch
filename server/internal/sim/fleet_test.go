@@ -195,8 +195,9 @@ type firm struct {
 	trailers []*trailer
 	bought   []time.Duration // when the second truck came, the third and so on
 	lowest   sim.Money
-	wage     time.Duration // when the dispatcher gets the next one
-	at       time.Duration // now, and not only in full hours
+	wage     time.Duration  // when the dispatcher gets the next one
+	at       time.Duration  // now, and not only in full hours
+	gaveBack *time.Duration // when it has given a load back the last time, nil for never
 	log      log
 	aid      []delivery                      // loads that helped somebody
 	study    func(a *asset, stopped journey) // of every breakdown and heavy load, when it is not yet known
@@ -221,7 +222,7 @@ type log struct {
 
 	fills       int       // stops for fuel
 	fuel        sim.Money // what the trips paid for what they burned
-	emergencies int       // trips that ended with nothing in the tank, although no station had closed
+	emergencies int       // trips on which the tank was not enough, although no station had closed
 
 	// Trips on which a closed stop has changed the plan, those that had to fill up
 	// somewhere else, those of them that found nothing, and trucks that went around a check.
@@ -232,6 +233,17 @@ type log struct {
 	inShop time.Duration // for them
 
 	farAhead int // booked as the third next load or later
+}
+
+// boughtOnTheWay reports whether the tank was not enough. It can also be empty in the end
+// because a truck left with exactly what it burns, and then nothing is wrong.
+func (j journey) boughtOnTheWay() bool {
+	var meters int64
+	for _, m := range j.tour.meters {
+		meters += m
+	}
+	fuel := sim.Fuel{Tank: j.tour.tank, Size: j.tour.Model.Type.Tank, Burns: j.tour.Burns(sim.StandardRates, meters), Usual: sim.StandardRates.FuelPerLitre, Fill: j.fuel.fill}
+	return fuel.Result().Extra.Ml > 0
 }
 
 // add counts a trip that began, or could have begun, at some time.
@@ -268,9 +280,9 @@ func (l *log) add(j journey, began time.Duration) {
 	if j.fuel.fill != nil {
 		l.fills++
 	}
-	if j.ends.tank.Ml == 0 && j.isMoved {
+	if ranDry := j.ends.tank.Ml == 0 && j.boughtOnTheWay(); ranDry && j.isMoved {
 		l.stranded++
-	} else if j.ends.tank.Ml == 0 {
+	} else if ranDry {
 		l.emergencies++
 	}
 	if j.isMoved {
@@ -866,7 +878,9 @@ func (f *firm) emptyTo(from spot, to int, k sim.TrailerKind) offer {
 func (f *firm) peek(a *asset, list []option) []option {
 	slices.SortStableFunc(list, func(x, y option) int { return cmp.Compare(y.points, x.points) })
 	list = list[:min(len(list), f.peeks)]
-	f.cash -= f.fee * sim.Money(max(len(list)-1, 0))
+	for range len(list) - 1 {
+		f.cash -= f.givesBack()
+	}
 	for i, o := range list {
 		best := math.Inf(-1)
 		for _, then := range f.options(a, o.ends, []int{o.ends.city}) {
@@ -875,6 +889,20 @@ func (f *firm) peek(a *asset, list []option) []option {
 		list[i].points = best
 	}
 	return list
+}
+
+// givesBack returns what a load costs that goes back now. The first one in a real day costs less
+// than all others, and each one begins the day again.
+func (f *firm) givesBack() sim.Money {
+	if f.fee == 0 {
+		return 0
+	}
+	fee := f.fee
+	if f.gaveBack != nil && f.at-*f.gaveBack < sim.CancelFeeFalls*sim.DefaultSpeed {
+		fee = sim.LaterCancelFee
+	}
+	f.gaveBack = new(f.at)
+	return fee
 }
 
 // draft does the same without booking anything: it knows only the markets that are open. What

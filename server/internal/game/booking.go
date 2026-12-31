@@ -168,6 +168,7 @@ func (g *Game) giveUp(ctx context.Context, companyID, truckID int64, fee sim.Mon
 	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error { return g.cancel(ctx, tx, companyID, truckID, fee, first) })
 	if err == nil {
 		g.OnNextChange(companyID, truckID)
+		g.feesChanged(ctx, companyID, fee)
 	}
 	return err
 }
@@ -188,28 +189,27 @@ func (g *Game) cancel(ctx context.Context, tx pgx.Tx, companyID, truckID int64, 
 	if from < 0 || !g.follow(w, loads)[from].departs.After(now) {
 		return ErrNoNext
 	}
-	if feeOf(loads[from:]) != fee {
+	back := returnedOf(loads[from:])
+	if err := lockFees(ctx, tx, companyID, back); err != nil {
+		return err
+	}
+	last, err := lastGivenBack(ctx, tx, companyID)
+	if err != nil {
+		return err
+	}
+	if g.feesFor(back, last).sum != fee {
 		return ErrFee
 	}
 	if err := dropNext(ctx, tx, truckID, from, now); err != nil {
 		return err
 	}
-	if fee > 0 {
-		if err := bookVehicle(ctx, tx, companyID, now, "cancel_fee", &truckID, nil, entry{"cancel_fees", -fee}); err != nil {
-			return err
-		}
+	if err := g.payFees(ctx, tx, companyID, truckID, fee, now); err != nil {
+		return err
 	}
 	// The player probably has another plan, so the dispatcher does not book the
 	// next one at once.
 	_, err = tx.Exec(ctx, `UPDATE truck SET hands_off_until = $2 WHERE id = $1 AND is_planned`, truckID, now.Add(g.clock.Real(sim.HandsOff)))
 	return err
-}
-
-func feeOf(loads []booked) (sum sim.Money) {
-	for _, l := range loads {
-		sum += l.Fee
-	}
-	return sum
 }
 
 // dropNext cancels the next loads of a truck that is locked, all but the first
@@ -256,7 +256,8 @@ type booked struct {
 	Legs         []leg     `json:"legs"`
 	Booked       time.Time `json:"booked"`
 	Rates        sim.Rates `json:"rates"`
-	Fee          sim.Money `json:"fee"`
+	Fee          sim.Money `json:"fee"`    // as it was agreed, see returned
+	OldFee       bool      `json:"oldFee"` // from before version 0.21.0
 	ByDispatcher bool      `json:"byDispatcher"`
 	IsTraining   bool      `json:"isTraining"`
 	Takes        *Towed    `json:"takes"`   // another trailer, or null
@@ -296,7 +297,7 @@ const bookedLoads = `(SELECT json_agg(json_build_object(
 		'step', b.idempotency_key, 'notBefore', b.not_before,
 		'id', coalesce(nf.id, 0), 'from', coalesce(nf.from_city, ''), 'to', coalesce(nf.to_city, b.goal), 'fromPlace', coalesce(nf.from_place, ''), 'toPlace', coalesce(nf.to_place, ''), 'cargo', coalesce(nf.cargo, ''), 'tonnes', coalesce(nf.tonnes, 0),
 		'reward', coalesce(nf.reward, 0), 'due', nf.due_at, 'handlingMs', coalesce(nf.handling_ms, 0), 'legs', ` + bookedLegs + `,
-		'booked', b.booked_at, 'rates', b.rates, 'fee', b.fee, 'byDispatcher', b.by_dispatcher, 'isTraining', nf.training_for IS NOT NULL, 'fuel', b.fuel, 'service', b.service, 'perLoad', coalesce(b.per_load, 0), 'fetchIn', (SELECT r.to_city FROM route_cache r WHERE r.id = b.fetch_id),
+		'booked', b.booked_at, 'rates', b.rates, 'fee', b.fee, 'oldFee', coalesce(nf.old_fee, false), 'byDispatcher', b.by_dispatcher, 'isTraining', nf.training_for IS NOT NULL, 'fuel', b.fuel, 'service', b.service, 'perLoad', coalesce(b.per_load, 0), 'fetchIn', (SELECT r.to_city FROM route_cache r WHERE r.id = b.fetch_id),
 		'takes', (SELECT json_build_object('id', r.id, 'number', r.number, 'kind', r.kind) FROM trailer r WHERE r.id = b.trailer_id)) ORDER BY b.seq)
 	FROM booking b LEFT JOIN freight nf ON nf.id = b.freight_id WHERE b.truck_id = k.id AND b.state = 'waiting')`
 
@@ -432,6 +433,7 @@ type NextView struct {
 	ArrivesAt    int64         `json:"arrivesAt"`
 	ByDispatcher bool          `json:"byDispatcher"`
 	CancelFee    sim.Money     `json:"cancelFee"` // together with the loads after it, which go too
+	Fees
 	Behind
 	Fuel *FuelView  `json:"fuel"` // null if it was booked before there were tanks
 	Wear *WearQuote `json:"wear"` // null if there is nothing to say
@@ -441,7 +443,7 @@ type NextView struct {
 // without one, which only the company in $2 may see. It has the secret of the driver, so it
 // never leaves the server like this.
 var nextLoads = `(SELECT json_build_object('loads', x.loads, 'model', k.model, 'wage', d.wage, 'traits', array_remove(d.traits || d.hidden, NULL),
-		'arrival', coalesce(t.arrives_at, d.hours_at), 'place', coalesce(t.to_place, k.place_id), 'hours', coalesce(t.hours_after, d.hours), 'ready', CASE WHEN t.id IS NULL THEN greatest(d.ready_at, k.busy_until) END, 'onTrip', t.id IS NOT NULL,
+		'arrival', coalesce(t.arrives_at, d.hours_at), 'place', coalesce(t.to_place, k.place_id), 'hours', coalesce(t.hours_after, d.hours), 'ready', CASE WHEN t.id IS NULL THEN greatest(d.ready_at, k.busy_until) END, 'onTrip', t.id IS NOT NULL, 'gaveBack', (SELECT c.gave_back_at FROM company c WHERE c.id = k.company_id),
 		'trailer', ` + trailerAfter + `, 'tank', ` + tankAfter + `, 'service', CASE WHEN t.id IS NULL THEN ` + serviceOf + ` ELSE ` + serviceAfter + ` END, 'wear', CASE WHEN t.id IS NULL THEN ` + wearOf + ` ELSE ` + wearAfter + ` END, 'bases', ` + basesOf + `)
 	FROM (SELECT ` + bookedLoads + ` AS loads) x WHERE x.loads IS NOT NULL AND k.company_id = $2)`
 
@@ -468,6 +470,8 @@ func (g *Game) nextViews(data []byte, heard []Heard, paused *plan) ([]*NextView,
 		Wear    *wearing        `json:"wear"`
 		Ready   *time.Time      `json:"ready"`  // only without a trip
 		OnTrip  bool            `json:"onTrip"` // otherwise it waits for the first step
+
+		GaveBack *time.Time `json:"gaveBack"` // see lastGivenBack
 	}
 	if err := json.Unmarshal(data, &in); err != nil {
 		return nil, err
@@ -493,7 +497,8 @@ func (g *Game) nextViews(data []byte, heard []Heard, paused *plan) ([]*NextView,
 		l := in.Loads[i]
 		v := &NextView{Step: l.Step, Kind: StepDrive, RestsUntil: milli(l.NotBefore), Time: times[i], FreightID: l.ID, From: p.from, To: l.To, Cargo: l.Cargo, Tonnes: l.Tonnes, Reward: l.Reward, DueAt: l.Due.UnixMilli(),
 			Meters: p.meters(), Income: p.income(g.clock), Costs: p.costs, Profit: p.profit(g.clock), DepartsAt: p.departs.UnixMilli(), ArrivesAt: p.arrives(g.clock).UnixMilli(),
-			ByDispatcher: l.ByDispatcher, CancelFee: feeOf(in.Loads[i:])}
+			ByDispatcher: l.ByDispatcher, Fees: g.feesFor(returnedOf(in.Loads[i:]), in.GaveBack)}
+		v.CancelFee = v.Fees.sum
 		for _, leg := range p.legs {
 			v.Legs = append(v.Legs, leg.LegView)
 		}

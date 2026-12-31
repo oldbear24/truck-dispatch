@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -601,7 +602,7 @@ func TestStoppingTellsNoSecret(t *testing.T) {
 	})
 	for i := range usual {
 		for name, x := range map[string]said{"breakdown": broken[i], "check": checked[i]} {
-			if x.arrives != usual[i].arrives || !slices.Equal(x.quote.Choices, usual[i].quote.Choices) || x.rival.ArrivesAt != usual[i].rival.ArrivesAt || x.rival.Meters != usual[i].rival.Meters {
+			if x.arrives != usual[i].arrives || !reflect.DeepEqual(x.quote.Choices, usual[i].quote.Choices) || x.rival.ArrivesAt != usual[i].rival.ArrivesAt || x.rival.Meters != usual[i].rival.Meters {
 				t.Errorf("step %d: with a hidden %s, the answer is %+v, and without %+v", i, name, x, usual[i])
 			}
 		}

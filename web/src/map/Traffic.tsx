@@ -18,6 +18,7 @@ import { typeName } from '../vehicles';
 import { type View, middle } from './MapView';
 import { landOf, type OnLand } from './land';
 import { isNear } from './near';
+import { spotOf } from './spotOf';
 import { Pin } from './Pin';
 import { type LngLat, drawRoads } from './style';
 
@@ -71,6 +72,8 @@ const lookOf = ({ model, look, name, trailer, plate, trip }: Truck, stage: numbe
 
 /** So long after a card has opened, the map makes room for it. */
 const settles = 1500;
+/** From here on in 3D, there is room between the signs of vehicles that stand side by side. */
+const signsApart = 16.6;
 /** A road is drawn again this often while its truck moves. */
 const redrawEvery = 1000;
 
@@ -132,12 +135,20 @@ export function Traffic(props: Props) {
         const stand = truck.at ? { at: [truck.at.stop.lon, truck.at.stop.lat] as LngLat, shift: rowAt(truck.at.stop.id, resting) } : onRoad ? { at: onRoad, shift: shiftAt(truck.trip!, t, isClose, resting) } : standOf(truck, rows[isClose ? 'near' : 'far'].get(truck.id) ?? 0, isClose, cities, places);
         // In 3D one sees the vehicle itself, so its sign stands above it.
         const isDriving = onRoad && stand?.shift[0] === 0 && stand.shift[1] === 0;
-        if (stand) put(pin, stand.at, stand.shift[0], stand.shift[1] - (land?.isSeen && isDriving ? 30 : 0));
-        if (land?.isSeen && onRoad && map.getZoom() > 14.5) {
+        // At a ramp, on a parking place or in a yard, its sign is there too. From further away, the signs stand in a row.
+        const isHome = land?.isSeen === true && land.isAtHome(truck.id);
+        const spot = land?.isSeen && !isHome ? spotOf(truck, t) : null;
+        const parked = land?.isSeen && map.getZoom() > signsApart ? land.standAt(truck.id) : null;
+        const hall = land?.isSeen ? (isHome ? land.homeOf(truck.id) : spot !== null ? land.spotAt(spot) : null) : null;
+        if (parked) put(pin, parked, 0, -30);
+        else if (hall && stand) put(pin, hall, ...stand.shift);
+        else if (stand) put(pin, stand.at, stand.shift[0], stand.shift[1] - (land?.isSeen && isDriving ? 30 : 0));
+        const place = onRoad ?? stand?.at;
+        if (land?.isSeen && place && (onRoad || (hall && !isHome)) && map.getZoom() > 14.5) {
           const isMine = truck.companyId === companyId;
           const vehicle = () => vehicleOf(truck);
           const behind = () => pulledAt(truck, vehicle(), leavesOf(truck, trailers, isMine), t);
-          onLand.push({ id: truck.id, at: (later) => positionAt(truck.trip!, roads, t + later) ?? null, isMine, vehicle, trailer: behind, look: lookOf(truck, stageAt(truck.trip!.segments, t)) });
+          onLand.push({ id: truck.id, at: (later) => (onRoad && positionAt(truck.trip!, roads, t + later)) || place, isMine, vehicle, trailer: behind, look: lookOf(truck, truck.trip ? stageAt(truck.trip.segments, t) : -1), spot });
         }
       }
       land?.show(onLand);
