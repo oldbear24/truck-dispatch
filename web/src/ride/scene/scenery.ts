@@ -89,7 +89,9 @@ export class Scenery {
       ({ things, isNear: null, crowd: new Crowd(createShape(shape, true, false), materials.things, coloursFor(shape === 'roof' ? 'roof' : 'hall', season), 1, high) });
     this.crowds = [
       crowd('fir', true), crowd('fir', false), crowd('leafy', true), crowd('leafy', false),
-      ...(['bush', 'house', 'shop', 'block', 'church', 'column', 'hall', 'chimney', 'silo', 'crane', 'containers', 'winding', 'post', 'lamp', 'hut', 'fence', 'haystack', 'cow', 'flowers', 'rock'] as const).map((thing) => crowd(thing)),
+      ...(['bush', 'house', 'shop', 'block', 'church', 'column', 'hall', 'chimney', 'silo', 'crane', 'containers', 'winding', 'post', 'lamp', 'hut', 'fence', 'haystack', 'rock'] as const).map((thing) => crowd(thing)),
+      // In winter, the cows are in their stables.
+      ...(season === 'winter' ? [] : (['cow', 'flowers'] as const).map((thing) => crowd(thing))),
       over(['house', 'shop'], 'roof', (depth) => depth * 0.46), over(['block'], 'flatRoof', () => 1),
       { things: ['lamp'], isNear: null, crowd: new Crowd(createShape('pool', true, false), materials.pool, ['#ffffff']) },
     ];
