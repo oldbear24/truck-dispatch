@@ -1,5 +1,6 @@
 import { chance } from '../ride/path';
 import { isInside, type Points } from '../ride/tiles';
+import { plans, yard as yardShape } from '../yard/plan';
 import { raise } from './bridges';
 import type { Edge } from './bridges';
 import { type Crossing, findCrossings } from './crossings';
@@ -35,56 +36,95 @@ export interface Town { houses: House[]; ground: Grid; taken: Grid; wagons: Wago
 export interface Lot { id: number; x: number; z: number; left: number; back: number }
 /** Where it stands: its origin beside the gate, and its turn, which looks to the street along Z. */
 export interface Placed { id: number; x: number; z: number; turn: number; ring: Points; drive: Points }
-const [yardRight, yardFront, gateAt, toWall] = [24, 17.5, 4.5, 3.2];
+const { right: yardRight, front: yardFront, gate } = yardShape;
+/** The middle of its gate, the room between its wall and the road, and that to everything else. */
+const [gateAt, toWall, margin] = [(gate.from + gate.to) / 2, 3.2, 2];
+/** A house of the next tile can reach over by so much. */
+const edge = 20;
 
-/** Finds a free place for a yard beside the road that is nearest to its place on the map. */
+const yardRoads: ReadonlySet<WayKind> = new Set<WayKind>(['street', 'tertiary', 'secondary', 'primary']);
+/** How far a yard may go from its place on the map, and how far it can stand behind its road, in metres. */
+const [yardReach, yardBehind] = [650, [0, 9, 22]];
+/** The largest one. */
+const most = plans.large;
+
+/**
+ * Finds the nearest place beside a road where a yard cuts into nothing. It looks for room for a large one, so that a yard
+ * stays where it is when it grows. Only where there is none, it looks for less, and in the end for the least harm.
+ */
 function placeYard(tile: Tile, lot: Lot, taken: Grid, isRaised: (way: Way) => boolean): Placed | null {
-  let best: { far: number; way: Way; at: number; along: number[] } | null = null;
+  const spots: { far: number; ox: number; oz: number; turn: number; drive: Points }[] = [];
   for (const way of tile.ways) {
-    if (!['street', 'tertiary', 'secondary', 'primary'].includes(way.kind) || way.isBridge || way.isTunnel || isRaised(way)) continue;
-    let along = 0;
-    const list = [0];
-    for (let i = 2; i < way.points.length; i += 2) {
-      const [ax, az, bx, bz] = [way.points[i - 2]!, way.points[i - 1]!, way.points[i]!, way.points[i + 1]!];
-      const long = Math.hypot(bx - ax, bz - az) || 1;
-      const t = Math.max(0, Math.min(1, ((lot.x - ax) * (bx - ax) + (lot.z - az) * (bz - az)) / (long * long)));
-      const far = Math.hypot(ax + (bx - ax) * t - lot.x, az + (bz - az) * t - lot.z);
-      if (!best || far < best.far) best = { far, way, at: along + long * t, along: list };
-      along += long;
-      list.push(along);
+    const { box: b, points } = way;
+    if (!yardRoads.has(way.kind) || way.isBridge || way.isTunnel || isRaised(way)) continue;
+    if (b[0] > lot.x + yardReach || b[2] < lot.x - yardReach || b[1] > lot.z + yardReach || b[3] < lot.z - yardReach) continue;
+    for (let i = 2; i < points.length; i += 2) {
+      const [ax, az, bx, bz] = [points[i - 2]!, points[i - 1]!, points[i]!, points[i + 1]!];
+      const long = Math.hypot(bx - ax, bz - az);
+      if (long < 1) continue;
+      const [dx, dz] = [(bx - ax) / long, (bz - az) / long];
+      const count = Math.max(1, Math.round(long / 10));
+      for (let k = 0; k < count; k++) {
+        const [x, z] = [ax + dx * long * ((k + 0.5) / count), az + dz * long * ((k + 0.5) / count)];
+        const away = Math.hypot(x - lot.x, z - lot.z);
+        if (away > yardReach) continue;
+        for (const side of [1, -1]) for (const behind of yardBehind) {
+          const [nx, nz] = [-dz * side, dx * side];
+          const turn = Math.atan2(-nx, -nz);
+          const gap = widthOf[way.kind] / 2 + toWall + behind;
+          const out = gap + yardFront;
+          spots.push({
+            far: away + behind * 1.5, turn, ox: x + nx * out - Math.cos(turn) * gateAt, oz: z + nz * out + Math.sin(turn) * gateAt,
+            drive: rectangle(x + (nx * gap) / 2, z + (nz * gap) / 2, turn, 9, gap + 1),
+          });
+        }
+      }
     }
   }
-  if (!best || best.far > 400) return null;
-  const { way, along, at } = best;
-  const placeAt = (s: number) => {
-    let k = 1;
-    while (k < along.length - 1 && along[k]! < s) k++;
-    const long = along[k]! - along[k - 1]! || 1;
-    const [ax, az, bx, bz] = [way.points[k * 2 - 2]!, way.points[k * 2 - 1]!, way.points[k * 2]!, way.points[k * 2 + 1]!];
-    const t = Math.max(0, Math.min(1, (s - along[k - 1]!) / long));
-    return { x: ax + (bx - ax) * t, z: az + (bz - az) * t, dx: (bx - ax) / long, dz: (bz - az) / long };
+  spots.sort((a, b) => a.far - b.far);
+  const middle = (left: number, back: number, { ox, oz, turn }: (typeof spots)[number]): [x: number, z: number] => {
+    const [cx, cz, cos, sin] = [(yardRight + left) / 2, (yardFront + back) / 2, Math.cos(turn), Math.sin(turn)];
+    return [ox + cx * cos + cz * sin, oz - cx * sin + cz * cos];
   };
-  const [wide, deep, cx, cz] = [yardRight - lot.left, yardFront - lot.back, (yardRight + lot.left) / 2, (yardFront + lot.back) / 2];
-  let [least, found] = [Infinity, null as Placed | null];
-  for (const shift of [0, 20, -20, 45, -45, 80, -80, 130, -130, 190, -190]) for (const side of [1, -1]) {
-    const s = at + shift;
-    if (s < 0 || s > along.at(-1)!) continue;
-    const { x, z, dx, dz } = placeAt(s);
-    const [nx, nz] = [-dz * side, dx * side];
-    const turn = Math.atan2(-nx, -nz);
-    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
-    const out = widthOf[way.kind] / 2 + toWall + yardFront;
-    const [ox, oz] = [x + nx * out - cos * gateAt, z + nz * out + sin * gateAt];
-    const [mx, mz] = [ox + cx * cos + cz * sin, oz - cx * sin + cz * cos];
-    if (mx < 60 || mz < 60 || mx > tile.size - 60 || mz > tile.size - 60) continue;
-    let full = Math.abs(shift) * 0.12;
-    for (let u = -wide / 2; u <= wide / 2; u += 5) for (let v = -deep / 2; v <= deep / 2; v += 5) { const value = taken.at(mx + u * cos + v * sin, mz - u * sin + v * cos); if (value) full += value === built ? 3 : 5; }
-    if (full >= least) continue;
-    least = full;
-    const drive = rectangle(x + (nx * (out - yardFront)) / 2, z + (nz * (out - yardFront)) / 2, turn, 9, out - yardFront + 1);
-    found = { id: lot.id, x: ox, z: oz, turn, ring: rectangle(mx, mz, turn, wide, deep), drive };
+  /** How much is in its way, up to a limit. Beyond the edge of the tile, nobody knows what is there. */
+  const harmOf = (left: number, back: number, spot: (typeof spots)[number], limit: number): number => {
+    const [wide, deep] = [yardRight - left + 2 * margin, yardFront - back + 2 * margin];
+    const [mx, mz] = middle(left, back, spot);
+    if (rectangle(mx, mz, spot.turn, wide, deep).some((v) => v < edge || v > tile.size - edge)) return Infinity;
+    const [cos, sin, nu, nv] = [Math.cos(spot.turn), Math.sin(spot.turn), Math.ceil(wide / 1.8), Math.ceil(deep / 1.8)];
+    let harm = 0;
+    for (let i = 0; i <= nu; i++) for (let k = 0; k <= nv; k++) {
+      const [u, v] = [(i / nu - 0.5) * wide, (k / nv - 0.5) * deep];
+      const value = taken.at(mx + u * cos + v * sin, mz - u * sin + v * cos);
+      if (value && (harm += value === built ? 1 : 12) >= limit) return harm;
+    }
+    return harm;
+  };
+  const isFree = (left: number, back: number) => (spot: (typeof spots)[number]) => harmOf(left, back, spot, 1) === 0;
+  let found = spots.find(isFree(most.left, most.back)) ?? spots.find(isFree(lot.left, lot.back));
+  if (!found) {
+    let least = Infinity;
+    for (const spot of spots) {
+      const harm = harmOf(lot.left, lot.back, spot, least);
+      if (harm < least) [least, found] = [harm, spot];
+    }
   }
-  return found;
+  if (!found) return null;
+  const { ox, oz, turn, drive } = found;
+  return { id: lot.id, x: ox, z: oz, turn, ring: rectangle(...middle(lot.left, lot.back, found), turn, yardRight - lot.left, yardFront - lot.back), drive };
+}
+
+/** Whether two shapes have some ground in common. */
+export function doMeet(ring: Points, rings: readonly Points[]): boolean {
+  const other = rings[0]!;
+  for (let i = 0; i < other.length; i += 2) if (isInside([ring], other[i]!, other[i + 1]!)) return true;
+  for (let i = 0; i < ring.length; i += 2) if (isInside(rings, ring[i]!, ring[i + 1]!)) return true;
+  const sideOf = (ax: number, az: number, bx: number, bz: number, x: number, z: number) => (bx - ax) * (z - az) - (bz - az) * (x - ax) > 0;
+  for (let i = 0, k = ring.length - 2; i < ring.length; k = i, i += 2) for (let m = 0, n = other.length - 2; m < other.length; n = m, m += 2) {
+    const [ax, az, bx, bz, cx, cz, dx, dz] = [ring[k]!, ring[k + 1]!, ring[i]!, ring[i + 1]!, other[n]!, other[n + 1]!, other[m]!, other[m + 1]!];
+    if (sideOf(ax, az, bx, bz, cx, cz) !== sideOf(ax, az, bx, bz, dx, dz) && sideOf(cx, cz, dx, dz, ax, az) !== sideOf(cx, cz, dx, dz, bx, bz)) return true;
+  }
+  return false;
 }
 
 export function createTown(tile: Tile, lots: readonly Lot[] = []): Town {
@@ -128,11 +168,20 @@ export function createTown(tile: Tile, lots: readonly Lot[] = []): Town {
   for (const { rings } of tile.buildings) taken.fill(rings, built);
   for (const { ground: kind, rings } of tile.areas) if (kind === 'water') taken.fill(rings, wet);
   // The yards of the game come before everything that is made up.
-  const yards = lots.flatMap((lot) => placeYard(tile, lot, taken, (way) => raised.has(way)) ?? []);
-  for (const { ring } of yards) {
-    tile.buildings = tile.buildings.filter(({ box: b }) => !isInside([ring], (b[0] + b[2]) / 2, (b[1] + b[3]) / 2));
+  // The older ones first, so that a new one never moves them.
+  const yards: Placed[] = [];
+  for (const lot of [...lots].sort((a, b) => a.id - b.id)) {
+    const yard = placeYard(tile, lot, taken, (way) => raised.has(way));
+    if (!yard) continue;
+    yards.push(yard);
+    const { ring, drive } = yard;
+    tile.buildings = tile.buildings.filter(({ rings }) => !doMeet(ring, rings) && !doMeet(drive, rings));
     const [x, z] = [0, 1].map((k) => (ring[k]! + ring[k + 4]!) / 2) as [number, number];
-    taken.fill([ring.map((v, i) => { const c = i % 2 ? z : x; return c + (v - c) * 1.12; })], road);
+    const long = Math.hypot(ring[0]! - x, ring[1]! - z);
+    taken.fill([ring.map((v, i) => { const c = i % 2 ? z : x; return c + (v - c) * (1 + (2 * margin) / long); })], road);
+    // Trees have wide crowns.
+    const [ax, az, bx, bz, cx, cz, dx, dz] = drive as unknown as [number, number, number, number, number, number, number, number];
+    taken.line([(ax + bx) / 2, (az + bz) / 2, (cx + dx) / 2, (cz + dz) / 2], 9, road);
   }
   const directionAt = (x: number, z: number) => {
     for (const far of [0, 45, 90, 150]) for (const [a, b] of far ? [[1, 0], [-1, 0], [0, 1], [0, -1]] : [[0, 0]]) {
