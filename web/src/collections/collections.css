@@ -23,12 +23,14 @@
 .badge-board li small { color: #dccfbf; }
 .badge-board li.is-open small { color: var(--haze); }
 .diary .road-badges { display: flex; flex-wrap: wrap; gap: 0.75rem; }
-.diary .road-badges li { display: grid; justify-items: center; gap: 0.25rem; width: 7rem; text-align: center; }
+.diary .road-badges li { display: grid; justify-items: center; align-content: start; gap: 0.25rem; width: 7rem; text-align: center; }
 
 .road-pin { position: absolute; display: flex; gap: 0.25rem; align-items: center; white-space: nowrap; translate: -1.25rem -1.375rem; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.7)); }
 .road-pin .road-badge { width: 2.5rem; height: 2.75rem; }
-.road-pin .road-badge.is-open .metal { fill: rgb(13 20 27 / 0.8); stroke: var(--haze); }
-.road-pin .road-badge.is-open .line { stroke: var(--haze); }
+.road-pin.is-far { translate: -1rem -1.125rem; }
+.road-pin.is-far .road-badge { width: 2rem; height: 2.25rem; }
+.road-pin .road-badge.is-open .metal { fill: #27333f; stroke: #dfe7ee; stroke-dasharray: none; }
+.road-pin .road-badge.is-open .line { stroke: #dfe7ee; }
 .road-pin b { padding: 0.1875rem 0.3125rem; font: 600 0.875rem/1 var(--plate); background: rgb(13 20 27 / 0.8); border-radius: 0.25rem; }
 
 /* The album is a page of paper, on which the stickers have a white edge. */

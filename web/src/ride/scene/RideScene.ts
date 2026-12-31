@@ -73,6 +73,9 @@ const tooLong = 36;
 const approach = (from: number, to: number, seconds: number) => (seconds > 0.3 || Math.abs(to - from) < 0.01 ? to : from + (to - from) * (1 - Math.exp(-2.1 * seconds)));
 
 const glint = new Color();
+const below = new Color();
+/** The warm air when the sun goes down, as in heaven.ts. */
+const evening = new Color('#ff995c');
 
 /** A truck on its way in 3D. */
 export class RideScene {
@@ -605,6 +608,8 @@ export class RideScene {
     this.painted = inside;
     this.horizon = light.horizon;
     fog.color.setRGB(...light.horizon, 'srgb');
+    // On a slow device the land can come later than the truck. Below the sky there is only air then.
+    this.renderer.setClearColor(below.copy(fog.color).lerp(evening, dusk * 0.45));
     [fog.near, fog.far] = [400, 3000]; // only for the truck, because the land has its own haze
     const glow = 1 / Math.tan((this.camera.fov * Math.PI) / 360);
     this.materials.set(light, weather, glow, this.visible, isAll);

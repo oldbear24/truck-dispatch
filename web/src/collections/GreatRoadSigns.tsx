@@ -9,6 +9,8 @@ import { RoadBadge } from './RoadBadge';
 
 /** From here on, there is room for the names. */
 const nameFrom = 7.5;
+/** On the whole map, small ones do not hide each other. */
+const smallBelow = 5.8;
 
 /** All great roads on the map. They are only there for those who come from the board. */
 export function GreatRoadSigns({ map, roads, fleet, onSee }: { map: MapLibre; roads: readonly GreatRoad[]; fleet: Truck[]; /** Shows all these places once. */ onSee?: (points: [number, number][]) => void }) {
@@ -22,7 +24,7 @@ export function GreatRoadSigns({ map, roads, fleet, onSee }: { map: MapLibre; ro
         const text = `${road.name}, ${road.fact}${isOwn ? ', you have the badge' : isOnlyForVans(road.id) ? ', only for vans' : ''}`;
         return (
           <Pin key={road.id} map={map} at={[road.lon, road.lat]} layer={5}>
-            <span className="road-pin" title={text}><RoadBadge road={road} isOwn={isOwn} label={text} />{zoom >= nameFrom && <b aria-hidden="true">{road.name}</b>}</span>
+            <span className={`road-pin${zoom < smallBelow ? ' is-far' : ''}`} title={text}><RoadBadge road={road} isOwn={isOwn} label={text} />{zoom >= nameFrom && <b aria-hidden="true">{road.name}</b>}</span>
           </Pin>
         );
       })}
