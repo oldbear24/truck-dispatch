@@ -61,7 +61,7 @@ const add = (to: string, label: string, act: () => void) => {
   return button;
 };
 for (const name of Object.keys(cities)) add('cities', name, () => { if (ride) setRide(false); go(name); });
-const air = { hour: 12, outside: { season, snow: season === 'winter' ? 0.9 : 0, fog: 0 } };
+const air = { hour: 12, outside: { season, snow: season === 'winter' ? 0.9 : 0, fog: 0, rain: 0, snowfall: 0 } };
 const shine = () => land.shine(air.hour, air.outside);
 const pressed = (list: HTMLElement[], own: HTMLElement) => { for (const b of list) b.setAttribute('aria-pressed', String(b === own)); };
 const hours = ([['Morning', 6.6], ['Day', 12], ['Evening', 19.4], ['Night', 23]] as const).map(([label, hour]) => {
@@ -70,6 +70,7 @@ const hours = ([['Morning', 6.6], ['Day', 12], ['Evening', 19.4], ['Night', 23]]
   return button;
 });
 const fog = add('hours', 'Fog', () => { air.outside.fog = air.outside.fog ? 0 : 0.7; fog.setAttribute('aria-pressed', String(air.outside.fog > 0)); shine(); });
+for (const [label, what] of [['Rain', 'rain'], ['Snowfall', 'snowfall']] as const) { const button = add('hours', label, () => { air.outside[what] = air.outside[what] ? 0 : 0.9; button.setAttribute('aria-pressed', String(air.outside[what] > 0)); shine(); }); }
 // Other seasons have other trees and fields, so the land is made again.
 for (const s of ['spring', 'summer', 'autumn', 'winter'] as const) add('seasons', s[0]!.toUpperCase() + s.slice(1), () => { const { lng, lat } = map.getCenter(); location.search = `?season=${s}&view=${[lng.toFixed(5), lat.toFixed(5), map.getZoom().toFixed(2), map.getBearing().toFixed(0)].join()}`; }).setAttribute('aria-pressed', String(s === season));
 shine();

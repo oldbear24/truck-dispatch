@@ -5,6 +5,8 @@ import { steeper } from './fine';
 export const lamps: IUniform<number> = { value: 0 };
 /** How much snow lies everywhere, from 0 to 1. */
 export const snow: IUniform<number> = { value: 0 };
+/** How wet the ground is, from 0 to 1. */
+export const wet: IUniform<number> = { value: 0 };
 
 /** Trees with snow on them. */
 export function treeSkin(): MeshLambertMaterial {
@@ -28,8 +30,10 @@ export function groundSkin(kind: string, more: (shader: Parameters<MeshLambertMa
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nvarying float vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = (modelMatrix * vec4(position, 1.0)).xyz;\nvUp = normal.y;');
     shader.uniforms.uSnow = snow;
+    shader.uniforms.uWet = wet;
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
+        uniform float uWet;
         uniform float uSnow;
         varying vec3 vLand;
         varying float vUp;
@@ -51,6 +55,8 @@ export function groundSkin(kind: string, more: (shader: Parameters<MeshLambertMa
           found = mix(found, vec3(0.83, 0.87, 0.92), smoothstep(2750.0, 3050.0, high) * smoothstep(0.5, 0.68, vUp + 0.1 * rough));
           diffuseColor.rgb = mix(c, found, max(grows, sand));
         }
+        // Wet ground is darker, and most of all the roads. Water stays as it is.
+        if (uWet > 0.0) diffuseColor.rgb *= 1.0 - uWet * mix(0.34, 0.2, smoothstep(0.03, 0.12, abs(diffuseColor.r - diffuseColor.b))) * (1.0 - smoothstep(0.04, 0.12, diffuseColor.b - diffuseColor.r));
         if (uSnow > 0.0) {
           vec3 c = diffuseColor.rgb;
           // On grass and fields it lies thick. Roads are cleared, and water stays as it is.

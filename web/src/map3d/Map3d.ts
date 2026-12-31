@@ -15,7 +15,9 @@ import { type Frame, tileOf, zoom as tileZoom } from '../ride/path';
 import { createShape } from '../ride/scene/shapes';
 import { farCells } from './far';
 import { type Block, cells, heightIn, perTile } from './make';
-import { groundSkin, houseSkin, lamps, snow, treeSkin } from './skins';
+import { groundSkin, houseSkin, lamps, snow, treeSkin, wet } from './skins';
+import { isCalm } from '../motion';
+import { Showers } from '../ride/scene/showers';
 import type { Place } from './tile';
 import { Traffic } from './traffic';
 import { Trains } from './trains';
@@ -35,6 +37,9 @@ export const pitchAt = (zoom: number) => { const t = Math.max(0, Math.min(1, (zo
 interface Shown { key: string; x: number; z: number; block: Block; group: Group; ground: Mesh<BufferGeometry, MeshLambertMaterial>; houses: Mesh; trees: { mesh: InstancedMesh; count: number }[]; pixels: number; isNear: boolean; low: number; used: number }
 /** A whole tile for the distance. Where single blocks are there, it has holes for them. */
 interface ShownFar { key: string; x: number; y: number; mesh: Mesh<BufferGeometry, MeshLambertMaterial>; heights: Float32Array; holes: DataTexture; pixels: number; used: number }
+/** So far in the box of rain and snow is the middle of the map, in its own metres. */
+const boxFor = 22;
+
 export interface Numbers { blocks: number; waiting: number; triangles: number; calls: number; perPicture: number; perBlock: number }
 
 /** The shape of the ground from its heights. */
@@ -79,6 +84,10 @@ export class Map3d {
   private trains: Trains;
   private planes: Planes;
   private yards: Yards;
+  private showers: Showers;
+  /** Rain and snow that fall now, how far the camera has moved between them, and where it was. */
+  private falls = { rain: 0, snowfall: 0 };
+  private drift = { sum: new Vector3(), last: new Vector3() };
   private spots: Spots;
   private fleet = new Fleet();
   private routes = new Routes();
@@ -109,6 +118,7 @@ export class Map3d {
     const concrete = new MeshLambertMaterial({ color: '#9b9a92' });
     this.yards = new Yards(season, concrete);
     this.spots = new Spots(season, concrete);
+    this.showers = new Showers(matchMedia('(pointer: coarse)').matches);
     this.yards.list = yards;
     this.shapes = { fir: createShape('fir', false, false), leafy: createShape('leafy', false, natureOf(season).isBare) };
     const [x, y] = tileOf(at);
@@ -144,7 +154,7 @@ export class Map3d {
     this.trains = new Trains(this.skins.vehicles, this.isSmall ? 1 : 4);
     this.planes = new Planes(this.skins.vehicles, this.isSmall ? 1 : 3, this.isSmall ? 1 : 2);
     this.moving.add(this.trains.group, ...this.traffic.under, this.traffic.cars, this.traffic.trucks, this.traffic.own);
-    this.scene.add(this.yards.group, this.spots.group, this.planes.group, this.fleet.group, this.routes.group, this.farLand, this.land, this.moving, this.plain, this.sun, this.sun.target, this.soft);
+    this.scene.add(this.showers.group, this.yards.group, this.spots.group, this.planes.group, this.fleet.group, this.routes.group, this.farLand, this.land, this.moving, this.plain, this.sun, this.sun.target, this.soft);
     this.scene.fog = new Fog('#ffffff', 1, 2);
     this.shine(12, { season });
     this.loop = this.loop.bind(this);
@@ -179,6 +189,8 @@ export class Map3d {
     this.mist = weather.fog;
     lamps.value = light.lamps;
     snow.value = weather.snow;
+    wet.value = weather.rain * (1 - weather.snow);
+    this.falls = { rain: weather.rain, snowfall: weather.snowfall };
     this.outdoors = { lamps: light.lamps, snow: weather.snow, wet: weather.rain, sky: light.horizon };
     this.bright = Math.min(1, 0.2 + light.sunPower / 3);
     this.plain.material.color.set('#94a071').lerp(new Color('#e8edf0'), weather.snow).multiplyScalar(this.bright);
@@ -253,6 +265,21 @@ export class Map3d {
   }
   private told = { height: 0, at: 0 };
 
+  /** Rain and snow are in a box around the camera. The higher it is, the larger the box, so that they always look the same. */
+  private fall(seconds: number): void {
+    const { camera, base, drift, showers } = this;
+    const size = camera.near * 20 / boxFor;
+    const here = new Vector3(base.x + camera.position.x, camera.position.y, base.z + camera.position.z);
+    const moved = here.clone().sub(drift.last).divideScalar(size);
+    drift.last.copy(here);
+    // After a jump to another place, there is nothing to follow.
+    if (moved.length() < 40) drift.sum.add(moved);
+    const points = this.canvas.height / (2 * Math.tan((camera.fov * Math.PI) / 360));
+    showers.update(new Vector3(0, drift.sum.y, 0), this.falls, new Vector3(drift.sum.x, 0, drift.sum.z), new Vector3(), isCalm() ? 0 : seconds, this.share, this.outdoors.sky, points * size);
+    showers.group.position.copy(camera.position);
+    showers.group.scale.setScalar(size);
+  }
+
   /** Where a place on the land is on the screen, or null while one sees the flat map. */
   project(at: LngLatLike): Point | null {
     if (!this.share || this.level === null) return null;
@@ -296,6 +323,7 @@ export class Map3d {
     if (this.moving.visible) this.trains.step(seconds, this.traffic.quick, this.middle, Math.min(3800, this.reach), this.heightAt, this.base, this.vehicles.flatMap((v) => { const at = v.at(0); return at ? [this.toLand(at)] : []; }));
     this.planes.step(seconds, this.traffic.quick, this.middle, this.horizon * 0.6, this.heightAt, this.base, this.bright, this.lean);
     this.showGame(now, seconds);
+    this.fall(seconds);
     // It is drawn a little before one sees it, so that the land goes to the graphics card bit by bit and not all at once.
     under(this.outdoors, () => this.renderer.render(this.scene, this.camera));
     this.times.push(performance.now() - start);
@@ -711,6 +739,7 @@ const sites = answer.sites.map((y) => ({ ...y, x: y.x + (answer.x - frame.left) 
     this.fleet.dispose();
     this.yards.dispose();
     this.spots.dispose();
+    this.showers.dispose();
     this.routes.dispose();
     this.renderer.dispose();
     this.canvas.remove();
