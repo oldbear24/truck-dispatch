@@ -438,6 +438,8 @@ export class Road implements OwnRoad {
     const more = 14;
     const along = (view: 'beside' | 'behind') => {
       const need = Float64Array.from({ length: to - from + 1 + 2 * more }, (_, n) => {
+        // Every other sample is enough, because the highest one around counts.
+        if (n % 2) return 0;
         const i = Math.max(0, Math.min(this.path.count - 1, from - more + n));
         return this.isTunnel(i) || this.isTunnel(i + 20) ? 0 : liftFor(this.path, i, view, (at) => this.heightAt(Math.round(at)), (x, z) => this.topAt(x, z, i));
       });
