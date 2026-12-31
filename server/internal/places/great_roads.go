@@ -42,6 +42,6 @@ var greatRoads = []GreatRoad{
 	{"branisko", "Branisko Tunnel", "tunnel", "SK", "5 km long", 0, []Point{{20.90446, 48.99649}, {20.88972, 48.99977}, {20.87492, 49.00529}, {20.85979, 49.01031}, {20.84431, 49.01051}}, "kosice-juh", "poprad-matejovce", "truck"},
 	{"visnove", "Višňové Tunnel", "tunnel", "SK", "more than 7 km long", 0, []Point{{18.88606, 49.13483}, {18.8628, 49.13574}, {18.83773, 49.13849}, {18.81294, 49.142}, {18.79312, 49.14999}}, "zilina-martin", "zilina-teplicka", "van"},
 	{"danube", "Danube Bridge near Bratislava", "bridge", "SK", "2.9 km long", 0, []Point{{17.16906, 48.08788}, {17.16067, 48.08558}, {17.15155, 48.08307}, {17.14243, 48.08057}, {17.13404, 48.07827}}, "bratislava-palenisko", "vienna-freudenau", "truck"},
-	{"szklarska", "Szklarska Pass", "pass", "PL", "886 m high", 0, []Point{{15.42509, 50.80582}, {15.42797, 50.81173}, {15.43335, 50.81739}, {15.4417, 50.82149}, {15.44779, 50.82629}}, "liberec-dolni-nadrazi", "wroclaw-katy-wroclawskie", "truck"},
+	{"polskie-wrota", "Polskie Wrota Pass", "pass", "PL", "660 m high", 0, []Point{{16.33361, 50.40505}, {16.3403, 50.40084}, {16.34945, 50.39801}, {16.35867, 50.39486}, {16.36743, 50.394}}, "opole-slawice", "hradec-slezske-predmesti", "truck"},
 	{"redzinski", "Rędzin Bridge", "bridge", "PL", "more than 1.7 km long", 0, []Point{{16.95139, 51.15159}, {16.95548, 51.15415}, {16.95992, 51.15694}, {16.96439, 51.15971}, {16.96876, 51.16208}}, "wroclaw-klecina", "wroclaw-trzebnica", "van"},
 }
