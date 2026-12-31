@@ -114,17 +114,43 @@ const (
 	failurePause = time.Second
 )
 
-// shortestThrough returns less than what any road from a to b through the new
-// part can measure: as the crow flies to the border and on from there.
-func (gr growth) shortestThrough(a, b routing.LonLat) float64 {
-	least := math.Inf(1)
+// borderWays knows how far places are from the border of a part. Thousands of roads begin at the same
+// places, and working that out again for each of them took minutes.
+type borderWays struct {
+	points []routing.LonLat // along the whole border
+	from   map[routing.LonLat][]float64
+}
+
+func (gr growth) ways() *borderWays {
+	w := &borderWays{from: map[routing.LonLat][]float64{}}
 	for i, to := range gr.border[1:] {
 		from := gr.border[i]
 		n := math.Ceil(routing.Distance(from, to) / borderStep)
 		for k := range int(n) + 1 {
-			p := routing.LonLat{Lon: from.Lon + float64(k)/n*(to.Lon-from.Lon), Lat: from.Lat + float64(k)/n*(to.Lat-from.Lat)}
-			least = min(least, asTheCrowFlies(a, p)+asTheCrowFlies(p, b))
+			w.points = append(w.points, routing.LonLat{Lon: from.Lon + float64(k)/n*(to.Lon-from.Lon), Lat: from.Lat + float64(k)/n*(to.Lat-from.Lat)})
 		}
+	}
+	return w
+}
+
+func (w *borderWays) of(place routing.LonLat) []float64 {
+	list, ok := w.from[place]
+	if !ok {
+		list = make([]float64, len(w.points))
+		for i, p := range w.points {
+			list[i] = asTheCrowFlies(place, p)
+		}
+		w.from[place] = list
+	}
+	return list
+}
+
+// shortest returns less than what any road from a to b through the new part can measure: as the crow
+// flies to the border and on from there.
+func (w *borderWays) shortest(a, b routing.LonLat) float64 {
+	least, on := math.Inf(1), w.of(b)
+	for i, to := range w.of(a) {
+		least = min(least, to+on[i])
 	}
 	return least - 2*borderError - borderStep
 }
@@ -455,12 +481,16 @@ func (g *Game) oldRoads(ctx context.Context, level int) (list []oldRoad, err err
 	if err != nil {
 		return nil, err
 	}
+	ways := map[string]*borderWays{}
+	for _, gr := range growths[:level] {
+		ways[gr.id] = gr.ways()
+	}
 	var same []int64
 	for _, r := range all {
 		a, _ := g.atlas.place(r.way.from)
 		b, _ := g.atlas.place(r.way.to)
 		for _, gr := range growths[r.level:level] {
-			r.saving = max(r.saving, r.longest()-gr.shortestThrough(a.position(), b.position()))
+			r.saving = max(r.saving, r.longest()-ways[gr.id].shortest(a.position(), b.position()))
 		}
 		if r.saving > 0 {
 			list = append(list, r)

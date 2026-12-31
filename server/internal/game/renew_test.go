@@ -490,7 +490,7 @@ func TestOnlySomeRoadsCanBeShorter(t *testing.T) {
 		{"ostrava-kuncice", "berlin-grossbeeren", 430, 470}, // the straight line
 		{"dresden-alberthafen", "berlin-grossbeeren", 190, 260},
 	} {
-		if km := poland.shortestThrough(at(tc.from), at(tc.to)) / 1000; km < tc.atLeast || km > tc.atMost {
+		if km := poland.ways().shortest(at(tc.from), at(tc.to)) / 1000; km < tc.atLeast || km > tc.atMost {
 			t.Errorf("from %s to %s it is %.0f km through Poland, want %.0f to %.0f", tc.from, tc.to, km, tc.atLeast, tc.atMost)
 		}
 	}
