@@ -199,8 +199,8 @@ func testOldWorldGoesOn(t *testing.T, o oldWorld) {
 		t.Errorf("only %d trips and %d next loads have a road that got shorter, so this shows nothing", onTheRoad, booked)
 	}
 	for _, c := range StartCities[o.cities:] {
-		if w.open(c.ID) == 0 {
-			t.Errorf("%s has no loads", c.Name)
+		if n := w.open(c.ID); (n == 0) != w.isBehind(c.ID) { // the last ones wait for their border
+			t.Errorf("%s has %d loads", c.Name, n)
 		}
 	}
 	same("plans with the new map", w.promised(), o.Promised)
