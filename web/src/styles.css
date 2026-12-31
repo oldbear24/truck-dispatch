@@ -469,6 +469,12 @@ summary:hover { color: var(--headlight); }
 .map-tools { position: absolute; z-index: 5; display: grid; margin: 0 0.75rem 2.75rem 0; overflow: hidden; background: var(--asphalt); border: 1px solid var(--line); border-radius: 0.75rem; }
 /* A switch looks pressed while it is on, and its symbol is crossed out while it is off. */
 .map-switch { border-top: 1px solid var(--line); border-radius: 0; }
+.map-switch.is-text { font-size: 0.8125rem; font-weight: 700; }
+/* The land in 3D lies over the flat map and below all signs. It never catches a tap. */
+.land-3d { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; }
+.land-name { color: var(--headlight); font-weight: 600; white-space: nowrap; text-shadow: 0 0 3px #10161c, 0 0 6px #10161c, 0 1px 2px #10161c; pointer-events: none; }
+.land-name.is-part { font-weight: 500; font-size: 0.8125rem; opacity: 0.92; }
+.land-name.is-large { font-size: 1.25rem; }
 .map-switch[aria-pressed='true'] { color: var(--headlight); background: var(--well); box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.5); }
 .map .maplibregl-ctrl-attrib { color: var(--haze); background: rgb(24 34 45 / 0.85); }
 .map .maplibregl-ctrl-attrib.maplibregl-compact { margin: 0 0.75rem 0.5rem 0; background: var(--asphalt); border: 1px solid var(--line); border-radius: 0.75rem; }

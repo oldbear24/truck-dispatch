@@ -1,6 +1,7 @@
 import { classifyRings, VectorTile, type VectorTileFeature } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { clip } from '../ride/land';
+import { mend } from './bridges';
 import { boxOf, type Box, type Points, thin } from '../ride/tiles';
 
 // What the background map knows about one of its tiles, in real metres from the tile's corner in the north west: X to the east, Z to the south.
@@ -8,7 +9,7 @@ import { boxOf, type Box, type Points, thin } from '../ride/tiles';
 export type Ground = 'none' | 'homes' | 'works' | 'shops' | 'school' | 'field' | 'meadow' | 'park' | 'scrub' | 'forest' | 'sand' | 'paved' | 'rails' | 'ice' | 'water';
 /** In the order in which they lie on top of each other. The place in this list is also their number in a grid. */
 export const grounds: readonly Ground[] = ['none', 'homes', 'works', 'shops', 'school', 'field', 'meadow', 'park', 'sand', 'paved', 'rails', 'scrub', 'forest', 'ice', 'water'];
-export type WayKind = 'motorway' | 'trunk' | 'primary' | 'secondary' | 'tertiary' | 'street' | 'ramp' | 'track' | 'path' | 'rail' | 'tram' | 'river' | 'stream';
+export type WayKind = 'motorway' | 'trunk' | 'primary' | 'secondary' | 'tertiary' | 'street' | 'ramp' | 'track' | 'path' | 'raceway' | 'rail' | 'tram' | 'river' | 'stream';
 
 export interface Area { ground: Ground; rings: Points[]; box: Box; shade: number }
 export interface Way { kind: WayKind; points: Points; box: Box; isBridge: boolean; isTunnel: boolean; isOneWay: boolean; isSiding: boolean }
@@ -25,7 +26,7 @@ const groundOf: Record<string, Ground> = {
 };
 const wayOf: Record<string, WayKind> = {
   motorway: 'motorway', trunk: 'trunk', primary: 'primary', secondary: 'secondary', tertiary: 'tertiary', residential: 'street', unclassified: 'street', living_street: 'street', motorway_link: 'ramp',
-  trunk_link: 'ramp', primary_link: 'ramp', secondary_link: 'ramp', tertiary_link: 'ramp', track: 'track', pedestrian: 'path', rail: 'rail', tram: 'tram', light_rail: 'rail',
+  trunk_link: 'ramp', primary_link: 'ramp', secondary_link: 'ramp', tertiary_link: 'ramp', track: 'track', raceway: 'raceway', pedestrian: 'path', rail: 'rail', tram: 'tram', light_rail: 'rail',
 };
 const waterKinds = { river: 1, stream: 1 };
 const waterOf: Record<string, WayKind> = { river: 'river', canal: 'river', stream: 'stream' };
@@ -87,5 +88,6 @@ export function decode(bytes: ArrayBuffer, size: number): Tile {
     const [x, z] = points(f.loadGeometry()[0]!) as [number, number];
     tile.places.push({ name: String(name), people: Number(population) || 0, isPart: kind !== 'locality', x, z });
   });
+  mend(tile);
   return tile;
 }
