@@ -1449,6 +1449,35 @@ function besideOwn(ways: readonly Strand[], own: OwnRoad, heightAt: (n: number, 
   return { below, beside, level };
 }
 
+/** Metres by which a road on the side of a hill lies above its middle, so that it is level from edge to edge. It begins and ends softly, and roads that meet are at one height. */
+function benchesOf(ways: readonly Strand[], links: Net['links'], landAt: (x: number, z: number) => number, land: (s: Strand, i: number) => number): Float64Array[] {
+  const all = ways.map((s) => {
+    const bench = new Float64Array(s.x.length);
+    if (!isCarRoad(s.kind)) return bench;
+    for (let i = 0; i < s.x.length; i++) {
+      if (s.sample[i]! < 0 || Math.abs(s.side[i]!) > 130) continue;
+      const [a, b] = [Math.max(0, i - 1), Math.min(s.x.length - 1, i + 1)];
+      const [dx, dz] = [s.x[b]! - s.x[a]!, s.z[b]! - s.z[a]!];
+      const long = Math.hypot(dx, dz) || 1;
+      const [ox, oz] = [((-dz / long) * s.width) / 2, ((dx / long) * s.width) / 2];
+      const up = Math.max(landAt(s.x[i]! + ox, s.z[i]! + oz), landAt(s.x[i]! - ox, s.z[i]! - oz)) - land(s, i);
+      if (up > 0.045 * s.width) bench[i] = Math.min(up, 1.6);
+    }
+    return bench;
+  });
+  const soften = () => ways.forEach((s, n) => {
+    const bench = all[n]!;
+    for (const way of [1, -1]) for (let k = 1; k < bench.length; k++) { const i = way > 0 ? k : bench.length - 1 - k; bench[i] = Math.max(bench[i]!, bench[i - way]! - 0.07 * Math.abs(s.along[i]! - s.along[i - way]!)); }
+  });
+  soften();
+  for (const list of links.values()) {
+    const most = Math.max(...list.map(([n, i]) => all[n]![i]!));
+    for (const [n, i] of list) if (isCarRoad(ways[n]!.kind)) all[n]![i] = most;
+  }
+  soften();
+  return all;
+}
+
 /**
  * Small roads lie on the land. On the side of a mountain they would lean over like a ribbon, and nobody would build them there. A road like
  * that is left out from one junction to the next. Far from the truck one sees it less, so there it may lean more.
@@ -1467,7 +1496,7 @@ function leaveOutCrooked(ways: readonly Strand[], links: Net['links'], own: OwnR
       if (long < 1.5) return false;
       const [x, z] = [(s.x[i]! + s.x[i + 1]!) / 2, (s.z[i]! + s.z[i + 1]!) / 2];
       const [from, to] = [heightAt(n, i), heightAt(n, i + 1)];
-      if (Math.abs((from + to) / 2 - landAt(x, z)) > 0.5) return false; // it has a bank or a bridge of its own
+      if (Math.abs((from + to) / 2 - landAt(x, z)) > 1.8) return false; // it has a bank or a bridge of its own
       const wide = Math.max(s.width, 4);
       const [ox, oz] = [((-dz / long) * wide) / 2, ((dx / long) * wide) / 2];
       const lean = Math.abs(landAt(x + ox, z + oz) - landAt(x - ox, z - oz)) / wide;
@@ -1964,11 +1993,14 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
     }
     if (!release() && (dropped.size === before)) break;
   }
+  const benches = benchesOf(ways, links, landAt, land);
+  /** On a hill, a road does not lean to a side. It lies on a bench, as high as the upper one of its edges. */
+  const highOf = (n: number, i: number): number | null => heightOf(n, i) ?? (benches[n]![i]! > 0.04 ? land(ways[n]!, i) + benches[n]![i]! : null);
   /** The heights do not change any more. */
   const highs = ways.map((s) => new Float64Array(s.x.length).fill(NaN));
   const highAt = (n: number, i: number) => {
     const known = highs[n]![i]!;
-    return Number.isNaN(known) ? (highs[n]![i] = heightOf(n, i) ?? land(ways[n]!, i)) : known;
+    return Number.isNaN(known) ? (highs[n]![i] = highOf(n, i) ?? land(ways[n]!, i)) : known;
   };
   endAtFirstHalf({ ways, ties });
   hideConflicts(ways, links, ties, bridges, own, highAt, (n, i) => land(ways[n]!, i));
@@ -1979,7 +2011,7 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
     const i = mouth.atStart ? 0 : s.x.length - 1;
     // Two roads at different heights do not meet.
     if (s.sample[i]! >= 0 && Math.abs(highAt(ways.indexOf(s), i) - own.heightAt(Math.round(s.sample[i]!))) > 1.2) return [];
-    return s.sample[i]! >= first && s.sample[i]! < last ? [{ mouth, y: heightOf(ways.indexOf(s), i) ?? land(s, i) + 0.03 }] : [];
+    return s.sample[i]! >= first && s.sample[i]! < last ? [{ mouth, y: highOf(ways.indexOf(s), i) ?? land(s, i) + 0.03 }] : [];
   });
   dropLoose({ ways, links, ties, arms: met }, own, highAt);
   dropLinks({ ways, links, ties });
@@ -1987,7 +2019,7 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
   const arms: Lifted['arms'] = ways.flatMap((s, n) => ([[s.start, 0, 1], [s.end, s.x.length - 1, -1]] as const).flatMap(([is, i, way]) => {
     if (is !== 'ring' || s.x.length < 2 || s.hidden[way > 0 ? 0 : i - 1] === 2) return [];
     const ring = ringOf(rings, s, i, way);
-    return ring ? [{ ring, arm: armOf(s, way > 0, s.sample[i]! < 0 ? own.heightAt(ring.enter) : heightOf(n, i) ?? land(s, i) + 0.03) }] : [];
+    return ring ? [{ ring, arm: armOf(s, way > 0, s.sample[i]! < 0 ? own.heightAt(ring.enter) : highOf(n, i) ?? land(s, i) + 0.03) }] : [];
   }));
   const parts: Raised[] = [];
   for (let n = 0; n < ways.length; n++) {
@@ -1995,9 +2027,9 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
     const deck = decks.get(s);
     for (let i = 0; i < s.x.length - 1; i++) {
       if (s.sample[i]! < first || s.sample[i]! >= last || s.hidden[i]) continue;
-      const [a, b] = [heightOf(n, i), heightOf(n, i + 1)];
+      const [a, b] = [highOf(n, i), highOf(n, i + 1)];
       if (a === null && b === null) continue;
-      const [low, end] = [land(s, i), s.sample[i + 1]! >= 0 ? land(s, i + 1) : land(s, i)];
+      const [low, end] = [land(s, i) - 1.7 * benches[n]![i]!, s.sample[i + 1]! >= 0 ? land(s, i + 1) - 1.7 * benches[n]![i + 1]! : land(s, i)];
       if (isInRoom(s, i, a ?? low, b ?? end, own)) {
         s.hidden[i] = 2;
         continue;

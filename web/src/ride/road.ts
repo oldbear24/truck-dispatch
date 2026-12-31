@@ -454,7 +454,7 @@ export class Road implements OwnRoad {
     if (this.isTunnel(k) && this.behindMouth(k) > 5) return Math.max(land, road + tunnelLand);
     if (this.isBridge(k)) return Math.min(land, road - bridgeHigh + 0.3);
     // In a strip along the road, the land rises and falls with it. Only a bridge leaves it where it is.
-    return road - 0.35;
+    return road - 0.5;
   }
 
   /** How many samples a place in a tunnel is away from the next mouth, or a little more than the roof is long. */
