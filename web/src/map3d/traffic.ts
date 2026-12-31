@@ -90,9 +90,14 @@ export class Traffic {
     this.vehicles.length = Math.min(this.vehicles.length, wanted);
     if (!this.mine || !this.vehicles.includes(this.mine)) {
       // The nearest vehicle on a road that goes on for a while becomes the own truck, so there always is one.
-      const far = ({ road }: Vehicle) => Math.hypot(road.x - middle.x, road.z - middle.z) + (road.long < 300 ? 3000 : 0);
+      const far = (v: Vehicle) => {
+        const { x, z } = this.placeOf(v, corners.get(v.road)!);
+        // Only where the land is there already
+        return Math.hypot(x - middle.x, z - middle.z) + (v.road.long < 300 ? 3000 : 0) + (heightAt(x, z) === null ? 1e6 : 0);
+      };
       this.mine = this.vehicles.reduce<Vehicle | null>((best, v) => (!best || far(v) < far(best) ? v : best), null);
-      if (this.mine) this.mine.isTruck = true;
+      if (this.mine && far(this.mine) < 1e6) this.mine.isTruck = true;
+      else this.mine = null;
     }
     this.ownPlace = null;
     const counts = { cars: 0, trucks: 0 };
@@ -109,7 +114,7 @@ export class Traffic {
       }
       const { x, z, dx, dz } = this.placeOf(v, corners.get(v.road)!);
       const y = heightAt(x, z);
-      if (y === null) continue;
+      if (y === null) { if (v === this.mine) this.mine = null; continue; }
       matrix.set(dx, 0, -dz, x - base.x, 0, 1, 0, y + 0.1, dz, 0, dx, z - base.z, 0, 0, 0, 1);
       if (v === this.mine) { this.own.matrix.copy(matrix); this.own.matrixWorldNeedsUpdate = true; this.ownPlace = { x, z, dx, dz }; }
       else if (v.isTruck) this.trucks.setMatrixAt(counts.trucks++, matrix);
