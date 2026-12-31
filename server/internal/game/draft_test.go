@@ -334,6 +334,30 @@ func TestWhyALoadIsLate(t *testing.T) {
 	}
 }
 
+// At a stop on the road, a truck has to begin its plan at once.
+func TestADraftFromAStop(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	w.exec(`UPDATE truck SET city_id = NULL, place_id = NULL, at_stop = '{"id": "w151347241", "kind": "fuel", "name": "", "near": "Veltrusy", "fuel": true, "lon": 14.33484, "lat": 50.26622, "city": "prague", "since": 0, "drivenMs": 0, "routeId": ""}' WHERE id = 1`)
+	rest := restsUntil(w.clock.now().Add(time.Hour))
+	if v := w.drafts(rest, drivesTo("hamburg")); !slices.Equal(states(v), []StepState{StepOK, StepImpossible}) {
+		t.Errorf("a rest at a stop: %+v", v)
+	}
+	if err := w.bookDraft(keyA); !errors.As(err, new(DraftFails)) || w.count(`SELECT count(*) FROM booking`) != 0 {
+		t.Errorf("booking it: %v", err)
+	}
+	v := w.drafts(drivesTo("hamburg"), restsUntil(w.clock.now().Add(30*time.Hour)), drivesTo("berlin"))
+	if !slices.Equal(states(v), []StepState{StepOK, StepOK, StepOK}) || v.Steps[0].Plan.FromStop == nil || v.Steps[2].Plan.From != "hamburg" {
+		t.Errorf("a drive from a stop: %+v", v)
+	}
+	must(t, w.bookDraft(keyB))
+	w.wantTrip("hamburg")
+	w.arrive()
+	if k := w.truck(); k.CityID == nil || len(k.Steps) != 1 || k.Steps[0].DepartsAt != v.Steps[2].Plan.DepartsAt || k.Steps[0].Profit != v.Steps[2].Plan.Profit {
+		t.Errorf("the truck waits with %+v", k)
+	}
+}
+
 // What nobody can do does not stop the rest of a draft.
 func TestADraftWithWrongSteps(t *testing.T) {
 	w := newWorld(t)

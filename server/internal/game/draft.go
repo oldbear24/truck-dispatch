@@ -30,6 +30,7 @@ var (
 	ErrEmptyDraft = errors.New("there is nothing in this draft to book")
 	errTwice      = Invalid("this load is in the draft already")
 	errLater      = Invalid("a rest ends in the next two days")
+	errRestAtStop = Invalid("this vehicle stands at a stop on the road, so it has to drive to a city before it can rest by plan")
 )
 
 // DraftStep is one thing that a truck would do.
@@ -212,6 +213,8 @@ func (g *Game) sketch(ctx context.Context, companyID, truckID int64, steps []Dra
 			}
 		case step.FreightID != 0 && seen[step.FreightID]:
 			x.state, x.why = StepImpossible, errTwice
+		case w.stop != nil && rest.After(g.now()):
+			x.state, x.why = StepImpossible, errRestAtStop
 		default:
 			seen[step.FreightID] = step.FreightID != 0
 			x.order = Order{TruckID: truckID, Next: true, FreightID: step.FreightID, To: step.To, Trailer: step.Trailer, Fetch: step.Fetch, Fuel: step.Fuel, Service: step.Service, notBefore: rest}
