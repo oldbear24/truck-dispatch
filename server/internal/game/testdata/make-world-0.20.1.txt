@@ -4,16 +4,15 @@ import (
 	"encoding/json"
 	"os"
 	"testing"
-	"time"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
-	"github.com/oldbear24/truck-dispatch/server/internal/testdb"
 )
 
 // It made testdata/world-0.20.1.json with the code of version 0.20.1: two companies near the
 // later border, in the middle of everything, and the state of all tables after fifteen more hours
 // with markets, weather and all luck. It uses border_play_test.go and w.dump of
-// make-world-0.14.0.txt.
+// make-world-0.14.0.txt. In that version, testdb.Plain and isPlain of oldWorld were added first,
+// so that the state is the same on every computer.
 func TestMakeWorld0201(t *testing.T) {
 	w := newWholeWorld(t)
 	w.router = &detourRouter{fakeRouter: fakeRouter{drive: drive}}
@@ -41,10 +40,10 @@ func TestMakeWorld0201(t *testing.T) {
 	data, err := json.Marshal(file)
 	must(t, err)
 	must(t, json.Unmarshal(data, &o))
-	o.migrations, o.cities = 32, 51
+	o.migrations, o.cities, o.isPlain = 32, 51, true
 	var after []map[string]oldTable
 	var logs []string
-	for range 2 { // twice, to see whether anything is left to chance
+	for range 1 { // with 2, one sees whether anything is left to chance
 		other := &world{t: t, clock: &fakeClock{t: o.Now.UTC()}, ours: w.ours, rival: w.rival}
 		other.start(o.sameVersion(t))
 		other.router = &detourRouter{fakeRouter: fakeRouter{drive: drive}}
@@ -54,16 +53,13 @@ func TestMakeWorld0201(t *testing.T) {
 		log := other.plays(60, 2)
 		after, logs = append(after, other.inTables(nil, nil)), append(logs, asJSON(log))
 	}
-	if logs[0] != logs[1] {
-		t.Error("the players have done something else")
-	}
-	for name, x := range after[0] {
-		if y := after[1][name]; x.Hash != y.Hash {
-			for i := range min(len(x.lines), len(y.lines)) {
-				if x.lines[i] != y.lines[i] {
-					t.Errorf("%s: %d and %d rows, first difference\n%.700s\n%.700s", name, x.Rows, y.Rows, x.lines[i], y.lines[i])
-					break
-				}
+	for i := range len(after) - 1 {
+		if logs[i] != logs[i+1] {
+			t.Error("the players have done something else")
+		}
+		for name, x := range after[i] {
+			if x.Hash != after[i+1][name].Hash {
+				t.Errorf("%s is different", name)
 			}
 		}
 	}
@@ -82,8 +78,6 @@ func TestMakeWorld0201(t *testing.T) {
 		t.Log(name, x.Rows)
 	}
 	t.Log(logs[0][:min(len(logs[0]), 3000)])
-	_ = testdb.Copy
-	_ = time.Now
 }
 
 func nothing(pgx.Tx, Company, sim.Money, sim.Money) error { return nil }

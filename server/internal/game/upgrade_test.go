@@ -51,6 +51,7 @@ type oldWorld struct {
 	Log    string              `json:"log"`    // what the players have done, see plays
 
 	migrations, cities int
+	isPlain            bool // see testdb.Plain, for a world that compares everything
 }
 
 func inOldWorlds(t *testing.T, test func(t *testing.T, o oldWorld)) {
@@ -79,7 +80,15 @@ func readOldWorld(t *testing.T, version string) (o oldWorld) {
 // before returns a database with the world as it was.
 func (o oldWorld) before(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	db := testdb.Bare(t)
+	db := testdb.Bare
+	if o.isPlain {
+		db = testdb.Plain
+	}
+	return o.into(t, db(t))
+}
+
+func (o oldWorld) into(t *testing.T, db *pgxpool.Pool) *pgxpool.Pool {
+	t.Helper()
 	exec := func(tx pgx.Tx, sql string, args ...any) {
 		t.Helper()
 		_, err := tx.Exec(t.Context(), sql, args...)

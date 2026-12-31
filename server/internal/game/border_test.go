@@ -2,6 +2,7 @@ package game
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"maps"
 	"slices"
@@ -542,14 +543,16 @@ func fromVersion0201(t *testing.T) *world {
 func world0201(t *testing.T) oldWorld {
 	t.Helper()
 	o := readOldWorld(t, "0.20.1")
-	o.migrations, o.cities = 32, 51
+	o.migrations, o.cities, o.isPlain = 32, 51, true
 	return o
 }
 
 // The most important promise: an old world does not notice the new cities as long as their border
 // is closed. Two companies play the same in version 0.20.1 and in this one, with markets, weather
 // and all luck, while the cities send for material. Afterwards, all tables are the same. How the
-// world was made is in testdata/make-world-0.20.1.txt.
+// world was made is in testdata/make-world-0.20.1.txt. The order of texts and the time zone of the
+// database are the same on every computer, because the ids of the roads and all luck follow from
+// them: in Czech, chemnitz comes after cottbus.
 func TestAClosedBorderChangesNothing(t *testing.T) {
 	t.Parallel()
 	o, w := world0201(t), fromVersion0201(t)
@@ -566,12 +569,18 @@ func TestAClosedBorderChangesNothing(t *testing.T) {
 	must(t, w.StartBorder(t.Context(), eastern, func(pgx.Tx, BorderForAdmin, BorderForAdmin) error { return nil }))
 	w.sameLuck()
 	w.LearnRoads(t.Context())
-	log := asJSON(w.plays(60, 2))
+	log := w.plays(60, 2)
 	if n := w.count(`SELECT count(*) FROM freight WHERE event_id IS NOT NULL`); w.border(w.ours).State != borderBuilds || n < 40 {
 		t.Errorf("the cities have to send for material, and there are %d loads for the border", n)
 	}
-	if log != o.Log {
-		t.Error("the players have done something else")
+	if asJSON(log) != o.Log {
+		var old []string
+		must(t, json.Unmarshal([]byte(o.Log), &old))
+		i := 0
+		for i < min(len(log), len(old)) && log[i] == old[i] {
+			i++
+		}
+		t.Errorf("the players have done something else, first %q instead of %q", log[i:min(i+1, len(log))], old[i:min(i+1, len(old))])
 	}
 	in := "('" + strings.Join(later, "', '") + "')"
 	got := w.inTables(o.After2, map[string]string{

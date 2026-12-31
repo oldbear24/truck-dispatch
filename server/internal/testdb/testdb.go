@@ -178,6 +178,27 @@ func Bare(t *testing.T) *pgxpool.Pool {
 	return db
 }
 
+// Plain returns a database without any tables, too, in which texts have the same order and times the
+// same zone on every computer. It is for a test that compares with something stored.
+func Plain(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	name := fmt.Sprintf("test_%d_%d", os.Getpid(), databases.Add(1))
+	for _, sql := range []string{"CREATE DATABASE " + name + " TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C'", "ALTER DATABASE " + name + " SET timezone = 'UTC'"} {
+		if err := admin(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db, err := pgxpool.New(t.Context(), serverURL+name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		db.Close()
+		admin(context.Background(), "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)") // nobody else may get it
+	})
+	return db
+}
+
 // Copy returns another database with the same content. Nobody may use the first
 // one at the same time.
 func Copy(t *testing.T, db *pgxpool.Pool) *pgxpool.Pool {
