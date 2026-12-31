@@ -83,6 +83,7 @@
 /* On the phone, the plan stands above the loads, and everything scrolls together. Only what is left and the button stay in sight. */
 @media (max-width: 45rem) {
   .day-plan { gap: 0.75rem; }
+  .day-plan .dispatch-head .quiet { min-height: 2.75rem; }
   .day-plan > :is(.plan-steps, .plan-add, .plan-empty, .notice, .hint) { margin-inline: 0.75rem; }
   .plan-steps li { gap: 0.125rem 0.5rem; padding: 0.5rem; }
   .plan-tools .tool { min-width: 2.75rem; height: 2.75rem; }

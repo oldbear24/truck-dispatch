@@ -233,7 +233,6 @@ function Details({ truck, homeCity, fleet, yards, offers, draft, speed, now, bal
           </div>
         </header>
         <Stopped truck={truck} balance={balance} now={now} />
-        {waits && <Link to={{ panel: 'board', truck: truck.id, isPlan: true }} className="action">Look at its plan</Link>}
         {!trip && !truck.at && !waits && !isWithoutDriver(truck) && <Link to={{ panel: 'freight', from: city, vehicle: type }} className="action">{find}</Link>}
       </div>
       {!trip && <div className="plan-side">{look}</div>}

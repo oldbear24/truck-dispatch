@@ -89,9 +89,11 @@ describe('what goes back', () => {
   });
 
   it('offers to end a rest only where there is one', () => {
-    const rest = (s: PlanStep) => renderToStaticMarkup(<RestBefore truck={waiting} step={stepsOf({ ...waiting, steps: [s] })[0]!} />);
+    const rest = (s: PlanStep, canAdd = false) => renderToStaticMarkup(<RestBefore truck={waiting} step={stepsOf({ ...waiting, steps: [s] })[0]!} canAdd={canAdd} />);
     expect(rest(plan[0]!)).toContain('End the rest');
-    expect(rest(plan[1]!)).not.toContain('End the rest');
+    expect(rest(plan[1]!, true)).toContain('Rest before it');
+    // Somebody who does not plan ahead sees nothing new.
+    expect(rest(plan[1]!)).toBe('');
   });
 });
 

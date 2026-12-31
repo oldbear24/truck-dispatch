@@ -133,7 +133,7 @@ function Booked({ truck, step: s, n, onCancelled }: { truck: Truck; step: Planne
       </>}
       when={spanText(s.departsAt, s.arrivesAt)} spare={s.time ? spareText(s.time) : null} isLate={isLate} left={leftText(s.kind, s.profit)} isLoss={s.profit < 0 && s.kind === 'load'}
       more={s.kind === 'load' ? `pays ${money(s.income)}, fuel ${money(s.costs.fuel)}` : `${emptyText(s.meters)}, fuel ${money(s.costs.fuel)}`}
-      below={isOpen && <><RestBefore truck={truck} step={s} /><CancelStep truck={truck} step={s} onCancelled={onCancelled} /></>}>
+      below={isOpen && <><RestBefore truck={truck} step={s} canAdd /><CancelStep truck={truck} step={s} onCancelled={onCancelled} /></>}>
       <button type="button" className="plain" aria-expanded={isOpen} aria-label={`Change step ${n}`} onClick={() => setOpen(!isOpen)}>Change</button>
     </Line>
   );

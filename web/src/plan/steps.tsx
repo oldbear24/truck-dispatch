@@ -43,11 +43,11 @@ export function CancelStep({ truck, step, onCancelled }: { truck: Truck; step: P
 export const isSame = (a: Planned, b: Planned) => (a.step && b.step ? a.step === b.step : a.freightId === b.freightId);
 
 /** The rest of the driver before a booked step, with another end or without any. That is free. */
-export function RestBefore({ truck, step }: { truck: Truck; step: Planned }) {
+export function RestBefore({ truck, step, canAdd = false }: { truck: Truck; step: Planned; /** Only in the plan. Elsewhere, a step without a rest looks as it always did. */ canAdd?: boolean }) {
   const { run, isBusy, failure } = useDecision(`rest-of-${truck.id}`);
   const [isOpen, setOpen] = useState(false);
   const [until, setUntil] = useState(step.restsUntil ?? step.departsAt);
-  if (!step.step) return null;
+  if (!step.step || (step.restsUntil === null && !canAdd)) return null;
   const change = async (to: number | null) => {
     if (await run([step.step, to], (key) => setRest(truck.id, step.step!, to, key)) !== undefined) setOpen(false);
   };
