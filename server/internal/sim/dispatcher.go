@@ -23,6 +23,11 @@ const (
 	// player could look into every market for nothing: book, look and cancel. The
 	// simulation in the tests shows that this would pay.
 	CancelFee = 50 * Euro
+
+	// LaterCancelFee is that for every load after it, until the company has given nothing back for
+	// CancelFeeFalls of real time. With 62 cities, the first fee alone is too little.
+	LaterCancelFee = 75 * Euro
+	CancelFeeFalls = 24 * time.Hour
 )
 
 // What a dispatcher costs. A part of it depends on the work, because a wage

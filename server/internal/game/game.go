@@ -53,7 +53,8 @@ type Game struct {
 	checks  checkRate
 	chances bool
 
-	nextLoads int // for each truck. Always sim.NextLoads, only the test with a world of version 0.20.1 changes it.
+	nextLoads int       // for each truck. Always sim.NextLoads, only the test with a world of version 0.20.1 changes it.
+	laterFee  sim.Money // for giving back a further load. The same goes for sim.LaterCancelFee.
 
 	decideWithin time.Duration // what a new question gets, see sim. Tests of old worlds use another one.
 
@@ -145,6 +146,7 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 		driven:        make(chan struct{}, 1),
 		chances:       cfg.Chances,
 		nextLoads:     sim.NextLoads,
+		laterFee:      sim.LaterCancelFee,
 		decideWithin:  sim.DecideWithin,
 		OnTruckChange: func(int64) {},
 		OnNextChange:  func(int64, int64) {},

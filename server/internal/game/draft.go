@@ -395,6 +395,7 @@ func (g *Game) SaveDraft(ctx context.Context, companyID, truckID int64, version 
 	} else if err != nil {
 		return DraftView{}, err
 	}
+	g.OnNextChange(companyID, truckID) // the other pages of the player ask for it then
 	return g.draftView(ctx, companyID, truckID, steps, version)
 }
 
@@ -499,10 +500,10 @@ func (g *Game) BookDraft(ctx context.Context, companyID, truckID int64, version 
 	var cities []string
 	for i, x := range s.steps {
 		if x.why != nil {
-			return fails(fmt.Errorf("nothing was booked, because of step %d: %w", i+1, x.why))
+			return fails(errOfStep(len(s.booked)+i, x.why))
 		}
 		if x.plan != nil && x.plan.income(g.clock) < seen[i] {
-			return fails(errLessNow(i))
+			return fails(errLessNow(len(s.booked) + i))
 		}
 		if x.plan != nil && x.plan.freight != nil {
 			cities = append(cities, x.plan.freight.from)
@@ -524,6 +525,11 @@ func (g *Game) BookDraft(ctx context.Context, companyID, truckID int64, version 
 	g.OnNextChange(companyID, truckID)
 	g.wakeWorker()
 	return nil
+}
+
+// errOfStep counts like the page, see Delay: the steps that are booked already come first.
+func errOfStep(step int, why error) error {
+	return fmt.Errorf("nothing was booked, because of step %d: %w", step+1, why)
 }
 
 func errLessNow(step int) error {
@@ -569,9 +575,9 @@ func (g *Game) bookSteps(ctx context.Context, tx pgx.Tx, companyID, truckID int6
 		rest = time.Time{}
 		if err := g.bookStep(ctx, tx, companyID, truckID, x, seen[i]); err != nil {
 			if isAboutStep(err) || errors.Is(err, ErrFreightGone) || errors.Is(err, ErrNoMoney) || errors.Is(err, ErrNextBooked) || errors.Is(err, ErrManySteps) {
-				err = stepFails{fmt.Errorf("nothing was booked, because of step %d: %w", i+1, err)}
+				err = stepFails{errOfStep(len(s.booked)+i, err)}
 			} else if errors.Is(err, errLess) {
-				err = stepFails{errLessNow(i)}
+				err = stepFails{errLessNow(len(s.booked) + i)}
 			}
 			return err
 		}

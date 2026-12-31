@@ -80,7 +80,7 @@ func (g *Game) take(ctx context.Context, tx pgx.Tx, companyID int64, p plan) err
 	if err := lockMarket(ctx, tx, p.freight.from); err != nil {
 		return err
 	}
-	tag, err := tx.Exec(ctx, `UPDATE freight SET company_id = $2 WHERE id = $1 AND company_id IS NULL AND expires_at > $3`,
+	tag, err := tx.Exec(ctx, `UPDATE freight SET company_id = $2, old_fee = false WHERE id = $1 AND company_id IS NULL AND expires_at > $3`,
 		p.freight.id, companyID, p.ordered)
 	if err != nil {
 		return err

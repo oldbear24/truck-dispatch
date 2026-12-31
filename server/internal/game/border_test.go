@@ -574,7 +574,8 @@ func (w *world) happened(log []string) map[string]int {
 
 // With the limit of today, a truck of an old world that has two next loads can get a third one.
 // It is booked, or refused for a reason that is true, and in no case anything about the first two
-// changes, except that giving them back costs the fee of the third one, too.
+// changes, except that giving them back costs the fee of the third one, too. Those two have been
+// booked before the fee became higher for further loads, so they keep their price.
 func TestAThirdLoadInAnOldWorld(t *testing.T) {
 	t.Parallel()
 	w := fromVersion0201(t)
@@ -614,7 +615,8 @@ func TestAThirdLoadInAnOldWorld(t *testing.T) {
 				case err == nil && len(now) == 3 && now[2].FreightID == f.ID && !now[2].OpensMarket:
 					booked++
 					for i := range now[:2] {
-						now[i].CancelFee -= sim.CancelFee
+						now[i].CancelFee -= sim.LaterCancelFee // the third one is new, and goes back together with others
+						now[i].Fees.Loads = now[i].Fees.Loads[:len(now[i].Fees.Loads)-1]
 					}
 				case errors.As(err, &none) && len(now) == 2:
 					refused++
@@ -676,7 +678,7 @@ func TestAClosedBorderChangesNothing(t *testing.T) {
 	must(t, w.StartBorder(t.Context(), eastern, func(pgx.Tx, BorderForAdmin, BorderForAdmin) error { return nil }))
 	w.sameLuck()
 	w.LearnRoads(t.Context())
-	w.nextLoads = 2 // as in that version, see TestAThirdLoadInAnOldWorld
+	w.nextLoads, w.laterFee = 2, sim.CancelFee // as in that version, see TestAThirdLoadInAnOldWorld and TestOldLoadsKeepTheirFee
 	before := w.happened(nil)
 	log := w.plays(90, 2)
 	happened := w.happened(log)

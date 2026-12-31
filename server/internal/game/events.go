@@ -298,6 +298,12 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 				return err
 			}
 			changed, err = g.goOnAfterRest(ctx, tx, p.TruckID)
+		case feeFalls:
+			var p feeFallsPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			err = g.tellFees(ctx, p.CompanyID)
 		case nextFinds:
 			err = g.lookForFinds(ctx, tx)
 		case hearOfFind:
