@@ -12,9 +12,18 @@ export function whereIs({ stop, trip }: Pick<Carrier, 'stop' | 'trip'>, { stops,
   return { meters: metersAt(trip.parts, now), isBack: isSecond(trip.from), isMoving: !!part && now < part.endsAt && part.fromMeters !== part.toMeters };
 }
 
-const paints = ['#c9402f', '#2f6fb0', '#e08a2c', '#3f8f5a', '#d9dde0', '#7a4b8c', '#4f8f95', '#b08a4a'] as const;
 /** Every kind of freight has its own colour of container. */
-export const paintOf = (cargo: string): string => paints[[...cargo].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 9973, 7) % paints.length]!;
+const paints: Readonly<Record<string, string>> = {
+  pallets: '#b98146', beverages: '#2f9e8f', paper: '#e9dfc3', furniture: '#8d5bb0', food: '#d9552f',
+  steel: '#8893a0', car_parts: '#3d6fb5', machinery: '#f0b429', grain: '#dcc25a', timber: '#7c5a33',
+  containers: '#b5342f', frozen_food: '#4aa3c7', fish: '#567fa3', coal: '#3b4046', sand: '#cfa568',
+  plants: '#4e9a5b', salt: '#f3f5f7',
+  parcels: '#c98a1b', dairy: '#cfe6f2', sea_goods: '#2b4c7e', building_material: '#a4503a', cooled_food: '#6fae3f',
+  potatoes: '#9b7b3c', heating_material: '#6b2f2a',
+};
+/** For one that is new, so that it always gets the same. */
+const others = ['#c9402f', '#2f6fb0', '#e08a2c', '#3f8f5a', '#7a4b8c', '#4f8f95'] as const;
+export const paintOf = (cargo: string): string => paints[cargo] ?? others[[...cargo].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 9973, 7) % others.length]!;
 
 /** The colours of the wagons, in their order. */
 export function wagonsOf({ trip }: Pick<Carrier, 'trip'>, { orders }: Pick<Line, 'orders'>): string[] {
