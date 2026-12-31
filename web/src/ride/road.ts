@@ -436,15 +436,23 @@ export class Road implements OwnRoad {
   /** How much higher the camera has to be along a piece, softly from one sample to the next. */
   private liftAlong(from: number, to: number): RoadPiece['lift'] {
     const more = 14;
+    // While the camera or the truck is in a tunnel, or soon will be, the camera cannot rise. From 0 there to 1 some samples further.
+    const [first, last] = [from - more - 26, to + more + 36];
+    const inTunnel = Array.from({ length: last - first + 1 }, (_, k) => first + k).filter((i) => i >= 0 && i < this.path.count && this.isTunnel(i));
+    const tunnelNear = (i: number, view: 'beside' | 'behind') => {
+      const back = view === 'behind' ? 10 : 3;
+      return inTunnel.reduce((least, t) => Math.min(least, smooth(Math.min(1, Math.max(0, i - back - t, t - i - 20) / 14))), 1);
+    };
     const along = (view: 'beside' | 'behind') => {
       const need = Float64Array.from({ length: to - from + 1 + 2 * more }, (_, n) => {
         // Every other sample is enough, because the highest one around counts.
         if (n % 2) return 0;
         const i = Math.max(0, Math.min(this.path.count - 1, from - more + n));
-        return this.isTunnel(i) || this.isTunnel(i + 20) ? 0 : liftFor(this.path, i, view, (at) => this.heightAt(Math.round(at)), (x, z) => this.topAt(x, z, i));
+        return tunnelNear(i, view) === 0 ? 0 : liftFor(this.path, i, view, (at) => this.heightAt(Math.round(at)), (x, z) => this.topAt(x, z, i));
       });
       const most = need.map((_, n) => Math.max(...need.subarray(Math.max(0, n - 6), n + 7)));
-      return Float32Array.from(average(average(most, () => 4), () => 4).subarray(more, more + to - from + 1));
+      const soft = average(average(most, () => 4), () => 4);
+      return Float32Array.from({ length: to - from + 1 }, (_, k) => soft[more + k]! * tunnelNear(from + k, view));
     };
     return { beside: along('beside'), behind: along('behind') };
   }
