@@ -65,7 +65,7 @@ func (g *Game) endOwnLoads(ctx context.Context, tx pgx.Tx, y *yard) error {
 // one of the two always sees what the other one has done.
 func dropOwnLoads(ctx context.Context, tx pgx.Tx, loads []int64) error {
 	const ours = `FROM yard y JOIN freight f ON f.own_for = y.company_id AND f.from_city = y.city_id WHERE f.id = ANY ($1) AND f.company_id IS NULL AND y.left_at IS NULL`
-	if _, err := tx.Exec(ctx, `SELECT FROM yard WHERE id IN (SELECT y.id `+ours+`) ORDER BY id FOR NO KEY UPDATE`, loads); err != nil {
+	if err := lockYardsOf(ctx, tx, loads); err != nil {
 		return err
 	}
 	_, err := tx.Exec(ctx, `DELETE FROM freight WHERE id = ANY ($1) AND own_for IS NOT NULL AND company_id IS NULL

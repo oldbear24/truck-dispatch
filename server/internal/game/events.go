@@ -469,7 +469,8 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 	if err := g.countHelp(ctx, tx, p.TripID); err != nil {
 		return 0, err
 	}
-	if err := dogJumpsOut(ctx, tx, truckID); err != nil {
+	dogJumpsOut, err := dogIsHome(ctx, tx, truckID)
+	if err != nil {
 		return 0, err
 	}
 	if !turn.isOnRoad() {
@@ -487,6 +488,11 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 	// is room for another one.
 	if err := g.askDispatcher(ctx, tx, companyID, truckID); err != nil {
 		return 0, err
+	}
+	if dogJumpsOut {
+		if err := dogStays(ctx, tx, truckID); err != nil {
+			return 0, err
+		}
 	}
 	if err := endTraining(ctx, tx, companyID); err != nil {
 		return 0, err

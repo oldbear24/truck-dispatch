@@ -506,6 +506,8 @@ func (g *Game) BookDraft(ctx context.Context, companyID, truckID int64, version 
 		}
 		if x.plan != nil && x.plan.freight != nil {
 			cities = append(cities, x.plan.freight.from)
+		} else if x.plan != nil && x.plan.vehicle.ID == sim.Van.ID {
+			cities = append(cities, x.plan.to) // see canAffordEmpty
 		}
 	}
 	_, err = g.once(ctx, companyID, key, request, func(tx pgx.Tx) (int64, error) {
@@ -534,7 +536,8 @@ type stepFails struct{ error }
 func (e stepFails) Unwrap() error { return e.error }
 
 func (g *Game) bookSteps(ctx context.Context, tx pgx.Tx, companyID, truckID int64, version int, s sketch, seen []sim.Money, cities []string) error {
-	if _, err := locate(ctx, tx, companyID, truckID); err != nil {
+	w, err := locate(ctx, tx, companyID, truckID)
+	if err != nil {
 		return err
 	}
 	tag, err := tx.Exec(ctx, `UPDATE draft SET steps = '[]', version = version + 1, changed_at = $3 WHERE truck_id = $1 AND version = $2`, truckID, version, g.now())
@@ -543,8 +546,12 @@ func (g *Game) bookSteps(ctx context.Context, tx pgx.Tx, companyID, truckID int6
 	} else if tag.RowsAffected() == 0 {
 		return ErrOtherDraft
 	}
-	// The loads can be in several markets. All who lock more than one do it in this order.
+	// The loads can be in several markets. So all that a step needs before its own market comes
+	// first, see lockKind.
 	if err := lockTrailers(ctx, tx, companyID); err != nil {
+		return err
+	}
+	if err := lockTank(ctx, tx, &w); err != nil {
 		return err
 	}
 	slices.Sort(cities)

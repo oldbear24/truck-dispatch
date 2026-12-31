@@ -795,6 +795,11 @@ func (g *Game) start(ctx context.Context, tx pgx.Tx, companyID int64, o Order, p
 
 // canAffordEmpty checks a trip that nobody pays for.
 func (g *Game) canAffordEmpty(ctx context.Context, tx pgx.Tx, companyID int64, p plan) error {
+	if p.vehicle.ID == sim.Van.ID { // it needs this market when it leaves, see welcomeVan, and that comes before the company
+		if err := lockMarket(ctx, tx, p.to); err != nil {
+			return err
+		}
+	}
 	err := g.canAfford(ctx, tx, companyID, p.costs.Total())
 	if !errors.Is(err, ErrNoMoney) {
 		return err

@@ -803,7 +803,14 @@ func (g *Game) turn(ctx context.Context, tx pgx.Tx, r running, t *turning, c Sto
 			return err
 		}
 	}
+	var back []int64
+	for _, l := range loads {
+		back = append(back, l.ID)
+	}
 	if freight != nil && t.Choice == stopHere {
+		if err := lockYardsOf(ctx, tx, append(back, *freight)); err != nil { // all at once, because of their order
+			return err
+		}
 		if err := putBack(ctx, tx, []int64{*freight}, now); err != nil {
 			return err
 		}
