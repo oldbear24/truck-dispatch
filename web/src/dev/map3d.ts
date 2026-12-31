@@ -62,6 +62,11 @@ const hours = (['day', 'evening', 'night'] as Hour[]).map((hour) => {
   button.setAttribute('aria-pressed', String(hour === 'day'));
   return button;
 });
+const speeds = ([['Real speed', 1], ['4× as in the game', 4]] as const).map(([label, times]) => {
+  const button = add('speeds', label, () => { land.quick = times; for (const b of speeds) b.setAttribute('aria-pressed', String(b === button)); });
+  button.setAttribute('aria-pressed', String(times === 1));
+  return button;
+});
 const toggle = document.getElementById('toggle')!;
 toggle.onclick = () => {
   isTilted = land.isOn = !land.isOn;

@@ -148,6 +148,9 @@ export class Map3d {
     lamps.value = h.lamps;
     this.isShadowOld = true;
   }
+  /** How many times quicker than in real life the vehicles are. */
+  set quick(times: number) { this.traffic.quick = times; }
+
   private from = new Vector3(0, 1, 0);
   private isShadowOld = true;
 

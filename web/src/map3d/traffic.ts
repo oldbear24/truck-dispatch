@@ -34,6 +34,8 @@ export class Traffic {
   readonly own: Mesh;
   ownPlace: { x: number; z: number; dx: number; dz: number } | null = null;
   private mine: Vehicle | null = null;
+  /** How many times quicker than in real life everything drives. In the game, it is four times. */
+  quick = 1;
   private near: Road[] = [];
   private corners = new Map<Road, { x: number; z: number }>();
   private since = 0;
@@ -115,7 +117,7 @@ export class Traffic {
     this.ownPlace = null;
     const [counts, dark] = [{ cars: 0, trucks: 0 }, { cars: 0, trucks: 0 }];
     for (const v of this.vehicles) {
-      v.at += (v.way * seconds * v.speed * v.road.kmh * (v.isTruck ? 0.85 : 1)) / 3.6;
+      v.at += (v.way * seconds * this.quick * v.speed * v.road.kmh * (v.isTruck ? 0.85 : 1)) / 3.6;
       if (v.at < 0 || v.at > v.road.long) {
         const corner = corners.get(v.road)!;
         const i = v.at < 0 ? 0 : v.road.points.length - 2;
