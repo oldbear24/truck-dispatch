@@ -136,7 +136,7 @@ export function RideView(props: Props) {
   useEffect(() => scene.current?.setOutside(props.outside), [JSON.stringify(props.outside)]);
   useEffect(() => { if (size) scene.current?.resize(size.width, size.height); }, [size]);
 
-  const other: View = view === 'beside' ? 'behind' : 'beside';
+  const others = (['beside', 'behind', ...(vehicle.dog ? ['dog' as const] : [])] as const).filter((v) => v !== view);
   const next = status?.next[0];
   return (
     <section ref={box} className={`ride is-${shown}`} aria-label={`${name} on the road`}>
@@ -159,7 +159,7 @@ export function RideView(props: Props) {
         {state && <p className="ride-state" role="status">{state}</p>}
       </div>
       <div className="ride-tools">
-        {shown === '3d' && <button type="button" className="plain" onClick={() => setView(other)}>View from {other === 'beside' ? 'the side' : 'behind'}</button>}
+        {shown === '3d' && others.map((v) => <button key={v} type="button" className="plain" onClick={() => setView(v)}>{v === 'dog' ? 'Look at Colleague' : `View from ${v === 'beside' ? 'the side' : 'behind'}`}</button>)}
         {shown !== 'lost' && <button type="button" className="plain" onClick={onClose}>Close</button>}
       </div>
       {shown === '3d' && <small className="ride-credit">Land: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>. <abbr title={heightCredit} tabIndex={0}>Heights: Copernicus</abbr></small>}

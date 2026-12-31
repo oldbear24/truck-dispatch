@@ -58,7 +58,8 @@ export function Ride({ truck, isMine, crew, helpers = [], yards = null, cities, 
   const way = useRef<RoutePoint[] | null>(null);
   if (plan && !(way.current && isSameWay(way.current, plan.route))) way.current = plan.route;
 
-  const vehicle = useMemo(() => vehicleOf(truck), [truck.model, truck.look, truck.name, truck.plate?.text, truck.shape?.body, truck.shape?.tyres]);
+  // His ears move here, so they are not in the wind yet.
+  const vehicle = useMemo(() => ({ ...vehicleOf(truck), ...(truck.hasDog && { dog: 'out' as const }) }), [truck.hasDog, truck.model, truck.look, truck.name, truck.plate?.text, truck.shape?.body, truck.shape?.tyres]);
   const trailer = pulledAt(truck, vehicle, leaves, tick);
   const place = trip && isLoaded ? positionAt(trip, roads, tick) : undefined;
   const weather = weatherAt(almanac, cities, place);

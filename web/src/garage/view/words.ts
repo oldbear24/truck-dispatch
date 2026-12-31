@@ -43,6 +43,7 @@ export function vehicleText(vehicle: Vehicle, trailer?: Vehicle | null): string 
     vehicle.cargo && `Cargo: ${cargoes[vehicle.cargo].toLowerCase()}.`,
     extras.length > 0 && `With ${listed(extras)}.`,
     tired.length > 0 && `Needs care: ${tired.join('; ')}.`,
+    vehicle.dog && (vehicle.dog === 'sits' ? 'Colleague, the dog, sits beside the driver.' : 'Colleague, the dog, has his head out of the window.'),
     trailer && `Behind it: ${vehicleText(trailer)}`,
   ].filter(Boolean).join(' ');
 }

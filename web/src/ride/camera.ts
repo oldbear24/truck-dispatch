@@ -2,7 +2,8 @@ import { type Path, spotAt, step } from './path';
 
 // Where the camera is, as plain numbers.
 
-export type View = 'beside' | 'behind';
+/** From the driver's side, from behind, or from the other side in front, where the dog looks out of the window. */
+export type View = 'beside' | 'behind' | 'dog';
 
 /** What one looks at where a truck stops: along the road, at the trouble in front, at everything behind the truck, at those who help it, or between the truck and a ramp. */
 export type Look = 'ahead' | 'trouble' | 'around' | 'help' | 'ramp';
@@ -38,7 +39,9 @@ const mixOffset = (a: Offset, b: Offset, t: number): Offset => ({ ahead: mix(a.a
 const clamp = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v));
 
 /** On a narrow screen, a truck from the side would be tiny. There the camera stands more in front of it, or further behind. */
-export function poseFor(view: View, aspect: number): Pose {
+/** `front` is how far the front end is ahead, in metres, for a look at the cab. */
+export function poseFor(view: View, aspect: number, front = 4.8): Pose {
+  if (view === 'dog') return { from: { ahead: front + 4.6, side: 5, up: front > 4 ? 2.9 : 2.1 }, to: { ahead: front - 1.8, side: 0.5, up: front > 4 ? 2 : 1.4 }, lens: aspect < 1 ? 48 : 34 };
   const narrow = clamp((1.5 - aspect) / 0.95, 0, 1);
   if (view === 'behind') {
     return { from: mixOffset({ ahead: -27, side: -4.6, up: 6 }, { ahead: -31, side: -4.2, up: 6.4 }, narrow), to: mixOffset({ ahead: 20, side: 0.6, up: 1.2 }, { ahead: 14, side: 0.4, up: 0.6 }, narrow), lens: mix(40, 50, narrow) };

@@ -64,4 +64,5 @@ function named(vehicles: readonly Parked[]): string {
 
 export const dogName = 'Colleague';
 
-export const dogText = (name: string, bed: Bed) => (bed === 'kennel' ? `${name}, the dog, sleeps in his kennel.` : `${name}, the dog, sleeps by the gate.`);
+/** `away` is the vehicle with which he rides along. */
+export const dogText = (name: string, bed: Bed, away: string | null = null) => (away !== null ? `${name}, the dog, is on tour with ${away}.` : bed === 'kennel' ? `${name}, the dog, sleeps in his kennel.` : `${name}, the dog, sleeps by the gate.`);

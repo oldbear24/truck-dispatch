@@ -44,6 +44,8 @@ export interface Picture {
   look: YardLook;
   company: Company;
   isHome: boolean;
+  /** The dog rides along with a vehicle. */
+  isDogAway: boolean;
   size: Size; frame: Frame; light: Light; places: Places; models: Models; bed: Bed; season: Season | undefined; isChristmas: boolean; weather: Weather;
 }
 
@@ -278,13 +280,14 @@ export class YardScene {
 
   /** Returns true when a new picture is needed. */
   private set(picture: Picture, mayMove: boolean): boolean {
-    const { plan, marked, size, frame, light, places, models, bed, isChristmas, weather, isHome } = picture;
+    const { plan, marked, size, frame, light, places, models, bed, isChristmas, weather, isHome, isDogAway } = picture;
     this.picture = picture;
     const isNewPlan = plan !== this.scenery?.plan;
     let isChanged = this.surround(picture);
     if (isChanged) this.renderer.shadowMap.needsUpdate = true;
-    if (this.dog.mesh.visible !== isHome) {
-      this.dog.mesh.visible = isHome;
+    const hasDog = isHome && !isDogAway;
+    if (this.dog.mesh.visible !== hasDog) {
+      this.dog.mesh.visible = hasDog;
       isChanged = this.renderer.shadowMap.needsUpdate = true;
     }
     if (this.furnish(picture)) isChanged = this.renderer.shadowMap.needsUpdate = true;

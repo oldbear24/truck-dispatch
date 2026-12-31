@@ -99,12 +99,13 @@ const stickers: Partial<Record<PartId, (pen: Pen) => void>> = {
     stroke(pen, '#5a3a10', 0.06, () => pen.arc(0, 0.02, 0.24, 0.5, 2.64));
   },
   'sticker-heart': (pen) => shape(pen, '#d8362c', () => {
-    pen.moveTo(0, 0.85);
-    pen.bezierCurveTo(-1.25, -0.02, -0.85, -0.95, -0.38, -0.8);
-    pen.quadraticCurveTo(-0.08, -0.72, 0, -0.42);
-    pen.quadraticCurveTo(0.08, -0.72, 0.38, -0.8);
-    pen.bezierCurveTo(0.85, -0.95, 1.25, -0.02, 0, 0.85);
-  }, '#fff3ea'),
+    // Smaller than its room, because a wide light edge goes around it. On a red truck, one sees little else.
+    pen.moveTo(0, 0.74);
+    pen.bezierCurveTo(-1.06, -0.02, -0.72, -0.81, -0.32, -0.68);
+    pen.quadraticCurveTo(-0.07, -0.61, 0, -0.36);
+    pen.quadraticCurveTo(0.07, -0.61, 0.32, -0.68);
+    pen.bezierCurveTo(0.72, -0.81, 1.06, -0.02, 0, 0.74);
+  }, '#fff3ea', 0.36),
   'sticker-flag': (pen) => {
     box(pen, -0.95, -0.7, 1.9, 1.4, 0.08, '#f4f6f8');
     pen.fillStyle = '#1b2229';
@@ -112,13 +113,13 @@ const stickers: Partial<Record<PartId, (pen: Pen) => void>> = {
   },
 };
 
-function shape(pen: Pen, colour: string, path: () => void, edge?: string): void {
+function shape(pen: Pen, colour: string, path: () => void, edge?: string, wide = 0.09): void {
   pen.beginPath();
   path();
   pen.closePath();
   if (edge) {
     pen.strokeStyle = edge;
-    pen.lineWidth = 0.09;
+    pen.lineWidth = wide;
     pen.lineJoin = 'round';
     pen.stroke();
   }

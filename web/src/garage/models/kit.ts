@@ -101,6 +101,8 @@ export class Kit {
   readonly pools: Pool[] = [];
   /** The corners of each wheel in the body, and its middle, for a view in which wheels turn. */
   readonly wheels: { from: number; to: number; middle: Vec }[] = [];
+  /** The corners of the ears of a dog in the body, and where they grow, for a view with wind. */
+  dogEars: { from: number; to: number; middle: Vec } | null = null;
   /** Where the smoke of the engine comes out. */
   readonly outlets: Vec[] = [];
   /** Where a part is, for its mark in the view. */
@@ -141,6 +143,14 @@ export class Kit {
   placeDriver(seat: Vec, wheel: Vec): this {
     const at = (v: Vec) => new Vector3(...v).applyMatrix4(this.matrix).toArray() as Vec;
     this.cockpit = { seat: at(seat), wheel: at(wheel) };
+    return this;
+  }
+
+  /** Remembers what is built inside as the ears of a dog. */
+  ears(root: Vec, build: () => void): this {
+    const from = this.body.position.length / 3;
+    build();
+    this.dogEars = { from, to: this.body.position.length / 3, middle: new Vector3(...root).applyMatrix4(this.matrix).toArray() as Vec };
     return this;
   }
 

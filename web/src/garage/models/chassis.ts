@@ -150,7 +150,9 @@ export function addLines(b: Kit, x: number): void {
 }
 
 /** Exhaust pipes. `cabBack` is the back of the cab, and `top` the height of its roof. */
-export function addExhaust({ b, fitted }: Job, cabBack: number, top: number, [rear, front]: [number, number]): void {
+export function addExhaust({ b, fitted }: Job, cabBack: number, roof: number, [rear, front]: [number, number]): void {
+  // No truck may be higher than 4 m, so behind a high cab the pipes end a little below its roof.
+  const top = Math.min(roof, 3.66);
   b.part('engine', () => {
     const stack = () => {
       const [x, z] = [cabBack - 0.16, 0.98];

@@ -17,18 +17,20 @@ const bogie = -5;
 export const radius = 0.5;
 
 /** Lets the shader turn all wheels, so that they need no meshes of their own. */
-export function letRoll({ body, wheels }: Model, roll: { value: number }): void {
+export function letRoll({ body, wheels, dogEars }: Model, roll: { value: number }, ears = { value: 0 }): void {
   const geometry = body.geometry as BufferGeometry;
   const middles = new Float32Array(geometry.getAttribute('position').count * 3);
   for (const { from, to, middle } of wheels) for (let i = from; i < to; i++) middles.set([middle[0], middle[1], 1], i * 3);
+  if (dogEars) for (let i = dogEars.from; i < dogEars.to; i++) middles.set([dogEars.middle[0], dogEars.middle[1], 2], i * 3);
   geometry.setAttribute('wheel', new Float32BufferAttribute(middles, 3));
   const material = body.material as Mesh['material'] & { onBeforeCompile: (shader: Parameters<MeshBasicMaterial['onBeforeCompile']>[0], renderer: Parameters<MeshBasicMaterial['onBeforeCompile']>[1]) => void };
   const before = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
     shader.uniforms.uRoll = roll;
+    shader.uniforms.uEars = ears;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 wheel;\nuniform float uRoll;\nvec2 rolled(vec2 v) { float s = sin(uRoll), c = cos(uRoll); return vec2(c * v.x + s * v.y, c * v.y - s * v.x); }')
+      .replace('#include <common>', '#include <common>\nattribute vec3 wheel;\nuniform float uRoll;\nuniform float uEars;\nvec2 rolled(vec2 v) { float a = wheel.z > 1.5 ? uEars : uRoll, s = sin(a), c = cos(a); return vec2(c * v.x + s * v.y, c * v.y - s * v.x); }')
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nif (wheel.z > 0.5) objectNormal.xy = rolled(objectNormal.xy);')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (wheel.z > 0.5) transformed.xy = wheel.xy + rolled(position.xy - wheel.xy);');
   };
@@ -53,6 +55,8 @@ export class Truck {
   private readonly parts: Model[];
   private readonly shadows: Mesh<BufferGeometry, MeshBasicMaterial>[];
   private readonly roll = { value: 0 };
+  /** How far the ears of the dog are lifted, in radians. */
+  private readonly ears = { value: 0 };
   private readonly axles;
   /** The front end and the back end, in metres ahead of the origin. */
   readonly ends: readonly [front: number, back: number];
@@ -67,7 +71,7 @@ export class Truck {
     const boxOf = ({ body: { geometry } }: Model) => { geometry.computeBoundingBox(); return geometry.boundingBox!; };
     this.ends = [boxOf(this.parts[0]!).max.x, boxOf(this.parts.at(-1)!).min.x];
     this.outlets = this.parts[0]!.outlets;
-    for (const part of this.parts) letRoll(part, this.roll);
+    for (const part of this.parts) letRoll(part, this.roll, this.ears);
     const { cockpit, group } = this.parts[0]!;
     if (person && cockpit) group.add((this.driver = new Driver(person, cockpit)).group);
     this.shadows = [vehicle, ...(trailer ? [trailer] : [])].map((v, i) => castShadow(this.parts[i]!, buildVehicle(v, null, true, i > 0)));
@@ -98,6 +102,8 @@ export class Truck {
       group.rotation.set(sway, turn, tilt, 'YZX');
     });
     this.driver?.move(seconds);
+    const wind = Math.min(1, speed / 14);
+    this.ears.value = wind * (1.2 + 0.2 * Math.sin(seconds * 19) + 0.09 * Math.sin(seconds * 31));
     this.roll.value = ((at * step) / radius) % (Math.PI * 2);
   }
 
