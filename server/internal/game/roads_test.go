@@ -128,8 +128,10 @@ func (c countingRouter) Route(ctx context.Context, from, to routing.LonLat, clas
 // road for each, and all of them after 10 roads for each, a few minutes in all. The
 // rest comes in the background. Each step of the map makes that longer, because
 // every city has a road to every other one. The plan asks for two roads at the same
-// time, see TestTheServerAsksForTwoRoadsAtOnce. So with 51 cities, it takes 56 minutes,
-// and otherwise it would be 113.
+// time, see TestTheServerAsksForTwoRoadsAtOnce. So with 62 cities, it takes 77 minutes,
+// and otherwise it would be 155. The limit was 75 minutes with 51 cities. Nobody waits for
+// the last roads, so what a player feels has limits of its own: the first load in every city,
+// and full markets.
 func TestFirstLoadsComeSoon(t *testing.T) {
 	const perRoad = time.Second / 2
 	w := newEarth(t)
@@ -173,8 +175,11 @@ func TestFirstLoadsComeSoon(t *testing.T) {
 	}
 	whole := count() * perRoad / learnAtOnce
 	t.Logf("at %v for each of %d roads: a load in every city after %v, full markets after %v, all roads after %v", perRoad, len(asked)/2, first, full, whole)
-	if first == 0 || first > time.Duration(len(StartCities))*perRoad || full == 0 || full > time.Duration(10*len(StartCities))*perRoad || whole > 75*time.Minute {
+	if first == 0 || first > time.Duration(len(StartCities))*perRoad || full == 0 || full > time.Duration(10*len(StartCities))*perRoad || whole > 90*time.Minute {
 		t.Error("that takes too long")
+	}
+	if first > time.Minute || full > 5*time.Minute {
+		t.Error("players wait too long for loads")
 	}
 	w.wantFullMarkets()
 	w.wantSuitablePlaces()
@@ -632,9 +637,10 @@ func TestOlderWorldGetsMoreCities(t *testing.T) {
 	}
 
 	// An hour of the game passes with every 40 roads. Nothing disappears from an
-	// old market before its time.
+	// old market before its time. All markets are full after ten roads for each city, as in
+	// TestFirstLoadsComeSoon.
 	plan := w.plan()
-	for steps := 1; steps <= 480; steps++ {
+	for steps := 1; steps <= 10*len(StartCities); steps++ {
 		if _, err := plan.step(t.Context()); err != nil {
 			t.Fatal(err)
 		}
