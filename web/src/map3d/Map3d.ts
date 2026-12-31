@@ -328,6 +328,7 @@ export class Map3d {
     if (place !== this.lastPlace) [this.lastPlace, this.moved] = [place, this.last];
     if (this.last - this.ordered > 90) { this.ordered = this.last; this.order(far, high); }
     this.shade(eye, far);
+    this.routes.lower(far);
   }
 
   /** Counts everything from the middle of the view. */

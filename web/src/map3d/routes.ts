@@ -36,6 +36,11 @@ export class Routes {
     line.points = points;
   }
 
+  /** From near by, they lie almost on the road. From far away, a hill must not hide them. */
+  lower(far: number): void {
+    this.group.position.y = Math.min(above, 0.35 + far * 0.0035) - above;
+  }
+
   /** Lays all roads on the land around the middle of the picture. */
   lay(toLand: (at: readonly [number, number]) => { x: number; z: number }, heightAt: (x: number, z: number) => number | null, base: { x: number; z: number }, middle: { x: number; z: number }): void {
     for (const { points, mesh } of this.lines.values()) {
