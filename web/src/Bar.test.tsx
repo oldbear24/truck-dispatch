@@ -22,7 +22,7 @@ describe('the switches in the bar', () => {
     const bar = (isPhone: boolean) => renderToStaticMarkup(<Bar panels={[...panels, 'admin']} current="home" news={{}} isPhone={isPhone} before={null} after={null} onSignOut={() => {}} />);
     expect(bar(true).match(/<a /g)).toHaveLength(5);
     expect(bar(true)).toContain('More');
-    expect(bar(false).match(/<a /g)).toHaveLength(10);
+    expect(bar(false).match(/<a /g)).toHaveLength(11);
     expect(bar(false)).toContain('Sign out');
   });
 

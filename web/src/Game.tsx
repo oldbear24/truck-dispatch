@@ -141,6 +141,9 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const onRoad = useMemo(() => onlyDriving(trucks), [trucks]);
   const finds = useFinds(tick);
   const market = useMarket(driving, trailers, tick);
+  // The loads that wait for an own truck are on the market, too, but the market does not know when there are new ones.
+  const forTrucks = lines?.lines.flatMap((l) => l.orders.flatMap((o) => o.items.flatMap((i) => i.freightId ?? []))).join();
+  useEffect(() => { if (forTrucks !== undefined) market.reload(); }, [forTrucks]);
   const notebook = useNotebook(driving);
   const crew = usePeople(fleet);
   const serverNews = useServerNews(me.company.id, fleet);
