@@ -319,7 +319,7 @@ export class Map3d {
     holes.minFilter = holes.magFilter = NearestFilter;
     holes.unpackAlignment = 1;
     holes.needsUpdate = true;
-    const material = groundSkin((shader) => {
+    const material = groundSkin('far', (shader) => {
       shader.uniforms.uHoles = { value: holes };
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uHoles;').replace('#include <map_fragment>', 'if (texture2D(uHoles, vMapUv).r > 0.5) discard;\n#include <map_fragment>');
     });
@@ -487,7 +487,7 @@ export class Map3d {
     group.position.set(x - this.base.x, 0, z - this.base.z);
 
     const shape = gridOf(heights, cells, size);
-    const ground = new Mesh(shape, groundSkin());
+    const ground = new Mesh(shape, groundSkin('near'));
     ground.receiveShadow = true;
     this.dress(ground.material, picture);
 

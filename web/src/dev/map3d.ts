@@ -11,7 +11,7 @@ setWorkerUrl(workerUrl);
 addProtocol('pmtiles', new Protocol().tile);
 
 const cities: Record<string, [lon: number, lat: number, zoom: number, bearing: number]> = {
-  'Hradec Králové': [15.8135, 50.2137, 15.7, 40], 'Großglockner': [12.8215, 47.1135, 13.9, 215], Prague: [14.4295, 50.0835, 15.6, -20], Salzburg: [13.0445, 47.8035, 15.4, 200], 'Zell am See': [12.7985, 47.3225, 14.9, 262], Bratislava: [17.1085, 48.1435, 15.5, 10],
+  'Hradec Králové': [15.8135, 50.2137, 15.7, 40], 'Großglockner': [12.7735, 47.0895, 13.3, 236], Prague: [14.4295, 50.0835, 15.6, -20], Salzburg: [13.0445, 47.8035, 15.4, 200], 'Zell am See': [12.7985, 47.3225, 14.9, 262], Bratislava: [17.1085, 48.1435, 15.5, 10],
 };
 const query = new URLSearchParams(location.search);
 const [lon, lat] = cities['Hradec Králové']!;
@@ -20,6 +20,8 @@ let isTilted = true;
 let ride: { zoom: number; bearing: number; since: number } | null = null;
 /** How far the player has tilted the map by hand, in degrees more or less than by itself. */
 let lean = 0;
+/** How much more the chosen place is tilted by itself. */
+let wished = 0;
 /** What the map has asked for the last time, and what it has got. */
 let [asked, given] = [0, 0];
 const pitchFor = (zoom: number, pitch: number): number => {
@@ -27,7 +29,7 @@ const pitchFor = (zoom: number, pitch: number): number => {
   const moved = Math.abs(pitch - given) < Math.abs(pitch - asked) ? pitch - given : pitch - asked;
   asked = pitch;
   // From far away, the map is as it always is, and begins again without what the hand has done.
-  if (zoom < begins) lean = 0;
+  if (zoom < begins) lean = wished;
   const own = isTilted ? pitchAt(zoom) + (ride ? 11 * Math.max(0, Math.min(1, zoom - 16.4)) : 0) : 0;
   if (Math.abs(moved) < 20) lean = Math.max(-own, Math.min(72 - own, lean + moved));
   return given = isTilted ? Math.max(0, Math.min(72, own + lean)) : 0;
@@ -43,7 +45,7 @@ Object.assign(window, { sample: { map, land } });
 
 const go = (name: string, isQuick = false) => {
   const [x, y, zoom, turn] = cities[name]!;
-  lean = 0;
+  lean = wished = name === 'Großglockner' ? 10 : 0;
   if (isQuick) map.jumpTo({ center: [x, y], zoom, bearing: turn });
   else map.flyTo({ center: [x, y], zoom, bearing: turn, duration: 5200, curve: 1.5, essential: true });
 };

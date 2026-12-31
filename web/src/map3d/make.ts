@@ -1,5 +1,6 @@
 import { chance } from '../ride/path';
-import { placeOnMap, type Relief } from '../ride/relief';
+import { placeOnMap } from '../ride/relief';
+import { type FineRelief, steeper } from './fine';
 import { type Box, type Points } from '../ride/tiles';
 import { addRaised, deckOf } from './bridges';
 import { addBuilding, addCar, addHouse, addWagon } from './houses';
@@ -24,7 +25,7 @@ const light = (colour: string): number[] => [1, 3, 5].map((i) => (parseInt(colou
 const lights = { fir: leaves.fir.map(light), leafy: leaves.leafy.map(light) };
 export interface Block { size: number; heights: Float32Array; solid: Solid; trees: Trees }
 
-const green = { none: '#94a071', homes: '#93a072', works: '#a8a69d', shops: '#aaa89f', school: '#a3a78d', meadow: '#93a864', park: '#86a060', scrub: '#839363', forest: '#5f7a4b', sand: '#cdbf98', paved: '#b1afa7', rails: '#9d958a', water: '#6f9ab2' } as const;
+const green = { none: '#94a071', homes: '#93a072', works: '#a8a69d', shops: '#aaa89f', school: '#a3a78d', meadow: '#93a864', park: '#86a060', scrub: '#839363', forest: '#5f7a4b', sand: '#cdbf98', paved: '#b1afa7', rails: '#9d958a', ice: '#e6eef3', water: '#6f9ab2' } as const;
 const fields = ['#c2b169', '#a7ae62', '#8fa45a', '#b39f72', '#c9bb7c', '#9cab60', '#a58e6c', '#b7b36a'];
 
 export class TileMaker {
@@ -33,7 +34,7 @@ export class TileMaker {
   readonly places: Place[];
   readonly block: number;
 
-  constructor(readonly tile: Tile, private x: number, private y: number, private relief: Relief) {
+  constructor(readonly tile: Tile, private x: number, private y: number, private relief: FineRelief) {
     this.town = createTown(tile);
     this.places = tile.places;
     this.block = tile.size / perTile;
@@ -130,7 +131,7 @@ export class TileMaker {
       if (ground !== 'forest' && ground !== 'scrub' || !isFree(x, z, 3)) return;
       if (ground === 'scrub') return void (luck < 0.35 && add(leafy, x, z, 4 + 3 * shade, 3.5 + 3 * shade, shade));
       const more = 0.8 + 0.5 * shade;
-      const isFir = chance(Math.floor(x / 170), Math.floor(z / 170), 8) + 0.5 * (luck - 0.5) + Math.max(0, landAt(x, z) - 450) / 900 > 0.42;
+      const isFir = chance(Math.floor(x / 170), Math.floor(z / 170), 8) + 0.5 * (luck - 0.5) + Math.max(0, landAt(x, z) / steeper - 450) / 900 > 0.42;
       if (isFir) add(fir, x, z, 8.5 * more, 21 * more, luck);
       else add(leafy, x, z, 13 * more, 17 * more, luck);
     });
@@ -138,7 +139,7 @@ export class TileMaker {
       const ground = this.groundAt(x, z);
       const part = ground === 'park' ? 0.34 : ground === 'homes' ? 0.42 : ground === 'school' ? 0.25 : ground === 'none' ? 0.12 : ground === 'shops' || ground === 'works' ? 0.05 : ground === 'meadow' ? 0.035 : 0;
       // High up in the mountains, no tree grows any more.
-      if (luck > part || !isFree(x, z, 2.6) || landAt(x, z) > 1950 + 200 * shade) return;
+      if (luck > part || !isFree(x, z, 2.6) || landAt(x, z) > (1950 + 200 * shade) * steeper) return;
       const more = ground === 'homes' ? 0.55 + 0.5 * shade : 0.8 + 0.5 * shade;
       if (shade > 0.86) add(fir, x, z, 6 * more, 13 * more, luck * 2);
       else add(leafy, x, z, 8 * more, 9.5 * more, (luck * 9) % 1);
@@ -153,7 +154,7 @@ export class TileMaker {
         for (let s = 6; s < long; s += 13) for (const side of [1, -1]) {
           const [x, z] = [ax + ((bx - ax) * s) / long - ((bz - az) / long) * out * side, az + ((bz - az) * s) / long + ((bx - ax) / long) * out * side];
           const luck = chance(x * 3, z * 3, 57);
-          if (x < box[0] || z < box[1] || x >= box[2] || z >= box[3] || luck > 0.3 || taken.at(x, z) !== 0) continue;
+          if (x < box[0] || z < box[1] || x >= box[2] || z >= box[3] || luck > 0.3 || taken.at(x, z) !== 0 || landAt(x, z) > 1750 * steeper) continue;
           add(leafy, x, z, 6 + 8 * luck, 7 + 10 * luck, (luck * 7) % 1);
         }
       }
@@ -226,7 +227,7 @@ export class TileMaker {
     for (let a = Math.floor(box[0] / 17) - 1; a <= box[2] / 17; a++) for (let b = Math.floor(box[1] / 17) - 1; b <= box[3] / 17; b++) {
       const [x, z, luck] = [(a + chance(a, b, 101)) * 17, (b + chance(a, b, 102)) * 17, chance(a, b, 103)];
       const ground = this.groundAt(x, z);
-      if (ground === 'water' || ground === 'field' || luck > 0.6) continue;
+      if (ground === 'water' || ground === 'field' || ground === 'ice' || luck > 0.6) continue;
       const isHard = ground === 'works' || ground === 'shops' || ground === 'paved' || ground === 'rails';
       const kind = (luck * 5) % 1;
       const [wide, high] = [20 + 24 * chance(a, b, 104), 18 + 16 * luck];

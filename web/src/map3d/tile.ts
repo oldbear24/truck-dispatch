@@ -5,9 +5,9 @@ import { boxOf, type Box, type Points, thin } from '../ride/tiles';
 
 // What the background map knows about one of its tiles, in real metres from the tile's corner in the north west: X to the east, Z to the south.
 
-export type Ground = 'none' | 'homes' | 'works' | 'shops' | 'school' | 'field' | 'meadow' | 'park' | 'scrub' | 'forest' | 'sand' | 'paved' | 'rails' | 'water';
+export type Ground = 'none' | 'homes' | 'works' | 'shops' | 'school' | 'field' | 'meadow' | 'park' | 'scrub' | 'forest' | 'sand' | 'paved' | 'rails' | 'ice' | 'water';
 /** In the order in which they lie on top of each other. The place in this list is also their number in a grid. */
-export const grounds: readonly Ground[] = ['none', 'homes', 'works', 'shops', 'school', 'field', 'meadow', 'park', 'sand', 'paved', 'rails', 'scrub', 'forest', 'water'];
+export const grounds: readonly Ground[] = ['none', 'homes', 'works', 'shops', 'school', 'field', 'meadow', 'park', 'sand', 'paved', 'rails', 'scrub', 'forest', 'ice', 'water'];
 export type WayKind = 'motorway' | 'trunk' | 'primary' | 'secondary' | 'tertiary' | 'street' | 'ramp' | 'track' | 'path' | 'rail' | 'tram' | 'river' | 'stream';
 
 export interface Area { ground: Ground; rings: Points[]; box: Box; shade: number }
@@ -21,7 +21,7 @@ const groundOf: Record<string, Ground> = {
   residential: 'homes', industrial: 'works', commercial: 'shops', retail: 'shops', school: 'school', kindergarten: 'school', university: 'school', college: 'school', hospital: 'school',
   farmland: 'field', orchard: 'park', vineyard: 'field', meadow: 'meadow', grass: 'meadow', grassland: 'meadow', village_green: 'park', recreation_ground: 'park', park: 'park', garden: 'park', golf_course: 'park',
   cemetery: 'park', allotments: 'park', pitch: 'meadow', wetland: 'scrub', scrub: 'scrub', heath: 'scrub', forest: 'forest', wood: 'forest', railway: 'rails', runway: 'paved', pedestrian: 'paved', platform: 'paved',
-  parking: 'paved', sand: 'sand', beach: 'sand', bare_rock: 'sand', quarry: 'sand',
+  parking: 'paved', sand: 'sand', beach: 'sand', bare_rock: 'sand', quarry: 'sand', scree: 'sand', glacier: 'ice',
 };
 const wayOf: Record<string, WayKind> = {
   motorway: 'motorway', trunk: 'trunk', primary: 'primary', secondary: 'secondary', tertiary: 'tertiary', residential: 'street', unclassified: 'street', living_street: 'street', motorway_link: 'ramp',
