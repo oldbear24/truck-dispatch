@@ -93,6 +93,15 @@ export class Map3d {
     this.request = requestAnimationFrame(this.loop);
   }
 
+  /** The name of what draws the picture: a graphics card, or the processor if the browser has none. */
+  get card(): string {
+    const gl = this.renderer.getContext();
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    if (/swiftshader|basic render|warp|llvmpipe/i.test(name)) return 'no graphics card (slow)';
+    return (/ANGLE \([^,]*, ([^,]*?)(?: \(0x| Direct3D| OpenGL|,)/.exec(name)?.[1] ?? name).slice(0, 60);
+  }
+
   setHour(hour: Hour): void {
     const h = hours[hour];
     this.sun.color.set(h.sun);

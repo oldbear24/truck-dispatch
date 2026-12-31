@@ -105,13 +105,14 @@ map.on('move', showNames);
 
 const hint = document.getElementById('hint')!;
 map.on('zoom', () => { hint.style.opacity = map.getZoom() > 14.5 ? '0' : '1'; });
+const { card } = land;
 let [pictures, since] = [0, performance.now()];
 const count = () => { pictures++; requestAnimationFrame(count); };
 requestAnimationFrame(count);
 land.onNumbers = (n) => {
   const now = performance.now();
   if (now - since < 700) return;
-  document.getElementById('numbers')!.textContent = `${Math.round((pictures * 1000) / (now - since))} pictures a second · ${n.perPicture.toFixed(1)} ms · ${n.blocks} blocks${n.waiting ? `, ${n.waiting} coming` : ''} · ${(n.triangles / 1e6).toFixed(2)} million triangles`;
+  document.getElementById('numbers')!.textContent = `${Math.round((pictures * 1000) / (now - since))} pictures a second · ${n.perPicture.toFixed(1)} ms · ${n.blocks} blocks${n.waiting ? `, ${n.waiting} coming` : ''} · ${(n.triangles / 1e6).toFixed(2)} million triangles · ${card}`;
   Object.assign(window, { numbers: n });
   [pictures, since] = [0, now];
 };
