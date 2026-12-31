@@ -64,6 +64,7 @@ export class Map3d {
   private blocks = new Map<string, Shown>();
   private fars = new Map<string, ShownFar>();
   private farLand = new Group();
+  private open = { value: 1 };
   private empty = new Set<string>();
   private orders = new Map<string, number>();
   private workers: Worker[];
@@ -377,8 +378,9 @@ export class Map3d {
       const shown = this.fars.get(key);
       if (shown) shown.used = now;
       const sharp = (size * perMetre) / Math.max(1500, away - size * 0.6);
-      const pixels = sharp > 480 && !this.isSmall ? 2048 : sharp > 230 ? 1024 : 512;
-      if (this.empty.has(key) || this.orders.has(key) || this.orders.size >= (isCalm ? this.workers.length * 2 : 3)) continue;
+      // While the camera moves, a simple picture comes at once, and the fine one with every roof when it stands still.
+      const pixels = !shown && !isCalm ? 512 : sharp > 480 && !this.isSmall ? 2048 : sharp > 230 ? 1024 : 512;
+      if (this.empty.has(key) || this.orders.has(key) || this.orders.size >= this.workers.length * 2) continue;
       if (!shown || (isCalm && pixels > shown.pixels)) this.tell({ do: 'far', key, x, y, pixels }, x);
     }
     const most = this.isSmall ? 60 : 190;
@@ -399,7 +401,8 @@ export class Map3d {
     holes.needsUpdate = true;
     const material = groundSkin('far', (shader) => {
       shader.uniforms.uHoles = { value: holes };
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uHoles;').replace('#include <map_fragment>', 'if (texture2D(uHoles, vMapUv).r > 0.5) discard;\n#include <map_fragment>');
+      shader.uniforms.uOpen = this.open;
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uHoles;\nuniform float uOpen;').replace('#include <map_fragment>', 'if (uOpen > 0.5 && texture2D(uHoles, vMapUv).r > 0.5) discard;\n#include <map_fragment>');
     });
     const mesh = new Mesh(gridOf(heights, farCells, size), material);
     mesh.position.set((x - left) * size - this.base.x, 0, (y - top) * size - this.base.z);
@@ -438,6 +441,8 @@ export class Map3d {
     this.orderFar(high);
     // Single houses are worth it only from here on.
     this.land.visible = this.moving.visible = far < 11_500;
+    // Without the single blocks, there may be no holes for them, or the ground would be missing.
+    this.open.value = this.land.visible ? 1 : 0;
     if (far > 10_800) return void (far > 13_000 && this.closeAll());
     const { frame, camera, middle, reach } = this;
     const size = frame.size / perTile;
