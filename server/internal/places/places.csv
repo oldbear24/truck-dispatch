@@ -424,7 +424,7 @@ warsaw-bronisze,warsaw,market,Bronisze wholesale market,20.83778,52.22025
 warsaw-legionowo,warsaw,town,Legionowo town centre,20.93064,52.39532
 warsaw-piaseczno,warsaw,town,Piaseczno town centre,21.02734,52.07382
 warsaw-wolomin,warsaw,town,Wołomin town centre,21.24347,52.34688
-warsaw-novak,warsaw,customer,Mr. Novák,20.94122,52.29582
+warsaw-novak,warsaw,customer,Mr. Novák,20.71615,52.18333
 lodz-olechow,lodz,rail,Olechów rail terminal,19.54537,51.72751
 lodz-zabieniec,lodz,industrial,Żabieniec industrial area,19.41132,51.80179
 lodz-strykow,lodz,warehouse,Stryków warehouse district,19.58916,51.87778
@@ -432,7 +432,7 @@ lodz-zjazdowa,lodz,market,Zjazdowa wholesale market,19.53104,51.80511
 lodz-brzeziny,lodz,town,Brzeziny town centre,19.75202,51.80052
 lodz-ozorkow,lodz,town,Ozorków town centre,19.29187,51.96337
 lodz-pabianice,lodz,town,Pabianice town centre,19.35358,51.66431
-lodz-novak,lodz,customer,Mr. Novák,19.41621,51.79202
+lodz-novak,lodz,customer,Mr. Novák,19.57619,51.88110
 poznan-swarzedz,poznan,rail,Swarzędz rail terminal,17.11597,52.39771
 poznan-staroleka,poznan,industrial,Starołęka industrial area,16.93491,52.37056
 poznan-gadki,poznan,warehouse,Gądki warehouse district,17.05698,52.31358
@@ -440,7 +440,7 @@ poznan-franowo,poznan,market,Franowo wholesale market,16.98813,52.37802
 poznan-mosina,poznan,town,Mosina town centre,16.84705,52.24556
 poznan-oborniki,poznan,town,Oborniki town centre,16.81011,52.64641
 poznan-kornik,poznan,town,Kórnik town centre,17.09134,52.24918
-poznan-novak,poznan,customer,Mr. Novák,16.92328,52.37141
+poznan-novak,poznan,customer,Mr. Novák,17.07524,52.31014
 gdansk-port-polnocny,gdansk,port,Port Północny seaport,18.69377,54.37691
 gdansk-gdynia,gdansk,port,Gdynia seaport,18.50872,54.54951
 gdansk-kokoszki,gdansk,industrial,Kokoszki industrial area,18.48230,54.35780
@@ -449,7 +449,7 @@ gdansk-renk,gdansk,market,Rënk wholesale market,18.47646,54.41304
 gdansk-kartuzy,gdansk,town,Kartuzy town centre,18.19736,54.33430
 gdansk-pruszcz,gdansk,town,Pruszcz Gdański town centre,18.64608,54.26083
 gdansk-rumia,gdansk,town,Rumia town centre,18.39264,54.57005
-gdansk-novak,gdansk,customer,Mr. Novák,18.49391,54.36049
+gdansk-novak,gdansk,customer,Mr. Novák,18.49481,54.55724
 krakow-nowa-huta,krakow,rail,Nowa Huta rail terminal,20.13521,50.09172
 krakow-krzeslawice,krakow,industrial,Krzesławice industrial area,20.06552,50.08571
 krakow-skawina,krakow,industrial,Skawina industrial area,19.80001,49.97856
@@ -458,7 +458,7 @@ krakow-rybitwy,krakow,market,Rybitwy wholesale market,20.04241,50.03740
 krakow-bochnia,krakow,town,Bochnia town centre,20.43035,49.96961
 krakow-myslenice,krakow,town,Myślenice town centre,19.93804,49.83503
 krakow-proszowice,krakow,town,Proszowice town centre,20.29319,50.19350
-krakow-novak,krakow,customer,Mr. Novák,20.06277,50.09445
+krakow-novak,krakow,customer,Mr. Novák,20.05133,50.07418
 bydgoszcz-siernieczek,bydgoszcz,port,Siernieczek river port,18.09423,53.12655
 bydgoszcz-emilianowo,bydgoszcz,rail,Emilianowo rail terminal,18.09096,53.05301
 bydgoszcz-lisi-ogon,bydgoszcz,industrial,Lisi Ogon industrial area,17.86391,53.12582
@@ -467,7 +467,7 @@ bydgoszcz-czersko-polskie,bydgoszcz,market,Czersko Polskie wholesale market,18.0
 bydgoszcz-koronowo,bydgoszcz,town,Koronowo town centre,17.93690,53.31381
 bydgoszcz-naklo,bydgoszcz,town,Nakło nad Notecią town centre,17.60109,53.13865
 bydgoszcz-szubin,bydgoszcz,town,Szubin town centre,17.74380,53.01181
-bydgoszcz-novak,bydgoszcz,customer,Mr. Novák,17.87328,53.13015
+bydgoszcz-novak,bydgoszcz,customer,Mr. Novák,17.84676,53.12733
 torun-mokre,torun,rail,Mokre rail terminal,18.63459,53.02936
 torun-lysomice,torun,industrial,Łysomice industrial area,18.62912,53.10946
 torun-grebocin,torun,warehouse,Grębocin warehouse district,18.72330,53.03847
@@ -475,7 +475,7 @@ torun-debowa-gora,torun,market,Dębowa Góra wholesale market,18.62731,53.03119
 torun-aleksandrow,torun,town,Aleksandrów Kujawski town centre,18.69223,52.87567
 torun-chelmza,torun,town,Chełmża town centre,18.61151,53.18582
 torun-golub-dobrzyn,torun,town,Golub-Dobrzyń town centre,19.05428,53.11495
-torun-novak,torun,customer,Mr. Novák,18.61725,53.10461
+torun-novak,torun,customer,Mr. Novák,18.71137,53.03862
 lublin-tatary,lublin,rail,Tatary rail terminal,22.61871,51.23624
 lublin-wrotkow,lublin,industrial,Wrotków industrial area,22.56243,51.21165
 lublin-swidnik,lublin,industrial,Świdnik industrial area,22.70524,51.22839
@@ -484,7 +484,7 @@ lublin-elizowka,lublin,market,Elizówka wholesale market,22.58437,51.28811
 lublin-belzyce,lublin,town,Bełżyce town centre,22.27791,51.17428
 lublin-leczna,lublin,town,Łęczna town centre,22.88676,51.30024
 lublin-lubartow,lublin,town,Lubartów town centre,22.60388,51.46666
-lublin-novak,lublin,customer,Mr. Novák,22.55063,51.20869
+lublin-novak,lublin,customer,Mr. Novák,22.59856,51.29104
 rzeszow-staroniwa,rzeszow,rail,Staroniwa rail terminal,21.98181,50.02961
 rzeszow-dworzysko,rzeszow,industrial,Dworzysko industrial area,21.96410,50.07397
 rzeszow-rogoznica,rzeszow,warehouse,Rogoźnica warehouse district,21.97938,50.11866
@@ -492,7 +492,7 @@ rzeszow-staromiescie,rzeszow,market,Staromieście wholesale market,22.01066,50.0
 rzeszow-kolbuszowa,rzeszow,town,Kolbuszowa town centre,21.77699,50.24401
 rzeszow-lancut,rzeszow,town,Łańcut town centre,22.23219,50.06904
 rzeszow-ropczyce,rzeszow,town,Ropczyce town centre,21.61181,50.05268
-rzeszow-novak,rzeszow,customer,Mr. Novák,21.94860,50.07810
+rzeszow-novak,rzeszow,customer,Mr. Novák,21.94988,50.06676
 bialystok-starosielce,bialystok,rail,Starosielce rail terminal,23.08546,53.12845
 bialystok-dojlidy,bialystok,industrial,Dojlidy industrial area,23.20294,53.10831
 bialystok-porosly,bialystok,warehouse,Porosły warehouse district,23.07022,53.14114
@@ -500,7 +500,7 @@ bialystok-fasty,bialystok,market,Fasty wholesale market,23.07046,53.16228
 bialystok-czarna,bialystok,town,Czarna Białostocka town centre,23.28348,53.29926
 bialystok-lapy,bialystok,town,Łapy town centre,22.88319,52.99070
 bialystok-monki,bialystok,town,Mońki town centre,22.79956,53.40636
-bialystok-novak,bialystok,customer,Mr. Novák,23.20704,53.10098
+bialystok-novak,bialystok,customer,Mr. Novák,23.21213,53.10152
 olsztyn-gutkowo,olsztyn,rail,Gutkowo rail terminal,20.40659,53.80611
 olsztyn-track,olsztyn,industrial,Track industrial area,20.53941,53.78366
 olsztyn-legajny,olsztyn,industrial,Łęgajny industrial area,20.62073,53.82469
@@ -508,4 +508,4 @@ olsztyn-tomaszkowo,olsztyn,warehouse,Tomaszkowo warehouse district,20.43131,53.7
 olsztyn-biskupiec,olsztyn,town,Biskupiec town centre,20.95482,53.86391
 olsztyn-dobre-miasto,olsztyn,town,Dobre Miasto town centre,20.39736,53.98699
 olsztyn-olsztynek,olsztyn,town,Olsztynek town centre,20.28143,53.58263
-olsztyn-novak,olsztyn,customer,Mr. Novák,20.52093,53.77647
+olsztyn-novak,olsztyn,customer,Mr. Novák,20.41988,53.72499

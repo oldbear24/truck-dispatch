@@ -550,7 +550,7 @@ func TestWorldShowsPlaces(t *testing.T) {
 	for _, c := range v.Cities {
 		names = append(names, c.Name)
 	}
-	if got := strings.Join(names[:6], ", ") + ", ..., " + strings.Join(names[len(names)-3:], ", "); got != "Augsburg, Banská Bystrica, Berlin, Bratislava, Braunschweig, Bremen, ..., Würzburg, Zielona Góra, Žilina" {
+	if got := strings.Join(names[:6], ", ") + ", ..., " + strings.Join(names[len(names)-3:], ", "); got != "Augsburg, Banská Bystrica, Berlin, Białystok, Bratislava, Braunschweig, ..., Würzburg, Zielona Góra, Žilina" {
 		t.Errorf("the cities are in the order %s", got)
 	}
 	for _, c := range v.Cities {
