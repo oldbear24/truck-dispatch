@@ -8,7 +8,7 @@ import { Builder } from '../../yard/models/kit';
 import type { BuildingLevel } from '../../yard/plots';
 import { chance } from '../path';
 import type { PropName } from '../stand';
-import { createShape, join, tapered } from './shapes';
+import { cow, createShape, join, tapered } from './shapes';
 
 // Everything that stands at the road where a truck stops. All shapes have their real size, stand on the ground and look along X.
 
@@ -83,7 +83,6 @@ function person(jacket: string, trousers: string, hair: string, pose: 'stand' | 
 const vest = (parts: Part[]): Part[] => [...parts, [box(0.3, 0.09, 0.47, [0, 1.12, 0]), '#eef2d0']];
 
 const sheep = (): Part[] => [[ball(1.05, 0.66, 0.56, [0, 0.66, 0], 1), '#ece7da'], [ball(0.3, 0.26, 0.2, [0.62, 0.86, 0]), '#3a3230'], ...[0.3, -0.3].flatMap((x) => [0.14, -0.14].map((z): Part => [box(0.09, 0.42, 0.09, [x, 0, z]), '#3a3230']))];
-const cow = (): Part[] => [[box(1.7, 0.75, 0.62, [0, 0.72, 0]), '#f0ebe2'], [box(0.6, 0.5, 0.64, [-0.2, 0.96, 0]), '#5a4032'], [box(0.42, 0.34, 0.3, [1.12, 1.2, 0]), '#5a4032'], [box(0.14, 0.2, 0.26, [1.38, 1.18, 0]), '#e3b7a0'], ...[0.62, -0.62].flatMap((x) => [0.2, -0.2].map((z): Part => [box(0.14, 0.74, 0.14, [x, 0, z]), '#f0ebe2']))];
 
 const stripes = (long: number, y: number, parts = 6): Part[] => Array.from({ length: parts }, (_, i): Part => [box(long / parts, 0.24, 0.06, [((i + 0.5) / parts - 0.5) * long, y, 0]), i % 2 ? white : red]);
 

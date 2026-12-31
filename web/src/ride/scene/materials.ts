@@ -1,13 +1,14 @@
 import { AdditiveBlending, CanvasTexture, Color, DoubleSide, type Material, MeshBasicMaterial, MeshLambertMaterial, type MeshLambertMaterialParameters, PointsMaterial, RepeatWrapping, SRGBColorSpace, type Texture, Vector2 } from 'three';
 import { spot } from '../../garage/models/material';
 import type { Light } from '../../yard/light';
-import type { Weather } from '../../yard/outside';
+import type { Season, Weather } from '../../yard/outside';
+import { upright } from '../mountains';
 
 /** Everything in the ride has flat faces with a colour in each corner. The fourth value of a colour says what it is, see `marks`. */
 export const marks = { land: 0, built: 0.2, light: 0.35, road: 0.5, water: 1 } as const;
 
-/** Metres by which the hills in the distance begin below the land. */
-export const farSink = 600;
+/** Metres by which the hills in the distance begin below the land. From above, one would look into the deep, so there they lie right under it. */
+const [farSink, farSinkAbove] = [600, 14];
 /** They come up a little before the end of the land around the truck, and have their height a little behind it, as parts of how far that goes. */
 export const [farBegins, farStands] = [0.95, 1.3];
 
@@ -31,9 +32,48 @@ const pattern = /* glsl */ `
   }
 `;
 
+/**
+ * The land of high mountains, by its real height: forests on the slopes, brown and green grass above them, then grey rock, and snow on the
+ * tops. Steep walls are always rock. The borders are uneven, and flat land and low hills stay as they are.
+ */
+const mountains = /* glsl */ `
+  uniform float uMountains;
+  uniform float uTrees;
+  uniform float uSnowLine;
+  uniform vec3 uGrass;
+  uniform vec3 uWood;
+  varying float vHigh;
+  vec3 onMountain(vec3 colour, float up, float far) {
+    float broad = patches(vLand * 0.011 + 3.1) - 0.5;
+    float rough = patches(vLand * 0.047) - 0.5;
+    float high = (vHigh - uTrees) * ${(1 / upright).toFixed(4)} + 330.0 * broad + 170.0 * rough;
+    vec3 rock = mix(vec3(0.19, 0.185, 0.18), vec3(0.34, 0.325, 0.3), clamp(0.5 + 0.9 * rough + 0.5 * broad, 0.0, 1.0));
+    // Sand on the map is loose rock up here.
+    float loose = smoothstep(0.16, 0.26, colour.r - colour.b) * smoothstep(0.16, 0.24, colour.b);
+    // Close to the road, one sees the trees themselves.
+    float wood = (1.0 - smoothstep(0.8, 0.95, up + 0.2 * broad)) * (1.0 - smoothstep(-330.0, -40.0, high)) * smoothstep(-0.32, 0.02, rough + broad) * smoothstep(160.0, 420.0, far);
+    vec3 found = mix(colour, uWood, 0.85 * wood);
+    found = mix(found, uGrass * (1.0 + 0.5 * rough), smoothstep(-260.0, 160.0, high));
+    float bare = max(smoothstep(330.0, 760.0, high + 420.0 * (0.8 - up)), 1.0 - smoothstep(0.46, 0.62, up + 0.14 * rough));
+    found = mix(found, rock, max(bare, loose));
+    float white = smoothstep(uSnowLine, uSnowLine + 260.0, high) * smoothstep(0.42, 0.62, up + 0.12 * rough);
+    return mix(colour, mix(found, vec3(0.72, 0.77, 0.86), white), uMountains);
+  }
+`;
+
+/** What the seasons change up there: the grass, the forest, and the real metres above the end of the forest from which snow stays. */
+const heights: Record<Season, { grass: string; wood: string; snow: number }> = {
+  spring: { grass: '#7d8750', wood: '#45603d', snow: 260 },
+  summer: { grass: '#7c8150', wood: '#40593a', snow: 560 },
+  autumn: { grass: '#8f7d4c', wood: '#565337', snow: 400 },
+  winter: { grass: '#7b7660', wood: '#4a4d3f', snow: -780 },
+};
+
 /** The materials of one ride, with the light and the weather that they share. */
 export class Materials {
-  private readonly shared = { uSnow: { value: 0 }, uWater: { value: new Color() }, uShine: { value: new Color() }, uFrom: { value: new Vector2() }, uNight: { value: 0 }, uHaze: { value: 0.001 }, uReach: { value: 600 } };
+  private readonly shared = { uSnow: { value: 0 }, uWater: { value: new Color() }, uShine: { value: new Color() }, uFrom: { value: new Vector2() }, uNight: { value: 0 }, uHaze: { value: 0.001 }, uReach: { value: 600 }, uAir: { value: new Color() }, uSink: { value: farSink }, uAbove: { value: 0 }, uMountains: { value: 0 }, uTrees: { value: 700 }, uSnowLine: { value: 760 }, uGrass: { value: new Color() }, uWood: { value: new Color() } };
+  /** How much of a mountain land is around the truck now. The picture goes there slowly. */
+  private mountains = 0;
   private readonly window = paintWindow();
   private readonly glow = spot();
 
@@ -57,7 +97,11 @@ export class Materials {
   /** Smoke, which hides what is behind it a little. */
   readonly smoke = new PointsMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false, size: 1 });
 
-  constructor() {
+  constructor(season: Season = 'summer') {
+    const { grass, wood, snow } = heights[season];
+    this.shared.uGrass.value.set(grass);
+    this.shared.uWood.value.set(wood);
+    this.shared.uSnowLine.value = snow;
     this.smoke.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float width;').replace('gl_PointSize = size;', 'gl_PointSize = size * width;');
       shader.fragmentShader = shader.fragmentShader.replace('#include <map_particle_fragment>', 'diffuseColor.a *= pow(max(0.0, 1.0 - 2.0 * length(gl_PointCoord - 0.5)), 0.9);');
@@ -70,6 +114,18 @@ export class Materials {
   /** Tells where the numbers of the land are counted from, so that its pattern stays where it is. */
   countFrom({ x, z }: { x: number; z: number }): void {
     this.shared.uFrom.value.set(x % 4096, z % 4096);
+  }
+
+  /** `amount` goes from 0 in low land to 1 between high mountains, and `trees` is the height on the screen where the forest ends. */
+  climb(amount: number, trees: number): void {
+    this.mountains = amount;
+    this.shared.uTrees.value = trees;
+  }
+
+  /** How much one looks from above, from 0 to 1. */
+  lookFromAbove(share: number): void {
+    this.shared.uAbove.value = share;
+    this.shared.uSink.value = farSink + (farSinkAbove - farSink) * share;
   }
 
   private create(options: MeshLambertMaterialParameters, hasMarks = false, isFar = false): MeshLambertMaterial {
@@ -95,27 +151,36 @@ export class Materials {
         // Its large triangles go from one top to the next, over the valleys and steep walls between them, and where they began in the air,
         // one saw them from below as lines in the sky. So they come up from deep below, like the side of a hill.
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nuniform float uReach;')
+          .replace('#include <common>', '#include <common>\nuniform float uReach;\nuniform float uSink;')
           .replace('#include <project_vertex>', /* glsl */ `
             vec4 mvPosition = modelMatrix * vec4(transformed, 1.0);
-            mvPosition.y -= ${farSink.toFixed(1)} * (1.0 - smoothstep(uReach * ${farBegins}, uReach * ${farStands}, length(mvPosition.xz)));
+            mvPosition.y -= uSink * (1.0 - smoothstep(uReach * ${farBegins}, uReach * ${farStands}, length(mvPosition.xz)));
             mvPosition = viewMatrix * mvPosition;
             gl_Position = projectionMatrix * mvPosition;`);
       }
       if (hasMarks) {
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nuniform vec2 uFrom;\nvarying vec2 vLand;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = position.xz + uFrom;');
+          .replace('#include <common>', '#include <common>\nuniform vec2 uFrom;\nvarying vec2 vLand;\nvarying float vHigh;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = position.xz + uFrom;\nvHigh = position.y;');
       }
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform float uSnow;\nuniform vec3 uWater;\nuniform vec3 uShine;\nuniform float uHaze;\nuniform float uReach;\n${hasMarks ? pattern : ''}`)
-        // The air is never quite clear, so hills become pale and blue one after the other.
-        .replace('#include <fog_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 1.0 - exp(-vFogDepth * uHaze));')
+        .replace('#include <common>', `#include <common>\nuniform float uSnow;\nuniform vec3 uWater;\nuniform vec3 uShine;\nuniform float uHaze;\nuniform float uReach;\nuniform vec3 uAir;\nuniform float uAbove;\n${hasMarks ? pattern + mountains : 'uniform float uMountains;'}`)
+        // The air is never quite clear, so hills become pale and blue one after the other. Between mountains, more haze lies low in the valley.
+        .replace('#include <fog_fragment>', /* glsl */ `
+          float over = max(0.0, cameraPosition.y - dot(vViewPosition, viewMatrix[1].xyz));
+          float deep = uMountains * exp(-over / 55.0);
+          float thick = 1.0 - exp(-vFogDepth * uHaze * (1.0 + 0.9 * deep * smoothstep(120.0, 900.0, vFogDepth)));
+          // From above, one sees where the land ends, so it ends in the haze.
+          thick = max(thick, uAbove * smoothstep(1100.0, 2200.0, vFogDepth));
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(fogColor, uAir, uMountains * 0.75 * (1.0 - deep) * smoothstep(200.0, 1500.0, vFogDepth) * (1.0 - uAbove * smoothstep(1100.0, 2200.0, vFogDepth))), thick);`)
         .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
           float mark = ${hasMarks ? 'vColor.a' : '0.0'};
-          ${hasMarks ? 'if (mark < 0.1) diffuseColor.rgb *= growth(vLand, vViewPosition.z);' : ''}
+          float up = dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), viewMatrix[1].xyz);
+          ${hasMarks ? `if (mark < 0.1) {
+            if (uMountains > 0.0) diffuseColor.rgb = onMountain(diffuseColor.rgb, up, vViewPosition.z);
+            diffuseColor.rgb *= growth(vLand, vViewPosition.z);
+          }` : ''}
           if (uSnow > 0.0) {
-            float up = dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), viewMatrix[1].xyz);
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.77, 0.86), uSnow * smoothstep(0.35, 0.7, up) * (mark > 0.75 ? 0.0 : mark > 0.25 ? 0.12 : 0.92));
           }
           vec3 water = uWater;
@@ -171,13 +236,16 @@ export class Materials {
   }
 
   /** `scale` turns metres into the size of points for the lens of the camera, and nothing stands further away than `reach`. */
-  set({ lamps, sky, horizon }: Light, { snow, fog }: Weather, scale: number, reach: number): void {
+  set({ lamps, sky, horizon }: Light, { snow, fog }: Weather, scale: number, reach: number, isAll: boolean): void {
     this.shared.uHaze.value = 0.00095 * (1 + 7 * fog);
     this.shared.uReach.value = reach;
     this.shared.uSnow.value = snow;
     // Deep water is darker than the sky and a little green.
     this.shared.uWater.value.setRGB(...(sky.map((v, i) => v * [0.34, 0.47, 0.44][i]! + horizon[i]! * [0.08, 0.13, 0.11][i]!) as [number, number, number]), SRGBColorSpace);
     this.shared.uShine.value.setRGB(...(sky.map((v, i) => v * 0.28 + horizon[i]! * 0.42) as [number, number, number]), SRGBColorSpace);
+    this.shared.uAir.value.setRGB(...(horizon.map((v, i) => v * 0.62 + sky[i]! * 0.38) as [number, number, number]), SRGBColorSpace);
+    const more = this.mountains - this.shared.uMountains.value;
+    this.shared.uMountains.value += isAll ? more : Math.max(-0.01, Math.min(0.01, more));
     this.shared.uNight.value = lamps;
     this.halo.opacity = lamps;
     this.halo.visible = lamps > 0.02;

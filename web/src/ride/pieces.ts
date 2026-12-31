@@ -18,7 +18,9 @@ export type Thing =
   | 'fir' | 'leafy' | 'bush' | 'post' | 'lamp'
   /** A house with a gable, one with a shop below, and one with a flat roof. */
   | 'house' | 'shop' | 'block' | 'church' | 'column'
-  | 'hall' | 'chimney' | 'silo' | 'crane' | 'containers' | 'winding';
+  | 'hall' | 'chimney' | 'silo' | 'crane' | 'containers' | 'winding'
+  /** Only between high mountains. */
+  | 'hut' | 'fence' | 'haystack' | 'cow' | 'flowers' | 'rock';
 /** Numbers for each thing: x, y, z, turn, width, height, depth, and a value from 0 to 1 for its colour. */
 export const each = 8;
 export type Things = Partial<Record<Thing, Float32Array>>;
@@ -65,6 +67,11 @@ export class ThingsBuilder {
 
   add(thing: Thing, ...numbers: [x: number, y: number, z: number, turn: number, width: number, height: number, depth: number, shade: number]): void {
     (this.lists[thing] ??= []).push(...numbers);
+  }
+
+  /** Where some kinds of things stand. */
+  placesOf(kinds: readonly Thing[]): [x: number, z: number][] {
+    return kinds.flatMap((kind) => { const list = this.lists[kind] ?? []; return Array.from({ length: list.length / each }, (_, i): [number, number] => [list[i * each]!, list[i * each + 2]!]); });
   }
 
   build(): Things {

@@ -41,6 +41,9 @@ const cone = (radius: number, height: number, from: number, sides: number) => ne
 const white = '#ffffff';
 const bark = '#8a7a6a';
 
+type Part = [shape: BufferGeometry, colour: string];
+export const cow = (): Part[] => [[box(1.7, 0.75, 0.62, [0, 0.72, 0]), '#f0ebe2'], [box(0.6, 0.5, 0.64, [-0.2, 0.96, 0]), '#5a4032'], [box(0.42, 0.34, 0.3, [1.12, 1.2, 0]), '#5a4032'], [box(0.14, 0.2, 0.26, [1.38, 1.18, 0]), '#e3b7a0'], ...[0.62, -0.62].flatMap((x) => [0.2, -0.2].map((z): Part => [box(0.14, 0.74, 0.14, [x, 0, z]), '#f0ebe2']))];
+
 /** Four walls with windows. The lower side of the texture is on the ground. */
 function walls(): BufferGeometry {
   const corners = [[0.5, 0.5], [0.5, -0.5], [-0.5, -0.5], [-0.5, 0.5]] as const;
@@ -117,6 +120,17 @@ export function createShape(shape: Shape, isNear: boolean, isBare: boolean): Buf
       [box(0.6, 0.45, 0.8, [-0.2, 0, 0]), white], [gable(0.42).scale(0.6, 1, 0.8).translate(-0.2, 0.45, 0), '#a9604c'], [box(0.34, 0.95, 0.34, [0.27, 0, 0]), white],
       [new ConeGeometry(0.27, 0.62, 4, 1, true).rotateY(Math.PI / 4).translate(0.27, 1.26, 0), '#56707a'],
     ]);
+    // A wooden hut on a foot of stone. Its roof is light from the sun of many years.
+    case 'hut': return join([
+      [box(0.92, 0.16, 0.8, [0, -0.06, 0]), '#d8d6d2'], [box(0.86, 0.5, 0.74, [0, 0.1, 0]), white], [gable(0.4).scale(0.86, 1, 0.74).translate(0, 0.58, 0), white], [gable(0.43).scale(1, 1, 0.93).translate(0, 0.6, 0), '#b7aa9c'],
+      [box(0.13, 0.32, 0.02, [0.1, 0.1, 0.375]), '#5d4a3c'], ...[-0.22, 0.31].map((x): Part => [box(0.12, 0.13, 0.02, [x, 0.3, 0.375]), '#e8eef0']),
+    ]);
+    // Two poles from post to post
+    case 'fence': return join([[box(0.045, 1.15, 0.14, [-0.5, -0.15, 0]), white], ...[0.42, 0.78].map((y): Part => [box(1.02, 0.1, 0.07, [0, y, 0.05]), '#e9e0d2'])]);
+    case 'haystack': return join([[new CylinderGeometry(0.34, 0.5, 0.6, 7, 1, true).translate(0, 0.3, 0), white], [cone(0.4, 0.42, 0.55, 7), '#f1e6c4']]);
+    case 'cow': return join(cow());
+    case 'flowers': return join([[0, 0.05], [0.34, 0.2], [-0.3, 0.28], [0.1, -0.36], [-0.4, -0.16], [0.42, -0.24], [-0.08, 0.42]].map(([x, z], i): Part => [new ConeGeometry(0.055, 0.16, 4, 1, true).rotateX(Math.PI).translate(x!, 0.3 + 0.03 * (i % 3), z!), white]));
+    case 'rock': return join([[new IcosahedronGeometry(0.5, 0).rotateZ(0.4).scale(1, 1, 1).translate(0, 0.3, 0), white], [new IcosahedronGeometry(0.26, 0).rotateX(0.6).translate(0.48, 0.12, 0.24), '#e6e4e0']]);
     case 'post': return join([[box(0.12, 1.05, 0.14, [0, 0, 0]), white], [box(0.125, 0.2, 0.145, [0, 0.72, 0]), '#23292f']]);
     case 'lamp': return join([[trunk(0.12, 7.6), '#8b959d'], [box(0.12, 0.1, 2.2, [0, 7.5, -1]), '#8b959d'], [box(0.3, 0.14, 0.9, [0, 7.42, -2]), '#4a535b']]);
     case 'car': return join([

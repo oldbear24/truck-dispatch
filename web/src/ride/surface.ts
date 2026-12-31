@@ -42,6 +42,14 @@ const smooth = (t: number) => { const v = Math.max(0, Math.min(1, t)); return v 
 
 const mostKnown = 60_000;
 
+/** The rivers and the larger waters in a tile. One asks for them for each point of the land, so they are looked for only once. */
+const watersOf = (land: Land): { rivers: Line[]; lakes: Area[] } => {
+  let found = known.get(land);
+  if (!found) known.set(land, found = { rivers: land.lines.filter(({ kind }) => kind === 'river'), lakes: land.areas.filter(({ ground, box }) => ground === 'water' && Math.max(box[2] - box[0], box[3] - box[1]) >= 14) });
+  return found;
+};
+const known = new WeakMap<Land, { rivers: Line[]; lakes: Area[] }>();
+
 export class Surface {
   private heights = new Map<number, number>();
   /** How many of the smallest steps the triangles in a block are wide. */
@@ -105,13 +113,13 @@ export class Surface {
     const reach = shore + shoreSlope;
     const box: Box = [x - reach, z - reach, x + reach, z + reach];
     const touches = (b: Box) => b[0] < box[2] && b[2] > box[0] && b[1] < box[3] && b[3] > box[1];
-    const lands = this.landsAt(box);
-    const lines = lands.flatMap((land) => land.lines);
+    const waters = this.landsAt(box).map(watersOf);
+    const lines = waters.length === 1 ? waters[0]!.rivers : waters.flatMap(({ rivers }) => rivers);
     // All rivers close by count, or there would be a step where one goes on in the next tile of the map.
     let [sum, weights, away] = [0, 0, Infinity];
     for (const line of lines) {
-      const { kind, points, box: b } = line;
-      if (kind !== 'river' || line.isTunnel || !touches(b)) continue;
+      const { points, box: b } = line;
+      if (line.isTunnel || !touches(b)) continue;
       let [best, level] = [reach, 0];
       for (let i = 2; i < points.length; i += 2) {
         const [ax, az, bx, bz] = [points[i - 2]!, points[i - 1]!, points[i]!, points[i + 1]!];
@@ -127,8 +135,8 @@ export class Surface {
       [sum, weights, away] = [sum + level * weight, weights + weight, Math.min(away, Math.max(0, best - 3.5))];
     }
     let found = weights ? { level: sum / weights, away } : null;
-    for (const area of lands.flatMap((land) => land.areas)) {
-      if (area.ground !== 'water' || !touches(area.box) || Math.max(area.box[2] - area.box[0], area.box[3] - area.box[1]) < 14) continue;
+    for (const { lakes } of waters) for (const area of lakes) {
+      if (!touches(area.box)) continue;
       const far = isInside(area.rings, x, z) ? 0 : awayFrom(area.rings, x, z);
       if (far >= reach) continue;
       const level = this.lakeOf(area, lines);
