@@ -454,7 +454,7 @@ export class Road implements OwnRoad {
     if (this.isTunnel(k) && this.behindMouth(k) > 5) return Math.max(land, road + tunnelLand);
     if (this.isBridge(k)) return Math.min(land, road - bridgeHigh + 0.3);
     // In a strip along the road, the land rises and falls with it. Only a bridge leaves it where it is.
-    return road - 0.5;
+    return road - 0.55;
   }
 
   /** How many samples a place in a tunnel is away from the next mouth, or a little more than the roof is long. */
@@ -497,7 +497,7 @@ export class Road implements OwnRoad {
   }
 
   isKnot(i: number): boolean {
-    return this.loops.some(({ low, high }) => Math.abs(i - low) < 7 && Math.abs(this.heightAt(high) - this.heightAt(low)) < 2);
+    return this.loops.some(({ low, high }) => Math.abs(i - low) < 25 && Math.abs(this.heightAt(high) - this.heightAt(low)) < 2);
   }
 
   movedAt(i: number): number {

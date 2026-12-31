@@ -78,7 +78,8 @@ describe('the road through hills', async () => {
     for (let i = 50; i < path.count - 50; i += 7) {
       for (const side of [-24, -12, 0, 6]) {
         const under = road.heightAt(i) - surface.heightAt(path.x[i]! + side, path.z[i]!); // to the north, so the right side is the east
-        expect(under).toBeGreaterThan(0.05);
+        // This road ends 5 m to the left. In the field far beside it, the land may already rise with the hill.
+        expect(under).toBeGreaterThan(side < road.edgesAt(i).far - 10 ? -0.5 : 0.3);
         expect(under).toBeLessThan(9);
       }
     }

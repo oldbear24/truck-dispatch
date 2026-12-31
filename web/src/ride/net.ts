@@ -244,7 +244,7 @@ export function createNet(lines: readonly NetLine[], path: Path, near: Near, own
   }));
   const parts = strands.flatMap((s, k) => cutAtOwn(s, isOwn[k]!, ownNodes, own, arms));
   if (rings.length) oneArmEach(parts, rings, arms);
-  let ways = makeRoom(parts.filter((s) => s.x.length > 1).filter((s) => !isInside(s, own) && !isLoop(s, own)), path, own, metres).filter((s) => s.x.length > 1);
+  let ways = makeRoom(parts.filter((s) => s.x.length > 1).filter((s) => !isInside(s, own) && !isLoop(s, own) && !isBow(s, arms)), path, own, metres).filter((s) => s.x.length > 1);
   for (const [s, i] of [...keepTogether(ways, own, path), ...soften(ways)]) look(s, i);
   ways = choose(ways, own, isWater, arms);
   for (const s of ways) {
@@ -625,6 +625,18 @@ function isInside(s: Strand, own: OwnRoad): boolean {
     const { far, right } = own.edgesAt(Math.round(s.sample[i]!));
     return s.side[i]! < right + 0.6 && s.side[i]! > far - 0.6;
   });
+}
+
+/** A small bow that leaves the own road and comes right back to it. In a hairpin bend, it would lie half on the own road. */
+function isBow(s: Strand, arms: Net['arms']): boolean {
+  const last = s.x.length - 1;
+  if (!s.start || !s.end || s.start === 'ring' || s.end === 'ring' || s.isHalf || !isCarRoad(s.kind)) return false;
+  let long = 0;
+  for (let i = 0; i <= last; i++) {
+    if (s.sample[i]! < 0 || Math.abs(s.side[i]!) > 20 || (s.node[i]! >= 0 && i > 0 && i < last && (arms.get(s.node[i]!) ?? 0) > 2)) return false;
+    if (i) long += Math.hypot(s.x[i]! - s.x[i - 1]!, s.z[i]! - s.z[i - 1]!);
+  }
+  return long < 60 && Math.abs(s.sample[0]! - s.sample[last]!) < 14;
 }
 
 /** A short street that leaves the own one and comes back at once. The own road is drawn wider than it is, and there is no place between both. */

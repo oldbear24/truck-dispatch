@@ -28,12 +28,15 @@ export const poseOverHelp = (aspect: number): Pose => between({ from: { ahead: -
 export function liftFor(path: Path, at: number, view: 'beside' | 'behind', heightAt: (at: number) => number, topAt: (x: number, z: number) => number): number {
   const { from } = poseFor(view, 1.6);
   const [x, y, z] = placeOf(path, at, from, heightAt);
-  const spot = spotAt(path, at);
-  const goal = heightAt(at) + 1.5;
   let lift = 0;
-  for (let t = 0; t < 0.9; t += 0.06) {
-    const top = topAt(x + (spot.x - x) * t, z + (spot.z - z) * t) + 1.6 * (1 - t) + 0.2;
-    lift = Math.max(lift, (top - y - (goal - y) * t) / (1 - t));
+  // The road under the truck and a little of it in front and behind
+  for (const more of [-2, 0, 2]) {
+    const spot = spotAt(path, at + more);
+    const goal = heightAt(at + more) + (more ? 0.5 : 0.9);
+    for (let t = 0; t < 0.9; t += 0.07) {
+      const top = topAt(x + (spot.x - x) * t, z + (spot.z - z) * t) + 1.6 * (1 - t) + 0.1;
+      lift = Math.max(lift, (top - y - (goal - y) * t) / (1 - t));
+    }
   }
   return Math.min(lift, highest);
 }

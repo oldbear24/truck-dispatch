@@ -150,12 +150,15 @@ export class Surface {
     const beside = besideWay(this.path, samples, x, z);
     const { at, other } = this.armsAt(samples, x, z);
     let ground = this.bed.groundAt(at);
+    let most = Infinity;
     if (other >= 0) {
       // Between two arms of the road, the land goes evenly from one to the other. Where there is no room for that, it stays low, and the
       // upper arm stands on a wall.
       const second = this.bed.groundAt(other);
       const out = (i: number) => { const side = besideWay(this.path, [i], x, z); const { far, right } = this.bed.edgesAt(i); return Math.max(0, side - right, far - side); };
       const [a, b] = [out(at) - 1.4 * this.unit, out(other) - 1.4 * this.unit];
+      // No hill rises between them, which would hide the road.
+      most = Math.max(ground, second) + 0.45 * Math.max(0, Math.min(a, b));
       if (a < 0 && b < 0) ground = Math.min(ground, second);
       else ground += (second - ground) * (Math.max(0, a) / (Math.max(0, a) + Math.max(0, b)));
     }
@@ -167,7 +170,7 @@ export class Surface {
       return ground + (own - ground) * smooth(out / 14);
     }
     const far = beside > 0 ? beside - flat.right : -beside - flat.left;
-    return ground + (own - ground) * smooth(far / Math.min(95, 26 + 2 * Math.abs(own - ground)));
+    return Math.min(most, ground + (own - ground) * smooth(far / Math.min(95, 26 + 2 * Math.abs(own - ground))));
   }
 
   /** The closest sample to a place, and the closest one of another part of the way beside it, or -1. */
