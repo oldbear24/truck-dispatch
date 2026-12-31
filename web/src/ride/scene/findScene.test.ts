@@ -42,7 +42,7 @@ test('a car from close by shows its plate, and the vehicle of somebody else is o
   finds.begin();
   let id = 0;
   // Not every car is a usual one.
-  while (finds.drive(id, 'motorway', now, 0, 0, 0, 0, 1, 'SK')) { finds.begin(); id++; }
+  while (finds.drive(id, 'motorway', now, 0, 0, 0, 0, 1, () => 'SK')) { finds.begin(); id++; }
   // It is nearer than the cow, and so lower in the picture.
   expect(tap(400, 394)?.sticker).toBe('plate-sk');
   finds.begin();

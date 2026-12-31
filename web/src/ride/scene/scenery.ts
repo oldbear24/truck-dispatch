@@ -253,9 +253,15 @@ export class Scenery {
     return this.roadAt(at);
   }
 
+  /** The corners of the squares, which are asked for in every picture. */
+  private corners = new Map<string, Corner>();
   private distanceTo(key: string, { x, z }: Corner): number {
-    const [column, row] = key.split(' ').map(Number) as [number, number];
-    const [left, top] = [column * this.size, row * this.size];
+    let corner = this.corners.get(key);
+    if (!corner) {
+      const [column, row] = key.split(' ').map(Number) as [number, number];
+      this.corners.set(key, (corner = { x: column * this.size, z: row * this.size }));
+    }
+    const { x: left, z: top } = corner;
     return Math.hypot(Math.max(left - x, 0, x - left - this.size), Math.max(top - z, 0, z - top - this.size));
   }
 

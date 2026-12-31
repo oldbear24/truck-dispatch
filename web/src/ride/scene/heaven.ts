@@ -101,6 +101,7 @@ export class Heaven {
   private dome = new Mesh(new SphereGeometry(700, 24, 12), this.sky);
   private stars: Points<BufferGeometry, ShaderMaterial>;
   private clouds: InstancedMesh<BufferGeometry, ShaderMaterial>;
+  private settled = { x: Infinity, z: 0, seconds: 0, cover: 0 };
   private bolt = new Mesh(boltShape(), new ShaderMaterial({
     depthWrite: false, depthTest: false, blending: AdditiveBlending, side: DoubleSide, uniforms: { uBright: { value: 0 } },
     vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -173,6 +174,7 @@ export class Heaven {
     this.clouds.onAfterRender = (renderer) => renderer.clearDepth();
     this.bolt.renderOrder = -27;
     for (const thing of [this.dome, this.stars, this.clouds, this.bolt]) thing.frustumCulled = false;
+    for (const thing of [this.dome, this.stars]) thing.matrixAutoUpdate = false;
     this.bolt.visible = this.stars.visible = false;
     this.group.add(this.dome, this.stars, this.clouds, this.bolt);
   }
@@ -210,6 +212,17 @@ export class Heaven {
   /** Moves the clouds on. `x` and `z` are the place of the truck in the land, because clouds stay behind a little when it drives. */
   move(camera: Vector3, x: number, z: number, seconds: number, { cover }: Air): void {
     this.group.position.copy(camera);
+    const { clouds, settled } = this;
+    // All of them together move with every picture. Where each one is by itself is only worked out twice a second.
+    if (Math.abs(seconds - settled.seconds) > 0.5 || Math.abs(x - settled.x) + Math.abs(z - settled.z) > 60 || Math.abs(cover - settled.cover) > 0.002) {
+      this.settled = { x, z, seconds, cover };
+      this.settle(x, z, seconds, cover);
+    }
+    const passed = (seconds - this.settled.seconds) * drift;
+    clouds.position.set(passed - (x - this.settled.x) * 0.25, 0, passed * 0.35 - (z - this.settled.z) * 0.25);
+  }
+
+  private settle(x: number, z: number, seconds: number, cover: number): void {
     const { clouds } = this;
     const all = clouds.instanceMatrix.count;
     const wrap = (v: number) => (((v % field) + field) % field) - field / 2;

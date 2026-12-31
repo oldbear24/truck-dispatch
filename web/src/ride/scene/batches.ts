@@ -121,6 +121,11 @@ export class Crowd {
   fill(pieces: readonly { x: number; z: number; list: Float32Array }[], base: Corner, isThere?: (x: number, z: number, turn: number, wide: number, deep: number) => boolean): void {
     this.base = base;
     const count = pieces.reduce((sum, p) => sum + p.list.length / each, 0);
+    if (!count) {
+      this.mesh.count = 0;
+      this.mesh.visible = false;
+      return;
+    }
     if (count > this.mesh.instanceMatrix.count) {
       const old = this.mesh;
       this.mesh = this.create(old.geometry, old.material as Material, roomFor(count));

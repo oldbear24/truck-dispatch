@@ -499,7 +499,8 @@ export class RideScene {
     const beams: number[] = [];
     const today = this.today();
     this.finds.begin();
-    const list = carsAt(at, this.options.isCalm ? 0 : seconds, (i) => scenery.aboutRoad(i)?.kind).flatMap(({ ahead, side, way, shade, id, size: whole }) => {
+    const kindAt = (i: number) => scenery.aboutRoad(i)?.kind;
+    const list = carsAt(at, this.options.isCalm ? 0 : seconds, kindAt).flatMap(({ ahead, side, way, shade, id, size: whole }) => {
       const { stop } = this.course;
       // Nobody drives through a barrier.
       const isStopped = stop?.layout.isBlocked && (way > 0 || !stop.layout.isWide);
@@ -518,7 +519,7 @@ export class RideScene {
       }
       const turn = Math.atan2(-dz * way, dx * way);
       if (lamps > 0.35 && ahead > -30 && ahead < 60) beams.push(px, py, pz, turn, size, size, size, 0);
-      if (this.finds.drive(id, scenery.aboutRoad(at + ahead)?.kind, today, px, py, pz, turn, size, this.numbers.nationOf(id) ?? this.countryAt(at + ahead) ?? 'DE')) return [];
+      if (this.finds.drive(id, kindAt(at + ahead), today, px, py, pz, turn, size, () => this.numbers.nationOf(id) ?? this.countryAt(at + ahead) ?? 'DE')) return [];
       this.numbers.add('car', id, () => this.countryAt(at + ahead), { x: px, y: py, z: pz }, turn, size);
       return [px, py, pz, turn, size, size, size, shade];
     });
@@ -543,12 +544,25 @@ export class RideScene {
     this.cars.fill([{ x: 0, z: 0, list: new Float32Array(list) }], { x: 0, z: 0 });
   }
 
+  private known: { hour: number; outside: Outside | undefined; air: Air; outdoors: ReturnType<typeof lightOn>; isSun: boolean; dusk: number } | null = null;
+  /** How far inside a tunnel the sky was painted last. */
+  private painted = -1;
+  private skyAt(hour: number, outside: Outside | undefined) {
+    const isNew = !this.known || Math.abs(hour - this.known.hour) > 1 / 60 || this.known.outside !== outside;
+    if (isNew) {
+      const air = airOf(outside, hour);
+      this.known = { hour, outside, air, outdoors: lightOn(hour, outside, air), isSun: isSunUp(hour, outside), dusk: duskAt(hour, outside, air) };
+    }
+    return { ...this.known!, isNew };
+  }
+
   /** The light of the hour and the weather. `inside` goes from 0 under the sky to 1 in a tunnel. */
   private shine(inside: number, isAll: boolean): void {
     const { outside } = this.options;
     const hour = hourOf(this.options.gameTime());
-    const air = this.air = airOf(outside, hour);
-    const outdoors = lightOn(hour, outside, air);
+    // The sky changes slowly, so it is only worked out again after a minute of the game.
+    const { air, outdoors, isSun, dusk, isNew } = this.skyAt(hour, outside);
+    this.air = air;
     const light = { ...outdoors, sunPower: outdoors.sunPower * (1 - 0.94 * inside), softPower: outdoors.softPower * (1 - 0.55 * inside), lamps: Math.max(outdoors.lamps, 0.85 * inside) };
     const weather = weatherOf(outside);
     const { sun, soft, room, sky, fog, scene } = this;
@@ -572,9 +586,8 @@ export class RideScene {
     scene.environmentIntensity = 0.06 + 0.6 * (1 - light.lamps);
     const day = this.options.gameTime() / 86_400_000;
     const moon = ((day / 29.5) % 1) * 4;
-    const isSun = isSunUp(hour, outside);
-    const dusk = duskAt(hour, outside, air);
-    sky.paint({ light, air, dusk, isSun, night: outdoors.lamps, phase: moon < 2 ? Math.max(0.4, moon) : Math.min(-0.4, moon - 4) });
+    if (isNew || inside !== this.painted) sky.paint({ light, air, dusk, isSun, night: outdoors.lamps, phase: moon < 2 ? Math.max(0.4, moon) : Math.min(-0.4, moon - 4) });
+    this.painted = inside;
     this.horizon = light.horizon;
     fog.color.setRGB(...light.horizon, 'srgb');
     [fog.near, fog.far] = [400, 3000]; // only for the truck, because the land has its own haze

@@ -30,7 +30,10 @@ export class FindScene {
   private standing = new Map<string, { mesh: Mesh; kind: Standing; x: number; y: number; z: number; turn: number }>();
   private drivers = new Map<Driving, Mesh>();
   /** Who drives past now. */
-  private cars: { id: number; as: Driving | null; x: number; y: number; z: number; turn: number; nation: string }[] = [];
+  private cars: { id: number; as: Driving | null; x: number; y: number; z: number; turn: number; nation: () => string }[] = [];
+  /** What each car is on this day. It stays that while one sees it, also when it comes to another road. */
+  private known = new Map<number, Driving | null>();
+  private knownFor = -1;
   private balloon: Mesh | null = null;
   private edge = new Mesh<BufferGeometry, MeshBasicMaterial>(undefined, new MeshBasicMaterial({ color: new Color('#fff6dc'), side: BackSide, fog: false, transparent: true }));
   private edgeSince = -Infinity;
@@ -112,8 +115,11 @@ export class FindScene {
   }
 
   /** A car at its place, as something special or as it is. Tells whether the usual car is not needed. */
-  drive(id: number, kind: string | undefined, now: Now, x: number, y: number, z: number, turn: number, size: number, nation: string): boolean {
-    const as = drivingAs(id, kind, now);
+  drive(id: number, kind: string | undefined, now: Now, x: number, y: number, z: number, turn: number, size: number, nation: () => string): boolean {
+    if (now.day !== this.knownFor || this.known.size > 400) this.known.clear();
+    this.knownFor = now.day;
+    let as = this.known.get(id);
+    if (as === undefined) this.known.set(id, (as = drivingAs(id, kind, now)));
     this.cars.push({ id, as, x, y, z, turn, nation });
     if (!as) return false;
     let mesh = this.drivers.get(as);
@@ -137,7 +143,7 @@ export class FindScene {
     for (const { as, x, y, z, turn, nation } of this.cars) {
       if (as) yield own(as, x, y, z, turn);
       // The plate of a usual car can only be read from close by.
-      else if (Math.hypot(x, z) < 75) yield { sticker: `plate-${nation.toLowerCase()}` as Sticker, x, y: y + 0.7, z, wide: 2.2, shape: () => createShape('car', true, false), turn, size: 1, isShared: false };
+      else if (Math.hypot(x, z) < 75) yield { sticker: `plate-${nation().toLowerCase()}` as Sticker, x, y: y + 0.7, z, wide: 2.2, shape: () => createShape('car', true, false), turn, size: 1, isShared: false };
     }
     if (other) yield { sticker: 'other-truck', x: 0, y: 1.4, z: 0, wide: 4, shape: () => createShape('car', true, false), turn: 0, size: 0, isShared: false };
     // What stands in the land anyway
