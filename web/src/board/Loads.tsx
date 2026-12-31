@@ -1,11 +1,11 @@
 import type { PointerEvent, ReactNode, Ref } from 'react';
 import type { Address } from '../address';
+import { EventTag } from '../almanac/EventTag';
 import type { Freight, Truck, VehicleType } from '../api';
 import { useCityName, useNames } from '../cities';
 import { clock, kilometres, money, perKm, plural } from '../format';
 import { goodsText, payPerKm, sortFreight } from '../freight';
 import type { Market } from '../hooks/useMarket';
-import { Icon } from '../Icon';
 import { Link } from '../Link';
 import { loadEnds } from '../names';
 import { go } from '../navigation';
@@ -89,7 +89,7 @@ function CityList({ loads, city, market, address, from, vehicle, onGrab }: { loa
             <span className="place">{loadEnds(names, f).to.name}</span>
             <span className="far">{kilometres(f.meters)}</span>
             <span className="pay">{money(f.reward)}</span>
-            <span className="cargo">{isGone ? 'No longer available' : goodsText(f.cargo, f.tonnes)}{f.event && <span className="aid"><Icon name={f.event} />Drought</span>}{!isGone && <LoadTags load={f} />}</span>
+            <span className="cargo">{isGone ? 'No longer available' : goodsText(f.cargo, f.tonnes)}{f.event && <EventTag event={f.event} />}{!isGone && <LoadTags load={f} />}</span>
             <span className="rate">{!f.training && perKm(payPerKm(f))}</span>
             <span className="known">{isAnytime(f.dueAt, Date.now()) ? 'No hurry' : `Deliver by ${clock(f.dueAt)}`}</span>
           </>

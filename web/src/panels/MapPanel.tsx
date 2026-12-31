@@ -15,6 +15,8 @@ import { useSize } from '../hooks/useSize';
 import { useSwitch } from '../hooks/useSwitch';
 import { Icon } from '../Icon';
 import { usePostcards } from '../cards/postcards';
+import { postsOf, useBorders } from '../border/borders';
+import { BorderSigns } from '../border/BorderSigns';
 import { SightSigns } from '../cards/SightSigns';
 import { GreatRoadSigns } from '../collections/GreatRoadSigns';
 import { type CityMark, CitySigns } from '../map/CitySigns';
@@ -216,10 +218,13 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
   const heard = isShown ? warnings.find((h) => h.id === address.radio) : undefined;
   const closedIds = useMemo(() => new Set(closed.map((c) => c.stop.id)), [closed]);
   const { places: sights } = usePostcards();
+  const borders = useBorders();
   const sight = isShown ? sights.find((p) => p.id === address.place) : undefined;
+  const border = isShown ? borders.find((b) => b.region === address.border) : undefined;
+  const gate = border && postsOf(border.line)?.middle;
   /** What has a pin at the road and an open card. */
-  const spot = trouble ?? closure?.stop ?? heard ?? sight;
-  const spotId = trouble ? `trouble-${trouble.id}` : closure ? `closed-${closure.id}` : heard ? `radio-${heard.id}` : sight && `place-${sight.id}`;
+  const spot = trouble ?? closure?.stop ?? heard ?? sight ?? (gate && { lon: gate[0], lat: gate[1] });
+  const spotId = trouble ? `trouble-${trouble.id}` : closure ? `closed-${closure.id}` : heard ? `radio-${heard.id}` : sight ? `place-${sight.id}` : gate && `border-${address.border}`;
   useEffect(() => {
     if (!camera || !spot) return;
     const at: LngLat = [spot.lon, spot.lat];
@@ -263,6 +268,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
               {!wish && <>
               {isShown && hasDriven && <DrivenRoads map={map} fleet={fleet} onSee={address.isRoads ? camera?.showAll : undefined} />}
               {isShown && address.isBadges && greatRoads && <GreatRoadSigns map={map} roads={greatRoads} fleet={fleet} onSee={camera?.showAll} />}
+              <BorderSigns map={map} selected={isShown ? address.border : undefined} onSelect={(region) => (region === address.border ? leave() : go({ panel: 'map', border: region }))} onClose={() => leave()} />
               <SightSigns map={map} fleet={fleet} selected={sight} now={tick} onSelect={(id) => (id === address.place ? leave() : go({ panel: 'map', place: id }))} onClose={() => leave()} />
               <StopSigns map={map} isShown={isShown} hasPrices={hasPrices} closed={closedIds} />
               <ClosedSigns map={map} list={closed} selected={closure} now={tick} onSelect={(id) => (id === address.closed ? leave() : go({ panel: 'map', closed: id }))} onClose={() => leave()} />

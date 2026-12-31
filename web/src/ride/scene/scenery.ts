@@ -237,6 +237,12 @@ export class Scenery {
     })));
   }
 
+  /** Signs that are not on the map, but in this world. */
+  private extra: readonly Sign[] = [];
+  stand(signs: readonly Sign[]): void {
+    this.extra = signs;
+  }
+
   /** The posts beside the road in front of the truck, which throw its light back. */
   postsAhead(at: number, far: number): [x: number, y: number, z: number][] {
     const found: [number, number, number][] = [];
@@ -364,7 +370,8 @@ export class Scenery {
   }
 
   private putBoards(roads: RoadPiece[]): void {
-    const signs = new Map<string, Sign>(roads.flatMap(({ signs }) => signs.filter((sign) => !this.isPaved(sign.at)).map((sign) => [`${sign.kind} ${sign.at}`, sign] as const)));
+    const own = this.extra.filter(({ at }) => roads.includes(this.roadAt(at)!));
+    const signs = new Map<string, Sign>([...roads, { signs: own }].flatMap(({ signs }) => signs.filter((sign) => !this.isPaved(sign.at)).map((sign) => [`${sign.kind} ${sign.at}`, sign] as const)));
     for (const [key, board] of this.boards) {
       if (signs.has(key)) continue;
       board.dispose();
@@ -381,9 +388,9 @@ export class Scenery {
 
   /** The signs do not lie in a batch, so they get their places in each picture. */
   place(origin: Origin, spotAt: (at: number) => Spot): void {
-    for (const { sign, group } of this.boards.values()) {
+    for (const { sign, group, width } of this.boards.values()) {
       const { x, z, dx, dz } = spotAt(sign.at);
-      const side = (this.roadAt(sign.at)?.kind === 'motorway' ? 4.6 : 2.4) + 3.4;
+      const side = (this.roadAt(sign.at)?.kind === 'motorway' ? 4.6 : 2.4) + 3.4 + (sign.kind === 'welcome' ? width / 2 - 1.6 : 0);
       group.position.set(x - dz * side - origin.x, this.heightAt(sign.at) - 0.3 - origin.y, z + dx * side - origin.z);
       group.rotation.y = Math.atan2(-dz, dx);
     }

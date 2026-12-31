@@ -9,6 +9,7 @@ import { Balance } from './Balance';
 import { Bar } from './Bar';
 import { Board } from './board/Board';
 import { isSpecial } from './cards/special';
+import { Borders, useKnownBorders } from './border/borders';
 import { PostcardsOf } from './cards/postcards';
 import { Nearby, useNames } from './cities';
 import { FilmScreen } from './film/FilmScreen';
@@ -117,6 +118,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
       if (currentAddress().panel !== 'home') say({ truck: 0, title: newsText(n), detail: `In your yard in ${names.city(n.city)}`, isParty: true, links: [{ text: 'Have a look', to: { panel: 'home', ...(!yards?.find((y) => y.id === n.yard)?.isHome && { yard: n.yard }) } }] });
     }
   }, [yardNews.news]);
+  const { borders } = useKnownBorders();
   const closed = useClosures(closures, tick);
   const service = useMemo(() => ({ trucks: serviceTrucks, calls }), [serviceTrucks, calls]);
   const fuel = useFuelPrices(fleet.some((t) => t.fuel), tick);
@@ -208,7 +210,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const guarded = (id: PanelId, content: ReactNode) => <Guard key={id} at={id === panel ? formatAddress(address) : null} instead={<BrokenPanel id={id} name={panelName[id]} />}>{content}</Guard>;
 
   return (
-    <Nearby value={mail.near}><Trailers value={trailers}><Fuel value={fuel}><ClosureNews value={closures}><PostcardsOf world={world} trigger={`${whereabouts(driving)} ${messageCount?.unread} ${Math.floor(tick / looksForLoads)}`}>
+    <Nearby value={mail.near}><Trailers value={trailers}><Fuel value={fuel}><ClosureNews value={closures}><Borders value={borders}><PostcardsOf world={world} trigger={`${whereabouts(driving)} ${messageCount?.unread} ${Math.floor(tick / looksForLoads)}`}>
       <div className="layout">
         <Bar panels={all} current={panel} news={{ ...news, home: panel === 'home' ? 0 : serverNews.unread.length + (unreadLetters ?? 0) + callsToAnswer(service, tick) }} isPhone={isPhone}
           before={<><h1>{fleet[0]?.companyName ?? me.company.name}</h1>{balance === null ? <p className="balance">…</p> : <Balance cents={balance} />}</>}
@@ -233,7 +235,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
         </main>
         {address.isMessages && <MailDrawer mail={mail} fleet={fleet} companyName={(id) => trucks.find((t) => t.companyId === id)?.companyName} now={tick} onClose={() => leave({ ...currentAddress(), isMessages: undefined })} />}
       </div>
-    </PostcardsOf></ClosureNews></Fuel></Trailers></Nearby>
+    </PostcardsOf></Borders></ClosureNews></Fuel></Trailers></Nearby>
   );
 }
 

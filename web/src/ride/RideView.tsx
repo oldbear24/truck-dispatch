@@ -14,7 +14,7 @@ import { FoundWord, type Tapped, useTap } from './Found';
 import { lostText, Looking } from './Looking';
 import { shorter } from './path';
 import type { RideScene, Status } from './scene/RideScene';
-import type { GameCity } from './signs';
+import type { GameCity, OpenedBorder } from './signs';
 import { turnText, useTurning } from './turning';
 import type { RideStage } from './stages';
 import './ride.css';
@@ -52,6 +52,8 @@ interface Props {
   chart?: { isOn: boolean; onSwitch: () => void; draw: (size: { width: number; height: number }) => ReactNode };
   /** The vehicle of another company. */
   isOther?: boolean;
+  /** Borders that the companies of this world have opened together. */
+  borders?: readonly OpenedBorder[];
   /** The player has tapped something for the album. Tells whether it is new there. Without this, a tap does nothing. */
   onFound?: (sticker: Sticker) => Promise<boolean>;
   onClose: () => void;
@@ -123,7 +125,7 @@ export function RideView(props: Props) {
       const { RideScene } = loaded;
       const { props, view } = latest.current;
       scene.current = await RideScene.open(host.current!, {
-        route: props.route, vehicle: props.vehicle, trailer: props.trailer ?? null, driver: props.driver ?? null, cities: props.cities, outside: props.outside, view, isOther: props.isOther ?? false, isCalm: isCalm(), map: props.map ?? `${location.origin}/tiles/region.pmtiles`, heights: props.heights ?? `${location.origin}/heights`,
+        route: props.route, vehicle: props.vehicle, trailer: props.trailer ?? null, driver: props.driver ?? null, cities: props.cities, outside: props.outside, view, isOther: props.isOther ?? false, borders: props.borders ?? [], isCalm: isCalm(), map: props.map ?? `${location.origin}/tiles/region.pmtiles`, heights: props.heights ?? `${location.origin}/heights`,
         plan: { ...(props.stages && { stages: () => latest.current.props.stages ?? [] }), ...(props.driven && { driven: () => latest.current.props.driven?.() ?? 0 }) }, speed: props.speed ?? shorter, now: () => latest.current.props.now?.() ?? Date.now(), gameTime: () => latest.current.props.gameTime(), onStatus: setStatus, onLost: giveUp,
       }, () => isGone);
       scene.current?.setView(latest.current.view);

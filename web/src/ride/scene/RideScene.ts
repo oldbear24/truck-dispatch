@@ -10,7 +10,7 @@ import { between, type Eye, type Look, keepInSight, moved, placeOf, type Pose, p
 import { Course, type Plan } from '../course';
 import { coloursFor } from '../looks';
 import { createPath, type Path, realAt, seenMore, shorter, type Spot, spotAt, step } from '../path';
-import { countryNear, type GameCity, landmarksOf, rowsAt, type Sign, stagesOf, type Stage } from '../signs';
+import { countryNear, crossingOf, type GameCity, landmarksOf, type OpenedBorder, rowsAt, type Sign, stagesOf, type Stage } from '../signs';
 import { onBack } from '../round';
 import { smokeOf } from '../smoke';
 import { spaceOf } from '../space';
@@ -54,6 +54,8 @@ export interface Options {
   view: View;
   /** The vehicle of another company. */
   isOther?: boolean;
+  /** Borders that the companies have opened together. A sign stands at each of them. */
+  borders?: readonly OpenedBorder[];
   /** One picture from time to time, instead of a film. */
   isCalm: boolean;
   onStatus: (status: Status) => void;
@@ -186,6 +188,7 @@ export class RideScene {
     this.beams = new Crowd(createShape('beam', true, false), materials.pool, ['#ffffff']);
     this.carLights = new Glow(materials.halo, 90);
     this.sky = new Heaven(reach < sight.large);
+    this.scenery.stand((options.borders ?? []).flatMap((border): Sign[] => { const at = crossingOf(this.path, border); return at === null ? [] : [{ at, kind: 'welcome', country: 'PL', isMotorway: false, rows: [], words: border.words }]; }));
     this.showers = new Showers(reach < sight.large);
     this.finds = new FindScene(this.path, this.scenery, materials);
     this.spray = new Spray(materials.smoke);

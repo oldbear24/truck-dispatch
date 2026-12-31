@@ -10,12 +10,42 @@ export interface Stage { name: string; at: number }
 
 export interface Sign {
   at: number;
-  /** Distances to the next cities, or the name of a country at its border. */
-  kind: 'distances' | 'border';
+  /** Distances to the next cities, the name of a country at its border, or the thanks at a border that all companies have opened together. */
+  kind: 'distances' | 'border' | 'welcome';
   country: Country;
   isMotorway: boolean;
   ref?: string;
   rows: { name: string; km: number }[];
+  /** Only for a welcome, with the words of the server. */
+  words?: { title: string; text: string; companies: readonly string[] };
+}
+
+/** A border that the companies of this world have opened, with the line where it is on the map. */
+export interface OpenedBorder { line: readonly (readonly [lon: number, lat: number])[]; /** The middle of the cities behind it. */ middle: readonly [lon: number, lat: number]; words: NonNullable<Sign['words']> }
+
+/** The first sample where the road comes over a border into the land behind it, or null. Whoever leaves that land needs no welcome. */
+export function crossingOf(path: Path, { line, middle }: Pick<OpenedBorder, 'line' | 'middle'>): number | null {
+  const [mx, mz] = toScreen(path.frame, middle);
+  const away = (i: number) => { const at = Math.max(path.first, Math.min(path.last, i)); return Math.hypot(path.x[at]! - mx, path.z[at]! - mz); };
+  const points = line.map((p) => toScreen(path.frame, p));
+  const isLeft = (ax: number, az: number, bx: number, bz: number, x: number, z: number) => (bx - ax) * (z - az) - (bz - az) * (x - ax) > 0;
+  // Large steps first, and then the exact place in one of them
+  const meets = (from: number, to: number) => {
+    const [ax, az, bx, bz] = [path.x[from]!, path.z[from]!, path.x[to]!, path.z[to]!];
+    return points.some(([x, z], i) => {
+      if (!i) return false;
+      const [px, pz] = points[i - 1]!;
+      return isLeft(ax, az, bx, bz, px, pz) !== isLeft(ax, az, bx, bz, x, z) && isLeft(px, pz, x, z, ax, az) !== isLeft(px, pz, x, z, bx, bz);
+    });
+  };
+  const stride = 24;
+  for (let from = path.first; from < path.last; from += stride) {
+    const to = Math.min(path.last, from + stride);
+    if (!meets(from, to) || away(to + 60) > away(from - 60)) continue;
+    for (let i = from; i < to; i++) if (meets(i, i + 1)) return i;
+    return from;
+  }
+  return null;
 }
 
 /** A road comes by a city when it is not further away than this, in real metres. */

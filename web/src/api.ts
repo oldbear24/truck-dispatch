@@ -513,7 +513,7 @@ export interface Freight {
   /** Tonnes above the limit, 0 for most. */
   tooHeavy?: number;
   /** The disaster that this load helps against. */
-  event?: DisasterKind | null;
+  event?: DisasterKind | 'border' | null;
   from: string;
   to: string;
   fromPlace: string;
@@ -636,6 +636,31 @@ export interface Region {
 }
 
 export type DisasterKind = 'drought';
+
+/** A new part of the map in an old world. All companies open its border together. */
+export interface Border {
+  region: string;
+  /** Such as "middle and eastern Poland". */
+  name: string;
+  /** Waiting for the new map, only in the news, the loads are there, or open. */
+  state: 'waiting' | 'soon' | 'building' | 'open';
+  /** Behind it. */
+  cities: string[];
+  /** Those that send for material. */
+  towns: string[];
+  line: [lon: number, lat: number][];
+  startsAt: number | null;
+  /** By itself. */
+  opensAt: number | null;
+  openedAt: number | null;
+  goalTonnes: number;
+  tonnes: number;
+  ownTonnes: number;
+  helpers: { company: string; tonnes: number }[];
+  /** All companies that have helped. The words come from the server. */
+  sign: { title: string; text: string; companies: string[] } | null;
+}
+export const getBorders = () => request<Border[]>('/api/borders');
 
 /** Something that hits a whole region, and where all companies can help. */
 export interface Disaster {
