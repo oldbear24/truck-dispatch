@@ -207,6 +207,7 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
   }
 
   // Trains on a railway. The page knows on which days they are there.
+  const wagons: { way: object; x: number; z: number }[] = [];
   for (const { way, ats } of flat) {
     if (way.kind !== 'rail') continue;
     for (const i of ats) {
@@ -219,6 +220,9 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
         if (n % 11 > 5) continue;
         const [x, z] = [ax + dx * (n * wagonLong - way.along[i]!), az + dz * (n * wagonLong - way.along[i]!)];
         if (x < box[0] || z < box[1] || x >= box[2] || z >= box[3]) continue;
+        // On this small land, two tracks can lie one metre apart. Only one of them has a train then.
+        if (wagons.some((w) => w.way !== way && Math.hypot(w.x - x, w.z - z) < 16 && Math.abs((w.x - x) * dz - (w.z - z) * dx) < 3.6)) continue;
+        wagons.push({ way, x, z });
         things.add('wagon', x - x0, surface.heightAt(x, z) + 0.1, z - z0, Math.atan2(-dz, dx), 1, 1, n % 11 === 0 ? 2 : 1, chance(train, Math.round(way.x[0]!), 217));
       }
     }

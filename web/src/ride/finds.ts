@@ -29,7 +29,7 @@ interface Day { day: number; season: Season; hour: number; air: Air }
 const share = 0.4;
 /** Where only few things can be, as in winter, a spot stays empty more often. Otherwise the rarest thing would be everywhere then. */
 const usual = 9;
-const often: Record<Standing, number> = { cow: 4, hay: 2.4, church: 0.4, castle: 0.14, windmill: 0.3, stork: 1.6, deer: 1.8, tractor: 0.9, 'northern-hare': 0.15 };
+const often: Record<Standing, number> = { cow: 4, hay: 2.4, church: 0.4, castle: 0.14, windmill: 0.3, stork: 3, deer: 2, tractor: 0.9, 'northern-hare': 0.15 };
 
 /** How likely each thing is at a spot, on this day and at this hour. */
 function weightOf(thing: Standing, { ground, room, away, isHigh }: FreeSpot, { season, hour, air }: Day): number {
@@ -78,8 +78,9 @@ export function drivingAs(id: number, kind: string | undefined, { day, season, h
 export function balloonAt(cell: number, { day, season, hour, air }: Day): { side: number; ahead: number; up: number; shade: number } | null {
   const isTime = (hour > 6 && hour < 11) || (hour > 16.5 && hour < 20.5);
   if (!isTime || season === 'winter' || air.rain || air.snowfall || air.isStormy || air.fog > 0.3 || air.cover > 0.75) return null;
-  if (chance(cell, day, 221) > 0.3) return null;
-  return { side: 95 + 130 * chance(cell, day, 222), ahead: 60 * chance(cell, day, 223), up: 62 + 55 * chance(cell, day, 224), shade: chance(cell, day, 225) };
+  if (chance(cell, day, 221) > 0.18) return null;
+  // So far away and so low that one sees it from the side as well as from behind
+  return { side: 170 + 130 * chance(cell, day, 222), ahead: 60 * chance(cell, day, 223), up: 26 + 24 * chance(cell, day, 224), shade: chance(cell, day, 225) };
 }
 
 /** Whether a train is on a part of a railway today. */
