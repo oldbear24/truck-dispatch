@@ -1,5 +1,5 @@
 import { type ReactNode, useRef, useState } from 'react';
-import type { City, DraftStep, Truck } from '../api';
+import { type City, type DraftStep, sentence, type Truck } from '../api';
 import { hour } from '../board/axis';
 import { isNotOpen, useNames } from '../cities';
 import { type Planned, stepsOf } from '../fleet';
@@ -90,9 +90,9 @@ export function DayPlan({ truck, plan, cities, homeCity, speed, now, isPhone, on
       </ol>
       {wasBooked && items.length === 0 && <p className="plan-done" role="status"><Icon name="done" />All of it is booked. {truck.name} goes on by itself.</p>}
       {draft && items.length === 0 && !draft.why && !wasBooked && <p className="plan-empty">{booked.length ? 'Nothing more is planned yet.' : 'Nothing is planned yet.'} Choose a load, or let {truck.name} drive or rest.</p>}
-      {draft?.why && <p className="notice">{draft.why.charAt(0).toUpperCase() + draft.why.slice(1)}.</p>}
+      {draft?.why && <p className="notice">{sentence(draft.why)}</p>}
       {!draft && !error && <p className="hint" role="status">Looking at the plan…</p>}
-      {draft && !draft.why && <AddStep truck={truck} cities={cities} homeCity={homeCity} from={end} after={endsAt} hasTrip={hasTrip} onAdd={plan.add} />}
+      {draft && !draft.why && <AddStep truck={truck} cities={cities} homeCity={homeCity} from={end} after={endsAt} endsWithTrip={items.length > 0 && items.at(-1)!.step.kind !== 'rest'} onAdd={plan.add} />}
       {(note !== null || items.length > 0) && (
         <footer className="plan-sum">
           {draft && items.length > 0 && (
@@ -182,7 +182,7 @@ function Step({ truck, speed, item: { key, step, view }, n, at, count, hasTrip, 
         {shown.kind === 'load' && shown.load && <span>{goodsText(shown.load.cargo, shown.load.tonnes)}. {dueText(shown.load.dueAt)}</span>}
         {empty && <span>First {empty}</span>}
         {step.kind === 'rest' && isLast && <span>{lastRestText(truck, hasTrip)}</span>}
-        {view?.why && <span className="is-bad">{view.state === 'gone' ? 'This load is gone. Somebody else has it, or the offer ran out.' : `${view.why.charAt(0).toUpperCase()}${view.why.slice(1)}.`}</span>}
+        {view?.why && <span className="is-bad">{view.state === 'gone' ? 'This load is gone. Somebody else has it, or the offer ran out.' : sentence(view.why)}</span>}
         {reason && <span className="is-bad">{reason}</span>}
         {step.kind === 'load' && view?.state === 'impossible' && <FetchTrailer step={shown.kind === 'load' ? { ...step, load: shown.load } : step} onChange={(s) => plan.replace(key, s)} />}
       </>}
@@ -200,14 +200,14 @@ function Step({ truck, speed, item: { key, step, view }, n, at, count, hasTrip, 
 }
 
 /** Everything that is no load: an empty drive, a rest, and the way home for the night. */
-function AddStep({ truck, cities, homeCity, from, after, hasTrip, onAdd }: { truck: Truck; cities: readonly City[]; homeCity: string; from: string | null; after: number; /** The draft has something that can be booked. */ hasTrip: boolean; onAdd: (steps: DraftStep[]) => void }) {
+function AddStep({ truck, cities, homeCity, from, after, endsWithTrip, onAdd }: { truck: Truck; cities: readonly City[]; homeCity: string; from: string | null; after: number; /** A rest would come right after a trip of the draft. */ endsWithTrip: boolean; onAdd: (steps: DraftStep[]) => void }) {
   const names = useNames();
   const { places } = usePostcards();
   const morning = nextAt(7, after);
   const isHome = from === homeCity;
   // At the end of a plan, a rest only holds back a dispatcher. Any other truck stays at home by itself.
   const rest: DraftStep[] = truck.own?.isPlanned ? [{ kind: 'rest', until: morning }] : [];
-  const steps = isHome ? (hasTrip ? rest : []) : [{ kind: 'drive' as const, to: homeCity }, ...rest];
+  const steps = isHome ? (endsWithTrip ? rest : []) : [{ kind: 'drive' as const, to: homeCity }, ...rest];
   return (
     <div className="plan-add" role="group" aria-label="Add a step that is no load">
       <label>Drive empty to{' '}

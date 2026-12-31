@@ -193,6 +193,8 @@ describe('the page of the plan', () => {
     const html = page([gone!, load, full!]);
     expect(html).toMatch(/role="alert"[^>]*>Steps 1 and 3 cannot be booked now\./);
     expect(html).toContain('Take 2 steps out');
+    // Some reasons of the server are whole sentences already.
+    expect(page([{ ...load, state: 'impossible', why: 'this needs a trailer. One stands in Kiel.', plan: null, time: null }])).toContain('>This needs a trailer. One stands in Kiel.<');
     expect(page([load])).not.toMatch(/role="alert"|cannot be booked/);
     expect(page([load])).toMatch(/aria-disabled="false"[^>]*>Book it all/);
   });
@@ -203,6 +205,7 @@ describe('the page of the plan', () => {
         plan={{ draft: { ...draft(steps), all: { ...sum, to: cityId } }, items: items(...steps), error: null, note: null, isBusy: false, isBooking: false, reload: async () => {}, add() {}, remove() {}, replace() {}, move() {}, clear() {}, clean() {}, book: async () => true }} />);
     expect(at('dresden', false, [load])).not.toMatch(/Stay in|Home to/);
     expect(at('dresden', true, [])).not.toMatch(/Stay in|Home to/);
+    expect(at('dresden', true, [load, rest])).not.toMatch(/Stay in|Home to/);
     expect(at('dresden', true, [load])).toMatch(/Stay in .* until .*07:00/);
     expect(at('kiel', false, [])).toMatch(/>Home to [^<>]*[a-z]<\/button>/);
     expect(at('kiel', true, [])).toMatch(/Home to .* until .*07:00/);
