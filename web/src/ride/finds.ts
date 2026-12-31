@@ -29,7 +29,7 @@ interface Day { day: number; season: Season; hour: number; air: Air }
 const share = 0.4;
 /** Where only few things can be, as in winter, a spot stays empty more often. Otherwise the rarest thing would be everywhere then. */
 const usual = 9;
-const often: Record<Standing, number> = { cow: 4, hay: 2.4, church: 0.4, castle: 0.14, windmill: 0.3, stork: 1.6, deer: 1.8, tractor: 0.9, 'northern-hare': 0.15 };
+const often: Record<Standing, number> = { cow: 4, hay: 2.4, church: 0.4, castle: 0.7, windmill: 0.3, stork: 3, deer: 2, tractor: 0.9, 'northern-hare': 0.15 };
 
 /** How likely each thing is at a spot, on this day and at this hour. */
 function weightOf(thing: Standing, { ground, room, away, isHigh }: FreeSpot, { season, hour, air }: Day): number {
@@ -39,10 +39,10 @@ function weightOf(thing: Standing, { ground, room, away, isHigh }: FreeSpot, { s
     case 'cow': return ground === 'meadow' && !isWinter ? 1 : 0;
     case 'hay': return (ground === 'meadow' || ground === 'field') && !isWinter && season !== 'spring' ? 1 : 0;
     case 'church': return room >= 13 && away > 34 && !isHigh ? 1 : 0;
-    case 'castle': return room >= 13 && away > 42 ? (ground === 'forest' ? 1.6 : 0.8) : 0;
+    case 'castle': return room > 20 ? (ground === 'forest' ? 1.6 : 0.8) : 0;
     case 'windmill': return room >= 13 && away > 34 && ground === 'field' && !isHigh ? 1 : 0;
     // Storks fly to the south in autumn. They like wet meadows.
-    case 'stork': return ground === 'meadow' && away < 34 && (season === 'spring' || season === 'summer') && !isHigh ? 1 + air.rain : 0;
+    case 'stork': return ground === 'meadow' && away < 75 && (season === 'spring' || season === 'summer') && !isHigh ? 1 + air.rain : 0;
     case 'deer': return away < 40 ? (ground === 'forest' ? 1.4 : ground === 'meadow' ? 0.6 : 0) * (isTwilight ? 2 : 0.45) : 0;
     case 'tractor': return ground === 'field' && !isWinter && !isHigh && hour > 5 && hour < 21 ? 1.2 : 0;
     // It comes down from the mountains with the snow.
@@ -74,12 +74,13 @@ export function drivingAs(id: number, kind: string | undefined, { day, season, h
   return null;
 }
 
-/** A balloon that flies far away: metres from its middle place, and above the road. Only in calm and clear air, in the morning and in the evening. */
+/** A balloon that flies far away: metres from its middle place, and above the land. Only in calm and clear air, in the morning and in the evening. */
 export function balloonAt(cell: number, { day, season, hour, air }: Day): { side: number; ahead: number; up: number; shade: number } | null {
   const isTime = (hour > 6 && hour < 11) || (hour > 16.5 && hour < 20.5);
   if (!isTime || season === 'winter' || air.rain || air.snowfall || air.isStormy || air.fog > 0.3 || air.cover > 0.75) return null;
-  if (chance(cell, day, 221) > 0.3) return null;
-  return { side: 95 + 130 * chance(cell, day, 222), ahead: 60 * chance(cell, day, 223), up: 62 + 55 * chance(cell, day, 224), shade: chance(cell, day, 225) };
+  if (chance(cell, day, 221) > 0.18) return null;
+  // So far away and so low that one sees it from the side as well as from behind
+  return { side: 225 + 95 * chance(cell, day, 222), ahead: 60 * chance(cell, day, 223), up: 13 + 13 * chance(cell, day, 224), shade: chance(cell, day, 225) };
 }
 
 /** Whether a train is on a part of a railway today. */

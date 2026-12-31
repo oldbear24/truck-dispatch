@@ -36,7 +36,7 @@ function daysWith(season: Season, days: number): Map<string, number> {
       const now = { day, season, hour, air };
       for (let i = 0; i < 20; i++) {
         const luck = ((i * 7919 + day * 104_729 + hour * 31) % 1_000_003) / 1_000_003;
-        const thing: Standing | null = standingAt({ ground: grounds[i % 4]!, room: (i + day) % 3 ? 7 : 14, luck, away: 15 + ((i * 13 + day * 11) % 40), isHigh: i % 5 === 0 }, now);
+        const thing: Standing | null = standingAt({ ground: grounds[i % 4]!, room: [7, 14, 7, 7, 23, 14][(i + day) % 6]!, luck, away: 15 + ((i * 13 + day * 11) % 40), isHigh: i % 5 === 0 }, now);
         if (thing) seen.add(thing);
       }
       for (let id = 0; id < 20; id++) {

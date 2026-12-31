@@ -35,6 +35,8 @@ export class FindScene {
   private known = new Map<number, Driving | null>();
   private knownFor = -1;
   private balloon: Mesh | null = null;
+  private balloonCell = -1;
+  private high = 0;
   private edge = new Mesh<BufferGeometry, MeshBasicMaterial>(undefined, new MeshBasicMaterial({ color: new Color('#fff6dc'), side: BackSide, fog: false, transparent: true }));
   private edgeSince = -Infinity;
   private edgeAt: Target | null = null;
@@ -104,7 +106,12 @@ export class FindScene {
     this.balloon.visible = true;
     const { x, z, dx, dz } = spotAt(this.path, Math.min(this.path.count - 1, (cell + 0.5) * balloonCell) + place.ahead / step);
     const drift = 14 * Math.sin(seconds / 47 + place.shade * 6);
-    this.balloon.position.set(x - dz * place.side + drift - origin.x, this.scenery.heightAt(at) + place.up + 1.5 * Math.sin(seconds / 5) - origin.y, z + dx * place.side - origin.z);
+    const [bx, bz] = [x - dz * place.side + drift, z + dx * place.side];
+    const land = Math.max(this.scenery.heightAt(at), this.scenery.landAt(bx, bz) ?? -Infinity);
+    // It goes slowly over a hill, and does not jump when the land comes.
+    this.high = this.balloonCell === cell ? this.high + (land - this.high) * 0.02 : land;
+    this.balloonCell = cell;
+    this.balloon.position.set(bx - origin.x, this.high + place.up + 1.5 * Math.sin(seconds / 5) - origin.y, bz - origin.z);
     this.balloon.rotation.y = seconds / 40 + place.shade * 6;
   }
 

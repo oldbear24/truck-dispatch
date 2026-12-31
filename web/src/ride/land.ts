@@ -6,6 +6,7 @@ import type { Net, Raised, Strand } from './net';
 import { chance, type Frame, type Path } from './path';
 import { besideWay, MeshBuilder, type Near, type Piece, ThingsBuilder, type Tone } from './pieces';
 import { isPaved, linesOf, type Run, runsOf, shoulderOf, sideTone, stopsOf, stripAt, toneOfWay } from './strips';
+import { coachesOf } from './trains';
 import { type Area, type Box, isInside, type Land, type Line, type LineKind, type Points, type Town } from './tiles';
 import type { Surface } from './surface';
 import { addTown, type Landmark } from './town';
@@ -31,8 +32,10 @@ const toneOf = ({ ground, shade }: Area): Tone => {
 const waters = { stream: 2, river: 7 } as const;
 /** Metres from one street lamp to the next. */
 const lampApart = 34;
-/** Spots for the album along each side of a tile, and metres from one wagon to the next. */
-const [spotsInTile, wagonLong] = [40, 13.6];
+/** Spots for the album along each side of a tile. */
+const spotsInTile = 40;
+/** Metres around a castle without roads and houses. */
+export const castleRoom = 23;
 /** What lies on top of what. */
 /** Metres beside the way of the truck up to which streets have kerbs and lines. */
 const linesSeen = 90;
@@ -189,39 +192,33 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
 
   // The grid of the spots belongs to the map and not to this way, so everybody finds them at the same places.
   const { left, top, size: tile } = path.frame;
-  const cell = (v: number, from: number) => Math.floor((from + v / tile) * spotsInTile);
-  for (let a = cell(box[0], left); a <= cell(box[2], left); a++) for (let b = cell(box[1], top); b <= cell(box[3], top); b++) {
-    const luck = chance(a, b, 212);
-    if (chance(a, b, 213) > 0.5) continue;
-    const [x, z] = [((a + 0.2 + 0.6 * chance(a, b, 214)) / spotsInTile - left) * tile, ((b + 0.2 + 0.6 * chance(a, b, 215)) / spotsInTile - top) * tile];
-    if (x < box[0] + 3 || z < box[1] + 3 || x > box[2] - 3 || z > box[3] - 3) continue;
-    const away = Math.abs(besideWay(path, samples, x, z));
-    if (away > 88) continue;
-    const room = away > 34 ? 13 : 5;
-    const ground = groundAt(x, z)?.ground;
-    if (ground === 'water' || ground === 'town' || ground === 'works' || ground === 'paved' || !isFree(x, z, room - 2) || isOnRoad(x, z, room + 4)) continue;
-    const slope = Math.hypot(surface.heightAt(x + 4, z) - surface.heightAt(x - 4, z), surface.heightAt(x, z + 4) - surface.heightAt(x, z - 4)) / 8;
-    if (slope > (room > 10 ? 0.22 : 0.4)) continue;
-    spots.push({ x, z, room });
-    things.add('spot', x - x0, surface.heightAt(x, z), z - z0, chance(a, b, 216) * 6.28, room, grounds.indexOf(ground === 'field' || ground === 'meadow' || ground === 'forest' ? ground : 'other') + (surface.heightAt(x, z) > treeLineOn(path.frame, x, z) - 250 * upright ? 0.5 : 0), away, luck);
+  // There are more of them close to the road, because one only sees a small animal there.
+  for (const [grid, share, most, seed] of [[spotsInTile, 0.5, 88, 0], [spotsInTile * 2, 0.13, 36, 7]] as const) {
+    const cell = (v: number, from: number) => Math.floor((from + v / tile) * grid);
+    for (let a = cell(box[0], left); a <= cell(box[2], left); a++) for (let b = cell(box[1], top); b <= cell(box[3], top); b++) {
+      const luck = chance(a, b, 212 + seed);
+      if (chance(a, b, 213 + seed) > share) continue;
+      const [x, z] = [((a + 0.2 + 0.6 * chance(a, b, 214 + seed)) / grid - left) * tile, ((b + 0.2 + 0.6 * chance(a, b, 215 + seed)) / grid - top) * tile];
+      if (x < box[0] + 3 || z < box[1] + 3 || x > box[2] - 3 || z > box[3] - 3) continue;
+      const away = Math.abs(besideWay(path, samples, x, z));
+      if (away > most) continue;
+      // A castle needs much free land around it, and only some places have that.
+      const isWide = away > 46 && chance(a, b, 218 + seed) < 0.4 && isFree(x, z, castleRoom) && !isOnRoad(x, z, castleRoom);
+      const room = isWide ? castleRoom : away > 34 ? 13 : 5;
+      const ground = groundAt(x, z)?.ground;
+      if (ground === 'water' || ground === 'town' || ground === 'works' || ground === 'paved' || !isFree(x, z, room - 2) || isOnRoad(x, z, room + 4)) continue;
+      const slope = Math.hypot(surface.heightAt(x + 4, z) - surface.heightAt(x - 4, z), surface.heightAt(x, z + 4) - surface.heightAt(x, z - 4)) / 8;
+      if (slope > (isWide ? 0.12 : room > 10 ? 0.22 : 0.4)) continue;
+      spots.push({ x, z, room });
+      things.add('spot', x - x0, surface.heightAt(x, z), z - z0, chance(a, b, 216) * 6.28, room, grounds.indexOf(ground === 'field' || ground === 'meadow' || ground === 'forest' ? ground : 'other') + (surface.heightAt(x, z) > treeLineOn(path.frame, x, z) - 250 * upright ? 0.5 : 0), away, luck);
+    }
   }
 
   // Trains on a railway. The page knows on which days they are there.
-  for (const { way, ats } of flat) {
-    if (way.kind !== 'rail') continue;
-    for (const i of ats) {
-      if (Math.abs(way.side[i]!) > 190 || Math.abs(way.side[i]!) < 16) continue;
-      const [long, ax, az] = [way.along[i + 1]! - way.along[i]!, way.x[i]!, way.z[i]!];
-      if (long < 0.5) continue;
-      const [dx, dz] = [(way.x[i + 1]! - ax) / long, (way.z[i + 1]! - az) / long];
-      for (let n = Math.ceil(way.along[i]! / wagonLong); n * wagonLong < way.along[i + 1]!; n++) {
-        const train = Math.floor(n / 11);
-        if (n % 11 > 5) continue;
-        const [x, z] = [ax + dx * (n * wagonLong - way.along[i]!), az + dz * (n * wagonLong - way.along[i]!)];
-        if (x < box[0] || z < box[1] || x >= box[2] || z >= box[3]) continue;
-        things.add('wagon', x - x0, surface.heightAt(x, z) + 0.1, z - z0, Math.atan2(-dz, dx), 1, 1, n % 11 === 0 ? 2 : 1, chance(train, Math.round(way.x[0]!), 217));
-      }
-    }
+  for (const { x, z, front, back, isFirst, luck, way, at } of around.net ? coachesOf(around.net) : []) {
+    if (x < box[0] || z < box[1] || x >= box[2] || z >= box[3] || isRaised.get(way)?.has(at)) continue;
+    const high = (surface.heightAt(...front) + surface.heightAt(...back)) / 2;
+    things.add('wagon', x - x0, high + 0.1, z - z0, Math.atan2(front[1] - back[1], back[0] - front[0]), 1, 1, isFirst ? 2 : 1, luck);
   }
 
   const woods = areas.some(({ area }) => area.ground === 'forest' || area.ground === 'scrub' || area.ground === 'park');
