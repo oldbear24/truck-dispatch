@@ -6,6 +6,7 @@ import { sharpness } from '../../yard/device';
 import { hourOf } from '../../yard/light';
 import { lightFor, type Outside, weatherOf } from '../../yard/outside';
 import { createSky } from '../../yard/scene/sky';
+import { awayBy, type Bird, birdBehind, birdLens, eyeAbove, liftOver, turned } from '../bird';
 import { between, type Eye, type Look, keepInSight, moved, placeOf, type Pose, poseAt, poseBehindHelpInTunnel, poseFor, poseInTunnel, poseOverHelp, type View } from '../camera';
 import { Course, type Plan } from '../course';
 import { coloursFor } from '../looks';
@@ -76,7 +77,7 @@ export class RideScene {
   private room = new AmbientLight('#c4cfdc');
   private sky = createSky();
   private fog = new Fog('#000');
-  private materials = new Materials();
+  private materials: Materials;
   private path: Path;
   private stages: Stage[];
   private truck: Truck;
@@ -92,6 +93,9 @@ export class RideScene {
   private view: View;
   /** The view before the last change, and when it changed. */
   private old: { view: View; since: number } | null = null;
+  /** The view from above, as somebody has turned it, and how much higher it is because of the land. */
+  private bird: Bird | null = null;
+  private birdLift = 0;
   private pending = 0;
   private timer = 0;
   private last = 0;
@@ -151,7 +155,8 @@ export class RideScene {
     this.path = createPath(route, seenMore);
     this.stages = stagesOf(this.path, cities);
     this.truck = new Truck(vehicle, trailer, driver);
-    const { renderer, scene, sun, materials } = this;
+    const materials = this.materials = new Materials(outside?.season);
+    const { renderer, scene, sun } = this;
     renderer.toneMapping = NeutralToneMapping;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFShadowMap;
@@ -220,6 +225,13 @@ export class RideScene {
     if (view === this.view) return;
     this.old = this.options.isCalm ? null : { view: this.view, since: performance.now() };
     this.view = view;
+    if (this.options.isCalm) this.draw(performance.now());
+  }
+
+  /** Somebody turns the view from above: pixels to the right and down, and how many times as far away. */
+  turn(right: number, down: number, times = 1): void {
+    if (!this.bird) return;
+    this.bird = turned(this.bird, right, down, times, this.reach);
     if (this.options.isCalm) this.draw(performance.now());
   }
 
@@ -299,24 +311,46 @@ export class RideScene {
     // One sees everything from the side. From behind, the view stays, unless somebody stands there.
     const there = (view: View): Pose | null => (view === 'beside' ? poseAt(this.look, aspect) : this.look === 'help' ? poseOverHelp(aspect) : null);
     const [front] = this.truck.ends;
-    const poseOf = (view: View): Pose => { const pose = this.focus > 0 ? there(view) : null; const plain = poseFor(view, aspect, front); const free: Pose = view === 'dog' ? plain : { ...plain, from: { ...plain.from, up: plain.from.up + scenery.liftAt(at, view) } }; return moved(pose ? between(free, pose, this.focus) : free, side, 4 * this.sway * Math.sin(now / 9000)); };
+    const poseOf = (view: View): Pose => { const pose = this.focus > 0 ? there(view) : null; const plain = poseFor(view, aspect, front); const free: Pose = view === 'dog' ? plain : { ...plain, from: { ...plain.from, up: plain.from.up + scenery.liftAt(at, view === 'beside' ? 'beside' : 'behind') } }; return moved(pose ? between(free, pose, this.focus) : free, side, 4 * this.sway * Math.sin(now / 9000)); };
     const pose = poseOf(this.view);
     const t = this.old ? (now - this.old.since) / swing : 1;
     if (t >= 1) this.old = null;
+    // How much the camera is above the truck, from 0 to 1.
+    const isBird = (view: View) => (view === 'bird' ? 1 : 0);
+    const rise = this.old ? isBird(this.old.view) + (isBird(this.view) - isBird(this.old.view)) * Math.min(1, t) : isBird(this.view);
+    const above = rise * rise * (3 - 2 * rise);
     // Before a tunnel, the camera goes behind the truck in time.
     const free = this.old ? between(poseOf(this.old.view), pose, t) : pose;
     // Behind a service truck, it can still be in the tunnel that the truck has left.
     const helped = this.look === 'help' ? this.focus : 0;
     // At the end of the tunnel, it only leaves its place behind the truck when it has room beside it.
     const leaves = scenery.tunnelAt(at - 7, 7);
-    const inside = Math.max(scenery.tunnelAt(at + 10, 10), leaves, helped * scenery.tunnelAt(at + free.from.ahead / step, 4));
+    const inside = (1 - above) * Math.max(scenery.tunnelAt(at + 10, 10), leaves, helped * scenery.tunnelAt(at + free.from.ahead / step, 4));
     const shown = inside ? between(free, helped ? between(poseInTunnel(aspect), poseBehindHelpInTunnel(aspect), helped) : poseInTunnel(aspect), inside) : free;
     const [from, to] = [placeOf(path, at, shown.from, scenery.heightAt), placeOf(path, at, shown.to, scenery.heightAt)];
     camera.position.set(from[0] - origin.x, from[1] - origin.y, from[2] - origin.z);
     const goal = keepInSight([from[0] - origin.x, from[1] - origin.y, from[2] - origin.z], [to[0] - origin.x, to[1] - origin.y, to[2] - origin.z], Math.atan(Math.tan((shown.lens * Math.PI) / 360) * aspect));
-    camera.lookAt(...goal);
-    this.shine(scenery.tunnelAt(at + shown.from.ahead / 4, 5));
     camera.fov = shown.lens;
+    let birdEye: Eye | null = null;
+    if (above) {
+      this.bird ??= birdBehind(origin.dx, origin.dz, aspect);
+      this.bird = turned(this.bird, 0, 0, 1, scenery.reach);
+      const away = awayBy(this.bird);
+      const lift = liftOver(away, (x, z) => (scenery.landAt(x + origin.x, z + origin.z) ?? -Infinity) - origin.y, scenery.tunnelAt(at, 4) > 0.4);
+      // It goes up in time and comes down slowly.
+      this.birdLift = approach(this.birdLift, lift, isAll ? Infinity : passed * (lift > this.birdLift ? 2.4 : 0.5));
+      const high = Math.max(away[1] + this.birdLift, (scenery.landAt(away[0] + origin.x, away[2] + origin.z) ?? -Infinity) - origin.y + 4);
+      camera.position.lerp(new Vector3(away[0], high, away[2]), above);
+      goal.forEach((v, i) => { goal[i] = v + ((i === 1 ? 1.5 : 0) - v) * above; });
+      camera.fov += (birdLens - camera.fov) * above;
+      birdEye = eyeAbove(away[0] + origin.x, away[2] + origin.z, high, away, aspect);
+    } else {
+      this.bird = null;
+      this.birdLift = 0;
+    }
+    this.materials.lookFromAbove(above);
+    camera.lookAt(...goal);
+    this.shine((1 - above) * scenery.tunnelAt(at + shown.from.ahead / 4, 5), isAll);
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
     this.sky.mesh.position.copy(camera.position);
@@ -328,7 +362,7 @@ export class RideScene {
       return { x, z, dx: (tx - x) / long, dz: (tz - z) / long, half: Math.atan(Math.tan((pose.lens * Math.PI) / 360) * aspect) };
     };
     const isSoonInside = scenery.tunnelAt(at + 25, 20) > 0 || leaves > 0;
-    scenery.refresh(origin, [eyeOf(pose), ...(this.old ? [eyeOf(shown)] : []), ...(isSoonInside ? [{ ...eyeOf(poseInTunnel(aspect)), far: 210 }] : []), ...(helped && inside ? [eyeOf(poseBehindHelpInTunnel(aspect))] : [])], isAll);
+    scenery.refresh(origin, [...(birdEye ? [birdEye] : []), ...(birdEye && !this.old ? [] : [eyeOf(pose)]), ...(this.old ? [eyeOf(shown)] : []), ...(isSoonInside ? [{ ...eyeOf(poseInTunnel(aspect)), far: 210 }] : []), ...(helped && inside ? [eyeOf(poseBehindHelpInTunnel(aspect))] : [])], isAll);
     scenery.place(origin, (i) => spotAt(path, i));
     const beside = (view: View) => (view === 'beside' ? 1 : 0);
     this.drive(at, origin, now / 1000, this.old ? beside(this.old.view) + (beside(this.view) - beside(this.old.view)) * Math.min(1, t) : beside(this.view));
@@ -433,7 +467,7 @@ export class RideScene {
   }
 
   /** The light of the hour and the weather. `inside` goes from 0 under the sky to 1 in a tunnel. */
-  private shine(inside: number): void {
+  private shine(inside: number, isAll: boolean): void {
     const { outside } = this.options;
     const outdoors = lightFor(hourOf(this.options.gameTime()), outside);
     const light = { ...outdoors, sunPower: outdoors.sunPower * (1 - 0.94 * inside), softPower: outdoors.softPower * (1 - 0.55 * inside), lamps: Math.max(outdoors.lamps, 0.85 * inside) };
@@ -461,7 +495,7 @@ export class RideScene {
     fog.color.setRGB(...light.horizon, 'srgb');
     [fog.near, fog.far] = [400, 3000]; // only for the truck, because the land has its own haze
     const glow = 1 / Math.tan((this.camera.fov * Math.PI) / 360);
-    this.materials.set(light, weather, glow, this.visible);
+    this.materials.set(light, weather, glow, this.visible, isAll);
     this.truck.setLamps(light.lamps * this.lit, glow);
     this.night = outdoors.lamps;
     this.lights = { lamps: light.lamps, glow };

@@ -13,6 +13,7 @@ import { lostText, Looking } from './Looking';
 import { shorter } from './path';
 import type { RideScene, Status } from './scene/RideScene';
 import type { GameCity } from './signs';
+import { turnText, useTurning } from './turning';
 import type { RideStage } from './stages';
 import './ride.css';
 
@@ -138,13 +139,16 @@ export function RideView(props: Props) {
   useEffect(() => scene.current?.setOutside(props.outside), [JSON.stringify(props.outside)]);
   useEffect(() => { if (size) scene.current?.resize(size.width, size.height); }, [size]);
 
-  const views: View[] = ['beside', 'behind', ...(vehicle.dog ? ['dog' as const] : [])];
+  const views: View[] = ['beside', 'behind', 'bird', ...(vehicle.dog ? ['dog' as const] : [])];
   // A narrow screen has room for one button, which goes through all views.
   const others = size && size.width < 640 ? [views[(views.indexOf(view) + 1) % views.length]!] : views.filter((v) => v !== view);
   const next = status?.next[0];
+  const isAbove = view === 'bird' && shown === '3d';
+  const { hands, hasTurned } = useTurning((right, down, times) => scene.current?.turn(right, down, times), isAbove, host);
   return (
     <section ref={box} className={`ride is-${shown}`} aria-label={`${name} on the road`}>
-      <div ref={host} className="ride-scene" aria-hidden="true" />
+      <div ref={host} className={`ride-scene${isAbove ? ' is-turning' : ''}`} {...(isAbove ? { ...hands, tabIndex: 0, role: 'group', 'aria-label': turnText } : { 'aria-hidden': true })} />
+      {isAbove && !hasTurned && <p className="ride-hint">{turnText}</p>}
       {shown === 'nothing' && <Looking name={name} />}
       {shown === 'lost' && <Broken text={lostText} onClose={onClose} />}
       {shown === 'picture' && (
@@ -165,7 +169,7 @@ export function RideView(props: Props) {
       {chart?.isOn && size && shown === '3d' && chart.draw(size)}
       <div className="ride-tools">
         {shown === '3d' && chart && <button type="button" className="plain" aria-pressed={chart.isOn} onClick={chart.onSwitch}>Map</button>}
-        {shown === '3d' && others.map((v) => <button key={v} type="button" className="plain" onClick={() => setView(v)}>{v === 'dog' ? 'Look at Colleague' : `View from ${v === 'beside' ? 'the side' : 'behind'}`}</button>)}
+        {shown === '3d' && others.map((v) => <button key={v} type="button" className="plain" onClick={() => setView(v)}>{v === 'dog' ? 'Look at Colleague' : `View from ${v === 'beside' ? 'the side' : v === 'bird' ? 'above' : 'behind'}`}</button>)}
         {shown !== 'lost' && <button type="button" className="plain" onClick={onClose}>Close</button>}
       </div>
       {shown === '3d' && <small className="ride-credit">Land: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>. <abbr title={heightCredit} tabIndex={0}>Heights: Copernicus</abbr></small>}

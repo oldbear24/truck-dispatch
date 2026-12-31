@@ -1,4 +1,6 @@
 import earcut from 'three/src/extras/lib/earcut.js';
+import { addAlps } from './alps';
+import { treeLineOn, upright } from './mountains';
 import type { Net, Raised, Strand } from './net';
 import { chance, type Frame, type Path } from './path';
 import { besideWay, MeshBuilder, type Near, type Piece, ThingsBuilder, type Tone } from './pieces';
@@ -179,6 +181,7 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
 
   const woods = areas.some(({ area }) => area.ground === 'forest' || area.ground === 'scrub' || area.ground === 'park');
   const treeApart = 5.6;
+  const treeLine = treeLineOn(path.frame, x0, z0);
   if (woods) spread(treeApart, 11, (x, z, luck) => {
     const ground = groundAt(x, z)?.ground;
     if (ground !== 'forest' && ground !== 'scrub' && ground !== 'park') return;
@@ -187,10 +190,13 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
     const apart = (beside < 55 ? treeApart : beside < 110 ? 9.5 : 19) * (ground === 'forest' ? 1 : 3);
     if (luck > (treeApart / apart) ** 2 || !isFree(x, z) || isOnRoad(x, z, 6)) return;
     const shade = chance(x * 10, z * 10, 5);
-    const more = (0.85 + 0.45 * chance(x * 10, z * 10, 6)) * (ground === 'forest' && beside >= 55 ? (beside < 110 ? 1.15 : 1.5) : 1);
+    // Below the end of the forest, there are fewer and smaller trees, and almost all are firs.
+    const high = (surface.heightAt(x, z) - treeLine) / upright + 160 * (shade - 0.5);
+    if (high > 60 || chance(x * 10, z * 10, 9) < (high + 320) / 420) return;
+    const more = (0.85 + 0.45 * chance(x * 10, z * 10, 6)) * Math.min(1, Math.max(0.5, 0.6 - high / 900)) * (ground === 'forest' && beside >= 55 ? (beside < 110 ? 1.15 : 1.5) : 1);
     if (ground === 'scrub') return things.add('bush', x - x0, surface.heightAt(x, z), z - z0, shade * 6, 2.4 * more, 1.9 * more, 2.4 * more, shade);
     // Firs and other trees keep to themselves in large patches.
-    const isFir = ground === 'forest' && chance(Math.floor(x / 70), Math.floor(z / 70), 8) + 0.5 * (shade - 0.5) > 0.45;
+    const isFir = ground === 'forest' && (high > -550 ? 0.5 : 0) + chance(Math.floor(x / 70), Math.floor(z / 70), 8) + 0.5 * (shade - 0.5) > 0.45;
     if (isFir) things.add('fir', x - x0, surface.heightAt(x, z), z - z0, shade * 6, 4.4 * more, 10.5 * more, 4.4 * more, shade);
     else things.add('leafy', x - x0, surface.heightAt(x, z), z - z0, shade * 6, 5.6 * more, 8 * more, 5.6 * more, shade);
   });
@@ -204,6 +210,7 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
       const luck = chance(x * 10, z * 10, 21);
       if (luck > 0.22 || x < box[0] + 1 || z < box[1] + 1 || x > box[2] - 1 || z > box[3] - 1 || !isFree(x, z) || isOnRoad(x, z, 5)) continue;
       const more = 0.8 + luck * 2.4;
+      if (surface.heightAt(x, z) > treeLine - 100 * upright) continue;
       if (luck < 0.12) things.add('leafy', x - x0, surface.heightAt(x, z), z - z0, luck * 50, 5 * more, 7 * more, 5 * more, luck * 8);
       else things.add('bush', x - x0, surface.heightAt(x, z), z - z0, luck * 50, 2.8 * more, 2.1 * more, 2.8 * more, (luck * 8) % 1);
     }
@@ -221,6 +228,13 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
       const [low, high] = [Math.min(...corners), Math.max(...corners)];
       things.add(thing, x - x0, low, z - z0, turn, width, height + high - low, depth, shade);
     },
+  });
+  const built = things.placesOf(['house', 'shop', 'block', 'church', 'hall', 'silo', 'chimney']);
+  addAlps({
+    box, trees: treeLine, groundAt, spread, natural: (x, z) => surface.natural(x, z), heightAt: (x, z) => surface.heightAt(x, z), beside: (x, z) => besideWay(path, samples, x, z),
+    isFree: (x, z, room) => isFree(x, z, room) && !isOnRoad(x, z, 5 + room) && !built.some(([a, b]) => Math.hypot(a + x0 - x, b + z0 - z) < 16 + room),
+    // It stands on the lowest place below it, so that nothing floats.
+    add: (thing, x, z, turn, width, height, depth, shade) => things.add(thing, x - x0, Math.min(...[[0, 0], [0.4, 0.4], [0.4, -0.4], [-0.4, 0.4], [-0.4, -0.4]].map(([a, b]) => surface.heightAt(x + a! * width, z + b! * depth))), z - z0, turn, width, height, depth, shade),
   });
   return { x: x0, z: z0, base: base.build(), mesh: mesh.build(), detail: detail.build(), roads: streets.build(), lines: lines.build(), things: things.build() };
 }
