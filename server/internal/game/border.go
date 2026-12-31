@@ -139,6 +139,14 @@ func (g *Game) isBeforePoland() bool {
 	return b != nil && b.parts["eastern-poland"]
 }
 
+// lookAfterNow is lookAfter, or what that was before.
+func (g *Game) lookAfterNow() time.Duration {
+	if g.isBeforePoland() {
+		return 60 * time.Minute
+	}
+	return lookAfter
+}
+
 func (g *Game) betweenBreakdowns() time.Duration {
 	if g.isBeforePoland() {
 		return sim.BetweenBreakdownsBefore

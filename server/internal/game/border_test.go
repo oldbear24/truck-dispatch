@@ -226,7 +226,7 @@ func TestNobodyGetsBehindAClosedBorder(t *testing.T) {
 		}
 	}
 	fuel := w.FuelToday()
-	if _, ok := fuel.Cities["warsaw"]; ok || w.price("fuelPoland").Value != sim.FuelInPolandBefore || w.betweenBreakdowns() != sim.BetweenBreakdownsBefore {
+	if _, ok := fuel.Cities["warsaw"]; ok || w.price("fuelPoland").Value != sim.FuelInPolandBefore || w.betweenBreakdowns() != sim.BetweenBreakdownsBefore || w.lookAfterNow() != time.Hour {
 		t.Errorf("an old world has the new numbers already: %+v", w.price("fuelPoland"))
 	}
 	if n := len(w.stopsForTrucks()); n != len(forTrucks())-1604 {
@@ -345,7 +345,7 @@ func (w *world) wantOpened() {
 			w.t.Errorf("%s has %d loads", city, n)
 		}
 	}
-	if n := w.count(`SELECT count(*) FROM weather WHERE region = 'mazovia'`); n < 3 || w.price("fuelPoland").Value != sim.FuelCountries["PL"] || w.betweenBreakdowns() != sim.BetweenBreakdowns() {
+	if n := w.count(`SELECT count(*) FROM weather WHERE region = 'mazovia'`); n < 3 || w.price("fuelPoland").Value != sim.FuelCountries["PL"] || w.betweenBreakdowns() != sim.BetweenBreakdowns() || w.lookAfterNow() != lookAfter {
 		w.t.Errorf("%d days of weather, and fuel %+v", n, w.price("fuelPoland"))
 	}
 	w.park(1, "prague")

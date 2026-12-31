@@ -272,7 +272,7 @@ func (g *Game) whereToStop(p plan, fromStop *standing, now time.Time) (t turning
 	}
 	// It stops there in any case, but shortly after the departure somebody has only looked.
 	from := func(t turning, there time.Duration) turning {
-		t.JustLeft = !isLoaded && p.drivenBy(there) < lookAfter
+		t.JustLeft = !isLoaded && p.drivenBy(there) < g.lookAfterNow()
 		return t
 	}
 	if s.Stop > 0 && s.Way != sim.FromStop && (s.Kind == sim.Break || s.Kind == sim.Rest || s.Kind == sim.Refuel || s.Way == sim.ToStop) {
@@ -576,7 +576,7 @@ func (g *Game) stopOptions(ctx context.Context, tx pgx.Tx, r running, then *leg)
 	q := &o.quote
 	q.CanStop, q.Stop = true, t.Stop
 	if t.JustLeft {
-		q.LooksLater = &LooksLater{g.now().Add(lookPause).UnixMilli(), int(math.Ceil(g.clock.Real(lookAfter).Minutes()))}
+		q.LooksLater = &LooksLater{g.now().Add(lookPause).UnixMilli(), int(math.Ceil(g.clock.Real(g.lookAfterNow()).Minutes()))}
 	}
 	if t.Stop == nil {
 		q.City = &t.City
@@ -1093,7 +1093,7 @@ func (g *Game) opensAt(p plan, later *time.Time) *time.Time {
 	if later == nil || !later.After(p.departs) {
 		return nil
 	}
-	left := lookAfter
+	left := g.lookAfterNow()
 	for _, s := range p.segments {
 		if s.Kind != sim.Drive {
 			continue
