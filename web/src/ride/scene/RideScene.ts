@@ -191,6 +191,7 @@ export class RideScene {
     if (amount) scene.add((this.smoke = new Smoke(materials.smoke, this.truck.outlets, amount)).mesh);
 
     sun.castShadow = true;
+    sun.shadow.autoUpdate = false;
     sun.shadow.mapSize.setScalar(1024);
     sun.shadow.normalBias = 0.04;
     sun.shadow.bias = -0.0006;
@@ -290,11 +291,16 @@ export class RideScene {
     this.resize(this.size.width, this.size.height);
   }
 
+  private isShadowOld = false;
   private draw(now: number): void {
     // After a pause, such as in a page in the background, the land is somewhere else, and nobody sees a jerk.
     const wasAway = now - this.last > 300;
     this.last = now;
-    this.place(now, this.options.isCalm || wasAway);
+    const isAll = this.options.isCalm || wasAway;
+    this.place(now, isAll);
+    // The shadow moves with the truck and hardly changes, so every second picture is enough for it.
+    this.isShadowOld = isAll || !this.isShadowOld;
+    if (this.isShadowOld) this.sun.shadow.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -381,9 +387,18 @@ export class RideScene {
     this.sky.move(camera.position, origin.x, origin.z, seconds, this.air);
     this.sky.strike(this.air.isStormy && !options.isCalm ? flashAt(seconds) : null);
     this.fall(origin, speed, passed, at + (1 - above) * (shown.from.ahead / step));
+    // Every drop lies between two of a few places behind the truck. Asking the way for each of them would take much longer.
+    const behind = new Map<number, { x: number; y: number; z: number; dx: number; dz: number }>();
+    const placeAt = (n: number) => {
+      let spot = behind.get(n);
+      if (!spot) behind.set(n, (spot = { ...wayOf(at + n), y: scenery.heightAt(at + n) }));
+      return spot;
+    };
     this.spray.update((ahead, side) => {
-      const { x, z, dx, dz } = wayOf(at + ahead / step);
-      return [x - dz * side - origin.x, scenery.heightAt(at + ahead / step) - origin.y, z + dx * side - origin.z];
+      const n = Math.floor(ahead / step);
+      const [a, b, t] = [placeAt(n), placeAt(n + 1), ahead / step - n];
+      const mix = (from: number, to: number) => from + (to - from) * t;
+      return [mix(a.x - a.dz * side, b.x - b.dz * side) - origin.x, mix(a.y, b.y) - origin.y, mix(a.z + a.dx * side, b.z + b.dx * side) - origin.z];
     }, truck.ends[1], options.isCalm ? 3 : now / 1000, speed, Math.max(this.air.rain, 0.55 * this.air.snowfall, 0.3 * this.air.snow), [0.62, 0.66, 0.72].map((v) => v * (1 - 0.86 * this.night)));
 
     const flat = () => 0;

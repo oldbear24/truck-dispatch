@@ -98,7 +98,8 @@ export class Heaven {
     ...skyShader, side: BackSide, depthWrite: false, depthTest: false,
     uniforms: { uSky: { value: new Color() }, uHorizon: { value: new Color() }, uGlow: { value: new Color() }, uLit: { value: new Color() }, uDisc: { value: new Vector3(0, 1, 0) }, uDusk: { value: 0 }, uShine: { value: 0 }, uMoon: { value: 0 }, uPhase: { value: 2 }, uFlash: { value: new Vector3(1, 0, 0) } },
   });
-  private dome = new Mesh(new SphereGeometry(700, 24, 12), this.sky);
+  /** It ends a little below the horizon. Further down there is always land, and painting the sky behind it would only cost time. */
+  private dome = new Mesh(new SphereGeometry(700, 24, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), this.sky);
   private stars: Points<BufferGeometry, ShaderMaterial>;
   private clouds: InstancedMesh<BufferGeometry, ShaderMaterial>;
   private settled = { x: Infinity, z: 0, seconds: 0, cover: 0 };
