@@ -390,3 +390,28 @@ func TestADraftWithWrongSteps(t *testing.T) {
 		t.Errorf("without a driver, the draft is %+v", v)
 	}
 }
+
+// A rest at the end means that the truck stands still, so the dispatcher leaves it alone.
+func TestARestAtTheEndKeepsTheDispatcherAway(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	w.hire(900)
+	w.exec(`UPDATE truck SET is_planned = true WHERE id = 1`)
+	until := w.clock.now().Add(30 * time.Hour)
+	w.drafts(drivesTo("hamburg"), restsUntil(until))
+	must(t, w.bookDraft(keyA))
+	w.wantTrip("hamburg")
+	w.arrive()
+	w.exec(`DELETE FROM freight WHERE vehicle = 'truck'`)
+	good := w.offer("hamburg", "kiel", 3_000*sim.Euro, 9*day, 9*day)
+	must(t, w.SetDispatchRules(t.Context(), w.ours, 1, sim.DispatchRules{MinPerKm: 0, MaxEmptyKm: 0}))
+	w.events()
+	if k := w.truck(); k.CityID == nil || !w.onMarket(good) {
+		t.Errorf("the dispatcher does not wait: %+v", k)
+	}
+	var off time.Time
+	w.scan(&off, `SELECT hands_off_until FROM truck WHERE id = 1`)
+	if !off.Equal(until) {
+		t.Errorf("the dispatcher waits until %v, want %v", off, until)
+	}
+}
