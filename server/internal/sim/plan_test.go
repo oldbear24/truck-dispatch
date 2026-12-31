@@ -50,9 +50,19 @@ func TestMeasurePlans(t *testing.T) {
 		show := func(name string, h habits) {
 			o := plays(h)
 			percent, sure := more(o, today)
-			t.Logf("%-8s %2d trucks, %-52s %5.0f EUR, %+5.1f%% (+-%.1f), %4.1f%% late", p.name, trucks, name, o.perTruck, percent, sure, o.share(o.late))
+			t.Logf("%-8s %2d trucks, %-52s %5.0f EUR, %+5.1f%% (+-%.1f), %4.1f%% late, %4.1f%% third or later", p.name, trucks, name, o.perTruck, percent, sure, o.share(o.late), o.share(o.farAhead))
 		}
 		t.Logf("%-8s %2d trucks, %-52s %5.0f EUR, in %d companies, %4.1f%% late", p.name, trucks, "2 next loads, as today", today.perTruck, today.companies, today.share(today.late))
+		for n := 2; n <= 4; n++ {
+			h := wise
+			h.isPunctual, h.ahead, h.opens = true, n, 2
+			show(strconv.Itoa(n)+" next loads, until the next visit, if in time", h)
+			h.drafts = 8
+			show(strconv.Itoa(n)+" next loads, the same with pairs in a draft", h)
+		}
+		if os.Getenv("SHORT") != "" {
+			continue
+		}
 		for n := 1; n <= 5; n++ {
 			for _, opens := range []int{0, 2} {
 				if (n == 1 || n == 2) != (opens == 0) && n != 3 && n != 4 && n != 5 {

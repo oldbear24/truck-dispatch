@@ -229,6 +229,8 @@ type log struct {
 	parts  sim.Money     // what new parts cost
 	weight float64       // metres times tonnes on board
 	inShop time.Duration // for them
+
+	farAhead int // booked as the third next load or later
 }
 
 // add counts a trip that began, or could have begun, at some time.
@@ -286,6 +288,7 @@ func (l *log) addAll(o log) {
 	l.meters, l.emptyMeters, l.income = l.meters+o.meters, l.emptyMeters+o.emptyMeters, l.income+o.income
 	l.trips, l.late, l.breakdowns, l.troubles, l.answers = l.trips+o.trips, l.late+o.late, l.breakdowns+o.breakdowns, l.troubles+o.troubles, l.answers+o.answers
 	l.hours, l.parts, l.inShop, l.weight = l.hours+o.hours, l.parts+o.parts, l.inShop+o.inShop, l.weight+o.weight
+	l.farAhead += o.farAhead
 	l.fills, l.fuel, l.emergencies = l.fills+o.fills, l.fuel+o.fuel, l.emergencies+o.emergencies
 	l.closed, l.moved, l.stranded, l.warned = l.closed+o.closed, l.moved+o.moved, l.stranded+o.stranded, l.warned+o.warned
 }
@@ -801,7 +804,9 @@ func (f *firm) book(a *asset, j journey) {
 		slices.Reverse(legs)
 	}
 	j.fate = f.care.strikes(f.market, f.yard.spares(f.fate(legs, j.road), from, j), j.wear, driveOf(legs))
-	a.trips = append(a.trips, j)
+	if a.trips = append(a.trips, j); len(a.trips) > 3 {
+		f.log.farAhead++
+	}
 	if f.plansFuel {
 		f.planFuel(a)
 	}
