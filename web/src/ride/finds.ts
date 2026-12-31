@@ -42,7 +42,7 @@ function weightOf(thing: Standing, { ground, room, away, isHigh }: FreeSpot, { s
     case 'castle': return room >= 13 && away > 42 ? (ground === 'forest' ? 1.6 : 0.8) : 0;
     case 'windmill': return room >= 13 && away > 34 && ground === 'field' && !isHigh ? 1 : 0;
     // Storks fly to the south in autumn. They like wet meadows.
-    case 'stork': return ground === 'meadow' && away < 34 && (season === 'spring' || season === 'summer') && !isHigh ? 1 + air.rain : 0;
+    case 'stork': return ground === 'meadow' && away < 75 && (season === 'spring' || season === 'summer') && !isHigh ? 1 + air.rain : 0;
     case 'deer': return away < 40 ? (ground === 'forest' ? 1.4 : ground === 'meadow' ? 0.6 : 0) * (isTwilight ? 2 : 0.45) : 0;
     case 'tractor': return ground === 'field' && !isWinter && !isHigh && hour > 5 && hour < 21 ? 1.2 : 0;
     // It comes down from the mountains with the snow.
@@ -74,13 +74,13 @@ export function drivingAs(id: number, kind: string | undefined, { day, season, h
   return null;
 }
 
-/** A balloon that flies far away: metres from its middle place, and above the road. Only in calm and clear air, in the morning and in the evening. */
+/** A balloon that flies far away: metres from its middle place, and above the land. Only in calm and clear air, in the morning and in the evening. */
 export function balloonAt(cell: number, { day, season, hour, air }: Day): { side: number; ahead: number; up: number; shade: number } | null {
   const isTime = (hour > 6 && hour < 11) || (hour > 16.5 && hour < 20.5);
   if (!isTime || season === 'winter' || air.rain || air.snowfall || air.isStormy || air.fog > 0.3 || air.cover > 0.75) return null;
   if (chance(cell, day, 221) > 0.18) return null;
   // So far away and so low that one sees it from the side as well as from behind
-  return { side: 170 + 130 * chance(cell, day, 222), ahead: 60 * chance(cell, day, 223), up: 26 + 24 * chance(cell, day, 224), shade: chance(cell, day, 225) };
+  return { side: 225 + 95 * chance(cell, day, 222), ahead: 60 * chance(cell, day, 223), up: 13 + 13 * chance(cell, day, 224), shade: chance(cell, day, 225) };
 }
 
 /** Whether a train is on a part of a railway today. */
