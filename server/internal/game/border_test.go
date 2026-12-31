@@ -615,8 +615,12 @@ func TestAThirdLoadInAnOldWorld(t *testing.T) {
 				case err == nil && len(now) == 3 && now[2].FreightID == f.ID && !now[2].OpensMarket:
 					booked++
 					for i := range now[:2] {
-						now[i].CancelFee -= sim.CancelFee // of the third one
-						now[i].Fees.Loads = now[i].Fees.Loads[:len(now[i].Fees.Loads)-1]
+						third := now[i].Fees.Loads[len(now[i].Fees.Loads)-1]
+						if third.Why == FeeOld || (third.Why == FeeLater) != (now[i].FallsAt != nil) {
+							t.Errorf("the third load of truck %d costs %+v, until %v", k.ID, third, now[i].FallsAt)
+						}
+						now[i].CancelFee -= third.Fee
+						now[i].Fees.Loads, now[i].FallsAt, now[i].FallsTo = now[i].Fees.Loads[:len(now[i].Fees.Loads)-1], nil, nil
 					}
 				case errors.As(err, &none) && len(now) == 2:
 					refused++

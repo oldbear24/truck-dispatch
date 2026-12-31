@@ -400,8 +400,12 @@ func (g *Game) startNext(ctx context.Context, tx pgx.Tx, companyID, truckID int6
 	if _, err := tx.Exec(ctx, `UPDATE booking SET state = 'started' WHERE truck_id = $1 AND state = 'waiting' AND seq = 1`, truckID); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE booking SET seq = seq - 1 WHERE truck_id = $1 AND state = 'waiting'`, truckID); err != nil {
-		return err
+	// One after the other: two steps may not have the same number, not even for a moment, and one
+	// statement for all changes the rows in any order.
+	for seq := 2; seq <= len(loads); seq++ {
+		if _, err := tx.Exec(ctx, `UPDATE booking SET seq = seq - 1 WHERE truck_id = $1 AND state = 'waiting' AND seq = $2`, truckID, seq); err != nil {
+			return err
+		}
 	}
 	return g.depart(ctx, tx, truckID, g.follow(w, loads[:1])[0], nil)
 }

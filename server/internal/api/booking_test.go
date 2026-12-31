@@ -90,7 +90,7 @@ func TestNextLoadAndReport(t *testing.T) {
 				{"kind":"unload","leg":1,"startsAt":%[8]d,"endsAt":%[5]d,"driveFrom":3600000,"driveTo":3600000,"detour":null,"stop":null,"cause":null}],
 			"cargo":"steel","tonnes":24,"meters":2000,
 			"reward":123400,"income":123400,"costs":{"fuel":90,"tolls":40,"wages":5600,"upkeep":10,"dispatcher":0,"service":0,"fines":0},"profit":117660,
-			"dueAt":%[3]d,"departsAt":%[4]d,"arrivesAt":%[5]d,"byDispatcher":false,"cancelFee":5000,"cancelFees":[{"freightId":%[1]d,"fee":5000,"why":"first"}],"feeFallsAt":null,"trailer":{"id":1,"number":1,"kind":"curtain","takes":false,"leaves":null},"tooHeavy":0,"check":null,"fetches":null,
+			"dueAt":%[3]d,"departsAt":%[4]d,"arrivesAt":%[5]d,"byDispatcher":false,"cancelFee":5000,"cancelFees":[{"freightId":%[1]d,"fee":5000,"why":"first"}],"feeFallsAt":null,"feeFallsTo":null,"trailer":{"id":1,"number":1,"kind":"curtain","takes":false,"leaves":null},"tooHeavy":0,"check":null,"fetches":null,
 			"fuel":{"start":600,"burns":1,"end":599,"tank":600,"price":150,"stop":null,"extra":null,"chosen":false},"wear":null}`,
 			second, legs, start.Add(24*time.Hour).UnixMilli(), arrival, end, loads, drives, unloads))
 	}

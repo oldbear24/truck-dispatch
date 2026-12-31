@@ -3,6 +3,7 @@ package game
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -178,5 +179,34 @@ func TestAnAdminMovesATruckIntoTheMuseum(t *testing.T) {
 				t.Errorf("%d trailers are in two places", n)
 			}
 		})
+	}
+}
+
+// The same for a truck that stands in the museum already, while its company changes something else
+// there.
+func TestAnAdminTakesATruckOutOfTheMuseum(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	w.stands(1, sim.Museum, 2)
+	ctx, home := t.Context(), w.home().ID
+	first, second := w.has(w.ours, "bozena", "prague"), w.has(w.ours, "bozena", "prague")
+	m, err := w.Museum(ctx, w.ours, home)
+	must(t, err)
+	list := make([]*int64, len(m.Stands))
+	list[0] = &first
+	_, err = w.SetStands(ctx, w.ours, home, list, keyA)
+	must(t, err)
+	both := slices.Clone(list)
+	both[1] = &second
+	admin, museum := w.whileItWaits(func(tx pgx.Tx) error {
+		if _, err := w.pullOut(ctx, tx, first); err != nil {
+			return err
+		}
+		return w.leaveMuseum(ctx, tx, w.ours, first)
+	}, func() error { _, err := w.SetStands(ctx, w.ours, home, both, keyB); return err },
+		func(tx pgx.Tx) error { return park(ctx, tx, first, "berlin", w.main("berlin")) })
+	must(t, admin)
+	if n := w.count(`SELECT count(*) FROM museum_stand`); n != 0 || !errors.Is(museum, inOtherCity) {
+		t.Errorf("the museum shows %d trucks, and says %v", n, museum)
 	}
 }

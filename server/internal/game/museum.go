@@ -287,10 +287,12 @@ func (g *Game) SetStands(ctx context.Context, companyID, yardID int64, stands []
 			wanted[*id] = &all[i]
 		}
 		y := &yard{id: yardID, city: city}
-		var in, out []candidate
+		var in, out, stay []candidate
 		for _, c := range all {
 			isIn := c.yard != nil && *c.yard == yardID
 			switch {
+			case wanted[c.ID] != nil && isIn:
+				stay = append(stay, c)
 			case wanted[c.ID] != nil && !isIn:
 				if in = append(in, c); c.Type == sim.Truck.ID {
 					others--
@@ -305,7 +307,7 @@ func (g *Game) SetStands(ctx context.Context, companyID, yardID int64, stands []
 		slices.SortFunc(out, func(a, b candidate) int { return int(a.ID - b.ID) })
 		// An admin can have moved one of them a moment ago, so only what is read with its lock counts.
 		at := map[int64]whereabouts{}
-		both := append(slices.Clone(in), out...)
+		both := slices.Concat(in, out, stay)
 		slices.SortFunc(both, func(a, b candidate) int { return int(a.ID - b.ID) })
 		for _, c := range both {
 			w, err := locate(ctx, tx, companyID, c.ID)
@@ -313,6 +315,11 @@ func (g *Game) SetStands(ctx context.Context, companyID, yardID int64, stands []
 				return 0, err
 			}
 			at[c.ID] = w
+		}
+		for _, c := range stay {
+			if w := at[c.ID]; !w.isShown || w.city != city {
+				return 0, inOtherCity
+			}
 		}
 		for _, c := range in {
 			w := at[c.ID]

@@ -12,10 +12,12 @@ ALTER TABLE booking
     DROP CONSTRAINT booking_seq_check,
     ADD CONSTRAINT booking_seq_check CHECK (seq > 0);
 
--- Giving back more than one load in a real day costs more now. Loads that somebody has taken
--- before this version keep their old price.
-ALTER TABLE freight ADD COLUMN old_fee boolean NOT NULL DEFAULT false;
-UPDATE freight SET old_fee = true WHERE id IN (SELECT freight_id FROM booking WHERE state = 'waiting' UNION SELECT freight_id FROM trip WHERE state IN ('active', 'paused'));
+-- Giving loads back more than once in a real day costs more now. What somebody has taken before
+-- this version keeps its old price. That is true for every load that is there now, and whoever
+-- takes one from now on writes false. No row changes here: the oldest ones break a rule that is
+-- newer than they are, so nobody can write them again.
+ALTER TABLE freight ADD COLUMN old_fee boolean NOT NULL DEFAULT true;
+ALTER TABLE freight ALTER COLUMN old_fee SET DEFAULT false;
 
 -- When a company has given a load back the last time and paid for it.
 ALTER TABLE company ADD COLUMN gave_back_at timestamptz;
