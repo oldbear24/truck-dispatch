@@ -10,7 +10,7 @@ set -uo pipefail
 part=$1 parts=$2
 g=internal/game
 
-# A name, a file, and what sed changes in exactly one line of it.
+# A name, a file, and what sed changes in exactly one place of it.
 mistakes=(
 	"85 hours between breakdowns|$g/border.go|s/return sim.BetweenBreakdownsBefore/return sim.BetweenBreakdowns()/"
 	"92% for fuel in Poland|$g/prices.go|s/if g.isBeforePoland() {/if false {/"
@@ -18,7 +18,7 @@ mistakes=(
 	"a drought in Bydgoszcz and Warsaw|$g/drought.go|s/return slices.DeleteFunc(slices.Clone(RiverPorts), g.isBehind)/return slices.Clone(RiverPorts)/"
 	"a new city is the nearest one of a city|$g/border.go|s/return slices.DeleteFunc(slices.Clone(others), g.isBehind)/return others/"
 	"a new city is the nearest one of a stop|$g/stopping.go|s/if len(t.places) > 0 \&\& g.isOpen(id) {/if len(t.places) > 0 {/"
-	"old roads get shorter too early|$g/renew.go|s/if slices.Contains(closed, gr.id) {/if _ = closed; false {/"
+	"old roads get shorter too early|$g/renew.go|s/^\t\t\tisBehind = true$/&\n\t\t\tlevel++/"
 	"chance closes stops behind the border|$g/closures.go|s/return slices.DeleteFunc(slices.Clone(forTrucks()), .*/return forTrucks()/"
 )
 for luck in rng own worn used lookout; do # the border has luck of its own, see Config.Gates

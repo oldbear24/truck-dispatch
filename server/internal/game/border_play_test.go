@@ -202,6 +202,17 @@ type oldTable struct {
 // routeIDs are the names of roads for the page, which are pure chance.
 var routeIDs = regexp.MustCompile(`"routeId": "[0-9a-f-]{36}"`)
 
+// inZones are times that are stored as a text in the zone of the computer. The moment counts.
+var inZones = regexp.MustCompile(`"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)"`)
+
+func inUTC(text string) string {
+	at, err := time.Parse(`"`+time.RFC3339Nano+`"`, text)
+	if err != nil {
+		return text
+	}
+	return at.UTC().Format(`"` + time.RFC3339Nano + `"`)
+}
+
 // inTables reads all tables of a version, or the given ones. What the server works out in the
 // background for everybody does not count. A condition can leave out what is new.
 func (w *world) inTables(only map[string]oldTable, where map[string]string) map[string]oldTable {
@@ -230,7 +241,7 @@ func (w *world) inTables(only map[string]oldTable, where map[string]string) map[
 		var line string
 		for rows.Next() {
 			must(w.t, rows.Scan(&line))
-			x.lines = append(x.lines, routeIDs.ReplaceAllString(line, `"routeId": ""`))
+			x.lines = append(x.lines, inZones.ReplaceAllStringFunc(routeIDs.ReplaceAllString(line, `"routeId": ""`), inUTC))
 		}
 		must(w.t, rows.Err())
 		slices.Sort(x.lines)

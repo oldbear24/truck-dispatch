@@ -577,8 +577,8 @@ func (w *world) happened(log []string) map[string]int {
 // database are the same on every computer, because the ids of the roads and all luck follow from
 // them: in Czech, chemnitz comes after cottbus.
 //
-// In that time, there are 3 breakdowns, 47 jams, 27 weight checks, 86 closed stops, 4 adverts, 2 finds,
-// 38 loads against a drought and 18 new drivers, and 6 times somebody stops too soon. See
+// In that time, there are 2 breakdowns, 48 jams, 26 weight checks, 87 closed stops, 4 adverts, 2 finds,
+// 36 loads against a drought and 18 new drivers, and 3 times somebody stops too soon. See
 // .github/mistakes.sh for the mistakes that this test has to notice.
 func TestAClosedBorderChangesNothing(t *testing.T) {
 	t.Parallel()
