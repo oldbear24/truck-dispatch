@@ -15,7 +15,7 @@ type FeeReason string
 
 const (
 	FeeFirst FeeReason = "first" // the company has given nothing back in the last real day
-	FeeLater FeeReason = "later" // it has, or another load goes back together with this one
+	FeeLater FeeReason = "later" // it has
 	FeeOld   FeeReason = "old"   // agreed before version 0.21.0, so it stays
 )
 
@@ -29,7 +29,7 @@ type LoadFee struct {
 // Fees is the price for all loads that go back together, and how it is made up.
 type Fees struct {
 	Loads   []LoadFee `json:"cancelFees"`
-	FallsAt *int64    `json:"feeFallsAt"` // when the first of them costs less again, if nothing goes back until then. Null if it does not cost more now.
+	FallsAt *int64    `json:"feeFallsAt"` // when they cost less again, if nothing goes back until then. Null if they do not cost more now.
 
 	sum sim.Money
 }
@@ -50,9 +50,8 @@ func returnedOf(loads []booked) (list []returned) {
 	return list
 }
 
-// feesFor is the only place that knows the price. The loads go back in their order, and each one
-// counts for those after it. To let all loads of one click count as one, take the line with "again
-// = true" away.
+// feesFor is the only place that knows the price. All loads that go back together count as one
+// time, so they do not make each other more expensive.
 func (g *Game) feesFor(loads []returned, last *time.Time) Fees {
 	f := Fees{Loads: []LoadFee{}}
 	again := last != nil && last.Add(sim.CancelFeeFalls).After(g.now())
@@ -62,12 +61,8 @@ func (g *Game) feesFor(loads []returned, last *time.Time) Fees {
 		case l.isOld:
 			fee.Fee, fee.Why = l.agreed, FeeOld
 		case again:
-			if fee.Fee, fee.Why = g.laterFee, FeeLater; f.FallsAt == nil && f.sum == 0 {
-				f.FallsAt = new(last.Add(sim.CancelFeeFalls).UnixMilli())
-			}
-		}
-		if fee.Fee > 0 {
-			again = true
+			fee.Fee, fee.Why = g.laterFee, FeeLater
+			f.FallsAt = new(last.Add(sim.CancelFeeFalls).UnixMilli())
 		}
 		f.Loads, f.sum = append(f.Loads, fee), f.sum+fee.Fee
 	}

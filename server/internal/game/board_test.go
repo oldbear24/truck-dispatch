@@ -48,7 +48,7 @@ func TestTwoNextLoadsGoAsQuoted(t *testing.T) {
 	}
 	for i, n := range []*NextView{w.truck().Next, w.truck().AfterNext} {
 		q := []Quote{a, b}[i]
-		if n.DepartsAt != q.DepartsAt || n.ArrivesAt != q.ArrivesAt || n.Profit != q.Profit || n.CancelFee != []sim.Money{sim.CancelFee + sim.LaterCancelFee, sim.CancelFee}[i] || !reflect.DeepEqual(n.Segments, q.Segments) {
+		if n.DepartsAt != q.DepartsAt || n.ArrivesAt != q.ArrivesAt || n.Profit != q.Profit || n.CancelFee != sim.CancelFee*sim.Money(2-i) || !reflect.DeepEqual(n.Segments, q.Segments) {
 			t.Errorf("next load %d = %+v, quoted %+v", i, n, q)
 		}
 	}

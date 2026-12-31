@@ -162,12 +162,12 @@ func TestStopOnTheWayToALoad(t *testing.T) {
 	w.book(second, keyB)
 	w.steps(time.Hour)
 	q := w.stopQuote()
-	if c := q.Choices; len(c) != 1 || c[0].ID != stopHere || c[0].Parts != (StopParts{sim.CancelFee, sim.LaterCancelFee, 0}) || c[0].Price != sim.CancelFee+sim.LaterCancelFee || c[0].NextLoads != 1 || q.Stop.ID != along[2].ID {
+	if c := q.Choices; len(c) != 1 || c[0].ID != stopHere || c[0].Parts != (StopParts{sim.CancelFee, sim.CancelFee, 0}) || c[0].Price != 2*sim.CancelFee || c[0].NextLoads != 1 || q.Stop.ID != along[2].ID {
 		t.Fatalf("quote = %+v", q)
 	}
 	cash := w.cash()
 	w.stop(stopHere, 1)
-	if w.cash() != cash-sim.CancelFee-sim.LaterCancelFee || !w.onMarket(first) || !w.onMarket(second) || w.truck().Next != nil {
+	if w.cash() != cash-2*sim.CancelFee || !w.onMarket(first) || !w.onMarket(second) || w.truck().Next != nil {
 		t.Errorf("it has cost %d. On the market: %v, %v. Next: %+v", cash-w.cash(), w.onMarket(first), w.onMarket(second), w.truck().Next)
 	}
 	w.untilThere(q)

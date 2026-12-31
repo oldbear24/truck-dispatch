@@ -31,8 +31,9 @@ func (w *world) nextOf(truck int64) *NextView {
 	return list[0].Next
 }
 
-// The first load that a company gives back in a real day costs less than all further ones,
-// whatever truck has it. Each one begins the day again.
+// The first time that a company gives loads back in a real day costs less than all further times,
+// whatever truck has them. Loads that go back together count as one time. Each time begins the day
+// again.
 func TestGivingBackMoreCostsMore(t *testing.T) {
 	w := newWorld(t)
 	w.quiet()
@@ -82,7 +83,7 @@ func TestGivingBackMoreCostsMore(t *testing.T) {
 			t.Errorf("it has cost %d, want %d", cash-w.cash(), fee)
 		}
 	}
-	prices("first 50, later 75, later 75", "first 50")
+	prices("first 50, first 50, first 50", "first 50")
 	gives(1, w.truck().Steps[2].FreightID, 50*sim.Euro) // on the 4th at noon
 	prices("later 75, later 75, until 5 12:00", "later 75, until 5 12:00")
 
@@ -112,18 +113,31 @@ func TestGivingBackMoreCostsMore(t *testing.T) {
 	w.clock.advance(25 * time.Hour)
 	book(1, "hamburg", "kiel", "berlin", "prague")
 	w.exec(`UPDATE freight SET old_fee = true WHERE id IN (SELECT freight_id FROM booking WHERE state = 'waiting' AND truck_id = 1 AND seq < 3)`)
-	prices("old 50, old 50, later 75", "first 50")
+	prices("old 50, old 50, first 50", "first 50")
 	w.exec(`UPDATE booking SET fee = 0 WHERE state = 'waiting' AND truck_id = 1 AND seq = 1`) // from before there was a fee
-	prices("old 0, old 50, later 75", "first 50")
-	gives(1, w.nextOf(1).FreightID, 125*sim.Euro)
+	prices("old 0, old 50, first 50", "first 50")
+	gives(1, w.nextOf(1).FreightID, 100*sim.Euro)
 	prices("", "later 75, until 8 12:00")
+
+	// Three with one click, the first time and soon after another one.
+	w.clock.advance(24 * time.Hour)
+	w.events()
+	book(1, "hamburg", "kiel", "berlin", "prague")
+	gives(1, w.nextOf(1).FreightID, 150*sim.Euro)
+	book(1, "hamburg", "kiel", "berlin", "prague")
+	prices("later 75, later 75, later 75, until 9 12:00", "later 75, until 9 12:00")
+	w.exec(`UPDATE freight SET old_fee = true WHERE id IN (SELECT freight_id FROM booking WHERE state = 'waiting' AND truck_id = 1 AND seq = 2)`)
+	prices("later 75, old 50, later 75, until 9 12:00", "later 75, until 9 12:00")
+	w.exec(`UPDATE freight SET old_fee = false`)
+	gives(1, w.nextOf(1).FreightID, 225*sim.Euro)
 	if n := w.count(`SELECT count(*) FROM freight WHERE old_fee AND company_id IS NOT NULL`); n != 0 {
 		t.Errorf("%d loads are old and nobody has them", n)
 	}
 	w.wantBooksInOrder()
 }
 
-// A trip that ends before its load costs the same as giving a load back.
+// A trip that ends before its load costs the same as giving a load back, together with its next
+// loads.
 func TestStoppingFollowsTheFee(t *testing.T) {
 	w := newWorld(t)
 	w.quiet()
@@ -140,11 +154,11 @@ func TestStoppingFollowsTheFee(t *testing.T) {
 			t.Errorf("stopping costs %+v, want %s", c, want)
 		}
 	}
-	price("first 50, later 75", 50*sim.Euro, 75*sim.Euro)
+	price("first 50, first 50", 50*sim.Euro, 50*sim.Euro)
 	w.exec(`UPDATE company SET gave_back_at = $2 WHERE id = $1`, w.ours, w.clock.now().Add(-time.Hour))
 	price("later 75, later 75, until 5 11:00", 75*sim.Euro, 75*sim.Euro)
 	w.exec(`UPDATE freight SET old_fee = true WHERE id = $1`, first)
-	price("old 50, later 75", 50*sim.Euro, 75*sim.Euro)
+	price("old 50, later 75, until 5 11:00", 50*sim.Euro, 75*sim.Euro)
 	cash := w.cash()
 	w.stop(stopHere, 1)
 	if w.cash() != cash-125*sim.Euro || !w.onMarket(first) || !w.onMarket(second) {

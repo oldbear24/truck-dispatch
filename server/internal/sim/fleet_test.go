@@ -195,8 +195,9 @@ type firm struct {
 	trailers []*trailer
 	bought   []time.Duration // when the second truck came, the third and so on
 	lowest   sim.Money
-	wage     time.Duration // when the dispatcher gets the next one
-	at       time.Duration // now, and not only in full hours
+	wage     time.Duration  // when the dispatcher gets the next one
+	at       time.Duration  // now, and not only in full hours
+	gaveBack *time.Duration // when it has given a load back the last time, nil for never
 	log      log
 	aid      []delivery                      // loads that helped somebody
 	study    func(a *asset, stopped journey) // of every breakdown and heavy load, when it is not yet known
@@ -877,7 +878,9 @@ func (f *firm) emptyTo(from spot, to int, k sim.TrailerKind) offer {
 func (f *firm) peek(a *asset, list []option) []option {
 	slices.SortStableFunc(list, func(x, y option) int { return cmp.Compare(y.points, x.points) })
 	list = list[:min(len(list), f.peeks)]
-	f.cash -= f.fee * sim.Money(max(len(list)-1, 0))
+	for range len(list) - 1 {
+		f.cash -= f.givesBack()
+	}
 	for i, o := range list {
 		best := math.Inf(-1)
 		for _, then := range f.options(a, o.ends, []int{o.ends.city}) {
@@ -886,6 +889,20 @@ func (f *firm) peek(a *asset, list []option) []option {
 		list[i].points = best
 	}
 	return list
+}
+
+// givesBack returns what a load costs that goes back now. The first one in a real day costs less
+// than all others, and each one begins the day again.
+func (f *firm) givesBack() sim.Money {
+	if f.fee == 0 {
+		return 0
+	}
+	fee := f.fee
+	if f.gaveBack != nil && f.at-*f.gaveBack < sim.CancelFeeFalls*sim.DefaultSpeed {
+		fee = sim.LaterCancelFee
+	}
+	f.gaveBack = new(f.at)
+	return fee
 }
 
 // draft does the same without booking anything: it knows only the markets that are open. What

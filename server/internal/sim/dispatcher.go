@@ -24,8 +24,9 @@ const (
 	// simulation in the tests shows that this would pay.
 	CancelFee = 50 * Euro
 
-	// LaterCancelFee is that for every load after it, until the company has given nothing back for
-	// CancelFeeFalls of real time. With 62 cities, the first fee alone is too little.
+	// LaterCancelFee is that for each load if the company does it again, until it has given nothing
+	// back for CancelFeeFalls of real time. Loads that go back together count as one time. With 62
+	// cities, the first fee alone is too little.
 	LaterCancelFee = 75 * Euro
 	CancelFeeFalls = 24 * time.Hour
 )

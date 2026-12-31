@@ -615,7 +615,7 @@ func TestAThirdLoadInAnOldWorld(t *testing.T) {
 				case err == nil && len(now) == 3 && now[2].FreightID == f.ID && !now[2].OpensMarket:
 					booked++
 					for i := range now[:2] {
-						now[i].CancelFee -= sim.LaterCancelFee // the third one is new, and goes back together with others
+						now[i].CancelFee -= sim.CancelFee // of the third one
 						now[i].Fees.Loads = now[i].Fees.Loads[:len(now[i].Fees.Loads)-1]
 					}
 				case errors.As(err, &none) && len(now) == 2:
