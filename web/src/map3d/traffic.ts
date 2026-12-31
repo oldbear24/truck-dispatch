@@ -7,7 +7,7 @@ import { widthOf } from './widths';
 
 // Cars and trucks that drive on the real roads of the map. They are only there to give it life: the sample knows no real trips.
 
-interface Road { points: Float32Array; decks: Float32Array | null; along: Float32Array; long: number; isOneWay: boolean; side: number; kmh: number; x: number; z: number }
+interface Road { gates: { id: string; from: number; to: number }[]; points: Float32Array; decks: Float32Array | null; along: Float32Array; long: number; isOneWay: boolean; side: number; kmh: number; x: number; z: number }
 interface Vehicle { road: Road; at: number; way: 1 | -1; speed: number; isTruck: boolean }
 
 const box = (w: number, h: number, d: number, x: number, y: number) => new BoxGeometry(w, h, d).toNonIndexed().translate(x, y + h / 2, 0);
@@ -61,13 +61,13 @@ export class Traffic {
 
   /** The roads of a tile, whose corner is at a place in the large frame. */
   add(key: string, x: number, z: number, lanes: Lane[]): void {
-    const roads = lanes.flatMap(({ kind, points, decks, isOneWay }): Road[] => {
+    const roads = lanes.flatMap(({ kind, points, decks, isOneWay, gates }): Road[] => {
       const along = new Float32Array(points.length / 2);
       for (let i = 1; i < along.length; i++) along[i] = along[i - 1]! + Math.hypot(points[i * 2]! - points[i * 2 - 2]!, points[i * 2 + 1]! - points[i * 2 - 1]!);
       const long = along.at(-1)!;
       if (long < 30) return [];
       const middle = Math.floor(points.length / 4) * 2;
-      return [{ points, decks, along, long, isOneWay, side: widthOf[kind] * (isOneWay ? 0.22 : 0.25), kmh: kind === 'motorway' ? 115 : kind === 'trunk' ? 80 : 52, x: x + points[middle]!, z: z + points[middle + 1]! }];
+      return [{ gates: gates.map((g) => ({ ...g, id: `${key} ${g.id}` })), points, decks, along, long, isOneWay, side: widthOf[kind] * (isOneWay ? 0.22 : 0.25), kmh: kind === 'motorway' ? 115 : kind === 'trunk' ? 80 : 52, x: x + points[middle]!, z: z + points[middle + 1]! }];
     });
     this.tiles.set(key, { x, z, roads });
     for (const road of roads) for (const way of road.isOneWay ? [1] as const : [1, -1] as const) {
@@ -97,7 +97,7 @@ export class Traffic {
   }
 
   /** Moves everything on, and places it around the middle of the view. */
-  step(seconds: number, middle: { x: number; z: number }, reach: number, heightAt: (x: number, z: number) => number | null, base: { x: number; z: number }): void {
+  step(seconds: number, middle: { x: number; z: number }, reach: number, heightAt: (x: number, z: number) => number | null, base: { x: number; z: number }, isClosed: (gate: string) => boolean): void {
     this.since += seconds;
     if (this.since > 0.5 || this.count !== this.tiles.size) {
       [this.since, this.count, this.near] = [0, this.tiles.size, []];
@@ -131,8 +131,16 @@ export class Traffic {
     }
     this.ownPlace = null;
     const [counts, dark] = [{ cars: 0, trucks: 0 }, { cars: 0, trucks: 0 }];
+    const onRoad = new Map<Road, Vehicle[]>();
+    for (const v of this.vehicles) { const list = onRoad.get(v.road); if (list) list.push(v); else onRoad.set(v.road, [v]); }
     for (const v of this.vehicles) {
-      v.at += (v.way * seconds * this.quick * v.speed * v.road.kmh * (v.isTruck ? 0.85 : 1)) / 3.6;
+      // Nobody drives through a closed barrier or into somebody else.
+      let free = Infinity;
+      const front = v.isTruck ? 8.4 : 2.6;
+      for (const { id, from, to } of v.road.gates) { const far = ((v.way > 0 ? from : to) - v.at) * v.way; if (far > 0 && far < free && isClosed(id)) free = far - 1.5; }
+      for (const other of onRoad.get(v.road)!) { const far = (other.at - v.at) * v.way; if (other !== v && other.way === v.way && far > 0 && far - (other.isTruck ? 9.6 : 2.6) - 2 < free) free = far - (other.isTruck ? 9.6 : 2.6) - 2; }
+      const wish = (seconds * this.quick * v.speed * v.road.kmh * (v.isTruck ? 0.85 : 1)) / 3.6;
+      v.at += v.way * Math.max(0, Math.min(wish, wish * Math.max(0.08, (free - front) / (14 * this.quick)), free - front));
       if (v.at < 0 || v.at > v.road.long) {
         const corner = corners.get(v.road)!;
         const i = v.at < 0 ? 0 : v.road.points.length - 2;

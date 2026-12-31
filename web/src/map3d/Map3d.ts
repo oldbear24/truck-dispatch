@@ -6,6 +6,7 @@ import {
 import { LngLat, type LngLatLike, type Map as MapLibre, Point } from 'maplibre-gl';
 import { type Hour, isSlow, type OnLand } from '../map/land';
 import { Fleet } from './fleet';
+import { Planes } from './planes';
 import { Routes } from './routes';
 import { type Frame, tileOf, zoom as tileZoom } from '../ride/path';
 import { createShape } from '../ride/scene/shapes';
@@ -14,6 +15,7 @@ import { type Block, cells, heightIn, perTile } from './make';
 import { groundSkin, houseSkin, lamps } from './skins';
 import type { Place } from './tile';
 import { Traffic } from './traffic';
+import { Trains } from './trains';
 import type { Answer, Order } from './worker';
 
 // The land in 3D over the normal map. Its camera is always exactly the camera of the map, so signs on the map stay where they are.
@@ -75,6 +77,8 @@ export class Map3d {
   private skins = { houses: houseSkin(), trees: new MeshLambertMaterial({ vertexColors: true }), vehicles: new MeshLambertMaterial({ vertexColors: true }) };
   private shapes = { fir: createShape('fir', false, false), leafy: createShape('leafy', false, false) };
   private traffic: Traffic;
+  private trains: Trains;
+  private planes: Planes;
   private fleet = new Fleet();
   private routes = new Routes();
   private vehicles: readonly OnLand[] = [];
@@ -127,8 +131,10 @@ export class Map3d {
     this.plain.frustumCulled = false;
     this.plain.position.y = -60;
     this.traffic = new Traffic(this.skins.vehicles, this.isSmall ? 50 : 130);
-    this.moving.add(...this.traffic.under, this.traffic.cars, this.traffic.trucks, this.traffic.own);
-    this.scene.add(this.fleet.group, this.routes.group, this.farLand, this.land, this.moving, this.plain, this.sun, this.sun.target, this.soft);
+    this.trains = new Trains(this.skins.vehicles, this.isSmall ? 1 : 4);
+    this.planes = new Planes(this.skins.vehicles, this.isSmall ? 1 : 3, this.isSmall ? 1 : 2);
+    this.moving.add(this.trains.group, ...this.traffic.under, this.traffic.cars, this.traffic.trucks, this.traffic.own);
+    this.scene.add(this.planes.group, this.fleet.group, this.routes.group, this.farLand, this.land, this.moving, this.plain, this.sun, this.sun.target, this.soft);
     this.scene.fog = new Fog('#ffffff', 1, 2);
     this.setHour('day');
     this.loop = this.loop.bind(this);
@@ -157,6 +163,7 @@ export class Map3d {
     this.scene.background = new Color(h.air);
     this.plain.material.color.set('#94a071').multiplyScalar(hour === 'night' ? 0.12 : hour === 'evening' ? 0.75 : 1);
     lamps.value = h.lamps;
+    this.bright = hour === 'night' ? 0.22 : hour === 'evening' ? 0.85 : 1;
     this.isShadowOld = true;
   }
   private toLand = (at: readonly [number, number]): { x: number; z: number } => {
@@ -214,6 +221,8 @@ export class Map3d {
   /** How many times quicker than in real life the vehicles are. */
   set quick(times: number) { this.traffic.quick = times; }
 
+  private bright = 1;
+  private lean = { x: 0, z: 0 };
   private from = new Vector3(0, 1, 0);
   private isShadowOld = true;
 
@@ -235,7 +244,9 @@ export class Map3d {
     if (this.come.length && now - this.taken > 14) { this.taken = now; this.take(this.come.shift()!); }
     this.look(zoom);
     this.traffic.own.visible = this.hasGuest;
-    this.traffic.step(seconds, this.middle, Math.min(2600, this.reach), this.heightAt, this.base);
+    this.traffic.step(seconds, this.middle, Math.min(2600, this.reach), this.heightAt, this.base, (gate) => this.trains.isClosed(gate));
+    if (this.moving.visible) this.trains.step(seconds, this.traffic.quick, this.middle, Math.min(3800, this.reach), this.heightAt, this.base, this.vehicles.map((v) => this.toLand(v.at)));
+    this.planes.step(seconds, this.traffic.quick, this.middle, this.horizon * 0.6, this.heightAt, this.base, this.bright, this.lean);
     this.showGame(now);
     // It is drawn a little before one sees it, so that the land goes to the graphics card bit by bit and not all at once.
     this.renderer.render(this.scene, this.camera);
@@ -285,6 +296,7 @@ export class Map3d {
     const far = (high / 2 / Math.tan((fov * Math.PI) / 360)) * perPixel;
     const [pitch, bearing] = [(map.getPitch() * Math.PI) / 180, (map.getBearing() * Math.PI) / 180];
     const [dx, dz] = [Math.sin(bearing), -Math.cos(bearing)];
+    this.lean = { x: -dx * Math.tan(pitch), z: -dz * Math.tan(pitch) };
     camera.fov = fov;
     camera.near = Math.max(0.6, far * 0.05);
     camera.far = far * 5 + 70_000;
@@ -509,6 +521,7 @@ export class Map3d {
     if (answer.did === 'tile') {
       const { frame } = this;
       this.traffic.add(`${answer.x} ${answer.y}`, (answer.x - frame.left) * frame.size, (answer.y - frame.top) * frame.size, answer.lanes);
+      this.trains.add((answer.x - frame.left) * frame.size, (answer.y - frame.top) * frame.size, `${answer.x} ${answer.y}`, answer.tracks, answer.gates);
       return this.name(answer);
     }
     if (answer.did === 'far') {

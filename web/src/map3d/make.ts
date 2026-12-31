@@ -3,7 +3,8 @@ import { placeOnMap } from '../ride/relief';
 import { type FineRelief, steeper } from './fine';
 import { type Box, type Points } from '../ride/tiles';
 import { addRaised, deckOf, holeOf } from './bridges';
-import { addCrossing } from './crossings';
+import { addCrossing, postOf } from './crossings';
+import type { GateAt, Track } from './trains';
 import { Grid } from './grid';
 import { addBuilding, addCar, addHouse, addWagon } from './houses';
 import { type Solid, SolidBuilder } from './solid';
@@ -372,13 +373,29 @@ export class TileMaker {
     return canvas.transferToImageBitmap();
   }
 
+  /** The main railways, for trains. */
+  tracks(): Track[] {
+    return this.tile.ways.filter((w) => w.kind === 'rail' && !w.isSiding).map((way) => {
+      const edges = this.town.raised.get(way);
+      if (!edges) return { points: new Float32Array(way.points), decks: null };
+      const deck = deckOf(way, edges, (x, z) => this.highAt(x, z));
+      return { points: new Float32Array(deck.flatMap((p) => [p.x, p.z])), decks: new Float32Array(deck.map((p) => (Math.abs(p.lift) > 0.2 ? p.y + 0.2 : NaN))) };
+    });
+  }
+
+  /** Where barriers close when a train comes. */
+  gates(): GateAt[] {
+    return this.town.crossings.flatMap((c, id) => (c.road.kind === 'track' ? [] : [{ id: String(id), x: (c.ends[0].x + c.ends[1].x) / 2, z: (c.ends[0].z + c.ends[1].z) / 2, posts: [postOf(c, 0), postOf(c, 1)], long: widthOf[c.road.kind] / 2 + 1.4 }]));
+  }
+
   /** Roads on which others drive, in metres from the corner of the tile. `decks` has the height above the sea where a road does not lie on the land. */
-  lanes(): { kind: WayKind; points: Float32Array; decks: Float32Array | null; isOneWay: boolean }[] {
+  lanes(): { kind: WayKind; points: Float32Array; decks: Float32Array | null; isOneWay: boolean; gates: { id: string; from: number; to: number }[] }[] {
     return this.tile.ways.filter((w) => ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'].includes(w.kind) && (!w.isTunnel || this.town.raised.has(w))).map((way) => {
       const edges = this.town.raised.get(way);
-      if (!edges) return { kind: way.kind, isOneWay: way.isOneWay, points: new Float32Array(way.points), decks: null };
+      const gates = this.town.crossings.flatMap((c, id) => (c.road === way ? [{ id: String(id), from: c.from, to: c.to }] : []));
+      if (!edges) return { kind: way.kind, isOneWay: way.isOneWay, points: new Float32Array(way.points), decks: null, gates };
       const deck = deckOf(way, edges, (x, z) => this.highAt(x, z));
-      return { kind: way.kind, isOneWay: way.isOneWay, points: new Float32Array(deck.flatMap((p) => [p.x, p.z])), decks: new Float32Array(deck.map((p) => (p.lift > 0.2 ? p.y + 0.2 : p.lift < -0.2 ? p.y + 0.1 : NaN))) };
+      return { gates, kind: way.kind, isOneWay: way.isOneWay, points: new Float32Array(deck.flatMap((p) => [p.x, p.z])), decks: new Float32Array(deck.map((p) => (p.lift > 0.2 ? p.y + 0.2 : p.lift < -0.2 ? p.y + 0.1 : NaN))) };
     });
   }
 }

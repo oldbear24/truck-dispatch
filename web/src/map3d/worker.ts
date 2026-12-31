@@ -4,11 +4,12 @@ import { placeOnMap, Relief } from '../ride/relief';
 import { FineRelief } from './fine';
 import { createFar, type Far } from './far';
 import { type Block, TileMaker } from './make';
+import type { GateAt, Track } from './trains';
 import { decode, type Place, type Tile, type WayKind } from './tile';
 
 export type Order = { do: 'far'; key: string; x: number; y: number; pixels: number } | { do: 'begin'; map: string; heights: string; size: number; isByCard: boolean } | { do: 'block'; key: string; x: number; y: number; column: number; row: number; pixels: number; isNear: boolean } | { do: 'paint'; key: string; x: number; y: number; column: number; row: number; pixels: number };
-export interface Lane { kind: WayKind; points: Float32Array; decks: Float32Array | null; isOneWay: boolean }
-export type Answer = { did: 'far'; key: string; x: number; y: number; far: Far; pixels: number; places: Place[] } | { did: 'block'; key: string; block: Block; picture: ImageBitmap; pixels: number; isNear: boolean; ms: number; paintMs: number } | { did: 'paint'; key: string; picture: ImageBitmap; pixels: number } | { did: 'tile'; x: number; y: number; places: Place[]; lanes: Lane[] } | { did: 'nothing'; key: string };
+export interface Lane { kind: WayKind; points: Float32Array; decks: Float32Array | null; isOneWay: boolean; gates: { id: string; from: number; to: number }[] }
+export type Answer = { did: 'far'; key: string; x: number; y: number; far: Far; pixels: number; places: Place[] } | { did: 'block'; key: string; block: Block; picture: ImageBitmap; pixels: number; isNear: boolean; ms: number; paintMs: number } | { did: 'paint'; key: string; picture: ImageBitmap; pixels: number } | { did: 'tile'; x: number; y: number; places: Place[]; lanes: Lane[]; tracks: Track[]; gates: GateAt[] } | { did: 'nothing'; key: string };
 
 const page = self as unknown as { onmessage: (e: MessageEvent<Order>) => void; postMessage: (answer: Answer, transfer?: Transferable[]) => void };
 let [map, relief, size]: [PMTiles | null, FineRelief | null, number] = [null, null, 0];
@@ -45,7 +46,7 @@ function makerOf(x: number, y: number): Promise<TileMaker | null> {
       const tile = await tileOf(x, y);
       if (!tile) return null;
       const made = new TileMaker(tile, x, y, relief!);
-      page.postMessage({ did: 'tile', x, y, places: made.places, lanes: made.lanes() });
+      page.postMessage({ did: 'tile', x, y, places: made.places, lanes: made.lanes(), tracks: made.tracks(), gates: made.gates() });
       return made;
     })();
     maker.catch(() => makers.delete(key));

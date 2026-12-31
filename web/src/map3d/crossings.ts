@@ -12,6 +12,9 @@ export interface Crossing {
   ends: readonly [End, End];
   /** The parts of the rails that lie in the road. */
   rails: Points[];
+  /** Both ends again, in metres along the road. */
+  from: number;
+  to: number;
 }
 interface End { x: number; z: number; dx: number; dz: number }
 
@@ -58,14 +61,14 @@ export function findCrossings(tile: Tile, raised: ReadonlyMap<Way, readonly Edge
     for (let i = 0; i < hits.length;) {
       let last = i;
       while (last + 1 < hits.length && hits[last + 1]!.at - hits[last]!.at < together) last++;
-      found.push({ road, ends: [place(hits[i]!.at - before), place(hits[last]!.at + before)], rails: hits.slice(i, last + 1).map((h) => h.rail) });
+      found.push({ road, ends: [place(hits[i]!.at - before), place(hits[last]!.at + before)], rails: hits.slice(i, last + 1).map((h) => h.rail), from: hits[i]!.at - before, to: hits[last]!.at + before });
       i = last + 1;
     }
   }
   return found;
 }
 
-const [white, red, grey, black, lamp] = ['#f0efea', '#c2352b', '#8d9296', '#1d2124', '#ff4a35'].map(hex) as [Colour, Colour, Colour, Colour, Colour];
+const [white, red, grey, black] = ['#f0efea', '#c2352b', '#8d9296', '#1d2124'].map(hex) as [Colour, Colour, Colour, Colour];
 
 /** A bar from one place to another. */
 function bar(to: SolidBuilder, a: readonly [number, number, number], b: readonly [number, number, number], thick: number, colour: Colour): void {
@@ -82,7 +85,10 @@ function bar(to: SolidBuilder, a: readonly [number, number, number], b: readonly
   for (let i = 0; i < 4; i++) { const k = (i + 1) % 4; to.face([...corner(a, i), ...corner(a, k), ...corner(b, k), ...corner(b, i)], colour, parts.plain); to.face([...corner(b, i), ...corner(b, k), ...corner(a, k), ...corner(a, i)], colour, parts.plain); }
 }
 
-/** Barriers that are open, with lights and signs, on both sides of the railway. */
+/** Where the post of a barrier stands: on the right side of whoever comes. */
+export const postOf = ({ road, ends }: Crossing, i: 0 | 1): End => { const { x, z, dx, dz } = ends[i]; const way = i ? -1 : 1; const out = widthOf[road.kind] / 2 + 1.1; return { x: x - dz * way * out, z: z + dx * way * out, dx: dx * way, dz: dz * way }; };
+
+/** Posts and signs on both sides of the railway. */
 export function addCrossing(to: SolidBuilder, { road, ends }: Crossing, box: Box, landAt: (x: number, z: number) => number): void {
   const half = widthOf[road.kind] / 2;
   ends.forEach((end, i) => {
@@ -99,12 +105,7 @@ export function addCrossing(to: SolidBuilder, { road, ends }: Crossing, box: Box
     for (const k of [1, -1]) { bar(to, at(-0.1, 2.75, -0.6 * k), at(-0.1, 3.45, 0.6 * k), 0.17, white); for (const e of [1, -1]) bar(to, at(-0.12, 3.1 + 0.27 * e, 0.46 * k * e), at(-0.12, 3.1 + 0.35 * e, 0.6 * k * e), 0.18, red); }
     if (road.kind === 'track') return;
     bar(to, at(-0.02, 2.2, -0.5), at(-0.02, 2.2, 0.5), 0.34, black);
-    for (const k of [1, -1]) bar(to, at(-0.24, 2.2, 0.28 * k), at(-0.16, 2.2, 0.28 * k), 0.22, lamp);
-    // The barrier stands almost upright, because no train comes.
+    // The lamps and the barrier move, so they are not a part of the land, see trains.ts.
     bar(to, at(0.7, -0.3, 0), at(0.7, 1.25, 0), 0.5, grey);
-    const long = half + 1.6;
-    const [lean, count] = [1.2, 5];
-    const tip = (part: number) => at(0.7, 1.1 + Math.sin(lean) * long * part, -Math.cos(lean) * long * part);
-    for (let k = 0; k < count; k++) bar(to, tip(k / count), tip((k + 1) / count), 0.17, k % 2 ? white : red);
   });
 }
