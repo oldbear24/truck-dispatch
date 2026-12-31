@@ -6,11 +6,12 @@ import { type Box, type Points } from '../ride/tiles';
 import { addRaised, deckOf, holeOf } from './bridges';
 import { addCrossing, postOf } from './crossings';
 import type { GateAt, Track } from './trains';
+import type { Site } from './yards';
 import { Grid } from './grid';
 import { addBuilding, addCar, addHouse, addWagon } from './houses';
 import { type Solid, SolidBuilder } from './solid';
 import { type Building, type Ground, grounds, type Place, type Tile, type Way, type WayKind } from './tile';
-import { coreOf, createTown, type House, isRoad, rectangle, shifted, sideTracks, type Town, trackApart } from './town';
+import { coreOf, createTown, type House, type Lot, isRoad, rectangle, shifted, sideTracks, type Town, trackApart } from './town';
 import { widthOf } from './widths';
 
 // One block of land, ready to be drawn: its shape, a picture of its ground, its houses and its trees. A tile has eight blocks along each side.
@@ -35,8 +36,8 @@ export class TileMaker {
   readonly places: Place[];
   readonly block: number;
 
-  constructor(readonly tile: Tile, private x: number, private y: number, private relief: FineRelief) {
-    this.town = createTown(tile);
+  constructor(readonly tile: Tile, private x: number, private y: number, private relief: FineRelief, lots: readonly Lot[] = []) {
+    this.town = createTown(tile, lots);
     this.places = tile.places;
     this.block = tile.size / perTile;
     for (const house of this.town.houses) {
@@ -343,6 +344,9 @@ export class TileMaker {
     for (const { points } of of('tram')) for (const side of [-0.75, 0.75]) stroke(points, 0.34, 'rgba(70,72,74,0.9)', [], side);
     c.setLineDash([]);
 
+    // Below the yards of the game, and from their gates to the road
+    c.fillStyle = '#83898d';
+    for (const { ring, drive } of this.town.yards) for (const shape of [ring, drive]) { trace([shape]); c.fill(); }
     for (const { kind, points } of near.filter(over)) stroke(points, widthOf[kind] + 2, 'rgba(30,35,30,0.28)');
     // It is darker where a house touches the ground.
     for (const [more, strength] of [[3.4, 0.1], [1.4, 0.16]] as const) {
@@ -371,6 +375,14 @@ export class TileMaker {
       for (const { ax, az, bx, bz, from, to } of edges) if (from < -0.25 || to < -0.25) { c.beginPath(); c.moveTo(ax, az); c.lineTo(bx, bz); c.stroke(); }
     }
     return canvas.transferToImageBitmap();
+  }
+
+  /** The yards of the game in this tile, with the highest and the lowest land below each one. */
+  yards(): Site[] {
+    return this.town.yards.map(({ id, x, z, turn, ring }) => {
+      const heights = Array.from({ length: 25 }, (_, i) => { const [u, v] = [(i % 5) / 4, Math.floor(i / 5) / 4]; const at = (k: 0 | 1) => (ring[k]! * (1 - u) + ring[k + 2]! * u) * (1 - v) + (ring[k + 6]! * (1 - u) + ring[k + 4]! * u) * v; return this.highAt(at(0), at(1)); });
+      return { id, x, z, turn, high: Math.max(...heights), low: Math.min(...heights) };
+    });
   }
 
   /** The main railways, for trains. */

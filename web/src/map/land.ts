@@ -1,7 +1,11 @@
 import type { Map as MapLibre } from 'maplibre-gl';
 import type { Vehicle } from '../garage/catalogue/vehicles';
 import { read, write } from '../storage';
+import type { Dress } from '../yard/models/yard';
 import type { Outside } from '../yard/outside';
+import type { YardSize } from '../yard/plan';
+import type { PlotView } from '../yard/plots';
+import type { Parked } from '../yard/vehicle';
 import type { LngLat } from './style';
 
 // The land in 3D below the signs of the map. It is large, so it is only loaded when somebody wants it, and everything else knows no more than this.
@@ -17,6 +21,15 @@ export interface OnLand {
   /** Its model is made again when this changes. */
   look: string;
 }
+/** A yard at its real place. */
+export interface YardOnLand {
+  id: number;
+  at: LngLat;
+  size: YardSize;
+  /** It is made again when this changes. */
+  key: string;
+  make: () => { plots: readonly PlotView[]; dress: Dress; parked: readonly Parked[] };
+}
 /** The hour of the game, the season and the weather at a place. */
 export interface Air { hour: number; outside: Outside }
 export interface Land {
@@ -25,8 +38,20 @@ export interface Land {
   drawRoads: (kind: string, lines: readonly LngLat[][]) => void;
   show: (vehicles: readonly OnLand[]) => void;
   shine: (air: Air) => void;
+  yards: (list: readonly YardOnLand[]) => void;
+  /** The middle of a yard. The game knows only a point on the road near by, and the land has found free ground beside it. */
+  yardAt: (id: number) => LngLat | null;
   dispose: () => void;
 }
+
+const waiting = new WeakMap<MapLibre, Set<() => void>>();
+/** Calls back when the land has found the place of a yard. */
+export function onYardsPlaced(map: MapLibre, then: () => void): () => void {
+  const all = waiting.get(map) ?? new Set();
+  waiting.set(map, all.add(then));
+  return () => { all.delete(then); };
+}
+export const yardsPlaced = (map: MapLibre): void => waiting.get(map)?.forEach((then) => then());
 
 const lands = new WeakMap<MapLibre, Land>();
 export const landOf = (map: MapLibre): Land | undefined => lands.get(map);

@@ -4,8 +4,9 @@ import {
   MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, Sphere, SRGBColorSpace, Texture, Vector3, WebGLRenderer,
 } from 'three';
 import { LngLat, type LngLatLike, type Map as MapLibre, Point } from 'maplibre-gl';
-import { isSlow, type OnLand } from '../map/land';
+import { isSlow, type OnLand, type YardOnLand, yardsPlaced } from '../map/land';
 import type { Light } from '../yard/light';
+import { plans } from '../yard/plan';
 import { lightFor, natureOf, type Outside, type Season, weatherOf } from '../yard/outside';
 import { Fleet } from './fleet';
 import { Planes } from './planes';
@@ -18,6 +19,7 @@ import { groundSkin, houseSkin, lamps, snow, treeSkin } from './skins';
 import type { Place } from './tile';
 import { Traffic } from './traffic';
 import { Trains } from './trains';
+import { Yards } from './yards';
 import type { Answer, Order } from './worker';
 
 // The land in 3D over the normal map. Its camera is always exactly the camera of the map, so signs on the map stay where they are.
@@ -75,6 +77,7 @@ export class Map3d {
   private traffic: Traffic;
   private trains: Trains;
   private planes: Planes;
+  private yards: Yards;
   private fleet = new Fleet();
   private routes = new Routes();
   private vehicles: readonly OnLand[] = [];
@@ -100,7 +103,9 @@ export class Map3d {
   onPlaces: (places: { place: Place; at: [lon: number, lat: number] }[]) => void = () => {};
   onNumbers: (numbers: Numbers) => void = () => {};
 
-  constructor(private map: MapLibre, urls: { map: string; heights: string }, at: [lon: number, lat: number], season: Season = 'spring') {
+  constructor(private map: MapLibre, urls: { map: string; heights: string }, at: [lon: number, lat: number], season: Season = 'spring', yards: readonly YardOnLand[] = []) {
+    this.yards = new Yards(season, new MeshLambertMaterial({ color: '#9b9a92' }));
+    this.yards.list = yards;
     this.shapes = { fir: createShape('fir', false, false), leafy: createShape('leafy', false, natureOf(season).isBare) };
     const [x, y] = tileOf(at);
     const size = (40_075_016.7 * Math.cos((at[1] * Math.PI) / 180)) / 2 ** tileZoom;
@@ -115,7 +120,7 @@ export class Map3d {
     this.workers = Array.from({ length: Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) >> 2)) }, () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }));
     for (const worker of this.workers) {
       worker.onmessage = ({ data }: MessageEvent<Answer>) => { this.come.push(data); };
-      worker.postMessage({ do: 'begin', ...urls, size, isByCard: !this.card.startsWith('no '), season } satisfies Order);
+      worker.postMessage({ do: 'begin', ...urls, size, isByCard: !this.card.startsWith('no '), season, yards: yards.map(({ id, at: [lon, lat], size: s }) => ({ id, lon, lat, left: plans[s].left, back: plans[s].back })) } satisfies Order);
     }
     this.sun.castShadow = true;
     const points = this.isSmall ? 1024 : this.card.startsWith('no ') ? 2048 : 4096;
@@ -131,7 +136,7 @@ export class Map3d {
     this.trains = new Trains(this.skins.vehicles, this.isSmall ? 1 : 4);
     this.planes = new Planes(this.skins.vehicles, this.isSmall ? 1 : 3, this.isSmall ? 1 : 2);
     this.moving.add(this.trains.group, ...this.traffic.under, this.traffic.cars, this.traffic.trucks, this.traffic.own);
-    this.scene.add(this.planes.group, this.fleet.group, this.routes.group, this.farLand, this.land, this.moving, this.plain, this.sun, this.sun.target, this.soft);
+    this.scene.add(this.yards.group, this.planes.group, this.fleet.group, this.routes.group, this.farLand, this.land, this.moving, this.plain, this.sun, this.sun.target, this.soft);
     this.scene.fog = new Fog('#ffffff', 1, 2);
     this.shine(12, { season });
     this.loop = this.loop.bind(this);
@@ -181,6 +186,20 @@ export class Map3d {
     this.areRoutesOld = true;
   }
 
+  yardAt(id: number): [lon: number, lat: number] | null {
+    const at = this.yards.middleOf(id);
+    if (!at) return null;
+    const { left, top, size } = this.frame;
+    const [x, y] = [(left + at.x / size) / 2 ** tileZoom, (top + at.z / size) / 2 ** tileZoom];
+    return [x * 360 - 180, (Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180) / Math.PI];
+  }
+
+  /** Only what stands in them. A yard at another place needs new land. */
+  setYards(list: readonly YardOnLand[]): void {
+    this.yards.list = list;
+    this.isShadowOld = true;
+  }
+
   show(vehicles: readonly OnLand[]): void {
     this.vehicles = vehicles;
   }
@@ -189,6 +208,8 @@ export class Map3d {
   private showGame(now: number, seconds: number): void {
     const { base, camera, middle } = this;
     this.fleet.show(this.share ? this.vehicles : [], { toLand: this.toLand, laneAt: (x, z, dx, dz, last) => this.traffic.laneAt(x, z, dx, dz, last), heightAt: this.heightAt, base, camera: camera.position, lamps: lamps.value, seconds });
+    this.yards.group.visible = this.land.visible;
+    this.yards.step(camera.position, base, lamps.value);
     const hasMoved = Math.hypot(middle.x - this.laid.x, middle.z - this.laid.z) > 1400;
     if ((this.areRoutesOld || hasMoved) && now - this.laid.at > 350) {
       this.areRoutesOld = false;
@@ -528,6 +549,8 @@ export class Map3d {
       this.traffic.add(`${answer.x} ${answer.y}`, (answer.x - frame.left) * frame.size, (answer.y - frame.top) * frame.size, answer.lanes);
       this.areRoutesOld = true;
       this.trains.add((answer.x - frame.left) * frame.size, (answer.y - frame.top) * frame.size, `${answer.x} ${answer.y}`, answer.tracks, answer.gates);
+      this.yards.add(answer.yards.map((y) => ({ ...y, x: y.x + (answer.x - frame.left) * frame.size, z: y.z + (answer.y - frame.top) * frame.size })));
+      if (answer.yards.length) yardsPlaced(this.map);
       return this.name(answer);
     }
     if (answer.did === 'far') {
@@ -656,6 +679,7 @@ export class Map3d {
     for (const shown of [...this.blocks.values()]) this.forget(shown);
     for (const far of [...this.fars.values()]) this.forgetFar(far);
     this.fleet.dispose();
+    this.yards.dispose();
     this.routes.dispose();
     this.renderer.dispose();
     this.canvas.remove();

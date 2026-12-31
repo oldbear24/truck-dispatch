@@ -1,3 +1,4 @@
+import { yardsOnLand } from './landYards';
 import { hourOf } from '../yard/light';
 import { weatherAt } from '../ride/company';
 import { type ComponentProps, type CSSProperties, memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -243,6 +244,10 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
   })), [market.visible, market.usable]);
   const trailers = useTrailers();
   const standing = useMemo(() => standingIn(trailers), [trailers]);
+  // The land in 3D gets a new list only when one can see something else, and not with every second.
+  const built = yardsOnLand(yards, everyYard, fleet, trailers, companyId, now());
+  const looks = built.map((y) => `${y.id} ${y.at.join()} ${y.key}`).join('\n');
+  const onLand = useMemo(() => built, [looks]);
   const waiting = fleet.flatMap((t) => (t.trip ? [] : t.cityId ?? [])).sort().join();
   const own = useMemo(() => new Set([homeCity, ...waiting.split(',')]), [homeCity, waiting]);
   const dry = useMemo(() => new Set(cities.filter((c) => disasterIn(almanac, c.id)).map((c) => c.id)), [cities, almanac]);
@@ -252,7 +257,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
     <section ref={panel} className={isShown ? 'panel map-panel' : 'panel map-panel is-resting'} aria-label="Map" data-panel="map" tabIndex={-1}
       style={{ '--free-left': `${free.left}px`, '--free-bottom': `${(size?.height ?? 0) - free.bottom}px` } as CSSProperties}>
       {size && (
-        <MapView ref={setCamera} cities={cities} free={free} airAt={(place) => ({ hour: hourOf(gameTimeAt(now())), outside: { season, ...weatherAt(almanac, cities, place) } })} className={pointed ? 'has-lit-road' : ''} onMoved={() => setFollowed(null)}
+        <MapView ref={setCamera} cities={cities} free={free} airAt={(place) => ({ hour: hourOf(gameTimeAt(now())), outside: { season, ...weatherAt(almanac, cities, place) } })} yards={onLand} className={pointed ? 'has-lit-road' : ''} onMoved={() => setFollowed(null)}
           tools={(<>
             <button type="button" className="tool map-switch" aria-label="My roads" aria-pressed={hasDriven}
               title={`My roads: ${hasDriven ? 'shown' : 'hidden'}`} onClick={() => showDriven(!hasDriven)}><Icon name="roads" /></button>
