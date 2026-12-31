@@ -88,7 +88,12 @@ export class Traffic {
       if (road) this.vehicles.push({ road, at: Math.random() * road.long, way: road.isOneWay || Math.random() < 0.5 ? 1 : -1, speed: 0.85 + 0.3 * Math.random(), isTruck: Math.random() < 0.22 });
     }
     this.vehicles.length = Math.min(this.vehicles.length, wanted);
-    if (!this.mine || !this.vehicles.includes(this.mine)) this.mine = this.vehicles.find((v) => v.isTruck && v.road.long > 300 && Math.hypot(v.road.x - middle.x, v.road.z - middle.z) < 1300) ?? this.vehicles.find((v) => v.isTruck) ?? null;
+    if (!this.mine || !this.vehicles.includes(this.mine)) {
+      // The nearest vehicle on a road that goes on for a while becomes the own truck, so there always is one.
+      const far = ({ road }: Vehicle) => Math.hypot(road.x - middle.x, road.z - middle.z) + (road.long < 300 ? 3000 : 0);
+      this.mine = this.vehicles.reduce<Vehicle | null>((best, v) => (!best || far(v) < far(best) ? v : best), null);
+      if (this.mine) this.mine.isTruck = true;
+    }
     this.ownPlace = null;
     const counts = { cars: 0, trucks: 0 };
     for (const v of this.vehicles) {
