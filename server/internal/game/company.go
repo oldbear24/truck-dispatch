@@ -47,7 +47,7 @@ func (g *Game) FoundCompany(ctx context.Context, name, homeCity string, also fun
 		return Invalid("choose a home city from the list")
 	}
 	if !g.isOpen(homeCity) { // it would have no roads and no loads
-		if g.behindBorder.Load() {
+		if g.isBehind(homeCity) {
 			return errors.Join(ErrBorder, ErrNotOpen)
 		}
 		return ErrNotOpen

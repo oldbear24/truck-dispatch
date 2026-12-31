@@ -20,7 +20,7 @@ import (
 // building material, and it opens when enough has arrived, or by itself some days later.
 //
 // The help is an event like a drought, see drought.go: the tonnes are the sum of the loads that
-// have arrived. The table border says which borders are closed, and closedRegions reads it.
+// have arrived. The table border says which borders are closed, and closedRegions asks it.
 
 const (
 	opening   = "border"      // the kind of the event
@@ -49,23 +49,26 @@ var (
 	ErrBorderRuns  = errors.New("the cities are sending for material already")
 )
 
-// behind are the cities that nobody can reach yet, with the part of the map to which they belong.
+// behind is what nobody can reach yet, with the part of the map to which it belongs.
 type behind struct {
-	cities map[string]string
 	parts  map[string]bool
+	cities map[string]string
+	places map[string]bool
 }
 
-// loadBorders reads which borders are closed. Everything in memory that depends on them follows.
-func (g *Game) loadBorders(ctx context.Context) ([]string, error) {
+// readBorders returns the parts of the map whose border is closed.
+func (g *Game) readBorders(ctx context.Context) ([]string, error) {
 	rows, err := g.db.Query(ctx, `SELECT region FROM border WHERE opened_at IS NULL ORDER BY region`)
 	if err != nil {
 		return nil, err
 	}
-	closed, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return nil, err
-	}
-	b := &behind{map[string]string{}, map[string]bool{}}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// setBehind keeps the closed parts at hand. If one of them has just opened, also because of another
+// server, the numbers that have waited for it count from now on.
+func (g *Game) setBehind(ctx context.Context, closed []string) error {
+	b := &behind{map[string]bool{}, map[string]string{}, map[string]bool{}}
 	for _, gr := range growths {
 		if !slices.Contains(closed, gr.id) {
 			continue
@@ -73,14 +76,21 @@ func (g *Game) loadBorders(ctx context.Context) ([]string, error) {
 		b.parts[gr.id] = true
 		for _, city := range gr.cities {
 			b.cities[city] = gr.id
+			if t := g.atlas[city]; t != nil {
+				for _, p := range t.places {
+					b.places[p.ID] = true
+				}
+			}
 		}
 	}
-	g.behind.Store(b)
-	return closed, nil
+	if old := g.behind.Swap(b); old != nil && len(old.parts) > len(b.parts) {
+		return g.loadPrices(ctx)
+	}
+	return nil
 }
 
-// isBehind reports whether a city is behind a border that is still closed. Unlike isOpen, this is
-// certain from the start of the server on, also without a route planner.
+// isBehind reports whether a city is behind a border that is still closed. This is certain from the
+// start of the server on, also without a route planner.
 func (g *Game) isBehind(city string) bool {
 	b := g.behind.Load()
 	return b != nil && b.cities[city] != ""
@@ -270,10 +280,10 @@ func (g *Game) stepAtBorder(ctx context.Context, tx pgx.Tx, p borderStepPayload)
 // afterOpening lets the new cities live: they get a market and weather, and the server learns
 // their roads. If it stops before that, it does the same at its next start.
 func (g *Game) afterOpening(ctx context.Context) error {
-	if _, err := g.loadBorders(ctx); err != nil {
+	if _, err := g.closedRegions(ctx); err != nil {
 		return err
 	}
-	if err := errors.Join(g.loadPrices(ctx), g.openMarkets(ctx), g.startDays(ctx)); err != nil {
+	if err := errors.Join(g.openMarkets(ctx), g.startDays(ctx)); err != nil {
 		return err
 	}
 	g.lookAtBorders()

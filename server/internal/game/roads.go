@@ -167,6 +167,9 @@ func (g *Game) storeRoad(ctx context.Context, q executor, w way, found routing.R
 // That is forgotten when the map grows or the server stops, because the next map
 // may have one.
 func (g *Game) isClosed(w way) bool {
+	if b := g.behind.Load(); b != nil && (b.places[w.from] || b.places[w.to]) {
+		return true // the route planner may know it, but nobody may drive there yet
+	}
 	_, closed := g.closed.Load(w)
 	return closed
 }

@@ -340,7 +340,7 @@ func (g *Game) nearestCities(s StopRef) []string {
 	}
 	var list []far
 	for id, t := range g.atlas {
-		if len(t.places) > 0 && g.isOpen(id) && !g.isBehind(id) {
+		if len(t.places) > 0 && g.isOpen(id) {
 			list = append(list, far{id, asTheCrowFlies(routing.LonLat{Lon: s.Lon, Lat: s.Lat}, t.places[0].position())})
 		}
 	}

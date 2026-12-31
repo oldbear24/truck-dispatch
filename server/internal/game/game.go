@@ -144,11 +144,11 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 		OnTruckChange: func(int64) {},
 		OnNextChange:  func(int64, int64) {},
 	}
-	if _, err := g.loadBorders(ctx); err != nil {
-		return nil, fmt.Errorf("look at the borders: %w", err)
-	}
 	if g.regions == nil {
-		g.regions = g.loadBorders
+		g.regions = g.readBorders
+	}
+	if _, err := g.closedRegions(ctx); err != nil {
+		return nil, fmt.Errorf("look at the borders: %w", err)
 	}
 	if err := errors.Join(g.loadPrices(ctx), g.loadFuelSecret(ctx)); err != nil {
 		return nil, fmt.Errorf("load prices: %w", err)

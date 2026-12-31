@@ -144,9 +144,10 @@ func (g *Game) mapOf(ctx context.Context) (level int, err error) {
 	if err != nil {
 		return 0, err
 	}
+	isBehind := false
 	defer func() {
 		if err == nil {
-			g.behindBorder.Store(level < len(growths) && slices.Contains(closed, growths[level].id))
+			g.behindBorder.Store(isBehind)
 		}
 	}()
 	for _, gr := range growths {
@@ -163,6 +164,7 @@ func (g *Game) mapOf(ctx context.Context) (level int, err error) {
 		}
 		if slices.Contains(closed, gr.id) {
 			g.waits.Store(gr.id, true)
+			isBehind = true
 			break
 		}
 		level++
@@ -236,7 +238,7 @@ var (
 // as open until the first look.
 func (g *Game) isOpen(city string) bool {
 	_, waits := g.notOpen.Load(city)
-	return !waits
+	return !waits && !g.isBehind(city)
 }
 
 // whyNoRoad tells more about a missing road if one of the cities is not on the map yet.
@@ -244,15 +246,15 @@ func (g *Game) whyNoRoad(err error, from, to string) error {
 	if !errors.Is(err, routing.ErrNoRoute) {
 		return err
 	}
-	there, here := ErrNotOpen, ErrNotOpenHere
-	if g.behindBorder.Load() {
-		there, here = errors.Join(ErrBorder, there), errors.Join(ErrBorderHere, here)
-	}
-	if !g.isOpen(to) {
-		return errors.Join(there, err)
-	}
-	if !g.isOpen(from) {
-		return errors.Join(here, err)
+	switch {
+	case g.isBehind(to):
+		return errors.Join(ErrBorder, ErrNotOpen, err)
+	case !g.isOpen(to):
+		return errors.Join(ErrNotOpen, err)
+	case g.isBehind(from):
+		return errors.Join(ErrBorderHere, ErrNotOpenHere, err)
+	case !g.isOpen(from):
+		return errors.Join(ErrNotOpenHere, err)
 	}
 	return err
 }
@@ -284,10 +286,11 @@ func (g *Game) MapRegions(ctx context.Context) ([]MapRegion, error) {
 // It must be closed before its cities have a road, so never one that was open. After an
 // opening, call lookAtBorders.
 func (g *Game) closedRegions(ctx context.Context) ([]string, error) {
-	if g.regions == nil {
-		return nil, nil
+	closed, err := g.regions(ctx)
+	if err != nil {
+		return nil, err
 	}
-	return g.regions(ctx)
+	return closed, g.setBehind(ctx, closed)
 }
 
 // lookAtBorders lets the work in the background look at the map at once, after an opening. Then

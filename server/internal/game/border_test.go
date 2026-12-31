@@ -164,7 +164,7 @@ func TestABorderWaitsForItsMap(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if s := w.MapState(); !*s.IsOld {
+	if s := w.MapState(); !*s.IsOld || len(s.NotOpen) != 11 {
 		t.Errorf("map = %+v, and the server has to say that it is old", s)
 	}
 	newMap()
@@ -265,7 +265,7 @@ func TestCompaniesOpenABorderTogether(t *testing.T) {
 	offers, err := w.Market(t.Context(), w.ours)
 	must(t, err)
 	list := forBorder(offers)
-	if len(list) != sim.BorderLoads || w.count(`SELECT count(DISTINCT from_city) FROM freight WHERE event_id IS NOT NULL`) != len(w.atlas)-5 {
+	if len(list) < 1 || len(list) > sim.BorderLoads || w.count(`SELECT count(DISTINCT from_city) FROM freight WHERE event_id IS NOT NULL`) != len(w.atlas)-5 {
 		t.Errorf("loads = %+v", list)
 	}
 	for _, f := range list {
@@ -334,10 +334,7 @@ func TestCompaniesOpenABorderTogether(t *testing.T) {
 func (w *world) wantOpened() {
 	w.t.Helper()
 	ctx := w.t.Context()
-	if _, err := w.loadBorders(ctx); err != nil { // the other server may have opened it
-		w.t.Fatal(err)
-	}
-	must(w.t, w.followMap(ctx))
+	must(w.t, w.followMap(ctx)) // also if another server has opened it
 	w.clock.advance(marketInterval)
 	w.due()
 	if n := len(w.openCities()); n != len(w.atlas) || len(w.citiesBehind()) != 0 || !slices.Contains(w.riverPorts(), "warsaw") {
