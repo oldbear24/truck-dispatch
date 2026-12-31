@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 # measure.sh VERSION [WORLDS]: a balance test with many worlds, for one version of the game. Only for the branch poland-balance.
 set -euo pipefail
+if [[ $1 == lines-* ]]; then # the random test of the trains, FIRST-SEEDS worlds: lines-100-10
+  git checkout -q origin/first-lines -- server
+  IFS=- read -r _ FIRST SEEDS <<<"$1"; export FIRST SEEDS ROUNDS=150
+  cd server
+  go vet ./internal/game
+  go test -timeout 300m ./internal/game -run 'TestLinesAtRandom$' -v 2>&1 | grep -v " INFO \|=== " | tee ../result.txt || true
+  grep -q "^--- PASS" ../result.txt
+  exit
+fi
 v=$1 worlds=${2:-96}
 W=server/internal/game/world.go
 without() { for c in "$@"; do grep -q "{City{\"$c\"" $W || exit 1; sed -i "/{City{\"$c\"/,+2d" $W; done; }
