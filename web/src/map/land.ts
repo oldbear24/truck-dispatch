@@ -22,6 +22,8 @@ export interface OnLand {
   trailer: () => Vehicle | null;
   /** Its model is made again when this changes. */
   look: string;
+  /** The place to load or the stop where it stands now. There it gets a free ramp or parking place. */
+  spot: string | null;
 }
 /** A yard at its real place. */
 export interface YardOnLand {
@@ -31,6 +33,8 @@ export interface YardOnLand {
   /** It is made again when this changes. */
   key: string;
   make: () => { plots: readonly PlotView[]; dress: Dress; parked: readonly Parked[] };
+  /** The own vehicles that are at home there. */
+  vehicles: readonly number[];
 }
 /** A place to load or a stop that gets a model of its own. */
 export interface SpotOnLand { id: string; kind: SpotKind; at: LngLat }
@@ -47,6 +51,12 @@ export interface Land {
   yardAt: (id: number) => LngLat | null;
   /** The same for a place to load. */
   spotAt: (id: string) => LngLat | null;
+  /** Where a vehicle stands in a yard, at a ramp or on a parking place. Null for one on the road, or where nothing is free. */
+  standAt: (id: number) => LngLat | null;
+  /** Whether it is at home, so that the yard shows it. */
+  isAtHome: (id: number) => boolean;
+  /** The middle of its yard, for one that is at home. */
+  homeOf: (id: number) => LngLat | null;
   dispose: () => void;
 }
 

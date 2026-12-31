@@ -13,7 +13,7 @@ const models = ['bozena', 'regional', 'longhaul', 'heavy'] as const;
 function yard(id: number, at: YardOnLand['at'], size: YardSize, count: number): YardOnLand {
   const plots = plans[size].plots.map((_, i): PlotView => ({ kind: order[i]!, level: (size === 'large' ? 3 : 2) as BuildingLevel, site: null }));
   const parked: Parked[] = Array.from({ length: count }, (_, i) => ({ id: i + 1, number: i + 1, isHome: true, vehicle: { model: models[i % 4]!, plate: inventedPlate('CZ', i), sign: 'Novák Trans' } }));
-  return { id, at, size, key: size, make: () => ({ plots, dress: { look: {}, company: { name: 'Novák Trans', colours: ['#5fa23f', '#f3e6c3'] }, isHome: true, isOpen: false, isChristmas: false }, parked }) };
+  return { id, at, size, key: size, vehicles: [], make: () => ({ plots, dress: { look: {}, company: { name: 'Novák Trans', colours: ['#5fa23f', '#f3e6c3'] }, isHome: true, isOpen: false, isChristmas: false }, parked }) };
 }
 
 /** Every kind once, at real places. */

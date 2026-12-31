@@ -17,7 +17,7 @@ export interface Site { id: string; kind: FootKind; x: number; z: number; turn: 
 /** So near, in metres from the camera, a yard is there. */
 const [seenFrom, goneFrom, mostParked] = [2600, 3600, 14];
 
-interface Shown { key: string; group: Group; models: Model[] }
+interface Shown { key: string; group: Group; models: Model[]; /** Where each vehicle stands, seen from the yard. */ stands: Map<number, { x: number; z: number }> }
 
 export const yardId = (id: number): string => `yard ${id}`;
 
@@ -40,6 +40,19 @@ export class Yards {
     const { left, back } = plans[yard.size];
     const [x, z, cos, sin] = [(24 + left) / 2, (17.5 + back) / 2, Math.cos(site.turn), Math.sin(site.turn)];
     return { x: site.x + x * cos + z * sin, z: site.z - x * sin + z * cos };
+  }
+
+  isAtHome(id: number): boolean {
+    return this.list.some((y) => y.vehicles.includes(id));
+  }
+  /** Where a vehicle stands, in metres in the large frame. */
+  standOf(id: number): { x: number; z: number } | null {
+    const yard = this.list.find((y) => y.vehicles.includes(id));
+    const site = yard && this.sites.get(yardId(yard.id));
+    const stand = yard && this.shown.get(yard.id)?.stands.get(id);
+    if (!site || !stand) return null;
+    const [cos, sin] = [Math.cos(site.turn), Math.sin(site.turn)];
+    return { x: site.x + stand.x * cos + stand.z * sin, z: site.z - stand.x * sin + stand.z * cos };
   }
 
   /** Puts them on the land. Only one yard is made in each picture, because that takes some time. */
@@ -80,6 +93,7 @@ export class Yards {
     foot.position.set((24 + plan.left) / 2, -high / 2 - 0.42, (17.5 + plan.back) / 2);
     group.add(foot);
     const models: Model[] = [];
+    const stands: Shown['stands'] = new Map();
     const looks = modelsOf(parked);
     for (const [id, place] of park(new Map(), parked, plan)) {
       const spot = plan.parking[place];
@@ -92,11 +106,12 @@ export class Yards {
       const ahead = look.kind === 'truck' && look.trailer ? middleOfTruck : look.kind === 'trailer' ? middleOfTrailer : 0;
       stand.position.set(spot.x + Math.cos(turn) * ahead, 0, spot.z - Math.sin(turn) * ahead);
       stand.rotation.y = turn;
+      stands.set(id, { x: stand.position.x, z: stand.position.z });
       group.add(stand);
       models.push(...parts);
     }
     group.traverse((o: Object3D) => { if (o instanceof Mesh) { o.castShadow = true; o.receiveShadow = true; } });
-    return { key: yard.key, group, models };
+    return { key: yard.key, group, models, stands };
   }
 
   private forget(id: number, { group, models }: Shown): void {

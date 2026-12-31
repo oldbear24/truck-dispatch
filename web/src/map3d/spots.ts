@@ -48,23 +48,44 @@ function crane(b: Builder, x: number, z: number, wide: number, colour: string): 
   container(b, x + 3, 5.3, z, boxes[3], 6);
 }
 
+/** How the hall stands and where its ramps are. At some of them, there is always a truck of somebody. */
+function hallOf(kind: SpotKind) {
+  const isSmall = kind === 'customer';
+  const hasCrane = kind === 'port' || kind === 'rail';
+  const [wide, high, deep, x] = isSmall ? [30, 6, 11, 0] : hasCrane ? [30, 7.5, 14, -15] : [54, kind === 'warehouse' ? 10.5 : 8, 16, 0];
+  const front = footprints[kind].back + 1.5 + deep;
+  const [docks, step] = [isSmall ? 3 : hasCrane ? 4 : 8, 5.4];
+  const at = (i: number) => x + (i - (docks - 1) / 2) * step - (isSmall ? 4 : 0);
+  return { isSmall, hasCrane, wide, high, deep, x, front, docks, step, at, busy: isSmall ? [1] : hasCrane ? [0, 2] : [0, 3, 4, 6] };
+}
+/** The places for trucks at a stop. */
+function rowOf(kind: SpotKind) {
+  const { left, right, back } = footprints[kind];
+  if (kind === 'fuel') return { room: 2, z: -0.5, at: (i: number) => left + 3 + i * 4.4, busy: [] };
+  const room = kind === 'services' ? 9 : kind === 'rest_area' ? 8 : Math.floor((right - left - 4) / 4.4);
+  return { room, z: back + 9, at: (i: number) => left + 2 + (i + 0.5) * 4.4, busy: Array.from({ length: room }, (_, i) => i).filter((i) => (i * 5 + room) % 3 === 0) };
+}
+/** The free places for trucks: the middle of each one. Everybody looks to the street, with the doors at the ramp. */
+export function baysOf(kind: SpotKind): { x: number; z: number }[] {
+  if (walls[kind]) {
+    const { docks, at, front, busy } = hallOf(kind);
+    return Array.from({ length: docks }, (_, i) => i).filter((i) => !busy.includes(i)).map((i) => ({ x: at(i), z: front + 7.6 }));
+  }
+  const { room, at, z, busy } = rowOf(kind);
+  return Array.from({ length: room }, (_, i) => i).filter((i) => !busy.includes(i)).map((i) => ({ x: at(i), z }));
+}
+
 function loadingPlace(b: Builder, kind: SpotKind, nature: Nature): void {
   const foot = footprints[kind];
   const [wall, colour] = walls[kind]!;
-  const isSmall = kind === 'customer';
-  const hasCrane = kind === 'port' || kind === 'rail';
   ground(b, foot);
   // The hall stands at the back, with its ramps to the front.
-  const [wide, high, deep, x] = isSmall ? [30, 6, 11, 0] : hasCrane ? [30, 7.5, 14, -15] : [54, kind === 'warehouse' ? 10.5 : 8, 16, 0];
-  const front = foot.back + 1.5 + deep;
+  const { isSmall, hasCrane, wide, high, deep, x, front, docks, step, at, busy } = hallOf(kind);
   b.block([wide, high, deep], [x, 0, front - deep / 2], wall, { gloss: 0.2 }, 0.06);
   b.block([wide + 0.3, 0.7, deep + 0.3], [x, high - 0.5, front - deep / 2], colour, { gloss: 0.4 }, 0.05);
   b.box([wide - 0.6, 0.04, deep - 0.6], [x, high + 0.22, front - deep / 2], '#87929b', matt);
   for (let i = -1; i <= 1; i++) roofUnit(b, [x + i * wide * 0.3, high + 0.24, front - deep * 0.65], 1.3);
   if (kind === 'warehouse') solarRoof(b, [x + 8, high + 0.24, front - 4], 5, 2);
-  const docks = isSmall ? 3 : hasCrane ? 4 : 8;
-  const step = 5.4;
-  const at = (i: number) => x + (i - (docks - 1) / 2) * step - (isSmall ? 4 : 0);
   for (let i = 0; i < docks; i++) {
     rollerDoor(b, [at(i), 1.1, front], [3, 3.2], '#c8d2d9', i % 3 === 1 ? 0.6 : 0);
     b.box([3.6, 1.05, 0.5], [at(i), 0, front + 0.2], '#2f3943', matt);
@@ -73,7 +94,7 @@ function loadingPlace(b: Builder, kind: SpotKind, nature: Nature): void {
   }
   lines(b, at(0) - step / 2, front + 8, docks, step, 14);
   // Some trucks stand at the ramps, with their doors to the hall.
-  for (const i of isSmall ? [1] : hasCrane ? [0, 2] : [0, 3, 4, 6]) lorry(b, at(i), front + 7.6, 0, boxes[(i + 1) % boxes.length]!, i % 2 ? '#e6eaed' : boxes[(i + 4) % boxes.length]!);
+  for (const i of busy) lorry(b, at(i), front + 7.6, 0, boxes[(i + 1) % boxes.length]!, i % 2 ? '#e6eaed' : boxes[(i + 4) % boxes.length]!);
   door(b, [x + wide / 2 - 1.2, 0, front], '#3f6c93');
   if (hasCrane) {
     for (let i = 0; i < 6; i++) for (let k = 0; k < 2; k++) for (let y = 0; y < 1 + ((i * 3 + k) % 3); y++) container(b, 7 + i * 3.2, y * 2.6, foot.back + 9 + k * 13, boxes[(i + k * 2 + y) % boxes.length]!);
@@ -109,11 +130,9 @@ function stopPlace(b: Builder, kind: SpotKind, nature: Nature): void {
     return;
   }
   // Places for trucks along the back
-  const room = kind === 'services' ? 9 : kind === 'rest_area' ? 8 : Math.floor((right - left - 4) / 4.4);
-  const from = left + 2;
-  const z = back + 9;
-  lines(b, from, z, room, 4.4, 15);
-  for (let i = 0; i < room; i++) if ((i * 5 + room) % 3 === 0) lorry(b, from + (i + 0.5) * 4.4, z, 0, boxes[(i + 2) % boxes.length]!, boxes[(i * 2 + 4) % boxes.length]!);
+  const { room, z, at, busy } = rowOf(kind);
+  lines(b, left + 2, z, room, 4.4, 15);
+  for (const i of busy) lorry(b, at(i), z, 0, boxes[(i + 2) % boxes.length]!, boxes[(i * 2 + 4) % boxes.length]!);
   for (const x of [left + 1.2, right - 1.2]) lampPost(b, [x, 0, front - 4], x < 0 ? 0 : 180);
   if (kind === 'services') {
     b.place([10, 0, -2], {}, () => addBuilding(b, 'fuel', 3, nature));
@@ -165,6 +184,9 @@ export function createSpot(kind: SpotKind, nature: Nature): Group {
   return b.build();
 }
 
+/** Where a vehicle stands, in metres in the large frame, and where it looks. */
+export interface Bay { x: number; y: number; z: number; turn: number }
+
 /** So near, in metres from the camera, one is there. */
 const [seenFrom, goneFrom] = [2100, 2700];
 
@@ -180,6 +202,29 @@ export class Spots {
 
   add(sites: readonly Site[]): void {
     for (const site of sites) if (!site.kind.startsWith('yard-')) this.sites.set(site.id, { ...site, kind: site.kind as SpotKind });
+  }
+
+  /** Which place each vehicle has. It keeps it until it leaves. */
+  private bays = new Map<number, { spot: string; bay: number }>();
+
+  /** Gives every vehicle that stands somewhere a free place. */
+  park(vehicles: readonly { id: number; spot: string | null }[]): void {
+    const now = new Map(vehicles.flatMap(({ id, spot }) => (spot !== null && this.sites.has(spot) ? [[id, spot] as const] : [])));
+    for (const [id, { spot }] of this.bays) if (now.get(id) !== spot) this.bays.delete(id);
+    for (const [id, spot] of now) {
+      if (this.bays.has(id)) continue;
+      const taken = new Set([...this.bays.values()].flatMap((b) => (b.spot === spot ? [b.bay] : [])));
+      const bay = baysOf(this.sites.get(spot)!.kind).findIndex((_, i) => !taken.has(i));
+      if (bay >= 0) this.bays.set(id, { spot, bay });
+    }
+  }
+  bayOf(id: number): Bay | null {
+    const own = this.bays.get(id);
+    const site = own && this.sites.get(own.spot);
+    const bay = site && baysOf(site.kind)[own.bay];
+    if (!site || !bay) return null;
+    const [cos, sin] = [Math.cos(site.turn), Math.sin(site.turn)];
+    return { x: site.x + bay.x * cos + bay.z * sin, y: site.high + 0.25, z: site.z - bay.x * sin + bay.z * cos, turn: site.turn - Math.PI / 2 };
   }
 
   /** The middle of one, in metres in the large frame. */

@@ -202,6 +202,16 @@ export class Map3d {
   spotAt(id: string): [lon: number, lat: number] | null {
     return this.placeOf(this.spots.middleOf(id));
   }
+  standAt(id: number): [lon: number, lat: number] | null {
+    return this.placeOf(this.spots.bayOf(id) ?? this.yards.standOf(id));
+  }
+  isAtHome(id: number): boolean {
+    return this.yards.isAtHome(id);
+  }
+  homeOf(id: number): [lon: number, lat: number] | null {
+    const yard = this.yards.list.find((y) => y.vehicles.includes(id));
+    return yard ? this.yardAt(yard.id) : null;
+  }
   private placeOf(at: { x: number; z: number } | null): [lon: number, lat: number] | null {
     if (!at) return null;
     const { left, top, size } = this.frame;
@@ -222,7 +232,8 @@ export class Map3d {
   /** Puts the vehicles and the roads of the game on the land. */
   private showGame(now: number, seconds: number): void {
     const { base, camera, middle } = this;
-    this.fleet.show(this.share ? this.vehicles : [], { toLand: this.toLand, laneAt: (x, z, dx, dz, last) => this.traffic.laneAt(x, z, dx, dz, last), heightAt: this.heightAt, base, camera: camera.position, lamps: lamps.value, seconds });
+    this.spots.park(this.vehicles);
+    this.fleet.show(this.share ? this.vehicles : [], { toLand: this.toLand, laneAt: (x, z, dx, dz, last) => this.traffic.laneAt(x, z, dx, dz, last), heightAt: this.heightAt, bayOf: (id) => this.spots.bayOf(id), base, camera: camera.position, lamps: lamps.value, seconds });
     this.yards.group.visible = this.land.visible;
     this.yards.step(camera.position, base, lamps.value);
     this.spots.group.visible = this.land.visible;

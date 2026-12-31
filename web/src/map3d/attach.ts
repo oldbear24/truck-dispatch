@@ -52,6 +52,9 @@ export function attach(map: MapLibre, known: ReadonlySet<string>, season: Season
     yards: (list: readonly YardOnLand[]) => land.setYards(list),
     yardAt: (id: number) => land.yardAt(id),
     spotAt: (id: string) => land.spotAt(id),
+    standAt: (id: number) => land.standAt(id),
+    isAtHome: (id: number) => land.isAtHome(id),
+    homeOf: (id: number) => land.homeOf(id),
     shine: ({ hour, outside }: Air) => land.shine(hour, outside),
     dispose: () => {
       names.dispose();

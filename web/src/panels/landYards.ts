@@ -17,7 +17,7 @@ export function yardsOnLand(own: readonly Yard[] | null, everybody: readonly Yar
     const alone = (trailers ?? []).filter((t) => t.cityId === city);
     const views = plots.map((p) => ({ ...viewOf(p, now), ...guestsIn(p) }));
     return [{
-      id, at: [site.lon, site.lat], size, key: JSON.stringify([size, look, views, home.map((t) => [t.id, t.look, t.plate, t.trailer]), alone.map((t) => t.id)]),
+      id, at: [site.lon, site.lat], size, key: JSON.stringify([size, look, views, home.map((t) => [t.id, t.look, t.plate, t.trailer]), alone.map((t) => t.id)]), vehicles: home.map((t) => t.id),
       make: () => {
         const paint = fleet.find((t) => t.type === 'truck');
         const worn = paint && vehicleOf(paint);
@@ -31,7 +31,7 @@ export function yardsOnLand(own: readonly Yard[] | null, everybody: readonly Yar
     }];
   });
   const others = everybody.filter((y) => y.companyId !== companyId).map((y): YardOnLand => ({
-    id: y.id, at: [y.site.lon, y.site.lat], size: y.size, key: JSON.stringify([y.size, y.colours, y.name]),
+    id: y.id, at: [y.site.lon, y.site.lat], size: y.size, key: JSON.stringify([y.size, y.colours, y.name]), vehicles: [],
     make: () => ({ plots: [], dress: { look: {}, company: { name: y.name, colours: y.colours }, isHome: false, isOpen: false, isChristmas: false }, parked: [] }),
   }));
   return [...mine, ...others];
