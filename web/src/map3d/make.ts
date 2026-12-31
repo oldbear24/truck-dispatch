@@ -345,7 +345,7 @@ function spotOf(colour: string): OffscreenCanvas {
 const middleOf = ({ box }: Building): [number, number] => [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
 
 /** The height in a block at a place from 0 to 1 along both sides, exactly on its triangles. */
-export function heightIn(heights: Float32Array, u: number, v: number): number {
+export function heightIn(heights: Float32Array, u: number, v: number, cells = 14): number {
   const wide = cells + 1;
   const [a, b] = [Math.max(0, Math.min(cells - 1, Math.floor(u * cells))), Math.max(0, Math.min(cells - 1, Math.floor(v * cells)))];
   const [s, t] = [u * cells - a, v * cells - b];

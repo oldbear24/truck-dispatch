@@ -27,13 +27,13 @@ const pitchFor = (zoom: number, pitch: number): number => {
   const moved = Math.abs(pitch - given) < Math.abs(pitch - asked) ? pitch - given : pitch - asked;
   asked = pitch;
   // From far away, the map is as it always is, and begins again without what the hand has done.
-  if (zoom < 12.7) lean = 0;
+  if (zoom < begins) lean = 0;
   const own = isTilted ? pitchAt(zoom) + (ride ? 11 * Math.max(0, Math.min(1, zoom - 16.4)) : 0) : 0;
   if (Math.abs(moved) < 20) lean = Math.max(-own, Math.min(72 - own, lean + moved));
   return given = isTilted ? Math.max(0, Math.min(72, own + lean)) : 0;
 };
 const map = new MapLibre({
-  container: 'map', center: [lon, lat], zoom: 11, bearing: 0, minZoom: 5, maxZoom: 21.5, aroundCenter: false, maxPitch: 75, style: styleFor(true, []), attributionControl: { compact: true, customAttribution: 'Heights: Copernicus' },
+  container: 'map', center: [lon, lat], zoom: 9.6, bearing: 0, minZoom: 5, maxZoom: 21.5, aroundCenter: false, maxPitch: 75, style: styleFor(true, []), attributionControl: { compact: true, customAttribution: 'Heights: Copernicus' },
   // The nearer one is, the more the map tilts.
   transformCameraUpdate: ({ zoom, pitch }) => ({ pitch: pitchFor(zoom, pitch) }),
 });
@@ -111,9 +111,12 @@ land.onPlaces = (places) => {
 const showNames = () => {
   const taken: [x: number, y: number, wide: number][] = [];
   const { clientWidth: wide, clientHeight: high } = map.getContainer();
-  const isNear = land.isOn && map.getZoom() > begins + 0.3;
+  const zoom = map.getZoom();
+  const isNear = land.isOn && zoom > begins + 0.3;
+  // From far away, only the names of larger towns
+  const least = zoom < 11.8 ? 25_000 : zoom < 12.6 ? 6000 : zoom < 13.5 ? 1200 : 0;
   for (const name of names) {
-    let isShown = isNear && taken.length < 26 && (!name.isPart || map.getZoom() > begins + 0.9);
+    let isShown = isNear && taken.length < 26 && name.people >= least && (!name.isPart || zoom > 14.2);
     if (isShown) {
       const { x, y } = map.project(name.at);
       isShown = x > -60 && y > 60 && x < wide + 60 && y < high + 20 && !taken.some(([a, b, long]) => Math.abs(a - x) < (long + name.long) / 2 + 14 && Math.abs(b - y) < 28);

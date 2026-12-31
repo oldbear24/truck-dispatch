@@ -119,7 +119,7 @@ export function createTown(tile: Tile): Town {
       if (width > long) return long + 1;
       const [x, z, turn] = place(width, depth, 2.4);
       const floors = (people > 400_000 ? 4 : people > 40_000 ? 3 : 2) + (deep > 0.5 ? 1 : 0) + (more > 0.7 ? 1 : 0) - (more < 0.2 ? 1 : 0);
-      if (more > 0.18 + deep * 0.75 + 0.35 || !add({ x, z, turn, width, depth, high: floors * 3.2 + 0.8, roof: more > 0.9 ? 'flat' : 'gable', look: 'row', shade: luck }, forRows)) return 4;
+      if (more > 0.18 + deep * 0.75 + 0.35 || !add({ x, z, turn, width, depth, high: floors * 3 + 0.5, roof: more > 0.9 ? 'flat' : 'gable', look: 'row', shade: luck }, forRows)) return 4;
       return width;
     }
     const patch = chance(Math.floor(px / 330), Math.floor(pz / 330), 46);
@@ -128,14 +128,14 @@ export function createTown(tile: Tile): Town {
       const isTall = chance(Math.floor(px / 330), Math.floor(pz / 330), 48) > 0.55;
       const [width, depth] = isTall && luck < 0.4 ? [22, 18] : [38 + 26 * luck, 12.5];
       const [x, z, turn] = place(width, depth, 11);
-      return add({ x, z, turn, width, depth, high: (isTall ? 8 + Math.floor(more * 5) : 4 + Math.floor(more * 2)) * 2.9 + 1, roof: 'flat', look: 'flats', shade: more }, isHome) ? width + 20 : 9;
+      return add({ x, z, turn, width, depth, high: (isTall ? 8 + Math.floor(more * 5) : 4 + Math.floor(more * 2)) * 3 + 0.7, roof: 'flat', look: 'flats', shade: more }, isHome) ? width + 20 : 9;
     }
     // Houses with a garden
     const [width, depth] = [9 + 3.5 * luck, 8.5 + 2.5 * more];
     const [x, z, turn] = place(width, depth, 4.5 + 3.5 * chance(px, pz, 44));
     // Some stand with their gable to the street.
     const isAcross = more > 0.62;
-    if (!add({ x, z, turn: turn + (isAcross ? Math.PI / 2 : 0), width, depth, high: luck > 0.45 ? 5.9 : 3.6, roof: luck > 0.93 ? 'flat' : more < 0.2 ? 'hip' : 'gable', look: 'home', shade: chance(px * 7, pz * 7, 45) }, isHome)) return 5;
+    if (!add({ x, z, turn: turn + (isAcross ? Math.PI / 2 : 0), width, depth, high: luck > 0.45 ? 6.3 : 3.3, roof: luck > 0.93 ? 'flat' : more < 0.2 ? 'hip' : 'gable', look: 'home', shade: chance(px * 7, pz * 7, 45) }, isHome)) return 5;
     if (luck < 0.55) {
       const [sx, sz, st] = place(5.5, 4, 22 + 6 * more);
       add({ x: sx, z: sz, turn: st, width: 5.5, depth: 4, high: 2.5, roof: luck < 0.25 ? 'flat' : 'gable', look: 'shed', shade: more }, isHome);
@@ -148,7 +148,7 @@ export function createTown(tile: Tile): Town {
     if (look !== 'row' || shade > 0.6) continue;
     for (const side of [1, -1]) {
       const [bx, bz] = [x + Math.sin(turn) * 17 * side, z + Math.cos(turn) * 17 * side];
-      if (add({ x: bx, z: bz, turn, width: 9 + 6 * shade, depth: 8, high: 6.5 + 3 * shade, roof: shade < 0.3 ? 'flat' : 'gable', look: 'row', shade: (shade * 7) % 1 }, forRows)) break;
+      if (add({ x: bx, z: bz, turn, width: 9 + 6 * shade, depth: 8, high: shade < 0.3 ? 6.4 : 9.4, roof: shade < 0.3 ? 'flat' : 'gable', look: 'row', shade: (shade * 7) % 1 }, forRows)) break;
     }
   }
   // Schools and hospitals, where the map has no building of its own
@@ -158,8 +158,8 @@ export function createTown(tile: Tile): Town {
     const [x, z] = [0, 1].map((k) => ring.filter((_, i) => i % 2 === k).reduce((a, b) => a + b, 0) / (ring.length / 2)) as [number, number];
     const turn = directionAt(x, z);
     const isFine = allowed(['school']);
-    if (add({ x, z, turn, width: 42, depth: 13, high: 10.5, roof: 'flat', look: 'school', shade: chance(x, z, 71) }, isFine)) {
-      add({ x: x + Math.sin(turn) * 20 + Math.cos(turn) * 13, z: z + Math.cos(turn) * 20 - Math.sin(turn) * 13, turn, width: 13, depth: 26, high: 7, roof: 'flat', look: 'school', shade: chance(x, z, 71) }, isFine);
+    if (add({ x, z, turn, width: 42, depth: 13, high: 9.6, roof: 'flat', look: 'school', shade: chance(x, z, 71) }, isFine)) {
+      add({ x: x + Math.sin(turn) * 20 + Math.cos(turn) * 13, z: z + Math.cos(turn) * 20 - Math.sin(turn) * 13, turn, width: 13, depth: 26, high: 6.6, roof: 'flat', look: 'school', shade: chance(x, z, 71) }, isFine);
     }
   }
   // Smaller halls beside the large ones

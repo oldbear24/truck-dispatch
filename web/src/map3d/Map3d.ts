@@ -1,10 +1,12 @@
 import {
+  DataTexture, NearestFilter, RedFormat,
   BufferAttribute, BufferGeometry, Color, DirectionalLight, Fog, Frustum, Group, HemisphereLight, InstancedBufferAttribute, InstancedMesh, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial,
   MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, Sphere, SRGBColorSpace, Texture, Vector3, WebGLRenderer,
 } from 'three';
 import type { Map as MapLibre } from 'maplibre-gl';
 import { type Frame, tileOf, zoom as tileZoom } from '../ride/path';
 import { createShape } from '../ride/scene/shapes';
+import { farCells } from './far';
 import { type Block, cells, heightIn, perTile } from './make';
 import { houseSkin, lamps } from './skins';
 import type { Place } from './tile';
@@ -15,12 +17,14 @@ import type { Answer, Order } from './worker';
 // Far away, only the map is there. Between two steps of the zoom, the land appears and the map tilts.
 
 /** Where the land begins to appear, and where it is all there. */
-export const [begins, whole] = [13.3, 14.1];
+export const [begins, whole] = [10.9, 11.6];
 /** The map tilts from the first to the second one, up to so many degrees. */
-const tilts = { from: 12.7, to: 14.7, most: 60 };
+const tilts = { from: 10.6, to: 13.6, most: 60 };
 export const pitchAt = (zoom: number) => { const t = Math.max(0, Math.min(1, (zoom - tilts.from) / (tilts.to - tilts.from))); return tilts.most * t * t * (3 - 2 * t); };
 
 interface Shown { key: string; x: number; z: number; block: Block; group: Group; ground: Mesh<BufferGeometry, MeshLambertMaterial>; houses: Mesh; trees: { mesh: InstancedMesh; count: number }[]; pixels: number; isNear: boolean; low: number; used: number }
+/** A whole tile for the distance. Where single blocks are there, it has holes for them. */
+interface ShownFar { key: string; x: number; y: number; mesh: Mesh<BufferGeometry, MeshLambertMaterial>; heights: Float32Array; holes: DataTexture; pixels: number; used: number }
 export type Hour = 'day' | 'evening' | 'night';
 const hours: Record<Hour, { sun: string; power: number; from: [number, number, number]; sky: string; earth: string; soft: number; air: string; lamps: number }> = {
   day: { sun: '#fff1da', power: 2.7, from: [-0.86, 0.72, 0.2], sky: '#dbe8f2', earth: '#8f8a70', soft: 1.65, air: '#c9d6dd', lamps: 0 },
@@ -30,6 +34,24 @@ const hours: Record<Hour, { sun: string; power: number; from: [number, number, n
 
 export interface Numbers { blocks: number; waiting: number; triangles: number; calls: number; perPicture: number; perBlock: number }
 
+/** The shape of the ground from its heights. */
+function gridOf(heights: Float32Array, cells: number, size: number): BufferGeometry {
+  const wide = cells + 1;
+  const [position, uv, index]: [Float32Array, Float32Array, number[]] = [new Float32Array(wide * wide * 3), new Float32Array(wide * wide * 2), []];
+  for (let b = 0; b < wide; b++) for (let a = 0; a < wide; a++) {
+    const i = b * wide + a;
+    position.set([(a / cells) * size, heights[i]!, (b / cells) * size], i * 3);
+    uv.set([a / cells, b / cells], i * 2);
+    if (a < cells && b < cells) index.push(i, i + wide + 1, i + 1, i, i + wide, i + wide + 1);
+  }
+  const shape = new BufferGeometry();
+  shape.setAttribute('position', new BufferAttribute(position, 3));
+  shape.setAttribute('uv', new BufferAttribute(uv, 2));
+  shape.setIndex(index);
+  shape.computeVertexNormals();
+  return shape;
+}
+
 export class Map3d {
   readonly canvas = document.createElement('canvas');
   private renderer: WebGLRenderer;
@@ -38,6 +60,8 @@ export class Map3d {
   private land = new Group();
   private frame: Frame;
   private blocks = new Map<string, Shown>();
+  private fars = new Map<string, ShownFar>();
+  private farLand = new Group();
   private empty = new Set<string>();
   private orders = new Map<string, number>();
   private workers: Worker[];
@@ -93,7 +117,7 @@ export class Map3d {
     this.plain.position.y = -60;
     this.traffic = new Traffic(this.skins.vehicles, this.isSmall ? 50 : 130);
     this.moving.add(...this.traffic.under, this.traffic.cars, this.traffic.trucks, this.traffic.own);
-    this.scene.add(this.land, this.moving, this.plain, this.sun, this.sun.target, this.soft);
+    this.scene.add(this.farLand, this.land, this.moving, this.plain, this.sun, this.sun.target, this.soft);
     this.scene.fog = new Fog('#ffffff', 1, 2);
     this.setHour('day');
     this.loop = this.loop.bind(this);
@@ -171,6 +195,7 @@ export class Map3d {
   private ordered = 0;
   private middle = { x: 0, z: 0 };
   private reach = 3000;
+  private horizon = 14_000;
 
   /** Puts the camera where that of the map is, and orders the land that it sees. */
   private look(zoom: number): void {
@@ -190,7 +215,7 @@ export class Map3d {
     const [dx, dz] = [Math.sin(bearing), -Math.cos(bearing)];
     camera.fov = fov;
     camera.near = Math.max(0.6, far * 0.05);
-    camera.far = far * 9 + 3000;
+    camera.far = far * 5 + 70_000;
     // The land stands still, and the camera moves. Only after many kilometres, everything is counted from a new place.
     if (Math.hypot(this.middle.x - this.base.x, this.middle.z - this.base.z) > 9000) this.settle();
     const ground = this.heightAt(this.middle.x, this.middle.z);
@@ -205,8 +230,10 @@ export class Map3d {
     // As deep as the lowest land around, or from a mountain it would seem to be much nearer than the valley.
     this.plain.position.set(eye.x, Math.min(this.lowest, eye.y) - 10, eye.z);
     this.reach = Math.max(1700, Math.min(this.isSmall ? 4200 : 7000, far * 2.6));
+    // So far away, there is land as simple tiles.
+    this.horizon = Math.max(14_000, Math.min(this.isSmall ? 34_000 : 62_000, far * 1.9));
     const fog = this.scene.fog as Fog;
-    [fog.near, fog.far] = [far + this.reach * 0.45, far + this.reach * 0.98];
+    [fog.near, fog.far] = [far + this.horizon * 0.3, far + this.horizon * 0.95];
     const place = `${this.middle.x.toFixed(1)} ${this.middle.z.toFixed(1)} ${zoom.toFixed(3)} ${bearing.toFixed(3)}`;
     if (place !== this.lastPlace) [this.lastPlace, this.moved] = [place, this.last];
     if (this.last - this.ordered > 90) { this.ordered = this.last; this.order(far, high); }
@@ -217,6 +244,7 @@ export class Map3d {
   private settle(): void {
     this.base = { x: Math.round(this.middle.x), z: Math.round(this.middle.z) };
     for (const { group, x, z } of this.blocks.values()) group.position.set(x - this.base.x, 0, z - this.base.z);
+    for (const { mesh, x, y } of this.fars.values()) mesh.position.set((x - this.frame.left) * this.frame.size - this.base.x, 0, (y - this.frame.top) * this.frame.size - this.base.z);
     this.shadowAt = null;
   }
 
@@ -249,7 +277,90 @@ export class Map3d {
   private shadowWide = 0;
   private shadowDrawn = 0;
 
+  /** Orders the simple tiles for the distance, and makes holes in them where the land is there in all details. */
+  private orderFar(high: number): void {
+    const { frame: { size, left, top }, camera, middle, horizon } = this;
+    const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const eye = new Vector3(middle.x - this.base.x, this.level ?? 0, middle.z - this.base.z);
+    const sphere = new Sphere(new Vector3(), size * 0.8);
+    const [a, b, n] = [Math.floor(middle.x / size), Math.floor(middle.z / size), Math.ceil(horizon / size)];
+    const wanted: { x: number; y: number; away: number }[] = [];
+    for (let i = a - n; i <= a + n; i++) for (let k = b - n; k <= b + n; k++) {
+      sphere.center.set((i + 0.5) * size - this.base.x, eye.y, (k + 0.5) * size - this.base.z);
+      if (sphere.center.distanceTo(eye) > horizon + size * 0.7 || !frustum.intersectsSphere(sphere)) continue;
+      wanted.push({ x: i + left, y: k + top, away: sphere.center.distanceTo(camera.position) });
+    }
+    wanted.sort((p, q) => p.away - q.away);
+    const now = performance.now();
+    const perMetre = high / 2 / Math.tan((camera.fov * Math.PI) / 360);
+    const isCalm = this.last - this.moved > 240;
+    for (const { x, y, away } of wanted) {
+      const key = `far ${x} ${y}`;
+      const shown = this.fars.get(key);
+      if (shown) shown.used = now;
+      const sharp = (size * perMetre) / Math.max(1500, away - size * 0.6);
+      const pixels = sharp > 700 && !this.isSmall ? 2048 : sharp > 330 ? 1024 : 512;
+      if (this.empty.has(key) || this.orders.has(key) || this.orders.size >= (isCalm ? this.workers.length * 2 : 3)) continue;
+      if (!shown || (isCalm && pixels > shown.pixels)) this.tell({ do: 'far', key, x, y, pixels }, x);
+    }
+    const most = this.isSmall ? 60 : 190;
+    if (this.fars.size > most) for (const old of [...this.fars.values()].filter((f) => f.used < now).sort((p, q) => p.used - q.used).slice(0, Math.min(5, this.fars.size - most))) this.forgetFar(old);
+  }
+
+  private showFar({ key, x, y, far: { heights, picture }, pixels }: Extract<Answer, { did: 'far' }>): void {
+    const { size, left, top } = this.frame;
+    const old = this.fars.get(key);
+    if (old) {
+      this.dress(old.mesh.material, picture);
+      old.pixels = pixels;
+      return;
+    }
+    const holes = new DataTexture(new Uint8Array(perTile * perTile), perTile, perTile, RedFormat);
+    holes.minFilter = holes.magFilter = NearestFilter;
+    holes.unpackAlignment = 1;
+    holes.needsUpdate = true;
+    const material = new MeshLambertMaterial();
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.uHoles = { value: holes };
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uHoles;').replace('#include <map_fragment>', 'if (texture2D(uHoles, vMapUv).r > 0.5) discard;\n#include <map_fragment>');
+    };
+    const mesh = new Mesh(gridOf(heights, farCells, size), material);
+    mesh.position.set((x - left) * size - this.base.x, 0, (y - top) * size - this.base.z);
+    this.dress(material, picture);
+    const shown: ShownFar = { key, x, y, mesh, heights, holes, pixels, used: performance.now() };
+    this.fars.set(key, shown);
+    this.farLand.add(mesh);
+    for (const block of this.blocks.values()) this.punch(block, true);
+  }
+
+  private forgetFar({ key, mesh, holes }: ShownFar): void {
+    this.fars.delete(key);
+    mesh.removeFromParent();
+    (mesh.material.map?.image as ImageBitmap | undefined)?.close();
+    mesh.material.map?.dispose();
+    mesh.material.dispose();
+    mesh.geometry.dispose();
+    holes.dispose();
+  }
+
+  /** Opens or closes the place of a block in the tile for the distance. */
+  private punch({ key }: { key: string }, isOpen: boolean): void {
+    const [column, row] = key.split(' ').map(Number) as [number, number];
+    const [x, y] = [Math.floor(column / perTile), Math.floor(row / perTile)];
+    const far = this.fars.get(`far ${x + this.frame.left} ${y + this.frame.top}`);
+    if (!far) return;
+    const at = (row - y * perTile) * perTile + column - x * perTile;
+    const data = far.holes.image.data as Uint8Array;
+    if (data[at] === (isOpen ? 255 : 0)) return;
+    data[at] = isOpen ? 255 : 0;
+    far.holes.needsUpdate = true;
+  }
+
   private order(far: number, high: number): void {
+    this.orderFar(high);
+    // Single houses are worth it only from here on.
+    this.land.visible = this.moving.visible = far < 8200;
+    if (far > 7600) return void (far > 9500 && this.closeAll());
     const { frame, camera, middle, reach } = this;
     const size = frame.size / perTile;
     const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -300,6 +411,11 @@ export class Map3d {
     if (this.blocks.size > room) for (const shown of [...this.blocks.values()].filter((s) => !keep.has(s.key)).sort((p, q) => p.used - q.used).slice(0, Math.min(4, this.blocks.size - room))) this.forget(shown);
   }
 
+  /** From far away, the simple tiles are enough, and the blocks can go. */
+  private closeAll(): void {
+    for (const shown of [...this.blocks.values()].slice(0, 6)) this.forget(shown);
+  }
+
   private tell(order: Exclude<Order, { do: 'begin' }>, column: number): void {
     this.orders.set(order.key, performance.now());
     // A tile always goes to the same worker, which already knows it.
@@ -309,15 +425,13 @@ export class Map3d {
   private take(answer: Answer): void {
     if (answer.did === 'tile') {
       const { frame } = this;
-      const [x, z] = [(answer.x - frame.left) * frame.size, (answer.y - frame.top) * frame.size];
-      this.traffic.add(`${answer.x} ${answer.y}`, x, z, answer.lanes);
-      const all = 2 ** tileZoom;
-      const inside = answer.places.filter((p) => p.x >= 0 && p.z >= 0 && p.x < frame.size && p.z < frame.size);
-      this.onPlaces(inside.map((place) => {
-        const [px, py] = [answer.x + place.x / frame.size, answer.y + place.z / frame.size];
-        return { place, at: [(px / all) * 360 - 180, (Math.atan(Math.sinh(Math.PI * (1 - (2 * py) / all))) * 180) / Math.PI] };
-      }));
-      return;
+      this.traffic.add(`${answer.x} ${answer.y}`, (answer.x - frame.left) * frame.size, (answer.y - frame.top) * frame.size, answer.lanes);
+      return this.name(answer);
+    }
+    if (answer.did === 'far') {
+      this.orders.delete(answer.key);
+      this.showFar(answer);
+      return this.name(answer);
     }
     this.orders.delete(answer.key);
     if (answer.did === 'nothing') return void this.empty.add(answer.key);
@@ -337,6 +451,19 @@ export class Map3d {
     if (old) this.forget(old);
     this.show(key, answer.block, picture, pixels, answer.isNear);
     this.isShadowOld = true;
+  }
+
+  private named = new Set<string>();
+  /** Tells the page the names in a tile, once. */
+  private name({ x, y, places }: { x: number; y: number; places: Place[] }): void {
+    const { size } = this.frame;
+    if (this.named.has(`${x} ${y}`)) return;
+    this.named.add(`${x} ${y}`);
+    const all = 2 ** tileZoom;
+    this.onPlaces(places.filter((p) => p.x >= 0 && p.z >= 0 && p.x < size && p.z < size).map((place) => {
+      const [px, py] = [x + place.x / size, y + place.z / size];
+      return { place, at: [(px / all) * 360 - 180, (Math.atan(Math.sinh(Math.PI * (1 - (2 * py) / all))) * 180) / Math.PI] };
+    }));
   }
 
   private dress(material: MeshLambertMaterial, picture: ImageBitmap): void {
@@ -360,19 +487,7 @@ export class Map3d {
     const group = new Group();
     group.position.set(x - this.base.x, 0, z - this.base.z);
 
-    const wide = cells + 1;
-    const [position, uv, index]: [Float32Array, Float32Array, number[]] = [new Float32Array(wide * wide * 3), new Float32Array(wide * wide * 2), []];
-    for (let b = 0; b < wide; b++) for (let a = 0; a < wide; a++) {
-      const i = b * wide + a;
-      position.set([(a / cells) * size, heights[i]!, (b / cells) * size], i * 3);
-      uv.set([a / cells, b / cells], i * 2);
-      if (a < cells && b < cells) index.push(i, i + wide + 1, i + 1, i, i + wide, i + wide + 1);
-    }
-    const shape = new BufferGeometry();
-    shape.setAttribute('position', new BufferAttribute(position, 3));
-    shape.setAttribute('uv', new BufferAttribute(uv, 2));
-    shape.setIndex(index);
-    shape.computeVertexNormals();
+    const shape = gridOf(heights, cells, size);
     const ground = new Mesh(shape, new MeshLambertMaterial());
     ground.receiveShadow = true;
     this.dress(ground.material, picture);
@@ -405,9 +520,11 @@ export class Map3d {
     }
     this.blocks.set(key, shown);
     this.land.add(group);
+    this.punch(shown, true);
   }
 
   private forget({ key, group, ground, houses, trees }: Shown): void {
+    this.punch({ key }, false);
     this.blocks.delete(key);
     group.removeFromParent();
     (ground.material.map?.image as ImageBitmap | undefined)?.close();
@@ -423,13 +540,17 @@ export class Map3d {
     const size = this.frame.size / perTile;
     const [a, b] = [Math.floor(x / size), Math.floor(z / size)];
     const shown = this.blocks.get(`${a} ${b}`);
-    return shown ? heightIn(shown.block.heights, x / size - a, z / size - b) : null;
+    if (shown) return heightIn(shown.block.heights, x / size - a, z / size - b);
+    const { left, top, size: tile } = this.frame;
+    const far = this.fars.get(`far ${Math.floor(x / tile) + left} ${Math.floor(z / tile) + top}`);
+    return far ? heightIn(far.heights, x / tile - Math.floor(x / tile), z / tile - Math.floor(z / tile), farCells) : null;
   };
 
   dispose(): void {
     cancelAnimationFrame(this.request);
     for (const worker of this.workers) worker.terminate();
     for (const shown of [...this.blocks.values()]) this.forget(shown);
+    for (const far of [...this.fars.values()]) this.forgetFar(far);
     this.renderer.dispose();
     this.canvas.remove();
   }
