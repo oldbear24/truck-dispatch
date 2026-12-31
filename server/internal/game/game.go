@@ -53,6 +53,8 @@ type Game struct {
 	checks  checkRate
 	chances bool
 
+	nextLoads int // for each truck. Always sim.NextLoads, only the test with a world of version 0.20.1 changes it.
+
 	decideWithin time.Duration // what a new question gets, see sim. Tests of old worlds use another one.
 
 	mapLevel atomic.Int32 // of the route planner, see growths
@@ -142,6 +144,7 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 		loadNews:      make(chan struct{}, 1),
 		driven:        make(chan struct{}, 1),
 		chances:       cfg.Chances,
+		nextLoads:     sim.NextLoads,
 		decideWithin:  sim.DecideWithin,
 		OnTruckChange: func(int64) {},
 		OnNextChange:  func(int64, int64) {},
@@ -461,25 +464,27 @@ func (g *Game) beforeNext(ctx context.Context, tx pgx.Tx, companyID, truckID int
 // available locates the truck for an order and checks that it can take it. For a
 // next step, that is where the truck will be after all others that it has.
 func (g *Game) available(ctx context.Context, tx pgx.Tx, companyID int64, o Order) (whereabouts, error) {
-	w, _, err := g.whenFree(ctx, tx, companyID, o)
-	switch {
-	case err != nil:
-		return w, err
-	case o.Next && (o.FreightID != 0 || o.To == "") && w.loads >= sim.NextLoads:
-		return w, ErrNextBooked
-	case o.Next && w.booked >= sim.NextSteps:
-		return w, ErrManySteps
-	}
-	return w, nil
+	w, _, err := g.whenFree(ctx, tx, companyID, o, func(w whereabouts) error {
+		switch {
+		case o.Next && (o.FreightID != 0 || o.To == "") && w.loads >= g.nextLoads:
+			return tooManyLoads(g.nextLoads)
+		case o.Next && w.booked >= sim.NextSteps:
+			return ErrManySteps
+		}
+		return nil
+	})
+	return w, err
 }
 
-// whenFree does the same without looking at how much is booked already. It also returns
-// those steps.
-func (g *Game) whenFree(ctx context.Context, tx pgx.Tx, companyID int64, o Order) (whereabouts, []plan, error) {
+// whenFree does the same with any answer to the question whether there is room for another
+// step. It also returns those that are booked.
+func (g *Game) whenFree(ctx context.Context, tx pgx.Tx, companyID int64, o Order, isFull func(whereabouts) error) (whereabouts, []plan, error) {
 	w, err := locate(ctx, tx, companyID, o.TruckID)
-	switch {
-	case err != nil:
+	if err != nil {
 		return w, nil, err
+	}
+	full := isFull(w)
+	switch {
 	case w.paused:
 		return w, nil, ErrPaused
 	case w.isShown:
@@ -490,6 +495,8 @@ func (g *Game) whenFree(ctx context.Context, tx pgx.Tx, companyID int64, o Order
 		return w, nil, ErrHasPlan
 	case !o.Next && w.onTrip:
 		return w, nil, ErrBusy
+	case full != nil:
+		return w, nil, full
 	case w.leaves:
 		return w, nil, ErrLeaves
 	case w.driverID == nil:

@@ -166,15 +166,6 @@ func (w *world) plays(steps int, seed uint64) (log []string) {
 					}
 				case n < 16 && len(offers) > 0:
 					o.FreightID = offers[r.IntN(len(offers))].ID
-					if o.Next && w.count(fmt.Sprintf(`SELECT count(*) FROM booking WHERE truck_id = %d AND state = 'waiting'`, k.ID)) >= 2 {
-						// Since the plan for the day, there is room for a third one. These players do not know that.
-						if _, err = w.Quote(ctx, company, o); !errors.Is(err, ErrStopsSoon) && !errors.Is(err, ErrPaused) { // those came first
-							err = errors.New("the vehicle already has two next loads, cancel one first")
-						}
-						next()
-						note(fmt.Sprint(step, " ", k.ID, " takes ", o.FreightID), err)
-						continue
-					}
 					if o.Next {
 						err = w.BookAsSeen(ctx, company, o, next())
 					} else {

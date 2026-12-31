@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -570,6 +572,82 @@ func (w *world) happened(log []string) map[string]int {
 	return list
 }
 
+// With the limit of today, a truck of an old world that has two next loads can get a third one.
+// It is booked, or refused for a reason that is true, and in no case anything about the first two
+// changes, except that giving them back costs the fee of the third one, too.
+func TestAThirdLoadInAnOldWorld(t *testing.T) {
+	t.Parallel()
+	w := fromVersion0201(t)
+	var cities []string
+	w.scan(&cities, `SELECT array_agg(id ORDER BY id) FROM city WHERE id IN (SELECT from_city FROM freight)`)
+	w.allRoads(cities)
+	ctx, booked, refused := t.Context(), 0, 0
+	for _, company := range []int64{w.ours, w.rival} {
+		steps := func(truck int64) []*NextView {
+			list, err := w.Trucks(ctx, company, truck)
+			must(t, err)
+			return list[0].Steps
+		}
+		all, err := w.Trucks(ctx, company)
+		must(t, err)
+		for _, k := range all {
+			if k.CompanyID != company || len(k.Steps) != 2 {
+				continue
+			}
+			before := asJSON(k.Steps)
+			market, err := w.Market(ctx, company)
+			must(t, err)
+			tried := map[sim.TrailerKind]bool{}
+			for _, f := range market {
+				kind := sim.TrailerKind("")
+				if f.Trailer != nil {
+					kind = *f.Trailer
+				}
+				if f.From != k.AfterNext.To || f.Vehicle != k.Type || tried[kind] || len(steps(k.ID)) > 2 {
+					continue
+				}
+				tried[kind] = true
+				err := w.Book(ctx, company, k.ID, f.ID, key(910_000+int(f.ID)))
+				now := steps(k.ID)
+				var none NoTrailer
+				switch {
+				case err == nil && len(now) == 3 && now[2].FreightID == f.ID && !now[2].OpensMarket:
+					booked++
+					for i := range now[:2] {
+						now[i].CancelFee -= sim.CancelFee
+					}
+				case errors.As(err, &none) && len(now) == 2:
+					refused++
+					var free int
+					must(t, w.db.QueryRow(ctx, `SELECT count(*) FROM trailer r WHERE r.company_id = $1 AND r.kind = $2 AND r.city_id = $3 AND `+freeTrailer, company, kind, f.From).Scan(&free))
+					if behind := k.AfterNext.Trailer; free > 0 || none.Kind != kind || behind != nil && behind.Kind == kind {
+						t.Errorf("truck %d cannot take load %d because of a trailer (%v), but %d are free, and it has %+v", k.ID, f.ID, err, free, behind)
+					}
+				default:
+					t.Errorf("truck %d takes load %d: %v, and has %d steps", k.ID, f.ID, err, len(now))
+				}
+				if after := asJSON(now[:2]); after != before {
+					t.Errorf("truck %d has other next loads after load %d (%v):\n%s\ninstead of\n%s", k.ID, f.ID, err, after, before)
+				}
+			}
+			if len(steps(k.ID)) == 3 {
+				for _, f := range market {
+					if f.From == k.AfterNext.To && f.Vehicle == k.Type {
+						if err := w.Book(ctx, company, k.ID, f.ID, key(920_000+int(k.ID))); err == nil || err.Error() != "the vehicle already has three next loads, cancel one first" {
+							t.Errorf("a fourth load for truck %d: %v", k.ID, err)
+						}
+						break
+					}
+				}
+			}
+		}
+	}
+	t.Logf("%d third loads were booked, and %d refused because of the trailer", booked, refused)
+	if booked < 3 || refused < 1 {
+		t.Error("this world has too few of them")
+	}
+}
+
 // The most important promise: an old world does not notice the new cities as long as their border
 // is closed. Two companies play the same in version 0.20.1 and in this one, with markets, weather
 // and all luck, while the cities send for material. Afterwards, all tables are the same. How the
@@ -598,6 +676,7 @@ func TestAClosedBorderChangesNothing(t *testing.T) {
 	must(t, w.StartBorder(t.Context(), eastern, func(pgx.Tx, BorderForAdmin, BorderForAdmin) error { return nil }))
 	w.sameLuck()
 	w.LearnRoads(t.Context())
+	w.nextLoads = 2 // as in that version, see TestAThirdLoadInAnOldWorld
 	before := w.happened(nil)
 	log := w.plays(90, 2)
 	happened := w.happened(log)
@@ -613,21 +692,34 @@ func TestAClosedBorderChangesNothing(t *testing.T) {
 	if asJSON(log) != o.Log {
 		var old []string
 		must(t, json.Unmarshal([]byte(o.Log), &old))
-		i := 0
-		for i < min(len(log), len(old)) && log[i] == old[i] {
-			i++
+		different := []string{}
+		at := func(list []string, i int) string {
+			if i < len(list) {
+				return strconv.Quote(list[i])
+			}
+			return "nothing"
 		}
-		t.Errorf("the players have done something else, first %q instead of %q", log[i:min(i+1, len(log))], old[i:min(i+1, len(old))])
+		for i := range max(len(log), len(old)) {
+			if a, b := at(log, i), at(old, i); a != b {
+				different = append(different, fmt.Sprintf("%d: %s instead of %s", i, a, b))
+			}
+		}
+		t.Errorf("the players have done something else, %d of %d answers are different:\n%s", len(different), len(old), strings.Join(different, "\n"))
 	}
 	in := "('" + strings.Join(later, "', '") + "')"
 	got := w.inTables(o.After2, map[string]string{
 		"city": "id NOT IN " + in, "place": "city_id NOT IN " + in, "city_character": "city_id NOT IN " + in,
 		"freight": "id < 1000000", "game_event": "kind <> 'border_step'", "world_event": "kind <> 'border'", "news": "false",
 	})
+	different := 0
 	for _, name := range slices.Sorted(maps.Keys(o.After2)) {
 		if want, x := o.After2[name], got[name]; x.Hash != want.Hash {
+			different++
 			t.Errorf("%s has %d rows, and had %d, or they are different", name, x.Rows, want.Rows)
 		}
+	}
+	if t.Logf("%d answers and %d tables were compared", len(log), len(o.After2)); different > 0 {
+		t.Errorf("%d of %d tables are different", different, len(o.After2))
 	}
 	w.savesLines(got)
 	_ = testdb.SmallMap

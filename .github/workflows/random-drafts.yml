@@ -1,0 +1,48 @@
+name: Random drafts
+
+# Only for the branch day-plan, and gone before it is merged: the long random test with drafts.
+on:
+  push:
+    branches: [day-plan]
+    paths: [.github/workflows/random-drafts.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  random:
+    name: worlds from ${{ matrix.first }} on
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        first: [10, 24, 38, 52]
+    defaults:
+      run:
+        shell: bash
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - uses: actions/cache@v6 # like in ci.yml
+        with:
+          path: .tools/postgres
+          key: test-postgres-${{ hashFiles('server/go.sum') }}
+      - run: |
+          go build -o testpg ./cmd/testpg
+          nohup ./testpg >testpg.log 2>&1 &
+          timeout 120 sh -c 'until grep ready testpg.log; do sleep 0.2; done' || { cat testpg.log; exit 1; }
+          echo TEST_POSTGRES=postgres://postgres:postgres@127.0.0.1:5434/ >>"$GITHUB_ENV"
+      # The race detector would make it many times slower. The short one in ci.yml has it.
+      - run: go test -v -timeout 85m -run '^TestLifeAtRandom$' ./internal/game
+        env:
+          FIRST: ${{ matrix.first }}
+          SEEDS: 14
+          ROUNDS: 40
+          PLAYERS: 4
+          SERVERS: 2
+          ADMIN: 1
