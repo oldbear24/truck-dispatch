@@ -77,17 +77,17 @@ export function DayPlan({ truck, plan, cities, homeCity, speed, now, isPhone, on
         <footer className="plan-sum">
           {note && <p className="notice" role="alert">{note}</p>}
           {draft && items.length > 0 && (
-            <dl aria-label="The whole draft">
+            <dl className="plan-total" aria-label="The whole draft">
               <div><dt>Empty</dt><dd>{kilometres(draft.sum.emptyMeters)}</dd></div>
               <div><dt>Customers pay</dt><dd>{money(draft.sum.income)}</dd></div>
               <div><dt>Costs</dt><dd>{money(draft.sum.costs)}</dd></div>
               {draft.sum.late > 0 && <div><dt>Late</dt><dd className="is-bad">{plural(draft.sum.late, 'load')}</dd></div>}
               {draft.sum.endsAt !== null && <div><dt>Done</dt><dd>{clock(draft.sum.endsAt)}</dd></div>}
-              <div className="plan-left"><dt>Left for you</dt><dd className={draft.sum.profit < 0 ? 'is-bad' : undefined}>{money(draft.sum.profit)}</dd></div>
             </dl>
           )}
           {items.length > 0 && (
-            <div className="buttons">
+            <div className="plan-bar">
+              {draft && <p className="plan-left"><span>Left for you</span> <b className={draft.sum.profit < 0 ? 'is-bad' : undefined}>{money(draft.sum.profit)}</b></p>}
               <button type="button" className="action" aria-disabled={!canBook} onClick={() => { if (canBook) void plan.book(); }}>{isBooking ? 'One moment…' : isBusy ? 'Working it out…' : 'Book it all'}</button>
               <button type="button" className="plain" onClick={plan.clear}>Clear the draft</button>
             </div>
@@ -156,7 +156,7 @@ function Step({ truck, speed, item: { key, step, view }, n, at, count, plan }: {
         {shown.kind === 'load' && shown.load && <span>{goodsText(shown.load.cargo, shown.load.tonnes)}. Deliver by {clock(shown.load.dueAt)}</span>}
         {empty && <span>First {empty}</span>}
         {step.kind === 'rest' && isLast && <span>{lastRestText(truck)}</span>}
-        {view?.why && <span className="is-bad">{view.state === 'gone' ? 'This load is gone. ' : ''}{view.why.charAt(0).toUpperCase() + view.why.slice(1)}.</span>}
+        {view?.why && <span className="is-bad">{view.state === 'gone' ? 'This load is gone. Somebody else has it, or the offer ran out.' : `${view.why.charAt(0).toUpperCase()}${view.why.slice(1)}.`}</span>}
         {reason && <span className="is-bad">{reason}</span>}
         {step.kind === 'load' && view?.state === 'impossible' && <FetchTrailer step={shown.kind === 'load' ? { ...step, load: shown.load } : step} onChange={(s) => plan.replace(key, s)} />}
       </>}

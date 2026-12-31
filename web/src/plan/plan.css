@@ -51,38 +51,46 @@
 .plan-add :is(select, .plain) { min-height: 2.75rem; }
 .plan-empty { color: var(--haze); }
 
-.plan-sum { position: sticky; bottom: -1.5rem; display: grid; gap: 0.75rem; margin: 0 -1.25rem -1.5rem; padding: 0.875rem 1.25rem 1.125rem; background: var(--asphalt); border-top: 1px solid var(--line); }
-.plan-sum dl { display: flex; flex-wrap: wrap; gap: 0.25rem 1.75rem; align-items: baseline; }
-.plan-sum dl > div { display: grid; }
-.plan-sum dt { font-size: 0.875rem; color: var(--haze); }
-.plan-sum dd { margin: 0; font: 700 1.125rem/1.25 var(--plate); font-variant-numeric: tabular-nums; }
-.plan-sum .plan-left { margin-left: auto; text-align: right; }
-.plan-left dd { font-size: 1.5rem; }
+.day-plan .dispatch-head .quiet { display: inline-flex; gap: 0.25rem; align-items: center; }
+.plan-sum { position: sticky; z-index: 2; bottom: -1.5rem; display: flex; flex-wrap: wrap; gap: 0.625rem 2rem; align-items: center; margin: 0 -1.25rem -1.5rem; padding: 0.875rem 1.25rem 1.125rem; background: var(--asphalt); border-top: 1px solid var(--line); }
+.plan-sum > .notice { flex: 1 0 100%; }
+.plan-total { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 0.25rem 1.75rem; }
+.plan-total > div { display: grid; }
+.plan-total dt, .plan-left span { font-size: 0.875rem; color: var(--haze); }
+.plan-total dd { margin: 0; font: 700 1.125rem/1.25 var(--plate); font-variant-numeric: tabular-nums; }
+.plan-bar { display: flex; gap: 0.625rem; align-items: center; }
+.plan-bar button { min-height: 2.75rem; }
+.plan-left { display: grid; margin-right: 0.875rem; text-align: right; }
+.plan-left b { font: 700 1.5rem/1.15 var(--plate); font-variant-numeric: tabular-nums; }
 .board.is-loose .take-load { width: 100%; font: inherit; text-align: left; color: inherit; background: none; border: 0; cursor: pointer; user-select: none; -webkit-touch-callout: none; }
 .board.is-loose .take-load:hover { background: var(--sign-deep); }
 .board.is-loose .take-load[aria-disabled='true'] { cursor: default; opacity: 0.55; }
 .dispatch-main.is-over { box-shadow: inset 0 0 0 3px var(--amber); }
 .plan-add select { padding: 0 0.625rem; font: inherit; color: var(--headlight); background: var(--raised); border: 1px solid var(--line); border-radius: 0.625rem; }
 
-/* On the phone, the plan stands above the loads, and everything scrolls together. */
+/* With less room, the times and the money stand below the name, and the tools in a row of their own. */
 @media (max-width: 64rem) {
   .plan-steps li { grid-template-columns: 2rem minmax(0, 1fr) auto; }
-  .plan-steps li > :is(.plan-when, .plan-money) { grid-column: 2; }
-  .plan-steps .plan-money { text-align: left; }
-  .plan-steps .plan-tools { grid-row: 1 / span 3; grid-column: 3; flex-wrap: wrap; width: 5.25rem; min-width: 0; }
-  .plan-tools .plain { order: 1; width: 100%; }
+  .plan-steps li > .plan-what { grid-column: 2 / -1; }
+  .plan-steps li > .plan-when { grid-column: 2; }
+  .plan-steps li > .plan-money { grid-column: 3; }
+  .plan-steps .plan-tools { grid-column: 2 / -1; min-width: 0; }
+  .plan-tools .plain { margin-right: auto; }
   .plan-steps .plan-below { grid-column: 1 / -1; }
 }
+/* On the phone, the plan stands above the loads, and everything scrolls together. Only what is left and the button stay in sight. */
 @media (max-width: 45rem) {
   .day-plan { gap: 0.75rem; }
   .day-plan > :is(.plan-steps, .plan-add, .plan-empty, .notice, .hint) { margin-inline: 0.75rem; }
-  .plan-steps li { gap: 0.125rem 0.625rem; padding: 0.5rem; }
-  .plan-tools .tool { min-width: 2.625rem; height: 2.75rem; }
-  .plan-steps .plan-tools { width: 5.375rem; }
+  .plan-steps li { gap: 0.125rem 0.5rem; padding: 0.5rem; }
+  .plan-tools .tool { min-width: 2.75rem; height: 2.75rem; }
+  .plan-tools .plain { min-height: 2.75rem; }
   .plan-add :is(select, .plain) { width: 100%; }
   .plan-add label { display: grid; gap: 0.25rem; width: 100%; }
-  .plan-sum { position: sticky; z-index: 4; bottom: 0; margin: 0; padding: 0.625rem 0.75rem; }
-  .plan-sum dl { gap: 0.125rem 1rem; }
-  .plan-sum dd { font-size: 1rem; }
-  .plan-sum .buttons > * { flex: 1; }
+  .plan-sum { display: contents; }
+  .plan-sum > .notice { margin-inline: 0.75rem; }
+  .plan-total { gap: 0.25rem 1.25rem; margin-inline: 0.75rem; }
+  .plan-bar { position: sticky; z-index: 4; bottom: 0; padding: 0.5rem 0.75rem; background: var(--asphalt); border-top: 1px solid var(--line); }
+  .plan-left { margin-right: auto; text-align: left; }
+  .plan-left b { font-size: 1.25rem; }
 }
