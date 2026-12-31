@@ -189,7 +189,7 @@ func (g *Game) sketch(ctx context.Context, companyID, truckID int64, steps []Dra
 		return s, err
 	}
 	s.room = max(sim.NextLoads-w.loads, 0)
-	if !w.onTrip && len(steps) > 0 && steps[0].Kind != StepRest {
+	if !w.onTrip && (len(steps) == 0 || steps[0].Kind != StepRest) {
 		s.room++ // the truck leaves with the first one
 	}
 	var taken []int64 // trailers

@@ -24,7 +24,7 @@ func TestDrafts(t *testing.T) {
 	}
 	const url = "/api/trucks/1/draft"
 	const none = `{"income":0,"costs":0,"profit":0,"meters":0,"emptyMeters":0,"startsAt":null,"endsAt":null,"to":null,"late":0,"spareMs":null}`
-	anna.wantText("GET", url, nil, `{"truckId":1,"version":0,"steps":[],"why":null,"booked":0,"room":3,"sum":`+none+`,"all":`+none+`}`)
+	anna.wantText("GET", url, nil, `{"truckId":1,"version":0,"steps":[],"why":null,"booked":0,"room":4,"sum":`+none+`,"all":`+none+`}`)
 	rest := now.Add(3 * time.Hour).UnixMilli()
 	steps := []map[string]any{{"kind": "load", "freightId": id}, {"kind": "rest", "until": rest}, {"kind": "drive", "to": "berlin"}}
 	load := fmt.Sprintf(`{"kind":"load","freightId":%d,"load":{"from":"prague","to":"kiel","fromPlace":"*","toPlace":"kiel-melsdorf","cargo":"steel","tonnes":24,"reward":123400,"dueAt":%d,"trailer":"curtain"},
