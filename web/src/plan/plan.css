@@ -9,27 +9,41 @@
 .block.is-rest { color: var(--haze); background: repeating-linear-gradient(-45deg, rgb(159 178 196 / 0.14) 0 6px, transparent 6px 12px); border: 1.5px solid var(--worn); }
 .plan-line .block { cursor: default; }
 .plan-line .block:is(.is-draft, .is-rest):hover { background-color: transparent; }
-.plan-line .block em { flex: none; min-width: 1.25rem; margin-top: 0.125rem; font: 700 0.8125rem/1.25rem var(--plate); text-align: center; color: var(--ink); background: var(--amber); border-radius: 0.625rem; }
+.timeline.plan-line { --row: 5.5rem; }
+.plan-line .block { top: 1.25rem; }
+.plan-line .block em { position: absolute; z-index: 1; top: -0.8125rem; left: 0.25rem; min-width: 1.25rem; padding: 0 0.1875rem; font: 700 0.875rem/1.25rem var(--plate); text-align: center; color: var(--ink); background: var(--amber); border-radius: 0.625rem; }
+/* Narrower than its number */
+.plan-line .block.is-thin em { left: 50%; translate: -50%; }
 .plan-line .block.is-next em { color: #fff; background: var(--sign); }
 
 .plan-steps { display: grid; gap: 0.375rem; }
-.plan-steps li { display: grid; grid-template-columns: 2rem minmax(0, 1fr) 11.5rem 10.5rem auto; gap: 0 0.875rem; align-items: center; min-height: 3.5rem; padding: 0.4375rem 0.625rem; background: var(--asphalt); border: 1px solid var(--line); border-radius: 0.75rem; }
-.plan-steps li.plan-now { grid-template-columns: 2rem minmax(0, 1fr); min-height: 2.75rem; background: none; }
+.plan-steps li { display: grid; grid-template-columns: 2rem minmax(0, 1fr) 11.5rem 11rem auto; gap: 0.125rem 0.875rem; align-items: start; min-height: 3.5rem; padding: 0.5rem 0.625rem; background: var(--asphalt); border: 1px solid var(--line); border-radius: 0.75rem; }
+.plan-steps li.plan-now { grid-template-columns: 2rem minmax(0, 1fr); align-items: center; min-height: 2.75rem; background: none; }
 .plan-now p { display: flex; flex-wrap: wrap; gap: 0 0.75rem; }
 .plan-now span:not(.plan-n) { color: var(--haze); }
 .plan-steps .is-draft { border: 1.5px dashed var(--amber); }
 .plan-steps :is(.is-late, .is-wrong) { border-color: var(--warn); }
-.plan-n { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; font: 700 1rem/1 var(--plate); color: #fff; background: var(--sign); border-radius: 50%; }
+.plan-n { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; margin-top: 0.125rem; font: 700 1rem/1 var(--plate); color: #fff; background: var(--sign); border-radius: 50%; }
 .is-draft .plan-n { color: var(--ink); background: var(--amber); }
-.plan-now .plan-n { color: var(--haze); background: none; }
+.plan-now .plan-n { margin: 0; color: var(--haze); background: none; }
 .plan-what, .plan-when, .plan-money { display: grid; min-width: 0; }
 .plan-what b, .plan-when b, .plan-money b { font: 700 1.0625rem/1.3 var(--plate); font-variant-numeric: tabular-nums; }
-.plan-what span, .plan-when span, .plan-money span { font-size: 0.9375rem; line-height: 1.35; color: var(--haze); font-variant-numeric: tabular-nums; }
+.plan-what span, .plan-when span, .plan-money span { font-size: 0.9375rem; line-height: 1.35; color: var(--haze); font-variant-numeric: tabular-nums; text-wrap: pretty; }
+.plan-what em { font-style: normal; font-weight: 650; color: var(--headlight); }
 .plan-steps span.is-bad { color: var(--warn); }
+.plan-when .is-bad .icon { width: 1rem; height: 1rem; margin-right: 0.25rem; vertical-align: -0.125rem; }
 .plan-money { text-align: right; }
-.plan-tools { display: flex; }
+.plan-tools { display: flex; gap: 0.125rem; justify-content: flex-end; min-width: 11.75rem; }
 .plan-tools .tool { min-width: 2.5rem; height: 2.5rem; }
+.plan-tools .plain { min-height: 2.5rem; padding: 0 0.75rem; }
 .plan-tools .tool[aria-disabled='true'] { color: var(--worn); background: none; }
+.plan-below { grid-column: 2 / -1; display: grid; gap: 0.75rem; padding: 0.625rem 0 0.375rem; }
+.plan-options { display: grid; gap: 0.75rem; max-width: 34rem; }
+.plan-what .buttons { margin-top: 0.375rem; }
+.rest-before { display: grid; gap: 0.5rem; }
+.rest-before p .icon { width: 1.125rem; height: 1.125rem; vertical-align: -0.1875rem; }
+.rest-before form { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: center; }
+.when-field input { min-height: 2.75rem; padding: 0 0.625rem; font: inherit; color: var(--headlight); background: var(--well); border: 1px solid var(--worn); border-radius: 0.625rem; color-scheme: dark; }
 /* These numbers are still those of the plan before. */
 .plan-steps .is-old :is(.plan-when, .plan-money) { opacity: 0.45; }
 
@@ -49,3 +63,26 @@
 .board.is-loose .take-load[aria-disabled='true'] { cursor: default; opacity: 0.55; }
 .dispatch-main.is-over { box-shadow: inset 0 0 0 3px var(--amber); }
 .plan-add select { padding: 0 0.625rem; font: inherit; color: var(--headlight); background: var(--raised); border: 1px solid var(--line); border-radius: 0.625rem; }
+
+/* On the phone, the plan stands above the loads, and everything scrolls together. */
+@media (max-width: 64rem) {
+  .plan-steps li { grid-template-columns: 2rem minmax(0, 1fr) auto; }
+  .plan-steps li > :is(.plan-when, .plan-money) { grid-column: 2; }
+  .plan-steps .plan-money { text-align: left; }
+  .plan-steps .plan-tools { grid-row: 1 / span 3; grid-column: 3; flex-wrap: wrap; width: 5.25rem; min-width: 0; }
+  .plan-tools .plain { order: 1; width: 100%; }
+  .plan-steps .plan-below { grid-column: 1 / -1; }
+}
+@media (max-width: 45rem) {
+  .day-plan { gap: 0.75rem; }
+  .day-plan > :is(.plan-steps, .plan-add, .plan-empty, .notice, .hint) { margin-inline: 0.75rem; }
+  .plan-steps li { gap: 0.125rem 0.625rem; padding: 0.5rem; }
+  .plan-tools .tool { min-width: 2.625rem; height: 2.75rem; }
+  .plan-steps .plan-tools { width: 5.375rem; }
+  .plan-add :is(select, .plain) { width: 100%; }
+  .plan-add label { display: grid; gap: 0.25rem; width: 100%; }
+  .plan-sum { position: sticky; z-index: 4; bottom: 0; margin: 0; padding: 0.625rem 0.75rem; }
+  .plan-sum dl { gap: 0.125rem 1rem; }
+  .plan-sum dd { font-size: 1rem; }
+  .plan-sum .buttons > * { flex: 1; }
+}

@@ -23,7 +23,7 @@ interface Props {
   vehicle: VehicleType;
   ref: Ref<HTMLDivElement>;
   /** The plan for the day of one vehicle is open. A click puts a load into it. */
-  plan?: { truck: Truck; /** The city where it ends. */ end: string | null; /** The loads that are in it. */ has: ReadonlySet<number>; onTake: (load: Freight) => void };
+  plan?: { truck: Truck; /** The city where it ends. */ end: string | null; /** Why nobody sees the loads there, if that is so. */ unseen: string | null; /** The loads that are in it. */ has: ReadonlySet<number>; onTake: (load: Freight) => void };
   /** A pointer goes down on a load, and may carry it to a vehicle. */
   onGrab: (e: PointerEvent, load: Freight) => void;
 }
@@ -32,8 +32,11 @@ interface Props {
 export function Loads({ address, market, fleet, vehicle, plan, ref, onGrab }: Props) {
   const cityName = useCityName();
   const [held, hold] = useHeld(market.byCity);
-  const visible = [...market.visible].sort((a, b) => Number(b === plan?.end) - Number(a === plan?.end));
-  const from = visible.find((c) => c === address.from);
+  const visible = [...market.visible];
+  // The next load of a plan has to come from the city where it ends. The player can still look at all of them.
+  const end = plan?.end ?? undefined;
+  const from = plan && address.from === undefined ? end : visible.find((c) => c === address.from);
+  const isUnseen = plan != null && from !== undefined && !visible.includes(from);
   const ofType = (list: Freight[] | undefined) => list?.filter((f) => f.vehicle === vehicle) ?? [];
   const isLoading = !market.error && visible.some((c) => !market.byCity.has(c));
   const groups = (from ? [from] : visible).map((city) => ({ city, loads: ofType(held.get(city) ?? market.byCity.get(city)) })).filter((g) => g.loads.length > 0);
@@ -41,13 +44,14 @@ export function Loads({ address, market, fleet, vehicle, plan, ref, onGrab }: Pr
     <div className="dispatch-loads" ref={ref}>
       <h2>{plan ? `Loads for ${plan.truck.name}` : 'Loads'}</h2>
       {!plan && <TypeSwitch market={market} fleet={fleet} chosen={vehicle} onChoose={(v) => go({ panel: 'board', from, vehicle: v })} />}
-      {visible.length > 1 && (
+      {(visible.length > 1 || isUnseen) && (
         <div className="filters">
           <label>
             From{' '}
-            <select value={from ?? ''} onChange={(e) => go({ panel: 'board', ...(plan ? { truck: plan.truck.id, isPlan: true } : { offer: address.offer, vehicle: address.vehicle }), from: e.target.value || undefined })}>
+            <select value={from ?? ''} onChange={(e) => go({ panel: 'board', ...(plan ? { truck: plan.truck.id, isPlan: true, from: e.target.value === end ? undefined : e.target.value || 'all' } : { offer: address.offer, vehicle: address.vehicle, from: e.target.value || undefined }) })}>
+              {end !== undefined && <option value={end}>{cityName(end)}, where the plan ends</option>}
               <option value="">all my cities</option>
-              {visible.map((c) => <option key={c} value={c}>{cityName(c)}</option>)}
+              {visible.filter((c) => c !== end).map((c) => <option key={c} value={c}>{cityName(c)}</option>)}
             </select>
           </label>
           <span className="hint">The best pay per km comes first.</span>
@@ -62,17 +66,17 @@ export function Loads({ address, market, fleet, vehicle, plan, ref, onGrab }: Pr
           </section>
         ))}
       </div>
-      {groups.length === 0 && (isLoading || fleet.length === 0 ? <p className="hint" role="status">Looking for freight…</p> : !market.error && (
-        <Nothing>No {vehicle} loads {from ? `in ${cityName(from)}` : 'in your cities'} at the moment. New ones come all day.</Nothing>
+      {isUnseen ? <div className="empty"><p>{plan?.unseen}</p><button type="button" className="plain" onClick={() => go({ panel: 'board', truck: plan!.truck.id, isPlan: true, from: 'all' })}>Look at all my cities</button></div> : groups.length === 0 && (isLoading || fleet.length === 0 ? <p className="hint" role="status">Looking for freight…</p> : !market.error && (
+        <Nothing isPlan={plan != null}>No {vehicle} loads {from ? `in ${cityName(from)}` : 'in your cities'} at the moment. New ones come all day.</Nothing>
       ))}
     </div>
   );
 }
 
-const Nothing = ({ children }: { children: ReactNode }) => (
+const Nothing = ({ isPlan, children }: { /** There, an empty drive is a step of its own. */ isPlan: boolean; children: ReactNode }) => (
   <div className="empty">
     <p>{children}</p>
-    <Link to={{ panel: 'freight' }} className="plain">Drive empty to another city</Link>
+    {!isPlan && <Link to={{ panel: 'freight' }} className="plain">Drive empty to another city</Link>}
   </div>
 );
 

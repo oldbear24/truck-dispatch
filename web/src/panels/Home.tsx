@@ -8,7 +8,7 @@ import { BorderCards } from '../border/BorderCard';
 import { useCityName, useNames } from '../cities';
 import { trailerLike } from '../garage/catalogue/trailers';
 import { modelOf } from '../garage/catalogue/vehicles';
-import { cityOf, nextLoads, onlyDriving } from '../fleet';
+import { cityOf, onlyDriving, stepsOf } from '../fleet';
 import type { Vehicle } from '../garage/catalogue/vehicles';
 import { FilmCard } from '../film/FilmLinks';
 import { clock } from '../format';
@@ -276,7 +276,7 @@ function Cards({ me, serverNews, unreadLetters, mail, absence, fleet: all, finds
                   <span className="cargo">{t.trip ? loadText(t.trip) : standsText(t, names)}</span>
                   {t.trip && <Progress trip={t.trip} now={now} />}
                 </Link>
-                {t.next ? <p className="hint">Goes on by itself, {listText(nextLoads(t).map((l) => `to ${tripEnds(names, l).to.name} at ${clock(l.departsAt)}`))}.</p>
+                {stepsOf(t).length > 0 ? <p className="hint">Goes on by itself, {listText(stepsOf(t).map((l) => `to ${tripEnds(names, l).to.name} at ${clock(l.departsAt)}`))}.</p>
                   : t.at ? <Link to={{ panel: 'trucks', truck: t.id }} className="action">Give it something to do</Link>
                   : isWithoutDriver(t) && !t.trip ? <Link to={{ panel: 'trucks', truck: t.id }} className="plain">Choose a driver</Link>
                   : <Link to={{ panel: 'freight', from: city, vehicle: t.type }} className={t.trip || step ? 'plain' : 'action'}>{findText(offers, t.type, cityName(city))}</Link>}

@@ -1,8 +1,7 @@
-import type { DraftStepView, Quote, StepTime } from '../api';
+import type { DraftStep, DraftStepView, Quote, StepTime, Truck } from '../api';
 import { stepsOf } from '../fleet';
-import { clock, duration } from '../format';
-import type { Names } from '../names';
-import { tripEnds } from '../names';
+import { clock, duration, money } from '../format';
+import { type Names, tripEnds } from '../names';
 
 /** How sure it is that a load arrives in time. */
 export const spareText = ({ spareMs }: Pick<StepTime, 'spareMs'>): string => (spareMs < 0 ? `${duration(-spareMs)} late` : `${duration(spareMs)} to spare`);
@@ -12,15 +11,15 @@ export function reasonText({ reason }: Pick<StepTime, 'reason'>): string | null 
   if (!reason) return null;
   const [took, step] = [duration(reason.ms), `step ${(reason.step ?? 0) + 1}`];
   switch (reason.what) {
-    case 'trip': return `The trip that it is on now takes too long: ${took} more.`;
-    case 'before': return `The longest part before it is ${step}: ${took}.`;
-    case 'pause': return `The longest part before it is the rest before ${step}: ${took}.`;
-    case 'empty': return `The empty drive to the load takes ${took}.`;
-    case 'rests': return `The daily rest of the driver takes ${took}.`;
-    case 'breaks': return `The breaks of the driver take ${took}.`;
-    case 'loading': return `Loading and unloading take ${took}.`;
-    case 'workshop': return `The workshop takes ${took}.`;
-    case 'other': return `Fuel, trailer and other stops take ${took}.`;
+    case 'trip': return `Mostly because the trip that it is on now still takes ${took}.`;
+    case 'before': return `Mostly because of ${step}, which takes ${took}.`;
+    case 'pause': return `Mostly because of the rest before ${step}, which takes ${took}.`;
+    case 'empty': return `Mostly because of the empty drive to the load, which takes ${took}.`;
+    case 'rests': return `Mostly because the driver has to rest for ${took} on the way.`;
+    case 'breaks': return `Mostly because of the breaks of the driver, ${took} together.`;
+    case 'loading': return `Mostly because of loading and unloading, which take ${took}.`;
+    case 'workshop': return `Mostly because of the workshop, which takes ${took}.`;
+    case 'other': return `Mostly because of fuel, the trailer and other stops, ${took} together.`;
     case 'road': return `The road is too long: ${took} of driving. No vehicle can bring it in time.`;
   }
 }
@@ -28,8 +27,8 @@ export function reasonText({ reason }: Pick<StepTime, 'reason'>): string | null 
 /** Where a planned trip goes. */
 export const planGoal = (names: Names, plan: Pick<Quote, 'from' | 'to' | 'legs'>) => tripEnds(names, plan).to;
 
-/** The names of the two ends of a step, for its title. */
-export function stepTitle(step: DraftStepView | { kind: 'rest'; until: number }, names: Names): string {
+/** The name of a step in the list. */
+export function stepTitle(step: DraftStep | DraftStepView, names: Names): string {
   switch (step.kind) {
     case 'rest': return `Rest until ${clock(step.until)}`;
     case 'drive': return `Empty to ${names.place(step.to)?.name ?? names.city(step.to)}`;
@@ -37,4 +36,24 @@ export function stepTitle(step: DraftStepView | { kind: 'rest'; until: number },
   }
 }
 
-export const isBookedLate = (s: ReturnType<typeof stepsOf>[number]) => (s.time ? s.time.spareMs < 0 : s.dueAt != null && s.arrivesAt > s.dueAt);
+/** What a trip leaves after its costs. The same load has the pay of the customer in the list of loads. */
+export const leftText = (kind: 'load' | 'drive', profit: number): string =>
+  (kind === 'drive' ? `Costs ${money(-profit)}` : profit < 0 ? `Loses ${money(-profit)}` : `${money(profit)} left`);
+
+/** A rest at the very end changes nothing for the player, only for a dispatcher. The server does no more with it. */
+export const lastRestText = ({ name, own }: Pick<Truck, 'name' | 'own'>): string =>
+  (own?.isPlanned ? `At the end of the plan, it only tells your dispatcher to leave ${name} alone until then.` : 'At the end of the plan, it does not count. It needs another step after it.');
+
+/** Only the first two next loads show the market where they end. */
+const openLoads = 2;
+
+/** Why the player sees no loads where the plan ends, and when that changes. `drafted` are the steps that are not booked yet. */
+export function unseenText(truck: Truck, drafted: readonly DraftStep[], end: string, names: Names): string {
+  const see = `You see the loads of ${names.city(end)}`;
+  const trips = [...stepsOf(truck).map((s) => ({ kind: s.kind, isBooked: true })), ...drafted.filter((s) => s.kind !== 'rest').map((s) => ({ kind: s.kind, isBooked: false }))];
+  const last = trips.at(-1);
+  if (!last) return truck.trip?.marketAt ? `${see} from ${clock(truck.trip.marketAt)}.` : `${see} when ${truck.name} is there.`;
+  if (last.kind === 'drive') return `${see} when ${truck.name} is on its way there.`;
+  if (trips.filter((t) => t.kind === 'load').length > openLoads) return `${see} when a load before this one has started.`;
+  return last.isBooked ? `${see} in a moment.` : `${see} as soon as this is booked.`;
+}

@@ -11,7 +11,7 @@ export const adminParts = ['server', 'players', 'freight', 'prices', 'events', '
 export type AdminPart = (typeof adminParts)[number];
 
 /** A trip on the board. */
-export type BlockId = 'now' | number;
+export type BlockId = 'now' | number | `step-${string}`;
 
 export interface Address {
   panel: PanelId;
@@ -116,6 +116,9 @@ export interface Address {
 
 const number = (text: string | null | undefined) => (text && /^\d+$/.test(text) ? Number(text) : undefined);
 
+/** The trip on the road, a next load by its number, or an empty drive by its step. */
+const blockIn = (text: string | null): BlockId | undefined => (text === 'now' ? 'now' : text && /^step-[\w-]+$/.test(text) ? (text as BlockId) : number(text));
+
 /** Reads an address like "/freight/12?truck=3". What it does not know, it leaves out. */
 export function parseAddress(text: string): Address {
   const [path = '', query] = text.split('?');
@@ -131,7 +134,7 @@ export function parseAddress(text: string): Address {
     found.fetch = number(more.get('fetch'));
     found.vehicle = vehicleTypes.find((v) => v === more.get('vehicle'));
   }
-  if (panel === 'board' && found.offer === undefined && found.truck !== undefined) found.block = more.get('block') === 'now' ? 'now' : number(more.get('block'));
+  if (panel === 'board' && found.offer === undefined && found.truck !== undefined) found.block = blockIn(more.get('block'));
   if (panel === 'board' && found.offer === undefined && found.truck !== undefined && more.has('plan')) found.isPlan = true;
   if (panel === 'trucks') {
     if (first === 'dealer') Object.assign(found, { isDealer: true, model: second });

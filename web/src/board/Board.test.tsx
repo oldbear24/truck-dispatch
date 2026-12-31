@@ -113,7 +113,7 @@ describe('the dispatcher', () => {
     expect(textOf(part({ person: { ...jana, state: 'unpaid' } }, [planned]))).toContain('There was not enough money for the wage of €400.');
     expect(textOf(part({ person: { ...jana, state: 'waits' } }, [planned]))).toContain('You were away for a week');
     expect(textOf(part({ person: jana }, [planned]))).toContain('No load in sight fits your two rules.');
-    const row = page(<Timeline fleet={[planned]} now={now} perHour={76} address={{ panel: 'board' }} person={jana} picked={null} over={null} onPick={nothing} ref={null} />);
+    const row = page(<Timeline drafts={new Map()} fleet={[planned]} now={now} perHour={76} address={{ panel: 'board' }} person={jana} picked={null} over={null} onPick={nothing} ref={null} />);
     expect(textOf(row)).toContain('No load fits');
   });
 });

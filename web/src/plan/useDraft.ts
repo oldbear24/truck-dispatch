@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { bookDraft, type Draft, DraftFails, type DraftStep, type DraftStepView, getDraft, Refused, saveDraft } from '../api';
 import { Keys } from '../decision';
+import { knowDraft } from './known';
 
 /** One step in the page. It keeps its key while the player moves it, and its last numbers until the server has worked out new ones. */
 export interface Item { key: number; step: DraftStep; view: DraftStepView | null }
@@ -39,6 +40,7 @@ export function useDraft(truckId: number, trigger: unknown) {
     wanted.current = withViews(sent, d.steps);
     setDraft(d);
     setItems(wanted.current);
+    knowDraft(d);
   }, []);
 
   const load = useCallback(async () => {

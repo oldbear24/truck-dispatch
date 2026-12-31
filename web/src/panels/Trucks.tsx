@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { Address } from '../address';
-import type { Driver, GreatRoad, How, NextLoad, Offered, OfferedTrailer, Trailer, Trip, Truck, Yard } from '../api';
+import type { Driver, GreatRoad, How, Offered, OfferedTrailer, Trailer, Trip, Truck, Yard } from '../api';
 import { useCityName, useNames, usePlaceName } from '../cities';
-import { endOf, nextLoads, placeOf, trailerAfter } from '../fleet';
+import { endOf, nextLoads, placeOf, type Planned, stepsOf, trailerAfter, waitsForStep } from '../fleet';
 import { clock, duration, exactMoney, kilometres, money } from '../format';
 import { NextFuel } from '../fuel/FuelPart';
 import { ServicePart } from '../yards/ServicePart';
@@ -52,7 +52,7 @@ import { StopTrip } from '../stop/StopTrip';
 import { TruckSign, VehicleName } from '../TruckSign';
 import { typeName } from '../vehicles';
 import { ByDispatcher } from './ByDispatcher';
-import { CancelLoad } from './CancelLoad';
+import { CancelStep, loadOf, RestBefore } from '../plan/steps';
 import { Due, resultName } from './Money';
 import { Approach, Ends } from './Places';
 import { Split } from './Split';
@@ -81,7 +81,7 @@ interface Props {
   homeCity: string;
   onNewTrailer: (id: number, offer: OfferedTrailer, how: How) => void;
   onTrailerGone: (trailer: Trailer, how: 'sold' | 'returned', amount: number, isOther: boolean) => void;
-  onCancelled: (truck: Truck, load: NextLoad) => void;
+  onCancelled: (truck: Truck, step: Planned) => void;
   onNew: (vehicle: { id: number; name: string }, model: Offered, how: How) => void;
   /** Somebody has sold the company a used one. Its page says what comes next. */
   onUsed: (vehicle: { id: number; name: string }) => void;
@@ -140,7 +140,7 @@ function Fleet({ fleet, greatRoads, finds, market, address, isPhone, now, drafts
               <span className="called"><VehicleName vehicle={t} /></span>
               <span className={isWithoutDriver(t) && !t.trip ? 'when is-bad' : 'when'}>{whenReady(t, now)}</span>
               <span className="state">{truckState(t, now, names)}</span>
-              <span className="cargo">{t.trip ? loadText(t.trip) : standsText(t, names)}{t.next && `, then to ${goalsText(t, names)}`}</span>
+              <span className="cargo">{t.trip ? loadText(t.trip) : standsText(t, names)}{t.trip && stepsOf(t).length > 0 && `, then to ${goalsText(t, names)}`}</span>
               {t.trip && <Progress trip={t.trip} now={now} />}
             </Link>
           </li>
@@ -173,6 +173,8 @@ function Details({ truck, homeCity, fleet, yards, offers, draft, speed, now, bal
   const names = useNames();
   const { trip, number, type } = truck;
   const loads = nextLoads(truck);
+  const steps = stepsOf(truck);
+  const waits = waitsForStep(truck);
   const placeName = usePlaceName();
   const city = endOf(truck).city ?? undefined;
   const find = city === undefined ? '' : findText(offers, type, cityName(city));
@@ -225,17 +227,19 @@ function Details({ truck, homeCity, fleet, yards, offers, draft, speed, now, bal
           </div>
           <div className="ways-out">
             <Link to={{ panel: 'board', truck: truck.id }} className="plain">Show on the board</Link>
+            {truck.steps && <Link to={{ panel: 'board', truck: truck.id, isPlan: true }} className="plain">Plan the day</Link>}
             <Link to={{ panel: 'map', truck: truck.id }} className="plain">Show on the map</Link>
             <StopTrip truck={truck} balance={balance} now={now} />
           </div>
         </header>
         <Stopped truck={truck} balance={balance} now={now} />
-        {!trip && !truck.at && !isWithoutDriver(truck) && <Link to={{ panel: 'freight', from: city, vehicle: type }} className="action">{find}</Link>}
+        {waits && <Link to={{ panel: 'board', truck: truck.id, isPlan: true }} className="action">Look at its plan</Link>}
+        {!trip && !truck.at && !waits && !isWithoutDriver(truck) && <Link to={{ panel: 'freight', from: city, vehicle: type }} className="action">{find}</Link>}
       </div>
       {!trip && <div className="plan-side">{look}</div>}
       <div className="plan-facts">
         {trip && <Running trip={trip} speed={speed} now={now} />}
-        {loads.map((l, i) => <Next key={l.freightId} truck={truck} load={l} speed={speed} isFirst={i === 0} onCancelled={onCancelled} />)}
+        {steps.map((s, i) => <Next key={s.step ?? s.freightId} truck={truck} load={s} speed={speed} isFirst={i === 0} onCancelled={onCancelled} />)}
         {trip && !trip.stopsAt && loads.length < 2 && (
           <section className="next">
             <h3>{loads.length > 0 ? 'After that' : 'Next'}: nothing yet</h3>
@@ -327,15 +331,16 @@ function Running({ trip, speed, now }: { trip: Trip; speed: number; now: number 
   );
 }
 
-function Next({ truck, load, speed, isFirst, onCancelled }: { truck: Truck; load: NextLoad; speed: number; isFirst: boolean } & Pick<Props, 'onCancelled'>) {
+function Next({ truck, load, speed, isFirst, onCancelled }: { truck: Truck; load: Planned; speed: number; isFirst: boolean } & Pick<Props, 'onCancelled'>) {
   const { from, to } = tripEnds(useNames(), load);
+  const freight = loadOf(load);
   return (
-    <section className="next" aria-label={`Next load to ${to.name}`}>
+    <section className="next" aria-label={freight ? `Next load to ${to.name}` : `Then empty to ${to.name}`}>
       <h3>{isFirst ? 'Next' : 'After that'}: {from.name} to {to.name}</h3>
       {load.byDispatcher && <ByDispatcher />}
       <p>{loadText(load)}, {kilometres(mainMeters(load.legs))}</p>
       <Swap trailer={load.trailer} city={null} />
-      <Steps quote={{ ...load, segments: load.segments ?? [] }} load={load} />
+      <Steps quote={{ ...load, segments: load.segments ?? [] }} load={freight} />
       {!load.fetches && <Approach legs={load.legs} />}
       <WearLine wear={load.wear} truck={truck} speed={speed} />
       <OnTheWay {...load} speed={speed} />
@@ -345,11 +350,12 @@ function Next({ truck, load, speed, isFirst, onCancelled }: { truck: Truck; load
         <HeavyFact tonnes={load.tooHeavy} />
         <dt>Leaves by itself</dt><dd>{clock(load.departsAt)}</dd>
         <dt>Arrives</dt><dd>{clock(load.arrivesAt)}</dd>
-        <dt>Deliver by</dt><dd><Due dueAt={load.dueAt} arrivesAt={load.arrivesAt} /></dd>
+        {freight && <><dt>Deliver by</dt><dd><Due dueAt={load.dueAt} arrivesAt={load.arrivesAt} /></dd></>}
         <dt>Expected {resultName(load.profit).toLowerCase()}</dt><dd className={load.profit < 0 ? 'is-bad' : undefined}>{money(load.profit)}</dd>
       </dl>
-      <NextFuel truck={truck} load={load} />
-      <CancelLoad truck={truck} load={load} onCancelled={onCancelled} />
+      {freight && <NextFuel truck={truck} load={freight} />}
+      <RestBefore truck={truck} step={load} />
+      <CancelStep truck={truck} step={load} onCancelled={onCancelled} />
     </section>
   );
 }
