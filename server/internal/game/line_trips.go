@@ -100,13 +100,14 @@ const lineDepartures = 8 // that one can choose from
 // CarrierPlan is a trip as it would be. If it is not possible, it has the numbers that can be worked
 // out anyway, and the first reason.
 type CarrierPlan struct {
-	Tonnes    float64   `json:"tonnes"` // of the loads and of what comes along for them
-	Kmh       int       `json:"kmh"`
-	Cost      sim.Money `json:"cost"`
-	DepartsAt int64     `json:"departsAt"`
-	ArrivesAt int64     `json:"arrivesAt"` // the loads are in the store then, if nothing happens
-	Late      []int64   `json:"late"`      // orders that cannot be in time any more
-	Why       *string   `json:"why"`       // it is not possible, null if it is
+	Tonnes    float64    `json:"tonnes"` // of the loads and of what comes along for them
+	Kmh       int        `json:"kmh"`
+	Cost      sim.Money  `json:"cost"`
+	PerLoad   *sim.Money `json:"perLoad"` // the cost for each load, null without one
+	DepartsAt int64      `json:"departsAt"`
+	ArrivesAt int64      `json:"arrivesAt"` // the loads are in the store then, if nothing happens
+	Late      []int64    `json:"late"`      // orders that cannot be in time any more
+	Why       *string    `json:"why"`       // it is not possible, null if it is
 
 	problem error
 	line    line
@@ -217,6 +218,9 @@ func (g *Game) planCarrier(ctx context.Context, q querier, companyID, carrierID 
 	p.unload = g.clock.Real(p.line.kind.Unload).Truncate(time.Millisecond)
 	p.arrives = p.departs.Add(p.drive + p.unload)
 	p.Kmh, p.Cost = int(math.Round(speed)), p.line.kind.Cost(p.line.way.Meters, len(known))
+	if n := sim.Money(len(known)); n > 0 {
+		p.PerLoad = new((p.Cost + n/2) / n)
+	}
 	p.DepartsAt, p.ArrivesAt, p.Late = p.departs.UnixMilli(), p.arrives.UnixMilli(), []int64{}
 	for _, o := range parts {
 		if _, takes := g.hire(o.lineOrder, true); p.arrives.Add(takes).After(o.DueAt) {

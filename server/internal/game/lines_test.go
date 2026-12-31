@@ -157,6 +157,12 @@ func TestTheWholeLoopOfATrain(t *testing.T) {
 	if err != nil || p.Why != nil || p.Tonnes != 4*(o.Tonnes+18) || p.Kmh < 60 || p.Kmh > 90 || len(p.Late) != 0 {
 		t.Fatalf("quote = %+v, %v", p, err)
 	}
+	if p.PerLoad == nil || *p.PerLoad != p.Cost/4 {
+		t.Errorf("for each load %v, want a quarter of %d", p.PerLoad, p.Cost)
+	}
+	if q, err := w.QuoteCarrier(ctx, w.ours, id, nil, departs); err != nil || q.Why != nil || q.PerLoad != nil || q.Cost >= p.Cost {
+		t.Errorf("an empty trip = %+v, %v", q, err)
+	}
 	// What is not possible still has its numbers, and nothing about the loads of others.
 	for _, x := range []struct {
 		name    string
