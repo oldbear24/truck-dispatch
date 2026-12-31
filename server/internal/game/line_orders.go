@@ -1,0 +1,477 @@
+package game
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/routing"
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+)
+
+type lineOffersPayload struct {
+	Line string `json:"line"`
+	Stop string `json:"stop"`
+}
+
+// lineRoad is the way of a truck between a customer and a stop.
+type lineRoad struct {
+	place  sim.Place
+	city   string
+	id     int64
+	meters int64
+	ms     int64
+}
+
+// lineRoads returns the known roads between a stop and the customers near it.
+func (g *Game) lineRoads(ctx context.Context, q querier, stop string, toStop bool) (list []lineRoad, err error) {
+	near := map[string]Place{}
+	for _, p := range g.customersNear(stop) {
+		near[p.ID] = p
+	}
+	rows, err := q.Query(ctx, `SELECT CASE WHEN $2 THEN from_place ELSE to_place END AS customer, id, meters, drive_ms FROM route_cache
+		WHERE CASE WHEN $2 THEN to_place ELSE from_place END = $1 AND vehicle_class = $3 AND NOT is_replaced ORDER BY customer`, stop, toStop, routing.Artic40)
+	if err != nil {
+		return nil, err
+	}
+	var id string
+	var r lineRoad
+	_, err = pgx.ForEachRow(rows, []any{&id, &r.id, &r.meters, &r.ms}, func() error {
+		if p, ok := near[id]; ok {
+			r.place, r.city = p.rules(), g.atlas.cityOf(id)
+			list = append(list, r)
+		}
+		return nil
+	})
+	return list, err
+}
+
+// bringLineOffers fills the list of orders at a stop. One of them is always easy, so that everybody
+// can try it.
+func (g *Game) bringLineOffers(ctx context.Context, tx pgx.Tx, p lineOffersPayload) (hasNew bool, err error) {
+	l, err := g.line(p.Line)
+	if err != nil {
+		return false, nil // it begins again with the lines, see openLines
+	}
+	now := g.now()
+	tag, err := tx.Exec(ctx, `DELETE FROM line_order WHERE state = 'open' AND line = $1 AND from_stop = $2 AND expires_at <= $3`, l.id, p.Stop, now)
+	if err != nil {
+		return false, err
+	}
+	hasNew = tag.RowsAffected() > 0
+	var open int
+	var hasEasy bool
+	if err := tx.QueryRow(ctx, `SELECT count(*), coalesce(bool_or(is_easy), false) FROM line_order WHERE state = 'open' AND line = $1 AND from_stop = $2`, l.id, p.Stop).Scan(&open, &hasEasy); err != nil {
+		return false, err
+	}
+	first, err := g.lineRoads(ctx, tx, p.Stop, true)
+	if err != nil {
+		return false, err
+	}
+	last, err := g.lineRoads(ctx, tx, l.other(p.Stop), false)
+	if err != nil {
+		return false, err
+	}
+	next := g.inGameTime(sim.LineNewOffers)
+	for ; open < sim.LineOffers; open++ {
+		o, from, to, ok := g.inventLineOrder(l, p.Stop, first, last, !hasEasy)
+		if !ok {
+			next = now.Add(retryDelay) // the roads are not known yet
+			break
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO line_order (line, from_stop, to_stop, from_place, to_place, first_road, first_meters, first_ms, last_road, last_meters, last_ms, cargo, loads, tonnes, pay, is_easy, expires_at, due_ms)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`, l.id, p.Stop, l.other(p.Stop), from.place.ID, to.place.ID, from.id, from.meters, from.ms, to.id, to.meters, to.ms,
+			o.Cargo.ID, o.Loads, o.Tonnes, int64(o.Pay), !hasEasy, now.Add(g.clock.Real(o.OpenFor)).Truncate(time.Millisecond), g.clock.Real(o.DueIn).Milliseconds()); err != nil {
+			return false, err
+		}
+		hasEasy, hasNew = true, true
+	}
+	return hasNew, schedule(ctx, tx, next, lineOffers, p)
+}
+
+// inventLineOrder picks two customers and a cargo that suits both. Those of an easy order are in the
+// cities of the two stops.
+func (g *Game) inventLineOrder(l line, stop string, first, last []lineRoad, isEasy bool) (o sim.LineOrder, from, to lineRoad, ok bool) {
+	if isEasy {
+		in := func(list []lineRoad, city string) (some []lineRoad) {
+			for _, r := range list {
+				if r.city == city {
+					some = append(some, r)
+				}
+			}
+			return some
+		}
+		first, last = in(first, g.atlas.cityOf(stop)), in(last, g.atlas.cityOf(l.other(stop)))
+	}
+	if len(first) == 0 || len(last) == 0 {
+		return o, from, to, false
+	}
+	for range 100 { // most pairs have something for each other
+		from, to = first[g.luck.IntN(len(first))], last[g.luck.IntN(len(last))]
+		var goods []sim.Cargo
+		for _, c := range sim.Cargoes {
+			if c.Carries(from.place, to.place) && (!isEasy || sim.IsEasyCargo(c)) {
+				goods = append(goods, c)
+			}
+		}
+		if len(goods) > 0 {
+			return sim.NewLineOrder(g.luck, goods[g.luck.IntN(len(goods))], l.way.Meters, from.meters+to.meters, isEasy), from, to, true
+		}
+	}
+	return o, from, to, false
+}
+
+// lineOrder is an order that a company has.
+type lineOrder struct {
+	ID          int64
+	Line        string
+	FromStop    string
+	ToStop      string
+	FromPlace   string
+	ToPlace     string
+	FirstRoad   *int64
+	FirstMeters int64
+	FirstMs     int64
+	LastRoad    *int64
+	LastMeters  int64
+	LastMs      int64
+	Cargo       string
+	Loads       int
+	Tonnes      float64
+	Pay         sim.Money
+	DueAt       time.Time
+	State       string
+}
+
+const lineOrderRow = `o.id, o.line, o.from_stop, o.to_stop, o.from_place, o.to_place, o.first_road, o.first_meters, o.first_ms, o.last_road, o.last_meters, o.last_ms, o.cargo, o.loads, o.tonnes, o.pay, o.due_at, o.state`
+
+// readLineOrder reads an order of a company. The caller has locked its lines.
+func readLineOrder(ctx context.Context, tx pgx.Tx, companyID, id int64) (lineOrder, error) {
+	rows, err := tx.Query(ctx, `SELECT `+lineOrderRow+` FROM line_order o WHERE o.id = $1 AND o.company_id = $2`, id, companyID)
+	if err != nil {
+		return lineOrder{}, err
+	}
+	o, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[lineOrder])
+	if errors.Is(err, pgx.ErrNoRows) {
+		return o, ErrOrderOver
+	}
+	return o, err
+}
+
+func (o lineOrder) name() string { return fmt.Sprintf("%d x %s", o.Loads, o.Cargo) }
+
+// TakeLineOrder takes an order for one company only. Its loads wait at the customer then.
+func (g *Game) TakeLineOrder(ctx context.Context, companyID, orderID int64, key string) error {
+	_, err := g.onLines(ctx, companyID, key, map[string]any{"do": "take line order", "order": orderID}, func(tx pgx.Tx) (int64, error) {
+		now := g.now()
+		tag, err := tx.Exec(ctx, `UPDATE line_order SET state = 'taken', company_id = $2, due_at = $3::timestamptz + due_ms * interval '1 millisecond' WHERE id = $1 AND state = 'open' AND expires_at > $3`, orderID, companyID, now)
+		if err != nil {
+			return 0, err
+		}
+		if tag.RowsAffected() == 0 {
+			return 0, ErrOrderGone
+		}
+		o, err := readLineOrder(ctx, tx, companyID, orderID)
+		if err != nil {
+			return 0, err
+		}
+		for range o.Loads {
+			var id int64
+			if err := tx.QueryRow(ctx, `INSERT INTO line_load (order_id) VALUES ($1) RETURNING id`, o.ID).Scan(&id); err != nil {
+				return 0, err
+			}
+			if err := g.offerLineLoad(ctx, tx, companyID, o, id, false, now); err != nil {
+				return 0, err
+			}
+		}
+		return 0, nil
+	})
+	if err == nil {
+		g.tellLines(0) // it is gone for all others
+	}
+	return err
+}
+
+const lineLoadOpenFor = 10 * 365 * 24 * time.Hour // it waits until somebody comes
+
+// offerLineLoad lets the own trucks bring a load to the stop, or away from the other one. Only its
+// company sees it, and it counts nowhere in the market of the city.
+func (g *Game) offerLineLoad(ctx context.Context, tx pgx.Tx, companyID int64, o lineOrder, loadID int64, isFar bool, now time.Time) error {
+	from, to, road, meters := o.FromPlace, o.FromStop, o.FirstRoad, o.FirstMeters
+	if isFar {
+		from, to, road, meters = o.ToStop, o.ToPlace, o.LastRoad, o.LastMeters
+	}
+	cargo := sim.CargoByID(o.Cargo)
+	_, err := tx.Exec(ctx, `WITH f AS (
+			INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at, vehicle, handling_ms, road_id, trailer, own_for, line_load)
+			VALUES ($1, $2, $3, $4, $5, $6, 0, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id)
+		UPDATE line_load SET freight_id = f.id FROM f WHERE line_load.id = $15`,
+		g.atlas.cityOf(from), g.atlas.cityOf(to), from, to, o.Cargo, o.Tonnes, meters, now.Add(lineLoadOpenFor), o.DueAt, sim.Truck.ID, sim.Truck.Handling.Milliseconds(), road, cargo.Trailer, companyID, loadID)
+	return err
+}
+
+// lineLoad is one load of an order, as it is stored.
+type lineLoad struct {
+	ID      int64
+	OrderID int64
+	State   string
+	Freight *int64
+	TripID  *int64
+	IsTaken bool // an own truck has it, or will fetch it
+}
+
+const lineLoadRow = `l.id, l.order_id, l.state, l.freight_id, l.trip_id, EXISTS (SELECT FROM freight f WHERE f.id = l.freight_id AND f.company_id IS NOT NULL)`
+
+func (l lineLoad) waits() bool { return (l.State == "customer" || l.State == "far") && !l.IsTaken }
+
+func readLineLoads(ctx context.Context, q querier, where string, args ...any) ([]lineLoad, error) {
+	rows, err := q.Query(ctx, `SELECT `+lineLoadRow+` FROM line_load l WHERE `+where+` ORDER BY l.id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[lineLoad])
+}
+
+// keepFromTrucks takes loads that wait away from the own trucks, all or none.
+func keepFromTrucks(ctx context.Context, tx pgx.Tx, companyID int64, loads []lineLoad) error {
+	var ids []int64
+	for _, l := range loads {
+		if l.waits() {
+			ids = append(ids, *l.Freight)
+		}
+	}
+	var cities []string
+	if err := tx.QueryRow(ctx, `SELECT array_agg(DISTINCT from_city ORDER BY from_city) FROM freight WHERE id = ANY ($1)`, ids).Scan(&cities); err != nil {
+		return err
+	}
+	for _, city := range cities {
+		if err := lockMarket(ctx, tx, city); err != nil {
+			return err
+		}
+	}
+	tag, err := tx.Exec(ctx, `UPDATE freight SET company_id = $2 WHERE id = ANY ($1) AND company_id IS NULL`, ids, companyID)
+	if err == nil && tag.RowsAffected() != int64(len(ids)) {
+		return ErrLoadNotHere // a truck was quicker
+	}
+	return err
+}
+
+// hire is what a hired truck takes for a load of this order, and how long it needs in real time.
+func (g *Game) hire(o lineOrder, isFar bool) (sim.Money, time.Duration) {
+	meters, drive := o.FirstMeters, o.FirstMs
+	if isFar {
+		meters, drive = o.LastMeters, o.LastMs
+	}
+	price, takes := sim.HiredTruck(meters, ms(drive))
+	return price, g.clock.Real(takes)
+}
+
+const mostLineLoads = 100 // in one command
+
+func checkLoads(ids []int64) error {
+	sorted := slices.Sorted(slices.Values(ids))
+	if len(ids) > mostLineLoads || len(slices.Compact(sorted)) != len(ids) {
+		return Invalid(fmt.Sprintf("choose each load only once, and at most %d", mostLineLoads))
+	}
+	return nil
+}
+
+// HireTrucks lets somebody else bring some loads to the stop, or away from the other one. The price
+// is that for all of them.
+func (g *Game) HireTrucks(ctx context.Context, companyID int64, ids []int64, price sim.Money, key string) error {
+	if err := checkLoads(ids); err != nil {
+		return err
+	} else if len(ids) == 0 {
+		return Invalid("choose the loads first")
+	}
+	_, err := g.onLines(ctx, companyID, key, map[string]any{"do": "hire trucks", "loads": ids, "price": price}, func(tx pgx.Tx) (int64, error) {
+		loads, err := readLineLoads(ctx, tx, `l.id = ANY ($1)`, ids)
+		if err != nil {
+			return 0, err
+		}
+		if len(loads) != len(ids) {
+			return 0, ErrLoadNotHere
+		}
+		var sum sim.Money
+		now, orders := g.now(), map[int64]lineOrder{}
+		for _, l := range loads {
+			o, ok := orders[l.OrderID]
+			if !ok {
+				if o, err = readLineOrder(ctx, tx, companyID, l.OrderID); errors.Is(err, ErrOrderOver) {
+					return 0, ErrLoadNotHere
+				} else if err != nil {
+					return 0, err
+				}
+				orders[l.OrderID] = o
+			}
+			if o.State != "taken" || !l.waits() {
+				return 0, ErrLoadNotHere
+			}
+			isFar := l.State == "far"
+			fee, takes := g.hire(o, isFar)
+			sum += fee
+			state, at := "hired", now.Add(takes).Truncate(time.Millisecond)
+			if isFar {
+				state = "far_hired"
+			}
+			if _, err := tx.Exec(ctx, `UPDATE line_load SET state = $2, arrives_at = $3 WHERE id = $1`, l.ID, state, at); err != nil {
+				return 0, err
+			}
+			if err := schedule(ctx, tx, at, lineTruck, lineTruckPayload{l.ID, at.UnixMilli()}); err != nil {
+				return 0, err
+			}
+		}
+		if sum != price {
+			return 0, ErrOtherPrice
+		}
+		if err := keepFromTrucks(ctx, tx, companyID, loads); err != nil {
+			return 0, err
+		}
+		return 0, g.spendOn(ctx, tx, companyID, "hired_truck", about{what: fmt.Sprintf("%d loads", len(loads))}, entry{"lines", -sum})
+	})
+	return err
+}
+
+type lineTruckPayload struct {
+	LoadID int64 `json:"loadId"`
+	At     int64 `json:"at"` // when it is due, so that an event counts only once
+}
+
+// arriveHired is the arrival of a hired truck. It returns the company, or 0 if that has counted
+// already.
+func (g *Game) arriveHired(ctx context.Context, tx pgx.Tx, p lineTruckPayload) (int64, error) {
+	if !g.HasLines() {
+		return 0, nil
+	}
+	var companyID int64
+	if err := tx.QueryRow(ctx, `SELECT o.company_id FROM line_load l JOIN line_order o ON o.id = l.order_id WHERE l.id = $1`, p.LoadID).Scan(&companyID); err != nil {
+		return 0, fmt.Errorf("load %d: %w", p.LoadID, err)
+	}
+	if err := lockLines(ctx, tx, companyID); err != nil {
+		return 0, err
+	}
+	var at *time.Time
+	if err := tx.QueryRow(ctx, `SELECT arrives_at FROM line_load WHERE id = $1`, p.LoadID).Scan(&at); err != nil || at == nil || at.UnixMilli() != p.At {
+		return 0, err
+	}
+	return companyID, g.arriveLineLoad(ctx, tx, companyID, p.LoadID, *at)
+}
+
+// arriveLineLoad puts a load that a truck has brought into the store of the stop, or hands it over
+// to the customer. The caller has locked the lines of the company.
+func (g *Game) arriveLineLoad(ctx context.Context, tx pgx.Tx, companyID, loadID int64, at time.Time) error {
+	var state string
+	var orderID int64
+	if err := tx.QueryRow(ctx, `UPDATE line_load SET state = CASE WHEN state NOT IN ('customer', 'hired') THEN 'delivered' WHEN trip_id IS NULL THEN 'stored' ELSE 'aboard' END, -- it can have a place already
+			delivered_at = CASE WHEN state IN ('far', 'far_hired') THEN $2::timestamptz END, arrives_at = NULL
+		WHERE id = $1 AND state IN ('customer', 'hired', 'far', 'far_hired') RETURNING state, order_id`, loadID, at).Scan(&state, &orderID); errors.Is(err, pgx.ErrNoRows) {
+		return nil // it is there already
+	} else if err != nil {
+		return err
+	}
+	if state != "delivered" {
+		return nil
+	}
+	var left int
+	var last time.Time
+	if err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE state <> 'delivered'), max(delivered_at) FROM line_load WHERE order_id = $1`, orderID).Scan(&left, &last); err != nil || left > 0 {
+		return err
+	}
+	o, err := readLineOrder(ctx, tx, companyID, orderID)
+	if err != nil || o.State != "taken" {
+		return err
+	}
+	paid := sim.Payment(o.Pay, lateness(g.clock, last, o.DueAt))
+	if _, err := tx.Exec(ctx, `UPDATE line_order SET state = 'done', paid = $2, ended_at = $3 WHERE id = $1`, o.ID, int64(paid), last); err != nil {
+		return err
+	}
+	return bookAll(ctx, tx, companyID, last, "line_order", about{order: &o.ID, what: o.name()}, nil, entry{"freight", paid})
+}
+
+// lineLoadOf is the load of a line that a trip of a truck has on board, or 0.
+func lineLoadOf(ctx context.Context, tx pgx.Tx, tripID int64) (id int64, err error) {
+	err = tx.QueryRow(ctx, `SELECT coalesce(f.line_load, 0) FROM trip t LEFT JOIN freight f ON f.id = t.freight_id WHERE t.id = $1`, tripID).Scan(&id)
+	return id, err
+}
+
+// lineOwnerOf is the company of a trip that has or had such a load, and 0 for all other trips.
+func lineOwnerOf(ctx context.Context, tx pgx.Tx, tripID int64) (id int64, err error) {
+	err = tx.QueryRow(ctx, `SELECT CASE WHEN f.line_load IS NOT NULL THEN k.company_id ELSE 0 END FROM trip t JOIN truck k ON k.id = t.truck_id LEFT JOIN freight f ON f.id = coalesce(t.freight_id, t.gave_up) WHERE t.id = $1`, tripID).Scan(&id)
+	return id, err
+}
+
+// bringLineLoad is the arrival of an own truck. Most trips have no such load, and do not ask for the
+// lock: some of them hold others already that come after it.
+func (g *Game) bringLineLoad(ctx context.Context, tx pgx.Tx, companyID, tripID int64, arrived time.Time) error {
+	id, err := lineLoadOf(ctx, tx, tripID)
+	if err != nil || id == 0 {
+		return err
+	}
+	if err := lockLines(ctx, tx, companyID); err != nil {
+		return err
+	}
+	return g.arriveLineLoad(ctx, tx, companyID, id, arrived)
+}
+
+// loseLineLoad is for a truck that gives a load up on the way. Such a load is never lost: it is where
+// the truck has fetched it again, and somebody else can bring it.
+func (g *Game) loseLineLoad(ctx context.Context, tx pgx.Tx, companyID, freightID int64) error {
+	var id *int64
+	if err := tx.QueryRow(ctx, `SELECT line_load FROM freight WHERE id = $1`, freightID).Scan(&id); err != nil || id == nil {
+		return err
+	}
+	if err := lockLines(ctx, tx, companyID); err != nil {
+		return err
+	}
+	var order int64
+	var state string
+	if err := tx.QueryRow(ctx, `SELECT order_id, state FROM line_load WHERE id = $1`, *id).Scan(&order, &state); err != nil {
+		return err
+	}
+	o, err := readLineOrder(ctx, tx, companyID, order)
+	if err != nil {
+		return err
+	}
+	return g.offerLineLoad(ctx, tx, companyID, o, *id, state == "far", g.now())
+}
+
+// GiveLineOrderBack ends an order without any pay. That is only possible while none of its loads is
+// on the way. As a last way out, it also works without enough money.
+func (g *Game) GiveLineOrderBack(ctx context.Context, companyID, orderID int64, price sim.Money, key string) error {
+	_, err := g.onLines(ctx, companyID, key, map[string]any{"do": "give line order back", "order": orderID, "price": price}, func(tx pgx.Tx) (int64, error) {
+		o, err := readLineOrder(ctx, tx, companyID, orderID)
+		if err != nil {
+			return 0, err
+		}
+		if o.State != "taken" {
+			return 0, ErrOrderOver
+		}
+		loads, err := readLineLoads(ctx, tx, `l.order_id = $1`, o.ID)
+		if err != nil {
+			return 0, err
+		}
+		for _, l := range loads {
+			if !l.waits() && l.State != "stored" && l.State != "delivered" {
+				return 0, ErrLoadsMove
+			}
+		}
+		fee := sim.LineGiveBackFee(o.Pay)
+		if fee != price {
+			return 0, ErrOtherPrice
+		}
+		if err := keepFromTrucks(ctx, tx, companyID, loads); errors.Is(err, ErrLoadNotHere) {
+			return 0, ErrLoadsMove
+		} else if err != nil {
+			return 0, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE line_order SET state = 'given_back', ended_at = $2 WHERE id = $1`, o.ID, g.now()); err != nil {
+			return 0, err
+		}
+		return 0, bookAll(ctx, tx, companyID, g.now(), "line_fee", about{order: &o.ID, what: o.name()}, nil, entry{"lines", -fee})
+	})
+	return err
+}
