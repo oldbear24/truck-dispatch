@@ -9,6 +9,7 @@ import { plural } from '../format';
 import { useFuel } from '../fuel/fuel';
 import { CityFuel } from '../fuel/Prices';
 import type { Market } from '../hooks/useMarket';
+import { DrivenRoads } from '../roads/DrivenRoads';
 import { useRoads } from '../hooks/useRoads';
 import { useSize } from '../hooks/useSize';
 import { useSwitch } from '../hooks/useSwitch';
@@ -129,6 +130,8 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
   const parkedRoad = isRide ? truck.at?.routeId : undefined;
   const hasFuel = useFuel() !== null;
   const [hasPrices, showPrices] = useSwitch(`truck-dispatch-fuel-prices-${companyId}`);
+  const [hasDriven, showDriven] = useSwitch(`truck-dispatch-driven-roads-${companyId}`, false);
+  useEffect(() => { if (isShown && address.isRoads) showDriven(true); }, [isShown, address.isRoads]);
   const [followed, setFollowed] = useState<number | null>(null);
   const toggleRivals = () => {
     if (hasRivals && truck && truck.companyId !== companyId) leave();
@@ -242,6 +245,8 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
       {size && (
         <MapView ref={setCamera} cities={cities} free={free} className={pointed ? 'has-lit-road' : ''} onMoved={() => setFollowed(null)}
           tools={(<>
+            <button type="button" className="tool map-switch" aria-label="My roads" aria-pressed={hasDriven}
+              title={`My roads: ${hasDriven ? 'shown' : 'hidden'}`} onClick={() => showDriven(!hasDriven)}><Icon name="roads" /></button>
             {hasFuel && <button type="button" className="tool map-switch" aria-label="Fuel prices" aria-pressed={hasPrices}
               title={`Fuel prices from near by: ${hasPrices ? 'shown' : 'hidden'}`} onClick={() => showPrices(!hasPrices)}><Icon name={hasPrices ? 'fuel' : 'noFuel'} /></button>}
             <button type="button" className="tool map-switch" aria-label="Vehicles of other companies" aria-pressed={hasRivals}
@@ -254,7 +259,8 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, truck
               {wish && land.sites && <SiteSigns map={map} sites={land.sites} chosen={siteId} left={free.left} onSelect={pick} />}
               {/* Whoever looks for a place sees only what matters for it. */}
               {!wish && <>
-              <SightSigns map={map} selected={sight} now={tick} onSelect={(id) => (id === address.place ? leave() : go({ panel: 'map', place: id }))} onClose={() => leave()} />
+              {isShown && hasDriven && <DrivenRoads map={map} fleet={fleet} onSee={address.isRoads ? camera?.showAll : undefined} />}
+              <SightSigns map={map} fleet={fleet} selected={sight} now={tick} onSelect={(id) => (id === address.place ? leave() : go({ panel: 'map', place: id }))} onClose={() => leave()} />
               <StopSigns map={map} isShown={isShown} hasPrices={hasPrices} closed={closedIds} />
               <ClosedSigns map={map} list={closed} selected={closure} now={tick} onSelect={(id) => (id === address.closed ? leave() : go({ panel: 'map', closed: id }))} onClose={() => leave()} />
               <TroubleSigns map={map} list={present} selected={trouble} speed={speed} now={tick} onSelect={(id) => (id === address.trouble ? leave() : go({ panel: 'map', trouble: id }))} onClose={() => leave()} />

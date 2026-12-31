@@ -515,9 +515,9 @@ One or two of these come with every step, because they are small and make people
   - Some are open only in summer, as the real mountain road, and some loads come only in one season
   - More places to look at: Hallstatt and the Königssee, the Bastei and the Pravčice Gate, the Brocken, the chalk cliffs of Rügen, the Adršpach rocks, the High Tatras, the Sněžka
   - Questions for the plan: are toll roads and closed roads right in the map, how do the bends look in "Ride along", and does a van have the heights for it
-  - **Released** with v0.16.0 on 31 December 2026: Großglockner, Hallstatt, Bastei, Königsstuhl, Adršpach, Sněžka, Štrbské Pleso and Książ Castle, with a wall of postcards in the Notebook. More places that a van can
-    reach: Königssee, Český Krumlov, Neuschwanstein. The Brocken has no public road
-- [ ] Own road map: every road that was driven lights up, with a percentage (M2)
+  - **Released** with v0.16.0 on 31 December 2026: Großglockner, Hallstatt, Bastei, Königsstuhl, Adršpach, Sněžka, Štrbské Pleso and Książ Castle, with a wall of postcards in the Notebook. With v0.17.0 also Königssee,
+    Český Krumlov and Neuschwanstein, and trips there without a load. The Brocken has no public road
+- [x] Own road map: every road that was driven lights up, with a percentage for each country (M2), v0.17.0
 - [ ] Special jobs: a stage for a band, a wind turbine blade with an escort, the Christmas tree for Prague (M2)
 - [ ] The ghost truck, and grandfather's secret (M2)
 - [ ] More letters: second truck, first winter, the ghost truck, and what the key opens (M2)

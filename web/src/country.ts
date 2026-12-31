@@ -3,6 +3,7 @@ const countries: Record<string, { sign: string; name: string }> = {
   AT: { sign: 'A', name: 'Austria' },
   CZ: { sign: 'CZ', name: 'Czechia' },
   DE: { sign: 'D', name: 'Germany' },
+  HU: { sign: 'H', name: 'Hungary' },
   PL: { sign: 'PL', name: 'Poland' },
   SK: { sign: 'SK', name: 'Slovakia' },
 };

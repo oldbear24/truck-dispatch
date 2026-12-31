@@ -52,7 +52,7 @@ for city in prague wroclaw erfurt kosice innsbruck; do
 done
 
 sights=$(tr -d '\r' <server/internal/places/sights.go | sed -nE 's/^\t\{"([a-z-]+)", "([a-z]+)", "[^"]+", ([0-9.]+), ([0-9.]+), .*/\1,\2,\3,\4/p')
-[ "$(wc -l <<<"$sights")" = 8 ] || { echo "FAILED: beautiful places not found"; exit 1; }
+[ "$(wc -l <<<"$sights")" = 11 ] || { echo "FAILED: beautiful places not found"; exit 1; }
 while IFS=, read -r id city lon lat; do
   IFS=, read -r start _ _ _ lon0 lat0 < <(grep "^$city-" <<<"$places")
   check "$start" "$lon0" "$lat0" "$id" "$lon" "$lat" "$van"

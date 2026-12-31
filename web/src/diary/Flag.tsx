@@ -2,7 +2,7 @@ import { countryOf } from '../country';
 
 /** From above. */
 const stripes: Record<string, readonly string[]> = {
-  DE: ['#1b1d1f', '#d5281f', '#f7c81e'], AT: ['#d2293a', '#f6f7f8', '#d2293a'], PL: ['#f6f7f8', '#dc2440'], SK: ['#f6f7f8', '#1f4fa3', '#e02a33'], CZ: ['#f6f7f8', '#d8232f'],
+  DE: ['#1b1d1f', '#d5281f', '#f7c81e'], AT: ['#d2293a', '#f6f7f8', '#d2293a'], PL: ['#f6f7f8', '#dc2440'], SK: ['#f6f7f8', '#1f4fa3', '#e02a33'], CZ: ['#f6f7f8', '#d8232f'], HU: ['#cf2f3a', '#f6f7f8', '#3f7a55'],
 };
 
 /** A small flag, as it hangs in the window of a truck. A country that nobody knows here has its letters. */

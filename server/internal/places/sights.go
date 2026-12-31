@@ -23,4 +23,7 @@ var sights = []Sight{
 	{"snezka", "hradec", "Sněžka", 15.7340, 50.6940, nil},
 	{"strbske-pleso", "poprad", "Štrbské Pleso", 20.0620, 49.1190, nil},
 	{"ksiaz", "wroclaw", "Książ Castle", 16.2900, 50.8440, nil},
+	{"koenigssee", "salzburg", "Königssee", 12.9870, 47.5905, nil},
+	{"cesky-krumlov", "budejovice", "Český Krumlov", 14.3175, 48.8127, nil},
+	{"neuschwanstein", "munich", "Neuschwanstein", 10.7370, 47.5560, nil},
 }

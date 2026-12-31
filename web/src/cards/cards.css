@@ -38,7 +38,7 @@
 .sight-pin.is-visited span { color: #2d6b4f; background: #f3efe5; }
 .sight-pin.is-closed span { color: #dfe8ee; background: #6d7f90; }
 .sight-pin i { position: absolute; top: -0.4375rem; right: -0.4375rem; width: 0.75rem; height: 0.75rem; background: var(--amber); border: 2px solid #0d141b; border-radius: 50%; }
-.sight-pin b { font: 600 0.875rem/1 var(--plate); text-shadow: 0 0 3px #121a23, 0 0 3px #121a23, 0 0 6px #121a23; }
-.is-far .sight-pin span { scale: 0.72; }
+.sight-pin b { padding: 0.1875rem 0.3125rem; font: 600 0.875rem/1 var(--plate); background: rgb(13 20 27 / 0.8); border-radius: 0.25rem; text-shadow: 0 0 3px #121a23, 0 0 3px #121a23, 0 0 6px #121a23; }
+.sight-pin.is-small span { scale: 0.68; }
 .sight-pin:is(:hover, [aria-pressed='true']) { z-index: 1; scale: 1.15; }
 @media (pointer: coarse) { .sight-pin::before { content: ''; position: absolute; inset: -0.5rem; } }

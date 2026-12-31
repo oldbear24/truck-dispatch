@@ -1,5 +1,5 @@
 import type { City, Freight, NextLoad, Order, Trailer, TrailerKind, Truck, VehicleType } from './api';
-import { isSpecial } from './cards/special';
+import { cityBeside, isSpecial } from './cards/special';
 import { flat } from './drawing';
 import { isWithoutDriver } from './people/crew';
 import { freeIn } from './trailers/trailers';
@@ -144,8 +144,11 @@ export function fitOf(truck: Truck, order: Order, trailers: readonly Trailer[] |
   if ('freight' in order && order.freight.vehicle !== type) return { kind: 'wrongType', needs: order.freight.vehicle };
   if (order.fetch && type !== 'truck') return { kind: 'wrongType', needs: 'truck' };
   if (truck.at?.load) return { kind: 'loaded' };
+  const beside = 'to' in order ? cityBeside(order.to) : null;
+  if (beside !== null && type !== 'van') return { kind: 'wrongType', needs: 'van' };
   if ('to' in order && trip) return { kind: 'onRoad', until: trip.arrivesAt };
-  if ('to' in order && order.to === cityId && !isSpecial(truck.placeId)) return { kind: 'there' };
+  if ('to' in order && (beside === null ? order.to === cityId && !isSpecial(truck.placeId) : order.to === truck.placeId)) return { kind: 'there' };
+  if (beside !== null && beside !== (cityId ?? truck.at?.city)) return { kind: 'away', city: cityId ?? truck.at?.city ?? '' };
   if (!trip && isWithoutDriver(truck)) return { kind: 'noDriver' };
   if ('to' in order) return { kind: 'now' };
   if (nextLoads(truck).length >= mostNext) return { kind: 'taken' };

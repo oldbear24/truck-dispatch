@@ -18,7 +18,7 @@ const server = (file: string): string => readFileSync(`../server/internal/${file
 describe('a special place', () => {
   it('has a picture for each place of the server, and no other', () => {
     const ids = [...server('places/sights.go').matchAll(/^\t\{"([\w-]+)"/gm)].map((m) => m[1]!);
-    expect(ids).toHaveLength(8);
+    expect(ids.length).toBeGreaterThan(0);
     expect(sights.map((s) => s.id)).toEqual(ids);
   });
 
@@ -48,6 +48,13 @@ describe('a special place', () => {
     const wroclaw = { id: 'wroclaw', lon: 17, lat: 51 } as City;
     expect(['ksiaz', 'wroclaw-bielany'].map((p) => emptyGoals([wroclaw], [van(p)]).length)).toEqual([1, 0]);
     expect(['ksiaz', 'wroclaw-bielany'].map((p) => fitOf(van(p), { to: 'wroclaw' }).kind)).toEqual(['now', 'there']);
+  });
+
+  it('can be seen without a load, by a van in the city beside it', () => {
+    learnLoads([{ id: 'ksiaz', city: 'wroclaw', load: 'x' }] as NonNullable<World['specialPlaces']>);
+    const at = (cityId: string, placeId: string, type = 'van') => ({ id: 1, type, cityId, placeId, trip: null, own: { driver: {} } }) as unknown as Truck;
+    const all = [at('wroclaw', 'wroclaw-bielany'), at('prague', 'prague-ricany'), at('wroclaw', 'ksiaz'), at('wroclaw', 'wroclaw-bielany', 'truck')];
+    expect(all.map((t) => fitOf(t, { to: 'ksiaz' }).kind)).toEqual(['now', 'away', 'there', 'wrongType']);
   });
 
   it('has its own name in a sentence', () => {

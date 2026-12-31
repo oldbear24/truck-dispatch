@@ -10,6 +10,8 @@ import type { Notebook as Book } from '../hooks/useNotebook';
 import { Icon } from '../Icon';
 import { Link } from '../Link';
 import { type NoteSorting, type Notes, loadsSeen, longNote, sortNotes, trailerNotes } from '../notebook';
+import { useRoadMap } from '../roads/roadMap';
+import { Roads, RoadsLink } from '../roads/Roads';
 import { SendTruck } from './Freight';
 import { Split } from './Split';
 import { Trouble } from './Trouble';
@@ -23,6 +25,8 @@ interface Props {
   /** The postcards are open, or one of them. */
   isCards?: boolean;
   card?: string;
+  /** How much of the roads the company has driven. */
+  isRoads?: boolean;
   isPhone: boolean;
   cities: City[];
   market: Market;
@@ -30,15 +34,17 @@ interface Props {
 }
 
 /** What the player's own vehicles have seen. Cities that nobody has visited are only counted. */
-export function Notebook({ notebook: { notes, error, reload }, chosen, isFuel, isCards = false, card, isPhone, cities, market, fleet }: Props) {
+export function Notebook({ notebook: { notes, error, reload }, chosen, isFuel, isCards = false, card, isRoads = false, isPhone, cities, market, fleet }: Props) {
   const cityName = useCityName();
+  const roads = useRoadMap(fleet);
   const [sorting, setSorting] = useState<NoteSorting>('lastVisit');
   const left = notes ? cities.filter((c) => !notes.has(c.id)).length : 0;
   const sorted = notes ? sortNotes(notes.values(), sorting, cityName) : [];
-  const shown = isFuel || isCards ? undefined : chosen !== undefined ? notes?.get(chosen) : isPhone ? undefined : sorted[0];
+  const shown = isFuel || isCards || isRoads ? undefined : chosen !== undefined ? notes?.get(chosen) : isPhone ? undefined : sorted[0];
   const list = (
     <>
       <CardsLink isOpen={isCards} />
+      <RoadsLink isOpen={isRoads} roads={roads} />
       <PricesLink isOpen={isFuel} />
       {error && <Trouble what="The notebook" isOld={notes !== null} error={error} onRetry={reload} />}
       {!notes && !error && <p className="hint" role="status">Opening the notebook…</p>}
@@ -77,8 +83,8 @@ export function Notebook({ notebook: { notes, error, reload }, chosen, isFuel, i
     </>
   );
   return (
-    <Split id="notebook" list={list} about={isCards ? 'Postcards' : isFuel ? 'Fuel prices' : shown ? cityName(shown.city) : 'City'} isChosen={isFuel || isCards || chosen !== undefined} back={isFuel || isCards ? 'Notebook' : 'All cities'}>
-      {isCards ? <Wall card={card} /> : isFuel ? <Prices fleet={fleet} /> : shown ? <Page note={shown} market={market} fleet={fleet} /> : chosen !== undefined && notes && (
+    <Split id="notebook" list={list} about={isCards ? 'Postcards' : isRoads ? 'Your roads' : isFuel ? 'Fuel prices' : shown ? cityName(shown.city) : 'City'} isChosen={isFuel || isCards || isRoads || chosen !== undefined} back={isFuel || isCards || isRoads ? 'Notebook' : 'All cities'}>
+      {isCards ? <Wall card={card} /> : isRoads ? <Roads roads={roads} fleet={fleet} /> : isFuel ? <Prices fleet={fleet} /> : shown ? <Page note={shown} market={market} fleet={fleet} /> : chosen !== undefined && notes && (
         <div className="scroll"><h2>{cityName(chosen)}</h2><Seen city={chosen} notes={notes} /></div>
       )}
     </Split>

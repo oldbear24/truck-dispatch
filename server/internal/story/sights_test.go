@@ -18,8 +18,8 @@ func TestSightsAreWordForWord(t *testing.T) {
 	}
 	text := regexp.MustCompile(`\s*\n(> )?\s*`).ReplaceAllString(string(document), " ") // lines are broken anywhere
 	all := places.Sights()
-	if len(all) != 8 || len(Sights) != len(all) {
-		t.Fatalf("%d places and words for %d, want 8", len(all), len(Sights))
+	if len(all) != 11 || len(Sights) != len(all) {
+		t.Fatalf("%d places and words for %d, want 11", len(all), len(Sights))
 	}
 	for i, p := range all {
 		s := SightByID(p.ID)

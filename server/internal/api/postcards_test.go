@@ -14,6 +14,7 @@ func TestPostcardsInThePage(t *testing.T) {
 	anna.wantText("GET", at, nil, `{"cards":[{"place":"bastei","at":*,"words":"These rocks have stood here for millions of years. I have stood here for ten minutes, and I am cold already.",
 		"driver":{"name":"Somebody","face":7},"van":{"model":"flea","look":{"parts":{},"paint":{},"sign":"Hello"},"plate":{"country":"CZ","text":"1A2 3456"}}}],"open":[],"closed":[]}`)
 	bob.wantText("GET", at, nil, `{"cards":[],"open":[],"closed":[]}`)
+	anna.wantText("GET", "/api/road-map", nil, `{"percent":{"all":0,"countries":[]},"meters":0,"lines":[]}`)
 	anna.want(200, `"kind":"postcard","cause":"","text":"These rocks.","near":"Bastei","isOpen":false`, "GET", "/api/messages", nil)
 	anna.want(200, `"fine":null,"place":"bastei"`, "GET", "/api/messages", nil)
 	anna.want(200, `{"id":"bastei","name":"Bastei","city":"dresden","country":"DE","lon":14.056,"lat":50.9672,"load":"Ropes for a climbing school","closedIn":[]}`, "GET", "/api/world", nil)

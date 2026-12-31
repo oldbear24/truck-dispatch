@@ -168,7 +168,7 @@ export function fitText(fit: Fit, truck: Truck, order: Order, names: Names): str
     case 'loaded': return `Waits ${spot} with a load. It has to deliver that first`;
     case 'taken': return `Has two next loads already, to ${goalsText(truck, names)}`;
     case 'onRoad': return `On the road until ${clock(fit.until)}`;
-    case 'there': return `Is already in ${cityName(cityOf(truck)!)}`;
+    case 'there': return 'to' in order && names.place(order.to)?.kind === 'special' ? 'Is already there' : `Is already in ${cityName(cityOf(truck)!)}`;
     case 'noTrailer': return lacksText(fit, cityName);
     case 'wrongType': return `${typeName[truck.type]}, but the load is for a ${fit.needs}`;
   }

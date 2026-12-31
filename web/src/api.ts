@@ -62,6 +62,16 @@ export interface SpecialPlace {
   closedIn: string[];
 }
 
+/** All roads that the own vehicles have driven. */
+export interface RoadMap {
+  /** Of all roads of the game. The countries are empty until the server has looked at the first road. */
+  percent: { all: number; countries: { country: string; percent: number }[] };
+  /** Of different roads, about. */
+  meters: number;
+  /** Encoded, see decodeLine. */
+  lines: string[];
+}
+
 /** From the first delivery of the company at a special place. Driver and van are as they were then. */
 export interface Postcard {
   place: string;
@@ -264,7 +274,7 @@ export interface Trip extends Pulling {
 }
 
 /** A vehicle that was stopped on its way stands at a real stop beside the road. Only its owner sees the load that is still on it. */
-export interface Standing { stop: Stop; since: number; /** The road on which it came, and how far it has driven on it. Missing on an older server. */ routeId?: string; drivenMs?: number; load: Pick<Freight, 'from' | 'to' | 'fromPlace' | 'toPlace' | 'cargo' | 'tonnes' | 'reward' | 'dueAt'> | null }
+export interface Standing { stop: Stop; /** The nearest one. Missing on an older server. */ city?: string; since: number; /** The road on which it came, and how far it has driven on it. Missing on an older server. */ routeId?: string; drivenMs?: number; load: Pick<Freight, 'from' | 'to' | 'fromPlace' | 'toPlace' | 'cargo' | 'tonnes' | 'reward' | 'dueAt'> | null }
 
 /** What the player can do with a trip that runs, see stop/. */
 export interface StopChoice {
@@ -795,6 +805,7 @@ export const readMessages = (upTo: number) => request<unknown>('/api/messages/re
 /** Only from cities where a truck of the player stands, where it is on its way to, or where one of its next loads ends. */
 export const getMarket = () => request<Freight[]>('/api/market');
 /** Only cities that were visited, the latest visit first. */
+export const getRoadMap = () => request<RoadMap>('/api/road-map');
 export const getPostcards = () => request<Postcards>('/api/postcards');
 export const getNotebook = () => request<CityNotes[]>('/api/notebook');
 export const getFinance = () => request<Finance>('/api/finance');

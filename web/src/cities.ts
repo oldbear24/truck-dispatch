@@ -16,9 +16,10 @@ export const Places = createContext<ReadonlyMap<string, Place>>(new Map());
 /** Where the own vehicles stand on the road, see Names. */
 export const Nearby = createContext<Names['near']>(undefined);
 
+/** Also for a special place, because an empty trip can go there as to a city. */
 export function useCityName(): (id: string) => string {
-  const cities = useContext(Cities);
-  return useCallback((id) => cities.get(id)?.name ?? 'an unknown place', [cities]);
+  const [cities, places] = [useContext(Cities), useContext(Places)];
+  return useCallback((id) => cities.get(id)?.name ?? (places.get(id)?.kind === 'special' ? places.get(id)!.name : 'an unknown place'), [cities, places]);
 }
 
 /** Null for a trip from before cities had places. */

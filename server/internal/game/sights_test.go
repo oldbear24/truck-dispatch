@@ -19,7 +19,7 @@ import (
 
 const aDay = 24 * time.Hour // real time
 
-// inSalzburg is a small world with our van 2 and the rival's van 4 in Salzburg, where two of the
+// inSalzburg is a small world with our van 2 and the rival's van 4 in Salzburg, where three of the
 // sights are. All roads for vans are 14 km long.
 func inSalzburg(t *testing.T) *world {
 	t.Helper()
@@ -66,7 +66,7 @@ func TestVanBringsSomethingToASight(t *testing.T) {
 	began := w.clock.now()
 	// The loads come within half a real day, one for each place.
 	seen := map[string]Freight{}
-	for len(seen) < 2 {
+	for len(seen) < 3 {
 		if w.clock.advance(marketInterval / 4); w.clock.now().Sub(began) > aDay/2+time.Hour {
 			t.Fatalf("only %+v after half a day", seen)
 		}
@@ -79,11 +79,11 @@ func TestVanBringsSomethingToASight(t *testing.T) {
 			seen[f.ToPlace] = f
 		}
 	}
-	if len(forSights(w.errands(w.rival))) != 2 || len(forSights(w.errands(other))) != 0 {
+	if len(forSights(w.errands(w.rival))) != 3 || len(forSights(w.errands(other))) != 0 {
 		t.Error("everybody who sees the loads of the city sees these, and nobody else")
 	}
 	p := w.postcards(w.ours)
-	if len(p.Cards) != 0 || len(p.Open) != 2 || p.Open[0] != (SightUntil{"grossglockner", seen["grossglockner"].ExpiresAt}) || len(p.Closed) != 0 {
+	if len(p.Cards) != 0 || len(p.Open) != 3 || p.Open[0] != (SightUntil{"grossglockner", seen["grossglockner"].ExpiresAt}) || len(p.Closed) != 0 {
 		t.Errorf("before: %+v", p)
 	}
 	f := seen["hallstatt"]
@@ -95,7 +95,7 @@ func TestVanBringsSomethingToASight(t *testing.T) {
 	}
 	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: van, FreightID: f.ID}, key(2)))
 	taken := w.clock.now()
-	if n := len(forSights(w.errands(w.rival))); n != 1 {
+	if n := len(forSights(w.errands(w.rival))); n != 2 {
 		t.Errorf("the rival sees %d loads, and one is taken", n)
 	}
 	before := w.cash()
@@ -264,6 +264,50 @@ func TestTheHighestRoadIsClosedInWinter(t *testing.T) {
 }
 
 // A load that somebody gives back waits again, as long as it would have waited.
+// Somebody only wants to see it. That costs the way, and brings no card.
+func TestVanDrivesToASightWithoutALoad(t *testing.T) {
+	w := inSalzburg(t)
+	const truck, van = 1, 2
+	for name, o := range map[string]Order{"a truck": {TruckID: truck, To: "hallstatt"}, "a sight near another city": {TruckID: van, To: "bastei"}} {
+		if _, err := w.Quote(t.Context(), w.ours, o); !errors.Is(err, ErrSightForVans) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	before := w.cash()
+	q, err := w.Quote(t.Context(), w.ours, Order{TruckID: van, To: "hallstatt"})
+	must(t, err)
+	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: van, To: "hallstatt"}, key(1)))
+	if x := w.vehicle(van).Trip; x.To != "salzburg" || x.Cargo != nil || len(x.Legs) != 1 || *x.Legs[0].ToPlace != "hallstatt" {
+		t.Errorf("trip = %+v", x)
+	}
+	if v := w.comes(van); v.CityID == nil || *v.CityID != "salzburg" || *v.PlaceID != "hallstatt" {
+		t.Fatalf("van = %+v", v)
+	}
+	if paid := w.cash() - before; paid >= 0 || paid != q.Profit {
+		t.Errorf("it has cost %d, and the plan said %d", paid, q.Profit)
+	}
+	if _, err := w.Quote(t.Context(), w.ours, Order{TruckID: van, To: "hallstatt"}); !errors.Is(err, ErrSameCity) {
+		t.Errorf("where it stands already: %v", err)
+	}
+	// From one to the next, and home.
+	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: van, To: "grossglockner"}, key(2)))
+	if v := w.comes(van); *v.PlaceID != "grossglockner" {
+		t.Fatalf("van = %+v", v)
+	}
+	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: van, To: "salzburg"}, key(3)))
+	if v := w.comes(van); *v.PlaceID != w.main("salzburg") || len(w.postcards(w.ours).Cards) != 0 || len(w.messages(w.ours)) != 0 {
+		t.Errorf("van = %+v, cards = %+v", v, w.postcards(w.ours).Cards)
+	}
+	w.goTo(3*sim.DaysInSeason + 1)
+	if _, err := w.Quote(t.Context(), w.ours, Order{TruckID: van, To: "grossglockner"}); !errors.Is(err, ErrSightClosed) {
+		t.Errorf("in winter: %v", err)
+	}
+	if _, err := w.Quote(t.Context(), w.ours, Order{TruckID: van, To: "hallstatt"}); err != nil {
+		t.Errorf("the others are open: %v", err)
+	}
+	w.wantBooksInOrder()
+}
+
 func TestSightLoadComesBack(t *testing.T) {
 	w := inSalzburg(t)
 	w.quiet()
@@ -349,7 +393,7 @@ func TestTheWorldNamesItsSights(t *testing.T) {
 	w := newEarth(t)
 	view, err := w.World(t.Context())
 	must(t, err)
-	if len(view.SpecialPlaces) != 8 {
+	if len(view.SpecialPlaces) != 11 {
 		t.Fatalf("%d places", len(view.SpecialPlaces))
 	}
 	for i, s := range places.Sights() {
