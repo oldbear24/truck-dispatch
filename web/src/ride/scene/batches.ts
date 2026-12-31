@@ -37,7 +37,7 @@ export class Ground {
     const [roads, built] = [new Set(['asphalt', 'shoulder', 'line', 'lane']), new Set(['steel', 'concrete', 'deck', 'gravel', 'tunnel'])];
     this.palette = new Uint8Array(tones.flatMap((tone) => {
       const { r, g, b } = new Color(colourOf(tone, season));
-      return [r, g, b, tone === 'water' ? marks.water : roads.has(tone) ? marks.road : tone === 'light' ? marks.light : built.has(tone) ? marks.built : marks.land].map((v) => Math.round(v * 255));
+      return [r, g, b, tone === 'water' ? marks.water : tone === 'shoulder' ? marks.edge : roads.has(tone) ? marks.road : tone === 'light' ? marks.light : built.has(tone) ? marks.built : marks.land].map((v) => Math.round(v * 255));
     }));
   }
 

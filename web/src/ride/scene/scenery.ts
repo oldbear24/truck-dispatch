@@ -57,6 +57,8 @@ export class Scenery {
   private shown = '';
   /** Up to here, in metres, the land is complete. Behind it, one sees the hills in the distance. */
   known = 0;
+  /** Height of the lowest land in sight, where fog lies. */
+  floor = 0;
   private waiting: (() => void)[] = [];
   private rings: Ring[] = [];
   /** There is more to order as soon as something has come. */
@@ -97,7 +99,7 @@ export class Scenery {
       over(['house', 'shop'], 'roof', (depth) => depth * 0.46), over(['block'], 'flatRoof', () => 1),
       { things: ['lamp'], isNear: null, crowd: new Crowd(createShape('pool', true, false), materials.pool, ['#ffffff']) },
     ];
-    this.glow = new Glow(materials.halo);
+    this.glow = new Glow(materials.halo, reach > sight.small ? 420 : 200);
     this.group.add(this.far.mesh, this.base.mesh, this.bare, this.land.mesh, this.road.mesh, this.glow.mesh, ...this.crowds.map((c) => c.crowd.mesh));
   }
 
@@ -132,6 +134,7 @@ export class Scenery {
       let [low, high] = [Infinity, -Infinity];
       for (let i = 1; i < position.length; i += 3) [low, high] = [Math.min(low, position[i]!), Math.max(high, position[i]!)];
       this.materials.climb(mountainsFrom(low, high), treeLineOn(this.path.frame, x, z));
+      this.floor = low;
     } else if (answer.did === 'road') {
       this.orders.delete(`road ${answer.number}`);
       this.roads.set(answer.number, answer.piece);
@@ -211,6 +214,17 @@ export class Scenery {
   private isPaved(at: number): boolean {
     const { x, z, dx, dz } = spotAt(this.path, at);
     return this.space?.has(x - dz * 7, z + dx * 7) ?? false;
+  }
+
+  /** The posts beside the road in front of the truck, which throw its light back. */
+  postsAhead(at: number, far: number): [x: number, y: number, z: number][] {
+    const found: [number, number, number][] = [];
+    for (let piece = Math.floor(at / pieceLength); piece <= Math.floor((at + far / step) / pieceLength); piece++) {
+      const road = this.roads.get(piece);
+      const list = road?.things.post;
+      if (road && list) for (let i = 0; i < list.length; i += 8) found.push([list[i]! + road.x, list[i + 1]!, list[i + 2]! + road.z]);
+    }
+    return found;
   }
 
   /** What the road is at a sample. */
@@ -293,7 +307,7 @@ export class Scenery {
         this.materials.countFrom(base);
       },
       ...this.crowds.map(({ things, isNear, crowd }) => () => {
-        const from = things[0] === 'post' || things[0] === 'lamp' ? roads.map(([, piece]) => piece) : squares.map((s) => s.piece);
+        const from = things[0] === 'post' ? roads.map(([, piece]) => piece) : things[0] === 'lamp' ? [...roads.map(([, piece]) => piece), ...squares.map((s) => s.piece)] : squares.map((s) => s.piece);
         // Whatever is further away than the reach lies below the land, see materials.ts. Only a chimney is higher than that.
         const reach = this.reach + (things[0] === 'chimney' ? 100 : stride);
         // Small things are only there close to the truck.
@@ -301,16 +315,16 @@ export class Scenery {
         const isThere = (px: number, pz: number, turn: number, wide: number, deep: number) => Math.hypot(px - x, pz - z) < most && seen.hasThing(px, pz) && !this.space?.isTouchedBy(things[0]!, px, pz, turn, wide, deep) && (isNear === null || isNear === Math.hypot(px - x, pz - z) < nearby);
         crowd.fill(from.flatMap((piece) => things.flatMap((thing) => { const list = piece.things[thing]; return list ? { x: piece.x, z: piece.z, list } : []; })), base, isThere);
       }),
-      () => this.light(roads.map(([, piece]) => piece), base),
+      () => this.light([...roads.map(([, piece]) => piece), ...squares.map((s) => s.piece)], base),
       () => this.putBoards(roads.map(([, piece]) => piece)),
     ];
   }
 
   /** The glow of the street lamps. */
-  private light(roads: RoadPiece[], base: Corner): void {
+  private light(pieces: readonly Pick<Piece, 'x' | 'z' | 'things'>[], base: Corner): void {
     this.glow.base = base;
     this.glow.clear();
-    for (const { x, z, things } of roads) {
+    for (const { x, z, things } of pieces) {
       const list = things.lamp ?? [];
       for (let i = 0; i < list.length; i += 8) {
         const turn = list[i + 3]!;

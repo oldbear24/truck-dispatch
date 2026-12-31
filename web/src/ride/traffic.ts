@@ -53,6 +53,12 @@ export function carsAt(at: number, seconds: number, kindAt: (at: number) => Road
   }).filter((car) => car !== null));
 }
 
+/** Cars far ahead on a motorway, of which one sees only the lights at night. They drive about as fast as the truck. */
+export function tailsAhead(at: number, seconds: number, kindAt: (at: number) => RoadKind | undefined): { ahead: number; side: number }[] {
+  return Array.from({ length: 5 }, (_, i) => ({ ahead: 46 + i * 17 + 7 * Math.sin(seconds * (0.05 + 0.013 * i) + i * 2.4), side: i % 3 === 1 ? -3.75 : 0 }))
+    .filter(({ ahead }) => { const kind = kindAt(at + ahead); return kind === 'motorway' || kind === 'dual'; });
+}
+
 /** Where cars come from. */
 export const nations: readonly string[] = ['DE', 'CZ', 'PL', 'SK', 'AT'];
 /** So many different plates of each country are enough. */

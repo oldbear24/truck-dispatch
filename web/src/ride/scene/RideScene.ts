@@ -4,8 +4,7 @@ import type { Vehicle } from '../../garage/catalogue/vehicles';
 import { createReflections } from '../../garage/view/Stage';
 import { sharpness } from '../../yard/device';
 import { hourOf } from '../../yard/light';
-import { lightFor, type Outside, weatherOf } from '../../yard/outside';
-import { createSky } from '../../yard/scene/sky';
+import { type Outside, weatherOf } from '../../yard/outside';
 import { awayBy, type Bird, birdBehind, birdLens, eyeAbove, liftOver, turned } from '../bird';
 import { between, type Eye, type Look, keepInSight, moved, placeOf, type Pose, poseAt, poseBehindHelpInTunnel, poseFor, poseInTunnel, poseOverHelp, type View } from '../camera';
 import { Course, type Plan } from '../course';
@@ -15,14 +14,17 @@ import { countryNear, type GameCity, landmarksOf, rowsAt, type Sign, stagesOf, t
 import { onBack } from '../round';
 import { smokeOf } from '../smoke';
 import { spaceOf } from '../space';
-import { carsAt, isBetween } from '../traffic';
+import { carsAt, isBetween, tailsAhead } from '../traffic';
+import { type Air, airOf, awakeAt, duskAt, flashAt, isSunUp, lightOn } from '../weather';
 import { Crowd, Glow, type Origin } from './batches';
+import { drift, Heaven } from './heaven';
 import { Materials } from './materials';
 import { Numbers } from './numbers';
 import type { RideStage } from '../stages';
 import { type Person, Walker } from './driver';
 import { Scenery, sight, startWorker } from './scenery';
 import { createShape } from './shapes';
+import { Showers, Spray } from './showers';
 import { Smoke } from './smoke';
 import { StopScene } from './stop';
 import { lampColours, Truck } from './truck';
@@ -67,6 +69,8 @@ const tooLong = 36;
 /** Goes closer to a value, most of the way in a second. */
 const approach = (from: number, to: number, seconds: number) => (seconds > 0.3 || Math.abs(to - from) < 0.01 ? to : from + (to - from) * (1 - Math.exp(-2.1 * seconds)));
 
+const glint = new Color();
+
 /** A truck on its way in 3D. */
 export class RideScene {
   private renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -75,14 +79,19 @@ export class RideScene {
   private sun = new DirectionalLight();
   private soft = new HemisphereLight();
   private room = new AmbientLight('#c4cfdc');
-  private sky = createSky();
   private fog = new Fog('#000');
   private materials: Materials;
   private path: Path;
   private stages: Stage[];
   private truck: Truck;
   private scenery: Scenery;
+  private sky: Heaven;
+  private showers: Showers;
+  private spray: Spray;
+  private air: Air = airOf(undefined, 12);
   private cars: Crowd;
+  /** The light of others on the road in front of them. */
+  private beams: Crowd;
   private carLights: Glow;
   /** Behind an engine that nobody has cared for. */
   private smoke: Smoke | null = null;
@@ -166,7 +175,11 @@ export class RideScene {
     this.course = new Course(this.path, options.plan, (at) => this.scenery.groundAt(at), trailer?.model ?? null, options.speed / shorter, this.truck.ends);
     this.walker = driver && new Walker(driver);
     this.cars = new Crowd(createShape('car', true, false), materials.things, coloursFor('car'));
-    this.carLights = new Glow(materials.halo, 40);
+    this.beams = new Crowd(createShape('beam', true, false), materials.pool, ['#ffffff']);
+    this.carLights = new Glow(materials.halo, 90);
+    this.sky = new Heaven(reach < sight.large);
+    this.showers = new Showers(reach < sight.large);
+    this.spray = new Spray(materials.smoke);
     this.numbers = new Numbers(materials);
     const amount = smokeOf(vehicle);
     if (amount) scene.add((this.smoke = new Smoke(materials.smoke, this.truck.outlets, amount)).mesh);
@@ -178,8 +191,7 @@ export class RideScene {
     Object.assign(sun.shadow.camera, { left: -15, right: 15, bottom: -15, top: 15, near: 1, far: 90 });
     scene.fog = this.fog;
     scene.environment = createReflections(renderer);
-    this.sky.mesh.renderOrder = -20;
-    scene.add(this.sky.mesh, sun, sun.target, this.soft, this.room, this.scenery.group, this.truck.group, this.cars.mesh, this.carLights.mesh, this.numbers.mesh, ...(this.walker ? [this.walker.group] : []));
+    scene.add(this.sky.group, this.showers.group, this.spray.mesh, this.beams.mesh, sun, sun.target, this.soft, this.room, this.scenery.group, this.truck.group, this.cars.mesh, this.carLights.mesh, this.numbers.mesh, ...(this.walker ? [this.walker.group] : []));
   }
 
   /** Loads the road and the closest land before the first picture. The rest grows around it later, but not without movement. */
@@ -200,6 +212,7 @@ export class RideScene {
     this.size = { width: Math.max(1, width), height: Math.max(1, height) };
     this.renderer.setPixelRatio(sharpness(this.size, devicePixelRatio, this.level));
     this.renderer.setSize(this.size.width, this.size.height);
+    this.sky.resize(this.size.height, this.renderer.getPixelRatio());
     if (this.options.isCalm && this.last) this.draw(performance.now());
   }
 
@@ -355,7 +368,14 @@ export class RideScene {
     this.shine((1 - above) * scenery.tunnelAt(at + shown.from.ahead / 4, 5), isAll);
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
-    this.sky.mesh.position.copy(camera.position);
+    const seconds = options.isCalm ? 0 : now / 1000;
+    this.sky.move(camera.position, origin.x, origin.z, seconds, this.air);
+    this.sky.strike(this.air.isStormy && !options.isCalm ? flashAt(seconds) : null);
+    this.fall(origin, speed, passed, at + (1 - above) * (shown.from.ahead / step));
+    this.spray.update((ahead, side) => {
+      const { x, z, dx, dz } = wayOf(at + ahead / step);
+      return [x - dz * side - origin.x, scenery.heightAt(at + ahead / step) - origin.y, z + dx * side - origin.z];
+    }, truck.ends[1], options.isCalm ? 3 : now / 1000, speed, Math.max(this.air.rain, 0.55 * this.air.snowfall, 0.3 * this.air.snow), [0.62, 0.66, 0.72].map((v) => v * (1 - 0.86 * this.night)));
 
     const flat = () => 0;
     const eyeOf = (pose: typeof shown): Eye => {
@@ -433,6 +453,15 @@ export class RideScene {
     this.lit = approach(this.lit, isDark ? 0 : 1, passed);
   }
 
+  /** Rain and snow around the camera. `at` is the sample below it, because nothing falls in a tunnel. */
+  private fall(origin: Spot, speed: number, passed: number, at: number): void {
+    const { camera, air, size, showers } = this;
+    const open = 1 - this.scenery.tunnelAt(at, 2);
+    const scale = (size.height * this.renderer.getPixelRatio()) / (2 * Math.tan((camera.fov * Math.PI) / 360));
+    showers.update(camera.position, air, new Vector3(origin.x, 0, origin.z), new Vector3(origin.dx, 0, origin.dz).multiplyScalar(speed), this.options.isCalm ? 0 : passed, open, this.horizon.map((v) => v * (1 - 0.35 * this.night)), scale);
+  }
+  private horizon: readonly number[] = [1, 1, 1];
+
   private countryAt(at: number): string | undefined {
     const { x, z } = spotAt(this.path, at);
     return this.scenery.aboutRoad(at)?.country ?? countryNear(this.path, this.options.cities, x, z);
@@ -442,6 +471,8 @@ export class RideScene {
   private drive(at: number, origin: Origin, seconds: number, sideways: number): void {
     const { path, scenery, carLights } = this;
     carLights.clear();
+    const { lamps } = this.lights;
+    const beams: number[] = [];
     const list = carsAt(at, this.options.isCalm ? 0 : seconds, (i) => scenery.aboutRoad(i)?.kind).flatMap(({ ahead, side, way, shade, id, size: whole }) => {
       const { stop } = this.course;
       // Nobody drives through a barrier.
@@ -460,9 +491,26 @@ export class RideScene {
         lamp(-2.2 * way, lampColours.tail, 0.9);
       }
       const turn = Math.atan2(-dz * way, dx * way);
+      if (lamps > 0.35 && ahead > -30 && ahead < 60) beams.push(px, py, pz, turn, size, size, size, 0);
       this.numbers.add('car', id, () => this.countryAt(at + ahead), { x: px, y: py, z: pz }, turn, size);
       return [px, py, pz, turn, size, size, size, shade];
     });
+    this.beams.fill([{ x: 0, z: 0, list: new Float32Array(beams) }], { x: 0, z: 0 });
+    if (lamps > 0.25) {
+      // Far ahead, one only sees the red lights of others.
+      for (const { ahead, side } of tailsAhead(at, this.options.isCalm ? 0 : seconds, (i) => scenery.aboutRoad(i)?.kind)) {
+        const { x, z, dx, dz } = spotAt(path, at + ahead);
+        for (const across of [0.7, -0.7]) carLights.add(x - dz * (side + across) - origin.x, scenery.heightAt(at + ahead) - origin.y + 0.8, z + dx * (side + across) - origin.z, 1.3, lampColours.tail);
+      }
+      // The posts beside the road throw the light of the truck back.
+      const { x: ox, z: oz, dx, dz } = spotAt(path, at + 1);
+      for (const [x, y, z] of scenery.postsAhead(at, 120)) {
+        const ahead = (x - ox) * dx + (z - oz) * dz;
+        const aside = Math.abs((z - oz) * dx - (x - ox) * dz);
+        const bright = lamps * this.lit * Math.min(1, Math.max(0, (ahead - 7) / 8)) * Math.max(0, 1 - ahead / 115) * Math.max(0, 1 - aside / (4 + ahead * 0.42));
+        if (bright > 0.04) carLights.add(x - origin.x, y + 0.84 - origin.y, z - origin.z, 0.5 + 0.35 * bright, glint.copy(lampColours.head).multiplyScalar(bright));
+      }
+    }
     carLights.finish();
     this.numbers.finish();
     this.cars.fill([{ x: 0, z: 0, list: new Float32Array(list) }], { x: 0, z: 0 });
@@ -471,7 +519,9 @@ export class RideScene {
   /** The light of the hour and the weather. `inside` goes from 0 under the sky to 1 in a tunnel. */
   private shine(inside: number, isAll: boolean): void {
     const { outside } = this.options;
-    const outdoors = lightFor(hourOf(this.options.gameTime()), outside);
+    const hour = hourOf(this.options.gameTime());
+    const air = this.air = airOf(outside, hour);
+    const outdoors = lightOn(hour, outside, air);
     const light = { ...outdoors, sunPower: outdoors.sunPower * (1 - 0.94 * inside), softPower: outdoors.softPower * (1 - 0.55 * inside), lamps: Math.max(outdoors.lamps, 0.85 * inside) };
     const weather = weatherOf(outside);
     const { sun, soft, room, sky, fog, scene } = this;
@@ -491,13 +541,21 @@ export class RideScene {
     soft.color.setRGB(...light.above, 'srgb');
     soft.groundColor.setRGB(...light.below, 'srgb');
     soft.intensity = light.softPower;
-    room.intensity = 0.33 + 1.1 * (1 - outdoors.lamps) * (1 - 0.6 * inside);
+    room.intensity = (0.33 + 1.1 * (1 - outdoors.lamps) * (1 - 0.6 * inside)) * (1 - Math.max(0.3 * air.rain, air.isStormy ? 0.36 : 0));
     scene.environmentIntensity = 0.06 + 0.6 * (1 - light.lamps);
-    sky.paint(light);
+    const day = this.options.gameTime() / 86_400_000;
+    const moon = ((day / 29.5) % 1) * 4;
+    const isSun = isSunUp(hour, outside);
+    const dusk = duskAt(hour, outside, air);
+    sky.paint({ light, air, dusk, isSun, night: outdoors.lamps, phase: moon < 2 ? Math.max(0.4, moon) : Math.min(-0.4, moon - 4) });
+    this.horizon = light.horizon;
     fog.color.setRGB(...light.horizon, 'srgb');
     [fog.near, fog.far] = [400, 3000]; // only for the truck, because the land has its own haze
     const glow = 1 / Math.tan((this.camera.fov * Math.PI) / 360);
     this.materials.set(light, weather, glow, this.visible, isAll);
+    // The shadows of clouds are only there while the sun shines between them.
+    const shades = 0.3 * Math.min(1, outdoors.sunPower / 2.5) * Math.max(0, 1 - Math.abs(air.cover - 0.45) / 0.4) * (1 - inside);
+    this.materials.setAir(air, light.horizon, this.scenery.heightAt(this.course.motion!.at) - this.scenery.floor, isSun ? shades : 0, this.options.isCalm ? 0 : (performance.now() / 1000) * drift, awakeAt(hour));
     this.truck.setLamps(light.lamps * this.lit, glow);
     this.night = outdoors.lamps;
     this.lights = { lamps: light.lamps, glow };
@@ -520,8 +578,10 @@ export class RideScene {
     this.carLights.dispose();
     this.numbers.dispose();
     this.smoke?.dispose();
-    this.sky.mesh.geometry.dispose();
-    this.sky.mesh.material.dispose();
+    this.sky.dispose();
+    this.showers.dispose();
+    this.spray.dispose();
+    this.beams.dispose();
     this.materials.dispose();
     this.scene.environment?.dispose();
     this.sun.dispose();

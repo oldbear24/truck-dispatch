@@ -28,6 +28,8 @@ const toneOf = ({ ground, shade }: Area): Tone => {
 };
 
 const waters = { stream: 2, river: 7 } as const;
+/** Metres from one street lamp to the next. */
+const lampApart = 34;
 /** What lies on top of what. */
 /** Metres beside the way of the truck up to which streets have kerbs and lines. */
 const linesSeen = 90;
@@ -229,6 +231,22 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
       things.add(thing, x - x0, low, z - z0, turn, width, height + high - low, depth, shade);
     },
   });
+  // Street lamps in towns and villages, on the right side of each street
+  for (const { way, ats } of flat) {
+    if (way.kind !== 'street' && way.kind !== 'road') continue;
+    for (const i of ats) {
+      if (way.isTown[i] !== 1 || Math.abs(way.side[i]!) > 170) continue;
+      const [ax, az, long] = [way.x[i]!, way.z[i]!, way.along[i + 1]! - way.along[i]!];
+      const [dx, dz] = [(way.x[i + 1]! - ax) / (long || 1), (way.z[i + 1]! - az) / (long || 1)];
+      for (let at = Math.ceil(way.along[i]! / lampApart) * lampApart; at < way.along[i + 1]!; at += lampApart) {
+        const [t, out] = [at - way.along[i]!, way.width / 2 + 0.9];
+        const [x, z] = [ax + dx * t - dz * out, az + dz * t + dx * out];
+        if (x < box[0] || z < box[1] || x >= box[2] || z >= box[3] || !isFree(x, z) || isOnRoad(x, z, 2.6)) continue;
+        things.add('lamp', x - x0, surface.heightAt(x, z), z - z0, Math.atan2(-dz, dx), 1, 1, 1, chance(x, z, 41));
+      }
+    }
+  }
+
   const built = things.placesOf(['house', 'shop', 'block', 'church', 'hall', 'silo', 'chimney']);
   addAlps({
     box, trees: treeLine, groundAt, spread, natural: (x, z) => surface.natural(x, z), heightAt: (x, z) => surface.heightAt(x, z), beside: (x, z) => besideWay(path, samples, x, z),
