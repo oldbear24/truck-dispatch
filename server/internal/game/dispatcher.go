@@ -523,7 +523,7 @@ func (g *Game) possible(ctx context.Context, tx pgx.Tx, companyID int64, w where
 	}
 	rows, err := tx.Query(ctx, `SELECT f.id, f.vehicle, f.handling_ms, f.from_city, f.to_city, f.from_place, f.to_place, f.reward, f.due_at, f.tonnes, f.trailer,
 			(SELECT json_agg(`+planLegJSON+`r.id = main.id) ORDER BY r.id = main.id) FROM route_cache r WHERE r.id IN (approach.id, main.id))
-		FROM (SELECT * FROM freight WHERE `+inSight+` AND company_id IS NULL AND expires_at > $2 AND vehicle = $3 AND training_for IS NULL AND trailer = $8 AND tonnes <= $9) f
+		FROM (SELECT * FROM freight WHERE `+inSight+` AND company_id IS NULL AND expires_at > $2 AND vehicle = $3 AND training_for IS NULL AND line_load IS NULL AND trailer = $8 AND tonnes <= $9) f
 		JOIN route_cache main ON main.id = coalesce(f.road_id, (SELECT c.id FROM route_cache c
 			WHERE c.from_place = f.from_place AND c.to_place = f.to_place AND c.vehicle_class = $4 AND NOT c.is_replaced))
 		LEFT JOIN route_cache approach ON approach.from_place = $5 AND approach.to_place = f.from_place AND approach.vehicle_class = $4 AND NOT approach.is_replaced
