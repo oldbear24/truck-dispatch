@@ -88,6 +88,7 @@ for itself, and nobody who ignores it has lost anything. The exact rules are in 
 
 **2.7 Side roads and bridges in "Ride along" (M2)**, the owner wants it together with the yard (29 December 2026): "side roads look like grey ground", they join in a strange way, and bridges
 sometimes overlap the road
+- [x] A small map in "Ride along" (wish of the owner, v0.18.0): near the truck or the whole trip, and a button to switch it off
 - [x] One sees all roads of the map around the truck, and not only its own. Roads close beside it move a little to the side instead of vanishing
 - [x] A slip road joins with a lane of its own that gets narrower, with lines and a painted wedge, and leaves in the same way
 - [x] Side roads look like roads: darker asphalt, white lines, edges with grass and posts, signs and some traffic. They follow the hills, and cross on a real bridge or below one
@@ -157,7 +158,7 @@ yearly inspection and the police that looks at tyres. The exact rules are in the
 - [x] Pennants in the window (new): a small flag for each country where the truck has been
 - [x] Big numbers on the clock (new): at 100,000 km and more, the truck gets a small badge, there is cake in the yard, and its diary has a line about it
 - [ ] Accessories, part 2: finer models for what is not good after part 1, and accessories that fit each cab
-- [ ] Left over from part 1: the red heart is hard to see on a red truck, train horns hide behind the round roof lamps on Božena, and upright pipes on the high Fjellmark end above 4 m
+- [x] Left over from part 1: the red heart is easy to see on a red truck, the train horns on Božena stand above the round roof lamps, and the upright pipes on the high Fjellmark end below 4 m (v0.18.0)
 - [x] Dirt, rust, worn tyres and damage in 3D, a click on a part shows its condition
 - [ ] Accidents: rare, never deadly, with damage and a few days off. A total loss is possible, and the player sees the risk before
 
@@ -534,17 +535,8 @@ One or two of these come with every step, because they are small and make people
 - [ ] Fireworks at New Year in the yard
 - [ ] Departure board (new): a large board like at a railway station with all own trucks, where they go, when they arrive and who is late. Good for a second screen, and it needs nobody to click
 - [ ] Film of the yard (new): in about 30 seconds, one sees how the yard has grown since the first day. The page draws it from the history that the server keeps, so no pictures are stored
-- [ ] Colleague on tour (new): the dog rides along with a driver, is seen in "Ride along" with his head out of the window, finds small things and brings them home, for the yard or the museum
-
-## Done already
-
-Accounts and recovery codes, money in a real ledger, freight and secret characters of cities, notebook, van, training trip, places in cities, dealer and
-leasing, job interviews, decoration of vehicles in 3D, yard with dog and seasons, weather for the mood, drought, goals, film, record book, admin panel, app with
-notifications and summary, board, dispatcher, real stops, trouble, breakdowns, messages, trailers, heavy loads and weight checks, ride along. When each one came is
-in PLAN.md, section 10.
-
-## Before every release
-
+- [x] Colleague on tour (v0.18.0): the dog rides along with a driver, is seen in "Ride along" with his head out of the window, and jumps out at home
+- [ ] Colleague finds small things on his tours and brings them home, for the yard or the museum
 - [ ] The rules are written down first, and the owner has said yes
 - [ ] An old world of the last version goes on: same money, same trips, to the cent
 - [ ] Whoever ignores the new thing earns as much as before
