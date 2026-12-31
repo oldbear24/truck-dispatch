@@ -246,7 +246,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
   })), [market.visible, market.usable]);
   const trailers = useTrailers();
   const standing = useMemo(() => standingIn(trailers), [trailers]);
-  const lines = useLines(isShown);
+  const lines = useLines();
   const paint = paintOfCompany(fleet);
   // The land in 3D gets a new list only when one can see something else, and not with every second.
   const built = yardsOnLand(yards, everyYard, fleet, trailers, companyId, now());

@@ -52,7 +52,7 @@ export function OrderCard({ line, order, fleet, now }: { line: Line; order: Line
         <div><b>{goodsOf(order)}</b><span>{placeText(order.fromPlace)} to {placeText(order.toPlace)}</span></div>
         <div className="order-pay"><strong>{money(order.pay)}</strong>{order.dueAt !== null && <span className={isLate ? 'is-bad' : undefined}>{isLate && <Icon name="warning" />}{isLate ? `Late since ${clock(order.dueAt)}` : `Deliver all by ${clock(order.dueAt)}`}</span>}</div>
       </div>
-      <ol className="stages">
+      <ol className="load-stages">
         {stages.map((s, i) => (
           <li key={s.state} className={counts[i] ? 'is-here' : undefined}>
             <b>{counts[i]}</b><span>{stageName(s, line.kind)}</span>

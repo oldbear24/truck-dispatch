@@ -508,6 +508,8 @@ export interface Freight {
   training?: boolean;
   /** From a customer of the own warehouse. Nobody else sees it. */
   isOwn?: boolean;
+  /** It belongs to an order for an own train, which pays for it at the end. */
+  lineLoad?: number;
   /** Null for a van. Believe it and not the cargo. Missing on a server from before trailers. */
   trailer?: TrailerKind | null;
   /** Tonnes above the limit, 0 for most. */
@@ -702,7 +704,8 @@ export interface Wishes { fuel?: FuelChoice; service?: boolean }
 export interface Transaction {
   id: number;
   at: number;
-  kind: 'capital' | 'freight' | 'trip_costs' | 'correction' | 'vehicle' | 'sale' | 'lease' | 'deposit' | 'decoration' | 'advert' | 'dispatcher' | 'cancel_fee' | 'land' | 'building' | 'yard' | 'service_job' | 'plate' | 'penalty' | 'repair' | 'inspection' | 'barn';
+  kind: 'capital' | 'freight' | 'trip_costs' | 'correction' | 'vehicle' | 'sale' | 'lease' | 'deposit' | 'decoration' | 'advert' | 'dispatcher' | 'cancel_fee' | 'land' | 'building' | 'yard' | 'service_job' | 'plate' | 'penalty' | 'repair' | 'inspection' | 'barn'
+    | 'carrier' | 'line_trip' | 'line_trip_back' | 'line_emergency' | 'hired_truck' | 'line_order' | 'line_fee';
   /** Cities of the trip, if there was one. */
   from: string | null;
   to: string | null;
@@ -923,6 +926,8 @@ interface LiveMessage {
   yards?: Yard[];
   /** Another number means that the map of all yards has changed. */
   yardMap?: number;
+  /** Another number says that something about the own trains is new. Missing where the server has none. */
+  lines?: number;
   /** All of the own company, and those of others that are on the road. */
   serviceTrucks?: ServiceTruck[];
   /** Strangers who wait for one of the own service trucks. */

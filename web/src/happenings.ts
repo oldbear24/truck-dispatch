@@ -12,7 +12,7 @@ import { stopText } from './road/stops';
 import { endsAt } from './text';
 import { calledIn, kindText, titleOf } from './trailers/words';
 
-type Text = Omit<Message, 'id'>;
+export type Text = Omit<Message, 'id'>;
 
 /** Trailers have numbers of their own. Only the latest message about a vehicle is shown, and a trailer must not hide one of a truck. */
 const apartFrom = (id: number) => -1 - id;

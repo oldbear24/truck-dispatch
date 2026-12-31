@@ -47,12 +47,14 @@
 .stepper.is-none { color: var(--haze); font-size: 0.9375rem; }
 
 .train-bill { position: sticky; z-index: 2; bottom: 0; display: flex; flex-wrap: wrap; gap: 0.625rem 2rem; align-items: center; padding: 0.875rem 1.25rem; background: var(--asphalt); border: 1px solid var(--line); border-bottom: 0; border-radius: 0.875rem 0.875rem 0 0; box-shadow: 0 -0.75rem 1.5rem rgb(10 16 22 / 0.5); }
-.train-bill > .notice { flex: 1 0 100%; }
+.train-foot { display: contents; }
+.train-notes { display: grid; flex: 1 0 100%; gap: 0.5rem; order: -1; }
 .train-bill dl { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 0.25rem 2rem; }
 .train-bill dt { font-size: 0.875rem; color: var(--haze); }
 .train-bill dd { margin: 0; font: 700 1.125rem/1.25 var(--plate); font-variant-numeric: tabular-nums; }
-.train-bill .each { margin-left: auto; text-align: right; }
-.train-bill .each dd { font-size: 1.5rem; line-height: 1.1; }
+.train-bill .each { display: grid; text-align: right; }
+.train-bill .each span { font-size: 0.875rem; color: var(--haze); }
+.train-bill .each b { font: 700 1.5rem/1.1 var(--plate); font-variant-numeric: tabular-nums; }
 .train-bill .action { min-height: 2.75rem; }
 .load-train[aria-busy='true'] :is(.train-bill dd, .train-scale b) { opacity: 0.55; }
 
@@ -62,7 +64,16 @@
   .piles li > :not(.box, .pile-what) { grid-column: 2; }
   .stepper { justify-content: start; }
   .train-scale { gap: 0.5rem; }
-  .train-bill { gap: 0.5rem 1rem; padding: 0.625rem 0.75rem; }
-  .train-bill dl { gap: 0.25rem 1rem; }
-  .train-bill .action { width: 100%; }
+}
+/* On a phone, only the price and the button stay in sight. The other numbers stand in the page. */
+@media (max-width: 45rem) {
+  .lines-panel .load-train { gap: 0.875rem; }
+  .train-bill { display: contents; }
+  .train-bill dl { order: 1; gap: 0.25rem 1.25rem; }
+  .piles { order: 2; }
+  .train-foot { position: sticky; z-index: 2; bottom: 0; order: 3; display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: center; margin: 0 -0.75rem; padding: 0.5rem 0.75rem; background: var(--asphalt); border-top: 1px solid var(--line); }
+  .train-foot .action { flex: 1; padding-inline: 0.5rem; }
+  .train-bill .each { text-align: left; }
+  .train-bill .each b { font-size: 1.25rem; }
+  .train-stand { padding: 0.75rem; overflow-x: auto; }
 }
