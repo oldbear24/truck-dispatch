@@ -55,6 +55,10 @@ export interface RoadPiece {
 }
 
 /** A bridge is at least this high above the land. The road rises to it by this much with each sample, and begins at most this many samples before it. */
+/** Without a bridge, the road lies on a bank that is not higher than this. */
+const bankHigh = 7;
+/** How steep the land beside the road is, up to where it counts as flat and from where as a mountain. */
+const [gentleLand, steepLand] = [0.09, 0.2];
 const [bridgeHigh, rampSlope, rampLong] = [5.2, 0.24, 66];
 /** The way up begins and ends with a curve: metres of height at its foot, and samples at its top. */
 const [foot, crest] = [0.9, 7];
@@ -124,6 +128,8 @@ export class Road implements OwnRoad {
   /** Height of the land at each sample, and of a road that follows it softly. */
   private readonly land: Float64Array;
   private readonly level: Float64Array;
+  /** From 0 in flat land and between low hills to 1 on the side of a mountain. */
+  private readonly slopes: Float64Array;
   /** The other roads beside a piece that are not on the land. Whoever knows them sets this. */
   /** The height of the land around, with everything that was changed for the road. */
   surfaceAt: (x: number, z: number) => number;
@@ -138,6 +144,14 @@ export class Road implements OwnRoad {
     const every = 4;
     const some = Array.from({ length: Math.ceil(count / every) + 1 }, (_, i) => { const k = Math.min(count - 1, i * every); return natural(x[k]!, z[k]!); });
     this.land = Float64Array.from({ length: count }, (_, i) => { const k = Math.floor(i / every); return some[k]! + (some[k + 1]! - some[k]!) * (i / every - k); });
+    const across = some.map((high, i) => {
+      const k = Math.max(1, Math.min(count - 2, i * every));
+      const [dx, dz] = [x[k + 1]! - x[k - 1]!, z[k + 1]! - z[k - 1]!];
+      const out = 45 / (Math.hypot(dx, dz) || 1);
+      return Math.max(...[out, -out].map((o) => Math.abs(natural(x[k]! - dz * o, z[k]! + dx * o) - high))) / 45;
+    });
+    const steep = average(Float64Array.from(across, (_, i) => smooth(Math.max(0, Math.min(1, (Math.max(...across.slice(Math.max(0, i - 4), i + 5)) - gentleLand) / (steepLand - gentleLand))))), () => 4);
+    this.slopes = Float64Array.from({ length: count }, (_, i) => { const k = Math.floor(i / every); return steep[k]! + (steep[Math.min(steep.length - 1, k + 1)]! - steep[k]!) * (i / every - k); });
     // A motorway cuts through hills and crosses valleys on bridges. A small street goes up and down with the land.
     const reach = (i: number) => {
       const [a, b] = [Math.max(0, i - 8), Math.min(count - 1, i + 8)];
@@ -463,8 +477,10 @@ export class Road implements OwnRoad {
     const [road, land] = [this.heightAt(k), this.land[k]!];
     if (this.isTunnel(k) && this.behindMouth(k) > 5) return Math.max(land, road + tunnelLand);
     if (this.isBridge(k)) return Math.min(land, road - bridgeHigh + 0.3);
-    // In a strip along the road, the land rises and falls with it. Only a bridge leaves it where it is.
-    return road - 0.55;
+    // On the side of a mountain, the land rises and falls with the road in a strip along it. Elsewhere it stays where it is, and the road
+    // lies on a bank.
+    const strip = this.slopes[k]!;
+    return Math.max(road - bankHigh, Math.min(land, road - 0.55)) * (1 - strip) + (road - 0.55) * strip;
   }
 
   /** How many samples a place in a tunnel is away from the next mouth, or a little more than the roof is long. */
@@ -504,6 +520,10 @@ export class Road implements OwnRoad {
     }
     if (doubts === this.doubts) this.profiles.set(i, sum);
     return sum;
+  }
+
+  slopeAt(i: number): number {
+    return this.slopes[Math.max(0, Math.min(this.path.count - 1, Math.round(i)))]!;
   }
 
   isKnot(i: number): boolean {

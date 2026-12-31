@@ -14,6 +14,8 @@ export interface OwnRoad {
   /** Where its asphalt ends on the left, which is below 0, and on the right. */
   edgesAt: (sample: number) => { far: number; right: number };
   heightAt: (sample: number) => number;
+  /** From 0 in flat land to 1 on the side of a mountain. */
+  slopeAt: (sample: number) => number;
   /** The way crosses itself here at one height. */
   isKnot: (sample: number) => boolean;
   /** How far it is from its place on the map, because a hairpin bend needs more room. */
@@ -1462,7 +1464,7 @@ function besideOwn(ways: readonly Strand[], own: OwnRoad, heightAt: (n: number, 
 }
 
 /** Metres by which a road on the side of a hill lies above its middle, so that it is level from edge to edge. It begins and ends softly, and roads that meet are at one height. */
-function benchesOf(ways: readonly Strand[], links: Net['links'], landAt: (x: number, z: number) => number, land: (s: Strand, i: number) => number): Float64Array[] {
+function benchesOf(ways: readonly Strand[], links: Net['links'], own: OwnRoad, landAt: (x: number, z: number) => number, land: (s: Strand, i: number) => number): Float64Array[] {
   const all = ways.map((s) => {
     const bench = new Float64Array(s.x.length);
     if (!isCarRoad(s.kind)) return bench;
@@ -1473,7 +1475,7 @@ function benchesOf(ways: readonly Strand[], links: Net['links'], landAt: (x: num
       const long = Math.hypot(dx, dz) || 1;
       const [ox, oz] = [((-dz / long) * s.width) / 2, ((dx / long) * s.width) / 2];
       const up = Math.max(landAt(s.x[i]! + ox, s.z[i]! + oz), landAt(s.x[i]! - ox, s.z[i]! - oz)) - land(s, i);
-      if (up > 0.045 * s.width) bench[i] = Math.min(up, 1.6);
+      if (up > 0.045 * s.width) bench[i] = Math.min(up, 1.6) * own.slopeAt(s.sample[i]!);
     }
     return bench;
   });
@@ -2005,7 +2007,7 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
     }
     if (!release() && (dropped.size === before)) break;
   }
-  const benches = benchesOf(ways, links, landAt, land);
+  const benches = benchesOf(ways, links, own, landAt, land);
   /** On a hill, a road does not lean to a side. It lies on a bench, as high as the upper one of its edges. */
   const highOf = (n: number, i: number): number | null => heightOf(n, i) ?? (benches[n]![i]! > 0.04 ? land(ways[n]!, i) + benches[n]![i]! : null);
   /** The heights do not change any more. */

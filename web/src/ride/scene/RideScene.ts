@@ -307,7 +307,9 @@ export class RideScene {
     const free = this.old ? between(poseOf(this.old.view), pose, t) : pose;
     // Behind a service truck, it can still be in the tunnel that the truck has left.
     const helped = this.look === 'help' ? this.focus : 0;
-    const inside = Math.max(scenery.tunnelAt(at + 10, 10), helped * scenery.tunnelAt(at + free.from.ahead / step, 4));
+    // At the end of the tunnel, it only leaves its place behind the truck when it has room beside it.
+    const leaves = scenery.tunnelAt(at - 7, 7);
+    const inside = Math.max(scenery.tunnelAt(at + 10, 10), leaves, helped * scenery.tunnelAt(at + free.from.ahead / step, 4));
     const shown = inside ? between(free, helped ? between(poseInTunnel(aspect), poseBehindHelpInTunnel(aspect), helped) : poseInTunnel(aspect), inside) : free;
     const [from, to] = [placeOf(path, at, shown.from, scenery.heightAt), placeOf(path, at, shown.to, scenery.heightAt)];
     camera.position.set(from[0] - origin.x, from[1] - origin.y, from[2] - origin.z);
@@ -325,7 +327,7 @@ export class RideScene {
       const long = Math.hypot(tx - x, tz - z);
       return { x, z, dx: (tx - x) / long, dz: (tz - z) / long, half: Math.atan(Math.tan((pose.lens * Math.PI) / 360) * aspect) };
     };
-    const isSoonInside = scenery.tunnelAt(at + 25, 20) > 0;
+    const isSoonInside = scenery.tunnelAt(at + 25, 20) > 0 || leaves > 0;
     scenery.refresh(origin, [eyeOf(pose), ...(this.old ? [eyeOf(shown)] : []), ...(isSoonInside ? [{ ...eyeOf(poseInTunnel(aspect)), far: 210 }] : []), ...(helped && inside ? [eyeOf(poseBehindHelpInTunnel(aspect))] : [])], isAll);
     scenery.place(origin, (i) => spotAt(path, i));
     const beside = (view: View) => (view === 'beside' ? 1 : 0);

@@ -85,6 +85,18 @@ describe('the road through hills', async () => {
     }
   });
 
+  it('takes the land along only on the side of a mountain, not in flat land', () => {
+    // This road goes to the south, so the land beside it is to the east and to the west.
+    const [flat, gentle, steep] = [0, 0.04, 0.4].map((up) => new Road(path, [], () => [], (x, z) => (x - path.x[0]!) * up + 6 * Math.sin(z / 160)));
+    for (let i = 60; i < path.count - 60; i += 20) {
+      const land = (x: number, up: number) => (x - path.x[0]!) * up + 6 * Math.sin(path.z[i]! / 160);
+      expect([flat!.slopeAt(i), gentle!.slopeAt(i), steep!.slopeAt(i)]).toEqual([0, 0, 1]);
+      // In flat land, a road that is higher than its land lies on a bank, and nothing beside it gets hidden.
+      expect(flat!.groundAt(i)).toBeCloseTo(Math.max(flat!.heightAt(i) - 7, Math.min(land(path.x[i]!, 0), flat!.heightAt(i) - 0.55)), 0);
+      expect(steep!.heightAt(i) - steep!.groundAt(i)).toBeCloseTo(0.55, 5);
+    }
+  });
+
   it('bends a line only where it is too steep', () => {
     const line = Float64Array.from([0, 0, 0, 10, 10, 10, 10, 10.5]);
     const soft = gentle(line, () => 2);
