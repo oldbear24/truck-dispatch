@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Sample: the map in 3D</title><link rel="icon" href="data:," />
+    <style>
+      html, body, #map { height: 100%; margin: 0; background: #1b242d; font: 15px/1.35 system-ui, sans-serif; color: #e8edf1; }
+      .land-3d { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; }
+      .bar { position: fixed; z-index: 5; left: 12px; right: 12px; top: 12px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
+      .group { display: flex; gap: 2px; background: #141c25e6; border-radius: 10px; padding: 4px; pointer-events: auto; }
+      button { font: inherit; color: inherit; background: none; border: 0; border-radius: 7px; padding: 8px 12px; cursor: pointer; }
+      button:hover { background: #ffffff1c; } button[aria-pressed='true'] { background: #f2a93b; color: #1a1408; font-weight: 600; } button:focus-visible { outline: 2px solid #f2a93b; outline-offset: 1px; }
+      #hint { position: fixed; z-index: 5; left: 50%; bottom: 44px; transform: translateX(-50%); background: #141c25e6; border-radius: 10px; padding: 10px 16px; text-align: center; transition: opacity 0.4s; }
+      #numbers { position: fixed; z-index: 5; left: 12px; bottom: 10px; font-size: 12px; opacity: 0.85; background: #141c25b0; border-radius: 6px; padding: 3px 8px; }
+      .name { color: #fff; font-weight: 600; text-shadow: 0 0 3px #10161c, 0 0 6px #10161c, 0 1px 2px #10161c; white-space: nowrap; pointer-events: none; transition: opacity 0.3s; }
+      .name.is-part { font-weight: 500; font-size: 13px; opacity: 0.92; } .name.is-large { font-size: 20px; }
+      .maplibregl-ctrl-attrib { font-size: 11px; }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+    <div class="bar">
+      <div class="group" id="cities" role="group" aria-label="Go to"></div>
+      <div class="group" id="hours" role="group" aria-label="Light"></div>
+      <div class="group"><button id="toggle" aria-pressed="true">3D</button><button id="follow" aria-pressed="false">Follow a truck</button></div>
+      <div class="group" id="speeds" role="group" aria-label="Speed of the trucks"></div>
+    </div>
+    <div id="hint">Zoom in with the mouse wheel or two fingers. Hold the left button to move, and the right one to turn and tilt.</div>
+    <div id="numbers"></div>
+    <script type="module" src="./map3d.ts"></script>
+  </body>
+</html>

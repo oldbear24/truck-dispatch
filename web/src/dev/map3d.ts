@@ -1,0 +1,155 @@
+import 'maplibre-gl/dist/maplibre-gl.css';
+import { addProtocol, Map as MapLibre, Marker, setWorkerUrl } from 'maplibre-gl';
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+import { Protocol } from 'pmtiles';
+import { styleFor } from '../map/style';
+import { begins, type Hour, Map3d, pitchAt, whole } from '../map3d/Map3d';
+
+// A sample of the big map in 3D. It is a page of its own and not a part of the game yet.
+
+setWorkerUrl(workerUrl);
+addProtocol('pmtiles', new Protocol().tile);
+
+const cities: Record<string, [lon: number, lat: number, zoom: number, bearing: number]> = {
+  'Hradec Králové': [15.8135, 50.2137, 15.7, 40], 'Großglockner': [12.7735, 47.0895, 13.3, 236], Prague: [14.4295, 50.0835, 15.6, -20], Salzburg: [13.0445, 47.8035, 15.4, 200], 'Zell am See': [12.7985, 47.3225, 14.9, 262], Bratislava: [17.1085, 48.1435, 15.5, 10],
+};
+const query = new URLSearchParams(location.search);
+const [lon, lat] = cities['Hradec Králové']!;
+let isTilted = true;
+/** While the camera follows the own truck. */
+let ride: { zoom: number; bearing: number; since: number } | null = null;
+/** How far the player has tilted the map by hand, in degrees more or less than by itself. */
+let lean = 0;
+/** How much more the chosen place is tilted by itself. */
+let wished = 0;
+/** What the map has asked for the last time, and what it has got. */
+let [asked, given] = [0, 0];
+const pitchFor = (zoom: number, pitch: number): number => {
+  // The map counts on from one of both, and the difference is what the hand has done.
+  const moved = Math.abs(pitch - given) < Math.abs(pitch - asked) ? pitch - given : pitch - asked;
+  asked = pitch;
+  // From far away, the map is as it always is, and begins again without what the hand has done.
+  if (zoom < begins) lean = wished;
+  const own = isTilted ? pitchAt(zoom) + (ride ? 11 * Math.max(0, Math.min(1, zoom - 16.4)) : 0) : 0;
+  if (Math.abs(moved) < 20) lean = Math.max(-own, Math.min(72 - own, lean + moved));
+  return given = isTilted ? Math.max(0, Math.min(72, own + lean)) : 0;
+};
+const map = new MapLibre({
+  container: 'map', center: [lon, lat], zoom: 9.6, bearing: 0, minZoom: 5, maxZoom: 21.5, aroundCenter: false, maxPitch: 75, style: styleFor(true, []), attributionControl: { compact: true, customAttribution: 'Heights: Copernicus' },
+  // The nearer one is, the more the map tilts.
+  transformCameraUpdate: ({ zoom, pitch }) => ({ pitch: pitchFor(zoom, pitch) }),
+});
+const land = new Map3d(map, { map: `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights` }, [lon, lat]);
+land.rest = Number(query.get('rest')) || 0;
+Object.assign(window, { sample: { map, land } });
+
+const go = (name: string, isQuick = false) => {
+  const [x, y, zoom, turn] = cities[name]!;
+  lean = wished = name === 'Großglockner' ? 10 : 0;
+  if (isQuick) map.jumpTo({ center: [x, y], zoom, bearing: turn });
+  else map.flyTo({ center: [x, y], zoom, bearing: turn, duration: 5200, curve: 1.5, essential: true });
+};
+const add = (to: string, label: string, act: () => void) => {
+  const button = document.createElement('button');
+  button.textContent = label;
+  button.onclick = act;
+  document.getElementById(to)!.append(button);
+  return button;
+};
+for (const name of Object.keys(cities)) add('cities', name, () => { if (ride) setRide(false); go(name); });
+const hours = (['day', 'evening', 'night'] as Hour[]).map((hour) => {
+  const button = add('hours', hour[0]!.toUpperCase() + hour.slice(1), () => { land.setHour(hour); for (const b of hours) b.setAttribute('aria-pressed', String(b === button)); });
+  button.setAttribute('aria-pressed', String(hour === 'day'));
+  return button;
+});
+const speeds = ([['Real speed', 1], ['4× as in the game', 4]] as const).map(([label, times]) => {
+  const button = add('speeds', label, () => { land.quick = times; for (const b of speeds) b.setAttribute('aria-pressed', String(b === button)); });
+  button.setAttribute('aria-pressed', String(times === 1));
+  return button;
+});
+const toggle = document.getElementById('toggle')!;
+toggle.onclick = () => {
+  isTilted = land.isOn = !land.isOn;
+  setFlat(!land.isOn);
+  toggle.setAttribute('aria-pressed', String(land.isOn));
+  map.easeTo({ pitch: isTilted ? pitchAt(map.getZoom()) : 0, zoom: map.getZoom() + 0.0001, duration: 500 });
+};
+
+// The camera drives behind the own truck. The wheel changes how near it is.
+const follow = document.getElementById('follow')!;
+const setRide = (isOn: boolean) => {
+  ride = isOn ? { zoom: Math.max(17.6, map.getZoom()), bearing: map.getBearing(), since: performance.now() } : null;
+  follow.setAttribute('aria-pressed', String(isOn));
+  for (const by of [map.scrollZoom, map.dragPan, map.touchZoomRotate, map.dragRotate]) by[isOn ? 'disable' : 'enable']();
+};
+follow.onclick = () => { if (land.isOn && map.getZoom() < 14.5) map.jumpTo({ zoom: 15.5 }); setRide(!ride); };
+// Whoever takes the map by hand wants to look around alone.
+map.getContainer().addEventListener('pointerdown', (e) => { if (ride && !(e.target as HTMLElement).closest('.bar')) setRide(false); });
+map.getContainer().addEventListener('wheel', (e) => { if (ride) ride.zoom = Math.max(14.5, Math.min(21, ride.zoom - e.deltaY * 0.0016)); }, { passive: true });
+let from: { center: [number, number]; zoom: number } | null = null;
+const drive = () => {
+  requestAnimationFrame(drive);
+  const truck = ride && land.truck();
+  if (!ride || !truck) { from = null; return; }
+  const { lng, lat } = map.getCenter();
+  from ??= { center: [lng, lat], zoom: map.getZoom() };
+  const turn = ((truck.bearing - ride.bearing + 540) % 360) - 180;
+  ride.bearing += turn * 0.03;
+  // It glides there first, and then stays with the truck.
+  const t = Math.min(1, (performance.now() - ride.since) / 1800);
+  const soft = t * t * (3 - 2 * t);
+  const zoom = map.getZoom() + (ride.zoom - map.getZoom()) * (t < 1 ? 0.06 : 0.12);
+  map.jumpTo({ center: [from.center[0] + (truck.at[0] - from.center[0]) * soft, from.center[1] + (truck.at[1] - from.center[1]) * soft], zoom, bearing: ride.bearing });
+};
+requestAnimationFrame(drive);
+
+/** Under the land in 3D, the normal map has nothing to draw. */
+const setFlat = (isWhole: boolean) => { for (const layer of map.getStyle().layers) if (layer.type !== 'background') map.setLayerZoomRange(layer.id, layer.minzoom ?? 0, isWhole ? 24 : layer.type === 'symbol' ? begins + 0.1 : whole + 0.05); };
+map.once('style.load', () => setFlat(false));
+
+interface Name { text: string; isPart: boolean; isLarge: boolean; at: [number, number]; long: number; people: number; marker: Marker | null }
+const names: Name[] = [];
+land.onPlaces = (places) => {
+  for (const { place, at } of places) names.push({ text: place.name, isPart: place.isPart, isLarge: place.people > 50_000, at, long: place.name.length * (place.people > 50_000 ? 11 : 8), people: place.people, marker: null });
+  names.sort((a, b) => Number(a.isPart) - Number(b.isPart) || b.people - a.people);
+  showNames();
+};
+/** Only the names that one can read are there. The more important one wins where two would lie on each other. */
+const showNames = () => {
+  const taken: [x: number, y: number, wide: number][] = [];
+  const { clientWidth: wide, clientHeight: high } = map.getContainer();
+  const zoom = map.getZoom();
+  const isNear = land.isOn && zoom > begins + 0.3;
+  // From far away, only the names of larger towns
+  const least = zoom < 11.8 ? 25_000 : zoom < 12.6 ? 6000 : zoom < 13.5 ? 1200 : 0;
+  for (const name of names) {
+    let isShown = isNear && taken.length < 26 && name.people >= least && (!name.isPart || zoom > 14.2);
+    if (isShown) {
+      const { x, y } = map.project(name.at);
+      isShown = x > -60 && y > 60 && x < wide + 60 && y < high + 20 && !taken.some(([a, b, long]) => Math.abs(a - x) < (long + name.long) / 2 + 14 && Math.abs(b - y) < 28);
+      if (isShown) taken.push([x, y, name.long]);
+    }
+    if (isShown && !name.marker) {
+      const element = document.createElement('div');
+      element.className = `name${name.isPart ? ' is-part' : ''}${name.isLarge ? ' is-large' : ''}`;
+      element.textContent = name.text;
+      name.marker = new Marker({ element, anchor: 'bottom' }).setLngLat(name.at).addTo(map);
+    } else if (!isShown && name.marker) { name.marker.remove(); name.marker = null; }
+  }
+};
+setInterval(showNames, 250);
+
+const hint = document.getElementById('hint')!;
+map.on('zoom', () => { hint.style.opacity = map.getZoom() > 14.5 ? '0' : '1'; });
+const { card } = land;
+let [pictures, since] = [0, performance.now()];
+const count = () => { pictures++; requestAnimationFrame(count); };
+requestAnimationFrame(count);
+land.onNumbers = (n) => {
+  const now = performance.now();
+  if (now - since < 700) return;
+  document.getElementById('numbers')!.textContent = `${Math.round((pictures * 1000) / (now - since))} pictures a second · ${n.perPicture.toFixed(1)} ms · ${n.blocks} blocks${n.waiting ? `, ${n.waiting} coming` : ''} · ${(n.triangles / 1e6).toFixed(2)} million triangles · ${card}`;
+  Object.assign(window, { numbers: n });
+  [pictures, since] = [0, now];
+};
+if (query.get('at')) go(query.get('at')!, true);

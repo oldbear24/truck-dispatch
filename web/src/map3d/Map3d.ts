@@ -1,0 +1,559 @@
+import {
+  DataTexture, NearestFilter, RedFormat,
+  BufferAttribute, BufferGeometry, Color, DirectionalLight, Fog, Frustum, Group, HemisphereLight, InstancedBufferAttribute, InstancedMesh, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial,
+  MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, Sphere, SRGBColorSpace, Texture, Vector3, WebGLRenderer,
+} from 'three';
+import type { Map as MapLibre } from 'maplibre-gl';
+import { type Frame, tileOf, zoom as tileZoom } from '../ride/path';
+import { createShape } from '../ride/scene/shapes';
+import { farCells } from './far';
+import { type Block, cells, heightIn, perTile } from './make';
+import { groundSkin, houseSkin, lamps } from './skins';
+import type { Place } from './tile';
+import { Traffic } from './traffic';
+import type { Answer, Order } from './worker';
+
+// The land in 3D over the normal map. Its camera is always exactly the camera of the map, so signs on the map stay where they are.
+// Far away, only the map is there. Between two steps of the zoom, the land appears and the map tilts.
+
+/** Where the land begins to appear, and where it is all there. */
+export const [begins, whole] = [10.9, 11.6];
+/** The map tilts from the first to the second one, up to so many degrees. */
+const tilts = { from: 10.6, to: 13.6, most: 60 };
+export const pitchAt = (zoom: number) => { const t = Math.max(0, Math.min(1, (zoom - tilts.from) / (tilts.to - tilts.from))); return tilts.most * t * t * (3 - 2 * t); };
+
+interface Shown { key: string; x: number; z: number; block: Block; group: Group; ground: Mesh<BufferGeometry, MeshLambertMaterial>; houses: Mesh; trees: { mesh: InstancedMesh; count: number }[]; pixels: number; isNear: boolean; low: number; used: number }
+/** A whole tile for the distance. Where single blocks are there, it has holes for them. */
+interface ShownFar { key: string; x: number; y: number; mesh: Mesh<BufferGeometry, MeshLambertMaterial>; heights: Float32Array; holes: DataTexture; pixels: number; used: number }
+export type Hour = 'day' | 'evening' | 'night';
+const hours: Record<Hour, { sun: string; power: number; from: [number, number, number]; sky: string; earth: string; soft: number; air: string; lamps: number }> = {
+  day: { sun: '#fff1da', power: 2.7, from: [-0.86, 0.72, 0.2], sky: '#dbe8f2', earth: '#8f8a70', soft: 1.65, air: '#c9d6dd', lamps: 0 },
+  evening: { sun: '#ffbd80', power: 3.1, from: [-0.9, 0.42, 0.12], sky: '#c9c4da', earth: '#9a8272', soft: 1.45, air: '#d9b7a0', lamps: 0.55 },
+  night: { sun: '#a9bee6', power: 0.75, from: [0.45, 0.75, 0.3], sky: '#6a80ad', earth: '#343a4c', soft: 0.95, air: '#141c2b', lamps: 1 },
+};
+
+export interface Numbers { blocks: number; waiting: number; triangles: number; calls: number; perPicture: number; perBlock: number }
+
+/** The shape of the ground from its heights. */
+function gridOf(heights: Float32Array, cells: number, size: number): BufferGeometry {
+  const wide = cells + 1;
+  const [position, uv, index]: [Float32Array, Float32Array, number[]] = [new Float32Array(wide * wide * 3), new Float32Array(wide * wide * 2), []];
+  for (let b = 0; b < wide; b++) for (let a = 0; a < wide; a++) {
+    const i = b * wide + a;
+    position.set([(a / cells) * size, heights[i]!, (b / cells) * size], i * 3);
+    uv.set([a / cells, b / cells], i * 2);
+    if (a < cells && b < cells) index.push(i, i + wide + 1, i + 1, i, i + wide, i + wide + 1);
+  }
+  const shape = new BufferGeometry();
+  shape.setAttribute('position', new BufferAttribute(position, 3));
+  shape.setAttribute('uv', new BufferAttribute(uv, 2));
+  shape.setIndex(index);
+  shape.computeVertexNormals();
+  return shape;
+}
+
+export class Map3d {
+  readonly canvas = document.createElement('canvas');
+  private renderer: WebGLRenderer;
+  private scene = new Scene();
+  private camera = new PerspectiveCamera(36.87, 1, 5, 30_000);
+  private land = new Group();
+  private frame: Frame;
+  private blocks = new Map<string, Shown>();
+  private fars = new Map<string, ShownFar>();
+  private farLand = new Group();
+  private empty = new Set<string>();
+  private orders = new Map<string, number>();
+  private workers: Worker[];
+  /** What the workers have made, and what is not on the screen yet. */
+  private come: Answer[] = [];
+  private sun = new DirectionalLight();
+  private soft = new HemisphereLight();
+  private skins = { houses: houseSkin(), trees: new MeshLambertMaterial({ vertexColors: true }), vehicles: new MeshLambertMaterial({ vertexColors: true }) };
+  private shapes = { fir: createShape('fir', false, false), leafy: createShape('leafy', false, false) };
+  private traffic: Traffic;
+  private moving = new Group();
+  private level: number | null = null;
+  private last = 0;
+  private request = 0;
+  private times: number[] = [];
+  private made: number[] = [];
+  private painted: number[] = [];
+  private sizes: number[] = [];
+  private base = { x: 0, z: 0 };
+  private plain: Mesh<PlaneGeometry, MeshBasicMaterial>;
+  private isSmall = matchMedia('(pointer: coarse)').matches;
+  isOn = true;
+  /** At least so many milliseconds from one picture to the next, for a computer without a graphics card. */
+  rest = 0;
+  onPlaces: (places: { place: Place; at: [lon: number, lat: number] }[]) => void = () => {};
+  onNumbers: (numbers: Numbers) => void = () => {};
+
+  constructor(private map: MapLibre, urls: { map: string; heights: string }, at: [lon: number, lat: number]) {
+    const [x, y] = tileOf(at);
+    const size = (40_075_016.7 * Math.cos((at[1] * Math.PI) / 180)) / 2 ** tileZoom;
+    this.frame = { left: Math.floor(x), top: Math.floor(y), size };
+    this.canvas.className = 'land-3d';
+    map.getCanvas().after(this.canvas);
+    this.renderer = new WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.isSmall ? 1.5 : 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.workers = Array.from({ length: Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) >> 2)) }, () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }));
+    for (const worker of this.workers) {
+      worker.onmessage = ({ data }: MessageEvent<Answer>) => { this.come.push(data); };
+      worker.postMessage({ do: 'begin', ...urls, size, isByCard: !this.card.startsWith('no ') } satisfies Order);
+    }
+    this.sun.castShadow = true;
+    const points = this.isSmall ? 1024 : this.card.startsWith('no ') ? 2048 : 4096;
+    this.sun.shadow.mapSize.set(points, points);
+    this.sun.shadow.bias = -0.00015;
+    this.sun.shadow.normalBias = 1.2;
+    this.plain = new Mesh(new PlaneGeometry(90_000, 90_000).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: '#94a071', depthTest: false, depthWrite: false }));
+    // It is painted first and lies behind everything, also behind a valley that is deeper than it.
+    this.plain.renderOrder = -100;
+    this.plain.frustumCulled = false;
+    this.plain.position.y = -60;
+    this.traffic = new Traffic(this.skins.vehicles, this.isSmall ? 50 : 130);
+    this.moving.add(...this.traffic.under, this.traffic.cars, this.traffic.trucks, this.traffic.own);
+    this.scene.add(this.farLand, this.land, this.moving, this.plain, this.sun, this.sun.target, this.soft);
+    this.scene.fog = new Fog('#ffffff', 1, 2);
+    this.setHour('day');
+    this.loop = this.loop.bind(this);
+    this.request = requestAnimationFrame(this.loop);
+  }
+
+  /** The name of what draws the picture: a graphics card, or the processor if the browser has none. */
+  get card(): string {
+    const gl = this.renderer.getContext();
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    if (/swiftshader|basic render|warp|llvmpipe/i.test(name)) return 'no graphics card (slow)';
+    return (/ANGLE \([^,]*, ([^,]*?)(?: \(0x| Direct3D| OpenGL|,)/.exec(name)?.[1] ?? name).slice(0, 60);
+  }
+
+  setHour(hour: Hour): void {
+    const h = hours[hour];
+    this.sun.color.set(h.sun);
+    this.sun.intensity = h.power;
+    this.soft.color.set(h.sky);
+    this.soft.groundColor.set(h.earth);
+    this.soft.intensity = h.soft;
+    this.from.set(...h.from).normalize();
+    this.shadowAt = null;
+    (this.scene.fog as Fog).color.set(h.air);
+    this.scene.background = new Color(h.air);
+    this.plain.material.color.set('#94a071').multiplyScalar(hour === 'night' ? 0.12 : hour === 'evening' ? 0.75 : 1);
+    lamps.value = h.lamps;
+    this.isShadowOld = true;
+  }
+  /** How many times quicker than in real life the vehicles are. */
+  set quick(times: number) { this.traffic.quick = times; }
+
+  private from = new Vector3(0, 1, 0);
+  private isShadowOld = true;
+
+  private loop(now: number): void {
+    this.request = requestAnimationFrame(this.loop);
+    if (now - this.last < this.rest) return;
+    const seconds = Math.min(0.1, (now - this.last) / 1000);
+    this.last = now;
+    const zoom = this.map.getZoom();
+    const share = this.isOn ? Math.max(0, Math.min(1, (zoom - begins) / (whole - begins))) : 0;
+    this.canvas.style.opacity = String(share);
+    // Only see-through and never hidden, because a hidden map does not feel the mouse.
+    this.map.getCanvas().style.opacity = share >= 1 ? '0' : '';
+    if (!share && !(this.isOn && zoom > begins - 0.5)) return;
+    const start = performance.now();
+    // New land comes in small portions, so that nobody sees a jerk.
+    if (this.come.length && now - this.taken > 14) { this.taken = now; this.take(this.come.shift()!); }
+    this.look(zoom);
+    this.traffic.step(seconds, this.middle, Math.min(2600, this.reach), this.heightAt, this.base);
+    // It is drawn a little before one sees it, so that the land goes to the graphics card bit by bit and not all at once.
+    this.renderer.render(this.scene, this.camera);
+    this.times.push(performance.now() - start);
+    if (this.times.length < 30) return;
+    const { render } = this.renderer.info;
+    const average = (list: number[]) => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length);
+    this.onNumbers({ blocks: this.blocks.size, waiting: this.orders.size, triangles: render.triangles, calls: render.calls, perPicture: average(this.times), perBlock: average(this.made) });
+    this.times = [];
+  }
+
+  /** Where the own truck is, and where it drives to, in degrees with the clock from the north. */
+  truck(): { at: [lon: number, lat: number]; bearing: number } | null {
+    const own = this.traffic.ownPlace;
+    if (!own) return null;
+    const { frame } = this;
+    const all = 2 ** tileZoom;
+    const [px, py] = [frame.left + own.x / frame.size, frame.top + own.z / frame.size];
+    return { at: [(px / all) * 360 - 180, (Math.atan(Math.sinh(Math.PI * (1 - (2 * py) / all))) * 180) / Math.PI], bearing: (Math.atan2(own.dx, -own.dz) * 180) / Math.PI };
+  }
+
+  private lowest = 0;
+  private taken = 0;
+  private lastPlace = '';
+  /** When the camera has moved for the last time. */
+  private moved = 0;
+  private ordered = 0;
+  private middle = { x: 0, z: 0 };
+  private reach = 3000;
+  private horizon = 14_000;
+
+  /** Puts the camera where that of the map is, and orders the land that it sees. */
+  private look(zoom: number): void {
+    const { map, camera, frame } = this;
+    const { clientWidth: wide, clientHeight: high } = map.getCanvas();
+    if (this.canvas.clientWidth !== wide || this.canvas.clientHeight !== high || camera.aspect !== wide / high) {
+      this.renderer.setSize(wide, high, false);
+      camera.aspect = wide / high;
+    }
+    const centre = map.getCenter();
+    const [tx, tz] = tileOf([centre.lng, centre.lat]);
+    this.middle = { x: (tx - frame.left) * frame.size, z: (tz - frame.top) * frame.size };
+    const perPixel = (frame.size * 2 ** tileZoom) / (512 * 2 ** zoom);
+    const fov = (map as unknown as { getVerticalFieldOfView?: () => number }).getVerticalFieldOfView?.() ?? 36.87;
+    const far = (high / 2 / Math.tan((fov * Math.PI) / 360)) * perPixel;
+    const [pitch, bearing] = [(map.getPitch() * Math.PI) / 180, (map.getBearing() * Math.PI) / 180];
+    const [dx, dz] = [Math.sin(bearing), -Math.cos(bearing)];
+    camera.fov = fov;
+    camera.near = Math.max(0.6, far * 0.05);
+    camera.far = far * 5 + 70_000;
+    // The land stands still, and the camera moves. Only after many kilometres, everything is counted from a new place.
+    if (Math.hypot(this.middle.x - this.base.x, this.middle.z - this.base.z) > 9000) this.settle();
+    const ground = this.heightAt(this.middle.x, this.middle.z);
+    if (ground !== null) this.level = this.level === null || Math.abs(ground - this.level) > 400 ? ground : this.level + (ground - this.level) * 0.08;
+    const eye = new Vector3(this.middle.x - this.base.x, this.level ?? 0, this.middle.z - this.base.z);
+    camera.position.set(eye.x - dx * Math.sin(pitch) * far, eye.y + Math.cos(pitch) * far, eye.z - dz * Math.sin(pitch) * far);
+    camera.up.set(dx * Math.cos(pitch), Math.sin(pitch), dz * Math.cos(pitch));
+    camera.lookAt(eye);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+
+    // As deep as the lowest land around, or from a mountain it would seem to be much nearer than the valley.
+    this.plain.position.set(eye.x, Math.min(this.lowest, eye.y) - 10, eye.z);
+    this.reach = Math.max(1700, Math.min(this.isSmall ? 4200 : 7000, far * 2.6));
+    // So far away, there is land as simple tiles.
+    this.horizon = Math.max(14_000, Math.min(this.isSmall ? 34_000 : 62_000, far * 1.9));
+    const fog = this.scene.fog as Fog;
+    [fog.near, fog.far] = [far + this.horizon * 0.3, far + this.horizon * 0.95];
+    const place = `${this.middle.x.toFixed(1)} ${this.middle.z.toFixed(1)} ${zoom.toFixed(3)} ${bearing.toFixed(3)}`;
+    if (place !== this.lastPlace) [this.lastPlace, this.moved] = [place, this.last];
+    if (this.last - this.ordered > 90) { this.ordered = this.last; this.order(far, high); }
+    this.shade(eye, far);
+  }
+
+  /** Counts everything from the middle of the view. */
+  private settle(): void {
+    this.base = { x: Math.round(this.middle.x), z: Math.round(this.middle.z) };
+    for (const { group, x, z } of this.blocks.values()) group.position.set(x - this.base.x, 0, z - this.base.z);
+    for (const { mesh, x, y } of this.fars.values()) mesh.position.set((x - this.frame.left) * this.frame.size - this.base.x, 0, (y - this.frame.top) * this.frame.size - this.base.z);
+    this.shadowAt = null;
+  }
+
+  /** The shadows stay as they are until one has gone on for a while. Then they move by whole points of their picture, so that nobody sees it. */
+  private shade(eye: Vector3, far: number): void {
+    const wide = 2 ** (Math.ceil(Math.log2(Math.max(110, far * 1.15)) * 2) / 2);
+    const hasMoved = !this.shadowAt || wide !== this.shadowWide || this.shadowAt.distanceTo(eye) > wide * 0.14;
+    if (!hasMoved && !(this.isShadowOld && this.last - this.shadowDrawn > 160)) return;
+    const { sun, from } = this;
+    if (hasMoved) {
+      const right = new Vector3(0, 1, 0).cross(from).normalize();
+      const up = new Vector3().crossVectors(from, right);
+      const point = (2 * wide * 1.16) / sun.shadow.mapSize.x;
+      const [a, b] = [Math.round(eye.dot(right) / point) * point, Math.round(eye.dot(up) / point) * point];
+      const place = right.multiplyScalar(a).add(up.multiplyScalar(b)).addScaledVector(from, eye.dot(from));
+      sun.target.position.copy(place);
+      sun.position.copy(place).addScaledVector(from, 5000);
+      sun.target.updateMatrixWorld();
+      const { camera: view } = sun.shadow;
+      [view.left, view.right, view.top, view.bottom, view.near, view.far] = [-wide * 1.16, wide * 1.16, wide * 1.16, -wide * 1.16, 10, 10_000];
+      view.updateProjectionMatrix();
+      this.shadowAt = eye.clone();
+      this.shadowWide = wide;
+    }
+    this.renderer.shadowMap.needsUpdate = true;
+    this.isShadowOld = false;
+    this.shadowDrawn = this.last;
+  }
+  private shadowAt: Vector3 | null = null;
+  private shadowWide = 0;
+  private shadowDrawn = 0;
+
+  /** Orders the simple tiles for the distance, and makes holes in them where the land is there in all details. */
+  private orderFar(high: number): void {
+    const { frame: { size, left, top }, camera, middle, horizon } = this;
+    const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const eye = new Vector3(middle.x - this.base.x, this.level ?? 0, middle.z - this.base.z);
+    const sphere = new Sphere(new Vector3(), size * 0.8);
+    const [a, b, n] = [Math.floor(middle.x / size), Math.floor(middle.z / size), Math.ceil(horizon / size)];
+    const wanted: { x: number; y: number; away: number }[] = [];
+    for (let i = a - n; i <= a + n; i++) for (let k = b - n; k <= b + n; k++) {
+      sphere.center.set((i + 0.5) * size - this.base.x, eye.y, (k + 0.5) * size - this.base.z);
+      if (sphere.center.distanceTo(eye) > horizon + size * 0.7 || !frustum.intersectsSphere(sphere)) continue;
+      wanted.push({ x: i + left, y: k + top, away: sphere.center.distanceTo(camera.position) });
+    }
+    wanted.sort((p, q) => p.away - q.away);
+    const now = performance.now();
+    const perMetre = high / 2 / Math.tan((camera.fov * Math.PI) / 360);
+    const isCalm = this.last - this.moved > 240;
+    for (const { x, y, away } of wanted) {
+      const key = `far ${x} ${y}`;
+      const shown = this.fars.get(key);
+      if (shown) shown.used = now;
+      const sharp = (size * perMetre) / Math.max(1500, away - size * 0.6);
+      const pixels = sharp > 480 && !this.isSmall ? 2048 : sharp > 230 ? 1024 : 512;
+      if (this.empty.has(key) || this.orders.has(key) || this.orders.size >= (isCalm ? this.workers.length * 2 : 3)) continue;
+      if (!shown || (isCalm && pixels > shown.pixels)) this.tell({ do: 'far', key, x, y, pixels }, x);
+    }
+    const most = this.isSmall ? 60 : 190;
+    if (this.fars.size > most) for (const old of [...this.fars.values()].filter((f) => f.used < now).sort((p, q) => p.used - q.used).slice(0, Math.min(5, this.fars.size - most))) this.forgetFar(old);
+  }
+
+  private showFar({ key, x, y, far: { heights, picture }, pixels }: Extract<Answer, { did: 'far' }>): void {
+    const { size, left, top } = this.frame;
+    const old = this.fars.get(key);
+    if (old) {
+      this.dress(old.mesh.material, picture);
+      old.pixels = pixels;
+      return;
+    }
+    const holes = new DataTexture(new Uint8Array(perTile * perTile), perTile, perTile, RedFormat);
+    holes.minFilter = holes.magFilter = NearestFilter;
+    holes.unpackAlignment = 1;
+    holes.needsUpdate = true;
+    const material = groundSkin('far', (shader) => {
+      shader.uniforms.uHoles = { value: holes };
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uHoles;').replace('#include <map_fragment>', 'if (texture2D(uHoles, vMapUv).r > 0.5) discard;\n#include <map_fragment>');
+    });
+    const mesh = new Mesh(gridOf(heights, farCells, size), material);
+    mesh.position.set((x - left) * size - this.base.x, 0, (y - top) * size - this.base.z);
+    this.dress(material, picture);
+    const shown: ShownFar = { key, x, y, mesh, heights, holes, pixels, used: performance.now() };
+    this.fars.set(key, shown);
+    this.farLand.add(mesh);
+    for (const block of this.blocks.values()) this.punch(block, true);
+  }
+
+  private forgetFar({ key, mesh, holes }: ShownFar): void {
+    this.fars.delete(key);
+    mesh.removeFromParent();
+    (mesh.material.map?.image as ImageBitmap | undefined)?.close();
+    mesh.material.map?.dispose();
+    mesh.material.dispose();
+    mesh.geometry.dispose();
+    holes.dispose();
+  }
+
+  /** Opens or closes the place of a block in the tile for the distance. */
+  private punch({ key }: { key: string }, isOpen: boolean): void {
+    const [column, row] = key.split(' ').map(Number) as [number, number];
+    const [x, y] = [Math.floor(column / perTile), Math.floor(row / perTile)];
+    const far = this.fars.get(`far ${x + this.frame.left} ${y + this.frame.top}`);
+    if (!far) return;
+    const at = (row - y * perTile) * perTile + column - x * perTile;
+    const data = far.holes.image.data as Uint8Array;
+    if (data[at] === (isOpen ? 255 : 0)) return;
+    data[at] = isOpen ? 255 : 0;
+    far.holes.needsUpdate = true;
+  }
+
+  private order(far: number, high: number): void {
+    this.orderFar(high);
+    // Single houses are worth it only from here on.
+    this.land.visible = this.moving.visible = far < 11_500;
+    if (far > 10_800) return void (far > 13_000 && this.closeAll());
+    const { frame, camera, middle, reach } = this;
+    const size = frame.size / perTile;
+    const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const [a, b, n] = [Math.floor(middle.x / size), Math.floor(middle.z / size), Math.ceil((reach + far * 0.6) / size)];
+    const wanted: { key: string; column: number; row: number; away: number; isSeen: boolean }[] = [];
+    const sphere = new Sphere(new Vector3(), size * 0.85);
+    const eye = new Vector3(middle.x - this.base.x, this.level ?? 0, middle.z - this.base.z);
+    for (let i = a - n; i <= a + n; i++) for (let k = b - n; k <= b + n; k++) {
+      sphere.center.set((i + 0.5) * size - this.base.x, eye.y, (k + 0.5) * size - this.base.z);
+      const [away, beside] = [sphere.center.distanceTo(camera.position), sphere.center.distanceTo(eye)];
+      if (beside > reach + size) continue;
+      const isSeen = frustum.intersectsSphere(sphere);
+      if (isSeen || beside < size * 1.6) wanted.push({ key: `${i} ${k}`, column: i, row: k, away, isSeen });
+    }
+    wanted.sort((p, q) => p.away - q.away);
+    const now = performance.now();
+    const keep = new Set<string>();
+    // While the camera moves, only land comes that is missing. Everything finer waits until it stands still.
+    const isCalm = this.last - this.moved > 240;
+    let finest = 0;
+    const most = isCalm ? this.workers.length * 2 : 2;
+    const perMetre = high / 2 / Math.tan((camera.fov * Math.PI) / 360);
+    for (const { key, column, row, away } of wanted) {
+      keep.add(key);
+      const shown = this.blocks.get(key);
+      const isNear = away < (shown ? 2100 : 4200);
+      // So many points that one on the ground is about one on the screen
+      const sharp = (size * perMetre * Math.min(1.5, devicePixelRatio)) / Math.max(150, away - size * 0.5);
+      // The very finest picture is large, so only the few blocks right in front of the camera get it.
+      const pixels = sharp > 3600 && !this.isSmall && finest++ < 3 ? 4096 : sharp > 1600 && !this.isSmall ? 2048 : sharp > 620 ? 1024 : sharp > 250 ? 512 : 256;
+      if (shown) {
+        shown.used = now;
+        for (const { mesh, count } of shown.trees) mesh.count = away < 2600 ? count : away < 4500 ? Math.ceil(count * 0.6) : Math.ceil(count * 0.35);
+        shown.ground.castShadow = false;
+        shown.houses.castShadow = away < far + 2200;
+      }
+      if (this.empty.has(key) || this.orders.has(key) || this.orders.size >= most) continue;
+      const x = Math.floor(column / perTile);
+      const y = Math.floor(row / perTile);
+      const place = { key, x: x + frame.left, y: y + frame.top, column: column - x * perTile, row: row - y * perTile, pixels };
+      if (!shown || (isCalm && isNear && !shown.isNear)) this.tell({ do: 'block', ...place, isNear }, x);
+      else if (isCalm && pixels > shown.pixels && (pixels < 2048 || this.orders.size < 2)) this.tell({ do: 'paint', ...place }, x);
+    }
+    this.lowest = [...keep].reduce((low, key) => Math.min(low, this.blocks.get(key)?.low ?? Infinity), Infinity);
+    if (this.lowest === Infinity) this.lowest = this.level ?? 0;
+    // Old land goes when there is too much of it.
+    const room = this.isSmall ? 60 : 150;
+    if (this.blocks.size > room) for (const shown of [...this.blocks.values()].filter((s) => !keep.has(s.key)).sort((p, q) => p.used - q.used).slice(0, Math.min(4, this.blocks.size - room))) this.forget(shown);
+  }
+
+  /** From far away, the simple tiles are enough, and the blocks can go. */
+  private closeAll(): void {
+    for (const shown of [...this.blocks.values()].slice(0, 6)) this.forget(shown);
+  }
+
+  private tell(order: Exclude<Order, { do: 'begin' }>, column: number): void {
+    this.orders.set(order.key, performance.now());
+    // A tile always goes to the same worker, which already knows it.
+    this.workers[Math.abs(column + (order.y % 2)) % this.workers.length]!.postMessage(order);
+  }
+
+  private take(answer: Answer): void {
+    if (answer.did === 'tile') {
+      const { frame } = this;
+      this.traffic.add(`${answer.x} ${answer.y}`, (answer.x - frame.left) * frame.size, (answer.y - frame.top) * frame.size, answer.lanes);
+      return this.name(answer);
+    }
+    if (answer.did === 'far') {
+      this.orders.delete(answer.key);
+      this.showFar(answer);
+      return this.name(answer);
+    }
+    this.orders.delete(answer.key);
+    if (answer.did === 'nothing') return void this.empty.add(answer.key);
+    const { key, picture, pixels } = answer;
+    if (answer.did === 'paint') {
+      const shown = this.blocks.get(key);
+      if (!shown) return picture.close();
+      this.dress(shown.ground.material, picture);
+      shown.pixels = pixels;
+      return;
+    }
+    this.made.push(answer.ms);
+    this.painted.push(answer.paintMs);
+    this.sizes.push(pixels);
+    if (this.made.length > 60) this.made.shift();
+    const old = this.blocks.get(key);
+    if (old) this.forget(old);
+    this.show(key, answer.block, picture, pixels, answer.isNear);
+    this.isShadowOld = true;
+  }
+
+  private named = new Set<string>();
+  /** Tells the page the names in a tile, once. */
+  private name({ x, y, places }: { x: number; y: number; places: Place[] }): void {
+    const { size } = this.frame;
+    if (this.named.has(`${x} ${y}`)) return;
+    this.named.add(`${x} ${y}`);
+    const all = 2 ** tileZoom;
+    this.onPlaces(places.filter((p) => p.x >= 0 && p.z >= 0 && p.x < size && p.z < size).map((place) => {
+      const [px, py] = [x + place.x / size, y + place.z / size];
+      return { place, at: [(px / all) * 360 - 180, (Math.atan(Math.sinh(Math.PI * (1 - (2 * py) / all))) * 180) / Math.PI] };
+    }));
+  }
+
+  private dress(material: MeshLambertMaterial, picture: ImageBitmap): void {
+    (material.map?.image as ImageBitmap | undefined)?.close();
+    material.map?.dispose();
+    const texture = new Texture(picture);
+    texture.colorSpace = SRGBColorSpace;
+    texture.flipY = false;
+    texture.anisotropy = this.isSmall ? 2 : 8;
+    texture.minFilter = LinearMipmapLinearFilter;
+    texture.needsUpdate = true;
+    const isFirst = !material.map;
+    material.map = texture;
+    if (isFirst) material.needsUpdate = true;
+  }
+
+  private show(key: string, block: Block, picture: ImageBitmap, pixels: number, isNear: boolean): void {
+    const [column, row] = key.split(' ').map(Number) as [number, number];
+    const { size, heights, solid, trees } = block;
+    const [x, z] = [column * size, row * size];
+    const group = new Group();
+    group.position.set(x - this.base.x, 0, z - this.base.z);
+
+    const shape = gridOf(heights, cells, size);
+    const ground = new Mesh(shape, groundSkin('near'));
+    ground.receiveShadow = true;
+    this.dress(ground.material, picture);
+
+    const walls = new BufferGeometry();
+    walls.setAttribute('position', new BufferAttribute(solid.position, 3));
+    walls.setAttribute('normal', new BufferAttribute(solid.normal, 4, true));
+    walls.setAttribute('color', new BufferAttribute(solid.colour, 4, true));
+    walls.setAttribute('uv', new BufferAttribute(solid.uv, 2));
+    walls.setIndex(new BufferAttribute(solid.index, 1));
+    const houses = new Mesh(walls, this.skins.houses);
+    houses.castShadow = houses.receiveShadow = true;
+    houses.visible = solid.index.length > 0;
+    group.add(ground, houses);
+
+    const shown: Shown = { key, x, z, block, group, ground, houses, trees: [], pixels, isNear, low: heights.reduce((a, b) => Math.min(a, b), Infinity), used: performance.now() };
+    for (const kind of ['fir', 'leafy'] as const) {
+      const { places, tones } = trees[kind];
+      const count = tones.length / 3;
+      if (!count) continue;
+      const mesh = new InstancedMesh(this.shapes[kind], this.skins.trees, 1);
+      mesh.instanceMatrix = new InstancedBufferAttribute(places, 16);
+      mesh.instanceColor = new InstancedBufferAttribute(tones, 3);
+      mesh.count = count;
+      mesh.castShadow = true;
+      // All trees of a block are in it, so nobody has to go over each of them.
+      mesh.boundingSphere = new Sphere(new Vector3(size / 2, (heights[0]! + heights.at(-1)!) / 2, size / 2), size);
+      group.add(mesh);
+      shown.trees.push({ mesh, count });
+    }
+    this.blocks.set(key, shown);
+    this.land.add(group);
+    this.punch(shown, true);
+  }
+
+  private forget({ key, group, ground, houses, trees }: Shown): void {
+    this.punch({ key }, false);
+    this.blocks.delete(key);
+    group.removeFromParent();
+    (ground.material.map?.image as ImageBitmap | undefined)?.close();
+    ground.material.map?.dispose();
+    ground.material.dispose();
+    ground.geometry.dispose();
+    houses.geometry.dispose();
+    for (const { mesh } of trees) mesh.dispose();
+  }
+
+  /** The height of the land in the large frame, or null where it is not there yet. */
+  heightAt = (x: number, z: number): number | null => {
+    const size = this.frame.size / perTile;
+    const [a, b] = [Math.floor(x / size), Math.floor(z / size)];
+    const shown = this.blocks.get(`${a} ${b}`);
+    if (shown) return heightIn(shown.block.heights, x / size - a, z / size - b);
+    const { left, top, size: tile } = this.frame;
+    const far = this.fars.get(`far ${Math.floor(x / tile) + left} ${Math.floor(z / tile) + top}`);
+    return far ? heightIn(far.heights, x / tile - Math.floor(x / tile), z / tile - Math.floor(z / tile), farCells) : null;
+  };
+
+  dispose(): void {
+    cancelAnimationFrame(this.request);
+    for (const worker of this.workers) worker.terminate();
+    for (const shown of [...this.blocks.values()]) this.forget(shown);
+    for (const far of [...this.fars.values()]) this.forgetFar(far);
+    this.renderer.dispose();
+    this.canvas.remove();
+  }
+}
