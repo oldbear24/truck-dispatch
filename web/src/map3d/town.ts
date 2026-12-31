@@ -50,8 +50,10 @@ export function createTown(tile: Tile): Town {
   // Banks need more room than the road on them.
   const raised = raise(tile);
   for (const [way, edges] of raised) for (const { ax, az, bx, bz, from, to } of edges) {
+    if (way.isTunnel) continue;
     const lift = Math.max(from, to);
     if (lift > 0.2) taken.line([ax, az, bx, bz], widthOf[way.kind] / 2 + 1 + (way.isBridge ? 1 : lift * 1.5), road);
+    else if (Math.min(from, to) < -0.2) taken.line([ax, az, bx, bz], widthOf[way.kind] / 2 + 3, road);
   }
   // Nobody lives on the island of a roundabout.
   for (const { points, box, kind } of tile.ways) {

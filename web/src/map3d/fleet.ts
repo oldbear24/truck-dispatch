@@ -10,7 +10,7 @@ const [seenFrom, most] = [2600, 14];
 const lane = 1.9;
 
 interface Shown { look: string; group: Group; parts: Model[] }
-export interface Places { toLand: (at: readonly [number, number]) => { x: number; z: number }; /** The road at a place, on a bridge or on the land. */ heightAt: (x: number, z: number) => number | null; base: { x: number; z: number }; camera: { x: number; y: number; z: number }; lamps: number }
+export interface Places { toLand: (at: readonly [number, number]) => { x: number; z: number }; /** The road at a place, on a bridge or on the land. */ heightAt: (x: number, z: number, dx: number, dz: number) => number | null; base: { x: number; z: number }; camera: { x: number; y: number; z: number }; lamps: number }
 
 export class Fleet {
   readonly group = new Group();
@@ -36,13 +36,13 @@ export class Fleet {
         this.shown.set(v.id, shown = { look: v.look, group, parts });
         this.group.add(group);
       }
-      const y = heightAt(p.x, p.z);
-      shown.group.visible = y !== null;
-      if (y === null) continue;
       const turnTo = (to: { x: number; z: number }, from: { x: number; z: number }) => (Math.hypot(to.x - from.x, to.z - from.z) > 0.4 ? Math.atan2(from.z - to.z, to.x - from.x) : null);
       const turn = (v.ahead && turnTo(toLand(v.ahead), p)) ?? shown.parts[0]!.group.rotation.y;
       const back = (v.behind && turnTo(p, toLand(v.behind))) ?? turn;
       const side = v.ahead ? lane : 0;
+      const y = heightAt(p.x, p.z, Math.cos(turn), -Math.sin(turn));
+      shown.group.visible = y !== null;
+      if (y === null) continue;
       shown.group.position.set(p.x - base.x + Math.sin(turn) * side, y + 0.12, p.z - base.z + Math.cos(turn) * side);
       shown.parts.forEach((part, i) => { part.group.rotation.y = i ? back : turn; part.setLamps(lamps); });
     }

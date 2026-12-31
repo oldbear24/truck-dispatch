@@ -81,19 +81,19 @@ export class Traffic {
 
   private keyOf(x: number, z: number) { return `${Math.round(x / 9)} ${Math.round(z / 9)}`; }
 
-  /** The height of a bridge or a bank at a place, or null where the road lies on the land. If one road goes over another, it is the lower one that is nearer to the land. */
-  deckAt(x: number, z: number, land: number): number | null {
+  /** The height of a bridge, a bank or a way into a tunnel at a place, for somebody who drives in this direction, or null where the road lies on the land. */
+  deckAt(x: number, z: number, dx: number, dz: number): number | null {
     let [best, high] = [9 * 9, null as number | null];
-    for (const [{ points, decks }, corner] of this.corners) {
-      if (!decks) continue;
-      for (let i = 0; i + 1 < decks.length; i++) {
-        const y = decks[i]!;
-        if (Number.isNaN(y)) continue;
-        const d = (corner.x + points[i * 2]! - x) ** 2 + (corner.z + points[i * 2 + 1]! - z) ** 2;
-        if (d < best) [best, high] = [d, y];
-      }
+    for (const [{ points, decks }, corner] of this.corners) for (let i = 0; i + 1 < points.length / 2; i++) {
+      const d = (corner.x + points[i * 2]! - x) ** 2 + (corner.z + points[i * 2 + 1]! - z) ** 2;
+      if (d >= best) continue;
+      // The road below a bridge goes in another direction.
+      const [ux, uz] = [points[i * 2 + 2]! - points[i * 2]!, points[i * 2 + 3]! - points[i * 2 + 1]!];
+      if (Math.abs(ux * dx + uz * dz) < 0.8 * Math.hypot(ux, uz)) continue;
+      const y = decks?.[i] ?? NaN;
+      [best, high] = [d, Number.isNaN(y) ? null : y];
     }
-    return high !== null && high > land ? high : null;
+    return high;
   }
 
   /** Moves everything on, and places it around the middle of the view. */

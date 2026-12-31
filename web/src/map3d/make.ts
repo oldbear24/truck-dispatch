@@ -2,7 +2,7 @@ import { chance } from '../ride/path';
 import { placeOnMap } from '../ride/relief';
 import { type FineRelief, steeper } from './fine';
 import { type Box, type Points } from '../ride/tiles';
-import { addRaised, deckOf } from './bridges';
+import { addRaised, deckOf, holeOf } from './bridges';
 import { Grid } from './grid';
 import { addBuilding, addCar, addHouse, addWagon } from './houses';
 import { type Solid, SolidBuilder } from './solid';
@@ -108,6 +108,14 @@ export class TileMaker {
     return { size, heights, solid, trees: this.treesIn(box, landAt) };
   }
 
+  /** A road without its ways down into tunnels. */
+  private onLand(way: Way): Way {
+    const edges = this.town.raised.get(way);
+    if (!edges?.some((e) => e.portal)) return way;
+    const flat = edges.filter((e) => e.from > -0.3 || e.to > -0.3);
+    return { ...way, points: flat.length ? [flat[0]!.ax, flat[0]!.az, ...flat.flatMap((e) => [e.bx, e.bz])] : [] };
+  }
+
   /** How far one can go in a direction before there is another road, at most as far as told. */
   private roomBeside(x: number, z: number, dx: number, dz: number, most: number): number {
     for (let out = 0; out < most; out += 1.2) if (this.asphaltAt(x + dx * out, z + dz * out)) return Math.max(0.15, out - 1);
@@ -205,7 +213,7 @@ export class TileMaker {
     const box = this.boxOf(column, row);
     const canvas = new OffscreenCanvas(pixels, pixels);
     // Without a real graphics card, the processor has to paint it, or everything else would wait.
-    const c = canvas.getContext('2d', { willReadFrequently: !isByCard, alpha: false })!;
+    const c = canvas.getContext('2d', { willReadFrequently: !isByCard })!;
     const scale = pixels / this.block;
     c.setTransform(scale, 0, 0, scale, -box[0] * scale, -box[1] * scale);
     c.lineJoin = 'round';
@@ -255,7 +263,8 @@ export class TileMaker {
     // Bridges are not painted on the ground, only their shadow.
     const over = (w: Way) => w.isBridge && this.town.raised.has(w);
     const near = this.tile.ways.filter((w) => !w.isTunnel && touches(reach(w.box, 16), box));
-    const ways = near.filter((w) => !over(w));
+    // Where a road goes down into a tunnel, nothing of it is painted on the land.
+    const ways = near.filter((w) => !over(w)).map((w) => this.onLand(w));
     const stroke = (points: Points, width: number, colour: string, dash: number[] = [], shift = 0) => {
       c.lineWidth = width;
       c.strokeStyle = colour;
@@ -299,6 +308,11 @@ export class TileMaker {
     c.lineCap = 'round';
     for (const { points } of of('track')) stroke(points, 2.8, '#b3a583');
     for (const { points } of of('path')) stroke(points, 4, '#c2beb2');
+    // A race track: gravel beside it, and red and white kerbs
+    const circuits = of('raceway').filter(({ box: b }) => Math.max(b[2] - b[0], b[3] - b[1]) > 150);
+    for (const { points } of circuits) stroke(points, 46, 'rgba(206,193,158,0.55)');
+    for (const { points } of circuits) { stroke(points, 17.5, '#eceae4'); c.lineCap = 'butt'; stroke(points, 17.5, '#c23b30', [4, 4]); c.lineCap = 'round'; }
+    for (const { points } of of('raceway')) stroke(points, circuits.length ? 14 : 8, '#5d6267');
     const order: WayKind[] = ['street', 'ramp', 'tertiary', 'secondary', 'primary', 'trunk', 'motorway'];
     const isTownAt = (points: Points) => { const k = Math.floor(points.length / 4) * 2; return ['homes', 'shops', 'works', 'school'].includes(this.groundAt(points[k]!, points[k + 1]!)); };
     // All edges come first, so that no road has a line across it at a junction.
@@ -306,7 +320,7 @@ export class TileMaker {
     for (const kind of order) for (const { points } of of(kind)) stroke(points, widthOf[kind], kind === 'street' ? '#83878a' : kind === 'motorway' || kind === 'trunk' ? '#6b7177' : '#767b80');
     c.lineCap = 'butt';
     for (const { kind, points, isOneWay } of ways) {
-      if (!isRoad(kind) || kind === 'street' || kind === 'track' || kind === 'path' || !isFine) continue;
+      if (!isRoad(kind) || kind === 'street' || kind === 'track' || kind === 'path' || kind === 'raceway' || !isFine) continue;
       if (kind !== 'tertiary' && kind !== 'ramp') for (const side of [-1, 1]) stroke(points, 0.32, 'rgba(240,242,242,0.75)', [], side * (widthOf[kind] / 2 - 0.55));
       if (kind !== 'ramp' && (!isOneWay || kind === 'motorway' || kind === 'trunk')) stroke(points, 0.32, 'rgba(240,242,242,0.75)', [4, 6]);
     }
@@ -330,16 +344,26 @@ export class TileMaker {
       c.lineWidth = 2 * more;
       for (const { rings, box: b } of this.tile.buildings) if (touches(reach(b, 6), box)) { trace(rings); c.stroke(); }
     }
+    // Where a road goes down into a tunnel, the land has a hole.
+    c.globalCompositeOperation = 'destination-out';
+    c.lineCap = 'butt';
+    c.setLineDash([]);
+    c.strokeStyle = '#000';
+    for (const [way, edges] of this.town.raised) {
+      if (way.isTunnel || !touches(reach(way.box, 12), box)) continue;
+      c.lineWidth = 2 * holeOf(way) + 0.5;
+      for (const { ax, az, bx, bz, from, to } of edges) if (from < -0.25 || to < -0.25) { c.beginPath(); c.moveTo(ax, az); c.lineTo(bx, bz); c.stroke(); }
+    }
     return canvas.transferToImageBitmap();
   }
 
   /** Roads on which others drive, in metres from the corner of the tile. `decks` has the height above the sea where a road does not lie on the land. */
   lanes(): { kind: WayKind; points: Float32Array; decks: Float32Array | null; isOneWay: boolean }[] {
-    return this.tile.ways.filter((w) => ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'].includes(w.kind) && !w.isTunnel).map((way) => {
+    return this.tile.ways.filter((w) => ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'].includes(w.kind) && (!w.isTunnel || this.town.raised.has(w))).map((way) => {
       const edges = this.town.raised.get(way);
       if (!edges) return { kind: way.kind, isOneWay: way.isOneWay, points: new Float32Array(way.points), decks: null };
       const deck = deckOf(way, edges, (x, z) => this.highAt(x, z));
-      return { kind: way.kind, isOneWay: way.isOneWay, points: new Float32Array(deck.flatMap((p) => [p.x, p.z])), decks: new Float32Array(deck.map((p) => (p.lift > 0.2 ? p.y + 0.2 : NaN))) };
+      return { kind: way.kind, isOneWay: way.isOneWay, points: new Float32Array(deck.flatMap((p) => [p.x, p.z])), decks: new Float32Array(deck.map((p) => (p.lift > 0.2 ? p.y + 0.2 : p.lift < -0.2 ? p.y + 0.1 : NaN))) };
     });
   }
 }

@@ -165,9 +165,9 @@ export class Map3d {
   };
 
   /** The road at a place, which can be a bridge. */
-  private roadAt = (x: number, z: number): number | null => {
+  private roadAt = (x: number, z: number, dx: number, dz: number): number | null => {
     const land = this.heightAt(x, z);
-    return land === null ? null : this.traffic.deckAt(x, z, land) ?? land;
+    return land === null ? null : this.traffic.deckAt(x, z, dx, dz) ?? land;
   };
 
   drawRoads(kind: string, lines: readonly [number, number][][]): void {
@@ -572,6 +572,8 @@ export class Map3d {
 
     const shape = gridOf(heights, cells, size);
     const ground = new Mesh(shape, groundSkin('near'));
+    // Its picture has holes where a road goes down into a tunnel.
+    ground.material.alphaTest = 0.5;
     ground.receiveShadow = true;
     this.dress(ground.material, picture);
 
