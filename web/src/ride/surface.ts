@@ -166,7 +166,8 @@ export class Surface {
       // Water goes on close to the road, and through below a bridge.
       const { far, right } = this.bed.edgesAt(at);
       const out = Math.max(0, beside - right, far - beside) - 1.4 * this.unit;
-      if (this.bed.isBridge(at)) return Math.min(own, Math.max(ground, own - 3));
+      // On the side of a hill, a bridge can lie lower than the land. Then the land makes room for it.
+      if (this.bed.isBridge(at)) return Math.min(own, Math.max(ground, own - 3), ground + 4 + 0.8 * Math.max(0, out));
       return ground + (own - ground) * smooth(out / 14);
     }
     const far = beside > 0 ? beside - flat.right : -beside - flat.left;
