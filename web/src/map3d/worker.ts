@@ -4,12 +4,13 @@ import { placeOnMap, Relief } from '../ride/relief';
 import { type Block, TileMaker } from './make';
 import { decode, type Place, type WayKind } from './tile';
 
-export type Order = { do: 'begin'; map: string; heights: string; size: number } | { do: 'block'; key: string; x: number; y: number; column: number; row: number; pixels: number; isNear: boolean } | { do: 'paint'; key: string; x: number; y: number; column: number; row: number; pixels: number };
+export type Order = { do: 'begin'; map: string; heights: string; size: number; isByCard: boolean } | { do: 'block'; key: string; x: number; y: number; column: number; row: number; pixels: number; isNear: boolean } | { do: 'paint'; key: string; x: number; y: number; column: number; row: number; pixels: number };
 export interface Lane { kind: WayKind; points: Float32Array; isOneWay: boolean }
-export type Answer = { did: 'block'; key: string; block: Block; picture: ImageBitmap; pixels: number; isNear: boolean; ms: number } | { did: 'paint'; key: string; picture: ImageBitmap; pixels: number } | { did: 'tile'; x: number; y: number; places: Place[]; lanes: Lane[] } | { did: 'nothing'; key: string };
+export type Answer = { did: 'block'; key: string; block: Block; picture: ImageBitmap; pixels: number; isNear: boolean; ms: number; paintMs: number } | { did: 'paint'; key: string; picture: ImageBitmap; pixels: number } | { did: 'tile'; x: number; y: number; places: Place[]; lanes: Lane[] } | { did: 'nothing'; key: string };
 
 const page = self as unknown as { onmessage: (e: MessageEvent<Order>) => void; postMessage: (answer: Answer, transfer?: Transferable[]) => void };
 let [map, relief, size]: [PMTiles | null, Relief | null, number] = [null, null, 0];
+let isByCard = false;
 const makers = new Map<string, Promise<TileMaker | null>>();
 
 const heightsFrom = (folder: string) => async (name: string): Promise<ArrayBuffer | null> => {
@@ -43,6 +44,7 @@ function makerOf(x: number, y: number): Promise<TileMaker | null> {
 page.onmessage = async ({ data: order }) => {
   if (order.do === 'begin') {
     [map, relief, size] = [new PMTiles(order.map), new Relief(heightsFrom(order.heights)), order.size];
+    isByCard = order.isByCard;
     return;
   }
   const { key, x, y, column, row, pixels } = order;
@@ -51,13 +53,14 @@ page.onmessage = async ({ data: order }) => {
     if (!maker) return page.postMessage({ did: 'nothing', key });
     const start = performance.now();
     if (order.do === 'paint') {
-      const picture = maker.paint(column, row, pixels);
+      const picture = maker.paint(column, row, pixels, isByCard);
       return page.postMessage({ did: 'paint', key, picture, pixels }, [picture]);
     }
     const block = maker.create(column, row, order.isNear);
-    const picture = maker.paint(column, row, pixels);
+    const middle = performance.now();
+    const picture = maker.paint(column, row, pixels, isByCard);
     const { solid, trees, heights } = block;
-    page.postMessage({ did: 'block', key, block, picture, pixels, isNear: order.isNear, ms: performance.now() - start }, [picture, heights.buffer, solid.position.buffer, solid.normal.buffer, solid.colour.buffer, solid.uv.buffer, solid.index.buffer, trees.fir.buffer, trees.leafy.buffer]);
+    page.postMessage({ did: 'block', key, block, picture, pixels, isNear: order.isNear, ms: performance.now() - start, paintMs: performance.now() - middle }, [picture, heights.buffer, solid.position.buffer, solid.normal.buffer, solid.colour.buffer, solid.uv.buffer, solid.index.buffer, trees.fir.buffer, trees.leafy.buffer]);
   } catch (e) {
     console.warn('A block is missing.', e);
     page.postMessage({ did: 'nothing', key });

@@ -162,11 +162,11 @@ export class TileMaker {
   }
 
   /** The picture of the ground, seen straight from above. */
-  paint(column: number, row: number, pixels: number): ImageBitmap {
+  paint(column: number, row: number, pixels: number, isByCard = false): ImageBitmap {
     const box = this.boxOf(column, row);
     const canvas = new OffscreenCanvas(pixels, pixels);
-    // The processor paints it, so that the graphics card never has to wait.
-    const c = canvas.getContext('2d', { willReadFrequently: true })!;
+    // Without a real graphics card, the processor has to paint it, or everything else would wait.
+    const c = canvas.getContext('2d', { willReadFrequently: !isByCard, alpha: false })!;
     const scale = pixels / this.block;
     c.setTransform(scale, 0, 0, scale, -box[0] * scale, -box[1] * scale);
     c.lineJoin = 'round';

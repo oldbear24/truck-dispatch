@@ -41,7 +41,8 @@ export class Map3d {
   private empty = new Set<string>();
   private orders = new Map<string, number>();
   private workers: Worker[];
-  private next = 0;
+  /** What the workers have made, and what is not on the screen yet. */
+  private come: Answer[] = [];
   private sun = new DirectionalLight();
   private soft = new HemisphereLight();
   private skins = { houses: houseSkin(), trees: new MeshLambertMaterial({ vertexColors: true }), vehicles: new MeshLambertMaterial({ vertexColors: true }) };
@@ -53,6 +54,8 @@ export class Map3d {
   private request = 0;
   private times: number[] = [];
   private made: number[] = [];
+  private painted: number[] = [];
+  private sizes: number[] = [];
   private base = { x: 0, z: 0 };
   private plain: Mesh<PlaneGeometry, MeshBasicMaterial>;
   private isSmall = matchMedia('(pointer: coarse)').matches;
@@ -75,8 +78,8 @@ export class Map3d {
     this.renderer.shadowMap.autoUpdate = false;
     this.workers = Array.from({ length: Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) >> 2)) }, () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }));
     for (const worker of this.workers) {
-      worker.onmessage = ({ data }: MessageEvent<Answer>) => this.take(data);
-      worker.postMessage({ do: 'begin', ...urls, size } satisfies Order);
+      worker.onmessage = ({ data }: MessageEvent<Answer>) => { this.come.push(data); };
+      worker.postMessage({ do: 'begin', ...urls, size, isByCard: !this.card.startsWith('no ') } satisfies Order);
     }
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(this.isSmall ? 1024 : 2048, this.isSmall ? 1024 : 2048);
@@ -127,10 +130,12 @@ export class Map3d {
     const zoom = this.map.getZoom();
     const share = this.isOn ? Math.max(0, Math.min(1, (zoom - begins) / (whole - begins))) : 0;
     this.canvas.style.opacity = String(share);
-    // What nobody sees is not drawn.
-    this.map.getCanvas().style.visibility = share >= 1 ? 'hidden' : '';
+    // Only see-through and never hidden, because a hidden map does not feel the mouse.
+    this.map.getCanvas().style.opacity = share >= 1 ? '0' : '';
     if (!share && !(this.isOn && zoom > begins - 0.5)) return;
     const start = performance.now();
+    // New land comes in small portions, so that nobody sees a jerk.
+    while (this.come.length && performance.now() - start < 3) this.take(this.come.shift()!);
     this.look(zoom);
     this.traffic.step(seconds, this.middle, Math.min(2600, this.reach), this.heightAt, this.middle);
     if (share) this.renderer.render(this.scene, this.camera);
@@ -208,7 +213,7 @@ export class Map3d {
     this.sun.position.set(sx + this.from.x * 4000, this.from.y * 4000, sz + this.from.z * 4000);
     this.sun.target.updateMatrixWorld();
     // Vehicles move, so their shadows do, too. Twenty times a second is enough.
-    if (this.isShadowOld || this.last - this.shadowDrawn > 50) {
+    if (this.last - this.shadowDrawn > (this.isShadowOld ? 30 : 60)) {
       this.renderer.shadowMap.needsUpdate = true;
       this.isShadowOld = false;
       this.shadowDrawn = this.last;
@@ -265,7 +270,6 @@ export class Map3d {
     this.orders.set(order.key, performance.now());
     // A tile always goes to the same worker, which already knows it.
     this.workers[Math.abs(column + (order.y % 2)) % this.workers.length]!.postMessage(order);
-    this.next++;
   }
 
   private take(answer: Answer): void {
@@ -292,6 +296,8 @@ export class Map3d {
       return;
     }
     this.made.push(answer.ms);
+    this.painted.push(answer.paintMs);
+    this.sizes.push(pixels);
     if (this.made.length > 60) this.made.shift();
     const old = this.blocks.get(key);
     if (old) this.forget(old);
