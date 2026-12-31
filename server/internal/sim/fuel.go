@@ -164,6 +164,8 @@ const CityStation = "city"
 // admin can change it. The numbers follow from the simulation. With 104, 96, 92 and 98,
 // the plan found so many cheap stations that nobody had to think: that brought only 1%
 // more, and everybody paid less than before there were tanks.
+// Poland was at 87 as long as only five of its cities were on the map. The other countries stayed
+// as they were when eleven more came, so that no company pays more at home.
 var FuelCountries = map[string]int64{"DE": 113, "CZ": 97, "PL": 91, "SK": 98, "AT": 108}
 
 const (

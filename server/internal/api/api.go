@@ -507,6 +507,8 @@ var statusOf = []struct {
 	{game.ErrBadPlate, http.StatusUnprocessableEntity},
 	{game.ErrCallGone, http.StatusConflict},
 	{game.ErrNoSpot, http.StatusConflict},
+	{game.ErrBorder, http.StatusUnprocessableEntity}, // before ErrNotOpen, which is in it
+	{game.ErrBorderHere, http.StatusUnprocessableEntity},
 	{game.ErrNotOpen, http.StatusUnprocessableEntity}, // before ErrNoRoute, which is in it
 	{game.ErrNotOpenHere, http.StatusUnprocessableEntity},
 	{routing.ErrNoRoute, http.StatusUnprocessableEntity},

@@ -137,7 +137,7 @@ bank and never loses everything.
   - Without a word of the player, the plan fills up only when the tank is not enough for the trip and a small reserve, and
     then takes the cheapest place. The player can choose another place, none at all, and between a full tank and only what
     the trip needs. The price is fixed when the trip begins.
-  - The usual price is 1.50 EUR. Germany is at 113% of that, Austria at 108%, Slovakia at 98%, Czechia at 97% and Poland at 87%. Services at
+  - The usual price is 1.50 EUR. Germany is at 113% of that, Austria at 108%, Slovakia at 98%, Czechia at 97% and Poland at 91%. Services at
     a motorway cost more, every station is a little above or below others, and every country goes slowly up and down. All of
     it follows from a secret number of the world, and nobody can work out the prices of tomorrow.
   - In the simulation, somebody who never looks at fuel earns as much as before there were tanks, and somebody who plans it

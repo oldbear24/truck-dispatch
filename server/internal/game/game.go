@@ -54,8 +54,12 @@ type Game struct {
 
 	mapLevel atomic.Int32 // of the route planner, see growths
 	mapSeen  atomic.Bool  // the level is known, because the route planner has answered
-	notOpen  sync.Map     // ids of the cities that are not on its map yet
-	planner  planner
+	notOpen  sync.Map     // ids of the cities that are not on its map yet, or behind a closed border
+
+	behindBorder atomic.Bool                             // the map ends at a border that is still closed in this world, see closedRegions
+	regions      func(context.Context) ([]string, error) // see Config.Closed
+	borders      chan struct{}                           // somebody has opened one
+	planner      planner
 
 	fuelSecret []byte // see fuel.go
 
@@ -88,6 +92,10 @@ type Config struct {
 	// Cities are the only StartCities that come into the world. Without them, all
 	// do. Only tests use it, because most of them are much quicker on a small map.
 	Cities []string
+
+	// Closed asks for the ids of the parts of the map that are still behind a closed border
+	// in this world, see growths. Without it, everything is open that the route planner has.
+	Closed func(context.Context) ([]string, error)
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Game, error) {
@@ -117,7 +125,7 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 		return nil, fmt.Errorf("create world: %w", err)
 	}
 	g := &Game{
-		db: db, router: router, clock: clock, rng: cfg.Rand, own: cfg.Own, worn: cfg.Worn, used: cfg.Used, lookout: cfg.Views, atlas: cities,
+		db: db, router: router, clock: clock, borders: make(chan struct{}, 1), regions: cfg.Closed, rng: cfg.Rand, own: cfg.Own, worn: cfg.Worn, used: cfg.Used, lookout: cfg.Views, atlas: cities,
 		// Milliseconds everywhere, so browser, server and database agree exactly.
 		now:           func() time.Time { return cfg.Now().Truncate(time.Millisecond) },
 		wake:          make(chan struct{}, 1),

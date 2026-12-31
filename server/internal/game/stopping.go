@@ -376,6 +376,9 @@ func (g *Game) roadFromStop(ctx context.Context, from StopRef, to, class string)
 	if !ok {
 		return leg{}, fmt.Errorf("place %s: %w", to, ErrNotFound)
 	}
+	if !g.isOpen(g.atlas.cityOf(to)) {
+		return leg{}, routing.ErrNoRoute // the route planner may know one, but nobody may go there yet
+	}
 	found, err := g.ask(ctx, routing.LonLat{Lon: from.Lon, Lat: from.Lat}, place.position(), class)
 	if err != nil {
 		return leg{}, err

@@ -48,6 +48,8 @@ const (
 	DecideWithin = 20 * time.Minute
 
 	// driveBetweenBreakdowns makes that about 1 of 15 trips of a truck.
+	// It was 75 hours before the rest of Poland came. Trips are longer since then, and more of
+	// them would break down.
 	driveBetweenBreakdowns = 85 * time.Hour
 )
 
