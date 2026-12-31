@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# measure.sh VERSION [WORLDS]: a balance test with many worlds, for one version of the game. Only for the branch poland-balance.
+set -euo pipefail
+v=$1 worlds=${2:-96}
+W=server/internal/game/world.go
+without() { for c in "$@"; do grep -q "{City{\"$c\"" $W || exit 1; sed -i "/{City{\"$c\"/,+2d" $W; done; }
+breakdowns() { sed -i 's/driveBetweenBreakdowns = 85/driveBetweenBreakdowns = 75/' server/internal/sim/trouble.go; git diff --quiet server/internal/sim/trouble.go && exit 1 || true; }
+fuel() { git checkout d0cc68d -- server/internal/sim/fuel.go; }
+all="warsaw lodz poznan gdansk krakow bydgoszcz torun lublin rzeszow bialystok olsztyn"
+case ${v#buildings-} in
+now) ;;
+old) git checkout -q d0cc68d -- server ;;
+none) without $all ;;
+none-old-values) without $all; breakdowns; fuel ;;
+breakdowns) breakdowns ;;
+fuel) fuel ;;
+west) without poznan bydgoszcz torun ;;
+middle) without warsaw lodz ;;
+north) without gdansk olsztyn ;;
+east) without bialystok lublin ;;
+south) without krakow rzeszow ;;
+*) exit 1 ;;
+esac
+grep -c '{City{"' $W
+cd server
+case $v in
+buildings-*) sed -i "s/const trucks, worlds = 3, 2\$/const trucks, worlds = 3, $worlds/" internal/sim/yard_test.go; grep -q "worlds = 3, $worlds" internal/sim/yard_test.go; t=TestBuildingsPayForThemselves ;;
+*) sed -i "s/	worlds := 2\$/	worlds := $worlds/" internal/sim/dispatcher_test.go; grep -q "worlds := $worlds" internal/sim/dispatcher_test.go; t=TestNobodyBooksOnlyToLook ;;
+esac
+go vet ./internal/sim
+go test -timeout 300m ./internal/sim -run "$t\$" -v | tee ../result.txt || true
+grep -q "^--- " ../result.txt
