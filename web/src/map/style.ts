@@ -1,6 +1,7 @@
 import { layers } from '@protomaps/basemaps';
 import type { BackgroundLayerSpecification, ExpressionSpecification, FilterSpecification, GeoJSONSource, Map as MapLibre, StyleSpecification } from 'maplibre-gl';
 import type { City } from '../api';
+import { landOf } from './land';
 import { night } from './nightMap';
 
 export type LngLat = [number, number];
@@ -93,7 +94,14 @@ export function showDriven(map: MapLibre, isOn: boolean): void {
   for (const id of ['dusk', 'driven-glow', 'driven']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', isOn ? 'visible' : 'none');
 }
 
+/** What is drawn now, for a land that comes later. */
+const drawn = new WeakMap<MapLibre, Map<string, LngLat[][]>>();
+export const drawnOn = (map: MapLibre): ReadonlyMap<string, LngLat[][]> => drawn.get(map) ?? new Map();
+
 export function drawRoads(map: MapLibre, kind: Drawn, lines: LngLat[][]): void {
+  if (!drawn.has(map)) drawn.set(map, new Map());
+  drawn.get(map)!.set(kind, lines);
+  landOf(map)?.drawRoads(kind, lines);
   map.getSource<GeoJSONSource>(kind)?.setData({
     type: 'FeatureCollection',
     features: lines.map((coordinates) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } })),

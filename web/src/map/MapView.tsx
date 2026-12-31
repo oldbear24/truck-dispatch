@@ -5,8 +5,9 @@ import { type ReactNode, type Ref, useEffect, useImperativeHandle, useMemo, useR
 import { type City, isMapReady } from '../api';
 import { Icon } from '../Icon';
 import { isCalm } from '../motion';
+import { chooseLand, type Hour, landOf, setLand, wantsLand } from './land';
 import { isNear } from './near';
-import { type LngLat, addRoads, styleFor } from './style';
+import { type LngLat, addRoads, drawnOn, styleFor } from './style';
 
 setWorkerUrl(workerUrl);
 addProtocol('pmtiles', new Protocol().tile);
@@ -37,6 +38,8 @@ interface Props {
   className?: string;
   /** The player moves the map by hand. */
   onMoved?: () => void;
+  /** Which light the land in 3D has. Without it, the map is always flat. */
+  hour?: Hour;
   /** More buttons below the ones for the camera. */
   tools?: ReactNode;
   /** What stands on the map. */
@@ -49,7 +52,7 @@ export function MapView(props: Props) {
   return hasTiles === undefined ? <div className="map-area" /> : <Surface key={String(hasTiles)} hasTiles={hasTiles} {...props} />;
 }
 
-function Surface({ hasTiles, ref, cities, free, className = '', onMoved, tools, children }: Props & { hasTiles: boolean }) {
+function Surface({ hasTiles, ref, cities, free, className = '', onMoved, hour, tools, children }: Props & { hasTiles: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const latest = useRef({ free, onMoved });
   latest.current = { free, onMoved };
@@ -75,10 +78,13 @@ function Surface({ hasTiles, ref, cities, free, className = '', onMoved, tools, 
     });
     return () => {
       setMap(null);
+      landOf(m)?.dispose();
+      setLand(m, null);
       m.remove();
     };
   }, [cities, hasTiles]);
 
+  const [hasLand, showLand] = useLand(hasTiles && hour ? map : null, cities, hour ?? 'day');
   const camera = useMemo(() => map && cameraOf(map, cities, () => latest.current.free), [map, cities]);
   useImperativeHandle(ref, () => camera ?? { settle() {}, reveal() {}, goTo() {}, goClose() {}, showAll() {}, isNear: () => false }, [camera]);
 
@@ -91,12 +97,38 @@ function Surface({ hasTiles, ref, cities, free, className = '', onMoved, tools, 
           <button type="button" className="tool" aria-label="Zoom in" onClick={() => map.zoomIn({ animate: !isCalm() })}><Icon name="in" /></button>
           <button type="button" className="tool" aria-label="Zoom out" onClick={() => map.zoomOut({ animate: !isCalm() })}><Icon name="out" /></button>
           <button type="button" className="tool" aria-label="Show all cities" title="Show all cities" onClick={() => { onMoved?.(); camera.home(); }}><Icon name="all" /></button>
+          {hour && hasTiles && <button type="button" className="tool map-switch is-text" aria-label="Land in 3D" aria-pressed={hasLand} title={`Land in 3D when you zoom in: ${hasLand ? 'on' : 'off'}`} onClick={() => showLand(!hasLand)}>3D</button>}
           {tools}
         </div>
       )}
       {!hasTiles && <p className="map-pending" role="status">The server is still preparing the map. It appears here as soon as it is ready.</p>}
     </div>
   );
+}
+
+/** The land in 3D under the map, if the player wants it. Without it, not even its code is loaded. */
+function useLand(map: MapLibre | null, cities: City[], hour: Hour): [hasLand: boolean, show: (isOn: boolean) => void] {
+  const [hasLand, setHasLand] = useState(wantsLand);
+  const latest = useRef(hour);
+  latest.current = hour;
+  useEffect(() => {
+    if (!map || !hasLand) return;
+    let isGone = false;
+    import('../map3d/attach').then(({ attach }) => {
+      if (isGone) return;
+      const land = attach(map, new Set(cities.map((c) => c.name)));
+      setLand(map, land);
+      land.setHour(latest.current);
+      for (const [kind, lines] of drawnOn(map)) land.drawRoads(kind, lines);
+    }).catch((e) => console.warn('The land in 3D is missing, so the map stays flat.', e));
+    return () => {
+      isGone = true;
+      landOf(map)?.dispose();
+      setLand(map, null);
+    };
+  }, [map, cities, hasLand]);
+  useEffect(() => { if (map) landOf(map)?.setHour(hour); }, [map, hour]);
+  return [hasLand, (isOn) => { chooseLand(isOn); setHasLand(isOn); }];
 }
 
 function cameraOf(map: MapLibre, cities: City[], free: () => View): Camera & { home: () => void } {

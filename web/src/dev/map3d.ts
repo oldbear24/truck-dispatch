@@ -3,7 +3,8 @@ import { addProtocol, Map as MapLibre, Marker, setWorkerUrl } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { Protocol } from 'pmtiles';
 import { styleFor } from '../map/style';
-import { begins, type Hour, Map3d, pitchAt, whole } from '../map3d/Map3d';
+import type { Hour } from '../map/land';
+import { begins, Map3d, pitchAt, whole } from '../map3d/Map3d';
 
 // A sample of the big map in 3D. It is a page of its own and not a part of the game yet.
 
@@ -11,7 +12,7 @@ setWorkerUrl(workerUrl);
 addProtocol('pmtiles', new Protocol().tile);
 
 const cities: Record<string, [lon: number, lat: number, zoom: number, bearing: number]> = {
-  'Hradec Králové': [15.8135, 50.2137, 15.7, 40], 'Großglockner': [12.7735, 47.0895, 13.3, 236], Prague: [14.4295, 50.0835, 15.6, -20], Salzburg: [13.0445, 47.8035, 15.4, 200], 'Zell am See': [12.7985, 47.3225, 14.9, 262], Bratislava: [17.1085, 48.1435, 15.5, 10],
+  'Hradec Králové': [15.8135, 50.2137, 15.7, 40], 'Großglockner': [12.7735, 47.0895, 13.3, 236], Prague: [14.4295, 50.0835, 15.6, -20], Salzburg: [13.0445, 47.8035, 15.4, 200], 'Zell am See': [12.7985, 47.3225, 14.9, 262], Bratislava: [17.1085, 48.1435, 15.5, 10], 'Brno race track': [16.4465, 49.2058, 15.5, 20],
 };
 const query = new URLSearchParams(location.search);
 const [lon, lat] = cities['Hradec Králové']!;
@@ -41,6 +42,7 @@ const map = new MapLibre({
 });
 const land = new Map3d(map, { map: `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights` }, [lon, lat]);
 land.rest = Number(query.get('rest')) || 0;
+land.hasGuest = true;
 Object.assign(window, { sample: { map, land } });
 
 const go = (name: string, isQuick = false) => {
