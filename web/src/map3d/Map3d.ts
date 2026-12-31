@@ -171,12 +171,6 @@ export class Map3d {
     return { x: (x - this.frame.left) * this.frame.size, z: (y - this.frame.top) * this.frame.size };
   };
 
-  /** The road at a place, which can be a bridge. */
-  private roadAt = (x: number, z: number, dx: number, dz: number): number | null => {
-    const land = this.heightAt(x, z);
-    return land === null ? null : this.traffic.deckAt(x, z, dx, dz) ?? land;
-  };
-
   drawRoads(kind: string, lines: readonly [number, number][][]): void {
     this.routes.draw(kind, lines);
     this.areRoutesOld = true;
@@ -187,9 +181,9 @@ export class Map3d {
   }
 
   /** Puts the vehicles and the roads of the game on the land. */
-  private showGame(now: number): void {
+  private showGame(now: number, seconds: number): void {
     const { base, camera, middle } = this;
-    this.fleet.show(this.share ? this.vehicles : [], { toLand: this.toLand, heightAt: this.roadAt, base, camera: camera.position, lamps: lamps.value });
+    this.fleet.show(this.share ? this.vehicles : [], { toLand: this.toLand, laneAt: (x, z, dx, dz, last) => this.traffic.laneAt(x, z, dx, dz, last), heightAt: this.heightAt, base, camera: camera.position, lamps: lamps.value, seconds });
     const hasMoved = Math.hypot(middle.x - this.laid.x, middle.z - this.laid.z) > 9000;
     if ((this.areRoutesOld || hasMoved) && now - this.laid.at > 350) {
       this.areRoutesOld = false;
@@ -245,9 +239,9 @@ export class Map3d {
     this.look(zoom);
     this.traffic.own.visible = this.hasGuest;
     this.traffic.step(seconds, this.middle, Math.min(2600, this.reach), this.heightAt, this.base, (gate) => this.trains.isClosed(gate));
-    if (this.moving.visible) this.trains.step(seconds, this.traffic.quick, this.middle, Math.min(3800, this.reach), this.heightAt, this.base, this.vehicles.map((v) => this.toLand(v.at)));
+    if (this.moving.visible) this.trains.step(seconds, this.traffic.quick, this.middle, Math.min(3800, this.reach), this.heightAt, this.base, this.vehicles.flatMap((v) => { const at = v.at(0); return at ? [this.toLand(at)] : []; }));
     this.planes.step(seconds, this.traffic.quick, this.middle, this.horizon * 0.6, this.heightAt, this.base, this.bright, this.lean);
-    this.showGame(now);
+    this.showGame(now, seconds);
     // It is drawn a little before one sees it, so that the land goes to the graphics card bit by bit and not all at once.
     this.renderer.render(this.scene, this.camera);
     this.times.push(performance.now() - start);
@@ -272,8 +266,8 @@ export class Map3d {
   private share = 0;
   get isSeen(): boolean { return this.share > 0.5; }
   private taken = 0;
-  private lastPlace = '';
-  /** When the camera has moved for the last time. */
+  private lastPlace = { x: 0, z: 0, zoom: 0, bearing: 0, at: 0 };
+  /** When the camera has moved quickly for the last time. */
   private moved = 0;
   private ordered = 0;
   private middle = { x: 0, z: 0 };
@@ -324,8 +318,12 @@ export class Map3d {
     this.horizon = Math.max(14_000, Math.min(this.isSmall ? 34_000 : 62_000, far * 1.9));
     const fog = this.scene.fog as Fog;
     [fog.near, fog.far] = [far + this.horizon * 0.3, far + this.horizon * 0.95];
-    const place = `${this.middle.x.toFixed(1)} ${this.middle.z.toFixed(1)} ${zoom.toFixed(3)} ${bearing.toFixed(3)}`;
-    if (place !== this.lastPlace) [this.lastPlace, this.moved] = [place, this.last];
+    // Whoever follows a truck moves all the time, but slowly, and wants to see everything. Only a quick movement has to wait for the fine pictures.
+    const before = this.lastPlace;
+    const passed = Math.max(0.004, (this.last - before.at) / 1000);
+    const pace = Math.hypot(this.middle.x - before.x, this.middle.z - before.z) / far / passed;
+    if (pace > 0.55 || Math.abs(zoom - before.zoom) / passed > 0.15 || Math.abs(bearing - before.bearing) / passed > 0.6) this.moved = this.last;
+    this.lastPlace = { ...this.middle, zoom, bearing, at: this.last };
     if (this.last - this.ordered > 90) { this.ordered = this.last; this.order(far, high); }
     this.shade(eye, far);
     this.routes.lower(far);

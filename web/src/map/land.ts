@@ -8,10 +8,8 @@ import type { LngLat } from './style';
 /** A vehicle as the land shows it from near by. */
 export interface OnLand {
   id: number;
-  at: LngLat;
-  /** A little ahead of it and a little behind it on its road, for the directions of the truck and of its trailer. Null for one that stands. */
-  ahead: LngLat | null;
-  behind: LngLat | null;
+  /** Where it is, or was and will be some real milliseconds before and after now. */
+  at: (later: number) => LngLat | null;
   isMine: boolean;
   vehicle: () => Vehicle;
   trailer: () => Vehicle | null;

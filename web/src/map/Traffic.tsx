@@ -137,7 +137,7 @@ export function Traffic(props: Props) {
           const isMine = truck.companyId === companyId;
           const vehicle = () => vehicleOf(truck);
           const behind = () => pulledAt(truck, vehicle(), leavesOf(truck, trailers, isMine), t);
-          onLand.push({ id: truck.id, at: onRoad, ahead: positionAt(truck.trip!, roads, t + 350) ?? null, behind: positionAt(truck.trip!, roads, t - 350) ?? null, isMine, vehicle, trailer: behind, look: lookOf(truck, stageAt(truck.trip!.segments, t)) });
+          onLand.push({ id: truck.id, at: (later) => positionAt(truck.trip!, roads, t + later) ?? null, isMine, vehicle, trailer: behind, look: lookOf(truck, stageAt(truck.trip!.segments, t)) });
         }
       }
       land?.show(onLand);

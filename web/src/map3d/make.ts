@@ -390,7 +390,7 @@ export class TileMaker {
 
   /** Roads on which others drive, in metres from the corner of the tile. `decks` has the height above the sea where a road does not lie on the land. */
   lanes(): { kind: WayKind; points: Float32Array; decks: Float32Array | null; isOneWay: boolean; gates: { id: string; from: number; to: number }[] }[] {
-    return this.tile.ways.filter((w) => ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'].includes(w.kind) && (!w.isTunnel || this.town.raised.has(w))).map((way) => {
+    return this.tile.ways.filter((w) => ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'street', 'ramp'].includes(w.kind) && (!w.isTunnel || this.town.raised.has(w))).map((way) => {
       const edges = this.town.raised.get(way);
       const gates = this.town.crossings.flatMap((c, id) => (c.road === way ? [{ id: String(id), from: c.from, to: c.to }] : []));
       if (!edges) return { kind: way.kind, isOneWay: way.isOneWay, points: new Float32Array(way.points), decks: null, gates };
