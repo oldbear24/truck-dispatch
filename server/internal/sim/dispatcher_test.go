@@ -121,6 +121,14 @@ func TestDispatcherIsAHelpAndNotABetterPlayer(t *testing.T) {
 
 // Every next load opens the market of one more city. The fee makes it a bad idea
 // to book loads only to look there. Without it, that would be a good one.
+//
+// In spite of its name, this only plays somebody who looks before every single load.
+// Whoever picks the moment still gains a little. Measured on GitHub on 31 December
+// 2026 in 96 worlds, run 53046255933: who looks only if the two best loads are nearly
+// equal, about once a day, earns 1.8% more than an honest player if the first load that
+// goes back costs 50 EUR and each further one within 24 real hours 75 EUR, and up to 3.7%
+// more if each costs 50 EUR. Other ways to pick the moment were not tried. The owner knows
+// that, and no limit checks it.
 func TestNobodyBooksOnlyToLook(t *testing.T) {
 	peeks := func(n int, fee sim.Money) float64 {
 		h := wise
