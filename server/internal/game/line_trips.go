@@ -97,7 +97,8 @@ func (g *Game) departures(k sim.LineKind, n int) (list []time.Time) {
 
 const lineDepartures = 8 // that one can choose from
 
-// CarrierPlan is a trip as it would be.
+// CarrierPlan is a trip as it would be. If it is not possible, it has the numbers that can be worked
+// out anyway, and the first reason.
 type CarrierPlan struct {
 	Tonnes    float64   `json:"tonnes"` // of the loads and of what comes along for them
 	Kmh       int       `json:"kmh"`
@@ -105,7 +106,9 @@ type CarrierPlan struct {
 	DepartsAt int64     `json:"departsAt"`
 	ArrivesAt int64     `json:"arrivesAt"` // the loads are in the store then, if nothing happens
 	Late      []int64   `json:"late"`      // orders that cannot be in time any more
+	Why       *string   `json:"why"`       // it is not possible, null if it is
 
+	problem error
 	line    line
 	from    string
 	drive   time.Duration
@@ -115,7 +118,8 @@ type CarrierPlan struct {
 	arrives time.Time
 }
 
-// planCarrier works a trip out and changes nothing.
+// planCarrier works a trip out and changes nothing. An error is only for a question without any
+// sense. Everything else that is in the way is in the plan.
 func (g *Game) planCarrier(ctx context.Context, q querier, companyID, carrierID int64, ids []int64, departs int64) (p CarrierPlan, err error) {
 	if err := checkLoads(ids); err != nil {
 		return p, err
@@ -130,53 +134,84 @@ func (g *Game) planCarrier(ctx context.Context, q querier, companyID, carrierID 
 	if p.line, err = g.line(c.Line); err != nil {
 		return p, err
 	}
+	hinder := func(why error) {
+		if p.problem == nil {
+			p.problem = why
+		}
+	}
 	if _, err := openTripOf(ctx, q, c.ID); err == nil || c.Stop == nil {
-		return p, ErrCarrierBusy
+		hinder(ErrCarrierBusy)
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return p, err
 	}
-	p.from = *c.Stop
+	if c.Stop != nil {
+		p.from = *c.Stop
+	}
 	if p.departs = time.UnixMilli(departs); p.line.kind.Every == 0 {
 		p.departs = g.now()
 	} else if !slices.ContainsFunc(g.departures(p.line.kind, lineDepartures), func(t time.Time) bool { return t.UnixMilli() == departs }) {
-		return p, ErrDeparted
+		hinder(ErrDeparted)
 	}
-	m, _ := p.line.kind.Model(c.Model)
-	if len(ids) > m.MaxLoads {
-		return p, Invalid(fmt.Sprintf("this one takes at most %d loads", m.MaxLoads))
-	}
-	p.loads, err = readLineLoads(ctx, q, `l.id = ANY ($1) AND l.state = 'stored' AND EXISTS (SELECT FROM line_order o WHERE o.id = l.order_id AND o.company_id = $2 AND o.state = 'taken' AND o.line = $3 AND o.from_stop = $4)`, ids, companyID, c.Line, p.from)
+	// Loads of others count as if they did not exist.
+	rows, err := q.Query(ctx, `SELECT `+lineOrderRow+`, (SELECT array_agg(l.id) FROM line_load l WHERE l.order_id = o.id AND l.id = ANY ($1)), (SELECT count(*) FROM line_load l WHERE l.order_id = o.id AND l.id = ANY ($1) AND l.state = 'stored')
+		FROM line_order o WHERE o.company_id = $2 AND o.line = $3 AND o.id IN (SELECT order_id FROM line_load WHERE id = ANY ($1)) ORDER BY o.id`, ids, companyID, c.Line)
 	if err != nil {
 		return p, err
 	}
-	if len(p.loads) != len(ids) {
-		return p, ErrLoadNotHere
+	type part struct {
+		lineOrder
+		Loads  []int64
+		Stored int
 	}
-	slices.SortFunc(p.loads, func(a, b lineLoad) int { return slices.Index(ids, a.ID) - slices.Index(ids, b.ID) })
-	var tonnes []float64
-	if err := q.QueryRow(ctx, `SELECT coalesce(array_agg(o.tonnes), '{}') FROM line_load l JOIN line_order o ON o.id = l.order_id WHERE l.id = ANY ($1)`, ids).Scan(&tonnes); err != nil {
+	parts, err := pgx.CollectRows(rows, pgx.RowToStructByPos[part])
+	if err != nil {
 		return p, err
 	}
+	var tonnes []float64
+	var known []int64
+	for _, o := range parts {
+		known = append(known, o.Loads...)
+		for range o.Loads {
+			tonnes = append(tonnes, o.Tonnes)
+		}
+		if o.State != "taken" || o.FromStop != p.from || o.Stored != len(o.Loads) {
+			hinder(ErrLoadNotHere)
+		}
+	}
+	if len(known) != len(ids) {
+		hinder(ErrLoadNotHere)
+	}
+	if p.loads, err = readLineLoads(ctx, q, `l.id = ANY ($1)`, known); err != nil {
+		return p, err
+	}
+	slices.SortFunc(p.loads, func(a, b lineLoad) int { return slices.Index(ids, a.ID) - slices.Index(ids, b.ID) })
+	m, _ := p.line.kind.Model(c.Model)
+	if len(ids) > m.MaxLoads {
+		hinder(Invalid(fmt.Sprintf("this one takes at most %d loads", m.MaxLoads)))
+	}
 	if p.Tonnes = m.Weight(tonnes); p.Tonnes > m.MaxTonnes {
-		return p, Invalid(fmt.Sprintf("this is %.0f tonnes, and it can take %.0f", p.Tonnes, m.MaxTonnes))
+		hinder(Invalid(fmt.Sprintf("this is %.0f tonnes, and it can take %.0f", p.Tonnes, m.MaxTonnes)))
 	}
 	speed := m.Speed(p.Tonnes)
 	p.drive = max(g.clock.Real(time.Duration(float64(p.line.way.Meters)/1000/speed*float64(time.Hour))).Truncate(time.Millisecond), time.Millisecond)
 	p.unload = g.clock.Real(p.line.kind.Unload).Truncate(time.Millisecond)
 	p.arrives = p.departs.Add(p.drive + p.unload)
-	p.Kmh, p.Cost = int(math.Round(speed)), p.line.kind.Cost(p.line.way.Meters, len(ids))
+	p.Kmh, p.Cost = int(math.Round(speed)), p.line.kind.Cost(p.line.way.Meters, len(known))
 	p.DepartsAt, p.ArrivesAt, p.Late = p.departs.UnixMilli(), p.arrives.UnixMilli(), []int64{}
-	rows, err := q.Query(ctx, `SELECT `+lineOrderRow+` FROM line_order o WHERE o.id IN (SELECT order_id FROM line_load WHERE id = ANY ($1)) ORDER BY o.id`, ids)
-	if err != nil {
-		return p, err
-	}
-	orders, err := pgx.CollectRows(rows, pgx.RowToStructByPos[lineOrder])
-	for _, o := range orders {
-		if _, takes := g.hire(o, true); p.arrives.Add(takes).After(o.DueAt) {
+	for _, o := range parts {
+		if _, takes := g.hire(o.lineOrder, true); p.arrives.Add(takes).After(o.DueAt) {
 			p.Late = append(p.Late, o.ID)
 		}
 	}
-	return p, err
+	if cash, err := balance(ctx, q, companyID); err != nil {
+		return p, err
+	} else if cash < p.Cost {
+		hinder(ErrTooExpensive)
+	}
+	if p.problem != nil {
+		p.Why = new(p.problem.Error())
+	}
+	return p, nil
 }
 
 // QuoteCarrier previews a trip.
@@ -195,6 +230,9 @@ func (g *Game) PlanCarrierTrip(ctx context.Context, companyID, carrierID int64, 
 		p, err := g.planCarrier(ctx, tx, companyID, carrierID, loads, departs)
 		if err != nil {
 			return 0, err
+		}
+		if p.problem != nil {
+			return 0, p.problem
 		}
 		if p.Cost != price {
 			return 0, ErrOtherPrice

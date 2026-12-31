@@ -1,0 +1,159 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/account"
+	"github.com/oldbear24/truck-dispatch/server/internal/game"
+	"github.com/oldbear24/truck-dispatch/server/internal/testdb"
+)
+
+// Nobody finds out about trains on a server that does not have them.
+func TestNoTrainsWithoutTheSwitch(t *testing.T) {
+	site, db := newSite(t)
+	anna := newBrowser(t, site, "10.0.0.1")
+	anna.want(200, "", "POST", "/api/signup", signUp("anna", "Anna Trans", "prague"))
+	anna.want(404, "not found", "GET", "/api/lines", nil)
+	for _, path := range []string{"/api/lines/rail/carriers", "/api/line-orders/1/take", "/api/line-orders/1/give-back", "/api/line-loads/hire", "/api/carriers/1/quote", "/api/carriers/1/trips", "/api/carriers/1/trips/cancel", "/api/carriers/1/choice"} {
+		anna.want(404, "not found", "POST", path, fields{"key": numbered(1)})
+	}
+	if m := anna.live(); m.Lines != nil {
+		t.Errorf("the live message has lines: %d", *m.Lines)
+	}
+	if _, text, _ := anna.call("GET", "/api/market", nil); strings.Contains(text, "lineLoad") {
+		t.Errorf("the market tells about trains: %s", text)
+	}
+	var n int
+	if err := db.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM game_event WHERE kind LIKE 'line%') + (SELECT count(*) FROM line_order) + (SELECT count(*) FROM carrier)`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("%d rows about trains, %v", n, err)
+	}
+}
+
+// The whole loop by requests, in a world that runs six times as quickly as usual.
+func TestATrainByRequests(t *testing.T) {
+	t.Parallel()
+	clock, db := newClock(time.Date(2027, 1, 4, 12, 0, 0, 0, time.UTC)), testdb.New(t)
+	g, err := game.New(t.Context(), db, fakeRouter{}, game.Config{Now: clock.now, Cities: testdb.SmallMap, Speed: 24, Lines: game.LinesTest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	site := httptest.NewServer(New(g, account.New(db, g), Config{TrustProxy: true}))
+	t.Cleanup(site.Close)
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); g.Run(ctx) }() // it learns the roads
+	t.Cleanup(func() { stop(); <-done })
+
+	anna, bob := newBrowser(t, site, "10.0.0.1"), newBrowser(t, site, "10.0.0.2")
+	anna.want(200, "", "POST", "/api/signup", signUp("anna", "Anna Trans", "prague"))
+	bob.want(200, "", "POST", "/api/signup", signUp("bob", "Bob Trans", "hamburg"))
+	newBrowser(t, site, "10.0.0.3").want(401, "sign in first", "GET", "/api/lines", nil)
+	giveMoney(t, db, "Anna Trans", 200_000_00)
+
+	read := func(b *browser) game.LineView {
+		t.Helper()
+		status, text, _ := b.call("GET", "/api/lines", nil)
+		var v struct{ Lines []game.LineView }
+		d := json.NewDecoder(bytes.NewReader([]byte(text)))
+		d.DisallowUnknownFields()
+		if err := d.Decode(&v); err != nil || status != 200 || len(v.Lines) != 1 {
+			t.Fatalf("%d %.300s, %v", status, text, err)
+		}
+		return v.Lines[0]
+	}
+	// The clock of the game only moves here. Whatever is due then happens at once.
+	until := func(at int64) {
+		t.Helper()
+		clock.advance(time.UnixMilli(at).Sub(clock.now()))
+		if _, err := g.ProcessDue(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; len(read(anna).Offers) < 2; i++ {
+		if i > 200 {
+			t.Fatal("no offers")
+		}
+		time.Sleep(50 * time.Millisecond)
+		clock.advance(time.Second)
+		if _, err := g.ProcessDue(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	news := anna.live().Lines
+	if news == nil {
+		t.Fatal("the live message says nothing about lines")
+	}
+	v := read(anna)
+	o := v.Offers[0] // the easy ones come first
+	buy := fields{"key": numbered(1), "model": "rail_1", "stop": o.From, "price": v.Models[0].Price}
+	bob.want(409, "not enough money", "POST", "/api/lines/rail/carriers", fields{"key": numbered(90), "model": "rail_1", "stop": o.From, "price": v.Models[0].Price})
+	anna.want(422, "from the list", "POST", "/api/lines/rail/carriers", fields{"key": numbered(91), "model": "rail_1", "stop": "kiel", "price": 1})
+	anna.want(400, "UUID", "POST", "/api/lines/rail/carriers", fields{"key": "1", "model": "rail_1", "stop": o.From, "price": 1})
+	anna.want(200, `{"id":`, "POST", "/api/lines/rail/carriers", buy)
+	anna.want(200, `{"id":`, "POST", "/api/lines/rail/carriers", buy)
+	train := read(anna).Carriers[0].ID
+	take := "/api/line-orders/" + fmt.Sprint(o.ID) + "/take"
+	anna.want(200, "{}", "POST", take, fields{"key": numbered(2)})
+	bob.want(409, "somebody else has taken this order", "POST", take, fields{"key": numbered(92)})
+	if after := anna.live().Lines; after == nil || *after == *news {
+		t.Error("the live message does not tell that something is new")
+	}
+
+	loads := func(state string) (list []int64) {
+		for _, l := range read(anna).Orders[0].Items {
+			if l.State == state {
+				list = append(list, l.ID)
+			}
+		}
+		return list
+	}
+	bob.want(409, "not there any more", "POST", "/api/line-loads/hire", fields{"key": numbered(93), "loads": loads("atCustomer"), "price": 0})
+	anna.want(200, "{}", "POST", "/api/line-loads/hire", fields{"key": numbered(3), "loads": loads("atCustomer"), "price": o.Hire.First.Price * 4})
+	until(*read(anna).Orders[0].Items[0].ArrivesAt)
+	stored, departs := loads("inStore"), read(anna).Departures[0]
+	quote := "/api/carriers/" + fmt.Sprint(train) + "/quote"
+	_, text, _ := anna.call("POST", quote, fields{"loads": stored, "departsAt": departs})
+	var p game.CarrierPlan
+	if err := json.Unmarshal([]byte(text), &p); err != nil || p.Why != nil || p.Cost == 0 || !strings.Contains(text, `"late":[],"why":null`) {
+		t.Fatalf("quote = %s, %v", text, err)
+	}
+	anna.want(200, `"why":"it is too late for this departure, choose another one"`, "POST", quote, fields{"loads": stored, "departsAt": 5})
+	bob.want(404, "not found", "POST", quote, fields{"loads": stored, "departsAt": departs})
+	anna.want(200, `{"id":`, "POST", "/api/carriers/"+fmt.Sprint(train)+"/trips", fields{"key": numbered(4), "loads": stored, "departsAt": departs, "price": p.Cost})
+
+	// On the way, nobody chooses, so the safe choice counts, and it arrives nevertheless.
+	until(departs)
+	for i := 0; read(anna).Carriers[0].Trip != nil; i++ {
+		if i > 200 {
+			t.Fatalf("the train never arrives: %+v", read(anna).Carriers[0].Trip)
+		}
+		until(clock.now().Add(30 * time.Second).UnixMilli())
+	}
+	if c := read(anna).Carriers[0]; c.Stop == nil || *c.Stop != o.To {
+		t.Fatalf("the train = %+v", c)
+	}
+	anna.want(200, `"line_emergency"`, "GET", "/api/finance", nil)
+	anna.want(200, "{}", "POST", "/api/line-loads/hire", fields{"key": numbered(5), "loads": loads("inFarStore"), "price": o.Hire.Last.Price * 4})
+	until(*read(anna).Orders[0].Items[0].ArrivesAt)
+	if end := read(anna).Orders[0]; end.State != "done" || *end.Paid != o.Pay {
+		t.Errorf("the order = %+v", end)
+	}
+	anna.want(200, `"kind":"line_order"`, "GET", "/api/finance", nil)
+}
+
+func giveMoney(t *testing.T, db *pgxpool.Pool, company string, cents int64) {
+	t.Helper()
+	if _, err := db.Exec(t.Context(), `WITH t AS (INSERT INTO money_transaction (company_id, at, kind, reason) SELECT id, now(), 'correction', 'a gift' FROM company WHERE name = $1 RETURNING id)
+		INSERT INTO ledger_entry SELECT t.id, e.account, e.amount FROM t, (VALUES ('cash', $2::bigint), ('correction', -$2::bigint)) AS e (account, amount)`, company, cents); err != nil {
+		t.Fatal(err)
+	}
+}
