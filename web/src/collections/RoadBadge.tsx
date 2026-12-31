@@ -7,7 +7,7 @@ export const kindText = ({ kind }: Pick<GreatRoad, 'kind'>) => kindName[kind];
 /** What is on the metal: a road over a mountain, the mouth of a tunnel, or a bridge with its ropes. */
 const pictures: Record<GreatRoad['kind'], string> = {
   pass: 'M11 44 25 21l7 11 5-7 16 19zM21 27.5l4 3.5 3.5-2.5M32 44c0-5 5-4.5 5-8.5s-4-3.5-3.5-7',
-  tunnel: 'M14 45V34a18 18 0 0 1 36 0v11zM21 45V34a11 11 0 0 1 22 0v11M32 45v-4M32 37v-3',
+  tunnel: 'M15 46v-8a17 17 0 0 1 34 0v8zM21.5 46v-8a10.5 10.5 0 0 1 21 0v8M32 46v-4M32 38.500v-3',
   bridge: 'M9 39h46M22 45V18M42 45V18M22 20 10 38M22 20l11 18M42 20 31 38M42 20l12 18M14 45h36',
 };
 

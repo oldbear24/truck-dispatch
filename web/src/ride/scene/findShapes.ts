@@ -41,26 +41,26 @@ function windmill(): Part[] {
   ].map(([shape, colour]): Part => [(shape as BufferGeometry).rotateY(0.5), colour as string]);
 }
 
-/** One stands in the meadow, and one is on its nest on a pole. */
-function stork(): Part[] {
+/** One stands in the meadow, and one is on its nest on a pole of so many metres. */
+function stork(up = 6.4): Part[] {
   const bird = (at: Vec, turn: number): Part[] => merge([
     [ball(0.95, 0.52, 0.46, [0, 1.12, 0]), white], [box(0.62, 0.3, 0.5, [-0.38, 0.92, 0]), dark], [tapered(0.2, 0.12, 0.6, 0.2, 0.12, [0.42, 1.2, 0]), white], [ball(0.28, 0.24, 0.22, [0.47, 1.86, 0]), white],
     [cone(0.055, 0.52, 5, [0, 0, 0]).rotateZ(-1.75).translate(0.56, 1.84, 0), '#d4502a'], ...[0.1, -0.1].map((z): Part => [box(0.05, 0.92, 0.05, [0.02, 0, z]), '#d4502a']),
   ], turn, at);
-  return [...bird([0, 0, 1.6], 2.6), [tube(0.14, 0.11, 6.4, 6, [1.6, 0, -1.4]), '#8a7a6a'], [tube(0.62, 0.95, 0.55, 9, [1.6, 6.3, -1.4]), '#8a6a4d'], ...bird([1.6, 6.75, -1.4], 0.6)];
+  return [...bird([0, 0, 1.6], 2.6), [tube(0.14, 0.11, up, 6, [1.6, 0, -1.4]), '#8a7a6a'], [tube(0.62, 0.95, 0.55, 9, [1.6, up - 0.1, -1.4]), '#8a6a4d'], ...bird([1.6, up + 0.35, -1.4], 0.6)];
 }
 
 function deer(): Part[] {
   const one = (at: Vec, turn: number, size: number, hasAntlers: boolean): Part[] => merge([
-    [ball(1.3, 0.62, 0.5, [0, 1.12, 0]), '#a3714a'], [ball(0.3, 0.34, 0.3, [-0.62, 1.18, 0], 0), '#efe2cd'], [tapered(0.34, 0.2, 0.75, 0.3, 0.2, [0.56, 1.22, 0]), '#a3714a'], [ball(0.52, 0.27, 0.24, [0.78, 2.02, 0]), '#a3714a'],
-    ...[0.42, -0.42].flatMap((x) => [0.15, -0.15].map((z): Part => [box(0.09, 0.95, 0.09, [x, 0, z]), '#7d5638'])),
-    ...(hasAntlers ? [0.12, -0.12].flatMap((z): Part[] => [[box(0.05, 0.7, 0.05, [0, 0, 0]).rotateX(z * 3).translate(0.64, 2.1, z), '#d8c7a4'], [box(0.05, 0.4, 0.05, [0, 0, 0]).rotateZ(-0.8).translate(0.66, 2.35, z * 1.7), '#d8c7a4']]) : [[box(0.05, 0.22, 0.12, [0.62, 2.1, 0.16]), '#a3714a'], [box(0.05, 0.22, 0.12, [0.62, 2.1, -0.16]), '#a3714a']] as Part[]),
+    [ball(1.3, 0.62, 0.5, [0, 1.12, 0]), '#a3714a'], [ball(0.3, 0.34, 0.3, [-0.62, 1.18, 0], 0), '#efe2cd'], [tapered(0.36, 0.22, 0.72, 0.3, 0.2, [0, 0, 0]).rotateZ(-0.62).translate(0.44, 1.18, 0), '#a3714a'], [ball(0.52, 0.27, 0.24, [0.98, 1.76, 0]), '#a3714a'],
+    ...[0.42, -0.42].flatMap((x) => [0.15, -0.15].map((z): Part => [box(0.1, 0.92, 0.1, [x, 0, z]), '#7d5638'])),
+    ...(hasAntlers ? [0.12, -0.12].flatMap((z): Part[] => [[box(0.05, 0.7, 0.05, [0, 0, 0]).rotateX(z * 3).translate(0.84, 1.84, z), '#d8c7a4'], [box(0.05, 0.4, 0.05, [0, 0, 0]).rotateZ(-0.8).translate(0.86, 2.09, z * 1.7), '#d8c7a4']]) : [[box(0.05, 0.22, 0.12, [0.82, 1.84, 0.15]), '#a3714a'], [box(0.05, 0.22, 0.12, [0.82, 1.84, -0.15]), '#a3714a']] as Part[]),
   ].map(([shape, colour]): Part => [(shape as BufferGeometry).scale(size, size, size), colour as string]), turn, at);
   return [...one([0, 0, 0], 2.4, 1.1, true), ...one([2.3, 0, 1.5], 3.3, 0.92, false), ...one([-1.6, 0, 2.2], 1.7, 0.72, false)];
 }
 
 const hare = (): Part[] => merge([
-  [ball(0.62, 0.46, 0.38, [0, 0.3, 0]), '#f7f6f2'], [ball(0.3, 0.28, 0.26, [0.32, 0.62, 0]), '#f7f6f2'], ...[0.07, -0.07].flatMap((z): Part[] => [[box(0.07, 0.42, 0.08, [0, 0, 0]).rotateZ(0.2).translate(0.26, 0.7, z), '#f7f6f2'], [box(0.08, 0.1, 0.09, [0, 0, 0]).rotateZ(0.2).translate(0.18, 1.02, z), dark]]),
+  [ball(0.62, 0.46, 0.38, [0, 0.3, 0]), '#f7f6f2'], [ball(0.36, 0.32, 0.28, [0.27, 0.52, 0]), '#f7f6f2'], ...[0.07, -0.07].flatMap((z): Part[] => [[box(0.07, 0.42, 0.08, [0, 0, 0]).rotateZ(0.2).translate(0.22, 0.6, z), '#f7f6f2'], [box(0.08, 0.1, 0.09, [0, 0, 0]).rotateZ(0.2).translate(0.14, 0.94, z), dark]]),
   [ball(0.16, 0.16, 0.16, [-0.34, 0.3, 0], 0), white], ...[0.12, -0.12].map((z): Part => [box(0.34, 0.1, 0.1, [0.16, 0, z]), '#e9e6de']),
 ].map(([shape, colour]): Part => [(shape as BufferGeometry).scale(1.7, 1.7, 1.7), colour as string]), 2.2, [0, 0, 0]);
 
@@ -134,6 +134,9 @@ const parts = (thing: Standing | Driving | 'balloon'): Part[] => {
 /** The shape of something for the album, with its colours in its corners. */
 export const createFind = (thing: Standing | Driving | 'balloon' | 'engine' | 'wagon'): BufferGeometry =>
   (thing === 'police-car' ? createProp('police') : thing === 'engine' || thing === 'wagon' ? join(wagon(thing === 'engine')) : join(parts(thing)));
+
+/** The storks for their sticker, where a high pole would leave no room for them. */
+export const createStorks = (): BufferGeometry => join(stork(1.1));
 
 /** Metres around its middle in which a tap counts, and how high that is. */
 export const sizeOf: Record<Standing | Driving | 'balloon', readonly [wide: number, up: number]> = {

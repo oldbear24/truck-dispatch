@@ -82,9 +82,10 @@ export class FindScene {
     for (const { key, kind, x, y, z, turn } of wanted) {
       if (this.standing.has(key)) continue;
       const mesh = this.meshOf(kind);
-      // A castle and a windmill look at the road, everything else as it likes.
-      mesh.rotation.y = turn;
-      this.standing.set(key, { mesh, kind, x, y, z, turn });
+      // Buildings look at those who come, everything else as it likes.
+      const facing = kind === 'windmill' || kind === 'castle' ? Math.atan2(origin.x - x, origin.z - z) : turn;
+      mesh.rotation.y = facing;
+      this.standing.set(key, { mesh, kind, x, y, z, turn: facing });
     }
   }
 
@@ -116,7 +117,10 @@ export class FindScene {
     this.cars.push({ id, as, x, y, z, turn, nation });
     if (!as) return false;
     let mesh = this.drivers.get(as);
-    if (!mesh) this.drivers.set(as, (mesh = this.meshOf(as)));
+    if (!mesh) {
+      this.drivers.set(as, (mesh = this.meshOf(as)));
+      mesh.visible = false;
+    }
     // There is only one of each kind at a time.
     if (mesh.visible) return false;
     mesh.visible = true;

@@ -2,15 +2,16 @@ import { AmbientLight, Box3, type BufferGeometry, Color, DirectionalLight, Mesh,
 import { drawPlate, inventedPlate } from '../plates/plate';
 import { type Sticker, stickers } from '../ride/finds';
 import { createProp } from '../ride/scene/props';
-import { createFind } from '../ride/scene/findShapes';
+import { createFind, createStorks } from '../ride/scene/findShapes';
 
 const [width, height] = [320, 240];
 
 /** From where one sees each of them best, in radians around it. */
-const turns: Partial<Record<Sticker, number>> = { 'northern-hare': 1.6, stork: 0.3, deer: 0.9, church: 0.5, castle: 0.35, windmill: 0.05, cow: 0.4 };
+const turns: Partial<Record<Sticker, number>> = { 'northern-hare': 1.9, stork: 0.2, deer: 1.9, church: 0.5, castle: 0.35, windmill: 0.05, cow: 0.4 };
 
 function shapeOf(sticker: Sticker): BufferGeometry | null {
   if (sticker.startsWith('plate-')) return null;
+  if (sticker === 'stork') return createStorks();
   if (sticker === 'train') return createFind('engine');
   if (sticker === 'other-truck') return createProp('lorry');
   return createFind(sticker as Parameters<typeof createFind>[0]);

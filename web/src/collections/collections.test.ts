@@ -52,15 +52,16 @@ function daysWith(season: Season, days: number): Map<string, number> {
 }
 
 test('everything in the album is really there, and rare things are rare', () => {
-  const all = (['spring', 'summer', 'autumn', 'winter'] as const).map((season) => daysWith(season, 100));
+  const all = (['spring', 'summer', 'autumn', 'winter'] as const).map((season) => daysWith(season, 300));
   const best = (thing: string) => Math.max(...all.map((days) => days.get(thing) ?? 0));
+  const large = ['castle', 'church', 'windmill'];
   const rare = ['wedding-car', 'circus-truck', 'northern-hare'];
   // Plates are on usual cars, and the other truck is the one that one rides along with.
   for (const thing of stickers) {
     if (thing.startsWith('plate-')) expect(nations).toContain(thing.slice(-2).toUpperCase());
-    else if (thing !== 'other-truck') expect(best(thing), thing).toBeGreaterThan(rare.includes(thing) ? 2 : 10);
+    else if (thing !== 'other-truck') expect(best(thing), thing).toBeGreaterThan(large.includes(thing) || rare.includes(thing) ? 5 : 30);
   }
-  for (const thing of rare) expect(best(thing), thing).toBeLessThan(35);
+  for (const thing of rare) expect(best(thing), thing).toBeLessThan(90);
   expect(nations.every((n) => (stickers as readonly string[]).includes(`plate-${n.toLowerCase()}`))).toBe(true);
   const [, , , winter] = all;
   expect([winter!.get('stork'), winter!.get('cow'), winter!.get('balloon')]).toEqual([undefined, undefined, undefined]);

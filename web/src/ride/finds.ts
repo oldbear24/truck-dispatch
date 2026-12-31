@@ -25,11 +25,11 @@ export interface FreeSpot { ground: SpotGround; room: number; luck: number; /** 
 
 interface Day { day: number; season: Season; hour: number; air: Air }
 
-/** Something else stands on about every third spot. Large things need more room, and stand further away. */
+/** At most so many of the spots have something on them. Large things need more room, and stand further away. In five minutes one passes about one church, and not always a castle. */
 const share = 0.4;
 /** Where only few things can be, as in winter, a spot stays empty more often. Otherwise the rarest thing would be everywhere then. */
 const usual = 9;
-const often: Record<Standing, number> = { cow: 5, hay: 4, church: 2.4, castle: 1.3, windmill: 2, stork: 2.4, deer: 2.6, tractor: 2.6, 'northern-hare': 0.15 };
+const often: Record<Standing, number> = { cow: 4, hay: 2.4, church: 0.4, castle: 0.14, windmill: 0.3, stork: 1.6, deer: 1.8, tractor: 0.9, 'northern-hare': 0.15 };
 
 /** How likely each thing is at a spot, on this day and at this hour. */
 function weightOf(thing: Standing, { ground, room, away, isHigh }: FreeSpot, { season, hour, air }: Day): number {
