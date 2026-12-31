@@ -1,7 +1,7 @@
 # Truck Dispatch: game plan
 
 A persistent multiplayer browser game about building a road haulage company, from one used truck to a
-worldwide group. Real map, real roads, and trips that take real hours.
+group that drives in all of Europe. Real map, real roads, and trips that take real hours.
 
 Numbers marked *(tune)* are starting values for balancing, not final design.
 
@@ -14,7 +14,8 @@ Numbers marked *(tune)* are starting values for balancing, not final design.
 | Time | Real-time idle: no pause, trips take real hours | Decided |
 | Depth | Dispatch, fleet and drivers, buildings, economy: all deep | Decided |
 | Clock speed | 4 game hours per real hour | Decided |
-| First region | Central Europe. The map then grows slowly in small steps, one country or a part of one at a time. Never all of Europe or the world at once | Decided |
+| First region | Central Europe. The map then grows slowly in small steps, one country or a part of one at a time. Never all of Europe at once | Decided |
+| Goal of the map | **Europe.** Other continents are only a note for "maybe one day", and nobody plans them (the owner, 31 December 2026) | Decided |
 | Project type | Hobby, non-commercial | Decided |
 | Backend | Game server in Go, PostgreSQL database | Decided |
 | World lifetime | One world that is never wiped. Chapters of three real months are milestones on the way. See 4.8 | Decided |
@@ -62,7 +63,7 @@ both day and night. The speed is one server constant, set before launch and hard
 | Local haulier | 4-15 | First depot, workshop, first dispatcher, leasing |
 | Regional carrier | 16-60 | Warehouses, tenders, specialised trailers |
 | International | 61-250 | Branches in several countries, contracts, fuel hedging |
-| Global group | 250+ | Subsidiaries per continent, ports, acquisitions |
+| European group | 250+ | Branches in many countries, ports, acquisitions |
 
 **Growing must change the work, not multiply it:** alone with a truck and a van, then drivers, then a yard, then a
 dispatcher who takes the easy trips. Goals for an average player *(tune)*: second truck after 2 days, third after a
@@ -431,9 +432,11 @@ Reference trip for balancing, 650 km *(tune)*:
 At about four such trips per real day, a 20,000 EUR used truck pays for itself in roughly two real weeks.
 Leasing should make the second truck reachable within the first two days.
 
-### 4.6 Going worldwide
+### 4.6 All of Europe
 
-- The whole world is visible from day one, but the map grows slowly: one country or a part of one at a time, as an
+- **Europe is the goal** (the owner, 31 December 2026: "Europe first, and others maybe not"). One Europe that is pretty and full of life is worth more than a large
+  and empty world. Other continents would need other trucks, signs and rules, so they would be a second game.
+- All of Europe is visible from day one, but the map grows slowly: one country or a part of one at a time, as an
   event with news before. The next step comes only when the last one works well and players use it. Neighbours of open
   regions come first, for example western Germany, Poland, Slovakia or Austria.
 - Each step stays small enough for the 4 GB server: measure the size of the routes image and the memory before.
@@ -451,8 +454,8 @@ Leasing should make the second truck reachable within the first two days.
 - Every city has 20 to 30 real sites for the yards of companies, in areas for industry and trade that a 40 t truck reaches:
   `server/internal/sites/sites.csv`, 1,454 in all. `server/cmd/sites` makes them out of the raw map files with a route
   planner. It keeps the cities that the list already has, because a site with a yard never moves.
-- Trucks do not cross oceans. Intercontinental work goes through ports: one company hauls the container to
-  the port, a ship leg runs on a schedule, and a branch or partner delivers it on the other side.
+- Seas inside of Europe are crossed by ferries and by ships with containers: one company hauls the container to the port, a ship
+  leg runs on a schedule, and a branch or partner delivers it on the other side. Freight for overseas ends at a sea port.
 
 ### 4.7 Multiplayer
 
@@ -805,7 +808,7 @@ detailed steps with boxes to tick, in the order in which they are built, and new
 | 4 | Buildings | Plots, depots, workshops, warehouses, groupage, upgrades, the dog, drivers in 3D, sounds and radio | Depot location changes strategy |
 | 5 | Deep economy | Industry supply chains, tenders, contracts, regular customers, green transport, haulier of the month, insurance, credit, tax, NPC carriers and rivals with character, newspaper, disasters, shared events, big building projects, trade bans, strikes, fuel crises | Harness shows several viable strategies |
 | 6 | Public beta | The map grows country by country, ferries, closed borders and wars, rankings, alliances, onboarding, moderation, monitoring | Stable with real players |
-| 7 | World | More of Europe in small steps, ports, container legs, much later a first part of another continent | A container travels door to door across an ocean |
+| 7 | Europe | More of Europe in small steps, ferries, sea ports, container legs | A container travels door to door across a sea |
 
 Milestone 2 is large, so it is released in several small versions.
 
