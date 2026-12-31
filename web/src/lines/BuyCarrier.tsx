@@ -5,11 +5,12 @@ import { money } from '../format';
 import { useDecision } from '../hooks/useDecision';
 import { Bill, missing } from '../shop/Bill';
 import { buyCarrier, type Line } from './api';
+import { TrainPicture } from './TrainPicture';
 import { reloadLines } from './useLines';
 import { kindOf } from './words';
 
 /** A new locomotive, plane or boat. It stands at one of the two stops then. */
-export function BuyCarrier({ line, balance }: { line: Line; balance: number | null }) {
+export function BuyCarrier({ line, balance, paint, isFirst = false, onClose }: { line: Line; balance: number | null; paint: string; /** The company has none yet, so this is what the page is about. */ isFirst?: boolean; onClose?: () => void }) {
   const names = useNames();
   const field = useId();
   const [stop, setStop] = useState(line.stops[0].id);
@@ -22,12 +23,14 @@ export function BuyCarrier({ line, balance }: { line: Line; balance: number | nu
   const buy = async () => {
     if (isBusy || lacks > 0) return;
     if (await run([model.id, stop, model.price], (key) => buyCarrier(line.id, model.id, stop, model.price, key)) !== undefined) void reloadLines();
+    onClose?.();
   };
   return (
-    <section className="line-card buy-carrier" aria-label={`Buy a ${what}`}>
-      <h3>Buy a {what}</h3>
+    <section className={isFirst ? 'line-card buy-carrier is-first' : 'line-card buy-carrier'} aria-label={`Buy a ${what}`}>
+      <h3>{isFirst ? `Buy your first ${what}` : `Buy another ${what}`}</h3>
+      {isFirst && line.kind === 'train' && <TrainPicture paint={paint} loads={[]} wagons={model.maxLoads} />}
       {line.models.length > 1 && <p className="line-tabs">{line.models.map((m) => <button key={m.id} type="button" className="plain" aria-pressed={m === model} onClick={() => setChosen(m.id)}>{m.name}</button>)}</p>}
-      <p>It takes up to {model.maxLoads} {slot}s with one load each, and {model.maxTonnes} t together. It drives {model.fastKmh} km/h when it is empty, and {model.slowKmh} km/h when it is full. The {slot}s come with each trip.</p>
+      <p>{isFirst && `Your own ${what} brings freight from ${names.city(line.stops[0].city)} to ${names.city(line.stops[1].city)} and back. `}It takes up to {model.maxLoads} {slot}s with one load each, and {model.maxTonnes} t together. It drives {model.fastKmh} km/h when it is empty, and {model.slowKmh} km/h when it is full. The {slot}s come with each trip.</p>
       <fieldset className="stop-choice">
         <legend>Where shall it stand?</legend>
         {line.stops.map((s) => <label key={s.id}><input type="radio" name={field} className="sr-only" checked={s.id === stop} onChange={() => setStop(s.id)} /><b>{names.city(s.city)}</b><span>{s.name}</span></label>)}
@@ -35,7 +38,11 @@ export function BuyCarrier({ line, balance }: { line: Line; balance: number | nu
       <Bill what="It costs" price={model.price} balance={balance} />
       {lacks > 0 && <p className="notice">There is not enough money in the bank for that.</p>}
       <Failed failure={failure} />
-      <button type="button" className="action" aria-disabled={isBusy || lacks > 0} onClick={buy}>{isBusy ? 'One moment…' : `Buy it for ${money(model.price)}`}</button>
+      <div className="buttons">
+        <button type="button" className="action" aria-disabled={isBusy || lacks > 0} onClick={buy}>{isBusy ? 'One moment…' : `Buy it for ${money(model.price)}`}</button>
+        {onClose && <button type="button" className="quiet" onClick={onClose}>Not now</button>}
+      </div>
+      {isFirst && <p className="hint">Then take an order below, and let trucks bring its loads to the {kindOf[line.kind].stop}.</p>}
     </section>
   );
 }

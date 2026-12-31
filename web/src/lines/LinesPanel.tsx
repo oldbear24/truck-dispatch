@@ -25,7 +25,7 @@ export function LinesPanel({ address, lines, fleet, balance, paint, now }: Props
   // Only a train that stands at a stop can be loaded. Everything else is on the page of the line.
   const carrier = line?.carriers.find((c) => c.id === address.carrier && c.trip === null);
   return (
-    <section className="panel lines-panel" aria-label="Lines" data-panel="lines" tabIndex={-1}>
+    <section className="panel lines-panel" aria-label="Train" data-panel="lines" tabIndex={-1}>
       <div className="lines-page">
         {questions(lines.lines).map((q) => <Broken key={`${q.carrier.id}-${q.emergency.at}`} {...q} now={now} />)}
         {line && carrier && (
@@ -43,7 +43,7 @@ export function LinesPanel({ address, lines, fleet, balance, paint, now }: Props
 function LinePage({ lines, line, fleet, balance, paint, now }: { lines: readonly Line[]; line: Line } & Omit<Props, 'address' | 'lines'>) {
   const names = useNames();
   const [isBuying, setBuying] = useState(false);
-  const { name, low, model, stop } = kindOf[line.kind];
+  const { name, low, model } = kindOf[line.kind];
   const offers = useRef<HTMLDivElement>(null);
   const onTake = useStill(offers, line.orders);
   const taken = line.orders.filter((o) => o.state === 'taken').sort((a, b) => (a.dueAt ?? 0) - (b.dueAt ?? 0));
@@ -53,12 +53,16 @@ function LinePage({ lines, line, fleet, balance, paint, now }: { lines: readonly
       {lines.length > 1 && <nav className="line-tabs" aria-label="Lines">{lines.map((l) => <Link key={l.id} to={{ panel: 'lines', line: l.id }} className="plain" aria-current={l === line ? 'page' : undefined}>{kindOf[l.kind].name}</Link>)}</nav>}
       <header>
         <h2>{name} from {names.city(line.stops[0].city)} to {names.city(line.stops[1].city)} and back</h2>
-        <p className="hint">{line.stops[0].name} and {line.stops[1].name}, {kilometres(line.meters)}. {line.carriers.length === 0 && `First buy a ${model}. Then take orders, let trucks bring their loads to the ${stop}, and load the ${low}.`}</p>
+        <p className="hint">{line.stops[0].name} and {line.stops[1].name}, {kilometres(line.meters)}.</p>
       </header>
-      {line.carriers.length === 0 ? <BuyCarrier line={line} balance={balance} /> : (
+      {line.carriers.length === 0 ? <BuyCarrier line={line} balance={balance} paint={paint} isFirst /> : (
         <section aria-label={`Your ${low}s`}>
+          <div className="line-head">
+            <h3>Your {line.carriers.length === 1 ? low : `${low}s`}</h3>
+            {!isBuying && <button type="button" className="plain with-icon" onClick={() => setBuying(true)}><Icon name="in" />Buy another {model}</button>}
+          </div>
+          {isBuying && <BuyCarrier line={line} balance={balance} paint={paint} onClose={() => setBuying(false)} />}
           <ul className="line-list">{line.carriers.map((c) => <CarrierCard key={c.id} line={line} carrier={c} paint={paint} now={now} />)}</ul>
-          {isBuying ? <BuyCarrier key={line.carriers.length} line={line} balance={balance} /> : <button type="button" className="quiet" onClick={() => setBuying(true)}>Buy another {model}</button>}
         </section>
       )}
       <section aria-label="Your orders">

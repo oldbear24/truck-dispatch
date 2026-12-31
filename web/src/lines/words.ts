@@ -6,7 +6,7 @@ import type { Carrier, Emergency, Line, LineLoad, LineOrder } from './api';
 
 interface Kind { /** One of them. */ name: string; low: string; /** What one buys. */ model: string; /** What carries one load. */ slot: string; stop: string }
 export const kindOf: Record<Line['kind'], Kind> = {
-  train: { name: 'Train', low: 'train', model: 'locomotive', slot: 'wagon', stop: 'terminal' },
+  train: { name: 'Train', low: 'train', model: 'train', slot: 'wagon', stop: 'terminal' },
   plane: { name: 'Plane', low: 'plane', model: 'plane', slot: 'place', stop: 'airport' },
   boat: { name: 'Boat', low: 'boat', model: 'boat', slot: 'place', stop: 'port' },
 };

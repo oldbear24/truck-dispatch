@@ -21,6 +21,9 @@ const aboutTrailer: Partial<Record<Transaction['kind'], string>> = { vehicle: 'T
 /** The parts of a line about yards and service trucks, in words. */
 const partName: Record<string, string> = { yard_income: 'Your buildings brought', yard: 'They cost', service_income: 'Paid for the help', service: 'The drive cost' };
 
+/** The server only has a word for what the player has chosen after a breakdown. */
+const helpName: Record<string, string> = { wait: 'Repaired on the way', hire: 'Another locomotive' };
+
 /** What a line is about. Money that comes back has another name than what was paid. */
 export function lineName({ kind, amount, trailer, yard }: Pick<Transaction, 'kind' | 'amount' | 'trailer' | 'yard'>): string {
   if (kind === 'deposit' && amount > 0) return 'Lease deposit back';
@@ -71,7 +74,7 @@ function Line({ transaction: t, isNew }: { transaction: Transaction; isNew: bool
       {t.from && t.to && <span className="lane">{laneText(names, { from: t.from, to: t.to })}</span>}
       {t.vehicle && <span className="lane">{t.vehicle}</span>}
       {t.trailer && <span className="lane">{trailerName[t.trailer]}</span>}
-      {(t.yard || t.what) && <span className="lane">{[t.what, t.yard && names.city(t.yard)].filter(Boolean).join(', ')}</span>}
+      {(t.yard || t.what) && <span className="lane">{[t.kind === 'line_emergency' ? helpName[t.what ?? ''] ?? t.what : t.what, t.yard && names.city(t.yard)].filter(Boolean).join(', ')}</span>}
       {t.reason && <span className="lane">Reason: {t.reason}</span>}
       {t.kind === 'trip_costs' && (
         <ul>{costLines(t.parts).map((c) => <li key={c.name}>{c.name} {exactMoney(-c.cents)}</li>)}</ul>
