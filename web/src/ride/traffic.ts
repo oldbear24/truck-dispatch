@@ -6,7 +6,7 @@ import { step } from './path';
 /** A car on a lane between the truck and a camera at its side. It would hide the truck. */
 export const isBetween = ({ side }: Pick<Car, 'side'>) => side > -9;
 
-export interface Car { /** Samples in front of the truck. */ ahead: number; /** Metres to the right of its lane. */ side: number; /** 1 for the same direction, and -1 for the other one. */ way: 1 | -1; shade: number; /** The same as long as it is there. */ id: number }
+export interface Car { /** From 0 to 1. It is smaller where its road begins or ends. */ size: number; /** Samples in front of the truck. */ ahead: number; /** Metres to the right of its lane. */ side: number; /** 1 for the same direction, and -1 for the other one. */ way: 1 | -1; shade: number; /** The same as long as it is there. */ id: number }
 
 /** How many come towards the truck and how many overtake it, in a window of some samples around it. */
 const flows = [
@@ -16,17 +16,40 @@ const flows = [
 
 const wrap = (v: number, room: number) => ((v % room) + room) % room;
 
+/** Samples to both sides of a car that decide about its lane. */
+const around = 8;
+/** What a road is for the cars. A short slip road between two other ones is only a part of them. */
+function laneAt(kindAt: (at: number) => RoadKind | undefined, at: number): RoadKind | undefined {
+  const kind = kindAt(at);
+  if (kind !== 'ramp') return kind;
+  const [before, after] = [kindAt(at - 10), kindAt(at + 10)];
+  return before && after && before !== 'ramp' && after !== 'ramp' ? 'road' : kind;
+}
+/** Metres to the right of the lane of the truck, or null where nobody drives. */
+function sideAt(kind: RoadKind | undefined, way: 1 | -1): number | null {
+  const isWide = kind === 'motorway' || kind === 'dual';
+  if (!kind || kind === 'ramp' || kind === 'street' || (way > 0 && !isWide)) return null;
+  return way > 0 ? -3.75 : kind === 'motorway' ? -15.5 : kind === 'dual' ? -15 : -3.7;
+}
+
 /** The cars at a time in seconds. Each one keeps its speed, so no picture depends on the one before. */
 export function carsAt(at: number, seconds: number, kindAt: (at: number) => RoadKind | undefined): Car[] {
   return flows.flatMap(({ count, room, metres, way, seed }) => Array.from({ length: count }, (_, i): Car | null => {
     const start = ((i + 0.7 * ((i * 0.618 + seed) % 1)) / count) * room;
     const along = start + (metres * seconds) / step - at;
     const ahead = wrap(along, room) - 45;
-    const kind = kindAt(at + ahead);
-    const isWide = kind === 'motorway' || kind === 'dual';
-    if (!kind || kind === 'ramp' || kind === 'street' || (way > 0 && !isWide)) return null;
-    const side = way > 0 ? -3.75 : kind === 'motorway' ? -15.5 : kind === 'dual' ? -15 : -3.7;
-    return { ahead, side, way, shade: (i * 0.37 + seed) % 1, id: Math.floor(along / room) * 16 + i + (way > 0 ? 8 : 0) };
+    // Where two halves become one road, a car goes from its half to the other lane in some moments.
+    let [size, side] = [0, 0];
+    for (let k = -around; k <= around; k += 2) {
+      const place = sideAt(laneAt(kindAt, at + ahead + k), way);
+      if (place === null) continue;
+      size += 2 / (2 * around + 2);
+      side += place * (2 / (2 * around + 2));
+    }
+    if (size < 0.3) return null;
+    side /= size;
+    size = Math.min(1, (size - 0.3) / 0.4);
+    return { ahead, side, size, way, shade: (i * 0.37 + seed) % 1, id: Math.floor(along / room) * 16 + i + (way > 0 ? 8 : 0) };
   }).filter((car) => car !== null));
 }
 

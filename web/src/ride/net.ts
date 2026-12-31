@@ -91,6 +91,8 @@ const part = 5;
 const verge = 2.2;
 /** A slip road gets narrower over this length, until it is gone in the own road. */
 const taper = 56;
+/** The same for a road with two halves that leaves the own one. */
+const softly = 34;
 /** Nobody is moved farther than this. */
 const farthest = 40;
 /** The lower side of a bridge above the road. The camera behind the truck has to fit under it, too. The bridge itself is this thick. */
@@ -1084,7 +1086,7 @@ function makeRoom(parts: readonly Strand[], path: Path, own: OwnRoad, metres: Ne
       if (toOwn(s, i) < 1e9 && slip === Infinity) hold *= smooth((toOwn(s, i) - 10) / 40);
       hold *= smooth((reach + 6 - away) / 12);
       if (hold <= 0) continue;
-      const beside = slip < taper ? edge(isRight, at) - width / 2 + width * (slip / taper) : takenAt(isRight, at) + width / 2 + verge * (slip < Infinity ? smooth((slip - taper) / 30) : 1);
+      const beside = slip < taper ? edge(isRight, at) - width / 2 + width * smooth(slip / taper) : takenAt(isRight, at) + width / 2 + verge * (slip < Infinity ? smooth((slip - taper) / 30) : 1);
       const needs = Math.max(0, beside - away) * hold;
       push[i] = needs;
       must[i] = smooth((hold - 0.45) / 0.45);
@@ -1092,6 +1094,9 @@ function makeRoom(parts: readonly Strand[], path: Path, own: OwnRoad, metres: Ne
     const soft = Float64Array.from(push, (_, i) => mean(push as unknown as number[], i, 5, (v) => v));
     // Rails have no sharp bends. They stay almost where they are, and end at a road that has no room for them.
     const moves = soft.map((v, i) => Math.min(kind === 'rail' ? 2.5 : Infinity, v + must[i]! * Math.max(0, push[i]! - v)));
+    // A large road keeps its distance over a long way. If each place moved as far as it needs, it would wind like a snake.
+    const isLarge = s.isHalf || kind === 'motorway' || kind === 'dual';
+    if (isLarge) keepDistance(moves, along, crossings, slipStart, slipEnd);
     s.moved = moves;
     // Where really nothing fits, a road is left out rather than drawn through others.
     const isGone = (i: number) => { for (let k = Math.max(0, i - 4); k <= Math.min(last, i + 4); k++) if (moves[k]! > farthest) return true; return false; };
@@ -1103,8 +1108,12 @@ function makeRoom(parts: readonly Strand[], path: Path, own: OwnRoad, metres: Ne
     for (let i = 0; i <= last; i++) {
       if (sample[i]! < 0 || gone[i]) continue;
       const isRight = sideOf(i);
-      const away = (side[i]! > 0 === isRight ? Math.abs(side[i]!) : -Math.abs(side[i]!)) + moves[i]!;
-      if (moves[i]! > 0.01) {
+      let away = (side[i]! > 0 === isRight ? Math.abs(side[i]!) : -Math.abs(side[i]!)) + moves[i]!;
+      // A large road leaves the own one softly, or its edge would have a corner there.
+      const leaves = isLarge ? Math.min(slipStart ? along[i]! : Infinity, slipEnd ? along[last]! - along[i]! : Infinity) : Infinity;
+      const goal = edge(isRight, Math.round(sample[i]!)) - width / 2;
+      if (leaves < softly && away > goal) away = goal + (away - goal) * smooth(leaves / softly);
+      if (moves[i]! > 0.01 || leaves < softly) {
         const [px, pz] = placeAt(path, sample[i]!, isRight ? away : -away);
         s.x[i] = px;
         s.z[i] = pz;
@@ -1135,6 +1144,26 @@ function makeRoom(parts: readonly Strand[], path: Path, own: OwnRoad, metres: Ne
     }
   }
   return kept;
+}
+
+/** Moves each part of a road as far as the parts around it, softly. It still comes back to its place at a crossing and at the end of a slip road. */
+function keepDistance(moves: Float64Array, along: readonly number[], crossings: readonly number[], slipStart: boolean, slipEnd: boolean): void {
+  const last = moves.length - 1;
+  const around = (list: Float64Array, far: number, pick: (from: number, to: number) => number) => list.map((_, i) => {
+    let [from, to] = [i, i];
+    while (from > 0 && along[i]! - along[from - 1]! <= far) from--;
+    while (to < last && along[to + 1]! - along[i]! <= far) to++;
+    return pick(from, to);
+  });
+  const most = around(moves, 34, (from, to) => { let v = 0; for (let k = from; k <= to; k++) v = Math.max(v, moves[k]!); return v; });
+  let even = most;
+  for (let round = 0; round < 2; round++) { const old = even; even = around(old, 28, (from, to) => { let sum = 0; for (let k = from; k <= to; k++) sum += old[k]!; return sum / (to - from + 1); }); }
+  for (let i = 0; i <= last; i++) {
+    const slip = Math.min(slipStart ? along[i]! : Infinity, slipEnd ? along[last]! - along[i]! : Infinity);
+    let share = slip < Infinity ? smooth(slip / (taper * 1.6)) : 1;
+    for (const c of crossings) share *= smooth((Math.abs(along[i]! - c) - 14) / 46);
+    moves[i] = Math.max(moves[i]!, even[i]! * share);
+  }
 }
 
 /** In front of the own road, a street can run beside it for some metres. There is no place for that here, so it goes straight to it. */

@@ -62,6 +62,8 @@ const [gentleLand, steepLand] = [0.09, 0.2];
 const [bridgeHigh, rampSlope, rampLong] = [5.2, 0.24, 66];
 /** The way up begins and ends with a curve: metres of height at its foot, and samples at its top. */
 const [foot, crest] = [0.9, 7];
+/** Samples before and behind the place where two halves become one road. */
+const joinLong = 13;
 /** On a steep slope, the road comes down from a bridge by at least this much more than its level with each sample. */
 const rampLeast = 0.1;
 /** It never rises by more than this to a bridge. On the side of a mountain, the land there is cut instead. */
@@ -498,7 +500,7 @@ export class Road implements OwnRoad {
   /** Where the land rises over a tunnel, it would cut through the hall. The roof hides the hole. */
   isOpen(i: number, side: number): boolean {
     if (!this.isTunnel(i)) return false;
-    const { far, right } = this.profileAt(i);
+    const { far, right } = this.profileOf(i);
     return side < right + 13 && side > far - 13 && this.behindMouth(i) < mouth;
   }
 
@@ -508,7 +510,7 @@ export class Road implements OwnRoad {
   }
 
   /** The edges at a sample. Where the kind changes, one profile turns into the other. */
-  private profileAt(i: number): Profile {
+  profileOf(i: number): Profile {
     const old = this.profiles.get(i);
     if (old) return old;
     const { doubts } = this;
@@ -519,8 +521,30 @@ export class Road implements OwnRoad {
       const profile = profiles[ring && i + k > ring.enter - 4 && i + k < ring.leave + 4 ? 'ramp' : this.kindAt(i + k)];
       for (const edge of Object.keys(sum) as (keyof Profile)[]) sum[edge] += profile[edge] / (2 * reach + 1);
     }
+    this.joinHalves(i, sum);
     if (doubts === this.doubts) this.profiles.set(i, sum);
     return sum;
+  }
+
+  /**
+   * Where two halves become one road, the green strip between them closes first. Then the other half gets narrower on the asphalt of the own
+   * one, until only its lane is left. Otherwise it would end as a point in the grass, and its cars would come out of nothing.
+   */
+  private joinHalves(i: number, sum: Profile): void {
+    let [halves, count] = [0, 0];
+    let wide: Profile | null = null;
+    for (let k = -joinLong; k <= joinLong; k++) {
+      const kind = this.kindAt(i + k);
+      count++;
+      if (!isWide(kind)) continue;
+      halves++;
+      wide ??= profiles[kind];
+    }
+    if (!wide || halves === count) return;
+    const gone = 1 - halves / count;
+    const [strip, half] = [wide.left - wide.middle, wide.middle - wide.far];
+    sum.middle = sum.left - strip * (1 - smooth(Math.min(1, gone / 0.4)));
+    sum.far = sum.middle - half * (1 - smooth(Math.max(0, Math.min(1, (gone - 0.3) / 0.6))));
   }
 
   slopeAt(i: number): number {
@@ -540,7 +564,7 @@ export class Road implements OwnRoad {
   }
 
   edgesAt(i: number): { far: number; right: number } {
-    const { far, right } = this.profileAt(i);
+    const { far, right } = this.profileOf(i);
     return { far, right };
   }
 
@@ -651,7 +675,7 @@ export class Road implements OwnRoad {
     const sectionAt = (i: number): Section => {
       const { x, z, dx, dz } = spotAt(path, i);
       const high = this.heightAt(i);
-      return { ...this.profileAt(i), high, low: this.groundAt(i), isDeck: this.isBridge(i) || below.has(i), isTunnel: this.isTunnel(i), at: (side, y = 0) => [x - x0 - dz * side, high + y, z - z0 + dx * side] };
+      return { ...this.profileOf(i), high, low: this.groundAt(i), isDeck: this.isBridge(i) || below.has(i), isTunnel: this.isTunnel(i), at: (side, y = 0) => [x - x0 - dz * side, high + y, z - z0 + dx * side] };
     };
     const sections = Array.from({ length: to - from + 1 }, (_, k) => sectionAt(from + k));
     const kind = this.kindAt((from + to) >> 1);
@@ -699,6 +723,9 @@ export class Road implements OwnRoad {
 
       if (isDeck) {
         for (const side of [1, -1]) {
+          // Where another road leaves on the same bridge, nothing stands between them.
+          const [joins, isLevel] = side > 0 ? [joined.right, level.right] : [joined.far, level.far];
+          if (joins.has(from + k) || isLevel.has(from + k)) continue;
           const edge = (s: Section) => (side > 0 ? s.right : s.far) + side * 0.5;
           const wall = (low: number, high: number, tone: Tone, more = 0) => {
             mesh.quad(a.at(edge(a) + more * side, low), b.at(edge(b) + more * side, low), b.at(edge(b) + more * side, high), a.at(edge(a) + more * side, high), tone);
@@ -741,10 +768,10 @@ export class Road implements OwnRoad {
       if (isMarked) {
         // Where another road joins, the line has gaps.
         if (!joined.right.has(from + k) || (k >> 1) % 2) line(() => 1.86, isWide(kind) ? 0.26 : 0.14, closed(true, before, from + k));
-        if (hasTwoHalves(a, b) || !(level.far.has(before) || level.far.has(from + k)) || (k >> 1) % 2) line((s) => s.left + 0.45, 0.16, hasTwoHalves(a, b) ? undefined : closed(false, before, from + k));
+        if (hasTwoHalves(a, b) || !(level.far.has(before) || level.far.has(from + k)) || (k >> 1) % 2) line((s) => (hasTwoHalves(a, b) ? s.left : s.far) + 0.45, 0.16, hasTwoHalves(a, b) ? undefined : closed(false, before, from + k));
       }
       if (hasTwoHalves(a, b)) {
-        line((s) => s.middle - 0.45);
+        if (a.left - a.middle > 0.25 && b.left - b.middle > 0.25) line((s) => s.middle - 0.45);
         if (!level.far.has(before) && !level.far.has(from + k) && (!joined.far.has(from + k) || (k >> 1) % 2)) line((s) => s.far + (kind === 'motorway' ? 2.9 : 0.6), 0.24, closed(false, before, from + k));
       }
       if (a.left - a.middle > 2 && b.left - b.middle > 2) {

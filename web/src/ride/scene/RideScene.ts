@@ -442,11 +442,11 @@ export class RideScene {
   private drive(at: number, origin: Origin, seconds: number, sideways: number): void {
     const { path, scenery, carLights } = this;
     carLights.clear();
-    const list = carsAt(at, this.options.isCalm ? 0 : seconds, (i) => scenery.aboutRoad(i)?.kind).flatMap(({ ahead, side, way, shade, id }) => {
+    const list = carsAt(at, this.options.isCalm ? 0 : seconds, (i) => scenery.aboutRoad(i)?.kind).flatMap(({ ahead, side, way, shade, id, size: whole }) => {
       const { stop } = this.course;
       // Nobody drives through a barrier.
       const isStopped = stop?.layout.isBlocked && (way > 0 || !stop.layout.isWide);
-      const size = (isStopped ? Math.max(0, Math.min(1, (stop.at - 40 - at - ahead) / 20)) : 1) * (isBetween({ side }) ? 1 - sideways : 1);
+      const size = whole * (isStopped ? Math.max(0, Math.min(1, (stop.at - 40 - at - ahead) / 20)) : 1) * (isBetween({ side }) ? 1 - sideways : 1);
       if (size < 0.05) return [];
       const ring = way < 0 ? scenery.ringAt(at + ahead) : undefined;
       // Whoever comes towards the truck goes around the other part of a ring.
