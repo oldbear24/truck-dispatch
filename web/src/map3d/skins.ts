@@ -3,6 +3,40 @@ import { type IUniform, MeshLambertMaterial } from 'three';
 /** How much the lamps are on, from 0 to 1. All materials share it. */
 export const lamps: IUniform<number> = { value: 0 };
 
+/**
+ * The ground by its height above the sea: brown grass above the last trees, then grey rock, and snow on the tops. Steep walls are rock.
+ * Roads and water keep their colour. `more` adds something to the shader before that.
+ */
+export function groundSkin(more: (shader: Parameters<MeshLambertMaterial['onBeforeCompile']>[0]) => void = () => {}): MeshLambertMaterial {
+  const material = new MeshLambertMaterial();
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nvarying float vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = (modelMatrix * vec4(position, 1.0)).xyz;\nvUp = normal.y;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vLand;
+        varying float vUp;
+        float dots(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+        float patches(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(dots(i), dots(i + vec2(1, 0)), f.x), mix(dots(i + vec2(0, 1)), dots(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        if (vLand.y > 1400.0) {
+          float broad = patches(vLand.xz * 0.0035) - 0.5, rough = patches(vLand.xz * 0.021) - 0.5;
+          float high = vLand.y + 420.0 * broad + 200.0 * rough;
+          vec3 c = diffuseColor.rgb;
+          // Only what is green or sand on the map: roads and water are neither.
+          float grows = smoothstep(0.0, 0.05, c.g - max(c.r * 0.96, c.b * 1.12));
+          float sand = smoothstep(0.08, 0.16, c.r - c.b);
+          vec3 rock = mix(vec3(0.17, 0.165, 0.155), vec3(0.33, 0.315, 0.29), clamp(0.5 + 0.9 * rough + 0.5 * broad, 0.0, 1.0));
+          vec3 found = mix(c, vec3(0.21, 0.215, 0.095) * (1.0 + 0.5 * rough), smoothstep(1850.0, 2250.0, high));
+          float bare = max(smoothstep(2350.0, 2750.0, high), 1.0 - smoothstep(0.72, 0.86, vUp + 0.12 * rough));
+          found = mix(found, rock, bare);
+          found = mix(found, vec3(0.83, 0.87, 0.92), smoothstep(2750.0, 3050.0, high) * smoothstep(0.6, 0.76, vUp + 0.1 * rough));
+          diffuseColor.rgb = mix(c, found, max(grows, sand));
+        }`);
+    more(shader);
+  };
+  return material;
+}
+
 /** Houses: a colour for each face, and windows that are drawn by the graphics card, so that they cost no triangles. */
 export function houseSkin(): MeshLambertMaterial {
   const material = new MeshLambertMaterial({ vertexColors: true });

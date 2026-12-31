@@ -6,7 +6,7 @@ import { type Block, TileMaker } from './make';
 import { decode, type Place, type Tile, type WayKind } from './tile';
 
 export type Order = { do: 'far'; key: string; x: number; y: number; pixels: number } | { do: 'begin'; map: string; heights: string; size: number; isByCard: boolean } | { do: 'block'; key: string; x: number; y: number; column: number; row: number; pixels: number; isNear: boolean } | { do: 'paint'; key: string; x: number; y: number; column: number; row: number; pixels: number };
-export interface Lane { kind: WayKind; points: Float32Array; isOneWay: boolean }
+export interface Lane { kind: WayKind; points: Float32Array; decks: Float32Array | null; isOneWay: boolean }
 export type Answer = { did: 'far'; key: string; x: number; y: number; far: Far; pixels: number; places: Place[] } | { did: 'block'; key: string; block: Block; picture: ImageBitmap; pixels: number; isNear: boolean; ms: number; paintMs: number } | { did: 'paint'; key: string; picture: ImageBitmap; pixels: number } | { did: 'tile'; x: number; y: number; places: Place[]; lanes: Lane[] } | { did: 'nothing'; key: string };
 
 const page = self as unknown as { onmessage: (e: MessageEvent<Order>) => void; postMessage: (answer: Answer, transfer?: Transferable[]) => void };
@@ -52,7 +52,7 @@ function makerOf(x: number, y: number): Promise<TileMaker | null> {
   // The last ones that were used stay.
   makers.delete(key);
   makers.set(key, maker);
-  for (const old of [...makers.keys()].slice(0, -7)) makers.delete(old);
+  for (const old of [...makers.keys()].slice(0, -9)) makers.delete(old);
   return maker;
 }
 
@@ -67,7 +67,9 @@ page.onmessage = async ({ data: order }) => {
       const { key, x, y, pixels } = order;
       const tile = await tileOf(x, y);
       if (!tile) return page.postMessage({ did: 'nothing', key });
-      const far = createFar(tile, x, y, relief!, pixels, isByCard);
+      // From not too far, one sees every single roof.
+      const houses = pixels >= 1024 ? (await makerOf(x, y))?.houseList : undefined;
+      const far = createFar(tile, x, y, relief!, pixels, isByCard, houses);
       return page.postMessage({ did: 'far', key, x, y, far, pixels, places: tile.places }, [far.picture, far.heights.buffer]);
     }
     const { key, x, y, column, row, pixels } = order;

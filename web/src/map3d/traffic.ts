@@ -7,7 +7,7 @@ import { widthOf } from './town';
 
 // Cars and trucks that drive on the real roads of the map. They are only there to give it life: the sample knows no real trips.
 
-interface Road { points: Float32Array; along: Float32Array; long: number; isOneWay: boolean; side: number; kmh: number; x: number; z: number }
+interface Road { points: Float32Array; decks: Float32Array | null; along: Float32Array; long: number; isOneWay: boolean; side: number; kmh: number; x: number; z: number }
 interface Vehicle { road: Road; at: number; way: 1 | -1; speed: number; isTruck: boolean }
 
 const box = (w: number, h: number, d: number, x: number, y: number) => new BoxGeometry(w, h, d).toNonIndexed().translate(x, y + h / 2, 0);
@@ -59,13 +59,13 @@ export class Traffic {
 
   /** The roads of a tile, whose corner is at a place in the large frame. */
   add(key: string, x: number, z: number, lanes: Lane[]): void {
-    const roads = lanes.flatMap(({ kind, points, isOneWay }): Road[] => {
+    const roads = lanes.flatMap(({ kind, points, decks, isOneWay }): Road[] => {
       const along = new Float32Array(points.length / 2);
       for (let i = 1; i < along.length; i++) along[i] = along[i - 1]! + Math.hypot(points[i * 2]! - points[i * 2 - 2]!, points[i * 2 + 1]! - points[i * 2 - 1]!);
       const long = along.at(-1)!;
       if (long < 30) return [];
       const middle = Math.floor(points.length / 4) * 2;
-      return [{ points, along, long, isOneWay, side: widthOf[kind] * (isOneWay ? 0.22 : 0.25), kmh: kind === 'motorway' ? 115 : kind === 'trunk' ? 80 : 52, x: x + points[middle]!, z: z + points[middle + 1]! }];
+      return [{ points, decks, along, long, isOneWay, side: widthOf[kind] * (isOneWay ? 0.22 : 0.25), kmh: kind === 'motorway' ? 115 : kind === 'trunk' ? 80 : 52, x: x + points[middle]!, z: z + points[middle + 1]! }];
     });
     this.tiles.set(key, { x, z, roads });
     for (const road of roads) for (const way of road.isOneWay ? [1] as const : [1, -1] as const) {
@@ -125,8 +125,9 @@ export class Traffic {
         else if (v.road.isOneWay) v.at = 0.1;
         else { v.way = v.way > 0 ? -1 : 1; v.at = Math.max(0.1, Math.min(v.road.long - 0.1, v.at)); }
       }
-      const { x, z, dx, dz } = this.placeOf(v, corners.get(v.road)!);
-      const y = heightAt(x, z);
+      const { x, z, dx, dz, deck } = this.placeOf(v, corners.get(v.road)!);
+      const land = heightAt(x, z);
+      const y = land === null ? null : Number.isNaN(deck) ? land : deck;
       if (y === null) { if (v === this.mine) this.mine = null; continue; }
       matrix.set(dx, 0, -dz, x - base.x, 0, 1, 0, y + 0.1, dz, 0, dx, z - base.z, 0, 0, 0, 1);
       if (v.isTruck) this.under[1].setMatrixAt(dark.trucks++, matrix);
@@ -142,14 +143,16 @@ export class Traffic {
     [dark.cars, dark.trucks].forEach((count, i) => { this.under[i]!.count = count; this.under[i]!.instanceMatrix.needsUpdate = true; });
   }
 
-  private placeOf({ road, at, way }: Vehicle, corner: { x: number; z: number }): { x: number; z: number; dx: number; dz: number } {
-    const { points, along } = road;
+  private placeOf({ road, at, way }: Vehicle, corner: { x: number; z: number }): { x: number; z: number; dx: number; dz: number; deck: number } {
+    const { points, along, decks } = road;
     let [low, high] = [0, along.length - 1];
     while (high - low > 1) { const m = (low + high) >> 1; if (along[m]! <= at) low = m; else high = m; }
     const long = along[high]! - along[low]! || 1;
     const t = (at - along[low]!) / long;
     const [ax, az, bx, bz] = [points[low * 2]!, points[low * 2 + 1]!, points[high * 2]!, points[high * 2 + 1]!];
     const [dx, dz] = [((bx - ax) / long) * way, ((bz - az) / long) * way];
-    return { x: corner.x + ax + (bx - ax) * t - dz * road.side, z: corner.z + az + (bz - az) * t + dx * road.side, dx, dz };
+    const [from, to] = decks ? [decks[low]!, decks[high]!] : [NaN, NaN];
+    const deck = Number.isNaN(from) ? to : Number.isNaN(to) ? from : from + (to - from) * t;
+    return { x: corner.x + ax + (bx - ax) * t - dz * road.side, z: corner.z + az + (bz - az) * t + dx * road.side, dx, dz, deck };
   }
 }

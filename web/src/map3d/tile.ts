@@ -27,6 +27,7 @@ const wayOf: Record<string, WayKind> = {
   motorway: 'motorway', trunk: 'trunk', primary: 'primary', secondary: 'secondary', tertiary: 'tertiary', residential: 'street', unclassified: 'street', living_street: 'street', motorway_link: 'ramp',
   trunk_link: 'ramp', primary_link: 'ramp', secondary_link: 'ramp', tertiary_link: 'ramp', track: 'track', pedestrian: 'path', rail: 'rail', tram: 'tram', light_rail: 'rail',
 };
+const waterKinds = { river: 1, stream: 1 };
 const waterOf: Record<string, WayKind> = { river: 'river', canal: 'river', stream: 'stream' };
 
 export const areaOf = (ring: Points): number => {
@@ -49,7 +50,8 @@ export function decode(bytes: ArrayBuffer, size: number): Tile {
     for (let i = 0; i < layer.length; i++) see(layer.feature(i), points);
   };
   const addWay = (kind: WayKind, points: Points, p: Record<string, unknown>) => {
-    const line = thin(points, 0.8);
+    // Roads keep all of their corners, because other roads begin there.
+    const line = kind in waterKinds ? thin(points, 0.8) : points;
     if (line.length >= 4) tile.ways.push({ kind, points: line, box: boxOf(line), isBridge: Boolean(p.is_bridge), isTunnel: Boolean(p.is_tunnel ?? p.tunnel), isOneWay: Boolean(p.oneway), isSiding: Boolean(p.service) });
   };
 

@@ -1,5 +1,7 @@
 import { chance } from '../ride/path';
 import type { Points } from '../ride/tiles';
+import { raise } from './bridges';
+import type { Edge } from './bridges';
 import { Grid } from './grid';
 import { areaOf, type Ground, grounds, type Tile, type Way, type WayKind } from './tile';
 
@@ -27,7 +29,7 @@ export const coreOf = (people: number) => (people < 1800 ? 0 : Math.min(3300, 4 
 
 /** One wagon that stands on a side track. */
 export interface Wagon { x: number; z: number; turn: number; luck: number }
-export interface Town { houses: House[]; ground: Grid; taken: Grid; wagons: Wagon[] }
+export interface Town { houses: House[]; ground: Grid; taken: Grid; wagons: Wagon[]; /** Roads that go over others. */ raised: Map<Way, Edge[]> }
 
 export function createTown(tile: Tile): Town {
   const { size } = tile;
@@ -45,6 +47,12 @@ export function createTown(tile: Tile): Town {
       const turn = ((Math.atan2(az - bz, bx - ax) % Math.PI) + Math.PI) % Math.PI;
       directions.line([ax, az, bx, bz], 40, 1 + Math.round((turn / Math.PI) * 250));
     }
+  }
+  // Banks need more room than the road on them.
+  const raised = raise(tile);
+  for (const [way, edges] of raised) for (const { ax, az, bx, bz, long, at } of edges) {
+    const lift = Math.max(at(0), at(long / 2), at(long));
+    if (lift > 0.2) taken.line([ax, az, bx, bz], widthOf[way.kind] / 2 + 1 + (way.isBridge ? 1 : lift * 1.5), road);
   }
   // Nobody lives on the island of a roundabout.
   for (const { points, box, kind } of tile.ways) {
@@ -209,7 +217,7 @@ export function createTown(tile: Tile): Town {
       }
     }
   }
-  return { houses, ground, taken, wagons };
+  return { houses, ground, taken, wagons, raised };
 }
 
 /** Metres from one track to the next, and the tracks beside one of the map. */

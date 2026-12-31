@@ -2,7 +2,7 @@ import { chance } from '../ride/path';
 import { placeOnMap, type Relief } from '../ride/relief';
 import type { Points } from '../ride/tiles';
 import type { Tile, WayKind } from './tile';
-import { coreOf } from './town';
+import { coreOf, type House, rectangle } from './town';
 
 // A whole tile of the map, seen from far away: one picture on one shape. Houses are only small roofs in the picture, and trees a pattern.
 
@@ -10,7 +10,7 @@ import { coreOf } from './town';
 export const farCells = 28;
 export interface Far { heights: Float32Array; picture: ImageBitmap }
 
-const green = { none: '#98a376', homes: '#97a277', works: '#a9a79f', shops: '#aba99f', school: '#a4a78e', meadow: '#96a968', park: '#87a062', scrub: '#839363', forest: '#587346', sand: '#cdbf98', paved: '#b1afa7', rails: '#9d958a', water: '#6b97b0' } as const;
+const green = { none: '#98a376', homes: '#a89a7c', works: '#a9a79f', shops: '#aba99f', school: '#a4a78e', meadow: '#96a968', park: '#87a062', scrub: '#839363', forest: '#587346', sand: '#cdbf98', paved: '#b1afa7', rails: '#9d958a', water: '#6b97b0' } as const;
 const fields = ['#c2b169', '#a7ae62', '#8fa45a', '#b39f72', '#c9bb7c', '#9cab60', '#a58e6c', '#b7b36a'];
 const roofs = ['#a4513a', '#964838', '#b0654a', '#7b4a3f', '#6a6764'];
 
@@ -22,19 +22,19 @@ function patternOf(kind: 'loose' | 'dense' | 'trees'): OffscreenCanvas {
   const size = 96;
   patterns.set(kind, canvas = new OffscreenCanvas(size, size));
   const c = canvas.getContext('2d')!;
-  const apart = kind === 'trees' ? 3 : kind === 'dense' ? 4 : 6;
+  const apart = kind === 'trees' ? 3 : kind === 'dense' ? 4 : 5;
   for (let a = 0; a < size / apart; a++) for (let b = 0; b < size / apart; b++) {
     const [luck, more] = [chance(a, b, 121), chance(a, b, 122)];
-    if (luck > (kind === 'trees' ? 0.62 : kind === 'dense' ? 0.8 : 0.5)) continue;
+    if (luck > (kind === 'trees' ? 0.62 : kind === 'dense' ? 0.88 : 0.6)) continue;
     c.fillStyle = kind === 'trees' ? (more < 0.5 ? 'rgba(52,78,44,0.5)' : 'rgba(122,146,84,0.34)') : roofs[Math.floor(more * roofs.length)]!;
     const [x, y] = [a * apart + luck * 1.4, b * apart + more * 1.4];
     if (kind === 'trees') c.fillRect(x, y, 1.8, 1.8);
-    else c.fillRect(x, y, kind === 'dense' ? 3.1 : 2.2, kind === 'dense' ? 2.5 : 1.8);
+    else c.fillRect(x, y, kind === 'dense' ? 3.3 : 2.8, kind === 'dense' ? 2.8 : 2.2);
   }
   return canvas;
 }
 
-export function createFar(tile: Tile, x: number, y: number, relief: Relief, pixels: number, isByCard: boolean): Far {
+export function createFar(tile: Tile, x: number, y: number, relief: Relief, pixels: number, isByCard: boolean, houses?: readonly House[]): Far {
   const { size } = tile;
   const frame = { left: x, top: y, size };
   const wide = farCells + 1;
@@ -63,12 +63,12 @@ export function createFar(tile: Tile, x: number, y: number, relief: Relief, pixe
       for (const [k, colour] of fields.entries()) { c.beginPath(); for (const a of tile.areas) if (a.ground === 'field' && Math.floor(a.shade * fields.length) === k) trace(a.rings); c.fillStyle = colour; c.fill('evenodd'); }
       continue;
     }
-    fill(kind, green[kind]);
+    fill(kind, kind === 'homes' && houses ? '#95a075' : green[kind]);
     if (kind === 'forest') fill(kind, patternIn('trees'));
-    if (kind === 'homes') fill(kind, patternIn('loose'));
+    if (kind === 'homes' && !houses) fill(kind, patternIn('loose'));
   }
   // The middle of a town is dense.
-  for (const { people, x: tx, z: tz, isPart } of tile.places) {
+  if (!houses) for (const { people, x: tx, z: tz, isPart } of tile.places) {
     const core = isPart ? 0 : coreOf(people);
     if (!core) continue;
     c.save();
@@ -99,6 +99,20 @@ export function createFar(tile: Tile, x: number, y: number, relief: Relief, pixe
     for (const { rings, area } of tile.buildings) if (area > 6000 === isLarge) trace(rings);
     c.fillStyle = colour;
     c.fill('evenodd');
+  }
+  if (houses) {
+    // First what lies in the shadow of the houses, and then their roofs, all of one colour together
+    const least = 1.5 / scale;
+    const draw = (list: readonly House[], colour: string, by: number, more: number) => {
+      c.beginPath();
+      for (const { x: hx, z: hz, turn, width, depth } of list) trace([rectangle(hx + by, hz - by * 0.3, turn, Math.max(least, width + more), Math.max(least, depth + more))]);
+      c.fillStyle = colour;
+      c.fill();
+    };
+    draw(houses.filter((h) => h.look !== 'shed'), 'rgba(40,46,32,0.34)', 4, 1);
+    const red = houses.filter((h) => h.roof !== 'flat');
+    for (const [k, colour] of roofs.entries()) draw(red.filter((_, i) => i % roofs.length === k), colour, 0, 0);
+    draw(houses.filter((h) => h.roof === 'flat'), '#a9adad', 0, 0);
   }
   return { heights, picture: canvas.transferToImageBitmap() };
 }

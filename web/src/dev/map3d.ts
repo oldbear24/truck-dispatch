@@ -11,7 +11,7 @@ setWorkerUrl(workerUrl);
 addProtocol('pmtiles', new Protocol().tile);
 
 const cities: Record<string, [lon: number, lat: number, zoom: number, bearing: number]> = {
-  'Hradec Králové': [15.8135, 50.2137, 15.7, 40], Prague: [14.4295, 50.0835, 15.6, -20], Salzburg: [13.0445, 47.8035, 15.4, 200], 'Zell am See': [12.7985, 47.3225, 14.9, 262], Bratislava: [17.1085, 48.1435, 15.5, 10],
+  'Hradec Králové': [15.8135, 50.2137, 15.7, 40], 'Großglockner': [12.8215, 47.1135, 13.9, 215], Prague: [14.4295, 50.0835, 15.6, -20], Salzburg: [13.0445, 47.8035, 15.4, 200], 'Zell am See': [12.7985, 47.3225, 14.9, 262], Bratislava: [17.1085, 48.1435, 15.5, 10],
 };
 const query = new URLSearchParams(location.search);
 const [lon, lat] = cities['Hradec Králové']!;

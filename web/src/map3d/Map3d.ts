@@ -8,7 +8,7 @@ import { type Frame, tileOf, zoom as tileZoom } from '../ride/path';
 import { createShape } from '../ride/scene/shapes';
 import { farCells } from './far';
 import { type Block, cells, heightIn, perTile } from './make';
-import { houseSkin, lamps } from './skins';
+import { groundSkin, houseSkin, lamps } from './skins';
 import type { Place } from './tile';
 import { Traffic } from './traffic';
 import type { Answer, Order } from './worker';
@@ -299,7 +299,7 @@ export class Map3d {
       const shown = this.fars.get(key);
       if (shown) shown.used = now;
       const sharp = (size * perMetre) / Math.max(1500, away - size * 0.6);
-      const pixels = sharp > 700 && !this.isSmall ? 2048 : sharp > 330 ? 1024 : 512;
+      const pixels = sharp > 480 && !this.isSmall ? 2048 : sharp > 230 ? 1024 : 512;
       if (this.empty.has(key) || this.orders.has(key) || this.orders.size >= (isCalm ? this.workers.length * 2 : 3)) continue;
       if (!shown || (isCalm && pixels > shown.pixels)) this.tell({ do: 'far', key, x, y, pixels }, x);
     }
@@ -319,11 +319,10 @@ export class Map3d {
     holes.minFilter = holes.magFilter = NearestFilter;
     holes.unpackAlignment = 1;
     holes.needsUpdate = true;
-    const material = new MeshLambertMaterial();
-    material.onBeforeCompile = (shader) => {
+    const material = groundSkin((shader) => {
       shader.uniforms.uHoles = { value: holes };
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uHoles;').replace('#include <map_fragment>', 'if (texture2D(uHoles, vMapUv).r > 0.5) discard;\n#include <map_fragment>');
-    };
+    });
     const mesh = new Mesh(gridOf(heights, farCells, size), material);
     mesh.position.set((x - left) * size - this.base.x, 0, (y - top) * size - this.base.z);
     this.dress(material, picture);
@@ -359,8 +358,8 @@ export class Map3d {
   private order(far: number, high: number): void {
     this.orderFar(high);
     // Single houses are worth it only from here on.
-    this.land.visible = this.moving.visible = far < 8200;
-    if (far > 7600) return void (far > 9500 && this.closeAll());
+    this.land.visible = this.moving.visible = far < 11_500;
+    if (far > 10_800) return void (far > 13_000 && this.closeAll());
     const { frame, camera, middle, reach } = this;
     const size = frame.size / perTile;
     const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -488,7 +487,7 @@ export class Map3d {
     group.position.set(x - this.base.x, 0, z - this.base.z);
 
     const shape = gridOf(heights, cells, size);
-    const ground = new Mesh(shape, new MeshLambertMaterial());
+    const ground = new Mesh(shape, groundSkin());
     ground.receiveShadow = true;
     this.dress(ground.material, picture);
 

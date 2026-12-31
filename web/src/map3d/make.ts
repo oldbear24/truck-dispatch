@@ -1,9 +1,10 @@
 import { chance } from '../ride/path';
 import { placeOnMap, type Relief } from '../ride/relief';
 import { type Box, type Points } from '../ride/tiles';
+import { addRaised, deckOf } from './bridges';
 import { addBuilding, addCar, addHouse, addWagon } from './houses';
 import { type Solid, SolidBuilder } from './solid';
-import { type Building, type Ground, grounds, type Place, type Tile, type WayKind } from './tile';
+import { type Building, type Ground, grounds, type Place, type Tile, type Way, type WayKind } from './tile';
 import { coreOf, createTown, type House, isRoad, rectangle, shifted, sideTracks, type Town, trackApart, widthOf } from './town';
 
 // One block of land, ready to be drawn: its shape, a picture of its ground, its houses and its trees. A tile has eight blocks along each side.
@@ -43,6 +44,8 @@ export class TileMaker {
       else this.houses.set(key, [house]);
     }
   }
+
+  get houseList(): readonly House[] { return this.town.houses; }
 
   private boxOf(column: number, row: number): Box {
     return [column * this.block, row * this.block, (column + 1) * this.block, (row + 1) * this.block];
@@ -95,6 +98,7 @@ export class TileMaker {
         }
       }
     }
+    for (const [way, edges] of this.town.raised) if (touches(reach(way.box, 5), box)) addRaised(to, way, widthOf[way.kind], edges, box, (x, z) => this.highAt(x, z), isNear);
     for (const wagon of this.town.wagons) if (wagon.x >= box[0] && wagon.x < box[2] && wagon.z >= box[1] && wagon.z < box[3]) addWagon(to, wagon, landAt(wagon.x, wagon.z));
     const solid = to.build();
     for (let i = 0; i < solid.position.length; i += 3) { solid.position[i] = solid.position[i]! - x0; solid.position[i + 2] = solid.position[i + 2]! - z0; }
@@ -133,7 +137,8 @@ export class TileMaker {
     spread(13, 31, (x, z, luck, shade) => {
       const ground = this.groundAt(x, z);
       const part = ground === 'park' ? 0.34 : ground === 'homes' ? 0.42 : ground === 'school' ? 0.25 : ground === 'none' ? 0.12 : ground === 'shops' || ground === 'works' ? 0.05 : ground === 'meadow' ? 0.035 : 0;
-      if (luck > part || !isFree(x, z, 2.6)) return;
+      // High up in the mountains, no tree grows any more.
+      if (luck > part || !isFree(x, z, 2.6) || landAt(x, z) > 1950 + 200 * shade) return;
       const more = ground === 'homes' ? 0.55 + 0.5 * shade : 0.8 + 0.5 * shade;
       if (shade > 0.86) add(fir, x, z, 6 * more, 13 * more, luck * 2);
       else add(leafy, x, z, 8 * more, 9.5 * more, (luck * 9) % 1);
@@ -228,7 +233,10 @@ export class TileMaker {
       c.drawImage(spotOf(isHard ? (kind < 0.5 ? '120,117,108' : '215,212,202') : kind < 0.3 ? '182,170,132' : kind < 0.62 ? '96,122,66' : '178,192,120'), x - wide / 2, z - high / 2, wide, high);
     }
 
-    const ways = this.tile.ways.filter((w) => !w.isTunnel && touches(reach(w.box, 16), box));
+    // Bridges are not painted on the ground, only their shadow.
+    const over = (w: Way) => w.isBridge && this.town.raised.has(w);
+    const near = this.tile.ways.filter((w) => !w.isTunnel && touches(reach(w.box, 16), box));
+    const ways = near.filter((w) => !over(w));
     const stroke = (points: Points, width: number, colour: string, dash: number[] = [], shift = 0) => {
       c.lineWidth = width;
       c.strokeStyle = colour;
@@ -246,7 +254,6 @@ export class TileMaker {
     const of = (...kinds: WayKind[]) => ways.filter((w) => kinds.includes(w.kind));
     c.lineCap = 'round';
     for (const { kind, points } of of('river', 'stream')) stroke(points, widthOf[kind], green.water);
-    for (const { points, isBridge } of ways.filter((w) => w.isBridge)) if (isBridge) stroke(points, 15, 'rgba(40,45,40,0.22)');
     // Tracks on their stones
     c.lineCap = 'butt';
     // Single sleepers and rails only from near by
@@ -287,6 +294,7 @@ export class TileMaker {
     for (const { points } of of('tram')) for (const side of [-0.75, 0.75]) stroke(points, 0.34, 'rgba(70,72,74,0.9)', [], side);
     c.setLineDash([]);
 
+    for (const { kind, points } of near.filter(over)) stroke(points, widthOf[kind] + 2, 'rgba(30,35,30,0.28)');
     // It is darker where a house touches the ground.
     for (const [more, strength] of [[3.4, 0.1], [1.4, 0.16]] as const) {
       c.fillStyle = `rgba(35,40,28,${strength})`;
@@ -306,9 +314,14 @@ export class TileMaker {
     return canvas.transferToImageBitmap();
   }
 
-  /** Roads on which others drive, in metres from the corner of the tile. */
-  lanes(): { kind: WayKind; points: Float32Array; isOneWay: boolean }[] {
-    return this.tile.ways.filter((w) => ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'].includes(w.kind) && !w.isTunnel).map(({ kind, points, isOneWay }) => ({ kind, isOneWay, points: new Float32Array(points) }));
+  /** Roads on which others drive, in metres from the corner of the tile. `decks` has the height above the sea where a road does not lie on the land. */
+  lanes(): { kind: WayKind; points: Float32Array; decks: Float32Array | null; isOneWay: boolean }[] {
+    return this.tile.ways.filter((w) => ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'].includes(w.kind) && !w.isTunnel).map((way) => {
+      const edges = this.town.raised.get(way);
+      if (!edges) return { kind: way.kind, isOneWay: way.isOneWay, points: new Float32Array(way.points), decks: null };
+      const deck = deckOf(way, edges, (x, z) => this.highAt(x, z));
+      return { kind: way.kind, isOneWay: way.isOneWay, points: new Float32Array(deck.flatMap((p) => [p.x, p.z])), decks: new Float32Array(deck.map((p) => (p.lift > 0.2 ? p.y + 0.2 : NaN))) };
+    });
   }
 }
 
