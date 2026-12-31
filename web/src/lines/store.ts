@@ -1,4 +1,4 @@
-import type { Line, LineOrder } from './api';
+import type { CarrierModel, Line, LineOrder } from './api';
 
 /** The loads of one order at the stop where it leaves by train. Those that have a place on another train already are not among them. */
 export interface Pile {
@@ -34,8 +34,14 @@ export type Choice = ReadonlyMap<number, number>;
 /** The loads that go along, in the order of the wagons. */
 export const chosenLoads = (piles: readonly Pile[], choice: Choice, closesAt: number): number[] => piles.flatMap((p) => loadsBy(p, closesAt).slice(0, choice.get(p.order.id) ?? 0));
 
-/** As many loads as there are wagons, the most urgent orders first. Whether they are too heavy, only the server knows. */
-export function fill(piles: readonly Pile[], wagons: number, closesAt: number): Choice {
-  let free = wagons;
-  return new Map(piles.map((p) => { const n = Math.min(free, loadsBy(p, closesAt).length); free -= n; return [p.order.id, n]; }));
+/** As many loads as the train takes, the most urgent orders first. */
+export function fill(piles: readonly Pile[], { maxLoads, maxTonnes, emptyTonnes }: Pick<CarrierModel, 'maxLoads' | 'maxTonnes' | 'emptyTonnes'>, closesAt: number): Choice {
+  let [free, tonnes] = [maxLoads, maxTonnes];
+  return new Map(piles.map((p) => {
+    const each = p.order.tonnes + emptyTonnes;
+    const n = Math.min(free, loadsBy(p, closesAt).length, Math.floor(tonnes / each));
+    free -= n;
+    tonnes -= n * each;
+    return [p.order.id, n];
+  }));
 }

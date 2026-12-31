@@ -76,7 +76,7 @@ export function LoadTrain({ line, carrier, paint, now, onPlanned }: Props) {
       <section className="piles" aria-label={`Loads at ${stop.name}`}>
         <div className="piles-head">
           <h3>Loads at {stop.name}</h3>
-          <button type="button" className="plain" onClick={() => setChoice(fill(piles, model.maxLoads, closesAt))}>Load as much as fits</button>
+          <button type="button" className="plain" onClick={() => setChoice(fill(piles, model, closesAt))}>Load as much as fits</button>
           <button type="button" className="plain" onClick={() => setChoice(new Map())}>Unload all</button>
         </div>
         {piles.length === 0 && <p className="hint">Nothing is here yet. Take an order and let trucks bring its loads.</p>}

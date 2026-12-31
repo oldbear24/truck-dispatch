@@ -32,8 +32,11 @@ describe('the loads for a train', () => {
   });
 
   it('fill the wagons', () => {
-    expect(chosenLoads(piles, fill(piles, 3, 50), 50)).toEqual([21, 22, 11]);
-    expect(chosenLoads(piles, fill(piles, 20, 50), 50)).toHaveLength(5);
+    const filled = (maxLoads: number, maxTonnes: number) => chosenLoads(piles, fill(piles, { maxLoads, maxTonnes, emptyTonnes: 18 }, 50), 50);
+    expect(filled(3, 720)).toEqual([21, 22, 11]);
+    expect(filled(20, 720)).toHaveLength(5);
+    // Each load has 38 t with its wagon.
+    expect(filled(20, 100)).toEqual([21, 22]);
   });
 });
 
