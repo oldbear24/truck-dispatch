@@ -22,6 +22,9 @@ import (
 // ErrSightClosed is for a load that would arrive while no road leads to its goal.
 var ErrSightClosed = errors.New("this place is closed in winter, and the van would not be there in time")
 
+// ErrSightForVans is for an empty trip to a sight that this vehicle cannot make.
+var ErrSightForVans = errors.New("only a van in the city beside it can drive there")
+
 // SpecialPlace is a sight, as everybody may know it.
 type SpecialPlace struct {
 	ID       string   `json:"id"`
@@ -78,6 +81,29 @@ func (g *Game) sightWays(city string) (ways []way) {
 		}
 	}
 	return ways
+}
+
+// toSight plans an empty trip to a sight, just to see it. That works only for a van in the
+// city that it belongs to, because the roads between the cities are not known for vans.
+func (g *Game) toSight(ctx context.Context, w whereabouts, p plan) (plan, error) {
+	sight := p.to
+	all := places.Sights()
+	p.to = all[slices.IndexFunc(all, func(s places.Sight) bool { return s.ID == sight })].City
+	switch {
+	case w.vehicle.ID != sim.Van.ID || w.city != p.to:
+		return plan{}, ErrSightForVans
+	case w.place == sight && w.stop == nil:
+		return plan{}, ErrSameCity
+	}
+	var road leg
+	var err error
+	if w.stop != nil {
+		road, err = g.roadFromStop(ctx, w.stop.StopRef, sight, roadClass[w.vehicle.ID])
+	} else {
+		road, err = g.road(ctx, way{w.place, sight, roadClass[w.vehicle.ID]})
+	}
+	p.legs = []leg{road}
+	return p, g.whyNoRoad(err, p.from, p.to)
 }
 
 // offerSightLoads puts a load for each sight of a city on the market, if it is time for one.

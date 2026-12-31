@@ -169,7 +169,7 @@ type querier interface {
 type Order struct {
 	TruckID   int64  `json:"truckId"`
 	FreightID int64  `json:"freightId"` // 0 drives empty
-	To        string `json:"to"`        // only for empty trips
+	To        string `json:"to"`        // only for empty trips: a city, or a sight near the van
 	Next      bool   `json:"next"`      // only for quotes: after the trip that the truck is on
 
 	// Start is the place or the stop where the trip begins in the quote that the player has
@@ -505,6 +505,9 @@ func (g *Game) prepare(ctx context.Context, companyID int64, o Order) (plan, err
 		if p.fetch != nil {
 			return p, nil
 		}
+		if isSight(p.to) {
+			return g.toSight(ctx, w, p)
+		}
 		if p.to == p.from && w.stop == nil && !isSight(p.start) {
 			return plan{}, ErrSameCity
 		}
@@ -576,7 +579,7 @@ func (g *Game) complete(ctx context.Context, tx pgx.Tx, companyID int64, o Order
 	if o.TrailerID != 0 && (p.trailer == nil || p.trailer.ID != o.TrailerID) {
 		return plan{}, ErrNewPlan
 	}
-	if p.freight != nil && g.closedUntil(p.freight.toPlace, p.arrives(g.clock)) != nil {
+	if goal := p.legs[len(p.legs)-1].ToPlace; goal != nil && g.closedUntil(*goal, p.arrives(g.clock)) != nil {
 		return plan{}, ErrSightClosed
 	}
 	return p, p.lost

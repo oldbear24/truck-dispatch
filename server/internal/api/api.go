@@ -499,6 +499,7 @@ var statusOf = []struct {
 	{game.ErrWaits, http.StatusConflict},
 	{game.ErrStopsSoon, http.StatusConflict},
 	{game.ErrSightClosed, http.StatusConflict},
+	{game.ErrSightForVans, http.StatusConflict},
 	{game.ErrPaused, http.StatusConflict},
 	{game.ErrNotPaused, http.StatusConflict},
 	{game.ErrNoCityNear, http.StatusServiceUnavailable},

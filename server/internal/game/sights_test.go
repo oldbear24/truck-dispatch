@@ -264,6 +264,50 @@ func TestTheHighestRoadIsClosedInWinter(t *testing.T) {
 }
 
 // A load that somebody gives back waits again, as long as it would have waited.
+// Somebody only wants to see it. That costs the way, and brings no card.
+func TestVanDrivesToASightWithoutALoad(t *testing.T) {
+	w := inSalzburg(t)
+	const truck, van = 1, 2
+	for name, o := range map[string]Order{"a truck": {TruckID: truck, To: "hallstatt"}, "a sight near another city": {TruckID: van, To: "bastei"}} {
+		if _, err := w.Quote(t.Context(), w.ours, o); !errors.Is(err, ErrSightForVans) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	before := w.cash()
+	q, err := w.Quote(t.Context(), w.ours, Order{TruckID: van, To: "hallstatt"})
+	must(t, err)
+	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: van, To: "hallstatt"}, key(1)))
+	if x := w.vehicle(van).Trip; x.To != "salzburg" || x.Cargo != nil || len(x.Legs) != 1 || *x.Legs[0].ToPlace != "hallstatt" {
+		t.Errorf("trip = %+v", x)
+	}
+	if v := w.comes(van); v.CityID == nil || *v.CityID != "salzburg" || *v.PlaceID != "hallstatt" {
+		t.Fatalf("van = %+v", v)
+	}
+	if paid := w.cash() - before; paid >= 0 || paid != q.Profit {
+		t.Errorf("it has cost %d, and the plan said %d", paid, q.Profit)
+	}
+	if _, err := w.Quote(t.Context(), w.ours, Order{TruckID: van, To: "hallstatt"}); !errors.Is(err, ErrSameCity) {
+		t.Errorf("where it stands already: %v", err)
+	}
+	// From one to the next, and home.
+	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: van, To: "grossglockner"}, key(2)))
+	if v := w.comes(van); *v.PlaceID != "grossglockner" {
+		t.Fatalf("van = %+v", v)
+	}
+	must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: van, To: "salzburg"}, key(3)))
+	if v := w.comes(van); *v.PlaceID != w.main("salzburg") || len(w.postcards(w.ours).Cards) != 0 || len(w.messages(w.ours)) != 0 {
+		t.Errorf("van = %+v, cards = %+v", v, w.postcards(w.ours).Cards)
+	}
+	w.goTo(3*sim.DaysInSeason + 1)
+	if _, err := w.Quote(t.Context(), w.ours, Order{TruckID: van, To: "grossglockner"}); !errors.Is(err, ErrSightClosed) {
+		t.Errorf("in winter: %v", err)
+	}
+	if _, err := w.Quote(t.Context(), w.ours, Order{TruckID: van, To: "hallstatt"}); err != nil {
+		t.Errorf("the others are open: %v", err)
+	}
+	w.wantBooksInOrder()
+}
+
 func TestSightLoadComesBack(t *testing.T) {
 	w := inSalzburg(t)
 	w.quiet()
