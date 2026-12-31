@@ -5,6 +5,7 @@ import { Protocol } from 'pmtiles';
 import { styleFor } from '../map/style';
 import type { Season } from '../yard/outside';
 import { begins, Map3d, pitchAt, whole } from '../map3d/Map3d';
+import { sampleYards } from './yards3d';
 
 // A sample of the big map in 3D. It is a page of its own and not a part of the game yet.
 
@@ -41,7 +42,7 @@ const map = new MapLibre({
   // The nearer one is, the more the map tilts.
   transformCameraUpdate: ({ zoom, pitch }) => ({ pitch: pitchFor(zoom, pitch) }),
 });
-const land = new Map3d(map, { map: `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights` }, [lon, lat], season);
+const land = new Map3d(map, { map: `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights` }, [lon, lat], season, sampleYards);
 land.rest = Number(query.get('rest')) || 0;
 land.hasGuest = true;
 Object.assign(window, { sample: { map, land } });

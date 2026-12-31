@@ -205,6 +205,28 @@ export function setWeather(snow: number, wet: number, sky: Rgb): void {
   flakes.color.copy(outdoors.uSky.value).lerp(new Color('#ffffff'), 0.8);
 }
 
+/** Light and weather at another place, such as the map in 3D. */
+export interface Outdoors { lamps: number; snow: number; wet: number; sky: Rgb }
+/** Draws something under another light and another weather. All pictures share these materials, so everything is as before afterwards. */
+export function under({ lamps: amount, snow, wet, sky }: Outdoors, draw: () => void): void {
+  const { uSnow, uWet, uSky } = outdoors;
+  const [oldLamps, oldMuseum, oldSnow, oldWet, oldSky, oldPool] = [lamps.value, museumLight.value, uSnow.value, uWet.value, uSky.value.clone(), pool.color.clone()];
+  const lights = [halo, pool].map(({ opacity, visible }) => ({ opacity, visible }));
+  setLamps(amount);
+  uSnow.value = snow;
+  uWet.value = wet;
+  uSky.value.setRGB(...sky, SRGBColorSpace);
+  pool.color.setScalar(1 - 0.4 * snow);
+  try {
+    draw();
+  } finally {
+    [lamps.value, museumLight.value, uSnow.value, uWet.value] = [oldLamps, oldMuseum, oldSnow, oldWet];
+    uSky.value.copy(oldSky);
+    pool.color.copy(oldPool);
+    [halo, pool].forEach((material, i) => Object.assign(material, lights[i]));
+  }
+}
+
 /** Tells the snow how far the yard reaches. */
 export const setGround = ({ left, back }: YardPlan): void => void outdoors.uYard.value.set(left + 0.4, back + 0.4);
 

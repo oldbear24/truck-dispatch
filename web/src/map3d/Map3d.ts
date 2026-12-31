@@ -6,6 +6,7 @@ import {
 import { LngLat, type LngLatLike, type Map as MapLibre, Point } from 'maplibre-gl';
 import { isSlow, type OnLand, type YardOnLand, yardsPlaced } from '../map/land';
 import type { Light } from '../yard/light';
+import { type Outdoors, under } from '../yard/models/materials';
 import { plans } from '../yard/plan';
 import { lightFor, natureOf, type Outside, type Season, weatherOf } from '../yard/outside';
 import { Fleet } from './fleet';
@@ -171,11 +172,13 @@ export class Map3d {
     this.mist = weather.fog;
     lamps.value = light.lamps;
     snow.value = weather.snow;
+    this.outdoors = { lamps: light.lamps, snow: weather.snow, wet: weather.rain, sky: light.horizon };
     this.bright = Math.min(1, 0.2 + light.sunPower / 3);
     this.plain.material.color.set('#94a071').lerp(new Color('#e8edf0'), weather.snow).multiplyScalar(this.bright);
     if (before.distanceTo(this.from) > 0.012) this.shadowAt = null;
   }
   private mist = 0;
+  private outdoors: Outdoors = { lamps: 0, snow: 0, wet: 0, sky: [0, 0, 0] };
   private toLand = (at: readonly [number, number]): { x: number; z: number } => {
     const [x, y] = tileOf(at);
     return { x: (x - this.frame.left) * this.frame.size, z: (y - this.frame.top) * this.frame.size };
@@ -269,7 +272,7 @@ export class Map3d {
     this.planes.step(seconds, this.traffic.quick, this.middle, this.horizon * 0.6, this.heightAt, this.base, this.bright, this.lean);
     this.showGame(now, seconds);
     // It is drawn a little before one sees it, so that the land goes to the graphics card bit by bit and not all at once.
-    this.renderer.render(this.scene, this.camera);
+    under(this.outdoors, () => this.renderer.render(this.scene, this.camera));
     this.times.push(performance.now() - start);
     if (this.times.length < 30) return;
     const { render } = this.renderer.info;
