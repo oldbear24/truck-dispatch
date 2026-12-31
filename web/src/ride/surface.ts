@@ -1,7 +1,7 @@
 import type { Path } from './path';
 import { besideWay, type MeshBuilder, type Near, type Tone } from './pieces';
 import { naturalAt, type Relief } from './relief';
-import type { Box, Land, Line, Points } from './tiles';
+import { type Area, type Box, isInside, type Land, type Line, type Points } from './tiles';
 
 // The surface of the land in metres on the screen: triangles that are small near the road and large everywhere else. Whatever lies on
 // it is cut along the edges of these triangles, so that it lies exactly on them.
@@ -10,6 +10,8 @@ import type { Box, Land, Line, Points } from './tiles';
 export interface Bed {
   /** Height of the land under a sample of the road. */
   groundAt: (sample: number) => number;
+  isBridge: (sample: number) => boolean;
+  isTunnel: (sample: number) => boolean;
   /** Where the asphalt ends on the left, which is below 0, and on the right. */
   edgesAt: (sample: number) => { far: number; right: number };
   /** Whether the land has a hole here, because a tunnel begins. */
@@ -28,6 +30,12 @@ const tiny = 1;
 const armsReach = 34;
 /** The land under and beside the road is as high as told by the road: this far to the right and to the left. */
 const flat = { right: 26, left: 44 };
+/** Around water, the land is flat for so many metres, and goes up to its own height within so many more. */
+const [shore, shoreSlope] = [24, 60];
+/** So far from the road, a shore has small triangles, too. */
+const shoresSeen = 170;
+/** A river that falls more than this for each metre is left out. */
+const steepRiver = 0.12;
 /** Beside it, small triangles go this far. */
 const fineReach = 50;
 const smooth = (t: number) => { const v = Math.max(0, Math.min(1, t)); return v * v * (3 - 2 * v); };
@@ -40,6 +48,7 @@ export class Surface {
   private sizes = new Map<number, number>();
   private lids = new Map<number, number | null>();
   private rivers = new WeakMap<Line, Float64Array>();
+  private lakes = new WeakMap<Area, number | null>();
   /** Metres of the smallest triangle. */
   private readonly unit: number;
 
@@ -62,51 +71,80 @@ export class Surface {
     const { points } = line;
     const beside = [0, 50, 100].flatMap((far) => (far ? [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [Math.cos((k * Math.PI) / 4) * far, Math.sin((k * Math.PI) / 4) * far] as const) : [[0, 0] as const]));
     const low = Float64Array.from({ length: points.length / 2 }, (_, i) => Math.min(...beside.map(([dx, dz]) => this.natural(points[i * 2]! + dx, points[i * 2 + 1]! + dz))));
-    levels = runningDown(low);
+    levels = runningDown(low, Float64Array.from(low, (_, i) => this.lowestRoadAt(points[i * 2]!, points[i * 2 + 1]!)));
     this.rivers.set(line, levels);
     return levels;
   }
 
-  /** The land with its rivers and lakes, which do not lean to a side. */
-  private withWater(x: number, z: number): number {
-    const own = this.natural(x, z);
-    if (!this.relief) return own;
-    const reach = 90;
-    const box: Box = [x - reach, z - reach, x + reach, z + reach];
-    let [best, river] = [reach, own];
-    let lake = Infinity;
-    for (const { lines, areas } of this.landsAt(box)) {
-      for (const line of lines) {
-        const { kind, points, box: b } = line;
-        if (kind !== 'river' || b[0] > box[2] || b[2] < box[0] || b[1] > box[3] || b[3] < box[1]) continue;
-        for (let i = 2; i < points.length; i += 2) {
-          const [ax, az, bx, bz] = [points[i - 2]!, points[i - 1]!, points[i]!, points[i + 1]!];
-          const [dx, dz] = [bx - ax, bz - az];
-          const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-          const d = Math.hypot(ax + dx * t - x, az + dz * t - z);
-          if (d >= best) continue;
-          const levels = this.levelsOf(line);
-          [best, river] = [d, levels[i / 2 - 1]! + (levels[i / 2]! - levels[i / 2 - 1]!) * t];
-        }
-      }
-      for (const { ground, box: b } of areas) {
-        if (ground !== 'water' || b[2] - b[0] < 50 || b[3] - b[1] < 50 || b[2] - b[0] > 500 || b[3] - b[1] > 500) continue;
-        const away = Math.max(b[0] - x, x - b[2], b[1] - z, z - b[3]);
-        if (away > 50) continue;
-        const level = this.natural((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
-        lake = Math.min(lake, level + (own - level) * smooth(away / 50));
-      }
+  /** Water beside the road is never higher than it. */
+  private lowestRoadAt(x: number, z: number): number {
+    return this.near.within([x, z, x, z], 45).reduce((low, i) => (i % 3 || this.bed.isTunnel(i) ? low : Math.min(low, this.bed.groundAt(i) - 0.4)), Infinity);
+  }
+
+  /** How high the river of a line is at each of its points, and whether a part of it falls like a waterfall, which one would see as a blue ribbon on a hill. */
+  isTooSteep(line: Line, i: number): boolean {
+    const levels = this.levelsOf(line);
+    const { points } = line;
+    return Math.abs(levels[i + 1]! - levels[i]!) > steepRiver * Math.hypot(points[i * 2 + 2]! - points[i * 2]!, points[i * 2 + 3]! - points[i * 2 + 1]!);
+  }
+
+  /** The level of a lake: that of its lowest shore, or null for a river that is drawn as an area. The river of its line goes down in it. */
+  private lakeOf(area: Area, lines: readonly Line[]): number | null {
+    let level = this.lakes.get(area);
+    if (level === undefined) {
+      const [ring] = area.rings;
+      const isRiver = lines.some(({ kind, points }) => { if (kind !== 'river') return false; for (let i = 0; i < points.length; i += 2) if (isInside(area.rings, points[i]!, points[i + 1]!)) return true; return false; });
+      level = isRiver || !ring ? null : ring.reduce((low, _, i) => (i % 2 ? low : Math.min(low, this.natural(ring[i]!, ring[i + 1]!), this.lowestRoadAt(ring[i]!, ring[i + 1]!))), Infinity);
+      this.lakes.set(area, level);
     }
-    if (lake < Infinity) return lake;
-    if (best >= reach) return own;
-    // A river lies a little lower than the land beside it.
-    const level = Math.min(river, own) - 1.2;
-    return level + (own - level) * smooth((best - 14) / (reach - 14));
+    return level;
+  }
+
+  /** The water beside a place: its level, and how many metres it is away. */
+  private waterAt(x: number, z: number): { level: number; away: number } | null {
+    const reach = shore + shoreSlope;
+    const box: Box = [x - reach, z - reach, x + reach, z + reach];
+    const touches = (b: Box) => b[0] < box[2] && b[2] > box[0] && b[1] < box[3] && b[3] > box[1];
+    const lands = this.landsAt(box);
+    const lines = lands.flatMap((land) => land.lines);
+    // All rivers close by count, or there would be a step where one goes on in the next tile of the map.
+    let [sum, weights, away] = [0, 0, Infinity];
+    for (const line of lines) {
+      const { kind, points, box: b } = line;
+      if (kind !== 'river' || line.isTunnel || !touches(b)) continue;
+      let [best, level] = [reach, 0];
+      for (let i = 2; i < points.length; i += 2) {
+        const [ax, az, bx, bz] = [points[i - 2]!, points[i - 1]!, points[i]!, points[i + 1]!];
+        const [dx, dz] = [bx - ax, bz - az];
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+        const d = Math.hypot(ax + dx * t - x, az + dz * t - z);
+        if (d >= best) continue;
+        const levels = this.levelsOf(line);
+        [best, level] = [d, levels[i / 2 - 1]! + (levels[i / 2]! - levels[i / 2 - 1]!) * t];
+      }
+      if (best >= reach) continue;
+      const weight = 1 / (best + 3) ** 3;
+      [sum, weights, away] = [sum + level * weight, weights + weight, Math.min(away, Math.max(0, best - 3.5))];
+    }
+    let found = weights ? { level: sum / weights, away } : null;
+    for (const area of lands.flatMap((land) => land.areas)) {
+      if (area.ground !== 'water' || !touches(area.box) || Math.max(area.box[2] - area.box[0], area.box[3] - area.box[1]) < 14) continue;
+      const far = isInside(area.rings, x, z) ? 0 : awayFrom(area.rings, x, z);
+      if (far >= reach) continue;
+      const level = this.lakeOf(area, lines);
+      if (level === null) {
+        if (found) found.away = Math.min(found.away, far);
+      } else if (!found || far < found.away || (far === found.away && level < found.level)) found = { level, away: far };
+    }
+    return found;
   }
 
   /** How high the land is where triangles meet, with the bed of the road in it. */
   private corner(x: number, z: number): number {
-    const own = this.withWater(x, z);
+    const land = this.natural(x, z);
+    const water = this.relief ? this.waterAt(x, z) : null;
+    // The land comes down to a lake, and a river has a small flat valley.
+    const own = water ? water.level - (water.away > 0 ? 0 : 0.1) + (land - water.level) * smooth((water.away - shore) / shoreSlope) : land;
     const samples = this.near.within([x, z, x, z], 130);
     if (!samples.length) return own;
     const beside = besideWay(this.path, samples, x, z);
@@ -120,6 +158,13 @@ export class Surface {
       const [a, b] = [out(at) - 1.4 * this.unit, out(other) - 1.4 * this.unit];
       if (a < 0 && b < 0) ground = Math.min(ground, second);
       else ground += (second - ground) * (Math.max(0, a) / (Math.max(0, a) + Math.max(0, b)));
+    }
+    if (water && water.away < shore) {
+      // Water goes on close to the road, and through below a bridge.
+      const { far, right } = this.bed.edgesAt(at);
+      const out = Math.max(0, beside - right, far - beside) - 1.4 * this.unit;
+      if (this.bed.isBridge(at)) return Math.min(own, Math.max(ground, own - 3));
+      return ground + (own - ground) * smooth(out / 14);
     }
     const far = beside > 0 ? beside - flat.right : -beside - flat.left;
     return ground + (own - ground) * smooth(far / Math.min(95, 26 + 2 * Math.abs(own - ground)));
@@ -150,10 +195,19 @@ export class Surface {
       const long = this.unit * large;
       const box = [column * long, row * long, (column + 1) * long, (row + 1) * long] as const;
       const samples = this.near.within(box, fineReach);
-      size = !samples.length ? large : this.hasArms(this.near.within(box, armsReach)) ? tiny : small;
+      size = !samples.length ? (this.hasShore(box) ? small : large) : this.hasArms(this.near.within(box, armsReach)) ? tiny : small;
       this.sizes.set(key, size);
     }
     return size;
+  }
+
+  /** Whether there is water in a block or beside it, and not only water. */
+  private hasShore([left, top, right, bottom]: readonly [number, number, number, number]): boolean {
+    if (!this.relief || !this.near.within([left, top, right, bottom], shoresSeen).length) return false;
+    const [x, z] = [(left + right) / 2, (top + bottom) / 2];
+    const water = this.waterAt(x, z);
+    if (!water || water.away > (right - left) * 0.75 + shore * 0.5) return false;
+    return water.away > 0 || [[left, top], [right, top], [left, bottom], [right, bottom]].some(([a, b]) => (this.waterAt(a!, b!)?.away ?? 99) > 0);
   }
 
   /** Whether two parts of the way come close to each other at different heights. */
@@ -287,7 +341,7 @@ export class Surface {
         const heightAt = this.planeOf(i, k, size);
         // Where the road cuts through the bottom of a harbour, there is no water on the slope beside it.
         const [mx, mz] = [x + long / 2, z + long / 2];
-        const now = tone === 'water' && size !== large && Math.abs(heightAt(mx, mz) - this.withWater(mx, mz)) > 1.5 ? 'bank' : tone;
+        const now = tone === 'water' && size !== large && Math.abs(heightAt(mx, mz) - (this.waterAt(mx, mz)?.level ?? 0)) > 0.8 ? 'bank' : tone;
         const [a, b, c, d] = this.cornersOf(i, k, size);
         const isEven = Math.abs(a - b + c - d) < 0.01;
         for (const half of isEven ? [part] : [cut(part, 1, -1, z - x), cut(part, -1, 1, x - z)]) {
@@ -301,15 +355,31 @@ export class Surface {
   }
 }
 
-/** The line that never rises on the way to its lower end, and stays as close as possible to the heights. */
-export function runningDown(heights: Float64Array): Float64Array {
+/** The line that never rises on the way to its lower end, and stays as close as possible to the heights. Nowhere is it higher than `most`. */
+export function runningDown(heights: Float64Array, most?: Float64Array): Float64Array {
   const isDown = heights[0]! >= heights.at(-1)!;
   const along = isDown ? heights.slice() : heights.toReversed();
   const [lowest, highest] = [along.slice(), along.slice()];
   for (let i = 1; i < along.length; i++) lowest[i] = Math.min(lowest[i]!, lowest[i - 1]!);
   for (let i = along.length - 2; i >= 0; i--) highest[i] = Math.max(highest[i]!, highest[i + 1]!);
   const level = lowest.map((v, i) => (v + highest[i]!) / 2);
+  if (most) {
+    const cap = isDown ? most : most.toReversed();
+    for (let i = 0; i < level.length; i++) level[i] = Math.min(level[i]!, cap[i]!, i ? level[i - 1]! : Infinity);
+  }
   return isDown ? level : level.toReversed();
+}
+
+/** Metres from a place to the nearest edge of some rings. */
+function awayFrom(rings: readonly Points[], x: number, z: number): number {
+  let best = Infinity;
+  for (const ring of rings) for (let i = 0; i < ring.length; i += 2) {
+    const k = (i + 2) % ring.length;
+    const [ax, az, dx, dz] = [ring[i]!, ring[i + 1]!, ring[k]! - ring[i]!, ring[k + 1]! - ring[i + 1]!];
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    best = Math.min(best, Math.hypot(ax + dx * t - x, az + dz * t - z));
+  }
+  return best;
 }
 
 /** Keeps the side of a shape where a * x + b * z + c is above 0. */

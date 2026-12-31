@@ -170,7 +170,7 @@ describe('a short road in a city', async () => {
   });
 
   it('leaves out a sliver that touches no part of the land', () => {
-    const surface = new Surface(path, new Near(path), relief, { groundAt: () => 0, edgesAt: () => ({ far: -5.7, right: 2.3 }), isOpen: () => false, lidAt: () => null }, () => []);
+    const surface = new Surface(path, new Near(path), relief, { groundAt: () => 0, edgesAt: () => ({ far: -5.7, right: 2.3 }), isBridge: () => false, isTunnel: () => false, isOpen: () => false, lidAt: () => null }, () => []);
     const mesh = new MeshBuilder();
     const [x, z] = [column * size, row * size];
     surface.drape(mesh, [x, z, x + 1e-5, z + 9, x, z + 9], [0, 1, 2], [x, z], 'gravel');

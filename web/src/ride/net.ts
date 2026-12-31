@@ -14,6 +14,8 @@ export interface OwnRoad {
   /** Where its asphalt ends on the left, which is below 0, and on the right. */
   edgesAt: (sample: number) => { far: number; right: number };
   heightAt: (sample: number) => number;
+  /** The way crosses itself here at one height. */
+  isKnot: (sample: number) => boolean;
   /** How far it is from its place on the map, because a hairpin bend needs more room. */
   movedAt: (sample: number) => number;
   isBridge: (sample: number) => boolean;
@@ -885,6 +887,9 @@ export function isLoose({ ways, links, ties, arms }: Pick<Net, 'ways' | 'links' 
   return !((i === 0 || i === last) && (node < 0 || (arms.get(node) ?? 0) < 2));
 }
 
+/** What ends somewhere in a meadow is better not there at all, if it is not longer than this. */
+const longestLoose = (s: Strand) => (s.kind === 'rail' ? 500 : s.kind === 'ramp' ? 220 : s.isHalf || s.kind === 'motorway' || s.kind === 'dual' ? 90 : 260);
+
 /** Short pieces that lie alone somewhere are left out. */
 function dropLoose(net: Pick<Net, 'ways' | 'links' | 'ties' | 'arms'>, own: OwnRoad, heightAt: (n: number, i: number) => number): void {
   for (let round = 0; round < 6; round++) {
@@ -892,7 +897,7 @@ function dropLoose(net: Pick<Net, 'ways' | 'links' | 'ties' | 'arms'>, own: OwnR
     net.ways.forEach((s, n) => {
       for (const [from, to] of runsSeen(s)) {
         const long = s.along[to]! - s.along[from]!;
-        if (long > (s.kind === 'rail' || s.kind === 'ramp' ? 220 : 90) || !(isLoose(net, own, heightAt, n, from, 1) || isLoose(net, own, heightAt, n, to, -1))) continue;
+        if (long > longestLoose(s) || !(isLoose(net, own, heightAt, n, from, 1) || isLoose(net, own, heightAt, n, to, -1))) continue;
         for (let i = from; i < to; i++) s.hidden[i] = 2;
         isSame = false;
       }
@@ -1448,13 +1453,15 @@ function besideOwn(ways: readonly Strand[], own: OwnRoad, heightAt: (n: number, 
  * Small roads lie on the land. On the side of a mountain they would lean over like a ribbon, and nobody would build them there. A road like
  * that is left out from one junction to the next. Far from the truck one sees it less, so there it may lean more.
  */
-function leaveOutCrooked(ways: readonly Strand[], links: Net['links'], heightAt: (n: number, i: number) => number, landAt: (x: number, z: number) => number): void {
+function leaveOutCrooked(ways: readonly Strand[], links: Net['links'], own: OwnRoad, heightAt: (n: number, i: number) => number, landAt: (x: number, z: number) => number): void {
   ways.forEach((s, n) => {
     if (s.kind !== 'street' && s.kind !== 'track' && s.kind !== 'road') return;
     const last = s.x.length - 1;
     const isJunction = (k: number) => k === 0 || k === last || (s.node[k]! >= 0 && (links.get(s.node[k]!)?.length ?? 0) > 1);
     const isCrooked = (i: number): boolean => {
       if (s.sample[i]! < 0 || (s.sample[i + 1] ?? -1) < 0 || s.hidden[i]) return false;
+      // Where the own road crosses itself, nothing else has room.
+      if (Math.abs(s.side[i]!) < 24 && own.isKnot(Math.round(s.sample[i]!))) return true;
       const [dx, dz] = [s.x[i + 1]! - s.x[i]!, s.z[i + 1]! - s.z[i]!];
       const long = Math.hypot(dx, dz);
       if (long < 1.5) return false;
@@ -1965,7 +1972,7 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
   };
   endAtFirstHalf({ ways, ties });
   hideConflicts(ways, links, ties, bridges, own, highAt, (n, i) => land(ways[n]!, i));
-  leaveOutCrooked(ways, links, highAt, landAt);
+  leaveOutCrooked(ways, links, own, highAt, landAt);
   const open: Lifted['mouths'] = mouths.flatMap((mouth) => {
     const s = mouth.way;
     if (s.hidden[mouth.atStart ? 0 : s.x.length - 2]) return [];

@@ -146,7 +146,9 @@ export class Road implements OwnRoad {
     };
     const wide = average(Float64Array.from({ length: count }, (_, i) => reach(i)), () => 30);
     const soft = average(average(this.land, (i) => wide[i]!), (i) => wide[i]!);
-    this.level = average(gentle(soft, (i) => step * (wide[i]! > 30 ? steepest.motorway : steepest.street)), () => 9);
+    // In a hairpin bend, samples can be closer to each other than elsewhere.
+    const long = (i: number) => Math.min(step, ...[i - 1, i].filter((k) => k >= 0 && k + 1 < count).map((k) => Math.hypot(x[k + 1]! - x[k]!, z[k + 1]! - z[k]!)));
+    this.level = average(gentle(soft, (i) => long(i) * (wide[i]! > 30 ? steepest.motorway : steepest.street)), () => 9);
     this.loops = this.findLoops();
   }
 
@@ -373,8 +375,11 @@ export class Road implements OwnRoad {
   /** How much higher than its level a road is, some samples before a bridge. */
   private riseTo(bridge: number, far: number, over: number, level: number): number {
     const top = this.level[bridge]! + Math.min(bridgeHigh - over, rampHigh);
-    const line = top - rampSlope * (far < crest ? (far * far) / (2 * crest) : far - crest / 2);
-    const more = line - level;
+    const along = far < crest ? (far * far) / (2 * crest) : far - crest / 2;
+    // Down a hill, the road is steep already, so there it comes down to its level slowly.
+    const falls = far ? Math.max(0, (this.level[bridge]! - level) / far) : 0;
+    const slowly = Math.min(bridgeHigh - over, rampHigh) - Math.max(0.1, Math.min(rampSlope, 0.44 - falls)) * along;
+    const more = Math.min(top - rampSlope * along - level, slowly);
     const soft = more > foot ? more : more < -foot ? 0 : (more + foot) ** 2 / (4 * foot);
     // Down a long hill, it would never meet its level.
     return soft * smooth(Math.min(1, (rampLong - far) / 40));
@@ -489,6 +494,10 @@ export class Road implements OwnRoad {
     }
     if (doubts === this.doubts) this.profiles.set(i, sum);
     return sum;
+  }
+
+  isKnot(i: number): boolean {
+    return this.loops.some(({ low, high }) => Math.abs(i - low) < 7 && Math.abs(this.heightAt(high) - this.heightAt(low)) < 2);
   }
 
   movedAt(i: number): number {
