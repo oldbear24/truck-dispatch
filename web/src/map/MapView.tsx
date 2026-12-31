@@ -23,6 +23,8 @@ export interface Camera {
   goTo: (at: LngLat, shift?: [x: number, y: number], isShort?: boolean) => void;
   /** Goes so near that single streets can be seen. */
   goClose: (at: LngLat) => void;
+  /** Shows many roads as large as possible. */
+  showAll: (points: LngLat[]) => void;
   /** Whether the map shows the places of cities. */
   isNear: () => boolean;
 }
@@ -78,7 +80,7 @@ function Surface({ hasTiles, ref, cities, free, className = '', onMoved, tools, 
   }, [cities, hasTiles]);
 
   const camera = useMemo(() => map && cameraOf(map, cities, () => latest.current.free), [map, cities]);
-  useImperativeHandle(ref, () => camera ?? { settle() {}, reveal() {}, goTo() {}, goClose() {}, isNear: () => false }, [camera]);
+  useImperativeHandle(ref, () => camera ?? { settle() {}, reveal() {}, goTo() {}, goClose() {}, showAll() {}, isNear: () => false }, [camera]);
 
   return (
     <div className={`map-area ${className}${isFar ? ' is-far' : ''}`}>
@@ -138,6 +140,10 @@ function cameraOf(map: MapLibre, cities: City[], free: () => View): Camera & { h
     goClose: (at) => {
       isTouched = true;
       moveTo(at, Math.max(map.getZoom(), 13));
+    },
+    showAll: (points) => {
+      isTouched = true;
+      fit(points, 10);
     },
     isNear: () => isNear(map),
   };
