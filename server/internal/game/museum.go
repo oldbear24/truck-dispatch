@@ -353,6 +353,9 @@ func (g *Game) SetStands(ctx context.Context, companyID, yardID int64, stands []
 				if _, err := tx.Exec(ctx, `INSERT INTO museum_stand (yard_id, plot, stand, truck_id, since) VALUES ($1, $2, $3, $4, $5)`, y.id, b.Plot, i+1, *id, g.now()); err != nil {
 					return 0, err
 				}
+				if err := dogStays(ctx, tx, *id); err != nil {
+					return 0, err
+				}
 			}
 			return 0, nil
 		}))

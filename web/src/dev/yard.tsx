@@ -69,7 +69,7 @@ function Example() {
   return (
     <div style={{ position: 'fixed', inset: 0 }}>
       <YardView gameTime={number('hour', 14) * 3_600_000 + now} trucks={trucks} trailers={trailers} yard={size} plots={plots} openPlot={plot} onSelectPlot={(i) => setPlot(i === plot ? null : i)}
-        look={look} party={party} growth={query.has('growth') ? (number('growth') as SiteStep) : null} company={{ name: query.get('name') ?? 'Novák Trans', colours: ['#5fa23f', '#f3e6c3'] }}
+        look={look} dogAway={query.get('dogaway')} party={party} growth={query.has('growth') ? (number('growth') as SiteStep) : null} company={{ name: query.get('name') ?? 'Novák Trans', colours: ['#5fa23f', '#f3e6c3'] }}
         {...(query.has('slot') && { onSelectSlot: setSlot, openSlot: slot })}
         onSelectTruck={() => {}} onSelectTrailer={() => {}} isChristmas={query.has('christmas')}
         outside={{ season: (query.get('season') ?? 'summer') as Season, snow: number('snow'), snowfall: number('snowfall'), rain: number('rain'), fog: number('fog') }} />

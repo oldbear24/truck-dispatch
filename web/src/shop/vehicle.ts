@@ -7,11 +7,11 @@ const paintKeys = ['main', 'second', 'rims'] as const satisfies readonly (keyof 
 const slotNames = Object.keys(slots) as Slot[];
 
 /** A page that was open for days may not know the newest model or part. Then it shows what it knows. */
-export function vehicleOf({ model, type, look, name, plate, flags, shape }: Pick<Truck, 'model' | 'type' | 'look' | 'name' | 'plate' | 'flags' | 'shape'>): Vehicle {
+export function vehicleOf({ model, type, look, name, plate, flags, shape, hasDog, trip }: Pick<Truck, 'model' | 'type' | 'look' | 'name' | 'plate' | 'flags' | 'shape' | 'hasDog'> & { trip?: Truck['trip'] }): Vehicle {
   const known: VehicleId = vehicleModels.some((m) => m.id === model) ? model : type === 'van' ? 'flea' : 'bozena';
   const parts = Object.fromEntries(Object.entries(look?.parts ?? {}).filter(([slot, id]) => slot in slots && (id === null || partOf(id))));
   const windowFlags = flags?.filter((f): f is FlagId => (flagIds as readonly string[]).includes(f)) ?? [];
-  return { model: known, name, parts, paint: look?.paint ?? {}, sign: look?.sign || undefined, ...(plate && { plate }), ...(windowFlags.length > 0 && { flags: windowFlags }), ...(shape && { condition: { body: shape.body, 'tyres-1': shape.tyres, 'tyres-2': shape.tyres, 'tyres-3': shape.tyres } }) };
+  return { model: known, name, parts, paint: look?.paint ?? {}, sign: look?.sign || undefined, ...(plate && { plate }), ...(hasDog && { dog: trip ? 'wind' : 'sits' }), ...(windowFlags.length > 0 && { flags: windowFlags }), ...(shape && { condition: { body: shape.body, 'tyres-1': shape.tyres, 'tyres-2': shape.tyres, 'tyres-3': shape.tyres } }) };
 }
 
 /** All colours of a vehicle, also those that nobody has changed. */

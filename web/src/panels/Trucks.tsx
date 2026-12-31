@@ -23,6 +23,7 @@ import { type Draft, empty, shownIn } from '../shop/draft';
 import { Ownership } from '../shop/Ownership';
 import '../shop/shop.css';
 import { Showcase } from '../shop/Showcase';
+import { DogPart } from '../shop/DogPart';
 import { Studio } from '../shop/Studio';
 import { isSame, vehicleOf } from '../shop/vehicle';
 import { endsAt, findText, goalsText, loadText, standsText, truckState, whenReady } from '../text';
@@ -158,15 +159,15 @@ function Fleet({ fleet, finds, market, address, isPhone, now, drafts, newest, ho
         : address.isDiary && chosen !== undefined ? <Diary key={chosen} id={chosen} truck={fleet.find((t) => t.id === chosen)} />
         : trailer ? <TrailerDetails key={trailer.id} trailer={trailer} fleet={fleet} homeCity={homeCity} balance={rest.balance} onGone={onTrailerGone} />
         : chosenTrailer !== undefined ? <div className="scroll"><p className="hint" role="status">{fleet.length === 0 ? 'Looking for this trailer…' : 'This trailer is not here. Maybe it needs a moment to roll through the gate.'}</p></div>
-        : truck ? <Details key={truck.id} truck={truck} offers={market.usable.get(endOf(truck).city ?? '')?.filter((f) => f.vehicle === truck.type).length ?? 0} fleet={fleet} now={now} draft={drafts.get(truck.id) ?? empty} {...rest} />
+        : truck ? <Details key={truck.id} homeCity={homeCity} truck={truck} offers={market.usable.get(endOf(truck).city ?? '')?.filter((f) => f.vehicle === truck.type).length ?? 0} fleet={fleet} now={now} draft={drafts.get(truck.id) ?? empty} {...rest} />
         : fleet.length > 0 && <div className="scroll"><p className="hint" role="status">{chosen === newest ? 'Your new vehicle drives through the gate…' : 'This vehicle does not belong to your company.'}</p></div>}
     </Split>
   );
 }
 
-type DetailsProps = { truck: Truck; offers: number; draft: Draft } & Pick<Props, 'fleet' | 'yards' | 'speed' | 'now' | 'balance' | 'crew' | 'onCancelled' | 'onGone' | 'onDriver'>;
+type DetailsProps = { truck: Truck; offers: number; draft: Draft } & Pick<Props, 'homeCity' | 'fleet' | 'yards' | 'speed' | 'now' | 'balance' | 'crew' | 'onCancelled' | 'onGone' | 'onDriver'>;
 
-function Details({ truck, fleet, yards, offers, draft, speed, now, balance, crew, onCancelled, onGone, onDriver }: DetailsProps) {
+function Details({ truck, homeCity, fleet, yards, offers, draft, speed, now, balance, crew, onCancelled, onGone, onDriver }: DetailsProps) {
   const cityName = useCityName();
   const names = useNames();
   const { trip, number, type } = truck;
@@ -246,6 +247,7 @@ function Details({ truck, fleet, yards, offers, draft, speed, now, balance, crew
         <ServicePart truck={truck} />
         <ItsTrailer truck={truck} then={trailerAfter(truck) === truck.trailer ? undefined : trailerAfter(truck)} />
         {driver}
+        <DogPart truck={truck} fleet={fleet} homeCity={homeCity} />
         <Ownership truck={truck} balance={balance} onGone={onGone} />
       </div>
       {trip && (

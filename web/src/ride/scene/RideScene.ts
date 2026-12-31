@@ -298,7 +298,8 @@ export class RideScene {
     const side = course.sideAt(at);
     // One sees everything from the side. From behind, the view stays, unless somebody stands there.
     const there = (view: View): Pose | null => (view === 'beside' ? poseAt(this.look, aspect) : this.look === 'help' ? poseOverHelp(aspect) : null);
-    const poseOf = (view: View): Pose => { const pose = this.focus > 0 ? there(view) : null; return moved(pose ? between(poseFor(view, aspect), pose, this.focus) : poseFor(view, aspect), side, 4 * this.sway * Math.sin(now / 9000)); };
+    const [front] = this.truck.ends;
+    const poseOf = (view: View): Pose => { const pose = this.focus > 0 ? there(view) : null; return moved(pose ? between(poseFor(view, aspect, front), pose, this.focus) : poseFor(view, aspect, front), side, 4 * this.sway * Math.sin(now / 9000)); };
     const pose = poseOf(this.view);
     const t = this.old ? (now - this.old.since) / swing : 1;
     if (t >= 1) this.old = null;

@@ -12,7 +12,7 @@ import { type Model, type Models, sizeOf } from './vehicle';
 
 // The yard as a flat drawing, for devices without 3D. One unit is a metre, and y = 0 is the foot of the wall.
 
-interface Props { free: Free; size: Size; light: Light; places: Places; models: Models; bed: Bed; season?: Season | undefined; isChristmas?: boolean; weather?: Weather; plots?: readonly PlotView[]; marked?: number | null; colours?: readonly [string, string]; wall?: string | undefined; hasDog?: boolean; /** Nothing better will come, so the vehicles are drawn at once. */ isFinal?: boolean }
+interface Props { free: Free; size: Size; light: Light; places: Places; models: Models; bed: Bed; season?: Season | undefined; isChristmas?: boolean; weather?: Weather; plots?: readonly PlotView[]; marked?: number | null; colours?: readonly [string, string]; wall?: string | undefined; hasKennel?: boolean; hasDog?: boolean; /** Nothing better will come, so the vehicles are drawn at once. */ isFinal?: boolean }
 
 /** The drawing shows only the places that every yard has. */
 const { parking } = plans.small;
@@ -92,7 +92,7 @@ export function stillSign(free: Free, kind: Kind): Spot {
   return [x + lineX(kind, (rows[kind].count - 1) / 2, kind === 'trailer' ? 0 : front) * scale, y + at * scale];
 }
 
-export function Still({ free, size, light, places, models, bed, season, isChristmas = false, weather = dry, plots = noPlots, marked = null, colours = plainColours, wall = 'wall-brick', hasDog = true, isFinal = false }: Props) {
+export function Still({ free, size, light, places, models, bed, season, isChristmas = false, weather = dry, plots = noPlots, marked = null, colours = plainColours, wall = 'wall-brick', hasDog = true, hasKennel = hasDog, isFinal = false }: Props) {
   const { scale, x, y } = placing(free);
   const { snow, snowfall, rain, fog } = weather;
   const drawn = useFronts([...places.keys()].map((id) => models.get(id)!), snow, isFinal);
@@ -156,7 +156,7 @@ export function Still({ free, size, light, places, models, bed, season, isChrist
             <ellipse cx={1.55} cy={0.6} rx={7} ry={2} fill="url(#yard-glow)" opacity={lamp * 0.5} />
           </g>
         ))}
-        {hasDog && <Kennel lit={lit} open={open} />}
+        {hasKennel && <Kennel lit={lit} open={open} />}
         {standing((kind) => kind !== 'trailer')}
         {hasDog && <Dog bed={bed} lit={lit} />}
         {isChristmas && Array.from({ length: Math.ceil(far * 2 / 0.9) }, (_, i) => (

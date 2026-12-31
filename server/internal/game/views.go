@@ -73,6 +73,7 @@ type TruckView struct {
 	Badge *Badge   `json:"badge"` // the highest one for its distance, null without one
 	Flags []string `json:"flags"` // countries in its window, empty unless the player wants that
 
+	HasDog  bool `json:"hasDog"`  // Colleague rides along, and everybody can see him in the window
 	IsShown bool `json:"isShown"` // in the museum of its company, so it does not stand in the yard and does not drive
 }
 
@@ -238,6 +239,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			`+plateFor(PlateOfTruck, "k.id")+`, (SELECT `+plateFor(PlateOfTrailer, "r.id")+` FROM trailer r WHERE r.truck_id = k.id), k.busy_with, k.busy_until, k.badge_at, k.countries, k.shows_flags, k.shines_until, k.desk, CASE WHEN k.company_id = $2 THEN `+serviceOf+` END, k.company_id = $2 AND EXISTS (SELECT FROM yard y JOIN building b ON b.yard_id = y.id WHERE y.company_id = $2 AND b.kind = 'workshop' AND b.level > 0),
 			EXISTS (SELECT FROM museum_stand s WHERE s.truck_id = k.id), t.state = 'paused', k.at_stop, k.looks_later_until, t.from_stop, coalesce(t.opens_market, true), t.market_at, CASE WHEN k.company_id = $2 THEN t.plan->'turn' END,
 			CASE WHEN k.company_id = $2 AND t.state = 'paused' THEN json_build_object('from', f.from_city, 'to', f.to_city, 'fromPlace', f.from_place, 'toPlace', f.to_place) END,
+			coalesce(o.dog_truck = k.id, false),
 			`+propertyColumns+`
 		FROM truck k
 		JOIN company o ON o.id = k.company_id
@@ -292,7 +294,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			&cargo, &tonnes, &reward, &due, &legs, &segments, &nextData, &v.Look, &driverID, &driverName, &ready,
 			&detours, &extra, &byDispatcher, &own.IsPlanned, &handsOff, &own.PlanNote, &trailer, &left, &fetch, &tank.Ml, &tank.Value, &use, &hidden,
 			&v.Plate, &v.TrailerPlate, &busyWith, &busyUntil, &badge, &countries, &own.ShowsFlags, &shines, &own.Desk, &service, &hasWorkshop,
-			&v.IsShown, &isPaused, &at, &looksLater, &fromStop, &opensMarket, &marketAt, &turn, &load); err != nil {
+			&v.IsShown, &isPaused, &at, &looksLater, &fromStop, &opensMarket, &marketAt, &turn, &load, &v.HasDog); err != nil {
 			return v, err
 		}
 		v.Model, v.Look, v.Shape = p.model.ID, v.Look.Whole(), shapeOf(p.wear, p.model, p.meters)

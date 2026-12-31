@@ -172,7 +172,7 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
   const tabs = visit === undefined && yards && yards.length > 1;
   return (
     <section ref={panel} className={isShown ? 'panel home' : 'panel home is-resting'} aria-label="Home" data-panel="home" tabIndex={-1}>
-      <YardView gameTime={gameTime} trucks={trucks} trailers={trailers} free={free} isPaused={!isShown} isUnknown={visit === undefined ? balance === null : !visited} outside={outside} isChristmas={almanac?.isChristmas}
+      <YardView gameTime={gameTime} trucks={trucks} trailers={trailers} free={free} isPaused={!isShown} dogAway={shown.filter((t) => t.hasDog && (visit === undefined || t.companyId === visit)).map((t) => t.name || 'a vehicle')[0] ?? null} isUnknown={visit === undefined ? balance === null : !visited} outside={outside} isChristmas={almanac?.isChristmas}
         yard={visited?.size ?? yard?.size} plots={plots} openPlot={open && open.plot - 1} growth={visit !== undefined ? visited?.growth : yard && growthOf(yard, now)} party={news?.what === 'building' ? news.plot - 1 : null}
         look={look} company={company} isHome={visited?.isHome ?? yard?.isHome} openSlot={isDecor && slot && slot in decorSlots ? (slot as DecorSlot) : null}
         {...(visit === undefined && {

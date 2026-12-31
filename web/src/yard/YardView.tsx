@@ -35,6 +35,8 @@ interface Props {
   /** The time of the year and the weather. Without it, the yard looks like on a clear day in spring or summer. */
   outside?: Outside;
   isChristmas?: boolean;
+  /** The vehicle with which the dog rides along. Then his kennel is empty. */
+  dogAway?: string | null;
   /** The player can give the dog another name. */
   dog?: string;
   onSelectTruck?: (id: number) => void;
@@ -93,7 +95,7 @@ const steps: Record<string, { around: number; above: number }> = {
   ArrowLeft: { around: 6, above: 0 }, ArrowRight: { around: -6, above: 0 }, ArrowUp: { around: 0, above: 3 }, ArrowDown: { around: 0, above: -3 },
 };
 
-function Yard({ gameTime, trucks, trailers = none, free, isPaused = false, isUnknown = false, outside, isChristmas = false, dog = dogName, onSelectTruck, onSelectTrailer, yard = 'small', plots = noPlots, openPlot = null, onSelectPlot, growth = null, party = null, look = nothing, company = nobody, isHome = true, onSelectSlot, openSlot = null }: Props) {
+function Yard({ gameTime, trucks, trailers = none, free, isPaused = false, isUnknown = false, outside, isChristmas = false, dog = dogName, dogAway = null, onSelectTruck, onSelectTrailer, yard = 'small', plots = noPlots, openPlot = null, onSelectPlot, growth = null, party = null, look = nothing, company = nobody, isHome = true, onSelectSlot, openSlot = null }: Props) {
   const plan = plans[yard];
   const box = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
@@ -135,7 +137,7 @@ function Yard({ gameTime, trucks, trailers = none, free, isPaused = false, isUnk
 
   /** Who can be clicked now. Those who move cannot. */
   const [still, setStill] = useState<{ places: Places; bed: Bed | null }>({ places, bed });
-  const { shown, pet } = useScene({ host, picture: size && frame && { plan, plots, marked, growth, party, look, company, isHome, size, frame, light, places, models, bed, season, isChristmas, weather }, yard, isActive: !isPaused && !isHidden, onStill: setStill });
+  const { shown, pet } = useScene({ host, picture: size && frame && { plan, plots, marked, growth, party, look, company, isHome, isDogAway: dogAway !== null, size, frame, light, places, models, bed, season, isChristmas, weather }, yard, isActive: !isPaused && !isHidden, onStill: setStill });
   const is3d = shown === '3d';
   const area: Free = { left, top, right, bottom };
   const isReady = size && frame && shown !== 'nothing';
@@ -199,10 +201,10 @@ function Yard({ gameTime, trucks, trailers = none, free, isPaused = false, isUnk
         },
       })}>
       <div ref={host} className="yard-scene" aria-hidden="true" />
-      {size && !is3d && <Still free={area} size={size} light={light} places={drawn} models={models} bed={bed} season={season} isChristmas={isChristmas} weather={weather} plots={plots} marked={marked} colours={company.colours} wall={look.wall} hasDog={isHome} isFinal={shown === 'still'} />}
-      <p className="sr-only">{!isUnknown && homeText(all, drawn)} {all.filter(({ id, feast }) => feast && drawn.has(id)).map((v) => feastText(nameOf(v), v.feast!)).join(' ')} {isHome && dogText(dog, bed)} {outsideText(outside, isChristmas)}</p>
+      {size && !is3d && <Still free={area} size={size} light={light} places={drawn} models={models} bed={bed} season={season} isChristmas={isChristmas} weather={weather} plots={plots} marked={marked} colours={company.colours} wall={look.wall} hasKennel={isHome} hasDog={isHome && dogAway === null} isFinal={shown === 'still'} />}
+      <p className="sr-only">{!isUnknown && homeText(all, drawn)} {all.filter(({ id, feast }) => feast && drawn.has(id)).map((v) => feastText(nameOf(v), v.feast!)).join(' ')} {isHome && dogText(dog, bed, dogAway)} {outsideText(outside, isChristmas)}</p>
       {signs.map(({ kind, count, at: [x, y] }) => <p key={kind} className="yard-sign" aria-hidden="true" style={{ left: x, top: y }}>{waitingText(count, kind)}</p>)}
-      {isReady && dogBed && isHome && !onSelectSlot && <DogMark place={is3d ? dogOutline(frame, size, beds[dogBed]) : stillDog(area, dogBed)} dog={dog} onPet={pet} />}
+      {isReady && dogBed && isHome && dogAway === null && !onSelectSlot && <DogMark place={is3d ? dogOutline(frame, size, beds[dogBed]) : stillDog(area, dogBed)} dog={dog} onPet={pet} />}
       {fields.map(({ i, text, near, ...place }) => <PlotMark key={i} text={text} near={near} isOpen={i === marked} onSelect={() => onSelectPlot!(i)} {...place} />)}
       {slots.map(({ slot, at: [x, y] }) => (
         <button key={slot} type="button" className={taken[slot] ? 'yard-spot is-taken' : 'yard-spot'} aria-label={decorSlots[slot].name} aria-pressed={slot === openSlot} style={{ left: x, top: y }} onClick={() => onSelectSlot!(slot)} />

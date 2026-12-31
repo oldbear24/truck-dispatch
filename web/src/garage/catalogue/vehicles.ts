@@ -184,4 +184,6 @@ export interface Vehicle {
   /** From 0 for washed to 1 for very dirty. */
   dirt?: number;
   cargo?: CargoId;
+  /** Colleague, the dog, on the seat beside the driver, or with his head out of the window. With "wind", his ears fly in a still picture, too. */
+  dog?: 'sits' | 'out' | 'wind';
 }

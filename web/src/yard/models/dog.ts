@@ -1,14 +1,11 @@
 import { Matrix4, type Mesh, Sphere, Vector3 } from 'three';
 import type { DogPose } from '../dog';
+import { brown, coat, cream, headOf } from './dogParts';
 import { Builder, type Vec } from './kit';
 import { matt } from './props';
 
 /** Larger than a real dog, because the yard is seen from far away. */
 const size = 1.12;
-const coat = '#d08a45';
-const cream = '#fbf1de';
-const brown = '#5a3420';
-const nose = '#1d1a1a';
 const legLength = 0.62;
 
 /** The parts that move on their own. Each one is built around the point where it turns, and looks along X. */
@@ -20,14 +17,8 @@ const parts = {
     b.place([0.6, 0.16, 0], { z: -58 }, () => b.rod(0.27, 0.1, [0, 0, 0], 'y', '#d6322a', { gloss: 0.4 }, 10)); // a red collar
   },
   head(b: Builder) {
-    b.ball([0.56, 0.5, 0.52], [0.1, 0.12, 0], coat, matt);
-    b.block([0.36, 0.22, 0.26], [0.4, -0.06, 0], cream, matt, 0.06);
-    b.box([0.4, 0.05, 0.1], [0.2, 0.33, 0], cream, matt, { z: -12 }); // a stripe on his forehead
-    b.ball([0.13, 0.12, 0.15], [0.59, 0.13, 0], nose, { gloss: 0.7 });
-    for (const side of [1, -1]) {
-      b.block([0.2, 0.36, 0.08], [-0.02, -0.06, side * 0.28], brown, matt, 0.04, { x: side * -18, z: 8 });
-      b.ball([0.08, 0.1, 0.08], [0.33, 0.2, side * 0.14], nose, { gloss: 0.9 });
-    }
+    headOf(b);
+    for (const side of [1, -1]) b.block([0.2, 0.36, 0.08], [-0.02, -0.06, side * 0.28], brown, matt, 0.04, { x: side * -18, z: 8 });
   },
   tail(b: Builder) {
     b.bar([0, 0, 0], [-0.3, 0.05, 0], 0.13, coat, matt);

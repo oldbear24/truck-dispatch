@@ -908,6 +908,9 @@ of stops. Five game days with the same clock, luck and commands gave the same 42
   percentage is the share of all squares, for each country and in all, so driving a road twice counts once.
 - A van can drive to a special place without a load, only from the city beside it. That brings no postcard.
 
+**In v0.18.0:** Colleague, the dog, rides along (migration 033). The company remembers the vehicle, and he jumps out when that arrives in the home city.
+It changes no money, time or luck. "Ride along" has a small map of its own.
+
 **Next:** milestone 2. Milestone 1 is built, except the later steps to about 60 cities. Nobody has tried yet whether a
 stranger can play for a week without help.
 

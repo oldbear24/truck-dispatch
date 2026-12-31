@@ -1,5 +1,6 @@
 import { modelOf, type VehicleId } from '../catalogue/vehicles';
 import type { Cab, Job } from './cab';
+import { addDog as addColleague } from './dog';
 import { addFlags } from './flags';
 import { arc, type Kit, type Look, type Point, turnOver, type Vec } from './kit';
 import { bright, chrome, cloth, dark, iron, lens, orange, plastic, steel, white } from './looks';
@@ -22,6 +23,7 @@ export function addExtras(job: Job, cab: Cab): void {
   addCurtains(job, cab);
   addMascot(job, cab);
   addFlags(job, cab);
+  addColleague(job, cab);
 }
 
 function addRoof({ b, fitted, vehicle }: Job, { shell, roof }: Cab): void {
@@ -128,19 +130,26 @@ function addBeacons(job: Job, cab: Cab): void {
 function addHorns(job: Job, cab: Cab): void {
   const { b, fitted } = job;
   const { y, front, half } = deck(job, cab);
+  // Round lamps would hide them, so then they stand above the lamps, but never higher than 4 m.
+  const foot = fitted.lightbar === 'lightbar-round' ? Math.max(y, Math.min(y + 0.25, 3.82)) : y;
+  const isTrain = fitted.horns === 'horns-train';
   const trumpet = (x: number, z: number, all: number, wide: number) => {
-    const high = y + 0.09;
+    const high = foot + 0.09;
     const long = all / 1.28; // the bell reaches out in front of `x`
     b.rod(wide * 0.3, long, [x - long / 2, high, z], 'x', bright, chrome, 10, wide * 0.42);
     b.rod(wide * 0.42, long * 0.28, [x + long * 0.13, high, z], 'x', bright, chrome, 12, wide);
     b.rod(wide * 0.8, 0.012, [x + long * 0.27, high, z], 'x', '#2a3037', steel, 10);
-    for (const at of [0.2, 0.8]) b.box([0.03, high - y, 0.03], [x - long * at, y, z], dark, plastic);
+    for (const at of foot === y ? [0.2, 0.8] : isTrain ? [0.5] : []) b.box([0.03, high - foot, 0.03], [x - long * at, foot, z], dark, plastic);
   };
   const x = front - (fitted.lightbar ? 0.22 : 0.12);
+  if (foot > y && fitted.horns) {
+    if (isTrain) b.box([0.05, 0.03, half * 1.1], [x - 0.16, foot - 0.015, 0], iron, steel);
+    b.mirrored(() => b.box([0.05, foot - y + (isTrain ? 0.06 : 0.15), 0.05], [x - 0.16, y - 0.06, half * (isTrain ? 0.46 : 0.36)], iron, steel));
+  }
   if (fitted.horns === 'horns-twin') b.mirrored(() => trumpet(x, half * 0.36, 0.45, 0.07));
-  if (fitted.horns === 'horns-train') {
+  if (isTrain) {
     [0.3, 0.37, 0.45, 0.4, 0.33].forEach((long, i) => trumpet(x - Math.abs(i - 2) * 0.03, (i - 2) * 0.19, long, 0.065));
-    b.box([0.1, 0.04, 0.86], [x - 0.19, y + 0.014, 0], iron, steel);
+    if (foot === y) b.box([0.1, 0.04, 0.86], [x - 0.19, y + 0.014, 0], iron, steel);
   }
 }
 

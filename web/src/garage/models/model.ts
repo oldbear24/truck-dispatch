@@ -61,6 +61,7 @@ export class Model {
   readonly wheels: Kit['wheels'];
   readonly outlets: Kit['outlets'];
   readonly cockpit: Kit['cockpit'];
+  readonly dogEars: Kit['dogEars'];
   private readonly inner: Mesh;
   private lamps = 1;
   private readonly values: Values;
@@ -78,6 +79,7 @@ export class Model {
     this.wheels = kit.wheels;
     this.outlets = kit.outlets;
     this.cockpit = kit.cockpit;
+    this.dogEars = kit.dogEars;
     this.values = createValues(kit.coats);
     this.texture = paintPictures(kit);
     this.materials = new Materials(this.values, this.texture);

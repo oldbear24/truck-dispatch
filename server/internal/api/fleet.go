@@ -31,6 +31,7 @@ func (s *server) addFleet(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/trucks/{id}/life", s.signedIn(s.life))
 	mux.HandleFunc("GET /api/trucks/gone", s.signedIn(s.oldVehicles))
 	mux.HandleFunc("PUT /api/vehicles/{id}/flags", s.signedIn(s.showFlags))
+	mux.HandleFunc("PUT /api/dog", s.signedIn(s.takeDog))
 	mux.HandleFunc("POST /api/vehicles/{id}/plate", s.signedIn(s.setPlate(game.PlateOfTruck)))
 	mux.HandleFunc("POST /api/trailers/{id}/plate", s.signedIn(s.setPlate(game.PlateOfTrailer)))
 	mux.HandleFunc("POST /api/service-trucks/{id}/plate", s.signedIn(s.setPlate(game.PlateOfServiceTruck)))
@@ -250,6 +251,16 @@ func (s *server) showFlags(w http.ResponseWriter, r *http.Request, me account.Me
 	}
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) {
 		reply(w, r, struct{}{}, s.game.ShowFlags(r.Context(), me.Company.ID, id, in.IsOn))
+	}
+}
+
+// takeDog puts the dog into a vehicle. Without one, he comes home.
+func (s *server) takeDog(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		TruckID int64 `json:"truckId"`
+	}
+	if read(w, r, &in) {
+		reply(w, r, struct{}{}, s.game.TakeDog(r.Context(), me.Company.ID, in.TruckID))
 	}
 }
 

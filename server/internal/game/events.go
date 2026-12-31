@@ -450,6 +450,9 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 	if err := g.countHelp(ctx, tx, p.TripID); err != nil {
 		return 0, err
 	}
+	if err := dogJumpsOut(ctx, tx, truckID); err != nil {
+		return 0, err
+	}
 	if !turn.isOnRoad() {
 		if err := g.recordArrival(ctx, tx, p.TripID); err != nil {
 			return 0, err

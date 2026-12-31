@@ -98,5 +98,6 @@ describe('in words', () => {
   it('says where the dog is', () => {
     expect(dogText('Rex', 'blanket')).toBe('Rex, the dog, sleeps by the gate.');
     expect(dogText('Rex', 'kennel')).toContain('kennel');
+    expect(dogText('Rex', 'kennel', 'Božena')).toBe('Rex, the dog, is on tour with Božena.');
   });
 });
