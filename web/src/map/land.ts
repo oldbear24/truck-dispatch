@@ -2,6 +2,7 @@ import type { Map as MapLibre } from 'maplibre-gl';
 import { useEffect, useReducer } from 'react';
 import type { Vehicle } from '../garage/catalogue/vehicles';
 import { read, write } from '../storage';
+import type { Way } from '../lines/way';
 import type { SpotKind } from '../map3d/footprints';
 import type { Dress } from '../yard/models/yard';
 import type { Outside } from '../yard/outside';
@@ -26,6 +27,18 @@ export interface OnLand {
   /** The place to load or the stop where it stands now. There it gets a free ramp or parking place, and drives in and out. */
   stay: Stay | null;
 }
+/** An own train on its line. */
+export interface TrainOnLand {
+  id: number;
+  way: Way;
+  /** The metres of its front from the first stop, now and some real milliseconds later. */
+  head: (later: number) => number;
+  /** It drives to the first stop. */
+  isBack: boolean;
+  paint: string;
+  /** A colour for each wagon. */
+  loads: readonly string[];
+}
 /** A yard at its real place. */
 export interface YardOnLand {
   id: number;
@@ -47,6 +60,7 @@ export interface Land {
   drawRoads: (kind: string, lines: readonly LngLat[][]) => void;
   show: (vehicles: readonly OnLand[]) => void;
   shine: (air: Air) => void;
+  trains: (list: readonly TrainOnLand[]) => void;
   yards: (list: readonly YardOnLand[]) => void;
   /** The middle of a yard. The game knows only a point on the road near by, and the land has found free ground beside it. */
   yardAt: (id: number) => LngLat | null;

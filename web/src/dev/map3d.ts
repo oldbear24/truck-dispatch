@@ -5,6 +5,7 @@ import { Protocol } from 'pmtiles';
 import { styleFor } from '../map/style';
 import type { Season } from '../yard/outside';
 import { begins, Map3d, pitchAt, whole } from '../map3d/Map3d';
+import { placeAt, wayOf } from '../lines/way';
 import { sampleSpots, sampleYards } from './yards3d';
 
 // A sample of the big map in 3D. It is a page of its own and not a part of the game yet.
@@ -74,6 +75,19 @@ for (const [label, what] of [['Rain', 'rain'], ['Snowfall', 'snowfall']] as cons
 // Other seasons have other trees and fields, so the land is made again.
 for (const s of ['spring', 'summer', 'autumn', 'winter'] as const) add('seasons', s[0]!.toUpperCase() + s.slice(1), () => { const { lng, lat } = map.getCenter(); location.search = `?season=${s}&view=${[lng.toFixed(5), lat.toFixed(5), map.getZoom().toFixed(2), map.getBearing().toFixed(0)].join()}`; }).setAttribute('aria-pressed', String(s === season));
 shine();
+// The first own train, from Prague to Hamburg. ?train=5000 puts it 5 km from the start.
+const start = Number(query.get('train') ?? NaN);
+async function runTrain(from: number): Promise<void> {
+  const { default: line } = await import('./rail.json');
+  const way = wayOf(line.points as [number, number][], line.meters);
+  const began = performance.now();
+  const colours = ['#c9402f', '#2f6fb0', '#e08a2c', '#3f8f5a', '#d9dde0'];
+  const head = (later: number) => Math.min(way.meters, from + (Math.max(0, performance.now() + later - began) / 1000) * 24);
+  land.ownTrains = [{ id: 1, way, head, isBack: false, paint: '#ffb81c', loads: Array.from({ length: 14 }, (_, k) => colours[k % colours.length]!) }];
+  map.jumpTo({ center: placeAt(way, Math.max(from, 240) - 120), zoom: 17 });
+}
+add('cities', 'Own train', () => void runTrain(0));
+if (!Number.isNaN(start)) void runTrain(start);
 const speeds = ([['Real speed', 1], ['4× as in the game', 4]] as const).map(([label, times]) => {
   const button = add('speeds', label, () => { land.quick = times; for (const b of speeds) b.setAttribute('aria-pressed', String(b === button)); });
   button.setAttribute('aria-pressed', String(times === 1));

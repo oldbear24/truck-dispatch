@@ -1,5 +1,5 @@
 import type { Map as MapLibre } from 'maplibre-gl';
-import type { Air, Land, OnLand, SpotOnLand, YardOnLand } from '../map/land';
+import type { Air, Land, OnLand, SpotOnLand, TrainOnLand, YardOnLand } from '../map/land';
 import type { LngLat } from '../map/style';
 import type { Season } from '../yard/outside';
 import { begins, Map3d, pitchAt, whole } from './Map3d';
@@ -49,6 +49,7 @@ export function attach(map: MapLibre, known: ReadonlySet<string>, season: Season
     get isSeen() { return land.isSeen; },
     drawRoads: (kind: string, lines: readonly LngLat[][]) => land.drawRoads(kind, lines),
     show: (vehicles: readonly OnLand[]) => land.show(vehicles),
+    trains: (list: readonly TrainOnLand[]) => { land.ownTrains = list; },
     yards: (list: readonly YardOnLand[]) => land.setYards(list),
     yardAt: (id: number) => land.yardAt(id),
     spotAt: (id: string) => land.spotAt(id),

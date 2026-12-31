@@ -4,7 +4,7 @@ import {
   MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, Sphere, SRGBColorSpace, Texture, Vector3, WebGLRenderer,
 } from 'three';
 import { LngLat, type LngLatLike, type Map as MapLibre, Point } from 'maplibre-gl';
-import { isSlow, type OnLand, type SpotOnLand, type YardOnLand, yardsPlaced } from '../map/land';
+import { isSlow, type OnLand, type SpotOnLand, type TrainOnLand, type YardOnLand, yardsPlaced } from '../map/land';
 import type { Light } from '../yard/light';
 import { type Outdoors, under } from '../yard/models/materials';
 import { lightFor, natureOf, type Outside, type Season, weatherOf } from '../yard/outside';
@@ -20,6 +20,7 @@ import { isCalm } from '../motion';
 import { Showers } from '../ride/scene/showers';
 import type { Place } from './tile';
 import { Traffic } from './traffic';
+import { OwnTrains } from './ownTrains';
 import { Trains } from './trains';
 import { Spots } from './spots';
 import { yardId, Yards } from './yards';
@@ -82,6 +83,8 @@ export class Map3d {
   private shapes: Record<'fir' | 'leafy', BufferGeometry>;
   private traffic: Traffic;
   private trains: Trains;
+  private lines: OwnTrains;
+  ownTrains: readonly TrainOnLand[] = [];
   private planes: Planes;
   private yards: Yards;
   private showers: Showers;
@@ -152,8 +155,9 @@ export class Map3d {
     this.plain.position.y = -60;
     this.traffic = new Traffic(this.skins.vehicles, this.isSmall ? 50 : 130);
     this.trains = new Trains(this.skins.vehicles, this.isSmall ? 1 : 4);
+    this.lines = new OwnTrains(this.skins.vehicles);
     this.planes = new Planes(this.skins.vehicles, this.isSmall ? 1 : 3, this.isSmall ? 1 : 2);
-    this.moving.add(this.trains.group, ...this.traffic.under, this.traffic.cars, this.traffic.trucks, this.traffic.own);
+    this.moving.add(this.trains.group, this.lines.group, ...this.traffic.under, this.traffic.cars, this.traffic.trucks, this.traffic.own);
     this.scene.add(this.showers.group, this.yards.group, this.spots.group, this.planes.group, this.fleet.group, this.routes.group, this.farLand, this.land, this.moving, this.plain, this.sun, this.sun.target, this.soft);
     this.scene.fog = new Fog('#ffffff', 1, 2);
     this.shine(12, { season });
@@ -320,6 +324,7 @@ export class Map3d {
     this.look(zoom);
     this.traffic.own.visible = this.hasGuest;
     this.traffic.step(seconds, this.middle, Math.min(2600, this.reach), this.heightAt, this.base, (gate) => this.trains.isClosed(gate));
+    if (this.moving.visible) this.trains.own = this.lines.show(this.ownTrains, { toLand: this.toLand, heightAt: this.heightAt, deckAt: (x, z) => this.trains.deckAt(x, z), base: this.base, middle: this.middle });
     if (this.moving.visible) this.trains.step(seconds, this.traffic.quick, this.middle, Math.min(3800, this.reach), this.heightAt, this.base, this.vehicles.flatMap((v) => { const at = v.at(0); return at ? [this.toLand(at)] : []; }));
     this.planes.step(seconds, this.traffic.quick, this.middle, this.horizon * 0.6, this.heightAt, this.base, this.bright, this.lean);
     this.showGame(now, seconds);
@@ -737,6 +742,7 @@ const sites = answer.sites.map((y) => ({ ...y, x: y.x + (answer.x - frame.left) 
     for (const shown of [...this.blocks.values()]) this.forget(shown);
     for (const far of [...this.fars.values()]) this.forgetFar(far);
     this.fleet.dispose();
+    this.lines.dispose();
     this.yards.dispose();
     this.spots.dispose();
     this.showers.dispose();
