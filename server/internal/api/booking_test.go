@@ -61,7 +61,7 @@ func TestNextLoadAndReport(t *testing.T) {
 	// minutes. The second trip has a short drive before that, for one more hour.
 	arrival, end := start.Add(45*time.Minute).UnixMilli(), start.Add(105*time.Minute).UnixMilli()
 	anna.want(200, fmt.Sprintf(`"departsAt":%d,"arrivesAt":%d`, arrival, end), "POST", "/api/quotes", next)
-	anna.want(422, "only freight can be booked ahead", "POST", "/api/quotes", map[string]any{"truckId": 1, "to": "rostock", "next": true})
+	anna.want(422, "only a load or an empty drive", "POST", "/api/quotes", map[string]any{"truckId": 1, "next": true})
 	bob.want(404, "not found", "POST", "/api/quotes", next)
 	bob.want(404, "not found", "POST", "/api/bookings", booking)
 	bob.want(404, "not found", "DELETE", url, nil)

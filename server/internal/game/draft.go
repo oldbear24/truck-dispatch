@@ -617,13 +617,17 @@ func (g *Game) SetRest(ctx context.Context, companyID, truckID int64, step strin
 		if i < 0 || !g.follow(w, steps)[i].departs.After(g.now()) {
 			return 0, ErrNoNext
 		}
+		leaves := i == 0 && w.waits
+		if now := g.now(); leaves && (at == nil || at.Before(now)) {
+			at = &now // and not when it was booked
+		}
 		if _, err := tx.Exec(ctx, `UPDATE booking SET not_before = $2 WHERE idempotency_key = $1::uuid`, step, at); err != nil {
 			return 0, err
 		}
-		if i > 0 || !w.waits {
+		if !leaves {
 			return 0, nil
 		}
-		if at != nil && at.After(g.now()) {
+		if at.After(g.now()) {
 			return 0, schedule(ctx, tx, *at, nextStep, nextStepPayload{truckID})
 		}
 		_, err = g.goOnAfterRest(ctx, tx, truckID)

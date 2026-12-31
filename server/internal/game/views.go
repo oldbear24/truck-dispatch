@@ -356,8 +356,13 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 				}
 			}
 		}
+		if v.CompanyID == viewer {
+			v.Steps = []*NextView{}
+		}
 		if tripID == nil {
-			return v, nil
+			next, err := g.nextViews(nextData, heard, nil) // it waits in a city
+			v.show(next)
+			return v, err
 		}
 		if isPaused != nil && *isPaused {
 			if nextData != nil {
@@ -417,9 +422,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			return v, nil
 		}
 		next, err := g.nextViews(nextData, heard, nil)
-		if v.CompanyID == viewer {
-			v.show(next)
-		}
+		v.show(next)
 		return v, err
 	})
 	if err != nil {
@@ -437,9 +440,10 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 
 // show puts the next steps into the view of a truck.
 func (v *TruckView) show(steps []*NextView) {
-	if v.Steps = steps; steps == nil {
-		v.Steps = []*NextView{}
+	if steps == nil {
+		return
 	}
+	v.Steps = steps
 	loads := []**NextView{&v.Next, &v.AfterNext}
 	for _, s := range steps {
 		if s.FreightID != 0 && len(loads) > 0 {

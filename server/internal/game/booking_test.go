@@ -267,9 +267,8 @@ func TestLoadsThatCannotBeNext(t *testing.T) {
 	quote(next(w.offer("prague", "kiel", 1_000*sim.Euro, 2*day, 5*day)), ErrNotOnTrip)
 
 	w.dispatch(keyA)
-	empty := Invalid("only freight can be booked ahead, not an empty trip")
-	quote(Order{TruckID: 1, To: "kiel", Next: true}, empty)
-	book(0, empty)
+	quote(Order{TruckID: 1, To: "kiel", Next: true}, nil) // an empty drive is only for a draft, but it has a quote
+	book(0, Invalid("only a load or an empty drive to a city can be booked ahead"))
 	fromPrague := w.offer("prague", "kiel", 1_000*sim.Euro, 2*day, 5*day) // where the trip started
 	quote(next(fromPrague), ErrFreightGone)
 	book(fromPrague, ErrFreightGone)
@@ -283,9 +282,11 @@ func TestLoadsThatCannotBeNext(t *testing.T) {
 	w.book(good, keyB)
 	w.book(w.offer("kiel", "berlin", 1_000*sim.Euro, 2*day, 5*day), "00000000-0000-4000-8000-00000000000c")
 	third := w.offer("berlin", "dresden", 1_000*sim.Euro, 2*day, 5*day)
-	quote(next(third), ErrNextBooked)
-	book(third, ErrNextBooked)
-	if !w.onMarket(third) || !w.onMarket(fromPrague) {
+	w.book(third, keyD)
+	fourth := w.offer("berlin", "kiel", 1_000*sim.Euro, 2*day, 5*day)
+	quote(next(fourth), ErrNextBooked)
+	book(fourth, ErrNextBooked)
+	if !w.onMarket(fourth) || !w.onMarket(fromPrague) {
 		t.Error("a refused booking must leave the offer on the market")
 	}
 }
