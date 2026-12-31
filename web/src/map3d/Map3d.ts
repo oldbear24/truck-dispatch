@@ -3,7 +3,7 @@ import {
   MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, Sphere, SRGBColorSpace, Texture, Vector3, WebGLRenderer,
 } from 'three';
 import type { Map as MapLibre } from 'maplibre-gl';
-import { chance, type Frame, tileOf, zoom as tileZoom } from '../ride/path';
+import { type Frame, tileOf, zoom as tileZoom } from '../ride/path';
 import { createShape } from '../ride/scene/shapes';
 import { type Block, cells, heightIn, perTile } from './make';
 import { houseSkin, lamps } from './skins';
@@ -20,7 +20,7 @@ export const [begins, whole] = [13.3, 14.1];
 const tilts = { from: 12.7, to: 14.7, most: 60 };
 export const pitchAt = (zoom: number) => { const t = Math.max(0, Math.min(1, (zoom - tilts.from) / (tilts.to - tilts.from))); return tilts.most * t * t * (3 - 2 * t); };
 
-interface Shown { key: string; x: number; z: number; block: Block; group: Group; ground: Mesh<BufferGeometry, MeshLambertMaterial>; houses: Mesh; trees: { mesh: InstancedMesh; count: number }[]; pixels: number; isNear: boolean; used: number }
+interface Shown { key: string; x: number; z: number; block: Block; group: Group; ground: Mesh<BufferGeometry, MeshLambertMaterial>; houses: Mesh; trees: { mesh: InstancedMesh; count: number }[]; pixels: number; isNear: boolean; low: number; used: number }
 export type Hour = 'day' | 'evening' | 'night';
 const hours: Record<Hour, { sun: string; power: number; from: [number, number, number]; sky: string; earth: string; soft: number; air: string; lamps: number }> = {
   day: { sun: '#fff1da', power: 2.7, from: [-0.86, 0.72, 0.2], sky: '#dbe8f2', earth: '#8f8a70', soft: 1.65, air: '#c9d6dd', lamps: 0 },
@@ -82,13 +82,17 @@ export class Map3d {
       worker.postMessage({ do: 'begin', ...urls, size, isByCard: !this.card.startsWith('no ') } satisfies Order);
     }
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(this.isSmall ? 1024 : 2048, this.isSmall ? 1024 : 2048);
+    const points = this.isSmall ? 1024 : this.card.startsWith('no ') ? 2048 : 4096;
+    this.sun.shadow.mapSize.set(points, points);
     this.sun.shadow.bias = -0.00015;
     this.sun.shadow.normalBias = 1.2;
-    this.plain = new Mesh(new PlaneGeometry(90_000, 90_000).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: '#94a071' }));
+    this.plain = new Mesh(new PlaneGeometry(90_000, 90_000).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: '#94a071', depthTest: false, depthWrite: false }));
+    // It is painted first and lies behind everything, also behind a valley that is deeper than it.
+    this.plain.renderOrder = -100;
+    this.plain.frustumCulled = false;
     this.plain.position.y = -60;
     this.traffic = new Traffic(this.skins.vehicles, this.isSmall ? 50 : 130);
-    this.moving.add(this.traffic.cars, this.traffic.trucks, this.traffic.own);
+    this.moving.add(...this.traffic.under, this.traffic.cars, this.traffic.trucks, this.traffic.own);
     this.scene.add(this.land, this.moving, this.plain, this.sun, this.sun.target, this.soft);
     this.scene.fog = new Fog('#ffffff', 1, 2);
     this.setHour('day');
@@ -113,6 +117,7 @@ export class Map3d {
     this.soft.groundColor.set(h.earth);
     this.soft.intensity = h.soft;
     this.from.set(...h.from).normalize();
+    this.shadowAt = null;
     (this.scene.fog as Fog).color.set(h.air);
     this.scene.background = new Color(h.air);
     this.plain.material.color.set('#94a071').multiplyScalar(hour === 'night' ? 0.12 : hour === 'evening' ? 0.75 : 1);
@@ -135,10 +140,11 @@ export class Map3d {
     if (!share && !(this.isOn && zoom > begins - 0.5)) return;
     const start = performance.now();
     // New land comes in small portions, so that nobody sees a jerk.
-    while (this.come.length && performance.now() - start < 3) this.take(this.come.shift()!);
+    if (this.come.length && now - this.taken > 14) { this.taken = now; this.take(this.come.shift()!); }
     this.look(zoom);
-    this.traffic.step(seconds, this.middle, Math.min(2600, this.reach), this.heightAt, this.middle);
-    if (share) this.renderer.render(this.scene, this.camera);
+    this.traffic.step(seconds, this.middle, Math.min(2600, this.reach), this.heightAt, this.base);
+    // It is drawn a little before one sees it, so that the land goes to the graphics card bit by bit and not all at once.
+    this.renderer.render(this.scene, this.camera);
     this.times.push(performance.now() - start);
     if (this.times.length < 30) return;
     const { render } = this.renderer.info;
@@ -157,6 +163,12 @@ export class Map3d {
     return { at: [(px / all) * 360 - 180, (Math.atan(Math.sinh(Math.PI * (1 - (2 * py) / all))) * 180) / Math.PI], bearing: (Math.atan2(own.dx, -own.dz) * 180) / Math.PI };
   }
 
+  private lowest = 0;
+  private taken = 0;
+  private lastPlace = '';
+  /** When the camera has moved for the last time. */
+  private moved = 0;
+  private ordered = 0;
   private middle = { x: 0, z: 0 };
   private reach = 3000;
 
@@ -179,48 +191,62 @@ export class Map3d {
     camera.fov = fov;
     camera.near = Math.max(2, far * 0.05);
     camera.far = far * 9 + 3000;
-    camera.position.set(-dx * Math.sin(pitch) * far, Math.cos(pitch) * far, -dz * Math.sin(pitch) * far);
+    // The land stands still, and the camera moves. Only after many kilometres, everything is counted from a new place.
+    if (Math.hypot(this.middle.x - this.base.x, this.middle.z - this.base.z) > 9000) this.settle();
+    const ground = this.heightAt(this.middle.x, this.middle.z);
+    if (ground !== null) this.level = this.level === null || Math.abs(ground - this.level) > 400 ? ground : this.level + (ground - this.level) * 0.08;
+    const eye = new Vector3(this.middle.x - this.base.x, this.level ?? 0, this.middle.z - this.base.z);
+    camera.position.set(eye.x - dx * Math.sin(pitch) * far, eye.y + Math.cos(pitch) * far, eye.z - dz * Math.sin(pitch) * far);
     camera.up.set(dx * Math.cos(pitch), Math.sin(pitch), dz * Math.cos(pitch));
-    camera.lookAt(0, 0, 0);
+    camera.lookAt(eye);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
 
-    // The ground in the middle of the view is where the map has it.
-    const ground = this.heightAt(this.middle.x, this.middle.z);
-    if (ground !== null) this.level = this.level === null || Math.abs(ground - this.level) > 400 ? ground : this.level + (ground - this.level) * 0.12;
-    const level = this.level ?? 0;
-    this.land.position.set(this.base.x - this.middle.x, -level, this.base.z - this.middle.z);
-    this.moving.position.y = -level;
-
+    // As deep as the lowest land around, or from a mountain it would seem to be much nearer than the valley.
+    this.plain.position.set(eye.x, Math.min(this.lowest, eye.y) - 10, eye.z);
     this.reach = Math.max(1700, Math.min(this.isSmall ? 4200 : 7000, far * 2.6));
     const fog = this.scene.fog as Fog;
     [fog.near, fog.far] = [far + this.reach * 0.45, far + this.reach * 0.98];
-    this.order(far, high);
-
-    // The shadow follows in whole steps, so that its edges do not tremble.
-    const wideShadow = Math.min(1500, Math.max(260, far * 0.85));
-    const { camera: eye } = this.sun.shadow;
-    const place = `${Math.round(this.middle.x / 40)} ${Math.round(this.middle.z / 40)} ${Math.round(Math.log2(wideShadow) * 6)}`;
-    if (place !== this.shadowPlace) {
-      this.shadowPlace = place;
-      this.shadowAt = { ...this.middle };
-      [eye.left, eye.right, eye.top, eye.bottom, eye.near, eye.far] = [-wideShadow, wideShadow, wideShadow, -wideShadow, 10, 9000];
-      eye.updateProjectionMatrix();
-      this.isShadowOld = true;
-    }
-    const [sx, sz] = [this.shadowAt.x - this.middle.x, this.shadowAt.z - this.middle.z];
-    this.sun.target.position.set(sx, 0, sz);
-    this.sun.position.set(sx + this.from.x * 4000, this.from.y * 4000, sz + this.from.z * 4000);
-    this.sun.target.updateMatrixWorld();
-    // Vehicles move, so their shadows do, too. Twenty times a second is enough.
-    if (this.last - this.shadowDrawn > (this.isShadowOld ? 30 : 60)) {
-      this.renderer.shadowMap.needsUpdate = true;
-      this.isShadowOld = false;
-      this.shadowDrawn = this.last;
-    }
+    const place = `${this.middle.x.toFixed(1)} ${this.middle.z.toFixed(1)} ${zoom.toFixed(3)} ${bearing.toFixed(3)}`;
+    if (place !== this.lastPlace) [this.lastPlace, this.moved] = [place, this.last];
+    if (this.last - this.ordered > 90) { this.ordered = this.last; this.order(far, high); }
+    this.shade(eye, far);
   }
-  private shadowPlace = '';
-  private shadowAt = { x: 0, z: 0 };
+
+  /** Counts everything from the middle of the view. */
+  private settle(): void {
+    this.base = { x: Math.round(this.middle.x), z: Math.round(this.middle.z) };
+    for (const { group, x, z } of this.blocks.values()) group.position.set(x - this.base.x, 0, z - this.base.z);
+    this.shadowAt = null;
+  }
+
+  /** The shadows stay as they are until one has gone on for a while. Then they move by whole points of their picture, so that nobody sees it. */
+  private shade(eye: Vector3, far: number): void {
+    const wide = 2 ** (Math.ceil(Math.log2(Math.max(240, far * 1.15)) * 2) / 2);
+    const hasMoved = !this.shadowAt || wide !== this.shadowWide || this.shadowAt.distanceTo(eye) > wide * 0.14;
+    if (!hasMoved && !(this.isShadowOld && this.last - this.shadowDrawn > 160)) return;
+    const { sun, from } = this;
+    if (hasMoved) {
+      const right = new Vector3(0, 1, 0).cross(from).normalize();
+      const up = new Vector3().crossVectors(from, right);
+      const point = (2 * wide * 1.16) / sun.shadow.mapSize.x;
+      const [a, b] = [Math.round(eye.dot(right) / point) * point, Math.round(eye.dot(up) / point) * point];
+      const place = right.multiplyScalar(a).add(up.multiplyScalar(b)).addScaledVector(from, eye.dot(from));
+      sun.target.position.copy(place);
+      sun.position.copy(place).addScaledVector(from, 5000);
+      sun.target.updateMatrixWorld();
+      const { camera: view } = sun.shadow;
+      [view.left, view.right, view.top, view.bottom, view.near, view.far] = [-wide * 1.16, wide * 1.16, wide * 1.16, -wide * 1.16, 10, 10_000];
+      view.updateProjectionMatrix();
+      this.shadowAt = eye.clone();
+      this.shadowWide = wide;
+    }
+    this.renderer.shadowMap.needsUpdate = true;
+    this.isShadowOld = false;
+    this.shadowDrawn = this.last;
+  }
+  private shadowAt: Vector3 | null = null;
+  private shadowWide = 0;
   private shadowDrawn = 0;
 
   private order(far: number, high: number): void {
@@ -230,40 +256,46 @@ export class Map3d {
     const [a, b, n] = [Math.floor(middle.x / size), Math.floor(middle.z / size), Math.ceil((reach + far * 0.6) / size)];
     const wanted: { key: string; column: number; row: number; away: number; isSeen: boolean }[] = [];
     const sphere = new Sphere(new Vector3(), size * 0.85);
+    const eye = new Vector3(middle.x - this.base.x, this.level ?? 0, middle.z - this.base.z);
     for (let i = a - n; i <= a + n; i++) for (let k = b - n; k <= b + n; k++) {
-      sphere.center.set((i + 0.5) * size - middle.x, 0, (k + 0.5) * size - middle.z);
-      const away = sphere.center.distanceTo(camera.position);
-      if (sphere.center.length() > reach + size) continue;
+      sphere.center.set((i + 0.5) * size - this.base.x, eye.y, (k + 0.5) * size - this.base.z);
+      const [away, beside] = [sphere.center.distanceTo(camera.position), sphere.center.distanceTo(eye)];
+      if (beside > reach + size) continue;
       const isSeen = frustum.intersectsSphere(sphere);
-      if (isSeen || sphere.center.length() < size * 1.6) wanted.push({ key: `${i} ${k}`, column: i, row: k, away, isSeen });
+      if (isSeen || beside < size * 1.6) wanted.push({ key: `${i} ${k}`, column: i, row: k, away, isSeen });
     }
     wanted.sort((p, q) => p.away - q.away);
     const now = performance.now();
     const keep = new Set<string>();
+    // While the camera moves, only land comes that is missing. Everything finer waits until it stands still.
+    const isCalm = this.last - this.moved > 240;
+    const most = isCalm ? this.workers.length * 2 : 2;
     const perMetre = high / 2 / Math.tan((camera.fov * Math.PI) / 360);
     for (const { key, column, row, away } of wanted) {
       keep.add(key);
       const shown = this.blocks.get(key);
-      const isNear = away < 3000;
+      const isNear = away < (shown ? 2100 : 4200);
       // So many points that one on the ground is about one on the screen
       const sharp = (size * perMetre * Math.min(1.5, devicePixelRatio)) / Math.max(150, away - size * 0.5);
-      const pixels = sharp > 1500 && !this.isSmall ? 2048 : sharp > 620 ? 1024 : 512;
+      const pixels = sharp > 1600 && !this.isSmall ? 2048 : sharp > 620 ? 1024 : sharp > 250 ? 512 : 256;
       if (shown) {
         shown.used = now;
         for (const { mesh, count } of shown.trees) mesh.count = away < 2600 ? count : away < 4500 ? Math.ceil(count * 0.6) : Math.ceil(count * 0.35);
         shown.ground.castShadow = false;
         shown.houses.castShadow = away < far + 2200;
       }
-      if (this.empty.has(key) || this.orders.has(key) || this.orders.size >= this.workers.length * 2) continue;
+      if (this.empty.has(key) || this.orders.has(key) || this.orders.size >= most) continue;
       const x = Math.floor(column / perTile);
       const y = Math.floor(row / perTile);
       const place = { key, x: x + frame.left, y: y + frame.top, column: column - x * perTile, row: row - y * perTile, pixels };
-      if (!shown || (isNear && !shown.isNear)) this.tell({ do: 'block', ...place, isNear }, x);
-      else if (pixels > shown.pixels) this.tell({ do: 'paint', ...place }, x);
+      if (!shown || (isCalm && isNear && !shown.isNear)) this.tell({ do: 'block', ...place, isNear }, x);
+      else if (isCalm && pixels > shown.pixels && (pixels < 2048 || this.orders.size < 2)) this.tell({ do: 'paint', ...place }, x);
     }
+    this.lowest = [...keep].reduce((low, key) => Math.min(low, this.blocks.get(key)?.low ?? Infinity), Infinity);
+    if (this.lowest === Infinity) this.lowest = this.level ?? 0;
     // Old land goes when there is too much of it.
-    const most = this.isSmall ? 60 : 130;
-    if (this.blocks.size > most) for (const shown of [...this.blocks.values()].filter((s) => !keep.has(s.key)).sort((p, q) => p.used - q.used).slice(0, this.blocks.size - most)) this.forget(shown);
+    const room = this.isSmall ? 60 : 150;
+    if (this.blocks.size > room) for (const shown of [...this.blocks.values()].filter((s) => !keep.has(s.key)).sort((p, q) => p.used - q.used).slice(0, Math.min(4, this.blocks.size - room))) this.forget(shown);
   }
 
   private tell(order: Exclude<Order, { do: 'begin' }>, column: number): void {
@@ -354,25 +386,18 @@ export class Map3d {
     houses.visible = solid.index.length > 0;
     group.add(ground, houses);
 
-    const shown: Shown = { key, x, z, block, group, ground, houses, trees: [], pixels, isNear, used: performance.now() };
-    const colours = { fir: ['#4d7049', '#567b50', '#46683f', '#648658'], leafy: ['#7c9a53', '#8aa75b', '#6d8d4b', '#97ad62', '#83964f'] };
+    const shown: Shown = { key, x, z, block, group, ground, houses, trees: [], pixels, isNear, low: heights.reduce((a, b) => Math.min(a, b), Infinity), used: performance.now() };
     for (const kind of ['fir', 'leafy'] as const) {
-      const list = trees[kind];
-      const count = list.length / 6;
+      const { places, tones } = trees[kind];
+      const count = tones.length / 3;
       if (!count) continue;
-      const mesh = new InstancedMesh(this.shapes[kind], this.skins.trees, count);
-      const tones = new Float32Array(count * 3);
-      const tone = new Color();
-      for (let i = 0; i < count; i++) {
-        const [tx, ty, tz, width, high, luck] = list.subarray(i * 6, i * 6 + 6) as unknown as [number, number, number, number, number, number];
-        const [cos, sin] = [Math.cos(luck * 40) * width, Math.sin(luck * 40) * width];
-        mesh.instanceMatrix.array.set([cos, 0, -sin, 0, 0, high, 0, 0, sin, 0, cos, 0, tx, ty, tz, 1], i * 16);
-        tone.set(colours[kind][Math.floor(chance(i, luck * 99) * colours[kind].length)]!).multiplyScalar(0.86 + 0.28 * ((luck * 13) % 1));
-        tones.set([tone.r, tone.g, tone.b], i * 3);
-      }
+      const mesh = new InstancedMesh(this.shapes[kind], this.skins.trees, 1);
+      mesh.instanceMatrix = new InstancedBufferAttribute(places, 16);
       mesh.instanceColor = new InstancedBufferAttribute(tones, 3);
+      mesh.count = count;
       mesh.castShadow = true;
-      mesh.computeBoundingSphere();
+      // All trees of a block are in it, so nobody has to go over each of them.
+      mesh.boundingSphere = new Sphere(new Vector3(size / 2, (heights[0]! + heights.at(-1)!) / 2, size / 2), size);
       group.add(mesh);
       shown.trees.push({ mesh, count });
     }

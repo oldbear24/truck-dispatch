@@ -60,7 +60,7 @@ page.onmessage = async ({ data: order }) => {
     const middle = performance.now();
     const picture = maker.paint(column, row, pixels, isByCard);
     const { solid, trees, heights } = block;
-    page.postMessage({ did: 'block', key, block, picture, pixels, isNear: order.isNear, ms: performance.now() - start, paintMs: performance.now() - middle }, [picture, heights.buffer, solid.position.buffer, solid.normal.buffer, solid.colour.buffer, solid.uv.buffer, solid.index.buffer, trees.fir.buffer, trees.leafy.buffer]);
+    page.postMessage({ did: 'block', key, block, picture, pixels, isNear: order.isNear, ms: performance.now() - start, paintMs: performance.now() - middle }, [picture, heights.buffer, solid.position.buffer, solid.normal.buffer, solid.colour.buffer, solid.uv.buffer, solid.index.buffer, trees.fir.places.buffer, trees.fir.tones.buffer, trees.leafy.places.buffer, trees.leafy.tones.buffer]);
   } catch (e) {
     console.warn('A block is missing.', e);
     page.postMessage({ did: 'nothing', key });

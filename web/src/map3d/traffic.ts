@@ -1,7 +1,7 @@
 import { InstancedMesh, Mesh, Matrix4, type Material, Color, DynamicDrawUsage, type BufferGeometry } from 'three';
 import { chance } from '../ride/path';
 import { createShape, join } from '../ride/scene/shapes';
-import { BoxGeometry } from 'three';
+import { BoxGeometry, MeshBasicMaterial, PlaneGeometry } from 'three';
 import type { Lane } from './worker';
 import { widthOf } from './town';
 
@@ -17,6 +17,9 @@ export const truckShape = (cab: string, cover: string): BufferGeometry => join([
   [box(1.1, 1, 2.4, 6.7, 0), '#1d2125'], [box(3.4, 1, 2.4, -5, 0), '#1d2125'], [box(1.1, 1, 2.4, 3.4, 0), '#1d2125'],
 ]);
 
+const shadowSkin = new MeshBasicMaterial({ color: '#1c2416', transparent: true, opacity: 0.34, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+const spotUnder = (long: number, wide: number) => new PlaneGeometry(long, wide).rotateX(-Math.PI / 2).translate(0.3, 0.04, 0.35);
+
 const matrix = new Matrix4();
 
 export class Traffic {
@@ -25,24 +28,30 @@ export class Traffic {
   private vehicles: Vehicle[] = [];
   readonly cars: InstancedMesh;
   readonly trucks: InstancedMesh;
+  /** The dark spots under cars and under trucks. */
+  readonly under: [InstancedMesh, InstancedMesh];
   /** One truck is the own one. */
   readonly own: Mesh;
   ownPlace: { x: number; z: number; dx: number; dz: number } | null = null;
   private mine: Vehicle | null = null;
+  private near: Road[] = [];
+  private corners = new Map<Road, { x: number; z: number }>();
+  private since = 0;
+  private count = 0;
 
   constructor(material: Material, private most: number) {
     this.cars = new InstancedMesh(createShape('car', true, false), material, most);
+    this.under = [new InstancedMesh(spotUnder(5, 2.5), shadowSkin, most), new InstancedMesh(spotUnder(17, 3.4), shadowSkin, most + 1)];
     this.trucks = new InstancedMesh(truckShape('#ffffff', '#e4e7e8'), material, most);
     this.own = new Mesh(truckShape('#e8792b', '#f3efe4'), material);
-    this.own.castShadow = true;
     this.own.matrixAutoUpdate = false;
     this.own.frustumCulled = false;
     this.own.visible = false;
     const colours = ['#b23a2c', '#386ba3', '#cfd4d8', '#4a545e', '#c0922f', '#8c979f', '#dfe2e4', '#3b6b54', '#f0f1f1'];
+    for (const mesh of this.under) { mesh.frustumCulled = false; mesh.count = 0; mesh.instanceMatrix.setUsage(DynamicDrawUsage); }
     for (const mesh of [this.cars, this.trucks]) {
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       mesh.frustumCulled = false;
-      mesh.castShadow = true;
       for (let i = 0; i < most; i++) mesh.setColorAt(i, new Color(colours[Math.floor(chance(i, mesh === this.cars ? 1 : 2) * colours.length)]!));
       mesh.count = 0;
     }
@@ -72,13 +81,17 @@ export class Traffic {
 
   /** Moves everything on, and places it around the middle of the view. */
   step(seconds: number, middle: { x: number; z: number }, reach: number, heightAt: (x: number, z: number) => number | null, base: { x: number; z: number }): void {
-    const near: Road[] = [];
-    const corners = new Map<Road, { x: number; z: number }>();
-    for (const tile of this.tiles.values()) for (const road of tile.roads) {
-      if (Math.hypot(road.x - middle.x, road.z - middle.z) > reach + road.long / 2) continue;
-      near.push(road);
-      corners.set(road, tile);
+    this.since += seconds;
+    if (this.since > 0.5 || this.count !== this.tiles.size) {
+      [this.since, this.count, this.near] = [0, this.tiles.size, []];
+      this.corners.clear();
+      for (const tile of this.tiles.values()) for (const road of tile.roads) {
+        if (Math.hypot(road.x - middle.x, road.z - middle.z) > reach + road.long / 2) continue;
+        this.near.push(road);
+        this.corners.set(road, tile);
+      }
     }
+    const { near, corners } = this;
     this.vehicles = this.vehicles.filter((v) => corners.has(v.road));
     const total = near.reduce((sum, r) => sum + r.long, 0);
     const wanted = Math.min(this.most, Math.round(total / 130));
@@ -100,7 +113,7 @@ export class Traffic {
       else this.mine = null;
     }
     this.ownPlace = null;
-    const counts = { cars: 0, trucks: 0 };
+    const [counts, dark] = [{ cars: 0, trucks: 0 }, { cars: 0, trucks: 0 }];
     for (const v of this.vehicles) {
       v.at += (v.way * seconds * v.speed * v.road.kmh * (v.isTruck ? 0.85 : 1)) / 3.6;
       if (v.at < 0 || v.at > v.road.long) {
@@ -116,6 +129,8 @@ export class Traffic {
       const y = heightAt(x, z);
       if (y === null) { if (v === this.mine) this.mine = null; continue; }
       matrix.set(dx, 0, -dz, x - base.x, 0, 1, 0, y + 0.1, dz, 0, dx, z - base.z, 0, 0, 0, 1);
+      if (v.isTruck) this.under[1].setMatrixAt(dark.trucks++, matrix);
+      else this.under[0].setMatrixAt(dark.cars++, matrix);
       if (v === this.mine) { this.own.matrix.copy(matrix); this.own.matrixWorldNeedsUpdate = true; this.ownPlace = { x, z, dx, dz }; }
       else if (v.isTruck) this.trucks.setMatrixAt(counts.trucks++, matrix);
       else this.cars.setMatrixAt(counts.cars++, matrix);
@@ -124,6 +139,7 @@ export class Traffic {
     this.cars.count = counts.cars;
     this.trucks.count = counts.trucks;
     this.cars.instanceMatrix.needsUpdate = this.trucks.instanceMatrix.needsUpdate = true;
+    [dark.cars, dark.trucks].forEach((count, i) => { this.under[i]!.count = count; this.under[i]!.instanceMatrix.needsUpdate = true; });
   }
 
   private placeOf({ road, at, way }: Vehicle, corner: { x: number; z: number }): { x: number; z: number; dx: number; dz: number } {

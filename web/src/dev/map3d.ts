@@ -97,7 +97,7 @@ const drive = () => {
 requestAnimationFrame(drive);
 
 /** Under the land in 3D, the normal map has nothing to draw. */
-const setFlat = (isWhole: boolean) => { for (const layer of map.getStyle().layers) if (layer.type !== 'background') map.setLayerZoomRange(layer.id, layer.minzoom ?? 0, isWhole ? 24 : whole + 0.05); };
+const setFlat = (isWhole: boolean) => { for (const layer of map.getStyle().layers) if (layer.type !== 'background') map.setLayerZoomRange(layer.id, layer.minzoom ?? 0, isWhole ? 24 : layer.type === 'symbol' ? begins + 0.1 : whole + 0.05); };
 map.once('style.load', () => setFlat(false));
 
 interface Name { text: string; isPart: boolean; isLarge: boolean; at: [number, number]; long: number; people: number; marker: Marker | null }
