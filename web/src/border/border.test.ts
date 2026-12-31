@@ -15,7 +15,7 @@ const drawn = (borders: Border[], what: () => unknown) => renderToStaticMarkup(c
 
 test('the bar is there only as long as the cities need help', () => {
   const html = drawn([border], BorderCards);
-  expect(html).toContain('<b>75 t</b> of 300 t delivered. You brought 25 t.');
+  expect(html).toContain('<b>75\u00a0t</b> of 300\u00a0t delivered. You brought 25\u00a0t.');
   expect(html).toContain('Anna Trans');
   expect(html).toContain('It opens by itself');
   for (const state of ['waiting', 'soon', 'open'] as const) expect(drawn([{ ...border, state }], BorderCards)).toBe('');

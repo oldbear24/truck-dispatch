@@ -16,4 +16,5 @@ export function HelpBar({ help: e, hint }: { help: Pick<Disaster, 'tonnes' | 'go
 }
 
 const whole = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
-const tonnesText = (t: number) => `${whole.format(t)} t`;
+/** The number and its unit stay in one line. */
+const tonnesText = (t: number) => `${whole.format(t)}\u00a0t`;

@@ -6,6 +6,7 @@ import { Trouble } from '../panels/Trouble';
 import { ActionDialog } from './ActionDialog';
 import { getAdminBorders, openBorder, setBorderGoal, startBorder } from './api';
 import { when } from './when';
+import '../border/border.css';
 
 const stateName: Record<Border['state'], string> = { waiting: 'Waits for the new map', soon: 'In the news', building: 'Now', open: 'Open' };
 
@@ -19,7 +20,7 @@ export function Borders({ say }: { say: (text: string) => void }) {
   const done = (text: string) => { close(); reload(); say(text); };
   const b = changing?.border;
   return (
-    <section>
+    <section className="border-admin">
       <h2>Borders</h2>
       {error && <Trouble what="The list" isOld={data !== null} error={error} onRetry={reload} />}
       <ul className="rows">
