@@ -20,6 +20,7 @@ fresh-fuel|honest|chain-*) ;;
 empty|worlds-*|step24-*|step3-*|step-*|once-*|one-ahead) ;;
 fuel-*) sed -i -E "s/\"PL\": [0-9]+/\"PL\": ${v#fuel-}/" server/internal/sim/fuel.go; grep -q "\"PL\": ${v#fuel-}," server/internal/sim/fuel.go ;;
 now) ;;
+workshop-*) sed -i "s/BuildingLevel{Price: 7_500 \* Euro, Costs: 70 \* Euro, Earns: 240 \* Euro,/BuildingLevel{Price: 7_500 * Euro, Costs: 70 * Euro, Earns: ${v##*-} * Euro,/" server/internal/sim/yard.go; grep -q "Costs: 70 \* Euro, Earns: ${v##*-} \* Euro" server/internal/sim/yard.go; git diff --stat server ;;
 old) git checkout -q d0cc68d -- server ;;
 none) without $all ;;
 none-old-values) without $all; breakdowns; fuel ;;
