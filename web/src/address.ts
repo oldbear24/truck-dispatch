@@ -1,9 +1,10 @@
 // The address of the page says which panel is open and what is chosen in it. So
 // a reload, the back button and a link to a panel all work.
 import type { VehicleType } from './api';
+import type { Line } from './lines/api';
 import { vehicleTypes } from './vehicles';
 
-export const panels = ['home', 'freight', 'board', 'trucks', 'map', 'people', 'trips', 'bank', 'notebook'] as const;
+export const panels = ['home', 'freight', 'board', 'trucks', 'map', 'people', 'trips', 'bank', 'notebook', 'lines'] as const;
 /** The panel of the server's owner is only in the bar of an admin. For everybody else there is no such address. */
 export type PanelId = (typeof panels)[number] | 'admin';
 
@@ -106,12 +107,17 @@ export interface Address {
   isRide?: boolean;
   /** The messages of the drivers are open above the panel, whichever it is. */
   isMessages?: boolean;
+  /** Lines: the way that is shown. Without it, the first one. */
+  line?: Line['id'];
+  /** Lines: the chosen train, boat or plane. */
+  carrier?: number;
   /** Admin: missing for the first part. */
   part?: AdminPart;
   /** Admin: the account of the chosen player. */
   player?: number;
 }
 
+const lineIds: readonly Line['id'][] = ['rail', 'air', 'river'];
 const number = (text: string | null | undefined) => (text && /^\d+$/.test(text) ? Number(text) : undefined);
 
 /** Reads an address like "/freight/12?truck=3". What it does not know, it leaves out. */
@@ -163,15 +169,16 @@ export function parseAddress(text: string): Address {
     else found.plot = number(more.get('plot'));
     found.yard = number(more.get('yard'));
   }
+  if (panel === 'lines') Object.assign(found, { line: lineIds.find((l) => l === first), carrier: number(second) });
   if (panel === 'admin') Object.assign(found, { part: adminParts.slice(1).find((p) => p === first), player: first === 'players' ? number(second) : undefined });
   if (more.has('messages')) found.isMessages = true;
   return Object.fromEntries(Object.entries(found).filter(([, v]) => v !== undefined)) as unknown as Address;
 }
 
-export function formatAddress({ panel, offer, isEmpty, city, truck, trailer, block, isLook, isDiary, isCare, isBook, isDealer, model, isUsed, ad, find, driver, isInterview, trip, film, isRecords, from, vehicle, trouble, border, closed, radio, place, isCards, card, isRoads, isBadges, isAlbum, isFuel, isRide, isMessages, part, player, plot, yard, isDecor, slot, isLand, visit, landIn, moves, site, call, service, fetch }: Address): string {
+export function formatAddress({ panel, offer, isEmpty, city, truck, trailer, block, isLook, isDiary, isCare, isBook, isDealer, model, isUsed, ad, find, driver, isInterview, trip, film, isRecords, from, vehicle, trouble, border, closed, radio, place, isCards, card, isRoads, isBadges, isAlbum, isFuel, isRide, isMessages, part, player, plot, yard, isDecor, slot, isLand, visit, landIn, moves, site, call, service, fetch, line, carrier }: Address): string {
   const word = isFuel ? 'fuel' : isAlbum ? 'album' : isBadges && panel === 'notebook' ? 'badges' : isCards ? 'cards' : isRoads && panel === 'notebook' ? 'roads' : isEmpty ? 'empty' : isDealer ? 'dealer' : isUsed ? 'used' : find !== undefined ? 'barn' : isInterview ? 'interview' : film !== undefined ? 'film' : isRecords ? 'records' : trailer !== undefined ? 'trailer' : undefined;
-  const first = part ?? word ?? offer ?? trip ?? driver ?? (panel === 'trucks' ? truck : undefined);
-  const path = [panel === 'home' ? '' : panel, first, city, player, card, model, ad, find, film, trailer, isLook ? 'look' : isDiary ? 'diary' : isBook ? 'book' : isCare ? 'care' : undefined].filter((p) => p !== undefined).join('/');
+  const first = line ?? part ?? word ?? offer ?? trip ?? driver ?? (panel === 'trucks' ? truck : undefined);
+  const path = [panel === 'home' ? '' : panel, first, carrier, city, player, card, model, ad, find, film, trailer, isLook ? 'look' : isDiary ? 'diary' : isBook ? 'book' : isCare ? 'care' : undefined].filter((p) => p !== undefined).join('/');
   const more = new URLSearchParams();
   if (truck !== undefined && panel !== 'trucks') more.set('truck', String(truck));
   if (visit !== undefined) more.set('visit', String(visit));
@@ -197,7 +204,8 @@ export function formatAddress({ panel, offer, isEmpty, city, truck, trailer, blo
 }
 
 /** What is chosen in a panel, as one word, or null. The truck for a trip is only a detail of the plan. */
-export function choiceOf({ panel, offer, isEmpty, city, truck, trailer, block, isLook, isDiary, isCare, isBook, isDealer, model, isUsed, ad, find, driver, isInterview, trip, film, isRecords, trouble, border, closed, radio, place, isCards, card, isRoads, isBadges, isAlbum, isFuel, isRide, player, plot, yard, isDecor, slot, isLand, visit, landIn, moves, call, service }: Address): string | null {
+export function choiceOf({ panel, offer, isEmpty, city, truck, trailer, block, isLook, isDiary, isCare, isBook, isDealer, model, isUsed, ad, find, driver, isInterview, trip, film, isRecords, trouble, border, closed, radio, place, isCards, card, isRoads, isBadges, isAlbum, isFuel, isRide, player, plot, yard, isDecor, slot, isLand, visit, landIn, moves, call, service, carrier }: Address): string | null {
+  if (carrier !== undefined) return `carrier-${carrier}`;
   if (visit !== undefined) return `visit-${visit}`;
   if (isLand) return 'land';
   if (slot !== undefined) return `slot-${slot}`;
@@ -241,8 +249,8 @@ export function choiceOf({ panel, offer, isEmpty, city, truck, trailer, block, i
 }
 
 /** One step back from the details: to the list that they belong to. */
-export function above({ panel, yard, visit, slot, isEmpty, city, truck, isLook, isRide, isDealer, model, isUsed, ad, card, from, vehicle, part }: Address): Address {
-  return { panel, ...(yard !== undefined && panel === 'home' && visit === undefined && { yard }), ...(slot !== undefined && { isDecor: true }), ...(part && { part }), ...(isEmpty && city !== undefined && { isEmpty }), ...(isDealer && model !== undefined && { isDealer }), ...(isUsed && (ad === undefined ? { isDealer: true } : { isUsed })), ...(card !== undefined && { isCards: true }), ...((isLook || isRide) && { truck }), ...(from !== undefined && { from }), ...(vehicle && { vehicle }) };
+export function above({ panel, yard, visit, slot, isEmpty, city, truck, isLook, isRide, isDealer, model, isUsed, ad, card, from, vehicle, part, line }: Address): Address {
+  return { panel, ...(line && { line }), ...(yard !== undefined && panel === 'home' && visit === undefined && { yard }), ...(slot !== undefined && { isDecor: true }), ...(part && { part }), ...(isEmpty && city !== undefined && { isEmpty }), ...(isDealer && model !== undefined && { isDealer }), ...(isUsed && (ad === undefined ? { isDealer: true } : { isUsed })), ...(card !== undefined && { isCards: true }), ...((isLook || isRide) && { truck }), ...(from !== undefined && { from }), ...(vehicle && { vehicle }) };
 }
 
 /**

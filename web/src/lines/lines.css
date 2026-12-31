@@ -13,3 +13,7 @@
 }
 .carrier-pin svg { width: 20px; height: 20px; }
 .carrier-pin.is-trouble { outline: 3px solid var(--trouble, #ff6b52); }
+
+.lines-panel { overflow-y: auto; padding: 1.25rem 1.5rem 0; }
+.lines-panel .details { max-width: 78rem; margin: 0 auto; padding: 0; overflow: visible; background: none; border: 0; }
+.lines-panel .with-icon { display: inline-flex; gap: 0.25rem; align-items: center; margin-bottom: 0.5rem; }

@@ -53,6 +53,9 @@ import { UpdateOffer } from './phone/UpdateOffer';
 import { useAway } from './phone/useAway';
 import { gameTime } from './progress';
 import { panelName } from './text';
+import { LinesPanel } from './lines/LinesPanel';
+import { forgetLines, useLines } from './lines/useLines';
+import { paintOfCompany } from './panels/landYards';
 import { Trailers } from './trailers/trailers';
 import { callsToAnswer } from './service/service';
 import { useYardNews } from './yards/useYardNews';
@@ -73,12 +76,14 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     if (wanted.panel === 'admin' && !me.admin) return { panel: 'home', isMessages: wanted.isMessages };
     return wanted.city === undefined || world.cities.some((c) => c.id === wanted.city) || (wanted.isEmpty && isSpecial(wanted.city)) ? wanted : { panel: wanted.panel, isMessages: wanted.isMessages };
   }, [wanted, world, me]);
-  const all = useMemo((): PanelId[] => (me.admin ? [...panels, 'admin'] : [...panels]), [me]);
+  // Only a server with own trains has this panel.
+  const lines = useLines(true);
+  const all = useMemo((): PanelId[] => [...panels.filter((p) => p !== 'lines' || lines), ...(me.admin ? ['admin' as const] : [])], [me, lines !== null]);
   const { panel } = address;
   useFocus(address);
   useEffect(() => { document.title = `${panelName[panel]} – Truck Dispatch`; }, [panel]);
   useEffect(() => () => { document.title = 'Truck Dispatch'; }, []);
-  useEffect(() => forgetDecisions, []);
+  useEffect(() => () => { forgetDecisions(); forgetLines(); }, []);
 
   // What the server tells
   const { messages, say, drop } = useMessages();
@@ -201,6 +206,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     trips: address.film !== undefined
       ? <FilmScreen key={address.film} season={address.film} world={world} company={me.company} isPhone={isPhone} />
       : <Trips messages={mail.list} fleet={fleet} chosen={address.trip} isRecords={address.isRecords === true} isPhone={isPhone} balance={balance} speed={world.speed} />,
+    ...(lines && { lines: <LinesPanel address={address} lines={lines} paint={paintOfCompany(fleet)} now={tick} /> }),
     bank: <Bank balance={balance} />,
     notebook: <Notebook notebook={notebook} chosen={address.city} isFuel={address.isFuel === true} isCards={address.isCards === true} card={address.card} isRoads={address.isRoads === true} isBadges={address.isBadges === true} isAlbum={address.isAlbum === true} greatRoads={world.greatRoads} isPhone={isPhone} cities={world.cities} market={market} fleet={driving} />,
     ...(me.admin && { admin: <Admin address={address} me={me} world={world} now={tick} /> }),
