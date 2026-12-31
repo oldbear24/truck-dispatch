@@ -96,3 +96,25 @@ func TestMeasurePlans(t *testing.T) {
 		show("2 next loads, books two only to look", h)
 	}
 }
+
+// Planning is worth something, and is no gold mine: a third next load brings hardly anything,
+// because it is seldom in time, and comparing two loads after each other in a draft brings a
+// little. So nobody who only plays now and then falls behind. More numbers come from
+// TestMeasurePlans.
+func TestMoreNextLoadsBringLittle(t *testing.T) {
+	for _, p := range []player{seldom, average} {
+		h := wise
+		h.isPunctual, h.opens = true, sim.MarketsAhead // a draft shows what is late
+		plays := func(ahead, drafts int) outcome {
+			h.ahead, h.drafts = ahead, drafts
+			return p.with(h).run(1, 3, 20, func(*firm) {})
+		}
+		two := plays(2, 0)
+		third, sure := more(plays(sim.NextLoads, 0), two)
+		pairs, _ := more(plays(sim.NextLoads, 8), two)
+		t.Logf("%-8s %.0f EUR with two next loads that are in time, %+.1f%% (+-%.1f) with %d, and %+.1f%% with pairs in a draft", p.name, two.perTruck, third, sure, sim.NextLoads, pairs)
+		if third < -3 || third > 4 || pairs > 6 {
+			t.Error("a longer plan is worth too much or a trap")
+		}
+	}
+}

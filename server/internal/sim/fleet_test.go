@@ -66,8 +66,9 @@ const (
 	neverHeavy
 )
 
-// wise is a player who thinks and knows what the board can do.
-var wise = habits{points: lookingAhead, ahead: sim.NextLoads, reach: 300_000, readsPlan: true, isPatient: true}
+// wise is a player who thinks and knows what the board can do. He never has a third next load,
+// because it brings nothing, see TestMoreNextLoadsBringLittle.
+var wise = habits{points: lookingAhead, ahead: 2, reach: 300_000, readsPlan: true, isPatient: true}
 
 func (p player) with(h habits) player {
 	p.habits = h

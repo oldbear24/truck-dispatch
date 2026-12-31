@@ -81,7 +81,9 @@ func TestNextLoadAndReport(t *testing.T) {
 		t.Fatalf("message = %+v, want the booked load", m)
 	} else {
 		loads, drives, unloads := start.Add(60*time.Minute).UnixMilli(), start.Add(75*time.Minute).UnixMilli(), start.Add(90*time.Minute).UnixMilli()
-		wantJSON(t, m.Trucks[0].Next, fmt.Sprintf(`{"freightId":%d,"from":"kiel","to":"rostock","legs":%s,"detours":[],
+		wantJSON(t, m.Trucks[0].Next, fmt.Sprintf(`{"step":"00000000-0000-4000-8000-000000000002","kind":"load","restsUntil":null,
+			"time":{"spareMs":80100000,"parts":{"emptyMs":900000,"loadingMs":1800000,"drivingMs":900000,"breaksMs":0,"restsMs":0,"workshopMs":0,"otherMs":0},"reason":null},"opensMarket":true,
+			"freightId":%d,"from":"kiel","to":"rostock","legs":%s,"detours":[],
 			"segments":[{"kind":"drive","leg":0,"startsAt":%[4]d,"endsAt":%[6]d,"driveFrom":0,"driveTo":3600000,"detour":null,"stop":null,"cause":null},
 				{"kind":"load","leg":1,"startsAt":%[6]d,"endsAt":%[7]d,"driveFrom":0,"driveTo":0,"detour":null,"stop":null,"cause":null},
 				{"kind":"drive","leg":1,"startsAt":%[7]d,"endsAt":%[8]d,"driveFrom":0,"driveTo":3600000,"detour":null,"stop":null,"cause":null},
