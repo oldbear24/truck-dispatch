@@ -537,6 +537,16 @@ One or two of these come with every step, because they are small and make people
 - [ ] Film of the yard (new): in about 30 seconds, one sees how the yard has grown since the first day. The page draws it from the history that the server keeps, so no pictures are stored
 - [x] Colleague on tour (v0.18.0): the dog rides along with a driver, is seen in "Ride along" with his head out of the window, and jumps out at home
 - [ ] Colleague finds small things on his tours and brings them home, for the yard or the museum
+
+## Done already
+
+Accounts and recovery codes, money in a real ledger, freight and secret characters of cities, notebook, van, training trip, places in cities, dealer and
+leasing, job interviews, decoration of vehicles in 3D, yard with dog and seasons, weather for the mood, drought, goals, film, record book, admin panel, app with
+notifications and summary, board, dispatcher, real stops, trouble, breakdowns, messages, trailers, heavy loads and weight checks, ride along. When each one came is
+in PLAN.md, section 10.
+
+## Before every release
+
 - [ ] The rules are written down first, and the owner has said yes
 - [ ] An old world of the last version goes on: same money, same trips, to the cent
 - [ ] Whoever ignores the new thing earns as much as before
