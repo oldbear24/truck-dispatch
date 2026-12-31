@@ -137,7 +137,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - run: bash .github/check-routes.sh ghcr.io/oldbear24/truck-dispatch-mapdata:central-europe-5-routes
+      - run: bash .github/check-routes.sh ghcr.io/oldbear24/truck-dispatch-mapdata:central-europe-6-routes
 
   # Starts the real Compose files on a small map and drives one trip.
   compose:
