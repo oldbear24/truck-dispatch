@@ -16,27 +16,29 @@ func (s *server) adminBorders(w http.ResponseWriter, r *http.Request, me account
 	reply(w, r, list, err)
 }
 
-// adminChangeBorder does one of three things: start, goal or open.
-func (s *server) adminChangeBorder(w http.ResponseWriter, r *http.Request, me account.Me) {
+func (s *server) adminStartBorder(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in reasonOnly
+	if read(w, r, &in) {
+		list, err := s.cfg.Admin.StartBorder(r.Context(), me, r.PathValue("region"), in.Reason)
+		reply(w, r, list, err)
+	}
+}
+
+func (s *server) adminBorderGoal(w http.ResponseWriter, r *http.Request, me account.Me) {
 	var in struct {
-		GoalTonnes int    `json:"goalTonnes"` // only for a goal
+		GoalTonnes int    `json:"goalTonnes"`
 		Reason     string `json:"reason"`
 	}
-	if !read(w, r, &in) {
-		return
+	if read(w, r, &in) {
+		list, err := s.cfg.Admin.SetBorderGoal(r.Context(), me, r.PathValue("region"), in.GoalTonnes, in.Reason)
+		reply(w, r, list, err)
 	}
-	ctx, region := r.Context(), r.PathValue("region")
-	switch r.PathValue("what") {
-	case "start":
-		list, err := s.cfg.Admin.StartBorder(ctx, me, region, in.Reason)
+}
+
+func (s *server) adminOpenBorder(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in reasonOnly
+	if read(w, r, &in) {
+		list, err := s.cfg.Admin.OpenBorder(r.Context(), me, r.PathValue("region"), in.Reason)
 		reply(w, r, list, err)
-	case "goal":
-		list, err := s.cfg.Admin.SetBorderGoal(ctx, me, region, in.GoalTonnes, in.Reason)
-		reply(w, r, list, err)
-	case "open":
-		list, err := s.cfg.Admin.OpenBorder(ctx, me, region, in.Reason)
-		reply(w, r, list, err)
-	default:
-		http.NotFound(w, r)
 	}
 }
