@@ -1,9 +1,16 @@
 # Builds the ready-made map images from current OpenStreetMap data, checks them
-# and publishes them. Start it by hand: Actions, Map data, Run workflow.
+# and publishes them. Start it by hand: Actions, Map data, Run workflow. With "survey",
+# it builds and publishes nothing: it asks the published map for the ways between all places,
+# and measures what a server needs with it.
 name: Map data
 
 on:
   workflow_dispatch:
+    inputs:
+      what:
+        type: choice
+        options: [build, survey]
+        default: build
 
 permissions:
   contents: read
@@ -13,6 +20,7 @@ concurrency: mapdata
 
 jobs:
   build:
+    if: inputs.what != 'survey'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -30,3 +38,48 @@ jobs:
         run: PUSH=1 bash tools/mapdata/build-images.sh
       - if: always()
         run: df -h /
+
+  ways:
+    if: inputs.what == 'survey'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker run -d --name routes -p 8002:8002 ghcr.io/oldbear24/truck-dispatch-mapdata:central-europe-6-routes valhalla_service /routes/valhalla.json 4
+      - run: for _ in $(seq 60); do curl -fsS -o /dev/null http://localhost:8002/status && break; sleep 1; done
+      - run: python3 .github/survey-routes.py http://localhost:8002 ${{ matrix.part }} 4
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ways-${{ matrix.part }}
+          path: survey-*.csv
+          retention-days: 30
+
+  needs:
+    if: inputs.what == 'survey'
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    permissions:
+      contents: read
+    env:
+      VERSION: ci
+      MAP_REGION: central-europe-6
+      OLD_REGION: central-europe-5
+      NEW_CITIES: warsaw lodz poznan gdansk krakow bydgoszcz torun lublin rzeszow bialystok olsztyn
+      POSTGRES_PASSWORD: ci-only
+    steps:
+      - uses: actions/checkout@v7
+      - run: nproc && free -h && df -h /
+      - run: docker compose build
+      - run: bash .github/survey-server.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: learned
+          path: learned.csv
+          retention-days: 30
