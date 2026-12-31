@@ -1,6 +1,8 @@
 import { Group } from 'three';
 import { Model } from '../garage/models/model';
 import type { OnLand } from '../map/land';
+import { middleOfTruck } from '../yard/plan';
+import type { Bay } from './spots';
 
 // The real vehicles of the game on their roads, with their own paint. A model is only there from near by, because from far away one sees no more than its sign.
 
@@ -16,6 +18,8 @@ export interface Places {
   /** The lane of a road at a place, for somebody who drives in a direction. */
   laneAt: (x: number, z: number, dx: number, dz: number, last: object | null) => { x: number; z: number; deck: number; road: object } | null;
   heightAt: (x: number, z: number) => number | null;
+  /** The ramp or the parking place of a vehicle that stands. */
+  bayOf: (id: number) => Bay | null;
   base: { x: number; z: number };
   camera: { x: number; y: number; z: number };
   lamps: number;
@@ -26,14 +30,14 @@ export class Fleet {
   readonly group = new Group();
   private shown = new Map<number, Shown>();
 
-  show(vehicles: readonly OnLand[], { toLand, laneAt, heightAt, base, camera, lamps, seconds }: Places): void {
-    const near = vehicles.flatMap((v) => { const at = v.at(0); if (!at) return []; const p = toLand(at); return [{ v, p, far: Math.hypot(p.x - base.x - camera.x, p.z - base.z - camera.z, camera.y) }]; })
+  show(vehicles: readonly OnLand[], { toLand, laneAt, heightAt, bayOf, base, camera, lamps, seconds }: Places): void {
+    const near = vehicles.flatMap((v) => { const at = v.at(0); if (!at) return []; const bay = bayOf(v.id); const p = bay ?? toLand(at); return [{ v, p, bay, far: Math.hypot(p.x - base.x - camera.x, p.z - base.z - camera.z, camera.y) }]; })
       .filter(({ far }) => far < seenFrom).sort((a, b) => a.far - b.far).slice(0, most);
     const ids = new Set(near.map(({ v }) => v.id));
     for (const [id, shown] of this.shown) if (!ids.has(id)) this.forget(id, shown);
     // A model needs some milliseconds, so there is only one new one in each picture.
     let isBusy = false;
-    for (const { v, p } of near) {
+    for (const { v, p, bay } of near) {
       let shown = this.shown.get(v.id);
       if (shown && shown.look !== v.look && !isBusy) { this.forget(v.id, shown); shown = undefined; }
       const isNew = !shown;
@@ -48,6 +52,15 @@ export class Fleet {
         this.group.add(group);
       }
       const { beside, turns, parts, group } = shown;
+      if (bay) {
+        const ahead = parts.length > 1 ? middleOfTruck : 0;
+        group.visible = true;
+        group.position.set(bay.x + Math.cos(bay.turn) * ahead - base.x, bay.y, bay.z - Math.sin(bay.turn) * ahead - base.z);
+        turns[0] = turns[1] = bay.turn;
+        for (const part of parts) { part.group.rotation.set(0, bay.turn, 0, 'YZX'); part.setLamps(0); }
+        for (const old of beside) Object.assign(old, { x: 0, z: 0, road: null });
+        continue;
+      }
       const at = (later: number) => { const place = v.at(later); return place ? toLand(place) : p; };
       // How quick it is, in metres for each millisecond
       const pace = Math.hypot(at(120).x - at(-120).x, at(120).z - at(-120).z) / 240;

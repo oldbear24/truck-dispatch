@@ -1,0 +1,27 @@
+import type { SpotOnLand, YardOnLand } from '../map/land';
+import type { YardSize } from '../yard/plan';
+import { plans } from '../yard/plan';
+import type { BuildingKind, BuildingLevel, PlotView } from '../yard/plots';
+import type { Parked } from '../yard/vehicle';
+import { inventedPlate } from '../plates/plate';
+
+// Two yards for the sample of the map in 3D: a large one with everything, and a small one on a hillside.
+
+const order: readonly BuildingKind[] = ['warehouse', 'workshop', 'office', 'warehouse', 'fuel', 'wash', 'museum', 'warehouse', 'office', 'warehouse'];
+const models = ['bozena', 'regional', 'longhaul', 'heavy'] as const;
+
+function yard(id: number, at: YardOnLand['at'], size: YardSize, count: number): YardOnLand {
+  const plots = plans[size].plots.map((_, i): PlotView => ({ kind: order[i]!, level: (size === 'large' ? 3 : 2) as BuildingLevel, site: null }));
+  const parked: Parked[] = Array.from({ length: count }, (_, i) => ({ id: i + 1, number: i + 1, isHome: true, vehicle: { model: models[i % 4]!, plate: inventedPlate('CZ', i), sign: 'Novák Trans' } }));
+  return { id, at, size, key: size, vehicles: [], make: () => ({ plots, dress: { look: {}, company: { name: 'Novák Trans', colours: ['#5fa23f', '#f3e6c3'] }, isHome: true, isOpen: false, isChristmas: false }, parked }) };
+}
+
+/** Every kind once, at real places. */
+export const sampleSpots: readonly SpotOnLand[] = ([
+  ['warehouse', 15.7905, 50.2225], ['industrial', 15.7925, 50.2165], ['rail', 15.8035, 50.2150], ['port', 15.8120, 50.1985], ['market', 15.8240, 50.2215], ['customer', 15.8330, 50.2190],
+  ['services', 15.7990, 50.2275], ['rest_area', 15.7860, 50.2275], ['parking', 15.7825, 50.2205], ['fuel', 15.8075, 50.2235],
+  // A real one at the D1 motorway
+  ['services', 14.54258, 50.01031, 'd1'],
+] as const).map(([kind, lon, lat, id = kind]) => ({ id, kind, at: [lon, lat] }));
+
+export const sampleYards: readonly YardOnLand[] = [yard(1, [15.8, 50.2205], 'large', 9), yard(2, [12.8, 47.325], 'small', 3)];
