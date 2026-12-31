@@ -43,6 +43,10 @@ type habits struct {
 	fee       sim.Money
 	rules     *sim.DispatchRules // a dispatcher decides by them
 
+	opens      int  // next loads that open the market where they end, 0 for all of them
+	isPunctual bool // takes no next load that arrives late by the plan
+	drafts     int  // looks for a second load after each of the best ones, as with a draft, in the markets that are open anyway
+
 	looks    int  // before a truck takes a load, it leaves for another city, looks at the market there and turns around if that is no better, so many times. See look_test.go.
 	oneByOne bool // books no next loads, so that it can do that every time
 
@@ -600,8 +604,10 @@ func (f *firm) inSight() (cities []int) {
 		if len(a.trips) == 0 {
 			add(a.stands.city)
 		}
-		for _, j := range a.trips {
-			add(j.ends.city)
+		for i, j := range a.trips { // the first one is on the road
+			if f.opens == 0 || i <= f.opens {
+				add(j.ends.city)
+			}
 		}
 	}
 	for _, city := range f.yard.sees() {
@@ -715,7 +721,7 @@ func (f *firm) options(a *asset, from spot, cities []int) (list []option) {
 			}
 			j := journey{order: order{takes: takes}}
 			if f.readsPlan {
-				if j = f.work(a.model, from, o, takes); j.Empty > f.reach {
+				if j = f.work(a.model, from, o, takes); j.Empty > f.reach || f.isPunctual && len(a.trips) > 0 && j.ends.free > o.deadline {
 					continue
 				}
 				o.perKm, o.risk = float64(j.Income)/float64(j.Meters)*1000, o.risk*float64(o.road.meters)/float64(j.Meters)
@@ -747,6 +753,9 @@ func (f *firm) best(a *asset) bool {
 	}
 	if f.peeks > 1 {
 		list = f.peek(a, list)
+	}
+	if f.drafts > 1 {
+		list = f.draft(a, list, cities)
 	}
 	best := -1
 	if f.rules != nil {
@@ -858,6 +867,25 @@ func (f *firm) peek(a *asset, list []option) []option {
 			best = max(best, 1000*float64(o.Income+then.Income)/float64(o.Meters+then.Meters)+f.seen.usual(then.ends.city))
 		}
 		list[i].points = best
+	}
+	return list
+}
+
+// draft does the same without booking anything: it knows only the markets that are open. What
+// ends somewhere else gets the points of an ordinary load from there.
+func (f *firm) draft(a *asset, list []option, cities []int) []option {
+	slices.SortStableFunc(list, func(x, y option) int { return cmp.Compare(y.points, x.points) })
+	list = list[:min(len(list), f.drafts)]
+	for i, o := range list {
+		best := math.Inf(-1)
+		for _, then := range f.options(a, o.ends, cities) {
+			if then.from != o.from || then.index != o.index {
+				best = max(best, 1000*float64(o.Income+then.Income)/float64(o.Meters+then.Meters)+f.seen.usual(then.ends.city))
+			}
+		}
+		const usual = 400_000 // meters of a load that nobody knows yet
+		unknown := (1000*float64(o.Income)+f.seen.usual(o.ends.city)*usual)/float64(o.Meters+usual) + f.seen.usual(-1)
+		list[i].points = max(best, unknown)
 	}
 	return list
 }
