@@ -1,0 +1,15 @@
+.carrier-pin {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px 3px 5px;
+  border: 2px solid #fff;
+  border-radius: 7px;
+  background: var(--paint);
+  color: #14202b;
+  font: 700 15px var(--plate);
+  box-shadow: 0 1px 5px rgb(0 0 0 / 50%);
+  cursor: pointer;
+}
+.carrier-pin svg { width: 20px; height: 20px; }
+.carrier-pin.is-trouble { outline: 3px solid var(--trouble, #ff6b52); }
