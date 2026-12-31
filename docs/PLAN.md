@@ -980,9 +980,11 @@ A released migration never changes. Up to 022 they are released, so a new rule g
   does not care brings about 36 t in ten game days, and one that only helps about 133 t. The goal is 60 t, and the test wants
   120 t for somebody who helps. The farther the map reaches from the rivers, the less a company can help: without Linz, Regensburg
   and Vienna as river ports, it would be 96 t.
-- The road network ends in the middle of Poland and at the borders of Hesse, Baden-Württemberg, Switzerland, Italy, Slovenia,
-  Hungary and southern Poland, so a few roads go around them. The check of the roads on GitHub drives from and to Prague, Wrocław,
-  Erfurt, Košice and Innsbruck.
+- The road network ends at the borders of Hesse, Baden-Württemberg, Switzerland, Italy, Slovenia, Hungary, Ukraine, Belarus,
+  Lithuania and Russia, so a few roads go around them. The check of the roads on GitHub drives from and to Prague, Wrocław,
+  Erfurt, Košice, Innsbruck and Warsaw.
+- A 40 t truck needs 370 to 400 km between Kraków and Košice, and a car 260. The short roads through the Tatras are not for heavy
+  trucks, so they take the motorway to Rzeszów and the pass of Barwinek. That is so in reality, too.
 - A 40 t truck needs 380 to 410 km between Passau and Prague, and not 234, because two bridges of the Czech road 4 near Vimperk
   carry only 20 and 22 t. That is so in reality, too, and the pay follows the longer road.
 - Cities in the middle of the map make trips shorter, and loading always takes the same time, so a truck earns a little

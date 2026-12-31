@@ -48,6 +48,7 @@ var registration = map[string]string{
 	"magdeburg": "MD", "cottbus": "CB", "frankfurtoder": "FF", "dresden": "DD", "leipzig": "L", "chemnitz": "C", "erfurt": "EF", "jena": "J", "gera": "G",
 	"munich": "M", "nuremberg": "N", "regensburg": "R", "augsburg": "A", "wuerzburg": "WÜ", "passau": "PA",
 	"szczecin": "ZS", "zielonagora": "FZ", "wroclaw": "DW", "opole": "OP", "katowice": "SK",
+	"warsaw": "WA", "lodz": "EL", "poznan": "PO", "gdansk": "GD", "krakow": "KR", "bydgoszcz": "CB", "torun": "CT", "lublin": "LU", "rzeszow": "RZ", "bialystok": "BI", "olsztyn": "NO",
 	"bratislava": "BA", "zilina": "ZA", "kosice": "KE", "banskabystrica": "BB", "poprad": "PP",
 	"vienna": "W", "linz": "L", "salzburg": "S", "graz": "G", "innsbruck": "I", "klagenfurt": "K",
 }

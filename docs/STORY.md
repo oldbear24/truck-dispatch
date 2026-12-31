@@ -199,6 +199,20 @@ On the day:
 > Innsbruck and Klagenfurt. Some old roads can be shorter from today. Nobody has written down yet which city gives a lot.
 > Is your pencil sharp?
 
+## The rest of Poland
+
+Some days before:
+
+> The map ends in the middle of Poland, and every driver asks what comes behind it. Soon you can see for yourself: from
+> the mountains behind Kraków to the sea in Gdańsk, and east until the storks stop counting trucks. Fill up your tank and
+> your thermos.
+
+On the day:
+
+> Eleven new cities are open: Warsaw, Łódź, Poznań, Gdańsk, Kraków, Bydgoszcz, Toruń, Lublin, Rzeszów, Białystok and
+> Olsztyn. Some old roads can be shorter from today. Nobody has written down yet which city gives a lot. You know the
+> pencil that we mean.
+
 # News for other updates
 
 They follow the same rules: at most 300 characters each, and no secrets.

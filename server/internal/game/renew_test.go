@@ -447,6 +447,7 @@ func TestMapGrowsAgain(t *testing.T) {
 		{1, map[string]bool{"berlin szczecin": false, "goettingen chemnitz": true, "leipzig goettingen": true, "brno katowice": true, "wroclaw opole": false}},
 		{2, map[string]bool{"goettingen chemnitz": true, "brno katowice": true, "prague plzen": false, "hamburg kiel": false}}, // the first one now through Franconia
 		{3, map[string]bool{"plzen dresden": true, "erfurt prague": true, "brno bratislava": true, "ostrava katowice": false, "poprad kosice": false, "hamburg kiel": false}},
+		{4, map[string]bool{"szczecin katowice": true, "ostrava kosice": true, "berlin poprad": true, "plzen dresden": false, "munich vienna": false, "hamburg kiel": false}},
 	} {
 		w.exec(`UPDATE route_cache SET map_level = $1`, tc.level)
 		again := map[string]bool{}
@@ -607,13 +608,15 @@ func (r *ending) Route(ctx context.Context, from, to routing.LonLat, class strin
 // A server with two more parts of the map starts while the route planner still has
 // the map of the version before. One world has never seen that one either.
 func TestTwoPartsComeAtOnce(t *testing.T) {
-	for _, before := range []struct{ cities, level int }{{24, 0}, {31, 1}, {39, 3}} {
+	for _, before := range []struct{ cities, level int }{{24, 0}, {31, 1}, {39, 3}, {51, 4}} {
 		t.Run(fmt.Sprint(before.cities, " cities"), func(t *testing.T) {
 			w := newEarth(t)
 			r := &ending{fakeRouter: fakeRouter{drive: drive}, parts: map[routing.LonLat]int{}}
 			for i, c := range StartCities {
 				for _, p := range w.atlas[c.ID].places {
 					switch {
+					case i >= 51:
+						r.parts[p.position()] = 5 // middle and eastern Poland
 					case i >= 39:
 						r.parts[p.position()] = 4 // Bavaria and Austria
 					case i >= 34:
@@ -663,8 +666,8 @@ func TestTwoPartsComeAtOnce(t *testing.T) {
 				t.Errorf("the old company sees %d offers, %v", len(offers), err)
 			}
 			// Nobody can begin where no road leads.
-			nobody := func(pgx.Tx, int64) error { t.Error("somebody has founded a company in Munich"); return nil }
-			if err := w.FoundCompany(t.Context(), "Early Bird", "munich", nobody); !errors.Is(err, ErrNotOpen) {
+			nobody := func(pgx.Tx, int64) error { t.Error("somebody has founded a company in Olsztyn"); return nil }
+			if err := w.FoundCompany(t.Context(), "Early Bird", "olsztyn", nobody); !errors.Is(err, ErrNotOpen) {
 				t.Errorf("a company in a city that is not on the map: %v, want ErrNotOpen", err)
 			}
 			world, err := w.World(t.Context())
@@ -692,7 +695,7 @@ func TestTwoPartsComeAtOnce(t *testing.T) {
 					t.Errorf("%s has no loads", city)
 				}
 			}
-			early := w.found("Early Bird", "munich")
+			early := w.found("Early Bird", "olsztyn")
 			if n := w.count(`SELECT count(*) FROM route_cache WHERE is_replaced AND from_city = 'goettingen' AND to_city = 'chemnitz'`); n == 0 || n != w.count(`SELECT count(*) FROM route_cache WHERE is_replaced`) {
 				t.Errorf("%d roads from Göttingen to Chemnitz are replaced, want them and no others", n)
 			}

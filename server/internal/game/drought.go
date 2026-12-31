@@ -22,7 +22,7 @@ const drought = "drought"
 
 // RiverPorts are cities whose ships cannot sail during a drought. An event keeps the
 // cities that it was planned with, whatever a later version has here.
-var RiverPorts = []string{"berlin", "bratislava", "dresden", "linz", "magdeburg", "regensburg", "vienna", "wroclaw"}
+var RiverPorts = []string{"berlin", "bratislava", "bydgoszcz", "dresden", "linz", "magdeburg", "regensburg", "vienna", "warsaw", "wroclaw"}
 
 var (
 	ErrEventRuns  = errors.New("there is a drought already, stop it first")

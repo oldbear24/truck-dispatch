@@ -70,6 +70,24 @@ var growths = []growth{
 		{Lon: 16.38, Lat: 48.73}, {Lon: 16.54, Lat: 48.81}, {Lon: 16.68, Lat: 48.73}, {Lon: 16.90, Lat: 48.72}, {Lon: 16.95, Lat: 48.54}, {Lon: 16.84, Lat: 48.35},
 		{Lon: 17.09, Lat: 48.10}, {Lon: 17.07, Lat: 48.03}, {Lon: 17.16, Lat: 48.01},
 	}},
+	{[2]string{"warsaw-mlociny", "lublin-tatary"}, []routing.LonLat{ // middle and eastern Poland, with its borders to western Poland and Slovakia
+		{Lon: 16.70, Lat: 54.57}, {Lon: 16.86, Lat: 54.38}, {Lon: 16.87, Lat: 54.26}, {Lon: 16.71, Lat: 54.21}, {Lon: 16.79, Lat: 53.98}, {Lon: 16.98, Lat: 53.88},
+		{Lon: 16.87, Lat: 53.87}, {Lon: 16.95, Lat: 53.81}, {Lon: 16.86, Lat: 53.75}, {Lon: 16.89, Lat: 53.66}, {Lon: 16.76, Lat: 53.62}, {Lon: 16.72, Lat: 53.52},
+		{Lon: 16.44, Lat: 53.46}, {Lon: 16.48, Lat: 53.39}, {Lon: 16.71, Lat: 53.30}, {Lon: 16.64, Lat: 53.21}, {Lon: 16.40, Lat: 53.16}, {Lon: 16.32, Lat: 53.04},
+		{Lon: 15.95, Lat: 53.03}, {Lon: 15.95, Lat: 52.73}, {Lon: 15.79, Lat: 52.71}, {Lon: 15.78, Lat: 52.64}, {Lon: 15.90, Lat: 52.45}, {Lon: 15.80, Lat: 52.44},
+		{Lon: 15.90, Lat: 52.39}, {Lon: 15.83, Lat: 52.11}, {Lon: 16.00, Lat: 52.06}, {Lon: 16.01, Lat: 51.98}, {Lon: 16.12, Lat: 51.99}, {Lon: 16.10, Lat: 51.89},
+		{Lon: 16.29, Lat: 51.90}, {Lon: 16.39, Lat: 51.79}, {Lon: 16.65, Lat: 51.74}, {Lon: 16.64, Lat: 51.66}, {Lon: 16.78, Lat: 51.64}, {Lon: 16.83, Lat: 51.57},
+		{Lon: 17.21, Lat: 51.57}, {Lon: 17.22, Lat: 51.63}, {Lon: 17.32, Lat: 51.65}, {Lon: 17.52, Lat: 51.61}, {Lon: 17.54, Lat: 51.42}, {Lon: 17.76, Lat: 51.41},
+		{Lon: 17.70, Lat: 51.37}, {Lon: 17.82, Lat: 51.12}, {Lon: 18.16, Lat: 51.17}, {Lon: 18.49, Lat: 51.09}, {Lon: 18.55, Lat: 51.14}, {Lon: 18.66, Lat: 51.05},
+		{Lon: 18.92, Lat: 51.10}, {Lon: 19.20, Lat: 50.98}, {Lon: 19.32, Lat: 51.05}, {Lon: 19.47, Lat: 50.89}, {Lon: 19.82, Lat: 50.84}, {Lon: 19.71, Lat: 50.73},
+		{Lon: 19.87, Lat: 50.69}, {Lon: 19.83, Lat: 50.65}, {Lon: 19.92, Lat: 50.63}, {Lon: 19.79, Lat: 50.55}, {Lon: 19.97, Lat: 50.48}, {Lon: 19.52, Lat: 50.42},
+		{Lon: 19.48, Lat: 50.32}, {Lon: 19.32, Lat: 50.26}, {Lon: 19.44, Lat: 50.23}, {Lon: 19.08, Lat: 49.95}, {Lon: 19.19, Lat: 49.95}, {Lon: 19.17, Lat: 49.86},
+		{Lon: 19.27, Lat: 49.86}, {Lon: 19.32, Lat: 49.78}, {Lon: 19.43, Lat: 49.76}, {Lon: 19.37, Lat: 49.69}, {Lon: 19.48, Lat: 49.66}, {Lon: 19.63, Lat: 49.41},
+		{Lon: 19.79, Lat: 49.41}, {Lon: 19.76, Lat: 49.21}, {Lon: 19.93, Lat: 49.24}, {Lon: 20.09, Lat: 49.18}, {Lon: 20.15, Lat: 49.32}, {Lon: 20.43, Lat: 49.42},
+		{Lon: 20.58, Lat: 49.38}, {Lon: 20.74, Lat: 49.42}, {Lon: 20.92, Lat: 49.30}, {Lon: 21.12, Lat: 49.44}, {Lon: 21.19, Lat: 49.40}, {Lon: 21.28, Lat: 49.46},
+		{Lon: 21.43, Lat: 49.41}, {Lon: 21.63, Lat: 49.45}, {Lon: 21.78, Lat: 49.36}, {Lon: 21.84, Lat: 49.39}, {Lon: 21.96, Lat: 49.35}, {Lon: 22.06, Lat: 49.21},
+		{Lon: 22.57, Lat: 49.09},
+	}},
 }
 
 const (

@@ -26,7 +26,7 @@ type Region struct {
 
 // Regions are all of them. An id is stored with the weather.
 var Regions = []Region{
-	{"coast", "Baltic and North Sea coast", []string{"bremen", "hamburg", "kiel", "luebeck", "rostock", "stralsund", "szczecin"}, sim.Climate{Warmth: 0, Swing: 0.85, Wind: 1.7}},
+	{"coast", "Baltic and North Sea coast", []string{"bremen", "gdansk", "hamburg", "kiel", "luebeck", "rostock", "stralsund", "szczecin"}, sim.Climate{Warmth: 0, Swing: 0.85, Wind: 1.7}},
 	{"plain", "North German Plain", []string{"berlin", "braunschweig", "cottbus", "frankfurtoder", "goettingen", "hanover", "magdeburg"}, sim.Climate{Warmth: 0.5, Swing: 1, Wind: 1}},
 	{"saxony", "Saxony", []string{"chemnitz", "dresden", "leipzig"}, sim.Climate{Warmth: 0, Swing: 1.05, Wind: 1}},
 	{"bohemia", "Bohemia", []string{"budejovice", "hradec", "liberec", "plzen", "prague", "usti"}, sim.Climate{Warmth: 0, Swing: 1.1, Wind: 0.7}},
@@ -40,6 +40,10 @@ var Regions = []Region{
 	{"upperdanube", "Upper Danube", []string{"linz", "passau", "regensburg"}, sim.Climate{Warmth: 0, Swing: 1.1, Wind: 0.8}},
 	{"alps", "Northern Alps", []string{"innsbruck", "salzburg"}, sim.Climate{Warmth: -1, Swing: 1.05, Wind: 1}},
 	{"southalps", "Styria and Carinthia", []string{"graz", "klagenfurt"}, sim.Climate{Warmth: 0.5, Swing: 1.2, Wind: 0.6}},
+	{"greaterpoland", "Greater Poland and Kuyavia", []string{"bydgoszcz", "poznan", "torun"}, sim.Climate{Warmth: 0.5, Swing: 1.05, Wind: 1}},
+	{"mazovia", "Mazovia and Łódź", []string{"lodz", "warsaw"}, sim.Climate{Warmth: 0, Swing: 1.15, Wind: 0.9}},
+	{"masuria", "Masuria and Podlachia", []string{"bialystok", "olsztyn"}, sim.Climate{Warmth: -1, Swing: 1.2, Wind: 0.9}},
+	{"southeast", "South-eastern Poland", []string{"krakow", "lublin", "rzeszow"}, sim.Climate{Warmth: 0, Swing: 1.2, Wind: 0.7}},
 }
 
 const (

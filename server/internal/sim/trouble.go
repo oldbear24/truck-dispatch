@@ -48,7 +48,7 @@ const (
 	DecideWithin = 20 * time.Minute
 
 	// driveBetweenBreakdowns makes that about 1 of 15 trips of a truck.
-	driveBetweenBreakdowns = 75 * time.Hour
+	driveBetweenBreakdowns = 85 * time.Hour
 )
 
 // PickBreakdown decides when a vehicle breaks down on a trip with so much
