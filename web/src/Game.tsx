@@ -188,7 +188,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   if (panel === 'home' && !hasHome) setHasHome(true);
   const content: Partial<Record<PanelId, ReactNode>> = {
     freight: <Freight address={address} market={market} notes={notebook.notes} cities={world.cities} fleet={driving} speed={world.speed} onDone={onDone} />,
-    board: <Board address={address} market={market} fleet={driving} balance={balance} isPhone={isPhone} speed={world.speed} now={tick} onDone={onDone} onCancelled={onCancelled}
+    board: <Board cities={world.cities} homeCity={me.company.homeCity} address={address} market={market} fleet={driving} balance={balance} isPhone={isPhone} speed={world.speed} now={tick} onDone={onDone} onCancelled={onCancelled}
       onHired={() => say(dispatcherText)} onDismissed={(person) => say(dismissedText(person))} />,
     trucks: <Trucks greatRoads={world.greatRoads} fleet={fleet} yards={yards} finds={finds} market={market} address={address} isPhone={isPhone} balance={balance} crew={crew} speed={world.speed} now={tick} homeCity={me.company.homeCity} onCancelled={onCancelled} onGone={onGone} onTrailerGone={onTrailerGone}
       onNewTrailer={(id, trailer, how) => { leave({ panel: 'trucks', trailer: id }); say(newTrailerText(id, trailer, how)); }}

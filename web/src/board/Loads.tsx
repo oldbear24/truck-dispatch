@@ -22,28 +22,30 @@ interface Props {
   /** Only loads for this type. */
   vehicle: VehicleType;
   ref: Ref<HTMLDivElement>;
+  /** The plan for the day of one vehicle is open. A click puts a load into it. */
+  plan?: { truck: Truck; /** The city where it ends. */ end: string | null; /** The loads that are in it. */ has: ReadonlySet<number>; onTake: (load: Freight) => void };
   /** A pointer goes down on a load, and may carry it to a vehicle. */
   onGrab: (e: PointerEvent, load: Freight) => void;
 }
 
 /** The loads that the player can see, city by city. A click chooses one, and then a vehicle for it. */
-export function Loads({ address, market, fleet, vehicle, ref, onGrab }: Props) {
+export function Loads({ address, market, fleet, vehicle, plan, ref, onGrab }: Props) {
   const cityName = useCityName();
   const [held, hold] = useHeld(market.byCity);
-  const visible = [...market.visible];
+  const visible = [...market.visible].sort((a, b) => Number(b === plan?.end) - Number(a === plan?.end));
   const from = visible.find((c) => c === address.from);
   const ofType = (list: Freight[] | undefined) => list?.filter((f) => f.vehicle === vehicle) ?? [];
   const isLoading = !market.error && visible.some((c) => !market.byCity.has(c));
   const groups = (from ? [from] : visible).map((city) => ({ city, loads: ofType(held.get(city) ?? market.byCity.get(city)) })).filter((g) => g.loads.length > 0);
   return (
     <div className="dispatch-loads" ref={ref}>
-      <h2>Loads</h2>
-      <TypeSwitch market={market} fleet={fleet} chosen={vehicle} onChoose={(v) => go({ panel: 'board', from, vehicle: v })} />
+      <h2>{plan ? `Loads for ${plan.truck.name}` : 'Loads'}</h2>
+      {!plan && <TypeSwitch market={market} fleet={fleet} chosen={vehicle} onChoose={(v) => go({ panel: 'board', from, vehicle: v })} />}
       {visible.length > 1 && (
         <div className="filters">
           <label>
             From{' '}
-            <select value={from ?? ''} onChange={(e) => go({ panel: 'board', offer: address.offer, vehicle: address.vehicle, from: e.target.value || undefined })}>
+            <select value={from ?? ''} onChange={(e) => go({ panel: 'board', ...(plan ? { truck: plan.truck.id, isPlan: true } : { offer: address.offer, vehicle: address.vehicle }), from: e.target.value || undefined })}>
               <option value="">all my cities</option>
               {visible.map((c) => <option key={c} value={c}>{cityName(c)}</option>)}
             </select>
@@ -56,7 +58,7 @@ export function Loads({ address, market, fleet, vehicle, ref, onGrab }: Props) {
         {groups.map(({ city, loads }) => (
           <section key={city} className="market" aria-label={`Loads from ${cityName(city)}`}>
             <header><h3>{cityName(city)}</h3></header>
-            <CityList loads={loads} city={city} market={market} address={address} from={from} vehicle={vehicle} onGrab={onGrab} />
+            <CityList loads={loads} city={city} market={market} address={address} from={from} vehicle={vehicle} plan={plan} onGrab={onGrab} />
           </section>
         ))}
       </div>
@@ -74,7 +76,7 @@ const Nothing = ({ children }: { children: ReactNode }) => (
   </div>
 );
 
-function CityList({ loads, city, market, address, from, vehicle, onGrab }: { loads: Freight[]; city: string; from?: string } & Pick<Props, 'market' | 'address' | 'vehicle' | 'onGrab'>) {
+function CityList({ loads, city, market, address, from, vehicle, plan, onGrab }: { loads: Freight[]; city: string; from?: string } & Pick<Props, 'market' | 'address' | 'vehicle' | 'plan' | 'onGrab'>) {
   const names = useNames();
   const trailers = useTrailers();
   const sorted = sortFreight(loads, 'perKm', (f) => loadEnds(names, f).to.name);
@@ -96,7 +98,9 @@ function CityList({ loads, city, market, address, from, vehicle, onGrab }: { loa
         );
         return (
           <li key={f.id}>
-            {isGone ? <span className="is-gone">{content}</span> : (
+            {isGone ? <span className="is-gone">{content}</span> : plan ? (
+              <button type="button" className="take-load" data-choice={`offer-${f.id}`} aria-pressed={plan.has.has(f.id)} aria-disabled={plan.has.has(f.id)} onPointerDown={(e) => { if (!plan.has.has(f.id)) onGrab(e, f); }} onClick={() => { if (!plan.has.has(f.id)) plan.onTake(f); }}>{content}<span className="sr-only">{plan.has.has(f.id) ? 'In the plan' : 'Put it into the plan'}</span></button>
+            ) : (
               <Link to={{ panel: 'board', offer: f.id, from, vehicle: address.vehicle }} data-choice={`offer-${f.id}`} aria-current={f.id === address.offer || undefined} onPointerDown={(e) => onGrab(e, f)}>{content}</Link>
             )}
           </li>

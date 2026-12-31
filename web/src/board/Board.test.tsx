@@ -40,7 +40,7 @@ function marketOf(fleet: Truck[], offers: Freight[]): Market {
   return { visible, byCity, usable: usableOffers(byCity, fleet), error: null, reload: nothing };
 }
 const board = (fleet: Truck[], offers: Freight[], address: Partial<Address> = {}) => page(
-  <Board address={{ panel: 'board', ...address }} market={marketOf(fleet, offers)} fleet={fleet} balance={100_000} isPhone={false} speed={4} now={now} onDone={nothing} onCancelled={nothing} onHired={nothing} onDismissed={nothing} />,
+  <Board cities={[]} homeCity="dresden" address={{ panel: 'board', ...address }} market={marketOf(fleet, offers)} fleet={fleet} balance={100_000} isPhone={false} speed={4} now={now} onDone={nothing} onCancelled={nothing} onHired={nothing} onDismissed={nothing} />,
 );
 
 describe('the board', () => {

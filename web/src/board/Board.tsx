@@ -1,7 +1,7 @@
-import { type ComponentProps, type Ref, useEffect, useRef, useState } from 'react';
+import { type ComponentProps, type Ref, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Address } from '../address';
-import type { Freight, NextLoad, Order, Truck } from '../api';
+import type { City, Freight, NextLoad, Order, Truck } from '../api';
 import { useNames } from '../cities';
 import { canFetchFor, canTake, type Fit, fitOf } from '../fleet';
 import { clock, money } from '../format';
@@ -13,6 +13,8 @@ import { loadEnds } from '../names';
 import { go, leave } from '../navigation';
 import { useOffer, useVehicleType } from '../panels/Freight';
 import { isAnytime } from '../panels/Money';
+import { DayPlan, draftTrigger } from '../plan/DayPlan';
+import { useDraft } from '../plan/useDraft';
 import { LoadTags } from '../trailers/Tags';
 import { useTrailers } from '../trailers/trailers';
 import { zooms } from './axis';
@@ -37,6 +39,8 @@ interface Props {
   /** The server has accepted the order, for now or as a next load. */
   onDone: (order: Order, truck: Truck, isNext: boolean) => void;
   onCancelled: (truck: Truck, load: NextLoad) => void;
+  cities: readonly City[];
+  homeCity: string;
   onHired: () => void;
   onDismissed: (person: { name: string }) => void;
 }
@@ -44,7 +48,31 @@ interface Props {
 const isPossible = (fit: Fit) => canTake(fit) || canFetchFor(fit);
 
 /** All vehicles with their plans on a time axis, and the loads that can be put there. */
-export function Board({ address, market, fleet, balance, isPhone, speed, now, onDone, onCancelled, onHired, onDismissed }: Props) {
+export function Board(props: Props) {
+  const truck = props.address.isPlan ? props.fleet.find((t) => t.id === props.address.truck) : undefined;
+  return truck ? <PlanBoard key={truck.id} {...props} truck={truck} /> : <AllBoard {...props} />;
+}
+
+/** The plan for the day of one vehicle, with the loads that the company sees beside it. */
+function PlanBoard({ address, market, fleet, truck, cities, homeCity, isPhone, now }: Props & { truck: Truck }) {
+  const plan = useDraft(truck.id, draftTrigger(truck));
+  const main = useRef<HTMLDivElement>(null);
+  const { drag, ghost, area, grab } = useDrag({ scrollers: () => [main.current], onDrop: (load) => plan.add([{ kind: 'load', freightId: load.id }]) });
+  const end = plan.draft?.all.to ?? truck.trip?.to ?? truck.cityId;
+  const has = useMemo(() => new Set(plan.items.flatMap(({ step }) => (step.kind === 'load' ? [step.freightId] : []))), [plan.items]);
+  return (
+    <section className="panel dispatch" aria-label="Board" data-panel="board" tabIndex={-1}>
+      <Loads ref={area} address={address} market={market} fleet={fleet} vehicle={truck.type} plan={{ truck, end, has, onTake: (load) => plan.add([{ kind: 'load', freightId: load.id }]) }} onGrab={grab} />
+      <div className={drag?.over === truck.id ? 'dispatch-main is-over' : 'dispatch-main'} ref={main} data-truck={truck.id}>
+        <DayPlan truck={truck} plan={plan} cities={cities} homeCity={homeCity} visible={market.visible} now={now} isPhone={isPhone} />
+      </div>
+      {drag && createPortal(<Ghost load={drag.load} ref={ghost} />, document.body)}
+    </section>
+  );
+}
+
+/** All vehicles. */
+function AllBoard({ address, market, fleet, balance, isPhone, speed, now, onDone, onCancelled, onHired, onDismissed }: Props) {
   const panel = useRef<HTMLElement>(null);
   const main = useRef<HTMLDivElement>(null);
   const timeline = useRef<HTMLDivElement>(null);

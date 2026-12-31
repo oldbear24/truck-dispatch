@@ -121,6 +121,7 @@ function Row({ truck, now, axis, person, picked, isOver, isChosen, block, onPick
             : <span className="called"><VehicleName vehicle={truck} /></span>}
         <span className={isWithoutDriver(truck) ? 'who is-bad' : 'who'}>{truck.driver?.name ?? 'No driver'}</span>
         {pulls && <PullsMark kind={truck.trailer!} then={after === truck.trailer ? undefined : after} />}
+        {!fit && truck.steps && <Link to={{ panel: 'board', truck: truck.id, isPlan: true }} className="plan-day" aria-label={`Plan the day of ${truck.name}`} title="Plan the day"><Icon name="plan" /></Link>}
         {plan && <span className={plan.isBad ? 'plan-state is-bad' : 'plan-state'} title={plan.text}><Icon name="dispatcher" /><span aria-hidden="true">{plan.short}</span><span className="sr-only">Dispatcher: {plan.text}</span></span>}
       </div>
       <div className="track" style={{ width: xOf(axis, axis.end) }} inert={fit !== null}>

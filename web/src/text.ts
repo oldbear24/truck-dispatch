@@ -155,6 +155,8 @@ export const findText = (offers: number, type: VehicleType, city: string) =>
 export const cancelText = (loads: number, fee: number) =>
   `Cancel ${loads > 1 ? (loads === 2 ? 'both loads' : `all ${loads} loads`) : 'this load'}${fee > 0 ? `, costs ${money(fee)}` : ', costs nothing'}`;
 
+const countOf = (n: number) => ['no', 'one', 'two', 'three'][n] ?? String(n);
+
 /** What a truck can do with an order, in a few words. */
 export function fitText(fit: Fit, truck: Truck, order: Order, names: Names): string {
   const { city: cityName } = names;
@@ -166,7 +168,8 @@ export function fitText(fit: Fit, truck: Truck, order: Order, names: Names): str
     case 'away': return truck.at ? `Waits ${spot}` : `Waits in ${cityName(fit.city)}`;
     case 'elsewhere': return `Drives to ${cityName(fit.city)}`;
     case 'loaded': return `Waits ${spot} with a load. It has to deliver that first`;
-    case 'taken': return `Has two next loads already, to ${goalsText(truck, names)}`;
+    case 'waits': return `Waits for the next step of its plan, until ${clock(fit.until)}`;
+    case 'taken': return `Has ${countOf(nextLoads(truck).length)} next loads already, to ${goalsText(truck, names)}`;
     case 'onRoad': return `On the road until ${clock(fit.until)}`;
     case 'there': return 'to' in order && names.place(order.to)?.kind === 'special' ? 'Is already there' : `Is already in ${cityName(cityOf(truck)!)}`;
     case 'noTrailer': return lacksText(fit, cityName);

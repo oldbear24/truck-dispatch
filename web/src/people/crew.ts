@@ -1,7 +1,7 @@
 import type { Driver, People, Truck } from '../api';
 
 /** Only then it can change its driver, be sold or be given back. */
-export const isFree = (t: Truck) => !t.trip && !t.next;
+export const isFree = (t: Truck) => !t.trip && !t.next && !t.steps?.length;
 
 /** One of the own vehicles that cannot drive, because nobody sits in it. In a museum, nobody has to. */
 export const isWithoutDriver = (t: Truck) => !t.isShown && t.own !== null && t.own !== undefined && t.driver === null;
