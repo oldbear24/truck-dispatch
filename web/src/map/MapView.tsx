@@ -2,10 +2,12 @@ import { LngLatBounds, Map as MapLibre, addProtocol, setWorkerUrl } from 'maplib
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { Protocol } from 'pmtiles';
 import { type ReactNode, type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { type City, isMapReady } from '../api';
+import { type City, type PlaceKind, type StopKind, isMapReady } from '../api';
 import { Icon } from '../Icon';
 import { isCalm } from '../motion';
-import { chooseLand, type Hour, landOf, setLand, wantsLand } from './land';
+import { isSpot, lookOf } from '../map3d/footprints';
+import { allStops } from './stopList';
+import { type Air, type SpotOnLand, type YardOnLand, chooseLand, landOf, setLand, wantsLand } from './land';
 import { isNear } from './near';
 import { type LngLat, addRoads, drawnOn, styleFor } from './style';
 
@@ -38,8 +40,10 @@ interface Props {
   className?: string;
   /** The player moves the map by hand. */
   onMoved?: () => void;
-  /** Which light the land in 3D has. Without it, the map is always flat. */
-  hour?: Hour;
+  /** The light, the season and the weather of the land in 3D. Without it, the map is always flat. */
+  airAt?: (place: LngLat) => Air;
+  /** The yards that stand on it. */
+  yards?: readonly YardOnLand[];
   /** More buttons below the ones for the camera. */
   tools?: ReactNode;
   /** What stands on the map. */
@@ -52,7 +56,7 @@ export function MapView(props: Props) {
   return hasTiles === undefined ? <div className="map-area" /> : <Surface key={String(hasTiles)} hasTiles={hasTiles} {...props} />;
 }
 
-function Surface({ hasTiles, ref, cities, free, className = '', onMoved, hour, tools, children }: Props & { hasTiles: boolean }) {
+function Surface({ hasTiles, ref, cities, free, className = '', onMoved, airAt, yards = noYards, tools, children }: Props & { hasTiles: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const latest = useRef({ free, onMoved });
   latest.current = { free, onMoved };
@@ -84,7 +88,7 @@ function Surface({ hasTiles, ref, cities, free, className = '', onMoved, hour, t
     };
   }, [cities, hasTiles]);
 
-  const [hasLand, showLand] = useLand(hasTiles && hour ? map : null, cities, hour ?? 'day');
+  const [hasLand, showLand] = useLand(hasTiles ? map : null, cities, airAt, yards);
   const camera = useMemo(() => map && cameraOf(map, cities, () => latest.current.free), [map, cities]);
   useImperativeHandle(ref, () => camera ?? { settle() {}, reveal() {}, goTo() {}, goClose() {}, showAll() {}, isNear: () => false }, [camera]);
 
@@ -97,7 +101,7 @@ function Surface({ hasTiles, ref, cities, free, className = '', onMoved, hour, t
           <button type="button" className="tool" aria-label="Zoom in" onClick={() => map.zoomIn({ animate: !isCalm() })}><Icon name="in" /></button>
           <button type="button" className="tool" aria-label="Zoom out" onClick={() => map.zoomOut({ animate: !isCalm() })}><Icon name="out" /></button>
           <button type="button" className="tool" aria-label="Show all cities" title="Show all cities" onClick={() => { onMoved?.(); camera.home(); }}><Icon name="all" /></button>
-          {hour && hasTiles && <button type="button" className="tool map-switch is-text" aria-label="Land in 3D" aria-pressed={hasLand} title={`Land in 3D when you zoom in: ${hasLand ? 'on' : 'off'}`} onClick={() => showLand(!hasLand)}>3D</button>}
+          {airAt && hasTiles && <button type="button" className="tool map-switch is-text" aria-label="Land in 3D" aria-pressed={hasLand} title={`Land in 3D when you zoom in: ${hasLand ? 'on' : 'off'}`} onClick={() => showLand(!hasLand)}>3D</button>}
           {tools}
         </div>
       )}
@@ -107,29 +111,48 @@ function Surface({ hasTiles, ref, cities, free, className = '', onMoved, hour, t
 }
 
 /** The land in 3D under the map, if the player wants it. Without it, not even its code is loaded. */
-function useLand(map: MapLibre | null, cities: City[], hour: Hour): [hasLand: boolean, show: (isOn: boolean) => void] {
+function useLand(map: MapLibre | null, cities: City[], airAt: Props['airAt'], yards: readonly YardOnLand[]): [hasLand: boolean, show: (isOn: boolean) => void] {
   const [hasLand, setHasLand] = useState(wantsLand);
-  const latest = useRef(hour);
-  latest.current = hour;
+  const latest = useRef(airAt);
+  latest.current = airAt;
+  const own = useRef(yards);
+  own.current = yards;
+  /** The land leaves room for each yard, so it is made again when there is a new one or when one has moved. */
+  const places = yards.map(({ id, at, size }) => `${id} ${at.join()} ${size}`).join();
+  const isThere = map !== null && hasLand && airAt !== undefined;
+  /** The trees and the fields are made for one season. */
+  const season = isThere ? airAt(centreOf(map)).outside.season : undefined;
   useEffect(() => {
-    if (!map || !hasLand) return;
+    if (!isThere) return;
     let isGone = false;
+    let timer = 0;
     import('../map3d/attach').then(({ attach }) => {
       if (isGone) return;
-      const land = attach(map, new Set(cities.map((c) => c.name)));
+      const land = attach(map, new Set(cities.map((c) => c.name)), season, own.current, spotsOf(cities));
       setLand(map, land);
-      land.setHour(latest.current);
+      const shine = () => { if (latest.current) land.shine(latest.current(centreOf(map))); };
+      shine();
+      timer = window.setInterval(shine, 1000);
       for (const [kind, lines] of drawnOn(map)) land.drawRoads(kind, lines);
     }).catch((e) => console.warn('The land in 3D is missing, so the map stays flat.', e));
     return () => {
       isGone = true;
+      clearInterval(timer);
       landOf(map)?.dispose();
       setLand(map, null);
     };
-  }, [map, cities, hasLand]);
-  useEffect(() => { if (map) landOf(map)?.setHour(hour); }, [map, hour]);
+  }, [isThere, map, cities, season, places]);
+  useEffect(() => { if (map) landOf(map)?.yards(yards); }, [map, yards]);
   return [hasLand, (isOn) => { chooseLand(isOn); setHasLand(isOn); }];
 }
+
+/** What gets a model on the land: places to load, and stops. Without the stops, the places are still there. */
+async function spotsOf(cities: readonly City[]): Promise<SpotOnLand[]> {
+  const all: { id: string; kind: PlaceKind | StopKind; lon: number; lat: number }[] = [...cities.flatMap((c) => c.places), ...(await allStops().catch(() => [])).map((s) => ({ ...s, kind: lookOf(s) }))];
+  return all.flatMap(({ id, kind, lon, lat }) => (isSpot(kind) ? [{ id, kind, at: [lon, lat] }] : []));
+}
+const noYards: readonly YardOnLand[] = [];
+const centreOf = (map: MapLibre): LngLat => { const { lng, lat } = map.getCenter(); return [lng, lat]; };
 
 function cameraOf(map: MapLibre, cities: City[], free: () => View): Camera & { home: () => void } {
   const box = map.getContainer();

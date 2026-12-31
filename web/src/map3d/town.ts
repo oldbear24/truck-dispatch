@@ -1,5 +1,6 @@
 import { chance } from '../ride/path';
-import type { Points } from '../ride/tiles';
+import { isInside, type Points } from '../ride/tiles';
+import { type FootKind, footprints } from './footprints';
 import { raise } from './bridges';
 import type { Edge } from './bridges';
 import { type Crossing, findCrossings } from './crossings';
@@ -29,9 +30,117 @@ export const coreOf = (people: number) => (people < 1800 ? 0 : Math.min(3300, 4 
 
 /** One wagon that stands on a side track. */
 export interface Wagon { x: number; z: number; turn: number; luck: number }
-export interface Town { houses: House[]; ground: Grid; taken: Grid; wagons: Wagon[]; /** Roads that go over others. */ raised: Map<Way, Edge[]>; crossings: Crossing[] }
+export interface Town { houses: House[]; ground: Grid; taken: Grid; wagons: Wagon[]; /** Roads that go over others. */ raised: Map<Way, Edge[]>; crossings: Crossing[]; placed: Placed[] }
 
-export function createTown(tile: Tile): Town {
+/** A place of the game that needs ground: a yard, a place to load, or a stop. */
+export interface Lot { id: string; kind: FootKind; x: number; z: number }
+/** Where it stands: its origin near the gate, and its turn, which looks to the street along Z. */
+export interface Placed { id: string; kind: FootKind; x: number; z: number; turn: number; ring: Points; drive: Points }
+/** The room between its front and the road, and that to everything else. */
+const [toWall, margin] = [3.2, 2];
+/** A house of the next tile can reach over by so much. */
+const edge = 20;
+const yardRoads: ReadonlySet<WayKind> = new Set<WayKind>(['street', 'tertiary', 'secondary', 'primary']);
+const stopRoads: ReadonlySet<WayKind> = new Set<WayKind>(['ramp', 'motorway', 'trunk']);
+/** How far something can stand behind its road, in metres. */
+const setBack = [0, 9, 22];
+
+/**
+ * Finds the nearest place beside a road where a lot cuts into nothing. A yard looks for room for a large one, so that it
+ * stays where it is when it grows. Only where there is none, it looks for less, and in the end for the least harm.
+ */
+function placeLot(tile: Tile, lot: Lot, taken: Grid, isRaised: (way: Way) => boolean): (Placed & { isFree: boolean }) | null {
+  const { instead } = footprints[lot.kind];
+  return findRoom(tile, lot, taken, isRaised) ?? (instead ? findRoom(tile, { ...lot, kind: instead }, taken, isRaised) : null);
+}
+
+function findRoom(tile: Tile, lot: Lot, taken: Grid, isRaised: (way: Way) => boolean): (Placed & { isFree: boolean }) | null {
+  const { left, right, back, front, gate, reach, isNeeded, grown } = footprints[lot.kind];
+  const isStop = lot.kind === 'services' || lot.kind === 'rest_area' || lot.kind === 'parking' || lot.kind === 'fuel';
+  const spots: { far: number; ox: number; oz: number; turn: number; drive: () => Points }[] = [];
+  for (const way of tile.ways) {
+    const { box: b, points } = way;
+    // A stop can lie at a slip road, or at the motorway itself where the map has no road to it.
+    if (!(yardRoads.has(way.kind) || (isStop && stopRoads.has(way.kind))) || way.isBridge || way.isTunnel || isRaised(way)) continue;
+    if (b[0] > lot.x + reach || b[2] < lot.x - reach || b[1] > lot.z + reach || b[3] < lot.z - reach) continue;
+    for (let i = 2; i < points.length; i += 2) {
+      const [ax, az, bx, bz] = [points[i - 2]!, points[i - 1]!, points[i]!, points[i + 1]!];
+      const long = Math.hypot(bx - ax, bz - az);
+      if (long < 1) continue;
+      const [dx, dz] = [(bx - ax) / long, (bz - az) / long];
+      const count = Math.max(1, Math.round(long / (isStop ? 4 : 10))); // stops are small and fit into small gaps
+      for (let k = 0; k < count; k++) {
+        const [x, z] = [ax + dx * long * ((k + 0.5) / count), az + dz * long * ((k + 0.5) / count)];
+        const away = Math.hypot(x - lot.x, z - lot.z);
+        if (away > reach) continue;
+        for (const side of [1, -1]) for (const behind of setBack) {
+          const [nx, nz] = [-dz * side, dx * side];
+          const turn = Math.atan2(-nx, -nz);
+          const gap = widthOf[way.kind] / 2 + toWall + behind;
+          const out = gap + front;
+          spots.push({
+            far: away + behind * 1.5, turn, ox: x + nx * out - Math.cos(turn) * gate, oz: z + nz * out + Math.sin(turn) * gate,
+            drive: () => rectangle(x + (nx * gap) / 2, z + (nz * gap) / 2, turn, 9, gap + 1),
+          });
+        }
+      }
+    }
+  }
+  spots.sort((a, b) => a.far - b.far);
+  const middle = (toLeft: number, toBack: number, { ox, oz, turn }: (typeof spots)[number]): [x: number, z: number] => {
+    const [cx, cz, cos, sin] = [(right + toLeft) / 2, (front + toBack) / 2, Math.cos(turn), Math.sin(turn)];
+    return [ox + cx * cos + cz * sin, oz - cx * sin + cz * cos];
+  };
+  /** How much is in its way, up to a limit. Beyond the edge of the tile, nobody knows what is there. */
+  const harmOf = (toLeft: number, toBack: number, spot: (typeof spots)[number], limit: number): number => {
+    const [wide, deep] = [right - toLeft + 2 * margin, front - toBack + 2 * margin];
+    const [mx, mz] = middle(toLeft, toBack, spot);
+    if (rectangle(mx, mz, spot.turn, wide, deep).some((v) => v < edge || v > tile.size - edge)) return Infinity;
+    const [cos, sin, nu, nv] = [Math.cos(spot.turn), Math.sin(spot.turn), Math.ceil(wide / 1.8), Math.ceil(deep / 1.8)];
+    let harm = 0;
+    for (let i = 0; i <= nu; i++) for (let k = 0; k <= nv; k++) {
+      const [u, v] = [(i / nu - 0.5) * wide, (k / nv - 0.5) * deep];
+      const value = taken.at(mx + u * cos + v * sin, mz - u * sin + v * cos);
+      if (value && (harm += value === built ? 1 : 12) >= limit) return harm;
+    }
+    return harm;
+  };
+  /** Most places are full, and a few points say so already. */
+  const isFull = (toLeft: number, toBack: number, spot: (typeof spots)[number]): boolean => {
+    const [mx, mz] = middle(toLeft, toBack, spot);
+    const [cos, sin, wide, deep] = [Math.cos(spot.turn), Math.sin(spot.turn), right - toLeft, front - toBack];
+    for (let i = -2; i <= 2; i++) for (let k = -1; k <= 1; k++) if (taken.at(mx + (i / 4) * wide * cos + (k / 2) * deep * sin, mz - (i / 4) * wide * sin + (k / 2) * deep * cos)) return true;
+    return false;
+  };
+  const hasRoom = (toLeft: number, toBack: number) => (spot: (typeof spots)[number]) => !isFull(toLeft, toBack, spot) && harmOf(toLeft, toBack, spot, 1) === 0;
+  let found = (grown && spots.find(hasRoom(grown.left, grown.back))) ?? spots.find(hasRoom(left, back));
+  const isFree = found !== undefined;
+  if (!found && isNeeded) {
+    let least = Infinity;
+    for (const spot of spots) {
+      const harm = harmOf(left, back, spot, least);
+      if (harm < least) [least, found] = [harm, spot];
+    }
+  }
+  if (!found) return null;
+  const { ox, oz, turn } = found;
+  return { id: lot.id, kind: lot.kind, x: ox, z: oz, turn, ring: rectangle(...middle(left, back, found), turn, right - left, front - back), drive: found.drive(), isFree };
+}
+
+/** Whether two shapes have some ground in common. */
+export function doMeet(ring: Points, rings: readonly Points[]): boolean {
+  const other = rings[0]!;
+  for (let i = 0; i < other.length; i += 2) if (isInside([ring], other[i]!, other[i + 1]!)) return true;
+  for (let i = 0; i < ring.length; i += 2) if (isInside(rings, ring[i]!, ring[i + 1]!)) return true;
+  const sideOf = (ax: number, az: number, bx: number, bz: number, x: number, z: number) => (bx - ax) * (z - az) - (bz - az) * (x - ax) > 0;
+  for (let i = 0, k = ring.length - 2; i < ring.length; k = i, i += 2) for (let m = 0, n = other.length - 2; m < other.length; n = m, m += 2) {
+    const [ax, az, bx, bz, cx, cz, dx, dz] = [ring[k]!, ring[k + 1]!, ring[i]!, ring[i + 1]!, other[n]!, other[n + 1]!, other[m]!, other[m + 1]!];
+    if (sideOf(ax, az, bx, bz, cx, cz) !== sideOf(ax, az, bx, bz, dx, dz) && sideOf(cx, cz, dx, dz, ax, az) !== sideOf(cx, cz, dx, dz, bx, bz)) return true;
+  }
+  return false;
+}
+
+export function createTown(tile: Tile, lots: readonly Lot[] = []): Town {
   const { size } = tile;
   const [ground, taken] = [new Grid(size, 3), new Grid(size, 1.5)];
   for (const { ground: kind, rings } of tile.areas) ground.fill(rings, grounds.indexOf(kind));
@@ -71,6 +180,22 @@ export function createTown(tile: Tile): Town {
   }
   for (const { rings } of tile.buildings) taken.fill(rings, built);
   for (const { ground: kind, rings } of tile.areas) if (kind === 'water') taken.fill(rings, wet);
+  // The places of the game come before everything that is made up, in the order of the list. So a new one at its end never moves the others.
+  const placed: Placed[] = [];
+  for (const lot of lots) {
+    const found = placeLot(tile, lot, taken, (way) => raised.has(way));
+    if (!found) continue;
+    const { isFree, ...spot } = found;
+    placed.push(spot);
+    const { ring, drive } = spot;
+    tile.buildings = tile.buildings.filter(({ rings }) => !doMeet(drive, rings) && (isFree || !doMeet(ring, rings)));
+    const [x, z] = [0, 1].map((k) => (ring[k]! + ring[k + 4]!) / 2) as [number, number];
+    const long = Math.hypot(ring[0]! - x, ring[1]! - z);
+    taken.fill([ring.map((v, i) => { const c = i % 2 ? z : x; return c + (v - c) * (1 + (2 * margin) / long); })], road);
+    // Trees have wide crowns.
+    const [ax, az, bx, bz, cx, cz, dx, dz] = drive as unknown as [number, number, number, number, number, number, number, number];
+    taken.line([(ax + bx) / 2, (az + bz) / 2, (cx + dx) / 2, (cz + dz) / 2], 9, road);
+  }
   const directionAt = (x: number, z: number) => {
     for (const far of [0, 45, 90, 150]) for (const [a, b] of far ? [[1, 0], [-1, 0], [0, 1], [0, -1]] : [[0, 0]]) {
       const v = directions.at(x + a! * far, z + b! * far);
@@ -223,7 +348,7 @@ export function createTown(tile: Tile): Town {
       }
     }
   }
-  return { houses, ground, taken, wagons, raised, crossings };
+  return { houses, ground, taken, wagons, raised, crossings, placed };
 }
 
 /** Metres from one track to the next, and the tracks beside one of the map. */

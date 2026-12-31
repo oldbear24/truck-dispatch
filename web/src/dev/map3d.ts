@@ -3,8 +3,9 @@ import { addProtocol, Map as MapLibre, Marker, setWorkerUrl } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { Protocol } from 'pmtiles';
 import { styleFor } from '../map/style';
-import type { Hour } from '../map/land';
+import type { Season } from '../yard/outside';
 import { begins, Map3d, pitchAt, whole } from '../map3d/Map3d';
+import { sampleSpots, sampleYards } from './yards3d';
 
 // A sample of the big map in 3D. It is a page of its own and not a part of the game yet.
 
@@ -16,6 +17,7 @@ const cities: Record<string, [lon: number, lat: number, zoom: number, bearing: n
 };
 const query = new URLSearchParams(location.search);
 const [lon, lat] = cities['Hradec Králové']!;
+const season = (query.get('season') ?? 'spring') as Season;
 let isTilted = true;
 /** While the camera follows the own truck. */
 let ride: { zoom: number; bearing: number; since: number } | null = null;
@@ -40,7 +42,7 @@ const map = new MapLibre({
   // The nearer one is, the more the map tilts.
   transformCameraUpdate: ({ zoom, pitch }) => ({ pitch: pitchFor(zoom, pitch) }),
 });
-const land = new Map3d(map, { map: `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights` }, [lon, lat]);
+const land = new Map3d(map, { map: `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights` }, [lon, lat], season, sampleYards, sampleSpots);
 land.rest = Number(query.get('rest')) || 0;
 land.hasGuest = true;
 Object.assign(window, { sample: { map, land } });
@@ -59,11 +61,19 @@ const add = (to: string, label: string, act: () => void) => {
   return button;
 };
 for (const name of Object.keys(cities)) add('cities', name, () => { if (ride) setRide(false); go(name); });
-const hours = (['day', 'evening', 'night'] as Hour[]).map((hour) => {
-  const button = add('hours', hour[0]!.toUpperCase() + hour.slice(1), () => { land.setHour(hour); for (const b of hours) b.setAttribute('aria-pressed', String(b === button)); });
-  button.setAttribute('aria-pressed', String(hour === 'day'));
+const air = { hour: 12, outside: { season, snow: season === 'winter' ? 0.9 : 0, fog: 0, rain: 0, snowfall: 0 } };
+const shine = () => land.shine(air.hour, air.outside);
+const pressed = (list: HTMLElement[], own: HTMLElement) => { for (const b of list) b.setAttribute('aria-pressed', String(b === own)); };
+const hours = ([['Morning', 6.6], ['Day', 12], ['Evening', 19.4], ['Night', 23]] as const).map(([label, hour]) => {
+  const button = add('hours', label, () => { air.hour = hour; shine(); pressed(hours, button); });
+  button.setAttribute('aria-pressed', String(hour === 12));
   return button;
 });
+const fog = add('hours', 'Fog', () => { air.outside.fog = air.outside.fog ? 0 : 0.7; fog.setAttribute('aria-pressed', String(air.outside.fog > 0)); shine(); });
+for (const [label, what] of [['Rain', 'rain'], ['Snowfall', 'snowfall']] as const) { const button = add('hours', label, () => { air.outside[what] = air.outside[what] ? 0 : 0.9; button.setAttribute('aria-pressed', String(air.outside[what] > 0)); shine(); }); }
+// Other seasons have other trees and fields, so the land is made again.
+for (const s of ['spring', 'summer', 'autumn', 'winter'] as const) add('seasons', s[0]!.toUpperCase() + s.slice(1), () => { const { lng, lat } = map.getCenter(); location.search = `?season=${s}&view=${[lng.toFixed(5), lat.toFixed(5), map.getZoom().toFixed(2), map.getBearing().toFixed(0)].join()}`; }).setAttribute('aria-pressed', String(s === season));
+shine();
 const speeds = ([['Real speed', 1], ['4× as in the game', 4]] as const).map(([label, times]) => {
   const button = add('speeds', label, () => { land.quick = times; for (const b of speeds) b.setAttribute('aria-pressed', String(b === button)); });
   button.setAttribute('aria-pressed', String(times === 1));
@@ -155,3 +165,5 @@ land.onNumbers = (n) => {
   [pictures, since] = [0, now];
 };
 if (query.get('at')) go(query.get('at')!, true);
+const view = query.get('view')?.split(',').map(Number);
+if (view?.length === 4) map.jumpTo({ center: [view[0]!, view[1]!], zoom: view[2]!, bearing: view[3]! });
