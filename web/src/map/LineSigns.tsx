@@ -21,6 +21,8 @@ interface Props {
   onSelect?: (line: Line['id'], carrier: number) => void;
 }
 
+const icons = { train: 'rail', boat: 'port', plane: 'plane' } as const;
+
 /** The lines with own trains, and the trains on them. The server only sends times, so the page moves them. */
 export function LineSigns({ map, isShown, lines, paint, now, tick, onSelect }: Props) {
   const pins = useRef(new Map<string, Marker>());
@@ -33,9 +35,9 @@ export function LineSigns({ map, isShown, lines, paint, now, tick, onSelect }: P
 
   useEffect(() => {
     if (!isShown) return;
-    const onLand = used.flatMap((line) => (line.kind !== 'train' ? [] : line.carriers.map((c): TrainOnLand => ({
-      id: c.id, way: ways.get(line.id)!, head: (later) => whereIs(c, line, now() + later).meters, isBack: whereIs(c, line, now()).isBack, paint, loads: wagonsOf(c, line),
-    }))));
+    const onLand = used.flatMap((line) => line.carriers.map((c): TrainOnLand => ({
+      id: c.id, kind: line.kind, way: ways.get(line.id)!, head: (later) => whereIs(c, line, now() + later).meters, isBack: whereIs(c, line, now()).isBack, paint, loads: wagonsOf(c, line),
+    })));
     let frame = requestAnimationFrame(function move() {
       frame = requestAnimationFrame(move);
       const t = now();
@@ -52,7 +54,7 @@ export function LineSigns({ map, isShown, lines, paint, now, tick, onSelect }: P
     return (
       <Pin key={key} map={map} at={placeAt(ways.get(line.id)!, meters)} layer={5} onReady={(m) => { if (m) pins.current.set(key, m); else pins.current.delete(key); }}>
         <button type="button" className={`carrier-pin${c.trip?.emergency && !c.trip.emergency.goesOnAt ? ' is-trouble' : ''}`} style={{ '--paint': paint } as React.CSSProperties} aria-label={text} title={text} onClick={() => onSelect?.(line.id, c.id)}>
-          <Icon name="rail" /><b>{c.number}</b>
+          <Icon name={icons[line.kind]} /><b>{c.number}</b>
         </button>
       </Pin>
     );

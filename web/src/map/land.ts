@@ -27,16 +27,17 @@ export interface OnLand {
   /** The place to load or the stop where it stands now. There it gets a free ramp or parking place, and drives in and out. */
   stay: Stay | null;
 }
-/** An own train on its line. */
+/** An own train, boat or plane on its line. */
 export interface TrainOnLand {
   id: number;
+  kind: 'train' | 'boat' | 'plane';
   way: Way;
   /** The metres of its front from the first stop, now and some real milliseconds later. */
   head: (later: number) => number;
   /** It drives to the first stop. */
   isBack: boolean;
   paint: string;
-  /** A colour for each wagon. */
+  /** A colour for each wagon, or for each container. */
   loads: readonly string[];
 }
 /** A yard at its real place. */
