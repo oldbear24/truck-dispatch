@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { cargoes } from '../admin/cargo';
 import type { CarrierTrip, Line, LineStop } from './api';
 import { paintOf, signText, wagonsOf, whereIs } from './carrier';
 
@@ -21,6 +22,11 @@ describe('an own train', () => {
   it('has a wagon in the colour of each load, in their order', () => {
     expect(wagonsOf({ trip: back }, line)).toEqual([paintOf('Toys'), paintOf('Steel'), paintOf('Steel')]);
     expect(wagonsOf({ trip: null }, line)).toEqual([]);
+  });
+  it('gives every usual freight another colour', () => {
+    const all = cargoes.map(({ id }) => paintOf(id));
+    expect(new Set(all).size).toBe(all.length);
+    expect(paintOf('something_new')).toBe(paintOf('something_new'));
   });
   it('says where it is', () => {
     expect(signText({ number: 1, stop: 'prague', trip: null }, line, false)).toBe('Train 1, at prague terminal');
