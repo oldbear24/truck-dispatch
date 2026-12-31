@@ -137,7 +137,7 @@ bank and never loses everything.
   - Without a word of the player, the plan fills up only when the tank is not enough for the trip and a small reserve, and
     then takes the cheapest place. The player can choose another place, none at all, and between a full tank and only what
     the trip needs. The price is fixed when the trip begins.
-  - The usual price is 1.50 EUR. Germany is at 113% of that, Austria at 108%, Slovakia at 98%, Czechia at 97% and Poland at 91%. Services at
+  - The usual price is 1.50 EUR. Germany is at 113% of that, Austria at 108%, Slovakia at 98%, Czechia at 97% and Poland at 92%. Services at
     a motorway cost more, every station is a little above or below others, and every country goes slowly up and down. All of
     it follows from a secret number of the world, and nobody can work out the prices of tomorrow.
   - In the simulation, somebody who never looks at fuel earns as much as before there were tanks, and somebody who plans it
@@ -895,7 +895,7 @@ of stops. Five game days with the same clock, luck and commands gave the same 42
   barn finds (029) and the museum (030).
 - **Stopping a trip:** the truck turns to the nearest rest stop on its way and waits there. Without a load that is free, a load that is not on
   board yet costs 50 EUR, and one on board can go on later or be given up for 20% of its pay in the nearest city. An empty truck that stops with less than
-  60 game minutes of driving sees the loads of its goals 60 game minutes later for 4 real days. Without that, turning around before
+  90 game minutes of driving sees the loads of its goals 90 game minutes later for 4 real days. Without that, turning around before
   each load to look at other markets brought up to 8% more.
 - What needs new luck has a source of its own, so an old world goes on with the same luck as before.
 
