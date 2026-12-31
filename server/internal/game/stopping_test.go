@@ -63,7 +63,7 @@ func (w *world) wantAtStop(id string) *AtStop {
 func TestStopAnEmptyTrip(t *testing.T) {
 	w, along := newRoad(t, 25*time.Minute)
 	w.quiet()
-	w.dispatch(keyA) // to Hamburg
+	w.dispatch(keyA)          // to Hamburg
 	w.steps(95 * time.Minute) // later than lookAfter
 	before := w.truck().Trip
 	rival := w.asRival().Trip
