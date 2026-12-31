@@ -47,7 +47,8 @@ func TestLifeAtRandom(t *testing.T) {
 var fineToo = []error{ErrNotFound, ErrBusy, ErrSameCity, ErrFreightGone, ErrNoMoney, ErrNotOnTrip, ErrNextBooked, ErrNoNext, ErrFee, ErrAnswered, ErrTooLate, ErrNewPlan,
 	ErrHasDispatcher, ErrNoDispatcher, ErrTooExpensive, ErrLeaves, ErrNoDriver, ErrDriverBusy, ErrFreightElsewhere, ErrWrongType, routing.ErrNoRoute, ErrTrailerLeaves, ErrWrongTrailer, ErrInherited, ErrLeased, ErrNotLeased, ErrTrailerBusy, ErrTrailerAway, ErrTrailerOfTruck,
 	ErrPlotTaken, ErrSiteThere, ErrWorkersBusy, ErrHighest, ErrSmallYard, ErrOnlySome, ErrNoSite, ErrNoBuilding, ErrStopFirst, ErrHasYard, ErrNeverThere, ErrYardAtHome, ErrOtherPrice, ErrNoDesk, ErrNoLand,
-	ErrOtherStop, ErrPaused, ErrNotPaused, ErrTrailerHere, ErrPartGone, ErrAllCare, ErrAdGone, ErrTalkOver, ErrFindGone, ErrNotHere, ErrCovered, ErrStepDone, ErrMechanics, ErrNoWorkshop, ErrInMuseum, ErrNoMuseum, ErrPlateTaken, ErrBadPlate, ErrWaits, ErrStopsSoon}
+	ErrOtherStop, ErrPaused, ErrNotPaused, ErrTrailerHere, ErrPartGone, ErrAllCare, ErrAdGone, ErrTalkOver, ErrFindGone, ErrNotHere, ErrCovered, ErrStepDone, ErrMechanics, ErrNoWorkshop, ErrInMuseum, ErrNoMuseum, ErrPlateTaken, ErrBadPlate, ErrWaits, ErrStopsSoon,
+	ErrHasPlan, ErrManySteps, ErrOtherDraft, ErrEmptyDraft}
 
 func lifeAtRandom(t *testing.T, seed uint64, rounds, players, servers int, hasAdmin bool) {
 	w, along := newRoad(t, 25*time.Minute)
@@ -110,7 +111,8 @@ func lifeAtRandom(t *testing.T, seed uint64, rounds, players, servers int, hasAd
 		var none NoTrailer
 		var inv Invalid
 		var show CannotShow
-		if errors.As(err, &no) || errors.As(err, &none) || errors.As(err, &inv) || errors.As(err, &show) || slices.ContainsFunc(fineToo, func(x error) bool { return errors.Is(err, x) }) {
+		var draft DraftFails
+		if errors.As(err, &no) || errors.As(err, &none) || errors.As(err, &inv) || errors.As(err, &show) || errors.As(err, &draft) || slices.ContainsFunc(fineToo, func(x error) bool { return errors.Is(err, x) }) {
 			did["("+what+")"]++
 			if what == "load" || what == "next load" || what == "stop quote" || what == "fetch" {
 				did["("+what+" "+strings.SplitN(err.Error(), ",", 2)[0]+")"]++
@@ -143,7 +145,7 @@ func lifeAtRandom(t *testing.T, seed uint64, rounds, players, servers int, hasAd
 			}
 		}
 		twice := 1 + r.IntN(4)/3 // now and then a double click
-		switch n := r.IntN(100); {
+		switch n := r.IntN(120); {
 		case n < 16: // stop
 			q, err := g.StopQuote(ctx, company, v.ID)
 			if note("stop quote", err) && q.CanStop {
@@ -334,6 +336,54 @@ func lifeAtRandom(t *testing.T, seed uint64, rounds, players, servers int, hasAd
 				note("tear down", err)
 				note("build", g.Build(ctx, w.ours, 1, 2, sim.Museum, g.yardPrices().price(sim.Museum.Level(1).Price), nextKey()))
 			}
+		case n < 110: // a plan for the day
+			var steps []DraftStep
+			now := w.clock.now()
+			for range 1 + r.IntN(5) {
+				switch from, to := cities[r.IntN(4)], cities[r.IntN(4)]; r.IntN(4) {
+				case 0:
+					steps = append(steps, drivesTo(to))
+				case 1:
+					steps = append(steps, restsUntil(now.Add(time.Duration(r.IntN(600))*time.Minute)))
+				default:
+					var id int64
+					if from == to {
+						continue
+					}
+					if err := w.db.QueryRow(ctx, `INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at, trailer)
+						VALUES ($1, $2, $3, $4, 'steel', 20, 90000, 650000, $5, $6, $7) RETURNING id`, from, to, w.main(from), w.main(to), now.Add(2*day/4), now.Add(6*day/4), []sim.TrailerKind{sim.Curtain, sim.Curtain, sim.Reefer}[r.IntN(3)]).Scan(&id); err != nil {
+						note("new load", err)
+						return
+					}
+					steps = append(steps, aLoad(id))
+				}
+			}
+			old, err := g.Draft(ctx, company, v.ID)
+			if !note("draft", err) {
+				return
+			}
+			d, err := g.SaveDraft(ctx, company, v.ID, old.Version, steps)
+			if note("save a draft", err) {
+				for range twice {
+					note("book a draft", g.BookDraft(ctx, company, v.ID, d.Version, incomes(d), k))
+				}
+			}
+		case n < 118:
+			if len(v.Steps) == 0 {
+				return
+			}
+			s := v.Steps[r.IntN(len(v.Steps))]
+			if r.IntN(2) == 0 {
+				note("cancel a step", g.CancelStep(ctx, company, v.ID, s.Step, s.CancelFee))
+				return
+			}
+			var until *int64
+			if r.IntN(2) == 0 {
+				until = new(w.clock.now().Add(time.Duration(r.IntN(300)) * time.Minute).UnixMilli())
+			}
+			for range twice {
+				note("change a rest", g.SetRest(ctx, company, v.ID, s.Step, until, k))
+			}
 		default:
 			m, err := g.Messages(ctx, company)
 			if note("messages", err) && len(m) > 0 && m[0].IsOpen && len(m[0].Options) > 0 {
@@ -431,6 +481,10 @@ func (w *world) wantFit(round int, hasAdmin bool) {
 			OR EXISTS (SELECT FROM booking b WHERE b.truck_id = k.id AND b.state = 'waiting') OR EXISTS (SELECT FROM trailer r WHERE r.truck_id = k.id) OR EXISTS (SELECT FROM museum_stand s WHERE s.truck_id = k.id) OR EXISTS (SELECT FROM lease l WHERE l.truck_id = k.id))`,
 		"guests of a museum do something": `SELECT count(*) FROM museum_stand s JOIN truck k ON k.id = s.truck_id JOIN yard y ON y.id = s.yard_id WHERE k.city_id IS DISTINCT FROM y.city_id OR k.company_id <> y.company_id OR k.driver_id IS NOT NULL OR y.left_at IS NOT NULL
 			OR EXISTS (SELECT FROM trailer r WHERE r.truck_id = k.id) OR EXISTS (SELECT FROM booking b WHERE b.truck_id = k.id AND b.state = 'waiting')`,
+		"vehicles wait for a step and nobody wakes them": `SELECT count(*) FROM truck k WHERE k.city_id IS NOT NULL AND EXISTS (SELECT FROM booking b WHERE b.truck_id = k.id AND b.state = 'waiting')
+			AND NOT EXISTS (SELECT FROM game_event e WHERE e.kind = 'next_step' AND e.done_at IS NULL AND (e.payload->>'truckId')::bigint = k.id AND e.run_at = (SELECT b.not_before FROM booking b WHERE b.truck_id = k.id AND b.state = 'waiting' AND b.seq = 1))`,
+		"plans have gaps or are too long":                   `SELECT count(*) FROM (SELECT FROM booking WHERE state = 'waiting' GROUP BY truck_id HAVING count(*) <> max(seq) OR count(*) > 6 OR count(freight_id) > 3) x`,
+		"vehicles have a plan at a stop":                    `SELECT count(*) FROM truck k WHERE k.at_stop IS NOT NULL AND EXISTS (SELECT FROM booking b WHERE b.truck_id = k.id AND b.state = 'waiting') AND NOT EXISTS (SELECT FROM trip t WHERE t.truck_id = k.id AND t.state = 'paused')`,
 		"loads belong to nobody's trip":                     `SELECT count(*) FROM freight f WHERE f.company_id IS NOT NULL AND NOT EXISTS (SELECT FROM trip t WHERE f.id IN (t.freight_id, t.gave_up)) AND NOT EXISTS (SELECT FROM booking b WHERE b.freight_id = f.id AND b.state = 'waiting')`,
 		"vehicles wait without a trip or trip without them": `SELECT count(*) FROM trip t JOIN truck k ON k.id = t.truck_id WHERE t.state = 'paused' AND k.at_stop IS NULL`,
 		"trailers are reserved and not there":               `SELECT count(*) FROM trailer r WHERE r.city_id IS NULL AND EXISTS (SELECT FROM booking b WHERE b.trailer_id = r.id AND b.state = 'waiting' AND b.truck_id IS DISTINCT FROM r.truck_id) AND r.truck_id IS NOT NULL`,
