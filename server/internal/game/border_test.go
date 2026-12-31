@@ -576,6 +576,10 @@ func (w *world) happened(log []string) map[string]int {
 // world was made is in testdata/make-world-0.20.1.txt. The order of texts and the time zone of the
 // database are the same on every computer, because the ids of the roads and all luck follow from
 // them: in Czech, chemnitz comes after cottbus.
+//
+// In that time, there are 3 breakdowns, 47 jams, 27 weight checks, 86 closed stops, 4 adverts, 2 finds,
+// 38 loads against a drought and 18 new drivers, and 6 times somebody stops too soon. See
+// .github/mistakes.sh for the mistakes that this test has to notice.
 func TestAClosedBorderChangesNothing(t *testing.T) {
 	t.Parallel()
 	o, w := world0201(t), fromVersion0201(t)
@@ -595,7 +599,7 @@ func TestAClosedBorderChangesNothing(t *testing.T) {
 	w.sameLuck()
 	w.LearnRoads(t.Context())
 	before := w.happened(nil)
-	log := w.plays(60, 2)
+	log := w.plays(90, 2)
 	happened := w.happened(log)
 	for name, n := range happened {
 		if happened[name] -= before[name]; n == before[name] {

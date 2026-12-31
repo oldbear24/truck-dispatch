@@ -9,7 +9,7 @@ import (
 )
 
 // It made testdata/world-0.20.1.json with the code of version 0.20.1: two companies near the
-// later border, in the middle of everything, and the state of all tables after fifteen more hours
+// later border, in the middle of everything, and the state of all tables after almost a day more
 // with markets, weather and all luck. It uses border_play_test.go and w.dump of
 // make-world-0.14.0.txt. In that version, testdb.Plain and isPlain of oldWorld were added first,
 // so that the state is the same on every computer.
@@ -50,7 +50,7 @@ func TestMakeWorld0201(t *testing.T) {
 		other.allRoads(cities)
 		other.sameLuck()
 		other.LearnRoads(t.Context())
-		log := other.plays(60, 2)
+		log := other.plays(90, 2)
 		after, logs = append(after, other.inTables(nil, nil)), append(logs, asJSON(log))
 	}
 	for i := range len(after) - 1 {
