@@ -10,8 +10,13 @@ goods() { python3 .github/goods.py "$1"; git diff --stat server/internal/game/wo
 fee() { sed -i "s/CancelFee = 50 \* Euro/CancelFee = $1 * Euro/" server/internal/sim/dispatcher.go; git diff --quiet server/internal/sim/dispatcher.go && exit 1 || true; }
 all="warsaw lodz poznan gdansk krakow bydgoszcz torun lublin rzeszow bialystok olsztyn"
 case $v in empty-opening) git checkout -q origin/opening -- server; v=empty ;; esac
+case $v in
+fresh-fuel) git checkout -q origin/poland-east -- server ;;
+honest) git checkout -q origin/day-plan -- server ;;
+esac
 case ${v#buildings-} in
-empty|worlds-*|step-*|once-*|one-ahead) ;;
+fresh-fuel|honest) ;;
+empty|worlds-*|step24-*|step3-*|step-*|once-*|one-ahead) ;;
 fuel-*) sed -i -E "s/\"PL\": [0-9]+/\"PL\": ${v#fuel-}/" server/internal/sim/fuel.go; grep -q "\"PL\": ${v#fuel-}," server/internal/sim/fuel.go ;;
 now) ;;
 old) git checkout -q d0cc68d -- server ;;
@@ -32,11 +37,13 @@ esac
 grep -c '{City{"' $W
 cd server
 case $v in
+fresh-fuel) grep -q "wise), 3, 100}" internal/sim/fuel_test.go; sed -i 's/^\tfor seed := range uint64(worlds) {$/\tfor n := range uint64(worlds) {\n\t\tseed := n + 1000 \/\/ worlds that nobody has used yet/' internal/sim/dispatcher_test.go; grep -q "seed := n + 1000" internal/sim/dispatcher_test.go; t=TestNobodyNeedsToThinkOfFuel ;;
+honest) python3 ../.github/honest.py; t=TestHonestPlayerGivesBack ;;
 worlds-*) cat ../.github/new/fuel_test.go >internal/sim/fuel_test.go; cat ../.github/new/fleet_test.go >internal/sim/fleet_test.go; sed -i "s/{average.with(wise), 3, 80}/{average.with(wise), 3, ${v##*-}}/" internal/sim/fuel_test.go; grep -q "wise), 3, ${v##*-}}" internal/sim/fuel_test.go; t=TestNobodyNeedsToThinkOfFuel ;;
 empty) python3 ../.github/empty.py; t=TestNobodyNeedsToThinkOfFuel ;;
 fuel-*) sed -i "s/const worlds, days = 40, 28 /const worlds, days = 160, 28 /" internal/sim/fuel_test.go; grep -q "worlds, days = 160, 28" internal/sim/fuel_test.go; t=TestNobodyNeedsToThinkOfFuel ;;
 buildings-*) sed -i "s/const trucks, worlds = 3, 2\$/const trucks, worlds = 3, $worlds/" internal/sim/yard_test.go; grep -q "worlds = 3, $worlds" internal/sim/yard_test.go; t='(TestBuildingsPayForThemselves|TestTheRoadIs.*)' ;;
-*) case $v in step-*|once-*|one-ahead) python3 ../.github/rule.py $v ;; esac; sed -i "s/	worlds := 2\$/	worlds := $worlds/" internal/sim/dispatcher_test.go; grep -q "worlds := $worlds" internal/sim/dispatcher_test.go; t=TestNobodyBooksOnlyToLook ;;
+*) case $v in step24-*|step3-*|step-*|once-*|one-ahead) python3 ../.github/rule.py $v ;; esac; sed -i "s/	worlds := 2\$/	worlds := $worlds/" internal/sim/dispatcher_test.go; grep -q "worlds := $worlds" internal/sim/dispatcher_test.go; t=TestNobodyBooksOnlyToLook ;;
 esac
 go vet ./internal/sim
 go test -timeout 300m ./internal/sim -run "$t\$" -v | tee ../result.txt || true

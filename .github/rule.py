@@ -18,6 +18,21 @@ if v.startswith("step-"):
 \t}
 """ % v[5:])
     sub(F, "type firm struct {\n", "type firm struct {\n\tgaveBack int // real day of the last time, in the measurement\n")
+elif v in ("step24-75", "step3-each", "step3-click"):
+    # The rule that the user has chosen: 50 EUR, and 75 for each further load within the last 24 real hours. step3 looks into two more
+    # markets before each load and gives both back. With click, both count as one time.
+    sub(F, "\tf.cash -= f.fee * sim.Money(max(len(list)-1, 0))\n", """\tisFirst := f.gaveBack == 0 || f.now-f.gaveBack >= 24*sim.DefaultSpeed*time.Hour
+\tfor range max(len(list)-1, 0) {
+\t\tif f.fee > 0 && isFirst {
+\t\t\tf.cash -= f.fee
+\t\t} else if f.fee > 0 {
+\t\t\tf.cash -= 75 * sim.Euro
+\t\t}
+\t\tf.gaveBack, isFirst = f.now, isFirst && %s
+\t}
+""" % ("true" if v == "step3-click" else "false"))
+    sub(F, "type firm struct {\n", "type firm struct {\n\tgaveBack time.Duration // the last time, in the measurement\n")
+    if v != "step24-75": sub(D, "peeks(2, 0), peeks(2, sim.CancelFee)", "peeks(3, 0), peeks(3, sim.CancelFee)")
 elif v.startswith("once-"):
     sub(F, "\tif f.peeks > 1 {\n", """\tif day := int(f.now/(24*sim.DefaultSpeed*time.Hour)) + 1; f.peeks > 1 && f.gaveBack != day {
 \t\tf.gaveBack = day
