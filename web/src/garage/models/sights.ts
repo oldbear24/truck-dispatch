@@ -1,7 +1,7 @@
 import { blend, type Kit, type Vec } from './kit';
 import { forest, patches, type Place, tree, weeds } from './places';
 
-// The eight special places for vans, as simple as a souvenir. The vehicle stands in the middle, and the camera is on the side of +Z.
+// The special places for vans, as simple as a souvenir. The vehicle stands in the middle, and the camera is on the side of +Z.
 
 const dull = { gloss: 0 } as const;
 type Random = () => number;
@@ -285,6 +285,109 @@ function ksiaz(b: Kit, random: Random): void {
   weeds(b, random, 130, [5, 18], [0.12, 0.34], ['#6f9a48', '#86aa56'], (_, z) => Math.abs(z) > 3, '#ffffff');
 }
 
+/** A round red roof that gets narrow at the top, as on many churches in Bavaria. */
+function dome(b: Kit, [x, y, z]: Vec, wide: number, colour: string): void {
+  b.ball([wide * 1.15, wide * 0.95, wide * 1.15], [x, y + wide * 0.3, z], colour, dull, {}, 9);
+  b.rod(wide * 0.2, wide * 0.8, [x, y + wide * 0.95, z], 'y', colour, dull, 7, 0.02);
+}
+
+function koenigssee(b: Kit, random: Random): void {
+  water(b, random, [-95, 95], [-5.6, -62], '#2f7a72');
+  // The mountains stand in the water on both sides, and the highest one looks over the end of the lake.
+  mountain(b, random, [6, -92], 30, 34, '#7c8791', { snow: 0.5, sharp: 1.1 });
+  mountain(b, random, [-32, -62], 28, 36, '#5f7a62', { snow: 0.86, sharp: 0.62 });
+  mountain(b, random, [44, -62], 28, 38, '#587459', { snow: 0.86, sharp: 0.62 });
+  b.scaled([1.7, 1, 0.7], () => b.rod(8.5, 0.6, [7.6, 0.2, -63], 'y', '#7fa05a', dull, 14));
+  firs(b, random, 30, [1, 27], [-47, -51], 6, (x) => x < 5 || x > 21);
+  // The church with its red domes
+  const [white, red] = ['#f6f2e8', '#b8362c'];
+  b.box([7, 4.6, 4.4], [13, 0.4, -43], white, dull);
+  b.faces([[[9.2, 4.9, -40.4], [16.8, 4.9, -40.4], [15.8, 7, -43], [10.2, 7, -43]]], red, dull);
+  for (const x of [10.6, 13, 15.4]) b.box([0.7, 1.7, 0.1], [x, 1.8, -40.75], '#4a5a66', dull);
+  for (const [x, z, r, h] of [[8.8, -42, 2, 5.2], [17.2, -42, 2, 5.2], [13, -41, 2.3, 4.4]] as const) { b.rod(r, h, [x, 0.4 + h / 2, z], 'y', white, dull, 10); dome(b, [x, h + 0.4, z], r * 1.75, red); }
+  for (const x of [10.4, 15.6]) { b.rod(0.75, 9.4, [x, 5, -44.4], 'y', white, dull, 8); dome(b, [x, 9.6, -44.4], 1.7, red); }
+  // The boat of the captain with the trumpet
+  b.place([12.6, 0, -15.5], { y: 6 }, () => {
+    b.scaled([1, 1, 1], () => b.block([9, 0.75, 1.9], [0, 0, 0], '#7a4a2c', dull, 0.3));
+    b.box([6.6, 0.12, 1.9], [-0.4, 1.95, 0], '#e9e2d0', dull);
+    for (const x of [-3.4, -1.2, 1, 2.6]) for (const side of [0.8, -0.8]) b.box([0.1, 1.25, 0.1], [x, 0.7, side], '#5a3620', dull);
+    for (const [i, x] of [-2.6, -1.6, -0.2, 1.6].entries()) { b.box([0.4, 0.6, 0.35], [x, 0.7, 0.3], ['#c8472f', '#2f6fb0', '#e8b030', '#4c7a48'][i]!, dull); b.ball([0.32, 0.34, 0.32], [x, 1.45, 0.3], '#e2b08c', dull, {}, 6); }
+    b.box([0.4, 0.75, 0.35], [3.7, 0.7, 0], '#22303c', dull);
+    b.ball([0.34, 0.36, 0.34], [3.7, 1.6, 0], '#e2b08c', dull, {}, 6);
+    b.rod(0.05, 0.6, [4.15, 1.62, 0], 'x', '#e8b030', dull, 6, 0.16);
+  });
+  b.box([190, 0.35, 0.5], [0, 0, -5.3], '#9a8f7c', dull);
+  patches(b, random, 14, ['#8f9668', '#a39f7e'], [3, 8]);
+}
+
+function ceskyKrumlov(b: Kit, random: Random): void {
+  const [cream, tile] = ['#f1e0bb', '#a8492f'];
+  forest(b, random, -72, 12, ['#557f48', '#648f52', '#4a7242']);
+  // The river comes from the left, goes around the old town, and leaves on the right.
+  b.place([9, 0, -31], {}, () => { b.scaled([1.75, 1, 1], () => b.rod(23, 0.04, [0, 0.02, 0], 'y', '#4a8794', dull, 26)); b.scaled([1.75, 1, 1], () => b.rod(14.2, 0.5, [0, 0.2, -2.6], 'y', '#a39a84', dull, 26)); });
+  for (const [x, z, w] of [[-6, -13.8, 5], [5, -10.6, 6], [17, -12.6, 5], [28, -16, 4]] as const) b.box([w, 0.05, 0.12], [x, 0.02, z], '#a9cdd2', dull);
+  const walls = ['#f3e3c0', '#e8b98f', '#f4f0e4', '#d98f78', '#c9d3b8', '#ecd08a', '#b9cbd6'];
+  for (const [n, z] of [-24, -29.5, -35].entries()) for (let i = 0; i < 9 - n; i++) {
+    const x = -7 + n * 2 + i * 4.1 + random() * 0.6;
+    house(b, [x, 0.4 + n * 0.8, z], [3.3 + random() * 0.6, 3 + random() * 1.8, 4], walls[Math.floor(random() * walls.length)]!, blend(tile, '#c8694a', random() * 0.7), { columns: 2, top: 2.4 + random() });
+  }
+  // The castle on its rock, and the round tower with its gallery
+  for (let i = 0; i < 9; i++) tower(b, random, [-3 + i * 4.4, 0, -47 + (i % 2)], 6.5, 8 + random() * 1.5, '#8f8a78');
+  b.box([25, 6, 5], [22, 8.4, -48], cream, dull);
+  b.faces([[[9.2, 14.2, -45.3], [34.8, 14.2, -45.3], [34.8, 17, -48], [9.2, 17, -48]]], tile, dull);
+  for (let i = 0; i < 9; i++) for (const y of [9.8, 12.2]) b.box([1, 1.3, 0.1], [11.4 + i * 2.65, y, -45.48], '#4b5862', dull);
+  const [x, z] = [4.6, -45.5];
+  b.rod(2.9, 9.5, [x, 12.6, z], 'y', '#e9b59a', dull, 14);
+  for (let i = 0; i < 9; i++) { const turn = (i / 8) * Math.PI; b.box([0.55, 5.5, 0.12], [x + Math.cos(turn) * 2.9, 10, z + Math.sin(turn) * 2.9], '#f6e6c8', dull, { y: 90 - (turn * 180) / Math.PI }); }
+  b.rod(3.5, 0.5, [x, 17.4, z], 'y', '#f6e6c8', dull, 14);
+  b.rod(3, 2.6, [x, 18.8, z], 'y', '#5a4238', dull, 14);
+  for (let i = 0; i < 9; i++) { const turn = (i / 8) * Math.PI; b.box([0.4, 2.6, 0.4], [x + Math.cos(turn) * 3.3, 17.5, z + Math.sin(turn) * 3.3], '#f6e6c8', dull); }
+  b.rod(3.8, 1.5, [x, 20.8, z], 'y', '#6fa08c', dull, 14, 1.7);
+  b.rod(1.2, 1.7, [x, 22.3, z], 'y', '#f6e6c8', dull, 10);
+  b.rod(1.7, 2.6, [x, 24.4, z], 'y', '#6fa08c', dull, 10, 0.03);
+  // A bear that waits for honey
+  b.place([5.2, 0, 3.6], { y: -38 }, () => {
+    const [fur, dark] = ['#6e4a30', '#3a261a'];
+    b.ball([1.15, 1.35, 1.05], [0, 0.62, 0], fur, dull, {}, 8);
+    b.ball([0.78, 0.7, 0.74], [0.1, 1.5, 0], fur, dull, {}, 8);
+    b.ball([0.4, 0.3, 0.34], [0.46, 1.42, 0], '#a98058', dull, {}, 7);
+    b.ball([0.12, 0.1, 0.14], [0.66, 1.48, 0], dark, dull, {}, 5);
+    for (const side of [0.27, -0.27]) { b.ball([0.24, 0.26, 0.22], [0, 1.84, side], fur, dull, {}, 6); b.ball([0.07, 0.09, 0.07], [0.42, 1.62, side * 0.65], dark, dull, {}, 5); b.ball([0.5, 0.36, 0.4], [0.5, 0.18, side * 1.35], dark, dull, {}, 6); b.ball([0.34, 0.75, 0.32], [0.42, 0.9, side * 1.5], fur, dull, { z: 30 }, 6); }
+  });
+  patches(b, random, 18, ['#a89f88', '#958c76', '#b5ac96'], [2.5, 9]);
+}
+
+function neuschwanstein(b: Kit, random: Random): void {
+  const [white, roof] = ['#f4f3ee', '#5c7084'];
+  mountain(b, random, [-30, -88], 34, 29, '#75828e', { snow: 0.62 });
+  mountain(b, random, [46, -90], 32, 25, '#7d8a94', { snow: 0.66 });
+  mountain(b, random, [10, -58], 25, 13, '#7f8474', { sharp: 0.36 });
+  const y = 7.5;
+  // The long high house, with a tower at each end, and the lower gate on the left
+  b.box([15, 9, 6], [13, y, -54], white, dull);
+  b.faces([[[5.2, y + 8.9, -50.8], [20.8, y + 8.9, -50.8], [20.8, y + 13, -54], [5.2, y + 13, -54]]], roof, dull);
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 6; c++) b.box([0.75, 1.5, 0.1], [7.4 + c * 2.25, y + 1.2 + r * 2.7, -50.97], '#4a5864', dull);
+  house(b, [21.6, y, -53], [5.6, 9.4, 7], white, roof, { top: 4.6, rows: 3, columns: 2 });
+  for (const [x, z, wide, high, hat] of [[5.4, -51, 2, 12.5, 5.5], [10.4, -57, 2.5, 14.6, 5.6], [18.4, -50.6, 1.4, 11.5, 4.4], [24.8, -51, 1.4, 11, 4.4], [-7.6, -51, 1.8, 6, 3.4], [-2.6, -51, 1.8, 6, 3.4]] as const) {
+    spire(b, [x, y - 1, z], wide, high, hat, white, roof, 9);
+    b.rod(wide * 0.86, 0.45, [x, y - 1.3 + high, z], 'y', '#d9d6cc', dull, 9);
+  }
+  b.box([5.4, 4.6, 4], [-5.1, y - 1, -52.5], '#c98a70', dull);
+  b.box([1.7, 2.5, 0.1], [-5.1, y - 1, -50.45], '#3a3430', dull);
+  b.box([9, 3, 2.4], [1.4, y - 1, -53], white, dull);
+  firs(b, random, 95, [-40, 60], [-30, -40], 6);
+  forest(b, random, -80, 9, ['#4d7550', '#5b8458']);
+  // The road that goes round and round
+  b.box([190, 0.03, 5.4], [0, 0.004, 0], '#70757a', dull);
+  for (let i = -14; i < 15; i++) b.box([2.4, 0.034, 0.12], [i * 5, 0.004, 2.45], '#eceeea', dull);
+  // No parking
+  b.rod(0.06, 2.6, [6.6, 1.3, -4.4], 'y', '#8d979f', dull, 6);
+  b.rod(0.55, 0.06, [6.6, 2.7, -4.33], 'z', '#c8302a', dull, 16);
+  b.rod(0.43, 0.07, [6.6, 2.7, -4.31], 'z', '#2f62b0', dull, 16);
+  b.box([0.95, 0.13, 0.03], [6.6, 2.64, -4.26], '#c8302a', dull, { z: 0 });
+  weeds(b, random, 130, [5, 18], [0.12, 0.34], ['#6f9a48', '#86aa56'], (_, z) => Math.abs(z) > 3.2, '#ffffff');
+}
+
 /** How the picture is taken: from which side one sees the van, and how far it is from the middle. */
 export interface Sight extends Place { around: number; aside: readonly [number, number] }
 
@@ -299,4 +402,7 @@ export const sights: readonly Sight[] = [
   { id: 'snezka', ground: '#86a058', build: snezka, around: 38, aside: [0.13, -0.17], light: day(['#5f9fd8', '#e2eef4']) },
   { id: 'strbske-pleso', ground: '#8b8f70', build: strbskePleso, around: -40, aside: [0.13, -0.16], light: day(['#6aa4d4', '#f0ece4'], ['#ffeed0', 3.2, [-10, 12, 11]]) },
   { id: 'ksiaz', ground: '#7a9a52', build: ksiaz, around: 40, aside: [0.13, -0.17], light: day(['#88a8cc', '#ffdfb8'], ['#ffd29a', 3.5, [-12, 8, 11]]) },
+  { id: 'koenigssee', ground: '#939270', build: koenigssee, around: -38, aside: [0.13, -0.17], light: day(['#69a5d6', '#e6eff2']) },
+  { id: 'cesky-krumlov', ground: '#a0967e', build: ceskyKrumlov, around: 38, aside: [0.13, -0.17], light: day(['#7fb0d8', '#f5ead4'], ['#ffe6bd', 3.3, [-11, 11, 11]]) },
+  { id: 'neuschwanstein', ground: '#7f9d55', build: neuschwanstein, around: -40, aside: [0.13, -0.17], light: day(['#6fa2d2', '#eaf0f2']) },
 ];

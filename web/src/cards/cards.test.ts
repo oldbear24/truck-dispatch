@@ -18,7 +18,7 @@ const server = (file: string): string => readFileSync(`../server/internal/${file
 describe('a special place', () => {
   it('has a picture for each place of the server, and no other', () => {
     const ids = [...server('places/sights.go').matchAll(/^\t\{"([\w-]+)"/gm)].map((m) => m[1]!);
-    expect(ids).toHaveLength(8);
+    expect(ids.length).toBeGreaterThan(0);
     expect(sights.map((s) => s.id)).toEqual(ids);
   });
 
