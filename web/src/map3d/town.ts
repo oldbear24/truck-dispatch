@@ -3,6 +3,7 @@ import type { Points } from '../ride/tiles';
 import { raise } from './bridges';
 import type { Edge } from './bridges';
 import { Grid } from './grid';
+import { widthOf } from './widths';
 import { areaOf, type Ground, grounds, type Tile, type Way, type WayKind } from './tile';
 
 // Houses for the real streets of a town. The map has the streets, what the land is used for, and the outlines of large buildings.
@@ -11,8 +12,6 @@ import { areaOf, type Ground, grounds, type Tile, type Way, type WayKind } from 
 export type Roof = 'gable' | 'hip' | 'flat';
 export interface House { x: number; z: number; /** Of its width, against the clock as seen from above. */ turn: number; width: number; depth: number; high: number; roof: Roof; look: 'home' | 'row' | 'flats' | 'hall' | 'shed' | 'school' | 'church'; shade: number }
 
-/** Metres from edge to edge. */
-export const widthOf: Record<WayKind, number> = { motorway: 11.5, trunk: 10, primary: 9.5, secondary: 8.5, tertiary: 7.5, street: 6, ramp: 6, track: 3, path: 3, rail: 4.6, tram: 3.4, river: 14, stream: 3 };
 export const isRoad = (kind: WayKind) => kind !== 'river' && kind !== 'stream' && kind !== 'rail' && kind !== 'tram';
 
 /** What is in the way: 0 is nothing. */
@@ -50,8 +49,8 @@ export function createTown(tile: Tile): Town {
   }
   // Banks need more room than the road on them.
   const raised = raise(tile);
-  for (const [way, edges] of raised) for (const { ax, az, bx, bz, long, at } of edges) {
-    const lift = Math.max(at(0), at(long / 2), at(long));
+  for (const [way, edges] of raised) for (const { ax, az, bx, bz, from, to } of edges) {
+    const lift = Math.max(from, to);
     if (lift > 0.2) taken.line([ax, az, bx, bz], widthOf[way.kind] / 2 + 1 + (way.isBridge ? 1 : lift * 1.5), road);
   }
   // Nobody lives on the island of a roundabout.

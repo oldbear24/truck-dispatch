@@ -3,7 +3,7 @@ import { chance } from '../ride/path';
 import { createShape, join } from '../ride/scene/shapes';
 import { BoxGeometry, MeshBasicMaterial, PlaneGeometry } from 'three';
 import type { Lane } from './worker';
-import { widthOf } from './town';
+import { widthOf } from './widths';
 
 // Cars and trucks that drive on the real roads of the map. They are only there to give it life: the sample knows no real trips.
 

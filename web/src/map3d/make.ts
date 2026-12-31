@@ -3,10 +3,12 @@ import { placeOnMap } from '../ride/relief';
 import { type FineRelief, steeper } from './fine';
 import { type Box, type Points } from '../ride/tiles';
 import { addRaised, deckOf } from './bridges';
+import { Grid } from './grid';
 import { addBuilding, addCar, addHouse, addWagon } from './houses';
 import { type Solid, SolidBuilder } from './solid';
 import { type Building, type Ground, grounds, type Place, type Tile, type Way, type WayKind } from './tile';
-import { coreOf, createTown, type House, isRoad, rectangle, shifted, sideTracks, type Town, trackApart, widthOf } from './town';
+import { coreOf, createTown, type House, isRoad, rectangle, shifted, sideTracks, type Town, trackApart } from './town';
+import { widthOf } from './widths';
 
 // One block of land, ready to be drawn: its shape, a picture of its ground, its houses and its trees. A tile has eight blocks along each side.
 
@@ -99,11 +101,27 @@ export class TileMaker {
         }
       }
     }
-    for (const [way, edges] of this.town.raised) if (touches(reach(way.box, 5), box)) addRaised(to, way, widthOf[way.kind], edges, box, (x, z) => this.highAt(x, z), isNear);
+    for (const [way, edges] of this.town.raised) if (touches(reach(way.box, 5), box)) addRaised(to, way, widthOf[way.kind], edges, box, (x, z) => this.highAt(x, z), isNear, (x, z, dx, dz, most) => this.roomBeside(x, z, dx, dz, most));
     for (const wagon of this.town.wagons) if (wagon.x >= box[0] && wagon.x < box[2] && wagon.z >= box[1] && wagon.z < box[3]) addWagon(to, wagon, landAt(wagon.x, wagon.z));
     const solid = to.build();
     for (let i = 0; i < solid.position.length; i += 3) { solid.position[i] = solid.position[i]! - x0; solid.position[i + 2] = solid.position[i + 2]! - z0; }
     return { size, heights, solid, trees: this.treesIn(box, landAt) };
+  }
+
+  /** How far one can go in a direction before there is another road, at most as far as told. */
+  private roomBeside(x: number, z: number, dx: number, dz: number, most: number): number {
+    for (let out = 0; out < most; out += 1.2) if (this.asphaltAt(x + dx * out, z + dz * out)) return Math.max(0.15, out - 1);
+    return most;
+  }
+
+  private asphalt: Grid | null = null;
+  /** Only the roads themselves, without their banks. */
+  private asphaltAt(x: number, z: number): boolean {
+    if (!this.asphalt) {
+      this.asphalt = new Grid(this.tile.size, 1.5);
+      for (const way of this.tile.ways) if (!way.isTunnel && !way.isBridge && isRoad(way.kind) && way.kind !== 'track') this.asphalt.line(way.points, widthOf[way.kind] / 2, 1);
+    }
+    return this.asphalt.at(x, z) === 1;
   }
 
   private groundAt(x: number, z: number): Ground {
