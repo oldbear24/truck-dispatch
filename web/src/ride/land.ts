@@ -98,8 +98,10 @@ export function createSquare(land: Land, path: Path, near: Near, surface: Surfac
   for (const line of land.lines) {
     if ((line.kind !== 'river' && line.kind !== 'stream') || line.isTunnel || !touches(line.box, [box[0] - 10, box[1] - 10, box[2] + 10, box[3] + 10])) continue;
     const width = waters[line.kind];
-    forEachPart(line, box, 24, (ax, az, bx, bz) => {
+    forEachPart(line, box, 24, (ax, az, bx, bz, part) => {
       const long = Math.hypot(bx - ax, bz - az);
+      // Where water would hang on a hill like a ribbon, there is none.
+      if (line.kind === 'river' ? surface.isTooSteep(line, part) : Math.abs(surface.heightAt(bx, bz) - surface.heightAt(ax, az)) > 0.25 * Math.max(4, long)) return;
       const [dx, dz] = [(bx - ax) / long, (bz - az) / long];
       // A little longer than it is, so that bends have no gaps.
       const [ex, ez, sx, sz] = [dx * width * 0.2, dz * width * 0.2, (-dz * width) / 2, (dx * width) / 2];
@@ -233,7 +235,7 @@ function away(ax: number, az: number, bx: number, bz: number, x: number, z: numb
 }
 
 /** Cuts a line into parts that lie in a box and are not longer than told. */
-function forEachPart({ points }: Line, box: Box, most: number, see: (ax: number, az: number, bx: number, bz: number) => void): void {
+function forEachPart({ points }: Line, box: Box, most: number, see: (ax: number, az: number, bx: number, bz: number, part: number) => void): void {
   for (let i = 2; i < points.length; i += 2) {
     const [ax, az, bx, bz] = [points[i - 2]!, points[i - 1]!, points[i]!, points[i + 1]!];
     let [from, to] = [0, 1];
@@ -253,6 +255,6 @@ function forEachPart({ points }: Line, box: Box, most: number, see: (ax: number,
       const t = from + ((to - from) * k) / parts;
       return [ax + (bx - ax) * t, az + (bz - az) * t];
     };
-    for (let k = 0; k < parts; k++) see(...at(k), ...at(k + 1));
+    for (let k = 0; k < parts; k++) see(...at(k), ...at(k + 1), i / 2 - 1);
   }
 }

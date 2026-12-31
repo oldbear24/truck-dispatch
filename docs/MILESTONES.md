@@ -24,7 +24,7 @@ this file says **when** they come and what belongs to them.
 | 10 | Ready for strangers | Proposed |
 | 11 | Bigger warehouses and special freight | Proposed |
 | 12 | The map grows | Goes on beside the others |
-| 13 | Ports and the world | Much later |
+| 13 | Sea ports of Europe | Much later |
 | S | Surprises | One or two with every step |
 
 ---
@@ -490,14 +490,15 @@ roads, balance, news, memory and size on the server, and the owner's yes before 
 - [ ] Other currencies: today everything is in euros. Exchange rates only if they make the game better, and not only harder
 - [ ] Special rules by country: weight, tolls, emission classes
 
-## Step 13: Ports and the world
+## Step 13: Sea ports
 
-**Goal:** a container travels from door to door across an ocean (M7). Much later, and only if the steps before work well with real players.
+**Goal:** a container travels from door to door across a sea in Europe (M7). Much later, and only if the steps before work well with real players.
 
 - [ ] Large sea ports with ships that have a timetable
 - [ ] Containers that change from truck to ship to truck, with several companies
-- [ ] A first small part of another continent
-- [ ] Trading companies per continent
+- [ ] Freight for overseas ends at a large sea port, or begins there
+
+*Other continents are no goal any more* (the owner, 31 December 2026: "Europe first, and others maybe not"). It is only a note for "maybe one day".
 
 ---
 
@@ -599,7 +600,7 @@ fuel prices on signs and cargo that one sees in step 5, the stamp book in step 6
 | 4.5 Supply and demand, roads that pay less when all use them | Step 6 |
 | 4.5 Costs, cash flow, insurance, green transport, limits on runaway growth, no bankruptcy | Step 7 |
 | 4.5 NPC carriers, when a world is full | Step 9 |
-| 4.6 Going worldwide | Steps 12 and 13 |
+| 4.6 All of Europe | Steps 12 and 13 |
 | 4.7 Helping, competing, rankings, alliances, computer rivals, run one company together | Step 9 |
 | 4.7 Radio warnings, convoys | Steps 1 and 5 |
 | 4.7 Protection | Step 10 |

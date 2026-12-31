@@ -1,7 +1,7 @@
 # Truck Dispatch
 
 A persistent multiplayer browser game about building a road haulage company, from one used truck to a
-worldwide group. Real map, real roads, and trips that take real hours.
+group that drives in all of Europe. Real map, real roads, and trips that take real hours.
 
 **Status: early technical preview.** Every player inherits a green truck and an old van from their grandfather, and runs
 a company with them. The truck delivers freight between 51 cities in Czechia, Germany, Austria, Slovakia and western

@@ -6,6 +6,11 @@ import type { Weather } from '../../yard/outside';
 /** Everything in the ride has flat faces with a colour in each corner. The fourth value of a colour says what it is, see `marks`. */
 export const marks = { land: 0, built: 0.2, light: 0.35, road: 0.5, water: 1 } as const;
 
+/** Metres by which the hills in the distance begin below the land. */
+export const farSink = 600;
+/** They come up a little before the end of the land around the truck, and have their height a little behind it, as parts of how far that goes. */
+export const [farBegins, farStands] = [0.95, 1.3];
+
 /** Light and dark patches of what grows, from near by only. Without them, one would not see how fast the truck is. */
 const pattern = /* glsl */ `
   varying vec2 vLand;
@@ -28,7 +33,7 @@ const pattern = /* glsl */ `
 
 /** The materials of one ride, with the light and the weather that they share. */
 export class Materials {
-  private readonly shared = { uSnow: { value: 0 }, uWater: { value: new Color() }, uFrom: { value: new Vector2() }, uNight: { value: 0 }, uHaze: { value: 0.001 }, uReach: { value: 600 } };
+  private readonly shared = { uSnow: { value: 0 }, uWater: { value: new Color() }, uShine: { value: new Color() }, uFrom: { value: new Vector2() }, uNight: { value: 0 }, uHaze: { value: 0.001 }, uReach: { value: 600 } };
   private readonly window = paintWindow();
   private readonly glow = spot();
 
@@ -86,26 +91,43 @@ export class Materials {
             mvPosition = viewMatrix * mvPosition;
             gl_Position = projectionMatrix * mvPosition;`);
       }
+      if (isFar) {
+        // Its large triangles go from one top to the next, over the valleys and steep walls between them, and where they began in the air,
+        // one saw them from below as lines in the sky. So they come up from deep below, like the side of a hill.
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform float uReach;')
+          .replace('#include <project_vertex>', /* glsl */ `
+            vec4 mvPosition = modelMatrix * vec4(transformed, 1.0);
+            mvPosition.y -= ${farSink.toFixed(1)} * (1.0 - smoothstep(uReach * ${farBegins}, uReach * ${farStands}, length(mvPosition.xz)));
+            mvPosition = viewMatrix * mvPosition;
+            gl_Position = projectionMatrix * mvPosition;`);
+      }
       if (hasMarks) {
         shader.vertexShader = shader.vertexShader
           .replace('#include <common>', '#include <common>\nuniform vec2 uFrom;\nvarying vec2 vLand;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = position.xz + uFrom;');
       }
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform float uSnow;\nuniform vec3 uWater;\nuniform float uHaze;\nuniform float uReach;\n${hasMarks ? pattern : ''}`)
+        .replace('#include <common>', `#include <common>\nuniform float uSnow;\nuniform vec3 uWater;\nuniform vec3 uShine;\nuniform float uHaze;\nuniform float uReach;\n${hasMarks ? pattern : ''}`)
         // The air is never quite clear, so hills become pale and blue one after the other.
         .replace('#include <fog_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 1.0 - exp(-vFogDepth * uHaze));')
         .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
-          ${isFar ? 'if (length(vViewPosition) < uReach * 0.72) discard;' : ''}
           float mark = ${hasMarks ? 'vColor.a' : '0.0'};
           ${hasMarks ? 'if (mark < 0.1) diffuseColor.rgb *= growth(vLand, vViewPosition.z);' : ''}
           if (uSnow > 0.0) {
             float up = dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), viewMatrix[1].xyz);
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.77, 0.86), uSnow * smoothstep(0.35, 0.7, up) * (mark > 0.75 ? 0.0 : mark > 0.25 ? 0.12 : 0.92));
           }
-          if (mark > 0.75) diffuseColor.rgb = uWater;`)
+          vec3 water = uWater;
+          ${hasMarks ? `if (mark > 0.75) {
+            // The flatter one looks at it, the more it shows the sky at the horizon. Its waves are longer than they are wide.
+            float flatly = 1.0 - abs(dot(normalize(vViewPosition), viewMatrix[1].xyz));
+            float waves = 0.6 * patches(vLand * vec2(0.05, 0.19)) + 0.4 * patches(vLand * vec2(0.23, 0.71) + 7.3);
+            water = mix(uWater, uShine, 0.1 + 0.6 * pow(flatly, 4.0) + 0.16 * (waves - 0.5));
+          }` : ''}
+          if (mark > 0.75) diffuseColor.rgb = water;`)
         // Water is never quite dark, because it shows the sky.
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (mark > 0.75) totalEmissiveRadiance += uWater * 0.3;\nif (mark > 0.3 && mark < 0.4) totalEmissiveRadiance += diffuseColor.rgb * 1.6;');
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (mark > 0.75) totalEmissiveRadiance += water * 0.2;\nif (mark > 0.3 && mark < 0.4) totalEmissiveRadiance += diffuseColor.rgb * 1.6;');
     };
     return material;
   }
@@ -153,7 +175,9 @@ export class Materials {
     this.shared.uHaze.value = 0.00095 * (1 + 7 * fog);
     this.shared.uReach.value = reach;
     this.shared.uSnow.value = snow;
-    this.shared.uWater.value.setRGB(...(sky.map((v, i) => v * 0.5 + horizon[i]! * 0.12) as [number, number, number]), SRGBColorSpace);
+    // Deep water is darker than the sky and a little green.
+    this.shared.uWater.value.setRGB(...(sky.map((v, i) => v * [0.34, 0.47, 0.44][i]! + horizon[i]! * [0.08, 0.13, 0.11][i]!) as [number, number, number]), SRGBColorSpace);
+    this.shared.uShine.value.setRGB(...(sky.map((v, i) => v * 0.28 + horizon[i]! * 0.42) as [number, number, number]), SRGBColorSpace);
     this.shared.uNight.value = lamps;
     this.halo.opacity = lamps;
     this.halo.visible = lamps > 0.02;

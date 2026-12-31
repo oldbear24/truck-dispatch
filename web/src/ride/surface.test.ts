@@ -78,9 +78,22 @@ describe('the road through hills', async () => {
     for (let i = 50; i < path.count - 50; i += 7) {
       for (const side of [-24, -12, 0, 6]) {
         const under = road.heightAt(i) - surface.heightAt(path.x[i]! + side, path.z[i]!); // to the north, so the right side is the east
-        expect(under).toBeGreaterThan(0.05);
+        // This road ends 5 m to the left. In the field far beside it, the land may already rise with the hill.
+        expect(under).toBeGreaterThan(side < road.edgesAt(i).far - 10 ? -0.5 : 0.3);
         expect(under).toBeLessThan(9);
       }
+    }
+  });
+
+  it('takes the land along only on the side of a mountain, not in flat land', () => {
+    // This road goes to the south, so the land beside it is to the east and to the west.
+    const [flat, gentle, steep] = [0, 0.04, 0.4].map((up) => new Road(path, [], () => [], (x, z) => (x - path.x[0]!) * up + 6 * Math.sin(z / 160)));
+    for (let i = 60; i < path.count - 60; i += 20) {
+      const land = (x: number, up: number) => (x - path.x[0]!) * up + 6 * Math.sin(path.z[i]! / 160);
+      expect([flat!.slopeAt(i), gentle!.slopeAt(i), steep!.slopeAt(i)]).toEqual([0, 0, 1]);
+      // In flat land, a road that is higher than its land lies on a bank, and nothing beside it gets hidden.
+      expect(flat!.groundAt(i)).toBeCloseTo(Math.max(flat!.heightAt(i) - 7, Math.min(land(path.x[i]!, 0), flat!.heightAt(i) - 0.55)), 0);
+      expect(steep!.heightAt(i) - steep!.groundAt(i)).toBeCloseTo(0.55, 5);
     }
   });
 
@@ -170,7 +183,7 @@ describe('a short road in a city', async () => {
   });
 
   it('leaves out a sliver that touches no part of the land', () => {
-    const surface = new Surface(path, new Near(path), relief, { groundAt: () => 0, isOpen: () => false, lidAt: () => null }, () => []);
+    const surface = new Surface(path, new Near(path), relief, { groundAt: () => 0, edgesAt: () => ({ far: -5.7, right: 2.3 }), isBridge: () => false, isTunnel: () => false, isOpen: () => false, lidAt: () => null }, () => []);
     const mesh = new MeshBuilder();
     const [x, z] = [column * size, row * size];
     surface.drape(mesh, [x, z, x + 1e-5, z + 9, x, z + 9], [0, 1, 2], [x, z], 'gravel');

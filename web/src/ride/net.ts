@@ -14,6 +14,12 @@ export interface OwnRoad {
   /** Where its asphalt ends on the left, which is below 0, and on the right. */
   edgesAt: (sample: number) => { far: number; right: number };
   heightAt: (sample: number) => number;
+  /** From 0 in flat land to 1 on the side of a mountain. */
+  slopeAt: (sample: number) => number;
+  /** The way crosses itself here at one height. */
+  isKnot: (sample: number) => boolean;
+  /** How far it is from its place on the map, because a hairpin bend needs more room. */
+  movedAt: (sample: number) => number;
   isBridge: (sample: number) => boolean;
   /** Something small goes through below it, so the map has a bridge there, but the road does not rise. */
   hasPassage: (sample: number) => boolean;
@@ -240,7 +246,7 @@ export function createNet(lines: readonly NetLine[], path: Path, near: Near, own
   }));
   const parts = strands.flatMap((s, k) => cutAtOwn(s, isOwn[k]!, ownNodes, own, arms));
   if (rings.length) oneArmEach(parts, rings, arms);
-  let ways = makeRoom(parts.filter((s) => s.x.length > 1).filter((s) => !isInside(s, own) && !isLoop(s, own)), path, own, metres).filter((s) => s.x.length > 1);
+  let ways = makeRoom(parts.filter((s) => s.x.length > 1).filter((s) => !isInside(s, own) && !isLoop(s, own) && !isBow(s, arms)), path, own, metres).filter((s) => s.x.length > 1);
   for (const [s, i] of [...keepTogether(ways, own, path), ...soften(ways)]) look(s, i);
   ways = choose(ways, own, isWater, arms);
   for (const s of ways) {
@@ -545,7 +551,7 @@ function isOwnPart({ from, kind, sample, side, turn }: Strand, i: number, own: O
   if (sample[i]! < 0 || turn[i]! > 0.5 || !isCarRoad(kind)) return false;
   const [at, away] = [Math.round(sample[i]!), side[i]!];
   if (Math.abs(away) < 1.1) return true;
-  if (Math.abs(away) < 7) for (let k = -6; k <= 6; k += 2) if (own.lineAt(at + k) === (line.whole ?? line)) return true;
+  if (Math.abs(away) < 7 + own.movedAt(at)) for (let k = -6; k <= 6; k += 2) if (own.lineAt(at + k) === (line.whole ?? line)) return true;
   return away < 0 && away > Math.max(-9.5, own.edgesAt(at).far - 1) && own.isWide(at) && (kind === 'motorway' || own.lineAt(at)?.kind === kind) && line.ref === own.lineAt(at)?.ref;
 }
 
@@ -621,6 +627,18 @@ function isInside(s: Strand, own: OwnRoad): boolean {
     const { far, right } = own.edgesAt(Math.round(s.sample[i]!));
     return s.side[i]! < right + 0.6 && s.side[i]! > far - 0.6;
   });
+}
+
+/** A small bow that leaves the own road and comes right back to it. In a hairpin bend, it would lie half on the own road. */
+function isBow(s: Strand, arms: Net['arms']): boolean {
+  const last = s.x.length - 1;
+  if (!s.start || !s.end || s.start === 'ring' || s.end === 'ring' || s.isHalf || !isCarRoad(s.kind)) return false;
+  let long = 0;
+  for (let i = 0; i <= last; i++) {
+    if (s.sample[i]! < 0 || Math.abs(s.side[i]!) > 20 || (s.node[i]! >= 0 && i > 0 && i < last && (arms.get(s.node[i]!) ?? 0) > 2)) return false;
+    if (i) long += Math.hypot(s.x[i]! - s.x[i - 1]!, s.z[i]! - s.z[i - 1]!);
+  }
+  return long < 60 && Math.abs(s.sample[0]! - s.sample[last]!) < 14;
 }
 
 /** A short street that leaves the own one and comes back at once. The own road is drawn wider than it is, and there is no place between both. */
@@ -883,6 +901,9 @@ export function isLoose({ ways, links, ties, arms }: Pick<Net, 'ways' | 'links' 
   return !((i === 0 || i === last) && (node < 0 || (arms.get(node) ?? 0) < 2));
 }
 
+/** What ends somewhere in a meadow is better not there at all, if it is not longer than this. */
+const longestLoose = (s: Strand) => (s.kind === 'rail' ? 500 : s.kind === 'ramp' ? 220 : s.isHalf || s.kind === 'motorway' || s.kind === 'dual' ? 90 : 260);
+
 /** Short pieces that lie alone somewhere are left out. */
 function dropLoose(net: Pick<Net, 'ways' | 'links' | 'ties' | 'arms'>, own: OwnRoad, heightAt: (n: number, i: number) => number): void {
   for (let round = 0; round < 6; round++) {
@@ -890,7 +911,7 @@ function dropLoose(net: Pick<Net, 'ways' | 'links' | 'ties' | 'arms'>, own: OwnR
     net.ways.forEach((s, n) => {
       for (const [from, to] of runsSeen(s)) {
         const long = s.along[to]! - s.along[from]!;
-        if (long > (s.kind === 'rail' || s.kind === 'ramp' ? 220 : 90) || !(isLoose(net, own, heightAt, n, from, 1) || isLoose(net, own, heightAt, n, to, -1))) continue;
+        if (long > longestLoose(s) || !(isLoose(net, own, heightAt, n, from, 1) || isLoose(net, own, heightAt, n, to, -1))) continue;
         for (let i = from; i < to; i++) s.hidden[i] = 2;
         isSame = false;
       }
@@ -1442,6 +1463,71 @@ function besideOwn(ways: readonly Strand[], own: OwnRoad, heightAt: (n: number, 
   return { below, beside, level };
 }
 
+/** Metres by which a road on the side of a hill lies above its middle, so that it is level from edge to edge. It begins and ends softly, and roads that meet are at one height. */
+function benchesOf(ways: readonly Strand[], links: Net['links'], own: OwnRoad, landAt: (x: number, z: number) => number, land: (s: Strand, i: number) => number): Float64Array[] {
+  const all = ways.map((s) => {
+    const bench = new Float64Array(s.x.length);
+    if (!isCarRoad(s.kind)) return bench;
+    for (let i = 0; i < s.x.length; i++) {
+      if (s.sample[i]! < 0 || Math.abs(s.side[i]!) > 130) continue;
+      const [a, b] = [Math.max(0, i - 1), Math.min(s.x.length - 1, i + 1)];
+      const [dx, dz] = [s.x[b]! - s.x[a]!, s.z[b]! - s.z[a]!];
+      const long = Math.hypot(dx, dz) || 1;
+      const [ox, oz] = [((-dz / long) * s.width) / 2, ((dx / long) * s.width) / 2];
+      const up = Math.max(landAt(s.x[i]! + ox, s.z[i]! + oz), landAt(s.x[i]! - ox, s.z[i]! - oz)) - land(s, i);
+      if (up > 0.045 * s.width) bench[i] = Math.min(up, 1.6) * own.slopeAt(s.sample[i]!);
+    }
+    return bench;
+  });
+  const soften = () => ways.forEach((s, n) => {
+    const bench = all[n]!;
+    for (const way of [1, -1]) for (let k = 1; k < bench.length; k++) { const i = way > 0 ? k : bench.length - 1 - k; bench[i] = Math.max(bench[i]!, bench[i - way]! - 0.07 * Math.abs(s.along[i]! - s.along[i - way]!)); }
+  });
+  soften();
+  for (const list of links.values()) {
+    const most = Math.max(...list.map(([n, i]) => all[n]![i]!));
+    for (const [n, i] of list) if (isCarRoad(ways[n]!.kind)) all[n]![i] = most;
+  }
+  soften();
+  return all;
+}
+
+/**
+ * Small roads lie on the land. On the side of a mountain they would lean over like a ribbon, and nobody would build them there. A road like
+ * that is left out from one junction to the next. Far from the truck one sees it less, so there it may lean more.
+ */
+function leaveOutCrooked(ways: readonly Strand[], links: Net['links'], own: OwnRoad, heightAt: (n: number, i: number) => number, landAt: (x: number, z: number) => number): void {
+  ways.forEach((s, n) => {
+    if (s.kind !== 'street' && s.kind !== 'track' && s.kind !== 'road') return;
+    const last = s.x.length - 1;
+    const isJunction = (k: number) => k === 0 || k === last || (s.node[k]! >= 0 && (links.get(s.node[k]!)?.length ?? 0) > 1);
+    const isCrooked = (i: number): boolean => {
+      if (s.sample[i]! < 0 || (s.sample[i + 1] ?? -1) < 0 || s.hidden[i]) return false;
+      // Where the own road crosses itself, nothing else has room.
+      if (Math.abs(s.side[i]!) < 24 && own.isKnot(Math.round(s.sample[i]!))) return true;
+      const [dx, dz] = [s.x[i + 1]! - s.x[i]!, s.z[i + 1]! - s.z[i]!];
+      const long = Math.hypot(dx, dz);
+      if (long < 1.5) return false;
+      const [x, z] = [(s.x[i]! + s.x[i + 1]!) / 2, (s.z[i]! + s.z[i + 1]!) / 2];
+      const [from, to] = [heightAt(n, i), heightAt(n, i + 1)];
+      if (Math.abs((from + to) / 2 - landAt(x, z)) > 1.8) return false; // it has a bank or a bridge of its own
+      const wide = Math.max(s.width, 4);
+      const [ox, oz] = [((-dz / long) * wide) / 2, ((dx / long) * wide) / 2];
+      const lean = Math.abs(landAt(x + ox, z + oz) - landAt(x - ox, z - oz)) / wide;
+      const most = (Math.abs(s.side[i]!) < 75 ? 0.22 : 0.42) * (s.kind === 'road' ? 1.3 : 1);
+      return lean > most || Math.abs(to - from) / long > most * 1.15;
+    };
+    for (let from = 0; from < last;) {
+      let to = from + 1;
+      while (!isJunction(to)) to++;
+      let crooked = 0;
+      for (let i = from; i < to; i++) if (isCrooked(i)) crooked += s.along[i + 1]! - s.along[i]!;
+      if (crooked > Math.min(14, 0.2 * (s.along[to]! - s.along[from]!))) for (let i = from; i < to; i++) s.hidden[i] ||= 2;
+      from = to;
+    }
+  });
+}
+
 /** Steeper than this, nobody would build a road. */
 const steepestOf = (s: Strand) => (s.kind === 'motorway' || s.kind === 'dual' || s.isHalf ? 0.32 : s.kind === 'ramp' ? 0.21 : 0.17);
 
@@ -1921,21 +2007,25 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
     }
     if (!release() && (dropped.size === before)) break;
   }
+  const benches = benchesOf(ways, links, own, landAt, land);
+  /** On a hill, a road does not lean to a side. It lies on a bench, as high as the upper one of its edges. */
+  const highOf = (n: number, i: number): number | null => heightOf(n, i) ?? (benches[n]![i]! > 0.04 ? land(ways[n]!, i) + benches[n]![i]! : null);
   /** The heights do not change any more. */
   const highs = ways.map((s) => new Float64Array(s.x.length).fill(NaN));
   const highAt = (n: number, i: number) => {
     const known = highs[n]![i]!;
-    return Number.isNaN(known) ? (highs[n]![i] = heightOf(n, i) ?? land(ways[n]!, i)) : known;
+    return Number.isNaN(known) ? (highs[n]![i] = highOf(n, i) ?? land(ways[n]!, i)) : known;
   };
   endAtFirstHalf({ ways, ties });
   hideConflicts(ways, links, ties, bridges, own, highAt, (n, i) => land(ways[n]!, i));
+  leaveOutCrooked(ways, links, own, highAt, landAt);
   const open: Lifted['mouths'] = mouths.flatMap((mouth) => {
     const s = mouth.way;
     if (s.hidden[mouth.atStart ? 0 : s.x.length - 2]) return [];
     const i = mouth.atStart ? 0 : s.x.length - 1;
     // Two roads at different heights do not meet.
     if (s.sample[i]! >= 0 && Math.abs(highAt(ways.indexOf(s), i) - own.heightAt(Math.round(s.sample[i]!))) > 1.2) return [];
-    return s.sample[i]! >= first && s.sample[i]! < last ? [{ mouth, y: heightOf(ways.indexOf(s), i) ?? land(s, i) + 0.03 }] : [];
+    return s.sample[i]! >= first && s.sample[i]! < last ? [{ mouth, y: highOf(ways.indexOf(s), i) ?? land(s, i) + 0.03 }] : [];
   });
   dropLoose({ ways, links, ties, arms: met }, own, highAt);
   dropLinks({ ways, links, ties });
@@ -1943,7 +2033,7 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
   const arms: Lifted['arms'] = ways.flatMap((s, n) => ([[s.start, 0, 1], [s.end, s.x.length - 1, -1]] as const).flatMap(([is, i, way]) => {
     if (is !== 'ring' || s.x.length < 2 || s.hidden[way > 0 ? 0 : i - 1] === 2) return [];
     const ring = ringOf(rings, s, i, way);
-    return ring ? [{ ring, arm: armOf(s, way > 0, s.sample[i]! < 0 ? own.heightAt(ring.enter) : heightOf(n, i) ?? land(s, i) + 0.03) }] : [];
+    return ring ? [{ ring, arm: armOf(s, way > 0, s.sample[i]! < 0 ? own.heightAt(ring.enter) : highOf(n, i) ?? land(s, i) + 0.03) }] : [];
   }));
   const parts: Raised[] = [];
   for (let n = 0; n < ways.length; n++) {
@@ -1951,9 +2041,9 @@ export function liftIn({ ways, links, mouths, ties, bridges, rings, arms: met }:
     const deck = decks.get(s);
     for (let i = 0; i < s.x.length - 1; i++) {
       if (s.sample[i]! < first || s.sample[i]! >= last || s.hidden[i]) continue;
-      const [a, b] = [heightOf(n, i), heightOf(n, i + 1)];
+      const [a, b] = [highOf(n, i), highOf(n, i + 1)];
       if (a === null && b === null) continue;
-      const [low, end] = [land(s, i), s.sample[i + 1]! >= 0 ? land(s, i + 1) : land(s, i)];
+      const [low, end] = [land(s, i) - 1.7 * benches[n]![i]!, s.sample[i + 1]! >= 0 ? land(s, i + 1) - 1.7 * benches[n]![i + 1]! : land(s, i)];
       if (isInRoom(s, i, a ?? low, b ?? end, own)) {
         s.hidden[i] = 2;
         continue;
