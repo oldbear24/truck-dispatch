@@ -30,6 +30,8 @@ func (s *server) addLines(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/used-carriers/{id}/buy", s.signedIn(s.buyUsedCarrier))
 	mux.HandleFunc("POST /api/carriers", s.signedIn(s.acquireCarrier))
 	mux.HandleFunc("POST /api/carriers/{id}/sell", s.signedIn(s.sellCarrier))
+	mux.HandleFunc("POST /api/carriers/{id}/pay-off", s.signedIn(s.payCarrierOff(false)))
+	mux.HandleFunc("POST /api/carriers/{id}/pay-missed", s.signedIn(s.payCarrierOff(true)))
 	mux.HandleFunc("POST /api/carriers/{id}/return", s.signedIn(s.returnCarrier))
 	mux.HandleFunc("POST /api/line-orders/{id}/take", s.signedIn(s.takeLineOrder))
 	mux.HandleFunc("POST /api/line-orders/take", s.signedIn(s.takeLineOrders))
@@ -324,7 +326,7 @@ func (s *server) workOnCarrier(w http.ResponseWriter, r *http.Request, me accoun
 }
 
 func (s *server) carrierDealer(w http.ResponseWriter, r *http.Request, me account.Me) {
-	d, err := s.game.CarrierDealer()
+	d, err := s.game.CarrierDealerFor(r.Context(), me.Company.ID)
 	reply(w, r, d, err)
 }
 
@@ -337,6 +339,19 @@ func (s *server) acquireCarrier(w http.ResponseWriter, r *http.Request, me accou
 	if read(w, r, &in) && validKey(w, in.Key) {
 		id, err := s.game.AcquireCarrier(r.Context(), me.Company.ID, in.CarrierPurchase, in.Price, in.Key)
 		reply(w, r, created{id}, err)
+	}
+}
+
+// payCarrierOff pays what is left for a carrier that was half paid, or only the payments that are late.
+func (s *server) payCarrierOff(onlyMissed bool) func(http.ResponseWriter, *http.Request, account.Me) {
+	return func(w http.ResponseWriter, r *http.Request, me account.Me) {
+		var in struct {
+			Price sim.Money `json:"price"` // that the player has seen
+			Key   string    `json:"key"`
+		}
+		if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+			reply(w, r, struct{}{}, s.game.PayCarrierOff(r.Context(), me.Company.ID, id, onlyMissed, in.Price, in.Key))
+		}
 	}
 }
 

@@ -93,7 +93,7 @@ func TestVansGoOnByThemselves(t *testing.T) {
 	w := newAir(t, LinesOn)
 	ctx := t.Context()
 	id, o, p := w.onItsWay(new(true))
-	if !p.GoOn.IsOn || p.GoOn.Loads != 2 || p.GoOn.Price != 2*o.Hire.Last.Price || p.Cost != 1_300*sim.Euro+p.Energy.Price || !w.air().Carriers[0].GoOn || !w.flight().GoOn {
+	if !p.GoOn.IsOn || p.GoOn.Loads != 2 || p.GoOn.Price != 2*o.Hire.Last.Price || p.Cost != sim.Plane.PerTrip+p.Energy.Price || !w.air().Carriers[0].GoOn || !w.flight().GoOn {
 		t.Fatalf("plan = %+v, cost %d", p.GoOn, p.Cost)
 	}
 	cash := w.cash()
@@ -220,5 +220,40 @@ func TestAnOwnTruckLeavesAWaitingLoad(t *testing.T) {
 	w.waitUntil(w.clock.now().UnixMilli() + hour + 1)
 	if l := w.air().Orders[0].Items[0]; l.State != "toCustomer" || *l.By != "hired" || w.cash() != 1_000*sim.Euro-2*o.Hire.Last.Price {
 		t.Errorf("load = %+v, and %d are left", l, w.cash())
+	}
+}
+
+// The plan says what a trip really leaves, also if its energy is in the tank already, and how many more
+// loads it would need.
+func TestWhatATripLeaves(t *testing.T) {
+	w := newAir(t, LinesOn)
+	ctx := t.Context()
+	id, o := w.readyPlane()
+	quote := func() CarrierPlan {
+		t.Helper()
+		p, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{Loads: ids(o, "toStop")})
+		w.ok(err)
+		return p
+	}
+	p := quote()
+	burns := sim.Plane.Machine.Energy.Costs(p.Energy.Needs, p.Energy.Per100)
+	wear := 398 * sim.Euro // 291 km for 137 cents
+	if r := p.Result; r == nil || r.Wear != wear || r.Earns != o.Pay-2*o.Hire.Last.Price-wear-(p.Cost-p.Energy.Price)-burns {
+		t.Fatalf("result = %+v of %d, cost %d, burns %d", r, o.Pay, p.Cost, burns)
+	}
+	w.exec(`UPDATE carrier SET tank = 0`)
+	if empty := quote(); empty.Cost <= p.Cost || empty.Result.Earns != p.Result.Earns {
+		t.Errorf("with an empty tank, it leaves %d and not %d", empty.Result.Earns, p.Result.Earns)
+	}
+	w.exec(`UPDATE line_order SET pay = 100000 WHERE id = $1`, o.ID) // 500 for each of two
+	if r := quote().Result; r.Earns >= 0 || r.MoreLoads == nil || *r.MoreLoads < 1 || *r.MoreLoads > 2 {
+		t.Errorf("with less pay = %+v", r)
+	}
+	w.exec(`UPDATE line_order SET pay = 1000 WHERE id = $1`, o.ID)
+	if r := quote().Result; r.Earns >= 0 || r.MoreLoads != nil {
+		t.Errorf("with nearly no pay = %+v", r)
+	}
+	if p, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{}); err != nil || p.Result != nil {
+		t.Errorf("without any load = %+v, %v", p.Result, err)
 	}
 }

@@ -291,3 +291,41 @@ func TestThreePlayersAndTheirCrews(t *testing.T) {
 		}
 	}
 }
+
+const leastOfCrew = 4.0 // the same as in wantCrewFits
+
+// A boat's trip costs the same for any length, but its people are paid by the hour. So the longest trip that
+// exists costs less than its crew: against the stream of the highest water on which a boat may leave, in fog,
+// slowly, with worn parts and with as many waits for others as there can be. The random worlds check every
+// trip against the same share, see wantCrewFits.
+func TestTheLongestTripOfABoat(t *testing.T) {
+	for _, m := range append(slices.Clone(Boat.Models), Boat.Old()) {
+		k := Boat.With(m.ID)
+		crew := func(hours time.Duration, atAnchor bool) (sum Money) {
+			for _, s := range k.Crew().Seats {
+				if s.Works(atAnchor) {
+					r, _ := CrewRoleByID(s.Role)
+					sum += r.Hired(k.Crew().Hours(s, hours, atAnchor))
+				}
+			}
+			return sum
+		}
+		fog, _ := RiverSlower(Fog)
+		slow := 1.0
+		for _, x := range k.Way.Modes {
+			slow = min(slow, x.Speed)
+		}
+		took := func(kmh, more float64) time.Duration { return time.Duration(287.468 / kmh * more * float64(time.Hour)) }
+		usual, longest := took(k.Water.Kmh, 1), took(k.Water.Speed(FloodCm, true)*fog*slow*(1-worstSlower), 1.25)
+		if up := took(k.Water.Speed(FloodCm, false)*fog*slow*(1-worstSlower), 1.25); up > longest {
+			longest = up
+		}
+		// At anchor in the nights, the second crew stays at home, and a full tank needs no energy.
+		costs := k.Cost(287_468, 0) + crew(longest, true) - crew(longest, false)
+		share := float64(costs) / float64(crew(longest, true))
+		t.Logf("%-9s usual %.0f h, crew %d of %d. Longest %.0f h, crew %d of %d, %.0f%%", m.ID, usual.Hours(), crew(usual, false)/Euro, k.Cost(287_468, 0)/Euro, longest.Hours(), crew(longest, true)/Euro, costs/Euro, 100*share)
+		if share <= 1.0/leastOfCrew {
+			t.Errorf("%s: the longest trip costs %d, and its crew %d", m.ID, costs/Euro, crew(longest, true)/Euro)
+		}
+	}
+}

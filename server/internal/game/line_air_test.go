@@ -152,7 +152,7 @@ func TestTheWholeLoopOfAPlane(t *testing.T) {
 	w.ok(err)
 	closes := w.Game.clock.Real(30 * time.Minute).Milliseconds()
 	if p.Why != nil || p.DepartsAt < *o.Items[0].ArrivesAt+closes || p.DepartsAt > *o.Items[0].ArrivesAt+closes+2 || p.Fuel.Kg != 590 || p.Fuel.LeastKg != 590 || p.Fuel.WayKg+p.Fuel.ReserveKg != 590 || p.Fuel.WaitsMs != 0 ||
-		p.Cost != 1_300*sim.Euro || p.Energy.Buys != 0 || p.Energy.Needs != p.Fuel.WayKg || p.Energy.Left != 590-p.Fuel.WayKg || p.Weight.Tonnes != float64(int(100*(5+2*o.Tonnes+0.59)+0.5))/100 || p.Weather.Goal.Kind != sim.Clear || p.Weather.Goal.Sure != "now" {
+		p.Cost != sim.Plane.PerTrip || p.Energy.Buys != 0 || p.Energy.Needs != p.Fuel.WayKg || p.Energy.Left != 590-p.Fuel.WayKg || p.Weight.Tonnes != float64(int(100*(5+2*o.Tonnes+0.59)+0.5))/100 || p.Weather.Goal.Kind != sim.Clear || p.Weather.Goal.Sure != "now" {
 		t.Fatalf("plan = %+v, fuel %+v, weight %+v, weather %+v", p, p.Fuel, p.Weight, p.Weather)
 	}
 	var kinds []string

@@ -36,6 +36,9 @@ type CarrierOffer struct {
 	Lease          *LeaseView `json:"lease"` // null if it cannot be leased
 	UpkeepPerKm    float64    `json:"upkeepPerKm"`
 
+	Half   HalfView    `json:"half"`   // half now, and the rest later
+	Advice *AdviceView `json:"advice"` // null for most
+
 	Line           string       `json:"line"`
 	Name           string       `json:"name"`
 	EnergyPer100Km EnergyAmount `json:"energyPer100Km"`
@@ -66,7 +69,7 @@ func (g *Game) CarrierDealer() (CarrierDealer, error) {
 	for _, l := range g.lines {
 		for _, m := range l.kind.Models {
 			k := l.kind.With(m.ID)
-			o := CarrierOffer{ID: m.ID, Type: k.ID, Price: m.Price, ValueAfterYear: m.Value(m.Price, sim.GameYear, k.YearOfUse()), UpkeepPerKm: float64(k.Machine.PerKm),
+			o := CarrierOffer{ID: m.ID, Type: k.ID, Price: m.Price, ValueAfterYear: m.Value(m.Price, sim.GameYear, k.YearOfUse()), UpkeepPerKm: float64(k.Machine.PerKm), Half: halfView(m),
 				Line: l.id, Name: m.Name, EnergyPer100Km: EnergyAmount{k.EnergyPer100Km(), k.Machine.Energy.Unit}, MaxLoads: m.MaxLoads, MaxTonnes: k.Carries(), SlowKmh: m.Slow, FastKmh: m.Fast, Stops: l.stops[:],
 				Usual: k.Look.Usual, Extras: k.Look.Extras, Paint: k.Look.Paint}
 			if t := m.Terms; t != nil {
@@ -87,7 +90,7 @@ func (g *Game) CarrierDealer() (CarrierDealer, error) {
 // CarrierPurchase is a new train, plane or boat for a company.
 type CarrierPurchase struct {
 	Model string `json:"model"`
-	How   string `json:"how"`  // buy or lease
+	How   string `json:"how"`  // buy, lease or half
 	Name  string `json:"name"` // empty for none
 	Stop  string `json:"stop"`
 }
@@ -110,14 +113,14 @@ func (g *Game) AcquireCarrier(ctx context.Context, companyID int64, in CarrierPu
 			model, l = &m, x
 		}
 	}
-	isLease := in.How == "lease"
+	isLease, isHalf := in.How == "lease", in.How == "half"
 	switch {
 	case !g.HasLines():
 		return 0, ErrNotFound
 	case model == nil || in.Stop != l.stops[0] && in.Stop != l.stops[1]:
 		return 0, Invalid("choose a model and one of the two stops from the list")
-	case in.How != "buy" && !isLease:
-		return 0, Invalid("choose to buy or to lease it")
+	case in.How != "buy" && !isLease && !isHalf:
+		return 0, Invalid("choose to buy or to lease it, or to pay half of it now")
 	case isLease && model.Terms == nil:
 		return 0, Invalid("this one can only be bought")
 	}
@@ -125,6 +128,8 @@ func (g *Game) AcquireCarrier(ctx context.Context, companyID int64, in CarrierPu
 		due := model.Price
 		if isLease {
 			due = model.Terms.Deposit + model.Terms.Payment
+		} else if isHalf {
+			due = model.Half().Now
 		}
 		if price != due {
 			return 0, ErrOtherPrice
@@ -137,6 +142,11 @@ func (g *Game) AcquireCarrier(ctx context.Context, companyID int64, in CarrierPu
 			return 0, err
 		}
 		a := about{carrier: &id, what: model.Name}
+		if isHalf {
+			if err := g.beginDebt(ctx, tx, id, model.Half()); err != nil {
+				return 0, err
+			}
+		}
 		if !isLease {
 			return id, g.spendOn(ctx, tx, companyID, "carrier", a, entry{"lines", -price})
 		}
@@ -268,6 +278,9 @@ func (g *Game) SellCarrier(ctx context.Context, companyID, carrierID int64, key 
 			return ErrCarrierLeased
 		}
 		if err := bookAll(ctx, tx, companyID, g.now(), "sale", about{carrier: &c.ID, what: l.kind.Usual().Name}, nil, entry{"lines", *value}); err != nil {
+			return err
+		}
+		if err := g.settleDebt(ctx, tx, l, c, *value); err != nil {
 			return err
 		}
 		return g.letCarrierGo(ctx, tx, l, c, g.now())
