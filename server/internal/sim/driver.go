@@ -12,8 +12,8 @@ type Driver struct {
 	Wage   int      // per hour, in percent of the usual wage
 	Traits []string // all of them, also the one that nobody has noticed yet
 
-	// Breakfast is how much less fuel and wear the trip needs, in percent, because it begins
-	// at the home of the player. See HomeHelp.
+	// Breakfast is how much less fuel and wear the trip needs, in tenths of a percent, because
+	// it begins at the home of the player. See HomeHelp.
 	Breakfast int
 }
 
@@ -89,7 +89,7 @@ func (d Driver) habits() Factors {
 		f = Factors{f.Fuel * t.Fuel, f.Wages * t.Wages, f.Upkeep * t.Upkeep}
 	}
 	if d.Breakfast != 0 {
-		calm := 1 - float64(d.Breakfast)/100
+		calm := 1 - float64(d.Breakfast)/1000
 		f.Fuel, f.Upkeep = f.Fuel*calm, f.Upkeep*calm
 	}
 	return f

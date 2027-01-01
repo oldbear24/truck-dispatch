@@ -407,7 +407,7 @@ func TestHomeHelps(t *testing.T) {
 	}
 	w.furnish(catalogue.HomeLook{"kitchen": bestThing("kitchen", 3)})
 	q := w.quote(order)
-	if got := 1 - float64(q.Costs.Fuel)/float64(before.Costs.Fuel); math.Abs(got-float64(sim.KitchenSaves[3])/100) > 0.001 || took(q) != took(before) || q.Costs.Wages != before.Costs.Wages {
+	if got := 1 - float64(q.Costs.Fuel)/float64(before.Costs.Fuel); math.Abs(got-float64(sim.KitchenSaves[3])/1000) > 0.0001 || took(q) != took(before) || q.Costs.Wages != before.Costs.Wages {
 		t.Errorf("a good breakfast saves %.2f%% of %d, and it takes %v", 100*got, before.Costs.Fuel, took(q))
 	}
 	// A trip keeps what it began with.

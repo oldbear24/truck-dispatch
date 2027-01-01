@@ -454,6 +454,8 @@ Leasing should make the second truck reachable within the first two days.
 - Every city has 20 to 30 real sites for the yards of companies, in areas for industry and trade that a 40 t truck reaches:
   `server/internal/sites/sites.csv`, 1,454 in all. `server/cmd/sites` makes them out of the raw map files with a route
   planner. It keeps the cities that the list already has, because a site with a yard never moves.
+- Every city also has real houses for the homes of the players, near those sites: `server/internal/houses/houses.csv`, 3,466 in
+  all. They have a street and no number, because real people live there. `server/cmd/houses` makes them out of the same files.
 - Seas inside of Europe are crossed by ferries and by ships with containers: one company hauls the container to the port, a ship
   leg runs on a schedule, and a branch or partner delivers it on the other side. Freight for overseas ends at a sea port.
 

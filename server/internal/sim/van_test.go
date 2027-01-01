@@ -33,6 +33,8 @@ type errands struct {
 	open  []errand
 	city  game.City
 	fuel  *fuelMarket
+
+	comfort sim.HomeHelp // of the own home, which is always near
 }
 
 type errand struct {
@@ -87,7 +89,7 @@ func (e *errands) add(at string) {
 func (e *errands) drive(home string, awake time.Duration) (c career, longest time.Duration) {
 	const thinking = 4 * time.Minute // one real minute
 	at, hours, free := home, sim.DriverHours{}, time.Duration(0)
-	flea, tank := sim.Crew{Model: sim.ModelByID("flea"), Driver: sim.Usual}, sim.Van.FullTank(sim.StandardRates.FuelPerLitre)
+	flea, tank := sim.Crew{Model: sim.ModelByID("flea"), Driver: sim.Driver{Wage: 100, Breakfast: e.comfort.Breakfast()}}, sim.Van.FullTank(sim.StandardRates.FuelPerLitre)
 	for free < awake {
 		departs := free + thinking
 		for e.now+time.Hour <= departs {
@@ -125,13 +127,14 @@ func (e *errands) drive(home string, awake time.Duration) (c career, longest tim
 			}
 			used := fuel.Result()
 			p.tank = used.After
-			segments, after := sim.PlanTrip(sim.EURules, hours.AfterIdle(sim.EURules, time.Unix(0, 0).Add(free), time.Unix(0, 0).Add(departs)), legs...)
+			segments, after := sim.PlanTrip(sim.EURules, hours.AfterIdle(e.comfort.Rested(sim.EURules), time.Unix(0, 0).Add(free), time.Unix(0, 0).Add(departs)), legs...)
 			took := segments[len(segments)-1].End
 			late := departs + took - o.deadline
 			if late > 0 {
 				p.late = 1
 			}
 			costs := sim.CostOf(sim.Van.Rates(sim.StandardRates), meters, segments)
+			costs.Upkeep -= costs.Upkeep * sim.Money(e.comfort.Breakfast()) / 1000
 			p.profit = sim.Payment(o.Reward, late) - costs.Total() + costs.Fuel - used.Costs
 			p.end, p.hours, p.rate = departs+took, after, float64(p.profit)/(took+thinking).Hours()
 			return p

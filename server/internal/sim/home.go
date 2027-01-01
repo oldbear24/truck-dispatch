@@ -24,13 +24,13 @@ type HomeHelp struct{ Bed, Desk, Kitchen int }
 var (
 	// BedRest is how long the player rests in the city of his home until he may drive for a
 	// whole day again. The real rules allow 9 hours on some days.
-	BedRest = [...]time.Duration{EURules.DailyRest, 10*time.Hour + 30*time.Minute, 10 * time.Hour, 9*time.Hour + 30*time.Minute}
-	// DeskSaves is how much sooner a vehicle is loaded in that city, because all papers are
-	// ready. That is never more than half of the time.
-	DeskSaves = [...]time.Duration{0, 5 * time.Minute, 10 * time.Minute, 15 * time.Minute}
+	BedRest = [...]time.Duration{EURules.DailyRest, 10*time.Hour + 40*time.Minute, 10*time.Hour + 20*time.Minute, 10 * time.Hour}
+	// DeskSaves is how much sooner a truck is loaded in that city, because all papers are
+	// ready. A van has no papers. It never leaves the city, so that would bring it 5% more.
+	DeskSaves = [...]time.Duration{0, 3 * time.Minute, 6 * time.Minute, 10 * time.Minute}
 	// KitchenSaves is how much less fuel and wear a trip needs that begins in that city, in
-	// percent. Whoever had a good breakfast drives calmly.
-	KitchenSaves = [...]int{0, 1, 2, 3}
+	// tenths of a percent. Whoever had a good breakfast drives calmly.
+	KitchenSaves = [...]int{0, 5, 10, 15}
 )
 
 // Rested are the rules for a driver who rests at home.
@@ -39,10 +39,10 @@ func (h HomeHelp) Rested(r HoursRules) HoursRules {
 	return r
 }
 
-// Papers is how much less time it takes to load something.
+// Papers is how much less time it takes to load a truck that needs so long without a desk.
 func (h HomeHelp) Papers(handling time.Duration) time.Duration {
 	return min(DeskSaves[h.Desk], handling/2)
 }
 
-// Breakfast is what the kitchen saves, in percent, see Driver.
+// Breakfast is what the kitchen saves, in tenths of a percent, see Driver.
 func (h HomeHelp) Breakfast() int { return KitchenSaves[h.Kitchen] }

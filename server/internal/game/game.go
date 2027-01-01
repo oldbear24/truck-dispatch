@@ -716,7 +716,7 @@ func (g *Game) workOut(p plan, w whereabouts, ordered time.Time) plan {
 		}
 	}
 	p.hours = w.hours.AfterIdle(rules, g.clock.Game(w.since), g.clock.Game(p.departs))
-	if p.freight != nil {
+	if p.freight != nil && p.vehicle.ID == sim.Truck.ID {
 		p.papers = w.home.helpIn(p.freight.from).Papers(p.freight.handling)
 	}
 	if p.trailer != nil {
