@@ -30,11 +30,11 @@ describe('the third way to pay', () => {
 
   it('comes with a friendly word only for somebody who wants to buy, and only from the server', () => {
     const advice = { trucks: 4, weeks: null, better: 'lease', betterWeeks: 7 } as const;
-    expect(deal({ advice }, 20_000_000)).toContain('With 4 trucks, leasing it is the better way. Then you are usually ahead after 7 weeks.');
+    expect(deal({ advice }, 20_000_000)).toContain('With 4 vehicles, leasing it is the better way. Then you are usually ahead after 7 weeks.');
     expect(deal({ advice }, 7_000_000)).not.toContain('A word from the dealer');
     expect(deal({ advice: null }, 20_000_000)).not.toContain('A word from the dealer');
-    expect(adviceText({ trucks: 8, weeks: 14, better: 'half', betterWeeks: 6 }, 'plane')).toBe('With 8 trucks, paying half now is the better way. Then you are usually ahead after 6 weeks, and not after 14.');
-    expect(adviceText({ trucks: 1, weeks: null, better: 'trucks', betterWeeks: 10 }, 'train')).toBe('You have 1 truck. A few more of them first, and then this train, is usually the better way. Then you are usually ahead after 10 weeks.');
+    expect(adviceText({ trucks: 8, weeks: 14, better: 'half', betterWeeks: 6 }, 'plane')).toBe('With 8 vehicles, paying half now is the better way. Then you are usually ahead after 6 weeks, and not after 14.');
+    expect(adviceText({ trucks: 1, weeks: null, better: 'trucks', betterWeeks: 10 }, 'train')).toBe('You have 1 vehicle. A few more trucks first, and then this train, is usually the better way. Then you are usually ahead after 10 weeks.');
   });
 
   it('shows on the page what is still to pay, and what is left when one sells it', () => {

@@ -6,7 +6,7 @@ export type CarrierHow = How | 'half';
 /** Half of the price now, and the rest in payments. `fee` is how much dearer that is in all. */
 export interface HalfNow { now: number; payment: number; everyDays: number; payments: number; fee: number }
 /** From the dealer, for a company with few trucks that wants to buy. In real weeks, measured with whole companies. Null is "not for a long time". */
-export interface Advice { trucks: number; weeks: number | null; better: 'lease' | 'half' | 'trucks'; betterWeeks: number | null }
+export interface Advice { /** With its vans. */ trucks: number; weeks: number | null; better: 'lease' | 'half' | 'trucks'; betterWeeks: number | null }
 
 /** A train, a plane or a boat that a company can get. The first fields are those of a truck. */
 export interface OfferedCarrier extends Pick<Offered, 'price' | 'valueAfterYear' | 'isUsed' | 'lease' | 'upkeepPerKm'> {

@@ -88,7 +88,7 @@ const wayOf = { lease: 'leasing it', half: 'paying half now' } as const;
 /** A friendly word before somebody pays too early. It forbids nothing. */
 export function adviceText({ trucks, weeks, better, betterWeeks }: Advice, low: string): string {
   const then = betterWeeks === null ? '' : ` Then you are usually ahead after ${plural(betterWeeks, 'week')}${weeks === null ? '' : `, and not after ${weeks}`}.`;
-  return better === 'trucks' ? `You have ${plural(trucks, 'truck')}. A few more of them first, and then this ${low}, is usually the better way.${then}` : `With ${plural(trucks, 'truck')}, ${wayOf[better]} is the better way.${then}`;
+  return better === 'trucks' ? `You have ${plural(trucks, 'vehicle')}. A few more trucks first, and then this ${low}, is usually the better way.${then}` : `With ${plural(trucks, 'vehicle')}, ${wayOf[better]} is the better way.${then}`;
 }
 
 const apartFrom = (id: number) => -1000 - id; // away from the numbers of the trucks, as in lineNews
