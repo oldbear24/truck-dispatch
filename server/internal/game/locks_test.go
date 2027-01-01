@@ -248,3 +248,39 @@ func TestAGuestThatStandsInAnotherCity(t *testing.T) {
 		t.Errorf("after it has left, the page has %+v", k)
 	}
 }
+
+// With two servers, one can handle a breakdown in the moment in which the other one lets the same
+// vehicle arrive at a stop, where the player wants it to wait. Whoever handles an event has locked it
+// from the beginning and then waits for the trip, so an arrival may not wait for that event.
+func TestABreakdownInTheMomentOfAWait(t *testing.T) {
+	w, _ := newRoad(t, 25*time.Minute)
+	ctx := t.Context()
+	load := w.offer("prague", "hamburg", 2_000*sim.Euro, day, 2*day)
+	must(t, w.Dispatch(ctx, w.ours, Order{TruckID: 1, FreightID: load}, keyA))
+	w.steps(2 * time.Hour)
+	w.breakDownNow(4*time.Hour, "belt")
+	q := w.stop(later, 1)
+	w.clock.advance(time.UnixMilli(*q.StopsAt).Sub(w.clock.now()))
+	var id int64
+	var e breakDownPayload
+	breaks, arrives := w.whileItWaits(func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT id, payload FROM game_event WHERE kind = 'break_down' AND done_at IS NULL FOR UPDATE SKIP LOCKED`).Scan(&id, &e)
+	}, func() error { _, err := w.ProcessDue(ctx); return err }, func(tx pgx.Tx) error {
+		if _, err := w.breakVehicle(ctx, tx, e); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE game_event SET done_at = $2 WHERE id = $1`, id, w.clock.now())
+		return err
+	})
+	if breaks != nil || arrives != nil {
+		t.Fatalf("the breakdown: %v, the arrival: %v", breaks, arrives)
+	}
+	w.events()
+	if k := w.truck(); k.At == nil || w.count(`SELECT count(*) FROM game_event WHERE attempts > 0`) != 0 {
+		t.Errorf("the truck = %+v", k)
+	}
+	// It is not forgotten, and waits for the vehicle on the rest of its road.
+	if n := w.count(`SELECT count(*) FROM game_event WHERE kind = 'break_down' AND done_at IS NULL AND run_at > now() + interval '50 years'`); n != 1 {
+		t.Errorf("%d breakdowns are still to come", n)
+	}
+}
