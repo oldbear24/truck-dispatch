@@ -11,8 +11,14 @@ if [[ $1 == lines-* || $1 == crews-* ]]; then # the random test of the trains, F
   grep -q "^--- PASS" ../result.txt
   exit
 fi
+next=first-lines-next
+if [[ $1 == old-* ]]; then next=first-lines-base; set -- "${1#old-}" "${@:2}"; fi # the same without the newest change
+if [[ $1 == boat-* ]]; then export LINE_ONLY=river; set -- "seed-${1#boat-}" "${@:2}"; fi
+if [[ $1 == seed-* ]]; then # seed-4-year-sensible-1: a year in the worlds 4, 5 and 6
+  IFS=- read -r _ LINE_SEED rest <<<"$1"; export LINE_SEED; set -- "$rest" "${@:2}"
+fi
 if [[ $1 == company-* || $1 == year-* || $1 == when-* ]]; then # what trains, planes and boats do to a whole company (company-WORLDS), and a whole year in the real game (year-1)
-  git checkout -q origin/first-lines-next -- server; git log -1 --oneline origin/first-lines-next
+  git checkout -q "origin/$next" -- server; git log -1 --oneline "origin/$next"
   cd server
   if [[ $1 == year-* ]]; then
     LINE_WORLDS=3 LINE_YEAR=${1#*-} go test -parallel 4 -timeout 300m ./internal/game -run 'TestAYearOnTheLines$' -v 2>&1 | grep -v " INFO \|=== " | tee ../result.txt || true
