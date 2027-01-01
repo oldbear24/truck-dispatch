@@ -12,7 +12,7 @@ import { planeSizeAt } from './faraway';
 import { join } from '../ride/scene/shapes';
 import { Ride } from './seat';
 import { headStart, metersTo, Mooring, type Quay } from './mooring';
-import { carPaint, carsOf, Others, paintOf } from './others';
+import { carPaint, carsOf, lookOfOther, Others, paintOf } from './others';
 
 // The own trains, boats and planes of the game on their lines, with the models that their pages show. Wagons and containers are simpler, because there are many.
 
@@ -192,7 +192,8 @@ export class OwnTrains {
             pose = { x: at1.x, z: at1.z, turn: at1.turn + (isLeaving ? 0 : Math.PI) };
           }
           const place = new Matrix4().compose(new Vector3(pose.x - base.x, ground + floatOf(loads.length), pose.z - base.z), new Quaternion().setFromEuler(new Euler(0, pose.turn, 0)), new Vector3(1, 1, 1));
-          if (other) this.others.put('barge', place, paintOf(other.look));
+          if (other && isRidden) stand(`boat ${id}`, lookOfOther('boat', other.model, other.look), false, place);
+          else if (other) this.others.put('barge', place, paintOf(other.look));
           else stand(`boat ${id}`, { ...look, loads }, false, place);
         } else {
           const bend = dirAt(Math.min(way.meters, now + (isBack ? -400 : 400)), reach) - turn;
@@ -201,7 +202,8 @@ export class OwnTrains {
           const up = flightAt(way, now) * (isRidden ? 1 : Math.min(1, (high * 0.36) / cruise));
           const size = isRidden ? 1 : planeSizeAt(Math.hypot(here.x - base.x - eye.x, ground + up - eye.y, here.z - base.z - eye.z), up);
           const place = new Matrix4().compose(new Vector3(here.x - base.x, ground + 0.3 + up, here.z - base.z), new Quaternion().setFromEuler(new Euler(-lean, turn, noseAt(way, now, isBack), 'YZX')), new Vector3(size, size, size));
-          if (other) for (const shape of ['jet', 'tail'] as const) this.others.put(shape, place, shape === 'tail' ? paintOf(other.look) : '#ffffff');
+          if (other && isRidden) stand(`plane ${id}`, lookOfOther('plane', other.model, other.look), flightAt(way, now) > 25, place);
+          else if (other) for (const shape of ['jet', 'tail'] as const) this.others.put(shape, place, shape === 'tail' ? paintOf(other.look) : '#ffffff');
           else stand(`plane ${id}`, look, flightAt(way, now) > 25, place);
           if (shades < mostShades) this.shade.setMatrixAt(shades++, new Matrix4().compose(new Vector3(here.x - base.x, ground + 0.5, here.z - base.z), new Quaternion().setFromEuler(new Euler(0, turn, 0)), new Vector3(size, 1, size)));
         }
@@ -211,19 +213,23 @@ export class OwnTrains {
         const cars = carsOf(other.model, other.look);
         const ahead = isBack ? -1 : 1;
         const first = at(now);
-        if (Math.hypot(first.x - middle.x, first.z - middle.z) > seenFrom) continue;
+        const isRidden = this.ridden === `train ${id}`;
+        if (!isRidden && Math.hypot(first.x - middle.x, first.z - middle.z) > seenFrom) continue;
         const onTrack = (meters: number) => { const [p, a, b] = [at(meters), at(meters - 8), at(meters + 8)]; const k = secondTrackAt(meters, line) / (Math.hypot(b.x - a.x, b.z - a.z) || 1); return { x: p.x - (b.z - a.z) * k, z: p.z + (b.x - a.x) * k }; };
-        const put = (shape: 'loco' | 'coach' | 'wagon', meters: number, half: number, paint: string) => {
-          if (meters < half || meters > way.meters - half) return;
+        const placeOn = (meters: number, half: number): Matrix4 | null => {
+          if (meters < half || meters > way.meters - half) return null;
           const [a, b] = [onTrack(meters + ahead * half), onTrack(meters - ahead * half)];
           const [ya, yb] = [a, b].map((p) => deckAt(p.x, p.z) ?? heightAt(p.x, p.z)) as [number | null, number | null];
           const long = Math.hypot(a.x - b.x, a.z - b.z);
-          if (ya === null || yb === null || long < 0.5) return;
+          if (ya === null || yb === null || long < 0.5) return null;
           const [dx, dz] = [(a.x - b.x) / long, (a.z - b.z) / long];
-          this.others.put(shape, matrix.set(dx, 0, -dz, (a.x + b.x) / 2 - base.x, (ya - yb) / long, 1, 0, (ya + yb) / 2 + 0.15, dz, 0, dx, (a.z + b.z) / 2 - base.z, 0, 0, 0, 1), paint);
           spots.push(onTrack(meters));
+          return matrix.set(dx, 0, -dz, (a.x + b.x) / 2 - base.x, (ya - yb) / long, 1, 0, (ya + yb) / 2 + 0.15, dz, 0, dx, (a.z + b.z) / 2 - base.z, 0, 0, 0, 1);
         };
-        put('loco', now - ahead * 9.5, 6, paintOf(other.look));
+        const put = (shape: 'loco' | 'coach' | 'wagon', meters: number, half: number, paint: string) => { const place = placeOn(meters, half); if (place) this.others.put(shape, place, paint); };
+        const front = isRidden ? placeOn(now - ahead * 9.5, 6) : null;
+        if (front) stand(`train ${id}`, lookOfOther('train', other.model, other.look), false, front);
+        else if (!isRidden) put('loco', now - ahead * 9.5, 6, paintOf(other.look));
         for (let i = 0; i < cars.count; i++) put(cars.shape, now - ahead * (19.5 + cars.long * (i + 0.5)), cars.long * 0.36, carPaint(other.model, other.look, i));
         continue;
       }
