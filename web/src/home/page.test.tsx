@@ -137,6 +137,8 @@ describe('the wage', () => {
   it('warns when it is more than the company can pay or earns', () => {
     expect(panel({ amount: 150_000 })).toContain('more than your company earned');
     expect(panel({ amount: 20_000, balance: 750_000 })).toContain('There is not enough for this wage now.');
+    // On a phone one sees only the first lines, so it stands directly below the slider.
+    expect(panel({ amount: 20_000, balance: 750_000 })).toMatch(/There is not enough for this wage now.*In a game year/);
     expect(panel({ amount: 20_000, balance: 762_000 })).not.toContain('There is not enough');
   });
   it('keeps exactly what stands in the list', () => {

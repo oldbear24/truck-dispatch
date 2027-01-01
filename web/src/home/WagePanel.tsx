@@ -13,7 +13,7 @@ import { flatHome } from './HomeCards';
 import { reloadHome } from './useHome';
 import { keptFor, waitsText, yearOf } from './words';
 
-/** The game year and the 7 days of a bill, in days of the game. */
+/** In days of the game. */
 const billDays = 7;
 
 /** The player chooses what the company pays them. Everything that matters stands here before the button. */
@@ -40,11 +40,12 @@ export function WagePanel({ home: { wage }, room, speed }: { home: OwnHome; room
           <label htmlFor="wage">With every bill <b>{amount > 0 ? money(amount) : 'Nothing'}</b></label>
           <input id="wage" type="range" min={0} max={most} step={step} value={amount} aria-valuetext={amount > 0 ? money(amount) : 'No wage'} onChange={(e) => { clear(); setWish(Number(e.target.value)); }} />
         </div>
+        {isShort && <p className="notice">There is not enough for this wage now. Your company would not pay it, and nobody would owe it to you.</p>}
         <dl>
           <dt>In a game year</dt><dd>{money(yearOf(wage, amount))}</dd>
           <dt>Your company earned in the last {billDays} game days</dt><dd>{money(lastWeek)}</dd>
         </dl>
-        {amount > 0 && amount > lastWeek && <p className="notice is-calm">That is more than your company earned in the last {billDays} game days.</p>}
+        {amount > 0 && !isShort && amount > lastWeek && <p className="notice is-calm">That is more than your company earned in the last {billDays} game days.</p>}
         <p className="hint">The bill comes every {billDays} game days, that is about every {about(realTime(billDays, speed))} for you.</p>
         <h3>Only for your home</h3>
         <p>Your wage is private money. You buy things for your flat with it. It never goes back to the company.</p>
@@ -55,13 +56,12 @@ export function WagePanel({ home: { wage }, room, speed }: { home: OwnHome; room
           <dt className="is-sum">Stays in the company</dt><dd className="is-sum">{money(keeps)}</dd>
           <dt>It has now</dt><dd>{money(balance)}</dd>
         </dl>
-        {isShort && <p className="notice">There is not enough for this wage now. Your company would not pay it, and nobody would owe it to you.</p>}
         {!isShort && waits && wage.amount > 0 && <p className="notice is-calm">{waitsText[waits]}</p>}
         <h3>When you are away</h3>
         <p>Your wage waits for you, and the money moves only when you look in. Then you get the wages of at most 7 days. The rest stays in the company.</p>
       </div>
       <footer>
-        {!isChanged ? <p className="hint">{amount > 0 ? 'You get this wage now.' : 'Move the slider to choose a wage.'}</p> : (
+        {!isChanged ? <p className="hint">{amount > 0 ? 'This is your wage now.' : 'Move the slider to choose a wage.'}</p> : (
           <>
             <Failed failure={failure} />
             <button type="button" className="action" aria-disabled={isBusy} onClick={choose}>{isBusy ? 'One moment…' : amount > 0 ? `Pay me ${money(amount)} with every bill` : 'End my wage'}</button>
