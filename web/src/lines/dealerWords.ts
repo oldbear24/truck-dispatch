@@ -8,6 +8,13 @@ import { energyAmount, energyName } from './careWords';
 import type { Advice, CarrierHow, HalfNow, OfferedCarrier } from './dealerApi';
 import { kindOf, lowName, nameOf, stopName } from './words';
 
+/** Each model once, with what it is on each line. The server has one entry for a model and a line. */
+export function byModel(models: readonly OfferedCarrier[]): OfferedCarrier[][] {
+  const all = new Map<string, OfferedCarrier[]>();
+  for (const m of models) all.set(m.id, [...all.get(m.id) ?? [], m]);
+  return [...all.values()];
+}
+
 /** For whom each model is good. One sentence says more than all the numbers below it. */
 const goodFor: Partial<Record<CarrierModelId, string>> = {
   rail_0: 'For a small start: it is cheap, and it pays for itself first as long as you have only a few loads.',

@@ -55,7 +55,7 @@ func TestDivertedPlanes(t *testing.T) {
 			if n < 0 {
 				n = len(list)
 			}
-			if n != rushAt[airport].at(int(hour%24)) || len(list)-n != diverted[airport].at(int(hour%24)) || len(list) > 26 {
+			if n != planeWay.Airports[airport].Usual.at(int(hour%24)) || len(list)-n != planeWay.Airports[airport].Diverted.at(int(hour%24)) || len(list) > 26 {
 				t.Fatalf("%s at %d: %d planes and %d more", airport, hour%24, n, len(list)-n)
 			}
 			seen := map[Slot]bool{}

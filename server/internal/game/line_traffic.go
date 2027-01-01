@@ -147,7 +147,7 @@ func (g *Game) otherAt(l line, s sim.Slot) (who *sim.Who) {
 			x.trainsOn(g, l, d)
 		}
 		return x.rails[s]
-	case sim.Narrow, sim.Berth:
+	case sim.Narrow, sim.Chamber, sim.Berth:
 		g.onRiver(l, func(r *sim.River) { who = r.Taken(s, at.Day()+1) })
 	}
 	return who
@@ -319,7 +319,7 @@ func (g *Game) findPlace(l line, run sim.Run, m sim.WayMode, fixed fixedStops, t
 		if fixed.ice != nil {
 			list = append(list, *fixed.ice)
 		}
-		if fixed.river != (sim.RiverStops{}) && len(w.Spots) > 0 {
+		if fixed.river != (sim.RiverStops{}) && len(w.Spots) > 0 || w.HasLocks() {
 			return w.PlanRiver(run, fixed.river, func(sim.Slot) *sim.Who { return nil })
 		}
 		if run.IsBack {

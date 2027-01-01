@@ -236,7 +236,7 @@ type HireViews struct {
 	First HireView `json:"first"`
 	Last  HireView `json:"last"`
 
-	Brno *HireView `json:"brno,omitempty"` // from the airport beside the line to the customer. Not there on the ground.
+	Beside *HireView `json:"beside,omitempty"` // from the airport beside the line to the customer. Not there on the ground.
 }
 
 type HireView struct {
@@ -281,11 +281,11 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 				if err != nil {
 					return err
 				}
-				v.ClosedRunways = closed.view(func(x closedRunway) bool { return x.to.After(g.now()) })
+				v.ClosedRunways = closed.view(func(x closedRunway) bool { return l.hasStop(x.Stop) && x.to.After(g.now()) })
 			}
 			models := l.kind.Models
 			var hasOld bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM carrier WHERE company_id = $1 AND model = $2 AND gone_at IS NULL)`, companyID, l.kind.Old().ID).Scan(&hasOld); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM carrier WHERE company_id = $1 AND line = $2 AND model = $3 AND gone_at IS NULL)`, companyID, l.id, l.kind.Old().ID).Scan(&hasOld); err != nil {
 				return err
 			} else if hasOld {
 				models = append(slices.Clone(models), l.kind.Old())
@@ -537,7 +537,7 @@ func (g *Game) lineOrderViews(ctx context.Context, q querier, companyID int64, w
 		if l, err := g.anyLine(o.Line); err == nil {
 			cargo := sim.CargoByID(v.Cargo)
 			if l.alternate != nil {
-				v.Hire.Brno = new(offer(elseLeg))
+				v.Hire.Beside = new(offer(elseLeg))
 			}
 			if l.kind.ID == sim.Train.ID {
 				v.Wagon = new(sim.WagonFor(cargo))

@@ -108,7 +108,7 @@ describe('a train and a boat that make room', () => {
     const { readFileSync } = await import('node:fs' as string) as { readFileSync: (path: string, as: string) => string };
     const rail = JSON.parse(readFileSync('../server/internal/lines/rail.json', 'utf8')) as { meters: number; points: LngLat[] };
     const real = wayOf(rail.points, rail.meters);
-    for (const { id, from, to } of places.ways.filter((w) => w.kind === 'side')) {
+    for (const { id, from, to } of places.ways.filter((w) => w.kind === 'side' && w.line === 'rail')) {
       const way = wayWith(real, [id]);
       let most = 0;
       for (let m = from! - 60, last = placeAt(way, m); m <= to! + 60; m += 5) { const now = placeAt(way, m); expect(far(last, now), `${id} ${m}`).toBeLessThan(12); last = now; most = Math.max(most, far(now, placeAt(real, m))); }

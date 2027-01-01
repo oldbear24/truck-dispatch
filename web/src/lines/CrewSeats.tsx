@@ -4,12 +4,12 @@ import { useDecision } from '../hooks/useDecision';
 import { Link } from '../Link';
 import { Face } from '../people/Face';
 import type { Carrier, Line } from './api';
-import { type Crew, type SeatOf, type SeatOnTrip, setSeat } from './crewApi';
-import { fitting, memberState, seatName } from './crewWords';
+import { type Crew, type Member, type SeatOf, type SeatOnTrip, setSeat } from './crewApi';
+import { fitting, lineOfMember, memberState, seatName } from './crewWords';
 import './crew.css';
 import { useCityName } from '../cities';
 import { useCrew, reloadCrew } from './useCrew';
-import { reloadLines } from './useLines';
+import { reloadLines, useLines } from './useLines';
 
 /** On the page of a carrier: who sits in it, or who is on board now. */
 export function CrewSeats({ line, carrier, now }: { line: Line; carrier: Carrier; now: number }) {
@@ -31,6 +31,9 @@ export function CrewSeats({ line, carrier, now }: { line: Line; carrier: Carrier
 const isOnTrip = (s: SeatOf | SeatOnTrip): s is SeatOnTrip => 'name' in s;
 
 function SeatLine({ line, carrier, seat, crew, now }: { line: Line; carrier: Carrier; seat: SeatOf | SeatOnTrip; crew: Crew | null; now: number }) {
+  const lines = useLines();
+  /** Somebody of the same job can work on another line. */
+  const lineFor = (m: Member) => (lines ? lineOfMember(lines.lines, m) : line);
   const cityName = useCityName();
   const [chosen, setChosen] = useState<number | null | undefined>(undefined);
   const { run, isBusy, failure } = useDecision(`seat-${carrier.id}-${seat.seat}`);
@@ -56,13 +59,13 @@ function SeatLine({ line, carrier, seat, crew, now }: { line: Line; carrier: Car
       <div>
         <small>{seatName[seat.seat]}</small>
         <b>{who ? who.name : seat.member === null ? 'A hired person' : 'Your own person'}</b>
-        {isWaiting && !carrier.trip && <small>{memberState(member, line, now, cityName)}</small>}
+        {isWaiting && !carrier.trip && <small>{memberState(member, lineFor(member), now, cityName)}</small>}
         {canChange && (
           <div className="seat-change">
             <select aria-label={`${seatName[seat.seat]}: who`} value={wanted ?? ''} disabled={isBusy} onChange={(e) => setChosen(e.target.value === '' ? null : Number(e.target.value))}>
               <option value="">A hired person</option>
               {member && <option value={member.id}>{member.name}</option>}
-              {people.map((m) => <option key={m.id} value={m.id}>{m.name}. {memberState(m, line, now, cityName)}</option>)}
+              {people.map((m) => <option key={m.id} value={m.id}>{m.name}. {memberState(m, lineFor(m), now, cityName)}</option>)}
             </select>
             {wanted !== seat.member && <button type="button" className="action" aria-disabled={isBusy} onClick={change}>{isBusy ? 'One moment…' : 'Change'}</button>}
           </div>

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"time"
 
@@ -79,8 +80,9 @@ func (g *Game) bringLineOffers(ctx context.Context, tx pgx.Tx, p lineOffersPaylo
 		return false, err
 	}
 	next := g.inGameTime(l.kind.Orders.NewAfter)
+	luck := g.orderLuck(l, p.Stop, now.UnixMilli())
 	for ; open < l.kind.Orders.Open; open++ {
-		o, from, to, ok := g.inventLineOrder(l, p.Stop, first, last, !hasEasy)
+		o, from, to, ok := g.inventLineOrder(luck, l, p.Stop, first, last, !hasEasy)
 		if !ok {
 			next = now.Add(retryDelay) // the roads are not known yet
 			break
@@ -103,7 +105,7 @@ func (g *Game) addLineOffer(ctx context.Context, tx pgx.Tx, l line, stop string,
 
 // inventLineOrder picks two customers and a cargo that suits both. Those of an easy order are in the
 // cities of the two stops.
-func (g *Game) inventLineOrder(l line, stop string, first, last []lineRoad, isEasy bool) (o sim.LineOrder, from, to lineRoad, ok bool) {
+func (g *Game) inventLineOrder(luck *rand.Rand, l line, stop string, first, last []lineRoad, isEasy bool) (o sim.LineOrder, from, to lineRoad, ok bool) {
 	if isEasy {
 		in := func(list []lineRoad, city string) (some []lineRoad) {
 			for _, r := range list {
@@ -119,7 +121,7 @@ func (g *Game) inventLineOrder(l line, stop string, first, last []lineRoad, isEa
 		return o, from, to, false
 	}
 	for range 100 { // most pairs have something for each other
-		from, to = first[g.luck.IntN(len(first))], last[g.luck.IntN(len(last))]
+		from, to = first[luck.IntN(len(first))], last[luck.IntN(len(last))]
 		var goods []sim.Cargo
 		for _, c := range l.kind.Orders.Goods {
 			if c.Carries(from.place, to.place) && (!isEasy || l.kind.Orders.IsEasy(c)) {
@@ -127,7 +129,7 @@ func (g *Game) inventLineOrder(l line, stop string, first, last []lineRoad, isEa
 			}
 		}
 		if len(goods) > 0 {
-			return l.kind.Orders.New(g.luck, goods[g.luck.IntN(len(goods))], l.way.Meters, from.meters+to.meters, isEasy), from, to, true
+			return l.kind.Orders.New(luck, goods[luck.IntN(len(goods))], l.way.Meters, from.meters+to.meters, isEasy), from, to, true
 		}
 	}
 	return o, from, to, false

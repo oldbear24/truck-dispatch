@@ -6,10 +6,12 @@ import { cornerAt, placeAt, type Way, wayOf } from './way';
 
 interface Place {
   id: string;
-  line: 'air' | 'rail' | 'river';
+  line: string;
   /** A way of a plane to the runway or back to its stand, a side track, a track in a terminal, or a place at the side of a river. */
-  kind: 'out' | 'in' | 'side' | 'track' | 'wait' | 'anchor' | 'runway';
+  kind: 'out' | 'in' | 'side' | 'track' | 'wait' | 'anchor' | 'runway' | 'lock' | 'shallow';
   stop?: string;
+  /** A track at the beginning of its line, and not at its end. */
+  isFirst?: boolean;
   /** The metres on the line: where a way begins or ends there, or where it leaves the line and comes back. */
   at?: number;
   from?: number;
@@ -26,12 +28,13 @@ interface Place {
 
 let places: ReadonlyMap<string, Place> = new Map();
 let asked: Promise<void> | null = null;
-/** From these metres on, the second track of the railway is on the right (1) or on the left (-1) of the line. */
-let second: readonly (readonly [meters: number, side: number])[] = [[0, 1]];
+/** From these metres on, the second track of a railway is on the right (1) or on the left (-1) of the line. */
+type Sides = readonly (readonly [meters: number, side: number])[];
+let second: Readonly<Record<string, Sides>> = {};
 /** Nobody needs them without a train, a plane or a boat. */
-export const loadGround = (): Promise<void> => (asked ??= import('./places.json').then(({ default: { ways, second: sides } }) => {
+export const loadGround = (): Promise<void> => (asked ??= import('./places.json').then(({ default: { ways, second: sides, seconds } }) => {
   places = new Map((ways as unknown as Place[]).map((w) => [w.id, w]));
-  second = sides as unknown as [number, number][];
+  second = { rail: sides, ...seconds } as unknown as Record<string, Sides>;
 }));
 /** Until they are there, everything stays on its line. */
 export const placeOf = (id: string): Place | undefined => places.get(id);
@@ -52,10 +55,11 @@ function beside([lon, lat]: LngLat, [dx, dy]: readonly [number, number], right: 
 const soft = (t: number) => { const v = Math.max(0, Math.min(1, t)); return v * v * (3 - 2 * v); };
 
 /** How far to the right of the line the second track is, in metres. Where it changes its side, one crosses over softly. */
-export function secondTrackAt(meters: number): number {
-  const i = Math.max(0, second.findLastIndex(([from]) => from <= meters));
-  const [from, side] = second[i]!;
-  const before = second[i - 1]?.[1] ?? side;
+export function secondTrackAt(meters: number, line = 'rail'): number {
+  const sides = second[line] ?? [[0, 1]];
+  const i = Math.max(0, sides.findLastIndex(([from]) => from <= meters));
+  const [from, side] = sides[i]!;
+  const before = sides[i - 1]?.[1] ?? side;
   return 4.6 * (before + (side - before) * soft((meters - from) / 260));
 }
 
@@ -114,8 +118,6 @@ export function taxiOf(id: string): Taxi | null {
   return taxi;
 }
 
-/** Where the railway begins. */
-const firstStop = 'prague-uhrineves';
 /**
  * From a runway that is not the usual one to where the flight joins its line, and the other way round for a landing. Null for a runway without such a curve.
  * `meters` is how long the server thinks that it is. `ground` is where the plane leaves the runway after the landing.
@@ -132,12 +134,14 @@ export function curveOf(runway: string, isLanding: boolean, ground?: LngLat): Wa
 const longOf = (points: readonly LngLat[]) => points.slice(1).reduce((sum, [x, y], i) => sum + Math.hypot((x - points[i]![0]) * lonMeters * Math.cos((y * Math.PI) / 180), (y - points[i]![1]) * latMeters), 0);
 
 const detours = new WeakMap<Way, Map<string, Way>>();
+/** A plane flies or rolls on them, and they are no part of a line. */
+const ofPlanes: ReadonlySet<Place['kind']> = new Set(['out', 'in', 'runway']);
 
 /**
  * A line with everything for which a train or a boat leaves it on this trip. The metres stay those of the line, so the server does not have to know.
  */
 export function wayWith(line: Way, ids: readonly string[]): Way {
-  const list = [...new Set(ids)].map(placeOf).filter((p): p is Place => !!p && p.line !== 'air');
+  const list = [...new Set(ids)].map(placeOf).filter((p): p is Place => !!p && !ofPlanes.has(p.kind));
   if (!list.length) return line;
   const key = list.map((p) => p.id).sort().join();
   let known = detours.get(line);
@@ -168,7 +172,7 @@ export function wayWith(line: Way, ids: readonly string[]): Way {
     } else if (p.kind === 'track' && p.beside) {
       // The tracks of a terminal are beside each other, and come together behind it.
       const [stays, ends] = [p.meters, p.meters + 260];
-      if (p.stop !== firstStop) aside(line.meters - ends, line.meters, p.beside, (m) => 1 - soft((line.meters - m - stays) / (ends - stays)));
+      if (!p.isFirst) aside(line.meters - ends, line.meters, p.beside, (m) => 1 - soft((line.meters - m - stays) / (ends - stays)));
       else aside(0, ends, p.beside, (m) => 1 - soft((m - stays) / (ends - stays)));
     } else if ((p.kind === 'wait' || p.kind === 'anchor') && p.at !== undefined) {
       const at = p.at;

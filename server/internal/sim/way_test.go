@@ -46,7 +46,7 @@ func TestWindBetweenPragueAndVienna(t *testing.T) {
 }
 
 func TestStopsOfABoat(t *testing.T) {
-	if NeedsWater(BridgeCm, true) || !NeedsWater(BridgeCm+1, true) || NeedsWater(BridgeCm+1, false) {
+	if elbe.NeedsWater(elbe.BridgeCm, true) || !elbe.NeedsWater(elbe.BridgeCm+1, true) || elbe.NeedsWater(elbe.BridgeCm+1, false) {
 		t.Error("the bridge has another height")
 	}
 	nobody := func(Slot) *Who { return nil }
@@ -102,7 +102,7 @@ func TestThreePlayersOnTheWay(t *testing.T) {
 		}, Plane},
 		{"boat", 2_250 * Euro, 42 * time.Hour, func(n uint64, m WayMode) way {
 			isDown, cm, tonnes := n%2 == 0, 180+int(n%7)*25, float64(n%4)*400 // it goes back empty now and then
-			r := *Boat.Water
+			r := elbe
 			usual := time.Duration(275.561 / r.Speed(cm, isDown) * float64(time.Hour))
 			d := time.Duration(float64(usual) / m.Speed)
 			e := Boat.Machine.Energy

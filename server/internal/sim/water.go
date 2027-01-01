@@ -10,38 +10,27 @@ import (
 // sees: rain and melting snow in the regions above come down on the next day, and without them the level
 // falls back to what is usual in the season. So whoever reads the almanac can see it come.
 
-// WaterRules is what a kind of line has on a river. It flows from the first stop to the second one.
+// WaterRules is what a line has on a river. It flows from the first stop to the second one.
 type WaterRules struct {
-	Regions []string // above, whose rain comes down
+	Stream // the river itself
 
 	EmptyCm     int     // how deep a boat is in the water without any freight
 	TonnesPerCm float64 // and for each centimetre more
 	KeelCm      int     // that have to stay free below it
 	Kmh         float64 // in still water
 
-	Shallow       string  // the place that decides, if the water has fallen on the way
-	ShallowMeters float64 // from the first stop
-	SecondBoat    time.Duration
-	PerTonne      Money // for what the second boat takes
-	AtLeast       Money
+	SecondBoat time.Duration
+	PerTonne   Money // for what the second boat takes
+	AtLeast    Money
 }
 
 const (
-	waterFalls  = 0.3   // of what is above or below the usual level, each day
-	waterOfRain = 140.0 // cm after a day with the heaviest rain everywhere
-	waterOfSnow = 150.0 // cm if all of the deepest snow melts at once
-	waterDry    = 40.0  // cm less than usual in a drought
-
-	leastWater, mostWater = 132, 420 // cm. Only a drought goes down to the least, and an easy order still fits then.
+	waterFalls = 0.3 // of what is above or below the usual level, each day
 
 	// WaterRemembers is how many days of weather decide about the level. What was before that is much
 	// less than a millimetre.
 	WaterRemembers = 40
 )
-
-// usualWater is the level without any rain, in cm. It is 10 cm more than it was before boats kept 20 cm of water below
-// their keel: without that, a usual boat earned a fifth less than it should.
-var usualWater = [4]float64{200, 135, 155, 185}
 
 // WaterDay is what a day does to a river.
 type WaterDay struct {
@@ -69,18 +58,18 @@ type WaterLevel struct {
 	Why    WaterWhy
 }
 
-func (d WaterDay) usual() float64 {
-	u := usualWater[slices.Index(Seasons, d.Season)]
+func (s Stream) usual(d WaterDay) float64 {
+	u := s.Usual[slices.Index(Seasons, d.Season)]
 	if d.IsDry {
-		u -= waterDry
+		u -= s.Dry
 	}
-	return max(u, leastWater)
+	return max(u, s.LeastCm)
 }
 
-// after is the level on the day after this one.
-func (d WaterDay) after(level float64) (next float64, why WaterWhy) {
-	back, rain, snow := waterFalls*(d.usual()-level), waterOfRain*d.Rain, waterOfSnow*d.Melted
-	switch next = max(leastWater, min(level+back+rain+snow, mostWater)); {
+// next is the level on the day after this one.
+func (s Stream) next(d WaterDay, level float64) (next float64, why WaterWhy) {
+	back, rain, snow := waterFalls*(s.usual(d)-level), s.OfRain*d.Rain, s.OfSnow*d.Melted
+	switch next = max(s.LeastCm, min(level+back+rain+snow, s.MostCm)); {
 	case next < level && d.IsDry:
 		why = WaterDrought
 	case next < level || back > max(rain, snow):
@@ -94,13 +83,13 @@ func (d WaterDay) after(level float64) (next float64, why WaterWhy) {
 }
 
 // WaterAfter returns the level on the day after each of some days that follow each other.
-func WaterAfter(days []WaterDay) (list []WaterLevel) {
+func (s Stream) WaterAfter(days []WaterDay) (list []WaterLevel) {
 	if len(days) == 0 {
 		return nil
 	}
-	level := days[0].usual()
+	level := s.usual(days[0])
 	for _, d := range days {
-		next, why := d.after(level)
+		next, why := s.next(d, level)
 		x := WaterLevel{Cm: int(math.Round(next)), Change: int(math.Round(next)) - int(math.Round(level)), Why: why}
 		if x.Change == 0 {
 			x.Why = WaterSame
@@ -111,11 +100,11 @@ func WaterAfter(days []WaterDay) (list []WaterLevel) {
 }
 
 // WaterName is how people call a level.
-func WaterName(cm int) string {
+func (s Stream) WaterName(cm int) string {
 	switch {
-	case cm < 180:
+	case cm < s.LowCm:
 		return "low"
-	case cm >= 300:
+	case cm >= s.HighCm:
 		return "high"
 	}
 	return "normal"
@@ -194,21 +183,21 @@ func (s RiverSky) Expect(c Climate, d Date, snow float64, isDry bool) (rain, lef
 type WaterOdds []float64
 
 // SureWater is for a level that everybody knows.
-func SureWater(cm int) WaterOdds {
-	o := make(WaterOdds, mostWater+1)
+func (s Stream) SureWater(cm int) WaterOdds {
+	o := make(WaterOdds, int(s.MostCm)+1)
 	o[cm] = 1
 	return o
 }
 
-// After returns the odds on the day after one of which only the forecasts of the regions are known.
-func (o WaterOdds) After(d WaterDay, regions []RiverSky) WaterOdds {
+// OddsAfter returns the odds on the day after one of which only the forecasts of the regions are known.
+func (s Stream) OddsAfter(o WaterOdds, d WaterDay, regions []RiverSky) WaterOdds {
 	// How much the rain of the day brings, in cm. Each kind of weather has little, usual or much rain.
 	rains := []float64{1}
-	for _, s := range regions {
-		next := make([]float64, int(waterOfRain)+2)
-		for n, chance := range s.chances(d.Season, d.IsDry) {
+	for _, sky := range regions {
+		next := make([]float64, int(s.OfRain)+2)
+		for n, chance := range sky.chances(d.Season, d.IsDry) {
 			for _, part := range []float64{1. / 6, 1. / 2, 5. / 6} {
-				cm := waterOfRain * (skies[n].rain[0] + part*(skies[n].rain[1]-skies[n].rain[0])) / float64(len(regions))
+				cm := s.OfRain * (skies[n].rain[0] + part*(skies[n].rain[1]-skies[n].rain[0])) / float64(len(regions))
 				for before, x := range rains {
 					if x > 0 && chance > 0 {
 						next[before+int(math.Round(cm))] += x * chance / 3
@@ -218,13 +207,13 @@ func (o WaterOdds) After(d WaterDay, regions []RiverSky) WaterOdds {
 		}
 		rains = next
 	}
-	list := make(WaterOdds, mostWater+1)
+	list := make(WaterOdds, int(s.MostCm)+1)
 	for level, chance := range o {
 		if chance > 0 {
 			for cm, x := range rains {
 				if x > 0 {
-					d.Rain = float64(cm) / waterOfRain
-					next, _ := d.after(float64(level))
+					d.Rain = float64(cm) / s.OfRain
+					next, _ := s.next(d, float64(level))
 					list[int(math.Round(next))] += chance * x
 				}
 			}
@@ -246,12 +235,11 @@ var Boat = LineKind{
 	Models: boatModels,
 	Closes: 2 * time.Hour, Unload: 4 * time.Hour,
 	PerTrip: 1_050 * Euro, PerLoadKm: 3, // four people for day and night are in there, see CrewRoles
-	Vehicle: Truck, Look: boatLook, Machine: boatMachine, Way: boatWay,
+	Vehicle: Truck, Look: boatLook, Machine: boatMachine, Way: boatRules,
 	Orders: LineOrders{Goods: express("grain", "coal", "sand", "salt", "building_material", "containers", "steel"), Open: 3, NewAfter: 6 * time.Hour, Within: 60, DueIn: 168 * time.Hour, Waits: [2]time.Duration{24 * time.Hour, 48 * time.Hour},
 		Loads: [2]int{10, 40}, EasyLoads: 10, EasyTonnes: 25, Step: 1, PerLoad: 279 * Euro, PerRoadKm: 100},
-	Hire: HiredVehicle{PerLoad: 60 * Euro, PerKm: 150, Comes: time.Hour, Loads: time.Hour},
-	Water: &WaterRules{Regions: []string{"bohemia", "saxony"}, EmptyCm: 60, TonnesPerCm: 6, KeelCm: 20, Kmh: 10.5,
-		Shallow: "Coswig", ShallowMeters: 181_000, SecondBoat: 6 * time.Hour, PerTonne: 2 * Euro, AtLeast: 200 * Euro},
+	Hire:  HiredVehicle{PerLoad: 60 * Euro, PerKm: 150, Comes: time.Hour, Loads: time.Hour},
+	Water: &WaterRules{EmptyCm: 60, TonnesPerCm: 6, KeelCm: 20, Kmh: 10.5, SecondBoat: 6 * time.Hour, PerTonne: 2 * Euro, AtLeast: 200 * Euro},
 	Emergency: LineEmergency{Kind: "engineTrouble", Safe: "repair", Waits: 2 * time.Hour, Choices: []LineChoice{
 		{ID: "repair", Price: 600 * Euro, Takes: 8 * time.Hour},
 		{ID: "tug", Price: 2_000 * Euro, Takes: 2 * time.Hour},

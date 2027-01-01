@@ -13,7 +13,7 @@ import { type Sorting, goodsText, payPerKm, sortFreight } from '../freight';
 import type { Market } from '../hooks/useMarket';
 import type { Line, Lines } from '../lines/api';
 import { LineFreight, tabsOf, toOrders } from '../lines/LineFreight';
-import { kindOf } from '../lines/words';
+import { kindOf, laneOf } from '../lines/words';
 import { Link } from '../Link';
 import { Icon } from '../Icon';
 import { type Look, byKeyboard, lights } from '../map/look';
@@ -144,6 +144,9 @@ function RoadFreight({ address, market, notes, cities, fleet, speed, onDone, tab
 export function TypeSwitch({ market, fleet, chosen, lines = null, onChoose }: { market: Market; fleet: Truck[]; chosen: VehicleType | Line['id']; /** Only where orders of trains, planes and boats can be shown. */ lines?: Lines | null; onChoose: (v: VehicleType) => void }) {
   const name = useId(); // it is in two panels, and the hidden one must not lose its choice
   const own = tabsOf(lines);
+  const kinds = (['train', 'plane', 'boat'] as const).flatMap((kind) => { const all = own.filter((l) => l.kind === kind); return all.length ? [{ kind, all }] : []; });
+  const names = useNames();
+  const here = kinds.find((k) => k.all.some((l) => l.id === chosen));
   if (typesOf(fleet).length < 2 && !own.length) return lines ? <FirstLine /> : null;
   return (
     <>
@@ -160,15 +163,30 @@ export function TypeSwitch({ market, fleet, chosen, lines = null, onChoose }: { 
           </label>
         );
       })}
-      {own.map((l) => (
-        <label key={l.id} className="is-line">
-          <input type="radio" name={name} className="sr-only" checked={l.id === chosen} onChange={() => go(toOrders(l.id))} />
-          <Icon name={kindOf[l.kind].icon} />
-          <span>{kindOf[l.kind].name}</span>
-          <b aria-label={plural(l.offers.length, 'order')}>{l.offers.length}</b>
-        </label>
-      ))}
+      {kinds.map(({ kind, all }) => {
+        const count = all.reduce((sum, l) => sum + l.offers.length, 0);
+        return (
+          <label key={kind} className="is-line">
+            <input type="radio" name={name} className="sr-only" checked={here?.kind === kind} onChange={() => go(toOrders(all[0]!.id))} />
+            <Icon name={kindOf[kind].icon} />
+            <span>{kindOf[kind].name}</span>
+            <b aria-label={plural(count, 'order')}>{count}</b>
+          </label>
+        );
+      })}
     </fieldset>
+    {here && here.all.length > 1 && (
+      <fieldset className="type-switch of-lines">
+        <legend className="sr-only">Lines for your {kindOf[here.kind].low}s</legend>
+        {here.all.map((l) => (
+          <label key={l.id}>
+            <input type="radio" name={`${name}-line`} className="sr-only" checked={l.id === chosen} onChange={() => go(toOrders(l.id))} />
+            <span>{laneOf(l, names)}</span>
+            <b aria-label={plural(l.offers.length, 'order')}>{l.offers.length}</b>
+          </label>
+        ))}
+      </fieldset>
+    )}
     {lines && !own.length && <FirstLine />}
     </>
   );

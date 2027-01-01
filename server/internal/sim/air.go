@@ -34,7 +34,7 @@ var Plane = LineKind{
 	ID:     "plane",
 	Models: planeModels,
 	Closes: 30 * time.Minute, Unload: 30 * time.Minute, PerTrip: 800 * Euro,
-	Vehicle: Van, Look: planeLook, Machine: planeMachine, Way: planeWay,
+	Vehicle: Van, Look: planeLook, Machine: planeMachine, Way: planeRules,
 	Orders: LineOrders{Goods: express("small_parcels", "flowers", "medicine", "tools", "spare_parts"), Open: 5, NewAfter: time.Hour, DueIn: 10 * time.Hour, Waits: [2]time.Duration{6 * time.Hour, 12 * time.Hour},
 		Loads: [2]int{1, 6}, Tonnes: [2]float64{0.3, 1.2}, EasyLoads: 2, EasyTonnes: 0.6, Step: 0.1, PerLoad: 495 * Euro, PerTonne: 495 * Euro},
 	Hire: HiredVehicle{PerLoad: 35 * Euro, PerKm: 120, Comes: 30 * time.Minute, Loads: 20 * time.Minute},
@@ -43,7 +43,7 @@ var Plane = LineKind{
 	Repair: 3 * time.Hour,
 	Emergency: LineEmergency{Kind: "engineFire", Waits: 20 * time.Minute, WaitsReal: 90 * time.Second, Choices: []LineChoice{
 		{ID: "back", Price: 900 * Euro, Ends: AtStart},
-		{ID: "brno", Price: 900 * Euro, Ends: AtAlternate},
+		{ID: "elsewhere", Price: 900 * Euro, Ends: AtAlternate}, // a line can call it otherwise, see Route
 		{ID: "goOn", Price: 2_500 * Euro, Nearest: 900 * Euro, Slow: 1.6},
 	}},
 }

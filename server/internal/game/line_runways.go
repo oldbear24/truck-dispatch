@@ -207,7 +207,7 @@ func (g *Game) runwaysOf(l line, t carrierTrip, parts []LinePart, c closedRunway
 		switch {
 		case p.Phase == phaseTaxiOut && begins.IsZero():
 			begins = time.UnixMilli(p.StartsAt)
-		case p.Phase == phaseTakeOff && l.hasOwnWay(t.from) && !begins.IsZero():
+		case p.Phase == phaseTakeOff && !begins.IsZero():
 			if r, ok := c.uses(t.from, time.UnixMilli(p.StartsAt), begins); ok {
 				out = r
 			}
@@ -242,8 +242,20 @@ func (l line) endAt(stop string) int64 {
 // overRunways changes the first and the last kilometres of a flight, if it uses a second runway there. The metres stay
 // those of the line, and go to its very end.
 func (l line) overRunways(t carrierTrip, parts []LinePart, out, in lines.Place) []LinePart {
-	if out.ID != "" {
+	if out.ID != "" && l.hasOwnWay(t.from) {
 		parts = l.overOne(parts, out, t.from, out.Up, true)
+	} else if first := t.legs[0]; out.ID != "" && first.Off != nil { // from the airport beside the line, it flies straight away
+		whole, old := straight(first.Off.From, first.Off.To), first.Off.From
+		for i, p := range parts {
+			if p.Off == nil || len(t.legs) > 1 && p.StartsAt >= t.legs[1].At {
+				continue
+			}
+			move := func(x [2]float64) [2]float64 {
+				share := min(1, straight(x, first.Off.To)/max(whole, 1))
+				return [2]float64{x[0] + share*(out.Up[0]-old[0]), x[1] + share*(out.Up[1]-old[1])}
+			}
+			parts[i].Off = &OffLine{From: move(p.Off.From), To: move(p.Off.To)}
+		}
 	}
 	if last := t.legs[len(t.legs)-1]; in.ID != "" && last.Off == nil {
 		parts = l.overOne(parts, in, last.Ends, in.Down, false)
@@ -345,7 +357,8 @@ func (g *Game) planRunwaysOf(ctx context.Context, q querier, p *CarrierPlan) err
 	until := lands.Add(g.clock.Real(elsewhereFor)) // it can circle for some time before it flies on
 	meets := func(x closedRunway, from, to time.Time) bool { return x.from.Before(to) && x.to.After(from) }
 	p.line.elsewhere = ""
-	if slices.ContainsFunc(closed, func(x closedRunway) bool { return x.Stop == l.alternate.ID && meets(x, p.departs, until) }) {
+	// One with two runways always has an open one.
+	if len(runwaysAt(l.alternate.ID)) < 2 && slices.ContainsFunc(closed, func(x closedRunway) bool { return x.Stop == l.alternate.ID && meets(x, p.departs, until) }) {
 		p.line.elsewhere = l.other(p.to)
 	}
 	p.Elsewhere = new(p.line.fallback())

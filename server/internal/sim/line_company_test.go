@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oldbear24/truck-dispatch/server/internal/lines"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
@@ -52,7 +53,8 @@ type ownLine struct {
 	aboard []lineOffer
 	comes  []income
 
-	river []int // cm on each game day
+	river  []int      // cm on each game day
+	beside [2]float64 // from each stop to the other airport, in metres
 
 	waits  bool // trucks or vans wait at the goal, and nobody has to send them
 	longer float64
@@ -77,6 +79,21 @@ type lineLog struct {
 
 var lineMeters = map[string]int64{"train": 694_523, "plane": 291_047, "boat": 275_561}
 
+// secondLine is what is different on the second line of a kind.
+type secondLine struct {
+	kind     sim.LineKind
+	meters   int64
+	beside   [2]float64 // from each of the two stops to the airport beside the line, in metres
+	climates []sim.Climate
+	longer   float64 // see waitsFor
+}
+
+var secondLines = map[string]secondLine{
+	"train": {kind: sim.Train.On(sim.NurembergVienna), meters: lines.WayOf("rail-2").Meters, longer: 0.095},
+	"plane": {kind: sim.Plane.On(sim.BerlinMunich), meters: lines.WayOf("air-2").Meters, beside: [2]float64{139_000, 333_000}, longer: 0.053},
+	"boat":  {kind: sim.Boat.On(sim.LinzBratislava), meters: lines.WayOf("river-2").Meters, climates: []sim.Climate{{Swing: 1.1, Wind: 0.8}, {Warmth: -0.5, Swing: 1.05, Wind: 1}, {Warmth: -1, Swing: 1.05, Wind: 1}}, longer: 0.16},
+}
+
 // tuning is another version of the numbers, to compare. The zero value is the game as it is.
 type tuning struct {
 	name   string
@@ -91,6 +108,7 @@ type tuning struct {
 	half   bool    // one pays half of it now, and the rest later
 	who    string  // naive, middle or the sensible one, see TestAYearOnTheLines
 	land   map[sim.LandKind]int
+	second bool // on the second line of its kind
 }
 
 func (t tuning) of(k sim.LineKind) sim.LineKind {
@@ -117,33 +135,41 @@ func (t tuning) of(k sim.LineKind) sim.LineKind {
 }
 
 func openLine(k sim.LineKind, model string, seed uint64, now time.Duration, t tuning) *ownLine {
+	meters, beside, climates := lineMeters[k.ID], [2]float64{124_000, 124_000}, []sim.Climate{{Swing: 1.1, Wind: 0.7}, {Swing: 1.05, Wind: 1}}
+	if t.second {
+		x := secondLines[k.ID]
+		k, meters, beside, climates = x.kind, x.meters, x.beside, x.climates
+	}
 	k = t.of(k)
 	own := k.With(model)
-	l := &ownLine{waits: t.waits, longer: t.longer, who: t.who, land: t.land, kind: own, usual: k, meters: lineMeters[k.ID], rng: rand.New(rand.NewPCG(seed, 77)), since: now, free: now, looked: now}
+	l := &ownLine{waits: t.waits, longer: t.longer, who: t.who, land: t.land, kind: own, usual: k, meters: meters, beside: beside, rng: rand.New(rand.NewPCG(seed, 77)), since: now, free: now, looked: now}
 	l.paid = l.kind.Usual().Price
 	if k.Water != nil {
-		l.river = riverFor(seed, 56*4+10)
+		l.river = riverFor(seed, 56*4+10, k.Water.Stream, climates)
 	}
 	return l
 }
 
 // riverFor is the water of some days of the game, from the weather that the game deals.
-func riverFor(seed uint64, n int) []int {
+func riverFor(seed uint64, n int, stream sim.Stream, regions []sim.Climate) []int {
 	rng := rand.New(rand.NewPCG(seed, 78))
-	regions := []sim.Climate{{Swing: 1.1, Wind: 0.7}, {Swing: 1.05, Wind: 1}}
-	last := []sim.Weather{regions[0].Typical(sim.DateOf(0)), regions[1].Typical(sim.DateOf(0))}
+	var last []sim.Weather
+	for _, c := range regions {
+		last = append(last, c.Typical(sim.DateOf(0)))
+	}
+	share := float64(len(regions))
 	var days []sim.WaterDay
 	for day := range n {
 		d := sim.WaterDay{Season: sim.DateOf(day).Season}
 		for i, c := range regions {
 			next := c.Next(rng, sim.DateOf(day), last[i], false)
-			d.Rain, d.Melted = d.Rain+next.Rain/2, d.Melted+max(0, last[i].Snow-next.Snow)/2
+			d.Rain, d.Melted = d.Rain+next.Rain/share, d.Melted+max(0, last[i].Snow-next.Snow)/share
 			last[i] = next
 		}
 		days = append(days, d)
 	}
 	var list []int
-	for _, x := range sim.WaterAfter(days) {
+	for _, x := range stream.WaterAfter(days) {
 		list = append(list, x.Cm)
 	}
 	return list
@@ -281,7 +307,7 @@ func (l *ownLine) visit(now time.Duration) (costs sim.Money) {
 	}
 	var needs int
 	if a := l.kind.Air; a != nil {
-		way, reserve := a.Fuel(float64(l.meters), 124_000, 1)
+		way, reserve := a.Fuel(float64(l.meters), l.beside[1-l.at], 1)
 		most, needs = a.MostTonnes-a.EmptyTonnes-float64(way+reserve)/1000, way
 	}
 	// The best pay for each load first, as long as a whole order fits.
@@ -396,7 +422,7 @@ func (l *ownLine) worth(now time.Duration) sim.Money {
 
 // wishes of a company: a model of a carrier, or a truck.
 func lineOf(model string) (k sim.LineKind, ok bool) {
-	for _, k := range []sim.LineKind{sim.Train, sim.Plane, sim.Boat} {
+	for _, k := range []sim.LineKind{sim.Train.On(sim.PragueHamburg), sim.Plane.On(sim.PragueVienna), sim.Boat.On(sim.DresdenMagdeburg)} {
 		if _, ok := k.Model(model); ok {
 			return k, true
 		}
@@ -773,5 +799,21 @@ func TestThreePlayersOfALine(t *testing.T) {
 			text = append(text, fmt.Sprintf("%s %5.0f a day, %.1f trips with %.1f loads", cmp.Or(who, "sensible"), day, trips, loads))
 		}
 		t.Logf("%-9s %s", k.With(model).Usual().ID, strings.Join(text, " | "))
+	}
+}
+
+// Does a train, a plane or a boat earn about as much on the second line of its kind as on the first one?
+func TestSecondLinesEarnAsMuch(t *testing.T) {
+	worlds, err := strconv.Atoi(os.Getenv("LINE_COMPANY"))
+	if err != nil {
+		t.Skip("only if somebody asks for it: LINE_COMPANY=100")
+	}
+	for _, model := range []string{"rail_0", "rail_1", "rail_2", "air_0", "air_1", "air_2", "river_0", "river_1", "river_2"} {
+		k, _ := lineOf(model)
+		for _, who := range []string{"naive", "middle", ""} {
+			day, trips, loads, _, _ := carrierAlone(model, average, tuning{waits: true, longer: waitsFor[k.ID], who: who}, worlds, 12)
+			day2, trips2, loads2, _, _ := carrierAlone(model, average, tuning{waits: true, longer: secondLines[k.ID].longer, who: who, second: true}, worlds, 12)
+			t.Logf("%-8s %-8s first %5.0f a day, %.1f trips with %4.1f loads | second %5.0f a day, %.1f trips with %4.1f loads | %+3.0f%%", model, cmp.Or(who, "sensible"), day, trips, loads, day2, trips2, loads2, 100*(day2/day-1))
+		}
 	}
 }

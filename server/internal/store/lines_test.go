@@ -48,7 +48,8 @@ func TestCarriersOfTheFirstLinesGoOn(t *testing.T) {
 	lines := func() (rail, air game.LineView) {
 		t.Helper()
 		list, err := g.Lines(ctx, 1)
-		if err != nil || len(list) != 3 {
+		// Newer ones come behind them, if their cities are on the map.
+		if err != nil || len(list) < 3 || list[0].ID != "rail" || list[1].ID != "air" || list[2].ID != "river" {
 			t.Fatalf("%d lines, %v", len(list), err)
 		}
 		return list[0], list[1]

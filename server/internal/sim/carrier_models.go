@@ -59,8 +59,11 @@ func (k LineKind) With(id string) LineKind {
 	}
 	e.PerKm, e.PerTonneKm, e.PerHour, e.PerTonneHr = e.PerKm*s.uses, e.PerTonneKm*s.uses, e.PerHour*s.uses, e.PerTonneHr*s.uses
 	if m.air != nil {
-		k.Air = m.air
-		e.Tank = m.air.TankKg
+		air := *m.air
+		if kg := k.Way.Tanks[m.ID]; kg > 0 {
+			air.TankKg = kg
+		}
+		k.Air, e.Tank = &air, air.TankKg
 	}
 	if m.kmh > 0 {
 		w := *k.Water

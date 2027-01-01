@@ -183,8 +183,14 @@ func (g *Game) partsOfOther(l line, o sim.Other, space sim.Space) (parts []LineP
 		if p.Leaves > p.At {
 			x := add(p.At, p.Leaves, p.Meters, p.Meters, sim.StayOncoming, "")
 			for _, s := range l.kind.Way.Spots {
+				if s.Gate != 0 && s.Gate == p.Meters {
+					x.Phase, x.Stay = sim.StayChamber, &PartStay{Kind: sim.StayChamber, Where: s.Name}
+				}
 				if s.Stands[0] == p.Meters || s.Stands[1] == p.Meters {
-					x.Stay = &PartStay{Kind: sim.StayOncoming, Where: s.Name}
+					if s.Gate != 0 {
+						x.Phase = sim.StayLockQueue
+					}
+					x.Stay = &PartStay{Kind: x.Phase, Where: s.Name}
 					if p.By != nil {
 						x.Stay.By = stayBy(p.By)
 					}
@@ -336,7 +342,13 @@ func (g *Game) busyOn(l line, now time.Time, taken sim.Taken) (list []BusyHour) 
 			case l.kind.Water != nil:
 				for _, s := range l.kind.Way.Spots {
 					if (s.Meters > l.way.Meters/2) == (stop == l.stops[1]) {
-						count(sim.Narrow.Slots(s.Name, 1, at, time.Hour))
+						space := sim.Narrow
+						if s.Gate != 0 {
+							space = sim.Chamber
+						}
+						for n := range space.Count {
+							count(space.Slots(s.Name, n+1, at, time.Hour))
+						}
 					}
 				}
 			default:

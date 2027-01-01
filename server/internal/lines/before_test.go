@@ -7,7 +7,7 @@ import (
 
 // A trip from before still counts with the old length of the river, and is on the river of today.
 func TestTheRiverOfBefore(t *testing.T) {
-	now := River()
+	now := WayOf("river")
 	old := now.Before(287_468)
 	if now.Kink() != 0 || now.Today(200_000) != 200_000 || old.Kink() != 238_098 || old.Today(238_098) != 238_098 || old.Today(287_468) != now.Meters || old.Today(0) != 0 {
 		t.Fatalf("kink %d, and the end is at %d", old.Kink(), old.Today(287_468))

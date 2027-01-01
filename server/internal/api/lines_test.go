@@ -75,7 +75,7 @@ func TestATrainByRequests(t *testing.T) {
 		var v struct{ Lines []game.LineView }
 		d := json.NewDecoder(bytes.NewReader([]byte(text)))
 		d.DisallowUnknownFields()
-		if err := d.Decode(&v); err != nil || status != 200 || len(v.Lines) != 3 || v.Lines[0].ID != "rail" {
+		if err := d.Decode(&v); err != nil || status != 200 || len(v.Lines) < 3 || v.Lines[0].ID != "rail" {
 			t.Fatalf("%d %.300s, %v", status, text, err)
 		}
 		return v.Lines[0]

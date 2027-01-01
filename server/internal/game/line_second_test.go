@@ -15,7 +15,7 @@ func TestAnOrderInTwoTrips(t *testing.T) {
 	w.ok(err)
 	for _, v := range list {
 		for _, o := range v.Offers {
-			x, isFine := v.Trips[o.From], v.ID == "river"
+			x, isFine := v.Trips[o.From], v.Kind == "boat"
 			takes := o.Hire.First.Lasts + x.First + x.Again + o.Hire.Last.Lasts
 			if x.First <= 0 || x.Again <= x.First || (takes < o.DueMs) != isFine || (x.AgainAtAnchor != nil) != isFine || isFine && *x.AgainAtAnchor <= x.Again {
 				t.Errorf("%s: an order in two trips takes %v, and has %v: %+v", v.ID, time.Duration(takes)*time.Millisecond, time.Duration(o.DueMs)*time.Millisecond, x)
