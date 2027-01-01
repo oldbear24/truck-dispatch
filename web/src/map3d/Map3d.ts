@@ -355,7 +355,7 @@ export class Map3d {
     this.traffic.step(seconds, this.middle, Math.min(2600, this.reach), this.heightAt, this.base, (gate) => this.trains.isClosed(gate));
     if (this.moving.visible && !this.seat) this.showLines(seconds);
     if (this.moving.visible) this.trains.step(seconds, this.traffic.quick, this.middle, Math.min(3800, this.reach), this.heightAt, this.base, this.vehicles.flatMap((v) => { const at = v.at(0); return at ? [this.toLand(at)] : []; }));
-    this.planes.step(seconds, this.traffic.quick, this.middle, this.horizon * 0.6, this.heightAt, this.base, this.bright, this.lean);
+    this.planes.step(seconds, this.traffic.quick, this.middle, this.horizon * 0.6, this.heightAt, this.base, this.bright, this.lean, this.camera.position);
     this.showGame(now, seconds);
     this.fall(seconds);
     // It is drawn a little before one sees it, so that the land goes to the graphics card bit by bit and not all at once.
@@ -369,7 +369,7 @@ export class Map3d {
   }
 
   private showLines(seconds: number): void {
-    this.trains.own = this.lines.show(this.ownTrains, { toLand: this.toLand, heightAt: this.heightAt, deckAt: (x, z) => this.trains.deckAt(x, z), base: this.base, middle: this.middle, high: this.camera.position.y - (this.level ?? 0), lamps: lamps.value, berthAt: (id) => this.berths.siteOf(id), seconds });
+    this.trains.own = this.lines.show(this.ownTrains, { toLand: this.toLand, heightAt: this.heightAt, deckAt: (x, z) => this.trains.deckAt(x, z), base: this.base, middle: this.middle, high: this.camera.position.y - (this.level ?? 0), eye: this.camera.position, lamps: lamps.value, berthAt: (id) => this.berths.siteOf(id), seconds });
   }
 
   private seat: Seat | null = null;
