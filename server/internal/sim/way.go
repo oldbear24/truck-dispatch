@@ -72,7 +72,7 @@ func (w LineWay) Mode(id string) (WayMode, bool) {
 
 var (
 	trainWay = LineWay{
-		Modes: []WayMode{{ID: "express", Price: 250 * Euro, Speed: 1, Energy: 1}, {ID: UsualMode, Speed: 1, Energy: 1, Passes: 1}, {ID: "goods", Price: -200 * Euro, Speed: 1, Energy: 1, Passes: 2}},
+		Modes: []WayMode{{ID: "express", Price: 110 * Euro, Speed: 1, Energy: 1}, {ID: UsualMode, Speed: 1, Energy: 1, Passes: 1}, {ID: "goods", Price: -40 * Euro, Speed: 1, Energy: 1, Passes: 2}},
 		Spots: []WaySpot{{"Lovosice", 100_300}, {"Děčín", 143_600}, {"Dresden", 205_700}, {"Berlin", 384_800}, {"Stendal", 489_900}, {"Ludwigslust", 587_700}, {"Büchen", 656_600}},
 	}
 	planeWay = LineWay{
@@ -80,7 +80,7 @@ var (
 		Windy: 1, Queue: 1, Rush: 4,
 	}
 	boatWay = LineWay{
-		Modes: []WayMode{{ID: "slow", Speed: 0.9, Energy: 0.64}, {ID: UsualMode, Speed: 1, Energy: 1}, {ID: "fast", Speed: 1.12, Energy: 1.5}},
+		Modes: []WayMode{{ID: "slow", Speed: 0.93, Energy: 0.61}, {ID: UsualMode, Speed: 1, Energy: 1}, {ID: "fast", Speed: 1.1, Energy: 1.6}},
 		Spots: []WaySpot{{"Meissen", 21_600}, {"Riesa", 47_000}, {"Torgau", 94_900}, {"Wittenberg", 154_700}, {"Rosslau", 196_700}, {"Aken", 214_900}, {"Barby", 232_300}},
 	}
 )

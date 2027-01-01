@@ -104,14 +104,14 @@ func TestThreePlayersOnTheWay(t *testing.T) {
 		of    func(n uint64, m WayMode) way
 		kind  LineKind
 	}{
-		{"train", 5_250 * Euro, 15 * time.Hour, func(n uint64, m WayMode) (w way) {
+		{"train", 1_320 * Euro, 15 * time.Hour, func(n uint64, m WayMode) (w way) {
 			w.money = -m.Price
 			for _, s := range trainWay.RailStays(rand.New(rand.NewPCG(n, 2)), int(n%4)*6, m, nil, Clear) {
 				w.takes += s.Takes
 			}
 			return w
 		}, Train},
-		{"plane", 2_950 * Euro, 4 * time.Hour, func(n uint64, m WayMode) way {
+		{"plane", 775 * Euro, 4 * time.Hour, func(n uint64, m WayMode) way {
 			a := *Plane.Air
 			usual := a.Flight(291_047)
 			sky := []Sky{Clear, Clouds, Rain, Storm, Clear, Clouds}[n%6]
@@ -119,9 +119,9 @@ func TestThreePlayersOnTheWay(t *testing.T) {
 			a.UpAndDown += m.Climbs
 			d := a.Flight(291_047)
 			kg := d.Minutes()*a.KgPerMinute*m.Energy - usual.Minutes()*a.KgPerMinute
-			return way{-Money(kg * 120), d - usual}
+			return way{-Money(kg * float64(Plane.Machine.Energy.Price) / 100), d - usual}
 		}, Plane},
-		{"boat", 4_530 * Euro, 42 * time.Hour, func(n uint64, m WayMode) way {
+		{"boat", 2_250 * Euro, 42 * time.Hour, func(n uint64, m WayMode) way {
 			isDown, cm, tonnes := n%2 == 0, 180+int(n%7)*25, float64(n%4)*400 // it goes back empty now and then
 			r := *Boat.Water
 			usual := time.Duration(287.468 / r.Speed(cm, isDown) * float64(time.Hour))

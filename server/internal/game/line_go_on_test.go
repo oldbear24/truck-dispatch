@@ -222,3 +222,38 @@ func TestAnOwnTruckLeavesAWaitingLoad(t *testing.T) {
 		t.Errorf("load = %+v, and %d are left", l, w.cash())
 	}
 }
+
+// The plan says what a trip really leaves, also if its energy is in the tank already, and how many more
+// loads it would need.
+func TestWhatATripLeaves(t *testing.T) {
+	w := newAir(t, LinesOn)
+	ctx := t.Context()
+	id, o := w.readyPlane()
+	quote := func() CarrierPlan {
+		t.Helper()
+		p, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{Loads: ids(o, "toStop")})
+		w.ok(err)
+		return p
+	}
+	p := quote()
+	burns := sim.Plane.Machine.Energy.Costs(p.Energy.Needs, p.Energy.Per100)
+	wear := 398 * sim.Euro // 291 km for 137 cents
+	if r := p.Result; r == nil || r.Wear != wear || r.Earns != o.Pay-2*o.Hire.Last.Price-wear-(p.Cost-p.Energy.Price)-burns {
+		t.Fatalf("result = %+v of %d, cost %d, burns %d", r, o.Pay, p.Cost, burns)
+	}
+	w.exec(`UPDATE carrier SET tank = 0`)
+	if empty := quote(); empty.Cost <= p.Cost || empty.Result.Earns != p.Result.Earns {
+		t.Errorf("with an empty tank, it leaves %d and not %d", empty.Result.Earns, p.Result.Earns)
+	}
+	w.exec(`UPDATE line_order SET pay = 200000 WHERE id = $1`, o.ID) // 1,000 for each of two
+	if r := quote().Result; r.Earns >= 0 || r.MoreLoads == nil || *r.MoreLoads < 1 || *r.MoreLoads > 2 {
+		t.Errorf("with less pay = %+v", r)
+	}
+	w.exec(`UPDATE line_order SET pay = 1000 WHERE id = $1`, o.ID)
+	if r := quote().Result; r.Earns >= 0 || r.MoreLoads != nil {
+		t.Errorf("with nearly no pay = %+v", r)
+	}
+	if p, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{}); err != nil || p.Result != nil {
+		t.Errorf("without any load = %+v, %v", p.Result, err)
+	}
+}

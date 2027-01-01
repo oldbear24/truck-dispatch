@@ -80,9 +80,9 @@ func TestThreePlayersAndTheirMachines(t *testing.T) {
 		between  time.Duration // trips, for loading and looking
 		perEuros Money         // for the price of energy
 	}{
-		{Train, 694_523, 12, 34, 790 * Euro, 400, 400 * Euro, 5 * time.Hour, 3 * time.Hour, 0},
-		{Plane, 291_047, 3.5, 0.75, 1_450 * Euro, 600, 900 * Euro, 5 * time.Hour, 90 * time.Minute, 0},
-		{Boat, 287_468, 30, 25, 260 * Euro, 200, 600 * Euro, 9 * time.Hour, 8 * time.Hour, 0},
+		{Train, 694_523, 18, 34, 333 * Euro, 400, 400 * Euro, 5 * time.Hour, 3 * time.Hour, 0},
+		{Plane, 291_047, 4, 0.75, 656 * Euro, 600, 900 * Euro, 5 * time.Hour, 90 * time.Minute, 0},
+		{Boat, 287_468, 37, 25, 120 * Euro, 200, 600 * Euro, 9 * time.Hour, 8 * time.Hour, 0},
 	} {
 		m := tc.kind.Machine
 		var left []float64
@@ -158,7 +158,9 @@ func TestThreePlayersAndTheirMachines(t *testing.T) {
 				t.Errorf("%s: somebody %s loses money", tc.kind.ID, who.name)
 			}
 		}
-		if left[0] < 0.95*left[1] || left[0] > 1.1*left[1] || left[2] > 0.95*left[1] || each[2] >= each[1] {
+		// Until 1 January 2027, this was 0.95. Since then, a trip leaves about a quarter of what it did before,
+		// and a part that is replaced too early still costs the same, so the same euros are a larger share.
+		if left[0] < 0.85*left[1] || left[0] > 1.1*left[1] || left[2] > 0.95*left[1] || each[2] >= each[1] {
 			t.Errorf("%s: for each hour %.0f, %.0f and %.0f", tc.kind.ID, left[0], left[1], left[2])
 		}
 	}

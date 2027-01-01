@@ -83,7 +83,7 @@ func part(id string, km int64, share float64, hours float64, byWeight float64, d
 
 var (
 	trainMachine = Machine{
-		Energy: Energy{Unit: "kWh", PerKm: 9, PerTonneKm: 0.016, Price: 13 * Euro, Places: map[string]int{"CZ": 92, "DE": 104}},
+		Energy: Energy{Unit: "kWh", PerKm: 9, PerTonneKm: 0.016, Price: 7_80, Places: map[string]int{"CZ": 92, "DE": 104}},
 		PerKm:  60, UsualTonnes: 450, UpTo: 9_000 * Euro, Chance: 0.08,
 		Parts: []CarrierPart{
 			part("motors", 60_000, 22, 10, 0.5, Slower, 1, 0.35),
@@ -96,7 +96,7 @@ var (
 		CheckEvery: 20_000_000, CheckPrice: 600 * Euro, CheckTakes: 3 * time.Hour, WashPrice: 180 * Euro, WashTakes: time.Hour, DirtyAfter: 12_000_000,
 	}
 	planeMachine = Machine{
-		Energy: Energy{Unit: "kg", Tank: 1_600, New: 590, Price: 120 * Euro},
+		Energy: Energy{Unit: "kg", Tank: 1_600, New: 590, Price: 42 * Euro},
 		PerKm:  137, UsualTonnes: 2, UpTo: 9_000 * Euro, Chance: 0.07,
 		Parts: []CarrierPart{
 			part("left", 20_000, 22, 8, 0.3, CanBurn, 0, 0.5),
@@ -110,7 +110,7 @@ var (
 		CheckEvery: 4_000_000, CheckPrice: 450 * Euro, CheckTakes: 2 * time.Hour, WashPrice: 120 * Euro, WashTakes: time.Hour, DirtyAfter: 8_000_000,
 	}
 	boatMachine = Machine{
-		Energy: Energy{Unit: "l", Tank: 5_000, New: 1_700, PerHour: 30, PerTonneHr: 0.02, Price: 85 * Euro},
+		Energy: Energy{Unit: "l", Tank: 5_000, New: 1_700, PerHour: 30, PerTonneHr: 0.02, Price: 29_75},
 		PerKm:  120, UsualTonnes: 700, UpTo: 9_000 * Euro, Chance: 0.08,
 		Parts: []CarrierPart{
 			part("engine", 25_000, 26, 12, 0.4, Slower, 0.6, 0.5),

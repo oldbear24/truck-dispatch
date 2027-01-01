@@ -36,7 +36,7 @@ var Plane = LineKind{
 	Closes: 30 * time.Minute, Unload: 30 * time.Minute, PerTrip: 1_300 * Euro,
 	Vehicle: Van, Look: planeLook, Machine: planeMachine, Way: planeWay,
 	Orders: LineOrders{Goods: express("small_parcels", "flowers", "medicine", "tools", "spare_parts"), Open: 5, NewAfter: time.Hour, DueIn: 10 * time.Hour, Waits: [2]time.Duration{6 * time.Hour, 12 * time.Hour},
-		Loads: [2]int{1, 6}, Tonnes: [2]float64{0.3, 1.2}, EasyLoads: 2, EasyTonnes: 0.6, Step: 0.1, PerLoad: 900 * Euro, PerTonne: 900 * Euro},
+		Loads: [2]int{1, 6}, Tonnes: [2]float64{0.3, 1.2}, EasyLoads: 2, EasyTonnes: 0.6, Step: 0.1, PerLoad: 495 * Euro, PerTonne: 495 * Euro},
 	Hire: HiredVehicle{PerLoad: 35 * Euro, PerKm: 120, Comes: 30 * time.Minute, Loads: 20 * time.Minute},
 	Air: &AirRules{MostTonnes: 8.6, EmptyTonnes: 5, TankKg: 1_600, KgPerMinute: 5, Kmh: 370, UpAndDown: 10 * time.Minute, Reserve: 30 * time.Minute,
 		LandElsewhere: 600 * Euro, NightFee: 350 * Euro},

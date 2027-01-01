@@ -53,7 +53,7 @@ var (
 )
 
 // carrierPrices is the price in an ad, as a share of what is left of a new one after its years and its way.
-var carrierPrices = map[string]float64{"rail_0": 0.91, "rail_1": 1.14, "rail_2": 1.22, "air_0": 1.05, "air_1": 1.08, "air_2": 1.11, "river_0": 0.61, "river_1": 0.72, "river_2": 0.76}
+var carrierPrices = map[string]float64{"rail_0": 1.14, "rail_1": 1.14, "rail_2": 1.22, "air_0": 1.05, "air_1": 1.08, "air_2": 1.11, "river_0": 0.75, "river_1": 0.72, "river_2": 0.76}
 
 // mostOfNew is the most that somebody wants, as a share of a new one. Nobody would pay more for a used one.
 const mostOfNew = 0.8

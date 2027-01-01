@@ -87,6 +87,7 @@ type CarrierView struct {
 
 	Value *sim.Money       `json:"value"` // what selling pays now, null for a leased one
 	Lease *CarrierLeaseNow `json:"lease"` // null if it is not leased
+	Debt  *CarrierDebt     `json:"debt"`  // what is still to pay for it, null for nothing
 
 	BusyUntil *int64    `json:"busyUntil"` // it is being repaired
 	Last      *LastTrip `json:"last"`      // null before the first one has ended
@@ -323,7 +324,14 @@ func (g *Game) carrierViews(ctx context.Context, q querier, l line, companyID in
 		if err != nil {
 			return nil, err
 		}
-		if v.Value = g.carrierValue(l, c, now, lease); lease != nil {
+		owes, err := debtOf(ctx, q, c.ID)
+		if err != nil {
+			return nil, err
+		}
+		if v.Value = g.carrierValue(l, c, now, lease); owes != nil {
+			v.Debt = owes.view(v.Value)
+		}
+		if lease != nil {
 			rest, _, _ := lease.back(now.owedCare())
 			v.Lease = &CarrierLeaseNow{LeaseNow{lease.payment, lease.days, lease.nextAt.UnixMilli(), lease.deposit, lease.missed}, rest}
 		}

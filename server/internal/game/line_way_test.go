@@ -71,10 +71,10 @@ func otherTrains(t *testing.T, strikes bool) {
 		t.Fatalf("way = %+v, %v", p.Way, p.Why)
 	}
 	fast, slow := plan("express"), plan("goods")
-	if o := p.Way.option("express"); o.Cost != fast.Cost || fast.Cost != p.Cost+250*sim.Euro || o.ArrivesAt != fast.ArrivesAt || fast.ArrivesAt != p.ArrivesAt-3*w.Game.clock.Real(20*time.Minute).Milliseconds() || len(fast.Way.Stays) != others {
+	if o := p.Way.option("express"); o.Cost != fast.Cost || fast.Cost != p.Cost+110*sim.Euro || o.ArrivesAt != fast.ArrivesAt || fast.ArrivesAt != p.ArrivesAt-3*w.Game.clock.Real(20*time.Minute).Milliseconds() || len(fast.Way.Stays) != others {
 		t.Errorf("express = %+v, %+v", o, fast.Way)
 	}
-	if slow.Cost != p.Cost-200*sim.Euro || slow.ArrivesAt != p.ArrivesAt+3*w.Game.clock.Real(20*time.Minute).Milliseconds() || p.Way.option("goods").ArrivesAt != slow.ArrivesAt || asJSON(slow.Way.Options) != asJSON(p.Way.Options) {
+	if slow.Cost != p.Cost-40*sim.Euro || slow.ArrivesAt != p.ArrivesAt+3*w.Game.clock.Real(20*time.Minute).Milliseconds() || p.Way.option("goods").ArrivesAt != slow.ArrivesAt || asJSON(slow.Way.Options) != asJSON(p.Way.Options) {
 		t.Errorf("goods = %+v", slow.Way)
 	}
 	if _, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{DepartsAt: &departs, Mode: "high"}); err == nil {

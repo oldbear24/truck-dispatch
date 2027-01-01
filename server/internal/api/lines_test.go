@@ -26,7 +26,7 @@ func TestNoTrainsWithoutTheSwitch(t *testing.T) {
 	anna.want(404, "not found", "GET", "/api/lines", nil)
 	anna.want(404, "not found", "GET", "/api/crew", nil)
 	for _, path := range []string{"/api/lines/rail/carriers", "/api/line-orders/1/take", "/api/line-orders/1/give-back", "/api/line-loads/hire", "/api/carriers/1/quote", "/api/carriers/1/trips", "/api/carriers/1/trips/cancel", "/api/carriers/1/choice", "/api/carriers/1/look", "/api/carriers/1/sign", "/api/carriers/1/care", "/api/carriers/1/work", "/api/carriers/1/work/quote",
-		"/api/crew/adverts", "/api/crew/applicants/1", "/api/crew/read", "/api/crew/members/1/dismiss", "/api/drivers/1/learn", "/api/carriers/1/crew", "/api/line-orders/take", "/api/used-carriers/1/check", "/api/used-carriers/1/offer", "/api/used-carriers/1/buy", "/api/carrier-finds/1/buy", "/api/carrier-finds/1/restore"} {
+		"/api/crew/adverts", "/api/crew/applicants/1", "/api/crew/read", "/api/crew/members/1/dismiss", "/api/drivers/1/learn", "/api/carriers/1/crew", "/api/line-orders/take", "/api/used-carriers/1/check", "/api/used-carriers/1/offer", "/api/used-carriers/1/buy", "/api/carrier-finds/1/buy", "/api/carrier-finds/1/restore", "/api/carriers/1/pay-off", "/api/carriers/1/pay-missed"} {
 		anna.want(404, "not found", "POST", path, fields{"key": numbered(1)})
 	}
 	anna.want(404, "not found", "GET", "/api/carriers/1/life", nil)
@@ -185,6 +185,10 @@ func TestATrainByRequests(t *testing.T) {
 	bob.want(404, "not found", "POST", own+"/look", fields{"key": numbered(94), "name": "Mine", "look": look, "price": 0})
 	bob.want(404, "not found", "GET", own+"/life", nil)
 	anna.want(200, `"id":"rail_0","type":"train","price":6000000`, "GET", "/api/carrier-dealer", nil)
+	anna.want(200, `"half":{"now":6000000,"payment":198800,"everyDays":7,"payments":32,"fee":360000},"advice":null`, "GET", "/api/carrier-dealer", nil)
+	bob.want(200, `"advice":{"trucks":2,"weeks":null,"better":"lease","betterWeeks":7}`, "GET", "/api/carrier-dealer", nil)
+	anna.want(409, "there is nothing to pay", "POST", own+"/pay-off", fields{"key": numbered(85), "price": 1})
+	anna.want(409, "there is nothing to pay", "POST", own+"/pay-missed", fields{"key": numbered(86), "price": 1})
 	bob.want(409, "not enough money", "POST", "/api/carriers", fields{"key": numbered(95), "model": "rail_0", "how": "buy", "name": "", "stop": o.From, "price": 60_000_00})
 	bob.want(404, "not found", "POST", own+"/sell", fields{"key": numbered(96)})
 	anna.want(200, "[]", "GET", "/api/carrier-finds", nil)

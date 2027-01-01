@@ -1,31 +1,44 @@
 package game
 
 import (
+	"cmp"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
 // A whole year of the game with a boat, a train and a plane, in the real game: with its weather, its water
-// and its seasons, also in winter. Somebody looks in every three real hours. It takes long, and runs if
-// somebody asks for it with LINE_YEAR=1.
+// and its seasons, also in winter. Somebody looks in five times a day. It takes long, and runs if somebody
+// asks for it with LINE_YEAR. There are three players:
+//   - naive: takes the orders as they stand in the list, and always leaves, also with nothing
+//   - middle: fills it with the best orders, and leaves as soon as it is half full
+//   - sensible: the same, but only leaves if the trip earns something, or after a whole day of the game
 func TestAYearOnTheLines(t *testing.T) {
 	if os.Getenv("LINE_YEAR") == "" {
 		t.Skip("only if somebody asks for it: LINE_YEAR=1")
 	}
-	w := newWorld(t)
+	who, size, _ := strings.Cut(os.Getenv("LINE_YEAR"), "-") // with -0 or -2 for the small or the large models
+	size = cmp.Or(size, "1")
+	thinks := who != "naive"
+	w := newWholeWorld(t)
 	w.again(LinesOn)
 	w.real()
 	w.vanRoads()
+	w.realRoads()
 	ctx := t.Context()
 	w.gift(w.ours, 1_500_000*sim.Euro)
+	w.exec(`DELETE FROM line_order`) // from before the real roads
+	w.exec(`UPDATE game_event SET run_at = $1 WHERE kind = 'line_offers' AND done_at IS NULL`, w.clock.now())
 	w.events()
 	k := 10_000
 	next := func() string { k++; return key(k) }
-	for _, in := range []CarrierPurchase{{"river_1", "buy", "", dresden}, {"rail_1", "buy", "", "prague-uhrineves"}, {"air_1", "buy", "", "prague-airport"}} {
+	for _, in := range []CarrierPurchase{{"river_" + size, "buy", "", dresden}, {"rail_" + size, "buy", "", "prague-uhrineves"}, {"air_" + size, "buy", "", "prague-airport"}} {
 		_, err := w.AcquireCarrier(ctx, w.ours, in, w.offerOf(in.Model).Price, next())
 		w.ok(err)
 	}
@@ -38,9 +51,23 @@ func TestAYearOnTheLines(t *testing.T) {
 		of[s] = &season{lowest: 1_000}
 	}
 	refused := map[string]int{}
-	last := map[int64]int64{}
-	const look = 3 * time.Hour
-	for step := range int(sim.GameYear / (sim.DefaultSpeed * look)) {
+	last, since := map[int64]int64{}, map[int64]time.Time{} // it has waited since then
+	type sums struct{ trips, loads, empty, waited int }
+	by := map[string]*sums{"rail": {}, "air": {}, "river": {}}
+	for _, l := range w.Game.lines {
+		for i, stop := range l.stops {
+			var n int
+			var km, least, most float64
+			w.ok(w.db.QueryRow(ctx, `SELECT count(*), avg(meters) / 1000, min(meters) / 1000.0, max(meters) / 1000.0 FROM route_cache WHERE to_place = $1 AND from_place = ANY ($2) AND vehicle_class = $3`, stop, w.customerIDs(l, stop), roadClass[l.kind.Vehicle.ID]).Scan(&n, &km, &least, &most))
+			t.Logf("%s, stop %d: %d customers, %.0f km away on average, from %.0f to %.0f", l.id, i, n, km, least, most)
+		}
+	}
+	// At 7:00, 12:30, 17:00, 20:00 and 22:30.
+	looks := []time.Duration{330 * time.Minute, 270 * time.Minute, 180 * time.Minute, 150 * time.Minute, 510 * time.Minute}
+	w.clock.advance(time.Duration(31-w.clock.now().UTC().Hour()) % 24 * time.Hour)
+	w.events()
+	for step := range int(sim.GameYear/(sim.DefaultSpeed*24*time.Hour)) * len(looks) {
+		look := looks[step%len(looks)]
 		date := sim.DateOf(w.Game.clock.Day(w.clock.now()))
 		s := of[date.Season]
 		list, err := w.Lines(ctx, w.ours)
@@ -83,9 +110,56 @@ func TestAYearOnTheLines(t *testing.T) {
 					most = min(v.Water.Today.Most[c.Model], v.Water.Next[0].Most[c.Model])
 				}
 				if m.Air != nil {
-					most = m.MaxTonnes - m.Air.EmptyTonnes - 0.66
+					way, reserve := sim.Plane.With(c.Model).Air.Fuel(float64(v.Meters), 124_000, 1)
+					most = m.MaxTonnes - m.Air.EmptyTonnes - float64(way+reserve)/1000*1.05
 				}
-				for _, o := range v.Offers {
+				// What a load leaves after both of its trucks.
+				net := func(o LineOrderView) sim.Money {
+					return o.Pay/sim.Money(o.Loads) - o.Hire.First.Price - o.Hire.Last.Price
+				}
+				offers := slices.DeleteFunc(slices.Clone(v.Offers), func(o LineOrderView) bool { return o.From != *c.Stop })
+				if thinks {
+					slices.SortStableFunc(offers, func(a, b LineOrderView) int { return int(net(b) - net(a)) })
+					var brings sim.Money
+					n, heavy := 0, 0.0
+					for _, o := range append(slices.Clone(offers), v.Orders...) {
+						count := o.Loads
+						if o.State == "taken" {
+							count = len(ids(o, "inStore"))
+						}
+						more := float64(count) * (o.Tonnes + m.EmptyTonnes)
+						if o.From != *c.Stop || n+count > m.MaxLoads || heavy+more > most {
+							continue
+						}
+						n, heavy, brings = n+count, heavy+more, brings+net(o)*sim.Money(count)
+					}
+					var ask CarrierOrder
+					if len(v.Departures) > 0 {
+						ask.DepartsAt = &v.Departures[0]
+					}
+					if v.Alternate != nil && *c.Stop == v.Alternate.ID {
+						ask.To = v.Stops[1].ID
+					}
+					empty, err := w.QuoteCarrier(ctx, w.ours, c.ID, ask)
+					w.ok(err)
+					kind := w.Game.lines[slices.IndexFunc(w.Game.lines, func(l line) bool { return l.id == v.ID })].kind
+					costs := empty.Cost + kind.Cost(v.Meters, n) - kind.Cost(v.Meters, 0)
+					if since[c.ID].IsZero() {
+						since[c.ID] = w.clock.now()
+					}
+					waits := brings < costs && w.clock.now().Sub(since[c.ID]) < w.Game.clock.Real(24*time.Hour)
+					if who == "middle" {
+						waits = n*2 < m.MaxLoads && heavy*2 < most
+					}
+					if v.Alternate != nil && *c.Stop == v.Alternate.ID {
+						waits = false // no orders ever come there
+					}
+					if waits {
+						by[v.ID].waited++
+						continue
+					}
+				}
+				for _, o := range offers {
 					more := float64(o.Loads) * (o.Tonnes + m.EmptyTonnes)
 					if o.From != *c.Stop || len(loads)+o.Loads > m.MaxLoads || tonnes+more > most {
 						continue
@@ -135,12 +209,17 @@ func TestAYearOnTheLines(t *testing.T) {
 				_, err := w.PlanCarrierTrip(ctx, w.ours, c.ID, order, p.Cost, next())
 				w.ok(err)
 				s.trips++
+				delete(since, c.ID)
+				by[v.ID].trips++
+				if by[v.ID].loads += len(loads); len(loads) == 0 {
+					by[v.ID].empty++
+				}
 			}
 		}
 		before := w.cash()
 		// In steps, so that everything happens near its time.
-		for range 6 {
-			w.clock.advance(look / 6)
+		for range 10 {
+			w.clock.advance(look / 10)
 			w.events()
 		}
 		s.brings += w.cash() - before
@@ -157,10 +236,57 @@ func TestAYearOnTheLines(t *testing.T) {
 	for _, s := range sim.Seasons {
 		x := of[s]
 		t.Logf("%s: %d trips, %d never left or ended elsewhere, %d looks at one that waits, %d planned slower by fog or ice. The water was between %d and %d cm", s, x.trips, x.stayed, x.held, x.slower, x.lowest, x.highest)
-		if x.trips < 40 {
+		if x.trips < 40 && !thinks {
 			t.Errorf("only %d trips in %s", x.trips, s)
 		}
 	}
+	days := float64(sim.GameYear) / float64(sim.DefaultSpeed*24*time.Hour)
+	for _, id := range []string{"rail", "air", "river"} {
+		rows, err := w.db.Query(ctx, `SELECT m.kind || ' ' || (sum(e.amount) / 100)::bigint AS text, sum(e.amount)::bigint FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' LEFT JOIN carrier c ON c.id = m.carrier_id LEFT JOIN line_order o ON o.id = m.line_order
+			WHERE m.company_id = $1 AND coalesce(c.line, o.line) = $2 AND m.kind <> 'carrier' GROUP BY m.kind ORDER BY m.kind`, w.ours, id)
+		w.ok(err)
+		var text string
+		var one, all int64
+		var texts []string
+		_, err = pgx.ForEachRow(rows, []any{&text, &one}, func() error { texts, all = append(texts, text), all+one; return nil })
+		w.ok(err)
+		var late, done int
+		w.scan(&late, `SELECT count(*) FROM line_order WHERE company_id = $1 AND line = $2 AND state = 'done' AND paid < pay`, w.ours, id)
+		w.scan(&done, `SELECT count(*) FROM line_order WHERE company_id = $1 AND line = $2 AND state = 'done'`, w.ours, id)
+		x := by[id]
+		var each, tonnes, first, last float64
+		w.ok(w.db.QueryRow(ctx, `SELECT coalesce(avg(pay / loads), 0) / 100, coalesce(avg(tonnes), 0), coalesce(avg(first_meters), 0) / 1000, coalesce(avg(last_meters), 0) / 1000 FROM line_order WHERE company_id = $1 AND line = $2`, w.ours, id).Scan(&each, &tonnes, &first, &last))
+		t.Logf("%s %s: EUR %.0f in a real day, %.1f trips a day with %.1f loads, %d of them empty, %d looks without leaving, %d of %d orders late, a load pays %.0f and has %.2f t, %.0f and %.0f km by truck. In EUR: %s",
+			who+" "+size, id, float64(all)/100/days, float64(x.trips)/days, float64(x.loads)/float64(max(x.trips, 1)), x.empty, x.waited, late, done, each, tonnes, first, last, strings.Join(texts, ", "))
+	}
 	t.Logf("why a trip was not possible: %v", refused)
 	t.Logf("in the end, the company has EUR %d", w.cash()/sim.Euro)
+}
+
+func (w *world) customerIDs(l line, stop string) (list []string) {
+	for _, p := range w.customersNear(l, stop) {
+		list = append(list, p.ID)
+	}
+	return list
+}
+
+// realRoads gives all roads between the stops and their customers about the length that they really have:
+// a quarter more than a straight line. The usual test world has only two lengths, 14 km and 650 km.
+func (w *world) realRoads() {
+	w.t.Helper()
+	for _, l := range w.Game.lines {
+		class := roadClass[l.kind.Vehicle.ID]
+		for _, stop := range l.stops {
+			at := w.placeOf(stop)
+			for _, p := range w.customersNear(l, stop) {
+				meters := 2_000 + int64(1.25*straight([2]float64{at.Lon, at.Lat}, [2]float64{p.Lon, p.Lat}))
+				lasts := (time.Duration(float64(meters) / 60_000 * float64(time.Hour))).Milliseconds()
+				for _, x := range [][2]string{{p.ID, stop}, {stop, p.ID}} {
+					w.exec(`WITH u AS (UPDATE route_cache SET meters = $5, drive_ms = $6 WHERE from_place = $3 AND to_place = $4 AND vehicle_class = $7 RETURNING 1)
+						INSERT INTO route_cache (from_city, to_city, from_place, to_place, vehicle_class, meters, drive_ms, points) SELECT $1, $2, $3, $4, $7, $5, $6, '[]' WHERE NOT EXISTS (SELECT FROM u)`,
+						w.atlas.cityOf(x[0]), w.atlas.cityOf(x[1]), x[0], x[1], meters, lasts, class)
+				}
+			}
+		}
+	}
 }
