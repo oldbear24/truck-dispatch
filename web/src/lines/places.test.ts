@@ -22,6 +22,16 @@ describe('the ways of trains, planes and boats on the ground', () => {
       expect(metersOf([from, to]), out.id).toBeLessThan(1);
     }
   });
+  it('begin and end at the same stand for both runways of an airport', () => {
+    // So a plane that is being loaded does not move when the other runway becomes its own.
+    const second = ways.filter((w) => /-b-\d+-(out|in)$/.test(w.id));
+    expect(second.length).toBeGreaterThan(0);
+    for (const w of second) {
+      const usual = ways.find((u) => u.id === w.id.replace('-b-', '-'));
+      const end = w.kind === 'out' ? 0 : -1;
+      expect(w.points?.at(end), w.id).toEqual(usual?.points?.at(end));
+    }
+  });
   it('have no jump and no corner at which nobody could turn', () => {
     for (const { id, points } of ways) for (let i = 2; points && i < points.length; i++) {
       const [[ax, ay], [bx, by], [cx, cy]] = [points[i - 2]!, points[i - 1]!, points[i]!];

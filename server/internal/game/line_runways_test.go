@@ -132,6 +132,15 @@ func TestAFlightOverTheOtherRunway(t *testing.T) {
 	}
 }
 
+// standAt is the way on which a plane is. At its very beginning, it still stands at its stand, and the ways to both runways
+// begin there. So a plane that is being loaded does not move when it gets another way, see places.test.ts.
+func standAt(way string, meters float64) string {
+	if meters == 0 && strings.HasSuffix(way, "-out") {
+		return strings.Replace(way, "-b-", "-", 1)
+	}
+	return way
+}
+
 // A closure becomes known at any moment of a flight. Our plane keeps its slots and its times, nobody on the map jumps,
 // no two have the same slot, and before that moment nobody can read anything about it.
 func TestAClosureInTheMiddleOfAFlight(t *testing.T) {
@@ -186,7 +195,7 @@ func TestAClosureInTheMiddleOfAFlight(t *testing.T) {
 					}
 					way, a1, b1 := whereIs(old, now)
 					too, a2, b2 := whereIs(parts, now)
-					if way != too || math.Abs(a1-a2)+math.Abs(b1-b2) > 1e-4 && way != "line" || way == "line" && math.Abs(a1-a2) > 5 {
+					if standAt(way, a1) != standAt(too, a2) || math.Abs(a1-a2)+math.Abs(b1-b2) > 1e-4 && way != "line" || way == "line" && math.Abs(a1-a2) > 5 {
 						t.Errorf("%s jumps from %s %.5f %.5f to %s %.5f %.5f", id, way, a1, b1, too, a2, b2)
 					}
 				}
