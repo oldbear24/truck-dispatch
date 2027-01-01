@@ -30,6 +30,17 @@ export function CarrierDetails({ line, carrier, company, balance, now, onSay }: 
   // It can always be loaded with what is still on its way to it, or go without anything.
   const isComing = line.orders.some((o) => o.from === carrier.stop && o.items.some((l) => l.state === 'toStop'));
   const canGo = !trip && !isBusy && !next?.to.isLoad;
+  // On a phone, the trip comes first, and otherwise the picture.
+  const side = (
+    <div className="plan-side">
+      <section className="its-look" aria-label="Its look">
+        <CarrierShow look={firstLook(line, carrier, company, { loads: wagonsOf(carrier, line), cityName: names.city, isToday: true })} />
+        {line.looks && carrier.look && <Link to={{ ...page, isLook: true }} className="plain" data-choice={`look-${carrier.id}`}>Decorate and rename</Link>}
+        {carrier.look && <Link to={{ ...page, isDiary: true }} className="plain" data-choice={`diary-${carrier.id}`}>Read its diary</Link>}
+        <OwnSign line={line} carrier={carrier} balance={balance} />
+      </section>
+    </div>
+  );
   return (
     <div className="scroll plan carrier-details">
       <div className="plan-head">
@@ -55,14 +66,7 @@ export function CarrierDetails({ line, carrier, company, balance, now, onSay }: 
           </div>
         )}
       </div>
-      <div className="plan-side">
-        <section className="its-look" aria-label="Its look">
-          <CarrierShow look={firstLook(line, carrier, company, { loads: wagonsOf(carrier, line), cityName: names.city, isToday: true })} />
-          {line.looks && carrier.look && <Link to={{ ...page, isLook: true }} className="plain" data-choice={`look-${carrier.id}`}>Decorate and rename</Link>}
-          {carrier.look && <Link to={{ ...page, isDiary: true }} className="plain" data-choice={`diary-${carrier.id}`}>Read its diary</Link>}
-          <OwnSign line={line} carrier={carrier} balance={balance} />
-        </section>
-      </div>
+      {!trip && side}
       <div className="plan-facts">
         <CarrierTripPart line={line} carrier={carrier} paint={paintOfCarrier(line, carrier, company)} now={now} />
         <TankPart line={line} carrier={carrier} />
@@ -81,6 +85,7 @@ export function CarrierDetails({ line, carrier, company, balance, now, onSay }: 
         )}
         <CarrierOwnership line={line} carrier={carrier} balance={balance} onSay={onSay} />
       </div>
+      {trip && side}
     </div>
   );
 }
