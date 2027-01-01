@@ -73,7 +73,6 @@ var (
 	ErrLoadNotHere = errors.New("one of the loads is not there any more")
 	ErrCarrierBusy = errors.New("this one has a trip already")
 	ErrDeparted    = errors.New("it is too late for this departure, choose another one")
-	ErrStorm       = errors.New("there is a storm, so nobody takes off today")
 	ErrNoQuestion  = errors.New("there is nothing to decide, or somebody has decided already")
 )
 

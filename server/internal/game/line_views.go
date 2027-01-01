@@ -160,7 +160,7 @@ type HireViews struct {
 	First HireView `json:"first"`
 	Last  HireView `json:"last"`
 
-	Alternate *HireView `json:"alternate"` // from the airport beside the line to the customer. Null on the ground.
+	Brno *HireView `json:"brno,omitempty"` // from the airport beside the line to the customer. Not there on the ground.
 }
 
 type HireView struct {
@@ -321,7 +321,7 @@ func (g *Game) lineOrderViews(ctx context.Context, q querier, where, order strin
 		}
 		v.Hire = HireViews{First: offer(firstLeg), Last: offer(lastLeg)}
 		if l, err := g.anyLine(o.Line); err == nil && l.alternate != nil {
-			v.Hire.Alternate = new(offer(elseLeg))
+			v.Hire.Brno = new(offer(elseLeg))
 		}
 		return v, nil
 	})

@@ -195,10 +195,16 @@ func (g *Game) planCarrier(ctx context.Context, q querier, companyID, carrierID 
 	switch {
 	case order.DepartsAt != nil:
 		p.departs = time.UnixMilli(*order.DepartsAt)
-		if kind.Every > 0 && !slices.ContainsFunc(g.departures(kind, lineDepartures), p.departs.Equal) || kind.Every == 0 && p.departs.Before(soonest) {
+		if kind.Every > 0 {
+			if !slices.ContainsFunc(g.departures(kind, lineDepartures), p.departs.Equal) {
+				hinder(ErrDeparted)
+			}
+		} else if last := now.Add(g.clock.Real(lineAhead)).Truncate(time.Millisecond); p.departs.Before(soonest) { // the numbers are for the nearest possible moment
 			hinder(ErrDeparted)
-		} else if kind.Every == 0 && p.departs.After(now.Add(g.clock.Real(lineAhead))) {
+			p.departs = soonest
+		} else if p.departs.After(last) {
 			hinder(Invalid("nobody knows the weather so far ahead, so choose an earlier departure"))
+			p.departs = last
 		}
 	case kind.Every > 0:
 		return p, Invalid("choose a departure")

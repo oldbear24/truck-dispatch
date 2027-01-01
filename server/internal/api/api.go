@@ -551,7 +551,6 @@ var statusOf = []struct {
 	{game.ErrLoadNotHere, http.StatusConflict},
 	{game.ErrCarrierBusy, http.StatusConflict},
 	{game.ErrDeparted, http.StatusConflict},
-	{game.ErrStorm, http.StatusConflict},
 	{game.ErrNoQuestion, http.StatusConflict},
 	{game.ErrNoSpot, http.StatusConflict},
 	{game.ErrBorder, http.StatusUnprocessableEntity}, // before ErrNotOpen, which is in it

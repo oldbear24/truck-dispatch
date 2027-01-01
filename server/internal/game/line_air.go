@@ -162,7 +162,7 @@ func (g *Game) addRisks(ctx context.Context, q querier, p *CarrierPlan, loads []
 	nextDay := g.clock.DayStart(g.clock.Day(p.departs) + 1)
 	p.Risks = append(p.Risks, Risk{Kind: "stormAtStart", Chance: sim.SkyChance(sim.Storm, w.Start.Kind, w.Start.ahead, w.Start.season), LateAtMost: nextDay.Sub(p.departs).Milliseconds()})
 	if w.Start.ahead == 0 && w.Start.Kind == sim.Storm {
-		hinder(ErrStorm)
+		hinder(Invalid(fmt.Sprintf("there is a storm in %s at that time, so it cannot take off", g.atlas[g.atlas.cityOf(p.from)].name)))
 	}
 	fire := Risk{Kind: e.Kind, Chance: int(math.Round(100 / float64(e.OneOf)))}
 	for _, c := range p.line.choices(carrierTrip{from: p.from, to: p.to}) {
