@@ -3,6 +3,7 @@ import type { Almanac, City, Driver, RoutePoint, ServiceTruck, Truck, YardOnMap 
 import { useBorders } from '../border/borders';
 import { useNames } from '../cities';
 import { stick } from '../collections/foundOnTheWay';
+import { recallLevel } from '../garage/view/device';
 import { Broken, Guard } from '../Guard';
 import { useRoads } from '../hooks/useRoads';
 import { useSwitch } from '../hooks/useSwitch';
@@ -21,6 +22,29 @@ const load = () => import('./RideView');
 export const orLost = <P extends { onClose: () => void }>(part: Promise<ComponentType<P>>): Promise<{ default: ComponentType<P> }> =>
   part.then((view) => ({ default: view }), () => ({ default: ({ onClose }: P) => <Broken text={lostText} onClose={onClose} /> }));
 const RideView = lazy(() => orLost(load().then((m) => m.RideView)));
+
+/** So long somebody looks at a truck before its ride is prepared, in milliseconds. */
+const looks = 500;
+
+/** Somebody looks at a truck on the map and may ride along with the next click. So its land is begun already. It shows nothing itself. */
+export function WarmRide({ truck, isMine, roads, cities, speed, now }: Pick<Props, 'truck' | 'isMine' | 'cities' | 'speed' | 'now'> & { roads: ReadonlyMap<string, RoutePoint[]> }) {
+  const { trip } = truck;
+  const leaves = leavesOf(truck, useTrailers(), isMine);
+  const leg = trip?.segments.find((s) => now() < s.endsAt)?.leg;
+  const isReady = trip !== null && canRideAlong(truck, now()) && roadIdsOf(trip).every((id) => roads.has(id));
+  useEffect(() => {
+    if (!isReady || recallLevel() === 'still') return;
+    const timer = window.setTimeout(() => {
+      const plan = planOf(trip!, roads, now(), speed, leaves);
+      const place = positionAt(trip!, roads, now());
+      if (!plan || !place) return;
+      void Promise.all([import('./warm'), load().then((m) => m.loadScene())])
+        .then(([{ warmRide }]) => warmRide(plan.route, place, cities, `${location.origin}/tiles/region.pmtiles`, `${location.origin}/heights`)).catch(() => {});
+    }, looks);
+    return () => window.clearTimeout(timer);
+  }, [truck.id, trip?.id, leg, isReady]);
+  return null;
+}
 
 interface Props {
   truck: Truck;

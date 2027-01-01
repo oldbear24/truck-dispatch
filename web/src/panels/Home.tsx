@@ -23,6 +23,7 @@ import { useLetters } from '../letters/useLetters';
 import { Link } from '../Link';
 import { MailCard } from '../mail/MailCard';
 import { go, leave } from '../navigation';
+import { keyOf } from '../barn/api';
 import { BarnCard, vehicleOf as findVehicle } from '../barn/BarnFind';
 import { type Finds, findOf, inYard } from '../barn/useFinds';
 import { guestsIn } from '../museum/words';
@@ -60,6 +61,9 @@ import { BadgeCard, feastOf } from '../diary/BadgeCard';
 import { YardCard, YardNewsCard } from '../yards/YardCard';
 import { Progress } from './Trucks';
 import { TripLine } from './Trips';
+import type { Lines } from '../lines/api';
+import { CarrierRow } from '../lines/CarrierRow';
+import { doingOf } from '../lines/doing';
 import { Trouble } from './Trouble';
 
 interface CardsProps {
@@ -71,6 +75,8 @@ interface CardsProps {
   mail: DriverMessage[] | null;
   /** Also those that stand in a museum. */
   fleet: Truck[];
+  /** Own trains, planes and boats. Null where the server has none. */
+  lines?: Lines | null;
   /** From barns. */
   finds: Finds;
   market: Market;
@@ -221,7 +227,8 @@ function Visited({ guest: { name, yards, yard, error, reload, setChosen }, vehic
 const latest = 5;
 
 /** What the vehicles do and what they need, and what happened lately. Each line leads to its panel. */
-function Cards({ me, serverNews, unreadLetters, mail, absence, fleet: all, finds, market, balance, now, homeCity, almanac, seasonNumber, yards, yard, yardCount, yardNews, onSeen, service }: CardsProps) {
+function Cards({ me, serverNews, unreadLetters, mail, absence, fleet: all, lines = null, finds, market, balance, now, homeCity, almanac, seasonNumber, yards, yard, yardCount, yardNews, onSeen, service }: CardsProps) {
+  const own = lines?.lines.flatMap((line) => line.carriers.map((carrier) => ({ line, carrier, rank: doingOf(line, carrier, now).rank }))) ?? [];
   const fleet = onlyDriving(all);
   const [hasCode, setHasCode] = useState(me.hasRecoveryCode);
   const onNewCode = () => setHasCode(true);
@@ -251,7 +258,7 @@ function Cards({ me, serverNews, unreadLetters, mail, absence, fleet: all, finds
       {yards && <CallCard service={service} yards={yards} now={now} />}
       <YardNewsCard news={yardNews.filter((n) => n.yard === yard?.id)} onSeen={onSeen} />
       <BadgeCard fleet={fleet} now={now} />
-      {finds.list?.map((f) => <BarnCard key={f.id} find={f} now={now} />)}
+      {[...finds.list ?? [], ...finds.carriers].map((f) => <BarnCard key={keyOf(f)} find={f} now={now} />)}
       {step && <FirstStepCard step={step} first={letters.find((l) => l.id === firstLetter)} onOpen={openLetter} />}
       <NewsCard news={serverNews} />
       {!hasCode && <CodeHint me={me} onNew={onNewCode} />}
@@ -263,6 +270,8 @@ function Cards({ me, serverNews, unreadLetters, mail, absence, fleet: all, finds
       <section className="card">
         <h2>Your vehicles</h2>
         <ul>
+          {/* One that waits for a decision comes before everything else. */}
+          {own.filter((c) => c.rank === 0).map((c) => <CarrierRow key={`c${c.carrier.id}`} line={c.line} carrier={c.carrier} now={now} />)}
           {fleet.map((t) => {
             const city = cityOf(t) ?? '';
             const offers = market.usable.get(city)?.filter((f) => f.vehicle === t.type).length ?? 0;
@@ -283,6 +292,7 @@ function Cards({ me, serverNews, unreadLetters, mail, absence, fleet: all, finds
               </li>
             );
           })}
+          {own.filter((c) => c.rank > 0).map((c) => <CarrierRow key={`c${c.carrier.id}`} line={c.line} carrier={c.carrier} now={now} />)}
         </ul>
       </section>
       {yard && !step && <YardCard yard={yard} count={yardCount} trucks={fleet.filter((t) => t.type === 'truck').length} balance={balance} now={now} />}

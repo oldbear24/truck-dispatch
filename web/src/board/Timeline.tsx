@@ -6,6 +6,8 @@ import { canFetchFor, canTake, emptyFrom, endOf, fitOf, trailerAfter } from '../
 import { clock, duration, plural } from '../format';
 import { useSize } from '../hooks/useSize';
 import { Icon } from '../Icon';
+import { type Lines } from '../lines/api';
+import { BoardRow, freeAt } from '../lines/BoardRow';
 import { Link } from '../Link';
 import { tripEnds } from '../names';
 import { isWithoutDriver } from '../people/crew';
@@ -20,6 +22,8 @@ import { blockText, freeText, planState } from './words';
 
 interface Props {
   fleet: Truck[];
+  /** Own trains, planes and boats. They stand below the trucks, and take no loads from the market. */
+  lines?: Lines | null;
   /** What the player thinks about for each vehicle. */
   drafts: ReadonlyMap<number, Draft>;
   now: number;
@@ -41,11 +45,12 @@ interface Props {
 const nowWidth = 40;
 
 /** One row for each vehicle, with everything that is planned, on one time axis. */
-export function Timeline({ fleet, drafts, now, perHour, address, person, picked, over, onPick, ref }: Props) {
+export function Timeline({ fleet, lines = null, drafts, now, perHour, address, person, picked, over, onPick, ref }: Props) {
   const box = useRef<HTMLDivElement>(null);
   useImperativeHandle(ref, () => box.current!);
   const width = useSize(box)?.width;
-  const axis = axisFor(fleet.map((t) => Math.max(endOf(t).at, drafts.get(t.id)?.sum.endsAt ?? 0)), now, perHour);
+  const own = lines?.lines.flatMap((line) => line.carriers.map((carrier) => ({ line, carrier }))) ?? [];
+  const axis = axisFor([...fleet.map((t) => Math.max(endOf(t).at, drafts.get(t.id)?.sum.endsAt ?? 0)), ...own.map((c) => freeAt(c.carrier))], now, perHour);
   useSteady(box, axis);
   const marks = useMemo(() => marksOf(axis), [axis.start, axis.end, axis.perHour]);
 
@@ -73,6 +78,7 @@ export function Timeline({ fleet, drafts, now, perHour, address, person, picked,
           {fleet.map((t) => (
             <Row key={t.id} truck={t} draft={drafts.get(t.id)} now={now} axis={axis} person={person} picked={picked} isOver={over === t.id} isChosen={offer === undefined && chosen === t.id} block={chosen === t.id ? address.block : undefined} onPick={onPick} />
           ))}
+          {!picked && own.map(({ line, carrier }) => <BoardRow key={`c${carrier.id}`} line={line} carrier={carrier} axis={axis} now={now} />)}
         </ul>
       </div>
     </div>

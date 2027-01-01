@@ -141,7 +141,7 @@ function drawFlatPlace(pen: CanvasRenderingContext2D, vehicle: Vehicle, { place,
 }
 
 /** Everything that a bad camera and its owner do to a picture. */
-function spoil(pen: CanvasRenderingContext2D, { place, thumb }: Shot, { width, height }: Size, random: () => number): void {
+export function spoil(pen: CanvasRenderingContext2D, { place, thumb }: { place: Pick<SellersPlace, 'id' | 'light'>; thumb: Shot['thumb'] }, { width, height }: Size, random: () => number): void {
   const { cast: [colour, amount] } = place.light;
   const isFlash = place.id === 'garages';
   pen.save();

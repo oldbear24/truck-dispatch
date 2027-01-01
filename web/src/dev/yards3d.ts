@@ -1,4 +1,7 @@
 import type { SpotOnLand, YardOnLand } from '../map/land';
+import type { Line } from '../lines/api';
+import { berthsOf } from '../lines/berths';
+import type { LngLat } from '../map/style';
 import type { YardSize } from '../yard/plan';
 import { plans } from '../yard/plan';
 import type { BuildingKind, BuildingLevel, PlotView } from '../yard/plots';
@@ -23,5 +26,12 @@ export const sampleSpots: readonly SpotOnLand[] = ([
   // A real one at the D1 motorway
   ['services', 14.54258, 50.01031, 'd1'],
 ] as const).map(([kind, lon, lat, id = kind]) => ({ id, kind, at: [lon, lat] }));
+/** The same as the game makes from its lines. */
+export const sampleBerths = async (): Promise<readonly SpotOnLand[]> => {
+  const [{ default: rail }, { default: river }] = await Promise.all([import('./rail.json'), import('./river.json')]);
+  const places: Record<string, LngLat> = { prague: [14.58603, 50.03758], hamburg: [10.10754, 53.51133], dresden: [13.70757, 51.06161], magdeburg: [11.68193, 52.20496] };
+  const stops = (a: string, b: string): Line['stops'] => [a, b].map((place) => ({ id: place, place, city: place, name: place, at: places[place]! })) as Line['stops'];
+  return berthsOf([{ stops: stops('prague', 'hamburg'), id: 'rail', kind: 'train', points: rail.points as LngLat[], meters: rail.meters }, { stops: stops('dresden', 'magdeburg'), id: 'river', kind: 'boat', points: river.points as LngLat[], meters: river.meters }], (place) => places[place]);
+};
 
 export const sampleYards: readonly YardOnLand[] = [yard(1, [15.8, 50.2205], 'large', 9), yard(2, [12.8, 47.325], 'small', 3)];

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { wayIn } from './docking';
-import { footprints, type SpotKind } from './footprints';
+import { footprints, isBerth, type SpotKind } from './footprints';
 import { baysOf } from './spots';
 
-const kinds = Object.keys(footprints).filter((kind): kind is SpotKind => !kind.startsWith('yard-'));
+const kinds = Object.keys(footprints).filter((kind): kind is SpotKind => !kind.startsWith('yard-') && !isBerth(kind));
 const between = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 describe.each(kinds)('the way to a place at %s', (kind) => {

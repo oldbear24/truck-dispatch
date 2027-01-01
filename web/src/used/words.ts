@@ -2,13 +2,36 @@ import { clock, money, plural } from '../format';
 import { careParts, type CarePart } from '../garage/catalogue/maintenance';
 import type { Vehicle } from '../garage/catalogue/vehicles';
 import { vehicleOf } from '../shop/vehicle';
-import type { Ad, Findings, Talk } from './api';
+import { type Line, type Lines } from '../lines/api';
+import { modelIn } from '../garage/carriers/look';
+import { type CarrierLook, carePartsOf, modelOf, plainLook } from '../garage';
+import { partNames, partOf } from '../lines/careWords';
+import { stopName } from '../lines/words';
+import type { Address } from '../address';
+import { type Ad, type AnyAd, type CarrierAd, type Findings, isCarrierAd, type Talk } from './api';
 
 /** The name of the newspaper with the ads. */
 export const newspaper = 'The Truck Stop';
 
 /** Only what one can see from outside. */
 export const vehicleIn = ({ model, type, look, plate, dirt, body }: Ad): Vehicle => ({ ...vehicleOf({ model, type, look, plate, name: '' }), dirt, condition: { body } });
+
+export const addressOf = (ad: AnyAd): Address => ({ panel: 'trucks', isUsed: true, ad: ad.id, ...(isCarrierAd(ad) && { line: ad.line }) });
+
+/** A carrier as one sees it from outside. */
+export const carrierInAd = ({ type, model, look, sign, dirt, body }: CarrierAd): CarrierLook => ({
+  ...plainLook[type], model: modelIn(type, model), main: look.main, second: look.second, scheme: look.scheme, extras: look.extras, name: '', company: '', registration: sign, dirt, condition: { hull: body },
+});
+const lineOf = (ad: CarrierAd, lines: Lines | null): Line | undefined => lines?.lines.find((l) => l.id === ad.line);
+/** What is for sale: "Regional" or "Rail 1". */
+export const modelName = (ad: AnyAd, lines: Lines | null): string => (isCarrierAd(ad) ? lineOf(ad, lines)?.models.find((m) => m.id === ad.model)?.name ?? `Used ${ad.type}` : modelOf(ad.model).name);
+/** The stop where a carrier stands. Undefined for a truck, which is only in a city. */
+export const standsAt = (ad: AnyAd, lines: Lines | null): string | undefined => { const line = isCarrierAd(ad) ? lineOf(ad, lines) : undefined; return line && stopName(line, (ad as CarrierAd).stop); };
+export const hasGone = (ad: AnyAd): string => (ad.type === 'plane' ? 'Has flown' : ad.type === 'boat' ? 'Has sailed' : 'Has driven');
+/** What only a mechanic can say something about. The body is seen from outside. */
+export const hiddenParts = (ad: AnyAd): string[] => (isCarrierAd(ad) ? Object.entries(partNames(ad.type)).filter(([id]) => id !== 'hull').map(([, name]) => name)
+  : (({ kind, axles }) => carePartsOf(kind, axles).filter((part) => part !== 'body').map((part) => careParts[part]))(modelOf(ad.model)));
+export const partName = (ad: AnyAd, part: string): string => (isCarrierAd(ad) ? partOf(ad.type, part).name : careParts[part as CarePart]);
 
 export const yearsText = (years: number) => `${plural(years, 'year')} old`;
 
@@ -55,13 +78,13 @@ export const offersText = ({ state, offersLeft }: Pick<Talk, 'state' | 'offersLe
   (state === 'agreed' ? 'You have a deal' : state === 'over' ? 'The talk is over' : offersLeft === 0 ? 'No more offers' : plural(offersLeft, 'more offer'));
 
 /** What is worn, the worst first, and what all of it would cost. */
-export function repairsOf({ parts, repairs }: Findings) {
+export function repairsOf<P extends string>({ parts, repairs }: Findings<P>) {
   const list = repairs.map((r) => ({ ...r, percent: parts[r.part] ?? 100 })).toSorted((a, b) => a.percent - b.percent);
   return { list, price: list.reduce((sum, r) => sum + r.price, 0), minutes: list.reduce((sum, r) => sum + r.minutes, 0) };
 }
 
 /** What the seller has left out comes first, and then the worst parts. */
-export const partsOf = ({ parts, repairs }: Findings) => (Object.entries(parts) as [CarePart, number][]).map(([part, percent]) => {
+export const partsOf = <P extends string>({ parts, repairs }: Findings<P>, nameOf: (part: P) => string = (part) => careParts[part as CarePart]) => (Object.entries(parts) as [P, number][]).map(([part, percent]) => {
   const repair = repairs.find((r) => r.part === part);
-  return { part, name: careParts[part], percent, price: repair?.price ?? null, defect: repair?.defect ?? null };
+  return { part, name: nameOf(part), percent, price: repair?.price ?? null, defect: repair?.defect ?? null };
 }).toSorted((a, b) => Number(b.defect !== null) - Number(a.defect !== null) || a.percent - b.percent);

@@ -1,10 +1,18 @@
-import { useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import { type Driver, type Truck, dismiss, setDriver } from '../api';
 import { useCityName, useNames } from '../cities';
 import { Failed } from '../Failed';
 import { clock, exactMoney, plural } from '../format';
 import { useDecision } from '../hooks/useDecision';
 import type { Crew } from '../hooks/usePeople';
+import type { Lines } from '../lines/api';
+import { type Crew as Crews, type CrewMessage, readCrewMessages } from '../lines/crewApi';
+import { CrewInterview } from '../lines/CrewInterview';
+import { CrewMember, CrewRow } from '../lines/CrewMember';
+import { groupsOf, lineOfRole, roleName } from '../lines/crewWords';
+import { LearnJob } from '../lines/LearnJob';
+import { type Role, roles } from '../lines/roles';
+import { reloadCrew, useCrew } from '../lines/useCrew';
 import { Link } from '../Link';
 import { Split } from '../panels/Split';
 import { Trouble } from '../panels/Trouble';
@@ -19,9 +27,14 @@ import './people.css';
 import { isFree, isWithoutDriver, waitingNow } from './crew';
 
 interface Props {
-  /** The driver in the address. */
+  /** The driver in the address, or somebody from a train, a plane or a boat. */
   chosen?: number;
+  member?: number;
   isInterview: boolean;
+  /** The kind of work for which somebody is wanted. Without it, the drivers. */
+  job?: Role;
+  /** Null with a server that has no trains, planes and boats. */
+  lines: Lines | null;
   isPhone: boolean;
   crew: Crew;
   fleet: Truck[];
@@ -34,27 +47,40 @@ interface Props {
 }
 
 /** Everybody who drives for the company, and those who would like to. */
-export function People({ chosen, isInterview, isPhone, crew, fleet, balance, speed, now, onHired, onDismissed, onAssigned }: Props) {
+export function People({ chosen, member: memberId, isInterview, job, lines, isPhone, crew, fleet, balance, speed, now, onHired, onDismissed, onAssigned }: Props) {
   const { data, error, reload } = crew;
   const waiting = waitingNow(data, now);
   // The list may need a moment to know somebody who has just been hired.
   const [newest, setNewest] = useState<number | null>(null);
   // A large screen always shows somebody.
-  const isStart = chosen === undefined && !isInterview && !isPhone;
+  const isStart = chosen === undefined && memberId === undefined && !isInterview && !isPhone;
+  // Those who work on trains, planes and boats
+  const { crew: others } = useCrew();
+  const lineOf = (role: Role) => lines?.lines.find((l) => l.id === lineOfRole[role]);
+  const member = others?.members.find((m) => m.id === memberId);
+  const line = member && lineOf(member.role);
+  const jobs = roles.filter((r) => others && lineOf(r)?.carriers.length);
+  const askers = others?.applicants.filter((a) => a.until > now && jobs.includes(a.role)) ?? [];
+  const fresh = useFresh(others);
+  const everybody = [...waiting, ...askers];
   const driver = data?.drivers.find((d) => d.id === (isStart ? data.drivers[0]?.id : chosen));
   const showsInterview = isInterview || (isStart && (waiting.length > 0 || !driver));
+  // Whoever waits is shown first.
+  const wanted = job && jobs.includes(job) ? job : undefined;
+  const firstJob = waiting.length === 0 ? askers[0]?.role : undefined;
   const list = (
     <>
       {error && <Trouble what="The list of people" isOld={data !== null} error={error} onRetry={reload} />}
       {!data && !error && <p className="hint" role="status">Calling everybody together…</p>}
       {data && (
         <>
-          <Link to={{ panel: 'people', isInterview: true }} className={waiting.length > 0 ? 'to-interview is-waiting' : 'to-interview'} data-choice="interview" aria-current={showsInterview || undefined}>
-            <span className="faces" aria-hidden="true">{waiting.map((a) => <Face key={a.id} face={a.face} age={a.age} size={36} />)}</span>
-            <b>{waiting.length > 0 ? `${plural(waiting.length, 'person wants', 'people want')} to work for you` : 'Find a new driver'}</b>
-            <span>{waiting.length > 0 ? (data.applicantsUntil !== null && `They wait until ${clock(data.applicantsUntil)}`) : 'With a job advert'}</span>
+          <Link to={{ panel: 'people', isInterview: true, job: firstJob }} className={everybody.length > 0 ? 'to-interview is-waiting' : 'to-interview'} data-choice="interview" aria-current={showsInterview || undefined}>
+            <span className="faces" aria-hidden="true">{everybody.slice(0, 5).map((a) => <Face key={`${a.id}-${a.name}`} face={a.face} age={a.age} size={36} />)}</span>
+            <b>{everybody.length > 0 ? `${plural(everybody.length, 'person wants', 'people want')} to work for you` : jobs.length ? 'Find new people' : 'Find a new driver'}</b>
+            <span>{waiting.length > 0 ? (data.applicantsUntil !== null && `They wait until ${clock(data.applicantsUntil)}`) : askers.length > 0 ? `They wait until ${clock(Math.min(...askers.map((a) => a.until)))}` : 'With a job advert'}</span>
           </Link>
-          <h2>Your drivers</h2>
+          <h2>{others?.members.length ? 'Your people' : 'Your drivers'}</h2>
+          {!!others?.members.length && <h3 className="fleet-kind">Drivers</h3>}
           <ul className="crew">
             {data.drivers.map((d) => (
               <li key={d.id}>
@@ -66,17 +92,56 @@ export function People({ chosen, isInterview, isPhone, crew, fleet, balance, spe
               </li>
             ))}
           </ul>
+          {others && groupsOf.map(({ name, roles: some }) => {
+            const list = others.members.filter((m) => some.includes(m.role));
+            return list.length > 0 && (
+              <Fragment key={name}>
+                <h3 className="fleet-kind">{name}</h3>
+                <ul className="crew">{list.map((m) => <CrewRow key={m.id} member={m} line={lineOf(m.role)} said={fresh.find((x) => x.member === m.id)?.text} isChosen={m === member} now={now} />)}</ul>
+              </Fragment>
+            );
+          })}
         </>
       )}
     </>
   );
   return (
-    <Split id="people" list={list} about={showsInterview ? 'Job interview' : driver?.name ?? 'Driver'} isChosen={chosen !== undefined || isInterview} back="Everybody">
-      {!data ? <div className="scroll" /> : showsInterview ? <Interview people={data} waiting={waiting} vehicles={fleet.length} balance={balance} speed={speed} onReload={reload} onHired={(d) => { setNewest(d.id); onHired(d); }} />
-        : driver ? <Details key={driver.id} driver={driver} fleet={fleet} speed={speed} now={now} onReload={reload} onDismissed={onDismissed} onAssigned={onAssigned} />
+    <Split id="people" list={list} about={showsInterview ? 'Job interview' : member?.name ?? driver?.name ?? 'Driver'} isChosen={chosen !== undefined || memberId !== undefined || isInterview} back="Everybody">
+      {!data ? <div className="scroll" /> : showsInterview ? (
+        <>
+          {jobs.length > 0 && <KindOfWork jobs={jobs} chosen={wanted} waiting={(r) => (r ? askers.filter((a) => a.role === r) : waiting).length} />}
+          {wanted && others ? <CrewInterview key={wanted} role={wanted} line={lineOf(wanted)!} crew={others} balance={balance} speed={speed} now={now} />
+            : <Interview people={data} waiting={waiting} vehicles={fleet.length} balance={balance} speed={speed} onReload={reload} onHired={(d) => { setNewest(d.id); onHired(d); }} />}
+        </>
+      )
+        : memberId !== undefined ? (member && line ? <CrewMember key={member.id} member={member} line={line} messages={others!.messages.filter((m) => m.member === member.id)} now={now} onGone={reload} />
+          : <div className="scroll"><p className="hint" role="status">{others ? 'This person does not work for you.' : 'Calling everybody together…'}</p></div>)
+        : driver ? <Details key={driver.id} driver={driver} fleet={fleet} speed={speed} now={now} onReload={reload} onDismissed={onDismissed} onAssigned={onAssigned} school={lines && others && <LearnJob driver={driver} lines={lines} crew={others} balance={balance} onDone={reload} />} />
           : <div className="scroll"><p className="hint" role="status">{chosen === newest ? 'Shaking hands…' : 'This person does not work for you.'}</p></div>}
     </Split>
   );
+}
+
+/** The kinds of work, as the loads for trucks and vans stand beside each other. */
+function KindOfWork({ jobs, chosen, waiting }: { jobs: readonly Role[]; chosen: Role | undefined; waiting: (role: Role | undefined) => number }) {
+  return (
+    <nav className="kind-of-work" aria-label="Kind of work">
+      {[undefined, ...jobs].map((r) => <Link key={r ?? 'driver'} to={{ panel: 'people', isInterview: true, job: r }} className="plain" aria-current={r === chosen ? 'page' : undefined}>{r ? roleName[r] : 'Driver'}{waiting(r) > 0 && <><b aria-hidden="true">{waiting(r)}</b><span className="sr-only">, {waiting(r)} waiting</span></>}</Link>)}
+    </nav>
+  );
+}
+
+/** What the crews have said since the player was here last. Whoever sees it has read it, and it stays until the page is left. */
+function useFresh(crew: Crews | null): readonly CrewMessage[] {
+  const [fresh, setFresh] = useState<readonly CrewMessage[]>([]);
+  const unread = crew?.messages.filter((m) => !m.isRead) ?? [];
+  const newest = Math.max(0, ...unread.map((m) => m.id));
+  useEffect(() => {
+    if (!newest) return;
+    setFresh((old) => [...unread.filter((m) => !old.some((o) => o.id === m.id)), ...old]);
+    readCrewMessages(newest).then(reloadCrew, () => {});
+  }, [newest]);
+  return fresh;
 }
 
 function jobOf({ vehicleId, readyAt }: Driver, fleet: Truck[], now: number): string {
@@ -85,7 +150,7 @@ function jobOf({ vehicleId, readyAt }: Driver, fleet: Truck[], now: number): str
   return readyAt !== null && readyAt > now ? `${truck.name}, from ${clock(readyAt)}` : `${truck.name}${truck.trip ? ', on the road' : ''}`;
 }
 
-function Details({ driver, fleet, speed, now, onReload, onDismissed, onAssigned }: { driver: Driver; onReload: () => void } & Pick<Props, 'fleet' | 'speed' | 'now' | 'onDismissed' | 'onAssigned'>) {
+function Details({ driver, fleet, speed, now, onReload, onDismissed, onAssigned, school }: { driver: Driver; onReload: () => void; /** What else this driver can learn. */ school: ReactNode } & Pick<Props, 'fleet' | 'speed' | 'now' | 'onDismissed' | 'onAssigned'>) {
   const cityName = useCityName();
   const names = useNames();
   const { name, age, face, homeCity, wagePerHour, isOwner, canLeave, traits, trips, readyAt } = driver;
@@ -149,6 +214,7 @@ function Details({ driver, fleet, speed, now, onReload, onDismissed, onAssigned 
           </>
         )}
       </section>
+      {school}
       {canLeave && !isOwner && (
         <section>
           <h3>Part ways</h3>

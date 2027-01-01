@@ -9,6 +9,7 @@ import { goodsText } from '../freight';
 import { useDispatcher } from '../hooks/useDispatcher';
 import type { Market } from '../hooks/useMarket';
 import { Icon } from '../Icon';
+import type { Lines } from '../lines/api';
 import { loadEnds } from '../names';
 import { go, leave } from '../navigation';
 import { useOffer, useVehicleType } from '../panels/Freight';
@@ -33,6 +34,8 @@ interface Props {
   address: Address;
   market: Market;
   fleet: Truck[];
+  /** Own trains, planes and boats. Null where the server has none. */
+  lines?: Lines | null;
   balance: number | null;
   isPhone: boolean;
   /** Game hours per real hour. */
@@ -75,7 +78,7 @@ function PlanBoard({ address, market, fleet, truck, cities, homeCity, isPhone, s
 }
 
 /** All vehicles. */
-function AllBoard({ address, market, fleet, balance, isPhone, speed, now, onDone, onCancelled, onHired, onDismissed }: Props) {
+function AllBoard({ address, market, fleet, lines = null, balance, isPhone, speed, now, onDone, onCancelled, onHired, onDismissed }: Props) {
   const panel = useRef<HTMLElement>(null);
   const main = useRef<HTMLDivElement>(null);
   const timeline = useRef<HTMLDivElement>(null);
@@ -125,7 +128,7 @@ function AllBoard({ address, market, fleet, balance, isPhone, speed, now, onDone
         </header>
         {fleet.length === 0 ? <p className="hint" role="status">Calling your vehicles…</p> : (
           <div>
-            <Timeline ref={timeline} fleet={fleet} drafts={drafts} now={now} perHour={zooms[zoom]!} address={address} person={office.data?.person ?? null} picked={picked} over={drag?.over ?? null} onPick={(t) => { if (offer) go({ ...place, offer: offer.id, truck: t.id }); }} />
+            <Timeline ref={timeline} fleet={fleet} lines={lines} drafts={drafts} now={now} perHour={zooms[zoom]!} address={address} person={office.data?.person ?? null} picked={picked} over={drag?.over ?? null} onPick={(t) => { if (offer) go({ ...place, offer: offer.id, truck: t.id }); }} />
             <Legend />
           </div>
         )}

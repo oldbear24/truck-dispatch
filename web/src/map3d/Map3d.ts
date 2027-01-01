@@ -4,7 +4,7 @@ import {
   MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, Sphere, SRGBColorSpace, Texture, Vector3, WebGLRenderer,
 } from 'three';
 import { LngLat, type LngLatLike, type Map as MapLibre, Point } from 'maplibre-gl';
-import { isSlow, type OnLand, type SpotOnLand, type YardOnLand, yardsPlaced } from '../map/land';
+import { isSlow, type OnLand, type SpotOnLand, type TrainOnLand, type YardOnLand, yardsPlaced } from '../map/land';
 import type { Light } from '../yard/light';
 import { type Outdoors, under } from '../yard/models/materials';
 import { lightFor, natureOf, type Outside, type Season, weatherOf } from '../yard/outside';
@@ -20,16 +20,22 @@ import { isCalm } from '../motion';
 import { Showers } from '../ride/scene/showers';
 import type { Place } from './tile';
 import { Traffic } from './traffic';
+import { OwnTrains } from './ownTrains';
 import { Trains } from './trains';
+import { Berths } from './berths';
+import { freeSide, type Seat, viewFrom } from './seat';
 import { Spots } from './spots';
 import { yardId, Yards } from './yards';
 import type { Answer, Spot, Order } from './worker';
+import { later, soon, stepsAhead } from './ahead';
 
 // The land in 3D over the normal map. Its camera is always exactly the camera of the map, so signs on the map stay where they are.
 // Far away, only the map is there. Between two steps of the zoom, the land appears and the map tilts.
 
 /** Where the land begins to appear, and where it is all there. */
 export const [begins, whole] = [10.9, 11.6];
+/** So many pieces of land can be made before somebody gets there. */
+const mostAhead = 90;
 /** The map tilts from the first to the second one, up to so many degrees. */
 const tilts = { from: 10.6, to: 13.6, most: 60 };
 export const pitchAt = (zoom: number) => { const t = Math.max(0, Math.min(1, (zoom - tilts.from) / (tilts.to - tilts.from))); return tilts.most * t * t * (3 - 2 * t); };
@@ -82,6 +88,8 @@ export class Map3d {
   private shapes: Record<'fir' | 'leafy', BufferGeometry>;
   private traffic: Traffic;
   private trains: Trains;
+  private lines: OwnTrains;
+  ownTrains: readonly TrainOnLand[] = [];
   private planes: Planes;
   private yards: Yards;
   private showers: Showers;
@@ -89,6 +97,7 @@ export class Map3d {
   private falls = { rain: 0, snowfall: 0 };
   private drift = { sum: new Vector3(), last: new Vector3() };
   private spots: Spots;
+  private berths: Berths;
   private fleet = new Fleet();
   private routes = new Routes();
   private vehicles: readonly OnLand[] = [];
@@ -118,6 +127,7 @@ export class Map3d {
     const concrete = new MeshLambertMaterial({ color: '#9b9a92' });
     this.yards = new Yards(season, concrete);
     this.spots = new Spots(season, concrete);
+    this.berths = new Berths(season, concrete);
     this.showers = new Showers(matchMedia('(pointer: coarse)').matches);
     this.yards.list = yards;
     this.shapes = { fir: createShape('fir', false, false), leafy: createShape('leafy', false, natureOf(season).isBare) };
@@ -152,9 +162,10 @@ export class Map3d {
     this.plain.position.y = -60;
     this.traffic = new Traffic(this.skins.vehicles, this.isSmall ? 50 : 130);
     this.trains = new Trains(this.skins.vehicles, this.isSmall ? 1 : 4);
+    this.lines = new OwnTrains(this.skins.vehicles);
     this.planes = new Planes(this.skins.vehicles, this.isSmall ? 1 : 3, this.isSmall ? 1 : 2);
-    this.moving.add(this.trains.group, ...this.traffic.under, this.traffic.cars, this.traffic.trucks, this.traffic.own);
-    this.scene.add(this.showers.group, this.yards.group, this.spots.group, this.planes.group, this.fleet.group, this.routes.group, this.farLand, this.land, this.moving, this.plain, this.sun, this.sun.target, this.soft);
+    this.moving.add(this.trains.group, this.lines.group, ...this.traffic.under, this.traffic.cars, this.traffic.trucks, this.traffic.own);
+    this.scene.add(this.showers.group, this.yards.group, this.spots.group, this.berths.group, this.planes.group, this.fleet.group, this.routes.group, this.farLand, this.land, this.moving, this.plain, this.sun, this.sun.target, this.soft);
     this.scene.fog = new Fog('#ffffff', 1, 2);
     this.shine(12, { season });
     this.loop = this.loop.bind(this);
@@ -250,6 +261,8 @@ export class Map3d {
     this.yards.step(camera.position, base, lamps.value);
     this.spots.group.visible = this.land.visible;
     if (this.spots.step(camera.position, base)) this.isShadowOld = true;
+    this.berths.group.visible = this.land.visible;
+    if (this.berths.step(camera.position, base, performance.now() / 1000)) this.isShadowOld = true;
     const hasMoved = Math.hypot(middle.x - this.laid.x, middle.z - this.laid.z) > 1400;
     if ((this.areRoutesOld || hasMoved) && now - this.laid.at > 350) {
       this.areRoutesOld = false;
@@ -268,7 +281,7 @@ export class Map3d {
   /** Rain and snow are in a box around the camera. The higher it is, the larger the box, so that they always look the same. */
   private fall(seconds: number): void {
     const { camera, base, drift, showers } = this;
-    const size = camera.near * 20 / boxFor;
+    const size = (this.isSitting ? 5 : camera.near) * 20 / boxFor;
     const here = new Vector3(base.x + camera.position.x, camera.position.y, base.z + camera.position.z);
     const moved = here.clone().sub(drift.last).divideScalar(size);
     drift.last.copy(here);
@@ -309,7 +322,7 @@ export class Map3d {
     const zoom = this.map.getZoom();
     // Nobody looks at a map that is behind another page.
     if (this.map.getContainer().checkVisibility?.({ visibilityProperty: true }) === false) return;
-    const share = this.share = this.isOn ? Math.max(0, Math.min(1, (zoom - begins) / (whole - begins))) : 0;
+    const share = this.share = this.isOn ? (this.isSitting ? 1 : Math.max(0, Math.min(1, (zoom - begins) / (whole - begins)))) : 0;
     this.canvas.style.opacity = String(share);
     // Only see-through and never hidden, because a hidden map does not feel the mouse.
     this.map.getCanvas().style.opacity = share >= 1 ? '0' : '';
@@ -317,9 +330,15 @@ export class Map3d {
     const start = performance.now();
     // New land comes in small portions, so that nobody sees a jerk.
     if (this.come.length && now - this.taken > 14) { this.taken = now; this.take(this.come.shift()!); }
+    // The seat goes with its carrier, so the carrier comes first.
+    if (this.seat) {
+      if (Math.hypot(this.middle.x - this.base.x, this.middle.z - this.base.z) > 9000) this.settle();
+      this.showLines(seconds);
+    }
     this.look(zoom);
     this.traffic.own.visible = this.hasGuest;
     this.traffic.step(seconds, this.middle, Math.min(2600, this.reach), this.heightAt, this.base, (gate) => this.trains.isClosed(gate));
+    if (this.moving.visible && !this.seat) this.showLines(seconds);
     if (this.moving.visible) this.trains.step(seconds, this.traffic.quick, this.middle, Math.min(3800, this.reach), this.heightAt, this.base, this.vehicles.flatMap((v) => { const at = v.at(0); return at ? [this.toLand(at)] : []; }));
     this.planes.step(seconds, this.traffic.quick, this.middle, this.horizon * 0.6, this.heightAt, this.base, this.bright, this.lean);
     this.showGame(now, seconds);
@@ -332,6 +351,55 @@ export class Map3d {
     const average = (list: number[]) => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length);
     this.onNumbers({ blocks: this.blocks.size, waiting: this.orders.size, triangles: render.triangles, calls: render.calls, perPicture: average(this.times), perBlock: average(this.made) });
     this.times = [];
+  }
+
+  private showLines(seconds: number): void {
+    this.trains.own = this.lines.show(this.ownTrains, { toLand: this.toLand, heightAt: this.heightAt, deckAt: (x, z) => this.trains.deckAt(x, z), base: this.base, middle: this.middle, high: this.camera.position.y - (this.level ?? 0), lamps: lamps.value, berthAt: (id) => this.berths.siteOf(id), seconds });
+  }
+
+  private seat: Seat | null = null;
+  /** On which side of it one stands. It is chosen once, so that nobody is carried around the train. */
+  private side: 1 | -1 | null = null;
+  private satDown = 0;
+  private areCranesKnown = false;
+  /** Rides along on an own train, plane or boat, until it gets null. The map itself has to be near it, so that its land comes. */
+  sit(seat: Seat | null): void {
+    if (seat?.id !== this.seat?.id || seat?.kind !== this.seat?.kind) [this.side, this.satDown, this.areCranesKnown] = [null, performance.now(), false];
+    this.seat = seat;
+    this.lines.ridden = seat && `${seat.kind} ${seat.id}`;
+  }
+  /** Whether one already sees what the seat shows. Before that, its land is still on its way. */
+  get isSitting(): boolean { return this.seat !== null && this.lines.place !== null; }
+
+  /** The camera of somebody who rides along. */
+  private aimFromSeat(seat: Seat, place: Matrix4, high: number): { eye: Vector3; far: number; high: number; bearing: number } {
+    const { camera, base } = this;
+    // The land can hear of the cranes a little later. Whoever has turned the view already stays where they are.
+    if (this.side === null || (!this.areCranesKnown && seat.turn === 0 && performance.now() - this.satDown < 15_000)) {
+      const spot = new Vector3().setFromMatrixPosition(place);
+      const cranes = this.berths.nearest(spot.x + base.x, spot.z + base.z, 320);
+      this.areCranesKnown = cranes !== null;
+      this.side = freeSide(seat, place, cranes && { x: cranes.x - base.x, z: cranes.z - base.z });
+    }
+    const { eye, towards, fov, near } = viewFrom(seat, place, this.lines.lift, (x, z) => this.heightAt(x + base.x, z + base.z), this.side);
+    camera.fov = fov;
+    camera.near = near;
+    camera.far = 70_000;
+    camera.position.copy(eye);
+    if (seat.place === 'inside') camera.up.set(0, 1, 0).transformDirection(place);
+    else camera.up.set(0, 1, 0);
+    camera.lookAt(eye.clone().add(towards));
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    // The land is ordered around a place ahead of the eyes, and from high up it is further away.
+    const ground = this.heightAt(eye.x + base.x, eye.z + base.z) ?? this.level ?? eye.y;
+    const over = Math.max(0, eye.y - ground);
+    const far = 620 + over * 1.3;
+    const flat = new Vector3(towards.x, 0, towards.z).normalize().multiplyScalar(far * 0.8);
+    this.middle = { x: eye.x + base.x + flat.x, z: eye.z + base.z + flat.z };
+    this.level = this.heightAt(this.middle.x, this.middle.z) ?? ground;
+    this.lean = { x: 0, z: 0 };
+    return { eye: new Vector3(this.middle.x - base.x, this.level, this.middle.z - base.z), far, high, bearing: Math.atan2(towards.x, -towards.z) };
   }
 
   /** Where the own truck is, and where it drives to, in degrees with the clock from the north. */
@@ -364,6 +432,7 @@ export class Map3d {
       this.renderer.setSize(wide, high, false);
       camera.aspect = wide / high;
     }
+    if (this.seat && this.lines.place) return this.aimFromSeat(this.seat, this.lines.place, high);
     const centre = map.getCenter();
     const [tx, tz] = tileOf([centre.lng, centre.lat]);
     this.middle = { x: (tx - frame.left) * frame.size, z: (tz - frame.top) * frame.size };
@@ -466,7 +535,8 @@ export class Map3d {
     wanted.sort((p, q) => p.away - q.away);
     const now = performance.now();
     const perMetre = high / 2 / Math.tan((camera.fov * Math.PI) / 360);
-    const isCalm = this.last - this.moved > 240;
+    // The fine pictures of the distance have to wait for the land right in front of the eyes.
+    const isCalm = this.last - this.moved > 240 && (this.gaps.missing === 0 || !this.land.visible);
     for (const { x, y, away } of wanted) {
       const key = `far ${x} ${y}`;
       const shown = this.fars.get(key);
@@ -475,7 +545,7 @@ export class Map3d {
       // While the camera moves, a simple picture comes at once, and the fine one with every roof when it stands still.
       const pixels = !shown && !isCalm ? 512 : sharp > 480 && !this.isSmall ? 2048 : sharp > 230 ? 1024 : 512;
       if (this.empty.has(key) || this.orders.has(key) || this.orders.size >= this.workers.length * 2) continue;
-      if (!shown || (isCalm && pixels > shown.pixels)) this.tell({ do: 'far', key, x, y, pixels }, x);
+      if (!shown || (isCalm && pixels > shown.pixels)) this.tell({ do: 'far', key, x, y, pixels });
     }
     const most = this.isSmall ? 60 : 190;
     if (this.fars.size > most) for (const old of [...this.fars.values()].filter((f) => f.used < now).sort((p, q) => p.used - q.used).slice(0, Math.min(5, this.fars.size - most))) this.forgetFar(old);
@@ -531,13 +601,19 @@ export class Map3d {
     far.holes.needsUpdate = true;
   }
 
+  /** How many pieces of land the camera sees now, and how many of them are not there yet. */
+  gaps = { missing: 1, seen: 0 };
+
   private order(far: number, high: number): void {
     this.orderFar(high);
     // Single houses are worth it only from here on.
     this.land.visible = this.moving.visible = far < 11_500;
     // Without the single blocks, there may be no holes for them, or the ground would be missing.
     this.open.value = this.land.visible ? 1 : 0;
-    if (far > 10_800) return void (far > 13_000 && this.closeAll());
+    if (far > 10_800) {
+      this.gaps = { missing: 0, seen: 0 };
+      return void (far > 13_000 && this.closeAll());
+    }
     const { frame, camera, middle, reach } = this;
     const size = frame.size / perTile;
     const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -553,12 +629,15 @@ export class Map3d {
       if (isSeen || beside < size * 1.6) wanted.push({ key: `${i} ${k}`, column: i, row: k, away, isSeen });
     }
     wanted.sort((p, q) => p.away - q.away);
+    const seen = wanted.filter((w) => w.isSeen);
+    this.gaps = { missing: seen.filter((w) => !this.blocks.has(w.key) && !this.empty.has(w.key)).length, seen: seen.length };
     const now = performance.now();
     const keep = new Set<string>();
     // While the camera moves, only land comes that is missing. Everything finer waits until it stands still.
     const isCalm = this.last - this.moved > 240;
     let finest = 0;
-    const most = isCalm ? this.workers.length * 2 : 2;
+    // Whoever has just sat down needs the land around at once.
+    const most = isCalm || (this.seat && this.gaps.missing > 0) ? this.workers.length * 3 : 2;
     const perMetre = high / 2 / Math.tan((camera.fov * Math.PI) / 360);
     for (const { key, column, row, away } of wanted) {
       keep.add(key);
@@ -578,9 +657,10 @@ export class Map3d {
       const x = Math.floor(column / perTile);
       const y = Math.floor(row / perTile);
       const place = { key, x: x + frame.left, y: y + frame.top, column: column - x * perTile, row: row - y * perTile, pixels };
-      if (!shown || (isCalm && isNear && !shown.isNear)) this.tell({ do: 'block', ...place, isNear }, x);
-      else if (isCalm && pixels > shown.pixels && (pixels < 2048 || this.orders.size < 2)) this.tell({ do: 'paint', ...place }, x);
+      if (!shown || (isCalm && isNear && !shown.isNear)) this.tell({ do: 'block', ...place, isNear });
+      else if (isCalm && pixels > shown.pixels && (pixels < 2048 || this.orders.size < 2)) this.tell({ do: 'paint', ...place });
     }
+    this.orderAhead(keep, frustum, size, n, most);
     this.lowest = [...keep].reduce((low, key) => Math.min(low, this.blocks.get(key)?.low ?? Infinity), Infinity);
     if (this.lowest === Infinity) this.lowest = this.level ?? 0;
     // Old land goes when there is too much of it.
@@ -588,15 +668,70 @@ export class Map3d {
     if (this.blocks.size > room) for (const shown of [...this.blocks.values()].filter((s) => !keep.has(s.key)).sort((p, q) => p.used - q.used).slice(0, Math.min(4, this.blocks.size - room))) this.forget(shown);
   }
 
+  /**
+   * Somebody who rides along is somewhere else in some seconds, and the way is known. What one sees then is made when nothing else is missing.
+   * `keep` gets these blocks, so that they stay.
+   */
+  private orderAhead(keep: Set<string>, frustum: Frustum, size: number, n: number, most: number): void {
+    if (!this.seat || this.gaps.missing > 0) return;
+    const { frame, base, middle, level, reach } = this;
+    const steps = stepsAhead(this.seat, this.ownTrains, this.toLand, soon);
+    const sphere = new Sphere(new Vector3(), size * 0.85);
+    const next: { column: number; row: number; key: string }[] = [];
+    const known = new Set(keep);
+    for (const { x, z } of steps) {
+      const [a, b] = [Math.floor((middle.x + x) / size), Math.floor((middle.z + z) / size)];
+      const found: { column: number; row: number; key: string; away: number }[] = [];
+      for (let i = a - n; i <= a + n; i++) for (let k = b - n; k <= b + n; k++) {
+        const key = `${i} ${k}`;
+        if (known.has(key)) continue;
+        // It looks in the same direction as now, only from somewhere else.
+        sphere.center.set((i + 0.5) * size - base.x - x, level ?? 0, (k + 0.5) * size - base.z - z);
+        const away = Math.hypot((i + 0.5) * size - middle.x - x, (k + 0.5) * size - middle.z - z);
+        if (away > reach + size || !frustum.intersectsSphere(sphere)) continue;
+        known.add(key);
+        found.push({ column: i, row: k, key, away });
+      }
+      next.push(...found.sort((p, q) => p.away - q.away));
+    }
+    for (const { column, row, key } of next.slice(0, mostAhead)) {
+      keep.add(key);
+      if (this.blocks.has(key) || this.empty.has(key) || this.orders.has(key) || this.orders.size >= most) continue;
+      const [x, y] = [Math.floor(column / perTile), Math.floor(row / perTile)];
+      this.tell({ do: 'block', key, x: x + frame.left, y: y + frame.top, column: column - x * perTile, row: row - y * perTile, pixels: 256, isNear: false });
+    }
+    // A tile takes longest when nobody has planned it yet, so that comes even earlier.
+    if (this.orders.size) return;
+    for (const { x, z } of stepsAhead(this.seat, this.ownTrains, this.toLand, later)) {
+      const [i, k] = [Math.floor((middle.x + x) / frame.size), Math.floor((middle.z + z) / frame.size)];
+      const key = `plan ${i} ${k}`;
+      if (this.planned.has(key)) continue;
+      this.planned.add(key);
+      return this.tell({ do: 'plan', key, x: i + frame.left, y: k + frame.top });
+    }
+  }
+  private planned = new Set<string>();
+  /** Plans the tiles around some places. It goes on while nobody sees the map. */
+  prepare(at: readonly (readonly [lon: number, lat: number])[]): void {
+    const { size, left, top } = this.frame;
+    for (const { x, z } of at.map(this.toLand)) for (const dx of [-2400, 2400]) for (const dz of [-2400, 2400]) {
+      const [i, k] = [Math.floor((x + dx) / size), Math.floor((z + dz) / size)];
+      const key = `plan ${i} ${k}`;
+      if (this.planned.has(key)) continue;
+      this.planned.add(key);
+      this.tell({ do: 'plan', key, x: i + left, y: k + top });
+    }
+  }
+
   /** From far away, the simple tiles are enough, and the blocks can go. */
   private closeAll(): void {
     for (const shown of [...this.blocks.values()].slice(0, 6)) this.forget(shown);
   }
 
-  private tell(order: Exclude<Order, { do: 'begin' | 'spots' }>, column: number): void {
+  private tell(order: Exclude<Order, { do: 'begin' | 'spots' }>): void {
     this.orders.set(order.key, performance.now());
     // A tile always goes to the same worker, which already knows it.
-    this.workers[Math.abs(column + (order.y % 2)) % this.workers.length]!.postMessage(order);
+    this.workers[(order.x + (order.y % 2)) % this.workers.length]!.postMessage(order);
   }
 
   private take(answer: Answer): void {
@@ -608,6 +743,7 @@ export class Map3d {
 const sites = answer.sites.map((y) => ({ ...y, x: y.x + (answer.x - frame.left) * frame.size, z: y.z + (answer.y - frame.top) * frame.size }));
       this.yards.add(sites);
       this.spots.add(sites);
+      this.berths.add(sites);
       if (sites.length) yardsPlaced(this.map);
       return this.name(answer);
     }
@@ -617,6 +753,7 @@ const sites = answer.sites.map((y) => ({ ...y, x: y.x + (answer.x - frame.left) 
       return this.name(answer);
     }
     this.orders.delete(answer.key);
+    if (answer.did === 'planned') return;
     if (answer.did === 'nothing') return void this.empty.add(answer.key);
     const { key, picture, pixels } = answer;
     if (answer.did === 'paint') {
@@ -737,11 +874,14 @@ const sites = answer.sites.map((y) => ({ ...y, x: y.x + (answer.x - frame.left) 
     for (const shown of [...this.blocks.values()]) this.forget(shown);
     for (const far of [...this.fars.values()]) this.forgetFar(far);
     this.fleet.dispose();
+    this.lines.dispose();
     this.yards.dispose();
     this.spots.dispose();
     this.showers.dispose();
     this.routes.dispose();
     this.renderer.dispose();
+    // The browser gives a page only some of them, and does not know when nobody needs one any more.
+    this.renderer.forceContextLoss();
     this.canvas.remove();
   }
 }

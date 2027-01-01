@@ -1,0 +1,234 @@
+.carrier-pin {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px 3px 5px;
+  border: 2px solid #fff;
+  border-radius: 7px;
+  background: var(--paint);
+  color: #14202b;
+  font: 700 15px var(--plate);
+  box-shadow: 0 1px 5px rgb(0 0 0 / 50%);
+  cursor: pointer;
+}
+.carrier-pin svg { width: 20px; height: 20px; }
+.carrier-pin.is-trouble { outline: 3px solid var(--trouble, #ff6b52); }
+
+.lines-panel { overflow-y: auto; overflow-anchor: none; padding: 1.25rem 1.5rem 0; }
+.lines-page { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; max-width: 78rem; margin: 0 auto; }
+.lines-page > :last-child:not(.load-page) { padding-bottom: 1.5rem; }
+.lines-page header .hint { margin-top: 0.125rem; }
+.lines-page h3 { margin-bottom: 0.5rem; }
+.lines-page .buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.lines-page :is(.action, .plain) { min-height: 2.5rem; }
+.lines-panel .with-icon { display: inline-flex; gap: 0.25rem; align-items: center; margin-bottom: 0.5rem; }
+/* The way to the first money: one line, and the step of now is lit. */
+.first-trip { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+.first-trip li { display: flex; flex: 1 1 0; gap: 0.5rem; white-space: nowrap; align-items: center; padding: 0.5rem 0.75rem; color: var(--haze); background: var(--well); border: 1px solid var(--line); border-radius: 0.625rem; }
+.first-trip b { display: grid; flex: none; place-items: center; width: 1.625rem; height: 1.625rem; font: 700 1rem/1 var(--plate); background: var(--raised); border-radius: 50%; }
+.first-trip .is-done { color: var(--worn); }
+.first-trip .is-done b { color: var(--ink); background: var(--work); }
+.first-trip [aria-current] { font-weight: 700; color: var(--headlight); background: var(--raised); border-color: var(--amber); }
+.first-trip [aria-current] b { color: var(--ink); background: var(--amber); }
+/* Beside the vehicles and at the dealer */
+.line-link { display: flex; gap: 0.75rem; align-items: center; margin-top: 0.625rem; padding: 0.75rem 0.875rem; background: var(--sign-deep); border: 1px solid var(--route); border-radius: 0.75rem; }
+.line-link:hover { background: var(--sign); }
+.line-link span { display: grid; flex: 1; }
+.line-link b { font: 700 1.0625rem/1.3 var(--plate); }
+.line-link small { color: #c5d8f3; font-size: 0.9375rem; }
+.line-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.5rem; }
+.line-tabs a { display: flex; gap: 0.75rem; align-items: center; padding: 0.625rem 0.875rem; background: var(--asphalt); border: 1px solid var(--line); border-radius: 0.75rem; }
+.line-tabs a:hover { border-color: var(--haze); }
+.line-tabs .icon { width: 2rem; height: 2rem; }
+.line-tabs span { display: grid; }
+.line-tabs b { font: 700 1.25rem/1.2 var(--plate); }
+.line-tabs small { color: var(--haze); font-size: 0.9375rem; }
+.line-tabs [aria-current] { background: var(--sign); border-color: #fff; }
+.line-tabs [aria-current] small { color: #dbe8fb; }
+.carrier-card .plane-picture { max-width: 30rem; }
+.line-list { display: grid; gap: 0.625rem; margin-bottom: 0.5rem; }
+.line-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; padding: 0.875rem 1rem; background: var(--asphalt); border: 1px solid var(--line); border-radius: 0.875rem; }
+.line-card h3 { margin: 0 0 0.125rem; }
+
+.buy-carrier { max-width: 40rem; }
+.buy-carrier.is-first { max-width: none; padding: 1.25rem 1.5rem; border: 2px solid var(--amber); }
+.buy-carrier.is-first h3 { font-size: 1.75rem; }
+.buy-carrier.is-first > :not(.train-picture) { max-width: 44rem; }
+.buy-carrier.is-first .action { min-height: 3.25rem; padding-inline: 1.5rem; font-size: 1.125rem; }
+.line-head { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; justify-content: space-between; margin-bottom: 0.625rem; }
+.line-head h3 { margin: 0; font-size: 1.25rem; }
+.line-head .with-icon { margin: 0; }
+.line-head + .buy-carrier { margin-bottom: 0.625rem; }
+.stop-choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; padding: 0; border: 0; }
+.stop-choice legend { margin-bottom: 0.375rem; font-weight: 600; }
+.stop-choice label { display: grid; padding: 0.625rem 0.875rem; color: var(--haze); border: 1px solid var(--line); border-radius: 0.625rem; cursor: pointer; }
+.stop-choice label:has(:checked) { background: var(--sign); border-color: #fff; color: #dbe8fb; }
+.stop-choice label:has(:focus-visible) { outline: 3px solid var(--amber); outline-offset: 2px; }
+.stop-choice b { font: 700 1.125rem/1.3 var(--plate); color: var(--headlight); }
+
+.carrier-card h3 a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+.carrier-page { display: grid; gap: 0.75rem; }
+.carrier-page h2 { font-size: 1.5rem; }
+.carrier-page h2 small { margin-left: 0.25rem; font: 400 0.9375rem/1.3 var(--text); color: var(--haze); }
+.carrier-page .with-icon { justify-self: start; }
+.carrier-title { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
+.carrier-title .buttons { margin-left: auto; }
+.carrier-sign { padding: 0.0625rem 0.5rem; font: 700 1.0625rem/1.4 var(--plate); letter-spacing: 0.04em; color: #17212c; background: #f1efe6; border: 1px solid #0d141b; border-radius: 0.25rem; }
+.large-sign { text-align: center; }
+.large-sign .carrier-sign { font-size: 2.25rem; }
+.trips-of-it, .carrier-diary { display: grid; gap: 0.5rem; }
+.trips-of-it li { display: flex; gap: 1rem; justify-content: space-between; }
+.trips-of-it span, .carrier-diary li { display: grid; }
+.trips-of-it span:last-child { text-align: right; }
+.trips-of-it small, .carrier-diary small { color: var(--haze); font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+.carrier-diary { padding-left: 0.75rem; border-left: 2px solid var(--line); }
+.carrier-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; }
+.carrier-top .line-list { align-items: start; margin: 0; }
+.carrier-top .carrier-card { align-content: start; height: 100%; }
+.carrier-show { overflow: hidden; border: 1px solid var(--line); border-radius: 0.875rem; }
+@media (min-width: 64rem) { .carrier-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.carrier-page .its-look { display: flex; flex-wrap: wrap; gap: 0 0.5rem; align-content: start; }
+.carrier-page .its-look > :first-child { flex: 1 0 100%; }
+.carrier-page .its-look > .plain { margin-right: 0; }
+.carrier-page.diary section { align-content: start; margin-top: 0; }
+.carrier-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 0.625rem; align-items: start; }
+.aboard { display: grid; gap: 0.375rem; }
+.aboard li { display: flex; gap: 0.625rem; align-items: center; }
+.carrier-head { display: flex; flex-wrap: wrap; gap: 0.625rem 1.5rem; align-items: start; justify-content: space-between; }
+.carrier-head > div:first-child { flex: 1 1 24rem; }
+.carrier-head p { color: var(--haze); font-variant-numeric: tabular-nums; }
+.carrier-head p b { color: var(--headlight); }
+.way { display: grid; grid-template-columns: auto minmax(4rem, 1fr) auto; gap: 1rem; align-items: center; color: var(--haze); font-size: 0.9375rem; }
+.way div { position: relative; height: 0.25rem; background: var(--worn); border-radius: 0.125rem; }
+.way i { position: absolute; top: 50%; width: 1rem; height: 1rem; background: var(--amber); border: 2px solid #fff; border-radius: 50%; translate: -50% -50%; }
+
+.broken { display: grid; gap: 0.75rem; padding: 1rem; background: #3a2526; border: 2px solid var(--warn); border-radius: 0.875rem; }
+.broken h3 { display: flex; gap: 0.5rem; align-items: center; margin: 0; color: var(--warn); font-size: 1.25rem; }
+.broken .hint { color: #e8c9c2; }
+.help-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.625rem; }
+.help-ways button { display: grid; grid-template-columns: 1fr auto; gap: 0.125rem 1rem; padding: 0.75rem 1rem; text-align: left; background: var(--raised); border: 1px solid var(--worn); border-radius: 0.75rem; }
+.help-ways button:hover { border-color: #fff; }
+.help-ways b { font: 700 1.125rem/1.3 var(--plate); }
+.help-ways span { grid-row: 2; color: var(--haze); }
+.help-ways strong { grid-row: 1 / 3; grid-column: 2; align-self: center; font: 700 1.375rem/1 var(--plate); }
+
+.order-head { display: grid; grid-template-columns: 1.75rem minmax(0, 1fr) auto; gap: 0.25rem 0.875rem; align-items: center; }
+.order-head div { display: grid; }
+.order-head b, .offer-line b { font: 700 1.0625rem/1.3 var(--plate); }
+.order-head span, .offer-line span { color: var(--haze); font-size: 0.9375rem; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.order-pay { text-align: right; }
+.order-pay strong, .offer-line strong { font: 700 1.25rem/1.2 var(--plate); font-variant-numeric: tabular-nums; }
+.order-pay span.is-bad { color: var(--warn); }
+.order-pay .icon { width: 1rem; height: 1rem; margin-right: 0.25rem; vertical-align: -0.125rem; }
+/* Where the loads are, from the first customer to the last one. */
+.load-stages { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.25rem; }
+.load-stages li { position: relative; display: grid; align-content: start; justify-items: center; padding: 0.375rem 0.25rem; color: var(--worn); font-size: 0.875rem; line-height: 1.25; text-align: center; background: var(--well); border-radius: 0.375rem; }
+.load-stages b { font: 700 1.375rem/1.15 var(--plate); }
+.load-stages .is-here { color: var(--headlight); background: var(--sign-deep); }
+.load-stages small { color: #c5d8f3; font-size: 0.8125rem; }
+.need-trucks { display: grid; gap: 0.5rem; padding-top: 0.25rem; }
+.order-card > .quiet { justify-self: start; }
+.done-orders li { display: flex; flex-wrap: wrap; gap: 0 1rem; justify-content: space-between; padding: 0.375rem 0; border-top: 1px solid var(--line); }
+
+.offers-of-stops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+.offers-of-stops ul { display: grid; gap: 0.375rem; }
+.offer-line { display: grid; grid-template-columns: 1.75rem minmax(0, 1fr) auto auto; gap: 0.25rem 0.875rem; align-items: center; padding: 0.5rem 0.75rem; background: var(--asphalt); border: 1px solid var(--line); border-radius: 0.75rem; }
+.offer-line > div { display: grid; }
+.offer-line.is-taken { border-color: var(--route); }
+.offer-line.is-taken > :not(.plain) { opacity: 0.6; }
+
+@media (max-width: 64rem) {
+  .offers-of-stops { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 45rem) {
+  .lines-panel { padding: 0.875rem 0.75rem 0; }
+  .lines-page { gap: 1.125rem; }
+  .line-card { padding: 0.75rem; }
+  /* Only the stages with loads, one below the other. */
+  .load-stages { grid-template-columns: minmax(0, 1fr); }
+  .load-stages li { display: none; }
+  .load-stages .is-here { display: flex; gap: 0.5rem; align-items: baseline; justify-content: start; padding: 0.25rem 0.625rem; }
+  .order-head { grid-template-columns: 1.75rem minmax(0, 1fr); }
+  .order-pay { grid-column: 2; text-align: left; }
+  .offer-line { grid-template-columns: 1.75rem minmax(0, 1fr) auto; }
+  .offer-line > strong { grid-column: 2; }
+  .stop-choice { grid-template-columns: minmax(0, 1fr); }
+  .way { gap: 0.5rem; font-size: 0.8125rem; }
+  /* Only the step of now has its words. */
+  .first-trip li { flex: none; padding: 0.375rem; font-size: 0; }
+  .first-trip [aria-current] { flex: 1 1 100%; order: -1; font-size: 1rem; }
+}
+
+/* Energy in a plan, and the care of a carrier */
+.energy-part { display: grid; gap: 0.5rem; padding: 0.875rem 1rem; background: var(--asphalt); border: 1px solid var(--line); border-radius: 0.875rem; }
+.energy-part h3 { display: flex; gap: 0.5rem; align-items: center; margin: 0; }
+.energy-part label { display: grid; gap: 0.25rem; max-width: 30rem; color: var(--haze); }
+.energy-part label b { color: var(--headlight); }
+.energy-part input { width: 100%; accent-color: var(--amber); }
+.departures .is-cheap { color: #a5d6a7; }
+.departures .is-dear { color: var(--drought); }
+.care-now { margin: 0.875rem 0; }
+.care-now p + p { margin-top: 0.375rem; }
+.rule-fields { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin: 0.625rem 0; }
+.rule-fields select { padding: 0.25rem 0.5rem; font: inherit; color: var(--headlight); background: var(--raised); border: 1px solid var(--line); border-radius: 0.5rem; }
+.more-work { display: grid; gap: 0.375rem; margin-top: 1rem; }
+.more-work label { display: flex; gap: 0.75rem; align-items: start; padding: 0.625rem 0.75rem; background: var(--raised); border: 1px solid var(--line); border-radius: 0.75rem; cursor: pointer; }
+.more-work input { width: 1.25rem; height: 1.25rem; margin-top: 0.125rem; accent-color: var(--amber); }
+.more-work span { display: grid; }
+.more-work small { color: var(--haze); font-size: 0.9375rem; }
+.deal .load > .pair { display: contents; }
+.deal .stop-choice { margin-top: 1.25rem; }
+
+/* Freight: orders for trains, planes and boats beside the loads for trucks */
+.type-switch.has-lines { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(6, 1fr); }
+.type-switch.has-lines label { grid-column: span 3; }
+.type-switch.has-lines label.is-line { grid-column: span 2; }
+.first-line { margin-bottom: 0.75rem; }
+.board .cargo > .box { display: inline-block; width: 0.75rem; height: 0.5rem; margin-right: 0.375rem; border-radius: 2px; }
+.board .known.is-late { color: var(--warn); }
+.line-freight { display: grid; align-content: start; gap: 1rem; padding: 1.25rem; }
+.order-page { display: grid; gap: 1rem; max-width: 44rem; }
+.order-sum { margin: 0; }
+.order-sum strong { font: 700 1.5rem/1.2 var(--plate); }
+.order-way { display: grid; margin: 0; padding: 0; list-style: none; }
+.order-way > li { display: flex; gap: 0.625rem; align-items: center; padding: 0.375rem 0; }
+.order-way > li.is-leg { margin-left: 0.5625rem; padding: 0.5rem 0 0.5rem 1.25rem; color: var(--haze); border-left: 2px dashed var(--haze); }
+.next-steps { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.next-steps > li { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; justify-content: space-between; padding: 0.75rem 1rem; background: var(--well); border-radius: 0.75rem; }
+/* A train, a plane or a boat in the columns of a truck */
+.carrier-details .plan-head > * + * { margin-top: 1rem; }
+.next-step { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
+.carrier-details .plan-facts > :is(.crew-seats, .can-do) { margin-top: 1.5rem; }
+.carrier-details .plan-facts h3 { margin-bottom: 0.375rem; font-size: 1.125rem; }
+.carrier-details .running .sign h3 { margin: 0; font-size: 1.875rem; }
+.carrier-drawing { margin: 1rem 0; }
+.carrier-drawing > svg { display: block; width: 100%; max-width: 30rem; }
+.carrier-details .aboard { margin: 0.75rem 0; }
+.carrier-details .its-look { display: flex; flex-wrap: wrap; gap: 0 0.5rem; align-content: start; }
+.carrier-details .its-look > :first-child { flex: 1 0 100%; }
+.carrier-details .its-look > .plain { margin-right: 0; }
+.fleet-kind { margin: 1rem 0 0.25rem 0.5rem; font: 700 1rem/1.25 var(--plate); color: var(--haze); }
+.fleet-kind:first-child { margin-top: 0; }
+.line-freight .first-trip { display: grid; grid-template-columns: repeat(3, 1fr); }
+.of-lines { margin-top: 0.75rem; }
+.of-lines > summary { cursor: pointer; }
+/* An order pays more than a load, so its price needs more room */
+.board.of-orders li > * { grid-template-columns: 1fr auto minmax(5.25rem, max-content); }
+
+/* More orders that are taken with one click */
+.more-orders { display: grid; gap: 0.375rem; margin: 0; padding: 0; border: 0; }
+.more-orders legend { margin-bottom: 0.5rem; font-weight: 650; }
+.more-orders label { display: grid; grid-template-columns: auto auto 1fr auto; gap: 0.625rem; align-items: center; padding: 0.5rem 0.75rem; background: var(--well); border: 1px solid transparent; border-radius: 0.625rem; cursor: pointer; }
+.more-orders label.is-on { border-color: var(--amber); }
+.more-orders input { width: 1.25rem; height: 1.25rem; accent-color: var(--amber); }
+.more-orders .box { width: 1rem; height: 0.625rem; border-radius: 2px; }
+.more-orders span { display: grid; min-width: 0; }
+.more-orders small { color: var(--haze); font-size: 0.9375rem; }
+.order-page .buttons { position: sticky; z-index: 2; bottom: -1.5rem; margin: 0 -0.25rem -1.5rem; padding: 0.75rem 0.25rem 1.5rem; background: linear-gradient(to bottom, transparent, #141d26 0.75rem); }
+.bonus { max-width: none; padding: 0.625rem 0.875rem; background: #21382b; border-radius: 0.75rem; }
+.dealer-word { max-width: none; margin-top: 0.75rem; padding: 0.625rem 0.875rem 0.6875rem; background: #2a2618; border-left: 3px solid var(--amber); border-radius: 0.5rem; text-wrap: pretty; }
+.dealer-word b { display: block; font: 700 1rem/1.35 var(--plate); }
+.own-ways { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.625rem; }
+.own-ways .action { width: auto; }
+.loses { max-width: 24rem; margin: 0; font-weight: 600; color: var(--drought); text-wrap: pretty; }
+.loses small { display: block; font-weight: 400; color: var(--haze); }

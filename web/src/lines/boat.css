@@ -1,0 +1,22 @@
+/* The boat lies deeper with each load, and the river bed does not move. */
+.boat-picture { display: block; width: 100%; border-radius: 0.5rem; background: linear-gradient(#1b2a3a, #22384c); }
+.boat-picture .river { fill: #1f5d86; }
+.boat-picture .river-front { fill: #2b7bb0; opacity: 0.3; }
+.boat-picture .waves { fill: none; stroke: #9fd0ee; stroke-width: 2; }
+.boat-picture .bed { fill: #6d5a3d; stroke: #493b26; stroke-width: 2; }
+.boat-picture .under path { fill: none; stroke: #fff; stroke-width: 2; }
+.boat-picture .under text { fill: #fff; font: 700 16px var(--plate); paint-order: stroke; stroke: #12293a; stroke-width: 4px; }
+.boat-picture.is-stuck .under path { stroke: var(--warn); }
+.boat-picture.is-stuck .under text { fill: var(--warn); }
+
+.departures.water-days label { position: relative; padding: 0.5rem 2.25rem 0.625rem 0.75rem; }
+/* A gauge as on a bridge: how high the water stands. */
+.water-days .level { position: absolute; top: 0.625rem; right: 0.625rem; bottom: 0.625rem; display: flex; align-items: end; width: 0.875rem; overflow: hidden; background: #0a1016; border: 1px solid var(--worn); border-radius: 0.25rem; }
+.water-days .level i { width: 100%; background: #4aa3d8; border-top: 2px solid #d5ecfa; }
+.water-days .is-low .level i { background: var(--drought); }
+.water-days b { font-size: 1.625rem; }
+.water-days small { min-height: 2.6em; color: #c5d8e8; font-size: 0.875rem; line-height: 1.3; }
+.water-days .is-off { opacity: 0.62; cursor: default; }
+.river-words h3 { margin-bottom: 0; }
+.carrier-card .boat-picture { max-width: 40rem; }
+.buy-carrier .boat-picture { max-width: 44rem; }

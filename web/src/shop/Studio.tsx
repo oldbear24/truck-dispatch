@@ -10,7 +10,7 @@ import { Icon } from '../Icon';
 import { leave } from '../navigation';
 import { Trouble } from '../panels/Trouble';
 import { Bill, missing } from './Bill';
-import { paints } from './colours';
+import { ColourChoice } from './ColourChoice';
 import { change, type Draft, shownIn, startAgain, undo } from './draft';
 import { aimAt, aimAtSign, type Group, groupNames, groups, placesIn, whole } from './places';
 import { usePrice } from './usePrice';
@@ -156,25 +156,7 @@ function Colours({ vehicle, price, onPaint }: { vehicle: Vehicle; price?: number
   return (
     <>
       {price !== undefined && <p className="hint">New paint costs {money(price)}, for one colour or for all three.</p>}
-      {(Object.keys(paintNames) as (keyof Paint)[]).map((key) => {
-        const list = [{ name: 'As delivered', colour: standard[key] }, ...paints.filter((p) => p.colour !== standard[key])];
-        const isOwn = !list.some((p) => p.colour === paint[key]);
-        return (
-          <fieldset key={key} className="colours">
-            <legend>{paintNames[key]}</legend>
-            {list.map(({ name, colour }) => (
-              <label key={colour} title={name} style={{ background: colour }}>
-                <input type="radio" name={`colour-${key}`} className="sr-only" checked={paint[key] === colour} onChange={() => onPaint(key, colour, false)} />
-                <span className="sr-only">{name}</span>
-              </label>
-            ))}
-            <label className={isOwn ? 'own-colour is-own' : 'own-colour'} title="Any colour" style={isOwn ? { background: paint[key] } : undefined}>
-              <span className="sr-only">Any colour</span>
-              <input type="color" value={paint[key]} onChange={(e) => onPaint(key, e.target.value.toLowerCase(), true)} />
-            </label>
-          </fieldset>
-        );
-      })}
+      {(Object.keys(paintNames) as (keyof Paint)[]).map((key) => <ColourChoice key={key} id={key} legend={paintNames[key]} usual={standard[key]} colour={paint[key]} onPaint={(colour, isMoving) => onPaint(key, colour, isMoving)} />)}
     </>
   );
 }
