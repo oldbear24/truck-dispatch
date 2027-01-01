@@ -62,7 +62,7 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 	var mu sync.Mutex
 	keys, did, bad := 1000, map[string]int{}, map[string]int{}
 	nextKey := func() string { mu.Lock(); defer mu.Unlock(); keys++; return key(keys) }
-	fine := append(slices.Clone(fineToo), ErrOrderGone, ErrOrderOver, ErrLoadsMove, ErrLoadNotHere, ErrCarrierBusy, ErrDeparted, ErrNoQuestion, ErrCarrierLeased, ErrCarrierNotLeased, ErrLineFull)
+	fine := append(slices.Clone(fineToo), ErrOrderGone, ErrOrderOver, ErrLoadsMove, ErrLoadNotHere, ErrCarrierBusy, ErrDeparted, ErrNoQuestion, ErrCarrierLeased, ErrCarrierNotLeased, ErrLineFull, ErrAdGone, ErrTalkOver)
 	fine = append(fine, crewAnswers...)
 	note := func(what string, err error) bool {
 		mu.Lock()
@@ -103,6 +103,33 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 			}
 		}
 		switch n := r.IntN(100); {
+		case n < 9 && r.IntN(3) > 0: // the newspaper
+			ads, err := g.CarrierAds(ctx, company)
+			if !note("used", err) || len(ads) == 0 {
+				return
+			}
+			a := ads[r.IntN(len(ads))]
+			switch r.IntN(4) {
+			case 0:
+				for range twice {
+					_, err := g.CheckCarrierAd(ctx, company, a.ID, a.Check.Price, k)
+					note("used check", err)
+				}
+			case 1:
+				offer := (a.Price * sim.Money(70+r.IntN(31)) / 100) / sim.Euro * sim.Euro
+				for range twice {
+					_, err := g.OfferForCarrier(ctx, company, a.ID, &offer, k)
+					note("used offer", err)
+				}
+			default:
+				if a.Talk != nil {
+					a.Price = a.Talk.Price
+				}
+				for range twice {
+					_, err := g.BuyUsedCarrier(ctx, company, a.ID, a.Price, "", k)
+					note("used buy", err)
+				}
+			}
 		case n < 6:
 			d, err := g.CarrierDealer()
 			if !note("dealer", err) {
@@ -338,6 +365,12 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 				w.gift(w.ours, -taken)
 			}
 		}
+		if luck.IntN(4) == 0 { // somebody sells a used one
+			w.give(func(tx pgx.Tx) error {
+				_, err := w.putCarrierAd(ctx, tx, luck, sim.CarrierSellers[luck.IntN(len(sim.CarrierSellers))])
+				return err
+			})
+		}
 		var all sync.WaitGroup
 		for i := range 3 {
 			r, g := rand.New(rand.NewPCG(seed, uint64(round*100+i))), games[i%2]
@@ -389,7 +422,7 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 	for x, n := range bad {
 		t.Errorf("%d times: %s", n, x)
 	}
-	for _, what := range []string{"get rail", "get air", "get river", "take", "hire, far false", "hire, far true", "plan rail", "plan air", "plan river", "work", "set care", "cancel", "load for a truck", "load for a van",
+	for _, what := range []string{"get rail", "get air", "get river", "take", "hire, far false", "hire, far true", "plan rail", "plan air", "plan river", "work", "set care", "cancel", "used buy", "load for a truck", "load for a van",
 		"crew advert", "crew hire", "crew seat", "crew dismiss"} {
 		// The only driver of a van can have learned another job, and then all tries fail.
 		if n := did[what]; n == 0 && rounds >= 40 && (what != "load for a van" || did["("+what+")"] == 0) {
@@ -451,10 +484,12 @@ func (w *world) wantLinesFit(ctx context.Context) {
 			<> (SELECT sum(e.amount) FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.carrier_id = c.id AND m.kind NOT IN ('lease', 'deposit', 'sale'))`},
 		{"tanks that cannot be", `SELECT c.id::text FROM carrier c JOIN ` + models + ` ON m.id = c.model WHERE (c.tank IS NULL) <> (c.line = 'rail') OR c.tank > m.tank`},
 		{"planned trips with more fuel bought than there is", `SELECT t.id::text FROM carrier_trip t JOIN carrier c ON c.id = t.carrier_id WHERE t.state = 'planned' AND t.bought > c.tank`},
-		{"parts that got worse by some work", `SELECT x.id::text FROM carrier_work x WHERE x.becomes < x.was OR x.price = 0 AND x.done_by <> 'emergency'`},
+		{"parts that got worse by some work", `SELECT x.id::text FROM carrier_work x WHERE x.becomes < x.was OR x.price = 0 AND x.done_by NOT IN ('emergency', 'before')`},
 		{"trips that are over without their way", `SELECT t.id::text FROM carrier_trip t WHERE t.state = 'done' AND (t.meters IS NULL OR t.moved_ms IS NULL OR t.needs IS NULL)`},
 		{"loads that wait for money although somebody fetches them", `SELECT l.id::text FROM line_load l WHERE l.waits_for IS NOT NULL AND (l.state NOT IN ('far', 'stored') OR l.arrives_at IS NOT NULL)`},
 		{"loads that wait for money, and nobody looks again", `SELECT l.id::text FROM line_load l JOIN line_order o ON o.id = l.order_id WHERE l.waits_for IS NOT NULL AND o.state = 'taken' AND NOT EXISTS (SELECT FROM game_event e WHERE e.kind = 'line_go_on' AND e.done_at IS NULL AND (e.payload->>'companyId')::bigint = o.company_id)`},
+		{"used ones with a wrong service book", `SELECT c.id::text FROM carrier c WHERE c.before_meters > 0 AND NOT EXISTS (SELECT FROM carrier_work x WHERE x.carrier_id = c.id AND x.done_by = 'before')`},
+		{"defects that are repaired and still there", `SELECT c.id::text FROM carrier c WHERE c.defect IS NOT NULL AND EXISTS (SELECT FROM carrier_work x WHERE x.carrier_id = c.id AND x.what = c.defect->>'part' AND x.done_by IN ('you', 'rule'))`},
 		{"trips that stand longer than they take", `SELECT t.id::text FROM carrier_trip t WHERE (SELECT coalesce(sum((s->>'ms')::bigint), 0) FROM jsonb_array_elements(t.stays) s) >= t.drive_ms OR EXISTS (SELECT FROM jsonb_array_elements(t.stays) s WHERE (s->>'part')::float8 NOT BETWEEN 0 AND 1)`},
 		{"energy that costs more than its trip", `SELECT t.id::text FROM carrier_trip t WHERE t.energy_cost >= t.cost`},
 		{"own trips that were paid for such a load", `SELECT t.id::text FROM trip t JOIN freight f ON f.id = t.freight_id AND f.line_load IS NOT NULL JOIN money_transaction m ON m.trip_id = t.id AND m.kind = 'freight'`},

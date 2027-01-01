@@ -133,7 +133,7 @@ func (g *Game) AcquireCarrier(ctx context.Context, companyID int64, in CarrierPu
 		if isLease {
 			paid = 0
 		}
-		if id, err = g.receiveCarrier(ctx, tx, companyID, l, *model, in.Stop, name, paid); err != nil {
+		if id, err = g.receiveCarrier(ctx, tx, companyID, l, *model, in.Stop, name, paid, nil); err != nil {
 			return 0, err
 		}
 		a := about{carrier: &id, what: model.Name}
@@ -156,8 +156,8 @@ func (g *Game) AcquireCarrier(ctx context.Context, companyID int64, in CarrierPu
 }
 
 // receiveCarrier puts one at a stop that a company gets there, with a sign and something in its tank. The
-// price is 0 for a leased one.
-func (g *Game) receiveCarrier(ctx context.Context, tx pgx.Tx, companyID int64, l line, m sim.CarrierModel, stop string, name *string, price sim.Money) (id int64, err error) {
+// price is 0 for a leased one. One from an ad has its sign already.
+func (g *Game) receiveCarrier(ctx context.Context, tx pgx.Tx, companyID int64, l line, m sim.CarrierModel, stop string, name *string, price sim.Money, sign *string) (id int64, err error) {
 	c := l.kind.With(m.ID).Machine
 	if err := tx.QueryRow(ctx, `INSERT INTO carrier (company_id, line, number, model, name, stop, home, bought_at, price, meters, tank, care_up_to, goes_on)
 		VALUES ($1, $2, (SELECT coalesce(max(number), 0) + 1 FROM carrier WHERE company_id = $1 AND line = $2), $3, $4, $5, $5, $6, $7, 0, nullif($8, 0), $9, true) RETURNING id`, companyID, l.id, m.ID, name, stop, g.now(), int64(price), c.Energy.New, int64(c.UpTo)).Scan(&id); err != nil {
@@ -165,6 +165,10 @@ func (g *Game) receiveCarrier(ctx context.Context, tx pgx.Tx, companyID int64, l
 	}
 	if err := lockSigns(ctx, tx); err != nil {
 		return 0, err
+	}
+	if sign != nil {
+		_, err := tx.Exec(ctx, `UPDATE carrier SET sign = $2 WHERE id = $1`, id, *sign)
+		return id, err
 	}
 	return id, g.giveSign(ctx, tx, l, id, stop)
 }
@@ -185,6 +189,10 @@ func leaseOfCarrier(ctx context.Context, q querier, id int64) (*agreement, error
 // them.
 func (x condition) owedCare() (sum sim.Money) {
 	for i, p := range x.machine.Parts {
+		if x.defect.is(p.ID) {
+			sum += x.defect.Price
+			continue
+		}
 		sum += x.machine.ToKept(p, x.list[i])
 	}
 	return sum
@@ -196,7 +204,11 @@ func (g *Game) carrierValue(l line, c carrier, now condition, lease *agreement) 
 		return nil
 	}
 	age := g.clock.Game(g.now()).Sub(g.clock.Game(c.Bought))
-	return new(sim.ValueWith(l.kind.Usual().Value(c.Price, age, c.Meters), now.owedCare(), false))
+	value := l.kind.Usual().Value
+	if c.BeforeMeters > 0 {
+		value = l.kind.Usual().ValueUsed
+	}
+	return new(sim.ValueWith(value(c.Price, age, c.Meters), now.owedCare(), false))
 }
 
 // back is what of the deposit comes back today, and what the dealer keeps for payments and for care.
