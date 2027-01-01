@@ -10,6 +10,7 @@ import { BoatPicture } from './BoatPicture';
 import './load.css';
 import { CrewPart } from './CrewPart';
 import { EnergyPart } from './EnergyPart';
+import { GoOnPart } from './GoOnPart';
 import { Piles } from './Piles';
 import type { Paint } from './look';
 import { type Choice, chosenLoads, countBy, fill, type Pile, pilesAt } from './store';
@@ -37,6 +38,8 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const [atAnchor, setAtAnchor] = useState(false);
   /** The choice for the way. Null for the usual one. */
   const [mode, setMode] = useState<string | null>(null);
+  /** Whether hired trucks go on at the goal. Null for the choice of the last time. */
+  const [goOn, setGoOn] = useState<boolean | null>(null);
   const { run, isBusy: isSending, failure } = useDecision(`line-trip-${carrier.id}`);
   const model = line.models.find((m) => m.id === carrier.model);
   const stop = line.stops.find((s) => s.id === carrier.stop);
@@ -49,7 +52,7 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const piles = stop ? pilesAt(line, stop.id) : [];
   const closesAt = departsAt === null ? Infinity : departsAt - line.closesMs;
   const loads = chosenLoads(piles, choice, closesAt);
-  const wish = { loads, departsAt, ...(mode && { mode }), ...(line.energy && { fuel }), ...(carrier.crew && { atAnchor }) };
+  const wish = { loads, departsAt, ...(mode && { mode }), ...(goOn !== null && { goOn }), ...(line.energy && { fuel }), ...(carrier.crew && { atAnchor }) };
   // The player sees both ways through the night side by side. Each has its own question, so no answer ever stands at the other one.
   const sails = useQuote<BoatQuote>(carrier.id, goal ? { ...wish, ...(carrier.crew && { atAnchor: false }) } : null, line);
   const sleeps = useQuote<BoatQuote>(carrier.id, goal && carrier.crew ? { ...wish, atAnchor: true } : null, line);
@@ -106,6 +109,8 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
       <CrewPart quote={quote} seats={carrier.crew} night={{ atAnchor, other: (atAnchor ? sails : sleeps).quote, onChange: setAtAnchor }} />
 
       <EnergyPart line={line} energy={quote?.energy} effects={quote?.effects} fuel={fuel} onFuel={setFuel} />
+
+      <GoOnPart line={line} quote={quote} onChange={setGoOn} />
 
       <footer className="train-bill">
         <dl>

@@ -109,12 +109,12 @@ export function People({ chosen, member: memberId, isInterview, job, lines, isPh
     <Split id="people" list={list} about={showsInterview ? 'Job interview' : member?.name ?? driver?.name ?? 'Driver'} isChosen={chosen !== undefined || memberId !== undefined || isInterview} back="Everybody">
       {!data ? <div className="scroll" /> : showsInterview ? (
         <>
-          {jobs.length > 0 && <KindOfWork jobs={jobs} chosen={wanted} />}
+          {jobs.length > 0 && <KindOfWork jobs={jobs} chosen={wanted} waiting={(r) => (r ? askers.filter((a) => a.role === r) : waiting).length} />}
           {wanted && others ? <CrewInterview key={wanted} role={wanted} line={lineOf(wanted)!} crew={others} balance={balance} speed={speed} now={now} />
             : <Interview people={data} waiting={waiting} vehicles={fleet.length} balance={balance} speed={speed} onReload={reload} onHired={(d) => { setNewest(d.id); onHired(d); }} />}
         </>
       )
-        : memberId !== undefined ? (member && line ? <CrewMember key={member.id} member={member} line={line} messages={others!.messages.filter((m) => m.member === member.id)} now={now} />
+        : memberId !== undefined ? (member && line ? <CrewMember key={member.id} member={member} line={line} messages={others!.messages.filter((m) => m.member === member.id)} now={now} onGone={reload} />
           : <div className="scroll"><p className="hint" role="status">{others ? 'This person does not work for you.' : 'Calling everybody together…'}</p></div>)
         : driver ? <Details key={driver.id} driver={driver} fleet={fleet} speed={speed} now={now} onReload={reload} onDismissed={onDismissed} onAssigned={onAssigned} school={lines && others && <LearnJob driver={driver} lines={lines} crew={others} balance={balance} onDone={reload} />} />
           : <div className="scroll"><p className="hint" role="status">{chosen === newest ? 'Shaking hands…' : 'This person does not work for you.'}</p></div>}
@@ -123,10 +123,10 @@ export function People({ chosen, member: memberId, isInterview, job, lines, isPh
 }
 
 /** The kinds of work, as the loads for trucks and vans stand beside each other. */
-function KindOfWork({ jobs, chosen }: { jobs: readonly Role[]; chosen: Role | undefined }) {
+function KindOfWork({ jobs, chosen, waiting }: { jobs: readonly Role[]; chosen: Role | undefined; waiting: (role: Role | undefined) => number }) {
   return (
     <nav className="kind-of-work" aria-label="Kind of work">
-      {[undefined, ...jobs].map((r) => <Link key={r ?? 'driver'} to={{ panel: 'people', isInterview: true, job: r }} className="plain" aria-current={r === chosen ? 'page' : undefined}>{r ? roleName[r] : 'Driver'}</Link>)}
+      {[undefined, ...jobs].map((r) => <Link key={r ?? 'driver'} to={{ panel: 'people', isInterview: true, job: r }} className="plain" aria-current={r === chosen ? 'page' : undefined}>{r ? roleName[r] : 'Driver'}{waiting(r) > 0 && <><b aria-hidden="true">{waiting(r)}</b><span className="sr-only">, {waiting(r)} waiting</span></>}</Link>)}
     </nav>
   );
 }

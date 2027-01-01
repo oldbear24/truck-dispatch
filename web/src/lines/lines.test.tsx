@@ -1,10 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { Truck } from '../api';
-import type { Carrier, CarrierTrip, Line, LineOrder } from './api';
+import type { Carrier, CarrierTrip, Line, LineOrder, LineQuote } from './api';
 import { firstStep } from './FirstTrip';
 import { CarrierDetails } from './CarrierDetails';
 import { CarrierPanel, isWhole } from './CarrierPanel';
+import { GoOnPart } from './GoOnPart';
 import { LineFreight } from './LineFreight';
 import { TrainPicture } from './TrainPicture';
 
@@ -157,6 +158,13 @@ describe('loading a train', () => {
 
   it('is not possible while the train is away', () => {
     expect([carrier({}), carrier(null)].map((c) => isWhole({ panel: 'trucks', isLoad: true }, c))).toEqual([false, true]);
+  });
+
+  it('lets hired trucks go on at the goal, and says what that costs beside the price', () => {
+    const html = (goOn: LineQuote['goOn'], kind: Line['kind'] = 'train') => renderToStaticMarkup(<GoOnPart line={line({ kind, vehicle: kind === 'plane' ? 'van' : 'truck' })} quote={{ goOn } as LineQuote} onChange={() => {}} />);
+    expect(html({ isOn: true, loads: 12, price: 96_000 })).toMatch(/aria-checked="true".*Hired trucks go on by themselves.*They bring 12 loads to the customers.*€960 then, and it is not in the price of this trip/s);
+    expect(html({ isOn: false, loads: 1, price: 8_000 }, 'plane')).toMatch(/aria-checked="false".*Hired vans.*1 load waits in the store there until you send vans\. Hired ones would cost €80/s);
+    expect([html({ isOn: true, loads: 0, price: 0 }), html(undefined)]).toEqual(['', '']);
   });
 
   it('draws a wagon for each load, and a dashed one for what is still on a truck', () => {

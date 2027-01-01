@@ -19,7 +19,7 @@ import { kindOf, lowName, nameOf } from './words';
 const reload = () => { void reloadCrew(); void reloadLines(); };
 
 /** Somebody who works on a train, a plane or a boat, on the same page as a driver. */
-export function CrewMember({ member, line, messages, now }: { member: Member; line: Line; messages: readonly CrewMessage[]; now: number }) {
+export function CrewMember({ member, line, messages, now, onGone }: { member: Member; line: Line; messages: readonly CrewMessage[]; now: number; /** One of them can be with the drivers again. */ onGone: () => void }) {
   const cityName = useCityName();
   const { name, age, face, homeCity, role, wagePerHour, trips, knows, traits, wasDriver } = member;
   const carrier = line.carriers.find((c) => c.id === member.carrier);
@@ -32,6 +32,7 @@ export function CrewMember({ member, line, messages, now }: { member: Member; li
     setAsking(false);
     leave({ panel: 'people' });
     reload();
+    onGone();
   };
   const sit = async (on: number, seat: Seat) => { if (await giving.run([on, seat], (key) => setSeat(on, seat, member.id, key)) !== undefined) reload(); };
   const goes = wasDriver === null ? `Let ${name} go` : `Send ${name} back to the trucks`;

@@ -10,6 +10,7 @@ import './load.css';
 import { hourText, trainRisk } from './careWords';
 import { CrewPart } from './CrewPart';
 import { EnergyPart } from './EnergyPart';
+import { GoOnPart } from './GoOnPart';
 import { Piles } from './Piles';
 import type { Paint } from './look';
 import { type Choice, chosenLoads, countBy, countOf, fill, type Pile, pilesAt } from './store';
@@ -38,6 +39,8 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
   const [choice, setChoice] = useState<Choice>(new Map());
   /** The choice for the way. Null for the usual one. */
   const [mode, setMode] = useState<string | null>(null);
+  /** Whether hired trucks go on at the goal. Null for the choice of the last time. */
+  const [goOn, setGoOn] = useState<boolean | null>(null);
   const { run, isBusy: isSending, failure } = useDecision(`line-trip-${carrier.id}`);
   const model = line.models.find((m) => m.id === carrier.model);
   const stop = line.stops.find((s) => s.id === carrier.stop);
@@ -47,7 +50,7 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
   const piles = stop ? pilesAt(line, stop.id) : [];
   const closesAt = (departsAt ?? now) - line.closesMs;
   const loads = chosenLoads(piles, choice, closesAt);
-  const way = mode ? { mode } : {};
+  const way = { ...(mode && { mode }), ...(goOn !== null && { goOn }) };
   const { quote, error, isBusy } = useQuote(carrier.id, departsAt === undefined ? null : { loads, departsAt, ...way }, line);
   if (!stop || !goal || !model) return null;
 
@@ -56,7 +59,7 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
   const canPlan = quote !== null && !quote.why && !isBusy && !isSending;
   const plan = async () => {
     if (!canPlan) return;
-    if (await run([loads, quote.departsAt, mode, quote.cost], (key) => planTrip(carrier.id, { loads, departsAt: quote.departsAt, ...way }, quote.cost, key)) !== undefined) onPlanned();
+    if (await run([loads, quote.departsAt, way, quote.cost], (key) => planTrip(carrier.id, { loads, departsAt: quote.departsAt, ...way }, quote.cost, key)) !== undefined) onPlanned();
   };
   const isHeavy = quote !== null && quote.tonnes > model.maxTonnes;
   return (
@@ -88,6 +91,8 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
       <EnergyPart line={line} energy={quote?.energy} effects={quote?.effects} />
 
       {trainRisk(quote?.risks) && <p className="hint">{trainRisk(quote?.risks)}</p>}
+
+      <GoOnPart line={line} quote={quote} onChange={setGoOn} />
 
       <footer className="train-bill">
         <dl>

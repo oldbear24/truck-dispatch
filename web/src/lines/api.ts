@@ -55,6 +55,8 @@ export interface CarrierTrip {
   emergency: Emergency | null;
   /** Who is on board. */
   crew?: SeatOnTrip[];
+  /** Hired trucks bring its loads on as soon as it is there. */
+  goOn?: boolean;
   fuelKg?: number | null;
   /** Where it really ends: after a fire or in bad weather at another stop than `to`. */
   endsAt?: string;
@@ -240,6 +242,8 @@ export interface LineQuote {
   effects?: Effects;
   crew?: CrewQuote;
   way?: WayQuote;
+  /** `price` is paid at the goal and not with the trip. It is there also if it is off. */
+  goOn?: { isOn: boolean; loads: number; price: number };
   /** Of a train, a plane and a boat in their own words. Null for a train on an older server. */
   risks?: readonly { kind: string; chance: number; costsAtMost: number; lateAtMost: number }[] | null;
 }
@@ -247,7 +251,7 @@ export type BoatQuote = LineQuote & RiverQuote;
 /** A plan for a flight: a quote as for a train, and what a plane has more. */
 export type FlightQuote = LineQuote & AirQuote;
 /** What the player has chosen for a trip. For a plane, `departsAt` can be null for "as soon as everything is loaded", and `fuelKg` for the least fuel. */
-export interface TripWish { loads: readonly number[]; departsAt: number | null; fuelKg?: number | null; /** In the tank at the departure, in the unit of the line. Null for the least. */ fuel?: number | null; /** Only for a plane that stands at the other airport. */ to?: string; /** Only for a boat: at night it lies at anchor, instead of sailing with a second crew. */ atAnchor?: boolean; /** The choice for the way. Without it, the usual one. */ mode?: string }
+export interface TripWish { loads: readonly number[]; departsAt: number | null; fuelKg?: number | null; /** In the tank at the departure, in the unit of the line. Null for the least. */ fuel?: number | null; /** Only for a plane that stands at the other airport. */ to?: string; /** Only for a boat: at night it lies at anchor, instead of sailing with a second crew. */ atAnchor?: boolean; /** The choice for the way. Without it, the usual one. */ mode?: string; /** Hired trucks bring the loads on from the goal. Without it, as the last time. */ goOn?: boolean }
 export const quoteTrip = (carrier: number, wish: TripWish) => request<LineQuote>(`/api/carriers/${carrier}/quote`, wish);
 export const planTrip = (carrier: number, wish: TripWish, price: number, key: string) => request<unknown>(`/api/carriers/${carrier}/trips`, { key, ...wish, price });
 export const cancelTrip = (carrier: number, key: string) => request<unknown>(`/api/carriers/${carrier}/trips/cancel`, { key });

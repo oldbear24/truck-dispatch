@@ -12,7 +12,7 @@ import { whyItStands } from './stayWords';
 import { TrainPicture } from './TrainPicture';
 import { reloadLines } from './useLines';
 import { needs } from './waterWords';
-import { isOpenQuestion, kindOf, stopName } from './words';
+import { bringerOf, isOpenQuestion, kindOf, stopName } from './words';
 
 /** Only what is not as usual: it waits, it goes somewhere else, or something is still missing. Undefined on a quiet trip. */
 export function tripText(line: Line, carrier: Carrier, now: number): string | undefined {
@@ -75,6 +75,7 @@ export function CarrierTripPart({ line, carrier, paint, now }: { line: Line; car
         <dt>The trip costs</dt><dd>{money(trip.cost)}</dd>
       </dl>
       {loads.length > 0 && <ul className="aboard" aria-label="On board">{loads.map(({ order: o, count }) => <li key={o.id}><i className="box" style={{ background: paintOf(o.cargo) }} /><span>{cargoName(o.cargo)}, {plural(count, 'load')} of {o.tonnes} t</span></li>)}</ul>}
+      {trip.goOn && loads.length > 0 && <p className="hint">Hired {bringerOf(line)}s go on with the loads by themselves.</p>}
       {isPlanned && <button type="button" className="plain" aria-disabled={isBusy} onClick={() => void cancel()}>{isBusy ? 'One moment…' : `Cancel this trip, ${money(trip.cost)} back`}</button>}
       <Failed failure={failure} />
     </section>

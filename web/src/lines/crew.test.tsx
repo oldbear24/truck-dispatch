@@ -54,7 +54,7 @@ describe('the people of a carrier', () => {
   it('stand in one list, each job in one group', () => expect(groupsOf.flatMap((g) => g.roles)).toEqual([...roles]));
 
   it('have a page like a driver', () => {
-    const html = (m: Partial<Member>, messages: CrewMessage[] = []) => renderToStaticMarkup(<CrewMember member={{ ...marta, ...m }} line={line} messages={messages} now={now} />);
+    const html = (m: Partial<Member>, messages: CrewMessage[] = []) => renderToStaticMarkup(<CrewMember member={{ ...marta, ...m }} line={line} messages={messages} now={now} onGone={() => {}} />);
     expect(html({ traits: [{ id: 'saver', text: 'Lets it roll.' }] }, [{ id: 1, at: now, text: 'We are there!' } as CrewMessage])).toMatch(/Marta, 40.*Engine driver, at home in.*€17\.50 per hour.*12, 9 with Klara.*What you know about Marta.*Lets it roll\..*Klara.*Works on Klara.*What Marta says.*We are there!.*Part ways.*Let Marta go/s);
     expect(html({ carrier: null, seat: null, city: 'prague' })).toMatch(/A hired person sits there now.*Work on Klara/s);
     expect(html({ wasDriver: 5 })).toMatch(/Back to the trucks.*Send Marta back to the trucks/s);
