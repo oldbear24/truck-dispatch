@@ -94,6 +94,9 @@ const (
 	Refuel     SegmentKind = "refuel"      // fills up, at the beginning of a leg or at a stop
 	Check      SegmentKind = "check"       // the police weighs the vehicle
 	UnloadRest SegmentKind = "unload_rest" // waits for the truck that takes what is too heavy
+
+	Harbour SegmentKind = "harbour" // waits in a port for the ferry
+	AtSea   SegmentKind = "ferry"
 )
 
 // Way says which road a vehicle is on during a segment.
@@ -142,6 +145,7 @@ type Leg struct {
 	Shut   []Shut    // stops that are closed
 	Parks  []Parking // where it has waited because the player wanted that, by the way to there
 	Turn   *Turn     // nil to drive to the end
+	Sea    *Crossing // nil for nearly all
 }
 
 // Parking is a wait at a stop of a leg, after a break or rest that is due there, and
@@ -321,8 +325,11 @@ func (p *planner) add(k SegmentKind, d time.Duration) {
 		at = &p.aside
 	}
 	s.DriveFrom = *at
-	if k == Drive {
+	switch k {
+	case Drive:
 		*at += d
+	case AtSea:
+		*at += Landed
 	}
 	s.DriveTo, p.now = *at, s.End
 	if n := len(p.segments); n > 0 && k == Drive {
@@ -436,7 +443,8 @@ func (p *planner) drive(l Leg) *Turn {
 			p.at = Segment{} // back on the road
 		}
 		isMain := p.at.Way == Main
-		isThere := isMain && p.driven >= l.Drive
+		isInPort := isMain && l.Sea != nil && p.driven == l.Sea.At
+		isThere := isMain && p.driven >= l.Drive || isInPort
 		if isMain && p.driven == turn && l.Turn.AtOnce && p.isDone(l, hold) {
 			return l.Turn
 		}
@@ -449,7 +457,7 @@ func (p *planner) drive(l Leg) *Turn {
 				p.stand(l, onlyBreak)
 				continue
 			}
-			if len(l.Stops) > 0 && p.wayTo(l.Drive) > room {
+			if len(l.Stops) > 0 && p.wayTo(p.goal(l)) > room {
 				if stop = p.choose(l, room); stop < 0 && p.isBetterHere(l, onlyBreak) {
 					p.stand(l, onlyBreak)
 					continue
@@ -497,6 +505,10 @@ func (p *planner) drive(l Leg) *Turn {
 		if p.driven == turn {
 			return l.Turn
 		}
+		if isInPort {
+			p.cross(l)
+			continue
+		}
 		if isThere {
 			return nil
 		}
@@ -513,7 +525,7 @@ func (p *planner) drive(l Leg) *Turn {
 			p.leave(Around, b.Take, b.Back)
 			continue
 		}
-		next := l.Drive // or something on the road before it
+		next := p.goal(l) // or something on the road before it
 		if _, at := p.pump(l); at > 0 {
 			next = min(next, at)
 		}
@@ -547,6 +559,28 @@ func (p *planner) drive(l Leg) *Turn {
 			p.roll(way)
 		}
 	}
+}
+
+// goal is where the driver wants to get without looking any further: the port as long as the sea is ahead, or else the
+// end of the leg. He needs no place before that, because he can sleep on board.
+func (p *planner) goal(l Leg) time.Duration {
+	if l.Sea != nil && p.driven <= l.Sea.At {
+		return l.Sea.At
+	}
+	return l.Drive
+}
+
+// cross waits for the next ferry and goes with it.
+func (p *planner) cross(l Leg) {
+	came := p.now
+	if leaves := l.Sea.Leaves(p.now); leaves > p.now {
+		p.at.Stop = l.Sea.Stop
+		p.add(Harbour, leaves-p.now)
+		p.at = Segment{}
+	}
+	p.add(AtSea, l.Sea.Takes)
+	p.toDrive -= Landed
+	p.stood(p.now - came)
 }
 
 // wayTo is the driving time from here to a point of the leg.
@@ -634,7 +668,7 @@ func (p *planner) passes(l Leg, s Stop) bool {
 func (p *planner) choose(l Leg, room time.Duration) int {
 	best, least := -1, time.Duration(0)
 	for i, s := range l.Stops {
-		if s.At <= p.driven || s.At >= l.Drive || s.isAway() && (s.Back < s.At || s.Back > l.Drive) || !p.passes(l, s) {
+		if s.At <= p.driven || s.At >= p.goal(l) || s.isAway() && (s.Back < s.At || s.Back > p.goal(l)) || !p.passes(l, s) {
 			continue
 		}
 		way := p.wayTo(s.At)
@@ -705,7 +739,7 @@ func (p planner) getsOn(l Leg) bool {
 	p.hours.OnShift += p.rules.Break
 	p.extend()
 	room, onlyBreak := p.room()
-	if onlyBreak || p.wayTo(l.Drive) <= room {
+	if onlyBreak || p.wayTo(p.goal(l)) <= room {
 		return true
 	}
 	next := p.choose(l, room)
@@ -788,6 +822,11 @@ func (p *planner) park(d time.Duration) {
 		return
 	}
 	p.add(Park, d)
+	p.stood(d)
+}
+
+// stood counts a long time without any work.
+func (p *planner) stood(d time.Duration) {
 	switch {
 	case p.hours.OnShift == 0:
 	case d >= p.rules.DailyRest:
@@ -811,7 +850,7 @@ func (p *planner) dailyLimit() time.Duration {
 // the whole trip without a daily rest. Extensions are scarce, so they are not
 // spent otherwise.
 func (p *planner) extend() {
-	total := p.hours.DrivenToday + p.toDrive
+	total := p.hours.DrivenToday + p.untilSea()
 	if p.extended || p.hours.ExtensionsLeft <= 0 || total <= p.rules.DailyDrive || total > p.rules.ExtendedDailyDrive {
 		return
 	}
@@ -819,7 +858,33 @@ func (p *planner) extend() {
 	try.guess()
 	try.extended, try.isTrying, try.segments, try.before = true, true, nil, nil
 	try.finish()
-	p.extended = !slices.ContainsFunc(try.segments, func(s Segment) bool { return s.Kind == Rest })
+	for _, s := range try.segments {
+		if s.Kind == Rest {
+			return
+		}
+		if s.Kind == AtSea && try.legs[s.Leg].Sea.isRest(p.rules) {
+			break // what comes after it is another day
+		}
+	}
+	p.extended = true
+}
+
+// untilSea is the driving time that is left of the whole trip, or until a ferry on which the driver sleeps.
+func (p *planner) untilSea() time.Duration {
+	for i, l := range p.legs[p.leg:] {
+		switch {
+		case l.Sea == nil || !l.Sea.isRest(p.rules) || i == 0 && p.driven > l.Sea.At:
+			continue
+		case i == 0:
+			return p.wayTo(l.Sea.At)
+		}
+		behind := l.Drive - l.Sea.At
+		for _, x := range p.legs[p.leg+i+1:] {
+			behind += x.Drive
+		}
+		return p.toDrive - behind
+	}
+	return p.toDrive
 }
 
 func (p *planner) pause() {

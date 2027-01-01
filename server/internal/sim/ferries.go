@@ -1,0 +1,126 @@
+package sim
+
+import (
+	"math"
+	"slices"
+	"time"
+)
+
+// Two parts of the map that no road connects are two lands, and only ferries lead from one to the other. A way over the
+// sea is one leg like any other: the road to the port, the sea, and the road from the other port. The driving time
+// stands still at sea, so everything that happens on a road stays where it is.
+
+// FerryPort is where vehicles drive on board.
+type FerryPort struct {
+	ID       string // of a stop on the road, so that a vehicle can wait there or turn round
+	Name     string
+	Near     string // the village or part of the city
+	City     string // in which it lies
+	Land     string // the part of the map, empty for the mainland
+	Lon, Lat float64
+}
+
+// Sailing is when a ferry leaves one of its ports, every day.
+type Sailing struct {
+	LeavesAt time.Duration // after midnight, in game time
+	Takes    time.Duration
+}
+
+// Ferry connects two lands. Everything about it is here, and no other code knows one by its name.
+type Ferry struct {
+	ID     string // stored in the database, so it may never disappear
+	Name   string
+	Ports  [2]FerryPort
+	Sails  [2]Sailing // from each of them
+	Closes time.Duration
+	Way    [][2]float64 // of the ship, lon and lat, from the first port to the second one without both
+
+	Base, PerMetre Money // what a vehicle pays, by its length
+}
+
+// Ferries are all of them.
+var Ferries = []Ferry{{
+	ID: "travemuende-helsinki", Name: "Travemünde – Helsinki",
+	Ports: [2]FerryPort{
+		{ID: "ferry-travemuende", Name: "Skandinavienkai", Near: "Travemünde", City: "luebeck", Lon: 10.8594, Lat: 53.9426},
+		{ID: "ferry-vuosaari", Name: "Vuosaari Harbour", Near: "Vuosaari", City: "helsinki", Land: "finland", Lon: 25.1966, Lat: 60.2117},
+	},
+	// The real one leaves at 2:00 and 15:00. The game has one clock, and it is not that of Finland.
+	Sails:  [2]Sailing{{2 * time.Hour, 31 * time.Hour}, {14 * time.Hour, 31 * time.Hour}},
+	Closes: 90 * time.Minute,
+	Way: [][2]float64{{10.90, 53.99}, {11.20, 54.15}, {11.90, 54.45}, {12.30, 54.75}, {13.10, 54.95}, {14.20, 55.05}, {15.40, 55.25}, {16.90, 55.95}, {17.90, 56.80}, {18.90, 57.45},
+		{19.90, 58.20}, {21.00, 58.95}, {22.30, 59.35}, {23.80, 59.65}, {24.80, 59.90}, {25.10, 60.08}},
+	Base: 150 * Euro, PerMetre: 55 * Euro,
+}}
+
+// FerryByID returns one that exists.
+func FerryByID(id string) (Ferry, bool) {
+	i := slices.IndexFunc(Ferries, func(f Ferry) bool { return f.ID == id })
+	if i < 0 {
+		return Ferry{}, false
+	}
+	return Ferries[i], true
+}
+
+// FerriesBetween returns those from one land to another, and which of their ports is on the first side.
+func FerriesBetween(from, to string) (list []Ferry, side []int) {
+	for _, f := range Ferries {
+		for i := range f.Ports {
+			if f.Ports[i].Land == from && f.Ports[1-i].Land == to {
+				list, side = append(list, f), append(side, i)
+			}
+		}
+	}
+	return list, side
+}
+
+// Fare is what a vehicle pays that is so long, in metres.
+func (f Ferry) Fare(length float64) Money {
+	return Money(math.Round(float64(f.Base+Money(length*float64(f.PerMetre)))/float64(5*Euro))) * 5 * Euro
+}
+
+const (
+	// How long vehicles are, for a ferry. A truck without a trailer is much shorter.
+	truckLength = 16.5
+	headLength  = 6.5
+	vanLength   = 5.5
+	// CarLength is that of a small car.
+	CarLength = 4.0
+)
+
+// Length returns how long a vehicle of this type is on board.
+func (v VehicleType) Length(hasTrailer bool) float64 {
+	switch {
+	case v.ID == Van.ID:
+		return vanLength
+	case hasTrailer:
+		return truckLength
+	}
+	return headLength
+}
+
+// Crossing is the sea in the middle of a leg.
+type Crossing struct {
+	At     time.Duration // the driving time where the port is. The other port is Landed behind it.
+	Stop   int           // the port in the stops of the leg, counted from 1. 0 if it is not there.
+	First  time.Duration // when one of the ferries leaves, from the departure of the trip on. It can be long over.
+	Every  time.Duration // and all others, before and after it
+	Closes time.Duration // the port, before each of them
+	Takes  time.Duration
+}
+
+// Landed is how much driving time the sea has. It is only there so that a vehicle that has landed is at another point of
+// its road than one that still waits for the ferry.
+const Landed = time.Millisecond
+
+// Leaves returns when the first ferry leaves that a vehicle gets which comes to the port at some moment.
+func (c Crossing) Leaves(comes time.Duration) time.Duration {
+	n := (comes + c.Closes - c.First + c.Every - 1) / c.Every // rounded up, also below 0
+	if late := comes + c.Closes - c.First; late <= 0 {
+		n = late / c.Every
+	}
+	return c.First + n*c.Every
+}
+
+// isRest reports whether everybody on board sleeps long enough for a daily rest.
+func (c Crossing) isRest(r HoursRules) bool { return c.Takes >= r.DailyRest }
