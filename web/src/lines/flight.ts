@@ -1,5 +1,5 @@
 import type { LngLat } from '../map/style';
-import { taxiOf } from './ground';
+import { curveOf, placeOf, taxiOf } from './ground';
 import { type LinePart, metersAt, placeAt, type Way, wayOf } from './way';
 
 // How high a plane is on its way. The server only knows metres on the line, so this is only for the eye: much lower than in reality, or one would never see plane and land together.
@@ -46,6 +46,12 @@ export function circleAt([lon, lat]: LngLat, [dx, dy]: readonly [number, number]
 /** Whether a part is the time on the ground at the end of a flight. */
 const isStand = ({ off }: LinePart, isLast: boolean): boolean => isLast && !!off && metersBetween(off.from, off.to) < 1;
 
+/** Whether a part between a runway and the line comes down to it. Null if nobody knows the runway yet. */
+function landingAt({ off }: LinePart): boolean | null {
+  const begins = off?.runway && placeOf(off.runway)?.points?.[0];
+  return begins ? metersBetween(off.to, begins) < metersBetween(off.from, begins) : null;
+}
+
 /** Which way a plane flies now, and how far it is on it. Mostly that is its line, but it can also circle, or fly straight to another airport. */
 export function flightOf(parts: readonly LinePart[], line: Way, isBack: boolean, now: number): { way: Way; meters: number; isBack: boolean } {
   const i = parts.findLastIndex((p) => p.startsAt <= now);
@@ -68,6 +74,18 @@ export function flightOf(parts: readonly LinePart[], line: Way, isBack: boolean,
     const came = parts[i - 1]?.off?.from ?? [lon - 0.02, lat];
     if (isLast || now >= part.endsAt) return { way: wayOf([[lon, lat], [lon + 0.02, lat]], 1400), meters: 0, isBack: false };
     return circle([lon, lat], [2 * lon - came[0], 2 * lat - came[1]]);
+  }
+  const landsAt = part.off?.runway ? landingAt(part) : null;
+  if (part.off?.runway && landsAt !== null) {
+    // The take-off, the climb and so on are parts of one curve. Whoever turns back to the same runway begins another one.
+    const isSame = (p: LinePart | undefined) => !!p && p.off?.runway === part.off!.runway && landingAt(p) === landsAt;
+    let [first, last] = [i, i];
+    while (isSame(parts[first - 1])) first--;
+    while (isSame(parts[last + 1])) last++;
+    const goal = landsAt ? parts.slice(last + 1).find((p) => p.ground)?.ground?.way : undefined;
+    const curve = curveOf(part.off.runway, landsAt, goal ? placeOf(goal)?.points?.[0] : undefined);
+    const [begins, ends] = [parts[first]!.startsAt, parts[last]!.endsAt];
+    if (curve) return { way: curve, meters: curve.meters * Math.max(0, Math.min(1, (now - begins) / Math.max(1, ends - begins))), isBack: false };
   }
   if (part.off) {
     const meters = metersBetween(part.off.from, part.off.to);
