@@ -559,7 +559,7 @@ func (g *Game) beforeLeaving(l line, t carrierTrip, leg tripLeg) (parts []LinePa
 		}
 		parts = append(parts, p)
 	}
-	begins := t.departs.Add(-g.clock.Real(sim.Sooner(l.kind.Closes, t.cranes[0]))).Truncate(time.Millisecond)
+	begins := t.departs.Add(-g.clock.Real(l.kind.Sooner(l.kind.Closes, t.cranes[0]))).Truncate(time.Millisecond)
 	if l.kind.Air == nil {
 		var ground *PartGround
 		if p, ok := l.ground("track", t.from, leg.Starts); ok && leg.Starts > 0 {

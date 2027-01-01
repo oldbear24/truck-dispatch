@@ -521,6 +521,11 @@ func (g *Game) landViews(ctx context.Context, q querier, companyID int64, lineID
 	}
 	now, percent := g.now(), g.yardPrices()
 	for _, l := range lands {
+		habits, err := g.landHabitsOf(ctx, q, companyID, of, l.stop)
+		if err != nil {
+			return nil, err
+		}
+		day := g.energyAt(of, l.stop, sim.DayOfEnergy())
 		v := LandView{ID: l.id, Stop: l.stop, Size: l.size, GrowsSince: milli(l.growsSince), GrowsUntil: milli(l.growsUntil), Look: l.look, Owned: l.owned, IsAsleep: b != nil && b.isAsleep && l.isBuilt()}
 		if b != nil {
 			v.Books.Earns, v.Books.Costs = g.money(l.books.after(l.rate(percent), b.worked(b.next)))
@@ -536,7 +541,7 @@ func (g *Game) landViews(ctx context.Context, q querier, companyID int64, lineID
 					p.Site = &BuildingSite{x.Level + 1, x.Since.UnixMilli(), x.Until.UnixMilli(), backs(now, []building{x.building}, x.stopping)}
 				}
 				if x.Level > 0 {
-					p.Back, p.Does = []Back{{x.tearing(), nil}}, landDoes(x.What, x.Level, percent, of.kind)
+					p.Back, p.Does = []Back{{x.tearing(), nil}}, withSavings(landDoes(x.What, x.Level, percent, of.kind), habits.saves(of.kind, x.What, x.Level, day))
 					if x.What == sim.LineOffice {
 						if p.Saved, err = g.savedOn(ctx, q, l.id); err != nil {
 							return nil, err
@@ -555,13 +560,21 @@ func (g *Game) landViews(ctx context.Context, q querier, companyID int64, lineID
 	return list, nil
 }
 
+// withSavings adds what a building saves with what this company does, if that is anything.
+func withSavings(does map[string]int64, cents float64) map[string]int64 {
+	if n := wholeEuros(sim.Money(cents)); n > 0 {
+		does["saves"] = int64(n)
+	}
+	return does
+}
+
 // landDoes has only what a level does, so the names depend on the building.
 func landDoes(k sim.LandKind, level int, percent yardLevels, of sim.LineKind) map[string]int64 {
 	l := k.Level(level)
 	list := map[string]int64{"earns": int64(l.Earns) * percent.earnings / 100}
 	switch k {
 	case sim.Crane:
-		list["percentLess"] = int64(l.Quicker)
+		list["percentLess"] = int64(of.CraneLess(level))
 	case sim.GoodsShed:
 		list["loads"], list["percentMore"] = int64(l.Orders), sim.OwnLoadPercent
 		if level >= sim.CooledFrom && slices.ContainsFunc(of.Orders.Goods, func(c sim.Cargo) bool { return c.Trailer == sim.Reefer }) {
@@ -603,13 +616,18 @@ type LandPriceTerms struct {
 	PercentBack int       `json:"percentBack"`
 }
 
-// LandCatalogue returns what somebody can build at a stop. Nobody can say yet when it has paid for itself.
-func (g *Game) LandCatalogue(stop string) (LandCatalogue, error) {
+// LandCatalogue returns what a company can build at a stop, and how long that takes to pay for itself.
+func (g *Game) LandCatalogue(ctx context.Context, companyID int64, stop string) (LandCatalogue, error) {
 	i := slices.IndexFunc(g.lines, func(l line) bool { return slices.Contains(l.stops[:], stop) })
 	if i < 0 {
 		return LandCatalogue{}, fmt.Errorf("stop: %w", ErrNotFound)
 	}
 	of := g.lines[i].kind
+	habits, err := g.landHabitsOf(ctx, g.db, companyID, g.lines[i], stop)
+	if err != nil {
+		return LandCatalogue{}, err
+	}
+	day := g.energyAt(g.lines[i], stop, sim.DayOfEnergy())
 	percent := g.yardPrices()
 	c := LandCatalogue{Sizes: map[sim.YardSize]LandSizeTerms{}, Buildings: map[sim.LandKind][]LevelForSale{}, BillDays: sim.YardBillDays,
 		Stop: StopTerms{int(sim.StopFree.Minutes()), sim.StopLater}, Land: LandPriceTerms{percent.price(sim.LandPrice), sim.PercentBack}}
@@ -626,7 +644,8 @@ func (g *Game) LandCatalogue(stop string) (LandCatalogue, error) {
 	}
 	for _, kind := range sim.LandKinds {
 		for i, l := range kind.Levels() {
-			c.Buildings[kind] = append(c.Buildings[kind], LevelForSale{Price: percent.price(l.Price), Hours: l.Takes.Hours(), Costs: l.Costs * sim.Money(percent.costs) / 100, Does: landDoes(kind, i+1, percent, of)})
+			c.Buildings[kind] = append(c.Buildings[kind], LevelForSale{Price: percent.price(l.Price), Hours: l.Takes.Hours(), Costs: l.Costs * sim.Money(percent.costs) / 100,
+				Does: withSavings(landDoes(kind, i+1, percent, of), habits.saves(of, kind, i+1, day)), PaysBackDays: habits.landPaysBack(of, kind, i+1, day, percent)})
 		}
 	}
 	return c, nil

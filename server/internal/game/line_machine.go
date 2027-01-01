@@ -134,6 +134,11 @@ type crewFactors struct{ Energy, Wear float64 }
 // go up and down with the fuel for trucks in the same city. Current depends on the country and on the
 // hour.
 func (g *Game) energyPrice(l line, stop string, departs time.Time) sim.Money {
+	return g.energyAt(l, stop, sim.EnergyHours[g.clock.Game(departs).UTC().Hour()])
+}
+
+// energyAt is the same for an hour that costs so many percent. Only current cares about that.
+func (g *Game) energyAt(l line, stop string, hour int) sim.Money {
 	e, city := l.kind.Machine.Energy, g.atlas.cityOf(stop)
 	if l.alternate != nil && stop == l.alternate.ID { // no world has it as a place
 		city = l.alternate.City
@@ -146,7 +151,7 @@ func (g *Game) energyPrice(l line, stop string, departs time.Time) sim.Money {
 		if !ok {
 			percent = 100
 		}
-		return (e.Price*sim.Money(percent)*sim.Money(sim.EnergyHours[g.clock.Game(departs).UTC().Hour()]) + 5_000) / 10_000
+		return (e.Price*sim.Money(percent)*sim.Money(hour) + 5_000) / 10_000
 	}
 	now := g.pricesOn(g.clock.Day(g.now())).in(city)
 	return (e.Price*now + g.rates().FuelPerLitre/2) / g.rates().FuelPerLitre

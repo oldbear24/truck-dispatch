@@ -71,29 +71,29 @@ func landLevels(list ...LandLevel) []LandLevel {
 
 var landBuildings = map[LandKind][]LandLevel{
 	Crane: landLevels(
-		LandLevel{Price: 9_000 * Euro, Costs: 60 * Euro, Earns: 320 * Euro, Quicker: 25},
-		LandLevel{Price: 9_000 * Euro, Costs: 110 * Euro, Earns: 620 * Euro, Quicker: 40},
-		LandLevel{Price: 16_000 * Euro, Costs: 190 * Euro, Earns: 1_150 * Euro, Quicker: 50},
+		LandLevel{Price: 9_000 * Euro, Costs: 60 * Euro, Earns: 340 * Euro, Quicker: 25},
+		LandLevel{Price: 9_000 * Euro, Costs: 110 * Euro, Earns: 670 * Euro, Quicker: 40},
+		LandLevel{Price: 16_000 * Euro, Costs: 190 * Euro, Earns: 1_250 * Euro, Quicker: 50},
 	),
 	GoodsShed: landLevels(
-		LandLevel{Price: 7_000 * Euro, Costs: 40 * Euro, Earns: 120 * Euro, Orders: 1},
-		LandLevel{Price: 7_000 * Euro, Costs: 70 * Euro, Earns: 250 * Euro, Orders: 2},
-		LandLevel{Price: 11_000 * Euro, Costs: 140 * Euro, Earns: 520 * Euro, Orders: 3},
+		LandLevel{Price: 12_000 * Euro, Costs: 40 * Euro, Earns: 290 * Euro, Orders: 1},
+		LandLevel{Price: 10_000 * Euro, Costs: 70 * Euro, Earns: 495 * Euro, Orders: 2},
+		LandLevel{Price: 12_500 * Euro, Costs: 140 * Euro, Earns: 865 * Euro, Orders: 3},
 	),
 	Works: landLevels(
-		LandLevel{Price: 8_000 * Euro, Costs: 50 * Euro, Earns: 120 * Euro, PartsOff: 25, WorkQuicker: 30, Carriers: 1},
-		LandLevel{Price: 9_000 * Euro, Costs: 90 * Euro, Earns: 330 * Euro, PartsOff: 30, WorkQuicker: 50, Carriers: 1},
-		LandLevel{Price: 15_000 * Euro, Costs: 160 * Euro, Earns: 750 * Euro, PartsOff: 35, WorkQuicker: 70, Carriers: 2},
+		LandLevel{Price: 8_600 * Euro, Costs: 50 * Euro, Earns: 220 * Euro, PartsOff: 10, WorkQuicker: 30, Carriers: 1},
+		LandLevel{Price: 7_500 * Euro, Costs: 90 * Euro, Earns: 435 * Euro, PartsOff: 15, WorkQuicker: 50, Carriers: 1},
+		LandLevel{Price: 11_000 * Euro, Costs: 160 * Euro, Earns: 780 * Euro, PartsOff: 20, WorkQuicker: 70, Carriers: 2},
 	),
 	LineOffice: landLevels(
-		LandLevel{Price: 4_000 * Euro, Costs: 20 * Euro, Earns: 60 * Euro, TrucksOff: 1},
-		LandLevel{Price: 5_000 * Euro, Costs: 40 * Euro, Earns: 170 * Euro, TrucksOff: 2},
-		LandLevel{Price: 6_000 * Euro, Costs: 70 * Euro, Earns: 300 * Euro, TrucksOff: 3},
+		LandLevel{Price: 5_700 * Euro, Costs: 20 * Euro, Earns: 140 * Euro, TrucksOff: 1},
+		LandLevel{Price: 6_500 * Euro, Costs: 40 * Euro, Earns: 310 * Euro, TrucksOff: 2},
+		LandLevel{Price: 7_500 * Euro, Costs: 70 * Euro, Earns: 520 * Euro, TrucksOff: 3},
 	),
 	EnergyStore: landLevels(
 		LandLevel{Price: 5_000 * Euro, Costs: 40 * Euro, Earns: 150 * Euro, Fillings: 1, PercentOff: 4},
-		LandLevel{Price: 5_500 * Euro, Costs: 70 * Euro, Earns: 290 * Euro, Fillings: 2, PercentOff: 6},
-		LandLevel{Price: 10_000 * Euro, Costs: 140 * Euro, Earns: 620 * Euro, Fillings: 4, PercentOff: 8},
+		LandLevel{Price: 5_500 * Euro, Costs: 70 * Euro, Earns: 310 * Euro, Fillings: 2, PercentOff: 6},
+		LandLevel{Price: 10_000 * Euro, Costs: 140 * Euro, Earns: 630 * Euro, Fillings: 4, PercentOff: 8},
 	),
 }
 
@@ -103,8 +103,9 @@ const OwnLoadPercent = 3
 // Levels returns all levels of a building, beginning with 1.
 func (k LandKind) Levels() []LandLevel { return landBuildings[k] }
 
-// trainFilling is what a usual train needs for one trip, because it has no tank.
-const trainFilling = 10_000 // kWh
+// trainFilling is for a train, which has no tank. It is a part of what one needs for a trip: with all of it, somebody
+// who orders each day would get the whole store back in a few days.
+const trainFilling = 2_000 // kWh
 
 // Filling is what goes into the usual carrier of a line, as the measure for an energy store.
 func (k LineKind) Filling() int {
@@ -114,14 +115,40 @@ func (k LineKind) Filling() int {
 	return k.Machine.Energy.Tank
 }
 
+// CraneLess is how many percent less time it takes to load and to unload with a crane of this level. A boat is not any
+// quicker: somebody who leaves it without thinking would only go more often with fewer loads. It has its own berth.
+func (k LineKind) CraneLess(level int) int {
+	if k.Water != nil {
+		return 0
+	}
+	return Crane.Level(level).Quicker
+}
+
 // Sooner is how long loading or unloading takes with a crane of this level.
-func Sooner(usual time.Duration, crane int) time.Duration {
-	return usual * time.Duration(100-Crane.Level(crane).Quicker) / 100
+func (k LineKind) Sooner(usual time.Duration, level int) time.Duration {
+	return usual * time.Duration(100-k.CraneLess(level)) / 100
 }
 
 // Later is the usual time again.
-func Later(sooner time.Duration, crane int) time.Duration {
-	return sooner * 100 / time.Duration(100-Crane.Level(crane).Quicker)
+func (k LineKind) Later(sooner time.Duration, level int) time.Duration {
+	return sooner * 100 / time.Duration(100-k.CraneLess(level))
+}
+
+// ShedEvery is the time from one look for own orders to the next, in game time.
+func (k LineKind) ShedEvery() time.Duration {
+	if k.Air != nil {
+		return 2 * NewOwnLoads
+	}
+	return NewOwnLoads
+}
+
+// DayOfEnergy is what current costs on average over a day, in percent.
+func DayOfEnergy() int {
+	sum := 0
+	for _, x := range EnergyHours {
+		sum += x
+	}
+	return (sum + len(EnergyHours)/2) / len(EnergyHours)
 }
 
 // Level returns one of them. Without a building, that is one that does nothing.

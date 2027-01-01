@@ -22,8 +22,8 @@ func (s *server) addLands(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/line-lands/{id}/tank", s.signedIn(s.orderEnergy))
 }
 
-func (s *server) landCatalogue(w http.ResponseWriter, r *http.Request, _ account.Me) {
-	c, err := s.game.LandCatalogue(r.URL.Query().Get("stop"))
+func (s *server) landCatalogue(w http.ResponseWriter, r *http.Request, me account.Me) {
+	c, err := s.game.LandCatalogue(r.Context(), me.Company.ID, r.URL.Query().Get("stop"))
 	reply(w, r, c, err)
 }
 

@@ -204,7 +204,7 @@ func (l *ownLine) openTo(stop int, isOwn bool) (n int) {
 // newOwn lets the customers of the shed come, as those of a warehouse do.
 func (l *ownLine) newOwn(now time.Duration) {
 	o := l.usual.Orders.OfShed()
-	for ; l.own <= now; l.own += sim.NewOwnLoads {
+	for ; l.own <= now; l.own += l.usual.ShedEvery() {
 		for l.openTo(0, true) < l.does(0, sim.GoodsShed).Orders {
 			x := lineOffer{first: l.road(), last: l.road(), isOwn: true}
 			x.LineOrder = o.New(l.rng, o.Goods[l.rng.IntN(len(o.Goods))], l.meters, x.first+x.last, false)
@@ -303,7 +303,7 @@ func (l *ownLine) visit(now time.Duration) (costs sim.Money) {
 		loads, tonnes, trucks, brings, ready = loads+o.Loads, tonnes+more, trucks+price*sim.Money(o.Loads), brings+l.net(o)*sim.Money(o.Loads), max(ready, now+drive)
 	}
 	quicker := func(stop int, d time.Duration) time.Duration {
-		return d * time.Duration(100-l.does(stop, sim.Crane).Quicker) / 100
+		return d * time.Duration(100-l.kind.CraneLess(l.land[sim.Crane]*(1-stop))) / 100
 	}
 	departs := ready + quicker(l.at, l.kind.Closes)
 	if every := l.kind.Every; every > 0 {

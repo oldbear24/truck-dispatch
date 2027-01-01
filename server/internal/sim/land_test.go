@@ -27,7 +27,8 @@ func TestLandNumbersMakeSense(t *testing.T) {
 	for _, k := range sim.LandKinds {
 		before := sim.LandLevel{}
 		for i, l := range k.Levels() {
-			if l.Price < before.Price || l.Takes <= before.Takes || l.Costs <= before.Costs || l.Earns-l.Costs <= before.Earns-before.Costs || k.Level(i+1) != l ||
+			// A higher level can be cheaper than the one below it: the measured prices follow from what each one brings on top.
+			if l.Price <= 0 || l.Takes <= before.Takes || l.Costs <= before.Costs || l.Earns-l.Costs <= before.Earns-before.Costs || k.Level(i+1) != l ||
 				l.Quicker < before.Quicker || l.Orders < before.Orders || l.PartsOff < before.PartsOff || l.WorkQuicker < before.WorkQuicker || l.TrucksOff < before.TrucksOff || l.Fillings < before.Fillings || l.PercentOff < before.PercentOff {
 				t.Errorf("level %d of the %s = %+v", i+1, k, l)
 			}

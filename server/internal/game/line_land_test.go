@@ -218,7 +218,7 @@ func TestLandSleepsWithoutMoney(t *testing.T) {
 	w.ok(w.buildsOn(id, "1", sim.LineOffice, 2))
 	w.passGame(17 * time.Hour)
 	// Others pay in the office as well. So that it costs something, nobody does now.
-	w.exec(`UPDATE line_land SET costs = $1`, int64(100*sim.Euro)*w.between())
+	w.exec(`UPDATE line_land SET costs = $1`, int64(500*sim.Euro)*w.between())
 	w.gift(w.ours, -sim.Overdraft-w.cash())
 	w.waitUntil(w.lands()[0].Books.NextAt)
 	if v := w.lands()[0]; !v.IsAsleep || v.Books.Costs <= v.Books.Earns || w.cash() != -sim.Overdraft {
@@ -292,10 +292,10 @@ func TestLandOnTheMap(t *testing.T) {
 	if n, err := w.YardNews(ctx); err != nil || n <= after {
 		t.Errorf("the works are ready, and nobody asks for the map: %v", err)
 	}
-	if c, err := w.LandCatalogue(uhrineves); err != nil || len(c.Buildings) != 5 || len(c.Buildings[sim.Crane]) != 3 || c.Sizes[sim.SmallYard].Allows[sim.Crane] != (AllowedView{1, 1}) || c.Sizes[sim.LargeYard].Grow != nil || c.Land.Price != sim.LandPrice || c.Buildings[sim.LineOffice][2].Does["trucksPercentOff"] != 3 {
+	if c, err := w.LandCatalogue(ctx, w.ours, uhrineves); err != nil || len(c.Buildings) != 5 || len(c.Buildings[sim.Crane]) != 3 || c.Sizes[sim.SmallYard].Allows[sim.Crane] != (AllowedView{1, 1}) || c.Sizes[sim.LargeYard].Grow != nil || c.Land.Price != sim.LandPrice || c.Buildings[sim.LineOffice][2].Does["trucksPercentOff"] != 3 {
 		t.Errorf("catalogue = %+v, %v", c, err)
 	}
-	if _, err := w.LandCatalogue("brno"); !errors.Is(err, ErrNotFound) {
+	if _, err := w.LandCatalogue(ctx, w.ours, "brno"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a stop that is none: %v", err)
 	}
 }
@@ -632,22 +632,24 @@ func TestEnergyStore(t *testing.T) {
 	w.wantBooksInOrder()
 }
 
-// Current has a price for each hour, so a store buys it in the night.
-func TestCurrentInTheNight(t *testing.T) {
+// Current has a price for each hour, but the store always gets the average of the day. So nobody earns more because he
+// gets up in the night.
+func TestCurrentForTheStore(t *testing.T) {
 	w := newLines(t)
 	l, err := w.line("rail")
 	w.ok(err)
-	level := sim.EnergyStore.Level(1)
-	at := func(hour int) (sim.Money, time.Duration) {
-		now := w.Game.clock.Game(w.clock.now()).UTC()
-		w.clock.advance(w.Game.clock.Real(time.Duration((hour-now.Hour()+24)%24) * time.Hour))
-		price, until := w.energyOffer(l, uhrineves, level)
-		return price, w.gameTime(until.Sub(w.clock.now())).Round(time.Minute)
+	usual, until := w.energyOffer(l, uhrineves, sim.EnergyStore.Level(1))
+	cheapest, dearest := sim.Money(1<<40), sim.Money(0)
+	for range 24 {
+		now := w.energyPrice(l, uhrineves, w.clock.now())
+		cheapest, dearest = min(cheapest, now), max(dearest, now)
+		if price, _ := w.energyOffer(l, uhrineves, sim.EnergyStore.Level(1)); price != usual {
+			t.Errorf("at %v, an order costs %d and not %d", w.Game.clock.Game(w.clock.now()), price, usual)
+		}
+		w.clock.advance(w.Game.clock.Real(time.Hour))
 	}
-	night, lasts := at(23)
-	morning, _ := at(7)
-	if night*125/80 < morning-1 || night*125/80 > morning+1 || lasts < 6*time.Hour || lasts > 7*time.Hour {
-		t.Errorf("in the night %d for %v more, and in the morning %d", night, lasts, morning)
+	if usual <= cheapest || usual >= dearest || !until.Equal(w.Game.clock.DayStart(w.Game.clock.Day(until))) {
+		t.Errorf("an order costs %d until %v, and the hours from %d to %d", usual, until, cheapest, dearest)
 	}
 }
 
@@ -807,6 +809,20 @@ func TestOwnOffice(t *testing.T) {
 			t.Errorf("the office in %s has saved %+v, want %d", v.Stop, s, want)
 		}
 	}
+	// What the page says about it follows from the same trucks.
+	c, err := w.LandCatalogue(ctx, w.ours, uhrineves)
+	w.ok(err)
+	other, err := w.LandCatalogue(ctx, w.rival, uhrineves)
+	w.ok(err)
+	if got, want := c.Buildings[sim.LineOffice][2].Does["saves"], int64(wholeEuros((first+last)/2*3/100)); got != want {
+		t.Errorf("a large office saves %d, want %d", got, want)
+	}
+	if x := other.Buildings[sim.LineOffice][2]; x.Does["saves"] != 0 || x.PaysBackDays == nil || *x.PaysBackDays <= *c.Buildings[sim.LineOffice][2].PaysBackDays {
+		t.Errorf("for somebody without a train: %+v", x)
+	}
+	if v := placeOn(w.lands()[0], "1").Does["saves"]; v != c.Buildings[sim.LineOffice][2].Does["saves"] {
+		t.Errorf("the office that stands there saves %d", v)
+	}
 	w.exec(`INSERT INTO yard_books (company_id, counted_at, next_at, active_at, is_asleep) VALUES ($1, $2, $2, $2, true)`, w.ours, w.clock.now())
 	if x := offer(); x.Hire.First.Price != w.rail(w.rival).Offers[slices.IndexFunc(w.rail(w.rival).Offers, func(y LineOrderView) bool { return y.ID == x.ID })].Hire.First.Price {
 		t.Error("an office that sleeps makes the trucks cheaper")
@@ -889,5 +905,31 @@ func TestACraneMovesNobodyElse(t *testing.T) {
 	w.ok(err)
 	if len(usual) == 0 || !slices.Equal(at(p.line), usual) {
 		t.Errorf("with a crane, others are at %v, and without at %v", at(p.line), usual)
+	}
+}
+
+// A crane gives a boat its own berth, and nothing is quicker with it.
+func TestACraneForABoat(t *testing.T) {
+	w := newRiver(t, LinesOn)
+	ctx := t.Context()
+	w.gift(w.ours, 1_000_000*sim.Euro)
+	w.luck = luckIs(false, 0.5)
+	id := w.buysBoat(dresden)
+	usual, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{})
+	w.ok(err)
+	w.hasBuilt("river", dresden, sim.Crane, 3)
+	w.hasBuilt("river", magdeburg, sim.Crane, 3)
+	p, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{})
+	w.ok(err)
+	if p.OwnCrane == nil || !p.OwnCrane.From || !p.OwnCrane.To || p.DepartsAt != usual.DepartsAt || p.ArrivesAt != usual.ArrivesAt {
+		t.Errorf("with two cranes, it goes from %d to %d, and without from %d to %d: %+v", p.DepartsAt, p.ArrivesAt, usual.DepartsAt, usual.ArrivesAt, p.OwnCrane)
+	}
+	v := w.river()
+	does := placeOn(v.Lands[0], "crane").Does
+	if _, has := does["percentLess"]; has || does["earns"] != int64(sim.Crane.Level(3).Earns) {
+		t.Errorf("the crane of a boat does %v", does)
+	}
+	if c, err := w.LandCatalogue(ctx, w.ours, dresden); err != nil || c.Buildings[sim.Crane][0].Does["percentLess"] != 0 {
+		t.Errorf("the catalogue for a boat says %+v, %v", c.Buildings[sim.Crane], err)
 	}
 }

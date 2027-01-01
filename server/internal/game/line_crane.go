@@ -10,7 +10,7 @@ import (
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
-// The own crane of a company. Its carriers load and unload quicker there, and they have a place of their own, so
+// The own crane of a company. Its trains and planes load and unload quicker there, and all have a place of their own, so
 // they never wait for a track, a stand or a berth of the others. A trip keeps what it was planned with.
 
 // OwnCrane says at which ends of a trip there is one.
@@ -46,12 +46,22 @@ func (g *Game) worksAt(ctx context.Context, q querier, companyID int64, lineID, 
 	return level, err
 }
 
+// kindOf is the kind of a line, also while the lines are switched off.
+func kindOf(lineID string) (k sim.LineKind) {
+	for _, l := range allLines {
+		if l.id == lineID {
+			return l.kind
+		}
+	}
+	return k
+}
+
 // unloadsAt is how long it takes to unload a trip at a stop, which is not always its goal. The own crane is only there.
 func (t carrierTrip) unloadsAt(stop string) time.Duration {
 	if stop == t.to {
 		return t.unload
 	}
-	return sim.Later(t.unload, t.cranes[1]).Truncate(time.Millisecond)
+	return kindOf(t.line).Later(t.unload, t.cranes[1]).Truncate(time.Millisecond)
 }
 
 // unloads is the same for where it ends, as far as anybody knows.
@@ -80,7 +90,7 @@ func (g *Game) isCraneBusy(ctx context.Context, q querier, l *land) (bool, error
 	now := g.now()
 	return slices.ContainsFunc(trips, func(t carrierTrip) bool {
 		if t.from == l.stop && t.state == "planned" {
-			return !now.Before(t.departs.Add(-g.clock.Real(sim.Sooner(of.kind.Closes, t.cranes[0]))))
+			return !now.Before(t.departs.Add(-g.clock.Real(of.kind.Sooner(of.kind.Closes, t.cranes[0]))))
 		}
 		return t.to == l.stop && t.state == "underway" && !t.asks() && !now.Before(t.arrives.Add(-t.unload))
 	}), err
