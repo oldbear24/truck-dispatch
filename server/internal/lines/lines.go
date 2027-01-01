@@ -15,6 +15,9 @@ var rail []byte
 //go:embed air.json
 var air []byte
 
+//go:embed river.json
+var river []byte
+
 // Way leads from the first stop of a line to the second one.
 type Way struct {
 	Meters int64        `json:"meters"`
@@ -26,6 +29,9 @@ var Rail = sync.OnceValue(func() Way { return read(rail) })
 
 // Air is the way of the planes from Prague to Vienna, between the real runways.
 var Air = sync.OnceValue(func() Way { return read(air) })
+
+// River is the way of the boats on the Elbe from Dresden to Magdeburg, with the water.
+var River = sync.OnceValue(func() Way { return read(river) })
 
 func read(data []byte) (w Way) {
 	if err := json.Unmarshal(data, &w); err != nil {

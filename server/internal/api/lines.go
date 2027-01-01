@@ -22,6 +22,9 @@ func (s *server) addLines(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/carriers/{id}/trips", s.signedIn(s.planCarrier))
 	mux.HandleFunc("POST /api/carriers/{id}/trips/cancel", s.signedIn(s.cancelCarrier))
 	mux.HandleFunc("POST /api/carriers/{id}/choice", s.signedIn(s.chooseForCarrier))
+	mux.HandleFunc("POST /api/carriers/{id}/look", s.signedIn(s.setCarrierLook))
+	mux.HandleFunc("POST /api/carriers/{id}/sign", s.signedIn(s.setCarrierSign))
+	mux.HandleFunc("GET /api/carriers/{id}/life", s.signedIn(s.carrierLife))
 }
 
 func (s *server) lines(w http.ResponseWriter, r *http.Request, me account.Me) {
@@ -109,5 +112,35 @@ func (s *server) chooseForCarrier(w http.ResponseWriter, r *http.Request, me acc
 	}
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
 		reply(w, r, struct{}{}, s.game.ChooseForCarrier(r.Context(), me.Company.ID, id, in.Choice, in.Price, in.Key))
+	}
+}
+
+func (s *server) setCarrierLook(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Name  *string         `json:"name"`
+		Look  sim.CarrierLook `json:"look"`
+		Price sim.Money       `json:"price"`
+		Key   string          `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.SetCarrierLook(r.Context(), me.Company.ID, id, in.Name, in.Look, in.Price, in.Key))
+	}
+}
+
+func (s *server) setCarrierSign(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Text  string    `json:"text"`
+		Price sim.Money `json:"price"`
+		Key   string    `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.SetCarrierSign(r.Context(), me.Company.ID, id, in.Text, in.Price, in.Key))
+	}
+}
+
+func (s *server) carrierLife(w http.ResponseWriter, r *http.Request, me account.Me) {
+	if id, ok := pathID(w, r, "id"); ok {
+		v, err := s.game.CarrierLife(r.Context(), me.Company.ID, id)
+		reply(w, r, v, err)
 	}
 }

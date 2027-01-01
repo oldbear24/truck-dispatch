@@ -23,9 +23,10 @@ func TestNoTrainsWithoutTheSwitch(t *testing.T) {
 	anna := newBrowser(t, site, "10.0.0.1")
 	anna.want(200, "", "POST", "/api/signup", signUp("anna", "Anna Trans", "prague"))
 	anna.want(404, "not found", "GET", "/api/lines", nil)
-	for _, path := range []string{"/api/lines/rail/carriers", "/api/line-orders/1/take", "/api/line-orders/1/give-back", "/api/line-loads/hire", "/api/carriers/1/quote", "/api/carriers/1/trips", "/api/carriers/1/trips/cancel", "/api/carriers/1/choice"} {
+	for _, path := range []string{"/api/lines/rail/carriers", "/api/line-orders/1/take", "/api/line-orders/1/give-back", "/api/line-loads/hire", "/api/carriers/1/quote", "/api/carriers/1/trips", "/api/carriers/1/trips/cancel", "/api/carriers/1/choice", "/api/carriers/1/look", "/api/carriers/1/sign"} {
 		anna.want(404, "not found", "POST", path, fields{"key": numbered(1)})
 	}
+	anna.want(404, "not found", "GET", "/api/carriers/1/life", nil)
 	if m := anna.live(); m.Lines != nil {
 		t.Errorf("the live message has lines: %d", *m.Lines)
 	}
@@ -65,7 +66,7 @@ func TestATrainByRequests(t *testing.T) {
 		var v struct{ Lines []game.LineView }
 		d := json.NewDecoder(bytes.NewReader([]byte(text)))
 		d.DisallowUnknownFields()
-		if err := d.Decode(&v); err != nil || status != 200 || len(v.Lines) != 2 || v.Lines[0].ID != "rail" {
+		if err := d.Decode(&v); err != nil || status != 200 || len(v.Lines) != 3 || v.Lines[0].ID != "rail" {
 			t.Fatalf("%d %.300s, %v", status, text, err)
 		}
 		return v.Lines[0]
@@ -148,6 +149,17 @@ func TestATrainByRequests(t *testing.T) {
 		t.Errorf("the order = %+v", end)
 	}
 	anna.want(200, `"kind":"line_order"`, "GET", "/api/finance", nil)
+
+	// Its own page.
+	own := "/api/carriers/" + fmt.Sprint(train)
+	look := fields{"main": "#101010", "second": "#f3e6c3", "scheme": "wave", "extras": []string{"flags"}}
+	anna.want(409, "price", "POST", own+"/look", fields{"key": numbered(6), "name": "Klara", "look": look, "price": 1})
+	anna.want(200, "{}", "POST", own+"/look", fields{"key": numbered(7), "name": "Klara", "look": look, "price": 1_590_00})
+	anna.want(200, "{}", "POST", own+"/sign", fields{"key": numbered(8), "text": "205", "price": 150_00})
+	bob.want(404, "not found", "POST", own+"/look", fields{"key": numbered(94), "name": "Mine", "look": look, "price": 0})
+	bob.want(404, "not found", "GET", own+"/life", nil)
+	anna.want(200, `"name":"Klara","sign":"299 205","isOwnSign":true`, "GET", "/api/lines", nil)
+	anna.want(200, `"kind":"firstEmergency"`, "GET", own+"/life", nil)
 }
 
 func giveMoney(t *testing.T, db *pgxpool.Pool, company string, cents int64) {

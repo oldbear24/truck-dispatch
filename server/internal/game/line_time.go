@@ -12,7 +12,7 @@ import (
 // where the carrier is on the map, when it arrives and what is due next.
 type lineTime struct {
 	parts   []LinePart
-	near    time.Time // when a plane sees the weather at its goal, zero if it goes elsewhere
+	near    time.Time // when a plane sees the weather at its goal, zero if it goes elsewhere. Or when a boat is at the shallow place.
 	until   time.Time // how long it can wait there, zero if it does not have to
 	arrives time.Time // the loads are in the store
 }
@@ -101,7 +101,16 @@ func (l line) wayOf(t carrierTrip) float64 {
 }
 
 // struck is how much of the way was behind a carrier when the emergency came.
-func (t carrierTrip) struck() float64 { return float64(t.asked.Sub(t.departs)) / float64(t.drive) }
+func (t carrierTrip) struck() float64 { return float64(t.moved()) / float64(t.drive) }
+
+// moved is how long a carrier had been moving when the emergency came. A boat can have stopped before.
+func (t carrierTrip) moved() time.Duration {
+	d := t.asked.Sub(t.departs)
+	if t.hold != nil && t.near.Before(*t.asked) {
+		d -= t.clears.Sub(*t.near)
+	}
+	return d
+}
 
 // safe is what happens on a trip if nobody chooses. Without a fixed one, it is the nearest place to land.
 func (l line) safe(t carrierTrip) sim.LineChoice {
@@ -141,9 +150,26 @@ func (g *Game) timeTable(l line, t carrierTrip) (x lineTime) {
 		x.parts = append(x.parts, LinePart{now.UnixMilli(), until.UnixMilli(), m, m, &OffLine{at, to}})
 		now, at = until, to
 	}
+	// sail goes on to some part of the way, and for a boat past the shallow place if that is in between.
+	sail := func(takes time.Duration, to float64) {
+		end := now.Add(takes)
+		if l.kind.Water != nil {
+			if s := l.shallow(t.from); s >= gone && s < to {
+				if x.near = now.Add(time.Duration(float64(takes) * (s - gone) / (to - gone))).Truncate(time.Millisecond); t.near != nil {
+					x.near = *t.near
+				}
+				if t.hold != nil {
+					x.until, end = *t.clears, end.Add(t.clears.Sub(x.near))
+					move(x.near, s)
+					move(x.until, s)
+				}
+			}
+		}
+		move(end, to)
+	}
 	isElsewhere := false
 	if t.asked != nil {
-		move(*t.asked, t.struck())
+		sail(t.moved(), t.struck())
 		c, on := l.safe(t), t.goesOn
 		if t.choice != nil {
 			c, _ = l.kind.Emergency.Choice(*t.choice)
@@ -151,7 +177,7 @@ func (g *Game) timeTable(l line, t carrierTrip) (x lineTime) {
 			on = new(t.until.Add(g.clock.Real(c.Takes)).Truncate(time.Millisecond))
 		}
 		move(*on, gone)
-		if left = t.drive - t.asked.Sub(t.departs); c.Slow > 0 {
+		if left = t.drive - t.moved(); c.Slow > 0 {
 			left = time.Duration(float64(left) * c.Slow).Truncate(time.Millisecond)
 		}
 		if c.Ends != sim.AtGoal {
@@ -165,8 +191,8 @@ func (g *Game) timeTable(l line, t carrierTrip) (x lineTime) {
 			close = max(gone, 1-circlesBefore/l.wayOf(t))
 			x.near = end.Add(-time.Duration(float64(left) * (1 - close) / max(1-gone, 1e-9))).Truncate(time.Millisecond)
 		}
-		if t.hold == nil {
-			move(end, 1)
+		if t.hold == nil || l.kind.Water != nil {
+			sail(left, 1)
 		} else {
 			last := end.Sub(x.near)
 			move(x.near, close)

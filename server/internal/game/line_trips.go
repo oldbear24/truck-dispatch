@@ -21,9 +21,16 @@ type carrier struct {
 	Model     string
 	Stop      *string // nil on the way
 	Busy      *time.Time
+
+	Name      *string
+	Sign      *string // nil only for a moment
+	IsOwnSign bool
+	Home      string
+	Look      *sim.CarrierLook // nil for the usual one
+	Bought    time.Time
 }
 
-const carrierRow = `c.id, c.company_id, c.line, c.number, c.model, c.stop, c.busy_until`
+const carrierRow = `c.id, c.company_id, c.line, c.number, c.model, c.stop, c.busy_until, c.name, c.sign, c.is_own_sign, c.home, c.look, c.bought_at`
 
 // carrierTrip is one trip of a carrier, with what only the server knows.
 type carrierTrip struct {
@@ -134,7 +141,9 @@ type CarrierPlan struct {
 	Fuel    *FuelPlan   `json:"fuel"`
 	Weight  *WeightPlan `json:"weight"`
 	Weather *SkyPlan    `json:"weather"`
-	Risks   []Risk      `json:"risks"`
+
+	Water *WaterPlan `json:"water"` // only for a boat
+	Risks []Risk     `json:"risks"` // null for a train
 
 	problem error
 	line    line
@@ -290,6 +299,13 @@ func (g *Game) planCarrier(ctx context.Context, q querier, companyID, carrierID 
 	} else if p.Tonnes > m.MaxTonnes {
 		hinder(Invalid(fmt.Sprintf("this is %.0f tonnes, and it can take %.0f", p.Tonnes, m.MaxTonnes)))
 	}
+	var water river
+	if kind.Water != nil {
+		if water, err = g.riverOn(ctx, q, p.line, g.clock.Day(now)); err != nil {
+			return p, err
+		}
+		speed, game = g.planWater(water, &p, hinder)
+	}
 	p.drive = max(g.clock.Real(game).Truncate(time.Millisecond), time.Millisecond)
 	p.unload = g.clock.Real(kind.Unload).Truncate(time.Millisecond)
 	p.arrives = p.departs.Add(p.drive + p.unload)
@@ -311,6 +327,8 @@ func (g *Game) planCarrier(ctx context.Context, q querier, companyID, carrierID 
 		if err := g.addRisks(ctx, q, &p, orders, hinder); err != nil {
 			return p, err
 		}
+	} else if kind.Water != nil {
+		g.addWaterRisks(water, &p)
 	}
 	if cash, err := balance(ctx, q, companyID); err != nil {
 		return p, err
@@ -405,8 +423,8 @@ const (
 	stepDeparts = "departs"
 	stepStrikes = "strikes" // the emergency
 	stepDecides = "decides" // nobody has chosen in time
-	stepNears   = "nears"   // a plane sees the weather at its goal
-	stepClears  = "clears"  // and can land after all
+	stepNears   = "nears"   // a plane sees the weather at its goal, or a boat comes to the shallow place
+	stepClears  = "clears"  // and can go on
 	stepLeaves  = "leaves"  // or has to land elsewhere
 	stepArrives = "arrives"
 )
@@ -418,14 +436,15 @@ func (t carrierTrip) holds() bool { return t.hold != nil && !t.isClear && t.ends
 func (g *Game) nextLineStep(ctx context.Context, tx pgx.Tx, l line, t carrierTrip) error {
 	what, at := stepArrives, t.arrives
 	x := g.timeTable(l, t)
+	sees := (l.kind.Air != nil || l.kind.Water != nil) && t.near == nil && t.endsAt == nil
 	switch {
 	case t.state == "planned":
 		what, at = stepDeparts, t.departs
-	case t.strikes != nil && t.asked == nil:
+	case t.strikes != nil && t.asked == nil && !(sees && x.near.Before(*t.strikes)) && !t.holds():
 		what, at = stepStrikes, *t.strikes
 	case t.asks():
 		what, at = stepDecides, *t.until
-	case l.kind.Air != nil && t.near == nil && t.endsAt == nil:
+	case sees:
 		what, at = stepNears, x.near
 	case t.holds() && t.clears.After(x.until):
 		what, at = stepLeaves, x.until
@@ -466,7 +485,11 @@ func (g *Game) stepOnLine(ctx context.Context, tx pgx.Tx, p lineStepPayload) (in
 	case p.What == stepDecides && underway && t.asks() && is(t.until):
 		err = g.decideCarrier(ctx, tx, l, &t, l.safe(t), *t.until)
 	case p.What == stepNears && underway && !t.asks() && t.near == nil && t.endsAt == nil && is(&x.near):
-		err = g.nearCarrier(ctx, tx, l, &t, x.near)
+		if l.kind.Water != nil {
+			err = g.crossShallow(ctx, tx, l, &t, x.near)
+		} else {
+			err = g.nearCarrier(ctx, tx, l, &t, x.near)
+		}
 	case p.What == stepClears && underway && t.holds() && is(t.clears):
 		t.isClear = true
 		err = g.saveLineTrip(ctx, tx, l, &t)
@@ -508,6 +531,14 @@ func (g *Game) departCarrier(ctx context.Context, tx pgx.Tx, l line, t *carrierT
 		} else if sky == sim.Storm {
 			t.state = "cancelled"
 			return g.endPlan(ctx, tx, *t, t.departs, new("stormAtStart"))
+		}
+	}
+	if l.kind.Water != nil {
+		if _, _, is, err := g.tooMuch(ctx, tx, l, *t, t.departs); err != nil {
+			return err
+		} else if is {
+			t.state = "cancelled"
+			return g.endPlan(ctx, tx, *t, t.departs, new("lowWaterAtStart"))
 		}
 	}
 	isFirst, err := g.isFirstTest(ctx, tx, *t)
@@ -594,6 +625,9 @@ func (g *Game) arriveCarrier(ctx context.Context, tx pgx.Tx, l line, t carrierTr
 		ends = *t.endsAt
 	}
 	if _, err := tx.Exec(ctx, `UPDATE carrier_trip SET state = 'done' WHERE id = $1`, t.id); err != nil {
+		return err
+	}
+	if err := g.noteCarrierTrip(ctx, tx, l, t, `trip_id = $1 AND l.state = 'aboard'`); err != nil {
 		return err
 	}
 	var busy *time.Time

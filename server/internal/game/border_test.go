@@ -589,7 +589,7 @@ func TestTrainsAndPlanesDisturbNobody(t *testing.T) {
 	t.Run("on", func(t *testing.T) { oldWorldStaysTheSame(t, LinesOn, LinesOn) })
 }
 
-// hasLines switches trains and planes on, lets the first orders come, and then starts the server again
+// hasLines switches trains, planes and boats on, lets the first orders come, and then starts the server again
 // with another switch.
 func (w *world) hasLines(first, then LinesMode) {
 	w.t.Helper()
@@ -606,7 +606,7 @@ func (w *world) hasLines(first, then LinesMode) {
 			must(w.t, pgx.BeginFunc(ctx, w.db, func(tx pgx.Tx) error { _, err := w.bringLineOffers(ctx, tx, lineOffersPayload{l.id, stop}); return err }))
 		}
 	}
-	if n := w.count(`SELECT count(*) FROM line_order`); n != 2*sim.Train.Orders.Open+2*sim.Plane.Orders.Open || w.count(`SELECT count(*) FROM place WHERE kind = 'airport'`) != 2 {
+	if n := w.count(`SELECT count(*) FROM line_order`); n != 2*(sim.Train.Orders.Open+sim.Plane.Orders.Open+sim.Boat.Orders.Open) || w.count(`SELECT count(*) FROM place WHERE kind = 'airport'`) != 2 {
 		w.t.Errorf("there are only %d orders", n)
 	}
 	router := w.router

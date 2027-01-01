@@ -21,8 +21,10 @@ type LineView struct {
 	Meters     int64           `json:"meters"`
 	Points     [][2]float64    `json:"points"`
 	Models     []LineModel     `json:"models"`
+	Looks      LookView        `json:"looks"`
 	Departures []int64         `json:"departures"`
 	ClosesMs   int64           `json:"closesMs"`
+	Water      *LineWater      `json:"water"` // null away from rivers
 	Carriers   []CarrierView   `json:"carriers"`
 	Offers     []LineOrderView `json:"offers"`
 	Orders     []LineOrderView `json:"orders"`
@@ -37,15 +39,16 @@ type LineStop struct {
 }
 
 type LineModel struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	Price       sim.Money `json:"price"`
-	MaxLoads    int       `json:"maxLoads"`
-	MaxTonnes   float64   `json:"maxTonnes"`
-	EmptyTonnes float64   `json:"emptyTonnes"`
-	FastKmh     int       `json:"fastKmh"`
-	SlowKmh     int       `json:"slowKmh"`
-	Air         *AirModel `json:"air"` // null on the ground
+	ID          string      `json:"id"`
+	Name        string      `json:"name"`
+	Price       sim.Money   `json:"price"`
+	MaxLoads    int         `json:"maxLoads"`
+	MaxTonnes   float64     `json:"maxTonnes"`
+	EmptyTonnes float64     `json:"emptyTonnes"`
+	FastKmh     int         `json:"fastKmh"`
+	SlowKmh     int         `json:"slowKmh"`
+	Air         *AirModel   `json:"air"`   // null on the ground
+	Water       *WaterModel `json:"water"` // null for all but boats
 }
 
 type AirModel struct {
@@ -61,6 +64,12 @@ type CarrierView struct {
 	Stop   *string          `json:"stop"` // null on the way
 	Trip   *CarrierTripView `json:"trip"`
 
+	Name      *string         `json:"name"` // null until the player has given it one
+	Sign      string          `json:"sign"`
+	IsOwnSign bool            `json:"isOwnSign"`
+	Home      string          `json:"home"` // the stop where it was bought
+	Look      sim.CarrierLook `json:"look"`
+
 	BusyUntil *int64    `json:"busyUntil"` // it is being repaired
 	Last      *LastTrip `json:"last"`      // null before the first one has ended
 }
@@ -70,7 +79,7 @@ type LastTrip struct {
 	From   string  `json:"from"`
 	To     string  `json:"to"`
 	EndsAt string  `json:"endsAt"` // where it has landed, or from where it never left
-	Why    *string `json:"why"`    // it has not come to its goal: fog, storm, engineFire or stormAtStart
+	Why    *string `json:"why"`    // it has not come to its goal: fog, storm, engineFire, stormAtStart or lowWaterAtStart
 	At     int64   `json:"at"`
 }
 
@@ -89,11 +98,11 @@ type CarrierTripView struct {
 
 	EndsAt string    `json:"endsAt"` // the stop where it lands, as far as anybody knows
 	FuelKg *int      `json:"fuelKg"`
-	Hold   *HoldView `json:"hold"` // nobody can land at the goal
+	Hold   *HoldView `json:"hold"` // nobody can land at the goal, or a second boat comes
 }
 
 // HoldView is a plane that waits over its goal. Nobody knows when the weather gets better, only when the
-// fuel for waiting is used up.
+// fuel for waiting is used up. Or a boat at the shallow place, where the end is certain.
 type HoldView struct {
 	Kind  string `json:"kind"`
 	Since int64  `json:"since"`
@@ -190,7 +199,7 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 	list = []LineView{}
 	err = pgx.BeginTxFunc(ctx, g.db, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) error {
 		for _, l := range g.lines {
-			v := LineView{ID: l.id, Kind: l.kind.ID, Vehicle: l.kind.Vehicle.ID, Meters: l.way.Meters, Points: l.way.Points, Departures: []int64{}, ClosesMs: g.clock.Real(l.kind.Closes).Milliseconds()}
+			v := LineView{ID: l.id, Kind: l.kind.ID, Vehicle: l.kind.Vehicle.ID, Meters: l.way.Meters, Points: l.way.Points, Looks: lookView(l.kind), Departures: []int64{}, ClosesMs: g.clock.Real(l.kind.Closes).Milliseconds()}
 			for _, id := range l.stops {
 				p := g.placeOf(id)
 				v.Stops = append(v.Stops, LineStop{ID: id, Place: id, City: g.atlas.cityOf(id), Name: p.Name, At: [2]float64{p.Lon, p.Lat}})
@@ -199,9 +208,12 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 				v.Alternate = &LineStop{a.ID, a.ID, a.City, a.Name, [2]float64{a.Lon, a.Lat}}
 			}
 			for _, m := range l.kind.Models {
-				x := LineModel{m.ID, m.Name, m.Price, m.MaxLoads, m.MaxTonnes, m.Empty, m.Fast, m.Slow, nil}
+				x := LineModel{m.ID, m.Name, m.Price, m.MaxLoads, m.MaxTonnes, m.Empty, m.Fast, m.Slow, nil, nil}
 				if a := l.kind.Air; a != nil {
 					x.Air = &AirModel{a.EmptyTonnes, a.TankKg, a.KgPerMinute * g.clock.Speed}
+				}
+				if w := l.kind.Water; w != nil {
+					x.Water = &WaterModel{w.EmptyCm, w.TonnesPerCm}
 				}
 				v.Models = append(v.Models, x)
 			}
@@ -209,6 +221,9 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 				v.Departures = append(v.Departures, t.UnixMilli())
 			}
 			var err error
+			if v.Water, err = g.lineWater(ctx, tx, l); err != nil {
+				return err
+			}
 			if v.Carriers, err = g.carrierViews(ctx, tx, l, companyID); err != nil {
 				return err
 			}
@@ -237,7 +252,10 @@ func (g *Game) carrierViews(ctx context.Context, q querier, l line, companyID in
 	}
 	list := []CarrierView{}
 	for _, c := range stored {
-		v := CarrierView{ID: c.ID, Number: c.Number, Model: c.Model, Stop: c.Stop}
+		v := CarrierView{ID: c.ID, Number: c.Number, Model: c.Model, Stop: c.Stop, Name: c.Name, IsOwnSign: c.IsOwnSign, Home: c.Home, Look: carrierLook(l.kind.Look, c.Look)}
+		if c.Sign != nil {
+			v.Sign = *c.Sign
+		}
 		if c.Busy != nil && c.Busy.After(g.now()) {
 			v.BusyUntil = milli(c.Busy)
 		}
