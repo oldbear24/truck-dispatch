@@ -1,3 +1,4 @@
+import type { CarLook } from '../cars/look';
 import type { CarrierLook } from '../carriers/look';
 import type { Vehicle } from '../catalogue/vehicles';
 import { limitLook, type Look, project, type Size, start } from './camera';
@@ -33,7 +34,10 @@ const mostKnown = 200;
 export const vehiclePicture = (vehicle: Vehicle, options: PictureOptions = {}): Promise<string> => once(JSON.stringify([vehicle, options]), () => draw(vehicle, options));
 
 /** The same for a locomotive, a plane or a boat. */
-export const carrierPicture = (look: CarrierLook, options: Omit<PictureOptions, 'trailer'> = {}): Promise<string> => once(JSON.stringify(['carrier', look, options]), () => draw(look, options));
+export const carrierPicture = (look: CarrierLook, options: Omit<PictureOptions, 'trailer'> = {}): Promise<string> => once(JSON.stringify(['carrier', look, options]), () => draw({ own: look }, options));
+
+/** The same for the small car of the owner. */
+export const carPicture = (look: CarLook, options: Omit<PictureOptions, 'trailer'> = {}): Promise<string> => once(JSON.stringify(['car', look, options]), () => draw({ own: look }, options));
 
 /**
  * The photo in the ad of a used truck, as if its seller had taken it with an old phone. The same ad always has the same one. Only what one
@@ -64,13 +68,13 @@ function once(key: string, make: () => Promise<string>): Promise<string> {
   return picture;
 }
 
-async function draw(what: Vehicle | CarrierLook, { trailer, width = 320, height = 200, look: wish, hasFloor = false, areLampsOn = true }: PictureOptions): Promise<string> {
+async function draw(what: Vehicle | { own: CarrierLook | CarLook }, { trailer, width = 320, height = 200, look: wish, hasFloor = false, areLampsOn = true }: PictureOptions): Promise<string> {
   const look = limitLook({ ...start, ...wish });
   const canvas = document.createElement('canvas');
   Object.assign(canvas, { width, height });
   try {
     if (recallLevel() === 'still') throw new Error('This device draws without 3D.');
-    const made = 'kind' in what ? (await import('../carriers/build')).createCarrier(what) : null;
+    const made = 'own' in what ? (await import('../own')).createOwn(what.own) : null;
     const current = await openStage();
     if (made) current.put(made);
     else current.show(what as Vehicle, trailer);
@@ -83,7 +87,7 @@ async function draw(what: Vehicle | CarrierLook, { trailer, width = 320, height 
   } catch {
     close();
     const [{ createFlatModel, flatOf }, { paintFlat }] = await Promise.all([import('../models/flatModel'), import('./flat')]);
-    const { shape } = 'kind' in what ? flatOf((await import('../carriers/build')).buildCarrier(what, true)) : createFlatModel(what, trailer);
+    const { shape } = 'own' in what ? flatOf((await import('../own')).buildOwn(what.own)) : createFlatModel(what, trailer);
     paintFlat(canvas, shape, look, { width, height });
     shape.dispose();
   }

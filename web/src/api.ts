@@ -776,7 +776,8 @@ export interface Transaction {
   id: number;
   at: number;
   kind: 'capital' | 'freight' | 'trip_costs' | 'correction' | 'vehicle' | 'sale' | 'lease' | 'deposit' | 'decoration' | 'advert' | 'school' | 'dispatcher' | 'cancel_fee' | 'land' | 'building' | 'yard' | 'service_job' | 'plate' | 'penalty' | 'repair' | 'inspection' | 'barn'
-    | 'carrier' | 'line_trip' | 'line_trip_back' | 'line_emergency' | 'hired_truck' | 'line_order' | 'line_fee' | 'line_payment' | 'wagons';
+    | 'carrier' | 'line_trip' | 'line_trip_back' | 'line_emergency' | 'hired_truck' | 'line_order' | 'line_fee' | 'line_payment' | 'wagons'
+    | 'small_work';
   /** Cities of the trip, if there was one. */
   from: string | null;
   to: string | null;
@@ -1027,6 +1028,8 @@ interface LiveMessage {
   yardMap?: number;
   /** Another number says that something about the own trains is new. Missing where the server has none. */
   lines?: number;
+  /** Another number says that something about the small car of the owner is new. Missing without one. */
+  carNews?: number;
   /** All of the own company, and those of others that are on the road. */
   serviceTrucks?: ServiceTruck[];
   /** Strangers who wait for one of the own service trucks. */
@@ -1210,7 +1213,8 @@ export interface OfferedTrailer {
 }
 
 /** Vehicles, trailers and service trucks have number plates. */
-export type PlateOf = 'vehicles' | 'trailers' | 'service-trucks';
+/** The small car is the only one of its kind, so its number is 0. */
+export type PlateOf = 'vehicles' | 'trailers' | 'service-trucks' | 'car';
 /** An own text on a number plate. An empty one brings a usual plate back, for free. */
 /** Everything is done and paid by the km, or a rule replaces parts, or the player decides. */
 export type CareWay = 'all' | 'rules' | 'self';
@@ -1310,7 +1314,7 @@ export interface Life extends GoneTruck {
 export const getLife = (id: number) => request<Life>(`/api/trucks/${id}/life`);
 export const getGoneTrucks = () => request<GoneTruck[]>('/api/trucks/gone');
 export const setFlags = (id: number, isOn: boolean) => request<unknown>(`/api/vehicles/${id}/flags`, { isOn }, 'PUT');
-export const setPlate = (of: PlateOf, id: number, text: string, price: number, key: string) => request<unknown>(`/api/${of}/${id}/plate`, { text, price, key });
+export const setPlate = (of: PlateOf, id: number, text: string, price: number, key: string) => request<unknown>(of === 'car' ? '/api/car/plate' : `/api/${of}/${id}/plate`, { text, price, key });
 export const getDealer = () => request<Prices>('/api/dealer');
 export type How = 'buy' | 'lease';
 export const getVehicle = (order: { model: VehicleId; how: How; name: string }, key: string) => request<{ id: number }>('/api/vehicles', { ...order, key });

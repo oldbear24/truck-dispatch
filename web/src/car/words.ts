@@ -1,0 +1,59 @@
+import { clock } from '../format';
+import type { CarModelId } from '../garage/cars/look';
+import { carModels } from '../garage/cars/look';
+import { stageAt } from '../progress';
+import type { Car, CarJob, CarTrip, JobKind, SightKind } from './api';
+
+export const carName: Record<CarModelId, string> = { ladybird: 'Ladybird', sparrow: 'Sparrow', badger: 'Badger' };
+/** What one sees at once. All three drive equally fast. */
+export const aboutCar: Record<CarModelId, string> = {
+  ladybird: 'Round, old and cheerful. It costs the least, and it needs the least fuel.',
+  sparrow: 'A small, simple car that wants to be no more than that. It needs little upkeep.',
+  badger: 'High above the road, with a rack on its roof. It needs the most fuel of the three.',
+};
+export const isCarModel = (id: string): id is CarModelId => (carModels as readonly string[]).includes(id);
+/** In the address of the dealer, a used one has its number behind this. */
+export const usedWord = 'small-car-';
+
+/** "near Louny", or "at Malešice industrial area" */
+export const atPlace = (name: string): string => (name.startsWith('near ') ? name : `at ${name}`);
+/** Where it goes: "to Louny", or "to a place near Louny" */
+export const toPlace = (name: string): string => (name.startsWith('near ') ? `to a place ${name}` : `to ${name}`);
+
+/** What it does now, in a few words. */
+export function carState({ at, trip }: Pick<Car, 'at' | 'trip'>, now: number): string {
+  if (!trip) return at ? `Stands ${atPlace(at.name)}` : 'Parks';
+  const stage = trip.segments[stageAt(trip.segments, now)];
+  if (stage && now < stage.endsAt && stage.kind !== 'drive') return `You have a break until ${clock(stage.endsAt)}`;
+  return `${trip.isBack ? 'Drives back' : 'Drives'} ${toPlace(trip.to.name)}`;
+}
+/** The breaks of a trip, which one sees before one drives. */
+export const breaksOf = ({ segments }: Pick<CarTrip, 'segments'>) => segments.filter((s) => s.kind !== 'drive' && s.endsAt > s.startsAt);
+
+const jobs: Record<JobKind, { name: string; what: string }> = {
+  papers: { name: 'Bring papers', what: 'Fetch some papers, and bring them to a customer.' },
+  part: { name: 'Bring a spare part', what: 'Fetch a spare part, and bring it to somebody who waits for it.' },
+  driver: { name: 'Bring a driver', what: 'A new driver of a customer waits at the station, and wants to get to work.' },
+  truck: { name: 'Look at a used truck', what: 'You find out there what a mechanic would find, and you do not pay for it.' },
+  land: { name: 'Look at a place for a yard', what: 'Afterwards you know more about it, and you can buy a yard in this city.' },
+};
+export const jobName = ({ kind }: Pick<CarJob, 'kind'>): string => jobs[kind]?.name ?? 'A small job';
+export const jobText = ({ kind }: Pick<CarJob, 'kind'>): string => jobs[kind]?.what ?? '';
+/** Where one has to go for it now. */
+export const nextOf = ({ state, from, to }: Pick<CarJob, 'state' | 'from' | 'to'>) => (from && state !== 'toGoal' ? from : to);
+/** How the last one has ended. */
+export function endText(job: Pick<CarJob, 'kind' | 'state'>): string {
+  if (job.state === 'gone') return job.kind === 'truck' ? 'Somebody else has bought the truck, or its ad has ended.' : 'It was too late for it.';
+  return job.kind === 'truck' ? 'You have looked at the truck. What you have found stands in its ad.' : job.kind === 'land' ? 'You have looked at the place.' : 'It is done, and you got your money.';
+}
+
+/** In the order of the list. */
+export const sightKinds: readonly { kind: SightKind; name: string }[] = [
+  { kind: 'castle', name: 'Castles' }, { kind: 'lake', name: 'Lakes' }, { kind: 'mountain', name: 'Mountains' }, { kind: 'racetrack', name: 'Race tracks' }, { kind: 'city', name: 'Cities' }, { kind: 'special', name: 'Special places' },
+];
+/** A place on the map, as it stands in an address. */
+export const inAddress = ({ lon, lat }: { lon: number; lat: number }): string => `${lon.toFixed(5)},${lat.toFixed(5)}`;
+export function fromAddress(text: string | undefined): [number, number] | undefined {
+  const [lon, lat] = text?.split(',').map(Number) ?? [];
+  return lon !== undefined && lat !== undefined && Number.isFinite(lon) && Number.isFinite(lat) ? [lon, lat] : undefined;
+}

@@ -8,7 +8,7 @@ import { type Aim, type Box, limitLook, spotIn, type Look, lookAtPart, project, 
 import { type Level, levelAfter, recallLevel, rememberLevel, sharpness } from './device';
 import type { Stage } from './Stage';
 import './view.css';
-import type { CarrierLook } from '../carriers/look';
+import type { OwnLook } from '../own';
 import { partText, vehicleText } from './words';
 
 /** A part of the vehicle or of its trailer. */
@@ -18,8 +18,8 @@ interface Props {
   vehicle: Vehicle;
   /** It is shown behind a truck that can pull it. */
   trailer?: Vehicle | null;
-  /** A locomotive, a plane or a boat instead of the vehicle, see CarrierView. Its parts have names of their own. */
-  carrier?: { look: CarrierLook; parts: readonly { part: CarePart; name: string; percent: number }[]; text: string } | null;
+  /** A locomotive, a plane, a boat or a small car instead of the vehicle, see CarrierView and CarView. Its parts have names of their own. */
+  carrier?: { look: OwnLook; parts: readonly { part: CarePart; name: string; percent: number }[]; text: string } | null;
   /** The part that is chosen now. The view turns to it, and looks through the paint if it is inside. */
   part?: ChosenPart | null;
   /** Called with null when the player clicks beside the vehicle. Without it no part can be chosen. */
@@ -130,7 +130,7 @@ export function VehicleView({ vehicle, trailer = null, carrier = null, part = nu
       const { current } = stage;
       if (!isReady || !current) return;
       const make = async () => {
-        const made = shown.look && (await import('../carriers/build')).createCarrier(shown.look);
+        const made = shown.look && (await import('../own')).createOwn(shown.look);
         if (isGone || !stage.current) return made?.dispose();
         if (made) current.put(made);
         else current.show(shown.vehicle, shown.trailer);
@@ -139,9 +139,9 @@ export function VehicleView({ vehicle, trailer = null, carrier = null, part = nu
       // Texts on the vehicle use the font of the page.
       document.fonts.load('700 20px "Sofia Sans Semi Condensed Variable"', 'Až').then(make, make);
     } else {
-      Promise.all([import('../models/flatModel'), import('./flat'), shown.look && import('../carriers/build')]).then(([{ createFlatModel, flatOf }, { paintFlat }, own]) => {
+      Promise.all([import('../models/flatModel'), import('./flat'), shown.look && import('../own')]).then(([{ createFlatModel, flatOf }, { paintFlat }, own]) => {
         if (isGone) return;
-        const { shape, box: around, anchors } = own && shown.look ? flatOf(own.buildCarrier(shown.look, true)) : createFlatModel(shown.vehicle, shown.trailer);
+        const { shape, box: around, anchors } = own && shown.look ? flatOf(own.buildOwn(shown.look)) : createFlatModel(shown.vehicle, shown.trailer);
         setScene({ box: around, anchors, stage: null, paint: (l, s) => { if (flat.current) paintFlat(flat.current, shape, l, s); } });
       }).catch((e) => console.warn('The vehicle cannot be shown.', e));
     }
