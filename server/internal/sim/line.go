@@ -24,8 +24,10 @@ type CarrierModel struct {
 
 	Terms  *Lease // nil if it cannot be leased
 	shares modelShares
+	IsOld  bool // nobody sells it, see carrier_finds.go
 
 	// Only what is different from the usual model, otherwise nil or 0.
+	energy        *Energy
 	air           *AirRules
 	emptyCm       int
 	tonnesPerCm   float64
@@ -122,7 +124,8 @@ var Train = LineKind{
 func (k LineKind) Model(id string) (CarrierModel, bool) {
 	i := slices.IndexFunc(k.Models, func(m CarrierModel) bool { return m.ID == id })
 	if i < 0 {
-		return CarrierModel{}, false
+		m := oldModels[k.ID]
+		return m, m.ID != "" && m.ID == id
 	}
 	return k.Models[i], true
 }

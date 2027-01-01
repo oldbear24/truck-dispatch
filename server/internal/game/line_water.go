@@ -88,7 +88,7 @@ type river struct {
 func (g *Game) riverOn(ctx context.Context, q querier, l line, today int) (r river, err error) {
 	r = river{clock: g.clock, rules: *l.kind.Water, most: l.kind.Usual().MaxTonnes, first: today - sim.WaterRemembers + 1, today: today}
 
-	for _, m := range sim.Boat.Models {
+	for _, m := range append(slices.Clone(sim.Boat.Models), sim.Boat.Old()) {
 		r.kinds = append(r.kinds, sim.Boat.With(m.ID))
 	}
 

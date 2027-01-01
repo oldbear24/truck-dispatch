@@ -138,6 +138,9 @@ func (g *Game) energyPrice(l line, stop string, departs time.Time) sim.Money {
 	if l.alternate != nil && stop == l.alternate.ID { // no world has it as a place
 		city = l.alternate.City
 	}
+	if e.IsSame {
+		return e.Price
+	}
 	if e.Tank == 0 {
 		percent, ok := e.Places[g.countryOf(city)]
 		if !ok {

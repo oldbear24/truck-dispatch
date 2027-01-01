@@ -164,6 +164,9 @@ func (g *Game) openLines(ctx context.Context, mode LinesMode) error {
 		if err := startCarrierAds(ctx, tx, now); err != nil {
 			return err
 		}
+		if err := g.startCarrierFinds(ctx, tx); err != nil {
+			return err
+		}
 		for _, l := range g.lines {
 			for _, stop := range l.stops {
 				if _, err := tx.Exec(ctx, `INSERT INTO game_event (run_at, kind, payload) SELECT $1, $2, $3::jsonb
@@ -267,7 +270,7 @@ func (g *Game) BuyCarrier(ctx context.Context, companyID int64, lineID, model, s
 	if err != nil {
 		return 0, err
 	}
-	m, ok := l.kind.Model(model)
+	m, ok := l.kind.Sold(model)
 	if !ok || !slices.Contains(l.stops[:], stop) {
 		return 0, Invalid("choose a model and one of the two stops from the list")
 	}

@@ -709,3 +709,37 @@ Before the blanket is gone:
 
 > A Zorza Pelikan! From the sixties, round like a drop of water. Only a few hundred were built, and most of them carried
 > fish. You can still smell it a little.
+
+# Great finds: an old train, an old plane and an old boat
+
+**NOT approved by the owner yet** (written on 1 January 2027). As barn finds, but for somebody who has trains, planes or boats.
+It always begins with a letter, and there is one of each. They are restored at a stop of their line.
+
+## The letters
+
+About a train:
+
+> Dear neighbour, behind our station there is a shed, and nobody can find the key. Through a hole in the door, one
+> sees wheels. Very big wheels. Would you like to have what is in there?
+
+About a plane:
+
+> Dear neighbour, I wanted to park my tractor in the old hangar, but there is something in it already. It has wings,
+> and a family of owls. The owls are moving out this week. Would you like to have the rest?
+
+About a boat:
+
+> Dear neighbour, the water in our old harbour is very low this year, and now a chimney looks out of it. The ducks sit
+> on it and are very proud. Would you like to have what is below?
+
+## The first look at them
+
+> A steam locomotive! From the thirties, black, heavy and very patient. Everybody calls it Bublina, because it bubbles
+> for a while before it moves. First its coffee, then the work.
+
+> An old passenger plane! From the fifties, round and friendly. Everybody calls it Beruška. It was never quick, and it
+> still says hello to every village.
+
+> A steam tug! From the twenties, with a chimney that has to bow under each bridge. Everybody calls it Mrož, because
+> it snores in the harbour and only gets up for work.
+

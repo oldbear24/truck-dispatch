@@ -330,9 +330,10 @@ type liveMessage struct {
 	ServiceTrucks []game.ServiceTruckView `json:"serviceTrucks"` // all own ones, and those of others that are on the road
 	Calls         []game.CallView         `json:"calls"`         // of strangers, only those of the player's own company
 
-	CB int64 `json:"cb"` // changes when another company has said something on the CB radio that an own vehicle can hear
 	// Lines changes with the own trains and their orders, and the page asks for them then. It is not there without trains.
 	Lines *int64 `json:"lines,omitempty"`
+
+	CB int64 `json:"cb"` // changes when another company has said something on the CB radio that an own vehicle can hear
 }
 
 // live sends all trucks once, then each truck again whenever it changes. It

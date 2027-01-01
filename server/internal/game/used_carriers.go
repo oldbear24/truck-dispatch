@@ -21,7 +21,7 @@ import (
 // for those, see used.go: the same talk, the same check, and the same care for what nobody says.
 
 const (
-	nextCarrierAd = "next_carrier_ad"
+	nextCarrierAd = "line_ads"
 
 	fewCarrierAds  = sim.CarrierAdsAtATime - 1
 	manyCarrierAds = sim.CarrierAdsAtATime + 2
@@ -266,7 +266,7 @@ func (g *Game) bringCarrierAds(ctx context.Context, tx pgx.Tx) error {
 		return nil // it goes on with the lines, see openLines
 	}
 	now := g.now()
-	rng := g.carrierAdLuck(now)
+	rng := g.lineLuck("used carriers", now.UnixMilli())
 	pause := time.Duration((0.5 + rng.Float64()) * float64(sim.CarrierAdsEvery))
 	if err := schedule(ctx, tx, now.Add(g.clock.Real(pause)).Truncate(time.Millisecond), nextCarrierAd, struct{}{}); err != nil || !g.chances {
 		return err
@@ -289,10 +289,14 @@ func (g *Game) bringCarrierAds(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
-func (g *Game) carrierAdLuck(at time.Time) *rand.Rand {
+// lineLuck are random numbers that only follow from some facts, so that two servers have the same ones and
+// nothing else in the game gets other ones.
+func (g *Game) lineLuck(what string, facts ...int64) *rand.Rand {
 	h := hmac.New(sha256.New, g.fuelSecret)
-	h.Write([]byte("used carriers"))
-	h.Write(binary.BigEndian.AppendUint64(nil, uint64(at.UnixMilli())))
+	h.Write([]byte(what))
+	for _, x := range facts {
+		h.Write(binary.BigEndian.AppendUint64(nil, uint64(x)))
+	}
 	sum := h.Sum(nil)
 	return rand.New(rand.NewPCG(binary.BigEndian.Uint64(sum), binary.BigEndian.Uint64(sum[8:])))
 }
@@ -336,23 +340,31 @@ func (g *Game) putCarrierAd(ctx context.Context, tx pgx.Tx, rng *rand.Rand, sell
 	if err := lockSigns(ctx, tx); err != nil {
 		return 0, err
 	}
-	sign := ""
-	for isTaken := true; isTaken; {
-		if sign = l.kind.Sign(rng, g.countryOf(g.atlas.cityOf(stop))); !isGoodSign(sign) {
-			continue
-		}
-		if isTaken, err = g.isSignTaken(ctx, tx, sign, 0); err != nil {
-			return 0, err
-		}
+	sign, err := g.freeSign(ctx, tx, l, stop, rng)
+	if err != nil {
+		return 0, err
 	}
 	err = tx.QueryRow(ctx, `INSERT INTO used_carrier (seller, line, model, years, meters, stop, sign, price, look, dirt, body, secret, starts_at, ends_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
 		s.Seller, l.id, s.Model.ID, s.Years, s.Meters, stop, sign, int64(s.Price), look, s.Dirt, s.Body, secret, now, now.Add(g.clock.Real(s.Stays)).Truncate(time.Millisecond)).Scan(&id)
 	return id, err
 }
 
-// isSignTaken reports whether another carrier has a sign, or one in the newspaper. The caller has locked
+// freeSign is a usual one of the country of a stop that nobody has. The caller has locked the signs.
+func (g *Game) freeSign(ctx context.Context, tx pgx.Tx, l line, stop string, rng *rand.Rand) (string, error) {
+	for {
+		sign := l.kind.Sign(rng, g.countryOf(g.atlas.cityOf(stop)))
+		if !isGoodSign(sign) {
+			continue
+		}
+		if isTaken, err := g.isSignTaken(ctx, tx, sign, 0); err != nil || !isTaken {
+			return sign, err
+		}
+	}
+}
+
+// isSignTaken reports whether another carrier has a sign, or one in the newspaper or in a shed. The caller has locked
 // the signs.
 func (g *Game) isSignTaken(ctx context.Context, tx pgx.Tx, sign string, carrierID int64) (isTaken bool, err error) {
-	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM carrier WHERE sign = $1 AND id <> $2) OR EXISTS (SELECT FROM used_carrier WHERE sign = $1 AND carrier_id IS NULL AND ends_at > $3)`, sign, carrierID, g.now()).Scan(&isTaken)
+	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM carrier WHERE sign = $1 AND id <> $2) OR EXISTS (SELECT FROM used_carrier WHERE sign = $1 AND carrier_id IS NULL AND ends_at > $3) OR EXISTS (SELECT FROM carrier_find WHERE sign = $1 AND carrier_id IS NULL)`, sign, carrierID, g.now()).Scan(&isTaken)
 	return isTaken, err
 }

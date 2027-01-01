@@ -370,6 +370,11 @@ func (g *Game) arriveHired(ctx context.Context, tx pgx.Tx, p lineTruckPayload) (
 	return companyID, g.arriveLineLoad(ctx, tx, companyID, p.LoadID, *at)
 }
 
+// oldModels are those that nobody sells.
+func oldModels() []string {
+	return []string{sim.Train.Old().ID, sim.Plane.Old().ID, sim.Boat.Old().ID}
+}
+
 // arriveLineLoad puts a load that a truck has brought into the store of the stop, or hands it over
 // to the customer. The caller has locked the lines of the company.
 func (g *Game) arriveLineLoad(ctx context.Context, tx pgx.Tx, companyID, loadID int64, at time.Time) error {
@@ -395,6 +400,11 @@ func (g *Game) arriveLineLoad(ctx context.Context, tx pgx.Tx, companyID, loadID 
 		return err
 	}
 	paid := sim.Payment(o.Pay, lateness(g.clock, last, o.DueAt))
+	var old int // of the loads, that came with an old carrier
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM line_load l JOIN carrier_trip t ON t.id = l.trip_id JOIN carrier c ON c.id = t.carrier_id WHERE l.order_id = $1 AND c.model = ANY ($2)`, orderID, oldModels()).Scan(&old); err != nil {
+		return err
+	}
+	paid += sim.OldBonus(paid, o.Loads, old)
 	if _, err := tx.Exec(ctx, `UPDATE line_order SET state = 'done', paid = $2, ended_at = $3 WHERE id = $1`, o.ID, int64(paid), last); err != nil {
 		return err
 	}
