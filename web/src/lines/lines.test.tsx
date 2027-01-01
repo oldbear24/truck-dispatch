@@ -20,7 +20,7 @@ const line = (more: Partial<Line> = {}): Line => ({
 });
 const carrier = (trip: Partial<CarrierTrip> | null, stop: string | null = trip ? null : 'a'): Carrier => ({ id: 3, number: 1, model: 'm', stop, trip: trip && { id: 9, from: 'a', to: 'b', state: 'underway', departsAt: now - 10 * min, arrivesAt: now + 20 * min, loads: [11, 12], tonnes: 68, cost: 224_000, emergency: null, parts: [{ startsAt: now - 10 * min, endsAt: now + 10 * min, fromMeters: 0, toMeters: 695_000 }], ...trip } });
 const page = (l: Line | Lines, { balance = 20_000_000, open }: { balance?: number; open?: number } = {}) => renderToStaticMarkup(
-  <LinesPanel company="Novák Trans" address={{ panel: 'lines', carrier: open, isLoad: open !== undefined || undefined }} lines={'lines' in l ? l : { lines: [l] }} fleet={[] as Truck[]} balance={balance} paint="#0f0" now={now} />).replace(/<svg.*?<\/svg>/gs, '');
+  <LinesPanel company={{ name: 'Novák Trans', main: '#00ff00', second: '#ffffff' }} address={{ panel: 'lines', carrier: open, isLoad: open !== undefined || undefined }} lines={'lines' in l ? l : { lines: [l] }} fleet={[] as Truck[]} balance={balance} now={now} />).replace(/<svg.*?<\/svg>/gs, '');
 
 describe('the page of a line', () => {
   it('begins with a locomotive, and only for somebody who can pay it', () => {
@@ -90,7 +90,7 @@ describe('the page of a line', () => {
 });
 
 describe('the own page of a train', () => {
-  const own = (l: Line) => renderToStaticMarkup(<LinesPanel company="Novák Trans" address={{ panel: 'lines', carrier: 3 }} lines={{ lines: [l] }} fleet={[]} balance={1} paint="#0f0" now={now} />).replace(/<svg.*?<\/svg>/gs, '');
+  const own = (l: Line) => renderToStaticMarkup(<LinesPanel company={{ name: 'Novák Trans', main: '#00ff00', second: '#ffffff' }} address={{ panel: 'lines', carrier: 3 }} lines={{ lines: [l] }} fleet={[]} balance={1} now={now} />).replace(/<svg.*?<\/svg>/gs, '');
 
   it('tells what it carries and what it can do, and leads to loading', () => {
     const html = own(line({ carriers: [carrier({ loads: [11, 12] })], orders: [order(1, 'onCarrier'), order(2, 'inStore')] }));

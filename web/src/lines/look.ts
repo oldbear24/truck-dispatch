@@ -1,17 +1,35 @@
-import { type CarrierLook, plainLook } from '../garage';
+import { type CarrierLook, plainLook } from '../garage/carriers/look';
 import type { Carrier, Line } from './api';
 import type { CarrierDress } from './dress';
-import { nameOf } from './words';
+
+/** The name of a company and the two colours of its first truck. */
+export interface Colours { name: string; main: string; second: string }
 
 /** What it is called and how it looks now. Undefined with a server that knows no looks. */
 export const dressOf = ({ name = null, look }: Pick<Carrier, 'name' | 'look'>): CarrierDress | undefined => look && { name, look };
 
-/** How a train, a plane or a boat looks. Without an own look, it has the colours of the company. @param dress What the player tries on it. */
-export function lookOf({ kind, stops }: Pick<Line, 'kind' | 'stops'>, carrier: Pick<Carrier, 'number' | 'name' | 'sign' | 'home' | 'look'>, company: string, paint: string, cityName: (id: string) => string, dress = dressOf(carrier)): CarrierLook {
-  const home = stops.find((s) => s.id === carrier.home) ?? stops[0];
+interface More {
+  /** What the player tries on it, instead of how it is. */
+  dress?: CarrierDress;
+  /** From its place in the order of the wagons, see wagonsOf. */
+  loads?: string[];
+  cityName?: (id: string) => string;
+}
+
+/**
+ * How a carrier looks, on its page and on the map. One that nobody has painted yet has the colours of its company, as all own trucks begin,
+ * and a plane stays white on top.
+ */
+export function firstLook({ kind, stops }: Pick<Line, 'kind'> & Partial<Pick<Line, 'stops'>>, carrier: Pick<Carrier, 'number'> & Partial<Pick<Carrier, 'name' | 'sign' | 'home' | 'look'>>, company: Colours, { dress = dressOf(carrier), loads, cityName }: More = {}): CarrierLook {
+  const plain = plainLook[kind];
+  const usual = kind === 'plane' || kind === 'boat' ? { main: plain.main, second: company.main } : { main: company.main, second: company.second };
+  const home = stops?.find((s) => s.id === carrier.home)?.city;
   return {
-    ...plainLook[kind], company, name: nameOf(kind, { name: dress ? dress.name?.trim() || null : carrier.name, number: carrier.number }), registration: carrier.sign ?? '', ...(kind === 'boat' && { home: cityName(home.city) }),
-    // A locomotive is painted all over, and a plane and a boat only have their stripe in the colour of the company.
-    ...(dress ? { main: dress.look.main, second: dress.look.second, scheme: dress.look.scheme } : kind === 'train' ? { main: paint } : { second: paint }),
+    ...plain, ...(dress ? { main: dress.look.main, second: dress.look.second, scheme: dress.look.scheme } : usual),
+    name: dress?.name?.trim() ?? '', company: company.name, registration: carrier.sign ?? `${kind === 'plane' ? 'OK-' : ''}${carrier.number}`,
+    ...(home && cityName && { home: cityName(home) }), ...(loads && { loads }),
   };
 }
+
+/** The colour of a carrier in the flat drawings, where there is only one. */
+export const paintOfCarrier = ({ kind }: Pick<Line, 'kind'>, { look }: Pick<Carrier, 'look'>, company: Colours): string => (look ? (kind === 'train' ? look.main : look.second) : company.main);

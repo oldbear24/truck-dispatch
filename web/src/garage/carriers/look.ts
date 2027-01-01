@@ -18,6 +18,8 @@ export interface CarrierLook {
   home?: string;
   /** How dirty it is, from 0 to 1. */
   dirt?: number;
+  /** The colours of the loads that are on board, in their order. Only a boat shows them by itself, see `heldOn`. */
+  loads?: readonly string[];
   /** In percent for each part. What is missing is new. */
   condition?: Readonly<Record<string, number>>;
 }
@@ -28,6 +30,12 @@ export const carrierParts = {
   plane: { left: 'engine', right: 'gearbox', propellers: 'cooling', tyres: 'tyres-1', flaps: 'suspension', instruments: 'battery', hull: 'body' },
   boat: { engine: 'engine', gearbox: 'gearbox', screw: 'cooling', rudder: 'suspension', pumps: 'oil', hull: 'body' },
 } as const satisfies Record<CarrierKind, Record<string, CarePart>>;
+
+/** So many containers a boat shows: three beside each other, four behind each other, in two layers. */
+export const onDeck = 24;
+/** Which colours they have: all of them up to that number, and with more loads every kind in its share. */
+export const heldOn = (loads: readonly string[]): string[] =>
+  (loads.length <= onDeck ? [...loads] : Array.from({ length: onDeck }, (_, i) => loads[Math.floor((i * loads.length) / onDeck)]!));
 
 export const plainLook: Record<CarrierKind, CarrierLook> = {
   train: { kind: 'train', main: '#5fa23f', second: '#f3e6c3', scheme: 'band', name: 'Klára', company: 'Novák Trans', registration: '193 204' },

@@ -73,6 +73,17 @@
 .carrier-page h2 { font-size: 1.5rem; }
 .carrier-page h2 small { margin-left: 0.25rem; font: 400 0.9375rem/1.3 var(--text); color: var(--haze); }
 .carrier-page .with-icon { justify-self: start; }
+.carrier-title { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
+.carrier-title .buttons { margin-left: auto; }
+.carrier-sign { padding: 0.0625rem 0.5rem; font: 700 1.0625rem/1.4 var(--plate); letter-spacing: 0.04em; color: #17212c; background: #f1efe6; border: 1px solid #0d141b; border-radius: 0.25rem; }
+.large-sign { text-align: center; }
+.large-sign .carrier-sign { font-size: 2.25rem; }
+.trips-of-it, .carrier-diary { display: grid; gap: 0.5rem; }
+.trips-of-it li { display: flex; gap: 1rem; justify-content: space-between; }
+.trips-of-it span, .carrier-diary li { display: grid; }
+.trips-of-it span:last-child { text-align: right; }
+.trips-of-it small, .carrier-diary small { color: var(--haze); font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+.carrier-diary { padding-left: 0.75rem; border-left: 2px solid var(--line); }
 .carrier-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; }
 .carrier-top .line-list { align-items: start; margin: 0; }
 .carrier-top .carrier-card { align-content: start; height: 100%; }

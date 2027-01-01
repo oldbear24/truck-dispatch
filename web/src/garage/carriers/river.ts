@@ -1,7 +1,7 @@
 import type { Kit, Point, Vec } from '../models/kit';
 import { bright, chrome, dark, iron, plastic, steel, white } from '../models/looks';
 import type { CarrierLook } from './look';
-import { carrierParts } from './look';
+import { carrierParts, heldOn } from './look';
 import { darkWindow } from './window';
 
 // A river barge of 80 m with its bridge and its home at the back. It looks along X, and the water is at 0.
@@ -18,6 +18,7 @@ export function addBarge(b: Kit, look: CarrierLook): void {
   b.anchor(parts.engine, [-35.9, deck + 3.3, 1.7]).anchor(parts.gearbox, [-34, 0.9, half]).anchor(parts.screw, [-36.6, 0.1, 1.6]).anchor(parts.rudder, [-38.4, 0.3, 1.3]).anchor(parts.pumps, [30.6, sheer(30.6) + 0.5, 2.9]).anchor(parts.hull, [10, 0.9, half]);
   b.part(parts.hull, () => addHull(b, look));
   addHold(b);
+  addLoads(b, heldOn(look.loads ?? []));
   addHouse(b, look);
   addBow(b, look);
   b.part(parts.rudder, () => b.mirrored(() => b.block([1.7, 1.5, 0.1], [-38.2, -1.1, 1.2], '#8a3b2c', steel, 0.03)));
@@ -64,6 +65,20 @@ function addHold(b: Kit): void {
   for (const x of [from, to]) b.block([0.2, high, wide * 2], [x, deck, 0], '#566270', steel, 0.04);
   b.box([to - from, 0.05, wide * 2], [middle, deck + 0.06, 0], '#39424b', { gloss: 0.1, rust: 1 });
   b.mirrored(() => b.box([to - from, 0.06, 0.4], [middle, deck + high, wide + 0.06], '#697684', steel));
+}
+
+/** Containers in the hold, from the front to the back, and first the lower layer. */
+function addLoads(b: Kit, loads: readonly string[]): void {
+  loads.forEach((colour, i) => {
+    const [x, y, z] = [21.6 - Math.floor((i % 12) / 3) * 13.9, deck + 0.12 + Math.floor(i / 12) * 2.62, ((i % 3) - 1) * 2.55];
+    b.block([13.4, 2.58, 2.46], [x, y, z], colour, { gloss: 0.35, rust: 0.7 }, 0.03);
+    b.fine(() => {
+      // Ribs along the side, the corners, and the doors at the back
+      for (let k = -9; k <= 9; k++) b.mirrored(() => b.box([0.16, 2.2, 0.03], [x + k * 0.68, y + 0.19, z + 1.235], colour, { gloss: 0.2 }));
+      for (const sx of [-6.68, 6.68]) for (const sz of [-1.2, 1.2]) b.box([0.14, 2.6, 0.12], [x + sx, y, z + sz], '#39424b', steel);
+      for (const s of [-0.5, 0.5]) b.rod(0.03, 2.2, [x - 6.74, y + 1.28, z + s], 'y', bright, chrome, 6);
+    });
+  });
 }
 
 function addHouse(b: Kit, look: CarrierLook): void {

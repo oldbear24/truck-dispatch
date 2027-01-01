@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { careAt } from '../catalogue/maintenance';
 import { buildCarrier } from './build';
-import { type CarrierKind, carrierParts, plainLook } from './look';
+import { type CarrierKind, carrierParts, heldOn, onDeck, plainLook } from './look';
 import { wornAs } from './worn';
 
 const kinds = Object.keys(plainLook) as CarrierKind[];
@@ -51,5 +51,14 @@ describe('a carrier', () => {
     const lowest = (isFlying: boolean) => buildCarrier(plainLook.plane, false, isFlying).body.position.filter((_, i) => i % 3 === 1).reduce((a, b) => Math.min(a, b), Infinity);
     expect(lowest(false)).toBeLessThan(0.1);
     expect(lowest(true)).toBeGreaterThan(0.5);
+  });
+  it('shows what is on board a boat, and with very much freight each kind in its share', () => {
+    const corners = (loads: string[]) => buildCarrier({ ...plainLook.boat, loads }).body.position.length;
+    expect(corners(['#ff0000', '#00ff00'])).toBeGreaterThan(corners([]));
+    expect(heldOn(['a', 'b'])).toEqual(['a', 'b']);
+    const many = heldOn([...Array(36).fill('coal'), ...Array(12).fill('salt')]);
+    expect(many).toHaveLength(onDeck);
+    expect(many.filter((l) => l === 'salt')).toHaveLength(6);
+    expect(corners(many)).toBe(corners([...many, ...many]));
   });
 });
