@@ -4,6 +4,7 @@ import { sharpness } from '../../garage/view/device';
 import { cameraAt, type Frame, lens, project, type Size, type Vec } from '../../yard/framing';
 import { freeShapes } from '../../yard/models/kit';
 import { freeMaterials, setGround, setLamps, setWeather } from '../../yard/models/materials';
+import type { Daylight } from '../daylight';
 import type { HomeLook, Memories } from '../decor/catalogue';
 import { createFlat } from '../models/flat';
 import { type Boxes, boxesOf } from '../models/parts';
@@ -11,8 +12,8 @@ import { type Boxes, boxesOf } from '../models/parts';
 import { flat } from '../size';
 
 export { type Boxes, boxesOf };
-/** It is always a little dark outside, so the lamps are on. */
-const lamps = 0.35;
+/** The lamps are always on a little, and they are all the light when it is dark outside. */
+const lampsAt = (day: number) => 1 - 0.65 * day;
 
 /** The flat in 3D. Nothing moves in it, so it draws only when something has changed. */
 export class FlatScene {
@@ -21,6 +22,7 @@ export class FlatScene {
   private scene = new Scene();
   private camera = new PerspectiveCamera(lens, 1, 0.5, 200);
   private sun = new DirectionalLight('#fff3dd', 2.6);
+  private soft = new HemisphereLight('#dcebf5', '#8a8f80', 1.5);
   /** The same as .flat-view has, from below to above. The light around the lamps needs something behind it. */
   private behind = new DataTexture(new Uint8Array([0x18, 0x22, 0x2d, 255, 0x2c, 0x3a, 0x48, 255]), 1, 2);
   private model: Group | null = null;
@@ -46,16 +48,19 @@ export class FlatScene {
     sun.shadow.bias = -0.0005;
     Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 6, bottom: -6, near: 1, far: 30 });
     this.scene.background = this.behind;
-    this.scene.add(sun, sun.target, new HemisphereLight('#dcebf5', '#8a8f80', 1.5), new AmbientLight('#ffffff', 0.35));
+    this.scene.add(sun, sun.target, this.soft, new AmbientLight('#ffffff', 0.35));
     // The yard has the same materials, with its own weather.
     setWeather(0, 0, [0.5, 0.6, 0.7]);
     setGround(null);
-    setLamps(lamps);
   }
 
-  furnish(look: HomeLook, memories: Memories): void {
+  furnish(look: HomeLook, memories: Memories, { sky, day }: Daylight): void {
+    // One still sees everything at night, only warmer and not so bright.
+    this.sun.intensity = 1.35 + 1.25 * day;
+    this.soft.intensity = 0.85 + 0.65 * day;
+    setLamps(lampsAt(day));
     if (this.model) { this.scene.remove(this.model); freeShapes(this.model); }
-    this.model = createFlat(look, memories);
+    this.model = createFlat(look, memories, sky);
     this.model.traverse((part) => { if (part instanceof Mesh) part.receiveShadow = true; });
     this.scene.add(this.model);
     this.renderer.shadowMap.needsUpdate = true;
@@ -98,15 +103,15 @@ export class FlatScene {
 }
 
 /** The flat for a device that cannot draw it in 3D. It is made once for each look, and then drawn from every side. */
-export function shapeOf(look: HomeLook, memories: Memories): BufferGeometry {
-  const group = createFlat(look, memories);
+export function shapeOf(look: HomeLook, memories: Memories, { sky }: Daylight): BufferGeometry {
+  const group = createFlat(look, memories, sky);
   let shape: BufferGeometry | undefined;
   group.traverse((part) => { if (part instanceof Mesh && part.geometry.getAttribute('glow')) shape ??= part.geometry; });
   return shape!;
 }
 const mostPoints = 700_000;
 /** Paints it without the graphics card. */
-export function paintShape(canvas: HTMLCanvasElement, shape: BufferGeometry, frame: Frame, size: Size): void {
+export function paintShape(canvas: HTMLCanvasElement, shape: BufferGeometry, frame: Frame, size: Size, day: number): void {
   const sharp = Math.min(devicePixelRatio, 2, Math.sqrt(mostPoints / (size.width * size.height)));
   const large = { width: Math.round(size.width * sharp), height: Math.round(size.height * sharp) };
   const at = cameraAt(frame);
@@ -118,7 +123,7 @@ export function paintShape(canvas: HTMLCanvasElement, shape: BufferGeometry, fra
       return [x * sharp, y * sharp, p.reduce((sum, v, i) => sum + ((v - at[i]!) * ahead[i]!) / far, 0)];
     },
     towards: (p) => { const to = at.map((v, i) => v - p[i]!); const l = Math.hypot(...to); return to.map((v) => v / l) as Vec; },
-    lamps,
+    lamps: lampsAt(day),
   }, large);
   Object.assign(canvas, large);
   canvas.getContext('2d')!.putImageData(new ImageData(pixels, large.width, large.height), 0, 0);

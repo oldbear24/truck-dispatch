@@ -1,6 +1,7 @@
 import { Box3, type Material, Mesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { firstLook, type HomeLook, homeSlots, type HomeSlot, homeThings, type Memories, type ThingId } from './decor/catalogue';
+import { daylightAt } from './daylight';
 import { createFlat, createPart, flat } from './models/flat';
 
 const memories: Memories = { letters: 3, postcards: 20, models: (['truck', 'van', 'train', 'plane', 'boat', 'car'] as const).flatMap((kind) => [{ kind, main: '#c9402f' }, { kind, main: '#2f6fb8' }, { kind, main: '#5fa23f' }]) };
@@ -99,5 +100,21 @@ describe('the small flat', () => {
       expect(all.min.y, id).toBeGreaterThan(-0.005);
       expect(all.max.y, id).toBeLessThan(flat.high);
     }
+  });
+});
+
+describe('the light behind the windows', () => {
+  it('is bright by day and dark at night, in every season', () => {
+    for (const season of ['spring', 'summer', 'autumn', 'winter'] as const) {
+      expect(daylightAt(13, { season }).day, season).toBeGreaterThan(0.9);
+      expect(daylightAt(0.5, { season }).day, season).toBe(0);
+    }
+    expect(daylightAt(17.9, { season: 'winter' }).day).toBeLessThan(daylightAt(17.9, { season: 'summer' }).day);
+  });
+  it('goes dark in steps and without jumps, so that the model is not made for every minute', () => {
+    const all = Array.from({ length: 24 * 60 }, (_, i) => daylightAt(i / 60));
+    expect(new Set(all.map((l) => l.sky.join() + l.day)).size).toBeLessThan(150);
+    for (const [i, { day }] of all.entries()) expect(Math.abs(day - all[(i + 1) % all.length]!.day)).toBeLessThan(0.18);
+    for (const { sky } of all) for (const colour of sky) expect(colour).toMatch(/^#[0-9a-f]{6}$/);
   });
 });
