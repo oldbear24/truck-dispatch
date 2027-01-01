@@ -23,7 +23,8 @@ import { Materials } from './materials';
 import { Numbers } from './numbers';
 import type { RideStage } from '../stages';
 import { type Person, Walker } from './driver';
-import { Scenery, sight, startWorker } from './scenery';
+import { startWorker, takeWarm } from '../warm';
+import { Scenery, sight } from './scenery';
 import { createShape } from './shapes';
 import { Showers, Spray } from './showers';
 import { Smoke } from './smoke';
@@ -171,9 +172,10 @@ export class RideScene {
   private constructor(private options: Options, private reach: number) {
     const { route, cities, vehicle, trailer, driver, map, heights, outside, view } = options;
     this.view = view;
-    // It starts while the way is made here.
-    const worker = startWorker();
-    this.path = createPath(route, seenMore);
+    // Perhaps its land was begun before anybody clicked. Otherwise the worker starts while the way is made here.
+    const warm = takeWarm(route);
+    const worker = warm?.worker ?? startWorker();
+    this.path = warm?.path ?? createPath(route, seenMore);
     this.stages = stagesOf(this.path, cities);
     this.truck = new Truck(vehicle, trailer, driver);
     const materials = this.materials = new Materials(outside?.season);
@@ -181,7 +183,7 @@ export class RideScene {
     renderer.toneMapping = NeutralToneMapping;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFShadowMap;
-    this.scenery = new Scenery(worker, this.path, this.stages, landmarksOf(this.path, cities), map, heights, materials, outside?.season, reach, lampColours.head);
+    this.scenery = new Scenery(worker, this.path, this.stages, landmarksOf(this.path, cities), map, heights, materials, outside?.season, reach, lampColours.head, warm?.kept);
     this.course = new Course(this.path, options.plan, (at) => this.scenery.groundAt(at), trailer?.model ?? null, options.speed / shorter, this.truck.ends);
     this.walker = driver && new Walker(driver);
     this.cars = new Crowd(createShape('car', true, false), materials.things, coloursFor('car'));
