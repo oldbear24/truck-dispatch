@@ -20,6 +20,7 @@ import { isCalm } from '../motion';
 import { Showers } from '../ride/scene/showers';
 import type { Place } from './tile';
 import { Traffic } from './traffic';
+import { Orders } from './orders';
 import { OwnTrains } from './ownTrains';
 import { Trains } from './trains';
 import { Berths } from './berths';
@@ -49,6 +50,7 @@ interface ShownFar { key: string; x: number; y: number; mesh: Mesh<BufferGeometr
 /** So far in the box of rain and snow is the middle of the map, in its own metres. */
 const boxFor = 22;
 
+type Work = Exclude<Order, { do: 'begin' | 'spots' }>;
 export interface Numbers { blocks: number; waiting: number; triangles: number; calls: number; perPicture: number; perBlock: number }
 
 /** The shape of the ground from its heights. */
@@ -83,7 +85,7 @@ export class Map3d {
   private farLand = new Group();
   private open = { value: 1 };
   private empty = new Set<string>();
-  private orders = new Map<string, number>();
+  private orders: Orders<Work>;
   private workers: Worker[];
   /** What the workers have made, and what is not on the screen yet. */
   private come: Answer[] = [];
@@ -152,6 +154,7 @@ export class Map3d {
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.workers = Array.from({ length: Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) >> 2)) }, () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }));
+    this.orders = new Orders(this.workers.length, (worker, order) => this.workers[worker]!.postMessage(order));
     for (const worker of this.workers) {
       worker.onmessage = ({ data }: MessageEvent<Answer>) => { this.come.push(data); };
       worker.postMessage({ do: 'begin', ...urls, size, isByCard: !this.card.startsWith('no '), season } satisfies Order);
@@ -638,6 +641,7 @@ export class Map3d {
     this.open.value = this.land.visible ? 1 : 0;
     if (far > 10_800) {
       this.gaps = { missing: 0, seen: 0 };
+      this.orders.want([], 0);
       return void (far > 13_000 && this.closeAll());
     }
     const { frame, camera, middle, reach } = this;
@@ -665,6 +669,7 @@ export class Map3d {
     // Whoever has just sat down needs the land around at once.
     const most = isCalm || (this.seat && this.gaps.missing > 0) ? this.workers.length * 3 : 2;
     const perMetre = high / 2 / Math.tan((camera.fov * Math.PI) / 360);
+    const list: Work[] = [];
     for (const { key, column, row, away } of wanted) {
       keep.add(key);
       const shown = this.blocks.get(key);
@@ -679,14 +684,16 @@ export class Map3d {
         shown.ground.castShadow = false;
         shown.houses.castShadow = away < far + 2200;
       }
-      if (this.empty.has(key) || this.orders.has(key) || this.orders.size >= most) continue;
       const x = Math.floor(column / perTile);
       const y = Math.floor(row / perTile);
       const place = { key, x: x + frame.left, y: y + frame.top, column: column - x * perTile, row: row - y * perTile, pixels };
-      if (!shown || (isCalm && isNear && !shown.isNear)) this.tell({ do: 'block', ...place, isNear });
-      else if (isCalm && pixels > shown.pixels && (pixels < 2048 || this.orders.size < 2)) this.tell({ do: 'paint', ...place });
+      if (this.empty.has(key) || this.orders.has(key)) continue;
+      if (!shown || (isCalm && isNear && !shown.isNear)) list.push({ do: 'block', ...place, isNear });
+      else if (isCalm && pixels > shown.pixels && (pixels < 2048 || this.orders.size + list.length < 2)) list.push({ do: 'paint', ...place });
     }
-    this.orderAhead(keep, frustum, size, n, most);
+    this.orderAhead(keep, list, frustum, size, n);
+    this.orders.want(list, most);
+    this.fill();
     this.lowest = [...keep].reduce((low, key) => Math.min(low, this.blocks.get(key)?.low ?? Infinity), Infinity);
     if (this.lowest === Infinity) this.lowest = this.level ?? 0;
     // Old land goes when there is too much of it.
@@ -698,7 +705,7 @@ export class Map3d {
    * Somebody who rides along is somewhere else in some seconds, and the way is known. What one sees then is made when nothing else is missing.
    * `keep` gets these blocks, so that they stay.
    */
-  private orderAhead(keep: Set<string>, frustum: Frustum, size: number, n: number, most: number): void {
+  private orderAhead(keep: Set<string>, list: Work[], frustum: Frustum, size: number, n: number): void {
     if (!this.seat || this.gaps.missing > 0) return;
     const { frame, base, middle, level, reach } = this;
     const steps = stepsAhead(this.seat, this.ownTrains, this.toLand, soon);
@@ -722,12 +729,12 @@ export class Map3d {
     }
     for (const { column, row, key } of next.slice(0, mostAhead)) {
       keep.add(key);
-      if (this.blocks.has(key) || this.empty.has(key) || this.orders.has(key) || this.orders.size >= most) continue;
       const [x, y] = [Math.floor(column / perTile), Math.floor(row / perTile)];
-      this.tell({ do: 'block', key, x: x + frame.left, y: y + frame.top, column: column - x * perTile, row: row - y * perTile, pixels: 256, isNear: false });
+      if (this.blocks.has(key) || this.empty.has(key) || this.orders.has(key)) continue;
+      list.push({ do: 'block', key, x: x + frame.left, y: y + frame.top, column: column - x * perTile, row: row - y * perTile, pixels: 256, isNear: false });
     }
     // A tile takes longest when nobody has planned it yet, so that comes even earlier.
-    if (this.orders.size) return;
+    if (this.orders.size || list.length) return;
     for (const { x, z } of stepsAhead(this.seat, this.ownTrains, this.toLand, later)) {
       const [i, k] = [Math.floor((middle.x + x) / frame.size), Math.floor((middle.z + z) / frame.size)];
       const key = `plan ${i} ${k}`;
@@ -745,8 +752,9 @@ export class Map3d {
       const key = `plan ${i} ${k}`;
       if (this.planned.has(key)) continue;
       this.planned.add(key);
-      this.tell({ do: 'plan', key, x: i + left, y: k + top });
+      this.orders.tellLater({ do: 'plan', key, x: i + left, y: k + top });
     }
+    this.fill();
   }
 
   /** From far away, the simple tiles are enough, and the blocks can go. */
@@ -754,11 +762,14 @@ export class Map3d {
     for (const shown of [...this.blocks.values()].slice(0, 6)) this.forget(shown);
   }
 
-  private tell(order: Exclude<Order, { do: 'begin' | 'spots' }>): void {
-    this.orders.set(order.key, performance.now());
-    // A tile always goes to the same worker, which already knows it.
-    this.workers[(order.x + (order.y % 2)) % this.workers.length]!.postMessage(order);
+  private tell(order: Work): void { this.orders.tell(order); }
+  /** Land for later only comes when nothing is missing that somebody sees. Nobody sees the map if it has not been drawn for a while. */
+  private fill(): void {
+    clearTimeout(this.filling);
+    if (!this.gaps.missing || performance.now() - this.last > 1000) this.orders.fill();
+    else if (this.orders.hasSpare) this.filling = setTimeout(() => this.fill(), 1100);
   }
+  private filling: ReturnType<typeof setTimeout> | undefined;
 
   private take(answer: Answer): void {
     if (answer.did === 'tile') {
@@ -774,12 +785,12 @@ const sites = answer.sites.map((y) => ({ ...y, x: y.x + (answer.x - frame.left) 
       if (sites.length) yardsPlaced(this.map);
       return this.name(answer);
     }
+    this.orders.done(answer.key);
+    this.fill();
     if (answer.did === 'far') {
-      this.orders.delete(answer.key);
       this.showFar(answer);
       return this.name(answer);
     }
-    this.orders.delete(answer.key);
     if (answer.did === 'planned') return;
     if (answer.did === 'nothing') return void this.empty.add(answer.key);
     const { key, picture, pixels } = answer;
@@ -898,6 +909,7 @@ const sites = answer.sites.map((y) => ({ ...y, x: y.x + (answer.x - frame.left) 
 
   dispose(): void {
     cancelAnimationFrame(this.request);
+    clearTimeout(this.filling);
     for (const worker of this.workers) worker.terminate();
     for (const shown of [...this.blocks.values()]) this.forget(shown);
     for (const far of [...this.fars.values()]) this.forgetFar(far);
