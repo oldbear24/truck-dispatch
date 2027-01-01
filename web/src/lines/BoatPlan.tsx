@@ -20,6 +20,7 @@ import { hasTraffic, leavesAt, seen } from './busy';
 import { LossNote } from './LossNote';
 import { NextTime } from './NextTime';
 import { CraneNote } from './CraneNote';
+import { isRestInTime } from './twoTrips';
 import { WayPart } from './WayPart';
 import { becauseText, changeText, lastToLeave, levelName, mostOn, needs, riverTexts, sureText } from './waterWords';
 import { lowName } from './words';
@@ -118,7 +119,7 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
         </div>
       </div>
 
-      <Piles stop={stop} piles={piles} closesAt={closesAt} choice={choice} free={model.maxLoads - loads.length} late={quote?.late ?? []} kind={line.kind} onChange={setChoice} onFill={() => fillTo(most)} />
+      <Piles stop={stop} piles={piles} closesAt={closesAt} choice={choice} free={model.maxLoads - loads.length} late={quote?.late ?? []} kind={line.kind} hasRoom={(o) => loads.length < model.maxLoads && tonnes + o.tonnes <= most} next={{ loads: model.maxLoads, tonnes: most }} isRestInTime={(o) => isRestInTime(o, line.trips, quote?.arrivesAt, o.dueAt, atAnchor)} onChange={setChoice} onFill={() => fillTo(most)} />
 
       <CraneNote line={line} from={carrier.stop} own={quote?.ownCrane} />
 

@@ -48,7 +48,7 @@ describe('the orders for trains, planes and boats on the freight page', () => {
     // A light boat in shallow water, or heavy loads
     expect(fitting(first, others, { ...room, tonnes: 5 * 16 + 9 * 16 })).toEqual([3]);
     expect(page({ ...with3, offers: [first, ...others] }, 1)).toContain('Fill Train 1 with the best orders');
-    expect(page({ ...with3, offers: [order(1, 'open', { loads: 24 })] }, 1)).toContain('Train 1 has 20 places. This order needs more than one trip.');
+    expect(page({ ...with3, offers: [order(1, 'open', { loads: 24 })] }, 1)).toMatch(/Train 1 has 20 places\..*20 of 24 loads fit now\. The other 4 need a second trip, and that is mostly too late\./);
   });
   it('count what waits there already', () => {
     const l = line({ carriers: [train], orders: [order(2, 'taken')], models: [{ id: 'm', maxLoads: 20, maxTonnes: 1000, emptyTonnes: 0 }] as unknown as Line['models'] });

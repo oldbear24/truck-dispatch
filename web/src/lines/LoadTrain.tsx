@@ -23,6 +23,7 @@ import { NextTime } from './NextTime';
 import { WagonPart } from './WagonPart';
 import { wagonFor } from './carrier';
 import { CraneNote } from './CraneNote';
+import { isRestInTime } from './twoTrips';
 import { WayPart } from './WayPart';
 import { lowName } from './words';
 
@@ -97,7 +98,7 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
         </div>
       </div>
 
-      <Piles stop={stop} piles={piles} closesAt={closesAt} choice={choice} free={model.maxLoads - loads.length} late={quote?.late ?? []} kind={line.kind} onChange={setChoice} onFill={() => setChoice(fill(piles, model, closesAt))} />
+      <Piles stop={stop} piles={piles} closesAt={closesAt} choice={choice} free={model.maxLoads - loads.length} late={quote?.late ?? []} kind={line.kind} hasRoom={(o) => quote === null || (loads.length < model.maxLoads && quote.tonnes + o.tonnes + model.emptyTonnes <= model.maxTonnes)} isRestInTime={(o) => isRestInTime(o, line.trips, quote?.arrivesAt, o.dueAt)} onChange={setChoice} onFill={() => setChoice(fill(piles, model, closesAt))} />
 
       <WagonPart wagons={loads.length ? quote?.wagons : null} />
 

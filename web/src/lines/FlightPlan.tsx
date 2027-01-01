@@ -24,6 +24,7 @@ import { LossNote } from './LossNote';
 import { NextTime } from './NextTime';
 import { ClosedRunways } from './ClosedRunways';
 import { CraneNote } from './CraneNote';
+import { isRestInTime } from './twoTrips';
 import { WayPart } from './WayPart';
 import { lowName } from './words';
 
@@ -154,7 +155,7 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
         )}
       </div>
 
-      <Piles stop={stop} piles={piles} closesAt={closesAt} choice={choice} free={model.maxLoads - loads.length} late={quote?.late ?? []} kind={line.kind} onChange={setChoice}
+      <Piles stop={stop} piles={piles} closesAt={closesAt} choice={choice} free={model.maxLoads - loads.length} late={quote?.late ?? []} kind={line.kind} hasRoom={(o) => loads.length < model.maxLoads && freightKg + kg + o.tonnes * 1000 <= lifts} isRestInTime={(o) => isRestInTime(o, line.trips, quote?.arrivesAt, o.dueAt)} onChange={setChoice}
         onFill={() => setChoice(fill(piles, { maxLoads: model.maxLoads, maxTonnes: (lifts - kg) / 1000, emptyTonnes: 0 }, closesAt))} />
 
       <CraneNote line={line} from={carrier.stop} own={quote?.ownCrane} />

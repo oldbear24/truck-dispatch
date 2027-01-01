@@ -34,6 +34,8 @@ export interface OwnWagons {
 export interface WagonsOnTrip { kind: WagonKind; own: number; rented: number; saves: number }
 export interface Line {
   id: 'rail' | 'air' | 'river';
+  /** How long trips from a stop take, with a little reserve: `firstMs` until the loads in its store are unloaded at the other end, and `againMs` from then until the next ones from the same stop are there, too. Missing on an older server. */
+  trips?: Record<string, { firstMs: number; againMs: number; /** For a boat that rests at anchor in the nights. */ againAtAnchorMs?: number }>;
   /** Only for planes, and only what is known already: now, or later. Missing on an older server. */
   closedRunways?: ClosedRunway[];
   /** Own land beside its stops. Missing on an older server. */
