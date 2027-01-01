@@ -103,7 +103,7 @@ func (w *world) flight() *CarrierTripView { w.t.Helper(); return w.air().Carrier
 func (w *world) wantParts(x *CarrierTripView) {
 	w.t.Helper()
 	first, last := x.Parts[0], x.Parts[len(x.Parts)-1]
-	if first.StartsAt != x.DepartsAt || last.EndsAt != x.ArrivesAt || last.FromMeters != last.ToMeters || last.Off != nil && last.Off.From != last.Off.To {
+	if first.StartsAt > x.DepartsAt || first.Phase == "" && first.StartsAt != x.DepartsAt || last.EndsAt != x.ArrivesAt || last.FromMeters != last.ToMeters || last.Off != nil && last.Off.From != last.Off.To {
 		w.t.Errorf("the time table begins with %+v and ends with %+v: %+v", first, last, x)
 	}
 	for i, p := range x.Parts[1:] {
@@ -112,6 +112,14 @@ func (w *world) wantParts(x *CarrierTripView) {
 			w.t.Errorf("a gap between %+v and %+v", before, p)
 		}
 	}
+}
+
+// part returns the first part of a trip in which it does something.
+func (x *CarrierTripView) part(phase string) LinePart {
+	if i := slices.IndexFunc(x.Parts, func(p LinePart) bool { return p.Phase == phase }); i >= 0 {
+		return x.Parts[i]
+	}
+	return LinePart{}
 }
 
 // untilLanding lets everything happen until the plane stands somewhere.
@@ -261,9 +269,14 @@ func TestPlanesInBadWeather(t *testing.T) {
 		if x.Hold.Kind != "fog" || x.Hold.Until != x.Hold.Since+waits || x.EndsAt != vienna {
 			t.Errorf("hold = %+v, %+v", x.Hold, x)
 		}
-		way := w.air().Meters
-		if p := x.Parts[1]; p.FromMeters != p.ToMeters || p.Off != nil || way-p.FromMeters < 11_990 || way-p.FromMeters > 12_010 {
+		l, _ := w.line("air")
+		lands, _ := l.ground("in", vienna, 1)
+		way := lands.At // where it leaves the runway
+		if p := x.part(sim.StayHolding); p.StartsAt != x.Hold.Since || p.FromMeters != p.ToMeters || p.Off != nil || way-p.FromMeters < 11_990 || way-p.FromMeters > 12_010 {
 			t.Errorf("it circles at %+v, want 12 km before %d", p, way)
+		}
+		if all := w.air().Meters; way < all-2_000 || way > all {
+			t.Errorf("it lands at %d of %d", way, all)
 		}
 		// Nobody may see when it will end.
 		var clears time.Time
@@ -390,7 +403,7 @@ func TestAnEngineFire(t *testing.T) {
 			}
 			w.wantParts(x)
 			e := x.Emergency
-			if e.Kind != "engineFire" || len(e.Choices) != 3 || e.DecideUntil-e.At != 300_000 || x.Parts[1].FromMeters != e.Meters || x.Parts[1].ToMeters != e.Meters || x.Parts[1].Off != nil {
+			if p := x.part(phaseEmergency); e.Kind != "engineFire" || len(e.Choices) != 3 || e.DecideUntil-e.At != 300_000 || p.StartsAt != e.At || p.FromMeters != e.Meters || p.ToMeters != e.Meters || p.Off != nil {
 				t.Errorf("fire = %+v in %+v", e, x.Parts)
 			}
 			cash := w.cash()

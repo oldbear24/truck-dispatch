@@ -96,12 +96,13 @@ func (g *Game) outlook(ctx context.Context, q querier, l line, stop string, at t
 
 // planFlight works out the fuel and the weight of a plan, and returns how long the flight takes in game
 // time.
-func (g *Game) planFlight(p *CarrierPlan, c carrier, mode sim.WayMode, wind float64, wish *int, less, more float64, hinder func(error)) time.Duration {
+func (g *Game) planFlight(p *CarrierPlan, c carrier, mode sim.WayMode, wind float64, circles time.Duration, wish *int, less, more float64, hinder func(error)) time.Duration {
 	a, freight := *p.line.kind.Air, p.Tonnes
 	a.Kmh, a.UpAndDown, more = a.Kmh+wind, a.UpAndDown+mode.Climbs, more*mode.Energy
 	way := p.meters()
 	f := &FuelPlan{MostKg: a.Most(freight, less), KgPerMinute: a.KgPerMinute * g.clock.Speed * more}
 	f.WayKg, f.ReserveKg = a.Fuel(way, straight(p.line.position(p.to), p.line.position(p.line.alternate.ID)), more)
+	f.WayKg += a.Kg(circles.Minutes() * a.KgPerMinute * more)
 	f.LeastKg = f.WayKg + f.ReserveKg
 	g.planEnergy(p, c, f.WayKg, f.LeastKg, f.MostKg, wish, hinder)
 	f.Kg = p.Energy.Amount
@@ -143,10 +144,10 @@ func (g *Game) addRisks(ctx context.Context, q querier, p *CarrierPlan, loads []
 		waits := time.Duration(math.Round(float64(p.wait) * g.clock.Speed))
 		r := Risk{Kind: string(sky), Chance: sim.SkyChance(sky, w.Goal.Kind, w.Goal.ahead, w.Goal.season), Lands: new(sim.Lands(sky, waits))}
 		if *r.Lands == 100 {
-			r.LateAtMost = g.clock.Real(sim.LongestClosed(sky)).Milliseconds()
+			r.LateAtMost = g.later(p, g.clock.Real(sim.LongestClosed(sky))).Milliseconds()
 		} else {
 			r.CostsAtMost = a.LandElsewhere + vans
-			r.LateAtMost = (p.wait + hop(p.to) + later).Milliseconds()
+			r.LateAtMost = g.later(p, p.wait+hop(p.to)+later).Milliseconds()
 		}
 		p.Risks = append(p.Risks, r)
 	}
@@ -167,7 +168,7 @@ func (g *Game) addRisks(ctx context.Context, q querier, p *CarrierPlan, loads []
 		default:
 			late += time.Duration(float64(p.drive) * max(c.Slow-1, 0))
 		}
-		fire.CostsAtMost, fire.LateAtMost = max(fire.CostsAtMost, costs), max(fire.LateAtMost, late.Milliseconds())
+		fire.CostsAtMost, fire.LateAtMost = max(fire.CostsAtMost, costs), max(fire.LateAtMost, g.later(p, late).Milliseconds())
 	}
 	p.Risks = append(p.Risks, fire)
 	return nil
@@ -186,6 +187,12 @@ func (g *Game) nearCarrier(ctx context.Context, tx pgx.Tx, l line, t *carrierTri
 	}
 	if closed := sim.ClosedBy(g.luck, sky); closed > 0 && !isFirst { // the first one in a test game has enough to do with the fire
 		t.hold, t.clears = new(string(sky)), new(at.Add(g.clock.Real(closed)).Truncate(time.Millisecond))
+		if t.legs != nil {
+			g.cut(l, t, at)
+			if err := g.freeSlots(ctx, tx, *t, at); err != nil {
+				return err
+			}
+		}
 	}
 	if err := g.saveLineTrip(ctx, tx, l, t); err != nil || t.hold == nil {
 		return err
@@ -193,9 +200,29 @@ func (g *Game) nearCarrier(ctx context.Context, tx pgx.Tx, l line, t *carrierTri
 	return g.crewWrites(ctx, tx, l, *t, *t.hold, at)
 }
 
+// clearsUp is when a plane can land after all. It needs a new place on the runway. A boat at the shallow place has
+// found its place already, because everybody has known how long it stays.
+func (g *Game) clearsUp(ctx context.Context, tx pgx.Tx, l line, t *carrierTrip) error {
+	if t.isClear = true; t.legs != nil && l.kind.Air != nil {
+		if err := g.nextLeg(ctx, tx, l, t, func(last tripLeg, taken sim.Taken) (tripLeg, []sim.Slot) {
+			return g.goesOnFrom(l, *t, last, *t.clears, last.left(), *t.hold, taken)
+		}); err != nil {
+			return err
+		}
+	}
+	return g.saveLineTrip(ctx, tx, l, t)
+}
+
 // landElsewhere is for a plane that cannot wait any longer.
 func (g *Game) landElsewhere(ctx context.Context, tx pgx.Tx, l line, t *carrierTrip, at time.Time) error {
 	t.endsAt, t.why = &l.alternate.ID, t.hold
+	if t.legs != nil {
+		if err := g.nextLeg(ctx, tx, l, t, func(last tripLeg, taken sim.Taken) (tripLeg, []sim.Slot) {
+			return g.fliesTo(l, *t, last, l.alternate.ID, at, *t.hold, taken)
+		}); err != nil {
+			return err
+		}
+	}
 	if err := g.saveLineTrip(ctx, tx, l, t); err != nil {
 		return err
 	}

@@ -7,7 +7,6 @@ import (
 )
 
 func TestStopsOfATrain(t *testing.T) {
-	sum := map[string]time.Duration{}
 	days := 0
 	for n := range uint64(2000) {
 		works, has := trainWay.WorksOn(rand.New(rand.NewPCG(n, 1)))
@@ -17,26 +16,15 @@ func TestStopsOfATrain(t *testing.T) {
 		if has {
 			days++
 		}
-		for _, m := range trainWay.Modes {
-			for _, hour := range []int{0, 6, 12, 18} {
-				list := trainWay.RailStays(rand.New(rand.NewPCG(n, 2)), hour, m, nil, Clear)
-				for i, s := range list {
-					sum[m.ID] += s.Takes
-					if i > 0 && s.Spot.Meters <= list[i-1].Spot.Meters {
-						t.Fatalf("the stops are not in their order: %+v", list)
-					}
-				}
-			}
-		}
 	}
 	if days < 400 || days > 600 {
 		t.Errorf("works on %d of 2000 days", days)
 	}
-	if each := sum[UsualMode] / 8000; sum["express"] != 0 || each != 45*time.Minute || sum["goods"]/8000 != 90*time.Minute {
-		t.Errorf("a usual train waits for %v, all = %v", each, sum)
+	if list := trainWay.RailStays(&Stay{Kind: StayWorks, Spot: trainWay.Spots[3], Takes: time.Hour}, Snow); len(list) != 2 || list[0].Kind != StaySnow || list[1].Kind != StayWorks {
+		t.Errorf("a train in the snow stops for %+v", list)
 	}
-	if list := trainWay.RailStays(rand.New(rand.NewPCG(1, 2)), 0, trainWay.Modes[0], &Stay{Kind: StayWorks, Spot: trainWay.Spots[3], Takes: time.Hour}, Snow); len(list) != 2 || list[0].Kind != StaySnow || list[1].Kind != StayWorks {
-		t.Errorf("an express train in the snow stops for %+v", list)
+	if list := trainWay.RailStays(nil, Clear); len(list) != 0 {
+		t.Errorf("on a quiet day, a train stops for %+v", list)
 	}
 }
 
@@ -58,35 +46,23 @@ func TestWindBetweenPragueAndVienna(t *testing.T) {
 }
 
 func TestStopsOfABoat(t *testing.T) {
-	at := func(h int) func(WaySpot) int { return func(WaySpot) int { return h } }
-	sum := time.Duration(0)
-	for n := range uint64(1000) {
-		for _, s := range boatWay.RiverStays(rand.New(rand.NewPCG(n, 1)), at(12), 250, true) {
-			if sum += s.Takes; s.Kind != StayOncoming || s.Takes > 30*time.Minute {
-				t.Fatalf("stop = %+v", s)
-			}
-		}
-		if list := boatWay.RiverStays(rand.New(rand.NewPCG(n, 1)), at(23), 350, false); len(list) != 0 {
-			t.Fatalf("at night = %+v", list)
-		}
+	if NeedsWater(BridgeCm, true) || !NeedsWater(BridgeCm+1, true) || NeedsWater(BridgeCm+1, false) {
+		t.Error("the bridge has another height")
 	}
-	if each := sum / 1000; each < 40*time.Minute || each > 90*time.Minute {
-		t.Errorf("by day, a boat waits for %v", each)
-	}
-	if list := boatWay.RiverStays(rand.New(rand.NewPCG(1, 1)), at(23), 350, true); len(list) != 1 || list[0].Kind != StayBridge || list[0].Spot.Name != "Torgau" {
-		t.Errorf("containers at high water = %+v", list)
+	nobody := func(Slot) *Who { return nil }
+	run := Run{Starts: day, Moves: 24 * time.Hour, Meters: riverMeters, From: riverStops[0], To: riverStops[1], Loads: Boat.Closes, Unload: Boat.Unload}
+	if f := boatWay.PlanRiver(run, true, nobody); !f.IsOk || len(f.Stays) != 1 || f.Stays[0].Kind != StayBridge || f.Stays[0].Spot.Name != "Torgau" || f.Stays[0].Takes != bridgeTakes {
+		t.Errorf("containers at high water, alone on the river = %+v", f.Stays)
 	}
 }
 
 func TestStopsOfAPlane(t *testing.T) {
-	at := WaySpot{Name: "Prague Airport"}
-	for n := range uint64(200) {
-		if list := planeWay.AirStays(rand.New(rand.NewPCG(n, 1)), 7, Frost, -5, at); len(list) != 2 || list[0].Kind != StayIce || list[0].Price != 180*Euro || list[1].Takes > 20*time.Minute {
-			t.Fatalf("on a cold morning = %+v", list)
-		}
-		if list := planeWay.AirStays(rand.New(rand.NewPCG(n, 1)), 12, Clear, 20, at); len(list) > 1 || len(list) == 1 && list[0].Takes > 5*time.Minute {
-			t.Fatalf("at noon = %+v", list)
-		}
+	at := WaySpot{Name: "prague-airport"}
+	if s := planeWay.AirStays(Frost, -5, at); s == nil || s.Kind != StayIce || s.Price != 180*Euro || s.Takes != 20*time.Minute {
+		t.Errorf("on a cold morning = %+v", s)
+	}
+	if s := planeWay.AirStays(Clear, 20, at); s != nil {
+		t.Errorf("at noon = %+v", s)
 	}
 }
 
@@ -106,8 +82,11 @@ func TestThreePlayersOnTheWay(t *testing.T) {
 	}{
 		{"train", 1_320 * Euro, 15 * time.Hour, func(n uint64, m WayMode) (w way) {
 			w.money = -m.Price
-			for _, s := range trainWay.RailStays(rand.New(rand.NewPCG(n, 2)), int(n%4)*6, m, nil, Clear) {
-				w.takes += s.Takes
+			trains, taken := othersFor(int(n/4) + 1)
+			run := Run{Starts: Moment(n/4+1)*day + Moment(n%4)*Moment(6*time.Hour), Moves: takes(railMeters, 70), Meters: railMeters, From: railStops[0], To: railStops[1], Loads: Train.Closes, Unload: Train.Unload}
+			f := trainWay.PlanRail(run, trains, m, nil, taken)
+			if w.takes = f.waited; !f.IsOk {
+				w.takes = 6 * time.Hour // the next one
 			}
 			return w
 		}, Train},

@@ -33,7 +33,7 @@ func TestLinesAtRandom(t *testing.T) {
 	}
 	first := number("FIRST", 0)
 	for seed := range number("SEEDS", 2) {
-		t.Run(fmt.Sprint(seed+first), func(t *testing.T) { linesAtRandom(t, uint64(seed+first), number("ROUNDS", 40)) })
+		t.Run(fmt.Sprint(seed+first), func(t *testing.T) { linesAtRandom(t, uint64(seed+first), number("ROUNDS", 60)) })
 	}
 }
 
@@ -62,7 +62,7 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 	var mu sync.Mutex
 	keys, did, bad := 1000, map[string]int{}, map[string]int{}
 	nextKey := func() string { mu.Lock(); defer mu.Unlock(); keys++; return key(keys) }
-	fine := append(slices.Clone(fineToo), ErrOrderGone, ErrOrderOver, ErrLoadsMove, ErrLoadNotHere, ErrCarrierBusy, ErrDeparted, ErrNoQuestion, ErrCarrierLeased, ErrCarrierNotLeased, ErrAdGone, ErrTalkOver, ErrFindGone, ErrNotHere, ErrCovered, ErrStepDone, ErrMechanics, ErrNoDebt)
+	fine := append(slices.Clone(fineToo), ErrOrderGone, ErrOrderOver, ErrLoadsMove, ErrLoadNotHere, ErrCarrierBusy, ErrDeparted, ErrNoQuestion, ErrCarrierLeased, ErrCarrierNotLeased, ErrLineFull, ErrAdGone, ErrTalkOver, ErrFindGone, ErrNotHere, ErrCovered, ErrStepDone, ErrMechanics, ErrNoDebt)
 	fine = append(fine, crewAnswers...)
 	note := func(what string, err error) bool {
 		mu.Lock()
@@ -209,8 +209,8 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 		case n < 45 && len(orders) > 0:
 			o := orders[r.IntN(len(orders))]
 			isFar, price := r.IntN(2) == 0, o.Hire.First.Price
-			if i := slices.IndexFunc(orders, func(x LineOrderView) bool { return len(ids(x, "inFarStore")) > 0 }); i >= 0 && r.IntN(4) > 0 {
-				o, isFar = orders[i], true
+			if i := slices.IndexFunc(orders, func(o LineOrderView) bool { return len(ids(o, "inFarStore")) > 0 }); i >= 0 && r.IntN(4) > 0 {
+				o, isFar = orders[i], true // most of them go on by themselves, so there are not many of these
 			}
 			loads := ids(o, "atCustomer")
 			if isFar {
@@ -322,6 +322,9 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 			if note("quote", err) {
 				if p.Why != nil {
 					note("quote with a reason", nil)
+				}
+				if r.IntN(2) == 0 { // as the page does
+					wish.ArrivesAt = &p.ArrivesAt
 				}
 				for range twice {
 					_, err := g.PlanCarrierTrip(ctx, company, c.ID, wish, p.Cost, k)
@@ -444,6 +447,16 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 		did["(goes on)"] += w.count(`SELECT count(*) FROM carrier_trip WHERE goes_on AND state = 'underway'`)
 		w.wantLinesFit(ctx)
 		w.wantCrewFits(ctx)
+		w.wantSlotsFit()
+		for _, l := range w.Game.lines {
+			v, err := games[round%2].Traffic(ctx, w.rival, l.id, w.clock.now(), w.clock.now().Add(w.Game.clock.Real(2*time.Hour)))
+			w.ok(err)
+			for _, m := range v.Movements {
+				if m.IsPlayer {
+					did["(seen by others)"]++
+				}
+			}
+		}
 		if t.Failed() {
 			t.Logf("in round %d", round)
 			break

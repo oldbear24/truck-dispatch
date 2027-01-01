@@ -345,6 +345,9 @@ func boatAtAnchor(t *testing.T, strikes, isReal bool) {
 		}
 	}
 	for _, s := range p.Way.Stays {
+		if strikes && isReal && s.StartsAt+s.Lasts > last.Emergency.At {
+			continue // after that, it waits for others
+		}
 		found := false
 		for at, lasted := range stood {
 			found = found || max(at-s.Meters, s.Meters-at) < 50 && max(lasted-s.Lasts, s.Lasts-lasted) < 50
@@ -353,7 +356,7 @@ func boatAtAnchor(t *testing.T, strikes, isReal bool) {
 			t.Errorf("no stop like %+v in %v", s, stood)
 		}
 	}
-	if len(stood) != len(p.Way.Stays) || (len(stood) > 0) != isReal {
+	if !(strikes && isReal) && len(stood) != len(p.Way.Stays) || (len(stood) > 0) != isReal {
 		t.Errorf("it stands at %v, and the quote has %+v", stood, p.Way.Stays)
 	}
 	nights := 0

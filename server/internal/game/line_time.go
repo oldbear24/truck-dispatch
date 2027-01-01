@@ -68,7 +68,7 @@ func (l line) choices(t carrierTrip) (list []sim.LineChoice) {
 
 // nearest is the choice that leads to the nearest place to land.
 func (l line) nearest(t carrierTrip, list []sim.LineChoice) (best int) {
-	at, _, _ := l.place(t, t.struck())
+	at, _ := l.struckAt(t)
 	far := func(c sim.LineChoice) float64 { return straight(at, l.position(l.end(t, c.Ends))) }
 	for i, c := range list {
 		if far(c) < far(list[best]) {
@@ -133,12 +133,15 @@ func (g *Game) asksFor(e sim.LineEmergency) time.Duration {
 // timeTable works out a trip. What is still secret is not in it: as long as a question is open, the safe
 // choice counts, and as long as nobody can land, a plane waits until its fuel for that is used up.
 func (g *Game) timeTable(l line, t carrierTrip) (x lineTime) {
+	if t.legs != nil {
+		return g.legTable(l, t)
+	}
 	now, gone, left := t.departs, 0.0, t.drive
 	var at [2]float64 // where it is now
 	step := func(until time.Time, to float64, stay *PartStay) {
 		p, m, isOnLine := l.place(t, gone)
 		q, n, _ := l.place(t, to)
-		part := LinePart{now.UnixMilli(), until.UnixMilli(), m, n, nil, stay}
+		part := LinePart{StartsAt: now.UnixMilli(), EndsAt: until.UnixMilli(), FromMeters: m, ToMeters: n, Stay: stay}
 		if !isOnLine {
 			part.Off = &OffLine{p, q}
 		}
@@ -160,9 +163,9 @@ func (g *Game) timeTable(l line, t carrierTrip) (x lineTime) {
 					step(when(a), a, nil)
 				}
 				if b == to {
-					step(until, b, &PartStay{s.Kind, s.Where})
+					step(until, b, &PartStay{Kind: s.Kind, Where: s.Where})
 				} else {
-					step(when(b), b, &PartStay{s.Kind, s.Where})
+					step(when(b), b, &PartStay{Kind: s.Kind, Where: s.Where})
 				}
 			})
 		}
@@ -175,7 +178,7 @@ func (g *Game) timeTable(l line, t carrierTrip) (x lineTime) {
 		_, m, _ := l.place(t, gone)
 		to := l.position(stop)
 		until := now.Add(g.clock.Real(l.kind.Air.Flight(straight(at, to)) - l.kind.Air.UpAndDown/2)).Truncate(time.Millisecond)
-		x.parts = append(x.parts, LinePart{now.UnixMilli(), until.UnixMilli(), m, m, &OffLine{at, to}, nil})
+		x.parts = append(x.parts, LinePart{StartsAt: now.UnixMilli(), EndsAt: until.UnixMilli(), FromMeters: m, ToMeters: m, Off: &OffLine{at, to}})
 		now, at = until, to
 	}
 	// sail goes on to some part of the way, and for a boat past the shallow place if that is in between.
@@ -242,7 +245,7 @@ func (g *Game) timeTable(l line, t carrierTrip) (x lineTime) {
 	}
 	x.arrives = now.Add(t.unload)
 	_, m, isOnLine := l.place(t, gone)
-	last := LinePart{now.UnixMilli(), x.arrives.UnixMilli(), m, m, nil, nil}
+	last := LinePart{StartsAt: now.UnixMilli(), EndsAt: x.arrives.UnixMilli(), FromMeters: m, ToMeters: m}
 	if isElsewhere || !isOnLine {
 		last.Off = &OffLine{at, at}
 	}
