@@ -15,6 +15,8 @@ import { wageIn } from './useHome';
 import { WagePanel } from './WagePanel';
 import { inRoom, keptFor, moneyText, placeOf } from './words';
 
+// What the tests say about the time of day holds only on this day: on every other one, the page writes the weekday, too.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 1, 12) });
 vi.mock('../cities', async (real) => ({ ...(await real<object>()), useCityName: () => (id: string) => (id === 'prague' ? 'Prague' : id) }));
 const now = new Date(2027, 0, 1, 12).getTime();
 const wage = (more: Partial<Wage> = {}): Wage => ({

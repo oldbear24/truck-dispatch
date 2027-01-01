@@ -10,6 +10,8 @@ import { carOnLand } from './onLand';
 import { SeenLink } from './Seen';
 import { breaksOf, breakText, carOnCard, carState, endText, fromAddress, inAddress, jobName, nextOf, sightKinds, toPlace } from './words';
 
+// What the tests say about the time of day holds only on this day: on every other one, the page writes the weekday, too.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 1, 12) });
 vi.mock('../garage/view/VehicleView', () => ({ VehicleView: () => null }));
 const [now, min] = [new Date(2027, 0, 1, 12).getTime(), 60_000];
 const prague = { lon: 14.5, lat: 50.1, name: 'Malešice industrial area' };

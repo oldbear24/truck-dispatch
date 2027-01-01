@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ClosedRunway, FlightQuote, Risk } from './api';
 import { closedText, flyBackText, landsOf, riskTexts, troubleAtGoal, waitChoices } from './flightWords';
 
+// What the tests say about the time of day holds only on this day: on every other one, the page writes the weekday, too.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 1, 12) });
 const cities = { start: 'Prague', goal: 'Vienna', other: 'Brno' };
 const min = 60_000;
 const risk = (kind: Risk['kind'], chance: number, lands: number | null = null, costsAtMost = 140_000, lateAtMost = 29 * min): Risk => ({ kind, chance, lands, costsAtMost, lateAtMost });
