@@ -189,12 +189,18 @@ func TestWorksOnTheRailway(t *testing.T) {
 func TestWindAndNightOfAPlane(t *testing.T) {
 	w := newAir(t, LinesOn)
 	w.real()
+	for i := range w.Game.lines { // a plane that circles for others burns more, and one that waits for its slot leaves later
+		w.Game.lines[i].kind.Way.HasOthers = false
+	}
 	ctx := t.Context()
 	there, err := w.BuyCarrier(ctx, w.ours, "air", "air_1", "prague-airport", sim.Plane.Usual().Price, key(1))
 	w.ok(err)
 	back, err := w.BuyCarrier(ctx, w.ours, "air", "air_1", "vienna-airport", sim.Plane.Usual().Price, key(2))
 	w.ok(err)
-	w.exec(`UPDATE weather SET kind = 'rain', late_kind = 'rain', early_kind = 'rain', temperature = 12, late_temperature = 12, early_temperature = 12`)
+	rain := func() {
+		w.exec(`UPDATE weather SET kind = 'rain', late_kind = 'rain', early_kind = 'rain', temperature = 12, late_temperature = 12, early_temperature = 12`)
+	}
+	rain()
 	quote := func(id int64, o CarrierOrder) CarrierPlan {
 		t.Helper()
 		p, err := w.QuoteCarrier(ctx, w.ours, id, o)
@@ -203,6 +209,12 @@ func TestWindAndNightOfAPlane(t *testing.T) {
 	}
 	noon := w.Game.clock.DayStart(w.Game.clock.Day(w.clock.now()) + 1).Add(w.Game.clock.Real(12 * time.Hour)).UnixMilli()
 	a, b := quote(there, CarrierOrder{DepartsAt: &noon}), quote(back, CarrierOrder{DepartsAt: &noon})
+	for days := 0; *a.Way.Wind == 0 && days < 9; days++ { // now and then, it comes exactly from the side
+		w.waitUntil(noon)
+		rain()
+		noon += w.Game.clock.Real(24 * time.Hour).Milliseconds()
+		a, b = quote(there, CarrierOrder{DepartsAt: &noon}), quote(back, CarrierOrder{DepartsAt: &noon})
+	}
 	high := quote(there, CarrierOrder{DepartsAt: &noon, Mode: "high"})
 	if a.Way.Wind == nil || *a.Way.Wind != -*b.Way.Wind || *a.Way.Wind == 0 || max(*high.Way.Wind-2**a.Way.Wind, 2**a.Way.Wind-*high.Way.Wind) > 1 {
 		t.Errorf("wind there %v, back %v, high %v", *a.Way.Wind, *b.Way.Wind, *high.Way.Wind)
@@ -235,6 +247,7 @@ func TestWindAndNightOfAPlane(t *testing.T) {
 			t.Errorf("%s: a fee of %d in %d, %v", tc.name, p.Way.NightFee, p.Cost, p.Why)
 		}
 	}
+	w.real() // with others again
 	w.exec(`UPDATE weather SET kind = 'frost', temperature = -5, late_kind = 'frost', late_temperature = -5`)
 	p := quote(back, CarrierOrder{})
 	if p.Why != nil || p.Way.Stays[0].Kind != sim.StayIce || p.Way.Stays[0].Price != 180*sim.Euro || p.Cost != 1_480*sim.Euro+p.Energy.Price+p.Way.NightFee {
