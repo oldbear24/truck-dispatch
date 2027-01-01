@@ -1,4 +1,4 @@
-import { AmbientLight, type BufferGeometry, DirectionalLight, type Group, HemisphereLight, Mesh, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { AmbientLight, type BufferGeometry, DataTexture, DirectionalLight, LinearFilter, SRGBColorSpace, type Group, HemisphereLight, Mesh, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import { drawShape } from '../../garage/view/flat';
 import { sharpness } from '../../garage/view/device';
 import { cameraAt, type Frame, lens, project, type Size, type Vec } from '../../yard/framing';
@@ -19,17 +19,20 @@ export class FlatScene {
   private scene = new Scene();
   private camera = new PerspectiveCamera(lens, 1, 0.5, 200);
   private sun = new DirectionalLight('#fff3dd', 2.6);
+  /** The same as .flat-view has, from below to above. The light around the lamps needs something behind it. */
+  private behind = new DataTexture(new Uint8Array([0x18, 0x22, 0x2d, 255, 0x2c, 0x3a, 0x48, 255]), 1, 2);
   private model: Group | null = null;
   private size: Size = { width: 0, height: 0 };
 
   /** Throws when the browser has no WebGL. */
   constructor(private level: 'full' | 'light', onLost: () => void) {
-    this.renderer = new WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
+    this.renderer = new WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'low-power' });
     this.renderer.toneMapping = NeutralToneMapping;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.canvas.addEventListener('webglcontextlost', onLost, { once: true });
+    Object.assign(this.behind, { colorSpace: SRGBColorSpace, magFilter: LinearFilter, minFilter: LinearFilter, needsUpdate: true });
     const { sun } = this;
     // From the front and above, so that the walls throw no shadow into the rooms.
     const wide = flat.living + flat.wall + flat.bedroom;
@@ -40,6 +43,7 @@ export class FlatScene {
     sun.shadow.normalBias = 0.02;
     sun.shadow.bias = -0.0005;
     Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 6, bottom: -6, near: 1, far: 30 });
+    this.scene.background = this.behind;
     this.scene.add(sun, sun.target, new HemisphereLight('#dcebf5', '#8a8f80', 1.5), new AmbientLight('#ffffff', 0.35));
     // The yard has the same materials, with its own weather.
     setWeather(0, 0, [0.5, 0.6, 0.7]);
@@ -83,6 +87,7 @@ export class FlatScene {
   dispose(): void {
     if (this.model) freeShapes(this.model);
     this.sun.dispose();
+    this.behind.dispose();
     freeMaterials();
     this.renderer.dispose();
     this.renderer.forceContextLoss();

@@ -28,7 +28,7 @@ export function frameForRoom(size: Size, free: Free, room: FlatRoom): Frame {
   const [left, right] = walls[room];
   // The front is open, so only the floor is there.
   const corners: Vec[] = [[left, 0, 0], [right, 0, 0], [left, 0, -flat.deep], [right, 0, -flat.deep], [left, flat.high, -flat.deep], [right, flat.high, -flat.deep]];
-  return fit(size, free, [(left + right) / 2, 1, -flat.deep / 2], corners, 0.98, { around: room === 'living' ? 84 : 100, above: 30, nearest });
+  return fit(size, free, [(left + right) / 2, 1, -flat.deep / 2], corners, 0.95, { around: room === 'living' ? 84 : 100, above: 30, nearest });
 }
 
 /** What stands flat at a wall is seen from the other side of the room. */
@@ -43,5 +43,5 @@ export function frameForThing(size: Size, free: Free, box: Box, room: FlatRoom):
   const side = sideOf(box, room);
   const middle = box.min.map((v, i) => (v + box.max[i]!) / 2) as Vec;
   const from: From = { around: side === 'left' ? 48 : side === 'right' ? 132 : room === 'living' ? 84 : 100, above: side ? 24 : 28, nearest };
-  return fit(size, free, middle, cornersOf(box), 0.62, from);
+  return fit(size, free, middle, cornersOf(box), 0.54, from);
 }

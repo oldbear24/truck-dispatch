@@ -5,7 +5,8 @@ import type { Help, HelpKind, HomeMemories, HomeMoney, ModelKind, Wage } from '.
 import { type HomeLook, type HomeSlot, type Memories } from './decor/catalogue';
 import { homeRules, type Thing } from './rooms';
 
-const hours = (minutes: number) => duration(minutes * 60_000);
+/** It never breaks between a number and its unit. */
+const hours = (minutes: number) => duration(minutes * 60_000).replaceAll(' ', '\u00a0');
 
 /** What a level of the bed, the desk or the kitchen does. All numbers come from the server. */
 export function helpText(kind: HelpKind, level: number, help: Help, city: string): string {

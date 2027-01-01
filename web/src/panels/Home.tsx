@@ -147,6 +147,8 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
   const free = useMemo((): Free | undefined => size ? {
     left: isPhone ? 0 : cardsWidth, top: 0, right: size.width, bottom: size.height - (isPhone ? covered : 0),
   } : undefined, [size, covered, isPhone]);
+  /** The buttons for the rooms need some of it. */
+  const freeFlat = useMemo((): Free | undefined => free && (isPhone ? { ...free, top: 32, bottom: free.bottom - 46 } : free), [free, isPhone]);
   const { fleet, homeCity, almanac, now, balance, me, yardNews, onSeen } = cards;
   const cityName = useCityName();
 
@@ -231,7 +233,7 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
     <section ref={panel} className={isShown ? 'panel home' : 'panel home is-resting'} aria-label="Home" data-panel="home" tabIndex={-1}>
       {/* Only one of them is there, because both have the same lamps, the same weather and the same workers. */}
       {isComing ? <div className="yard" style={{ background: ground(lightFor(hourOf(gameTime), outside)) }} /> : room && flat && inFlat ? (
-        <FlatView look={isDecor ? flatDraft ?? flat.look : flat.look} memories={inFlat} room={room} free={free} isPaused={!isShown} marks={marks} openSlot={isDecor && isHomeSlot(slot) ? slot : null}
+        <FlatView look={isDecor ? flatDraft ?? flat.look : flat.look} memories={inFlat} room={room} free={freeFlat} isPaused={!isShown} marks={marks} openSlot={isDecor && isHomeSlot(slot) ? slot : null}
           {...(isDecor && { onSelectSlot: (s: HomeSlot) => go({ ...flatHome(roomOf(s, room)), isDecor: true, slot: s }) })} />
       ) : own ? (
         <LandView key={own.land.id} kind={own.line.kind} size={own.land.size} gameTime={gameTime} outside={outside} free={free} company={company} isPaused={!isShown} openSpot={openSpot?.place ?? null} spots={spots} standing={atLand} look={(isDecor ? landDraft : own.land.look) ?? undefined} openSlot={isDecor && slot && slot in decorSlots ? (slot as DecorSlot) : null}
@@ -257,7 +259,7 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
           </nav>
         )}
         {room && (
-          <nav className="yard-tabs is-rooms" aria-label="Rooms">
+          <nav className={isPhone ? 'yard-tabs is-rooms is-below' : 'yard-tabs is-rooms'} style={isPhone ? { bottom: covered + 8 } : undefined} aria-label="Rooms">
             {flatRooms.map((r: FlatRoom) => <Link key={r} to={{ ...flatHome(r), ...(isDecor && { isDecor }) }} aria-current={r === room ? 'page' : undefined}>{roomName[r]}</Link>)}
           </nav>
         )}

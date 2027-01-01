@@ -26,6 +26,8 @@ interface Props {
   marks?: readonly RoomMark[];
 }
 
+/** Half the width of the longest mark with some air, in pixels. */
+const markRoom = 64;
 const key = 'truck-dispatch-home-3d';
 const keyOf = (slot: HomeSlot, room: FlatRoom) => `${slot} ${room}`;
 
@@ -116,9 +118,9 @@ export function FlatView({ look, memories, room, free, isPaused = false, onSelec
 
   const shown: Shown = shape ? 'still' : isReady ? '3d' : 'nothing';
   const taken = homeRules.fill(look, homeRules.names);
-  const spotOf = (slot: HomeSlot): [number, number] | null => {
+  const spotOf = (slot: HomeSlot, isAbove = false): [number, number] | null => {
     const at = boxes?.get(keyOf(slot, roomOf(slot, room)));
-    return at && frame && size ? project(frame, size, at.min.map((v, i) => (v + at.max[i]!) / 2) as [number, number, number]) : null;
+    return at && frame && size ? project(frame, size, at.min.map((v, i) => (isAbove && i === 1 ? at.max[1] : (v + at.max[i]!) / 2)) as [number, number, number]) : null;
   };
   const isHere = (slot: HomeSlot) => roomOf(slot, room) === room;
   return (
@@ -131,8 +133,8 @@ export function FlatView({ look, memories, room, free, isPaused = false, onSelec
         return at && <button key={slot} type="button" className={taken[slot] ? 'yard-spot is-taken' : 'yard-spot'} aria-label={homeRules.places[slot].name} aria-pressed={slot === openSlot} style={{ left: at[0], top: at[1] }} onClick={() => onSelectSlot(slot)} />;
       })}
       {!onSelectSlot && marks.filter((m) => isHere(m.slot)).map(({ slot, text, onOpen }) => {
-        const at = spotOf(slot);
-        return at && <button key={text} type="button" className="flat-mark" style={{ left: at[0], top: at[1] }} onClick={onOpen}>{text}</button>;
+        const at = spotOf(slot, true);
+        return at && <button key={text} type="button" className="flat-mark" style={{ left: Math.max(left + markRoom, Math.min(at[0], right - markRoom)), top: at[1] }} onClick={onOpen}>{text}</button>;
       })}
     </div>
   );
