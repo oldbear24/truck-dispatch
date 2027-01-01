@@ -1,7 +1,6 @@
 import type { Kit, Point, Vec } from '../models/kit';
 import { bright, chrome, dark, iron, plastic, red, steel, tail, white } from '../models/looks';
-import type { CarrierLook } from './look';
-import { carrierParts } from './look';
+import { type CarrierLook, carrierParts, inkAt } from './look';
 import { darkWindow } from './window';
 
 // A modern electric locomotive with a cab at each end and four driven axles. It looks along X, stands on rails at 0, and is 19 m long.
@@ -77,7 +76,7 @@ function addEnd(b: Kit, look: CarrierLook, isFront: boolean): void {
   // The plough
   b.facing([[-1.3, 0.16], [1.3, 0.16], [1.2, 0.74], [-1.2, 0.74]], 0.06, [9.05, 0, 0], '#3d464e', steel, 0, 8);
   b.fine(() => { for (const z of [-0.9, -0.45, 0, 0.45, 0.9]) b.box([0.03, 0.4, 0.16], [9.1, 0.24, z], '#e0aa28', plastic); });
-  b.picture({ kind: 'text', text: look.registration, style: 'bare', colours: ['#00000000', '#ffffff'] }, [0.9, 0.17], [frontAt(2.25) + 0.11, 2.24, 0], [0, 0, -1], [-0.55, 0.83, 0]);
+  b.picture({ kind: 'text', text: look.registration, style: 'bare', colours: ['#00000000', inkAt(look, 8.9, 2.24, 0.1, 0.14)] }, [0.9, 0.17], [frontAt(2.25) + 0.11, 2.24, 0], [0, 0, -1], [-0.55, 0.83, 0]);
   if (isFront) b.part(parts.motors, () => b.fine(() => b.box([0.02, 0.5, 1], [8.7, 1.2, 0], iron, steel)));
 }
 
@@ -102,8 +101,8 @@ function addSides(b: Kit, look: CarrierLook): void {
       b.box([0.34, 0.16, 0.02], [5.55, 1.5, z], '#c9ae62', chrome);
       b.pipe([[-5.6, 1.16, z + 0.02], [5.6, 1.16, z + 0.02]], 0.02, '#20262c', plastic, 5);
     });
-    b.picture({ kind: 'text', text: look.company, style: 'bare', colours: ['#00000000', look.scheme === 'plain' ? '#ffffff' : look.second] }, [7.4, 0.95], [0, 1.72, z + 0.012], [1, 0, 0], [0, 1, 0]);
-    b.picture({ kind: 'text', text: look.registration, style: 'bare', colours: ['#00000000', '#ffffff'] }, [1.25, 0.22], [4.75, 1.42, z + 0.016], [1, 0, 0], [0, 1, 0]);
+    b.picture({ kind: 'text', text: look.company, style: 'bare', colours: ['#00000000', inkAt(look, 0, 1.5, 6, 0.6, look.scheme === 'plain' ? '#ffffff' : look.second)] }, [6.4, 0.8], [0, 1.5, z + 0.012], [1, 0, 0], [0, 1, 0]);
+    b.picture({ kind: 'text', text: look.registration, style: 'bare', colours: ['#00000000', inkAt(look, 4.75, 1.42, 1.2, 0.2)] }, [1.25, 0.22], [4.75, 1.42, z + 0.016], [1, 0, 0], [0, 1, 0]);
     if (look.name) b.picture({ kind: 'text', text: look.name, style: 'plate', colours: ['#a5282a', '#ffffff'] }, [1.5, 0.26], [-5.55, 2.6, z + 0.016], [1, 0, 0], [0, 1, 0]);
   });
 }

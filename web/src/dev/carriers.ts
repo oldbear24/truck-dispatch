@@ -1,6 +1,7 @@
 import '../styles.css';
 import { AmbientLight, Box3, Color, DirectionalLight, HemisphereLight, Mesh, MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, Vector3, WebGLRenderer } from 'three';
 import { createCarrier } from '../garage/carriers/build';
+import { extrasOf } from '../garage/carriers/extras';
 import { type CarrierKind, plainLook } from '../garage/carriers/look';
 
 // Only for looking at the models: ?kind=train&around=35&above=14&zoom=1&x=0&loads=24&flying, and with &view as the page of the game shows them
@@ -8,7 +9,7 @@ import { type CarrierKind, plainLook } from '../garage/carriers/look';
 const query = new URLSearchParams(location.search);
 const number = (name: string, usual: number) => Number(query.get(name) ?? usual);
 const kind = (query.get('kind') ?? 'train') as CarrierKind;
-const look = { ...plainLook[kind], ...Object.fromEntries(['main', 'second', 'scheme', 'name', 'registration'].flatMap((k) => (query.has(k) ? [[k, query.get(k)!]] : []))), dirt: number('dirt', 0), loads: Array.from({ length: number('loads', 0) }, (_, i) => ['#b5452c', '#2f6f9f', '#4d7a3a', '#c79a2b', '#7a7f86'][i % 5]!) };
+const look = { ...plainLook[kind], ...Object.fromEntries(['main', 'second', 'scheme', 'name', 'registration'].flatMap((k) => (query.has(k) ? [[k, query.get(k)!]] : []))), dirt: number('dirt', 0), extras: query.has('extras') ? extrasOf(kind) : [], loads: Array.from({ length: number('loads', 0) }, (_, i) => ['#b5452c', '#2f6f9f', '#4d7a3a', '#c79a2b', '#7a7f86'][i % 5]!) };
 const start = performance.now();
 const model = createCarrier(look, query.has('flying'));
 const ms = Math.round(performance.now() - start);

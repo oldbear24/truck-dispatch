@@ -1,6 +1,7 @@
 import { Kit } from '../models/kit';
 import { Model } from '../models/model';
-import type { CarrierLook } from './look';
+import { addExtras } from './extras';
+import { areas, type CarrierLook } from './look';
 import { addPlane } from './air';
 import { addLocomotive } from './rail';
 import { addBarge } from './river';
@@ -13,11 +14,9 @@ export function buildCarrier(look: CarrierLook, isSmall = false, isFlying = fals
   const b = new Kit(isSmall);
   b.coats[0] = { main: look.main, second: look.second, scheme: look.scheme, rims: '#c9402f', area: [0, 0, 1, 1] };
   b.part('body', () => builders[look.kind](b, look, isFlying));
-  // The pattern of the paint goes over the whole carrier.
-  const { position } = b.body;
-  let [low, high, floor, roof] = [Infinity, -Infinity, Infinity, -Infinity];
-  for (let i = 0; i < position.length; i += 3) { [low, high] = [Math.min(low, position[i]!), Math.max(high, position[i]!)]; [floor, roof] = [Math.min(floor, position[i + 1]!), Math.max(roof, position[i + 1]!)]; }
-  b.coats[0]!.area = look.kind === 'train' ? [low, 1.1, high - low, 2.9] : look.kind === 'plane' ? [low, 1.05, high - low, 2.85] : [low, floor, high - low, roof - floor];
+  // Extras and freight do not move the pattern.
+  b.coats[0]!.area = [...areas[look.kind]];
+  b.part('body', () => addExtras(b, look));
   b.paintFaces();
   return b;
 }
