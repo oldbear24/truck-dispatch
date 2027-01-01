@@ -67,7 +67,7 @@ describe('the page of a line', () => {
     const emergency = { kind: 'locomotive', at: now - min, decideUntil: now + 4 * min, meters: 200_000, choices: [{ id: 'wait', price: 40_000, lasts: 8 * min }, { id: 'hire', price: 180_000, lasts: 2 * min }], safe: 'wait', chosen: null, goesOnAt: null };
     const l = line({ carriers: [carrier({ emergency }), { ...carrier(null), id: 4, number: 2 }] });
     for (const html of [page(l), page(l, { open: 4 })]) {
-      for (const text of ['Train 1 has broken down', '200 km from East terminal', 'Wait for the repair', 'It goes on in 2 min', '€1,800', 'You have 4 min to decide', 'Without an answer, it does this: Wait for the repair, €400']) expect(html).toContain(text);
+      for (const text of ['Train 1 has broken down', '200 km from East terminal', 'Wait for the repair', 'It goes on in 2 min', '€1,800', 'You have 4 min to decide', 'Without an answer, it waits for the repair, and that costs €400.']) expect(html).toContain(text);
     }
     expect(page(line({ carriers: [carrier({ emergency: { ...emergency, chosen: 'hire', goesOnAt: now + min } })] }))).not.toContain('What shall it do?');
   });

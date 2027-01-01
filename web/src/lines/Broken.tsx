@@ -27,7 +27,7 @@ export function Broken({ line, carrier, emergency, now }: { line: Line; carrier:
         ))}
       </div>
       <Failed failure={failure} />
-      {safe && <p className="hint">You have {duration(emergency.decideUntil - now)} to decide, until {clock(emergency.decideUntil)}. Without an answer, it does this: {choiceText(safe, line)}{safe.price ? `, ${money(safe.price)}` : ''}.</p>}
+      {safe && <p className="hint">You have {duration(emergency.decideUntil - now)} to decide, until {clock(emergency.decideUntil)}. Without an answer, {safe.id === 'wait' ? `it waits for the repair${safe.price ? `, and that costs ${money(safe.price)}` : ''}` : `it does this: ${choiceText(safe, line)}${safe.price ? `, ${money(safe.price)}` : ''}`}.</p>}
     </section>
   );
 }
