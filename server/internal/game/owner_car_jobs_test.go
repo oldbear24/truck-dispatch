@@ -307,7 +307,9 @@ func TestPlateOfTheCar(t *testing.T) {
 	if p := w.car().Plate; p.Text != "MYCAR" || p.Country != before.Country || w.cash() != cash-PlatePrice {
 		t.Errorf("plate = %+v, and it has cost %d", p, cash-w.cash())
 	}
-	if err := w.SetPlate(ctx, w.rival, PlateOfTruck, w.has(w.rival, "regional", "berlin"), "MYCAR", PlatePrice, key(4)); !errors.Is(err, ErrPlateTaken) {
+	truck := w.has(w.rival, "regional", "berlin")
+	w.give(func(tx pgx.Tx) error { return w.givePlates(ctx, tx, w.rival) })
+	if err := w.SetPlate(ctx, w.rival, PlateOfTruck, truck, "MYCAR", PlatePrice, key(4)); !errors.Is(err, ErrPlateTaken) {
 		t.Errorf("the same for a truck: %v", err)
 	}
 	company, err := w.ResetPlate(ctx, "MYCAR", func(pgx.Tx, PlateReset) error { return nil })
