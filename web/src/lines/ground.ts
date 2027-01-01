@@ -18,6 +18,8 @@ interface Place {
   push?: number;
   /** How far it is beside the line, in metres. */
   beside?: number;
+  /** For a runway that is not the usual one: so many metres of the line its curve takes the place of. */
+  joins?: number;
   meters: number;
   points?: readonly LngLat[];
 }
