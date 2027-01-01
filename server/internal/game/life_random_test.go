@@ -48,7 +48,7 @@ var fineToo = []error{ErrNotFound, ErrBusy, ErrSameCity, ErrFreightGone, ErrNoMo
 	ErrHasDispatcher, ErrNoDispatcher, ErrTooExpensive, ErrLeaves, ErrNoDriver, ErrDriverBusy, ErrFreightElsewhere, ErrWrongType, routing.ErrNoRoute, ErrTrailerLeaves, ErrWrongTrailer, ErrInherited, ErrLeased, ErrNotLeased, ErrTrailerBusy, ErrTrailerAway, ErrTrailerOfTruck,
 	ErrPlotTaken, ErrSiteThere, ErrWorkersBusy, ErrHighest, ErrSmallYard, ErrOnlySome, ErrNoSite, ErrNoBuilding, ErrStopFirst, ErrHasYard, ErrNeverThere, ErrYardAtHome, ErrOtherPrice, ErrNoDesk, ErrNoLand,
 	ErrOtherStop, ErrPaused, ErrNotPaused, ErrTrailerHere, ErrPartGone, ErrAllCare, ErrAdGone, ErrTalkOver, ErrFindGone, ErrNotHere, ErrCovered, ErrStepDone, ErrMechanics, ErrNoWorkshop, ErrInMuseum, ErrNoMuseum, ErrPlateTaken, ErrBadPlate, ErrWaits, ErrStopsSoon,
-	ErrHasPlan, ErrManySteps, ErrOtherDraft, ErrEmptyDraft}
+	ErrHasPlan, ErrManySteps, ErrOtherDraft, ErrEmptyDraft, ErrCBTooSoon, ErrCBNotTrue}
 
 func lifeAtRandom(t *testing.T, seed uint64, rounds, players, servers int, hasAdmin bool) {
 	w, along := newRoad(t, 25*time.Minute)
@@ -145,7 +145,16 @@ func lifeAtRandom(t *testing.T, seed uint64, rounds, players, servers int, hasAd
 			}
 		}
 		twice := 1 + r.IntN(4)/3 // now and then a double click
-		switch n := r.IntN(120); {
+		switch n := r.IntN(126); {
+		case n >= 120: // the CB radio
+			if _, err := g.CB(ctx, company, v.ID); !note("listen", err) {
+				return
+			}
+			say := cbSentences[r.IntN(len(cbSentences))].id
+			for range twice {
+				_, err := g.SayOnCB(ctx, company, v.ID, say, k)
+				note("talk", err)
+			}
 		case n < 16: // stop
 			q, err := g.StopQuote(ctx, company, v.ID)
 			if note("stop quote", err) && q.CanStop {
