@@ -22,8 +22,11 @@ type Water struct {
 	StartsAt   int64   `json:"startsAt"` // that of today is in the past
 	Cm         int     `json:"cm"`       // for a day to come, what people expect
 	Level      string  `json:"level"`
-	MostTonnes float64 `json:"mostTonnes"`
-	Sure       string  `json:"sure"` // now, tomorrow or later, as for the weather. That of tomorrow is now already, because its rain has fallen.
+	MostTonnes float64 `json:"mostTonnes"` // of the usual boat, or of the one that a plan is for
+
+	Most map[string]float64 `json:"most"` // the same for each model
+
+	Sure string `json:"sure"` // now, tomorrow or later, as for the weather. That of tomorrow is now already, because its rain has fallen.
 
 	Change  int      `json:"change"`  // cm since the day before
 	Because *string  `json:"because"` // the main reason for that: rain, melt, drought or usual, if it goes back to what is usual. Null without a change.
@@ -70,7 +73,8 @@ const (
 // river is the water of a line, as everybody can know it on some day.
 type river struct {
 	rules  sim.WaterRules
-	most   float64 // tonnes of the boat
+	most   float64        // tonnes of the boat
+	kinds  []sim.LineKind // one for each model
 	clock  sim.Clock
 	first  int // the day of levels[0]
 	today  int
@@ -82,7 +86,11 @@ type river struct {
 
 // riverOn works out the water around a day, which is today or has been today.
 func (g *Game) riverOn(ctx context.Context, q querier, l line, today int) (r river, err error) {
-	r = river{clock: g.clock, rules: *l.kind.Water, most: l.kind.Models[0].MaxTonnes, first: today - sim.WaterRemembers + 1, today: today}
+	r = river{clock: g.clock, rules: *l.kind.Water, most: l.kind.Usual().MaxTonnes, first: today - sim.WaterRemembers + 1, today: today}
+
+	for _, m := range sim.Boat.Models {
+		r.kinds = append(r.kinds, sim.Boat.With(m.ID))
+	}
 
 	// A drought counts as soon as people have been warned, and its end when they know it.
 	rows, err := q.Query(ctx, `SELECT `+eventRow+` FROM world_event e WHERE kind = $1 AND `+publicEvent+` AND $2 = ANY (cities)`, drought, g.atlas.cityOf(l.stops[0]))
@@ -194,7 +202,11 @@ func (r river) index(day int) int { return max(0, min(day-r.first, len(r.levels)
 func (r river) at(day int) Water {
 	i := r.index(day)
 	x := r.levels[i]
-	w := Water{Day: sim.DateOf(max(day, 0)).Day, StartsAt: r.clock.DayStart(day).UnixMilli(), Cm: x.Cm, Level: sim.WaterName(x.Cm), MostTonnes: min(r.rules.Most(x.Cm), r.most),
+	most := map[string]float64{}
+	for _, k := range r.kinds {
+		most[k.Usual().ID] = min(k.Water.Most(x.Cm), k.Usual().MaxTonnes)
+	}
+	w := Water{Most: most, Day: sim.DateOf(max(day, 0)).Day, StartsAt: r.clock.DayStart(day).UnixMilli(), Cm: x.Cm, Level: sim.WaterName(x.Cm), MostTonnes: min(r.rules.Most(x.Cm), r.most),
 		Sure: []string{"now", "now", "tomorrow", "later"}[max(0, min(day-r.today, 3))], Change: x.Change, Regions: []string{}}
 	if x.Why != sim.WaterSame {
 		w.Because = new(string(x.Why))

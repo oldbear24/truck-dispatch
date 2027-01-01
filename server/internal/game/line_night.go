@@ -238,7 +238,7 @@ func (g *Game) crewNews(ctx context.Context, tx pgx.Tx, p lineCrewPayload) (int6
 	} else if err != nil {
 		return 0, err
 	}
-	l, err := g.line(t.line)
+	l, err := g.lineFor(t.line, t.model)
 	if err != nil {
 		return 0, nil
 	}

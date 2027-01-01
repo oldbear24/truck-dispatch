@@ -106,6 +106,15 @@ func (g *Game) line(id string) (line, error) {
 	return g.lines[i], nil
 }
 
+// lineFor is a line as it is for one model of its trains, planes or boats.
+func (g *Game) lineFor(id, model string) (line, error) {
+	l, err := g.line(id)
+	if err == nil {
+		l.kind = l.kind.With(model)
+	}
+	return l, err
+}
+
 // anyLine also finds one while the switch is off. Trucks bring the loads that they have anyway.
 func (g *Game) anyLine(id string) (line, error) {
 	i := slices.IndexFunc(allLines, func(l line) bool { return l.id == id })
@@ -146,6 +155,9 @@ func (g *Game) openLines(ctx context.Context, mode LinesMode) error {
 		if err := g.completeCarriers(ctx, tx); err != nil {
 			return err
 		}
+		if err := goOnWithLeases(ctx, tx); err != nil {
+			return err
+		}
 		for _, l := range g.lines {
 			for _, stop := range l.stops {
 				if _, err := tx.Exec(ctx, `INSERT INTO game_event (run_at, kind, payload) SELECT $1, $2, $3::jsonb
@@ -163,7 +175,7 @@ func (g *Game) openLines(ctx context.Context, mode LinesMode) error {
 			return err
 		}
 		for _, t := range trips {
-			l, err := g.line(t.line)
+			l, err := g.lineFor(t.line, t.model)
 			if err != nil {
 				continue
 			}
@@ -257,14 +269,7 @@ func (g *Game) BuyCarrier(ctx context.Context, companyID int64, lineID, model, s
 		if price != m.Price {
 			return 0, ErrOtherPrice
 		}
-		if err := tx.QueryRow(ctx, `INSERT INTO carrier (company_id, line, number, model, stop, home, bought_at, price, meters, tank, care_up_to)
-			VALUES ($1, $2, (SELECT coalesce(max(number), 0) + 1 FROM carrier WHERE company_id = $1 AND line = $2), $3, $4, $4, $5, $6, 0, nullif($7, 0), $8) RETURNING id`, companyID, l.id, m.ID, stop, g.now(), int64(price), l.kind.Machine.Energy.New, int64(l.kind.Machine.UpTo)).Scan(&id); err != nil {
-			return 0, err
-		}
-		if err := lockSigns(ctx, tx); err != nil {
-			return 0, err
-		}
-		if err := g.giveSign(ctx, tx, l, id, stop); err != nil {
+		if id, err = g.receiveCarrier(ctx, tx, companyID, l, m, stop, nil, price); err != nil {
 			return 0, err
 		}
 		return id, g.spendOn(ctx, tx, companyID, "carrier", about{carrier: &id, what: m.Name}, entry{"lines", -price})

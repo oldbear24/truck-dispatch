@@ -13,7 +13,7 @@ import (
 func TestNameSignAndLookOfACarrier(t *testing.T) {
 	w := newAir(t, LinesOn)
 	ctx := t.Context()
-	id, err := w.BuyCarrier(ctx, w.ours, "air", "air_1", "vienna-airport", sim.Plane.Models[0].Price, key(1))
+	id, err := w.BuyCarrier(ctx, w.ours, "air", "air_1", "vienna-airport", sim.Plane.Usual().Price, key(1))
 	w.ok(err)
 	c := func() CarrierView { return w.air().Carriers[0] }
 	if x := c(); x.Name != nil || !strings.HasPrefix(x.Sign, "OE-") || x.IsOwnSign || x.Home != "vienna-airport" || x.Look.Main != sim.Plane.Look.Usual.Main {
@@ -69,7 +69,7 @@ func TestNameSignAndLookOfACarrier(t *testing.T) {
 			t.Errorf("%s: %v", text, err)
 		}
 	}
-	other, err := w.BuyCarrier(ctx, w.ours, "air", "air_1", "vienna-airport", sim.Plane.Models[0].Price, key(6))
+	other, err := w.BuyCarrier(ctx, w.ours, "air", "air_1", "vienna-airport", sim.Plane.Usual().Price, key(6))
 	w.ok(err)
 	if err := w.SetCarrierSign(ctx, w.ours, other, "NVT", PlatePrice, key(7)); !errors.Is(err, ErrSignTaken) {
 		t.Errorf("the same sign twice: %v", err)
@@ -97,7 +97,7 @@ func TestDiaryOfACarrier(t *testing.T) {
 	ctx := t.Context()
 	id, o, departs := w.plannedTrain()
 	life := func() CarrierLife { t.Helper(); v, err := w.CarrierLife(ctx, w.ours, id); w.ok(err); return v }
-	if v := life(); v.Trips != 0 || v.First != nil || v.BestMonth != nil || len(v.Latest) != 0 || len(v.Diary) != 1 || v.Diary[0].Kind != "bought" || v.BoughtFor != sim.Train.Models[0].Price || v.Spent == 0 {
+	if v := life(); v.Trips != 0 || v.First != nil || v.BestMonth != nil || len(v.Latest) != 0 || len(v.Diary) != 1 || v.Diary[0].Kind != "bought" || v.BoughtFor != sim.Train.Usual().Price || v.Spent == 0 {
 		t.Errorf("before the first trip = %+v", v)
 	}
 	if _, err := w.CarrierLife(ctx, w.rival, id); !errors.Is(err, ErrNotFound) {

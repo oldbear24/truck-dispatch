@@ -79,6 +79,9 @@ type CarrierView struct {
 	Dirt  int            `json:"dirt"`  // from 0 to 100
 	Tank  *TankNow       `json:"tank"`  // null without one
 
+	Value *sim.Money       `json:"value"` // what selling pays now, null for a leased one
+	Lease *CarrierLeaseNow `json:"lease"` // null if it is not leased
+
 	BusyUntil *int64    `json:"busyUntil"` // it is being repaired
 	Last      *LastTrip `json:"last"`      // null before the first one has ended
 }
@@ -235,10 +238,11 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 			}
 			for _, m := range l.kind.Models {
 				x := LineModel{m.ID, m.Name, m.Price, m.MaxLoads, m.MaxTonnes, m.Empty, m.Fast, m.Slow, nil, nil}
-				if a := l.kind.Air; a != nil {
+				k := l.kind.With(m.ID)
+				if a := k.Air; a != nil {
 					x.Air = &AirModel{a.EmptyTonnes, a.TankKg, a.KgPerMinute * g.clock.Speed}
 				}
-				if w := l.kind.Water; w != nil {
+				if w := k.Water; w != nil {
 					x.Water = &WaterModel{w.EmptyCm, w.TonnesPerCm}
 				}
 				v.Models = append(v.Models, x)
@@ -268,7 +272,7 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 }
 
 func (g *Game) carrierViews(ctx context.Context, q querier, l line, companyID int64) ([]CarrierView, error) {
-	rows, err := q.Query(ctx, `SELECT `+carrierRow+` FROM carrier c WHERE c.company_id = $1 AND c.line = $2 ORDER BY c.number`, companyID, l.id)
+	rows, err := q.Query(ctx, `SELECT `+carrierRow+` FROM carrier c WHERE c.company_id = $1 AND c.line = $2 AND c.gone_at IS NULL ORDER BY c.number`, companyID, l.id)
 	if err != nil {
 		return nil, err
 	}
@@ -278,6 +282,8 @@ func (g *Game) carrierViews(ctx context.Context, q querier, l line, companyID in
 	}
 	list := []CarrierView{}
 	for _, c := range stored {
+		l := l
+		l.kind = l.kind.With(c.Model)
 		v := CarrierView{ID: c.ID, Number: c.Number, Model: c.Model, Stop: c.Stop, Name: c.Name, IsOwnSign: c.IsOwnSign, Home: c.Home, Look: carrierLook(l.kind.Look, c.Look)}
 		if c.Sign != nil {
 			v.Sign = *c.Sign
@@ -292,6 +298,14 @@ func (g *Game) carrierViews(ctx context.Context, q querier, l line, companyID in
 		v.Parts, v.Due, v.Dirt = now.percent(), now.due(c), dirtOf(l.kind.Machine, c)
 		if c.Tank != nil {
 			v.Tank = &TankNow{*c.Tank, l.kind.Machine.Energy.Tank}
+		}
+		lease, err := leaseOfCarrier(ctx, q, c.ID)
+		if err != nil {
+			return nil, err
+		}
+		if v.Value = g.carrierValue(l, c, now, lease); lease != nil {
+			rest, _, _ := lease.back(now.owedCare())
+			v.Lease = &CarrierLeaseNow{LeaseNow{lease.payment, lease.days, lease.nextAt.UnixMilli(), lease.deposit, lease.missed}, rest}
 		}
 		if v.Last, err = lastTripOf(ctx, q, c.ID); err != nil {
 			return nil, err

@@ -204,7 +204,7 @@ func TestThreePlayersAndTheirCrews(t *testing.T) {
 		if a := tc.kind.Air; a != nil {
 			moves = a.Flight(float64(tc.meters))
 		} else {
-			kmh := tc.kind.Models[0].Speed(tonnes)
+			kmh := tc.kind.Usual().Speed(tonnes)
 			if w := tc.kind.Water; w != nil {
 				kmh = w.Kmh
 			}

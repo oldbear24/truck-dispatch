@@ -456,7 +456,7 @@ func (g *Game) CareOfCarrier(ctx context.Context, companyID, carrierID int64) (v
 		if err != nil {
 			return err
 		}
-		l, err := g.line(c.Line)
+		l, err := g.lineFor(c.Line, c.Model)
 		if err != nil {
 			return err
 		}
@@ -511,7 +511,7 @@ func (g *Game) SetCarrierCare(ctx context.Context, companyID, carrierID int64, w
 		if err != nil {
 			return 0, err
 		}
-		l, err := g.line(c.Line)
+		l, err := g.lineFor(c.Line, c.Model)
 		if err != nil {
 			return 0, err
 		}
@@ -566,7 +566,7 @@ func (g *Game) QuoteCarrierWork(ctx context.Context, companyID, carrierID int64,
 	if err != nil {
 		return v, err
 	}
-	l, err := g.line(c.Line)
+	l, err := g.lineFor(c.Line, c.Model)
 	if err != nil {
 		return v, err
 	}
@@ -604,7 +604,7 @@ func (g *Game) WorkOnCarrier(ctx context.Context, companyID, carrierID int64, it
 		if err != nil {
 			return 0, err
 		}
-		l, err := g.line(c.Line)
+		l, err := g.lineFor(c.Line, c.Model)
 		if err != nil {
 			return 0, err
 		}
@@ -639,7 +639,7 @@ func (g *Game) WorkOnCarrier(ctx context.Context, companyID, carrierID int64, it
 // startMachines gives the carriers from an earlier version what their machine needs: parts as worn as
 // their way, and fuel for one trip.
 func (g *Game) startMachines(ctx context.Context, tx pgx.Tx) error {
-	rows, err := tx.Query(ctx, `SELECT c.id, c.line, coalesce(sum(t.meters), 0)::bigint, coalesce(sum(t.meters * t.tonnes), 0)::bigint,
+	rows, err := tx.Query(ctx, `SELECT c.id, c.line, c.model, coalesce(sum(t.meters), 0)::bigint, coalesce(sum(t.meters * t.tonnes), 0)::bigint,
 			(SELECT o.fuel_kg FROM carrier_trip o WHERE o.carrier_id = c.id AND o.state IN ('planned', 'underway'))
 		FROM carrier c LEFT JOIN carrier_trip t ON t.carrier_id = c.id AND t.state = 'done' WHERE c.meters IS NULL GROUP BY c.id`)
 	if err != nil {
@@ -647,7 +647,7 @@ func (g *Game) startMachines(ctx context.Context, tx pgx.Tx) error {
 	}
 	type old struct {
 		ID                  int64
-		Line                string
+		Line, Model         string
 		Meters, MeterTonnes int64
 		Fuel                *int
 	}
@@ -656,7 +656,7 @@ func (g *Game) startMachines(ctx context.Context, tx pgx.Tx) error {
 		return err
 	}
 	for _, c := range list {
-		l, err := g.line(c.Line)
+		l, err := g.lineFor(c.Line, c.Model)
 		if err != nil {
 			continue
 		}

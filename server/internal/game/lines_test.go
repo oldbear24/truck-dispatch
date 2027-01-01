@@ -94,7 +94,7 @@ func TestTheWholeLoopOfATrain(t *testing.T) {
 	o := v.Offers[slices.IndexFunc(v.Offers, func(o LineOrderView) bool { return o.From == prague })]
 
 	// A train, once, and only for the right price.
-	price := v.Models[0].Price
+	price := v.Models[1].Price
 	if _, err := w.BuyCarrier(ctx, w.ours, "rail", "rail_1", prague, price-1, key(1)); !errors.Is(err, ErrOtherPrice) {
 		t.Errorf("for another price: %v", err)
 	}
@@ -285,7 +285,7 @@ func (w *world) plannedTrain() (carrier int64, o LineOrderView, departs int64) {
 	ctx := w.t.Context()
 	v := w.rail(w.ours)
 	o = v.Offers[slices.IndexFunc(v.Offers, func(o LineOrderView) bool { return o.From == v.Stops[0].ID })]
-	carrier, err := w.BuyCarrier(ctx, w.ours, "rail", "rail_1", o.From, v.Models[0].Price, key(801))
+	carrier, err := w.BuyCarrier(ctx, w.ours, "rail", "rail_1", o.From, v.Models[1].Price, key(801))
 	w.ok(err)
 	w.ok(w.TakeLineOrder(ctx, w.ours, o.ID, key(802)))
 	o = w.rail(w.ours).Orders[0]
@@ -491,7 +491,7 @@ func TestLoadsThatAreStillOnTheirWay(t *testing.T) {
 	ctx := t.Context()
 	v := w.rail(w.ours)
 	o := v.Offers[slices.IndexFunc(v.Offers, func(o LineOrderView) bool { return o.From == v.Stops[0].ID })]
-	id, err := w.BuyCarrier(ctx, w.ours, "rail", "rail_1", o.From, v.Models[0].Price, key(1))
+	id, err := w.BuyCarrier(ctx, w.ours, "rail", "rail_1", o.From, v.Models[1].Price, key(1))
 	w.ok(err)
 	w.ok(w.TakeLineOrder(ctx, w.ours, o.ID, key(2)))
 	mine := func() LineOrderView { t.Helper(); return w.rail(w.ours).Orders[0] }

@@ -64,7 +64,7 @@ func (w *world) bigOrder(from string, loads int, tonnes float64, k int) LineOrde
 
 func (w *world) buysBoat(stop string) int64 {
 	w.t.Helper()
-	id, err := w.BuyCarrier(w.t.Context(), w.ours, "river", "river_1", stop, sim.Boat.Models[0].Price, key(900))
+	id, err := w.BuyCarrier(w.t.Context(), w.ours, "river", "river_1", stop, sim.Boat.Usual().Price, key(900))
 	w.ok(err)
 	return id
 }
@@ -100,7 +100,7 @@ func TestALargeOrderGoesInParts(t *testing.T) {
 	ctx := t.Context()
 	w.luck = luckIs(false, 0.5)
 	v := w.river()
-	if v.Vehicle != "truck" || v.Alternate != nil || v.Models[0].Water == nil || v.Models[0].Water.EmptyCm != 60 || v.Models[0].Air != nil || len(v.Departures) != 0 || len(v.Offers) != 2*sim.Boat.Orders.Open ||
+	if v.Vehicle != "truck" || v.Alternate != nil || v.Models[1].Water == nil || v.Models[1].Water.EmptyCm != 60 || v.Models[1].Air != nil || len(v.Departures) != 0 || len(v.Offers) != 2*sim.Boat.Orders.Open ||
 		v.Water.Today.MostTonnes != 780 || v.Water.Today.Level != "normal" || len(v.Water.Next) != 3 || v.Water.Next[0].Sure != "now" || v.Water.Next[1].Sure != "tomorrow" || v.Water.Next[2].Sure != "later" || v.Water.Shallow.Meters != 181_000 {
 		t.Fatalf("line = %+v, water %+v", v, v.Water)
 	}
@@ -310,7 +310,7 @@ func TestABoatSurvivesARestart(t *testing.T) {
 func TestBoatsInATestGame(t *testing.T) {
 	w := newRiver(t, LinesTest)
 	ctx := t.Context()
-	_, err := w.BuyCarrier(ctx, w.ours, "rail", "rail_1", "prague-uhrineves", sim.Train.Models[0].Price, key(1))
+	_, err := w.BuyCarrier(ctx, w.ours, "rail", "rail_1", "prague-uhrineves", sim.Train.Usual().Price, key(1))
 	w.ok(err)
 	id := w.buysBoat(dresden)
 	if n := w.river().Carriers[0].Number; n != 1 || w.rail(w.ours).Carriers[0].Number != 1 {

@@ -29,7 +29,7 @@ func (g *Game) lineOf(role string) (line, error) {
 // more than seats is fine, and the limit counts only when somebody comes.
 func mayGrow(ctx context.Context, q querier, l line, companyID int64, role string) error {
 	var people, carriers int
-	if err := q.QueryRow(ctx, `SELECT (SELECT count(*) FROM crew_member WHERE company_id = $1 AND role = $2 AND left_at IS NULL), (SELECT count(*) FROM carrier WHERE company_id = $1 AND line = $3)`, companyID, role, l.id).Scan(&people, &carriers); err != nil {
+	if err := q.QueryRow(ctx, `SELECT (SELECT count(*) FROM crew_member WHERE company_id = $1 AND role = $2 AND left_at IS NULL), (SELECT count(*) FROM carrier WHERE company_id = $1 AND line = $3 AND gone_at IS NULL)`, companyID, role, l.id).Scan(&people, &carriers); err != nil {
 		return err
 	}
 	seats := 0
@@ -473,7 +473,7 @@ func (g *Game) Crew(ctx context.Context, companyID int64) (v CrewView, err error
 
 // usualHours is about how long somebody works on a trip.
 func (g *Game) usualHours(l line, role string) time.Duration {
-	rules, m := l.kind.Crew(), l.kind.Models[0]
+	rules, m := l.kind.Crew(), l.kind.Usual()
 	moves := time.Duration(float64(l.way.Meters) / 1000 / float64(m.Fast+m.Slow) * 2 * float64(time.Hour))
 	if l.kind.Air != nil {
 		moves = l.kind.Air.Flight(float64(l.way.Meters))

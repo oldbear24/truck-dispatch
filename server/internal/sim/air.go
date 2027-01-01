@@ -32,7 +32,7 @@ func express(ids ...string) (list []Cargo) {
 
 var Plane = LineKind{
 	ID:     "plane",
-	Models: []CarrierModel{{ID: "air_1", Name: "Air 1", Price: 180_000 * Euro, MaxLoads: 8, MaxTonnes: 8.6, Fast: 370, Slow: 370}},
+	Models: planeModels,
 	Closes: 30 * time.Minute, Unload: 30 * time.Minute, PerTrip: 1_300 * Euro,
 	Vehicle: Van, Look: planeLook, Machine: planeMachine, Way: planeWay,
 	Orders: LineOrders{Goods: express("small_parcels", "flowers", "medicine", "tools", "spare_parts"), Open: 5, NewAfter: time.Hour, DueIn: 10 * time.Hour, Waits: [2]time.Duration{6 * time.Hour, 12 * time.Hour},
