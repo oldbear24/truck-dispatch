@@ -32,11 +32,11 @@ export function spotOfOther({ kind, parts, isBack }: Movement, line: Way, now: n
   if (kind === 'plane') return flightOf(parts, line, isBack, now);
   return { way: wayWith(line, parts.flatMap((p) => p.ground?.way ?? [])), meters: metersAt(parts, now), isBack };
 }
-export function otherOnLand(movement: Movement, line: Way, now: number): TrainOnLand {
+export function otherOnLand(movement: Movement, line: Way, now: number, id?: Line['id']): TrainOnLand {
   const { way, isBack } = spotOfOther(movement, line, now);
   // Barriers look a few seconds ahead
   const head = (later: number) => spotOfOther(movement, line, now + later).meters;
-  return { id: movement.id, kind: movement.kind, way, head, isBack, look: plainLook[movement.kind], loads: [], other: { model: movement.model, look: movement.look } };
+  return { id: movement.id, kind: movement.kind, ...(id && { line: id }), way, head, isBack, look: plainLook[movement.kind], loads: [], other: { model: movement.model, look: movement.look } };
 }
 
 /** The server tells so much at once, in hours of the game. */

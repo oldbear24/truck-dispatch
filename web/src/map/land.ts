@@ -42,6 +42,8 @@ export interface CarOnLand { at: OnLand['at']; isDriving: boolean; /** Its model
 export interface TrainOnLand {
   id: number | string;
   kind: 'train' | 'boat' | 'plane';
+  /** The id of its line, which knows on which side the second track is. */
+  line?: string;
   way: Way;
   /** The metres of its front from the first stop, now and some real milliseconds later. */
   head: (later: number) => number;

@@ -15,7 +15,7 @@ import (
 
 // How a company finds its crews: adverts, and truck drivers who learn another job.
 
-// lineOf returns the line on which a job exists. There is one for each kind.
+// lineOf returns the first line on which a job exists. The people work on all lines of that kind.
 func (g *Game) lineOf(role string) (line, error) {
 	for _, l := range g.lines {
 		if l.kind.Crew().Has(role) {
@@ -29,7 +29,7 @@ func (g *Game) lineOf(role string) (line, error) {
 // more than seats is fine, and the limit counts only when somebody comes.
 func mayGrow(ctx context.Context, q querier, l line, companyID int64, role string) error {
 	var people, carriers int
-	if err := q.QueryRow(ctx, `SELECT (SELECT count(*) FROM crew_member WHERE company_id = $1 AND role = $2 AND left_at IS NULL), (SELECT count(*) FROM carrier WHERE company_id = $1 AND line = $3 AND gone_at IS NULL)`, companyID, role, l.id).Scan(&people, &carriers); err != nil {
+	if err := q.QueryRow(ctx, `SELECT (SELECT count(*) FROM crew_member WHERE company_id = $1 AND role = $2 AND left_at IS NULL), (SELECT count(*) FROM carrier WHERE company_id = $1 AND line = ANY ($3) AND gone_at IS NULL)`, companyID, role, l.sameKind()).Scan(&people, &carriers); err != nil {
 		return err
 	}
 	seats := 0
@@ -103,12 +103,24 @@ func (g *Game) inviteCrew(ctx context.Context, tx pgx.Tx, l line, companyID int6
 		return err
 	}
 	until := g.now().Add(g.clock.Real(sim.PatienceOfApplicants)).Truncate(time.Millisecond)
-	// They live near one of the two ends.
+	// They live near one of the ends of a line where the company has a carrier, or of the first one.
+	if rows, err = tx.Query(ctx, `SELECT DISTINCT line FROM carrier WHERE company_id = $1 AND line = ANY ($2) AND gone_at IS NULL`, companyID, l.sameKind()); err != nil {
+		return err
+	}
+	has, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
 	var near []string
-	for _, stop := range l.stops {
-		city := g.atlas.cityOf(stop)
-		near = append(near, city)
-		near = append(near, g.othersOf(city)[:min(len(g.othersOf(city)), 3)]...)
+	for _, x := range g.lines {
+		if x.id != l.id && len(has) == 0 || len(has) > 0 && !slices.Contains(has, x.id) {
+			continue
+		}
+		for _, stop := range x.stops {
+			city := g.atlas.cityOf(stop)
+			near = append(near, city)
+			near = append(near, g.othersOf(city)[:min(len(g.othersOf(city)), 3)]...)
+		}
 	}
 	slices.Sort(near)
 	near = slices.Compact(near)
@@ -391,6 +403,16 @@ func (g *Game) Crew(ctx context.Context, companyID int64) (v CrewView, err error
 		if err != nil {
 			return err
 		}
+		rows, err := tx.Query(ctx, `SELECT id, line FROM carrier WHERE company_id = $1 AND gone_at IS NULL`, companyID)
+		if err != nil {
+			return err
+		}
+		lineOfCarrier := map[int64]string{}
+		var id int64
+		var on string
+		if _, err := pgx.ForEachRow(rows, []any{&id, &on}, func() error { lineOfCarrier[id] = on; return nil }); err != nil {
+			return err
+		}
 		now := g.now()
 		for _, p := range people {
 			r, _ := sim.CrewRoleByID(p.Role)
@@ -400,6 +422,11 @@ func (g *Game) Crew(ctx context.Context, companyID int64) (v CrewView, err error
 				m.ReadyAt = milli(&p.Ready)
 			}
 			if l, err := g.lineOf(p.Role); err == nil {
+				if p.Carrier != nil {
+					if x, err := g.line(lineOfCarrier[*p.Carrier]); err == nil {
+						l = x
+					}
+				}
 				// Too tired for a usual trip.
 				rules := l.kind.Crew()
 				if hours := g.usualHours(l, p.Role); rules.Most > 0 && !rules.CanWork(p.duty(g.clock), g.clock.Game(now), hours) {
@@ -411,7 +438,7 @@ func (g *Game) Crew(ctx context.Context, companyID int64) (v CrewView, err error
 			}
 			v.Members = append(v.Members, m)
 		}
-		rows, err := tx.Query(ctx, `SELECT id, name, age, face, home_city, role, wage, words, until FROM crew_applicant WHERE company_id = $1 AND until > $2 ORDER BY id`, companyID, now)
+		rows, err = tx.Query(ctx, `SELECT id, name, age, face, home_city, role, wage, words, until FROM crew_applicant WHERE company_id = $1 AND until > $2 ORDER BY id`, companyID, now)
 		if err != nil {
 			return err
 		}

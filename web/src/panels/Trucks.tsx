@@ -22,7 +22,7 @@ import { CarrierPanel, isWhole } from '../lines/CarrierPanel';
 import { CarrierListRow as CarrierRow } from '../lines/CarrierRow';
 import { LineLinks } from '../lines/LineLinks';
 import type { Colours } from '../lines/look';
-import { carrierIn, kindOf, nameOf } from '../lines/words';
+import { carrierIn, kindOf, laneOf, nameOf } from '../lines/words';
 import { Link } from '../Link';
 import { RoadMap } from '../map/RoadMap';
 import { isFetching, isGivenUp, mainMeters } from '../legs';
@@ -190,7 +190,7 @@ function Fleet({ fleet, lines, company, onSay, greatRoads, finds, market, addres
       {ownCar?.car && <><h3 className="fleet-kind">Your own car</h3><ul className="fleet"><CarRow car={ownCar.car} now={now} isChosen={address.isCar} /></ul></>}
       {kinds.map((line) => (
         <Fragment key={line.id}>
-          <h3 className="fleet-kind">{kindOf[line.kind].name}s</h3>
+          <h3 className="fleet-kind">{kindOf[line.kind].name}s{kinds.some((l) => l !== line && l.kind === line.kind) && <small>{laneOf(line, names)}</small>}</h3>
           <ul className="fleet">{line.carriers.map((c) => <CarrierRow key={c.id} line={line} carrier={c} now={now} isChosen={c.id === address.carrier} />)}</ul>
         </Fragment>
       ))}

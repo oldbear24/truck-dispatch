@@ -145,7 +145,7 @@ export class OwnTrains {
     let shades = 0;
     const rows = new Map<string, number>();
     const spots: { x: number; z: number }[] = [];
-    for (const { id, kind, way, head, isBack, look, loads, wagons, berths, other } of trains) {
+    for (const { id, kind, way, head, isBack, look, loads, wagons, berths, other, line } of trains) {
       let corners = this.ways.get(way);
       if (!corners) this.ways.set(way, corners = way.points.map(toLand));
       const on = corners;
@@ -212,7 +212,7 @@ export class OwnTrains {
         const ahead = isBack ? -1 : 1;
         const first = at(now);
         if (Math.hypot(first.x - middle.x, first.z - middle.z) > seenFrom) continue;
-        const onTrack = (meters: number) => { const [p, a, b] = [at(meters), at(meters - 8), at(meters + 8)]; const k = secondTrackAt(meters) / (Math.hypot(b.x - a.x, b.z - a.z) || 1); return { x: p.x - (b.z - a.z) * k, z: p.z + (b.x - a.x) * k }; };
+        const onTrack = (meters: number) => { const [p, a, b] = [at(meters), at(meters - 8), at(meters + 8)]; const k = secondTrackAt(meters, line) / (Math.hypot(b.x - a.x, b.z - a.z) || 1); return { x: p.x - (b.z - a.z) * k, z: p.z + (b.x - a.x) * k }; };
         const put = (shape: 'loco' | 'coach' | 'wagon', meters: number, half: number, paint: string) => {
           if (meters < half || meters > way.meters - half) return;
           const [a, b] = [onTrack(meters + ahead * half), onTrack(meters - ahead * half)];

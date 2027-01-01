@@ -45,8 +45,15 @@ func newAir(t *testing.T, mode LinesMode) *world {
 // vanRoads stores all roads for vans between the airports and the customers near them.
 func (w *world) vanRoads() {
 	w.t.Helper()
-	l, err := w.line("air")
-	w.ok(err)
+	for _, l := range w.Game.lines {
+		if l.kind.Vehicle.ID == sim.Van.ID {
+			w.vanRoadsOf(l)
+		}
+	}
+}
+
+func (w *world) vanRoadsOf(l line) {
+	w.t.Helper()
 	for _, stop := range l.stops {
 		for _, p := range w.customersNear(l, stop) {
 			for _, x := range [][2]string{{p.ID, stop}, {stop, p.ID}} {
@@ -257,7 +264,7 @@ func TestPlanesInBadWeather(t *testing.T) {
 		w.sky("vienna", 0, sim.Fog)
 		order := CarrierOrder{Loads: ids(o, "toStop"), FuelKg: new(590 + 600)}
 		p := w.takesOff(id, order, 1)
-		if r := p.Risks[0]; r.Chance != 100 || *r.Lands != 60 || r.CostsAtMost != 600*sim.Euro+2*o.Hire.Brno.Price || p.Weather.Goal.Kind != sim.Fog {
+		if r := p.Risks[0]; r.Chance != 100 || *r.Lands != 60 || r.CostsAtMost != 600*sim.Euro+2*o.Hire.Beside.Price || p.Weather.Goal.Kind != sim.Fog {
 			t.Errorf("the plan says %+v", r)
 		}
 		var x *CarrierTripView
@@ -320,8 +327,8 @@ func TestPlanesInBadWeather(t *testing.T) {
 			t.Fatalf("load = %+v", l)
 		}
 		// One load goes on with a van, and the other one with the plane, when the sky is clear.
-		w.ok(w.HireTrucks(ctx, w.ours, []int64{o.Items[0].ID}, o.Hire.Brno.Price, key(2)))
-		if w.cash() != cash-600*sim.Euro-o.Hire.Brno.Price || cash-w.cash() > p.Risks[0].CostsAtMost {
+		w.ok(w.HireTrucks(ctx, w.ours, []int64{o.Items[0].ID}, o.Hire.Beside.Price, key(2)))
+		if w.cash() != cash-600*sim.Euro-o.Hire.Beside.Price || cash-w.cash() > p.Risks[0].CostsAtMost {
 			t.Errorf("all together, it cost %d, and the plan said at most %d", cash-w.cash(), p.Risks[0].CostsAtMost)
 		}
 		w.sky("vienna", 0, sim.Clear)

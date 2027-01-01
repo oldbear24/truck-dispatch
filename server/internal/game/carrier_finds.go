@@ -364,16 +364,29 @@ func (g *Game) hearOfCarrierFind(ctx context.Context, tx pgx.Tx, companyID int64
 		return 0, err
 	}
 	rows, err := tx.Query(ctx, `SELECT k.line FROM carrier_trip t JOIN carrier k ON k.id = t.carrier_id WHERE k.company_id = $1 AND t.state = 'done' AND k.line = ANY ($2)
-			AND NOT EXISTS (SELECT FROM carrier_find f WHERE f.company_id = $1 AND f.line = k.line AND (f.bought_at IS NOT NULL OR f.until > $4))
-		GROUP BY k.line HAVING count(*) >= $3 ORDER BY k.line`, companyID, g.lineIDs(), sim.FindTrips, g.now())
+		GROUP BY k.line HAVING count(*) >= $3 ORDER BY k.line`, companyID, g.lineIDs(), sim.FindTrips)
 	if err != nil {
 		return 0, err
 	}
 	lines, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil || len(lines) == 0 {
+	if err != nil {
 		return 0, err
 	}
 	now := g.now()
+	if rows, err = tx.Query(ctx, `SELECT line FROM carrier_find WHERE company_id = $1 AND (bought_at IS NOT NULL OR until > $2)`, companyID, now); err != nil {
+		return 0, err
+	}
+	had, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return 0, err
+	}
+	lines = slices.DeleteFunc(lines, func(id string) bool {
+		l, err := g.line(id)
+		return err != nil || slices.ContainsFunc(had, func(x string) bool { return slices.Contains(l.sameKind(), x) })
+	})
+	if len(lines) == 0 {
+		return 0, nil
+	}
 	rng := g.lineLuck("find", now.UnixMilli(), companyID)
 	l, err := g.line(lines[rng.IntN(len(lines))])
 	if err != nil {

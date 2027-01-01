@@ -48,11 +48,11 @@ describe('wagons at the dealer', () => {
 
   it('warn only when there are more of a kind than all trains can take along', () => {
     expect([tooManyText(20, wagons()), tooManyText(99, wagons({ useful: 0 })), tooManyText(99, wagons({ useful: undefined }))]).toEqual([undefined, undefined, undefined]);
-    expect(tooManyText(21, wagons())).toMatch(/^All your trains together can take 20 of this kind at once\. With 21, some mostly stand around/);
+    expect(tooManyText(21, wagons())).toMatch(/^All your trains on this line together can take 20 of this kind at once\. With 21, some mostly stand around/);
   });
 
   it('can be bought and sold on one page', () => {
-    const page = (w: OwnWagons, balance = 1_000_000) => renderToStaticMarkup(<WagonDeal line={line()} wagons={w} balance={balance} onSay={() => {}} />);
+    const page = (w: OwnWagons, balance = 1_000_000) => renderToStaticMarkup(<WagonDeal all={[{ line: line(), wagons: w }]} balance={balance} onSay={() => {}} />);
     expect(page(wagons())).toMatch(/Open wagon.*New wagon.*You have 5 open wagons: 3 at East terminal, 2 with a train\..*Where shall it stand\?.*The dealer pays now.*€2,160 for the next one.*Sell some at East terminal.*Price.*€2,400.*Buy 1 open wagon/s);
     expect(page(wagons())).not.toContain('Sell some at West terminal');
     expect(page(wagons({ here: { a: 0, b: 0 }, away: 0 }))).not.toContain('The dealer pays now');

@@ -192,7 +192,7 @@ func TestVansAfterAFire(t *testing.T) {
 			l := w.air().Orders[0].Items[0]
 			want := sim.Money(0)
 			if tc.choice == "brno" {
-				want = 2 * o.Hire.Brno.Price
+				want = 2 * o.Hire.Beside.Price
 			}
 			if l.State != tc.state || cash-w.cash() != want || l.WaitsFor != nil {
 				t.Errorf("load = %+v for %d, want %d", l, cash-w.cash(), want)

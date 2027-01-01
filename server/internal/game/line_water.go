@@ -89,8 +89,12 @@ type river struct {
 func (g *Game) riverOn(ctx context.Context, q querier, l line, today int) (r river, err error) {
 	r = river{clock: g.clock, rules: *l.kind.Water, most: l.kind.Usual().MaxTonnes, first: today - sim.WaterRemembers + 1, today: today}
 
-	for _, m := range append(slices.Clone(sim.Boat.Models), sim.Boat.Old()) {
-		r.kinds = append(r.kinds, sim.Boat.With(m.ID))
+	usual, err := g.anyLine(l.id) // also for a trip from before, which has other rules
+	if err != nil {
+		return r, err
+	}
+	for _, m := range append(slices.Clone(usual.kind.Models), usual.kind.Old()) {
+		r.kinds = append(r.kinds, usual.kind.With(m.ID))
 	}
 
 	// A drought counts as soon as people have been warned, and its end when they know it.
@@ -140,7 +144,7 @@ func (g *Game) riverOn(ctx context.Context, q querier, l line, today int) (r riv
 	for i, region := range r.rules.Regions {
 		snow[i] = known[region][r.first-2].Snow
 	}
-	last := func(days []sim.WaterDay) int { all := sim.WaterAfter(days); return all[len(all)-1].Cm }
+	last := func(days []sim.WaterDay) int { all := r.rules.WaterAfter(days); return all[len(all)-1].Cm }
 	var days, worst []sim.WaterDay
 	for day := r.first - 1; day < today+waterDays; day++ {
 		date := sim.DateOf(max(day, 0))
@@ -168,11 +172,11 @@ func (g *Game) riverOn(ctx context.Context, q querier, l line, today int) (r riv
 			if day == today+1 {
 				worst = slices.Clone(days)
 			}
-			before := sim.SureWater(last(days))
+			before := r.rules.SureWater(last(days))
 			if len(r.odds) > 0 {
 				before = r.odds[len(r.odds)-1]
 			}
-			r.odds = append(r.odds, before.After(d, sky))
+			r.odds = append(r.odds, r.rules.OddsAfter(before, d, sky))
 			// At worst, there is no rain at all, and in summer a drought that nobody has been warned of yet.
 			worst = append(worst, sim.WaterDay{Season: d.Season, IsDry: d.IsDry || d.Season == sim.Summer && day > today+sim.DroughtWarning})
 			r.least = append(r.least, last(worst))
@@ -186,7 +190,7 @@ func (g *Game) riverOn(ctx context.Context, q querier, l line, today int) (r riv
 		}
 		r.from = append(r.from, from)
 	}
-	r.levels = sim.WaterAfter(days)
+	r.levels = r.rules.WaterAfter(days)
 	return r, nil
 }
 
@@ -207,7 +211,7 @@ func (r river) at(day int) Water {
 	for _, k := range r.kinds {
 		most[k.Usual().ID] = min(k.Water.Most(x.Cm), k.Usual().MaxTonnes)
 	}
-	w := Water{Most: most, Day: sim.DateOf(max(day, 0)).Day, StartsAt: r.clock.DayStart(day).UnixMilli(), Cm: x.Cm, Level: sim.WaterName(x.Cm), MostTonnes: min(r.rules.Most(x.Cm), r.most),
+	w := Water{Most: most, Day: sim.DateOf(max(day, 0)).Day, StartsAt: r.clock.DayStart(day).UnixMilli(), Cm: x.Cm, Level: r.rules.WaterName(x.Cm), MostTonnes: min(r.rules.Most(x.Cm), r.most),
 		Sure: []string{"now", "now", "tomorrow", "later"}[max(0, min(day-r.today, 3))], Change: x.Change, Regions: []string{}}
 	if x.Why != sim.WaterSame {
 		w.Because = new(string(x.Why))
@@ -257,7 +261,7 @@ func (g *Game) lineWater(ctx context.Context, q querier, l line) (*LineWater, er
 // planWater works out how long a boat needs, in game time, and whether it can leave with its freight.
 func (g *Game) planWater(r river, p *CarrierPlan, share float64, hinder func(error)) (speed float64, takes time.Duration) {
 	start := r.at(g.clock.Day(p.departs))
-	if p.startCm = start.Cm; start.Cm > sim.FloodCm {
+	if p.startCm = start.Cm; start.Cm > r.rules.FloodCm {
 		hinder(Invalid("the river is too high on that day, so all boats stay"))
 	}
 	if p.Tonnes > start.MostTonnes {

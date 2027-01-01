@@ -84,7 +84,7 @@ func TestABoatKeepsTheWayOfItsPlan(t *testing.T) {
 					w.real()
 					w.luck = luckIs(false, 0.5)
 					v := w.river()
-					x, today := v.Carriers[0].Trip, lines.River()
+					x, today := v.Carriers[0].Trip, lines.WayOf("river")
 					if v.Meters != 275_561 || v.Water.KeelCm != 20 || v.Water.Today.MostTonnes != 720 || x.ArrivesAt != old.arrives.UnixMilli() || x.Tonnes != p.Tonnes || x.Cost != p.Cost {
 						t.Fatalf("after the update, %d m and %+v, its trip %+v", v.Meters, v.Water.Today, x)
 					}
@@ -193,7 +193,7 @@ func TestTheLockAtLowWater(t *testing.T) {
 		w.ok(err)
 	}
 	s := lock(p)
-	if p.Water.Start.Cm >= sim.LockCm || p.Why != nil || s == nil || s.Where != "Magdeburg" || s.Meters != 273_978 || s.Lasts != w.Game.clock.Real(30*time.Minute).Milliseconds() || s.By != nil || s.Price != 0 {
+	if p.Water.Start.Cm >= sim.DresdenMagdeburg.Stream.LockCm || p.Why != nil || s == nil || s.Where != "Magdeburg" || s.Meters != 273_978 || s.Lasts != w.Game.clock.Real(30*time.Minute).Milliseconds() || s.By != nil || s.Price != 0 {
 		t.Fatalf("at %d cm, it stops at %+v (%v)", p.Water.Start.Cm, s, p.Why)
 	}
 	_, err = w.PlanCarrierTrip(ctx, w.ours, id, CarrierOrder{Loads: ids(o, "inStore"), DepartsAt: &p.DepartsAt}, p.Cost, key(50))

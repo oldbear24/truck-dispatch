@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { knowCarriers } from '../address';
 import { getLines, type Lines } from './api';
+import { sortLines } from './lineId';
 
 /** After a failure the page tries again, in milliseconds. */
 const again = 15_000;
@@ -27,7 +28,7 @@ export async function reloadLines(): Promise<void> {
   const now = await getLines().catch(() => undefined);
   if (mine !== asked) return; // a later question knows more
   if (now === undefined) timer = setTimeout(reloadLines, again);
-  else show(now);
+  else show(now && { ...now, lines: sortLines(now.lines) });
 }
 
 /** The live connection says with another number that something about the lines is new. */

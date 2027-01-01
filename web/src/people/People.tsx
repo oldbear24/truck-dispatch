@@ -9,7 +9,7 @@ import type { Lines } from '../lines/api';
 import { type Crew as Crews, type CrewMessage, readCrewMessages } from '../lines/crewApi';
 import { CrewInterview } from '../lines/CrewInterview';
 import { CrewMember, CrewRow } from '../lines/CrewMember';
-import { groupsOf, lineOfRole, roleName } from '../lines/crewWords';
+import { groupsOf, lineOfMember, linesOfRole, roleName } from '../lines/crewWords';
 import { LearnJob } from '../lines/LearnJob';
 import { type Role, roles } from '../lines/roles';
 import { reloadCrew, useCrew } from '../lines/useCrew';
@@ -56,10 +56,10 @@ export function People({ chosen, member: memberId, isInterview, job, lines, isPh
   const isStart = chosen === undefined && memberId === undefined && !isInterview && !isPhone;
   // Those who work on trains, planes and boats
   const { crew: others } = useCrew();
-  const lineOf = (role: Role) => lines?.lines.find((l) => l.id === lineOfRole[role]);
+  const linesOf = (role: Role) => linesOfRole(lines?.lines ?? [], role);
   const member = others?.members.find((m) => m.id === memberId);
-  const line = member && lineOf(member.role);
-  const jobs = roles.filter((r) => others && lineOf(r)?.carriers.length);
+  const line = member && lineOfMember(lines?.lines ?? [], member);
+  const jobs = roles.filter((r) => others && linesOf(r)[0]?.carriers.length);
   const askers = others?.applicants.filter((a) => a.until > now && jobs.includes(a.role)) ?? [];
   const fresh = useFresh(others);
   const everybody = [...waiting, ...askers];
@@ -97,7 +97,7 @@ export function People({ chosen, member: memberId, isInterview, job, lines, isPh
             return list.length > 0 && (
               <Fragment key={name}>
                 <h3 className="fleet-kind">{name}</h3>
-                <ul className="crew">{list.map((m) => <CrewRow key={m.id} member={m} line={lineOf(m.role)} said={fresh.find((x) => x.member === m.id)?.text} isChosen={m === member} now={now} />)}</ul>
+                <ul className="crew">{list.map((m) => <CrewRow key={m.id} member={m} line={lineOfMember(lines?.lines ?? [], m)} said={fresh.find((x) => x.member === m.id)?.text} isChosen={m === member} now={now} />)}</ul>
               </Fragment>
             );
           })}
@@ -110,11 +110,11 @@ export function People({ chosen, member: memberId, isInterview, job, lines, isPh
       {!data ? <div className="scroll" /> : showsInterview ? (
         <>
           {jobs.length > 0 && <KindOfWork jobs={jobs} chosen={wanted} waiting={(r) => (r ? askers.filter((a) => a.role === r) : waiting).length} />}
-          {wanted && others ? <CrewInterview key={wanted} role={wanted} line={lineOf(wanted)!} crew={others} balance={balance} speed={speed} now={now} />
+          {wanted && others ? <CrewInterview key={wanted} role={wanted} line={linesOf(wanted)[0]!} crew={others} balance={balance} speed={speed} now={now} />
             : <Interview people={data} waiting={waiting} vehicles={fleet.length} balance={balance} speed={speed} onReload={reload} onHired={(d) => { setNewest(d.id); onHired(d); }} />}
         </>
       )
-        : memberId !== undefined ? (member && line ? <CrewMember key={member.id} member={member} line={line} messages={others!.messages.filter((m) => m.member === member.id)} now={now} onGone={reload} />
+        : memberId !== undefined ? (member && line ? <CrewMember key={member.id} member={member} line={line} all={linesOf(member.role)} messages={others!.messages.filter((m) => m.member === member.id)} now={now} onGone={reload} />
           : <div className="scroll"><p className="hint" role="status">{others ? 'This person does not work for you.' : 'Calling everybody together…'}</p></div>)
         : driver ? <Details key={driver.id} driver={driver} fleet={fleet} speed={speed} now={now} onReload={reload} onDismissed={onDismissed} onAssigned={onAssigned} school={lines && others && <LearnJob driver={driver} lines={lines} crew={others} balance={balance} onDone={reload} />} />
           : <div className="scroll"><p className="hint" role="status">{chosen === newest ? 'Shaking hands…' : 'This person does not work for you.'}</p></div>}

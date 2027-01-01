@@ -11,16 +11,13 @@ import (
 // and there are stops that everybody knows before. All of that follows from the weather, the water, the
 // hour and the day. The luck here is that of the day, so a quote always says the same.
 
-// LineWay is what a kind of line has on its way.
+// LineWay is what a line has on its way.
 type LineWay struct {
 	Modes []WayMode // the usual one is called UsualMode
-	Spots []WaySpot // real places, in metres from the first stop
-	Sides []WaySpot // more stations where a train can wait. Nothing else happens there, so that the works stay where they are.
+	Route           // what only this line has
 
-	HasOthers bool    // other trains, planes or boats, see traffic.go
-	Lock      WaySpot // on a river, that boats only need when the water is low
-	Shorter   int64   // metres that a river has lost at its end. Others from there leave later, so they are everywhere else when they always were.
-	Quick     int     // everything on a river goes so many times as fast, for a test game. 0 is usual.
+	HasOthers bool // other trains, planes or boats, see traffic.go
+	Quick     int  // everything on a river goes so many times as fast, for a test game. 0 is usual.
 
 	Windy float64 // times as much wind as windOf says. Only in the air, and 0 for all others.
 }
@@ -44,6 +41,8 @@ type WaySpot struct {
 
 	// Stands is where somebody waits who goes along the line, and who comes back. Without it, that is the place itself.
 	Stands [2]int64
+
+	Gate int64 // where the chambers of a lock are, 0 for all other places
 }
 
 // on returns the same place as it is for one of the two directions.
@@ -81,7 +80,10 @@ const (
 	StayIce      = "ice"
 	StayOncoming = "oncoming"
 	StayBridge   = "bridge"
-	StayLock     = "lock"
+	StayLock     = "lock" // only while the water is low
+
+	StayLockQueue = "lockQueue" // before a lock that all boats need, until a chamber is free
+	StayChamber   = "chamber"   // in it
 )
 
 // Mode returns one of them by its id. Without one, it is the usual.
@@ -97,23 +99,18 @@ func (w LineWay) Mode(id string) (WayMode, bool) {
 }
 
 var (
-	trainWay = LineWay{
+	trainRules = LineWay{
 		HasOthers: true,
 		Modes:     []WayMode{{ID: "express", Price: 110 * Euro, Speed: 1, Energy: 1}, {ID: UsualMode, Speed: 1, Energy: 1, Passes: 1}, {ID: "goods", Price: -40 * Euro, Speed: 1, Energy: 1, Passes: 2}},
-		Spots:     []WaySpot{{Name: "Lovosice", Meters: 100_300}, {Name: "Děčín", Meters: 143_600}, {Name: "Dresden", Meters: 205_700}, {Name: "Berlin", Meters: 384_800}, {Name: "Stendal", Meters: 489_900}, {Name: "Ludwigslust", Meters: 587_700}, {Name: "Büchen", Meters: 656_600}},
-		Sides:     []WaySpot{{Name: "Elsterwerda", Meters: 259_000}, {Name: "Doberlug-Kirchhain", Meters: 280_200}, {Name: "Luckau-Uckro", Meters: 305_600}, {Name: "Baruth", Meters: 331_600}, {Name: "Rathenow", Meters: 454_700}},
 	}
-	planeWay = LineWay{
+	planeRules = LineWay{
 		HasOthers: true,
 		Modes:     []WayMode{{ID: "low", Speed: 1, Energy: 1.08, Wind: 0.5}, {ID: UsualMode, Speed: 1, Energy: 1, Wind: 1}, {ID: "high", Speed: 1, Energy: 0.92, Wind: 2, Climbs: 4 * time.Minute}},
 		Windy:     1,
 	}
-	boatWay = LineWay{
+	boatRules = LineWay{
 		HasOthers: true,
 		Modes:     []WayMode{{ID: "slow", Speed: 0.93, Energy: 0.61}, {ID: UsualMode, Speed: 1, Energy: 1}, {ID: "fast", Speed: 1.1, Energy: 1.6}},
-		Spots:     []WaySpot{{Name: "Meissen", Meters: 21_600}, {Name: "Riesa", Meters: 47_000}, {Name: "Torgau", Meters: 94_900}, {Name: "Wittenberg", Meters: 154_700}, {Name: "Rosslau", Meters: 196_700}, {Name: "Aken", Meters: 214_900}, {Name: "Barby", Meters: 232_300}},
-		Lock:      WaySpot{Name: "Magdeburg", Meters: 273_978},
-		Shorter:   287_468 - 275_561,
 	}
 )
 
@@ -122,11 +119,7 @@ const (
 	iceTakes    = 20 * time.Minute
 	icePrice    = 180 * Euro
 	bridgeTakes = 2 * time.Hour
-	bridgeAt    = "Torgau"
-	lockTakes   = 30 * time.Minute
-	LockCm      = 170 // below that, the water of the canal to the port is held back by a lock
-	BridgeCm    = 320 // from here on, a boat with containers needs more water inside to fit under the bridge
-	FloodCm     = 390 // all boats stay
+	lockTakes   = 30 * time.Minute // for both kinds of locks
 
 	worksOneOf = 4 // days
 )
@@ -146,8 +139,10 @@ func (w LineWay) RailStays(works *Stay, sky Sky) (list []Stay) {
 	if works != nil {
 		list = append(list, *works)
 	}
-	if sky == Snow && len(w.Spots) > 1 {
-		list = append(list, Stay{Kind: StaySnow, Spot: w.Spots[1], Takes: snowTakes})
+	if all := slices.Concat(w.Spots, w.Sides); sky == Snow {
+		if i := slices.IndexFunc(all, func(s WaySpot) bool { return s.Name == w.Snowy }); i >= 0 {
+			list = append(list, Stay{Kind: StaySnow, Spot: all[i], Takes: snowTakes})
+		}
 	}
 	return inOrder(list)
 }
@@ -166,10 +161,10 @@ func (w LineWay) AirStays(sky Sky, degrees int, at WaySpot) *Stay {
 }
 
 // NeedsLock reports whether a boat has to go through the lock before the port.
-func NeedsLock(cm int) bool { return cm < LockCm }
+func (s Stream) NeedsLock(cm int) bool { return cm < s.LockCm }
 
 // NeedsWater reports whether a boat has to take in water to fit under a bridge.
-func NeedsWater(cm int, hasContainers bool) bool { return hasContainers && cm > BridgeCm }
+func (s Stream) NeedsWater(cm int, hasContainers bool) bool { return hasContainers && cm > s.BridgeCm }
 
 // RiverSlower is how much of its speed a boat has in some weather, with the reason.
 func RiverSlower(s Sky) (share float64, why string) {

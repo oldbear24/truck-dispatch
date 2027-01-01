@@ -19,11 +19,11 @@ import { kindOf, lowName, nameOf } from './words';
 const reload = () => { void reloadCrew(); void reloadLines(); };
 
 /** Somebody who works on a train, a plane or a boat, on the same page as a driver. */
-export function CrewMember({ member, line, messages, now, onGone }: { member: Member; line: Line; messages: readonly CrewMessage[]; now: number; /** One of them can be with the drivers again. */ onGone: () => void }) {
+export function CrewMember({ member, line, all, messages, now, onGone }: { member: Member; line: Line; /** All lines on which this person can work. */ all: readonly Line[]; messages: readonly CrewMessage[]; now: number; /** One of them can be with the drivers again. */ onGone: () => void }) {
   const cityName = useCityName();
   const { name, age, face, homeCity, role, wagePerHour, trips, knows, traits, wasDriver } = member;
   const carrier = line.carriers.find((c) => c.id === member.carrier);
-  const seats = carrier ? [] : freeSeats(line, role);
+  const seats = carrier ? [] : freeSeats(all, role);
   const [isAsking, setAsking] = useState(false);
   const leaving = useDecision(`member-${member.id}`);
   const giving = useDecision(`member-${member.id}`);

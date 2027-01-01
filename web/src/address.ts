@@ -2,6 +2,7 @@
 // a reload, the back button and a link to a panel all work.
 import type { VehicleType } from './api';
 import type { Line } from './lines/api';
+import { kindOfLine, lineOfWord as lineIn, wordOfLine } from './lines/lineId';
 import { type Role, roles } from './lines/roles';
 import { vehicleTypes } from './vehicles';
 
@@ -138,10 +139,7 @@ export interface Address {
   player?: number;
 }
 
-/** In an address, a line has the name of what goes there, such as "/trucks/train-3" and "/freight/boat". */
-const lineWords: Readonly<Record<Line['id'], string>> = { rail: 'train', air: 'plane', river: 'boat' };
-const lineIds = Object.keys(lineWords) as Line['id'][];
-const lineIn = (word: string | undefined) => lineIds.find((l) => lineWords[l] === word);
+// In an address, a line has the name of what goes there, such as "/trucks/train-3" and "/freight/boat", and "/freight/boat2" for the second one.
 /** The lines of the carriers that the page knows, so that an address with only the number gets the right word. The word is for the reader, and the page goes by the number. */
 let known: ReadonlyMap<number, Line['id']> = new Map();
 export const knowCarriers = (lines: ReadonlyMap<number, Line['id']>): void => { known = lines; };
@@ -153,7 +151,7 @@ const doingWith = (word: string | undefined): Partial<Address> => (word === 'loo
 function movedFrom(path: string): string {
   const [lines, first, second, ...rest] = path.split('/').filter(Boolean);
   if (lines !== 'lines') return path;
-  const word = lineWords[lineIds.find((l) => l === first) ?? 'rail'];
+  const word = wordOfLine(first && kindOfLine(first) ? first : 'rail');
   if (second === 'crew') return '/people';
   return number(second) === undefined ? `/freight/${word}` : ['/trucks', `${word}-${second}`, ...rest].join('/');
 }
@@ -185,18 +183,18 @@ export function parseAddress(text: string): Address {
     if (first === 'dealer') Object.assign(found, { isDealer: true, model: second });
     else if (first === 'used') {
       // Trains, planes and boats have numbers of their own, so their word belongs to it: /trucks/used/train-5
-      const [, word, id] = /^([a-z]+)-(\d+)$/.exec(second ?? '') ?? [];
+      const [, word, id] = /^([a-z]+\d*)-(\d+)$/.exec(second ?? '') ?? [];
       Object.assign(found, { isUsed: true, ...(lineIn(word) ? { line: lineIn(word), ad: number(id) } : { ad: number(second) }) });
     }
     else if (first === 'barn') {
-      const [, word, id] = /^([a-z]+)-(\d+)$/.exec(second ?? '') ?? [];
+      const [, word, id] = /^([a-z]+\d*)-(\d+)$/.exec(second ?? '') ?? [];
       Object.assign(found, lineIn(word) ? { line: lineIn(word), find: number(id) } : { find: number(second) });
     }
     else if (first === 'trailer') found.trailer = number(second);
     else if (first === 'care') found.isCare = true;
     else if (first === 'car') Object.assign(found, { isCar: true, isLook: second === 'look' || undefined });
     else {
-      const [, word, id] = /^([a-z]+)-(\d+)$/.exec(first ?? '') ?? [];
+      const [, word, id] = /^([a-z]+\d*)-(\d+)$/.exec(first ?? '') ?? [];
       const line = lineIn(word);
       if (line) Object.assign(found, { line, carrier: Number(id), ...doingWith(second) });
       else found.truck = number(first);
@@ -234,10 +232,10 @@ export function parseAddress(text: string): Address {
 }
 
 export function formatAddress({ panel, offer, isEmpty, city, truck, trailer, block, isLook, isDiary, isCare, isBook, isDealer, model, isUsed, ad, find, driver, isInterview, trip, film, isRecords, from, vehicle, trouble, border, closed, radio, place, isCards, card, isRoads, isBadges, isAlbum, isFuel, isRide, isPlan, isMessages, part, player, plot, yard, isDecor, slot, isLand, visit, landIn, moves, site, call, service, fetch, line, order, carrier, isLoad, member, job, stop, spot, isCar, to, isSeen }: Address): string {
-  const own = panel === 'trucks' && carrier !== undefined ? `${lineWords[line ?? known.get(carrier) ?? 'rail']}-${carrier}` : panel === 'freight' && line ? lineWords[line] : member !== undefined ? `crew-${member}` : undefined;
+  const own = panel === 'trucks' && carrier !== undefined ? `${wordOfLine(line ?? known.get(carrier) ?? 'rail')}-${carrier}` : panel === 'freight' && line ? wordOfLine(line) : member !== undefined ? `crew-${member}` : undefined;
   const word = isSeen ? 'seen' : isCar && panel === 'trucks' ? 'car' : isFuel ? 'fuel' : isAlbum ? 'album' : isBadges && panel === 'notebook' ? 'badges' : isCards ? 'cards' : isRoads && panel === 'notebook' ? 'roads' : isEmpty ? 'empty' : isDealer ? 'dealer' : isUsed ? 'used' : find !== undefined ? 'barn' : isInterview ? 'interview' : film !== undefined ? 'film' : isRecords ? 'records' : trailer !== undefined ? 'trailer' : undefined;
   const first = own ?? part ?? word ?? offer ?? trip ?? driver ?? (panel === 'trucks' ? truck : undefined);
-  const path = [panel === 'home' ? '' : panel, first, order, job, city, player, card, model, isUsed && line && ad !== undefined ? `${lineWords[line]}-${ad}` : ad, line && find !== undefined ? `${lineWords[line]}-${find}` : find, film, trailer, isLook ? 'look' : isDiary ? 'diary' : isBook ? 'book' : isCare ? 'care' : isLoad ? 'load' : undefined].filter((p) => p !== undefined).join('/');
+  const path = [panel === 'home' ? '' : panel, first, order, job, city, player, card, model, isUsed && line && ad !== undefined ? `${wordOfLine(line)}-${ad}` : ad, line && find !== undefined ? `${wordOfLine(line)}-${find}` : find, film, trailer, isLook ? 'look' : isDiary ? 'diary' : isBook ? 'book' : isCare ? 'care' : isLoad ? 'load' : undefined].filter((p) => p !== undefined).join('/');
   const more = new URLSearchParams();
   if (truck !== undefined && panel !== 'trucks') more.set('truck', String(truck));
   if (carrier !== undefined && panel === 'map') more.set('carrier', String(carrier));
@@ -285,8 +283,8 @@ export function choiceOf({ panel, offer, isEmpty, city, truck, trailer, block, i
   if (city !== undefined) return `city-${city}`;
   if (isEmpty) return 'empty';
   if (isDealer) return model === undefined ? 'dealer' : `model-${model}`;
-  if (isUsed) return ad === undefined ? 'used' : line ? `ad-${lineWords[line]}-${ad}` : `ad-${ad}`;
-  if (find !== undefined) return line ? `find-${lineWords[line]}-${find}` : `find-${find}`;
+  if (isUsed) return ad === undefined ? 'used' : line ? `ad-${wordOfLine(line)}-${ad}` : `ad-${ad}`;
+  if (find !== undefined) return line ? `find-${wordOfLine(line)}-${find}` : `find-${find}`;
   if (isInterview) return job === undefined ? 'interview' : `interview-${job}`;
   if (driver !== undefined) return `driver-${driver}`;
   if (trip !== undefined) return `trip-${trip}`;

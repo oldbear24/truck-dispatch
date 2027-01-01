@@ -28,14 +28,14 @@ func TestTheWaterOfAHundredYears(t *testing.T) {
 			last[i], skies[day][i] = next, next
 		}
 	}
-	levels := WaterAfter(days) // of the next day
+	levels := elbe.WaterAfter(days) // of the next day
 	// Two days of which only the forecast is known: how often a level is not reached, and what was said.
 	said, were, tries, off := 0.0, 0.0, 0.0, 0.0
 	for day := 60; day < n-4; day++ {
-		if short := WaterAfter(days[day-WaterRemembers+1 : day+1]); short[len(short)-1].Cm != levels[day].Cm {
+		if short := elbe.WaterAfter(days[day-WaterRemembers+1 : day+1]); short[len(short)-1].Cm != levels[day].Cm {
 			t.Fatalf("a river with a longer memory has %d cm, and not %d", levels[day].Cm, short[len(short)-1].Cm)
 		}
-		odds := SureWater(levels[day].Cm)
+		odds := elbe.SureWater(levels[day].Cm)
 		level := slices.Clone(days[day-WaterRemembers+1 : day+1])
 		snow := [2]float64{skies[day][0].Snow, skies[day][1].Snow}
 		for ahead := 1; ahead <= 2; ahead++ {
@@ -46,9 +46,9 @@ func TestTheWaterOfAHundredYears(t *testing.T) {
 				d.Rain, d.Melted = d.Rain+rain/2, d.Melted+max(0, snow[i]-left)/2
 				snow[i], sky = left, append(sky, s)
 			}
-			level, odds = append(level, d), odds.After(d, sky)
+			level, odds = append(level, d), elbe.OddsAfter(odds, d, sky)
 		}
-		all := WaterAfter(level)
+		all := elbe.WaterAfter(level)
 		needs := levels[day].Cm - 15
 		said += odds.Below(needs)
 		if levels[day+2].Cm < needs {
@@ -86,7 +86,7 @@ func TestTheWaterOfAHundredYears(t *testing.T) {
 		if middle < tc.from || middle > tc.to || more < tc.more || less < tc.less {
 			t.Error("the river is not as it should be")
 		}
-		if l[0] < leastWater || l[len(l)-1] > mostWater {
+		if l[0] < int(elbe.LeastCm) || l[len(l)-1] > int(elbe.MostCm) {
 			t.Error("too low or too high")
 		}
 	}
@@ -107,7 +107,7 @@ func TestWhyTheWaterChanges(t *testing.T) {
 		{"less rain than before", []WaterDay{{Season: Spring, Rain: 1}, {Season: Spring, Rain: 0.1}}, WaterLevel{312, -28, WaterUsual}},
 		{"after a drought", append(slices.Repeat([]WaterDay{{Season: Spring, IsDry: true}}, 20), WaterDay{Season: Spring}), WaterLevel{172, 12, WaterUsual}},
 	} {
-		list := WaterAfter(append(slices.Clone(still), tc.then...))
+		list := elbe.WaterAfter(append(slices.Clone(still), tc.then...))
 		if got := list[len(list)-1]; got != tc.want {
 			t.Errorf("%s: %+v, want %+v", tc.name, got, tc.want)
 		}
@@ -115,7 +115,7 @@ func TestWhyTheWaterChanges(t *testing.T) {
 }
 
 func TestHowDeepABoatIsLoaded(t *testing.T) {
-	w := Boat.Water
+	w := &elbe
 	for _, tc := range []struct {
 		cm       int
 		name     string
@@ -123,15 +123,15 @@ func TestHowDeepABoatIsLoaded(t *testing.T) {
 		down, up float64 // hours
 	}{{130, "low", 300, 25, 28}, {180, "normal", 600, 24, 29}, {230, "normal", 900, 23, 31}, {285, "normal", 1_230, 22, 33}, {330, "high", 1_500, 21, 34}} {
 		down, up := 275.561/w.Speed(tc.cm, true), 275.561/w.Speed(tc.cm, false)
-		if WaterName(tc.cm) != tc.name || w.Most(tc.cm) != tc.most || w.Needs(tc.most) != tc.cm || w.Needs(tc.most+1) != tc.cm+1 || math.Abs(down-tc.down) > 0.5 || math.Abs(up-tc.up) > 0.5 {
-			t.Errorf("%d cm: %s, %.0f t, %.1f hours down and %.1f up, want %+v", tc.cm, WaterName(tc.cm), w.Most(tc.cm), down, up, tc)
+		if elbe.WaterName(tc.cm) != tc.name || w.Most(tc.cm) != tc.most || w.Needs(tc.most) != tc.cm || w.Needs(tc.most+1) != tc.cm+1 || math.Abs(down-tc.down) > 0.5 || math.Abs(up-tc.up) > 0.5 {
+			t.Errorf("%d cm: %s, %.0f t, %.1f hours down and %.1f up, want %+v", tc.cm, elbe.WaterName(tc.cm), w.Most(tc.cm), down, up, tc)
 		}
 	}
 	if w.Lighten(610, 180) != 200*Euro || w.Lighten(780, 180) != 360*Euro {
 		t.Errorf("a second boat costs %d for 10 tonnes and %d for 180", w.Lighten(610, 180), w.Lighten(780, 180))
 	}
 	// The easy order fits also at the lowest water.
-	if heaviest := float64(Boat.Orders.EasyLoads) * Boat.Orders.EasyTonnes; heaviest > w.Most(leastWater) {
-		t.Errorf("an easy order has %.0f t, and %.0f are possible", heaviest, w.Most(leastWater))
+	if heaviest := float64(Boat.Orders.EasyLoads) * Boat.Orders.EasyTonnes; heaviest > w.Most(int(elbe.LeastCm)) {
+		t.Errorf("an easy order has %.0f t, and %.0f are possible", heaviest, w.Most(int(elbe.LeastCm)))
 	}
 }
