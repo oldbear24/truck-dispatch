@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # measure.sh VERSION [WORLDS]: a balance test with many worlds, for one version of the game. Only for the branch poland-balance.
 set -euo pipefail
-if [[ $1 == lines-* ]]; then # the random test of the trains, FIRST-SEEDS worlds: lines-100-10
-  git checkout -q origin/first-lines -- server
+if [[ $1 == lines-* || $1 == crews-* ]]; then # the random test of the trains, FIRST-SEEDS worlds: lines-100-10, or crews-100-10 for the branch with the crews
+  b=first-lines; [[ $1 == crews-* ]] && b=lines-crew
+  git checkout -q "origin/$b" -- server; git log -1 --oneline "origin/$b"
   IFS=- read -r _ FIRST SEEDS <<<"$1"; export FIRST SEEDS ROUNDS=150
   cd server
   go vet ./internal/game
