@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { carrierModels } from '../garage/carriers/look';
 import { buildCarrier } from '../garage/carriers/build';
 import { plainLook } from '../garage/carriers/look';
-import { firstSeat, Ride, type Seat, viewFrom } from './seat';
+import { firstSeat, freeSide, Ride, type Seat, viewFrom } from './seat';
 
 const inside = (...of: Parameters<typeof firstSeat>): Seat => ({ ...firstSeat(...of), place: 'inside' });
 
@@ -45,6 +45,19 @@ describe('a seat on an own train, plane or boat', () => {
     expect(new Vector3(100, 8, 200).sub(eye).normalize().dot(towards)).toBeCloseTo(1);
     expect(viewFrom({ ...seat, zoom: 2 }, north, 0, flat).eye.distanceTo(new Vector3(100, 8, 200))).toBeCloseTo(23);
     expect(viewFrom(seat, north, 0, () => 60).eye.y).toBeCloseTo(61.8);
+  });
+});
+
+describe('the first place of somebody who rides along', () => {
+  it('is on the side without the cranes', () => {
+    const seat = firstSeat(1, 'train');
+    for (const x of [70, 130]) {
+      const side = freeSide(seat, north, { x, z: 200 });
+      const { eye } = viewFrom(seat, north, 0, flat, side);
+      // The train is at 100.
+      expect(Math.sign(eye.x - 100)).toBe(-Math.sign(x - 100));
+    }
+    expect(freeSide(seat, north, null)).toBe(1);
   });
 });
 

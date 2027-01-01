@@ -207,6 +207,17 @@ export class Berths {
     return this.sites.get(id) ?? null;
   }
 
+  /** The middle of the nearest one, if it is not further away than told. */
+  nearest(x: number, z: number, most: number): { x: number; z: number } | null {
+    let best: { x: number; z: number } | null = null;
+    for (const site of this.sites.values()) {
+      const middle = { x: site.x - Math.sin(site.turn) * 18, z: site.z - Math.cos(site.turn) * 18 };
+      const far = Math.hypot(middle.x - x, middle.z - z);
+      if (far < most) { most = far; best = middle; }
+    }
+    return best;
+  }
+
   /** Puts them on the land, and moves their cranes. It says whether there is a new one or one less, which changes the shadows. */
   step(camera: { x: number; y: number; z: number }, base: { x: number; z: number }, seconds: number): boolean {
     let isNew = false;
