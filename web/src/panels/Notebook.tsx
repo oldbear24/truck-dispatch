@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react';
 import type { City, CityNotes, GreatRoad, Truck } from '../api';
 import { CardsLink, Wall } from '../cards/Wall';
+import { Thanked } from '../cb/Thanked';
 import { useCityName } from '../cities';
 import { Album, AlbumLink, useAlbum } from '../collections/Album';
 import { Board, BoardLink } from '../collections/Board';
@@ -35,13 +36,15 @@ interface Props {
   isAlbum?: boolean;
   greatRoads?: readonly GreatRoad[];
   isPhone: boolean;
+  /** The server has a CB radio. */
+  hasCb: boolean;
   cities: City[];
   market: Market;
   fleet: Truck[];
 }
 
 /** What the player's own vehicles have seen. Cities that nobody has visited are only counted. */
-export function Notebook({ notebook: { notes, error, reload }, chosen, isFuel, isCards = false, card, isRoads = false, isBadges = false, isAlbum = false, greatRoads = [], isPhone, cities, market, fleet }: Props) {
+export function Notebook({ notebook: { notes, error, reload }, chosen, isFuel, isCards = false, card, isRoads = false, isBadges = false, isAlbum = false, greatRoads = [], isPhone, hasCb, cities, market, fleet }: Props) {
   const cityName = useCityName();
   const roads = useRoadMap(fleet);
   const won = useGreatRoads(fleet);
@@ -58,6 +61,7 @@ export function Notebook({ notebook: { notes, error, reload }, chosen, isFuel, i
       <BoardLink isOpen={isBadges} roads={greatRoads} won={won} />
       <AlbumLink isOpen={isAlbum} album={album} />
       <PricesLink isOpen={isFuel} />
+      {hasCb && <Thanked />}
       {error && <Trouble what="The notebook" isOld={notes !== null} error={error} onRetry={reload} />}
       {!notes && !error && <p className="hint" role="status">Opening the notebook…</p>}
       {notes && (

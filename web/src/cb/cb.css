@@ -1,0 +1,46 @@
+/* The CB radio lies in the corner of the map that nothing else needs: below on the left, and on a phone above, because the card of the vehicle
+   hangs below. Only what one can press or read catches the mouse. */
+.cb { position: absolute; z-index: 4; bottom: 0.75rem; left: 0.75rem; display: flex; flex-direction: column-reverse; gap: 0.5rem; align-items: start; width: min(23rem, calc(100% - 5rem)); pointer-events: none; }
+.cb > * { pointer-events: auto; }
+.cb > .cb-lines { pointer-events: none; }
+.cb-button { display: flex; gap: 0.5rem; align-items: center; min-height: 2.75rem; padding: 0 0.875rem 0 0.625rem; font: 650 1rem/1.2 var(--plate); color: var(--headlight); background: var(--asphalt); border: 1px solid var(--line); border-radius: 0.75rem; cursor: pointer; }
+.cb-button:hover, .cb-button[aria-expanded='true'] { border-color: var(--haze); }
+.cb-button .icon { width: 1.375rem; height: 1.375rem; }
+.cb .menu { position: relative; }
+.cb .menu-panel { position: absolute; top: auto; right: auto; bottom: calc(100% + 0.5rem); left: 0; z-index: 1; display: grid; gap: 0.75rem; width: 20.5rem; max-width: calc(100vw - 1.5rem); max-height: min(37rem, calc(100dvh - 9.5rem)); overflow: auto; padding: 0.875rem; background: var(--asphalt); border: 1px solid var(--line); border-radius: 0.875rem; box-shadow: 0 0.75rem 2rem rgb(5 10 16 / 0.5); }
+
+.cb-lines { display: grid; gap: 0.375rem; width: 100%; }
+.cb-lines li { display: grid; gap: 0.1875rem; justify-self: start; max-width: 100%; padding: 0.4375rem 0.75rem 0.5rem; color: var(--headlight); background: color-mix(in srgb, var(--asphalt) 92%, transparent); border-left: 3px solid var(--worn); border-radius: 0.25rem 0.75rem 0.75rem 0.25rem; text-wrap: pretty; }
+.cb-lines li.is-company { border-color: var(--work); }
+.cb-lines li.is-own { border-color: var(--amber); }
+.cb-from { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; align-items: center; font-size: 0.875rem; color: var(--haze); }
+.cb-from .small-plate { height: 0.9375rem; width: auto; margin: 0; }
+
+.cb-listen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.25rem; margin: 0; padding: 0; border: 0; }
+.cb-listen label { position: relative; display: grid; align-content: start; padding: 0.5rem 0.625rem; background: var(--raised); border: 1.5px solid var(--line); border-radius: 0.625rem; cursor: pointer; }
+.cb-listen label:has(:checked) { border-color: var(--headlight); }
+.cb-listen label:has(:focus-visible) { outline: 3px solid var(--amber); outline-offset: 1px; }
+.cb-listen small { font-size: 0.875rem; line-height: 1.3; color: var(--haze); }
+.cb-players { display: flex; gap: 0.625rem; align-items: center; min-height: 2.25rem; cursor: pointer; }
+.cb-players input { width: 1.25rem; height: 1.25rem; accent-color: var(--amber); }
+.cb-say { display: grid; gap: 0.375rem; }
+.cb-say h3 { font-size: 1.0625rem; }
+.cb .cb-say .plain { width: 100%; min-height: 2.5rem; padding: 0.3125rem 0.75rem; text-align: left; background: var(--raised); border: 1px solid var(--line); border-radius: 0.625rem; }
+.cb .cb-say .plain:not([aria-disabled='true']):hover { border-color: var(--haze); }
+.cb .cb-say .plain[aria-disabled='true'] { background: none; }
+
+/* "Ride along" has its small map below on the left, so the radio hangs below the facts. */
+.cb.is-ride { z-index: 6; top: 3.5rem; bottom: auto; flex-direction: column; }
+.cb.is-ride .menu-panel { top: calc(100% + 0.5rem); bottom: auto; }
+
+@media (max-width: 45rem) {
+  .cb { top: 0.5rem; bottom: auto; left: 0.5rem; flex-direction: column; width: calc(100% - 4.5rem); }
+  .cb .menu-panel { top: calc(100% + 0.5rem); bottom: auto; max-height: calc(100dvh - 14rem); }
+  /* There, the small map is above and the vehicle in the middle, so there is room only above the buttons. */
+  .cb.is-ride { top: auto; bottom: 6rem; left: 0.75rem; flex-direction: column-reverse; width: calc(100% - 1.5rem); }
+  .cb.is-ride .menu-panel { top: auto; bottom: calc(100% + 0.5rem); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cb-lines li { animation: cb-comes 220ms ease-out; }
+  @keyframes cb-comes { from { opacity: 0; translate: -0.5rem 0; } }
+}
