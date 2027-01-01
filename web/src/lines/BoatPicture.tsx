@@ -1,5 +1,6 @@
 import './boat.css';
 import { paintOf } from './carrier';
+import type { Paint } from './look';
 import type { Wagon } from './TrainPicture';
 
 /** Pixels for a centimetre of water, where the river bed lies, and how high the hull is. */
@@ -11,7 +12,7 @@ const [left, wide, tall, rows] = [92, 452, 66, 4];
  * The boat in the river, seen from the side. Each load lets it lie deeper, and below it is only as much water as there is on that day.
  * @param needsCm How deep it lies. @param levelCm The water.
  */
-export function BoatPicture({ paint, loads, places, needsCm, levelCm }: { paint: string; loads: readonly Wagon[]; places: number; needsCm: number; levelCm: number }) {
+export function BoatPicture({ paint, loads, places, needsCm, levelCm }: { paint: Paint; loads: readonly Wagon[]; places: number; needsCm: number; levelCm: number }) {
   const water = bed - levelCm * cm;
   const keel = water + needsCm * cm;
   const rim = keel - high;
@@ -24,7 +25,8 @@ export function BoatPicture({ paint, loads, places, needsCm, levelCm }: { paint:
       <rect width="680" height={bed - water} y={water} className="river" />
       <path d={`M30 ${rim}V${rim - 26}h44v26z`} fill="#e9eef3" stroke="#0d141b" strokeWidth="1.500" />
       <path d={`M36 ${rim - 20}h32v10H36zM44 ${rim - 26}v-10h7v10`} fill="#bcd6ec" stroke="#0d141b" />
-      <path d={`M16 ${rim}h592l34-10-26 76c-6 16-14 24-28 24H54c-16 0-26-8-30-24z`} fill={paint} stroke="#0d141b" strokeWidth="1.500" />
+      <path d={`M16 ${rim}h592l34-10-26 76c-6 16-14 24-28 24H54c-16 0-26-8-30-24z`} fill={paint.main} stroke="#0d141b" strokeWidth="1.500" />
+      <path d={`M16 ${rim}h592l34-10-3 9q-10 9-31 9H18z`} fill={paint.second} stroke="#0d141b" />
       <rect width="680" height={bed - water} y={water} className="river-front" />
       <rect x={left} y={rim + 10} width={wide} height={tall} rx="4" fill="#17212c" stroke="#0d141b" strokeWidth="1.500" />
       {loads.slice(0, places).map((l, i) => {

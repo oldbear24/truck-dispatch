@@ -1,5 +1,5 @@
 import type { CarrierKind } from '../garage';
-import type { Effects, EnergyQuote, Line, LineCare, LineEnergy } from './api';
+import type { Effects, EnergyQuote, Line, LineCare, LineEnergy, LineQuote } from './api';
 import { money } from '../format';
 
 /** What the parts are called and what they do, in the words of the trucks: short, and with a smile where there is room for it. */
@@ -66,4 +66,10 @@ export function energyText({ unit, needs, amount, buys, per100, price, left }: E
 export function hourText({ energy }: Pick<Line, 'energy'>, gameHour: number): { text: string; percent: number } | undefined {
   const percent = energy?.hours?.[Math.floor(gameHour) % 24];
   return percent === undefined ? undefined : { percent, text: percent < 100 ? `Cheap current, ${100 - percent}% less` : percent > 100 ? `Dear current, ${percent - 100}% more` : 'Usual price for current' };
+}
+
+/** What can go wrong with a train on a trip, and what that costs. Undefined on a server that does not say it. */
+export function trainRisk(risks: LineQuote['risks']): string | undefined {
+  const r = risks?.find((x) => x.kind === 'locomotive' && x.chance > 0);
+  return r && `On ${r.chance} of 100 trips, the locomotive breaks down. You choose what it does, and that costs up to ${money(r.costsAtMost)}.`;
 }

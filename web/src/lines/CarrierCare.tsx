@@ -5,7 +5,7 @@ import { StateMark, WearBar } from '../care/Wear';
 import { useCityName } from '../cities';
 import { said } from '../diary/words';
 import { Failed } from '../Failed';
-import { duration, money, past } from '../format';
+import { clock, duration, money, past } from '../format';
 import { CarrierView } from '../garage';
 import { useDecision } from '../hooks/useDecision';
 import { useLoaded } from '../hooks/useLoaded';
@@ -19,6 +19,7 @@ import { type Carrier, type CarrierPart, getLineCare, type Line, type LineCare, 
 import { effectTexts, partNames, partOf, ruleText, workName } from './careWords';
 import { type Colours, firstLook } from './look';
 import { reloadLines } from './useLines';
+import { useWorkQuote } from './useQuote';
 import { kindOf, nameOf, stopName } from './words';
 
 interface Props { line: Line; carrier: Carrier; company: Colours; balance: number | null }
@@ -170,13 +171,11 @@ function Rule({ line, carrier, care, onDone }: { line: Line; carrier: Carrier; c
 /** What the player has put on the list, and when it can be done. */
 function Work({ line, carrier, care, work, balance, onDone }: { line: Line; carrier: Carrier; care: LineCare; work: LineWork; balance: number | null; onDone: () => void }) {
   const { run, isBusy, failure } = useDecision(`line-work-${carrier.id}`);
-  const list = work.items.map((i) => ({ ...i, care: care.parts.find((p) => p.part === i.part)! })).filter((i) => i.care);
-  const names = [...list.map((i) => partOf(line.kind, i.part).low), ...(work.check ? ['a check'] : []), ...(work.wash ? ['washing'] : [])];
+  const names = [...work.items.map((i) => partOf(line.kind, i.part).low), ...(work.check ? ['a check'] : []), ...(work.wash ? ['washing'] : [])];
+  const { quote, error, isBusy: isAsking } = useWorkQuote(carrier.id, names.length ? work : null, care);
   if (!names.length) return <div className="actions"><p className="hint">{care.canNow ? `Choose a part, here or on the ${kindOf[line.kind].low}.` : care.why ?? 'Work is only possible while it stands at a stop.'}</p></div>;
-  // The server works out the same, and refuses another price.
-  const price = list.reduce((sum, i) => sum + i.care[i.quality], 0) + (work.check ? care.check.price : 0) + (work.wash ? care.wash.price : 0);
-  const lasts = list.reduce((sum, i) => sum + i.care.lasts, 0) + (work.check ? care.check.lasts : 0) + (work.wash ? care.wash.lasts : 0);
-  const canDo = care.canNow && missing(price, balance) === 0 && balance !== null;
+  const price = quote?.price ?? 0;
+  const canDo = care.canNow && quote !== null && !isAsking && !error && missing(price, balance) === 0 && balance !== null;
   const send = async () => {
     if (!canDo || isBusy) return;
     if (await run([work, price], (key) => workOnCarrier(carrier.id, work, price, key)) !== undefined) onDone();
@@ -185,13 +184,15 @@ function Work({ line, carrier, care, work, balance, onDone }: { line: Line; carr
     <div className="actions">
       <p><b>On the list:</b> {listText(names)}</p>
       <Failed failure={failure} />
+      {error && <p className="notice" role="alert">{error}</p>}
       {!care.canNow && <p className="notice">{care.why ?? 'Work is only possible while it stands at a stop.'}</p>}
       {missing(price, balance) > 0 && <p className="notice">There is not enough money in the bank for that.</p>}
-      <div className="result">
+      {!quote && !error && <p className="hint" role="status">Asking the workshop…</p>}
+      {quote && <div className="result">
         <Bill what="Together" price={price} balance={balance} />
         <button type="button" className="action" aria-disabled={!canDo || isBusy} onClick={send}>{isBusy ? 'One moment…' : `Do it now for ${money(price)}`}</button>
-      </div>
-      <p className="hint">The work takes {duration(lasts)}, and it cannot leave before that.</p>
+      </div>}
+      {quote && care.canNow && <p className="hint">It is done at {clock(quote.endsAt)}, and it cannot leave before that.</p>}
     </div>
   );
 }

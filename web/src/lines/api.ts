@@ -81,7 +81,7 @@ export interface RiverQuote {
 /** The weather as far as one knows it. */
 export interface Outlook { kind: string; day: number; sure: 'now' | 'tomorrow' | 'later' }
 /** What can happen on a flight: how likely of 100, how likely it still lands at its goal then, and the most that it costs and how late it can get. */
-export interface Risk { kind: 'fog' | 'storm' | 'stormAtStart' | 'engineFire'; chance: number; lands: number | null; costsAtMost: number; lateAtMost: number }
+export interface Risk { kind: 'fog' | 'storm' | 'stormAtStart' | 'engineFire' | 'locomotive'; chance: number; lands: number | null; costsAtMost: number; lateAtMost: number }
 /** What a flight plan has more than a quote for a train. */
 export interface AirQuote {
   fuel: { kg: number; leastKg: number; mostKg: number; wayKg: number; reserveKg: number; waitsMs: number; /** For a real minute of waiting. */ kgPerMinute: number };
@@ -191,6 +191,9 @@ export interface LineCare {
 export const getLineCare = (carrier: number) => request<LineCare>(`/api/carriers/${carrier}/care`);
 export const setLineCare = (carrier: number, rule: Pick<LineCare, 'way' | 'below' | 'upTo'>, key: string) => request<unknown>(`/api/carriers/${carrier}/care`, { key, ...rule });
 export interface LineWork { items: { part: string; quality: LineQuality }[]; check: boolean; wash: boolean }
+/** What the work costs together, and when it would be done if it began now. It has an answer also while the work is not possible. */
+export interface WorkQuote { price: number; endsAt: number; /** `part` is a part, 'check' or 'wash'. */ lines: { part: string; kind: LineQuality | null; price: number }[] }
+export const quoteWork = (carrier: number, work: LineWork) => request<WorkQuote>(`/api/carriers/${carrier}/work/quote`, work);
 export const workOnCarrier = (carrier: number, work: LineWork, price: number, key: string) => request<unknown>(`/api/carriers/${carrier}/work`, { key, ...work, price });
 
 /** Null where the server has no lines, which is so everywhere but in the test game. */
@@ -214,6 +217,8 @@ export interface LineQuote {
   perLoad?: number | null;
   energy?: EnergyQuote;
   effects?: Effects;
+  /** Of a train, a plane and a boat in their own words. Null for a train on an older server. */
+  risks?: readonly { kind: string; chance: number; costsAtMost: number; lateAtMost: number }[] | null;
 }
 export type BoatQuote = LineQuote & RiverQuote;
 /** A plan for a flight: a quote as for a train, and what a plane has more. */

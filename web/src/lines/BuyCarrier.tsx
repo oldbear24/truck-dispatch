@@ -6,13 +6,14 @@ import { useDecision } from '../hooks/useDecision';
 import { Bill, missing } from '../shop/Bill';
 import { buyCarrier, type Line } from './api';
 import { BoatPicture } from './BoatPicture';
+import type { Paint } from './look';
 import { PlanePicture } from './PlanePicture';
 import { TrainPicture } from './TrainPicture';
 import { reloadLines } from './useLines';
 import { bringerOf, kindOf } from './words';
 
 /** A new locomotive, plane or boat. It stands at one of the two stops then. */
-export function BuyCarrier({ line, balance, paint, isFirst = false, onClose }: { line: Line; balance: number | null; paint: string; /** The company has none yet, so this is what the page is about. */ isFirst?: boolean; onClose?: () => void }) {
+export function BuyCarrier({ line, balance, paint, isFirst = false, onClose }: { line: Line; balance: number | null; paint: Paint; /** The company has none yet, so this is what the page is about. */ isFirst?: boolean; onClose?: () => void }) {
   const names = useNames();
   const field = useId();
   const [stop, setStop] = useState(line.stops[0].id);

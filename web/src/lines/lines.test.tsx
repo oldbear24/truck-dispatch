@@ -185,7 +185,7 @@ describe('loading a train', () => {
   });
 
   it('draws a wagon for each load, and a dashed one for what is still on a truck', () => {
-    const html = renderToStaticMarkup(<TrainPicture paint="#0f0" loads={[{ cargo: 'paper', isComing: false }, { cargo: 'paper', isComing: true }]} wagons={5} />);
+    const html = renderToStaticMarkup(<TrainPicture paint={{ main: '#0f0', second: '#fff' }} loads={[{ cargo: 'paper', isComing: false }, { cargo: 'paper', isComing: true }]} wagons={5} />);
     expect(html.match(/class="wagon"/g)).toHaveLength(2);
     expect(html.match(/class="wagon is-free"/g)).toHaveLength(3);
     expect(html).toContain('It is still on a truck.');

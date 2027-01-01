@@ -5,6 +5,7 @@ import { Link } from '../Link';
 import { cancelTrip, type Carrier, type Line } from './api';
 import { whereIs } from './carrier';
 import { BoatPicture } from './BoatPicture';
+import type { Paint } from './look';
 import { PlanePicture } from './PlanePicture';
 import { countBy, pilesAt, strandedAt } from './store';
 import { TrainPicture } from './TrainPicture';
@@ -13,7 +14,7 @@ import { needs } from './waterWords';
 import { endedText, isOpenQuestion, kindOf, lowName, nameOf, stopName } from './words';
 
 /** One train: where it is, what it carries, and the next thing to do with it. */
-export function CarrierCard({ line, carrier, paint, now, isOnPage = false, hasOrders, onOrders }: { line: Line; carrier: Carrier; paint: string; now: number; /** The page is about this one, so its name stands above. */ isOnPage?: boolean; /** The company has taken some that are not finished. */ hasOrders: boolean; /** Shows the open orders. */ onOrders: () => void }) {
+export function CarrierCard({ line, carrier, paint, now, isOnPage = false, hasOrders, onOrders }: { line: Line; carrier: Carrier; paint: Paint; now: number; /** The page is about this one, so its name stands above. */ isOnPage?: boolean; /** The company has taken some that are not finished. */ hasOrders: boolean; /** Shows the open orders. */ onOrders: () => void }) {
   const { run, isBusy, failure } = useDecision(`line-cancel-${carrier.id}`);
   const { low } = kindOf[line.kind];
   const { trip } = carrier;

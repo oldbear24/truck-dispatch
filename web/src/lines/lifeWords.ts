@@ -1,4 +1,4 @@
-import { duration, kilometres, plural } from '../format';
+import { duration, kilometres } from '../format';
 import type { LineLife } from './api';
 
 /** "1st", "10th", "100th" */
@@ -23,4 +23,4 @@ export function diaryText({ kind, n, what }: Pick<LineLife['diary'][number], 'ki
 
 /** How far and how long it has been on its way. For a plane, the hours in the air count. */
 export const wayText = ({ meters, movedMs, trips }: Pick<LineLife, 'meters' | 'movedMs' | 'trips'>, isPlane: boolean): string =>
-  `${plural(trips, isPlane ? 'flight' : 'trip')}, ${kilometres(meters)}, ${Math.round(movedMs / 3_600_000).toLocaleString('en-GB')} h ${isPlane ? 'in the air' : 'on the way'}`;
+  `${trips.toLocaleString('en-GB')} ${isPlane ? 'flight' : 'trip'}${trips === 1 ? '' : 's'}, ${kilometres(meters)}, ${Math.round(movedMs / 3_600_000).toLocaleString('en-GB')} h ${isPlane ? 'in the air' : 'on the way'}`;

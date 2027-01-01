@@ -10,6 +10,7 @@ import { BoatPicture } from './BoatPicture';
 import './load.css';
 import { EnergyPart } from './EnergyPart';
 import { Piles } from './Piles';
+import type { Paint } from './look';
 import { type Choice, chosenLoads, countBy, fill, type Pile, pilesAt } from './store';
 import { useQuote } from './useQuote';
 import { becauseText, changeText, lastToLeave, levelName, needs, riverTexts, sureText } from './waterWords';
@@ -18,7 +19,7 @@ import { lowName } from './words';
 interface Props {
   line: Line;
   carrier: Carrier;
-  paint: string;
+  paint: Paint;
   now: number;
   onPlanned: () => void;
 }

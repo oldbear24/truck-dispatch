@@ -34,7 +34,7 @@ export function LinesPanel({ address, lines, company, fleet, balance, now, hourA
   const carrier = address.isLoad && chosen?.trip === null ? chosen : undefined;
   const onPlanned = () => { void reloadLines(); leave({ panel: 'lines', line: line?.id }); };
   const dress = chosen && dressOf(chosen);
-  const paint = chosen && line ? paintOfCarrier(line, chosen, company) : company.main;
+  const paint = chosen && line ? paintOfCarrier(line, chosen, company) : company;
   if (line && chosen && dress && address.isLook) {
     return <CarrierStudio key={chosen.id} line={line} carrier={chosen} dress={dress} company={company} balance={balance} onDone={() => { void reloadLines(); leave({ panel: 'lines', line: line.id, carrier: chosen.id }); }} />;
   }
@@ -88,13 +88,13 @@ function LinePage({ lines, line, company, fleet, balance, now }: { lines: readon
         <p className="hint">{line.stops[0].name} and {line.stops[1].name}, {kilometres(line.meters)}.</p>
       </header>
       <FirstTrip line={line} />
-      {line.carriers.length === 0 ? <BuyCarrier line={line} balance={balance} paint={company.main} isFirst /> : (
+      {line.carriers.length === 0 ? <BuyCarrier line={line} balance={balance} paint={paintOfCarrier(line, {}, company)} isFirst /> : (
         <section aria-label={`Your ${low}s`}>
           <div className="line-head">
             <h3>Your {line.carriers.length === 1 ? low : `${low}s`}</h3>
             {!isBuying && <button type="button" className="plain with-icon" onClick={() => setBuying(true)}><Icon name="in" />Buy another {model}</button>}
           </div>
-          {isBuying && <BuyCarrier line={line} balance={balance} paint={company.main} onClose={() => setBuying(false)} />}
+          {isBuying && <BuyCarrier line={line} balance={balance} paint={paintOfCarrier(line, {}, company)} onClose={() => setBuying(false)} />}
           <ul className="line-list">{line.carriers.map((c) => <CarrierCard key={c.id} line={line} carrier={c} paint={paintOfCarrier(line, c, company)} now={now} hasOrders={taken.length > 0} onOrders={showOffers} />)}</ul>
         </section>
       )}

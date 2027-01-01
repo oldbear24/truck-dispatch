@@ -7,9 +7,10 @@ import { useDecision } from '../hooks/useDecision';
 import { Icon } from '../Icon';
 import { type Carrier, type Line, planTrip } from './api';
 import './load.css';
-import { hourText } from './careWords';
+import { hourText, trainRisk } from './careWords';
 import { EnergyPart } from './EnergyPart';
 import { Piles } from './Piles';
+import type { Paint } from './look';
 import { type Choice, chosenLoads, countBy, countOf, fill, type Pile, pilesAt } from './store';
 import { TrainPicture } from './TrainPicture';
 import { useQuote } from './useQuote';
@@ -22,7 +23,7 @@ interface Props {
   line: Line;
   carrier: Carrier;
   /** The colour of the company. */
-  paint: string;
+  paint: Paint;
   now: number;
   hourAt: (at: number) => number;
   onPlanned: () => void;
@@ -76,6 +77,8 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
       <Piles stop={stop} piles={piles} closesAt={closesAt} choice={choice} free={model.maxLoads - loads.length} late={quote?.late ?? []} kind={line.kind} onChange={setChoice} onFill={() => setChoice(fill(piles, model, closesAt))} />
 
       <EnergyPart line={line} energy={quote?.energy} effects={quote?.effects} />
+
+      {trainRisk(quote?.risks) && <p className="hint">{trainRisk(quote?.risks)}</p>}
 
       <footer className="train-bill">
         <dl>

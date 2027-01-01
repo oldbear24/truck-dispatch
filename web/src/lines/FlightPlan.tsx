@@ -12,6 +12,7 @@ import { landsOf, outlookText, riskTexts, troubleAtGoal, waitChoices } from './f
 import './load.css';
 import { EnergyPart } from './EnergyPart';
 import { Piles } from './Piles';
+import type { Paint } from './look';
 import { PlanePicture } from './PlanePicture';
 import { type Choice, chosenLoads, countBy, countOf, fill, pilesAt, strandedAt } from './store';
 import { useQuote } from './useQuote';
@@ -20,7 +21,7 @@ import { lowName } from './words';
 interface Props {
   line: Line;
   carrier: Carrier;
-  paint: string;
+  paint: Paint;
   now: number;
   onPlanned: () => void;
 }

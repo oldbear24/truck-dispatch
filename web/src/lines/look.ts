@@ -31,5 +31,9 @@ export function firstLook({ kind, stops }: Pick<Line, 'kind'> & Partial<Pick<Lin
   };
 }
 
-/** The colour of a carrier in the flat drawings, where there is only one. */
-export const paintOfCarrier = ({ kind }: Pick<Line, 'kind'>, { look }: Pick<Carrier, 'look'>, company: Colours): string => (look ? (kind === 'train' ? look.main : look.second) : company.main);
+/** The two colours of a flat drawing, the same as those of the model. */
+export type Paint = Pick<Colours, 'main' | 'second'>;
+export function paintOfCarrier(line: Pick<Line, 'kind'>, { look }: Pick<Carrier, 'look'>, company: Colours): Paint {
+  const { main, second } = firstLook(line, { number: 1, look }, company);
+  return { main, second };
+}
