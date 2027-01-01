@@ -2,7 +2,8 @@ import type { Map as MapLibre, Marker } from 'maplibre-gl';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../Icon';
 import type { Carrier, Line } from '../lines/api';
-import { signText, wagonsOf, whereIs } from '../lines/carrier';
+import { wagonsOf, whereIs } from '../lines/carrier';
+import { signText } from '../lines/doing';
 import { berthId } from '../lines/berths';
 import { flightOf } from '../lines/flight';
 import { loadGround, taxiOf, wayWith } from '../lines/ground';
@@ -85,9 +86,8 @@ export function LineSigns({ map, isShown, lines, company, now, tick, speed, onSe
   }, [map, isShown, used, ways, looks, now, hasGround, others]);
 
   return used.flatMap((line) => line.carriers.map((c) => {
-    const { isMoving } = whereIs(c, line, tick);
     const spot = spotOf(c, line, ways.get(line.id)!, tick);
-    const text = signText(c, line, isMoving);
+    const text = signText(line, c, tick);
     const key = `${line.id} ${c.id}`;
     return (
       <Pin key={key} map={map} at={placeAt(spot.way, spot.meters)} layer={5} onReady={(m) => { if (m) pins.current.set(key, m); else pins.current.delete(key); }}>

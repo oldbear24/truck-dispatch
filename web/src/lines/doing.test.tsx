@@ -5,7 +5,7 @@ import type { Carrier, CarrierTrip, Line, LineOrder } from './api';
 import { axisFor } from '../board/axis';
 import { BoardRow, freeAt, stagesOf } from './BoardRow';
 import { CarrierRow } from './CarrierRow';
-import { doingOf } from './doing';
+import { doingOf, signText } from './doing';
 
 const now = new Date('2027-01-01T12:00:00').getTime();
 const min = 60_000;
@@ -21,6 +21,14 @@ describe('what a train, a plane or a boat does', () => {
     expect(doingOf(line(), carrier({}), now)).toMatchObject({ when: clock(now + 30 * min), state: 'On its way to West terminal', cargo: '2 loads', share: 0.5, next: null });
     expect(doingOf(line({ kind: 'plane' }), carrier({ loads: [] }), now)).toMatchObject({ state: 'Flies to West terminal', cargo: 'Empty' });
     expect(doingOf(line(), carrier({ departsAt: now + 10 * min }), now)).toMatchObject({ when: clock(now + 10 * min), share: null });
+  });
+  it('is the same on the map, also away from its line', () => {
+    const air = line({ kind: 'plane', alternate: { id: 'c', place: 'c', city: 'brno', name: 'Brno Airport', at: [0, 1] } });
+    const waits = { kind: 'locomotive', at: now, chosen: null, choices: [], goesOnAt: null } as unknown as CarrierTrip['emergency'];
+    const say = (l: Line, trip: Partial<CarrierTrip> | null, more: Partial<Carrier> = {}) => signText(l, carrier(trip, more), now);
+    expect([say(line(), null), say(line(), {}), say(line(), {}, { name: 'Klara' })]).toEqual(['Train 2: Stands at East terminal', 'Train 2: On its way to West terminal', 'Klara: On its way to West terminal']);
+    expect([say(air, { endsAt: 'c' }), say(air, null, { stop: 'c' }), say(air, { hold: { kind: 'fog', since: now, until: now + min } })]).toEqual(['Plane 2: Flies to Brno Airport', 'Plane 2: Stands at Brno Airport', 'Plane 2: Waits before West terminal']);
+    expect([say(line(), { emergency: waits }), say(air, { emergency: waits })]).toEqual(['Train 2: Stands on its way to West terminal', 'Plane 2: Flies in circles on its way to West terminal']);
   });
   it('has one next step while it stands: first what waits beside it, then the loads at the customer, then a new order', () => {
     const c = carrier(null);

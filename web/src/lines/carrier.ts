@@ -33,15 +33,3 @@ export function wagonsOf({ trip }: Pick<Carrier, 'trip'>, { orders }: Pick<Line,
   const cargo = new Map(orders.flatMap((o) => o.items.map((item) => [item.id, o.cargo] as const)));
   return trip?.loads.map((id) => paintOf(cargo.get(id) ?? '')) ?? [];
 }
-
-const kinds: Record<Line['kind'], string> = { train: 'Train', plane: 'Plane', boat: 'Boat' };
-/** Such as "Train 1, on its way to Billwerder rail terminal". */
-export function signText({ number, stop, trip }: Pick<Carrier, 'number' | 'stop' | 'trip'>, { kind, stops, alternate }: Pick<Line, 'kind' | 'stops' | 'alternate'>, isMoving: boolean): string {
-  const nameOf = (id: string | null) => [...stops, ...(alternate ? [alternate] : [])].find((s) => s.id === id)?.name ?? 'an unknown place';
-  const name = `${kinds[kind]} ${number}`;
-  if (trip?.hold) return `${name}, circles and waits for better weather at ${nameOf(trip.to)}`;
-  // It flies on in circles while something is wrong.
-  if (trip?.state === 'underway' && kind === 'plane') return `${name}, on its way to ${nameOf(trip.endsAt ?? trip.to)}`;
-  if (trip?.state === 'underway') return `${name}, ${isMoving ? 'on its way' : 'stands still on its way'} to ${nameOf(trip.to)}`;
-  return `${name}, at ${nameOf(trip?.from ?? stop)}`;
-}

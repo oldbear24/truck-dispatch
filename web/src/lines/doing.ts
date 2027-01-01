@@ -3,7 +3,7 @@ import { clock, plural } from '../format';
 import type { Carrier, Line } from './api';
 import { countBy, pilesAt, strandedAt } from './store';
 import { doesNow, hasCome } from './phase';
-import { isOpenQuestion, kindOf, stopName } from './words';
+import { isOpenQuestion, kindOf, nameOf, stopName } from './words';
 
 /** What a train, a plane or a boat does, in the few words that a list has for a truck, and the next thing to do with it. */
 export interface Doing {
@@ -25,7 +25,7 @@ export function doingOf(line: Line, c: Carrier, now: number): Doing {
   const { low, stop: place } = kindOf[line.kind];
   const page: Address = { panel: 'trucks', carrier: c.id };
   const loads = trip?.loads.length ? plural(trip.loads.length, 'load') : 'Empty';
-  if (trip && isOpenQuestion(trip.emergency)) return { when: 'Needs you', isBad: true, state: `Stands on its way to ${stopName(line, trip.to)}`, cargo: loads, share: null, next: { text: 'Decide what to do', to: page, isMain: true }, rank: 0 };
+  if (trip && isOpenQuestion(trip.emergency)) return { when: 'Needs you', isBad: true, state: `${line.kind === 'plane' ? 'Flies in circles' : 'Stands'} on its way to ${stopName(line, trip.to)}`, cargo: loads, share: null, next: { text: 'Decide what to do', to: page, isMain: true }, rank: 0 };
   const does = trip ? doesNow(line, trip, now) : undefined;
   if (trip && now < trip.departsAt) return { when: clock(trip.departsAt), isBad: false, state: does ?? `Leaves ${stopName(line, trip.from)} at ${clock(trip.departsAt)}`, cargo: loads, share: null, next: null, rank: 4 };
   if (trip) {
@@ -48,3 +48,6 @@ export function doingOf(line: Line, c: Carrier, now: number): Doing {
     : coming ? null : { text: `Choose from ${plural(line.offers.length, `${low} order`)}`, to: orders, isMain: false };
   return { when: busy ? clock(busy) : 'Ready', isBad: false, state: busy ? `Is unloaded at ${stopName(line, stop)}` : `Stands at ${stopName(line, stop)}`, cargo, share: null, next, rank: busy ? 3 : ready ? 1 : toFetch ? 1 : 2 };
 }
+
+/** What its sign on the map says: the same words as in the lists. */
+export const signText = (line: Line, carrier: Carrier, now: number): string => `${nameOf(line.kind, carrier)}: ${doingOf(line, carrier, now).state}`;
