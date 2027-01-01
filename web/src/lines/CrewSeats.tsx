@@ -23,7 +23,7 @@ export function CrewSeats({ line, carrier, now }: { line: Line; carrier: Carrier
         {(aboard ?? carrier.crew).map((s) => <SeatLine key={s.seat} line={line} carrier={carrier} seat={s} crew={crew} now={now} />)}
       </ul>
       {carrier.trip && <p className="hint">People can change seats only while it stands without a plan.</p>}
-      <Link to={{ panel: 'people', line: line.id }} className="plain" data-choice="crew">Your people</Link>
+      <Link to={{ panel: 'people' }} className="plain" data-choice="crew">Your people</Link>
     </section>
   );
 }

@@ -1,8 +1,10 @@
 import { request } from '../api';
 import type { Line } from './api';
+import type { Role } from './roles';
+
+export type { Role };
 
 /** The people of the trains, planes and boats. Every carrier has seats, and in each one sits somebody of the company, or a hired person for that trip. */
-export type Role = 'engineDriver' | 'captain' | 'firstOfficer' | 'skipper' | 'deckhand';
 export type Seat = 'driver1' | 'driver2' | 'captain' | 'firstOfficer' | 'skipper' | 'deckhand' | 'skipper2' | 'deckhand2';
 
 interface Person { id: number; name: string; age: number; face: number; homeCity: string; role: Role; wagePerHour: number }

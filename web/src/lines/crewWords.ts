@@ -47,5 +47,23 @@ export const savesText = ({ saves }: Pick<CrewQuote, 'saves'>): string | undefin
 export const nightText = (isAtAnchor: boolean, atAnchorMs: number): string =>
   (isAtAnchor ? `The first crew does everything, and sleeps from 21:00 to 07:00.${atAnchorMs > 0 ? ` The boat lies at anchor for ${duration(atAnchorMs)}.` : ''}` : 'With a second crew, it goes on day and night.');
 
-/** New messages from the people of one line. */
-export const unread = (crew: Crew | null, { carriers }: Pick<Line, 'carriers'>): number => crew?.messages.filter((m) => !m.isRead && carriers.some((c) => c.id === m.carrier)).length ?? 0;
+/** Small headings in the list of all people. Pilots stand together, and so does the crew of a boat. */
+export const groupsOf: readonly { name: string; roles: readonly Role[] }[] = [
+  { name: 'Engine drivers', roles: ['engineDriver'] }, { name: 'Pilots', roles: ['captain', 'firstOfficer'] }, { name: 'Boat crew', roles: ['skipper', 'deckhand'] },
+];
+/** Where somebody of this job sits. */
+const seatsOf: Record<Role, readonly Seat[]> = { engineDriver: ['driver1', 'driver2'], captain: ['captain'], firstOfficer: ['firstOfficer'], skipper: ['skipper', 'skipper2'], deckhand: ['deckhand', 'deckhand2'] };
+export const lineOfRole: Record<Role, Line['id']> = { engineDriver: 'rail', captain: 'air', firstOfficer: 'air', skipper: 'river', deckhand: 'river' };
+
+/** Seats with a hired person, on carriers that stand without a plan. Somebody who is free can take one. */
+export const freeSeats = (line: Line, role: Role): { carrier: Line['carriers'][number]; seat: Seat }[] =>
+  line.carriers.flatMap((carrier) => (carrier.trip ? [] : seatsOf[role].flatMap((seat) => (carrier.crew?.some((s) => s.seat === seat && s.member === null) ? [{ carrier, seat }] : []))));
+
+/** What stands on the paper in the canteens. */
+export const advertText: Record<Role, string> = {
+  engineDriver: 'Long trains, quiet nights, and a flask of coffee that is always full. Wages by the hour, always on time.',
+  captain: 'A small airline with a big heart. Good views every day. Wages by the hour, always on time.',
+  firstOfficer: 'The seat on the right, and one day the one on the left. Wages by the hour, always on time.',
+  skipper: 'A river, a boat, and nobody in a hurry. Wages by the hour, always on time.',
+  deckhand: 'Fresh air, strong ropes, and soup at noon. Wages by the hour, always on time.',
+};

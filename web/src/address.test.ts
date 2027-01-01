@@ -65,7 +65,7 @@ const known: [string, Address][] = [
 
 describe('the address of a panel', () => {
   it('leads to the line of the own trains, and to one train', () => {
-    for (const text of ['/trucks/train-12', '/trucks/plane-7/look', '/trucks/boat-8/care', '/trucks/train-12/diary', '/trucks/train-12/book', '/trucks/train-12/load', '/freight/train', '/freight/plane', '/freight/boat/41', '/people/train', '/map?carrier=12', '/map?carrier=12&ride']) expect(formatAddress(parseAddress(text))).toBe(text);
+    for (const text of ['/trucks/train-12', '/trucks/plane-7/look', '/trucks/boat-8/care', '/trucks/train-12/diary', '/trucks/train-12/book', '/trucks/train-12/load', '/freight/train', '/freight/plane', '/freight/boat/41', '/people/crew-7', '/people/interview/engineDriver', '/map?carrier=12', '/map?carrier=12&ride']) expect(formatAddress(parseAddress(text))).toBe(text);
     expect(parseAddress('/trucks/train-12')).toEqual({ panel: 'trucks', line: 'rail', carrier: 12 });
     expect(parseAddress('/freight/boat/41')).toEqual({ panel: 'freight', line: 'river', order: 41 });
     expect([parseAddress('/trucks/car-12'), parseAddress('/trucks/train'), parseAddress('/trucks/5/load')]).toEqual([{ panel: 'trucks' }, { panel: 'trucks' }, { panel: 'trucks', truck: 5 }]);
@@ -79,6 +79,14 @@ describe('the address of a panel', () => {
     expect([choiceOf(parseAddress('/freight/train')), choiceOf(parseAddress('/trucks/boat-8'))]).toEqual([null, 'carrier-8']);
   });
 
+  it('of people are the same for all kinds of work', () => {
+    expect(parseAddress('/people/crew-7')).toEqual({ panel: 'people', member: 7 });
+    expect(parseAddress('/people/interview/captain')).toEqual({ panel: 'people', isInterview: true, job: 'captain' });
+    expect([parseAddress('/people/interview/king'), parseAddress('/people/train')]).toEqual([{ panel: 'people', isInterview: true }, { panel: 'people' }]);
+    expect(isStep(parseAddress('/people/5'), parseAddress('/people/crew-7'))).toBe(false);
+    expect(above(parseAddress('/people/crew-7'))).toEqual({ panel: 'people' });
+  });
+
   it('need only the number of a train, a plane or a boat', () => {
     knowCarriers(new Map([[7, 'air']]));
     expect([formatAddress({ panel: 'trucks', carrier: 7 }), formatAddress({ panel: 'trucks', carrier: 7, isCare: true }), formatAddress({ panel: 'trucks', carrier: 9 })]).toEqual(['/trucks/plane-7', '/trucks/plane-7/care', '/trucks/train-9']);
@@ -86,7 +94,7 @@ describe('the address of a panel', () => {
   });
 
   it('leads from the old places of trains, planes and boats to the new ones', () => {
-    for (const [old, now] of [['/lines', '/freight/train'], ['/lines/river', '/freight/boat'], ['/lines/road', '/freight/train'], ['/lines/rail/12', '/trucks/train-12'], ['/lines/air/7/look', '/trucks/plane-7/look'], ['/lines/rail/12/load', '/trucks/train-12/load'], ['/lines/rail/12/book', '/trucks/train-12/book'], ['/lines/air/crew', '/people/plane'], ['/lines/rail?messages', '/freight/train?messages']] as const) expect(formatAddress(parseAddress(old))).toBe(now);
+    for (const [old, now] of [['/lines', '/freight/train'], ['/lines/river', '/freight/boat'], ['/lines/road', '/freight/train'], ['/lines/rail/12', '/trucks/train-12'], ['/lines/air/7/look', '/trucks/plane-7/look'], ['/lines/rail/12/load', '/trucks/train-12/load'], ['/lines/rail/12/book', '/trucks/train-12/book'], ['/lines/air/crew', '/people'], ['/lines/rail?messages', '/freight/train?messages']] as const) expect(formatAddress(parseAddress(old))).toBe(now);
     expect(formatAddress({ panel: 'lines' })).toBe('/freight/train');
   });
 

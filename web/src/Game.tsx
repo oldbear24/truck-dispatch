@@ -54,7 +54,6 @@ import { useAway } from './phone/useAway';
 import { forgetDrafts } from './plan/known';
 import { gameTime } from './progress';
 import { panelName } from './text';
-import { CrewPage } from './lines/CrewPage';
 import { newCarrierText } from './lines/dealerWords';
 import { forgetLines, linesChanged, reloadLines, useLines } from './lines/useLines';
 import { lineNews, linesName, questions } from './lines/words';
@@ -214,8 +213,6 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const [hasHome, setHasHome] = useState(false);
   if (panel === 'map' && !hasMap) setHasMap(true);
   if (panel === 'home' && !hasHome) setHasHome(true);
-  /** Until all people stand in one list, those of a line have their own page. */
-  const crewLine = panel === 'people' && address.line !== undefined ? lines?.lines.find((l) => l.id === address.line && l.carriers.some((c) => c.crew)) : undefined;
   const company = { ...coloursOfCompany(fleet), name: fleet[0]?.companyName ?? me.company.name };
   const content: Partial<Record<PanelId, ReactNode>> = {
     freight: <Freight address={address} market={market} notes={notebook.notes} cities={world.cities} fleet={driving} speed={world.speed} onDone={onDone} lines={lines} now={tick} />,
@@ -234,12 +231,11 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
       onUsed={(vehicle) => leave({ panel: 'trucks', truck: vehicle.id, isCare: true })}
       onDressed={(truck, name, price) => { leave({ panel: 'trucks', truck: truck.id }); say(dressedText(truck, name, price)); }}
       onDriver={(truck, driver) => say(assignedText(truck, driver))} />,
-    people: <People chosen={address.driver} isInterview={address.isInterview === true} isPhone={isPhone} crew={crew} fleet={fleet} balance={balance} speed={world.speed} now={tick}
+    people: <People lines={lines} member={address.member} job={address.job} chosen={address.driver} isInterview={address.isInterview === true} isPhone={isPhone} crew={crew} fleet={fleet} balance={balance} speed={world.speed} now={tick}
       onHired={onHired} onAssigned={(driver, truck) => say(assignedText(truck, driver))} onDismissed={(driver) => { leave({ panel: 'people' }); crew.reload(); say(dismissedText(driver)); }} />,
     trips: address.film !== undefined
       ? <FilmScreen key={address.film} season={address.film} world={world} company={me.company} isPhone={isPhone} />
       : <Trips messages={mail.list} fleet={fleet} chosen={address.trip} isRecords={address.isRecords === true} isPhone={isPhone} balance={balance} speed={world.speed} />,
-    ...(crewLine && { people: <section className="panel lines-panel" aria-label={title} data-panel="people" tabIndex={-1}><div className="lines-page"><CrewPage key={crewLine.id} line={crewLine} balance={balance} now={tick} /></div></section> }),
     bank: <Bank balance={balance} />,
     notebook: <Notebook notebook={notebook} chosen={address.city} isFuel={address.isFuel === true} isCards={address.isCards === true} card={address.card} isRoads={address.isRoads === true} isBadges={address.isBadges === true} isAlbum={address.isAlbum === true} greatRoads={world.greatRoads} isPhone={isPhone} cities={world.cities} market={market} fleet={driving} />,
     ...(me.admin && { admin: <Admin address={address} me={me} world={world} now={tick} /> }),

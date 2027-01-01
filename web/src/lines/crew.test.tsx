@@ -1,10 +1,15 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import type { Driver } from '../api';
 import type { Carrier, Line, LineQuote } from './api';
 import { CrewPart } from './CrewPart';
 import type { Crew, CrewMessage, CrewQuote, Member } from './crewApi';
 import { CrewSeats } from './CrewSeats';
-import { fitting, memberState, savesText, seatText, unread, withArticle } from './crewWords';
+import { CrewInterview } from './CrewInterview';
+import { CrewMember } from './CrewMember';
+import { fitting, freeSeats, groupsOf, memberState, savesText, seatText, withArticle } from './crewWords';
+import { LearnJob } from './LearnJob';
+import { roles } from './roles';
 
 const now = new Date(2027, 0, 1, 12, 0).getTime();
 const carrier = { id: 3, number: 1, name: 'Klara', model: 'm', stop: 'a', trip: null, crew: [{ seat: 'driver1', role: 'engineDriver', member: null }, { seat: 'driver2', role: 'engineDriver', member: 7 }] } as unknown as Carrier;
@@ -40,10 +45,33 @@ describe('the people of a carrier', () => {
     expect([savesText({ saves: 27_500 }), savesText({ saves: 0 }), savesText({ saves: -500 })]).toEqual(['Your own people make this trip €275 cheaper.', undefined, 'Your own people make this trip €5 dearer.']);
   });
 
-  it('have news only for the line of their carrier', () => {
-    const message = (id: number, on: number, isRead: boolean) => ({ id, carrier: on, isRead }) as CrewMessage;
-    expect(unread({ messages: [message(1, 3, false), message(2, 3, true), message(3, 4, false)] } as unknown as Crew, line)).toBe(1);
-    expect(unread(null, line)).toBe(0);
+  it('can take a seat with a hired person, if it stands without a plan', () => {
+    expect(freeSeats(line, 'engineDriver').map((s) => [s.carrier.id, s.seat])).toEqual([[3, 'driver1']]);
+    expect(freeSeats({ ...line, carriers: [{ ...carrier, trip: {} as Carrier['trip'] }] }, 'engineDriver')).toEqual([]);
+    expect(freeSeats(line, 'skipper')).toEqual([]);
+  });
+
+  it('stand in one list, each job in one group', () => expect(groupsOf.flatMap((g) => g.roles)).toEqual([...roles]));
+
+  it('have a page like a driver', () => {
+    const html = (m: Partial<Member>, messages: CrewMessage[] = []) => renderToStaticMarkup(<CrewMember member={{ ...marta, ...m }} line={line} messages={messages} now={now} />);
+    expect(html({ traits: [{ id: 'saver', text: 'Lets it roll.' }] }, [{ id: 1, at: now, text: 'We are there!' } as CrewMessage])).toMatch(/Marta, 40.*Engine driver, at home in.*€17\.50 per hour.*12, 9 with Klara.*What you know about Marta.*Lets it roll\..*Klara.*Works on Klara.*What Marta says.*We are there!.*Part ways.*Let Marta go/s);
+    expect(html({ carrier: null, seat: null, city: 'prague' })).toMatch(/A hired person sits there now.*Work on Klara/s);
+    expect(html({ wasDriver: 5 })).toMatch(/Back to the trucks.*Send Marta back to the trucks/s);
+  });
+
+  const crew = { members: [], applicants: [], messages: [], adverts: [{ role: 'engineDriver', line: 'rail', price: 25_000, canPlace: true, why: null }], school: [{ role: 'engineDriver', line: 'rail', price: 150_000, trips: 3, why: null, licensed: [8] }] } as Crew;
+  it('are found with an advert, and three of them wait then', () => {
+    const html = (c: Crew) => renderToStaticMarkup(<CrewInterview role="engineDriver" line={line} crew={c} balance={1_000_000} speed={4} now={now} />);
+    expect(html(crew)).toMatch(/Find an engine driver.*Engine driver wanted.*Job advert.*€250.*Place the advert/s);
+    expect(html({ ...crew, applicants: [{ ...marta, words: 'I like trains.', until: now + 3_600_000 }, { ...marta, id: 9, role: 'skipper', words: '', until: now + 1 }] })).toMatch(/Who should be your engine driver\?.*until 13:00.*Marta, 40.*I like trains\./s);
+  });
+
+  it('can be truck drivers who learn it, but not the player', () => {
+    const html = (d: Partial<Driver>) => renderToStaticMarkup(<LearnJob driver={{ id: 5, name: 'Petr', canLeave: true, isOwner: false, ...d } as Driver} lines={{ lines: [line] }} crew={crew} balance={1} onDone={() => {}} />);
+    expect(html({})).toMatch(/Learn another job.*Engine driver.*3 trips beside the others, for half of the wage.*Teach, €1,500/s);
+    expect(html({ id: 8 })).toContain('Go back to this job, free');
+    expect([html({ isOwner: true }), html({ canLeave: false })]).toEqual(['', '']);
   });
 
   it('stand on the page of the carrier, and nothing does with an older server', () => {
