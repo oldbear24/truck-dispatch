@@ -19,6 +19,8 @@ export interface Line {
   carriers: Carrier[];
   offers: LineOrder[];
   orders: LineOrder[];
+  /** Whether hired trucks left at once when the company has taken its last orders. Missing on an older server, which takes only one order at a time. */
+  hiresAtStart?: boolean;
   /** The other airport, where a plane lands when it cannot land at its goal. Missing or null for the others. */
   alternate?: LineStop | null;
   /** What a look costs. Missing on an older server, and then nobody can change it. */
@@ -159,6 +161,8 @@ export interface LineLoad {
   carrier: number | null;
   /** In the store of the other airport, otherwise null or missing. */
   stop?: string | null;
+  /** A hired truck comes by itself as soon as there is enough money for it. */
+  waitsFor?: 'money' | null;
   arrivesAt: number | null;
 }
 
@@ -256,6 +260,10 @@ export const quoteTrip = (carrier: number, wish: TripWish) => request<LineQuote>
 export const planTrip = (carrier: number, wish: TripWish, price: number, key: string) => request<unknown>(`/api/carriers/${carrier}/trips`, { key, ...wish, price });
 export const cancelTrip = (carrier: number, key: string) => request<unknown>(`/api/carriers/${carrier}/trips/cancel`, { key });
 export const chooseWay = (carrier: number, choice: string, price: number, key: string) => request<unknown>(`/api/carriers/${carrier}/choice`, { key, choice, price });
+/** What hired trucks cost that bring all loads of some orders to the stop, and when the last one is there. */
+export const quoteTake = (orders: readonly number[]) => request<{ price: number; arrivesAt: number | null }>('/api/line-orders/take/quote', { orders, hire: true });
+/** All of them or none. With `hire`, the trucks leave at the same moment. */
+export const takeOrders = (orders: readonly number[], hire: boolean, price: number, key: string) => request<unknown>('/api/line-orders/take', { orders, hire, price, key });
 export const takeOrder = (order: number, key: string) => request<unknown>(`/api/line-orders/${order}/take`, { key });
 export const giveOrderBack = (order: number, price: number, key: string) => request<unknown>(`/api/line-orders/${order}/give-back`, { key, price });
 export const hireTrucks = (loads: readonly number[], price: number, key: string) => request<unknown>('/api/line-loads/hire', { key, loads, price });

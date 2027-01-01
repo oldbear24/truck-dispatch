@@ -29,6 +29,21 @@ describe('the orders for trains, planes and boats on the freight page', () => {
     expect(html).toContain('It has 20 places, so this order needs more than one trip.');
     expect(html.indexOf('East terminal')).toBeLessThan(html.indexOf('West terminal'));
   });
+  it('can be taken together with others from the same stop, and trucks can bring them at once', () => {
+    const offers = [order(1, 'open'), order(3, 'open'), order(4, 'open', { from: 'b' })];
+    const html = page(line({ carriers: [train], offers, hiresAtStart: false }), 1);
+    expect(html).toContain('Take more with it');
+    expect(html.match(/type="checkbox"/g)).toHaveLength(1);
+    expect(html).toMatch(/aria-checked="false"[^>]*>.*Hired trucks bring the loads to the/);
+    // With trucks, the price has to be known before anything can be taken.
+    expect(page(line({ carriers: [train], offers, hiresAtStart: true }), 1)).toMatch(/aria-disabled="true"[^>]*>Take this order/);
+  });
+  it('are taken one by one with an older server', () => {
+    const html = page(line({ carriers: [train], offers: [order(1, 'open'), order(3, 'open')] }), 1);
+    expect(html).not.toContain('Take more with it');
+    expect(html).not.toContain('Hired trucks bring');
+  });
+  it('say when a hired truck waits for money', () => expect(page(line({ carriers: [train], orders: [order(2, 'taken', { items: [{ id: 1, state: 'inFarStore', by: null, freightId: null, carrier: null, arrivesAt: null, waitsFor: 'money' }] })] }))).toContain('1 load waits because there is not enough money. Hired trucks come by themselves as soon as there is.'));
   it('lead to the dealer while one has no train', () => expect(page(line({ offers: [order(1, 'open')] }), 1)).toContain('Get your first train'));
   it('lead to the train that can be loaded now', () => expect(page(line({ carriers: [train], orders: [order(2, 'taken')] }))).toMatch(/Train 1\.<\/span><a[^>]*href="\/trucks\/[^"]*load"/));
   it('say so when somebody else has taken it', () => expect(page(line({ carriers: [train] }), 99)).toContain('This order is gone'));
