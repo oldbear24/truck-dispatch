@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oldbear24/truck-dispatch/server/internal/catalogue"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
@@ -293,4 +294,40 @@ func TestLandOnTheMap(t *testing.T) {
 	if _, err := w.LandCatalogue("brno"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a stop that is none: %v", err)
 	}
+}
+
+// Land has the decoration of a yard, for the same prices, but no gate and no street.
+func TestDressLand(t *testing.T) {
+	w := newLines(t)
+	ctx := t.Context()
+	id, err := w.BuyLand(ctx, w.ours, "rail", uhrineves, sim.LandPrice, key(1))
+	w.ok(err)
+	tree := catalogue.YardLook{"tree-1": "tree-fir", "wall": "wall-brick", "lamps": "lamps-plain"}
+	one, _ := catalogue.YardLook{"tree-1": "tree-fir"}.Buy(nil)
+	price := sim.Money(one) * sim.Euro
+	for name, look := range map[string]catalogue.YardLook{"a gate": {"gate": "gate-plain"}, "the street": {"front-1": "tree-fir"}, "a kennel": {"kennel": "kennel-plain"}, "a place of larger land": {"tree-3": "tree-fir"}, "a thing that does not fit": {"sign": "tree-fir"}} {
+		if err := w.DressLand(ctx, w.ours, id, look, 0, key(2)); err == nil || errors.Is(err, ErrOtherPrice) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := w.DressLand(ctx, w.ours, id, tree, price-1, key(3)); !errors.Is(err, ErrOtherPrice) {
+		t.Errorf("for another price: %v", err)
+	}
+	cash := w.cash()
+	for range 2 {
+		w.ok(w.DressLand(ctx, w.ours, id, tree, price, key(4)))
+	}
+	v := w.lands()[0]
+	if price <= 0 || w.cash() != cash-price || len(v.Look) != 1 || v.Look["tree-1"] != "tree-fir" || v.Owned["tree-fir"] != 1 {
+		t.Errorf("for %d, it has %v and owns %v", cash-w.cash(), v.Look, v.Owned)
+	}
+	if x := w.lines("decoration")[0]; x.Land == nil || x.Yard != nil {
+		t.Errorf("the bank says %+v", x)
+	}
+	w.ok(w.DressLand(ctx, w.ours, id, nil, 0, key(5)))
+	w.ok(w.DressLand(ctx, w.ours, id, tree, 0, key(6))) // it is there already
+	if list, err := w.LandMap(ctx); err != nil || list[0].Look["tree-1"] != "tree-fir" {
+		t.Errorf("the map has %+v, %v", list, err)
+	}
+	w.wantBooksInOrder()
 }

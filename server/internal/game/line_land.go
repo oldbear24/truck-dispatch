@@ -357,6 +357,32 @@ func (g *Game) TearDownOnLand(ctx context.Context, companyID, landID int64, plac
 	return sim.Money(back), err
 }
 
+// DressLand changes its look, with the things, the prices and the rules of a yard.
+func (g *Game) DressLand(ctx context.Context, companyID, landID int64, look catalogue.YardLook, price sim.Money, key string) error {
+	_, err := g.onLand(ctx, companyID, landID, key, map[string]any{"do": "dress land", "look": look, "price": price}, func(tx pgx.Tx, l *land) (int64, error) {
+		var sizes []string
+		for _, s := range sim.YardSizes[:slices.Index(sim.YardSizes, l.size)+1] {
+			sizes = append(sizes, string(s))
+		}
+		clean, err := catalogue.CleanLand(look, sizes)
+		if err != nil {
+			return 0, Invalid(err.Error())
+		}
+		costs, owned := clean.Buy(l.owned)
+		if sim.Money(costs)*sim.Euro != price {
+			return 0, ErrOtherPrice
+		}
+		if price > 0 {
+			if err := g.spendOn(ctx, tx, companyID, "decoration", about{land: &l.id}, entry{"decoration", -price}); err != nil {
+				return 0, err
+			}
+		}
+		_, err = tx.Exec(ctx, `UPDATE line_land SET look = $2, owned = $3 WHERE id = $1`, l.id, clean, owned)
+		return 0, err
+	})
+	return err
+}
+
 // finishOnLand lets a building or new land be ready. It returns the company, or 0 if there is nothing to do
 // any more.
 func (g *Game) finishOnLand(ctx context.Context, tx pgx.Tx, p lineLandPayload) (owner int64, err error) {
@@ -541,13 +567,14 @@ func (g *Game) LandCatalogue(stop string) (LandCatalogue, error) {
 // PublicLand is the land of any company, as everybody sees it: no number that belongs to the owner, not even
 // when something will be finished.
 type PublicLand struct {
-	ID        int64             `json:"id"`
-	Stop      string            `json:"stop"`
-	CompanyID int64             `json:"companyId"`
-	Name      string            `json:"name"`    // of the company
-	Colours   [2]string         `json:"colours"` // those of its first vehicle
-	Size      sim.YardSize      `json:"size"`
-	Places    []PublicLandPlace `json:"places"` // all of them
+	ID        int64              `json:"id"`
+	Stop      string             `json:"stop"`
+	CompanyID int64              `json:"companyId"`
+	Name      string             `json:"name"`    // of the company
+	Colours   [2]string          `json:"colours"` // those of its first vehicle
+	Size      sim.YardSize       `json:"size"`
+	Look      catalogue.YardLook `json:"look"`
+	Places    []PublicLandPlace  `json:"places"` // all of them
 }
 
 type PublicLandPlace struct {
@@ -562,7 +589,7 @@ func (g *Game) LandMap(ctx context.Context) ([]PublicLand, error) {
 	if !g.HasLines() {
 		return nil, ErrNotFound
 	}
-	rows, err := g.db.Query(ctx, `SELECT a.id, a.stop, a.company_id, c.name, a.size, coalesce(k.model, $1), coalesce(k.look, '{}'),
+	rows, err := g.db.Query(ctx, `SELECT a.id, a.stop, a.company_id, c.name, a.size, a.look, coalesce(k.model, $1), coalesce(k.look, '{}'),
 			(SELECT coalesce(json_agg(json_build_object('place', b.place, 'what', b.kind, 'level', b.level, 'since', b.site_since, 'until', b.site_until)), '[]') FROM line_building b WHERE b.land_id = a.id)
 		FROM line_land a JOIN company c ON c.id = a.company_id
 		LEFT JOIN LATERAL (SELECT model, look FROM truck WHERE company_id = c.id AND gone_at IS NULL ORDER BY number LIMIT 1) k ON true
@@ -575,7 +602,7 @@ func (g *Game) LandMap(ctx context.Context) ([]PublicLand, error) {
 		var model string
 		var look catalogue.Look
 		var l land
-		if err := row.Scan(&v.ID, &v.Stop, &v.CompanyID, &v.Name, &v.Size, &model, &look, &l.buildings); err != nil {
+		if err := row.Scan(&v.ID, &v.Stop, &v.CompanyID, &v.Name, &v.Size, &v.Look, &model, &look, &l.buildings); err != nil {
 			return v, err
 		}
 		colours := catalogue.ModelByID(model).Colours(look)
