@@ -285,6 +285,19 @@ func TestTheWholeLoopOfATrain(t *testing.T) {
 func (w *world) plannedTrain() (carrier int64, o LineOrderView, departs int64) {
 	w.t.Helper()
 	ctx := w.t.Context()
+	carrier, o, loads := w.loadedTrain()
+	departs = w.rail(w.ours).Departures[0]
+	p, err := w.QuoteCarrier(ctx, w.ours, carrier, leaves(loads, departs))
+	w.ok(err)
+	_, err = w.PlanCarrierTrip(ctx, w.ours, carrier, leaves(loads, departs), p.Cost, key(804))
+	w.ok(err)
+	return carrier, o, departs
+}
+
+// loadedTrain buys a train and brings an easy order to its stop.
+func (w *world) loadedTrain() (carrier int64, o LineOrderView, loads []int64) {
+	w.t.Helper()
+	ctx := w.t.Context()
 	v := w.rail(w.ours)
 	o = v.Offers[slices.IndexFunc(v.Offers, func(o LineOrderView) bool { return o.From == v.Stops[0].ID })]
 	carrier, err := w.BuyCarrier(ctx, w.ours, "rail", "rail_1", o.From, v.Models[1].Price, key(801))
@@ -294,12 +307,8 @@ func (w *world) plannedTrain() (carrier int64, o LineOrderView, departs int64) {
 	o = w.rail(w.ours).Orders[0]
 	w.ok(w.HireTrucks(ctx, w.ours, ids(o, "atCustomer"), 4*o.Hire.First.Price, key(803)))
 	w.waitUntil(*w.rail(w.ours).Orders[0].Items[0].ArrivesAt)
-	o, departs = w.rail(w.ours).Orders[0], w.rail(w.ours).Departures[0]
-	p, err := w.QuoteCarrier(ctx, w.ours, carrier, leaves(ids(o, "inStore"), departs))
-	w.ok(err)
-	_, err = w.PlanCarrierTrip(ctx, w.ours, carrier, leaves(ids(o, "inStore"), departs), p.Cost, key(804))
-	w.ok(err)
-	return carrier, o, departs
+	o = w.rail(w.ours).Orders[0]
+	return carrier, o, ids(o, "inStore")
 }
 
 // again starts the server again on the same world.

@@ -29,6 +29,8 @@ type LineView struct {
 	Water      *LineWater    `json:"water"` // null away from rivers
 	Carriers   []CarrierView `json:"carriers"`
 
+	Wagons []WagonView `json:"wagons"` // own ones, null for planes and boats
+
 	HiresAtStart bool `json:"hiresAtStart"` // hired trucks left at once with the order that this company took last
 
 	Offers []LineOrderView `json:"offers"`
@@ -206,6 +208,9 @@ type LineOrderView struct {
 	Items       []LineLoadView `json:"items"`
 	Paid        *sim.Money     `json:"paid"`
 	Penalty     *sim.Money     `json:"penalty"`
+
+	Wagon   *sim.WagonKind   `json:"wagon"`   // that each load needs on a train, null for all others
+	Trailer *sim.TrailerKind `json:"trailer"` // that an own truck needs for the first and last kilometres, null for vans
 }
 
 // HireViews are the prices of hired trucks for one load, to the stop and away from the other one.
@@ -278,6 +283,9 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 				return err
 			}
 			if err := tx.QueryRow(ctx, `SELECT coalesce((SELECT is_hired FROM line_order WHERE line = $1 AND company_id = $2 ORDER BY due_at - due_ms * interval '1 millisecond' DESC, id DESC LIMIT 1), true)`, l.id, companyID).Scan(&v.HiresAtStart); err != nil {
+				return err
+			}
+			if v.Wagons, err = g.wagonViews(ctx, tx, companyID, l); err != nil {
 				return err
 			}
 			if v.Carriers, err = g.carrierViews(ctx, tx, l, companyID); err != nil {
@@ -470,8 +478,17 @@ func (g *Game) lineOrderViews(ctx context.Context, q querier, where, order strin
 			return HireView{price, meters, takes.Milliseconds()}
 		}
 		v.Hire = HireViews{First: offer(firstLeg), Last: offer(lastLeg)}
-		if l, err := g.anyLine(o.Line); err == nil && l.alternate != nil {
-			v.Hire.Brno = new(offer(elseLeg))
+		if l, err := g.anyLine(o.Line); err == nil {
+			cargo := sim.CargoByID(v.Cargo)
+			if l.alternate != nil {
+				v.Hire.Brno = new(offer(elseLeg))
+			}
+			if l.kind.ID == sim.Train.ID {
+				v.Wagon = new(sim.WagonFor(cargo))
+			}
+			if l.kind.Vehicle.ID == sim.Truck.ID {
+				v.Trailer = &cargo.Trailer
+			}
 		}
 		return v, nil
 	})

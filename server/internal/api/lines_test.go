@@ -26,7 +26,7 @@ func TestNoTrainsWithoutTheSwitch(t *testing.T) {
 	anna.want(404, "not found", "GET", "/api/lines", nil)
 	anna.want(404, "not found", "GET", "/api/crew", nil)
 	for _, path := range []string{"/api/lines/rail/carriers", "/api/line-orders/1/take", "/api/line-orders/1/give-back", "/api/line-loads/hire", "/api/carriers/1/quote", "/api/carriers/1/trips", "/api/carriers/1/trips/cancel", "/api/carriers/1/choice", "/api/carriers/1/look", "/api/carriers/1/sign", "/api/carriers/1/care", "/api/carriers/1/work", "/api/carriers/1/work/quote",
-		"/api/crew/adverts", "/api/crew/applicants/1", "/api/crew/read", "/api/crew/members/1/dismiss", "/api/drivers/1/learn", "/api/carriers/1/crew", "/api/line-orders/take", "/api/used-carriers/1/check", "/api/used-carriers/1/offer", "/api/used-carriers/1/buy", "/api/carrier-finds/1/buy", "/api/carrier-finds/1/restore", "/api/carriers/1/pay-off", "/api/carriers/1/pay-missed"} {
+		"/api/crew/adverts", "/api/crew/applicants/1", "/api/crew/read", "/api/crew/members/1/dismiss", "/api/drivers/1/learn", "/api/carriers/1/crew", "/api/line-orders/take", "/api/used-carriers/1/check", "/api/used-carriers/1/offer", "/api/used-carriers/1/buy", "/api/carrier-finds/1/buy", "/api/carrier-finds/1/restore", "/api/carriers/1/pay-off", "/api/carriers/1/pay-missed", "/api/lines/rail/wagons", "/api/lines/rail/wagons/sell"} {
 		anna.want(404, "not found", "POST", path, fields{"key": numbered(1)})
 	}
 	anna.want(404, "not found", "GET", "/api/carriers/1/life", nil)
@@ -192,6 +192,12 @@ func TestATrainByRequests(t *testing.T) {
 	bob.want(409, "not enough money", "POST", "/api/carriers", fields{"key": numbered(95), "model": "rail_0", "how": "buy", "name": "", "stop": o.From, "price": 60_000_00})
 	bob.want(404, "not found", "POST", own+"/sell", fields{"key": numbered(96)})
 	anna.want(200, "[]", "GET", "/api/carrier-finds", nil)
+	wagons := fields{"kind": "closed", "stop": o.From, "count": 2}
+	anna.want(200, "{}", "POST", "/api/lines/rail/wagons", fields{"key": numbered(87), "kind": "closed", "stop": o.From, "count": 2, "price": 4_800_00})
+	anna.want(200, `"here":{"hamburg-billwerder"`, "GET", "/api/lines", nil)
+	anna.want(200, `{"price":`, "POST", "/api/lines/rail/wagons/sell/quote", wagons)
+	bob.want(422, "only 0 of them stand free", "POST", "/api/lines/rail/wagons/sell/quote", wagons)
+	anna.want(409, "price", "POST", "/api/lines/rail/wagons/sell", fields{"key": numbered(88), "kind": "closed", "stop": o.From, "count": 2, "price": 1})
 	anna.want(404, "not found", "POST", "/api/carrier-finds/7/buy", fields{"key": numbered(83), "price": 1})
 	anna.want(404, "not found", "POST", "/api/carrier-finds/7/uncover", fields{})
 	anna.want(404, "not found", "POST", "/api/carrier-finds/7/restore", fields{"key": numbered(84), "step": "cab", "price": 1})
