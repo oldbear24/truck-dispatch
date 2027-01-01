@@ -1,7 +1,8 @@
+import type { World } from './api';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { City, Truck } from './api';
-import { Cities, isNotOpen, notOpenText } from './cities';
+import { Cities, isNotOpen, notOpenText, withCities } from './cities';
 import { HomeCities } from './Entrance';
 import { SendTruck } from './panels/Freight';
 
@@ -28,4 +29,24 @@ it('sends nobody there', () => {
   const truck = { id: 1, number: 1, type: 'truck', name: 'Božena', cityId: 'prague', placeId: null, trip: null, next: null } as unknown as Truck;
   expect(page(<SendTruck city="graz" fleet={[truck]} />)).not.toContain('<a');
   expect(page(<SendTruck city="kiel" fleet={[truck]} />)).toContain('Plan an empty trip here');
+});
+
+describe('a newer list of cities', () => {
+  const city = (id: string, isOpen: boolean) => ({ id, name: id, country: 'PL', lon: 20, lat: 50, places: [], isOpen });
+  const old = { now: 1, epoch: 0, speed: 4, cities: [city('warsaw', true), city('krakow', false)], specialPlaces: [] } as unknown as World;
+  const copy = () => JSON.parse(JSON.stringify({ cities: old.cities, specialPlaces: old.specialPlaces })) as Pick<World, 'cities' | 'specialPlaces'>;
+  it('changes nothing when it says the same, so that the map stays where the player is', () => {
+    expect(withCities(old, copy())).toBe(old);
+  });
+  it('is taken when a city has opened', () => {
+    const now = withCities(old, { ...copy(), cities: [city('warsaw', true), city('krakow', true)] as unknown as World['cities'] });
+    expect(now.cities[1]!.isOpen).toBe(true);
+    expect([now.speed, now.specialPlaces]).toEqual([4, old.specialPlaces]);
+    expect(now.specialPlaces).toBe(old.specialPlaces);
+  });
+  it('keeps the cities when only a special place is new', () => {
+    const now = withCities(old, { ...copy(), specialPlaces: [{ id: 'new' }] as unknown as World['specialPlaces'] });
+    expect(now.cities).toBe(old.cities);
+    expect(now.specialPlaces).toHaveLength(1);
+  });
 });
