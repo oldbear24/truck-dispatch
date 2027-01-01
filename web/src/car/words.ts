@@ -1,4 +1,5 @@
-import { clock } from '../format';
+import type { Segment } from '../api';
+import { clock, duration } from '../format';
 import type { CarModelId } from '../garage/cars/look';
 import { carModels } from '../garage/cars/look';
 import { stageAt } from '../progress';
@@ -29,6 +30,9 @@ export function carState({ at, trip }: Pick<Car, 'at' | 'trip'>, now: number): s
 }
 /** The breaks of a trip, which one sees before one drives. */
 export const breaksOf = ({ segments }: Pick<CarTrip, 'segments'>) => segments.filter((s) => s.kind !== 'drive' && s.endsAt > s.startsAt);
+
+/** Such as "2 min near Kladno" */
+export const breakText = ({ startsAt, endsAt, stop }: Segment): string => `${duration(endsAt - startsAt)}${stop ? ` ${stop.name ? `at ${stop.name}` : `near ${stop.near}`}` : ''}`;
 
 const jobs: Record<JobKind, { name: string; what: string }> = {
   papers: { name: 'Bring papers', what: 'Fetch some papers, and bring them to a customer.' },

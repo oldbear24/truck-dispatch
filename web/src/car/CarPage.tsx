@@ -8,7 +8,7 @@ import { Icon } from '../Icon';
 import { Link } from '../Link';
 import { leave } from '../navigation';
 import { PlateDialog } from '../numbers/PlatePart';
-import { NumberPlate } from '../plates/NumberPlate';
+import { SmallPlate } from '../numbers/SmallPlate';
 import { Ask } from '../yards/Ask';
 import { type Car, type CarJob, giveUpJob, type OwnerCar, sellCar, takeJob, turnCar } from './api';
 import './car.css';
@@ -49,10 +49,10 @@ export function CarPage({ own, balance, now, onSay }: { own: OwnerCar & { car: C
           <div>
             <h2>{car.name} <small>{carName[car.model]}, your own car</small></h2>
             <p>{carState(car, now)}.</p>
-            <NumberPlate plate={car.plate} />
+            <span className="plate-and-flags"><SmallPlate plate={car.plate} /></span>
           </div>
         </header>
-        <div className="buttons next-step"><Link to={{ panel: 'map', isCar: true }} className="action">{trip ? 'Show it on the map' : 'Drive somewhere'}</Link></div>
+        <div className="buttons next-step"><Link to={{ panel: 'map', isCar: true }} className={own.job && !trip ? 'plain' : 'action'}>{trip ? 'Show it on the map' : 'Drive somewhere'}</Link></div>
       </div>
       <div className="plan-side">
         <section className="its-look" aria-label="Its look">

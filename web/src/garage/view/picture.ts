@@ -52,7 +52,7 @@ export const usedCarrierPicture = (look: CarrierLook, ad: number, size: Size): P
   once(JSON.stringify(['carrier ad', ad, look, size]), () => takeCarrierPhoto(look, ad, size));
 
 /** A postcard: the van in front of a special place, see `sights`. */
-export const postcardPicture = (vehicle: Vehicle, place: string, size: Size): Promise<string> =>
+export const postcardPicture = (vehicle: Vehicle | { car: CarLook }, place: string, size: Size): Promise<string> =>
   once(JSON.stringify(['card', place, vehicle, size]), () => takePostcard(vehicle, place, size));
 
 function once(key: string, make: () => Promise<string>): Promise<string> {
@@ -180,8 +180,9 @@ async function takeCarrierPhoto(look: CarrierLook, ad: number, size: Size): Prom
   return canvas.toDataURL('image/webp', 0.72);
 }
 
-async function takePostcard(vehicle: Vehicle, place: string, size: Size): Promise<string> {
+async function takePostcard(given: Vehicle | { car: CarLook }, place: string, size: Size): Promise<string> {
   const { paintPostcard } = await import('./postcard');
+  const vehicle = 'car' in given ? { look: given.car, build: await import('../own') } : given;
   const canvas = document.createElement('canvas');
   try {
     if (recallLevel() === 'still') throw new Error('This device draws without 3D.');

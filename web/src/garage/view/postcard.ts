@@ -1,7 +1,8 @@
 import type { Mesh, MeshLambertMaterial } from 'three';
 import type { Vehicle } from '../catalogue/vehicles';
-import { createFlatModel } from '../models/flatModel';
+import { createFlatModel, flatOf } from '../models/flatModel';
 import { type Sight, sights } from '../models/sights';
+import type { OwnLook } from '../own';
 import { phoneLens, type Size } from './camera';
 import { paintFlat } from './flat';
 import { buildPlace, createPlace, type View } from './photo';
@@ -20,8 +21,11 @@ export function paintSky(pen: CanvasRenderingContext2D, { light: { sky } }: Sigh
   pen.fillRect(0, 0, width, height);
 }
 
+/** Who stands in front of the place: a van, or the small car of the owner, for which the caller brings its builders. */
+export type Posing = Vehicle | { look: OwnLook; build: typeof import('../own') };
+
 /** Paints a postcard on a canvas. Without a stage, it is a flat drawing of the same place. */
-export function paintPostcard(canvas: HTMLCanvasElement, stage: Stage | null, vehicle: Vehicle, id: string, size: Size): void {
+export function paintPostcard(canvas: HTMLCanvasElement, stage: Stage | null, vehicle: Posing, id: string, size: Size): void {
   const sight = sights.find((s) => s.id === id)!;
   Object.assign(canvas, size);
   const pen = canvas.getContext('2d')!;
@@ -29,7 +33,8 @@ export function paintPostcard(canvas: HTMLCanvasElement, stage: Stage | null, ve
   if (!stage) return drawFlat(pen, vehicle, sight, size);
   const place = createPlace({ place: sight }, 1);
   try {
-    stage.show(vehicle);
+    if ('build' in vehicle) stage.put(vehicle.build.createOwn(vehicle.look));
+    else stage.show(vehicle);
     stage.shoot(viewOf(sight), place, size);
     pen.drawImage(stage.renderer.domElement, 0, 0);
   } finally {
@@ -40,7 +45,7 @@ export function paintPostcard(canvas: HTMLCanvasElement, stage: Stage | null, ve
 }
 
 /** The same shapes without 3D: what is far away comes first, and what lies on the ground before everything that stands on it. */
-function drawFlat(pen: CanvasRenderingContext2D, vehicle: Vehicle, sight: Sight, size: Size): void {
+function drawFlat(pen: CanvasRenderingContext2D, vehicle: Posing, sight: Sight, size: Size): void {
   const { width, height } = size;
   const { eye, back = 1 } = viewOf(sight);
   // About where the camera of the stage stands for a van
@@ -77,7 +82,7 @@ function drawFlat(pen: CanvasRenderingContext2D, vehicle: Vehicle, sight: Sight,
     pen.stroke();
   }
   const sheet = document.createElement('canvas');
-  const { shape } = createFlatModel(vehicle);
+  const { shape } = 'build' in vehicle ? flatOf(vehicle.build.buildOwn(vehicle.look)) : createFlatModel(vehicle);
   paintFlat(sheet, shape, { around: sight.around, above: 7, zoom: 0.82 }, size);
   shape.dispose();
   const part = 0.62;

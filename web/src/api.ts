@@ -60,7 +60,7 @@ export interface GreatRoad {
   fact: string;
 }
 /** One that a vehicle of the company was the first to drive. */
-export interface GreatRoadWon { id: string; at: number; truck: { id: number; name: string }; /** "You" for the player, and null for a very old trip. */ driver: string | null }
+export interface GreatRoadWon { id: string; at: number; /** With the small car of the owner. */ byCar?: boolean; truck: { id: number; name: string }; /** "You" for the player, and null for a very old trip. */ driver: string | null }
 /** One in the album. The names of all stickers are in ride/finds.ts. */
 export interface AlbumSticker { sticker: string; at: number; /** The next one. */ city: string; truckId: number }
 

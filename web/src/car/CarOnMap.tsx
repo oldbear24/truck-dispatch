@@ -65,10 +65,10 @@ export function CarOnMap({ map, camera, car, isShown, isChoosing, to, quote, sig
     else if (at) camera.goTo(at);
   }, [camera, isChoosing, roadKey, to?.join(), isReady]);
 
-  // A tap on a sign is not a tap on the map, because signs lie over it.
+  // The map also hears of a tap on a sign, which lies over it. That one is for the sign only.
   useEffect(() => {
     if (!isShown || !isChoosing || trip) return;
-    const pick = (e: MapMouseEvent) => latest.current.onPick([e.lngLat.lng, e.lngLat.lat]);
+    const pick = (e: MapMouseEvent) => { if (e.originalEvent.target === map.getCanvas()) latest.current.onPick([e.lngLat.lng, e.lngLat.lat]); };
     map.on('click', pick);
     map.getCanvas().style.cursor = 'crosshair';
     return () => { map.off('click', pick); map.getCanvas().style.cursor = ''; };

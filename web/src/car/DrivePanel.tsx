@@ -11,7 +11,7 @@ import { Trouble } from '../panels/Trouble';
 import { type Car, type CarQuote, driveCar, type OwnerCar, turnCar } from './api';
 import './car.css';
 import { reloadCar } from './useCar';
-import { breaksOf, carState, inAddress, jobName, nextOf, toPlace } from './words';
+import { breaksOf, breakText, carState, inAddress, jobName, nextOf, toPlace } from './words';
 
 interface Props {
   own: OwnerCar & { car: Car };
@@ -74,7 +74,7 @@ export function DrivePanel({ own, to, quote, error, onAskAgain, balance, now }: 
                   <dl className="load">
                     <dt>Way</dt><dd>{kilometres(quote.meters)}</dd>
                     <dt>There at</dt><dd>{clock(quote.arrivesAt)}, in {duration(Math.max(0, quote.arrivesAt - now))}</dd>
-                    {breaks.length > 0 && <><dt>Breaks</dt><dd>{breaks.map((b) => `${duration(b.endsAt - b.startsAt)}${b.stop ? `, ${b.stop.name}` : ''}`).join('; ')}</dd></>}
+                    {breaks.length > 0 && <><dt>Breaks</dt><dd>{breaks.map((b) => breakText(b)).join(', ')}</dd></>}
                     <dt>Fuel</dt><dd>{quote.litres.toLocaleString('en-GB', { maximumFractionDigits: 1 })} l, {exactMoney(quote.cost.fuel)}</dd>
                     <dt>Upkeep</dt><dd>{exactMoney(quote.cost.wear)}</dd>
                   </dl>
