@@ -5,7 +5,7 @@ import type { Carrier, Line, LineQuote } from './api';
 import { stagesOf } from './BoardRow';
 import { busyText, hoursAt, isIn, leavesAt, seen } from './busy';
 import { tripText } from './CarrierTrip';
-import { doingOf } from './doing';
+import { doingOf, signText } from './doing';
 import { LossNote } from './LossNote';
 import { NextTime } from './NextTime';
 import { comesAt, goesOnAt, hasCome, isInAir } from './phase';
@@ -46,6 +46,26 @@ describe('the phases of a flight', () => {
     const way = (m: number) => rideFacts(plane(), line, t0 + m * min, 4, null).way;
     expect([-1, 0.5, 5].map(way)).toEqual(['Drives to the runway', `Third in line for the take-off, until ${clock(t0 + 3 * min)}`, 'Climbs, on its way to Vienna Airport']);
     expect(way(10)).toMatch(/^\d+ km to Vienna Airport, there at/);
+  });
+
+  it('say that a plane with an engine fire lands first, until it is on the ground, and why the others wait', () => {
+    const fire = plane([part('cruise', 0, 5), part('landsFirst', 5, 7), part('approach', 7, 8), part('landing', 8, 9), part('taxiIn', 9, 10), part('unloading', 10, 20)]);
+    const say = (m: number) => doingOf(line, fire, t0 + m * min).state;
+    expect([6, 7.5, 8.5].map(say)).toEqual(Array(3).fill('Lands first, because of the engine fire'));
+    expect([say(9.5), rideFacts(fire, line, t0 + 6 * min, 4, null).way, isInAir(fire.trip!.parts, t0 + 6 * min)]).toEqual(['Drives to its place at Vienna Airport', 'Lands first, because of the engine fire', true]);
+    const waits = (kind: string, by: object) => doingOf(line, plane([part(kind, 0, 5, { before: 1, stay: { kind, where: 'Vienna Airport', by: { id: 'trip-4', kind: 'plane', isPlayer: true, ...by } } })]), t0 + min).state;
+    expect([waits('queue', { landsFirst: true }), waits('queue', {}), waits('holding', { landsFirst: true }), waits('holding', {})]).toEqual([
+      'Waits, because a plane with an engine fire lands first', 'Second in line for the take-off', 'Flies in circles, because a plane with an engine fire lands first', 'Flies in circles before Vienna Airport until the runway is free',
+    ]);
+  });
+
+  it('never show an empty line or a name from the code for something that the page does not know', () => {
+    const odd = (more: Partial<LinePart> = {}) => plane([part('somethingNew', -5, 20, { toMeters: 100_000, ...more })]);
+    const train = { ...line, kind: 'train' } as Line;
+    const rows = [[line, odd()], [train, odd()], [line, odd({ stay: { kind: 'somethingNew', where: '' } })], [train, odd({ stay: { kind: 'somethingNew', where: 'Riesa' } })], [line, odd({ toMeters: 0 })]] as const;
+    const all = rows.flatMap(([l, c]) => [-1, 5].flatMap((m) => [doingOf(l, c, t0 + m * min).state, rideFacts(c, l, t0 + m * min, 4, null).way, signText(l, c, t0 + m * min)]));
+    for (const text of all) { expect(text).toMatch(/^[A-Z0-9].{7,}/); expect(text).not.toMatch(/somethingNew|undefined|null|\s$/); }
+    expect(rows.map(([l, c]) => doingOf(l, c, t0 + 5 * min).state)).toEqual(['Flies to Vienna Airport', 'On its way to Vienna Airport', 'Waits for a moment', 'Waits near Riesa', 'Flies to Vienna Airport']);
   });
 
   it('say the same in the ride when it waits for a decision: a plane never stands in the air', () => {
