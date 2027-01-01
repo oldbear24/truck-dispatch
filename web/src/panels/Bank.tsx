@@ -22,18 +22,20 @@ const aboutTrailer: Partial<Record<Transaction['kind'], string>> = { vehicle: 'T
 /** The parts of a line about yards and service trucks, in words. */
 const partName: Record<string, string> = { yard_income: 'Your buildings brought', yard: 'They cost', service_income: 'Paid for the help', service: 'The drive cost' };
 
-const lineKinds: Record<'rail' | 'air', Partial<Record<Transaction['kind'], string>>> = {
+const lineKinds: Record<'rail' | 'air' | 'river', Partial<Record<Transaction['kind'], string>>> = {
   rail: { carrier: 'Locomotive', line_trip: 'Train trip', line_trip_back: 'Train trip cancelled', line_emergency: 'Repair or help for the train', hired_truck: 'Hired trucks', line_order: 'Train order', line_fee: 'Train order given back' },
   air: { carrier: 'Plane', line_trip: 'Flight', line_trip_back: 'Flight cancelled', line_emergency: 'Emergency of the plane', hired_truck: 'Hired vans', line_order: 'Express order', line_fee: 'Express order given back' },
+  river: { carrier: 'Boat', line_trip: 'Boat trip', line_trip_back: 'Boat trip cancelled', line_emergency: 'Help for the boat', hired_truck: 'Hired trucks', line_order: 'Boat order', line_fee: 'Boat order given back' },
 };
 /** What happened on the way. The server only has a word for it. */
 const helpName: Record<string, string> = {
   wait: 'Repaired on the way', hire: 'Another locomotive',
   back: 'Engine fire, it flew back', brno: 'Engine fire, it landed in Brno', goOn: 'Engine fire, it went on', fog: 'It landed in Brno because of fog', storm: 'It landed in Brno because of a thunderstorm',
+  repair: 'Repaired at anchor', tug: 'A tug', shallow: 'A second boat in low water',
 };
 /** Train or plane? An older server does not say it, but sometimes one can see it. */
-const lineOf = ({ line, kind, what }: Pick<Transaction, 'kind' | 'line' | 'what'>): 'rail' | 'air' | undefined =>
-  line ?? (kind === 'line_emergency' && what ? (what === 'wait' || what === 'hire' ? 'rail' : 'air') : kind === 'carrier' && what ? (what.startsWith('Air') ? 'air' : 'rail') : undefined);
+const lineOf = ({ line, kind, what }: Pick<Transaction, 'kind' | 'line' | 'what'>): keyof typeof lineKinds | undefined =>
+  line ?? (kind === 'line_emergency' && what ? (what === 'wait' || what === 'hire' ? 'rail' : what === 'repair' || what === 'tug' || what === 'shallow' ? 'river' : 'air') : kind === 'carrier' && what ? (what.startsWith('Air') ? 'air' : what.startsWith('River') ? 'river' : 'rail') : undefined);
 
 /** What a line is about. Money that comes back has another name than what was paid. */
 export function lineName(transaction: Pick<Transaction, 'kind' | 'amount' | 'trailer' | 'yard'> & Partial<Pick<Transaction, 'line' | 'what'>>): string {

@@ -19,14 +19,16 @@ export interface Line {
   orders: LineOrder[];
   /** The other airport, where a plane lands when it cannot land at its goal. Missing or null for the others. */
   alternate?: LineStop | null;
+  /** Only for a river. */
+  water?: LineWater | null;
   /** What does the first and the last kilometres. Missing means trucks. */
   vehicle?: 'truck' | 'van';
 }
 export interface LineStop { id: string; place: string; city: string; name: string; at: LngLat }
-export interface CarrierModel { id: string; name: string; price: number; maxLoads: number; maxTonnes: number; emptyTonnes: number; fastKmh: number; slowKmh: number; /** Only for a plane. `emptyTonnes` above is 0 then. */ air?: { emptyTonnes: number; tankKg: number; kgPerMinute: number } | null }
+export interface CarrierModel { id: string; name: string; price: number; maxLoads: number; maxTonnes: number; emptyTonnes: number; fastKmh: number; slowKmh: number; /** Only for a plane. `emptyTonnes` above is 0 then. */ air?: { emptyTonnes: number; tankKg: number; kgPerMinute: number } | null; /** Only for a boat: how deep it lies when it is empty, and what each centimetre more carries. */ water?: { emptyCm: number; tonnesPerCm: number } | null }
 export interface Carrier { id: number; number: number; model: string; /** Null on the way. */ stop: string | null; trip: CarrierTrip | null; /** It is being repaired until then. */ busyUntil?: number | null; /** How the trip before has ended. */ last?: LastTrip | null }
 /** `why` is null if it came to its goal. With a storm at the start it never left. */
-export interface LastTrip { from: string; to: string; endsAt: string; why: 'fog' | 'storm' | 'engineFire' | 'stormAtStart' | null; at: number }
+export interface LastTrip { from: string; to: string; endsAt: string; why: 'fog' | 'storm' | 'engineFire' | 'stormAtStart' | 'lowWaterAtStart' | null; at: number }
 export interface CarrierTrip {
   id: number;
   from: string;
@@ -44,7 +46,31 @@ export interface CarrierTrip {
   /** Where it really ends: after a fire or in bad weather at another stop than `to`. */
   endsAt?: string;
   /** It circles over its goal. `until` is when its fuel for waiting ends, and not when the fog does. */
-  hold?: { kind: 'fog' | 'storm'; since: number; until: number } | null;
+  hold?: { kind: 'fog' | 'storm' | 'shallow'; since: number; until: number } | null;
+}
+/** The river on one day of the game. Today and tomorrow are certain. */
+export interface Water {
+  day: number;
+  cm: number;
+  level: 'low' | 'normal' | 'high';
+  /** So much a boat can carry then, without its own weight. */
+  mostTonnes: number;
+  sure: 'now' | 'tomorrow' | 'later';
+  /** Why it is not as on the day before. */
+  because?: 'rain' | 'melt' | 'drought' | 'usual' | null;
+  /** Since the day before, in centimetres. */
+  change?: number;
+  /** Where it has rained or snow has melted on the day before. */
+  regions?: ('bohemia' | 'saxony')[];
+  /** When this day begins, in real time. */
+  startsAt?: number;
+}
+export interface LineWater { today: Water; /** The three days after it. */ next: Water[]; shallow: { name: string; meters: number } }
+export interface WaterRisk { kind: 'shallow' | 'lowWaterAtStart' | 'engineTrouble'; chance: number; costsAtMost: number; lateAtMost: number }
+/** What a plan for a boat has more than one for a train. */
+export interface RiverQuote {
+  water: { start: Water; needsCm: number; /** What could still be loaded. */ roomTonnes: number; crossesAt: number; crossing: Water; /** With so much, it passes the shallow place whatever the weather does. */ safeTonnes: number } | null;
+  risks: WaterRisk[];
 }
 /** The weather as far as one knows it. */
 export interface Outlook { kind: string; day: number; sure: 'now' | 'tomorrow' | 'later' }
@@ -120,6 +146,7 @@ export interface LineQuote {
   /** The cost shared by all loads. Null without a load, and missing on a server that does not send it. */
   perLoad?: number | null;
 }
+export type BoatQuote = LineQuote & RiverQuote;
 /** A plan for a flight: a quote as for a train, and what a plane has more. */
 export type FlightQuote = LineQuote & AirQuote;
 /** What the player has chosen for a trip. For a plane, `departsAt` can be null for "as soon as everything is loaded", and `fuelKg` for the least fuel. */

@@ -4,10 +4,12 @@ import { useDecision } from '../hooks/useDecision';
 import { Link } from '../Link';
 import { cancelTrip, type Carrier, type Line } from './api';
 import { whereIs } from './carrier';
+import { BoatPicture } from './BoatPicture';
 import { PlanePicture } from './PlanePicture';
 import { countBy, pilesAt, strandedAt } from './store';
 import { TrainPicture } from './TrainPicture';
 import { reloadLines } from './useLines';
+import { needs } from './waterWords';
 import { endedText, isOpenQuestion, kindOf, stopName } from './words';
 
 /** One train: where it is, what it carries, and the next thing to do with it. */
@@ -47,7 +49,9 @@ export function CarrierCard({ line, carrier, paint, now, hasOrders, onOrders }: 
           {!trip && <p>Stands at {stopName(line, carrier.stop)}. {carrier.last?.why && `${endedText(carrier.last, line)} `}{store}{more}.{isBusyUntil && ` It is being repaired until ${clock(isBusyUntil)}.`}</p>}
           {trip && !isAway && <p>Leaves {stopName(line, trip.from)} at <b>{clock(trip.departsAt)}</b>, in {duration(trip.departsAt - now)}, with {load}. It is at {stopName(line, trip.to)} at {clock(trip.arrivesAt)}.{coming > 0 && ` ${coming} of the loads ${coming === 1 ? 'is' : 'are'} still on ${coming === 1 ? 'its' : 'their'} way to the ${low}.`}</p>}
           {trip && isUnloading && <p>Is at {stopName(line, goal)} and is being unloaded. You can load it again from <b>{clock(trip.arrivesAt)}</b>.</p>}
-          {trip && isAway && !isUnloading && (trip.hold
+          {trip && isAway && !isUnloading && (trip.hold?.kind === 'shallow'
+            ? <p>Lies near {line.water?.shallow.name}, because the water is too low for it. A second boat takes over what is too much. It goes on at <b>{clock(trip.hold.until)}</b>, and is at {stopName(line, trip.to)} at {clock(trip.arrivesAt)}.</p>
+            : trip.hold
             ? <p>Circles over {stopName(line, trip.to)} with {load}, because there is {trip.hold.kind === 'fog' ? 'fog' : 'a thunderstorm'}. Its fuel for waiting lasts until <b>{clock(trip.hold.until)}</b>. If the weather is not better by then, it lands at {line.alternate?.name ?? 'another airport'}.</p>
             : <p>{goal === trip.to ? 'On its way' : 'Flies'} to {stopName(line, goal)} with {load}{goal !== trip.to && `, and not to ${stopName(line, trip.to)}`}. {isOpenQuestion(broken) ? 'It needs your decision.' : <>It is there at <b>{clock(trip.arrivesAt)}</b>, in {duration(trip.arrivesAt - now)}.{!isPlane && !isMoving && goesOnAt > now && ` It stands still until ${clock(goesOnAt)}.`}</>}</p>)}
         </div>
@@ -56,11 +60,12 @@ export function CarrierCard({ line, carrier, paint, now, hasOrders, onOrders }: 
           {!trip && !hasOrders && <button type="button" className="action" onClick={onOrders}>Take an order</button>}
           {trip && !isAway && <button type="button" className="plain" aria-disabled={isBusy} onClick={() => { if (!isBusy) void cancel(); }}>{isBusy ? 'One moment…' : `Cancel this trip, ${money(trip.cost)} back`}</button>}
           <Link to={{ panel: 'map', carrier: carrier.id }} className="plain">Show on the map</Link>
-          {!trip && !isBusyUntil && ready + onRoad.length === 0 && <Link {...plan} className="quiet">{isPlane ? 'Fly empty' : 'Drive empty'}</Link>}
+          {!trip && !isBusyUntil && ready + onRoad.length === 0 && <Link {...plan} className="quiet">{isPlane ? 'Fly empty' : line.kind === 'boat' ? 'Go empty' : 'Drive empty'}</Link>}
         </div>
       </div>
       <Failed failure={failure} />
       {line.kind === 'train' && <TrainPicture paint={paint} loads={wagons} wagons={model?.maxLoads ?? 0} />}
+      {line.water && model?.water && <BoatPicture paint={paint} loads={wagons} places={model.maxLoads} needsCm={needs(trip?.tonnes ?? 0, model.water)} levelCm={line.water.today.cm} />}
       {isPlane && <PlanePicture paint={paint} loads={wagons} places={model?.maxLoads ?? 0} tank={(trip?.fuelKg ?? 0) / (model?.air?.tankKg ?? 1)} isFlying={isAway && !isUnloading} />}
       {isAway && (
         <div className="way" role="img" aria-label={`It has driven ${kilometres(isBack ? line.meters - meters : meters)} of ${kilometres(line.meters)}`}>

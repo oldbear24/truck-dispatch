@@ -7,6 +7,7 @@ import { Icon } from '../Icon';
 import { Link } from '../Link';
 import { leave } from '../navigation';
 import type { Line, LineOrder, Lines, LineStop } from './api';
+import { BoatPlan } from './BoatPlan';
 import { Broken } from './Broken';
 import { BuyCarrier } from './BuyCarrier';
 import { CarrierCard } from './CarrierCard';
@@ -36,6 +37,7 @@ export function LinesPanel({ address, lines, fleet, balance, paint, now }: Props
             <Link to={{ panel: 'lines', line: line.id }} className="quiet with-icon"><Icon name="back" />Back to the line</Link>
             {line.kind === 'plane'
               ? <FlightPlan key={carrier.id} line={line} carrier={carrier} paint={paint} now={now} onPlanned={onPlanned} />
+              : line.kind === 'boat' ? <BoatPlan key={carrier.id} line={line} carrier={carrier} paint={paint} now={now} onPlanned={onPlanned} />
               : <LoadTrain key={carrier.id} line={line} carrier={carrier} paint={paint} now={now} onPlanned={onPlanned} />}
           </div>
         )}
@@ -63,7 +65,7 @@ function LinePage({ lines, line, fleet, balance, paint, now }: { lines: readonly
         <nav className="line-tabs" aria-label="Trains and planes">
           {lines.map((l) => (
             <Link key={l.id} to={{ panel: 'lines', line: l.id }} aria-current={l === line ? 'page' : undefined}>
-              <Icon name={l.kind === 'plane' ? 'plane' : 'rail'} />
+              <Icon name={kindOf[l.kind].icon} />
               <span><b>{kindOf[l.kind].name}</b><small>{names.city(l.stops[0].city)} to {names.city(l.stops[1].city)}{`, ${stateText(l)}`}</small></span>
             </Link>
           ))}

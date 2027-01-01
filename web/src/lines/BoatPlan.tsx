@@ -1,0 +1,132 @@
+import { useId, useState } from 'react';
+import { sentence } from '../api';
+import { useNames } from '../cities';
+import { Failed } from '../Failed';
+import { clock, kilometres, money, plural } from '../format';
+import { useDecision } from '../hooks/useDecision';
+import { Icon } from '../Icon';
+import { type BoatQuote, type Carrier, type Line, type LineWater, planTrip } from './api';
+import { BoatPicture } from './BoatPicture';
+import './load.css';
+import { Piles } from './Piles';
+import { type Choice, chosenLoads, countBy, fill, type Pile, pilesAt } from './store';
+import { useQuote } from './useQuote';
+import { becauseText, changeText, lastToLeave, levelName, needs, riverTexts, sureText } from './waterWords';
+
+interface Props {
+  line: Line;
+  carrier: Carrier;
+  paint: string;
+  now: number;
+  onPlanned: () => void;
+}
+
+/** The plan for a boat: each load lets it lie deeper, and the river decides how deep it may. All numbers come from the server. */
+export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
+  const names = useNames();
+  const [choice, setChoice] = useState<Choice>(new Map());
+  /** Counted from today. */
+  const [day, setDay] = useState(0);
+  const { run, isBusy: isSending, failure } = useDecision(`line-trip-${carrier.id}`);
+  const model = line.models.find((m) => m.id === carrier.model);
+  const stop = line.stops.find((s) => s.id === carrier.stop);
+  const goal = line.stops.find((s) => s.id !== carrier.stop);
+  const { water } = line;
+  const days = water ? [water.today, ...water.next] : [];
+  const startsAt = days[day]?.startsAt;
+  // A little after the day has begun, so that it is surely the water of that day. In whole minutes, so the plan is not asked for again with each second.
+  const departsAt = day > 0 && startsAt !== undefined ? Math.ceil(Math.max(startsAt, now + line.closesMs) / 60_000 + 1) * 60_000 : null;
+  const piles = stop ? pilesAt(line, stop.id) : [];
+  const closesAt = departsAt === null ? Infinity : departsAt - line.closesMs;
+  const loads = chosenLoads(piles, choice, closesAt);
+  const wish = { loads, departsAt };
+  const { quote, error, isBusy } = useQuote<BoatQuote>(carrier.id, goal ? wish : null, line);
+  if (!stop || !goal || !model?.water || !water) return null;
+
+  const orderOf = new Map(piles.flatMap((p) => [...p.ready, ...p.coming.map((c) => c.id)].map((id) => [id, p.order] as const)));
+  const onBoard = loads.map((id) => ({ cargo: orderOf.get(id)!.cargo, isComing: piles.some((p) => p.coming.some((c) => c.id === id)) }));
+  const start = quote?.water?.start ?? days[day]!;
+  const tonnes = Math.round(loads.reduce((sum, id) => sum + orderOf.get(id)!.tonnes, 0) * 10) / 10;
+  const isDeep = tonnes > start.mostTonnes;
+  const canPlan = quote !== null && !quote.why && !isBusy && !isSending;
+  const plan = async () => {
+    if (!canPlan) return;
+    if (await run([wish, quote.cost], (key) => planTrip(carrier.id, wish, quote.cost, key)) !== undefined) onPlanned();
+  };
+  const fillTo = (maxTonnes: number) => setChoice(fill(piles, { maxLoads: model.maxLoads, maxTonnes, emptyTonnes: 0 }, closesAt));
+  const safe = quote?.water?.safeTonnes;
+  return (
+    <section className="load-train boat-plan" aria-label={`Load boat ${carrier.number}`} aria-busy={isBusy}>
+      <header>
+        <h2>Load boat {carrier.number}</h2>
+        <p className="hint">{names.city(stop.city)}, {stop.name} to {names.city(goal.city)}, {goal.name}. {kilometres(line.meters)}, {line.stops[0] === stop ? 'with the current' : 'against the current'}</p>
+      </header>
+
+      <Days water={water} chosen={day} piles={piles} closesMs={line.closesMs} now={now} onChoose={setDay} />
+
+      <div className="flight-heart">
+        <div className="train-stand">
+          <BoatPicture paint={paint} loads={onBoard} places={model.maxLoads} needsCm={quote?.water?.needsCm ?? needs(tonnes, model.water)} levelCm={start.cm} />
+          <div className="train-scale">
+            <span><b>{loads.length}</b> {loads.length === 1 ? 'load' : 'loads'}</span>
+            <div className={isDeep ? 'scale is-over' : 'scale'} role="meter" aria-label="Weight" aria-valuemin={0} aria-valuemax={start.mostTonnes} aria-valuenow={Math.min(start.mostTonnes, tonnes)} aria-valuetext={`${tonnes} t of ${start.mostTonnes} t`}>
+              <i style={{ width: `${Math.min(100, (tonnes / start.mostTonnes) * 100)}%` }} />
+            </div>
+            <span className={isDeep ? 'is-bad' : undefined}><b>{tonnes.toLocaleString('en-GB')} t</b> of {start.mostTonnes.toLocaleString('en-GB')} t</span>
+          </div>
+          <div className="fuel-choices">
+            <button type="button" className="plain" onClick={() => fillTo(start.mostTonnes)}>As much as the water carries</button>
+            {safe !== undefined && safe < start.mostTonnes && <button type="button" className="plain" onClick={() => fillTo(safe)}>Only {safe.toLocaleString('en-GB')} t, always safe</button>}
+          </div>
+        </div>
+        <div className="sky river-words" aria-live="polite">
+          <h3>On the way</h3>
+          {quote && riverTexts(quote.risks, water, quote.water, tonnes).map((r) => <p key={r.text} className={r.isBad ? 'is-bad' : undefined}>{r.text}</p>)}
+        </div>
+      </div>
+
+      <Piles stop={stop} piles={piles} closesAt={closesAt} choice={choice} free={model.maxLoads - loads.length} late={quote?.late ?? []} kind={line.kind} onChange={setChoice} onFill={() => fillTo(start.mostTonnes)} />
+
+      <footer className="train-bill">
+        <dl>
+          <div><dt>Leaves</dt><dd>{quote ? clock(quote.departsAt) : '…'}</dd></div>
+          <div><dt>Arrives</dt><dd>{quote ? clock(quote.arrivesAt) : '…'}</dd></div>
+          {quote && quote.late.length > 0 && <div><dt>Late</dt><dd className="is-bad">{plural(quote.late.length, 'order')}</dd></div>}
+        </dl>
+        <div className="train-foot">
+          {(quote?.why || error || failure) && <div className="train-notes">{(quote?.why || error) && <p className="notice" role="alert">{error ?? sentence(quote!.why!)}</p>}<Failed failure={failure} /></div>}
+          {quote && !quote.why && loads.length === 0 && <p className="is-empty">Nothing is on board, so this trip earns nothing and costs {money(quote.cost)}.</p>}
+          {quote?.perLoad != null && <p className="each"><span>Costs for each load</span> <b>{money(quote.perLoad)}</b></p>}
+          <button type="button" className={loads.length ? 'action' : 'plain'} aria-disabled={!canPlan} onClick={plan}>{isSending ? 'One moment…' : !quote ? 'Working it out…' : `${loads.length ? 'Start this trip' : 'Go empty'}, ${money(quote.cost)}`}</button>
+        </div>
+      </footer>
+    </section>
+  );
+}
+
+/** The river today and on the next days, beside each other: leave now with less, or wait for more water? */
+function Days({ water, chosen, piles, closesMs, now, onChoose }: { water: LineWater; chosen: number; piles: readonly Pile[]; closesMs: number; now: number; onChoose: (day: number) => void }) {
+  const name = useId();
+  const all = [water.today, ...water.next];
+  const highest = Math.max(...all.map((w) => w.cm));
+  const last = lastToLeave(water, now);
+  return (
+    <fieldset className="departures water-days">
+      <legend>The water of the river. When does it leave?</legend>
+      {all.map((w, i) => {
+        const canLeave = i === 0 || (w.startsAt !== undefined && w.startsAt < last);
+        return (
+          <label key={w.day} className={`is-${w.level}${canLeave ? '' : ' is-off'}`}>
+            <input type="radio" name={name} className="sr-only" checked={chosen === i} disabled={!canLeave} onChange={() => onChoose(i)} />
+            <i className="level"><i style={{ height: `${(w.cm / highest) * 100}%` }} /></i>
+            <span>{i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : `In ${i} game days`}{i > 0 && w.startsAt !== undefined && `, from ${clock(w.startsAt)}`}</span>
+            <b>{w.mostTonnes.toLocaleString('en-GB')} t</b>
+            <span>{levelName[w.level]}, {w.cm} cm{i > 0 && `, ${changeText(w.cm, water.today.cm)}`}</span>
+            <small>{[becauseText(w), sureText(w)].filter(Boolean).join(' ')}</small>
+            {canLeave && <span className="by-then"><Icon name="warehouse" />{i === 0 ? `${plural(countBy(piles, Infinity), 'load')} here or on the way` : `${plural(countBy(piles, w.startsAt! - closesMs), 'load')} here by then`}</span>}
+          </label>
+        );
+      })}
+    </fieldset>
+  );
+}

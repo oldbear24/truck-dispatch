@@ -75,6 +75,7 @@ function PileLine({ pile, closesAt, chosen, free, isLate, kind, onChange }: { pi
           <button type="button" className="tool" aria-label={`One load of ${what} less`} aria-disabled={chosen === 0} onClick={() => { if (chosen > 0) onChange(chosen - 1); }}><Icon name="out" /></button>
           <output><b>{chosen}</b> of {there}</output>
           <button type="button" className="tool" aria-label={`One load of ${what} more`} aria-disabled={chosen >= most} onClick={() => { if (chosen < most) onChange(chosen + 1); }}><Icon name="in" /></button>
+          {there > 10 && <button type="button" className="plain" aria-label={`Five loads of ${what} more`} aria-disabled={chosen >= most} onClick={() => { if (chosen < most) onChange(Math.min(most, chosen + 5)); }}>+5</button>}
           <button type="button" className="plain" aria-disabled={chosen >= most} onClick={() => { if (chosen < most) onChange(most); }}>All</button>
         </div>
       ) : <div className="stepper is-none">Not here yet</div>}

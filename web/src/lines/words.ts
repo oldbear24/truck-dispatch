@@ -1,15 +1,16 @@
 import { clock, money, plural } from '../format';
 import { cargoName } from '../freight';
 import type { Text } from '../happenings';
+import type { IconName } from '../Icon';
 import { listText } from '../names';
 import { isStranded } from './store';
 import type { Carrier, Emergency, LastTrip, Line, LineLoad, LineOrder } from './api';
 
-interface Kind { /** One of them. */ name: string; low: string; /** What one buys. */ model: string; /** What carries one load. */ slot: string; stop: string }
+interface Kind { /** One of them. */ name: string; low: string; /** What one buys. */ model: string; /** What carries one load. */ slot: string; stop: string; icon: IconName }
 export const kindOf: Record<Line['kind'], Kind> = {
-  train: { name: 'Train', low: 'train', model: 'train', slot: 'wagon', stop: 'terminal' },
-  plane: { name: 'Plane', low: 'plane', model: 'plane', slot: 'place', stop: 'airport' },
-  boat: { name: 'Boat', low: 'boat', model: 'boat', slot: 'place', stop: 'port' },
+  train: { name: 'Train', low: 'train', model: 'train', slot: 'wagon', stop: 'terminal', icon: 'rail' },
+  plane: { name: 'Plane', low: 'plane', model: 'plane', slot: 'place', stop: 'airport', icon: 'plane' },
+  boat: { name: 'Boat', low: 'boat', model: 'boat', slot: 'place', stop: 'port', icon: 'port' },
 };
 
 /** The stages of a load on its way, in their order. */
@@ -38,8 +39,8 @@ export function lastAt({ items }: Pick<LineOrder, 'items'>, state: 'toStop' | 't
 
 export const goodsOf = ({ cargo, loads, tonnes }: Pick<LineOrder, 'cargo' | 'loads' | 'tonnes'>) => `${cargoName(cargo)}, ${plural(loads, 'load')} of ${tonnes} t`;
 
-/** What the switch in the bar says: "Train", or "Train, plane" if there are both. */
-export const linesName = (lines: readonly Pick<Line, 'kind'>[]): string => lines.map((l, i) => (i ? kindOf[l.kind].low : kindOf[l.kind].name)).join(', ') || 'Train';
+/** What the switch in the bar says: "Train", "Train, plane", and with the boat there is no room for all. */
+export const linesName = (lines: readonly Pick<Line, 'kind'>[]): string => lines.length > 2 ? `${kindOf[lines[0]!.kind].name} & more` : lines.map((l, i) => (i ? kindOf[l.kind].low : kindOf[l.kind].name)).join(', ') || 'Train';
 /** A few words about all of one kind, for the tab. */
 export function stateText({ kind, carriers }: Pick<Line, 'kind' | 'carriers'>): string {
   const { low } = kindOf[kind];
@@ -55,6 +56,8 @@ export function choiceText({ id, endsAt }: Emergency['choices'][number], line: P
     case 'back': return endsAt ? `Fly back to ${stopName(line, endsAt)}` : 'Fly back';
     case 'brno': return `Land at ${stopName(line, endsAt ?? line.alternate?.id ?? null)}`;
     case 'goOn': return 'Go on with one engine';
+    case 'repair': return 'Anchor and repair it';
+    case 'tug': return 'Call a tug';
     default: return id;
   }
 }
@@ -73,6 +76,7 @@ export function endedText({ why, to }: LastTrip, line: Pick<Line, 'stops' | 'alt
     case 'fog': return `It could not land at ${stopName(line, to)} because of the fog.`;
     case 'storm': return `It could not land at ${stopName(line, to)} because of a thunderstorm.`;
     case 'engineFire': return 'One of its engines was on fire on the way.';
+    case 'lowWaterAtStart': return 'The water was too low for it, and you got all your money back.';
     case 'stormAtStart': return 'A thunderstorm kept it on the ground, and you got all your money back.';
     default: return '';
   }
@@ -93,6 +97,8 @@ export function lineNews(before: readonly Line[], now: readonly Line[]): Text[] 
       const hold = c.trip?.hold;
       if (isOpenQuestion(emergency) && !was?.trip?.emergency) {
         news.push({ truck, title: emergencyTitle(name, emergency), detail: `${isFire(emergency) ? 'Nobody is hurt. ' : ''}It needs your decision until ${clock(emergency.decideUntil)}.`, isBad: true, links });
+      } else if (hold?.kind === 'shallow') {
+        if (!was?.trip?.hold) news.push({ truck, title: `${name} lies too deep for the water`, detail: `A second boat takes over what is too much. It goes on at ${clock(hold.until)}.`, links });
       } else if (hold && !was?.trip?.hold) {
         news.push({ truck, title: `${name} waits over its goal`, detail: `There is ${hold.kind === 'fog' ? 'fog' : 'a thunderstorm'} at ${stopName(line, c.trip!.to)}. Its fuel for waiting lasts until ${clock(hold.until)}.`, links });
       } else if (was?.trip && !c.trip && c.stop) {
@@ -102,7 +108,9 @@ export function lineNews(before: readonly Line[], now: readonly Line[]): Text[] 
         if (c.stop === was.trip.to) {
           news.push({ truck, title: `${name} has arrived`, detail: n ? `${loads} in the store at ${place} now.` : `It stands at ${place} now.`, links });
         } else if (c.last && c.last.at !== was.last?.at) {
-          news.push(c.last.why === 'stormAtStart'
+          news.push(c.last.why === 'lowWaterAtStart'
+            ? { truck, title: `${name} could not leave`, detail: `The water is too low for it. You got all your money back${n ? `, and ${loads} in the store again` : ''}.`, isBad: true, links }
+            : c.last.why === 'stormAtStart'
             ? { truck, title: `${name} could not take off`, detail: `There is a thunderstorm at ${place}. You got all your money back${n ? `, and ${loads} in the store again` : ''}.`, isBad: true, links }
             : { truck, title: `${name} has landed at ${place}`, detail: `${endedText(c.last, line)} ${n ? `${loads} in the store there now.` : ''}`.trim(), isBad: true, links });
         }
