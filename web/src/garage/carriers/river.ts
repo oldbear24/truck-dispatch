@@ -1,7 +1,7 @@
 import type { Kit, Point, Vec } from '../models/kit';
 import { bright, chrome, dark, iron, plastic, steel, white } from '../models/looks';
 import type { CarrierLook } from './look';
-import { carrierParts, heldOn } from './look';
+import { carrierParts, heldOn, onDeck } from './look';
 import { darkWindow } from './window';
 
 // A river barge of 80 m with its bridge and its home at the back. It looks along X, and the water is at 0.
@@ -49,8 +49,8 @@ function addHull(b: Kit, look: CarrierLook): void {
       for (let i = 0; i < 6; i++) b.box([0.2, 0.05, 0.02], [27.5, 0.35 + i * 0.18, half + 0.015], '#f2f4f5', plastic);
     });
     b.picture({ kind: 'text', text: look.name, style: 'bare', colours: ['#00000000', '#ffffff'] }, [3.4, 0.72], [33.1, 1.35, 4.42], [0.985, 0.04, -0.17], [0, 1, 0]);
-    b.picture({ kind: 'text', text: look.company, style: 'bare', colours: ['#00000000', '#ffffff'] }, [9, 0.9], [4, 0.86, half + 0.02], [1, 0, 0], [0, 1, 0]);
-    b.picture({ kind: 'text', text: look.registration, style: 'bare', colours: ['#00000000', '#ffffff'] }, [2.3, 0.36], [-31.6, 0.95, half + 0.02], [1, 0, 0], [0, 1, 0]);
+    b.picture({ kind: 'text', text: look.company, style: 'bare', colours: ['#00000000', '#ffffff'] }, [12.6, 1.2], [-5, 0.84, half + 0.02], [1, 0, 0], [0, 1, 0]);
+    b.picture({ kind: 'text', text: look.registration, style: 'bare', colours: ['#00000000', '#ffffff'] }, [3.2, 0.5], [-31.6, 0.95, half + 0.02], [1, 0, 0], [0, 1, 0]);
   });
   // The stern with its name and the home port
   b.faces([[[-40, sheer(-40), -2.2], [-38.2, 0.25, -1.9], [-38.2, 0.25, 1.9], [-40, sheer(-40), 2.2]]], ...b.paint());
@@ -81,6 +81,9 @@ function addLoads(b: Kit, loads: readonly string[]): void {
   });
 }
 
+/** How much higher the bridge stands with so many containers on board: with a second layer, the windows have to be above it. */
+export const bridgeLift = (containers: number): number => (containers > onDeck / 2 ? 2.6 : 0);
+
 function addHouse(b: Kit, look: CarrierLook): void {
   const cream = '#f3efe4';
   // The home of the crew, half below the deck
@@ -91,7 +94,17 @@ function addHouse(b: Kit, look: CarrierLook): void {
     b.fine(() => { b.box([0.75, 1.5, 0.03], [-30, deck + 0.1, 4.06], '#8a5a34', plastic); b.rod(0.05, 0.05, [-29.75, deck + 0.85, 4.1], 'z', bright, chrome, 8); });
   });
   // The bridge, with windows to all sides
-  const [x, y] = [-31.9, deck + 2.06];
+  // It is lifted when the containers in front of it would hide the river, as on real boats.
+  const lift = bridgeLift(heldOn(look.loads ?? []).length);
+  const [x, y] = [-31.9, deck + 2.06 + lift];
+  if (lift) {
+    b.mirrored(() => b.rod(0.2, lift + 0.1, [x - 0.9, y - lift / 2, 1.5], 'y', bright, chrome, 14));
+    b.block([1.6, lift, 1.7], [x + 0.6, y - lift, 0], '#59636c', steel, 0.05);
+    b.fine(() => {
+      for (const z of [-0.28, 0.28]) b.rod(0.03, lift + 0.5, [x - 2.25, y - lift / 2 + 0.2, z], 'y', bright, chrome, 6);
+      for (let step = 0.25; step < lift + 0.4; step += 0.3) b.rod(0.02, 0.56, [x - 2.25, y - lift + step, 0], 'z', bright, chrome, 6);
+    });
+  }
   b.block([4.2, 0.95, 5], [x, y, 0], cream, { gloss: 0.4 }, 0.08);
   b.block([4, 1.15, 4.8], [x, y + 0.95, 0], '#2a343c', { gloss: 0.5 }, 0.05);
   b.block([4.9, 0.2, 5.7], [x, y + 2.1, 0], look.main, { gloss: 0.6 }, 0.06);

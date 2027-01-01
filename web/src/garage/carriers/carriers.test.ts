@@ -61,4 +61,10 @@ describe('a carrier', () => {
     expect(many.filter((l) => l === 'salt')).toHaveLength(6);
     expect(corners(many)).toBe(corners([...many, ...many]));
   });
+  it('lifts the bridge of a boat over its containers, but not over an empty hold', () => {
+    const top = (count: number) => buildCarrier({ ...plainLook.boat, loads: Array(count).fill('#ff0000') }).body.position.reduce((most, v, i) => (i % 3 === 1 ? Math.max(most, v) : most), -Infinity);
+    expect(top(12)).toBeCloseTo(top(0));
+    expect(top(13)).toBeGreaterThan(top(12) + 2);
+    expect(top(24)).toBeCloseTo(top(13));
+  });
 });
