@@ -22,8 +22,8 @@ const (
 )
 
 var (
-	errNoStore      = errors.New("there is no energy store that works on this land")
-	errEnergyComes  = errors.New("an order is on its way already, so wait until it is there")
+	ErrNoStore      = errors.New("there is no energy store that works on this land")
+	ErrEnergyComes  = errors.New("an order is on its way already, so wait until it is there")
 	errWholeBuckets = Invalid(fmt.Sprintf("order %d or more", leastEnergy))
 )
 
@@ -153,12 +153,12 @@ func (g *Game) OrderEnergy(ctx context.Context, companyID, landID, amount int64,
 			return 0, err
 		}
 		if !isAwake {
-			return 0, errNoStore
+			return 0, ErrNoStore
 		}
 		offer, _ := g.energyOffer(l, x.stop, s.level)
 		switch {
 		case s.comes != nil:
-			return 0, errEnergyComes
+			return 0, ErrEnergyComes
 		case amount < leastEnergy:
 			return 0, errWholeBuckets
 		case amount > s.room():
