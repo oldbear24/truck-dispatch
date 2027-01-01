@@ -25,18 +25,13 @@ func (p *CarrierPlan) meters() float64 {
 
 func (l line) hasOwnWay(from string) bool { return from == l.stops[0] || from == l.stops[1] }
 
-// energyShare is how much of what the kilometres cost is energy, as long as that has no price of its own.
-const energyShare = 0.5
-
 // withCrew puts the people of a trip into its price, and returns how long it really moves, in game time.
+// What their habits change about the energy is in the price of that already.
 func (p *CarrierPlan) withCrew(game time.Duration) time.Duration {
-	c := p.Crew
-	if p.line.kind.Air == nil {
-		c.energy = wholeEuros(sim.Money(math.Round(float64(p.line.kind.Cost(p.line.way.Meters, len(p.loads))-p.line.kind.PerTrip) * energyShare * (c.factors.Energy - 1))))
-		p.Cost += c.energy
-	}
+	c, e, costs := p.Crew, p.Energy, p.line.kind.Machine.Energy.Costs
 	p.Cost += c.adds
-	c.Saves = -c.adds - c.energy
+	less := int(math.Round(float64(e.Needs) * (1/c.factors.Energy - 1)))
+	c.Saves = costs(max(less, 0), e.Per100) - costs(max(-less, 0), e.Per100) - c.adds
 	return time.Duration(float64(game) * c.factors.Time)
 }
 

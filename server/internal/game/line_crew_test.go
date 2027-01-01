@@ -40,7 +40,9 @@ func TestHiredPeopleChangeNothing(t *testing.T) {
 	w := newLines(t)
 	id, _, _ := w.plannedTrain()
 	v := w.rail(w.ours).Carriers[0]
-	if want := sim.Train.Cost(w.rail(w.ours).Meters, 4); v.Trip.Cost != want || len(v.Crew) != 2 || len(v.Trip.Crew) != 2 {
+	var energy int64
+	w.scan(&energy, `SELECT energy_cost FROM carrier_trip`)
+	if want := sim.Train.Cost(w.rail(w.ours).Meters, 4) + sim.Money(energy); v.Trip.Cost != want || len(v.Crew) != 2 || len(v.Trip.Crew) != 2 {
 		t.Errorf("the trip costs %d, want %d: %+v", v.Trip.Cost, want, v)
 	}
 	for i, s := range v.Trip.Crew {
@@ -51,7 +53,7 @@ func TestHiredPeopleChangeNothing(t *testing.T) {
 	w.ok(w.CancelCarrierTrip(t.Context(), w.ours, id, key(70)))
 	p, err := w.QuoteCarrier(t.Context(), w.ours, id, leaves(nil, w.rail(w.ours).Departures[1]))
 	w.ok(err)
-	if p.Crew.Saves != 0 || p.Crew.OwnAt != nil || p.Crew.AtAnchorMs != 0 || p.Crew.Seats[0].Price != p.Crew.Seats[0].HiredPrice || p.Cost != sim.Train.Cost(w.rail(w.ours).Meters, 0) {
+	if p.Crew.Saves != 0 || p.Crew.OwnAt != nil || p.Crew.AtAnchorMs != 0 || p.Crew.Seats[0].Price != p.Crew.Seats[0].HiredPrice || p.Cost != sim.Train.Cost(w.rail(w.ours).Meters, 0)+p.Energy.Price {
 		t.Errorf("quote = %+v", p.Crew)
 	}
 	if _, err := w.QuoteCarrier(t.Context(), w.ours, id, CarrierOrder{DepartsAt: p2(p.DepartsAt), AtAnchor: true}); !errors.As(err, new(Invalid)) {
@@ -60,6 +62,9 @@ func TestHiredPeopleChangeNothing(t *testing.T) {
 }
 
 func p2(v int64) *int64 { return &v }
+
+// roughly is for two amounts that only differ because energy comes in whole units.
+func roughly(a, b sim.Money) bool { return max(a-b, b-a) <= 25*sim.Euro }
 
 // From the advert to the first trip, and the rest after it.
 func TestAnOwnCrewOnATrain(t *testing.T) {
@@ -122,8 +127,14 @@ func TestAnOwnCrewOnATrain(t *testing.T) {
 	at := dep[slices.IndexFunc(dep, func(d int64) bool { return d > *m.ReadyAt })]
 	p, err := w.QuoteCarrier(ctx, w.ours, id, leaves(ids(o, "inStore"), at))
 	w.ok(err)
-	usual := sim.Train.Cost(w.rail(w.ours).Meters, 4)
-	if s := p.Crew.Seats; s[0].Member == nil || s[1].Member == nil || s[0].Price >= s[0].HiredPrice || p.Crew.Saves != usual-p.Cost || p.Crew.Saves < 200*sim.Euro || p.Crew.OwnAt != nil {
+	w.ok(w.SetCrew(ctx, w.ours, id, "driver1", nil, key(40)))
+	w.ok(w.SetCrew(ctx, w.ours, id, "driver2", nil, key(41)))
+	hired, err := w.QuoteCarrier(ctx, w.ours, id, leaves(ids(o, "inStore"), at))
+	w.ok(err)
+	w.ok(w.SetCrew(ctx, w.ours, id, "driver1", &one, key(42)))
+	w.exec(`UPDATE crew_member SET carrier_id = $2, seat = 'driver2', city_id = NULL WHERE id = $1`, two, id)
+	usual := hired.Cost
+	if s := p.Crew.Seats; s[0].Member == nil || s[1].Member == nil || s[0].Price >= s[0].HiredPrice || !roughly(p.Crew.Saves, usual-p.Cost) || p.Crew.Saves < 200*sim.Euro || p.Crew.OwnAt != nil {
 		t.Fatalf("with both: %d instead of %d, %s", p.Cost, usual, asJSON(p.Crew))
 	}
 	cash = w.cash()
@@ -240,7 +251,7 @@ func TestAnOwnCrewInAPlane(t *testing.T) {
 	w.joins(id, "firstOfficer", "firstOfficer", "saver")
 	own, err := w.QuoteCarrier(t.Context(), w.ours, id, CarrierOrder{Loads: ids(o, "toStop")})
 	w.ok(err)
-	if own.Fuel.WayKg >= usual.Fuel.WayKg || own.Fuel.ReserveKg != usual.Fuel.ReserveKg || own.Crew.Saves != usual.Cost-own.Cost || own.Crew.Saves < 300*sim.Euro || own.ArrivesAt <= usual.ArrivesAt {
+	if own.Fuel.WayKg >= usual.Fuel.WayKg || own.Fuel.ReserveKg != usual.Fuel.ReserveKg || !roughly(own.Crew.Saves, usual.Cost-own.Cost) || own.Crew.Saves < 300*sim.Euro || own.ArrivesAt <= usual.ArrivesAt {
 		t.Errorf("with hired people %d for %+v, with own ones %d for %+v, %s", usual.Cost, usual.Fuel, own.Cost, own.Fuel, asJSON(own.Crew))
 	}
 	flights, order := 0, CarrierOrder{Loads: ids(o, "toStop")}

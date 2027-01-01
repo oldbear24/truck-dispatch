@@ -12,16 +12,14 @@ import (
 
 // AirRules is what a kind of line has in the air.
 type AirRules struct {
-	MostTonnes  float64 // at the take-off, with everything
-	EmptyTonnes float64
-	TankKg      int
-	KgPerMinute float64 // of game time
-	Kmh         float64
-	UpAndDown   time.Duration // for the take-off and the landing together
-	Reserve     time.Duration // that always is left, on top of the way to the other airport
-	PerKg       Money
-
-	LandElsewhere Money // the fee of the other airport
+	MostTonnes    float64 // at the take-off, with everything
+	EmptyTonnes   float64
+	TankKg        int
+	KgPerMinute   float64 // of game time
+	Kmh           float64
+	UpAndDown     time.Duration // for the take-off and the landing together
+	Reserve       time.Duration // that always is left, on top of the way to the other airport
+	LandElsewhere Money         // the fee of the other airport
 }
 
 func express(ids ...string) (list []Cargo) {
@@ -34,15 +32,15 @@ func express(ids ...string) (list []Cargo) {
 var Plane = LineKind{
 	ID:     "plane",
 	Models: []CarrierModel{{ID: "air_1", Name: "Air 1", Price: 180_000 * Euro, MaxLoads: 8, MaxTonnes: 8.6, Fast: 370, Slow: 370}},
-	Closes: 30 * time.Minute, Unload: 30 * time.Minute, PerTrip: 1_400 * Euro,
-	Vehicle: Van,
+	Closes: 30 * time.Minute, Unload: 30 * time.Minute, PerTrip: 1_300 * Euro,
+	Vehicle: Van, Look: planeLook, Machine: planeMachine,
 	Orders: LineOrders{Goods: express("small_parcels", "flowers", "medicine", "tools", "spare_parts"), Open: 5, NewAfter: time.Hour, DueIn: 10 * time.Hour, Waits: [2]time.Duration{6 * time.Hour, 12 * time.Hour},
 		Loads: [2]int{1, 6}, Tonnes: [2]float64{0.3, 1.2}, EasyLoads: 2, EasyTonnes: 0.6, Step: 0.1, PerLoad: 900 * Euro, PerTonne: 900 * Euro},
 	Hire: HiredVehicle{PerLoad: 35 * Euro, PerKm: 120, Comes: 30 * time.Minute, Loads: 20 * time.Minute},
-	Air: &AirRules{MostTonnes: 8.6, EmptyTonnes: 5, TankKg: 1_600, KgPerMinute: 5, Kmh: 370, UpAndDown: 10 * time.Minute, Reserve: 30 * time.Minute, PerKg: 120,
+	Air: &AirRules{MostTonnes: 8.6, EmptyTonnes: 5, TankKg: 1_600, KgPerMinute: 5, Kmh: 370, UpAndDown: 10 * time.Minute, Reserve: 30 * time.Minute,
 		LandElsewhere: 600 * Euro},
 	Repair: 3 * time.Hour,
-	Emergency: LineEmergency{Kind: "engineFire", OneOf: 3, Waits: 20 * time.Minute, WaitsReal: 90 * time.Second, Choices: []LineChoice{
+	Emergency: LineEmergency{Kind: "engineFire", Waits: 20 * time.Minute, WaitsReal: 90 * time.Second, Choices: []LineChoice{
 		{ID: "back", Price: 900 * Euro, Ends: AtStart},
 		{ID: "brno", Price: 900 * Euro, Ends: AtAlternate},
 		{ID: "goOn", Price: 2_500 * Euro, Nearest: 900 * Euro, Slow: 1.6},
@@ -65,14 +63,17 @@ func (a AirRules) Kg(kg float64) int {
 
 // Fuel is what a flight needs at least: for the way itself, and the reserve, which is enough to fly from
 // the goal to the other airport and some time more. Nobody waits with the reserve.
-func (a AirRules) Fuel(way, elsewhere float64) (wayKg, reserveKg int) {
-	wayKg = a.kg(a.Flight(way))
-	return wayKg, a.kg(a.Flight(way)+a.Flight(elsewhere)+a.Reserve) - wayKg
+// The last number is how much more it burns than usual, such as 1.1.
+func (a AirRules) Fuel(way, elsewhere, more float64) (wayKg, reserveKg int) {
+	times := func(d time.Duration) time.Duration { return time.Duration(float64(d) * more) }
+	wayKg = a.kg(times(a.Flight(way)))
+	return wayKg, a.kg(times(a.Flight(way)+a.Flight(elsewhere)+a.Reserve)) - wayKg
 }
 
-// Most is how much fuel goes into the plane together with some tonnes of loads.
-func (a AirRules) Most(tonnes float64) int {
-	return max(0, min(a.TankKg, int(math.Floor((a.MostTonnes-a.EmptyTonnes-tonnes)*1000/fuelStep+1e-6))*fuelStep))
+// Most is how much fuel goes into the plane together with some tonnes of loads, if bad parts make the
+// limit some tonnes less.
+func (a AirRules) Most(tonnes, less float64) int {
+	return max(0, min(a.TankKg, int(math.Floor((a.MostTonnes-less-a.EmptyTonnes-tonnes)*1000/fuelStep+1e-6))*fuelStep))
 }
 
 // CanWait is how long a plane can circle over its goal with some fuel more than the least.

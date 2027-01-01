@@ -122,7 +122,7 @@ func TestALargeOrderGoesInParts(t *testing.T) {
 	for _, r := range p.Risks {
 		kinds = append(kinds, fmt.Sprint(r.Kind, " ", r.Chance, " ", r.CostsAtMost))
 	}
-	if got := strings.Join(kinds, ", "); got != "shallow 0 0, lowWaterAtStart 0 0, engineTrouble 33 200000" || p.Water.RoomTonnes != 12 || p.Water.NeedsCm != 188 || p.Kmh != 12 || p.Cost != 2_830*sim.Euro {
+	if got := strings.Join(kinds, ", "); got != "shallow 0 0, lowWaterAtStart 0 0, engineTrouble 5 200000" || p.Water.RoomTonnes != 12 || p.Water.NeedsCm != 188 || p.Kmh != 12 || p.Cost != 1_430*sim.Euro+p.Energy.Price {
 		t.Errorf("plan = %+v, water %+v, risks %s", p, p.Water, got)
 	}
 	x, hold := w.sails()

@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"cmp"
 	"math/rand/v2"
 	"slices"
 	"testing"
@@ -164,6 +165,116 @@ func TestNightsAtAnchor(t *testing.T) {
 	} {
 		if until, is := AtAnchor(x.at, AnchorFor); is != x.is || is && !until.Equal(x.until) || !NextAnchor(x.at).Equal(x.next) {
 			t.Errorf("at %v: %v, %v, and then %v", x.at, until, is, NextAnchor(x.at))
+		}
+	}
+}
+
+// Somebody careful, somebody normal and somebody careless find their people and make the same 100 trips
+// with them, each one as soon as possible. Whoever is too tired stays in the seat, and a hired person
+// does the work. Nobody has less than a company with hired people only, and good people are worth it.
+func TestThreePlayersAndTheirCrews(t *testing.T) {
+	const trips, companies = 100, 150
+	usual := StandardRates.WagePerHour
+	for _, tc := range []struct {
+		kind    LineKind
+		meters  int64
+		loads   float64
+		tonnes  float64 // of each, with what comes along
+		care    Money   // for the parts, with each trip
+		between time.Duration
+	}{
+		{Train, 694_523, 12, 34, 441 * Euro, 3 * time.Hour}, {Plane, 291_047, 3.5, 0.75, 491 * Euro, 90 * time.Minute}, {Boat, 287_468, 30, 25, 371 * Euro, 8 * time.Hour},
+	} {
+		rules, m := tc.kind.Crew(), tc.kind.Machine
+		tonnes := tc.loads * tc.tonnes
+		var moves time.Duration
+		if a := tc.kind.Air; a != nil {
+			moves = a.Flight(float64(tc.meters))
+		} else {
+			kmh := tc.kind.Models[0].Speed(tonnes)
+			if w := tc.kind.Water; w != nil {
+				kmh = w.Kmh
+			}
+			moves = time.Duration(float64(tc.meters) / 1000 / kmh * float64(time.Hour))
+		}
+		energy := func(f float64) Money {
+			if a := tc.kind.Air; a != nil {
+				return m.Energy.Costs(int(float64(a.kg(moves))*f), m.Energy.Price)
+			}
+			return m.Energy.Costs(m.Energy.Needs(tc.meters, tonnes, moves, f), m.Energy.Price)
+		}
+		// worth is what a player can know about an applicant.
+		worth := func(r CrewRole, s CrewSeat, a CrewApplicant) float64 {
+			p := CrewPerson{Wage: a.Wage, Traits: a.Traits}
+			f := p.Factors(false)
+			return -float64(p.Pays(r, usual, rules.Hours(s, moves, false), false)) - s.Part*((f.Energy-1)*float64(energy(1))+(f.Wear-1)*float64(tc.care))
+		}
+		var saves [3]float64
+		names := []string{"careful", "normal", "careless"}
+		ownShare := 0.0
+		for who := range names {
+			rng := rand.New(rand.NewPCG(7, 8))
+			for range companies {
+				people, duty := map[string]CrewPerson{}, map[string]CrewDuty{}
+				var spent Money
+				hire := func() {
+					for _, s := range rules.Seats {
+						r, _ := CrewRoleByID(s.Role)
+						list := CrewInterview(rng, r)
+						spent += r.Advert
+						best := list[0]
+						if who == 1 && list[1].Wage < best.Wage { // only looks at the wage of two of them
+							best = list[1]
+						}
+						if who == 0 {
+							best = slices.MaxFunc(list, func(a, b CrewApplicant) int { return cmp.Compare(worth(r, s, a), worth(r, s, b)) })
+							if worth(r, s, best) < worth(r, s, CrewApplicant{Wage: 100}) { // nobody of them is good, so it needs another advert
+								again := CrewInterview(rng, r)
+								spent += r.Advert
+								best = slices.MaxFunc(append(again, best), func(a, b CrewApplicant) int { return cmp.Compare(worth(r, s, a), worth(r, s, b)) })
+							}
+						}
+						people[s.ID], duty[s.ID] = CrewPerson{Wage: best.Wage, Traits: append(best.Traits, best.Hidden)}, CrewDuty{}
+					}
+				}
+				hire()
+				at := time.Date(2027, 1, 4, 12, 0, 0, 0, time.UTC)
+				for i := range trips {
+					if who == 2 && i > 0 && i%25 == 0 { // all of them have to go, for no reason
+						hire()
+					}
+					if tc.kind.Every > 0 {
+						at = at.Add(tc.kind.Every - time.Nanosecond).Truncate(tc.kind.Every)
+					}
+					there := map[string]CrewPerson{}
+					for _, s := range rules.Seats {
+						r, _ := CrewRoleByID(s.Role)
+						hours := rules.Hours(s, moves, false)
+						spent -= r.Hired(hours) // that is in the price of every trip
+						p := people[s.ID]
+						if !rules.CanWork(duty[s.ID], at, hours) {
+							spent += r.Hired(hours)
+							continue
+						}
+						spent += p.Pays(r, usual, hours, IsNight(at))
+						there[s.ID] = p
+						if rules.Most > 0 {
+							duty[s.ID] = CrewDuty{rules.At(duty[s.ID], at) + hours, at.Add(moves + tc.kind.Unload)}
+						}
+						p.Knows++
+						people[s.ID] = p
+						ownShare += 1 / float64(len(names)*companies*trips*len(rules.Seats))
+					}
+					f := rules.OfSeats(there, false, IsNight(at))
+					spent += energy(f.Energy) - energy(1) + Money((f.Wear-1)*float64(tc.care))
+					at = at.Add(moves + tc.kind.Unload + tc.between)
+				}
+				saves[who] -= float64(spent) / 100 / trips / companies
+			}
+		}
+		t.Logf("%s: own people sit in %.0f%% of the seats. Less than with hired people, for each trip: careful EUR %.0f, normal EUR %.0f, careless EUR %.0f", tc.kind.ID, 100*ownShare, saves[0], saves[1], saves[2])
+		if saves[0] <= saves[1] || saves[1] <= saves[2] || saves[2] <= 0 {
+			t.Errorf("%s: %v", tc.kind.ID, saves)
 		}
 	}
 }

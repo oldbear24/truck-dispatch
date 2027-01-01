@@ -142,22 +142,23 @@ func TestTheWholeLoopOfAPlane(t *testing.T) {
 	w.ok(err)
 	closes := w.Game.clock.Real(30 * time.Minute).Milliseconds()
 	if p.Why != nil || p.DepartsAt < *o.Items[0].ArrivesAt+closes || p.DepartsAt > *o.Items[0].ArrivesAt+closes+2 || p.Fuel.Kg != 590 || p.Fuel.LeastKg != 590 || p.Fuel.WayKg+p.Fuel.ReserveKg != 590 || p.Fuel.WaitsMs != 0 ||
-		p.Cost != 2_108*sim.Euro || p.Weight.Tonnes != float64(int(100*(5+2*o.Tonnes+0.59)+0.5))/100 || p.Weather.Goal.Kind != sim.Clear || p.Weather.Goal.Sure != "now" {
+		p.Cost != 1_300*sim.Euro || p.Energy.Buys != 0 || p.Energy.Needs != p.Fuel.WayKg || p.Energy.Left != 590-p.Fuel.WayKg || p.Weight.Tonnes != float64(int(100*(5+2*o.Tonnes+0.59)+0.5))/100 || p.Weather.Goal.Kind != sim.Clear || p.Weather.Goal.Sure != "now" {
 		t.Fatalf("plan = %+v, fuel %+v, weight %+v, weather %+v", p, p.Fuel, p.Weight, p.Weather)
 	}
 	var kinds []string
 	for _, r := range p.Risks {
 		kinds = append(kinds, fmt.Sprint(r.Kind, " ", r.Chance))
 	}
-	if got := strings.Join(kinds, ", "); got != "fog 0, storm 0, stormAtStart 0, engineFire 33" {
+	if got := strings.Join(kinds, ", "); got != "fog 0, storm 0, stormAtStart 0, engineFire 5" {
 		t.Errorf("the risks of a clear day: %s", got)
 	}
 	// What is not possible still has its numbers.
+	w.exec(`UPDATE carrier SET tank = 100`) // nobody pumps out what is in it already
 	for _, x := range []struct {
 		o   CarrierOrder
 		why string
 	}{
-		{CarrierOrder{Loads: loads, FuelKg: new(500)}, "for this flight, it needs at least 590 kg of fuel"},
+		{CarrierOrder{Loads: loads, FuelKg: new(500)}, "for this trip, it needs at least 590 kg of fuel"},
 		{CarrierOrder{Loads: loads, FuelKg: new(1_610)}, "its tank only takes 1600 kg of fuel"},
 		{CarrierOrder{Loads: loads, DepartsAt: new(int64(5))}, ErrDeparted.Error()},
 		{CarrierOrder{Loads: loads, DepartsAt: new(w.clock.now().Add(13 * time.Hour).UnixMilli())}, "nobody knows the weather so far ahead, so choose an earlier departure"},
@@ -169,6 +170,7 @@ func TestTheWholeLoopOfAPlane(t *testing.T) {
 			t.Errorf("%+v was planned: %v", x.o, err)
 		}
 	}
+	w.exec(`UPDATE carrier SET tank = 590`)
 	if _, err := w.QuoteCarrier(ctx, w.rival, id, CarrierOrder{Loads: loads}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("the rival asks for our plane: %v", err)
 	}

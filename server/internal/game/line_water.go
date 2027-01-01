@@ -242,12 +242,12 @@ func (g *Game) lineWater(ctx context.Context, q querier, l line) (*LineWater, er
 }
 
 // planWater works out how long a boat needs, in game time, and whether it can leave with its freight.
-func (g *Game) planWater(r river, p *CarrierPlan, hinder func(error)) (speed float64, takes time.Duration) {
+func (g *Game) planWater(r river, p *CarrierPlan, slower float64, hinder func(error)) (speed float64, takes time.Duration) {
 	start := r.at(g.clock.Day(p.departs))
 	if p.Tonnes > start.MostTonnes {
 		hinder(Invalid(fmt.Sprintf("with the water of that day, it can take at most %.0f tonnes, and this is %.0f", start.MostTonnes, p.Tonnes)))
 	}
-	speed = r.rules.Speed(start.Cm, p.from == p.line.stops[0])
+	speed = r.rules.Speed(start.Cm, p.from == p.line.stops[0]) * (1 - slower)
 	takes = time.Duration(float64(p.line.way.Meters) / 1000 / speed * float64(time.Hour))
 	if g.isLineTest {
 		takes /= quickTestBoats
@@ -257,15 +257,11 @@ func (g *Game) planWater(r river, p *CarrierPlan, hinder func(error)) (speed flo
 
 // addWaterRisks tells everything that can happen on a trip of a boat, always all three things.
 func (g *Game) addWaterRisks(r river, p *CarrierPlan) {
-	e, leaves := p.line.kind.Emergency, g.clock.Day(p.departs)
+	leaves := g.clock.Day(p.departs)
 	crosses := g.afterMoving(p.Crew.atAnchor, p.departs, time.Duration(float64(p.drive)*p.line.shallow(p.from)))
 	needs, start := r.rules.Needs(p.Tonnes), r.at(leaves)
 
-	trouble := Risk{Kind: e.Kind, Chance: int(math.Round(100 / float64(e.OneOf)))}
-	for _, c := range e.Choices {
-		trouble.CostsAtMost = max(trouble.CostsAtMost, c.Price)
-		trouble.LateAtMost = max(trouble.LateAtMost, (g.asksFor(e) + g.clock.Real(c.Takes)).Milliseconds())
-	}
+	trouble := g.standingRisk(p)
 
 	// After an emergency, it can come to the shallow place on a later day.
 	first, last := g.clock.Day(crosses), g.clock.Day(crosses.Add(ms(trouble.LateAtMost)))

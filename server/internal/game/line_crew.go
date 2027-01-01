@@ -111,7 +111,6 @@ type CrewPlan struct {
 	moves    time.Duration // of the game, as usual
 	atAnchor bool
 	adds     sim.Money // to the price of a trip, which has hired people in it already
-	energy   sim.Money // the same for the habits
 }
 
 // SeatPlan is a seat on a trip.
@@ -242,6 +241,19 @@ func (g *Game) crewIsBack(ctx context.Context, tx pgx.Tx, l line, t carrierTrip)
 		writes = &people[g.luck.IntN(len(people))]
 	}
 	return g.writeFromLine(ctx, tx, t, *writes, kind, g.nearStop(l, t.ends()), t.arrives)
+}
+
+// factorsOnTrip is what the crew of a trip has changed on it.
+func (g *Game) factorsOnTrip(ctx context.Context, q querier, l line, t carrierTrip) (sim.CrewFactors, error) {
+	people, err := readCrew(ctx, q, `p.id IN (SELECT member_id FROM carrier_trip_crew WHERE trip_id = $1)`, t.id)
+	if err != nil {
+		return sim.CrewFactors{}, err
+	}
+	there := map[string]sim.CrewPerson{}
+	for _, p := range people {
+		there[*p.Seat] = p.rules()
+	}
+	return l.kind.Crew().OfSeats(there, t.atAnchor, sim.IsNight(g.clock.Game(t.departs))), nil
 }
 
 // arrivalsWritten: somebody writes about one of so many usual arrivals.
