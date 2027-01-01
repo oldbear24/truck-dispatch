@@ -504,23 +504,35 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 	if order.GoOn != nil {
 		p.GoOn.IsOn = *order.GoOn
 	}
-	var orders []lineOrder // of each load
-	var pays sim.Money     // what these loads bring, with what is lost for being late
+	var orders []lineOrder                  // of each load
+	var pays, lateCosts, latePays sim.Money // what these loads bring, see TripResult
 	for _, o := range parts {
 		for range o.Loads {
 			orders = append(orders, o.lineOrder)
 		}
 		price, takes, _ := g.hire(o.lineOrder, lastLeg)
 		p.GoOn.Price += price * sim.Money(len(o.Loads))
-		if kind.Usual().IsOld {
-			p.Bonus += sim.OldBonus(o.Pay, o.lineOrder.Loads, len(o.Loads))
+		// What these loads bring: a share of the order, less what being late takes away, and more if an old one
+		// carries them. That is worked out from the lowered pay, as at the end.
+		share := func(pay sim.Money) (sum, bonus sim.Money) {
+			if kind.Usual().IsOld {
+				bonus = sim.OldBonus(pay, o.lineOrder.Loads, len(o.Loads))
+			}
+			return pay * sim.Money(len(o.Loads)) / sim.Money(o.lineOrder.Loads), bonus
 		}
-		pays += sim.Payment(o.Pay, lateness(g.clock, p.arrives.Add(takes), o.DueAt)) * sim.Money(len(o.Loads)) / sim.Money(o.lineOrder.Loads)
+		full, more := share(o.Pay)
+		left, bonus := share(sim.Payment(o.Pay, lateness(g.clock, p.arrives.Add(takes), o.DueAt)))
+		pays, p.Bonus = pays+left, p.Bonus+bonus
+		if costs := full + more - left - bonus; costs > 0 {
+			lateCosts, latePays = lateCosts+costs, latePays+left+bonus
+		}
 		if p.arrives.Add(takes).After(o.DueAt) {
 			p.Late = append(p.Late, o.ID)
 		}
 	}
-	p.Result = p.result(kind, pays, tonnes)
+	if p.Result = p.result(kind, pays, tonnes); p.Result != nil {
+		p.Result.LateCosts, p.Result.LatePays = lateCosts, latePays
+	}
 	if kind.Air != nil {
 		if err := g.addRisks(ctx, q, &p, orders, hinder); err != nil {
 			return p, err
@@ -580,6 +592,9 @@ type TripResult struct {
 	Earns     sim.Money `json:"earns"`     // less than 0 for a loss. With hired trucks at the goal, the wear, and its energy also if that is in the tank already
 	Wear      sim.Money `json:"wear"`      // a part of that, for the care of its parts later
 	MoreLoads *int      `json:"moreLoads"` // so many more loads like these, and it loses nothing. Null if that is not possible, or not necessary
+
+	LateCosts sim.Money `json:"lateCosts"` // what the customers take off because of the delay in this plan, 0 if nothing is late
+	LatePays  sim.Money `json:"latePays"`  // what the loads of the late orders still bring, 0 if nothing is late
 }
 
 // result works that out at the end of a plan.
