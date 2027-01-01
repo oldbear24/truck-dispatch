@@ -8,6 +8,7 @@ import { begins, Map3d, pitchAt, whole } from '../map3d/Map3d';
 import { plainLook } from '../garage/carriers/look';
 import { berthId } from '../lines/berths';
 import { loadGround, taxiOf } from '../lines/ground';
+import { otherOnLand } from '../lines/traffic';
 import { placeAt, wayOf } from '../lines/way';
 import { firstSeat, type Seat } from '../map3d/seat';
 import { sampleBerths, sampleSpots, sampleYards } from './yards3d';
@@ -110,6 +111,17 @@ if (query.has('taxi')) void loadGround().then(() => {
     if (query.has('roll')) requestAnimationFrame(go);
   };
   go();
+});
+// &others=rail:205700:passenger,river:21000:barge puts some of others on their lines, each with other colours.
+if (query.has('others')) void loadGround().then(async () => {
+  const files = { rail: own.train, river: own.boat, air: own.plane };
+  const list = await Promise.all(query.get('others')!.split(',').map(async (text, i) => {
+    const [line, at, model = 'passenger', back] = text.split(':') as [keyof typeof files, string, string?, string?];
+    const { default: { points, meters } } = await files[line].file();
+    const kind = ({ rail: 'train', river: 'boat', air: 'plane' } as const)[line];
+    return otherOnLand({ id: `o${i}`, kind, model, look: i, isBack: back === 'back', isPlayer: false, parts: [{ startsAt: 0, endsAt: 1, fromMeters: Number(at), toMeters: Number(at) }] }, wayOf(points as [number, number][], meters), 0.5);
+  }));
+  land.ownTrains = [...land.ownTrains, ...list];
 });
 const speeds = ([['Real speed', 1], ['4× as in the game', 4]] as const).map(([label, times]) => {
   const button = add('speeds', label, () => { land.quick = times; for (const b of speeds) b.setAttribute('aria-pressed', String(b === button)); });

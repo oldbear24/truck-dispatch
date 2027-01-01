@@ -24,8 +24,13 @@ interface Place {
 
 let places: ReadonlyMap<string, Place> = new Map();
 let asked: Promise<void> | null = null;
+/** From these metres on, the second track of the railway is on the right (1) or on the left (-1) of the line. */
+let second: readonly (readonly [meters: number, side: number])[] = [[0, 1]];
 /** Nobody needs them without a train, a plane or a boat. */
-export const loadGround = (): Promise<void> => (asked ??= import('./places.json').then(({ default: { ways } }) => { places = new Map((ways as unknown as Place[]).map((w) => [w.id, w])); }));
+export const loadGround = (): Promise<void> => (asked ??= import('./places.json').then(({ default: { ways, second: sides } }) => {
+  places = new Map((ways as unknown as Place[]).map((w) => [w.id, w]));
+  second = sides as unknown as [number, number][];
+}));
 /** Until they are there, everything stays on its line. */
 export const placeOf = (id: string): Place | undefined => places.get(id);
 
@@ -38,6 +43,14 @@ function beside([lon, lat]: LngLat, [dx, dy]: readonly [number, number], right: 
   return [lon + (uy * right + ux * ahead) / kx, lat + (-ux * right + uy * ahead) / latMeters];
 }
 const soft = (t: number) => { const v = Math.max(0, Math.min(1, t)); return v * v * (3 - 2 * v); };
+
+/** How far to the right of the line the second track is, in metres. Where it changes its side, one crosses over softly. */
+export function secondTrackAt(meters: number): number {
+  const i = Math.max(0, second.findLastIndex(([from]) => from <= meters));
+  const [from, side] = second[i]!;
+  const before = second[i - 1]?.[1] ?? side;
+  return 4.6 * (before + (side - before) * soft((meters - from) / 260));
+}
 
 /** The way of a plane on the ground. */
 export interface Taxi extends Way {

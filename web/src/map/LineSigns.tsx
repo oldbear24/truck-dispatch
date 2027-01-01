@@ -7,11 +7,12 @@ import { berthId } from '../lines/berths';
 import { flightOf } from '../lines/flight';
 import { loadGround, taxiOf, wayWith } from '../lines/ground';
 import { type Colours, firstLook } from '../lines/look';
+import { isThere, otherOnLand, useTraffic } from '../lines/traffic';
 import { placeAt, type Way, wayOf } from '../lines/way';
 import '../lines/lines.css';
 import { landOf, type TrainOnLand } from './land';
 import { Pin } from './Pin';
-import { drawRoads } from './style';
+import { drawOthers, drawRoads } from './style';
 
 interface Props {
   map: MapLibre;
@@ -21,6 +22,8 @@ interface Props {
   now: () => number;
   /** The same once a second. */
   tick: number;
+  /** How many times the game is quicker than the real world. */
+  speed: number;
   onSelect?: (line: Line['id'], carrier: number) => void;
 }
 
@@ -42,12 +45,13 @@ export function spotOf(c: Carrier, line: Line, way: Way, now: number): { way: Wa
 const withStays = ({ trip }: Carrier, way: Way): Way => (trip ? wayWith(way, trip.parts.flatMap((p) => p.ground?.way ?? [])) : way);
 
 /** The lines with own trains, and the trains on them. The server only sends times, so the page moves them. */
-export function LineSigns({ map, isShown, lines, company, now, tick, onSelect }: Props) {
+export function LineSigns({ map, isShown, lines, company, now, tick, speed, onSelect }: Props) {
   const pins = useRef(new Map<string, Marker>());
   const used = useMemo(() => lines.filter((l) => l.carriers.length > 0), [lines]);
   const { name, main, second } = company;
   const looks = useMemo(() => new Map(used.flatMap((l) => l.carriers.map((c) => [`${l.id} ${c.id}`, firstLook(l, c, { name, main, second })]))), [used, name, main, second]);
   const ways = useMemo(() => new Map(used.map((l) => [l.id, wayOf(l.points, l.meters)])), [used]);
+  const others = useTraffic(useMemo(() => used.map((l) => l.id), [used]), isShown, speed, now);
   const [hasGround, setHasGround] = useState(false);
   const needsGround = used.length > 0;
   // Without them, everything stays on its line.
@@ -62,6 +66,7 @@ export function LineSigns({ map, isShown, lines, company, now, tick, onSelect }:
     const onLand = used.flatMap((line) => (line.kind === 'plane' ? [] : line.carriers.map((c): TrainOnLand => ({
       id: c.id, kind: line.kind, way: withStays(c, ways.get(line.id)!), head: (later) => whereIs(c, line, now() + later).meters, isBack: whereIs(c, line, now()).isBack, look: looks.get(`${line.id} ${c.id}`)!, loads: wagonsOf(c, line), berths: [berthId(line.id, false), berthId(line.id, true)],
     }))));
+    let drawnAt = -Infinity;
     let frame = requestAnimationFrame(function move() {
       frame = requestAnimationFrame(move);
       const t = now();
@@ -71,10 +76,13 @@ export function LineSigns({ map, isShown, lines, company, now, tick, onSelect }:
         pins.current.get(`${line.id} ${c.id}`)?.setLngLat(placeAt(way, meters));
         if (line.kind === 'plane') inAir.push({ id: c.id, kind: 'plane', way, head: () => meters, isBack, look: looks.get(`${line.id} ${c.id}`)!, loads: [] });
       }
-      landOf(map)?.trains([...onLand, ...inAir]);
+      const there = used.flatMap((line) => (others.get(line.id) ?? []).filter((m) => isThere(m, t)).map((m) => otherOnLand(m, ways.get(line.id)!, t)));
+      landOf(map)?.trains([...onLand, ...inAir, ...there]);
+      // On the flat map they are dots, and once a second is enough for them.
+      if (t - drawnAt > 1000) { drawnAt = t; drawOthers(map, there.map((o) => placeAt(o.way, o.head(0)))); }
     });
-    return () => cancelAnimationFrame(frame);
-  }, [map, isShown, used, ways, looks, now, hasGround]);
+    return () => { cancelAnimationFrame(frame); drawOthers(map, []); };
+  }, [map, isShown, used, ways, looks, now, hasGround, others]);
 
   return used.flatMap((line) => line.carriers.map((c) => {
     const { isMoving } = whereIs(c, line, tick);
