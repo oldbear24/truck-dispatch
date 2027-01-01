@@ -41,14 +41,18 @@ describe('the land of a line', () => {
   });
 
   it('says what a level does with the numbers of the server, and leaves out the rest', () => {
-    expect(landFacts(line(), 'crane', terms({ percentLess: 25, earns: 90_000 }), 7)).toEqual(['Loading and unloading take 25% less time', 'A track only for you, so no wait for a free one', 'Brings about €900 every 7 game days']);
+    expect(landFacts(line(), 'crane', terms({ percentLess: 25, earns: 90_000 }), 7)).toEqual(['Loading and unloading take 25% less time', 'A track only for you, so no wait for a free one', 'Brings about €900 every 7 game days, from others who use it']);
     expect(landFacts(line(), 'works', terms({ partsPercentOff: 35, percentLess: 70, carriers: 2, saves: 99_000 }), 7)).toEqual(['New parts cost 35% less here', 'The work takes 70% less time', 'Room for 2 trains at once', 'Saves you about €990 every 7 game days']);
     expect(landFacts(line(), 'store', terms({ loads: 2, percentMore: 3, isCooled: 1 }), 7)).toEqual(['2 more orders that only you see', 'They pay 3% more than usual', 'Also for cooled goods']);
     expect(landFacts(line(), 'tank', terms({ size: 2_000, percentOff: 4 }), 7)).toEqual(['Room for 2,000 kWh', 'Current for 4% less than the average price of the day']);
     expect(landFacts(line({ kind: 'plane', energy: { unit: 'kg' } as Line['energy'] }), 'tank', terms({ percentOff: 4 }), 7)).toEqual(['Fuel for 4% less than on that day at the airport']);
+    // An estimate from the last days of the company: with it, and as long as there is nothing but rent
+    expect(landFacts(line(), 'office', terms({ trucksPercentOff: 1, earns: 6000, saves: 4100 }), 7)).toEqual(['Hired trucks cost 1% less here', 'Saves you about €41 every 7 game days', 'Brings about €60 every 7 game days']);
+    expect(landFacts(line(), 'office', terms({ trucksPercentOff: 1, earns: 6000 }), 7).at(-1)).toBe('This is only rent from others. From your own trains, there is nothing yet');
+    expect(landFacts(line(), 'store', terms({ loads: 1, earns: 12_000, saves: 40_000 }), 7)).toEqual(['1 more order that only you see', 'Its orders bring you about €400 more every 7 game days', 'Brings about €120 every 7 game days']);
     // Nothing is quicker at the crane of a boat, so nobody says so.
     const boat = line({ kind: 'boat' });
-    expect(landFacts(boat, 'crane', terms({ earns: 34_000 }), 7)).toEqual(['A berth only for you, so no wait for a free one', 'Brings about €340 every 7 game days']);
+    expect(landFacts(boat, 'crane', terms({ earns: 34_000 }), 7)).toEqual(['A berth only for you, so no wait for a free one', 'Brings about €340 every 7 game days, from others who use it']);
     expect(landGround(boat, land()).purpose('crane')).toBe('Your boats have a berth of their own here. So they never wait for a free one. While they are away, others use the crane and pay for it.');
     expect(landGround(line(), land()).purpose('crane')).toContain('a track of their own here, and load and unload quicker.');
     expect(landFacts(line({ vehicle: 'van' }), 'office', terms({ trucksPercentOff: 2 }), 7)).toEqual(['Hired vans cost 2% less here']);

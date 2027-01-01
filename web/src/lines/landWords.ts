@@ -41,7 +41,9 @@ export function landFacts(line: Pick<Line, 'kind' | 'energy' | 'vehicle'>, kind:
     tank: [does.size && `Room for ${energyAmount(does.size, line.energy?.unit ?? (k === 'train' ? 'kWh' : 'l'))}`, does.percentOff && (k === 'train' ? `Current for ${does.percentOff}% less than the average price of the day` : `Fuel for ${does.percentOff}% less than on that day at the ${kindOf[k].stop}`)],
     office: [does.trucksPercentOff && `Hired ${line.vehicle ?? 'truck'}s cost ${does.trucksPercentOff}% less here`],
   };
-  return [...(isKnown(kind) ? lines[kind] : []), does.saves && `Saves you about ${money(does.saves)} every ${billDays} game days`, does.earns && `Brings about ${money(does.earns)} every ${billDays} game days`].filter((l): l is string => !!l);
+  return [...(isKnown(kind) ? lines[kind] : []), does.saves && `${kind === 'store' ? 'Its orders bring you' : 'Saves you'} about ${money(does.saves)}${kind === 'store' ? ' more' : ''} every ${billDays} game days`, does.earns && `Brings about ${money(does.earns)} every ${billDays} game days${kind === 'crane' ? ', from others who use it' : ''}`,
+    // What one saves follows from the last days of the company. A crane never saves anything, and lives from the others.
+    does.earns && !does.saves && kind !== 'crane' && isKnown(kind) && `This is only rent from others. From your own ${kindOf[k].low}s, there is nothing yet`].filter((l): l is string => !!l);
 }
 
 /** The page of a land on Home. */
