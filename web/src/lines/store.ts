@@ -44,6 +44,9 @@ export function rowsOf(old: readonly LineOrder[], { offers, orders }: Pick<Line,
 /** How many loads of each order go along. */
 export type Choice = ReadonlyMap<number, number>;
 
+/** How many loads of this order go along, of those that are there in time. */
+export const countOf = (p: Pile, choice: Choice, closesAt: number): number => Math.min(loadsBy(p, closesAt).length, choice.get(p.order.id) ?? 0);
+
 /** The loads that go along, in the order of the wagons. */
 export const chosenLoads = (piles: readonly Pile[], choice: Choice, closesAt: number): number[] => piles.flatMap((p) => loadsBy(p, closesAt).slice(0, choice.get(p.order.id) ?? 0));
 

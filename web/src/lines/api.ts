@@ -50,7 +50,7 @@ export interface Outlook { kind: string; day: number; sure: 'now' | 'tomorrow' |
 export interface Risk { kind: 'fog' | 'storm' | 'stormAtStart' | 'engineFire'; chance: number; lands: number | null; costsAtMost: number; lateAtMost: number }
 /** What a flight plan has more than a quote for a train. */
 export interface AirQuote {
-  fuel: { kg: number; leastKg: number; mostKg: number; wayKg: number; reserveKg: number; waitsMs: number };
+  fuel: { kg: number; leastKg: number; mostKg: number; wayKg: number; reserveKg: number; waitsMs: number; /** For a real minute of waiting. */ kgPerMinute: number };
   weight: { tonnes: number; most: number };
   weather: { start: Outlook; goal: Outlook };
   risks: Risk[];
@@ -118,8 +118,12 @@ export interface LineQuote {
   /** The cost shared by all loads. Null without a load, and missing on a server that does not send it. */
   perLoad?: number | null;
 }
-export const quoteTrip = (carrier: number, loads: readonly number[], departsAt: number) => request<LineQuote>(`/api/carriers/${carrier}/quote`, { loads, departsAt });
-export const planTrip = (carrier: number, loads: readonly number[], departsAt: number, price: number, key: string) => request<unknown>(`/api/carriers/${carrier}/trips`, { key, loads, departsAt, price });
+/** A plan for a flight: a quote as for a train, and what a plane has more. */
+export type FlightQuote = LineQuote & AirQuote;
+/** What the player has chosen for a trip. For a plane, `departsAt` can be null for "as soon as everything is loaded", and `fuelKg` for the least fuel. */
+export interface TripWish { loads: readonly number[]; departsAt: number | null; fuelKg?: number | null; /** Only for a plane that stands at the other airport. */ to?: string }
+export const quoteTrip = (carrier: number, wish: TripWish) => request<LineQuote>(`/api/carriers/${carrier}/quote`, wish);
+export const planTrip = (carrier: number, wish: TripWish, price: number, key: string) => request<unknown>(`/api/carriers/${carrier}/trips`, { key, ...wish, price });
 export const cancelTrip = (carrier: number, key: string) => request<unknown>(`/api/carriers/${carrier}/trips/cancel`, { key });
 export const chooseWay = (carrier: number, choice: string, price: number, key: string) => request<unknown>(`/api/carriers/${carrier}/choice`, { key, choice, price });
 export const buyCarrier = (line: Line['id'], model: string, stop: string, price: number, key: string) => request<unknown>(`/api/lines/${line}/carriers`, { key, model, stop, price });

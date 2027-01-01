@@ -11,6 +11,7 @@ import { Broken } from './Broken';
 import { BuyCarrier } from './BuyCarrier';
 import { CarrierCard } from './CarrierCard';
 import { FirstTrip } from './FirstTrip';
+import { FlightPlan } from './FlightPlan';
 import './lines.css';
 import { LoadTrain } from './LoadTrain';
 import { DoneLine, Offer, OrderCard } from './Order';
@@ -25,6 +26,7 @@ export function LinesPanel({ address, lines, fleet, balance, paint, now }: Props
   const line = lines.lines.find((l) => l.id === address.line) ?? lines.lines[0];
   // Only a train that stands at a stop can be loaded. Everything else is on the page of the line.
   const carrier = line?.carriers.find((c) => c.id === address.carrier && c.trip === null);
+  const onPlanned = () => { void reloadLines(); leave({ panel: 'lines', line: line?.id }); };
   return (
     <section className="panel lines-panel" aria-label="Train" data-panel="lines" tabIndex={-1}>
       <div className="lines-page">
@@ -32,7 +34,9 @@ export function LinesPanel({ address, lines, fleet, balance, paint, now }: Props
         {line && carrier && (
           <div className="load-page" tabIndex={-1}>
             <Link to={{ panel: 'lines', line: line.id }} className="quiet with-icon"><Icon name="back" />Back to the line</Link>
-            <LoadTrain key={carrier.id} line={line} carrier={carrier} paint={paint} now={now} onPlanned={() => { void reloadLines(); leave({ panel: 'lines', line: line.id }); }} />
+            {line.kind === 'plane'
+              ? <FlightPlan key={carrier.id} line={line} carrier={carrier} paint={paint} now={now} onPlanned={onPlanned} />
+              : <LoadTrain key={carrier.id} line={line} carrier={carrier} paint={paint} now={now} onPlanned={onPlanned} />}
           </div>
         )}
         {line && !carrier && <LinePage lines={lines.lines} line={line} fleet={fleet} balance={balance} paint={paint} now={now} />}
