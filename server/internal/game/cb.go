@@ -304,6 +304,9 @@ func (g *Game) cbPosition(ctx context.Context, v TruckView, now time.Time) (at r
 	if err := g.db.QueryRow(ctx, `SELECT points FROM route_cache WHERE public_id = $1`, road).Scan(&points); err != nil {
 		return at, err
 	}
+	if len(points) == 0 {
+		return at, ErrNotFound // nobody can say where on such a road it is
+	}
 	share := 0.0
 	if s.EndsAt > s.StartsAt {
 		share = min(max(float64(now.UnixMilli()-s.StartsAt)/float64(s.EndsAt-s.StartsAt), 0), 1)
