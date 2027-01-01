@@ -10,6 +10,7 @@ import { wagonFor, wagonKindsOf } from './carrier';
 import { TrainPicture } from './TrainPicture';
 import { WagonDeal } from './WagonDeal';
 import { WagonPart } from './WagonPart';
+import { lossText } from './LossNote';
 import { needsText, ownOf, paysText, someWagons, tooManyText, trailerNeed, wagonsText } from './wagonWords';
 
 const wagons = (more: Partial<OwnWagons> = {}): OwnWagons => ({ kind: 'open', price: 240_000, saves: 1200, paysAfter: 200, paysMs: 70 * 86_400_000, useful: 20, most: 100, here: { a: 3, b: 0 }, away: 2, worth: 216_000, ...more });
@@ -91,5 +92,21 @@ describe('the trailer that an own truck needs for an order', () => {
     // But a truck that pulls something else cannot take normal goods.
     expect(need('curtain', [truck('Berta', 'tipper')], [free('tipper', null, { truckId: 5 })])).toMatchObject({ can: false });
     expect([needsText([{ trailer: 'curtain' }, { trailer: null }, {}]), needsText([{ trailer: 'tipper' }, { trailer: 'tipper' }, { trailer: 'reefer' }])]).toEqual([undefined, 'Own ones need a tipper and a cooling trailer for it.']);
+  });
+});
+
+describe('a trip that loses money with late orders', () => {
+  const result = (earns: number, lateCosts?: number, moreLoads: number | null = null) => ({ earns, wear: 0, moreLoads, ...(lateCosts !== undefined && { lateCosts, latePays: 1_168_000 }) });
+
+  it('names the delay only if it would earn something without it', () => {
+    expect(lossText(result(-120_700, 292_000), 4)).toBe('This trip loses €1,207, because 4 orders are late. They still pay €11,680 in this plan.');
+    expect(lossText(result(-120_700, 120_700), 1)).toBe('This trip loses €1,207, because 1 order is late. It still pays €11,680 in this plan.');
+    expect(lossText(result(-120_700, 120_600), 1)).toBe('This trip loses €1,207. There is no room for enough loads like these.');
+    expect(lossText(result(-120_700, 0, 3), 0)).toBe('This trip loses €1,207. With 3 more loads, it would earn something.');
+    expect(lossText(result(1, 500), 2)).toBeUndefined();
+  });
+
+  it('gives no reason if an older server does not know it', () => {
+    expect(lossText(result(-120_700, undefined, 3), 4)).toBe('This trip loses €1,207.');
   });
 });
