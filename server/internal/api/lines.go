@@ -53,6 +53,7 @@ func (s *server) addLines(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/carriers/{id}/work", s.signedIn(s.workOnCarrier))
 	mux.HandleFunc("POST /api/carriers/{id}/work/quote", s.signedIn(s.quoteCarrierWork))
 	s.addCrew(mux)
+	s.addLands(mux)
 }
 
 func (s *server) lines(w http.ResponseWriter, r *http.Request, me account.Me) {

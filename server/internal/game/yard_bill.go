@@ -125,6 +125,9 @@ func (g *Game) countYards(ctx context.Context, tx pgx.Tx, companyID int64, yards
 			return err
 		}
 	}
+	if err := g.countLands(ctx, tx, companyID, now.yards, ms); err != nil {
+		return err
+	}
 	_, err = tx.Exec(ctx, `UPDATE yard_books SET counted_at = greatest(counted_at, $2) WHERE company_id = $1`, companyID, until)
 	return err
 }
@@ -196,6 +199,14 @@ func (g *Game) billYards(ctx context.Context, tx pgx.Tx, p yardBillPayload) (own
 		e, c := g.money(y.books)
 		earns, costs = earns+e, costs+c
 	}
+	lands, err := g.billedLands(ctx, tx, p.CompanyID)
+	if err != nil {
+		return 0, err
+	}
+	for _, l := range lands {
+		e, c := g.money(l.books)
+		earns, costs = earns+e, costs+c
+	}
 	cash, err := balance(ctx, tx, p.CompanyID)
 	if err != nil {
 		return 0, err
@@ -234,8 +245,17 @@ func (g *Game) billYards(ctx context.Context, tx pgx.Tx, p yardBillPayload) (own
 		if _, err := tx.Exec(ctx, `UPDATE yard SET earns = 0, costs = 0 WHERE company_id = $1 AND (earns > 0 OR costs > 0)`, p.CompanyID); err != nil {
 			return 0, err
 		}
+		for _, l := range lands {
+			if _, err := tx.Exec(ctx, `UPDATE line_land SET earns = 0, costs = 0 WHERE id = $1`, l.id); err != nil {
+				return 0, err
+			}
+		}
 	}
-	if !slices.ContainsFunc(yards, (*yard).isBuilt) {
+	hasLand, err := hasLandBuildings(ctx, tx, p.CompanyID)
+	if err != nil {
+		return 0, err
+	}
+	if !hasLand && !slices.ContainsFunc(yards, (*yard).isBuilt) {
 		_, err := tx.Exec(ctx, `DELETE FROM yard_books WHERE company_id = $1`, p.CompanyID)
 		return p.CompanyID, err
 	}

@@ -1,0 +1,333 @@
+package game
+
+import (
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/catalogue"
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+)
+
+// The stops of the railway in tests.
+const uhrineves, billwerder = "prague-uhrineves", "hamburg-billwerder"
+
+func (w *world) lands() []LandView { w.t.Helper(); return w.rail(w.ours).Lands }
+
+// buildsOn begins a building at the price of now.
+func (w *world) buildsOn(land int64, place string, kind sim.LandKind, k int) error {
+	w.t.Helper()
+	level := 1
+	for _, v := range w.lands() {
+		for _, p := range v.Places {
+			if v.ID == land && p.Place == place {
+				level += p.Level
+			}
+		}
+	}
+	return w.BuildOnLand(w.t.Context(), w.ours, land, place, kind, kind.Level(level).Price, key(k))
+}
+
+func placeOn(v LandView, place string) LandPlace {
+	return v.Places[slices.IndexFunc(v.Places, func(p LandPlace) bool { return p.Place == place })]
+}
+
+// Buy land, build on it, let it grow, and give it up. Each click counts once and for the price that the player
+// has seen.
+func TestLandAtAStop(t *testing.T) {
+	w := newLines(t)
+	ctx := t.Context()
+	if v := w.lands(); v == nil || len(v) != 0 {
+		t.Fatalf("land from the beginning: %+v", v)
+	}
+	for _, tc := range []struct {
+		name, line, stop string
+		price            sim.Money
+		want             string
+	}{
+		{"another line", "moon", uhrineves, sim.LandPrice, "not found"}, {"another stop", "rail", "brno", sim.LandPrice, "two stops"}, {"another price", "rail", uhrineves, sim.LandPrice - 1, ErrOtherPrice.Error()},
+	} {
+		if _, err := w.BuyLand(ctx, w.ours, tc.line, tc.stop, tc.price, key(1)); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v", tc.name, err)
+		}
+	}
+	cash := w.cash()
+	id, err := w.BuyLand(ctx, w.ours, "rail", uhrineves, sim.LandPrice, key(2))
+	w.ok(err)
+	if again, err := w.BuyLand(ctx, w.ours, "rail", uhrineves, sim.LandPrice, key(2)); err != nil || again != id || w.cash() != cash-sim.LandPrice {
+		t.Errorf("bought %d and %d, %v, for %d", id, again, err, cash-w.cash())
+	}
+	if _, err := w.BuyLand(ctx, w.ours, "rail", uhrineves, sim.LandPrice, key(3)); !errors.Is(err, ErrHasLand) {
+		t.Errorf("twice at one stop: %v", err)
+	}
+	v := w.lands()[0]
+	if v.ID != id || v.Stop != uhrineves || v.Size != sim.SmallYard || len(v.Places) != 5 || v.Places[0].Place != "crane" || v.Places[1].Place != "works" || v.Places[2].Place != "1" || v.IsAsleep ||
+		v.Back[0].Amount != sim.LandPrice*sim.PercentBack/100 || v.Books != (BooksView{}) {
+		t.Errorf("land = %+v", v)
+	}
+	if x := w.lines("land")[0]; x.Land == nil || *x.Land != w.placeOf(uhrineves).Name || x.Yard != nil || *x.What != "Small land" || x.Line == nil || *x.Line != "rail" {
+		t.Errorf("the bank says %+v", x)
+	}
+
+	for _, tc := range []struct {
+		name, place string
+		kind        sim.LandKind
+		want        error
+	}{
+		{"a crane on a plot", "1", sim.Crane, errNoSuchPlace}, {"a shed in the front", "crane", sim.GoodsShed, errNoSuchPlace}, {"the works beside their place", "crane", sim.Works, errNoSuchPlace},
+		{"a plot that is not there", "4", sim.GoodsShed, errNoSuchPlace}, {"no plot", "", sim.GoodsShed, errNoSuchPlace}, {"a pool", "1", "pool", errWhatOnTheLand},
+	} {
+		if err := w.BuildOnLand(ctx, w.ours, id, tc.place, tc.kind, tc.kind.Level(1).Price, key(4)); !errors.Is(err, tc.want) {
+			t.Errorf("%s: %v", tc.name, err)
+		}
+	}
+	if err := w.BuildOnLand(ctx, w.rival, id, "crane", sim.Crane, sim.Crane.Level(1).Price, key(4)); !errors.Is(err, ErrNotFound) {
+		t.Errorf("on the land of somebody else: %v", err)
+	}
+	if err := w.BuildOnLand(ctx, w.ours, id, "crane", sim.Crane, 1, key(4)); !errors.Is(err, ErrOtherPrice) {
+		t.Errorf("for another price: %v", err)
+	}
+	cash = w.cash()
+	for range 2 {
+		w.ok(w.BuildOnLand(ctx, w.ours, id, "crane", sim.Crane, sim.Crane.Level(1).Price, key(5)))
+	}
+	p := placeOn(w.lands()[0], "crane")
+	if w.cash() != cash-sim.Crane.Level(1).Price || p.Site == nil || p.Site.Level != 1 || p.Level != 0 || p.Does != nil || p.Back != nil || len(p.Site.Back) != 2 || p.Site.Back[0].Amount != sim.Crane.Level(1).Price {
+		t.Fatalf("after %d, the crane = %+v", cash-w.cash(), p)
+	}
+	if err := w.buildsOn(id, "1", sim.GoodsShed, 6); !errors.Is(err, ErrWorkersBusy) {
+		t.Errorf("two sites at once: %v", err)
+	}
+	w.passGame(17 * time.Hour)
+	p = placeOn(w.lands()[0], "crane")
+	if p.Site != nil || p.Level != 1 || p.Does["percentLess"] != int64(sim.Crane.Level(1).Quicker) || p.Does["earns"] != int64(sim.Crane.Level(1).Earns) || p.Back[0].Amount != sim.Crane.Level(1).Price*sim.PercentBack/100 {
+		t.Fatalf("the finished crane = %+v", p)
+	}
+	if err := w.buildsOn(id, "crane", sim.Crane, 7); !errors.Is(err, ErrSmallLand) {
+		t.Errorf("level 2 on small land: %v", err)
+	}
+
+	// It grows, and the crane can, too.
+	grow := sim.SmallYard.Terms().Grow
+	if err := w.GrowLand(ctx, w.ours, id, grow.Price+1, key(8)); !errors.Is(err, ErrOtherPrice) {
+		t.Errorf("it grows for another price: %v", err)
+	}
+	w.ok(w.GrowLand(ctx, w.ours, id, grow.Price, key(9)))
+	if err := w.GrowLand(ctx, w.ours, id, grow.Price, key(10)); !errors.Is(err, ErrLandGrows) {
+		t.Errorf("it grows twice: %v", err)
+	}
+	w.passGame(grow.Takes + time.Hour)
+	if v = w.lands()[0]; v.Size != sim.MediumYard || v.GrowsUntil != nil || len(v.Places) != 8 || placeOn(v, "crane").Level != 1 {
+		t.Fatalf("after it has grown: %+v", v)
+	}
+	w.ok(w.buildsOn(id, "crane", sim.Crane, 11))
+
+	// Stop the work: for nothing at first, and for half of it later.
+	cash = w.cash()
+	if sum, err := w.StopOnLand(ctx, w.ours, id, "crane", key(12)); err != nil || sum != sim.Crane.Level(2).Price || w.cash() != cash+sum || placeOn(w.lands()[0], "crane").Level != 1 {
+		t.Errorf("stopped at once for %d, %v", sum, err)
+	}
+	w.ok(w.buildsOn(id, "6", sim.GoodsShed, 13))
+	w.clock.advance(sim.StopFree + time.Second)
+	if sum, err := w.StopOnLand(ctx, w.ours, id, "6", key(14)); err != nil || sum != sim.GoodsShed.Level(1).Price/2 || placeOn(w.lands()[0], "6").Kind != nil {
+		t.Errorf("stopped later for %d, %v", sum, err)
+	}
+	if _, err := w.StopOnLand(ctx, w.ours, id, "6", key(15)); !errors.Is(err, ErrNoSite) {
+		t.Errorf("nothing to stop: %v", err)
+	}
+	if _, err := w.TearDownOnLand(ctx, w.ours, id, "6", key(16)); !errors.Is(err, ErrNoBuilding) {
+		t.Errorf("nothing to tear down: %v", err)
+	}
+	cash = w.cash()
+	for range 2 {
+		if sum, err := w.TearDownOnLand(ctx, w.ours, id, "crane", key(17)); err != nil || sum != sim.Crane.Level(1).Price*sim.PercentBack/100 || w.cash() != cash+sum {
+			t.Errorf("torn down for %d, %v", sum, err)
+		}
+	}
+
+	// And it can be given up, with a site on it. Then there can be a new one.
+	w.ok(w.buildsOn(id, "1", sim.LineOffice, 18))
+	want := (sim.LandPrice+grow.Price)*sim.PercentBack/100 + sim.LineOffice.Level(1).Price
+	if back := w.lands()[0].Back[0].Amount; back != want {
+		t.Errorf("the page says that %d come back, want %d", back, want)
+	}
+	if sum, err := w.LeaveLand(ctx, w.ours, id, key(19)); err != nil || sum != want || len(w.lands()) != 0 {
+		t.Errorf("given up for %d, %v, want %d", sum, err, want)
+	}
+	w.passGame(17 * time.Hour) // the end of the work comes, and there is nothing to do
+	if _, err := w.BuyLand(ctx, w.ours, "rail", uhrineves, sim.LandPrice, key(20)); err != nil {
+		t.Errorf("again: %v", err)
+	}
+	w.wantBooksInOrder()
+}
+
+// Yards and land have one bill. What a building has earned and cost counts from the moment in which it is
+// finished, and also after the land was given up.
+func TestBillOfLandAndYards(t *testing.T) {
+	w := newLines(t)
+	ctx := t.Context()
+	id, err := w.BuyLand(ctx, w.ours, "rail", uhrineves, sim.LandPrice, key(1))
+	w.ok(err)
+	w.ok(w.buildsOn(id, "crane", sim.Crane, 2))
+	w.ok(w.Build(ctx, w.ours, w.home().ID, 1, sim.Wash, key(3)))
+	w.passGame(17 * time.Hour)
+	v, yard := w.lands()[0], w.home()
+	if v.Books.NextAt == 0 || v.Books.NextAt != yard.Books.NextAt || v.Books.Earns <= 0 || v.Books.Earns > sim.Crane.Level(1).Earns || v.Books.Costs <= 0 {
+		t.Fatalf("books of the land %+v and of the yard %+v", v.Books, yard.Books)
+	}
+	cash := w.cash()
+	w.waitUntil(v.Books.NextAt)
+	if got, want := w.cash()-cash, v.Books.Earns-v.Books.Costs+yard.Books.Earns-yard.Books.Costs; got != want || len(w.lines("yard")) != 1 {
+		t.Errorf("one bill for both says %d, want %d. There are %d", got, want, len(w.lines("yard")))
+	}
+	// A whole one, and the land is given up in the middle of the next time.
+	v = w.lands()[0]
+	if v.Books.Earns != sim.Crane.Level(1).Earns || v.Books.Costs != sim.Crane.Level(1).Costs {
+		t.Errorf("a whole bill = %+v", v.Books)
+	}
+	now := w.clock.now().UnixMilli()
+	w.waitUntil(now + (v.Books.NextAt-now)/2)
+	_, err = w.LeaveLand(ctx, w.ours, id, key(4))
+	w.ok(err)
+	cash = w.cash()
+	w.waitUntil(v.Books.NextAt)
+	wash := sim.Wash.Level(1).Earns - sim.Wash.Level(1).Costs
+	half := (v.Books.Earns - v.Books.Costs) / 2
+	if got := w.cash() - cash - wash; got < half-sim.Euro || got > half+sim.Euro {
+		t.Errorf("after half of the time, the land brings %d, want %d", got, half)
+	}
+	if n := w.count(`SELECT count(*) FROM line_land WHERE earns > 0 OR costs > 0`); n != 0 {
+		t.Error("something is still open")
+	}
+	w.wantBooksInOrder()
+}
+
+// Without enough money, everything sleeps together and wakes up together. Land alone keeps its books, too.
+func TestLandSleepsWithoutMoney(t *testing.T) {
+	w := newLines(t)
+	ctx := t.Context()
+	id, err := w.BuyLand(ctx, w.ours, "rail", billwerder, sim.LandPrice, key(1))
+	w.ok(err)
+	w.ok(w.buildsOn(id, "1", sim.LineOffice, 2))
+	w.passGame(17 * time.Hour)
+	// Others pay in the office as well. So that it costs something, nobody does now.
+	w.exec(`UPDATE line_land SET costs = $1`, int64(100*sim.Euro)*w.between())
+	w.gift(w.ours, -sim.Overdraft-w.cash())
+	w.waitUntil(w.lands()[0].Books.NextAt)
+	if v := w.lands()[0]; !v.IsAsleep || v.Books.Costs <= v.Books.Earns || w.cash() != -sim.Overdraft {
+		t.Fatalf("land = %+v with %d in the bank, want it asleep", v, w.cash())
+	}
+	w.gift(w.ours, 1_000*sim.Euro)
+	w.passGame(2 * time.Hour)
+	if v := w.lands()[0]; v.IsAsleep || w.cash() >= 1_000*sim.Euro-sim.Overdraft {
+		t.Errorf("with money again: %+v and %d", v, w.cash())
+	}
+	w.wantBooksInOrder()
+}
+
+// While the lines are switched off, land neither costs nor earns anything, and nothing of it is lost.
+func TestLandWithoutTheLines(t *testing.T) {
+	w := newLines(t)
+	ctx := t.Context()
+	id, err := w.BuyLand(ctx, w.ours, "rail", uhrineves, sim.LandPrice, key(1))
+	w.ok(err)
+	w.ok(w.buildsOn(id, "crane", sim.Crane, 2))
+	w.passGame(17 * time.Hour)
+	w.again(LinesOff)
+	cash := w.cash()
+	w.passGame(2 * sim.YardBillDays * 24 * time.Hour)
+	if w.cash() != cash {
+		t.Errorf("without the lines, it brings %d", w.cash()-cash)
+	}
+	if _, err := w.LandMap(ctx); !errors.Is(err, ErrNotFound) {
+		t.Errorf("the map without the lines: %v", err)
+	}
+	w.again(LinesTest)
+	v := w.lands()[0]
+	if placeOn(v, "crane").Level != 1 || v.Books.NextAt <= w.clock.now().UnixMilli() {
+		t.Fatalf("with the lines again: %+v", v)
+	}
+	w.waitUntil(v.Books.NextAt)
+	if w.cash() <= cash {
+		t.Error("it brings nothing any more")
+	}
+	w.wantBooksInOrder()
+}
+
+// Everybody sees what stands there, and no number that belongs to the owner.
+func TestLandOnTheMap(t *testing.T) {
+	w := newLines(t)
+	ctx := t.Context()
+	news, err := w.YardNews(ctx)
+	w.ok(err)
+	id, err := w.BuyLand(ctx, w.ours, "rail", uhrineves, sim.LandPrice, key(1))
+	w.ok(err)
+	w.ok(w.buildsOn(id, "works", sim.Works, 2))
+	w.passGame(8 * time.Hour)
+	list, err := w.LandMap(ctx)
+	w.ok(err)
+	if len(list) != 1 || list[0].ID != id || list[0].Stop != uhrineves || list[0].CompanyID != w.ours || list[0].Name != "Ours" || len(list[0].Places) != 5 || *list[0].Places[1].Kind != sim.Works || *list[0].Places[1].Site != (PublicSite{1, 2}) {
+		t.Errorf("map = %+v", list)
+	}
+	text, err := json.Marshal(list)
+	w.ok(err)
+	for _, secret := range []string{"amount", "price", "At", "ntil", "earns", "costs", "back"} {
+		if strings.Contains(string(text), secret) {
+			t.Errorf("the map says %q: %s", secret, text)
+		}
+	}
+	after, err := w.YardNews(ctx)
+	w.ok(err)
+	if after <= news {
+		t.Error("nobody asks for the map again")
+	}
+	w.passGame(9 * time.Hour)
+	if n, err := w.YardNews(ctx); err != nil || n <= after {
+		t.Errorf("the works are ready, and nobody asks for the map: %v", err)
+	}
+	if c, err := w.LandCatalogue(uhrineves); err != nil || len(c.Buildings) != 5 || len(c.Buildings[sim.Crane]) != 3 || c.Sizes[sim.SmallYard].Allows[sim.Crane] != (AllowedView{1, 1}) || c.Sizes[sim.LargeYard].Grow != nil || c.Land.Price != sim.LandPrice || c.Buildings[sim.LineOffice][2].Does["trucksPercentOff"] != 3 {
+		t.Errorf("catalogue = %+v, %v", c, err)
+	}
+	if _, err := w.LandCatalogue("brno"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a stop that is none: %v", err)
+	}
+}
+
+// Land has the decoration of a yard, for the same prices, but no gate and no street.
+func TestDressLand(t *testing.T) {
+	w := newLines(t)
+	ctx := t.Context()
+	id, err := w.BuyLand(ctx, w.ours, "rail", uhrineves, sim.LandPrice, key(1))
+	w.ok(err)
+	tree := catalogue.YardLook{"tree-1": "tree-fir", "wall": "wall-brick", "lamps": "lamps-plain"}
+	one, _ := catalogue.YardLook{"tree-1": "tree-fir"}.Buy(nil)
+	price := sim.Money(one) * sim.Euro
+	for name, look := range map[string]catalogue.YardLook{"a gate": {"gate": "gate-plain"}, "the street": {"front-1": "tree-fir"}, "a kennel": {"kennel": "kennel-plain"}, "a place of larger land": {"tree-3": "tree-fir"}, "a thing that does not fit": {"sign": "tree-fir"}} {
+		if err := w.DressLand(ctx, w.ours, id, look, 0, key(2)); err == nil || errors.Is(err, ErrOtherPrice) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := w.DressLand(ctx, w.ours, id, tree, price-1, key(3)); !errors.Is(err, ErrOtherPrice) {
+		t.Errorf("for another price: %v", err)
+	}
+	cash := w.cash()
+	for range 2 {
+		w.ok(w.DressLand(ctx, w.ours, id, tree, price, key(4)))
+	}
+	v := w.lands()[0]
+	if price <= 0 || w.cash() != cash-price || len(v.Look) != 1 || v.Look["tree-1"] != "tree-fir" || v.Owned["tree-fir"] != 1 {
+		t.Errorf("for %d, it has %v and owns %v", cash-w.cash(), v.Look, v.Owned)
+	}
+	if x := w.lines("decoration")[0]; x.Land == nil || x.Yard != nil {
+		t.Errorf("the bank says %+v", x)
+	}
+	w.ok(w.DressLand(ctx, w.ours, id, nil, 0, key(5)))
+	w.ok(w.DressLand(ctx, w.ours, id, tree, 0, key(6))) // it is there already
+	if list, err := w.LandMap(ctx); err != nil || list[0].Look["tree-1"] != "tree-fir" {
+		t.Errorf("the map has %+v, %v", list, err)
+	}
+	w.wantBooksInOrder()
+}

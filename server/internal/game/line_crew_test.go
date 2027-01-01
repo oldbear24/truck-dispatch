@@ -289,6 +289,7 @@ func boatAtAnchor(t *testing.T, strikes, isReal bool) {
 	w := newRiver(t, LinesOn)
 	if isReal {
 		w.real()
+		w.fuelSecret = []byte("somebody comes at the bends") // in some worlds, nobody would
 	}
 	w.luck = luckIs(strikes, 0.5)
 	id := w.buysBoat("dresden-alberthafen")

@@ -30,6 +30,7 @@ type LineView struct {
 	Carriers   []CarrierView `json:"carriers"`
 
 	Wagons []WagonView `json:"wagons"` // own ones, null for planes and boats
+	Lands  []LandView  `json:"lands"`  // own ones at its stops
 
 	HiresAtStart bool `json:"hiresAtStart"` // hired trucks left at once with the order that this company took last
 
@@ -288,6 +289,9 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 				return err
 			}
 			if v.Wagons, err = g.wagonViews(ctx, tx, companyID, l); err != nil {
+				return err
+			}
+			if v.Lands, err = g.landViews(ctx, tx, companyID, l.id); err != nil {
 				return err
 			}
 			if v.Carriers, err = g.carrierViews(ctx, tx, l, companyID); err != nil {
