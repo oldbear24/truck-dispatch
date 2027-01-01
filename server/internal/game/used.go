@@ -266,6 +266,9 @@ func (g *Game) check(ctx context.Context, k adKind, companyID, id int64, price s
 		}
 		return 0, g.spend(ctx, tx, companyID, "inspection", nil, entry{k.account, -price})
 	})
+	if err == nil {
+		g.OnNextChange(companyID, 0) // the balance
+	}
 	return err
 }
 

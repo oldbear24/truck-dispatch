@@ -75,6 +75,8 @@ func TestCarrierAdsKeepTheirSecret(t *testing.T) {
 	if _, err := w.CheckCarrierAd(ctx, w.ours, ad.ID, sim.CheckPrice, key(1)); !errors.Is(err, ErrOtherPrice) {
 		t.Errorf("for the price of a truck: %v", err)
 	}
+	var told [][2]int64
+	w.OnNextChange = func(company, truck int64) { told = append(told, [2]int64{company, truck}) }
 	for range 2 {
 		v, err := w.CheckCarrierAd(ctx, w.ours, ad.ID, 400*sim.Euro, key(2))
 		w.ok(err)
@@ -90,6 +92,10 @@ func TestCarrierAdsKeepTheirSecret(t *testing.T) {
 			t.Errorf("the findings say too much: %s", text)
 		}
 	}
+	if want := [2]int64{w.ours, 0}; len(told) == 0 || slices.ContainsFunc(told, func(x [2]int64) bool { return x != want }) {
+		t.Errorf("after the check, the page hears %v, want %v, or it shows an old balance", told, want)
+	}
+
 	if w.cash() != before-400*sim.Euro || w.readsCarrier(w.rival, ad.ID).Check.Findings != nil {
 		t.Errorf("the check has cost %d, or the rival reads it", before-w.cash())
 	}
