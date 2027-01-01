@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Truck } from '../api';
 import type { Carrier, CarrierTrip, Line, LineOrder, LineQuote } from './api';
 import { firstStep } from './FirstTrip';
@@ -9,6 +9,8 @@ import { GoOnPart } from './GoOnPart';
 import { LineFreight } from './LineFreight';
 import { TrainPicture } from './TrainPicture';
 
+// What the tests say about the time of day holds only on this day: on every other one, the page writes the weekday, too.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 1, 12) });
 const now = new Date('2027-01-01T12:00:00').getTime();
 const min = 60_000;
 const order = (id: number, state: LineOrder['items'][number]['state'], more: Partial<LineOrder> = {}): LineOrder => ({
