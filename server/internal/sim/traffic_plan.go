@@ -46,6 +46,9 @@ type Run struct {
 	Behind     float64
 	IsUnderway bool
 
+	// IsFirst is for a plane with a fire on board. All others make room for it, and only those of players keep their slots.
+	IsFirst bool
+
 	// After is when it has moved and waited for so long, for a boat that rests in the nights. Nil goes on all the time.
 	After func(start Moment, moved time.Duration) Moment
 }
@@ -73,6 +76,8 @@ const (
 	trackAgain = 30 * time.Minute // until there is a track at the terminal
 	boatAgain  = 4 * time.Hour
 	planeAgain = time.Hour
+
+	FirstAgain = 20 * time.Minute // for a plane that lands first. Only the planes of other players are before it.
 )
 
 // WaitsAgain is how much later a trip comes at most because of others, after something has happened on its way.
@@ -259,8 +264,16 @@ func (w LineWay) PlanAir(r Run, ice *Stay, taken Taken) (f Found) {
 	first, last := r.ends()
 	ready := r.Starts
 	if r.IsUnderway {
-		there := ready.Add(r.Moves)
-		in, _, who, _ := Runway.free(taken, r.To, there.up(Runway.Cell), there.Add(forEver), Runway.Cell)
+		there, land := ready.Add(r.Moves), taken
+		if r.IsFirst {
+			land = func(s Slot) *Who {
+				if who := taken(s); who != nil && who.IsPlayer {
+					return who
+				}
+				return nil
+			}
+		}
+		in, _, who, _ := Runway.free(land, r.To, there.up(Runway.Cell), there.Add(forEver), Runway.Cell)
 		f.wait(StayHolding, last, there, in, who)
 		// On the ground, it waits beside the stand if that is not free yet. Nobody sends a plane away for that.
 		at, n, _, _ := Stand.free(taken, r.To, in, in.Add(forEver), r.Unload)

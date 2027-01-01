@@ -150,7 +150,7 @@ func (g *Game) goesOnFrom(l line, t carrierTrip, last tripLeg, at time.Time, mov
 		x.Off = &OffLine{last.Cut.Point, last.Off.To}
 	}
 	run := g.runOf(l, t.from, t.to, at, g.gameTime(moves), t.unload, t.atAnchor)
-	run.IsUnderway, run.Behind = true, run.Part(last.Cut.Meters)
+	run.IsUnderway, run.Behind, run.IsFirst = true, run.Part(last.Cut.Meters), l.isFirst(why)
 	if last.Off != nil {
 		run.Behind = last.Cut.Part
 	}
@@ -180,6 +180,9 @@ func (g *Game) goesOnFrom(l line, t carrierTrip, last tripLeg, at time.Time, mov
 	return x, found.Slots
 }
 
+// isFirst reports whether a carrier goes before all others after something has happened: a plane with a fire on board.
+func (l line) isFirst(why string) bool { return l.kind.Air != nil && why == l.kind.Emergency.Kind }
+
 // passes is how many trains a mode lets pass.
 func (l line) passes(mode string) int {
 	m, _ := l.kind.Way.Mode(mode)
@@ -203,7 +206,7 @@ func (g *Game) fliesTo(l line, t carrierTrip, last tripLeg, stop string, at time
 	x = tripLeg{At: at.UnixMilli(), From: last.Cut.Meters, To: last.Cut.Meters, Off: &OffLine{last.Cut.Point, to}, Ends: stop, Why: why, Stays: []tripStay{}}
 	if taken != nil && l.kind.Way.HasOthers {
 		run := g.runOf(l, t.from, stop, at, takes, t.unload, false)
-		run.IsUnderway = true
+		run.IsUnderway, run.IsFirst = true, l.isFirst(why)
 		found := g.findPlace(l, run, sim.WayMode{}, fixedStops{}, taken)
 		for _, s := range found.Stays {
 			takes += s.Takes
@@ -262,6 +265,9 @@ const (
 	phaseDrive     = "drive"
 	phaseAnchor    = "anchor" // a night of a boat
 	phaseEmergency = "emergency"
+
+	// phaseLandsFirst is the descent of a plane with a fire on board, for which all others make room.
+	phaseLandsFirst = "landsFirst"
 )
 
 // How long these take, in game time. Together, they are a bit more than UpAndDown, because they have a way of their own.
@@ -411,6 +417,9 @@ func (g *Game) legParts(l line, t carrierTrip, leg tripLeg) (parts []LinePart) {
 			near = 1 - share(descentTakes)/2
 		}
 		borders = []border{{0, phaseCruise}, {max(0, near-share(descentTakes)), phaseDescent}, {near, phaseApproach}, {max(near, 1-share(landingTakes)), phaseLanding}}
+		if l.isFirst(leg.Why) {
+			borders[1].phase = phaseLandsFirst
+		}
 		if leg.Why == "" {
 			borders = append([]border{{0, phaseTakeOff}, {share(takeOffTakes), phaseClimb}, {share(takeOffTakes + climbTakes), phaseCruise}}, borders[1:]...)
 		}
@@ -640,14 +649,19 @@ func circles(stays []tripStay) (d time.Duration) {
 
 // nextLeg lets a trip go on after its leg was cut, and reserves what it needs from then on. The caller holds lockTraffic.
 func (g *Game) nextLeg(ctx context.Context, tx pgx.Tx, l line, t *carrierTrip, find func(last tripLeg, taken sim.Taken) (tripLeg, []sim.Slot)) error {
-	taken, err := g.takenOn(ctx, tx, l, t.id)
+	now, err := g.slotsOn(ctx, tx, l, t.id)
 	if err != nil {
 		return err
 	}
-	x, slots := find(t.legs[len(t.legs)-1], taken)
+	x, slots := find(t.legs[len(t.legs)-1], now.who)
+	if l.isFirst(x.Why) {
+		if err := now.makeRoom(ctx, tx, t.id, slots); err != nil {
+			return err
+		}
+	}
 	t.legs = append(slices.Clone(t.legs), x)
 	// It can still have a cell that has begun before.
-	rows, err := tx.Query(ctx, `SELECT place, cell FROM line_slot WHERE trip_id = $1`, t.id)
+	rows, err := tx.Query(ctx, `SELECT place, cell FROM line_slot WHERE trip_id = $1 AND moved_from IS NULL`, t.id)
 	if err != nil {
 		return err
 	}

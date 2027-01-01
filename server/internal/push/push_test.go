@@ -838,6 +838,25 @@ func TestTwoWorkersAndACrash(t *testing.T) {
 	w.want("A message for your company | Open the game to read it. | /")
 }
 
+type crashes struct{}
+
+func (crashes) RoundTrip(*http.Request) (*http.Response, error) { panic("a mistake") }
+
+// A crash with one message stops neither the server nor the others. The message comes again a minute later.
+func TestACrashWhileSending(t *testing.T) {
+	w := newWorld(t)
+	p := w.player("anna")
+	p.device(p.token)
+	usual := w.push.client.Transport
+	w.push.client.Transport = crashes{}
+	w.exec(`INSERT INTO news (company_id, text, starts_at) VALUES ($1, 'Hello', $2)`, p.company, w.clock.now())
+	w.must(w.push.Work(t.Context()))
+	w.push.client.Transport = usual
+	w.want()
+	w.clock.set(w.clock.now().Add(lease))
+	w.want("A message for your company | Open the game to read it. | /")
+}
+
 func TestGameDoesNotWait(t *testing.T) {
 	w := newWorld(t)
 	p := w.player("anna")

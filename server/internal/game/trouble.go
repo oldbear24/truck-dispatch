@@ -698,6 +698,9 @@ func (g *Game) findWay(ctx context.Context, planner avoider, tripID, incident in
 	if _, passes := stopsAtRoad(road.Points, class); t.spot.next == "" && slices.Contains(passes, t.spot.stop) || t.spot.next != "" && leadsOver(road.Points, points, h.at) {
 		return way, nil
 	}
+	if len(road.Points) == 0 {
+		return way, nil
+	}
 	first, last := road.Points[0].LonLat, road.Points[len(road.Points)-1].LonLat
 	if routing.Distance(a, first) > 150 || routing.Distance(b, last) > 150 || road.Drive > back-from+longestAround {
 		return way, nil
