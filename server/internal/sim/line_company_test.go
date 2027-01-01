@@ -59,6 +59,11 @@ type ownLine struct {
 	who    string
 	land   map[sim.LandKind]int // levels at the first stop
 	own    time.Duration        // the next time when the customers of the shed come
+	place  float64              // the share of a trip that it waits for a track at the first stop, which an own crane ends
+	sheds  int                  // of the same level, 0 for one
+	refill time.Duration        // from one look for own orders to the next, 0 for as usual
+	slow   bool                 // the crane does not load quicker
+	spends landSpends
 
 	lineLog
 }
@@ -204,8 +209,8 @@ func (l *ownLine) openTo(stop int, isOwn bool) (n int) {
 // newOwn lets the customers of the shed come, as those of a warehouse do.
 func (l *ownLine) newOwn(now time.Duration) {
 	o := l.usual.Orders.OfShed()
-	for ; l.own <= now; l.own += sim.NewOwnLoads {
-		for l.openTo(0, true) < l.does(0, sim.GoodsShed).Orders {
+	for ; l.own <= now; l.own += max(l.refill, sim.NewOwnLoads) {
+		for l.openTo(0, true) < l.does(0, sim.GoodsShed).Orders*max(l.sheds, 1) {
 			x := lineOffer{first: l.road(), last: l.road(), isOwn: true}
 			x.LineOrder = o.New(l.rng, o.Goods[l.rng.IntN(len(o.Goods))], l.meters, x.first+x.last, false)
 			x.Pay, x.expires = sim.Money(float64(x.Pay)*sim.OwnLoadPay), l.own+x.OpenFor
@@ -254,6 +259,7 @@ func (l *ownLine) visit(now time.Duration) (costs sim.Money) {
 	}
 	for _, o := range l.aboard {
 		price, takes := l.truck(o.last)
+		l.spends.trucks(l.at, price*sim.Money(o.Loads))
 		price -= price * l.does(l.at, sim.LineOffice).TrucksOff / 100
 		costs += price * sim.Money(o.Loads)
 		if l.orders++; !l.waits {
@@ -303,6 +309,9 @@ func (l *ownLine) visit(now time.Duration) (costs sim.Money) {
 		loads, tonnes, trucks, brings, ready = loads+o.Loads, tonnes+more, trucks+price*sim.Money(o.Loads), brings+l.net(o)*sim.Money(o.Loads), max(ready, now+drive)
 	}
 	quicker := func(stop int, d time.Duration) time.Duration {
+		if l.slow {
+			return d
+		}
 		return d * time.Duration(100-l.does(stop, sim.Crane).Quicker) / 100
 	}
 	departs := ready + quicker(l.at, l.kind.Closes)
@@ -325,6 +334,7 @@ func (l *ownLine) visit(now time.Duration) (costs sim.Money) {
 		needs = int(float64(needs) * (1 + l.longer)) // it burns fuel in its circles, too
 	}
 	care := sim.Money(float64(l.kind.Machine.PerKm)*float64(l.meters)/1000) + l.kind.Machine.CheckPrice*sim.Money(l.meters)/sim.Money(l.kind.Machine.CheckEvery)
+	wholeCare := care
 	care -= care * l.does(l.at, sim.Works).PartsOff / 100 // where it has arrived
 	energy := l.kind.Machine.Energy.Costs(needs, l.kind.Machine.Energy.Price)
 	energy -= energy * sim.Money(l.does(l.at, sim.EnergyStore).PercentOff) / 100
@@ -353,13 +363,20 @@ func (l *ownLine) visit(now time.Duration) (costs sim.Money) {
 		i := slices.IndexFunc(l.offers[l.at], func(x lineOffer) bool { return x.expires == o.expires && x.Pay == o.Pay })
 		l.offers[l.at] = slices.Delete(l.offers[l.at], i, i+1)
 	}
+	l.spends.trucks(l.at, trucks)
+	l.spends.leaves(l.at, departs, needs, wholeCare)
+	l.spends.loads += loads // half of them are loaded or unloaded at each stop
 	costs += trucks + trip
 	// The rule keeps the parts good, so they are in the middle between new and worn on average.
 	parts := make([]float64, len(l.kind.Machine.Parts))
 	for i := range parts {
 		parts[i] = 65
 	}
-	drive = time.Duration(float64(drive) * (1 + l.longer)) // others are on the way
+	longer := l.longer
+	if l.does(l.at, sim.Crane).Quicker > 0 {
+		longer -= l.place
+	}
+	drive = time.Duration(float64(drive) * (1 + longer)) // others are on the way
 	if l.rng.Float64() < l.kind.Machine.ChanceOf(l.kind.Machine.Effects(parts, false)) {
 		l.emergencies++
 		e := l.kind.Emergency
