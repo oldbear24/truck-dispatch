@@ -158,6 +158,9 @@ func (g *Game) openLines(ctx context.Context, mode LinesMode) error {
 		if err := goOnWithLeases(ctx, tx); err != nil {
 			return err
 		}
+		if err := g.goOnWithWaiting(ctx, tx); err != nil {
+			return err
+		}
 		for _, l := range g.lines {
 			for _, stop := range l.stops {
 				if _, err := tx.Exec(ctx, `INSERT INTO game_event (run_at, kind, payload) SELECT $1, $2, $3::jsonb

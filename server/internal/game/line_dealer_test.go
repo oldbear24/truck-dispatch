@@ -59,6 +59,9 @@ func TestDealerOfTrainsPlanesAndBoats(t *testing.T) {
 		t.Errorf("bought %d and %d for %d, %v", id, again, cash-w.cash(), err)
 	}
 	c := w.air().Carriers[0]
+	if !c.GoOn {
+		t.Error("hired trucks do not go on by themselves for a new one")
+	}
 	if c.Model != "air_0" || *c.Name != "Vrabec" || c.Tank.Amount != 420 || c.Tank.Size != 700 || c.Lease != nil || c.Value == nil || *c.Value != 76_500*sim.Euro {
 		t.Fatalf("a small plane = %+v, %+v, worth %v", c, c.Tank, c.Value)
 	}
@@ -152,6 +155,7 @@ func TestALeaseThatNobodyPays(t *testing.T) {
 	o := w.offerOf("river_1")
 	id, err := w.AcquireCarrier(ctx, w.ours, CarrierPurchase{"river_1", "lease", "Labe", dresden}, o.Lease.Deposit+o.Lease.Payment, key(1))
 	w.ok(err)
+	w.byHand()
 	order := w.bigOrder(dresden, 20, 24, 2)
 	boat := func() CarrierView { t.Helper(); return w.river().Carriers[0] }
 	first := boat().Lease.NextAt

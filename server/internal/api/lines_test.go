@@ -134,7 +134,11 @@ func TestATrainByRequests(t *testing.T) {
 	}
 	anna.want(200, `"why":"it is too late for this departure, choose another one"`, "POST", quote, fields{"loads": stored, "departsAt": 5})
 	bob.want(404, "not found", "POST", quote, fields{"loads": stored, "departsAt": departs})
-	anna.want(200, `{"id":`, "POST", "/api/carriers/"+fmt.Sprint(train)+"/trips", fields{"key": numbered(4), "loads": stored, "departsAt": departs, "price": p.Cost})
+	anna.want(200, `{"id":`, "POST", "/api/carriers/"+fmt.Sprint(train)+"/trips", fields{"key": numbered(4), "loads": stored, "departsAt": departs, "goOn": false, "price": p.Cost}) // she sends the trucks at the goal by hand
+
+	if !strings.Contains(text, `"goOn":{"isOn":true,"loads":4,"price":`) {
+		t.Errorf("quote = %s", text)
+	}
 
 	// On the way, nobody chooses, so the safe choice counts, and it arrives nevertheless.
 	until(departs)
@@ -154,6 +158,18 @@ func TestATrainByRequests(t *testing.T) {
 		t.Errorf("the order = %+v", end)
 	}
 	anna.want(200, `"kind":"line_order"`, "GET", "/api/finance", nil)
+
+	// Another order, and its trucks leave at the same moment.
+	next := read(anna).Offers[0]
+	trucks := next.Hire.First.Price * sim.Money(next.Loads)
+	anna.want(200, fmt.Sprintf(`{"price":%d,"arrivesAt":1`, trucks), "POST", "/api/line-orders/take/quote", fields{"orders": []int64{next.ID}, "hire": true})
+	anna.want(422, "choose 1 to 20 orders", "POST", "/api/line-orders/take/quote", fields{"orders": []int64{}, "hire": true})
+	anna.want(409, "price", "POST", "/api/line-orders/take", fields{"key": numbered(70), "orders": []int64{next.ID}, "hire": true, "price": trucks + 1})
+	for range 2 {
+		anna.want(200, "{}", "POST", "/api/line-orders/take", fields{"key": numbered(71), "orders": []int64{next.ID}, "hire": true, "price": trucks})
+	}
+	bob.want(409, "somebody else has taken this order", "POST", "/api/line-orders/take", fields{"key": numbered(72), "orders": []int64{next.ID}, "hire": false, "price": 0})
+	anna.want(200, `"hiresAtStart":true`, "GET", "/api/lines", nil)
 
 	// Its own page.
 	collector, _ := sim.Train.Machine.Part("collector")
