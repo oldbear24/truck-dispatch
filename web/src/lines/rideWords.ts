@@ -1,6 +1,7 @@
 import { clock, kilometres } from '../format';
 import type { Carrier, Line } from './api';
 import { whereIs } from './carrier';
+import { doingOf } from './doing';
 import { doesNow, goesOnAt, partNow } from './phase';
 import { stopName } from './words';
 
@@ -23,6 +24,6 @@ export function rideFacts(carrier: Carrier, line: Line, now: number, quick: numb
   }
   if (!trip || now < trip.departsAt) return { kmh, high, isMoving: false, way: `${trip ? `Leaves at ${clock(trip.departsAt)} from` : 'Stands at'} ${stopName(line, trip?.from ?? stop)}` };
   const left = place.isBack ? place.meters : line.meters - place.meters;
-  if (!place.isMoving) return { kmh, high, isMoving: false, way: left < 1 ? `At ${stopName(line, trip.to)}` : `Stands on its way to ${stopName(line, trip.to)}` };
+  if (!place.isMoving) return { kmh, high, isMoving: false, way: left < 1 ? `At ${stopName(line, trip.to)}` : doingOf(line, carrier, now).state };
   return { kmh, high, isMoving: true, way: `${kilometres(left)} to ${stopName(line, trip.to)}, there at ${clock(trip.arrivesAt)}` };
 }

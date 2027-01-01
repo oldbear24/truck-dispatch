@@ -19,7 +19,7 @@ const stay = { kind: 'queue', where: 'Prague Airport' };
 const part = (phase: string, from: number, to: number, more: Partial<LinePart> = {}): LinePart => ({ phase, startsAt: t0 + from * min, endsAt: t0 + to * min, fromMeters: 0, toMeters: 0, ...more });
 const parts = [
   part('boarding', -8, -2), part('taxiOut', -2, 0), part('queue', 0, 1, { before: 2, stay }), part('queue', 1, 3, { before: 1, stay }),
-  part('takeOff', 3, 4), part('climb', 4, 6), part('cruise', 6, 20), part('descent', 20, 22), part('holding', 22, 24, { stay: { kind: 'holding', where: 'Vienna Airport' } }),
+  part('takeOff', 3, 4), part('climb', 4, 6), part('cruise', 6, 20, { toMeters: 210_000 }), part('descent', 20, 22), part('holding', 22, 24, { stay: { kind: 'holding', where: 'Vienna Airport' } }),
   part('approach', 24, 25), part('landing', 25, 26), part('taxiIn', 26, 28), part('unloading', 28, 34),
 ];
 const line = { id: 'air', kind: 'plane', meters: 250_000, stops: [{ id: 'a', name: 'Prague Airport', city: 'prague' }, { id: 'b', name: 'Vienna Airport', city: 'vienna' }], orders: [], offers: [], carriers: [], models: [] } as unknown as Line;
@@ -45,7 +45,14 @@ describe('the phases of a flight', () => {
   it('are said in the ride, too, and while it flies the distance', () => {
     const way = (m: number) => rideFacts(plane(), line, t0 + m * min, 4, null).way;
     expect([-1, 0.5, 5].map(way)).toEqual(['Drives to the runway', `Third in line for the take-off, until ${clock(t0 + 3 * min)}`, 'Climbs, on its way to Vienna Airport']);
-    expect(way(10)).toMatch(/^Stands on its way|^\d+ km to Vienna Airport/);
+    expect(way(10)).toMatch(/^\d+ km to Vienna Airport, there at/);
+  });
+
+  it('say the same in the ride when it waits for a decision: a plane never stands in the air', () => {
+    const waits = plane([part('emergency', 0, 9, { fromMeters: 100_000, toMeters: 100_000 })]);
+    waits.trip!.emergency = { kind: 'engineFire', at: t0, chosen: null, choices: [], goesOnAt: null } as unknown as NonNullable<Carrier['trip']>['emergency'];
+    expect(rideFacts(waits, line, t0 + min, 4, null).way).toBe('Flies in circles on its way to Vienna Airport');
+    expect(rideFacts(waits, line, t0 + min, 4, null).way).toBe(doingOf(line, waits, t0 + min).state);
   });
 
   it('know that a plane in the queue is not in the air, and that it has come before it is unloaded', () => {
