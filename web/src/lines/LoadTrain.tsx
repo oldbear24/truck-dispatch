@@ -8,6 +8,7 @@ import { Icon } from '../Icon';
 import { type Carrier, type Line, planTrip } from './api';
 import './load.css';
 import { hourText, trainRisk } from './careWords';
+import { CrewPart } from './CrewPart';
 import { EnergyPart } from './EnergyPart';
 import { Piles } from './Piles';
 import type { Paint } from './look';
@@ -75,6 +76,8 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
       </div>
 
       <Piles stop={stop} piles={piles} closesAt={closesAt} choice={choice} free={model.maxLoads - loads.length} late={quote?.late ?? []} kind={line.kind} onChange={setChoice} onFill={() => setChoice(fill(piles, model, closesAt))} />
+
+      <CrewPart quote={quote} />
 
       <EnergyPart line={line} energy={quote?.energy} effects={quote?.effects} />
 

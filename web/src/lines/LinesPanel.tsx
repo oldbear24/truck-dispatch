@@ -19,8 +19,11 @@ import { FlightPlan } from './FlightPlan';
 import './lines.css';
 import { LoadTrain } from './LoadTrain';
 import { type Colours, dressOf, paintOfCarrier } from './look';
+import { CrewPage } from './CrewPage';
+import { unread } from './crewWords';
 import { DoneLine, Offer, OrderCard } from './Order';
 import { rowsOf } from './store';
+import { useCrew } from './useCrew';
 import { reloadLines } from './useLines';
 import { kindOf, linesName, nameOf, questions, stateText } from './words';
 
@@ -30,6 +33,8 @@ interface Props { address: Address; lines: Lines; company: Colours; fleet: Truck
 export function LinesPanel({ address, lines, company, fleet, balance, now, hourAt }: Props) {
   const line = lines.lines.find((l) => l.id === address.line) ?? lines.lines[0];
   const chosen = line?.carriers.find((c) => c.id === address.carrier);
+  // An older server knows no crew.
+  const isCrew = address.isCrew && line?.carriers.some((c) => c.crew);
   // Only a train that stands at a stop can be loaded. Otherwise, its own page says what it does.
   const carrier = address.isLoad && chosen?.trip === null ? chosen : undefined;
   const onPlanned = () => { void reloadLines(); leave({ panel: 'lines', line: line?.id }); };
@@ -53,7 +58,8 @@ export function LinesPanel({ address, lines, company, fleet, balance, now, hourA
           </div>
         )}
         {line && !carrier && chosen && <CarrierPage key={chosen.id} line={line} carrier={chosen} company={company} balance={balance} now={now} />}
-        {line && !chosen && <LinePage lines={lines.lines} line={line} company={company} fleet={fleet} balance={balance} now={now} />}
+        {line && isCrew && <CrewPage key={line.id} line={line} balance={balance} now={now} />}
+        {line && !chosen && !isCrew && <LinePage lines={lines.lines} line={line} company={company} fleet={fleet} balance={balance} now={now} />}
       </div>
     </section>
   );
@@ -64,6 +70,8 @@ function LinePage({ lines, line, company, fleet, balance, now }: { lines: readon
   const [isBuying, setBuying] = useState(false);
   const { name, low, model } = kindOf[line.kind];
   const offers = useRef<HTMLDivElement>(null);
+  const { crew } = useCrew();
+  const news = unread(crew, line);
   const onTake = useStill(offers, line.orders);
   const showOffers = () => {
     offers.current?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
@@ -92,6 +100,7 @@ function LinePage({ lines, line, company, fleet, balance, now }: { lines: readon
         <section aria-label={`Your ${low}s`}>
           <div className="line-head">
             <h3>Your {line.carriers.length === 1 ? low : `${low}s`}</h3>
+            {line.carriers.some((c) => c.crew) && <Link to={{ panel: 'lines', line: line.id, isCrew: true }} className="plain with-icon" data-choice="crew"><Icon name="people" />Your people{news > 0 && `, ${plural(news, 'new message')}`}</Link>}
             {!isBuying && <button type="button" className="plain with-icon" onClick={() => setBuying(true)}><Icon name="in" />Buy another {model}</button>}
           </div>
           {isBuying && <BuyCarrier line={line} balance={balance} paint={paintOfCarrier(line, {}, company)} onClose={() => setBuying(false)} />}

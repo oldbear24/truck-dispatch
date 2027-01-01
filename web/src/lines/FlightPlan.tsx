@@ -10,6 +10,7 @@ import { type Carrier, type FlightQuote, type Line, type Outlook, planTrip } fro
 import { paintOf } from './carrier';
 import { landsOf, outlookText, riskTexts, troubleAtGoal, waitChoices } from './flightWords';
 import './load.css';
+import { CrewPart } from './CrewPart';
 import { EnergyPart } from './EnergyPart';
 import { Piles } from './Piles';
 import type { Paint } from './look';
@@ -130,6 +131,8 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
 
       <Piles stop={stop} piles={piles} closesAt={closesAt} choice={choice} free={model.maxLoads - loads.length} late={quote?.late ?? []} kind={line.kind} onChange={setChoice}
         onFill={() => setChoice(fill(piles, { maxLoads: model.maxLoads, maxTonnes: (lifts - kg) / 1000, emptyTonnes: 0 }, closesAt))} />
+
+      <CrewPart quote={quote} />
 
       <EnergyPart line={line} energy={quote?.energy} effects={quote?.effects} />
 

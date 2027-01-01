@@ -1,4 +1,5 @@
 import { request } from '../api';
+import type { CrewQuote, SeatOf, SeatOnTrip } from './crewApi';
 import type { CarrierLook } from '../garage';
 import type { LngLat } from '../map/style';
 import type { LinePart } from './way';
@@ -31,7 +32,7 @@ export interface Line {
 }
 export interface LineStop { id: string; place: string; city: string; name: string; at: LngLat }
 export interface CarrierModel { id: string; name: string; price: number; maxLoads: number; maxTonnes: number; emptyTonnes: number; fastKmh: number; slowKmh: number; /** Only for a plane. `emptyTonnes` above is 0 then. */ air?: { emptyTonnes: number; tankKg: number; kgPerMinute: number } | null; /** Only for a boat: how deep it lies when it is empty, and what each centimetre more carries. */ water?: { emptyCm: number; tonnesPerCm: number } | null }
-export interface Carrier { id: number; number: number; model: string; /** Null on the way. */ stop: string | null; trip: CarrierTrip | null; /** It is being repaired until then. */ busyUntil?: number | null; /** How the trip before has ended. */ last?: LastTrip | null; /** What the player calls it. Null as long as it has only its number. Missing on an older server, like all that follows. */ name?: string | null; /** Its registration, such as "299 204" or "OK-NVT". */ sign?: string; isOwnSign?: boolean; /** The stop where it was bought. */ home?: string; look?: LineLook; /** What is in it belongs to it. Null for a locomotive, and missing on an older server, like all that follows. */ tank?: { amount: number; size: number } | null; /** The condition of each part, from 100 to 0. */ parts?: Record<string, number>; /** From 0 to 100. */ dirt?: number; /** Parts that wait for the player, the worst first, and 'check'. */ due?: string[] }
+export interface Carrier { id: number; number: number; model: string; /** Null on the way. */ stop: string | null; trip: CarrierTrip | null; /** It is being repaired until then. */ busyUntil?: number | null; /** How the trip before has ended. */ last?: LastTrip | null; /** What the player calls it. Null as long as it has only its number. Missing on an older server, like all that follows. */ name?: string | null; /** Its registration, such as "299 204" or "OK-NVT". */ sign?: string; isOwnSign?: boolean; /** The stop where it was bought. */ home?: string; look?: LineLook; /** What is in it belongs to it. Null for a locomotive, and missing on an older server, like all that follows. */ tank?: { amount: number; size: number } | null; /** The condition of each part, from 100 to 0. */ parts?: Record<string, number>; /** From 0 to 100. */ dirt?: number; /** Parts that wait for the player, the worst first, and 'check'. */ due?: string[]; /** Who sits in it. Missing on an older server. */ crew?: SeatOf[] }
 export interface LineLook { main: string; second: string; scheme: Scheme; extras: string[] }
 /** `why` is null if it came to its goal. With a storm at the start it never left. */
 export interface LastTrip { from: string; to: string; endsAt: string; why: 'fog' | 'storm' | 'engineFire' | 'stormAtStart' | 'lowWaterAtStart' | null; at: number }
@@ -48,6 +49,8 @@ export interface CarrierTrip {
   cost: number;
   parts: LinePart[];
   emergency: Emergency | null;
+  /** Who is on board. */
+  crew?: SeatOnTrip[];
   fuelKg?: number | null;
   /** Where it really ends: after a fire or in bad weather at another stop than `to`. */
   endsAt?: string;
@@ -217,6 +220,7 @@ export interface LineQuote {
   perLoad?: number | null;
   energy?: EnergyQuote;
   effects?: Effects;
+  crew?: CrewQuote;
   /** Of a train, a plane and a boat in their own words. Null for a train on an older server. */
   risks?: readonly { kind: string; chance: number; costsAtMost: number; lateAtMost: number }[] | null;
 }
@@ -224,7 +228,7 @@ export type BoatQuote = LineQuote & RiverQuote;
 /** A plan for a flight: a quote as for a train, and what a plane has more. */
 export type FlightQuote = LineQuote & AirQuote;
 /** What the player has chosen for a trip. For a plane, `departsAt` can be null for "as soon as everything is loaded", and `fuelKg` for the least fuel. */
-export interface TripWish { loads: readonly number[]; departsAt: number | null; fuelKg?: number | null; /** In the tank at the departure, in the unit of the line. Null for the least. */ fuel?: number | null; /** Only for a plane that stands at the other airport. */ to?: string }
+export interface TripWish { loads: readonly number[]; departsAt: number | null; fuelKg?: number | null; /** In the tank at the departure, in the unit of the line. Null for the least. */ fuel?: number | null; /** Only for a plane that stands at the other airport. */ to?: string; /** Only for a boat: at night it lies at anchor, instead of sailing with a second crew. */ atAnchor?: boolean }
 export const quoteTrip = (carrier: number, wish: TripWish) => request<LineQuote>(`/api/carriers/${carrier}/quote`, wish);
 export const planTrip = (carrier: number, wish: TripWish, price: number, key: string) => request<unknown>(`/api/carriers/${carrier}/trips`, { key, ...wish, price });
 export const cancelTrip = (carrier: number, key: string) => request<unknown>(`/api/carriers/${carrier}/trips/cancel`, { key });
