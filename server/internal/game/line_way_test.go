@@ -196,6 +196,10 @@ func TestWindAndNightOfAPlane(t *testing.T) {
 	}
 	noon := w.Game.clock.DayStart(w.Game.clock.Day(w.clock.now()) + 1).Add(w.Game.clock.Real(12 * time.Hour)).UnixMilli()
 	a, b := quote(there, CarrierOrder{DepartsAt: &noon}), quote(back, CarrierOrder{DepartsAt: &noon})
+	for i := 0; i < 8 && *a.Way.Wind == 0; i++ { // now and then, there is none
+		noon += w.Game.clock.Real(3 * time.Hour).Milliseconds()
+		a, b = quote(there, CarrierOrder{DepartsAt: &noon}), quote(back, CarrierOrder{DepartsAt: &noon})
+	}
 	high := quote(there, CarrierOrder{DepartsAt: &noon, Mode: "high"})
 	if a.Way.Wind == nil || *a.Way.Wind != -*b.Way.Wind || *a.Way.Wind == 0 || max(*high.Way.Wind-2**a.Way.Wind, 2**a.Way.Wind-*high.Way.Wind) > 1 {
 		t.Errorf("wind there %v, back %v, high %v", *a.Way.Wind, *b.Way.Wind, *high.Way.Wind)
