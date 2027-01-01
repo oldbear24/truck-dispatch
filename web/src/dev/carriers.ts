@@ -1,0 +1,47 @@
+import { AmbientLight, Box3, Color, DirectionalLight, HemisphereLight, Mesh, MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, Vector3, WebGLRenderer } from 'three';
+import { createCarrier } from '../garage/carriers/build';
+import { type CarrierKind, plainLook } from '../garage/carriers/look';
+
+// Only for looking at the models: ?kind=train&around=35&above=14&zoom=1&x=0&flying
+
+const query = new URLSearchParams(location.search);
+const number = (name: string, usual: number) => Number(query.get(name) ?? usual);
+const kind = (query.get('kind') ?? 'train') as CarrierKind;
+const look = { ...plainLook[kind], ...Object.fromEntries(['main', 'second', 'scheme', 'name', 'registration'].flatMap((k) => (query.has(k) ? [[k, query.get(k)!]] : []))), dirt: number('dirt', 0) };
+const start = performance.now();
+const model = createCarrier(look, query.has('flying'));
+const ms = Math.round(performance.now() - start);
+const scene = new Scene();
+scene.background = new Color('#a9c3d6');
+scene.add(model.group, new HemisphereLight('#dcebf5', '#8a8f80', 1.5), new AmbientLight('#ffffff', 0.35));
+const sun = new DirectionalLight('#fff3dd', 2.6);
+const size = new Box3().setFromObject(model.group).getSize(new Vector3());
+const reach = Math.max(size.x, size.z) * 0.75;
+sun.position.set(reach * 0.6, reach * 1.1, reach * 0.9);
+sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096);
+Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.1, far: reach * 4 });
+sun.shadow.bias = -0.0006;
+scene.add(sun);
+const floor = new Mesh(new PlaneGeometry(600, 600).rotateX(-Math.PI / 2), new MeshLambertMaterial({ color: kind === 'boat' ? '#5d8aa3' : '#8d928c' }));
+floor.receiveShadow = true;
+scene.add(floor);
+model.setLamps(number('lamps', 0.3));
+const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = PCFShadowMap;
+document.body.append(renderer.domElement);
+const camera = new PerspectiveCamera(28, 1, 0.1, 2000);
+function draw(around: number, above: number, zoom: number, x: number, y: number): void {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  const far = ((Math.max(size.x / camera.aspect, size.y * 1.6, size.z) / 2 / Math.tan((14 * Math.PI) / 180)) * 1.12) / zoom;
+  const [a, b] = [(around * Math.PI) / 180, (above * Math.PI) / 180];
+  const middle = new Vector3(x, y, 0);
+  camera.position.set(middle.x + Math.sin(a) * Math.cos(b) * far, middle.y + Math.sin(b) * far, Math.cos(a) * Math.cos(b) * far);
+  camera.lookAt(middle);
+  renderer.render(scene, camera);
+}
+draw(number('around', 35), number('above', 14), number('zoom', 1), number('x', 0), number('y', size.y * 0.42));
+Object.assign(window, { draw, facts: { ms, triangles: (model.body.geometry.getIndex()?.count ?? 0) / 3, size: size.toArray().map((v) => Math.round(v * 10) / 10) } });

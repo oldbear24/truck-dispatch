@@ -13,3 +13,5 @@ export { VehiclePicture } from './view/VehiclePicture';
 export { type Aim, start as firstLookAt } from './view/camera';
 export { type ChosenPart, VehicleView } from './view/VehicleView';
 export { partText, vehicleText } from './view/words';
+export { CarrierView } from './carriers/CarrierView';
+export { type CarrierKind, type CarrierLook, carrierParts, plainLook } from './carriers/look';

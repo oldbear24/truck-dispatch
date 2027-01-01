@@ -8,6 +8,7 @@ import { type Aim, type Box, limitLook, spotIn, type Look, lookAtPart, project, 
 import { type Level, levelAfter, recallLevel, rememberLevel, sharpness } from './device';
 import type { Stage } from './Stage';
 import './view.css';
+import type { CarrierLook } from '../carriers/look';
 import { partText, vehicleText } from './words';
 
 /** A part of the vehicle or of its trailer. */
@@ -17,6 +18,8 @@ interface Props {
   vehicle: Vehicle;
   /** It is shown behind a truck that can pull it. */
   trailer?: Vehicle | null;
+  /** A locomotive, a plane or a boat instead of the vehicle, see CarrierView. Its parts have names of their own. */
+  carrier?: { look: CarrierLook; parts: readonly { part: CarePart; name: string; percent: number }[]; text: string } | null;
   /** The part that is chosen now. The view turns to it, and looks through the paint if it is inside. */
   part?: ChosenPart | null;
   /** Called with null when the player clicks beside the vehicle. Without it no part can be chosen. */
@@ -60,7 +63,7 @@ interface Scene { box: Box; anchors: ReadonlyMap<string, Vec>; stage: Stage | nu
  *
  *     <VehicleView vehicle={{ model: 'bozena', name: 'Božena' }} part={part} onSelectPart={setPart} isPaused={!isOpen} />
  */
-export function VehicleView({ vehicle, trailer = null, part = null, onSelectPart, isPaused = false, areLampsOn = true, aim = null, isInPage = false }: Props) {
+export function VehicleView({ vehicle, trailer = null, carrier = null, part = null, onSelectPart, isPaused = false, areLampsOn = true, aim = null, isInPage = false }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const flat = useRef<HTMLCanvasElement>(null);
@@ -79,8 +82,8 @@ export function VehicleView({ vehicle, trailer = null, part = null, onSelectPart
   const [isHeld, setIsHeld] = useState(false);
 
   // A parent may pass a new object with the same vehicle every time.
-  const key = JSON.stringify([vehicle, trailer]);
-  const shown = useMemo(() => ({ vehicle, trailer }), [key]);
+  const key = JSON.stringify([vehicle, trailer, carrier?.look]);
+  const shown = useMemo(() => ({ vehicle, trailer, look: carrier?.look }), [key]);
   const stage = useRef<Stage | null>(null);
   const [isReady, setIsReady] = useState(false);
 
@@ -120,17 +123,19 @@ export function VehicleView({ vehicle, trailer = null, part = null, onSelectPart
     if (level !== 'still') {
       const { current } = stage;
       if (!isReady || !current) return;
-      const make = () => {
-        if (isGone || !stage.current) return;
-        current.show(shown.vehicle, shown.trailer);
+      const make = async () => {
+        const made = shown.look && (await import('../carriers/build')).createCarrier(shown.look);
+        if (isGone || !stage.current) return made?.dispose();
+        if (made) current.put(made);
+        else current.show(shown.vehicle, shown.trailer);
         setScene({ box: current.box, anchors: current.model!.anchors, stage: current, paint: (l, _, f) => current.draw({ look: l, focus: f }) });
       };
       // Texts on the vehicle use the font of the page.
       document.fonts.load('700 20px "Sofia Sans Semi Condensed Variable"', 'Až').then(make, make);
     } else {
-      Promise.all([import('../models/flatModel'), import('./flat')]).then(([{ createFlatModel }, { paintFlat }]) => {
+      Promise.all([import('../models/flatModel'), import('./flat'), shown.look && import('../carriers/build')]).then(([{ createFlatModel, flatOf }, { paintFlat }, own]) => {
         if (isGone) return;
-        const { shape, box: around, anchors } = createFlatModel(shown.vehicle, shown.trailer);
+        const { shape, box: around, anchors } = own && shown.look ? flatOf(own.buildCarrier(shown.look, true)) : createFlatModel(shown.vehicle, shown.trailer);
         setScene({ box: around, anchors, stage: null, paint: (l, s) => { if (flat.current) paintFlat(flat.current, shape, l, s); } });
       }).catch((e) => console.warn('The vehicle cannot be shown.', e));
     }
@@ -302,12 +307,12 @@ export function VehicleView({ vehicle, trailer = null, part = null, onSelectPart
     move(step);
   };
 
-  const parts = ([['vehicle', vehicle], ['trailer', trailer]] as const).flatMap(([of, unit]) => {
+  const parts = carrier ? (canChoose ? carrier.parts.map(({ part: p, name, percent }) => ({ chosen: { of: 'vehicle' as const, part: p }, percent, name, text: `${name}, ${Math.round(percent)} percent` })) : []) : ([['vehicle', vehicle], ['trailer', trailer]] as const).flatMap(([of, unit]) => {
     if (!unit || !canChoose) return [];
     const { kind, axles } = modelOf(unit.model);
-    return carePartsOf(kind, axles).map((p) => ({ chosen: { of, part: p }, percent: conditionOf(unit.condition, p), text: `${of === 'trailer' ? 'Trailer: ' : ''}${partText(unit, p)}` }));
+    return carePartsOf(kind, axles).map((p) => ({ chosen: { of, part: p }, percent: conditionOf(unit.condition, p), name: careParts[p], text: `${of === 'trailer' ? 'Trailer: ' : ''}${partText(unit, p)}` }));
   });
-  const text = vehicleText(vehicle, trailer);
+  const text = carrier?.text ?? vehicleText(vehicle, trailer);
 
   return (
     <div ref={box} className={`vehicle-view is-${level}${scene ? ' is-ready' : ''}${isHeld ? ' is-held' : ''}${hot ? ' is-hot' : ''}`} role="group" tabIndex={0}
@@ -317,7 +322,7 @@ export function VehicleView({ vehicle, trailer = null, part = null, onSelectPart
       <p className="sr-only">{text}</p>
       {parts.length > 0 && (
         <ul className="vehicle-parts" aria-label="Parts">
-          {parts.map(({ chosen, percent, text: name }) => {
+          {parts.map(({ chosen, percent, name: word, text: name }) => {
             const id = idOf(chosen);
             const isChosen = id === partId;
             return (
@@ -325,7 +330,7 @@ export function VehicleView({ vehicle, trailer = null, part = null, onSelectPart
                 <button type="button" ref={(el) => { if (el) marks.current.set(id, el); else marks.current.delete(id); }}
                   className={`vehicle-part${percent < 30 ? ' is-low' : percent < 40 ? ' is-worn' : ''}${hot && idOf(hot) === id ? ' is-hot' : ''}`} aria-pressed={isChosen} aria-label={name}
                   onClick={() => onSelectPart!(isChosen ? null : chosen)} onPointerEnter={() => setHot(chosen)} onPointerLeave={() => setHot(null)} onFocus={() => setHot(chosen)} onBlur={() => setHot(null)}>
-                  <span>{careParts[chosen.part]} <b>{Math.round(percent)} %</b></span>
+                  <span>{word} <b>{Math.round(percent)} %</b></span>
                 </button>
               </li>
             );
