@@ -6,6 +6,7 @@ import { stagesOf } from './BoardRow';
 import { busyText, hoursAt, isIn, leavesAt, seen } from './busy';
 import { tripText } from './CarrierTrip';
 import { doingOf } from './doing';
+import { LossNote } from './LossNote';
 import { NextTime } from './NextTime';
 import { comesAt, goesOnAt, hasCome, isInAir } from './phase';
 import { rideFacts } from './rideWords';
@@ -103,5 +104,17 @@ describe('the busy hours', () => {
     expect([seen({ arrivesAt: 5 }), seen({ arrivesAt: 5, nextAt: null })]).toEqual([{}, { arrivesAt: 5 }]);
     const html = (nextAt?: number | null) => renderToStaticMarkup(<NextTime quote={{ nextAt } as LineQuote} onChoose={() => {}} />);
     expect([html(), html(null), html(t0)]).toEqual(['', '', expect.stringContaining('Leave at 12:00')]);
+  });
+});
+
+describe('a trip that loses money', () => {
+  const say = (result?: LineQuote['result'], why: string | null = null) => renderToStaticMarkup(<LossNote quote={{ result, why } as LineQuote} />);
+  it('says so before one leaves, and what would help', () => {
+    expect(say({ earns: -42_000, wear: 40_000, moreLoads: 5 })).toContain('This trip loses €420. With 5 more loads, it would earn something.');
+    expect(say({ earns: -42_000, wear: 40_000, moreLoads: 1 })).toContain('With 1 more load,');
+    expect(say({ earns: -42_000, wear: 40_000, moreLoads: null })).toContain('There is no room for enough loads like these.');
+  });
+  it('says nothing if it earns something, without a load, beside another problem, or with an older server', () => {
+    expect([say({ earns: 0, wear: 1, moreLoads: null }), say(null), say(undefined), say({ earns: -1, wear: 1, moreLoads: 2 }, 'it is full')]).toEqual(['', '', '', '']);
   });
 });

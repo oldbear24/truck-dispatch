@@ -17,6 +17,7 @@ import { type Choice, chosenLoads, countBy, fill, type Pile, pilesAt } from './s
 import { useQuote } from './useQuote';
 import { BusyHours } from './BusyHours';
 import { hasTraffic, leavesAt, seen } from './busy';
+import { LossNote } from './LossNote';
 import { NextTime } from './NextTime';
 import { WayPart } from './WayPart';
 import { becauseText, changeText, lastToLeave, levelName, mostOn, needs, riverTexts, sureText } from './waterWords';
@@ -134,6 +135,7 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
         <div className="train-foot">
           {(quote?.why || error || failure) && <div className="train-notes">{(quote?.why || error) && <p className="notice" role="alert">{error ?? sentence(quote!.why!)}</p>}<NextTime quote={quote} onChoose={setAt} /><Failed failure={failure} /></div>}
           {quote && !quote.why && loads.length === 0 && <p className="is-empty">Nothing is on board, so this trip earns nothing and costs {money(quote.cost)}.</p>}
+          <LossNote quote={quote} />
           {quote?.perLoad != null && <p className="each"><span>Costs for each load</span> <b>{money(quote.perLoad)}</b></p>}
           <button type="button" className={loads.length ? 'action' : 'plain'} aria-disabled={!canPlan} onClick={plan}>{isSending ? 'One moment…' : !quote ? 'Working it out…' : `${loads.length ? 'Start this trip' : 'Go empty'}, ${money(quote.cost)}`}</button>
         </div>

@@ -18,6 +18,7 @@ import { TrainPicture } from './TrainPicture';
 import { useQuote } from './useQuote';
 import { BusyHours } from './BusyHours';
 import { hasTraffic, leavesAt, seen } from './busy';
+import { LossNote } from './LossNote';
 import { NextTime } from './NextTime';
 import { WayPart } from './WayPart';
 import { lowName } from './words';
@@ -115,6 +116,7 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
         <div className="train-foot">
           {(quote?.why || error || failure) && <div className="train-notes">{(quote?.why || error) && <p className="notice" role="alert">{error ?? sentence(quote!.why!)}</p>}<NextTime quote={quote} onChoose={setAt} /><Failed failure={failure} /></div>}
           {quote && !quote.why && loads.length === 0 && <p className="is-empty">The train is empty, so this trip earns nothing and costs {money(quote.cost)}.</p>}
+          <LossNote quote={quote} />
           {quote?.perLoad != null && <p className="each"><span>Costs for each load</span> <b>{money(quote.perLoad)}</b></p>}
           <button type="button" className={loads.length ? 'action' : 'plain'} aria-disabled={!canPlan} onClick={plan}>
           {isSending ? 'One moment…' : !quote ? 'Working it out…' : `${loads.length ? 'Plan this trip' : 'Drive empty'} for ${money(quote.cost)}`}

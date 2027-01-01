@@ -230,3 +230,5 @@
 .dealer-word b { display: block; font: 700 1rem/1.35 var(--plate); }
 .own-ways { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.625rem; }
 .own-ways .action { width: auto; }
+.loses { max-width: 24rem; margin: 0; font-weight: 600; color: var(--drought); text-wrap: pretty; }
+.loses small { display: block; font-weight: 400; color: var(--haze); }
