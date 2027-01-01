@@ -16,6 +16,8 @@ type LineWay struct {
 	Modes []WayMode // the usual one is called UsualMode
 	Spots []WaySpot // real places, in metres from the first stop
 
+	HasOthers bool // other trains, planes or boats, see traffic.go
+
 	// Only in the air, and 0 for all others.
 	Windy       float64 // times as much wind as windOf says
 	Queue, Rush int     // other planes before the take-off at most, usually and in the busy hours
@@ -45,6 +47,11 @@ type Stay struct {
 	Spot  WaySpot
 	Takes time.Duration // of the game
 	Price Money
+
+	// Only for a stop that is there because of somebody else.
+	At     Moment
+	By     *Who
+	Before int // how many are in front of it in a queue
 }
 
 // The kinds of stops.
@@ -72,16 +79,19 @@ func (w LineWay) Mode(id string) (WayMode, bool) {
 
 var (
 	trainWay = LineWay{
-		Modes: []WayMode{{ID: "express", Price: 250 * Euro, Speed: 1, Energy: 1}, {ID: UsualMode, Speed: 1, Energy: 1, Passes: 1}, {ID: "goods", Price: -200 * Euro, Speed: 1, Energy: 1, Passes: 2}},
-		Spots: []WaySpot{{"Lovosice", 100_300}, {"Děčín", 143_600}, {"Dresden", 205_700}, {"Berlin", 384_800}, {"Stendal", 489_900}, {"Ludwigslust", 587_700}, {"Büchen", 656_600}},
+		HasOthers: true,
+		Modes:     []WayMode{{ID: "express", Price: 250 * Euro, Speed: 1, Energy: 1}, {ID: UsualMode, Speed: 1, Energy: 1, Passes: 1}, {ID: "goods", Price: -200 * Euro, Speed: 1, Energy: 1, Passes: 2}},
+		Spots:     []WaySpot{{"Lovosice", 100_300}, {"Děčín", 143_600}, {"Dresden", 205_700}, {"Berlin", 384_800}, {"Stendal", 489_900}, {"Ludwigslust", 587_700}, {"Büchen", 656_600}},
 	}
 	planeWay = LineWay{
-		Modes: []WayMode{{ID: "low", Speed: 1, Energy: 1.08, Wind: 0.5}, {ID: UsualMode, Speed: 1, Energy: 1, Wind: 1}, {ID: "high", Speed: 1, Energy: 0.92, Wind: 2, Climbs: 4 * time.Minute}},
-		Windy: 1, Queue: 1, Rush: 4,
+		HasOthers: true,
+		Modes:     []WayMode{{ID: "low", Speed: 1, Energy: 1.08, Wind: 0.5}, {ID: UsualMode, Speed: 1, Energy: 1, Wind: 1}, {ID: "high", Speed: 1, Energy: 0.92, Wind: 2, Climbs: 4 * time.Minute}},
+		Windy:     1, Queue: 1, Rush: 4,
 	}
 	boatWay = LineWay{
-		Modes: []WayMode{{ID: "slow", Speed: 0.9, Energy: 0.64}, {ID: UsualMode, Speed: 1, Energy: 1}, {ID: "fast", Speed: 1.12, Energy: 1.5}},
-		Spots: []WaySpot{{"Meissen", 21_600}, {"Riesa", 47_000}, {"Torgau", 94_900}, {"Wittenberg", 154_700}, {"Rosslau", 196_700}, {"Aken", 214_900}, {"Barby", 232_300}},
+		HasOthers: true,
+		Modes:     []WayMode{{ID: "slow", Speed: 0.9, Energy: 0.64}, {ID: UsualMode, Speed: 1, Energy: 1}, {ID: "fast", Speed: 1.12, Energy: 1.5}},
+		Spots:     []WaySpot{{"Meissen", 21_600}, {"Riesa", 47_000}, {"Torgau", 94_900}, {"Wittenberg", 154_700}, {"Rosslau", 196_700}, {"Aken", 214_900}, {"Barby", 232_300}},
 	}
 )
 
