@@ -77,7 +77,7 @@ func (h habits) brings(l sim.BuildingLevel, percent yardLevels) float64 {
 // paysBack returns after how many game days a level has paid for its price, compared with
 // the one below it. Nil if nobody can say that.
 func (h habits) paysBack(kind sim.BuildingKind, level int, percent yardLevels) *int {
-	more := h.brings(kind.Level(level), percent) - h.brings(kind.Level(level-1), percent)
+	more := h.brings(percent.of(kind, level), percent) - h.brings(percent.of(kind, level-1), percent)
 	if more <= 0 {
 		return nil
 	}

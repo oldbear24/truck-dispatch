@@ -15,6 +15,7 @@ g=internal/game
 mistakes=(
 	"85 hours between breakdowns|$g/border.go|s/return sim.BetweenBreakdownsBefore/return sim.BetweenBreakdowns()/"
 	"92% for fuel in Poland|$g/prices.go|s/if g.isBeforePoland() {/if false {/"
+	"260 EUR from the workshop|$g/prices.go|s/p.yards.isBeforePoland = true/p.yards.isBeforePoland = false/"
 	"90 minutes until the later look|$g/border.go|s/return 60 \* time.Minute/return lookAfter/"
 	"a drought in Bydgoszcz and Warsaw|$g/drought.go|s/return slices.DeleteFunc(slices.Clone(RiverPorts), g.isBehind)/return slices.Clone(RiverPorts)/"
 	"a new city is the nearest one of a city|$g/border.go|s/return slices.DeleteFunc(slices.Clone(others), g.isBehind)/return others/"
