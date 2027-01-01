@@ -32,7 +32,7 @@ export function paysText({ paysAfter, paysMs, saves }: Pick<OwnWagons, 'paysAfte
 
 /** More of a kind than all trains can take along rarely help. Undefined as long as that is not so, and without a train. */
 export const tooManyText = (all: number, { useful }: Pick<OwnWagons, 'useful'>): string | undefined =>
-  (useful && all > useful ? `All your trains together can take ${useful} of this kind at once. With ${all}, some mostly stand around at the other end, and save nothing there.` : undefined);
+  (useful && all > useful ? `All your trains on this line together can take ${useful} of this kind at once. With ${all}, some mostly stand around at the other end, and save nothing there.` : undefined);
 
 /** Which wagons a train takes along, and which of them belong to the company. */
 export function wagonsText(wagons: readonly WagonsOnTrip[], money: (cents: number) => string): { takes: string; own: string } {

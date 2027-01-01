@@ -48,7 +48,7 @@ describe('wagons at the dealer', () => {
 
   it('warn only when there are more of a kind than all trains can take along', () => {
     expect([tooManyText(20, wagons()), tooManyText(99, wagons({ useful: 0 })), tooManyText(99, wagons({ useful: undefined }))]).toEqual([undefined, undefined, undefined]);
-    expect(tooManyText(21, wagons())).toMatch(/^All your trains together can take 20 of this kind at once\. With 21, some mostly stand around/);
+    expect(tooManyText(21, wagons())).toMatch(/^All your trains on this line together can take 20 of this kind at once\. With 21, some mostly stand around/);
   });
 
   it('can be bought and sold on one page', () => {
