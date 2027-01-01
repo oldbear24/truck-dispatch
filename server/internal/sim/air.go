@@ -20,6 +20,7 @@ type AirRules struct {
 	UpAndDown     time.Duration // for the take-off and the landing together
 	Reserve       time.Duration // that always is left, on top of the way to the other airport
 	LandElsewhere Money         // the fee of the other airport
+	NightFee      Money         // for a take-off or a landing at night, where people live close to the airport
 }
 
 func express(ids ...string) (list []Cargo) {
@@ -33,12 +34,12 @@ var Plane = LineKind{
 	ID:     "plane",
 	Models: []CarrierModel{{ID: "air_1", Name: "Air 1", Price: 180_000 * Euro, MaxLoads: 8, MaxTonnes: 8.6, Fast: 370, Slow: 370}},
 	Closes: 30 * time.Minute, Unload: 30 * time.Minute, PerTrip: 1_300 * Euro,
-	Vehicle: Van, Look: planeLook, Machine: planeMachine,
+	Vehicle: Van, Look: planeLook, Machine: planeMachine, Way: planeWay,
 	Orders: LineOrders{Goods: express("small_parcels", "flowers", "medicine", "tools", "spare_parts"), Open: 5, NewAfter: time.Hour, DueIn: 10 * time.Hour, Waits: [2]time.Duration{6 * time.Hour, 12 * time.Hour},
 		Loads: [2]int{1, 6}, Tonnes: [2]float64{0.3, 1.2}, EasyLoads: 2, EasyTonnes: 0.6, Step: 0.1, PerLoad: 900 * Euro, PerTonne: 900 * Euro},
 	Hire: HiredVehicle{PerLoad: 35 * Euro, PerKm: 120, Comes: 30 * time.Minute, Loads: 20 * time.Minute},
 	Air: &AirRules{MostTonnes: 8.6, EmptyTonnes: 5, TankKg: 1_600, KgPerMinute: 5, Kmh: 370, UpAndDown: 10 * time.Minute, Reserve: 30 * time.Minute,
-		LandElsewhere: 600 * Euro},
+		LandElsewhere: 600 * Euro, NightFee: 350 * Euro},
 	Repair: 3 * time.Hour,
 	Emergency: LineEmergency{Kind: "engineFire", Waits: 20 * time.Minute, WaitsReal: 90 * time.Second, Choices: []LineChoice{
 		{ID: "back", Price: 900 * Euro, Ends: AtStart},
@@ -54,8 +55,11 @@ func (a AirRules) Flight(meters float64) time.Duration {
 
 const fuelStep = 10 // kg
 
-func (a AirRules) kg(d time.Duration) int {
-	return int(math.Ceil(d.Minutes()*a.KgPerMinute/fuelStep-1e-9)) * fuelStep
+func (a AirRules) kg(d time.Duration) int { return a.Kg(d.Minutes() * a.KgPerMinute) }
+
+// Kg is an amount of fuel that one can order.
+func (a AirRules) Kg(kg float64) int {
+	return int(math.Ceil(kg/fuelStep-1e-9)) * fuelStep
 }
 
 // Fuel is what a flight needs at least: for the way itself, and the reserve, which is enough to fly from

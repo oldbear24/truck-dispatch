@@ -70,6 +70,11 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/bookings", s.signedIn(s.book))
 	mux.HandleFunc("POST /api/bookings/cancel", s.signedIn(s.cancelBooking))
 	mux.HandleFunc("DELETE /api/bookings/{truckId}", s.signedIn(s.cancelBookings)) // from before version 0.9.0
+	mux.HandleFunc("POST /api/bookings/rest", s.signedIn(s.setRest))
+	mux.HandleFunc("GET /api/trucks/{id}/draft", s.signedIn(s.draft))
+	mux.HandleFunc("PUT /api/trucks/{id}/draft", s.signedIn(s.saveDraft))
+	mux.HandleFunc("POST /api/trucks/{id}/draft/book", s.signedIn(s.bookDraft))
+	mux.HandleFunc("POST /api/drafts/compare", s.signedIn(s.compareDrafts))
 	mux.HandleFunc("GET /api/fuel", s.signedIn(s.fuel))
 	mux.HandleFunc("GET /api/closures", s.signedIn(s.closures))
 	mux.HandleFunc("GET /api/trucks/{id}/fuel", s.signedIn(s.fuelOf))
@@ -285,11 +290,17 @@ func (s *server) cancelBooking(w http.ResponseWriter, r *http.Request, me accoun
 	var in struct {
 		TruckID   int64     `json:"truckId"`
 		FreightID int64     `json:"freightId"`
-		Fee       sim.Money `json:"fee"` // that the player has seen
+		Step      string    `json:"step"` // instead of the load, also for an empty drive
+		Fee       sim.Money `json:"fee"`  // that the player has seen
 	}
-	if read(w, r, &in) {
-		reply(w, r, struct{}{}, s.game.Cancel(r.Context(), me.Company.ID, in.TruckID, in.FreightID, in.Fee))
+	if !read(w, r, &in) {
+		return
 	}
+	if in.Step != "" {
+		reply(w, r, struct{}{}, s.game.CancelStep(r.Context(), me.Company.ID, in.TruckID, in.Step, in.Fee))
+		return
+	}
+	reply(w, r, struct{}{}, s.game.Cancel(r.Context(), me.Company.ID, in.TruckID, in.FreightID, in.Fee))
 }
 
 func (s *server) cancelBookings(w http.ResponseWriter, r *http.Request, me account.Me) {
@@ -472,6 +483,10 @@ var statusOf = []struct {
 	{game.ErrNoMoney, http.StatusConflict},
 	{game.ErrNotOnTrip, http.StatusConflict},
 	{game.ErrNextBooked, http.StatusConflict},
+	{game.ErrManySteps, http.StatusConflict},
+	{game.ErrHasPlan, http.StatusConflict},
+	{game.ErrOtherDraft, http.StatusConflict},
+	{game.ErrEmptyDraft, http.StatusConflict},
 	{game.ErrNoNext, http.StatusConflict},
 	{game.ErrNoBooking, http.StatusConflict},
 	{game.ErrFee, http.StatusConflict},
@@ -552,6 +567,13 @@ var statusOf = []struct {
 	{game.ErrCarrierBusy, http.StatusConflict},
 	{game.ErrDeparted, http.StatusConflict},
 	{game.ErrNoQuestion, http.StatusConflict},
+	{game.ErrCrewOnTrip, http.StatusConflict},
+	{game.ErrCrewAway, http.StatusConflict},
+	{game.ErrManyCrew, http.StatusConflict},
+	{game.ErrCrewWaiting, http.StatusConflict},
+	{game.ErrPupil, http.StatusConflict},
+	{game.ErrNotForSeat, http.StatusConflict},
+	{game.ErrStaysTruck, http.StatusConflict},
 	{game.ErrSignTaken, http.StatusConflict},
 	{game.ErrBadSign, http.StatusUnprocessableEntity},
 	{game.ErrNoSpot, http.StatusConflict},
@@ -582,6 +604,10 @@ func reply(w http.ResponseWriter, r *http.Request, v any, err error) {
 		}
 		if missing, ok := errors.AsType[game.NoTrailer](err); ok {
 			conflict(w, missing, "noTrailer", missing)
+			return
+		}
+		if fails, ok := errors.AsType[game.DraftFails](err); ok {
+			conflict(w, fails, "draft", fails.Draft)
 			return
 		}
 		if errors.Is(err, game.ErrNewPlan) { // the page asks for the new one by itself

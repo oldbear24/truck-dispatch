@@ -12,6 +12,7 @@ import { Broken } from './Broken';
 import { BuyCarrier } from './BuyCarrier';
 import { CarrierCard } from './CarrierCard';
 import { CarrierCare } from './CarrierCare';
+import { CarrierBook, CarrierDiary } from './CarrierDiary';
 import { CarrierPage } from './CarrierPage';
 import { CarrierStudio } from './CarrierStudio';
 import { FirstTrip } from './FirstTrip';
@@ -36,6 +37,8 @@ export function LinesPanel({ address, lines, company, fleet, balance, now, hourA
   const chosen = line?.carriers.find((c) => c.id === address.carrier);
   // An older server knows no crew.
   const isCrew = address.isCrew && line?.carriers.some((c) => c.crew);
+  // An older server knows neither what it has done nor how its parts are.
+  const hasPage = chosen && ((address.isDiary && chosen.look) || (address.isBook && chosen.parts));
   // Only a train that stands at a stop can be loaded. Otherwise, its own page says what it does.
   const carrier = address.isLoad && chosen?.trip === null ? chosen : undefined;
   const onPlanned = () => { void reloadLines(); leave({ panel: 'lines', line: line?.id }); };
@@ -58,7 +61,8 @@ export function LinesPanel({ address, lines, company, fleet, balance, now, hourA
               : <LoadTrain key={carrier.id} line={line} carrier={carrier} paint={paint} now={now} hourAt={hourAt} onPlanned={onPlanned} />}
           </div>
         )}
-        {line && !carrier && chosen && <CarrierPage key={chosen.id} line={line} carrier={chosen} company={company} balance={balance} now={now} />}
+        {line && !carrier && chosen && hasPage && (address.isDiary ? <CarrierDiary key={chosen.id} line={line} carrier={chosen} company={company} /> : <CarrierBook key={chosen.id} line={line} carrier={chosen} />)}
+        {line && !carrier && chosen && !hasPage && <CarrierPage key={chosen.id} line={line} carrier={chosen} company={company} balance={balance} now={now} />}
         {line && isCrew && <CrewPage key={line.id} line={line} balance={balance} now={now} />}
         {line && !chosen && !isCrew && <LinePage lines={lines.lines} line={line} company={company} fleet={fleet} balance={balance} now={now} />}
       </div>

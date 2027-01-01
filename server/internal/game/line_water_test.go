@@ -21,8 +21,10 @@ func newRiver(t *testing.T, mode LinesMode) *world {
 	w := newWorld(t)
 	w.quiet()
 	w.ok(w.openLines(t.Context(), mode))
+	w.calm()
 	w.gift(w.ours, 600_000*sim.Euro)
 	w.events()
+	w.exec(`UPDATE weather SET kind = 'clear', early_kind = 'clear', late_kind = 'clear'`) // also where the other stop is
 	for day := -3; day <= 3; day++ {
 		w.rain(day, 0)
 	}
@@ -122,7 +124,7 @@ func TestALargeOrderGoesInParts(t *testing.T) {
 	for _, r := range p.Risks {
 		kinds = append(kinds, fmt.Sprint(r.Kind, " ", r.Chance, " ", r.CostsAtMost))
 	}
-	if got := strings.Join(kinds, ", "); got != "shallow 0 0, lowWaterAtStart 0 0, engineTrouble 5 200000" || p.Water.RoomTonnes != 12 || p.Water.NeedsCm != 188 || p.Kmh != 12 || p.Cost != 1_430*sim.Euro+p.Energy.Price {
+	if got := strings.Join(kinds, ", "); got != "shallow 0 0, lowWaterAtStart 0 0, engineTrouble 5 200000" || p.Water.RoomTonnes != 12 || p.Water.NeedsCm != 188 || p.Kmh != 12 || p.Cost != 1_830*sim.Euro+p.Energy.Price {
 		t.Errorf("plan = %+v, water %+v, risks %s", p, p.Water, got)
 	}
 	x, hold := w.sails()

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -702,6 +703,7 @@ func TestFuelIsNobodysBusiness(t *testing.T) {
 		t.Errorf("a rival sees %+v with %+v", theirs, theirs.Trip)
 	}
 	text, _ := json.Marshal(theirs)
+	text = regexp.MustCompile(`"routeId":"[^"]*"`).ReplaceAll(text, nil) // chance can write a 231 there
 	for _, word := range []string{"litres", "231", `"burns"`, `"price"`, `"amount"`} {
 		if strings.Contains(string(text), word) {
 			t.Errorf("a rival finds %s in %s", word, text)

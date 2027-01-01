@@ -121,5 +121,6 @@ describe('the bank', () => {
 it('says in the bank what an order was about, in words', () => {
   expect(whatText({ kind: 'line_order', what: '10 x building_material' })).toBe('Building material, 10 loads');
   expect(whatText({ kind: 'line_fee', what: '1 x spare_parts' })).toBe('Spare parts, 1 load');
+  expect([whatText({ kind: 'school', what: 'Jana: engineDriver' }), whatText({ kind: 'school', what: 'Jana' })]).toEqual(['Jana, engine driver', 'Jana']);
   expect([whatText({ kind: 'line_trip', what: '1 loads' }), whatText({ kind: 'line_trip', what: '3 loads' }), whatText({ kind: 'line_emergency', what: 'unknown' })]).toEqual(['1 load', '3 loads', 'unknown']);
 });

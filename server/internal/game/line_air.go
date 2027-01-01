@@ -44,8 +44,9 @@ type Outlook struct {
 	Day  int     `json:"day"`  // of the season
 	Sure string  `json:"sure"` // now, tomorrow or later
 
-	ahead  int // days
-	season sim.Season
+	ahead   int // days
+	season  sim.Season
+	degrees int
 }
 
 // Risk is something that can happen on a flight.
@@ -81,12 +82,12 @@ func (g *Game) skyAt(ctx context.Context, q querier, l line, stop string, at tim
 func (g *Game) outlook(ctx context.Context, q querier, l line, stop string, at time.Time) (o Outlook, err error) {
 	day := g.clock.Day(at)
 	date := sim.DateOf(day)
-	o = Outlook{Kind: sim.Clear, Day: date.Day, season: date.Season, ahead: max(0, min(day-g.clock.Day(g.now()), forecastDays))}
+	o = Outlook{Kind: sim.Clear, Day: date.Day, degrees: 15, season: date.Season, ahead: max(0, min(day-g.clock.Day(g.now()), forecastDays))}
 	o.Sure = []string{"now", "tomorrow", "later"}[o.ahead]
 	if !slices.Contains(l.stops[:], stop) {
 		return o, nil
 	}
-	err = q.QueryRow(ctx, `SELECT CASE $3::int WHEN 0 THEN kind WHEN 1 THEN late_kind ELSE early_kind END FROM weather WHERE region = $1 AND day = $2`, regionOf(g.atlas.cityOf(stop)), day, o.ahead).Scan(&o.Kind)
+	err = q.QueryRow(ctx, `SELECT CASE $3::int WHEN 0 THEN kind WHEN 1 THEN late_kind ELSE early_kind END, CASE $3::int WHEN 0 THEN temperature WHEN 1 THEN late_temperature ELSE early_temperature END FROM weather WHERE region = $1 AND day = $2`, regionOf(g.atlas.cityOf(stop)), day, o.ahead).Scan(&o.Kind, &o.degrees)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return o, nil
 	}
@@ -95,12 +96,10 @@ func (g *Game) outlook(ctx context.Context, q querier, l line, stop string, at t
 
 // planFlight works out the fuel and the weight of a plan, and returns how long the flight takes in game
 // time.
-func (g *Game) planFlight(p *CarrierPlan, c carrier, wish *int, less, more float64, hinder func(error)) time.Duration {
-	a, freight := p.line.kind.Air, p.Tonnes
-	way := float64(p.line.way.Meters)
-	if !slices.Contains(p.line.stops[:], p.from) {
-		way = straight(p.line.position(p.from), p.line.position(p.to))
-	}
+func (g *Game) planFlight(p *CarrierPlan, c carrier, mode sim.WayMode, wind float64, wish *int, less, more float64, hinder func(error)) time.Duration {
+	a, freight := *p.line.kind.Air, p.Tonnes
+	a.Kmh, a.UpAndDown, more = a.Kmh+wind, a.UpAndDown+mode.Climbs, more*mode.Energy
+	way := p.meters()
 	f := &FuelPlan{MostKg: a.Most(freight, less), KgPerMinute: a.KgPerMinute * g.clock.Speed * more}
 	f.WayKg, f.ReserveKg = a.Fuel(way, straight(p.line.position(p.to), p.line.position(p.line.alternate.ID)), more)
 	f.LeastKg = f.WayKg + f.ReserveKg
@@ -188,7 +187,10 @@ func (g *Game) nearCarrier(ctx context.Context, tx pgx.Tx, l line, t *carrierTri
 	if closed := sim.ClosedBy(g.luck, sky); closed > 0 && !isFirst { // the first one in a test game has enough to do with the fire
 		t.hold, t.clears = new(string(sky)), new(at.Add(g.clock.Real(closed)).Truncate(time.Millisecond))
 	}
-	return g.saveLineTrip(ctx, tx, l, t)
+	if err := g.saveLineTrip(ctx, tx, l, t); err != nil || t.hold == nil {
+		return err
+	}
+	return g.crewWrites(ctx, tx, l, *t, *t.hold, at)
 }
 
 // landElsewhere is for a plane that cannot wait any longer.

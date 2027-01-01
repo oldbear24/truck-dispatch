@@ -127,10 +127,14 @@ func levels(list ...BuildingLevel) []BuildingLevel {
 	return list
 }
 
+// WorkshopBefore is what level 2 of the workshop earned with every bill before the rest of Poland
+// came. An old world keeps it until its border opens.
+const WorkshopBefore = 240 * Euro
+
 var buildings = map[BuildingKind][]BuildingLevel{
 	Workshop: levels(
 		BuildingLevel{Price: 7_500 * Euro, Costs: 40 * Euro, Earns: 60 * Euro, FewerBreakdowns: 50, Service: 60 * time.Minute, ServiceTrucks: 1, PartsOff: 25},
-		BuildingLevel{Price: 7_500 * Euro, Costs: 70 * Euro, Earns: 240 * Euro, FewerBreakdowns: 60, Service: 45 * time.Minute, ServiceTrucks: 1, PartsOff: 30},
+		BuildingLevel{Price: 7_500 * Euro, Costs: 70 * Euro, Earns: 260 * Euro, FewerBreakdowns: 60, Service: 45 * time.Minute, ServiceTrucks: 1, PartsOff: 30},
 		BuildingLevel{Price: 12_000 * Euro, Costs: 130 * Euro, Earns: 380 * Euro, FewerBreakdowns: 70, Service: 30 * time.Minute, ServiceTrucks: 2, PartsOff: 35},
 	),
 	Depot: levels(

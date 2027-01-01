@@ -181,7 +181,9 @@ const longestAnswer = 260 // characters
 
 // Answers lets people introduce themselves. In one interview, nobody tells the
 // same as somebody else.
-func Answers(rng *rand.Rand, people []Speaker) []string {
+func Answers(rng *rand.Rand, people []Speaker) []string { return answers(rng, people, told) }
+
+func answers(rng *rand.Rand, people []Speaker, told map[string][]string) []string {
 	var used []string
 	pick := func(pieces []string) string {
 		free := slices.DeleteFunc(slices.Clone(pieces), func(p string) bool { return slices.Contains(used, p) })

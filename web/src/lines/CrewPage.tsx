@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getPeople } from '../api';
+import { getPeople, sentence } from '../api';
 import { useCityName } from '../cities';
 import { Failed } from '../Failed';
 import { clock, exactMoney, money, past, plural } from '../format';
@@ -133,7 +133,7 @@ function Jobs({ line, jobs, balance }: { line: Line; jobs: Crew['adverts']; bala
           const canPlace = a.canPlace && lacks === 0 && balance !== null;
           return (
             <li key={a.role}>
-              <span><b>{roleName[a.role]} wanted</b>{!a.canPlace && a.why ? <small>{a.why}</small> : lacks > 0 ? <small>There is not enough money in the bank for that.</small> : <small>For your {kindOf[line.kind].low}s</small>}</span>
+              <span><b>{roleName[a.role]} wanted</b>{!a.canPlace && a.why ? <small>{sentence(a.why)}</small> : lacks > 0 ? <small>There is not enough money in the bank for that.</small> : <small>For your {kindOf[line.kind].low}s</small>}</span>
               <button type="button" className="plain" aria-disabled={!canPlace || isBusy} aria-label={`Place an advert for ${withArticle(a.role)} for ${money(a.price)}`} onClick={() => canPlace && place(a)}>Place an advert, {money(a.price)}</button>
             </li>
           );
@@ -147,7 +147,8 @@ function Jobs({ line, jobs, balance }: { line: Line; jobs: Crew['adverts']; bala
 function School({ line, crew, balance }: { line: Line; crew: Crew; balance: number | null }) {
   const lessons = crew.school.filter((s) => s.line === line.id);
   const { data } = useLoaded(async () => (lessons.length ? getPeople() : null), crew);
-  const drivers = data?.drivers.filter((d) => !d.isOwner) ?? [];
+  // The player and the first helper always stay with the trucks.
+  const drivers = data?.drivers.filter((d) => d.canLeave) ?? [];
   const [driver, setDriver] = useState<number | null>(null);
   const [on, setOn] = useState<Carrier['id'] | null>(null);
   const [isAsking, setAsking] = useState(false);
@@ -155,9 +156,10 @@ function School({ line, crew, balance }: { line: Line; crew: Crew; balance: numb
   const lesson = lessons[0];
   if (!lesson) return null;
   const pupil = drivers.find((d) => d.id === driver);
+  const price = pupil && lesson.licensed?.includes(pupil.id) ? 0 : lesson.price;
   const carrier = line.carriers.find((c) => c.id === on) ?? line.carriers[0];
   const send = async () => {
-    if (!pupil || !carrier || await run([pupil.id, lesson.role, carrier.id, lesson.price], (key) => learnRole(pupil.id, lesson.role, carrier.id, lesson.price, key)) === undefined) return;
+    if (!pupil || !carrier || await run([pupil.id, lesson.role, carrier.id, price], (key) => learnRole(pupil.id, lesson.role, carrier.id, price, key)) === undefined) return;
     setAsking(false);
     setDriver(null);
     void reloadCrew();
@@ -166,20 +168,22 @@ function School({ line, crew, balance }: { line: Line; crew: Crew; balance: numb
     <section aria-label="Learn a new job">
       <h3>Truck drivers can learn it</h3>
       <p className="hint">One of your truck drivers becomes {withArticle(lesson.role)} after {plural(lesson.trips, 'trip')} beside the others, for half of the wage. The truck needs somebody else then.</p>
-      {lesson.why ? <p className="notice">{lesson.why}</p> : drivers.length === 0 ? <p className="hint">You have no truck driver who could do that.</p> : (
+      {lesson.why ? <p className="notice">{sentence(lesson.why)}</p> : drivers.length === 0 ? <p className="hint">You have no truck driver who could do that.</p> : (
         <div className="seat-change">
           <select aria-label="Truck driver" value={driver ?? ''} onChange={(e) => setDriver(e.target.value === '' ? null : Number(e.target.value))}>
             <option value="">Choose a driver</option>
             {drivers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
           {line.carriers.length > 1 && <select aria-label="Learns on" value={carrier?.id} onChange={(e) => setOn(Number(e.target.value))}>{line.carriers.map((c) => <option key={c.id} value={c.id}>on {nameOf(line.kind, c)}</option>)}</select>}
-          <button type="button" className="plain" aria-disabled={!pupil || !carrier} onClick={() => pupil && carrier && setAsking(true)}>Teach, {money(lesson.price)}</button>
+          <button type="button" className="plain" aria-disabled={!pupil || !carrier} onClick={() => pupil && carrier && setAsking(true)}>{price ? `Teach, ${money(price)}` : 'Go back to this job, free'}</button>
         </div>
       )}
       {isAsking && pupil && carrier && (
-        <Confirm title={`Make ${pupil.name} ${withArticle(lesson.role)}?`} submit={`Pay ${money(lesson.price)}`} isBusy={isBusy} failure={failure} canSubmit={missing(lesson.price, balance) === 0 && balance !== null} onSubmit={send} onClose={() => { setAsking(false); clear(); }}>
-          <p>{pupil.name} leaves the trucks and learns on {nameOf(line.kind, carrier)}. After {plural(lesson.trips, 'trip')}, {pupil.name} is {withArticle(lesson.role)}, and can go back to the trucks at any time.</p>
-          <Bill what="The lessons cost" price={lesson.price} balance={balance} />
+        <Confirm title={`Make ${pupil.name} ${withArticle(lesson.role)}?`} submit={price ? `Pay ${money(price)}` : 'Yes, go'} isBusy={isBusy} failure={failure} canSubmit={missing(price, balance) === 0 && balance !== null} onSubmit={send} onClose={() => { setAsking(false); clear(); }}>
+          {price > 0
+            ? <p>{pupil.name} leaves the trucks and learns on {nameOf(line.kind, carrier)}. After {plural(lesson.trips, 'trip')}, {pupil.name} is {withArticle(lesson.role)}, and can go back to the trucks at any time.</p>
+            : <p>The lessons of {pupil.name} are paid already, so this costs nothing. {pupil.name} leaves the trucks for {nameOf(line.kind, carrier)}, and can come back at any time.</p>}
+          {price > 0 && <Bill what="The lessons cost" price={price} balance={balance} />}
         </Confirm>
       )}
     </section>

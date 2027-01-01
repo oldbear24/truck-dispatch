@@ -1,6 +1,7 @@
 import { clock, duration, money } from '../format';
 import { Icon } from '../Icon';
 import type { LineQuote } from './api';
+import type { SeatOf } from './crewApi';
 import { nightText, savesText, seatName, seatText } from './crewWords';
 import './crew.css';
 import { useCrew } from './useCrew';
@@ -8,7 +9,7 @@ import { useCrew } from './useCrew';
 interface Night { atAnchor: boolean; /** What the other way would be like. Null until the server has said it. */ other: LineQuote | null; onChange: (atAnchor: boolean) => void }
 
 /** In a plan: who goes, and what that costs. A boat can also sleep at night. */
-export function CrewPart({ quote, night }: { quote: LineQuote | null; night?: Night }) {
+export function CrewPart({ quote, seats: own = [], night }: { quote: LineQuote | null; /** Who sits where as a rule, also if that person cannot go now. */ seats?: readonly SeatOf[]; night?: Night }) {
   const { crew } = useCrew();
   if (!quote?.crew) return null;
   const { seats, ownAt } = quote.crew;
@@ -18,7 +19,7 @@ export function CrewPart({ quote, night }: { quote: LineQuote | null; night?: Ni
       <h3><Icon name="people" />Crew</h3>
       <dl className="load">
         {seats.map((s) => {
-          const { text, isBad } = seatText(s, crew?.members.find((m) => m.id === s.member));
+          const { text, isBad } = seatText(s, crew?.members.find((m) => m.id === (s.member ?? (s.why ? own.find((o) => o.seat === s.seat)?.member : null))));
           return <div key={s.seat}><dt>{seatName[s.seat]}</dt><dd className={isBad ? 'is-bad' : undefined}>{text}</dd></div>;
         })}
       </dl>

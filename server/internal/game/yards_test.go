@@ -110,6 +110,7 @@ func (w *world) standsIn(yardID int64, plot int, kind sim.BuildingKind, level in
 	}
 	now := w.clock.now()
 	must(w.t, pgx.BeginFunc(w.t.Context(), w.db, func(tx pgx.Tx) error {
+		must(w.t, lockYards(w.t.Context(), tx, w.ours))
 		yards, err := yardsOf(w.t.Context(), tx, w.ours)
 		must(w.t, err)
 		return w.countYards(w.t.Context(), tx, w.ours, yards, now)

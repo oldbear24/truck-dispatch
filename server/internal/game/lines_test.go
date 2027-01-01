@@ -18,9 +18,20 @@ func newLines(t *testing.T) *world {
 	if err := w.openLines(t.Context(), LinesTest); err != nil {
 		t.Fatal(err)
 	}
+	w.calm()
 	w.gift(w.ours, 200_000*sim.Euro)
 	w.events()
 	return w
+}
+
+// calm lets nobody meet anything on the way: no other trains, no wind and no bends. So a test can count
+// the minutes of what it is about.
+func (w *world) calm() {
+	w.Game.lines = slices.Clone(w.Game.lines)
+	for i := range w.Game.lines {
+		l := &w.Game.lines[i]
+		l.kind.Way.Spots, l.kind.Way.Windy, l.kind.Way.Queue, l.kind.Way.Rush, l.nightStop = nil, 0, 0, 0, ""
+	}
 }
 
 func (w *world) gift(company int64, money sim.Money) {
@@ -294,6 +305,7 @@ func (w *world) again(mode LinesMode) {
 	g, err := New(w.t.Context(), w.db, fakeRouter{drive: drive}, Config{Now: w.clock.now, Cities: w.cities, Lines: mode})
 	w.ok(err)
 	w.Game = g
+	w.calm()
 }
 
 // A restart loses nothing and does nothing twice. While the switch is off, everything stands still,
@@ -437,6 +449,37 @@ func TestNoLoadOfALineIsLost(t *testing.T) {
 	w.ok(w.giveBack(w.ours, 1))
 	if l := load(); l.State != "atCustomer" || l.FreightID == nil {
 		t.Errorf("after the end of the booking = %+v", l)
+	}
+	w.wantBooksInOrder()
+}
+
+// The same after the truck has waited at a stop. The watch over the locks sees whether the line comes
+// before the fees here, too.
+func TestALoadOfALineIsGivenUpAfterAWait(t *testing.T) {
+	w, _ := newRoad(t, 25*time.Minute)
+	ctx := t.Context()
+	w.ok(w.openLines(ctx, LinesOn))
+	w.gift(w.ours, 300_000*sim.Euro)
+	w.events()
+	var order int64
+	w.ok(w.db.QueryRow(ctx, `INSERT INTO line_order (line, from_stop, to_stop, from_place, to_place, first_meters, first_ms, last_meters, last_ms, cargo, loads, tonnes, pay, is_easy, expires_at, due_ms)
+		VALUES ('rail', 'prague-uhrineves', 'hamburg-billwerder', $1, $2, 90000, 5400000, 90000, 5400000, 'pallets', 2, 10, 200000, false, $3, 43200000) RETURNING id`, w.main("plzen"), w.main("kiel"), w.clock.now().Add(time.Hour)).Scan(&order))
+	w.ok(w.TakeLineOrder(ctx, w.ours, order, key(1)))
+	load := func() LineLoadView { t.Helper(); return w.rail(w.ours).Orders[0].Items[0] }
+	w.park(1, "plzen")
+	first := *load().FreightID
+	w.ok(w.Dispatch(ctx, w.ours, Order{TruckID: 1, FreightID: first}, key(2)))
+	w.steps(3 * time.Hour)
+	q := w.stop(later, 3)
+	w.untilThere(q)
+	w.events()
+	o := Order{TruckID: 1, GiveUp: true}
+	x, err := w.Quote(ctx, w.ours, o)
+	w.ok(err)
+	o.Price = x.Price
+	w.ok(w.Dispatch(ctx, w.ours, o, key(4)))
+	if l := load(); l.State != "atCustomer" || l.FreightID == nil || *l.FreightID == first {
+		t.Errorf("the load that was given up = %+v", l)
 	}
 	w.wantBooksInOrder()
 }

@@ -4,16 +4,31 @@ import "time"
 
 const (
 	// NextLoads is how many loads a vehicle can have besides the one that it is
-	// on. The second one is for a night or a day without the player. Whoever
-	// always uses it earns less, because loads that are booked long before often
-	// arrive late.
-	NextLoads = 2
+	// on. The others are for a night or a day without the player. Whoever always
+	// uses them earns less, because loads that are booked long before often
+	// arrive late. A third one brings nothing more, but one sees the whole plan. A
+	// fourth one would be in time for one load in 300. The dispatcher books only
+	// one.
+	NextLoads = 3
+
+	// MarketsAhead is how many of them open the market where they end. Otherwise,
+	// a longer plan would be a way to look into more markets.
+	MarketsAhead = 2
+
+	// NextSteps is how many next steps there can be together with empty drives.
+	NextSteps = 6
 
 	// CancelFee is what the customer wants when a company gives a next load back.
 	// A next load opens the market of the city where it ends. Without the fee, a
 	// player could look into every market for nothing: book, look and cancel. The
 	// simulation in the tests shows that this would pay.
 	CancelFee = 50 * Euro
+
+	// LaterCancelFee is that for each load if the company does it again, until it has given nothing
+	// back for CancelFeeFalls of real time. Loads that go back together count as one time. With 62
+	// cities, the first fee alone is too little.
+	LaterCancelFee = 75 * Euro
+	CancelFeeFalls = 24 * time.Hour
 )
 
 // What a dispatcher costs. A part of it depends on the work, because a wage

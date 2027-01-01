@@ -62,6 +62,7 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 	keys, did, bad := 1000, map[string]int{}, map[string]int{}
 	nextKey := func() string { mu.Lock(); defer mu.Unlock(); keys++; return key(keys) }
 	fine := append(slices.Clone(fineToo), ErrOrderGone, ErrOrderOver, ErrLoadsMove, ErrLoadNotHere, ErrCarrierBusy, ErrDeparted, ErrNoQuestion)
+	fine = append(fine, crewAnswers...)
 	note := func(what string, err error) bool {
 		mu.Lock()
 		defer mu.Unlock()
@@ -91,6 +92,9 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 			return
 		}
 		v, k, twice := views[r.IntN(len(views))], nextKey(), 1+r.IntN(3)/2 // now and then a double click
+		if r.IntN(3) == 0 {                                                // and something with the crews on top
+			w.actWithCrew(g, r, company, views, nextKey(), twice, note)
+		}
 		var orders []LineOrderView
 		for _, o := range v.Orders {
 			if o.State == "taken" {
@@ -148,7 +152,7 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 			if r.IntN(3) == 0 {
 				way, below, upTo := []string{"rules", "self"}[r.IntN(2)], 20+r.IntN(60), sim.Money(r.IntN(12_000))*sim.Euro
 				for range twice {
-					note("care: "+way, g.SetCarrierCare(ctx, company, c.ID, way, below, upTo, k))
+					note("set care", g.SetCarrierCare(ctx, company, c.ID, way, below, upTo, k))
 				}
 				return
 			}
@@ -190,7 +194,7 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 					}
 				}
 			}
-			wish := CarrierOrder{Loads: some(r, loads, 20)}
+			wish := CarrierOrder{Loads: some(r, loads, 20), AtAnchor: v.ID == "river" && r.IntN(2) == 0}
 			if v.ID == "rail" {
 				wish.DepartsAt = &v.Departures[r.IntN(3)]
 			} else if v.ID == "river" {
@@ -211,6 +215,9 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 				if c.Stop != nil && *c.Stop == v.Alternate.ID {
 					wish.To = v.Stops[r.IntN(2)].ID
 				}
+			}
+			if l, err := g.line(v.ID); err == nil && r.IntN(2) == 0 {
+				wish.Mode = l.kind.Way.Modes[r.IntN(3)].ID
 			}
 			p, err := g.QuoteCarrier(ctx, company, c.ID, wish)
 			if note("quote", err) {
@@ -316,6 +323,7 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 			work(g)
 		}
 		w.wantLinesFit(ctx)
+		w.wantCrewFits(ctx)
 		if t.Failed() {
 			t.Logf("in round %d", round)
 			break
@@ -325,8 +333,10 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 	for x, n := range bad {
 		t.Errorf("%d times: %s", n, x)
 	}
-	for _, what := range []string{"buy rail", "buy air", "buy river", "take", "hire, far false", "hire, far true", "plan rail", "plan air", "plan river", "work", "care: rules", "care: self", "cancel", "load for a truck", "load for a van"} {
-		if did[what] == 0 && rounds >= 40 {
+	for _, what := range []string{"buy rail", "buy air", "buy river", "take", "hire, far false", "hire, far true", "plan rail", "plan air", "plan river", "work", "set care", "cancel", "load for a truck", "load for a van",
+		"crew advert", "crew hire", "crew seat", "crew dismiss"} {
+		// The only driver of a van can have learned another job, and then all tries fail.
+		if n := did[what]; n == 0 && rounds >= 40 && (what != "load for a van" || did["("+what+")"] == 0) {
 			t.Errorf("nobody has done this: %s", what)
 		}
 	}
@@ -375,6 +385,7 @@ func (w *world) wantLinesFit(ctx context.Context) {
 		{"planned trips with more fuel bought than there is", `SELECT t.id::text FROM carrier_trip t JOIN carrier c ON c.id = t.carrier_id WHERE t.state = 'planned' AND t.bought > c.tank`},
 		{"parts that got worse by some work", `SELECT x.id::text FROM carrier_work x WHERE x.becomes < x.was OR x.price = 0 AND x.done_by <> 'emergency'`},
 		{"trips that are over without their way", `SELECT t.id::text FROM carrier_trip t WHERE t.state = 'done' AND (t.meters IS NULL OR t.moved_ms IS NULL OR t.needs IS NULL)`},
+		{"trips that stand longer than they take", `SELECT t.id::text FROM carrier_trip t WHERE (SELECT coalesce(sum((s->>'ms')::bigint), 0) FROM jsonb_array_elements(t.stays) s) >= t.drive_ms OR EXISTS (SELECT FROM jsonb_array_elements(t.stays) s WHERE (s->>'part')::float8 NOT BETWEEN 0 AND 1)`},
 		{"energy that costs more than its trip", `SELECT t.id::text FROM carrier_trip t WHERE t.energy_cost >= t.cost`},
 		{"own trips that were paid for such a load", `SELECT t.id::text FROM trip t JOIN freight f ON f.id = t.freight_id AND f.line_load IS NOT NULL JOIN money_transaction m ON m.trip_id = t.id AND m.kind = 'freight'`},
 		{"transactions that do not add up", `SELECT transaction_id::text FROM ledger_entry GROUP BY transaction_id HAVING sum(amount) <> 0`},

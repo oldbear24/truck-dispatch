@@ -39,6 +39,9 @@ describe('the look of a carrier', () => {
     expect(firstLook({ kind: 'boat', stops }, { number: 1, name: 'Elbe', sign: '09912345', home: 'b', look: { ...usual, scheme: 'wave' } }, company, { cityName: (id) => id.toUpperCase() })).toMatchObject({ main: usual.main, scheme: 'wave', name: 'Elbe', registration: '09912345', home: 'MAGDEBURG' });
     const both = ({ main, second }: { main: string; second: string }) => ({ main, second });
     expect([paintOfCarrier({ kind: 'train' }, { look: usual }, company), paintOfCarrier({ kind: 'boat' }, { look: usual }, company)]).toEqual([both(usual), both(usual)]);
+    const old = { number: 2, parts: { left: 20 }, dirt: 60 };
+    expect(firstLook({ kind: 'plane' }, old, company, { isToday: true })).toMatchObject({ condition: { left: 20 }, dirt: 0.6 });
+    expect(firstLook({ kind: 'plane' }, old, company)).not.toHaveProperty('condition');
     expect([paintOfCarrier({ kind: 'train' }, {}, company), paintOfCarrier({ kind: 'plane' }, {}, company).second]).toEqual([both(company), '#111111']);
   });
 

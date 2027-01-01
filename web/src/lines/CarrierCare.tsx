@@ -3,24 +3,25 @@ import '../care/care.css';
 import { limit, leftText, stateName, stateOf } from '../care/words';
 import { StateMark, WearBar } from '../care/Wear';
 import { useCityName } from '../cities';
-import { said } from '../diary/words';
+import { sentence } from '../api';
 import { Failed } from '../Failed';
-import { clock, duration, money, past } from '../format';
+import { clock, duration, money } from '../format';
 import { CarrierView } from '../garage';
 import { useDecision } from '../hooks/useDecision';
 import { useLoaded } from '../hooks/useLoaded';
 import { Icon } from '../Icon';
+import { Link } from '../Link';
 import { listText } from '../names';
 import { leave } from '../navigation';
 import { Trouble } from '../panels/Trouble';
 import { Bill, missing } from '../shop/Bill';
 import '../shop/shop.css';
 import { type Carrier, type CarrierPart, getLineCare, type Line, type LineCare, type LineQuality, type LineWork, setLineCare, workOnCarrier } from './api';
-import { effectTexts, partNames, partOf, ruleText, workName } from './careWords';
+import { effectTexts, partNames, partOf, ruleText } from './careWords';
 import { type Colours, firstLook } from './look';
 import { reloadLines } from './useLines';
 import { useWorkQuote } from './useQuote';
-import { kindOf, nameOf, stopName } from './words';
+import { kindOf, nameOf } from './words';
 
 interface Props { line: Line; carrier: Carrier; company: Colours; balance: number | null }
 
@@ -41,7 +42,7 @@ export function CarrierCare({ line, carrier, company, balance }: Props) {
   return (
     <section className="panel studio care" aria-label={`Care for ${name}`} data-panel="lines" tabIndex={-1}>
       <div className="studio-view">
-        <CarrierView look={{ ...firstLook(line, carrier, company, { cityName }), condition, dirt: (carrier.dirt ?? 0) / 100 }} names={partNames(line.kind)} part={part} onSelectPart={setPart} />
+        <CarrierView look={{ ...firstLook(line, carrier, company, { cityName, isToday: true }), condition }} names={partNames(line.kind)} part={part} onSelectPart={setPart} />
         <button type="button" className="plain with-icon way-out" title="Back (Escape)" onClick={() => leave()}><Icon name="back" />{name}</button>
         <p className="care-legend">{(['good', 'soon', 'worn'] as const).map((s) => <span key={s}><StateMark state={s} />{stateName[s]}</span>)}</p>
       </div>
@@ -66,7 +67,7 @@ export function CarrierCare({ line, carrier, company, balance }: Props) {
                   <label><input type="checkbox" checked={work.check} onChange={() => setWork({ ...work, check: !work.check })} /><span><b>Check, {money(care.check.price)}</b><small>{care.check.kmLeft < 0 ? `It is late by ${km(-care.check.kmLeft)}, and emergencies come more often.` : `The next one is due in ${km(care.check.kmLeft)}.`} One every {km(care.check.every)}.</small></span></label>
                   <label><input type="checkbox" checked={work.wash} onChange={() => setWork({ ...work, wash: !work.wash })} /><span><b>Wash it, {money(care.wash.price)}</b><small>{(carrier.dirt ?? 0) < 10 ? 'It is clean.' : (carrier.dirt ?? 0) < 50 ? 'It is a little dirty.' : 'It is very dirty.'}</small></span></label>
                 </section>
-                <ServiceBook line={line} care={care} />
+                <section><Link to={{ panel: 'lines', line: line.id, carrier: carrier.id, isBook: true }} className="plain">Open the service book</Link></section>
               </>
             ))}
         </div>
@@ -173,7 +174,7 @@ function Work({ line, carrier, care, work, balance, onDone }: { line: Line; carr
   const { run, isBusy, failure } = useDecision(`line-work-${carrier.id}`);
   const names = [...work.items.map((i) => partOf(line.kind, i.part).low), ...(work.check ? ['a check'] : []), ...(work.wash ? ['washing'] : [])];
   const { quote, error, isBusy: isAsking } = useWorkQuote(carrier.id, names.length ? work : null, care);
-  if (!names.length) return <div className="actions"><p className="hint">{care.canNow ? `Choose a part, here or on the ${kindOf[line.kind].low}.` : care.why ?? 'Work is only possible while it stands at a stop.'}</p></div>;
+  if (!names.length) return <div className="actions"><p className="hint">{care.canNow ? `Choose a part, here or on the ${kindOf[line.kind].low}.` : sentence(care.why ?? 'Work is only possible while it stands at a stop')}</p></div>;
   const price = quote?.price ?? 0;
   const canDo = care.canNow && quote !== null && !isAsking && !error && missing(price, balance) === 0 && balance !== null;
   const send = async () => {
@@ -185,7 +186,7 @@ function Work({ line, carrier, care, work, balance, onDone }: { line: Line; carr
       <p><b>On the list:</b> {listText(names)}</p>
       <Failed failure={failure} />
       {error && <p className="notice" role="alert">{error}</p>}
-      {!care.canNow && <p className="notice">{care.why ?? 'Work is only possible while it stands at a stop.'}</p>}
+      {!care.canNow && <p className="notice">{sentence(care.why ?? 'Work is only possible while it stands at a stop')}</p>}
       {missing(price, balance) > 0 && <p className="notice">There is not enough money in the bank for that.</p>}
       {!quote && !error && <p className="hint" role="status">Asking the workshop…</p>}
       {quote && <div className="result">
@@ -194,25 +195,5 @@ function Work({ line, carrier, care, work, balance, onDone }: { line: Line; carr
       </div>}
       {quote && care.canNow && <p className="hint">It is done at {clock(quote.endsAt)}, and it cannot leave before that.</p>}
     </div>
-  );
-}
-
-const by: Record<LineCare['book'][number]['by'], string> = { you: 'You decided it', rule: 'By your rule', emergency: 'After an emergency' };
-
-function ServiceBook({ line, care }: { line: Line; care: LineCare }) {
-  return (
-    <details className="care-who">
-      <summary>Service book<small>{care.book.length ? `last entry ${said(care.book[0]!.at)}` : 'empty'}</small></summary>
-      {care.book.length === 0 && <p className="hint">No stamp yet. The first repair is the first page.</p>}
-      <ol>
-        {care.book.map((e) => (
-          <li key={`${e.at}-${e.what}`} className="book-page">
-            <b>{workName(line.kind, e.what)}{e.quality === 'cheap' && ' (cheap)'}</b><b>{money(e.price)}</b>
-            <small>{[e.stop && stopName(line, e.stop), e.was !== null && `the old one had ${Math.round(e.was)}%`, by[e.by]].filter(Boolean).join(', ')}.</small>
-            <small>{past(e.at)}</small>
-          </li>
-        ))}
-      </ol>
-    </details>
   );
 }

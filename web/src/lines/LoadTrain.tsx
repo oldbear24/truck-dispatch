@@ -83,7 +83,7 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
 
       <WayPart line={line} quote={quote} onMode={setMode} />
 
-      <CrewPart quote={quote} />
+      <CrewPart quote={quote} seats={carrier.crew} />
 
       <EnergyPart line={line} energy={quote?.energy} effects={quote?.effects} />
 

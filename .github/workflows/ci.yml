@@ -82,10 +82,15 @@ jobs:
           - {name: simulation 3 of 5, part: 2}
           - {name: simulation 4 of 5, part: 3}
           - {name: simulation 5 of 5, part: 4}
+          # Each of these takes as long as one of the others.
+          - {name: the workshop pays, building: workshop}
+          - {name: the warehouse pays, building: warehouse}
+          - {name: the office pays, building: office}
+          - {name: a full yard pays, building: full_yard}
           - {name: everything else}
     env:
       # The tests in which many companies play for months. Add new ones here.
-      SIMULATIONS: TestGrowth|TestDestinationMatters|TestVanIsWorthIt|TestHelpingInADrought|TestCompaniesShare|TestDispatcherIsAHelp|TestNobodyBooks|TestTheRoadIs|TestNobodyNeeds|TestAlwaysTooHeavy|TestHelpForAHeavy|TestSpecialTrailersPay|TestTrailersAreNoShortCut|TestClosedStopsAre|TestTheRadioMakes|TestHowOftenTheRadio|TestBuildingsPay|TestYardsAreNoShortCut|TestALookAt|TestCareIsWorth|TestABorderOpens
+      SIMULATIONS: TestGrowth|TestDestinationMatters|TestVanIsWorthIt|TestHelpingInADrought|TestCompaniesShare|TestDispatcherIsAHelp|TestNobodyBooks|TestTheRoadIs|TestNobodyNeeds|TestAlwaysTooHeavy|TestHelpForAHeavy|TestSpecialTrailersPay|TestTrailersAreNoShortCut|TestClosedStopsAre|TestTheRadioMakes|TestHowOftenTheRadio|TestBuildingsPay|TestYardsAreNoShortCut|TestALookAt|TestCareIsWorth|TestABorderOpens|TestMoreNextLoads
     defaults:
       run:
         shell: bash
@@ -100,11 +105,13 @@ jobs:
         run: go test -skip "$SIMULATIONS" ./internal/sim
       - if: matrix.name == 'everything else'
         run: go test -race -skip "$SIMULATIONS" ./internal/sim
-      - if: matrix.name != 'everything else' # 0 would be the same as no part
+      - if: matrix.building != ''
+        run: go test -v -timeout 40m -run '^TestBuildingsPayForThemselves$/^${{ matrix.building }}$' ./internal/sim
+      - if: startsWith(matrix.name, 'simulation') # 0 would be the same as no part
         run: |
           go test -c -o sim.test ./internal/sim
           cd internal/sim
-          tests=$(../../sim.test -test.list "$SIMULATIONS" | grep '^Test' | awk 'NR % 5 == ${{ matrix.part }}')
+          tests=$(../../sim.test -test.list "$SIMULATIONS" | grep '^Test' | grep -v '^TestBuildingsPay' | awk 'NR % 5 == ${{ matrix.part }}')
           echo "$(wc -l <<<"$tests") tests"
           ../../sim.test -test.v -test.timeout 40m -test.run "^($(paste -sd '|' <<<"$tests"))\$"
 

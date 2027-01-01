@@ -2,7 +2,7 @@ import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Freight, Order, TrailerKind, Truck } from '../api';
 import { useCityName, useNames } from '../cities';
-import { type Fit, bestTruck, canTake, emptyFrom, fitOf } from '../fleet';
+import { type Fit, bestTruck, canTake, emptyFrom, fitOf, waitsForStep } from '../fleet';
 import { clock, duration, kilometres, money, perKm } from '../format';
 import { FuelPart } from '../fuel/FuelPart';
 import { goodsText, payPerKm, warnings } from '../freight';
@@ -179,7 +179,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
       <div className="plan-facts">
         {isNext && (
           <p className="by-itself">
-            {truck.name} {truck.next ? 'already has a next load' : 'is still on the road'}. This trip starts by itself {quote ? <>at <b>{clock(quote.departsAt)}</b></> : 'later'}, right after the {truck.type} arrives {endsAt(truck, names)}. You do not have to be here.
+            {truck.name} {truck.next ? 'already has a next load' : waitsForStep(truck) ? 'has a plan already' : 'is still on the road'}. This trip starts by itself {quote ? <>at <b>{clock(quote.departsAt)}</b></> : 'later'}, right after the {truck.type} arrives {endsAt(truck, names)}. You do not have to be here.
           </p>
         )}
         {fit.kind === 'now' && truck.driver && truck.driver.readyAt > Date.now() && <p className="by-itself">{truck.driver.name} can start at <b>{clock(truck.driver.readyAt)}</b>.</p>}

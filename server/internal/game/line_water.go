@@ -242,12 +242,15 @@ func (g *Game) lineWater(ctx context.Context, q querier, l line) (*LineWater, er
 }
 
 // planWater works out how long a boat needs, in game time, and whether it can leave with its freight.
-func (g *Game) planWater(r river, p *CarrierPlan, slower float64, hinder func(error)) (speed float64, takes time.Duration) {
+func (g *Game) planWater(r river, p *CarrierPlan, share float64, hinder func(error)) (speed float64, takes time.Duration) {
 	start := r.at(g.clock.Day(p.departs))
+	if p.startCm = start.Cm; start.Cm > sim.FloodCm {
+		hinder(Invalid("the river is too high on that day, so all boats stay"))
+	}
 	if p.Tonnes > start.MostTonnes {
 		hinder(Invalid(fmt.Sprintf("with the water of that day, it can take at most %.0f tonnes, and this is %.0f", start.MostTonnes, p.Tonnes)))
 	}
-	speed = r.rules.Speed(start.Cm, p.from == p.line.stops[0]) * (1 - slower)
+	speed = r.rules.Speed(start.Cm, p.from == p.line.stops[0]) * share
 	takes = time.Duration(float64(p.line.way.Meters) / 1000 / speed * float64(time.Hour))
 	if g.isLineTest {
 		takes /= quickTestBoats
@@ -258,7 +261,7 @@ func (g *Game) planWater(r river, p *CarrierPlan, slower float64, hinder func(er
 // addWaterRisks tells everything that can happen on a trip of a boat, always all three things.
 func (g *Game) addWaterRisks(r river, p *CarrierPlan) {
 	leaves := g.clock.Day(p.departs)
-	crosses := p.departs.Add(time.Duration(float64(p.drive) * p.line.shallow(p.from)))
+	crosses := g.afterMoving(p.atAnchor, p.departs, time.Duration(float64(p.drive)*carrierTrip{drive: p.drive, stays: p.stays}.partAt(p.line.shallow(p.from))))
 	needs, start := r.rules.Needs(p.Tonnes), r.at(leaves)
 
 	trouble := g.standingRisk(p)
@@ -275,7 +278,7 @@ func (g *Game) addWaterRisks(r river, p *CarrierPlan) {
 	shallow := Risk{Kind: lowWater, Chance: r.below(first, needs)}
 	if needs > least {
 		shallow.Chance = max(shallow.Chance, 1)
-		shallow.CostsAtMost, shallow.LateAtMost = r.rules.Lighten(p.Tonnes, least), g.clock.Real(r.rules.SecondBoat).Milliseconds()
+		shallow.CostsAtMost, shallow.LateAtMost = r.rules.Lighten(p.Tonnes, least), (g.clock.Real(r.rules.SecondBoat) + g.oneNight(p.atAnchor)).Milliseconds()
 	}
 	stays := Risk{Kind: "lowWaterAtStart", Chance: r.below(leaves, needs)}
 	if stays.Chance > 0 {
@@ -320,9 +323,12 @@ func (g *Game) crossShallow(ctx context.Context, tx pgx.Tx, l line, t *carrierTr
 	}
 	t.hold, t.clears = new(lowWater), new(at.Add(g.clock.Real(l.kind.Water.SecondBoat)).Truncate(time.Millisecond))
 	if t.strikes != nil && t.asked == nil { // that is still to come, at the same place as before
-		t.strikes = new(t.strikes.Add(t.clears.Sub(at)))
+		t.strikes = new(g.afterMoving(t.atAnchor, *t.clears, t.strikes.Sub(at)-g.nights(t.atAnchor, at, *t.strikes)).Truncate(time.Millisecond))
 	}
 	if err := g.saveLineTrip(ctx, tx, l, t); err != nil {
+		return err
+	}
+	if err := g.crewWrites(ctx, tx, l, *t, lowWater, at); err != nil {
 		return err
 	}
 	return bookAll(ctx, tx, t.companyID, at, "line_emergency", about{carrier: &t.carrierID, what: lowWater}, nil, entry{"lines", -l.kind.Water.Lighten(tonnes, cm)})

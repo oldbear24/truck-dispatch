@@ -127,12 +127,13 @@ func TestCancelNextLoads(t *testing.T) {
 		t.Error("only the second load must be on the market again")
 	}
 	w.book(second, keyD)
-	try(first, 2*sim.CancelFee, 2*sim.CancelFee, nil)
+	try(first, sim.CancelFee+sim.LaterCancelFee, 0, ErrFee) // because one has gone back already
+	try(first, 2*sim.LaterCancelFee, 2*sim.LaterCancelFee, nil)
 	w.wantNext()
 	if !w.onMarket(second) || !w.onMarket(first) {
 		t.Error("both loads must be on the market again")
 	}
-	if lines := w.lines("cancel_fee"); len(lines) != 2 || lines[0].Amount != -2*sim.CancelFee || lines[0].Vehicle == nil {
+	if lines := w.lines("cancel_fee"); len(lines) != 2 || lines[0].Amount != -2*sim.LaterCancelFee || lines[0].Vehicle == nil {
 		t.Errorf("the bank shows %+v", lines)
 	}
 	w.wantBooksInOrder()

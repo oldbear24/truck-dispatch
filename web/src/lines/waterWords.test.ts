@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Water, WaterRisk } from './api';
-import { becauseText, changeText, lastToLeave, needs, riverTexts } from './waterWords';
+import { becauseText, changeText, lastToLeave, needs, riverTexts, mostOn } from './waterWords';
 
 const hour = 3_600_000;
 const day = (n: number, more: Partial<Water> = {}): Water => ({ day: n, cm: 200, level: 'normal', mostTonnes: 840, sure: 'now', startsAt: n * 6 * hour, ...more });
@@ -41,4 +41,8 @@ describe('what can happen to a boat', () => {
       'On 33 of 100 trips, the engine breaks down. You choose what it does, and that costs up to €2,000.',
     ]);
   });
+});
+
+it('knows how much each model can carry, and with an older server the only one', () => {
+  expect([mostOn({ mostTonnes: 780, most: { river_0: 400, river_2: 1_500 } }, 'river_2'), mostOn({ mostTonnes: 780, most: { river_0: 400 } }, 'river_1'), mostOn({ mostTonnes: 780 }, 'river_0')]).toEqual([1_500, 780, 780]);
 });

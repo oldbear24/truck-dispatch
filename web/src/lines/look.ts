@@ -14,13 +14,15 @@ interface More {
   /** From its place in the order of the wagons, see wagonsOf. */
   loads?: string[];
   cityName?: (id: string) => string;
+  /** As it is today, with its dirt and its worn parts. In the studio and on the map, it looks new. */
+  isToday?: boolean;
 }
 
 /**
  * How a carrier looks, on its page and on the map. One that nobody has painted yet has the colours of its company, as all own trucks begin,
  * and a plane stays white on top.
  */
-export function firstLook({ kind, stops }: Pick<Line, 'kind'> & Partial<Pick<Line, 'stops'>>, carrier: Pick<Carrier, 'number'> & Partial<Pick<Carrier, 'model' | 'name' | 'sign' | 'home' | 'look'>>, company: Colours, { dress = dressOf(carrier), loads, cityName }: More = {}): CarrierLook {
+export function firstLook({ kind, stops }: Pick<Line, 'kind'> & Partial<Pick<Line, 'stops'>>, carrier: Pick<Carrier, 'number'> & Partial<Pick<Carrier, 'model' | 'name' | 'sign' | 'home' | 'look' | 'parts' | 'dirt'>>, company: Colours, { dress = dressOf(carrier), loads, cityName, isToday = false }: More = {}): CarrierLook {
   const plain = plainLook[kind];
   const usual = kind === 'plane' || kind === 'boat' ? { main: plain.main, second: company.main } : { main: company.main, second: company.second };
   const home = stops?.find((s) => s.id === carrier.home)?.city;
@@ -29,6 +31,7 @@ export function firstLook({ kind, stops }: Pick<Line, 'kind'> & Partial<Pick<Lin
     ...(carrier.model && { model: modelIn(kind, carrier.model) }),
     name: dress?.name?.trim() ?? '', company: company.name, registration: carrier.sign ?? `${kind === 'plane' ? 'OK-' : ''}${carrier.number}`,
     ...(home && cityName && { home: cityName(home) }), ...(loads && { loads }),
+    ...(isToday && { condition: carrier.parts ?? {}, dirt: (carrier.dirt ?? 0) / 100 }),
   };
 }
 
