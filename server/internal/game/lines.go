@@ -45,6 +45,11 @@ type line struct {
 	own       []places.Place // stops that are no places of the usual game
 	alternate *places.Place  // beside the line, where a carrier can end, too. It is only a point.
 	nightStop string         // where a take-off or a landing costs more at night
+
+	// For one trip: where it lands if it cannot land at its goal, empty for the alternate. And the second runways that it
+	// uses, empty for the usual ones.
+	elsewhere string
+	out, in   string
 }
 
 var allLines = []line{
@@ -126,6 +131,9 @@ func (g *Game) lineOn(t carrierTrip) (line, error) {
 func (l line) on(t carrierTrip) line {
 	if t.wayMeters != 0 {
 		l.way = l.way.Before(t.wayMeters)
+	}
+	if t.elsewhere != nil {
+		l.elsewhere = *t.elsewhere
 	}
 	if w := l.kind.Water; w != nil && w.KeelCm != t.keelCm {
 		old := *w

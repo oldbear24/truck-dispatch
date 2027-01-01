@@ -367,6 +367,8 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 				return err
 			}
 			newOffers, err = g.bringLineOffers(ctx, tx, p)
+		case runwayNews:
+			newOffers = true // everybody looks at the lines again
 		case lineStep:
 			var p lineStepPayload
 			if err := json.Unmarshal(payload, &p); err != nil {

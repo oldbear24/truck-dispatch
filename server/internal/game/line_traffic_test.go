@@ -48,7 +48,7 @@ func (w *world) wantSlotsFit() {
 	for _, x := range slots {
 		l, err := w.line(x.Line)
 		must(w.t, err)
-		if who := w.otherAt(l, x.Slot); who != nil && !moved[x.Slot] {
+		if who := w.otherAt(l, x.Slot); who != nil && !moved[x.Slot] && !who.IsDiverted { // one of those goes somewhere else then
 			w.t.Errorf("trip %d has %+v, and that is taken by %+v", x.Trip, x.Slot, *who)
 		}
 		if x.From != nil { // one of the others that has made room

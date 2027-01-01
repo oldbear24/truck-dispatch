@@ -205,6 +205,14 @@ func (g *Game) staysOn(ctx context.Context, q querier, p *CarrierPlan, m sim.Way
 		}
 	}
 	taken := p.taken
+	if k.Air != nil && len(runwaysAt(p.from)) < 2 { // from an airport whose only runway is closed, nobody takes off
+		taken = func(s sim.Slot) *sim.Who {
+			if space, stop, _ := s.Space(); space == sim.Runway && stop == p.from && g.closedNow().at(stop, g.clock.At(s.Starts())) != nil {
+				return &sim.Who{Kind: "closed"}
+			}
+			return p.taken(s)
+		}
+	}
 	if !k.Way.HasOthers {
 		taken = func(sim.Slot) *sim.Who { return nil }
 	}

@@ -13,11 +13,14 @@ import (
 
 // LineView is a line as one company sees it. All metres count from its first stop.
 type LineView struct {
-	ID         string        `json:"id"`
-	Kind       string        `json:"kind"`
-	Vehicle    string        `json:"vehicle"` // for the first and the last kilometres
-	Stops      []LineStop    `json:"stops"`
-	Alternate  *LineStop     `json:"alternate"` // where one can land beside the line, null on the ground
+	ID        string     `json:"id"`
+	Kind      string     `json:"kind"`
+	Vehicle   string     `json:"vehicle"` // for the first and the last kilometres
+	Stops     []LineStop `json:"stops"`
+	Alternate *LineStop  `json:"alternate"` // where one can land beside the line, null on the ground
+
+	ClosedRunways []ClosedRunway `json:"closedRunways"` // that people know of, now or later
+
 	Meters     int64         `json:"meters"`
 	Points     [][2]float64  `json:"points"`
 	Models     []LineModel   `json:"models"`
@@ -129,7 +132,10 @@ type CarrierTripView struct {
 	Crew   []TripSeatView `json:"crew"`
 	EndsAt string         `json:"endsAt"` // the stop where it lands, as far as anybody knows
 	FuelKg *int           `json:"fuelKg"`
-	Hold   *HoldView      `json:"hold"` // nobody can land at the goal, or a second boat comes
+
+	Elsewhere *string `json:"elsewhere"` // the stop where it lands if it cannot land at its goal. Null for all but planes.
+
+	Hold *HoldView `json:"hold"` // nobody can land at the goal, or a second boat comes
 
 	Wagons []WagonPlan `json:"wagons"` // that go along, null for planes and boats
 }
@@ -168,6 +174,8 @@ type LinePart struct {
 type OffLine struct {
 	From [2]float64 `json:"from"`
 	To   [2]float64 `json:"to"`
+
+	Runway string `json:"runway,omitempty"` // it flies between the line and this runway, which is not the usual one
 }
 
 type EmergencyView struct {
@@ -258,6 +266,14 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 			}
 			if a := l.alternate; a != nil {
 				v.Alternate = &LineStop{a.ID, a.ID, a.City, a.Name, [2]float64{a.Lon, a.Lat}}
+			}
+			v.ClosedRunways = []ClosedRunway{}
+			if l.kind.Air != nil {
+				closed, err := g.readRunways(ctx, tx)
+				if err != nil {
+					return err
+				}
+				v.ClosedRunways = closed.view(func(x closedRunway) bool { return x.to.After(g.now()) })
 			}
 			models := l.kind.Models
 			var hasOld bool
@@ -401,6 +417,9 @@ func (g *Game) carrierTripView(ctx context.Context, q querier, l line, t carrier
 	v.Parts, v.FuelKg, v.EndsAt = l.today(x.parts), t.fuel, t.to
 	if t.endsAt != nil {
 		v.EndsAt = *t.endsAt
+	}
+	if l.alternate != nil {
+		v.Elsewhere = new(l.fallback())
 	}
 	if t.asked != nil {
 		e := l.kind.Emergency

@@ -141,6 +141,9 @@ func ourTrips(days int, each func(p plans, taken Taken, others []Other)) {
 		for hour := int64(on) * 24; hour < int64(on+1)*24+3; hour++ {
 			for _, a := range airStops {
 				for _, o := range planeWay.PlanesIn(luckOf(int(hour), len(a)), a, hour) {
+					if o.IsDiverted {
+						continue // both runways are open
+					}
 					fleet = append(fleet, o)
 					planes[o.Slots[0]] = &o.Who
 				}
@@ -382,7 +385,7 @@ func TestNobodyWaitsAgainForLongerThanAQuoteSays(t *testing.T) {
 			hour := int64(Moment(s.Cell) * Moment(Runway.Cell) / Moment(time.Hour))
 			for _, a := range airStops {
 				for _, o := range planeWay.PlanesIn(luckOf(int(hour), len(a)), a, hour) {
-					if slices.Contains(o.Slots, s) {
+					if slices.Contains(o.Slots, s) && !o.IsDiverted {
 						return &o.Who
 					}
 				}
