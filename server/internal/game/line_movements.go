@@ -24,6 +24,9 @@ type Movement struct {
 	IsBack   bool       `json:"isBack"`
 	IsPlayer bool       `json:"isPlayer"`
 	Parts    []LinePart `json:"parts"`
+
+	Company   *string `json:"company,omitempty"`   // whose it is, as on its sign. Only for a carrier of a company.
+	ArrivesAt *int64  `json:"arrivesAt,omitempty"` // when it is at its goal on this line. Not for a plane of others that flies away.
 }
 
 // BusyHour is how much of a stop is taken in an hour of the game.
@@ -75,6 +78,10 @@ func (g *Game) Traffic(ctx context.Context, companyID int64, lineID string, from
 			return err
 		}
 		trips, err := pgx.CollectRows(rows, scanCarrierTrip)
+		if err != nil || len(trips) == 0 {
+			return err
+		}
+		names, err := companyNames(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -89,13 +96,48 @@ func (g *Game) Traffic(ctx context.Context, companyID int64, lineID string, from
 			if i < 0 || parts[i].StartsAt > now.UnixMilli() {
 				continue
 			}
+			arrives := arrivalOf(parts)
+			if arrives != nil && *arrives > now.Add(g.clock.Real(trafficTo)).UnixMilli() {
+				arrives = nil // nobody can ask so far ahead
+			}
 			if parts = partsBetween(parts[i:], from, to); len(parts) > 0 {
-				v.Movements = append(v.Movements, Movement{ID: playerID(t.id), Kind: l.kind.ID, Model: t.model, Look: int(t.carrierID % 1000), Way: l.id, IsBack: t.from == l.stops[1], IsPlayer: true, Parts: parts})
+				name := names[t.companyID]
+				v.Movements = append(v.Movements, Movement{ID: playerID(t.id), Kind: l.kind.ID, Model: t.model, Look: int(t.carrierID % 1000), Way: l.id, IsBack: t.from == l.stops[1], IsPlayer: true, Parts: parts, Company: &name, ArrivesAt: arrives})
 			}
 		}
 		return nil
 	})
 	return v, err
+}
+
+// arrivalOf is when something is at its goal: when it begins to unload there, or at the end of its way.
+func arrivalOf(parts []LinePart) *int64 {
+	if len(parts) == 0 {
+		return nil
+	}
+	for _, p := range parts {
+		if p.Phase == phaseUnloading {
+			return new(p.StartsAt)
+		}
+	}
+	last := parts[len(parts)-1]
+	if last.Phase == phaseClimb { // it flies to somewhere else
+		return nil
+	}
+	return new(last.EndsAt)
+}
+
+// companyNames are those that everybody reads on the signs.
+func companyNames(ctx context.Context, q querier) (map[int64]string, error) {
+	rows, err := q.Query(ctx, `SELECT id, name FROM company`)
+	if err != nil {
+		return nil, err
+	}
+	names := map[int64]string{}
+	var id int64
+	var name string
+	_, err = pgx.ForEachRow(rows, []any{&id, &name}, func() error { names[id] = name; return nil })
+	return names, err
 }
 
 // partsBetween leaves only the parts that somebody can see in some time. Whom another company waits for is nobody's business.
@@ -111,8 +153,9 @@ func partsBetween(parts []LinePart, from, to time.Time) (list []LinePart) {
 func (g *Game) othersBetween(l line, from, to time.Time, slots lineSlots) (list []Movement) {
 	a, b := g.clock.Moment(from), g.clock.Moment(to)
 	add := func(o sim.Other, parts []LinePart) {
+		arrives := arrivalOf(parts)
 		if parts = partsBetween(parts, from, to); len(parts) > 0 {
-			list = append(list, Movement{ID: o.ID, Kind: l.kind.ID, Model: o.Kind, Look: o.Look, Way: l.id, IsBack: o.IsBack, Parts: parts})
+			list = append(list, Movement{ID: o.ID, Kind: l.kind.ID, Model: o.Kind, Look: o.Look, Way: l.id, IsBack: o.IsBack, Parts: parts, ArrivesAt: arrives})
 		}
 	}
 	switch {
