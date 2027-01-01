@@ -8,7 +8,7 @@ import { CarPage, CarRow } from './CarPage';
 import { DrivePanel } from './DrivePanel';
 import { carOnLand } from './onLand';
 import { SeenLink } from './Seen';
-import { breaksOf, breakText, carState, endText, fromAddress, inAddress, jobName, nextOf, sightKinds, toPlace } from './words';
+import { breaksOf, breakText, carOnCard, carState, endText, fromAddress, inAddress, jobName, nextOf, sightKinds, toPlace } from './words';
 
 vi.mock('../garage/view/VehicleView', () => ({ VehicleView: () => null }));
 const [now, min] = [new Date(2027, 0, 1, 12).getTime(), 60_000];
@@ -127,5 +127,13 @@ describe('a player without a small car', () => {
   it('hears nothing of the sights in the notebook, but keeps what he has seen', () => {
     expect(renderToStaticMarkup(<SeenLink isOpen={false} sights={sights(null)} />)).toBe('');
     expect(renderToStaticMarkup(<SeenLink isOpen={false} sights={sights(now)} />)).toContain('1 of 1');
+  });
+});
+
+describe('a postcard of the small car', () => {
+  const van = (look: object) => ({ model: 'sparrow', look, plate: car.plate }) as unknown as Parameters<typeof carOnCard>[0];
+  it('shows it in its own colours, or in the usual ones if the server has forgotten them', () => {
+    expect(carOnCard(van({ main: '#111111', second: '#222222' }))).toMatchObject({ model: 'sparrow', main: '#111111', second: '#222222' });
+    expect(carOnCard(van({ parts: {}, paint: {}, sign: '' }))).toMatchObject({ main: '#2f6fb8', second: '#2f6fb8' });
   });
 });

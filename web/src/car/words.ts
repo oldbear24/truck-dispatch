@@ -1,9 +1,8 @@
-import type { Segment } from '../api';
+import type { Postcard, Segment } from '../api';
 import { clock, duration } from '../format';
-import type { CarModelId } from '../garage/cars/look';
-import { carModels } from '../garage/cars/look';
+import { type CarLook, type CarModelId, carModels, carPaint } from '../garage/cars/look';
 import { stageAt } from '../progress';
-import type { Car, CarJob, CarTrip, JobKind, SightKind } from './api';
+import type { Car, CarColours, CarJob, CarTrip, JobKind, SightKind } from './api';
 
 export const carName: Record<CarModelId, string> = { ladybird: 'Ladybird', sparrow: 'Sparrow', badger: 'Badger' };
 /** What one sees at once. All three drive equally fast. */
@@ -13,6 +12,12 @@ export const aboutCar: Record<CarModelId, string> = {
   badger: 'High above the road, with a rack on its roof. It needs the most fuel of the three.',
 };
 export const isCarModel = (id: string): id is CarModelId => (carModels as readonly string[]).includes(id);
+/** The car as it was when somebody stopped there. A server that forgets its colours gets the usual ones of the model. */
+export function carOnCard({ model, look, plate }: Postcard['van']): CarLook {
+  const id = model as CarModelId;
+  const { main = carPaint[id][0], second = carPaint[id][1] } = look as Partial<CarColours>;
+  return { model: id, main, second, plate: plate! };
+}
 /** In the address of the dealer, a used one has its number behind this. */
 export const usedWord = 'small-car-';
 
