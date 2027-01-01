@@ -212,8 +212,8 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   if (panel === 'map' && !hasMap) setHasMap(true);
   if (panel === 'home' && !hasHome) setHasHome(true);
   const content: Partial<Record<PanelId, ReactNode>> = {
-    freight: <Freight address={address} market={market} notes={notebook.notes} cities={world.cities} fleet={driving} speed={world.speed} onDone={onDone} />,
-    board: <Board cities={world.cities} homeCity={me.company.homeCity} address={address} market={market} fleet={driving} balance={balance} isPhone={isPhone} speed={world.speed} now={tick} onDone={onDone} onCancelled={onCancelled}
+    freight: <Freight address={address} market={market} notes={notebook.notes} cities={world.cities} fleet={driving} speed={world.speed} onDone={onDone} lines={lines} now={tick} />,
+    board: <Board lines={lines} cities={world.cities} homeCity={me.company.homeCity} address={address} market={market} fleet={driving} balance={balance} isPhone={isPhone} speed={world.speed} now={tick} onDone={onDone} onCancelled={onCancelled}
       onHired={() => say(dispatcherText)} onDismissed={(person) => say(dismissedText(person))} />,
     trucks: <Trucks greatRoads={world.greatRoads} fleet={fleet} yards={yards} finds={finds} market={market} address={address} isPhone={isPhone} balance={balance} crew={crew} speed={world.speed} now={tick} homeCity={me.company.homeCity} onCancelled={onCancelled} onGone={onGone} onTrailerGone={onTrailerGone}
       onNewTrailer={(id, trailer, how) => { leave({ panel: 'trucks', trailer: id }); say(newTrailerText(id, trailer, how)); }}
@@ -248,7 +248,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
               isPhone={isPhone} speed={world.speed} now={now} tick={tick} />,
           )}
           {hasHome && guarded('home',
-            <Home isShown={panel === 'home'} finds={finds} address={address} yards={yards} service={service} everybody={trucks} notes={notebook.notes} yardNews={yardNews.news} onSeen={yardNews.look} speed={world.speed} homeCity={me.company.homeCity} me={me} serverNews={serverNews} unreadLetters={unreadLetters} mail={mail.list} absence={absence} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} season={calendarAt(world, time).season} seasonNumber={seasonNumberAt(world, time)} almanac={almanac} />,
+            <Home lines={lines} isShown={panel === 'home'} finds={finds} address={address} yards={yards} service={service} everybody={trucks} notes={notebook.notes} yardNews={yardNews.news} onSeen={yardNews.look} speed={world.speed} homeCity={me.company.homeCity} me={me} serverNews={serverNews} unreadLetters={unreadLetters} mail={mail.list} absence={absence} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} season={calendarAt(world, time).season} seasonNumber={seasonNumberAt(world, time)} almanac={almanac} />,
           )}
           {all.map((id) => id in content && guarded(id, <Resting isShown={id === panel}>{content[id]}</Resting>))}
           <div className="strip">
