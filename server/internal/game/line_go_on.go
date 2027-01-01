@@ -234,6 +234,40 @@ func (g *Game) bringOn(ctx context.Context, tx pgx.Tx, companyID int64, loads []
 	return bookAll(ctx, tx, companyID, now, "hired_truck", hiredFor(goes), nil, entry{"lines", -sum})
 }
 
+// toBringOn is what hired trucks will cost that come by themselves: for loads on a trip that is not over yet, and for
+// those that wait at the goal for the money.
+func (g *Game) toBringOn(ctx context.Context, q querier, companyID int64) (sum sim.Money, err error) {
+	if !g.HasLines() {
+		return 0, nil
+	}
+	loads, err := readLineLoads(ctx, q, `EXISTS (SELECT FROM line_order o WHERE o.id = l.order_id AND o.company_id = $1 AND o.state = 'taken')
+		AND (l.waits_for IS NOT NULL OR EXISTS (SELECT FROM carrier_trip t WHERE t.id = l.trip_id AND t.state IN ('planned', 'underway') AND t.goes_on))`, companyID)
+	if err != nil || len(loads) == 0 {
+		return 0, err
+	}
+	own, err := g.officesOf(ctx, q, companyID)
+	if err != nil {
+		return 0, err
+	}
+	orders := map[int64]lineOrder{}
+	for _, l := range loads {
+		o, ok := orders[l.OrderID]
+		if !ok {
+			if o, err = readLineOrder(ctx, q, companyID, l.OrderID); err != nil {
+				return 0, err
+			}
+			orders[l.OrderID] = o
+		}
+		on := lastLeg
+		if l.isElsewhere() {
+			on = elseLeg
+		}
+		price, _, _, _ := g.hireFor(own, o, on)
+		sum += price
+	}
+	return sum, nil
+}
+
 // tryAgain plans the next look at loads that wait for money, if nobody has planned one.
 func (g *Game) tryAgain(ctx context.Context, tx pgx.Tx, companyID int64) error {
 	_, err := tx.Exec(ctx, `INSERT INTO game_event (run_at, kind, payload) SELECT $1, $2, $3::jsonb

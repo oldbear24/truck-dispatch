@@ -146,7 +146,7 @@ type HomeDue struct {
 	People    sim.Money `json:"people"`
 	Buildings sim.Money `json:"buildings"`
 	Debts     sim.Money `json:"debts"`
-	Trips     sim.Money `json:"trips"` // that are planned or on the road, without what they will earn
+	Trips     sim.Money `json:"trips"` // that are planned or on the way, and hired trucks at their goal, without what all of that will earn
 }
 
 func (d HomeDue) sum() sim.Money { return d.Leases + d.People + d.Buildings + d.Debts + d.Trips }
@@ -200,6 +200,11 @@ func (g *Game) dueFrom(ctx context.Context, q querier, companyID int64, now time
 	if err := g.onTheWay(ctx, q, companyID, func(costs, _ sim.Money) { d.Trips += costs }); err != nil {
 		return d, err
 	}
+	hired, err := g.toBringOn(ctx, q, companyID)
+	if err != nil {
+		return d, err
+	}
+	d.Trips += hired
 	b, err := readBooks(ctx, q, companyID)
 	if err != nil || b == nil {
 		return d, err
