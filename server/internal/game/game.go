@@ -80,6 +80,9 @@ type Game struct {
 	lineNewsAll atomic.Int64
 	lineNewsOf  sync.Map // by company
 
+	carNews     sync.Map // of the small car, by company
+	carNewsLock sync.Mutex
+
 	fuelSecret []byte // see fuel.go
 
 	wake chan struct{}
