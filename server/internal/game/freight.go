@@ -166,8 +166,9 @@ type Transaction struct {
 
 	Trailer *sim.TrailerKind `json:"trailer"` // that was bought, leased or sold, otherwise null
 
-	Yard *string `json:"yard"` // city of the yard that it is about, otherwise null
-	What *string `json:"what"` // in that yard, such as "Workshop, level 2"
+	Yard *string `json:"yard"`           // city of the yard that it is about, otherwise null
+	What *string `json:"what"`           // in that yard or on that land, such as "Workshop, level 2"
+	Land *string `json:"land,omitempty"` // the stop of a line where the land is that it is about. Not there for all others.
 
 	Line *string `json:"line,omitempty"` // of an own train, plane or boat, and of what belongs to it. Not there for all others.
 }
@@ -187,7 +188,8 @@ func (g *Game) Finance(ctx context.Context, companyID int64) (Finance, error) {
 				(sum(c.amount) OVER (ORDER BY t.id))::bigint,
 				(SELECT json_object_agg(e.account, -e.amount) FROM ledger_entry e WHERE e.transaction_id = t.id AND e.account <> 'cash'), k.name, t.reason,
 				(SELECT r.kind FROM trailer r WHERE r.id = t.trailer_id), (SELECT y.city_id FROM yard y WHERE y.id = t.yard_id), t.what,
-				coalesce((SELECT x.line FROM carrier x WHERE x.id = t.carrier_id), (SELECT x.line FROM line_order x WHERE x.id = t.line_order))
+				coalesce((SELECT x.line FROM carrier x WHERE x.id = t.carrier_id), (SELECT x.line FROM line_order x WHERE x.id = t.line_order), (SELECT x.line FROM line_land x WHERE x.id = t.land_id)),
+				(SELECT x.stop FROM line_land x WHERE x.id = t.land_id)
 			FROM money_transaction t
 			JOIN ledger_entry c ON c.transaction_id = t.id AND c.account = 'cash'
 			LEFT JOIN trip p ON p.id = t.trip_id
@@ -200,7 +202,11 @@ func (g *Game) Finance(ctx context.Context, companyID int64) (Finance, error) {
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (t Transaction, err error) {
 		var at time.Time
 		var amount, after int64
-		err = row.Scan(&t.ID, &at, &t.Kind, &t.From, &t.To, &amount, &after, &t.Parts, &t.Vehicle, &t.Reason, &t.Trailer, &t.Yard, &t.What, &t.Line)
+		var stop *string
+		err = row.Scan(&t.ID, &at, &t.Kind, &t.From, &t.To, &amount, &after, &t.Parts, &t.Vehicle, &t.Reason, &t.Trailer, &t.Yard, &t.What, &t.Line, &stop)
+		if stop != nil {
+			t.Land = new(g.placeOf(*stop).Name)
+		}
 		t.At, t.Amount, t.Balance = at.UnixMilli(), sim.Money(amount), sim.Money(after)
 		return t, err
 	})

@@ -97,6 +97,9 @@ var landBuildings = map[LandKind][]LandLevel{
 	),
 }
 
+// OwnLoadPercent is OwnLoadPay in percent more than usual.
+const OwnLoadPercent = 3
+
 // Levels returns all levels of a building, beginning with 1.
 func (k LandKind) Levels() []LandLevel { return landBuildings[k] }
 
