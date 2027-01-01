@@ -30,6 +30,9 @@ fi
 if [[ $1 == short-* ]]; then # the same 14 days as awake-, for somebody with 5 looks a day: short-1-year-splits-1
   next=first-lines-awake; export LINE_LOOKS=70; set -- "seed-${1#short-}" "${@:2}"
 fi
+if [[ $1 == many-* ]]; then # many-3-boat-1-year-splits-0: three small boats of one company, in the worlds 1, 2 and 3
+  next=three-boats; IFS=- read -r _ LINE_COUNT rest <<<"$1"; export LINE_COUNT; set -- "$rest" "${@:2}"
+fi
 if [[ $1 == old-* ]]; then next=first-lines-base; set -- "${1#old-}" "${@:2}"; fi # the same without the newest change
 if [[ $1 == boat-* ]]; then export LINE_ONLY=river; set -- "seed-${1#boat-}" "${@:2}"; fi
 if [[ $1 == seed-* ]]; then # seed-4-year-sensible-1: a year in the worlds 4, 5 and 6
