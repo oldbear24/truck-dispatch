@@ -77,7 +77,7 @@ export function LineFreight({ lines, line, chosen, fleet, now, tabs }: Props) {
         {offer ? <OfferPage line={line} order={offer} now={now} />
           : own ? <><h2>Your order</h2><ul className="line-list"><OrderCard line={line} order={own} fleet={fleet} now={now} /></ul><NextStep line={line} now={now} /></>
           : chosen !== undefined ? <div><h2>This order is gone</h2><p>Another company has taken it, or its time was over. Choose another one from the list.</p></div>
-          : <OrdersPage line={line} taken={taken} fleet={fleet} now={now} low={low} />}
+          : <OrdersPage knowsHow={lines.lines.some((l) => l.kind === line.kind && l.id !== line.id && firstStep(l) === null)} line={line} taken={taken} fleet={fleet} now={now} low={low} />}
       </div>
     </Split>
   );
@@ -136,12 +136,12 @@ function OfferPage({ line, order, now }: { line: Line; order: LineOrder; now: nu
 }
 
 /** Before something is chosen: the help for the first trip, all own orders, and what is over. */
-function OrdersPage({ line, taken, fleet, now, low }: { line: Line; taken: readonly LineOrder[]; fleet: Truck[]; now: number; low: string }) {
+function OrdersPage({ line, taken, fleet, now, low, knowsHow }: { /** From another line of this kind. */ knowsHow: boolean; line: Line; taken: readonly LineOrder[]; fleet: Truck[]; now: number; low: string }) {
   const over = line.orders.filter((o) => o.state === 'done' || o.state === 'givenBack');
   const works = line.works ?? [];
   return (
     <>
-      <FirstTrip line={line} />
+      {!knowsHow && <FirstTrip line={line} />}
       <h2>{taken.length ? 'Your orders' : 'Choose an order'}</h2>
       {taken.length === 0 && <p className="hint">Choose one from the list. Trucks bring its loads to the {kindOf[line.kind].stop}, your {low} takes them to the other side, and trucks bring them to the customer. It pays when all of its loads are there.</p>}
       <ClosedRunways line={line} list={line.closedRunways} now={now} />

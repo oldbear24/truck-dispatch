@@ -11,7 +11,8 @@ import { CarrierDeal, CarrierModels } from './CarrierDeal';
 import { freeSeats, lineOfMember, linesOfRole } from './crewWords';
 import type { OfferedCarrier } from './dealerApi';
 import { byModel } from './dealerWords';
-import { kindOfLine, lineOfWord, wordOfLine } from './lineId';
+import { kindOfLine, lineOfWord, sortLines, wordOfLine } from './lineId';
+import { LineFreight } from './LineFreight';
 import { doesNow } from './phase';
 import { whyItStands } from './stayWords';
 import { WagonDeal } from './WagonDeal';
@@ -32,6 +33,9 @@ describe('a second line of the same kind', () => {
     for (const id of ['rail', 'rail-2', 'air', 'air-2', 'river-3']) expect(lineOfWord(wordOfLine(id))).toBe(id);
     expect([wordOfLine('rail-2'), lineOfWord('lorry'), lineOfWord(undefined)]).toEqual(['train2', undefined, undefined]);
   });
+  it('stands beside the first one in every list', () => {
+    expect(sortLines(['rail', 'air', 'river', 'rail-2', 'air-2'].map((id) => line(id, 'prague', 'vienna'))).map((l) => l.id)).toEqual(['rail', 'rail-2', 'air', 'air-2', 'river']);
+  });
   it('has addresses of its own', () => {
     for (const path of ['/freight/train2', '/freight/boat2/41', '/trucks/train2-12/care', '/trucks/used/plane2-5', '/trucks/barn/boat2-3']) expect(formatAddress(parseAddress(path))).toBe(path);
     expect(parseAddress('/freight/train2/41')).toEqual({ panel: 'freight', line: 'rail-2', order: 41 });
@@ -51,6 +55,9 @@ describe('a second line of the same kind', () => {
     const tabs = (lines: Line[], chosen: string) => show(<TypeSwitch market={{ usable: new Map() } as unknown as Market} fleet={[]} chosen={chosen} lines={{ lines }} onChoose={() => {}} />);
     const html = tabs(both, 'rail-2');
     expect([count(html, '<span>Train</span>'), count(html, '7 orders'), count(html, 'Prague to Hamburg'), count(html, 'Nuremberg to Vienna')]).toEqual([1, 1, 1, 1]);
+    // Whoever knows how it goes from the first line sees no steps for beginners on the second one.
+    const page = (done: object[]) => show(<LineFreight lines={{ lines: [{ ...both[0]!, orders: done } as unknown as Line, { ...both[1]!, offers: [] }] }} line={{ ...both[1]!, offers: [] }} chosen={undefined} fleet={[]} now={0} tabs={null} />);
+    expect([page([]).includes('first-trip'), page([{ id: 9, state: 'done', items: [] }]).includes('first-trip')]).toEqual([true, false]);
     // With trains on one line only, nothing changes.
     expect(tabs([both[0]!, line('rail-2', 'nuremberg', 'vienna')], 'rail')).not.toContain('of-lines');
   });

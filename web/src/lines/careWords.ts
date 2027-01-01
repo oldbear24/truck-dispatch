@@ -25,7 +25,7 @@ const parts: Record<CarrierKind, Record<string, { name: string; low: string; doe
     engine: { name: 'Engine', low: 'engine', does: 'It is slow, large and patient.', below: 'it is slower' },
     gearbox: { name: 'Gearbox', low: 'gearbox', does: 'It brings the power to the screw.', below: 'it is slower' },
     screw: { name: 'Screw', low: 'screw', does: 'It pushes the boat, and it meets every stone of the river.', below: 'it needs more diesel' },
-    rudder: { name: 'Rudder', low: 'rudder', does: 'The Elbe has many bends.', below: 'an emergency takes longer' },
+    rudder: { name: 'Rudder', low: 'rudder', does: 'The river has many bends.', below: 'an emergency takes longer' },
     pumps: { name: 'Pumps', low: 'pumps', does: 'They keep the water where it belongs: outside.', below: 'it may carry less' },
     hull: { name: 'Hull below the water', low: 'hull', does: 'Mussels and weeds like it very much.', below: 'it needs more diesel' },
   },

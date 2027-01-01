@@ -13,3 +13,8 @@ export function lineOfWord(word: string | undefined): string | undefined {
   const [, kind, more] = /^(train|plane|boat)(\d+)?$/.exec(word ?? '') ?? [];
   return kind && `${ids[kind as LineKind]}${more ? `-${more}` : ''}`;
 }
+/** All lines of the trains, then those of the planes and of the boats, so that every list has the same order. Those of one kind stay as the server sends them. */
+export const sortLines = <T extends { kind: LineKind }>(lines: readonly T[]): T[] => {
+  const order = Object.keys(ids);
+  return lines.toSorted((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+};
