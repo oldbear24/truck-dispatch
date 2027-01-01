@@ -14,8 +14,9 @@ import (
 type WaterRules struct {
 	Regions []string // above, whose rain comes down
 
-	EmptyCm     int     // that a boat needs without any freight
+	EmptyCm     int     // how deep a boat is in the water without any freight
 	TonnesPerCm float64 // and for each centimetre more
+	KeelCm      int     // that have to stay free below it
 	Kmh         float64 // in still water
 
 	Shallow       string  // the place that decides, if the water has fallen on the way
@@ -31,15 +32,16 @@ const (
 	waterOfSnow = 150.0 // cm if all of the deepest snow melts at once
 	waterDry    = 40.0  // cm less than usual in a drought
 
-	leastWater, mostWater = 110, 420 // cm
+	leastWater, mostWater = 132, 420 // cm. Only a drought goes down to the least, and an easy order still fits then.
 
 	// WaterRemembers is how many days of weather decide about the level. What was before that is much
 	// less than a millimetre.
 	WaterRemembers = 40
 )
 
-// usualWater is the level without any rain, in cm.
-var usualWater = [4]float64{190, 125, 145, 175}
+// usualWater is the level without any rain, in cm. It is 10 cm more than it was before boats kept 20 cm of water below
+// their keel: without that, a usual boat earned a fifth less than it should.
+var usualWater = [4]float64{200, 135, 155, 185}
 
 // WaterDay is what a day does to a river.
 type WaterDay struct {
@@ -120,11 +122,13 @@ func WaterName(cm int) string {
 }
 
 // Most is what a boat may load at a level, before the limit of the boat itself.
-func (w WaterRules) Most(cm int) float64 { return float64(max(cm-w.EmptyCm, 0)) * w.TonnesPerCm }
+func (w WaterRules) Most(cm int) float64 {
+	return float64(max(cm-w.EmptyCm-w.KeelCm, 0)) * w.TonnesPerCm
+}
 
 // Needs is the level that a boat needs with some tonnes.
 func (w WaterRules) Needs(tonnes float64) int {
-	return w.EmptyCm + int(math.Ceil(tonnes/w.TonnesPerCm-1e-9))
+	return w.EmptyCm + w.KeelCm + int(math.Ceil(tonnes/w.TonnesPerCm-1e-9))
 }
 
 // Speed is that over the ground, with the water or against it.
@@ -246,7 +250,7 @@ var Boat = LineKind{
 	Orders: LineOrders{Goods: express("grain", "coal", "sand", "salt", "building_material", "containers", "steel"), Open: 3, NewAfter: 6 * time.Hour, Within: 60, DueIn: 168 * time.Hour, Waits: [2]time.Duration{24 * time.Hour, 48 * time.Hour},
 		Loads: [2]int{10, 40}, EasyLoads: 10, EasyTonnes: 25, Step: 1, PerLoad: 279 * Euro, PerRoadKm: 100},
 	Hire: HiredVehicle{PerLoad: 60 * Euro, PerKm: 150, Comes: time.Hour, Loads: time.Hour},
-	Water: &WaterRules{Regions: []string{"bohemia", "saxony"}, EmptyCm: 60, TonnesPerCm: 6, Kmh: 10.5,
+	Water: &WaterRules{Regions: []string{"bohemia", "saxony"}, EmptyCm: 60, TonnesPerCm: 6, KeelCm: 20, Kmh: 10.5,
 		Shallow: "Coswig", ShallowMeters: 181_000, SecondBoat: 6 * time.Hour, PerTonne: 2 * Euro, AtLeast: 200 * Euro},
 	Emergency: LineEmergency{Kind: "engineTrouble", Safe: "repair", Waits: 2 * time.Hour, Choices: []LineChoice{
 		{ID: "repair", Price: 600 * Euro, Takes: 8 * time.Hour},

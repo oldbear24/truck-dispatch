@@ -288,8 +288,8 @@ func TestBendsAndBridges(t *testing.T) {
 	if p.Why != nil || !has(p, sim.StayOncoming) || has(p, sim.StayBridge) || slow.Energy >= p.Energy.Needs || fast.Energy <= p.Energy.Needs || slow.ArrivesAt <= p.ArrivesAt || fast.ArrivesAt >= p.ArrivesAt || slow.Burns >= fast.Burns || slow.Cost != fast.Cost {
 		t.Fatalf("way = %+v, needs %d, %v", p.Way, p.Energy.Needs, p.Why)
 	}
-	w.rain(-1, 1) // 330 cm today
-	if p = quote(order); p.Water.Start.Cm != 330 || !has(p, sim.StayBridge) {
+	w.rain(-1, 1) // 340 cm today
+	if p = quote(order); p.Water.Start.Cm != 340 || !has(p, sim.StayBridge) {
 		t.Errorf("containers at %d cm: %+v", p.Water.Start.Cm, p.Way.Stays)
 	}
 	w.exec(`UPDATE line_order SET cargo = 'coal' WHERE id = $1`, o.ID)
@@ -316,7 +316,7 @@ func TestNobodyIsLaterThanTheQuoteSays(t *testing.T) {
 				w.real()
 				ctx := t.Context()
 				id := w.buysBoat(dresden)
-				o := w.bigOrder(dresden, 48, 25, 1) // 1,200 tonnes need 260 cm
+				o := w.bigOrder(dresden, 48, 22.5, 1) // 1,080 tonnes need 260 cm
 				day := w.Game.clock.Day(w.clock.now()) + 1
 				w.waitUntil(w.Game.clock.DayStart(day).UnixMilli())
 				w.rain(-1, 0.55) // 267 cm today, and less on the next days

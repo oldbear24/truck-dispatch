@@ -219,7 +219,7 @@ func (g *Game) staysOn(ctx context.Context, q querier, p *CarrierPlan, m sim.Way
 		}
 		fixed.ice = k.Way.AirStays(sky.Kind, sky.degrees, at)
 	case k.Water != nil:
-		fixed.bridge = sim.NeedsWater(p.startCm, slices.Contains(cargo, "containers"))
+		fixed.river = sim.RiverStops{Bridge: sim.NeedsWater(p.startCm, slices.Contains(cargo, "containers")), Lock: sim.NeedsLock(p.startCm)}
 	default:
 		fixed.rail = k.Way.RailStays(g.worksOn(l, g.clock.Day(p.departs)), sky.Kind)
 	}

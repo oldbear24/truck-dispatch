@@ -43,7 +43,7 @@ func TestCrewRulesFitTogether(t *testing.T) {
 		// The same for each model, with its own speed. Otherwise own people would save more than the whole trip
 		// costs, and a flight of the small plane cost EUR 44 then.
 		for _, m := range append(slices.Clone(k.Models), k.Old()) {
-			own, meters := k.With(m.ID), map[string]int64{"train": 694_523, "plane": 291_047, "boat": 287_468}[k.ID]
+			own, meters := k.With(m.ID), map[string]int64{"train": 694_523, "plane": 291_047, "boat": 275_561}[k.ID]
 			took := time.Duration(float64(meters) / 1000 / float64(m.Fast) * float64(time.Hour))
 			if own.Air != nil {
 				took = own.Air.Flight(float64(meters))
@@ -216,7 +216,7 @@ func TestThreePlayersAndTheirCrews(t *testing.T) {
 		care    Money   // for the parts, with each trip
 		between time.Duration
 	}{
-		{Train, 694_523, 12, 34, 441 * Euro, 3 * time.Hour}, {Plane, 291_047, 3.5, 0.75, 491 * Euro, 90 * time.Minute}, {Boat, 287_468, 30, 25, 371 * Euro, 8 * time.Hour},
+		{Train, 694_523, 12, 34, 441 * Euro, 3 * time.Hour}, {Plane, 291_047, 3.5, 0.75, 491 * Euro, 90 * time.Minute}, {Boat, 275_561, 30, 25, 371 * Euro, 8 * time.Hour},
 	} {
 		rules, m := tc.kind.Crew(), tc.kind.Machine
 		tonnes := tc.loads * tc.tonnes
@@ -335,15 +335,15 @@ func TestTheLongestTripOfABoat(t *testing.T) {
 		for _, x := range k.Way.Modes {
 			slow = min(slow, x.Speed)
 		}
-		took := func(kmh, more float64) time.Duration { return time.Duration(287.468 / kmh * more * float64(time.Hour)) }
+		took := func(kmh, more float64) time.Duration { return time.Duration(275.561 / kmh * more * float64(time.Hour)) }
 		usual, longest := took(k.Water.Kmh, 1), took(k.Water.Speed(FloodCm, true)*fog*slow*(1-worstSlower), 1.25)
 		if up := took(k.Water.Speed(FloodCm, false)*fog*slow*(1-worstSlower), 1.25); up > longest {
 			longest = up
 		}
 		// At anchor in the nights, the second crew stays at home, and a full tank needs no energy.
-		costs := k.Cost(287_468, 0) + crew(longest, true) - crew(longest, false)
+		costs := k.Cost(275_561, 0) + crew(longest, true) - crew(longest, false)
 		share := float64(costs) / float64(crew(longest, true))
-		t.Logf("%-9s usual %.0f h, crew %d of %d. Longest %.0f h, crew %d of %d, %.0f%%", m.ID, usual.Hours(), crew(usual, false)/Euro, k.Cost(287_468, 0)/Euro, longest.Hours(), crew(longest, true)/Euro, costs/Euro, 100*share)
+		t.Logf("%-9s usual %.0f h, crew %d of %d. Longest %.0f h, crew %d of %d, %.0f%%", m.ID, usual.Hours(), crew(usual, false)/Euro, k.Cost(275_561, 0)/Euro, longest.Hours(), crew(longest, true)/Euro, costs/Euro, 100*share)
 		if share <= 1.0/leastOfCrew {
 			t.Errorf("%s: the longest trip costs %d, and its crew %d", m.ID, costs/Euro, crew(longest, true)/Euro)
 		}

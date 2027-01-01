@@ -28,7 +28,7 @@ func newRiver(t *testing.T, mode LinesMode) *world {
 	for day := -3; day <= 3; day++ {
 		w.rain(day, 0)
 	}
-	if d := w.river().Water.Today; d.Cm != 190 || d.Because != nil {
+	if d := w.river().Water.Today; d.Cm != 200 || d.Because != nil {
 		t.Fatalf("the water = %+v", d)
 	}
 	return w
@@ -101,8 +101,8 @@ func TestALargeOrderGoesInParts(t *testing.T) {
 	ctx := t.Context()
 	w.luck = luckIs(false, 0.5)
 	v := w.river()
-	if v.Vehicle != "truck" || v.Alternate != nil || v.Models[1].Water == nil || v.Models[1].Water.EmptyCm != 60 || v.Models[1].Air != nil || len(v.Departures) != 0 || len(v.Offers) != 2*sim.Boat.Orders.Open ||
-		v.Water.Today.MostTonnes != 780 || v.Water.Today.Level != "normal" || len(v.Water.Next) != 3 || v.Water.Next[0].Sure != "now" || v.Water.Next[1].Sure != "tomorrow" || v.Water.Next[2].Sure != "later" || v.Water.Shallow.Meters != 181_000 {
+	if v.Vehicle != "truck" || v.Alternate != nil || v.Models[1].Water == nil || v.Models[1].Water.EmptyCm != 80 || v.Models[1].Air != nil || len(v.Departures) != 0 || len(v.Offers) != 2*sim.Boat.Orders.Open ||
+		v.Water.Today.MostTonnes != 720 || v.Water.KeelCm != 20 || v.Water.Today.Level != "normal" || len(v.Water.Next) != 3 || v.Water.Next[0].Sure != "now" || v.Water.Next[1].Sure != "tomorrow" || v.Water.Next[2].Sure != "later" || v.Water.Shallow.Meters != 181_000 {
 		t.Fatalf("line = %+v, water %+v", v, v.Water)
 	}
 	if w.rail(w.ours).Water != nil {
@@ -110,14 +110,14 @@ func TestALargeOrderGoesInParts(t *testing.T) {
 	}
 	id := w.buysBoat(dresden)
 	cash := w.cash()
-	o := w.bigOrder(dresden, 40, 24, 1)
+	o := w.bigOrder(dresden, 40, 20.25, 1)
 	if w.cash() != cash-40*o.Hire.First.Price {
 		t.Errorf("40 hired trucks cost %d", cash-w.cash())
 	}
 	all := ids(o, "inStore")
 	p, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{Loads: all})
 	w.ok(err)
-	if p.Why == nil || *p.Why != "with the water of that day, it can take at most 780 tonnes, and this is 960" || p.Water.NeedsCm != 220 || p.Water.RoomTonnes != 0 || p.Risks[1].Chance != 100 {
+	if p.Why == nil || *p.Why != "with the water of that day, it can take at most 720 tonnes, and this is 810" || p.Water.NeedsCm != 215 || p.Water.RoomTonnes != 0 || p.Risks[1].Chance != 100 {
 		t.Errorf("40 loads at low water: %v, %+v", p.Why, p.Water)
 	}
 	p = w.leavesAs(id, CarrierOrder{Loads: all[:32]}, 11)
@@ -125,7 +125,7 @@ func TestALargeOrderGoesInParts(t *testing.T) {
 	for _, r := range p.Risks {
 		kinds = append(kinds, fmt.Sprint(r.Kind, " ", r.Chance, " ", r.CostsAtMost))
 	}
-	if got := strings.Join(kinds, ", "); got != "shallow 0 0, lowWaterAtStart 0 0, engineTrouble 5 200000" || p.Water.RoomTonnes != 12 || p.Water.NeedsCm != 188 || p.Kmh != 12 || p.Cost != sim.Boat.Cost(w.river().Meters, 32)+p.Energy.Price {
+	if got := strings.Join(kinds, ", "); got != "shallow 0 0, lowWaterAtStart 0 0, engineTrouble 5 200000" || p.Water.RoomTonnes != 72 || p.Water.NeedsCm != 188 || p.Kmh != 12 || p.Cost != sim.Boat.Cost(w.river().Meters, 32)+p.Energy.Price {
 		t.Errorf("plan = %+v, water %+v, risks %s", p, p.Water, got)
 	}
 	x, hold := w.sails()
@@ -135,7 +135,7 @@ func TestALargeOrderGoesInParts(t *testing.T) {
 	hours := func(x CarrierTripView) float64 {
 		return time.Duration((x.ArrivesAt-x.DepartsAt)*int64(time.Millisecond)).Hours() * 4
 	}
-	if h := hours(x); h < 28 || h > 30 {
+	if h := hours(x); h < 27 || h > 29 {
 		t.Errorf("it takes %.1f hours with 4 to unload", h)
 	}
 	part := w.river().Orders[0]
@@ -184,20 +184,20 @@ func TestTheWaterFallsOnTheWay(t *testing.T) {
 			w := newRiver(t, LinesOn)
 			ctx := t.Context()
 			id := w.buysBoat(tc.from)
-			o := w.bigOrder(tc.from, 54, 25, 1) // 1,350 tonnes need 285 cm
+			o := w.bigOrder(tc.from, 54, 1_290.0/54, 1) // 1,290 tonnes need 295 cm
 			// It leaves late on a day with much water, and comes to the shallow place on the next one.
 			w.rain(0, 0.7)
 			w.waitUntil(w.Game.clock.DayStart(w.Game.clock.Day(w.clock.now()) + 2).Add(-2 * time.Hour).UnixMilli()) // at 16:00
 			w.luck = luckIs(tc.strikes, tc.part)
 			water := w.river().Water
-			if water.Today.Cm != 288 || water.Next[0].Cm != 259 || *water.Next[0].Because != "usual" || *water.Today.Because != "rain" || water.Today.Change != 98 || len(water.Today.Regions) != 2 {
+			if water.Today.Cm != 298 || water.Next[0].Cm != 269 || *water.Next[0].Because != "usual" || *water.Today.Because != "rain" || water.Today.Change != 98 || len(water.Today.Regions) != 2 {
 				t.Fatalf("the water = %+v", water)
 			}
 			loads := ids(o, "inStore")
 			p, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{Loads: loads})
 			w.ok(err)
 			shallow := p.Risks[0]
-			if p.Why != nil || p.Water.Start.Cm != 288 || p.Water.Crossing.Cm != 259 || p.Water.SafeTonnes > 1_194 || shallow.Chance != 100 || shallow.LateAtMost != w.Game.clock.Real(6*time.Hour).Milliseconds() || p.Risks[1].Chance != 0 {
+			if p.Why != nil || p.Water.Start.Cm != 298 || p.Water.Crossing.Cm != 269 || p.Water.SafeTonnes > 1_134 || shallow.Chance != 100 || shallow.LateAtMost != w.Game.clock.Real(6*time.Hour).Milliseconds() || p.Risks[1].Chance != 0 {
 				t.Fatalf("quote = %v, %+v, risks %+v", p.Why, p.Water, p.Risks)
 			}
 			cash := w.cash()
@@ -252,14 +252,14 @@ func TestTheWaterDoesNotCome(t *testing.T) {
 	w := newRiver(t, LinesOn)
 	ctx := t.Context()
 	id := w.buysBoat(dresden)
-	o := w.bigOrder(dresden, 40, 24, 1)
+	o := w.bigOrder(dresden, 40, 25.5, 1)
 	today := w.Game.clock.Day(w.clock.now())
 	w.exec(`UPDATE weather SET late_kind = 'rain', late_temperature = 10 WHERE day = $1`, today+1)
 	then := w.Game.clock.DayStart(today + 2).UnixMilli()
 	order := CarrierOrder{Loads: ids(o, "inStore"), DepartsAt: &then}
 	p, err := w.QuoteCarrier(ctx, w.ours, id, order)
 	w.ok(err)
-	if day := w.river().Water.Next[1]; day.StartsAt != then || day.Cm != 274 || *day.Because != "rain" || day.Change != 84 || p.Why != nil || p.Water.Start.Sure != "tomorrow" || p.Risks[1].Chance < 3 || p.Risks[1].Chance > 20 || p.Water.SafeTonnes != 780 {
+	if day := w.river().Water.Next[1]; day.StartsAt != then || day.Cm != 284 || *day.Because != "rain" || day.Change != 84 || p.Why != nil || p.Water.Start.Sure != "tomorrow" || p.Risks[1].Chance < 3 || p.Risks[1].Chance > 20 || p.Water.SafeTonnes != 720 {
 		t.Fatalf("day %+v, %v, water %+v, risks %+v", day, p.Why, p.Water, p.Risks)
 	}
 	cash := w.cash()
@@ -275,7 +275,7 @@ func TestABoatSurvivesARestart(t *testing.T) {
 	w := newRiver(t, LinesOn)
 	w.luck = luckIs(false, 0.5)
 	id := w.buysBoat(dresden)
-	o := w.bigOrder(dresden, 32, 24, 1)
+	o := w.bigOrder(dresden, 32, 22.125, 1)
 	p := w.leavesAs(id, CarrierOrder{Loads: ids(o, "inStore")}, 11)
 	day := w.Game.clock.Day(time.UnixMilli(p.Water.CrossesAt))
 	w.exec(`UPDATE weather SET rain = 0 WHERE day < $1`, day)
@@ -283,7 +283,7 @@ func TestABoatSurvivesARestart(t *testing.T) {
 	w.again(LinesOn)
 	w.waitUntil(p.Water.CrossesAt)
 	x := w.river().Carriers[0].Trip
-	if x.Hold == nil || w.river().Water.Today.Cm > 180 {
+	if x.Hold == nil || w.river().Water.Today.Cm > 190 {
 		t.Fatalf("trip = %+v, water %+v", x, w.river().Water)
 	}
 	if b := w.river().Water.Next[0].Because; b == nil || *b != "drought" {
@@ -318,7 +318,7 @@ func TestBoatsInATestGame(t *testing.T) {
 		t.Errorf("the first boat is number %d", n)
 	}
 	p := w.leavesAs(id, CarrierOrder{}, 2)
-	if h := time.Duration((p.ArrivesAt-p.DepartsAt)*int64(time.Millisecond)).Hours() * 4; p.Kmh != 12 || h < 10 || h > 10.6 {
+	if h := time.Duration((p.ArrivesAt-p.DepartsAt)*int64(time.Millisecond)).Hours() * 4; p.Kmh != 12 || h < 9.6 || h > 10.2 {
 		t.Errorf("%d km/h, and %.1f hours with 4 to unload", p.Kmh, h)
 	}
 	if x, _ := w.sails(); x.Emergency == nil || *x.Emergency.Chosen != "repair" {
@@ -332,7 +332,7 @@ func TestAFullBoatStaysSmall(t *testing.T) {
 	w := newRiver(t, LinesOn)
 	ctx := t.Context()
 	o := w.river().Offers[slices.IndexFunc(w.river().Offers, func(o LineOrderView) bool { return o.From == dresden })]
-	w.exec(`UPDATE line_order SET loads = 30, tonnes = 12 WHERE id = $1`, o.ID)
+	w.exec(`UPDATE line_order SET loads = 30, tonnes = 10 WHERE id = $1`, o.ID)
 	w.ok(w.TakeLineOrder(ctx, w.ours, o.ID, key(1)))
 	shown := func() (list []int64) {
 		t.Helper()
@@ -355,7 +355,7 @@ func TestAFullBoatStaysSmall(t *testing.T) {
 	}
 	w.ok(w.HireTrucks(ctx, w.ours, append(items[:1:1], items[2:]...), 29*o.Hire.First.Price, key(3)))
 	w.waitUntil(*w.river().Orders[0].Items[0].ArrivesAt)
-	w.bigOrder(dresden, 30, 12, 4)
+	w.bigOrder(dresden, 30, 10, 4)
 	var all []int64
 	for _, x := range w.river().Orders {
 		all = append(all, ids(x, "inStore")...)
