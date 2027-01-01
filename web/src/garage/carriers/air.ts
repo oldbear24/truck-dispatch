@@ -1,23 +1,14 @@
 import type { Kit, Point, Vec } from '../models/kit';
 import { bright, chrome, dark, iron, plastic, steel } from '../models/looks';
+import { hulls } from './fuselage';
 import { type CarrierLook, carrierParts, inkAt, inkOn } from './look';
 
 // A small cargo plane with two propellers and its wings on top, so that vans can come close. It looks along X, stands on its wheels at 0, and is 20 m long.
 
 const parts = carrierParts.plane;
-/** The middle of the hull, and its radius along X, from the tail to the nose. */
-const middle = 2.55;
-const hull: readonly (readonly [x: number, r: number, lift: number])[] = [
-  [-10.4, 0.1, 0.95], [-9.6, 0.36, 0.82], [-8.2, 0.68, 0.58], [-6.6, 0.98, 0.34], [-5, 1.2, 0.14], [-3.4, 1.31, 0.02], [-1.5, 1.34, 0], [2.5, 1.34, 0], [5.4, 1.34, 0], [6.5, 1.26, -0.03], [7.5, 1.08, -0.11], [8.3, 0.8, -0.2], [8.9, 0.48, -0.28], [9.25, 0.18, -0.32], [9.32, 0.02, -0.33],
-];
-const at = (x: number): [r: number, lift: number] => {
-  const i = Math.max(1, hull.findIndex(([h]) => h >= x));
-  const [[ax, ar, al], [bx, br, bl]] = [hull[i - 1]!, hull[i]!];
-  const t = (x - ax) / (bx - ax);
-  return [ar + (br - ar) * t, al + (bl - al) * t];
-};
-/** A point on the hull. At 0 degrees it is on the right side, and at 90 on top. */
-export const on = (x: number, angle: number, out = 0): Vec => { const [r, lift] = at(x); const a = (angle * Math.PI) / 180; return [x, middle + lift + Math.sin(a) * (r + out), Math.cos(a) * (r + out)]; };
+const hull = hulls.air_1;
+const { middle } = hull;
+const on = (x: number, angle: number, out = 0): Vec => hull.on(x, angle, out);
 export const wing = { y: middle + 1.3, root: 3.1, tip: 1.75, half: 13.2, front: 2.15 };
 
 export function addPlane(b: Kit, look: CarrierLook, isFlying: boolean): void {
@@ -31,27 +22,22 @@ export function addPlane(b: Kit, look: CarrierLook, isFlying: boolean): void {
 }
 
 function addHull(b: Kit, look: CarrierLook): void {
-  const sides = b.isSmall ? 10 : 32;
-  const ring = (k: number, s: number): Vec => on(hull[k]![0], (s / sides) * 360);
-  for (let k = 1; k < hull.length; k++) b.faces(Array.from({ length: sides }, (_, s) => [ring(k - 1, s), ring(k, s), ring(k, s + 1), ring(k - 1, s + 1)] as [Vec, Vec, Vec, Vec]), ...b.paint());
+  hull.skin(b);
   // The windows of the pilots follow the hull: two in front and two on each side
   b.mirrored(() => {
-    pane(b, [[6.62, 12], [7.26, 14], [7.14, 45], [6.68, 45]]);
-    pane(b, [[7.38, 15], [7.96, 20], [7.66, 48], [7.26, 46]]);
-    pane(b, [[8.05, 24], [8.14, 86], [7.5, 86], [7.76, 50]]);
+    hull.pane(b, [[6.62, 12], [7.26, 14], [7.14, 45], [6.68, 45]]);
+    hull.pane(b, [[7.38, 15], [7.96, 20], [7.66, 48], [7.26, 46]]);
+    hull.pane(b, [[8.05, 24], [8.14, 86], [7.5, 86], [7.76, 50]]);
     // Two small windows, and the door for the crew
     b.fine(() => {
       for (const x of [3.7, 2.6, 1.5]) b.rod(0.17, 0.02, [x, middle + 0.28, 1.315], 'z', '#14202a', { gloss: 1 }, 16);
-      // A line that follows the round hull
-      const seam = (x0: number, a0: number, x1: number, a1: number) => { for (let k = 0; k < 5; k++) { const [s, t] = [k / 5, (k + 1) / 5]; b.bar(on(x0 + (x1 - x0) * s, a0 + (a1 - a0) * s, 0.004), on(x0 + (x1 - x0) * t, a0 + (a1 - a0) * t, 0.004), 0.018, '#5a646c', { gloss: 0.3 }); } };
-      seam(4.55, -32, 4.55, 30); seam(5.3, -32, 5.3, 30); seam(4.55, -32, 5.3, -32); seam(4.55, 30, 5.3, 30);
+      hull.door(b, [4.55, 5.3], [-32, 30], 0.018, '#5a646c');
       b.box([0.14, 0.04, 0.03], [5.18, middle + 0.05, 1.345], bright, chrome);
     });
   });
   // The large cargo door behind the wing, on the left side as on real ones
   b.onLeft(() => b.fine(() => {
-    const seam = (x0: number, a0: number, x1: number, a1: number) => { for (let k = 0; k < 6; k++) { const [s, t] = [k / 6, (k + 1) / 6]; b.bar(on(x0 + (x1 - x0) * s, a0 + (a1 - a0) * s, 0.004), on(x0 + (x1 - x0) * t, a0 + (a1 - a0) * t, 0.004), 0.025, '#4c565e', { gloss: 0.3 }); } };
-    seam(-4.6, -38, -4.6, 40); seam(-2.3, -38, -2.3, 40); seam(-4.6, -38, -2.3, -38); seam(-4.6, 40, -2.3, 40);
+    hull.door(b, [-4.6, -2.3], [-38, 40], 0.025, '#4c565e');
     b.picture({ kind: 'text', text: 'CARGO', style: 'bare', colours: ['#00000000', '#2b3640'] }, [1.1, 0.24], [-3.55, middle + 0.1, 1.345], [1, 0, 0], [0, 1, 0]);
   }));
   b.part(parts.instruments, () => b.fine(() => {
@@ -68,24 +54,8 @@ function addHull(b: Kit, look: CarrierLook): void {
   });
 }
 
-/** A dark window on the round hull with a frame. Its corners are X and the angle around the hull: below behind, below in front, above in front and above behind. */
-function pane(b: Kit, corners: readonly [Point, Point, Point, Point]): void {
-  const [p, q, r, s] = corners;
-  const middleOf = [0, 1].map((i) => (p[i]! + q[i]! + r[i]! + s[i]!) / 4) as [number, number];
-  const layer = (size: number, out: number, colour: string, look: object) => {
-    const spot = (u: number, v: number): Vec => {
-      const [x, a] = [0, 1].map((i) => { const whole = (p[i]! * (1 - u) + q[i]! * u) * (1 - v) + (s[i]! * (1 - u) + r[i]! * u) * v; return middleOf[i]! + (whole - middleOf[i]!) * size; }) as [number, number];
-      return on(x, a, out);
-    };
-    const [wide, high] = b.isSmall ? [2, 2] : [5, 7];
-    b.faces(Array.from({ length: wide * high }, (_, i) => { const [u, v] = [i % wide, Math.floor(i / wide)]; return [spot(u / wide, v / high), spot((u + 1) / wide, v / high), spot((u + 1) / wide, (v + 1) / high), spot(u / wide, (v + 1) / high)] as [Vec, Vec, Vec, Vec]; }), colour, look);
-  };
-  layer(1, 0.012, '#1c2228', { gloss: 0.3 });
-  layer(0.86, 0.02, '#16222c', { gloss: 1, metal: 0.1 });
-}
-
 /** The section of a wing: round in front and sharp behind. */
-function slab(b: Kit, from: Vec, to: Vec, [longA, thickA]: Point, [longB, thickB]: Point, colour: string, look = { gloss: 0.5 } as object, isUpright = false): void {
+export function slab(b: Kit, from: Vec, to: Vec, [longA, thickA]: Point, [longB, thickB]: Point, colour: string, look = { gloss: 0.5 } as object, isUpright = false): void {
   const shape: Point[] = [[0, 0], [0.03, 0.5], [0.18, 1], [0.45, 0.86], [1, 0.02], [1, -0.02], [0.45, -0.42], [0.1, -0.44], [0.02, -0.28]];
   const point = ([x, y, z]: Vec, [u, v]: Point, long: number, thick: number): Vec => (isUpright ? [x - u * long, y, z + v * thick * 0.62] : [x - u * long, y + v * thick, z]);
   const quads = shape.map((p, i) => { const q = shape[(i + 1) % shape.length]!; return [point(from, p, longA, thickA), point(to, p, longB, thickB), point(to, q, longB, thickB), point(from, q, longA, thickA)] as [Vec, Vec, Vec, Vec]; });

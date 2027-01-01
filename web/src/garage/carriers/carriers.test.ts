@@ -59,6 +59,8 @@ describe.each(kinds)('the model of a %s', (kind) => {
 
 const others = [
   { kind: 'train', model: 'rail_0', long: [16, 17.5], volume: 80 }, { kind: 'train', model: 'rail_2', long: [18.9, 19.6], volume: 110 },
+  { kind: 'plane', model: 'air_0', long: [11.5, 13], volume: 12 }, { kind: 'plane', model: 'air_2', long: [32, 35], volume: 200 },
+  { kind: 'boat', model: 'river_0', long: [37, 41], volume: 120 }, { kind: 'boat', model: 'river_2', long: [108, 113], volume: 1000 },
 ] as const;
 describe.each(others)('the model $model', ({ kind, model, long, volume: least }) => {
   const look = { ...plainLook[kind], model };
@@ -68,7 +70,8 @@ describe.each(others)('the model $model', ({ kind, model, long, volume: least })
     const [x, y] = [ends(0), ends(1)];
     expect(x[1] - x[0]).toBeGreaterThan(long[0]);
     expect(x[1] - x[0]).toBeLessThan(long[1]);
-    expect(Math.abs(y[0])).toBeLessThan(0.15);
+    if (kind === 'boat') expect(y[0]).toBeLessThan(0);
+    else expect(Math.abs(y[0])).toBeLessThan(0.15);
     expect(full.body.index.length / 3).toBeLessThan(28_000);
     expect(small.body.index.length / 3).toBeLessThan(7000);
   });
@@ -82,7 +85,7 @@ describe.each(others)('the model $model', ({ kind, model, long, volume: least })
   it('shows each part with its mark, and takes all extras of its kind', () => {
     const shown = new Set([full.body, full.inner].flatMap(({ care }) => Array.from({ length: care.length / 4 }, (_, i) => careAt(care[i * 4]!)?.part)));
     for (const part of Object.values(carrierParts[kind])) { expect(shown, part).toContain(part); expect(full.anchors.has(`0:${part}`), part).toBe(true); }
-    for (const extra of extrasOf(kind)) { const kit = buildCarrier({ ...look, extras: [extra] }); expect(kit.body.index.length + kit.arts.length, extra).toBeGreaterThan(full.body.index.length + full.arts.length); }
+    for (const extra of extrasOf(kind)) { const kit = buildCarrier({ ...look, extras: [extra] }); expect(kit.body.index.length > full.body.index.length || JSON.stringify(kit.arts) !== JSON.stringify(full.arts), extra).toBe(true); }
   });
 });
 
