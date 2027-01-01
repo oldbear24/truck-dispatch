@@ -45,7 +45,7 @@ var Plane = LineKind{
 	Emergency: LineEmergency{Kind: "engineFire", OneOf: 3, Waits: 20 * time.Minute, WaitsReal: 90 * time.Second, Choices: []LineChoice{
 		{ID: "back", Price: 900 * Euro, Ends: AtStart},
 		{ID: "brno", Price: 900 * Euro, Ends: AtAlternate},
-		{ID: "goOn", Price: 2_500 * Euro, Slow: 1.6},
+		{ID: "goOn", Price: 2_500 * Euro, Nearest: 900 * Euro, Slow: 1.6},
 	}},
 }
 

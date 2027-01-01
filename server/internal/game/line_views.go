@@ -131,7 +131,8 @@ type ChoiceView struct {
 	Price sim.Money `json:"price"`
 	Lasts int64     `json:"lasts"`
 
-	EndsAt string `json:"endsAt"` // the stop where the trip leads then
+	EndsAt    string `json:"endsAt"`    // the stop where the trip leads then
+	ArrivesAt int64  `json:"arrivesAt"` // as that of the trip, if the player chooses now
 }
 
 type LineOrderView struct {
@@ -271,13 +272,24 @@ func (g *Game) carrierTripView(ctx context.Context, q querier, l line, t carrier
 		_, meters, _ := l.place(t, t.struck())
 		v.Emergency = &EmergencyView{Kind: e.Kind, At: t.asked.UnixMilli(), DecideUntil: t.until.UnixMilli(), Meters: meters, Safe: l.safe(t).ID, Chosen: t.choice, GoesOnAt: milli(t.goesOn)}
 		for _, c := range l.choices(t) {
-			v.Emergency.Choices = append(v.Emergency.Choices, ChoiceView{c.ID, c.Price, g.clock.Real(c.Takes).Milliseconds(), l.end(t, c.Ends)})
+			v.Emergency.Choices = append(v.Emergency.Choices, ChoiceView{c.ID, c.Price, g.clock.Real(c.Takes).Milliseconds(), l.end(t, c.Ends), g.arrivesWith(l, t, c)})
 		}
 	}
 	if t.holds() {
 		v.Hold = &HoldView{*t.hold, t.near.UnixMilli(), x.until.UnixMilli()}
 	}
 	return v, nil
+}
+
+// arrivesWith is when the loads of a trip are in a store, if the player makes a choice now.
+func (g *Game) arrivesWith(l line, t carrierTrip, c sim.LineChoice) int64 {
+	at := g.now()
+	if t.choice != nil { // it is the past, so all choices count from the moment of that one
+		made, _ := l.kind.Emergency.Choice(*t.choice)
+		at = t.goesOn.Add(-g.clock.Real(made.Takes))
+	}
+	t.choice, t.goesOn = &c.ID, new(at.Add(g.clock.Real(c.Takes)).Truncate(time.Millisecond))
+	return g.timeTable(l, t).arrives.UnixMilli()
 }
 
 func lastTripOf(ctx context.Context, q querier, carrierID int64) (*LastTrip, error) {

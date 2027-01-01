@@ -65,6 +65,10 @@ type LineChoice struct {
 
 	Ends LineEnd // where the trip leads then
 	Slow float64 // how much longer the rest of the way takes, 0 for as usual
+
+	// Nearest is the price if this is the nearest place to land anyway, 0 for the same one. So whoever
+	// does not answer never pays for a risk.
+	Nearest Money
 }
 
 // LineEnd is where a trip can end.

@@ -34,6 +34,16 @@ func newAir(t *testing.T, mode LinesMode) *world {
 	w := newWorld(t)
 	w.quiet()
 	w.ok(w.openLines(t.Context(), mode))
+	w.vanRoads()
+	w.gift(w.ours, 400_000*sim.Euro)
+	w.exec(`UPDATE weather SET kind = 'clear', early_kind = 'clear', late_kind = 'clear'`)
+	w.events()
+	return w
+}
+
+// vanRoads stores all roads for vans between the airports and the customers near them.
+func (w *world) vanRoads() {
+	w.t.Helper()
 	l, err := w.line("air")
 	w.ok(err)
 	for _, stop := range l.stops {
@@ -43,10 +53,6 @@ func newAir(t *testing.T, mode LinesMode) *world {
 			}
 		}
 	}
-	w.gift(w.ours, 400_000*sim.Euro)
-	w.exec(`UPDATE weather SET kind = 'clear', early_kind = 'clear', late_kind = 'clear'`)
-	w.events()
-	return w
 }
 
 func (w *world) air() LineView { w.t.Helper(); return w.lineOf("air", w.ours) }
@@ -347,7 +353,8 @@ func TestAnEngineFire(t *testing.T) {
 		{"on with one engine", "goOn", 0.5, "vienna-airport", 2_500 * sim.Euro},
 		{"nobody answers soon after the start", "", 0, "prague-airport", 900 * sim.Euro},
 		{"nobody answers near Brno", "", 0.8, "brno-airport", 900 * sim.Euro},
-		{"nobody answers near Vienna", "", 0.999, "vienna-airport", 2_500 * sim.Euro},
+		{"nobody answers near Vienna", "", 0.999, "vienna-airport", 900 * sim.Euro},
+		{"on to Vienna, which is the nearest", "goOn", 0.999, "vienna-airport", 900 * sim.Euro},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newAir(t, LinesTest)
@@ -368,12 +375,17 @@ func TestAnEngineFire(t *testing.T) {
 			cash := w.cash()
 			if tc.choice != "" {
 				i := slices.IndexFunc(e.Choices, func(c ChoiceView) bool { return c.ID == tc.choice })
+				if err := w.ChooseForCarrier(ctx, w.ours, id, tc.choice, tc.price+1, key(60)); !errors.Is(err, ErrOtherPrice) {
+					t.Errorf("for another price: %v", err)
+				}
 				if e.Choices[i].EndsAt != tc.ends || e.Choices[i].Price != tc.price {
 					t.Errorf("choice = %+v", e.Choices[i])
 				}
+				w.clock.advance(20 * time.Second)
+				says := w.flight().Emergency.Choices[i].ArrivesAt
 				w.ok(w.ChooseForCarrier(ctx, w.ours, id, tc.choice, tc.price, key(2)))
 				w.ok(w.ChooseForCarrier(ctx, w.ours, id, tc.choice, tc.price, key(2)))
-				if x := w.flight(); x.EndsAt != tc.ends || *x.Emergency.Chosen != tc.choice {
+				if x := w.flight(); x.EndsAt != tc.ends || *x.Emergency.Chosen != tc.choice || x.ArrivesAt != says || x.Emergency.Choices[i].ArrivesAt != says {
 					t.Errorf("after the choice = %+v", x)
 				}
 			}
