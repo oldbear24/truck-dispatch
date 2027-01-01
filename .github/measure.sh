@@ -4,12 +4,16 @@ set -euo pipefail
 if [[ $1 == lines-* || $1 == crews-* || $1 == land-* || $1 == all-* ]]; then # the random test of the trains, FIRST-SEEDS worlds: lines-100-10, or crews-100-10 for the branch with the crews
   b=first-lines; [[ $1 == crews-* ]] && b=lines-crew
   if [[ $1 == land-* ]]; then b=lines-land; fi
-  if [[ $1 == all-* ]]; then b=together; fi # land, river and closed runways
+  if [[ $1 == all-* ]]; then b=together-proof; fi # land, river and closed runways
   git checkout -q "origin/$b" -- server; git log -1 --oneline "origin/$b"
   IFS=- read -r _ FIRST SEEDS <<<"$1"; export FIRST SEEDS ROUNDS=150
   cd server
   go vet ./internal/game
-  go test -timeout 300m ./internal/game -run 'TestLinesAtRandom$' -v 2>&1 | grep -v " INFO \|=== " | tee ../result.txt || true
+  for try in 1 2 3; do # sometimes the database cannot be downloaded
+    go test -timeout 300m ./internal/game -run 'TestLinesAtRandom$' -v 2>&1 | grep -v " INFO \|=== " | tee ../result.txt || true
+    grep -q "no version found matching" ../result.txt || break
+    sleep 60
+  done
   grep -q "^--- PASS" ../result.txt
   exit
 fi
