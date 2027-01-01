@@ -62,6 +62,7 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 	keys, did, bad := 1000, map[string]int{}, map[string]int{}
 	nextKey := func() string { mu.Lock(); defer mu.Unlock(); keys++; return key(keys) }
 	fine := append(slices.Clone(fineToo), ErrOrderGone, ErrOrderOver, ErrLoadsMove, ErrLoadNotHere, ErrCarrierBusy, ErrDeparted, ErrNoQuestion)
+	fine = append(fine, crewAnswers...)
 	note := func(what string, err error) bool {
 		mu.Lock()
 		defer mu.Unlock()
@@ -91,6 +92,9 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 			return
 		}
 		v, k, twice := views[r.IntN(len(views))], nextKey(), 1+r.IntN(3)/2 // now and then a double click
+		if r.IntN(3) == 0 {                                                // and something with the crews on top
+			w.actWithCrew(g, r, company, views, nextKey(), twice, note)
+		}
 		var orders []LineOrderView
 		for _, o := range v.Orders {
 			if o.State == "taken" {
@@ -190,7 +194,7 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 					}
 				}
 			}
-			wish := CarrierOrder{Loads: some(r, loads, 20)}
+			wish := CarrierOrder{Loads: some(r, loads, 20), AtAnchor: v.ID == "river" && r.IntN(2) == 0}
 			if v.ID == "rail" {
 				wish.DepartsAt = &v.Departures[r.IntN(3)]
 			} else if v.ID == "river" {
@@ -319,6 +323,7 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 			work(g)
 		}
 		w.wantLinesFit(ctx)
+		w.wantCrewFits(ctx)
 		if t.Failed() {
 			t.Logf("in round %d", round)
 			break
@@ -328,8 +333,10 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 	for x, n := range bad {
 		t.Errorf("%d times: %s", n, x)
 	}
-	for _, what := range []string{"buy rail", "buy air", "buy river", "take", "hire, far false", "hire, far true", "plan rail", "plan air", "plan river", "work", "set care", "cancel", "load for a truck", "load for a van"} {
-		if did[what] == 0 && rounds >= 40 {
+	for _, what := range []string{"buy rail", "buy air", "buy river", "take", "hire, far false", "hire, far true", "plan rail", "plan air", "plan river", "work", "set care", "cancel", "load for a truck", "load for a van",
+		"crew advert", "crew hire", "crew seat", "crew dismiss"} {
+		// The only driver of a van can have learned another job, and then all tries fail.
+		if n := did[what]; n == 0 && rounds >= 40 && (what != "load for a van" || did["("+what+")"] == 0) {
 			t.Errorf("nobody has done this: %s", what)
 		}
 	}

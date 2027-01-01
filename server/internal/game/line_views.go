@@ -66,6 +66,8 @@ type CarrierView struct {
 	Stop   *string          `json:"stop"` // null on the way
 	Trip   *CarrierTripView `json:"trip"`
 
+	Crew []SeatView `json:"crew"`
+
 	Name      *string         `json:"name"` // null until the player has given it one
 	Sign      string          `json:"sign"`
 	IsOwnSign bool            `json:"isOwnSign"`
@@ -110,9 +112,10 @@ type CarrierTripView struct {
 	Parts     []LinePart     `json:"parts"`
 	Emergency *EmergencyView `json:"emergency"`
 
-	EndsAt string    `json:"endsAt"` // the stop where it lands, as far as anybody knows
-	FuelKg *int      `json:"fuelKg"`
-	Hold   *HoldView `json:"hold"` // nobody can land at the goal, or a second boat comes
+	Crew   []TripSeatView `json:"crew"`
+	EndsAt string         `json:"endsAt"` // the stop where it lands, as far as anybody knows
+	FuelKg *int           `json:"fuelKg"`
+	Hold   *HoldView      `json:"hold"` // nobody can land at the goal, or a second boat comes
 }
 
 // HoldView is a plane that waits over its goal. Nobody knows when the weather gets better, only when the
@@ -293,6 +296,9 @@ func (g *Game) carrierViews(ctx context.Context, q querier, l line, companyID in
 		if v.Last, err = lastTripOf(ctx, q, c.ID); err != nil {
 			return nil, err
 		}
+		if v.Crew, err = g.seatsOf(ctx, q, l, c.ID); err != nil {
+			return nil, err
+		}
 		t, err := openTripOf(ctx, q, c.ID)
 		if err == nil {
 			if v.Trip, err = g.carrierTripView(ctx, q, l, t); err != nil {
@@ -309,6 +315,10 @@ func (g *Game) carrierViews(ctx context.Context, q querier, l line, companyID in
 func (g *Game) carrierTripView(ctx context.Context, q querier, l line, t carrierTrip) (*CarrierTripView, error) {
 	v := &CarrierTripView{ID: t.id, From: t.from, To: t.to, State: t.state, Mode: t.mode, DepartsAt: t.departs.UnixMilli(), ArrivesAt: t.arrives.UnixMilli(), Tonnes: t.tonnes, Cost: t.cost}
 	if err := q.QueryRow(ctx, `SELECT coalesce(array_agg(id ORDER BY place), '{}') FROM line_load WHERE trip_id = $1`, t.id).Scan(&v.Loads); err != nil {
+		return nil, err
+	}
+	var err error
+	if v.Crew, err = g.crewOnTrip(ctx, q, l, t); err != nil {
 		return nil, err
 	}
 	x := g.timeTable(l, t)

@@ -113,7 +113,7 @@ func (t carrierTrip) moved() time.Duration {
 	if t.hold != nil && t.near.Before(*t.asked) {
 		d -= t.clears.Sub(*t.near)
 	}
-	return d
+	return d - t.stood
 }
 
 // safe is what happens on a trip if nobody chooses. Without a fixed one, it is the nearest place to land.
@@ -180,6 +180,10 @@ func (g *Game) timeTable(l line, t carrierTrip) (x lineTime) {
 	}
 	// sail goes on to some part of the way, and for a boat past the shallow place if that is in between.
 	sail := func(takes time.Duration, to float64) {
+		if t.atAnchor {
+			g.sailByDay(l, t, &x, takes, gone, to, &now, move)
+			return
+		}
 		end := now.Add(takes)
 		if l.kind.Water != nil {
 			if s := t.partAt(l.shallow(t.from)); s >= gone && s < to {

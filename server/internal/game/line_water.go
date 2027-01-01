@@ -261,7 +261,7 @@ func (g *Game) planWater(r river, p *CarrierPlan, share float64, hinder func(err
 // addWaterRisks tells everything that can happen on a trip of a boat, always all three things.
 func (g *Game) addWaterRisks(r river, p *CarrierPlan) {
 	leaves := g.clock.Day(p.departs)
-	crosses := p.departs.Add(time.Duration(float64(p.drive) * carrierTrip{drive: p.drive, stays: p.stays}.partAt(p.line.shallow(p.from))))
+	crosses := g.afterMoving(p.atAnchor, p.departs, time.Duration(float64(p.drive)*carrierTrip{drive: p.drive, stays: p.stays}.partAt(p.line.shallow(p.from))))
 	needs, start := r.rules.Needs(p.Tonnes), r.at(leaves)
 
 	trouble := g.standingRisk(p)
@@ -278,7 +278,7 @@ func (g *Game) addWaterRisks(r river, p *CarrierPlan) {
 	shallow := Risk{Kind: lowWater, Chance: r.below(first, needs)}
 	if needs > least {
 		shallow.Chance = max(shallow.Chance, 1)
-		shallow.CostsAtMost, shallow.LateAtMost = r.rules.Lighten(p.Tonnes, least), g.clock.Real(r.rules.SecondBoat).Milliseconds()
+		shallow.CostsAtMost, shallow.LateAtMost = r.rules.Lighten(p.Tonnes, least), (g.clock.Real(r.rules.SecondBoat) + g.oneNight(p.atAnchor)).Milliseconds()
 	}
 	stays := Risk{Kind: "lowWaterAtStart", Chance: r.below(leaves, needs)}
 	if stays.Chance > 0 {
@@ -323,9 +323,12 @@ func (g *Game) crossShallow(ctx context.Context, tx pgx.Tx, l line, t *carrierTr
 	}
 	t.hold, t.clears = new(lowWater), new(at.Add(g.clock.Real(l.kind.Water.SecondBoat)).Truncate(time.Millisecond))
 	if t.strikes != nil && t.asked == nil { // that is still to come, at the same place as before
-		t.strikes = new(t.strikes.Add(t.clears.Sub(at)))
+		t.strikes = new(g.afterMoving(t.atAnchor, *t.clears, t.strikes.Sub(at)-g.nights(t.atAnchor, at, *t.strikes)).Truncate(time.Millisecond))
 	}
 	if err := g.saveLineTrip(ctx, tx, l, t); err != nil {
+		return err
+	}
+	if err := g.crewWrites(ctx, tx, l, *t, lowWater, at); err != nil {
 		return err
 	}
 	return bookAll(ctx, tx, t.companyID, at, "line_emergency", about{carrier: &t.carrierID, what: lowWater}, nil, entry{"lines", -l.kind.Water.Lighten(tonnes, cm)})

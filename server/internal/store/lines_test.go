@@ -57,6 +57,15 @@ func TestCarriersOfTheFirstLinesGoOn(t *testing.T) {
 	if one.Parts["collector"] >= 97 || one.Parts["collector"] < 90 || two.Parts["collector"] != 100 || plane.Parts["left"] != 100 {
 		t.Errorf("parts of the trains %v, %v, of the plane %v", one.Parts, two.Parts, plane.Parts)
 	}
+	// Hired people sit in all seats, also on the trips that have begun without any.
+	for _, c := range []game.CarrierView{one, two, plane} {
+		if len(c.Crew) != 2 || c.Crew[0].Member != nil || c.Crew[1].Member != nil || c.Trip != nil && (len(c.Trip.Crew) != 2 || c.Trip.Crew[0].Member != nil || c.Trip.Crew[0].Name != nil) {
+			t.Errorf("the crew of %d = %+v, %+v", c.ID, c.Crew, c.Trip)
+		}
+	}
+	if v, err := g.Crew(ctx, 1); err != nil || len(v.Members)+len(v.Applicants)+len(v.Messages) != 0 || len(v.Adverts) != 5 {
+		t.Errorf("the people = %+v, %v", v, err)
+	}
 	life, err := g.CarrierLife(ctx, 1, one.ID)
 	if err != nil || life.Trips != 2 || life.Meters != 2*rail.Meters || life.First.To != "hamburg-billwerder" {
 		t.Errorf("the diary = %+v, %v", life, err)

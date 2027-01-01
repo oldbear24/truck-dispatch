@@ -165,12 +165,24 @@ func (g *Game) windOn(p *CarrierPlan, sky sim.Sky) float64 {
 }
 
 // planStays works out the stops of a trip, whose moving time is known already, and adds them to its price.
-// It returns how much longer it takes because of them, in game time.
-func (g *Game) planStays(ctx context.Context, q querier, p *CarrierPlan, m sim.WayMode, moves time.Duration, cargo []string) (time.Duration, error) {
+// It returns how much longer it takes because of them, in real time.
+func (g *Game) planStays(ctx context.Context, q querier, p *CarrierPlan, m sim.WayMode, moves time.Duration, cargo []string) (sum time.Duration, err error) {
+	if p.stays, err = g.staysOn(ctx, q, p, m, moves, cargo); err != nil {
+		return 0, err
+	}
+	for _, x := range p.stays {
+		p.Way.Stays = append(p.Way.Stays, StayView{x.Kind, x.Where, x.Meters, x.Ms, x.Price})
+		p.Cost, sum = p.Cost+x.Price, sum+ms(x.Ms)
+	}
+	return sum, nil
+}
+
+// staysOn is the same without changing the plan.
+func (g *Game) staysOn(ctx context.Context, q querier, p *CarrierPlan, m sim.WayMode, moves time.Duration, cargo []string) (stays []tripStay, err error) {
 	k, l := p.line.kind, p.line
 	sky, err := g.outlook(ctx, q, l, p.from, p.departs)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	luck, hour := g.dayLuck(l, p.from, p.departs.UnixMilli()/g.clock.Real(time.Hour).Milliseconds()), g.hourOf(p.departs)
 	isBack := p.from == l.stops[1]
@@ -191,7 +203,7 @@ func (g *Game) planStays(ctx context.Context, q querier, p *CarrierPlan, m sim.W
 		list = k.Way.AirStays(luck, hour, sky.Kind, sky.degrees, at)
 	case k.Water != nil:
 		hourAt := func(s sim.WaySpot) int {
-			return g.hourOf(p.departs.Add(g.clock.Real(time.Duration(float64(moves) * part(s.Meters)))))
+			return g.hourOf(g.afterMoving(p.atAnchor, p.departs, g.clock.Real(time.Duration(float64(moves)*part(s.Meters)))))
 		}
 		list = k.Way.RiverStays(luck, hourAt, p.startCm, slices.Contains(cargo, "containers"))
 	default:
@@ -200,7 +212,6 @@ func (g *Game) planStays(ctx context.Context, q querier, p *CarrierPlan, m sim.W
 	if isBack && k.Air == nil {
 		slices.Reverse(list)
 	}
-	var sum time.Duration
 	for _, s := range list {
 		takes := s.Takes
 		if k.Water != nil && g.isLineTest {
@@ -210,11 +221,9 @@ func (g *Game) planStays(ctx context.Context, q querier, p *CarrierPlan, m sim.W
 		if k.Air == nil {
 			x.Part = part(s.Spot.Meters)
 		}
-		p.stays = append(p.stays, x)
-		p.Way.Stays = append(p.Way.Stays, StayView{x.Kind, x.Where, x.Meters, x.Ms, x.Price})
-		p.Cost, sum = p.Cost+x.Price, sum+ms(x.Ms)
+		stays = append(stays, x)
 	}
-	return sum, nil
+	return stays, nil
 }
 
 // stopName is the name of a stop for people.

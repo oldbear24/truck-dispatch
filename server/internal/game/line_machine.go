@@ -80,7 +80,7 @@ func (g *Game) standingRisk(p *CarrierPlan) Risk {
 	r := Risk{Kind: e.Kind, Chance: int(math.Ceil(100 * p.chance))}
 	for _, c := range p.line.choices(carrierTrip{from: p.from, to: p.to, isWorn: p.hasWorn}) {
 		r.CostsAtMost = max(r.CostsAtMost, c.Price)
-		r.LateAtMost = max(r.LateAtMost, (g.asksFor(e) + g.clock.Real(c.Takes)).Milliseconds())
+		r.LateAtMost = max(r.LateAtMost, (g.asksFor(e) + g.clock.Real(c.Takes) + g.oneNight(p.atAnchor)).Milliseconds())
 	}
 	return r
 }
@@ -127,8 +127,6 @@ func dirtOf(m sim.Machine, c carrier) int {
 
 // crewFactors is what the crew of a trip does to its energy and to the wear.
 type crewFactors struct{ Energy, Wear float64 }
-
-var usualCrew = crewFactors{1, 1}
 
 // energyPrice is what 100 units cost at a stop today, for a departure at some moment. Kerosene and diesel
 // go up and down with the fuel for trucks in the same city. Current depends on the country and on the

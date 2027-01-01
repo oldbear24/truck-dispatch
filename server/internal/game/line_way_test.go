@@ -1,6 +1,7 @@
 package game
 
 import (
+	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -252,5 +253,54 @@ func TestBendsAndBridges(t *testing.T) {
 	w.rain(-2, 1)
 	if p = quote(order); p.Water.Start.Cm <= sim.FloodCm || p.Why == nil || !strings.Contains(*p.Why, "too high") {
 		t.Errorf("at %d cm: %v", p.Water.Start.Cm, p.Why)
+	}
+}
+
+// The quote says how late a trip can get at most, also that of a boat that rests in the nights: a repair
+// can push it into one more of them.
+func TestNobodyIsLaterThanTheQuoteSays(t *testing.T) {
+	for _, hour := range []int{2, 8, 11, 14, 17, 20, 23} {
+		for _, part := range []float64{0, 0.5, 1} {
+			t.Run(fmt.Sprintf("leaves at %d, trouble after %.1f", hour, part), func(t *testing.T) {
+				w := newRiver(t, LinesOn)
+				w.real()
+				ctx := t.Context()
+				id := w.buysBoat(dresden)
+				o := w.bigOrder(dresden, 48, 25, 1) // 1,200 tonnes need 260 cm
+				day := w.Game.clock.Day(w.clock.now()) + 1
+				w.waitUntil(w.Game.clock.DayStart(day).UnixMilli())
+				w.rain(-1, 0.55) // 267 cm today, and less on the next days
+				w.rain(0, 0)
+				departs := w.Game.clock.DayStart(day).Add(w.Game.clock.Real(time.Duration(hour) * time.Hour)).UnixMilli()
+				order := CarrierOrder{Loads: ids(o, "inStore"), DepartsAt: &departs, AtAnchor: true}
+				if hour == 2 {
+					order.DepartsAt = nil
+				}
+				p, err := w.QuoteCarrier(ctx, w.ours, id, order)
+				w.ok(err)
+				if p.Why != nil {
+					t.Fatalf("%s, %+v", *p.Why, p.Water)
+				}
+				most, cost := int64(0), sim.Money(0)
+				for _, r := range p.Risks {
+					if r.Kind != "lowWaterAtStart" {
+						most, cost = most+r.LateAtMost, cost+r.CostsAtMost
+					}
+				}
+				w.luck = luckIs(true, part)
+				cash := w.cash()
+				w.leavesAs(id, order, 11)
+				x, hold := w.sails()
+				if late := x.ArrivesAt - p.ArrivesAt; late > most+100 || x.Emergency == nil { // some ms are rounding
+					t.Errorf("it is %.1f hours late, and the quote says at most %.1f (second boat %v)", float64(late)/float64(w.Game.clock.Real(time.Hour).Milliseconds()), float64(most)/float64(w.Game.clock.Real(time.Hour).Milliseconds()), hold != nil)
+				}
+				if paid := cash - w.cash() - p.Cost; paid > cost {
+					t.Errorf("it has cost %d more, and the quote says at most %d", paid, cost)
+				}
+				if hold != nil && p.Risks[0].Chance == 0 {
+					t.Error("the second boat came, and the quote says that it cannot")
+				}
+			})
+		}
 	}
 }

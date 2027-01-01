@@ -55,8 +55,11 @@ func (a AirRules) Flight(meters float64) time.Duration {
 
 const fuelStep = 10 // kg
 
-func (a AirRules) kg(d time.Duration) int {
-	return int(math.Ceil(d.Minutes()*a.KgPerMinute/fuelStep-1e-9)) * fuelStep
+func (a AirRules) kg(d time.Duration) int { return a.Kg(d.Minutes() * a.KgPerMinute) }
+
+// Kg is an amount of fuel that one can order.
+func (a AirRules) Kg(kg float64) int {
+	return int(math.Ceil(kg/fuelStep-1e-9)) * fuelStep
 }
 
 // Fuel is what a flight needs at least: for the way itself, and the reserve, which is enough to fly from

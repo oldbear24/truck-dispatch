@@ -712,11 +712,22 @@ func (g *Game) lockStopFees(ctx context.Context, tx pgx.Tx, r running) error {
 	if err != nil {
 		return err
 	}
-	var fetches int64
-	if err := tx.QueryRow(ctx, `SELECT coalesce(freight_id, 0) FROM trip WHERE id = $1`, r.id).Scan(&fetches); err != nil {
+	fetches, err := lockLoadOf(ctx, tx, r)
+	if err != nil {
 		return err
 	}
 	return lockFees(ctx, tx, r.companyID, append(returnedOf(loads), returned{freight: fetches}))
+}
+
+// lockLoadOf returns the load of a trip, or 0. If it belongs to a line, it goes back there when the trip
+// ends on the way, see loseLineLoad, and that lock comes before those of the fees.
+func lockLoadOf(ctx context.Context, tx pgx.Tx, r running) (freight int64, err error) {
+	var isOnLine bool
+	err = tx.QueryRow(ctx, `SELECT coalesce(freight_id, 0), EXISTS (SELECT FROM freight f WHERE f.id = t.freight_id AND f.line_load IS NOT NULL) FROM trip t WHERE t.id = $1`, r.id).Scan(&freight, &isOnLine)
+	if err == nil && isOnLine {
+		err = lockLines(ctx, tx, r.companyID)
+	}
+	return freight, err
 }
 
 const alreadyThere = "It is there already and has only a little more to do."
@@ -963,6 +974,9 @@ func (g *Game) resume(ctx context.Context, tx pgx.Tx, companyID int64, o Order, 
 		return r, p, c, nil, err
 	}
 	if isReal {
+		if _, err := lockLoadOf(ctx, tx, r); err != nil {
+			return r, p, c, nil, err
+		}
 		if err := lockFees(ctx, tx, companyID, returnedOf(loads)); err != nil {
 			return r, p, c, nil, err
 		}
