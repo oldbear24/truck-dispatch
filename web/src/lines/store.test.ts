@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Carrier, CarrierTrip, Emergency, Line, LineLoad, LineOrder } from './api';
+import { lineName } from '../panels/Bank';
 import { chosenLoads, countBy, fill, loadsBy, pilesAt, rowsOf } from './store';
 import { countsOf, lastAt, lineNews, questions } from './words';
 
@@ -105,5 +106,14 @@ describe('the news of the trains', () => {
     const done = orders.map((o) => (o.id === 3 ? { ...o, state: 'done' as const, paid: 480_000 } : o));
     expect(lineNews(line({}), line({}, done))).toMatchObject([{ title: 'An order is done', detail: 'Paper: €4,800' }]);
     expect(lineNews([], line({}, done))).toEqual([]);
+  });
+});
+
+describe('the bank', () => {
+  const name = (kind: string, more: object = {}) => lineName({ kind: kind as 'carrier', amount: -1, ...more });
+
+  it('knows trains from planes', () => {
+    expect([name('carrier', { what: 'Air 1' }), name('carrier', { what: 'Rail 1' }), name('line_emergency', { what: 'fog' }), name('line_emergency', { what: 'wait' })]).toEqual(['Plane', 'Locomotive', 'Emergency of the plane', 'Repair or help for the train']);
+    expect([name('line_trip', { line: 'air' }), name('hired_truck', { line: 'air' }), name('line_trip', { line: 'rail' }), name('line_trip')]).toEqual(['Flight', 'Hired vans', 'Train trip', 'Trip of your train or plane']);
   });
 });
