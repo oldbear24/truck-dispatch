@@ -1,7 +1,11 @@
-import { type ComponentProps, Fragment, useState } from 'react';
+import { type ComponentProps, Fragment, useContext, useState } from 'react';
 import { type Address, choiceOf } from '../address';
 import type { Driver, GreatRoad, How, Offered, OfferedTrailer, Trailer, Trip, Truck, Yard } from '../api';
-import { useCityName, useNames, usePlaceName } from '../cities';
+import { Cities, useCityName, useNames, usePlaceName } from '../cities';
+import { useRoads } from '../hooks/useRoads';
+import { roadIdsOf } from '../progress';
+import { hasRide } from '../ride/company';
+import { WarmRide } from '../ride/Ride';
 import { endOf, nextLoads, placeOf, type Planned, stepsOf, trailerAfter, waitsForStep } from '../fleet';
 import { clock, duration, exactMoney, kilometres, money } from '../format';
 import { NextFuel } from '../fuel/FuelPart';
@@ -272,6 +276,7 @@ function Details({ truck, homeCity, fleet, yards, offers, draft, speed, now, bal
             <Link to={{ panel: 'board', truck: truck.id }} className="plain">Show on the board</Link>
             {truck.steps && <Link to={{ panel: 'board', truck: truck.id, isPlan: true }} className="plain">Plan the day</Link>}
             <Link to={{ panel: 'map', truck: truck.id }} className="plain">Show on the map</Link>
+            {hasRide(truck, now) && <><Link to={{ panel: 'map', truck: truck.id, isRide: true }} className="plain">Ride along</Link><WarmFromHere truck={truck} speed={speed} now={now} /></>}
             <StopTrip truck={truck} balance={balance} now={now} />
           </div>
         </header>
@@ -306,6 +311,13 @@ function Details({ truck, homeCity, fleet, yards, offers, draft, speed, now, bal
       )}
     </div>
   );
+}
+
+/** The road map on this page loads the same roads, so the land for riding along can be begun before the click. */
+function WarmFromHere({ truck, speed, now }: Pick<DetailsProps, 'truck' | 'speed' | 'now'>) {
+  const roads = useRoads(truck.trip ? roadIdsOf(truck.trip) : []);
+  const cities = [...useContext(Cities).values()];
+  return <WarmRide truck={truck} isMine roads={roads} cities={cities} speed={speed} now={() => now} />;
 }
 
 /** Who sits in the vehicle, and the way to change that. */
