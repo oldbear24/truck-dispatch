@@ -421,6 +421,12 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 	var taken sim.Money // what our company does not have for one round
 	holes := rand.New(rand.NewPCG(seed, 9))
 	for round := range rounds {
+		if holes.IntN(5) == 0 { // somewhere, a runway is closed, now or soon
+			stop := []string{"prague-airport", "vienna-airport", "brno-airport"}[holes.IntN(3)]
+			list, known := runwaysAt(stop), w.clock.now().Add(time.Duration(holes.IntN(20))*time.Minute)
+			w.exec(`INSERT INTO runway_closure (stop, runway, kind, known_at, starts_at, ends_at) SELECT $1, $2, 'broken', $3, $4, $5
+				WHERE NOT EXISTS (SELECT FROM runway_closure WHERE stop = $1 AND starts_at < $5 AND ends_at > $4)`, stop, list[holes.IntN(len(list))].ID, known, known.Add(w.Game.clock.Real(30*time.Minute)), known.Add(w.Game.clock.Real(3*time.Hour)))
+		}
 		if holes.IntN(4) == 0 { // a road is stored without its points, as some in old worlds
 			w.exec(`UPDATE route_cache SET points = '[]' WHERE id = (SELECT id FROM route_cache ORDER BY id OFFSET $1 % (SELECT count(*) FROM route_cache) LIMIT 1)`, holes.Int64N(1000))
 		}

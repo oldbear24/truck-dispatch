@@ -73,8 +73,9 @@ type Game struct {
 	// Own trains, see lines.go. Without them, all of this is empty.
 	lines       []line
 	isLineTest  bool
-	luck        *rand.Rand // for the orders and for what happens to the trains
-	others      sync.Map   // other trains, planes and boats by line, see othersOf
+	luck        *rand.Rand                    // for the orders and for what happens to the trains
+	runways     atomic.Pointer[closedRunways] // that people know of, see line_runways.go
+	others      sync.Map                      // other trains, planes and boats by line, see othersOf
 	lineNews    atomic.Int64
 	lineNewsAll atomic.Int64
 	lineNewsOf  sync.Map // by company

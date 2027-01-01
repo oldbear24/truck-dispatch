@@ -99,13 +99,15 @@ type carrierTrip struct {
 	cranes    [2]int // the levels of the own ones at the start and at the goal, when it was planned
 	wayMeters int64  // of its line when it was planned. 0 is the length of today.
 	keelCm    int    // that had to stay free below it then
+
+	elsewhere *string // where it lands if it cannot land at its goal, nil for the alternate
 }
 
-const carrierTripRow = `t.id, t.carrier_id, c.company_id, c.line, c.model, t.from_stop, t.to_stop, t.state, t.departs_at, t.drive_ms, t.unload_ms, t.arrives_at, t.tonnes, t.cost, t.strikes_at, t.asked_at, t.decide_until, t.choice, t.goes_on_at, t.ends_at, t.why, t.fuel_kg, t.wait_ms, t.near_at, t.hold_kind, t.clears_at, t.is_clear, t.needs, t.bought, t.energy_cost, t.part, t.is_worn, t.mode, t.stays, t.at_anchor, t.stood_ms, t.goes_on, t.legs, t.crane_from, t.crane_to, coalesce(t.way_meters, 0), t.keel_cm`
+const carrierTripRow = `t.id, t.carrier_id, c.company_id, c.line, c.model, t.from_stop, t.to_stop, t.state, t.departs_at, t.drive_ms, t.unload_ms, t.arrives_at, t.tonnes, t.cost, t.strikes_at, t.asked_at, t.decide_until, t.choice, t.goes_on_at, t.ends_at, t.why, t.fuel_kg, t.wait_ms, t.near_at, t.hold_kind, t.clears_at, t.is_clear, t.needs, t.bought, t.energy_cost, t.part, t.is_worn, t.mode, t.stays, t.at_anchor, t.stood_ms, t.goes_on, t.legs, t.crane_from, t.crane_to, coalesce(t.way_meters, 0), t.keel_cm, t.elsewhere`
 
 func scanCarrierTrip(row pgx.CollectableRow) (t carrierTrip, err error) {
 	var drive, unload, cost, wait, energy, stood int64
-	err = row.Scan(&t.id, &t.carrierID, &t.companyID, &t.line, &t.model, &t.from, &t.to, &t.state, &t.departs, &drive, &unload, &t.arrives, &t.tonnes, &cost, &t.strikes, &t.asked, &t.until, &t.choice, &t.goesOn, &t.endsAt, &t.why, &t.fuel, &wait, &t.near, &t.hold, &t.clears, &t.isClear, &t.needs, &t.bought, &energy, &t.part, &t.isWorn, &t.mode, &t.stays, &t.atAnchor, &stood, &t.bringsOn, &t.legs, &t.cranes[0], &t.cranes[1], &t.wayMeters, &t.keelCm)
+	err = row.Scan(&t.id, &t.carrierID, &t.companyID, &t.line, &t.model, &t.from, &t.to, &t.state, &t.departs, &drive, &unload, &t.arrives, &t.tonnes, &cost, &t.strikes, &t.asked, &t.until, &t.choice, &t.goesOn, &t.endsAt, &t.why, &t.fuel, &wait, &t.near, &t.hold, &t.clears, &t.isClear, &t.needs, &t.bought, &energy, &t.part, &t.isWorn, &t.mode, &t.stays, &t.atAnchor, &stood, &t.bringsOn, &t.legs, &t.cranes[0], &t.cranes[1], &t.wayMeters, &t.keelCm, &t.elsewhere)
 	t.drive, t.unload, t.cost, t.wait = ms(drive), ms(unload), sim.Money(cost), ms(wait)
 	t.energyCost, t.stood = sim.Money(energy), ms(stood)
 	if len(t.legs) == 0 {
@@ -208,6 +210,9 @@ type CarrierPlan struct {
 	Places  []int64      `json:"places"`  // the loads of a plane from the front to the back, null for all others
 	Balance *BalancePlan `json:"balance"` // the same
 
+	ClosedRunways []ClosedRunway `json:"closedRunways"` // those that matter for this flight
+	Elsewhere     *string        `json:"elsewhere"`     // the stop where it lands if it cannot land at its goal. Null for all but planes.
+
 	NextAt *int64 `json:"nextAt"` // if there is too much traffic, the next departure for which there is a place
 
 	OwnCrane *OwnCrane `json:"ownCrane"` // null if there is none on this trip
@@ -274,7 +279,7 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 	if !ok {
 		return p, Invalid("choose one of the three ways to go from the list")
 	}
-	p.Way, p.atAnchor = WayPlan{Mode: mode.ID, Stays: []StayView{}}, order.AtAnchor
+	p.Way, p.atAnchor, p.ClosedRunways = WayPlan{Mode: mode.ID, Stays: []StayView{}}, order.AtAnchor, []ClosedRunway{}
 	worn := machine.effects
 	p.chance, p.Effects, p.hasWorn = kind.Machine.ChanceOf(worn), effectsView(kind, worn), machine.canFail()
 	p.unload = time.Duration(float64(g.clock.Real(kind.Unload)) * (1 + worn.Stop)).Truncate(time.Millisecond)
@@ -441,6 +446,9 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 	var water river
 	usual, wind := game, 0.0
 	if kind.Air != nil {
+		if err := g.planRunwaysOf(ctx, q, &p); err != nil {
+			return p, err
+		}
 		if slices.Contains(p.line.stops[:], p.from) {
 			sky, err := g.outlook(ctx, q, p.line, p.from, p.departs)
 			if err != nil {
@@ -509,6 +517,9 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 			return g.planOne(ctx, q, companyID, carrierID, order)
 		}
 		p.NextAt = next
+		if kind.Air != nil && g.closedNow().at(p.from, p.departs) != nil && len(runwaysAt(p.from)) < 2 {
+			hinder(Invalid("the only runway there is closed at that time, so choose a later departure"))
+		}
 		hinder(ErrLineFull)
 	}
 	p.drive = max(g.clock.Real(game).Truncate(time.Millisecond), time.Millisecond) + stands
@@ -696,8 +707,8 @@ func (g *Game) PlanCarrierTrip(ctx context.Context, companyID, carrierID int64, 
 		if p.Fuel != nil {
 			fuel = &p.Fuel.Kg
 		}
-		if err := tx.QueryRow(ctx, `INSERT INTO carrier_trip (carrier_id, from_stop, to_stop, departs_at, drive_ms, unload_ms, arrives_at, tonnes, cost, fuel_kg, wait_ms, needs, bought, energy_cost, mode, stays, at_anchor, goes_on, legs, crane_from, crane_to, way_meters, keel_cm)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23) RETURNING id`, carrierID, p.from, p.to, p.departs, p.drive.Milliseconds(), p.unload.Milliseconds(), p.arrives, p.Tonnes, int64(p.Cost), fuel, p.wait.Milliseconds(), p.Energy.Needs, p.Energy.Buys, int64(p.Energy.Price), p.Way.Mode, listed(p.stays), o.AtAnchor, p.GoOn.IsOn, []tripLeg{g.firstLeg(p)}, p.cranes[0], p.cranes[1], p.line.way.Meters, p.line.keelCm()).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO carrier_trip (carrier_id, from_stop, to_stop, departs_at, drive_ms, unload_ms, arrives_at, tonnes, cost, fuel_kg, wait_ms, needs, bought, energy_cost, mode, stays, at_anchor, goes_on, legs, crane_from, crane_to, way_meters, keel_cm, elsewhere)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, nullif($24, '')) RETURNING id`, carrierID, p.from, p.to, p.departs, p.drive.Milliseconds(), p.unload.Milliseconds(), p.arrives, p.Tonnes, int64(p.Cost), fuel, p.wait.Milliseconds(), p.Energy.Needs, p.Energy.Buys, int64(p.Energy.Price), p.Way.Mode, listed(p.stays), o.AtAnchor, p.GoOn.IsOn, []tripLeg{g.firstLeg(p)}, p.cranes[0], p.cranes[1], p.line.way.Meters, p.line.keelCm(), p.line.elsewhere).Scan(&id); err != nil {
 			return 0, err
 		}
 		if err := keepSlots(ctx, tx, p.line, id, p.from, p.slots); err != nil {

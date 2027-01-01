@@ -124,6 +124,13 @@ func (g *Game) othersBetween(l line, from, to time.Time, slots lineSlots) (list 
 					continue
 				}
 				for _, o := range g.planesIn(l, airport, hour) {
+					if !g.isHere(g.closedNow(), airport, o) {
+						continue
+					}
+					_, hasMoved := slots.moved[o.Slots[0]]
+					if who := slots.has[o.Slots[0]]; who != nil && who.IsPlayer && !hasMoved {
+						continue // a diverted one, and a player has had that slot before, so it goes somewhere else
+					}
 					add(o, g.partsOfPlane(l, o, airport, slots))
 				}
 			}
@@ -212,6 +219,10 @@ func (g *Game) partsOfPlane(l line, o sim.Other, airport string, slots lineSlots
 	if s, ok := slots.moved[o.Slots[0]]; ok {
 		goes = s.Starts()
 	}
+	second, isSecond := g.closedNow().uses(airport, g.clock.At(slot), g.clock.At(slot))
+	if isSecond {
+		l.out, l.in = second.ID, second.ID
+	}
 	stands := 0
 	for n := othersStand; ; n++ {
 		if _, ok := l.ground("out", airport, n); !ok {
@@ -229,7 +240,11 @@ func (g *Game) partsOfPlane(l line, o sim.Other, airport string, slots lineSlots
 	}
 	way, _ := l.ground(kind, airport, n)
 	runway, meters := l.position(airport), int64(0)
-	if airport != l.alternate.ID {
+	if isSecond {
+		if meters, runway = l.endAt(airport), second.Down; o.IsGoing {
+			runway = second.Up
+		}
+	} else if airport != l.alternate.ID {
 		meters = way.At
 		runway = l.way.At(float64(meters))
 	} else if l.alternate.ID == airport {
@@ -245,7 +260,7 @@ func (g *Game) partsOfPlane(l line, o sim.Other, airport string, slots lineSlots
 		mix := func(x float64) [2]float64 {
 			return [2]float64{runway[0] + (away[0]-runway[0])*x, runway[1] + (away[1]-runway[1])*x}
 		}
-		parts = append(parts, LinePart{StartsAt: g.clock.At(now).UnixMilli(), EndsAt: g.clock.At(now.Add(takes)).UnixMilli(), FromMeters: meters, ToMeters: meters, Off: &OffLine{mix(a), mix(b)}, Phase: phase, Ground: ground, Before: before})
+		parts = append(parts, LinePart{StartsAt: g.clock.At(now).UnixMilli(), EndsAt: g.clock.At(now.Add(takes)).UnixMilli(), FromMeters: meters, ToMeters: meters, Off: &OffLine{From: mix(a), To: mix(b)}, Phase: phase, Ground: ground, Before: before})
 		now = now.Add(takes)
 	}
 	taxi := func(m int64) time.Duration { return time.Duration(float64(m) / 1000 / taxiKmh * float64(time.Hour)) }
