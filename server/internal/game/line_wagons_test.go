@@ -50,7 +50,7 @@ func TestOwnWagons(t *testing.T) {
 	for range 2 {
 		w.ok(w.BuyWagons(ctx, w.ours, "rail", kind, o.From, 3, 3*rule.Price, key(1)))
 	}
-	if v := w.wagons(kind); w.cash() != cash-3*rule.Price || v.Here[o.From] != 3 || v.Here[o.To] != 0 || v.Away != 0 || v.Most != 117 || v.PaysAfter != 200 || v.Worth != 2_150*sim.Euro && v.Worth != 1_800*sim.Euro && v.Worth != 2_160*sim.Euro {
+	if v := w.wagons(kind); w.cash() != cash-3*rule.Price || v.Here[o.From] != 3 || v.Here[o.To] != 0 || v.Away != 0 || v.Most != 117 || v.PaysAfter != 200 || v.Worth != rule.Value(rule.Price, 0) {
 		t.Fatalf("wagons = %+v for %d", v, cash-w.cash())
 	}
 
