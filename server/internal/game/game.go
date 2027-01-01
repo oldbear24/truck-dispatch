@@ -73,6 +73,7 @@ type Game struct {
 	lines       []line
 	isLineTest  bool
 	luck        *rand.Rand // for the orders and for what happens to the trains
+	others      sync.Map   // other trains, planes and boats by line, see othersOf
 	lineNews    atomic.Int64
 	lineNewsAll atomic.Int64
 	lineNewsOf  sync.Map // by company

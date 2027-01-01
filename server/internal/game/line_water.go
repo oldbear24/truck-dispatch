@@ -334,6 +334,17 @@ func (g *Game) crossShallow(ctx context.Context, tx pgx.Tx, l line, t *carrierTr
 		return g.saveLineTrip(ctx, tx, l, t)
 	}
 	t.hold, t.clears = new(lowWater), new(at.Add(g.clock.Real(l.kind.Water.SecondBoat)).Truncate(time.Millisecond))
+	if t.legs != nil {
+		g.cut(l, t, at)
+		if err := g.freeSlots(ctx, tx, *t, at); err != nil {
+			return err
+		}
+		if err := g.nextLeg(ctx, tx, l, t, func(last tripLeg, taken sim.Taken) (tripLeg, []sim.Slot) {
+			return g.goesOnFrom(l, *t, last, *t.clears, last.left(), lowWater, taken)
+		}); err != nil {
+			return err
+		}
+	}
 	if t.strikes != nil && t.asked == nil { // that is still to come, at the same place as before
 		t.strikes = new(g.afterMoving(t.atAnchor, *t.clears, t.strikes.Sub(at)-g.nights(t.atAnchor, at, *t.strikes)).Truncate(time.Millisecond))
 	}

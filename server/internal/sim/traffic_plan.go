@@ -238,13 +238,13 @@ func (w LineWay) PlanAir(r Run, ice *Stay, taken Taken) (f Found) {
 		ice.At = ready
 		f.Stays, ready = append(f.Stays, *ice), ready.Add(ice.Takes)
 	}
-	before := 0
+	before, ups := 0, []time.Duration(nil)
 	var by *Who
 	for start := ready.up(Runway.Cell); start <= ready.Add(r.most())+rounded; start = start.Add(Runway.Cell) {
 		out := Runway.slots(r.From, 1, start, Runway.Cell)
 		if who := taken(out[0]); who != nil {
 			if by = who; who.IsGoing {
-				before++
+				before, ups = before+1, append(ups, start.Add(Runway.Cell).Sub(ready))
 			}
 			continue
 		}
@@ -266,7 +266,7 @@ func (w LineWay) PlanAir(r Run, ice *Stay, taken Taken) (f Found) {
 		}
 		f.wait(StayQueue, first, ready, start, by)
 		if n := len(f.Stays); n > 0 && f.Stays[n-1].Kind == StayQueue {
-			f.Stays[n-1].Before = before
+			f.Stays[n-1].Before, f.Stays[n-1].Ups = before, ups
 		}
 		f.wait(StayHolding, last, there, in, who)
 		f.Slots = slices.Concat(out, Stand.slots(r.From, from, start.Add(-r.Loads), r.Loads), Runway.slots(r.To, 1, in, Runway.Cell), Stand.slots(r.To, to, in, r.Unload))

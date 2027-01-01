@@ -151,6 +151,10 @@ type LinePart struct {
 	Off *OffLine `json:"off"` // it is not on the line, but goes straight between two points. Null for most.
 
 	Stay *PartStay `json:"stay"` // why it stands. Null while it moves, in an emergency and at the goal.
+
+	Phase  string      `json:"phase"`            // what it does. Empty for a trip from before.
+	Before *int        `json:"before,omitempty"` // in the queue for the runway: how many are in front of it
+	Ground *PartGround `json:"ground,omitempty"` // beside the line, on the way with that name
 }
 
 type OffLine struct {
@@ -354,7 +358,7 @@ func (g *Game) carrierTripView(ctx context.Context, q querier, l line, t carrier
 	}
 	if t.asked != nil {
 		e := l.kind.Emergency
-		_, meters, _ := l.place(t, t.struck())
+		_, meters := l.struckAt(t)
 		v.Emergency = &EmergencyView{Kind: e.Kind, At: t.asked.UnixMilli(), DecideUntil: t.until.UnixMilli(), Meters: meters, Safe: l.safe(t).ID, Chosen: t.choice, GoesOnAt: milli(t.goesOn)}
 		if t.part != nil {
 			v.Emergency.Part = *t.part

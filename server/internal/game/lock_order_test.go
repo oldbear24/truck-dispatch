@@ -145,6 +145,8 @@ func (w *lockWatch) TraceQueryStart(ctx context.Context, conn *pgx.Conn, q pgx.T
 		l = heldLock{kind: lockLinesOf, key: fmt.Sprint(q.Args[1])}
 	case s.isAdvisory && len(q.Args) == 2 && q.Args[0] == int32(signsLock):
 		l = heldLock{kind: lockSignsOf, key: fmt.Sprint(q.Args[1])}
+	case s.isAdvisory && len(q.Args) == 2 && q.Args[0] == int32(trafficLock):
+		l = heldLock{kind: lockTrafficOn, key: fmt.Sprint(q.Args[1])}
 	case s.locks >= 0:
 		l.kind, l.isImplied = lockingStatements[s.locks].kind, s.isImplied
 		if n := lockingStatements[s.locks].arg; n >= 0 && n < len(q.Args) {

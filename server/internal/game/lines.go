@@ -146,6 +146,9 @@ func (g *Game) openLines(ctx context.Context, mode LinesMode) error {
 			g.atlas[p.City].places = append(g.atlas[p.City].places, Place{ID: p.ID, Name: p.Name, Kind: sim.PlaceKind(p.Kind), Lon: p.Lon, Lat: p.Lat})
 		}
 		if a, b := g.atlas.cityOf(l.stops[0]), g.atlas.cityOf(l.stops[1]); a != "" && b != "" && !g.isBehind(a) && !g.isBehind(b) {
+			if l = l.withPlaces(); g.isLineTest && l.kind.Water != nil {
+				l.kind.Way.Quick = quickTestBoats // like the own boats
+			}
 			g.lines = append(g.lines, l)
 		}
 	}

@@ -19,9 +19,7 @@ type LineWay struct {
 	HasOthers bool // other trains, planes or boats, see traffic.go
 	Quick     int  // everything on a river goes so many times as fast, for a test game. 0 is usual.
 
-	// Only in the air, and 0 for all others.
-	Windy       float64 // times as much wind as windOf says
-	Queue, Rush int     // other planes before the take-off at most, usually and in the busy hours
+	Windy float64 // times as much wind as windOf says. Only in the air, and 0 for all others.
 }
 
 const UsualMode = "usual"
@@ -67,7 +65,8 @@ type Stay struct {
 	// Only for a stop that is there because of somebody else.
 	At     Moment
 	By     *Who
-	Before int // how many are in front of it in a queue
+	Before int             // how many are in front of it in a queue
+	Ups    []time.Duration // after that, one of them has gone
 }
 
 // The kinds of stops.
@@ -102,7 +101,7 @@ var (
 	planeWay = LineWay{
 		HasOthers: true,
 		Modes:     []WayMode{{ID: "low", Speed: 1, Energy: 1.08, Wind: 0.5}, {ID: UsualMode, Speed: 1, Energy: 1, Wind: 1}, {ID: "high", Speed: 1, Energy: 0.92, Wind: 2, Climbs: 4 * time.Minute}},
-		Windy:     1, Queue: 1, Rush: 4,
+		Windy:     1,
 	}
 	boatWay = LineWay{
 		HasOthers: true,
@@ -112,14 +111,13 @@ var (
 )
 
 const (
-	passingTakes = 20 * time.Minute
-	snowTakes    = 30 * time.Minute
-	iceTakes     = 20 * time.Minute
-	icePrice     = 180 * Euro
-	bridgeTakes  = 2 * time.Hour
-	bridgeAt     = "Torgau"
-	BridgeCm     = 320 // from here on, a boat with containers needs more water inside to fit under the bridge
-	FloodCm      = 390 // all boats stay
+	snowTakes   = 30 * time.Minute
+	iceTakes    = 20 * time.Minute
+	icePrice    = 180 * Euro
+	bridgeTakes = 2 * time.Hour
+	bridgeAt    = "Torgau"
+	BridgeCm    = 320 // from here on, a boat with containers needs more water inside to fit under the bridge
+	FloodCm     = 390 // all boats stay
 
 	worksOneOf = 4 // days
 )
@@ -134,19 +132,8 @@ func (w LineWay) WorksOn(day *rand.Rand) (s Stay, has bool) {
 	return Stay{Kind: StayWorks, Spot: spot, Takes: time.Duration(takes) * time.Minute}, has
 }
 
-// RailStays are the stops of a train that leaves at an hour. They come in the order of the line.
-func (w LineWay) RailStays(luck *rand.Rand, hour int, m WayMode, works *Stay, sky Sky) (list []Stay) {
-	passes := 1
-	switch {
-	case hour >= 5 && hour < 10 || hour >= 16 && hour < 21:
-		passes = 3
-	case hour >= 10 && hour < 16:
-		passes = 2
-	}
-	passes *= m.Passes
-	for _, i := range luck.Perm(len(w.Spots))[:min(passes, len(w.Spots))] {
-		list = append(list, Stay{Kind: StayPassing, Spot: w.Spots[i], Takes: passingTakes})
-	}
+// RailStays are the stops of a train that have nothing to do with others. They come in the order of the line.
+func (w LineWay) RailStays(works *Stay, sky Sky) (list []Stay) {
 	if works != nil {
 		list = append(list, *works)
 	}
@@ -161,38 +148,16 @@ func inOrder(list []Stay) []Stay {
 	return list
 }
 
-// AirStays are those of a plane before it takes off.
-func (w LineWay) AirStays(luck *rand.Rand, hour int, sky Sky, degrees int, at WaySpot) (list []Stay) {
-	if w.Rush == 0 {
+// AirStays is the one of a plane that has to get rid of its ice before it takes off.
+func (w LineWay) AirStays(sky Sky, degrees int, at WaySpot) *Stay {
+	if !w.HasOthers || degrees > 0 && sky != Snow && sky != Frost {
 		return nil
 	}
-	if degrees <= 0 || sky == Snow || sky == Frost {
-		list = append(list, Stay{Kind: StayIce, Spot: at, Takes: iceTakes, Price: icePrice})
-	}
-	queue := luck.IntN(w.Queue + 1)
-	if hour >= 6 && hour < 9 || hour >= 16 && hour < 19 {
-		queue = 1 + luck.IntN(w.Rush)
-	}
-	if queue > 0 {
-		list = append(list, Stay{Kind: StayQueue, Spot: at, Takes: time.Duration(queue) * 5 * time.Minute})
-	}
-	return list
+	return &Stay{Kind: StayIce, Spot: at, Takes: iceTakes, Price: icePrice}
 }
 
-// RiverStays are those of a boat: at narrow bends, where others come towards it by day, and at a bridge.
-// The hours are those in which it gets to each place.
-func (w LineWay) RiverStays(luck *rand.Rand, hourAt func(WaySpot) int, cm int, hasContainers bool) (list []Stay) {
-	for _, s := range w.Spots {
-		minutes := 5 * (luck.IntN(10) - 3) // no wait at many of them
-		if h := hourAt(s); minutes > 0 && h >= 7 && h < 20 {
-			list = append(list, Stay{Kind: StayOncoming, Spot: s, Takes: time.Duration(minutes) * time.Minute})
-		}
-		if s.Name == bridgeAt && hasContainers && cm > BridgeCm {
-			list = append(list, Stay{Kind: StayBridge, Spot: s, Takes: bridgeTakes})
-		}
-	}
-	return list
-}
+// NeedsWater reports whether a boat has to take in water to fit under a bridge.
+func NeedsWater(cm int, hasContainers bool) bool { return hasContainers && cm > BridgeCm }
 
 // RiverSlower is how much of its speed a boat has in some weather, with the reason.
 func RiverSlower(s Sky) (share float64, why string) {
