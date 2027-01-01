@@ -68,6 +68,46 @@ var Sellers = []Seller{
 		"Many parts are a little worn, none broken."},
 }
 
+// CarrierSellers are those who sell a used train, plane or boat, see CarrierSellers of the package sim.
+var CarrierSellers = []Seller{
+	{"railway-club", "The railway club of Lhota", 0, 823, "cheerful", "Polished by eleven people",
+		"Eleven of us have polished it every Saturday. Then we sat in the cab and listened to it. It can hum a whole song.",
+		"It hums because it is tired."},
+	{"otakar", "Otakar", 57, 551, "calm", "It has always arrived",
+		"It has always arrived. Sometimes, they kept the soup warm for me at the last station. Very good soup.",
+		"Two motors have stopped helping."},
+	{"ingrid", "Ingrid", 48, 584, "exact", "One scratch, left side",
+		"There is one scratch on the left side, 14 centimetres long. I have measured it twice. All the rest is in the folder.",
+		"No big repair. I have found the scratch."},
+	{"kolejka", "Kolejka, used locomotives", 0, 857, "hurried", "Loves long platforms",
+		"Where others stop, this one still rolls a little. So you see more of the platform. Call today, we close at four.",
+		"The brakes only ask politely."},
+	{"flying-school", "The flying school of Mrakov", 0, 891, "cheerful", "Ten thousand landings",
+		"Our pupils landed it every day, and some of them three times in one go. Now it would like a quiet life.",
+		"The wheels have met every runway very hard."},
+	{"bedrich", "Bedřich", 63, 619, "proud", "Knows every cloud",
+		"I know every cloud from here to the sea. I fly by feeling, and I have never looked at all those needles.",
+		"Half of the needles have gone to sleep."},
+	{"leona", "Leona", 39, 652, "hurried", "The new one lands on Thursday",
+		"My new one lands on Thursday, and I have only one hangar. This one is fine. It just has to be somewhere else.",
+		"No big repair. It only needs another hangar."},
+	{"marek", "Marek", 45, 687, "calm", "The right engine is excellent",
+		"The right engine is the best that I have ever had. I could talk about it for hours. Please ask me about the right one.",
+		"Nobody has asked him about the left one."},
+	{"vojta", "Vojta", 66, 721, "calm", "The river knows the way",
+		"I never had to go fast. The river brings you home, if you wait long enough. It is a very good river.",
+		"The river did most of the work."},
+	{"greta", "Greta", 51, 754, "cheerful", "With a place for a cat",
+		"There is always a little water inside, so my cat could fish there. She was very happy. The cat stays with me.",
+		"The pumps let the cat fish."},
+	{"hugo", "Hugo", 34, 789, "proud", "Turns like a swan",
+		"You turn the wheel, you drink a coffee, and then it turns. Like a swan, and never in a hurry.",
+		"The rudder waits for the coffee."},
+	{"river-works", "River Works 4, sales", 0, 925, "exact", "It floats",
+		"The boat floats. We have checked that on Monday, on Wednesday and today. More is not a part of this advert.",
+		"It floats. Many parts are a little worn, none broken."},
+}
+
 // RepairedBefore is what the mechanic writes if there is no big repair, although the words of
 // the seller sound like one.
 const RepairedBefore = "Somebody has repaired this not long ago."
@@ -80,6 +120,16 @@ func SellerByID(id string) Seller {
 		}
 	}
 	panic("no seller " + id) // the rules and a test know all of them
+}
+
+// CarrierSellerByID returns one that exists.
+func CarrierSellerByID(id string) Seller {
+	for _, s := range CarrierSellers {
+		if s.ID == id {
+			return s
+		}
+	}
+	panic("no seller " + id)
 }
 
 // Words is the text of the ad for a kind of vehicle, "truck" or "van".

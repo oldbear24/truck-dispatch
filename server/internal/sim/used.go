@@ -186,20 +186,11 @@ func NewUsed(rng *rand.Rand, seller SellerRule) (Seen, Unseen) {
 	s.Paint = colours[rng.IntN(len(colours))]
 	s.Stays = time.Duration(between(rng, [2]float64{float64(adStays[0]), float64(adStays[1])})).Truncate(time.Minute)
 
-	u := Unseen{Conditions: map[string]float64{}}
-	hasDefect := seller.Defect != "" && rng.Float64() >= repairedBefore
+	var parts []string
 	for _, p := range m.Parts() {
-		r, ok := seller.some[p.ID]
-		switch {
-		case p.ID == seller.Defect && hasDefect:
-			r = gone
-		case p.ID == seller.Defect: // it must not look better than the others from outside
-			r = orUsual(seller.shows, repaired)
-		case !ok || !hasDefect && r[0] < WornAt:
-			r = orUsual(seller.parts, usualParts)
-		}
-		u.Conditions[p.ID] = math.Round(between(rng, r))
+		parts = append(parts, p.ID)
 	}
+	u, hasDefect := seller.leavesOut(rng, parts)
 	if hasDefect {
 		least, most := defectShares(seller.Defect)
 		price := between(rng, [2]float64{least, most}) * kind.defects * float64(m.Price)
@@ -216,6 +207,25 @@ func NewUsed(rng *rand.Rand, seller SellerRule) (Seen, Unseen) {
 	s.Price = roundPrice(price)
 	u.Haggle = newHaggle(rng, s.Price)
 	return s, u
+}
+
+// leavesOut decides in which condition the parts are, and whether the seller leaves a defect out.
+func (r SellerRule) leavesOut(rng *rand.Rand, parts []string) (u Unseen, hasDefect bool) {
+	u.Conditions = map[string]float64{}
+	hasDefect = r.Defect != "" && rng.Float64() >= repairedBefore
+	for _, id := range parts {
+		c, ok := r.some[id]
+		switch {
+		case id == r.Defect && hasDefect:
+			c = gone
+		case id == r.Defect: // it must not look better than the others from outside
+			c = orUsual(r.shows, repaired)
+		case !ok || !hasDefect && c[0] < WornAt:
+			c = orUsual(r.parts, usualParts)
+		}
+		u.Conditions[id] = math.Round(between(rng, c))
+	}
+	return u, hasDefect
 }
 
 // roundPrice makes a price that somebody would write into an ad.

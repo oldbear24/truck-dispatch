@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -17,7 +18,7 @@ func TestSellersAreWordForWord(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := regexp.MustCompile(`\s*\n(> )?\s*`).ReplaceAllString(string(document), " ") // lines are broken anywhere
-	for _, s := range Sellers {
+	for _, s := range slices.Concat(Sellers, CarrierSellers) {
 		who := s.Name
 		if s.Age > 0 {
 			who += fmt.Sprintf(", %d", s.Age)
@@ -46,14 +47,14 @@ func TestSellersAreWordForWord(t *testing.T) {
 	if !strings.Contains(text, `The mechanic writes then, for all of them: "`+RepairedBefore+`"`) {
 		t.Errorf("%q is not in docs/STORY.md", RepairedBefore)
 	}
-	if len(Sellers) != 15 || len(tones) != 5 {
-		t.Errorf("%d sellers and %d tones", len(Sellers), len(tones))
+	if len(Sellers) != 15 || len(CarrierSellers) != 12 || len(tones) != 5 {
+		t.Errorf("%d and %d sellers, and %d tones", len(Sellers), len(CarrierSellers), len(tones))
 	}
 }
 
 func TestSellersTalk(t *testing.T) {
 	faces, ids := map[int]bool{}, map[string]bool{}
-	for _, s := range Sellers {
+	for _, s := range slices.Concat(Sellers, CarrierSellers) {
 		if faces[s.Face] || ids[s.ID] || tones[s.Tone].begins == "" {
 			t.Errorf("seller %+v", s)
 		}

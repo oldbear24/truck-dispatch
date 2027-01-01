@@ -26,12 +26,14 @@ func TestNoTrainsWithoutTheSwitch(t *testing.T) {
 	anna.want(404, "not found", "GET", "/api/lines", nil)
 	anna.want(404, "not found", "GET", "/api/crew", nil)
 	for _, path := range []string{"/api/lines/rail/carriers", "/api/line-orders/1/take", "/api/line-orders/1/give-back", "/api/line-loads/hire", "/api/carriers/1/quote", "/api/carriers/1/trips", "/api/carriers/1/trips/cancel", "/api/carriers/1/choice", "/api/carriers/1/look", "/api/carriers/1/sign", "/api/carriers/1/care", "/api/carriers/1/work", "/api/carriers/1/work/quote",
-		"/api/crew/adverts", "/api/crew/applicants/1", "/api/crew/read", "/api/crew/members/1/dismiss", "/api/drivers/1/learn", "/api/carriers/1/crew"} {
+		"/api/crew/adverts", "/api/crew/applicants/1", "/api/crew/read", "/api/crew/members/1/dismiss", "/api/drivers/1/learn", "/api/carriers/1/crew", "/api/line-orders/take", "/api/used-carriers/1/check", "/api/used-carriers/1/offer", "/api/used-carriers/1/buy"} {
 		anna.want(404, "not found", "POST", path, fields{"key": numbered(1)})
 	}
 	anna.want(404, "not found", "GET", "/api/carriers/1/life", nil)
 	anna.want(404, "not found", "GET", "/api/carriers/1/care", nil)
 	anna.want(404, "not found", "GET", "/api/carrier-dealer", nil)
+	anna.want(404, "not found", "GET", "/api/used-carriers", nil)
+	anna.want(404, "not found", "POST", "/api/line-orders/take/quote", fields{"orders": []int64{1}, "hire": true})
 	if m := anna.live(); m.Lines != nil {
 		t.Errorf("the live message has lines: %d", *m.Lines)
 	}
@@ -39,7 +41,7 @@ func TestNoTrainsWithoutTheSwitch(t *testing.T) {
 		t.Errorf("the market tells about trains: %s", text)
 	}
 	var n int
-	if err := db.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM game_event WHERE kind LIKE 'line%') + (SELECT count(*) FROM line_order) + (SELECT count(*) FROM carrier)`).Scan(&n); err != nil || n != 0 {
+	if err := db.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM game_event WHERE kind LIKE 'line%' OR kind = 'next_carrier_ad') + (SELECT count(*) FROM used_carrier) + (SELECT count(*) FROM line_order) + (SELECT count(*) FROM carrier)`).Scan(&n); err != nil || n != 0 {
 		t.Errorf("%d rows about trains, %v", n, err)
 	}
 }
@@ -183,6 +185,10 @@ func TestATrainByRequests(t *testing.T) {
 	anna.want(200, `"id":"rail_0","type":"train","price":6000000`, "GET", "/api/carrier-dealer", nil)
 	bob.want(409, "not enough money", "POST", "/api/carriers", fields{"key": numbered(95), "model": "rail_0", "how": "buy", "name": "", "stop": o.From, "price": 60_000_00})
 	bob.want(404, "not found", "POST", own+"/sell", fields{"key": numbered(96)})
+	anna.want(200, "[", "GET", "/api/used-carriers", nil)
+	anna.want(409, "somebody was quicker", "POST", "/api/used-carriers/77/check", fields{"key": numbered(80), "price": 400_00})
+	anna.want(409, "somebody was quicker", "POST", "/api/used-carriers/77/offer", fields{"key": numbered(81), "offer": nil})
+	anna.want(409, "somebody was quicker", "POST", "/api/used-carriers/77/buy", fields{"key": numbered(82), "price": 1, "name": ""})
 	anna.want(409, "not leased", "POST", own+"/return", fields{"key": numbered(97)})
 	anna.want(200, `"name":"Klara","sign":"299 205","isOwnSign":true`, "GET", "/api/lines", nil)
 	anna.want(200, `"kind":"firstEmergency"`, "GET", own+"/life", nil)
