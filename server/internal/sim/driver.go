@@ -11,6 +11,10 @@ import (
 type Driver struct {
 	Wage   int      // per hour, in percent of the usual wage
 	Traits []string // all of them, also the one that nobody has noticed yet
+
+	// Breakfast is how much less fuel and wear the trip needs, in percent, because it begins
+	// at the home of the player. See HomeHelp.
+	Breakfast int
 }
 
 // Usual is a driver like the player, or the helper who comes with the van.
@@ -77,12 +81,16 @@ func (t Trait) goesWith(others []string) bool {
 	})
 }
 
-// habits is what all traits of a driver do together.
+// habits is what all traits of a driver do together, and a good breakfast.
 func (d Driver) habits() Factors {
 	f := Factors{1, 1, 1}
 	for _, id := range d.Traits {
 		t := TraitByID(id)
 		f = Factors{f.Fuel * t.Fuel, f.Wages * t.Wages, f.Upkeep * t.Upkeep}
+	}
+	if d.Breakfast != 0 {
+		calm := 1 - float64(d.Breakfast)/100
+		f.Fuel, f.Upkeep = f.Fuel*calm, f.Upkeep*calm
 	}
 	return f
 }
@@ -146,7 +154,7 @@ func pickTrait(rng *rand.Rand, suits func(Trait) bool) (Trait, bool) {
 func asks(traits []string, luck int) int {
 	const share = 0.6
 	usual := Crew{Model: ModelByID("bozena"), Driver: Usual}.typical()
-	saved := usual.Total() - Crew{Model: ModelByID("bozena"), Driver: Driver{100, traits}}.typical().Total()
+	saved := usual.Total() - Crew{Model: ModelByID("bozena"), Driver: Driver{Wage: 100, Traits: traits}}.typical().Total()
 	wage := 100 + luck + int(math.Round(100*share*float64(saved)/float64(usual.Wages)))
 	return min(max(wage, lowestWage), highestWage)
 }

@@ -71,7 +71,7 @@ func TestFullTankCostsWhatFuelDid(t *testing.T) {
 	for _, m := range Models {
 		for _, trait := range Traits {
 			for _, x := range Trailers {
-				c := Crew{Model: m, Driver: Driver{100, []string{trait.ID}}, Trailer: x}
+				c := Crew{Model: m, Driver: Driver{Wage: 100, Traits: []string{trait.ID}}, Trailer: x}
 				for _, meters := range []int64{1_000, 14_000, 83_333, 325_000} {
 					if m.Type.ID == Van.ID {
 						meters /= 2

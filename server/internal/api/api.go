@@ -101,6 +101,7 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	s.addYards(mux)
 	s.addLines(mux)
 	s.addCar(mux)
+	s.addHome(mux)
 	s.addMessages(mux)
 	s.addCB(mux)
 	s.addPush(mux, g)
@@ -543,6 +544,7 @@ var statusOf = []struct {
 	{game.ErrNeverThere, http.StatusConflict},
 	{game.ErrYardAtHome, http.StatusConflict},
 	{game.ErrOtherPrice, http.StatusConflict},
+	{game.ErrPrivateMoney, http.StatusConflict},
 	{game.ErrNoStation, http.StatusConflict},
 	{game.ErrFuelComes, http.StatusConflict},
 	{game.ErrNoDesk, http.StatusConflict},

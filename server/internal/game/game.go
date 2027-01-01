@@ -188,6 +188,9 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 	if err := g.giveSites(ctx); err != nil {
 		return nil, fmt.Errorf("give yards a place: %w", err)
 	}
+	if err := g.giveHomes(ctx); err != nil {
+		return nil, fmt.Errorf("give everybody a home: %w", err)
+	}
 	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return g.givePlates(ctx, tx, 0) }); err != nil {
 		return nil, fmt.Errorf("give vehicles their number plates: %w", err)
 	}
@@ -264,6 +267,8 @@ type whereabouts struct {
 	vehicle  sim.VehicleType
 	crew     sim.Crew
 	driverID *int64 // nil if nobody drives it
+	isOwner  bool   // the player drives it
+	home     *ownHome
 	city     string
 	place    string          // empty at a stop
 	stop     *standing       // where it stands on the road, nil for most. Then the city is only the nearest one.
@@ -327,6 +332,7 @@ type plan struct {
 
 	base         *base         // the own yard in the city where it begins, or nil
 	service      time.Duration // in the workshop there, before everything else. 0 for none.
+	papers       time.Duration // how much sooner it is loaded, because the player has a desk
 	leftOut      time.Duration // one that is due, but not on this trip
 	wantsService *bool         // see Order
 	protection   int           // level of the workshop whose service still helps, 0 for none
@@ -402,7 +408,7 @@ func locate(ctx context.Context, tx pgx.Tx, companyID, truckID int64) (whereabou
 	}
 	w.crew = sim.Crew{Model: sim.ModelByID(model), Driver: sim.Usual}
 	w.vehicle = w.crew.Model.Type
-	if err := tx.QueryRow(ctx, `SELECT `+behindTruck+`, `+serviceOf+`, `+basesOf+`, `+wearOf+`, EXISTS (SELECT FROM museum_stand s WHERE s.truck_id = k.id) FROM truck k WHERE k.id = $1`, truckID).Scan(&w.trailer, &w.service, &w.bases, &w.wear, &w.isShown); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT `+behindTruck+`, `+serviceOf+`, `+basesOf+`, `+wearOf+`, EXISTS (SELECT FROM museum_stand s WHERE s.truck_id = k.id), `+homeOf+` FROM truck k WHERE k.id = $1`, truckID).Scan(&w.trailer, &w.service, &w.bases, &w.wear, &w.isShown, &w.home); err != nil {
 		return w, err
 	}
 	w.homes, w.busy = w.bases, busy
@@ -412,8 +418,8 @@ func locate(ctx context.Context, tx pgx.Tx, companyID, truckID int64) (whereabou
 		return w, err
 	}
 	if w.driverID != nil {
-		if err := tx.QueryRow(ctx, `SELECT `+driverRules+`, hours, hours_at, ready_at FROM driver d WHERE id = $1`, *w.driverID).
-			Scan(&w.crew.Driver.Wage, &w.crew.Driver.Traits, &w.hours, &w.since, &w.ready); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT `+driverRules+`, hours, hours_at, ready_at, is_owner FROM driver d WHERE id = $1`, *w.driverID).
+			Scan(&w.crew.Driver.Wage, &w.crew.Driver.Traits, &w.hours, &w.since, &w.ready, &w.isOwner); err != nil {
 			return w, err
 		}
 	}
@@ -700,7 +706,19 @@ func (g *Game) workOut(p plan, w whereabouts, ordered time.Time) plan {
 	if p.takes != nil {
 		p.trailer, p.left, p.swap = p.takes, w.trailer, sim.SwapTime
 	}
-	p.crew, p.hours = w.crew, w.hours.AfterIdle(sim.EURules, g.clock.Game(w.since), g.clock.Game(p.departs))
+	rules := sim.EURules
+	p.crew = w.crew
+	if w.stop == nil { // at a stop, the city is only the nearest one
+		help := w.home.helpIn(w.city)
+		p.crew.Driver.Breakfast = help.Breakfast()
+		if w.isOwner {
+			rules = help.Rested(rules)
+		}
+	}
+	p.hours = w.hours.AfterIdle(rules, g.clock.Game(w.since), g.clock.Game(p.departs))
+	if p.freight != nil {
+		p.papers = w.home.helpIn(p.freight.from).Papers(p.freight.handling)
+	}
 	if p.trailer != nil {
 		p.crew.Trailer = sim.TrailerOf(p.trailer.Kind)
 	}

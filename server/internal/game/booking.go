@@ -448,7 +448,7 @@ type NextView struct {
 // nextLoads is a subquery for the next steps of truck k with driver d on trip t, or in a city
 // without one, which only the company in $2 may see. It has the secret of the driver, so it
 // never leaves the server like this.
-var nextLoads = `(SELECT json_build_object('loads', x.loads, 'model', k.model, 'wage', d.wage, 'traits', array_remove(d.traits || d.hidden, NULL),
+var nextLoads = `(SELECT json_build_object('loads', x.loads, 'model', k.model, 'home', ` + homeOf + `, 'isOwner', d.is_owner, 'wage', d.wage, 'traits', array_remove(d.traits || d.hidden, NULL),
 		'arrival', coalesce(t.arrives_at, d.hours_at), 'place', coalesce(t.to_place, k.place_id), 'hours', coalesce(t.hours_after, d.hours), 'ready', CASE WHEN t.id IS NULL THEN greatest(d.ready_at, k.busy_until) END, 'onTrip', t.id IS NOT NULL, 'gaveBack', (SELECT c.gave_back_at FROM company c WHERE c.id = k.company_id),
 		'trailer', ` + trailerAfter + `, 'tank', ` + tankAfter + `, 'service', CASE WHEN t.id IS NULL THEN ` + serviceOf + ` ELSE ` + serviceAfter + ` END, 'wear', CASE WHEN t.id IS NULL THEN ` + wearOf + ` ELSE ` + wearAfter + ` END, 'bases', ` + basesOf + `)
 	FROM (SELECT ` + bookedLoads + ` AS loads) x WHERE x.loads IS NOT NULL AND k.company_id = $2)`
@@ -464,6 +464,8 @@ func (g *Game) nextViews(data []byte, heard []Heard, paused *plan) ([]*NextView,
 	var in struct {
 		Loads   []booked        `json:"loads"`
 		Model   string          `json:"model"`
+		Home    *ownHome        `json:"home"`
+		IsOwner bool            `json:"isOwner"`
 		Wage    int             `json:"wage"`
 		Traits  []string        `json:"traits"`
 		Arrival time.Time       `json:"arrival"`
@@ -486,7 +488,7 @@ func (g *Game) nextViews(data []byte, heard []Heard, paused *plan) ([]*NextView,
 		in.Arrival, in.Hours, in.Tank = paused.arrives(g.clock), paused.hoursAfter, paused.tankAfter
 	}
 	model := sim.ModelByID(in.Model)
-	w := whereabouts{vehicle: model.Type, crew: sim.Crew{Model: model, Driver: sim.Driver{Wage: in.Wage, Traits: in.Traits}}, place: in.Place, since: in.Arrival, arrived: in.Arrival, hours: in.Hours, trailer: in.Trailer, tank: in.Tank, service: in.Service, bases: in.Bases, wear: in.Wear,
+	w := whereabouts{home: in.Home, isOwner: in.IsOwner, vehicle: model.Type, crew: sim.Crew{Model: model, Driver: sim.Driver{Wage: in.Wage, Traits: in.Traits}}, place: in.Place, since: in.Arrival, arrived: in.Arrival, hours: in.Hours, trailer: in.Trailer, tank: in.Tank, service: in.Service, bases: in.Bases, wear: in.Wear,
 		city: g.atlas.cityOf(in.Place)}
 	if in.Ready != nil {
 		w.ready = *in.Ready
