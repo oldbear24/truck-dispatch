@@ -48,7 +48,7 @@ const map = new MapLibre({
   // The nearer one is, the more the map tilts.
   transformCameraUpdate: ({ zoom, pitch }) => ({ pitch: pitchFor(zoom, pitch) }),
 });
-const land = new Map3d(map, { map: `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights` }, [lon, lat], season, sampleYards, sampleBerths().then((berths) => [...sampleSpots, ...berths]));
+const land = new Map3d(map, { map: `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights` }, (query.get('opened')?.split(',').map(Number) as [number, number] | undefined) ?? [lon, lat], season, sampleYards, sampleBerths().then((berths) => [...sampleSpots, ...berths]));
 land.rest = Number(query.get('rest')) || 0;
 land.hasGuest = true;
 Object.assign(window, { sample: { map, land } });

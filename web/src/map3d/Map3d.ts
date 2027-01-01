@@ -28,6 +28,7 @@ import { Spots } from './spots';
 import { yardId, Yards } from './yards';
 import type { Answer, Spot, Order } from './worker';
 import { later, soon, stepsAhead } from './ahead';
+import { tileMetres } from './plans';
 
 // The land in 3D over the normal map. Its camera is always exactly the camera of the map, so signs on the map stay where they are.
 // Far away, only the map is there. Between two steps of the zoom, the land appears and the map tilts.
@@ -132,7 +133,7 @@ export class Map3d {
     this.yards.list = yards;
     this.shapes = { fir: createShape('fir', false, false), leafy: createShape('leafy', false, natureOf(season).isBare) };
     const [x, y] = tileOf(at);
-    const size = (40_075_016.7 * Math.cos((at[1] * Math.PI) / 180)) / 2 ** tileZoom;
+    const size = tileMetres(at[1], tileZoom);
     this.frame = { left: Math.floor(x), top: Math.floor(y), size };
     this.canvas.className = 'land-3d';
     map.getCanvas().after(this.canvas);
@@ -802,7 +803,8 @@ const sites = answer.sites.map((y) => ({ ...y, x: y.x + (answer.x - frame.left) 
 
   private place(key: string, block: Block, picture: ImageBitmap, pixels: number, isNear: boolean): void {
     const [column, row] = key.split(' ').map(Number) as [number, number];
-    const { size, heights, solid, trees } = block;
+    const { heights, solid, trees } = block;
+    const size = this.frame.size / perTile;
     const [x, z] = [column * size, row * size];
     const group = new Group();
     group.position.set(x - this.base.x, 0, z - this.base.z);
