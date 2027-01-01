@@ -193,7 +193,7 @@ func TestWageWaitsForMoney(t *testing.T) {
 	w.onlyMoney()
 	w.wage(1_000*sim.Euro, 2)
 	v := w.flat().Wage
-	if v.Due.Leases == 0 || v.Keeps != v.Due.Leases+sim.WageReserve || v.Days != 28 {
+	if v.Due.Leases == 0 || v.Keeps != v.Due.Leases+sim.WageReserve || v.Days != 120 {
 		t.Fatalf("wage = %+v", v)
 	}
 	told := `SELECT count(*) FROM news WHERE company_id = 1 AND text LIKE 'There was no own wage%'`
@@ -231,7 +231,7 @@ func TestWageWaitsForMoney(t *testing.T) {
 	w.wantBooksInOrder()
 }
 
-// The company keeps just what it really has to pay as long as nobody looks in.
+// The company keeps just what it really has to pay in that time.
 func TestDueIsWhatComes(t *testing.T) {
 	for name, prepare := range map[string]func(w *world){
 		"a leased truck":       func(w *world) { w.acquire("lease", "regional", 1) },
@@ -252,17 +252,147 @@ func TestDueIsWhatComes(t *testing.T) {
 			w.looksIn()
 			w.onlyMoney()
 			due, cash := w.flat().Wage.Due, w.cash()
-			for range 28 {
+			for range sim.WageKeeps {
 				w.passGame(day)
+				w.looksIn()
 			}
 			paid := cash - w.cash()
 			if name == "buildings that earn" {
-				paid += 4 * (earns(sim.Depot, 1) - costs(sim.Depot, 1)) // what they bring does not count
+				paid += 17 * (earns(sim.Depot, 1) - costs(sim.Depot, 1)) // what they bring does not count
 			}
 			if got := due.sum(); got != paid || got == 0 {
 				t.Errorf("%+v is due, and %d was paid", due, paid)
 			}
 		})
+	}
+}
+
+// What was once because of a long absence ends with the next bill.
+func TestWageAfterAnAbsence(t *testing.T) {
+	w := newWorld(t)
+	w.earn(100_000 * sim.Euro)
+	w.looksIn()
+	w.wage(500*sim.Euro, 1)
+	w.onlyMoney()
+	wants := func(money sim.Money, waits string, times int) {
+		t.Helper()
+		v, got := w.flat(), ""
+		if v.Wage.Waits != nil {
+			got = *v.Wage.Waits
+		}
+		if n := w.count(`SELECT count(*) FROM news WHERE text LIKE 'There was no own wage%'`); v.Money != money || got != waits || n != times {
+			t.Errorf("%d private, waits for %q, told %d times, want %d, %q and %d", v.Money, got, n, money, waits, times)
+		}
+	}
+	for range 60 {
+		w.passGame(day)
+	}
+	w.looksIn()
+	wants(2_000*sim.Euro, "away", 0)
+	w.passGame(7 * day)
+	w.looksIn()
+	wants(2_500*sim.Euro, "", 0)
+	w.earn(1_500*sim.Euro - w.cash())
+	w.passGame(7 * day)
+	w.looksIn()
+	wants(2_500*sim.Euro, "money", 1)
+	w.passGame(7 * day)
+	w.looksIn()
+	wants(2_500*sim.Euro, "money", 1)
+	w.earn(10_000 * sim.Euro)
+	w.passGame(7 * day)
+	w.looksIn()
+	wants(3_000*sim.Euro, "", 1)
+}
+
+// What trips cost is only booked when they are over. The company keeps the money for all of them, whatever they bring.
+func TestWageLeavesMoneyForTheTrips(t *testing.T) {
+	w := newWorld(t)
+	w.earn(30_000 * sim.Euro)
+	w.looksIn()
+	w.wage(2_000*sim.Euro, 1)
+	w.passGame(7 * day)
+	var costs sim.Money
+	send := func(o Order, k int) {
+		costs += w.quote(o).Costs.Total()
+		if o.Next {
+			must(t, w.BookAsSeen(t.Context(), w.ours, o, key(k)))
+		} else {
+			must(t, w.Dispatch(t.Context(), w.ours, o, key(k)))
+		}
+	}
+	for i := range 6 {
+		send(Order{TruckID: w.has(w.ours, "longhaul", "kiel"), To: "prague"}, 100+i)
+	}
+	if v := w.flat().Wage; v.Due.Trips != costs || costs == 0 {
+		t.Errorf("for six empty trips, the company keeps %+v, want %d", v, costs)
+	}
+	send(Order{TruckID: 1, FreightID: w.offer("prague", "hamburg", 2_000*sim.Euro, 100*time.Hour, 100*time.Hour)}, 99)
+	send(next(w.offer("hamburg", "prague", 300*sim.Euro, 200*time.Hour, 200*time.Hour)), 98)
+	v := w.flat().Wage
+	if v.Due.Trips != costs || v.Keeps != costs+sim.WageReserve {
+		t.Errorf("for eight trips, the company keeps %+v, want %d", v, costs)
+	}
+	w.earn(v.Keeps + v.Ready - v.Balance - 1)
+	w.looksIn()
+	if v := w.flat(); v.Money != 0 || v.Wage.Ready != 0 {
+		t.Errorf("one cent is missing: %+v", v)
+	}
+	w.clock.advance(40 * time.Hour)
+	w.events()
+	if w.cash() < sim.WageReserve {
+		t.Errorf("after the trips, %d are left", w.cash())
+	}
+}
+
+// A wage that fails stops nothing else of the same look.
+func TestWageThatFails(t *testing.T) {
+	w := newWorld(t)
+	w.stands(1, sim.Depot, 1)
+	w.wage(100*sim.Euro, 1)
+	w.passGame(7 * day)
+	w.exec(`UPDATE yard_books SET is_asleep = true, next_at = $1`, w.clock.now().Add(time.Hour))
+	w.exec(`ALTER TABLE money_transaction ADD CONSTRAINT no_wage CHECK (kind <> 'own_wage') NOT VALID`)
+	w.looksIn()
+	if at := time.UnixMilli(w.home().Books.NextAt); at.After(w.clock.now()) {
+		t.Errorf("the buildings sleep until %v", at)
+	}
+	if v := w.flat(); v.Wage.Ready != 100*sim.Euro || v.Money != 0 {
+		t.Errorf("the wage is gone: %+v", v)
+	}
+	w.exec(`ALTER TABLE money_transaction DROP CONSTRAINT no_wage`)
+	w.looksIn()
+	if v := w.flat(); v.Wage.Ready != 0 || v.Money != 100*sim.Euro {
+		t.Errorf("the wage did not come later: %+v", v)
+	}
+}
+
+// Somebody takes all that he can get for a month, and then never comes again. His company has no income at all. It
+// still pays everything for 30 real days.
+func TestWageLeavesAMonth(t *testing.T) {
+	w := newWorld(t)
+	w.earn(60_000 * sim.Euro)
+	w.acquire("lease", "regional", 10)
+	w.looksIn()
+	w.wage(sim.MostWage, 30)
+	w.onlyMoney()
+	for range 30 {
+		w.clock.advance(24 * time.Hour)
+		w.events()
+		w.looksIn()
+	}
+	left, private := w.cash(), w.flat().Money
+	missed := 0
+	for d := 1; d <= 60 && missed == 0; d++ {
+		w.clock.advance(24 * time.Hour)
+		w.events()
+		if w.count(`SELECT coalesce(sum(missed), 0) FROM lease`) > 0 {
+			missed = d
+		}
+	}
+	t.Logf("at the last look, the company has %s, and %s are private. The first payment is missed after %d real days", euros(left), euros(private), missed)
+	if missed <= 30 || private == 0 {
+		t.Errorf("the first payment is missed after %d real days, want more than 30", missed)
 	}
 }
 
@@ -290,8 +420,8 @@ func TestWageOfSomebodyWhoIsAway(t *testing.T) {
 		paid      sim.Money // when the player comes back
 	}{
 		{"rich", newWorld, 70_000 * sim.Euro, 2_000 * sim.Euro, lease("regional", "longhaul"), 0},
-		{"very rich", newWorld, 100_000 * sim.Euro, 2_000 * sim.Euro, lease("regional", "longhaul"), 8_000 * sim.Euro},
-		{"one truck", newWorld, 40_000 * sim.Euro, 500 * sim.Euro, lease("regional"), 1_000 * sim.Euro},
+		{"very rich", newWorld, 120_000 * sim.Euro, 2_000 * sim.Euro, lease("regional", "longhaul"), 8_000 * sim.Euro},
+		{"one truck", newWorld, 53_500 * sim.Euro, 500 * sim.Euro, lease("regional"), 1_000 * sim.Euro},
 		{"nearly nothing", newWorld, 30_000 * sim.Euro, 2_000 * sim.Euro, lease("regional"), 0},
 		{"many leases", newWorld, 80_000 * sim.Euro, 1_000 * sim.Euro, lease("regional", "regional", "longhaul"), 0},
 		{"a plane and its debt", func(t *testing.T) *world { return newAir(t, LinesOn) }, 140_000 * sim.Euro, 1_000 * sim.Euro, plane, 0},

@@ -16,7 +16,7 @@ func TestHomeInThePage(t *testing.T) {
 	bob.want(200, "", "POST", "/api/signup", signUp("bob_1", "Bob Trans", "berlin"))
 	const models = `[{"kind":"truck","model":"bozena","at":*},{"kind":"van","model":"flea","at":*}]`
 	anna.wantText("GET", "/api/home", nil, `{"kind":"small_flat","city":"prague","address":{"id":"prague-*","name":"*","lon":*,"lat":*},"look":{},"owned":{},"money":0,
-		"wage":{"amount":0,"step":5000,"most":200000,"billsAYear":16,"nextAt":null,"ready":0,"waits":null,"keeps":200000,"reserve":200000,"due":{"leases":0,"people":0,"buildings":0,"debts":0},"days":28,"balance":1000000,"lastWeek":0},
+		"wage":{"amount":0,"step":5000,"most":200000,"billsAYear":16,"nextAt":null,"ready":0,"waits":null,"keeps":200000,"reserve":200000,"due":{"leases":0,"people":0,"buildings":0,"debts":0,"trips":0},"days":120,"balance":1000000,"lastWeek":0},
 		"statement":[],"help":{"bed":{"level":0,"minutes":[660,640,620,600]},"desk":{"level":0,"minutes":[0,3,6,10]},"kitchen":{"level":0,"percent":[0,0.5,1,1.5]}},
 		"memories":{"letters":[{"id":"start","at":*}],"postcards":[],"sights":[],"badges":[],"models":`+models+`}}`)
 

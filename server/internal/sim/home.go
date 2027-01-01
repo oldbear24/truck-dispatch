@@ -10,8 +10,11 @@ const (
 	WageStep = 50 * Euro
 	MostWage = 2_000 * Euro
 
-	// WageReserve is what the company keeps for fuel and the like, besides everything that
-	// it has to pay until nobody gets a wage any more who does not look in again.
+	// WageKeeps is for how many game days a company keeps the money for everything that it
+	// has to pay, and WageReserve is for fuel and the like. At the normal speed, that is
+	// enough for a real month without any income, so nobody loses a vehicle soon because of
+	// a wage.
+	WageKeeps   = 120
 	WageReserve = 2_000 * Euro
 )
 
