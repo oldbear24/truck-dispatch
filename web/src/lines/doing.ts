@@ -2,6 +2,7 @@ import type { Address } from '../address';
 import { clock, plural } from '../format';
 import type { Carrier, Line } from './api';
 import { countBy, pilesAt, strandedAt } from './store';
+import { hasCome, partNow, phaseText } from './phase';
 import { whyItStands } from './stayWords';
 import { isOpenQuestion, kindOf, stopName } from './words';
 
@@ -26,13 +27,14 @@ export function doingOf(line: Line, c: Carrier, now: number): Doing {
   const page: Address = { panel: 'trucks', carrier: c.id };
   const loads = trip?.loads.length ? plural(trip.loads.length, 'load') : 'Empty';
   if (trip && isOpenQuestion(trip.emergency)) return { when: 'Needs you', isBad: true, state: `Stands on its way to ${stopName(line, trip.to)}`, cargo: loads, share: null, next: { text: 'Decide what to do', to: page, isMain: true }, rank: 0 };
-  if (trip && now < trip.departsAt) return { when: clock(trip.departsAt), isBad: false, state: `Leaves ${stopName(line, trip.from)} at ${clock(trip.departsAt)}`, cargo: loads, share: null, next: null, rank: 4 };
+  const part = trip ? partNow(trip.parts, now) : undefined;
+  const phase = trip ? phaseText(line.kind, part, { start: stopName(line, trip.from), goal: stopName(line, trip.endsAt ?? trip.to), hasLoads: trip.loads.length > 0 }) : undefined;
+  if (trip && now < trip.departsAt) return { when: clock(trip.departsAt), isBad: false, state: phase ?? `Leaves ${stopName(line, trip.from)} at ${clock(trip.departsAt)}`, cargo: loads, share: null, next: null, rank: 4 };
   if (trip) {
     const goal = stopName(line, trip.endsAt ?? trip.to);
-    const stay = trip.parts.find((p) => p.startsAt <= now && now < p.endsAt)?.stay;
-    const isThere = now >= (trip.parts.at(-1)?.endsAt ?? Infinity);
+    const stay = part?.stay;
     const arrives = trip.emergency?.goesOnAt && trip.emergency.goesOnAt > now ? `Goes on at ${clock(trip.emergency.goesOnAt)} to ${goal}` : null;
-    const state = isThere ? `Is unloaded at ${goal}` : stay ? whyItStands(stay) : trip.hold ? `Waits before ${goal}` : arrives ?? `${line.kind === 'plane' ? 'Flies' : 'On its way'} to ${goal}`;
+    const state = phase ?? (hasCome(trip.parts, now) ? `Is unloaded at ${goal}` : stay ? whyItStands(stay) : trip.hold ? `Waits before ${goal}` : arrives ?? `${line.kind === 'plane' ? 'Flies' : 'On its way'} to ${goal}`);
     return { when: clock(trip.arrivesAt), isBad: false, state, cargo: loads, share: Math.max(0, Math.min(1, (now - trip.departsAt) / Math.max(1, trip.arrivesAt - trip.departsAt))), next: null, rank: 5 };
   }
   const busy = c.busyUntil && c.busyUntil > now ? c.busyUntil : null;

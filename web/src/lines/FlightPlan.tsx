@@ -18,6 +18,9 @@ import type { Paint } from './look';
 import { PlanePicture } from './PlanePicture';
 import { type Choice, chosenLoads, countBy, countOf, fill, pilesAt, strandedAt } from './store';
 import { useQuote } from './useQuote';
+import { BusyHours } from './BusyHours';
+import { hasTraffic, seen } from './busy';
+import { NextTime } from './NextTime';
 import { WayPart } from './WayPart';
 import { lowName } from './words';
 
@@ -44,6 +47,8 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const [mode, setMode] = useState<string | null>(null);
   /** Whether hired trucks go on at the goal. Null for the choice of the last time. */
   const [goOn, setGoOn] = useState<boolean | null>(null);
+  /** After a refusal, the plan is worked out again, because others can have been quicker. */
+  const [tries, setTries] = useState(0);
   const { run, isBusy: isSending, failure } = useDecision(`line-trip-${carrier.id}`);
   const model = line.models.find((m) => m.id === carrier.model);
   /** After bad weather or a fire, it stands at the other airport, and can fly to both stops from there. */
@@ -57,7 +62,7 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const closesAt = at === null ? Infinity : at - line.closesMs;
   const loads = chosenLoads(piles, choice, closesAt);
   const wish = { loads, departsAt: at, fuelKg, ...(mode && { mode }), ...(goOn !== null && { goOn }), ...(isAlternate && goal && { to: goal.id }) };
-  const { quote, error, isBusy } = useQuote<FlightQuote>(carrier.id, goal ? wish : null, line);
+  const { quote, error, isBusy } = useQuote<FlightQuote>(carrier.id, goal ? wish : null, line, tries);
   // Fuel that the weather does not ask for is only dear. The price of it is the difference to the same flight with the least fuel.
   const isTooMuch = quote !== null && !quote.energy && !troubleAtGoal(quote) && quote.fuel.kg > quote.fuel.leastKg;
   const thrifty = useQuote<FlightQuote>(carrier.id, goal && isTooMuch ? { ...wish, fuelKg: null } : null, line);
@@ -69,7 +74,9 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const canPlan = quote !== null && !quote.why && !isBusy && !isSending;
   const plan = async () => {
     if (!canPlan) return;
-    if (await run([wish, quote.cost], (key) => planTrip(carrier.id, wish, quote.cost, key)) !== undefined) onPlanned();
+    const order = { ...wish, ...seen(quote) };
+    if (await run([order, quote.cost], (key) => planTrip(carrier.id, order, quote.cost, key)) !== undefined) onPlanned();
+    else setTries((n) => n + 1);
   };
   const kg = fuelKg ?? quote?.fuel.leastKg ?? 0;
   const freightKg = Math.round(onBoard.reduce((sum, l) => sum + l.tonnes * 1000, 0));
@@ -97,6 +104,8 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
       )}
 
       <TakeOff at={at} soon={at === null ? quote?.departsAt : undefined} now={now} onChange={setAt} />
+
+      <BusyHours line={line} from={stop.id} to={goal.id} leavesAt={quote?.departsAt} comesAt={quote?.comesAt} hasTraffic={hasTraffic(quote)} now={now} />
 
       <div className="flight-heart">
         <div className="train-stand">
@@ -153,7 +162,7 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
           {quote && quote.late.length > 0 && <div><dt>Late</dt><dd className="is-bad">{plural(quote.late.length, 'order')}</dd></div>}
         </dl>
         <div className="train-foot">
-          {(quote?.why || error || failure) && <div className="train-notes">{(quote?.why || error) && <p className="notice" role="alert">{error ?? sentence(quote!.why!)}</p>}<Failed failure={failure} /></div>}
+          {(quote?.why || error || failure) && <div className="train-notes">{(quote?.why || error) && <p className="notice" role="alert">{error ?? sentence(quote!.why!)}</p>}<NextTime quote={quote} onChoose={setAt} /><Failed failure={failure} /></div>}
           {quote && !quote.why && loads.length === 0 && <p className="is-empty">Nothing is on board, so this flight earns nothing and costs {money(quote.cost)}.</p>}
           {quote?.perLoad != null && <p className="each"><span>Costs for each load</span> <b>{money(quote.perLoad)}</b></p>}
           <button type="button" className={loads.length ? 'action' : 'plain'} aria-disabled={!canPlan} onClick={plan}>{isSending ? 'One moment…' : !quote ? 'Working it out…' : `${loads.length ? 'Ready for take-off' : 'Fly empty'}, ${money(quote.cost)}`}</button>

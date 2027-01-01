@@ -106,7 +106,15 @@ export interface WayQuote {
   /** All choices, each with everything in it. `burns` is what its energy is worth today, and `cost` has only what must be bought. */
   options: { id: string; cost: number; arrivesAt: number; energy: number; burns: number }[];
   /** Where it will stand still, in the order of the trip. */
-  stays: { kind: string; where: string; meters: number; lasts: number; price: number }[];
+  stays: {
+    kind: string; where: string; meters: number; lasts: number; price: number;
+    /** The rest is only there with the traffic of others. */
+    startsAt?: number;
+    /** Whom it waits for: the same id as in the traffic. Null for works, snow, ice and a bridge. */
+    by?: { id: string; kind: string; isPlayer: boolean } | null;
+    /** How many are before it in the queue. */
+    before?: number;
+  }[];
   /** In km/h at the chosen height: more than 0 helps. Only for a plane. */
   wind: number | null;
   /** Only for a boat. */
@@ -227,6 +235,10 @@ export async function getLines(): Promise<Lines | null> {
 
 /** What a trip would be like. Asking changes nothing. */
 export interface LineQuote {
+  /** The next departure with a place among the others, if this one has none. Missing on an older server. */
+  nextAt?: number | null;
+  /** When it is at its goal, before it is unloaded. */
+  comesAt?: number;
   tonnes: number;
   kmh: number;
   cost: number;
@@ -251,7 +263,7 @@ export type BoatQuote = LineQuote & RiverQuote;
 /** A plan for a flight: a quote as for a train, and what a plane has more. */
 export type FlightQuote = LineQuote & AirQuote;
 /** What the player has chosen for a trip. For a plane, `departsAt` can be null for "as soon as everything is loaded", and `fuelKg` for the least fuel. */
-export interface TripWish { loads: readonly number[]; departsAt: number | null; fuelKg?: number | null; /** In the tank at the departure, in the unit of the line. Null for the least. */ fuel?: number | null; /** Only for a plane that stands at the other airport. */ to?: string; /** Only for a boat: at night it lies at anchor, instead of sailing with a second crew. */ atAnchor?: boolean; /** The choice for the way. Without it, the usual one. */ mode?: string; /** Hired trucks bring the loads on from the goal. Without it, as the last time. */ goOn?: boolean }
+export interface TripWish { loads: readonly number[]; departsAt: number | null; fuelKg?: number | null; /** In the tank at the departure, in the unit of the line. Null for the least. */ fuel?: number | null; /** Only for a plane that stands at the other airport. */ to?: string; /** Only for a boat: at night it lies at anchor, instead of sailing with a second crew. */ atAnchor?: boolean; /** The choice for the way. Without it, the usual one. */ mode?: string; /** Hired trucks bring the loads on from the goal. Without it, as the last time. */ goOn?: boolean; /** What the player has seen. If it gets much later because of others, the server asks again. */ arrivesAt?: number }
 export const quoteTrip = (carrier: number, wish: TripWish) => request<LineQuote>(`/api/carriers/${carrier}/quote`, wish);
 export const planTrip = (carrier: number, wish: TripWish, price: number, key: string) => request<unknown>(`/api/carriers/${carrier}/trips`, { key, ...wish, price });
 export const cancelTrip = (carrier: number, key: string) => request<unknown>(`/api/carriers/${carrier}/trips/cancel`, { key });

@@ -15,6 +15,9 @@ import { Piles } from './Piles';
 import type { Paint } from './look';
 import { type Choice, chosenLoads, countBy, fill, type Pile, pilesAt } from './store';
 import { useQuote } from './useQuote';
+import { BusyHours } from './BusyHours';
+import { hasTraffic, seen } from './busy';
+import { NextTime } from './NextTime';
 import { WayPart } from './WayPart';
 import { becauseText, changeText, lastToLeave, levelName, mostOn, needs, riverTexts, sureText } from './waterWords';
 import { lowName } from './words';
@@ -40,6 +43,10 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const [mode, setMode] = useState<string | null>(null);
   /** Whether hired trucks go on at the goal. Null for the choice of the last time. */
   const [goOn, setGoOn] = useState<boolean | null>(null);
+  /** After a refusal, the plan is worked out again, because others can have been quicker. */
+  const [tries, setTries] = useState(0);
+  /** A free time that the server has offered, instead of the beginning of a day. */
+  const [at, setAt] = useState<number | null>(null);
   const { run, isBusy: isSending, failure } = useDecision(`line-trip-${carrier.id}`);
   const model = line.models.find((m) => m.id === carrier.model);
   const stop = line.stops.find((s) => s.id === carrier.stop);
@@ -48,14 +55,14 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const days = water ? [water.today, ...water.next] : [];
   const startsAt = days[day]?.startsAt;
   // A little after the day has begun, so that it is surely the water of that day. In whole minutes, so the plan is not asked for again with each second.
-  const departsAt = day > 0 && startsAt !== undefined ? Math.ceil(Math.max(startsAt, now + line.closesMs) / 60_000 + 1) * 60_000 : null;
+  const departsAt = at !== null && at - line.closesMs > now ? at : day > 0 && startsAt !== undefined ? Math.ceil(Math.max(startsAt, now + line.closesMs) / 60_000 + 1) * 60_000 : null;
   const piles = stop ? pilesAt(line, stop.id) : [];
   const closesAt = departsAt === null ? Infinity : departsAt - line.closesMs;
   const loads = chosenLoads(piles, choice, closesAt);
   const wish = { loads, departsAt, ...(mode && { mode }), ...(goOn !== null && { goOn }), ...(line.energy && { fuel }), ...(carrier.crew && { atAnchor }) };
   // The player sees both ways through the night side by side. Each has its own question, so no answer ever stands at the other one.
-  const sails = useQuote<BoatQuote>(carrier.id, goal ? { ...wish, ...(carrier.crew && { atAnchor: false }) } : null, line);
-  const sleeps = useQuote<BoatQuote>(carrier.id, goal && carrier.crew ? { ...wish, atAnchor: true } : null, line);
+  const sails = useQuote<BoatQuote>(carrier.id, goal ? { ...wish, ...(carrier.crew && { atAnchor: false }) } : null, line, tries);
+  const sleeps = useQuote<BoatQuote>(carrier.id, goal && carrier.crew ? { ...wish, atAnchor: true } : null, line, tries);
   const { quote, error, isBusy } = atAnchor ? sleeps : sails;
   if (!stop || !goal || !model?.water || !water) return null;
 
@@ -68,7 +75,9 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const canPlan = quote !== null && !quote.why && !isBusy && !isSending;
   const plan = async () => {
     if (!canPlan) return;
-    if (await run([wish, quote.cost], (key) => planTrip(carrier.id, wish, quote.cost, key)) !== undefined) onPlanned();
+    const order = { ...wish, ...seen(quote) };
+    if (await run([order, quote.cost], (key) => planTrip(carrier.id, order, quote.cost, key)) !== undefined) onPlanned();
+    else setTries((n) => n + 1);
   };
   const fillTo = (maxTonnes: number) => setChoice(fill(piles, { maxLoads: model.maxLoads, maxTonnes, emptyTonnes: 0 }, closesAt));
   const safe = quote?.water?.safeTonnes;
@@ -79,7 +88,9 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
         <p className="hint">{names.city(stop.city)}, {stop.name} to {names.city(goal.city)}, {goal.name}. {kilometres(line.meters)}, {line.stops[0] === stop ? 'with the current' : 'against the current'}</p>
       </header>
 
-      <Days water={water} model={model.id} chosen={day} piles={piles} closesMs={line.closesMs} now={now} onChoose={setDay} />
+      <Days water={water} model={model.id} chosen={day} piles={piles} closesMs={line.closesMs} now={now} onChoose={(d) => { setDay(d); setAt(null); }} />
+
+      <BusyHours line={line} from={stop.id} to={goal.id} leavesAt={quote?.departsAt} comesAt={quote?.comesAt} hasTraffic={hasTraffic(quote)} now={now} />
 
       <div className="flight-heart">
         <div className="train-stand">
@@ -119,7 +130,7 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
           {quote && quote.late.length > 0 && <div><dt>Late</dt><dd className="is-bad">{plural(quote.late.length, 'order')}</dd></div>}
         </dl>
         <div className="train-foot">
-          {(quote?.why || error || failure) && <div className="train-notes">{(quote?.why || error) && <p className="notice" role="alert">{error ?? sentence(quote!.why!)}</p>}<Failed failure={failure} /></div>}
+          {(quote?.why || error || failure) && <div className="train-notes">{(quote?.why || error) && <p className="notice" role="alert">{error ?? sentence(quote!.why!)}</p>}<NextTime quote={quote} onChoose={setAt} /><Failed failure={failure} /></div>}
           {quote && !quote.why && loads.length === 0 && <p className="is-empty">Nothing is on board, so this trip earns nothing and costs {money(quote.cost)}.</p>}
           {quote?.perLoad != null && <p className="each"><span>Costs for each load</span> <b>{money(quote.perLoad)}</b></p>}
           <button type="button" className={loads.length ? 'action' : 'plain'} aria-disabled={!canPlan} onClick={plan}>{isSending ? 'One moment…' : !quote ? 'Working it out…' : `${loads.length ? 'Start this trip' : 'Go empty'}, ${money(quote.cost)}`}</button>
