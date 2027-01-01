@@ -18,7 +18,10 @@ func (w *world) real() {
 	for i, l := range w.Game.lines {
 		usual, err := w.anyLine(l.id)
 		w.ok(err)
-		w.Game.lines[i] = usual.withPlaces()
+		if usual = usual.withPlaces(); w.Game.isLineTest && usual.kind.Water != nil {
+			usual.kind.Way.Quick = quickTestBoats
+		}
+		w.Game.lines[i] = usual
 	}
 }
 

@@ -177,8 +177,14 @@ func TestTwoPlanesWantTheSameSlot(t *testing.T) {
 
 // Everything for which a trip waits is among the movements that everybody sees, at that place and at that time.
 func TestOneSeesWhatOneWaitsFor(t *testing.T) {
+	for name, mode := range map[string]LinesMode{"usual": LinesOn, "a test game": LinesTest} { // there, all boats are quicker
+		t.Run(name, func(t *testing.T) { seesWhatOneWaitsFor(t, mode) })
+	}
+}
+
+func seesWhatOneWaitsFor(t *testing.T, mode LinesMode) {
 	w := newLines(t)
-	w.again(LinesOn)
+	w.again(mode)
 	w.real()
 	ctx := t.Context()
 	kinds := map[string]int{}
@@ -230,6 +236,9 @@ func TestOneSeesWhatOneWaitsFor(t *testing.T) {
 		}
 	}
 	t.Logf("stops: %v", kinds)
+	if kinds[sim.StayOncoming] == 0 || kinds[sim.StayPassing] == 0 || kinds[sim.StayQueue] == 0 {
+		t.Error("that was too quiet")
+	}
 }
 
 // The movements have no gaps, no two planes are on a runway at once, and nobody learns the plan of somebody else.
