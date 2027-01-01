@@ -386,8 +386,7 @@ export class YardScene {
     camera.updateProjectionMatrix();
     target.position.set(...targetOf(plan));
     this.vehicles.setPlan(plan);
-    // Nobody clears the snow on the land of a line.
-    setGround(plan.middle ? { left: 1e4, back: 1e4 } : plan);
+    setGround(plan.middle ? null : plan);
   }
 
   /** Builds what stands on the plots. Returns false when nothing has changed there. */

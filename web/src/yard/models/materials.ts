@@ -65,7 +65,10 @@ const weather = /* glsl */ `
       // People and wheels have pressed the snow down in the street and in the yard, so that it is darker there.
       float inStreet = step(lane, ${glsl(streetHalf - (street.z - street.near))});
       float inYard = step(uYard.x, vPlace.x) * step(vPlace.x, ${glsl(right - 0.4)}) * step(uYard.y, vPlace.z) * step(vPlace.z, ${glsl(front - 0.4)});
-      float pressed = max(0.8 * inYard, inStreet);
+      // The land of a line has neither a street nor a gate at these places, see setGround.
+      float hasStreet = step(uYard.x, 5000.0);
+      tracks *= hasStreet;
+      float pressed = max(0.8 * inYard, inStreet) * hasStreet;
       white = mix(white, vec3(0.37, 0.42, 0.5) * (0.85 + 0.3 * patches), pressed);
       snow *= 1.0 - tracks * (0.8 - 0.25 * patches) - 0.12 * pressed;
     }
@@ -227,8 +230,8 @@ export function under({ lamps: amount, snow, wet, sky }: Outdoors, draw: () => v
   }
 }
 
-/** Tells the snow how far the yard reaches. */
-export const setGround = ({ left, back }: Pick<YardPlan, 'left' | 'back'>): void => void outdoors.uYard.value.set(left + 0.4, back + 0.4);
+/** Tells the snow how far the yard reaches. Null for the land of a line, where nobody has driven through the snow. */
+export const setGround = (plan: Pick<YardPlan, 'left' | 'back'> | null): void => void (plan ? outdoors.uYard.value.set(plan.left + 0.4, plan.back + 0.4) : outdoors.uYard.value.set(1e4, 1e4));
 
 /** Frees what the materials hold on the graphics card. They can be used again afterwards. */
 export function freeMaterials(): void {

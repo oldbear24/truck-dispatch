@@ -35,7 +35,7 @@ export function createLandTown(kind: LandKind, size: YardSize, nature: Nature): 
   if (kind === 'boat') {
     b.box([1300, 0.2, 650], [0, -0.3, -325], nature.grass, matt);
     b.box([1300, 0.2, 560], [0, -0.3, 370], nature.grass, matt);
-    b.box([1300, 0.2, 96], [0, -2.3, 45], '#3d6a80', { gloss: 0.85 });
+    b.box([1300, 0.2, 96], [0, -2.3, 45], '#3d6a80', { gloss: 0.85, isDry: true }); // no snow lies on a river
     b.box([1300, 2.6, 1], [0, -2.6, -0.4], '#838c93', matt);
     b.box([1300, 1.9, 3], [0, -2.2, 89], '#8d8a78', matt);
     for (const s of [-1, 1]) for (let x = wide / 2 + 9; x < wide / 2 + 90; x += 16) bollard(b, [s * x, 0, -1]);

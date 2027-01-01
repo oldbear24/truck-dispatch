@@ -45,7 +45,9 @@ import { titleOf } from '../trailers/words';
 import { TruckSign, VehicleName } from '../TruckSign';
 import type { Free } from '../yard/framing';
 import type { BuildingLevel, PlotView } from '../yard/plots';
-import { YardView } from '../yard/YardView';
+import { hourOf } from '../yard/light';
+import { lightFor } from '../yard/outside';
+import { ground, YardView } from '../yard/YardView';
 import { type DecorSlot, decorSlots, type YardLook } from '../yard/decor/catalogue';
 import { slotsIn } from '../yard/decor/rules';
 import type { Company } from '../yard/models/decor';
@@ -146,6 +148,8 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
   const visited = visit === undefined ? null : guest.yard;
   const lands = useMemo(() => ownLands(cards.lines?.lines), [cards.lines]);
   const own = visit === undefined ? lands.find((o) => o.stop.id === last.current.stop) ?? null : null;
+  // The yard takes long to build, so nobody builds it only until the lines are there.
+  const isComing = visit === undefined && last.current.stop !== undefined && !cards.lines;
   const openSpot = (!isDecor && own?.land.places.find((p) => p.place === last.current.spot)) || null;
   const [trySpot, setTrySpot] = useState<{ kind: string; level: BuildingLevel; site: null } | null>(null);
   const city = visited?.city ?? own?.stop.city ?? yard?.city ?? homeCity;
@@ -200,7 +204,7 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
   return (
     <section ref={panel} className={isShown ? 'panel home' : 'panel home is-resting'} aria-label="Home" data-panel="home" tabIndex={-1}>
       {/* Only one of them is there, because both have the same lamps, the same weather and the same workers. */}
-      {own ? (
+      {isComing ? <div className="yard" style={{ background: ground(lightFor(hourOf(gameTime), outside)) }} /> : own ? (
         <LandView key={own.land.id} kind={own.line.kind} size={own.land.size} gameTime={gameTime} outside={outside} free={free} company={company} isPaused={!isShown} openSpot={openSpot?.place ?? null} spots={spots} standing={atLand} look={(isDecor ? landDraft : own.land.look) ?? undefined} openSlot={isDecor && slot && slot in decorSlots ? (slot as DecorSlot) : null}
           {...(isDecor && { onSelectSlot: (s: DecorSlot) => go({ ...landHome(own.stop.id), isDecor: true, slot: s }) })}
           onSelect={(spot) => go({ ...landHome(own.stop.id), ...(openSpot?.place !== spot && { spot }) })} onCarrier={(carrier) => go({ panel: 'trucks', line: own.line.id, carrier })} />
