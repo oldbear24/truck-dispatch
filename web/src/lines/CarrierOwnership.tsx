@@ -30,7 +30,7 @@ export function CarrierOwnership({ line, carrier, balance, onSay }: { line: Line
     void reloadLines();
   };
   return (
-    <section className="line-card ownership" aria-label={lease ? 'Leased' : 'Yours'}>
+    <section className="ownership" aria-label={lease ? 'Leased' : 'Yours'}>
       <h3>{lease ? 'Leased' : 'Yours'}</h3>
       {lease ? (
         <>

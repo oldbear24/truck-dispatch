@@ -13,7 +13,7 @@ export function TankPart({ line: { energy }, carrier: { tank } }: { line: Line; 
   if (!tank || !energy) return null;
   const text = (n: number) => energyAmount(n, energy.unit);
   return (
-    <section className="line-card" aria-label="Tank">
+    <section className="tank-part" aria-label="Tank">
       <h3>Tank</h3>
       <Gauge label="Now" litres={tank.amount} tank={tank.size} text={text} />
       <p className="hint">A full tank is {text(tank.size)}.</p>
@@ -28,7 +28,7 @@ export function CareShort({ line, carrier }: { line: Line; carrier: Carrier }) {
   const worst = Math.min(...Object.values(parts));
   const list = listText(due.map((p) => (p === 'check' ? 'the check' : partOf(line.kind, p).low)));
   return (
-    <section className="line-card" aria-label="Care">
+    <section className="care-part" aria-label="Care">
       <h3>Care</h3>
       <div className="care-short">
         {due.length > 0 ? <StateMark state={stateOf(worst) === 'worn' ? 'worn' : 'soon'} /> : <Icon name="wrench" />}

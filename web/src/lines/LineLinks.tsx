@@ -1,23 +1,21 @@
 import { useNames } from '../cities';
-import { money, plural } from '../format';
+import { money } from '../format';
 import { Icon } from '../Icon';
 import { Link } from '../Link';
 import './lines.css';
 import { useLines } from './useLines';
-import { kindOf } from './words';
+import { kindOf, usualOf } from './words';
 
-/** The way to the own trains for somebody who looks for them where the vehicles are. Nothing where the server has none. */
+/** For somebody who looks for trains, planes and boats where the vehicles are, and has none of a kind yet: the way to the dealer. */
 export function LineLinks() {
   const lines = useLines();
   const names = useNames();
-  return lines?.lines.map((line) => {
+  return lines?.lines.filter((l) => l.carriers.length === 0).map((line) => {
     const { name, low, icon } = kindOf[line.kind];
-    const own = line.carriers.length;
-    const price = Math.min(...line.models.map((m) => m.price));
     return (
-      <Link key={line.id} to={{ panel: 'freight', line: line.id }} className="line-link">
+      <Link key={line.id} to={{ panel: 'trucks', isDealer: true, model: usualOf(line).id }} className="line-link">
         <Icon name={icon} />
-        <span><b>{name}s: {names.city(line.stops[0].city)} to {names.city(line.stops[1].city)}</b><small>{own > 0 ? `You have ${plural(own, low)}` : `Buy your first ${low} for ${money(price)}`}</small></span>
+        <span><b>{name}s: {names.city(line.stops[0].city)} to {names.city(line.stops[1].city)}</b><small>Get your first {low}, from {money(Math.min(...line.models.map((m) => m.price)))} on</small></span>
       </Link>
     );
   });

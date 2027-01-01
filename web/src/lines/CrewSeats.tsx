@@ -17,7 +17,7 @@ export function CrewSeats({ line, carrier, now }: { line: Line; carrier: Carrier
   if (!carrier.crew) return null;
   const aboard = carrier.trip?.crew;
   return (
-    <section className="line-card" aria-label="Crew">
+    <section className="crew-seats" aria-label="Crew">
       <h3>{aboard && carrier.trip?.state === 'underway' ? 'On board' : 'Crew'}</h3>
       <ul className="seats">
         {(aboard ?? carrier.crew).map((s) => <SeatLine key={s.seat} line={line} carrier={carrier} seat={s} crew={crew} now={now} />)}

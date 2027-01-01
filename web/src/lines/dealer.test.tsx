@@ -6,7 +6,7 @@ import { CarrierDeal, CarrierModels } from './CarrierDeal';
 import { CarrierOwnership } from './CarrierOwnership';
 import type { OfferedCarrier } from './dealerApi';
 import { aboutCarrier, besideOwn, carrierFacts, goneCarrierText, newCarrierText, numbersOf } from './dealerWords';
-import { hasDealer, isCarrierModel, usualOf } from './words';
+import { isCarrierModel, usualOf } from './words';
 
 const usual = { main: '#4d9a3c', second: '#f3e6c3', scheme: 'band', extras: [] } as const;
 const rail = (n: number, more: Partial<OfferedCarrier> = {}): OfferedCarrier => ({
@@ -58,8 +58,8 @@ describe('a model at the dealer', () => {
 
   it('is never mistaken for a truck', () => expect(['rail_0', 'air_2', 'river_old', 'bozena', 'ox', 'railway'].map(isCarrierModel)).toEqual([true, true, true, false, false, false]));
 
-  it('is only there with a server that has more than one', () => {
-    expect([hasDealer(line), hasDealer({ models: [line.models[0]!] }), usualOf(line).id, usualOf({ models: [{ id: 'x' }] as Line['models'] }).id]).toEqual([true, false, 'rail_1', 'x']);
+  it('is the one in the middle, if the player has not chosen yet', () => {
+    expect([usualOf(line).id, usualOf({ models: [{ id: 'x' }] as Line['models'] }).id]).toEqual(['rail_1', 'x']);
   });
 });
 

@@ -10,7 +10,6 @@ import type { Crew } from '../hooks/usePeople';
 import { Icon } from '../Icon';
 import { CarrierDeal, CarrierModels } from '../lines/CarrierDeal';
 import { getCarrierDealer, type OfferedCarrier } from '../lines/dealerApi';
-import { LineLinks } from '../lines/LineLinks';
 import { useLines } from '../lines/useLines';
 import { isCarrierModel } from '../lines/words';
 import { Link } from '../Link';
@@ -66,7 +65,6 @@ export function Dealer({ chosen, isPhone, fleet, balance, crew, speed, market, h
       <button type="button" className="quiet way-back" onClick={() => leave({ panel: 'trucks' })}><Icon name="back" />Your vehicles</button>
       <h2>Get another vehicle</h2>
       {balance !== null && <p className="hint">You have {money(balance)} in the bank.</p>}
-      {!carriers && <LineLinks />}
       {used && <AdsLink ads={used} />}
       {error && <Trouble what="The dealer" isOld={data !== null} error={error} onRetry={reload} />}
       {!data && !error && <p className="hint" role="status">Opening the gate of the dealer…</p>}

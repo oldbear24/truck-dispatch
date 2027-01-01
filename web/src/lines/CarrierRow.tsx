@@ -21,3 +21,20 @@ export function CarrierRow({ line, carrier, now }: { line: Line; carrier: Carrie
     </li>
   );
 }
+
+/** The same in the list of the vehicles. There is no button, because it stands beside the list. */
+export function CarrierListRow({ line, carrier, now, isChosen }: { line: Line; carrier: Carrier; now: number; isChosen: boolean }) {
+  const { when, isBad, state, cargo, share } = doingOf(line, carrier, now);
+  return (
+    <li>
+      <Link to={{ panel: 'trucks', line: line.id, carrier: carrier.id }} data-choice={`carrier-${carrier.id}`} aria-current={isChosen || undefined}>
+        <CarrierSign kind={line.kind} number={carrier.number} />
+        <span className="called">{nameOf(line.kind, carrier)}</span>
+        <span className={isBad ? 'when is-bad' : 'when'}>{when}</span>
+        <span className="state">{state}</span>
+        <span className="cargo">{cargo}</span>
+        {share !== null && <span className="progress"><i style={{ transform: `scaleX(${share})` }} /></span>}
+      </Link>
+    </li>
+  );
+}

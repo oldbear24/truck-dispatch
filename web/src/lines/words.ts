@@ -46,13 +46,6 @@ export const goodsOf = ({ cargo, loads, tonnes }: Pick<LineOrder, 'cargo' | 'loa
 
 /** What the switch in the bar says: "Train", and "Trains" as soon as there is more. With the switch of an admin, there is no room for a longer one. */
 export const linesName = ([first, ...more]: readonly Pick<Line, 'kind'>[]): string => `${kindOf[first?.kind ?? 'train'].name}${more.length ? 's' : ''}`;
-/** A few words about all of one kind, for the tab. */
-export function stateText({ kind, carriers }: Pick<Line, 'kind' | 'carriers'>): string {
-  const { low } = kindOf[kind];
-  const away = carriers.filter((c) => c.trip?.state === 'underway').length;
-  return !carriers.length ? `no ${low} yet` : `${plural(carriers.length, low)}${away ? `, ${away} on the way` : ''}`;
-}
-
 /** What the player can choose after something has happened, and what that means. */
 export function choiceText({ id, endsAt }: Emergency['choices'][number], line: Pick<Line, 'stops' | 'alternate'>): string {
   switch (id) {
@@ -127,9 +120,16 @@ export function lineNews(before: readonly Line[], now: readonly Line[]): Text[] 
   return news;
 }
 
-/** The dealer of the trucks sells them. An older server has only one model of each kind, and sells it on the page of the line. */
-export const hasDealer = ({ models }: Pick<Line, 'models'>): boolean => models.length > 1;
 /** The one in the middle, which is right for most companies. */
 export const usualOf = ({ models }: Pick<Line, 'models'>): Line['models'][number] => models.find((m) => m.id.endsWith('_1')) ?? models[0]!;
 /** Whether a name in an address is that of a train, a plane or a boat, also before the dealer has told it. */
 export const isCarrierModel = (id: string): boolean => /^(rail|air|river)_/.test(id);
+
+/** A carrier by its number, with its line. */
+export function carrierIn(lines: { lines: readonly Line[] } | null, id: number | undefined): { line: Line; carrier: Carrier } | undefined {
+  for (const line of lines?.lines ?? []) {
+    const carrier = line.carriers.find((c) => c.id === id);
+    if (carrier) return { line, carrier };
+  }
+  return undefined;
+}

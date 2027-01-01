@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Carrier, CarrierTrip, Emergency, Line, LineLoad, LineOrder } from './api';
 import { lineName, whatText } from '../panels/Bank';
-import { chosenLoads, countBy, fill, loadsBy, pilesAt, rowsOf } from './store';
+import { chosenLoads, countBy, fill, loadsBy, pilesAt } from './store';
 import { countsOf, lastAt, lineNews, questions } from './words';
 
 const load = (id: number, state: LineLoad['state'], more: Partial<LineLoad> = {}): LineLoad => ({ id, state, by: null, freightId: null, carrier: null, arrivesAt: null, ...more });
@@ -38,28 +38,6 @@ describe('the loads for a train', () => {
     expect(filled(20, 720)).toHaveLength(5);
     // Each load has 38 t with its wagon.
     expect(filled(20, 100)).toEqual([21, 22]);
-  });
-});
-
-describe('the offers of a stop', () => {
-  const offer = (id: number, from = 'a') => order(id, 0, [], { state: 'open', from });
-  const line = (offers: LineOrder[], mine: LineOrder[] = []) => ({ offers, orders: mine });
-  const first = rowsOf([], line([offer(7), offer(8), offer(9), offer(5, 'b')]), 'a');
-
-  it('stay in their places when one is taken and another one comes', () => {
-    expect(first.map((o) => o.id)).toEqual([7, 8, 9]);
-    const after = rowsOf(first, line([offer(6), offer(8), offer(9)], [{ ...offer(7), state: 'taken' }]), 'a');
-    expect(after.map((o) => o.id)).toEqual([7, 8, 9, 6]);
-  });
-
-  it('go when they are over, or when somebody else has them', () => {
-    expect(rowsOf(first, line([offer(9)]), 'a').map((o) => o.id)).toEqual([9]);
-  });
-
-  it('are the same list if nothing is new', () => {
-    const same = [offer(7), offer(8)];
-    const rows = rowsOf([], line(same), 'a');
-    expect(rowsOf(rows, line(same), 'a')).toBe(rows);
   });
 });
 

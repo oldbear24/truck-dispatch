@@ -252,7 +252,6 @@ export const quoteTrip = (carrier: number, wish: TripWish) => request<LineQuote>
 export const planTrip = (carrier: number, wish: TripWish, price: number, key: string) => request<unknown>(`/api/carriers/${carrier}/trips`, { key, ...wish, price });
 export const cancelTrip = (carrier: number, key: string) => request<unknown>(`/api/carriers/${carrier}/trips/cancel`, { key });
 export const chooseWay = (carrier: number, choice: string, price: number, key: string) => request<unknown>(`/api/carriers/${carrier}/choice`, { key, choice, price });
-export const buyCarrier = (line: Line['id'], model: string, stop: string, price: number, key: string) => request<unknown>(`/api/lines/${line}/carriers`, { key, model, stop, price });
 export const takeOrder = (order: number, key: string) => request<unknown>(`/api/line-orders/${order}/take`, { key });
 export const giveOrderBack = (order: number, price: number, key: string) => request<unknown>(`/api/line-orders/${order}/give-back`, { key, price });
 export const hireTrucks = (loads: readonly number[], price: number, key: string) => request<unknown>('/api/line-loads/hire', { key, loads, price });
