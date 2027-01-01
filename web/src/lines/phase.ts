@@ -39,7 +39,8 @@ export function phaseText(kind: Line['kind'], part: LinePart | undefined, { star
     case 'boarding':
     case 'loading': return hasLoads ? `Is loaded at ${start}` : `Gets ready at ${start}`;
     case 'taxiOut': return 'Drives to the runway';
-    case 'queue': return part.before === undefined ? undefined : `${ordinal(part.before + 1)} in line for the take-off`;
+    case 'landsFirst': return 'Lands first, because of the engine fire';
+    case 'queue': return part.before === undefined || part.stay?.by?.landsFirst ? undefined : `${ordinal(part.before + 1)} in line for the take-off`;
     case 'takeOff': return `Takes off at ${start}`;
     case 'climb': return `Climbs, on its way to ${goal}`;
     case 'descent': return `Comes down to ${goal}`;
@@ -49,12 +50,15 @@ export function phaseText(kind: Line['kind'], part: LinePart | undefined, { star
     case 'unloading': return `Is unloaded at ${goal}`;
     case 'shallow': return 'Waits in low water, and a second boat takes some loads';
     case 'anchor': return kind === 'boat' ? 'Lies at anchor for the night' : undefined;
+    // One that the page does not know yet: the lists say that it is on its way
     default: return undefined;
   }
 }
 
 /** The same for a whole trip, with the reason for a wait. These words are everywhere: in the lists, on its page, on the board and in the ride. */
 export function doesNow(line: Line, trip: CarrierTrip, now: number): string | undefined {
-  const part = partNow(trip.parts, now);
+  let part = partNow(trip.parts, now);
+  // Until it is on the ground, that says more than its approach
+  if (part && (part.phase === 'approach' || part.phase === 'landing')) part = trip.parts.find((p) => p.phase === 'landsFirst') ?? part;
   return phaseText(line.kind, part, { start: stopName(line, trip.from), goal: stopName(line, trip.endsAt ?? trip.to), hasLoads: trip.loads.length > 0 }) ?? (part?.stay ? whyItStands(part.stay) : undefined);
 }
