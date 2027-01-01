@@ -237,7 +237,6 @@ type HireViews struct {
 	Last  HireView `json:"last"`
 
 	Beside *HireView `json:"beside,omitempty"` // from the airport beside the line to the customer. Not there on the ground.
-	Brno   *HireView `json:"brno,omitempty"`   // the same under its old name, until no page reads it any more
 }
 
 type HireView struct {
@@ -539,7 +538,6 @@ func (g *Game) lineOrderViews(ctx context.Context, q querier, companyID int64, w
 			cargo := sim.CargoByID(v.Cargo)
 			if l.alternate != nil {
 				v.Hire.Beside = new(offer(elseLeg))
-				v.Hire.Brno = v.Hire.Beside
 			}
 			if l.kind.ID == sim.Train.ID {
 				v.Wagon = new(sim.WagonFor(cargo))
