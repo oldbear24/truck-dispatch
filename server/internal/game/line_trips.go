@@ -102,6 +102,9 @@ func scanCarrierTrip(row pgx.CollectableRow) (t carrierTrip, err error) {
 	err = row.Scan(&t.id, &t.carrierID, &t.companyID, &t.line, &t.model, &t.from, &t.to, &t.state, &t.departs, &drive, &unload, &t.arrives, &t.tonnes, &cost, &t.strikes, &t.asked, &t.until, &t.choice, &t.goesOn, &t.endsAt, &t.why, &t.fuel, &wait, &t.near, &t.hold, &t.clears, &t.isClear, &t.needs, &t.bought, &energy, &t.part, &t.isWorn, &t.mode, &t.stays, &t.atAnchor, &stood, &t.bringsOn, &t.legs)
 	t.drive, t.unload, t.cost, t.wait = ms(drive), ms(unload), sim.Money(cost), ms(wait)
 	t.energyCost, t.stood = sim.Money(energy), ms(stood)
+	if len(t.legs) == 0 {
+		t.legs = nil // as a trip from before
+	}
 	return t, err
 }
 

@@ -46,11 +46,14 @@ func (g *Game) wakeWorker() {
 func (g *Game) Run(ctx context.Context) {
 	var background sync.WaitGroup
 	defer background.Wait()
-	background.Go(func() { g.lookForWays(ctx) })
-	background.Go(func() { g.watchNextLoads(ctx) })
-	background.Go(func() { g.keepRoadMap(ctx) })
+	beside := func(what string, work func(ctx context.Context)) {
+		background.Go(func() { guard(ctx, what, beginsAgain, work) })
+	}
+	beside("ways", g.lookForWays)
+	beside("next loads", g.watchNextLoads)
+	beside("road map", g.keepRoadMap)
 	if g.HasLines() {
-		background.Go(func() { g.learnLineRoads(ctx) })
+		beside("roads of the lines", g.learnLineRoads)
 	}
 	for first := true; ctx.Err() == nil; first = false {
 		n, err := g.ProcessDue(ctx)
@@ -64,7 +67,7 @@ func (g *Game) Run(ctx context.Context) {
 		if first {
 			// Not earlier: a market that opens with only one known road would
 			// send all its loads along it.
-			background.Go(func() { g.LearnRoads(ctx); g.keepLookingForStops(ctx) })
+			beside("roads and stops", func(ctx context.Context) { g.LearnRoads(ctx); g.keepLookingForStops(ctx) })
 		}
 		timer := time.NewTimer(g.untilNext(ctx))
 		select {
@@ -416,37 +419,40 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 			id, err.Error(), g.now().Add(retryDelay))
 		return err == nil, err
 	}
-	if onLine != 0 || newOffers {
-		g.tellLines(onLine)
-	}
-	if hasOpened {
-		if err := g.afterOpening(ctx); err != nil {
-			return true, err
+	// The event is done. Whatever goes wrong now must not stop the server, either.
+	return true, caught(fmt.Sprintf("what follows event %d", id), func() error {
+		if onLine != 0 || newOffers {
+			g.tellLines(onLine)
 		}
-	}
-	if isPublic {
-		if err := g.loadTrouble(ctx); err != nil {
-			return true, err
-		}
-		if _, err := g.loadClosures(ctx); err != nil {
-			return true, err
-		}
-		g.OnTruckChange(0)
-	}
-	if owner != 0 {
-		g.OnNextChange(owner, changed)
-		if inYards {
-			if isOnMap {
-				if err := g.mapHasChanged(ctx); err != nil {
-					return true, err
-				}
+		if hasOpened {
+			if err := g.afterOpening(ctx); err != nil {
+				return err
 			}
-			g.tellYardLoads(ctx, owner)
 		}
-	} else if changed != 0 {
-		g.OnTruckChange(changed)
-	}
-	return true, nil
+		if isPublic {
+			if err := g.loadTrouble(ctx); err != nil {
+				return err
+			}
+			if _, err := g.loadClosures(ctx); err != nil {
+				return err
+			}
+			g.OnTruckChange(0)
+		}
+		if owner != 0 {
+			g.OnNextChange(owner, changed)
+			if inYards {
+				if isOnMap {
+					if err := g.mapHasChanged(ctx); err != nil {
+						return err
+					}
+				}
+				g.tellYardLoads(ctx, owner)
+			}
+		} else if changed != 0 {
+			g.OnTruckChange(changed)
+		}
+		return nil
+	})
 }
 
 // endSegment moves a trip to its next stage, or completes it. It returns the
