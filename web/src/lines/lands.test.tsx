@@ -6,6 +6,7 @@ import { lineName } from '../panels/Bank';
 import { BooksPart } from '../yards/Books';
 import { newsOf, remember } from '../yards/useYardNews';
 import { newsText, offersFor } from '../yards/words';
+import { landSlots } from '../yard/decor/landSpots';
 import { carrierSize, landOrder, landPlans, landYards, sitesOf, standsFor } from '../yard/landPlan';
 import type { Line } from './api';
 import { spotText } from './LandView';
@@ -15,7 +16,7 @@ import { LandCard } from './LandCard';
 import { everyLand, landsOnMap } from './landMap';
 import { freeStops, NewLineLand } from './LandPart';
 import { InWorks, Saved } from './LandPlot';
-import { craneText, grownOf, landBuilding, landFacts, landGround, landSlots, officeText, ownLands, spotName, worksAt } from './landWords';
+import { craneText, grownOf, landBuilding, landFacts, landGround, officeText, ownLands, spotName, worksAt } from './landWords';
 
 const place = (name: string, kind: string | null = null, more: Partial<LandPlace> = {}): LandPlace => ({ place: name, kind, level: kind ? 1 : 0, site: null, back: kind ? [{ amount: 100, until: null }] : null, ...more });
 const land = (more: Partial<Land> = {}): Land => ({ id: 3, stop: 'a', size: 'small', growsSince: null, growsUntil: null, isAsleep: false, look: {}, owned: {}, tank: null, books: { earns: 90_000, costs: 24_000, nextAt: 0 }, back: [{ amount: 1_600_000, until: null }], places: [place('crane'), place('works'), place('1'), place('2'), place('3')], ...more });
@@ -80,7 +81,7 @@ describe('the land of a line', () => {
   });
 
   it('has no gate and nothing at a street', () => {
-    expect(landSlots('small')).toEqual(['wall', 'sign', 'flags', 'lamps', 'small-1', 'tree-1', 'tree-2']);
+    expect(landSlots('small')).toEqual(['wall', 'sign', 'flags', 'lamps', 'large-1', 'small-1', 'tree-1', 'tree-2']);
     expect(landSlots('large').some((s) => s.startsWith('front'))).toBe(false);
   });
 });

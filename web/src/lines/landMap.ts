@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLoaded } from '../hooks/useLoaded';
 import type { LandOnMap } from '../map/land';
+import type { LngLat } from '../map/style';
+import type { LandDress } from '../yard/models/lineLand';
 import { type LandPlaceView, landPlans, type LandPlaces } from '../yard/landPlan';
 import { stepAt } from '../yard/plots';
 import type { Line } from './api';
@@ -20,7 +22,7 @@ export function placesOf({ size, places }: Pick<PublicLand, 'size' | 'places'>):
 /** The own land as the page knows it, and the land of all others as the server says it. */
 export function everyLand(lines: readonly Line[], others: readonly PublicLand[], company: Colours, now: number): PublicLand[] {
   const own = ownLands(lines).map(({ stop, land }): PublicLand => ({
-    id: land.id, stop: stop.id, companyId: -1, name: company.name, colours: [company.main, company.second], size: land.size,
+    id: land.id, stop: stop.id, companyId: -1, name: company.name, colours: [company.main, company.second], size: land.size, look: land.look,
     // A building site goes on while the page is open.
     places: land.places.map(({ place, kind, level, site }) => ({ place, kind, level, site: site && { level: site.level, step: stepAt(site, now) } })),
   }));
@@ -28,18 +30,21 @@ export function everyLand(lines: readonly Line[], others: readonly PublicLand[],
 }
 
 /** For the 3D map, which finds the ground by itself. A stop without a line has no land. */
-export function landsOnMap(lines: readonly Line[], lands: readonly PublicLand[]): LandOnMap[] {
+/** @param placeOf Where the trucks go at a stop, because a quay has to be on the same side of the river. */
+export function landsOnMap(lines: readonly Line[], lands: readonly PublicLand[], placeOf: (place: string) => LngLat | undefined = () => undefined): LandOnMap[] {
   return lands.flatMap((land): LandOnMap[] => {
     const line = lines.find((l) => l.stops.some((s) => s.id === land.stop));
     const along = line && wayBeside(line, land.stop);
     if (!line || !along) return [];
-    const { id, size, places, name, colours } = land;
-    return [{ id: String(id), kind: line.kind, size, along, key: JSON.stringify([size, places, name, colours]), make: () => ({ places: placesOf(land), company: { name, colours } }) }];
+    const { id, size, places, name, colours, look = {} } = land;
+    const near = placeOf(line.stops.find((s) => s.id === land.stop)!.place);
+    const company: LandDress = { name, colours, look };
+    return [{ id: String(id), kind: line.kind, size, along, ...(near && { near }), key: JSON.stringify([size, places, company]), make: () => ({ places: placesOf(land), company }) }];
   });
 }
 
 /** All land at the lines, for the 3D map. It changes only when something looks different. */
-export function useLandsOnMap(lines: readonly Line[], company: Colours, isShown: boolean, now: number): readonly LandOnMap[] {
+export function useLandsOnMap(lines: readonly Line[], company: Colours, isShown: boolean, now: number, placeOf: (place: string) => LngLat | undefined): readonly LandOnMap[] {
   const hasLands = lines.some((l) => l.lands !== undefined);
   // An airport has its ways on the ground in a file of its own.
   const [hasGround, setHasGround] = useState(false);
@@ -48,5 +53,5 @@ export function useLandsOnMap(lines: readonly Line[], company: Colours, isShown:
   const { data } = useLoaded(async () => (hasLands && isShown ? await getLandMap() : null), `${hasLands && isShown} ${own}`, true);
   const all = everyLand(lines, data ?? [], company, now);
   const looks = JSON.stringify(all);
-  return useMemo(() => landsOnMap(lines, all), [looks, hasGround, lines.length]);
+  return useMemo(() => landsOnMap(lines, all, placeOf), [looks, hasGround, lines.length]);
 }

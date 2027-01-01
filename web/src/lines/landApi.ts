@@ -69,6 +69,8 @@ export interface PublicLand {
   name: string;
   colours: [string, string];
   size: YardSize;
+  /** Missing as long as the server does not say it. */
+  look?: YardLook;
   places: { place: string; kind: string | null; level: 0 | BuildingLevel; site: { level: BuildingLevel; step: SiteStep } | null }[];
 }
 export const getLandMap = () => request<PublicLand[]>('/api/line-lands/map');

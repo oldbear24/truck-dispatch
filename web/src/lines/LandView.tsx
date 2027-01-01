@@ -2,7 +2,9 @@ import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CarrierLook } from '../garage/carriers/look';
 import { useSize } from '../hooks/useSize';
 import { recallLevel } from '../yard/device';
-import { type Free, frameAround, frameForLand, nearness, turned, vehicleOutline } from '../yard/framing';
+import { type Free, frameAround, frameForLand, nearness, project, turned, vehicleOutline } from '../yard/framing';
+import { type DecorSlot, decorSlots, type YardLook } from '../yard/decor/catalogue';
+import { landSlotName, landSlots, landViewOf } from '../yard/decor/landSpots';
 import { carrierSize, cornersOfLand, type LandPlaceView, landOrder, type LandPlaces, landYards, roomOf, sitesOf, standsFor } from '../yard/landPlan';
 import { hourOf } from '../yard/light';
 import type { Company } from '../yard/models/decor';
@@ -33,11 +35,15 @@ interface Props {
   /** The part that nothing covers. */
   free?: Free;
   isPaused?: boolean;
+  look?: YardLook;
+  /** While the player decorates, every spot has a button instead of the places, and the camera goes to the open one. */
+  onSelectSlot?: (slot: DecorSlot) => void;
+  openSlot?: DecorSlot | null;
 }
 
 const nobody: Still['places'] = new Map();
 const noModels = new Map();
-const nothing = {};
+const nothing: YardLook = {};
 const free0: LandPlaceView = { kind: null, level: 0, site: null };
 
 /** "Place for the gantry crane, free", or "Plot 2, Goods shed, level 1" */
@@ -48,7 +54,7 @@ export function spotText(kind: Line['kind'], s: SpotView): string {
 }
 
 /** The land of a line in 3D, with the light and the weather of a yard. It takes the place of the yard while the land is open. */
-export function LandView({ kind, size: landSize, spots, openSpot, onSelect, standing, onCarrier, company, gameTime, outside, free, isPaused = false }: Props) {
+export function LandView({ kind, size: landSize, spots, openSpot, onSelect, standing, onCarrier, company, gameTime, outside, free, isPaused = false, look = nothing, onSelectSlot, openSlot = null }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const measured = useSize(box);
@@ -76,16 +82,18 @@ export function LandView({ kind, size: landSize, spots, openSpot, onSelect, stan
   const base = useMemo(() => {
     if (!size) return null;
     const part = { left, top, right, bottom };
+    const view = openSlot && landViewOf(openSlot, landSize);
+    if (view) return frameAround(size, part, view.at, view.wide, view.wide * 0.6, view.high);
     if (marked < 0) return frameForLand(size, part, cornersOfLand(kind, landSize));
     const { wide, deep, high } = roomOf(order[marked]!);
     return frameAround(size, part, plan.plots[marked]!, wide, deep, high);
-  }, [size, left, top, right, bottom, kind, landSize, marked]);
+  }, [size, left, top, right, bottom, kind, landSize, marked, openSlot]);
   const goal = useMemo(() => base && turned(base, turn), [base, turn]);
-  const frame = useGlide(goal, `${kind} ${landSize} ${marked}`, recallLevel(landSize) !== 'still');
+  const frame = useGlide(goal, `${kind} ${landSize} ${marked} ${openSlot}`, recallLevel(landSize) !== 'still');
   const [, setStill] = useState<Still | null>(null);
   const { shown } = useScene({
     host, yard: landSize, isActive: !isPaused && !isHidden, onStill: setStill,
-    picture: size && frame && { plan, plots: sites, marked: marked < 0 ? null : marked, growth: null, party: null, look: nothing, company, isHome: false, isDogAway: true, land, size, frame, light, places: nobody, models: noModels, bed: 'kennel', season: outside?.season, isChristmas: false, weather },
+    picture: size && frame && { plan, plots: sites, marked: marked < 0 ? null : marked, growth: null, party: null, look, company, isHome: false, isDogAway: true, land, size, frame, light, places: nobody, models: noModels, bed: 'kennel', season: outside?.season, isChristmas: false, weather },
   });
   const is3d = shown === '3d';
   const isReady = size && frame && shown !== 'nothing';
@@ -98,14 +106,20 @@ export function LandView({ kind, size: landSize, spots, openSpot, onSelect, stan
       <div ref={host} className="yard-scene" aria-hidden="true" />
       {size && !is3d && <LandPicture kind={kind} spots={spots} openSpot={openSpot} standing={standing.map(({ id, look: { main, second }, isInside }) => ({ id, main, second, isInside }))} colours={company.colours} light={light} weather={weather} area={area} size={size} />}
       <p className="sr-only">{standing.map((c) => `${c.name} ${c.isInside ? 'stands in your own works' : 'stands here'}.`).join(' ')} {outsideText(outside, false)}</p>
-      {isReady && spots.map((s) => {
+      {isReady && is3d && onSelectSlot && landSlots(landSize).map((slot) => {
+        const view = landViewOf(slot, landSize);
+        if (!view) return null;
+        const [x, y] = project(frame, size, [view.at.x, slot === 'sign' || slot === 'flags' ? 3 : 0.6, view.at.z]);
+        return <button key={slot} type="button" className={look[slot] ? 'yard-spot is-taken' : 'yard-spot'} aria-label={landSlotName(slot) ?? decorSlots[slot].name} aria-pressed={slot === openSlot} style={{ left: x, top: y }} onClick={() => onSelectSlot(slot)} />;
+      })}
+      {isReady && !onSelectSlot && spots.map((s) => {
         const i = order.indexOf(s.place);
         if (i < 0) return null; // a newer server knows more places
         const [at, room] = [plan.plots[i]!, roomOf(s.place)];
         const outline = is3d ? vehicleOutline(frame, size, { ...at, kind: 'truck' }, { x: room.wide / 2, y: s.kind ? room.high : 2.8, z: room.deep / 2 }) : stillSpot(kind, spots, s, area);
         return <PlotMark key={s.place} text={spotText(kind, s)} near={is3d ? nearness(frame, at) : i < 2 ? 2 : 1} isOpen={s.place === openSpot} onSelect={() => onSelect(s.place)} {...outline} />;
       })}
-      {isReady && standing.map((c, i) => {
+      {isReady && !onSelectSlot && standing.map((c, i) => {
         const outline = is3d ? vehicleOutline(frame, size, { ...stands[i]!, kind: 'truck' }, carrierSize[kind]) : c.isInside ? null : stillCarrier(kind, outdoors.indexOf(c), area);
         return outline && <PlotMark key={c.id} text={c.name} near={is3d ? nearness(frame, stands[i]!) + 20 : 3} isOpen={false} onSelect={() => onCarrier(c.id)} {...outline} />;
       })}

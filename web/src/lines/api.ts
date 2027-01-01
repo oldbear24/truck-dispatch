@@ -136,7 +136,7 @@ export interface Water {
   /** When this day begins, in real time. */
   startsAt?: number;
 }
-export interface LineWater { today: Water; /** The three days after it. */ next: Water[]; shallow: { name: string; meters: number } }
+export interface LineWater { /** So much water stays free below a boat. It is in all other numbers already. Missing on an older server. */ keelCm?: number; today: Water; /** The three days after it. */ next: Water[]; shallow: { name: string; meters: number } }
 export interface WaterRisk { kind: 'shallow' | 'lowWaterAtStart' | 'engineTrouble'; chance: number; costsAtMost: number; lateAtMost: number }
 /** What a plan for a boat has more than one for a train. */
 export interface RiverQuote {

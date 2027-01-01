@@ -356,12 +356,12 @@ export class YardScene {
   /** Builds the town and the yard, each only when something in it is new. Returns false when both stay as they are. */
   private surround({ plan, season, isChristmas, growth, look, company, isHome, land }: Picture): boolean {
     const nature = natureOf(season);
-    const [townKey, yardKey] = [[plan.size, season, growth, land?.kind], land ? [plan.size, season, company, land.kind, land.places] : [plan.size, season, isChristmas, look, company, isHome, growth !== null && growth > 1]].map((k) => JSON.stringify(k)) as [string, string];
+    const [townKey, yardKey] = [[plan.size, season, growth, land?.kind], land ? [plan.size, season, company, look, land.kind, land.places] : [plan.size, season, isChristmas, look, company, isHome, growth !== null && growth > 1]].map((k) => JSON.stringify(k)) as [string, string];
     const old = this.scenery;
     if (old?.townKey === townKey && old.yardKey === yardKey) return false;
     const town = old?.townKey === townKey ? old.town : this.ready?.key === townKey ? this.ready.town : land ? createLandTown(land.kind, plan.size, nature) : createTown(plan, nature, growth);
     this.ready = null;
-    const yard = old?.yardKey === yardKey ? old.yard : land ? createLineLand(land.kind, plan.size, land.places, nature, company) : createYard(plan, nature, { look, company, isHome, isOpen: growth !== null && growth > 1, isChristmas });
+    const yard = old?.yardKey === yardKey ? old.yard : land ? createLineLand(land.kind, plan.size, land.places, nature, { ...company, look }) : createYard(plan, nature, { look, company, isHome, isOpen: growth !== null && growth > 1, isChristmas });
     for (const [before, now] of [[old?.town, town], [old?.yard, yard]] as const) {
       if (before === now) continue;
       if (before) {

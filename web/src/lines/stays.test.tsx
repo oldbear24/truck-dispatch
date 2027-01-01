@@ -36,3 +36,7 @@ describe('the way of a trip', () => {
     expect(renderToStaticMarkup(<WayPart line={line} quote={{} as LineQuote} onMode={() => {}} />)).toBe('');
   });
 });
+
+it('tells why a boat goes through a lock', () => {
+  expect(whyItStands({ kind: 'lock', where: 'Magdeburg', by: null })).toBe('Goes through the lock in Magdeburg, because the water is low');
+});

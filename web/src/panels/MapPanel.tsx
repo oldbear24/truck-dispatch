@@ -264,7 +264,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
   const built = yardsOnLand(yards, everyYard, fleet, trailers, companyId, now());
   const looks = built.map((y) => `${y.id} ${y.at.join()} ${y.key}`).join('\n');
   const onLand = useMemo(() => built, [looks]);
-  const landsThere = useLandsOnMap(lines?.lines ?? noLines, company, isShown, now());
+  const landsThere = useLandsOnMap(lines?.lines ?? noLines, company, isShown, now(), (id) => { const place = cities.flatMap((c) => c.places).find((p) => p.id === id); return place && [place.lon, place.lat]; });
   const waiting = fleet.flatMap((t) => (t.trip ? [] : t.cityId ?? [])).sort().join();
   const own = useMemo(() => new Set([homeCity, ...waiting.split(',')]), [homeCity, waiting]);
   const dry = useMemo(() => new Set(cities.filter((c) => disasterIn(almanac, c.id)).map((c) => c.id)), [cities, almanac]);

@@ -1,10 +1,14 @@
 import type { Group } from 'three';
+import type { YardLook } from '../decor/catalogue';
+import { landFlags, landSign, landSpots } from '../decor/landSpots';
+import { lookOf } from '../decor/rules';
+import { signAt as yardSign } from '../decor/spots';
 import type { Nature } from '../outside';
 import { type FrontKind, type LandPlaces, type LandPlaceView, type LandPlan, landPlans, type PlotKind, track } from '../landPlan';
 import type { YardSize } from '../plan';
 import type { BuildingKind, BuildingLevel } from '../plots';
 import { addBuilding } from './buildings';
-import { type Company, createName } from './decor';
+import { addFlags, addThings, type Company, createName, createSignText, lampKinds, signFrame, walls } from './decor';
 import { Builder } from './kit';
 import { addStore, addTank, colourOf, lineSign } from './linePlots';
 import { bollard, lampPost, matt, pallet, pane, tree } from './props';
@@ -16,17 +20,27 @@ import { addLoader, addWorks, type LandKind, loaderSize, rails, worksSize } from
 
 export { type FrontKind, type LandPlaces, type LandPlaceView, type LandPlan, landPlans, type PlotKind } from '../landPlan';
 
+/** What makes one land different from another of the same size. Without a look, it has a simple fence and a sign. */
+export interface LandDress extends Company { look?: YardLook }
+
 /** Which building of the yard has the same size, for its building site. */
 const like: Record<PlotKind, BuildingKind> = { store: 'warehouse', office: 'office', tank: 'fuel' };
 const steel = { gloss: 0.45, metal: 0.35 };
 const coat = { gloss: 0.4 };
 
 /** The land with everything on it that does not move. */
-export function createLineLand(kind: LandKind, size: YardSize, places: LandPlaces, nature: Nature, company: Company): Group {
+export function createLineLand(kind: LandKind, size: YardSize, places: LandPlaces, nature: Nature, dress: LandDress): Group {
+  const company: Company = dress;
+  const look = lookOf(dress.look ?? {}, size, false);
   const plan = landPlans[size];
   const b = new Builder();
   addGround(b, kind, plan);
-  addFence(b, plan, company);
+  addFence(b, plan, company, look, nature);
+  addThings(b, landSpots[size], look, nature, company);
+  addFlags(b, landFlags(size), look, company);
+  const corner = landSign(size);
+  const moved = [corner.x - yardSign.x, 0, corner.z - yardSign.z] as const;
+  if (look.sign) b.place([...moved], {}, () => signFrame(b, look.sign!));
   for (const at of ['works', 'crane'] as const) b.place([plan[at], 0, 0], {}, () => addFront(b, kind, at, places[at]));
   plan.plots.forEach(({ x, z, turn }, i) => b.place([x, 0, z], { y: turn }, () => addPlace(b, kind, places.plots[i], nature)));
   addGoods(b, kind, plan);
@@ -34,13 +48,11 @@ export function createLineLand(kind: LandKind, size: YardSize, places: LandPlace
   const [right, left] = [plan.wide / 2, -plan.wide / 2];
   for (const [x, z, tall, shade] of [[left + 2, -worksSize.deep - 3.4, 1, 2], [right - 5.6, plan.lane + 6.2, 0.8, 0], [right - 8, plan.lane + 6.4, 0.65, 1]] as const) { b.block([1.8, 0.3, 1.8], [x, -0.05, z], '#c6ccd0', matt, 0.06); tree(b, [x, 0.2, z], tall, shade, nature); }
   const land = b.build();
-  const name = createName(company.name, 9, 1.15);
-  if (name) { name.position.set(right - signAt.fromRight, 3.6, signAt.z + 0.12); land.add(name); }
+  const name = look.sign ? createSignText(look, company) : createName(company.name, 9, 1.15);
+  if (name && look.sign) { name.position.x += moved[0]; name.position.z += moved[2]; } else name?.position.set(corner.x, 3.6, corner.z + 0.12);
+  if (name) land.add(name);
   return land;
 }
-
-/** The sign of the company is in the corner at the front, where everybody passes. */
-const signAt = { fromRight: 6.6, z: -3 };
 
 function addGround(b: Builder, kind: LandKind, plan: LandPlan): void {
   const { wide, deep, lane } = plan;
@@ -58,10 +70,13 @@ function addGround(b: Builder, kind: LandKind, plan: LandPlan): void {
 }
 
 /** Posts with a band in the colours of the company. The front is open, and so is the gate. */
-function addFence(b: Builder, plan: LandPlan, { colours: [main, second] }: Company): void {
+function addFence(b: Builder, plan: LandPlan, { colours: [main, second] }: Company, look: YardLook, nature: Nature): void {
   const { wide, deep, lane } = plan;
   const [x, back] = [wide / 2 - 0.15, -deep + 0.15];
+  // What every yard has for free is the simple fence here.
+  const bought = look.wall === 'wall-brick' ? undefined : walls[look.wall!];
   const side = (from: number, to: number, at: number, isAlong: boolean) => {
+    if (bought) return void b.place(isAlong ? [from, 0, at] : [at, 0, from], { y: isAlong ? 0 : -90 }, () => bought(b, Math.abs(to - from), nature));
     const long = Math.abs(to - from);
     const middle = (from + to) / 2;
     const count = Math.max(1, Math.round(long / 3));
@@ -77,10 +92,13 @@ function addFence(b: Builder, plan: LandPlan, { colours: [main, second] }: Compa
   // A small house for the guard
   const z = lane + 4.6;
   b.block([2.4, 2.5, 2.2], [x - 1.6, 0, z + 1.7], '#eef1f2', { gloss: 0.2 }, 0.06); b.block([2.9, 0.22, 2.7], [x - 1.6, 2.5, z + 1.7], main, coat, 0.05); pane(b, [x - 1.6, 1.5, z + 0.58], [1.5, 0.8], 0.8, 180);
-  const middle = wide / 2 - signAt.fromRight;
-  for (const dx of [-4.4, 4.4]) b.box([0.14, 4.2, 0.14], [middle + dx, 0, signAt.z - 0.05], '#2f3943', steel);
-  b.block([9.8, 1.6, 0.16], [middle, 2.75, signAt.z], main, coat, 0.05); b.box([9.8, 0.1, 0.18], [middle, 2.85, signAt.z], second, coat);
-  for (let i = -plan.wide / 2 + 12; i < plan.wide / 2 - 6; i += 30) lampPost(b, [i, 0, lane + 3.3], 0);
+  const sign = { x: wide / 2 - 6.6, z: -3 };
+  if (!look.sign) {
+    for (const dx of [-4.4, 4.4]) b.box([0.14, 4.2, 0.14], [sign.x + dx, 0, sign.z - 0.05], '#2f3943', steel);
+    b.block([9.8, 1.6, 0.16], [sign.x, 2.75, sign.z], main, coat, 0.05); b.box([9.8, 0.1, 0.18], [sign.x, 2.85, sign.z], second, coat);
+  }
+  const lamp = lampKinds[look.lamps!];
+  for (let i = -plan.wide / 2 + 12; i < plan.wide / 2 - 6; i += 30) { if (lamp) b.place([i, 0, lane + 3.3], {}, () => lamp(b)); else lampPost(b, [i, 0, lane + 3.3], 0); }
 }
 
 function addPlace(b: Builder, land: LandKind, place: LandPlaceView | undefined, nature: Nature): void {

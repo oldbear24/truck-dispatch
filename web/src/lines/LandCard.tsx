@@ -7,7 +7,8 @@ import { plotLine } from '../yards/words';
 import { Built } from '../yards/YardCard';
 import '../yards/yards.css';
 import { dressLand } from './landApi';
-import { canDecorate, type OwnLand, landGround, landHome, landSlots, sizeOfLand, spotName } from './landWords';
+import { landItemName, landSlotName, landSlots } from '../yard/decor/landSpots';
+import { type OwnLand, landGround, landHome, sizeOfLand, spotName } from './landWords';
 import { reloadLines } from './useLines';
 import { kindOf } from './words';
 
@@ -39,7 +40,7 @@ export function LandCard({ own: { line, stop, land }, now }: { own: OwnLand; now
       </ol>
       {isGrowing && <div className="yard-grows"><span>The land gets larger</span> <span className="when">{duration(land.growsUntil! - now)}</span><Built site={{ startedAt: land.growsSince ?? now, endsAt: land.growsUntil! }} now={now} /></div>}
       <div className="yard-ways">
-        {canDecorate && <Link to={{ ...landHome(land.stop), isDecor: true }} data-choice="decor" className="plain">Decorate</Link>}
+        <Link to={{ ...landHome(land.stop), isDecor: true }} data-choice="decor" className="plain">Decorate</Link>
         <Link to={{ panel: 'home', isLand: true }} data-choice="land" className="plain">Your land</Link>
         <Link to={{ panel: 'map', city: stop.city }} className="plain">Show on the map</Link>
       </div>
@@ -48,6 +49,6 @@ export function LandCard({ own: { line, stop, land }, now }: { own: OwnLand; now
 }
 /** For the panel that decorates a yard, too. */
 export const dressedLand = ({ stop, land }: OwnLand): Dressed => ({
-  key: `land-look-${land.id}`, home: landHome(stop.id), title: `Your land at ${stop.name}`, size: land.size, isHome: false, look: land.look, owned: land.owned, slots: landSlots(land.size),
+  key: `land-look-${land.id}`, home: landHome(stop.id), title: `Your land at ${stop.name}`, size: land.size, isHome: false, look: land.look, owned: land.owned, slots: landSlots(land.size), slotName: landSlotName, itemName: landItemName, empty: (slot) => (slot === 'sign' ? 'Simple sign' : undefined),
   dress: async (...wish) => { await dressLand(land.id, ...wish); await reloadLines(); return true; },
 });

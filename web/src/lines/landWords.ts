@@ -2,7 +2,6 @@ import type { LevelTerms } from '../api';
 import { money, plural } from '../format';
 import type { IconName } from '../Icon';
 import { listText } from '../names';
-import { slotsIn } from '../yard/decor/rules';
 import type { Ground } from '../yards/ground';
 import type { Grown } from '../yards/useYardNews';
 import { reloadLines } from './useLines';
@@ -95,7 +94,3 @@ export function craneText(line: Pick<Line, 'kind' | 'lands' | 'stops'>, from: st
 export const grownOf = ({ line, stop, land }: OwnLand): Grown => ({
   id: `land-${land.id}`, city: stop.city, place: stop.name, size: land.size, nameOf: (kind) => landBuilding(line.kind, kind), plots: land.places.map((p) => ({ ...p, plot: p.place })),
 });
-/** The land in 3D shows no decoration yet, and nobody shall pay for something that is not seen. */
-export const canDecorate: boolean = false;
-/** Where decoration can stand: no gate and nothing at the street, because the front looks at the track, the apron or the water. */
-export const landSlots = (size: Land['size']) => slotsIn(size, false).filter((slot) => slot !== 'gate' && slot !== 'large-1' && !slot.startsWith('front-'));

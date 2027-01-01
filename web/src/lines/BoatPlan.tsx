@@ -111,6 +111,7 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
         </div>
         <div className="sky river-words" aria-live="polite">
           <h3>On the way</h3>
+          {!!water.keelCm && <p>{water.keelCm} cm stay free below the keel, and that is in all numbers here.</p>}
           {quote && riverTexts(quote.risks, water, quote.water, tonnes).map((r) => <p key={r.text} className={r.isBad ? 'is-bad' : undefined}>{r.text}</p>)}
         </div>
       </div>

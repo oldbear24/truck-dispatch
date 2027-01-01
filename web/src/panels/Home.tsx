@@ -67,7 +67,8 @@ import { doingOf } from '../lines/doing';
 import { dressedLand, LandCard } from '../lines/LandCard';
 import { LandView } from '../lines/LandView';
 import { LandPlot } from '../lines/LandPlot';
-import { canDecorate, landHome, landSlots, type OwnLand, ownLands } from '../lines/landWords';
+import { landSlots } from '../yard/decor/landSpots';
+import { landHome, type OwnLand, ownLands } from '../lines/landWords';
 import { firstLook } from '../lines/look';
 import { nameOf } from '../lines/words';
 import { Trouble } from './Trouble';
@@ -200,7 +201,8 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
     <section ref={panel} className={isShown ? 'panel home' : 'panel home is-resting'} aria-label="Home" data-panel="home" tabIndex={-1}>
       {/* Only one of them is there, because both have the same lamps, the same weather and the same workers. */}
       {own ? (
-        <LandView key={own.land.id} kind={own.line.kind} size={own.land.size} gameTime={gameTime} outside={outside} free={free} company={company} isPaused={!isShown} openSpot={openSpot?.place ?? null} spots={spots} standing={atLand}
+        <LandView key={own.land.id} kind={own.line.kind} size={own.land.size} gameTime={gameTime} outside={outside} free={free} company={company} isPaused={!isShown} openSpot={openSpot?.place ?? null} spots={spots} standing={atLand} look={(isDecor ? landDraft : own.land.look) ?? undefined} openSlot={isDecor && slot && slot in decorSlots ? (slot as DecorSlot) : null}
+          {...(isDecor && { onSelectSlot: (s: DecorSlot) => go({ ...landHome(own.stop.id), isDecor: true, slot: s }) })}
           onSelect={(spot) => go({ ...landHome(own.stop.id), ...(openSpot?.place !== spot && { spot }) })} onCarrier={(carrier) => go({ panel: 'trucks', line: own.line.id, carrier })} />
       ) : (
         <YardView gameTime={gameTime} trucks={trucks} trailers={trailers} free={free} isPaused={!isShown} dogAway={shown.filter((t) => t.hasDog && (visit === undefined || t.companyId === visit)).map((t) => t.name || 'a vehicle')[0] ?? null} isUnknown={visit === undefined ? balance === null : !visited} outside={outside} isChristmas={almanac?.isChristmas}
@@ -217,13 +219,13 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
         {tabs && (
           <nav ref={row} className="yard-tabs" aria-label={lands.length ? 'Your yards and land' : 'Your yards'}>
             {yards.map((y) => <Link key={y.id} to={{ panel: 'home', ...(!y.isHome && { yard: y.id }), ...(isDecor && { isDecor }) }} aria-current={y === yard && !own ? 'page' : undefined}>{cityName(y.city)}{yardNews.some((n) => n.yard === y.id) && <i className="dot" title="News" />}</Link>)}
-            {lands.map((o) => <Link key={o.stop.id} to={{ ...landHome(o.stop.id), ...(isDecor && canDecorate && { isDecor }) }} aria-current={o === own ? 'page' : undefined}>{o.stop.name}{yardNews.some((n) => n.yard === `land-${o.land.id}`) && <i className="dot" title="News" />}</Link>)}
+            {lands.map((o) => <Link key={o.stop.id} to={{ ...landHome(o.stop.id), ...(isDecor && { isDecor }) }} aria-current={o === own ? 'page' : undefined}>{o.stop.name}{yardNews.some((n) => n.yard === `land-${o.land.id}`) && <i className="dot" title="News" />}</Link>)}
           </nav>
         )}
         <div ref={column} className="cards">
           {visit !== undefined ? <Visited guest={guest} vehicles={everybody.filter((t) => t.companyId === visit && t.cityId === city && !t.isShown)} />
             : isLand && yards ? <LandPanel yards={yards} lines={cards.lines?.lines} notes={notes} balance={balance} speed={speed} now={now} />
-            : isDecor && own && canDecorate ? <DecorPanel key={`land-${own.land.id}`} yard={dressedLand(own)} look={landDraft ?? {}} onLook={(next) => setDrafts((old) => new Map(old).set(`land-${own.land.id}`, next))} slot={slot && landSlots(own.land.size).includes(slot as DecorSlot) ? (slot as DecorSlot) : null} balance={balance} onDone={() => leave(landHome(own.stop.id))} />
+            : isDecor && own ? <DecorPanel key={`land-${own.land.id}`} yard={dressedLand(own)} look={landDraft ?? {}} onLook={(next) => setDrafts((old) => new Map(old).set(`land-${own.land.id}`, next))} slot={slot && landSlots(own.land.size).includes(slot as DecorSlot) ? (slot as DecorSlot) : null} balance={balance} onDone={() => leave(landHome(own.stop.id))} />
             : own && openSpot ? <LandPlot own={own} place={openSpot} balance={balance} speed={speed} now={now} onPreview={setTrySpot} />
             : isDecor && yard && !own ? <DecorPanel key={yard.id} yard={dressedYard(yard)} look={draft ?? {}} onLook={(next) => setDrafts((old) => new Map(old).set(yard.id, next))} slot={slot && slotsIn(yard.size, yard.isHome).includes(slot as DecorSlot) ? (slot as DecorSlot) : null} balance={balance} onDone={() => leave(at)} />
             : yard && open ? <PlotPanel yard={yard} plot={open} balance={balance} speed={speed} now={now} onPreview={setPreview} service={cards.service} everybody={everybody} companyId={me.company.id} />
