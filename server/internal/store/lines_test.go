@@ -1,0 +1,78 @@
+package store_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/game"
+	"github.com/oldbear24/truck-dispatch/server/internal/testdb"
+)
+
+// A test world with the first trains and planes, before they had a name, a tank and parts: a train that
+// has been to Hamburg and back, another one with a plan, and a plane in the air.
+const firstLines = `
+	INSERT INTO world (epoch, speed) VALUES ('2027-01-01 00:00Z', 4);
+	INSERT INTO city VALUES ('prague', 'Prague', 'CZ', 14.61, 50.11), ('hamburg', 'Hamburg', 'DE', 10.07, 53.53), ('vienna', 'Vienna', 'AT', 16.4, 48.2);
+	INSERT INTO company (name, home_city, created_at) VALUES ('One', 'prague', '2027-01-01 00:00Z');
+	WITH t AS (INSERT INTO money_transaction (company_id, at, kind) VALUES (1, '2027-01-01 00:00Z', 'capital') RETURNING id)
+		INSERT INTO ledger_entry SELECT t.id, e.account, e.amount FROM t, (VALUES ('cash', 10000000), ('capital', -10000000)) AS e (account, amount);
+	INSERT INTO carrier (company_id, line, number, model, stop, bought_at, price) VALUES
+		(1, 'rail', 1, 'rail_1', 'prague-uhrineves', '2027-01-02 00:00Z', 12000000), (1, 'rail', 2, 'rail_1', 'hamburg-billwerder', '2027-01-02 00:00Z', 12000000),
+		(1, 'air', 3, 'air_1', NULL, '2027-01-03 00:00Z', 18000000);
+	INSERT INTO carrier_trip (carrier_id, from_stop, to_stop, state, departs_at, drive_ms, unload_ms, arrives_at, tonnes, cost, fuel_kg) VALUES
+		(1, 'prague-uhrineves', 'hamburg-billwerder', 'done', '2027-01-02 06:00Z', 8000000, 900000, '2027-01-02 08:28:20Z', 360, 300000, NULL),
+		(1, 'hamburg-billwerder', 'prague-uhrineves', 'done', '2027-01-03 06:00Z', 8000000, 900000, '2027-01-03 08:28:20Z', 0, 180000, NULL),
+		(2, 'hamburg-billwerder', 'prague-uhrineves', 'planned', '2027-01-04 13:30Z', 8000000, 900000, '2027-01-04 15:58:20Z', 0, 180000, NULL),
+		(3, 'prague-airport', 'vienna-airport', 'underway', '2027-01-04 12:25Z', 858000, 450000, '2027-01-04 12:46:48Z', 1, 210800, 590);`
+
+// They go on as if nothing had happened, and get what they did not have.
+func TestCarriersOfTheFirstLinesGoOn(t *testing.T) {
+	db := upgraded(t, 36, firstLines)
+	ctx, now := t.Context(), time.Date(2027, 1, 4, 12, 30, 0, 0, time.UTC)
+	g, err := game.New(ctx, db, fakeRouter{}, game.Config{Now: func() time.Time { return now }, Cities: testdb.SmallMap, Lines: game.LinesOn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := func() (rail, air game.LineView) {
+		t.Helper()
+		list, err := g.Lines(ctx, 1)
+		if err != nil || len(list) != 3 {
+			t.Fatalf("%d lines, %v", len(list), err)
+		}
+		return list[0], list[1]
+	}
+	rail, air := lines()
+	one, two, plane := rail.Carriers[0], rail.Carriers[1], air.Carriers[0]
+	if one.Sign == "" || one.Sign == two.Sign || plane.Sign[:3] != "OK-" || one.Home != "prague-uhrineves" || plane.Home != "prague-airport" || plane.Number != 3 || one.Tank != nil || plane.Tank.Amount != 590 {
+		t.Errorf("trains %+v, %+v, plane %+v", one, two, plane)
+	}
+	if one.Parts["collector"] >= 97 || one.Parts["collector"] < 90 || two.Parts["collector"] != 100 || plane.Parts["left"] != 100 {
+		t.Errorf("parts of the trains %v, %v, of the plane %v", one.Parts, two.Parts, plane.Parts)
+	}
+	life, err := g.CarrierLife(ctx, 1, one.ID)
+	if err != nil || life.Trips != 2 || life.Meters != 2*rail.Meters || life.First.To != "hamburg-billwerder" {
+		t.Errorf("the diary = %+v, %v", life, err)
+	}
+
+	// The plan comes back with all of its money, and the plane lands.
+	cash := func() (n int64) {
+		t.Helper()
+		if err := db.QueryRow(ctx, `SELECT sum(amount) FROM ledger_entry WHERE account = 'cash'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := cash()
+	if err := g.CancelCarrierTrip(ctx, 1, two.ID, "00000000-0000-4000-8000-000000000001"); err != nil || cash() != before+180_000 {
+		t.Errorf("the plan brings %d back, %v", cash()-before, err)
+	}
+	for range 40 {
+		now = now.Add(5 * time.Minute)
+		if _, err := g.ProcessDue(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, air = lines(); air.Carriers[0].Trip != nil || air.Carriers[0].Stop == nil || air.Carriers[0].Tank.Amount >= 590 || air.Carriers[0].Tank.Amount < 200 {
+		t.Errorf("the plane = %+v with %+v", air.Carriers[0], air.Carriers[0].Tank)
+	}
+}

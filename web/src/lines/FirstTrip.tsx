@@ -1,14 +1,15 @@
 import type { Line } from './api';
+import { isStranded } from './store';
 import { kindOf } from './words';
 
 /** What the player has to do for the first money. */
-const stepsOf = (low: string) => [`Buy a ${low}`, 'Take an order', 'Send trucks for the loads', `Load the ${low}`, 'Wait until it is there', 'Send trucks to the customers'];
+const stepsOf = (low: string) => [`Buy a ${low}`, 'Take an order', 'Bring the loads', `Load the ${low}`, 'Wait for it', 'Deliver the loads'];
 
 /** The next step until the first order has paid, counted from 0. Null when the player knows how it works. */
 export function firstStep({ carriers, orders }: Pick<Line, 'carriers' | 'orders'>): number | null {
   if (orders.some((o) => o.state === 'done')) return null;
   if (!carriers.length) return 0;
-  const states = new Set(orders.flatMap((o) => o.items.map((l) => l.state)));
+  const states = new Set(orders.flatMap((o) => o.items.map((l) => (isStranded(l) ? 'inFarStore' : l.state))));
   if (states.has('inFarStore') || states.has('toCustomer') || states.has('delivered')) return 5;
   if (carriers.some((c) => c.trip)) return 4;
   if (states.has('inStore') || states.has('toStop')) return 3;

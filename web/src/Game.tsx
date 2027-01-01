@@ -1,7 +1,7 @@
-import { Activity, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Admin } from './admin/Admin';
 import { type Address, type PanelId, choiceOf, formatAddress, panels } from './address';
-import { type Driver, type Me, type NextLoad, type Order, type Trailer, type Truck, type World, getTrip, getTrips, signOut } from './api';
+import { type Driver, type Me, type NextLoad, type Order, type Place, type Trailer, type Truck, type World, getTrip, getTrips, signOut } from './api';
 import { calendarAt, seasonNumberAt } from './almanac/calendar';
 import { useAlmanac } from './almanac/useAlmanac';
 import type { Arrival } from './arrivals';
@@ -11,7 +11,7 @@ import { Board } from './board/Board';
 import { isSpecial } from './cards/special';
 import { Borders, useKnownBorders } from './border/borders';
 import { PostcardsOf } from './cards/postcards';
-import { Nearby, useNames } from './cities';
+import { Nearby, Places, useNames } from './cities';
 import { FilmScreen } from './film/FilmScreen';
 import { useFinds } from './barn/useFinds';
 import { onlyDriving, whereabouts } from './fleet';
@@ -55,8 +55,9 @@ import { gameTime } from './progress';
 import { panelName } from './text';
 import { LinesPanel } from './lines/LinesPanel';
 import { forgetLines, linesChanged, useLines } from './lines/useLines';
-import { lineNews, questions } from './lines/words';
-import { paintOfCompany } from './panels/landYards';
+import { kindOf, lineNews, linesName, questions } from './lines/words';
+import { hourOf } from './yard/light';
+import { coloursOfCompany } from './panels/landYards';
 import { Trailers } from './trailers/trailers';
 import { callsToAnswer } from './service/service';
 import { useYardNews } from './yards/useYardNews';
@@ -83,8 +84,13 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const lines = useLines();
   const all = useMemo((): PanelId[] => [...panels.filter((p) => p !== 'lines' || lines), ...(me.admin ? ['admin' as const] : [])], [me, lines !== null]);
   const { panel } = address;
+  // The airports are only places where somebody can have a plane, so the world does not know them.
+  const places = useContext(Places);
+  const allPlaces = useMemo(() => (lines ? new Map([...places, ...lines.lines.flatMap((l) => l.stops.filter((x) => !places.has(x.place)).map((x): [string, Place] => [x.place, { id: x.place, name: x.name, kind: 'airport', lon: x.at[0], lat: x.at[1] }]))]) : places), [places, lines]);
+  const shownLine = panel === 'lines' ? lines?.lines.find((l) => l.id === address.line) ?? lines?.lines[0] : undefined;
+  const title = shownLine ? kindOf[shownLine.kind].name : panelName[panel];
+  useEffect(() => { document.title = `${title} – Truck Dispatch`; }, [title]);
   useFocus(address);
-  useEffect(() => { document.title = `${panelName[panel]} – Truck Dispatch`; }, [panel]);
   useEffect(() => () => { document.title = 'Truck Dispatch'; }, []);
   useEffect(() => () => { forgetDecisions(); forgetLines(); }, []);
 
@@ -150,6 +156,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const absence = useAway();
   const time = gameTime(world, tick);
   const almanac = useAlmanac(world, time);
+  const hourAt = useCallback((at: number) => hourOf(gameTime(world, at)), [world]);
   const gameTimeAt = useCallback((at: number) => gameTime(world, at), [world]);
 
   const onDone = (order: Order, truck: Truck, isNext: boolean) => {
@@ -218,7 +225,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     trips: address.film !== undefined
       ? <FilmScreen key={address.film} season={address.film} world={world} company={me.company} isPhone={isPhone} />
       : <Trips messages={mail.list} fleet={fleet} chosen={address.trip} isRecords={address.isRecords === true} isPhone={isPhone} balance={balance} speed={world.speed} />,
-    ...(lines && { lines: <LinesPanel address={address} lines={lines} fleet={driving} balance={balance} paint={paintOfCompany(fleet)} now={tick} /> }),
+    ...(lines && { lines: <LinesPanel address={address} lines={lines} company={{ ...coloursOfCompany(fleet), name: fleet[0]?.companyName ?? me.company.name }} fleet={driving} balance={balance} now={tick} hourAt={hourAt} /> }),
     bank: <Bank balance={balance} />,
     notebook: <Notebook notebook={notebook} chosen={address.city} isFuel={address.isFuel === true} isCards={address.isCards === true} card={address.card} isRoads={address.isRoads === true} isBadges={address.isBadges === true} isAlbum={address.isAlbum === true} greatRoads={world.greatRoads} isPhone={isPhone} cities={world.cities} market={market} fleet={driving} />,
     ...(me.admin && { admin: <Admin address={address} me={me} world={world} now={tick} /> }),
@@ -228,9 +235,9 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const guarded = (id: PanelId, content: ReactNode) => <Guard key={id} at={id === panel ? formatAddress(address) : null} instead={<BrokenPanel id={id} name={panelName[id]} />}>{content}</Guard>;
 
   return (
-    <Nearby value={mail.near}><Trailers value={trailers}><Fuel value={fuel}><ClosureNews value={closures}><Borders value={borders}><PostcardsOf world={world} trigger={`${whereabouts(driving)} ${messageCount?.unread} ${Math.floor(tick / looksForLoads)}`}>
+    <Places value={allPlaces}><Nearby value={mail.near}><Trailers value={trailers}><Fuel value={fuel}><ClosureNews value={closures}><Borders value={borders}><PostcardsOf world={world} trigger={`${whereabouts(driving)} ${messageCount?.unread} ${Math.floor(tick / looksForLoads)}`}>
       <div className="layout">
-        <Bar panels={all} current={panel} news={{ ...news, lines: lines ? questions(lines.lines).length : 0, home: panel === 'home' ? 0 : serverNews.unread.length + (unreadLetters ?? 0) + callsToAnswer(service, tick) }} isPhone={isPhone}
+        <Bar panels={all} current={panel} names={lines ? { lines: linesName(lines.lines) } : undefined} news={{ ...news, lines: lines ? questions(lines.lines).length : 0, home: panel === 'home' ? 0 : serverNews.unread.length + (unreadLetters ?? 0) + callsToAnswer(service, tick) }} isPhone={isPhone}
           before={<><h1>{fleet[0]?.companyName ?? me.company.name}</h1>{balance === null ? <p className="balance">…</p> : <Balance cents={balance} />}</>}
           after={<><MailButton open={mail.open} unread={mail.unread} /><GameClock time={time} day={calendarAt(world, time)} /></>}
           onSignOut={() => signOut().then(() => { forgetDevice(); go({ panel: 'home' }); onLeave('signedOut'); }, (e) => say({ truck: 0, title: 'You are still signed in', detail: message(e), isBad: true }))} />
@@ -253,7 +260,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
         </main>
         {address.isMessages && <MailDrawer mail={mail} fleet={fleet} companyName={(id) => trucks.find((t) => t.companyId === id)?.companyName} now={tick} onClose={() => leave({ ...currentAddress(), isMessages: undefined })} />}
       </div>
-    </PostcardsOf></Borders></ClosureNews></Fuel></Trailers></Nearby>
+    </PostcardsOf></Borders></ClosureNews></Fuel></Trailers></Nearby></Places>
   );
 }
 

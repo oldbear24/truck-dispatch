@@ -24,7 +24,7 @@
 .lines-panel .with-icon { display: inline-flex; gap: 0.25rem; align-items: center; margin-bottom: 0.5rem; }
 /* The way to the first money: one line, and the step of now is lit. */
 .first-trip { display: flex; flex-wrap: wrap; gap: 0.375rem; }
-.first-trip li { display: flex; flex: 1 1 auto; gap: 0.5rem; align-items: center; padding: 0.5rem 0.75rem; color: var(--haze); background: var(--well); border: 1px solid var(--line); border-radius: 0.625rem; }
+.first-trip li { display: flex; flex: 1 1 0; gap: 0.5rem; white-space: nowrap; align-items: center; padding: 0.5rem 0.75rem; color: var(--haze); background: var(--well); border: 1px solid var(--line); border-radius: 0.625rem; }
 .first-trip b { display: grid; flex: none; place-items: center; width: 1.625rem; height: 1.625rem; font: 700 1rem/1 var(--plate); background: var(--raised); border-radius: 50%; }
 .first-trip .is-done { color: var(--worn); }
 .first-trip .is-done b { color: var(--ink); background: var(--work); }
@@ -36,8 +36,18 @@
 .line-link span { display: grid; flex: 1; }
 .line-link b { font: 700 1.0625rem/1.3 var(--plate); }
 .line-link small { color: #c5d8f3; font-size: 0.9375rem; }
-.line-tabs { display: flex; gap: 0.5rem; }
-.line-tabs [aria-current], .line-tabs [aria-pressed='true'] { background: var(--sign); border-color: #fff; }
+.line-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.5rem; }
+.line-tabs a { display: flex; gap: 0.75rem; align-items: center; padding: 0.625rem 0.875rem; background: var(--asphalt); border: 1px solid var(--line); border-radius: 0.75rem; }
+.line-tabs a:hover { border-color: var(--haze); }
+.line-tabs .icon { width: 2rem; height: 2rem; }
+.line-tabs span { display: grid; }
+.line-tabs b { font: 700 1.25rem/1.2 var(--plate); }
+.line-tabs small { color: var(--haze); font-size: 0.9375rem; }
+.line-tabs [aria-current] { background: var(--sign); border-color: #fff; }
+.line-tabs [aria-current] small { color: #dbe8fb; }
+.model-tabs { display: flex; gap: 0.5rem; }
+.model-tabs [aria-pressed='true'] { background: var(--sign); border-color: #fff; }
+.carrier-card .plane-picture { max-width: 30rem; }
 .line-list { display: grid; gap: 0.625rem; margin-bottom: 0.5rem; }
 .line-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; padding: 0.875rem 1rem; background: var(--asphalt); border: 1px solid var(--line); border-radius: 0.875rem; }
 .line-card h3 { margin: 0 0 0.125rem; }
@@ -58,6 +68,30 @@
 .stop-choice label:has(:focus-visible) { outline: 3px solid var(--amber); outline-offset: 2px; }
 .stop-choice b { font: 700 1.125rem/1.3 var(--plate); color: var(--headlight); }
 
+.carrier-card h3 a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+.carrier-page { display: grid; gap: 0.75rem; }
+.carrier-page h2 { font-size: 1.5rem; }
+.carrier-page h2 small { margin-left: 0.25rem; font: 400 0.9375rem/1.3 var(--text); color: var(--haze); }
+.carrier-page .with-icon { justify-self: start; }
+.carrier-title { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
+.carrier-title .buttons { margin-left: auto; }
+.carrier-sign { padding: 0.0625rem 0.5rem; font: 700 1.0625rem/1.4 var(--plate); letter-spacing: 0.04em; color: #17212c; background: #f1efe6; border: 1px solid #0d141b; border-radius: 0.25rem; }
+.large-sign { text-align: center; }
+.large-sign .carrier-sign { font-size: 2.25rem; }
+.trips-of-it, .carrier-diary { display: grid; gap: 0.5rem; }
+.trips-of-it li { display: flex; gap: 1rem; justify-content: space-between; }
+.trips-of-it span, .carrier-diary li { display: grid; }
+.trips-of-it span:last-child { text-align: right; }
+.trips-of-it small, .carrier-diary small { color: var(--haze); font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+.carrier-diary { padding-left: 0.75rem; border-left: 2px solid var(--line); }
+.carrier-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; }
+.carrier-top .line-list { align-items: start; margin: 0; }
+.carrier-top .carrier-card { align-content: start; height: 100%; }
+.carrier-show { overflow: hidden; border: 1px solid var(--line); border-radius: 0.875rem; }
+@media (min-width: 64rem) { .carrier-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.carrier-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 0.625rem; align-items: start; }
+.aboard { display: grid; gap: 0.375rem; }
+.aboard li { display: flex; gap: 0.625rem; align-items: center; }
 .carrier-head { display: flex; flex-wrap: wrap; gap: 0.625rem 1.5rem; align-items: start; justify-content: space-between; }
 .carrier-head > div:first-child { flex: 1 1 24rem; }
 .carrier-head p { color: var(--haze); font-variant-numeric: tabular-nums; }
@@ -122,3 +156,21 @@
   .first-trip li { flex: none; padding: 0.375rem; font-size: 0; }
   .first-trip [aria-current] { flex: 1 1 100%; order: -1; font-size: 1rem; }
 }
+
+/* Energy in a plan, and the care of a carrier */
+.energy-part { display: grid; gap: 0.5rem; padding: 0.875rem 1rem; background: var(--asphalt); border: 1px solid var(--line); border-radius: 0.875rem; }
+.energy-part h3 { display: flex; gap: 0.5rem; align-items: center; margin: 0; }
+.energy-part label { display: grid; gap: 0.25rem; max-width: 30rem; color: var(--haze); }
+.energy-part label b { color: var(--headlight); }
+.energy-part input { width: 100%; accent-color: var(--amber); }
+.departures .is-cheap { color: #a5d6a7; }
+.departures .is-dear { color: var(--drought); }
+.care-now { margin: 0.875rem 0; }
+.care-now p + p { margin-top: 0.375rem; }
+.rule-fields { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin: 0.625rem 0; }
+.rule-fields select { padding: 0.25rem 0.5rem; font: inherit; color: var(--headlight); background: var(--raised); border: 1px solid var(--line); border-radius: 0.5rem; }
+.more-work { display: grid; gap: 0.375rem; margin-top: 1rem; }
+.more-work label { display: flex; gap: 0.75rem; align-items: start; padding: 0.625rem 0.75rem; background: var(--raised); border: 1px solid var(--line); border-radius: 0.75rem; cursor: pointer; }
+.more-work input { width: 1.25rem; height: 1.25rem; margin-top: 0.125rem; accent-color: var(--amber); }
+.more-work span { display: grid; }
+.more-work small { color: var(--haze); font-size: 0.9375rem; }

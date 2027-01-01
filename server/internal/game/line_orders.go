@@ -29,13 +29,13 @@ type lineRoad struct {
 
 // lineRoads returns the known roads between a stop and the customers near it. There can be others, on which
 // a truck has come from a stop at the motorway.
-func (g *Game) lineRoads(ctx context.Context, q querier, stop string, toStop bool) (list []lineRoad, err error) {
+func (g *Game) lineRoads(ctx context.Context, q querier, l line, stop string, toStop bool) (list []lineRoad, err error) {
 	near := map[string]Place{}
-	for _, p := range g.customersNear(stop) {
+	for _, p := range g.customersNear(l, stop) {
 		near[p.ID] = p
 	}
 	rows, err := q.Query(ctx, `SELECT CASE WHEN $2 THEN from_place ELSE to_place END AS customer, id, meters, drive_ms FROM route_cache
-		WHERE CASE WHEN $2 THEN to_place ELSE from_place END = $1 AND vehicle_class = $3 AND NOT is_replaced AND from_place IS NOT NULL AND to_place IS NOT NULL ORDER BY customer`, stop, toStop, routing.Artic40)
+		WHERE CASE WHEN $2 THEN to_place ELSE from_place END = $1 AND vehicle_class = $3 AND NOT is_replaced AND from_place IS NOT NULL AND to_place IS NOT NULL ORDER BY customer`, stop, toStop, roadClass[l.kind.Vehicle.ID])
 	if err != nil {
 		return nil, err
 	}
@@ -69,16 +69,16 @@ func (g *Game) bringLineOffers(ctx context.Context, tx pgx.Tx, p lineOffersPaylo
 	if err := tx.QueryRow(ctx, `SELECT count(*), coalesce(bool_or(is_easy), false) FROM line_order WHERE state = 'open' AND line = $1 AND from_stop = $2`, l.id, p.Stop).Scan(&open, &hasEasy); err != nil {
 		return false, err
 	}
-	first, err := g.lineRoads(ctx, tx, p.Stop, true)
+	first, err := g.lineRoads(ctx, tx, l, p.Stop, true)
 	if err != nil {
 		return false, err
 	}
-	last, err := g.lineRoads(ctx, tx, l.other(p.Stop), false)
+	last, err := g.lineRoads(ctx, tx, l, l.other(p.Stop), false)
 	if err != nil {
 		return false, err
 	}
-	next := g.inGameTime(sim.LineNewOffers)
-	for ; open < sim.LineOffers; open++ {
+	next := g.inGameTime(l.kind.Orders.NewAfter)
+	for ; open < l.kind.Orders.Open; open++ {
 		o, from, to, ok := g.inventLineOrder(l, p.Stop, first, last, !hasEasy)
 		if !ok {
 			next = now.Add(retryDelay) // the roads are not known yet
@@ -114,13 +114,13 @@ func (g *Game) inventLineOrder(l line, stop string, first, last []lineRoad, isEa
 	for range 100 { // most pairs have something for each other
 		from, to = first[g.luck.IntN(len(first))], last[g.luck.IntN(len(last))]
 		var goods []sim.Cargo
-		for _, c := range sim.Cargoes {
-			if c.Carries(from.place, to.place) && (!isEasy || sim.IsEasyCargo(c)) {
+		for _, c := range l.kind.Orders.Goods {
+			if c.Carries(from.place, to.place) && (!isEasy || l.kind.Orders.IsEasy(c)) {
 				goods = append(goods, c)
 			}
 		}
 		if len(goods) > 0 {
-			return sim.NewLineOrder(g.luck, goods[g.luck.IntN(len(goods))], l.way.Meters, from.meters+to.meters, isEasy), from, to, true
+			return l.kind.Orders.New(g.luck, goods[g.luck.IntN(len(goods))], l.way.Meters, from.meters+to.meters, isEasy), from, to, true
 		}
 	}
 	return o, from, to, false
@@ -197,6 +197,10 @@ func (g *Game) TakeLineOrder(ctx context.Context, companyID, orderID int64, key 
 	return err
 }
 
+// An order with more loads than a few would fill the market for the own trucks. So they see some of them,
+// and the next one when somebody has taken one.
+const smallLineOrder, lineLoadsShown = 8, 3
+
 const lineLoadOpenFor = 10 * 365 * 24 * time.Hour // it waits until somebody comes
 
 // offerLineLoad lets the own trucks bring a load to the stop, or away from the other one. Only its
@@ -206,12 +210,16 @@ func (g *Game) offerLineLoad(ctx context.Context, tx pgx.Tx, companyID int64, o 
 	if isFar {
 		from, to, road, meters = o.ToStop, o.ToPlace, o.LastRoad, o.LastMeters
 	}
-	cargo := sim.CargoByID(o.Cargo)
-	_, err := tx.Exec(ctx, `WITH f AS (
+	l, err := g.anyLine(o.Line)
+	if err != nil {
+		return err
+	}
+	cargo, vehicle := sim.CargoByID(o.Cargo), l.kind.Vehicle
+	_, err = tx.Exec(ctx, `WITH f AS (
 			INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at, vehicle, handling_ms, road_id, trailer, own_for, line_load)
 			VALUES ($1, $2, $3, $4, $5, $6, 0, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id)
 		UPDATE line_load SET freight_id = f.id FROM f WHERE line_load.id = $15`,
-		g.atlas.cityOf(from), g.atlas.cityOf(to), from, to, o.Cargo, o.Tonnes, meters, now.Add(lineLoadOpenFor), o.DueAt, sim.Truck.ID, sim.Truck.Handling.Milliseconds(), road, cargo.Trailer, companyID, loadID)
+		g.atlas.cityOf(from), g.atlas.cityOf(to), from, to, o.Cargo, o.Tonnes, meters, now.Add(lineLoadOpenFor), o.DueAt, vehicle.ID, vehicle.Handling.Milliseconds(), road, cargo.Trailer, companyID, loadID)
 	return err
 }
 
@@ -223,11 +231,16 @@ type lineLoad struct {
 	Freight *int64
 	TripID  *int64
 	IsTaken bool // an own truck has it, or will fetch it
+	Stop    *string
 }
 
-const lineLoadRow = `l.id, l.order_id, l.state, l.freight_id, l.trip_id, EXISTS (SELECT FROM freight f WHERE f.id = l.freight_id AND f.company_id IS NOT NULL)`
+const lineLoadRow = `l.id, l.order_id, l.state, l.freight_id, l.trip_id, EXISTS (SELECT FROM freight f WHERE f.id = l.freight_id AND f.company_id IS NOT NULL), l.stop`
 
+// waits is for a load that the own trucks could fetch, and that nobody has fetched.
 func (l lineLoad) waits() bool { return (l.State == "customer" || l.State == "far") && !l.IsTaken }
+
+// isElsewhere is for a load in the store of an airport beside the line. Own vans do not drive there.
+func (l lineLoad) isElsewhere() bool { return l.State == "stored" && l.Stop != nil && l.TripID == nil }
 
 func readLineLoads(ctx context.Context, q querier, where string, args ...any) ([]lineLoad, error) {
 	rows, err := q.Query(ctx, `SELECT `+lineLoadRow+` FROM line_load l WHERE `+where+` ORDER BY l.id`, args...)
@@ -261,14 +274,33 @@ func keepFromTrucks(ctx context.Context, tx pgx.Tx, companyID int64, loads []lin
 	return err
 }
 
-// hire is what a hired truck takes for a load of this order, and how long it needs in real time.
-func (g *Game) hire(o lineOrder, isFar bool) (sim.Money, time.Duration) {
-	meters, drive := o.FirstMeters, o.FirstMs
-	if isFar {
-		meters, drive = o.LastMeters, o.LastMs
+// legOf is a part of the way of a load that a truck or van does.
+type legOf int
+
+const (
+	firstLeg legOf = iota // to the stop
+	lastLeg               // from the other one to the customer
+	elseLeg               // the same from the airport beside the line
+)
+
+// hire is what somebody else takes for a load of this order, and how long it lasts in real time.
+func (g *Game) hire(o lineOrder, on legOf) (sim.Money, time.Duration, int64) {
+	l, err := g.anyLine(o.Line)
+	if err != nil {
+		return 0, 0, 0
 	}
-	price, takes := sim.HiredTruck(meters, ms(drive))
-	return price, g.clock.Real(takes)
+	meters, drive := o.FirstMeters, ms(o.FirstMs)
+	switch on {
+	case lastLeg:
+		meters, drive = o.LastMeters, ms(o.LastMs)
+	case elseLeg:
+		// Nobody has asked for this road, so it is an estimate, always the same one.
+		at, to := l.alternate, g.placeOf(o.ToPlace)
+		km := 1.3 * asTheCrowFlies(routing.LonLat{Lon: at.Lon, Lat: at.Lat}, to.position()) / 1000
+		meters, drive = int64(km*1000), time.Duration(km/80*float64(time.Hour))
+	}
+	price, takes := l.kind.Hire.For(meters, drive)
+	return price, g.clock.Real(takes), meters
 }
 
 const mostLineLoads = 100 // in one command
@@ -309,17 +341,20 @@ func (g *Game) HireTrucks(ctx context.Context, companyID int64, ids []int64, pri
 				}
 				orders[l.OrderID] = o
 			}
-			if o.State != "taken" || !l.waits() {
+			if o.State != "taken" || !l.waits() && !l.isElsewhere() {
 				return 0, ErrLoadNotHere
 			}
-			isFar := l.State == "far"
-			fee, takes := g.hire(o, isFar)
-			sum += fee
-			state, at := "hired", now.Add(takes).Truncate(time.Millisecond)
-			if isFar {
-				state = "far_hired"
+			on, state := firstLeg, "hired"
+			switch {
+			case l.isElsewhere():
+				on, state = elseLeg, "far_hired"
+			case l.State == "far":
+				on, state = lastLeg, "far_hired"
 			}
-			if _, err := tx.Exec(ctx, `UPDATE line_load SET state = $2, arrives_at = $3 WHERE id = $1`, l.ID, state, at); err != nil {
+			fee, takes, _ := g.hire(o, on)
+			sum += fee
+			at := now.Add(takes).Truncate(time.Millisecond)
+			if _, err := tx.Exec(ctx, `UPDATE line_load SET state = $2, arrives_at = $3, stop = NULL WHERE id = $1`, l.ID, state, at); err != nil {
 				return 0, err
 			}
 			if err := schedule(ctx, tx, at, lineTruck, lineTruckPayload{l.ID, at.UnixMilli()}); err != nil {
@@ -332,7 +367,7 @@ func (g *Game) HireTrucks(ctx context.Context, companyID int64, ids []int64, pri
 		if err := keepFromTrucks(ctx, tx, companyID, loads); err != nil {
 			return 0, err
 		}
-		return 0, g.spendOn(ctx, tx, companyID, "hired_truck", about{what: fmt.Sprintf("%d loads", len(loads))}, entry{"lines", -sum})
+		return 0, g.spendOn(ctx, tx, companyID, "hired_truck", about{order: &loads[0].OrderID, what: fmt.Sprintf("%d loads", len(loads))}, entry{"lines", -sum})
 	})
 	return err
 }

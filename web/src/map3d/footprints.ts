@@ -3,7 +3,7 @@ import { plans, yard, type YardSize } from '../yard/plan';
 
 // How much ground the places of the game take on the map in 3D. The page and the worker both know it, so there are no models here.
 
-export type SpotKind = Exclude<PlaceKind, 'town' | 'special'> | StopKind;
+export type SpotKind = Exclude<PlaceKind, 'town' | 'special' | 'airport'> | StopKind;
 /** Where own trains and boats are loaded. They lie along the rails or the water, and not beside a road. */
 export type BerthKind = 'terminal' | 'quay';
 export type FootKind = SpotKind | BerthKind | `yard-${YardSize}`;

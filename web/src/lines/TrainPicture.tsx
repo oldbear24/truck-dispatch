@@ -1,5 +1,6 @@
 import { cargoName } from '../freight';
 import { paintOf } from './carrier';
+import type { Paint } from './look';
 
 const [engine, wagon, high] = [92, 44, 56];
 
@@ -7,16 +8,16 @@ const [engine, wagon, high] = [92, 44, 56];
 export interface Wagon { cargo: string; isComing: boolean }
 
 /** The locomotive with its wagons, seen from the side. A click takes a load off. The list below says and does the same. */
-export function TrainPicture({ paint, loads, wagons, onTakeOff }: { paint: string; /** Of each wagon with a load, from the locomotive on. */ loads: readonly Wagon[]; wagons: number; onTakeOff?: (wagon: number) => void }) {
+export function TrainPicture({ paint, loads, wagons, onTakeOff }: { paint: Paint; /** Of each wagon with a load, from the locomotive on. */ loads: readonly Wagon[]; wagons: number; onTakeOff?: (wagon: number) => void }) {
   const long = engine + wagons * wagon;
   return (
     <svg className="train-picture" viewBox={`0 0 ${long} ${high}`} aria-hidden="true">
       <path d={`M0 51.500H${long}`} className="rails" />
       <g>
-        <path d="M4 43V25l9-12h20l3 5h42l4 4v21z" fill={paint} stroke="#0d141b" strokeWidth="1.500" />
+        <path d="M4 43V25l9-12h20l3 5h42l4 4v21z" fill={paint.main} stroke="#0d141b" strokeWidth="1.500" />
         <path d="M9.500 24.500 16 16h8v8.500zM27 16h5l2.500 4.500v4H27z" fill="#bcd6ec" />
         <path d="M41 23h34M41 28h34M41 33h34" stroke="#0d141b" strokeOpacity="0.35" strokeWidth="1.500" />
-        <path d="M4 36h78v3H4z" fill="#fff" fillOpacity="0.85" />
+        <path d="M4 36h78v3H4z" fill={paint.second} />
         <path d="M2 43h84v3H2z" fill="#0d141b" />
         {[14, 25, 60, 71].map((x) => <circle key={x} cx={x} cy="46.500" r="4.500" className="wheel" />)}
       </g>

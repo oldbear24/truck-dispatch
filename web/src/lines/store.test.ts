@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Carrier, CarrierTrip, Emergency, Line, LineLoad, LineOrder } from './api';
+import { lineName } from '../panels/Bank';
 import { chosenLoads, countBy, fill, loadsBy, pilesAt, rowsOf } from './store';
 import { countsOf, lastAt, lineNews, questions } from './words';
 
@@ -86,9 +87,33 @@ describe('the news of the trains', () => {
     expect(lineNews(line({ trip: trip() }), line({ stop: 'a' }))).toEqual([]);
   });
 
+  it('tell where a plane has landed, and why it did not take off', () => {
+    const plane = (c: Partial<Carrier>) => line(c).map((l) => ({ ...l, kind: 'plane' as const, alternate: { id: 'c', place: 'c', city: 'c', name: 'Elsewhere', at: [0, 0] as [number, number] } }));
+    const flying = trip();
+    const planned = { ...flying, state: 'planned' as const };
+    const last = (endsAt: string, why: NonNullable<Carrier['last']>['why']) => ({ stop: endsAt, last: { from: 'a', to: 'b', endsAt, why, at: 5 } });
+    const say = (before: Partial<Carrier>, after: Partial<Carrier>) => lineNews(plane(before), plane(after)).map((n) => `${n.title}: ${n.detail}`);
+    expect(say({ trip: flying }, last('c', 'fog'))).toEqual(['Plane 1 has landed at Elsewhere: It could not land at There because of the fog. 2 loads are in the store there now.']);
+    expect(say({ trip: flying }, last('a', 'engineFire'))).toEqual(['Plane 1 has landed at Here: One of its engines was on fire on the way. 2 loads are in the store there now.']);
+    expect(say({ trip: flying }, last('b', null))).toEqual(['Plane 1 has arrived: 2 loads are in the store at There now.']);
+    expect(say({ trip: planned }, last('a', 'stormAtStart'))).toEqual(['Plane 1 could not take off: There is a thunderstorm at Here. You got all your money back, and 2 loads are in the store again.']);
+    // The player has cancelled it, and what stands there is about the trip before.
+    expect(say({ trip: planned, last: last('a', 'fog').last }, last('a', 'fog'))).toEqual([]);
+    expect(say({ trip: flying }, { trip: { ...flying, hold: { kind: 'fog', since: 1, until: 2 } } })[0]).toMatch(/^Plane 1 waits over its goal: There is fog at There\./);
+  });
+
   it('tell what an order has paid', () => {
     const done = orders.map((o) => (o.id === 3 ? { ...o, state: 'done' as const, paid: 480_000 } : o));
     expect(lineNews(line({}), line({}, done))).toMatchObject([{ title: 'An order is done', detail: 'Paper: €4,800' }]);
     expect(lineNews([], line({}, done))).toEqual([]);
+  });
+});
+
+describe('the bank', () => {
+  const name = (kind: string, more: object = {}) => lineName({ kind: kind as 'carrier', amount: -1, ...more });
+
+  it('knows trains from planes', () => {
+    expect([name('carrier', { what: 'Air 1' }), name('carrier', { what: 'Rail 1' }), name('line_emergency', { what: 'fog' }), name('line_emergency', { what: 'wait' })]).toEqual(['Plane', 'Locomotive', 'Emergency of the plane', 'Repair or help for the train']);
+    expect([name('line_trip', { line: 'air' }), name('hired_truck', { line: 'air' }), name('line_trip', { line: 'rail' }), name('line_trip')]).toEqual(['Flight', 'Hired vans', 'Train trip', 'Trip of your train or plane']);
   });
 });

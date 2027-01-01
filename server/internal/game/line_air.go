@@ -1,0 +1,201 @@
+package game
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+)
+
+// What only planes have: how fuel and freight share the weight, and what the weather does at the goal.
+// Players see the forecast of the almanac and, before they agree, everything that can happen with this
+// fuel. How long a fog really lasts stays secret, also in the log, until it is over.
+
+// FuelPlan is the fuel of a flight. All times are real.
+type FuelPlan struct {
+	Kg          int     `json:"kg"`
+	LeastKg     int     `json:"leastKg"`
+	MostKg      int     `json:"mostKg"` // with these loads
+	WayKg       int     `json:"wayKg"`
+	ReserveKg   int     `json:"reserveKg"` // for the way from the goal to the other airport, and some time more
+	WaitsMs     int64   `json:"waitsMs"`   // over the goal, without the reserve
+	KgPerMinute float64 `json:"kgPerMinute"`
+}
+
+type WeightPlan struct {
+	Tonnes float64 `json:"tonnes"` // at the take-off: the plane, the loads and the fuel
+	Most   float64 `json:"most"`
+}
+
+type SkyPlan struct {
+	Start Outlook `json:"start"`
+	Goal  Outlook `json:"goal"`
+}
+
+// Outlook is what everybody can know about the weather at some moment.
+type Outlook struct {
+	Kind sim.Sky `json:"kind"`
+	Day  int     `json:"day"`  // of the season
+	Sure string  `json:"sure"` // now, tomorrow or later
+
+	ahead  int // days
+	season sim.Season
+}
+
+// Risk is something that can happen on a flight.
+type Risk struct {
+	Kind        string    `json:"kind"`
+	Chance      int       `json:"chance"`      // of 100
+	Lands       *int      `json:"lands"`       // of 100, at the goal nevertheless. Null if it has nothing to do with that.
+	CostsAtMost sim.Money `json:"costsAtMost"` // more than the price of the trip, without the penalties of customers
+	LateAtMost  int64     `json:"lateAtMost"`  // ms
+}
+
+func regionOf(city string) string {
+	i := slices.IndexFunc(Regions, func(r Region) bool { return slices.Contains(r.Cities, city) })
+	if i < 0 {
+		return ""
+	}
+	return Regions[i].ID
+}
+
+// skyAt is the real weather at a stop. It is secret for later days. Beside the line, nobody looks at it.
+func (g *Game) skyAt(ctx context.Context, q querier, l line, stop string, at time.Time) (sky sim.Sky, err error) {
+	if !slices.Contains(l.stops[:], stop) {
+		return sim.Clear, nil
+	}
+	err = q.QueryRow(ctx, `SELECT kind FROM weather WHERE region = $1 AND day = $2`, regionOf(g.atlas.cityOf(stop)), g.clock.Day(at)).Scan(&sky)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return sim.Clear, nil // the server is late
+	}
+	return sky, err
+}
+
+// outlook is what players know about the weather at a stop: that of today, or a forecast.
+func (g *Game) outlook(ctx context.Context, q querier, l line, stop string, at time.Time) (o Outlook, err error) {
+	day := g.clock.Day(at)
+	date := sim.DateOf(day)
+	o = Outlook{Kind: sim.Clear, Day: date.Day, season: date.Season, ahead: max(0, min(day-g.clock.Day(g.now()), forecastDays))}
+	o.Sure = []string{"now", "tomorrow", "later"}[o.ahead]
+	if !slices.Contains(l.stops[:], stop) {
+		return o, nil
+	}
+	err = q.QueryRow(ctx, `SELECT CASE $3::int WHEN 0 THEN kind WHEN 1 THEN late_kind ELSE early_kind END FROM weather WHERE region = $1 AND day = $2`, regionOf(g.atlas.cityOf(stop)), day, o.ahead).Scan(&o.Kind)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return o, nil
+	}
+	return o, err
+}
+
+// planFlight works out the fuel and the weight of a plan, and returns how long the flight takes in game
+// time.
+func (g *Game) planFlight(p *CarrierPlan, c carrier, wish *int, less, more float64, hinder func(error)) time.Duration {
+	a, freight := p.line.kind.Air, p.Tonnes
+	way := float64(p.line.way.Meters)
+	if !slices.Contains(p.line.stops[:], p.from) {
+		way = straight(p.line.position(p.from), p.line.position(p.to))
+	}
+	f := &FuelPlan{MostKg: a.Most(freight, less), KgPerMinute: a.KgPerMinute * g.clock.Speed * more}
+	f.WayKg, f.ReserveKg = a.Fuel(way, straight(p.line.position(p.to), p.line.position(p.line.alternate.ID)), more)
+	f.LeastKg = f.WayKg + f.ReserveKg
+	g.planEnergy(p, c, f.WayKg, f.LeastKg, f.MostKg, wish, hinder)
+	f.Kg = p.Energy.Amount
+	p.wait = g.clock.Real(time.Duration(float64(a.CanWait(f.Kg-f.LeastKg)) / more)).Truncate(time.Millisecond)
+	f.WaitsMs, p.Fuel = p.wait.Milliseconds(), f
+	p.Weight = &WeightPlan{math.Round((a.EmptyTonnes+freight+float64(f.Kg)/1000)*100) / 100, math.Round((a.MostTonnes-less)*100) / 100}
+	if f.Kg > f.MostKg {
+		hinder(Invalid(fmt.Sprintf("this is %.2f tonnes, and it can take off with %.1f", p.Weight.Tonnes, p.Weight.Most)))
+	}
+	return a.Flight(way)
+}
+
+// addRisks tells everything that can happen on a flight, with the order of each load. All four things are
+// always there, also if one of them cannot happen today.
+func (g *Game) addRisks(ctx context.Context, q querier, p *CarrierPlan, loads []lineOrder, hinder func(error)) error {
+	a, e := p.line.kind.Air, p.line.kind.Emergency
+	var w SkyPlan
+	var err error
+	if w.Start, err = g.outlook(ctx, q, p.line, p.from, p.departs); err != nil {
+		return err
+	}
+	if w.Goal, err = g.outlook(ctx, q, p.line, p.to, p.departs.Add(p.drive)); err != nil {
+		return err
+	}
+	p.Weather = &w
+
+	// What it costs if the loads have to go on from the airport beside the line.
+	var vans sim.Money
+	var later time.Duration // of the last van, more than from the goal
+	for _, o := range loads {
+		price, takes, _ := g.hire(o, elseLeg)
+		_, usual, _ := g.hire(o, lastLeg)
+		vans, later = vans+price, max(later, takes-usual)
+	}
+	hop := func(from string) time.Duration {
+		return g.clock.Real(a.Flight(straight(p.line.position(from), p.line.position(p.line.alternate.ID))))
+	}
+	for _, sky := range []sim.Sky{sim.Fog, sim.Storm} {
+		waits := time.Duration(math.Round(float64(p.wait) * g.clock.Speed))
+		r := Risk{Kind: string(sky), Chance: sim.SkyChance(sky, w.Goal.Kind, w.Goal.ahead, w.Goal.season), Lands: new(sim.Lands(sky, waits))}
+		if *r.Lands == 100 {
+			r.LateAtMost = g.clock.Real(sim.LongestClosed(sky)).Milliseconds()
+		} else {
+			r.CostsAtMost = a.LandElsewhere + vans
+			r.LateAtMost = (p.wait + hop(p.to) + later).Milliseconds()
+		}
+		p.Risks = append(p.Risks, r)
+	}
+	// Nobody takes off on the day of a storm.
+	nextDay := g.clock.DayStart(g.clock.Day(p.departs) + 1)
+	p.Risks = append(p.Risks, Risk{Kind: "stormAtStart", Chance: sim.SkyChance(sim.Storm, w.Start.Kind, w.Start.ahead, w.Start.season), LateAtMost: nextDay.Sub(p.departs).Milliseconds()})
+	if w.Start.ahead == 0 && w.Start.Kind == sim.Storm {
+		hinder(Invalid(fmt.Sprintf("there is a storm in %s at that time, so it cannot take off", g.atlas[g.atlas.cityOf(p.from)].name)))
+	}
+	fire := Risk{Kind: e.Kind, Chance: int(math.Ceil(100 * p.chance))}
+	for _, c := range p.line.choices(carrierTrip{from: p.from, to: p.to, isWorn: p.hasWorn}) {
+		costs, late := c.Price, g.asksFor(e)+g.clock.Real(c.Takes)
+		switch c.Ends {
+		case sim.AtAlternate:
+			costs, late = costs+vans, late+hop(p.from)+later
+		case sim.AtStart: // and then once more, after the repair
+			costs, late = costs+p.Cost, late+2*p.drive+p.unload+g.clock.Real(p.line.kind.Repair+p.line.kind.Closes)
+		default:
+			late += time.Duration(float64(p.drive) * max(c.Slow-1, 0))
+		}
+		fire.CostsAtMost, fire.LateAtMost = max(fire.CostsAtMost, costs), max(fire.LateAtMost, late.Milliseconds())
+	}
+	p.Risks = append(p.Risks, fire)
+	return nil
+}
+
+// nearCarrier is the moment in which a plane comes close to its goal and sees the weather there.
+func (g *Game) nearCarrier(ctx context.Context, tx pgx.Tx, l line, t *carrierTrip, at time.Time) error {
+	t.near = &at
+	sky, err := g.skyAt(ctx, tx, l, t.to, at)
+	if err != nil {
+		return err
+	}
+	isFirst, err := g.isFirstTest(ctx, tx, *t)
+	if err != nil {
+		return err
+	}
+	if closed := sim.ClosedBy(g.luck, sky); closed > 0 && !isFirst { // the first one in a test game has enough to do with the fire
+		t.hold, t.clears = new(string(sky)), new(at.Add(g.clock.Real(closed)).Truncate(time.Millisecond))
+	}
+	return g.saveLineTrip(ctx, tx, l, t)
+}
+
+// landElsewhere is for a plane that cannot wait any longer.
+func (g *Game) landElsewhere(ctx context.Context, tx pgx.Tx, l line, t *carrierTrip, at time.Time) error {
+	t.endsAt, t.why = &l.alternate.ID, t.hold
+	if err := g.saveLineTrip(ctx, tx, l, t); err != nil {
+		return err
+	}
+	return bookAll(ctx, tx, t.companyID, at, "line_emergency", about{carrier: &t.carrierID, what: *t.hold}, nil, entry{"lines", -l.kind.Air.LandElsewhere})
+}

@@ -27,7 +27,7 @@ export interface City {
 }
 
 /** What a place is made for. There is a symbol for each kind, see Icon.tsx. */
-export type PlaceKind = 'port' | 'rail' | 'industrial' | 'warehouse' | 'market' | 'town' | 'customer' | 'special';
+export type PlaceKind = 'port' | 'rail' | 'industrial' | 'warehouse' | 'market' | 'town' | 'customer' | 'special' | 'airport';
 
 /** Where vehicles load and unload. */
 export interface Place {
@@ -724,6 +724,8 @@ export interface Transaction {
   yard?: string | null;
   /** Such as "Workshop, level 2", if it is about something in a yard. */
   what?: string | null;
+  /** Whether it is about the own trains or planes. Missing on a server that does not say it. */
+  line?: 'rail' | 'air' | 'river' | null;
 }
 
 export interface Finance {

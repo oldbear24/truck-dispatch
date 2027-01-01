@@ -46,6 +46,8 @@ interface Props {
   /** In their order. */
   panels: PanelId[];
   current: PanelId;
+  /** Other names than usual. */
+  names?: Partial<Record<PanelId, string>>;
   /** How many new things each panel has. */
   news: Record<string, number>;
   isPhone: boolean;
@@ -58,7 +60,8 @@ interface Props {
 const keyOf = (i: number) => (i + 1) % 10;
 
 /** The switches of the dashboard. The one of the open panel is pressed, and its lamp is on. */
-export function Bar({ panels, current, news, isPhone, before, after, onSignOut }: Props) {
+export function Bar({ panels, current, names, news, isPhone, before, after, onSignOut }: Props) {
+  const nameOf = (id: PanelId) => names?.[id] ?? panelName[id];
   const bar = useRef<HTMLElement>(null);
   const fitting = useSwitches(bar, panels.length);
   const shown = panels.slice(0, isPhone ? firstOnPhone : fitting);
@@ -70,8 +73,8 @@ export function Bar({ panels, current, news, isPhone, before, after, onSignOut }
       <nav className="switches" aria-label="Panels">
         {shown.map((id, i) => (
           <Link key={id} to={{ panel: id }} className="switch" aria-current={current === id ? 'page' : undefined}
-            aria-label={named(panelName[id], news[id])} aria-keyshortcuts={`Alt+${keyOf(i)}`} title={`${panelName[id]} (Alt + ${keyOf(i)})`}>
-            <Face icon={id} name={panelName[id]} count={news[id]} />
+            aria-label={named(nameOf(id), news[id])} aria-keyshortcuts={`Alt+${keyOf(i)}`} title={`${nameOf(id)} (Alt + ${keyOf(i)})`}>
+            <Face icon={id} name={nameOf(id)} count={news[id]} />
           </Link>
         ))}
         {rest.length > 0 && (
@@ -80,8 +83,8 @@ export function Bar({ panels, current, news, isPhone, before, after, onSignOut }
               <>
                 {rest.map((id) => (
                   <div key={id} onClick={close}>
-                    <Link to={{ panel: id }} aria-current={current === id ? 'page' : undefined} aria-label={named(panelName[id], news[id])}>
-                      <Icon name={id} /> {panelName[id]}{news[id] ? <b className="count">{news[id]}</b> : null}
+                    <Link to={{ panel: id }} aria-current={current === id ? 'page' : undefined} aria-label={named(nameOf(id), news[id])}>
+                      <Icon name={id} /> {nameOf(id)}{news[id] ? <b className="count">{news[id]}</b> : null}
                     </Link>
                   </div>
                 ))}

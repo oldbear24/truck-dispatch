@@ -1,14 +1,16 @@
 import { clock, money, plural } from '../format';
 import { cargoName } from '../freight';
 import type { Text } from '../happenings';
+import type { IconName } from '../Icon';
 import { listText } from '../names';
-import type { Carrier, Emergency, Line, LineLoad, LineOrder } from './api';
+import { isStranded } from './store';
+import type { Carrier, Emergency, LastTrip, Line, LineLoad, LineOrder } from './api';
 
-interface Kind { /** One of them. */ name: string; low: string; /** What one buys. */ model: string; /** What carries one load. */ slot: string; stop: string }
+interface Kind { /** One of them. */ name: string; low: string; /** What one buys. */ model: string; /** What carries one load. */ slot: string; stop: string; icon: IconName }
 export const kindOf: Record<Line['kind'], Kind> = {
-  train: { name: 'Train', low: 'train', model: 'train', slot: 'wagon', stop: 'terminal' },
-  plane: { name: 'Plane', low: 'plane', model: 'plane', slot: 'place', stop: 'airport' },
-  boat: { name: 'Boat', low: 'boat', model: 'boat', slot: 'place', stop: 'port' },
+  train: { name: 'Train', low: 'train', model: 'train', slot: 'wagon', stop: 'terminal', icon: 'rail' },
+  plane: { name: 'Plane', low: 'plane', model: 'plane', slot: 'place', stop: 'airport', icon: 'plane' },
+  boat: { name: 'Boat', low: 'boat', model: 'boat', slot: 'place', stop: 'port', icon: 'port' },
 };
 
 /** The stages of a load on its way, in their order. */
@@ -21,10 +23,18 @@ export const stages: readonly { state: LineLoad['state']; name: string }[] = [
   { state: 'toCustomer', name: 'On a truck' },
   { state: 'delivered', name: 'Delivered' },
 ];
-export const stageName = (stage: (typeof stages)[number], kind: Line['kind']): string => (stage.state === 'onCarrier' ? `On the ${kindOf[kind].low}` : stage.name);
+/** Its own name, or "Train 1". */
+export const nameOf = (kind: Line['kind'], { name, number }: Pick<Carrier, 'name' | 'number'>): string => name ?? `${kindOf[kind].name} ${number}`;
+/** The same in the middle of a sentence. */
+export const lowName = (kind: Line['kind'], { name, number }: Pick<Carrier, 'name' | 'number'>): string => name ?? `${kindOf[kind].low} ${number}`;
+
+/** What does the first and the last kilometres of a line. */
+export const bringerOf = ({ vehicle }: Pick<Line, 'vehicle'>): 'truck' | 'van' => vehicle ?? 'truck';
+export const stageName = (stage: (typeof stages)[number], line: Pick<Line, 'kind' | 'vehicle'>): string =>
+  (stage.state === 'onCarrier' ? `On the ${kindOf[line.kind].low}` : stage.state === 'toStop' || stage.state === 'toCustomer' ? `On a ${bringerOf(line)}` : stage.name);
 
 /** So many loads of an order are at each stage. */
-export const countsOf = ({ items }: Pick<LineOrder, 'items'>): number[] => stages.map((s) => items.filter((l) => l.state === s.state).length);
+export const countsOf = ({ items }: Pick<LineOrder, 'items'>): number[] => stages.map((s) => items.filter((l) => (isStranded(l) ? 'inFarStore' : l.state) === s.state).length);
 
 /** When the last one of the loads on trucks arrives, for one of the two ways. */
 export function lastAt({ items }: Pick<LineOrder, 'items'>, state: 'toStop' | 'toCustomer'): number | null {
@@ -34,13 +44,48 @@ export function lastAt({ items }: Pick<LineOrder, 'items'>, state: 'toStop' | 't
 
 export const goodsOf = ({ cargo, loads, tonnes }: Pick<LineOrder, 'cargo' | 'loads' | 'tonnes'>) => `${cargoName(cargo)}, ${plural(loads, 'load')} of ${tonnes} t`;
 
-export const choiceName: Record<string, string> = { wait: 'Wait for the repair', hire: 'Hire another locomotive' };
+/** What the switch in the bar says: "Train", and "Trains" as soon as there is more. With the switch of an admin, there is no room for a longer one. */
+export const linesName = ([first, ...more]: readonly Pick<Line, 'kind'>[]): string => `${kindOf[first?.kind ?? 'train'].name}${more.length ? 's' : ''}`;
+/** A few words about all of one kind, for the tab. */
+export function stateText({ kind, carriers }: Pick<Line, 'kind' | 'carriers'>): string {
+  const { low } = kindOf[kind];
+  const away = carriers.filter((c) => c.trip?.state === 'underway').length;
+  return !carriers.length ? `no ${low} yet` : `${plural(carriers.length, low)}${away ? `, ${away} on the way` : ''}`;
+}
+
+/** What the player can choose after something has happened, and what that means. */
+export function choiceText({ id, endsAt }: Emergency['choices'][number], line: Pick<Line, 'stops' | 'alternate'>): string {
+  switch (id) {
+    case 'wait': return 'Wait for the repair';
+    case 'hire': return 'Hire another locomotive';
+    case 'back': return endsAt ? `Fly back to ${stopName(line, endsAt)}` : 'Fly back';
+    case 'brno': return `Land at ${stopName(line, endsAt ?? line.alternate?.id ?? null)}`;
+    case 'goOn': return 'Go on with one engine';
+    case 'repair': return 'Anchor and repair it';
+    case 'tug': return 'Call a tug';
+    default: return id;
+  }
+}
+export const isFire = ({ kind }: Pick<Emergency, 'kind'>): boolean => kind === 'engineFire';
+export const emergencyTitle = (kind: Line['kind'], carrier: Pick<Carrier, 'name' | 'number'>, e: Pick<Emergency, 'kind'>): string => (isFire(e) ? `An engine of ${lowName(kind, carrier)} is on fire` : `${nameOf(kind, carrier)} has broken down`);
 export const isOpenQuestion = (e: Emergency | null | undefined): e is Emergency => !!e && e.chosen === null;
 /** All vehicles that wait for an answer of the player. */
 export const questions = (lines: readonly Line[]): { line: Line; carrier: Carrier; emergency: Emergency }[] =>
   lines.flatMap((line) => line.carriers.flatMap((carrier) => (isOpenQuestion(carrier.trip?.emergency) ? [{ line, carrier, emergency: carrier.trip!.emergency! }] : [])));
 
-export const stopName = ({ stops }: Pick<Line, 'stops'>, id: string | null): string => stops.find((s) => s.id === id)?.name ?? 'an unknown place';
+export const stopName = ({ stops, alternate }: Pick<Line, 'stops' | 'alternate'>, id: string | null): string => [...stops, alternate].find((s) => s?.id === id)?.name ?? 'an unknown place';
+
+/** Why the trip before did not end at its goal. Empty if it did. */
+export function endedText({ why, to }: LastTrip, line: Pick<Line, 'stops' | 'alternate'>): string {
+  switch (why) {
+    case 'fog': return `It could not land at ${stopName(line, to)} because of the fog.`;
+    case 'storm': return `It could not land at ${stopName(line, to)} because of a thunderstorm.`;
+    case 'engineFire': return 'One of its engines was on fire on the way.';
+    case 'lowWaterAtStart': return 'The water was too low for it, and you got all your money back.';
+    case 'stormAtStart': return 'A thunderstorm kept it on the ground, and you got all your money back.';
+    default: return '';
+  }
+}
 
 /** What has happened since the page asked the last time. */
 export function lineNews(before: readonly Line[], now: readonly Line[]): Text[] {
@@ -51,13 +96,29 @@ export function lineNews(before: readonly Line[], now: readonly Line[]): Text[] 
     const links = [{ text: 'Have a look', to: { panel: 'lines' as const, line: line.id } }];
     for (const c of line.carriers) {
       const was = old.carriers.find((o) => o.id === c.id);
-      const name = `${kindOf[line.kind].name} ${c.number}`;
+      const name = nameOf(line.kind, c);
       const truck = -1000 - c.id; // away from the numbers of the trucks
       const emergency = c.trip?.emergency;
-      if (isOpenQuestion(emergency) && !was?.trip?.emergency) news.push({ truck, title: `${name} has broken down`, detail: `It needs your decision until ${clock(emergency.decideUntil)}.`, isBad: true, links });
-      else if (was?.trip && !c.trip && c.stop === was.trip.to) {
+      const hold = c.trip?.hold;
+      if (isOpenQuestion(emergency) && !was?.trip?.emergency) {
+        news.push({ truck, title: emergencyTitle(line.kind, c, emergency), detail: `${isFire(emergency) ? 'Nobody is hurt. ' : ''}It needs your decision until ${clock(emergency.decideUntil)}.`, isBad: true, links });
+      } else if (hold?.kind === 'shallow') {
+        if (!was?.trip?.hold) news.push({ truck, title: `${name} lies too deep for the water`, detail: `A second boat takes over what is too much. It goes on at ${clock(hold.until)}.`, links });
+      } else if (hold && !was?.trip?.hold) {
+        news.push({ truck, title: `${name} waits over its goal`, detail: `There is ${hold.kind === 'fog' ? 'fog' : 'a thunderstorm'} at ${stopName(line, c.trip!.to)}. Its fuel for waiting lasts until ${clock(hold.until)}.`, links });
+      } else if (was?.trip && !c.trip && c.stop) {
         const n = was.trip.loads.length;
-        news.push({ truck, title: `${name} has arrived`, detail: n ? `${plural(n, 'load')} ${n === 1 ? 'is' : 'are'} in the store at ${stopName(line, c.stop)} now.` : `It stands at ${stopName(line, c.stop)} now.`, links });
+        const loads = `${plural(n, 'load')} ${n === 1 ? 'is' : 'are'}`;
+        const place = stopName(line, c.stop);
+        if (c.stop === was.trip.to) {
+          news.push({ truck, title: `${name} has arrived`, detail: n ? `${loads} in the store at ${place} now.` : `It stands at ${place} now.`, links });
+        } else if (c.last && c.last.at !== was.last?.at) {
+          news.push(c.last.why === 'lowWaterAtStart'
+            ? { truck, title: `${name} could not leave`, detail: `The water is too low for it. You got all your money back${n ? `, and ${loads} in the store again` : ''}.`, isBad: true, links }
+            : c.last.why === 'stormAtStart'
+            ? { truck, title: `${name} could not take off`, detail: `There is a thunderstorm at ${place}. You got all your money back${n ? `, and ${loads} in the store again` : ''}.`, isBad: true, links }
+            : { truck, title: `${name} has landed at ${place}`, detail: `${endedText(c.last, line)} ${n ? `${loads} in the store there now.` : ''}`.trim(), isBad: true, links });
+        }
       }
     }
     const paid = line.orders.filter((o) => o.state === 'done' && old.orders.some((p) => p.id === o.id && p.state === 'taken'));

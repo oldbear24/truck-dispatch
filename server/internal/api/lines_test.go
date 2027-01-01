@@ -14,6 +14,7 @@ import (
 
 	"github.com/oldbear24/truck-dispatch/server/internal/account"
 	"github.com/oldbear24/truck-dispatch/server/internal/game"
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 	"github.com/oldbear24/truck-dispatch/server/internal/testdb"
 )
 
@@ -23,9 +24,11 @@ func TestNoTrainsWithoutTheSwitch(t *testing.T) {
 	anna := newBrowser(t, site, "10.0.0.1")
 	anna.want(200, "", "POST", "/api/signup", signUp("anna", "Anna Trans", "prague"))
 	anna.want(404, "not found", "GET", "/api/lines", nil)
-	for _, path := range []string{"/api/lines/rail/carriers", "/api/line-orders/1/take", "/api/line-orders/1/give-back", "/api/line-loads/hire", "/api/carriers/1/quote", "/api/carriers/1/trips", "/api/carriers/1/trips/cancel", "/api/carriers/1/choice"} {
+	for _, path := range []string{"/api/lines/rail/carriers", "/api/line-orders/1/take", "/api/line-orders/1/give-back", "/api/line-loads/hire", "/api/carriers/1/quote", "/api/carriers/1/trips", "/api/carriers/1/trips/cancel", "/api/carriers/1/choice", "/api/carriers/1/look", "/api/carriers/1/sign", "/api/carriers/1/care", "/api/carriers/1/work", "/api/carriers/1/work/quote"} {
 		anna.want(404, "not found", "POST", path, fields{"key": numbered(1)})
 	}
+	anna.want(404, "not found", "GET", "/api/carriers/1/life", nil)
+	anna.want(404, "not found", "GET", "/api/carriers/1/care", nil)
 	if m := anna.live(); m.Lines != nil {
 		t.Errorf("the live message has lines: %d", *m.Lines)
 	}
@@ -65,7 +68,7 @@ func TestATrainByRequests(t *testing.T) {
 		var v struct{ Lines []game.LineView }
 		d := json.NewDecoder(bytes.NewReader([]byte(text)))
 		d.DisallowUnknownFields()
-		if err := d.Decode(&v); err != nil || status != 200 || len(v.Lines) != 1 {
+		if err := d.Decode(&v); err != nil || status != 200 || len(v.Lines) != 3 || v.Lines[0].ID != "rail" {
 			t.Fatalf("%d %.300s, %v", status, text, err)
 		}
 		return v.Lines[0]
@@ -148,6 +151,24 @@ func TestATrainByRequests(t *testing.T) {
 		t.Errorf("the order = %+v", end)
 	}
 	anna.want(200, `"kind":"line_order"`, "GET", "/api/finance", nil)
+
+	// Its own page.
+	collector, _ := sim.Train.Machine.Part("collector")
+	own := "/api/carriers/" + fmt.Sprint(train)
+	look := fields{"main": "#101010", "second": "#f3e6c3", "scheme": "wave", "extras": []string{"flags"}}
+	anna.want(409, "price", "POST", own+"/look", fields{"key": numbered(6), "name": "Klara", "look": look, "price": 1})
+	anna.want(200, "{}", "POST", own+"/look", fields{"key": numbered(7), "name": "Klara", "look": look, "price": 1_590_00})
+	anna.want(200, "{}", "POST", own+"/sign", fields{"key": numbered(8), "text": "205", "price": 150_00})
+	bob.want(404, "not found", "POST", own+"/look", fields{"key": numbered(94), "name": "Mine", "look": look, "price": 0})
+	bob.want(404, "not found", "GET", own+"/life", nil)
+	anna.want(200, `"name":"Klara","sign":"299 205","isOwnSign":true`, "GET", "/api/lines", nil)
+	anna.want(200, `"kind":"firstEmergency"`, "GET", own+"/life", nil)
+	anna.want(200, `"way":"rules","below":35`, "GET", own+"/care", nil)
+	bob.want(404, "not found", "GET", own+"/care", nil)
+	anna.want(200, "{}", "POST", own+"/care", fields{"key": numbered(9), "way": "self", "below": 35, "upTo": 0})
+	anna.want(200, `{"part":"wash","kind":null,"price":18000}`, "POST", own+"/work/quote", fields{"items": []fields{{"part": "collector", "quality": "cheap"}}, "check": false, "wash": true})
+	bob.want(404, "not found", "POST", own+"/work/quote", fields{"items": []fields{}, "check": true, "wash": false})
+	anna.want(200, "{}", "POST", own+"/work", fields{"key": numbered(10), "items": []fields{{"part": "collector", "quality": "cheap"}}, "check": false, "wash": true, "price": int64(sim.Train.Machine.Price(collector, true)) + 180_00})
 }
 
 func giveMoney(t *testing.T, db *pgxpool.Pool, company string, cents int64) {

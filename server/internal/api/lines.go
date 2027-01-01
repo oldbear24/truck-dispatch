@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/account"
+	"github.com/oldbear24/truck-dispatch/server/internal/game"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
@@ -21,6 +22,13 @@ func (s *server) addLines(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/carriers/{id}/trips", s.signedIn(s.planCarrier))
 	mux.HandleFunc("POST /api/carriers/{id}/trips/cancel", s.signedIn(s.cancelCarrier))
 	mux.HandleFunc("POST /api/carriers/{id}/choice", s.signedIn(s.chooseForCarrier))
+	mux.HandleFunc("POST /api/carriers/{id}/look", s.signedIn(s.setCarrierLook))
+	mux.HandleFunc("POST /api/carriers/{id}/sign", s.signedIn(s.setCarrierSign))
+	mux.HandleFunc("GET /api/carriers/{id}/life", s.signedIn(s.carrierLife))
+	mux.HandleFunc("GET /api/carriers/{id}/care", s.signedIn(s.careOfCarrier))
+	mux.HandleFunc("POST /api/carriers/{id}/care", s.signedIn(s.setCarrierCare))
+	mux.HandleFunc("POST /api/carriers/{id}/work", s.signedIn(s.workOnCarrier))
+	mux.HandleFunc("POST /api/carriers/{id}/work/quote", s.signedIn(s.quoteCarrierWork))
 }
 
 func (s *server) lines(w http.ResponseWriter, r *http.Request, me account.Me) {
@@ -72,25 +80,21 @@ func (s *server) hireTrucks(w http.ResponseWriter, r *http.Request, me account.M
 }
 
 func (s *server) quoteCarrier(w http.ResponseWriter, r *http.Request, me account.Me) {
-	var in struct {
-		Loads     []int64 `json:"loads"`
-		DepartsAt int64   `json:"departsAt"`
-	}
+	var in game.CarrierOrder
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) {
-		p, err := s.game.QuoteCarrier(r.Context(), me.Company.ID, id, in.Loads, in.DepartsAt)
+		p, err := s.game.QuoteCarrier(r.Context(), me.Company.ID, id, in)
 		reply(w, r, p, err)
 	}
 }
 
 func (s *server) planCarrier(w http.ResponseWriter, r *http.Request, me account.Me) {
 	var in struct {
-		Loads     []int64   `json:"loads"`
-		DepartsAt int64     `json:"departsAt"`
-		Price     sim.Money `json:"price"`
-		Key       string    `json:"key"`
+		game.CarrierOrder
+		Price sim.Money `json:"price"`
+		Key   string    `json:"key"`
 	}
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
-		trip, err := s.game.PlanCarrierTrip(r.Context(), me.Company.ID, id, in.Loads, in.DepartsAt, in.Price, in.Key)
+		trip, err := s.game.PlanCarrierTrip(r.Context(), me.Company.ID, id, in.CarrierOrder, in.Price, in.Key)
 		reply(w, r, created{trip}, err)
 	}
 }
@@ -112,5 +116,79 @@ func (s *server) chooseForCarrier(w http.ResponseWriter, r *http.Request, me acc
 	}
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
 		reply(w, r, struct{}{}, s.game.ChooseForCarrier(r.Context(), me.Company.ID, id, in.Choice, in.Price, in.Key))
+	}
+}
+
+func (s *server) setCarrierLook(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Name  *string         `json:"name"`
+		Look  sim.CarrierLook `json:"look"`
+		Price sim.Money       `json:"price"`
+		Key   string          `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.SetCarrierLook(r.Context(), me.Company.ID, id, in.Name, in.Look, in.Price, in.Key))
+	}
+}
+
+func (s *server) setCarrierSign(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Text  string    `json:"text"`
+		Price sim.Money `json:"price"`
+		Key   string    `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.SetCarrierSign(r.Context(), me.Company.ID, id, in.Text, in.Price, in.Key))
+	}
+}
+
+func (s *server) carrierLife(w http.ResponseWriter, r *http.Request, me account.Me) {
+	if id, ok := pathID(w, r, "id"); ok {
+		v, err := s.game.CarrierLife(r.Context(), me.Company.ID, id)
+		reply(w, r, v, err)
+	}
+}
+
+func (s *server) careOfCarrier(w http.ResponseWriter, r *http.Request, me account.Me) {
+	if id, ok := pathID(w, r, "id"); ok {
+		v, err := s.game.CareOfCarrier(r.Context(), me.Company.ID, id)
+		reply(w, r, v, err)
+	}
+}
+
+func (s *server) setCarrierCare(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Way   string    `json:"way"`
+		Below int       `json:"below"`
+		UpTo  sim.Money `json:"upTo"`
+		Key   string    `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.SetCarrierCare(r.Context(), me.Company.ID, id, in.Way, in.Below, in.UpTo, in.Key))
+	}
+}
+
+func (s *server) quoteCarrierWork(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Items []game.PartWish `json:"items"`
+		Check bool            `json:"check"`
+		Wash  bool            `json:"wash"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) {
+		v, err := s.game.QuoteCarrierWork(r.Context(), me.Company.ID, id, in.Items, in.Check, in.Wash)
+		reply(w, r, v, err)
+	}
+}
+
+func (s *server) workOnCarrier(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Items []game.PartWish `json:"items"`
+		Check bool            `json:"check"`
+		Wash  bool            `json:"wash"`
+		Price sim.Money       `json:"price"`
+		Key   string          `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.WorkOnCarrier(r.Context(), me.Company.ID, id, in.Items, in.Check, in.Wash, in.Price, in.Key))
 	}
 }

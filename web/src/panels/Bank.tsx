@@ -13,7 +13,8 @@ export const kindName: Record<Transaction['kind'], string> = {
   vehicle: 'Vehicle bought', sale: 'Vehicle sold', lease: 'Lease payment', deposit: 'Lease deposit', decoration: 'Parts and paint', advert: 'Job advert',
   dispatcher: 'Wage of the dispatcher', cancel_fee: 'Fee for a cancelled load', land: 'Land for a yard', building: 'Building in the yard', yard: 'Bill of your yards',
   service_job: 'Work of your service truck', plate: 'Own number plate', penalty: 'Penalty for a load that you gave up', repair: 'New parts', inspection: 'Mechanic for a used vehicle', barn: 'Old truck from a barn',
-  carrier: 'Locomotive', line_trip: 'Train trip', line_trip_back: 'Train trip cancelled', line_emergency: 'Repair or help for the train', hired_truck: 'Hired trucks', line_order: 'Train order', line_fee: 'Train order given back',
+  // Without knowing whether it is about a train or a plane, see lineKinds.
+  carrier: 'Train or plane bought', line_trip: 'Trip of your train or plane', line_trip_back: 'Trip cancelled', line_emergency: 'Something happened on the way', hired_truck: 'Hired trucks or vans', line_order: 'Order for your train or plane', line_fee: 'Order given back',
 };
 
 const aboutTrailer: Partial<Record<Transaction['kind'], string>> = { vehicle: 'Trailer bought', sale: 'Trailer sold' };
@@ -21,11 +22,27 @@ const aboutTrailer: Partial<Record<Transaction['kind'], string>> = { vehicle: 'T
 /** The parts of a line about yards and service trucks, in words. */
 const partName: Record<string, string> = { yard_income: 'Your buildings brought', yard: 'They cost', service_income: 'Paid for the help', service: 'The drive cost' };
 
-/** The server only has a word for what the player has chosen after a breakdown. */
-const helpName: Record<string, string> = { wait: 'Repaired on the way', hire: 'Another locomotive' };
+const lineKinds: Record<'rail' | 'air' | 'river', Partial<Record<Transaction['kind'], string>>> = {
+  rail: { carrier: 'Locomotive', line_trip: 'Train trip', line_trip_back: 'Train trip cancelled', line_emergency: 'Repair or help for the train', hired_truck: 'Hired trucks', line_order: 'Train order', line_fee: 'Train order given back' },
+  air: { carrier: 'Plane', line_trip: 'Flight', line_trip_back: 'Flight cancelled', line_emergency: 'Emergency of the plane', hired_truck: 'Hired vans', line_order: 'Express order', line_fee: 'Express order given back' },
+  river: { carrier: 'Boat', line_trip: 'Boat trip', line_trip_back: 'Boat trip cancelled', line_emergency: 'Help for the boat', hired_truck: 'Hired trucks', line_order: 'Boat order', line_fee: 'Boat order given back' },
+};
+/** What happened on the way. The server only has a word for it. */
+const helpName: Record<string, string> = {
+  wait: 'Repaired on the way', hire: 'Another locomotive',
+  back: 'Engine fire, it flew back', brno: 'Engine fire, it landed in Brno', goOn: 'Engine fire, it went on', fog: 'It landed in Brno because of fog', storm: 'It landed in Brno because of a thunderstorm',
+  repair: 'Repaired at anchor', tug: 'A tug', shallow: 'A second boat in low water',
+};
+/** Train or plane? An older server does not say it, but sometimes one can see it. */
+const lineOf = ({ line, kind, what }: Pick<Transaction, 'kind' | 'line' | 'what'>): keyof typeof lineKinds | undefined =>
+  line ?? (kind === 'line_emergency' && what ? (what === 'wait' || what === 'hire' ? 'rail' : what === 'repair' || what === 'tug' || what === 'shallow' ? 'river' : 'air') : kind === 'carrier' && what ? (what.startsWith('Air') ? 'air' : what.startsWith('River') ? 'river' : 'rail') : undefined);
 
 /** What a line is about. Money that comes back has another name than what was paid. */
-export function lineName({ kind, amount, trailer, yard }: Pick<Transaction, 'kind' | 'amount' | 'trailer' | 'yard'>): string {
+export function lineName(transaction: Pick<Transaction, 'kind' | 'amount' | 'trailer' | 'yard'> & Partial<Pick<Transaction, 'line' | 'what'>>): string {
+  const { kind, amount, trailer, yard } = transaction;
+  const line = lineOf(transaction);
+  const own = line && lineKinds[line][kind];
+  if (own) return own;
   if (kind === 'deposit' && amount > 0) return 'Lease deposit back';
   if (amount > 0 && kind === 'land') return 'Money back for a yard';
   if (amount > 0 && kind === 'building') return 'Money back for a building';
@@ -74,7 +91,7 @@ function Line({ transaction: t, isNew }: { transaction: Transaction; isNew: bool
       {t.from && t.to && <span className="lane">{laneText(names, { from: t.from, to: t.to })}</span>}
       {t.vehicle && <span className="lane">{t.vehicle}</span>}
       {t.trailer && <span className="lane">{trailerName[t.trailer]}</span>}
-      {(t.yard || t.what) && <span className="lane">{[t.kind === 'line_emergency' ? helpName[t.what ?? ''] ?? t.what : t.what, t.yard && names.city(t.yard)].filter(Boolean).join(', ')}</span>}
+      {(t.yard || t.what) && <span className="lane">{[t.kind === 'line_emergency' ? helpName[t.what ?? ''] ?? t.what : t.what === '1 loads' ? '1 load' : t.what, t.yard && names.city(t.yard)].filter(Boolean).join(', ')}</span>}
       {t.reason && <span className="lane">Reason: {t.reason}</span>}
       {t.kind === 'trip_costs' && (
         <ul>{costLines(t.parts).map((c) => <li key={c.name}>{c.name} {exactMoney(-c.cents)}</li>)}</ul>

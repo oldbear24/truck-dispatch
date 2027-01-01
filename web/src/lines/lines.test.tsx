@@ -20,7 +20,7 @@ const line = (more: Partial<Line> = {}): Line => ({
 });
 const carrier = (trip: Partial<CarrierTrip> | null, stop: string | null = trip ? null : 'a'): Carrier => ({ id: 3, number: 1, model: 'm', stop, trip: trip && { id: 9, from: 'a', to: 'b', state: 'underway', departsAt: now - 10 * min, arrivesAt: now + 20 * min, loads: [11, 12], tonnes: 68, cost: 224_000, emergency: null, parts: [{ startsAt: now - 10 * min, endsAt: now + 10 * min, fromMeters: 0, toMeters: 695_000 }], ...trip } });
 const page = (l: Line | Lines, { balance = 20_000_000, open }: { balance?: number; open?: number } = {}) => renderToStaticMarkup(
-  <LinesPanel address={{ panel: 'lines', carrier: open }} lines={'lines' in l ? l : { lines: [l] }} fleet={[] as Truck[]} balance={balance} paint="#0f0" now={now} />).replace(/<svg.*?<\/svg>/gs, '');
+  <LinesPanel company={{ name: 'Novák Trans', main: '#00ff00', second: '#ffffff' }} address={{ panel: 'lines', carrier: open, isLoad: open !== undefined || undefined }} lines={'lines' in l ? l : { lines: [l] }} fleet={[] as Truck[]} balance={balance} now={now} hourAt={() => 12} />).replace(/<svg.*?<\/svg>/gs, '');
 
 describe('the page of a line', () => {
   it('begins with a locomotive, and only for somebody who can pay it', () => {
@@ -46,7 +46,7 @@ describe('the page of a line', () => {
   it('says what waits for a train that stands, and what still comes', () => {
     const at = (...orders: LineOrder[]) => page(line({ carriers: [carrier(null)], orders }));
     expect(at()).toContain('The store there is empty.');
-    expect(at()).toContain('Plan an empty trip');
+    expect(at()).toContain('Drive empty');
     expect(at(order(1, 'inStore'), order(2, 'toStop'))).toMatch(/2 loads wait there, and 2 loads come until .*Load train 1/s);
   });
 
@@ -63,17 +63,90 @@ describe('the page of a line', () => {
     expect(html).toContain('href="/map?carrier=3"');
   });
 
+  it('leads to the orders first, and keeps an empty trip small', () => {
+    const none = page(line({ carriers: [carrier(null)] }));
+    expect(none).toMatch(/class="action"[^>]*>Take an order/);
+    expect(none).toMatch(/class="quiet"[^>]*>Drive empty/);
+    const some = page(line({ carriers: [carrier(null)], orders: [order(1, 'atCustomer')] }));
+    expect(some).not.toContain('Take an order</button>');
+    expect(some).toMatch(/class="quiet"[^>]*>Drive empty/);
+    const ready = page(line({ carriers: [carrier(null)], orders: [order(1, 'inStore')] }));
+    expect(ready).toMatch(/class="action"[^>]*>Load train 1/);
+    expect(ready).not.toContain('Drive empty');
+  });
+
   it('asks what to do after a breakdown, also while another train is loaded', () => {
     const emergency = { kind: 'locomotive', at: now - min, decideUntil: now + 4 * min, meters: 200_000, choices: [{ id: 'wait', price: 40_000, lasts: 8 * min }, { id: 'hire', price: 180_000, lasts: 2 * min }], safe: 'wait', chosen: null, goesOnAt: null };
     const l = line({ carriers: [carrier({ emergency }), { ...carrier(null), id: 4, number: 2 }] });
     for (const html of [page(l), page(l, { open: 4 })]) {
-      for (const text of ['Train 1 has broken down', '200 km from East terminal', 'Wait for the repair', 'It goes on in 2 min', '€1,800', 'You have 4 min to decide', 'and that costs €400']) expect(html).toContain(text);
+      for (const text of ['Train 1 has broken down', '200 km from East terminal', 'Wait for the repair', 'It goes on in 2 min', '€1,800', 'You have 4 min to decide', 'Without an answer, it waits for the repair, and that costs €400.']) expect(html).toContain(text);
     }
     expect(page(line({ carriers: [carrier({ emergency: { ...emergency, chosen: 'hire', goesOnAt: now + min } })] }))).not.toContain('What shall it do?');
   });
 
   it('shows what an order has paid', () => {
     expect(page(line({ orders: [order(1, 'delivered', { state: 'done', paid: 355_000, penalty: 89_000 })] }))).toMatch(/1 finished order.*€3,550.*€890 less because it was late/s);
+  });
+});
+
+describe('the own page of a train', () => {
+  const own = (l: Line) => renderToStaticMarkup(<LinesPanel company={{ name: 'Novák Trans', main: '#00ff00', second: '#ffffff' }} address={{ panel: 'lines', carrier: 3 }} lines={{ lines: [l] }} fleet={[]} balance={1} now={now} hourAt={() => 12} />).replace(/<svg.*?<\/svg>/gs, '');
+
+  it('tells what it carries and what it can do, and leads to loading', () => {
+    const html = own(line({ carriers: [carrier({ loads: [11, 12] })], orders: [order(1, 'onCarrier'), order(2, 'inStore')] }));
+    for (const text of ['Train 1 <small>Locomotive', 'Paper, 2 loads of 16 t', '60 to 90 km/h', '20 wagons', 'Back to the line']) expect(html).toContain(text);
+    expect(html).not.toContain('Your orders');
+    expect(own(line({ carriers: [carrier(null)], orders: [order(1, 'inStore')] }))).toContain('href="/lines/rail/3/load"');
+  });
+
+  it('opens from the page of the line', () => {
+    expect(page(line({ carriers: [carrier(null)] }))).toContain('href="/lines/rail/3"');
+  });
+});
+
+describe('the page of a plane', () => {
+  const air = (more: Partial<Line> = {}): Line => line({
+    id: 'air', kind: 'plane', vehicle: 'van', departures: [], alternate: { id: 'brno-airport', place: 'brno-airport', city: 'brno', name: 'Brno airport', at: [0, 0] },
+    models: [{ id: 'm', name: 'Plane', price: 18_000_000, maxLoads: 8, maxTonnes: 8.6, emptyTonnes: 0, fastKmh: 370, slowKmh: 370, air: { emptyTonnes: 5, tankKg: 1600, kgPerMinute: 20 } }], ...more,
+  });
+  const inBrno = (o: LineOrder) => ({ ...o, hire: { ...o.hire, brno: { price: 20_300, meters: 1, lasts: 48 * min } }, items: o.items.map((l) => ({ ...l, stop: 'brno-airport' })) });
+
+  it('speaks of vans and flights', () => {
+    expect(page(air())).toMatch(/Buy your first plane.*Loads and fuel together can have 3\.6 t.*let vans bring its loads/s);
+    const html = page(air({ carriers: [carrier(null)], orders: [order(1, 'atCustomer'), order(2, 'toStop')] }));
+    for (const text of ['Plan a flight', 'Hire 2 vans for €210', 'On a van', 'On the plane']) expect(html).toContain(text);
+    expect(html).not.toMatch(/ truck/);
+  });
+
+  it('says where it circles, and where it goes then', () => {
+    expect(page(air({ carriers: [carrier({ hold: { kind: 'fog', since: now, until: now + 15 * min } })] }))).toMatch(/Circles over West terminal with 2 loads, because there is fog\. Its fuel for waiting lasts until <b>12:15<\/b>\. If the weather is not better by then, it lands at Brno airport/);
+    expect(page(air({ carriers: [carrier({ endsAt: 'brno-airport' })] }))).toMatch(/Flies to Brno airport with 2 loads, and not to West terminal/);
+  });
+
+  it('brings loads from the other airport, by van or with the next flight', () => {
+    const l = air({ carriers: [carrier(null, 'brno-airport')], orders: [inBrno(order(1, 'inStore'))] });
+    const html = page(l);
+    for (const text of ['Stands at Brno airport. 2 loads wait there', 'The plane has landed at Brno airport. 2 loads have to go from there to', 'Hire 2 vans for €406', 'Or take them along when the plane flies on.']) expect(html).toContain(text);
+    expect(page(l, { open: 3 })).toMatch(/Where shall it fly\?.*Loads at Brno airport/s);
+    // They are not in Prague, where they began.
+    expect(page({ ...l, carriers: [carrier(null)] })).toContain('The store there is empty.');
+    expect(firstStep(l)).toBe(5);
+  });
+
+  it('cannot leave while it is repaired', () => {
+    const html = page(air({ carriers: [{ ...carrier(null), busyUntil: now + 45 * min }] }));
+    expect(html).toContain('It is being repaired until 12:45.');
+    expect(html).not.toContain('Plan a flight');
+  });
+
+  it('asks what to do when an engine is on fire', () => {
+    const emergency = { kind: 'engineFire', at: now, decideUntil: now + 2 * min, meters: 100, choices: [{ id: 'back', price: 90_000, lasts: 5 * min, endsAt: 'a' }, { id: 'brno', price: 90_000, lasts: 8 * min, endsAt: 'brno-airport' }, { id: 'goOn', price: 250_000, lasts: 14 * min, endsAt: 'b' }], safe: 'back', chosen: null, goesOnAt: null };
+    const html = page(air({ carriers: [carrier({ emergency })] }));
+    for (const text of ['An engine of plane 1 is on fire', 'Nobody is hurt', 'Fly back to East terminal', 'Land at Brno airport', 'Go on with one engine', '€2,500', 'Without an answer, it does this: Fly back to East terminal, €900']) expect(html).toContain(text);
+  });
+
+  it('has a tab beside the train', () => {
+    expect(page({ lines: [line({ carriers: [carrier({})] }), air()] })).toMatch(/aria-current="page"[^>]*>.*Train.*1 train, 1 on the way.*Plane.*no plane yet/s);
   });
 });
 
@@ -112,7 +185,7 @@ describe('loading a train', () => {
   });
 
   it('draws a wagon for each load, and a dashed one for what is still on a truck', () => {
-    const html = renderToStaticMarkup(<TrainPicture paint="#0f0" loads={[{ cargo: 'paper', isComing: false }, { cargo: 'paper', isComing: true }]} wagons={5} />);
+    const html = renderToStaticMarkup(<TrainPicture paint={{ main: '#0f0', second: '#fff' }} loads={[{ cargo: 'paper', isComing: false }, { cargo: 'paper', isComing: true }]} wagons={5} />);
     expect(html.match(/class="wagon"/g)).toHaveLength(2);
     expect(html.match(/class="wagon is-free"/g)).toHaveLength(3);
     expect(html).toContain('It is still on a truck.');

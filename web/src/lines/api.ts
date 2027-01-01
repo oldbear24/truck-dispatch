@@ -1,4 +1,6 @@
 import { request } from '../api';
+import type { CrewQuote, SeatOf, SeatOnTrip } from './crewApi';
+import type { CarrierLook } from '../garage';
 import type { LngLat } from '../map/style';
 import type { LinePart } from './way';
 
@@ -19,12 +21,23 @@ export interface Line {
   orders: LineOrder[];
   /** The other airport, where a plane lands when it cannot land at its goal. Missing or null for the others. */
   alternate?: LineStop | null;
+  /** What a look costs. Missing on an older server, and then nobody can change it. */
+  looks?: { usual: LineLook; /** For new colours and a new pattern together. */ paint: number; /** An own registration, or null where there is none. */ sign: { price: number; letters: number; of: 'letters' | 'digits' } | null; extras: { id: string; price: number }[] };
+  /** Work on the line, for today and the two days after it. */
+  works?: { startsAt: number; where: string; meters: number; lasts: number }[];
+  /** What moves it and what that costs. `hours` is for the 24 hours of a game day, in percent, or null if it is always the same. */
+  energy?: LineEnergy;
+  /** Only for a river. */
+  water?: LineWater | null;
   /** What does the first and the last kilometres. Missing means trucks. */
   vehicle?: 'truck' | 'van';
 }
 export interface LineStop { id: string; place: string; city: string; name: string; at: LngLat }
-export interface CarrierModel { id: string; name: string; price: number; maxLoads: number; maxTonnes: number; emptyTonnes: number; fastKmh: number; slowKmh: number; /** Only for a plane. `emptyTonnes` above is 0 then. */ air?: { emptyTonnes: number; tankKg: number; kgPerMinute: number } | null }
-export interface Carrier { id: number; number: number; model: string; /** Null on the way. */ stop: string | null; trip: CarrierTrip | null; /** It is being repaired until then. */ busyUntil?: number | null }
+export interface CarrierModel { id: string; name: string; price: number; maxLoads: number; maxTonnes: number; emptyTonnes: number; fastKmh: number; slowKmh: number; /** Only for a plane. `emptyTonnes` above is 0 then. */ air?: { emptyTonnes: number; tankKg: number; kgPerMinute: number } | null; /** Only for a boat: how deep it lies when it is empty, and what each centimetre more carries. */ water?: { emptyCm: number; tonnesPerCm: number } | null }
+export interface Carrier { id: number; number: number; model: string; /** Null on the way. */ stop: string | null; trip: CarrierTrip | null; /** It is being repaired until then. */ busyUntil?: number | null; /** How the trip before has ended. */ last?: LastTrip | null; /** What the player calls it. Null as long as it has only its number. Missing on an older server, like all that follows. */ name?: string | null; /** Its registration, such as "299 204" or "OK-NVT". */ sign?: string; isOwnSign?: boolean; /** The stop where it was bought. */ home?: string; look?: LineLook; /** What is in it belongs to it. Null for a locomotive, and missing on an older server, like all that follows. */ tank?: { amount: number; size: number } | null; /** The condition of each part, from 100 to 0. */ parts?: Record<string, number>; /** From 0 to 100. */ dirt?: number; /** Parts that wait for the player, the worst first, and 'check'. */ due?: string[]; /** Who sits in it. Missing on an older server. */ crew?: SeatOf[] }
+export interface LineLook { main: string; second: string; scheme: Scheme; extras: string[] }
+/** `why` is null if it came to its goal. With a storm at the start it never left. */
+export interface LastTrip { from: string; to: string; endsAt: string; why: 'fog' | 'storm' | 'engineFire' | 'stormAtStart' | 'lowWaterAtStart' | null; at: number }
 export interface CarrierTrip {
   id: number;
   from: string;
@@ -38,29 +51,74 @@ export interface CarrierTrip {
   cost: number;
   parts: LinePart[];
   emergency: Emergency | null;
+  /** Who is on board. */
+  crew?: SeatOnTrip[];
   fuelKg?: number | null;
   /** Where it really ends: after a fire or in bad weather at another stop than `to`. */
   endsAt?: string;
   /** It circles over its goal. `until` is when its fuel for waiting ends, and not when the fog does. */
-  hold?: { kind: 'fog' | 'storm'; since: number; until: number } | null;
+  hold?: { kind: 'fog' | 'storm' | 'shallow'; since: number; until: number } | null;
+}
+/** The river on one day of the game. Today and tomorrow are certain. */
+export interface Water {
+  day: number;
+  cm: number;
+  level: 'low' | 'normal' | 'high';
+  /** So much a boat can carry then, without its own weight. */
+  mostTonnes: number;
+  sure: 'now' | 'tomorrow' | 'later';
+  /** Why it is not as on the day before. */
+  because?: 'rain' | 'melt' | 'drought' | 'usual' | null;
+  /** Since the day before, in centimetres. */
+  change?: number;
+  /** Where it has rained or snow has melted on the day before. */
+  regions?: ('bohemia' | 'saxony')[];
+  /** When this day begins, in real time. */
+  startsAt?: number;
+}
+export interface LineWater { today: Water; /** The three days after it. */ next: Water[]; shallow: { name: string; meters: number } }
+export interface WaterRisk { kind: 'shallow' | 'lowWaterAtStart' | 'engineTrouble'; chance: number; costsAtMost: number; lateAtMost: number }
+/** What a plan for a boat has more than one for a train. */
+export interface RiverQuote {
+  water: { start: Water; needsCm: number; /** What could still be loaded. */ roomTonnes: number; crossesAt: number; crossing: Water; /** With so much, it passes the shallow place whatever the weather does. */ safeTonnes: number } | null;
+  risks: WaterRisk[];
 }
 /** The weather as far as one knows it. */
 export interface Outlook { kind: string; day: number; sure: 'now' | 'tomorrow' | 'later' }
 /** What can happen on a flight: how likely of 100, how likely it still lands at its goal then, and the most that it costs and how late it can get. */
-export interface Risk { kind: 'fog' | 'storm' | 'stormAtStart' | 'engineFire'; chance: number; lands: number | null; costsAtMost: number; lateAtMost: number }
+export interface Risk { kind: 'fog' | 'storm' | 'stormAtStart' | 'engineFire' | 'locomotive'; chance: number; lands: number | null; costsAtMost: number; lateAtMost: number }
 /** What a flight plan has more than a quote for a train. */
 export interface AirQuote {
-  fuel: { kg: number; leastKg: number; mostKg: number; wayKg: number; reserveKg: number; waitsMs: number };
+  fuel: { kg: number; leastKg: number; mostKg: number; wayKg: number; reserveKg: number; waitsMs: number; /** For a real minute of waiting. */ kgPerMinute: number };
   weight: { tonnes: number; most: number };
   weather: { start: Outlook; goal: Outlook };
   risks: Risk[];
 }
+/** What the way of a trip is like. Everything in it is in the price and the arrival of the trip already. */
+export interface WayQuote {
+  mode: string;
+  /** All choices, each with everything in it. `burns` is what its energy is worth today, and `cost` has only what must be bought. */
+  options: { id: string; cost: number; arrivesAt: number; energy: number; burns: number }[];
+  /** Where it will stand still, in the order of the trip. */
+  stays: { kind: string; where: string; meters: number; lasts: number; price: number }[];
+  /** In km/h at the chosen height: more than 0 helps. Only for a plane. */
+  wind: number | null;
+  /** Only for a boat. */
+  slower: 'fog' | 'ice' | null;
+}
+export interface LineEnergy { unit: 'kWh' | 'kg' | 'l'; /** At a stop, or for a train in a country. */ prices: { where: string; per100: number }[]; hours: number[] | null }
+/** What the energy of a trip costs, and what is in the tank before and after it. */
+export interface EnergyQuote { unit: LineEnergy['unit']; needs: number; least: number; most: number; /** At the departure. */ amount: number; buys: number; per100: number; /** A part of the cost of the trip. */ price: number; /** After a quiet trip. */ left: number }
+/** What worn parts do: in percent, and tonnes that it may not carry any more. */
+export interface Effects { energy: number; slower: number; lessTonnes: number; stop: number }
 export interface Emergency {
+  /** The part that has failed. */
+  part?: string;
   kind: string;
   at: number;
   decideUntil: number;
   meters: number;
-  choices: { id: string; price: number; lasts: number; /** Where the plane lands then. */ endsAt?: string }[];
+  choices: { id: string; price: number; lasts: number; /** Where the plane lands then. */ endsAt?: string; /** And when. Missing on a server that does not say it. */ arrivesAt?: number }[];
   safe: string;
   chosen: string | null;
   goesOnAt: number | null;
@@ -98,6 +156,63 @@ export interface LineLoad {
   arrivesAt: number | null;
 }
 
+type Scheme = CarrierLook['scheme'];
+
+export interface LineLifeTrip { id: number; from: string; to: string; endsAt: string; departsAt: number; arrivedAt: number; meters: number; loads: number; tonnes: number; earned: number; cost: number; emergency: string | null; choice: string | null; delayMs: number }
+/** Everything that a train, a plane or a boat has done. */
+export interface LineLife {
+  since: number;
+  boughtFor: number;
+  trips: number;
+  meters: number;
+  /** In game time. */
+  movedMs: number;
+  loads: number;
+  tonnes: number;
+  /** Its share of the orders that are paid, and of those that are not yet. */
+  earned: number;
+  expected: number;
+  /** For trips, emergencies and paint, without what it has cost itself. */
+  spent: number;
+  first: LineLifeTrip | null;
+  heaviest: LineLifeTrip | null;
+  /** The last ten, the newest first. */
+  latest: LineLifeTrip[];
+  bestMonth: { day: number; profit: number; trips: number } | null;
+  /** The oldest first. */
+  diary: { kind: 'bought' | 'firstTrip' | 'trips' | 'km' | 'firstEmergency' | 'longestDelay'; at: number; n: number; what: string | null }[];
+}
+export const getLineLife = (carrier: number) => request<LineLife>(`/api/carriers/${carrier}/life`);
+export const dressCarrier = (carrier: number, name: string | null, look: LineLook, price: number, key: string) => request<unknown>(`/api/carriers/${carrier}/look`, { key, name, look, price });
+export const signCarrier = (carrier: number, text: string, price: number, key: string) => request<unknown>(`/api/carriers/${carrier}/sign`, { key, text, price });
+
+export type LineQuality = 'original' | 'cheap';
+export interface CarrierPart { part: string; percent: number; kmLeft: number; quality: LineQuality; does: 'energy' | 'slower' | 'weight' | 'stop' | 'fire'; /** How long the work takes. */ lasts: number; /** What a new one costs, and how far it goes. */ original: number; cheap: number; cheapKm: number; km: number }
+/** How a train, a plane or a boat is, and who looks after it. */
+export interface LineCare {
+  way: 'rules' | 'self';
+  /** The rule: new parts below this condition, for at most so much money at a time. */
+  below: number;
+  upTo: number;
+  parts: CarrierPart[];
+  effects: Effects;
+  /** Of an emergency on the next trip, of 100. */
+  chance: number;
+  /** `kmLeft` is negative if it is late. */
+  check: { every: number; kmLeft: number; price: number; lasts: number };
+  wash: { price: number; lasts: number };
+  canNow: boolean;
+  why: string | null;
+  book: { at: number; what: string; was: number | null; quality: LineQuality | null; price: number; by: 'you' | 'rule' | 'emergency'; stop: string | null }[];
+}
+export const getLineCare = (carrier: number) => request<LineCare>(`/api/carriers/${carrier}/care`);
+export const setLineCare = (carrier: number, rule: Pick<LineCare, 'way' | 'below' | 'upTo'>, key: string) => request<unknown>(`/api/carriers/${carrier}/care`, { key, ...rule });
+export interface LineWork { items: { part: string; quality: LineQuality }[]; check: boolean; wash: boolean }
+/** What the work costs together, and when it would be done if it began now. It has an answer also while the work is not possible. */
+export interface WorkQuote { price: number; endsAt: number; /** `part` is a part, 'check' or 'wash'. */ lines: { part: string; kind: LineQuality | null; price: number }[] }
+export const quoteWork = (carrier: number, work: LineWork) => request<WorkQuote>(`/api/carriers/${carrier}/work/quote`, work);
+export const workOnCarrier = (carrier: number, work: LineWork, price: number, key: string) => request<unknown>(`/api/carriers/${carrier}/work`, { key, ...work, price });
+
 /** Null where the server has no lines, which is so everywhere but in the test game. */
 export async function getLines(): Promise<Lines | null> {
   const res = await fetch('/api/lines');
@@ -117,9 +232,20 @@ export interface LineQuote {
   why: string | null;
   /** The cost shared by all loads. Null without a load, and missing on a server that does not send it. */
   perLoad?: number | null;
+  energy?: EnergyQuote;
+  effects?: Effects;
+  crew?: CrewQuote;
+  way?: WayQuote;
+  /** Of a train, a plane and a boat in their own words. Null for a train on an older server. */
+  risks?: readonly { kind: string; chance: number; costsAtMost: number; lateAtMost: number }[] | null;
 }
-export const quoteTrip = (carrier: number, loads: readonly number[], departsAt: number) => request<LineQuote>(`/api/carriers/${carrier}/quote`, { loads, departsAt });
-export const planTrip = (carrier: number, loads: readonly number[], departsAt: number, price: number, key: string) => request<unknown>(`/api/carriers/${carrier}/trips`, { key, loads, departsAt, price });
+export type BoatQuote = LineQuote & RiverQuote;
+/** A plan for a flight: a quote as for a train, and what a plane has more. */
+export type FlightQuote = LineQuote & AirQuote;
+/** What the player has chosen for a trip. For a plane, `departsAt` can be null for "as soon as everything is loaded", and `fuelKg` for the least fuel. */
+export interface TripWish { loads: readonly number[]; departsAt: number | null; fuelKg?: number | null; /** In the tank at the departure, in the unit of the line. Null for the least. */ fuel?: number | null; /** Only for a plane that stands at the other airport. */ to?: string; /** Only for a boat: at night it lies at anchor, instead of sailing with a second crew. */ atAnchor?: boolean; /** The choice for the way. Without it, the usual one. */ mode?: string }
+export const quoteTrip = (carrier: number, wish: TripWish) => request<LineQuote>(`/api/carriers/${carrier}/quote`, wish);
+export const planTrip = (carrier: number, wish: TripWish, price: number, key: string) => request<unknown>(`/api/carriers/${carrier}/trips`, { key, ...wish, price });
 export const cancelTrip = (carrier: number, key: string) => request<unknown>(`/api/carriers/${carrier}/trips/cancel`, { key });
 export const chooseWay = (carrier: number, choice: string, price: number, key: string) => request<unknown>(`/api/carriers/${carrier}/choice`, { key, choice, price });
 export const buyCarrier = (line: Line['id'], model: string, stop: string, price: number, key: string) => request<unknown>(`/api/lines/${line}/carriers`, { key, model, stop, price });

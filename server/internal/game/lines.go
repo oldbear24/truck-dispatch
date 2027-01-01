@@ -12,11 +12,12 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/lines"
+	"github.com/oldbear24/truck-dispatch/server/internal/places"
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
-// Own trains, and later boats and planes. A line is a way with two stops, and a carrier is what a
+// Own trains, planes and boats. A line is a way with two stops, and a carrier is what a
 // company owns on it. Customers near one stop have orders for customers near the other one. Trucks
 // bring the loads to the stop, a carrier takes them along, and trucks bring them on from there. The
 // customer pays once, when the last load has arrived.
@@ -32,7 +33,7 @@ type LinesMode string
 const (
 	LinesOff  LinesMode = ""
 	LinesOn   LinesMode = "true"
-	LinesTest LinesMode = "test" // the first trip of each company always has an emergency
+	LinesTest LinesMode = "test" // the first trip of each company always has an emergency, and boats are quicker
 )
 
 type line struct {
@@ -40,10 +41,23 @@ type line struct {
 	kind  sim.LineKind
 	stops [2]string // places. The way leads from the first one to the second.
 	way   lines.Way
+
+	own       []places.Place // stops that are no places of the usual game
+	alternate *places.Place  // beside the line, where a carrier can end, too. It is only a point.
 }
 
 var allLines = []line{
-	{"rail", sim.Train, [2]string{"prague-uhrineves", "hamburg-billwerder"}, lines.Rail()},
+	{id: "rail", kind: sim.Train, stops: [2]string{"prague-uhrineves", "hamburg-billwerder"}, way: lines.Rail()},
+	{id: "air", kind: sim.Plane, stops: [2]string{"prague-airport", "vienna-airport"}, way: lines.Air(), own: []places.Place{
+		{ID: "prague-airport", City: "prague", Kind: string(sim.Airport), Name: "Prague Airport", Lon: 14.27207, Lat: 50.10778},
+		{ID: "vienna-airport", City: "vienna", Kind: string(sim.Airport), Name: "Vienna Airport", Lon: 16.5605, Lat: 48.1206},
+	}, alternate: &places.Place{ID: "brno-airport", City: "brno", Name: "Brno Airport", Lon: 16.6944, Lat: 49.1513}},
+	{id: "river", kind: sim.Boat, stops: [2]string{"dresden-alberthafen", "magdeburg-hansehafen"}, way: lines.River()},
+}
+
+// hasStop reports whether a carrier can stand somewhere.
+func (l line) hasStop(id string) bool {
+	return slices.Contains(l.stops[:], id) || l.alternate != nil && l.alternate.ID == id
 }
 
 func (l line) other(stop string) string {
@@ -90,6 +104,15 @@ func (g *Game) line(id string) (line, error) {
 	return g.lines[i], nil
 }
 
+// anyLine also finds one while the switch is off. Trucks bring the loads that they have anyway.
+func (g *Game) anyLine(id string) (line, error) {
+	i := slices.IndexFunc(allLines, func(l line) bool { return l.id == id })
+	if i < 0 {
+		return line{}, fmt.Errorf("line: %w", ErrNotFound)
+	}
+	return allLines[i], nil
+}
+
 // openLines finds the lines whose two stops are on the map of this world, and lets everything go on
 // that has waited. Steps that are planned already come twice then, and count once.
 func (g *Game) openLines(ctx context.Context, mode LinesMode) error {
@@ -102,6 +125,15 @@ func (g *Game) openLines(ctx context.Context, mode LinesMode) error {
 	}
 	g.isLineTest = mode == LinesTest
 	for _, l := range allLines {
+		for _, p := range l.own {
+			if t := g.atlas[p.City]; t == nil || slices.ContainsFunc(t.places, func(x Place) bool { return x.ID == p.ID }) {
+				continue // not in this world, or there already
+			}
+			if _, err := g.db.Exec(ctx, `INSERT INTO place (id, city_id, kind, name, lon, lat) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING`, p.ID, p.City, p.Kind, p.Name, p.Lon, p.Lat); err != nil {
+				return err
+			}
+			g.atlas[p.City].places = append(g.atlas[p.City].places, Place{ID: p.ID, Name: p.Name, Kind: sim.PlaceKind(p.Kind), Lon: p.Lon, Lat: p.Lat})
+		}
 		if a, b := g.atlas.cityOf(l.stops[0]), g.atlas.cityOf(l.stops[1]); a != "" && b != "" && !g.isBehind(a) && !g.isBehind(b) {
 			g.lines = append(g.lines, l)
 		}
@@ -109,6 +141,9 @@ func (g *Game) openLines(ctx context.Context, mode LinesMode) error {
 	g.lineNews.Store(g.now().UnixMilli())
 	return pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
 		now := g.now()
+		if err := g.completeCarriers(ctx, tx); err != nil {
+			return err
+		}
 		for _, l := range g.lines {
 			for _, stop := range l.stops {
 				if _, err := tx.Exec(ctx, `INSERT INTO game_event (run_at, kind, payload) SELECT $1, $2, $3::jsonb
@@ -126,7 +161,11 @@ func (g *Game) openLines(ctx context.Context, mode LinesMode) error {
 			return err
 		}
 		for _, t := range trips {
-			if err := g.nextLineStep(ctx, tx, t); err != nil {
+			l, err := g.line(t.line)
+			if err != nil {
+				continue
+			}
+			if err := g.nextLineStep(ctx, tx, l, t); err != nil {
 				return err
 			}
 		}
@@ -216,8 +255,14 @@ func (g *Game) BuyCarrier(ctx context.Context, companyID int64, lineID, model, s
 		if price != m.Price {
 			return 0, ErrOtherPrice
 		}
-		if err := tx.QueryRow(ctx, `INSERT INTO carrier (company_id, line, number, model, stop, bought_at, price)
-			VALUES ($1, $2, (SELECT coalesce(max(number), 0) + 1 FROM carrier WHERE company_id = $1), $3, $4, $5, $6) RETURNING id`, companyID, l.id, m.ID, stop, g.now(), int64(price)).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO carrier (company_id, line, number, model, stop, home, bought_at, price, meters, tank, care_up_to)
+			VALUES ($1, $2, (SELECT coalesce(max(number), 0) + 1 FROM carrier WHERE company_id = $1 AND line = $2), $3, $4, $4, $5, $6, 0, nullif($7, 0), $8) RETURNING id`, companyID, l.id, m.ID, stop, g.now(), int64(price), l.kind.Machine.Energy.New, int64(l.kind.Machine.UpTo)).Scan(&id); err != nil {
+			return 0, err
+		}
+		if err := lockSigns(ctx, tx); err != nil {
+			return 0, err
+		}
+		if err := g.giveSign(ctx, tx, l, id, stop); err != nil {
 			return 0, err
 		}
 		return id, g.spendOn(ctx, tx, companyID, "carrier", about{carrier: &id, what: m.Name}, entry{"lines", -price})
@@ -229,9 +274,10 @@ func (g *Game) BuyCarrier(ctx context.Context, companyID int64, lineID, model, s
 func (g *Game) learnLineRoads(ctx context.Context) {
 	ctx = inBackground(ctx)
 	for _, l := range g.lines {
+		class := roadClass[l.kind.Vehicle.ID]
 		for _, stop := range l.stops {
-			for _, p := range g.customersNear(stop) {
-				for _, w := range []way{{p.ID, stop, routing.Artic40}, {stop, p.ID, routing.Artic40}} {
+			for _, p := range g.customersNear(l, stop) {
+				for _, w := range []way{{p.ID, stop, class}, {stop, p.ID, class}} {
 					for ctx.Err() == nil {
 						if _, err := g.road(ctx, w); err == nil || !errors.Is(err, routing.ErrUnavailable) {
 							break // it is known now, or there is none
@@ -246,14 +292,14 @@ func (g *Game) learnLineRoads(ctx context.Context) {
 }
 
 // customersNear are the places that can send something along a line, without the stop itself.
-func (g *Game) customersNear(stop string) (list []Place) {
-	at := g.placeOf(stop)
+func (g *Game) customersNear(l line, stop string) (list []Place) {
+	at, home := g.placeOf(stop), g.atlas.cityOf(stop)
 	for city, t := range g.atlas {
 		if g.isBehind(city) {
 			continue
 		}
-		for _, p := range t.placesFor(sim.Truck) {
-			if km := math.Hypot((p.Lon-at.Lon)*math.Cos(at.Lat*math.Pi/180), p.Lat-at.Lat) * 111.2; p.ID != stop && km <= sim.LineCustomers {
+		for _, p := range t.placesFor(l.kind.Vehicle) {
+			if km := math.Hypot((p.Lon-at.Lon)*math.Cos(at.Lat*math.Pi/180), p.Lat-at.Lat) * 111.2; p.ID != stop && (city == home || km <= l.kind.Orders.Within) {
 				list = append(list, p)
 			}
 		}

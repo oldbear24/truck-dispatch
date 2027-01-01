@@ -8,10 +8,11 @@ import { useDecision } from '../hooks/useDecision';
 import { Icon } from '../Icon';
 import { Link } from '../Link';
 import { shortPlaceName } from '../places';
-import { giveOrderBack, hireTrucks, type Line, type LineOrder, takeOrder } from './api';
+import { giveOrderBack, type Hire, hireTrucks, type Line, type LineLoad, type LineOrder, type LineStop, takeOrder } from './api';
 import { paintOf } from './carrier';
+import { isStranded } from './store';
 import { reloadLines } from './useLines';
-import { countsOf, goodsOf, lastAt, stageName, stages, stopName } from './words';
+import { bringerOf, countsOf, goodsOf, kindOf, lastAt, stageName, stages, stopName } from './words';
 
 /** "Malešice, Prague" */
 function usePlaceText() {
@@ -55,45 +56,47 @@ export function OrderCard({ line, order, fleet, now }: { line: Line; order: Line
       <ol className="load-stages">
         {stages.map((s, i) => (
           <li key={s.state} className={counts[i] ? 'is-here' : undefined}>
-            <b>{counts[i]}</b><span>{stageName(s, line.kind)}</span>
+            <b>{counts[i]}</b><span>{stageName(s, line)}</span>
             {s.state === 'toStop' && first !== null && <small>there at {clock(first)}</small>}
             {s.state === 'toCustomer' && last !== null && <small>there at {clock(last)}</small>}
           </li>
         ))}
       </ol>
-      {counts[0]! > 0 && <Trucks order={order} state="atCustomer" goal={stopName(line, order.from)} fleet={fleet} />}
-      {counts[4]! > 0 && <Trucks order={order} state="inFarStore" goal={placeText(order.toPlace)} fleet={fleet} />}
+      <Trucks line={line} order={order} loads={order.items.filter((l) => l.state === 'atCustomer')} hire={order.hire.first} goal={stopName(line, order.from)} fleet={fleet} />
+      <Trucks line={line} order={order} loads={order.items.filter((l) => l.state === 'inFarStore' && !isStranded(l))} hire={order.hire.last} goal={placeText(order.toPlace)} fleet={fleet} />
+      {order.hire.brno && line.alternate && <Trucks line={line} order={order} loads={order.items.filter(isStranded)} hire={order.hire.brno} goal={placeText(order.toPlace)} at={line.alternate} fleet={fleet} />}
       {counts[0] === order.items.length && <GiveBack order={order} />}
     </li>
   );
 }
 
-/** Loads that need a truck: a hired one, or one of the company. */
-function Trucks({ order, state, goal, fleet }: { order: LineOrder; state: 'atCustomer' | 'inFarStore'; goal: string; fleet: Truck[] }) {
+/** Loads that need a truck or a van: a hired one, or one of the company. */
+function Trucks({ line, order, loads, hire, goal, at, fleet }: { line: Line; order: LineOrder; loads: readonly LineLoad[]; hire: Hire; goal: string; /** Only where the loads are not at one of the two stops. */ at?: LineStop; fleet: Truck[] }) {
   const cityOf = useCityOfPlace();
   const cityName = useCityName();
-  const { run, isBusy, failure } = useDecision(`line-hire-${order.id}-${state}`);
-  const loads = order.items.filter((l) => l.state === state);
-  const hire = order.hire[state === 'atCustomer' ? 'first' : 'last'];
-  const own = loads.find((l) => l.freightId !== null);
-  const from = cityOf(state === 'atCustomer' ? order.fromPlace : order.to);
-  const isNear = from !== null && visibleCities(fleet.filter((t) => t.type === 'truck')).has(from);
+  const isFirst = loads[0]?.state === 'atCustomer';
+  const { run, isBusy, failure } = useDecision(`line-hire-${order.id}-${isFirst ? 'first' : at ? at.id : 'last'}`);
+  if (!loads.length) return null;
+  const type = bringerOf(line);
+  const own = at ? undefined : loads.find((l) => l.freightId !== null);
+  const from = isFirst ? cityOf(order.fromPlace) : line.stops.find((s) => s.id === order.to)?.city ?? null;
+  const isNear = from !== null && visibleCities(fleet.filter((t) => t.type === type)).has(from);
   const send = async (n: number) => {
     if (isBusy) return;
     const ids = loads.slice(0, n).map((l) => l.id);
-    // The server says the price of one truck, and checks the price of all together.
+    // The server says the price of one, and checks the price of all together.
     const price = hire.price * n;
     if (await run([ids, price], (key) => hireTrucks(ids, price, key)) !== undefined) void reloadLines();
   };
   return (
     <div className="need-trucks">
-      <p>{plural(loads.length, 'load')} {loads.length === 1 ? 'has' : 'have'} to go to {goal}. A hired truck takes one load and needs {duration(hire.lasts)}.</p>
+      <p>{at && `The ${kindOf[line.kind].low} has landed at ${at.name}. `}{plural(loads.length, 'load')} {loads.length === 1 ? 'has' : 'have'} to go {at && 'from there '}to {goal}. A hired {type} takes one load and needs {duration(hire.lasts)}.</p>
       <div className="buttons">
-        <button type="button" className="action" aria-disabled={isBusy} onClick={() => send(loads.length)}>{isBusy ? 'One moment…' : `Hire ${plural(loads.length, 'truck')} for ${money(hire.price * loads.length)}`}</button>
+        <button type="button" className="action" aria-disabled={isBusy} onClick={() => send(loads.length)}>{isBusy ? 'One moment…' : `Hire ${plural(loads.length, type)} for ${money(hire.price * loads.length)}`}</button>
         {loads.length > 1 && <button type="button" className="plain" aria-disabled={isBusy} onClick={() => send(1)}>Only one, {money(hire.price)}</button>}
-        {own && isNear && <Link to={{ panel: 'freight', offer: own.freightId! }} className="plain">Use an own truck</Link>}
+        {own && isNear && <Link to={{ panel: 'freight', offer: own.freightId! }} className="plain">Use an own {type}</Link>}
       </div>
-      <p className="hint">{isNear ? 'An own truck gets no money for this load, because the order pays for all of it at the end.' : `An own truck can do it, too, but none of yours is in ${from ? cityName(from) : 'that city'}.`}</p>
+      <p className="hint">{at ? `Or take them along when the ${kindOf[line.kind].low} flies on.` : isNear ? `An own ${type} gets no money for this load, because the order pays for all of it at the end.` : `An own ${type} can do it, too, but none of yours is in ${from ? cityName(from) : 'that city'}.`}</p>
       <Failed failure={failure} />
     </div>
   );

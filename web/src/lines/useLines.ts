@@ -15,6 +15,9 @@ const listen = (tell: () => void) => { listeners.add(tell); return () => { liste
 const seen = () => known;
 const show = (lines: Lines | null) => { known = lines; for (const tell of listeners) tell(); };
 
+/** Calls with the lines whenever they are asked for again, and with null when the player leaves. */
+export const onLines = (tell: (lines: Lines | null) => void) => { listeners.add(() => tell(known)); };
+
 /** Asks now, for example after the player has done something. */
 export async function reloadLines(): Promise<void> {
   if (news === null) return;

@@ -7,64 +7,107 @@ import { Icon } from '../Icon';
 import { Link } from '../Link';
 import { leave } from '../navigation';
 import type { Line, LineOrder, Lines, LineStop } from './api';
+import { BoatPlan } from './BoatPlan';
 import { Broken } from './Broken';
 import { BuyCarrier } from './BuyCarrier';
 import { CarrierCard } from './CarrierCard';
+import { CarrierCare } from './CarrierCare';
+import { CarrierPage } from './CarrierPage';
+import { CarrierStudio } from './CarrierStudio';
 import { FirstTrip } from './FirstTrip';
+import { FlightPlan } from './FlightPlan';
 import './lines.css';
 import { LoadTrain } from './LoadTrain';
+import { type Colours, dressOf, paintOfCarrier } from './look';
+import { CrewPage } from './CrewPage';
+import { unread } from './crewWords';
 import { DoneLine, Offer, OrderCard } from './Order';
 import { rowsOf } from './store';
+import { worksText } from './stayWords';
+import { useCrew } from './useCrew';
 import { reloadLines } from './useLines';
-import { kindOf, questions } from './words';
+import { kindOf, linesName, nameOf, questions, stateText } from './words';
 
-interface Props { address: Address; lines: Lines; fleet: Truck[]; balance: number | null; paint: string; now: number }
+interface Props { address: Address; lines: Lines; company: Colours; fleet: Truck[]; balance: number | null; now: number; /** The hour of the game day at a moment, from 0 to 24. */ hourAt: (at: number) => number }
 
 /** The own trains, later also planes and boats: what the company does between two stops. */
-export function LinesPanel({ address, lines, fleet, balance, paint, now }: Props) {
+export function LinesPanel({ address, lines, company, fleet, balance, now, hourAt }: Props) {
   const line = lines.lines.find((l) => l.id === address.line) ?? lines.lines[0];
-  // Only a train that stands at a stop can be loaded. Everything else is on the page of the line.
-  const carrier = line?.carriers.find((c) => c.id === address.carrier && c.trip === null);
+  const chosen = line?.carriers.find((c) => c.id === address.carrier);
+  // An older server knows no crew.
+  const isCrew = address.isCrew && line?.carriers.some((c) => c.crew);
+  // Only a train that stands at a stop can be loaded. Otherwise, its own page says what it does.
+  const carrier = address.isLoad && chosen?.trip === null ? chosen : undefined;
+  const onPlanned = () => { void reloadLines(); leave({ panel: 'lines', line: line?.id }); };
+  const dress = chosen && dressOf(chosen);
+  const paint = chosen && line ? paintOfCarrier(line, chosen, company) : company;
+  if (line && chosen && dress && address.isLook) {
+    return <CarrierStudio key={chosen.id} line={line} carrier={chosen} dress={dress} company={company} balance={balance} onDone={() => { void reloadLines(); leave({ panel: 'lines', line: line.id, carrier: chosen.id }); }} />;
+  }
+  if (line && chosen?.parts && address.isCare) return <CarrierCare key={chosen.id} line={line} carrier={chosen} company={company} balance={balance} />;
   return (
-    <section className="panel lines-panel" aria-label="Train" data-panel="lines" tabIndex={-1}>
+    <section className="panel lines-panel" aria-label={linesName(lines.lines)} data-panel="lines" tabIndex={-1}>
       <div className="lines-page">
         {questions(lines.lines).map((q) => <Broken key={`${q.carrier.id}-${q.emergency.at}`} {...q} now={now} />)}
         {line && carrier && (
           <div className="load-page" tabIndex={-1}>
-            <Link to={{ panel: 'lines', line: line.id }} className="quiet with-icon"><Icon name="back" />Back to the line</Link>
-            <LoadTrain key={carrier.id} line={line} carrier={carrier} paint={paint} now={now} onPlanned={() => { void reloadLines(); leave({ panel: 'lines', line: line.id }); }} />
+            <Link to={{ panel: 'lines', line: line.id, carrier: carrier.id }} className="quiet with-icon"><Icon name="back" />{nameOf(line.kind, carrier)}</Link>
+            {line.kind === 'plane'
+              ? <FlightPlan key={carrier.id} line={line} carrier={carrier} paint={paint} now={now} onPlanned={onPlanned} />
+              : line.kind === 'boat' ? <BoatPlan key={carrier.id} line={line} carrier={carrier} paint={paint} now={now} onPlanned={onPlanned} />
+              : <LoadTrain key={carrier.id} line={line} carrier={carrier} paint={paint} now={now} hourAt={hourAt} onPlanned={onPlanned} />}
           </div>
         )}
-        {line && !carrier && <LinePage lines={lines.lines} line={line} fleet={fleet} balance={balance} paint={paint} now={now} />}
+        {line && !carrier && chosen && <CarrierPage key={chosen.id} line={line} carrier={chosen} company={company} balance={balance} now={now} />}
+        {line && isCrew && <CrewPage key={line.id} line={line} balance={balance} now={now} />}
+        {line && !chosen && !isCrew && <LinePage lines={lines.lines} line={line} company={company} fleet={fleet} balance={balance} now={now} />}
       </div>
     </section>
   );
 }
 
-function LinePage({ lines, line, fleet, balance, paint, now }: { lines: readonly Line[]; line: Line } & Omit<Props, 'address' | 'lines'>) {
+function LinePage({ lines, line, company, fleet, balance, now }: { lines: readonly Line[]; line: Line } & Omit<Props, 'address' | 'lines' | 'hourAt'>) {
   const names = useNames();
   const [isBuying, setBuying] = useState(false);
   const { name, low, model } = kindOf[line.kind];
   const offers = useRef<HTMLDivElement>(null);
+  const { crew } = useCrew();
+  const news = unread(crew, line);
+  const works = line.works ?? [];
   const onTake = useStill(offers, line.orders);
+  const showOffers = () => {
+    offers.current?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    offers.current?.querySelector<HTMLElement>('.offer-line button')?.focus({ preventScroll: true });
+  };
   const taken = line.orders.filter((o) => o.state === 'taken').sort((a, b) => (a.dueAt ?? 0) - (b.dueAt ?? 0));
   const over = line.orders.filter((o) => o.state === 'done' || o.state === 'givenBack');
   return (
     <>
-      {lines.length > 1 && <nav className="line-tabs" aria-label="Lines">{lines.map((l) => <Link key={l.id} to={{ panel: 'lines', line: l.id }} className="plain" aria-current={l === line ? 'page' : undefined}>{kindOf[l.kind].name}</Link>)}</nav>}
+      {lines.length > 1 && (
+        <nav className="line-tabs" aria-label="Trains and planes">
+          {lines.map((l) => (
+            <Link key={l.id} to={{ panel: 'lines', line: l.id }} aria-current={l === line ? 'page' : undefined}>
+              <Icon name={kindOf[l.kind].icon} />
+              <span><b>{kindOf[l.kind].name}</b><small>{names.city(l.stops[0].city)} to {names.city(l.stops[1].city)}{`, ${stateText(l)}`}</small></span>
+            </Link>
+          ))}
+        </nav>
+      )}
       <header>
         <h2>{name} from {names.city(line.stops[0].city)} to {names.city(line.stops[1].city)} and back</h2>
         <p className="hint">{line.stops[0].name} and {line.stops[1].name}, {kilometres(line.meters)}.</p>
       </header>
+      {works.length > 0 && <ul className="stays" aria-label="Work on the line">{works.map((w) => <li key={`${w.startsAt}-${w.where}`}>{worksText(w, now)}</li>)}</ul>}
       <FirstTrip line={line} />
-      {line.carriers.length === 0 ? <BuyCarrier line={line} balance={balance} paint={paint} isFirst /> : (
+      {line.carriers.length === 0 ? <BuyCarrier line={line} balance={balance} paint={paintOfCarrier(line, {}, company)} isFirst /> : (
         <section aria-label={`Your ${low}s`}>
           <div className="line-head">
             <h3>Your {line.carriers.length === 1 ? low : `${low}s`}</h3>
+            {line.carriers.some((c) => c.crew) && <Link to={{ panel: 'lines', line: line.id, isCrew: true }} className="plain with-icon" data-choice="crew"><Icon name="people" />Your people{news > 0 && `, ${plural(news, 'new message')}`}</Link>}
             {!isBuying && <button type="button" className="plain with-icon" onClick={() => setBuying(true)}><Icon name="in" />Buy another {model}</button>}
           </div>
-          {isBuying && <BuyCarrier line={line} balance={balance} paint={paint} onClose={() => setBuying(false)} />}
-          <ul className="line-list">{line.carriers.map((c) => <CarrierCard key={c.id} line={line} carrier={c} paint={paint} now={now} />)}</ul>
+          {isBuying && <BuyCarrier line={line} balance={balance} paint={paintOfCarrier(line, {}, company)} onClose={() => setBuying(false)} />}
+          <ul className="line-list">{line.carriers.map((c) => <CarrierCard key={c.id} line={line} carrier={c} paint={paintOfCarrier(line, c, company)} now={now} hasOrders={taken.length > 0} onOrders={showOffers} />)}</ul>
         </section>
       )}
       <section aria-label="Your orders">
