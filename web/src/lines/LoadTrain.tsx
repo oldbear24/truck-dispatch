@@ -16,6 +16,9 @@ import type { Paint } from './look';
 import { type Choice, chosenLoads, countBy, countOf, fill, type Pile, pilesAt } from './store';
 import { TrainPicture } from './TrainPicture';
 import { useQuote } from './useQuote';
+import { BusyHours } from './BusyHours';
+import { hasTraffic, seen } from './busy';
+import { NextTime } from './NextTime';
 import { WayPart } from './WayPart';
 import { lowName } from './words';
 
@@ -41,17 +44,19 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
   const [mode, setMode] = useState<string | null>(null);
   /** Whether hired trucks go on at the goal. Null for the choice of the last time. */
   const [goOn, setGoOn] = useState<boolean | null>(null);
+  /** After a refusal, the plan is worked out again, because others can have been quicker. */
+  const [tries, setTries] = useState(0);
   const { run, isBusy: isSending, failure } = useDecision(`line-trip-${carrier.id}`);
   const model = line.models.find((m) => m.id === carrier.model);
   const stop = line.stops.find((s) => s.id === carrier.stop);
   const goal = line.stops.find((s) => s.id !== carrier.stop);
   const open = line.departures.filter((d) => d - line.closesMs > now).slice(0, shown);
-  const departsAt = open.find((d) => d === at) ?? open[0];
+  const departsAt = at !== null && at - line.closesMs > now ? at : open[0];
   const piles = stop ? pilesAt(line, stop.id) : [];
   const closesAt = (departsAt ?? now) - line.closesMs;
   const loads = chosenLoads(piles, choice, closesAt);
   const way = { ...(mode && { mode }), ...(goOn !== null && { goOn }) };
-  const { quote, error, isBusy } = useQuote(carrier.id, departsAt === undefined ? null : { loads, departsAt, ...way }, line);
+  const { quote, error, isBusy } = useQuote(carrier.id, departsAt === undefined ? null : { loads, departsAt, ...way }, line, tries);
   if (!stop || !goal || !model) return null;
 
   const orderOf = new Map(piles.flatMap((p) => [...p.ready, ...p.coming.map((c) => c.id)].map((id) => [id, p.order] as const)));
@@ -59,7 +64,9 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
   const canPlan = quote !== null && !quote.why && !isBusy && !isSending;
   const plan = async () => {
     if (!canPlan) return;
-    if (await run([loads, quote.departsAt, way, quote.cost], (key) => planTrip(carrier.id, { loads, departsAt: quote.departsAt, ...way }, quote.cost, key)) !== undefined) onPlanned();
+    const wish = { loads, departsAt: quote.departsAt, ...way, ...seen(quote) };
+    if (await run([wish, quote.cost], (key) => planTrip(carrier.id, wish, quote.cost, key)) !== undefined) onPlanned();
+    else setTries((n) => n + 1);
   };
   const isHeavy = quote !== null && quote.tonnes > model.maxTonnes;
   return (
@@ -70,6 +77,8 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
       </header>
 
       <Departures line={line} hourAt={hourAt} open={open} chosen={departsAt} closesMs={line.closesMs} piles={piles} now={now} onChoose={setAt} />
+
+      <BusyHours line={line} from={stop.id} to={goal.id} leavesAt={departsAt} comesAt={quote?.comesAt} hasTraffic={hasTraffic(quote)} now={now} />
 
       <div className="train-stand">
         <TrainPicture paint={paint} loads={loads.map((id) => ({ cargo: orderOf.get(id)!.cargo, isComing: isComing(id) }))} wagons={model.maxLoads} onTakeOff={(i) => { const pile = piles.find((p) => p.order.id === orderOf.get(loads[i]!)!.id)!; setChoice(new Map(choice).set(pile.order.id, countOf(pile, choice, closesAt) - 1)); }} />
@@ -102,7 +111,7 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
           {quote && quote.late.length > 0 && <div><dt>Late</dt><dd className="is-bad">{plural(quote.late.length, 'order')}</dd></div>}
         </dl>
         <div className="train-foot">
-          {(quote?.why || error || failure) && <div className="train-notes">{(quote?.why || error) && <p className="notice" role="alert">{error ?? sentence(quote!.why!)}</p>}<Failed failure={failure} /></div>}
+          {(quote?.why || error || failure) && <div className="train-notes">{(quote?.why || error) && <p className="notice" role="alert">{error ?? sentence(quote!.why!)}</p>}<NextTime quote={quote} onChoose={setAt} /><Failed failure={failure} /></div>}
           {quote && !quote.why && loads.length === 0 && <p className="is-empty">The train is empty, so this trip earns nothing and costs {money(quote.cost)}.</p>}
           {quote?.perLoad != null && <p className="each"><span>Costs for each load</span> <b>{money(quote.perLoad)}</b></p>}
           <button type="button" className={loads.length ? 'action' : 'plain'} aria-disabled={!canPlan} onClick={plan}>

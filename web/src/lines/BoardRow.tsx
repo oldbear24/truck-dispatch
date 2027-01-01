@@ -6,6 +6,7 @@ import { Link } from '../Link';
 import type { Carrier, CarrierTrip, Line } from './api';
 import { CarrierSign } from './CarrierSign';
 import { doingOf } from './doing';
+import { comesAt } from './phase';
 import { isOpenQuestion, nameOf, stopName } from './words';
 
 /** When a train, a plane or a boat is free again. The board has to reach at least until then. */
@@ -21,8 +22,8 @@ export function stagesOf({ parts, departsAt, arrivesAt, loads }: Pick<CarrierTri
     else all.push({ look, startsAt, endsAt });
   };
   const moves = loads.length ? 'drive' : 'empty';
-  for (const p of parts) add(p.stay || p.fromMeters === p.toMeters ? 'break' : moves, p.startsAt, p.endsAt);
-  const end = parts.at(-1)?.endsAt ?? departsAt;
+  const end = Math.min(comesAt(parts), parts.at(-1)?.endsAt ?? departsAt);
+  for (const p of parts) if (p.startsAt < end) add(p.stay || p.fromMeters === p.toMeters ? 'break' : moves, p.startsAt, p.endsAt);
   if (!parts.length) add(moves, departsAt, arrivesAt);
   else add('work', end, arrivesAt);
   return all;

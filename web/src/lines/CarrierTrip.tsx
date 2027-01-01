@@ -8,7 +8,7 @@ import { paintOf, whereIs } from './carrier';
 import './load.css';
 import type { Paint } from './look';
 import { PlanePicture } from './PlanePicture';
-import { whyItStands } from './stayWords';
+import { goesOnAt, hasCome, isInAir, partNow } from './phase';
 import { TrainPicture } from './TrainPicture';
 import { reloadLines } from './useLines';
 import { needs } from './waterWords';
@@ -25,14 +25,17 @@ export function tripText(line: Line, carrier: Carrier, now: number): string | un
     return coming ? `${coming} of the loads ${coming === 1 ? 'is' : 'are'} still on ${coming === 1 ? 'its' : 'their'} way to the ${low}.` : undefined;
   }
   const goal = trip.endsAt ?? trip.to;
-  if (now >= (trip.parts.at(-1)?.endsAt ?? Infinity)) return `It is at ${stopName(line, goal)} and is being unloaded. You can load it again from ${clock(trip.arrivesAt)}.`;
+  if (hasCome(trip.parts, now)) return `It is at ${stopName(line, goal)} and is being unloaded. You can load it again from ${clock(trip.arrivesAt)}.`;
   if (trip.hold?.kind === 'shallow') return `It lies near ${line.water?.shallow.name}, because the water is too low for it. A second boat takes over what is too much. It goes on at ${clock(trip.hold.until)}.`;
   if (trip.hold) return `It circles over ${stopName(line, trip.to)}, because there is ${trip.hold.kind === 'fog' ? 'fog' : 'a thunderstorm'}. Its fuel for waiting lasts until ${clock(trip.hold.until)}. If the weather is not better by then, it lands at ${line.alternate?.name ?? 'another airport'}.`;
-  const goesOnAt = trip.emergency?.goesOnAt ?? 0;
-  const stay = trip.parts.find((p) => p.startsAt <= now && now < p.endsAt)?.stay;
+  const repairedAt = trip.emergency?.goesOnAt ?? 0;
+  const part = partNow(trip.parts, now);
+  const until = goesOnAt(trip.parts, now);
+  // Why it stands is in its head already
+  const waits = (part?.stay || part?.phase === 'anchor') && until ? `${part.phase === 'queue' ? 'It takes off' : 'It goes on'} at ${clock(until)}.` : undefined;
   const words = [
     goal !== trip.to && `It goes to ${stopName(line, goal)}, and not to ${stopName(line, trip.to)}.`,
-    isOpenQuestion(trip.emergency) ? 'It needs your decision.' : stay ? `${whyItStands(stay)}.` : line.kind !== 'plane' && goesOnAt > now && !whereIs(carrier, line, now).isMoving && `It stands still until ${clock(goesOnAt)}.`,
+    isOpenQuestion(trip.emergency) ? 'It needs your decision.' : waits ? waits : line.kind !== 'plane' && repairedAt > now && !whereIs(carrier, line, now).isMoving && `It stands still until ${clock(repairedAt)}.`,
   ].filter(Boolean);
   return words.length ? words.join(' ') : undefined;
 }
@@ -67,7 +70,7 @@ export function CarrierTripPart({ line, carrier, paint, now }: { line: Line; car
       <div className="carrier-drawing">
         {line.kind === 'train' && <TrainPicture paint={paint} loads={wagons} wagons={model?.maxLoads ?? 0} />}
         {line.water && model?.water && <BoatPicture paint={paint} loads={wagons} places={model.maxLoads} needsCm={needs(trip.tonnes, model.water)} levelCm={line.water.today.cm} />}
-        {line.kind === 'plane' && <PlanePicture paint={paint} loads={wagons} places={model?.maxLoads ?? 0} tank={(trip.fuelKg ?? 0) / (model?.air?.tankKg ?? 1)} isFlying={!isPlanned && now < (trip.parts.at(-1)?.endsAt ?? Infinity)} />}
+        {line.kind === 'plane' && <PlanePicture paint={paint} loads={wagons} places={model?.maxLoads ?? 0} tank={(trip.fuelKg ?? 0) / (model?.air?.tankKg ?? 1)} isFlying={!isPlanned && isInAir(trip.parts, now)} />}
       </div>
       <dl className="load">
         {isPlanned && <><dt>Leaves by itself</dt><dd>{clock(trip.departsAt)}, in {duration(trip.departsAt - now)}</dd></>}

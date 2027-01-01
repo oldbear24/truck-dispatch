@@ -3,7 +3,7 @@ import type { LngLat } from '../map/style';
 // Where a train, a boat or a plane is on its line. The server only sends times and metres, always counted from the first stop of the line.
 
 export interface LinePart {
-  /** Why it stands there, if that was known before. */ stay?: { kind: string; where: string } | null;
+  /** Why it stands there, if that was known before. */ stay?: { kind: string; where: string; /** Whom it waits for, if that is somebody. */ by?: { id: string; kind: string; isPlayer: boolean } | null } | null;
   startsAt: number;
   endsAt: number;
   fromMeters: number;

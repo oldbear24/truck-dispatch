@@ -6,7 +6,7 @@ import { rideFacts } from './rideWords';
 const hour = 3_600_000;
 const t0 = new Date().setHours(10, 0, 0, 0);
 const line = { id: 'rail', kind: 'train', meters: 700_000, stops: [{ id: 'a', name: 'Uhříněves rail terminal' }, { id: 'b', name: 'Billwerder rail terminal' }] } as unknown as Line;
-const trip = { from: 'a', to: 'b', departsAt: t0, arrivesAt: t0 + 2 * hour, parts: [{ startsAt: t0, endsAt: t0 + 2 * hour, fromMeters: 0, toMeters: 700_000 }] };
+const trip = { from: 'a', to: 'b', departsAt: t0, arrivesAt: t0 + 2 * hour, loads: [], parts: [{ startsAt: t0, endsAt: t0 + 2 * hour, fromMeters: 0, toMeters: 700_000 }] };
 const carrier = (more: object) => ({ id: 1, number: 1, name: null, stop: 'a', trip: null, ...more }) as unknown as Carrier;
 
 describe('the display while one rides along', () => {
