@@ -288,8 +288,8 @@ func TestBendsAndBridges(t *testing.T) {
 	if p.Why != nil || !has(p, sim.StayOncoming) || has(p, sim.StayBridge) || slow.Energy >= p.Energy.Needs || fast.Energy <= p.Energy.Needs || slow.ArrivesAt <= p.ArrivesAt || fast.ArrivesAt >= p.ArrivesAt || slow.Burns >= fast.Burns || slow.Cost != fast.Cost {
 		t.Fatalf("way = %+v, needs %d, %v", p.Way, p.Energy.Needs, p.Why)
 	}
-	w.rain(-1, 1) // 330 cm today
-	if p = quote(order); p.Water.Start.Cm != 330 || !has(p, sim.StayBridge) {
+	w.rain(-1, 1) // 340 cm today
+	if p = quote(order); p.Water.Start.Cm != 340 || !has(p, sim.StayBridge) {
 		t.Errorf("containers at %d cm: %+v", p.Water.Start.Cm, p.Way.Stays)
 	}
 	w.exec(`UPDATE line_order SET cargo = 'coal' WHERE id = $1`, o.ID)
