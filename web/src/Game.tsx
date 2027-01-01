@@ -1,7 +1,7 @@
 import { Activity, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Admin } from './admin/Admin';
 import { type Address, type PanelId, choiceOf, formatAddress, panels } from './address';
-import { type Driver, type Me, type NextLoad, type Order, type Trailer, type Truck, type World, getTrip, getTrips, signOut } from './api';
+import { type Driver, type Me, type Order, type Trailer, type Truck, type World, getTrip, getTrips, signOut } from './api';
 import { calendarAt, seasonNumberAt } from './almanac/calendar';
 import { useAlmanac } from './almanac/useAlmanac';
 import type { Arrival } from './arrivals';
@@ -14,7 +14,7 @@ import { PostcardsOf } from './cards/postcards';
 import { Nearby, useNames } from './cities';
 import { FilmScreen } from './film/FilmScreen';
 import { useFinds } from './barn/useFinds';
-import { onlyDriving, whereabouts } from './fleet';
+import { onlyDriving, type Planned, whereabouts } from './fleet';
 import { ClosureNews, Fuel } from './fuel/fuel';
 import { useClosures } from './fuel/useClosures';
 import { useFuelPrices } from './fuel/useFuelPrices';
@@ -51,6 +51,7 @@ import { forgetDevice } from './phone/push';
 import { withChecks } from './road/avoided';
 import { UpdateOffer } from './phone/UpdateOffer';
 import { useAway } from './phone/useAway';
+import { forgetDrafts } from './plan/known';
 import { gameTime } from './progress';
 import { panelName } from './text';
 import { Trailers } from './trailers/trailers';
@@ -78,7 +79,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   useFocus(address);
   useEffect(() => { document.title = `${panelName[panel]} – Truck Dispatch`; }, [panel]);
   useEffect(() => () => { document.title = 'Truck Dispatch'; }, []);
-  useEffect(() => forgetDecisions, []);
+  useEffect(() => () => { forgetDecisions(); forgetDrafts(); }, []);
 
   // What the server tells
   const { messages, say, drop } = useMessages();
@@ -148,7 +149,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     if (isNext) market.reload();
     say(orderedText(order, truck, isNext, names));
   };
-  const onCancelled = (truck: Truck, load: NextLoad) => {
+  const onCancelled = (truck: Truck, load: Planned) => {
     const { panel, block } = currentAddress();
     if (panel === 'board' && block === load.freightId) leave();
     market.reload();
@@ -188,7 +189,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   if (panel === 'home' && !hasHome) setHasHome(true);
   const content: Partial<Record<PanelId, ReactNode>> = {
     freight: <Freight address={address} market={market} notes={notebook.notes} cities={world.cities} fleet={driving} speed={world.speed} onDone={onDone} />,
-    board: <Board address={address} market={market} fleet={driving} balance={balance} isPhone={isPhone} speed={world.speed} now={tick} onDone={onDone} onCancelled={onCancelled}
+    board: <Board cities={world.cities} homeCity={me.company.homeCity} address={address} market={market} fleet={driving} balance={balance} isPhone={isPhone} speed={world.speed} now={tick} onDone={onDone} onCancelled={onCancelled}
       onHired={() => say(dispatcherText)} onDismissed={(person) => say(dismissedText(person))} />,
     trucks: <Trucks greatRoads={world.greatRoads} fleet={fleet} yards={yards} finds={finds} market={market} address={address} isPhone={isPhone} balance={balance} crew={crew} speed={world.speed} now={tick} homeCity={me.company.homeCity} onCancelled={onCancelled} onGone={onGone} onTrailerGone={onTrailerGone}
       onNewTrailer={(id, trailer, how) => { leave({ panel: 'trucks', trailer: id }); say(newTrailerText(id, trailer, how)); }}

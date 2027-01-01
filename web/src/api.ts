@@ -294,7 +294,7 @@ export interface Trip extends Pulling {
 export interface Standing { stop: Stop; /** The nearest one. Missing on an older server. */ city?: string; since: number; /** The road on which it came, and how far it has driven on it. Missing on an older server. */ routeId?: string; drivenMs?: number; load: Pick<Freight, 'from' | 'to' | 'fromPlace' | 'toPlace' | 'cargo' | 'tonnes' | 'reward' | 'dueAt'> | null }
 
 /** What the player can do with a trip that runs, see stop/. */
-export interface StopChoice {
+export interface StopChoice extends Fees {
   /** End it there, keep the load and drive on another time, or give the load up. */
   id: 'stop' | 'later' | 'giveUp';
   price: number;
@@ -379,6 +379,8 @@ export interface Owned {
 
 /** A vehicle of any type. */
 export interface Truck {
+  /** How much is in its draft, and which one that is. Null for other companies, and missing on an older server. */
+  draft?: { steps: number; version: number } | null;
   id: number;
   /** Counts up within the company. */
   number: number;
@@ -398,6 +400,8 @@ export interface Truck {
   next: NextLoad | null;
   /** The load after the next one. Only there if there is a next one. A server from before the board does not send it. */
   afterNext?: NextLoad | null;
+  /** All next steps in their order, also empty drives and a third load. Null for other companies. Missing on a server from before the plan for the day. */
+  steps?: PlanStep[] | null;
   /** Null when nobody drives it, and for other companies. */
   driver: DriverOf | null;
   /** The kind behind it, also of other companies. Null without one and for vans. Missing on a server from before trailers. */
@@ -428,7 +432,7 @@ export interface Truck {
 }
 
 /** A load that a truck on the road takes after its trip, or after another load, as it looks from now. */
-export interface NextLoad extends Pulling {
+export interface NextLoad extends Pulling, Fees {
   freightId: number;
   /** Where the load starts. The truck may come from another city, see the first leg. */
   from: string;
@@ -453,6 +457,73 @@ export interface NextLoad extends Pulling {
   /** What it costs to cancel this load together with those after it. */
   cancelFee?: number;
   wear?: Wear | null;
+}
+
+/** What giving one load back costs: for the first time in a day, again within a day, or as it was agreed before that rule. */
+export interface LoadFee { freightId: number; fee: number; why: 'first' | 'later' | 'old' }
+/** How a price for giving loads back is made up. Everything is missing on an older server. */
+export interface Fees { cancelFees?: LoadFee[]; /** When it costs less again. Null if waiting changes nothing. */ feeFallsAt?: number | null; /** What each load costs then. */ feeFallsTo?: number | null }
+
+/** What a truck does in one step of its plan. In a draft, a rest is a step of its own. */
+export type StepKind = 'load' | 'drive' | 'rest';
+
+/** A next step that is booked. For an empty drive, `freightId` is 0 and there is no cargo. */
+export interface PlanStep extends NextLoad {
+  /** The id of the step. */
+  step: string;
+  kind: 'load' | 'drive';
+  /** The driver rests before this step until then. */
+  restsUntil: number | null;
+  /** False for a third load and for a drive. The loads of its goal are not to be seen yet. */
+  opensMarket: boolean;
+  /** Null for a drive. */
+  time: StepTime | null;
+}
+
+export type DelayKind = 'trip' | 'before' | 'pause' | 'empty' | 'loading' | 'breaks' | 'rests' | 'workshop' | 'other' | 'road';
+/** Whether a load arrives in time. All of it is real time. */
+export interface StepTime {
+  /** Negative if it is late. */
+  spareMs: number;
+  parts: Record<'emptyMs' | 'loadingMs' | 'drivingMs' | 'breaksMs' | 'restsMs' | 'workshopMs' | 'otherMs', number>;
+  /** What takes longest of all that makes it late. `step` counts from 0, first the booked steps and then those of the draft. */
+  reason: { what: DelayKind; step: number | null; ms: number } | null;
+}
+
+/** One thing that a truck would do, as the page sends it. */
+export type DraftStep =
+  | { kind: 'load'; freightId: number; fetch?: number; fuel?: FuelChoice; service?: boolean; load?: DraftLoad | null }
+  | { kind: 'drive'; to: string; trailer?: TrailerKind; fuel?: FuelChoice; service?: boolean }
+  | { kind: 'rest'; until: number };
+
+/** What the player has seen of a load. It stays when the load is gone. */
+export interface DraftLoad { from: string; to: string; fromPlace: string; toPlace: string; cargo: string; tonnes: number; reward: number; dueAt: number; trailer: TrailerKind | null | '' }
+
+/** What the server says about one step of a draft. */
+export type DraftStepView = DraftStep & {
+  state: 'ok' | 'gone' | 'impossible' | 'tooMany';
+  why: string | null;
+  /** Null for a rest, and for what is gone or impossible. */
+  plan: Quote | null;
+  time: StepTime | null;
+};
+
+export interface PlanSum { income: number; costs: number; profit: number; meters: number; emptyMeters: number; startsAt: number | null; endsAt: number | null; /** The city at the end. */ to: string | null; late: number; spareMs: number | null }
+
+/** The plan that the player thinks about. Nothing of it is booked. */
+export interface Draft {
+  truckId: number;
+  version: number;
+  steps: DraftStepView[];
+  /** Why nobody can plan anything for this truck now. */
+  why: string | null;
+  /** So many steps are booked already. */
+  booked: number;
+  /** So many loads can still be booked. */
+  room: number;
+  sum: PlanSum;
+  /** Together with the booked steps. */
+  all: PlanSum;
 }
 
 export interface Quote extends Pulling {
@@ -782,12 +853,18 @@ export async function request<T>(path: string, body?: unknown, method = body ===
   if (!res.ok) {
     const text = data?.error ? sentence(data.error) : `The server answered with error ${res.status}.`;
     if (res.status === 409 && data?.noTrailer) throw new NoTrailer(text, data.noTrailer.kind, data.noTrailer.city, data.noTrailer.id);
+    if (res.status === 409 && data?.draft) throw new DraftFails(text, data.draft);
     // The first server that asked for another look had no field for it.
     if (res.status === 409 && (data?.newPlan || /look at it again/.test(text))) throw new Outdated(text);
     if (res.status === 404) throw new Unknown(text);
     throw res.status === 409 ? new Refused(text) : res.status >= 500 ? new Unclear(text) : new Error(text);
   }
   return data as T;
+}
+
+/** Nothing of the draft was booked, because something has changed. */
+export class DraftFails extends Refused {
+  constructor(text: string, readonly draft: Draft) { super(text); }
 }
 
 /** Makes a sentence of a reason that the server gives. */
@@ -885,6 +962,22 @@ export const getNextFuel = (truckId: number, freightId: number) => request<{ fue
 /** Changes where the truck fills up on a trip that is booked. With null, the plan decides again. */
 export const setFuel = (truckId: number, freightId: number, fuel: FuelChoice | null, key: string) => request<unknown>(`/api/trucks/${truckId}/fuel`, { freightId, fuel, key });
 /** Also cancels the loads after it. The fee is the one that the player has seen. If it is another one now, nothing happens. */
+export const getDraft = (truckId: number) => request<Draft>(`/api/trucks/${truckId}/draft`);
+/** Only what the server wants to know about a step. The answer has more. */
+const stepIn = (s: DraftStep): DraftStep => {
+  switch (s.kind) {
+    case 'rest': return { kind: 'rest', until: s.until };
+    case 'drive': return { kind: 'drive', to: s.to, ...(s.trailer && { trailer: s.trailer }), ...(s.fuel && { fuel: s.fuel }), ...(s.service !== undefined && { service: s.service }) };
+    case 'load': return { kind: 'load', freightId: s.freightId, ...(s.fetch && { fetch: s.fetch }), ...(s.fuel && { fuel: s.fuel }), ...(s.service !== undefined && { service: s.service }) };
+  }
+};
+export const saveDraft = (truckId: number, version: number, steps: readonly DraftStep[]) => request<Draft>(`/api/trucks/${truckId}/draft`, { version, steps: steps.map(stepIn) }, 'PUT');
+/** Books all steps or none. The player has seen these numbers, so a load that would bring less by now is not booked. */
+export const bookDraft = (draft: Draft, key: string) => request<unknown>(`/api/trucks/${draft.truckId}/draft/book`, { version: draft.version, incomes: draft.steps.map((s) => s.plan?.income ?? 0), key });
+/** Gives a booked step back, and all after it. */
+export const cancelStep = (truckId: number, step: string, fee: number) => request<unknown>('/api/bookings/cancel', { truckId, step, fee });
+/** Another end for the rest before a booked step, or null for no rest. */
+export const setRest = (truckId: number, step: string, until: number | null, key: string) => request<unknown>('/api/bookings/rest', { truckId, step, until, key });
 export const cancelNext = (truckId: number, freightId: number, fee: number) => request<unknown>('/api/bookings/cancel', { truckId, freightId, fee });
 
 /** False while the server is still preparing the map after its first start. */
