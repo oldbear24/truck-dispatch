@@ -5,8 +5,14 @@ import (
 	"testing"
 )
 
-func TestRail(t *testing.T) {
-	w := Rail()
+func TestWays(t *testing.T) {
+	for name, w := range map[string]Way{"rail": Rail(), "air": Air()} {
+		t.Run(name, func(t *testing.T) { checkWay(t, w) })
+	}
+}
+
+func checkWay(t *testing.T, w Way) {
+	t.Helper()
 	sum := 0.0
 	for i, p := range w.Points[1:] {
 		q := w.Points[i]
