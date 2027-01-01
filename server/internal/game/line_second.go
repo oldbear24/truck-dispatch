@@ -1,6 +1,7 @@
 package game
 
 import (
+	"slices"
 	"time"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
@@ -17,7 +18,8 @@ const (
 	reserve    = 10 // percent, for others on the way and for the weather
 )
 
-// TripTimes are how long two trips from the same stop take in real time, for the usual model with its loads.
+// TripTimes are how long two trips from the same stop take in real time, for the slowest carrier of the company with its
+// loads, or for the usual model if it has none.
 type TripTimes struct {
 	First int64 `json:"firstMs"` // from the store here to the one at the goal
 	Again int64 `json:"againMs"` // from then on until the next loads from here are there, too, with the way back
@@ -25,8 +27,26 @@ type TripTimes struct {
 	AgainAtAnchor *int64 `json:"againAtAnchorMs,omitempty"` // the same for a boat that rests in the nights
 }
 
-func (g *Game) tripTimes(l line, water *LineWater) map[string]TripTimes {
-	k, km := l.kind, float64(l.way.Meters)/1000
+func (g *Game) tripTimes(l line, water *LineWater, own []CarrierView) map[string]TripTimes {
+	if len(own) == 0 {
+		return g.tripTimesOf(l, l.kind.Usual().ID, water)
+	}
+	slowest := map[string]TripTimes{}
+	for i, c := range own {
+		if slices.ContainsFunc(own[:i], func(x CarrierView) bool { return x.Model == c.Model }) {
+			continue
+		}
+		for stop, t := range g.tripTimesOf(l, c.Model, water) {
+			if t.Again > slowest[stop].Again {
+				slowest[stop] = t
+			}
+		}
+	}
+	return slowest
+}
+
+func (g *Game) tripTimesOf(l line, model string, water *LineWater) map[string]TripTimes {
+	k, km := l.kind.With(model), float64(l.way.Meters)/1000
 	m := k.Usual()
 	moves := func(isBack bool) time.Duration {
 		switch {
