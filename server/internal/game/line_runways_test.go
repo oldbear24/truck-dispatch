@@ -313,3 +313,64 @@ func TestPlanRunways(t *testing.T) {
 		t.Errorf("%d events for %d closures", events, n)
 	}
 }
+
+// A plane that only comes because a runway is closed makes room for one that lands first. Another server, which has not
+// read of the closure yet, learns of it with its next answer, and then both see the same planes in the same slots.
+func TestTwoServersAndAClosedRunway(t *testing.T) {
+	w := newAir(t, LinesOn)
+	w.real()
+	w.fairSky()
+	ctx := t.Context()
+	const vienna = "vienna-airport"
+	id, p, order := w.ourPlane("prague-airport", w.tomorrowAt(6))
+	trip, err := w.PlanCarrierTrip(ctx, w.ours, id, order, p.Cost, key(950))
+	w.ok(err)
+	other, err := New(ctx, w.db, w.router, Config{Now: w.clock.now, Cities: w.cities, Lines: LinesOn})
+	w.ok(err)
+	l, err := w.line("air")
+	w.ok(err)
+	w.exec(`DELETE FROM runway_closure`)
+	_, err = w.readRunways(ctx, w.db) // and then somebody closes one
+	w.ok(err)
+	from := w.tomorrowAt(36)
+	w.closes(vienna, runwaysAt(vienna)[0].ID, "maintenance", w.clock.now(), from, 6*time.Hour)
+
+	n := 0
+	w.ok(pgx.BeginFunc(ctx, w.db, func(tx pgx.Tx) error {
+		first := int64(w.Game.clock.Moment(from) / sim.Moment(time.Hour))
+		for hour := first; hour < first+6; hour++ {
+			for _, o := range other.planesIn(l, vienna, hour) {
+				x, err := other.slotsOn(ctx, tx, l, 0)
+				if err != nil {
+					return err
+				}
+				s := o.Slots[0]
+				if who := x.who(s); !o.IsDiverted || who == nil || who.ID != o.ID {
+					continue
+				}
+				if err := x.makeRoom(ctx, tx, trip, []sim.Slot{s}); err != nil {
+					return err
+				}
+				if err := keepSlots(ctx, tx, l, trip, "prague-airport", []sim.Slot{s}); err != nil {
+					return err
+				}
+				n++
+			}
+		}
+		return nil
+	}))
+	if n == 0 {
+		t.Fatal("nobody comes because of the closed runway")
+	}
+	w.wantSlotsFit()
+	sees := func(g *Game) []Movement {
+		t.Helper()
+		v, err := g.Traffic(ctx, w.rival, "air", from, from.Add(w.Game.clock.Real(2*time.Hour)))
+		w.ok(err)
+		return v.Movements
+	}
+	w.Game.runways.Store(nil) // as after a restart
+	if a, b := asText(t, sees(w.Game)), asText(t, sees(other)); a != b {
+		t.Errorf("one server shows %s, and the other %s", a, b)
+	}
+}
