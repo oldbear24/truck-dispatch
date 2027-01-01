@@ -4,7 +4,7 @@ import { Builder } from '../yard/models/kit';
 import { door, forklift, lampPost, matt, pallet, pane, rollerDoor, roofUnit, solarRoof, tree, wallLamp } from '../yard/models/props';
 import { type Nature, natureOf, type Season } from '../yard/outside';
 import { turningAt, wayIn } from './docking';
-import { type Footprint, footprints, isBerth, type SpotKind } from './footprints';
+import { type Footprint, footprints, isBerth, isLand, type SpotKind } from './footprints';
 import type { Site } from './yards';
 
 // Places to load and stops on the map in 3D. Quick models from the parts of the yard. The front looks along Z, to the street.
@@ -207,7 +207,7 @@ export class Spots {
   constructor(private season: Season | undefined, private ground: Material) {}
 
   add(sites: readonly Site[]): void {
-    for (const site of sites) if (!site.kind.startsWith('yard-') && !isBerth(site.kind)) this.sites.set(site.id, { ...site, kind: site.kind as SpotKind });
+    for (const site of sites) if (!site.kind.startsWith('yard-') && !isBerth(site.kind) && !isLand(site.kind)) this.sites.set(site.id, { ...site, kind: site.kind as SpotKind });
   }
 
   /** Which place each vehicle has. It keeps it until it leaves. */

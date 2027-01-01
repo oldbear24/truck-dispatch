@@ -11,7 +11,8 @@ import { loadGround, taxiOf } from '../lines/ground';
 import { otherOnLand } from '../lines/traffic';
 import { placeAt, wayOf } from '../lines/way';
 import { firstSeat, type Seat } from '../map3d/seat';
-import { sampleBerths, sampleSpots, sampleYards } from './yards3d';
+import { sampleBerths, sampleSpots, sampleYards, sampleLands } from './yards3d';
+import type { YardSize } from '../yard/plan';
 
 // A sample of the big map in 3D. It is a page of its own and not a part of the game yet.
 
@@ -48,7 +49,8 @@ const map = new MapLibre({
   // The nearer one is, the more the map tilts.
   transformCameraUpdate: ({ zoom, pitch }) => ({ pitch: pitchFor(zoom, pitch) }),
 });
-const land = new Map3d(map, { map: `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights` }, (query.get('opened')?.split(',').map(Number) as [number, number] | undefined) ?? [lon, lat], season, sampleYards, sampleBerths().then((berths) => [...sampleSpots, ...berths]));
+const lands = await sampleLands(query.get('lands') as YardSize | null);
+const land = new Map3d(map, { map: `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights` }, (query.get('opened')?.split(',').map(Number) as [number, number] | undefined) ?? [lon, lat], season, sampleYards, sampleBerths().then((berths) => [...sampleSpots, ...berths]), lands);
 land.rest = Number(query.get('rest')) || 0;
 land.hasGuest = true;
 Object.assign(window, { sample: { map, land } });
