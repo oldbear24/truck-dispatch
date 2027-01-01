@@ -83,7 +83,7 @@ func part(id string, km int64, share float64, hours float64, byWeight float64, d
 
 var (
 	trainMachine = Machine{
-		Energy: Energy{Unit: "kWh", PerKm: 6, PerTonneKm: 0.021, Price: 7_80, Places: map[string]int{"CZ": 92, "DE": 104}},
+		Energy: Energy{Unit: "kWh", PerKm: 3, PerTonneKm: 0.0258, Price: 7_80, Places: map[string]int{"CZ": 92, "DE": 104}},
 		PerKm:  60, UsualTonnes: 450, UpTo: 9_000 * Euro, Chance: 0.08,
 		Parts: []CarrierPart{
 			part("motors", 60_000, 22, 10, 0.5, Slower, 1, 0.35),

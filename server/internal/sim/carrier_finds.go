@@ -51,7 +51,7 @@ var FindSteps = map[string][]BarnWork{
 // oldModels are those that nobody sells. They are not among the models of their kind, so the one in the
 // middle there is still the usual one.
 var oldModels = map[string]CarrierModel{
-	"train": {ID: "rail_old", Name: "Rail Old", IsOld: true, MaxLoads: 7, MaxTonnes: 230, Empty: 18, Fast: 60, Slow: 42, shares: modelShares{0.75, 1, 0.5},
+	"train": {ID: "rail_old", Name: "Rail Old", IsOld: true, MaxLoads: 7, MaxTonnes: 230, Empty: 18, Fast: 60, Slow: 42, shares: modelShares{0.5, 1, 0.5},
 		energy: &Energy{Unit: "kg", PerKm: 10, PerTonneKm: 0.02, Price: 16 * Euro, IsSame: true}},
 	"plane": {ID: "air_old", Name: "Air Old", IsOld: true, MaxLoads: 3, MaxTonnes: 6.5, Fast: 230, Slow: 230, shares: modelShares{0.8, 1, 0.7},
 		air: &AirRules{MostTonnes: 6.5, EmptyTonnes: 4.1, TankKg: 1_100, KgPerMinute: 4, Kmh: 230, UpAndDown: 10 * time.Minute, Reserve: 30 * time.Minute, LandElsewhere: 400 * Euro, NightFee: 200 * Euro}, newTank: 740},

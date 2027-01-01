@@ -241,7 +241,7 @@ var Boat = LineKind{
 	ID:     "boat",
 	Models: boatModels,
 	Closes: 2 * time.Hour, Unload: 4 * time.Hour,
-	PerTrip: 650 * Euro, PerKm: 60, PerLoadKm: 5, // four people for day and night are in there, see CrewRoles
+	PerTrip: 1_050 * Euro, PerLoadKm: 3, // four people for day and night are in there, see CrewRoles
 	Vehicle: Truck, Look: boatLook, Machine: boatMachine, Way: boatWay,
 	Orders: LineOrders{Goods: express("grain", "coal", "sand", "salt", "building_material", "containers", "steel"), Open: 3, NewAfter: 6 * time.Hour, Within: 60, DueIn: 168 * time.Hour, Waits: [2]time.Duration{24 * time.Hour, 48 * time.Hour},
 		Loads: [2]int{10, 40}, EasyLoads: 10, EasyTonnes: 25, Step: 1, PerLoad: 279 * Euro, PerRoadKm: 100},
