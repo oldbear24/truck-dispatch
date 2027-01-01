@@ -34,6 +34,16 @@ func newAir(t *testing.T, mode LinesMode) *world {
 	w := newWorld(t)
 	w.quiet()
 	w.ok(w.openLines(t.Context(), mode))
+	w.vanRoads()
+	w.gift(w.ours, 400_000*sim.Euro)
+	w.exec(`UPDATE weather SET kind = 'clear', early_kind = 'clear', late_kind = 'clear'`)
+	w.events()
+	return w
+}
+
+// vanRoads stores all roads for vans between the airports and the customers near them.
+func (w *world) vanRoads() {
+	w.t.Helper()
 	l, err := w.line("air")
 	w.ok(err)
 	for _, stop := range l.stops {
@@ -43,10 +53,6 @@ func newAir(t *testing.T, mode LinesMode) *world {
 			}
 		}
 	}
-	w.gift(w.ours, 400_000*sim.Euro)
-	w.exec(`UPDATE weather SET kind = 'clear', early_kind = 'clear', late_kind = 'clear'`)
-	w.events()
-	return w
 }
 
 func (w *world) air() LineView { w.t.Helper(); return w.lineOf("air", w.ours) }
