@@ -333,7 +333,7 @@ func (g *Game) findPlace(l line, run sim.Run, m sim.WayMode, fixed fixedStops, t
 
 // runOf is a whole trip that looks for its place. The unloading is in real time, because it takes longer with worn parts.
 func (g *Game) runOf(l line, from, to string, departs time.Time, moves, unload time.Duration, atAnchor bool, cranes [2]int) sim.Run {
-	r := sim.Run{Starts: g.clock.Moment(departs), Moves: moves, IsBack: from == l.stops[1], Meters: l.way.Meters, From: from, To: to, Loads: l.kind.Closes, Unload: g.gameTime(unload), OwnFrom: cranes[0] > 0, OwnTo: cranes[1] > 0}
+	r := sim.Run{Starts: g.clock.Moment(departs), Moves: moves, IsBack: from == l.stops[1], Meters: l.way.Meters, From: from, To: to, Loads: sim.Sooner(l.kind.Closes, cranes[0]), Unload: g.gameTime(unload), OwnFrom: cranes[0] > 0, OwnTo: cranes[1] > 0}
 	if atAnchor {
 		r.After = func(start sim.Moment, moved time.Duration) sim.Moment {
 			return g.clock.Moment(g.afterMoving(true, g.clock.At(start), g.clock.Real(moved)))

@@ -54,6 +54,14 @@ func (t carrierTrip) unloadsAt(stop string) time.Duration {
 	return sim.Later(t.unload, t.cranes[1]).Truncate(time.Millisecond)
 }
 
+// unloads is the same for where it ends, as far as anybody knows.
+func (t carrierTrip) unloads() time.Duration {
+	if t.endsAt != nil {
+		return t.unloadsAt(*t.endsAt)
+	}
+	return t.unload
+}
+
 // isCraneBusy reports whether the crane on this land loads or unloads somebody right now.
 func (g *Game) isCraneBusy(ctx context.Context, q querier, l *land) (bool, error) {
 	if l.on(string(sim.Crane)) == nil {
