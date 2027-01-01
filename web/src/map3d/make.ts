@@ -32,13 +32,13 @@ export interface Block { size: number; heights: Float32Array; solid: Solid; tree
 
 
 export class TileMaker {
-  private town: Town;
+  readonly town: Town;
   private houses = new Map<number, House[]>();
   readonly places: Place[];
   readonly block: number;
 
-  constructor(readonly tile: Tile, private x: number, private y: number, private relief: FineRelief, lots: readonly Lot[] = []) {
-    this.town = createTown(tile, lots);
+  constructor(readonly tile: Tile, private x: number, private y: number, private relief: FineRelief, lots: readonly Lot[] = [], town?: Town) {
+    this.town = town ?? createTown(tile, lots);
     this.places = tile.places;
     this.block = tile.size / perTile;
     for (const house of this.town.houses) {

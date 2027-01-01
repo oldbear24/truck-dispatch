@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useNames } from '../cities';
 import { clock, kilometres, plural } from '../format';
 import type { Text } from '../happenings';
@@ -5,7 +6,8 @@ import { Link } from '../Link';
 import '../shop/shop.css';
 import type { Carrier, Line } from './api';
 import { Broken } from './Broken';
-import { wagonsOf } from './carrier';
+import { prepareLand } from '../map/land';
+import { wagonsOf, whereIs } from './carrier';
 import { CareShort, TankPart } from './CareShort';
 import { CarrierOwnership } from './CarrierOwnership';
 import { CarrierShow } from './CarrierShow';
@@ -16,6 +18,7 @@ import { doingOf } from './doing';
 import './lines.css';
 import { type Colours, firstLook, paintOfCarrier } from './look';
 import { OwnSign, Sign } from './SignPart';
+import { placeAt, wayOf } from './way';
 import { endedText, isOpenQuestion, kindOf, lowName, nameOf } from './words';
 
 /** One train, plane or boat in the same three columns as a truck: the list is beside it, then what it does, and on the right how it looks. */
@@ -25,6 +28,15 @@ export function CarrierDetails({ line, carrier, company, balance, now, onSay }: 
   const { trip } = carrier;
   const model = line.models.find((m) => m.id === carrier.model);
   const { state, cargo, next } = doingOf(line, carrier, now);
+  // From here, one can ride along with one click. So its land is prepared as soon as somebody stays on this page for a moment.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const way = wayOf(line.points, line.meters);
+      prepareLand([0, 25_000, 50_000].map((later) => placeAt(way, whereIs(carrier, line, now + later).meters)));
+    }, 700);
+    return () => window.clearTimeout(timer);
+    // Only once for each, and not with every second.
+  }, [carrier.id]);
   const page = { panel: 'trucks', line: line.id, carrier: carrier.id } as const;
   const isBusy = carrier.busyUntil != null && carrier.busyUntil > now;
   // It can always be loaded with what is still on its way to it, or go without anything.

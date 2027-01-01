@@ -8,6 +8,7 @@ import { setSeason } from './palette';
 import type { Lot } from './town';
 import { createFar, type Far } from './far';
 import { type Block, TileMaker } from './make';
+import { Plans } from './plans';
 import type { GateAt, Track } from './trains';
 import type { Points } from '../ride/tiles';
 import type { Site } from './yards';
@@ -15,13 +16,14 @@ import { decode, type Place, type Tile, type WayKind } from './tile';
 
 /** A place of the game that needs ground. */
 export interface Spot { id: string; kind: FootKind; at: readonly [lon: number, lat: number]; along?: readonly (readonly [lon: number, lat: number])[]; near?: readonly [lon: number, lat: number] }
-export type Order = { do: 'far'; key: string; x: number; y: number; pixels: number } | { do: 'begin'; map: string; heights: string; size: number; isByCard: boolean; season: Season } | { do: 'spots'; spots: readonly Spot[] } | { do: 'block'; key: string; x: number; y: number; column: number; row: number; pixels: number; isNear: boolean } | { do: 'paint'; key: string; x: number; y: number; column: number; row: number; pixels: number };
+export type Order = { do: 'far'; key: string; x: number; y: number; pixels: number } | { do: 'begin'; map: string; heights: string; size: number; isByCard: boolean; season: Season } | { do: 'spots'; spots: readonly Spot[] } | { do: 'block'; key: string; x: number; y: number; column: number; row: number; pixels: number; isNear: boolean } | { do: 'plan'; key: string; x: number; y: number } | { do: 'paint'; key: string; x: number; y: number; column: number; row: number; pixels: number };
 export interface Lane { kind: WayKind; points: Float32Array; decks: Float32Array | null; isOneWay: boolean; gates: { id: string; from: number; to: number }[] }
-export type Answer = { did: 'far'; key: string; x: number; y: number; far: Far; pixels: number; places: Place[] } | { did: 'block'; key: string; block: Block; picture: ImageBitmap; pixels: number; isNear: boolean; ms: number; paintMs: number } | { did: 'paint'; key: string; picture: ImageBitmap; pixels: number } | { did: 'tile'; x: number; y: number; places: Place[]; lanes: Lane[]; tracks: Track[]; gates: GateAt[]; sites: Site[] } | { did: 'nothing'; key: string };
+export type Answer = { did: 'far'; key: string; x: number; y: number; far: Far; pixels: number; places: Place[] } | { did: 'block'; key: string; block: Block; picture: ImageBitmap; pixels: number; isNear: boolean; ms: number; paintMs: number } | { did: 'paint'; key: string; picture: ImageBitmap; pixels: number } | { did: 'tile'; x: number; y: number; places: Place[]; lanes: Lane[]; tracks: Track[]; gates: GateAt[]; sites: Site[] } | { did: 'planned'; key: string } | { did: 'nothing'; key: string };
 
 const page = self as unknown as { onmessage: (e: MessageEvent<Order>) => void; postMessage: (answer: Answer, transfer?: Transferable[]) => void };
 let [map, relief, size]: [PMTiles | null, FineRelief | null, number] = [null, null, 0];
 let isByCard = false;
+let plans: Plans | null = null;
 /** All places of the game. The first land waits for them, but not for ever, because it leaves room for them. */
 let spots: readonly Spot[] = [];
 let haveSpots = (): void => {};
@@ -35,6 +37,7 @@ const heightsFrom = (folder: string) => async (name: string): Promise<ArrayBuffe
   throw new Error(`The heights of ${name} are missing: ${answer.status}`);
 };
 
+const heightsOf = (x: number, y: number) => relief!.ready([[0, 0], [size, 0], [0, size], [size, size]].map(([a, b]) => placeOnMap({ left: x, top: y, size }, a!, b!)));
 const tiles = new Map<string, Promise<Tile | null>>();
 /** A tile with everything that the map knows about it, and the heights around it. */
 function tileOf(x: number, y: number): Promise<Tile | null> {
@@ -49,6 +52,13 @@ function tileOf(x: number, y: number): Promise<Tile | null> {
   }
   return tile;
 }
+
+/** The same map and the same version of the game. The name of this file is another one as soon as anything in it changes. */
+const versionOf = async (url: string): Promise<string> => {
+  const answer = await fetch(url, { headers: { Range: 'bytes=0-0' } });
+  void answer.body?.cancel();
+  return [self.location.pathname, answer.headers.get('Last-Modified'), answer.headers.get('Content-Range')].join(' ');
+};
 
 /** The tile that makes a place. A terminal belongs to the one that has most of its rails, because its stop can lie exactly on the border of two. */
 export function homeTile(at: readonly [number, number], along: readonly (readonly [number, number])[] = []): [x: number, y: number] {
@@ -68,8 +78,6 @@ function makerOf(x: number, y: number): Promise<TileMaker | null> {
   let maker = makers.get(key);
   if (!maker) {
     maker = (async () => {
-      const tile = await tileOf(x, y);
-      if (!tile) return null;
       await spotsAreThere;
       const local = (p: readonly [number, number]) => { const [a, b] = placeInTiles(p); return { x: (a - x) * size, z: (b - y) * size }; };
       const own = spots.flatMap(({ id, kind, at, along, near }): Lot[] => {
@@ -77,7 +85,13 @@ function makerOf(x: number, y: number): Promise<TileMaker | null> {
         if (tx !== x || ty !== y) return [];
         return [{ id, kind, ...local(at), ...(along && { along: along.flatMap((p) => { const spot = local(p); return [spot.x, spot.z]; }) as Points }), ...(near && { near: local(near) }) }];
       });
-      const made = new TileMaker(tile, x, y, relief!, own);
+      // Nearly always the same land has the same places, so its plan is on the disk already.
+      const name = `${key} ${JSON.stringify(own)}`;
+      const [kept] = await Promise.all([plans!.get(name), heightsOf(x, y)]);
+      const tile = kept?.tile ?? await tileOf(x, y);
+      if (!tile) return null;
+      const made = new TileMaker(tile, x, y, relief!, own, kept?.town);
+      if (!kept) plans!.keep(name, () => ({ tile: made.tile, town: made.town }));
       page.postMessage({ did: 'tile', x, y, places: made.places, lanes: made.lanes(), tracks: made.tracks(), gates: made.gates(), sites: made.sites() });
       return made;
     })();
@@ -94,6 +108,7 @@ page.onmessage = async ({ data: order }) => {
   if (order.do === 'begin') {
     [map, relief, size] = [new PMTiles(order.map), new FineRelief(new Relief(heightsFrom(order.heights)), heightsFrom(order.heights.replace(/heights$/, 'fine'))), order.size];
     isByCard = order.isByCard;
+    plans = new Plans(versionOf(order.map));
     setSeason(order.season);
     setTimeout(haveSpots, 3000);
     return;
@@ -103,7 +118,12 @@ page.onmessage = async ({ data: order }) => {
     haveSpots();
     return;
   }
+  plans!.later();
   try {
+    if (order.do === 'plan') {
+      await makerOf(order.x, order.y);
+      return page.postMessage({ did: 'planned', key: order.key });
+    }
     if (order.do === 'far') {
       const { key, x, y, pixels } = order;
       const tile = await tileOf(x, y);
