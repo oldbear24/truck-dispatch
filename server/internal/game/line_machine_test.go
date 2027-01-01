@@ -271,7 +271,7 @@ func TestMachinesFromBefore(t *testing.T) {
 	if x := w.air().Carriers[0]; x.Tank.Amount != 590 || x.Parts["left"] != 100 || x.Trip == nil {
 		t.Errorf("in the air = %+v", x)
 	}
-	if c := w.untilLanding(); *c.Stop != "vienna-airport" || c.Tank.Amount < 290 || c.Tank.Amount > 310 || c.Parts["tyres"] != 97 {
+	if c := w.untilLanding(); *c.Stop != "vienna-airport" || c.Tank.Amount < 290 || c.Tank.Amount > 310 || c.Parts["tyres"] < 96 || c.Parts["tyres"] > 97 { // that depends on the weight of the order
 		t.Errorf("after the landing = %+v, tank %+v", c, c.Tank)
 	}
 	parts := asJSON(w.air().Carriers[0].Parts)

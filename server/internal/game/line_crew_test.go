@@ -279,13 +279,17 @@ func TestAnOwnCrewInAPlane(t *testing.T) {
 // A boat without a second crew stands still in the nights, in its time table and in everything that
 // happens.
 func TestABoatAtAnchor(t *testing.T) {
-	for _, strikes := range []bool{false, true} {
-		t.Run(map[bool]string{true: "with engine trouble", false: "without it"}[strikes], func(t *testing.T) { boatAtAnchor(t, strikes) })
-	}
+	t.Run("without trouble", func(t *testing.T) { boatAtAnchor(t, false, false) })
+	t.Run("with engine trouble", func(t *testing.T) { boatAtAnchor(t, true, false) })
+	t.Run("with others at the narrow bends", func(t *testing.T) { boatAtAnchor(t, false, true) })
+	t.Run("with everything", func(t *testing.T) { boatAtAnchor(t, true, true) })
 }
 
-func boatAtAnchor(t *testing.T, strikes bool) {
+func boatAtAnchor(t *testing.T, strikes, isReal bool) {
 	w := newRiver(t, LinesOn)
+	if isReal {
+		w.real()
+	}
 	w.luck = luckIs(strikes, 0.5)
 	id := w.buysBoat("dresden-alberthafen")
 	o := w.bigOrder("dresden-alberthafen", 10, 25, 30)
@@ -295,7 +299,7 @@ func boatAtAnchor(t *testing.T, strikes bool) {
 	order.AtAnchor = true
 	hired, err := w.QuoteCarrier(t.Context(), w.ours, id, order)
 	w.ok(err)
-	if hired.Cost >= sailing.Cost || hired.ArrivesAt-sailing.ArrivesAt != hired.Crew.AtAnchorMs || hired.Crew.AtAnchorMs < (10*time.Hour/4).Milliseconds() || len(hired.Crew.Seats) != 2 || len(sailing.Crew.Seats) != 4 {
+	if hired.Cost >= sailing.Cost || !isReal && hired.ArrivesAt-sailing.ArrivesAt != hired.Crew.AtAnchorMs || hired.Crew.AtAnchorMs < (10*time.Hour/4).Milliseconds() || len(hired.Crew.Seats) != 2 || len(sailing.Crew.Seats) != 4 {
 		t.Errorf("day and night %d until %d, at anchor %d until %d, %s", sailing.Cost, sailing.ArrivesAt, hired.Cost, hired.ArrivesAt, asJSON(hired.Crew))
 	}
 	w.joins(id, "skipper", "skipper")
@@ -331,6 +335,26 @@ func boatAtAnchor(t *testing.T, strikes bool) {
 	}
 	if late := last.ArrivesAt - p.ArrivesAt; strikes != (last.Emergency != nil) || !strikes && late != 0 || strikes && (late <= 0 || late > (20*time.Hour/4).Milliseconds()) { // a part of the repair can be in the night
 		t.Errorf("it is %d ms late: %+v", late, last.Emergency)
+	}
+	// Every stop that the quote knew is in the time table, as long as it was said, also if a night comes
+	// in the middle of it.
+	stood := map[int64]int64{}
+	for _, part := range last.Parts {
+		if part.Stay != nil {
+			stood[part.FromMeters] += part.EndsAt - part.StartsAt
+		}
+	}
+	for _, s := range p.Way.Stays {
+		found := false
+		for at, lasted := range stood {
+			found = found || max(at-s.Meters, s.Meters-at) < 50 && max(lasted-s.Lasts, s.Lasts-lasted) < 50
+		}
+		if !found {
+			t.Errorf("no stop like %+v in %v", s, stood)
+		}
+	}
+	if len(stood) != len(p.Way.Stays) || (len(stood) > 0) != isReal {
+		t.Errorf("it stands at %v, and the quote has %+v", stood, p.Way.Stays)
 	}
 	nights := 0
 	for _, m := range w.crew().Messages {

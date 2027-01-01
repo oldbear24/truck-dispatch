@@ -396,8 +396,8 @@ func (g *Game) crewWrites(ctx context.Context, tx pgx.Tx, l line, t carrierTrip,
 	}
 	// The one who is responsible. In the second half of its way, that is the other engine driver.
 	order := []string{"captain", "skipper", "driver1", "firstOfficer", "skipper2", "driver2", "deckhand", "deckhand2"}
-	part := l.partAt(g.timeTable(l, t), t, at)
-	if part >= 0.5 && l.kind.ID == sim.Train.ID {
+	way := l.behind(g.timeTable(l, t), t, at)
+	if way >= 0.5 && l.kind.ID == sim.Train.ID {
 		order = []string{"driver2", "driver1"}
 	}
 	if what == "change" {
@@ -405,7 +405,7 @@ func (g *Game) crewWrites(ctx context.Context, tx pgx.Tx, l line, t carrierTrip,
 	}
 	for _, seat := range order {
 		if i := slices.IndexFunc(people, func(p crewMember) bool { return p.Seat != nil && *p.Seat == seat }); i >= 0 {
-			place, _, _ := l.place(t, part)
+			place, _, _ := l.place(t, t.partAt(way))
 			return g.writeFromLine(ctx, tx, t, people[i], what, g.townNear(place), at)
 		}
 	}

@@ -44,6 +44,7 @@ type line struct {
 
 	own       []places.Place // stops that are no places of the usual game
 	alternate *places.Place  // beside the line, where a carrier can end, too. It is only a point.
+	nightStop string         // where a take-off or a landing costs more at night
 }
 
 var allLines = []line{
@@ -51,7 +52,7 @@ var allLines = []line{
 	{id: "air", kind: sim.Plane, stops: [2]string{"prague-airport", "vienna-airport"}, way: lines.Air(), own: []places.Place{
 		{ID: "prague-airport", City: "prague", Kind: string(sim.Airport), Name: "Prague Airport", Lon: 14.27207, Lat: 50.10778},
 		{ID: "vienna-airport", City: "vienna", Kind: string(sim.Airport), Name: "Vienna Airport", Lon: 16.5605, Lat: 48.1206},
-	}, alternate: &places.Place{ID: "brno-airport", City: "brno", Name: "Brno Airport", Lon: 16.6944, Lat: 49.1513}},
+	}, alternate: &places.Place{ID: "brno-airport", City: "brno", Name: "Brno Airport", Lon: 16.6944, Lat: 49.1513}, nightStop: "vienna-airport"},
 	{id: "river", kind: sim.Boat, stops: [2]string{"dresden-alberthafen", "magdeburg-hansehafen"}, way: lines.River()},
 }
 

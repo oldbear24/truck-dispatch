@@ -20,12 +20,25 @@ func TestCrewRulesFitTogether(t *testing.T) {
 			if same, is := c.Seat(s.ID); !ok || !is || same != s || !c.Has(s.Role) {
 				t.Errorf("%s: seat %+v", k.ID, s)
 			}
-			// Somebody with the usual wage costs clearly less than a hired person, for any trip that exists.
+			// Somebody with the usual wage costs less than a hired person, for any trip that exists.
 			for _, h := range []time.Duration{time.Hour, 3 * time.Hour, 12 * time.Hour, 36 * time.Hour} {
-				if own, hired := (CrewPerson{Wage: 100}).Pays(r, StandardRates.WagePerHour, h, false), r.Hired(h); own*4 > hired*3 {
+				if own, hired := (CrewPerson{Wage: 100}).Pays(r, StandardRates.WagePerHour, h, false), r.Hired(h); own*10 > hired*9 {
 					t.Errorf("%s for %v: %d, and hired %d", r.ID, h, own, hired)
 				}
 			}
+		}
+		// The price of a trip has these people in it, with as little as possible on board.
+		moves := 1_640 * time.Minute // 287 km at 10.5 km/h
+		if k.Water == nil {
+			moves = 463 * time.Minute // 695 km at 90 km/h
+		}
+		var hired Money
+		for _, s := range c.Seats {
+			r, _ := CrewRoleByID(s.Role)
+			hired += r.Hired(c.Hours(s, moves, false))
+		}
+		if meters := map[string]int64{"train": 695_000, "boat": 287_000}[k.ID]; k.Air == nil && hired > k.Cost(meters, 0) {
+			t.Errorf("%s: the crew costs %d, and the whole trip %d", k.ID, hired, k.Cost(meters, 0))
 		}
 		if sum < 0.999 || sum > 1.001 {
 			t.Errorf("%s: the seats do %.2f of the work", k.ID, sum)

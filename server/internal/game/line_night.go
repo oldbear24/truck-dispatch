@@ -125,7 +125,7 @@ func (g *Game) sailByDay(l line, t carrierTrip, x *lineTime, takes time.Duration
 		}
 		move(end, to)
 	}
-	s := l.shallow(t.from)
+	s := t.partAt(l.shallow(t.from))
 	if s < gone || s >= to {
 		run(takes, gone, to)
 		return
@@ -142,8 +142,8 @@ func (g *Game) sailByDay(l line, t carrierTrip, x *lineTime, takes time.Duration
 	run(takes-first, s, to)
 }
 
-// partAt is how much of the way is behind a carrier at some moment.
-func (l line) partAt(x lineTime, t carrierTrip, at time.Time) float64 {
+// behind is how much of the way is behind a carrier at some moment.
+func (l line) behind(x lineTime, t carrierTrip, at time.Time) float64 {
 	if len(x.parts) == 0 || !at.After(t.departs) {
 		return 0
 	}
@@ -231,7 +231,7 @@ func (g *Game) crewNews(ctx context.Context, tx pgx.Tx, p lineCrewPayload) (int6
 	}
 	if p.What == "change" {
 		x := g.timeTable(l, t)
-		if l.partAt(x, t, at) < 0.499 {
+		if l.behind(x, t, at) < 0.499 {
 			half := (l.way.Meters + 1) / 2
 			for _, part := range x.parts {
 				if a, b := part.FromMeters, part.ToMeters; a != b && min(a, b) <= half && half <= max(a, b) {

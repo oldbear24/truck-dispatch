@@ -30,8 +30,8 @@ var CrewRoles = []CrewRole{
 	{ID: "engineDriver", Wage: 1.25, HiredTrip: 50 * Euro, HiredHour: 32 * Euro, Advert: 250 * Euro, Ages: [2]int{22, 63}, School: 1_500 * Euro, SchoolTrips: 3},
 	{ID: "captain", Wage: 2.7, HiredTrip: 120 * Euro, HiredHour: 70 * Euro, Advert: 400 * Euro, Ages: [2]int{32, 62}},
 	{ID: "firstOfficer", Wage: 1.7, HiredTrip: 80 * Euro, HiredHour: 45 * Euro, Advert: 300 * Euro, Ages: [2]int{23, 48}},
-	{ID: "skipper", Wage: 1.2, HiredTrip: 40 * Euro, HiredHour: 24 * Euro, Advert: 250 * Euro, Ages: [2]int{26, 65}, School: 900 * Euro, SchoolTrips: 2},
-	{ID: "deckhand", Wage: 0.85, HiredTrip: 30 * Euro, HiredHour: 16 * Euro, Advert: 150 * Euro, Ages: [2]int{19, 58}},
+	{ID: "skipper", Wage: 1.2, HiredTrip: 40 * Euro, HiredHour: 20 * Euro, Advert: 250 * Euro, Ages: [2]int{26, 65}, School: 900 * Euro, SchoolTrips: 2},
+	{ID: "deckhand", Wage: 0.85, HiredTrip: 30 * Euro, HiredHour: 13 * Euro, Advert: 150 * Euro, Ages: [2]int{19, 58}},
 }
 
 // CrewRoleByID returns a role that exists.
