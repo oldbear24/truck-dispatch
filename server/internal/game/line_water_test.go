@@ -24,6 +24,7 @@ func newRiver(t *testing.T, mode LinesMode) *world {
 	w.calm()
 	w.gift(w.ours, 600_000*sim.Euro)
 	w.events()
+	w.exec(`UPDATE weather SET kind = 'clear', early_kind = 'clear', late_kind = 'clear'`) // also where the other stop is
 	for day := -3; day <= 3; day++ {
 		w.rain(day, 0)
 	}

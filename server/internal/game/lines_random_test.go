@@ -335,7 +335,8 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 	}
 	for _, what := range []string{"buy rail", "buy air", "buy river", "take", "hire, far false", "hire, far true", "plan rail", "plan air", "plan river", "work", "set care", "cancel", "load for a truck", "load for a van",
 		"crew advert", "crew hire", "crew seat", "crew dismiss"} {
-		if did[what] == 0 && rounds >= 40 {
+		// The only driver of a van can have learned another job, and then all tries fail.
+		if n := did[what]; n == 0 && rounds >= 40 && (what != "load for a van" || did["("+what+")"] == 0) {
 			t.Errorf("nobody has done this: %s", what)
 		}
 	}

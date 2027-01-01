@@ -69,6 +69,19 @@ func (g *Game) staysOf(atAnchor bool, from time.Time, moves time.Duration) (list
 	}
 }
 
+// oneNight is how much longer something can take that keeps a boat on its way: it can push the rest of
+// the trip into one more night, and never into two. 0 for all that do not rest.
+func (g *Game) oneNight(atAnchor bool) time.Duration {
+	if !atAnchor {
+		return 0
+	}
+	night := g.clock.Real(sim.AnchorFor)
+	if g.isLineTest {
+		night /= quickTestBoats
+	}
+	return night
+}
+
 // afterMoving is when a carrier has moved for so long.
 func (g *Game) afterMoving(atAnchor bool, from time.Time, moves time.Duration) time.Time {
 	_, end := g.staysOf(atAnchor, from, moves)
