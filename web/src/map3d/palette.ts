@@ -4,12 +4,12 @@ import type { Ground } from './tile';
 // The colours of the land for each season. The pictures of the ground are painted with them, so a new season needs new land.
 
 type Greens = Record<Exclude<Ground, 'field'>, string>;
-const summer: Greens = { none: '#94a071', homes: '#93a072', works: '#a8a69d', shops: '#aaa89f', school: '#a3a78d', meadow: '#93a864', park: '#86a060', scrub: '#839363', forest: '#5f7a4b', sand: '#cdbf98', paved: '#b1afa7', rails: '#9d958a', ice: '#e6eef3', water: '#6f9ab2' };
+const summer: Greens = { none: '#94a071', airfield: '#99a972', homes: '#93a072', works: '#a8a69d', shops: '#aaa89f', school: '#a3a78d', meadow: '#93a864', park: '#86a060', scrub: '#839363', forest: '#5f7a4b', sand: '#cdbf98', paved: '#b1afa7', rails: '#9d958a', ice: '#e6eef3', water: '#6f9ab2' };
 const grounds: Record<Season, Greens> = {
-  spring: { ...summer, none: '#8fa468', homes: '#8ea56a', meadow: '#8fb35c', park: '#83aa59', scrub: '#84995d', forest: '#64834b' },
-  summer: { ...summer, none: '#9ba26c', homes: '#98a16e', meadow: '#a3a962', park: '#8b9f5d' },
-  autumn: { ...summer, none: '#9d9868', homes: '#9b986d', meadow: '#a39d60', park: '#9a945c', scrub: '#928756', forest: '#7b6a42' },
-  winter: { ...summer, none: '#949178', homes: '#939079', meadow: '#98947a', park: '#918f76', scrub: '#8a8570', forest: '#6b6650', school: '#a09c8e' },
+  spring: { ...summer, none: '#8fa468', airfield: '#96b066', homes: '#8ea56a', meadow: '#8fb35c', park: '#83aa59', scrub: '#84995d', forest: '#64834b' },
+  summer: { ...summer, none: '#9ba26c', airfield: '#a5aa6c', homes: '#98a16e', meadow: '#a3a962', park: '#8b9f5d' },
+  autumn: { ...summer, none: '#9d9868', airfield: '#a4a06a', homes: '#9b986d', meadow: '#a39d60', park: '#9a945c', scrub: '#928756', forest: '#7b6a42' },
+  winter: { ...summer, none: '#949178', airfield: '#9a977c', homes: '#939079', meadow: '#98947a', park: '#918f76', scrub: '#8a8570', forest: '#6b6650', school: '#a09c8e' },
 };
 const fields: Record<Season, readonly string[]> = {
   spring: ['#94a95c', '#a7b35f', '#8bab54', '#b39f72', '#d6c04a', '#9cb35a', '#a58e6c', '#a9b065'], // rape blossoms in May

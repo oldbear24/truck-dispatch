@@ -91,6 +91,8 @@ export function createFar(tile: Tile, x: number, y: number, relief: FineRelief, 
   stroke(['river'], 16, 1.8, green.water);
   stroke(['street'], 6, 0.6, 'rgba(150,152,150,0.75)');
   stroke(['raceway'], 16, 1.6, '#5d6267');
+  stroke(['taxiway'], 21, 0.8, '#85898a');
+  stroke(['runway'], 50, 2, '#5f656a');
   stroke(['rail'], 6, 0.9, '#7d7166');
   stroke(['tertiary'], 8, 0.9, '#8b8f90');
   stroke(['secondary', 'ramp'], 9, 1.1, '#83888a');
