@@ -157,6 +157,7 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 	type sums struct {
 		trips, loads, empty, waited int
 		splits, tooLate, left       int     // orders that went in two parts, and that could not because of the time, and loads that stayed here
+		tooMuch                     int     // orders whose rest would not fit into the next trip
 		most                        float64 // tonnes that it could take, together
 	}
 	by := map[string]*sums{}
@@ -342,7 +343,10 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 					w.ok(err)
 					trip := quote.ArrivesAt - w.clock.now().UnixMilli()
 					n := fits(len(loads), tonnes, *split, split.Loads)
-					if n > 0 && 3*trip+(9*time.Hour).Milliseconds() < split.DueMs {
+					// The page also says when the rest is too much for the next trip. An order in three trips is always late.
+					if rest := split.Loads - n; n > 0 && rest > fits(0, 0, *split, rest) {
+						by[v.ID].tooMuch++
+					} else if n > 0 && 3*trip+(9*time.Hour).Milliseconds() < split.DueMs {
 						w.ok(w.TakeLineOrder(ctx, w.ours, split.ID, next()))
 						mine := w.lineOf(v.ID, w.ours).Orders
 						x := mine[slices.IndexFunc(mine, func(x LineOrderView) bool { return x.ID == split.ID })]
@@ -462,7 +466,7 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 	}
 	for id, x := range by {
 		if who == "splits" {
-			t.Logf("orders in two trips on %s: %d, and %d not because it would be too late. %d loads stayed here because of the weight", id, x.splits, x.tooLate, x.left)
+			t.Logf("orders in two trips on %s: %d, and %d not because it would be too late, and %d because the rest is too much for one trip. %d loads stayed here because of the weight", id, x.splits, x.tooLate, x.tooMuch, x.left)
 		}
 	}
 	// Which orders come late: from which stop, in how many trips, and how many loads they have. Hours are those of the game.
