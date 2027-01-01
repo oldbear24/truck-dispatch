@@ -72,7 +72,7 @@ export function CarrierStudio({ line, carrier, dress: now, company, balance, onD
     onDone();
   };
   return (
-    <section className="panel studio" aria-label={`Decorate ${name}`} data-panel="lines" tabIndex={-1}>
+    <section className="panel studio" aria-label={`Decorate ${name}`} data-panel="trucks" tabIndex={-1}>
       <div className="studio-view">
         <CarrierView look={firstLook(line, carrier, company, { dress: drawn, cityName })} />
         <button type="button" className="plain with-icon way-out" title="Back (Escape)" onClick={() => leave()}><Icon name="back" />{name}</button>

@@ -26,7 +26,7 @@ export function CarrierOwnership({ line, carrier, balance, onSay }: { line: Line
     if (await run(lease ? 'return' : 'sell', (key) => (lease ? returnCarrier : sellCarrier)(carrier.id, key)) === undefined) return;
     setAsking(false);
     onSay(goneCarrierText(line, carrier, lease ? 'returned' : 'sold', amount));
-    leave({ panel: 'lines', line: line.id });
+    leave({ panel: 'freight', line: line.id });
     void reloadLines();
   };
   return (

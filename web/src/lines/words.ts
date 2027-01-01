@@ -93,10 +93,10 @@ export function lineNews(before: readonly Line[], now: readonly Line[]): Text[] 
   for (const line of now) {
     const old = before.find((l) => l.id === line.id);
     if (!old) continue;
-    const links = [{ text: 'Have a look', to: { panel: 'lines' as const, line: line.id } }];
     for (const c of line.carriers) {
       const was = old.carriers.find((o) => o.id === c.id);
       const name = nameOf(line.kind, c);
+      const links = [{ text: 'Have a look', to: { panel: 'trucks' as const, line: line.id, carrier: c.id } }];
       const truck = -1000 - c.id; // away from the numbers of the trucks
       const emergency = c.trip?.emergency;
       const hold = c.trip?.hold;
@@ -122,7 +122,7 @@ export function lineNews(before: readonly Line[], now: readonly Line[]): Text[] 
       }
     }
     const paid = line.orders.filter((o) => o.state === 'done' && old.orders.some((p) => p.id === o.id && p.state === 'taken'));
-    if (paid.length) news.push({ truck: -999, title: paid.length === 1 ? 'An order is done' : `${paid.length} orders are done`, detail: listText(paid.map((o) => `${cargoName(o.cargo)}: ${money(o.paid ?? 0)}`)), isParty: true, links });
+    if (paid.length) news.push({ truck: -999, title: paid.length === 1 ? 'An order is done' : `${paid.length} orders are done`, detail: listText(paid.map((o) => `${cargoName(o.cargo)}: ${money(o.paid ?? 0)}`)), isParty: true, links: [{ text: 'Have a look', to: { panel: 'freight' as const, line: line.id } }] });
   }
   return news;
 }

@@ -28,19 +28,19 @@ export function CarrierPage({ line, carrier, company, balance, now, onSay }: { l
   const loads = line.orders.map((o) => ({ order: o, count: o.items.filter((l) => aboard.has(l.id)).length })).filter((l) => l.count > 0);
   return (
     <div className="carrier-page">
-      <Link to={{ panel: 'lines', line: line.id }} className="quiet with-icon"><Icon name="back" />Back to the line</Link>
+      <Link to={{ panel: 'freight', line: line.id }} className="quiet with-icon"><Icon name="back" />Back to the line</Link>
       <header className="carrier-title">
         <h2>{nameOf(line.kind, carrier)} <small>{[carrier.name && `${name} ${carrier.number}`, model?.name].filter(Boolean).join(', ')}</small></h2>
         {carrier.sign && <Sign text={carrier.sign} />}
       </header>
       <div className="carrier-top">
       <ul className="line-list">
-        <CarrierCard line={line} carrier={carrier} paint={paint} now={now} isOnPage hasOrders={line.orders.some((o) => o.state === 'taken')} onOrders={() => go({ panel: 'lines', line: line.id })} />
+        <CarrierCard line={line} carrier={carrier} paint={paint} now={now} isOnPage hasOrders={line.orders.some((o) => o.state === 'taken')} onOrders={() => go({ panel: 'freight', line: line.id })} />
       </ul>
         <section className="its-look" aria-label="Its look">
           <CarrierShow look={firstLook(line, carrier, company, { loads: wagonsOf(carrier, line), cityName: names.city, isToday: true })} />
-          {line.looks && carrier.look && <Link to={{ panel: 'lines', line: line.id, carrier: carrier.id, isLook: true }} className="plain" data-choice={`look-${carrier.id}`}>Decorate and rename</Link>}
-          {hasBook && <Link to={{ panel: 'lines', line: line.id, carrier: carrier.id, isDiary: true }} className="plain" data-choice={`diary-${carrier.id}`}>Read its diary</Link>}
+          {line.looks && carrier.look && <Link to={{ panel: 'trucks', line: line.id, carrier: carrier.id, isLook: true }} className="plain" data-choice={`look-${carrier.id}`}>Decorate and rename</Link>}
+          {hasBook && <Link to={{ panel: 'trucks', line: line.id, carrier: carrier.id, isDiary: true }} className="plain" data-choice={`diary-${carrier.id}`}>Read its diary</Link>}
           <OwnSign line={line} carrier={carrier} balance={balance} />
         </section>
       </div>

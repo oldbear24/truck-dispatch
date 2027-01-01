@@ -29,6 +29,11 @@ export function leave(to: Address = above(parseAddress(here()))): void {
 
 export const currentAddress = () => parseAddress(here());
 
+/** An address from before trains, planes and boats stood beside the trucks gets its new words, without a step. */
+export function renewAddress(): void {
+  if (location.pathname.startsWith('/lines')) history.replaceState(history.state, '', formatAddress(currentAddress()));
+}
+
 export function useAddress(): Address {
   const text = useSyncExternalStore((onChange) => {
     listeners.add(onChange);

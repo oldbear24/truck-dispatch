@@ -75,7 +75,7 @@ export function newCarrierText(line: Line, id: number, name: string, stop: strin
   return {
     truck: apartFrom(id), title: `${name || `Your ${low}`} is ${isLease ? 'here' : 'yours'}`, amount: roundChange(-dueNow(model, how)),
     detail: `The ${low} stands at ${stopName(line, stop)}. ${isLease ? 'You get the deposit back when you give it back. ' : ''}Now it needs an order.`,
-    links: [{ text: 'Decorate it', to: { panel: 'lines', line: line.id, carrier: id, isLook: true } }],
+    links: [{ text: 'Decorate it', to: { panel: 'trucks', line: line.id, carrier: id, isLook: true } }],
   };
 }
 export const goneCarrierText = (line: Line, carrier: Carrier, how: 'sold' | 'returned', amount: number): Text =>

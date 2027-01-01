@@ -15,7 +15,7 @@ export function LineLinks() {
     const own = line.carriers.length;
     const price = Math.min(...line.models.map((m) => m.price));
     return (
-      <Link key={line.id} to={{ panel: 'lines', line: line.id }} className="line-link">
+      <Link key={line.id} to={{ panel: 'freight', line: line.id }} className="line-link">
         <Icon name={icon} />
         <span><b>{name}s: {names.city(line.stops[0].city)} to {names.city(line.stops[1].city)}</b><small>{own > 0 ? `You have ${plural(own, low)}` : `Buy your first ${low} for ${money(price)}`}</small></span>
       </Link>

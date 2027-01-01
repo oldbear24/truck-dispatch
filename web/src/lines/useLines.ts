@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { knowCarriers } from '../address';
 import { getLines, type Lines } from './api';
 
 /** After a failure the page tries again, in milliseconds. */
@@ -13,7 +14,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 const listen = (tell: () => void) => { listeners.add(tell); return () => { listeners.delete(tell); }; };
 const seen = () => known;
-const show = (lines: Lines | null) => { known = lines; for (const tell of listeners) tell(); };
+const show = (lines: Lines | null) => { known = lines; knowCarriers(new Map(lines?.lines.flatMap((l) => l.carriers.map((c) => [c.id, l.id] as const)))); for (const tell of listeners) tell(); };
 
 /** Calls with the lines whenever they are asked for again, and with null when the player leaves. */
 export const onLines = (tell: (lines: Lines | null) => void) => { listeners.add(() => tell(known)); };

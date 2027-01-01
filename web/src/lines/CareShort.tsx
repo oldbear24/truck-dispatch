@@ -34,7 +34,7 @@ export function CareShort({ line, carrier }: { line: Line; carrier: Carrier }) {
         {due.length > 0 ? <StateMark state={stateOf(worst) === 'worn' ? 'worn' : 'soon'} /> : <Icon name="wrench" />}
         <p><b>{due.length > 0 ? `${list.replace(/^./, (c) => c.toUpperCase())}: please look at it.` : 'All parts are good.'}</b><small>{dirt < 10 ? 'It is clean.' : dirt < 50 ? 'It is a little dirty.' : 'It is very dirty.'}</small></p>
       </div>
-      <Link to={{ panel: 'lines', line: line.id, carrier: carrier.id, isCare: true }} className="plain" data-choice={`care-${carrier.id}`}>Look after it</Link>
+      <Link to={{ panel: 'trucks', line: line.id, carrier: carrier.id, isCare: true }} className="plain" data-choice={`care-${carrier.id}`}>Look after it</Link>
     </section>
   );
 }

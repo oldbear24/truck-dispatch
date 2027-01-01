@@ -36,7 +36,7 @@ import { MailButton } from './mail/MailLink';
 import { useMail } from './mail/useMail';
 import { newMessageText } from './mail/words';
 import { Messages } from './Messages';
-import { currentAddress, go, leave, useAddress } from './navigation';
+import { currentAddress, go, leave, useAddress, renewAddress } from './navigation';
 import { useServerNews } from './news/useServerNews';
 import { isFirstVisit } from './notebook';
 import { Bank } from './panels/Bank';
@@ -79,7 +79,9 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const [hasLines, setHasLines] = useState(true);
   // An old link can lead to a city that this world does not have.
   const address = useMemo((): Address => {
-    if ((wanted.panel === 'admin' && !me.admin) || (wanted.panel === 'lines' && !hasLines)) return { panel: 'home', isMessages: wanted.isMessages };
+    // A server without trains, planes and boats has nothing behind their addresses.
+    if (!hasLines && (wanted.line !== undefined || wanted.carrier !== undefined)) return { panel: wanted.panel, isMessages: wanted.isMessages };
+    if (wanted.panel === 'admin' && !me.admin) return { panel: 'home', isMessages: wanted.isMessages };
     return wanted.city === undefined || world.cities.some((c) => c.id === wanted.city) || (wanted.isEmpty && isSpecial(wanted.city)) ? wanted : { panel: wanted.panel, isMessages: wanted.isMessages };
   }, [wanted, world, me, hasLines]);
   // Only a server with own trains has this panel.
@@ -89,10 +91,13 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   // The airports are only places where somebody can have a plane, so the world does not know them.
   const places = useContext(Places);
   const allPlaces = useMemo(() => (lines ? new Map([...places, ...lines.lines.flatMap((l) => l.stops.filter((x) => !places.has(x.place)).map((x): [string, Place] => [x.place, { id: x.place, name: x.name, kind: 'airport', lon: x.at[0], lat: x.at[1] }]))]) : places), [places, lines]);
-  const shownLine = panel === 'lines' ? lines?.lines.find((l) => l.id === address.line) ?? lines?.lines[0] : undefined;
+  /** Until their new pages are there, trains, planes and boats look as before, each at its new address. */
+  const isOnLines = panel !== 'map' && (address.line !== undefined || address.carrier !== undefined);
+  const shownLine = isOnLines ? lines?.lines.find((l) => l.carriers.some((c) => c.id === address.carrier)) ?? lines?.lines.find((l) => l.id === address.line) : undefined;
   const title = shownLine ? kindOf[shownLine.kind].name : panelName[panel];
   useEffect(() => { document.title = `${title} – Truck Dispatch`; }, [title]);
   useFocus(address);
+  useEffect(renewAddress, [wanted]);
   useEffect(() => () => { document.title = 'Truck Dispatch'; }, []);
   useEffect(() => () => { forgetDecisions(); forgetDrafts(); forgetLines(); }, []);
 
@@ -220,7 +225,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
       onNewCarrier={async ({ id, name, stop }, model, how) => {
         // Its page needs the newest lines, or it would not know it.
         await reloadLines();
-        leave({ panel: 'lines', line: model.line, carrier: id });
+        leave({ panel: 'trucks', line: model.line, carrier: id });
         const line = lines?.lines.find((l) => l.id === model.line);
         if (line) say(newCarrierText(line, id, name, stop, model, how));
       }}
@@ -234,7 +239,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     trips: address.film !== undefined
       ? <FilmScreen key={address.film} season={address.film} world={world} company={me.company} isPhone={isPhone} />
       : <Trips messages={mail.list} fleet={fleet} chosen={address.trip} isRecords={address.isRecords === true} isPhone={isPhone} balance={balance} speed={world.speed} />,
-    ...(lines && { lines: <LinesPanel address={address} lines={lines} company={{ ...coloursOfCompany(fleet), name: fleet[0]?.companyName ?? me.company.name }} fleet={driving} balance={balance} now={tick} hourAt={hourAt} onSay={say} /> }),
+    ...(isOnLines && { [panel]: lines ? <LinesPanel address={address} lines={lines} company={{ ...coloursOfCompany(fleet), name: fleet[0]?.companyName ?? me.company.name }} fleet={driving} balance={balance} now={tick} hourAt={hourAt} onSay={say} /> : <section className="panel" data-panel={panel} aria-label={title} tabIndex={-1}><div className="scroll"><p className="hint" role="status">Looking for it…</p></div></section> }),
     bank: <Bank balance={balance} />,
     notebook: <Notebook notebook={notebook} chosen={address.city} isFuel={address.isFuel === true} isCards={address.isCards === true} card={address.card} isRoads={address.isRoads === true} isBadges={address.isBadges === true} isAlbum={address.isAlbum === true} greatRoads={world.greatRoads} isPhone={isPhone} cities={world.cities} market={market} fleet={driving} />,
     ...(me.admin && { admin: <Admin address={address} me={me} world={world} now={tick} /> }),
@@ -246,7 +251,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   return (
     <Places value={allPlaces}><Nearby value={mail.near}><Trailers value={trailers}><Fuel value={fuel}><ClosureNews value={closures}><Borders value={borders}><PostcardsOf world={world} trigger={`${whereabouts(driving)} ${messageCount?.unread} ${Math.floor(tick / looksForLoads)}`}>
       <div className="layout">
-        <Bar panels={all} current={panel} names={lines ? { lines: linesName(lines.lines) } : undefined} news={{ ...news, lines: lines ? questions(lines.lines).length : 0, home: panel === 'home' ? 0 : serverNews.unread.length + (unreadLetters ?? 0) + callsToAnswer(service, tick) }} isPhone={isPhone}
+        <Bar panels={all} current={isOnLines && lines ? 'lines' : panel} names={lines ? { lines: linesName(lines.lines) } : undefined} news={{ ...news, lines: lines ? questions(lines.lines).length : 0, home: panel === 'home' ? 0 : serverNews.unread.length + (unreadLetters ?? 0) + callsToAnswer(service, tick) }} isPhone={isPhone}
           before={<><h1>{fleet[0]?.companyName ?? me.company.name}</h1>{balance === null ? <p className="balance">…</p> : <Balance cents={balance} />}</>}
           after={<><MailButton open={mail.open} unread={mail.unread} /><GameClock time={time} day={calendarAt(world, time)} /></>}
           onSignOut={() => signOut().then(() => { forgetDevice(); go({ panel: 'home' }); onLeave('signedOut'); }, (e) => say({ truck: 0, title: 'You are still signed in', detail: message(e), isBad: true }))} />
