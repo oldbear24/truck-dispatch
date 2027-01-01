@@ -1,4 +1,4 @@
-import { Activity, memo, useMemo, useRef, useState } from 'react';
+import { Activity, memo, useEffect, useMemo, useRef, useState } from 'react';
 import { AccountCard, CodeHint } from '../account/NewCode';
 import { DisasterCards, WeatherCard } from '../almanac/AlmanacCards';
 import { regionOf } from '../almanac/almanac';
@@ -65,9 +65,9 @@ import type { Lines } from '../lines/api';
 import { CarrierRow } from '../lines/CarrierRow';
 import { doingOf } from '../lines/doing';
 import { dressedLand, LandCard } from '../lines/LandCard';
-import { LandPicture } from '../lines/LandPicture';
+import { LandView } from '../lines/LandView';
 import { LandPlot } from '../lines/LandPlot';
-import { landHome, landSlots, type OwnLand, ownLands } from '../lines/landWords';
+import { canDecorate, landHome, landSlots, type OwnLand, ownLands } from '../lines/landWords';
 import { firstLook } from '../lines/look';
 import { nameOf } from '../lines/words';
 import { Trouble } from './Trouble';
@@ -186,40 +186,46 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
     return { name: visit === undefined ? fleet[0]?.companyName ?? me.company.name : guest.name ?? '', colours: [main, second] };
   }, [paint, fleet[0]?.companyName, visit, guest.name]);
 
+  const spots = own ? own.land.places.map((p) => ({ place: p.place, ...(trySpot && p === openSpot ? trySpot : { kind: p.kind, level: p.level, site: viewOf({ ...p, plot: 0, kind: null }, now).site }) })) : [];
+  const atLand = own ? own.line.carriers.filter((c) => c.stop === own.stop.id).map((c) => ({ id: c.id, name: nameOf(own.line.kind, c), look: firstLook(own.line, c, { name: company.name, main: company.colours[0], second: company.colours[1] }, { cityName }), isInside: c.inWorks === true })) : [];
   const landDraft = own && (drafts.get(`land-${own.land.id}`) ?? own.land.look);
   const at = { panel: 'home', ...(yard && !yard.isHome && { yard: yard.id }) } as const;
   const news = visit === undefined && yard ? yardNews.find((n) => n.yard === yard.id && n.what === 'building') : undefined;
+  // On a phone, not all of them fit.
+  const row = useRef<HTMLElement>(null);
+  const current = own?.stop.id ?? yard?.id;
+  useEffect(() => { if (isShown) row.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [current, isShown]);
   const tabs = visit === undefined && yards && yards.length + lands.length > 1;
   return (
     <section ref={panel} className={isShown ? 'panel home' : 'panel home is-resting'} aria-label="Home" data-panel="home" tabIndex={-1}>
-      <YardView gameTime={gameTime} trucks={trucks} trailers={trailers} free={free} isPaused={!isShown || own !== null} dogAway={shown.filter((t) => t.hasDog && (visit === undefined || t.companyId === visit)).map((t) => t.name || 'a vehicle')[0] ?? null} isUnknown={visit === undefined ? balance === null : !visited} outside={outside} isChristmas={almanac?.isChristmas}
-        yard={visited?.size ?? yard?.size} plots={plots} openPlot={open && open.plot - 1} growth={visit !== undefined ? visited?.growth : yard && growthOf(yard, now)} party={news?.what === 'building' ? Number(news.plot) - 1 : null}
-        look={look} company={company} isHome={visited?.isHome ?? yard?.isHome} openSlot={isDecor && slot && slot in decorSlots ? (slot as DecorSlot) : null}
-        {...(visit === undefined && {
-          onSelectTrailer: (trailer: number) => go({ panel: 'trucks', trailer }), 
-          onSelectTruck: (id: number) => { const find = findOf(id); go({ panel: 'trucks', ...(find === null ? { truck: id } : { find }) }); },
-          onSelectPlot: (i: number) => go({ ...at, ...(open?.plot !== i + 1 && { plot: i + 1 }) }),
-          ...(isDecor && { onSelectSlot: (s: DecorSlot) => go({ ...at, isDecor: true, slot: s }) }),
-        })} />
-      {own && isShown && (
-        <LandPicture kind={own.line.kind} size={own.land.size} gameTime={gameTime} outside={outside} free={free} colours={company.colours} openSpot={openSpot?.place ?? null}
-          spots={own.land.places.map((p) => ({ place: p.place, ...(trySpot && p === openSpot ? trySpot : { kind: p.kind, level: p.level, site: viewOf({ ...p, plot: 0, kind: null }, now).site }) }))}
-          standing={own.line.carriers.filter((c) => c.stop === own.stop.id).map((c) => { const look = firstLook(own.line, c, { name: company.name, main: company.colours[0], second: company.colours[1] }); return { id: c.id, name: nameOf(own.line.kind, c), main: look.main, second: look.second, isInside: c.inWorks === true }; })}
+      {/* Only one of them is there, because both have the same lamps, the same weather and the same workers. */}
+      {own ? (
+        <LandView key={own.land.id} kind={own.line.kind} size={own.land.size} gameTime={gameTime} outside={outside} free={free} company={company} isPaused={!isShown} openSpot={openSpot?.place ?? null} spots={spots} standing={atLand}
           onSelect={(spot) => go({ ...landHome(own.stop.id), ...(openSpot?.place !== spot && { spot }) })} onCarrier={(carrier) => go({ panel: 'trucks', line: own.line.id, carrier })} />
+      ) : (
+        <YardView gameTime={gameTime} trucks={trucks} trailers={trailers} free={free} isPaused={!isShown} dogAway={shown.filter((t) => t.hasDog && (visit === undefined || t.companyId === visit)).map((t) => t.name || 'a vehicle')[0] ?? null} isUnknown={visit === undefined ? balance === null : !visited} outside={outside} isChristmas={almanac?.isChristmas}
+          yard={visited?.size ?? yard?.size} plots={plots} openPlot={open && open.plot - 1} growth={visit !== undefined ? visited?.growth : yard && growthOf(yard, now)} party={news?.what === 'building' ? Number(news.plot) - 1 : null}
+          look={look} company={company} isHome={visited?.isHome ?? yard?.isHome} openSlot={isDecor && slot && slot in decorSlots ? (slot as DecorSlot) : null}
+          {...(visit === undefined && {
+            onSelectTrailer: (trailer: number) => go({ panel: 'trucks', trailer }), 
+            onSelectTruck: (id: number) => { const find = findOf(id); go({ panel: 'trucks', ...(find === null ? { truck: id } : { find }) }); },
+            onSelectPlot: (i: number) => go({ ...at, ...(open?.plot !== i + 1 && { plot: i + 1 }) }),
+            ...(isDecor && { onSelectSlot: (s: DecorSlot) => go({ ...at, isDecor: true, slot: s }) }),
+          })} />
       )}
       <Activity mode={isShown ? 'visible' : 'hidden'}>
         {tabs && (
-          <nav className="yard-tabs" aria-label={lands.length ? 'Your yards and land' : 'Your yards'}>
+          <nav ref={row} className="yard-tabs" aria-label={lands.length ? 'Your yards and land' : 'Your yards'}>
             {yards.map((y) => <Link key={y.id} to={{ panel: 'home', ...(!y.isHome && { yard: y.id }), ...(isDecor && { isDecor }) }} aria-current={y === yard && !own ? 'page' : undefined}>{cityName(y.city)}{yardNews.some((n) => n.yard === y.id) && <i className="dot" title="News" />}</Link>)}
-            {lands.map((o) => <Link key={o.stop.id} to={{ ...landHome(o.stop.id), ...(isDecor && { isDecor }) }} aria-current={o === own ? 'page' : undefined}>{o.stop.name}{yardNews.some((n) => n.yard === `land-${o.land.id}`) && <i className="dot" title="News" />}</Link>)}
+            {lands.map((o) => <Link key={o.stop.id} to={{ ...landHome(o.stop.id), ...(isDecor && canDecorate && { isDecor }) }} aria-current={o === own ? 'page' : undefined}>{o.stop.name}{yardNews.some((n) => n.yard === `land-${o.land.id}`) && <i className="dot" title="News" />}</Link>)}
           </nav>
         )}
         <div ref={column} className="cards">
           {visit !== undefined ? <Visited guest={guest} vehicles={everybody.filter((t) => t.companyId === visit && t.cityId === city && !t.isShown)} />
             : isLand && yards ? <LandPanel yards={yards} lines={cards.lines?.lines} notes={notes} balance={balance} speed={speed} now={now} />
-            : isDecor && own ? <DecorPanel key={`land-${own.land.id}`} yard={dressedLand(own)} look={landDraft ?? {}} onLook={(next) => setDrafts((old) => new Map(old).set(`land-${own.land.id}`, next))} slot={slot && landSlots(own.land.size).includes(slot as DecorSlot) ? (slot as DecorSlot) : null} balance={balance} onDone={() => leave(landHome(own.stop.id))} />
+            : isDecor && own && canDecorate ? <DecorPanel key={`land-${own.land.id}`} yard={dressedLand(own)} look={landDraft ?? {}} onLook={(next) => setDrafts((old) => new Map(old).set(`land-${own.land.id}`, next))} slot={slot && landSlots(own.land.size).includes(slot as DecorSlot) ? (slot as DecorSlot) : null} balance={balance} onDone={() => leave(landHome(own.stop.id))} />
             : own && openSpot ? <LandPlot own={own} place={openSpot} balance={balance} speed={speed} now={now} onPreview={setTrySpot} />
-            : isDecor && yard ? <DecorPanel key={yard.id} yard={dressedYard(yard)} look={draft ?? {}} onLook={(next) => setDrafts((old) => new Map(old).set(yard.id, next))} slot={slot && slotsIn(yard.size, yard.isHome).includes(slot as DecorSlot) ? (slot as DecorSlot) : null} balance={balance} onDone={() => leave(at)} />
+            : isDecor && yard && !own ? <DecorPanel key={yard.id} yard={dressedYard(yard)} look={draft ?? {}} onLook={(next) => setDrafts((old) => new Map(old).set(yard.id, next))} slot={slot && slotsIn(yard.size, yard.isHome).includes(slot as DecorSlot) ? (slot as DecorSlot) : null} balance={balance} onDone={() => leave(at)} />
             : yard && open ? <PlotPanel yard={yard} plot={open} balance={balance} speed={speed} now={now} onPreview={setPreview} service={cards.service} everybody={everybody} companyId={me.company.id} />
             : <Cards {...cards} own={own} finds={finds} yards={yards} yard={yard} yardCount={yards?.length ?? 0} onSeen={onSeen} />}
         </div>

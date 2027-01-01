@@ -228,7 +228,7 @@ export function under({ lamps: amount, snow, wet, sky }: Outdoors, draw: () => v
 }
 
 /** Tells the snow how far the yard reaches. */
-export const setGround = ({ left, back }: YardPlan): void => void outdoors.uYard.value.set(left + 0.4, back + 0.4);
+export const setGround = ({ left, back }: Pick<YardPlan, 'left' | 'back'>): void => void outdoors.uYard.value.set(left + 0.4, back + 0.4);
 
 /** Frees what the materials hold on the graphics card. They can be used again afterwards. */
 export function freeMaterials(): void {

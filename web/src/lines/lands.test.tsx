@@ -6,7 +6,9 @@ import { lineName } from '../panels/Bank';
 import { BooksPart } from '../yards/Books';
 import { newsOf, remember } from '../yards/useYardNews';
 import { newsText, offersFor } from '../yards/words';
+import { carrierSize, landOrder, landPlans, landYards, sitesOf, standsFor } from '../yard/landPlan';
 import type { Line } from './api';
+import { spotText } from './LandView';
 import { CraneNote } from './CraneNote';
 import type { Land, LandPlace } from './landApi';
 import { LandCard } from './LandCard';
@@ -112,4 +114,28 @@ it('is on one bill with the yards, and has names in the bank', () => {
   const name = (kind: 'land' | 'building' | 'decoration', amount: number) => lineName({ kind, amount, land: 'East terminal' });
   expect([name('land', -1), name('land', 1), name('building', -1), name('building', 1), name('decoration', -1)]).toEqual(['Land for your trains, planes and boats', 'Money back for land', 'Building on your land', 'Money back for a building', 'Decoration of your land']);
   expect(lineName({ kind: 'land', amount: 1 })).toBe('Money back for a yard');
+});
+
+describe('the picture of a land', () => {
+  const spot = (place: string, kind: string | null = null, level: 0 | 1 | 2 | 3 = 0) => ({ place, kind, level, site: null });
+  it('names each place once', () => {
+    expect([spotText('train', spot('crane')), spotText('train', spot('crane', 'crane', 2)), spotText('boat', spot('2', 'store', 1)), spotText('boat', { ...spot('2', 'store'), site: { level: 1, step: 2 } })])
+      .toEqual(['Place for the gantry crane, free', 'Gantry crane, level 2', 'Plot 2, Port warehouse, level 1', 'Plot 2, Port warehouse, building site']);
+  });
+  it('has a place for everything that the server sends, and nobody stands in somebody else', () => {
+    for (const size of ['small', 'medium', 'large'] as const) {
+      expect(landOrder(landPlans[size].plots.length)).toHaveLength(landYards[size].plots.length);
+      for (const kind of ['train', 'plane', 'boat'] as const) {
+        const stands = standsFor(kind, size, [{ isInside: true }, { isInside: false }, { isInside: false }, { isInside: false }]);
+        expect(new Set(stands.map((s) => `${Math.round(s.x)} ${Math.round(s.z)}`)).size).toBe(4);
+        const { x: half, z: wide } = carrierSize[kind];
+        for (const [i, a] of stands.slice(1).entries()) for (const b of stands.slice(i + 2)) expect(Math.abs(a.x - b.x) >= half * 2 || Math.abs(a.z - b.z) >= wide * 2).toBe(true);
+      }
+    }
+  });
+  it('tells the workers only about the plots', () => {
+    const empty = { kind: null, level: 0 as const, site: null };
+    const views = sitesOf({ crane: { kind: 'crane', level: 1, site: null }, works: empty, plots: [{ kind: 'tank', level: 0, site: { level: 1, step: 1 } }, empty] });
+    expect(views.map((v) => v.kind)).toEqual([null, null, 'fuel', null]);
+  });
 });

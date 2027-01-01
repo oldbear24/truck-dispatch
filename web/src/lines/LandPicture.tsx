@@ -1,33 +1,24 @@
-import { useRef } from 'react';
-import { useSize } from '../hooks/useSize';
-import type { Free, Outline } from '../yard/framing';
-import { css, hourOf } from '../yard/light';
-import { lightFor, type Outside, outsideText, weatherOf } from '../yard/outside';
-import type { YardSize } from '../yard/plan';
+import type { Free, Outline, Size } from '../yard/framing';
+import { css, type Light } from '../yard/light';
+import type { Weather } from '../yard/outside';
 import type { BuildingKind, BuildingLevel, PlotView, SiteStep } from '../yard/plots';
 import { placing, shade, snowy } from '../yard/Still';
 import { Sign, Site, stillPlot, StillPlots } from '../yard/StillPlots';
-import { ground, PlotMark } from '../yard/YardView';
 import type { Line } from './api';
-import { landBuilding, spotName } from './landWords';
-import '../yard/yard.css';
 
 /** A place as one sees it, with how far its building site is. */
 export interface SpotView { place: string; kind: string | null; level: 0 | BuildingLevel; site: { level: BuildingLevel; step: SiteStep } | null }
-export interface Standing { id: number; name: string; main: string; second: string; isInside: boolean }
+export interface Standing { id: number; main: string; second: string; isInside: boolean }
 interface Props {
   kind: Line['kind'];
-  size: YardSize;
   spots: readonly SpotView[];
   openSpot: string | null;
-  onSelect: (place: string) => void;
-  /** The own carriers that stand at this stop. */
   standing: readonly Standing[];
-  onCarrier: (id: number) => void;
   colours: readonly [string, string];
-  gameTime: number;
-  outside?: Outside;
-  free?: Free;
+  light: Light;
+  weather: Weather;
+  area: Free;
+  size: Size;
 }
 
 // One unit is a metre, as in the drawing of a yard, and y = 0 is the foot of the buildings behind. In front of them are the works and the
@@ -44,35 +35,38 @@ const alike: Record<string, BuildingKind> = { store: 'warehouse', office: 'offic
 const viewOf = ({ kind, level, site }: SpotView): PlotView => ({ kind: kind ? alike[kind] ?? 'warehouse' : null, level, site });
 type Lit = (colour: string) => string;
 
-/** The land of a line as a flat drawing. It takes the place of the yard while the land is open. */
-export function LandPicture({ kind, size, spots, openSpot, onSelect, standing, onCarrier, colours, gameTime, outside, free }: Props) {
-  const box = useRef<HTMLDivElement>(null);
-  const measured = useSize(box);
-  const light = lightFor(hourOf(gameTime), outside);
-  const { snow, rain } = weatherOf(outside);
-  const lit: Lit = (colour) => shade(colour, light);
-  const open: Lit = (colour) => shade(snowy(colour, snow, rain), light);
+/** Everything in the drawing that depends on the size of the window. */
+function measures(kind: Line['kind'], spots: readonly SpotView[], area: Free) {
   const plots = spots.filter((s) => !isFront(s.place));
-  const area = free ?? (measured ? { left: 0, top: 0, right: measured.width, bottom: measured.height } : null);
-  const marked = plots.findIndex((s) => s.place === openSpot);
-  const { scale, x, y } = area ? placing(area) : { scale: 1, x: 0, y: 0 };
-  const outlineOf = (s: SpotView): Outline => {
-    if (!isFront(s.place)) return stillPlot(scale, x, y, plots.indexOf(s), viewOf(s));
-    const { x: cx, half, high } = at[s.place];
-    const [px, py, w, h] = [x + cx * scale, y + front * scale, half * scale, (s.kind ? high : 3) * scale];
-    return { outline: [[px - w, py - h], [px + w, py - h], [px + w, py], [px - w, py]], name: [px, py - h] };
-  };
-  const outdoors = standing.filter((c) => !c.isInside);
+  const { scale, x, y } = placing(area);
   const stand = stands[kind];
   const carrierX = (i: number) => (kind === 'boat' ? 2 : at.crane.x) - i * stand.step;
-  const textOf = (s: SpotView) => {
-    const name = s.kind && landBuilding(kind, s.kind);
-    return [spotName(kind, s.place), name ?? 'free', name && s.level > 0 && `level ${s.level}`, s.site && (s.level ? `building level ${s.site.level}` : 'building site')].filter(Boolean).filter((t, i, all) => all.indexOf(t) === i).join(', ');
-  };
+  return { plots, scale, x, y, stand, carrierX };
+}
+const boxed = (px: number, py: number, half: number, high: number): Outline => ({ outline: [[px - half, py - high], [px + half, py - high], [px + half, py], [px - half, py]], name: [px, py - high] });
+/** Where a place is in the drawing. */
+export function stillSpot(kind: Line['kind'], spots: readonly SpotView[], spot: SpotView, area: Free): Outline {
+  const { plots, scale, x, y } = measures(kind, spots, area);
+  if (!isFront(spot.place)) return stillPlot(scale, x, y, plots.indexOf(spot), viewOf(spot));
+  const { x: cx, half, high } = at[spot.place];
+  return boxed(x + cx * scale, y + front * scale, half * scale, (spot.kind ? high : 3) * scale);
+}
+/** The same for a carrier, counted among those outside. Null if something covers it. */
+export function stillCarrier(kind: Line['kind'], i: number, area: Free): Outline | null {
+  const { scale, x, y, stand, carrierX } = measures(kind, [], area);
+  const [px, half] = [x + carrierX(i) * scale, (kind === 'boat' ? 13 : 7.5) * stand.size * scale];
+  return px + half < area.left ? null : boxed(px, y + (edge + stand.below) * scale, half, (kind === 'plane' ? 5 : 3.6) * stand.size * scale);
+}
+
+/** The land of a line as a flat drawing, for devices without 3D, and until the 3D one is there. */
+export function LandPicture({ kind, spots, openSpot, standing, colours, light, weather: { snow, rain }, area, size }: Props) {
+  const lit: Lit = (colour) => shade(colour, light);
+  const open: Lit = (colour) => shade(snowy(colour, snow, rain), light);
+  const { plots, scale, x, y, stand, carrierX } = measures(kind, spots, area);
+  const marked = plots.findIndex((s) => s.place === openSpot);
+  const outdoors = standing.filter((c) => !c.isInside);
   return (
-    <div ref={box} className={`yard is-still land-view is-${size}`} style={{ background: ground(light) }}>
-      {measured && area && (
-        <svg className="yard-still" width={measured.width} height={measured.height} aria-hidden="true">
+        <svg className="yard-still" width={size.width} height={size.height} aria-hidden="true">
           <g transform={`translate(${x} ${y}) scale(${scale})`}>
             <Behind kind={kind} lit={lit} open={open} lamp={light.lamps} />
             <rect x={-400} y={0} width={800} height={400} fill={open('#8b9296')} />
@@ -94,14 +88,6 @@ export function LandPicture({ kind, size, spots, openSpot, onSelect, standing, o
             {outdoors.map((c, i) => <g key={c.id} transform={`translate(${carrierX(i)} ${edge + stand.below}) scale(${stand.size})`}><Body kind={kind} {...c} lit={lit} /></g>)}
           </g>
         </svg>
-      )}
-      <p className="sr-only">{standing.map((c) => `${c.name} ${c.isInside ? 'stands in your own works' : 'stands here'}.`).join(' ')} {outsideText(outside, false)}</p>
-      {area && measured && spots.map((s) => <PlotMark key={s.place} text={textOf(s)} near={isFront(s.place) ? 2 : 1} isOpen={s.place === openSpot} onSelect={() => onSelect(s.place)} {...outlineOf(s)} />)}
-      {area && measured && outdoors.map((c, i) => {
-        const [px, py, w, h] = [x + carrierX(i) * scale, y + (edge + stand.below) * scale, (kind === 'boat' ? 13 : 7.5) * stand.size * scale, (kind === 'plane' ? 5 : 3.6) * stand.size * scale];
-        return px + w < area.left ? null : <PlotMark key={c.id} text={c.name} near={3} isOpen={false} onSelect={() => onCarrier(c.id)} outline={[[px - w, py - h], [px + w, py - h], [px + w, py], [px - w, py]]} name={[px, py - h]} />;
-      })}
-    </div>
   );
 }
 

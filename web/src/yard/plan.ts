@@ -45,6 +45,8 @@ export interface YardPlan {
   lights: { x: number; z: number }[];
   /** At Christmas. Trucks turn beside it. */
   tree: { x: number; z: number };
+  /** What the light and the camera look at, if it is not a yard with its corner at the gate. */
+  middle?: [number, number, number];
   /** All places for vehicles. Everything else names a place by its number in this list. */
   parking: (Place & { kind: Kind })[];
 }

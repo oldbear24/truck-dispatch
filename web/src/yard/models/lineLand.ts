@@ -1,7 +1,8 @@
 import type { Group } from 'three';
 import type { Nature } from '../outside';
-import { type Place, plotSize, type YardSize } from '../plan';
-import type { BuildingKind, BuildingLevel, SiteStep } from '../plots';
+import { type FrontKind, type LandPlaces, type LandPlaceView, type LandPlan, landPlans, type PlotKind, track } from '../landPlan';
+import type { YardSize } from '../plan';
+import type { BuildingKind, BuildingLevel } from '../plots';
 import { addBuilding } from './buildings';
 import { type Company, createName } from './decor';
 import { Builder } from './kit';
@@ -13,29 +14,8 @@ import { addLoader, addWorks, type LandKind, loaderSize, rails, worksSize } from
 // The own siding, hangar or berth of a company: a piece of land beside the terminal, the apron or the quay. X goes along its front, where the track, the
 // plane or the boat is, and its middle is 0. The front is 0 along Z, and the land lies behind it.
 
-export type FrontKind = 'crane' | 'works';
-export type PlotKind = 'store' | 'office' | 'tank';
-export interface LandPlaceView { kind: FrontKind | PlotKind | null; /** 0 when nothing is finished yet. */ level: 0 | BuildingLevel; site: { level: BuildingLevel; step: SiteStep } | null }
-export interface LandPlaces { crane: LandPlaceView; works: LandPlaceView; /** In the order of their numbers, from 1 on. */ plots: readonly LandPlaceView[] }
+export { type FrontKind, type LandPlaces, type LandPlaceView, type LandPlan, landPlans, type PlotKind } from '../landPlan';
 
-export interface LandPlan { wide: number; deep: number; /** The middle of each of the two fixed places, along the front. */ works: number; crane: number; plots: readonly Place[]; /** The middle of the lane from the gate, which is at the right end. */ lane: number }
-/** The free strip between the fence and what stands on the land. */
-const edge = 0.7;
-const planOf = (wide: number, deep: number, count: number, more: readonly Place[] = []): LandPlan => {
-  const works = -wide / 2 + 3 + worksSize.wide / 2;
-  const back = -deep + edge + plotSize.depth / 2;
-  // They begin at the right end, near the gate, as the plots of a yard. A crane for a building needs room beside it.
-  const plots = Array.from({ length: count }, (_, i) => ({ x: wide / 2 - 2.5 - plotSize.width / 2 - i * plotSize.step, z: back, turn: 0 }));
-  return { wide, deep, works, crane: works + worksSize.wide / 2 + 4 + loaderSize.wide / 2, plots: [...plots, ...more], lane: back + plotSize.depth / 2 + 3.4 };
-};
-export const landPlans: Record<YardSize, LandPlan> = {
-  small: planOf(86, 45.5, 3),
-  medium: planOf(131, 45.5, 6),
-  // Two plots look at the open ground from the right end.
-  large: planOf(159, 73, 8, [{ x: 72.8, z: -20, turn: -90 }, { x: 72.8, z: -35, turn: -90 }]),
-};
-/** Where the track runs: through the workshop and under the crane. */
-const track = -7.2;
 /** Which building of the yard has the same size, for its building site. */
 const like: Record<PlotKind, BuildingKind> = { store: 'warehouse', office: 'office', tank: 'fuel' };
 const steel = { gloss: 0.45, metal: 0.35 };

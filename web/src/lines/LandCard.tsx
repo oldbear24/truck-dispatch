@@ -7,7 +7,7 @@ import { plotLine } from '../yards/words';
 import { Built } from '../yards/YardCard';
 import '../yards/yards.css';
 import { dressLand } from './landApi';
-import { type OwnLand, landGround, landHome, landSlots, sizeOfLand, spotName } from './landWords';
+import { canDecorate, type OwnLand, landGround, landHome, landSlots, sizeOfLand, spotName } from './landWords';
 import { reloadLines } from './useLines';
 import { kindOf } from './words';
 
@@ -39,7 +39,7 @@ export function LandCard({ own: { line, stop, land }, now }: { own: OwnLand; now
       </ol>
       {isGrowing && <div className="yard-grows"><span>The land gets larger</span> <span className="when">{duration(land.growsUntil! - now)}</span><Built site={{ startedAt: land.growsSince ?? now, endsAt: land.growsUntil! }} now={now} /></div>}
       <div className="yard-ways">
-        <Link to={{ ...landHome(land.stop), isDecor: true }} data-choice="decor" className="plain">Decorate</Link>
+        {canDecorate && <Link to={{ ...landHome(land.stop), isDecor: true }} data-choice="decor" className="plain">Decorate</Link>}
         <Link to={{ panel: 'home', isLand: true }} data-choice="land" className="plain">Your land</Link>
         <Link to={{ panel: 'map', city: stop.city }} className="plain">Show on the map</Link>
       </div>

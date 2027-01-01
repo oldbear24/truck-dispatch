@@ -1,4 +1,4 @@
-import { type CSSProperties, memo, type PointerEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type CSSProperties, type KeyboardEvent, memo, type MouseEvent, type PointerEvent, type RefObject, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useSize } from '../hooks/useSize';
 import { recallLevel } from './device';
 import { bedFor } from './dog';
@@ -117,10 +117,7 @@ function Yard({ gameTime, trucks, trailers = none, free, isPaused = false, isUnk
   const lastBed = useRef<Bed>(undefined);
   const bed = lastBed.current = bedFor(light.lamps, lastBed.current);
 
-  // The player can turn the view a little, by dragging or with the arrow keys.
-  const [turn, setTurn] = useState({ around: 0, above: 0 });
-  const [grip, setGrip] = useState<{ x: number; y: number; turn: typeof turn } | null>(null);
-  const isTurning = useRef(false);
+  const { turn, isHeld, handlers } = useTurn(box);
   const { left = 0, top = 0, right = size?.width ?? 0, bottom = size?.height ?? 0 } = free ?? {};
   const marked = openPlot !== null && openPlot < plots.length ? openPlot : null;
   const openView = marked === null ? null : plots[marked]!;
@@ -174,32 +171,9 @@ function Yard({ gameTime, trucks, trailers = none, free, isPaused = false, isUnk
     ? plots.map((plot, i) => ({ i, text: plotText(i, plot), near: is3d ? nearness(frame, plan.plots[i]!) : 0, ...(is3d ? plotOutline(frame, size, plan.plots[i]!, highOf(plot)) : stillField(area, i, plot)) }))
     : [];
 
-  const onMove = (e: PointerEvent) => {
-    if (!grip) return;
-    if (!e.buttons) return setGrip(null); // released outside of the yard
-    const [x, y] = [e.clientX - grip.x, e.clientY - grip.y];
-    if (!isTurning.current && Math.hypot(x, y) < 5) return;
-    isTurning.current = true;
-    box.current!.setPointerCapture(e.pointerId);
-    setTurn(limitTurn({ around: grip.turn.around + x * 0.12, above: grip.turn.above + y * 0.08 }));
-  };
-  const canTurn = is3d;
-
   return (
-    <div ref={box} className={`yard is-${shown}${grip ? ' is-held' : ''}`} style={{ background: ground(light) }}
-      {...(canTurn && {
-        role: 'group', 'aria-label': 'Your yard. The arrow keys turn the view.', tabIndex: 0,
-        onPointerDown: (e) => { if (e.button === 0) { isTurning.current = false; setGrip({ x: e.clientX, y: e.clientY, turn }); } },
-        onPointerMove: onMove, onPointerUp: () => setGrip(null), onPointerCancel: () => setGrip(null),
-        // The end of a drag is not a click on the truck below it. A click with the keyboard has no detail.
-        onClickCapture: (e) => { if (isTurning.current && e.detail > 0) e.stopPropagation(); },
-        onKeyDown: (e) => {
-          const step = steps[e.key];
-          if (!step || e.altKey || e.ctrlKey || e.metaKey) return;
-          e.preventDefault();
-          setTurn((t) => limitTurn({ around: t.around + step.around, above: t.above + step.above }));
-        },
-      })}>
+    <div ref={box} className={`yard is-${shown}${isHeld ? ' is-held' : ''}`} style={{ background: ground(light) }}
+      {...(is3d && { role: 'group', 'aria-label': 'Your yard. The arrow keys turn the view.', tabIndex: 0, ...handlers })}>
       <div ref={host} className="yard-scene" aria-hidden="true" />
       {size && !is3d && <Still free={area} size={size} light={light} places={drawn} models={models} bed={bed} season={season} isChristmas={isChristmas} weather={weather} plots={plots} marked={marked} colours={company.colours} wall={look.wall} hasKennel={isHome} hasDog={isHome && dogAway === null} isFinal={shown === 'still'} />}
       <p className="sr-only">{!isUnknown && homeText(all, drawn)} {all.filter(({ id, feast }) => feast && drawn.has(id)).map((v) => feastText(nameOf(v), v.feast!)).join(' ')} {isHome && dogText(dog, bed, dogAway)} {outsideText(outside, isChristmas)}</p>
@@ -212,6 +186,37 @@ function Yard({ gameTime, trucks, trailers = none, free, isPaused = false, isUnk
       {!onSelectSlot && marks.map((mark) => <VehicleMark key={mark.vehicle.id} {...mark} />)}
     </div>
   );
+}
+
+/** The player can turn the view a little, by dragging or with the arrow keys. */
+export function useTurn(box: RefObject<HTMLDivElement | null>) {
+  const [turn, setTurn] = useState({ around: 0, above: 0 });
+  const [grip, setGrip] = useState<{ x: number; y: number; turn: typeof turn } | null>(null);
+  const isTurning = useRef(false);
+  const onMove = (e: PointerEvent) => {
+    if (!grip) return;
+    if (!e.buttons) return setGrip(null); // released outside of the yard
+    const [x, y] = [e.clientX - grip.x, e.clientY - grip.y];
+    if (!isTurning.current && Math.hypot(x, y) < 5) return;
+    isTurning.current = true;
+    box.current!.setPointerCapture(e.pointerId);
+    setTurn(limitTurn({ around: grip.turn.around + x * 0.12, above: grip.turn.above + y * 0.08 }));
+  };
+  return {
+    turn, isHeld: grip !== null,
+    handlers: {
+      onPointerDown: (e: PointerEvent) => { if (e.button === 0) { isTurning.current = false; setGrip({ x: e.clientX, y: e.clientY, turn }); } },
+      onPointerMove: onMove, onPointerUp: () => setGrip(null), onPointerCancel: () => setGrip(null),
+      // The end of a drag is not a click on the truck below it. A click with the keyboard has no detail.
+      onClickCapture: (e: MouseEvent) => { if (isTurning.current && e.detail > 0) e.stopPropagation(); },
+      onKeyDown: (e: KeyboardEvent) => {
+        const step = steps[e.key];
+        if (!step || e.altKey || e.ctrlKey || e.metaKey) return;
+        e.preventDefault();
+        setTurn((t) => limitTurn({ around: t.around + step.around, above: t.above + step.above }));
+      },
+    },
+  };
 }
 
 /** The area of a thing in the yard, around the point `name` above it. */
@@ -268,7 +273,7 @@ function DogMark({ place, dog, onPet }: { place: Outline; dog: string; onPet: ()
 export const ground = ({ sky, horizon, above }: Light) =>
   `linear-gradient(${css(sky)}, ${css(horizon)} 45%, ${css(above, [0.2, 0.25, 0.3], 0.7)} 60%)`;
 
-function onVisibility(onChange: () => void): () => void {
+export function onVisibility(onChange: () => void): () => void {
   document.addEventListener('visibilitychange', onChange);
   return () => document.removeEventListener('visibilitychange', onChange);
 }

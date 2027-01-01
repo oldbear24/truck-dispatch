@@ -14,7 +14,12 @@ import { createMark } from '../models/site';
 import { createTown } from '../models/town';
 import { createYard } from '../models/yard';
 import type { Places } from '../places';
-import type { Bed, YardPlan } from '../plan';
+import { type LandKind, type LandPlaces, roomOf, standsFor } from '../landPlan';
+import { createLandTown } from '../models/landTown';
+import { createLineLand } from '../models/lineLand';
+import { createCarrier } from '../../garage/carriers/build';
+import type { CarrierLook } from '../../garage/carriers/look';
+import { type Bed, plotSize, type YardPlan } from '../plan';
 import { baysOf, highOf, type PlotView, type SiteStep } from '../plots';
 import type { YardLook } from '../decor/catalogue';
 import type { Company } from '../models/decor';
@@ -46,8 +51,13 @@ export interface Picture {
   isHome: boolean;
   /** The dog rides along with a vehicle. */
   isDogAway: boolean;
+  /** The land of a line instead of a yard. `plan` is then one of `landYards`, and `plots` are the sites on it. */
+  land?: { kind: LandKind; places: LandPlaces; carriers: readonly LandCarrier[] };
   size: Size; frame: Frame; light: Light; places: Places; models: Models; bed: Bed; season: Season | undefined; isChristmas: boolean; weather: Weather;
 }
+
+/** One of the own carriers that stands at the land, or in its works. */
+export interface LandCarrier { id: number; look: CarrierLook; isInside: boolean }
 
 /** Who stands still in the yard, and can be clicked. The dog has no bed while he walks around. */
 export interface Still { places: Places; bed: Bed | null }
@@ -87,6 +97,8 @@ export class YardScene {
   /** The town and the yard, as they are in one season. */
   private scenery: { town: Group; townKey: string; yard: Group; yardKey: string; plan: YardPlan } | null = null;
   private plots: { model: Group; key: string } | null = null;
+  /** Trains, planes and boats at the land of a line. */
+  private carriers = { group: new Group(), key: '[]' };
   /** Who stands in the museum, with the glass around it. */
   private museum = { group: new Group(), key: '[]' };
   /** The service trucks at their workshop. */
@@ -121,7 +133,7 @@ export class YardScene {
       () => yardScene.prepareTown(options.picture),
       () => yardScene.surround(options.picture),
       () => yardScene.furnish(options.picture),
-      () => scene.add(vehicles.group, vehicles.crowd.group, dog.mesh, yardScene.helpers.group, yardScene.museum.group, yardScene.feasts.group, yardScene.falling.group, yardScene.sites.group, yardScene.party.group, yardScene.mark),
+      () => scene.add(vehicles.group, vehicles.crowd.group, dog.mesh, yardScene.helpers.group, yardScene.museum.group, yardScene.feasts.group, yardScene.falling.group, yardScene.sites.group, yardScene.party.group, yardScene.carriers.group, yardScene.mark),
       ...[...places.keys()].map((id) => () => vehicles.prepare(models.get(id)!)),
       () => yardScene.set(options.picture, false),
       () => renderer.compileAsync(scene, camera),
@@ -267,7 +279,7 @@ export class YardScene {
     domElement.removeEventListener('webglcontextlost', this.options.onLost);
     domElement.remove();
     if (this.scenery) freeVehicle([this.scenery.yard]);
-    freeVehicle([...this.helpers.group.children, ...this.museum.group.children, ...this.feasts.group.children]);
+    freeVehicle([...this.helpers.group.children, ...this.museum.group.children, ...this.feasts.group.children, ...this.carriers.group.children]);
     this.party.dispose();
     freeShapes(this.scene);
     this.vehicles.dispose();
@@ -296,6 +308,9 @@ export class YardScene {
       this.mark.visible = !!at;
       if (at) this.mark.position.set(at.x, 0, at.z);
       this.mark.rotation.y = ((at?.turn ?? 0) * Math.PI) / 180;
+      // The two places at the front of a land are larger than a plot.
+      const room = picture.land && marked !== null && marked < 2 ? roomOf(marked === 0 ? 'works' : 'crane') : null;
+      this.mark.scale.set(room ? room.wide / plotSize.width : 1, 1, room ? room.deep / plotSize.depth : 1);
       isChanged = true;
     }
     if (size.width !== this.size.width || size.height !== this.size.height) {
@@ -334,19 +349,19 @@ export class YardScene {
 
   /** The town takes longest, so it is built in a step of its own before the first picture. */
   private ready: { key: string; town: Group } | null = null;
-  private prepareTown({ plan, season, growth }: Picture): void {
-    this.ready = { key: JSON.stringify([plan.size, season, growth]), town: createTown(plan, natureOf(season), growth) };
+  private prepareTown({ plan, season, growth, land }: Picture): void {
+    this.ready = { key: JSON.stringify([plan.size, season, growth, land?.kind]), town: land ? createLandTown(land.kind, plan.size, natureOf(season)) : createTown(plan, natureOf(season), growth) };
   }
 
   /** Builds the town and the yard, each only when something in it is new. Returns false when both stay as they are. */
-  private surround({ plan, season, isChristmas, growth, look, company, isHome }: Picture): boolean {
+  private surround({ plan, season, isChristmas, growth, look, company, isHome, land }: Picture): boolean {
     const nature = natureOf(season);
-    const [townKey, yardKey] = [[plan.size, season, growth], [plan.size, season, isChristmas, look, company, isHome, growth !== null && growth > 1]].map((k) => JSON.stringify(k)) as [string, string];
+    const [townKey, yardKey] = [[plan.size, season, growth, land?.kind], land ? [plan.size, season, company, land.kind, land.places] : [plan.size, season, isChristmas, look, company, isHome, growth !== null && growth > 1]].map((k) => JSON.stringify(k)) as [string, string];
     const old = this.scenery;
     if (old?.townKey === townKey && old.yardKey === yardKey) return false;
-    const town = old?.townKey === townKey ? old.town : this.ready?.key === townKey ? this.ready.town : createTown(plan, nature, growth);
+    const town = old?.townKey === townKey ? old.town : this.ready?.key === townKey ? this.ready.town : land ? createLandTown(land.kind, plan.size, nature) : createTown(plan, nature, growth);
     this.ready = null;
-    const yard = old?.yardKey === yardKey ? old.yard : createYard(plan, nature, { look, company, isHome, isOpen: growth !== null && growth > 1, isChristmas });
+    const yard = old?.yardKey === yardKey ? old.yard : land ? createLineLand(land.kind, plan.size, land.places, nature, company) : createYard(plan, nature, { look, company, isHome, isOpen: growth !== null && growth > 1, isChristmas });
     for (const [before, now] of [[old?.town, town], [old?.yard, yard]] as const) {
       if (before === now) continue;
       if (before) {
@@ -371,13 +386,34 @@ export class YardScene {
     camera.updateProjectionMatrix();
     target.position.set(...targetOf(plan));
     this.vehicles.setPlan(plan);
-    setGround(plan);
+    // Nobody clears the snow on the land of a line.
+    setGround(plan.middle ? { left: 1e4, back: 1e4 } : plan);
   }
 
   /** Builds what stands on the plots. Returns false when nothing has changed there. */
   private furnish(picture: Picture): boolean {
-    const [areHelpersNew, areGuestsNew] = [this.park(picture), this.invite(picture)];
-    return this.build(picture) || areHelpersNew || areGuestsNew;
+    const isNew = [this.park(picture), this.invite(picture), this.line(picture)];
+    return this.build(picture) || isNew.includes(true);
+  }
+
+  /** Own trains, planes and boats come and go. Returns false when nothing is new. */
+  private line({ plan, land }: Picture): boolean {
+    const { carriers } = this;
+    const key = JSON.stringify(land?.carriers.length ? [plan.size, land.kind, land.carriers] : []);
+    if (key === carriers.key) return false;
+    carriers.key = key;
+    freeVehicle(carriers.group.children);
+    carriers.group.clear();
+    if (!land) return true;
+    const stands = standsFor(land.kind, plan.size, land.carriers);
+    land.carriers.forEach(({ look }, i) => {
+      const { x, y, z, turn } = stands[i]!;
+      const { group } = createCarrier(look);
+      group.position.set(x, y, z);
+      group.rotation.y = (turn * Math.PI) / 180;
+      carriers.group.add(group);
+    });
+    return true;
   }
 
   /** Service trucks come and go, and the buildings stay. Returns false when nothing is new. */
@@ -456,18 +492,19 @@ export class YardScene {
     return true;
   }
 
-  private build({ plan, plots, season, growth, party }: Picture): boolean {
+  private build({ plan, plots, season, growth, party, land }: Picture): boolean {
     if (party !== this.partyAt) {
       this.partyAt = party;
       if (party !== null && this.mayMove && plots[party]) this.party.start(plan.plots[party]!, 0.4 * highOf(plots[party]!));
     }
-    const key = JSON.stringify([plan.size, season, plots.map(({ kind, level, site }) => [kind, level, site]), growth]);
+    const key = JSON.stringify([plan.size, season, plots.map(({ kind, level, site }) => [kind, level, site]), growth, land?.kind]);
     if (key === this.plots?.key) return false;
     if (this.plots) {
       this.plots.model.removeFromParent();
       freeShapes(this.plots.model);
     }
-    this.plots = { key, model: createPlots(plan, plots, natureOf(season)) };
+    // The land of a line has its buildings already.
+    this.plots = { key, model: land ? new Group() : createPlots(plan, plots, natureOf(season)) };
     this.scene.add(this.plots.model);
     this.sites.set(plan, plots, growth);
     return true;

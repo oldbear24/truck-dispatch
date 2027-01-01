@@ -1,15 +1,12 @@
+import { type LandKind, loaderSize, worksSize } from '../landPlan';
 import type { Builder, Point, Vec } from './kit';
 import { barrel, lampPost, matt, pallet, pane, roofUnit, solarRoof, tyreStack, wallLamp } from './props';
 
 // The own workshop for trains, planes and boats, and what loads them, in three levels. The front is at 0 along Z, to the rails, the apron or the
 // water. A workshop takes 34 by 26 m, and a carrier stands inside. What loads takes 30 by 12 m.
 
-export type LandKind = 'train' | 'plane' | 'boat';
 export type WorksLevel = 1 | 2 | 3;
-export const worksSize = { wide: 34, deep: 26 } as const;
-export const loaderSize = { wide: 30, deep: 12 } as const;
-/** Where the middle of a carrier stands inside, and how it is turned, in degrees. A boat stays in the water before the hall. */
-export const standIn: Record<LandKind, { x: number; z: number; turn: number }> = { train: { x: 0, z: -7.2, turn: 0 }, plane: { x: 0, z: -12.4, turn: -90 }, boat: { x: 0, z: 6.4, turn: 0 } };
+export { type LandKind, loaderSize, standIn, worksSize } from '../landPlan';
 
 const coat = { gloss: 0.4 };
 const plain = { gloss: 0.2 };
