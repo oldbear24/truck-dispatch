@@ -3,6 +3,7 @@ package game
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -104,6 +105,9 @@ func (w *world) seenOnLines(step int) (log []string) {
 	return log
 }
 
+// Each server has its own luck for these: the ids of roads, and the plates of trucks.
+var uuids = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+
 // allRows has each row of all tables.
 func (w *world) allRows() (log []string) {
 	w.t.Helper()
@@ -118,8 +122,11 @@ func (w *world) allRows() (log []string) {
 		list, err := pgx.CollectRows(rows, pgx.RowTo[string])
 		w.ok(err)
 		log = append(log, fmt.Sprintf("table %s has %d rows", name, len(list)))
+		if name == "plate" {
+			continue
+		}
 		for _, r := range list {
-			log = append(log, name+": "+r)
+			log = append(log, name+": "+uuids.ReplaceAllString(r, "by chance"))
 		}
 	}
 	return log

@@ -81,7 +81,15 @@ func worldWithSeed(t *testing.T, seed uint64) (*world, yearLucks) {
 		}
 		w.Game = g
 	}
-	open(testdb.New(t), LinesOff)
+	db := testdb.New(t)
+	// The database has its luck from the seed, too. The server finds this function before the one of PostgreSQL.
+	for _, sql := range []string{`CREATE SEQUENCE luck`, `CREATE FUNCTION public.random() RETURNS float8 LANGUAGE sql VOLATILE AS $$ SELECT (hashtext('luck' || nextval('public.luck')) & 1048575)::float8 / 1048576 $$`,
+		fmt.Sprintf(`SELECT setval('luck', %d)`, 1+seed*1_000_000), `DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET search_path = public, pg_catalog', current_database()); END $$`} {
+		_, err := db.Exec(t.Context(), sql)
+		must(t, err)
+	}
+	db.Reset() // only new connections have that
+	open(db, LinesOff)
 	withCompanies(w)
 	w.exec(`UPDATE world SET fuel_secret = $1`, fmt.Sprintf("00000000-0000-4000-8000-%012d", seed))
 	lucks.at(1)
