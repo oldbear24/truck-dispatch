@@ -59,7 +59,8 @@ func (g *Game) bringLineOffers(ctx context.Context, tx pgx.Tx, p lineOffersPaylo
 		return false, nil // it begins again with the lines, see openLines
 	}
 	now := g.now()
-	tag, err := tx.Exec(ctx, `DELETE FROM line_order WHERE state = 'open' AND line = $1 AND from_stop = $2 AND expires_at <= $3`, l.id, p.Stop, now)
+	// One that somebody takes right now is his. Waiting for it could never end, if he wants another one of these, too.
+	tag, err := tx.Exec(ctx, `DELETE FROM line_order WHERE id IN (SELECT id FROM line_order WHERE state = 'open' AND line = $1 AND from_stop = $2 AND expires_at <= $3 FOR UPDATE SKIP LOCKED)`, l.id, p.Stop, now)
 	if err != nil {
 		return false, err
 	}
