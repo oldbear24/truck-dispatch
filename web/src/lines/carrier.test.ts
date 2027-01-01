@@ -33,4 +33,12 @@ describe('an own train', () => {
     expect(signText({ number: 2, stop: null, trip: back }, line, true)).toBe('Train 2, on its way to prague terminal');
     expect(signText({ number: 2, stop: null, trip: back }, line, false)).toBe('Train 2, stands still on its way to prague terminal');
   });
+  it('says what a plane does, also away from its line', () => {
+    const air = { ...line, kind: 'plane', alternate: stop('brno') } as unknown as Line;
+    const flight = { ...trip('prague', 'hamburg', []), endsAt: 'hamburg' };
+    expect(signText({ number: 1, stop: null, trip: flight }, air, false)).toBe('Plane 1, on its way to hamburg terminal');
+    expect(signText({ number: 1, stop: null, trip: { ...flight, endsAt: 'brno' } }, air, true)).toBe('Plane 1, on its way to brno terminal');
+    expect(signText({ number: 1, stop: null, trip: { ...flight, hold: { kind: 'fog', since: 1, until: 2 } } }, air, false)).toBe('Plane 1, circles and waits for better weather at hamburg terminal');
+    expect(signText({ number: 1, stop: 'brno', trip: null }, air, false)).toBe('Plane 1, at brno terminal');
+  });
 });

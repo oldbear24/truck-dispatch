@@ -17,10 +17,14 @@ export interface Line {
   carriers: Carrier[];
   offers: LineOrder[];
   orders: LineOrder[];
+  /** The other airport, where a plane lands when it cannot land at its goal. Missing or null for the others. */
+  alternate?: LineStop | null;
+  /** What does the first and the last kilometres. Missing means trucks. */
+  vehicle?: 'truck' | 'van';
 }
 export interface LineStop { id: string; place: string; city: string; name: string; at: LngLat }
-export interface CarrierModel { id: string; name: string; price: number; maxLoads: number; maxTonnes: number; emptyTonnes: number; fastKmh: number; slowKmh: number }
-export interface Carrier { id: number; number: number; model: string; /** Null on the way. */ stop: string | null; trip: CarrierTrip | null }
+export interface CarrierModel { id: string; name: string; price: number; maxLoads: number; maxTonnes: number; emptyTonnes: number; fastKmh: number; slowKmh: number; /** Only for a plane. `emptyTonnes` above is 0 then. */ air?: { emptyTonnes: number; tankKg: number; kgPerMinute: number } | null }
+export interface Carrier { id: number; number: number; model: string; /** Null on the way. */ stop: string | null; trip: CarrierTrip | null; /** It is being repaired until then. */ busyUntil?: number | null }
 export interface CarrierTrip {
   id: number;
   from: string;
@@ -34,13 +38,29 @@ export interface CarrierTrip {
   cost: number;
   parts: LinePart[];
   emergency: Emergency | null;
+  fuelKg?: number | null;
+  /** Where it really ends: after a fire or in bad weather at another stop than `to`. */
+  endsAt?: string;
+  /** It circles over its goal. `until` is when its fuel for waiting ends, and not when the fog does. */
+  hold?: { kind: 'fog' | 'storm'; since: number; until: number } | null;
+}
+/** The weather as far as one knows it. */
+export interface Outlook { kind: string; day: number; sure: 'now' | 'tomorrow' | 'later' }
+/** What can happen on a flight: how likely of 100, how likely it still lands at its goal then, and the most that it costs and how late it can get. */
+export interface Risk { kind: 'fog' | 'storm' | 'stormAtStart' | 'engineFire'; chance: number; lands: number | null; costsAtMost: number; lateAtMost: number }
+/** What a flight plan has more than a quote for a train. */
+export interface AirQuote {
+  fuel: { kg: number; leastKg: number; mostKg: number; wayKg: number; reserveKg: number; waitsMs: number };
+  weight: { tonnes: number; most: number };
+  weather: { start: Outlook; goal: Outlook };
+  risks: Risk[];
 }
 export interface Emergency {
   kind: string;
   at: number;
   decideUntil: number;
   meters: number;
-  choices: { id: string; price: number; lasts: number }[];
+  choices: { id: string; price: number; lasts: number; /** Where the plane lands then. */ endsAt?: string }[];
   safe: string;
   chosen: string | null;
   goesOnAt: number | null;
@@ -61,7 +81,7 @@ export interface LineOrder {
   dueMs: number;
   dueAt: number | null;
   state: 'open' | 'taken' | 'done' | 'givenBack';
-  hire: { first: Hire; last: Hire };
+  hire: { first: Hire; last: Hire; /** From the other airport to the customer. */ brno?: Hire };
   giveBackFee: number;
   items: LineLoad[];
   paid: number | null;
@@ -73,6 +93,8 @@ export interface LineLoad {
   by: 'own' | 'hired' | null;
   freightId: number | null;
   carrier: number | null;
+  /** In the store of the other airport, otherwise null or missing. */
+  stop?: string | null;
   arrivesAt: number | null;
 }
 

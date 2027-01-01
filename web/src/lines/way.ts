@@ -2,7 +2,14 @@ import type { LngLat } from '../map/style';
 
 // Where a train, a boat or a plane is on its line. The server only sends times and metres, always counted from the first stop of the line.
 
-export interface LinePart { startsAt: number; endsAt: number; fromMeters: number; toMeters: number }
+export interface LinePart {
+  startsAt: number;
+  endsAt: number;
+  fromMeters: number;
+  toMeters: number;
+  /** A plane that leaves its line flies straight between these two points, such as to another airport. */
+  off?: { from: LngLat; to: LngLat } | null;
+}
 
 /** How far it is from the first stop. Before its trip it stands at the start, and afterwards at the end. */
 export function metersAt(parts: readonly LinePart[], now: number): number {
@@ -13,7 +20,13 @@ export function metersAt(parts: readonly LinePart[], now: number): number {
 }
 
 /** A line with the metres at each of its points. They end exactly at the length that the server knows. */
-export interface Way { points: readonly LngLat[]; along: readonly number[]; meters: number }
+export interface Way {
+  points: readonly LngLat[];
+  along: readonly number[];
+  meters: number;
+  /** For a plane: whether it is in the air already at the start, and still at the end. Without it, both are on a runway. */
+  inAir?: readonly [start: boolean, end: boolean];
+}
 
 export function wayOf(points: readonly LngLat[], meters: number): Way {
   const along = [0];
