@@ -123,12 +123,14 @@ export class Stage {
     this.floor.position.copy(middle);
     this.floor.scale.set(reach * 1.75, 1, reach * 1.75);
     const { sun, rim, fill } = this;
-    sun.position.set(middle.x + 7, 14, 8);
+    // Something as long as a boat needs a sun that stands further away.
+    const far = Math.max(1, reach / 11);
+    sun.position.set(middle.x + 7 * far, 14 * far, 8 * far);
     sun.target.position.copy(middle);
     rim.position.set(-12, 7, -10);
     fill.position.set(6, 4, -12);
     const { camera } = sun.shadow;
-    [camera.left, camera.right, camera.bottom, camera.top, camera.near, camera.far] = [-reach, reach, -reach * 0.8, reach * 0.8, 1, 40];
+    [camera.left, camera.right, camera.bottom, camera.top, camera.near, camera.far] = [-reach, reach, -reach * 0.8, reach * 0.8, 1, 40 * far];
     camera.updateProjectionMatrix();
     this.renderer.shadowMap.needsUpdate = true;
   }
