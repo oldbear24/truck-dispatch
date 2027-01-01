@@ -1,6 +1,7 @@
 import { BoxGeometry, type BufferGeometry, Color, DynamicDrawUsage, Euler, Group, InstancedMesh, type Material, Matrix4, MeshBasicMaterial, Quaternion, Shape, ShapeGeometry, Vector2, Vector3 } from 'three';
 import { carsAt, cornerAt, engineLong, trainLong, wagonLong, type Way } from '../lines/way';
 import type { TrainOnLand } from '../map/land';
+import { secondTrackAt } from '../lines/ground';
 import { cruise, heightAt as flightAt, leanOf, noseAt } from '../lines/flight';
 import { buildWagon, createCarrier } from '../garage/carriers/build';
 import { type CarrierLook, heldOn } from '../garage/carriers/look';
@@ -10,6 +11,7 @@ import type { Model } from '../garage/models/model';
 import { join } from '../ride/scene/shapes';
 import { Ride } from './seat';
 import { headStart, metersTo, Mooring, type Quay } from './mooring';
+import { carPaint, carsOf, Others, paintOf } from './others';
 
 // The own trains, boats and planes of the game on their lines, with the models that their pages show. Wagons and containers are simpler, because there are many.
 
@@ -26,6 +28,8 @@ const outline = (): BufferGeometry => {
 };
 /** So many trains with 20 wagons can be seen at once, and from so far away, in metres. */
 const [mostTrains, seenFrom] = [3, 9000];
+/** So many planes have a shadow. */
+const mostShades = 20;
 /** From far away a plane would be a dot, so it is larger than in reality. */
 const planeSize = 1.7;
 /** How high a boat swims, in metres. Empty, one sees the red paint of its bottom, and with all its freight only the side. */
@@ -64,6 +68,7 @@ export class OwnTrains {
   lift = 0;
   private ride = new Ride();
   private moorings = new Map<string, Mooring>();
+  private others: Others;
   /** How far the cranes are from each stop, in metres along the line. */
   private cranes = new Map<string, number>();
 
@@ -97,7 +102,9 @@ export class OwnTrains {
       return mesh;
     };
     this.meshes = { flat: many('flat', mostTrains * 20), load: many('load', mostTrains * 20) };
-    this.shade = new InstancedMesh(outline(), new MeshBasicMaterial({ color: '#10161c', transparent: true, opacity: 0.28, depthWrite: false }), 3);
+    this.others = new Others(material);
+    this.group.add(this.others.group);
+    this.shade = new InstancedMesh(outline(), new MeshBasicMaterial({ color: '#10161c', transparent: true, opacity: 0.28, depthWrite: false }), mostShades);
     this.shade.frustumCulled = false;
     this.shade.count = 0;
     this.group.add(this.shade);
@@ -107,6 +114,7 @@ export class OwnTrains {
   show(trains: readonly TrainOnLand[], { toLand, heightAt, deckAt, base, middle, high, lamps, berthAt, seconds }: Rails): { x: number; z: number }[] {
     const counts = { flat: 0, load: 0 };
     this.isBusy = false;
+    this.others.begin();
     for (const own of this.models.values()) own.isUsed = false;
     this.place = null;
     const stand = (id: string, look: CarrierLook, isFlying: boolean, place: Matrix4) => {
@@ -129,7 +137,7 @@ export class OwnTrains {
     let shades = 0;
     const rows = new Map<string, number>();
     const spots: { x: number; z: number }[] = [];
-    for (const { id, kind, way, head, isBack, look, loads, berths } of trains) {
+    for (const { id, kind, way, head, isBack, look, loads, berths, other } of trains) {
       let corners = this.ways.get(way);
       if (!corners) this.ways.set(way, corners = way.points.map(toLand));
       const on = corners;
@@ -141,18 +149,21 @@ export class OwnTrains {
       const now = head(0);
       if (kind !== 'train') {
         // A parked plane stands on the runway with its tail, too, and not with half of it in the grass.
-        const here = at(kind === 'plane' ? Math.max(Math.min(60, way.meters / 2), Math.min(way.meters - Math.min(60, way.meters / 2), now)) : now);
+        const here = at(kind === 'plane' && !way.isGround ? Math.max(Math.min(60, way.meters / 2), Math.min(way.meters - Math.min(60, way.meters / 2), now)) : now);
         const isRidden = this.ridden === `${kind} ${id}`;
         if (!isRidden && Math.hypot(here.x - middle.x, here.z - middle.z) > seenFrom) continue;
         const dirAt = (meters: number, reach: number) => {
-          const [a, b] = [at(Math.max(0, meters - reach)), at(Math.min(way.meters, meters + reach))];
+          // While it is pushed back, its nose still points to its stand.
+          const isPushed = meters < (way.push ?? 0);
+          const [low, high] = [isPushed ? 0 : way.push ?? 0, isPushed ? way.push! : way.meters];
+          const [a, b] = [at(Math.max(low, meters - reach)), at(Math.min(high, meters + reach))];
           const long = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-          const way1 = isBack ? -1 : 1;
+          const way1 = isBack !== isPushed ? -1 : 1;
           return Math.atan2((-(b.z - a.z) / long) * way1, ((b.x - a.x) / long) * way1);
         };
         const ground = heightAt(here.x, here.z);
         if (ground === null) continue;
-        const reach = kind === 'boat' ? 60 : 250;
+        const reach = way.isGround ? 9 : kind === 'boat' ? 60 : 250;
         const turn = dirAt(now, reach);
         if (kind === 'boat') {
           // Near a stop, it comes to the quay there. The bow points to where it goes, or to where it goes next.
@@ -173,16 +184,38 @@ export class OwnTrains {
             pose = { x: at1.x, z: at1.z, turn: at1.turn + (isLeaving ? 0 : Math.PI) };
           }
           const place = new Matrix4().compose(new Vector3(pose.x - base.x, ground + floatOf(loads.length), pose.z - base.z), new Quaternion().setFromEuler(new Euler(0, pose.turn, 0)), new Vector3(1, 1, 1));
-          stand(`boat ${id}`, { ...look, loads }, false, place);
+          if (other) this.others.put('barge', place, paintOf(other.look));
+          else stand(`boat ${id}`, { ...look, loads }, false, place);
         } else {
           const bend = dirAt(Math.min(way.meters, now + (isBack ? -400 : 400)), reach) - turn;
           const lean = flightAt(way, now) > 30 ? leanOf(Math.atan2(Math.sin(bend), Math.cos(bend)), 400) : 0;
           // Who sits in it sees it in its real size and at its real height.
           const size = isRidden ? 1 : planeSize;
           const place = new Matrix4().compose(new Vector3(here.x - base.x, ground + 0.3 + flightAt(way, now) * (isRidden ? 1 : Math.min(1, (high * 0.36) / cruise)), here.z - base.z), new Quaternion().setFromEuler(new Euler(-lean, turn, noseAt(way, now, isBack), 'YZX')), new Vector3(size, size, size));
-          stand(`plane ${id}`, look, flightAt(way, now) > 25, place);
-          if (shades < 3) this.shade.setMatrixAt(shades++, new Matrix4().compose(new Vector3(here.x - base.x, ground + 0.5, here.z - base.z), new Quaternion().setFromEuler(new Euler(0, turn, 0)), new Vector3(size, 1, size)));
+          if (other) for (const shape of ['jet', 'tail'] as const) this.others.put(shape, place, shape === 'tail' ? paintOf(other.look) : '#ffffff');
+          else stand(`plane ${id}`, look, flightAt(way, now) > 25, place);
+          if (shades < mostShades) this.shade.setMatrixAt(shades++, new Matrix4().compose(new Vector3(here.x - base.x, ground + 0.5, here.z - base.z), new Quaternion().setFromEuler(new Euler(0, turn, 0)), new Vector3(size, 1, size)));
         }
+        continue;
+      }
+      if (other) {
+        const cars = carsOf(other.model, other.look);
+        const ahead = isBack ? -1 : 1;
+        const first = at(now);
+        if (Math.hypot(first.x - middle.x, first.z - middle.z) > seenFrom) continue;
+        const onTrack = (meters: number) => { const [p, a, b] = [at(meters), at(meters - 8), at(meters + 8)]; const k = secondTrackAt(meters) / (Math.hypot(b.x - a.x, b.z - a.z) || 1); return { x: p.x - (b.z - a.z) * k, z: p.z + (b.x - a.x) * k }; };
+        const put = (shape: 'loco' | 'coach' | 'wagon', meters: number, half: number, paint: string) => {
+          if (meters < half || meters > way.meters - half) return;
+          const [a, b] = [onTrack(meters + ahead * half), onTrack(meters - ahead * half)];
+          const [ya, yb] = [a, b].map((p) => deckAt(p.x, p.z) ?? heightAt(p.x, p.z)) as [number | null, number | null];
+          const long = Math.hypot(a.x - b.x, a.z - b.z);
+          if (ya === null || yb === null || long < 0.5) return;
+          const [dx, dz] = [(a.x - b.x) / long, (a.z - b.z) / long];
+          this.others.put(shape, matrix.set(dx, 0, -dz, (a.x + b.x) / 2 - base.x, (ya - yb) / long, 1, 0, (ya + yb) / 2 + 0.15, dz, 0, dx, (a.z + b.z) / 2 - base.z, 0, 0, 0, 1), paint);
+          spots.push(onTrack(meters));
+        };
+        put('loco', now - ahead * 9.5, 6, paintOf(other.look));
+        for (let i = 0; i < cars.count; i++) put(cars.shape, now - ahead * (19.5 + cars.long * (i + 0.5)), cars.long * 0.36, carPaint(other.model, other.look, i));
         continue;
       }
       // It stops below the cranes of its terminal, which are not always beside its stop.
@@ -238,6 +271,7 @@ export class OwnTrains {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
+    this.others.end();
     for (const [id, own] of this.models) if (!own.isUsed) { own.model.dispose(); this.models.delete(id); }
     this.shade.count = shades;
     this.shade.visible = shades > 0;
@@ -248,6 +282,7 @@ export class OwnTrains {
   dispose(): void {
     for (const mesh of [...Object.values(this.meshes), this.shade]) { mesh.geometry.dispose(); mesh.dispose(); }
     (this.shade.material as MeshBasicMaterial).dispose();
+    this.others.dispose();
     for (const { model } of this.models.values()) model.dispose();
     this.models.clear();
   }

@@ -31,7 +31,7 @@ export interface OnLand {
 }
 /** An own train, boat or plane on its line. */
 export interface TrainOnLand {
-  id: number;
+  id: number | string;
   kind: 'train' | 'boat' | 'plane';
   way: Way;
   /** The metres of its front from the first stop, now and some real milliseconds later. */
@@ -39,6 +39,8 @@ export interface TrainOnLand {
   /** It drives to the first stop. */
   isBack: boolean;
   look: CarrierLook;
+  /** It belongs to somebody else: what it is, and a number for its colours. */
+  other?: { model: string; look: number };
   /** A colour for each wagon, or for each container. */
   loads: readonly string[];
   /** Its terminals or quays at the first and at the last stop, as in `SpotOnLand.id`. */

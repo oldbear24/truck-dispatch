@@ -10,6 +10,12 @@ export interface LinePart {
   toMeters: number;
   /** A plane that leaves its line flies straight between these two points, such as to another airport. */
   off?: { from: LngLat; to: LngLat } | null;
+  /** What it does there, such as `taxiOut` or `passing`. An older server does not say it. */
+  phase?: string;
+  /** How many are before it in the queue when this part begins. */
+  before?: number;
+  /** On a way beside the line, see ground.ts, in its metres. */
+  ground?: { way: string; from: number; to: number } | null;
 }
 
 /** How far it is from the first stop. Before its trip it stands at the start, and afterwards at the end. */
@@ -27,6 +33,9 @@ export interface Way {
   meters: number;
   /** For a plane: whether it is in the air already at the start, and still at the end. Without it, both are on a runway. */
   inAir?: readonly [start: boolean, end: boolean];
+  /** A taxiway, on which no plane flies. Up to `push`, it goes backwards. */
+  isGround?: true;
+  push?: number;
 }
 
 export function wayOf(points: readonly LngLat[], meters: number): Way {

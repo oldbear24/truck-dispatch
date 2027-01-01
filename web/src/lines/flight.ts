@@ -1,4 +1,5 @@
 import type { LngLat } from '../map/style';
+import { taxiOf } from './ground';
 import { type LinePart, metersAt, placeAt, type Way, wayOf } from './way';
 
 // How high a plane is on its way. The server only knows metres on the line, so this is only for the eye: much lower than in reality, or one would never see plane and land together.
@@ -8,12 +9,13 @@ export const [rolls, climbs, cruise] = [1900, 16_000, 1500];
 const soft = (t: number) => t * t * (3 - 2 * t);
 
 /** Metres over the land. */
-export function heightAt({ meters, inAir }: Pick<Way, 'meters' | 'inAir'>, at: number): number {
+export function heightAt({ meters, inAir, isGround }: Pick<Way, 'meters' | 'inAir' | 'isGround'>, at: number): number {
+  if (isGround) return 0;
   const free = Math.min(inAir?.[0] ? Infinity : at, inAir?.[1] ? Infinity : meters - at) - rolls;
   return free <= 0 ? 0 : cruise * soft(Math.min(1, free / climbs));
 }
 /** How much its nose looks up, in radians. */
-export function noseAt(way: Pick<Way, 'meters' | 'inAir'>, at: number, isBack: boolean): number {
+export function noseAt(way: Pick<Way, 'meters' | 'inAir' | 'isGround'>, at: number, isBack: boolean): number {
   const slope = Math.atan2(heightAt(way, at + 100) - heightAt(way, at - 100), 200) * (isBack ? -1 : 1);
   // Just before it touches down, the nose comes up a little.
   const isLanding = heightAt(way, at) > 0 && !way.inAir?.[isBack ? 0 : 1] && (isBack ? at : way.meters - at) < rolls + 900;
@@ -51,6 +53,8 @@ export function flightOf(parts: readonly LinePart[], line: Way, isBack: boolean,
   const on = { way: line, meters: metersAt(parts, now), isBack };
   if (!part) return on;
   const share = Math.max(0, Math.min(1, (now - part.startsAt) / Math.max(1, part.endsAt - part.startsAt)));
+  const taxi = part.ground && taxiOf(part.ground.way);
+  if (part.ground && taxi) return { way: taxi, meters: taxi.metersOf(part.ground.from + (part.ground.to - part.ground.from) * share), isBack: false };
   // Only whole circles, so that it goes on from where it came.
   const circle = (at: LngLat, to: LngLat) => {
     const way = circleAt(at, [to[0] - at[0], to[1] - at[1]]);

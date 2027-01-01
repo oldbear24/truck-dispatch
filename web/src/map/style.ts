@@ -43,6 +43,11 @@ export function styleFor(hasTiles: boolean, cities: City[]): StyleSpecification 
 const nothing = { type: 'FeatureCollection', features: [] as never[] } as const;
 
 /** The kinds of road that the game draws: all that were driven, and those of the own trucks, of the chosen truck, and of an offer. */
+/** Trains, planes and boats of others: small, and never in the way of the own ones. */
+export function drawOthers(map: MapLibre, points: LngLat[]): void {
+  map.getSource<GeoJSONSource>('others')?.setData({ type: 'FeatureCollection', features: points.map((coordinates) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates } })) });
+}
+
 type Drawn = 'driven' | 'own' | 'behind' | 'ahead' | 'lit' | 'rail';
 
 /** A part of the map that a sign covers, in pixels. It begins a little beside its point and goes to one side. */
@@ -74,9 +79,11 @@ export function addRoads(map: MapLibre): void {
   map.addLayer({ id: 'dusk', type: 'background', layout: { visibility }, paint: { 'background-color': '#0a1017', 'background-opacity': 0.5 } });
   map.addLayer({ id: 'driven-glow', type: 'line', source: 'driven', layout: { ...layout, visibility }, paint: { 'line-color': color('--amber'), 'line-width': wide(3.5), 'line-blur': wide(2.5), 'line-opacity': 0.4 } });
   map.addLayer({ id: 'driven', type: 'line', source: 'driven', layout: { ...layout, visibility }, paint: { 'line-color': color('--amber-lit'), 'line-width': wide(1) } });
+  map.addSource('others', { type: 'geojson', data: nothing });
   // Dark and light pieces, as one knows railways from other maps
   map.addLayer({ id: 'rail-line', type: 'line', source: 'rail', layout, paint: { 'line-color': '#0c1218', 'line-width': 5 } });
   map.addLayer({ id: 'rail-pieces', type: 'line', source: 'rail', layout: { 'line-join': 'round' }, paint: { 'line-color': '#e8e2d4', 'line-width': 2.6, 'line-dasharray': [3, 3] } });
+  map.addLayer({ id: 'others', type: 'circle', source: 'others', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 2.5, 10, 4.5, 14, 6], 'circle-color': '#aebac5', 'circle-stroke-color': '#0c1218', 'circle-stroke-width': 1.5 } });
   map.addLayer({ id: 'own', type: 'line', source: 'own', layout, paint: { 'line-color': color('--route'), 'line-width': 2.5, 'line-opacity': 0.55 } });
   map.addLayer({ id: 'behind', type: 'line', source: 'behind', layout, paint: { 'line-color': color('--worn'), 'line-width': 4 } });
   map.addLayer({ id: 'ahead', type: 'line', source: 'ahead', layout, paint: { 'line-color': color('--route'), 'line-width': 5 } });
