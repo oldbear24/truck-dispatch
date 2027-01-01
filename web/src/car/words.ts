@@ -38,7 +38,7 @@ const jobs: Record<JobKind, { name: string; what: string }> = {
   papers: { name: 'Bring papers', what: 'Fetch some papers, and bring them to a customer.' },
   part: { name: 'Bring a spare part', what: 'Fetch a spare part, and bring it to somebody who waits for it.' },
   driver: { name: 'Bring a driver', what: 'A new driver of a customer waits at the station, and wants to get to work.' },
-  truck: { name: 'Look at a used truck', what: 'You find out there what a mechanic would find, and you do not pay for it.' },
+  truck: { name: 'Look at a used vehicle', what: 'You find out there what a mechanic would find, and you do not pay for it.' },
   land: { name: 'Look at a place for a yard', what: 'Afterwards you know more about it, and you can buy a yard in this city.' },
 };
 export const jobName = ({ kind }: Pick<CarJob, 'kind'>): string => jobs[kind]?.name ?? 'A small job';
@@ -47,8 +47,8 @@ export const jobText = ({ kind }: Pick<CarJob, 'kind'>): string => jobs[kind]?.w
 export const nextOf = ({ state, from, to }: Pick<CarJob, 'state' | 'from' | 'to'>) => (from && state !== 'toGoal' ? from : to);
 /** How the last one has ended. */
 export function endText(job: Pick<CarJob, 'kind' | 'state'>): string {
-  if (job.state === 'gone') return job.kind === 'truck' ? 'Somebody else has bought the truck, or its ad has ended.' : 'It was too late for it.';
-  return job.kind === 'truck' ? 'You have looked at the truck. What you have found stands in its ad.' : job.kind === 'land' ? 'You have looked at the place.' : 'It is done, and you got your money.';
+  if (job.state === 'gone') return job.kind === 'truck' ? 'Somebody else has bought the vehicle, or its ad has ended.' : 'It was too late for it.';
+  return job.kind === 'truck' ? 'You have looked at the vehicle. What you have found stands in its ad.' : job.kind === 'land' ? 'You have looked at the place.' : 'It is done, and you got your money.';
 }
 
 /** In the order of the list. */
