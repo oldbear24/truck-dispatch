@@ -33,7 +33,7 @@ func TestLinesAtRandom(t *testing.T) {
 	}
 	first := number("FIRST", 0)
 	for seed := range number("SEEDS", 2) {
-		t.Run(fmt.Sprint(seed+first), func(t *testing.T) { linesAtRandom(t, uint64(seed+first), number("ROUNDS", 40)) })
+		t.Run(fmt.Sprint(seed+first), func(t *testing.T) { linesAtRandom(t, uint64(seed+first), number("ROUNDS", 60)) })
 	}
 }
 
