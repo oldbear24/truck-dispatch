@@ -375,3 +375,64 @@ func TestAFullBoatStaysSmall(t *testing.T) {
 		t.Errorf("too much")
 	}
 }
+
+// The largest boat can be filled to its last place: two orders and all their trucks with one click, one
+// plan, and one click for the trucks at the goal.
+func TestTheLargestBoatCanBeFull(t *testing.T) {
+	w := newRiver(t, LinesOn)
+	ctx := t.Context()
+	w.gift(w.ours, 1_000_000*sim.Euro)
+	w.luck = luckIs(false, 0.5)
+	id := w.buysBoat(dresden)
+	w.exec(`UPDATE carrier SET model = 'river_2' WHERE id = $1`, id)
+	most := sim.Boat.Models[2].MaxLoads
+	var orders []int64
+	for _, o := range w.river().Offers {
+		if o.From == dresden && len(orders) < 2 {
+			n := []int{60, most - 60}[len(orders)]
+			w.exec(`UPDATE line_order SET loads = $2, tonnes = 1 WHERE id = $1`, o.ID, n)
+			orders = append(orders, o.ID)
+		}
+	}
+	if len(orders) != 2 {
+		t.Fatalf("%d orders wait in Dresden", len(orders))
+	}
+	q, err := w.QuoteTake(ctx, orders, true)
+	w.ok(err)
+	w.ok(w.TakeLineOrders(ctx, w.ours, orders, true, q.Price, key(1)))
+	w.waitUntil(*q.ArrivesAt + 1)
+	in := func(state string) (all []int64) {
+		for _, o := range w.river().Orders {
+			if slices.Contains(orders, o.ID) {
+				all = append(all, ids(o, state)...)
+			}
+		}
+		return all
+	}
+	all := in("inStore")
+	if len(all) != most {
+		t.Fatalf("%d loads are there, want %d", len(all), most)
+	}
+	more := ids(w.bigOrder(dresden, 1, 1, 5), "inStore")
+	if p, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{Loads: append(more, all...)}); err == nil && p.Why == nil {
+		t.Error("it takes one more than it has places")
+	}
+	full := w.leavesAs(id, CarrierOrder{Loads: all}, 20)
+	if x := w.river().Carriers[0].Trip; x == nil || len(x.Loads) != most || full.Why != nil {
+		t.Errorf("the trip = %+v", x)
+	}
+	w.sails()
+	var price sim.Money
+	for _, o := range w.river().Orders {
+		price += sim.Money(len(ids(o, "inFarStore"))) * o.Hire.Last.Price
+	}
+	there := in("inFarStore")
+	w.ok(w.HireTrucks(ctx, w.ours, there, price, key(21)))
+	w.passGame(48 * time.Hour)
+	w.events()
+	if n := w.count(`SELECT count(*) FROM line_order WHERE state = 'done' AND paid = pay`); len(there) != most || n != 2 {
+		t.Errorf("%d loads came to the goal, and %d of 2 orders are paid", len(there), n)
+	}
+	w.wantBooksInOrder()
+	w.wantLinesFit(ctx)
+}

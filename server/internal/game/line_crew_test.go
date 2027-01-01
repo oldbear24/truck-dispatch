@@ -455,3 +455,62 @@ func TestATruckDriverLearnsAnotherJob(t *testing.T) {
 }
 
 func second(_ int64, err error) error { return err }
+
+// The cheapest trip that each model can make, looked at with hired and with own people: empty, with a full
+// tank, and a boat also with its nights at anchor. None may cost nearly nothing, as a flight of the small
+// plane once did, for EUR 44.
+func TestTheCheapestTripOfEachModel(t *testing.T) {
+	w := newRiver(t, LinesOn)
+	ctx := t.Context()
+	w.gift(w.ours, 5_000_000*sim.Euro)
+	w.calm()
+	k := 300
+	for _, kind := range []sim.LineKind{sim.Train, sim.Plane, sim.Boat} {
+		l := w.Game.lines[slices.IndexFunc(w.Game.lines, func(l line) bool { return l.kind.ID == kind.ID })]
+		for _, m := range append(slices.Clone(kind.Models), kind.Old()) {
+			k++
+			id, err := w.BuyCarrier(ctx, w.ours, l.id, kind.Usual().ID, l.stops[0], kind.Usual().Price, key(k))
+			w.ok(err)
+			w.exec(`UPDATE carrier SET model = $2, tank = nullif($3, 0) WHERE id = $1`, id, m.ID, kind.With(m.ID).Machine.Energy.Tank)
+			// With the energy that it burns, also if that is in the tank already. Care comes later, and is not in it.
+			cheapest := func() (least sim.Money, crew *CrewPlan) {
+				t.Helper()
+				for _, mode := range kind.Way.Modes {
+					for _, atAnchor := range []bool{false, true} {
+						if atAnchor && kind.Water == nil {
+							continue
+						}
+						order := CarrierOrder{Mode: mode.ID, AtAnchor: atAnchor}
+						if list := w.departures(kind, 1); len(list) > 0 {
+							order.DepartsAt = new(list[0].UnixMilli())
+						}
+						p, err := w.QuoteCarrier(ctx, w.ours, id, order)
+						w.ok(err)
+						if cost := p.Cost - p.Energy.Price + p.Way.option(p.Way.Mode).Burns; crew == nil || cost < least {
+							least, crew = cost, p.Crew
+						}
+					}
+				}
+				return least, crew
+			}
+			hired, _ := cheapest()
+			for _, s := range kind.Crew().Seats {
+				w.joins(id, s.ID, s.Role)
+			}
+			w.exec(`UPDATE crew_member SET wage = 80 WHERE carrier_id = $1`, id) // as little as anybody takes
+			own, crew := cheapest()
+			var wages sim.Money
+			for _, s := range crew.Seats {
+				if s.Member == nil {
+					t.Errorf("%s: nobody sits in the seat of the %s: %s", m.ID, s.Seat, asJSON(s.Why))
+				}
+				wages += s.Price
+			}
+			t.Logf("%-9s costs EUR %4d with hired people and %4d with own ones, %4d of it for their wages", m.ID, hired/sim.Euro, own/sim.Euro, wages/sim.Euro)
+			// Each costs more than its people, and never less than a quarter of a trip with hired ones.
+			if own <= wages || own < hired/4 || own < 150*sim.Euro || own >= hired {
+				t.Errorf("%s: a trip costs %d with own people, %d with hired ones, and the wages are %d", m.ID, own, hired, wages)
+			}
+		}
+	}
+}

@@ -24,6 +24,9 @@ func TestWagons(t *testing.T) {
 		if n := w.PaysAfter(); n < 150 || n > 250 {
 			t.Errorf("a %s wagon pays for itself after %d trips", w.Kind, n)
 		}
+		if weeks := w.PaysWithin().Hours() / 24 / 7 / DefaultSpeed; weeks < 9 || weeks > 11 {
+			t.Errorf("a %s wagon pays for itself after %.1f real weeks, want about ten", w.Kind, weeks)
+		}
 		if v := w.Value(w.Price, 0); v >= w.Price || v < w.Price/2 {
 			t.Errorf("the dealer pays %d for a new one of %d", v, w.Price)
 		}

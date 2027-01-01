@@ -33,7 +33,7 @@ func TestAYearOnTheLines(t *testing.T) {
 
 func yearOnTheLines(t *testing.T) {
 	who, size, _ := strings.Cut(os.Getenv("LINE_YEAR"), "-") // with -0 or -2 for the small or the large models
-	size = cmp.Or(size, "1")
+	size = cmp.Or(size, "1")[:1]                             // what follows is only the name of a job
 	thinks := who != "naive"
 	w := newWholeWorld(t)
 	w.again(LinesOn)

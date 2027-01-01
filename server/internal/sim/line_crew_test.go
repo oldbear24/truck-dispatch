@@ -40,6 +40,26 @@ func TestCrewRulesFitTogether(t *testing.T) {
 		if meters := map[string]int64{"train": 695_000, "boat": 287_000}[k.ID]; k.Air == nil && hired > k.Cost(meters, 0) {
 			t.Errorf("%s: the crew costs %d, and the whole trip %d", k.ID, hired, k.Cost(meters, 0))
 		}
+		// The same for each model, with its own speed. Otherwise own people would save more than the whole trip
+		// costs, and a flight of the small plane cost EUR 44 then.
+		for _, m := range append(slices.Clone(k.Models), k.Old()) {
+			own, meters := k.With(m.ID), map[string]int64{"train": 694_523, "plane": 291_047, "boat": 287_468}[k.ID]
+			took := time.Duration(float64(meters) / 1000 / float64(m.Fast) * float64(time.Hour))
+			if own.Air != nil {
+				took = own.Air.Flight(float64(meters))
+			} else if own.Water != nil {
+				took = time.Duration(float64(meters) / 1000 / own.Water.Kmh * float64(time.Hour))
+			}
+			var crew Money
+			for _, s := range c.Seats {
+				r, _ := CrewRoleByID(s.Role)
+				crew += r.Hired(c.Hours(s, took, false))
+			}
+			t.Logf("%-9s its crew costs %d of %d", m.ID, crew/Euro, own.Cost(meters, 0)/Euro)
+			if crew > own.Cost(meters, 0)+5*Euro {
+				t.Errorf("%s: the crew costs %d, and the whole trip %d", m.ID, crew/Euro, own.Cost(meters, 0)/Euro)
+			}
+		}
 		if sum < 0.999 || sum > 1.001 {
 			t.Errorf("%s: the seats do %.2f of the work", k.ID, sum)
 		}
@@ -292,7 +312,7 @@ func TestThreePlayersAndTheirCrews(t *testing.T) {
 	}
 }
 
-const leastOfCrew = 4.0 // the same as in wantCrewFits
+const leastOfCrew = 3.0 // the same as in wantCrewFits
 
 // A boat's trip costs the same for any length, but its people are paid by the hour. So the longest trip that
 // exists costs less than its crew: against the stream of the highest water on which a boat may leave, in fog,

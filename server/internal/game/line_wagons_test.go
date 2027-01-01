@@ -50,7 +50,7 @@ func TestOwnWagons(t *testing.T) {
 	for range 2 {
 		w.ok(w.BuyWagons(ctx, w.ours, "rail", kind, o.From, 3, 3*rule.Price, key(1)))
 	}
-	if v := w.wagons(kind); w.cash() != cash-3*rule.Price || v.Here[o.From] != 3 || v.Here[o.To] != 0 || v.Away != 0 || v.Most != 117 || v.PaysAfter != 200 || v.Worth != rule.Value(rule.Price, 0) {
+	if v := w.wagons(kind); w.cash() != cash-3*rule.Price || v.Here[o.From] != 3 || v.Here[o.To] != 0 || v.Away != 0 || v.Most != 117 || v.PaysAfter != 200 || v.Useful != 20 || v.PaysMs/86_400_000 != 68 || v.Worth != rule.Value(rule.Price, 0) {
 		t.Fatalf("wagons = %+v for %d", v, cash-w.cash())
 	}
 
@@ -66,6 +66,9 @@ func TestOwnWagons(t *testing.T) {
 		w.ok(err)
 	}
 	plan(2)
+	if x := w.rail(w.ours).Carriers[0].Trip; len(x.Wagons) != 1 || x.Wagons[0] != p.Wagons[0] {
+		t.Errorf("the trip has %+v, and the quote had %+v", x.Wagons, p.Wagons)
+	}
 	if v := w.wagons(kind); v.Here[o.From] != 0 || v.Away != 3 || v.Worth != 0 {
 		t.Errorf("with a plan: %+v", v)
 	}
