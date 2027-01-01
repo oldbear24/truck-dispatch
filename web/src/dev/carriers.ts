@@ -3,6 +3,9 @@ import { AmbientLight, Box3, Color, DirectionalLight, HemisphereLight, Mesh, Mes
 import { createCarrier, createWagon } from '../garage/carriers/build';
 import { extrasOf } from '../garage/carriers/extras';
 import { Builder } from '../yard/models/kit';
+import { createCar } from '../garage/cars/build';
+import { carModels, carPaint } from '../garage/cars/look';
+import { inventedPlate } from '../plates/plate';
 import { createLineLand, type LandPlaceView, landPlans } from '../yard/models/lineLand';
 import { addStore, addTank } from '../yard/models/linePlots';
 import type { YardSize } from '../yard/plan';
@@ -29,6 +32,11 @@ if (wagons) {
   model.group.clear();
   const loads = ['#b5452c', '#2b2f33', '#2f6f9f', '#ef8a2c', '#3f8f5a', '#c9402f'];
   wagonKinds.forEach((k, i) => { const { group } = createWagon({ kind: k, paint: wagonPaint[k], load: wagons === 'full' ? loads[i]! : null, number: '31 54 456 1 204-7' }); group.position.set(i % 2 ? 8.1 : -8.1, 0, (Math.floor(i / 2) - 1) * 6); model.group.add(group); });
+}
+// ?cars shows the three small cars of the owner.
+if (query.has('cars')) {
+  model.group.clear();
+  carModels.forEach((id, i) => { const own = createCar({ model: id, main: carPaint[id][0], second: carPaint[id][1], plate: inventedPlate('CZ', i + 3) }); own.group.position.set((i - 1) * 4.6, 0, 0); own.group.rotation.y = (-32 * Math.PI) / 180; own.setLamps(0.1); model.group.add(own.group); });
 }
 // ?plots=train shows the three levels of the shed and of what keeps the energy.
 const plots = query.get('plots') as LandKind | null;
