@@ -67,6 +67,7 @@ export function CarrierDetails({ line, carrier, company, balance, now, onSay }: 
           <div className="ways-out">
             <Link to={{ panel: 'map', carrier: carrier.id }} className="plain">Show on the map</Link>
             <Link to={{ panel: 'map', carrier: carrier.id, isRide: true }} className="plain">Ride along</Link>
+            {line.water && <Link to={{ panel: 'map', water: line.id, carrier: carrier.id }} className="plain">Water of the river</Link>}
           </div>
         </header>
         {isOpenQuestion(trip?.emergency) && <Broken line={line} carrier={carrier} emergency={trip!.emergency!} now={now} />}

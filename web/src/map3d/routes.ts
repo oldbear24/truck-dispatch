@@ -8,6 +8,7 @@ import type { LngLat } from '../map/style';
 
 const looks: Record<string, { colour: string; wide: number; opacity: number; order: number }> = {
   driven: { colour: '--amber-lit', wide: 5, opacity: 0.8, order: 1 }, own: { colour: '--route', wide: 3.5, opacity: 0.6, order: 2 }, behind: { colour: '--worn', wide: 5, opacity: 0.95, order: 3 },
+  deep: { colour: '#4da3ff', wide: 6, opacity: 0.95, order: 4 }, just: { colour: '#ffc53d', wide: 6, opacity: 0.95, order: 4 }, shallow: { colour: '#ff6b52', wide: 7, opacity: 1, order: 5 },
   car: { colour: '--amber', wide: 6, opacity: 0.95, order: 4 }, ahead: { colour: '--route', wide: 6, opacity: 0.95, order: 4 }, lit: { colour: '#ffffff', wide: 6, opacity: 1, order: 5 },
 };
 /** They lie so many metres above the land, and so far away from the middle of the picture there are none. */
