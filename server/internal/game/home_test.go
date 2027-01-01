@@ -345,6 +345,68 @@ func TestWageLeavesMoneyForTheTrips(t *testing.T) {
 	}
 }
 
+// The rows on the page are together just what decides.
+func TestWageAndItsRows(t *testing.T) {
+	w := newWorld(t)
+	w.earn(300_000 * sim.Euro)
+	w.acquire("lease", "regional", 1)
+	w.acquire("lease", "longhaul", 2)
+	w.hire(3)
+	w.stands(1, sim.Office, 1)
+	w.looksIn()
+	w.wage(1_000*sim.Euro, 4)
+	for i := range 9 {
+		w.passGame(7 * day)
+		if i%2 == 0 {
+			must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: w.has(w.ours, "longhaul", "kiel"), To: "prague"}, key(200+i)))
+		}
+		v := w.flat()
+		if d := v.Wage.Due; d.Leases+d.People+d.Buildings+d.Debts+d.Trips+v.Wage.Reserve != v.Wage.Keeps {
+			t.Errorf("the rows do not add up: %+v", v.Wage)
+		}
+		missing := sim.Money(i % 2) // one cent
+		w.earn(v.Wage.Keeps + v.Wage.Ready - v.Wage.Balance - missing)
+		w.looksIn()
+		if got, want := w.flat().Money-v.Money, 1_000*sim.Euro*(1-missing); got != want {
+			t.Errorf("round %d: %d was paid, want %d", i, got, want)
+		}
+	}
+	w.wantBooksInOrder()
+}
+
+// Hired trucks that come by themselves to the goal of a boat count, too.
+func TestWageLeavesMoneyForHiredTrucks(t *testing.T) {
+	w := newRiver(t, LinesOn)
+	w.real()
+	w.luck = luckIs(false, 0.5)
+	id, o := w.buysBoat(dresden), w.bigOrder(dresden, 28, 25, 10)
+	w.looksIn()
+	order := CarrierOrder{Loads: ids(o, "inStore"), GoOn: new(true)}
+	p, err := w.QuoteCarrier(t.Context(), w.ours, id, order)
+	w.ok(err)
+	if p.NextAt != nil {
+		order.DepartsAt = p.NextAt
+		p, err = w.QuoteCarrier(t.Context(), w.ours, id, order)
+		w.ok(err)
+	}
+	order.DepartsAt = &p.DepartsAt
+	before := w.flat().Wage.Due.Trips
+	_, err = w.PlanCarrierTrip(t.Context(), w.ours, id, order, p.Cost, key(50))
+	w.ok(err)
+	due := w.flat().Wage.Due.Trips - before
+	hired := `SELECT coalesce(-sum(e.amount), 0) FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.kind = 'hired_truck'`
+	paid := w.count(hired)
+	w.sails()
+	w.clock.advance(2 * time.Hour)
+	w.events()
+	if paid = w.count(hired) - paid; due != sim.Money(paid) || due == 0 {
+		t.Errorf("%d is due for hired trucks, and then they cost %d", due, paid)
+	}
+	if got := w.flat().Wage.Due.Trips; got != before {
+		t.Errorf("after the trip, %d is still due, want %d", got, before)
+	}
+}
+
 // A wage that fails stops nothing else of the same look.
 func TestWageThatFails(t *testing.T) {
 	w := newWorld(t)
