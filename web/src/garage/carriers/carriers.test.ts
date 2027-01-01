@@ -58,6 +58,7 @@ describe.each(kinds)('the model of a %s', (kind) => {
 });
 
 const others = [
+  { kind: 'train', model: 'rail_old', long: [18.3, 19.6], volume: 55 }, { kind: 'plane', model: 'air_old', long: [17.5, 20], volume: 40 }, { kind: 'boat', model: 'river_old', long: [23.5, 26], volume: 120 },
   { kind: 'train', model: 'rail_0', long: [16, 17.5], volume: 80 }, { kind: 'train', model: 'rail_2', long: [18.9, 19.6], volume: 110 },
   { kind: 'plane', model: 'air_0', long: [11.5, 13], volume: 12 }, { kind: 'plane', model: 'air_2', long: [32, 35], volume: 200 },
   { kind: 'boat', model: 'river_0', long: [37, 41], volume: 120 }, { kind: 'boat', model: 'river_2', long: [108, 113], volume: 1000 },
