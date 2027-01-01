@@ -8,7 +8,11 @@ import { useLoaded } from '../hooks/useLoaded';
 import type { Market } from '../hooks/useMarket';
 import type { Crew } from '../hooks/usePeople';
 import { Icon } from '../Icon';
+import { CarrierDeal, CarrierModels } from '../lines/CarrierDeal';
+import { getCarrierDealer, type OfferedCarrier } from '../lines/dealerApi';
 import { LineLinks } from '../lines/LineLinks';
+import { useLines } from '../lines/useLines';
+import { isCarrierModel } from '../lines/words';
 import { Link } from '../Link';
 import { leave } from '../navigation';
 import { Split } from '../panels/Split';
@@ -39,22 +43,30 @@ interface Props {
   /** The company has a new vehicle. */
   onNew: (vehicle: { id: number; name: string }, model: Offered, how: How) => void;
   onNewTrailer: (id: number, offer: OfferedTrailer, how: How) => void;
+  /** A new train, plane or boat. */
+  onNewCarrier: (made: { id: number; name: string; stop: string }, model: OfferedCarrier, how: How) => void;
 }
 
 /** Where a company gets another vehicle: the models on the left, and everything about one of them on the right. */
-export function Dealer({ chosen, isPhone, fleet, balance, crew, speed, market, homeCity, onNew, onNewTrailer }: Props) {
+export function Dealer({ chosen, isPhone, fleet, balance, crew, speed, market, homeCity, onNew, onNewTrailer, onNewCarrier }: Props) {
   const { data, error, reload } = useLoaded(getDealer, undefined, true);
   // An older server has no ads, and then nobody hears of the newspaper.
   const { data: used } = useLoaded(getAds);
   const all = (data?.models ?? []).toSorted((a, b) => vehicleTypes.indexOf(a.type) - vehicleTypes.indexOf(b.type) || a.price - b.price);
+  // Trains, planes and boats stand in the same list. An older server sells none here.
+  const lines = useLines();
+  const { data: carriers } = useLoaded(async () => (lines ? getCarrierDealer() : null), lines !== null, true);
+  const carrier = carriers?.models.find((m) => m.id === chosen);
+  // They come a little later than the trucks. Until then nobody may see a truck in their place, and buy the wrong one.
+  const waits = chosen !== undefined && !carriers && isCarrierModel(chosen);
   const trailer = data?.trailers?.find((t) => t.kind === chosen);
-  const model = trailer ? undefined : all.find((m) => m.id === chosen) ?? (isPhone ? undefined : all[0]);
+  const model = trailer || carrier ? undefined : all.find((m) => m.id === chosen) ?? (isPhone || waits ? undefined : all[0]);
   const list = (
     <>
       <button type="button" className="quiet way-back" onClick={() => leave({ panel: 'trucks' })}><Icon name="back" />Your vehicles</button>
       <h2>Get another vehicle</h2>
       {balance !== null && <p className="hint">You have {money(balance)} in the bank.</p>}
-      <LineLinks />
+      {!carriers && <LineLinks />}
       {used && <AdsLink ads={used} />}
       {error && <Trouble what="The dealer" isOld={data !== null} error={error} onRetry={reload} />}
       {!data && !error && <p className="hint" role="status">Opening the gate of the dealer…</p>}
@@ -64,13 +76,16 @@ export function Dealer({ chosen, isPhone, fleet, balance, crew, speed, market, h
           <ul>{all.filter((m) => m.type === type).map((m) => <li key={m.id}><Line model={m} isChosen={m === model} balance={balance} /></li>)}</ul>
         </section>
       ))}
+      {carriers && <CarrierModels models={carriers.models} chosen={chosen} balance={balance} />}
       {!!data?.trailers?.length && <TrailerModels all={data.trailers} chosen={chosen} fleet={fleet} balance={balance} />}
     </>
   );
   return (
-    <Split id="trucks" list={list} about={trailer ? trailerName[trailer.kind] : model ? nameOf(model.id) : 'Models'} isChosen={chosen !== undefined} back="All models">
-      {trailer ? <TrailerDeal key={trailer.kind} offer={trailer} fleet={fleet} market={market} homeCity={homeCity} balance={balance} speed={speed} onNew={onNewTrailer} />
+    <Split id="trucks" list={list} about={carrier ? carrier.name : trailer ? trailerName[trailer.kind] : model ? nameOf(model.id) : 'Models'} isChosen={chosen !== undefined} back="All models">
+      {carrier && carriers && lines ? <CarrierDeal key={carrier.id} model={carrier} all={carriers.models} lines={lines} taken={fleet.map((t) => t.name)} balance={balance} speed={speed} onNew={onNewCarrier} />
+        : trailer ? <TrailerDeal key={trailer.kind} offer={trailer} fleet={fleet} market={market} homeCity={homeCity} balance={balance} speed={speed} onNew={onNewTrailer} />
         : model ? <Details key={model.id} model={model} all={all} fleet={fleet} balance={balance} crew={crew} speed={speed} onNew={onNew} />
+        : waits ? <div className="scroll"><p className="hint" role="status">Opening the gate of the dealer…</p></div>
         : data && chosen !== undefined && <div className="scroll"><p className="hint">The dealer does not have this model.</p></div>}
     </Split>
   );
@@ -93,7 +108,7 @@ function Line({ model, isChosen, balance }: { model: Offered; isChosen: boolean;
   );
 }
 
-function Details({ model, all, fleet, balance, crew, speed, onNew }: { model: Offered; all: Offered[] } & Omit<Props, 'chosen' | 'isPhone' | 'market' | 'homeCity' | 'onNewTrailer'>) {
+function Details({ model, all, fleet, balance, crew, speed, onNew }: { model: Offered; all: Offered[] } & Omit<Props, 'chosen' | 'isPhone' | 'market' | 'homeCity' | 'onNewTrailer' | 'onNewCarrier'>) {
   const { id, lease, price, type } = model;
   const taken = fleet.map((t) => t.name);
   // Proposed as soon as the company is known. After that nothing changes under the player's hand.

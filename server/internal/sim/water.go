@@ -239,7 +239,7 @@ func (o WaterOdds) Below(cm int) (sum float64) {
 
 var Boat = LineKind{
 	ID:     "boat",
-	Models: []CarrierModel{{ID: "river_1", Name: "River 1", Price: 150_000 * Euro, MaxLoads: 60, MaxTonnes: 1_350, Fast: 13, Slow: 8}},
+	Models: boatModels,
 	Closes: 2 * time.Hour, Unload: 4 * time.Hour,
 	PerTrip: 1_200 * Euro, PerKm: 60, PerLoadKm: 5, // four people for day and night are in there, see CrewRoles
 	Vehicle: Truck, Look: boatLook, Machine: boatMachine, Way: boatWay,

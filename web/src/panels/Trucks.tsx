@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ComponentProps, useState } from 'react';
 import type { Address } from '../address';
 import type { Driver, GreatRoad, How, Offered, OfferedTrailer, Trailer, Trip, Truck, Yard } from '../api';
 import { useCityName, useNames, usePlaceName } from '../cities';
@@ -81,6 +81,7 @@ interface Props {
   now: number;
   homeCity: string;
   onNewTrailer: (id: number, offer: OfferedTrailer, how: How) => void;
+  onNewCarrier: ComponentProps<typeof Dealer>['onNewCarrier'];
   onTrailerGone: (trailer: Trailer, how: 'sold' | 'returned', amount: number, isOther: boolean) => void;
   onCancelled: (truck: Truck, step: Planned) => void;
   onNew: (vehicle: { id: number; name: string }, model: Offered, how: How) => void;
@@ -101,7 +102,7 @@ export function Trucks(props: Props) {
   /** Just bought from an ad, so nobody looks after it yet. */
   const [bought, setBought] = useState<number | null>(null);
   if (address.isDealer) {
-    return <Dealer chosen={address.model} isPhone={isPhone} fleet={fleet} balance={balance} crew={crew} speed={speed} market={market} homeCity={homeCity} onNewTrailer={onNewTrailer} onNew={(vehicle, model, how) => { setNewest(vehicle.id); onNew(vehicle, model, how); }} />;
+    return <Dealer chosen={address.model} isPhone={isPhone} fleet={fleet} balance={balance} crew={crew} speed={speed} market={market} homeCity={homeCity} onNewCarrier={props.onNewCarrier} onNewTrailer={onNewTrailer} onNew={(vehicle, model, how) => { setNewest(vehicle.id); onNew(vehicle, model, how); }} />;
   }
   if (address.isUsed) {
     return <Ads chosen={address.ad} balance={balance} speed={speed} now={props.now} taken={fleet.map((t) => t.name)} onBought={(vehicle) => { setNewest(vehicle.id); setBought(vehicle.id); props.onUsed(vehicle); }} />;

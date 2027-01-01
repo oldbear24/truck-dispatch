@@ -45,7 +45,7 @@ func otherTrains(t *testing.T, strikes bool) {
 	ctx := t.Context()
 	w.again(LinesOn)
 	w.real()
-	id, err := w.BuyCarrier(ctx, w.ours, "rail", "rail_1", "hamburg-billwerder", sim.Train.Models[0].Price, key(1)) // so the places come the other way round
+	id, err := w.BuyCarrier(ctx, w.ours, "rail", "rail_1", "hamburg-billwerder", sim.Train.Usual().Price, key(1)) // so the places come the other way round
 	w.ok(err)
 	v := w.rail(w.ours)
 	departs := v.Departures[slices.IndexFunc(v.Departures, func(at int64) bool { return w.hourOf(time.UnixMilli(at)) == 18 })]
@@ -156,9 +156,9 @@ func TestWindAndNightOfAPlane(t *testing.T) {
 	w := newAir(t, LinesOn)
 	w.real()
 	ctx := t.Context()
-	there, err := w.BuyCarrier(ctx, w.ours, "air", "air_1", "prague-airport", sim.Plane.Models[0].Price, key(1))
+	there, err := w.BuyCarrier(ctx, w.ours, "air", "air_1", "prague-airport", sim.Plane.Usual().Price, key(1))
 	w.ok(err)
-	back, err := w.BuyCarrier(ctx, w.ours, "air", "air_1", "vienna-airport", sim.Plane.Models[0].Price, key(2))
+	back, err := w.BuyCarrier(ctx, w.ours, "air", "air_1", "vienna-airport", sim.Plane.Usual().Price, key(2))
 	w.ok(err)
 	w.exec(`UPDATE weather SET kind = 'rain', late_kind = 'rain', early_kind = 'rain', temperature = 12, late_temperature = 12, early_temperature = 12`)
 	quote := func(id int64, o CarrierOrder) CarrierPlan {

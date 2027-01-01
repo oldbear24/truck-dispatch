@@ -96,7 +96,7 @@ function Row({ line, order, now, chosen, isGone = false }: { line: Line; order: 
       <span className="far">{kilometres(line.meters)}</span>
       <span className="pay">{money(order.pay)}</span>
       <span className="cargo"><i className="box" style={{ background: paintOf(order.cargo) }} />{isGone ? 'No longer available' : goodsOf(order)}</span>
-      <span className="rate">{money(order.pay / order.loads)} a load</span>
+      <span className="rate">{money(order.pay / order.loads)} each</span>
       <Lane load={order as unknown as Load} />
       <span className={isLate ? 'known is-late' : 'known'}>{isOwn ? `${delivered} of ${order.loads} delivered${order.dueAt !== null ? `, ${isLate ? 'late since' : 'by'} ${clock(order.dueAt)}` : ''}` : `${duration(order.dueMs)} to deliver it`}</span>
     </>

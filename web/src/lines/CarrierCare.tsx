@@ -40,7 +40,7 @@ export function CarrierCare({ line, carrier, company, balance }: Props) {
   const condition = Object.fromEntries(care?.parts.map((p) => [p.part, p.percent]) ?? Object.entries(carrier.parts ?? {}));
   const put = (id: string, quality: LineQuality | null) => setWork({ ...work, items: [...work.items.filter((i) => i.part !== id), ...(quality ? [{ part: id, quality }] : [])] });
   return (
-    <section className="panel studio care" aria-label={`Care for ${name}`} data-panel="lines" tabIndex={-1}>
+    <section className="panel studio care" aria-label={`Care for ${name}`} data-panel="trucks" tabIndex={-1}>
       <div className="studio-view">
         <CarrierView look={{ ...firstLook(line, carrier, company, { cityName, isToday: true }), condition }} names={partNames(line.kind)} part={part} onSelectPart={setPart} />
         <button type="button" className="plain with-icon way-out" title="Back (Escape)" onClick={() => leave()}><Icon name="back" />{name}</button>
@@ -67,7 +67,7 @@ export function CarrierCare({ line, carrier, company, balance }: Props) {
                   <label><input type="checkbox" checked={work.check} onChange={() => setWork({ ...work, check: !work.check })} /><span><b>Check, {money(care.check.price)}</b><small>{care.check.kmLeft < 0 ? `It is late by ${km(-care.check.kmLeft)}, and emergencies come more often.` : `The next one is due in ${km(care.check.kmLeft)}.`} One every {km(care.check.every)}.</small></span></label>
                   <label><input type="checkbox" checked={work.wash} onChange={() => setWork({ ...work, wash: !work.wash })} /><span><b>Wash it, {money(care.wash.price)}</b><small>{(carrier.dirt ?? 0) < 10 ? 'It is clean.' : (carrier.dirt ?? 0) < 50 ? 'It is a little dirty.' : 'It is very dirty.'}</small></span></label>
                 </section>
-                <section><Link to={{ panel: 'lines', line: line.id, carrier: carrier.id, isBook: true }} className="plain">Open the service book</Link></section>
+                <section><Link to={{ panel: 'trucks', line: line.id, carrier: carrier.id, isBook: true }} className="plain">Open the service book</Link></section>
               </>
             ))}
         </div>

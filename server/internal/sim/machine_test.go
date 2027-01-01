@@ -116,7 +116,7 @@ func TestThreePlayersAndTheirMachines(t *testing.T) {
 				}
 				e := m.Effects(conditions, isLate)
 				loads := tc.loads
-				if most := float64(tc.kind.Models[0].MaxTonnes) * (1 - e.Weight) * 0.8; loads*tc.tonnes > most { // on many trips it is fuller than on average
+				if most := float64(tc.kind.Usual().MaxTonnes) * (1 - e.Weight) * 0.8; loads*tc.tonnes > most { // on many trips it is fuller than on average
 					loads = most / tc.tonnes
 				}
 				tonnes := loads * tc.tonnes
@@ -126,7 +126,7 @@ func TestThreePlayersAndTheirMachines(t *testing.T) {
 					drive = a.Flight(float64(tc.meters))
 					needs = int(float64(a.kg(drive)) * (1 + e.Energy))
 				} else {
-					kmh := tc.kind.Models[0].Speed(tonnes)
+					kmh := tc.kind.Usual().Speed(tonnes)
 					if w := tc.kind.Water; w != nil {
 						kmh = w.Kmh
 					}

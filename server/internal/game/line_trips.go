@@ -37,9 +37,10 @@ type carrier struct {
 	Care      string
 	CareBelow int
 	CareUpTo  sim.Money
+	Price     sim.Money // 0 for a leased one
 }
 
-const carrierRow = `c.id, c.company_id, c.line, c.number, c.model, c.stop, c.busy_until, c.name, c.sign, c.is_own_sign, c.home, c.look, c.bought_at, coalesce(c.meters, 0), json_build_object('meters', c.worn_meters, 'meterTonnes', c.worn_meter_tonnes), c.checked_meters, c.washed_meters, c.tank, c.care, c.care_below, c.care_up_to`
+const carrierRow = `c.id, c.company_id, c.line, c.number, c.model, c.stop, c.busy_until, c.name, c.sign, c.is_own_sign, c.home, c.look, c.bought_at, coalesce(c.meters, 0), json_build_object('meters', c.worn_meters, 'meterTonnes', c.worn_meter_tonnes), c.checked_meters, c.washed_meters, c.tank, c.care, c.care_below, c.care_up_to, c.price`
 
 // carrierTrip is one trip of a carrier, with what only the server knows.
 type carrierTrip struct {
@@ -47,6 +48,7 @@ type carrierTrip struct {
 	carrierID int64
 	companyID int64
 	line      string
+	model     string
 	from, to  string // stops
 	state     string
 	departs   time.Time
@@ -84,11 +86,11 @@ type carrierTrip struct {
 	stood    time.Duration // in those before the emergency
 }
 
-const carrierTripRow = `t.id, t.carrier_id, c.company_id, c.line, t.from_stop, t.to_stop, t.state, t.departs_at, t.drive_ms, t.unload_ms, t.arrives_at, t.tonnes, t.cost, t.strikes_at, t.asked_at, t.decide_until, t.choice, t.goes_on_at, t.ends_at, t.why, t.fuel_kg, t.wait_ms, t.near_at, t.hold_kind, t.clears_at, t.is_clear, t.needs, t.bought, t.energy_cost, t.part, t.is_worn, t.mode, t.stays, t.at_anchor, t.stood_ms`
+const carrierTripRow = `t.id, t.carrier_id, c.company_id, c.line, c.model, t.from_stop, t.to_stop, t.state, t.departs_at, t.drive_ms, t.unload_ms, t.arrives_at, t.tonnes, t.cost, t.strikes_at, t.asked_at, t.decide_until, t.choice, t.goes_on_at, t.ends_at, t.why, t.fuel_kg, t.wait_ms, t.near_at, t.hold_kind, t.clears_at, t.is_clear, t.needs, t.bought, t.energy_cost, t.part, t.is_worn, t.mode, t.stays, t.at_anchor, t.stood_ms`
 
 func scanCarrierTrip(row pgx.CollectableRow) (t carrierTrip, err error) {
 	var drive, unload, cost, wait, energy, stood int64
-	err = row.Scan(&t.id, &t.carrierID, &t.companyID, &t.line, &t.from, &t.to, &t.state, &t.departs, &drive, &unload, &t.arrives, &t.tonnes, &cost, &t.strikes, &t.asked, &t.until, &t.choice, &t.goesOn, &t.endsAt, &t.why, &t.fuel, &wait, &t.near, &t.hold, &t.clears, &t.isClear, &t.needs, &t.bought, &energy, &t.part, &t.isWorn, &t.mode, &t.stays, &t.atAnchor, &stood)
+	err = row.Scan(&t.id, &t.carrierID, &t.companyID, &t.line, &t.model, &t.from, &t.to, &t.state, &t.departs, &drive, &unload, &t.arrives, &t.tonnes, &cost, &t.strikes, &t.asked, &t.until, &t.choice, &t.goesOn, &t.endsAt, &t.why, &t.fuel, &wait, &t.near, &t.hold, &t.clears, &t.isClear, &t.needs, &t.bought, &energy, &t.part, &t.isWorn, &t.mode, &t.stays, &t.atAnchor, &stood)
 	t.drive, t.unload, t.cost, t.wait = ms(drive), ms(unload), sim.Money(cost), ms(wait)
 	t.energyCost, t.stood = sim.Money(energy), ms(stood)
 	return t, err
@@ -109,7 +111,7 @@ func oneCarrierTrip(ctx context.Context, q querier, where string, id int64) (car
 }
 
 func readCarrier(ctx context.Context, q querier, companyID, id int64) (carrier, error) {
-	rows, err := q.Query(ctx, `SELECT `+carrierRow+` FROM carrier c WHERE c.id = $1 AND c.company_id = $2`, id, companyID)
+	rows, err := q.Query(ctx, `SELECT `+carrierRow+` FROM carrier c WHERE c.id = $1 AND c.company_id = $2 AND c.gone_at IS NULL`, id, companyID)
 	if err != nil {
 		return carrier{}, err
 	}
@@ -209,7 +211,7 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 	if err != nil {
 		return p, err
 	}
-	if p.line, err = g.line(c.Line); err != nil {
+	if p.line, err = g.lineFor(c.Line, c.Model); err != nil {
 		return p, err
 	}
 	kind := p.line.kind
@@ -607,7 +609,7 @@ func (g *Game) stepOnLine(ctx context.Context, tx pgx.Tx, p lineStepPayload) (in
 	if err != nil {
 		return 0, err
 	}
-	l, err := g.line(t.line)
+	l, err := g.lineFor(t.line, t.model)
 	if err != nil {
 		return 0, nil // it goes on when the line is there again, see openLines
 	}
@@ -742,7 +744,7 @@ func (g *Game) ChooseForCarrier(ctx context.Context, companyID, carrierID int64,
 		if err != nil {
 			return 0, err
 		}
-		l, err := g.line(c.Line)
+		l, err := g.lineFor(c.Line, c.Model)
 		if err != nil {
 			return 0, err
 		}
@@ -808,6 +810,9 @@ func (g *Game) arriveCarrier(ctx context.Context, tx pgx.Tx, l line, t carrierTr
 		return err
 	}
 	if err := g.careByRule(ctx, tx, l, t.companyID, t.carrierID, t.arrives); err != nil {
+		return err
+	}
+	if err := sendCarrierBack(ctx, tx, t.carrierID, t.arrives); err != nil {
 		return err
 	}
 	if ends != t.to {

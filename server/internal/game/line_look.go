@@ -109,10 +109,10 @@ func (g *Game) completeCarriers(ctx context.Context, tx pgx.Tx) error {
 		return err
 	}
 	type unsigned struct {
-		ID         int64
-		Line, Home string
+		ID                int64
+		Line, Model, Home string
 	}
-	rows, err := tx.Query(ctx, `SELECT id, line, home FROM carrier WHERE sign IS NULL ORDER BY id`)
+	rows, err := tx.Query(ctx, `SELECT id, line, model, home FROM carrier WHERE sign IS NULL ORDER BY id`)
 	if err != nil {
 		return err
 	}
@@ -121,7 +121,7 @@ func (g *Game) completeCarriers(ctx context.Context, tx pgx.Tx) error {
 		return err
 	}
 	for _, c := range list {
-		if l, err := g.line(c.Line); err == nil {
+		if l, err := g.lineFor(c.Line, c.Model); err == nil {
 			if err := g.giveSign(ctx, tx, l, c.ID, c.Home); err != nil {
 				return err
 			}
@@ -136,7 +136,7 @@ func (g *Game) completeCarriers(ctx context.Context, tx pgx.Tx) error {
 		return err
 	}
 	for _, t := range trips {
-		if l, err := g.line(t.line); err == nil {
+		if l, err := g.lineFor(t.line, t.model); err == nil {
 			if err := g.noteCarrierTrip(ctx, tx, l, t, `trip_id = $1`); err != nil {
 				return err
 			}
@@ -213,7 +213,7 @@ func (g *Game) SetCarrierLook(ctx context.Context, companyID, carrierID int64, n
 		if err != nil {
 			return 0, err
 		}
-		l, err := g.line(c.Line)
+		l, err := g.lineFor(c.Line, c.Model)
 		if err != nil {
 			return 0, err
 		}
@@ -241,7 +241,7 @@ func (g *Game) SetCarrierSign(ctx context.Context, companyID, carrierID int64, t
 		if err != nil {
 			return 0, err
 		}
-		l, err := g.line(c.Line)
+		l, err := g.lineFor(c.Line, c.Model)
 		if err != nil {
 			return 0, err
 		}
@@ -358,7 +358,7 @@ func (g *Game) CarrierLife(ctx context.Context, companyID, carrierID int64) (v C
 		if err != nil {
 			return err
 		}
-		l, err := g.line(c.Line)
+		l, err := g.lineFor(c.Line, c.Model)
 		if err != nil {
 			return err
 		}

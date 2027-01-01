@@ -24,7 +24,7 @@ export function CarrierDiary({ line, carrier, company }: { line: Line; carrier: 
   const { data, error, reload } = useLoaded(() => getLineLife(carrier.id), `${carrier.id} ${carrier.trip?.id} ${carrier.last?.at} ${line.orders.filter((o) => o.state === 'done').length}`);
   return (
     <div className="carrier-page diary">
-      <Link to={{ panel: 'lines', line: line.id, carrier: carrier.id }} className="quiet with-icon"><Icon name="back" />{name}</Link>
+      <Link to={{ panel: 'trucks', line: line.id, carrier: carrier.id }} className="quiet with-icon"><Icon name="back" />{name}</Link>
       <header className="carrier-title">
         <h2>The diary of {name}<small>{small(line, carrier)}</small></h2>
         {carrier.sign && <Sign text={carrier.sign} />}
@@ -56,7 +56,7 @@ export function CarrierBook({ line, carrier }: { line: Line; carrier: Carrier })
   const { data, error, reload } = useLoaded(() => getLineCare(carrier.id), `${carrier.id} ${carrier.trip?.id} ${JSON.stringify(carrier.parts)}`);
   return (
     <div className="carrier-page care">
-      <Link to={{ panel: 'lines', line: line.id, carrier: carrier.id, isCare: true }} className="quiet with-icon"><Icon name="back" />Care for {name}</Link>
+      <Link to={{ panel: 'trucks', line: line.id, carrier: carrier.id, isCare: true }} className="quiet with-icon"><Icon name="back" />Care for {name}</Link>
       <h2>The service book of {name}</h2>
       {error && <Trouble what="The service book" isOld={data !== null} error={error} onRetry={reload} />}
       {!data && !error && <p className="hint" role="status">Looking for the service book…</p>}

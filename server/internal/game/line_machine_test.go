@@ -137,7 +137,7 @@ func TestWorkOnACarrier(t *testing.T) {
 	w := newAir(t, LinesOn)
 	ctx := t.Context()
 	w.luck = luckIs(false, 0.5)
-	id, err := w.BuyCarrier(ctx, w.ours, "air", "air_1", "prague-airport", sim.Plane.Models[0].Price, key(1))
+	id, err := w.BuyCarrier(ctx, w.ours, "air", "air_1", "prague-airport", sim.Plane.Usual().Price, key(1))
 	w.ok(err)
 	w.ok(w.SetCarrierCare(ctx, w.ours, id, "self", 35, 0, key(2)))
 	w.exec(`UPDATE carrier SET meters = 4500000, worn_meters = 4500000, worn_meter_tonnes = 9000000`)

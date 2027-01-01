@@ -23,10 +23,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: game 1 of 4, package: game, part: 0}
-          - {name: game 2 of 4, package: game, part: 1}
-          - {name: game 3 of 4, package: game, part: 2}
-          - {name: game 4 of 4, package: game, part: 3}
+          - {name: game 1 of 5, package: game, part: 0}
+          - {name: game 2 of 5, package: game, part: 1}
+          - {name: game 3 of 5, package: game, part: 2}
+          - {name: game 4 of 5, package: game, part: 3}
+          - {name: game 5 of 5, package: game, part: 4}
           - {name: old worlds, package: store}
           - {name: everything else}
     defaults:
@@ -63,7 +64,7 @@ jobs:
           go test -race -c -o game.test ./internal/game
           cd internal/game
           # Nobody needs a database for the list.
-          tests=$(TEST_POSTGRES=none ../../game.test -test.list '^Test' | grep '^Test' | awk 'NR % 4 == ${{ matrix.part }}')
+          tests=$(TEST_POSTGRES=none ../../game.test -test.list '^Test' | grep '^Test' | awk 'NR % 5 == ${{ matrix.part }}')
           echo "$(wc -l <<<"$tests") tests"
           ../../game.test -test.timeout 10m -test.run "^($(paste -sd '|' <<<"$tests"))\$"
 

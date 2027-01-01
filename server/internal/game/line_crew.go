@@ -326,7 +326,7 @@ func (g *Game) standingCarrier(ctx context.Context, tx pgx.Tx, companyID, id int
 	if c, err = readCarrier(ctx, tx, companyID, id); err != nil {
 		return l, c, err
 	}
-	if l, err = g.line(c.Line); err != nil {
+	if l, err = g.lineFor(c.Line, c.Model); err != nil {
 		return l, c, err
 	}
 	if _, err := openTripOf(ctx, tx, id); err == nil || c.Stop == nil {

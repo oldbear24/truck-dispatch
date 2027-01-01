@@ -32,7 +32,7 @@ export function CrewPage({ line, balance, now }: { line: Line; balance: number |
   const messages = crew?.messages.filter((m) => own.has(m.carrier)) ?? [];
   return (
     <div className="crew-page">
-      <Link to={{ panel: 'lines', line: line.id }} className="quiet with-icon"><Icon name="back" />Back to the line</Link>
+      <Link to={{ panel: 'freight', line: line.id }} className="quiet with-icon"><Icon name="back" />Back to the line</Link>
       <header>
         <h2>People on your {low}s</h2>
         <p className="hint">A hired person comes for each trip by itself, so you never have to do anything here. Your own people cost less, and they get to know their {low}.</p>

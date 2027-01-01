@@ -55,7 +55,7 @@ export function Freight(props: Props) {
   const vehicle = useVehicleType(address.line ? undefined : address.vehicle, fleet);
   const line = address.line && lines?.lines.find((l) => l.id === address.line);
   const tabs = (chosen: VehicleType | Line['id']) => <TypeSwitch market={market} fleet={fleet} chosen={chosen} lines={lines} onChoose={(v) => go({ panel: 'freight', from: address.from, vehicle: v })} />;
-  if (lines && line) return <LineFreight lines={lines} line={line} chosen={(address as { order?: number }).order} fleet={fleet} now={now} tabs={tabs(line.id)} />;
+  if (lines && line) return <LineFreight lines={lines} line={line} chosen={address.order} fleet={fleet} now={now} tabs={tabs(line.id)} />;
   return <RoadFreight {...props} tabs={tabs(vehicle)} />;
 }
 
@@ -260,7 +260,9 @@ export function CityLoads({ city, vehicle, title, market, held, sorting, notes, 
     );
   };
   const sorted = offers && sortFreight(offers, sorting, (f) => loadEnds(names, f).to.name);
-  const [own, others] = [false, true].map((is) => sorted?.filter((f) => isForOthers(f, trailers) === is) ?? []) as [Offer[], Offer[]];
+  // What an own train or plane has brought or needs earns nothing by itself. It gets a list of its own, or it would hide the loads that pay.
+  const ofLines = sorted?.filter((f) => f.lineLoad !== undefined) ?? [];
+  const [own, others] = [false, true].map((is) => sorted?.filter((f) => f.lineLoad === undefined && isForOthers(f, trailers) === is) ?? []) as [Offer[], Offer[]];
   return (
     <section className="market" aria-labelledby={id}>
       <header>
@@ -278,8 +280,15 @@ export function CityLoads({ city, vehicle, title, market, held, sorting, notes, 
       </header>
       {!offers && !market.error && <p className="hint" role="status">Looking for freight…</p>}
       {offers?.length === 0 && <p className="hint">Nothing to see here at the moment. Look again a little later.</p>}
-      {offers && offers.length > 0 && own.length === 0 && <p className="hint">Nothing for your trailers at the moment.</p>}
+      {offers && offers.length > ofLines.length && own.length === 0 && <p className="hint">Nothing for your trailers at the moment.</p>}
       {own.length > 0 && <ul className="board" aria-label={plural(own.length, `${vehicle} load`)}>{own.map(lineOf)}</ul>}
+      {ofLines.length > 0 && (
+        <details className="of-lines" open={ofLines.some((f) => f.id === chosen) || undefined}>
+          <summary>{plural(ofLines.length, 'load')} of your own {vehicle === 'van' ? 'planes' : 'trains and boats'}</summary>
+          <p className="hint">The order pays for them at the end, and not the trip. A hired {vehicle} can take them, too.</p>
+          <ul className="board">{ofLines.map(lineOf)}</ul>
+        </details>
+      )}
       <OtherLoads kinds={others.map((f) => f.trailer!)} count={others.length} isOpen={others.some((f) => f.id === chosen)}><ul className="board">{others.map(lineOf)}</ul></OtherLoads>
       {children}
     </section>
