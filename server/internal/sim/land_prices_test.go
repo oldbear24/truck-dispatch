@@ -65,7 +65,7 @@ var atTerminal = map[string]float64{"train": 0.012}
 
 // landWeek plays some carriers of one company that share the orders at both stops, and returns what they bring in a
 // real week, and what they spend.
-func landWeek(model string, n int, p landPlayer, land map[sim.LandKind]int, sheds int, isSlow bool, refill time.Duration, worlds, weeks int) (each []float64, spends []landSpends) {
+func landWeek(model string, n int, p landPlayer, land map[sim.LandKind]int, sheds int, isSlow bool, refill time.Duration, worlds, weeks int, more ...func(l *ownLine)) (each []float64, spends []landSpends) {
 	k, _ := lineOf(model)
 	hour := func(d int, h float64) time.Duration {
 		return time.Duration((float64(d) + h/24) * 24 * sim.DefaultSpeed * float64(time.Hour))
@@ -75,6 +75,9 @@ func landWeek(model string, n int, p landPlayer, land map[sim.LandKind]int, shed
 		for i := range n {
 			l := openLine(k, model, seed*10+uint64(i), 0, tuning{waits: true, longer: waitsFor[k.ID], land: land, who: p.who})
 			l.place, l.sheds, l.slow, l.refill = atTerminal[k.ID], sheds, isSlow, refill
+			for _, do := range more {
+				do(l)
+			}
 			all = append(all, l)
 		}
 		visit := func(do func(l *ownLine)) {
@@ -305,6 +308,44 @@ func TestLandTogether(t *testing.T) {
 					text = append(text, fmt.Sprintf("%6.0f +-%-4.0f", mean, sure))
 				}
 				t.Logf("%-5s %d %-10s crane and sheds on small, medium and large land: %s", k.ID, n, p.name, strings.Join(text, " "))
+			}
+		}
+	}
+}
+
+// Three ways to use the crane, each against the same player without one: it leaves earlier, it leaves as without a
+// crane, or it also gathers loads until the last moment, which comes later with a crane.
+func TestWaysToUseACrane(t *testing.T) {
+	worlds, err := strconv.Atoi(os.Getenv("LAND_PRICES"))
+	if err != nil {
+		t.Skip("only if somebody asks for it: LAND_PRICES=200")
+	}
+	const weeks = 12
+	for _, model := range []string{"rail_1", "air_1", "river_1"} {
+		k, _ := lineOf(model)
+		for _, n := range []int{1, 2} {
+			for _, p := range landPlayers {
+				for _, x := range []struct {
+					name string
+					do   func(l *ownLine)
+				}{
+					{"leaves earlier", func(*ownLine) {}},
+					{"same departure", func(l *ownLine) { l.keeps = true }},
+					{"and gathers", func(l *ownLine) { l.keeps, l.gather = true, true }},
+				} {
+					usual, had := landWeek(model, n, p, nil, 1, false, 0, worlds, weeks, x.do)
+					var text []string
+					for level := 1; level <= 3; level++ {
+						with, has := landWeek(model, n, p, map[sim.LandKind]int{sim.Crane: level}, 1, false, 0, worlds, weeks, x.do)
+						mean, sure := gain(with, usual)
+						var a, b int
+						for i := range has {
+							a, b = a+has[i].loads, b+had[i].loads
+						}
+						text = append(text, fmt.Sprintf("%6.0f +-%-4.0f (loads %+5.1f%%)", mean, sure, 100*float64(a-b)/float64(b)))
+					}
+					t.Logf("%-5s %d %-24s %-15s brings %6.0f: %s", k.ID, n, p.name, x.name, average1(usual), strings.Join(text, " "))
+				}
 			}
 		}
 	}

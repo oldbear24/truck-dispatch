@@ -63,6 +63,9 @@ type ownLine struct {
 	sheds  int                  // of the same level, 0 for one
 	refill time.Duration        // from one look for own orders to the next, 0 for as usual
 	slow   bool                 // the crane does not load quicker
+	keeps  bool                 // a crane lets nobody leave earlier, it only closes later
+	gather bool                 // plans as late as possible, and takes what comes until then
+	added  int                  // loads that came while it gathered
 	spends landSpends
 
 	lineLog
@@ -314,9 +317,42 @@ func (l *ownLine) visit(now time.Duration) (costs sim.Money) {
 		}
 		return d * time.Duration(100-l.does(stop, sim.Crane).Quicker) / 100
 	}
-	departs := ready + quicker(l.at, l.kind.Closes)
+	closes := quicker(l.at, l.kind.Closes)
+	departs := ready + closes
+	if l.keeps {
+		departs = ready + l.kind.Closes
+	}
 	if every := l.kind.Every; every > 0 {
 		departs = (departs + every - 1) / every * every
+	}
+	if l.gather {
+		had := len(takes)
+		drop := func(o lineOffer) {
+			l.offers[l.at] = slices.DeleteFunc(l.offers[l.at], func(x lineOffer) bool { return x.expires == o.expires && x.Pay == o.Pay })
+		}
+		for _, o := range takes {
+			drop(o)
+		}
+		for at := now; at <= departs-closes; at += 10 * time.Minute {
+			l.newOffers(at)
+			l.newOwn(at)
+			for _, o := range slices.Clone(l.offers[l.at]) {
+				more := float64(o.Loads) * (o.Tonnes + m.Empty)
+				price, drive := l.truck(o.first)
+				if loads+o.Loads > places || tonnes+more > most || at+drive > departs-closes || l.net(o) <= 0 {
+					continue
+				}
+				drop(o)
+				price -= price * l.does(l.at, sim.LineOffice).TrucksOff / 100
+				takes, loads, tonnes = append(takes, o), loads+o.Loads, tonnes+more
+				trucks, brings = trucks+price*sim.Money(o.Loads), brings+l.net(o)*sim.Money(o.Loads)
+			}
+		}
+		l.added += loads
+		for _, o := range takes[:had] {
+			l.added -= o.Loads
+		}
+		l.offers[l.at] = append(l.offers[l.at], takes...) // they go below, if it leaves
 	}
 	var drive time.Duration
 	speed := 1.0
