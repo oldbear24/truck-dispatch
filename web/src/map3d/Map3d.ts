@@ -23,6 +23,7 @@ import { Traffic } from './traffic';
 import { OwnTrains } from './ownTrains';
 import { Trains } from './trains';
 import { Berths } from './berths';
+import { type Seat, viewFrom } from './seat';
 import { Spots } from './spots';
 import { yardId, Yards } from './yards';
 import type { Answer, Spot, Order } from './worker';
@@ -277,7 +278,7 @@ export class Map3d {
   /** Rain and snow are in a box around the camera. The higher it is, the larger the box, so that they always look the same. */
   private fall(seconds: number): void {
     const { camera, base, drift, showers } = this;
-    const size = camera.near * 20 / boxFor;
+    const size = (this.isSitting ? 5 : camera.near) * 20 / boxFor;
     const here = new Vector3(base.x + camera.position.x, camera.position.y, base.z + camera.position.z);
     const moved = here.clone().sub(drift.last).divideScalar(size);
     drift.last.copy(here);
@@ -318,7 +319,7 @@ export class Map3d {
     const zoom = this.map.getZoom();
     // Nobody looks at a map that is behind another page.
     if (this.map.getContainer().checkVisibility?.({ visibilityProperty: true }) === false) return;
-    const share = this.share = this.isOn ? Math.max(0, Math.min(1, (zoom - begins) / (whole - begins))) : 0;
+    const share = this.share = this.isOn ? (this.isSitting ? 1 : Math.max(0, Math.min(1, (zoom - begins) / (whole - begins)))) : 0;
     this.canvas.style.opacity = String(share);
     // Only see-through and never hidden, because a hidden map does not feel the mouse.
     this.map.getCanvas().style.opacity = share >= 1 ? '0' : '';
@@ -326,10 +327,15 @@ export class Map3d {
     const start = performance.now();
     // New land comes in small portions, so that nobody sees a jerk.
     if (this.come.length && now - this.taken > 14) { this.taken = now; this.take(this.come.shift()!); }
+    // The seat goes with its carrier, so the carrier comes first.
+    if (this.seat) {
+      if (Math.hypot(this.middle.x - this.base.x, this.middle.z - this.base.z) > 9000) this.settle();
+      this.showLines(seconds);
+    }
     this.look(zoom);
     this.traffic.own.visible = this.hasGuest;
     this.traffic.step(seconds, this.middle, Math.min(2600, this.reach), this.heightAt, this.base, (gate) => this.trains.isClosed(gate));
-    if (this.moving.visible) this.trains.own = this.lines.show(this.ownTrains, { toLand: this.toLand, heightAt: this.heightAt, deckAt: (x, z) => this.trains.deckAt(x, z), base: this.base, middle: this.middle, high: this.camera.position.y - (this.level ?? 0), lamps: lamps.value, berthAt: (id) => this.berths.siteOf(id) });
+    if (this.moving.visible && !this.seat) this.showLines(seconds);
     if (this.moving.visible) this.trains.step(seconds, this.traffic.quick, this.middle, Math.min(3800, this.reach), this.heightAt, this.base, this.vehicles.flatMap((v) => { const at = v.at(0); return at ? [this.toLand(at)] : []; }));
     this.planes.step(seconds, this.traffic.quick, this.middle, this.horizon * 0.6, this.heightAt, this.base, this.bright, this.lean);
     this.showGame(now, seconds);
@@ -342,6 +348,43 @@ export class Map3d {
     const average = (list: number[]) => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length);
     this.onNumbers({ blocks: this.blocks.size, waiting: this.orders.size, triangles: render.triangles, calls: render.calls, perPicture: average(this.times), perBlock: average(this.made) });
     this.times = [];
+  }
+
+  private showLines(seconds: number): void {
+    this.trains.own = this.lines.show(this.ownTrains, { toLand: this.toLand, heightAt: this.heightAt, deckAt: (x, z) => this.trains.deckAt(x, z), base: this.base, middle: this.middle, high: this.camera.position.y - (this.level ?? 0), lamps: lamps.value, berthAt: (id) => this.berths.siteOf(id), seconds });
+  }
+
+  private seat: Seat | null = null;
+  /** Rides along on an own train, plane or boat, until it gets null. The map itself has to be near it, so that its land comes. */
+  sit(seat: Seat | null): void {
+    this.seat = seat;
+    this.lines.ridden = seat && `${seat.kind} ${seat.id}`;
+  }
+  /** Whether one already sees what the seat shows. Before that, its land is still on its way. */
+  get isSitting(): boolean { return this.seat !== null && this.lines.place !== null; }
+
+  /** The camera of somebody who rides along. */
+  private aimFromSeat(seat: Seat, place: Matrix4, high: number): { eye: Vector3; far: number; high: number; bearing: number } {
+    const { camera, base } = this;
+    const { eye, towards, fov, near } = viewFrom(seat, place, this.lines.lift, (x, z) => this.heightAt(x + base.x, z + base.z));
+    camera.fov = fov;
+    camera.near = near;
+    camera.far = 70_000;
+    camera.position.copy(eye);
+    if (seat.place === 'inside') camera.up.set(0, 1, 0).transformDirection(place);
+    else camera.up.set(0, 1, 0);
+    camera.lookAt(eye.clone().add(towards));
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    // The land is ordered around a place ahead of the eyes, and from high up it is further away.
+    const ground = this.heightAt(eye.x + base.x, eye.z + base.z) ?? this.level ?? eye.y;
+    const over = Math.max(0, eye.y - ground);
+    const far = 620 + over * 1.3;
+    const flat = new Vector3(towards.x, 0, towards.z).normalize().multiplyScalar(far * 0.8);
+    this.middle = { x: eye.x + base.x + flat.x, z: eye.z + base.z + flat.z };
+    this.level = this.heightAt(this.middle.x, this.middle.z) ?? ground;
+    this.lean = { x: 0, z: 0 };
+    return { eye: new Vector3(this.middle.x - base.x, this.level, this.middle.z - base.z), far, high, bearing: Math.atan2(towards.x, -towards.z) };
   }
 
   /** Where the own truck is, and where it drives to, in degrees with the clock from the north. */
@@ -374,6 +417,7 @@ export class Map3d {
       this.renderer.setSize(wide, high, false);
       camera.aspect = wide / high;
     }
+    if (this.seat && this.lines.place) return this.aimFromSeat(this.seat, this.lines.place, high);
     const centre = map.getCenter();
     const [tx, tz] = tileOf([centre.lng, centre.lat]);
     this.middle = { x: (tx - frame.left) * frame.size, z: (tz - frame.top) * frame.size };

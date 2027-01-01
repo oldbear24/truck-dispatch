@@ -3,10 +3,12 @@ import { carsAt, cornerAt, engineLong, trainLong, wagonLong, type Way } from '..
 import type { TrainOnLand } from '../map/land';
 import { cruise, heightAt as flightAt, leanOf, noseAt } from '../lines/flight';
 import { buildWagon, createCarrier } from '../garage/carriers/build';
-import type { CarrierLook } from '../garage/carriers/look';
+import { type CarrierLook, heldOn } from '../garage/carriers/look';
+import { bridgeLift } from '../garage/carriers/river';
 import { wagonPaint } from '../garage/carriers/wagons';
 import type { Model } from '../garage/models/model';
 import { join } from '../ride/scene/shapes';
+import { Ride } from './seat';
 import { headStart, metersTo, Mooring, type Quay } from './mooring';
 
 // The own trains, boats and planes of the game on their lines, with the models that their pages show. Wagons and containers are simpler, because there are many.
@@ -26,6 +28,8 @@ const outline = (): BufferGeometry => {
 const [mostTrains, seenFrom] = [3, 9000];
 /** From far away a plane would be a dot, so it is larger than in reality. */
 const planeSize = 1.7;
+/** How high a boat swims, in metres. Empty, one sees the red paint of its bottom, and with all its freight only the side. */
+export const floatOf = (loads: number): number => 0.5 - 0.85 * Math.min(1, loads / 40);
 const matrix = new Matrix4();
 const colour = new Color();
 
@@ -41,6 +45,8 @@ export interface Rails {
   lamps: number;
   /** Where the edge of a quay is, when the land has found one. */
   berthAt: (id: string) => Quay | null;
+  /** Since the last picture. */
+  seconds: number;
 }
 
 export class OwnTrains {
@@ -51,6 +57,12 @@ export class OwnTrains {
   /** One model for each carrier near by. It is made again when it looks different. */
   private models = new Map<string, { key: string; model: Model; isUsed: boolean }>();
   private isBusy = false;
+  /** The one on which somebody rides along, such as "train 3", and where it is now, seen from `base`. */
+  ridden: string | null = null;
+  place: Matrix4 | null = null;
+  /** How much higher the bridge of a boat is than without freight. */
+  lift = 0;
+  private ride = new Ride();
   private moorings = new Map<string, Mooring>();
   /** How far the cranes are from each stop, in metres along the line. */
   private cranes = new Map<string, number>();
@@ -92,11 +104,22 @@ export class OwnTrains {
   }
 
   /** Puts them on their rails, and says where they are, so that barriers close and no other train drives there. The first spots are ahead of a train that moves. */
-  show(trains: readonly TrainOnLand[], { toLand, heightAt, deckAt, base, middle, high, lamps, berthAt }: Rails): { x: number; z: number }[] {
+  show(trains: readonly TrainOnLand[], { toLand, heightAt, deckAt, base, middle, high, lamps, berthAt, seconds }: Rails): { x: number; z: number }[] {
     const counts = { flat: 0, load: 0 };
     this.isBusy = false;
     for (const own of this.models.values()) own.isUsed = false;
+    this.place = null;
     const stand = (id: string, look: CarrierLook, isFlying: boolean, place: Matrix4) => {
+      if (id === this.ridden) {
+        // Who rides along sees every small jerk, so its way is made smooth, and the model goes the same way.
+        const [spot, turn, size] = [new Vector3(), new Quaternion(), new Vector3()];
+        place.decompose(spot, turn, size);
+        const { x: lean, y, z: up } = new Euler().setFromQuaternion(turn, 'YZX');
+        const soft = this.ride.smooth({ turn: y, y: spot.y, up, lean }, seconds);
+        place = new Matrix4().compose(spot.setY(soft.y), turn.setFromEuler(new Euler(soft.lean, soft.turn, soft.up, 'YZX')), size);
+        this.place = place;
+        this.lift = id.startsWith('boat') && (look.model ?? 'river_1') === 'river_1' ? bridgeLift(heldOn(look.loads ?? []).length) : id.startsWith('boat') && look.model === 'river_2' && !look.loads?.length ? -1.6 : 0;
+      }
       const model = this.modelOf(id, look, isFlying);
       if (!model) return;
       model.group.matrix.copy(place);
@@ -118,7 +141,8 @@ export class OwnTrains {
       const now = head(0);
       if (kind !== 'train') {
         const here = at(now);
-        if (Math.hypot(here.x - middle.x, here.z - middle.z) > seenFrom) continue;
+        const isRidden = this.ridden === `${kind} ${id}`;
+        if (!isRidden && Math.hypot(here.x - middle.x, here.z - middle.z) > seenFrom) continue;
         const dirAt = (meters: number, reach: number) => {
           const [a, b] = [at(Math.max(0, meters - reach)), at(Math.min(way.meters, meters + reach))];
           const long = Math.hypot(b.x - a.x, b.z - a.z) || 1;
@@ -147,13 +171,14 @@ export class OwnTrains {
             const isLeaving = gone < 1 || (end === 1) === isBack;
             pose = { x: at1.x, z: at1.z, turn: at1.turn + (isLeaving ? 0 : Math.PI) };
           }
-          const place = new Matrix4().compose(new Vector3(pose.x - base.x, ground + 0.6, pose.z - base.z), new Quaternion().setFromEuler(new Euler(0, pose.turn, 0)), new Vector3(1, 1, 1));
+          const place = new Matrix4().compose(new Vector3(pose.x - base.x, ground + floatOf(loads.length), pose.z - base.z), new Quaternion().setFromEuler(new Euler(0, pose.turn, 0)), new Vector3(1, 1, 1));
           stand(`boat ${id}`, { ...look, loads }, false, place);
         } else {
           const bend = dirAt(Math.min(way.meters, now + (isBack ? -400 : 400)), reach) - turn;
           const lean = flightAt(way, now) > 30 ? leanOf(Math.atan2(Math.sin(bend), Math.cos(bend)), 400) : 0;
-          const size = planeSize;
-          const place = new Matrix4().compose(new Vector3(here.x - base.x, ground + 0.3 + flightAt(way, now) * Math.min(1, (high * 0.36) / cruise), here.z - base.z), new Quaternion().setFromEuler(new Euler(-lean, turn, noseAt(way, now, isBack), 'YZX')), new Vector3(size, size, size));
+          // Who sits in it sees it in its real size and at its real height.
+          const size = isRidden ? 1 : planeSize;
+          const place = new Matrix4().compose(new Vector3(here.x - base.x, ground + 0.3 + flightAt(way, now) * (isRidden ? 1 : Math.min(1, (high * 0.36) / cruise)), here.z - base.z), new Quaternion().setFromEuler(new Euler(-lean, turn, noseAt(way, now, isBack), 'YZX')), new Vector3(size, size, size));
           stand(`plane ${id}`, look, flightAt(way, now) > 25, place);
           if (shades < 3) this.shade.setMatrixAt(shades++, new Matrix4().compose(new Vector3(here.x - base.x, ground + 0.5, here.z - base.z), new Quaternion().setFromEuler(new Euler(0, turn, 0)), new Vector3(size, 1, size)));
         }
@@ -176,7 +201,7 @@ export class OwnTrains {
       };
       const cars = carsAt(way, frontAt(now), loads.length, isBack);
       const first = at(cars[0]!);
-      if (Math.hypot(first.x - middle.x, first.z - middle.z) > seenFrom) continue;
+      if (this.ridden !== `train ${id}` && Math.hypot(first.x - middle.x, first.z - middle.z) > seenFrom) continue;
       const ahead = isBack ? -1 : 1;
       // As far as it comes in the next six seconds
       const soon = Math.min(900, Math.abs(frontAt(head(6000)) - frontAt(now)));

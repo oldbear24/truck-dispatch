@@ -42,7 +42,7 @@ export function attach(map: MapLibre, known: ReadonlySet<string>, season: Season
   const straighten = () => { if (map.getZoom() < begins && map.getBearing() !== 0) map.easeTo({ bearing: 0, duration: 400 }); };
   map.on('zoomend', straighten);
 
-  const names = new Names(map, known, () => land.isSeen);
+  const names = new Names(map, known, () => land.isSeen && !land.isSitting); // beside an own train, they would hang in the sky
   land.onPlaces = (places) => names.add(places);
 
   return {
