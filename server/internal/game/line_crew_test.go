@@ -195,7 +195,7 @@ func TestAnOwnCrewOnATrain(t *testing.T) {
 func TestSeatsOfACarrier(t *testing.T) {
 	w := newAir(t, LinesOn)
 	ctx := t.Context()
-	price := sim.Plane.Models[0].Price
+	price := sim.Plane.Usual().Price
 	a, err := w.BuyCarrier(ctx, w.ours, "air", "air_1", "prague-airport", price, key(1))
 	w.ok(err)
 	b, err := w.BuyCarrier(ctx, w.ours, "air", "air_1", "vienna-airport", price, key(2))
@@ -371,7 +371,7 @@ func boatAtAnchor(t *testing.T, strikes, isReal bool) {
 func TestATruckDriverLearnsAnotherJob(t *testing.T) {
 	w := newLines(t)
 	ctx := t.Context()
-	price := w.rail(w.ours).Models[0].Price
+	price := w.rail(w.ours).Models[1].Price
 	id, err := w.BuyCarrier(ctx, w.ours, "rail", "rail_1", "prague-uhrineves", price, key(1))
 	w.ok(err)
 	truck := w.has(w.ours, "bozena", "prague")

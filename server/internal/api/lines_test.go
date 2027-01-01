@@ -31,6 +31,7 @@ func TestNoTrainsWithoutTheSwitch(t *testing.T) {
 	}
 	anna.want(404, "not found", "GET", "/api/carriers/1/life", nil)
 	anna.want(404, "not found", "GET", "/api/carriers/1/care", nil)
+	anna.want(404, "not found", "GET", "/api/carrier-dealer", nil)
 	if m := anna.live(); m.Lines != nil {
 		t.Errorf("the live message has lines: %d", *m.Lines)
 	}
@@ -99,8 +100,8 @@ func TestATrainByRequests(t *testing.T) {
 	}
 	v := read(anna)
 	o := v.Offers[0] // the easy ones come first
-	buy := fields{"key": numbered(1), "model": "rail_1", "stop": o.From, "price": v.Models[0].Price}
-	bob.want(409, "not enough money", "POST", "/api/lines/rail/carriers", fields{"key": numbered(90), "model": "rail_1", "stop": o.From, "price": v.Models[0].Price})
+	buy := fields{"key": numbered(1), "model": "rail_1", "stop": o.From, "price": v.Models[1].Price}
+	bob.want(409, "not enough money", "POST", "/api/lines/rail/carriers", fields{"key": numbered(90), "model": "rail_1", "stop": o.From, "price": v.Models[1].Price})
 	anna.want(422, "from the list", "POST", "/api/lines/rail/carriers", fields{"key": numbered(91), "model": "rail_1", "stop": "kiel", "price": 1})
 	anna.want(400, "UUID", "POST", "/api/lines/rail/carriers", fields{"key": "1", "model": "rail_1", "stop": o.From, "price": 1})
 	anna.want(200, `{"id":`, "POST", "/api/lines/rail/carriers", buy)
@@ -163,6 +164,10 @@ func TestATrainByRequests(t *testing.T) {
 	anna.want(200, "{}", "POST", own+"/sign", fields{"key": numbered(8), "text": "205", "price": 150_00})
 	bob.want(404, "not found", "POST", own+"/look", fields{"key": numbered(94), "name": "Mine", "look": look, "price": 0})
 	bob.want(404, "not found", "GET", own+"/life", nil)
+	anna.want(200, `"id":"rail_0","type":"train","price":6000000`, "GET", "/api/carrier-dealer", nil)
+	bob.want(409, "not enough money", "POST", "/api/carriers", fields{"key": numbered(95), "model": "rail_0", "how": "buy", "name": "", "stop": o.From, "price": 60_000_00})
+	bob.want(404, "not found", "POST", own+"/sell", fields{"key": numbered(96)})
+	anna.want(409, "not leased", "POST", own+"/return", fields{"key": numbered(97)})
 	anna.want(200, `"name":"Klara","sign":"299 205","isOwnSign":true`, "GET", "/api/lines", nil)
 	anna.want(200, `"kind":"firstEmergency"`, "GET", own+"/life", nil)
 	anna.want(200, `"way":"rules","below":35`, "GET", own+"/care", nil)
@@ -171,6 +176,8 @@ func TestATrainByRequests(t *testing.T) {
 	anna.want(200, `{"part":"wash","kind":null,"price":18000}`, "POST", own+"/work/quote", fields{"items": []fields{{"part": "collector", "quality": "cheap"}}, "check": false, "wash": true})
 	bob.want(404, "not found", "POST", own+"/work/quote", fields{"items": []fields{}, "check": true, "wash": false})
 	anna.want(200, "{}", "POST", own+"/work", fields{"key": numbered(10), "items": []fields{{"part": "collector", "quality": "cheap"}}, "check": false, "wash": true, "price": int64(sim.Train.Machine.Price(collector, true)) + 180_00})
+	anna.want(200, "{}", "POST", own+"/sell", fields{"key": numbered(11)})
+	anna.want(404, "not found", "GET", own+"/care", nil)
 }
 
 func giveMoney(t *testing.T, db *pgxpool.Pool, company string, cents int64) {

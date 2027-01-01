@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/account"
@@ -15,6 +16,10 @@ func (s *server) addLines(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("GET /api/lines", s.signedIn(s.lines))
 	mux.HandleFunc("POST /api/lines/{id}/carriers", s.signedIn(s.buyCarrier))
+	mux.HandleFunc("GET /api/carrier-dealer", s.signedIn(s.carrierDealer))
+	mux.HandleFunc("POST /api/carriers", s.signedIn(s.acquireCarrier))
+	mux.HandleFunc("POST /api/carriers/{id}/sell", s.signedIn(s.sellCarrier))
+	mux.HandleFunc("POST /api/carriers/{id}/return", s.signedIn(s.returnCarrier))
 	mux.HandleFunc("POST /api/line-orders/{id}/take", s.signedIn(s.takeLineOrder))
 	mux.HandleFunc("POST /api/line-orders/{id}/give-back", s.signedIn(s.giveLineOrderBack))
 	mux.HandleFunc("POST /api/line-loads/hire", s.signedIn(s.hireTrucks))
@@ -191,5 +196,39 @@ func (s *server) workOnCarrier(w http.ResponseWriter, r *http.Request, me accoun
 	}
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
 		reply(w, r, struct{}{}, s.game.WorkOnCarrier(r.Context(), me.Company.ID, id, in.Items, in.Check, in.Wash, in.Price, in.Key))
+	}
+}
+
+func (s *server) carrierDealer(w http.ResponseWriter, r *http.Request, me account.Me) {
+	d, err := s.game.CarrierDealer()
+	reply(w, r, d, err)
+}
+
+func (s *server) acquireCarrier(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		game.CarrierPurchase
+		Price sim.Money `json:"price"` // that is due at once
+		Key   string    `json:"key"`
+	}
+	if read(w, r, &in) && validKey(w, in.Key) {
+		id, err := s.game.AcquireCarrier(r.Context(), me.Company.ID, in.CarrierPurchase, in.Price, in.Key)
+		reply(w, r, created{id}, err)
+	}
+}
+
+func (s *server) sellCarrier(w http.ResponseWriter, r *http.Request, me account.Me) {
+	s.leaveCarrier(w, r, me, s.game.SellCarrier)
+}
+
+func (s *server) returnCarrier(w http.ResponseWriter, r *http.Request, me account.Me) {
+	s.leaveCarrier(w, r, me, s.game.ReturnCarrier)
+}
+
+func (s *server) leaveCarrier(w http.ResponseWriter, r *http.Request, me account.Me, leave func(ctx context.Context, companyID, carrierID int64, key string) error) {
+	var in struct {
+		Key string `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, leave(r.Context(), me.Company.ID, id, in.Key))
 	}
 }

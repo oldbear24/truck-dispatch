@@ -70,7 +70,7 @@ func (w *world) readyPlane() (id int64, o LineOrderView) {
 	w.t.Helper()
 	ctx := w.t.Context()
 	v := w.air()
-	id, err := w.BuyCarrier(ctx, w.ours, "air", "air_1", "prague-airport", v.Models[0].Price, key(901))
+	id, err := w.BuyCarrier(ctx, w.ours, "air", "air_1", "prague-airport", v.Models[1].Price, key(901))
 	w.ok(err)
 	o = v.Offers[slices.IndexFunc(v.Offers, func(o LineOrderView) bool { return o.From == "prague-airport" })]
 	if o.Loads != 2 || o.Tonnes > 0.6 {
@@ -133,7 +133,7 @@ func TestTheWholeLoopOfAPlane(t *testing.T) {
 	w := newAir(t, LinesOn)
 	ctx := t.Context()
 	v := w.air()
-	if v.Vehicle != "van" || v.Alternate == nil || v.Alternate.ID != "brno-airport" || v.Models[0].Air == nil || v.Models[0].Air.KgPerMinute != 20 || len(v.Departures) != 0 || len(v.Offers) != 2*sim.Plane.Orders.Open {
+	if v.Vehicle != "van" || v.Alternate == nil || v.Alternate.ID != "brno-airport" || v.Models[1].Air == nil || v.Models[1].Air.KgPerMinute != 20 || len(v.Departures) != 0 || len(v.Offers) != 2*sim.Plane.Orders.Open {
 		t.Fatalf("line = %+v", v)
 	}
 	w.luck = luckIs(false, 0.5)

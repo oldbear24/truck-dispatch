@@ -21,6 +21,16 @@ type CarrierModel struct {
 	Empty     float64 // tonnes of what comes along for each load, such as a wagon
 	Fast      int     // km/h with nothing
 	Slow      int     // and with as much as it can take
+
+	Terms  *Lease // nil if it cannot be leased
+	shares modelShares
+
+	// Only what is different from the usual model, otherwise nil or 0.
+	air           *AirRules
+	emptyCm       int
+	tonnesPerCm   float64
+	kmh           float64
+	tank, newTank int
 }
 
 // LineKind is what all lines of a kind have in common.
@@ -95,7 +105,7 @@ func (e LineEmergency) Choice(id string) (LineChoice, bool) {
 
 var Train = LineKind{
 	ID:     "train",
-	Models: []CarrierModel{{ID: "rail_1", Name: "Rail 1", Price: 120_000 * Euro, MaxLoads: 20, MaxTonnes: 720, Empty: 18, Fast: 90, Slow: 60}},
+	Models: trainModels,
 	Every:  6 * time.Hour, Closes: time.Hour, Unload: time.Hour,
 	PerKm: 85, PerLoadKm: 22,
 	Vehicle: Truck, Look: trainLook, Machine: trainMachine, Way: trainWay,
@@ -122,7 +132,7 @@ func (k LineKind) Carries() float64 {
 	if k.Air != nil {
 		return k.Air.MostTonnes - k.Air.EmptyTonnes
 	}
-	return k.Models[0].MaxTonnes
+	return k.Usual().MaxTonnes
 }
 
 // Weight is what some loads weigh together with what comes along for them.
