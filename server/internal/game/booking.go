@@ -52,6 +52,7 @@ func (g *Game) BookAsSeen(ctx context.Context, companyID int64, o Order, key str
 		}
 		return err
 	}
+	g.trucksOnLines(companyID)
 	if p.onTrip {
 		g.OnNextChange(companyID, truckID)
 		return nil
@@ -137,6 +138,7 @@ func (g *Game) giveUp(ctx context.Context, companyID, truckID int64, fee sim.Mon
 	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error { return g.cancel(ctx, tx, companyID, truckID, fee, first) })
 	if err == nil {
 		g.OnNextChange(companyID, truckID)
+		g.trucksOnLines(companyID)
 	}
 	return err
 }

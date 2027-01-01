@@ -63,6 +63,14 @@ const known: [string, Address][] = [
 ];
 
 describe('the address of a panel', () => {
+  it('leads to the line of the own trains, and to one train', () => {
+    for (const text of ['/lines', '/lines/rail', '/lines/rail/12', '/lines/air', '/map?carrier=12']) expect(formatAddress(parseAddress(text))).toBe(text);
+    expect(parseAddress('/lines/rail/12')).toEqual({ panel: 'lines', line: 'rail', carrier: 12 });
+    expect(parseAddress('/lines/road')).toEqual({ panel: 'lines' });
+    expect(above(parseAddress('/lines/rail/12'))).toEqual({ panel: 'lines', line: 'rail' });
+    expect(isStep(parseAddress('/lines/rail'), parseAddress('/lines/rail/12'))).toBe(true);
+  });
+
   it('is read and written the same way', () => {
     for (const [text, address] of known) {
       expect(parseAddress(text)).toEqual(address);

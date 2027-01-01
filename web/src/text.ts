@@ -16,7 +16,7 @@ import { typeName } from './vehicles';
 type PlaceName = (id: string | null) => string | null;
 
 export const panelName: Record<PanelId, string> = {
-  home: 'Home', freight: 'Freight', board: 'Board', trucks: 'Vehicles', map: 'Map', people: 'People', trips: 'Trips', bank: 'Bank', notebook: 'Notebook', admin: 'Admin',
+  home: 'Home', freight: 'Freight', board: 'Board', trucks: 'Vehicles', map: 'Map', people: 'People', trips: 'Trips', bank: 'Bank', notebook: 'Notebook', lines: 'Train', admin: 'Admin',
 };
 
 export const stageName: Record<StageKind, string> = { load: 'Loading', drive: 'Driving', break: 'Break', rest: 'Daily rest', unload: 'Unloading', wait: 'Waiting', repair: 'Broken down', swap: 'Changing the trailer', check: 'Weight check', unload_rest: 'Waiting', refuel: 'Filling up', service: 'Service', park: 'Waiting', workshop: 'New parts' };

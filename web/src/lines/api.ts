@@ -81,3 +81,26 @@ export async function getLines(): Promise<Lines | null> {
   const res = await fetch('/api/lines');
   return res.status === 404 ? null : request<Lines>('/api/lines');
 }
+
+/** What a trip would be like. Asking changes nothing. */
+export interface LineQuote {
+  tonnes: number;
+  kmh: number;
+  cost: number;
+  departsAt: number;
+  arrivesAt: number;
+  /** The orders that would be late. */
+  late: number[];
+  /** Why it is not possible. The numbers are there anyway. */
+  why: string | null;
+  /** The cost shared by all loads. Null without a load, and missing on a server that does not send it. */
+  perLoad?: number | null;
+}
+export const quoteTrip = (carrier: number, loads: readonly number[], departsAt: number) => request<LineQuote>(`/api/carriers/${carrier}/quote`, { loads, departsAt });
+export const planTrip = (carrier: number, loads: readonly number[], departsAt: number, price: number, key: string) => request<unknown>(`/api/carriers/${carrier}/trips`, { key, loads, departsAt, price });
+export const cancelTrip = (carrier: number, key: string) => request<unknown>(`/api/carriers/${carrier}/trips/cancel`, { key });
+export const chooseWay = (carrier: number, choice: string, price: number, key: string) => request<unknown>(`/api/carriers/${carrier}/choice`, { key, choice, price });
+export const buyCarrier = (line: Line['id'], model: string, stop: string, price: number, key: string) => request<unknown>(`/api/lines/${line}/carriers`, { key, model, stop, price });
+export const takeOrder = (order: number, key: string) => request<unknown>(`/api/line-orders/${order}/take`, { key });
+export const giveOrderBack = (order: number, price: number, key: string) => request<unknown>(`/api/line-orders/${order}/give-back`, { key, price });
+export const hireTrucks = (loads: readonly number[], price: number, key: string) => request<unknown>('/api/line-loads/hire', { key, loads, price });

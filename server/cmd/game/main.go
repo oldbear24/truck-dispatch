@@ -69,7 +69,7 @@ func serve() error {
 		URL:    env("VALHALLA_URL", "http://localhost:8002"),
 		Client: &http.Client{Timeout: time.Minute},
 	}
-	g, err := game.New(ctx, db, router, game.Config{Chances: true, Speed: speed})
+	g, err := game.New(ctx, db, router, game.Config{Chances: true, Speed: speed, Lines: game.LinesMode(os.Getenv("OWN_LINES"))})
 	if err != nil {
 		return err
 	}

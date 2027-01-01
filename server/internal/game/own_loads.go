@@ -53,7 +53,7 @@ func (g *Game) endOwnLoads(ctx context.Context, tx pgx.Tx, y *yard) error {
 	if err := lockMarket(ctx, tx, y.city); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM freight WHERE own_for = $1 AND from_city = $2 AND company_id IS NULL`, y.companyID, y.city); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM freight WHERE own_for = $1 AND from_city = $2 AND company_id IS NULL AND line_load IS NULL`, y.companyID, y.city); err != nil {
 		return err
 	}
 	_, err := tx.Exec(ctx, `UPDATE yard SET loads_at = NULL WHERE id = $1`, y.id)
@@ -68,7 +68,7 @@ func dropOwnLoads(ctx context.Context, tx pgx.Tx, loads []int64) error {
 	if _, err := tx.Exec(ctx, `SELECT FROM yard WHERE id IN (SELECT y.id `+ours+`) ORDER BY id FOR NO KEY UPDATE`, loads); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `DELETE FROM freight WHERE id = ANY ($1) AND own_for IS NOT NULL AND company_id IS NULL
+	_, err := tx.Exec(ctx, `DELETE FROM freight WHERE id = ANY ($1) AND own_for IS NOT NULL AND line_load IS NULL AND company_id IS NULL
 		AND id NOT IN (SELECT f.id `+ours+` AND EXISTS (SELECT FROM building b WHERE b.yard_id = y.id AND b.kind = 'warehouse' AND b.level > 0))`, loads)
 	return err
 }
@@ -106,7 +106,7 @@ func (g *Game) bringOwnLoads(ctx context.Context, tx pgx.Tx, p ownLoadsPayload) 
 		return 0, err
 	}
 	var open int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM freight WHERE own_for = $1 AND from_city = $2 AND company_id IS NULL AND expires_at > $3`, companyID, y.city, now).Scan(&open); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM freight WHERE own_for = $1 AND from_city = $2 AND company_id IS NULL AND line_load IS NULL AND expires_at > $3`, companyID, y.city, now).Scan(&open); err != nil {
 		return 0, err
 	}
 	if missing := y.ownLoads() - open; missing > 0 {

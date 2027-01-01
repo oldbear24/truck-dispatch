@@ -1,0 +1,300 @@
+package game
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"os"
+	"slices"
+	"strconv"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+)
+
+// Two companies do everything with their trains at random and at the same time, on two servers:
+// buying, taking and giving back orders, own trucks that bring a load, stop on the way or give it
+// up, hired trucks, plans that are taken back, and emergencies. After each round, every load has to
+// be somewhere, and every cent has to fit.
+//
+// Here it is short. For a long run: SEEDS worlds from FIRST on, and ROUNDS.
+func TestLinesAtRandom(t *testing.T) {
+	number := func(name string, usual int) int {
+		if n, err := strconv.Atoi(os.Getenv(name)); err == nil {
+			return n
+		}
+		return usual
+	}
+	first := number("FIRST", 0)
+	for seed := range number("SEEDS", 2) {
+		t.Run(fmt.Sprint(seed+first), func(t *testing.T) { linesAtRandom(t, uint64(seed+first), number("ROUNDS", 40)) })
+	}
+}
+
+func linesAtRandom(t *testing.T, seed uint64, rounds int) {
+	w, _ := newRoad(t, 25*time.Minute)
+	ctx := t.Context()
+	open := func(n uint64) *Game {
+		g, err := New(ctx, w.db, fakeRouter{drive: drive}, Config{Now: w.clock.now, Chances: true, Cities: w.cities, Lines: LinesOn, Luck: rand.New(&locked{src: rand.NewPCG(seed, n)})})
+		must(t, err)
+		return g
+	}
+	games := []*Game{open(1), open(2)}
+	w.Game = games[0]
+	for _, company := range []int64{w.ours, w.rival} {
+		w.gift(company, 2_000_000*sim.Euro)
+	}
+	for i, model := range []string{"bozena", "regional", "longhaul"} {
+		w.has(w.ours, model, []string{"prague", "hamburg", "prague"}[i])
+	}
+	w.has(w.rival, "regional", "prague")
+	w.events()
+
+	var mu sync.Mutex
+	keys, did, bad := 1000, map[string]int{}, map[string]int{}
+	nextKey := func() string { mu.Lock(); defer mu.Unlock(); keys++; return key(keys) }
+	fine := append(slices.Clone(fineToo), ErrOrderGone, ErrOrderOver, ErrLoadsMove, ErrLoadNotHere, ErrCarrierBusy, ErrDeparted, ErrNoQuestion)
+	note := func(what string, err error) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		var stop CannotStop
+		var inv Invalid
+		var none NoTrailer
+		switch {
+		case err == nil:
+			did[what]++
+			return true
+		case errors.As(err, &stop) || errors.As(err, &inv) || errors.As(err, &none) || slices.ContainsFunc(fine, func(x error) bool { return errors.Is(err, x) }):
+			did["("+what+")"]++
+		default:
+			bad[what+": "+err.Error()]++
+		}
+		return false
+	}
+	some := func(r *rand.Rand, list []int64, most int) []int64 {
+		list = slices.Clone(list)
+		r.Shuffle(len(list), func(i, k int) { list[i], list[k] = list[k], list[i] })
+		return list[:min(len(list), 1+r.IntN(most))]
+	}
+	act := func(g *Game, r *rand.Rand) {
+		company := []int64{w.ours, w.ours, w.rival}[r.IntN(3)]
+		views, err := g.Lines(ctx, company)
+		if !note("lines", err) {
+			return
+		}
+		v, k, twice := views[0], nextKey(), 1+r.IntN(3)/2 // now and then a double click
+		var orders []LineOrderView
+		for _, o := range v.Orders {
+			if o.State == "taken" {
+				orders = append(orders, o)
+			}
+		}
+		switch n := r.IntN(100); {
+		case n < 5:
+			stop := v.Stops[r.IntN(2)].ID
+			for range twice {
+				_, err := g.BuyCarrier(ctx, company, "rail", "rail_1", stop, v.Models[0].Price, k)
+				note("buy", err)
+			}
+		case n < 20 && len(orders) < 5 && len(v.Offers) > 0:
+			o := v.Offers[r.IntN(len(v.Offers))]
+			for range twice {
+				note("take", g.TakeLineOrder(ctx, company, o.ID, k))
+			}
+		case n < 45 && len(orders) > 0:
+			o := orders[r.IntN(len(orders))]
+			isFar, price := r.IntN(2) == 0, o.Hire.First.Price
+			loads := ids(o, "atCustomer")
+			if isFar {
+				loads, price = ids(o, "inFarStore"), o.Hire.Last.Price
+			}
+			if loads = some(r, loads, 6); len(loads) > 0 {
+				for range twice {
+					note(fmt.Sprintf("hire, far %v", isFar), g.HireTrucks(ctx, company, loads, price*sim.Money(len(loads)), k))
+				}
+			}
+		case n < 48 && len(orders) > 0:
+			o := orders[r.IntN(len(orders))]
+			for range twice {
+				note("give back", g.GiveLineOrderBack(ctx, company, o.ID, o.GiveBackFee, k))
+			}
+		case n < 68 && len(v.Carriers) > 0:
+			c := v.Carriers[r.IntN(len(v.Carriers))]
+			if c.Trip != nil && c.Trip.State == "planned" && r.IntN(4) == 0 {
+				for range twice {
+					note("cancel", g.CancelCarrierTrip(ctx, company, c.ID, k))
+				}
+				return
+			}
+			if c.Trip != nil && c.Trip.Emergency != nil {
+				x := c.Trip.Emergency.Choices[r.IntN(2)]
+				for range twice {
+					note("choose "+x.ID, g.ChooseForCarrier(ctx, company, c.ID, x.ID, x.Price, k))
+				}
+				return
+			}
+			var loads []int64
+			for _, o := range orders {
+				if c.Stop != nil && o.From == *c.Stop {
+					loads = append(append(loads, ids(o, "inStore")...), ids(o, "toStop")...)
+				}
+			}
+			loads = some(r, loads, 20)
+			departs := v.Departures[r.IntN(3)]
+			p, err := g.QuoteCarrier(ctx, company, c.ID, loads, departs)
+			if note("quote", err) {
+				if p.Why != nil {
+					note("quote with a reason", nil)
+				}
+				for range twice {
+					_, err := g.PlanCarrierTrip(ctx, company, c.ID, loads, departs, p.Cost, k)
+					note("plan", err)
+				}
+			}
+		default: // own trucks
+			trucks, err := g.Trucks(ctx, company)
+			if !note("trucks", err) {
+				return
+			}
+			trucks = slices.DeleteFunc(trucks, func(k TruckView) bool { return k.CompanyID != company })
+			x := trucks[r.IntN(len(trucks))]
+			if r.IntN(5) == 0 {
+				if q, err := g.StopQuote(ctx, company, x.ID); note("stop quote", err) && q.CanStop && len(q.Choices) > 0 {
+					c := q.Choices[r.IntN(len(q.Choices))]
+					o := StopOrder{Choice: c.ID, Price: c.Price}
+					if q.Stop != nil {
+						o.Stop = q.Stop.ID
+					} else {
+						o.City = *q.City
+					}
+					note("stop: "+c.ID, g.StopTrip(ctx, company, x.ID, o, k))
+				}
+				return
+			}
+			if x.At != nil {
+				o := Order{TruckID: x.ID, GoOn: r.IntN(2) == 0}
+				o.GiveUp = !o.GoOn
+				if q, err := g.Quote(ctx, company, o); note("quote after a wait", err) {
+					o.Price = q.Price
+					note(fmt.Sprintf("after a wait, gives up %v", o.GiveUp), g.Dispatch(ctx, company, o, k))
+					return
+				}
+			}
+			if x.Next != nil && r.IntN(3) == 0 {
+				note("give a next load back", g.Cancel(ctx, company, x.ID, x.Next.FreightID, x.Next.CancelFee))
+				return
+			}
+			market, err := g.Market(ctx, company)
+			market = slices.DeleteFunc(market, func(f Freight) bool { return f.LineLoad == nil })
+			if !note("market", err) || len(market) == 0 {
+				return
+			}
+			f := market[r.IntN(len(market))]
+			o := Order{TruckID: x.ID, FreightID: f.ID, Next: x.CityID == nil && x.At == nil}
+			for range twice {
+				if o.Next {
+					note("next load", g.BookAsSeen(ctx, company, o, k))
+				} else {
+					note("load", g.Dispatch(ctx, company, o, k))
+				}
+			}
+		}
+	}
+	work := func(g *Game) {
+		for {
+			more, err := g.processOne(ctx)
+			if err != nil && ctx.Err() == nil {
+				note("events", err)
+			}
+			if err != nil || !more {
+				return
+			}
+		}
+	}
+	luck := rand.New(rand.NewPCG(seed, 9))
+	for round := range rounds {
+		var all sync.WaitGroup
+		for i := range 3 {
+			r, g := rand.New(rand.NewPCG(seed, uint64(round*100+i))), games[i%2]
+			all.Go(func() {
+				for range 6 {
+					act(g, r)
+				}
+			})
+		}
+		for _, g := range games {
+			all.Go(func() { work(g) })
+		}
+		all.Wait()
+		if luck.IntN(8) == 0 { // one of the servers starts again
+			games[luck.IntN(2)] = open(uint64(100 + round))
+			w.Game = games[0]
+		}
+		w.clock.advance(time.Duration(luck.IntN(60)) * time.Minute)
+		for _, g := range games {
+			work(g)
+		}
+		w.wantLinesFit(ctx)
+		if t.Failed() {
+			t.Logf("in round %d", round)
+			break
+		}
+	}
+	t.Logf("done: %v", did)
+	for x, n := range bad {
+		t.Errorf("%d times: %s", n, x)
+	}
+	for _, what := range []string{"buy", "take", "hire, far false", "hire, far true", "plan", "cancel", "load", "next load"} {
+		if did[what] == 0 && rounds >= 40 {
+			t.Errorf("nobody has done this: %s", what)
+		}
+	}
+}
+
+// locked is luck for several goroutines.
+type locked struct {
+	mu  sync.Mutex
+	src rand.Source
+}
+
+func (l *locked) Uint64() uint64 { l.mu.Lock(); defer l.mu.Unlock(); return l.src.Uint64() }
+
+// wantLinesFit checks that every load is somewhere and every cent has a reason.
+func (w *world) wantLinesFit(ctx context.Context) {
+	w.t.Helper()
+	for _, x := range []struct{ what, sql string }{
+		{"orders without all of their loads", `SELECT o.id::text FROM line_order o WHERE o.company_id IS NOT NULL AND o.loads <> (SELECT count(*) FROM line_load l WHERE l.order_id = o.id)`},
+		{"loads at a customer or in the far store that nobody can fetch", `SELECT l.id::text FROM line_load l JOIN line_order o ON o.id = l.order_id LEFT JOIN freight f ON f.id = l.freight_id
+			WHERE o.state = 'taken' AND l.state IN ('customer', 'far') AND (f.id IS NULL OR f.line_load <> l.id OR f.company_id IS NOT NULL
+				AND NOT EXISTS (SELECT FROM trip t WHERE t.freight_id = f.id AND t.state IN ('active', 'paused')) AND NOT EXISTS (SELECT FROM booking b WHERE b.freight_id = f.id AND b.state = 'waiting'))`},
+		{"loads that a truck could fetch although they are somewhere else", `SELECT f.id::text FROM freight f JOIN line_load l ON l.id = f.line_load JOIN line_order o ON o.id = l.order_id
+			WHERE f.company_id IS NULL AND (f.id <> l.freight_id OR l.state NOT IN ('customer', 'far') OR o.state <> 'taken')`},
+		{"hired trucks that never arrive", `SELECT l.id::text FROM line_load l WHERE l.arrives_at IS NOT NULL AND NOT EXISTS (SELECT FROM game_event e WHERE e.kind = 'line_truck' AND e.done_at IS NULL AND (e.payload->>'loadId')::bigint = l.id)`},
+		{"loads on a train that does not go", `SELECT l.id::text FROM line_load l JOIN carrier_trip t ON t.id = l.trip_id WHERE l.state = 'aboard' AND t.state NOT IN ('planned', 'underway')`},
+		{"trips without a next step", `SELECT t.id::text FROM carrier_trip t WHERE t.state IN ('planned', 'underway') AND NOT EXISTS (SELECT FROM game_event e WHERE e.kind = 'line_step' AND e.done_at IS NULL AND (e.payload->>'tripId')::bigint = t.id)`},
+		{"trains that are nowhere, or at two places", `SELECT c.id::text FROM carrier c WHERE (c.stop IS NULL) <> EXISTS (SELECT FROM carrier_trip t WHERE t.carrier_id = c.id AND t.state = 'underway')`},
+		{"trains that are too heavy or too long", `SELECT t.id::text FROM carrier_trip t WHERE t.tonnes > 720 OR (SELECT count(*) FROM line_load l WHERE l.trip_id = t.id) > 20`},
+		{"orders with all loads delivered and no end", `SELECT o.id::text FROM line_order o WHERE o.state = 'taken' AND NOT EXISTS (SELECT FROM line_load l WHERE l.order_id = o.id AND l.state <> 'delivered')`},
+		{"orders that were not paid once", `SELECT o.id::text FROM line_order o WHERE coalesce(o.paid, 0) <> (SELECT coalesce(sum(e.amount), 0) FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.line_order = o.id AND m.kind = 'line_order') OR o.paid > o.pay`},
+		{"trains that cost something else", `SELECT c.id::text FROM carrier c WHERE -c.price
+			- (SELECT coalesce(sum(t.cost), 0) FROM carrier_trip t WHERE t.carrier_id = c.id AND t.state <> 'cancelled')
+			- (SELECT coalesce(sum(CASE t.choice WHEN 'wait' THEN 40000 WHEN 'hire' THEN 180000 END), 0) FROM carrier_trip t WHERE t.carrier_id = c.id)
+			<> (SELECT sum(e.amount) FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.carrier_id = c.id)`},
+		{"own trips that were paid for such a load", `SELECT t.id::text FROM trip t JOIN freight f ON f.id = t.freight_id AND f.line_load IS NOT NULL JOIN money_transaction m ON m.trip_id = t.id AND m.kind = 'freight'`},
+		{"transactions that do not add up", `SELECT transaction_id::text FROM ledger_entry GROUP BY transaction_id HAVING sum(amount) <> 0`},
+		{"events that have failed", `SELECT kind || ' ' || payload::text || ': ' || last_error FROM game_event WHERE attempts > 0 AND done_at IS NULL`},
+	} {
+		rows, err := w.db.Query(ctx, x.sql)
+		must(w.t, err)
+		list, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		must(w.t, err)
+		if len(list) > 0 {
+			w.t.Errorf("%d %s: %.400v", len(list), x.what, list)
+		}
+	}
+}

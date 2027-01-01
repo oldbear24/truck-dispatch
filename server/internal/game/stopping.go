@@ -689,6 +689,7 @@ func (g *Game) StopTrip(ctx context.Context, companyID, truckID int64, o StopOrd
 	})
 	if err == nil {
 		g.OnTruckChange(truckID)
+		g.trucksOnLines(companyID)
 		g.wakeWorker()
 	}
 	return err
@@ -800,6 +801,11 @@ func (g *Game) turn(ctx context.Context, tx pgx.Tx, r running, t *turning, c Sto
 	}
 	if t.Then != nil {
 		if _, err := tx.Exec(ctx, `INSERT INTO trip_leg (trip_id, seq, route_id, loaded) VALUES ($1, $2, $3, true)`, r.id, t.Leg+1, t.Then.RoadID); err != nil {
+			return err
+		}
+	}
+	if freight != nil && t.Choice == giveUp {
+		if err := g.loseLineLoad(ctx, tx, r.companyID, *freight); err != nil {
 			return err
 		}
 	}
@@ -1013,6 +1019,7 @@ func (g *Game) dispatchOn(ctx context.Context, companyID int64, o Order, key str
 	})
 	if err == nil {
 		g.OnTruckChange(o.TruckID)
+		g.trucksOnLines(companyID)
 		g.wakeWorker()
 	}
 	return err

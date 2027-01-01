@@ -110,6 +110,7 @@ const settlesIn = { road: 150, camera: 400 };
 
 /** The map with all trucks. It is kept while other panels are open, so that it opens at once and where it was, but it does nothing until then. */
 export const MapPanel = memo(function MapPanel({ isShown, address, cities, greatRoads, trucks, fleet, companyId, homeCity, yards, yardMap, service, balance, market, notes, almanac, troubles, closed, radio, crew, season, gameTimeAt, isPhone, speed, now, tick }: Props) {
+  const lines = useLines();
   const [byId, places] = [useContext(Cities), useContext(Places)];
   const panel = useRef<HTMLElement>(null);
   const size = useSize(panel);
@@ -174,7 +175,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
   useEffect(() => {
     if (!camera || !isShown) return;
     if (city) camera.reveal([[city.lon, city.lat]]);
-    else if (landIn === undefined && moves === undefined && address.yard === undefined) camera.settle();
+    else if (landIn === undefined && moves === undefined && address.yard === undefined && address.carrier === undefined) camera.settle();
   }, [camera, isShown, city, isPhone]);
   // All free places of the city first, and then the chosen one if it is not in sight.
   const hasSites = Boolean(land.sites?.length);
@@ -184,6 +185,8 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
   const chosenSite = land.sites?.find((s) => s.id === siteId);
   useEffect(() => { if (camera && chosenSite) camera.reveal([[chosenSite.lon, chosenSite.lat]]); }, [camera, chosenSite?.id]);
   useEffect(() => { if (camera && shownYard) camera.goClose([shownYard.site.lon, shownYard.site.lat]); }, [camera, shownYard?.id, shownYard?.site.id]);
+  const wayOfCarrier = isShown ? lines?.lines.find((l) => l.carriers.some((c) => c.id === address.carrier)) : undefined;
+  useEffect(() => { if (camera && wayOfCarrier) camera.showAll(wayOfCarrier.points); }, [camera, address.carrier, wayOfCarrier?.id]);
   const hasHelpRoad = helper !== undefined && roads.has(helper.job!.routeId);
   useEffect(() => {
     if (!camera || !(call || (helper && hasHelpRoad))) return;
@@ -246,7 +249,6 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
   })), [market.visible, market.usable]);
   const trailers = useTrailers();
   const standing = useMemo(() => standingIn(trailers), [trailers]);
-  const lines = useLines(isShown);
   const paint = paintOfCompany(fleet);
   // The land in 3D gets a new list only when one can see something else, and not with every second.
   const built = yardsOnLand(yards, everyYard, fleet, trailers, companyId, now());
@@ -287,7 +289,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
               <RadioSigns map={map} list={warnings} selected={heard} now={tick} onSelect={(id) => (id === address.radio ? leave() : go({ panel: 'map', radio: id }))} onClose={() => leave()} />
               <ServiceSigns map={map} isShown={isShown && !isRide} service={service} companyId={companyId} everybody={trucks} roads={roads} call={call} truck={helper} speed={speed} now={now} tick={tick}
                 onCall={(id) => (id === address.call ? leave() : go({ panel: 'map', call: id }))} onTruck={(id) => (id === address.service ? leave() : go({ panel: 'map', service: id }))} onClose={() => leave()} />
-              {lines && <LineSigns map={map} isShown={isShown && !isRide} lines={lines.lines} paint={paint} now={now} tick={tick} />}
+              {lines && <LineSigns map={map} isShown={isShown && !isRide} lines={lines.lines} paint={paint} now={now} tick={tick} onSelect={(line) => go({ panel: 'lines', line })} />}
               <Traffic map={map} isShown={isShown && !isRide} trucks={onMap} companyId={companyId} roads={roads} lit={pointed?.routeId ?? helpRoad} selected={truck?.id ?? null}
                 isFollowing={followed !== null && followed === truck?.id} free={free} now={now} tick={tick} onSelect={select}
                 card={truck && !isRide && (

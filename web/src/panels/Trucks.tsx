@@ -10,6 +10,7 @@ import { TankPart } from '../fuel/Tank';
 import type { Market } from '../hooks/useMarket';
 import type { Crew } from '../hooks/usePeople';
 import { Icon } from '../Icon';
+import { LineLinks } from '../lines/LineLinks';
 import { Link } from '../Link';
 import { RoadMap } from '../map/RoadMap';
 import { isFetching, isGivenUp, mainMeters } from '../legs';
@@ -151,6 +152,7 @@ function Fleet({ fleet, greatRoads, finds, market, address, isPhone, now, drafts
       <TrailerList fleet={fleet} chosen={chosenTrailer} />
       {fleet.length > 0 && <GoneVehicles count={fleet.length} chosen={address.isDiary && !fleet.some((t) => t.id === chosen) ? chosen : undefined} />}
       <Link to={{ panel: 'trucks', isDealer: true }} className="plain with-icon get-another" data-choice="dealer"><Icon name="in" />Get another vehicle</Link>
+      <LineLinks />
     </>
   );
   return (

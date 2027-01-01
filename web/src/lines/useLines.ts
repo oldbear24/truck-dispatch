@@ -1,23 +1,46 @@
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { getLines, type Lines } from './api';
 
-/** So often the page asks again while somebody looks at the map, in milliseconds. The live connection will tell it later. */
+/** After a failure the page tries again, in milliseconds. */
 const again = 15_000;
 
-/** The own trains. Null where the server has no lines, and then it asks only once. */
-export function useLines(isShown: boolean): Lines | null {
-  const [lines, setLines] = useState<Lines | null>(null);
-  useEffect(() => {
-    if (!isShown) return;
-    let isGone = false;
-    let timer = 0;
-    const load = () => void getLines().then((now) => {
-      if (isGone) return;
-      setLines(now);
-      if (now) timer = window.setTimeout(load, again);
-    }, () => { if (!isGone) timer = window.setTimeout(load, again); });
-    load();
-    return () => { isGone = true; clearTimeout(timer); };
-  }, [isShown]);
-  return lines;
+// The map, the bar and the panel show the same lines, so they ask together.
+let known: Lines | null = null;
+/** The number of the live connection. Null where the server has no lines, and then nobody ever asks. */
+let news: number | null = null;
+let asked = 0;
+let timer: ReturnType<typeof setTimeout> | undefined;
+const listeners = new Set<() => void>();
+const listen = (tell: () => void) => { listeners.add(tell); return () => { listeners.delete(tell); }; };
+const seen = () => known;
+const show = (lines: Lines | null) => { known = lines; for (const tell of listeners) tell(); };
+
+/** Asks now, for example after the player has done something. */
+export async function reloadLines(): Promise<void> {
+  if (news === null) return;
+  clearTimeout(timer);
+  const mine = ++asked;
+  const now = await getLines().catch(() => undefined);
+  if (mine !== asked) return; // a later question knows more
+  if (now === undefined) timer = setTimeout(reloadLines, again);
+  else show(now);
 }
+
+/** The live connection says with another number that something about the lines is new. */
+export function linesChanged(number: number | null): void {
+  if (number === news) return;
+  news = number;
+  if (number === null) forgetLines();
+  else void reloadLines();
+}
+
+/** Another player on this device must not see them. */
+export function forgetLines(): void {
+  asked++;
+  news = null;
+  clearTimeout(timer);
+  show(null);
+}
+
+/** The own trains. Null where the server has no lines. */
+export const useLines = (): Lines | null => useSyncExternalStore(listen, seen, seen);

@@ -8,6 +8,7 @@ import { useLoaded } from '../hooks/useLoaded';
 import type { Market } from '../hooks/useMarket';
 import type { Crew } from '../hooks/usePeople';
 import { Icon } from '../Icon';
+import { LineLinks } from '../lines/LineLinks';
 import { Link } from '../Link';
 import { leave } from '../navigation';
 import { Split } from '../panels/Split';
@@ -53,6 +54,7 @@ export function Dealer({ chosen, isPhone, fleet, balance, crew, speed, market, h
       <button type="button" className="quiet way-back" onClick={() => leave({ panel: 'trucks' })}><Icon name="back" />Your vehicles</button>
       <h2>Get another vehicle</h2>
       {balance !== null && <p className="hint">You have {money(balance)} in the bank.</p>}
+      <LineLinks />
       {used && <AdsLink ads={used} />}
       {error && <Trouble what="The dealer" isOld={data !== null} error={error} onRetry={reload} />}
       {!data && !error && <p className="hint" role="status">Opening the gate of the dealer…</p>}

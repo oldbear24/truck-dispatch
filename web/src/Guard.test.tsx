@@ -54,8 +54,8 @@ describe('a mistake in a panel', () => {
     const html = renderToStaticMarkup(<Game world={world} me={me} onLeave={() => {}} />);
     guard.mockRestore();
     const found = [...html.matchAll(/<i>(\w+)<\/i>/g)].map((m) => m[1]);
-    // The map is only built when somebody opens it.
-    expect(found.sort()).toEqual([...panels.filter((p) => p !== 'map'), 'admin'].sort());
+    // The map is only built when somebody opens it, and the lines are only there on a server with own trains.
+    expect(found.sort()).toEqual([...panels.filter((p) => p !== 'map' && p !== 'lines'), 'admin'].sort());
     expect(html.replace(/<main.*<\/main>/s, '')).toContain('href="/bank"');
   });
 });
