@@ -93,6 +93,7 @@ describe('the bank', () => {
   it('knows trains from planes', () => {
     expect([name('carrier', { what: 'Air 1' }), name('carrier', { what: 'Rail 1' }), name('line_emergency', { what: 'fog' }), name('line_emergency', { what: 'wait' })]).toEqual(['Plane', 'Locomotive', 'Emergency of the plane', 'Repair or help for the train']);
     expect([name('line_trip', { line: 'air' }), name('hired_truck', { line: 'air' }), name('line_trip', { line: 'rail' }), name('line_trip')]).toEqual(['Flight', 'Hired vans', 'Train trip', 'Trip of your train or plane']);
+    expect([name('line_payment', { line: 'rail' }), name('line_payment', { line: 'air' }), name('line_payment', { line: 'river' }), name('line_payment')]).toEqual(['Payment for the train', 'Payment for the plane', 'Payment for the boat', 'Payment for your train or plane']);
   });
 });
 
