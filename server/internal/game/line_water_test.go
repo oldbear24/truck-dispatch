@@ -84,7 +84,7 @@ func (w *world) sails() (last CarrierTripView, hold *HoldView) {
 		if last = *x; x.Hold != nil {
 			hold = x.Hold
 		}
-		w.waitUntil(min(w.clock.now().Add(5*time.Minute).UnixMilli(), max(x.ArrivesAt, w.clock.now().UnixMilli()+1)))
+		w.waitUntil(min(w.clock.now().Add(20*time.Minute).UnixMilli(), max(x.ArrivesAt, w.clock.now().UnixMilli()+1)))
 	}
 }
 
