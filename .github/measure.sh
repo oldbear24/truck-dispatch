@@ -19,6 +19,9 @@ if [[ $1 == active-* ]]; then # a plane of somebody who looks in every half hour
   next=first-lines-active; export LINE_ONLY=air LINE_EVERY=30m LINE_LOOKS=672; set -- "seed-${1#active-}" "${@:2}"
 fi
 if [[ $1 == wet-* ]]; then next=first-lines-wet; set -- "${1#wet-}" "${@:2}"; fi # with the new river and 10 cm more water
+if [[ $1 == awake-* ]]; then # train, plane and boat of somebody who looks in every half hour for 16 hours a day, for 14 days: awake-1-year-splits-1
+  next=first-lines-awake; export LINE_EVERY=30m LINE_AWAKE=16h LINE_LOOKS=448; set -- "seed-${1#awake-}" "${@:2}"
+fi
 if [[ $1 == old-* ]]; then next=first-lines-base; set -- "${1#old-}" "${@:2}"; fi # the same without the newest change
 if [[ $1 == boat-* ]]; then export LINE_ONLY=river; set -- "seed-${1#boat-}" "${@:2}"; fi
 if [[ $1 == seed-* ]]; then # seed-4-year-sensible-1: a year in the worlds 4, 5 and 6
