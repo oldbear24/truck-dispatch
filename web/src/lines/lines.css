@@ -24,7 +24,7 @@
 .lines-panel .with-icon { display: inline-flex; gap: 0.25rem; align-items: center; margin-bottom: 0.5rem; }
 /* The way to the first money: one line, and the step of now is lit. */
 .first-trip { display: flex; flex-wrap: wrap; gap: 0.375rem; }
-.first-trip li { display: flex; flex: 1 1 auto; gap: 0.5rem; align-items: center; padding: 0.5rem 0.75rem; color: var(--haze); background: var(--well); border: 1px solid var(--line); border-radius: 0.625rem; }
+.first-trip li { display: flex; flex: 1 1 0; gap: 0.5rem; white-space: nowrap; align-items: center; padding: 0.5rem 0.75rem; color: var(--haze); background: var(--well); border: 1px solid var(--line); border-radius: 0.625rem; }
 .first-trip b { display: grid; flex: none; place-items: center; width: 1.625rem; height: 1.625rem; font: 700 1rem/1 var(--plate); background: var(--raised); border-radius: 50%; }
 .first-trip .is-done { color: var(--worn); }
 .first-trip .is-done b { color: var(--ink); background: var(--work); }

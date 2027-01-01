@@ -2,7 +2,7 @@ import type { Line } from './api';
 import { kindOf } from './words';
 
 /** What the player has to do for the first money. */
-const stepsOf = (low: string) => [`Buy a ${low}`, 'Take an order', 'Send trucks for the loads', `Load the ${low}`, 'Wait until it is there', 'Send trucks to the customers'];
+const stepsOf = (low: string) => [`Buy a ${low}`, 'Take an order', 'Bring the loads', `Load the ${low}`, 'Wait for it', 'Deliver the loads'];
 
 /** The next step until the first order has paid, counted from 0. Null when the player knows how it works. */
 export function firstStep({ carriers, orders }: Pick<Line, 'carriers' | 'orders'>): number | null {
