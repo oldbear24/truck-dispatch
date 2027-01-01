@@ -14,6 +14,7 @@ import { Piles } from './Piles';
 import { PlanePicture } from './PlanePicture';
 import { type Choice, chosenLoads, countBy, countOf, fill, pilesAt, strandedAt } from './store';
 import { useQuote } from './useQuote';
+import { lowName } from './words';
 
 interface Props {
   line: Line;
@@ -73,9 +74,9 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const trouble = quote && troubleAtGoal(quote);
   const lands = trouble ? landsOf(trouble) : 100;
   return (
-    <section className="load-train flight-plan" aria-label={`Flight plan for plane ${carrier.number}`} aria-busy={isBusy}>
+    <section className="load-train flight-plan" aria-label={`Flight plan for ${lowName(line.kind, carrier)}`} aria-busy={isBusy}>
       <header>
-        <h2>Flight plan for plane {carrier.number}</h2>
+        <h2>Flight plan for {lowName(line.kind, carrier)}</h2>
         <p className="hint">{stop.name} to {goal.name}{!isAlternate && `, ${kilometres(line.meters)}`}</p>
       </header>
 

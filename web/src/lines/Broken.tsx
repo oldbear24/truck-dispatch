@@ -4,7 +4,7 @@ import { useDecision } from '../hooks/useDecision';
 import { Icon } from '../Icon';
 import { type Carrier, chooseWay, type Emergency, type Line } from './api';
 import { reloadLines } from './useLines';
-import { choiceText, emergencyTitle, isFire, kindOf } from './words';
+import { choiceText, emergencyTitle, isFire } from './words';
 
 /** Something has happened on the way, and the player chooses what to do. */
 export function Broken({ line, carrier, emergency, now }: { line: Line; carrier: Carrier; emergency: Emergency; now: number }) {
@@ -15,7 +15,7 @@ export function Broken({ line, carrier, emergency, now }: { line: Line; carrier:
   const safe = emergency.choices.find((c) => c.id === emergency.safe);
   return (
     <section className="broken" aria-label="A decision">
-      <h3 role="alert"><Icon name="warning" />{emergencyTitle(`${kindOf[line.kind].name} ${carrier.number}`, emergency)}</h3>
+      <h3 role="alert"><Icon name="warning" />{emergencyTitle(line.kind, carrier, emergency)}</h3>
       <p>{isFire(emergency) ? 'Nobody is hurt, and it still flies with the other engine.' : `It stands on its way, ${kilometres(emergency.meters)} from ${line.stops[0].name}.`} All loads are safe. What shall it do?</p>
       <div className="ways">
         {emergency.choices.map((c) => (

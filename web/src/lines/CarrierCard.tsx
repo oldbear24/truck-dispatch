@@ -10,12 +10,12 @@ import { countBy, pilesAt, strandedAt } from './store';
 import { TrainPicture } from './TrainPicture';
 import { reloadLines } from './useLines';
 import { needs } from './waterWords';
-import { endedText, isOpenQuestion, kindOf, stopName } from './words';
+import { endedText, isOpenQuestion, kindOf, lowName, nameOf, stopName } from './words';
 
 /** One train: where it is, what it carries, and the next thing to do with it. */
 export function CarrierCard({ line, carrier, paint, now, isOnPage = false, hasOrders, onOrders }: { line: Line; carrier: Carrier; paint: string; now: number; /** The page is about this one, so its name stands above. */ isOnPage?: boolean; /** The company has taken some that are not finished. */ hasOrders: boolean; /** Shows the open orders. */ onOrders: () => void }) {
   const { run, isBusy, failure } = useDecision(`line-cancel-${carrier.id}`);
-  const { name, low } = kindOf[line.kind];
+  const { low } = kindOf[line.kind];
   const { trip } = carrier;
   const model = line.models.find((m) => m.id === carrier.model);
   const known = new Map(line.orders.flatMap((o) => o.items.map((l) => [l.id, { cargo: o.cargo, isComing: l.state === 'toStop' }] as const)));
@@ -45,7 +45,7 @@ export function CarrierCard({ line, carrier, paint, now, isOnPage = false, hasOr
     <li className="line-card carrier-card">
       <div className="carrier-head">
         <div>
-          {!isOnPage && <h3><Link to={{ panel: 'lines', line: line.id, carrier: carrier.id }} data-choice={`carrier-${carrier.id}`}>{name} {carrier.number}</Link></h3>}
+          {!isOnPage && <h3><Link to={{ panel: 'lines', line: line.id, carrier: carrier.id }} data-choice={`carrier-${carrier.id}`}>{nameOf(line.kind, carrier)}</Link></h3>}
           {!trip && <p>Stands at {stopName(line, carrier.stop)}. {carrier.last?.why && `${endedText(carrier.last, line)} `}{store}{more}.{isBusyUntil && ` It is being repaired until ${clock(isBusyUntil)}.`}</p>}
           {trip && !isAway && <p>Leaves {stopName(line, trip.from)} at <b>{clock(trip.departsAt)}</b>, in {duration(trip.departsAt - now)}, with {load}. It is at {stopName(line, trip.to)} at {clock(trip.arrivesAt)}.{coming > 0 && ` ${coming} of the loads ${coming === 1 ? 'is' : 'are'} still on ${coming === 1 ? 'its' : 'their'} way to the ${low}.`}</p>}
           {trip && isUnloading && <p>Is at {stopName(line, goal)} and is being unloaded. You can load it again from <b>{clock(trip.arrivesAt)}</b>.</p>}
@@ -56,7 +56,7 @@ export function CarrierCard({ line, carrier, paint, now, isOnPage = false, hasOr
             : <p>{goal === trip.to ? 'On its way' : 'Flies'} to {stopName(line, goal)} with {load}{goal !== trip.to && `, and not to ${stopName(line, trip.to)}`}. {isOpenQuestion(broken) ? 'It needs your decision.' : <>It is there at <b>{clock(trip.arrivesAt)}</b>, in {duration(trip.arrivesAt - now)}.{!isPlane && !isMoving && goesOnAt > now && ` It stands still until ${clock(goesOnAt)}.`}</>}</p>)}
         </div>
         <div className="buttons">
-          {!trip && !isBusyUntil && ready + onRoad.length > 0 && <Link {...plan} className="action">{isPlane ? 'Plan a flight' : `Load ${low} ${carrier.number}`}</Link>}
+          {!trip && !isBusyUntil && ready + onRoad.length > 0 && <Link {...plan} className="action">{isPlane ? 'Plan a flight' : `Load ${lowName(line.kind, carrier)}`}</Link>}
           {!trip && !hasOrders && <button type="button" className="action" onClick={onOrders}>Take an order</button>}
           {trip && !isAway && <button type="button" className="plain" aria-disabled={isBusy} onClick={() => { if (!isBusy) void cancel(); }}>{isBusy ? 'One moment…' : `Cancel this trip, ${money(trip.cost)} back`}</button>}
           <Link to={{ panel: 'map', carrier: carrier.id }} className="plain">Show on the map</Link>

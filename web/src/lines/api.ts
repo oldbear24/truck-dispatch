@@ -1,4 +1,5 @@
 import { request } from '../api';
+import type { CarrierLook } from '../garage';
 import type { LngLat } from '../map/style';
 import type { LinePart } from './way';
 
@@ -19,6 +20,8 @@ export interface Line {
   orders: LineOrder[];
   /** The other airport, where a plane lands when it cannot land at its goal. Missing or null for the others. */
   alternate?: LineStop | null;
+  /** What a look costs. Missing on an older server, and then nobody can change it. */
+  looks?: { usual: LineLook; /** For new colours and a new pattern together. */ paint: number; /** An own registration, or null where there is none. */ sign: { price: number; letters: number; of: 'letters' | 'digits' } | null; extras: { id: string; price: number }[] };
   /** Only for a river. */
   water?: LineWater | null;
   /** What does the first and the last kilometres. Missing means trucks. */
@@ -26,7 +29,8 @@ export interface Line {
 }
 export interface LineStop { id: string; place: string; city: string; name: string; at: LngLat }
 export interface CarrierModel { id: string; name: string; price: number; maxLoads: number; maxTonnes: number; emptyTonnes: number; fastKmh: number; slowKmh: number; /** Only for a plane. `emptyTonnes` above is 0 then. */ air?: { emptyTonnes: number; tankKg: number; kgPerMinute: number } | null; /** Only for a boat: how deep it lies when it is empty, and what each centimetre more carries. */ water?: { emptyCm: number; tonnesPerCm: number } | null }
-export interface Carrier { id: number; number: number; model: string; /** Null on the way. */ stop: string | null; trip: CarrierTrip | null; /** It is being repaired until then. */ busyUntil?: number | null; /** How the trip before has ended. */ last?: LastTrip | null }
+export interface Carrier { id: number; number: number; model: string; /** Null on the way. */ stop: string | null; trip: CarrierTrip | null; /** It is being repaired until then. */ busyUntil?: number | null; /** How the trip before has ended. */ last?: LastTrip | null; /** What the player calls it. Null as long as it has only its number. Missing on an older server, like all that follows. */ name?: string | null; /** Its registration, such as "299 204" or "OK-NVT". */ sign?: string; isOwnSign?: boolean; /** The stop where it was bought. */ home?: string; look?: LineLook }
+export interface LineLook { main: string; second: string; scheme: Scheme; extras: string[] }
 /** `why` is null if it came to its goal. With a storm at the start it never left. */
 export interface LastTrip { from: string; to: string; endsAt: string; why: 'fog' | 'storm' | 'engineFire' | 'stormAtStart' | 'lowWaterAtStart' | null; at: number }
 export interface CarrierTrip {
@@ -125,6 +129,36 @@ export interface LineLoad {
   stop?: string | null;
   arrivesAt: number | null;
 }
+
+type Scheme = CarrierLook['scheme'];
+
+export interface LineLifeTrip { id: number; from: string; to: string; endsAt: string; departsAt: number; arrivedAt: number; meters: number; loads: number; tonnes: number; earned: number; cost: number; emergency: string | null; choice: string | null; delayMs: number }
+/** Everything that a train, a plane or a boat has done. */
+export interface LineLife {
+  since: number;
+  boughtFor: number;
+  trips: number;
+  meters: number;
+  /** In game time. */
+  movedMs: number;
+  loads: number;
+  tonnes: number;
+  /** Its share of the orders that are paid, and of those that are not yet. */
+  earned: number;
+  expected: number;
+  /** For trips, emergencies and paint, without what it has cost itself. */
+  spent: number;
+  first: LineLifeTrip | null;
+  heaviest: LineLifeTrip | null;
+  /** The last ten, the newest first. */
+  latest: LineLifeTrip[];
+  bestMonth: { day: number; profit: number; trips: number } | null;
+  /** The oldest first. */
+  diary: { kind: 'bought' | 'firstTrip' | 'trips' | 'km' | 'firstEmergency' | 'longestDelay'; at: number; n: number; what: string | null }[];
+}
+export const getLineLife = (carrier: number) => request<LineLife>(`/api/carriers/${carrier}/life`);
+export const dressCarrier = (carrier: number, name: string | null, look: LineLook, price: number, key: string) => request<unknown>(`/api/carriers/${carrier}/look`, { key, name, look, price });
+export const signCarrier = (carrier: number, text: string, price: number, key: string) => request<unknown>(`/api/carriers/${carrier}/sign`, { key, text, price });
 
 /** Null where the server has no lines, which is so everywhere but in the test game. */
 export async function getLines(): Promise<Lines | null> {

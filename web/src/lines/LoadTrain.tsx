@@ -11,6 +11,7 @@ import { Piles } from './Piles';
 import { type Choice, chosenLoads, countBy, countOf, fill, type Pile, pilesAt } from './store';
 import { TrainPicture } from './TrainPicture';
 import { useQuote } from './useQuote';
+import { lowName } from './words';
 
 /** So many departures stand side by side. */
 const shown = 4;
@@ -50,9 +51,9 @@ export function LoadTrain({ line, carrier, paint, now, onPlanned }: Props) {
   };
   const isHeavy = quote !== null && quote.tonnes > model.maxTonnes;
   return (
-    <section className="load-train" aria-label={`Load train ${carrier.number}`} aria-busy={isBusy}>
+    <section className="load-train" aria-label={`Load ${lowName(line.kind, carrier)}`} aria-busy={isBusy}>
       <header>
-        <h2>Load train {carrier.number}</h2>
+        <h2>Load {lowName(line.kind, carrier)}</h2>
         <p className="hint">{names.city(stop.city)}, {stop.name} to {names.city(goal.city)}, {goal.name}. {kilometres(line.meters)}</p>
       </header>
 

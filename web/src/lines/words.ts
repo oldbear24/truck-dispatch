@@ -23,6 +23,11 @@ export const stages: readonly { state: LineLoad['state']; name: string }[] = [
   { state: 'toCustomer', name: 'On a truck' },
   { state: 'delivered', name: 'Delivered' },
 ];
+/** Its own name, or "Train 1". */
+export const nameOf = (kind: Line['kind'], { name, number }: Pick<Carrier, 'name' | 'number'>): string => name ?? `${kindOf[kind].name} ${number}`;
+/** The same in the middle of a sentence. */
+export const lowName = (kind: Line['kind'], { name, number }: Pick<Carrier, 'name' | 'number'>): string => name ?? `${kindOf[kind].low} ${number}`;
+
 /** What does the first and the last kilometres of a line. */
 export const bringerOf = ({ vehicle }: Pick<Line, 'vehicle'>): 'truck' | 'van' => vehicle ?? 'truck';
 export const stageName = (stage: (typeof stages)[number], line: Pick<Line, 'kind' | 'vehicle'>): string =>
@@ -62,7 +67,7 @@ export function choiceText({ id, endsAt }: Emergency['choices'][number], line: P
   }
 }
 export const isFire = ({ kind }: Pick<Emergency, 'kind'>): boolean => kind === 'engineFire';
-export const emergencyTitle = (name: string, e: Pick<Emergency, 'kind'>): string => (isFire(e) ? `An engine of ${name.toLowerCase()} is on fire` : `${name} has broken down`);
+export const emergencyTitle = (kind: Line['kind'], carrier: Pick<Carrier, 'name' | 'number'>, e: Pick<Emergency, 'kind'>): string => (isFire(e) ? `An engine of ${lowName(kind, carrier)} is on fire` : `${nameOf(kind, carrier)} has broken down`);
 export const isOpenQuestion = (e: Emergency | null | undefined): e is Emergency => !!e && e.chosen === null;
 /** All vehicles that wait for an answer of the player. */
 export const questions = (lines: readonly Line[]): { line: Line; carrier: Carrier; emergency: Emergency }[] =>
@@ -91,12 +96,12 @@ export function lineNews(before: readonly Line[], now: readonly Line[]): Text[] 
     const links = [{ text: 'Have a look', to: { panel: 'lines' as const, line: line.id } }];
     for (const c of line.carriers) {
       const was = old.carriers.find((o) => o.id === c.id);
-      const name = `${kindOf[line.kind].name} ${c.number}`;
+      const name = nameOf(line.kind, c);
       const truck = -1000 - c.id; // away from the numbers of the trucks
       const emergency = c.trip?.emergency;
       const hold = c.trip?.hold;
       if (isOpenQuestion(emergency) && !was?.trip?.emergency) {
-        news.push({ truck, title: emergencyTitle(name, emergency), detail: `${isFire(emergency) ? 'Nobody is hurt. ' : ''}It needs your decision until ${clock(emergency.decideUntil)}.`, isBad: true, links });
+        news.push({ truck, title: emergencyTitle(line.kind, c, emergency), detail: `${isFire(emergency) ? 'Nobody is hurt. ' : ''}It needs your decision until ${clock(emergency.decideUntil)}.`, isBad: true, links });
       } else if (hold?.kind === 'shallow') {
         if (!was?.trip?.hold) news.push({ truck, title: `${name} lies too deep for the water`, detail: `A second boat takes over what is too much. It goes on at ${clock(hold.until)}.`, links });
       } else if (hold && !was?.trip?.hold) {

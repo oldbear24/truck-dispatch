@@ -12,6 +12,7 @@ import { Piles } from './Piles';
 import { type Choice, chosenLoads, countBy, fill, type Pile, pilesAt } from './store';
 import { useQuote } from './useQuote';
 import { becauseText, changeText, lastToLeave, levelName, needs, riverTexts, sureText } from './waterWords';
+import { lowName } from './words';
 
 interface Props {
   line: Line;
@@ -56,9 +57,9 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const fillTo = (maxTonnes: number) => setChoice(fill(piles, { maxLoads: model.maxLoads, maxTonnes, emptyTonnes: 0 }, closesAt));
   const safe = quote?.water?.safeTonnes;
   return (
-    <section className="load-train boat-plan" aria-label={`Load boat ${carrier.number}`} aria-busy={isBusy}>
+    <section className="load-train boat-plan" aria-label={`Load ${lowName(line.kind, carrier)}`} aria-busy={isBusy}>
       <header>
-        <h2>Load boat {carrier.number}</h2>
+        <h2>Load {lowName(line.kind, carrier)}</h2>
         <p className="hint">{names.city(stop.city)}, {stop.name} to {names.city(goal.city)}, {goal.name}. {kilometres(line.meters)}, {line.stops[0] === stop ? 'with the current' : 'against the current'}</p>
       </header>
 

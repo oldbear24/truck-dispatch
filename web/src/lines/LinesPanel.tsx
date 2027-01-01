@@ -19,7 +19,7 @@ import { LoadTrain } from './LoadTrain';
 import { DoneLine, Offer, OrderCard } from './Order';
 import { rowsOf } from './store';
 import { reloadLines } from './useLines';
-import { kindOf, linesName, questions, stateText } from './words';
+import { kindOf, linesName, nameOf, questions, stateText } from './words';
 
 interface Props { address: Address; lines: Lines; /** The name of the own one. */ company: string; fleet: Truck[]; balance: number | null; paint: string; now: number }
 
@@ -36,7 +36,7 @@ export function LinesPanel({ address, lines, company, fleet, balance, paint, now
         {questions(lines.lines).map((q) => <Broken key={`${q.carrier.id}-${q.emergency.at}`} {...q} now={now} />)}
         {line && carrier && (
           <div className="load-page" tabIndex={-1}>
-            <Link to={{ panel: 'lines', line: line.id, carrier: carrier.id }} className="quiet with-icon"><Icon name="back" />{kindOf[line.kind].name} {carrier.number}</Link>
+            <Link to={{ panel: 'lines', line: line.id, carrier: carrier.id }} className="quiet with-icon"><Icon name="back" />{nameOf(line.kind, carrier)}</Link>
             {line.kind === 'plane'
               ? <FlightPlan key={carrier.id} line={line} carrier={carrier} paint={paint} now={now} onPlanned={onPlanned} />
               : line.kind === 'boat' ? <BoatPlan key={carrier.id} line={line} carrier={carrier} paint={paint} now={now} onPlanned={onPlanned} />
