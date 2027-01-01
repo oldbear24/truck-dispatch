@@ -75,6 +75,8 @@ export class OwnTrains {
   /** How much higher the bridge of a boat is than without freight. */
   lift = 0;
   private ride = new Ride();
+  /** The height of the land below the one that is ridden, as it was known last. */
+  private known: { of: string; high: number } | null = null;
   private moorings = new Map<string, Mooring>();
   private others: Others;
   /** How far the cranes are from each stop, in metres along the line. */
@@ -142,6 +144,12 @@ export class OwnTrains {
       model.group.matrixWorldNeedsUpdate = true;
       model.setLamps(lamps);
     };
+    // On a slow device, its land can come late. Then it goes on at the last height, because without a place the seat would be lost for good.
+    const groundOf = (id: string, high: number | null): number | null => {
+      if (id !== this.ridden) return high;
+      if (high !== null) this.known = { of: id, high };
+      return high ?? (this.known?.of === id ? this.known.high : null);
+    };
     let shades = 0;
     const rows = new Map<string, number>();
     const spots: { x: number; z: number }[] = [];
@@ -169,7 +177,7 @@ export class OwnTrains {
           const way1 = isBack !== isPushed ? -1 : 1;
           return Math.atan2((-(b.z - a.z) / long) * way1, ((b.x - a.x) / long) * way1);
         };
-        const ground = heightAt(here.x, here.z);
+        const ground = groundOf(`${kind} ${id}`, heightAt(here.x, here.z));
         if (ground === null) continue;
         const reach = way.isGround ? 9 : kind === 'boat' ? 60 : 250;
         const turn = dirAt(now, reach);
@@ -219,7 +227,7 @@ export class OwnTrains {
         const placeOn = (meters: number, half: number): Matrix4 | null => {
           if (meters < half || meters > way.meters - half) return null;
           const [a, b] = [onTrack(meters + ahead * half), onTrack(meters - ahead * half)];
-          const [ya, yb] = [a, b].map((p) => deckAt(p.x, p.z) ?? heightAt(p.x, p.z)) as [number | null, number | null];
+          const [ya, yb] = [a, b].map((p) => groundOf(`train ${id}`, deckAt(p.x, p.z) ?? heightAt(p.x, p.z))) as [number | null, number | null];
           const long = Math.hypot(a.x - b.x, a.z - b.z);
           if (ya === null || yb === null || long < 0.5) return null;
           const [dx, dz] = [(a.x - b.x) / long, (a.z - b.z) / long];
@@ -257,7 +265,7 @@ export class OwnTrains {
       for (let far = 25; far < soon + 25 && soon > 1; far += 25) spots.push(at(cars[0]! + ahead * (engineLong / 2 + far)));
       const placeOn = (meters: number, half: number): Matrix4 | null => {
         const [a, b] = [at(meters + ahead * half), at(meters - ahead * half)];
-        const [ya, yb] = [a, b].map((p) => deckAt(p.x, p.z) ?? heightAt(p.x, p.z)) as [number | null, number | null];
+        const [ya, yb] = [a, b].map((p) => groundOf(`train ${id}`, deckAt(p.x, p.z) ?? heightAt(p.x, p.z))) as [number | null, number | null];
         if (ya === null || yb === null) return null;
         const long = Math.hypot(a.x - b.x, a.z - b.z);
         if (long < 0.5) return null;
