@@ -212,3 +212,5 @@
 .line-freight .first-trip { display: grid; grid-template-columns: repeat(3, 1fr); }
 .of-lines { margin-top: 0.75rem; }
 .of-lines > summary { cursor: pointer; }
+/* An order pays more than a load, so its price needs more room */
+.board.of-orders li > * { grid-template-columns: 1fr auto minmax(5.25rem, max-content); }

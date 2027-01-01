@@ -48,7 +48,7 @@ export function LineFreight({ lines, line, chosen, fleet, now, tabs }: Props) {
       {taken.length > 0 && (
         <section className="market own-orders" aria-label="Your orders">
           <header><h3>Your orders</h3></header>
-          <ul className="board">{taken.map((o) => <li key={o.id}><Row line={line} order={o} now={now} chosen={chosen} /></li>)}</ul>
+          <ul className="board of-orders">{taken.map((o) => <li key={o.id}><Row line={line} order={o} now={now} chosen={chosen} /></li>)}</ul>
         </section>
       )}
       <div {...hold}>
@@ -63,7 +63,7 @@ export function LineFreight({ lines, line, chosen, fleet, now, tabs }: Props) {
               </header>
               {offers.length === 0
                 ? <p className="hint">There is no order at the moment. New ones come all day.</p>
-                : <ul className="board">{offers.map((o) => <li key={o.id}><Row line={line} order={o} now={now} chosen={chosen} isGone={!line.offers.some((x) => x.id === o.id)} /></li>)}</ul>}
+                : <ul className="board of-orders">{offers.map((o) => <li key={o.id}><Row line={line} order={o} now={now} chosen={chosen} isGone={!line.offers.some((x) => x.id === o.id)} /></li>)}</ul>}
             </section>
           );
         })}
