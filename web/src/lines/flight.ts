@@ -41,6 +41,9 @@ export function circleAt([lon, lat]: LngLat, [dx, dy]: readonly [number, number]
   return { ...wayOf(points, 2 * Math.PI * radius), inAir: [true, true] };
 }
 
+/** Whether a part is the time on the ground at the end of a flight. */
+const isStand = ({ off }: LinePart, isLast: boolean): boolean => isLast && !!off && metersBetween(off.from, off.to) < 1;
+
 /** Which way a plane flies now, and how far it is on it. Mostly that is its line, but it can also circle, or fly straight to another airport. */
 export function flightOf(parts: readonly LinePart[], line: Way, isBack: boolean, now: number): { way: Way; meters: number; isBack: boolean } {
   const i = parts.findLastIndex((p) => p.startsAt <= now);
@@ -48,15 +51,25 @@ export function flightOf(parts: readonly LinePart[], line: Way, isBack: boolean,
   const on = { way: line, meters: metersAt(parts, now), isBack };
   if (!part) return on;
   const share = Math.max(0, Math.min(1, (now - part.startsAt) / Math.max(1, part.endsAt - part.startsAt)));
+  // Only whole circles, so that it goes on from where it came.
+  const circle = (at: LngLat, to: LngLat) => {
+    const way = circleAt(at, [to[0] - at[0], to[1] - at[1]]);
+    const times = Math.max(1, Math.round((part.endsAt - part.startsAt) / circles));
+    return { way, meters: ((share * times) % 1) * way.meters, isBack: false };
+  };
+  const isLast = i === parts.length - 1;
+  if (part.off && metersBetween(part.off.from, part.off.to) < 1) {
+    // A flight from Brno has no line below it, so its stays are only a point. At the end, it stands there.
+    const [lon, lat] = part.off.to;
+    const came = parts[i - 1]?.off?.from ?? [lon - 0.02, lat];
+    if (isLast || now >= part.endsAt) return { way: wayOf([[lon, lat], [lon + 0.02, lat]], 1400), meters: 0, isBack: false };
+    return circle([lon, lat], [2 * lon - came[0], 2 * lat - came[1]]);
+  }
   if (part.off) {
     const meters = metersBetween(part.off.from, part.off.to);
-    return { way: { ...wayOf([part.off.from, part.off.to], meters), inAir: [i > 0, i < parts.length - 1] }, meters: meters * share, isBack: false };
+    return { way: { ...wayOf([part.off.from, part.off.to], meters), inAir: [i > 0, !isLast && !isStand(parts[i + 1]!, i + 1 === parts.length - 1)] }, meters: meters * share, isBack: false };
   }
   // After the last part, it stands.
-  if (part.fromMeters !== part.toMeters || now >= part.endsAt || i === 0 || i === parts.length - 1) return on;
-  const [a, b] = [placeAt(line, part.fromMeters), placeAt(line, part.fromMeters + (isBack ? -400 : 400))];
-  const way = circleAt(a, [b[0] - a[0], b[1] - a[1]]);
-  // Only whole circles, so that it goes on from where it came.
-  const times = Math.max(1, Math.round((part.endsAt - part.startsAt) / circles));
-  return { way, meters: ((share * times) % 1) * way.meters, isBack: false };
+  if (part.fromMeters !== part.toMeters || now >= part.endsAt || i === 0 || isLast) return on;
+  return circle(placeAt(line, part.fromMeters), placeAt(line, part.fromMeters + (isBack ? -400 : 400)));
 }

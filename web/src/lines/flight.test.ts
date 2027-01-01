@@ -68,4 +68,18 @@ describe('a plane that does not only follow its line', () => {
     expect(flightOf(parts, line, false, 500)).toMatchObject({ way: line, meters: 126_500 });
     expect(flightOf([], line, true, 5)).toMatchObject({ way: line, meters: 0, isBack: true });
   });
+  it('circles away from its line, too, lands elsewhere and stays there while it is unloaded', () => {
+    const near: [number, number] = [16.62, 48.3];
+    const goal: [number, number] = [16.58, 48.11];
+    const flight = [
+      { startsAt: 0, endsAt: 1000, fromMeters: 0, toMeters: 0, off: { from: brno, to: near } }, { startsAt: 1000, endsAt: 43_000, fromMeters: 0, toMeters: 0, off: { from: near, to: near } },
+      { startsAt: 43_000, endsAt: 50_000, fromMeters: 0, toMeters: 0, off: { from: near, to: goal } }, { startsAt: 50_000, endsAt: 60_000, fromMeters: 0, toMeters: 0, off: { from: goal, to: goal } },
+    ];
+    const spot = (now: number) => { const f = flightOf(flight, line, false, now); return placeAt(f.way, f.meters); };
+    const high = (now: number) => { const f = flightOf(flight, line, false, now); return heightAt(f.way, f.meters); };
+    for (const edge of [1000, 43_000, 50_000]) expect(far(spot(edge - 1), spot(edge + 1)), String(edge)).toBeLessThan(300);
+    expect(far(spot(22_000), near)).toBeGreaterThan(5000);
+    expect([0, 1, 1001, 22_000, 43_001, 49_999, 55_000, 99_000].map((t) => Math.round(high(t) / cruise))).toEqual([0, 0, 1, 1, 1, 0, 0, 0]);
+    expect(far(spot(99_000), goal)).toBeLessThan(1);
+  });
 });

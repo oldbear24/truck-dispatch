@@ -20,6 +20,9 @@ const paints: Readonly<Record<string, string>> = {
   plants: '#4e9a5b', salt: '#f3f5f7',
   parcels: '#c98a1b', dairy: '#cfe6f2', sea_goods: '#2b4c7e', building_material: '#a4503a', cooled_food: '#6fae3f',
   potatoes: '#9b7b3c', heating_material: '#6b2f2a',
+  // For vans and planes. None is yellow or orange, because the fuel in the flight plan is.
+  small_parcels: '#5b8def', flowers: '#e27bb1', medicine: '#e9f1f4', tools: '#7f8f9c', spare_parts: '#3fa37a',
+  bread: '#a9744f', ship_supplies: '#31588f',
 };
 /** For one that is new, so that it always gets the same. */
 const others = ['#c9402f', '#2f6fb0', '#e08a2c', '#3f8f5a', '#7a4b8c', '#4f8f95'] as const;
