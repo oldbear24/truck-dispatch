@@ -39,18 +39,24 @@ export class Grid {
 
   /** A line with a width. */
   line(points: Points, reach: number, value: number): void {
-    const { cell, wide, cells } = this;
     for (let i = 2; i < points.length; i += 2) {
       const [ax, az, bx, bz] = [points[i - 2]!, points[i - 1]!, points[i]!, points[i + 1]!];
-      const [dx, dz] = [bx - ax, bz - az];
-      const long = dx * dx + dz * dz || 1;
-      const [a0, a1] = [Math.max(0, Math.floor((Math.min(ax, bx) - reach) / cell)), Math.min(wide - 1, Math.floor((Math.max(ax, bx) + reach) / cell))];
-      const [b0, b1] = [Math.max(0, Math.floor((Math.min(az, bz) - reach) / cell)), Math.min(wide - 1, Math.floor((Math.max(az, bz) + reach) / cell))];
-      for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) {
-        const [x, z] = [(a + 0.5) * cell - ax, (b + 0.5) * cell - az];
-        const t = Math.max(0, Math.min(1, (x * dx + z * dz) / long));
-        if ((x - dx * t) ** 2 + (z - dz * t) ** 2 < reach * reach) cells[b * wide + a] = value;
-      }
+      // Only the cells in the box around a piece are looked at. Around a long slanted line, nearly all of them would be far away from it.
+      const count = Math.max(1, Math.round(Math.min(Math.abs(bx - ax), Math.abs(bz - az)) / (reach * 2 + 30)));
+      for (let n = 0; n < count; n++) this.piece(ax + ((bx - ax) * n) / count, az + ((bz - az) * n) / count, ax + ((bx - ax) * (n + 1)) / count, az + ((bz - az) * (n + 1)) / count, reach, value);
+    }
+  }
+
+  private piece(ax: number, az: number, bx: number, bz: number, reach: number, value: number): void {
+    const { cell, wide, cells } = this;
+    const [dx, dz] = [bx - ax, bz - az];
+    const long = dx * dx + dz * dz || 1;
+    const [a0, a1] = [Math.max(0, Math.floor((Math.min(ax, bx) - reach) / cell)), Math.min(wide - 1, Math.floor((Math.max(ax, bx) + reach) / cell))];
+    const [b0, b1] = [Math.max(0, Math.floor((Math.min(az, bz) - reach) / cell)), Math.min(wide - 1, Math.floor((Math.max(az, bz) + reach) / cell))];
+    for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) {
+      const [x, z] = [(a + 0.5) * cell - ax, (b + 0.5) * cell - az];
+      const t = Math.max(0, Math.min(1, (x * dx + z * dz) / long));
+      if ((x - dx * t) ** 2 + (z - dz * t) ** 2 < reach * reach) cells[b * wide + a] = value;
     }
   }
 

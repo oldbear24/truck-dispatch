@@ -6,6 +6,7 @@ import { type Box, type Points } from '../ride/tiles';
 import { addRaised, deckOf, holeOf } from './bridges';
 import { addCrossing, postOf } from './crossings';
 import type { GateAt, Track } from './trains';
+import { addJet, addTower, paintAirfield } from './airfields';
 import type { Site } from './yards';
 import { Grid } from './grid';
 import { addBuilding, addCar, addHouse, addWagon } from './houses';
@@ -104,6 +105,9 @@ export class TileMaker {
     for (const [way, edges] of this.town.raised) if (touches(reach(way.box, 5), box)) addRaised(to, way, widthOf[way.kind], edges, box, (x, z) => this.highAt(x, z), isNear, (x, z, dx, dz, most) => this.roomBeside(x, z, dx, dz, most));
     if (isNear) for (const crossing of this.town.crossings) addCrossing(to, crossing, box, landAt);
     for (const wagon of this.town.wagons) if (wagon.x >= box[0] && wagon.x < box[2] && wagon.z >= box[1] && wagon.z < box[3]) addWagon(to, wagon, landAt(wagon.x, wagon.z));
+    const isIn = ({ x, z }: { x: number; z: number }) => x >= box[0] && x < box[2] && z >= box[1] && z < box[3];
+    for (const jet of this.town.airfield?.jets ?? []) if (isIn(jet)) addJet(to, jet, landAt(jet.x, jet.z));
+    for (const tower of this.town.airfield?.towers ?? []) if (isIn(tower)) addTower(to, tower.x, tower.z, landAt(tower.x, tower.z));
     const solid = to.build();
     for (let i = 0; i < solid.position.length; i += 3) { solid.position[i] = solid.position[i]! - x0; solid.position[i + 2] = solid.position[i + 2]! - z0; }
     return { size, heights, solid, trees: this.treesIn(box, landAt) };
@@ -143,7 +147,7 @@ export class TileMaker {
 
   /** Large trees come first in a list, so that from far away one can draw only its beginning. */
   private treesIn(box: Box, landAt: (x: number, z: number) => number): Trees {
-    const { taken } = this.town;
+    const { taken, airfield } = this.town;
     const [fir, leafy]: [number[][], number[][]] = [[], []];
     const spread = (apart: number, seed: number, see: (x: number, z: number, luck: number, shade: number) => void) => {
       for (let a = Math.floor(box[0] / apart); a <= box[2] / apart; a++) for (let b = Math.floor(box[1] / apart); b <= box[3] / apart; b++) {
@@ -151,7 +155,7 @@ export class TileMaker {
         if (x >= box[0] && x < box[2] && z >= box[1] && z < box[3]) see(x, z, chance(a, b, seed + 2), chance(a, b, seed + 3));
       }
     };
-    const isFree = (x: number, z: number, room: number) => taken.at(x, z) === 0 && taken.at(x + room, z) === 0 && taken.at(x - room, z) === 0 && taken.at(x, z + room) === 0 && taken.at(x, z - room) === 0;
+    const isFree = (x: number, z: number, room: number) => airfield?.quiet.at(x, z) !== 1 && taken.at(x, z) === 0 && taken.at(x + room, z) === 0 && taken.at(x - room, z) === 0 && taken.at(x, z + room) === 0 && taken.at(x, z - room) === 0;
     const add = (to: number[][], x: number, z: number, wide: number, high: number, shade: number) => to.push([x - box[0], landAt(x, z), z - box[1], wide, high, shade]);
     spread(12.5, 11, (x, z, luck, shade) => {
       const ground = this.groundAt(x, z);
@@ -166,6 +170,7 @@ export class TileMaker {
       const ground = this.groundAt(x, z);
       const part = ground === 'park' ? 0.34 : ground === 'homes' ? 0.42 : ground === 'school' ? 0.25 : ground === 'none' ? 0.12 : ground === 'shops' || ground === 'works' ? 0.05 : ground === 'meadow' ? 0.035 : 0;
       // High up in the mountains, no tree grows any more.
+      if ((ground === 'meadow' || ground === 'none') && airfield?.quiet.at(x, z)) return;
       if (luck > part || !isFree(x, z, 2.6) || landAt(x, z) > (1950 + 200 * shade) * steeper) return;
       const more = ground === 'homes' ? 0.55 + 0.5 * shade : 0.8 + 0.5 * shade;
       if (shade > 0.86) add(fir, x, z, 6 * more, 13 * more, luck * 2);
@@ -181,7 +186,7 @@ export class TileMaker {
         for (let s = 6; s < long; s += 13) for (const side of [1, -1]) {
           const [x, z] = [ax + ((bx - ax) * s) / long - ((bz - az) / long) * out * side, az + ((bz - az) * s) / long + ((bx - ax) / long) * out * side];
           const luck = chance(x * 3, z * 3, 57);
-          if (x < box[0] || z < box[1] || x >= box[2] || z >= box[3] || luck > 0.3 || taken.at(x, z) !== 0 || landAt(x, z) > 1750 * steeper) continue;
+          if (x < box[0] || z < box[1] || x >= box[2] || z >= box[3] || luck > 0.3 || taken.at(x, z) !== 0 || airfield?.quiet.at(x, z) === 1 || landAt(x, z) > 1750 * steeper) continue;
           add(leafy, x, z, 6 + 8 * luck, 7 + 10 * luck, (luck * 7) % 1);
         }
       }
@@ -319,6 +324,7 @@ export class TileMaker {
     for (const { points } of circuits) stroke(points, 46, 'rgba(206,193,158,0.55)');
     for (const { points } of circuits) { stroke(points, 17.5, '#eceae4'); c.lineCap = 'butt'; stroke(points, 17.5, '#c23b30', [4, 4]); c.lineCap = 'round'; }
     for (const { points } of of('raceway')) stroke(points, circuits.length ? 14 : 8, '#5d6267');
+    if (this.town.airfield) paintAirfield(c, this.town.airfield, this.tile.areas.filter((a) => a.ground === 'airfield').map((a) => a.rings), isFine);
     const order: WayKind[] = ['street', 'ramp', 'tertiary', 'secondary', 'primary', 'trunk', 'motorway'];
     const isTownAt = (points: Points) => { const k = Math.floor(points.length / 4) * 2; return ['homes', 'shops', 'works', 'school'].includes(this.groundAt(points[k]!, points[k + 1]!)); };
     // All edges come first, so that no road has a line across it at a junction.

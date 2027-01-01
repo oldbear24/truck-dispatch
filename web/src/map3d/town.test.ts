@@ -8,7 +8,7 @@ import { createTown, doMeet, type Lot, rectangle } from './town';
 const boxOf = (p: Points): Building['box'] => { const [x, z] = [0, 1].map((k) => [...p].filter((_, i) => i % 2 === k)) as [number[], number[]]; return [Math.min(...x), Math.min(...z), Math.max(...x), Math.max(...z)]; };
 const street = (...points: number[]): Way => ({ kind: 'street', points: points as unknown as Points, box: boxOf(points as unknown as Points), isBridge: false, isTunnel: false, isOneWay: false, isSiding: false });
 const hall = (x: number, z: number, wide: number, deep: number, turn = 0): Building => { const ring = rectangle(x, z, turn, wide, deep); return { rings: [ring], box: boxOf(ring), high: 8, area: wide * deep }; };
-const tileWith = (ways: Way[], buildings: Building[]): Tile => ({ size: 2000, areas: [], ways, buildings, places: [] });
+const tileWith = (ways: Way[], buildings: Building[]): Tile => ({ size: 2000, areas: [], ways, buildings, places: [], towers: [] });
 const lot = (size: YardSize, x = 1000, z = 1000, id = '1'): Lot => ({ id, kind: `yard-${size}`, x, z });
 
 describe('two shapes', () => {

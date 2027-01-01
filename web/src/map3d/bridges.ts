@@ -32,7 +32,7 @@ export function mend(tile: Tile): void {
   const large = tile.ways.filter((w) => w.kind === 'motorway' && !w.isBridge && !w.isTunnel);
   if (!large.length) return;
   tile.ways = tile.ways.flatMap((way) => {
-    if (way.isBridge || way.isTunnel || isLarge(way) || isWet(way) || way.kind === 'track' || way.kind === 'path') return [way];
+    if (way.isBridge || way.isTunnel || isLarge(way) || isWet(way) || way.kind === 'track' || way.kind === 'path' || way.kind === 'runway' || way.kind === 'taxiway') return [way];
     const { points } = way;
     const along = [0];
     for (let i = 2; i < points.length; i += 2) along.push(along.at(-1)! + Math.hypot(points[i]! - points[i - 2]!, points[i + 1]! - points[i - 1]!));
@@ -67,7 +67,7 @@ const cellOf = (x: number, z: number) => Math.floor(x / 24) * 100_003 + Math.flo
 
 /** All roads and railways with a part above the land. */
 export function raise(tile: Tile): Map<Way, Edge[]> {
-  const lines = tile.ways.filter((w) => !isWet(w) && w.kind !== 'track' && w.kind !== 'tram' && w.kind !== 'path' && w.kind !== 'raceway');
+  const lines = tile.ways.filter((w) => !isWet(w) && w.kind !== 'track' && w.kind !== 'tram' && w.kind !== 'path' && w.kind !== 'raceway' && w.kind !== 'runway' && w.kind !== 'taxiway');
   const heights = new Map<Way, number>();
   const crossings: { way: Way; x: number; z: number }[] = [];
   // Large ones come first. A bridge over a bridge is higher than that one.

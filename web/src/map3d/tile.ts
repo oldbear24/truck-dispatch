@@ -6,27 +6,27 @@ import { boxOf, type Box, type Points, thin } from '../ride/tiles';
 
 // What the background map knows about one of its tiles, in real metres from the tile's corner in the north west: X to the east, Z to the south.
 
-export type Ground = 'none' | 'homes' | 'works' | 'shops' | 'school' | 'field' | 'meadow' | 'park' | 'scrub' | 'forest' | 'sand' | 'paved' | 'rails' | 'ice' | 'water';
+export type Ground = 'none' | 'airfield' | 'homes' | 'works' | 'shops' | 'school' | 'field' | 'meadow' | 'park' | 'scrub' | 'forest' | 'sand' | 'paved' | 'rails' | 'ice' | 'water';
 /** In the order in which they lie on top of each other. The place in this list is also their number in a grid. */
-export const grounds: readonly Ground[] = ['none', 'homes', 'works', 'shops', 'school', 'field', 'meadow', 'park', 'sand', 'paved', 'rails', 'scrub', 'forest', 'ice', 'water'];
-export type WayKind = 'motorway' | 'trunk' | 'primary' | 'secondary' | 'tertiary' | 'street' | 'ramp' | 'track' | 'path' | 'raceway' | 'rail' | 'tram' | 'river' | 'stream';
+export const grounds: readonly Ground[] = ['none', 'airfield', 'homes', 'works', 'shops', 'school', 'field', 'meadow', 'park', 'sand', 'paved', 'rails', 'scrub', 'forest', 'ice', 'water'];
+export type WayKind = 'motorway' | 'trunk' | 'primary' | 'secondary' | 'tertiary' | 'street' | 'ramp' | 'track' | 'path' | 'raceway' | 'runway' | 'taxiway' | 'rail' | 'tram' | 'river' | 'stream';
 
 export interface Area { ground: Ground; rings: Points[]; box: Box; shade: number }
-export interface Way { kind: WayKind; points: Points; box: Box; isBridge: boolean; isTunnel: boolean; isOneWay: boolean; isSiding: boolean }
+export interface Way { kind: WayKind; points: Points; box: Box; isBridge: boolean; isTunnel: boolean; isOneWay: boolean; isSiding: boolean; /** Of a runway, such as "06/24". */ name?: string }
 /** Only the large ones are in the map, with their real outline. */
 export interface Building { rings: Points[]; box: Box; high: number; area: number }
 export interface Place { name: string; people: number; isPart: boolean; x: number; z: number }
-export interface Tile { size: number; areas: Area[]; ways: Way[]; buildings: Building[]; places: Place[] }
+export interface Tile { size: number; areas: Area[]; ways: Way[]; buildings: Building[]; places: Place[]; /** Of airports, and others. */ towers: { x: number; z: number }[] }
 
 const groundOf: Record<string, Ground> = {
   residential: 'homes', industrial: 'works', commercial: 'shops', retail: 'shops', school: 'school', kindergarten: 'school', university: 'school', college: 'school', hospital: 'school',
   farmland: 'field', orchard: 'park', vineyard: 'field', meadow: 'meadow', grass: 'meadow', grassland: 'meadow', village_green: 'park', recreation_ground: 'park', park: 'park', garden: 'park', golf_course: 'park',
-  cemetery: 'park', allotments: 'park', pitch: 'meadow', wetland: 'scrub', scrub: 'scrub', heath: 'scrub', forest: 'forest', wood: 'forest', railway: 'rails', runway: 'paved', pedestrian: 'paved', platform: 'paved',
+  cemetery: 'park', allotments: 'park', pitch: 'meadow', wetland: 'scrub', scrub: 'scrub', heath: 'scrub', forest: 'forest', wood: 'forest', railway: 'rails', runway: 'paved', taxiway: 'paved', apron: 'paved', aerodrome: 'airfield', pedestrian: 'paved', platform: 'paved',
   parking: 'paved', sand: 'sand', beach: 'sand', bare_rock: 'sand', quarry: 'sand', scree: 'sand', glacier: 'ice',
 };
 const wayOf: Record<string, WayKind> = {
   motorway: 'motorway', trunk: 'trunk', primary: 'primary', secondary: 'secondary', tertiary: 'tertiary', residential: 'street', unclassified: 'street', living_street: 'street', motorway_link: 'ramp',
-  trunk_link: 'ramp', primary_link: 'ramp', secondary_link: 'ramp', tertiary_link: 'ramp', track: 'track', raceway: 'raceway', pedestrian: 'path', rail: 'rail', tram: 'tram', light_rail: 'rail',
+  trunk_link: 'ramp', primary_link: 'ramp', secondary_link: 'ramp', tertiary_link: 'ramp', track: 'track', raceway: 'raceway', runway: 'runway', taxiway: 'taxiway', pedestrian: 'path', rail: 'rail', tram: 'tram', light_rail: 'rail',
 };
 const waterKinds = { river: 1, stream: 1 };
 const waterOf: Record<string, WayKind> = { river: 'river', canal: 'river', stream: 'stream' };
@@ -42,7 +42,7 @@ const clean = (ring: Points): Points => ring.filter((_, i) => { const k = i & ~1
 
 export function decode(bytes: ArrayBuffer, size: number): Tile {
   const { layers } = new VectorTile(new PbfReader(new Uint8Array(bytes)));
-  const tile: Tile = { size, areas: [], ways: [], buildings: [], places: [] };
+  const tile: Tile = { size, areas: [], ways: [], buildings: [], places: [], towers: [] };
   const read = (name: string, see: (f: VectorTileFeature, points: (ring: { x: number; y: number }[]) => Points) => void) => {
     const layer = layers[name];
     if (!layer) return;
@@ -53,7 +53,7 @@ export function decode(bytes: ArrayBuffer, size: number): Tile {
   const addWay = (kind: WayKind, points: Points, p: Record<string, unknown>) => {
     // Roads keep all of their corners, because other roads begin there.
     const line = kind in waterKinds ? thin(points, 0.8) : points;
-    if (line.length >= 4) tile.ways.push({ kind, points: line, box: boxOf(line), isBridge: Boolean(p.is_bridge), isTunnel: Boolean(p.is_tunnel ?? p.tunnel), isOneWay: Boolean(p.oneway), isSiding: Boolean(p.service) });
+    if (line.length >= 4) tile.ways.push({ kind, points: line, box: boxOf(line), isBridge: Boolean(p.is_bridge), isTunnel: Boolean(p.is_tunnel ?? p.tunnel), isOneWay: Boolean(p.oneway), isSiding: Boolean(p.service), ...(kind === 'runway' && p.ref ? { name: String(p.ref) } : {}) });
   };
 
   for (const name of ['landuse', 'water']) read(name, (f, points) => {
@@ -87,6 +87,11 @@ export function decode(bytes: ArrayBuffer, size: number): Tile {
     if (!name || !['locality', 'neighbourhood', 'macrohood'].includes(String(kind))) return;
     const [x, z] = points(f.loadGeometry()[0]!) as [number, number];
     tile.places.push({ name: String(name), people: Number(population) || 0, isPart: kind !== 'locality', x, z });
+  });
+  read('pois', (f, points) => {
+    if (f.properties.kind !== 'tower' || f.type !== 1) return;
+    const [x, z] = points(f.loadGeometry()[0]!) as [number, number];
+    if (x >= 0 && z >= 0 && x < size && z < size) tile.towers.push({ x, z });
   });
   mend(tile);
   return tile;
