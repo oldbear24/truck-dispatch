@@ -96,7 +96,7 @@ func (w LineWay) Mode(id string) (WayMode, bool) {
 var (
 	trainWay = LineWay{
 		HasOthers: true,
-		Modes:     []WayMode{{ID: "express", Price: 250 * Euro, Speed: 1, Energy: 1}, {ID: UsualMode, Speed: 1, Energy: 1, Passes: 1}, {ID: "goods", Price: -200 * Euro, Speed: 1, Energy: 1, Passes: 2}},
+		Modes:     []WayMode{{ID: "express", Price: 110 * Euro, Speed: 1, Energy: 1}, {ID: UsualMode, Speed: 1, Energy: 1, Passes: 1}, {ID: "goods", Price: -40 * Euro, Speed: 1, Energy: 1, Passes: 2}},
 		Spots:     []WaySpot{{Name: "Lovosice", Meters: 100_300}, {Name: "Děčín", Meters: 143_600}, {Name: "Dresden", Meters: 205_700}, {Name: "Berlin", Meters: 384_800}, {Name: "Stendal", Meters: 489_900}, {Name: "Ludwigslust", Meters: 587_700}, {Name: "Büchen", Meters: 656_600}},
 		Sides:     []WaySpot{{Name: "Elsterwerda", Meters: 259_000}, {Name: "Doberlug-Kirchhain", Meters: 280_200}, {Name: "Luckau-Uckro", Meters: 305_600}, {Name: "Baruth", Meters: 331_600}, {Name: "Rathenow", Meters: 454_700}},
 	}
@@ -107,7 +107,7 @@ var (
 	}
 	boatWay = LineWay{
 		HasOthers: true,
-		Modes:     []WayMode{{ID: "slow", Speed: 0.9, Energy: 0.64}, {ID: UsualMode, Speed: 1, Energy: 1}, {ID: "fast", Speed: 1.12, Energy: 1.5}},
+		Modes:     []WayMode{{ID: "slow", Speed: 0.93, Energy: 0.61}, {ID: UsualMode, Speed: 1, Energy: 1}, {ID: "fast", Speed: 1.1, Energy: 1.6}},
 		Spots:     []WaySpot{{Name: "Meissen", Meters: 21_600}, {Name: "Riesa", Meters: 47_000}, {Name: "Torgau", Meters: 94_900}, {Name: "Wittenberg", Meters: 154_700}, {Name: "Rosslau", Meters: 196_700}, {Name: "Aken", Meters: 214_900}, {Name: "Barby", Meters: 232_300}},
 	}
 )

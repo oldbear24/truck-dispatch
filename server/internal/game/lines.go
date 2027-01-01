@@ -166,6 +166,9 @@ func (g *Game) openLines(ctx context.Context, mode LinesMode) error {
 		if err := goOnWithLeases(ctx, tx); err != nil {
 			return err
 		}
+		if err := goOnWithDebts(ctx, tx); err != nil {
+			return err
+		}
 		if err := g.goOnWithWaiting(ctx, tx); err != nil {
 			return err
 		}

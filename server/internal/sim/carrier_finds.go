@@ -51,11 +51,11 @@ var FindSteps = map[string][]BarnWork{
 // oldModels are those that nobody sells. They are not among the models of their kind, so the one in the
 // middle there is still the usual one.
 var oldModels = map[string]CarrierModel{
-	"train": {ID: "rail_old", Name: "Rail Old", IsOld: true, MaxLoads: 7, MaxTonnes: 230, Empty: 18, Fast: 60, Slow: 42, shares: modelShares{0.75, 1, 0.5},
-		energy: &Energy{Unit: "kg", PerKm: 9, PerTonneKm: 0.02, Price: 16 * Euro, IsSame: true}},
+	"train": {ID: "rail_old", Name: "Rail Old", IsOld: true, MaxLoads: 7, MaxTonnes: 230, Empty: 18, Fast: 60, Slow: 42, shares: modelShares{0.5, 1, 0.5},
+		energy: &Energy{Unit: "kg", PerKm: 10, PerTonneKm: 0.02, Price: 16 * Euro, IsSame: true}},
 	"plane": {ID: "air_old", Name: "Air Old", IsOld: true, MaxLoads: 3, MaxTonnes: 6.5, Fast: 230, Slow: 230, shares: modelShares{0.8, 1, 0.7},
 		air: &AirRules{MostTonnes: 6.5, EmptyTonnes: 4.1, TankKg: 1_100, KgPerMinute: 4, Kmh: 230, UpAndDown: 10 * time.Minute, Reserve: 30 * time.Minute, LandElsewhere: 400 * Euro, NightFee: 200 * Euro}, newTank: 740},
-	"boat": {ID: "river_old", Name: "River Old", IsOld: true, MaxLoads: 16, MaxTonnes: 400, Fast: 11, Slow: 7, shares: modelShares{1.05, 0.9, 0.6},
+	"boat": {ID: "river_old", Name: "River Old", IsOld: true, MaxLoads: 16, MaxTonnes: 400, Fast: 11, Slow: 7, shares: modelShares{1.35, 0.9, 0.6},
 		emptyCm: 40, tonnesPerCm: 4.5, kmh: 9, tank: 2_500, newTank: 1_000},
 }
 

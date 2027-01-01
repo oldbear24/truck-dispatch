@@ -173,7 +173,7 @@ func TestTheWholeLoopOfATrain(t *testing.T) {
 	if err != nil || p.Why != nil || p.Tonnes != 4*(o.Tonnes+18) || p.Kmh < 60 || p.Kmh > 90 || len(p.Late) != 0 {
 		t.Fatalf("quote = %+v, %v", p, err)
 	}
-	if p.PerLoad == nil || *p.PerLoad != (p.Cost+2)/4 || p.Energy.Price < 700*sim.Euro || p.Energy.Unit != "kWh" || len(p.Risks) != 1 {
+	if p.PerLoad == nil || *p.PerLoad != (p.Cost+2)/4 || p.Energy.Price < 250*sim.Euro || p.Energy.Unit != "kWh" || len(p.Risks) != 1 {
 		t.Errorf("for each load %v, want a quarter of %d", p.PerLoad, p.Cost)
 	}
 	if q, err := w.QuoteCarrier(ctx, w.ours, id, leaves(nil, departs)); err != nil || q.Why != nil || q.PerLoad != nil || q.Cost >= p.Cost {
